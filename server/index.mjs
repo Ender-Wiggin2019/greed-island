@@ -110,8 +110,13 @@ export function createApp(options = {}) {
   const cards = options.cards ?? loadCards(cardsPath);
   const config = {
     ...(options.config ?? {}),
-    coinIntervalMs: positiveInt(options.config?.coinIntervalMs ?? process.env.COIN_INTERVAL_MS, options.config?.coinIntervalMs ?? 60_000),
-    coinsPerInterval: positiveInt(options.config?.coinsPerInterval ?? process.env.COINS_PER_INTERVAL, options.config?.coinsPerInterval ?? 1),
+    coinIntervalMs: positiveInt(options.config?.coinIntervalMs ?? process.env.COIN_INTERVAL_MS, options.config?.coinIntervalMs ?? DEFAULTS.coinIntervalMs),
+    coinsPerInterval: Number.isSafeInteger(options.config?.coinsPerInterval) && options.config.coinsPerInterval >= 0
+      ? options.config.coinsPerInterval
+      : (Number.isSafeInteger(Number(process.env.COINS_PER_INTERVAL)) && Number(process.env.COINS_PER_INTERVAL) >= 0 ? Number(process.env.COINS_PER_INTERVAL) : DEFAULTS.coinsPerInterval),
+    pocketIntervalMs: positiveInt(options.config?.pocketIntervalMs ?? process.env.POCKET_INTERVAL_MS, options.config?.pocketIntervalMs ?? DEFAULTS.pocketIntervalMs),
+    pocketCoinsPerCharge: positiveInt(options.config?.pocketCoinsPerCharge ?? process.env.POCKET_COINS_PER_CHARGE, options.config?.pocketCoinsPerCharge ?? DEFAULTS.pocketCoinsPerCharge),
+    pocketMaxCharges: positiveInt(options.config?.pocketMaxCharges ?? process.env.POCKET_MAX_CHARGES, options.config?.pocketMaxCharges ?? DEFAULTS.pocketMaxCharges),
     initialCoins: Number.isSafeInteger(options.config?.initialCoins) ? options.config.initialCoins : (Number.isSafeInteger(Number(process.env.INITIAL_COINS)) ? Number(process.env.INITIAL_COINS) : 100),
     maxBodyBytes: positiveInt(options.config?.maxBodyBytes ?? process.env.MAX_BODY_BYTES, DEFAULTS.maxBodyBytes),
     passwordIterations: positiveInt(options.config?.passwordIterations ?? process.env.PASSWORD_ITERATIONS, DEFAULTS.passwordIterations),

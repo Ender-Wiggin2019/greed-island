@@ -1,11 +1,11 @@
 import { api, requestKey, getGameMode, getConfig } from "./storage/game-api.js";
 
 export const series = {
-  spell: {
-    title: "咒语卡包",
-    en: "SPELL SERIES",
-    tag: "咒语限定",
-    desc: "从追踪到守护，收集玛莎多拉的咒语。",
+  starter: {
+    title: "登岛初遇卡包",
+    en: "FIRST ENCOUNTER · A-22",
+    tag: "必得 A-22 虎艾蒙",
+    desc: "撕开你的第一包贪婪之岛卡牌，收获会为你持续攒下金币的财富伙伴「虎艾蒙」。",
   },
   relic: {
     title: "指定口袋包",
@@ -19,6 +19,18 @@ export const series = {
     tag: "全岛混合",
     desc: "指定卡、咒语与自由口袋道具皆有机会出现。",
   },
+  rare: {
+    title: "稀有典藏包",
+    en: "RARE ARCHIVE SERIES",
+    tag: "SS · S · A 典藏",
+    desc: "仅从已知 SS、S、A 级指定口袋卡中典藏一张。",
+  },
+  spell: {
+    title: "咒语卡包",
+    en: "SPELL SERIES",
+    tag: "咒语限定",
+    desc: "从追踪到守护，收集玛莎多拉的咒语。",
+  },
 };
 
 export const typeName = {
@@ -30,6 +42,13 @@ export const typeName = {
 
 export const artURL = (id, variant) =>
   "/art/island/" +
+  encodeURIComponent(id) +
+  "-" +
+  (variant === "alt" ? "full" : "normal") +
+  ".webp";
+
+export const thumbURL = (id, variant) =>
+  "/art/island-thumbs/" +
   encodeURIComponent(id) +
   "-" +
   (variant === "alt" ? "full" : "normal") +

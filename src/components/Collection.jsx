@@ -17,6 +17,8 @@ import {
 import CardFace, { UnknownCardSlot } from "./CardFace";
 import BookCover from "./BookCover";
 import CardLanguagePicker from "./CardLanguagePicker";
+import { ToraemonPocketCardPanel } from "./ToraemonPocket";
+import { STARTER_CARD_ID } from "../game-rules";
 import { typeName } from "../game";
 import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity";
 import { playCardFlip, playClick, playHoverTick, playPageTurn } from "../utils/sound";
@@ -27,7 +29,14 @@ import { playCardFlip, playClick, playHoverTick, playPageTurn } from "../utils/s
    - Spell cards feature a dedicated "Future Casting · Coming Soon" arcane action!
    ========================================================================== */
 
-export function CardDetail({ card, initialVariant = "normal", owned }) {
+export function CardDetail({
+  card,
+  initialVariant = "normal",
+  owned,
+  pocket = null,
+  claimingPocket = false,
+  onClaimPocket = null,
+}) {
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
   const isGM = card.type === "gm";
@@ -128,6 +137,15 @@ export function CardDetail({ card, initialVariant = "normal", owned }) {
         </div>
 
         <p className="detail-desc">{card.description}</p>
+
+        {/* A-22 Toraemon Interactive Belly-Pocket Wealth Claim Panel */}
+        {String(card.id) === STARTER_CARD_ID && pocket?.unlocked && (
+          <ToraemonPocketCardPanel
+            pocket={pocket}
+            claiming={claimingPocket}
+            onClaim={onClaimPocket}
+          />
+        )}
 
         {/* Requirement #4: Spell Card Future Casting Prompt */}
         {card.type === "spell" && (
@@ -269,6 +287,7 @@ function PageGrid({
   onHoverKey,
   onOpenDetail,
   onUnknownClick,
+  pocket = null,
   isStaticLeaf = false,
 }) {
   return (
@@ -358,6 +377,11 @@ function PageGrid({
               <div className="book-pocket-foot">
                 <span className="pocket-num">№ {entry.card.number}</span>
                 <span className="pocket-badges">
+                  {String(entry.card.id) === STARTER_CARD_ID && pocket?.unlocked && pocket.charges > 0 && (
+                    <em className="pb-pocket-ready" title="虎艾蒙腹袋有待领取金币，点击拜访领取">
+                      +{pocket.claimableCoins}
+                    </em>
+                  )}
                   {entry.variant === "alt" && (
                     <em className="pb-alt">
                       <Sparkles size={10} /> 异画
@@ -392,6 +416,7 @@ export function Catalog({
   owned,
   initialType = "all",
   pool = false,
+  pocket = null,
   onDetail,
 }) {
   const [type, setType] = useState(pool ? initialType : "slot");
@@ -919,6 +944,7 @@ export function Catalog({
                     onHoverKey={setHoveredKey}
                     onOpenDetail={onDetail}
                     onUnknownClick={showLockedHint}
+                    pocket={pocket}
                   />
                   {/* Interactive Dog-Ear Corner for Previous Spread */}
                   {safeSpread > 0 && !flipState && (
@@ -956,6 +982,7 @@ export function Catalog({
                     onHoverKey={setHoveredKey}
                     onOpenDetail={onDetail}
                     onUnknownClick={showLockedHint}
+                    pocket={pocket}
                   />
                   {/* Interactive Dog-Ear Corner for Next Spread */}
                   {safeSpread < totalSpreads - 1 && !flipState && (

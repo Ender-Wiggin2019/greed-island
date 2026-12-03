@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Catalog, CardDetail } from "./Collection";
 import Dialog from "./Dialog";
 import { series } from "../game";
+import { eligibleCards as getPackCards } from "../game-rules";
 
 export default function PoolDialog({ pack, cards, owned, onClose }) {
   const [selected, select] = useState(null);
@@ -9,13 +10,7 @@ export default function PoolDialog({ pack, cards, owned, onClose }) {
   const list = useRef(null);
   const returnPosition = useRef({ scroll: 0, focus: null });
 
-  const eligibleCards = useMemo(
-    () =>
-      cards.filter(
-        (c) => c.type !== "gm" && (pack.filter === "all" || c.type === pack.filter),
-      ),
-    [cards, pack.filter],
-  );
+  const eligibleCards = useMemo(() => getPackCards(cards, pack), [cards, pack]);
 
   const discoveredCount = useMemo(
     () =>

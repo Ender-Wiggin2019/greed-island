@@ -1,4 +1,3 @@
-import { createLocalGameApi } from "./local-game-api.js";
 import { storageCapability } from "./index.js";
 import {
   configureGame,
@@ -13,7 +12,10 @@ import {
 } from "./config.js";
 import { GameApiError, errorForResponse, ERROR_MESSAGES } from "./errors.js";
 
-const localApi = createLocalGameApi();
+async function localApi(path, options) {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi(path, options);
+}
 
 function requestKey() {
   if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();

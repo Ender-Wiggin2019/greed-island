@@ -22,7 +22,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import Pack, { Coin } from "./components/Pack";
+import PackCounter, { Coin } from "./components/Pack";
 import Dialog from "./components/Dialog";
 import Auth from "./components/Auth";
 import Opening from "./components/Opening";
@@ -31,17 +31,31 @@ import { Catalog, CardDetail } from "./components/Collection";
 import { AmbientField } from "./components/AmbientField";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
+import {
+  formatPocketTime,
+  getLivePocket,
+  ToraemonPocketBar,
+  ToraemonWalletDialog,
+} from "./components/ToraemonPocket";
+import { STARTER_CARD_ID } from "./game-rules";
 import { getStorageScope, subscribeConfig } from "./storage/config";
 import AdminDashboard from "./components/AdminDashboard";
 import { CardLanguageContext } from "./components/CardLanguagePicker";
-import { CardFrameProvider } from "./card-frame";
+import { CardFrameProvider, useCardFrame } from "./card-frame";
 import { localizeCard, readCardLanguage, writeCardLanguage } from "./card-language";
 import { api, getGameMode, requestKey, series } from "./game";
+import {
+  getOpeningAssetKey,
+  getOpeningAssetUrls,
+  preloadOpeningAssets,
+  releaseOpeningAssetRefs,
+} from "./utils/opening-assets";
 import { getRarityTier } from "./utils/rarity";
 import { installGestureGuards } from "./utils/gestures";
 import {
   isSoundMuted,
   playClick,
+  playCoinClaim,
   playCoinSpend,
   subscribeSound,
   toggleSoundMuted,
@@ -70,6 +84,11 @@ const asTime = (ms) =>
     .map((v) => String(Math.max(0, v)).padStart(2, "0"))
     .join(":");
 
+const pendingOpeningStorageKey = (scope, userId, packId) =>
+  "gi:pending-opening:" + scope + ":" + userId + ":" + packId;
+
+const openingKeyOf = getOpeningAssetKey;
+
 function Wordmark() {
   return (
     <a
@@ -86,6 +105,7 @@ function Wordmark() {
 }
 
 function Game() {
+  const { frame } = useCardFrame();
   const [page, setPage] = useState(parsePage);
   const [rawCards, setCards] = useState([]);
   const [language, setLanguage] = useState(readCardLanguage);
@@ -105,7 +125,10 @@ function Game() {
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
+  const [preloadState, setPreloadState] = useState(null);
   const [busy, setBusy] = useState(null);
+  const [claimingPocket, setClaimingPocket] = useState(false);
+  const [lastClaim, setLastClaim] = useState(null);
   const [error, setError] = useState("");
   const [init, setInit] = useState("loading");
   const [attempt, setAttempt] = useState(0);
@@ -114,8 +137,13 @@ function Game() {
 
   const offset = useRef(0);
   const buyLock = useRef(false);
+  const claimLock = useRef(false);
+  const starterLock = useRef(false);
+  const starterTriggeredRef = useRef({});
   const syncSeq = useRef(0);
   const lastIdentity = useRef(null);
+  const openingPreloadRef = useRef({ seq: 0, key: null, controller: null });
+  const pendingOpeningStorageRef = useRef(null);
 
   useEffect(() => installGestureGuards(), []);
   useEffect(() => subscribeSound(setMuted), []);
@@ -180,35 +208,34 @@ function Game() {
     return () => clearInterval(tick);
   }, [Boolean(session)]);
 
-  const next = session
-    ? stamp(session.lastCoinAt) + session.coinRate.intervalMs
+  const next = session?.pocket?.nextChargeAt
+    ? stamp(session.pocket.nextChargeAt)
     : null;
 
   useEffect(() => {
     if (init !== "ready" || !session) return;
     let cancelled = false;
     async function sync() {
-      if (buyLock.current || document.hidden) return;
+      if (buyLock.current || claimLock.current || starterLock.current || document.hidden) return;
       const id = lastIdentity.current;
       const ver = syncSeq.current;
       try {
         const s = await api("auth/me");
-        if (cancelled || buyLock.current || ver !== syncSeq.current) return;
+        if (cancelled || buyLock.current || claimLock.current || starterLock.current || ver !== syncSeq.current) return;
         if (!s.user || s.user.id !== id) await refresh();
         else acceptSession(s);
       } catch {
         /* retain last server-confirmed balance until next tick */
       }
     }
-    const wait = Number.isFinite(next)
-      ? Math.max(800, next - Date.now() - offset.current + 250)
-      : session.coinRate.intervalMs;
-    const timer = setTimeout(sync, wait);
+    const timer = Number.isFinite(next)
+      ? setTimeout(sync, Math.max(1000, next - Date.now() - offset.current + 300))
+      : null;
     const backup = setInterval(sync, 30000);
     document.addEventListener("visibilitychange", sync);
     return () => {
       cancelled = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       clearInterval(backup);
       document.removeEventListener("visibilitychange", sync);
     };
@@ -251,6 +278,128 @@ function Game() {
     }
   };
 
+  const rememberPendingOpening = useCallback((result) => {
+    const userId = session?.user?.id;
+    const packId = result?.pack?.id;
+    if (!userId || packId == null) return;
+    const storage = pendingOpeningStorageKey(getStorageScope(), userId, packId);
+    const payload = JSON.stringify({ opening: result });
+    safeSessionStorage((s) => s.setItem(storage, payload));
+    pendingOpeningStorageRef.current = storage;
+  }, [session?.user?.id]);
+
+  const clearPendingOpening = useCallback(() => {
+    const storage = pendingOpeningStorageRef.current;
+    if (storage) safeSessionStorage((s) => s.removeItem(storage));
+    pendingOpeningStorageRef.current = null;
+  }, []);
+
+  const startOpeningPreload = useCallback((result) => {
+    const key = openingKeyOf(result);
+    const previous = openingPreloadRef.current;
+    previous.controller?.abort();
+    if (previous.key && previous.key !== key) releaseOpeningAssetRefs(previous.key);
+    const controller = typeof AbortController === "function"
+      ? new AbortController()
+      : null;
+    const seq = previous.seq + 1;
+    openingPreloadRef.current = { seq, key, controller };
+    const total = getOpeningAssetUrls(result, { frame }).length;
+    setPreloadState({
+      openingKey: key,
+      frame,
+      status: "loading",
+      loaded: 0,
+      total,
+      error: null,
+      failedUrls: [],
+    });
+
+    preloadOpeningAssets(result, {
+      frame,
+      signal: controller?.signal,
+      onProgress: ({ completed }) => {
+        const current = openingPreloadRef.current;
+        if (current.seq !== seq || current.key !== key) return;
+        setPreloadState((previousState) => ({
+          ...previousState,
+          openingKey: key,
+          status: "loading",
+          loaded: completed,
+          total,
+        }));
+      },
+    })
+      .then(() => {
+        const current = openingPreloadRef.current;
+        if (current.seq !== seq || current.key !== key) return;
+        setPreloadState({
+          openingKey: key,
+          frame,
+          status: "ready",
+          loaded: total,
+          total,
+          error: null,
+          failedUrls: [],
+        });
+      })
+      .catch((error) => {
+        const current = openingPreloadRef.current;
+        if (current.seq !== seq || current.key !== key) return;
+        if (error?.code === "OPENING_ASSET_PRELOAD_ABORTED") return;
+        setPreloadState((previousState) => ({
+          ...previousState,
+          openingKey: key,
+          frame,
+          status: "error",
+          total,
+          error,
+          failedUrls: Array.isArray(error?.failedUrls) ? error.failedUrls : [],
+        }));
+      });
+  }, [frame]);
+
+  const cancelOpeningPreload = useCallback(() => {
+    const current = openingPreloadRef.current;
+    current.controller?.abort();
+    if (current.key) releaseOpeningAssetRefs(current.key);
+    openingPreloadRef.current = {
+      seq: current.seq + 1,
+      key: null,
+      controller: null,
+    };
+    setPreloadState(null);
+  }, []);
+
+  const retryOpeningPreload = useCallback(() => {
+    if (!opening) return;
+    startOpeningPreload(opening);
+  }, [opening, startOpeningPreload]);
+
+  // A frame change from another tab must run the same opening through the
+  // gate again; the selected frame's card-back/template assets are different.
+  useEffect(() => {
+    if (!opening) return;
+    if (
+      preloadState?.openingKey === openingKeyOf(opening) &&
+      preloadState?.frame === frame
+    ) return;
+    startOpeningPreload(opening);
+  }, [frame, opening, preloadState?.frame, preloadState?.openingKey, startOpeningPreload]);
+
+  // Do not let an in-flight decode update an unmounted or refreshed Game.
+  useEffect(() => () => {
+    const current = openingPreloadRef.current;
+    current.controller?.abort();
+    if (current.key) releaseOpeningAssetRefs(current.key);
+    openingPreloadRef.current = {
+      ...current,
+      seq: current.seq + 1,
+      key: null,
+      controller: null,
+    };
+  }, []);
+
   async function buy(pack) {
     if (buyLock.current || !session) return;
     buyLock.current = true;
@@ -267,7 +416,9 @@ function Game() {
       });
       safeSessionStorage((s) => s.removeItem(storage));
       playCoinSpend();
+      rememberPendingOpening(result);
       setOpening(result);
+      startOpeningPreload(result);
       setSession((s) => ({ ...s, coins: result.coins }));
       await refresh();
     } catch (e) {
@@ -284,20 +435,163 @@ function Game() {
     }
   }
 
-  const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
-  const close = useCallback(() => setModal(null), []);
-  const closeOpening = useCallback(() => setOpening(null), []);
+  const openStarter = useCallback(async () => {
+    if (starterLock.current || !session?.user?.id) return;
+    starterLock.current = true;
+    setBusy("starter");
+    setError("");
+    const storage = "gi:starter:" + getStorageScope() + ":" + session.user.id;
+    const key = safeSessionStorage((s) => s.getItem(storage)) || requestKey();
+    safeSessionStorage((s) => s.setItem(storage, key));
+    try {
+      const result = await api("starter/open", {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: { expectedUserId: session.user.id },
+      });
+      safeSessionStorage((s) => s.removeItem(storage));
+      rememberPendingOpening(result);
+      setOpening(result);
+      startOpeningPreload(result);
+      setSession((s) =>
+        s
+          ? {
+              ...s,
+              coins: result.coins,
+              starterClaimed: true,
+              toraemonVariant: result.toraemonVariant ?? s.toraemonVariant,
+              pocket: result.pocket ?? s.pocket,
+            }
+          : s,
+      );
+      await refresh();
+    } catch (e) {
+      if (e.code === "SESSION_CHANGED" || e.status === 401) {
+        await refresh().catch(() => {});
+      }
+      setError(e.message);
+    } finally {
+      starterLock.current = false;
+      setBusy(null);
+    }
+  }, [refresh, rememberPendingOpening, session?.user?.id, startOpeningPreload]);
 
-  const rate = session?.coinRate;
-  const remaining = next == null ? 0 : Math.max(0, next - now);
-  const coinProgress =
-    rate?.intervalMs > 0
-      ? Math.max(0, Math.min(1, 1 - remaining / rate.intervalMs))
-      : 0;
+  const claimPocket = useCallback(async () => {
+    if (claimLock.current || !session?.user?.id) return null;
+    claimLock.current = true;
+    setClaimingPocket(true);
+    setError("");
+    try {
+      const res = await api("pocket/claim", { method: "POST" });
+      if (res.serverTime) offset.current = stamp(res.serverTime) - Date.now();
+      setNow(Date.now() + offset.current);
+      setSession((s) =>
+        s
+          ? {
+              ...s,
+              coins: res.coins,
+              pocket: res.pocket ?? s.pocket,
+            }
+          : s,
+      );
+      if (res.claimed && res.earnedCoins > 0) {
+        setLastClaim({ earnedCoins: res.earnedCoins, ts: Date.now() });
+      }
+      return res;
+    } catch (e) {
+      setError(e.message);
+      return null;
+    } finally {
+      claimLock.current = false;
+      setClaimingPocket(false);
+    }
+  }, [session?.user?.id]);
+
+  const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
+  const visitToraemon = useCallback(
+    (preferredVariant) => {
+      const card = byId.get(STARTER_CARD_ID);
+      if (!card) return;
+      showDetail(card, preferredVariant || session?.toraemonVariant || "normal");
+    },
+    [byId, session?.toraemonVariant, showDetail],
+  );
+  const close = useCallback(() => setModal(null), []);
+  const closeOpening = useCallback(() => {
+    clearPendingOpening();
+    cancelOpeningPreload();
+    setOpening(null);
+  }, [cancelOpeningPreload, clearPendingOpening]);
+
+  // A response can be received and charged just before a tab refreshes. Keep
+  // that exact opening recoverable so returning to the app never buys again.
+  useEffect(() => {
+    if (init !== "ready" || !session?.user?.id || opening || packs.length === 0) return;
+    const scope = getStorageScope();
+    const recoverableIds = ["starter", ...packs.map((p) => p.id)];
+    for (const packId of recoverableIds) {
+      const storage = pendingOpeningStorageKey(scope, session.user.id, packId);
+      const raw = safeSessionStorage((s) => s.getItem(storage));
+      if (!raw) continue;
+
+      let payload;
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        safeSessionStorage((s) => s.removeItem(storage));
+        continue;
+      }
+      const restored = payload?.opening;
+      if (
+        !restored?.openingId ||
+        restored.pack?.id !== packId ||
+        !Array.isArray(restored.cards)
+      ) {
+        safeSessionStorage((s) => s.removeItem(storage));
+        continue;
+      }
+
+      pendingOpeningStorageRef.current = storage;
+      setOpening(restored);
+      startOpeningPreload(restored);
+      break;
+    }
+  }, [init, opening, packs, session?.user?.id, startOpeningPreload]);
+
+  // First-time players enter directly into the free A-22 Toraemon starter opening!
+  useEffect(() => {
+    if (init !== "ready" || !session?.user?.id || opening || page === "admin") return;
+    if (session.starterClaimed) return;
+    if (starterTriggeredRef.current[session.user.id]) return;
+    starterTriggeredRef.current[session.user.id] = true;
+    openStarter();
+  }, [init, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
+
+  const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
+  const coinProgress = livePocket.unlocked
+    ? livePocket.isFull
+      ? 1
+      : livePocket.intervalMs > 0
+        ? Math.max(0, Math.min(1, 1 - livePocket.nextInMs / livePocket.intervalMs))
+        : 0
+    : 0;
   const bookPct =
     collectibleCount > 0
       ? Math.round((ownedTypes / collectibleCount) * 100)
       : 0;
+  const activePreloadState = opening
+    ? preloadState?.openingKey === openingKeyOf(opening) && preloadState?.frame === frame
+      ? preloadState
+      : {
+          openingKey: openingKeyOf(opening),
+          frame,
+          status: "loading",
+          loaded: 0,
+          total: getOpeningAssetUrls(opening, { frame }).length,
+          error: null,
+          failedUrls: [],
+        }
+    : null;
 
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
@@ -333,12 +627,34 @@ function Game() {
             </nav>
 
             <div className="user-actions">
+              {session && livePocket.unlocked && livePocket.charges > 0 && (
+                <button
+                  type="button"
+                  className="hud-claim-pill"
+                  disabled={claimingPocket}
+                  title={`虎艾蒙腹袋已存 ${livePocket.charges}/${livePocket.maxCharges} 次，点击一键领取`}
+                  onClick={async () => {
+                    const res = await claimPocket();
+                    if (res?.claimed) playCoinClaim();
+                  }}
+                >
+                  <Coin size="sm" />
+                  <span>
+                    {claimingPocket ? "领取中" : `领 +${livePocket.claimableCoins}`}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 className="balance"
                 title={
                   session
-                    ? `金币余额 · 下次到账 ${asTime(remaining)}`
+                    ? livePocket.unlocked
+                      ? livePocket.isFull
+                        ? `金币余额 · 虎艾蒙腹袋已满（+${livePocket.claimableCoins} 待领取）`
+                        : `金币余额 · 虎艾蒙腹袋 ${livePocket.charges}/${livePocket.maxCharges}（下次 +${livePocket.coinsPerCharge}：${formatPocketTime(livePocket.nextInMs)}）`
+                      : "金币钱包 · 拆开首包解锁虎艾蒙腹袋"
                     : "金币收入"
                 }
                 onClick={() => {
@@ -404,7 +720,11 @@ function Game() {
         <main>
           {page === "shop" && (
             <>
-              <section className="hero" aria-labelledby="shop-heading">
+              <section className="hero shop-hero" aria-labelledby="shop-heading">
+                <picture className="shop-banner-art" aria-hidden="true">
+                  <source media="(max-width: 650px)" srcSet="/art/shop-v3/masadora-mobile.webp" />
+                  <img src="/art/shop-v3/masadora-desktop.webp" alt="" fetchPriority="high" />
+                </picture>
                 <div className="corner tl" />
                 <div className="corner tr" />
                 <div className="corner bl" />
@@ -415,43 +735,18 @@ function Game() {
                     <MapPin size={12} /> 玛莎多拉 <i /> MASADORA
                   </div>
                   <h1 id="shop-heading">魔法商店</h1>
-                  <p>
-                    指尖撕开烫金封口，发掘 166 张未知的贪婪之岛秘宝、咒语与全幅浮雕异画。
-                  </p>
-                  <div className="hero-sign">
-                    <span /> <b>GREED ISLAND</b> <i>✦</i> <b>MAGIC CARD SHOP</b>
-                  </div>
+                  {init === "ready" && (
+                    <a className="hero-book-link" href="#book" onClick={() => playClick()}>
+                      <BookOpen size={15} /> 集卡书 · {ownedTypes} / {collectibleCount} <ChevronRight size={14} />
+                    </a>
+                  )}
                 </div>
-                {init === "ready" && (
-                  <div className="hero-status-card">
-                    <div className="hsc-row">
-                      <span>集卡书发掘</span>
-                      <strong>
-                        {ownedTypes} / {collectibleCount}
-                      </strong>
-                    </div>
-                    <div className="hsc-bar">
-                      <i style={{ width: `${bookPct}%` }} />
-                    </div>
-                    <div className="hsc-foot">
-                      <span>
-                        <Sparkles size={11} /> 异画 {ownedAltTypes}
-                      </span>
-                      <a href="#book" onClick={() => playClick()}>
-                        打开 BOOK ↗
-                      </a>
-                    </div>
-                  </div>
-                )}
               </section>
 
               <section className="inventory">
                 <div className="section-header">
                   <div>
-                    <div className="eyebrow">
-                      <i /> BOOSTER PACK SHOWCASE
-                    </div>
-                    <h2>在售卡包</h2>
+                    <h2>拆包台</h2>
                   </div>
                   <button
                     type="button"
@@ -462,23 +757,12 @@ function Game() {
                     }}
                   >
                     <CircleHelp size={15} />
-                    商店指南与稀有度说明
+                    卡包说明
                   </button>
                 </div>
                 {packs.length > 0 && (
-                  <div className="products">
-                    {packs.map((p) => (
-                      <Pack
-                        key={p.id}
-                        pack={p}
-                        coins={session?.coins ?? 0}
-                        busy={Boolean(busy) || !session}
-                        pending={busy === p.id}
-                        buy={buy}
-                        preview={(pack) => setModal({ type: "pool", pack })}
-                      />
-                    ))}
-                  </div>
+                  <PackCounter packs={packs} coins={session?.coins ?? 0} busy={Boolean(busy) || !session}
+                    pendingId={busy} buy={buy} preview={(pack) => setModal({ type: "pool", pack })} />
                 )}
               </section>
             </>
@@ -505,19 +789,15 @@ function Game() {
           )}
 
           {init === "ready" && page === "shop" && (
-            <div className="shop-strip">
-              <div className="strip-left">
-                <img className="island-ui-icon" src="/art/icons/clock.webp" alt="" width="20" height="20" />
-                <span>岛上津贴</span>
-                <b>
-                  每 {rate.intervalMs / 60000} 分钟自动结算 +{rate.amount} 金币（支持离线累积）
-                </b>
-              </div>
-              <div className="strip-right">
-                <span>下次到账</span>
-                <time>{asTime(remaining)}</time>
-              </div>
-            </div>
+            <ToraemonPocketBar
+              pocket={livePocket}
+              toraemonVariant={session?.toraemonVariant || "normal"}
+              claiming={claimingPocket}
+              lastClaim={lastClaim}
+              onClaim={claimPocket}
+              onVisitCard={visitToraemon}
+              onOpenStarter={openStarter}
+            />
           )}
 
           {init === "ready" && page === "book" && (
@@ -554,7 +834,7 @@ function Game() {
                 </div>
               </div>
 
-              <Catalog cards={cards} owned={owned} onDetail={showDetail} />
+              <Catalog cards={cards} owned={owned} pocket={livePocket} onDetail={showDetail} />
             </section>
           )}
 
@@ -666,6 +946,8 @@ function Game() {
             coins={session?.coins ?? 0}
             busy={Boolean(busy)}
             byId={byId}
+            preloadState={activePreloadState}
+            onRetryPreload={retryOpeningPreload}
             onBuyAgain={buy}
             onInspect={showDetail}
             onClose={closeOpening}
@@ -680,6 +962,9 @@ function Game() {
               card={byId.get(detail.card.id) || detail.card}
               initialVariant={detail.variant}
               owned={owned}
+              pocket={livePocket}
+              claimingPocket={claimingPocket}
+              onClaimPocket={claimPocket}
             />
           </Dialog>
         ) : !opening && modal?.type === "settings" ? (
@@ -694,34 +979,34 @@ function Game() {
             onClose={close}
           />
         ) : !opening && modal?.type === "wallet" && session ? (
-          <Dialog title="金币钱包" onClose={close}>
-            <div className="wallet-value">
-              <Coin size="lg" />
-              {fmt(session.coins)}
-            </div>
-            <p>
-              每 {rate.intervalMs / 60000} 分钟自动到账 {rate.amount}{" "}
-              金币（离线也会按整分钟累积）。下次到账还有 {asTime(remaining)}。
-            </p>
-          </Dialog>
+          <ToraemonWalletDialog
+            coins={session.coins}
+            pocket={livePocket}
+            toraemonVariant={session.toraemonVariant || "normal"}
+            claiming={claimingPocket}
+            onClaim={claimPocket}
+            onVisitCard={visitToraemon}
+            onOpenStarter={openStarter}
+            onClose={close}
+          />
         ) : !opening && modal?.type === "guide" ? (
           <Dialog title="玛莎多拉商店指南" onClose={close}>
             <div className="guide">
               <article>
                 <Store />
                 <div>
-                  <h3>撕开烫金卡包</h3>
+                  <h3>登岛首包 · A-22 虎艾蒙财富伙伴</h3>
                   <p>
-                    点击任意卡包即可购买进入拆包舞台。沿顶部封口横向滑动即可亲手撕开烫金箔，再逐张翻开 5 张卡牌，翻开后可点击单卡 3D 放大鉴赏。
+                    首次进入游戏即免费拆开命运首包，必得指定口袋卡 <b>A-22 虎艾蒙</b>（普通版或全幅异画随机）。虎艾蒙每隔 <b>5 分钟</b>会在四次元腹袋中为你攒下 <b>10 金币</b>，腹袋最多储存 <b>3 次（上限 30 金币）</b>，记得常回来找它一键领取！
                   </p>
                 </div>
               </article>
               <article>
                 <Crown />
                 <div>
-                  <h3>等级工艺与未知探索</h3>
+                  <h3>撕开烫金卡包与等级工艺</h3>
                   <p>
-                    未获得的卡牌与全幅异画在集卡书中均保持未知状态，唯有亲自开包发掘后才会点亮。按原作难度呈现五阶实时 WebGL 箔面折射工艺。
+                    点击或横向滑动封口即可亲手撕开卡包；未获得的卡牌与全幅异画在集卡书中均保持未知状态，按原作难度呈现五阶实时 WebGL 箔面折射工艺。
                   </p>
                 </div>
               </article>
@@ -737,7 +1022,7 @@ function Game() {
               <article>
                 <BookOpen />
                 <div>
-                  <h3>猎人通行证与集卡书</h3>
+                  <h3>猎人通行证与管理看板</h3>
                   <p>
                     注册猎人通行证即可持久化保存进度；使用默认管理员账号 <b>Ender</b> 登录后可访问统计管理看板。
                   </p>

@@ -14,6 +14,16 @@ function cardsFixture() {
   ];
 }
 
+function rareCardsFixture() {
+  return [
+    ...cardsFixture(),
+    { id: 'rare-ss', number: 'R-SS', name: 'SS Pocket', type: 'slot', rank: 'SS' },
+    { id: 'rare-s', number: 'R-S', name: 'S Pocket', type: 'slot', rank: 'S' },
+    { id: 'rare-a', number: 'R-A', name: 'A Pocket', type: 'slot', rank: 'A' },
+    { id: 'rare-gm', number: 'R-GM', name: 'GM Pocket', type: 'gm', rank: 'SS' },
+  ];
+}
+
 async function makeClient(options = {}) {
   const app = createApp({ dbPath: ':memory:', cards: cardsFixture(), ...options });
   await new Promise((resolve) => app.listen(0, '127.0.0.1', resolve));
@@ -63,8 +73,12 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(catalog.body.cards.find((card) => card.id === 'spell-0').limitText, '∞');
 
   const packs = await client.request('/api/packs');
-  assert.deepEqual(packs.body.defaultOrder, ['spell', 'relic', 'adventure']);
+  assert.deepEqual(packs.body.defaultOrder, ['relic', 'adventure', 'rare', 'spell']);
   assert.equal(packs.body.packs.find((pack) => pack.id === 'relic').filter, 'slot');
+  assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'rare'), {
+    id: 'rare', name: '稀有典藏包', cost: 65, cardsPerPack: 1, filter: 'rare',
+    altChance: 1, cardType: 'slot', ranks: ['SS', 'S', 'A'],
+  });
   assert.equal(packs.body.packs.every((pack) => pack.altChance === 1), true);
 
   await client.request('/api/auth/guest', { method: 'POST' });
@@ -83,6 +97,30 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(replay.body.replayed, true);
   assert.equal(replay.body.openingId, open.body.openingId);
   assert.deepEqual(replay.body.cards, open.body.cards);
+});
+
+test('rare archive draws one SS/S/A specified-pocket card and preserves the normal/alt roll', async (t) => {
+  const randomValues = [0, 0.5, 0.999, 0.01];
+  const client = await makeClient({ cards: rareCardsFixture(), config: { initialCoins: 200 }, random: () => randomValues.shift() ?? 0.5 });
+  t.after(() => client.close());
+
+  await client.request('/api/auth/guest', { method: 'POST' });
+  const normal = await client.request('/api/packs/rare/open', { method: 'POST', headers: { 'Idempotency-Key': 'rare-normal' }, body: '{}' });
+  assert.equal(normal.response.status, 200);
+  assert.equal(normal.body.pack.cardsPerPack, 1);
+  assert.equal(normal.body.pack.cost, 65);
+  assert.equal(normal.body.cards.length, 1);
+  assert.equal(normal.body.cards[0].id, 'rare-ss');
+  assert.equal(normal.body.cards[0].variant, 'normal');
+  assert.equal(normal.body.coins, 135);
+
+  const alt = await client.request('/api/packs/rare/open', { method: 'POST', headers: { 'Idempotency-Key': 'rare-alt' }, body: '{}' });
+  assert.equal(alt.response.status, 200);
+  assert.equal(alt.body.cards.length, 1);
+  assert.equal(alt.body.cards[0].id, 'rare-a');
+  assert.equal(alt.body.cards[0].variant, 'alt');
+  assert.equal(alt.body.cards[0].type, 'slot');
+  assert.equal(alt.body.coins, 70);
 });
 
 test('guest data is inherited by account registration and persistent login', async (t) => {
@@ -136,7 +174,7 @@ test('server-time coins, secure cookie flags, and static client fallback', async
   const dist = path.join(root, 'client');
   mkdirSync(dist, { recursive: true });
   writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>Greed Island</title>');
-  const client = await makeClient({ distDir: dist, secureCookies: true, config: { initialCoins: 1, coinIntervalMs: 5 } });
+  const client = await makeClient({ distDir: dist, secureCookies: true, config: { initialCoins: 1, coinIntervalMs: 5, coinsPerInterval: 1 } });
   t.after(async () => { await client.close(); rmSync(root, { recursive: true, force: true }); });
 
   const page = await client.request('/');
@@ -200,4 +238,80 @@ test('admin analytics endpoint is restricted to Ender admin account by default',
   assert.ok(Array.isArray(adminStats.body.packBreakdown));
   assert.ok(Array.isArray(adminStats.body.rarityDistribution));
   assert.ok(adminStats.body.players.some((p) => p.username === 'Ender' && p.isAdmin));
+});
+
+test('starter pack guarantees A-22 Toraemon with random alt roll and 5m/10c/3-cap belly pocket claim', async (t) => {
+  let clock = 10_000_000;
+  const cards = [
+    ...cardsFixture(),
+    { id: '022', number: '022', name: '虎艾蒙', en: 'Toraemon', type: 'slot', rank: 'A', limit: 22, description: '腹袋猛兽' },
+  ];
+  const client = await makeClient({
+    cards,
+    now: () => clock,
+    random: () => 0.01, // < 0.04 => alt full-art roll!
+    config: { initialCoins: 100 },
+  });
+  t.after(() => client.close());
+
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
+  assert.equal(guest.body.starterClaimed, false);
+  assert.equal(guest.body.pocket.unlocked, false);
+
+  // Cannot claim before owning A-22
+  const locked = await client.request('/api/pocket/claim', { method: 'POST' });
+  assert.equal(locked.response.status, 409);
+  assert.equal(locked.body.error.code, 'POCKET_LOCKED');
+
+  // Open free starter pack -> guaranteed 022 Toraemon (rolled alt here!)
+  const starter = await client.request('/api/starter/open', { method: 'POST', body: '{}' });
+  assert.equal(starter.response.status, 200);
+  assert.equal(starter.body.pack.id, 'starter');
+  assert.equal(starter.body.pack.cost, 0);
+  assert.equal(starter.body.cards.length, 1);
+  assert.equal(starter.body.cards[0].id, '022');
+  assert.equal(starter.body.cards[0].variant, 'alt');
+  assert.equal(starter.body.coins, 100);
+  assert.equal(starter.body.starterClaimed, true);
+  assert.equal(starter.body.pocket.unlocked, true);
+  assert.equal(starter.body.pocket.charges, 1);
+  assert.equal(starter.body.pocket.claimableCoins, 10);
+
+  // Calling starter/open again replays instead of granting a second free card
+  const starterReplay = await client.request('/api/starter/open', { method: 'POST', body: '{}' });
+  assert.equal(starterReplay.body.replayed, true);
+  assert.equal(starterReplay.body.openingId, starter.body.openingId);
+
+  // Claim initial welcome stash (+10 => 110)
+  const firstClaim = await client.request('/api/pocket/claim', { method: 'POST' });
+  assert.equal(firstClaim.response.status, 200);
+  assert.equal(firstClaim.body.claimed, true);
+  assert.equal(firstClaim.body.earnedCoins, 10);
+  assert.equal(firstClaim.body.coins, 110);
+  assert.equal(firstClaim.body.pocket.charges, 0);
+
+  // Advance 7 minutes (1 full 5m cycle + 2m partial progress) -> claim preserves 2m progress!
+  clock += 7 * 60_000;
+  const midClaim = await client.request('/api/pocket/claim', { method: 'POST' });
+  assert.equal(midClaim.body.claimed, true);
+  assert.equal(midClaim.body.claimedCharges, 1);
+  assert.equal(midClaim.body.earnedCoins, 10);
+  assert.equal(midClaim.body.coins, 120);
+  assert.equal(midClaim.body.pocket.nextInMs, 3 * 60_000);
+
+  // Advance 3 hours -> strictly capped at 3 charges (30 coins max!)
+  clock += 180 * 60_000;
+  const cappedState = await client.request('/api/auth/me');
+  assert.equal(cappedState.body.coins, 120); // no silent uncapped auto-accrual!
+  assert.equal(cappedState.body.pocket.charges, 3);
+  assert.equal(cappedState.body.pocket.claimableCoins, 30);
+  assert.equal(cappedState.body.pocket.isFull, true);
+
+  const capClaim = await client.request('/api/pocket/claim', { method: 'POST' });
+  assert.equal(capClaim.body.claimed, true);
+  assert.equal(capClaim.body.claimedCharges, 3);
+  assert.equal(capClaim.body.earnedCoins, 30);
+  assert.equal(capClaim.body.coins, 150);
+  assert.equal(capClaim.body.pocket.charges, 0);
+  assert.equal(capClaim.body.pocket.nextInMs, 5 * 60_000);
 });

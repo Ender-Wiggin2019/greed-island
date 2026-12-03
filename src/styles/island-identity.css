@@ -32,3 +32,32 @@
   .topbar nav { gap: 2px; }
   .topbar nav a { padding-inline: 2px; gap: 3px; white-space: nowrap; }
 }
+@media (min-width: 761px) and (max-width: 900px) {
+  .topbar { height: auto; }
+  .topbar-in { display: grid; grid-template-columns: 1fr auto; gap: 0; padding-block: 6px; }
+  .topbar .wordmark { grid-column: 1; grid-row: 1; }
+  .topbar .user-actions { grid-column: 2; grid-row: 1; }
+  .topbar nav { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
+}
+@media (max-width: 760px) {
+  .topbar nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 365px) {
+  .topbar nav a { font-size: 11px; }
+  .topbar nav .island-ui-icon { width: 14px; height: 14px; }
+  .topbar nav .nav-badge { padding: 2px 3px; }
+}
+@media (max-width: 460px) {
+  .topbar .topbar-in { grid-template-columns: minmax(0,1fr) auto; column-gap: 6px; padding-inline: 10px; }
+  .topbar .wordmark { min-width: 0; }
+  .topbar .island-wordmark { max-width: 100%; }
+  .topbar .user-actions { gap: 4px; }
+  .topbar .balance { padding-inline: 6px; }
+  .topbar .access { max-width: 100px; gap: 4px; padding-inline: 7px; }
+  .topbar .access span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (max-width: 365px) {
+  .topbar .access { max-width: 63px; padding-inline: 5px; }
+  .topbar .access > svg { display: none; }
+  .topbar .balance-tick { display: none; }
+}

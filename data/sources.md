@@ -16,6 +16,14 @@
 - **编号冲突：Giant Cyclops。** Hunterpedia 卡表与卡页字段均记为 **#572**（故数据使用 `572`），但对应 2011 动画 scan 的卡面印刷为 **527**。这是原图版本/资料间冲突，不能把 scan 上的 527 当成主表编号；本地 `references/cards/572.webp` 保留该冲突证据。
 - Chidon（7018）和七个无编号条目均保留 `referenceImage: null`。两种游戏插画只依已知名称或剧情制作，卡片详情注明了原图缺失。四张 GM 原卡只有「RULER ONLY」字样，其两种游戏插画依据已知权限设计。
 
+## 三语卡面
+
+每个编号在 `card-locales.json` 中对应中文、日文、英文卡名及效果。卡名沿用原文或已有玩家译名，效果是按同一组设定事实写成的三语摘要。可以按任意语言的名称检索。「原作没有公开」的字段在三语版中都明确保留。
+
+日文名称和设定按动画官方词典、原卡参考图及日文编号目录交叉校对。例：006 的泉水放置一周后变酒，024 的录像节目时长为一至三十小时，035 变形时不变的是体积。[日本电视台 G.I. 卡说明](https://www.ntv.co.jp/hunterhunter/dictionary/gi.html) · [日文编号卡表](https://hunter.noihjp.com/Greed-Island_Card/) · [Hunterpedia 英文卡表](https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists)
+
+实体卡 1025「暗幕」印有「盗視」「透視」，防御一次，重复使用不会累加次数。日本电视台网页在这一条写作「窃盗」；游戏三语效果依照[本地原卡照片](../references/cards/1025.webp)。
+
 ## 本地参考图清单
 
 每个有原图引用的条目下载为 `references/cards/<id>.webp`；右列是原始 Fandom 静态媒体 URL，便于追溯。空白条目没有可核实原图。

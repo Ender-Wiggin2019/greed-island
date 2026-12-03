@@ -1,19 +1,24 @@
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import { GameApiError, ERROR_MESSAGES } from "./errors.js";
 import { createSnapshotStore, withScopeLock } from "./index.js";
+import {
+  DEFAULT_ALT_ART_PROBABILITY,
+  STARTER_CARD_ID,
+  STARTER_PACK,
+  TORAEMON_POCKET,
+  computePocketClaim,
+  computePocketState,
+  drawPack as drawSharedPack,
+  drawStarterPack,
+  findPack as findSharedPack,
+  packConfigs,
+  packView as packViewForApi,
+} from "../game-rules.js";
 
 const LOCAL_SCOPE = "local";
-const COIN_INTERVAL_MS = 60_000;
-const COINS_PER_INTERVAL = 1;
 const INITIAL_COINS = 100;
-const ALT_ART_PROBABILITY = 0.04;
 const DEFAULT_ADMINS = new Set(["ender"]);
-
-const PACKS = Object.freeze([
-  Object.freeze({ id: "spell", name: "咒语包", cost: 20, cardsPerPack: 5, filter: "spell" }),
-  Object.freeze({ id: "relic", name: "指定口袋包", cost: 30, cardsPerPack: 5, filter: "slot" }),
-  Object.freeze({ id: "adventure", name: "全卡综合冒险包", cost: 40, cardsPerPack: 5, filter: "all" }),
-]);
+const PACKS = packConfigs();
 
 const RANK_ORDER = ["SS", "S", "A", "B", "C", "D", "E", "F", "G", "H"];
 
@@ -34,11 +39,6 @@ function randomId() {
     return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-function normalizeRandom(random) {
-  const value = Number(random());
-  return Number.isFinite(value) && value >= 0 && value < 1 ? value : Math.random();
 }
 
 function normalizeUsername(value) {
@@ -118,12 +118,27 @@ function apiPath(path) {
   return value.startsWith("api/") ? value.slice(4) : value;
 }
 
-function packView(pack) {
-  return { ...pack, altChance: ALT_ART_PROBABILITY };
+function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY) {
+  return packViewForApi(pack, altChance);
 }
 
 function cardForResponse(card, variant, fallbackId) {
   return { ...(card ?? { id: fallbackId }), variant, isAltArt: variant === "alt" };
+}
+
+function toraemonVariantOf(profile) {
+  if (!profile?.collection) return null;
+  if (Number(profile.collection[`${STARTER_CARD_ID}|alt`] || 0) > 0) return "alt";
+  if (Number(profile.collection[`${STARTER_CARD_ID}|normal`] || 0) > 0) return "normal";
+  return null;
+}
+
+function hasStarterOpening(profile) {
+  return Array.isArray(profile?.openings) && profile.openings.some((rec) => rec.packId === STARTER_PACK.id);
+}
+
+function isPocketUnlocked(profile) {
+  return Boolean(profile?.starterClaimed || hasStarterOpening(profile) || toraemonVariantOf(profile));
 }
 
 function createProfile({ id = `local-${randomId()}`, kind = "guest", username = null, passwordHash = null, timestamp }) {
@@ -135,6 +150,7 @@ function createProfile({ id = `local-${randomId()}`, kind = "guest", username = 
     passwordHash,
     coins: INITIAL_COINS,
     coinAccrualAt: timestamp,
+    starterClaimed: false,
     collection: {},
     openings: [],
     idempotency: {},
@@ -195,17 +211,15 @@ function migrateState(value) {
   return null;
 }
 
-function settle(profile, timestamp) {
-  const elapsed = timestamp - profile.coinAccrualAt;
-  if (elapsed < COIN_INTERVAL_MS) return;
-  const periods = Math.floor(elapsed / COIN_INTERVAL_MS);
-  profile.coins += periods * COINS_PER_INTERVAL;
-  profile.coinAccrualAt += periods * COIN_INTERVAL_MS;
-  profile.updatedAt = timestamp;
-}
-
-function sessionPayload(profile, timestamp) {
+function sessionPayload(profile, timestamp, pocketConfig) {
   const isAccount = profile.kind === "account";
+  const unlocked = isPocketUnlocked(profile);
+  const pocket = computePocketState({
+    unlocked,
+    pocketAccrualAt: profile.coinAccrualAt,
+    now: timestamp,
+    ...pocketConfig,
+  });
   return {
     authenticated: true,
     user: {
@@ -215,7 +229,14 @@ function sessionPayload(profile, timestamp) {
       isAdmin: isAccount && isAdminUsername(profile.username),
     },
     coins: profile.coins,
-    coinRate: { amount: COINS_PER_INTERVAL, intervalMs: COIN_INTERVAL_MS },
+    starterClaimed: unlocked,
+    toraemonVariant: toraemonVariantOf(profile),
+    pocket,
+    coinRate: {
+      amount: pocket.coinsPerCharge,
+      intervalMs: pocket.intervalMs,
+      maxCharges: pocket.maxCharges,
+    },
     lastCoinAt: isoTime(profile.coinAccrualAt),
     serverTime: isoTime(timestamp),
   };
@@ -233,7 +254,7 @@ function requireActive(state) {
 }
 
 function findPack(id) {
-  return PACKS.find((pack) => pack.id === id) ?? null;
+  return findSharedPack(PACKS, id);
 }
 
 function buildLocalAdminStats(state, catalog, timestamp) {
@@ -306,7 +327,7 @@ function buildLocalAdminStats(state, catalog, timestamp) {
 
       const ps = packStats.get(rec.packId) ?? {
         packId: rec.packId,
-        name: rec.packId,
+        name: rec.packId === STARTER_PACK.id ? STARTER_PACK.name : rec.packId,
         openings: 0,
         cardsDrawn: 0,
         altPulls: 0,
@@ -365,7 +386,7 @@ function buildLocalAdminStats(state, catalog, timestamp) {
         openingId: rec.openingId,
         player: p.username || `游客-${p.id.slice(-6)}`,
         packId: rec.packId,
-        packName: findPack(rec.packId)?.name || rec.packId,
+        packName: rec.packId === STARTER_PACK.id ? STARTER_PACK.name : (findPack(rec.packId)?.name || rec.packId),
         cost: Number(rec.cost || 0),
         altCount: recAlt,
         ssCount: recSS,
@@ -393,7 +414,7 @@ function buildLocalAdminStats(state, catalog, timestamp) {
       totalCardsDrawn,
       totalAltPulls,
       altRatePct: totalCardsDrawn > 0 ? Number(((totalAltPulls / totalCardsDrawn) * 100).toFixed(2)) : 0,
-      expectedAltRatePct: Number((ALT_ART_PROBABILITY * 100).toFixed(2)),
+      expectedAltRatePct: Number((DEFAULT_ALT_ART_PROBABILITY * 100).toFixed(2)),
       totalCoinsSpent,
       totalCoinsInCirculation,
       uniqueCardsDiscovered: discoveredGlobal.size,
@@ -414,8 +435,22 @@ function buildLocalAdminStats(state, catalog, timestamp) {
   };
 }
 
-export function createLocalGameApi({ cards = bundledCards, store = createSnapshotStore(LOCAL_SCOPE), now = Date.now, random = Math.random } = {}) {
+export function createLocalGameApi({
+  cards = bundledCards,
+  store = createSnapshotStore(LOCAL_SCOPE),
+  now = Date.now,
+  random = Math.random,
+  altArtProbability = DEFAULT_ALT_ART_PROBABILITY,
+  pocketIntervalMs = TORAEMON_POCKET.intervalMs,
+  pocketCoinsPerCharge = TORAEMON_POCKET.coinsPerCharge,
+  pocketMaxCharges = TORAEMON_POCKET.maxCharges,
+} = {}) {
   const catalog = normalizeCards(cards);
+  const pocketConfig = {
+    intervalMs: pocketIntervalMs,
+    coinsPerCharge: pocketCoinsPerCharge,
+    maxCharges: pocketMaxCharges,
+  };
 
   async function loadState() {
     return migrateState(await store.get());
@@ -441,7 +476,7 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
       if (!state && create) {
         const fresh = emptyStoreState(timestamp);
         const profile = activeProfile(fresh);
-        return { state: fresh, value: sessionPayload(profile, timestamp) };
+        return { state: fresh, value: sessionPayload(profile, timestamp, pocketConfig) };
       }
       if (!state) {
         return {
@@ -449,7 +484,10 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
             authenticated: false,
             user: null,
             coins: 0,
-            coinRate: { amount: COINS_PER_INTERVAL, intervalMs: COIN_INTERVAL_MS },
+            starterClaimed: false,
+            toraemonVariant: null,
+            pocket: computePocketState({ unlocked: false, now: timestamp, ...pocketConfig }),
+            coinRate: { amount: pocketCoinsPerCharge, intervalMs: pocketIntervalMs, maxCharges: pocketMaxCharges },
             serverTime: isoTime(timestamp),
           },
         };
@@ -466,34 +504,36 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
             authenticated: false,
             user: null,
             coins: 0,
-            coinRate: { amount: COINS_PER_INTERVAL, intervalMs: COIN_INTERVAL_MS },
+            starterClaimed: false,
+            toraemonVariant: null,
+            pocket: computePocketState({ unlocked: false, now: timestamp, ...pocketConfig }),
+            coinRate: { amount: pocketCoinsPerCharge, intervalMs: pocketIntervalMs, maxCharges: pocketMaxCharges },
             serverTime: isoTime(timestamp),
           },
         };
       }
-      settle(profile, timestamp);
-      return { state, value: sessionPayload(profile, timestamp) };
+      return { state, value: sessionPayload(profile, timestamp, pocketConfig) };
     });
   }
 
   function drawPack(pack) {
-    const pool = catalog.filter((card) => card.type !== "gm" && (pack.filter === "all" || card.type === pack.filter));
-    if (!pool.length) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
-    return Array.from({ length: pack.cardsPerPack }, () => {
-      const card = pool[Math.min(pool.length - 1, Math.floor(normalizeRandom(random) * pool.length))];
-      const variant = normalizeRandom(random) < ALT_ART_PROBABILITY ? "alt" : "normal";
-      return { id: card.id, variant };
-    });
+    const draws = drawSharedPack(catalog, pack, random, altArtProbability);
+    if (!draws) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
+    return draws;
   }
 
-  function openingResponse(record, pack, profile, replayed) {
+  function openingResponse(record, pack, profile, replayed, timestamp) {
+    const unlocked = isPocketUnlocked(profile);
     return {
       openingId: record.openingId,
       idempotencyKey: record.idempotencyKey,
       replayed,
-      pack: packView(pack),
+      pack: packView(pack, altArtProbability),
       cards: record.cards.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
       coins: profile.coins,
+      starterClaimed: unlocked,
+      toraemonVariant: toraemonVariantOf(profile),
+      pocket: computePocketState({ unlocked, pocketAccrualAt: profile.coinAccrualAt, now: timestamp, ...pocketConfig }),
     };
   }
 
@@ -525,7 +565,6 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
         const current = activeProfile(state);
         let profile;
         if (current && current.kind === "guest") {
-          settle(current, timestamp);
           current.kind = "account";
           current.username = username;
           current.usernameNorm = norm;
@@ -537,7 +576,7 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
           state.profiles[profile.id] = profile;
         }
         state.activeProfileId = profile.id;
-        return { state, value: sessionPayload(profile, timestamp) };
+        return { state, value: sessionPayload(profile, timestamp, pocketConfig) };
       });
     }
 
@@ -557,9 +596,8 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
         if (!found || !(await verifyLocalPassword(body.password, found.passwordHash))) {
           throw new GameApiError(ERROR_MESSAGES.INVALID_CREDENTIALS, { status: 401, code: "INVALID_CREDENTIALS" });
         }
-        settle(found, timestamp);
         state.activeProfileId = found.id;
-        return { state, value: sessionPayload(found, timestamp) };
+        return { state, value: sessionPayload(found, timestamp, pocketConfig) };
       });
     }
 
@@ -575,7 +613,7 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
       return { cards: catalog, count: catalog.length };
     }
     if (method === "GET" && route === "packs") {
-      return { defaultOrder: PACKS.map((pack) => pack.id), packs: PACKS.map(packView) };
+      return { defaultOrder: PACKS.map((pack) => pack.id), packs: PACKS.map((pack) => packView(pack, altArtProbability)) };
     }
 
     if (method === "GET" && route === "admin/stats") {
@@ -585,8 +623,96 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
           throw new GameApiError(ERROR_MESSAGES.ADMIN_REQUIRED, { status: 403, code: "ADMIN_REQUIRED" });
         }
         const timestamp = nowMs(now);
-        for (const p of Object.values(state.profiles)) settle(p, timestamp);
         return { state, value: buildLocalAdminStats(state, catalog, timestamp) };
+      });
+    }
+
+    if (method === "POST" && (route === "starter/open" || route === "packs/starter/open")) {
+      const body = bodyObject(options.body);
+      const headerKey = headerValue(options.headers, "Idempotency-Key");
+      const candidateKey = headerKey ?? body.idempotencyKey;
+      if (candidateKey !== undefined && (typeof candidateKey !== "string" || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
+        throw new GameApiError("Idempotency-Key must be 1-128 visible ASCII characters", { status: 400, code: "INVALID_IDEMPOTENCY_KEY" });
+      }
+      const idempotencyKey = candidateKey ?? `starter-${randomId()}`;
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        if (body.expectedUserId !== undefined && body.expectedUserId !== current.id) {
+          throw new GameApiError("Account changed before purchase", { status: 409, code: "SESSION_CHANGED" });
+        }
+        const existingStarter = current.openings.find((rec) => rec.packId === STARTER_PACK.id);
+        if (existingStarter) {
+          current.starterClaimed = true;
+          return { state, value: openingResponse(existingStarter, STARTER_PACK, current, true, timestamp) };
+        }
+        const existingKey = current.idempotency[idempotencyKey];
+        if (existingKey) {
+          if (existingKey.packId !== STARTER_PACK.id) {
+            throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
+          }
+          return { state, value: openingResponse(existingKey, STARTER_PACK, current, true, timestamp) };
+        }
+        const draws = drawStarterPack(catalog, random, altArtProbability);
+        if (!draws) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
+        const record = {
+          openingId: randomId(),
+          idempotencyKey,
+          packId: STARTER_PACK.id,
+          cost: 0,
+          cards: draws,
+          createdAt: timestamp,
+        };
+        current.idempotency[idempotencyKey] = record;
+        current.openings.push(record);
+        for (const draw of draws) {
+          const key = `${draw.id}|${draw.variant}`;
+          current.collection[key] = Number(current.collection[key] ?? 0) + 1;
+        }
+        current.starterClaimed = true;
+        // Start Toraemon with 1 welcome stash ready so players can experience claiming right away;
+        // next stash fills in 5 minutes, capped strictly at 3 stashes (30 coins).
+        current.coinAccrualAt = timestamp - pocketIntervalMs;
+        current.updatedAt = timestamp;
+        return { state, value: openingResponse(record, STARTER_PACK, current, false, timestamp) };
+      });
+    }
+
+    if (method === "POST" && route === "pocket/claim") {
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        if (!isPocketUnlocked(current)) {
+          throw new GameApiError(ERROR_MESSAGES.POCKET_LOCKED, { status: 409, code: "POCKET_LOCKED" });
+        }
+        const claim = computePocketClaim({
+          unlocked: true,
+          pocketAccrualAt: current.coinAccrualAt,
+          now: timestamp,
+          ...pocketConfig,
+        });
+        if (claim.claimed) {
+          current.coins += claim.earnedCoins;
+          current.coinAccrualAt = claim.nextAccrualAt;
+          current.updatedAt = timestamp;
+        }
+        const pocket = computePocketState({
+          unlocked: true,
+          pocketAccrualAt: current.coinAccrualAt,
+          now: timestamp,
+          ...pocketConfig,
+        });
+        return {
+          state,
+          value: {
+            claimed: claim.claimed,
+            claimedCharges: claim.charges,
+            earnedCoins: claim.earnedCoins,
+            coins: current.coins,
+            pocket,
+            serverTime: isoTime(timestamp),
+          },
+        };
       });
     }
 
@@ -610,18 +736,18 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
         if (body.count !== undefined && body.count !== pack.cardsPerPack) {
           throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
         }
-        settle(current, timestamp);
         const existing = current.idempotency[idempotencyKey];
         if (existing) {
           if (existing.packId !== pack.id || existing.cost !== pack.cost) {
             throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
           }
-          return { state, value: openingResponse(existing, pack, current, true) };
+          return { state, value: openingResponse(existing, pack, current, true, timestamp) };
         }
         if (current.coins < pack.cost) {
           throw new GameApiError("Not enough coins for this pack", { status: 409, code: "INSUFFICIENT_COINS", details: { required: pack.cost } });
         }
         const draws = drawPack(pack);
+        const hadToraemon = isPocketUnlocked(current);
         current.coins -= pack.cost;
         const record = { openingId: randomId(), idempotencyKey, packId: pack.id, cost: pack.cost, cards: draws, createdAt: timestamp };
         current.idempotency[idempotencyKey] = record;
@@ -630,14 +756,17 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
           const key = `${draw.id}|${draw.variant}`;
           current.collection[key] = Number(current.collection[key] ?? 0) + 1;
         }
-        return { state, value: openingResponse(record, pack, current, false) };
+        if (!hadToraemon && isPocketUnlocked(current)) {
+          current.coinAccrualAt = timestamp;
+        }
+        current.updatedAt = timestamp;
+        return { state, value: openingResponse(record, pack, current, false, timestamp) };
       });
     }
 
     if (method === "GET" && (route === "collection" || route === "cards/collection")) {
       return transaction(async (state) => {
         const current = requireActive(state);
-        settle(current, nowMs(now));
         const entries = Object.entries(current.collection).map(([key, copies]) => {
           const [id, variant] = key.split("|");
           return { cardId: id, card: cardForResponse(catalog.find((card) => card.id === id), variant, id), variant, isAltArt: variant === "alt", copies: Number(copies) };
@@ -649,13 +778,15 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
     if (method === "GET" && (route === "history" || route === "openings")) {
       return transaction(async (state) => {
         const current = requireActive(state);
-        settle(current, nowMs(now));
         const openings = current.openings.slice().reverse().map((record) => {
-          const pack = findPack(record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: record.cards.length, filter: "all" };
+          const pack =
+            record.packId === STARTER_PACK.id
+              ? STARTER_PACK
+              : (findPack(record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: record.cards.length, filter: "all" });
           return {
             openingId: record.openingId,
             idempotencyKey: record.idempotencyKey,
-            pack: packView(pack),
+            pack: packView(pack, altArtProbability),
             cost: record.cost,
             cards: record.cards.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
             createdAt: isoTime(record.createdAt),
@@ -670,3 +801,5 @@ export function createLocalGameApi({ cards = bundledCards, store = createSnapsho
 
   return call;
 }
+
+export const bundledLocalApi = createLocalGameApi();

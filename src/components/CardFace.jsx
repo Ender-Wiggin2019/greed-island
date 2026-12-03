@@ -55,7 +55,7 @@ export function CardBack({ auraTier = null, isAlt = false, hint = "", compact = 
         <div className="gi-back-ring ring-inner" />
         <span className="gi-back-top">HUNTER × HUNTER</span>
         <div className="gi-back-emblem">
-          <img src="/compass.svg" alt="" draggable="false" />
+          <img src="/art/brand/island-mark-180.png" alt="" draggable="false" />
         </div>
         <b className="gi-back-title">GREED ISLAND</b>
         {hint ? (

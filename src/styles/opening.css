@@ -59,6 +59,24 @@
   --tear-glow: #ffe094;
 }
 
+.pack-stage.rare {
+  --stage: #1f4d45;
+  --stage-dark: #071c1a;
+  --sig: #e8c36f;
+  --pack-prism-a: rgba(120, 237, 203, 0.48);
+  --pack-prism-b: rgba(255, 221, 132, 0.54);
+  --tear-glow: #f9e49a;
+}
+
+.pack-stage.starter {
+  --stage: #4f3a18;
+  --stage-dark: #141c17;
+  --sig: #f5d47e;
+  --pack-prism-a: rgba(255, 226, 134, 0.52);
+  --pack-prism-b: rgba(132, 245, 198, 0.44);
+  --tear-glow: #ffe48a;
+}
+
 .pack-backdrop-aura {
   position: absolute;
   inset: -20%;
@@ -573,6 +591,16 @@
   --stage-glow-2: rgba(112, 206, 232, 0.18);
 }
 
+.opening-overlay.theme-rare {
+  --stage-glow-1: rgba(32, 133, 112, 0.5);
+  --stage-glow-2: rgba(224, 179, 91, 0.28);
+}
+
+.opening-overlay.theme-starter {
+  --stage-glow-1: rgba(186, 136, 44, 0.44);
+  --stage-glow-2: rgba(74, 190, 142, 0.24);
+}
+
 @keyframes giOverlayFade {
   from {
     opacity: 0;
@@ -582,21 +610,43 @@
   }
 }
 
-/* Balatro-inspired atmospheric swirling Nen table backdrop */
+/* Balatro-inspired Nen table backdrop. The generated Masadora table stays
+   upright while the conic Nen field rotates above it. */
 .opening-bg-swirl {
   position: absolute;
-  inset: -25%;
+  inset: 0;
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% 42%, var(--stage-glow-1), transparent 56%),
+    radial-gradient(ellipse at 50% 42%, rgba(7, 17, 14, 0.18), rgba(6, 11, 9, 0.76) 76%),
+    radial-gradient(ellipse at 50% 42%, var(--stage-glow-1), transparent 58%),
     radial-gradient(ellipse at 26% 74%, var(--stage-glow-2), transparent 52%),
     radial-gradient(ellipse at 76% 24%, var(--stage-glow-2), transparent 48%),
+    #07110e;
+}
+
+.opening-bg-swirl::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/art/shop-v3/counter-table.webp") center / cover no-repeat;
+  opacity: 0.74;
+  mix-blend-mode: normal;
+  filter: saturate(0.86) contrast(1.08) brightness(0.72);
+}
+
+.opening-bg-swirl::after {
+  content: "";
+  position: absolute;
+  inset: -25%;
+  background:
     repeating-conic-gradient(
       from 0deg at 50% 48%,
       rgba(255, 236, 178, 0.022) 0deg 10deg,
       transparent 10deg 28deg
-    );
+    ),
+    radial-gradient(circle at 50% 44%, transparent 0 30%, rgba(3, 12, 9, 0.48) 74%);
+  opacity: 0.75;
   animation: giSwirlRotate 46s linear infinite;
 }
 
@@ -754,6 +804,14 @@
   white-space: nowrap;
 }
 
+.opening-overlay.theme-rare .opening-callout {
+  border-color: #ffe3a0;
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.68),
+    0 0 34px rgba(104, 236, 194, 0.28),
+    0 0 28px rgba(255, 214, 112, 0.32);
+}
+
 .opening-callout.kind-alt {
   border-color: #fff2be;
   background: linear-gradient(
@@ -800,6 +858,17 @@
   display: grid;
   place-items: center;
   padding: 8px clamp(16px, 4vw, 48px);
+}
+
+.opening-center::before {
+  content: "";
+  position: absolute;
+  width: min(980px, 94vw);
+  height: min(420px, 58vh);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(8, 20, 16, 0.38), transparent 68%);
+  pointer-events: none;
+  z-index: -1;
 }
 
 /* Tear Arena */
@@ -898,6 +967,95 @@
   transition: transform 0.05s linear;
 }
 
+.opening-asset-readiness {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: min(290px, 82vw);
+  padding: 12px 18px;
+  border: 1px solid rgba(214, 187, 120, 0.38);
+  border-radius: 12px;
+  background: rgba(7, 18, 14, 0.82);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 245, 202, 0.08);
+  backdrop-filter: blur(12px);
+  text-align: center;
+}
+
+.opening-asset-readiness strong {
+  font: 700 15px/1.2 var(--serif);
+  color: #f9e4ae;
+}
+
+.opening-asset-readiness span {
+  max-width: min(400px, 74vw);
+  overflow: hidden;
+  color: #b9c6ba;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.opening-asset-readiness.state-error {
+  border-color: rgba(255, 174, 112, 0.58);
+}
+
+.opening-asset-readiness.state-error strong {
+  color: #ffd0a0;
+}
+
+.readiness-progress {
+  width: min(240px, 64vw);
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.readiness-progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #78ddb8, #f4d47f);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.22s ease;
+}
+
+.state-loading .readiness-progress i {
+  animation: giReadinessPulse 1.35s ease-in-out infinite;
+}
+
+@keyframes giReadinessPulse {
+  0%, 100% { opacity: 0.54; }
+  50% { opacity: 1; }
+}
+
+.readiness-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 13px;
+  border: 1px solid rgba(226, 194, 126, 0.46);
+  border-radius: 999px;
+  color: #f8e5b0;
+  background: rgba(28, 48, 37, 0.8);
+}
+
+.readiness-retry:hover {
+  border-color: #f2d88e;
+  background: rgba(47, 75, 56, 0.92);
+  transform: translateY(-1px);
+}
+
+.readiness-retry:active {
+  transform: translateY(1px) scale(0.98);
+}
+
 /* ---------- Balatro 5-Card Curved Reveal Fan ---------- */
 
 .reveal-arena {
@@ -909,12 +1067,26 @@
   padding: 16px 0;
 }
 
+.reveal-arena.is-single {
+  max-width: 520px;
+}
+
 .balatro-fan {
   width: 100%;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(118px, 1fr));
   gap: clamp(10px, 1.8vw, 22px);
   align-items: start;
+}
+
+.balatro-fan.fan-count-1 {
+  width: min(300px, 48vw);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.balatro-fan.fan-count-2 {
+  width: min(560px, 76vw);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .fan-slot {
@@ -923,6 +1095,37 @@
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), z-index 0s;
   animation: giCardDealIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(var(--slot-index, 0) * 75ms);
+}
+
+.fan-slot::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -8px;
+  border-radius: 9% / 6%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease, filter 0.18s ease;
+}
+
+.fan-slot.is-sealed.rank-holo::before {
+  background: radial-gradient(ellipse, rgba(109, 244, 201, 0.26), transparent 68%);
+}
+
+.fan-slot.is-sealed.rank-cosmos::before,
+.fan-slot.is-sealed.rank-mythic::before {
+  background: radial-gradient(ellipse, rgba(255, 211, 99, 0.36), transparent 68%);
+}
+
+.fan-slot.is-sealed.rank-gm::before {
+  background: radial-gradient(ellipse, rgba(126, 226, 255, 0.34), transparent 68%);
+}
+
+.fan-slot.is-sealed:hover::before,
+.fan-slot.is-sealed:focus-within::before {
+  opacity: 1;
+  transform: scale(1.04);
+  filter: blur(2px);
 }
 
 .fan-slot:hover {
@@ -952,18 +1155,39 @@
 
 .fan-card-unflipped {
   position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.fan-card-unflipped:hover {
+  filter: brightness(1.08) saturate(1.08);
+}
+
+.fan-card-unflipped:active,
+.fan-card-unflipped.is-pressed {
+  transform: translateY(3px) scale(0.965);
+  filter: brightness(0.94) saturate(1.1);
 }
 
 .fan-card-revealed {
   position: relative;
+  z-index: 1;
   cursor: pointer;
+  touch-action: manipulation;
   animation: giFlipPop 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.fan-card-revealed.is-pressed {
+  transform: translateY(3px) scale(0.97);
+  filter: brightness(0.94);
 }
 
 .fan-slot.is-alt .fan-card-revealed {
@@ -1101,6 +1325,16 @@
   background: linear-gradient(to top, rgba(5, 10, 8, 0.94), transparent);
 }
 
+.opening-dock-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  gap: 8px;
+  color: #c9c8b8;
+  font-size: 13px;
+}
+
 .dock-cards-bar {
   width: 100%;
   max-width: 1240px;
@@ -1174,11 +1408,19 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     max-width: 620px;
   }
+  .balatro-fan.fan-count-1 {
+    width: min(260px, 48vw);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .balatro-fan.fan-count-2 {
+    width: min(440px, 78vw);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .fan-slot {
     transform: none !important;
   }
   .fan-slot:hover {
-    transform: translateY(-6px) scale(1.03) !important;
+    transform: translateY(-5px) scale(1.018) !important;
   }
   .opening-center {
     overflow-y: auto;
@@ -1186,16 +1428,208 @@
 }
 
 @media (max-width: 560px) {
-  .balatro-fan {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+  .opening-hud {
+    padding: max(12px, env(safe-area-inset-top)) 14px 8px;
   }
+
+  .opening-series {
+    font-size: 9px;
+    letter-spacing: 2px;
+  }
+
+  .opening-brand h2 {
+    max-width: 68vw;
+    overflow: hidden;
+    font-size: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .opening-hud-right {
+    gap: 8px;
+  }
+
+  .opening-progress-pill {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+
+  .opening-close-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .opening-center {
+    align-items: center;
+    padding: 4px 12px;
+  }
+
+  .reveal-arena {
+    max-width: 100%;
+    padding: 8px 0;
+  }
+
+  .balatro-fan {
+    width: min(216px, 68vw, max(172px, calc((100dvh - 220px) * 0.48)));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+
+  .balatro-fan.fan-count-1 {
+    width: min(230px, 62vw, max(190px, calc((100dvh - 250px) * 0.55)));
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .balatro-fan.fan-count-2 {
+    width: min(184px, 58vw);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .balatro-fan:not(.fan-count-1):not(.fan-count-2) .fan-slot:last-child {
+    grid-column: 1 / -1;
+    width: calc((100% - 10px) / 2);
+    justify-self: center;
+  }
+
+  .fan-slot:hover,
+  .fan-slot.is-revealed:hover {
+    transform: translateY(-4px) scale(1.012) !important;
+  }
+
+  .fan-card-caption {
+    min-height: 17px;
+    margin-top: 4px;
+    gap: 3px;
+  }
+
+  .cap-badge,
+  .cap-inspect {
+    font-size: 8px;
+  }
+
+  .cap-badge {
+    max-width: 70%;
+    overflow: hidden;
+    padding: 2px 5px;
+    text-overflow: ellipsis;
+  }
+
+  .sneak-hint {
+    max-width: 100%;
+    margin-top: 4px;
+    padding: 2px 6px;
+    overflow: hidden;
+    font-size: 8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .opening-callout {
+    top: 66px;
+    max-width: calc(100vw - 28px);
+    padding: 8px 14px;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .opening-callout strong {
+    font-size: 13px;
+  }
+
+  .opening-asset-readiness {
+    min-width: min(280px, 88vw);
+  }
+
+  .opening-dock {
+    padding: 10px 14px max(14px, env(safe-area-inset-bottom));
+  }
+
   .dock-cards-bar {
-    flex-direction: column;
     align-items: stretch;
   }
+
+  .dock-summary {
+    justify-content: center;
+    text-align: center;
+    font-size: 11px;
+  }
+
   .dock-actions {
+    width: 100%;
     margin-left: 0;
-    justify-content: flex-end;
+    justify-content: stretch;
+  }
+
+  .dock-actions > button {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dock-cta {
+    min-height: 42px;
+    padding: 9px 15px;
+    font-size: 13px;
+  }
+
+  .dock-cards-bar {
+    flex-direction: column;
+  }
+}
+
+/* Landscape phones have less vertical room than the portrait grid. Keep all
+   five cards on one compact row instead of hiding a second row behind the
+   fixed action dock. */
+@media (min-width: 561px) and (max-width: 900px) and (orientation: landscape) {
+  .opening-hud {
+    padding: max(6px, env(safe-area-inset-top)) 14px 4px;
+  }
+
+  .opening-brand h2 {
+    font-size: 18px;
+  }
+
+  .opening-center {
+    padding: 2px 10px;
+  }
+
+  .reveal-arena {
+    max-width: none;
+    padding: 4px 0;
+  }
+
+  .balatro-fan {
+    width: 100%;
+    max-width: 820px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .balatro-fan.fan-count-1 {
+    width: min(230px, max(190px, calc((100dvh - 120px) * 0.7)));
+  }
+
+  .dock-summary {
+    display: none;
+  }
+
+  .opening-dock {
+    padding: 5px 12px max(7px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-bg-swirl::after,
+  .state-loading .readiness-progress i,
+  .fan-slot,
+  .fan-card-revealed,
+  .fan-slot.is-alt .fan-card-revealed {
+    animation: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .opening-bg-swirl::before {
+    background-image: url("/art/shop-v3/counter-table-mobile.webp");
+    background-position: center bottom;
   }
 }

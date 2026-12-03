@@ -1,21 +1,54 @@
 /* Runtime-independent game and HTTP logic. */
 
+import {
+  DEFAULT_ALT_ART_PROBABILITY,
+  PACK_CONFIG,
+  STARTER_CARD_ID,
+  STARTER_PACK,
+  TORAEMON_POCKET,
+  cardMatchesPack,
+  computePocketClaim,
+  computePocketState,
+  drawPack,
+  drawStarterPack,
+  eligibleCards,
+  findPack,
+  packConfigs,
+  packView,
+  RARE_RANKS,
+} from '../src/game-rules.js';
+
+export {
+  DEFAULT_ALT_ART_PROBABILITY,
+  PACK_CONFIG,
+  RARE_RANKS,
+  STARTER_CARD_ID,
+  STARTER_PACK,
+  TORAEMON_POCKET,
+  cardMatchesPack,
+  computePocketClaim,
+  computePocketState,
+  drawPack,
+  drawStarterPack,
+  eligibleCards,
+  findPack,
+  packConfigs,
+  packView,
+};
+
 // Guests are temporary. A new visit also reclaims expired, unregistered saves.
 export const expiredGuestSql = `DELETE FROM users
   WHERE is_guest = 1 AND created_at <= ?
   AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = users.id AND expires_at > ?)`;
 
-export const PACK_CONFIG = Object.freeze([
-  Object.freeze({ id: 'spell', name: '咒语包', cost: 20, cardsPerPack: 5, filter: 'spell' }),
-  Object.freeze({ id: 'relic', name: '指定口袋包', cost: 30, cardsPerPack: 5, filter: 'slot' }),
-  Object.freeze({ id: 'adventure', name: '全卡综合冒险包', cost: 40, cardsPerPack: 5, filter: 'all' }),
-]);
-
 export const DEFAULTS = Object.freeze({
-  coinIntervalMs: 60_000,
-  coinsPerInterval: 1,
+  coinIntervalMs: TORAEMON_POCKET.intervalMs,
+  coinsPerInterval: 0,
+  pocketIntervalMs: TORAEMON_POCKET.intervalMs,
+  pocketCoinsPerCharge: TORAEMON_POCKET.coinsPerCharge,
+  pocketMaxCharges: TORAEMON_POCKET.maxCharges,
   initialCoins: 100,
-  altArtProbability: 0.04,
+  altArtProbability: DEFAULT_ALT_ART_PROBABILITY,
   guestSessionTtlMs: 7 * 24 * 60 * 60 * 1000,
   accountSessionTtlMs: 30 * 24 * 60 * 60 * 1000,
   maxBodyBytes: 1_048_576,
@@ -148,32 +181,6 @@ export function cardsFromJson(text) {
   }
 }
 
-export function packConfigs(costOverrides = undefined) {
-  return PACK_CONFIG.map((pack) => ({
-    ...pack,
-    cost: Number.isSafeInteger(costOverrides?.[pack.id]) && costOverrides[pack.id] >= 0 ? costOverrides[pack.id] : pack.cost,
-  }));
-}
-
-export function packView(pack, altChance = DEFAULTS.altArtProbability) {
-  return { id: pack.id, name: pack.name, cost: pack.cost, cardsPerPack: pack.cardsPerPack, filter: pack.filter, altChance };
-}
-
-export function findPack(packs, id) {
-  return packs.find((pack) => pack.id === id) ?? null;
-}
-
-export function drawPack(cards, pack, random = Math.random, altArtProbability = DEFAULTS.altArtProbability) {
-  const pool = cards.filter((card) => card.type !== 'gm' && (pack.filter === 'all' || card.type === pack.filter));
-  if (pool.length === 0) return null;
-  const draws = [];
-  for (let index = 0; index < pack.cardsPerPack; index += 1) {
-    const card = pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
-    draws.push({ id: card.id, variant: random() < altArtProbability ? 'alt' : 'normal' });
-  }
-  return draws;
-}
-
 export function cardForResponse(card, variant, fallbackId = undefined) {
   const value = card ? { ...card } : { id: fallbackId };
   value.variant = variant;
@@ -297,12 +304,27 @@ function isoTime(value) {
   return new Date(Number(value)).toISOString();
 }
 
-function accountPayload(user, config, serverNow, adminSet = new Set(['ender'])) {
+function accountPayload(user, config, serverNow, adminSet = new Set(['ender']), toraemon = { unlocked: false, variant: null }) {
+  const pocket = computePocketState({
+    unlocked: Boolean(toraemon?.unlocked),
+    pocketAccrualAt: Number(user.coin_accrual_at),
+    now: serverNow,
+    intervalMs: config.pocketIntervalMs,
+    coinsPerCharge: config.pocketCoinsPerCharge,
+    maxCharges: config.pocketMaxCharges,
+  });
   return {
     authenticated: true,
     user: publicUser(user, adminSet),
     coins: Number(user.coins),
-    coinRate: { amount: config.coinsPerInterval, intervalMs: config.coinIntervalMs },
+    starterClaimed: Boolean(toraemon?.unlocked),
+    toraemonVariant: toraemon?.variant ?? null,
+    pocket,
+    coinRate: {
+      amount: config.coinsPerInterval > 0 ? config.coinsPerInterval : config.pocketCoinsPerCharge,
+      intervalMs: config.coinsPerInterval > 0 ? config.coinIntervalMs : config.pocketIntervalMs,
+      maxCharges: config.pocketMaxCharges,
+    },
     lastCoinAt: isoTime(user.coin_accrual_at),
     serverTime: isoTime(serverNow),
   };
@@ -374,7 +396,7 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
 
     const ps = packStats.get(row.pack_id) ?? {
       packId: row.pack_id,
-      name: row.pack_id,
+      name: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : row.pack_id,
       openings: 0,
       cardsDrawn: 0,
       altPulls: 0,
@@ -438,7 +460,7 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
         openingId: row.id,
         player: u?.username || `游客-${String(row.user_id).slice(-6)}`,
         packId: row.pack_id,
-        packName: findPack(packs, row.pack_id)?.name || row.pack_id,
+        packName: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : (findPack(packs, row.pack_id)?.name || row.pack_id),
         cost,
         altCount: recAlt,
         ssCount: recSS,
@@ -524,7 +546,10 @@ export function createRuntime(options) {
     ...DEFAULTS,
     ...suppliedConfig,
     coinIntervalMs: Number.isSafeInteger(suppliedConfig.coinIntervalMs) && suppliedConfig.coinIntervalMs > 0 ? suppliedConfig.coinIntervalMs : DEFAULTS.coinIntervalMs,
-    coinsPerInterval: Number.isSafeInteger(suppliedConfig.coinsPerInterval) && suppliedConfig.coinsPerInterval > 0 ? suppliedConfig.coinsPerInterval : DEFAULTS.coinsPerInterval,
+    coinsPerInterval: Number.isSafeInteger(suppliedConfig.coinsPerInterval) && suppliedConfig.coinsPerInterval >= 0 ? suppliedConfig.coinsPerInterval : DEFAULTS.coinsPerInterval,
+    pocketIntervalMs: Number.isSafeInteger(suppliedConfig.pocketIntervalMs) && suppliedConfig.pocketIntervalMs > 0 ? suppliedConfig.pocketIntervalMs : DEFAULTS.pocketIntervalMs,
+    pocketCoinsPerCharge: Number.isSafeInteger(suppliedConfig.pocketCoinsPerCharge) && suppliedConfig.pocketCoinsPerCharge > 0 ? suppliedConfig.pocketCoinsPerCharge : DEFAULTS.pocketCoinsPerCharge,
+    pocketMaxCharges: Number.isSafeInteger(suppliedConfig.pocketMaxCharges) && suppliedConfig.pocketMaxCharges > 0 ? suppliedConfig.pocketMaxCharges : DEFAULTS.pocketMaxCharges,
     initialCoins: Number.isSafeInteger(suppliedConfig.initialCoins) && suppliedConfig.initialCoins >= 0 ? suppliedConfig.initialCoins : DEFAULTS.initialCoins,
     altArtProbability: typeof suppliedConfig.altArtProbability === 'number' && Number.isFinite(suppliedConfig.altArtProbability) ? Math.min(1, Math.max(0, suppliedConfig.altArtProbability)) : DEFAULTS.altArtProbability,
     maxBodyBytes: Number.isSafeInteger(suppliedConfig.maxBodyBytes) && suppliedConfig.maxBodyBytes > 0 ? suppliedConfig.maxBodyBytes : DEFAULTS.maxBodyBytes,
@@ -566,7 +591,10 @@ export function createRuntime(options) {
   async function settledPayload(userId) {
     const serverNow = now();
     const user = await db.settleUser(userId, { now: serverNow, coinIntervalMs: config.coinIntervalMs, coinsPerInterval: config.coinsPerInterval });
-    return accountPayload(user, config, serverNow, adminSet);
+    const toraemon = typeof db.getToraemonStatus === 'function'
+      ? await db.getToraemonStatus(userId)
+      : { unlocked: false, variant: null };
+    return accountPayload(user, config, serverNow, adminSet, toraemon);
   }
 
   async function requireAuth(request) {
@@ -602,7 +630,20 @@ export function createRuntime(options) {
           authenticated: false,
           user: null,
           coins: 0,
-          coinRate: { amount: config.coinsPerInterval, intervalMs: config.coinIntervalMs },
+          starterClaimed: false,
+          toraemonVariant: null,
+          pocket: computePocketState({
+            unlocked: false,
+            now: now(),
+            intervalMs: config.pocketIntervalMs,
+            coinsPerCharge: config.pocketCoinsPerCharge,
+            maxCharges: config.pocketMaxCharges,
+          }),
+          coinRate: {
+            amount: config.coinsPerInterval > 0 ? config.coinsPerInterval : config.pocketCoinsPerCharge,
+            intervalMs: config.coinsPerInterval > 0 ? config.coinIntervalMs : config.pocketIntervalMs,
+            maxCharges: config.pocketMaxCharges,
+          },
           serverTime: isoTime(now()),
         });
       }
@@ -697,6 +738,79 @@ export function createRuntime(options) {
       return jsonResponse({ defaultOrder: packs.map((pack) => pack.id), packs: packs.map((pack) => packView(pack, config.altArtProbability)) });
     }
 
+    if (method === 'POST' && (path === '/api/starter/open' || path === '/api/packs/starter/open')) {
+      const auth = await requireAuth(request);
+      const body = await readJson(request, config.maxBodyBytes);
+      if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) {
+        throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before purchase');
+      }
+      const headerKey = request.headers.get('Idempotency-Key');
+      const candidateKey = headerKey ?? body.idempotencyKey;
+      if (candidateKey !== undefined && (typeof candidateKey !== 'string' || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
+        throw new HttpError(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must be 1-128 visible ASCII characters');
+      }
+      const idempotencyKey = candidateKey ?? `starter-${randomId()}`;
+      const cards = normalizeCards(await getCards());
+      const draws = drawStarterPack(cards, random, config.altArtProbability);
+      if (!draws || draws.length === 0) throw new HttpError(409, 'PACK_UNAVAILABLE', 'Starter pack has no cards available');
+      const timestamp = now();
+      const opening = await db.openStarterPack({
+        id: randomId(),
+        userId: auth.user.id,
+        card: draws[0],
+        idempotencyKey,
+        now: timestamp,
+        pocketStartAt: timestamp - config.pocketIntervalMs,
+      });
+      if (opening.status === 'conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
+      const catalog = new Map(cards.map((card) => [card.id, card]));
+      const storedCards = JSON.parse(opening.opening.cards_json);
+      const responseCards = storedCards.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id)));
+      const account = await settledPayload(auth.user.id);
+      return jsonResponse({
+        openingId: opening.opening.id,
+        idempotencyKey: opening.opening.idempotency_key,
+        replayed: opening.status === 'replay',
+        pack: packView(STARTER_PACK, config.altArtProbability),
+        cards: responseCards,
+        coins: account.coins,
+        starterClaimed: account.starterClaimed,
+        toraemonVariant: account.toraemonVariant,
+        pocket: account.pocket,
+      });
+    }
+
+    if (method === 'POST' && path === '/api/pocket/claim') {
+      const auth = await requireAuth(request);
+      const timestamp = now();
+      const result = await db.claimPocket({
+        userId: auth.user.id,
+        now: timestamp,
+        intervalMs: config.pocketIntervalMs,
+        coinsPerCharge: config.pocketCoinsPerCharge,
+        maxCharges: config.pocketMaxCharges,
+      });
+      if (result.status === 'locked') {
+        throw new HttpError(409, 'POCKET_LOCKED', 'Unlock card A-22 Toraemon first to claim pocket coins');
+      }
+      const pocket = computePocketState({
+        unlocked: true,
+        pocketAccrualAt: Number(result.user.coin_accrual_at),
+        now: timestamp,
+        intervalMs: config.pocketIntervalMs,
+        coinsPerCharge: config.pocketCoinsPerCharge,
+        maxCharges: config.pocketMaxCharges,
+      });
+      return jsonResponse({
+        claimed: result.status === 'claimed',
+        claimedCharges: result.charges,
+        earnedCoins: result.earnedCoins,
+        coins: Number(result.user.coins),
+        pocket,
+        serverTime: isoTime(timestamp),
+      });
+    }
+
     if (method === 'POST' && path.startsWith('/api/packs/') && path.endsWith('/open')) {
       const auth = await requireAuth(request);
       const packId = path.slice('/api/packs/'.length, -'/open'.length).replace(/\/$/u, '');
@@ -757,7 +871,12 @@ export function createRuntime(options) {
       const openings = rows.map((row) => ({
         openingId: row.id,
         idempotencyKey: row.idempotency_key,
-        pack: packView(findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: 5, filter: 'all' }, config.altArtProbability),
+        pack: packView(
+          row.pack_id === STARTER_PACK.id
+            ? STARTER_PACK
+            : (findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: 5, filter: 'all' }),
+          config.altArtProbability,
+        ),
         cost: Number(row.cost),
         cards: JSON.parse(row.cards_json).map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id))),
         createdAt: isoTime(row.created_at),

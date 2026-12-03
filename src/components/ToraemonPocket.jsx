@@ -1,0 +1,422 @@
+import React, { useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Clock3,
+  Coins,
+  Gift,
+  Sparkles,
+  Wallet,
+} from "lucide-react";
+import Dialog from "./Dialog";
+import { Coin } from "./Pack";
+import { computePocketState, STARTER_CARD_ID, TORAEMON_POCKET } from "../game-rules";
+import { thumbURL } from "../game";
+import { playClick, playCoinClaim } from "../utils/sound";
+import "../styles/pocket.css";
+
+export function formatPocketTime(ms) {
+  const safe = Math.max(0, Math.ceil(Number(ms || 0) / 1000));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+export function getLivePocket(session, now) {
+  const base = session?.pocket;
+  if (!base) {
+    return computePocketState({ unlocked: false, now });
+  }
+  const anchor = base.pocketAccrualAt ? Date.parse(base.pocketAccrualAt) : null;
+  return computePocketState({
+    unlocked: Boolean(base.unlocked),
+    pocketAccrualAt: anchor,
+    now,
+    intervalMs: base.intervalMs ?? TORAEMON_POCKET.intervalMs,
+    coinsPerCharge: base.coinsPerCharge ?? TORAEMON_POCKET.coinsPerCharge,
+    maxCharges: base.maxCharges ?? TORAEMON_POCKET.maxCharges,
+  });
+}
+
+function PocketSlots({ pocket, compact = false }) {
+  const max = pocket.maxCharges || 3;
+  const elapsedInCycle = pocket.isFull
+    ? pocket.intervalMs
+    : Math.max(0, pocket.intervalMs - pocket.nextInMs);
+  const partialPct = pocket.intervalMs > 0
+    ? Math.max(0, Math.min(100, Math.round((elapsedInCycle / pocket.intervalMs) * 100)))
+    : 0;
+
+  return (
+    <div
+      className={"pocket-slots" + (compact ? " is-compact" : "") + (pocket.isFull ? " is-full" : "")}
+      aria-label={`虎艾蒙腹袋已储存 ${pocket.charges} / ${max} 次`}
+    >
+      {Array.from({ length: max }, (_, idx) => {
+        const filled = idx < pocket.charges;
+        const charging = !pocket.isFull && idx === pocket.charges;
+        return (
+          <div
+            key={idx}
+            className={
+              "pocket-orb" +
+              (filled ? " is-filled" : charging ? " is-charging" : " is-empty")
+            }
+            title={
+              filled
+                ? `第 ${idx + 1} 份 · 已存 +${pocket.coinsPerCharge} 金币`
+                : charging
+                  ? `积蓄中 · 剩余 ${formatPocketTime(pocket.nextInMs)}`
+                  : "空腹袋位"
+            }
+          >
+            {charging && (
+              <span
+                className="pocket-orb-fill"
+                style={{ "--fill-pct": `${partialPct}%` }}
+                aria-hidden="true"
+              />
+            )}
+            <span className="pocket-orb-inner">
+              {filled ? `+${pocket.coinsPerCharge}` : idx + 1}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- Shop Counter Companion Bar (1-click Toraemon Claim!) ---------- */
+export function ToraemonPocketBar({
+  pocket,
+  toraemonVariant = "normal",
+  claiming = false,
+  lastClaim = null,
+  onClaim,
+  onVisitCard,
+  onOpenStarter,
+}) {
+  const [pulse, setPulse] = useState(false);
+
+  useEffect(() => {
+    if (!lastClaim?.ts) return;
+    setPulse(true);
+    const t = setTimeout(() => setPulse(false), 1800);
+    return () => clearTimeout(t);
+  }, [lastClaim?.ts]);
+
+  if (!pocket?.unlocked) {
+    return (
+      <section className="toraemon-dock is-locked" aria-label="登岛首包引导">
+        <div className="td-left">
+          <div className="td-badge-icon">
+            <Gift size={20} />
+          </div>
+          <div className="td-copy">
+            <strong>尚未领养财富伙伴「虎艾蒙 · A-22」</strong>
+            <span>免费撕开登岛首包必得 A-22 虎艾蒙，每 5 分钟产出 10 金币（腹袋最多存 3 次）。</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="gold-btn td-claim-btn"
+          onClick={() => {
+            playClick();
+            onOpenStarter?.();
+          }}
+        >
+          <Sparkles size={15} />
+          <span>立即拆开首包</span>
+        </button>
+      </section>
+    );
+  }
+
+  const variant = toraemonVariant === "alt" ? "alt" : "normal";
+  const hasCoins = pocket.charges > 0;
+  const minsPerCharge = Math.max(1, Math.round(pocket.intervalMs / 60000));
+
+  async function handleClaim() {
+    if (claiming || !hasCoins) return;
+    const res = await onClaim?.();
+    if (res?.claimed) playCoinClaim();
+  }
+
+  return (
+    <section
+      className={[
+        "toraemon-dock",
+        hasCoins ? "has-coins" : "",
+        pocket.isFull ? "is-full" : "",
+        pulse ? "just-claimed" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      aria-label="虎艾蒙的腹袋金库"
+    >
+      <div className="td-left">
+        <button
+          type="button"
+          className={"td-avatar" + (variant === "alt" ? " is-alt" : "")}
+          title="查看 022 虎艾蒙卡牌档案"
+          onClick={() => {
+            playClick();
+            onVisitCard?.(variant);
+          }}
+        >
+          <img
+            src={thumbURL(STARTER_CARD_ID, variant)}
+            alt="022 虎艾蒙"
+            width="54"
+            height="72"
+            loading="eager"
+          />
+          <span className="td-rank-tag">A-22</span>
+        </button>
+
+        <div className="td-copy">
+          <div className="td-title-row">
+            <strong>虎艾蒙的腹袋</strong>
+            {variant === "alt" && (
+              <em className="td-alt-chip">
+                <Sparkles size={10} /> 异画
+              </em>
+            )}
+            <span className="td-rule-pill">
+              每 {minsPerCharge} 分钟 +{pocket.coinsPerCharge} 金币 · 上限 {pocket.maxCharges} 次
+            </span>
+          </div>
+
+          <div className="td-status-row">
+            <PocketSlots pocket={pocket} />
+            <span className="td-status-text">
+              {pocket.isFull ? (
+                <b className="td-full-warn">
+                  腹袋已存满（{pocket.claimableCoins} 金币）· 领取后继续产出
+                </b>
+              ) : hasCoins ? (
+                <>
+                  已存 <b>{pocket.claimableCoins}</b> 金币 ·{" "}
+                  <time>{formatPocketTime(pocket.nextInMs)}</time> 后再 +{pocket.coinsPerCharge}
+                </>
+              ) : (
+                <>
+                  腹袋积蓄中 · <time>{formatPocketTime(pocket.nextInMs)}</time> 后可领 +
+                  {pocket.coinsPerCharge} 金币
+                </>
+              )}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="td-actions">
+        {pulse && lastClaim?.earnedCoins > 0 && (
+          <span className="td-claim-toast" role="status">
+            <CheckCircle2 size={14} /> 已领取 +{lastClaim.earnedCoins} 金币！
+          </span>
+        )}
+
+        {hasCoins ? (
+          <button
+            type="button"
+            className="gold-btn td-claim-btn"
+            disabled={claiming}
+            onClick={handleClaim}
+          >
+            <Coin size="sm" />
+            <span>
+              {claiming
+                ? "正在取出…"
+                : `找虎艾蒙领取 +${pocket.claimableCoins}`}
+            </span>
+          </button>
+        ) : (
+          <div className="td-idle-actions">
+            <span className="td-timer-chip">
+              <Clock3 size={14} />
+              <time>{formatPocketTime(pocket.nextInMs)}</time>
+            </span>
+            <button
+              type="button"
+              className="secondary td-visit-btn"
+              onClick={() => {
+                playClick();
+                onVisitCard?.(variant);
+              }}
+            >
+              拜访虎艾蒙
+            </button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* ---------- In-Card Panel inside 022 虎艾蒙 CardDetail ("来找他领取"!) ---------- */
+export function ToraemonPocketCardPanel({
+  pocket,
+  claiming = false,
+  onClaim,
+}) {
+  const [claimedMsg, setClaimedMsg] = useState("");
+
+  if (!pocket?.unlocked) return null;
+
+  const hasCoins = pocket.charges > 0;
+  const minsPerCharge = Math.max(1, Math.round(pocket.intervalMs / 60000));
+
+  async function handleClaim() {
+    if (claiming || !hasCoins) return;
+    const res = await onClaim?.();
+    if (res?.claimed) {
+      playCoinClaim();
+      setClaimedMsg(`✦ 从虎艾蒙的四次元腹袋取出了 +${res.earnedCoins} 金币！`);
+    }
+  }
+
+  return (
+    <div className={"toraemon-card-panel" + (hasCoins ? " has-coins" : "")}>
+      <div className="tcp-head">
+        <span className="tcp-tag">
+          <Coins size={13} /> 四次元腹袋 · 财富伙伴
+        </span>
+        <span className="tcp-cap">
+          {pocket.charges} / {pocket.maxCharges} 次
+          {pocket.isFull ? " · 已满" : ""}
+        </span>
+      </div>
+
+      <p className="tcp-note">
+        {claimedMsg ||
+          `虎艾蒙每隔 ${minsPerCharge} 分钟会在腹袋里为你攒下 ${pocket.coinsPerCharge} 金币，最多储存 ${pocket.maxCharges} 次（上限 ${pocket.maxCoins} 金币）。记得常回来找它领取！`}
+      </p>
+
+      <div className="tcp-foot">
+        <PocketSlots pocket={pocket} compact />
+        {hasCoins ? (
+          <button
+            type="button"
+            className="gold-btn tcp-claim-btn"
+            disabled={claiming}
+            onClick={handleClaim}
+          >
+            <Coin size="sm" />
+            <span>{claiming ? "领取中…" : `从腹袋领取 +${pocket.claimableCoins} 金币`}</span>
+          </button>
+        ) : (
+          <span className="tcp-countdown">
+            <Clock3 size={13} /> 下次产出还有 <time>{formatPocketTime(pocket.nextInMs)}</time>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Wallet Dialog (Clicking Top-Bar Balance Pill) ---------- */
+export function ToraemonWalletDialog({
+  coins = 0,
+  pocket,
+  toraemonVariant = "normal",
+  claiming = false,
+  onClaim,
+  onVisitCard,
+  onOpenStarter,
+  onClose,
+}) {
+  const variant = toraemonVariant === "alt" ? "alt" : "normal";
+  const hasCoins = Boolean(pocket?.unlocked && pocket.charges > 0);
+  const minsPerCharge = Math.max(1, Math.round((pocket?.intervalMs || 300_000) / 60000));
+
+  async function handleClaim() {
+    if (claiming || !hasCoins) return;
+    const res = await onClaim?.();
+    if (res?.claimed) playCoinClaim();
+  }
+
+  return (
+    <Dialog title="金币钱包 · 虎艾蒙腹袋" onClose={onClose}>
+      <div className="wallet-value">
+        <Coin size="lg" />
+        {Number(coins || 0).toLocaleString("zh-CN")}
+      </div>
+
+      {pocket?.unlocked ? (
+        <div className="wallet-toraemon-box">
+          <div className="wtb-head">
+            <img
+              src={thumbURL(STARTER_CARD_ID, variant)}
+              alt="022 虎艾蒙"
+              width="48"
+              height="64"
+            />
+            <div>
+              <strong>A-22 虎艾蒙 · 四次元腹袋</strong>
+              <p>
+                每 {minsPerCharge} 分钟为你攒下 {pocket.coinsPerCharge} 金币，腹袋最多存{" "}
+                {pocket.maxCharges} 次（上限 {pocket.maxCoins} 金币），需亲自找它领取。
+              </p>
+            </div>
+          </div>
+
+          <div className="wtb-status">
+            <PocketSlots pocket={pocket} />
+            <small>
+              {pocket.isFull
+                ? `已存满 ${pocket.maxCharges}/${pocket.maxCharges} 次（暂停累积）`
+                : `下次产出倒计时 ${formatPocketTime(pocket.nextInMs)}`}
+            </small>
+          </div>
+
+          <div className="wtb-actions">
+            <button
+              type="button"
+              className="gold-btn"
+              disabled={!hasCoins || claiming}
+              onClick={handleClaim}
+            >
+              <Wallet size={15} />
+              <span>
+                {hasCoins
+                  ? claiming
+                    ? "正在领取…"
+                    : `立即领取 +${pocket.claimableCoins} 金币`
+                  : `积蓄中（${formatPocketTime(pocket.nextInMs)}）`}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                playClick();
+                onClose?.();
+                onVisitCard?.(variant);
+              }}
+            >
+              去查看 022 虎艾蒙
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="wallet-toraemon-box">
+          <p>
+            先免费拆开登岛首包获得 <b>A-22 虎艾蒙</b>，即可解锁每 5 分钟 +10 金币（最多存 3 次）的腹袋财富！
+          </p>
+          <button
+            type="button"
+            className="gold-btn"
+            onClick={() => {
+              playClick();
+              onClose?.();
+              onOpenStarter?.();
+            }}
+          >
+            <Gift size={15} /> 拆开登岛首包
+          </button>
+        </div>
+      )}
+    </Dialog>
+  );
+}

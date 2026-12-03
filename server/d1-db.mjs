@@ -1,4 +1,4 @@
-import { expiredGuestSql } from './shared.mjs';
+import { expiredGuestSql, STARTER_CARD_ID, computePocketClaim } from './shared.mjs';
 /* Cloudflare D1 implementation of the database interface used by shared.mjs. */
 
 function userRow(row) {
@@ -66,6 +66,11 @@ export class D1Database {
   }
 
   async settleUser(userId, { now, coinIntervalMs, coinsPerInterval }) {
+    if (!Number.isFinite(Number(coinsPerInterval)) || Number(coinsPerInterval) <= 0) {
+      const user = userRow(await this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first());
+      if (!user) throw new Error('user not found');
+      return user;
+    }
     const earned = earnedExpression();
     const elapsed = elapsedExpression();
     const update = this.db.prepare(`
@@ -80,21 +85,31 @@ export class D1Database {
   }
 
   async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now, coinIntervalMs, coinsPerInterval }) {
-    const earned = earnedExpression();
-    const elapsed = elapsedExpression();
-    const update = this.db.prepare(`
-      UPDATE users
-      SET coins = coins + ${earned} - ?, coin_accrual_at = coin_accrual_at + ${elapsed}, updated_at = ?
-      WHERE id = ?
-        AND coins + ${earned} >= ?
-        AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
-    `).bind(
-      now, now, coinIntervalMs, coinsPerInterval, cost,
-      now, now, coinIntervalMs, coinIntervalMs, now,
-      userId,
-      now, now, coinIntervalMs, coinsPerInterval, cost,
-      userId, idempotencyKey,
-    );
+    const update = (!Number.isFinite(Number(coinsPerInterval)) || Number(coinsPerInterval) <= 0)
+      ? this.db.prepare(`
+          UPDATE users
+          SET coins = coins - ?, updated_at = ?
+          WHERE id = ?
+            AND coins >= ?
+            AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
+        `).bind(cost, now, userId, cost, userId, idempotencyKey)
+      : (() => {
+          const earned = earnedExpression();
+          const elapsed = elapsedExpression();
+          return this.db.prepare(`
+            UPDATE users
+            SET coins = coins + ${earned} - ?, coin_accrual_at = coin_accrual_at + ${elapsed}, updated_at = ?
+            WHERE id = ?
+              AND coins + ${earned} >= ?
+              AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
+          `).bind(
+            now, now, coinIntervalMs, coinsPerInterval, cost,
+            now, now, coinIntervalMs, coinIntervalMs, now,
+            userId,
+            now, now, coinIntervalMs, coinsPerInterval, cost,
+            userId, idempotencyKey,
+          );
+        })();
     const insert = this.db.prepare(`
       INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, created_at)
       SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
@@ -123,6 +138,96 @@ export class D1Database {
         : { status: 'conflict', opening: existing };
       throw error;
     }
+  }
+
+  async getToraemonStatus(userId) {
+    const [cardsRes, starterRow] = await Promise.all([
+      this.db.prepare('SELECT variant, copies FROM card_collection WHERE user_id = ? AND card_id = ? AND copies > 0').bind(userId, STARTER_CARD_ID).all(),
+      this.db.prepare("SELECT 1 AS ok FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").bind(userId).first(),
+    ]);
+    const rows = cardsRes.results ?? [];
+    const hasStarter = Boolean(starterRow);
+    const hasAlt = rows.some((row) => row.variant === 'alt');
+    const hasNormal = rows.some((row) => row.variant === 'normal');
+    return {
+      unlocked: hasStarter || hasAlt || hasNormal,
+      hasStarter,
+      variant: hasAlt ? 'alt' : hasNormal ? 'normal' : null,
+    };
+  }
+
+  async openStarterPack({ id, userId, card, idempotencyKey, now, pocketStartAt }) {
+    const existingStarter = await this.db.prepare("SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").bind(userId).first();
+    if (existingStarter) return { status: 'replay', opening: existingStarter };
+
+    const existingKey = await this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').bind(userId, idempotencyKey).first();
+    if (existingKey) {
+      return existingKey.pack_id === 'starter'
+        ? { status: 'replay', opening: existingKey }
+        : { status: 'conflict', opening: existingKey };
+    }
+
+    const insert = this.db.prepare(`
+      INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, created_at)
+      SELECT ?, ?, 'starter', 0, ?, ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND pack_id = 'starter')
+    `).bind(id, userId, JSON.stringify([card]), idempotencyKey, now, userId);
+
+    const upsert = this.db.prepare(`
+      INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
+      SELECT ?, ?, ?, 1, ?, ?
+      WHERE EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)
+      ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
+    `).bind(userId, String(card.id), card.variant, now, now, id, userId);
+
+    const updateClock = this.db.prepare(`
+      UPDATE users SET coin_accrual_at = ?, updated_at = ?
+      WHERE id = ? AND EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)
+    `).bind(pocketStartAt, now, userId, id, userId);
+
+    try {
+      const results = await this.db.batch([insert, upsert, updateClock]);
+      if (resultChanges(results[0]) !== 1) {
+        const winner = await this.db.prepare("SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").bind(userId).first();
+        if (winner) return { status: 'replay', opening: winner };
+      }
+      const opening = await this.db.prepare('SELECT * FROM pack_openings WHERE id = ?').bind(id).first();
+      return { status: 'created', opening };
+    } catch (error) {
+      const winner = await this.db.prepare("SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").bind(userId).first();
+      if (winner) return { status: 'replay', opening: winner };
+      throw error;
+    }
+  }
+
+  async claimPocket({ userId, now, intervalMs, coinsPerCharge, maxCharges }) {
+    const user = userRow(await this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first());
+    if (!user) throw new Error('user not found');
+    const status = await this.getToraemonStatus(userId);
+    if (!status.unlocked) return { status: 'locked', charges: 0, earnedCoins: 0, user };
+
+    const claim = computePocketClaim({
+      unlocked: true,
+      pocketAccrualAt: Number(user.coin_accrual_at),
+      now,
+      intervalMs,
+      coinsPerCharge,
+      maxCharges,
+    });
+    if (!claim.claimed) return { status: 'empty', charges: 0, earnedCoins: 0, user };
+
+    const update = this.db.prepare(`
+      UPDATE users
+      SET coins = coins + ?, coin_accrual_at = ?, updated_at = ?
+      WHERE id = ? AND coin_accrual_at = ?
+    `).bind(claim.earnedCoins, claim.nextAccrualAt, now, userId, Number(user.coin_accrual_at));
+    const select = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);
+    const results = await this.db.batch([update, select]);
+    const updated = userRow(results[1]?.results?.[0] ?? user);
+    if (resultChanges(results[0]) !== 1) {
+      return { status: 'empty', charges: 0, earnedCoins: 0, user: updated };
+    }
+    return { status: 'claimed', charges: claim.charges, earnedCoins: claim.earnedCoins, user: updated };
   }
 
   async getCollection(userId) {

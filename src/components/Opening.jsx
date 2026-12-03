@@ -22,9 +22,11 @@ import {
 } from "../utils/sound";
 
 const PACK_PALETTE = {
+  starter: ["#ffe694", "#8ff5c6", "#f4b942", "#ffffff"],
   spell: ["#9df8cb", "#ffe494", "#55cf9e", "#ffffff"],
   relic: ["#f2a8ff", "#ffe596", "#c678ff", "#ffffff"],
   adventure: ["#ffd982", "#ff9e5e", "#fff4c7", "#8be8ff"],
+  rare: ["#fff4b0", "#d8ad55", "#8cf0ce", "#ffffff"],
 };
 
 const ALT_BURST_COLORS = [
@@ -38,17 +40,37 @@ const ALT_BURST_COLORS = [
 
 const MYTHIC_BURST_COLORS = ["#fff9d4", "#ffd966", "#f0a928", "#ffffff"];
 
+function normalizeAssetReadiness(value) {
+  if (!value) return null;
+  const status = value.status || value.state || (
+    value.ready ? "ready" : value.error ? "error" : "loading"
+  );
+  const total = Number(value.total ?? value.count ?? 0);
+  const loaded = Number(value.loaded ?? value.completed ?? value.done ?? 0);
+  return {
+    status: status === "ready" || status === "error" ? status : "loading",
+    loaded: Number.isFinite(loaded) ? loaded : 0,
+    total: Number.isFinite(total) ? total : 0,
+    error: value.error?.message || value.message || String(value.error || ""),
+  };
+}
+
 export default function Opening({
   opening,
   packConfig,
   coins = 0,
   busy = false,
   byId,
+  preloadState = null,
+  openingAssets = null,
+  onRetryPreload = null,
+  onRetryOpeningAssets = null,
   onBuyAgain,
   onInspect,
   onClose,
 }) {
   const id = opening.pack.id;
+  const isStarter = id === "starter";
   const meta = series[id] || { title: opening.pack.name, en: "BOOSTER PACK" };
 
   // Phases: "sealed" -> "tearing" -> "cards"
@@ -59,6 +81,7 @@ export default function Opening({
   const [shaking, setShaking] = useState(false);
   const [flashMode, setFlashMode] = useState(""); // "" | "pack" | "mythic" | "alt"
   const [callout, setCallout] = useState(null); // { title, sub, kind }
+  const [ripFinished, setRipFinished] = useState(false);
 
   const stageRef = useRef(null);
   const burstRef = useRef(null);
@@ -80,6 +103,7 @@ export default function Opening({
     setShaking(false);
     setFlashMode("");
     setCallout(null);
+    setRipFinished(false);
   }, [opening.openingId]);
 
   useEffect(() => {
@@ -126,6 +150,23 @@ export default function Opening({
     [opening.cards, byId],
   );
 
+  // `main.jsx` owns the purchase-scoped preload. Opening only consumes that
+  // state so a retry decodes the same already-purchased result.
+  const assets = normalizeAssetReadiness(preloadState || openingAssets) || {
+    status: "loading",
+    loaded: 0,
+    total: 0,
+    error: "",
+  };
+  const assetsReady = assets.status === "ready";
+  const assetProgress = assets.total > 0
+    ? Math.max(0, Math.min(1, assets.loaded / assets.total))
+    : assetsReady ? 1 : 0;
+
+  const retryOpeningAssets = useCallback(() => {
+    (onRetryPreload || onRetryOpeningAssets)?.();
+  }, [onRetryOpeningAssets, onRetryPreload]);
+
   const emitCenter = useCallback((opts) => {
     const stage = stageRef.current;
     const burst = burstRef.current;
@@ -139,6 +180,7 @@ export default function Opening({
     rippingRef.current = true;
     setTearProgress(1);
     setStep("tearing");
+    setRipFinished(false);
     setShaking(true);
     setFlashMode("pack");
     playPackRipOpen();
@@ -158,11 +200,21 @@ export default function Opening({
     queueTimer(() => setFlashMode(""), 560);
     queueTimer(
       () => {
-        setStep("cards");
+        setRipFinished(true);
       },
       reduced ? 40 : 620,
     );
   }, [emitCenter, id, queueTimer]);
+
+  // The pouch animation may finish before the purchase-scoped preload has
+  // completed. Keep the already-purchased result in the torn state until every
+  // visible art asset is decoded.
+  useEffect(() => {
+    if (step !== "tearing" || !ripFinished || !assetsReady) return undefined;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const timer = setTimeout(() => setStep("cards"), reduced ? 0 : 90);
+    return () => clearTimeout(timer);
+  }, [assetsReady, ripFinished, step]);
 
   // Smooth animated tear when user clicks "一键撕开" button
   const triggerAutoRip = useCallback(() => {
@@ -211,11 +263,13 @@ export default function Opening({
 
   // Interactive horizontal drag-to-tear on the pack stage
   function onTearPointerDown(e) {
-    if (step !== "sealed" || rippingRef.current || !e.isPrimary) return;
+    if (step !== "sealed" || rippingRef.current || !e.isPrimary || e.button !== 0) return;
     const box = e.currentTarget.getBoundingClientRect();
     dragRef.current = {
       active: true,
+      tapEligible: Boolean(e.target.closest(".tear-pack-wrap")),
       startX: e.clientX,
+      startY: e.clientY,
       width: Math.max(120, Math.min(240, box.width * 0.42)),
       progress: 0,
     };
@@ -227,6 +281,7 @@ export default function Opening({
     const dx = e.clientX - dragRef.current.startX;
     const progress = Math.min(1, Math.abs(dx) / dragRef.current.width);
     dragRef.current.progress = progress;
+    if (Math.hypot(dx, e.clientY - dragRef.current.startY) > 8) dragRef.current.tapEligible = false;
     if (Math.abs(dx) > 4) setTearDir(dx >= 0 ? 1 : -1);
     setTearProgress(progress);
 
@@ -258,7 +313,18 @@ export default function Opening({
     dragRef.current.active = false;
     if (finalProgress >= 0.5) {
       completeRip();
+    } else if (dragRef.current.tapEligible) {
+      triggerAutoRip();
     } else {
+      dragRef.current.progress = 0;
+      setTearProgress(0);
+    }
+  }
+
+  function onTearPointerCancel() {
+    dragRef.current.active = false;
+    dragRef.current.tapEligible = false;
+    if (step === "sealed" && !rippingRef.current) {
       dragRef.current.progress = 0;
       setTearProgress(0);
     }
@@ -442,7 +508,7 @@ export default function Opening({
             onPointerDown={onTearPointerDown}
             onPointerMove={onTearPointerMove}
             onPointerUp={onTearPointerEnd}
-            onPointerCancel={onTearPointerEnd}
+            onPointerCancel={onTearPointerCancel}
           >
             <div className="tear-pack-wrap">
               <PackArt
@@ -460,17 +526,51 @@ export default function Opening({
             >
               <div className="tear-guide-track">
                 <Scissors size={14} className="tear-scissor-icon" />
-                <span>沿顶部封口横向滑动撕开卡包</span>
+                <span>
+                  {isStarter
+                    ? "轻点卡包或横向滑动，免费撕开命运首包（必得 A-22 虎艾蒙）"
+                    : "轻点卡包，或沿封口横向撕开"}
+                </span>
                 <ChevronsRight size={15} className="tear-chevron-anim" />
               </div>
               <div className="tear-meter" aria-hidden="true">
                 <i style={{ transform: `scaleX(${tearProgress})` }} />
               </div>
             </div>
+
+            {step === "tearing" && !assetsReady && (
+              <div
+                className={"opening-asset-readiness state-" + assets.status}
+                role={assets.status === "error" ? "alert" : "status"}
+                aria-live="polite"
+              >
+                {assets.status === "error" ? (
+                  <>
+                    <strong>卡面还在念气中</strong>
+                    <span>{assets.error || "插画未能完成解码"}</span>
+                    <button type="button" className="secondary readiness-retry" onClick={retryOpeningAssets}>
+                      <RotateCcw size={14} /> 重新载入卡面
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <strong>正在展开卡面</strong>
+                    <span>
+                      {assets.total > 0
+                        ? `${assets.loaded} / ${assets.total} 张插画已解码`
+                        : "正在同步岛屿图鉴"}
+                    </span>
+                    <div className="readiness-progress" aria-hidden="true">
+                      <i style={{ transform: `scaleX(${assets.total > 0 ? assetProgress : 0.42})` }} />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         ) : (
-          <div className="reveal-arena">
-            <div className="balatro-fan">
+          <div className={"reveal-arena" + (resolvedCards.length === 1 ? " is-single" : "")}>
+            <div className={`balatro-fan fan-count-${resolvedCards.length}`}>
               {resolvedCards.map((item, i) => {
                 const isUp = shown.includes(i);
                 const centerOffset = i - (resolvedCards.length - 1) / 2;
@@ -508,6 +608,9 @@ export default function Opening({
                           playClick();
                           onInspect?.(item.card, item.entry.variant);
                         }}
+                        onPointerDown={(e) => e.currentTarget.classList.add("is-pressed")}
+                        onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
+                        onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
@@ -551,6 +654,9 @@ export default function Opening({
                         type="button"
                         className="fan-card-unflipped"
                         aria-label={`翻开第 ${i + 1} 张卡`}
+                        onPointerDown={(e) => e.currentTarget.classList.add("is-pressed")}
+                        onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
+                        onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
                         onClick={(e) => flipCard(i, e)}
                       >
                         <CardBack
@@ -581,16 +687,57 @@ export default function Opening({
       {/* BOTTOM TACTILE ACTION DOCK */}
       <footer className="opening-dock">
         {step !== "cards" ? (
-          <button
-            type="button"
-            className="gold-btn dock-cta"
-            disabled={step !== "sealed"}
-            onClick={triggerAutoRip}
-          >
-            <Scissors size={16} />
-            <span>一键撕开封口</span>
-            <ChevronsRight size={16} />
-          </button>
+          step === "sealed" ? (
+            <button
+              type="button"
+              className="gold-btn dock-cta"
+              onClick={triggerAutoRip}
+            >
+              <Scissors size={16} />
+              <span>{isStarter ? "一键撕开命运首包" : "一键撕开封口"}</span>
+              <ChevronsRight size={16} />
+            </button>
+          ) : (
+            <div className="opening-dock-status" role="status" aria-live="polite">
+              {assets.status === "error" ? (
+                <button type="button" className="secondary readiness-retry" onClick={retryOpeningAssets}>
+                  <RotateCcw size={14} /> 重新载入卡面
+                </button>
+              ) : (
+                <span>{assetsReady ? "正在铺开卡面…" : "等待卡面解码…"}</span>
+              )}
+            </div>
+          )
+        ) : isStarter && done ? (
+          <div className="starter-wealth-card" role="status">
+            <div className="swc-copy">
+              <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
+                <Sparkles size={13} />
+                {resolvedCards[0]?.isAlt
+                  ? "✦ 欧气降临 · 随机获得全幅异画「A-22 虎艾蒙」！"
+                  : "✦ 登岛必得伙伴 · 「A-22 虎艾蒙」已收入集卡书"}
+              </span>
+              <h3>这张卡将持续为你带来财富！</h3>
+              <p>
+                每隔 <b>5 分钟</b>，虎艾蒙会在四次元腹袋中为你攒下 <b>10 金币</b>，记得常回来<b>找它领取</b>。它的腹袋最多只能储存 <b>3 次（上限 30 金币）</b>，存满后需先领取才会继续累积。
+              </p>
+              <div className="swc-pills">
+                <span>⏱ 每 5 分钟 +10 金币</span>
+                <span>👜 腹袋上限 3 次（30 金币）</span>
+                <span>🎁 初遇见面礼：+10 金币已就绪</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="gold-btn swc-cta"
+              onClick={() => {
+                playClick();
+                onClose?.();
+              }}
+            >
+              <span>收下虎艾蒙 · 开始开包</span>
+            </button>
+          </div>
         ) : (
           <div className="dock-cards-bar">
             <div className="dock-summary">
@@ -609,7 +756,11 @@ export default function Opening({
                   )}
                 </>
               ) : (
-                <span>逐张点击翻开，翻开后可点击单卡 3D 放大鉴赏</span>
+                <span>
+                  {isStarter
+                    ? "点击卡片翻开你的登岛首位伙伴「A-22 虎艾蒙」（随机普通 / 全幅异画）"
+                    : "逐张点击翻开，翻开后可点击单卡 3D 放大鉴赏"}
+                </span>
               )}
             </div>
 
@@ -624,7 +775,7 @@ export default function Opening({
                   }}
                 >
                   <Sparkles size={16} />
-                  <span>依次全部翻开</span>
+                  <span>{isStarter ? "翻开命运首卡" : "依次全部翻开"}</span>
                 </button>
               ) : (
                 <>

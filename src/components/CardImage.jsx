@@ -24,7 +24,8 @@ export default function CardImage({
       className={className}
       src={src}
       alt={card.name + (variant === "alt" ? " · 全幅异画" : " · 通常版")}
-      loading="lazy"
+      loading={thumbnail ? "lazy" : "eager"}
+      decoding={thumbnail ? "async" : "sync"}
       onError={() => setFailed(src)}
     />
   );

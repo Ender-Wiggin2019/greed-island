@@ -7,7 +7,7 @@
     "type": "slot",
     "rank": "SS",
     "limit": 1,
-    "description": "获胜奖品：城堡及一座拥有一万居民的小镇；居民会服从持有者制定的法律。",
+    "description": "问答大会的冠军获得一座城堡和一座万人城镇。镇民依照持有者的法律、命令生活。",
     "source": "https://hunterxhunter.fandom.com/wiki/Ruler's_Blessing_(G.I_card)",
     "referenceImage": "references/cards/000.webp",
     "artBrief": "a stately square WHITE stone castle with regular crenellations standing solidly on a forested hill, a real town of modest houses below. No floating castle."
@@ -20,7 +20,7 @@
     "type": "slot",
     "rank": "SS",
     "limit": 3,
-    "description": "通往“山神的庭院”巨林的入口，林中独有生物温顺友善。",
+    "description": "通往「山神庭园」的密林入口。林中有许多当地独有的物种，动物都亲近人。",
     "source": "https://hunterxhunter.fandom.com/wiki/Patch_of_Forest_(G.I_card)",
     "referenceImage": "references/cards/001.webp",
     "artBrief": "a tiny wondrous parcel of dense forest with one broad central tree, palms, small blue pond and cream-colored endemic creatures sheltered under the roots"
@@ -33,7 +33,7 @@
     "type": "slot",
     "rank": "SS",
     "limit": 3,
-    "description": "通往“海神洞窟”的入口；洞窟路径每次都会变化，能迷惑闯入者。",
+    "description": "通往「海神栖所」的海底洞窟。每次进入，洞内都会变换形状，让来者迷路。",
     "source": "https://hunterxhunter.fandom.com/wiki/Plot_of_Beach_(G.I_card)",
     "referenceImage": "references/cards/002.webp",
     "artBrief": "a perfectly square opening in a warm earthen wall that opens outdoors onto a real curving sandy beach, a small visitor in pale yellow and red gazes through to a sea cove"
@@ -46,7 +46,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 17,
-    "description": "每天持续涌出 1440 升纯净水的壶。",
+    "description": "壶中不断涌出清水，每天共 1,440 升。",
     "source": "https://hunterxhunter.fandom.com/wiki/Pitcher_of_Eternal_Water_(G.I_card)",
     "referenceImage": "references/cards/003.webp",
     "artBrief": "ICONIC matte red ceramic pitcher, one huge OPEN CIRCULAR handle almost as big as its round squat body, curved pointed lip with an endless stream of clear water, simple expressive silhouette"
@@ -59,7 +59,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "能治愈各种皮肤问题；每天泡半小时可使皮肤如婴儿般柔滑。",
+    "description": "能解决各种皮肤问题。每天泡半小时，肌肤会变得像婴儿般柔滑。",
     "source": "https://hunterxhunter.fandom.com/wiki/Skin_Care_Hot_Springs_(G.I_card)",
     "referenceImage": "references/cards/004.webp",
     "artBrief": "a GREEN CARVED LION'S HEAD fountain spout with flowing mane pouring hot water into a golden mineral pool, an adult bather visible modestly from shoulders up"
@@ -72,7 +72,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 8,
-    "description": "进入并离开此洞会被送到国内偏僻之处，并可在条件允许时无费返回原点。",
+    "description": "走进洞窟再走出来，会出现在本国某个无人之地。无论被送到哪里，总能不花钱回到洞口。",
     "source": "https://hunterxhunter.fandom.com/wiki/Spirited_Away_Hollow_(G.I_card)",
     "referenceImage": "references/cards/005.webp",
     "artBrief": "a great dark brown hollow in an old tree, a small WHITE FOUR-POINT STAR in its depths, a solitary explorer in white and blue reaches toward it"
@@ -85,7 +85,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "取出的泉水一小时后会变成随机的高品质美酒。",
+    "description": "舀出的泉水放置一周便成美酒。种类随机，味道总是绝佳。",
     "source": "https://hunterxhunter.fandom.com/wiki/Liquor_Spring_(G.I_card)",
     "referenceImage": "references/cards/006.webp",
     "artBrief": "The solitary blue stemmed fountain: ONE broad shallow stone bowl on a short thick blue pedestal in a circular pool; a smooth curtain of pale water drapes from its rim. The water itself is the subject."
@@ -98,7 +98,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "携带一枚七磅重的石头一个月即可怀孕，男女石可选择胎儿性别。",
+    "description": "无论男女，把三公斤重的石头贴身带足一个月，再过一周就会怀孕。可依想要的孩子性别选择男石或女石。",
     "source": "https://hunterxhunter.fandom.com/wiki/Pregnancy_Stones_(G.I_card)",
     "referenceImage": "references/cards/007.webp",
     "artBrief": "smooth golden ochre stone carved like a curled sleeping infant in fetal pose, head tucked, arms on chest and rounded knees. An enchanted figurine, clearly stone; a second similarly shaped companion pebble"
@@ -111,7 +111,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "放入一条鱼，次日会多出同种鱼；淡水、海水鱼可共存。",
+    "description": "放入一条鱼，次日同种鱼会多一条。不同水域的鱼可以在池中混养。",
     "source": "https://hunterxhunter.fandom.com/wiki/Mystery_Pond_(G.I_card)",
     "referenceImage": "references/cards/008.webp",
     "artBrief": "two distinctive bright GOLDEN pond fish, one plump with large round head and a tiny open beak-like mouth, the other is smaller, swimming near curling water plants"
@@ -124,7 +124,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "结出各种水果，采摘多少次次日都会恢复，种类和数量随机。",
+    "description": "能结出各类水果，品种和数量随机。无论摘走多少，隔天都会再度结满。",
     "source": "https://hunterxhunter.fandom.com/wiki/Tree_of_Plenty_(G.I_card)",
     "referenceImage": "references/cards/009.webp",
     "artBrief": "fruit tree with broad trunk, dense canopy and many distinct fruits by blue water; magical overnight regrowth"
@@ -137,7 +137,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "列出适合持有者、可在何时何地遇到的异性对象的旅行指南。",
+    "description": "这本旅游指南列出许多时间和地点，让持有者邂逅合乎自己喜好的异性。",
     "source": "https://hunterxhunter.fandom.com/wiki/Golden_Guidebook_(G.I_card)",
     "referenceImage": "references/cards/010.webp",
     "artBrief": "angled golden travel guidebook over map with meeting portraits; abstract unreadable cover marks"
@@ -150,7 +150,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "面临二选一时指出更有利于未来的一项。",
+    "description": "面临二选一时，天平会指出哪个选择更有利于你的将来。",
     "source": "https://hunterxhunter.fandom.com/wiki/Golden_Scales_(G.I_card)",
     "referenceImage": "references/cards/011.webp",
     "artBrief": "polished golden balance with two hanging pans and a calm guardian-like central form"
@@ -163,7 +163,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "每天会有一个词在书中发金光，次日会派上用场。",
+    "description": "翻开词典，记住发出金光的词的意思。它在第二天一定派得上用场。",
     "source": "https://hunterxhunter.fandom.com/wiki/Golden_Dictionary_(G.I_card)",
     "referenceImage": "references/cards/012.webp",
     "artBrief": "an OPEN GOLDEN DICTIONARY. A bold golden open book with thick ochre covers and broad bright pages; its magic is one word on the paper shining like gold. Keep a bold, cute, exaggerated OBJECT silhouette."
@@ -176,7 +176,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "不使用日常小幸运即可累积，之后可换成现金。",
+    "description": "把平日的小幸运存起来，日后可以将积存的运气折现提取。",
     "source": "https://hunterxhunter.fandom.com/wiki/Luck_Bankbook_(G.I_card)",
     "referenceImage": "references/cards/013.webp",
     "artBrief": "small turquoise bankbook with winged heart emblem resting diagonally on a mustard tabletop"
@@ -189,7 +189,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 22,
-    "description": "剪下不想再见之人的照片，就再也不会见到照片中的人（持有者除外）。",
+    "description": "剪开照片，便不会再见到照片里的人。照片中除用剪刀者本人之外，所有人都受影响。",
     "source": "https://hunterxhunter.fandom.com/wiki/Connection_Severing_Scissors_(G.I_card)",
     "referenceImage": "references/cards/014.webp",
     "artBrief": "a SINGLE PAIR OF SCISSORS with blue open circular handles, a blue hinge piece with a decorative cutout and slender gold pointed blades. Objects only; absolutely no photographs, portraits, drawings of people, documents or game characters anywhere."
@@ -202,7 +202,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "先提出一千个彼此不同的愿望，魔人会从中实现三个。",
+    "description": "列出一千个不同的愿望，魔人自行挑出三个实现。只改金额的同一个愿望不能重复计算。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fickle_Genie_(G.I_card)",
     "referenceImage": "references/cards/015.webp",
     "artBrief": "bearded genie reclining beside ornate golden vessel and a scatter of wish slips"
@@ -215,7 +215,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 6,
-    "description": "妖精王会在想出现时给出温和而合适的建议。",
+    "description": "妖精王会温和地指出你的不足，给出中肯建议。有时没召唤也会自己出现。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fairy_King's_Advice_(G.I_card)",
     "referenceImage": "references/cards/016.webp",
     "artBrief": "tiny crowned fairy king with white beard, mint wings and sunflower staff presenting advice"
@@ -228,7 +228,7 @@
     "type": "slot",
     "rank": "SS",
     "limit": 3,
-    "description": "治愈一人的全部伤病，使其恢复完美健康；只出现一次。",
+    "description": "天使只会现身一次。她的一口气能治愈一个人的致命伤势或不治之症。",
     "source": "https://hunterxhunter.fandom.com/wiki/Angel's_Breath_(G.I_card)",
     "referenceImage": "references/cards/017.webp",
     "artBrief": "winged angel in profile exhaling a curling healing breath toward roses"
@@ -241,7 +241,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 18,
-    "description": "小恶魔一眨眼就带来极致快感，并可能反复出现，容易成瘾。",
+    "description": "小恶魔眨眼时会给人极强的快感。它可以再三出现，令人上瘾。",
     "source": "https://hunterxhunter.fandom.com/wiki/Imp's_Wink_(G.I_card)",
     "referenceImage": "references/cards/018.webp",
     "artBrief": "small horned imp with dark wings and mint trident giving a playful wink among roses"
@@ -254,7 +254,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 13,
-    "description": "睡在枕上可让灵体自由游荡；二十四小时内不回体内就会变成幽灵。",
+    "description": "枕着它入睡可让灵魂离体。若未在二十四小时内回到身体，就会真正变成幽灵。",
     "source": "https://hunterxhunter.fandom.com/wiki/Poltergeist_Pillow_(G.I_card)",
     "referenceImage": "references/cards/019.webp",
     "artBrief": "The magic pillow from the card: a white pillow edged with four golden tassels lets its resting user's translucent double rise above them. Only show the head and the restful matching translucent double, both the same quiet middle-aged bald islander with a simple round bald head, a curved nose and closed eyes. No hair on the scalp whatsoever. Keep the pillow large."
@@ -267,7 +267,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "设定当前心境；调到正午可保持平静，也能按情境调整情绪。",
+    "description": "钟面显示当前的精神状态。调到十二点能恢复平静，也可按场合调整心情。",
     "source": "https://hunterxhunter.fandom.com/wiki/Mood_Clock_(G.I_card)",
     "referenceImage": "references/cards/020.webp",
     "artBrief": "round mood clock with color-coded emotion gauges and expressive indicators"
@@ -280,7 +280,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 27,
-    "description": "可透视物体并调节深度；玛莎多拉咒语卡包无法被透视。",
+    "description": "眼镜能看透物品，可调穿透程度。唯一看不穿的是魔法都市出售的咒语卡包。",
     "source": "https://hunterxhunter.fandom.com/wiki/X-Ray_Goggles_(G.I_card)",
     "referenceImage": "references/cards/021.webp",
     "artBrief": "chunky x-ray goggles revealing bones behind a wall"
@@ -293,7 +293,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 22,
-    "description": "濒危虎形兽，习惯把东西塞进四次元口袋，可能藏有未知宝物。",
+    "description": "这种濒危猛兽习惯把东西塞进腹袋，袋中常能找到不止一件稀有道具。",
     "source": "https://hunterxhunter.fandom.com/wiki/Toraemon_(G.I_card)",
     "referenceImage": "references/cards/022.webp",
     "artBrief": "cute tiger-like endangered creature with a four-dimensional belly pocket holding treasures"
@@ -306,7 +306,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每次打开都显示不同故事；用附带书签可保留当前故事。",
+    "description": "每次打开都是不同的故事。中断阅读时插入附带的书签，便可留住当前故事。",
     "source": "https://hunterxhunter.fandom.com/wiki/Tome_of_a_Thousand_Tales_(G.I_card)",
     "referenceImage": "references/cards/023.webp",
     "artBrief": "open book producing different illustrated tales and miniature scenes"
@@ -319,7 +319,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "输入假设情境后播放三十小时可能性纪录片，并可录制。",
+    "description": "用遥控器输入「如果……」的假设，电视会播放一至三十小时的纪录片呈现其结果，可以录像。",
     "source": "https://hunterxhunter.fandom.com/wiki/Hypothetical_T.V._(G.I_card)",
     "referenceImage": "references/cards/024.webp",
     "artBrief": "television and remote showing branching alternate futures on its screen"
@@ -332,7 +332,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "二十面骰只有一面骷髅、十九面星星；掷中星星会走运，骷髅会抵消此前好运。",
+    "description": "二十面骰有十九面大吉、一面大凶。大吉会带来好运，大凶造成的灾祸足以抵消先前掷出的所有好运。",
     "source": "https://hunterxhunter.fandom.com/wiki/Risky_Dice_(G.I_card)",
     "referenceImage": "references/cards/025.webp",
     "artBrief": "large twenty-sided die with star marks and one skull mark, tumbling in suspense"
@@ -345,7 +345,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "七名矮人会在持有者睡觉时完成其能力范围内的工作。",
+    "description": "七名小矮人只在主人入睡时替其工作，无法完成超出主人能力的要求。",
     "source": "https://hunterxhunter.fandom.com/wiki/Night_Shift_Dwarves_(G.I_card)",
     "referenceImage": "references/cards/026.webp",
     "artBrief": "seven tiny dwarves working a night shift while an owner sleeps"
@@ -358,7 +358,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 25,
-    "description": "凭票可进入任何地方；一册一千张。",
+    "description": "交出一张票就能进入任何场所。每册一千张。",
     "source": "https://hunterxhunter.fandom.com/wiki/Book_of_V.I.P._Passes_(G.I_card)",
     "referenceImage": "references/cards/027.webp",
     "artBrief": "book of face-recognition VIP passes beside guarded gates"
@@ -371,7 +371,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 27,
-    "description": "可用十档强度操纵某人对另一人的十种情绪，但不能操纵对自己的感情。",
+    "description": "可用十档强度调节某人对另一人的十种情绪，无法操控他人对使用者自己的感情。",
     "source": "https://hunterxhunter.fandom.com/wiki/Capricious_Remote_(G.I_card)",
     "referenceImage": "references/cards/028.webp",
     "artBrief": "a light turquoise TOY-LIKE RECTANGULAR REMOTE CONTROL, two big white analog dials with black needles on its face, orange vertical segmented slider between the dials, row of orange buttons along the front panel, two short turquoise antenna terminals"
@@ -384,7 +384,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "写下任意在售商品即可保证买到（仍须付款）；一册一千张。",
+    "description": "写下市售商品的名称就能保证买到，仍需付款。一册一千张。",
     "source": "https://hunterxhunter.fandom.com/wiki/Pre-Order_Vouchers_(G.I_card)",
     "referenceImage": "references/cards/029.webp",
     "artBrief": "a pale cream rectangular prepaid ORDER VOUCHER with one fine blue rule near the top and a blank writing line, simple flat paper ticket on dark warm brown, NO extra people or merchandise"
@@ -397,7 +397,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 21,
-    "description": "让人坐上垫子后，对方会在能力范围内为你做一件事。",
+    "description": "坐上坐垫的人会答应你一个请求，限其能力所及。",
     "source": "https://hunterxhunter.fandom.com/wiki/Favor_Cushion_(G.I_card)",
     "referenceImage": "references/cards/030.webp",
     "artBrief": "a pale BLUE soft oval seat cushion with a CENTER TUFT and a ring of ruffled scalloped edges, no arms, eyes, legs or anthropomorphism"
@@ -410,7 +410,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 13,
-    "description": "给死者寄去回邮明信片，次日会收到回信；一册一千张。",
+    "description": "写下死者姓名和信件内容，第二天就会在回函上收到答复。一套一千张。",
     "source": "https://hunterxhunter.fandom.com/wiki/Double_Postcard_to_the_Dead_(G.I_card)",
     "referenceImage": "references/cards/031.webp",
     "artBrief": "OPEN DOUBLE WHITE POSTCARD like a little book; two green postage stamps, PINK WINGS left and right attached to the paper, a slim GOLD HALO hovering above; no face"
@@ -423,7 +423,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "吃下糖后可完美模仿想得到的任何声音，直到再次进食前有效。",
+    "description": "吃下糖就能发出任何声音，直到下次进食或饮水为止。每套十袋，每袋五十颗。",
     "source": "https://hunterxhunter.fandom.com/wiki/Parrot_Candy_(G.I_card)",
     "referenceImage": "references/cards/032.webp",
     "artBrief": "a single FLAT ROUND GOLD-YELLOW SWEET DISK with concentric white ring and red round center, like a little target; no bird, no wrapper"
@@ -436,7 +436,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 13,
-    "description": "吃下糖果后二十四小时内暂时改变性别；十盒、每盒二十块。",
+    "description": "吃一块饼干会改变性别，持续二十四小时。每套十盒，每盒二十块。",
     "source": "https://hunterxhunter.fandom.com/wiki/Hormone_Cookies_(G.I_card)",
     "referenceImage": "references/cards/033.webp",
     "artBrief": "a single PINK COOKIE shaped like a unified Mars/Venus symbol: a circular opening with a cross leg and diagonal arrow extending from the SAME ring. Flat baked candy-cookie surface, no character"
@@ -449,7 +449,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "写下关于自己的问题，交给他人后对方会如实回答；可重复使用。",
+    "description": "写下有关自己的问题，收到问卷的人会如实回答每道题。问卷可反复使用。",
     "source": "https://hunterxhunter.fandom.com/wiki/Universal_Survey_(G.I_card)",
     "referenceImage": "references/cards/034.webp",
     "artBrief": "pink-edged rectangular clipboard bearing a neat white CHECKLIST with square check boxes; blue metal clip at the top, golden-yellow pencil leaning diagonally along the paper, no human"
@@ -462,7 +462,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 6,
-    "description": "驯服后可变成任意动物，但体重不变，可能是小象或大仓鼠。",
+    "description": "这种濒危的猫驯服后能模仿各种动物，但体积始终不变，所以会变成小象或巨大的仓鼠。",
     "source": "https://hunterxhunter.fandom.com/wiki/Chameleon_Cat_(G.I_card)",
     "referenceImage": "references/cards/035.webp",
     "artBrief": "the distinctive original CHARTREUSE yellow-green rounded cat with pointed ears, dark round eyes, a huge cheeky ear-to-ear TOOTHY GRIN, long pink tongue, whiskers and a tightly curled tail, squat seated posture"
@@ -475,7 +475,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "把坏掉的东西放进房间，二十四小时后会修好；期间不能开门。",
+    "description": "把坏掉的物品放在房间里，关门满二十四小时就能修复如新。中途不能开门。",
     "source": "https://hunterxhunter.fandom.com/wiki/Recycling_Room_(G.I_card)",
     "referenceImage": "references/cards/036.webp",
     "artBrief": "simple boxy YELLOW room seen from directly in front, back wall has two RED curved arrows turning in a circle around a simple WHITE human-shaped pictogram, three flat panels suggest an interior"
@@ -488,7 +488,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出顶尖运动员。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为顶尖运动员的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Athlete_(G.I_card)",
     "referenceImage": "references/cards/037.webp",
     "artBrief": "original card illustration is an anonymous young adult professional baseball batter in WHITE AND BLUE uniform and solid blue batting helmet, poised with a long orange bat. No egg pictured, no manga characters."
@@ -501,7 +501,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出顶尖艺术家。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为顶尖艺术家的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Artist_(G.I_card)",
     "referenceImage": "references/cards/038.webp",
     "artBrief": "anonymous adult blue-haired gallery artist in GREEN jacket, smiling and opening both arms to present framed paintings on a warm brown gallery wall. No egg pictured."
@@ -514,7 +514,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出知名政治家。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为知名政治家的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Politician_(G.I_card)",
     "referenceImage": "references/cards/039.webp",
     "artBrief": "anonymous adult politician with slick dark hair, prominent chin, black suit and red tie, raises a THUMBS-UP; behind is a lectern with a wall map. No egg pictured."
@@ -527,7 +527,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出顶尖音乐家。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为顶尖音乐家的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Musician_(G.I_card)",
     "referenceImage": "references/cards/040.webp",
     "artBrief": "anonymous long dark-purple-haired female singer with a large microphone in front and an anonymous smiling male guitarist behind, the original two-person stage pairing"
@@ -540,7 +540,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出职业飞行员。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为顶尖飞行员的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Pilot_(G.I_card)",
     "referenceImage": "references/cards/041.webp",
     "artBrief": "anonymous dark-haired pilot in a navy cap and blue uniform, one hand raised in salute, orange-yellow airship balloon and blue sea behind"
@@ -553,7 +553,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出优秀小说家。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为顶尖作家的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Novelist_(G.I_card)",
     "referenceImage": "references/cards/042.webp",
     "artBrief": "anonymous short green-haired novelist in a pale blue shirt, calm face, surrounded by red shelves and rows of small colorful manuscripts"
@@ -566,7 +566,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出顶级赌徒。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为大赌徒的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Gambler_(G.I_card)",
     "referenceImage": "references/cards/043.webp",
     "artBrief": "anonymous dark-haired gambler in a blue shirt leaning over a green table, one hand presenting a playing card beside stacks of red and white chips"
@@ -579,7 +579,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出顶尖演员。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为大演员的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_Actor_(G.I_card)",
     "referenceImage": "references/cards/044.webp",
     "artBrief": "anonymous blue-haired male actor in a blue suit facing a red-haired woman in the foreground, with anonymous cast silhouettes and framed stage scenes behind"
@@ -592,7 +592,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每天暖手中的魔法蛋三小时，坚持一至十年可孵出大企业家。",
+    "description": "把蛋握在手里，每天温养三小时。一至十年后蛋会孵化，成为大企业家的心愿也将成真。愿望越强烈，孵化越快。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fledgling_CEO_(G.I_card)",
     "referenceImage": "references/cards/045.webp",
     "artBrief": "anonymous older CEO in a broad red suit and tie gestures from the foreground, three anonymous black-suited assistants stand in a row behind"
@@ -605,7 +605,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 13,
-    "description": "全身会析出金粉，每天洗澡可取得约 500 克黄金；少女内向少出门。",
+    "description": "害羞的少女足不出户，全身会析出金粉。每天给她洗一次澡，可收集约五百克黄金。",
     "source": "https://hunterxhunter.fandom.com/wiki/Gold_Dust_Girl_(G.I_card)",
     "referenceImage": "references/cards/046.webp",
     "artBrief": "shy anonymous golden-haired girl in a simple yellow bath, surrounded by a dark wood interior and a clean pool of golden dust"
@@ -618,7 +618,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 11,
-    "description": "少女替你睡觉，让你在二十四小时内保持清醒活动。",
+    "description": "少女可以代你睡觉，让你二十四小时都能保持清醒、继续活动。",
     "source": "https://hunterxhunter.fandom.com/wiki/Sleeping_Girl_(G.I_card)",
     "referenceImage": "references/cards/047.webp",
     "artBrief": "anonymous lavender-haired sleeping girl lying curled on a pale bed, one arm extended, on a deep blue ground"
@@ -631,7 +631,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "散发令持有者最舒适的香气，在身边时可免除压力。",
+    "description": "少女会散发令你最舒适的香气。待在她身旁就能舒缓压力、恢复精神。",
     "source": "https://hunterxhunter.fandom.com/wiki/Aromatherapy_Girl_(G.I_card)",
     "referenceImage": "references/cards/048.webp",
     "artBrief": "anonymous orange-haired girl in a pale dress seated among large red roses, smaller crimson flowers and green leaves"
@@ -644,7 +644,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 23,
-    "description": "手掌大小的人鱼；生活环境舒适时心情好，会用美妙歌声歌唱。",
+    "description": "只有手掌大小的人鱼。如果住得舒适、心情愉快，有时会唱出美妙的歌声。",
     "source": "https://hunterxhunter.fandom.com/wiki/Miniature_Mermaid_(G.I_card)",
     "referenceImage": "references/cards/049.webp",
     "artBrief": "tiny anonymous orange-haired mermaid with pale face and long purple tail, sitting in an open human palm"
@@ -657,7 +657,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 11,
-    "description": "能放在手中的小恐龙，每一代会产生不同种类的微型恐龙。",
+    "description": "能放在手中的小恐龙，进化极快，会随环境在每一代改变外形。",
     "source": "https://hunterxhunter.fandom.com/wiki/Miniature_Dino_(G.I_card)",
     "referenceImage": "references/cards/050.webp",
     "artBrief": "small cute green triceratops-like dinosaur with three horns standing in an anonymous open palm"
@@ -670,7 +670,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "手掌大小的龙会服从指令，用爱饲养最终能学会说话。",
+    "description": "手掌大小的龙会服从主人指令；用爱饲养最终能学会说话。",
     "source": "https://hunterxhunter.fandom.com/wiki/Miniature_Dragon_(G.I_card)",
     "referenceImage": "references/cards/051.webp",
     "artBrief": "tiny purple dragon with orange wings and horns perched in an anonymous open palm, compact playful silhouette"
@@ -683,7 +683,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "蝗虫腹部藏着珍珠，约每十二年爆发一次。",
+    "description": "腹部藏有珍珠的蝗虫。每隔十几年会大量出现一次。",
     "source": "https://hunterxhunter.fandom.com/wiki/Pearl_Locusts_(G.I_card)",
     "referenceImage": "references/cards/052.webp",
     "artBrief": "green locust with a pale pearl visible in its abdomen, long legs gripping a reed, viewed in crisp profile"
@@ -696,7 +696,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 30,
-    "description": "用特殊费洛蒙吸引昆虫建立巨大群落，每天会离巢散步一次。",
+    "description": "传说昆虫，以特殊费洛蒙吸引并驱使其他昆虫建立巨大群落；只有它会在傍晚离巢散步。",
     "source": "https://hunterxhunter.fandom.com/wiki/King_White_Stag_Beetle_(G.I_card)",
     "referenceImage": "references/cards/053.webp",
     "artBrief": "large white stag beetle with pale shell and strong mandibles on a dark red bark surface, tiny dark legs"
@@ -709,7 +709,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 25,
-    "description": "传说昆虫；捕获者的家族会世代繁荣。",
+    "description": "传说中的昆虫；捕获者的家族会世代繁荣，因此得名。",
     "source": "https://hunterxhunter.fandom.com/wiki/Millennium_Butterfly_(G.I_card)",
     "referenceImage": "references/cards/054.webp",
     "artBrief": "large blue and magenta butterfly with ornate angular patterned wings resting over bright green foliage"
@@ -722,7 +722,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "向店主诉说怨恨，店主会按怨恨程度代为报复，付费可加重。",
+    "description": "向店主诉说怨恨，店主会按怨恨程度向目标报复；加钱可加重报复。",
     "source": "https://hunterxhunter.fandom.com/wiki/Revenge_Shop_(G.I_card)",
     "referenceImage": "references/cards/055.webp",
     "artBrief": "anonymous bald shop manager in black vest and round sunglasses holds a large red glove-like revenge tool, muscular shoulders and stern grin"
@@ -735,7 +735,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 25,
-    "description": "指定日期时间即可取得过去自己的照片，也可要求连续照片。",
+    "description": "说出日期和时间即可取得过去自己的照片，也能要求连续拍摄。",
     "source": "https://hunterxhunter.fandom.com/wiki/Perfect_Memory_Studio_(G.I_card)",
     "referenceImage": "references/cards/056.webp",
     "artBrief": "small magical photo studio with a box camera on a tripod, framed portrait photographs arranged on a dark teal wall"
@@ -748,7 +748,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 11,
-    "description": "经纪人会在指定地点建造秘密房间；不可告诉或带人进入。",
+    "description": "经纪人会在你指定的地方建造专属密室。你须保证不让别人进入，也不对任何人提起它。",
     "source": "https://hunterxhunter.fandom.com/wiki/Hideout_Realtor_(G.I_card)",
     "referenceImage": "references/cards/057.webp",
     "artBrief": "secret hidden room behind a yellow door in a green-blue wall, with a small anonymous realtor silhouette and concealed furniture"
@@ -774,7 +774,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "在学校学习语言，时间会存入计时器；计时器运行时可流利使用该语言。",
+    "description": "在校学习的时间会存入专用计时器；计时器运行时才能流利使用该外语。",
     "source": "https://hunterxhunter.fandom.com/wiki/Instant_Foreign_Language_School_(G.I_card)",
     "referenceImage": "references/cards/059.webp",
     "artBrief": "anonymous purple-haired language teacher in a purple suit points at a blackboard in a classroom, chalk diagrams and a blue board frame"
@@ -787,7 +787,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "拨号并描述遗失物，次日会送达；物品须遗失超过一个月。",
+    "description": "拨打专线，描述遗失了至少一个月的物品，第二天就能收到。",
     "source": "https://hunterxhunter.fandom.com/wiki/Long_Lost_Delivery_(G.I_card)",
     "referenceImage": "references/cards/060.webp",
     "artBrief": "anonymous blue-capped delivery courier in blue uniform holding a parcel with red circular seal, small delivery truck behind"
@@ -800,7 +800,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "只需 500 J 做全身检查；结果只有“正常”或“发现异常”。",
+    "description": "支付 500 J 可做全身检查；结果只有“无异常”或“发现异常”，后者应去医院。",
     "source": "https://hunterxhunter.fandom.com/wiki/Vending_Check-Up_(G.I_card)",
     "referenceImage": "references/cards/061.webp",
     "artBrief": "full-body check-up station with anonymous patient lying on a white table inside a green arched scanner, two anonymous doctors behind a dark window"
@@ -813,7 +813,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 20,
-    "description": "在店内所有人都会听从你，但店内一小时等于外界一天。",
+    "description": "在店内时所有人都会听从你的指令；店内 1 小时等于店外 1 天。",
     "source": "https://hunterxhunter.fandom.com/wiki/Club_%22You_Rule%22_(G.I_card)",
     "referenceImage": "references/cards/062.webp",
     "artBrief": "lavish ruler club with long red carpet, gold seated crowd on both sides, bright white-gold throne at the far end and starbursts"
@@ -826,7 +826,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "可点任意食物并产生饱腹幻觉，离开时会得到一粒复合维生素。",
+    "description": "可以点任何菜，也会觉得吃饱，实际却没有吃下东西。最后会得到营养补充剂。",
     "source": "https://hunterxhunter.fandom.com/wiki/Virtual_Restaurant_(G.I_card)",
     "referenceImage": "references/cards/063.webp",
     "artBrief": "bright virtual restaurant table piled with colorful dishes and desserts, red sofa or counter behind, cyan and green digital accents"
@@ -839,7 +839,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "亲吻药片并让目标喝下，对方会爱上你；一粒持续一周，一瓶五百粒。",
+    "description": "亲吻药片并让意中人喝下，对方会爱上你；一粒持续 1 周，一瓶 500 粒。",
     "source": "https://hunterxhunter.fandom.com/wiki/Witch's_Love_Potion_(G.I_card)",
     "referenceImage": "references/cards/064.webp",
     "artBrief": "anonymous wrinkled witch in purple hood holds a green heart-shaped love-potion container with a pink heart, old pale face prominent behind"
@@ -852,7 +852,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "每粒让身体年轻一岁但保留记忆；服用超过年龄会死亡，一瓶一百粒。",
+    "description": "每粒使身体年轻 1 岁，知识和记忆不变；服用超过自身年龄的数量会死亡，一瓶 100 粒。",
     "source": "https://hunterxhunter.fandom.com/wiki/Witch's_Rejuvenation_Potion_(G.I_card)",
     "referenceImage": "references/cards/065.webp",
     "artBrief": "anonymous wrinkled witch in purple hood holds a yellow rejuvenation vial or box containing a small youthful portrait, pale old face behind"
@@ -865,7 +865,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 28,
-    "description": "每粒减重一公斤；一瓶二百粒，服用超过体重会死亡。",
+    "description": "每粒减重 1 kg；一瓶 200 粒，服用数量超过体重会死亡。",
     "source": "https://hunterxhunter.fandom.com/wiki/Witch's_Diet_Pills_(G.I_card)",
     "referenceImage": "references/cards/066.webp",
     "artBrief": "anonymous wrinkled witch in purple hood presents a red pill bottle and a pale hand holding pills, old face behind"
@@ -878,7 +878,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "每粒长高一厘米；一瓶一百粒，二十岁以下不建议使用。",
+    "description": "每粒长高 1 cm；一瓶 100 粒，建议 20 岁后服用。",
     "source": "https://hunterxhunter.fandom.com/wiki/Doyen's_Growth_Pills_(G.I_card)",
     "referenceImage": "references/cards/067.webp",
     "artBrief": "large pale anonymous hand selects round orange and yellow growth pills from a green bowl over a deep blue ground"
@@ -891,7 +891,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "增强某部位的活力、耐力与频率；一瓶五百粒。",
+    "description": "令身体某部位极度活跃，次数和持久力都很强；一瓶 500 粒。",
     "source": "https://hunterxhunter.fandom.com/wiki/Doyen's_Virility_Pills_(G.I_card)",
     "referenceImage": "references/cards/068.webp",
     "artBrief": "large pale anonymous hand selects rounded purple vitality pills from a green bowl over a deep blue ground"
@@ -904,7 +904,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "涂抹处会长出浓密头发；需戴手套，一瓶 200 毫升。",
+    "description": "涂抹处会长出浓密毛发；须戴手套，否则手掌和手指也会长毛；一瓶 200 ml（约够十个头部使用）。",
     "source": "https://hunterxhunter.fandom.com/wiki/Doyen's_Hair_Restorer_(G.I_card)",
     "referenceImage": "references/cards/069.webp",
     "artBrief": "large pale anonymous hand dips fingers into a round pool of green hair-restorer liquid, dark blue ground and wet green surface"
@@ -917,7 +917,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 16,
-    "description": "无需锻炼即可获得肌肉；每天喝一升、连续一周，味道很差。",
+    "description": "无需锻炼即可获得理想体格；每天喝 1 L、连续 1 周，味道极差；套装为 7 箱、每箱 10 瓶 1 L。",
     "source": "https://hunterxhunter.fandom.com/wiki/Mad_Scientist's_Steroids_(G.I_card)",
     "referenceImage": "references/cards/070.webp",
     "artBrief": "orange-haired gaunt eccentric scientist with reflective round spectacles holds a clear measuring beaker of thick dark crimson tonic, tiny bubbles and highlights. Magical fantasy item packaging"
@@ -930,7 +930,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "喷在身上吸引异性，但强度不可调，可能招来大量跟踪者。",
+    "description": "喷在身上会极受异性欢迎；强度无法调节，可能招来大量跟踪者。",
     "source": "https://hunterxhunter.fandom.com/wiki/Mad_Scientist's_Pheromones_(G.I_card)",
     "referenceImage": "references/cards/071.webp",
     "artBrief": "lanky orange-haired scientist, large round glasses, white porcelain round-bellied atomizer with a magenta oval label and pink vapor"
@@ -943,7 +943,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "扫描目标脸部照片即可整形成完全相同的脸；每次有失败和机器损坏概率。",
+    "description": "输入想要的脸部照片即可整形成相同容貌；每次手术失败率 5%，机器损坏率 1%。",
     "source": "https://hunterxhunter.fandom.com/wiki/Mad_Scientist's_Plastic_Surgery_(G.I_card)",
     "referenceImage": "references/cards/072.webp",
     "artBrief": "eccentric scientist with orange hair and round lenses presents a smooth green artificial human face mask, long narrow nose, holes for eyes, dark wires at its rim"
@@ -956,7 +956,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "被恶魔“祝福”的宝石，危险临近时会把灾祸转嫁给别人。",
+    "description": "受恶魔祝福的宝石；危机逼近时会把灾祸转嫁给他人。",
     "source": "https://hunterxhunter.fandom.com/wiki/Night_Jade_(G.I_card)",
     "referenceImage": "references/cards/073.webp",
     "artBrief": "single smooth BLACK comma-shaped magatama jade, no ring, midnight-blue reflections"
@@ -969,7 +969,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 11,
-    "description": "持有者会交到许多聪明朋友，并终身维持友谊。",
+    "description": "持有者会获得许多聪明、能终身相交的朋友。",
     "source": "https://hunterxhunter.fandom.com/wiki/Sage's_Aquamarine_(G.I_card)",
     "referenceImage": "references/cards/074.webp",
     "artBrief": "single simple oval droplet-cut light BLUE aquamarine cabochon, smooth, no gold setting"
@@ -982,7 +982,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "召出奇运紫翠玉戒指，带来一生一次的经历，但吉凶无法选择。",
+    "description": "持有者会经历他人无法体验的珍贵经历，但无法选择吉凶。",
     "source": "https://hunterxhunter.fandom.com/wiki/Wild_Luck_Alexandrite_(G.I_card)",
     "referenceImage": "references/cards/075.webp",
     "artBrief": "oversized faceted RED oval gem, broad DARK BLUE angular cross-shaped setting and ring band, curved aqua prongs"
@@ -995,7 +995,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "带来巨大财富，却使持有者每处停留不能超过一周。",
+    "description": "带来巨额财富，却不允许定居；在同一地点不能停留满一周。",
     "source": "https://hunterxhunter.fandom.com/wiki/Roaming_Ruby_(G.I_card)",
     "referenceImage": "references/cards/076.webp",
     "artBrief": "faceted oval ruby of smoky violet-red hue, unmounted, simple blocky polygonal planes"
@@ -1008,7 +1008,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "吸引提供美容服务的专家，令持有者焕发前所未有的美。",
+    "description": "吸引提供美容服务的专家聚集，使持有者焕发前所未有的美貌。",
     "source": "https://hunterxhunter.fandom.com/wiki/Beauty_Magnet_Emerald_(G.I_card)",
     "referenceImage": "references/cards/077.webp",
     "artBrief": "square emerald cut green stone, surrounded by a pointed golden sunburst setting on a white pearl necklace"
@@ -1021,7 +1021,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 30,
-    "description": "带来巨大财富，但持有者会终身孤独，被亲友和伴侣遗弃。",
+    "description": "带来巨额财富，却让持有者终身孤独；朋友、恋人和家人都会离开。",
     "source": "https://hunterxhunter.fandom.com/wiki/Lonely_Sapphire_(G.I_card)",
     "referenceImage": "references/cards/078.webp",
     "artBrief": "deep blue faceted TEARDROP shaped gem, turquoise facet inside, unmounted"
@@ -1034,7 +1034,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "彩虹般闪耀的钻石；用它求婚，对方必定答应。",
+    "description": "七彩闪耀的钻石；用它求婚成功率 100%，只要钻石在手，两人就不会分开。",
     "source": "https://hunterxhunter.fandom.com/wiki/Rainbow_Diamond_(G.I_card)",
     "referenceImage": "references/cards/079.webp",
     "artBrief": "rough pentagonal gem with large triangular facets of saturated primary red, yellow, blue, green and purple, unmounted"
@@ -1047,7 +1047,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 7,
-    "description": "约一克拉、会漂浮的石头；可承载一人，并从阳光获取能量。",
+    "description": "约 1 克拉、能漂浮并托起一人的石头；必须接受阳光才能获得浮力。",
     "source": "https://hunterxhunter.fandom.com/wiki/Levitation_Stone_(G.I_card)",
     "referenceImage": "references/cards/080.webp",
     "artBrief": "long thin pale mint translucent naturally polygonal shard floating freely among flecks of rock"
@@ -1060,7 +1060,7 @@
     "type": "slot",
     "rank": "SS",
     "limit": 5,
-    "description": "独一无二的蓝色宝石，成分不属于已知矿物，像来自宇宙的礼物。",
+    "description": "独一无二的蓝色宝石，成分不属于任何已知矿物，寓意来自宇宙的礼物。",
     "source": "https://hunterxhunter.fandom.com/wiki/Blue_Planet_(G.I_card)",
     "referenceImage": "references/cards/081.webp",
     "artBrief": "perfectly ROUND small intensely BLUE gemstone with internal tangled cobalt nebula swirls; its appearance resembles a miniature world"
@@ -1073,7 +1073,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "举杖喊出要惩罚的名字，作恶更多的一方（目标或自己）会遭遇灾厄。",
+    "description": "举杖并喊出要惩罚者的名字；施术者和目标中作恶更多的一方会遭遇强烈灾厄。",
     "source": "https://hunterxhunter.fandom.com/wiki/Staff_of_Judgment_(G.I_card)",
     "referenceImage": "references/cards/082.webp",
     "artBrief": "thin long irregular judge's staff ending in a small skull ornament, held aloft by a figure in a purple mantle"
@@ -1086,7 +1086,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 22,
-    "description": "能劈开一切虚假之物；若误斩真实之物会碎裂，放回鞘中一天可再生。",
+    "description": "能一刀劈开虚假之物；若斩中真实之物，剑刃会碎裂，入鞘 1 天后再生。",
     "source": "https://hunterxhunter.fandom.com/wiki/Sword_of_Truth_(G.I_card)",
     "referenceImage": "references/cards/083.webp",
     "artBrief": "broad straight silvery sword, BLUE RUNE-LIKE ORNAMENTS along blade, red-brown hilt and small gold pommel"
@@ -1099,7 +1099,7 @@
     "type": "slot",
     "rank": "D",
     "limit": 60,
-    "description": "佩戴者可反弹诅咒，并解除触碰卡片上的诅咒。",
+    "description": "佩戴者可反弹诅咒，也能解除触碰到的卡片上的诅咒。",
     "source": "https://hunterxhunter.fandom.com/wiki/Paladin's_Necklace_(G.I_card)",
     "referenceImage": "references/cards/084.webp",
     "artBrief": "gold chain and circular navy medallion with pale green cross inset, silver blade-like fins point outward at cardinal directions; pale green armor"
@@ -1112,7 +1112,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 8,
-    "description": "使卡片还原的武器攻击无效，但前一百次攻击内会随机损坏。",
+    "description": "能挡下所有从卡片还原的武器造成的攻击。盔甲承受攻击的次数从一至一百次中随机决定，次数一到就会突然损坏。",
     "source": "https://hunterxhunter.fandom.com/wiki/Sacrifice_Armor_(G.I_card)",
     "referenceImage": "references/cards/085.webp",
     "artBrief": "thick dark green full plate armor with exaggerated crescent-wing shoulder guards, horned helmet, segmented gauntlets"
@@ -1125,7 +1125,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 11,
-    "description": "可按箭数施放“离脱”，初始十支箭，每次施放消耗一支。",
+    "description": "装备后可按剩余箭数施放“离脱”；弓含 10 支箭，每次施放消耗 1 支。",
     "source": "https://hunterxhunter.fandom.com/wiki/Quiver_of_Frustration_(G.I_card)",
     "referenceImage": "references/cards/086.webp",
     "artBrief": "unusual dark RED curved bow-like carrier with ten slender fanned arrows, blue fletching and an ivory tassel, original silhouette shaped like a fan"
@@ -1138,7 +1138,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 15,
-    "description": "持盾者周围二十米内，“左迁、再来、漂流、冲突”均无效。",
+    "description": "持盾者周围 20 米内，“左迁”“初心”“漂流”“冲突”均无效。",
     "source": "https://hunterxhunter.fandom.com/wiki/Shield_of_Faith_(G.I_card)",
     "referenceImage": "references/cards/087.webp",
     "artBrief": "pale silver-blue circular openwork shield, two offset circles, central spiral and radial spokes, blue-horned helmet of defender"
@@ -1151,7 +1151,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "被锤击者会中随机攻击咒语且无法防御；对“坚牢”或圣骑士项链无效。",
+    "description": "被锤击者会随机中一种攻击咒语且无法用防御咒语抵挡；对“坚牢”或圣骑士项链使用者无效。",
     "source": "https://hunterxhunter.fandom.com/wiki/Eternal_Hammer_(G.I_card)",
     "referenceImage": "references/cards/088.webp",
     "artBrief": "bright yellow-orange double-headed hammer with a long spike projecting below, dark short shaft and grip, small cross engravings"
@@ -1164,7 +1164,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "可施放“征收”，但每次会随机毁掉持有者一本指定卡；指定口袋为空时不能施放。",
+    "description": "装备时可施放“征收”；每次随机毁掉持有者指定口袋中的 1 张卡，指定口袋为空时不能施放。",
     "source": "https://hunterxhunter.fandom.com/wiki/Tax_Collector's_Gauntlet_(G.I_card)",
     "referenceImage": "references/cards/089.webp",
     "artBrief": "ornate slim green cuff engraved with tiny swirling vines, worn by a dark-haired tax collector in a black suit and bow tie holding a tiny gold coin to his eye"
@@ -1177,7 +1177,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "戴上后不会忘记所见所闻，但头盔异常巨大沉重。",
+    "description": "佩戴期间不会忘记所见所闻，但头盔异常巨大沉重。",
     "source": "https://hunterxhunter.fandom.com/wiki/Memory_Helmet_(G.I_card)",
     "referenceImage": "references/cards/090.webp",
     "artBrief": "huge crowned blue helmet with gold knobs and hornlike prongs, black visor; wearer sits amid mountains of paper"
@@ -1190,7 +1190,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "把一比一模型零件重新组合成任何车辆，功能完整但不含燃料。",
+    "description": "把一比一模型零件重组为任意车辆，功能完整但燃料另购。",
     "source": "https://hunterxhunter.fandom.com/wiki/Plastic_King_(G.I_card)",
     "referenceImage": "references/cards/091.webp",
     "artBrief": "oversize red model-kit box with a cover showing a blue car, small colorful vehicle parts and plastic runners"
@@ -1203,7 +1203,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 7,
-    "description": "撕票交给目标即可与其交换人生二十四小时；一册一千张。",
+    "description": "撕票交给想替代的人，即可代替其生活 24 小时；一册 1,000 张。",
     "source": "https://hunterxhunter.fandom.com/wiki/Swap_Ticket_(G.I_card)",
     "referenceImage": "references/cards/092.webp",
     "artBrief": "small paper ticket that tears in two; matching topknotted men in green-and-blue robes illustrate swapped lives"
@@ -1216,7 +1216,7 @@
     "type": "slot",
     "rank": "B",
     "limit": 28,
-    "description": "记录出生以来所有人生关系、对话与回忆的百科全书，可能厚达数万页。",
+    "description": "图鉴收录你出生以来有过交集的每一个人，以及与他们的谈话和往事。全书达到数十万页并不罕见。",
     "source": "https://hunterxhunter.fandom.com/wiki/Book_of_Life_(G.I_card)",
     "referenceImage": "references/cards/093.webp",
     "artBrief": "a thick BLACK-bound rectangular book with a pale BLANK white patch on the front cover; its thickness comes from hundreds of white pages streaked with red marginal markings. Keep the squared edges."
@@ -1229,7 +1229,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "用此武器成功攻击会对目标施放“强夺、掏摸”或“窃盗”；对“坚牢”和项链无效。",
+    "description": "用此剑成功攻击会随机对目标施加“强夺”“掏摸”或“窃盗”；对“坚牢”或圣骑士项链使用者无效。",
     "source": "https://hunterxhunter.fandom.com/wiki/Bandit's_Blade_(G.I_card)",
     "referenceImage": "references/cards/094.webp",
     "artBrief": "short broad leaf-shaped silver blade held next to the black-masked face of a PURPLE-HOODED bandit; only one white eye visible"
@@ -1255,7 +1255,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 12,
-    "description": "喂它一张 C 级以上卡，它会吐出“念视”。",
+    "description": "喂食一张 C 级以上卡，它会吐出“念视”卡。",
     "source": "https://hunterxhunter.fandom.com/wiki/Clairvoyant_Snake_(G.I_card)",
     "referenceImage": "references/cards/096.webp",
     "artBrief": "friendly small BLUE serpent with irregular WHITE spots and cream belly curling around an ochre tree trunk, blunt rounded snout"
@@ -1268,7 +1268,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "拍下的照片会冲洗成立体物件，纹理也会复制，可自由放大。",
+    "description": "拍下的照片会冲洗成立体物件，纹理也会复制，尺寸可自由调整。",
     "source": "https://hunterxhunter.fandom.com/wiki/3-D_Camera_(G.I_card)",
     "referenceImage": "references/cards/097.webp",
     "artBrief": "boxy dark-gray STEREO CAMERA with two large circular lenses, blue left rim and red right rim, rectangular white flash on top"
@@ -1281,7 +1281,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 8,
-    "description": "濒危银毛犬；每天在食物中混入 5 克黄金，就会排出一公斤固体白银。",
+    "description": "濒危银毛犬；每天在食物中混入 5 g 黄金，它会排出 1 kg 固体白银。",
     "source": "https://hunterxhunter.fandom.com/wiki/Silver_Dog_(G.I_card)",
     "referenceImage": "references/cards/098.webp",
     "artBrief": "small endearing WHITE-SILVER shaggy dog, rounded snout, short legs, curled fluffy tail, simple tan collar; seated on a small blue mat"
@@ -1294,7 +1294,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 6,
-    "description": "濒危物种，爱整洁也爱烹饪，拥有缝纫、园艺等兴趣，擅长照顾孩子。",
+    "description": "濒危物种，爱整洁和烹饪；个体还可能擅长缝纫或园艺，尤其擅长照顾孩子。",
     "source": "https://hunterxhunter.fandom.com/wiki/Panda_Maid_(G.I_card)",
     "referenceImage": "references/cards/099.webp",
     "artBrief": "round black-and-white panda with a small child tucked in a green sling in its arms; wicker basket of pink laundry nearby, caring domestic creature"
@@ -1307,7 +1307,7 @@
     "type": "spell",
     "rank": "G",
     "limit": 200,
-    "description": "查看曾经见过的目标玩家自由口袋中的卡片。",
+    "description": "查看曾经在游戏中见过的目标玩家的全部自由口袋卡片。",
     "source": "https://hunterxhunter.fandom.com/wiki/Peek_(G.I_card)",
     "referenceImage": "references/cards/1001.webp",
     "artBrief": "a single suspended round yellow EYE, as in the original: round yellow outer eyelid, almond-shaped white sclera, deep-red iris, dark pupil. Nothing with a body, ears, mouth or limbs anywhere."
@@ -1320,7 +1320,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 150,
-    "description": "查看曾经见过的目标玩家全部指定口袋卡。",
+    "description": "查看曾经在游戏中见过的目标玩家的全部指定口袋页面。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fluoroscopy_(G.I_card)",
     "referenceImage": "references/cards/1002.webp",
     "artBrief": "On opposite sides of a stone wall, an observer's X-ray cone of buttery yellow reveals someone on the far side. The spell and the split masonry are the subject. Stage people only as plain circular-headed figures in flat silhouette, with absolutely no individual features, hair or costume."
@@ -1346,7 +1346,7 @@
     "type": "spell",
     "rank": "E",
     "limit": 120,
-    "description": "将曾经见过的玩家发来的攻击咒语反射回去。",
+    "description": "将其他玩家发来的攻击咒语反射回去，并把效果返还给对方。",
     "source": "https://hunterxhunter.fandom.com/wiki/Reflect_(G.I_card)",
     "referenceImage": "references/cards/1004.webp",
     "artBrief": "a helmeted metallic knight braces a distinctive RED shield with gold angular edging as a white beam is reflected"
@@ -1411,7 +1411,7 @@
     "type": "spell",
     "rank": "G",
     "limit": 380,
-    "description": "飞回曾经到过的城市。",
+    "description": "飞往指定的、曾经到过的城市。",
     "source": "https://hunterxhunter.fandom.com/wiki/Return_(G.I_card)",
     "referenceImage": "references/cards/1009.webp",
     "artBrief": "back view of an anonymous red-and-black vested traveler returning along a path through a village's open wooden gate"
@@ -1424,7 +1424,7 @@
     "type": "spell",
     "rank": "A",
     "limit": 20,
-    "description": "把一张卡变成持有者已有的目标卡副本；若目标卡已达限额则失败并消失。",
+    "description": "把持有的一张卡变成另一张已有的卡；卡数计入变身后的卡种，若其限额已满则失败并摧毁“拟态”。",
     "source": "https://hunterxhunter.fandom.com/wiki/Mimic_(G.I_card)",
     "referenceImage": "references/cards/1010.webp",
     "artBrief": "single dark-red chameleon perched on a branch amid large overlapping green leaves"
@@ -1437,7 +1437,7 @@
     "type": "spell",
     "rank": "D",
     "limit": 70,
-    "description": "随机变成目标玩家指定口袋中的一张卡；无可变卡或达到限额时失败并消失。",
+    "description": "随机变成目标玩家指定口袋中的一张卡；没有可选卡或变身后卡种达到限额时失败并摧毁“复制”。",
     "source": "https://hunterxhunter.fandom.com/wiki/Clone_(G.I_card)",
     "referenceImage": "references/cards/1011.webp",
     "artBrief": "two identical red apples, each suspended above one matching round blue-and-gold copying platform"
@@ -1502,7 +1502,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 200,
-    "description": "飞往随机的未访问城镇；全部访问过时停留原地并消失。",
+    "description": "飞往未访问过的城镇；若全部去过则停留原地并摧毁“漂流”。",
     "source": "https://hunterxhunter.fandom.com/wiki/Drift_(G.I_card)",
     "referenceImage": "references/cards/1016.webp",
     "artBrief": "lone traveler with a pack under an open blue sky on a dirt road, tiny house and trees show the unknown destination"
@@ -1515,7 +1515,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 200,
-    "description": "飞到随机的、持有者尚未见过的玩家所在处；没有可选目标时停留原地并消失。",
+    "description": "飞到尚未见过的玩家所在处；若没有这类玩家则停留原地并摧毁“冲突”。",
     "source": "https://hunterxhunter.fandom.com/wiki/Collision_(G.I_card)",
     "referenceImage": "references/cards/1017.webp",
     "artBrief": "two everyday travelers colliding shoulder first with a jagged yellow impact shape on a green ground"
@@ -1528,7 +1528,7 @@
     "type": "spell",
     "rank": "B",
     "limit": 25,
-    "description": "从持有者二十米范围内每位玩家各随机取走一张卡。",
+    "description": "从施术者二十米范围内的每位玩家各随机取走一张卡。",
     "source": "https://hunterxhunter.fandom.com/wiki/Levy_(G.I_card)",
     "referenceImage": "references/cards/1018.webp",
     "artBrief": "suited anonymous collector in a black jacket holding a small BLUE card near one eye on an ochre ground"
@@ -1554,7 +1554,7 @@
     "type": "spell",
     "rank": "C",
     "limit": 40,
-    "description": "变成 001–099 中任一张卡，只能放入指定槽，不计入通关或限额，也不能还原成物品。",
+    "description": "变成 001–099 中任一张卡；可放入指定槽但不计入通关或卡牌限额，且不能还原成物品。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fake_(G.I_card)",
     "referenceImage": "references/cards/1020.webp",
     "artBrief": "two identical framed flower still-life paintings side by side, fingers point at each one"
@@ -1567,7 +1567,7 @@
     "type": "spell",
     "rank": "B",
     "limit": 30,
-    "description": "从目标玩家处任意取走一张卡。",
+    "description": "从目标玩家的持有卡中任意取走一张。",
     "source": "https://hunterxhunter.fandom.com/wiki/Mug_(G.I_card)",
     "referenceImage": "references/cards/1021.webp",
     "artBrief": "anonymous man in dark vest holds a seized green bundle, its previous owner in red further behind"
@@ -1580,7 +1580,7 @@
     "type": "spell",
     "rank": "C",
     "limit": 40,
-    "description": "把目标玩家一张 B 级以上卡变成指定编号的 D 级以下卡，并按新卡限额计算。",
+    "description": "将目标玩家一张 B 级以上卡变成指定编号的 D 级以下卡；若限额已满或目标没有 B 级以上卡则摧毁“堕落”，变身后编号不符的指定槽卡也会被摧毁。",
     "source": "https://hunterxhunter.fandom.com/wiki/Corruption_(G.I_card)",
     "referenceImage": "references/cards/1022.webp",
     "artBrief": "small kneeling anonymous purple-robed figure curled up alone inside long dark streaks of shadow"
@@ -1593,7 +1593,7 @@
     "type": "spell",
     "rank": "B",
     "limit": 25,
-    "description": "摧毁目标一张 A 级以上卡，并让对方得到低三档、编号可选的卡。",
+    "description": "摧毁目标一张 A 级以上卡，并让对方得到低三档的自选编号卡；若目标没有 A 级以上卡则“妥协”回到持有者，所选卡限额已满则不给替代卡。",
     "source": "https://hunterxhunter.fandom.com/wiki/Compromise_(G.I_card)",
     "referenceImage": "references/cards/1023.webp",
     "artBrief": "short-haired anonymous blue-shirted figure holds a small orange circular charm up to inspect it"
@@ -1606,7 +1606,7 @@
     "type": "spell",
     "rank": "D",
     "limit": 80,
-    "description": "将“赝作、复制、拟态”变回原卡，并摧毁因此落入错误指定槽的卡。",
+    "description": "将目标玩家被“赝作、复制、拟态”变换的卡全部还原；因此落入指定槽的错误编号卡会被摧毁，“看破”不受这三种咒语影响。",
     "source": "https://hunterxhunter.fandom.com/wiki/Dispel_(G.I_card)",
     "referenceImage": "references/cards/1024.webp",
     "artBrief": "a hand with a large gray stone in foreground; a stunned anonymous red-vested figure and jagged white burst behind"
@@ -1619,7 +1619,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 200,
-    "description": "保护自己免受“窥视”和“透视”。",
+    "description": "抵挡其他玩家的一次「窥视」或「透视」。效果仍在持续时重复使用，防护次数不会叠加。",
     "source": "https://hunterxhunter.fandom.com/wiki/Blackout_Curtain_(G.I_card)",
     "referenceImage": "references/cards/1025.webp",
     "artBrief": "small pale protective globe enclosing a yellow-draped figure, many white watching eyes on a dark field outside"
@@ -1632,7 +1632,7 @@
     "type": "spell",
     "rank": "A",
     "limit": 20,
-    "description": "保护玩家抵挡十次攻击咒语，且不受夺取或摧毁咒语影响。",
+    "description": "保护玩家抵挡十次攻击咒语；重复使用不会增加次数，且此卡不受咒语夺取或摧毁。",
     "source": "https://hunterxhunter.fandom.com/wiki/Holy_Water_(G.I_card)",
     "referenceImage": "references/cards/1026.webp",
     "artBrief": "pink curling glass ewer pouring clear BLUE liquid into a waiting hand, four-point white sparkles"
@@ -1658,7 +1658,7 @@
     "type": "spell",
     "rank": "E",
     "limit": 100,
-    "description": "摧毁目标玩家自由口袋中的一张随机卡。",
+    "description": "随机选择并摧毁目标玩家自由口袋的一张卡；若该口袋为空则摧毁“投石”。",
     "source": "https://hunterxhunter.fandom.com/wiki/Rock_Toss_(G.I_card)",
     "referenceImage": "references/cards/1028.webp",
     "artBrief": "large humanoid made of rough boulders, one huge arm up, amid tiny anonymous people and flying stones"
@@ -1671,7 +1671,7 @@
     "type": "spell",
     "rank": "E",
     "limit": 120,
-    "description": "摧毁目标玩家指定口袋中的一张随机卡。",
+    "description": "随机选择并摧毁目标玩家指定口袋的一张卡；若该口袋为空则摧毁“凶弹”。",
     "source": "https://hunterxhunter.fandom.com/wiki/Bullet_(G.I_card)",
     "referenceImage": "references/cards/1029.webp",
     "artBrief": "a bolt loaded into a crossbow between two small armored silhouettes; no firearm"
@@ -1684,7 +1684,7 @@
     "type": "spell",
     "rank": "E",
     "limit": 120,
-    "description": "显示指定编号物品卡的位置（000 不适用）。",
+    "description": "显示指定编号物品所在的位置（不适用于 000）。",
     "source": "https://hunterxhunter.fandom.com/wiki/Guidepost_(G.I_card)",
     "referenceImage": "references/cards/1030.webp",
     "artBrief": "plain wooden arrow signpost with two signboards beside a crossing; anonymous traveler with brown backpack studies it"
@@ -1697,7 +1697,7 @@
     "type": "spell",
     "rank": "G",
     "limit": 400,
-    "description": "显示指定编号卡的说明（000 不适用）。",
+    "description": "显示指定编号物品卡的说明（不适用于 000）。",
     "source": "https://hunterxhunter.fandom.com/wiki/Analysis_(G.I_card)",
     "referenceImage": "references/cards/1031.webp",
     "artBrief": "bespectacled anonymous scholar in a white lab coat examines small items under a lens at a green desk"
@@ -1723,7 +1723,7 @@
     "type": "spell",
     "rank": "C",
     "limit": 50,
-    "description": "持续显示一名玩家指定口袋的完整资料，直到该玩家离开游戏。",
+    "description": "持续显示一名目标玩家指定口袋的完整资料，直到该玩家离开游戏。",
     "source": "https://hunterxhunter.fandom.com/wiki/Cling_(G.I_card)",
     "referenceImage": "references/cards/1033.webp",
     "artBrief": "an eerie but comical pale grinning spirit embraces the shoulders of an anonymous worried man; flame-like dark aura"
@@ -1736,7 +1736,7 @@
     "type": "spell",
     "rank": "D",
     "limit": 55,
-    "description": "解除变换咒语并让卡恢复原状；若超出限额等情况则按规则消失或还原成物品。",
+    "description": "解除攻击咒语造成的变身并恢复原卡；若恢复后的卡已达限额则还原成物品且不能再次卡化，达到限额的咒语卡若无法使用则被摧毁。",
     "source": "https://hunterxhunter.fandom.com/wiki/Purify_(G.I_card)",
     "referenceImage": "references/cards/1034.webp",
     "artBrief": "anonymous adult in a modest pale robe among bands of glowing white and pink cleansing light, arms raised"
@@ -1749,7 +1749,7 @@
     "type": "spell",
     "rank": "S",
     "limit": 10,
-    "description": "保护目标指定槽页面内的卡，使其不受夺取和摧毁咒语影响；自由槽不能选。",
+    "description": "保护指定槽页面内的卡，使其在槽内期间不受咒语夺取或摧毁；只能选择第 1–11 页，不能选择自由槽。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fortress_(G.I_card)",
     "referenceImage": "references/cards/1035.webp",
     "artBrief": "a dark-robed figure sitting cross-legged inside a flat, pale green circular ward, pointed red-black shapes outside"
@@ -1762,7 +1762,7 @@
     "type": "spell",
     "rank": "S",
     "limit": 10,
-    "description": "持续获得所有 001–099 卡的“名簿”和“解析”效果，直到离开游戏。",
+    "description": "持续获得所有 001–099 卡的“解析”和“名簿”效果，直到施术者离开游戏。",
     "source": "https://hunterxhunter.fandom.com/wiki/Eye_of_God_(G.I_card)",
     "referenceImage": "references/cards/1036.webp",
     "artBrief": "two hands make a triangular frame around one central open eye; purple-pink hands and red triangle"
@@ -1775,7 +1775,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 170,
-    "description": "让已还原且低于 C 级的物品再次卡化；达到限额时咒语消失。",
+    "description": "让已解除卡化的 C 级及以下物品再次卡化；若物品限额已满则无法再卡化并摧毁“再生”。",
     "source": "https://hunterxhunter.fandom.com/wiki/Recycle_(G.I_card)",
     "referenceImage": "references/cards/1037.webp",
     "artBrief": "a green leaf next to the same leaf breaking into yellow grains with arrows in opposite directions"
@@ -1788,7 +1788,7 @@
     "type": "spell",
     "rank": "G",
     "limit": 350,
-    "description": "显示目标卡的持有者数量及全岛卡片总数。",
+    "description": "指定一种物品，显示当前持有该物品卡的人数及全岛该卡的总数。",
     "source": "https://hunterxhunter.fandom.com/wiki/List_(G.I_card)",
     "referenceImage": "references/cards/1038.webp",
     "artBrief": "an anonymous scholar in a blue vest reads an open ledger at an ochre desk beside a tall white lamp"
@@ -1801,7 +1801,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 130,
-    "description": "把施术者及二十米内玩家带到曾去过的城市或曾见过的玩家处。",
+    "description": "把施术者及其二十米内的所有玩家带到指定的已访问城市，或带到曾见过的指定玩家所在处。",
     "source": "https://hunterxhunter.fandom.com/wiki/Accompany_(G.I_card)",
     "referenceImage": "references/cards/1039.webp",
     "artBrief": "a group of anonymous travelers all flying like birds with their arms outstretched in a blue sky, a green-shirted flyer leads"
@@ -1814,7 +1814,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 200,
-    "description": "通过卡册与曾见过的玩家通话，最长三分钟且只有发起者能中断。",
+    "description": "通过卡册与曾在游戏中见过的一名玩家通话，最长三分钟，只有发动者能中断。",
     "source": "https://hunterxhunter.fandom.com/wiki/Contact_(G.I_card)",
     "referenceImage": "references/cards/1040.webp",
     "artBrief": "a bright white zigzag of thought links two distant dark-haired anonymous adults in profile against an oxblood field"
@@ -1827,7 +1827,7 @@
     "type": "item",
     "rank": "G",
     "limit": 400,
-    "description": "显示岛屿轮廓的空白地图，会随探索自动填入信息。",
+    "description": "给予玩家一张空白地图，会随探索自动填入信息。",
     "source": "https://hunterxhunter.fandom.com/wiki/Map_of_the_Island_'empty'_(G.I_card)",
     "referenceImage": "references/cards/100.webp",
     "artBrief": "EMPTY MAP OF THE ISLAND: clean parchment-like island silhouette with blank coast and a few simple unmarked terrain shapes, no named locations"
@@ -1840,7 +1840,7 @@
     "type": "item",
     "rank": "D",
     "limit": 70,
-    "description": "预先标出城镇与地名的详细岛屿地图。",
+    "description": "一张详细的岛屿地图，已标出所有城镇和标记。",
     "source": "https://hunterxhunter.fandom.com/wiki/Map_of_the_Island_'detailed'_(G.I_card)",
     "referenceImage": "references/cards/101.webp",
     "artBrief": "DETAILED ISLAND MAP: folded map sheet showing simplified island silhouette with separated town dots and tiny blank landmark symbols, no readable labels"
@@ -1853,7 +1853,7 @@
     "type": "item",
     "rank": "SS",
     "limit": 150,
-    "description": "天使气息可用时，兑换券会变成该卡。",
+    "description": "一种特殊兑换券；当一张天使的气息可用时，会变成该卡。",
     "source": "https://hunterxhunter.fandom.com/wiki/Voucher_(G.I_card)",
     "referenceImage": "references/cards/102.webp",
     "artBrief": "VOUCHER: small mint-green exchange ticket held delicately between simple fingers, decorative blank blocks but no letters or numbers"
@@ -1866,7 +1866,7 @@
     "type": "item",
     "rank": "SS",
     "limit": 1,
-    "description": "邀请前往首都林宝；还包含一次参观城堡的资格。",
+    "description": "一封热情邀请你访问游戏首都林宝的信；还包括参观该城市城堡的资格。",
     "source": "https://hunterxhunter.fandom.com/wiki/Ruler's_Invitation_(G.I_card)",
     "referenceImage": "references/cards/110.webp",
     "artBrief": "RULER'S INVITATION: cream envelope with scalloped edge and a single red wax seal, elegant object"
@@ -1879,7 +1879,7 @@
     "type": "item",
     "rank": "F",
     "limit": 150,
-    "description": "非常生病的村民。",
+    "description": "这些村民病得很重。",
     "source": "https://hunterxhunter.fandom.com/wiki/Sick_Villagers_(G.I_card)",
     "referenceImage": "references/cards/163.webp",
     "artBrief": "SICK VILLAGERS: two anonymous villagers resting under striped blankets in simple beds, faces only tiny pale circles, no named characters"
@@ -1892,7 +1892,7 @@
     "type": "item",
     "rank": "C",
     "limit": 50,
-    "description": "健康状况极佳的村民。",
+    "description": "这些村民健康得不能更好了！",
     "source": "https://hunterxhunter.fandom.com/wiki/Healthy_Villagers_(G.I_card)",
     "referenceImage": "references/cards/263.webp",
     "artBrief": "HEALTHY VILLAGERS: joyful group of anonymous healthy villagers in bright tunics, arms raised, no named characters"
@@ -1905,7 +1905,7 @@
     "type": "item",
     "rank": "B",
     "limit": 150,
-    "description": "允许持有者通过安全路线离开游戏的票。",
+    "description": "召出一张通行票，允许持有者通过安全通道离开游戏。",
     "source": "https://hunterxhunter.fandom.com/wiki/Transport_Ticket_(G.I_card)",
     "referenceImage": "references/cards/266.webp",
     "artBrief": "TRANSPORT TICKET: single cream paper travel ticket with bold cobalt corner and blank stamp block, no readable writing"
@@ -1918,7 +1918,7 @@
     "type": "item",
     "rank": "G",
     "limit": 333,
-    "description": "体型最大的独眼巨人，群体行动并攻击进入领地的生物。",
+    "description": "召出一只独眼巨人。这种独眼巨人是所有独眼巨人中体型最大的；它们小群行动，攻击领地内的任何东西。",
     "source": "https://hunterxhunter.fandom.com/wiki/Giant_Cyclops_(G.I_card)",
     "referenceImage": "references/cards/572.webp",
     "artBrief": "GIANT CYCLOPS: huge one-eyed island guardian with one bright eye, oversized rounded shoulders and comically large wooden club, no named character"
@@ -1931,7 +1931,7 @@
     "type": "item",
     "rank": "C",
     "limit": 50,
-    "description": "受威胁时吐出泡泡分散敌人的难捕获生物；白泡遇念爆裂，红泡遇其他物质爆裂。",
+    "description": "召出一匹泡泡马。这种难以捕捉的生物受到威胁时会吐泡泡来分散注意；白泡接触念时会爆裂，红泡遇到除念之外的一切物质都会爆裂。",
     "source": "https://hunterxhunter.fandom.com/wiki/Bubble_Horse_(G.I_card)",
     "referenceImage": "references/cards/585.webp",
     "artBrief": "BUBBLE HORSE: small pale mint horse with long narrow face and alert ears, surrounded by white and red bubbles"
@@ -1944,7 +1944,7 @@
     "type": "item",
     "rank": "C",
     "limit": 45,
-    "description": "袭击旅人的狼群首领。",
+    "description": "这匹狼是袭击旅人的狼群首领，也是最强的 C 级怪物；在首领被击败前，其爪牙会无限重生。",
     "source": "https://hunterxhunter.fandom.com/wiki/Chief_of_Wolf_Pack_(G.I_card)",
     "referenceImage": "references/cards/598.webp",
     "artBrief": "CHIEF OF WOLF PACK: large shaggy black wolf leader with bold amber eye and one raised claw, silhouette-like but cute, no gore"
@@ -1957,7 +1957,7 @@
     "type": "item",
     "rank": "H",
     "limit": null,
-    "description": "10000 杰尼的卡片化纸币。",
+    "description": "卡片形式的 10,000 杰尼。",
     "source": "https://hunterxhunter.fandom.com/wiki/J10,000_(G.I_card)",
     "referenceImage": "references/cards/607.webp",
     "artBrief": "10,000J: one stylized green banknote with two round coin seals and blank central oval, no readable currency symbols",
@@ -1971,7 +1971,7 @@
     "type": "item",
     "rank": "D",
     "limit": 80,
-    "description": "移动极快、很难捕捉的小型生物。",
+    "description": "召出一只超级毛球。这种小生物速度极快，是非常难以捕捉的物种。",
     "source": "https://hunterxhunter.fandom.com/wiki/Hyper_Puffball_(G.I_card)",
     "referenceImage": "references/cards/673.webp",
     "artBrief": "HYPER PUFFBALL: tiny round dark-plum puffball creature with two dot eyes and very thin orange legs, moving impossibly fast"
@@ -1984,7 +1984,7 @@
     "type": "item",
     "rank": "E",
     "limit": 100,
-    "description": "大到能一口吞牛的巨型蜥蜴。",
+    "description": "召出一只黑色素蜥蜴。这种生物体型巨大，足以一口吞下一头牛。",
     "source": "https://hunterxhunter.fandom.com/wiki/Melanin_Lizard_(G.I_card)",
     "referenceImage": "references/cards/697.webp",
     "artBrief": "MELANIN LIZARD: huge squat lizard with dark indigo scales, turquoise belly, purple fins and long teal tail, rendered cute"
@@ -1997,7 +1997,7 @@
     "type": "item",
     "rank": "H",
     "limit": 800,
-    "description": "用念操纵铠甲迷惑敌人、保护自己的胆小鼠类。",
+    "description": "召出一只遥控鼠。这种难以捕捉的生物用念控制一套铠甲；作为防御手段，它让目标误以为铠甲是敌人，自己则趁机逃走。",
     "source": "https://hunterxhunter.fandom.com/wiki/Radio_Rat_(G.I_card)",
     "referenceImage": "references/cards/711.webp",
     "artBrief": "RADIO RAT: small timid pink-eared rat peeking from behind oversized empty blue suit of armor that it controls, no human inside"
@@ -2010,7 +2010,7 @@
     "type": "item",
     "rank": "F",
     "limit": 185,
-    "description": "卡化后召出加尔盖达；烹调后味道鲜美。",
+    "description": "召出一只加尔盖达。这种鱼烹调后味道鲜美。",
     "source": "https://hunterxhunter.fandom.com/wiki/Galgaida_(G.I_card)",
     "referenceImage": "references/cards/1217.webp",
     "artBrief": "GALGAIDA: bright crimson fish-like island delicacy with huge round eyes, lamp-like forehead feeler, toothy but friendly mouth and ornate violet fins"
@@ -2024,7 +2024,7 @@
     "rank": "C",
     "limit": null,
     "limitText": "—",
-    "description": "卡表记为 7018 号鱼类，仅在第 172 话登场；未公开完整效果或限额。",
+    "description": "资料只将 7018 号列为鱼类，首次出现在第 172 话；未公开更完整的效果或转化限额。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#List_of_the_Un-Restricted_Slot_Cards_(Free_Slots)",
     "referenceImage": null,
     "artBrief": "CHIDON: only a restrained simple fish silhouette on a yellow free-slot-like field; no invented species details, no eyes or anatomy beyond a minimal fish shape"
@@ -2037,7 +2037,7 @@
     "type": "item",
     "rank": "H",
     "limit": null,
-    "description": "装有汽油的瓶子，易燃。",
+    "description": "召出一瓶汽油；这种易燃物很容易着火。",
     "source": "https://hunterxhunter.fandom.com/wiki/Gasoline_(G.I_card)",
     "referenceImage": "references/cards/14170.webp",
     "artBrief": "GASOLINE: one round glass bottle filled with bright orange gasoline, simple cork cap and clean highlight, clearly flammable but no fire",
@@ -2051,7 +2051,7 @@
     "type": "item",
     "rank": "H",
     "limit": null,
-    "description": "普通石头，坚硬且大小不限。",
+    "description": "一块普通石头，相当坚硬，大小不限。",
     "source": "https://hunterxhunter.fandom.com/wiki/Rock_(G.I_card)",
     "referenceImage": "references/cards/21449.webp",
     "artBrief": "ROCK: one ordinary small pale-gray stone with a few angular facets and soft shadow, no extra magic",
@@ -2065,7 +2065,7 @@
     "type": "item",
     "rank": "H",
     "limit": null,
-    "description": "一块简单的大岩石。",
+    "description": "召出一块简单的大岩石。",
     "source": "https://hunterxhunter.fandom.com/wiki/Large_Rock_(G.I_card)",
     "referenceImage": "references/cards/25008.webp",
     "artBrief": "LARGE ROCK: one enormous warm ochre boulder with simple rounded polygon facets, clearly heavier and larger than ordinary rock",
@@ -2079,7 +2079,7 @@
     "type": "gm",
     "rank": "—",
     "limit": null,
-    "description": "把非法进入贪婪之岛的对象传送到亚珍大陆随机地点。",
+    "description": "允许施术者把以非法方式进入贪婪之岛的所有对象传送到亚珍大陆的随机地点。",
     "source": "https://hunterxhunter.fandom.com/wiki/Eliminate_(G.I_card)",
     "referenceImage": "references/cards/-003.webp",
     "artBrief": "GM effect: colossal one-way portal above floating island ejects one anonymous dark silhouette toward distant continental horizon; no hunter character",
@@ -2093,7 +2093,7 @@
     "type": "gm",
     "rank": "—",
     "limit": null,
-    "description": "重置目标玩家的全部卡片资料。",
+    "description": "允许施术者重置一个目标玩家的全部卡片资料。",
     "source": "https://hunterxhunter.fandom.com/wiki/Reset_(G.I_card)",
     "referenceImage": "references/cards/-002.webp",
     "artBrief": "GM effect: glowing player binder with neat card-grid slots is wiped clean by circular reset dial, empty grids and sparks, no player",
@@ -2107,7 +2107,7 @@
     "type": "gm",
     "rank": "—",
     "limit": null,
-    "description": "让 NPC 或敌人停止一切后续行动。",
+    "description": "允许施术者让 NPC 或敌人停止一切行动。",
     "source": "https://hunterxhunter.fandom.com/wiki/Under_Control_(G.I_card)",
     "referenceImage": "references/cards/-001.webp",
     "artBrief": "GM effect: giant black command sigil freezes a charging abstract island guardian inside faceted amber time-lock; no hunter or human character",
@@ -2121,7 +2121,7 @@
     "type": "gm",
     "rank": "—",
     "limit": null,
-    "description": "强制开启任意特殊游戏事件。",
+    "description": "允许施术者强制开启任意事件标志。",
     "source": "https://hunterxhunter.fandom.com/wiki/Debug_(G.I_card)",
     "referenceImage": "references/cards/-000.webp",
     "artBrief": "GM effect: backstage control room above island with floating event levers, clockwork stage machinery and one glowing switch selected by a simple anonymous hand only; no character",
@@ -2136,7 +2136,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "漫画第 129 / 133 话相关剧情提到此名称；Hunterpedia 未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "漫画第 129 / 133 话相关剧情提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "ANTIQUE CLOCK: one small ornate antique clock as the only subject, brass case and simple hands, no additional lore or scene"
@@ -2150,7 +2150,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "漫画第 129 / 133 话相关剧情提到此名称；Hunterpedia 未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "漫画第 129 / 133 话相关剧情提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "CURSED STATUE OF LADY LUCK: one generic small stone Lady Luck statue with simple draped silhouette and restrained dark curse aura, no extra story"
@@ -2164,7 +2164,7 @@
     "rank": "F",
     "limit": null,
     "limitText": "—",
-    "description": "自由槽卡表仅记为守卫金粉少女的 NPC；未公开编号、限额、效果或卡面。",
+    "description": "自由槽卡表只记载其为守卫金粉少女的 NPC；编号、限额、效果和卡面均未公开。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#List_of_the_Un-Restricted_Slot_Cards_(Free_Slots)",
     "referenceImage": null,
     "artBrief": "GOLD DUST GIRL GUARD: ONLY a non-gendered, featureless human-shaped guard silhouette beside one small gold dust puff; no face, eyes, hair, hat, clothing, weapon, pose details or uniform"
@@ -2178,7 +2178,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "漫画第 331 话由 Ickshonpe 提到此名称；Hunterpedia 未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "第 331 话由 Ickshonpe 提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "HOLY GOLDEN FLAG: one simple holy golden flag on a plain pole, only subject; no invented emblem, writing or scene"
@@ -2192,7 +2192,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "漫画第 129 / 133 话相关剧情提到此名称；Hunterpedia 未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "漫画第 129 / 133 话相关剧情提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "NON-BECKONING CAT: one simple cat figurine with paw lowered rather than beckoning, only subject; no extra lore or objects"
@@ -2206,7 +2206,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "漫画第 129 / 133 话相关剧情提到此名称；Hunterpedia 未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "漫画第 129 / 133 话相关剧情提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "SOMEONE'S COLORED PAPER: one single blank sheet of colored paper with playful folded corners, no writing, no hand, no extra context"
@@ -2220,7 +2220,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "漫画第 331 话由 Ickshonpe 提到此名称；Hunterpedia 未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "第 331 话由 Ickshonpe 提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "WHITE SPEAR OF GLORY: one clean white spear with simple pointed head and narrow gold grip, only subject; no warrior or emblem"

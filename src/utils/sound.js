@@ -142,6 +142,22 @@ export function playCoinSpend() {
   playTone(ctx, { freq: 2349, type: "triangle", start: 0.09, duration: 0.24, gain: 0.035 });
 }
 
+export function playCoinClaim() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const notes = [880, 1174.66, 1396.91, 1760, 2349.32];
+  notes.forEach((freq, idx) => {
+    playTone(ctx, {
+      freq,
+      type: idx % 2 === 0 ? "sine" : "triangle",
+      start: idx * 0.052,
+      duration: 0.24,
+      gain: 0.065 - idx * 0.006,
+      attack: 0.005,
+    });
+  });
+}
+
 let lastCrackle = 0;
 export function playTearCrackle(progress = 0.5) {
   const now = performance.now();

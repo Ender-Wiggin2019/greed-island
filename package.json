@@ -11,7 +11,7 @@
     "build": "vite build && node tools/build-worker.mjs",
     "build:static": "VITE_GAME_MODE=local vite build",
     "start": "node server/index.mjs",
-    "test": "node --test server/*.test.mjs src/storage/*.test.mjs",
+    "test": "node --test server/*.test.mjs src/storage/*.test.mjs src/utils/*.test.mjs",
     "test:storage": "node --test src/storage/*.test.mjs",
     "art:check": "node tools/verify-art.mjs"
   },

@@ -55,23 +55,30 @@ the all-card adventure pack.
 
 `GET /api/packs`
 
-Returns the server-owned configuration in default UI order:
+Returns the server-owned configuration in default UI order. The historical
+`spell`, `relic`, and `adventure` identifiers remain valid for saved history and
+idempotency replay; their prices and five-card sizes are unchanged. `rare` is a
+new one-card pack whose pool is restricted to non-GM `slot` cards with known
+`SS`, `S`, or `A` ranks. `ranks` is included so the UI can display the
+authoritative pool instead of maintaining a second eligibility rule.
 
 ```json
 {
-  "defaultOrder": ["spell", "relic", "adventure"],
+  "defaultOrder": ["relic", "adventure", "rare", "spell"],
   "packs": [
-    { "id": "spell", "name": "咒语包", "cost": 20, "cardsPerPack": 5, "filter": "spell", "altChance": 0.04 },
     { "id": "relic", "name": "指定口袋包", "cost": 30, "cardsPerPack": 5, "filter": "slot", "altChance": 0.04 },
-    { "id": "adventure", "name": "全卡综合冒险包", "cost": 40, "cardsPerPack": 5, "filter": "all", "altChance": 0.04 }
+    { "id": "adventure", "name": "全卡综合冒险包", "cost": 40, "cardsPerPack": 5, "filter": "all", "altChance": 0.04 },
+    { "id": "rare", "name": "稀有典藏包", "cost": 65, "cardsPerPack": 1, "filter": "rare", "cardType": "slot", "ranks": ["SS", "S", "A"], "altChance": 0.04 },
+    { "id": "spell", "name": "咒语包", "cost": 20, "cardsPerPack": 5, "filter": "spell", "altChance": 0.04 }
   ]
 }
 ```
 
 `POST /api/packs/:packId/open`
 
-Requires authentication. The pack always contains exactly five cards; the
-client cannot choose a count or price. Supply `Idempotency-Key` (preferred) or
+Requires authentication. The server owns both the card count and the price;
+the client cannot choose either. Historical packs contain exactly five cards;
+the `rare` pack contains exactly one eligible card. Supply `Idempotency-Key` (preferred) or
 `{ "idempotencyKey": "..." }`. A missing key is accepted but receives a fresh
 key and is not retry-safe. The same key is scoped to the user and returns the
 original result without charging a second time.
@@ -81,15 +88,17 @@ original result without charging a second time.
   "openingId": "...",
   "idempotencyKey": "checkout-123",
   "replayed": false,
-  "pack": { "id": "spell", "name": "咒语包", "cost": 20, "cardsPerPack": 5 },
+  "pack": { "id": "rare", "name": "稀有典藏包", "cost": 65, "cardsPerPack": 1, "filter": "rare", "cardType": "slot", "ranks": ["SS", "S", "A"], "altChance": 0.04 },
   "cards": [{ "id": "...", "variant": "normal", "isAltArt": false }],
-  "coins": 80
+  "coins": 35
 }
 ```
 
 Each card is `variant: "normal"` or the rarer `variant: "alt"` (also exposed
-as `isAltArt`). An insufficient balance returns HTTP 409 with error code
-`INSUFFICIENT_COINS`; the balance is never accepted from the client.
+as `isAltArt`). `altChance` is the per-card probability for every pack,
+including `rare`; a one-card rare opening is not forced to full art. An
+insufficient balance returns HTTP 409 with error code `INSUFFICIENT_COINS`; the
+balance is never accepted from the client.
 
 `GET /api/collection` (alias: `/api/cards/collection`)
 

@@ -18,6 +18,7 @@ export const ERROR_MESSAGES = Object.freeze({
   INVALID_USERNAME: "猎人名须为 3–64 个字母、文字、数字、下划线、点或短横线。",
   INVALID_PASSWORD: "密码须为 8–256 个字符。",
   PACK_UNAVAILABLE: "此卡池暂时无法开包。",
+  POCKET_LOCKED: "请先拆开登岛首包获得「虎艾蒙（A-22）」后即可领取腹袋金币。",
   ADMIN_REQUIRED: "此看板仅对管理员账号（默认 Ender）开放。",
   LOCAL_AUTH_UNAVAILABLE: "静态版只保存本机身份；如需账号登录，请切换服务器模式。",
   OFFLINE: "暂时无法连接游戏服务器，请检查网络后重试。",
