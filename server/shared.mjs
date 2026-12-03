@@ -1,0 +1,523 @@
+/* Runtime-independent game and HTTP logic. */
+
+// Guests are temporary. A new visit also reclaims expired, unregistered saves.
+export const expiredGuestSql = `DELETE FROM users
+  WHERE is_guest = 1 AND created_at <= ?
+  AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = users.id AND expires_at > ?)`;
+
+export const PACK_CONFIG = Object.freeze([
+  Object.freeze({ id: 'spell', name: '咒语包', cost: 20, cardsPerPack: 5, filter: 'spell' }),
+  Object.freeze({ id: 'relic', name: '指定口袋包', cost: 30, cardsPerPack: 5, filter: 'slot' }),
+  Object.freeze({ id: 'adventure', name: '全卡综合冒险包', cost: 40, cardsPerPack: 5, filter: 'all' }),
+]);
+
+export const DEFAULTS = Object.freeze({
+  coinIntervalMs: 60_000,
+  coinsPerInterval: 1,
+  initialCoins: 100,
+  altArtProbability: 0.04,
+  guestSessionTtlMs: 7 * 24 * 60 * 60 * 1000,
+  accountSessionTtlMs: 30 * 24 * 60 * 60 * 1000,
+  maxBodyBytes: 1_048_576,
+  // 100,000 is supported by both Node WebCrypto and Cloudflare Workers.
+  passwordIterations: 100_000,
+});
+
+export class HttpError extends Error {
+  constructor(status, code, message, details = undefined) {
+    super(message);
+    this.name = 'HttpError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+function getCrypto() {
+  if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
+    throw new Error('Web Crypto API is required');
+  }
+  return globalThis.crypto;
+}
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/u, '');
+}
+
+function base64UrlToBytes(value) {
+  const normalized = value.replaceAll('-', '+').replaceAll('_', '/') + '==='.slice((value.length + 3) % 4);
+  const binary = atob(normalized);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+export function randomId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  getCrypto().getRandomValues(bytes);
+  return bytesToBase64Url(bytes);
+}
+
+export function randomToken() {
+  const bytes = new Uint8Array(32);
+  getCrypto().getRandomValues(bytes);
+  return bytesToBase64Url(bytes);
+}
+
+export async function sha256Base64Url(value) {
+  const bytes = new TextEncoder().encode(value);
+  return bytesToBase64Url(new Uint8Array(await getCrypto().subtle.digest('SHA-256', bytes)));
+}
+
+export async function hashPassword(password, iterations = DEFAULTS.passwordIterations) {
+  const salt = new Uint8Array(16);
+  getCrypto().getRandomValues(salt);
+  const key = await getCrypto().subtle.importKey('raw', new TextEncoder().encode(password), { name: 'PBKDF2' }, false, ['deriveBits']);
+  const bits = await getCrypto().subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
+  return `pbkdf2$sha256$${iterations}$${bytesToBase64Url(salt)}$${bytesToBase64Url(new Uint8Array(bits))}`;
+}
+
+function constantTimeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let difference = 0;
+  for (let index = 0; index < a.length; index += 1) difference |= a[index] ^ b[index];
+  return difference === 0;
+}
+
+export async function verifyPassword(password, encoded) {
+  if (typeof encoded !== 'string') return false;
+  const parts = encoded.split('$');
+  if (parts.length !== 5 || parts[0] !== 'pbkdf2' || parts[1] !== 'sha256') return false;
+  const iterations = Number(parts[2]);
+  if (!Number.isSafeInteger(iterations) || iterations < 10_000 || iterations > 2_000_000) return false;
+  let salt;
+  let expected;
+  try {
+    salt = base64UrlToBytes(parts[3]);
+    expected = base64UrlToBytes(parts[4]);
+  } catch {
+    return false;
+  }
+  try {
+    const key = await getCrypto().subtle.importKey('raw', new TextEncoder().encode(password), { name: 'PBKDF2' }, false, ['deriveBits']);
+    const bits = await getCrypto().subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, expected.byteLength * 8);
+    return constantTimeEqual(new Uint8Array(bits), expected);
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeUsername(value) {
+  if (typeof value !== 'string') return null;
+  const username = value.trim().normalize('NFKC');
+  const length = Array.from(username).length;
+  if (length < 3 || length > 64) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}_.-]*$/u.test(username)) return null;
+  return username;
+}
+
+export function usernameKey(username) {
+  return username.normalize('NFKC').toLocaleLowerCase('en-US');
+}
+
+export function validatePassword(value) {
+  return typeof value === 'string' && value.length >= 8 && value.length <= 256;
+}
+
+export function normalizeCards(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const cards = [];
+  for (const raw of value) {
+    if (!raw || raw.id === undefined || raw.id === null) continue;
+    const id = String(raw.id);
+    if (seen.has(id)) continue;
+    const type = raw.type === 'slot' || raw.type === 'spell' || raw.type === 'item' || raw.type === 'gm' ? raw.type : 'item';
+    cards.push({ ...raw, id, type });
+    seen.add(id);
+  }
+  return cards;
+}
+
+export function cardsFromJson(text) {
+  try {
+    return normalizeCards(JSON.parse(text));
+  } catch {
+    return [];
+  }
+}
+
+export function packConfigs(costOverrides = undefined) {
+  return PACK_CONFIG.map((pack) => ({
+    ...pack,
+    cost: Number.isSafeInteger(costOverrides?.[pack.id]) && costOverrides[pack.id] >= 0 ? costOverrides[pack.id] : pack.cost,
+  }));
+}
+
+export function packView(pack, altChance = DEFAULTS.altArtProbability) {
+  return { id: pack.id, name: pack.name, cost: pack.cost, cardsPerPack: pack.cardsPerPack, filter: pack.filter, altChance };
+}
+
+export function findPack(packs, id) {
+  return packs.find((pack) => pack.id === id) ?? null;
+}
+
+export function drawPack(cards, pack, random = Math.random, altArtProbability = DEFAULTS.altArtProbability) {
+  const pool = cards.filter((card) => card.type !== 'gm' && (pack.filter === 'all' || card.type === pack.filter));
+  if (pool.length === 0) return null;
+  const draws = [];
+  for (let index = 0; index < pack.cardsPerPack; index += 1) {
+    const card = pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))];
+    draws.push({ id: card.id, variant: random() < altArtProbability ? 'alt' : 'normal' });
+  }
+  return draws;
+}
+
+export function cardForResponse(card, variant, fallbackId = undefined) {
+  const value = card ? { ...card } : { id: fallbackId };
+  value.variant = variant;
+  value.isAltArt = variant === 'alt';
+  return value;
+}
+
+export function parseCookies(header) {
+  const result = {};
+  if (!header) return result;
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0) continue;
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    if (!key) continue;
+    try {
+      result[key] = decodeURIComponent(value);
+    } catch {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+export function serializeSessionCookie(name, value, { maxAgeMs = undefined, secure = false, clear = false } = {}) {
+  const parts = [`${name}=${clear ? '' : encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+  if (secure) parts.push('Secure');
+  if (clear) {
+    parts.push('Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+  } else if (maxAgeMs !== undefined) {
+    parts.push(`Max-Age=${Math.max(0, Math.floor(maxAgeMs / 1000))}`);
+  }
+  return parts.join('; ');
+}
+
+function jsonResponse(value, status = 200, extraHeaders = undefined) {
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    ...extraHeaders,
+  });
+  return new Response(JSON.stringify(value), { status, headers });
+}
+
+function publicUser(user) {
+  return { id: user.id, kind: Number(user.is_guest) ? 'guest' : 'account', username: user.username ?? null };
+}
+
+function isoTime(value) {
+  return new Date(Number(value)).toISOString();
+}
+
+function accountPayload(user, config, serverNow) {
+  return {
+    authenticated: true,
+    user: publicUser(user),
+    coins: Number(user.coins),
+    coinRate: { amount: config.coinsPerInterval, intervalMs: config.coinIntervalMs },
+    lastCoinAt: isoTime(user.coin_accrual_at),
+    serverTime: isoTime(serverNow),
+  };
+}
+
+async function readJson(request, maxBodyBytes) {
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > maxBodyBytes) throw new HttpError(413, 'BODY_TOO_LARGE', 'Request body is too large');
+  if (!text.trim()) return {};
+  try {
+    const body = JSON.parse(text);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('not object');
+    return body;
+  } catch {
+    throw new HttpError(400, 'INVALID_JSON', 'Request body must be a JSON object');
+  }
+}
+
+function responseHeadersWithCookie(response, cookie) {
+  if (cookie) response.headers.append('Set-Cookie', cookie);
+  return response;
+}
+
+export function createRuntime(options) {
+  const db = options.db;
+  const suppliedConfig = options.config ?? {};
+  const config = {
+    ...DEFAULTS,
+    ...suppliedConfig,
+    coinIntervalMs: Number.isSafeInteger(suppliedConfig.coinIntervalMs) && suppliedConfig.coinIntervalMs > 0 ? suppliedConfig.coinIntervalMs : DEFAULTS.coinIntervalMs,
+    coinsPerInterval: Number.isSafeInteger(suppliedConfig.coinsPerInterval) && suppliedConfig.coinsPerInterval > 0 ? suppliedConfig.coinsPerInterval : DEFAULTS.coinsPerInterval,
+    initialCoins: Number.isSafeInteger(suppliedConfig.initialCoins) && suppliedConfig.initialCoins >= 0 ? suppliedConfig.initialCoins : DEFAULTS.initialCoins,
+    altArtProbability: typeof suppliedConfig.altArtProbability === 'number' && Number.isFinite(suppliedConfig.altArtProbability) ? Math.min(1, Math.max(0, suppliedConfig.altArtProbability)) : DEFAULTS.altArtProbability,
+    maxBodyBytes: Number.isSafeInteger(suppliedConfig.maxBodyBytes) && suppliedConfig.maxBodyBytes > 0 ? suppliedConfig.maxBodyBytes : DEFAULTS.maxBodyBytes,
+    passwordIterations: Number.isSafeInteger(suppliedConfig.passwordIterations) ? Math.min(100_000, Math.max(10_000, suppliedConfig.passwordIterations)) : DEFAULTS.passwordIterations,
+  };
+  const packs = options.packs ?? packConfigs(options.packCosts);
+  const cookieName = options.cookieName ?? 'gi_session';
+  const secureCookies = options.secureCookies ?? false;
+  const now = options.now ?? (() => Date.now());
+  const random = options.random ?? Math.random;
+  const getCards = options.getCards ?? (async () => []);
+
+  function sessionCookie(token, maxAgeMs) {
+    return serializeSessionCookie(cookieName, token, { maxAgeMs, secure: secureCookies });
+  }
+
+  async function currentAuth(request) {
+    const rawToken = parseCookies(request.headers.get('Cookie'))[cookieName];
+    if (!rawToken || rawToken.length < 20) return null;
+    const tokenHash = await sha256Base64Url(rawToken);
+    const session = await db.getSession(tokenHash);
+    const timestamp = now();
+    if (!session || Number(session.expires_at) <= timestamp) {
+      if (session) await db.deleteSession(tokenHash);
+      return null;
+    }
+    const user = await db.getUserById(session.user_id);
+    if (!user) {
+      await db.deleteSession(tokenHash);
+      return null;
+    }
+    return { rawToken, tokenHash, session, user };
+  }
+
+  async function settledPayload(userId) {
+    const serverNow = now();
+    const user = await db.settleUser(userId, { now: serverNow, coinIntervalMs: config.coinIntervalMs, coinsPerInterval: config.coinsPerInterval });
+    return accountPayload(user, config, serverNow);
+  }
+
+  async function requireAuth(request) {
+    const auth = await currentAuth(request);
+    if (!auth) throw new HttpError(401, 'AUTH_REQUIRED', 'Authentication is required');
+    return auth;
+  }
+
+  async function createSession(userId, ttlMs, persistentCookie = true) {
+    const rawToken = randomToken();
+    const tokenHash = await sha256Base64Url(rawToken);
+    const timestamp = now();
+    await db.createSession({ tokenHash, userId, expiresAt: timestamp + (ttlMs ?? config.accountSessionTtlMs), createdAt: timestamp });
+    return sessionCookie(rawToken, persistentCookie ? ttlMs : undefined);
+  }
+
+  async function route(request) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/$/u, '') || '/';
+    const method = request.method.toUpperCase();
+    const api = path === '/api' || path.startsWith('/api/');
+    if (!api) {
+      if (options.staticResponse) return options.staticResponse(request);
+      return new Response('Not found', { status: 404 });
+    }
+
+    if (method === 'GET' && path === '/api/health') return jsonResponse({ ok: true });
+
+    if (method === 'GET' && (path === '/api/auth/me' || path === '/api/me' || path === '/api/session' || path === '/api/state')) {
+      const auth = await currentAuth(request);
+      if (!auth) {
+        return jsonResponse({
+          authenticated: false,
+          user: null,
+          coins: 0,
+          coinRate: { amount: config.coinsPerInterval, intervalMs: config.coinIntervalMs },
+          serverTime: isoTime(now()),
+        });
+      }
+      return jsonResponse(await settledPayload(auth.user.id));
+    }
+
+    if (method === 'POST' && path === '/api/auth/guest') {
+      const existing = await currentAuth(request);
+      if (existing) return jsonResponse(await settledPayload(existing.user.id));
+      const timestamp = now();
+      const user = {
+        id: randomId(), username: null, usernameNorm: null, passwordHash: null,
+        isGuest: true, coins: config.initialCoins, coinAccrualAt: timestamp,
+        createdAt: timestamp, updatedAt: timestamp,
+      };
+      await db.purgeExpiredGuests(timestamp - config.guestSessionTtlMs, timestamp);
+      await db.createUser(user);
+      const cookie = await createSession(user.id, config.guestSessionTtlMs, false);
+      return responseHeadersWithCookie(jsonResponse(await settledPayload(user.id)), cookie);
+    }
+
+    if (method === 'POST' && path === '/api/auth/register') {
+      const body = await readJson(request, config.maxBodyBytes);
+      const username = normalizeUsername(body.username);
+      const password = body.password;
+      if (!username) throw new HttpError(400, 'INVALID_USERNAME', 'Username must be 3-64 letters, numbers, _, ., or -');
+      if (!validatePassword(password)) throw new HttpError(400, 'INVALID_PASSWORD', 'Password must be 8-256 characters');
+      const normalized = usernameKey(username);
+      const existingAccount = await db.getUserByUsername(normalized);
+      if (existingAccount) throw new HttpError(409, 'USERNAME_TAKEN', 'Username is already registered');
+      const passwordHash = await hashPassword(password, config.passwordIterations);
+      const auth = await currentAuth(request);
+      const timestamp = now();
+      let userId;
+      if (auth?.user && Number(auth.user.is_guest)) {
+        try {
+          const converted = await db.convertGuestToAccount({ userId: auth.user.id, username, usernameNorm: normalized, passwordHash, updatedAt: timestamp });
+          if (!converted) throw new HttpError(409, 'REGISTER_FAILED', 'Guest session could not be registered');
+          userId = auth.user.id;
+          await db.deleteSession(auth.tokenHash);
+        } catch (error) {
+          if (error instanceof HttpError) throw error;
+          if (String(error?.message ?? '').toLowerCase().includes('unique')) throw new HttpError(409, 'USERNAME_TAKEN', 'Username is already registered');
+          throw error;
+        }
+      } else if (auth?.user) {
+        throw new HttpError(409, 'ALREADY_REGISTERED', 'This session already belongs to an account');
+      } else {
+        userId = randomId();
+        try {
+          await db.createUser({
+            id: userId, username, usernameNorm: normalized, passwordHash, isGuest: false,
+            coins: config.initialCoins, coinAccrualAt: timestamp, createdAt: timestamp, updatedAt: timestamp,
+          });
+        } catch (error) {
+          if (String(error?.message ?? '').toLowerCase().includes('unique')) throw new HttpError(409, 'USERNAME_TAKEN', 'Username is already registered');
+          throw error;
+        }
+      }
+      const cookie = await createSession(userId, config.accountSessionTtlMs);
+      return responseHeadersWithCookie(jsonResponse(await settledPayload(userId)), cookie);
+    }
+
+    if (method === 'POST' && path === '/api/auth/login') {
+      const body = await readJson(request, config.maxBodyBytes);
+      const identifier = typeof body.username === 'string' ? body.username : body.identifier;
+      const username = normalizeUsername(identifier);
+      if (!username || !validatePassword(body.password)) throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid username or password');
+      const account = await db.getUserByUsername(usernameKey(username));
+      if (!account || Number(account.is_guest) || !(await verifyPassword(body.password, account.password_hash))) {
+        throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid username or password');
+      }
+      const existing = await currentAuth(request);
+      if (existing) await db.deleteSession(existing.tokenHash);
+      const remember = body.remember !== false;
+      const cookie = await createSession(account.id, remember ? config.accountSessionTtlMs : undefined);
+      return responseHeadersWithCookie(jsonResponse(await settledPayload(account.id)), cookie);
+    }
+
+    if (method === 'POST' && path === '/api/auth/logout') {
+      const auth = await currentAuth(request);
+      if (auth) await db.deleteSession(auth.tokenHash);
+      return responseHeadersWithCookie(jsonResponse({ ok: true }), serializeSessionCookie(cookieName, '', { clear: true, secure: secureCookies }));
+    }
+
+    if (method === 'GET' && (path === '/api/cards' || path === '/api/cards/catalog')) {
+      const cards = normalizeCards(await getCards());
+      return jsonResponse({ cards, count: cards.length });
+    }
+
+    if (method === 'GET' && path === '/api/packs') {
+      return jsonResponse({ defaultOrder: packs.map((pack) => pack.id), packs: packs.map((pack) => packView(pack, config.altArtProbability)) });
+    }
+
+    if (method === 'POST' && path.startsWith('/api/packs/') && path.endsWith('/open')) {
+      const auth = await requireAuth(request);
+      const packId = path.slice('/api/packs/'.length, -'/open'.length).replace(/\/$/u, '');
+      const pack = findPack(packs, packId);
+      if (!pack) throw new HttpError(404, 'PACK_NOT_FOUND', 'Unknown pack');
+      const body = await readJson(request, config.maxBodyBytes);
+      if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before purchase');
+      if (body.count !== undefined && body.count !== pack.cardsPerPack) throw new HttpError(400, 'FIXED_PACK_SIZE', `A pack always contains ${pack.cardsPerPack} cards`);
+      const headerKey = request.headers.get('Idempotency-Key');
+      const candidateKey = headerKey ?? body.idempotencyKey;
+      if (candidateKey !== undefined && (typeof candidateKey !== 'string' || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
+        throw new HttpError(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must be 1-128 visible ASCII characters');
+      }
+      const idempotencyKey = candidateKey ?? randomId();
+      const cards = normalizeCards(await getCards());
+      const draws = drawPack(cards, pack, random, config.altArtProbability);
+      if (!draws) throw new HttpError(409, 'PACK_UNAVAILABLE', 'This pack has no cards available');
+      const opening = await db.chargeAndRecordOpening({
+        id: randomId(), userId: auth.user.id, packId: pack.id, cost: pack.cost, cards: draws,
+        idempotencyKey, now: now(), coinIntervalMs: config.coinIntervalMs, coinsPerInterval: config.coinsPerInterval,
+      });
+      if (opening.status === 'conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
+      if (opening.status === 'insufficient') throw new HttpError(409, 'INSUFFICIENT_COINS', 'Not enough coins for this pack', { required: pack.cost });
+      const catalog = new Map(cards.map((card) => [card.id, card]));
+      const storedCards = JSON.parse(opening.opening.cards_json);
+      const responseCards = storedCards.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id)));
+      const account = await settledPayload(auth.user.id);
+      return jsonResponse({
+        openingId: opening.opening.id,
+        idempotencyKey: opening.opening.idempotency_key,
+        replayed: opening.status === 'replay',
+        pack: packView(pack, config.altArtProbability),
+        cards: responseCards,
+        coins: account.coins,
+      });
+    }
+
+    if (method === 'GET' && (path === '/api/collection' || path === '/api/cards/collection')) {
+      const auth = await requireAuth(request);
+      const cards = normalizeCards(await getCards());
+      const catalog = new Map(cards.map((card) => [card.id, card]));
+      const rows = await db.getCollection(auth.user.id);
+      const entries = rows.map((row) => ({
+        cardId: String(row.card_id),
+        card: cardForResponse(catalog.get(String(row.card_id)), row.variant, String(row.card_id)),
+        variant: row.variant,
+        isAltArt: row.variant === 'alt',
+        copies: Number(row.copies),
+      }));
+      return jsonResponse({ cards: entries, count: entries.length, totalCopies: entries.reduce((sum, entry) => sum + entry.copies, 0) });
+    }
+
+    if (method === 'GET' && (path === '/api/history' || path === '/api/openings')) {
+      const auth = await requireAuth(request);
+      const cards = normalizeCards(await getCards());
+      const catalog = new Map(cards.map((card) => [card.id, card]));
+      const rows = await db.getOpenings(auth.user.id);
+      const openings = rows.map((row) => ({
+        openingId: row.id,
+        idempotencyKey: row.idempotency_key,
+        pack: packView(findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: 5, filter: 'all' }, config.altArtProbability),
+        cost: Number(row.cost),
+        cards: JSON.parse(row.cards_json).map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id))),
+        createdAt: isoTime(row.created_at),
+      }));
+      return jsonResponse({ openings });
+    }
+
+    throw new HttpError(404, 'NOT_FOUND', 'API route not found');
+  }
+
+  return async function handle(request) {
+    try {
+      return await route(request);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        const details = error.details === undefined ? {} : { details: error.details };
+        return jsonResponse({ error: { code: error.code, message: error.message, ...details } }, error.status);
+      }
+      console.error('[greed-island] request failed', error);
+      return jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 500);
+    }
+  };
+}
+
+
+

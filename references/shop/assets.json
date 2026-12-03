@@ -1,0 +1,29 @@
+{
+  "url": "http://39.102.139.25:9999/",
+  "stylesheet": "reference.css",
+  "assets": {
+    "font-c9fbf57f80.woff": {
+      "mime": "font/woff",
+      "bytes": 625104
+    },
+    "font-c2b662dea3.woff": {
+      "mime": "font/woff",
+      "bytes": 627072
+    },
+    "paper-c02e5d6fff.png": {
+      "mime": "image/png",
+      "bytes": 76324
+    },
+    "paper-48ca4878e3.png": {
+      "mime": "image/png",
+      "bytes": 69735
+    }
+  },
+  "interaction": [
+    "市场选包",
+    "卡包表面反光",
+    "撕开封口",
+    "逐张揭示",
+    "卡册"
+  ]
+}

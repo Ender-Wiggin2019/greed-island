@@ -1,0 +1,25 @@
+{
+  "name": "masadora-card-shop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "node tools/dev.mjs",
+    "build": "vite build && node tools/build-worker.mjs",
+    "start": "node server/index.mjs",
+    "test": "node --test server/*.test.mjs",
+    "art:check": "node tools/verify-art.mjs"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.468.0"
+  },
+  "devDependencies": {
+    "vite": "^7.2.0",
+    "esbuild": "0.28.2"
+  }
+}

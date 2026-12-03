@@ -1,0 +1,158 @@
+import { createServer as createHttpServer } from 'node:http';
+import { promises as fs, readFileSync, mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cardsFromJson, createRuntime, DEFAULTS } from './shared.mjs';
+import { NodeDatabase } from './node-db.mjs';
+
+const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+function positiveInt(value, fallback) {
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function loadCards(cardsPath) {
+  try {
+    return cardsFromJson(readFileSync(cardsPath, 'utf8'));
+  } catch (error) {
+    if (error?.code !== 'ENOENT') console.warn(`[greed-island] could not load cards from ${cardsPath}`, error.message);
+    return [];
+  }
+}
+
+function contentType(filePath) {
+  const extension = path.extname(filePath).toLowerCase();
+  return {
+    '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
+    '.woff': 'font/woff', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
+  }[extension] ?? 'application/octet-stream';
+}
+
+function safeDistPath(distDir, pathname) {
+  let decoded;
+  try { decoded = decodeURIComponent(pathname); } catch { return null; }
+  const relative = decoded === '/' ? 'index.html' : decoded.replace(/^\/+/, '');
+  if (!relative || relative.split('/').includes('..') || path.isAbsolute(relative)) return null;
+  const root = path.resolve(distDir);
+  const target = path.resolve(root, relative);
+  if (target !== root && !target.startsWith(`${root}${path.sep}`)) return null;
+  return target;
+}
+
+async function createStaticResponse(distDir, request) {
+  const url = new URL(request.url);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+  let target = safeDistPath(distDir, url.pathname);
+  if (!target) return new Response('Forbidden', { status: 403 });
+  let data;
+  try {
+    data = await fs.readFile(target);
+  } catch (error) {
+    // Client-side routes fall back to the built index document, while missing
+    // assets remain a normal 404.
+    if (error?.code === 'ENOENT' && !path.extname(target)) {
+      target = path.join(path.resolve(distDir), 'index.html');
+      try { data = await fs.readFile(target); } catch { return new Response('Not found', { status: 404 }); }
+    } else {
+      return new Response(error?.code === 'EACCES' ? 'Forbidden' : 'Not found', { status: error?.code === 'EACCES' ? 403 : 404 });
+    }
+  }
+  const headers = new Headers({ 'Content-Type': contentType(target), 'X-Content-Type-Options': 'nosniff' });
+  return new Response(request.method === 'HEAD' ? null : data, { status: 200, headers });
+}
+
+async function readBody(request, limit) {
+  if (request.method === 'GET' || request.method === 'HEAD') return '';
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of request) {
+    total += chunk.byteLength;
+    if (total > limit) {
+      request.destroy();
+      throw new Error('body too large');
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function requestToFetch(request, body) {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(request.headers)) {
+    if (Array.isArray(value)) headers.set(key, value.join(', '));
+    else if (value !== undefined) headers.set(key, value);
+  }
+  const url = `http://${request.headers.host ?? 'localhost'}${request.url}`;
+  return new Request(url, { method: request.method, headers, body: body || undefined });
+}
+
+async function writeResponse(nodeResponse, response, method) {
+  const headers = {};
+  for (const [key, value] of response.headers.entries()) headers[key] = value;
+  if (typeof response.headers.getSetCookie === 'function') {
+    const cookies = response.headers.getSetCookie();
+    if (cookies.length) headers['set-cookie'] = cookies;
+  }
+  const bytes = await response.arrayBuffer();
+  nodeResponse.writeHead(response.status, headers);
+  nodeResponse.end(method === 'HEAD' ? undefined : Buffer.from(bytes));
+}
+
+export function createApp(options = {}) {
+  const databasePath = options.dbPath ?? process.env.DATABASE_PATH ?? path.join(SERVER_DIR, 'data.sqlite');
+  const cardsPath = options.cardsPath ?? path.join(SERVER_DIR, '..', 'data', 'cards.json');
+  const distDir = options.distDir ?? path.join(SERVER_DIR, '..', 'dist', 'client');
+  if (!options.db && databasePath !== ':memory:') mkdirSync(path.dirname(path.resolve(databasePath)), { recursive: true });
+  const db = options.db ?? new NodeDatabase(databasePath);
+  const cards = options.cards ?? loadCards(cardsPath);
+  const config = {
+    ...(options.config ?? {}),
+    coinIntervalMs: positiveInt(options.config?.coinIntervalMs ?? process.env.COIN_INTERVAL_MS, options.config?.coinIntervalMs ?? 60_000),
+    coinsPerInterval: positiveInt(options.config?.coinsPerInterval ?? process.env.COINS_PER_INTERVAL, options.config?.coinsPerInterval ?? 1),
+    initialCoins: Number.isSafeInteger(options.config?.initialCoins) ? options.config.initialCoins : (Number.isSafeInteger(Number(process.env.INITIAL_COINS)) ? Number(process.env.INITIAL_COINS) : 100),
+    maxBodyBytes: positiveInt(options.config?.maxBodyBytes ?? process.env.MAX_BODY_BYTES, DEFAULTS.maxBodyBytes),
+    passwordIterations: positiveInt(options.config?.passwordIterations ?? process.env.PASSWORD_ITERATIONS, DEFAULTS.passwordIterations),
+  };
+  const runtime = createRuntime({
+    db,
+    config,
+    packCosts: options.packCosts,
+    packs: options.packs,
+    getCards: async () => cards,
+    secureCookies: options.secureCookies ?? (process.env.COOKIE_SECURE === '1' || process.env.NODE_ENV === 'production'),
+    staticResponse: (request) => createStaticResponse(distDir, request),
+    now: options.now,
+    random: options.random,
+  });
+  const maxBodyBytes = config.maxBodyBytes;
+  const server = createHttpServer(async (request, response) => {
+    try {
+      const body = await readBody(request, maxBodyBytes);
+      const fetchRequest = requestToFetch(request, body);
+      await writeResponse(response, await runtime(fetchRequest), request.method);
+    } catch (error) {
+      if (!response.headersSent) {
+        response.writeHead(error?.message === 'body too large' ? 413 : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+        response.end(JSON.stringify({ error: { code: error?.message === 'body too large' ? 'BODY_TOO_LARGE' : 'INTERNAL_ERROR', message: error?.message === 'body too large' ? 'Request body is too large' : 'Internal server error' } }));
+      } else response.destroy();
+    }
+  });
+  server.runtime = runtime;
+  server.db = db;
+  server.closeDatabase = () => { if (!options.db) db.close(); };
+  return server;
+}
+
+export function start(options = {}) {
+  const port = Number(options.port ?? process.env.PORT ?? 3000);
+  const host = options.host ?? process.env.HOST ?? '127.0.0.1';
+  const server = createApp(options);
+  server.listen(port, host, () => console.log(`Greed Island server listening on http://${host}:${port}`));
+  return server;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) start();
+
