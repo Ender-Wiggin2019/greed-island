@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { playClick } from "../utils/sound";
+
 export default function Dialog({
   title,
   onClose,
@@ -10,16 +12,18 @@ export default function Dialog({
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+
   useEffect(() => {
     const el = ref.current;
-    el.showModal();
+    if (!el.open) el.showModal();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      el.close();
+      if (el.open) el.close();
       document.body.style.overflow = previous;
     };
   }, []);
+
   return (
     <dialog
       ref={ref}
@@ -37,8 +41,10 @@ export default function Dialog({
             event.clientX > r.right ||
             event.clientY < r.top ||
             event.clientY > r.bottom
-          )
+          ) {
+            playClick();
             onClose?.();
+          }
         }
       }}
     >
@@ -48,7 +54,10 @@ export default function Dialog({
           type="button"
           className="icon-btn"
           aria-label="关闭"
-          onClick={onClose}
+          onClick={() => {
+            playClick();
+            onClose?.();
+          }}
           disabled={!onClose}
         >
           <X size={20} />

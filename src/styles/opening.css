@@ -1,0 +1,1201 @@
+/* ==========================================================================
+   BALATRO-GRADE 3D FOIL BOOSTER PACKS & FULL-SCREEN OPENING RITUAL STAGE
+   ========================================================================== */
+
+/* ---------- 3D Booster Pack Stage (used in Shop & Opening) ---------- */
+
+.pack-stage {
+  --pointer-x: 50%;
+  --pointer-y: 50%;
+  --background-x: 50%;
+  --background-y: 50%;
+  --pointer-from-center: 0;
+  --rotate-x: 0deg;
+  --rotate-y: 0deg;
+  --card-opacity: 0.36;
+  --shadow-x: 0px;
+  --shadow-y: 12px;
+  --tear-progress: 0;
+  --tear-pct: 0%;
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: clamp(220px, 19vw, 272px);
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    var(--stage),
+    var(--stage-dark) 82%
+  );
+  display: grid;
+  place-items: center;
+  perspective: 960px;
+}
+
+.pack-stage.spell {
+  --stage: #244835;
+  --stage-dark: #0e1f17;
+  --sig: #a4d19f;
+  --pack-prism-a: rgba(126, 255, 196, 0.42);
+  --pack-prism-b: rgba(255, 224, 128, 0.48);
+  --tear-glow: #a6ffd2;
+}
+
+.pack-stage.relic {
+  --stage: #4d2e53;
+  --stage-dark: #1d1224;
+  --sig: #d2a4de;
+  --pack-prism-a: rgba(242, 152, 255, 0.45);
+  --pack-prism-b: rgba(255, 214, 136, 0.46);
+  --tear-glow: #f5b5ff;
+}
+
+.pack-stage.adventure {
+  --stage: #5b3b1e;
+  --stage-dark: #22160c;
+  --sig: #e2b87d;
+  --pack-prism-a: rgba(255, 206, 114, 0.5);
+  --pack-prism-b: rgba(132, 232, 255, 0.42);
+  --tear-glow: #ffe094;
+}
+
+.pack-backdrop-aura {
+  position: absolute;
+  inset: -20%;
+  z-index: -2;
+  background: radial-gradient(
+    circle at var(--pointer-x) var(--pointer-y),
+    var(--pack-prism-b),
+    transparent 52%
+  );
+  opacity: calc(0.14 + var(--card-opacity) * 0.24);
+  filter: blur(26px);
+  pointer-events: none;
+}
+
+.pack-stage:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.22;
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    var(--sig) 0.7px,
+    transparent 0.9px
+  );
+  background-size: 18px 18px;
+  mask-image: radial-gradient(circle at 50% 50%, #000 22%, transparent 78%);
+}
+
+.orbit {
+  position: absolute;
+  border: 1px solid var(--sig);
+  opacity: 0.16;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 0.35s ease, transform 0.6s ease;
+}
+.orbit-1 {
+  width: 230px;
+  animation: giOrbitSpin 38s linear infinite;
+}
+.orbit-2 {
+  width: 264px;
+  border-style: dashed;
+  opacity: 0.13;
+  animation: giOrbitSpin 52s linear infinite reverse;
+}
+.orbit-3 {
+  width: 332px;
+  opacity: 0.08;
+}
+
+.product:hover .orbit-1,
+.pack-stage.large .orbit-1 {
+  opacity: 0.34;
+}
+
+@keyframes giOrbitSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.stage-stars {
+  position: absolute;
+  color: var(--sig);
+  right: 21%;
+  top: 26%;
+  font: 18px Georgia;
+  opacity: 0.6;
+  text-shadow:
+    -155px 84px 0 var(--sig),
+    -128px 28px 0 var(--sig),
+    24px 62px 0 var(--sig);
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Dynamic cast shadow */
+.wrapper-shadow {
+  position: absolute;
+  background: rgba(0, 0, 0, 0.72);
+  left: 30%;
+  right: 28%;
+  bottom: 6%;
+  height: 11%;
+  filter: blur(16px);
+  border-radius: 50%;
+  transform: translate(
+      calc(var(--shadow-x) * 0.6),
+      calc(var(--shadow-y) * 0.25)
+    )
+    scale(calc(0.95 + var(--card-opacity) * 0.1));
+  pointer-events: none;
+}
+
+/* 3D Transform Wrapper */
+.packet-3d {
+  height: 92%;
+  aspect-ratio: 2 / 3;
+  display: grid;
+  place-items: center;
+  transform-style: preserve-3d;
+  transform:
+    rotateX(var(--rotate-x))
+    rotateY(var(--rotate-y))
+    translateZ(0);
+  transition: transform 0.08s linear;
+  will-change: transform;
+}
+
+.product:hover .packet-3d {
+  transform:
+    translateY(-7px)
+    scale(1.045)
+    rotateX(var(--rotate-x))
+    rotateY(var(--rotate-y));
+}
+
+/* Tension micro-shake as user rips the foil! */
+.pack-stage.is-tearing .packet-3d {
+  animation: giPackTension 0.11s linear infinite;
+}
+
+@keyframes giPackTension {
+  0% {
+    transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y))
+      translate(calc(var(--tear-progress) * -3px), calc(var(--tear-progress) * 1.5px))
+      rotate(calc(var(--tear-progress) * -1.4deg));
+  }
+  50% {
+    transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y))
+      translate(calc(var(--tear-progress) * 3px), calc(var(--tear-progress) * -1.5px))
+      rotate(calc(var(--tear-progress) * 1.4deg));
+  }
+  100% {
+    transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y))
+      translate(0, 0);
+  }
+}
+
+.packet-sleeve {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(var(--shadow-x) var(--shadow-y) 16px rgba(0, 0, 0, 0.72));
+  transform: rotate(-5deg);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+}
+
+.relic .packet-sleeve {
+  transform: rotate(4deg);
+}
+.adventure .packet-sleeve {
+  transform: rotate(-3deg);
+}
+.product:hover .packet-sleeve,
+.pack-stage.large .packet-sleeve {
+  transform: rotate(0deg);
+}
+
+/* Exact foil pouch silhouette masks */
+.packet-body-layer,
+.packet-top-strip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: polygon(
+    15% 5.5%,
+    84.2% 5.5%,
+    84.2% 9.2%,
+    82% 17%,
+    83% 85%,
+    84.2% 93%,
+    15% 93%,
+    15% 89%,
+    17% 82%,
+    17% 17%
+  );
+}
+
+.relic .packet-body-layer,
+.relic .packet-top-strip {
+  clip-path: polygon(
+    18% 4.4%,
+    80.2% 4.4%,
+    80.5% 8%,
+    79% 17%,
+    79.5% 85%,
+    81% 93.6%,
+    18% 93.6%,
+    18% 89%,
+    19% 80%,
+    19% 17%
+  );
+}
+
+.adventure .packet-body-layer,
+.adventure .packet-top-strip {
+  clip-path: polygon(
+    18.8% 4.8%,
+    80.2% 4.8%,
+    79.7% 14%,
+    78% 18%,
+    79% 82%,
+    80.2% 94.5%,
+    18.5% 94.5%,
+    19% 88%,
+    21% 78%,
+    21% 16%
+  );
+}
+
+.packet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+}
+
+/* ---------- Balatro / Pokémon Metallic Foil Pouch Reflections ---------- */
+
+/* Layer 1: Anisotropic metallic sheen sweeping across crinkled foil */
+.packet-foil-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    118deg,
+    transparent 24%,
+    rgba(255, 245, 206, 0.08) 38%,
+    rgba(255, 252, 232, 0.44) 45%,
+    rgba(255, 235, 170, 0.14) 50%,
+    transparent 58%,
+    rgba(255, 255, 255, 0.22) 70%,
+    transparent 78%
+  );
+  background-size: 270% 270%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+  opacity: calc(0.24 + var(--card-opacity) * 0.58);
+}
+
+/* Layer 2: Prismatic foil iridescence (controlled metallic sheen without center blowout) */
+.packet-foil-prism {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(
+      122deg,
+      transparent 0%,
+      var(--pack-prism-a) 11%,
+      var(--pack-prism-b) 22%,
+      rgba(255, 255, 255, 0.16) 28%,
+      transparent 42%
+    ),
+    radial-gradient(
+      farthest-corner circle at var(--pointer-x) var(--pointer-y),
+      rgba(255, 250, 224, 0.45) 4%,
+      rgba(0, 0, 0, 0.78) 76%
+    );
+  background-size: 280% 280%, 100% 100%;
+  background-position: var(--background-x) var(--background-y), center;
+  background-blend-mode: multiply;
+  mix-blend-mode: color-dodge;
+  opacity: calc(0.14 + var(--card-opacity) * 0.34);
+  filter: brightness(0.72) contrast(1.38);
+}
+
+/* Layer 3: Concentrated specular glare hotspot tracking pointer */
+.packet-foil-glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--pointer-x) var(--pointer-y),
+    rgba(255, 252, 234, 0.38) 0%,
+    rgba(255, 234, 174, 0.12) 26%,
+    transparent 58%
+  );
+  mix-blend-mode: soft-light;
+  opacity: calc(0.22 + var(--card-opacity) * 0.54);
+}
+
+/* ---------- Progressive Foil Rip Geometry (Large Opening Pack) ---------- */
+
+.pack-stage.large {
+  height: min(440px, 54dvh);
+  width: min(360px, 84vw);
+  background: transparent;
+  overflow: visible;
+}
+
+.pack-stage.large:before {
+  display: none;
+}
+
+.pack-stage.large .packet-3d {
+  height: 100%;
+}
+
+/* Split body vs top strip at y=16.5% once large */
+.pack-stage.large .packet-body-layer {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 16.2%, #000 16.5%);
+  mask-image: linear-gradient(to bottom, transparent 16.2%, #000 16.5%);
+}
+
+.pack-stage.large .packet-top-strip {
+  -webkit-mask-image: linear-gradient(to bottom, #000 16.4%, transparent 16.7%);
+  mask-image: linear-gradient(to bottom, #000 16.4%, transparent 16.7%);
+  transform-origin: 82% 16%;
+  transform:
+    translate(
+      calc(var(--tear-progress) * 14px),
+      calc(var(--tear-progress) * -18px)
+    )
+    rotate(calc(var(--tear-progress) * 11deg))
+    skewX(calc(var(--tear-progress) * -6deg));
+  transition: transform 0.06s linear;
+  z-index: 3;
+}
+
+.pack-stage.large.dir-rtl .packet-top-strip {
+  transform-origin: 18% 16%;
+  transform:
+    translate(
+      calc(var(--tear-progress) * -14px),
+      calc(var(--tear-progress) * -18px)
+    )
+    rotate(calc(var(--tear-progress) * -11deg))
+    skewX(calc(var(--tear-progress) * 6deg));
+}
+
+/* Full rip explosion: top strip flies spinning off, pouch drops smoothly! */
+.pack-stage.large.torn .packet-top-strip {
+  animation: giTearFlyOff 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pack-stage.large.torn.dir-rtl .packet-top-strip {
+  animation: giTearFlyOffLeft 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.pack-stage.large.torn .packet-body-layer {
+  animation: giPouchDrop 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes giTearFlyOff {
+  0% {
+    transform: translate(14px, -18px) rotate(11deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(115%, -88%) rotate(42deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes giTearFlyOffLeft {
+  0% {
+    transform: translate(-14px, -18px) rotate(-11deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-115%, -88%) rotate(-42deg) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes giPouchDrop {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  45% {
+    transform: translateY(16px) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(88px) scale(0.88);
+    opacity: 0;
+  }
+}
+
+/* Perforation & glowing energy seam leaking out during tear */
+.tear-perforation {
+  position: absolute;
+  top: 16.3%;
+  left: 16.8%;
+  right: 17.5%;
+  height: 4px;
+  z-index: 6;
+  pointer-events: none;
+  border-top: 1.5px dashed rgba(255, 232, 166, 0.72);
+  filter: drop-shadow(0 0 6px rgba(255, 214, 112, 0.6));
+}
+
+.relic .tear-perforation {
+  left: 19%;
+  right: 20.5%;
+}
+
+.adventure .tear-perforation {
+  left: 20.5%;
+  right: 21%;
+}
+
+.pack-stage.torn .tear-perforation {
+  opacity: 0;
+}
+
+.tear-progress-bar {
+  position: absolute;
+  inset: -1px 0 0 0;
+  height: 3px;
+  background: linear-gradient(90deg, #ffffff, var(--tear-glow), #fff4c2);
+  box-shadow:
+    0 0 12px 3px var(--tear-glow),
+    0 0 24px 6px rgba(255, 224, 132, 0.55);
+  transform: scaleX(var(--tear-progress));
+  transform-origin: left center;
+}
+
+.dir-rtl .tear-progress-bar {
+  transform-origin: right center;
+}
+
+.tear-spark-tip {
+  position: absolute;
+  top: -5px;
+  left: var(--tear-pct);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow:
+    0 0 14px 5px var(--tear-glow),
+    0 0 28px 10px rgba(255, 234, 152, 0.72);
+  transform: translateX(-50%) scale(calc(0.4 + var(--tear-progress) * 1.1));
+  opacity: clamp(0, calc(var(--tear-progress) * 5), 1);
+}
+
+.dir-rtl .tear-spark-tip {
+  left: calc(100% - var(--tear-pct));
+}
+
+.tear-slit-glow {
+  position: absolute;
+  top: 12%;
+  left: 14%;
+  right: 14%;
+  height: 9%;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(255, 250, 220, 0.95) 0%,
+    var(--tear-glow) 36%,
+    transparent 74%
+  );
+  filter: blur(8px);
+  opacity: calc(var(--tear-progress) * 0.95);
+  transform: scaleY(calc(0.35 + var(--tear-progress) * 1.1));
+}
+
+.pack-stage.torn .tear-slit-glow {
+  animation: giSlitBurst 0.55s ease-out forwards;
+}
+
+@keyframes giSlitBurst {
+  0% {
+    opacity: 1;
+    transform: scale(1.2, 2.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4, 3.6);
+  }
+}
+
+/* ==========================================================================
+   FULL-SCREEN IMMERSIVE OPENING RITUAL STAGE
+   ========================================================================== */
+
+.opening-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: #060b09;
+  color: #f4eedf;
+  overflow: hidden;
+  animation: giOverlayFade 0.28s ease-out;
+  --stage-glow-1: rgba(48, 128, 88, 0.42);
+  --stage-glow-2: rgba(218, 180, 96, 0.18);
+}
+
+.opening-overlay.theme-relic {
+  --stage-glow-1: rgba(132, 62, 148, 0.44);
+  --stage-glow-2: rgba(235, 165, 120, 0.2);
+}
+
+.opening-overlay.theme-adventure {
+  --stage-glow-1: rgba(164, 102, 38, 0.44);
+  --stage-glow-2: rgba(112, 206, 232, 0.18);
+}
+
+@keyframes giOverlayFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Balatro-inspired atmospheric swirling Nen table backdrop */
+.opening-bg-swirl {
+  position: absolute;
+  inset: -25%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, var(--stage-glow-1), transparent 56%),
+    radial-gradient(ellipse at 26% 74%, var(--stage-glow-2), transparent 52%),
+    radial-gradient(ellipse at 76% 24%, var(--stage-glow-2), transparent 48%),
+    repeating-conic-gradient(
+      from 0deg at 50% 48%,
+      rgba(255, 236, 178, 0.022) 0deg 10deg,
+      transparent 10deg 28deg
+    );
+  animation: giSwirlRotate 46s linear infinite;
+}
+
+@keyframes giSwirlRotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.opening-overlay.stage-shake {
+  animation: giStageShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes giStageShake {
+  10%, 90% {
+    transform: translate3d(-3px, 2px, 0);
+  }
+  20%, 80% {
+    transform: translate3d(5px, -3px, 0);
+  }
+  30%, 50%, 70% {
+    transform: translate3d(-6px, 3px, 0);
+  }
+  40%, 60% {
+    transform: translate3d(6px, -2px, 0);
+  }
+}
+
+.opening-flash-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.opening-overlay.flash-pack .opening-flash-layer {
+  background: radial-gradient(circle at 50% 44%, rgba(255, 248, 212, 0.85), transparent 62%);
+  animation: giImpactFlash 0.56s ease-out forwards;
+}
+
+.opening-overlay.flash-mythic .opening-flash-layer {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 224, 118, 0.65), transparent 65%);
+  animation: giImpactFlash 0.48s ease-out forwards;
+}
+
+.opening-overlay.flash-alt .opening-flash-layer {
+  background:
+    radial-gradient(circle at 50% 48%, rgba(255, 250, 224, 0.8), rgba(255, 162, 236, 0.34) 32%, rgba(114, 236, 255, 0.18) 54%, transparent 72%);
+  animation: giImpactFlash 0.62s ease-out forwards;
+}
+
+@keyframes giImpactFlash {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.opening-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 5;
+  pointer-events: none;
+}
+
+/* Opening Top HUD */
+.opening-hud {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px clamp(20px, 4vw, 48px) 12px;
+}
+
+.opening-series {
+  display: block;
+  font: 600 10px/1.2 Georgia, serif;
+  letter-spacing: 2.6px;
+  color: #dcc186;
+  margin-bottom: 4px;
+}
+
+.opening-brand h2 {
+  font-size: clamp(22px, 2.4vw, 30px);
+  letter-spacing: 0.08em;
+  color: #fff6df;
+  text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+}
+
+.opening-hud-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.opening-progress-pill {
+  font-size: 13px;
+  color: #d6d0be;
+  background: rgba(16, 26, 21, 0.78);
+  border: 1px solid rgba(218, 192, 138, 0.38);
+  border-radius: 999px;
+  padding: 6px 14px;
+  backdrop-filter: blur(10px);
+}
+.opening-progress-pill b {
+  color: #ffe39e;
+  font-family: Georgia, serif;
+}
+
+.opening-close-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 30, 24, 0.8);
+  border: 1px solid rgba(218, 192, 138, 0.38);
+  color: #e9dfca;
+  backdrop-filter: blur(8px);
+}
+.opening-close-btn:hover {
+  background: rgba(45, 58, 48, 0.92);
+  border-color: #f1d38e;
+  color: #fff6dc;
+  transform: scale(1.06);
+}
+
+/* Celebratory Callout Banner */
+.opening-callout {
+  position: fixed;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: rgba(14, 18, 22, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid #f5cf72;
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.65),
+    0 0 28px rgba(255, 214, 96, 0.45);
+  animation: giCalloutPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.opening-callout.kind-alt {
+  border-color: #fff2be;
+  background: linear-gradient(
+    115deg,
+    rgba(28, 20, 44, 0.92),
+    rgba(42, 24, 52, 0.92),
+    rgba(18, 38, 48, 0.92)
+  );
+  box-shadow:
+    0 12px 42px rgba(0, 0, 0, 0.72),
+    0 0 38px rgba(255, 168, 232, 0.52),
+    0 0 60px rgba(122, 236, 255, 0.32);
+}
+
+.opening-callout strong {
+  font: 700 16px/1.2 var(--serif);
+  letter-spacing: 0.06em;
+  color: #fff4ce;
+}
+
+.opening-callout span {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: #d8cfa8;
+}
+
+@keyframes giCalloutPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+/* Center Stage */
+.opening-center {
+  position: relative;
+  z-index: 8;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px clamp(16px, 4vw, 48px);
+}
+
+/* Tear Arena */
+.tear-arena {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.tear-arena:active {
+  cursor: grabbing;
+}
+
+.tear-pack-wrap {
+  animation: giPackEntrance 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes giPackEntrance {
+  from {
+    opacity: 0;
+    transform: translateY(36px) scale(0.86) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+.tear-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transition: opacity 0.25s ease;
+}
+
+.tear-guide.is-hidden {
+  opacity: 0;
+}
+
+.tear-guide-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(18, 28, 22, 0.78);
+  border: 1px solid rgba(226, 198, 134, 0.42);
+  color: #f3e4bd;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.tear-scissor-icon {
+  color: #f2cf81;
+}
+
+.tear-chevron-anim {
+  color: #f2cf81;
+  animation: giChevronSlide 1.3s ease-in-out infinite;
+}
+
+@keyframes giChevronSlide {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translateX(6px);
+    opacity: 1;
+  }
+}
+
+.tear-meter {
+  width: 210px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.tear-meter i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #e5be6a, #fff6ca, #99ffd6);
+  transform-origin: left center;
+  transition: transform 0.05s linear;
+}
+
+/* ---------- Balatro 5-Card Curved Reveal Fan ---------- */
+
+.reveal-arena {
+  width: 100%;
+  max-width: 1240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 0;
+}
+
+.balatro-fan {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(10px, 1.8vw, 22px);
+  align-items: start;
+}
+
+.fan-slot {
+  position: relative;
+  transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), z-index 0s;
+  animation: giCardDealIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--slot-index, 0) * 75ms);
+}
+
+.fan-slot:hover {
+  transform: translateY(calc(var(--fan-y, 0px) - 14px)) rotate(0deg) scale(1.055);
+  z-index: 12;
+}
+
+.fan-slot.is-revealed {
+  transform: translateY(calc(var(--fan-y, 0px) * 0.45)) rotate(calc(var(--fan-rot, 0deg) * 0.35));
+}
+
+.fan-slot.is-revealed:hover {
+  transform: translateY(-14px) rotate(0deg) scale(1.06);
+  z-index: 14;
+}
+
+@keyframes giCardDealIn {
+  from {
+    opacity: 0;
+    transform: translateY(110px) scale(0.72) rotate(0deg);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
+  }
+}
+
+.fan-card-unflipped {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.fan-card-revealed {
+  position: relative;
+  cursor: pointer;
+  animation: giFlipPop 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.fan-slot.is-alt .fan-card-revealed {
+  animation: giFlipPopEpic 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes giFlipPop {
+  0% {
+    transform: perspective(900px) rotateY(96deg) scale(0.92);
+    filter: brightness(1.45);
+  }
+  58% {
+    transform: perspective(900px) rotateY(-6deg) scale(1.05);
+    filter: brightness(1.1);
+  }
+  100% {
+    transform: perspective(900px) rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes giFlipPopEpic {
+  0% {
+    transform: perspective(900px) rotateY(108deg) scale(0.86);
+    filter: brightness(2) saturate(1.5);
+  }
+  52% {
+    transform: perspective(900px) rotateY(-8deg) scale(1.1);
+    filter: brightness(1.25) saturate(1.2);
+  }
+  100% {
+    transform: perspective(900px) rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+/* Sneak-peek pill below unflipped high-rarity card */
+.sneak-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 9px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.sneak-alt {
+  background: linear-gradient(110deg, #ffe799, #ff9ee6, #8cf4ff);
+  color: #211226;
+  box-shadow: 0 0 18px rgba(255, 174, 232, 0.55);
+}
+
+.sneak-mythic {
+  background: linear-gradient(110deg, #fff1b8, #eab038);
+  color: #2c1702;
+  box-shadow: 0 0 16px rgba(255, 212, 92, 0.5);
+}
+
+.sneak-cosmos {
+  background: rgba(242, 198, 109, 0.2);
+  border: 1px solid rgba(242, 198, 109, 0.55);
+  color: #fbe09a;
+}
+
+/* Caption bar beneath each revealed card */
+.fan-card-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 9px;
+  padding: 0 2px;
+}
+
+.cap-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.cap-alt {
+  background: linear-gradient(110deg, #fff3c2, #f5c864 46%, #ffb3ee 78%, #98f6ff);
+  color: #221304;
+  box-shadow: 0 0 14px rgba(255, 204, 122, 0.4);
+}
+
+.cap-mythic {
+  background: linear-gradient(110deg, #fff1b8, #e6a832);
+  color: #2c1702;
+}
+
+.cap-cosmos {
+  background: rgba(242, 198, 109, 0.18);
+  border: 1px solid rgba(242, 198, 109, 0.5);
+  color: #fae1a0;
+}
+
+.cap-std {
+  background: rgba(28, 38, 32, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #c2cabd;
+}
+
+.cap-inspect {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #c9c2ab;
+  opacity: 0.72;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.fan-card-revealed:hover .cap-inspect {
+  opacity: 1;
+  color: #ffe7a8;
+}
+
+/* Bottom Action Dock */
+.opening-dock {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px clamp(20px, 4vw, 48px) 24px;
+  background: linear-gradient(to top, rgba(5, 10, 8, 0.94), transparent);
+}
+
+.dock-cards-bar {
+  width: 100%;
+  max-width: 1240px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.dock-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #b7c0b3;
+}
+
+.dock-summary b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+}
+
+.sum-alt {
+  background: linear-gradient(110deg, #fff2bf, #ffb2ee, #9cf6ff);
+  color: #211022;
+}
+
+.sum-gold {
+  background: rgba(244, 198, 96, 0.2);
+  border: 1px solid rgba(244, 198, 96, 0.5);
+  color: #ffe39a;
+}
+
+.dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.dock-cta {
+  padding: 10px 24px;
+  min-height: 44px;
+  font-size: 15px;
+  box-shadow: 0 6px 24px rgba(218, 178, 92, 0.32);
+}
+
+.dock-again {
+  gap: 8px;
+  min-height: 44px;
+}
+
+.dock-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  padding-left: 8px;
+  font: 700 14px/1 Georgia, serif;
+  color: #f3d48c;
+}
+
+@media (max-width: 900px) {
+  .balatro-fan {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 620px;
+  }
+  .fan-slot {
+    transform: none !important;
+  }
+  .fan-slot:hover {
+    transform: translateY(-6px) scale(1.03) !important;
+  }
+  .opening-center {
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .balatro-fan {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .dock-cards-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dock-actions {
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+}

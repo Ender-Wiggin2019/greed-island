@@ -1,0 +1,259 @@
+/* Shop art v2 owns the illustrated shop surface. Existing opening.css keeps
+   pointer tilt, tear geometry, and foil layers. */
+
+:root {
+  --shop-ink: #102436;
+  --shop-cream: #fff8dc;
+}
+
+/* Bright 3:1 Masadora banner with a calm left copy zone. */
+.hero {
+  background-color: #b8f1e7 !important;
+  background-image: url("/art/shop-v2/masadora-desktop.webp") !important;
+  background-position: center 48% !important;
+  background-size: cover !important;
+}
+
+.hero::before {
+  background: linear-gradient(
+    90deg,
+    rgba(239, 255, 249, 0.9) 0%,
+    rgba(239, 255, 249, 0.68) 30%,
+    rgba(239, 255, 249, 0.1) 62%,
+    rgba(7, 31, 44, 0.16) 100%
+  ) !important;
+}
+
+.hero-copy {
+  max-width: min(560px, 62%) !important;
+  text-shadow: none;
+}
+
+.hero .location {
+  color: #0b4251 !important;
+  text-shadow: none;
+}
+
+.hero .location i {
+  background: #0b4251 !important;
+}
+
+.hero h1 {
+  color: #082c3a !important;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.45) !important;
+}
+
+.hero p {
+  color: #0a3443 !important;
+  font-weight: 600;
+  text-shadow: none !important;
+}
+
+.hero-sign {
+  color: #0a3041 !important;
+  text-shadow: none;
+}
+
+.hero-sign span {
+  background: #0a3041 !important;
+}
+
+.hero-sign i {
+  color: #d26a4d !important;
+}
+
+.hero-status-card {
+  border-color: rgba(255, 238, 157, 0.58);
+  background: rgba(13, 47, 60, 0.74);
+}
+
+/* Stage palettes match the new package print while retaining foil variables. */
+.pack-stage.shop-art-v2.spell,
+.shop-art-v2.product.spell {
+  --stage: #087f7c;
+  --stage-dark: #123744;
+  --sig: #92ffdc;
+  --pack-prism-a: rgba(99, 255, 222, 0.42);
+  --pack-prism-b: rgba(255, 231, 103, 0.46);
+  --tear-glow: #a8fff0;
+  --hue: #fff27c;
+}
+
+.pack-stage.shop-art-v2.relic,
+.shop-art-v2.product.relic {
+  --stage: #9a2f5b;
+  --stage-dark: #32183f;
+  --sig: #ffd17c;
+  --pack-prism-a: rgba(255, 118, 164, 0.46);
+  --pack-prism-b: rgba(255, 218, 92, 0.48);
+  --tear-glow: #ffd09b;
+  --hue: #ffc0da;
+}
+
+.pack-stage.shop-art-v2.adventure,
+.shop-art-v2.product.adventure {
+  --stage: #087ea8;
+  --stage-dark: #103b63;
+  --sig: #a4f6ff;
+  --pack-prism-a: rgba(95, 244, 255, 0.46);
+  --pack-prism-b: rgba(255, 218, 105, 0.48);
+  --tear-glow: #b6fbff;
+  --hue: #ffe28d;
+}
+
+/* v2 WebPs include their own transparent pouch silhouette and narrow seals.
+   Mask the foil layers directly to each pouch alpha channel so reflections
+   never bleed onto the transparent bounding margins. */
+.pack-stage.shop-art-v2 .packet-body-layer,
+.pack-stage.shop-art-v2 .packet-top-strip {
+  clip-path: inset(0);
+}
+
+.pack-stage.shop-art-v2.spell .packet-foil-sheen,
+.pack-stage.shop-art-v2.spell .packet-foil-prism,
+.pack-stage.shop-art-v2.spell .packet-foil-glare {
+  -webkit-mask-image: url("/art/shop-v2/spell.webp");
+  mask-image: url("/art/shop-v2/spell.webp");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.pack-stage.shop-art-v2.relic .packet-foil-sheen,
+.pack-stage.shop-art-v2.relic .packet-foil-prism,
+.pack-stage.shop-art-v2.relic .packet-foil-glare {
+  -webkit-mask-image: url("/art/shop-v2/relic.webp");
+  mask-image: url("/art/shop-v2/relic.webp");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.pack-stage.shop-art-v2.adventure .packet-foil-sheen,
+.pack-stage.shop-art-v2.adventure .packet-foil-prism,
+.pack-stage.shop-art-v2.adventure .packet-foil-glare {
+  -webkit-mask-image: url("/art/shop-v2/adventure.webp");
+  mask-image: url("/art/shop-v2/adventure.webp");
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.shop-art-v2.product {
+  border-color: rgba(255, 239, 163, 0.48);
+  background: linear-gradient(180deg, #102b3b 0%, #0b1f2d 100%);
+}
+
+.shop-art-v2.product.relic {
+  background: linear-gradient(180deg, #351a3e 0%, #1e172c 100%);
+}
+
+.shop-art-v2.product.adventure {
+  background: linear-gradient(180deg, #0e3b56 0%, #0b253b 100%);
+}
+
+.shop-art-v2.product:hover {
+  border-color: var(--hue);
+}
+
+.shop-art-v2 .product-visual {
+  background: rgba(5, 28, 41, 0.16);
+}
+
+.shop-art-v2 .pack-tag,
+.shop-art-v2 .pack-count,
+.shop-art-v2 .pack-alt-rate {
+  color: var(--hue);
+  border-color: rgba(255, 239, 163, 0.4);
+  background: rgba(7, 28, 38, 0.78);
+  box-shadow: 0 4px 14px rgba(4, 17, 25, 0.2);
+}
+
+.shop-art-v2 .pack-count {
+  color: #fff9dc;
+}
+
+.shop-art-v2 .pack-alt-rate {
+  color: #fff4b0;
+}
+
+.shop-art-v2 .product-body {
+  background: linear-gradient(180deg, rgba(7, 28, 41, 0.2), transparent);
+}
+
+.shop-art-v2 .product h3 {
+  color: #fff8df;
+}
+
+.shop-art-v2 .product p {
+  color: #d4e7dc;
+}
+
+.shop-art-v2 .series-label {
+  color: var(--hue);
+}
+
+.shop-art-v2 .pool-btn {
+  border-color: rgba(255, 239, 163, 0.46);
+  background: rgba(7, 29, 41, 0.86);
+  color: var(--hue);
+}
+
+.shop-art-v2 .pool-btn:hover {
+  background: rgba(255, 228, 124, 0.22);
+  border-color: var(--hue);
+  color: #fffbe5;
+}
+
+/* Replace the old text glyph with the supplied coin art everywhere Coin is
+   rendered (header balance, product CTA, and opening confirmation). */
+.coin {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.coin-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@media (max-width: 760px) {
+  .hero {
+    min-height: 300px;
+    background-image: url("/art/shop-v2/masadora-mobile.webp") !important;
+    background-position: center center !important;
+    background-size: cover !important;
+  }
+
+  .hero::before {
+    background: linear-gradient(
+      90deg,
+      rgba(239, 255, 249, 0.94) 0%,
+      rgba(239, 255, 249, 0.72) 62%,
+      rgba(239, 255, 249, 0.18) 100%
+    ) !important;
+  }
+
+  .hero-copy {
+    max-width: 100% !important;
+    padding-right: 28px;
+  }
+
+  .shop-art-v2 .pack-stage {
+    height: clamp(250px, 72vw, 320px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-art-v2 .packet-3d,
+  .shop-art-v2 .packet-sleeve {
+    transition: none;
+  }
+}

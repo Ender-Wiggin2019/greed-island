@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { KeyRound } from "lucide-react";
 import Dialog from "./Dialog";
 import { api } from "../game";
-export default function Auth({ user, onClose, changed }) {
+export default function Auth({ user, onClose, changed, local = false }) {
   const [mode, setMode] = useState("register"),
     [name, setName] = useState(""),
     [pass, setPass] = useState(""),
@@ -34,7 +34,7 @@ export default function Auth({ user, onClose, changed }) {
   const guest = user.kind === "guest";
   return (
     <Dialog
-      title={guest ? "猎人通行证" : "我的通行证"}
+      title={local ? "本机账号" : "服务器账号"}
       onClose={busy ? undefined : onClose}
       footer={
         <button
@@ -76,7 +76,9 @@ export default function Auth({ user, onClose, changed }) {
               ))}
             </div>
             <p>
-              {mode === "register"
+              {local
+                ? "此浏览器已自动保存游客进度。本机账号可在此浏览器中切换身份。"
+                : mode === "register"
                 ? "将本次游客获得的金币与卡牌存入账号，下次登录即可继续。"
                 : "登录后将打开该账号的集卡书。想保留本次游客进度，请选择注册。"}
             </p>
@@ -111,7 +113,7 @@ export default function Auth({ user, onClose, changed }) {
           <>
             <KeyRound className="gold" />
             <h3>{user.username}</h3>
-            <p>你的金币、卡牌与开包记录已保存在账号中。</p>
+            <p>{local ? "金币、卡牌与开包记录已保存在此浏览器的本机账号中。" : "金币、卡牌与开包记录已保存在服务器账号中。"}</p>
           </>
         )}
         {err && (

@@ -14,7 +14,7 @@
 - 本地图片均来自卡牌页模板的 Fandom 静态媒体 URL；文件名带 `=scan=` 的通常是页面标注的 2011 动画或漫画 scan，其余是卡牌截图/卡面图。未使用参考商店作为卡图资料。
 - 卡表中 `Free Slot Card - Template (G.I card).png` 只是 Wiki 占位模板；它对应的 Chidon 与 Gold Dust Girl Guard 没有被误当作原画下载。其余本地文件都对应卡牌页实际提供的卡面媒体。
 - **编号冲突：Giant Cyclops。** Hunterpedia 卡表与卡页字段均记为 **#572**（故数据使用 `572`），但对应 2011 动画 scan 的卡面印刷为 **527**。这是原图版本/资料间冲突，不能把 scan 上的 527 当成主表编号；本地 `references/cards/572.webp` 保留该冲突证据。
-- 其它自由槽卡表中未附卡页/原画的 Chidon（7018）与 Gold Dust Girl Guard 不补造图片；所有无编号条目均 `referenceImage: null`，`artBrief` 明示不得凭空补画。
+- Chidon（7018）和七个无编号条目均保留 `referenceImage: null`。两种游戏插画只依已知名称或剧情制作，卡片详情注明了原图缺失。四张 GM 原卡只有「RULER ONLY」字样，其两种游戏插画依据已知权限设计。
 
 ## 本地参考图清单
 

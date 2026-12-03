@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "generatedWith": "builtin image_gen",
+  "styleReferences": [
+    "../贪婪之岛卡牌艺术风格参考/G_Xf4GMbUAAeD_O.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/HYJYM43bYAA4p-a.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/HXcid73agAEWswM.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/HYJrb7GbIAA6t94.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/HVvCoEQaAAANBaH.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/G_Xf4I3bAAEX2EJ.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+  ],
+  "sourceChecks": [
+    {
+      "url": "https://greed-island.questmora.com/",
+      "notes": "封面参考为深蓝底、中央绿白同心圆靶心/罗盘、四向箭头、两侧剑形装饰与白色标题区域。"
+    },
+    {
+      "url": "https://www.ebay.com/itm/365362046845",
+      "notes": "实物卡册图补充确认深蓝书壳、绿色中央徽记、剑形侧饰与书脊的 GREED ISLAND 纵向处理。"
+    },
+    {
+      "url": "https://github.com/cambridgetcg/internet-of-being/blob/main/GREED-ISLAND-MAPPING.md",
+      "notes": "原作 BOOK 的结构核对：指定口袋卡 000–099、咒语卡 1001–1040、自由口袋卡，以及实体书中的编号口袋。"
+    }
+  ],
+  "assets": [
+    {
+      "id": "book-cover",
+      "output": "public/art/book/book-cover.webp",
+      "originalPng": "../美术原稿/book/book-cover.png",
+      "role": "实体封面",
+      "size": "1056x1474",
+      "prompt": "深靛蓝硬封面；中央绿白同心圆靶心/罗盘徽记；四个珊瑚红方向箭头；两侧细长剑形装饰；高饱和、可爱、硬边 2D 平面漫画；无角色、无文字、无卡位。"
+    },
+    {
+      "id": "book-spread",
+      "output": "public/art/book/book-spread.webp",
+      "originalPng": "../美术原稿/book/book-spread.png",
+      "role": "打开后的双页装衬背景",
+      "size": "1774x879",
+      "prompt": "横向双页内衬，中央书脊清晰；薄荷绿/青绿/奶油底，珊瑚与靛蓝角饰、抽象岛屿地图与罗盘箭头；中心大面积留白给真实卡牌与编号；禁止重复卡位、卡图、标签、文字。"
+    },
+    {
+      "id": "card-back",
+      "output": "public/art/book/card-back.webp",
+      "originalPng": "../美术原稿/book/card-back.png",
+      "role": "通用卡牌背面",
+      "size": "1024x1536",
+      "prompt": "深靛蓝卡背；中央绿白同心圆靶心/罗盘徽记；四个珊瑚方向箭头；珊瑚外框与金色角饰；完全对称、无文字、无角色、无水印；高饱和硬边 2D 平面漫画。"
+    }
+  ],
+  "uiNotes": {
+    "cover": "关闭集卡书时展示实体封面，文字与收集数由 DOM 叠加以保证可读性。",
+    "spread": "双页图只做装衬背景，不绘制重复卡位框；卡槽、编号、搜索、分页、卡牌详情沿用现有 UI。",
+    "sections": "指定口袋、咒语口袋、自由口袋、GM 机密与全部图鉴由现有分类标签区分，并通过 book-type-* 提供色彩提示。"
+  }
+}

@@ -1,0 +1,19 @@
+.gi-tome-assembly .gi-book-cover { border-color: #75689b; }
+.gi-book-cover .book-cover-art {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+}
+.gi-book-cover .book-cover-title {
+  position: absolute; left: 0; right: 0; bottom: 2.5%; text-align: center;
+  color: #fff2ba; font: bold clamp(13px, 1.5vw, 22px)/1 Georgia, serif; letter-spacing: .23em;
+}
+.physical-book-cover .book-page-surface {
+  background-color: #d7ecda;
+  background-image: url("/art/book/book-spread.webp");
+  background-size: 200% 100%; background-repeat: no-repeat;
+}
+.physical-book-cover .book-page-surface.side-left { background-position: left center; }
+.physical-book-cover .book-page-surface.side-right { background-position: right center; }
+.physical-book-cover .book-page-running-head,
+.physical-book-cover .book-page-running-head b,
+.physical-book-cover .book-page-running-foot { color: #123c3c; }
+.physical-book-cover .book-page-running-head { border-color: #406b60; }

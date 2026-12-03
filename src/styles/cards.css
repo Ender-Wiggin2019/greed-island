@@ -1,0 +1,1337 @@
+/* ==========================================================================
+   GREED ISLAND COLLECTOR CARD SHADER & MATERIAL ENGINE
+   Inspired by simeydotme/pokemon-cards-css (Sunpillar + Cosmos + Etched SIR)
+   combined with authentic Hunter x Hunter Greed Island card frame anatomy.
+   ========================================================================== */
+
+:root {
+  --sunpillar-1: hsl(2, 100%, 73%);
+  --sunpillar-2: hsl(53, 100%, 69%);
+  --sunpillar-3: hsl(93, 100%, 69%);
+  --sunpillar-4: hsl(176, 100%, 76%);
+  --sunpillar-5: hsl(228, 100%, 74%);
+  --sunpillar-6: hsl(283, 100%, 73%);
+
+  /* Inline SVG etched micro-guilloche ridge pattern (for Full-Art & Mythic etched foil) */
+  --etched-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.34' stroke-width='0.75'%3E%3Cpath d='M0 8 Q16 0 32 8 T64 8 M0 20 Q16 12 32 20 T64 20 M0 32 Q16 24 32 32 T64 32 M0 44 Q16 36 32 44 T64 44 M0 56 Q16 48 32 56 T64 56'/%3E%3Cpath d='M8 0 Q0 16 8 32 T8 64 M24 0 Q16 16 24 32 T24 64 M40 0 Q32 16 40 32 T40 64 M56 0 Q48 16 56 32 T56 64' stroke-opacity='0.18'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Inline SVG cosmos stardust foil mask */
+  --cosmos-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='14' cy='18' r='1.3' opacity='0.85'/%3E%3Ccircle cx='52' cy='10' r='0.9' opacity='0.6'/%3E%3Ccircle cx='96' cy='24' r='1.5' opacity='0.9'/%3E%3Ccircle cx='30' cy='58' r='1.1' opacity='0.75'/%3E%3Ccircle cx='78' cy='46' r='0.8' opacity='0.65'/%3E%3Ccircle cx='108' cy='72' r='1.4' opacity='0.85'/%3E%3Ccircle cx='22' cy='96' r='1.2' opacity='0.8'/%3E%3Ccircle cx='66' cy='88' r='1.6' opacity='0.9'/%3E%3Ccircle cx='92' cy='108' r='0.9' opacity='0.6'/%3E%3Cpath d='M42 32 L44 37 L49 39 L44 41 L42 46 L40 41 L35 39 L40 37 Z' opacity='0.95'/%3E%3Cpath d='M88 68 L89.5 72 L93.5 73.5 L89.5 75 L88 79 L86.5 75 L82.5 73.5 L86.5 72 Z' opacity='0.85'/%3E%3Cpath d='M16 74 L17 77 L20 78 L17 79 L16 82 L15 79 L12 78 L15 77 Z' opacity='0.75'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Linen cardstock micro grain */
+  --linen-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg stroke='%23ffffff' stroke-opacity='0.06' stroke-width='0.6'%3E%3Cline x1='0' y1='4' x2='24' y2='4'/%3E%3Cline x1='0' y1='12' x2='24' y2='12'/%3E%3Cline x1='0' y1='20' x2='24' y2='20'/%3E%3Cline x1='6' y1='0' x2='6' y2='24'/%3E%3Cline x1='18' y1='0' x2='18' y2='24'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ---------- 3D Card Container & Rotator ---------- */
+
+.gi-card-root {
+  --pointer-x: 50%;
+  --pointer-y: 50%;
+  --background-x: 50%;
+  --background-y: 50%;
+  --pointer-from-center: 0;
+  --pointer-from-left: 0.5;
+  --pointer-from-top: 0.5;
+  --rotate-x: 0deg;
+  --rotate-y: 0deg;
+  --card-opacity: 0;
+  --shadow-x: 0px;
+  --shadow-y: 12px;
+  --card-radius: 4.5% / 3.1%;
+
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  perspective: 920px;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: layout style;
+  container-type: inline-size;
+}
+
+/* Single GPU-accelerated WebGL GLSL Foil Canvas Layer (1 draw call vs 5 stacked CSS blend passes!) */
+.gi-foil-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.variant-normal .gi-foil-canvas {
+  z-index: 8;
+  opacity: 0.72;
+}
+
+.variant-full .gi-foil-canvas {
+  z-index: 5;
+  opacity: 0.94;
+}
+
+/* Lightweight static metallic rim (zero GPU blur / zero mix-blend-mode cost at rest!) */
+.gi-static-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.variant-normal.tier-mythic .gi-static-rim {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 236, 168, 0.86),
+    inset 0 0 12px rgba(255, 206, 86, 0.28);
+}
+
+.variant-normal.tier-cosmos .gi-static-rim {
+  box-shadow: inset 0 0 0 1.5px rgba(246, 208, 122, 0.65);
+}
+
+.variant-full .gi-static-rim {
+  padding: 2.4px;
+  background: linear-gradient(
+    125deg,
+    #ffeaa0 0%,
+    #f6b647 22%,
+    #ff9ee7 44%,
+    #7af0ff 68%,
+    #9bffca 84%,
+    #ffeaa0 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* Zero-Spoiler Recessed Unknown Card Pocket */
+.gi-unknown-card {
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  border-radius: 4.5% / 3.1%;
+  padding: 6%;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(218, 192, 138, 0.025) 0 8px,
+      transparent 8px 16px
+    ),
+    radial-gradient(circle at 50% 42%, #19261f 0%, #0d1511 72%, #080e0b 100%);
+  border: 1.5px dashed rgba(196, 174, 122, 0.28);
+  box-shadow:
+    inset 0 3px 16px rgba(0, 0, 0, 0.65),
+    0 4px 14px rgba(0, 0, 0, 0.32);
+  display: flex;
+  user-select: none;
+  container-type: inline-size;
+}
+
+.gi-unknown-inner {
+  flex: 1;
+  border-radius: 3% / 2%;
+  border: 1px solid rgba(218, 192, 138, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqi;
+  padding: 8cqi;
+  color: #8b978a;
+  text-align: center;
+}
+
+.gi-unknown-num {
+  font: 700 6.4cqi/1 Georgia, serif;
+  letter-spacing: 0.12em;
+  color: #bfa97a;
+  padding: 2.2cqi 5cqi;
+  border-radius: 999px;
+  background: rgba(12, 20, 15, 0.72);
+  border: 1px solid rgba(218, 192, 138, 0.24);
+}
+
+.gi-unknown-sigil {
+  width: 24cqi;
+  height: 24cqi;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(218, 192, 138, 0.1), rgba(8, 14, 11, 0.8));
+  border: 1px solid rgba(218, 192, 138, 0.26);
+  color: rgba(218, 192, 138, 0.56);
+}
+
+.gi-unknown-title {
+  font: 700 6.6cqi/1 var(--serif);
+  letter-spacing: 0.16em;
+  color: rgba(208, 198, 174, 0.55);
+}
+
+.gi-unknown-sub {
+  font-size: 4.5cqi;
+  letter-spacing: 0.1em;
+  color: rgba(154, 166, 152, 0.58);
+}
+
+.gi-card-rotator {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y));
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--card-radius);
+}
+
+.gi-card-root.is-tiltable .gi-card-rotator {
+  transition: transform 0.06s linear;
+}
+
+.gi-card-root.is-flipped .gi-card-rotator {
+  transform: rotateX(var(--rotate-x)) rotateY(calc(180deg + var(--rotate-y)));
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gi-card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.gi-card-back-side {
+  transform: rotateY(180deg);
+}
+
+/* Dynamic physical cast shadow + rarity edge aura */
+.gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 24px rgba(0, 0, 0, 0.56),
+    0 2px 6px rgba(0, 0, 0, 0.42);
+}
+
+.gi-card-root.tier-holo .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 26px rgba(0, 0, 0, 0.58),
+    0 0 18px rgba(120, 230, 198, calc(0.14 + var(--card-opacity) * 0.28));
+}
+
+.gi-card-root.tier-cosmos .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 28px rgba(0, 0, 0, 0.62),
+    0 0 24px rgba(242, 196, 100, calc(0.22 + var(--card-opacity) * 0.38));
+}
+
+.gi-card-root.tier-mythic .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 32px rgba(0, 0, 0, 0.68),
+    0 0 28px rgba(255, 212, 92, calc(0.32 + var(--card-opacity) * 0.48)),
+    0 0 8px rgba(255, 240, 180, calc(0.2 + var(--card-opacity) * 0.35));
+}
+
+.gi-card-root.tier-gm .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 30px rgba(0, 0, 0, 0.72),
+    0 0 26px rgba(124, 218, 255, calc(0.24 + var(--card-opacity) * 0.42));
+}
+
+.gi-card-root.variant-full .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 34px rgba(0, 0, 0, 0.72),
+    0 0 28px rgba(255, 210, 128, calc(0.26 + var(--card-opacity) * 0.44)),
+    0 0 46px rgba(154, 118, 255, calc(0.12 + var(--card-opacity) * 0.32));
+}
+
+/* ==========================================================================
+   AUTHENTIC NORMAL GREED ISLAND CARD FRAME
+   ========================================================================== */
+
+.gi-normal-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 4.5%;
+  gap: 3.1%;
+  background:
+    var(--linen-svg),
+    linear-gradient(150deg, #272b28 0%, #171a18 48%, #222523 100%);
+  color: #1f221d;
+  border: 2px solid #2e322e;
+}
+
+/* Tier-specific outer card body plating (Normal variant) */
+.variant-normal.tier-matte .gi-normal-shell {
+  background:
+    var(--linen-svg),
+    linear-gradient(155deg, #2e312c 0%, #1c1f1c 55%, #272925 100%);
+  border-color: #4f5249;
+}
+
+.variant-normal.tier-satin .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #b8c4ce 0%, #636f7a 28%, #d7e1e8 54%, #525d68 82%, #aebac4 100%);
+  border-color: #d9e4ec;
+}
+
+.variant-normal.tier-holo .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #d7bc7d 0%, #7d6738 25%, #f0da9d 52%, #6d5932 78%, #d1b574 100%);
+  border-color: #efd79b;
+}
+
+.variant-normal.tier-cosmos .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #f3d27d 0%, #996d22 24%, #fff0b4 50%, #8a5f1d 76%, #e8be63 100%);
+  border-color: #ffe7a3;
+}
+
+.variant-normal.tier-mythic .gi-normal-shell {
+  background:
+    linear-gradient(125deg, #fff2be 0%, #d4982a 20%, #ffefad 42%, #b07319 64%, #ffe899 84%, #c68621 100%);
+  border-color: #fff3c7;
+}
+
+.variant-normal.tier-gm .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #313844 0%, #11141a 35%, #3d4657 54%, #0f1217 82%, #29313d 100%);
+  border-color: #79d2f5;
+}
+
+/* Ornate 3-panel top cartouche (stays razor-sharp above base foil!) */
+.gi-cartouche {
+  position: relative;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 2.2%;
+  height: 11.2%;
+  flex: none;
+}
+
+.gi-c-num,
+.gi-c-name,
+.gi-c-rank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #f7f0dc 0%, #e7dabb 100%);
+  border: 1.5px solid #2b2720;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 252, 240, 0.7),
+    inset 0 -1px 2px rgba(96, 76, 40, 0.25);
+  border-radius: 3px;
+  padding: 0 4.5cqi;
+  line-height: 1;
+  color: #1c1d18;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gi-c-num {
+  font: 800 5.4cqi/1 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.03em;
+  min-width: 17cqi;
+  padding-inline: 2.4cqi;
+}
+
+.gi-c-name {
+  font: 700 5.5cqi/1.08 var(--serif);
+  padding-inline: 2.5cqi;
+  justify-content: center;
+  text-align: center;
+}
+
+.gi-c-rank {
+  font: 800 5cqi/1 Georgia, "Times New Roman", serif;
+  min-width: 19cqi;
+  padding-inline: 2.4cqi;
+  letter-spacing: 0.02em;
+}
+
+.gi-c-rank.tier-mythic {
+  background: linear-gradient(135deg, #fff5c9, #f0b842 60%, #d4891e);
+  color: #3a1f02;
+  border-color: #7c4d08;
+}
+
+.gi-c-rank.tier-cosmos {
+  background: linear-gradient(135deg, #fce8a8, #d89b38);
+  color: #321d04;
+  border-color: #6f480e;
+}
+
+.gi-c-rank.tier-holo {
+  background: linear-gradient(135deg, #e7fbf4, #9fd8c4);
+  color: #0e3429;
+  border-color: #2c6d58;
+}
+
+.gi-c-rank.tier-gm {
+  background: linear-gradient(135deg, #1b2430, #0d1219);
+  color: #8ee5ff;
+  border-color: #5eb9de;
+}
+
+.type-gm .gi-c-num,
+.type-gm .gi-c-name {
+  background: linear-gradient(180deg, #1f252f, #13171e);
+  color: #e6eef5;
+  border-color: #556478;
+  box-shadow: inset 0 0 0 1px rgba(140, 210, 245, 0.22);
+}
+
+/* Center 4:3 Illustration Window */
+.gi-art-frame {
+  position: relative;
+  z-index: 7;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  flex: none;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 2px solid #ece3c8;
+  outline: 1.5px solid #1e1d19;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.42);
+  background: #141c18;
+}
+
+.gi-normal-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Art-window localized holo ribbons — jewel-like, crisp, never washes out bright vector skies! */
+.gi-art-holo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.variant-normal.tier-holo .gi-art-holo {
+  opacity: calc(0.18 + var(--card-opacity) * 0.36);
+  background-image: linear-gradient(
+    118deg,
+    transparent 16%,
+    rgba(92, 236, 206, 0.34) 30%,
+    rgba(96, 178, 255, 0.34) 40%,
+    rgba(255, 224, 118, 0.38) 50%,
+    rgba(218, 128, 255, 0.28) 60%,
+    transparent 74%
+  );
+  background-size: 260% 260%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+.variant-normal.tier-cosmos .gi-art-holo {
+  opacity: calc(0.24 + var(--card-opacity) * 0.44);
+  background-image:
+    var(--cosmos-svg),
+    linear-gradient(
+      124deg,
+      transparent 10%,
+      rgba(255, 212, 92, 0.32) 26%,
+      rgba(122, 240, 210, 0.36) 42%,
+      rgba(164, 134, 255, 0.34) 56%,
+      rgba(255, 198, 102, 0.32) 70%,
+      transparent 86%
+    );
+  background-size: 104px 104px, 280% 280%;
+  background-position:
+    calc(var(--background-x) * 1.15) calc(var(--background-y) * 1.15),
+    var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+.variant-normal.tier-mythic .gi-art-holo {
+  opacity: calc(0.28 + var(--card-opacity) * 0.48);
+  background-image:
+    var(--cosmos-svg),
+    linear-gradient(
+      114deg,
+      transparent 8%,
+      rgba(255, 214, 92, 0.44) 24%,
+      rgba(255, 136, 214, 0.36) 38%,
+      rgba(116, 236, 255, 0.4) 52%,
+      rgba(255, 232, 130, 0.44) 66%,
+      transparent 82%
+    );
+  background-size: 92px 92px, 280% 280%;
+  background-position:
+    calc(100% - var(--background-x)) calc(100% - var(--background-y)),
+    var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+/* Bottom Authentic Marbled Type Mat */
+.gi-lower-mat {
+  flex: 1;
+  min-height: 0;
+  padding: 4.5%;
+  border-radius: 3px;
+  border: 1.5px solid rgba(18, 16, 12, 0.85);
+  display: flex;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35);
+}
+
+/* Crimson Ruby Marble for Specified Slot (000-099) */
+.type-slot .gi-lower-mat {
+  background:
+    radial-gradient(circle at 22% 28%, rgba(255, 160, 178, 0.38), transparent 44%),
+    radial-gradient(circle at 78% 72%, rgba(235, 112, 138, 0.34), transparent 46%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 200, 210, 0.08) 0 4px,
+      rgba(74, 12, 26, 0.22) 4px 10px
+    ),
+    linear-gradient(145deg, #8f223d 0%, #5c1125 52%, #a12c49 100%);
+}
+
+/* Arcane Sapphire Marble for Spell Cards (1001-1040) */
+.type-spell .gi-lower-mat {
+  background:
+    radial-gradient(circle at 26% 24%, rgba(140, 212, 255, 0.4), transparent 46%),
+    radial-gradient(circle at 80% 76%, rgba(112, 174, 245, 0.34), transparent 44%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(195, 232, 255, 0.09) 0 4px,
+      rgba(14, 34, 68, 0.24) 4px 10px
+    ),
+    linear-gradient(145deg, #21518d 0%, #133159 52%, #2c65ab 100%);
+}
+
+/* Antique Amber-Emerald Marble for Free Item Cards */
+.type-item .gi-lower-mat {
+  background:
+    radial-gradient(circle at 24% 25%, rgba(255, 224, 140, 0.38), transparent 46%),
+    radial-gradient(circle at 76% 78%, rgba(128, 206, 152, 0.28), transparent 46%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 240, 180, 0.08) 0 4px,
+      rgba(56, 42, 12, 0.22) 4px 10px
+    ),
+    linear-gradient(145deg, #9a7424 0%, #634914 52%, #b28a30 100%);
+}
+
+/* Obsidian Void Marble for GM Cards */
+.type-gm .gi-lower-mat {
+  background:
+    radial-gradient(circle at 20% 30%, rgba(138, 224, 255, 0.26), transparent 45%),
+    radial-gradient(circle at 80% 74%, rgba(178, 126, 255, 0.24), transparent 45%),
+    linear-gradient(145deg, #252b36 0%, #101318 55%, #2b3240 100%);
+}
+
+.gi-effect-box {
+  position: relative;
+  z-index: 7;
+  flex: 1;
+  min-height: 0;
+  background: linear-gradient(180deg, #faf5e7 0%, #efe6cf 100%);
+  border: 1.5px solid #26221a;
+  border-radius: 2px;
+  padding: 4.5% 5.5%;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5%;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.type-gm .gi-effect-box {
+  background: linear-gradient(180deg, #161b23 0%, #0f1319 100%);
+  border-color: #5b6d82;
+  color: #dce7f2;
+}
+
+.gi-effect-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid rgba(58, 48, 30, 0.18);
+  padding-bottom: 2.5%;
+  flex: none;
+}
+
+.type-gm .gi-effect-meta {
+  border-bottom-color: rgba(140, 210, 245, 0.2);
+}
+
+.gi-effect-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 700 3.7cqi/1 var(--serif);
+  color: #594b31;
+  white-space: nowrap;
+}
+
+.type-gm .gi-effect-type {
+  color: #8ee5ff;
+}
+
+.gi-effect-en {
+  font: italic 3.5cqi/1 Georgia, serif;
+  color: #7c6f58;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.type-gm .gi-effect-en {
+  color: #93a7be;
+}
+
+.gi-effect-desc {
+  margin: 0;
+  font-size: 4.1cqi;
+  line-height: 1.44;
+  color: #24231d;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.type-gm .gi-effect-desc {
+  color: #d6e1ec;
+}
+
+.is-compact .gi-effect-en {
+  display: none;
+}
+.is-compact .gi-effect-desc {
+  font-size: 4.4cqi;
+  -webkit-line-clamp: 3;
+  line-height: 1.38;
+}
+
+/* ==========================================================================
+   FULL-ART ALT (全幅异画) COLLECTOR LAYOUT
+   ========================================================================== */
+
+.variant-full .gi-card-front {
+  background: #10141c;
+  color: #fff8e6;
+}
+
+.gi-full-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.gi-full-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 10, 16, 0.54) 0%,
+    rgba(6, 10, 16, 0.04) 17%,
+    rgba(6, 10, 16, 0) 54%,
+    rgba(6, 10, 16, 0.68) 76%,
+    rgba(5, 8, 13, 0.94) 100%
+  );
+}
+
+/* Iridescent sculpted double inner hairline for Full Art */
+.gi-full-border {
+  position: absolute;
+  inset: 2.2%;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: 2.8% / 2%;
+  border: 1.5px solid rgba(255, 232, 174, 0.66);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 0 14px rgba(255, 216, 122, 0.24);
+}
+
+.gi-full-header {
+  position: absolute;
+  top: 4.4%;
+  left: 5.5%;
+  right: 5.5%;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  transform: translateZ(14px);
+}
+
+.gi-full-num {
+  font: 700 4.6cqi/1 Georgia, serif;
+  letter-spacing: 0.06em;
+  color: #fff2ce;
+  background: rgba(11, 15, 22, 0.82);
+  border: 1px solid rgba(255, 226, 156, 0.48);
+  border-radius: 999px;
+  padding: 1.6cqi 3.2cqi;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.gi-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4cqi;
+  font: 800 4.6cqi/1 Georgia, serif;
+  letter-spacing: 0.04em;
+  color: #fff6dc;
+  background: rgba(15, 20, 28, 0.84);
+  border: 1px solid rgba(255, 224, 150, 0.55);
+  border-radius: 999px;
+  padding: 1.6cqi 3.4cqi;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.gi-rank-pill.tier-mythic {
+  background: linear-gradient(135deg, rgba(255, 232, 148, 0.94), rgba(220, 148, 30, 0.94));
+  color: #2c1500;
+  border-color: #fff6d2;
+  box-shadow: 0 0 14px rgba(255, 212, 92, 0.65);
+}
+
+.gi-rank-pill.tier-cosmos {
+  background: linear-gradient(135deg, rgba(246, 204, 114, 0.9), rgba(164, 102, 24, 0.9));
+  color: #241300;
+  border-color: #ffe8a8;
+}
+
+.gi-rank-pill.tier-holo {
+  background: linear-gradient(135deg, rgba(30, 82, 72, 0.85), rgba(18, 46, 54, 0.85));
+  color: #a9ffea;
+  border-color: rgba(145, 246, 219, 0.7);
+}
+
+.gi-rank-pill.tier-gm {
+  background: linear-gradient(135deg, rgba(16, 26, 38, 0.92), rgba(40, 22, 62, 0.9));
+  color: #9ae8ff;
+  border-color: #79d8ff;
+}
+
+.gi-full-footer {
+  position: absolute;
+  left: 5.5%;
+  right: 5.5%;
+  bottom: 4.5%;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: 1.8cqi;
+  transform: translateZ(18px);
+  text-align: left;
+}
+
+.gi-full-badges {
+  display: flex;
+  align-items: center;
+  gap: 2cqi;
+  flex-wrap: wrap;
+}
+
+.gi-alt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4cqi;
+  font: 700 3.7cqi/1 var(--sans);
+  letter-spacing: 0.08em;
+  color: #261602;
+  background: linear-gradient(110deg, #fff5c8 0%, #f5c969 45%, #ffd9f4 76%, #a8f7ff 100%);
+  padding: 1.3cqi 2.8cqi;
+  border-radius: 999px;
+  box-shadow: 0 2px 10px rgba(255, 206, 102, 0.42);
+}
+
+.gi-type-chip {
+  font: 600 3.6cqi/1 var(--sans);
+  color: rgba(244, 236, 214, 0.92);
+  background: rgba(12, 16, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  padding: 1.3cqi 2.6cqi;
+}
+
+.gi-full-name {
+  font: 700 8.8cqi/1.12 var(--serif);
+  color: #fff9ec;
+  text-shadow:
+    0 2px 12px rgba(0, 0, 0, 0.85),
+    0 0 22px rgba(255, 216, 128, 0.28);
+  letter-spacing: 0.04em;
+}
+
+.gi-full-en {
+  font: italic 4.2cqi/1.15 Georgia, serif;
+  color: rgba(235, 224, 198, 0.85);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.is-compact .gi-full-en {
+  display: none;
+}
+
+/* ==========================================================================
+   MULTI-LAYER POKEMON-CARDS-CSS FOIL, ETCHED, SPARKLE & GLARE STACK
+   ========================================================================== */
+
+.gi-layer-etched,
+.gi-layer-shine,
+.gi-layer-sparkle,
+.gi-layer-glare,
+.gi-layer-rim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.gi-layer-etched {
+  z-index: 2;
+  opacity: 0;
+}
+
+.gi-layer-shine {
+  z-index: 3;
+  opacity: 0;
+}
+
+.gi-layer-sparkle {
+  z-index: 4;
+  opacity: 0;
+}
+
+.gi-layer-glare {
+  z-index: 9;
+  opacity: calc(var(--card-opacity) * 0.44);
+  background-image: radial-gradient(
+    farthest-corner circle at var(--pointer-x) var(--pointer-y),
+    hsla(46, 100%, 96%, 0.46) 4%,
+    hsla(46, 75%, 86%, 0.16) 26%,
+    hsla(210, 40%, 8%, 0.24) 88%
+  );
+  mix-blend-mode: soft-light;
+}
+
+.gi-layer-rim {
+  z-index: 10;
+  opacity: 0;
+}
+
+/* ---- TIER 1: MATTE LINEN (E-H Normal) ---- */
+.variant-normal.tier-matte .gi-layer-glare {
+  opacity: calc(var(--card-opacity) * 0.34);
+  background-image: radial-gradient(
+    farthest-corner circle at var(--pointer-x) var(--pointer-y),
+    rgba(255, 248, 232, 0.32) 5%,
+    rgba(255, 244, 220, 0.08) 32%,
+    rgba(0, 0, 0, 0.18) 90%
+  );
+  mix-blend-mode: soft-light;
+}
+
+/* ---- TIER 2: BRUSHED SATIN FOIL (C-D Normal) ---- */
+.variant-normal.tier-satin .gi-layer-shine {
+  z-index: 8;
+  opacity: calc(0.12 + var(--card-opacity) * 0.38);
+  background-image: linear-gradient(
+    118deg,
+    transparent 24%,
+    rgba(220, 236, 250, 0.16) 39%,
+    rgba(255, 255, 255, 0.5) 48%,
+    rgba(196, 214, 232, 0.18) 56%,
+    transparent 70%
+  );
+  background-size: 250% 250%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: soft-light;
+}
+
+/* ---- TIER 3: PRISM BEAM HOLO (A-B Normal) ---- */
+.variant-normal.tier-holo .gi-layer-shine {
+  z-index: 5;
+  opacity: calc(0.24 + var(--card-opacity) * 0.56);
+  background-image: linear-gradient(
+    114deg,
+    transparent 12%,
+    rgba(102, 246, 212, 0.55) 28%,
+    rgba(116, 194, 255, 0.52) 40%,
+    rgba(255, 224, 120, 0.58) 52%,
+    rgba(218, 134, 255, 0.45) 64%,
+    transparent 80%
+  );
+  background-size: 260% 260%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+/* ---- TIER 4: COSMOS NEN HOLO (S Normal) ---- */
+.variant-normal.tier-cosmos .gi-layer-shine {
+  z-index: 5;
+  opacity: calc(0.32 + var(--card-opacity) * 0.58);
+  background-image: linear-gradient(
+    118deg,
+    transparent 8%,
+    rgba(255, 212, 92, 0.62) 24%,
+    rgba(118, 244, 206, 0.52) 40%,
+    rgba(168, 132, 255, 0.54) 56%,
+    rgba(255, 228, 126, 0.62) 72%,
+    transparent 88%
+  );
+  background-size: 290% 290%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+.variant-normal.tier-cosmos .gi-layer-sparkle {
+  z-index: 8;
+  opacity: calc(0.24 + var(--card-opacity) * 0.56);
+  background-image: var(--cosmos-svg);
+  background-size: 112px 112px;
+  background-position:
+    calc(var(--background-x) * 1.35) calc(var(--background-y) * 1.35);
+  mix-blend-mode: screen;
+}
+
+/* ---- TIER 5: MYTHIC SOVEREIGN GOLD PRISM (SS Normal) ---- */
+.variant-normal.tier-mythic .gi-layer-etched {
+  z-index: 5;
+  opacity: calc(0.26 + var(--card-opacity) * 0.42);
+  background-image: var(--etched-svg);
+  background-size: 54px 54px;
+  mix-blend-mode: overlay;
+}
+
+.variant-normal.tier-mythic .gi-layer-shine {
+  z-index: 6;
+  opacity: calc(0.34 + var(--card-opacity) * 0.56);
+  background-image: linear-gradient(
+    115deg,
+    transparent 6%,
+    rgba(255, 220, 108, 0.72) 20%,
+    rgba(255, 134, 206, 0.55) 36%,
+    rgba(112, 236, 255, 0.58) 52%,
+    rgba(255, 232, 136, 0.72) 68%,
+    rgba(255, 178, 92, 0.52) 82%,
+    transparent 94%
+  );
+  background-size: 300% 300%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+.variant-normal.tier-mythic .gi-layer-sparkle {
+  z-index: 8;
+  opacity: calc(0.32 + var(--card-opacity) * 0.58);
+  background-image: var(--cosmos-svg);
+  background-size: 96px 96px;
+  background-position:
+    calc(var(--background-x) * 1.6) calc(var(--background-y) * 1.4);
+  mix-blend-mode: screen;
+}
+
+.variant-normal.tier-mythic .gi-layer-rim {
+  opacity: calc(0.55 + var(--card-opacity) * 0.45);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 236, 168, 0.88),
+    inset 0 0 14px rgba(255, 206, 86, 0.36);
+}
+
+/* ---- GM OBSIDIAN MASTER FOIL ---- */
+.tier-gm .gi-layer-shine {
+  z-index: 6;
+  opacity: calc(0.28 + var(--card-opacity) * 0.54);
+  background-image: linear-gradient(
+    126deg,
+    transparent 12%,
+    rgba(94, 224, 255, 0.48) 30%,
+    rgba(176, 114, 255, 0.48) 48%,
+    rgba(255, 224, 130, 0.38) 66%,
+    transparent 84%
+  );
+  background-size: 280% 280%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+.tier-gm .gi-layer-sparkle {
+  z-index: 8;
+  opacity: calc(0.26 + var(--card-opacity) * 0.5);
+  background-image: var(--cosmos-svg);
+  background-size: 108px 108px;
+  background-position: calc(var(--background-x) * 1.4) calc(var(--background-y) * 1.2);
+  mix-blend-mode: screen;
+}
+
+/* ==========================================================================
+   FULL-ART ALT (全幅异画) ETCHED PRISMATIC SIR SHADER
+   Calibrated so vibrant vector artwork stays 100% crisp & saturated while
+   etched foil ridges, sunpillar ribbons, sparkles & prismatic rim gleam!
+   ========================================================================== */
+
+.variant-full .gi-layer-etched {
+  z-index: 2;
+  opacity: calc(0.24 + var(--card-opacity) * 0.44);
+  background-image:
+    var(--etched-svg),
+    repeating-linear-gradient(
+      -35deg,
+      rgba(255, 255, 255, 0.14) 0 1px,
+      transparent 1px 5px
+    );
+  background-size: 52px 52px, 100% 100%;
+  background-position:
+    calc(var(--background-x) * 0.35) calc(var(--background-y) * 0.35),
+    center;
+  mix-blend-mode: overlay;
+}
+
+.variant-full .gi-layer-shine {
+  z-index: 3;
+  opacity: calc(0.2 + var(--card-opacity) * 0.42);
+  background-image:
+    repeating-linear-gradient(
+      116deg,
+      rgba(20, 20, 28, 0) 0%,
+      rgba(255, 118, 152, 0.42) 6%,
+      rgba(255, 224, 106, 0.46) 13%,
+      rgba(118, 248, 198, 0.44) 20%,
+      rgba(108, 196, 255, 0.44) 27%,
+      rgba(208, 132, 255, 0.44) 34%,
+      rgba(20, 20, 28, 0) 44%
+    ),
+    radial-gradient(
+      farthest-corner circle at var(--pointer-x) var(--pointer-y),
+      rgba(255, 252, 232, 0.58) 0%,
+      rgba(16, 20, 30, 0.72) 72%
+    );
+  background-size: 300% 300%, 100% 100%;
+  background-position: var(--background-x) var(--background-y), center;
+  background-blend-mode: multiply;
+  mix-blend-mode: hard-light;
+  filter: contrast(1.25) saturate(1.22);
+}
+
+.variant-full .gi-layer-sparkle {
+  z-index: 4;
+  opacity: calc(0.26 + var(--card-opacity) * 0.56);
+  background-image: var(--cosmos-svg), var(--cosmos-svg);
+  background-size: 118px 118px, 76px 76px;
+  background-position:
+    calc(var(--background-x) * 1.3) calc(var(--background-y) * 1.3),
+    calc(100% - var(--background-x) * 1.7) calc(100% - var(--background-y) * 1.7);
+  mix-blend-mode: screen;
+}
+
+.variant-full .gi-layer-glare {
+  z-index: 9;
+  opacity: calc(0.1 + var(--card-opacity) * 0.36);
+  background-image: radial-gradient(
+    farthest-corner circle at var(--pointer-x) var(--pointer-y),
+    rgba(255, 252, 236, 0.56) 4%,
+    rgba(255, 224, 156, 0.16) 26%,
+    rgba(10, 14, 24, 0.22) 86%
+  );
+  mix-blend-mode: soft-light;
+}
+
+/* Prismatic foil edge frame on Full-Art cards */
+.variant-full .gi-layer-rim {
+  z-index: 10;
+  opacity: calc(0.72 + var(--card-opacity) * 0.28);
+  padding: 2.5px;
+  background: linear-gradient(
+    calc(115deg + (var(--pointer-from-left) - 0.5) * 110deg),
+    #ffeaa0 0%,
+    #f6b647 20%,
+    #ff9ee7 42%,
+    #7af0ff 65%,
+    #9bffca 82%,
+    #ffeaa0 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* Extra sovereign gold vibrancy for SS + Full Art without blowing out whites */
+.variant-full.tier-mythic .gi-layer-shine {
+  opacity: calc(0.24 + var(--card-opacity) * 0.46);
+  filter: contrast(1.32) saturate(1.34);
+}
+
+/* ==========================================================================
+   EMBOSSED GREED ISLAND CARD BACK
+   ========================================================================== */
+
+.gi-card-back {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 2048 / 2947;
+  border-radius: 4.5% / 3.1%;
+  padding: 5%;
+  background:
+    var(--linen-svg),
+    radial-gradient(circle at 50% 44%, #244a38 0%, #13291f 68%, #0b1812 100%);
+  border: 2px solid #c5a15d;
+  box-shadow:
+    inset 0 0 0 2px #1c2f25,
+    0 10px 26px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  display: flex;
+  color: #e4c685;
+  container-type: inline-size;
+}
+
+.gi-back-frame {
+  position: relative;
+  flex: 1;
+  border: 1.5px solid rgba(218, 185, 118, 0.72);
+  border-radius: 2.5% / 1.8%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4.2cqi;
+  padding: 8cqi 6cqi;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      transparent 0 9px,
+      rgba(218, 185, 118, 0.045) 9px 10px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0 9px,
+      rgba(218, 185, 118, 0.045) 9px 10px
+    );
+  overflow: hidden;
+}
+
+.gi-back-corner {
+  position: absolute;
+  width: 10cqi;
+  height: 10cqi;
+  border: 1.5px solid #dab976;
+}
+.gi-back-corner.tl {
+  top: 3.5cqi;
+  left: 3.5cqi;
+  border-right: 0;
+  border-bottom: 0;
+}
+.gi-back-corner.tr {
+  top: 3.5cqi;
+  right: 3.5cqi;
+  border-left: 0;
+  border-bottom: 0;
+}
+.gi-back-corner.bl {
+  bottom: 3.5cqi;
+  left: 3.5cqi;
+  border-right: 0;
+  border-top: 0;
+}
+.gi-back-corner.br {
+  bottom: 3.5cqi;
+  right: 3.5cqi;
+  border-left: 0;
+  border-top: 0;
+}
+
+.gi-back-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(218, 185, 118, 0.22);
+  pointer-events: none;
+}
+.gi-back-ring.ring-outer {
+  width: 72cqi;
+  height: 72cqi;
+  border-style: dashed;
+}
+.gi-back-ring.ring-inner {
+  width: 56cqi;
+  height: 56cqi;
+}
+
+.gi-back-top {
+  font: 600 4.2cqi/1 Georgia, serif;
+  letter-spacing: 0.24em;
+  color: rgba(228, 198, 133, 0.72);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-emblem {
+  width: 40cqi;
+  height: 40cqi;
+  border-radius: 50%;
+  padding: 2.5cqi;
+  background: radial-gradient(circle, rgba(218, 185, 118, 0.16), rgba(10, 22, 16, 0.72));
+  border: 1.5px solid rgba(226, 194, 124, 0.65);
+  box-shadow: 0 0 22px rgba(218, 185, 118, 0.2);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-emblem img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.gi-back-title {
+  font: 700 6.4cqi/1 Georgia, serif;
+  letter-spacing: 0.18em;
+  color: #f4dca0;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-sub,
+.gi-back-hint {
+  font-style: normal;
+  font-size: 4.6cqi;
+  letter-spacing: 0.14em;
+  color: rgba(232, 212, 164, 0.78);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-hint {
+  padding: 2cqi 5cqi;
+  border-radius: 999px;
+  background: rgba(12, 26, 19, 0.78);
+  border: 1px solid rgba(232, 196, 118, 0.48);
+  color: #fbe6b2;
+}
+
+.gi-back-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    122deg,
+    transparent 32%,
+    rgba(255, 240, 192, 0.14) 48%,
+    transparent 62%
+  );
+  background-size: 260% 260%;
+  background-position: var(--background-x, 50%) var(--background-y, 50%);
+}
+
+/* Sneak-peek pre-flip edge aura hints for rare & full-art pulls! */
+.gi-card-back.aura-holo {
+  border-color: #82e5cb;
+  box-shadow:
+    inset 0 0 0 2px #1c2f25,
+    0 0 20px rgba(114, 232, 200, 0.32),
+    0 12px 26px rgba(0, 0, 0, 0.56);
+}
+
+.gi-card-back.aura-cosmos {
+  border-color: #f4c869;
+  box-shadow:
+    inset 0 0 0 2px #2c2414,
+    0 0 28px rgba(246, 200, 102, 0.52),
+    0 12px 28px rgba(0, 0, 0, 0.6);
+  animation: giAuraPulseGold 2.1s ease-in-out infinite;
+}
+
+.gi-card-back.aura-mythic {
+  border-color: #ffe89e;
+  box-shadow:
+    inset 0 0 0 2px #3c2908,
+    0 0 36px rgba(255, 214, 96, 0.78),
+    0 0 12px rgba(255, 248, 200, 0.65);
+  animation: giAuraPulseMythic 1.6s ease-in-out infinite;
+}
+
+.gi-card-back.aura-alt {
+  border-color: #fff2c2;
+  box-shadow:
+    0 0 34px rgba(255, 210, 110, 0.72),
+    0 0 58px rgba(178, 122, 255, 0.55),
+    inset 0 0 22px rgba(255, 224, 150, 0.25);
+  animation: giAuraPulseAlt 1.7s ease-in-out infinite;
+}
+
+@keyframes giAuraPulseGold {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 2px #2c2414,
+      0 0 22px rgba(246, 200, 102, 0.42),
+      0 12px 28px rgba(0, 0, 0, 0.6);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 2px #3b2d12,
+      0 0 36px rgba(255, 218, 118, 0.78),
+      0 12px 28px rgba(0, 0, 0, 0.6);
+  }
+}
+
+@keyframes giAuraPulseMythic {
+  0%, 100% {
+    box-shadow:
+      inset 0 0 0 2px #3c2908,
+      0 0 26px rgba(255, 206, 86, 0.6),
+      0 0 10px rgba(255, 246, 198, 0.5);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 2px #523809,
+      0 0 46px rgba(255, 224, 108, 0.95),
+      0 0 18px rgba(255, 250, 220, 0.85);
+  }
+}
+
+@keyframes giAuraPulseAlt {
+  0%, 100% {
+    box-shadow:
+      0 0 28px rgba(255, 210, 110, 0.62),
+      0 0 46px rgba(124, 230, 255, 0.48),
+      inset 0 0 18px rgba(255, 232, 162, 0.24);
+  }
+  50% {
+    box-shadow:
+      0 0 42px rgba(255, 162, 232, 0.85),
+      0 0 64px rgba(255, 224, 128, 0.75),
+      inset 0 0 26px rgba(162, 244, 255, 0.34);
+  }
+}

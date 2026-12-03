@@ -1,0 +1,672 @@
+import bundledCards from "../../data/cards.json" with { type: "json" };
+import { GameApiError, ERROR_MESSAGES } from "./errors.js";
+import { createSnapshotStore, withScopeLock } from "./index.js";
+
+const LOCAL_SCOPE = "local";
+const COIN_INTERVAL_MS = 60_000;
+const COINS_PER_INTERVAL = 1;
+const INITIAL_COINS = 100;
+const ALT_ART_PROBABILITY = 0.04;
+const DEFAULT_ADMINS = new Set(["ender"]);
+
+const PACKS = Object.freeze([
+  Object.freeze({ id: "spell", name: "咒语包", cost: 20, cardsPerPack: 5, filter: "spell" }),
+  Object.freeze({ id: "relic", name: "指定口袋包", cost: 30, cardsPerPack: 5, filter: "slot" }),
+  Object.freeze({ id: "adventure", name: "全卡综合冒险包", cost: 40, cardsPerPack: 5, filter: "all" }),
+]);
+
+const RANK_ORDER = ["SS", "S", "A", "B", "C", "D", "E", "F", "G", "H"];
+
+function nowMs(now) {
+  const value = typeof now === "function" ? now() : now;
+  return Number.isFinite(Number(value)) ? Number(value) : Date.now();
+}
+
+function isoTime(value) {
+  return new Date(Number(value)).toISOString();
+}
+
+function randomId() {
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function normalizeRandom(random) {
+  const value = Number(random());
+  return Number.isFinite(value) && value >= 0 && value < 1 ? value : Math.random();
+}
+
+function normalizeUsername(value) {
+  if (typeof value !== "string") return null;
+  const username = value.trim().normalize("NFKC");
+  const length = Array.from(username).length;
+  if (length < 3 || length > 64) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}_.-]*$/u.test(username)) return null;
+  return username;
+}
+
+function usernameKey(username) {
+  return String(username ?? "").trim().normalize("NFKC").toLowerCase();
+}
+
+function validatePassword(password) {
+  return typeof password === "string" && password.length >= 8 && password.length <= 256;
+}
+
+function isAdminUsername(username) {
+  return Boolean(username && DEFAULT_ADMINS.has(usernameKey(username)));
+}
+
+async function hashLocalPassword(password, salt = randomId()) {
+  if (globalThis.crypto?.subtle) {
+    const data = new TextEncoder().encode(`${salt}:${password}`);
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", data);
+    const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    return `sha256$${salt}$${hex}`;
+  }
+  return `plain$${salt}$${password}`;
+}
+
+async function verifyLocalPassword(password, encoded) {
+  if (typeof encoded !== "string") return false;
+  const parts = encoded.split("$");
+  if (parts.length !== 3) return false;
+  const [, salt] = parts;
+  const recomputed = await hashLocalPassword(password, salt);
+  return recomputed === encoded;
+}
+
+function normalizeCards(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value.flatMap((raw) => {
+    if (!raw || raw.id === undefined || raw.id === null) return [];
+    const id = String(raw.id);
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const type = ["slot", "spell", "item", "gm"].includes(raw.type) ? raw.type : "item";
+    return [{ ...raw, id, type }];
+  });
+}
+
+function bodyObject(body) {
+  if (body === undefined || body === null || body === "") return {};
+  if (typeof body === "object") return body;
+  try {
+    const value = JSON.parse(body);
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function headerValue(headers, name) {
+  if (!headers) return undefined;
+  if (typeof headers.get === "function") return headers.get(name) ?? undefined;
+  const wanted = name.toLowerCase();
+  const entry = Object.entries(headers).find(([key]) => key.toLowerCase() === wanted);
+  return entry?.[1];
+}
+
+function apiPath(path) {
+  const value = String(path ?? "").replace(/^\/+/, "");
+  return value.startsWith("api/") ? value.slice(4) : value;
+}
+
+function packView(pack) {
+  return { ...pack, altChance: ALT_ART_PROBABILITY };
+}
+
+function cardForResponse(card, variant, fallbackId) {
+  return { ...(card ?? { id: fallbackId }), variant, isAltArt: variant === "alt" };
+}
+
+function createProfile({ id = `local-${randomId()}`, kind = "guest", username = null, passwordHash = null, timestamp }) {
+  return {
+    id,
+    kind,
+    username,
+    usernameNorm: username ? usernameKey(username) : null,
+    passwordHash,
+    coins: INITIAL_COINS,
+    coinAccrualAt: timestamp,
+    collection: {},
+    openings: [],
+    idempotency: {},
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+function emptyStoreState(now) {
+  const timestamp = nowMs(now);
+  const guest = createProfile({ timestamp });
+  return {
+    version: 2,
+    activeProfileId: guest.id,
+    profiles: { [guest.id]: guest },
+    revision: 0,
+  };
+}
+
+function migrateState(value) {
+  if (!value || typeof value !== "object") return null;
+
+  // Migrate v1 single-profile snapshot cleanly to v2 multi-profile snapshot
+  if (value.version !== 2 && value.profile?.id) {
+    const ts = Number.isFinite(Number(value.coinAccrualAt)) ? Number(value.coinAccrualAt) : Date.now();
+    const id = String(value.profile.id);
+    const username = value.profile.username ?? null;
+    const profile = {
+      id,
+      kind: value.profile.kind === "account" ? "account" : "guest",
+      username,
+      usernameNorm: username ? usernameKey(username) : null,
+      passwordHash: null,
+      coins: Number.isFinite(Number(value.coins)) ? Math.max(0, Number(value.coins)) : INITIAL_COINS,
+      coinAccrualAt: ts,
+      collection: value.collection && typeof value.collection === "object" ? { ...value.collection } : {},
+      openings: Array.isArray(value.openings) ? value.openings.slice(-200) : [],
+      idempotency: value.idempotency && typeof value.idempotency === "object" ? { ...value.idempotency } : {},
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    return {
+      version: 2,
+      activeProfileId: id,
+      profiles: { [id]: profile },
+      revision: Number.isSafeInteger(value.revision) ? value.revision : 0,
+    };
+  }
+
+  if (value.version === 2 && value.profiles && typeof value.profiles === "object") {
+    return {
+      version: 2,
+      activeProfileId: value.activeProfileId ?? null,
+      profiles: { ...value.profiles },
+      revision: Number.isSafeInteger(value.revision) ? value.revision : 0,
+    };
+  }
+  return null;
+}
+
+function settle(profile, timestamp) {
+  const elapsed = timestamp - profile.coinAccrualAt;
+  if (elapsed < COIN_INTERVAL_MS) return;
+  const periods = Math.floor(elapsed / COIN_INTERVAL_MS);
+  profile.coins += periods * COINS_PER_INTERVAL;
+  profile.coinAccrualAt += periods * COIN_INTERVAL_MS;
+  profile.updatedAt = timestamp;
+}
+
+function sessionPayload(profile, timestamp) {
+  const isAccount = profile.kind === "account";
+  return {
+    authenticated: true,
+    user: {
+      id: profile.id,
+      kind: profile.kind,
+      username: profile.username,
+      isAdmin: isAccount && isAdminUsername(profile.username),
+    },
+    coins: profile.coins,
+    coinRate: { amount: COINS_PER_INTERVAL, intervalMs: COIN_INTERVAL_MS },
+    lastCoinAt: isoTime(profile.coinAccrualAt),
+    serverTime: isoTime(timestamp),
+  };
+}
+
+function activeProfile(state) {
+  if (!state || !state.activeProfileId) return null;
+  return state.profiles?.[state.activeProfileId] ?? null;
+}
+
+function requireActive(state) {
+  const profile = activeProfile(state);
+  if (!profile) throw new GameApiError(ERROR_MESSAGES.AUTH_REQUIRED, { status: 401, code: "AUTH_REQUIRED" });
+  return profile;
+}
+
+function findPack(id) {
+  return PACKS.find((pack) => pack.id === id) ?? null;
+}
+
+function buildLocalAdminStats(state, catalog, timestamp) {
+  const catalogById = new Map(catalog.map((c) => [c.id, c]));
+  const collectibleCount = catalog.filter((c) => c.type !== "gm").length;
+  const profiles = Object.values(state.profiles || {});
+
+  let registeredUsers = 0;
+  let guestUsers = 0;
+  let totalCoinsInCirculation = 0;
+  let totalOpenings = 0;
+  let totalCardsDrawn = 0;
+  let totalAltPulls = 0;
+  let totalCoinsSpent = 0;
+
+  const packStats = new Map(
+    PACKS.map((p) => [p.id, { packId: p.id, name: p.name, openings: 0, cardsDrawn: 0, altPulls: 0, coinsSpent: 0 }]),
+  );
+  const rankCounts = new Map(RANK_ORDER.map((r) => [r, { rank: r, count: 0, altCount: 0 }]));
+  const cardCounts = new Map();
+  const discoveredGlobal = new Set();
+  const dailyMap = new Map();
+  const recentOpenings = [];
+  const players = [];
+
+  for (let d = 13; d >= 0; d--) {
+    const dt = new Date(timestamp - d * 86_400_000).toISOString().slice(0, 10);
+    dailyMap.set(dt, { date: dt, openings: 0, altPulls: 0, coinsSpent: 0 });
+  }
+
+  for (const p of profiles) {
+    if (p.kind === "account") registeredUsers += 1;
+    else guestUsers += 1;
+    totalCoinsInCirculation += Number(p.coins || 0);
+
+    const uniqueOwned = new Set();
+    const altOwned = new Set();
+    for (const [k, copies] of Object.entries(p.collection || {})) {
+      if (Number(copies) <= 0) continue;
+      const [cid, variant] = k.split("|");
+      const meta = catalogById.get(cid);
+      if (meta?.type === "gm") continue;
+      uniqueOwned.add(cid);
+      discoveredGlobal.add(cid);
+      if (variant === "alt") altOwned.add(cid);
+    }
+
+    const pOpenings = Array.isArray(p.openings) ? p.openings : [];
+    players.push({
+      id: p.id,
+      username: p.username || `游客-${p.id.slice(-6)}`,
+      kind: p.kind,
+      isAdmin: p.kind === "account" && isAdminUsername(p.username),
+      coins: Number(p.coins || 0),
+      uniqueCards: uniqueOwned.size,
+      altCards: altOwned.size,
+      openings: pOpenings.length,
+      createdAt: isoTime(p.createdAt || timestamp),
+    });
+
+    for (const rec of pOpenings) {
+      totalOpenings += 1;
+      totalCoinsSpent += Number(rec.cost || 0);
+      const dayKey = new Date(Number(rec.createdAt || timestamp)).toISOString().slice(0, 10);
+      const dayBucket = dailyMap.get(dayKey);
+      if (dayBucket) {
+        dayBucket.openings += 1;
+        dayBucket.coinsSpent += Number(rec.cost || 0);
+      }
+
+      const ps = packStats.get(rec.packId) ?? {
+        packId: rec.packId,
+        name: rec.packId,
+        openings: 0,
+        cardsDrawn: 0,
+        altPulls: 0,
+        coinsSpent: 0,
+      };
+      ps.openings += 1;
+      ps.coinsSpent += Number(rec.cost || 0);
+
+      let recAlt = 0;
+      let recSS = 0;
+      const drawnCards = [];
+
+      for (const draw of rec.cards || []) {
+        const cid = String(draw.id);
+        const cardMeta = catalogById.get(cid);
+        const isAlt = draw.variant === "alt";
+        totalCardsDrawn += 1;
+        ps.cardsDrawn += 1;
+        if (isAlt) {
+          totalAltPulls += 1;
+          ps.altPulls += 1;
+          recAlt += 1;
+          if (dayBucket) dayBucket.altPulls += 1;
+        }
+        const rank = String(cardMeta?.rank || "H").toUpperCase();
+        if (rank === "SS") recSS += 1;
+        if (rankCounts.has(rank)) {
+          const rb = rankCounts.get(rank);
+          rb.count += 1;
+          if (isAlt) rb.altCount += 1;
+        }
+        const prevCard = cardCounts.get(cid) ?? {
+          id: cid,
+          number: cardMeta?.number || cid,
+          name: cardMeta?.name || cid,
+          rank: cardMeta?.rank || "—",
+          type: cardMeta?.type || "item",
+          count: 0,
+          altCount: 0,
+        };
+        prevCard.count += 1;
+        if (isAlt) prevCard.altCount += 1;
+        cardCounts.set(cid, prevCard);
+
+        drawnCards.push({
+          id: cid,
+          number: cardMeta?.number || cid,
+          name: cardMeta?.name || cid,
+          rank: cardMeta?.rank || "—",
+          variant: draw.variant,
+        });
+      }
+      packStats.set(rec.packId, ps);
+
+      recentOpenings.push({
+        openingId: rec.openingId,
+        player: p.username || `游客-${p.id.slice(-6)}`,
+        packId: rec.packId,
+        packName: findPack(rec.packId)?.name || rec.packId,
+        cost: Number(rec.cost || 0),
+        altCount: recAlt,
+        ssCount: recSS,
+        cards: drawnCards,
+        createdAt: isoTime(rec.createdAt || timestamp),
+        ts: Number(rec.createdAt || timestamp),
+      });
+    }
+  }
+
+  recentOpenings.sort((a, b) => b.ts - a.ts);
+  players.sort((a, b) => b.openings - a.openings || b.uniqueCards - a.uniqueCards);
+  const topCards = Array.from(cardCounts.values())
+    .sort((a, b) => b.count - a.count || b.altCount - a.altCount)
+    .slice(0, 12);
+
+  return {
+    mode: "local",
+    generatedAt: isoTime(timestamp),
+    overview: {
+      totalUsers: profiles.length,
+      registeredUsers,
+      guestUsers,
+      totalOpenings,
+      totalCardsDrawn,
+      totalAltPulls,
+      altRatePct: totalCardsDrawn > 0 ? Number(((totalAltPulls / totalCardsDrawn) * 100).toFixed(2)) : 0,
+      expectedAltRatePct: Number((ALT_ART_PROBABILITY * 100).toFixed(2)),
+      totalCoinsSpent,
+      totalCoinsInCirculation,
+      uniqueCardsDiscovered: discoveredGlobal.size,
+      collectibleCount,
+    },
+    packBreakdown: Array.from(packStats.values()).map((ps) => ({
+      ...ps,
+      sharePct: totalOpenings > 0 ? Number(((ps.openings / totalOpenings) * 100).toFixed(1)) : 0,
+    })),
+    rarityDistribution: Array.from(rankCounts.values()).map((rb) => ({
+      ...rb,
+      sharePct: totalCardsDrawn > 0 ? Number(((rb.count / totalCardsDrawn) * 100).toFixed(1)) : 0,
+    })),
+    dailyActivity: Array.from(dailyMap.values()),
+    topCards,
+    players: players.slice(0, 30),
+    recentOpenings: recentOpenings.slice(0, 25).map(({ ts, ...rest }) => rest),
+  };
+}
+
+export function createLocalGameApi({ cards = bundledCards, store = createSnapshotStore(LOCAL_SCOPE), now = Date.now, random = Math.random } = {}) {
+  const catalog = normalizeCards(cards);
+
+  async function loadState() {
+    return migrateState(await store.get());
+  }
+
+  async function saveState(state) {
+    state.revision = (state.revision ?? 0) + 1;
+    await store.put(state);
+  }
+
+  async function transaction(operation) {
+    return withScopeLock(LOCAL_SCOPE, async () => {
+      const state = await loadState();
+      const result = await operation(state);
+      if (result?.state) await saveState(result.state);
+      return result?.value ?? result;
+    });
+  }
+
+  async function currentSession({ create = false } = {}) {
+    return transaction(async (state) => {
+      const timestamp = nowMs(now);
+      if (!state && create) {
+        const fresh = emptyStoreState(timestamp);
+        const profile = activeProfile(fresh);
+        return { state: fresh, value: sessionPayload(profile, timestamp) };
+      }
+      if (!state) {
+        return {
+          value: {
+            authenticated: false,
+            user: null,
+            coins: 0,
+            coinRate: { amount: COINS_PER_INTERVAL, intervalMs: COIN_INTERVAL_MS },
+            serverTime: isoTime(timestamp),
+          },
+        };
+      }
+      let profile = activeProfile(state);
+      if (!profile && create) {
+        profile = createProfile({ timestamp });
+        state.profiles[profile.id] = profile;
+        state.activeProfileId = profile.id;
+      }
+      if (!profile) {
+        return {
+          value: {
+            authenticated: false,
+            user: null,
+            coins: 0,
+            coinRate: { amount: COINS_PER_INTERVAL, intervalMs: COIN_INTERVAL_MS },
+            serverTime: isoTime(timestamp),
+          },
+        };
+      }
+      settle(profile, timestamp);
+      return { state, value: sessionPayload(profile, timestamp) };
+    });
+  }
+
+  function drawPack(pack) {
+    const pool = catalog.filter((card) => card.type !== "gm" && (pack.filter === "all" || card.type === pack.filter));
+    if (!pool.length) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
+    return Array.from({ length: pack.cardsPerPack }, () => {
+      const card = pool[Math.min(pool.length - 1, Math.floor(normalizeRandom(random) * pool.length))];
+      const variant = normalizeRandom(random) < ALT_ART_PROBABILITY ? "alt" : "normal";
+      return { id: card.id, variant };
+    });
+  }
+
+  function openingResponse(record, pack, profile, replayed) {
+    return {
+      openingId: record.openingId,
+      idempotencyKey: record.idempotencyKey,
+      replayed,
+      pack: packView(pack),
+      cards: record.cards.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
+      coins: profile.coins,
+    };
+  }
+
+  async function call(path, options = {}) {
+    const route = apiPath(path);
+    const method = String(options.method ?? "GET").toUpperCase();
+
+    if (method === "GET" && (route === "auth/me" || route === "me" || route === "session" || route === "state")) {
+      return currentSession();
+    }
+    if (method === "POST" && route === "auth/guest") {
+      return currentSession({ create: true });
+    }
+
+    if (method === "POST" && route === "auth/register") {
+      const body = bodyObject(options.body);
+      const username = normalizeUsername(body.username);
+      if (!username) throw new GameApiError(ERROR_MESSAGES.INVALID_USERNAME, { status: 400, code: "INVALID_USERNAME" });
+      if (!validatePassword(body.password)) throw new GameApiError(ERROR_MESSAGES.INVALID_PASSWORD, { status: 400, code: "INVALID_PASSWORD" });
+      const norm = usernameKey(username);
+      const passwordHash = await hashLocalPassword(body.password);
+
+      return transaction(async (existingState) => {
+        const timestamp = nowMs(now);
+        const state = existingState ?? { version: 2, activeProfileId: null, profiles: {}, revision: 0 };
+        const taken = Object.values(state.profiles).some((p) => p.kind === "account" && p.usernameNorm === norm);
+        if (taken) throw new GameApiError(ERROR_MESSAGES.USERNAME_TAKEN, { status: 409, code: "USERNAME_TAKEN" });
+
+        const current = activeProfile(state);
+        let profile;
+        if (current && current.kind === "guest") {
+          settle(current, timestamp);
+          current.kind = "account";
+          current.username = username;
+          current.usernameNorm = norm;
+          current.passwordHash = passwordHash;
+          current.updatedAt = timestamp;
+          profile = current;
+        } else {
+          profile = createProfile({ kind: "account", username, passwordHash, timestamp });
+          state.profiles[profile.id] = profile;
+        }
+        state.activeProfileId = profile.id;
+        return { state, value: sessionPayload(profile, timestamp) };
+      });
+    }
+
+    if (method === "POST" && route === "auth/login") {
+      const body = bodyObject(options.body);
+      const identifier = typeof body.username === "string" ? body.username : body.identifier;
+      const username = normalizeUsername(identifier);
+      if (!username || !validatePassword(body.password)) {
+        throw new GameApiError(ERROR_MESSAGES.INVALID_CREDENTIALS, { status: 401, code: "INVALID_CREDENTIALS" });
+      }
+      const norm = usernameKey(username);
+      return transaction(async (state) => {
+        const timestamp = nowMs(now);
+        const found = state
+          ? Object.values(state.profiles).find((p) => p.kind === "account" && p.usernameNorm === norm)
+          : null;
+        if (!found || !(await verifyLocalPassword(body.password, found.passwordHash))) {
+          throw new GameApiError(ERROR_MESSAGES.INVALID_CREDENTIALS, { status: 401, code: "INVALID_CREDENTIALS" });
+        }
+        settle(found, timestamp);
+        state.activeProfileId = found.id;
+        return { state, value: sessionPayload(found, timestamp) };
+      });
+    }
+
+    if (method === "POST" && route === "auth/logout") {
+      return transaction(async (state) => {
+        if (!state) return { value: { ok: true } };
+        state.activeProfileId = null;
+        return { state, value: { ok: true } };
+      });
+    }
+
+    if (method === "GET" && (route === "cards" || route === "cards/catalog")) {
+      return { cards: catalog, count: catalog.length };
+    }
+    if (method === "GET" && route === "packs") {
+      return { defaultOrder: PACKS.map((pack) => pack.id), packs: PACKS.map(packView) };
+    }
+
+    if (method === "GET" && route === "admin/stats") {
+      return transaction(async (state) => {
+        const profile = requireActive(state);
+        if (profile.kind !== "account" || !isAdminUsername(profile.username)) {
+          throw new GameApiError(ERROR_MESSAGES.ADMIN_REQUIRED, { status: 403, code: "ADMIN_REQUIRED" });
+        }
+        const timestamp = nowMs(now);
+        for (const p of Object.values(state.profiles)) settle(p, timestamp);
+        return { state, value: buildLocalAdminStats(state, catalog, timestamp) };
+      });
+    }
+
+    const openMatch = route.match(/^packs\/([^/]+)\/open$/u);
+    if (method === "POST" && openMatch) {
+      const pack = findPack(openMatch[1]);
+      if (!pack) throw new GameApiError("Unknown pack", { status: 404, code: "PACK_NOT_FOUND" });
+      const body = bodyObject(options.body);
+      const headerKey = headerValue(options.headers, "Idempotency-Key");
+      const candidateKey = headerKey ?? body.idempotencyKey;
+      if (candidateKey !== undefined && (typeof candidateKey !== "string" || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
+        throw new GameApiError("Idempotency-Key must be 1-128 visible ASCII characters", { status: 400, code: "INVALID_IDEMPOTENCY_KEY" });
+      }
+      const idempotencyKey = candidateKey ?? randomId();
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        if (body.expectedUserId !== undefined && body.expectedUserId !== current.id) {
+          throw new GameApiError("Account changed before purchase", { status: 409, code: "SESSION_CHANGED" });
+        }
+        if (body.count !== undefined && body.count !== pack.cardsPerPack) {
+          throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
+        }
+        settle(current, timestamp);
+        const existing = current.idempotency[idempotencyKey];
+        if (existing) {
+          if (existing.packId !== pack.id || existing.cost !== pack.cost) {
+            throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
+          }
+          return { state, value: openingResponse(existing, pack, current, true) };
+        }
+        if (current.coins < pack.cost) {
+          throw new GameApiError("Not enough coins for this pack", { status: 409, code: "INSUFFICIENT_COINS", details: { required: pack.cost } });
+        }
+        const draws = drawPack(pack);
+        current.coins -= pack.cost;
+        const record = { openingId: randomId(), idempotencyKey, packId: pack.id, cost: pack.cost, cards: draws, createdAt: timestamp };
+        current.idempotency[idempotencyKey] = record;
+        current.openings.push(record);
+        for (const draw of draws) {
+          const key = `${draw.id}|${draw.variant}`;
+          current.collection[key] = Number(current.collection[key] ?? 0) + 1;
+        }
+        return { state, value: openingResponse(record, pack, current, false) };
+      });
+    }
+
+    if (method === "GET" && (route === "collection" || route === "cards/collection")) {
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        settle(current, nowMs(now));
+        const entries = Object.entries(current.collection).map(([key, copies]) => {
+          const [id, variant] = key.split("|");
+          return { cardId: id, card: cardForResponse(catalog.find((card) => card.id === id), variant, id), variant, isAltArt: variant === "alt", copies: Number(copies) };
+        });
+        return { state, value: { cards: entries, count: entries.length, totalCopies: entries.reduce((sum, entry) => sum + entry.copies, 0) } };
+      });
+    }
+
+    if (method === "GET" && (route === "history" || route === "openings")) {
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        settle(current, nowMs(now));
+        const openings = current.openings.slice().reverse().map((record) => {
+          const pack = findPack(record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: record.cards.length, filter: "all" };
+          return {
+            openingId: record.openingId,
+            idempotencyKey: record.idempotencyKey,
+            pack: packView(pack),
+            cost: record.cost,
+            cards: record.cards.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
+            createdAt: isoTime(record.createdAt),
+          };
+        });
+        return { state, value: { openings } };
+      });
+    }
+
+    throw new GameApiError("API route not found", { status: 404, code: "NOT_FOUND" });
+  }
+
+  return call;
+}

@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createHash } from "node:crypto";
 const root = new URL("../", import.meta.url);
 const cards = JSON.parse(await readFile(new URL("data/cards.json", root)));
+const locales = JSON.parse(await readFile(new URL("data/card-locales.json", root)));
 const originals = new URL("public/art/island/", root);
 const thumbnails = new URL("public/art/island-thumbs/", root);
 const sourceFiles = new Set(await readdir(originals));
@@ -31,6 +32,12 @@ function dimensions(data) {
 }
 
 for (const card of cards) {
+  for (const language of ["zh", "ja", "en"]) {
+    const entry = locales[card.id]?.[language];
+    if (!entry || !["name", "description"].every((key) => typeof entry[key] === "string" && entry[key].trim())) {
+      problems.push(card.id + " missing " + language + " name or description");
+    }
+  }
   for (const variant of ["normal", "full"]) {
     const file = card.id + "-" + variant + ".webp";
     if (!sourceFiles.has(file)) {
@@ -40,13 +47,24 @@ for (const card of cards) {
     const data = await readFile(new URL(file, originals));
     const dims = dimensions(data);
     const ratio = variant === "normal" ? 4 / 3 : 2048 / 2947;
-    if (!dims || dims[0] < 700 || Math.abs(dims[0] / dims[1] - ratio) > 0.0015)
+    if (
+      !dims ||
+      dims[0] < 700 ||
+      Math.abs(dims[0] / dims[1] - ratio) > 0.0015 ||
+      (variant === "full" && (dims[0] !== 2048 || dims[1] !== 2947))
+    )
       problems.push(file + " invalid size " + dims);
     const digest = createHash("sha256").update(data).digest("hex");
     if (fingerprints.has(digest))
       problems.push(file + " duplicates " + fingerprints.get(digest));
     fingerprints.set(digest, file);
-    if (!previewFiles.has(file)) problems.push(file + " missing thumbnail");
+    if (!previewFiles.has(file)) {
+      problems.push(file + " missing thumbnail");
+    } else {
+      const preview = dimensions(await readFile(new URL(file, thumbnails)));
+      if (!preview || preview[0] !== 352 || Math.abs(preview[1] - 352 / ratio) > 1)
+        problems.push(file + " invalid thumbnail size " + preview);
+    }
   }
 }
 const ids = new Set(cards.map((c) => c.id));
@@ -62,6 +80,7 @@ const report = {
   expected: cards.length * 2,
   art: cards.length * 2 - missing.length,
   thumbnails: previewFiles.size,
+  localizedCards: Object.keys(locales).length,
   missing,
   problems,
 };
@@ -70,6 +89,7 @@ if (
   missing.length ||
   problems.length ||
   ids.size !== cards.length ||
+  Object.keys(locales).length !== cards.length ||
   counts.slot !== 100 ||
   counts.spell !== 40
 )

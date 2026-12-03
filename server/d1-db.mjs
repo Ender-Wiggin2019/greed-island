@@ -134,5 +134,18 @@ export class D1Database {
     const result = await this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? ORDER BY created_at DESC').bind(userId).all();
     return result.results ?? [];
   }
+
+  async getAdminStatsData() {
+    const [usersRes, openingsRes, collectionsRes] = await this.db.batch([
+      this.db.prepare('SELECT id, username, username_norm, is_guest, coins, coin_accrual_at, created_at, updated_at FROM users ORDER BY created_at DESC'),
+      this.db.prepare('SELECT id, user_id, pack_id, cost, cards_json, created_at FROM pack_openings ORDER BY created_at DESC'),
+      this.db.prepare('SELECT user_id, card_id, variant, copies FROM card_collection'),
+    ]);
+    return {
+      users: usersRes.results ?? [],
+      openings: openingsRes.results ?? [],
+      collections: collectionsRes.results ?? [],
+    };
+  }
 }
 

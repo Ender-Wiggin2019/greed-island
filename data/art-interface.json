@@ -1,0 +1,81 @@
+{
+  "styleReference": "../贪婪之岛卡牌艺术风格参考/",
+  "masterDirectory": "../美术原稿/",
+  "assets": [
+    {
+      "id": "slot",
+      "asset": "public/art/templates/slot.webp",
+      "layoutReference": "references/cards/003.webp",
+      "prompt": "A completely blank printable Greed Island anime trading card frame master, full-bleed straight-on portrait 2048:2947 ratio. Reference 1 is the original Greed Island card. Preserve original layout faithfully: thin dark rounded outer perimeter; across the top from Y4% to Y14% one row of THREE EMPTY ivory compartments with narrow first, wide center, narrow right; at Y17%–63% a single clean broad white rectangular illustrated-area placeholder; Y66%–96% a single wide EMPTY ivory rectangular bottom effects panel surrounded by a colorful patterned mat. Only along the outer edges and the effects panel mat, print small cute angular hard-edged curls and faceted diamond and wave silhouettes in vermillion and ruby red facets, purple shadow, cream, tiny gold. Strongest saturated printed pattern at the lower edges. Extremely straight, aligned, orthographic like a prepress file. Crop right to the boundaries (no surrounding tabletop or margin). No writing anywhere, no numbers, no art inside the blank windows, no icon sheet or other cards."
+    },
+    {
+      "id": "spell",
+      "asset": "public/art/templates/spell.webp",
+      "layoutReference": "references/cards/1001.webp",
+      "prompt": "A completely blank printable Greed Island anime trading card frame master, full-bleed straight-on portrait 2048:2947 ratio. Reference 1 is the original Greed Island card. Preserve original layout faithfully: thin dark rounded outer perimeter; across the top from Y4% to Y14% one row of THREE EMPTY ivory compartments with narrow first, wide center, narrow right; at Y17%–63% a single clean broad white rectangular illustrated-area placeholder; Y66%–96% a single wide EMPTY ivory rectangular bottom effects panel surrounded by a colorful patterned mat. Only along the outer edges and the effects panel mat, print small cute angular hard-edged curls and faceted diamond and wave silhouettes in ultramarine and turquoise, dark indigo, cream, tiny gold. Strongest saturated printed pattern at the lower edges. Extremely straight, aligned, orthographic like a prepress file. Crop right to the boundaries (no surrounding tabletop or margin). No writing anywhere, no numbers, no art inside the blank windows, no icon sheet or other cards."
+    },
+    {
+      "id": "item",
+      "asset": "public/art/templates/item.webp",
+      "layoutReference": "references/cards/100.webp",
+      "prompt": "A completely blank printable Greed Island anime trading card frame master, full-bleed straight-on portrait 2048:2947 ratio. Reference 1 is the original Greed Island card. Preserve original layout faithfully: thin dark rounded outer perimeter; across the top from Y4% to Y14% one row of THREE EMPTY ivory compartments with narrow first, wide center, narrow right; at Y17%–63% a single clean broad white rectangular illustrated-area placeholder; Y66%–96% a single wide EMPTY ivory rectangular bottom effects panel surrounded by a colorful patterned mat. Only along the outer edges and the effects panel mat, print small cute angular hard-edged curls and faceted diamond and wave silhouettes in sunflower yellow and persimmon, chestnut shadow, cream. Strongest saturated printed pattern at the lower edges. Extremely straight, aligned, orthographic like a prepress file. Crop right to the boundaries (no surrounding tabletop or margin). No writing anywhere, no numbers, no art inside the blank windows, no icon sheet or other cards."
+    },
+    {
+      "id": "gm",
+      "asset": "public/art/templates/gm.webp",
+      "layoutReference": "references/cards/-001.webp",
+      "prompt": "A completely blank printable Greed Island anime trading card frame master, full-bleed straight-on portrait 2048:2947 ratio. Reference 1 is the original Greed Island card. Preserve original layout faithfully: thin dark rounded outer perimeter; across the top from Y4% to Y14% one row of THREE EMPTY ivory compartments with narrow first, wide center, narrow right; at Y17%–63% a single clean broad white rectangular illustrated-area placeholder; Y66%–96% a single wide EMPTY ivory rectangular bottom effects panel surrounded by a colorful patterned mat. Only along the outer edges and the effects panel mat, print small cute angular hard-edged curls and faceted diamond and wave silhouettes in blackberry violet, black ink, periwinkle silver, cream. Strongest saturated printed pattern at the lower edges. Extremely straight, aligned, orthographic like a prepress file. Crop right to the boundaries (no surrounding tabletop or margin). No writing anywhere, no numbers, no art inside the blank windows, no icon sheet or other cards."
+    },
+    {
+      "id": "full",
+      "asset": "public/art/templates/full.webp",
+      "layoutReference": "references/cards/017.webp",
+      "prompt": "A transparent portrait collectible-card framing overlay. The whole central approximately 92% is completely transparent. Only four very narrow angular gold-edged corner brackets, turquoise-purple-scarlet inset enamel shapes and fine perimeter lines. Flat card identified by its geometric gold-foil corners. No footer, no background under the transparent central area, no writing, no ornament in the middle. The original layout can be overlaid later. Entire outer portrait rectangle visible, camera orthographic, straight edges."
+    },
+    {
+      "id": "coin",
+      "asset": "public/art/icons/coin.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. A single thick golden Jenny coin facing us at a slightly tilted angle. One raised simple four-point-star stamp and a thick orange flank. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "shop",
+      "asset": "public/art/icons/shop.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. A tiny Masadora magic shop booth with a crooked mint and aqua striped awning, tangerine trim and two glowing bottle silhouettes in the window. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "book",
+      "asset": "public/art/icons/book.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. Greed Island's magical book, a chunky RED AND BLUE two-tone binder, a thin gold corner clasp and pale page block. Shown compactly at a 3/4 angle. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "journal",
+      "asset": "public/art/icons/journal.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. A rolled yellow parchment with one teal bookmark and a coral quill. Broad simple icon silhouette. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "compass",
+      "asset": "public/art/icons/compass.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. A four-point teal and coral compass rose enclosed in a chunky golden octagonal rim. Center bright lemon gemstone. No lettering. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "passport",
+      "asset": "public/art/icons/passport.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. A small lilac adventure pass, cream anonymous round profile seal, emerald cord, oversized gold clip. No words or letters. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "settings",
+      "asset": "public/art/icons/settings.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. A small cute chunky cobalt six-tooth gear with a lemon yellow center hole, coral wedge for shadow. No background. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "gem",
+      "asset": "public/art/icons/gem.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. One faceted raspberry-magenta prize gemstone with a single custard yellow sparkle on its right. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    },
+    {
+      "id": "clock",
+      "asset": "public/art/icons/clock.webp",
+      "prompt": "One original UI icon as a single isolated transparent centered cutout, square. A bold little turquoise hourglass clasped around two cream bulbs of golden sand. Reads instantly at 24px. Max three bold hard-edged flat color bands and one crisp pop highlight. Simple thick dimensional paper silhouette, dark plum contour, generous perimeter clearance and strong interior hierarchy. Zero letters, numbers, secondary symbols, scenery or text. Do not draw a background badge."
+    }
+  ]
+}

@@ -42,6 +42,16 @@ async function makeClient(options = {}) {
   return { app, request, close };
 }
 
+test('same-origin browser requests can create a guest without a CORS allowlist', async (t) => {
+  const client = await makeClient();
+  t.after(() => client.close());
+  const origin = `http://127.0.0.1:${client.app.address().port}`;
+  const same = await client.request('/api/auth/guest', { method: 'POST', headers: { Origin: origin } });
+  assert.ok(same.response.ok);
+  const foreign = await client.request('/api/auth/guest', { method: 'POST', headers: { Origin: 'https://other.example' } });
+  assert.equal(foreign.response.status, 403);
+});
+
 test('catalog, pack filters, alt-art metadata, and idempotent openings', async (t) => {
   const client = await makeClient({ config: { initialCoins: 100, altArtProbability: 1 } });
   t.after(() => client.close());
@@ -162,4 +172,32 @@ test('expired guest saves are reclaimed while registered saves remain', async (t
   assert.equal(await client.app.db.getUserById(temporary.body.user.id), null);
   assert.equal((await client.app.db.getOpenings(temporary.body.user.id)).length, 0);
   assert.equal((await client.app.db.getUserById(persistent.body.user.id)).is_guest, 0);
+});
+
+test('admin analytics endpoint is restricted to Ender admin account by default', async (t) => {
+  const client = await makeClient({ config: { initialCoins: 100 } });
+  t.after(() => client.close());
+
+  await client.request('/api/auth/guest', { method: 'POST' });
+  const guestStats = await client.request('/api/admin/stats');
+  assert.equal(guestStats.response.status, 403);
+  assert.equal(guestStats.body.error.code, 'ADMIN_REQUIRED');
+
+  await client.request('/api/auth/register', { method: 'POST', body: JSON.stringify({ username: 'gon-freecss', password: 'password-123' }) });
+  const normalStats = await client.request('/api/admin/stats');
+  assert.equal(normalStats.response.status, 403);
+
+  await client.request('/api/auth/logout', { method: 'POST' });
+  const ender = await client.request('/api/auth/register', { method: 'POST', body: JSON.stringify({ username: 'Ender', password: 'password-123' }) });
+  assert.equal(ender.response.status, 200);
+  assert.equal(ender.body.user.isAdmin, true);
+
+  await client.request('/api/packs/spell/open', { method: 'POST' });
+  const adminStats = await client.request('/api/admin/stats');
+  assert.equal(adminStats.response.status, 200);
+  assert.equal(adminStats.body.overview.totalOpenings, 1);
+  assert.equal(adminStats.body.overview.totalCardsDrawn, 5);
+  assert.ok(Array.isArray(adminStats.body.packBreakdown));
+  assert.ok(Array.isArray(adminStats.body.rarityDistribution));
+  assert.ok(adminStats.body.players.some((p) => p.username === 'Ender' && p.isAdmin));
 });

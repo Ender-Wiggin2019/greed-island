@@ -27,6 +27,9 @@ export default {
       db,
       config: runtimeConfig(env),
       secureCookies: new URL(request.url).protocol === 'https:',
+      cookieSameSite: env.COOKIE_SAMESITE ?? undefined,
+      corsOrigins: env.CORS_ORIGINS ?? '',
+      adminUsernames: env.ADMIN_USERNAMES ?? 'Ender',
       getCards: () => catalog,
       staticResponse: (assetRequest) => env.ASSETS ? env.ASSETS.fetch(assetRequest) : new Response('Not found', { status: 404 }),
     });

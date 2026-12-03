@@ -1,0 +1,20 @@
+{
+  "subject": "玛莎多拉魔法商店 · Greed Island 标志",
+  "design": "游戏标题字与绿白同心靶、朱红四向箭头组合。徽记来自集卡书的造型，标题字为本作重新设计。",
+  "references": [
+    "https://hunterxhunter.fandom.com/wiki/Greed_Island",
+    "data/art-book.json",
+    "../贪婪之岛卡牌艺术风格参考/"
+  ],
+  "master": "../美术原稿/brand/greed-island-logo.png",
+  "words": "GREED ISLAND",
+  "prompt": "Create one professional, custom anime adventure-game title logo for the Greed Island magic shop. The only lettering is exactly GREED ISLAND, on a SINGLE HORIZONTAL LINE, clearly legible. Make the wordmark feel bespoke, bold condensed block lettering like a classic 1990s Japanese adventure cartridge title, slightly forward slant, sharp incised corners, warm ivory-yellow faces, a thin jade accent and deep ink-violet keyline, two clean cel-shaded planes. To the LEFT OF THE TEXT, separated by generous CLEAR SPACE, align one standalone simple Greed Island BOOK emblem from reference 1: a target of mint and ivory concentric rings crossed by four distinct coral-red cardinal arrowheads. Crisp dark outline. The emblem is separate from the wordmark and the SAME height as the text. Reference 2 guides bright flat graphic style only. No characters or portraits, no other words, no ribbon, no extra border, no background shape. Transparent background all around with room between icon and type. Clean professional title mark in a very wide 5:1 lockup. Fit complete mark, every letter and the medallion in the picture, with clear alpha space above and below the unit. High intrinsic contrast on dark nav. Do NOT stack the two words and do not replace the wordmark with random fantasy glyphs.",
+  "assets": [
+    "public/art/brand/greed-island-256.webp",
+    "public/art/brand/greed-island-512.webp",
+    "public/art/brand/greed-island-768.webp",
+    "public/art/brand/island-mark-32.png",
+    "public/art/brand/island-mark-96.png",
+    "public/art/brand/island-mark-180.png"
+  ]
+}

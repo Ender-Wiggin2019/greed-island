@@ -1,0 +1,126 @@
+import { createLocalGameApi } from "./local-game-api.js";
+import { storageCapability } from "./index.js";
+import {
+  configureGame,
+  getConfig,
+  getGameMode,
+  getServerUrl,
+  getStorageScope,
+  normalizeServerUrl,
+  setGameMode,
+  setServerUrl,
+  subscribeConfig,
+} from "./config.js";
+import { GameApiError, errorForResponse, ERROR_MESSAGES } from "./errors.js";
+
+const localApi = createLocalGameApi();
+
+function requestKey() {
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    const bytes = new Uint8Array(16);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function apiPath(path) {
+  return String(path ?? "").replace(/^\/+/, "");
+}
+
+function serverRequestUrl(path, serverUrl) {
+  const suffix = apiPath(path);
+  if (!serverUrl) return `/api/${suffix}`;
+  const base = normalizeServerUrl(serverUrl);
+  return `${base}/api/${suffix}`;
+}
+
+async function serverApi(path, options = {}) {
+  let serverUrl;
+  try {
+    serverUrl = getServerUrl();
+    if (serverUrl) serverUrl = normalizeServerUrl(serverUrl);
+  } catch (error) {
+    throw new GameApiError("服务器地址必须使用 http:// 或 https://。", { code: "INVALID_SERVER_URL", cause: error });
+  }
+  const method = String(options.method ?? "GET").toUpperCase();
+  const headers = new Headers(options.headers ?? {});
+  const request = { method, credentials: "include", headers, signal: options.signal };
+  if (method !== "GET" && method !== "HEAD") {
+    if (!headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    request.body = typeof options.body === "string" ? options.body : JSON.stringify(options.body ?? {});
+  }
+  let response;
+  try {
+    response = await fetch(serverRequestUrl(path, serverUrl), request);
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw new GameApiError(ERROR_MESSAGES.OFFLINE, { code: "OFFLINE", offline: true, cause: error });
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw errorForResponse(data, response.status);
+  return data;
+}
+
+export async function gameApi(path, options = {}) {
+  return getGameMode() === "local" ? localApi(path, options) : serverApi(path, options);
+}
+
+export const api = gameApi;
+export { requestKey };
+export {
+  configureGame,
+  getConfig,
+  getGameMode,
+  getServerUrl,
+  getStorageScope,
+  setGameMode,
+  setServerUrl,
+  subscribeConfig,
+};
+
+export async function quickValidate({ mode = getGameMode(), serverUrl = getServerUrl(), timeoutMs = 5000, signal } = {}) {
+  const checks = [];
+  const errors = [];
+  if (mode !== "local" && mode !== "server") {
+    errors.push({ code: "INVALID_MODE", message: "Game mode must be server or local" });
+  }
+  if (mode === "local") {
+    const capability = storageCapability();
+    let catalogCount = 0;
+    try { catalogCount = (await localApi("cards")).count; } catch (error) { errors.push({ code: error.code ?? "LOCAL_CATALOG", message: error.message }); }
+    checks.push({ name: "bundled-catalog", ok: catalogCount > 0, count: catalogCount });
+    checks.push({ name: "indexeddb", ok: capability.indexedDB, available: capability.indexedDB });
+    checks.push({ name: "cross-tab-lock", ok: capability.webLocks || capability.broadcastChannel, available: capability.webLocks || capability.broadcastChannel });
+    if (!capability.indexedDB) errors.push({ code: "NO_INDEXEDDB", message: "此浏览器没有 IndexedDB；当前会话只能使用内存临时存档。" });
+    return { ok: errors.length === 0, mode, serverUrl: "", checks, errors, scope: getStorageScope("local") };
+  }
+  let normalized;
+  try {
+    normalized = normalizeServerUrl(serverUrl);
+  } catch (error) {
+    errors.push({ code: "INVALID_SERVER_URL", message: error.message });
+    return { ok: false, mode, serverUrl, checks, errors, scope: getStorageScope("server", String(serverUrl ?? "")) };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(250, Number(timeoutMs) || 5000));
+  if (signal) {
+    if (signal.aborted) controller.abort();
+    else signal.addEventListener("abort", () => controller.abort(), { once: true });
+  }
+  try {
+    const response = await fetch(serverRequestUrl("health", normalized), { method: "GET", credentials: "include", signal: controller.signal });
+    const payload = await response.json().catch(() => null);
+    const healthOk = response.ok && payload?.ok === true;
+    checks.push({ name: "server-health", ok: healthOk, status: response.status, url: serverRequestUrl("health", normalized), payload });
+    if (!response.ok) errors.push({ code: "SERVER_UNHEALTHY", message: `服务器健康检查返回 ${response.status}` });
+    else if (payload?.ok !== true) errors.push({ code: "INVALID_HEALTH_RESPONSE", message: "服务器健康检查不是 JSON { ok: true }" });
+  } catch (error) {
+    checks.push({ name: "server-health", ok: false, url: serverRequestUrl("health", normalized) });
+    errors.push({ code: error?.name === "AbortError" ? "SERVER_TIMEOUT" : "OFFLINE", message: ERROR_MESSAGES.OFFLINE });
+  } finally {
+    clearTimeout(timer);
+  }
+  return { ok: errors.length === 0, mode, serverUrl: normalized, checks, errors, scope: getStorageScope("server", normalized) };
+}

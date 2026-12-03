@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "styleBoard": "/tmp/gi-new-style-board.jpg",
+  "styleReferenceDirectory": "../贪婪之岛卡牌艺术风格参考/",
   "style": "clean high-saturation flat color blocks, playful exaggerated proportions, 2-3 hard-edged value steps, crisp dark outlines, cute graphic cartoon energy; no painterly/oil/retro paper treatment",
   "promptTemplate": "Use case: style-transfer. Input images: Image 1 is the original card reference (use only its middle art window for the subject silhouette); Image 2 is the new style board (transfer only its clean saturated geometry, playful proportions, hard-edged 2-3 value steps and crisp outlines). Create an independent {{variant}} illustration for No.{{id}} {{name}}: {{brief}}. Composition: {{composition}}. Palette: {{palette}}. Preserve the object's recognizable original construction; make living creatures cute and exaggerated. No card frame, border, text, letters, numbers, signatures, logos, watermark, named Hunter characters, Pokémon or trainers, or extra faces/limbs on inanimate objects.",
   "constraints": [

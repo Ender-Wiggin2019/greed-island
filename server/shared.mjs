@@ -199,8 +199,9 @@ export function parseCookies(header) {
   return result;
 }
 
-export function serializeSessionCookie(name, value, { maxAgeMs = undefined, secure = false, clear = false } = {}) {
-  const parts = [`${name}=${clear ? '' : encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
+export function serializeSessionCookie(name, value, { maxAgeMs = undefined, secure = false, sameSite = 'Lax', clear = false } = {}) {
+  const normalizedSameSite = ['Lax', 'Strict', 'None'].includes(sameSite) ? sameSite : 'Lax';
+  const parts = [`${name}=${clear ? '' : encodeURIComponent(value)}`, 'Path=/', 'HttpOnly', `SameSite=${normalizedSameSite}`];
   if (secure) parts.push('Secure');
   if (clear) {
     parts.push('Max-Age=0', 'Expires=Thu, 01 Jan 1970 00:00:00 GMT');
@@ -208,6 +209,48 @@ export function serializeSessionCookie(name, value, { maxAgeMs = undefined, secu
     parts.push(`Max-Age=${Math.max(0, Math.floor(maxAgeMs / 1000))}`);
   }
   return parts.join('; ');
+}
+
+export function normalizeCorsOrigins(value) {
+  const values = Array.isArray(value) ? value : String(value ?? '').split(',');
+  const origins = new Set();
+  for (const raw of values) {
+    const candidate = String(raw ?? '').trim();
+    if (!candidate) continue;
+    let parsed;
+    try { parsed = new URL(candidate); } catch { continue; }
+    if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) continue;
+    origins.add(parsed.origin);
+  }
+  return [...origins];
+}
+
+function corsHeaders(origin) {
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Idempotency-Key',
+    'Access-Control-Max-Age': '600',
+    Vary: 'Origin',
+  };
+}
+
+function requestCorsHeaders(request, corsOrigins) {
+  const origin = request.headers.get('Origin');
+  if (!origin) return { allowed: true, origin: null };
+  return { allowed: origin === new URL(request.url).origin || corsOrigins.includes(origin), origin };
+}
+
+function isApiPath(request) {
+  const pathname = new URL(request.url).pathname.replace(/\/$/u, '');
+  return pathname === '/api' || pathname.startsWith('/api/');
+}
+
+function applyCors(response, origin) {
+  if (!origin) return response;
+  for (const [key, value] of Object.entries(corsHeaders(origin))) response.headers.set(key, value);
+  return response;
 }
 
 function jsonResponse(value, status = 200, extraHeaders = undefined) {
@@ -221,22 +264,238 @@ function jsonResponse(value, status = 200, extraHeaders = undefined) {
   return new Response(JSON.stringify(value), { status, headers });
 }
 
-function publicUser(user) {
-  return { id: user.id, kind: Number(user.is_guest) ? 'guest' : 'account', username: user.username ?? null };
+function normalizeAdminSet(input) {
+  const values = Array.isArray(input)
+    ? input
+    : typeof input === 'string'
+      ? input.split(',')
+      : [];
+  const set = new Set(['ender']);
+  for (const raw of values) {
+    const k = usernameKey(raw);
+    if (k) set.add(k);
+  }
+  return set;
+}
+
+function isAdminUser(user, adminSet) {
+  if (!user || Number(user.is_guest)) return false;
+  const norm = user.username_norm || usernameKey(user.username);
+  return Boolean(norm && adminSet.has(norm));
+}
+
+function publicUser(user, adminSet = new Set(['ender'])) {
+  return {
+    id: user.id,
+    kind: Number(user.is_guest) ? 'guest' : 'account',
+    username: user.username ?? null,
+    isAdmin: isAdminUser(user, adminSet),
+  };
 }
 
 function isoTime(value) {
   return new Date(Number(value)).toISOString();
 }
 
-function accountPayload(user, config, serverNow) {
+function accountPayload(user, config, serverNow, adminSet = new Set(['ender'])) {
   return {
     authenticated: true,
-    user: publicUser(user),
+    user: publicUser(user, adminSet),
     coins: Number(user.coins),
     coinRate: { amount: config.coinsPerInterval, intervalMs: config.coinIntervalMs },
     lastCoinAt: isoTime(user.coin_accrual_at),
     serverTime: isoTime(serverNow),
+  };
+}
+
+const ADMIN_RANK_ORDER = ['SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+function buildServerAdminStats({ users, openings, collections }, cards, packs, config, serverNow, adminSet) {
+  const catalogById = new Map(cards.map((c) => [c.id, c]));
+  const collectibleCount = cards.filter((c) => c.type !== 'gm').length;
+  const userById = new Map(users.map((u) => [u.id, u]));
+
+  let registeredUsers = 0;
+  let guestUsers = 0;
+  let totalCoinsInCirculation = 0;
+
+  for (const u of users) {
+    if (Number(u.is_guest)) guestUsers += 1;
+    else registeredUsers += 1;
+    totalCoinsInCirculation += Number(u.coins || 0);
+  }
+
+  const userUnique = new Map();
+  const userAlt = new Map();
+  const discoveredGlobal = new Set();
+  for (const row of collections) {
+    if (Number(row.copies) <= 0) continue;
+    const cid = String(row.card_id);
+    const meta = catalogById.get(cid);
+    if (meta?.type === 'gm') continue;
+    discoveredGlobal.add(cid);
+    if (!userUnique.has(row.user_id)) userUnique.set(row.user_id, new Set());
+    userUnique.get(row.user_id).add(cid);
+    if (row.variant === 'alt') {
+      if (!userAlt.has(row.user_id)) userAlt.set(row.user_id, new Set());
+      userAlt.get(row.user_id).add(cid);
+    }
+  }
+
+  const packStats = new Map(
+    packs.map((p) => [p.id, { packId: p.id, name: p.name, openings: 0, cardsDrawn: 0, altPulls: 0, coinsSpent: 0 }]),
+  );
+  const rankCounts = new Map(ADMIN_RANK_ORDER.map((r) => [r, { rank: r, count: 0, altCount: 0 }]));
+  const cardCounts = new Map();
+  const dailyMap = new Map();
+  const userOpeningCounts = new Map();
+
+  for (let d = 13; d >= 0; d--) {
+    const dt = new Date(serverNow - d * 86_400_000).toISOString().slice(0, 10);
+    dailyMap.set(dt, { date: dt, openings: 0, altPulls: 0, coinsSpent: 0 });
+  }
+
+  let totalCardsDrawn = 0;
+  let totalAltPulls = 0;
+  let totalCoinsSpent = 0;
+  const recentOpenings = [];
+
+  for (const row of openings) {
+    const cost = Number(row.cost || 0);
+    totalCoinsSpent += cost;
+    userOpeningCounts.set(row.user_id, (userOpeningCounts.get(row.user_id) || 0) + 1);
+
+    const dayKey = new Date(Number(row.created_at || serverNow)).toISOString().slice(0, 10);
+    const dayBucket = dailyMap.get(dayKey);
+    if (dayBucket) {
+      dayBucket.openings += 1;
+      dayBucket.coinsSpent += cost;
+    }
+
+    const ps = packStats.get(row.pack_id) ?? {
+      packId: row.pack_id,
+      name: row.pack_id,
+      openings: 0,
+      cardsDrawn: 0,
+      altPulls: 0,
+      coinsSpent: 0,
+    };
+    ps.openings += 1;
+    ps.coinsSpent += cost;
+
+    let draws = [];
+    try { draws = JSON.parse(row.cards_json); } catch { draws = []; }
+
+    let recAlt = 0;
+    let recSS = 0;
+    const drawnCards = [];
+
+    for (const draw of draws) {
+      const cid = String(draw.id);
+      const cardMeta = catalogById.get(cid);
+      const isAlt = draw.variant === 'alt';
+      totalCardsDrawn += 1;
+      ps.cardsDrawn += 1;
+      if (isAlt) {
+        totalAltPulls += 1;
+        ps.altPulls += 1;
+        recAlt += 1;
+        if (dayBucket) dayBucket.altPulls += 1;
+      }
+      const rank = String(cardMeta?.rank || 'H').toUpperCase();
+      if (rank === 'SS') recSS += 1;
+      if (rankCounts.has(rank)) {
+        const rb = rankCounts.get(rank);
+        rb.count += 1;
+        if (isAlt) rb.altCount += 1;
+      }
+      const prev = cardCounts.get(cid) ?? {
+        id: cid,
+        number: cardMeta?.number || cid,
+        name: cardMeta?.name || cid,
+        rank: cardMeta?.rank || '—',
+        type: cardMeta?.type || 'item',
+        count: 0,
+        altCount: 0,
+      };
+      prev.count += 1;
+      if (isAlt) prev.altCount += 1;
+      cardCounts.set(cid, prev);
+
+      drawnCards.push({
+        id: cid,
+        number: cardMeta?.number || cid,
+        name: cardMeta?.name || cid,
+        rank: cardMeta?.rank || '—',
+        variant: draw.variant,
+      });
+    }
+    packStats.set(row.pack_id, ps);
+
+    if (recentOpenings.length < 25) {
+      const u = userById.get(row.user_id);
+      recentOpenings.push({
+        openingId: row.id,
+        player: u?.username || `游客-${String(row.user_id).slice(-6)}`,
+        packId: row.pack_id,
+        packName: findPack(packs, row.pack_id)?.name || row.pack_id,
+        cost,
+        altCount: recAlt,
+        ssCount: recSS,
+        cards: drawnCards,
+        createdAt: isoTime(row.created_at),
+      });
+    }
+  }
+
+  const players = users
+    .map((u) => ({
+      id: u.id,
+      username: u.username || `游客-${String(u.id).slice(-6)}`,
+      kind: Number(u.is_guest) ? 'guest' : 'account',
+      isAdmin: isAdminUser(u, adminSet),
+      coins: Number(u.coins || 0),
+      uniqueCards: userUnique.get(u.id)?.size ?? 0,
+      altCards: userAlt.get(u.id)?.size ?? 0,
+      openings: userOpeningCounts.get(u.id) ?? 0,
+      createdAt: isoTime(u.created_at),
+    }))
+    .sort((a, b) => b.openings - a.openings || b.uniqueCards - a.uniqueCards)
+    .slice(0, 30);
+
+  const topCards = Array.from(cardCounts.values())
+    .sort((a, b) => b.count - a.count || b.altCount - a.altCount)
+    .slice(0, 12);
+
+  return {
+    mode: 'server',
+    generatedAt: isoTime(serverNow),
+    overview: {
+      totalUsers: users.length,
+      registeredUsers,
+      guestUsers,
+      totalOpenings: openings.length,
+      totalCardsDrawn,
+      totalAltPulls,
+      altRatePct: totalCardsDrawn > 0 ? Number(((totalAltPulls / totalCardsDrawn) * 100).toFixed(2)) : 0,
+      expectedAltRatePct: Number((config.altArtProbability * 100).toFixed(2)),
+      totalCoinsSpent,
+      totalCoinsInCirculation,
+      uniqueCardsDiscovered: discoveredGlobal.size,
+      collectibleCount,
+    },
+    packBreakdown: Array.from(packStats.values()).map((ps) => ({
+      ...ps,
+      sharePct: openings.length > 0 ? Number(((ps.openings / openings.length) * 100).toFixed(1)) : 0,
+    })),
+    rarityDistribution: Array.from(rankCounts.values()).map((rb) => ({
+      ...rb,
+      sharePct: totalCardsDrawn > 0 ? Number(((rb.count / totalCardsDrawn) * 100).toFixed(1)) : 0,
+    })),
+    dailyActivity: Array.from(dailyMap.values()),
+    topCards,
+    players,
+    recentOpenings,
   };
 }
 
@@ -274,12 +533,16 @@ export function createRuntime(options) {
   const packs = options.packs ?? packConfigs(options.packCosts);
   const cookieName = options.cookieName ?? 'gi_session';
   const secureCookies = options.secureCookies ?? false;
+  const corsOrigins = normalizeCorsOrigins(options.corsOrigins);
+  const cookieSameSite = ['Lax', 'Strict', 'None'].includes(options.cookieSameSite) ? options.cookieSameSite : (corsOrigins.length ? 'None' : 'Lax');
+  if (cookieSameSite === 'None' && !secureCookies) throw new Error('SameSite=None cookies require Secure cookies');
   const now = options.now ?? (() => Date.now());
   const random = options.random ?? Math.random;
   const getCards = options.getCards ?? (async () => []);
+  const adminSet = normalizeAdminSet(options.adminUsernames);
 
   function sessionCookie(token, maxAgeMs) {
-    return serializeSessionCookie(cookieName, token, { maxAgeMs, secure: secureCookies });
+    return serializeSessionCookie(cookieName, token, { maxAgeMs, secure: secureCookies, sameSite: cookieSameSite });
   }
 
   async function currentAuth(request) {
@@ -303,7 +566,7 @@ export function createRuntime(options) {
   async function settledPayload(userId) {
     const serverNow = now();
     const user = await db.settleUser(userId, { now: serverNow, coinIntervalMs: config.coinIntervalMs, coinsPerInterval: config.coinsPerInterval });
-    return accountPayload(user, config, serverNow);
+    return accountPayload(user, config, serverNow, adminSet);
   }
 
   async function requireAuth(request) {
@@ -422,7 +685,7 @@ export function createRuntime(options) {
     if (method === 'POST' && path === '/api/auth/logout') {
       const auth = await currentAuth(request);
       if (auth) await db.deleteSession(auth.tokenHash);
-      return responseHeadersWithCookie(jsonResponse({ ok: true }), serializeSessionCookie(cookieName, '', { clear: true, secure: secureCookies }));
+      return responseHeadersWithCookie(jsonResponse({ ok: true }), serializeSessionCookie(cookieName, '', { clear: true, secure: secureCookies, sameSite: cookieSameSite }));
     }
 
     if (method === 'GET' && (path === '/api/cards' || path === '/api/cards/catalog')) {
@@ -502,19 +765,43 @@ export function createRuntime(options) {
       return jsonResponse({ openings });
     }
 
+    if (method === 'GET' && path === '/api/admin/stats') {
+      const auth = await requireAuth(request);
+      if (!isAdminUser(auth.user, adminSet)) {
+        throw new HttpError(403, 'ADMIN_REQUIRED', 'Administrator privileges required');
+      }
+      const cards = normalizeCards(await getCards());
+      const rawStats = await db.getAdminStatsData();
+      return jsonResponse(buildServerAdminStats(rawStats, cards, packs, config, now(), adminSet));
+    }
+
     throw new HttpError(404, 'NOT_FOUND', 'API route not found');
   }
 
   return async function handle(request) {
+    const cors = requestCorsHeaders(request, corsOrigins);
+    if (isApiPath(request) && !cors.allowed) {
+      return jsonResponse({ error: { code: 'CORS_ORIGIN_DENIED', message: 'Origin is not allowed' } }, 403);
+    }
+    if (isApiPath(request) && request.method.toUpperCase() === 'OPTIONS') {
+      if (!cors.origin) return new Response(null, { status: 204 });
+      const requestedMethod = request.headers.get('Access-Control-Request-Method');
+      const requestedHeaders = (request.headers.get('Access-Control-Request-Headers') ?? '').split(',').map((value) => value.trim().toLowerCase()).filter(Boolean);
+      const allowedHeaders = new Set(['content-type', 'idempotency-key']);
+      if (requestedMethod && !['GET', 'POST'].includes(requestedMethod.toUpperCase())) return jsonResponse({ error: { code: 'CORS_METHOD_DENIED', message: 'Requested method is not allowed' } }, 403);
+      if (requestedHeaders.some((header) => !allowedHeaders.has(header))) return jsonResponse({ error: { code: 'CORS_HEADER_DENIED', message: 'Requested header is not allowed' } }, 403);
+      return new Response(null, { status: 204, headers: corsHeaders(cors.origin) });
+    }
     try {
-      return await route(request);
+      const response = await route(request);
+      return applyCors(response, cors.origin);
     } catch (error) {
       if (error instanceof HttpError) {
         const details = error.details === undefined ? {} : { details: error.details };
-        return jsonResponse({ error: { code: error.code, message: error.message, ...details } }, error.status);
+        return applyCors(jsonResponse({ error: { code: error.code, message: error.message, ...details } }, error.status), cors.origin);
       }
       console.error('[greed-island] request failed', error);
-      return jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 500);
+      return applyCors(jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 500), cors.origin);
     }
   };
 }

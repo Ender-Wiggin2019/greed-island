@@ -16,15 +16,18 @@ async function convert() {
       src = join(originals, name),
       dst = join(previews, name);
     const sourceInfo = await stat(src);
-    if ((await stat(dst).catch(() => null))?.mtimeMs >= sourceInfo.mtimeMs)
-      continue;
     const dims = await run("webpinfo", ["-summary", src]);
     const w = Number(dims.stdout.match(/Width:\s*(\d+)/)?.[1]);
     const h = Number(dims.stdout.match(/Height:\s*(\d+)/)?.[1]);
     if (!w || !h) throw new Error("Invalid WebP: " + name);
     const full = name.endsWith("-full.webp");
     const aspect = full ? 2048 / 2947 : 4 / 3;
-    if (Math.abs(w / h - aspect) > 0.001) {
+    const changeSize = full
+      ? w !== 2048 || h !== 2947
+      : Math.abs(w / h - aspect) > 0.001;
+    if (!changeSize && (await stat(dst).catch(() => null))?.mtimeMs >= sourceInfo.mtimeMs)
+      continue;
+    if (changeSize) {
       const cw = Math.min(w, Math.round(h * aspect)),
         ch = Math.min(h, Math.round(w / aspect));
       const crop = [
@@ -40,6 +43,7 @@ async function convert() {
         "-sharp_yuv",
         "-crop",
         ...crop,
+        ...(full ? ["-resize", "2048", "2947"] : []),
         src,
         "-o",
         src + ".tmp",

@@ -1,12 +1,30 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Catalog, CardDetail } from "./Collection";
 import Dialog from "./Dialog";
 import { series } from "../game";
 
 export default function PoolDialog({ pack, cards, owned, onClose }) {
   const [selected, select] = useState(null);
+  const selectedCard = selected && (cards.find((card) => card.id === selected.card.id) || selected.card);
   const list = useRef(null);
   const returnPosition = useRef({ scroll: 0, focus: null });
+
+  const eligibleCards = useMemo(
+    () =>
+      cards.filter(
+        (c) => c.type !== "gm" && (pack.filter === "all" || c.type === pack.filter),
+      ),
+    [cards, pack.filter],
+  );
+
+  const discoveredCount = useMemo(
+    () =>
+      eligibleCards.filter(
+        (c) => owned.has(c.id + "-normal") || owned.has(c.id + "-alt"),
+      ).length,
+    [eligibleCards, owned],
+  );
+
   function inspect(card, variant) {
     returnPosition.current = {
       scroll: list.current.parentElement.scrollTop,
@@ -14,19 +32,21 @@ export default function PoolDialog({ pack, cards, owned, onClose }) {
     };
     select({ card, variant });
   }
+
   useLayoutEffect(() => {
     const body = list.current.parentElement;
     body.scrollTop = selected ? 0 : returnPosition.current.scroll;
     if (!selected) returnPosition.current.focus?.focus({ preventScroll: true });
   }, [selected]);
+
   return (
     <Dialog
-      title={selected ? selected.card.name : series[pack.id].title + " · 卡池"}
+      title={selected ? selectedCard.name : series[pack.id].title + " · 卡池档案"}
       wide
       onClose={onClose}
       footer={
         selected && (
-          <button className="secondary" onClick={() => select(null)}>
+          <button type="button" className="secondary" onClick={() => select(null)}>
             返回卡池
           </button>
         )
@@ -34,21 +54,23 @@ export default function PoolDialog({ pack, cards, owned, onClose }) {
     >
       <div ref={list} hidden={Boolean(selected)}>
         <p className="pool-info">
-          每包随机抽取 {pack.cardsPerPack} 张，每张全幅异画概率为{" "}
-          {Number((pack.altChance * 100).toFixed(2))}%。
+          每包随机抽取 <b>{pack.cardsPerPack}</b> 张，每张全幅异画概率为{" "}
+          <b>{Number((pack.altChance * 100).toFixed(2))}%</b>。本卡池共收录{" "}
+          <b>{eligibleCards.length}</b> 种卡牌（已发掘{" "}
+          <b>{discoveredCount}</b> 种，未发掘卡位保持未知状态）。
         </p>
         <Catalog
-          cards={cards.filter((c) => c.type !== "gm")}
+          cards={eligibleCards}
           owned={owned}
-          initialType={pack.filter}
+          initialType="all"
           pool
           onDetail={inspect}
         />
       </div>
       {selected && (
         <CardDetail
-          key={selected.card.id}
-          card={selected.card}
+          key={selected.card.id + "-" + selected.variant}
+          card={selectedCard}
           initialVariant={selected.variant}
           owned={owned}
         />

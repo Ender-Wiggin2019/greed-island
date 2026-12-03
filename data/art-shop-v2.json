@@ -1,0 +1,84 @@
+{
+  "scope": "shop-v2",
+  "style": "High-saturation geometric flat cartoon with a refined collectible-print finish: clean bold contours, 2–3 hard-edged solid color layers, restrained frame emblems and matte ink fields, no realism or dense linework.",
+  "assets": [
+    {
+      "id": "masadora",
+      "kind": "hero",
+      "publicPath": "/art/shop-v2/masadora.webp",
+      "responsive": {
+        "desktop": "/art/shop-v2/masadora-desktop.webp",
+        "mobile": "/art/shop-v2/masadora-mobile.webp"
+      },
+      "sourcePng": "../美术原稿/shop/masadora.png",
+      "dimensions": {"width": 2172, "height": 724, "ratio": "3:1"},
+      "alpha": false,
+      "motif": "Bright Masadora magic-shop counter interior: light turquoise-and-cream negative space on the left, lively spell shelves and colorful jars in the center, a large brass balance scale, rolled papers, cards and small magical counter objects on the right.",
+      "palette": "turquoise, coral, lemon yellow, leaf green, violet, warm cream",
+      "composition": "Ultra-wide waist-height interior; keep the left third calm for overlaid copy, with the scale as the right-side focal object.",
+      "integration": "Use as the hero background with center / 48% cover. Keep the existing left-to-right text overlay gradient light enough for the new bright negative space."
+    },
+    {
+      "id": "spell",
+      "kind": "booster",
+      "publicPath": "/art/shop-v2/spell.webp",
+      "responsive": {
+        "384": "/art/shop-v2/spell-384.webp",
+        "640": "/art/shop-v2/spell-640.webp",
+        "1024": "/art/shop-v2/spell-1024.webp"
+      },
+      "sourcePng": "../美术原稿/shop/spell.png",
+      "previousIteration": "../美术原稿/shop/iterations/spell-v1.png",
+      "dimensions": {"width": 1024, "height": 1536, "ratio": "2:3"},
+      "alpha": true,
+      "motif": "Floating golden eye with turquoise iris above a cute green chameleon, surrounded by angular spell-card and constellation shapes.",
+      "palette": "emerald green, cyan, lemon yellow, fuchsia, deep indigo",
+      "silhouette": "Single centered upright slim pouch; straight sides; crisp top and bottom zigzag heat-seal teeth; transparent outside the pouch.",
+      "integration": "Set img src to this WebP and keep the current `.packet-body-layer` / `.packet-top-strip` clip-path. CSS supplies foil sheen, prism, glare, and the 3D shadow; do not add baked metallic effects."
+    },
+    {
+      "id": "relic",
+      "kind": "booster",
+      "publicPath": "/art/shop-v2/relic.webp",
+      "responsive": {
+        "384": "/art/shop-v2/relic-384.webp",
+        "640": "/art/shop-v2/relic-640.webp",
+        "1024": "/art/shop-v2/relic-1024.webp"
+      },
+      "sourcePng": "../美术原稿/shop/relic.png",
+      "previousIteration": "../美术原稿/shop/iterations/relic-v1.png",
+      "dimensions": {"width": 1024, "height": 1536, "ratio": "2:3"},
+      "alpha": true,
+      "motif": "Vermilion-red ring-handled magical vessel wrapped around a faceted violet-and-gold gemstone, with angular crown and sparkle accents.",
+      "palette": "vermilion, hot coral, violet, cobalt, lemon gold",
+      "silhouette": "Single centered upright slim pouch; straight sides; crisp top and bottom zigzag heat-seal teeth; transparent outside the pouch.",
+      "integration": "Set img src to this WebP and keep the existing relic clip-path and CSS foil layers. CSS supplies real-foil highlights and the 3D sleeve rotation."
+    },
+    {
+      "id": "adventure",
+      "kind": "booster",
+      "publicPath": "/art/shop-v2/adventure.webp",
+      "responsive": {
+        "384": "/art/shop-v2/adventure-384.webp",
+        "640": "/art/shop-v2/adventure-640.webp",
+        "1024": "/art/shop-v2/adventure-1024.webp"
+      },
+      "sourcePng": "../美术原稿/shop/adventure.png",
+      "previousIteration": "../美术原稿/shop/iterations/adventure-v1.png",
+      "dimensions": {"width": 1024, "height": 1536, "ratio": "2:3"},
+      "alpha": true,
+      "motif": "Bright turquoise coast with angular sea, coral shore and a tiny lighthouse, plus a compact silver-white shaggy dog on a blue mat in the foreground.",
+      "palette": "turquoise, cobalt, seafoam, coral orange, silver white, warm yellow",
+      "silhouette": "Single centered upright slim pouch; straight sides; crisp top and bottom zigzag heat-seal teeth; transparent outside the pouch.",
+      "integration": "Set img src to this WebP and keep the existing adventure clip-path and CSS foil layers. CSS supplies real-foil highlights and the 3D sleeve rotation."
+    }
+  ],
+  "sharedIntegration": {
+    "packImageRoot": "/art/shop-v2/",
+    "heroImage": "/art/shop-v2/masadora-desktop.webp",
+    "mobileHeroImage": "/art/shop-v2/masadora-mobile.webp",
+    "styles": "src/styles/shop-art.css",
+    "packImageNotes": "The transparent WebPs include the complete front artwork and serrated heat-seal silhouette. shop-art.css removes the legacy inset mask so both tear halves remain visible; use CSS for all metal sheen, prism, glare, shadows and motion.",
+    "copy": "No text is baked into the generated assets; overlay pack names and series labels in the existing DOM/CSS layer."
+  }
+}
