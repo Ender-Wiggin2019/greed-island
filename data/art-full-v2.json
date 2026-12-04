@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "generatedWith": "built-in imagegen",
+  "styleReferences": [
+    "../贪婪之岛卡牌艺术风格参考/G_Xf4GMbUAAeD_O.jpeg",
+    "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+    "../美术原稿/templates/full.png",
+    "public/art/templates/full.webp",
+    "public/art/island-thumbs/050-full.webp",
+    "public/art/island-thumbs/050-normal.webp"
+  ],
+  "assets": [
+    {
+      "id": "full-v2",
+      "output": "public/art/templates/full-v2.webp",
+      "master": "../美术原稿/templates/full-v2.png",
+      "role": "full-bleed collectible card overlay",
+      "sourcePixels": [1046, 1504],
+      "displayPixels": [704, 1013],
+      "aspect": "2:2.878",
+      "alpha": true,
+      "displayBytes": 53886,
+      "prompt": "A brand-new vertical transparent collectible-card overlay inspired by a magical island BOOK, compass and pocket artifact. Keep only a very thin 2–4% articulated rim, asymmetric compass-like corner hardware and a few tiny foil details. Use dark indigo lacquer, champagne-gold foil, enamel emerald insets and sparse ruby accents. Keep the center and lower third genuinely transparent for full-bleed art and later UI typography. No title panel, footer panel, plaque, banner, background, scenery, characters, lettering, numbers, runes, logos, or symbols resembling text. Preserve generous negative space and a quiet premium foil-print finish."
+    }
+  ]
+}

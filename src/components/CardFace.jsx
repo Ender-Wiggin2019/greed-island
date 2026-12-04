@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef } from "react";
-import { Sparkles, Crown, Diamond, Shield, Lock } from "lucide-react";
+import { Diamond, Lock } from "lucide-react";
 import { cardLabels } from "../card-language";
 import { useCardFrame } from "../card-frame";
+import { ILLUSTRATED_CARD_BACK_URL, ILLUSTRATED_FULL_FRAME_URL, normalFrameURL } from "../card-frames";
 import { formatRankLimit, getRarityTier } from "../utils/rarity";
 import { getFoilCanvasSize, renderCardFoilToCanvas } from "../utils/foilShader";
 import useSpringTilt from "../utils/useSpringTilt";
@@ -26,7 +27,7 @@ export function CardBack({ auraTier = null, isAlt = false, hint = "", compact = 
       >
         <img
           className="island-back-print"
-          src="/art/book/card-back.webp"
+          src={ILLUSTRATED_CARD_BACK_URL}
           alt=""
           decoding="async"
           draggable="false"
@@ -201,37 +202,31 @@ export default React.memo(function CardFace({
                 thumbnail={thumbnail}
               />
               <div className="gi-full-vignette" aria-hidden="true" />
-              <div className="gi-full-border" aria-hidden="true" />
+              {frame === "illustrated" ? (
+                <img className="gi-full-border gi-printed-border" src={ILLUSTRATED_FULL_FRAME_URL}
+                  alt="" draggable="false" decoding="async" />
+              ) : <div className="gi-full-border" aria-hidden="true" />}
 
-              {/* Floating Top Glass Cartouche */}
               <header className="gi-full-header">
-                <span className="gi-full-num">№ {card.number}</span>
-                <span className={"gi-rank-pill " + tier.key}>
-                  {tier.id === "mythic" && <Crown size={11} />}
-                  {tier.id === "gm" && <Shield size={11} />}
-                  {rankLimit}
-                </span>
+                <span className="gi-full-num"><small>№</small> {card.number}</span>
+                <span className="gi-full-rank">{rankLimit}</span>
               </header>
 
-              {/* Floating Bottom Glass Nameplate */}
               <footer className="gi-full-footer">
-                <div className="gi-full-badges">
-                  <span className="gi-alt-chip">
-                    <Sparkles size={11} />
-                    {labels.alt}
-                  </span>
-                  <span className="gi-type-chip">{labels[card.type]}</span>
+                <div className="gi-full-imprint">
+                  <span>{labels[card.type]}</span>
+                  <span className="gi-full-edition">{labels.alt}</span>
                 </div>
                 <strong className="gi-full-name">{card.name}</strong>
-                {card.en && card.en !== card.name && (
-                  <i className="gi-full-en" lang="en">
-                    {card.en}
-                  </i>
-                )}
+                <p className="gi-full-effect">{card.description}</p>
               </footer>
             </>
           ) : (
             <div className={"gi-normal-shell" + (frame === "illustrated" ? " island-print" : "")}>
+              {frame === "illustrated" && (
+                <img className="gi-normal-print" src={normalFrameURL(card.type)}
+                  alt="" draggable="false" decoding="async" />
+              )}
               {/* Authentic Greed Island 3-Panel Top Cartouche */}
               <header className="gi-cartouche">
                 <span className="gi-c-num">{card.number}</span>

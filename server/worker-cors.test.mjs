@@ -89,3 +89,45 @@ test("Worker accepts same-origin and allowlisted cross-origin registration", asy
   const denied = await worker.fetch(new Request("https://api.example/api/cards", { headers: { Origin: "https://other.example" } }), env);
   assert.equal(denied.status, 403);
 });
+
+test('Worker keeps static validators private and leaves API responses uncached', async () => {
+  const db = new FakeD1();
+  const env = {
+    DB: db,
+    ASSETS: {
+      fetch: async (request) => new Response(request.method === 'HEAD' ? null : 'static-artwork-fixture', {
+        headers: {
+          'Content-Type': 'image/webp',
+          'Content-Length': String('static-artwork-fixture'.length),
+          ETag: '"asset-v1"',
+          'Last-Modified': 'Wed, 03 Dec 2025 00:00:00 GMT',
+        },
+      }),
+    },
+  };
+
+  const first = await worker.fetch(new Request('https://api.example/art/fixture.webp'), env);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'private, max-age=3600, must-revalidate');
+  assert.equal(first.headers.get('etag'), '"asset-v1"');
+  assert.equal(first.headers.get('content-length'), String('static-artwork-fixture'.length));
+
+  const revalidated = await worker.fetch(new Request('https://api.example/art/fixture.webp', { headers: { 'If-None-Match': 'W/"asset-v1"' } }), env);
+  assert.equal(revalidated.status, 304);
+  assert.equal(await revalidated.text(), '');
+  assert.equal(revalidated.headers.get('content-length'), null);
+
+  const head = await worker.fetch(new Request('https://api.example/art/fixture.webp', { method: 'HEAD' }), env);
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-length'), String('static-artwork-fixture'.length));
+  assert.equal(await head.text(), '');
+
+  const method = await worker.fetch(new Request('https://api.example/art/fixture.webp', { method: 'POST' }), env);
+  assert.equal(method.status, 405);
+  assert.equal(method.headers.get('allow'), 'GET, HEAD');
+
+  const api = await worker.fetch(new Request('https://api.example/api/health'), env);
+  assert.equal(api.status, 200);
+  assert.equal(api.headers.get('cache-control'), 'no-store');
+  assert.equal(api.headers.get('etag'), null);
+});

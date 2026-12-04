@@ -49,16 +49,19 @@ function fakeImageFactory({ delays = {}, failures = new Set() } = {}) {
 }
 
 test("opening asset URLs dedupe repeated draws but keep both variants", () => {
-  const urls = getOpeningAssetUrls(opening);
+  const urls = getOpeningAssetUrls(opening, { frame: "ui" });
   assert.equal(urls.filter((url) => url.endsWith("spell-1-normal.webp")).length, 1);
   assert.equal(urls.filter((url) => url.endsWith("spell-1-full.webp")).length, 1);
+  assert.ok(urls.includes("/art/island-display/spell-1-normal.webp"));
+  assert.ok(!urls.includes("/art/island/spell-1-normal.webp"));
   assert.ok(urls.includes("/art/brand/island-mark-180.png"));
   assert.ok(!urls.includes("/art/book/card-back.webp"));
 
   const illustrated = getOpeningAssetUrls(opening, { frame: "illustrated" });
   assert.ok(illustrated.includes("/art/book/card-back.webp"));
   assert.ok(illustrated.includes("/art/templates/spell.webp"));
-  assert.ok(illustrated.includes("/art/templates/full.webp"));
+  assert.ok(illustrated.includes("/art/templates/full-v2.webp"));
+  assert.ok(!illustrated.includes("/art/templates/full.webp"));
   assert.ok(!illustrated.includes("/art/brand/island-mark-180.png"));
 });
 
@@ -136,7 +139,8 @@ test("failed decode reports retryable URLs and a second attempt can succeed", as
     imageFactory: fake.factory,
   });
   assert.deepEqual(retry.urls, urls);
-  assert.equal(fake.images.length, urls.length);
+  assert.deepEqual(fake.images.map(image => image.src), [failedUrl]);
+  assert.equal(retry.images.length, urls.length);
   releaseOpeningAssetRefs(opening);
 });
 

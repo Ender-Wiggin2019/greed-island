@@ -193,6 +193,48 @@ test('server-time coins, secure cookie flags, and static client fallback', async
   assert.equal(route.response.status, 200);
 });
 
+test('static assets use private validators for GET/HEAD without caching API responses', async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'greed-island-cache-'));
+  const dist = path.join(root, 'client');
+  mkdirSync(path.join(dist, 'art'), { recursive: true });
+  writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>Greed Island</title>');
+  const asset = Buffer.from('static-artwork-fixture');
+  writeFileSync(path.join(dist, 'art', 'fixture.webp'), asset);
+  const client = await makeClient({ distDir: dist });
+  t.after(async () => { await client.close(); rmSync(root, { recursive: true, force: true }); });
+
+  const first = await client.request('/art/fixture.webp');
+  assert.equal(first.response.status, 200);
+  assert.equal(first.response.headers.get('cache-control'), 'private, max-age=3600, must-revalidate');
+  assert.match(first.response.headers.get('etag'), /^W\//u);
+  assert.equal(first.response.headers.get('content-length'), String(asset.byteLength));
+  assert.ok(first.response.headers.get('last-modified'));
+
+  const page = await client.request('/');
+  assert.equal(page.response.headers.get('cache-control'), 'private, max-age=60, must-revalidate');
+
+  const etag = first.response.headers.get('etag');
+  const revalidated = await client.request('/art/fixture.webp', { headers: { 'If-None-Match': etag } });
+  assert.equal(revalidated.response.status, 304);
+  assert.equal(revalidated.body, null);
+  assert.equal(revalidated.response.headers.get('content-length'), null);
+
+  const head = await client.request('/art/fixture.webp', { method: 'HEAD' });
+  assert.equal(head.response.status, 200);
+  assert.equal(head.body, null);
+  assert.equal(head.response.headers.get('content-length'), String(asset.byteLength));
+
+  const since = await client.request('/art/fixture.webp', {
+    headers: { 'If-Modified-Since': first.response.headers.get('last-modified') },
+  });
+  assert.equal(since.response.status, 304);
+
+  const api = await client.request('/api/health');
+  assert.equal(api.response.status, 200);
+  assert.equal(api.response.headers.get('cache-control'), 'no-store');
+  assert.equal(api.response.headers.get('etag'), null);
+});
+
 
 test('expired guest saves are reclaimed while registered saves remain', async (t) => {
   let timestamp = 100_000;

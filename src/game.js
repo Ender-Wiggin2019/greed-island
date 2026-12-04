@@ -47,11 +47,33 @@ export const artURL = (id, variant) =>
   (variant === "alt" ? "full" : "normal") +
   ".webp";
 
+// The source masters above stay in the repository for exports and future
+// re-encodes. UI cards should use the bounded 704 px display derivative so a
+// mobile opening or a detail view never downloads a 2K/3K master by default.
+export const displayURL = (id, variant) =>
+  "/art/island-display/" +
+  encodeURIComponent(id) +
+  "-" +
+  (variant === "alt" ? "full" : "normal") +
+  ".webp";
+
 export const thumbURL = (id, variant) =>
   "/art/island-thumbs/" +
   encodeURIComponent(id) +
   "-" +
   (variant === "alt" ? "full" : "normal") +
   ".webp";
+
+/**
+ * Resolve one of the explicit card image resources used by the UI.
+ * Keeping this mapping in one place is important: opening preloads and the
+ * mounted CardImage must address the exact same URL for the browser cache to
+ * satisfy the first reveal without a second request.
+ */
+export const cardArtURL = (id, variant, size = "display") => {
+  if (size === "thumb") return thumbURL(id, variant);
+  if (size === "source") return artURL(id, variant);
+  return displayURL(id, variant);
+};
 
 export { api, requestKey, getGameMode, getConfig };

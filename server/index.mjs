@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cardsFromJson, createRuntime, DEFAULTS } from './shared.mjs';
 import { NodeDatabase } from './node-db.mjs';
+import { staticCacheControl, staticNotModified } from './static-cache.mjs';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,26 +43,54 @@ function safeDistPath(distDir, pathname) {
   return target;
 }
 
+function staticEntityTag(stat) {
+  // A weak validator is intentional: the file metadata is a representation
+  // fingerprint, not a cryptographic claim about its bytes.
+  const modified = Number.isFinite(stat.mtimeMs) ? Math.floor(stat.mtimeMs * 1000) : 0;
+  return `W/"${stat.size.toString(16)}-${modified.toString(16)}"`;
+}
+
 async function createStaticResponse(distDir, request) {
   const url = new URL(request.url);
-  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+  const method = request.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
   let target = safeDistPath(distDir, url.pathname);
   if (!target) return new Response('Forbidden', { status: 403 });
-  let data;
+  let metadata;
   try {
-    data = await fs.readFile(target);
+    metadata = await fs.stat(target);
   } catch (error) {
     // Client-side routes fall back to the built index document, while missing
     // assets remain a normal 404.
     if (error?.code === 'ENOENT' && !path.extname(target)) {
       target = path.join(path.resolve(distDir), 'index.html');
-      try { data = await fs.readFile(target); } catch { return new Response('Not found', { status: 404 }); }
+      try { metadata = await fs.stat(target); } catch { return new Response('Not found', { status: 404 }); }
     } else {
       return new Response(error?.code === 'EACCES' ? 'Forbidden' : 'Not found', { status: error?.code === 'EACCES' ? 403 : 404 });
     }
   }
-  const headers = new Headers({ 'Content-Type': contentType(target), 'X-Content-Type-Options': 'nosniff' });
-  return new Response(request.method === 'HEAD' ? null : data, { status: 200, headers });
+  if (!metadata.isFile()) return new Response('Not found', { status: 404 });
+  const etag = staticEntityTag(metadata);
+  const headers = new Headers({
+    'Cache-Control': staticCacheControl(url.pathname, contentType(target)),
+    'Content-Length': String(metadata.size),
+    'Content-Type': contentType(target),
+    ETag: etag,
+    'Last-Modified': new Date(metadata.mtimeMs).toUTCString(),
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (staticNotModified(request, { etag, lastModifiedMs: metadata.mtimeMs })) {
+    headers.delete('Content-Length');
+    return new Response(null, { status: 304, headers });
+  }
+  if (method === 'HEAD') return new Response(null, { status: 200, headers });
+  let data;
+  try {
+    data = await fs.readFile(target);
+  } catch (error) {
+    return new Response(error?.code === 'EACCES' ? 'Forbidden' : 'Not found', { status: error?.code === 'EACCES' ? 403 : 404 });
+  }
+  return new Response(data, { status: 200, headers });
 }
 
 async function readBody(request, limit) {
@@ -98,7 +127,8 @@ async function writeResponse(nodeResponse, response, method) {
   }
   const bytes = await response.arrayBuffer();
   nodeResponse.writeHead(response.status, headers);
-  nodeResponse.end(method === 'HEAD' ? undefined : Buffer.from(bytes));
+  const noBody = method === 'HEAD' || response.status === 204 || response.status === 304 || (response.status >= 100 && response.status < 200);
+  nodeResponse.end(noBody ? undefined : Buffer.from(bytes));
 }
 
 export function createApp(options = {}) {

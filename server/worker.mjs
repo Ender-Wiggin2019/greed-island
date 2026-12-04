@@ -1,5 +1,6 @@
 import { D1Database } from './d1-db.mjs';
 import { createRuntime } from './shared.mjs';
+import { staticCacheControl, staticNotModified } from './static-cache.mjs';
 import catalog from '../data/cards.json' with { type: 'json' };
 
 function positiveInt(value, fallback) {
@@ -22,6 +23,33 @@ function runtimeConfig(env) {
   };
 }
 
+async function createStaticResponse(env, request) {
+  const method = request.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
+  if (!env.ASSETS) return new Response('Not found', { status: 404 });
+
+  const upstream = await env.ASSETS.fetch(request);
+  const headers = new Headers(upstream.headers);
+  if ((upstream.status >= 200 && upstream.status < 300) || upstream.status === 304) {
+    headers.set('Cache-Control', staticCacheControl(new URL(request.url).pathname, headers.get('Content-Type')));
+  }
+  if (upstream.status >= 200 && upstream.status < 300) {
+    if (staticNotModified(request, {
+      etag: headers.get('ETag'),
+      lastModifiedMs: Date.parse(headers.get('Last-Modified') ?? ''),
+    })) {
+      headers.delete('Content-Length');
+      return new Response(null, { status: 304, headers });
+    }
+  }
+  const noBody = method === 'HEAD' || upstream.status === 204 || upstream.status === 304 || (upstream.status >= 100 && upstream.status < 200);
+  return new Response(noBody ? null : upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request, env) {
     if (!env?.DB) return new Response('D1 binding env.DB is required', { status: 500 });
@@ -34,7 +62,7 @@ export default {
       corsOrigins: env.CORS_ORIGINS ?? '',
       adminUsernames: env.ADMIN_USERNAMES ?? 'Ender',
       getCards: () => catalog,
-      staticResponse: (assetRequest) => env.ASSETS ? env.ASSETS.fetch(assetRequest) : new Response('Not found', { status: 404 }),
+      staticResponse: (assetRequest) => createStaticResponse(env, assetRequest),
     });
     return runtime(request);
   },

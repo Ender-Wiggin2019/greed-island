@@ -1,12 +1,17 @@
-import { artURL } from "../game.js";
+import { cardArtURL } from "../game.js";
+import { ILLUSTRATED_CARD_BACK_URL, ILLUSTRATED_FULL_FRAME_URL, normalFrameURL } from "../card-frames.js";
 
 export const UI_CARD_BACK_URL = "/art/brand/island-mark-180.png";
-export const ILLUSTRATED_CARD_BACK_URL = "/art/book/card-back.webp";
-const CARD_TEMPLATE_TYPES = new Set(["slot", "spell", "item", "gm"]);
 
 const CARD_ART_ERROR = "OPENING_ASSET_PRELOAD_FAILED";
 const CARD_ART_ABORTED = "OPENING_ASSET_PRELOAD_ABORTED";
 const warmImageRefs = new Map();
+const MAX_WARM_OPENINGS = 2;
+const MAX_WARM_IMAGES_PER_OPENING = 16;
+
+function normalizeFetchPriority(priority) {
+  return priority === "high" || priority === "low" ? priority : "auto";
+}
 
 export class OpeningAssetPreloadError extends Error {
   constructor(message, { failedUrls = [], cause = null, code = CARD_ART_ERROR } = {}) {
@@ -55,11 +60,34 @@ export function releaseOpeningAssetRefs(openingOrKey) {
   warmImageRefs.delete(key);
 }
 
+/** True when an opening has decoded this exact URL and retained it for reveal. */
+export function isOpeningAssetWarm(url) {
+  if (!url) return false;
+  for (const refs of warmImageRefs.values()) {
+    if (refs.has(url)) return true;
+  }
+  return false;
+}
+
+function rememberWarmRefs(openingKey, refs) {
+  // Keep only the small, purchase-scoped set that the reveal can still mount.
+  // This is deliberately bounded even if a caller forgets to release a stale
+  // opening after navigation or a failed retry.
+  while (refs.size > MAX_WARM_IMAGES_PER_OPENING) {
+    refs.delete(refs.keys().next().value);
+  }
+  warmImageRefs.delete(openingKey);
+  warmImageRefs.set(openingKey, refs);
+  while (warmImageRefs.size > MAX_WARM_OPENINGS) {
+    warmImageRefs.delete(warmImageRefs.keys().next().value);
+  }
+}
+
 /**
  * Build the exact image URLs that the opening stage can render.
  * Draws are de-duplicated by URL (repeated cards still remain in opening.cards).
  */
-export function getOpeningAssetUrls(opening, { frame = "ui" } = {}) {
+export function getOpeningAssetUrls(opening, { frame = "illustrated" } = {}) {
   const illustrated = frame === "illustrated";
   const urls = new Set([
     illustrated ? ILLUSTRATED_CARD_BACK_URL : UI_CARD_BACK_URL,
@@ -67,13 +95,14 @@ export function getOpeningAssetUrls(opening, { frame = "ui" } = {}) {
 
   for (const draw of Array.isArray(opening?.cards) ? opening.cards : []) {
     if (draw?.id == null || String(draw.id) === "") continue;
-    urls.add(artURL(String(draw.id), draw.variant === "alt" ? "alt" : "normal"));
+    // CardImage uses the same display URL for opening/detail cards. Keeping
+    // this explicit avoids preloading a master that the reveal never mounts.
+    urls.add(cardArtURL(String(draw.id), draw.variant === "alt" ? "alt" : "normal", "display"));
     if (illustrated) {
       if (draw.variant === "alt") {
-        urls.add("/art/templates/full.webp");
+        urls.add(ILLUSTRATED_FULL_FRAME_URL);
       } else {
-        const type = CARD_TEMPLATE_TYPES.has(draw.type) ? draw.type : "item";
-        urls.add(`/art/templates/${type}.webp`);
+        urls.add(normalFrameURL(draw.type));
       }
     }
   }
@@ -88,6 +117,7 @@ export function getOpeningAssetUrls(opening, { frame = "ui" } = {}) {
 export function decodeOpeningImage(url, {
   imageFactory = defaultImageFactory,
   signal,
+  priority = "high",
 } = {}) {
   assertNotAborted(signal);
 
@@ -100,7 +130,7 @@ export function decodeOpeningImage(url, {
 
   image.decoding = "async";
   image.loading = "eager";
-  if ("fetchPriority" in image) image.fetchPriority = "high";
+  if ("fetchPriority" in image) image.fetchPriority = normalizeFetchPriority(priority);
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -173,7 +203,7 @@ export function decodeOpeningImage(url, {
  * all failed URLs so the UI can explain and retry the same purchase safely.
  */
 export async function preloadOpeningAssets(opening, options = {}) {
-  const { frame = "ui", signal, imageFactory, onProgress } = options;
+  const { frame = "illustrated", signal, imageFactory, onProgress } = options;
   const urls = getOpeningAssetUrls(opening, { frame });
   const openingKey = getOpeningAssetKey(opening);
   assertNotAborted(signal);
@@ -187,18 +217,17 @@ export async function preloadOpeningAssets(opening, options = {}) {
     }
   };
 
-  const settled = await Promise.allSettled(
-    urls.map((url) => decodeOpeningImage(url, { imageFactory, signal }).then(
-      (image) => {
-        report(url, "ready");
-        return image;
-      },
-      (error) => {
-        report(url, "error");
-        throw error;
-      },
-    )),
-  );
+  const retained = warmImageRefs.get(openingKey);
+  const settled = await Promise.allSettled(urls.map(async (url) => {
+    try {
+      const image = retained?.get(url) ?? await decodeOpeningImage(url, { imageFactory, signal });
+      report(url, "ready");
+      return image;
+    } catch (error) {
+      report(url, "error");
+      throw error;
+    }
+  }));
   // A close or newer purchase may abort while the final decode settles. Do
   // not repopulate the warm-reference cache for that stale run.
   assertNotAborted(signal);
@@ -206,11 +235,11 @@ export async function preloadOpeningAssets(opening, options = {}) {
     .map((entry, index) => ({ entry, url: urls[index] }))
     .filter(({ entry }) => entry.status === "rejected");
 
-  const warmRefs = warmImageRefs.get(openingKey) || new Map();
+  const warmRefs = new Map();
   settled.forEach((entry, index) => {
     if (entry.status === "fulfilled") warmRefs.set(urls[index], entry.value);
   });
-  warmImageRefs.set(openingKey, warmRefs);
+  rememberWarmRefs(openingKey, warmRefs);
 
   if (failed.length) {
     const aborted = failed.find(({ entry }) => entry.reason?.code === CARD_ART_ABORTED);

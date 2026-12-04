@@ -94,10 +94,24 @@
   ],
   "export": {
     "format": "WebP",
-    "quality": 90,
-    "alphaQuality": 100,
+    "encoder": "cwebp",
+    "method": 6,
+    "sharpYuv": true,
+    "qualityBySize": {
+      "128": { "relic": 40, "adventure": 40, "rare": 40, "spell": 28 },
+      "384": 50,
+      "640": 50,
+      "1024": 70,
+      "fallback": 70
+    },
+    "alphaQuality": 40,
     "sizes": [128, 384, 640, 1024],
-    "defaultFiles": "Each id.webp is 1024 × 1536; each responsive file keeps the 2:3 ratio and alpha channel.",
-    "visualCheck": "Inspected original PNGs and 128 px previews: all four show the same upright sealed-pouch silhouette, transparent outer corners, centered front artwork, crisp serrated tear seals, and distinct motifs."
+    "defaultFiles": "Each id.webp fallback and id-1024.webp are the same 1024 × 1536 WebP derivative; each responsive file keeps the 2:3 ratio and alpha channel.",
+    "sourceBackups": {
+      "directory": "../美术原稿/shop-v3/",
+      "files": ["relic.png", "adventure.png", "rare.png", "spell.png"],
+      "role": "Native PNG originals and visual masters; public WebP files are lossy derivatives."
+    },
+    "visualCheck": "Compared the WebP variants with the native PNG masters: all four retain the upright sealed-pouch silhouette, transparent outer corners, centered front artwork, crisp serrated tear seals, distinct motifs, and 2:3 dimensions."
   }
 }

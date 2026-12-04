@@ -28,6 +28,7 @@ import Auth from "./components/Auth";
 import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import { Catalog, CardDetail } from "./components/Collection";
+import { preloadBookArt } from "./components/BookCover";
 import { AmbientField } from "./components/AmbientField";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
@@ -76,6 +77,8 @@ const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
   return validPages.has(hash) ? hash : "shop";
 };
+
+if (parsePage() === "book") preloadBookArt();
 
 const stamp = (n) => (typeof n === "string" ? Date.parse(n) : Number(n));
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
@@ -558,9 +561,9 @@ function Game() {
     }
   }, [init, opening, packs, session?.user?.id, startOpeningPreload]);
 
-  // First-time players enter directly into the free A-22 Toraemon starter opening!
+  // Offer the starter on the shop landing screen; deep links open their requested page.
   useEffect(() => {
-    if (init !== "ready" || !session?.user?.id || opening || page === "admin") return;
+    if (init !== "ready" || !session?.user?.id || opening || page !== "shop") return;
     if (session.starterClaimed) return;
     if (starterTriggeredRef.current[session.user.id]) return;
     starterTriggeredRef.current[session.user.id] = true;
@@ -615,6 +618,9 @@ function Game() {
                   key={id}
                   href={"#" + id}
                   aria-current={page === id ? "page" : undefined}
+                  onPointerEnter={id === "book" ? preloadBookArt : undefined}
+                  onFocus={id === "book" ? preloadBookArt : undefined}
+                  onPointerDown={id === "book" ? preloadBookArt : undefined}
                   onClick={() => playClick()}
                 >
                   {art ? <img className="island-ui-icon" width="22" height="22" src={"/art/icons/" + art + ".webp"} alt="" /> : <Icon size={15} />}
@@ -741,7 +747,8 @@ function Game() {
                   </div>
                   <h1 id="shop-heading">魔法商店</h1>
                   {init === "ready" && (
-                    <a className="hero-book-link" href="#book" onClick={() => playClick()}>
+                    <a className="hero-book-link" href="#book" onClick={() => playClick()}
+                      onPointerEnter={preloadBookArt} onFocus={preloadBookArt} onPointerDown={preloadBookArt}>
                       <BookOpen size={15} /> 集卡书 · {ownedTypes} / {collectibleCount} <ChevronRight size={14} />
                     </a>
                   )}
@@ -773,7 +780,7 @@ function Game() {
             </>
           )}
 
-          {init === "loading" && (
+          {init === "loading" && page !== "book" && (
             <div role="status" className="loading">
               正在点亮玛莎多拉魔法灯火…
             </div>
@@ -805,7 +812,7 @@ function Game() {
             />
           )}
 
-          {init === "ready" && page === "book" && (
+          {init !== "error" && page === "book" && (
             <section className="inner-page book-page">
               <div className="book-hero-header">
                 <div>
@@ -821,7 +828,7 @@ function Game() {
                       <BookMarked size={14} /> 图鉴发掘
                     </span>
                     <strong>
-                      {ownedTypes} <small>/ {collectibleCount}</small>
+                      {init === "ready" ? ownedTypes : "—"} <small>/ {init === "ready" ? collectibleCount : "—"}</small>
                     </strong>
                     <div className="bsp-bar">
                       <i style={{ width: `${bookPct}%` }} />
@@ -833,13 +840,13 @@ function Game() {
                       <Sparkles size={14} /> 全幅异画
                     </span>
                     <strong>
-                      {ownedAltTypes} <small>/ {collectibleCount}</small>
+                      {init === "ready" ? ownedAltTypes : "—"} <small>/ {init === "ready" ? collectibleCount : "—"}</small>
                     </strong>
                   </div>
                 </div>
               </div>
 
-              <Catalog cards={cards} owned={owned} pocket={livePocket} onDetail={showDetail} />
+              <Catalog ready={init === "ready"} cards={cards} owned={owned} pocket={livePocket} onDetail={showDetail} />
             </section>
           )}
 

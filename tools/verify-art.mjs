@@ -5,11 +5,18 @@ const cards = JSON.parse(await readFile(new URL("data/cards.json", root)));
 const locales = JSON.parse(await readFile(new URL("data/card-locales.json", root)));
 const originals = new URL("public/art/island/", root);
 const thumbnails = new URL("public/art/island-thumbs/", root);
+const displays = new URL("public/art/island-display/", root);
+const templates = new URL("public/art/templates/", root);
 const sourceFiles = new Set(await readdir(originals));
 const previewFiles = new Set(await readdir(thumbnails));
+const displayFiles = new Set(await readdir(displays));
 const missing = [],
   problems = [],
   fingerprints = new Map();
+
+if (!(await readFile(new URL("full-v2.webp", templates)).catch(() => null))) {
+  problems.push("missing illustrated full frame full-v2.webp");
+}
 
 function dimensions(data) {
   if (
@@ -65,6 +72,13 @@ for (const card of cards) {
       if (!preview || preview[0] !== 352 || Math.abs(preview[1] - 352 / ratio) > 1)
         problems.push(file + " invalid thumbnail size " + preview);
     }
+    if (!displayFiles.has(file)) {
+      problems.push(file + " missing display derivative");
+    } else {
+      const display = dimensions(await readFile(new URL(file, displays)));
+      if (!display || display[0] !== 704 || Math.abs(display[1] - 704 / ratio) > 1.5)
+        problems.push(file + " invalid display size " + display);
+    }
   }
 }
 const ids = new Set(cards.map((c) => c.id));
@@ -80,6 +94,7 @@ const report = {
   expected: cards.length * 2,
   art: cards.length * 2 - missing.length,
   thumbnails: previewFiles.size,
+  displays: displayFiles.size,
   localizedCards: Object.keys(locales).length,
   missing,
   problems,
@@ -88,6 +103,7 @@ console.log(JSON.stringify(report, null, 2));
 if (
   missing.length ||
   problems.length ||
+  displayFiles.size !== cards.length * 2 ||
   ids.size !== cards.length ||
   Object.keys(locales).length !== cards.length ||
   counts.slot !== 100 ||

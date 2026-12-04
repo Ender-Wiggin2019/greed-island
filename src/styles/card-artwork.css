@@ -1,12 +1,15 @@
 /* Each master follows the three-cell header, central illustration and effect
    panel on the original printed card. Text and foil stay independently live. */
-.gi-card-root.type-slot { --edition-frame: url("/art/templates/slot.webp"); --art-inset: 5.65%; --art-width: 88.7%; }
-.gi-card-root.type-spell { --edition-frame: url("/art/templates/spell.webp"); --art-inset: 4.36%; --art-width: 91.38%; }
-.gi-card-root.type-item { --edition-frame: url("/art/templates/item.webp"); --art-inset: 5.50%; --art-width: 89.0%; }
-.gi-card-root.type-gm { --edition-frame: url("/art/templates/gm.webp"); --art-inset: 4.49%; --art-width: 91.03%; }
+.gi-card-root.type-slot { --art-inset: 5.65%; --art-width: 88.7%; }
+.gi-card-root.type-spell { --art-inset: 4.36%; --art-width: 91.38%; }
+.gi-card-root.type-item { --art-inset: 5.50%; --art-width: 89.0%; }
+.gi-card-root.type-gm { --art-inset: 4.49%; --art-width: 91.03%; }
 .gi-card-root.variant-normal .gi-normal-shell.island-print {
-  background: var(--edition-frame) center / 100% 100% no-repeat;
+  background: #252332;
   border: 0; padding: 0; display: block;
+}
+.gi-normal-print {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
 }
 .island-print .gi-cartouche {
   position: absolute; inset: 3.35% 3.6% auto; height: 8.15%; padding: 0;
@@ -43,13 +46,10 @@
   color: #231e2c; font-size: var(--effect-size); line-height: 1.3; text-align: start;
 }
 .gi-card-root[data-frame="illustrated"].variant-full .gi-full-border {
-  inset: 0; border: 0; background: url("/art/templates/full.webp") center / 100% 100% no-repeat;
+  display: block; inset: 0; width: 100%; height: 100%; border: 0; background: transparent;
   box-shadow: none; mask: none; opacity: 1;
 }
-.gi-card-root[data-frame="illustrated"].variant-full .gi-full-footer { inset-inline: 6.5%; bottom: 6%; }
-.island-full-effect {
-  margin: 1.3cqi 0 0; color: #fff9e9; text-shadow: 0 1px 2px #161526;
-  font-size: min(var(--effect-size), 3.65cqi); line-height: 1.28; overflow-wrap: anywhere;
-}
+.gi-card-root[data-frame="illustrated"].variant-full .gi-static-rim { display: none; }
+.gi-card-root[data-frame="illustrated"] .gi-full-header { inset-inline-start: 18%; }
 .gi-card-back .island-back-print { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .gi-card-back .island-back-hint { position: absolute; z-index: 3; bottom: 4.5%; left: 50%; transform: translateX(-50%); padding: .3em .7em; border-radius: 99px; background: #1e203bdc; color: white; white-space: nowrap; }

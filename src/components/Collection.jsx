@@ -19,7 +19,8 @@ import BookCover from "./BookCover";
 import CardLanguagePicker from "./CardLanguagePicker";
 import { ToraemonPocketCardPanel } from "./ToraemonPocket";
 import { STARTER_CARD_ID } from "../game-rules";
-import { typeName } from "../game";
+import { displayURL, thumbURL, typeName } from "../game";
+import { warmCardPreview } from "../utils/card-previews";
 import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity";
 import { playCardFlip, playClick, playHoverTick, playPageTurn } from "../utils/sound";
 
@@ -28,6 +29,10 @@ import { playCardFlip, playClick, playHoverTick, playPageTurn } from "../utils/s
    - Enforces discovery fog-of-war: unowned Full-Art or Normal cannot be spoiled!
    - Spell cards feature a dedicated "Future Casting · Coming Soon" arcane action!
    ========================================================================== */
+
+function warmDetail(card, variant) {
+  void warmCardPreview(displayURL(card.id, variant)).catch(() => {});
+}
 
 export function CardDetail({
   card,
@@ -186,6 +191,9 @@ export function CardDetail({
           <button
             type="button"
             aria-pressed={variant === "normal"}
+            onFocus={() => warmDetail(card, "normal")}
+            onPointerEnter={() => canViewNormal && warmDetail(card, "normal")}
+            onPointerDown={() => canViewNormal && warmDetail(card, "normal")}
             disabled={!canViewNormal}
             title={canViewNormal ? "查看通常版" : "尚未获得通常版"}
             onClick={() => {
@@ -207,6 +215,9 @@ export function CardDetail({
           <button
             type="button"
             aria-pressed={variant === "alt"}
+            onFocus={() => warmDetail(card, "alt")}
+            onPointerEnter={() => canViewAlt && warmDetail(card, "alt")}
+            onPointerDown={() => canViewAlt && warmDetail(card, "alt")}
             disabled={!canViewAlt}
             title={canViewAlt ? "查看全幅异画版" : "开启卡包获得全幅异画后解锁鉴赏"}
             onClick={() => {
@@ -346,6 +357,8 @@ function PageGrid({
               ]
                 .filter(Boolean)
                 .join(" ")}
+              onPointerDown={() => !isStaticLeaf && warmDetail(entry.card, entry.variant)}
+              onFocus={() => !isStaticLeaf && warmDetail(entry.card, entry.variant)}
               onMouseEnter={() => {
                 if (!isStaticLeaf) {
                   onHoverKey?.(entry.key);
@@ -412,6 +425,7 @@ function PageGrid({
 }
 
 export function Catalog({
+  ready = true,
   cards,
   owned,
   initialType = "all",
@@ -642,22 +656,22 @@ export function Catalog({
     return () => window.removeEventListener("keydown", onKey);
   }, [bookOpen, pool, safeSpread, turnSpread, viewMode]);
 
-  // Quietly preload next spread thumbnails when idle for zero page-turn hitching
   useEffect(() => {
-    if (pool || !bookOpen || viewMode !== "book") return;
-    const nextBase = (safeSpread + 1) * SLOTS_PER_SPREAD;
-    const nextEntries = entries.slice(nextBase, nextBase + SLOTS_PER_SPREAD);
-    const urls = nextEntries
-      .filter((e) => e.discovered)
-      .map(
-        (e) =>
-          `/art/island-thumbs/${encodeURIComponent(e.card.id)}-${e.variant === "alt" ? "full" : "normal"}.webp`,
-      );
+    if (!hoveredKey || navigator.connection?.saveData) return;
+    const entry = entries.find((candidate) => candidate.key === hoveredKey && candidate.discovered);
+    if (!entry) return;
+    const timer = setTimeout(() => warmDetail(entry.card, entry.variant), 110);
+    return () => clearTimeout(timer);
+  }, [entries, hoveredKey]);
+
+  // Warm the first leaf while the cover is visible, then stay one spread ahead.
+  useEffect(() => {
+    if (pool || viewMode !== "book" || navigator.connection?.saveData) return;
+    const nextBase = bookOpen ? (safeSpread + 1) * SLOTS_PER_SPREAD : 0;
+    const leaf = entries.slice(nextBase, nextBase + SLOTS_PER_SPREAD);
     const timer = setTimeout(() => {
-      for (const src of urls) {
-        const img = new Image();
-        img.decoding = "async";
-        img.src = src;
+      for (const entry of leaf) {
+        if (entry.discovered) void warmCardPreview(thumbURL(entry.card.id, entry.variant)).catch(() => {});
       }
     }, 180);
     return () => clearTimeout(timer);
@@ -687,6 +701,7 @@ export function Catalog({
     return (
       <div className="gi-book-shell gi-book-closed">
         <BookCover
+          ready={ready}
           collected={collectedCount}
           total={collectible.length}
           alt={altCount}
@@ -1108,6 +1123,8 @@ export function Catalog({
                       "gallery-card-btn is-owned" +
                       (entry.variant === "alt" ? " has-alt" : "")
                     }
+                    onPointerDown={() => warmDetail(entry.card, entry.variant)}
+                    onFocus={() => warmDetail(entry.card, entry.variant)}
                     onMouseEnter={() => setHoveredKey(entry.key)}
                     onMouseLeave={() => {
                       if (hoveredKey === entry.key) setHoveredKey(null);

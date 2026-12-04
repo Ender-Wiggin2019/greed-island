@@ -1,22 +1,22 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 export const frameOptions = [
-  { id: "ui", label: "UI 边框" },
   { id: "illustrated", label: "插画边框" },
+  { id: "ui", label: "UI 边框" },
 ];
 
 const key = "greed-island:card-frame";
-const FrameContext = createContext({ frame: "ui" });
+const FrameContext = createContext({ frame: "illustrated" });
 
 function parseFrame(value) {
-  return value === "illustrated" ? "illustrated" : "ui";
+  return value === "ui" ? "ui" : "illustrated";
 }
 
 function readFrame() {
   try {
     return parseFrame(window.localStorage.getItem(key));
   } catch {
-    return "ui";
+    return "illustrated";
   }
 }
 
