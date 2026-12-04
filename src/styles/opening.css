@@ -198,6 +198,39 @@
     rotateY(var(--rotate-y));
 }
 
+/* Continuous escalating energy shake while pack opens & finishes decoding cards! */
+.pack-stage.is-pack-charging .packet-3d {
+  animation: giPackChargingShake 0.24s ease-in-out infinite;
+}
+
+.pack-stage.is-pack-charging .pack-backdrop-aura {
+  opacity: 0.72;
+  animation: giPackAuraPulse 0.65s ease-in-out infinite;
+}
+
+.pack-stage.is-pack-charging .tear-slit-glow {
+  opacity: 1 !important;
+  animation: giPackSlitPulse 0.42s ease-in-out infinite;
+}
+
+@keyframes giPackChargingShake {
+  0% { transform: translate3d(-4px, -3px, 0) scale(1.045) rotate(-2.2deg); }
+  25% { transform: translate3d(5px, -6px, 0) scale(1.065) rotate(2.4deg); }
+  50% { transform: translate3d(-5px, -2px, 0) scale(1.055) rotate(-2.5deg); }
+  75% { transform: translate3d(4px, -5px, 0) scale(1.07) rotate(2.0deg); }
+  100% { transform: translate3d(-4px, -3px, 0) scale(1.045) rotate(-2.2deg); }
+}
+
+@keyframes giPackAuraPulse {
+  0%, 100% { transform: scale(0.96); opacity: 0.56; }
+  50% { transform: scale(1.16); opacity: 0.92; }
+}
+
+@keyframes giPackSlitPulse {
+  0%, 100% { filter: brightness(1.15); transform: scaleY(0.95); }
+  50% { filter: brightness(1.75); transform: scaleY(1.45); }
+}
+
 /* Tension micro-shake as user rips the foil! */
 .pack-stage.is-tearing .packet-3d {
   animation: giPackTension 0.11s linear infinite;
@@ -2009,8 +2042,40 @@
 .dock-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-left: auto;
+}
+
+.dock-share-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dock-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dock-share-btn.is-copied {
+  border-color: #79e5b8;
+  color: #a8ffda;
+  background: rgba(24, 62, 46, 0.88);
+}
+
+.swc-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
 }
 
 .dock-cta {
@@ -2191,6 +2256,26 @@
     width: 100%;
     margin-left: 0;
     justify-content: stretch;
+    gap: 8px;
+  }
+
+  .dock-share-group {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dock-share-btn {
+    min-height: 38px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .swc-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .dock-actions > button {

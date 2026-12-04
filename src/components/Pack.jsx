@@ -22,15 +22,16 @@ const PACK_PHASE = { starter: 0.6, spell: 0.2, relic: 2.1, adventure: 4.0, rare:
 export function PackArt({
   id,
   large = false,
+  charging = false,
   torn = false,
   tearProgress = 0,
   tearDir = 1,
   interactive = true,
 }) {
   const { ref, handlers } = useSpringTilt({
-    enabled: interactive && !torn,
+    enabled: interactive && !torn && !charging,
     maxTilt: large ? 16 : 14,
-    idleWobble: !torn && tearProgress === 0,
+    idleWobble: !torn && !charging && tearProgress === 0,
     baseOpacity: large ? 0.52 : 0.36,
     phase: PACK_PHASE[id] ?? 0,
   });
@@ -75,8 +76,9 @@ export function PackArt({
         "shop-art-v3",
         id,
         large ? "large" : "",
+        charging ? "is-pack-charging" : "",
         torn ? "torn" : "",
-        tension > 0.02 ? "is-tearing" : "",
+        tension > 0.02 && !charging ? "is-tearing" : "",
         tearDir < 0 ? "dir-rtl" : "dir-ltr",
       ]
         .filter(Boolean)

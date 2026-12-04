@@ -4,7 +4,7 @@ import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
 import { gameApi, quickValidate } from "./game-api.js";
 import { normalizeServerUrl, setGameMode, getStorageScope } from "./config.js";
-import { drawStarterPack } from "../game-rules.js";
+import { drawStarterPack, PACK_CONFIG, summarizePackOdds } from "../game-rules.js";
 
 test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket claim, collection, and idempotent openings", async () => {
   let clock = 1_000_000;
@@ -307,7 +307,8 @@ test("local migration keeps logout state and long v2 histories intact", async ()
 });
 
 test("local mode shares the ordered pack catalog and rare archive pool", async () => {
-  const randomValues = [0.5, 0.25, 0.5];
+  // Weighted rare pool [022(A 35.5%), rare-ss(SS 7%), rare-s(S 22%), rare-a(A 35.5%)]: 0.38 hits rare-ss
+  const randomValues = [0.5, 0.38, 0.5];
   const api = createLocalGameApi({
     store: createMemorySnapshotStore(),
     random: () => randomValues.shift() ?? 0.5,
@@ -340,6 +341,27 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
   assert.equal(opening.cards[0].type, "slot");
   assert.equal(opening.cards[0].variant, "normal");
   assert.equal(opening.coins, 35);
+});
+
+test("weighted gacha odds keep rarer ranks substantially harder to pull", () => {
+  const sampleCatalog = [
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `ss-${i}`, type: "slot", rank: "SS" })),
+    ...Array.from({ length: 20 }, (_, i) => ({ id: `s-${i}`, type: "slot", rank: "S" })),
+    ...Array.from({ length: 40 }, (_, i) => ({ id: `a-${i}`, type: "slot", rank: "A" })),
+    ...Array.from({ length: 30 }, (_, i) => ({ id: `b-${i}`, type: "slot", rank: "B" })),
+    ...Array.from({ length: 10 }, (_, i) => ({ id: `c-${i}`, type: "spell", rank: "C" })),
+    ...Array.from({ length: 20 }, (_, i) => ({ id: `f-${i}`, type: "spell", rank: "F" })),
+  ];
+  const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
+  const rare = PACK_CONFIG.find((p) => p.id === "rare");
+
+  const advOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, adventure).map((o) => [o.id, o.prob]));
+  assert.ok(advOdds.mythic < 0.03, `expected SS < 3%, got ${advOdds.mythic}`);
+  assert.ok(advOdds.cosmos < 0.08, `expected S < 8%, got ${advOdds.cosmos}`);
+  assert.ok(advOdds.mythic < advOdds.cosmos && advOdds.cosmos < advOdds.holo);
+
+  const rareOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, rare).map((o) => [o.id, o.prob]));
+  assert.ok(rareOdds.mythic < 0.10 && rareOdds.cosmos < 0.30 && rareOdds.holo > 0.60);
 });
 
 test("mode switching requires explicit confirmation and server URLs stay http(s)-only", () => {

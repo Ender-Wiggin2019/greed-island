@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Catalog, CardDetail } from "./Collection";
 import Dialog from "./Dialog";
 import { series } from "../game";
-import { eligibleCards as getPackCards } from "../game-rules";
+import { eligibleCards as getPackCards, summarizePackOdds } from "../game-rules";
 
 export default function PoolDialog({ pack, cards, owned, onClose }) {
   const [selected, select] = useState(null);
@@ -11,6 +11,7 @@ export default function PoolDialog({ pack, cards, owned, onClose }) {
   const returnPosition = useRef({ scroll: 0, focus: null });
 
   const eligibleCards = useMemo(() => getPackCards(cards, pack), [cards, pack]);
+  const packOdds = useMemo(() => summarizePackOdds(cards, pack), [cards, pack]);
 
   const discoveredCount = useMemo(
     () =>
@@ -49,11 +50,21 @@ export default function PoolDialog({ pack, cards, owned, onClose }) {
     >
       <div ref={list} hidden={Boolean(selected)}>
         <p className="pool-info">
-          每包随机抽取 <b>{pack.cardsPerPack}</b> 张，每张全幅异画概率为{" "}
+          每包按稀有度加权抽取 <b>{pack.cardsPerPack}</b> 张，每张全幅异画概率为{" "}
           <b>{Number((pack.altChance * 100).toFixed(2))}%</b>。本卡池共收录{" "}
           <b>{eligibleCards.length}</b> 种卡牌（已发掘{" "}
           <b>{discoveredCount}</b> 种，未发掘卡位保持未知状态）。
         </p>
+        {packOdds.length > 0 && (
+          <div className="pool-odds-strip" aria-label="稀有度爆率分布">
+            {packOdds.map((o) => (
+              <span key={o.id} className={"pool-odd-pill tier-" + o.id}>
+                <b>{o.label}</b>
+                <em>{(o.prob * 100).toFixed(1)}%</em>
+              </span>
+            ))}
+          </div>
+        )}
         <Catalog
           cards={eligibleCards}
           owned={owned}

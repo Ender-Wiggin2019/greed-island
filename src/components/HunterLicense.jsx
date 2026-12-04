@@ -1,8 +1,12 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Download, ShieldCheck } from "lucide-react";
+import ImageShareModal from "./ImageShareModal";
+import { canvasToPngResult } from "../utils/share-export";
 import "../styles/license.css";
 
 const LICENSE_ART = "/art/license/license-blank.webp";
+const CJK_SANS = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif';
+const CJK_SERIF = '"Songti SC", "Noto Serif SC", Georgia, serif';
 
 const STAT_LABELS = {
   packsOpened: "开包次数",
@@ -82,6 +86,7 @@ function normalizeAchievements(achievements) {
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const image = new Image();
+    image.crossOrigin = "anonymous";
     image.onload = () => resolve(image);
     image.onerror = reject;
     image.src = src;
@@ -133,7 +138,7 @@ function drawFittedExportText(ctx, text, x, y, maxWidth, options = {}) {
  * Export helper for integrations that want the blob without triggering a
  * download. The default component uses the same helper and downloads a PNG.
  */
-export async function renderHunterLicensePng({
+export async function renderHunterLicensePngResult({
   playerName = "MASADORA PLAYER",
   licenseNumber = "GI-0000-0000",
   hunterRank = "LICENSED HUNTER",
@@ -144,8 +149,12 @@ export async function renderHunterLicensePng({
 }) {
   const image = await loadImage(LICENSE_ART);
   const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth || 1600;
-  const cardHeight = image.naturalHeight || 1000;
+  const naturalW = image.naturalWidth || 1600;
+  const naturalH = image.naturalHeight || 1000;
+  // Cap canvas width at 1600px so mobile WebKit never hits canvas memory limits!
+  const scale = naturalW > 1600 ? 1600 / naturalW : 1;
+  canvas.width = Math.round(naturalW * scale);
+  const cardHeight = Math.round(naturalH * scale);
   const achievementList = normalizeAchievements(achievements);
   const statList = normalizeStats(stats, progress(collection), progress(alt));
   const ledgerHeight = Math.max(330, 86 + Math.max(achievementList.length, 3) * 42);
@@ -163,24 +172,24 @@ export async function renderHunterLicensePng({
   drawExportText(ctx, "HUNTER ASSOCIATION", width * 0.395, height * 0.222, {
     size: width * 0.0125,
     color: "#524b66",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, "GREED ISLAND", width * 0.822, height * 0.222, {
     size: width * 0.012,
     color: "#577874",
     align: "right",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawFittedExportText(ctx, playerName, width * 0.395, height * 0.34, width * 0.52, {
     size: width * 0.036,
     minSize: width * 0.015,
     weight: 800,
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, "PERSONAL · NON-TRANSFERABLE", width * 0.395, height * 0.452, {
     size: width * 0.0092,
     color: "#777289",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, licenseNumber, width * 0.945, height * 0.45, {
     size: width * 0.0145,
@@ -193,18 +202,19 @@ export async function renderHunterLicensePng({
   drawExportText(ctx, "HUNTER RANK", width * 0.422, height * 0.568, {
     size: width * 0.0088,
     color: "#646f80",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawFittedExportText(ctx, hunterRank, width * 0.422, height * 0.602, width * 0.21, {
     size: width * 0.017,
     minSize: width * 0.011,
     weight: 800,
+    family: CJK_SANS,
   });
 
   drawExportText(ctx, "BOOK COMPLETION", width * 0.737, height * 0.568, {
     size: width * 0.0088,
     color: "#646f80",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, progressText(collection), width * 0.737, height * 0.602, {
     size: width * 0.017,
@@ -216,7 +226,7 @@ export async function renderHunterLicensePng({
   drawExportText(ctx, "FULL ART", width * 0.392, height * 0.696, {
     size: width * 0.0078,
     color: "#646f80",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, progressText(alt), width * 0.392, height * 0.724, {
     size: width * 0.015,
@@ -228,7 +238,7 @@ export async function renderHunterLicensePng({
   drawExportText(ctx, "CARDS", width * 0.613, height * 0.696, {
     size: width * 0.0078,
     color: "#646f80",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, numberText(totalDrawn), width * 0.613, height * 0.724, {
     size: width * 0.015,
@@ -239,7 +249,7 @@ export async function renderHunterLicensePng({
   drawExportText(ctx, "BADGES", width * 0.834, height * 0.696, {
     size: width * 0.0078,
     color: "#646f80",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, `${earnedBadges} / 6`, width * 0.834, height * 0.724, {
     size: width * 0.015,
@@ -247,9 +257,7 @@ export async function renderHunterLicensePng({
     family: "monospace",
   });
 
-  // A detachable lower ledger keeps the exported PNG self-contained: the
-  // card face carries identity/progress while this slip carries achievements
-  // and the actual counters that are shown below the live card in the UI.
+  // Detachable lower field record ledger
   const ledgerTop = cardHeight;
   ctx.fillStyle = "#24223d";
   ctx.fillRect(0, ledgerTop, width, ledgerHeight);
@@ -258,12 +266,12 @@ export async function renderHunterLicensePng({
   drawExportText(ctx, "HUNTER ASSOCIATION · FIELD RECORD", width * 0.055, ledgerTop + 44, {
     size: width * 0.018,
     color: "#fff0bc",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   drawExportText(ctx, "ACHIEVEMENTS", width * 0.055, ledgerTop + 86, {
     size: width * 0.014,
     color: "#94d7e8",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   achievementList.slice(0, 6).forEach((item, index) => {
     const y = ledgerTop + 124 + index * 38;
@@ -276,18 +284,18 @@ export async function renderHunterLicensePng({
     drawExportText(ctx, label, width * 0.08, y - 4, {
       size: width * 0.012,
       color: "#f7f2dc",
-      family: "Arial, sans-serif",
+      family: CJK_SANS,
     });
     drawExportText(ctx, detail, width * 0.08, y + 15, {
       size: width * 0.009,
       color: "#9fb4b6",
-      family: "Arial, sans-serif",
+      family: CJK_SANS,
     });
   });
   drawExportText(ctx, "ACTUAL STATS", width * 0.61, ledgerTop + 86, {
     size: width * 0.014,
     color: "#94d7e8",
-    family: "Georgia, serif",
+    family: CJK_SERIF,
   });
   statList.slice(0, 6).forEach((item, index) => {
     const column = index % 2;
@@ -297,7 +305,7 @@ export async function renderHunterLicensePng({
     drawExportText(ctx, item.label, x, y - 8, {
       size: width * 0.009,
       color: "#9fb4b6",
-      family: "Arial, sans-serif",
+      family: CJK_SANS,
     });
     drawExportText(ctx, item.value, x, y + 13, {
       size: width * 0.013,
@@ -306,12 +314,12 @@ export async function renderHunterLicensePng({
     });
   });
 
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob) resolve(blob);
-      else reject(new Error("Canvas PNG encoding failed"));
-    }, "image/png");
-  });
+  return canvasToPngResult(canvas);
+}
+
+export async function renderHunterLicensePng(options) {
+  const { blob } = await renderHunterLicensePngResult(options);
+  return blob;
 }
 
 export default function HunterLicense({
@@ -331,6 +339,7 @@ export default function HunterLicense({
   const cardRef = useRef(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
+  const [exportedImage, setExportedImage] = useState(null);
 
   const collectionProgress = useMemo(() => progress(collection), [collection]);
   const altProgress = useMemo(() => progress(alt), [alt]);
@@ -350,7 +359,7 @@ export default function HunterLicense({
     setExporting(true);
     setExportError("");
     try {
-      const blob = await renderHunterLicensePng({
+      const { blob, dataUrl } = await renderHunterLicensePngResult({
         playerName,
         licenseNumber: displayNumber,
         hunterRank: displayRank,
@@ -361,12 +370,7 @@ export default function HunterLicense({
       });
       const outputName = fileName.endsWith(".png") ? fileName : `${fileName}.png`;
       onExport?.(blob, outputName);
-      const href = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = href;
-      anchor.download = outputName;
-      anchor.click();
-      window.setTimeout(() => URL.revokeObjectURL(href), 1200);
+      setExportedImage({ blob, dataUrl, fileName: outputName });
     } catch (error) {
       setExportError(error instanceof Error ? error.message : "无法生成 PNG");
     } finally {
@@ -472,6 +476,17 @@ export default function HunterLicense({
           </dl>
         </section>
       </div>
+      {exportedImage && (
+        <ImageShareModal
+          title="保存与分享 · 猎人通行证"
+          fileName={exportedImage.fileName}
+          shareTitle={`贪婪之岛猎人通行证 · ${playerName}`}
+          shareText={`我的贪婪之岛集卡进度：${progressText(collectionProgress)}，全幅异画 ${progressText(altProgress)}`}
+          blob={exportedImage.blob}
+          dataUrl={exportedImage.dataUrl}
+          onClose={() => setExportedImage(null)}
+        />
+      )}
     </article>
   );
 }

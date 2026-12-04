@@ -20,7 +20,7 @@ export function installGestureGuards() {
   };
 
   const preventImageDrag = (e) => {
-    if (e.target?.tagName === "IMG") {
+    if (e.target?.tagName === "IMG" && !e.target.classList?.contains("export-preview-img")) {
       e.preventDefault();
     }
   };

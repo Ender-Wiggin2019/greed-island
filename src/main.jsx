@@ -992,6 +992,7 @@ function Game() {
             opening={opening}
             packConfig={packsById.get(opening.pack.id)}
             coins={displayedCoins}
+            playerName={session?.user?.username || "贪婪之岛猎人"}
             busy={Boolean(busy)}
             byId={byId}
             preloadState={activePreloadState}

@@ -1206,6 +1206,134 @@ main {
   font-size: 14px;
 }
 
+/* Transparent Rarity Drop-Rate Pills inside PoolDialog */
+.pool-odds-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 10px 0 14px;
+}
+
+.pool-odd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(20, 30, 24, 0.88);
+  border: 1px solid rgba(218, 192, 138, 0.28);
+  color: #ddd5be;
+}
+
+.pool-odd-pill b {
+  font-weight: 650;
+}
+
+.pool-odd-pill em {
+  font-style: normal;
+  font-family: Georgia, serif;
+  font-weight: 700;
+}
+
+.pool-odd-pill.tier-mythic {
+  border-color: rgba(255, 216, 61, 0.72);
+  background: rgba(255, 212, 46, 0.16);
+  color: #fff2a8;
+}
+
+.pool-odd-pill.tier-cosmos {
+  border-color: rgba(255, 145, 36, 0.7);
+  background: rgba(255, 138, 28, 0.16);
+  color: #ffd394;
+}
+
+.pool-odd-pill.tier-holo {
+  border-color: rgba(196, 108, 255, 0.62);
+  background: rgba(196, 108, 255, 0.14);
+  color: #ebc6ff;
+}
+
+.pool-odd-pill.tier-satin {
+  border-color: rgba(88, 194, 255, 0.56);
+  background: rgba(88, 194, 255, 0.14);
+  color: #b8ecff;
+}
+
+/* Universal Mobile + Desktop Image Export & Share Modal */
+.export-share-sheet {
+  display: grid;
+  gap: 14px;
+}
+
+.export-preview-stage {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at center, rgba(28, 46, 36, 0.55), rgba(8, 14, 11, 0.92));
+  border: 1px solid rgba(218, 192, 138, 0.28);
+}
+
+.export-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: min(60vh, 520px);
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62);
+  -webkit-touch-callout: default !important;
+  -webkit-user-select: auto !important;
+  user-select: auto !important;
+  pointer-events: auto;
+}
+
+.export-share-tip {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: #b9c4b4;
+}
+
+.export-share-status {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #9ff7cf;
+}
+
+.export-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.export-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+@media (max-width: 560px) {
+  .export-share-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .export-act-btn {
+    width: 100%;
+  }
+}
+
 .stat {
   gap: 8px;
 }

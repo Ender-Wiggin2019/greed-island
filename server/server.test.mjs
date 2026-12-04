@@ -117,7 +117,9 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
 
 test('rare archive draws one SS/S/A specified-pocket card and preserves the normal/alt roll', async (t) => {
   let clock = 1_000_000;
-  const randomValues = [0.5, 0.26, 0.5, 0.999, 0.01];
+  // Weighted rare pool order [022(A 35.5%), rare-ss(SS 7%), rare-s(S 22%), rare-a(A 35.5%)]:
+  // 0.38 hits rare-ss, 0.999 hits rare-a.
+  const randomValues = [0.5, 0.38, 0.5, 0.999, 0.01];
   const client = await makeClient({ cards: [...starterCardsFixture(), ...rareCardsFixture().filter((card) => card.id.startsWith('rare-'))], now: () => clock, random: () => randomValues.shift() ?? 0.5 });
   t.after(() => client.close());
 

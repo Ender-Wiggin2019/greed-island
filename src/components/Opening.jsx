@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   ChevronsRight,
   Crown,
   Eye,
+  FileText,
+  ImageDown,
   RotateCcw,
   Scissors,
   Sparkles,
@@ -10,10 +13,16 @@ import {
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
 import CoinShowerCanvas from "./CoinShowerCanvas";
+import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
 import { BurstCanvas } from "./AmbientField";
 import { series } from "../game";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
+import {
+  copyTextToClipboard,
+  formatOpeningShareText,
+  renderOpeningSharePng,
+} from "../utils/share-export";
 import {
   playCardCharge,
   playCardFlip,
@@ -53,6 +62,7 @@ export default function Opening({
   opening,
   packConfig,
   coins = 0,
+  playerName = "贪婪之岛猎人",
   busy = false,
   byId,
   preloadState = null,
@@ -69,7 +79,7 @@ export default function Opening({
   const welcomeReward = isStarter ? Number(opening.welcomeReward) || 0 : 0;
   const meta = series[id] || { title: opening.pack.name, en: "BOOSTER PACK" };
 
-  // Stage phases: "sealed" -> "tearing" -> "cards"
+  // Stage phases: "sealed" -> "charging" (continuous shake until assets ready!) -> "burst" -> "cards"
   const [step, setStep] = useState("sealed");
   const [tearProgress, setTearProgress] = useState(0);
   const [tearDir, setTearDir] = useState(1);
@@ -79,9 +89,12 @@ export default function Opening({
   const [flashMode, setFlashMode] = useState("");
   const [spotlightIdx, setSpotlightIdx] = useState(-1);
   const [callout, setCallout] = useState(null);
-  const [ripFinished, setRipFinished] = useState(false);
+  const [chargeReady, setChargeReady] = useState(false);
   const [coinPopSeq, setCoinPopSeq] = useState(0);
   const [coinCollecting, setCoinCollecting] = useState(false);
+  const [textCopied, setTextCopied] = useState(false);
+  const [sharingImage, setSharingImage] = useState(false);
+  const [shareImageModal, setShareImageModal] = useState(null);
 
   const stageRef = useRef(null);
   const slotRefs = useRef([]);
@@ -95,6 +108,7 @@ export default function Opening({
   const welcomeFiredRef = useRef(false);
   const autoRipRaf = useRef(0);
   const rippingRef = useRef(false);
+  const burstStartedRef = useRef(false);
 
   // Reset cleanly if user hits "Buy Again" and openingId changes
   useEffect(() => {
@@ -103,6 +117,7 @@ export default function Opening({
     cancelAnimationFrame(autoRipRaf.current);
     coinShowerRef.current?.clear();
     rippingRef.current = false;
+    burstStartedRef.current = false;
     phasesRef.current = {};
     slotRefs.current = [];
     welcomeFiredRef.current = false;
@@ -114,9 +129,12 @@ export default function Opening({
     setFlashMode("");
     setSpotlightIdx(-1);
     setCallout(null);
-    setRipFinished(false);
+    setChargeReady(false);
     setCoinPopSeq(0);
     setCoinCollecting(false);
+    setTextCopied(false);
+    setSharingImage(false);
+    setShareImageModal(null);
   }, [opening.openingId]);
 
   useEffect(() => {
@@ -281,43 +299,109 @@ export default function Opening({
     });
   }, [getCoinTarget, getSlotCenter, isStarter, onWelcomeCoinsProgress, queueTimer, welcomeReward]);
 
+  // Step 1 of pack opening: enter continuous shaking/glowing anticipation until BOTH min buildup & assets are ready!
   const completeRip = useCallback(() => {
     if (rippingRef.current) return;
     rippingRef.current = true;
+    burstStartedRef.current = false;
     setTearProgress(1);
-    setStep("tearing");
-    setRipFinished(false);
+    setStep("charging");
+    setChargeReady(false);
+    playTearCrackle(1);
+
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    queueTimer(() => {
+      setChargeReady(true);
+    }, reduced ? 20 : 380);
+  }, [queueTimer]);
+
+  // Continuous live energy sparks leaking from the shaking pack seam while waiting for assets!
+  useEffect(() => {
+    if (step !== "charging" || assets.status === "error") return undefined;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return undefined;
+
+    const emitSeamSparks = () => {
+      const stage = stageRef.current;
+      const burst = burstRef.current;
+      if (!stage || !burst) return;
+      const r = stage.getBoundingClientRect();
+      const spreadX = (Math.random() - 0.5) * Math.min(180, r.width * 0.24);
+      burst.emit(r.width * 0.5 + spreadX, r.height * 0.34, {
+        count: 5,
+        colors: PACK_PALETTE[id] || PACK_PALETTE.spell,
+        speed: 220,
+        spread: 1.9,
+        angle: -Math.PI / 2,
+        size: 3.1,
+        gravity: 90,
+        life: 0.58,
+      });
+    };
+
+    emitSeamSparks();
+    const interval = setInterval(emitSeamSparks, 135);
+    return () => clearInterval(interval);
+  }, [assets.status, id, step]);
+
+  // Step 2 of pack opening: the exact instant assets finish decoding (and min charge ran), EXPLODE open into cards!
+  useEffect(() => {
+    if (step !== "charging" || !chargeReady || !assetsReady || burstStartedRef.current) return;
+    burstStartedRef.current = true;
+    setStep("burst");
     setShakeLevel(2);
     setFlashMode("pack");
     playPackRipOpen();
 
     emitCenter({
-      count: 64,
+      count: 68,
       colors: PACK_PALETTE[id] || PACK_PALETTE.spell,
-      speed: 480,
+      speed: 490,
       spread: Math.PI * 2,
-      size: 4.4,
-      gravity: 260,
+      size: 4.5,
+      gravity: 250,
       life: 1.05,
     });
 
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    queueTimer(() => setShakeLevel(0), 360);
-    queueTimer(() => setFlashMode(""), 540);
-    queueTimer(
-      () => {
-        setRipFinished(true);
-      },
-      reduced ? 40 : 580,
-    );
-  }, [emitCenter, id, queueTimer]);
+    queueTimer(() => setShakeLevel(0), 340);
+    queueTimer(() => setFlashMode(""), 500);
+    queueTimer(() => setStep("cards"), reduced ? 30 : 440);
+  }, [assetsReady, chargeReady, emitCenter, id, queueTimer, step]);
 
-  useEffect(() => {
-    if (step !== "tearing" || !ripFinished || !assetsReady) return undefined;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = setTimeout(() => setStep("cards"), reduced ? 0 : 70);
-    return () => clearTimeout(timer);
-  }, [assetsReady, ripFinished, step]);
+  const handleShareText = useCallback(async () => {
+    playClick();
+    const text = formatOpeningShareText({ opening, resolvedCards });
+    try {
+      await copyTextToClipboard(text);
+      setTextCopied(true);
+      queueTimer(() => setTextCopied(false), 2200);
+    } catch {
+      /* fallback silent */
+    }
+  }, [opening, queueTimer, resolvedCards]);
+
+  const handleShareImage = useCallback(async () => {
+    if (sharingImage) return;
+    playClick();
+    setSharingImage(true);
+    try {
+      const { blob, dataUrl } = await renderOpeningSharePng({
+        opening,
+        resolvedCards,
+        playerName,
+      });
+      setShareImageModal({
+        blob,
+        dataUrl,
+        fileName: `greed-island-${id}-${Date.now().toString(36)}.png`,
+      });
+    } catch {
+      /* keep stage responsive */
+    } finally {
+      setSharingImage(false);
+    }
+  }, [id, opening, playerName, resolvedCards, sharingImage]);
 
   const triggerAutoRip = useCallback(() => {
     if (step !== "sealed" || rippingRef.current) return;
@@ -711,15 +795,16 @@ export default function Opening({
               <PackArt
                 id={id}
                 large
-                torn={step === "tearing"}
+                charging={step === "charging"}
+                torn={step === "burst"}
                 tearProgress={tearProgress}
                 tearDir={tearDir}
               />
             </div>
 
-            {/* Interactive Swipe Guide */}
+            {/* Interactive Swipe Guide (disappears seamlessly once charging/burst starts!) */}
             <div
-              className={"tear-guide" + (step === "tearing" ? " is-hidden" : "")}
+              className={"tear-guide" + (step !== "sealed" ? " is-hidden" : "")}
             >
               <div className="tear-guide-track">
                 <Scissors size={14} className="tear-scissor-icon" />
@@ -735,33 +820,14 @@ export default function Opening({
               </div>
             </div>
 
-            {step === "tearing" && !assetsReady && (
-              <div
-                className={"opening-asset-readiness state-" + assets.status}
-                role={assets.status === "error" ? "alert" : "status"}
-                aria-live="polite"
-              >
-                {assets.status === "error" ? (
-                  <>
-                    <strong>卡面还在念气中</strong>
-                    <span>{assets.error || "插画未能完成解码"}</span>
-                    <button type="button" className="secondary readiness-retry" onClick={retryOpeningAssets}>
-                      <RotateCcw size={14} /> 重新载入卡面
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <strong>正在展开卡面</strong>
-                    <span>
-                      {assets.total > 0
-                        ? `${assets.loaded} / ${assets.total} 张插画已解码`
-                        : "正在同步岛屿图鉴"}
-                    </span>
-                    <div className="readiness-progress" aria-hidden="true">
-                      <i style={{ transform: `scaleX(${assets.total > 0 ? assetProgress : 0.42})` }} />
-                    </div>
-                  </>
-                )}
+            {/* Only surface a retry button if an actual network error happened — otherwise the shaking pack animation is the seamless loader! */}
+            {step === "charging" && assets.status === "error" && (
+              <div className="opening-asset-readiness state-error" role="alert" aria-live="polite">
+                <strong>卡面加载中断</strong>
+                <span>{assets.error || "请检查网络后重试"}</span>
+                <button type="button" className="secondary readiness-retry" onClick={retryOpeningAssets}>
+                  <RotateCcw size={14} /> 重新载入卡面
+                </button>
               </div>
             )}
           </div>
@@ -950,7 +1016,7 @@ export default function Opening({
                   <RotateCcw size={14} /> 重新载入卡面
                 </button>
               ) : (
-                <span>{assetsReady ? "正在铺开卡面…" : "等待卡面解码…"}</span>
+                <span>{step === "burst" ? "封口破开！" : "念气涌动，正在破封…"}</span>
               )}
             </div>
           )
@@ -968,16 +1034,37 @@ export default function Opening({
                 每过 <b>5 分钟</b>，腹袋会攒下 <b>10 金币</b>，最多存 30 金币。到商店找虎艾蒙领取，就能用来买卡包。
               </p>
             </div>
-            <button
-              type="button"
-              className="gold-btn swc-cta"
-              onClick={() => {
-                playClick();
-                onClose?.();
-              }}
-            >
-              <span>收下虎艾蒙 · 开始开包</span>
-            </button>
+            <div className="swc-actions">
+              <div className="dock-share-group">
+                <button
+                  type="button"
+                  className="secondary dock-share-btn"
+                  disabled={sharingImage}
+                  onClick={handleShareImage}
+                >
+                  <ImageDown size={14} />
+                  <span>{sharingImage ? "生成中…" : "分享图片"}</span>
+                </button>
+                <button
+                  type="button"
+                  className={"secondary dock-share-btn" + (textCopied ? " is-copied" : "")}
+                  onClick={handleShareText}
+                >
+                  {textCopied ? <Check size={14} /> : <FileText size={14} />}
+                  <span>{textCopied ? "已复制文字" : "分享文字"}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                className="gold-btn swc-cta"
+                onClick={() => {
+                  playClick();
+                  onClose?.();
+                }}
+              >
+                <span>收下虎艾蒙 · 开始开包</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="dock-cards-bar">
@@ -1027,6 +1114,25 @@ export default function Opening({
                 </button>
               ) : (
                 <>
+                  <div className="dock-share-group">
+                    <button
+                      type="button"
+                      className="secondary dock-share-btn"
+                      disabled={sharingImage}
+                      onClick={handleShareImage}
+                    >
+                      <ImageDown size={15} />
+                      <span>{sharingImage ? "生成中…" : "分享图片"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={"secondary dock-share-btn" + (textCopied ? " is-copied" : "")}
+                      onClick={handleShareText}
+                    >
+                      {textCopied ? <Check size={15} /> : <FileText size={15} />}
+                      <span>{textCopied ? "已复制" : "分享文字"}</span>
+                    </button>
+                  </div>
                   {packConfig && onBuyAgain && (
                     <button
                       type="button"
@@ -1061,6 +1167,18 @@ export default function Opening({
           </div>
         )}
       </footer>
+
+      {shareImageModal && (
+        <ImageShareModal
+          title={`${meta.title} · 开卡战报图片`}
+          fileName={shareImageModal.fileName}
+          shareTitle={`贪婪之岛 · ${meta.title} 开卡战报`}
+          shareText={formatOpeningShareText({ opening, resolvedCards })}
+          blob={shareImageModal.blob}
+          dataUrl={shareImageModal.dataUrl}
+          onClose={() => setShareImageModal(null)}
+        />
+      )}
     </div>
   );
 }

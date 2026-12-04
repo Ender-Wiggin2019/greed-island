@@ -101,13 +101,93 @@ function normalizedRandom(random) {
   return Number.isFinite(value) && value >= 0 && value < 1 ? value : Math.random();
 }
 
+// Scarcity-weighted gacha odds modeled on Greed Island canon card ranks.
+// Rare packs distribute explicit bucket shares (SS 7% / S 22% / A 71%).
+// Standard packs dampen by count^0.58 so high rarities stay genuinely scarce
+// without allowing single-card ranks (e.g. lone D-rank in slot pool) to spam duplicates.
+export const STANDARD_RANK_WEIGHTS = Object.freeze({
+  SS: 4.5,
+  S: 12,
+  A: 30,
+  B: 56,
+  C: 78,
+  D: 88,
+  E: 100,
+  F: 108,
+  G: 112,
+  H: 116,
+  "—": 100,
+});
+
+export const RARE_PACK_RANK_SHARES = Object.freeze({
+  SS: 7,
+  S: 22,
+  A: 71,
+});
+
+function canonicalRankKey(card) {
+  const r = String(card?.rank ?? "").trim().toUpperCase();
+  if (!r || r === "-") return "—";
+  return r;
+}
+
+export function cardDropWeights(pool, pack) {
+  if (!Array.isArray(pool) || pool.length === 0) return [];
+  const counts = {};
+  for (const card of pool) {
+    const r = canonicalRankKey(card);
+    counts[r] = (counts[r] || 0) + 1;
+  }
+  const isRare = pack?.filter === "rare" || pack?.id === "rare";
+  return pool.map((card) => {
+    const r = canonicalRankKey(card);
+    const n = counts[r] || 1;
+    if (isRare) {
+      return (RARE_PACK_RANK_SHARES[r] ?? 10) / n;
+    }
+    return (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.58);
+  });
+}
+
+export function summarizePackOdds(cards, pack) {
+  const pool = eligibleCards(cards, pack);
+  if (pool.length === 0) return [];
+  const weights = cardDropWeights(pool, pack);
+  const total = weights.reduce((sum, w) => sum + w, 0) || 1;
+  const tiers = [
+    { id: "mythic", label: "SS 神话", ranks: new Set(["SS"]), prob: 0 },
+    { id: "cosmos", label: "S 传说", ranks: new Set(["S"]), prob: 0 },
+    { id: "holo", label: "A/B 史诗", ranks: new Set(["A", "B"]), prob: 0 },
+    { id: "satin", label: "C/D 精良", ranks: new Set(["C", "D"]), prob: 0 },
+    { id: "matte", label: "E–H 普通", ranks: new Set(["E", "F", "G", "H", "—"]), prob: 0 },
+  ];
+  pool.forEach((card, idx) => {
+    const r = canonicalRankKey(card);
+    const bucket = tiers.find((t) => t.ranks.has(r)) || tiers[tiers.length - 1];
+    bucket.prob += weights[idx] / total;
+  });
+  return tiers
+    .filter((t) => t.prob > 0.0001)
+    .map(({ id, label, prob }) => ({ id, label, prob }));
+}
+
 export function drawPack(cards, pack, random = Math.random, altArtProbability = DEFAULT_ALT_ART_PROBABILITY) {
   const pool = eligibleCards(cards, pack);
   if (pool.length === 0) return null;
+  const weights = cardDropWeights(pool, pack);
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
   const draws = [];
   for (let index = 0; index < pack.cardsPerPack; index += 1) {
-    const card = pool[Math.min(pool.length - 1, Math.floor(normalizedRandom(random) * pool.length))];
-    draws.push({ id: card.id, variant: normalizedRandom(random) < altArtProbability ? "alt" : "normal" });
+    let target = normalizedRandom(random) * totalWeight;
+    let picked = pool[pool.length - 1];
+    for (let i = 0; i < pool.length; i += 1) {
+      target -= weights[i];
+      if (target < 0) {
+        picked = pool[i];
+        break;
+      }
+    }
+    draws.push({ id: picked.id, variant: normalizedRandom(random) < altArtProbability ? "alt" : "normal" });
   }
   return draws;
 }

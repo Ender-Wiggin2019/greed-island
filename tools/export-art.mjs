@@ -10,8 +10,8 @@ const originals = join(root, "island"),
   previews = join(root, "island-thumbs"),
   displays = join(root, "island-display");
 
-export const THUMB_WIDTH = 600;
-export const DISPLAY_WIDTH = 1024;
+export const THUMB_WIDTH = 480;
+export const DISPLAY_WIDTH = 896;
 const force = process.argv.includes("--force");
 
 await mkdir(previews, { recursive: true });
@@ -82,9 +82,9 @@ async function convert() {
       await run("cwebp", [
         "-quiet",
         "-q",
-        "90",
+        "86",
         "-m",
-        "5",
+        "6",
         "-sharp_yuv",
         "-resize",
         String(THUMB_WIDTH),
@@ -97,8 +97,7 @@ async function convert() {
       exportedThumbs += 1;
     }
 
-    // High-clarity 1024 px display derivative (copies 1024 px normal masters
-    // directly with zero generation loss; crisp q=93 sharp_yuv for larger/full art).
+    // Crisp 896 px WebP (q=88 sharp_yuv): Retina sharp (~3x on 300px cards) with compact mobile weight.
     const displayStat = await stat(display).catch(() => null);
     const displayFresh =
       !force &&
@@ -108,24 +107,20 @@ async function convert() {
       (await readWidth(display)) === DISPLAY_WIDTH;
 
     if (!displayFresh) {
-      if (!changeSize && !full && w === DISPLAY_WIDTH) {
-        await copyFile(src, display + ".tmp");
-      } else {
-        await run("cwebp", [
-          "-quiet",
-          "-q",
-          "93",
-          "-m",
-          "6",
-          "-sharp_yuv",
-          "-resize",
-          String(DISPLAY_WIDTH),
-          "0",
-          src,
-          "-o",
-          display + ".tmp",
-        ]);
-      }
+      await run("cwebp", [
+        "-quiet",
+        "-q",
+        "88",
+        "-m",
+        "6",
+        "-sharp_yuv",
+        "-resize",
+        String(DISPLAY_WIDTH),
+        "0",
+        src,
+        "-o",
+        display + ".tmp",
+      ]);
       await rename(display + ".tmp", display);
       exportedDisplays += 1;
     }
