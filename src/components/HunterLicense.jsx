@@ -83,6 +83,19 @@ function normalizeAchievements(achievements) {
   );
 }
 
+function normalizeBadges(badges, achievements) {
+  const fallback = {
+    current: Array.isArray(achievements) ? achievements.length : 0,
+    total: 6,
+  };
+  if (badges == null) return fallback;
+  const value = progress(badges, fallback.total);
+  return {
+    current: Math.max(0, Number.isFinite(value.current) ? value.current : fallback.current),
+    total: Math.max(0, Number.isFinite(value.total) ? value.total : fallback.total),
+  };
+}
+
 function loadImage(src) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -145,6 +158,7 @@ export async function renderHunterLicensePngResult({
   collection = { current: 0, total: 0 },
   alt = { current: 0, total: 0 },
   achievements = [],
+  badges,
   stats = {},
 }) {
   const image = await loadImage(LICENSE_ART);
@@ -156,6 +170,7 @@ export async function renderHunterLicensePngResult({
   canvas.width = Math.round(naturalW * scale);
   const cardHeight = Math.round(naturalH * scale);
   const achievementList = normalizeAchievements(achievements);
+  const badgeProgress = normalizeBadges(badges, achievements);
   const statList = normalizeStats(stats, progress(collection), progress(alt));
   const ledgerHeight = Math.max(330, 86 + Math.max(achievementList.length, 3) * 42);
   canvas.height = cardHeight + ledgerHeight;
@@ -167,8 +182,6 @@ export async function renderHunterLicensePngResult({
   ctx.drawImage(image, 0, 0, width, cardHeight);
 
   const totalDrawn = Number(stats?.cardsDrawn ?? 0);
-  const earnedBadges = Array.isArray(achievements) ? achievements.length : 0;
-
   drawExportText(ctx, "HUNTER ASSOCIATION", width * 0.395, height * 0.222, {
     size: width * 0.0125,
     color: "#524b66",
@@ -251,7 +264,7 @@ export async function renderHunterLicensePngResult({
     color: "#646f80",
     family: CJK_SERIF,
   });
-  drawExportText(ctx, `${earnedBadges} / 6`, width * 0.834, height * 0.724, {
+  drawExportText(ctx, `${numberText(badgeProgress.current)} / ${numberText(badgeProgress.total)}`, width * 0.834, height * 0.724, {
     size: width * 0.015,
     weight: 800,
     family: "monospace",
@@ -331,6 +344,7 @@ export default function HunterLicense({
   collection = { current: 0, total: 0 },
   alt = { current: 0, total: 0 },
   achievements = [],
+  badges,
   stats = {},
   fileName = "hunter-license.png",
   onExport,
@@ -349,6 +363,10 @@ export default function HunterLicense({
     () => normalizeAchievements(achievements),
     [achievements],
   );
+  const badgeProgress = useMemo(
+    () => normalizeBadges(badges, achievements),
+    [achievements, badges],
+  );
   const statList = useMemo(
     () => normalizeStats(stats, collectionProgress, altProgress),
     [stats, collectionProgress, altProgress],
@@ -366,6 +384,7 @@ export default function HunterLicense({
         collection: collectionProgress,
         alt: altProgress,
         achievements: achievementList,
+        badges: badgeProgress,
         stats,
       });
       const outputName = fileName.endsWith(".png") ? fileName : `${fileName}.png`;
@@ -439,7 +458,7 @@ export default function HunterLicense({
             <div className="hunter-license-badges">
               <span className="hunter-license-field-label">Badges</span>
               <strong className="hunter-license-field-value">
-                {`${Array.isArray(achievements) ? achievements.length : 0} / 6`}
+                {`${numberText(badgeProgress.current)} / ${numberText(badgeProgress.total)}`}
               </strong>
             </div>
           </div>

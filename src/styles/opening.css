@@ -617,6 +617,10 @@
   --stage-glow-2: rgba(218, 180, 96, 0.18);
 }
 
+.opening-overlay[hidden] {
+  display: none;
+}
+
 .opening-overlay.theme-relic {
   --stage-glow-1: rgba(132, 62, 148, 0.44);
   --stage-glow-2: rgba(235, 165, 120, 0.2);
@@ -1258,7 +1262,7 @@
 }
 
 .balatro-fan.fan-count-1 {
-  width: min(296px, 48vw);
+  width: min(296px, 48vw, max(175px, calc((100dvh - 420px) * 0.65)));
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -1890,93 +1894,75 @@
 }
 
 /* Caption bar beneath each revealed card (vivid escalating rarity colors!) */
-.fan-card-caption {
+.phase-cards .opening-center {
+  overflow: auto;
+  overscroll-behavior: contain;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+}
+
+.reveal-arena {
+  flex-direction: column;
+  flex: none;
+  gap: clamp(14px, 2.4vh, 24px);
+  margin: auto;
+}
+
+.fan-card-note {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  margin: 9px auto 0;
+  padding: 4px 9px;
+  color: #d7d4c9;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #17201d;
+}
+
+.fan-card-note[aria-pressed="true"] {
+  color: #fff1cd;
+  border-color: #9a8359;
+}
+
+.revealed-card-note {
+  position: relative;
+  width: min(100%, 480px);
+  padding: 12px 16px;
+  border: 1px solid rgba(219, 195, 145, 0.23);
+  border-radius: 10px;
+  background: rgba(12, 20, 18, 0.9);
+}
+
+.reveal-note-heading,
+.reveal-note-facts {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 0 2px;
-  animation: giCaptionRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
-@keyframes giCaptionRise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.reveal-note-heading h3 {
+  margin: 0;
+  color: #fff5dd;
+  font: 700 clamp(18px, 2.2vw, 23px)/1.35 var(--serif);
 }
 
-.cap-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
+.reveal-note-rank {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--note-accent);
 }
 
-.cap-alt {
-  background: linear-gradient(110deg, #ff52d9, #ffa42e 30%, #fff04d 50%, #3dff9e 72%, #2ce6ff);
-  color: #190a22;
-  box-shadow: 0 0 18px rgba(255, 92, 218, 0.56), 0 0 24px rgba(56, 228, 255, 0.36);
-}
-
-.cap-mythic {
-  background: linear-gradient(110deg, #fff8bf, #ffd83d 52%, #ff7824);
-  color: #321200;
-  box-shadow: 0 0 18px rgba(255, 212, 46, 0.56);
-}
-
-.cap-cosmos {
-  background: linear-gradient(110deg, #ffdd82, #ff9124 58%, #e35212);
-  color: #2b0f00;
-  box-shadow: 0 0 16px rgba(255, 138, 28, 0.5);
-}
-
-.cap-holo {
-  background: linear-gradient(110deg, #eed1ff, #c973ff 65%, #7ec8ff);
-  color: #1f0936;
-  box-shadow: 0 0 14px rgba(196, 108, 255, 0.42);
-}
-
-.cap-satin {
-  background: rgba(34, 96, 152, 0.46);
-  border: 1px solid rgba(98, 202, 255, 0.65);
-  color: #b8ecff;
-}
-
-.cap-matte {
-  background: rgba(28, 38, 32, 0.85);
-  border: 1px solid rgba(232, 222, 196, 0.28);
-  color: #dcd3bc;
-}
-
-.cap-gm {
-  background: linear-gradient(110deg, #1b2838, #271c44);
-  border: 1px solid #6aeaff;
-  color: #aef4ff;
-}
-
-.cap-inspect {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11px;
-  color: #c9c2ab;
-  opacity: 0.78;
-  transition: opacity 0.2s, color 0.2s;
-}
-
-.hs-card-frame.phase-revealed:hover .cap-inspect {
-  opacity: 1;
-  color: #ffe7a8;
+.reveal-note-facts {
+  margin: 4px 0 10px;
+  color: #c6c4b6;
+  font-size: 12px;
 }
 
 /* Bottom Action Dock */
@@ -2108,7 +2094,7 @@
     gap: 14px;
   }
   .balatro-fan.fan-count-1 {
-    width: min(260px, 48vw);
+    width: min(260px, 48vw, max(170px, calc((100dvh - 400px) * 0.65)));
     grid-template-columns: minmax(0, 1fr);
   }
   .balatro-fan.fan-count-2 {
@@ -2188,7 +2174,7 @@
   }
 
   .balatro-fan.fan-count-1 {
-    width: min(230px, 62vw, max(190px, calc((100dvh - 250px) * 0.55)));
+    width: min(230px, 62vw, max(150px, calc((100dvh - 410px) * 0.65)));
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -2202,23 +2188,9 @@
     transform: translateY(-4px) scale(1.015);
   }
 
-  .fan-card-caption {
-    min-height: 18px;
-    margin-top: 5px;
-    gap: 3px;
-    justify-content: center;
-  }
-
-  .cap-inspect {
-    display: none;
-  }
-
-  .cap-badge {
-    max-width: 100%;
-    overflow: hidden;
-    padding: 2px 6px;
-    font-size: 9px;
-    text-overflow: ellipsis;
+  .fan-card-note {
+    padding: 4px;
+    font-size: 12px;
   }
 
   .opening-callout {
@@ -2326,6 +2298,26 @@
 
   .opening-dock {
     padding: 5px 12px max(7px, env(safe-area-inset-bottom));
+  }
+}
+
+/* A short landscape screen can keep the flipped cards and their story in view together. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .reveal-arena:has(.revealed-card-note) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 840px;
+    align-items: center;
+    justify-items: center;
+    gap: 20px;
+  }
+
+  .reveal-arena:has(.revealed-card-note) .balatro-fan {
+    max-width: 100%;
+  }
+
+  .reveal-arena:has(.revealed-card-note) .fan-count-1 {
+    width: min(170px, 35dvh);
   }
 }
 

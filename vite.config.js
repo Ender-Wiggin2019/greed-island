@@ -1,6 +1,13 @@
 import { defineConfig } from "vite";
 export default defineConfig({
-  build: { outDir: "dist/client" },
+  build: {
+    outDir: "dist/client",
+    rollupOptions: {
+      output: {
+        manualChunks: { "card-text": ["./data/card-locales.json", "./src/utils/story-collections.js"] },
+      },
+    },
+  },
   server: {
     host: "127.0.0.1",
     port: 5173,

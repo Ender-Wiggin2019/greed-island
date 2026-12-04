@@ -155,7 +155,10 @@ test("starter is an exact 022 event, paid 022 does not unlock the pocket, and mi
 
   const paid = await api("packs/relic/open", { method: "POST", headers: { "Idempotency-Key": "paid-022" } });
   assert.equal(paid.cards.every((card) => card.id === "022"), true);
-  assert.equal(paid.coins, 70);
+  assert.equal(paid.cards.length, 1);
+  assert.equal(paid.pack.cost, 10);
+  assert.equal(paid.pack.cardsPerPack, 1);
+  assert.equal(paid.coins, 90);
   assert.equal(paid.starterClaimed, false);
   assert.equal(paid.pocket.unlocked, false);
   await assert.rejects(() => api("pocket/claim", { method: "POST" }), (error) => error.code === "POCKET_LOCKED");
@@ -163,7 +166,7 @@ test("starter is an exact 022 event, paid 022 does not unlock the pocket, and mi
   const starter = await api("starter/open", { method: "POST" });
   assert.equal(starter.cards[0].id, "022");
   assert.equal(starter.welcomeReward, 100);
-  assert.equal(starter.coins, 170);
+  assert.equal(starter.coins, 190);
 
   const missing = createLocalGameApi({
     store: createMemorySnapshotStore(),
@@ -245,6 +248,73 @@ test("legacy local snapshots preserve balance, allow an unclaimed starter, and n
   assert.equal(archivedReplay.coins, 100);
 });
 
+test("local relic history and idempotent replay retain the legacy price and three-card shape", async () => {
+  const clock = 3_500_000;
+  const legacyOpening = {
+    openingId: "legacy-relic-opening",
+    idempotencyKey: "legacy-relic-key",
+    packId: "relic",
+    cost: 30,
+    cards: [
+      { id: "slot-1", variant: "normal" },
+      { id: "slot-2", variant: "alt" },
+      { id: "slot-3", variant: "normal" },
+    ],
+    createdAt: clock - 60_000,
+  };
+  const profile = {
+    id: "legacy-relic-profile",
+    kind: "guest",
+    username: null,
+    usernameNorm: null,
+    passwordHash: null,
+    coins: 7,
+    coinAccrualAt: clock,
+    starterClaimed: false,
+    starterWelcomeGranted: true,
+    collection: {},
+    openings: [legacyOpening],
+    idempotency: { [legacyOpening.idempotencyKey]: legacyOpening },
+    createdAt: clock,
+    updatedAt: clock,
+  };
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore({ version: 2, activeProfileId: profile.id, profiles: { [profile.id]: profile }, revision: 1 }),
+    now: () => clock,
+    cards: [
+      { id: "slot-1", type: "slot", rank: "B" },
+      { id: "slot-2", type: "slot", rank: "B" },
+      { id: "slot-3", type: "slot", rank: "B" },
+    ],
+  });
+
+  const history = await api("history");
+  assert.equal(history.openings.length, 1);
+  assert.equal(history.openings[0].pack.cost, 30);
+  assert.equal(history.openings[0].pack.cardsPerPack, 3);
+  assert.equal(history.openings[0].cards.length, 3);
+
+  const replay = await api("packs/relic/open", {
+    method: "POST",
+    headers: { "Idempotency-Key": legacyOpening.idempotencyKey },
+    body: { count: 3 },
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.pack.cost, 30);
+  assert.equal(replay.pack.cardsPerPack, 3);
+  assert.equal(replay.cards.length, 3);
+  assert.equal(replay.coins, 7);
+
+  await assert.rejects(
+    () => api("packs/relic/open", {
+      method: "POST",
+      headers: { "Idempotency-Key": legacyOpening.idempotencyKey },
+      body: { count: 2 },
+    }),
+    (error) => error.code === "FIXED_PACK_SIZE",
+  );
+});
+
 test("local starter opening is idempotent across concurrent API instances", async () => {
   let clock = 4_000_000;
   const store = createMemorySnapshotStore();
@@ -324,6 +394,9 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
 
   const packs = await api("packs");
   assert.deepEqual(packs.defaultOrder, ["relic", "adventure", "rare", "spell"]);
+  assert.deepEqual(packs.packs.find((pack) => pack.id === "relic"), {
+    id: "relic", name: "指定口袋包", cost: 10, cardsPerPack: 1, filter: "slot", altChance: 0.04,
+  });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "rare"), {
     id: "rare", name: "稀有典藏包", cost: 65, cardsPerPack: 1, filter: "rare",
     altChance: 0.04, cardType: "slot", ranks: ["SS", "S", "A"],
@@ -362,6 +435,17 @@ test("weighted gacha odds keep rarer ranks substantially harder to pull", () => 
 
   const rareOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, rare).map((o) => [o.id, o.prob]));
   assert.ok(rareOdds.mythic < 0.10 && rareOdds.cosmos < 0.30 && rareOdds.holo > 0.60);
+});
+
+test("local pack cost overrides keep the new relic card count", async () => {
+  const api = createLocalGameApi({
+    packCosts: { relic: 7 },
+    store: createMemorySnapshotStore(),
+    cards: [{ id: "slot-1", type: "slot", rank: "B" }],
+  });
+  const relic = (await api("packs")).packs.find((pack) => pack.id === "relic");
+  assert.equal(relic.cost, 7);
+  assert.equal(relic.cardsPerPack, 1);
 });
 
 test("mode switching requires explicit confirmation and server URLs stay http(s)-only", () => {

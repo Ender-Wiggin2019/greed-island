@@ -59,6 +59,10 @@ export class D1Database {
     return user;
   }
 
+  async getOpeningByIdempotency(userId, idempotencyKey) {
+    return await this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').bind(userId, idempotencyKey).first() ?? null;
+  }
+
   async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now }) {
     const update = this.db.prepare(`
       UPDATE users
@@ -81,7 +85,7 @@ export class D1Database {
       const results = await this.db.batch([update, insert, ...collection]);
       if (resultChanges(results[0]) !== 1) {
         const existing = await this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').bind(userId, idempotencyKey).first();
-        if (existing) return existing.pack_id === packId && Number(existing.cost) === Number(cost)
+        if (existing) return existing.pack_id === packId
           ? { status: 'replay', opening: existing }
           : { status: 'conflict', opening: existing };
         return { status: 'insufficient' };
@@ -90,7 +94,7 @@ export class D1Database {
       return { status: 'created', opening };
     } catch (error) {
       const existing = await this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').bind(userId, idempotencyKey).first();
-      if (existing) return existing.pack_id === packId && Number(existing.cost) === Number(cost)
+      if (existing) return existing.pack_id === packId
         ? { status: 'replay', opening: existing }
         : { status: 'conflict', opening: existing };
       throw error;

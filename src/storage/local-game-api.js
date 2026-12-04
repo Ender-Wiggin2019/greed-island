@@ -19,7 +19,7 @@ import {
 const LOCAL_SCOPE = "local";
 const INITIAL_COINS = 0;
 const DEFAULT_ADMINS = new Set(["ender"]);
-const PACKS = packConfigs();
+const DEFAULT_PACKS = packConfigs();
 
 const RANK_ORDER = ["SS", "S", "A", "B", "C", "D", "E", "F", "G", "H"];
 
@@ -119,8 +119,8 @@ function apiPath(path) {
   return value.startsWith("api/") ? value.slice(4) : value;
 }
 
-function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY) {
-  return packViewForApi(pack, altChance);
+function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, overrides = undefined) {
+  return packViewForApi(pack, altChance, overrides);
 }
 
 function cardForResponse(card, variant, fallbackId) {
@@ -314,11 +314,11 @@ function requireActive(state) {
   return profile;
 }
 
-function findPack(id) {
-  return findSharedPack(PACKS, id);
+function findPack(packs, id) {
+  return findSharedPack(packs, id);
 }
 
-function buildLocalAdminStats(state, catalog, timestamp) {
+function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) {
   const catalogById = new Map(catalog.map((c) => [c.id, c]));
   const collectibleCount = catalog.filter((c) => c.type !== "gm").length;
   const profiles = Object.values(state.profiles || {});
@@ -332,7 +332,7 @@ function buildLocalAdminStats(state, catalog, timestamp) {
   let totalCoinsSpent = 0;
 
   const packStats = new Map(
-    PACKS.map((p) => [p.id, { packId: p.id, name: p.name, openings: 0, cardsDrawn: 0, altPulls: 0, coinsSpent: 0 }]),
+    packs.map((p) => [p.id, { packId: p.id, name: p.name, openings: 0, cardsDrawn: 0, altPulls: 0, coinsSpent: 0 }]),
   );
   const rankCounts = new Map(RANK_ORDER.map((r) => [r, { rank: r, count: 0, altCount: 0 }]));
   const cardCounts = new Map();
@@ -447,7 +447,7 @@ function buildLocalAdminStats(state, catalog, timestamp) {
         openingId: rec.openingId,
         player: p.username || `游客-${p.id.slice(-6)}`,
         packId: rec.packId,
-        packName: rec.packId === STARTER_PACK.id ? STARTER_PACK.name : (findPack(rec.packId)?.name || rec.packId),
+        packName: rec.packId === STARTER_PACK.id ? STARTER_PACK.name : (findPack(packs, rec.packId)?.name || rec.packId),
         cost: Number(rec.cost || 0),
         altCount: recAlt,
         ssCount: recSS,
@@ -502,11 +502,13 @@ export function createLocalGameApi({
   now = Date.now,
   random = Math.random,
   altArtProbability = DEFAULT_ALT_ART_PROBABILITY,
+  packCosts = undefined,
   pocketIntervalMs = TORAEMON_POCKET.intervalMs,
   pocketCoinsPerCharge = TORAEMON_POCKET.coinsPerCharge,
   pocketMaxCharges = TORAEMON_POCKET.maxCharges,
 } = {}) {
   const catalog = normalizeCards(cards);
+  const packs = packConfigs(packCosts);
   const pocketConfig = {
     intervalMs: pocketIntervalMs,
     coinsPerCharge: pocketCoinsPerCharge,
@@ -584,13 +586,14 @@ export function createLocalGameApi({
   }
 
   function openingResponse(record, pack, profile, replayed, timestamp) {
+    const draws = Array.isArray(record.cards) ? record.cards : [];
     const unlocked = isPocketUnlocked(profile);
     const response = {
       openingId: record.openingId,
       idempotencyKey: record.idempotencyKey,
       replayed,
-      pack: packView(pack, altArtProbability),
-      cards: record.cards.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
+      pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
+      cards: draws.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
       coins: profile.coins,
       starterClaimed: unlocked,
       toraemonVariant: toraemonVariantOf(profile),
@@ -676,7 +679,7 @@ export function createLocalGameApi({
       return { cards: catalog, count: catalog.length };
     }
     if (method === "GET" && route === "packs") {
-      return { defaultOrder: PACKS.map((pack) => pack.id), packs: PACKS.map((pack) => packView(pack, altArtProbability)) };
+      return { defaultOrder: packs.map((pack) => pack.id), packs: packs.map((pack) => packView(pack, altArtProbability)) };
     }
 
     if (method === "GET" && route === "admin/stats") {
@@ -686,7 +689,7 @@ export function createLocalGameApi({
           throw new GameApiError(ERROR_MESSAGES.ADMIN_REQUIRED, { status: 403, code: "ADMIN_REQUIRED" });
         }
         const timestamp = nowMs(now);
-        return { state, value: buildLocalAdminStats(state, catalog, timestamp) };
+        return { state, value: buildLocalAdminStats(state, catalog, timestamp, packs) };
       });
     }
 
@@ -791,7 +794,7 @@ export function createLocalGameApi({
 
     const openMatch = route.match(/^packs\/([^/]+)\/open$/u);
     if (method === "POST" && openMatch) {
-      const pack = findPack(openMatch[1]);
+      const pack = findPack(packs, openMatch[1]);
       if (!pack) throw new GameApiError("Unknown pack", { status: 404, code: "PACK_NOT_FOUND" });
       const body = bodyObject(options.body);
       const headerKey = headerValue(options.headers, "Idempotency-Key");
@@ -806,15 +809,19 @@ export function createLocalGameApi({
         if (body.expectedUserId !== undefined && body.expectedUserId !== current.id) {
           throw new GameApiError("Account changed before purchase", { status: 409, code: "SESSION_CHANGED" });
         }
-        if (body.count !== undefined && body.count !== pack.cardsPerPack) {
-          throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
-        }
         const existing = current.idempotency[idempotencyKey];
         if (existing) {
-          if (existing.packId !== pack.id || existing.cost !== pack.cost) {
+          if (existing.packId !== pack.id) {
             throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
           }
+          const historicalCount = Array.isArray(existing.cards) ? existing.cards.length : 0;
+          if (body.count !== undefined && body.count !== pack.cardsPerPack && body.count !== historicalCount) {
+            throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
+          }
           return { state, value: openingResponse(existing, pack, current, true, timestamp) };
+        }
+        if (body.count !== undefined && body.count !== pack.cardsPerPack) {
+          throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
         }
         if (current.coins < pack.cost) {
           throw new GameApiError("Not enough coins for this pack", { status: 409, code: "INSUFFICIENT_COINS", details: { required: pack.cost } });
@@ -848,16 +855,17 @@ export function createLocalGameApi({
       return transaction(async (state) => {
         const current = requireActive(state);
         const openings = current.openings.slice().reverse().map((record) => {
+          const draws = Array.isArray(record.cards) ? record.cards : [];
           const pack =
             record.packId === STARTER_PACK.id
               ? STARTER_PACK
-              : (findPack(record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: record.cards.length, filter: "all" });
+              : (findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: draws.length, filter: "all" });
           const opening = {
             openingId: record.openingId,
             idempotencyKey: record.idempotencyKey,
-            pack: packView(pack, altArtProbability),
+            pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
             cost: record.cost,
-            cards: record.cards.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
+            cards: draws.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
             createdAt: isoTime(record.createdAt),
           };
           if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);

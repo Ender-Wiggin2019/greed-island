@@ -75,18 +75,20 @@ the all-card adventure pack.
 
 `GET /api/packs`
 
-Returns the server-owned configuration in default UI order. The historical
-`spell`, `relic`, and `adventure` identifiers remain valid for saved history and
-idempotency replay; their prices and five-card sizes are unchanged. `rare` is a
-new one-card pack whose pool is restricted to non-GM `slot` cards with known
+Returns the server-owned configuration in default UI order. The main `relic`
+(`指定口袋包`) pack is the one-card basic pack at 10 coins. The `adventure` and
+`spell` packs remain three cards at their existing prices, and `rare` remains a
+one-card pack whose pool is restricted to non-GM `slot` cards with known
 `SS`, `S`, or `A` ranks. `ranks` is included so the UI can display the
-authoritative pool instead of maintaining a second eligibility rule.
+authoritative pool instead of maintaining a second eligibility rule. Existing
+opening history and idempotency replays retain the price and card count recorded
+when those purchases were made.
 
 ```json
 {
   "defaultOrder": ["relic", "adventure", "rare", "spell"],
   "packs": [
-    { "id": "relic", "name": "指定口袋包", "cost": 30, "cardsPerPack": 3, "filter": "slot", "altChance": 0.04 },
+    { "id": "relic", "name": "指定口袋包", "cost": 10, "cardsPerPack": 1, "filter": "slot", "altChance": 0.04 },
     { "id": "adventure", "name": "全卡综合冒险包", "cost": 40, "cardsPerPack": 3, "filter": "all", "altChance": 0.04 },
     { "id": "rare", "name": "稀有典藏包", "cost": 65, "cardsPerPack": 1, "filter": "rare", "cardType": "slot", "ranks": ["SS", "S", "A"], "altChance": 0.04 },
     { "id": "spell", "name": "咒语包", "cost": 20, "cardsPerPack": 3, "filter": "spell", "altChance": 0.04 }
@@ -97,8 +99,10 @@ authoritative pool instead of maintaining a second eligibility rule.
 `POST /api/packs/:packId/open`
 
 Requires authentication. The server owns both the card count and the price;
-the client cannot choose either. Historical packs contain exactly five cards;
-the `rare` pack contains exactly one eligible card. Supply `Idempotency-Key` (preferred) or
+the client cannot choose either. The current `relic` basic pack contains one
+card; `adventure` and `spell` contain three cards; `rare` contains exactly one
+eligible card. A replay of an older opening returns its recorded price and card
+count. Supply `Idempotency-Key` (preferred) or
 `{ "idempotencyKey": "..." }`. A missing key is accepted but receives a fresh
 key and is not retry-safe. The same key is scoped to the user and returns the
 original result without charging a second time.
@@ -126,8 +130,9 @@ Returns `{ "cards": [{ "card": <catalog card>, "variant": "normal|alt", "copies"
 
 `GET /api/history` (alias: `/api/openings`)
 
-Returns `{ "openings": [...] }`, newest first. Each opening includes its pack,
-drawn cards, cost, and `createdAt`. Starter entries also report `welcomeReward`.
+Returns `{ "openings": [...] }`, newest first. Each opening includes its pack
+metadata (including the recorded `cost` and `cardsPerPack`), drawn cards, cost,
+and `createdAt`. Starter entries also report `welcomeReward`.
 
 ## Error shape
 

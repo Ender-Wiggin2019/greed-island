@@ -3,7 +3,6 @@ import {
   Check,
   ChevronsRight,
   Crown,
-  Eye,
   FileText,
   ImageDown,
   RotateCcw,
@@ -12,11 +11,13 @@ import {
   X,
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
+import CardStoryNotes from "./CardStoryNotes";
 import CoinShowerCanvas from "./CoinShowerCanvas";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
 import { BurstCanvas } from "./AmbientField";
 import { series } from "../game";
+import { summarizePackOdds } from "../game-rules";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import {
   copyTextToClipboard,
@@ -65,6 +66,8 @@ export default function Opening({
   playerName = "贪婪之岛猎人",
   busy = false,
   byId,
+  storyProgress,
+  inspecting = false,
   preloadState = null,
   openingAssets = null,
   onRetryPreload = null,
@@ -85,6 +88,7 @@ export default function Opening({
   const [tearDir, setTearDir] = useState(1);
   // Per-card Hearthstone phases: "sealed" | "charging" | "flipping" | "revealed"
   const [cardPhases, setCardPhases] = useState({});
+  const [noteIndex, setNoteIndex] = useState(null);
   const [shakeLevel, setShakeLevel] = useState(0); // 0 | 1 | 2 | 3
   const [flashMode, setFlashMode] = useState("");
   const [spotlightIdx, setSpotlightIdx] = useState(-1);
@@ -125,6 +129,7 @@ export default function Opening({
     setTearProgress(0);
     setTearDir(1);
     setCardPhases({});
+    setNoteIndex(null);
     setShakeLevel(0);
     setFlashMode("");
     setSpotlightIdx(-1);
@@ -164,7 +169,7 @@ export default function Opening({
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose?.();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -179,6 +184,7 @@ export default function Opening({
   const setSlotPhase = useCallback((idx, nextPhase) => {
     phasesRef.current = { ...phasesRef.current, [idx]: nextPhase };
     setCardPhases((prev) => ({ ...prev, [idx]: nextPhase }));
+    if (nextPhase === "revealed") setNoteIndex(idx);
   }, []);
 
   const resolvedCards = useMemo(
@@ -698,6 +704,13 @@ export default function Opening({
   }, [isStarter, queueTimer, resolvedCards, setSlotPhase, triggerReveal, triggerWelcomeCoinShower, welcomeReward]);
 
   const revealedCount = resolvedCards.filter((_, i) => cardPhases[i] === "revealed").length;
+  const noted = cardPhases[noteIndex] === "revealed" ? resolvedCards[noteIndex] : null;
+  const packOdds = useMemo(
+    () => packConfig ? summarizePackOdds(Array.from(byId.values()), packConfig) : [],
+    [byId, packConfig],
+  );
+  const tierOdds = noted && packOdds.find((tier) => tier.id === noted.tier.id);
+  const single = resolvedCards.length === 1;
   const sealedCount = resolvedCards.filter((_, i) => (cardPhases[i] || "sealed") === "sealed").length;
   const done = resolvedCards.length > 0 && revealedCount === resolvedCards.length;
   const altHits = resolvedCards.filter((x) => x.isAlt).length;
@@ -710,6 +723,7 @@ export default function Opening({
   return (
     <div
       ref={stageRef}
+      hidden={inspecting}
       className={[
         "opening-overlay",
         "theme-" + id,
@@ -739,7 +753,7 @@ export default function Opening({
         </div>
 
         <div className="opening-hud-right">
-          {step === "cards" && (
+          {step === "cards" && !single && (
             <div className="opening-progress-pill">
               已揭示 <b>{revealedCount}</b> / {resolvedCards.length}
             </div>
@@ -774,7 +788,7 @@ export default function Opening({
       </header>
 
       {/* Rarity Celebration Callout Toast */}
-      {callout && (
+      {callout && (!single || !noted) && (
         <div className={"opening-callout kind-" + callout.kind} role="status">
           <strong>{callout.title}</strong>
           <span>{callout.sub}</span>
@@ -832,7 +846,7 @@ export default function Opening({
             )}
           </div>
         ) : (
-          <div className={"reveal-arena" + (resolvedCards.length === 1 ? " is-single" : "")}>
+          <div className={"reveal-arena" + (single ? " is-single" : "")}>
             <div className={`balatro-fan fan-count-${resolvedCards.length}`}>
               {resolvedCards.map((item, i) => {
                 const phase = cardPhases[i] || "sealed";
@@ -964,34 +978,57 @@ export default function Opening({
                           </div>
                         </div>
                       </div>
-
-                      {isRevealed && (
-                        <div className="fan-card-caption">
-                          <span className={"cap-badge cap-" + spec.kind}>
-                            {spec.kind === "alt" && <Sparkles size={11} />}
-                            {spec.kind === "mythic" && <Crown size={11} />}
-                            {spec.kind === "alt"
-                              ? "彩虹全幅"
-                              : spec.kind === "mythic"
-                                ? "SS 神话"
-                                : spec.kind === "cosmos"
-                                  ? "✦ S 传说"
-                                  : spec.kind === "holo"
-                                    ? `${item.card.rank} · 史诗`
-                                    : spec.kind === "satin"
-                                      ? `${item.card.rank} · 精良`
-                                      : `${item.card.rank} · 普通`}
-                          </span>
-                          <span className="cap-inspect">
-                            <Eye size={11} /> 鉴赏
-                          </span>
-                        </div>
-                      )}
                     </div>
+                    {isRevealed && !single && (
+                      <button
+                        type="button"
+                        className="fan-card-note"
+                        aria-pressed={noteIndex === i}
+                        aria-controls="revealed-card-note"
+                        onClick={() => setNoteIndex(i)}
+                      >
+                        {item.card.name}
+                      </button>
+                    )}
                   </div>
                 );
               })}
             </div>
+            {noted && (
+              <article
+                id="revealed-card-note"
+                className="revealed-card-note"
+                aria-labelledby="revealed-card-name"
+                style={{ "--note-accent": noted.reveal.accent }}
+              >
+                <header className="reveal-note-heading">
+                  <h3 id="revealed-card-name">{noted.card.name}</h3>
+                  <span className="reveal-note-rank">
+                    {noted.card.rank && noted.card.rank !== "—"
+                      ? `${noted.card.rank} 级 · ${noted.tier.grade}`
+                      : "等级未公开"}
+                    {noted.isAlt && " · 全幅异画"}
+                  </span>
+                </header>
+                <div className="reveal-note-facts">
+                  <span>
+                    {noted.card.limit != null
+                      ? `原作卡化上限 ${noted.card.limit} 张`
+                      : noted.card.limitText === "∞" ? "原作卡化数量不限" : "原作卡化上限未公开"}
+                  </span>
+                  {tierOdds && (
+                    <span>{noted.tier.grade}卡单抽概率 {tierOdds.prob.toLocaleString("zh-CN", { style: "percent", maximumFractionDigits: 2 })}</span>
+                  )}
+                </div>
+                <CardStoryNotes
+                  key={noted.card.id}
+                  cardId={noted.card.id}
+                  progress={storyProgress}
+                  fallback={noted.card.description}
+                  onVisitSeries={done ? onClose : undefined}
+                />
+              </article>
+            )}
           </div>
         )}
       </div>
@@ -1087,7 +1124,7 @@ export default function Opening({
                 <span>
                   {isStarter
                     ? "点击卡片唤醒稀有念光，翻开首位伙伴「A-22 虎艾蒙」获取开局金币"
-                    : "逐张点击翻开 — 稀有度光芒将在翻面前瞬间绽放"}
+                    : single ? "点击卡背，揭晓这张卡。" : "点击想翻开的卡背。"}
                 </span>
               )}
             </div>
@@ -1109,7 +1146,7 @@ export default function Opening({
                       ? "正在绽放…"
                       : isStarter
                         ? "翻开命运首卡"
-                        : "依次全部翻开"}
+                        : single ? "翻开这张卡" : "依次全部翻开"}
                   </span>
                 </button>
               ) : (

@@ -53,6 +53,8 @@ import {
   releaseOpeningAssetRefs,
 } from "./utils/opening-assets";
 import { getRarityTier } from "./utils/rarity";
+import { getStoryProgress } from "./utils/story-collections";
+import { includeOpeningInCollection } from "./utils/collection";
 import { installGestureGuards } from "./utils/gestures";
 import {
   isSoundMuted,
@@ -76,6 +78,7 @@ const validPages = new Set([...Object.keys(basePages), "admin"]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
+  if (hash.startsWith("license/series/")) return "license";
   return validPages.has(hash) ? hash : "shop";
 };
 
@@ -250,13 +253,12 @@ function Game() {
     [collection],
   );
 
-  const ownedTypes = useMemo(
-    () =>
-      new Set(
-        collection.filter((c) => c.card.type !== "gm").map((c) => c.card.id),
-      ).size,
+  const ownedCardIds = useMemo(
+    () => new Set(collection.filter(({ card }) => card.type !== "gm").map(({ card }) => card.id)),
     [collection],
   );
+  const ownedTypes = ownedCardIds.size;
+  const storyProgress = useMemo(() => getStoryProgress(ownedCardIds), [ownedCardIds]);
   const ownedAltTypes = useMemo(
     () =>
       new Set(
@@ -279,7 +281,7 @@ function Game() {
     }
   };
 
-  const rememberPendingOpening = useCallback((result) => {
+  const recordConfirmedOpening = useCallback((result) => {
     const userId = session?.user?.id;
     const packId = result?.pack?.id;
     if (!userId || packId == null) return;
@@ -287,6 +289,9 @@ function Game() {
     const payload = JSON.stringify({ opening: result });
     safeSessionStorage((s) => s.setItem(storage, payload));
     pendingOpeningStorageRef.current = storage;
+    if (lastIdentity.current === userId) {
+      setCollection((previous) => includeOpeningInCollection(previous, result));
+    }
   }, [session?.user?.id]);
 
   const clearPendingOpening = useCallback(() => {
@@ -417,7 +422,7 @@ function Game() {
       });
       safeSessionStorage((s) => s.removeItem(storage));
       playCoinSpend();
-      rememberPendingOpening(result);
+      recordConfirmedOpening(result);
       // A purchase may resolve after the user has navigated away. Keep the
       // committed result recoverable, but only mount the opening while the
       // current route is the shop; returning there before the response lands
@@ -457,7 +462,7 @@ function Game() {
         body: { expectedUserId: session.user.id },
       });
       safeSessionStorage((s) => s.removeItem(storage));
-      rememberPendingOpening(result);
+      recordConfirmedOpening(result);
       if (parsePage() === "shop") {
         // Hold welcomeReward from displayed coins until A-22 Toraemon flips open & showers coins into the HUD!
         const reward = Number(result.welcomeReward) || 0;
@@ -486,7 +491,7 @@ function Game() {
       starterLock.current = false;
       setBusy(null);
     }
-  }, [refresh, rememberPendingOpening, session?.user?.id, startOpeningPreload]);
+  }, [refresh, recordConfirmedOpening, session?.user?.id, startOpeningPreload]);
 
   const claimPocket = useCallback(async () => {
     if (claimLock.current || !session?.user?.id) return null;
@@ -897,7 +902,8 @@ function Game() {
           )}
 
           {init === "ready" && page === "license" && (
-          <PlayerLicense user={session.user} cards={cards} collection={collection} />
+          <PlayerLicense user={session.user} cards={cards} collection={collection}
+            storyProgress={storyProgress} ownedCardIds={ownedCardIds} />
         )}
 
         {init === "ready" && page === "history" && (
@@ -989,6 +995,9 @@ function Game() {
         {/* Full-Screen Booster Opening Stage */}
         {opening && (
           <Opening
+            key={opening.openingId}
+            storyProgress={storyProgress}
+            inspecting={Boolean(detail)}
             opening={opening}
             packConfig={packsById.get(opening.pack.id)}
             coins={displayedCoins}
@@ -1011,6 +1020,7 @@ function Game() {
               key={detail.card.id + "-" + detail.variant}
               card={byId.get(detail.card.id) || detail.card}
               initialVariant={detail.variant}
+              storyProgress={storyProgress}
               owned={owned}
               pocket={livePocket}
               claimingPocket={claimingPocket}
@@ -1023,6 +1033,7 @@ function Game() {
           <Auth user={session.user} local={getGameMode() === "local"} changed={refresh} onClose={close} />
         ) : !opening && modal?.type === "pool" ? (
           <PoolDialog
+            storyProgress={storyProgress}
             pack={modal.pack}
             cards={cards}
             owned={owned}

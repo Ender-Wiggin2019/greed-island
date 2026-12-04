@@ -89,10 +89,14 @@ export class NodeDatabase {
     return user;
   }
 
+  async getOpeningByIdempotency(userId, idempotencyKey) {
+    return this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').get(userId, idempotencyKey) ?? null;
+  }
+
   async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now }) {
     return transaction(this.db, () => {
       const existing = this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').get(userId, idempotencyKey);
-      if (existing) return existing.pack_id === packId && Number(existing.cost) === Number(cost)
+      if (existing) return existing.pack_id === packId
         ? { status: 'replay', opening: existing }
         : { status: 'conflict', opening: existing };
 

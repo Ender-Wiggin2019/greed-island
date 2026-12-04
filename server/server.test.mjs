@@ -89,7 +89,9 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
 
   const packs = await client.request('/api/packs');
   assert.deepEqual(packs.body.defaultOrder, ['relic', 'adventure', 'rare', 'spell']);
-  assert.equal(packs.body.packs.find((pack) => pack.id === 'relic').filter, 'slot');
+  assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'relic'), {
+    id: 'relic', name: '指定口袋包', cost: 10, cardsPerPack: 1, filter: 'slot', altChance: 1,
+  });
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'rare'), {
     id: 'rare', name: '稀有典藏包', cost: 65, cardsPerPack: 1, filter: 'rare',
     altChance: 1, cardType: 'slot', ranks: ['SS', 'S', 'A'],
@@ -113,6 +115,57 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(replay.body.replayed, true);
   assert.equal(replay.body.openingId, open.body.openingId);
   assert.deepEqual(replay.body.cards, open.body.cards);
+});
+
+test('legacy relic openings retain their old cost and card count in history and replay', async (t) => {
+  const client = await makeClient({ cards: starterCardsFixture() });
+  t.after(() => client.close());
+
+  const session = await client.request('/api/auth/guest', { method: 'POST' });
+  const userId = session.body.user.id;
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(7, userId);
+  client.app.db.db.prepare(`
+    INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    'legacy-relic-opening',
+    userId,
+    'relic',
+    30,
+    JSON.stringify([
+      { id: '022', variant: 'normal' },
+      { id: '022', variant: 'alt' },
+      { id: '022', variant: 'normal' },
+    ]),
+    'legacy-relic-key',
+    1_000,
+  );
+
+  const history = await client.request('/api/history');
+  assert.equal(history.response.status, 200);
+  assert.equal(history.body.openings[0].pack.cost, 30);
+  assert.equal(history.body.openings[0].pack.cardsPerPack, 3);
+  assert.equal(history.body.openings[0].cards.length, 3);
+
+  const replay = await client.request('/api/packs/relic/open', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'legacy-relic-key' },
+    body: JSON.stringify({ count: 3 }),
+  });
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.body.replayed, true);
+  assert.equal(replay.body.pack.cost, 30);
+  assert.equal(replay.body.pack.cardsPerPack, 3);
+  assert.equal(replay.body.cards.length, 3);
+  assert.equal(replay.body.coins, 7);
+
+  const badCount = await client.request('/api/packs/relic/open', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'legacy-relic-key' },
+    body: JSON.stringify({ count: 2 }),
+  });
+  assert.equal(badCount.response.status, 400);
+  assert.equal(badCount.body.error.code, 'FIXED_PACK_SIZE');
 });
 
 test('rare archive draws one SS/S/A specified-pocket card and preserves the normal/alt roll', async (t) => {

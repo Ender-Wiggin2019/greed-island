@@ -224,6 +224,10 @@
   background: rgba(106, 234, 255, 0.16);
 }
 
+.card-notes .card-story-notes {
+  margin-top: 14px;
+}
+
 .detail-desc {
   margin-top: 14px;
   font-size: 14.5px;

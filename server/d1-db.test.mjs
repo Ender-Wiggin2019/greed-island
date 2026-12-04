@@ -78,7 +78,7 @@ test('D1 adapter ignores legacy passive-income knobs and atomically charges/repl
   assert.equal((await db.getUserById('u1')).coins, 11);
   assert.equal((await db.getUserById('u1')).coin_accrual_at, 1_000);
   const replay = await db.chargeAndRecordOpening({
-    id: 'opening-2', userId: 'u1', packId: 'spell', cost: 9,
+    id: 'opening-2', userId: 'u1', packId: 'spell', cost: 8,
     cards: [{ id: 's2', variant: 'alt' }], idempotencyKey: 'same',
     now: 1_350, coinIntervalMs: 100, coinsPerInterval: 3,
   });

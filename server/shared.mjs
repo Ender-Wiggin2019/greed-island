@@ -305,6 +305,30 @@ function isoTime(value) {
   return new Date(Number(value)).toISOString();
 }
 
+function openingCards(row) {
+  try {
+    const value = JSON.parse(row?.cards_json ?? '[]');
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+}
+
+function openingPackView(pack, row, cards, altChance) {
+  return packView(pack, altChance, { cost: row?.cost, cardsPerPack: cards.length });
+}
+
+function paidOpeningResponse({ opening, pack, cards, catalog, account, replayed, altChance }) {
+  return {
+    openingId: opening.id,
+    idempotencyKey: opening.idempotency_key,
+    replayed,
+    pack: openingPackView(pack, opening, cards, altChance),
+    cards: cards.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id))),
+    coins: account.coins,
+  };
+}
+
 function accountPayload(user, config, serverNow, adminSet = new Set(['ender']), toraemon = { unlocked: false, variant: null }) {
   const pocket = computePocketState({
     unlocked: Boolean(toraemon?.unlocked),
@@ -819,13 +843,32 @@ export function createRuntime(options) {
       if (!pack) throw new HttpError(404, 'PACK_NOT_FOUND', 'Unknown pack');
       const body = await readJson(request, config.maxBodyBytes);
       if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before purchase');
-      if (body.count !== undefined && body.count !== pack.cardsPerPack) throw new HttpError(400, 'FIXED_PACK_SIZE', `A pack always contains ${pack.cardsPerPack} cards`);
       const headerKey = request.headers.get('Idempotency-Key');
       const candidateKey = headerKey ?? body.idempotencyKey;
       if (candidateKey !== undefined && (typeof candidateKey !== 'string' || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
         throw new HttpError(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must be 1-128 visible ASCII characters');
       }
       const idempotencyKey = candidateKey ?? randomId();
+      if (body.count !== undefined && body.count !== pack.cardsPerPack && typeof db.getOpeningByIdempotency === 'function') {
+        const existing = await db.getOpeningByIdempotency(auth.user.id, idempotencyKey);
+        if (existing) {
+          if (existing.pack_id !== pack.id) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
+          const replayCards = openingCards(existing);
+          if (replayCards.length !== body.count) throw new HttpError(400, 'FIXED_PACK_SIZE', `A pack always contains ${pack.cardsPerPack} cards`);
+          const replayCatalog = new Map(normalizeCards(await getCards()).map((card) => [card.id, card]));
+          const account = await settledPayload(auth.user.id);
+          return jsonResponse(paidOpeningResponse({
+            opening: existing,
+            pack,
+            cards: replayCards,
+            catalog: replayCatalog,
+            account,
+            replayed: true,
+            altChance: config.altArtProbability,
+          }));
+        }
+      }
+      if (body.count !== undefined && body.count !== pack.cardsPerPack) throw new HttpError(400, 'FIXED_PACK_SIZE', `A pack always contains ${pack.cardsPerPack} cards`);
       const cards = normalizeCards(await getCards());
       const draws = drawPack(cards, pack, random, config.altArtProbability);
       if (!draws) throw new HttpError(409, 'PACK_UNAVAILABLE', 'This pack has no cards available');
@@ -836,17 +879,17 @@ export function createRuntime(options) {
       if (opening.status === 'conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
       if (opening.status === 'insufficient') throw new HttpError(409, 'INSUFFICIENT_COINS', 'Not enough coins for this pack', { required: pack.cost });
       const catalog = new Map(cards.map((card) => [card.id, card]));
-      const storedCards = JSON.parse(opening.opening.cards_json);
-      const responseCards = storedCards.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id)));
+      const storedCards = openingCards(opening.opening);
       const account = await settledPayload(auth.user.id);
-      return jsonResponse({
-        openingId: opening.opening.id,
-        idempotencyKey: opening.opening.idempotency_key,
+      return jsonResponse(paidOpeningResponse({
+        opening: opening.opening,
+        pack,
+        cards: storedCards,
+        catalog,
+        account,
         replayed: opening.status === 'replay',
-        pack: packView(pack, config.altArtProbability),
-        cards: responseCards,
-        coins: account.coins,
-      });
+        altChance: config.altArtProbability,
+      }));
     }
 
     if (method === 'GET' && (path === '/api/collection' || path === '/api/cards/collection')) {
@@ -869,20 +912,21 @@ export function createRuntime(options) {
       const cards = normalizeCards(await getCards());
       const catalog = new Map(cards.map((card) => [card.id, card]));
       const rows = await db.getOpenings(auth.user.id);
-      const openings = rows.map((row) => ({
-        openingId: row.id,
-        idempotencyKey: row.idempotency_key,
-        pack: packView(
-          row.pack_id === STARTER_PACK.id
-            ? STARTER_PACK
-            : (findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: 3, filter: 'all' }),
-          config.altArtProbability,
-        ),
-        cost: Number(row.cost),
-        ...(row.pack_id === STARTER_PACK.id ? { welcomeReward: Number(row.welcome_reward ?? 0) } : {}),
-        cards: JSON.parse(row.cards_json).map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id))),
-        createdAt: isoTime(row.created_at),
-      }));
+      const openings = rows.map((row) => {
+        const draws = openingCards(row);
+        const pack = row.pack_id === STARTER_PACK.id
+          ? STARTER_PACK
+          : (findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' });
+        return {
+          openingId: row.id,
+          idempotencyKey: row.idempotency_key,
+          pack: openingPackView(pack, row, draws, config.altArtProbability),
+          cost: Number(row.cost),
+          ...(row.pack_id === STARTER_PACK.id ? { welcomeReward: Number(row.welcome_reward ?? 0) } : {}),
+          cards: draws.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id))),
+          createdAt: isoTime(row.created_at),
+        };
+      });
       return jsonResponse({ openings });
     }
 

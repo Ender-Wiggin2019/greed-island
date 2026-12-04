@@ -4,7 +4,7 @@ import Dialog from "./Dialog";
 import { series } from "../game";
 import { eligibleCards as getPackCards, summarizePackOdds } from "../game-rules";
 
-export default function PoolDialog({ pack, cards, owned, onClose }) {
+export default function PoolDialog({ storyProgress, pack, cards, owned, onClose }) {
   const [selected, select] = useState(null);
   const selectedCard = selected && (cards.find((card) => card.id === selected.card.id) || selected.card);
   const list = useRef(null);
@@ -76,6 +76,7 @@ export default function PoolDialog({ pack, cards, owned, onClose }) {
       {selected && (
         <CardDetail
           key={selected.card.id + "-" + selected.variant}
+          storyProgress={storyProgress}
           card={selectedCard}
           initialVariant={selected.variant}
           owned={owned}

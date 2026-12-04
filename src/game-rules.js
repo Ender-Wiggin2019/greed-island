@@ -31,10 +31,11 @@ export function packArtId(packId) {
   return String(packId) === "starter" ? "relic" : String(packId);
 }
 
-// Standard packs contain 3 cards (arranged in one horizontal row during reveal);
-// Rare archive and starter packs remain 1 card. Preserve shop ordering.
+// The main relic pack is the one-card basic pack. Adventure and spell packs
+// remain 3 cards; rare archive and starter packs remain 1 card. Preserve shop
+// ordering.
 export const PACK_CONFIG = Object.freeze([
-  Object.freeze({ id: "relic", name: "指定口袋包", cost: 30, cardsPerPack: 3, filter: "slot" }),
+  Object.freeze({ id: "relic", name: "指定口袋包", cost: 10, cardsPerPack: 1, filter: "slot" }),
   Object.freeze({ id: "adventure", name: "全卡综合冒险包", cost: 40, cardsPerPack: 3, filter: "all" }),
   Object.freeze({
     id: "rare",
@@ -58,12 +59,16 @@ export function packConfigs(costOverrides = undefined) {
   }));
 }
 
-export function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY) {
+export function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, overrides = undefined) {
+  const overrideCost = Number(overrides?.cost);
+  const overrideCardsPerPack = Number(overrides?.cardsPerPack);
   const view = {
     id: pack.id,
     name: pack.name,
-    cost: pack.cost,
-    cardsPerPack: pack.cardsPerPack,
+    cost: Number.isSafeInteger(overrideCost) && overrideCost >= 0 ? overrideCost : pack.cost,
+    cardsPerPack: Number.isSafeInteger(overrideCardsPerPack) && overrideCardsPerPack >= 0
+      ? overrideCardsPerPack
+      : pack.cardsPerPack,
     filter: pack.filter,
     altChance,
   };

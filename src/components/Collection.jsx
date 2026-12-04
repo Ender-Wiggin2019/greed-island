@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import CardFace, { UnknownCardSlot } from "./CardFace";
 import BookCover from "./BookCover";
+import CardStoryNotes from "./CardStoryNotes";
 import CardLanguagePicker from "./CardLanguagePicker";
 import Dialog from "./Dialog";
 import { ToraemonPocketCardPanel } from "./ToraemonPocket";
@@ -39,6 +40,7 @@ function warmDetail(card, variant) {
 export function CardDetail({
   card,
   initialVariant = "normal",
+  storyProgress,
   owned,
   pocket = null,
   claimingPocket = false,
@@ -130,6 +132,7 @@ export function CardDetail({
         </div>
 
         <p className="detail-desc">{card.description}</p>
+        <CardStoryNotes cardId={card.id} progress={storyProgress} />
 
         {/* A-22 Toraemon Interactive Belly-Pocket Wealth Claim Panel */}
         {String(card.id) === STARTER_CARD_ID && pocket?.unlocked && (

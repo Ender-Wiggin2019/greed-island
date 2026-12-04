@@ -1,0 +1,62 @@
+.card-story-notes {
+  display: grid;
+  gap: 8px;
+}
+
+.card-story-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.story-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid #ad935e;
+  border-radius: 5px;
+  background: #302b20;
+  color: #fff0c7;
+  font-weight: 600;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+button.story-tag {
+  cursor: pointer;
+}
+
+.story-tag[aria-pressed="false"] {
+  border-color: #605c50;
+  background: #202522;
+  color: #d5d3c6;
+}
+
+button.story-tag:hover,
+button.story-tag:focus-visible {
+  border-color: #f0d699;
+}
+
+.story-tag small {
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-story-caption {
+  margin: 0;
+  color: #e4dfd3;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.story-pass-link {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  color: #e6d29f;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
