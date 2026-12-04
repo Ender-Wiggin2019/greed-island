@@ -93,7 +93,7 @@
   {
     "id": "007",
     "number": "007",
-    "name": "怀胎石",
+    "name": "怀孕之石",
     "en": "Pregnancy Stones",
     "type": "slot",
     "rank": "S",
@@ -171,12 +171,12 @@
   {
     "id": "013",
     "number": "013",
-    "name": "幸福存折",
+    "name": "幸运存折",
     "en": "Luck Bankbook",
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "把平日未使用的小小幸福存入存折，日后可将积存的幸福折现提取。",
+    "description": "把平日未用掉的小幸运存入存折，日后可将积存的运气折现提取。",
     "source": "https://hunterxhunter.fandom.com/wiki/Luck_Bankbook_(G.I_card)",
     "referenceImage": "references/cards/013.webp",
     "artBrief": "small turquoise bankbook with winged heart emblem resting diagonally on a mustard tabletop"
@@ -288,7 +288,7 @@
   {
     "id": "022",
     "number": "022",
-    "name": "脱啦A梦",
+    "name": "脱拉A梦",
     "en": "Toraemon",
     "type": "slot",
     "rank": "A",
@@ -340,12 +340,12 @@
   {
     "id": "026",
     "number": "026",
-    "name": "7个工作小人",
+    "name": "七个工作小矮人",
     "en": "Night Shift Dwarves",
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "七个小人只在主人入睡时代为工作，无法完成超出主人能力的要求。",
+    "description": "七个小矮人只在主人入睡时代为工作，无法完成超出主人能力的要求。",
     "source": "https://hunterxhunter.fandom.com/wiki/Night_Shift_Dwarves_(G.I_card)",
     "referenceImage": "references/cards/026.webp",
     "artBrief": "seven tiny dwarves working a night shift while an owner sleeps"
@@ -353,7 +353,7 @@
   {
     "id": "027",
     "number": "027",
-    "name": "变脸通行回数券",
+    "name": "万用通行回数券",
     "en": "Book of V.I.P. Passes",
     "type": "slot",
     "rank": "B",
@@ -392,7 +392,7 @@
   {
     "id": "030",
     "number": "030",
-    "name": "连接软垫",
+    "name": "愿望软垫",
     "en": "Favor Cushion",
     "type": "slot",
     "rank": "B",
@@ -444,7 +444,7 @@
   {
     "id": "034",
     "number": "034",
-    "name": "什么都行问卷",
+    "name": "万能问卷",
     "en": "Universal Survey",
     "type": "slot",
     "rank": "B",
@@ -470,7 +470,7 @@
   {
     "id": "036",
     "number": "036",
-    "name": "资源回收房",
+    "name": "回收屋",
     "en": "Recycling Room",
     "type": "slot",
     "rank": "S",
@@ -717,7 +717,7 @@
   {
     "id": "055",
     "number": "055",
-    "name": "报复商店",
+    "name": "复仇商店",
     "en": "Revenge Shop",
     "type": "slot",
     "rank": "A",
@@ -782,7 +782,7 @@
   {
     "id": "060",
     "number": "060",
-    "name": "失物宅急便",
+    "name": "失物速递",
     "en": "Long Lost Delivery",
     "type": "slot",
     "rank": "B",
@@ -1276,7 +1276,7 @@
   {
     "id": "098",
     "number": "098",
-    "name": "银狗",
+    "name": "银犬",
     "en": "Silver Dog",
     "type": "slot",
     "rank": "S",
@@ -1289,7 +1289,7 @@
   {
     "id": "099",
     "number": "099",
-    "name": "佣人熊猫",
+    "name": "女仆熊猫",
     "en": "Panda Maid",
     "type": "slot",
     "rank": "S",
@@ -1679,7 +1679,7 @@
   {
     "id": "1030",
     "number": "1030",
-    "name": "道标",
+    "name": "路标",
     "en": "Guidepost",
     "type": "spell",
     "rank": "E",

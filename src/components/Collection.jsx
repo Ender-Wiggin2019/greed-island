@@ -388,7 +388,7 @@ function PageGrid({
                 <span className="pocket-num">№ {entry.card.number}</span>
                 <span className="pocket-badges">
                   {String(entry.card.id) === STARTER_CARD_ID && pocket?.unlocked && pocket.charges > 0 && (
-                    <em className="pb-pocket-ready" title="脱啦A梦腹袋有待领取金币，点击拜访领取">
+                    <em className="pb-pocket-ready" title="脱拉A梦腹袋有待领取金币，点击拜访领取">
                       +{pocket.claimableCoins}
                     </em>
                   )}

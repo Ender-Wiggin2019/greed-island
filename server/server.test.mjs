@@ -17,7 +17,7 @@ function cardsFixture() {
 function starterCardsFixture() {
   return [
     ...cardsFixture(),
-    { id: '022', number: '022', name: '脱啦A梦', en: 'Toraemon', type: 'slot', rank: 'A', limit: 22, description: '腹袋猛兽', source: 'fixture', referenceImage: '', artBrief: '' },
+    { id: '022', number: '022', name: '脱拉A梦', en: 'Toraemon', type: 'slot', rank: 'A', limit: 22, description: '腹袋猛兽', source: 'fixture', referenceImage: '', artBrief: '' },
   ];
 }
 

@@ -13,7 +13,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
     now: () => clock,
     random: () => 0.5,
     cards: [
-      { id: "022", number: "022", name: "脱啦A梦", type: "slot", rank: "A", limit: 22 },
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A", limit: 22 },
       { id: "spell-1", number: "1001", name: "Spell", type: "spell", rank: "G" },
       { id: "gm-1", number: "GM", name: "GM", type: "gm", rank: "GM" },
     ],
@@ -150,7 +150,7 @@ test("starter is an exact 022 event, paid 022 does not unlock the pocket, and mi
     store,
     now: () => clock,
     random: () => 0.5,
-    cards: [{ id: "022", number: "022", name: "脱啦A梦", type: "slot", rank: "A" }],
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
   });
 
   const paid = await api("packs/relic/open", { method: "POST", headers: { "Idempotency-Key": "paid-022" } });
@@ -200,7 +200,7 @@ test("legacy local snapshots preserve balance, allow an unclaimed starter, and n
     store,
     now: () => clock,
     random: () => 0.5,
-    cards: [{ id: "022", number: "022", name: "脱啦A梦", type: "slot", rank: "A" }],
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
   });
 
   const before = await api("auth/me");
@@ -239,7 +239,7 @@ test("legacy local snapshots preserve balance, allow an unclaimed starter, and n
   const archived = createLocalGameApi({
     store: archivedStore,
     now: () => clock,
-    cards: [{ id: "022", number: "022", name: "脱啦A梦", type: "slot", rank: "A" }],
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
   });
   assert.equal((await archived("auth/me")).starterClaimed, true);
   const archivedReplay = await archived("starter/open", { method: "POST" });
@@ -322,7 +322,7 @@ test("local starter opening is idempotent across concurrent API instances", asyn
     store,
     now: () => clock,
     random: () => 0.5,
-    cards: [{ id: "022", number: "022", name: "脱啦A梦", type: "slot", rank: "A" }],
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
   };
   const first = createLocalGameApi(options);
   const second = createLocalGameApi(options);
@@ -383,7 +383,7 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
     store: createMemorySnapshotStore(),
     random: () => randomValues.shift() ?? 0.5,
     cards: [
-      { id: "022", number: "022", name: "脱啦A梦", type: "slot", rank: "A" },
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" },
       { id: "slot-b", number: "B", name: "B pocket", type: "slot", rank: "B" },
       { id: "rare-ss", number: "SS", name: "SS pocket", type: "slot", rank: "SS" },
       { id: "rare-s", number: "S", name: "S pocket", type: "slot", rank: "S" },

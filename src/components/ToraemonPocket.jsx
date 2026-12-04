@@ -49,7 +49,7 @@ function PocketSlots({ pocket, compact = false }) {
   return (
     <div
       className={"pocket-slots" + (compact ? " is-compact" : "") + (pocket.isFull ? " is-full" : "")}
-      aria-label={`脱啦A梦腹袋已储存 ${pocket.charges} / ${max} 次`}
+      aria-label={`脱拉A梦腹袋已储存 ${pocket.charges} / ${max} 次`}
     >
       {Array.from({ length: max }, (_, idx) => {
         const filled = idx < pocket.charges;
@@ -152,13 +152,13 @@ export function ToraemonPocketBar({
       ]
         .filter(Boolean)
         .join(" ")}
-      aria-label="脱啦A梦的腹袋金库"
+      aria-label="脱拉A梦的腹袋金库"
     >
       <div className="td-left">
         <button
           type="button"
           className={"td-avatar" + (variant === "alt" ? " is-alt" : "")}
-          title="查看 022 脱啦A梦卡牌档案"
+          title="查看 022 脱拉A梦卡牌档案"
           onClick={() => {
             playClick();
             onVisitCard?.(variant);
@@ -166,7 +166,7 @@ export function ToraemonPocketBar({
         >
           <img
             src={thumbURL(STARTER_CARD_ID, variant)}
-            alt="022 脱啦A梦"
+            alt="022 脱拉A梦"
             width="54"
             height="72"
             loading="eager"
@@ -176,7 +176,7 @@ export function ToraemonPocketBar({
 
         <div className="td-copy">
           <div className="td-title-row">
-            <strong>脱啦A梦的腹袋</strong>
+            <strong>脱拉A梦的腹袋</strong>
             {variant === "alt" && (
               <em className="td-alt-chip">
                 <Sparkles size={10} /> 异画
@@ -228,7 +228,7 @@ export function ToraemonPocketBar({
             <span>
               {claiming
                 ? "正在取出…"
-                : `找脱啦A梦领取 +${pocket.claimableCoins}`}
+                : `找脱拉A梦领取 +${pocket.claimableCoins}`}
             </span>
           </button>
         ) : (
@@ -245,7 +245,7 @@ export function ToraemonPocketBar({
                 onVisitCard?.(variant);
               }}
             >
-              拜访脱啦A梦
+              拜访脱拉A梦
             </button>
           </div>
         )}
@@ -254,7 +254,7 @@ export function ToraemonPocketBar({
   );
 }
 
-/* ---------- In-Card Panel inside 022 脱啦A梦 CardDetail ("来找他领取"!) ---------- */
+/* ---------- In-Card Panel inside 022 脱拉A梦 CardDetail ("来找他领取"!) ---------- */
 export function ToraemonPocketCardPanel({
   pocket,
   claiming = false,
@@ -272,7 +272,7 @@ export function ToraemonPocketCardPanel({
     const res = await onClaim?.();
     if (res?.claimed) {
       playCoinClaim();
-      setClaimedMsg(`✦ 从脱啦A梦的四次元腹袋取出了 +${res.earnedCoins} 金币！`);
+      setClaimedMsg(`✦ 从脱拉A梦的四次元腹袋取出了 +${res.earnedCoins} 金币！`);
     }
   }
 
@@ -290,7 +290,7 @@ export function ToraemonPocketCardPanel({
 
       <p className="tcp-note">
         {claimedMsg ||
-          `脱啦A梦每隔 ${minsPerCharge} 分钟会在腹袋里为你攒下 ${pocket.coinsPerCharge} 金币，最多储存 ${pocket.maxCharges} 次（上限 ${pocket.maxCoins} 金币）。记得常回来找它领取！`}
+          `脱拉A梦每隔 ${minsPerCharge} 分钟会在腹袋里为你攒下 ${pocket.coinsPerCharge} 金币，最多储存 ${pocket.maxCharges} 次（上限 ${pocket.maxCoins} 金币）。记得常回来找它领取！`}
       </p>
 
       <div className="tcp-foot">
@@ -337,7 +337,7 @@ export function ToraemonWalletDialog({
   }
 
   return (
-    <Dialog title={pocket?.unlocked ? "金币钱包 · 脱啦A梦腹袋" : "金币钱包"} onClose={onClose}>
+    <Dialog title={pocket?.unlocked ? "金币钱包 · 脱拉A梦腹袋" : "金币钱包"} onClose={onClose}>
       <div className="wallet-value">
         <Coin size="lg" />
         {Number(coins || 0).toLocaleString("zh-CN")}
@@ -348,12 +348,12 @@ export function ToraemonWalletDialog({
           <div className="wtb-head">
             <img
               src={thumbURL(STARTER_CARD_ID, variant)}
-              alt="022 脱啦A梦"
+              alt="022 脱拉A梦"
               width="48"
               height="64"
             />
             <div>
-              <strong>A-22 脱啦A梦 · 四次元腹袋</strong>
+              <strong>A-22 脱拉A梦 · 四次元腹袋</strong>
               <p>
                 每 {minsPerCharge} 分钟为你攒下 {pocket.coinsPerCharge} 金币，腹袋最多存{" "}
                 {pocket.maxCharges} 次（上限 {pocket.maxCoins} 金币），需亲自找它领取。
@@ -395,7 +395,7 @@ export function ToraemonWalletDialog({
                 onVisitCard?.(variant);
               }}
             >
-              去查看 022 脱啦A梦
+              去查看 022 脱拉A梦
             </button>
           </div>
         </div>
