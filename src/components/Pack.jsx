@@ -23,6 +23,7 @@ export function PackArt({
   id,
   large = false,
   charging = false,
+  compressing = false,
   torn = false,
   tearProgress = 0,
   tearDir = 1,
@@ -77,6 +78,7 @@ export function PackArt({
         id,
         large ? "large" : "",
         charging ? "is-pack-charging" : "",
+        compressing ? "is-pack-compressing" : "",
         torn ? "torn" : "",
         tension > 0.02 && !charging ? "is-tearing" : "",
         tearDir < 0 ? "dir-rtl" : "dir-ltr",
@@ -90,6 +92,13 @@ export function PackArt({
       }}
     >
       <div className="pack-backdrop-aura" aria-hidden="true" />
+      {large && charging && (
+        <div className="pack-charge-rings" aria-hidden="true">
+          <i className="pack-charge-ring ring-a" />
+          <i className="pack-charge-ring ring-b" />
+        </div>
+      )}
+      {large && <div className="pack-mouth-fan" aria-hidden="true" />}
       <div className="orbit orbit-1" aria-hidden="true" />
       <div className="orbit orbit-2" aria-hidden="true" />
       <div className="orbit orbit-3" aria-hidden="true" />
@@ -141,6 +150,12 @@ export function PackArt({
             <>
               <div className="tear-slit-glow" aria-hidden="true" />
               <div className="tear-perforation" aria-hidden="true">
+                {!torn && !charging && tension < 0.04 && (
+                  <span className="pack-cut-hint">
+                    <i className="pack-cut-tail" />
+                    <i className="pack-cut-orb" />
+                  </span>
+                )}
                 <span className="tear-progress-bar" />
                 <span className="tear-spark-tip" />
               </div>

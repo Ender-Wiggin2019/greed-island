@@ -24,9 +24,15 @@ export const RARITY_TIERS = {
     dramatic: true,
     autoShimmer: true,
     soundTier: 4,
-    chargeMs: 960,
-    flipMs: 920,
+    chargeMs: 2050,
+    escalateMs: 520,
+    flipMs: 1320,
     shakeLevel: 3,
+    splash: {
+      code: "SS",
+      title: "神 话 曜 金",
+      sub: "SOLAR SOVEREIGN",
+    },
   },
   cosmos: {
     id: "cosmos",
@@ -45,9 +51,15 @@ export const RARITY_TIERS = {
     dramatic: true,
     autoShimmer: true,
     soundTier: 3,
-    chargeMs: 780,
-    flipMs: 820,
+    chargeMs: 1680,
+    escalateMs: 480,
+    flipMs: 1180,
     shakeLevel: 2,
+    splash: {
+      code: "S",
+      title: "炽 焰 传 说",
+      sub: "BLAZING LEGENDARY",
+    },
   },
   holo: {
     id: "holo",
@@ -66,8 +78,9 @@ export const RARITY_TIERS = {
     dramatic: false,
     autoShimmer: true,
     soundTier: 2,
-    chargeMs: 560,
-    flipMs: 640,
+    chargeMs: 960,
+    escalateMs: 0,
+    flipMs: 920,
     shakeLevel: 1,
   },
   satin: {
@@ -87,8 +100,9 @@ export const RARITY_TIERS = {
     dramatic: false,
     autoShimmer: false,
     soundTier: 1,
-    chargeMs: 390,
-    flipMs: 540,
+    chargeMs: 620,
+    escalateMs: 0,
+    flipMs: 740,
     shakeLevel: 0,
   },
   matte: {
@@ -108,8 +122,9 @@ export const RARITY_TIERS = {
     dramatic: false,
     autoShimmer: false,
     soundTier: 0,
-    chargeMs: 260,
-    flipMs: 460,
+    chargeMs: 420,
+    escalateMs: 0,
+    flipMs: 620,
     shakeLevel: 0,
   },
   gm: {
@@ -129,9 +144,15 @@ export const RARITY_TIERS = {
     dramatic: true,
     autoShimmer: true,
     soundTier: 4,
-    chargeMs: 840,
-    flipMs: 840,
+    chargeMs: 1850,
+    escalateMs: 480,
+    flipMs: 1240,
     shakeLevel: 2,
+    splash: {
+      code: "GM",
+      title: "权 限 降 临",
+      sub: "RULER ACCESS",
+    },
   },
 };
 
@@ -153,10 +174,16 @@ export const ALT_ART_SPEC = {
     "#a86eff",
     "#ffffff",
   ],
-  chargeMs: 1160,
-  flipMs: 1060,
+  chargeMs: 2300,
+  escalateMs: 560,
+  flipMs: 1440,
   shakeLevel: 3,
   autoShimmer: true,
+  splash: {
+    code: "全幅异画",
+    title: "极 光 彩 虹 降 临",
+    sub: "HYPER-PRISMATIC ALT ART",
+  },
 };
 
 export const RANK_WEIGHT = {
@@ -197,11 +224,13 @@ export function getRevealSpec(card, variant = "normal") {
       glow: ALT_ART_SPEC.glow,
       burstColors: ALT_ART_SPEC.burstColors,
       chargeMs: ALT_ART_SPEC.chargeMs,
+      escalateMs: ALT_ART_SPEC.escalateMs,
       flipMs: ALT_ART_SPEC.flipMs,
       shakeLevel: ALT_ART_SPEC.shakeLevel,
       soundTier: Math.max(4, tier.soundTier),
       spotlight: true,
       flashMode: "alt",
+      splash: ALT_ART_SPEC.splash,
       callout: {
         kind: "alt",
         title: `✦ 彩虹全幅异画 · ${card?.name || ""}`,
@@ -242,10 +271,12 @@ export function getRevealSpec(card, variant = "normal") {
     glow: tier.glow,
     burstColors: tier.burstColors,
     chargeMs: tier.chargeMs,
+    escalateMs: tier.escalateMs || 0,
     flipMs: tier.flipMs,
     shakeLevel: tier.shakeLevel,
     soundTier: tier.soundTier,
     spotlight: tier.id === "mythic" || tier.id === "cosmos" || tier.id === "gm",
+    splash: tier.splash || null,
     flashMode:
       tier.id === "mythic"
         ? "mythic"
