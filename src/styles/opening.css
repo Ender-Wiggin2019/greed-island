@@ -2301,7 +2301,6 @@
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.3;
-  cursor: pointer;
   border: 1px solid rgba(196, 206, 192, 0.2);
   border-radius: 999px;
   background: linear-gradient(180deg, rgba(22, 32, 28, 0.9), rgba(11, 18, 16, 0.94));
@@ -2351,7 +2350,11 @@
   box-shadow: 0 0 10px rgba(255, 114, 228, 0.85);
 }
 
-.fan-card-note:hover {
+button.fan-card-note {
+  cursor: pointer;
+}
+
+button.fan-card-note:hover {
   transform: translateY(-1px);
   color: #fff5da;
   border-color: color-mix(in srgb, var(--note-dot) 65%, rgba(255, 255, 255, 0.24));

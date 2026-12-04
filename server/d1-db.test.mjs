@@ -132,3 +132,26 @@ test('D1 paid 022 does not unlock the pocket before the free starter milestone',
   assert.equal((await db.claimPocket({ userId: 'paid', now: 400_000, intervalMs: 300_000, coinsPerCharge: 10, maxCharges: 3 })).status, 'locked');
 });
 
+test('D1 pocket coins stay out of the wallet until claimed and concurrent claims credit once', async () => {
+  const db = new D1Database(new FakeD1());
+  await db.createUser({
+    id: 'u1', username: null, usernameNorm: null, passwordHash: null, isGuest: true,
+    coins: 0, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000,
+  });
+  await db.openStarterPack({
+    id: 'starter-1', userId: 'u1', card: { id: '022', variant: 'alt' },
+    idempotencyKey: 'starter-key', now: 10_000, pocketStartAt: 10_000,
+  });
+
+  const now = 10_000 + 30 * 60_000;
+  const beforeClaim = await db.settleUser('u1', { now });
+  assert.equal(beforeClaim.coins, 100);
+  assert.equal(beforeClaim.coin_accrual_at, 10_000);
+
+  const request = { userId: 'u1', now, intervalMs: 300_000, coinsPerCharge: 10, maxCharges: 3 };
+  const claims = await Promise.all([db.claimPocket(request), db.claimPocket(request)]);
+  assert.deepEqual(claims.map((claim) => claim.status).sort(), ['claimed', 'empty']);
+  assert.equal(claims.find((claim) => claim.status === 'claimed').earnedCoins, 30);
+  assert.equal((await db.getUserById('u1')).coins, 130);
+});
+

@@ -20,11 +20,11 @@ import { Coin, PackArt } from "./Pack";
 import { BurstCanvas } from "./AmbientField";
 import { series } from "../game";
 import { summarizePackOdds } from "../game-rules";
+import { renderOpeningSharePng } from "../utils/opening-export";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import {
   copyTextToClipboard,
   formatOpeningShareText,
-  renderOpeningSharePng,
 } from "../utils/share-export";
 import {
   playAffixSelect,
@@ -69,7 +69,6 @@ export default function Opening({
   opening,
   packConfig,
   coins = 0,
-  playerName = "贪婪之岛猎人",
   busy = false,
   byId,
   storyProgress,
@@ -108,9 +107,11 @@ export default function Opening({
   const [coinCollecting, setCoinCollecting] = useState(false);
   const [textCopied, setTextCopied] = useState(false);
   const [sharingImage, setSharingImage] = useState(false);
+  const [shareImageError, setShareImageError] = useState(false);
   const [shareImageModal, setShareImageModal] = useState(null);
 
   const stageRef = useRef(null);
+  const fanRef = useRef(null);
   const slotRefs = useRef([]);
   const coinPillRef = useRef(null);
   const closeButtonRef = useRef(null);
@@ -423,26 +424,23 @@ export default function Opening({
   }, [opening, queueTimer, resolvedCards]);
 
   const handleShareImage = useCallback(async () => {
-    if (sharingImage) return;
+    if (sharingImage || !stageRef.current || !fanRef.current) return;
     playClick();
     setSharingImage(true);
+    setShareImageError(false);
     try {
-      const { blob, dataUrl } = await renderOpeningSharePng({
-        opening,
-        resolvedCards,
-        playerName,
-      });
+      const { blob, dataUrl } = await renderOpeningSharePng(stageRef.current, fanRef.current);
       setShareImageModal({
         blob,
         dataUrl,
         fileName: `greed-island-${id}-${Date.now().toString(36)}.png`,
       });
     } catch {
-      /* keep stage responsive */
+      setShareImageError(true);
     } finally {
       setSharingImage(false);
     }
-  }, [id, opening, playerName, resolvedCards, sharingImage]);
+  }, [id, sharingImage]);
 
   const triggerAutoRip = useCallback(() => {
     if (step !== "sealed" || rippingRef.current) return;
@@ -975,7 +973,7 @@ export default function Opening({
           </div>
         ) : (
           <div className={"reveal-arena" + (single ? " is-single" : "")}>
-            <div className={`balatro-fan fan-count-${resolvedCards.length}`}>
+            <div ref={fanRef} className={`balatro-fan fan-count-${resolvedCards.length}`}>
               {resolvedCards.map((item, i) => {
                 const phase = cardPhases[i] || "sealed";
                 const isRevealed = phase === "revealed";
@@ -1122,7 +1120,12 @@ export default function Opening({
                         </div>
                       </div>
                     </div>
-                    {isRevealed && !single && (
+                    {isRevealed && (single ? (
+                      <span className={`fan-card-note reveal-${spec.kind}`}>
+                        <i className="fan-note-dot" aria-hidden="true" />
+                        <span>{item.card.name}</span>
+                      </span>
+                    ) : (
                       <button
                         type="button"
                         className={`fan-card-note reveal-${spec.kind}`}
@@ -1138,7 +1141,7 @@ export default function Opening({
                         <i className="fan-note-dot" aria-hidden="true" />
                         <span>{item.card.name}</span>
                       </button>
-                    )}
+                    ))}
                   </div>
                 );
               })}
@@ -1253,8 +1256,9 @@ export default function Opening({
               </span>
               <h3>{welcomeReward > 0 ? `脱拉A梦送来了 ${welcomeReward} 金币` : "脱拉A梦的四次元腹袋已开启"}</h3>
               <p>
-                每过 <b>5 分钟</b>，腹袋会攒下 <b>10 金币</b>，最多存 30 金币。到商店找脱拉A梦领取，就能用来买卡包。
+                每过 <b>5 分钟</b>，腹袋会攒下 <b>10 金币</b>，最多存 30 金币。领取后才会计入钱包余额。
               </p>
+              {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
             </div>
             <div className="swc-actions">
               <div className="dock-share-group">
@@ -1294,6 +1298,7 @@ export default function Opening({
               {done ? (
                 <>
                   <span>本包已全部收入集卡书</span>
+                  {shareImageError && <span role="alert">图片生成失败，请重试。</span>}
                   {altHits > 0 && (
                     <b className="sum-alt">
                       <Sparkles size={13} /> {altHits} 张彩虹全幅
@@ -1392,9 +1397,9 @@ export default function Opening({
 
       {shareImageModal && (
         <ImageShareModal
-          title={`${meta.title} · 开卡战报图片`}
+          title={`${meta.title} · 开卡图片`}
           fileName={shareImageModal.fileName}
-          shareTitle={`贪婪之岛 · ${meta.title} 开卡战报`}
+          shareTitle={`贪婪之岛 · ${meta.title} 开卡图片`}
           shareText={formatOpeningShareText({ opening, resolvedCards })}
           blob={shareImageModal.blob}
           dataUrl={shareImageModal.dataUrl}
