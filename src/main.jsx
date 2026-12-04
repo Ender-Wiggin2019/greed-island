@@ -709,7 +709,7 @@ function Game() {
                       ? livePocket.isFull
                         ? `金币余额 · 虎艾蒙腹袋已满（+${livePocket.claimableCoins} 待领取）`
                         : `金币余额 · 虎艾蒙腹袋 ${livePocket.charges}/${livePocket.maxCharges}（下次 +${livePocket.coinsPerCharge}：${formatPocketTime(livePocket.nextInMs)}）`
-                      : "金币钱包 · 拆开首包解锁虎艾蒙腹袋"
+                      : "金币钱包 · 拆开登岛首包开启冒险"
                     : "金币收入"
                 }
                 onClick={() => {
@@ -1060,9 +1060,17 @@ function Game() {
               <article>
                 <Store />
                 <div>
-                  <h3>登岛首包 · A-22 虎艾蒙财富伙伴</h3>
+                  <h3>{livePocket?.unlocked ? "登岛初遇与腹袋补给" : "登岛初遇卡包"}</h3>
                   <p>
-                    免费登岛首包必得 <b>A-22 虎艾蒙</b>。拆开首包揭晓虎艾蒙后，它会为你撒出 <b>100 金币</b>飞入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包。通常版和全幅异画共用一个腹袋。
+                    {livePocket?.unlocked ? (
+                      <>
+                        拆开免费登岛首包揭晓虎艾蒙后，它会为你撒出 <b>100 金币</b>飞入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包，通常版与全幅异画共用同一个腹袋。
+                      </>
+                    ) : (
+                      <>
+                        新登岛的猎人可免费拆开第一包贪婪之岛卡牌，揭晓首位伙伴并领取开局金币与后续定期金币补给。
+                      </>
+                    )}
                   </p>
                 </div>
               </article>

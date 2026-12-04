@@ -827,7 +827,7 @@ export default function Opening({
                 <Scissors size={14} className="tear-scissor-icon" />
                 <span>
                   {isStarter
-                    ? "轻点卡包或横向滑动，免费撕开命运首包（必得 A-22 虎艾蒙）"
+                    ? "轻点卡包或横向滑动，免费撕开你的第一包卡牌"
                     : "轻点卡包，或沿封口横向撕开"}
                 </span>
                 <ChevronsRight size={15} className="tear-chevron-anim" />
@@ -1108,8 +1108,8 @@ export default function Opening({
               <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
                 <Sparkles size={13} />
                 {resolvedCards[0]?.isAlt
-                  ? "✦ 欧气降临 · 随机获得全幅异画「A-22 虎艾蒙」！"
-                  : "✦ 登岛必得伙伴 · 「A-22 虎艾蒙」已收入集卡书"}
+                  ? "✦ 欧气降临 · 邂逅全幅异画「虎艾蒙」！已收入集卡书"
+                  : "✦ 登岛初遇伙伴 · 「虎艾蒙」已收入集卡书"}
               </span>
               <h3>{welcomeReward > 0 ? `虎艾蒙送来了 ${welcomeReward} 金币` : "虎艾蒙的四次元腹袋已开启"}</h3>
               <p>
@@ -1168,7 +1168,7 @@ export default function Opening({
               ) : (
                 <span>
                   {isStarter
-                    ? "点击卡片唤醒稀有念光，翻开首位伙伴「A-22 虎艾蒙」获取开局金币"
+                    ? "点击卡片唤醒稀有念光，揭晓你的第一张卡牌"
                     : single ? "点击卡背，揭晓这张卡。" : "点击想翻开的卡背。"}
                 </span>
               )}

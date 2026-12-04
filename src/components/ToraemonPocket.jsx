@@ -113,8 +113,8 @@ export function ToraemonPocketBar({
             <Gift size={20} />
           </div>
           <div className="td-copy">
-            <strong>尚未领养财富伙伴「虎艾蒙 · A-22」</strong>
-            <span>拆开免费首包与虎艾蒙初遇，解锁四次元腹袋。每 5 分钟攒下 10 金币，存满 30 金币后等你领取。</span>
+            <strong>尚未拆开登岛初遇卡包</strong>
+            <span>免费拆开你的第一包贪婪之岛卡牌，领取开局金币并开启定期金币补给。</span>
           </div>
         </div>
         <button
@@ -337,7 +337,7 @@ export function ToraemonWalletDialog({
   }
 
   return (
-    <Dialog title="金币钱包 · 虎艾蒙腹袋" onClose={onClose}>
+    <Dialog title={pocket?.unlocked ? "金币钱包 · 虎艾蒙腹袋" : "金币钱包"} onClose={onClose}>
       <div className="wallet-value">
         <Coin size="lg" />
         {Number(coins || 0).toLocaleString("zh-CN")}
@@ -402,7 +402,7 @@ export function ToraemonWalletDialog({
       ) : (
         <div className="wallet-toraemon-box">
           <p>
-            从免费登岛首包获得 <b>A-22 虎艾蒙</b> 后，每 5 分钟可从腹袋领取 10 金币，最多储存 30 金币。
+            拆开免费登岛首包后，即可领取开局金币并解锁持续的岛上金币补给。
           </p>
           <button
             type="button"

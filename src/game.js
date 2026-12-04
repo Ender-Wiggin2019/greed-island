@@ -3,9 +3,9 @@ import { api, requestKey, getGameMode, getConfig } from "./storage/game-api.js";
 export const series = {
   starter: {
     title: "登岛初遇卡包",
-    en: "FIRST ENCOUNTER · A-22",
-    tag: "必得 A-22 虎艾蒙",
-    desc: "撕开你的第一包贪婪之岛卡牌，收获会为你持续攒下金币的财富伙伴「虎艾蒙」。",
+    en: "FIRST ENCOUNTER",
+    tag: "免费初遇礼",
+    desc: "撕开你在贪婪之岛的第一包卡牌，开启玛莎多拉的收藏旅程。",
   },
   relic: {
     title: "指定口袋包",
