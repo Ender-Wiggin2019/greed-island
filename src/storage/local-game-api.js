@@ -5,6 +5,7 @@ import {
   DEFAULT_ALT_ART_PROBABILITY,
   STARTER_CARD_ID,
   STARTER_PACK,
+  STARTER_WELCOME_COINS,
   TORAEMON_POCKET,
   computePocketClaim,
   computePocketState,
@@ -16,7 +17,7 @@ import {
 } from "../game-rules.js";
 
 const LOCAL_SCOPE = "local";
-const INITIAL_COINS = 100;
+const INITIAL_COINS = 0;
 const DEFAULT_ADMINS = new Set(["ender"]);
 const PACKS = packConfigs();
 
@@ -133,12 +134,31 @@ function toraemonVariantOf(profile) {
   return null;
 }
 
+function starterOpeningHasA22(record) {
+  return record?.packId === STARTER_PACK.id
+    && Array.isArray(record.cards)
+    && record.cards.length === STARTER_PACK.cardsPerPack
+    && record.cards.every((draw) => String(draw?.id) === STARTER_CARD_ID);
+}
+
 function hasStarterOpening(profile) {
-  return Array.isArray(profile?.openings) && profile.openings.some((rec) => rec.packId === STARTER_PACK.id);
+  return Array.isArray(profile?.openings) && profile.openings.some(starterOpeningHasA22);
 }
 
 function isPocketUnlocked(profile) {
-  return Boolean(profile?.starterClaimed || hasStarterOpening(profile) || toraemonVariantOf(profile));
+  // Only the free starter event unlocks the pocket. Finding 022 in a paid
+  // pack is a normal card pull and must not grant the starter milestone.
+  return Boolean(profile?.starterClaimed || hasStarterOpening(profile));
+}
+
+function coinRatePayload(pocketConfig) {
+  // `coinRate` is a legacy compatibility field. There is no passive island
+  // allowance; all real earnings are represented by the explicit pocket.
+  return {
+    amount: 0,
+    intervalMs: pocketConfig.intervalMs,
+    maxCharges: pocketConfig.maxCharges,
+  };
 }
 
 function createProfile({ id = `local-${randomId()}`, kind = "guest", username = null, passwordHash = null, timestamp }) {
@@ -151,6 +171,7 @@ function createProfile({ id = `local-${randomId()}`, kind = "guest", username = 
     coins: INITIAL_COINS,
     coinAccrualAt: timestamp,
     starterClaimed: false,
+    starterWelcomeGranted: false,
     collection: {},
     openings: [],
     idempotency: {},
@@ -170,27 +191,55 @@ function emptyStoreState(now) {
   };
 }
 
+const LEGACY_INITIAL_COINS = 100;
+
+function finiteNumber(value, fallback) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function nonNegativeInteger(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? Math.floor(number) : fallback;
+}
+
 function migrateState(value) {
   if (!value || typeof value !== "object") return null;
 
   // Migrate v1 single-profile snapshot cleanly to v2 multi-profile snapshot
   if (value.version !== 2 && value.profile?.id) {
-    const ts = Number.isFinite(Number(value.coinAccrualAt)) ? Number(value.coinAccrualAt) : Date.now();
     const id = String(value.profile.id);
-    const username = value.profile.username ?? null;
+    const legacyProfile = {
+      ...value.profile,
+      coins: value.coins ?? value.profile.coins,
+      coinAccrualAt: value.coinAccrualAt ?? value.profile.coinAccrualAt,
+      collection: value.collection ?? value.profile.collection,
+      openings: value.openings ?? value.profile.openings,
+      idempotency: value.idempotency ?? value.profile.idempotency,
+    };
+    const ts = finiteNumber(legacyProfile.coinAccrualAt, finiteNumber(legacyProfile.createdAt, Date.now()));
+    const openings = Array.isArray(legacyProfile.openings) ? legacyProfile.openings : [];
     const profile = {
+      ...legacyProfile,
       id,
-      kind: value.profile.kind === "account" ? "account" : "guest",
-      username,
-      usernameNorm: username ? usernameKey(username) : null,
-      passwordHash: null,
-      coins: Number.isFinite(Number(value.coins)) ? Math.max(0, Number(value.coins)) : INITIAL_COINS,
+      kind: legacyProfile.kind === "account" ? "account" : "guest",
+      username: legacyProfile.username ?? null,
+      usernameNorm: legacyProfile.username ? usernameKey(legacyProfile.username) : null,
+      passwordHash: legacyProfile.passwordHash ?? null,
+      coins: nonNegativeInteger(legacyProfile.coins, LEGACY_INITIAL_COINS),
       coinAccrualAt: ts,
-      collection: value.collection && typeof value.collection === "object" ? { ...value.collection } : {},
-      openings: Array.isArray(value.openings) ? value.openings.slice(-200) : [],
-      idempotency: value.idempotency && typeof value.idempotency === "object" ? { ...value.idempotency } : {},
-      createdAt: ts,
-      updatedAt: ts,
+      starterClaimed: Boolean(legacyProfile.starterClaimed || openings.some(starterOpeningHasA22)),
+      // v1 predates the one-time welcome marker and already started at 100.
+      starterWelcomeGranted: true,
+      collection: legacyProfile.collection && typeof legacyProfile.collection === "object"
+        ? legacyProfile.collection
+        : {},
+      openings,
+      idempotency: legacyProfile.idempotency && typeof legacyProfile.idempotency === "object"
+        ? legacyProfile.idempotency
+        : {},
+      createdAt: finiteNumber(legacyProfile.createdAt, ts),
+      updatedAt: finiteNumber(legacyProfile.updatedAt, ts),
     };
     return {
       version: 2,
@@ -201,10 +250,26 @@ function migrateState(value) {
   }
 
   if (value.version === 2 && value.profiles && typeof value.profiles === "object") {
+    // v2 is already the current snapshot format. Preserve profile payloads
+    // and long opening histories verbatim; only add the one migration marker
+    // needed to prevent old 100-coin saves from receiving a second welcome.
+    const profiles = { ...value.profiles };
+    for (const [key, raw] of Object.entries(profiles)) {
+      if (!raw || typeof raw !== "object") continue;
+      const hasWelcomeMarker = Object.prototype.hasOwnProperty.call(raw, "starterWelcomeGranted");
+      const hasStarter = Array.isArray(raw.openings) && raw.openings.some(starterOpeningHasA22);
+      if (!hasWelcomeMarker || (hasStarter && !raw.starterClaimed)) {
+        profiles[key] = {
+          ...raw,
+          ...(hasWelcomeMarker ? {} : { starterWelcomeGranted: true }),
+          ...(hasStarter && !raw.starterClaimed ? { starterClaimed: true } : {}),
+        };
+      }
+    }
     return {
       version: 2,
-      activeProfileId: value.activeProfileId ?? null,
-      profiles: { ...value.profiles },
+      activeProfileId: value.activeProfileId,
+      profiles,
       revision: Number.isSafeInteger(value.revision) ? value.revision : 0,
     };
   }
@@ -232,11 +297,7 @@ function sessionPayload(profile, timestamp, pocketConfig) {
     starterClaimed: unlocked,
     toraemonVariant: toraemonVariantOf(profile),
     pocket,
-    coinRate: {
-      amount: pocket.coinsPerCharge,
-      intervalMs: pocket.intervalMs,
-      maxCharges: pocket.maxCharges,
-    },
+    coinRate: coinRatePayload(pocketConfig),
     lastCoinAt: isoTime(profile.coinAccrualAt),
     serverTime: isoTime(timestamp),
   };
@@ -487,7 +548,7 @@ export function createLocalGameApi({
             starterClaimed: false,
             toraemonVariant: null,
             pocket: computePocketState({ unlocked: false, now: timestamp, ...pocketConfig }),
-            coinRate: { amount: pocketCoinsPerCharge, intervalMs: pocketIntervalMs, maxCharges: pocketMaxCharges },
+            coinRate: coinRatePayload(pocketConfig),
             serverTime: isoTime(timestamp),
           },
         };
@@ -507,7 +568,7 @@ export function createLocalGameApi({
             starterClaimed: false,
             toraemonVariant: null,
             pocket: computePocketState({ unlocked: false, now: timestamp, ...pocketConfig }),
-            coinRate: { amount: pocketCoinsPerCharge, intervalMs: pocketIntervalMs, maxCharges: pocketMaxCharges },
+            coinRate: coinRatePayload(pocketConfig),
             serverTime: isoTime(timestamp),
           },
         };
@@ -524,7 +585,7 @@ export function createLocalGameApi({
 
   function openingResponse(record, pack, profile, replayed, timestamp) {
     const unlocked = isPocketUnlocked(profile);
-    return {
+    const response = {
       openingId: record.openingId,
       idempotencyKey: record.idempotencyKey,
       replayed,
@@ -535,6 +596,8 @@ export function createLocalGameApi({
       toraemonVariant: toraemonVariantOf(profile),
       pocket: computePocketState({ unlocked, pocketAccrualAt: profile.coinAccrualAt, now: timestamp, ...pocketConfig }),
     };
+    if (pack.id === STARTER_PACK.id) response.welcomeReward = nonNegativeInteger(record.welcomeReward);
+    return response;
   }
 
   async function call(path, options = {}) {
@@ -641,9 +704,10 @@ export function createLocalGameApi({
         if (body.expectedUserId !== undefined && body.expectedUserId !== current.id) {
           throw new GameApiError("Account changed before purchase", { status: 409, code: "SESSION_CHANGED" });
         }
-        const existingStarter = current.openings.find((rec) => rec.packId === STARTER_PACK.id);
+        const existingStarter = current.openings.find(starterOpeningHasA22);
         if (existingStarter) {
           current.starterClaimed = true;
+          current.starterWelcomeGranted = true;
           return { state, value: openingResponse(existingStarter, STARTER_PACK, current, true, timestamp) };
         }
         const existingKey = current.idempotency[idempotencyKey];
@@ -651,16 +715,23 @@ export function createLocalGameApi({
           if (existingKey.packId !== STARTER_PACK.id) {
             throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
           }
+          if (!starterOpeningHasA22(existingKey)) {
+            throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
+          }
+          current.starterClaimed = true;
+          current.starterWelcomeGranted = true;
           return { state, value: openingResponse(existingKey, STARTER_PACK, current, true, timestamp) };
         }
         const draws = drawStarterPack(catalog, random, altArtProbability);
         if (!draws) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
+        const welcomeReward = current.starterWelcomeGranted ? 0 : STARTER_WELCOME_COINS;
         const record = {
           openingId: randomId(),
           idempotencyKey,
           packId: STARTER_PACK.id,
           cost: 0,
           cards: draws,
+          welcomeReward,
           createdAt: timestamp,
         };
         current.idempotency[idempotencyKey] = record;
@@ -670,9 +741,11 @@ export function createLocalGameApi({
           current.collection[key] = Number(current.collection[key] ?? 0) + 1;
         }
         current.starterClaimed = true;
-        // Start Toraemon with 1 welcome stash ready so players can experience claiming right away;
-        // next stash fills in 5 minutes, capped strictly at 3 stashes (30 coins).
-        current.coinAccrualAt = timestamp - pocketIntervalMs;
+        current.starterWelcomeGranted = true;
+        current.coins += welcomeReward;
+        // Pocket time starts at the free opening. The first +10 is available
+        // after one full 5-minute interval, independently of the wallet gift.
+        current.coinAccrualAt = timestamp;
         current.updatedAt = timestamp;
         return { state, value: openingResponse(record, STARTER_PACK, current, false, timestamp) };
       });
@@ -747,7 +820,6 @@ export function createLocalGameApi({
           throw new GameApiError("Not enough coins for this pack", { status: 409, code: "INSUFFICIENT_COINS", details: { required: pack.cost } });
         }
         const draws = drawPack(pack);
-        const hadToraemon = isPocketUnlocked(current);
         current.coins -= pack.cost;
         const record = { openingId: randomId(), idempotencyKey, packId: pack.id, cost: pack.cost, cards: draws, createdAt: timestamp };
         current.idempotency[idempotencyKey] = record;
@@ -755,9 +827,6 @@ export function createLocalGameApi({
         for (const draw of draws) {
           const key = `${draw.id}|${draw.variant}`;
           current.collection[key] = Number(current.collection[key] ?? 0) + 1;
-        }
-        if (!hadToraemon && isPocketUnlocked(current)) {
-          current.coinAccrualAt = timestamp;
         }
         current.updatedAt = timestamp;
         return { state, value: openingResponse(record, pack, current, false, timestamp) };
@@ -783,7 +852,7 @@ export function createLocalGameApi({
             record.packId === STARTER_PACK.id
               ? STARTER_PACK
               : (findPack(record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: record.cards.length, filter: "all" });
-          return {
+          const opening = {
             openingId: record.openingId,
             idempotencyKey: record.idempotencyKey,
             pack: packView(pack, altArtProbability),
@@ -791,6 +860,8 @@ export function createLocalGameApi({
             cards: record.cards.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
             createdAt: isoTime(record.createdAt),
           };
+          if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
+          return opening;
         });
         return { state, value: { openings } };
       });

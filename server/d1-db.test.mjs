@@ -62,19 +62,21 @@ class FakeD1 {
   }
 }
 
-test('D1 adapter matches charge, replay, and period settlement semantics', async () => {
+test('D1 adapter ignores legacy passive-income knobs and atomically charges/replays', async () => {
   const fake = new FakeD1();
   const db = new D1Database(fake);
-  await db.createUser({ id: 'u1', username: null, usernameNorm: null, passwordHash: null, isGuest: true, coins: 0, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000 });
+  await db.createUser({ id: 'u1', username: null, usernameNorm: null, passwordHash: null, isGuest: true, coins: 20, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000 });
   const settled = await db.settleUser('u1', { now: 1_350, coinIntervalMs: 100, coinsPerInterval: 3 });
-  assert.equal(settled.coins, 9);
-  assert.equal(settled.coin_accrual_at, 1_300);
+  assert.equal(settled.coins, 20);
+  assert.equal(settled.coin_accrual_at, 1_000);
   const created = await db.chargeAndRecordOpening({
     id: 'opening-1', userId: 'u1', packId: 'spell', cost: 9,
     cards: [{ id: 's1', variant: 'normal' }], idempotencyKey: 'same',
     now: 1_350, coinIntervalMs: 100, coinsPerInterval: 3,
   });
   assert.equal(created.status, 'created');
+  assert.equal((await db.getUserById('u1')).coins, 11);
+  assert.equal((await db.getUserById('u1')).coin_accrual_at, 1_000);
   const replay = await db.chargeAndRecordOpening({
     id: 'opening-2', userId: 'u1', packId: 'spell', cost: 9,
     cards: [{ id: 's2', variant: 'alt' }], idempotencyKey: 'same',
@@ -83,5 +85,50 @@ test('D1 adapter matches charge, replay, and period settlement semantics', async
   assert.equal(replay.status, 'replay');
   assert.equal(replay.opening.id, 'opening-1');
   assert.equal((await db.getOpenings('u1')).length, 1);
+});
+
+test('D1 starter welcome credit is one-time, preserves legacy accounts, and starts the pocket at zero charges', async () => {
+  const fake = new FakeD1();
+  const db = new D1Database(fake);
+  await db.createUser({ id: 'new', username: null, usernameNorm: null, passwordHash: null, isGuest: true, coins: 0, economyVersion: 1, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000 });
+  const created = await db.openStarterPack({
+    id: 'starter-1', userId: 'new', card: { id: '022', variant: 'normal' },
+    idempotencyKey: 'starter-key', now: 10_000, pocketStartAt: 10_000,
+  });
+  assert.equal(created.status, 'created');
+  assert.equal(created.opening.welcome_reward, 100);
+  assert.equal((await db.getUserById('new')).coins, 100);
+  assert.equal((await db.getUserById('new')).coin_accrual_at, 10_000);
+
+  const replay = await db.openStarterPack({
+    id: 'starter-2', userId: 'new', card: { id: '022', variant: 'alt' },
+    idempotencyKey: 'starter-key-2', now: 20_000, pocketStartAt: 20_000,
+  });
+  assert.equal(replay.status, 'replay');
+  assert.equal(replay.opening.welcome_reward, 100);
+  assert.equal((await db.getUserById('new')).coins, 100);
+
+  await db.createUser({ id: 'legacy', username: null, usernameNorm: null, passwordHash: null, isGuest: true, coins: 55, economyVersion: 0, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000 });
+  const legacy = await db.openStarterPack({
+    id: 'starter-legacy', userId: 'legacy', card: { id: '022', variant: 'normal' },
+    idempotencyKey: 'legacy-key', now: 10_000, pocketStartAt: 10_000,
+  });
+  assert.equal(legacy.status, 'created');
+  assert.equal(legacy.opening.welcome_reward, 0);
+  assert.equal((await db.getUserById('legacy')).coins, 55);
+  assert.equal((await db.getUserById('legacy')).coin_accrual_at, 10_000);
+});
+
+test('D1 paid 022 does not unlock the pocket before the free starter milestone', async () => {
+  const fake = new FakeD1();
+  const db = new D1Database(fake);
+  await db.createUser({ id: 'paid', username: null, usernameNorm: null, passwordHash: null, isGuest: true, coins: 20, economyVersion: 1, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000 });
+  const opening = await db.chargeAndRecordOpening({
+    id: 'paid-opening', userId: 'paid', packId: 'spell', cost: 0,
+    cards: [{ id: '022', variant: 'normal' }], idempotencyKey: 'paid-key', now: 2_000,
+  });
+  assert.equal(opening.status, 'created');
+  assert.equal((await db.getToraemonStatus('paid')).unlocked, false);
+  assert.equal((await db.claimPocket({ userId: 'paid', now: 400_000, intervalMs: 300_000, coinsPerCharge: 10, maxCharges: 3 })).status, 'locked');
 });
 

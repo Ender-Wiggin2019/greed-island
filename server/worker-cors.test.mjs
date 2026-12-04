@@ -49,6 +49,8 @@ test("Worker accepts same-origin and allowlisted cross-origin registration", asy
   const env = {
     DB: db,
     CORS_ORIGINS: "https://frontend.example",
+    INITIAL_COINS: "200",
+    COINS_PER_INTERVAL: "3",
     COOKIE_SAMESITE: "None",
     ASSETS: { fetch: async () => new Response("static") },
   };
@@ -57,6 +59,8 @@ test("Worker accepts same-origin and allowlisted cross-origin registration", asy
   assert.deepEqual(await sameOrigin.json(), { ok: true });
   const sameGuest = await worker.fetch(new Request("https://api.example/api/auth/guest", { method: "POST", headers: { Origin: "https://api.example" } }), env);
   assert.equal(sameGuest.status, 200);
+  assert.equal((await sameGuest.clone().json()).coins, 0);
+  assert.equal((await sameGuest.clone().json()).coinRate.amount, 0);
   const sameCookie = sameGuest.headers.get("set-cookie").split(";", 1)[0];
   const sameRegistered = await worker.fetch(new Request("https://api.example/api/auth/register", {
     method: "POST",
@@ -75,6 +79,7 @@ test("Worker accepts same-origin and allowlisted cross-origin registration", asy
 
   const guest = await worker.fetch(new Request("https://api.example/api/auth/guest", { method: "POST", headers: { Origin: origin } }), env);
   assert.equal(guest.status, 200);
+  assert.equal((await guest.clone().json()).coins, 0);
   assert.match(guest.headers.get("set-cookie"), /SameSite=None/);
   assert.match(guest.headers.get("set-cookie"), /Secure/);
   const cookie = guest.headers.get("set-cookie").split(";", 1)[0];

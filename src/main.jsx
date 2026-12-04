@@ -194,18 +194,6 @@ function Game() {
   }, [attempt, refresh]);
 
   useEffect(() => {
-    const f = () => {
-      setPage(parsePage());
-      setModal(null);
-      setDetail(null);
-      setError("");
-      window.scrollTo(0, 0);
-    };
-    window.addEventListener("hashchange", f);
-    return () => window.removeEventListener("hashchange", f);
-  }, []);
-
-  useEffect(() => {
     if (!session) return;
     const tick = setInterval(() => setNow(Date.now() + offset.current), 1000);
     return () => clearInterval(tick);
@@ -420,8 +408,14 @@ function Game() {
       safeSessionStorage((s) => s.removeItem(storage));
       playCoinSpend();
       rememberPendingOpening(result);
-      setOpening(result);
-      startOpeningPreload(result);
+      // A purchase may resolve after the user has navigated away. Keep the
+      // committed result recoverable, but only mount the opening while the
+      // current route is the shop; returning there before the response lands
+      // should still show this exact idempotent result.
+      if (parsePage() === "shop") {
+        setOpening(result);
+        startOpeningPreload(result);
+      }
       setSession((s) => ({ ...s, coins: result.coins }));
       await refresh();
     } catch (e) {
@@ -454,8 +448,10 @@ function Game() {
       });
       safeSessionStorage((s) => s.removeItem(storage));
       rememberPendingOpening(result);
-      setOpening(result);
-      startOpeningPreload(result);
+      if (parsePage() === "shop") {
+        setOpening(result);
+        startOpeningPreload(result);
+      }
       setSession((s) =>
         s
           ? {
@@ -526,10 +522,33 @@ function Game() {
     setOpening(null);
   }, [cancelOpeningPreload, clearPendingOpening]);
 
+  // Route changes intentionally dismiss the full-screen opening stage while
+  // preserving its purchase-scoped recovery record. The recovery effect below
+  // is shop-only, so navigating to the book/history page cannot immediately
+  // reclaim the overlay; returning to the shop can still resume that exact,
+  // idempotent opening if the refresh was interrupted.
+  useEffect(() => {
+    const onRouteChange = () => {
+      if (opening) {
+        cancelOpeningPreload();
+        setOpening(null);
+      }
+      setPage(parsePage());
+      setModal(null);
+      setDetail(null);
+      // Preserve an initial API error across route changes so the new page
+      // still exposes the retry action instead of appearing empty.
+      if (init !== "error") setError("");
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", onRouteChange);
+    return () => window.removeEventListener("hashchange", onRouteChange);
+  }, [cancelOpeningPreload, init, opening]);
+
   // A response can be received and charged just before a tab refreshes. Keep
   // that exact opening recoverable so returning to the app never buys again.
   useEffect(() => {
-    if (init !== "ready" || !session?.user?.id || opening || packs.length === 0) return;
+    if (init !== "ready" || !session?.user?.id || opening || page !== "shop" || packs.length === 0) return;
     const scope = getStorageScope();
     const recoverableIds = ["starter", ...packs.map((p) => p.id)];
     for (const packId of recoverableIds) {
@@ -559,7 +578,7 @@ function Game() {
       startOpeningPreload(restored);
       break;
     }
-  }, [init, opening, packs, session?.user?.id, startOpeningPreload]);
+  }, [init, opening, packs, page, session?.user?.id, startOpeningPreload]);
 
   // Offer the starter on the shop landing screen; deep links open their requested page.
   useEffect(() => {
@@ -885,6 +904,9 @@ function Game() {
                           {new Date(o.createdAt).toLocaleString("zh-CN")}
                         </small>
                       </div>
+                      {o.pack.id === "starter" && o.welcomeReward > 0 && (
+                        <p className="ledger-welcome">A-22 初遇 · 虎艾蒙赠送 {o.welcomeReward} 金币</p>
+                      )}
                       <div className="history-cards">
                         {o.cards.map((c, k) => {
                           const cardObj = byId.get(c.id) || {
@@ -1009,7 +1031,7 @@ function Game() {
                 <div>
                   <h3>登岛首包 · A-22 虎艾蒙财富伙伴</h3>
                   <p>
-                    首次进入游戏即免费拆开命运首包，必得指定口袋卡 <b>A-22 虎艾蒙</b>（普通版或全幅异画随机）。虎艾蒙每隔 <b>5 分钟</b>会在四次元腹袋中为你攒下 <b>10 金币</b>，腹袋最多储存 <b>3 次（上限 30 金币）</b>，记得常回来找它一键领取！
+                    免费登岛首包必得 <b>A-22 虎艾蒙</b>。新玩家与它初遇时，BOOK 通讯台会播报见面礼，<b>100 金币</b>立即进入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包。通常版和全幅异画共用一个腹袋。
                   </p>
                 </div>
               </article>

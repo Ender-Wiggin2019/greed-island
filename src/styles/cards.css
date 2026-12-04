@@ -348,10 +348,13 @@
 }
 
 .gi-c-name {
-  font: 700 5.5cqi/1.08 var(--serif);
+  font: 700 var(--card-name-size)/1.08 var(--serif);
+  min-width: 0;
   padding-inline: 2.5cqi;
   justify-content: center;
   text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gi-c-rank {

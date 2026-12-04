@@ -575,7 +575,10 @@
   justify-content: space-between;
   background: #060b09;
   color: #f4eedf;
+  /* The fixed ritual owns the viewport; never let its oversized fan create a
+     second scroll root that shifts the HUD and cards above the viewport. */
   overflow: hidden;
+  overflow: clip;
   animation: giOverlayFade 0.28s ease-out;
   --stage-glow-1: rgba(48, 128, 88, 0.42);
   --stage-glow-2: rgba(218, 180, 96, 0.18);

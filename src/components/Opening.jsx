@@ -16,6 +16,7 @@ import { getRarityTier, isHighDramaPull } from "../utils/rarity";
 import {
   playCardFlip,
   playClick,
+  playCoinClaim,
   playHoverTick,
   playPackRipOpen,
   playTearCrackle,
@@ -71,6 +72,7 @@ export default function Opening({
 }) {
   const id = opening.pack.id;
   const isStarter = id === "starter";
+  const welcomeReward = isStarter ? Number(opening.welcomeReward) || 0 : 0;
   const meta = series[id] || { title: opening.pack.name, en: "BOOSTER PACK" };
 
   // Phases: "sealed" -> "tearing" -> "cards"
@@ -84,6 +86,7 @@ export default function Opening({
   const [ripFinished, setRipFinished] = useState(false);
 
   const stageRef = useRef(null);
+  const closeButtonRef = useRef(null);
   const burstRef = useRef(null);
   const dragRef = useRef({ active: false, startX: 0, width: 220 });
   const timersRef = useRef([]);
@@ -108,9 +111,25 @@ export default function Opening({
 
   useEffect(() => {
     const prev = document.body.style.overflow;
+    const prevFocus = document.activeElement;
     document.body.style.overflow = "hidden";
+
+    // The fixed overlay owns the interaction while it is mounted. Move focus
+    // off the now-covered purchase button without asking the browser to scroll.
+    const focusFrame = requestAnimationFrame(() => {
+      closeButtonRef.current?.focus({ preventScroll: true });
+    });
+
     return () => {
+      cancelAnimationFrame(focusFrame);
       document.body.style.overflow = prev;
+      if (
+        prevFocus instanceof HTMLElement &&
+        prevFocus !== document.body &&
+        prevFocus.isConnected
+      ) {
+        prevFocus.focus({ preventScroll: true });
+      }
       timersRef.current.forEach(clearTimeout);
       cancelAnimationFrame(autoRipRaf.current);
     };
@@ -342,6 +361,7 @@ export default function Opening({
       });
 
       playCardFlip(item.tier.soundTier, item.isAlt);
+      if (welcomeReward > 0) playCoinClaim();
 
       // Compute burst origin from clicked card or fan slot
       let bx = (stageRef.current?.clientWidth || 800) * (0.18 + index * 0.16);
@@ -413,7 +433,7 @@ export default function Opening({
         });
       }
     },
-    [queueTimer, resolvedCards],
+    [queueTimer, resolvedCards, welcomeReward],
   );
 
   // Staggered dramatic reveal-all cascade!
@@ -481,6 +501,7 @@ export default function Opening({
           <button
             type="button"
             className="opening-close-btn"
+            ref={closeButtonRef}
             onClick={() => {
               playClick();
               onClose?.();
@@ -491,6 +512,14 @@ export default function Opening({
           </button>
         </div>
       </header>
+
+      {welcomeReward > 0 && step === "sealed" && (
+        <div className="opening-callout starter-announcement" role="status" aria-live="polite" aria-atomic="true">
+          <span>BOOK 通讯台 · A-22 登岛事件</span>
+          <strong>虎艾蒙的见面礼</strong>
+          <b><Coin size="sm" /> +{welcomeReward} 金币已到账</b>
+        </div>
+      )}
 
       {/* High-Rarity Celebration Callout Toast */}
       {callout && (
@@ -717,15 +746,10 @@ export default function Opening({
                   ? "✦ 欧气降临 · 随机获得全幅异画「A-22 虎艾蒙」！"
                   : "✦ 登岛必得伙伴 · 「A-22 虎艾蒙」已收入集卡书"}
               </span>
-              <h3>这张卡将持续为你带来财富！</h3>
+              <h3>{welcomeReward > 0 ? `虎艾蒙送来了 ${welcomeReward} 金币` : "虎艾蒙的四次元腹袋已开启"}</h3>
               <p>
-                每隔 <b>5 分钟</b>，虎艾蒙会在四次元腹袋中为你攒下 <b>10 金币</b>，记得常回来<b>找它领取</b>。它的腹袋最多只能储存 <b>3 次（上限 30 金币）</b>，存满后需先领取才会继续累积。
+                每过 <b>5 分钟</b>，腹袋会攒下 <b>10 金币</b>，最多存 30 金币。到商店找虎艾蒙领取，就能用来买卡包。
               </p>
-              <div className="swc-pills">
-                <span>⏱ 每 5 分钟 +10 金币</span>
-                <span>👜 腹袋上限 3 次（30 金币）</span>
-                <span>🎁 初遇见面礼：+10 金币已就绪</span>
-              </div>
             </div>
             <button
               type="button"

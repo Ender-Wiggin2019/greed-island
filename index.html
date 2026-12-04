@@ -13,6 +13,26 @@
     />
     <link rel="icon" type="image/png" sizes="32x32" href="/art/brand/island-mark-32.png" />
     <link rel="apple-touch-icon" href="/art/brand/island-mark-180.png" />
+    <script>
+      // Start the first visible illustration while the game bundle is downloading.
+      (() => {
+        const page = location.hash.slice(1).replace(/^\/+|\/+$/g, "");
+        let image;
+        if (page === "book") image = "/art/book/book-cover.webp";
+        if (page === "" || page === "shop") {
+          image = matchMedia("(max-width: 650px)").matches
+            ? "/art/shop-v3/masadora-mobile.webp"
+            : "/art/shop-v3/masadora-desktop.webp";
+        }
+        if (!image) return;
+        const preload = document.createElement("link");
+        preload.rel = "preload";
+        preload.as = "image";
+        preload.fetchPriority = "high";
+        preload.href = image;
+        document.head.append(preload);
+      })();
+    </script>
     <title>魔法商店 · 贪婪之岛</title>
   </head>
   <body>

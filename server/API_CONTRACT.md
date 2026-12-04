@@ -15,8 +15,9 @@ Creates a temporary guest session, or returns the current valid session. Its bro
 ```json
 {
   "user": { "id": "...", "kind": "guest", "username": null },
-  "coins": 100,
-  "coinRate": { "amount": 1, "intervalMs": 60000 }
+  "coins": 0,
+  "starterClaimed": false,
+  "pocket": { "unlocked": false, "charges": 0, "claimableCoins": 0 }
 }
 ```
 
@@ -40,9 +41,28 @@ Revokes the current session and clears `gi_session`. Returns `{ "ok": true }`.
 `GET /api/auth/me` (aliases: `/api/me`, `/api/session`, `/api/state`)
 
 Returns `{ "authenticated": false }` with HTTP 200 when there is no valid
-cookie. An authenticated response includes `user`, settled `coins`, `coinRate`,
-`lastCoinAt`, and `serverTime`. Both timestamps are ISO-8601 UTC strings;
-`serverTime` is the server timestamp for that response.
+cookie. An authenticated response includes the spendable wallet balance in
+`coins`, the starter milestone in `starterClaimed`, and the unclaimed A-22
+funds in `pocket.claimableCoins`. The pocket clock uses the response's
+`serverTime`. The legacy `coinRate.amount` is zero.
+
+## A-22 and the wallet
+
+`POST /api/starter/open` gives the player card 022 in a free opening. New
+players start with an empty wallet. The first starter opening awards 100 coins
+immediately. The response includes `welcomeReward`, `coins`, `pocket`, and the
+opening ID. Replaying the opening returns the recorded reward amount and the
+current balance. Accounts from the earlier economy keep their balance and
+have a welcome reward of zero because they already received their starting
+funds. The opening history records the event.
+
+`POST /api/pocket/claim` transfers the accumulated pocket charges to the
+wallet. Each full five-minute interval earns 10 coins, up to three charges.
+The first interval starts on receipt of the free starter. Normal and full-art
+copies share that clock. The response includes `claimed`, `earnedCoins`,
+`coins`, and the updated `pocket`. A locked pocket returns HTTP 409 with
+`POCKET_LOCKED`. Reading a session or buying a pack only uses the existing
+wallet balance.
 
 ## Cards and packs
 
@@ -107,7 +127,7 @@ Returns `{ "cards": [{ "card": <catalog card>, "variant": "normal|alt", "copies"
 `GET /api/history` (alias: `/api/openings`)
 
 Returns `{ "openings": [...] }`, newest first. Each opening includes its pack,
-five cards, cost, and `createdAt`.
+drawn cards, cost, and `createdAt`. Starter entries also report `welcomeReward`.
 
 ## Error shape
 

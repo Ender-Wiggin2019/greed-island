@@ -12,12 +12,9 @@ function runtimeConfig(env) {
   const maxBodyBytes = positiveInt(env.MAX_BODY_BYTES, 1_048_576);
   const passwordIterations = Math.min(100_000, positiveInt(env.PASSWORD_ITERATIONS, 100_000));
   return {
-    coinIntervalMs: positiveInt(env.COIN_INTERVAL_MS, 300_000),
-    coinsPerInterval: Number.isSafeInteger(Number(env.COINS_PER_INTERVAL)) && Number(env.COINS_PER_INTERVAL) >= 0 ? Number(env.COINS_PER_INTERVAL) : 0,
     pocketIntervalMs: positiveInt(env.POCKET_INTERVAL_MS, 300_000),
     pocketCoinsPerCharge: positiveInt(env.POCKET_COINS_PER_CHARGE, 10),
     pocketMaxCharges: positiveInt(env.POCKET_MAX_CHARGES, 3),
-    initialCoins: Number.isSafeInteger(Number(env.INITIAL_COINS)) ? Number(env.INITIAL_COINS) : 100,
     maxBodyBytes,
     passwordIterations,
   };

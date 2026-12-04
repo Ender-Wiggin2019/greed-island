@@ -13,6 +13,7 @@ async function makeClient() {
     corsOrigins: ["http://localhost:5173"],
     secureCookies: true,
     cookieSameSite: "None",
+    config: { initialCoins: 200, coinIntervalMs: 1, coinsPerInterval: 3 },
   });
   await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${app.address().port}`;
@@ -45,6 +46,10 @@ test("allowlisted external origins receive credentialed CORS and SameSite=None c
 
   const guest = await fetch(`${client.base}/api/auth/guest`, { method: "POST", headers: { Origin: origin } });
   assert.equal(guest.status, 200);
+  const guestBody = await guest.json();
+  assert.equal(guestBody.coins, 0);
+  assert.equal(guestBody.coinRate.amount, 0);
+  assert.equal(guestBody.pocket.charges, 0);
   assert.equal(guest.headers.get("access-control-allow-origin"), origin);
   assert.match(guest.headers.get("set-cookie"), /SameSite=None/);
   assert.match(guest.headers.get("set-cookie"), /Secure/);
@@ -59,6 +64,7 @@ test("allowlisted external origins receive credentialed CORS and SameSite=None c
 
   const sameOrigin = `http://127.0.0.1:${client.app.address().port}`;
   const sameGuest = await fetch(`${client.base}/api/auth/guest`, { method: "POST", headers: { Origin: sameOrigin } });
+  assert.equal((await sameGuest.json()).coins, 0);
   const sameCookie = sameGuest.headers.get("set-cookie").split(";", 1)[0];
   const sameRegistered = await fetch(`${client.base}/api/auth/register`, {
     method: "POST",

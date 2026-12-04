@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
   is_guest INTEGER NOT NULL DEFAULT 1 CHECK (is_guest IN (0, 1)),
   coins INTEGER NOT NULL DEFAULT 0 CHECK (coins >= 0),
   coin_accrual_at INTEGER NOT NULL,
+  -- 0 marks users created before the starter welcome-credit economy.
+  economy_version INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -40,6 +42,8 @@ CREATE TABLE IF NOT EXISTS pack_openings (
   cost INTEGER NOT NULL,
   cards_json TEXT NOT NULL,
   idempotency_key TEXT NOT NULL,
+  -- Records the one-time starter welcome credit for replay/history.
+  welcome_reward INTEGER NOT NULL DEFAULT 0 CHECK (welcome_reward >= 0),
   created_at INTEGER NOT NULL,
   UNIQUE (user_id, idempotency_key)
 );

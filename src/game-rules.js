@@ -6,6 +6,11 @@ export const RARE_RANKS = Object.freeze(["SS", "S", "A"]);
 
 export const STARTER_CARD_ID = "022";
 
+// The opening gift is a one-time wallet credit, separate from Toraemon's
+// time-based pocket. Keeping it in the shared rules avoids local/server
+// implementations drifting on the starter event amount.
+export const STARTER_WELCOME_COINS = 100;
+
 export const STARTER_PACK = Object.freeze({
   id: "starter",
   name: "登岛初遇卡包",
@@ -109,11 +114,9 @@ export function drawPack(cards, pack, random = Math.random, altArtProbability = 
 }
 
 export function drawStarterPack(cards, random = Math.random, altArtProbability = DEFAULT_ALT_ART_PROBABILITY) {
-  const target =
-    cards.find((card) => String(card.id) === STARTER_CARD_ID) ??
-    cards.find((card) => card.type === "slot") ??
-    cards.find((card) => card.type !== "gm") ??
-    null;
+  // The free opening is a guaranteed A-22 event. Never substitute another
+  // card when an incomplete/legacy catalogue is missing 022.
+  const target = cards.find((card) => String(card.id) === STARTER_CARD_ID) ?? null;
   if (!target) return null;
   const variant = normalizedRandom(random) < altArtProbability ? "alt" : "normal";
   return [{ id: String(target.id), variant }];

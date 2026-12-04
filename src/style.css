@@ -974,45 +974,6 @@ main {
   color: #fff2cc;
 }
 
-/* Allowance Ribbon */
-.shop-strip {
-  margin-top: 18px;
-  border: 1px solid rgba(218, 192, 138, 0.24);
-  border-radius: 8px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 15px;
-  padding: 12px 18px;
-  font-size: 13px;
-  color: #aeb9ac;
-  background: linear-gradient(90deg, rgba(22, 33, 26, 0.9), rgba(18, 26, 21, 0.9));
-}
-
-.shop-strip > div {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.shop-strip svg,
-.shop-strip time {
-  color: var(--gold-bright);
-}
-
-.shop-strip b {
-  font-weight: 400;
-  color: #d6dcd0;
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
-  padding-left: 11px;
-}
-
-.shop-strip time {
-  font: 700 14px/1 Georgia, serif;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 1px;
-}
-
 /* ---------- BOOK Page Header ---------- */
 
 .inner-page {
@@ -1658,10 +1619,6 @@ select,
   }
   .products {
     grid-template-columns: 1fr;
-  }
-  .shop-strip {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }
 

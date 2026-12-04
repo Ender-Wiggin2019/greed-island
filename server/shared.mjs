@@ -16,6 +16,7 @@ import {
   packConfigs,
   packView,
   RARE_RANKS,
+  STARTER_WELCOME_COINS,
 } from '../src/game-rules.js';
 
 export {
@@ -34,7 +35,10 @@ export {
   findPack,
   packConfigs,
   packView,
+  STARTER_WELCOME_COINS,
 };
+
+export const ECONOMY_VERSION = 1;
 
 // Guests are temporary. A new visit also reclaims expired, unregistered saves.
 export const expiredGuestSql = `DELETE FROM users
@@ -42,12 +46,9 @@ export const expiredGuestSql = `DELETE FROM users
   AND NOT EXISTS (SELECT 1 FROM sessions WHERE user_id = users.id AND expires_at > ?)`;
 
 export const DEFAULTS = Object.freeze({
-  coinIntervalMs: TORAEMON_POCKET.intervalMs,
-  coinsPerInterval: 0,
   pocketIntervalMs: TORAEMON_POCKET.intervalMs,
   pocketCoinsPerCharge: TORAEMON_POCKET.coinsPerCharge,
   pocketMaxCharges: TORAEMON_POCKET.maxCharges,
-  initialCoins: 100,
   altArtProbability: DEFAULT_ALT_ART_PROBABILITY,
   guestSessionTtlMs: 7 * 24 * 60 * 60 * 1000,
   accountSessionTtlMs: 30 * 24 * 60 * 60 * 1000,
@@ -320,9 +321,11 @@ function accountPayload(user, config, serverNow, adminSet = new Set(['ender']), 
     starterClaimed: Boolean(toraemon?.unlocked),
     toraemonVariant: toraemon?.variant ?? null,
     pocket,
+    // The historical coin-rate fields remain for API compatibility, but only
+    // the explicitly claimed Toraemon pocket can add coins now.
     coinRate: {
-      amount: config.coinsPerInterval > 0 ? config.coinsPerInterval : config.pocketCoinsPerCharge,
-      intervalMs: config.coinsPerInterval > 0 ? config.coinIntervalMs : config.pocketIntervalMs,
+      amount: 0,
+      intervalMs: config.pocketIntervalMs,
       maxCharges: config.pocketMaxCharges,
     },
     lastCoinAt: isoTime(user.coin_accrual_at),
@@ -545,12 +548,9 @@ export function createRuntime(options) {
   const config = {
     ...DEFAULTS,
     ...suppliedConfig,
-    coinIntervalMs: Number.isSafeInteger(suppliedConfig.coinIntervalMs) && suppliedConfig.coinIntervalMs > 0 ? suppliedConfig.coinIntervalMs : DEFAULTS.coinIntervalMs,
-    coinsPerInterval: Number.isSafeInteger(suppliedConfig.coinsPerInterval) && suppliedConfig.coinsPerInterval >= 0 ? suppliedConfig.coinsPerInterval : DEFAULTS.coinsPerInterval,
     pocketIntervalMs: Number.isSafeInteger(suppliedConfig.pocketIntervalMs) && suppliedConfig.pocketIntervalMs > 0 ? suppliedConfig.pocketIntervalMs : DEFAULTS.pocketIntervalMs,
     pocketCoinsPerCharge: Number.isSafeInteger(suppliedConfig.pocketCoinsPerCharge) && suppliedConfig.pocketCoinsPerCharge > 0 ? suppliedConfig.pocketCoinsPerCharge : DEFAULTS.pocketCoinsPerCharge,
     pocketMaxCharges: Number.isSafeInteger(suppliedConfig.pocketMaxCharges) && suppliedConfig.pocketMaxCharges > 0 ? suppliedConfig.pocketMaxCharges : DEFAULTS.pocketMaxCharges,
-    initialCoins: Number.isSafeInteger(suppliedConfig.initialCoins) && suppliedConfig.initialCoins >= 0 ? suppliedConfig.initialCoins : DEFAULTS.initialCoins,
     altArtProbability: typeof suppliedConfig.altArtProbability === 'number' && Number.isFinite(suppliedConfig.altArtProbability) ? Math.min(1, Math.max(0, suppliedConfig.altArtProbability)) : DEFAULTS.altArtProbability,
     maxBodyBytes: Number.isSafeInteger(suppliedConfig.maxBodyBytes) && suppliedConfig.maxBodyBytes > 0 ? suppliedConfig.maxBodyBytes : DEFAULTS.maxBodyBytes,
     passwordIterations: Number.isSafeInteger(suppliedConfig.passwordIterations) ? Math.min(100_000, Math.max(10_000, suppliedConfig.passwordIterations)) : DEFAULTS.passwordIterations,
@@ -590,7 +590,7 @@ export function createRuntime(options) {
 
   async function settledPayload(userId) {
     const serverNow = now();
-    const user = await db.settleUser(userId, { now: serverNow, coinIntervalMs: config.coinIntervalMs, coinsPerInterval: config.coinsPerInterval });
+    const user = await db.getUserById(userId);
     const toraemon = typeof db.getToraemonStatus === 'function'
       ? await db.getToraemonStatus(userId)
       : { unlocked: false, variant: null };
@@ -640,8 +640,8 @@ export function createRuntime(options) {
             maxCharges: config.pocketMaxCharges,
           }),
           coinRate: {
-            amount: config.coinsPerInterval > 0 ? config.coinsPerInterval : config.pocketCoinsPerCharge,
-            intervalMs: config.coinsPerInterval > 0 ? config.coinIntervalMs : config.pocketIntervalMs,
+            amount: 0,
+            intervalMs: config.pocketIntervalMs,
             maxCharges: config.pocketMaxCharges,
           },
           serverTime: isoTime(now()),
@@ -656,7 +656,7 @@ export function createRuntime(options) {
       const timestamp = now();
       const user = {
         id: randomId(), username: null, usernameNorm: null, passwordHash: null,
-        isGuest: true, coins: config.initialCoins, coinAccrualAt: timestamp,
+        isGuest: true, coins: 0, economyVersion: ECONOMY_VERSION, coinAccrualAt: timestamp,
         createdAt: timestamp, updatedAt: timestamp,
       };
       await db.purgeExpiredGuests(timestamp - config.guestSessionTtlMs, timestamp);
@@ -696,7 +696,7 @@ export function createRuntime(options) {
         try {
           await db.createUser({
             id: userId, username, usernameNorm: normalized, passwordHash, isGuest: false,
-            coins: config.initialCoins, coinAccrualAt: timestamp, createdAt: timestamp, updatedAt: timestamp,
+            coins: 0, economyVersion: ECONOMY_VERSION, coinAccrualAt: timestamp, createdAt: timestamp, updatedAt: timestamp,
           });
         } catch (error) {
           if (String(error?.message ?? '').toLowerCase().includes('unique')) throw new HttpError(409, 'USERNAME_TAKEN', 'Username is already registered');
@@ -760,7 +760,7 @@ export function createRuntime(options) {
         card: draws[0],
         idempotencyKey,
         now: timestamp,
-        pocketStartAt: timestamp - config.pocketIntervalMs,
+        pocketStartAt: timestamp,
       });
       if (opening.status === 'conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
       const catalog = new Map(cards.map((card) => [card.id, card]));
@@ -774,6 +774,7 @@ export function createRuntime(options) {
         pack: packView(STARTER_PACK, config.altArtProbability),
         cards: responseCards,
         coins: account.coins,
+        welcomeReward: Number(opening.opening.welcome_reward ?? 0),
         starterClaimed: account.starterClaimed,
         toraemonVariant: account.toraemonVariant,
         pocket: account.pocket,
@@ -830,7 +831,7 @@ export function createRuntime(options) {
       if (!draws) throw new HttpError(409, 'PACK_UNAVAILABLE', 'This pack has no cards available');
       const opening = await db.chargeAndRecordOpening({
         id: randomId(), userId: auth.user.id, packId: pack.id, cost: pack.cost, cards: draws,
-        idempotencyKey, now: now(), coinIntervalMs: config.coinIntervalMs, coinsPerInterval: config.coinsPerInterval,
+        idempotencyKey, now: now(),
       });
       if (opening.status === 'conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
       if (opening.status === 'insufficient') throw new HttpError(409, 'INSUFFICIENT_COINS', 'Not enough coins for this pack', { required: pack.cost });
@@ -878,6 +879,7 @@ export function createRuntime(options) {
           config.altArtProbability,
         ),
         cost: Number(row.cost),
+        ...(row.pack_id === STARTER_PACK.id ? { welcomeReward: Number(row.welcome_reward ?? 0) } : {}),
         cards: JSON.parse(row.cards_json).map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id))),
         createdAt: isoTime(row.created_at),
       }));
