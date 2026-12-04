@@ -875,7 +875,7 @@ export function createRuntime(options) {
         pack: packView(
           row.pack_id === STARTER_PACK.id
             ? STARTER_PACK
-            : (findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: 5, filter: 'all' }),
+            : (findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: 3, filter: 'all' }),
           config.altArtProbability,
         ),
         cost: Number(row.cost),

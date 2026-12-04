@@ -3,7 +3,7 @@ import { Diamond, Lock } from "lucide-react";
 import { cardLabels } from "../card-language";
 import { useCardFrame } from "../card-frame";
 import { ILLUSTRATED_CARD_BACK_URL, ILLUSTRATED_FULL_FRAME_URL, normalFrameURL } from "../card-frames";
-import { formatRankLimit, getRarityTier } from "../utils/rarity";
+import { formatRankLimit, getRarityTier, hasAutoShimmer } from "../utils/rarity";
 import { getFoilCanvasSize, renderCardFoilToCanvas } from "../utils/foilShader";
 import useSpringTilt from "../utils/useSpringTilt";
 import CardImage from "./CardImage";
@@ -94,6 +94,7 @@ export default React.memo(function CardFace({
   variant = "normal",
   tilt = false,
   idleWobble = false,
+  autoShimmer = undefined,
   showcase = false,
   flipped = false,
   compact = false,
@@ -110,7 +111,9 @@ export default React.memo(function CardFace({
   const rankLimit = formatRankLimit(card);
   const language = card?.language || "zh";
   const labels = cardLabels[language] || cardLabels.zh;
-  const ambientGlow = full || tier.id === "mythic" || tier.id === "cosmos" || tier.id === "gm";
+  const innateShimmer = hasAutoShimmer(card, variant);
+  const liveAutoShimmer = autoShimmer ?? (!lite && innateShimmer);
+  const ambientGlow = full || tier.id !== "matte";
 
   const textLength = Array.from(card?.description || "").reduce(
     (length, char) => length + (char.codePointAt(0) > 255 ? 1 : 0.54),
@@ -120,7 +123,7 @@ export default React.memo(function CardFace({
   const nameSize = Math.min(5.5, Math.max(2.6, (language === "en" ? 103 : 74) / Math.max(1, (card?.name || "").length)));
 
   const foilCanvasRef = useRef(null);
-  const useWebGLFoil = !lite || tilt || showcase || idleWobble;
+  const useWebGLFoil = !lite || tilt || showcase || idleWobble || liveAutoShimmer;
 
   const paintFoil = useCallback(
     ({ px, py, op, time }) => {
@@ -138,23 +141,42 @@ export default React.memo(function CardFace({
     [full, tier.id],
   );
 
-  // Initial resting foil paint for Full-Art / SS / S cards when mounted with WebGL foil
+  // Initial resting foil paint for every card mounted with WebGL foil (all rarities have base sheen!)
   useEffect(() => {
     if (!useWebGLFoil) return;
-    if (ambientGlow) {
-      paintFoil({ px: 0.36, py: 0.32, op: 0.42, time: phase });
-    } else if (foilCanvasRef.current) {
-      const ctx = foilCanvasRef.current.getContext("2d");
-      ctx?.clearRect(0, 0, FOIL_SIZE.width, FOIL_SIZE.height);
-    }
-  }, [ambientGlow, paintFoil, phase, useWebGLFoil, card?.id, variant]);
+    const baseOp = full
+      ? 0.68
+      : tier.id === "mythic" || tier.id === "gm"
+        ? 0.60
+        : tier.id === "cosmos"
+          ? 0.54
+          : tier.id === "holo"
+            ? 0.44
+            : tier.id === "satin"
+              ? 0.34
+              : 0.24;
+    paintFoil({ px: 0.34, py: 0.30, op: baseOp, time: phase });
+  }, [full, paintFoil, phase, tier.id, useWebGLFoil, card?.id, variant]);
+
+  const baseRestOpacity = full
+    ? 0.68
+    : tier.id === "mythic" || tier.id === "gm"
+      ? 0.58
+      : tier.id === "cosmos"
+        ? 0.52
+        : tier.id === "holo"
+          ? 0.42
+          : tier.id === "satin"
+            ? 0.32
+            : 0.22;
 
   const { ref, handlers } = useSpringTilt({
-    enabled: tilt || idleWobble || showcase,
+    enabled: tilt || idleWobble || liveAutoShimmer || showcase,
     maxTilt: compact ? 11 : 16,
     idleWobble,
+    autoShimmer: liveAutoShimmer,
     showcase,
-    baseOpacity: ambientGlow ? 0.38 : 0,
+    baseOpacity: ambientGlow ? baseRestOpacity : 0.22,
     phase,
     onFrame: useWebGLFoil ? paintFoil : null,
   });
@@ -168,6 +190,7 @@ export default React.memo(function CardFace({
     lite ? "is-lite" : "",
     flipped ? "is-flipped" : "",
     tilt ? "is-tiltable" : "",
+    innateShimmer ? "has-auto-shimmer" : "",
     showcase ? "is-showcase" : "",
     className,
   ]
@@ -266,7 +289,7 @@ export default React.memo(function CardFace({
             </div>
           )}
 
-          {/* Single GPU-accelerated WebGL Foil Shader Overlay (replaces 5 heavy CSS blend layers!) */}
+          {/* Single GPU-accelerated WebGL Foil Shader Overlay (all cards get base polish, high rarities auto-shimmer!) */}
           {useWebGLFoil && (
             <canvas
               ref={foilCanvasRef}
@@ -276,6 +299,7 @@ export default React.memo(function CardFace({
               aria-hidden="true"
             />
           )}
+          <div className="gi-auto-sheen" aria-hidden="true" />
           <div className="gi-static-rim" aria-hidden="true" />
         </article>
 

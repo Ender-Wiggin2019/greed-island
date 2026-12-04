@@ -104,7 +104,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(changed.body.error.code, 'SESSION_CHANGED');
   const open = await client.request('/api/packs/adventure/open', { method: 'POST', headers: { 'Idempotency-Key': 'catalog-test' }, body: '{}' });
   assert.equal(open.response.status, 200);
-  assert.equal(open.body.cards.length, 5);
+  assert.equal(open.body.cards.length, 3);
   assert.equal(open.body.cards.every((card) => card.type !== 'gm'), true);
   assert.equal(open.body.cards.every((card) => card.variant === 'alt' && card.isAltArt), true);
 
@@ -304,7 +304,7 @@ test('admin analytics endpoint is restricted to Ender admin account by default',
   const adminStats = await client.request('/api/admin/stats');
   assert.equal(adminStats.response.status, 200);
   assert.equal(adminStats.body.overview.totalOpenings, 2);
-  assert.equal(adminStats.body.overview.totalCardsDrawn, 6);
+  assert.equal(adminStats.body.overview.totalCardsDrawn, 4);
   assert.ok(Array.isArray(adminStats.body.packBreakdown));
   assert.ok(Array.isArray(adminStats.body.rarityDistribution));
   assert.ok(adminStats.body.players.some((p) => p.username === 'Ender' && p.isAdmin));

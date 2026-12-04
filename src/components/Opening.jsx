@@ -12,8 +12,9 @@ import CardFace, { CardBack } from "./CardFace";
 import { Coin, PackArt } from "./Pack";
 import { BurstCanvas } from "./AmbientField";
 import { series } from "../game";
-import { getRarityTier, isHighDramaPull } from "../utils/rarity";
+import { getRarityTier, getRevealSpec, isHighDramaPull } from "../utils/rarity";
 import {
+  playCardCharge,
   playCardFlip,
   playClick,
   playCoinClaim,
@@ -29,17 +30,6 @@ const PACK_PALETTE = {
   adventure: ["#ffd982", "#ff9e5e", "#fff4c7", "#8be8ff"],
   rare: ["#fff4b0", "#d8ad55", "#8cf0ce", "#ffffff"],
 };
-
-const ALT_BURST_COLORS = [
-  "#fff5be",
-  "#ffd166",
-  "#ff8ae2",
-  "#7df3ff",
-  "#9effc8",
-  "#ffffff",
-];
-
-const MYTHIC_BURST_COLORS = ["#fff9d4", "#ffd966", "#f0a928", "#ffffff"];
 
 function normalizeAssetReadiness(value) {
   if (!value) return null;
@@ -75,21 +65,25 @@ export default function Opening({
   const welcomeReward = isStarter ? Number(opening.welcomeReward) || 0 : 0;
   const meta = series[id] || { title: opening.pack.name, en: "BOOSTER PACK" };
 
-  // Phases: "sealed" -> "tearing" -> "cards"
+  // Stage phases: "sealed" -> "tearing" -> "cards"
   const [step, setStep] = useState("sealed");
   const [tearProgress, setTearProgress] = useState(0);
   const [tearDir, setTearDir] = useState(1);
-  const [shown, setShown] = useState([]);
-  const [shaking, setShaking] = useState(false);
-  const [flashMode, setFlashMode] = useState(""); // "" | "pack" | "mythic" | "alt"
+  // Per-card Hearthstone phases: "sealed" | "charging" | "flipping" | "revealed"
+  const [cardPhases, setCardPhases] = useState({});
+  const [shakeLevel, setShakeLevel] = useState(0); // 0 | 1 | 2 | 3
+  const [flashMode, setFlashMode] = useState(""); // "" | "pack" | "satin" | "holo" | "cosmos" | "mythic" | "alt"
+  const [spotlightIdx, setSpotlightIdx] = useState(-1);
   const [callout, setCallout] = useState(null); // { title, sub, kind }
   const [ripFinished, setRipFinished] = useState(false);
 
   const stageRef = useRef(null);
+  const slotRefs = useRef([]);
   const closeButtonRef = useRef(null);
   const burstRef = useRef(null);
   const dragRef = useRef({ active: false, startX: 0, width: 220 });
   const timersRef = useRef([]);
+  const phasesRef = useRef({});
   const autoRipRaf = useRef(0);
   const rippingRef = useRef(false);
 
@@ -99,12 +93,15 @@ export default function Opening({
     timersRef.current = [];
     cancelAnimationFrame(autoRipRaf.current);
     rippingRef.current = false;
+    phasesRef.current = {};
+    slotRefs.current = [];
     setStep("sealed");
     setTearProgress(0);
     setTearDir(1);
-    setShown([]);
-    setShaking(false);
+    setCardPhases({});
+    setShakeLevel(0);
     setFlashMode("");
+    setSpotlightIdx(-1);
     setCallout(null);
     setRipFinished(false);
   }, [opening.openingId]);
@@ -114,8 +111,6 @@ export default function Opening({
     const prevFocus = document.activeElement;
     document.body.style.overflow = "hidden";
 
-    // The fixed overlay owns the interaction while it is mounted. Move focus
-    // off the now-covered purchase button without asking the browser to scroll.
     const focusFrame = requestAnimationFrame(() => {
       closeButtonRef.current?.focus({ preventScroll: true });
     });
@@ -149,28 +144,34 @@ export default function Opening({
     return t;
   }, []);
 
+  const setSlotPhase = useCallback((idx, nextPhase) => {
+    phasesRef.current = { ...phasesRef.current, [idx]: nextPhase };
+    setCardPhases((prev) => ({ ...prev, [idx]: nextPhase }));
+  }, []);
+
   const resolvedCards = useMemo(
     () =>
       opening.cards.map((entry) => {
         const card = byId.get(entry.id) || {
-              ...entry,
-              name: "未收录卡牌",
-              number: entry.id,
-              rank: "—",
-              type: "item",
-            };
+          ...entry,
+          name: "未收录卡牌",
+          number: entry.id,
+          rank: "—",
+          type: "item",
+        };
+        const tier = getRarityTier(card);
+        const reveal = getRevealSpec(card, entry.variant);
         return {
           entry,
           card,
-          tier: getRarityTier(card),
+          tier,
+          reveal,
           isAlt: entry.variant === "alt",
         };
       }),
     [opening.cards, byId],
   );
 
-  // `main.jsx` owns the purchase-scoped preload. Opening only consumes that
-  // state so a retry decodes the same already-purchased result.
   const assets = normalizeAssetReadiness(preloadState || openingAssets) || {
     status: "loading",
     loaded: 0,
@@ -194,13 +195,32 @@ export default function Opening({
     burst.emit(r.width * 0.5, r.height * 0.44, opts);
   }, []);
 
+  const getSlotCenter = useCallback((index) => {
+    const stage = stageRef.current;
+    const slotEl = slotRefs.current[index];
+    if (stage && slotEl) {
+      const sr = stage.getBoundingClientRect();
+      const cr = slotEl.getBoundingClientRect();
+      return {
+        x: cr.left - sr.left + cr.width / 2,
+        y: cr.top - sr.top + cr.height / 2,
+      };
+    }
+    const count = Math.max(1, resolvedCards.length);
+    const frac = count === 1 ? 0.5 : 0.24 + (index / (count - 1)) * 0.52;
+    return {
+      x: (stage?.clientWidth || 800) * frac,
+      y: (stage?.clientHeight || 600) * 0.48,
+    };
+  }, [resolvedCards.length]);
+
   const completeRip = useCallback(() => {
     if (rippingRef.current) return;
     rippingRef.current = true;
     setTearProgress(1);
     setStep("tearing");
     setRipFinished(false);
-    setShaking(true);
+    setShakeLevel(2);
     setFlashMode("pack");
     playPackRipOpen();
 
@@ -215,7 +235,7 @@ export default function Opening({
     });
 
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    queueTimer(() => setShaking(false), 380);
+    queueTimer(() => setShakeLevel(0), 380);
     queueTimer(() => setFlashMode(""), 560);
     queueTimer(
       () => {
@@ -225,9 +245,6 @@ export default function Opening({
     );
   }, [emitCenter, id, queueTimer]);
 
-  // The pouch animation may finish before the purchase-scoped preload has
-  // completed. Keep the already-purchased result in the torn state until every
-  // visible art asset is decoded.
   useEffect(() => {
     if (step !== "tearing" || !ripFinished || !assetsReady) return undefined;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -235,7 +252,6 @@ export default function Opening({
     return () => clearTimeout(timer);
   }, [assetsReady, ripFinished, step]);
 
-  // Smooth animated tear when user clicks "一键撕开" button
   const triggerAutoRip = useCallback(() => {
     if (step !== "sealed" || rippingRef.current) return;
     playClick();
@@ -252,7 +268,6 @@ export default function Opening({
 
     const animate = (now) => {
       const p = Math.min(1, (now - startTime) / duration);
-      // Ease out cubic
       const eased = 1 - Math.pow(1 - p, 2.4);
       setTearProgress(eased);
       playTearCrackle(eased);
@@ -280,7 +295,6 @@ export default function Opening({
     autoRipRaf.current = requestAnimationFrame(animate);
   }, [completeRip, id, step]);
 
-  // Interactive horizontal drag-to-tear on the pack stage
   function onTearPointerDown(e) {
     if (step !== "sealed" || rippingRef.current || !e.isPrimary || e.button !== 0) return;
     const box = e.currentTarget.getBoundingClientRect();
@@ -349,117 +363,185 @@ export default function Opening({
     }
   }
 
-  // Flip a single card with rarity-calibrated drama & particle burst
-  const flipCard = useCallback(
-    (index, event = null) => {
+  /* ==========================================================================
+   * HEARTHSTONE-INSPIRED 2-BEAT REVEAL CHOREOGRAPHY (ZERO PRE-CLICK SPOILERS!)
+   *  Beat 1 ("charging"): Rarity-colored god-rays & edge light erupt behind the
+   *                       trembling card back with rising anticipation audio!
+   *  Beat 2 ("flipping"): Real double-sided 3D spin flip (180° -> 540° -> 900°)
+   *                       with shockwave ring, flash, camera shake & particles!
+   *  Settled ("revealed"): Interactive 3D tilt + automatic shimmer on high rarities!
+   * ========================================================================== */
+  const triggerReveal = useCallback(
+    (index) => {
       const item = resolvedCards[index];
       if (!item) return;
+      const current = phasesRef.current[index] || "sealed";
+      if (current !== "sealed") return;
 
-      setShown((prev) => {
-        if (prev.includes(index)) return prev;
-        return [...prev, index];
+      const spec = item.reveal;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+      if (reduced) {
+        setSlotPhase(index, "revealed");
+        playCardFlip(spec.soundTier, spec.isAlt);
+        if (welcomeReward > 0) playCoinClaim();
+        if (spec.callout) {
+          setCallout(spec.callout);
+          queueTimer(() => setCallout(null), 2200);
+        }
+        return;
+      }
+
+      // ---- BEAT 1: CHARGE & RARITY LIGHT TELEGRAPH ----
+      setSlotPhase(index, "charging");
+      playCardCharge(spec.soundTier, spec.isAlt);
+      if (spec.spotlight) {
+        setSpotlightIdx(index);
+      }
+
+      const origin = getSlotCenter(index);
+      const chargeCount =
+        spec.kind === "alt"
+          ? 28
+          : spec.kind === "mythic"
+            ? 24
+            : spec.kind === "cosmos"
+              ? 18
+              : spec.kind === "holo"
+                ? 12
+                : 7;
+
+      burstRef.current?.emit(origin.x, origin.y, {
+        count: chargeCount,
+        colors: spec.burstColors,
+        speed: spec.spotlight ? 210 : 140,
+        spread: Math.PI * 2,
+        size: spec.spotlight ? 3.4 : 2.4,
+        gravity: -40,
+        life: Math.min(1.05, spec.chargeMs / 900),
       });
 
-      playCardFlip(item.tier.soundTier, item.isAlt);
-      if (welcomeReward > 0) playCoinClaim();
-
-      // Compute burst origin from clicked card or fan slot
-      let bx = (stageRef.current?.clientWidth || 800) * (0.18 + index * 0.16);
-      let by = (stageRef.current?.clientHeight || 600) * 0.48;
-      if (event?.currentTarget && stageRef.current) {
-        const sr = stageRef.current.getBoundingClientRect();
-        const cr = event.currentTarget.getBoundingClientRect();
-        bx = cr.left - sr.left + cr.width / 2;
-        by = cr.top - sr.top + cr.height / 2;
+      // Secondary charge spark flare halfway through high-tier telegraph
+      if (spec.spotlight) {
+        queueTimer(() => {
+          const midOrigin = getSlotCenter(index);
+          burstRef.current?.emit(midOrigin.x, midOrigin.y, {
+            count: spec.kind === "alt" ? 26 : 18,
+            colors: spec.burstColors,
+            speed: 260,
+            spread: Math.PI * 2,
+            size: 3.8,
+            gravity: -25,
+            life: 0.72,
+          });
+        }, Math.floor(spec.chargeMs * 0.52));
       }
 
-      if (item.isAlt) {
-        setShaking(true);
-        setFlashMode("alt");
-        setCallout({
-          kind: "alt",
-          title: `✦ 全幅异画 · ${item.card.name}`,
-          sub: `${item.card.number} · ${item.tier.label}`,
-        });
-        burstRef.current?.emit(bx, by, {
-          count: 74,
-          colors: ALT_BURST_COLORS,
-          speed: 440,
+      // ---- BEAT 2: REAL 3D SPIN-FLIP CLIMAX ----
+      queueTimer(() => {
+        setSlotPhase(index, "flipping");
+        playCardFlip(spec.soundTier, spec.isAlt);
+        if (welcomeReward > 0) playCoinClaim();
+
+        const flipOrigin = getSlotCenter(index);
+
+        if (spec.flashMode) {
+          setFlashMode(spec.flashMode);
+          queueTimer(() => setFlashMode(""), spec.kind === "alt" ? 760 : spec.spotlight ? 620 : 420);
+        }
+
+        if (spec.shakeLevel > 0) {
+          setShakeLevel(spec.shakeLevel);
+          queueTimer(() => setShakeLevel(0), spec.shakeLevel >= 3 ? 520 : spec.shakeLevel === 2 ? 400 : 260);
+        }
+
+        if (spec.callout) {
+          setCallout(spec.callout);
+          queueTimer(() => setCallout(null), spec.kind === "alt" ? 3200 : spec.spotlight ? 2600 : 1900);
+        }
+
+        const burstCounts = {
+          alt: 118,
+          mythic: 88,
+          cosmos: 64,
+          gm: 72,
+          holo: 38,
+          satin: 22,
+          matte: 12,
+        };
+        const burstSpeeds = {
+          alt: 540,
+          mythic: 470,
+          cosmos: 410,
+          gm: 430,
+          holo: 310,
+          satin: 240,
+          matte: 175,
+        };
+
+        burstRef.current?.emit(flipOrigin.x, flipOrigin.y, {
+          count: burstCounts[spec.kind] || 14,
+          colors: spec.burstColors,
+          speed: burstSpeeds[spec.kind] || 200,
           spread: Math.PI * 2,
-          size: 4.8,
-          gravity: 190,
-          life: 1.25,
+          size: spec.kind === "alt" ? 5.2 : spec.spotlight ? 4.4 : 3.0,
+          gravity: spec.spotlight ? 195 : 140,
+          life: spec.kind === "alt" ? 1.45 : spec.spotlight ? 1.2 : 0.78,
         });
-        queueTimer(() => setShaking(false), 360);
-        queueTimer(() => setFlashMode(""), 620);
-        queueTimer(() => setCallout(null), 2600);
-      } else if (item.tier.id === "mythic" || item.tier.id === "cosmos") {
-        setShaking(item.tier.id === "mythic");
-        setFlashMode("mythic");
-        setCallout({
-          kind: item.tier.id,
-          title: `${item.tier.id === "mythic" ? "★ SS 秘宝" : "✧ S 级珍稀"} · ${item.card.name}`,
-          sub: `${item.card.number} · ${item.tier.label}`,
-        });
-        burstRef.current?.emit(bx, by, {
-          count: item.tier.id === "mythic" ? 56 : 36,
-          colors: MYTHIC_BURST_COLORS,
-          speed: 360,
-          spread: Math.PI * 2,
-          size: 4.1,
-          gravity: 210,
-          life: 1.05,
-        });
-        queueTimer(() => setShaking(false), 280);
-        queueTimer(() => setFlashMode(""), 460);
-        queueTimer(() => setCallout(null), 2200);
-      } else if (item.tier.id === "holo") {
-        burstRef.current?.emit(bx, by, {
-          count: 20,
-          colors: ["#a2ffe6", "#ffe596", "#ffffff"],
-          speed: 240,
-          spread: Math.PI * 2,
-          size: 3.1,
-          life: 0.75,
-        });
-      } else {
-        burstRef.current?.emit(bx, by, {
-          count: 8,
-          colors: ["#f0dfba", "#ffffff"],
-          speed: 150,
-          spread: Math.PI * 2,
-          size: 2.2,
-          life: 0.5,
-        });
-      }
+
+        // Secondary celebratory confetti/ember wave on Mythic & Full-Art!
+        if (spec.kind === "alt" || spec.kind === "mythic") {
+          queueTimer(() => {
+            const afterOrigin = getSlotCenter(index);
+            burstRef.current?.emit(afterOrigin.x, afterOrigin.y, {
+              count: spec.kind === "alt" ? 64 : 42,
+              colors: spec.burstColors,
+              speed: 360,
+              spread: Math.PI * 2,
+              size: 4.1,
+              gravity: 165,
+              life: 1.2,
+            });
+          }, 260);
+        }
+
+        // ---- SETTLE INTO INTERACTIVE REVEALED CARD ----
+        queueTimer(() => {
+          setSlotPhase(index, "revealed");
+          setSpotlightIdx((cur) => (cur === index ? -1 : cur));
+        }, spec.flipMs);
+      }, spec.chargeMs);
     },
-    [queueTimer, resolvedCards, welcomeReward],
+    [getSlotCenter, queueTimer, resolvedCards, setSlotPhase, welcomeReward],
   );
 
-  // Staggered dramatic reveal-all cascade!
+  // Staggered dramatic reveal-all cascade (still plays Hearthstone light + spin per card!)
   const revealAllCascade = useCallback(() => {
     const remaining = resolvedCards
       .map((_, i) => i)
-      .filter((i) => !shown.includes(i));
+      .filter((i) => (phasesRef.current[i] || "sealed") === "sealed");
     if (remaining.length === 0) return;
 
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
-      setShown(resolvedCards.map((_, i) => i));
+      remaining.forEach((i) => setSlotPhase(i, "revealed"));
+      playCardFlip(2, false);
       return;
     }
 
     remaining.forEach((cardIdx, stepIdx) => {
       queueTimer(() => {
-        flipCard(cardIdx);
-      }, stepIdx * 190);
+        triggerReveal(cardIdx);
+      }, stepIdx * 340);
     });
-  }, [flipCard, queueTimer, resolvedCards, shown]);
+  }, [queueTimer, resolvedCards, setSlotPhase, triggerReveal]);
 
-  const done = shown.length === resolvedCards.length;
+  const revealedCount = resolvedCards.filter((_, i) => cardPhases[i] === "revealed").length;
+  const sealedCount = resolvedCards.filter((_, i) => (cardPhases[i] || "sealed") === "sealed").length;
+  const done = resolvedCards.length > 0 && revealedCount === resolvedCards.length;
   const altHits = resolvedCards.filter((x) => x.isAlt).length;
   const highRankHits = resolvedCards.filter(
-    (x) => x.tier.id === "mythic" || x.tier.id === "cosmos",
+    (x) => !x.isAlt && (x.tier.id === "mythic" || x.tier.id === "cosmos"),
   ).length;
   const canBuyAgain =
     Boolean(onBuyAgain && packConfig) && coins >= (packConfig?.cost ?? Infinity) && !busy;
@@ -471,8 +553,9 @@ export default function Opening({
         "opening-overlay",
         "theme-" + id,
         "phase-" + step,
-        shaking ? "stage-shake" : "",
+        shakeLevel > 0 ? `stage-shake shake-${shakeLevel}` : "",
         flashMode ? "flash-" + flashMode : "",
+        spotlightIdx >= 0 ? "has-spotlight" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -482,6 +565,7 @@ export default function Opening({
     >
       {/* Swirling dark velvet Nen radial atmosphere */}
       <div className="opening-bg-swirl" aria-hidden="true" />
+      <div className="opening-spotlight-scrim" aria-hidden="true" />
       <div className="opening-flash-layer" aria-hidden="true" />
       <BurstCanvas ref={burstRef} className="opening-particles" />
 
@@ -495,7 +579,7 @@ export default function Opening({
         <div className="opening-hud-right">
           {step === "cards" && (
             <div className="opening-progress-pill">
-              已揭示 <b>{shown.length}</b> / {resolvedCards.length}
+              已揭示 <b>{revealedCount}</b> / {resolvedCards.length}
             </div>
           )}
           <button
@@ -521,7 +605,7 @@ export default function Opening({
         </div>
       )}
 
-      {/* High-Rarity Celebration Callout Toast */}
+      {/* Rarity Celebration Callout Toast */}
       {callout && (
         <div className={"opening-callout kind-" + callout.kind} role="status">
           <strong>{callout.title}</strong>
@@ -601,33 +685,63 @@ export default function Opening({
           <div className={"reveal-arena" + (resolvedCards.length === 1 ? " is-single" : "")}>
             <div className={`balatro-fan fan-count-${resolvedCards.length}`}>
               {resolvedCards.map((item, i) => {
-                const isUp = shown.includes(i);
+                const phase = cardPhases[i] || "sealed";
+                const isRevealed = phase === "revealed";
+                const isAnimating = phase === "charging" || phase === "flipping";
+                const isSealed = phase === "sealed";
+                const spec = item.reveal;
                 const centerOffset = i - (resolvedCards.length - 1) / 2;
-                const fanRot = centerOffset * 3.8;
-                const fanY = Math.abs(centerOffset) * Math.abs(centerOffset) * 5.5;
+                const fanRot = centerOffset * 2.2;
+                const fanY = Math.abs(centerOffset) * 4;
                 const dramatic = isHighDramaPull(item.card, item.entry.variant);
+
+                // ZERO SPOILERS: Never attach rarity classes while sealed!
+                const slotClasses = [
+                  "fan-slot",
+                  `phase-${phase}`,
+                  !isSealed ? `reveal-${spec.kind}` : "",
+                  isRevealed ? "is-revealed" : "",
+                  isSealed ? "is-sealed" : "",
+                  spotlightIdx === i ? "is-spotlighted" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ");
 
                 return (
                   <div
                     key={i}
-                    className={[
-                      "fan-slot",
-                      isUp ? "is-revealed" : "is-sealed",
-                      item.isAlt ? "is-alt" : "",
-                      "rank-" + item.tier.id,
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
+                    ref={(el) => {
+                      slotRefs.current[i] = el;
+                    }}
+                    className={slotClasses}
                     style={{
                       "--slot-index": i,
                       "--fan-rot": `${fanRot.toFixed(1)}deg`,
                       "--fan-y": `${fanY.toFixed(1)}px`,
+                      "--charge-ms": `${spec.chargeMs}ms`,
+                      "--flip-ms": `${spec.flipMs}ms`,
                     }}
                     onMouseEnter={() => {
-                      if (!isUp) playHoverTick();
+                      if (isSealed) playHoverTick();
                     }}
                   >
-                    {isUp ? (
+                    {/* Backlit Rarity God-Rays, Halo & Shockwaves (ONLY mounted once clicked!) */}
+                    {!isSealed && (
+                      <div className={"hs-fx-backdrop reveal-" + spec.kind} aria-hidden="true">
+                        <div className="hs-backglow" />
+                        {(isAnimating || spec.spotlight) && <div className="hs-godrays" />}
+                        {phase === "flipping" && (
+                          <>
+                            <div className="hs-shockwave" />
+                            {(spec.spotlight || spec.kind === "holo") && (
+                              <div className="hs-shockwave hs-shockwave-2" />
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {isRevealed ? (
                       <div
                         className="fan-card-revealed"
                         role="button"
@@ -656,23 +770,21 @@ export default function Opening({
                           phase={i * 1.15}
                         />
                         <div className="fan-card-caption">
-                          {item.isAlt ? (
-                            <span className="cap-badge cap-alt">
-                              <Sparkles size={11} /> 全幅异画
-                            </span>
-                          ) : item.tier.id === "mythic" ? (
-                            <span className="cap-badge cap-mythic">
-                              <Crown size={11} /> SS 秘宝
-                            </span>
-                          ) : item.tier.id === "cosmos" ? (
-                            <span className="cap-badge cap-cosmos">
-                              ✦ S 珍稀
-                            </span>
-                          ) : (
-                            <span className="cap-badge cap-std">
-                              {item.card.rank} · {item.tier.short}
-                            </span>
-                          )}
+                          <span className={"cap-badge cap-" + spec.kind}>
+                            {spec.kind === "alt" && <Sparkles size={11} />}
+                            {spec.kind === "mythic" && <Crown size={11} />}
+                            {spec.kind === "alt"
+                              ? "彩虹全幅"
+                              : spec.kind === "mythic"
+                                ? "SS 神话"
+                                : spec.kind === "cosmos"
+                                  ? "✦ S 传说"
+                                  : spec.kind === "holo"
+                                    ? `${item.card.rank} · 史诗`
+                                    : spec.kind === "satin"
+                                      ? `${item.card.rank} · 精良`
+                                      : `${item.card.rank} · 普通`}
+                          </span>
                           <span className="cap-inspect">
                             <Eye size={11} /> 鉴赏
                           </span>
@@ -681,28 +793,47 @@ export default function Opening({
                     ) : (
                       <button
                         type="button"
-                        className="fan-card-unflipped"
+                        className={"fan-card-unflipped phase-" + phase}
                         aria-label={`翻开第 ${i + 1} 张卡`}
-                        onPointerDown={(e) => e.currentTarget.classList.add("is-pressed")}
+                        disabled={isAnimating}
+                        onPointerDown={(e) => isSealed && e.currentTarget.classList.add("is-pressed")}
                         onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
                         onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
-                        onClick={(e) => flipCard(i, e)}
+                        onClick={() => triggerReveal(i)}
                       >
-                        <CardBack
-                          auraTier={item.tier}
-                          isAlt={item.isAlt}
-                          hint="点击翻开"
-                          compact
-                        />
-                        {item.isAlt && (
-                          <span className="sneak-hint sneak-alt">✦ 异常念气</span>
-                        )}
-                        {!item.isAlt && item.tier.id === "mythic" && (
-                          <span className="sneak-hint sneak-mythic">★ 强烈金光</span>
-                        )}
-                        {!item.isAlt && item.tier.id === "cosmos" && (
-                          <span className="sneak-hint sneak-cosmos">✧ 珍稀波动</span>
-                        )}
+                        <div className="hs-flip-stage">
+                          <div
+                            className={
+                              "hs-flipper" +
+                              (phase === "charging" ? " is-charging" : "") +
+                              (phase === "flipping" ? ` is-flipping flip-${spec.kind}` : "")
+                            }
+                          >
+                            {/* Neutral Spoiler-Free Card Back (0deg) */}
+                            <div className="hs-face hs-face-back">
+                              <CardBack
+                                hint={isSealed ? "点击翻开" : ""}
+                                compact
+                              />
+                              {phase === "charging" && (
+                                <div className={"hs-rim-crack reveal-" + spec.kind} aria-hidden="true" />
+                              )}
+                            </div>
+
+                            {/* Pre-mounted Front Face (180deg, mounted only after click so sealed state is 100% spoiler-free!) */}
+                            <div className="hs-face hs-face-front" aria-hidden={isSealed}>
+                              {!isSealed && (
+                                <CardFace
+                                  card={item.card}
+                                  variant={item.entry.variant}
+                                  compact
+                                  autoShimmer={false}
+                                  phase={i * 1.15}
+                                />
+                              )}
+                            </div>
+                          </div>
+                        </div>
                       </button>
                     )}
                   </div>
@@ -770,20 +901,20 @@ export default function Opening({
                   <span>本包已全部收入集卡书</span>
                   {altHits > 0 && (
                     <b className="sum-alt">
-                      <Sparkles size={13} /> {altHits} 张全幅异画
+                      <Sparkles size={13} /> {altHits} 张彩虹全幅
                     </b>
                   )}
                   {highRankHits > 0 && (
                     <b className="sum-gold">
-                      <Crown size={13} /> {highRankHits} 张 S/SS 珍稀
+                      <Crown size={13} /> {highRankHits} 张 S/SS 传说
                     </b>
                   )}
                 </>
               ) : (
                 <span>
                   {isStarter
-                    ? "点击卡片翻开你的登岛首位伙伴「A-22 虎艾蒙」（随机普通 / 全幅异画）"
-                    : "逐张点击翻开，翻开后可点击单卡 3D 放大鉴赏"}
+                    ? "点击卡片唤醒稀有念光，旋转翻开你的首位伙伴「A-22 虎艾蒙」"
+                    : "逐张点击翻开 — 稀有度光芒将在翻面前瞬间绽放"}
                 </span>
               )}
             </div>
@@ -793,13 +924,20 @@ export default function Opening({
                 <button
                   type="button"
                   className="gold-btn dock-cta"
+                  disabled={sealedCount === 0}
                   onClick={() => {
                     playClick();
                     revealAllCascade();
                   }}
                 >
                   <Sparkles size={16} />
-                  <span>{isStarter ? "翻开命运首卡" : "依次全部翻开"}</span>
+                  <span>
+                    {sealedCount === 0
+                      ? "正在绽放…"
+                      : isStarter
+                        ? "翻开命运首卡"
+                        : "依次全部翻开"}
+                  </span>
                 </button>
               ) : (
                 <>

@@ -86,10 +86,10 @@ authoritative pool instead of maintaining a second eligibility rule.
 {
   "defaultOrder": ["relic", "adventure", "rare", "spell"],
   "packs": [
-    { "id": "relic", "name": "指定口袋包", "cost": 30, "cardsPerPack": 5, "filter": "slot", "altChance": 0.04 },
-    { "id": "adventure", "name": "全卡综合冒险包", "cost": 40, "cardsPerPack": 5, "filter": "all", "altChance": 0.04 },
+    { "id": "relic", "name": "指定口袋包", "cost": 30, "cardsPerPack": 3, "filter": "slot", "altChance": 0.04 },
+    { "id": "adventure", "name": "全卡综合冒险包", "cost": 40, "cardsPerPack": 3, "filter": "all", "altChance": 0.04 },
     { "id": "rare", "name": "稀有典藏包", "cost": 65, "cardsPerPack": 1, "filter": "rare", "cardType": "slot", "ranks": ["SS", "S", "A"], "altChance": 0.04 },
-    { "id": "spell", "name": "咒语包", "cost": 20, "cardsPerPack": 5, "filter": "spell", "altChance": 0.04 }
+    { "id": "spell", "name": "咒语包", "cost": 20, "cardsPerPack": 3, "filter": "spell", "altChance": 0.04 }
   ]
 }
 ```

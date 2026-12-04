@@ -1,4 +1,8 @@
-/* Procedural Web Audio tactile SFX engine — zero external assets, graceful fallback. */
+/* Procedural Web Audio tactile SFX engine — zero external assets, graceful fallback.
+ * Features Hearthstone-inspired 2-beat reveal audio:
+ *   1. playCardCharge(soundTier, isAlt): escalating anticipation swell as rarity light leaks out.
+ *   2. playCardFlip(soundTier, isAlt): punchy impact + rarity-calibrated harmonic climax!
+ */
 
 const STORAGE_KEY = "gi:sound:muted";
 
@@ -59,7 +63,7 @@ function getCtx() {
 
 function getNoiseBuffer(ctx) {
   if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
-  const len = Math.floor(ctx.sampleRate * 1.2);
+  const len = Math.floor(ctx.sampleRate * 1.4);
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = buf.getChannelData(0);
   for (let i = 0; i < len; i++) {
@@ -87,7 +91,7 @@ function playTone(ctx, {
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
   }
   g.gain.setValueAtTime(0.0001, t0);
-  g.gain.linearRampToValueAtTime(gain, t0 + attack);
+  g.gain.linearRampToValueAtTime(gain, t0 + Math.min(attack, duration * 0.8));
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
   osc.connect(g);
   g.connect(ctx.destination);
@@ -100,8 +104,10 @@ function playFilteredNoise(ctx, {
   duration = 0.12,
   gain = 0.06,
   freq = 2400,
+  endFreq = null,
   q = 1.6,
   type = "bandpass",
+  attack = 0.01,
 }) {
   const t0 = ctx.currentTime + start;
   const src = ctx.createBufferSource();
@@ -109,17 +115,20 @@ function playFilteredNoise(ctx, {
   const filter = ctx.createBiquadFilter();
   filter.type = type;
   filter.frequency.setValueAtTime(freq, t0);
+  if (endFreq != null) {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(80, endFreq), t0 + duration);
+  }
   filter.Q.setValueAtTime(q, t0);
 
   const g = ctx.createGain();
   g.gain.setValueAtTime(0.0001, t0);
-  g.gain.linearRampToValueAtTime(gain, t0 + 0.01);
+  g.gain.linearRampToValueAtTime(gain, t0 + Math.min(attack, duration * 0.7));
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
 
   src.connect(filter);
   filter.connect(g);
   g.connect(ctx.destination);
-  src.start(t0, Math.random() * 0.4, duration + 0.02);
+  src.start(t0, Math.random() * 0.3, duration + 0.02);
 }
 
 export function playClick() {
@@ -185,12 +194,9 @@ export function playTearCrackle(progress = 0.5) {
 export function playPackRipOpen() {
   const ctx = getCtx();
   if (!ctx) return;
-  // Crisp foil tear burst
   playFilteredNoise(ctx, { start: 0, duration: 0.24, gain: 0.11, freq: 3200, q: 1.1, type: "highpass" });
   playFilteredNoise(ctx, { start: 0.03, duration: 0.18, gain: 0.09, freq: 1400, q: 1.4, type: "bandpass" });
-  // Deep tactile thump
   playTone(ctx, { freq: 165, endFreq: 52, type: "sine", start: 0.02, duration: 0.26, gain: 0.13, attack: 0.005 });
-  // Ethereal Greed Island Nen shimmer swell
   const chord = [440, 554.37, 659.25, 880, 1108.73];
   chord.forEach((f, idx) => {
     playTone(ctx, {
@@ -204,55 +210,130 @@ export function playPackRipOpen() {
   });
 }
 
-export function playCardFlip(soundTier = 0, isAlt = false) {
+/* Beat 1: Hearthstone-style rarity light buildup BEFORE the card flips! */
+export function playCardCharge(soundTier = 0, isAlt = false) {
   const ctx = getCtx();
   if (!ctx) return;
-  // Paper snap
-  playFilteredNoise(ctx, { start: 0, duration: 0.08, gain: 0.06, freq: 2200, q: 1.5, type: "bandpass" });
-  playTone(ctx, { freq: 290, endFreq: 480, type: "triangle", start: 0, duration: 0.08, gain: 0.045 });
+
+  // Tactile finger click-lift
+  playTone(ctx, { freq: 360, endFreq: 540, type: "triangle", start: 0, duration: 0.06, gain: 0.04, attack: 0.003 });
 
   if (isAlt) {
-    // Full-art prismatic harp cascade + rich golden resonance!
-    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5, 1567.98, 2093];
-    notes.forEach((f, i) => {
+    // Hyper-Prismatic Rainbow: rising sub-swell + swirling rainbow arpeggio buildup!
+    playTone(ctx, { freq: 130.81, endFreq: 261.63, type: "triangle", start: 0.02, duration: 1.05, gain: 0.08, attack: 0.22 });
+    playFilteredNoise(ctx, { start: 0.05, duration: 1.0, gain: 0.07, freq: 700, endFreq: 4200, q: 2.0, type: "bandpass", attack: 0.4 });
+    const rise = [392, 493.88, 587.33, 739.99, 880, 1174.66, 1479.98];
+    rise.forEach((f, idx) => {
       playTone(ctx, {
         freq: f,
-        type: i < 3 ? "triangle" : "sine",
-        start: 0.04 + i * 0.048,
-        duration: 0.65 - i * 0.03,
-        gain: 0.052,
-        attack: 0.012,
+        endFreq: f * 1.06,
+        type: idx % 2 === 0 ? "sine" : "triangle",
+        start: 0.08 + idx * 0.12,
+        duration: 0.44,
+        gain: 0.032 + idx * 0.005,
+        attack: 0.04,
       });
     });
-    playTone(ctx, { freq: 261.63, type: "sine", start: 0.05, duration: 0.75, gain: 0.075, attack: 0.03 });
     return;
   }
 
   if (soundTier >= 4) {
-    // SS Sovereign chord
-    const notes = [392, 493.88, 587.33, 783.99, 1174.66];
+    // SS Solar Sovereign Gold: seismic rumble + blazing golden horn crescendo
+    playTone(ctx, { freq: 98, endFreq: 196, type: "sawtooth", start: 0.02, duration: 0.9, gain: 0.045, attack: 0.28 });
+    playTone(ctx, { freq: 220, endFreq: 587.33, type: "triangle", start: 0.04, duration: 0.88, gain: 0.065, attack: 0.25 });
+    playFilteredNoise(ctx, { start: 0.06, duration: 0.85, gain: 0.065, freq: 600, endFreq: 3400, q: 1.8, type: "bandpass", attack: 0.35 });
+    playTone(ctx, { freq: 440, endFreq: 880, type: "sine", start: 0.26, duration: 0.64, gain: 0.05, attack: 0.18 });
+  } else if (soundTier === 3) {
+    // S Blazing Legendary Orange: fiery flame whoosh + legendary rising fifth
+    playTone(ctx, { freq: 146.83, endFreq: 293.66, type: "triangle", start: 0.02, duration: 0.72, gain: 0.065, attack: 0.2 });
+    playTone(ctx, { freq: 293.66, endFreq: 587.33, type: "sine", start: 0.08, duration: 0.66, gain: 0.052, attack: 0.2 });
+    playFilteredNoise(ctx, { start: 0.05, duration: 0.68, gain: 0.06, freq: 520, endFreq: 2800, q: 1.7, type: "bandpass", attack: 0.28 });
+  } else if (soundTier === 2) {
+    // A/B Arcane Amethyst Purple: mystical rising chord swell
+    playTone(ctx, { freq: 261.63, endFreq: 523.25, type: "sine", start: 0.02, duration: 0.5, gain: 0.048, attack: 0.14 });
+    playTone(ctx, { freq: 392, endFreq: 659.25, type: "triangle", start: 0.08, duration: 0.44, gain: 0.036, attack: 0.14 });
+    playFilteredNoise(ctx, { start: 0.04, duration: 0.45, gain: 0.035, freq: 900, endFreq: 2400, q: 2.1, type: "bandpass", attack: 0.18 });
+  } else if (soundTier === 1) {
+    // C/D Frost Sapphire Blue: crisp crystalline swell
+    playTone(ctx, { freq: 440, endFreq: 740, type: "sine", start: 0.02, duration: 0.34, gain: 0.036, attack: 0.08 });
+    playTone(ctx, { freq: 659.25, endFreq: 987.77, type: "sine", start: 0.08, duration: 0.28, gain: 0.024, attack: 0.08 });
+  } else {
+    // E-H Ivory Pearl: light tactile sparkle lift
+    playTone(ctx, { freq: 480, endFreq: 640, type: "sine", start: 0.02, duration: 0.18, gain: 0.024, attack: 0.04 });
+  }
+}
+
+/* Beat 2: Explosive 3D spin-flip climax calibrated to rarity! */
+export function playCardFlip(soundTier = 0, isAlt = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  // Air-whoosh + crisp card spin snap
+  playFilteredNoise(ctx, { start: 0, duration: 0.11, gain: 0.068, freq: 2400, endFreq: 1200, q: 1.4, type: "bandpass" });
+  playTone(ctx, { freq: 290, endFreq: 510, type: "triangle", start: 0, duration: 0.09, gain: 0.046 });
+
+  if (isAlt) {
+    // Full-Art Hyper-Prismatic Rainbow: cosmic sub-impact + radiant 2-octave celesta harp explosion!
+    playTone(ctx, { freq: 145, endFreq: 48, type: "sine", start: 0.02, duration: 0.42, gain: 0.14, attack: 0.008 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.35, gain: 0.09, freq: 3800, endFreq: 1600, q: 1.1, type: "highpass" });
+    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02];
     notes.forEach((f, i) => {
       playTone(ctx, {
         freq: f,
-        type: i === 0 ? "triangle" : "sine",
-        start: 0.04 + i * 0.055,
-        duration: 0.58,
-        gain: 0.05,
-        attack: 0.015,
+        type: i < 3 ? "triangle" : "sine",
+        start: 0.03 + i * 0.046,
+        duration: 0.78 - i * 0.025,
+        gain: 0.055,
+        attack: 0.01,
+      });
+    });
+    playTone(ctx, { freq: 261.63, type: "triangle", start: 0.05, duration: 0.95, gain: 0.075, attack: 0.03 });
+    playTone(ctx, { freq: 392.0, type: "sine", start: 0.07, duration: 0.9, gain: 0.055, attack: 0.04 });
+    return;
+  }
+
+  if (soundTier >= 4) {
+    // SS Solar Sovereign Gold: thunderous bass drop + triumphant sovereign fanfare
+    playTone(ctx, { freq: 138, endFreq: 44, type: "sine", start: 0.02, duration: 0.38, gain: 0.135, attack: 0.008 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.26, gain: 0.08, freq: 3000, q: 1.2, type: "highpass" });
+    const notes = [392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98];
+    notes.forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        type: i < 2 ? "sawtooth" : i < 4 ? "triangle" : "sine",
+        start: 0.03 + i * 0.052,
+        duration: 0.72,
+        gain: i < 2 ? 0.036 : 0.054,
+        attack: 0.014,
       });
     });
   } else if (soundTier === 3) {
-    // S Cosmos shimmer
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-      playTone(ctx, { freq: f, type: "sine", start: 0.03 + i * 0.045, duration: 0.42, gain: 0.042 });
+    // S Blazing Legendary Orange: Hearthstone-inspired blazing orange legendary brass chord!
+    playTone(ctx, { freq: 155, endFreq: 54, type: "sine", start: 0.02, duration: 0.3, gain: 0.115, attack: 0.006 });
+    const notes = [392, 523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        type: i < 2 ? "triangle" : "sine",
+        start: 0.03 + i * 0.048,
+        duration: 0.56,
+        gain: 0.05,
+        attack: 0.012,
+      });
     });
   } else if (soundTier === 2) {
-    // A/B Holo sparkle
-    playTone(ctx, { freq: 587.33, type: "sine", start: 0.03, duration: 0.26, gain: 0.04 });
-    playTone(ctx, { freq: 880, type: "sine", start: 0.08, duration: 0.3, gain: 0.036 });
+    // A/B Arcane Amethyst Purple: resonant magical chord
+    playTone(ctx, { freq: 196, endFreq: 84, type: "sine", start: 0.02, duration: 0.2, gain: 0.075, attack: 0.005 });
+    [440, 554.37, 659.25, 880].forEach((f, i) => {
+      playTone(ctx, { freq: f, type: "sine", start: 0.03 + i * 0.04, duration: 0.36, gain: 0.042 });
+    });
   } else if (soundTier === 1) {
-    // C/D Satin subtle chime
-    playTone(ctx, { freq: 659.25, type: "sine", start: 0.03, duration: 0.16, gain: 0.025 });
+    // C/D Frost Sapphire Blue: crisp icy dual chime
+    playTone(ctx, { freq: 659.25, type: "sine", start: 0.03, duration: 0.22, gain: 0.034 });
+    playTone(ctx, { freq: 987.77, type: "sine", start: 0.08, duration: 0.24, gain: 0.028 });
+  } else {
+    // E-H Ivory Pearl: crisp card snap + soft chime
+    playTone(ctx, { freq: 587.33, type: "sine", start: 0.02, duration: 0.12, gain: 0.02 });
   }
 }
 

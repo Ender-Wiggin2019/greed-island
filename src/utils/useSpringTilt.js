@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 
-/* Smooth spring-damper 3D tilt + optional WebGL foil shader frame driver.
- * Sleeps completely (0 RAF loops) when settled and not in idle/showcase mode!
+/* Smooth spring-damper 3D tilt + WebGL foil shader frame driver.
+ * Supports:
+ * - autoShimmer: automatic living light sweep across foil shader & specular vars
+ *   with only a whisper-soft tilt (or zero tilt) so high-rarity cards naturally glisten
+ *   without requiring a manual toggle button!
+ * - Sleeps completely (0 RAF loops) when settled and not in idle/shimmer/showcase mode.
  */
 
 const prefersReduced = () =>
@@ -12,6 +16,7 @@ export default function useSpringTilt({
   enabled = true,
   maxTilt = 16,
   idleWobble = false,
+  autoShimmer = false,
   showcase = false,
   baseOpacity = 0,
   phase = 0,
@@ -35,12 +40,12 @@ export default function useSpringTilt({
   });
 
   const applyVars = useCallback(
-    (el, px, py, op, now = 0) => {
+    (el, px, py, op, now = 0, tiltScale = 1) => {
       const nx = (px - 50) / 50;
       const ny = (py - 50) / 50;
       const dist = Math.min(1, Math.hypot(nx, ny));
-      const rx = -ny * maxTilt;
-      const ry = nx * maxTilt;
+      const rx = -ny * maxTilt * tiltScale;
+      const ry = nx * maxTilt * tiltScale;
       const bgx = 37 + (px / 100) * 26;
       const bgy = 37 + (py / 100) * 26;
 
@@ -88,11 +93,19 @@ export default function useSpringTilt({
         return;
       }
 
+      let tiltScale = 1;
       if (showcase && !s.hovering) {
         const t = now * 0.0014 + phase;
         s.tx = 50 + Math.cos(t) * 34;
         s.ty = 50 + Math.sin(t * 1.3) * 28;
         s.top = 1;
+      } else if (autoShimmer && !s.hovering) {
+        // Automatic living sheen across foil without distracting heavy card rocking
+        const t = now * 0.00115 + phase;
+        s.tx = 50 + Math.cos(t) * 36;
+        s.ty = 50 + Math.sin(t * 1.27) * 26;
+        s.top = Math.max(baseOpacity, 0.62 + (Math.sin(t * 1.6) + 1) * 0.16);
+        tiltScale = idleWobble ? 0.24 : 0.12;
       } else if (idleWobble && !s.hovering) {
         const t = now * 0.0011 + phase;
         s.tx = 50 + Math.sin(t) * 14;
@@ -106,12 +119,12 @@ export default function useSpringTilt({
       s.py += s.vy;
       s.op += (s.top - s.op) * 0.15;
 
-      applyVars(el, s.px, s.py, s.op, now);
+      applyVars(el, s.px, s.py, s.op, now, tiltScale);
 
+      const continuous = idleWobble || autoShimmer || showcase;
       const settled =
         !s.hovering &&
-        !idleWobble &&
-        !showcase &&
+        !continuous &&
         Math.abs(s.tx - s.px) < 0.08 &&
         Math.abs(s.ty - s.py) < 0.08 &&
         Math.abs(s.vx) < 0.05 &&
@@ -122,7 +135,7 @@ export default function useSpringTilt({
         s.px = s.tx;
         s.py = s.ty;
         s.op = s.top;
-        applyVars(el, s.px, s.py, s.op, now);
+        applyVars(el, s.px, s.py, s.op, now, 1);
         s.raf = 0;
         return;
       }
@@ -130,20 +143,20 @@ export default function useSpringTilt({
     };
 
     s.raf = requestAnimationFrame(step);
-  }, [applyVars, baseOpacity, enabled, idleWobble, phase, showcase]);
+  }, [applyVars, autoShimmer, baseOpacity, enabled, idleWobble, phase, showcase]);
 
   useEffect(() => {
     const s = state.current;
     const el = ref.current;
     if (!el) return;
     if (!enabled || prefersReduced()) {
-      applyVars(el, 50, 50, baseOpacity, 0);
+      applyVars(el, 50, 50, baseOpacity, 0, 0);
       return;
     }
-    if (idleWobble || showcase) {
+    if (idleWobble || autoShimmer || showcase) {
       startLoop();
     } else {
-      applyVars(el, 50, 50, baseOpacity, 0);
+      applyVars(el, 50, 50, baseOpacity, 0, 1);
     }
     return () => {
       if (s.raf) {
@@ -151,7 +164,7 @@ export default function useSpringTilt({
         s.raf = 0;
       }
     };
-  }, [applyVars, baseOpacity, enabled, idleWobble, showcase, startLoop]);
+  }, [applyVars, autoShimmer, baseOpacity, enabled, idleWobble, showcase, startLoop]);
 
   const onPointerMove = useCallback(
     (e) => {

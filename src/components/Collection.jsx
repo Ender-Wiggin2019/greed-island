@@ -7,8 +7,6 @@ import {
   Grid3X3,
   Layers,
   Lock,
-  Play,
-  Pause,
   RotateCw,
   Search,
   Sparkles,
@@ -61,7 +59,6 @@ export function CardDetail({
 
   const [variant, setVariant] = useState(safeInitial);
   const [flipped, setFlipped] = useState(false);
-  const [showcase, setShowcase] = useState(false);
   const [spellNotice, setSpellNotice] = useState(false);
 
   const tier = getRarityTier(card);
@@ -81,12 +78,11 @@ export function CardDetail({
             card={card}
             variant={variant}
             tilt={!flipped}
-            showcase={showcase && !flipped}
             flipped={flipped}
           />
         </div>
 
-        {/* Interactive Tactile Inspection Bar */}
+        {/* Interactive Tactile Inspection Bar (auto-shimmer is innate on high rarities — no toggle button!) */}
         <div className="detail-controls">
           <button
             type="button"
@@ -98,18 +94,6 @@ export function CardDetail({
           >
             <RotateCw size={14} />
             <span>{flipped ? "翻回正面" : "查看卡背"}</span>
-          </button>
-          <button
-            type="button"
-            className={"detail-ctrl-btn" + (showcase ? " active" : "")}
-            onClick={() => {
-              playClick();
-              setFlipped(false);
-              setShowcase((s) => !s);
-            }}
-          >
-            {showcase ? <Pause size={14} /> : <Play size={14} />}
-            <span>{showcase ? "停止流光" : "自动流光"}</span>
           </button>
         </div>
       </div>

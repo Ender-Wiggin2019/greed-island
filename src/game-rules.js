@@ -31,12 +31,11 @@ export function packArtId(packId) {
   return String(packId) === "starter" ? "relic" : String(packId);
 }
 
-// Keep the historical pack prices and five-card sizes unchanged. The order is
-// part of the public shop contract, so new packs should be inserted here rather
-// than reordered by either runtime.
+// Standard packs contain 3 cards (arranged in one horizontal row during reveal);
+// Rare archive and starter packs remain 1 card. Preserve shop ordering.
 export const PACK_CONFIG = Object.freeze([
-  Object.freeze({ id: "relic", name: "指定口袋包", cost: 30, cardsPerPack: 5, filter: "slot" }),
-  Object.freeze({ id: "adventure", name: "全卡综合冒险包", cost: 40, cardsPerPack: 5, filter: "all" }),
+  Object.freeze({ id: "relic", name: "指定口袋包", cost: 30, cardsPerPack: 3, filter: "slot" }),
+  Object.freeze({ id: "adventure", name: "全卡综合冒险包", cost: 40, cardsPerPack: 3, filter: "all" }),
   Object.freeze({
     id: "rare",
     name: "稀有典藏包",
@@ -46,7 +45,7 @@ export const PACK_CONFIG = Object.freeze([
     cardType: "slot",
     ranks: RARE_RANKS,
   }),
-  Object.freeze({ id: "spell", name: "咒语包", cost: 20, cardsPerPack: 5, filter: "spell" }),
+  Object.freeze({ id: "spell", name: "咒语包", cost: 20, cardsPerPack: 3, filter: "spell" }),
 ]);
 
 export function packConfigs(costOverrides = undefined) {

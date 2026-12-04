@@ -659,23 +659,61 @@
   }
 }
 
-.opening-overlay.stage-shake {
-  animation: giStageShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+.opening-spotlight-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, rgba(4, 8, 10, 0.08), rgba(2, 5, 7, 0.64) 72%);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+}
+
+.opening-overlay.has-spotlight .opening-spotlight-scrim {
+  opacity: 1;
+}
+
+.opening-overlay.stage-shake.shake-1 {
+  animation: giStageShakeLight 0.26s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.opening-overlay.stage-shake.shake-2 {
+  animation: giStageShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.opening-overlay.stage-shake.shake-3 {
+  animation: giStageShakeHeavy 0.52s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes giStageShakeLight {
+  15%, 85% { transform: translate3d(-2px, 1px, 0); }
+  45%, 65% { transform: translate3d(3px, -2px, 0); }
 }
 
 @keyframes giStageShake {
   10%, 90% {
-    transform: translate3d(-3px, 2px, 0);
+    transform: translate3d(-4px, 2px, 0);
   }
   20%, 80% {
-    transform: translate3d(5px, -3px, 0);
+    transform: translate3d(6px, -3px, 0);
   }
   30%, 50%, 70% {
-    transform: translate3d(-6px, 3px, 0);
+    transform: translate3d(-7px, 4px, 0);
   }
   40%, 60% {
-    transform: translate3d(6px, -2px, 0);
+    transform: translate3d(7px, -3px, 0);
   }
+}
+
+@keyframes giStageShakeHeavy {
+  8% { transform: translate3d(-9px, 5px, 0) rotate(-0.35deg); }
+  18% { transform: translate3d(10px, -6px, 0) rotate(0.35deg); }
+  28% { transform: translate3d(-11px, 6px, 0) rotate(-0.25deg); }
+  40% { transform: translate3d(9px, -5px, 0) rotate(0.25deg); }
+  54% { transform: translate3d(-6px, 4px, 0); }
+  70% { transform: translate3d(4px, -2px, 0); }
+  85% { transform: translate3d(-2px, 1px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
 }
 
 .opening-flash-layer {
@@ -691,15 +729,30 @@
   animation: giImpactFlash 0.56s ease-out forwards;
 }
 
+.opening-overlay.flash-satin .opening-flash-layer {
+  background: radial-gradient(circle at 50% 48%, rgba(124, 214, 255, 0.36), transparent 62%);
+  animation: giImpactFlash 0.38s ease-out forwards;
+}
+
+.opening-overlay.flash-holo .opening-flash-layer {
+  background: radial-gradient(circle at 50% 48%, rgba(212, 134, 255, 0.54), rgba(114, 198, 255, 0.22) 42%, transparent 68%);
+  animation: giImpactFlash 0.44s ease-out forwards;
+}
+
+.opening-overlay.flash-cosmos .opening-flash-layer {
+  background: radial-gradient(circle at 50% 48%, rgba(255, 224, 132, 0.78), rgba(255, 132, 24, 0.48) 36%, transparent 70%);
+  animation: giImpactFlash 0.58s ease-out forwards;
+}
+
 .opening-overlay.flash-mythic .opening-flash-layer {
-  background: radial-gradient(circle at 50% 48%, rgba(255, 224, 118, 0.65), transparent 65%);
-  animation: giImpactFlash 0.48s ease-out forwards;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 250, 202, 0.9), rgba(255, 204, 42, 0.52) 34%, rgba(255, 108, 30, 0.28) 54%, transparent 74%);
+  animation: giImpactFlash 0.64s ease-out forwards;
 }
 
 .opening-overlay.flash-alt .opening-flash-layer {
   background:
-    radial-gradient(circle at 50% 48%, rgba(255, 250, 224, 0.8), rgba(255, 162, 236, 0.34) 32%, rgba(114, 236, 255, 0.18) 54%, transparent 72%);
-  animation: giImpactFlash 0.62s ease-out forwards;
+    radial-gradient(circle at 50% 48%, rgba(255, 254, 240, 0.94), rgba(255, 92, 218, 0.48) 28%, rgba(255, 196, 56, 0.36) 44%, rgba(56, 228, 255, 0.32) 60%, transparent 78%);
+  animation: giImpactFlash 0.76s ease-out forwards;
 }
 
 @keyframes giImpactFlash {
@@ -815,18 +868,52 @@
     0 0 28px rgba(255, 214, 112, 0.32);
 }
 
+.opening-callout.kind-holo {
+  border-color: #d68fff;
+  background: linear-gradient(115deg, rgba(32, 16, 48, 0.92), rgba(20, 26, 46, 0.92));
+  box-shadow:
+    0 12px 34px rgba(0, 0, 0, 0.68),
+    0 0 32px rgba(196, 108, 255, 0.52);
+}
+
+.opening-callout.kind-cosmos {
+  border-color: #ff9c2c;
+  background: linear-gradient(115deg, rgba(46, 22, 8, 0.94), rgba(34, 18, 10, 0.94));
+  box-shadow:
+    0 12px 38px rgba(0, 0, 0, 0.72),
+    0 0 38px rgba(255, 138, 28, 0.68),
+    0 0 64px rgba(255, 200, 62, 0.32);
+}
+
+.opening-callout.kind-mythic {
+  border-color: #ffe047;
+  background: linear-gradient(115deg, rgba(52, 30, 8, 0.95), rgba(46, 20, 10, 0.95));
+  box-shadow:
+    0 14px 44px rgba(0, 0, 0, 0.76),
+    0 0 46px rgba(255, 214, 46, 0.76),
+    0 0 74px rgba(255, 114, 34, 0.42);
+}
+
+.opening-callout.kind-gm {
+  border-color: #6aeaff;
+  background: linear-gradient(115deg, rgba(12, 26, 38, 0.94), rgba(26, 18, 46, 0.94));
+  box-shadow:
+    0 12px 38px rgba(0, 0, 0, 0.72),
+    0 0 36px rgba(106, 234, 255, 0.58);
+}
+
 .opening-callout.kind-alt {
   border-color: #fff2be;
   background: linear-gradient(
     115deg,
-    rgba(28, 20, 44, 0.92),
-    rgba(42, 24, 52, 0.92),
-    rgba(18, 38, 48, 0.92)
+    rgba(64, 18, 66, 0.94),
+    rgba(38, 24, 68, 0.94),
+    rgba(16, 46, 58, 0.94)
   );
   box-shadow:
-    0 12px 42px rgba(0, 0, 0, 0.72),
-    0 0 38px rgba(255, 168, 232, 0.52),
-    0 0 60px rgba(122, 236, 255, 0.32);
+    0 14px 48px rgba(0, 0, 0, 0.78),
+    0 0 42px rgba(255, 86, 216, 0.68),
+    0 0 76px rgba(56, 228, 255, 0.44);
 }
 
 .opening-callout strong {
@@ -1059,96 +1146,100 @@
   transform: translateY(1px) scale(0.98);
 }
 
-/* ---------- Balatro 5-Card Curved Reveal Fan ---------- */
+/* ---------- Single-Row 3-Card Reveal Table & Hearthstone Flip Stage ---------- */
 
 .reveal-arena {
   width: 100%;
-  max-width: 1240px;
+  max-width: 980px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px 0;
+  padding: 18px 0;
 }
 
 .reveal-arena.is-single {
-  max-width: 520px;
+  max-width: 480px;
 }
 
 .balatro-fan {
-  width: 100%;
+  width: min(860px, 92vw);
   display: grid;
-  grid-template-columns: repeat(5, minmax(118px, 1fr));
-  gap: clamp(10px, 1.8vw, 22px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(16px, 2.8vw, 38px);
   align-items: start;
 }
 
 .balatro-fan.fan-count-1 {
-  width: min(300px, 48vw);
+  width: min(296px, 48vw);
   grid-template-columns: minmax(0, 1fr);
 }
 
 .balatro-fan.fan-count-2 {
-  width: min(560px, 76vw);
+  width: min(580px, 76vw);
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.balatro-fan.fan-count-3 {
+  width: min(860px, 92vw);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .fan-slot {
   position: relative;
   transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), z-index 0s;
-  animation: giCardDealIn 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--slot-index, 0) * 75ms);
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
+  animation: giCardDealIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--slot-index, 0) * 90ms);
 }
 
-.fan-slot::before {
+/* Neutral spoiler-free hover glow while sealed (identical for every card!) */
+.fan-slot.is-sealed::before {
   content: "";
   position: absolute;
   z-index: 0;
-  inset: -8px;
+  inset: -10px;
   border-radius: 9% / 6%;
+  background: radial-gradient(ellipse, rgba(232, 212, 152, 0.24), transparent 68%);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease, filter 0.18s ease;
-}
-
-.fan-slot.is-sealed.rank-holo::before {
-  background: radial-gradient(ellipse, rgba(109, 244, 201, 0.26), transparent 68%);
-}
-
-.fan-slot.is-sealed.rank-cosmos::before,
-.fan-slot.is-sealed.rank-mythic::before {
-  background: radial-gradient(ellipse, rgba(255, 211, 99, 0.36), transparent 68%);
-}
-
-.fan-slot.is-sealed.rank-gm::before {
-  background: radial-gradient(ellipse, rgba(126, 226, 255, 0.34), transparent 68%);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .fan-slot.is-sealed:hover::before,
 .fan-slot.is-sealed:focus-within::before {
   opacity: 1;
   transform: scale(1.04);
-  filter: blur(2px);
 }
 
-.fan-slot:hover {
-  transform: translateY(calc(var(--fan-y, 0px) - 14px)) rotate(0deg) scale(1.055);
+.fan-slot.is-sealed:hover {
+  transform: translateY(calc(var(--fan-y, 0px) - 14px)) rotate(0deg) scale(1.05);
   z-index: 12;
 }
 
+/* Spotlight focus during high-rarity charge/flip */
+.opening-overlay.has-spotlight .fan-slot:not(.is-spotlighted) {
+  filter: brightness(0.62) saturate(0.8);
+}
+
+.fan-slot.phase-charging,
+.fan-slot.phase-flipping {
+  transform: translateY(0px) rotate(0deg);
+  z-index: 26;
+}
+
 .fan-slot.is-revealed {
-  transform: translateY(calc(var(--fan-y, 0px) * 0.45)) rotate(calc(var(--fan-rot, 0deg) * 0.35));
+  transform: translateY(0px) rotate(0deg);
 }
 
 .fan-slot.is-revealed:hover {
-  transform: translateY(-14px) rotate(0deg) scale(1.06);
-  z-index: 14;
+  transform: translateY(-12px) rotate(0deg) scale(1.055);
+  z-index: 16;
 }
 
 @keyframes giCardDealIn {
   from {
     opacity: 0;
-    transform: translateY(110px) scale(0.72) rotate(0deg);
+    transform: translateY(105px) scale(0.76) rotate(0deg);
   }
   to {
     opacity: 1;
@@ -1156,9 +1247,256 @@
   }
 }
 
+/* ---------- Hearthstone Backlit Rarity Telegraph, God-Rays & Shockwaves ---------- */
+
+.hs-fx-backdrop {
+  position: absolute;
+  inset: -30% -26%;
+  z-index: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+
+.hs-backglow {
+  position: absolute;
+  inset: 14%;
+  border-radius: 18%;
+  opacity: 0;
+  filter: blur(22px);
+  animation: giBackglowRise var(--charge-ms, 500ms) ease-out forwards;
+}
+
+.fan-slot.is-revealed .hs-backglow {
+  animation: none;
+  opacity: 0.34;
+  transition: opacity 0.6s ease;
+}
+.fan-slot.is-revealed.reveal-matte .hs-backglow,
+.fan-slot.is-revealed.reveal-satin .hs-backglow {
+  opacity: 0.14;
+}
+.fan-slot.is-revealed.reveal-cosmos .hs-backglow {
+  opacity: 0.48;
+}
+.fan-slot.is-revealed.reveal-mythic .hs-backglow {
+  opacity: 0.56;
+}
+.fan-slot.is-revealed.reveal-alt .hs-backglow {
+  opacity: 0.64;
+}
+
+.hs-fx-backdrop.reveal-matte .hs-backglow {
+  background: radial-gradient(circle, rgba(255, 248, 226, 0.72), rgba(226, 212, 180, 0.25) 52%, transparent 74%);
+}
+.hs-fx-backdrop.reveal-satin .hs-backglow {
+  background: radial-gradient(circle, rgba(130, 224, 255, 0.88), rgba(52, 152, 255, 0.42) 50%, transparent 74%);
+}
+.hs-fx-backdrop.reveal-holo .hs-backglow {
+  background: radial-gradient(circle, rgba(224, 146, 255, 0.94), rgba(164, 72, 255, 0.56) 46%, rgba(88, 178, 255, 0.28) 64%, transparent 78%);
+}
+.hs-fx-backdrop.reveal-cosmos .hs-backglow {
+  background: radial-gradient(circle, rgba(255, 238, 156, 1), rgba(255, 138, 24, 0.82) 42%, rgba(235, 74, 16, 0.42) 64%, transparent 80%);
+}
+.hs-fx-backdrop.reveal-mythic .hs-backglow {
+  background: radial-gradient(circle, rgba(255, 254, 220, 1), rgba(255, 212, 42, 0.92) 38%, rgba(255, 108, 24, 0.56) 62%, transparent 82%);
+}
+.hs-fx-backdrop.reveal-gm .hs-backglow {
+  background: radial-gradient(circle, rgba(166, 248, 255, 0.96), rgba(96, 218, 255, 0.7) 44%, rgba(158, 102, 255, 0.45) 66%, transparent 80%);
+}
+.hs-fx-backdrop.reveal-alt .hs-backglow {
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 72, 214, 0.92),
+    rgba(255, 154, 36, 0.92),
+    rgba(255, 238, 66, 0.94),
+    rgba(56, 255, 162, 0.92),
+    rgba(44, 226, 255, 0.94),
+    rgba(162, 92, 255, 0.92),
+    rgba(255, 72, 214, 0.92)
+  );
+  filter: blur(26px);
+  animation: giBackglowRise var(--charge-ms, 1000ms) ease-out forwards, giRaysSpin 4.5s linear infinite;
+}
+
+@keyframes giBackglowRise {
+  0% { opacity: 0; transform: scale(0.55); }
+  55% { opacity: 0.95; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1.18); }
+}
+
+/* Spinning Volumetric God-Rays erupting from behind the card! */
+.hs-godrays {
+  position: absolute;
+  width: 190%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  opacity: 0;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle, #000 18%, rgba(0, 0, 0, 0.7) 48%, transparent 72%);
+  mask-image: radial-gradient(circle, #000 18%, rgba(0, 0, 0, 0.7) 48%, transparent 72%);
+  animation: giRaysBloom var(--charge-ms, 600ms) ease-out forwards, giRaysSpin 11s linear infinite;
+}
+
+.fan-slot.is-revealed .hs-godrays {
+  animation: giRaysSpin 16s linear infinite;
+  opacity: 0.24;
+}
+.fan-slot.is-revealed.reveal-alt .hs-godrays {
+  opacity: 0.40;
+}
+
+.hs-fx-backdrop.reveal-matte .hs-godrays {
+  display: none;
+}
+
+.hs-fx-backdrop.reveal-satin .hs-godrays {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(130, 222, 255, 0.44) 0deg 10deg,
+    transparent 10deg 30deg
+  );
+}
+
+.hs-fx-backdrop.reveal-holo .hs-godrays {
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(218, 134, 255, 0.62) 0deg 12deg,
+    transparent 12deg 28deg,
+    rgba(116, 206, 255, 0.46) 28deg 38deg,
+    transparent 38deg 54deg
+  );
+}
+
+.hs-fx-backdrop.reveal-cosmos .hs-godrays {
+  width: 220%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 220, 114, 0.85) 0deg 9deg,
+    rgba(255, 132, 22, 0.68) 9deg 16deg,
+    transparent 16deg 30deg
+  );
+}
+
+.hs-fx-backdrop.reveal-mythic .hs-godrays {
+  width: 245%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 252, 198, 0.96) 0deg 8deg,
+    rgba(255, 208, 42, 0.78) 8deg 15deg,
+    rgba(255, 116, 28, 0.56) 15deg 20deg,
+    transparent 20deg 30deg
+  );
+}
+
+.hs-fx-backdrop.reveal-gm .hs-godrays {
+  width: 225%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(134, 242, 255, 0.82) 0deg 10deg,
+    rgba(176, 112, 255, 0.58) 10deg 18deg,
+    transparent 18deg 32deg
+  );
+}
+
+.hs-fx-backdrop.reveal-alt .hs-godrays {
+  width: 265%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 79, 216, 0.92) 0deg 8deg,
+    transparent 8deg 16deg,
+    rgba(255, 194, 48, 0.92) 16deg 24deg,
+    transparent 24deg 32deg,
+    rgba(68, 255, 168, 0.92) 32deg 40deg,
+    transparent 40deg 48deg,
+    rgba(52, 226, 255, 0.95) 48deg 56deg,
+    transparent 56deg 64deg,
+    rgba(168, 98, 255, 0.92) 64deg 72deg,
+    transparent 72deg 80deg
+  );
+  animation: giRaysBloom var(--charge-ms, 1100ms) ease-out forwards, giRaysSpin 6s linear infinite;
+}
+
+@keyframes giRaysBloom {
+  0% { opacity: 0; transform: scale(0.35) rotate(0deg); }
+  65% { opacity: 0.95; transform: scale(1.04) rotate(24deg); }
+  100% { opacity: 1; transform: scale(1.16) rotate(42deg); }
+}
+
+@keyframes giRaysSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Expanding Radial Shockwave Ring(s) on Flip Impact */
+.hs-shockwave {
+  position: absolute;
+  width: 96%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 250, 228, 0.9);
+  box-shadow: 0 0 24px currentColor, inset 0 0 18px currentColor;
+  animation: giShockwaveRing 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.hs-shockwave-2 {
+  border-width: 2px;
+  animation: giShockwaveRing 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+.hs-fx-backdrop.reveal-matte .hs-shockwave {
+  color: rgba(240, 232, 208, 0.55);
+  border-color: rgba(255, 248, 228, 0.65);
+}
+.hs-fx-backdrop.reveal-satin .hs-shockwave {
+  color: #58c2ff;
+  border-color: #a8e8ff;
+}
+.hs-fx-backdrop.reveal-holo .hs-shockwave {
+  color: #c973ff;
+  border-color: #ebc2ff;
+}
+.hs-fx-backdrop.reveal-cosmos .hs-shockwave {
+  border-width: 4px;
+  color: #ff8a18;
+  border-color: #ffdf82;
+}
+.hs-fx-backdrop.reveal-mythic .hs-shockwave {
+  border-width: 5px;
+  color: #ffd83d;
+  border-color: #fff8c4;
+}
+.hs-fx-backdrop.reveal-gm .hs-shockwave {
+  border-width: 4px;
+  color: #6aeaff;
+  border-color: #c6f7ff;
+}
+.hs-fx-backdrop.reveal-alt .hs-shockwave {
+  border-width: 5px;
+  color: #ff5ce0;
+  border-color: #fff6c2;
+  box-shadow:
+    0 0 32px rgba(255, 79, 216, 0.9),
+    0 0 54px rgba(56, 228, 255, 0.8),
+    inset 0 0 24px rgba(255, 232, 86, 0.85);
+}
+
+@keyframes giShockwaveRing {
+  0% {
+    opacity: 1;
+    transform: scale(0.32);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.35);
+  }
+}
+
+/* ---------- Real Double-Sided 3D Hearthstone Flipper ---------- */
+
 .fan-card-unflipped {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   display: block;
   width: 100%;
   padding: 0;
@@ -1166,26 +1504,263 @@
   background: none;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 0.12s ease, filter 0.12s ease;
+  transition: transform 0.14s ease, filter 0.14s ease;
 }
 
-.fan-card-unflipped:hover {
-  filter: brightness(1.08) saturate(1.08);
+.fan-card-unflipped.phase-sealed:hover {
+  filter: brightness(1.08);
 }
 
-.fan-card-unflipped:active,
-.fan-card-unflipped.is-pressed {
+.fan-card-unflipped.phase-sealed:active,
+.fan-card-unflipped.phase-sealed.is-pressed {
   transform: translateY(3px) scale(0.965);
-  filter: brightness(0.94) saturate(1.1);
+  filter: brightness(0.94);
+}
+
+.fan-card-unflipped:disabled {
+  cursor: default;
+}
+
+.hs-flip-stage {
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  perspective: 1150px;
+}
+
+.hs-flipper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.hs-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 4.5% / 3.1%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.hs-face-back {
+  transform: rotateY(0deg);
+}
+
+.hs-face-front {
+  transform: rotateY(180deg);
+}
+
+/* Prevent nested perspective/preserve-3d inside .hs-flipper from breaking backface-visibility */
+.hs-face-front .gi-card-root {
+  perspective: none;
+}
+.hs-face-front .gi-card-rotator {
+  transform: none;
+  transform-style: flat;
+}
+.hs-face-front .gi-card-back-side {
+  display: none;
+}
+.hs-flipper.is-charging .hs-face-front {
+  opacity: 0;
+}
+.hs-flipper.is-flipping .hs-face-front {
+  opacity: 1;
+}
+
+/* Rarity light cracking around the card back perimeter during Beat 1 ("charging") */
+.hs-rim-crack {
+  position: absolute;
+  inset: -4px;
+  border-radius: 6% / 4.2%;
+  pointer-events: none;
+  z-index: 5;
+  animation: giRimCrackPulse var(--charge-ms, 500ms) ease-in forwards;
+}
+
+.hs-rim-crack.reveal-matte {
+  box-shadow: 0 0 18px rgba(255, 248, 224, 0.85), inset 0 0 0 2.5px rgba(255, 250, 232, 0.9);
+}
+.hs-rim-crack.reveal-satin {
+  box-shadow: 0 0 26px rgba(88, 194, 255, 0.95), inset 0 0 0 3px #9ee5ff;
+}
+.hs-rim-crack.reveal-holo {
+  box-shadow: 0 0 34px rgba(196, 108, 255, 1), 0 0 14px rgba(118, 206, 255, 0.9), inset 0 0 0 3.5px #ecc7ff;
+}
+.hs-rim-crack.reveal-cosmos {
+  box-shadow: 0 0 44px rgba(255, 138, 24, 1), 0 0 20px rgba(255, 224, 102, 1), inset 0 0 0 4px #ffe388;
+}
+.hs-rim-crack.reveal-mythic {
+  box-shadow: 0 0 56px rgba(255, 212, 42, 1), 0 0 28px rgba(255, 102, 24, 1), inset 0 0 0 4.5px #fffbe0;
+}
+.hs-rim-crack.reveal-gm {
+  box-shadow: 0 0 44px rgba(106, 234, 255, 1), 0 0 22px rgba(168, 112, 255, 0.95), inset 0 0 0 4px #d4fbff;
+}
+.hs-rim-crack.reveal-alt {
+  padding: 4px;
+  background: conic-gradient(from 0deg, #ff4fd8, #ff9a2e, #ffee42, #3dff9e, #2ce6ff, #9b62ff, #ff4fd8);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  box-shadow: 0 0 58px rgba(255, 92, 218, 1), 0 0 88px rgba(56, 228, 255, 0.9);
+}
+
+@keyframes giRimCrackPulse {
+  0% { opacity: 0; transform: scale(0.98); }
+  45% { opacity: 0.95; transform: scale(1.015); }
+  100% { opacity: 1; transform: scale(1.035); }
+}
+
+/* Beat 1 Anticipation Lift + Escalating Tremble per Rarity */
+.fan-slot.reveal-matte .hs-flipper.is-charging {
+  animation: giChargeSoft var(--charge-ms, 260ms) ease-out forwards;
+}
+.fan-slot.reveal-satin .hs-flipper.is-charging {
+  animation: giChargePulse var(--charge-ms, 390ms) ease-out forwards;
+}
+.fan-slot.reveal-holo .hs-flipper.is-charging {
+  animation: giChargeArcane var(--charge-ms, 560ms) ease-in-out forwards;
+}
+.fan-slot.reveal-cosmos .hs-flipper.is-charging {
+  animation: giChargeBlaze var(--charge-ms, 780ms) ease-in-out forwards;
+}
+.fan-slot.reveal-mythic .hs-flipper.is-charging,
+.fan-slot.reveal-gm .hs-flipper.is-charging {
+  animation: giChargeSeismic var(--charge-ms, 960ms) ease-in-out forwards;
+}
+.fan-slot.reveal-alt .hs-flipper.is-charging {
+  animation: giChargeRainbow var(--charge-ms, 1160ms) ease-in-out forwards;
+}
+
+@keyframes giChargeSoft {
+  0% { transform: translateY(0) scale(1); }
+  100% { transform: translateY(-10px) scale(1.045); }
+}
+
+@keyframes giChargePulse {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-12px) scale(1.06) rotateZ(-1.2deg); }
+  75% { transform: translateY(-14px) scale(1.075) rotateZ(1.2deg); }
+  100% { transform: translateY(-16px) scale(1.085) rotateZ(0deg); }
+}
+
+@keyframes giChargeArcane {
+  0% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(-12px) scale(1.07) rotateZ(-2.2deg); }
+  50% { transform: translateY(-16px) scale(1.09) rotateZ(2.4deg); }
+  75% { transform: translateY(-20px) scale(1.11) rotateZ(-2.2deg); }
+  100% { transform: translateY(-22px) scale(1.125) rotateZ(0deg); }
+}
+
+@keyframes giChargeBlaze {
+  0% { transform: translateY(0) scale(1); }
+  18% { transform: translateY(-12px) scale(1.08) translateX(-3px) rotateZ(-2.5deg); }
+  34% { transform: translateY(-17px) scale(1.10) translateX(4px) rotateZ(2.8deg); }
+  50% { transform: translateY(-21px) scale(1.12) translateX(-5px) rotateZ(-3.2deg); }
+  66% { transform: translateY(-24px) scale(1.14) translateX(5px) rotateZ(3.2deg); }
+  82% { transform: translateY(-26px) scale(1.16) translateX(-4px) rotateZ(-2.6deg); }
+  100% { transform: translateY(-28px) scale(1.18) rotateZ(0deg); }
+}
+
+@keyframes giChargeSeismic {
+  0% { transform: translateY(0) scale(1); }
+  14% { transform: translateY(-14px) scale(1.09) translateX(-4px) rotateZ(-3deg); }
+  28% { transform: translateY(-19px) scale(1.12) translateX(5px) rotateZ(3.5deg); }
+  42% { transform: translateY(-23px) scale(1.14) translateX(-6px) rotateZ(-4deg); }
+  56% { transform: translateY(-27px) scale(1.16) translateX(6px) rotateZ(4deg); }
+  70% { transform: translateY(-30px) scale(1.18) translateX(-7px) rotateZ(-3.5deg); }
+  84% { transform: translateY(-32px) scale(1.20) translateX(5px) rotateZ(2.5deg); }
+  100% { transform: translateY(-34px) scale(1.22) rotateZ(0deg); }
+}
+
+@keyframes giChargeRainbow {
+  0% { transform: translateY(0) scale(1); }
+  12% { transform: translateY(-14px) scale(1.09) translateX(-4px) rotateZ(-3.5deg) rotateY(-8deg); }
+  26% { transform: translateY(-20px) scale(1.13) translateX(5px) rotateZ(3.8deg) rotateY(10deg); }
+  40% { transform: translateY(-25px) scale(1.15) translateX(-6px) rotateZ(-4.2deg) rotateY(-12deg); }
+  56% { transform: translateY(-29px) scale(1.18) translateX(7px) rotateZ(4.2deg) rotateY(12deg); }
+  72% { transform: translateY(-33px) scale(1.21) translateX(-6px) rotateZ(-3.6deg) rotateY(-10deg); }
+  86% { transform: translateY(-36px) scale(1.23) translateX(4px) rotateZ(2.4deg) rotateY(6deg); }
+  100% { transform: translateY(-38px) scale(1.25) rotateZ(0deg) rotateY(0deg); }
+}
+
+/* Beat 2 Real 3D Spin-Flip Keyframes (180deg -> 540deg -> 900deg!) */
+.hs-flipper.is-flipping.flip-matte {
+  animation: giFlipMatte var(--flip-ms, 460ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.hs-flipper.is-flipping.flip-satin {
+  animation: giFlipSatin var(--flip-ms, 540ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.hs-flipper.is-flipping.flip-holo {
+  animation: giFlipHolo var(--flip-ms, 640ms) cubic-bezier(0.18, 1, 0.32, 1) forwards;
+}
+.hs-flipper.is-flipping.flip-cosmos,
+.hs-flipper.is-flipping.flip-gm {
+  animation: giFlipCosmos var(--flip-ms, 820ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.hs-flipper.is-flipping.flip-mythic {
+  animation: giFlipMythic var(--flip-ms, 920ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.hs-flipper.is-flipping.flip-alt {
+  animation: giFlipAlt var(--flip-ms, 1060ms) cubic-bezier(0.14, 1, 0.28, 1) forwards;
+}
+
+@keyframes giFlipMatte {
+  0% { transform: translateY(-10px) scale(1.045) rotateY(0deg); }
+  45% { transform: translateY(-18px) scale(1.08) rotateY(100deg); }
+  80% { transform: translateY(-2px) scale(1.02) rotateY(186deg); }
+  100% { transform: translateY(0) scale(1) rotateY(180deg); }
+}
+
+@keyframes giFlipSatin {
+  0% { transform: translateY(-16px) scale(1.085) rotateY(0deg); }
+  42% { transform: translateY(-24px) scale(1.12) rotateY(108deg) rotateX(6deg); }
+  78% { transform: translateY(-2px) scale(1.03) rotateY(188deg); }
+  100% { transform: translateY(0) scale(1) rotateY(180deg); }
+}
+
+@keyframes giFlipHolo {
+  0% { transform: translateY(-22px) scale(1.125) rotateY(0deg); }
+  38% { transform: translateY(-32px) scale(1.17) rotateY(112deg) rotateZ(-4deg) rotateX(8deg); }
+  74% { transform: translateY(-4px) scale(1.05) rotateY(192deg) rotateZ(1.5deg); }
+  100% { transform: translateY(0) scale(1) rotateY(180deg) rotateZ(0deg); }
+}
+
+/* S Blazing Legendary Orange: full 540deg soaring spin + impact slam! */
+@keyframes giFlipCosmos {
+  0% { transform: translateY(-28px) scale(1.18) rotateY(0deg); }
+  42% { transform: translateY(-44px) scale(1.24) rotateY(340deg) rotateZ(-5deg) rotateX(10deg); }
+  76% { transform: translateY(-8px) scale(1.09) rotateY(554deg) rotateZ(2deg); }
+  90% { transform: translateY(3px) scale(0.98) rotateY(538deg); }
+  100% { transform: translateY(0) scale(1) rotateY(540deg) rotateZ(0deg); }
+}
+
+/* SS Solar Sovereign Gold: seismic 540deg airborne spin + sovereign slam! */
+@keyframes giFlipMythic {
+  0% { transform: translateY(-34px) scale(1.22) rotateY(0deg); }
+  44% { transform: translateY(-54px) scale(1.29) rotateY(360deg) rotateZ(-6deg) rotateX(12deg); }
+  76% { transform: translateY(-10px) scale(1.11) rotateY(558deg) rotateZ(2.5deg); }
+  89% { transform: translateY(4px) scale(0.97) rotateY(536deg); }
+  100% { transform: translateY(0) scale(1) rotateY(540deg) rotateZ(0deg); }
+}
+
+/* Full-Art Hyper-Prismatic Rainbow: cosmic 900deg DOUBLE-SPIN + heroic slam! */
+@keyframes giFlipAlt {
+  0% { transform: translateY(-38px) scale(1.25) rotateY(0deg); }
+  36% { transform: translateY(-60px) scale(1.32) rotateY(520deg) rotateZ(-7deg) rotateX(14deg); }
+  72% { transform: translateY(-14px) scale(1.14) rotateY(918deg) rotateZ(3deg); }
+  88% { transform: translateY(5px) scale(0.965) rotateY(895deg); }
+  100% { transform: translateY(0) scale(1) rotateY(900deg) rotateZ(0deg); }
 }
 
 .fan-card-revealed {
   position: relative;
-  z-index: 1;
+  z-index: 2;
   cursor: pointer;
   touch-action: manipulation;
-  animation: giFlipPop 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
-  transition: transform 0.12s ease, filter 0.12s ease;
+  transition: transform 0.14s ease, filter 0.14s ease;
 }
 
 .fan-card-revealed.is-pressed {
@@ -1193,79 +1768,26 @@
   filter: brightness(0.94);
 }
 
-.fan-slot.is-alt .fan-card-revealed {
-  animation: giFlipPopEpic 0.68s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-@keyframes giFlipPop {
-  0% {
-    transform: perspective(900px) rotateY(96deg) scale(0.92);
-    filter: brightness(1.45);
-  }
-  58% {
-    transform: perspective(900px) rotateY(-6deg) scale(1.05);
-    filter: brightness(1.1);
-  }
-  100% {
-    transform: perspective(900px) rotateY(0deg) scale(1);
-    filter: brightness(1);
-  }
-}
-
-@keyframes giFlipPopEpic {
-  0% {
-    transform: perspective(900px) rotateY(108deg) scale(0.86);
-    filter: brightness(2) saturate(1.5);
-  }
-  52% {
-    transform: perspective(900px) rotateY(-8deg) scale(1.1);
-    filter: brightness(1.25) saturate(1.2);
-  }
-  100% {
-    transform: perspective(900px) rotateY(0deg) scale(1);
-    filter: brightness(1);
-  }
-}
-
-/* Sneak-peek pill below unflipped high-rarity card */
-.sneak-hint {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 9px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
-
-.sneak-alt {
-  background: linear-gradient(110deg, #ffe799, #ff9ee6, #8cf4ff);
-  color: #211226;
-  box-shadow: 0 0 18px rgba(255, 174, 232, 0.55);
-}
-
-.sneak-mythic {
-  background: linear-gradient(110deg, #fff1b8, #eab038);
-  color: #2c1702;
-  box-shadow: 0 0 16px rgba(255, 212, 92, 0.5);
-}
-
-.sneak-cosmos {
-  background: rgba(242, 198, 109, 0.2);
-  border: 1px solid rgba(242, 198, 109, 0.55);
-  color: #fbe09a;
-}
-
-/* Caption bar beneath each revealed card */
+/* Caption bar beneath each revealed card (vivid escalating rarity colors!) */
 .fan-card-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  margin-top: 9px;
+  margin-top: 10px;
   padding: 0 2px;
+  animation: giCaptionRise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes giCaptionRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .cap-badge {
@@ -1273,33 +1795,52 @@
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  font-weight: 600;
-  padding: 3px 8px;
+  font-weight: 700;
+  padding: 3px 9px;
   border-radius: 999px;
   white-space: nowrap;
 }
 
 .cap-alt {
-  background: linear-gradient(110deg, #fff3c2, #f5c864 46%, #ffb3ee 78%, #98f6ff);
-  color: #221304;
-  box-shadow: 0 0 14px rgba(255, 204, 122, 0.4);
+  background: linear-gradient(110deg, #ff52d9, #ffa42e 30%, #fff04d 50%, #3dff9e 72%, #2ce6ff);
+  color: #190a22;
+  box-shadow: 0 0 18px rgba(255, 92, 218, 0.56), 0 0 24px rgba(56, 228, 255, 0.36);
 }
 
 .cap-mythic {
-  background: linear-gradient(110deg, #fff1b8, #e6a832);
-  color: #2c1702;
+  background: linear-gradient(110deg, #fff8bf, #ffd83d 52%, #ff7824);
+  color: #321200;
+  box-shadow: 0 0 18px rgba(255, 212, 46, 0.56);
 }
 
 .cap-cosmos {
-  background: rgba(242, 198, 109, 0.18);
-  border: 1px solid rgba(242, 198, 109, 0.5);
-  color: #fae1a0;
+  background: linear-gradient(110deg, #ffdd82, #ff9124 58%, #e35212);
+  color: #2b0f00;
+  box-shadow: 0 0 16px rgba(255, 138, 28, 0.5);
 }
 
-.cap-std {
+.cap-holo {
+  background: linear-gradient(110deg, #eed1ff, #c973ff 65%, #7ec8ff);
+  color: #1f0936;
+  box-shadow: 0 0 14px rgba(196, 108, 255, 0.42);
+}
+
+.cap-satin {
+  background: rgba(34, 96, 152, 0.46);
+  border: 1px solid rgba(98, 202, 255, 0.65);
+  color: #b8ecff;
+}
+
+.cap-matte {
   background: rgba(28, 38, 32, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #c2cabd;
+  border: 1px solid rgba(232, 222, 196, 0.28);
+  color: #dcd3bc;
+}
+
+.cap-gm {
+  background: linear-gradient(110deg, #1b2838, #271c44);
+  border: 1px solid #6aeaff;
+  color: #aef4ff;
 }
 
 .cap-inspect {
@@ -1308,7 +1849,7 @@
   gap: 3px;
   font-size: 11px;
   color: #c9c2ab;
-  opacity: 0.72;
+  opacity: 0.78;
   transition: opacity 0.2s, color 0.2s;
 }
 
@@ -1367,14 +1908,14 @@
 }
 
 .sum-alt {
-  background: linear-gradient(110deg, #fff2bf, #ffb2ee, #9cf6ff);
-  color: #211022;
+  background: linear-gradient(110deg, #ff52d9, #ffa42e, #fff04d, #3dff9e, #2ce6ff);
+  color: #190a22;
 }
 
 .sum-gold {
-  background: rgba(244, 198, 96, 0.2);
-  border: 1px solid rgba(244, 198, 96, 0.5);
-  color: #ffe39a;
+  background: rgba(255, 145, 36, 0.22);
+  border: 1px solid rgba(255, 178, 56, 0.65);
+  color: #ffdd82;
 }
 
 .dock-actions {
@@ -1407,23 +1948,27 @@
 }
 
 @media (max-width: 900px) {
-  .balatro-fan {
+  .balatro-fan,
+  .balatro-fan.fan-count-3 {
+    width: min(720px, 94vw);
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    max-width: 620px;
+    gap: 14px;
   }
   .balatro-fan.fan-count-1 {
     width: min(260px, 48vw);
     grid-template-columns: minmax(0, 1fr);
   }
   .balatro-fan.fan-count-2 {
-    width: min(440px, 78vw);
+    width: min(460px, 78vw);
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .fan-slot {
-    transform: none !important;
+  .fan-slot.is-sealed,
+  .fan-slot.is-revealed {
+    transform: none;
   }
-  .fan-slot:hover {
-    transform: translateY(-5px) scale(1.018) !important;
+  .fan-slot.is-sealed:hover,
+  .fan-slot.is-revealed:hover {
+    transform: translateY(-6px) scale(1.03);
   }
   .opening-center {
     overflow-y: auto;
@@ -1464,7 +2009,7 @@
 
   .opening-center {
     align-items: center;
-    padding: 4px 12px;
+    padding: 4px 10px;
   }
 
   .reveal-arena {
@@ -1472,10 +2017,12 @@
     padding: 8px 0;
   }
 
-  .balatro-fan {
-    width: min(216px, 68vw, max(172px, calc((100dvh - 220px) * 0.48)));
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 10px;
+  /* Keep 3 cards cleanly side-by-side in ONE horizontal row even on 390px phones! */
+  .balatro-fan,
+  .balatro-fan.fan-count-3 {
+    width: min(100%, 96vw);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .balatro-fan.fan-count-1 {
@@ -1484,47 +2031,32 @@
   }
 
   .balatro-fan.fan-count-2 {
-    width: min(184px, 58vw);
+    width: min(280px, 78vw);
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .balatro-fan:not(.fan-count-1):not(.fan-count-2) .fan-slot:last-child {
-    grid-column: 1 / -1;
-    width: calc((100% - 10px) / 2);
-    justify-self: center;
-  }
-
-  .fan-slot:hover,
+  .fan-slot.is-sealed:hover,
   .fan-slot.is-revealed:hover {
-    transform: translateY(-4px) scale(1.012) !important;
+    transform: translateY(-4px) scale(1.015);
   }
 
   .fan-card-caption {
-    min-height: 17px;
-    margin-top: 4px;
+    min-height: 18px;
+    margin-top: 5px;
     gap: 3px;
+    justify-content: center;
   }
 
-  .cap-badge,
   .cap-inspect {
-    font-size: 8px;
+    display: none;
   }
 
   .cap-badge {
-    max-width: 70%;
-    overflow: hidden;
-    padding: 2px 5px;
-    text-overflow: ellipsis;
-  }
-
-  .sneak-hint {
     max-width: 100%;
-    margin-top: 4px;
-    padding: 2px 6px;
     overflow: hidden;
-    font-size: 8px;
+    padding: 2px 6px;
+    font-size: 9px;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .opening-callout {
@@ -1549,6 +2081,7 @@
 
   .dock-cards-bar {
     align-items: stretch;
+    flex-direction: column;
   }
 
   .dock-summary {
@@ -1573,15 +2106,9 @@
     padding: 9px 15px;
     font-size: 13px;
   }
-
-  .dock-cards-bar {
-    flex-direction: column;
-  }
 }
 
-/* Landscape phones have less vertical room than the portrait grid. Keep all
-   five cards on one compact row instead of hiding a second row behind the
-   fixed action dock. */
+/* Landscape phones: keep all 3 cards cleanly sized in one horizontal row */
 @media (min-width: 561px) and (max-width: 900px) and (orientation: landscape) {
   .opening-hud {
     padding: max(6px, env(safe-area-inset-top)) 14px 4px;
@@ -1600,15 +2127,15 @@
     padding: 4px 0;
   }
 
-  .balatro-fan {
-    width: 100%;
-    max-width: 820px;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
+  .balatro-fan,
+  .balatro-fan.fan-count-3 {
+    width: min(640px, 82vw);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
   }
 
   .balatro-fan.fan-count-1 {
-    width: min(230px, max(190px, calc((100dvh - 120px) * 0.7)));
+    width: min(210px, max(175px, calc((100dvh - 120px) * 0.68)));
   }
 
   .dock-summary {
@@ -1624,9 +2151,12 @@
   .opening-bg-swirl::after,
   .state-loading .readiness-progress i,
   .fan-slot,
-  .fan-card-revealed,
-  .fan-slot.is-alt .fan-card-revealed {
-    animation: none;
+  .hs-flipper,
+  .hs-backglow,
+  .hs-godrays,
+  .hs-shockwave,
+  .hs-rim-crack {
+    animation: none !important;
   }
 }
 

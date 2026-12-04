@@ -71,7 +71,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
     headers: { "Idempotency-Key": "local-open-1" },
     body: { expectedUserId: guest.user.id },
   });
-  assert.equal(open.cards.length, 5);
+  assert.equal(open.cards.length, 3);
   assert.equal(open.cards.every((card) => card.type !== "gm"), true);
   assert.equal(open.coins, 90);
 
@@ -101,7 +101,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
 
   assert.equal((await api("history")).openings.length, 2);
   assert.equal((await api("history")).openings.find((opening) => opening.pack.id === "starter").welcomeReward, 100);
-  assert.equal((await api("collection")).totalCopies, 6);
+  assert.equal((await api("collection")).totalCopies, 4);
 
   const registered = await api("auth/register", {
     method: "POST",
