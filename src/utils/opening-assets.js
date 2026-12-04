@@ -6,8 +6,85 @@ export const UI_CARD_BACK_URL = "/art/brand/island-mark-180.png";
 const CARD_ART_ERROR = "OPENING_ASSET_PRELOAD_FAILED";
 const CARD_ART_ABORTED = "OPENING_ASSET_PRELOAD_ABORTED";
 const warmImageRefs = new Map();
+const sharedAssetRefs = new Map();
+const sharedAssetPromises = new Map();
 const MAX_WARM_OPENINGS = 2;
 const MAX_WARM_IMAGES_PER_OPENING = 16;
+
+const PACK_ART_IDS = ["relic", "adventure", "rare", "spell"];
+
+export function getPackImageUrl(artId) {
+  const safeId = PACK_ART_IDS.includes(artId) ? artId : "relic";
+  return `/art/shop-v3/${safeId}-640.webp`;
+}
+
+export function getWarmPackUrl(artId) {
+  const url = getPackImageUrl(artId);
+  return sharedAssetRefs.has(url) ? url : null;
+}
+
+export function getWarmSharedImage(url) {
+  return sharedAssetRefs.get(url) ?? null;
+}
+
+function warmSharedUrl(url, priority = "low") {
+  if (!url || typeof Image === "undefined") return Promise.resolve(null);
+  if (sharedAssetRefs.has(url)) return Promise.resolve(sharedAssetRefs.get(url));
+  if (sharedAssetPromises.has(url)) return sharedAssetPromises.get(url);
+  const p = decodeOpeningImage(url, { priority })
+    .then((img) => {
+      sharedAssetRefs.set(url, img);
+      sharedAssetPromises.delete(url);
+      return img;
+    })
+    .catch(() => {
+      sharedAssetPromises.delete(url);
+      return null;
+    });
+  sharedAssetPromises.set(url, p);
+  return p;
+}
+
+/**
+ * Warm a single booster pack image at high priority (e.g. hovered/selected pack).
+ */
+export function preloadPackArt(artId, priority = "high") {
+  return warmSharedUrl(getPackImageUrl(artId), priority);
+}
+
+/**
+ * Upfront warm of all 4 booster pack wrappers, counter backdrop, coin sprite,
+ * card back, and illustrated card templates so opening a pack never stalls!
+ */
+export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter = false } = {}) {
+  if (typeof window === "undefined" || typeof Image === "undefined") return;
+  const isMobile = window.matchMedia?.("(max-width: 600px)").matches;
+  const highUrls = [
+    getPackImageUrl("relic"),
+    "/art/icons/coin.webp",
+    isMobile ? "/art/shop-v3/counter-table-mobile.webp" : "/art/shop-v3/counter-table.webp",
+    frame === "illustrated" ? ILLUSTRATED_CARD_BACK_URL : UI_CARD_BACK_URL,
+  ];
+  const lowUrls = [
+    ...PACK_ART_IDS.filter((id) => id !== "relic").map(getPackImageUrl),
+    ...(frame === "illustrated"
+      ? [
+          normalFrameURL("slot"),
+          normalFrameURL("spell"),
+          normalFrameURL("item"),
+          ILLUSTRATED_FULL_FRAME_URL,
+        ]
+      : []),
+    ...(includeStarter
+      ? [
+          cardArtURL("022", "normal", "display"),
+          cardArtURL("022", "alt", "display"),
+        ]
+      : []),
+  ];
+  highUrls.forEach((url) => { void warmSharedUrl(url, "high"); });
+  lowUrls.forEach((url) => { void warmSharedUrl(url, "low"); });
+}
 
 function normalizeFetchPriority(priority) {
   return priority === "high" || priority === "low" ? priority : "auto";
@@ -220,7 +297,8 @@ export async function preloadOpeningAssets(opening, options = {}) {
   const retained = warmImageRefs.get(openingKey);
   const settled = await Promise.allSettled(urls.map(async (url) => {
     try {
-      const image = retained?.get(url) ?? await decodeOpeningImage(url, { imageFactory, signal });
+      const prewarmed = !imageFactory ? sharedAssetRefs.get(url) : null;
+      const image = retained?.get(url) ?? prewarmed ?? await decodeOpeningImage(url, { imageFactory, signal });
       report(url, "ready");
       return image;
     } catch (error) {

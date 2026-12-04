@@ -167,6 +167,49 @@ export function playCoinClaim() {
   });
 }
 
+/* Joyful burst of golden coins spilling out of A-22 Toraemon's belly pocket */
+export function playCoinScatter() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const notes = [1046.5, 1318.5, 1567.98, 1760, 2093, 2349.32];
+  notes.forEach((freq, idx) => {
+    playTone(ctx, {
+      freq,
+      endFreq: freq * 1.04,
+      type: idx % 2 === 0 ? "triangle" : "sine",
+      start: idx * 0.036,
+      duration: 0.14,
+      gain: 0.042,
+      attack: 0.004,
+    });
+  });
+}
+
+/* Ascending metallic pickup clink as each flying coin lands in the HUD counter */
+export function playCoinCollectTick(progress = 0.5) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const clamped = Math.max(0, Math.min(1, progress));
+  const base = 1120 + clamped * 860;
+  playTone(ctx, {
+    freq: base,
+    endFreq: base * 1.18,
+    type: "sine",
+    start: 0,
+    duration: 0.095,
+    gain: 0.036 + clamped * 0.014,
+    attack: 0.003,
+  });
+  playTone(ctx, {
+    freq: base * 1.5,
+    type: "triangle",
+    start: 0.012,
+    duration: 0.075,
+    gain: 0.018,
+    attack: 0.003,
+  });
+}
+
 let lastCrackle = 0;
 export function playTearCrackle(progress = 0.5) {
   const now = performance.now();

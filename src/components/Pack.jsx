@@ -1,7 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Eye, Layers3, ShoppingBag, Sparkles } from "lucide-react";
 import { series } from "../game";
 import { packArtId } from "../game-rules";
+import {
+  getPackImageUrl,
+  getWarmPackUrl,
+  preloadPackArt,
+} from "../utils/opening-assets";
 import useSpringTilt from "../utils/useSpringTilt";
 import { playClick, playHoverTick } from "../utils/sound";
 import "../styles/shop-art.css";
@@ -13,10 +18,6 @@ export const Coin = ({ size = "md" }) => (
 );
 
 const PACK_PHASE = { starter: 0.6, spell: 0.2, relic: 2.1, adventure: 4.0, rare: 1.2 };
-const packSrcSet = (artId) =>
-  [384, 640, 1024]
-    .map((width) => "/art/shop-v3/" + artId + "-" + width + ".webp " + width + "w")
-    .join(", ");
 
 export function PackArt({
   id,
@@ -34,10 +35,33 @@ export function PackArt({
     phase: PACK_PHASE[id] ?? 0,
   });
 
-  const [print, setPrint] = useState(null);
   const artId = packArtId(id);
+  const packUrl = getPackImageUrl(artId);
+  const imgRef = useRef(null);
+  const [print, setPrint] = useState(() => {
+    const warm = getWarmPackUrl(artId);
+    return warm ? { id: artId, url: warm } : null;
+  });
+
+  useEffect(() => {
+    const warm = getWarmPackUrl(artId);
+    if (warm) {
+      setPrint({ id: artId, url: warm });
+    } else {
+      void preloadPackArt(artId, "high").then((img) => {
+        if (img) setPrint((cur) => (cur?.id === artId ? cur : { id: artId, url: packUrl }));
+      });
+    }
+  }, [artId, packUrl]);
+
+  useLayoutEffect(() => {
+    const img = imgRef.current;
+    if (img?.complete && img.naturalWidth > 0) {
+      setPrint({ id: artId, url: img.currentSrc || packUrl });
+    }
+  }, [artId, packUrl]);
+
   const mask = print?.id === artId ? print.url : null;
-  const sizes = large ? "(max-width: 600px) 62vw, 330px" : "(max-width: 600px) 48vw, 246px";
   const tension = Math.max(0, Math.min(1, tearProgress));
   const splitPct = `${(tension * 100).toFixed(1)}%`;
 
@@ -80,14 +104,14 @@ export function PackArt({
           {/* Lower / Main Body of Foil Pack */}
           <div className="packet-body-layer">
             <img
+              ref={imgRef}
               className="packet"
-              src={"/art/shop-v3/" + artId + ".webp"}
-              srcSet={packSrcSet(artId)}
-              sizes={sizes}
-              onLoad={(event) => setPrint({ id: artId, url: event.currentTarget.currentSrc })}
+              src={packUrl}
+              fetchPriority="high"
+              onLoad={(event) => setPrint({ id: artId, url: event.currentTarget.currentSrc || packUrl })}
               alt={(series[id]?.title || "卡包") + "烫金封装"}
               draggable="false"
-              decoding="auto"
+              decoding="async"
             />
             <span aria-hidden="true" className="packet-foil-sheen" />
             <span aria-hidden="true" className="packet-foil-prism" />
@@ -99,12 +123,11 @@ export function PackArt({
             <div className="packet-top-strip" aria-hidden="true">
               <img
                 className="packet packet-top-img"
-                src={"/art/shop-v3/" + artId + ".webp"}
-                srcSet={packSrcSet(artId)}
-                sizes={sizes}
+                src={packUrl}
+                fetchPriority="high"
                 alt=""
                 draggable="false"
-                decoding="auto"
+                decoding="async"
               />
               <span className="packet-foil-sheen" />
               <span className="packet-foil-glare" />
@@ -132,6 +155,14 @@ const railLabels = { relic: "主线", adventure: "冒险", rare: "稀有", spell
 export default function PackCounter({ packs, coins, busy, pendingId, buy, preview }) {
   const [selectedId, setSelectedId] = useState("relic");
   const pack = packs.find(({ id }) => id === selectedId) || packs[0];
+
+  // Eagerly warm all 4 pack wrappers as soon as the counter renders so switching or opening is 0ms!
+  useEffect(() => {
+    packs.forEach((entry, idx) => {
+      void preloadPackArt(entry.id, idx === 0 ? "high" : "low");
+    });
+  }, [packs]);
+
   if (!pack) return null;
   const meta = series[pack.id];
   const affordable = coins >= pack.cost;
@@ -148,6 +179,8 @@ export default function PackCounter({ packs, coins, busy, pendingId, buy, previe
           <button key={entry.id} type="button" aria-pressed={entry.id === pack.id}
             aria-label={"选择" + series[entry.id].title}
             className="pack-choice" disabled={busy}
+            onPointerEnter={() => { void preloadPackArt(entry.id, "high"); }}
+            onFocus={() => { void preloadPackArt(entry.id, "high"); }}
             onClick={() => { if (entry.id !== pack.id) { playClick(); setSelectedId(entry.id); } }}>
             <img src={`/art/shop-v3/${entry.id}-128.webp`} alt="" width="42" height="60" />
             <span className="pack-choice-text">

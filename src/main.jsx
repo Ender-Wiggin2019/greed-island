@@ -48,6 +48,7 @@ import { api, getGameMode, requestKey, series } from "./game";
 import {
   getOpeningAssetKey,
   getOpeningAssetUrls,
+  preloadCoreOpeningAssets,
   preloadOpeningAssets,
   releaseOpeningAssetRefs,
 } from "./utils/opening-assets";
@@ -128,6 +129,7 @@ function Game() {
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
+  const [heldWelcomeCoins, setHeldWelcomeCoins] = useState(0);
   const [preloadState, setPreloadState] = useState(null);
   const [busy, setBusy] = useState(null);
   const [claimingPocket, setClaimingPocket] = useState(false);
@@ -150,6 +152,14 @@ function Game() {
 
   useEffect(() => installGestureGuards(), []);
   useEffect(() => subscribeSound(setMuted), []);
+
+  // Proactively prewarm all 4 booster packs, card back, frames, coin sprite & A-22 art!
+  useEffect(() => {
+    preloadCoreOpeningAssets({
+      frame,
+      includeStarter: Boolean(session && !session.starterClaimed),
+    });
+  }, [frame, session?.starterClaimed]);
 
   const acceptSession = useCallback((s) => {
     if (s.serverTime) offset.current = stamp(s.serverTime) - Date.now();
@@ -449,6 +459,9 @@ function Game() {
       safeSessionStorage((s) => s.removeItem(storage));
       rememberPendingOpening(result);
       if (parsePage() === "shop") {
+        // Hold welcomeReward from displayed coins until A-22 Toraemon flips open & showers coins into the HUD!
+        const reward = Number(result.welcomeReward) || 0;
+        if (reward > 0) setHeldWelcomeCoins(reward);
         setOpening(result);
         startOpeningPreload(result);
       }
@@ -519,8 +532,14 @@ function Game() {
   const closeOpening = useCallback(() => {
     clearPendingOpening();
     cancelOpeningPreload();
+    setHeldWelcomeCoins(0);
     setOpening(null);
   }, [cancelOpeningPreload, clearPendingOpening]);
+
+  const handleWelcomeCoinsProgress = useCallback((credited) => {
+    const total = Number(opening?.welcomeReward) || 0;
+    setHeldWelcomeCoins(Math.max(0, total - Math.max(0, Number(credited) || 0)));
+  }, [opening?.welcomeReward]);
 
   // Route changes intentionally dismiss the full-screen opening stage while
   // preserving its purchase-scoped recovery record. The recovery effect below
@@ -531,6 +550,7 @@ function Game() {
     const onRouteChange = () => {
       if (opening) {
         cancelOpeningPreload();
+        setHeldWelcomeCoins(0);
         setOpening(null);
       }
       setPage(parsePage());
@@ -574,6 +594,9 @@ function Game() {
       }
 
       pendingOpeningStorageRef.current = storage;
+      if (packId === "starter" && Number(restored.welcomeReward) > 0) {
+        setHeldWelcomeCoins(Number(restored.welcomeReward));
+      }
       setOpening(restored);
       startOpeningPreload(restored);
       break;
@@ -589,6 +612,7 @@ function Game() {
     openStarter();
   }, [init, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
 
+  const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldWelcomeCoins);
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const coinProgress = livePocket.unlocked
     ? livePocket.isFull
@@ -689,7 +713,7 @@ function Game() {
                 disabled={!session}
               >
                 <Coin size="md" />
-                <strong>{session ? fmt(session.coins) : "—"}</strong>
+                <strong>{session ? fmt(displayedCoins) : "—"}</strong>
                 {session && livePocket.unlocked && livePocket.charges > 0 && (
                   <span className="balance-claim-dot" aria-label={`待领取 ${livePocket.claimableCoins} 金币`}>
                     +{livePocket.claimableCoins}
@@ -792,7 +816,7 @@ function Game() {
                   </button>
                 </div>
                 {packs.length > 0 && (
-                  <PackCounter packs={packs} coins={session?.coins ?? 0} busy={Boolean(busy) || !session}
+                  <PackCounter packs={packs} coins={displayedCoins} busy={Boolean(busy) || !session}
                     pendingId={busy} buy={buy} preview={(pack) => setModal({ type: "pool", pack })} />
                 )}
               </section>
@@ -977,11 +1001,12 @@ function Game() {
           <Opening
             opening={opening}
             packConfig={packsById.get(opening.pack.id)}
-            coins={session?.coins ?? 0}
+            coins={displayedCoins}
             busy={Boolean(busy)}
             byId={byId}
             preloadState={activePreloadState}
             onRetryPreload={retryOpeningPreload}
+            onWelcomeCoinsProgress={handleWelcomeCoinsProgress}
             onBuyAgain={buy}
             onInspect={showDetail}
             onClose={closeOpening}
@@ -1031,7 +1056,7 @@ function Game() {
                 <div>
                   <h3>登岛首包 · A-22 虎艾蒙财富伙伴</h3>
                   <p>
-                    免费登岛首包必得 <b>A-22 虎艾蒙</b>。新玩家与它初遇时，BOOK 通讯台会播报见面礼，<b>100 金币</b>立即进入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包。通常版和全幅异画共用一个腹袋。
+                    免费登岛首包必得 <b>A-22 虎艾蒙</b>。拆开首包揭晓虎艾蒙后，它会为你撒出 <b>100 金币</b>飞入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包。通常版和全幅异画共用一个腹袋。
                   </p>
                 </div>
               </article>

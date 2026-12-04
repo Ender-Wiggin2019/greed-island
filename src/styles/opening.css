@@ -773,6 +773,15 @@
   pointer-events: none;
 }
 
+.opening-coin-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 30;
+  pointer-events: none;
+}
+
 /* Opening Top HUD */
 .opening-hud {
   position: relative;
@@ -811,11 +820,57 @@
   border: 1px solid rgba(218, 192, 138, 0.38);
   border-radius: 999px;
   padding: 6px 14px;
-  backdrop-filter: blur(10px);
 }
 .opening-progress-pill b {
   color: #ffe39e;
   font-family: Georgia, serif;
+}
+
+.opening-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px 6px 10px;
+  border-radius: 999px;
+  background: rgba(24, 30, 22, 0.86);
+  border: 1px solid rgba(232, 198, 114, 0.48);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.opening-coin-pill strong {
+  font: 700 15px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #ffe394;
+  min-width: 1.5ch;
+  text-align: right;
+}
+
+.opening-coin-pill.is-collecting {
+  border-color: #ffe27a;
+  box-shadow:
+    0 0 20px rgba(255, 214, 72, 0.65),
+    inset 0 0 10px rgba(255, 232, 128, 0.25);
+}
+
+.opening-coin-pill.is-pop-a {
+  animation: giCoinPillPopA 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.opening-coin-pill.is-pop-b {
+  animation: giCoinPillPopB 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes giCoinPillPopA {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); filter: brightness(1.25); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+@keyframes giCoinPillPopB {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.16); filter: brightness(1.25); }
+  100% { transform: scale(1); filter: brightness(1); }
 }
 
 .opening-close-btn {
@@ -1187,9 +1242,10 @@
 .fan-slot {
   position: relative;
   transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
-  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), filter 0.28s ease;
-  animation: giCardDealIn 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc(var(--slot-index, 0) * 90ms);
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), filter 0.24s ease;
+  /* Use backwards (not both/forwards) so post-entrance transforms stay 100% responsive with zero cascade lock! */
+  animation: giCardDealIn 0.52s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--slot-index, 0) * 85ms);
 }
 
 /* Neutral spoiler-free hover glow while sealed (identical for every card!) */
@@ -1247,11 +1303,12 @@
   }
 }
 
-/* ---------- Hearthstone Backlit Rarity Telegraph, God-Rays & Shockwaves ---------- */
+/* ---------- Hearthstone Backlit Rarity Telegraph, Soft Volumetric Rays & Shockwaves ---------- */
+/* Zero dynamic filter: blur() on giant animated layers -> silky 60/120fps post-flip performance! */
 
 .hs-fx-backdrop {
   position: absolute;
-  inset: -30% -26%;
+  inset: -26% -22%;
   z-index: 0;
   pointer-events: none;
   display: grid;
@@ -1260,92 +1317,80 @@
 
 .hs-backglow {
   position: absolute;
-  inset: 14%;
-  border-radius: 18%;
+  inset: 0;
+  border-radius: 50%;
   opacity: 0;
-  filter: blur(22px);
   animation: giBackglowRise var(--charge-ms, 500ms) ease-out forwards;
+  transition: opacity 0.55s ease;
 }
 
 .fan-slot.is-revealed .hs-backglow {
-  animation: none;
   opacity: 0.34;
-  transition: opacity 0.6s ease;
 }
 .fan-slot.is-revealed.reveal-matte .hs-backglow,
 .fan-slot.is-revealed.reveal-satin .hs-backglow {
   opacity: 0.14;
 }
 .fan-slot.is-revealed.reveal-cosmos .hs-backglow {
-  opacity: 0.48;
+  opacity: 0.44;
 }
 .fan-slot.is-revealed.reveal-mythic .hs-backglow {
-  opacity: 0.56;
+  opacity: 0.50;
 }
 .fan-slot.is-revealed.reveal-alt .hs-backglow {
-  opacity: 0.64;
+  opacity: 0.54;
 }
 
 .hs-fx-backdrop.reveal-matte .hs-backglow {
-  background: radial-gradient(circle, rgba(255, 248, 226, 0.72), rgba(226, 212, 180, 0.25) 52%, transparent 74%);
+  background: radial-gradient(circle, rgba(255, 248, 226, 0.56) 0%, rgba(226, 212, 180, 0.18) 38%, transparent 70%);
 }
 .hs-fx-backdrop.reveal-satin .hs-backglow {
-  background: radial-gradient(circle, rgba(130, 224, 255, 0.88), rgba(52, 152, 255, 0.42) 50%, transparent 74%);
+  background: radial-gradient(circle, rgba(130, 224, 255, 0.72) 0%, rgba(52, 152, 255, 0.30) 38%, transparent 70%);
 }
 .hs-fx-backdrop.reveal-holo .hs-backglow {
-  background: radial-gradient(circle, rgba(224, 146, 255, 0.94), rgba(164, 72, 255, 0.56) 46%, rgba(88, 178, 255, 0.28) 64%, transparent 78%);
+  background: radial-gradient(circle, rgba(224, 146, 255, 0.78) 0%, rgba(164, 72, 255, 0.40) 38%, rgba(88, 178, 255, 0.16) 56%, transparent 72%);
 }
 .hs-fx-backdrop.reveal-cosmos .hs-backglow {
-  background: radial-gradient(circle, rgba(255, 238, 156, 1), rgba(255, 138, 24, 0.82) 42%, rgba(235, 74, 16, 0.42) 64%, transparent 80%);
+  background: radial-gradient(circle, rgba(255, 234, 148, 0.90) 0%, rgba(255, 138, 24, 0.62) 34%, rgba(235, 74, 16, 0.24) 56%, transparent 74%);
 }
 .hs-fx-backdrop.reveal-mythic .hs-backglow {
-  background: radial-gradient(circle, rgba(255, 254, 220, 1), rgba(255, 212, 42, 0.92) 38%, rgba(255, 108, 24, 0.56) 62%, transparent 82%);
+  background: radial-gradient(circle, rgba(255, 252, 212, 0.94) 0%, rgba(255, 212, 42, 0.72) 32%, rgba(255, 108, 24, 0.32) 54%, transparent 74%);
 }
 .hs-fx-backdrop.reveal-gm .hs-backglow {
-  background: radial-gradient(circle, rgba(166, 248, 255, 0.96), rgba(96, 218, 255, 0.7) 44%, rgba(158, 102, 255, 0.45) 66%, transparent 80%);
+  background: radial-gradient(circle, rgba(166, 248, 255, 0.85) 0%, rgba(96, 218, 255, 0.48) 36%, rgba(158, 102, 255, 0.24) 56%, transparent 74%);
 }
 .hs-fx-backdrop.reveal-alt .hs-backglow {
-  background: conic-gradient(
-    from 0deg,
-    rgba(255, 72, 214, 0.92),
-    rgba(255, 154, 36, 0.92),
-    rgba(255, 238, 66, 0.94),
-    rgba(56, 255, 162, 0.92),
-    rgba(44, 226, 255, 0.94),
-    rgba(162, 92, 255, 0.92),
-    rgba(255, 72, 214, 0.92)
-  );
-  filter: blur(26px);
-  animation: giBackglowRise var(--charge-ms, 1000ms) ease-out forwards, giRaysSpin 4.5s linear infinite;
+  background:
+    radial-gradient(circle at 38% 36%, rgba(255, 79, 216, 0.62), transparent 56%),
+    radial-gradient(circle at 64% 40%, rgba(255, 220, 72, 0.56), transparent 54%),
+    radial-gradient(circle at 50% 66%, rgba(44, 226, 255, 0.62), transparent 58%);
 }
 
 @keyframes giBackglowRise {
-  0% { opacity: 0; transform: scale(0.55); }
-  55% { opacity: 0.95; transform: scale(1.06); }
-  100% { opacity: 1; transform: scale(1.18); }
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 0.94; transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1.12); }
 }
 
-/* Spinning Volumetric God-Rays erupting from behind the card (feathered cinema light shafts!) */
+/* Spinning Volumetric God-Rays — feathered solely via gradient stops (zero GPU blur cost!) */
 .hs-godrays {
   position: absolute;
-  width: 195%;
+  width: 185%;
   aspect-ratio: 1;
   border-radius: 50%;
   opacity: 0;
   mix-blend-mode: screen;
-  filter: blur(7px);
-  -webkit-mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.62) 38%, transparent 66%);
-  mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.62) 38%, transparent 66%);
-  animation: giRaysBloom var(--charge-ms, 600ms) ease-out forwards, giRaysSpin 11s linear infinite;
+  -webkit-mask-image: radial-gradient(circle, #000 12%, rgba(0, 0, 0, 0.55) 36%, transparent 65%);
+  mask-image: radial-gradient(circle, #000 12%, rgba(0, 0, 0, 0.55) 36%, transparent 65%);
+  animation: giRaysBloom var(--charge-ms, 600ms) ease-out forwards, giRaysSpin 12s linear infinite;
+  transition: opacity 0.65s ease;
 }
 
 .fan-slot.is-revealed .hs-godrays {
-  animation: giRaysSpin 18s linear infinite;
-  opacity: 0.18;
-  transition: opacity 0.6s ease;
+  opacity: 0;
 }
 .fan-slot.is-revealed.reveal-alt .hs-godrays {
-  opacity: 0.28;
+  opacity: 0.22;
 }
 
 .hs-fx-backdrop.reveal-matte .hs-godrays {
@@ -1356,7 +1401,7 @@
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(130, 222, 255, 0.48) 5deg,
+    rgba(130, 222, 255, 0.46) 5deg,
     transparent 11deg,
     transparent 28deg
   );
@@ -1366,80 +1411,76 @@
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(218, 134, 255, 0.68) 5deg,
+    rgba(218, 134, 255, 0.64) 5deg,
     transparent 12deg,
     transparent 24deg,
-    rgba(116, 206, 255, 0.52) 30deg,
+    rgba(116, 206, 255, 0.48) 30deg,
     transparent 37deg,
     transparent 52deg
   );
 }
 
 .hs-fx-backdrop.reveal-cosmos .hs-godrays {
-  width: 220%;
-  filter: blur(9px);
+  width: 210%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 132, 22, 0.72) 4deg,
-    rgba(255, 226, 128, 0.92) 7deg,
-    rgba(255, 132, 22, 0.56) 11deg,
+    rgba(255, 132, 22, 0.68) 4deg,
+    rgba(255, 226, 128, 0.88) 7deg,
+    rgba(255, 132, 22, 0.52) 11deg,
     transparent 16deg,
     transparent 28deg
   );
 }
 
 .hs-fx-backdrop.reveal-mythic .hs-godrays {
-  width: 245%;
-  filter: blur(10px);
+  width: 230%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 116, 28, 0.62) 3deg,
-    rgba(255, 214, 48, 0.88) 6deg,
-    rgba(255, 252, 206, 0.98) 8deg,
-    rgba(255, 198, 42, 0.72) 11deg,
+    rgba(255, 116, 28, 0.58) 3deg,
+    rgba(255, 214, 48, 0.86) 6deg,
+    rgba(255, 252, 206, 0.96) 8deg,
+    rgba(255, 198, 42, 0.68) 11deg,
     transparent 16deg,
     transparent 26deg
   );
 }
 
 .hs-fx-backdrop.reveal-gm .hs-godrays {
-  width: 225%;
-  filter: blur(9px);
+  width: 215%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(134, 242, 255, 0.84) 5deg,
-    rgba(176, 112, 255, 0.60) 10deg,
+    rgba(134, 242, 255, 0.80) 5deg,
+    rgba(176, 112, 255, 0.56) 10deg,
     transparent 16deg,
     transparent 30deg
   );
 }
 
 .hs-fx-backdrop.reveal-alt .hs-godrays {
-  width: 260%;
-  filter: blur(12px);
+  width: 240%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 79, 216, 0.92) 4.5deg,
-    transparent 10deg,
+    rgba(255, 79, 216, 0.82) 5deg,
+    transparent 11deg,
     transparent 14deg,
-    rgba(255, 184, 48, 0.92) 18.5deg,
-    transparent 24deg,
+    rgba(255, 184, 48, 0.84) 19deg,
+    transparent 25deg,
     transparent 28deg,
-    rgba(68, 255, 168, 0.88) 32.5deg,
-    transparent 38deg,
+    rgba(68, 255, 168, 0.78) 33deg,
+    transparent 39deg,
     transparent 42deg,
-    rgba(52, 226, 255, 0.94) 46.5deg,
-    transparent 52deg,
+    rgba(52, 226, 255, 0.86) 47deg,
+    transparent 53deg,
     transparent 56deg,
-    rgba(168, 98, 255, 0.92) 60.5deg,
-    transparent 66deg,
+    rgba(168, 98, 255, 0.82) 61deg,
+    transparent 67deg,
     transparent 72deg
   );
-  animation: giRaysBloom var(--charge-ms, 1100ms) ease-out forwards, giRaysSpin 7s linear infinite;
+  animation: giRaysBloom var(--charge-ms, 1100ms) ease-out forwards, giRaysSpin 9s linear infinite;
 }
 
 @keyframes giRaysBloom {
@@ -1517,33 +1558,37 @@
   }
 }
 
-/* ---------- Real Double-Sided 3D Hearthstone Flipper ---------- */
+/* ---------- Unified Single-Instance 3D Hearthstone Card Frame ---------- */
 
-.fan-card-unflipped {
+.hs-card-frame {
   position: relative;
   z-index: 2;
   display: block;
   width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
   cursor: pointer;
   touch-action: manipulation;
+  outline: none;
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 
-.fan-card-unflipped.phase-sealed:hover {
-  filter: brightness(1.08);
+.hs-card-frame.phase-charging,
+.hs-card-frame.phase-flipping {
+  cursor: default;
 }
 
-.fan-card-unflipped.phase-sealed:active,
-.fan-card-unflipped.phase-sealed.is-pressed {
-  transform: translateY(3px) scale(0.965);
+.hs-card-frame.phase-sealed:hover {
+  filter: brightness(1.07);
+}
+
+.hs-card-frame.is-pressed {
+  transform: translateY(3px) scale(0.97);
   filter: brightness(0.94);
 }
 
-.fan-card-unflipped:disabled {
-  cursor: default;
+.hs-card-frame:focus-visible .hs-flip-stage {
+  outline: 2px solid #ffe49c;
+  outline-offset: 4px;
+  border-radius: 5% / 3.5%;
 }
 
 .hs-flip-stage {
@@ -1576,11 +1621,11 @@
   transform: rotateY(180deg);
 }
 
-/* Prevent nested perspective/preserve-3d inside .hs-flipper from breaking backface-visibility */
-.hs-face-front .gi-card-root {
+/* During 3D spin, flatten CardFace's inner perspective so backface-visibility stays 100% crisp */
+.hs-flipper:not(.is-settled) .hs-face-front .gi-card-root {
   perspective: none;
 }
-.hs-face-front .gi-card-rotator {
+.hs-flipper:not(.is-settled) .hs-face-front .gi-card-rotator {
   transform: none;
   transform-style: flat;
 }
@@ -1591,6 +1636,24 @@
   opacity: 0;
 }
 .hs-flipper.is-flipping .hs-face-front {
+  opacity: 1;
+}
+
+/* Settled revealed state: clear BOTH outer flipper and inner 180deg simultaneously (0.00px pixel shift!)
+   and free CardFace so native interactive 3D pointer tilt works without unmounting a single DOM node! */
+.hs-flipper.is-settled {
+  animation: none;
+  transform: none;
+  transform-style: flat;
+  will-change: auto;
+}
+.hs-flipper.is-settled .hs-face-back {
+  display: none;
+}
+.hs-flipper.is-settled .hs-face-front {
+  transform: none;
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
   opacity: 1;
 }
 
@@ -1878,7 +1941,7 @@
   transition: opacity 0.2s, color 0.2s;
 }
 
-.fan-card-revealed:hover .cap-inspect {
+.hs-card-frame.phase-revealed:hover .cap-inspect {
   opacity: 1;
   color: #ffe7a8;
 }
@@ -2025,6 +2088,15 @@
   .opening-progress-pill {
     padding: 5px 9px;
     font-size: 11px;
+  }
+
+  .opening-coin-pill {
+    padding: 4px 10px 4px 8px;
+    gap: 5px;
+  }
+
+  .opening-coin-pill strong {
+    font-size: 13px;
   }
 
   .opening-close-btn {

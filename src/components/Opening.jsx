@@ -9,10 +9,11 @@ import {
   X,
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
+import CoinShowerCanvas from "./CoinShowerCanvas";
 import { Coin, PackArt } from "./Pack";
 import { BurstCanvas } from "./AmbientField";
 import { series } from "../game";
-import { getRarityTier, getRevealSpec, isHighDramaPull } from "../utils/rarity";
+import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import {
   playCardCharge,
   playCardFlip,
@@ -30,6 +31,8 @@ const PACK_PALETTE = {
   adventure: ["#ffd982", "#ff9e5e", "#fff4c7", "#8be8ff"],
   rare: ["#fff4b0", "#d8ad55", "#8cf0ce", "#ffffff"],
 };
+
+const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
 
 function normalizeAssetReadiness(value) {
   if (!value) return null;
@@ -56,6 +59,7 @@ export default function Opening({
   openingAssets = null,
   onRetryPreload = null,
   onRetryOpeningAssets = null,
+  onWelcomeCoinsProgress = null,
   onBuyAgain,
   onInspect,
   onClose,
@@ -72,18 +76,23 @@ export default function Opening({
   // Per-card Hearthstone phases: "sealed" | "charging" | "flipping" | "revealed"
   const [cardPhases, setCardPhases] = useState({});
   const [shakeLevel, setShakeLevel] = useState(0); // 0 | 1 | 2 | 3
-  const [flashMode, setFlashMode] = useState(""); // "" | "pack" | "satin" | "holo" | "cosmos" | "mythic" | "alt"
+  const [flashMode, setFlashMode] = useState("");
   const [spotlightIdx, setSpotlightIdx] = useState(-1);
-  const [callout, setCallout] = useState(null); // { title, sub, kind }
+  const [callout, setCallout] = useState(null);
   const [ripFinished, setRipFinished] = useState(false);
+  const [coinPopSeq, setCoinPopSeq] = useState(0);
+  const [coinCollecting, setCoinCollecting] = useState(false);
 
   const stageRef = useRef(null);
   const slotRefs = useRef([]);
+  const coinPillRef = useRef(null);
   const closeButtonRef = useRef(null);
   const burstRef = useRef(null);
+  const coinShowerRef = useRef(null);
   const dragRef = useRef({ active: false, startX: 0, width: 220 });
   const timersRef = useRef([]);
   const phasesRef = useRef({});
+  const welcomeFiredRef = useRef(false);
   const autoRipRaf = useRef(0);
   const rippingRef = useRef(false);
 
@@ -92,9 +101,11 @@ export default function Opening({
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
     cancelAnimationFrame(autoRipRaf.current);
+    coinShowerRef.current?.clear();
     rippingRef.current = false;
     phasesRef.current = {};
     slotRefs.current = [];
+    welcomeFiredRef.current = false;
     setStep("sealed");
     setTearProgress(0);
     setTearDir(1);
@@ -104,6 +115,8 @@ export default function Opening({
     setSpotlightIdx(-1);
     setCallout(null);
     setRipFinished(false);
+    setCoinPopSeq(0);
+    setCoinCollecting(false);
   }, [opening.openingId]);
 
   useEffect(() => {
@@ -127,6 +140,7 @@ export default function Opening({
       }
       timersRef.current.forEach(clearTimeout);
       cancelAnimationFrame(autoRipRaf.current);
+      coinShowerRef.current?.clear();
     };
   }, []);
 
@@ -214,6 +228,59 @@ export default function Opening({
     };
   }, [resolvedCards.length]);
 
+  const getCoinTarget = useCallback(() => {
+    const stage = stageRef.current;
+    const pill = coinPillRef.current;
+    if (stage && pill) {
+      const sr = stage.getBoundingClientRect();
+      const pr = pill.getBoundingClientRect();
+      return {
+        x: pr.left - sr.left + 20,
+        y: pr.top - sr.top + pr.height / 2,
+      };
+    }
+    return {
+      x: (stage?.clientWidth || 800) - 160,
+      y: 40,
+    };
+  }, []);
+
+  // Trigger A-22 Toraemon's coin burst -> curved magnet flight into the HUD coin counter!
+  const triggerWelcomeCoinShower = useCallback((slotIdx) => {
+    if (!isStarter || welcomeReward <= 0 || welcomeFiredRef.current) return;
+    welcomeFiredRef.current = true;
+
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !coinShowerRef.current) {
+      playCoinClaim();
+      onWelcomeCoinsProgress?.(welcomeReward);
+      setCoinPopSeq((n) => n + 1);
+      return;
+    }
+
+    const from = getSlotCenter(slotIdx);
+    const to = getCoinTarget();
+    setCoinCollecting(true);
+
+    coinShowerRef.current.launch({
+      fromX: from.x,
+      fromY: from.y,
+      toX: to.x,
+      toY: to.y,
+      amount: welcomeReward,
+      count: 16,
+      getTarget: getCoinTarget,
+      onCoinArrive: (_delta, cumulative) => {
+        onWelcomeCoinsProgress?.(cumulative);
+        setCoinPopSeq((n) => n + 1);
+      },
+      onComplete: () => {
+        onWelcomeCoinsProgress?.(welcomeReward);
+        queueTimer(() => setCoinCollecting(false), 450);
+      },
+    });
+  }, [getCoinTarget, getSlotCenter, isStarter, onWelcomeCoinsProgress, queueTimer, welcomeReward]);
+
   const completeRip = useCallback(() => {
     if (rippingRef.current) return;
     rippingRef.current = true;
@@ -225,7 +292,7 @@ export default function Opening({
     playPackRipOpen();
 
     emitCenter({
-      count: 68,
+      count: 64,
       colors: PACK_PALETTE[id] || PACK_PALETTE.spell,
       speed: 480,
       spread: Math.PI * 2,
@@ -235,20 +302,20 @@ export default function Opening({
     });
 
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    queueTimer(() => setShakeLevel(0), 380);
-    queueTimer(() => setFlashMode(""), 560);
+    queueTimer(() => setShakeLevel(0), 360);
+    queueTimer(() => setFlashMode(""), 540);
     queueTimer(
       () => {
         setRipFinished(true);
       },
-      reduced ? 40 : 620,
+      reduced ? 40 : 580,
     );
   }, [emitCenter, id, queueTimer]);
 
   useEffect(() => {
     if (step !== "tearing" || !ripFinished || !assetsReady) return undefined;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = setTimeout(() => setStep("cards"), reduced ? 0 : 90);
+    const timer = setTimeout(() => setStep("cards"), reduced ? 0 : 70);
     return () => clearTimeout(timer);
   }, [assetsReady, ripFinished, step]);
 
@@ -262,7 +329,7 @@ export default function Opening({
     }
     setTearDir(1);
     const startTime = performance.now();
-    const duration = 360;
+    const duration = 340;
     const stage = stageRef.current;
     const rect = stage?.getBoundingClientRect();
 
@@ -272,7 +339,7 @@ export default function Opening({
       setTearProgress(eased);
       playTearCrackle(eased);
 
-      if (rect && burstRef.current && Math.random() < 0.7) {
+      if (rect && burstRef.current && Math.random() < 0.65) {
         const sx = rect.width * (0.4 + eased * 0.2);
         const sy = rect.height * 0.31;
         burstRef.current.emit(sx, sy, {
@@ -363,13 +430,26 @@ export default function Opening({
     }
   }
 
+  // Idempotently settle a flipping card into "revealed" on the exact animationEnd frame!
+  const finishFlip = useCallback((index) => {
+    if (phasesRef.current[index] !== "flipping") return;
+    setSlotPhase(index, "revealed");
+    setSpotlightIdx((cur) => (cur === index ? -1 : cur));
+
+    // Starter pack: launch A-22 Toraemon's coin scatter -> magnet fly into top HUD counter!
+    if (isStarter && welcomeReward > 0) {
+      queueTimer(() => triggerWelcomeCoinShower(index), 80);
+    }
+  }, [isStarter, queueTimer, setSlotPhase, triggerWelcomeCoinShower, welcomeReward]);
+
   /* ==========================================================================
-   * HEARTHSTONE-INSPIRED 2-BEAT REVEAL CHOREOGRAPHY (ZERO PRE-CLICK SPOILERS!)
-   *  Beat 1 ("charging"): Rarity-colored god-rays & edge light erupt behind the
-   *                       trembling card back with rising anticipation audio!
+   * HEARTHSTONE-INSPIRED 2-BEAT REVEAL CHOREOGRAPHY (SINGLE-INSTANCE ZERO-HITCH)
+   *  Beat 1 ("charging"): Rarity-colored volumetric rays & rim crackle erupt
+   *                       behind the trembling card back while CardFace warms.
    *  Beat 2 ("flipping"): Real double-sided 3D spin flip (180° -> 540° -> 900°)
-   *                       with shockwave ring, flash, camera shake & particles!
-   *  Settled ("revealed"): Interactive 3D tilt + automatic shimmer on high rarities!
+   *                       with shockwave ring, flash, shake & particles.
+   *  Settled ("revealed"): Exact same CardFace stays mounted (ZERO unmount/pop!),
+   *                        enabling crisp hover 3D tilt + pure-GPU shimmer.
    * ========================================================================== */
   const triggerReveal = useCallback(
     (index) => {
@@ -384,10 +464,12 @@ export default function Opening({
       if (reduced) {
         setSlotPhase(index, "revealed");
         playCardFlip(spec.soundTier, spec.isAlt);
-        if (welcomeReward > 0) playCoinClaim();
         if (spec.callout) {
           setCallout(spec.callout);
           queueTimer(() => setCallout(null), 2200);
+        }
+        if (isStarter && welcomeReward > 0) {
+          triggerWelcomeCoinShower(index);
         }
         return;
       }
@@ -402,37 +484,36 @@ export default function Opening({
       const origin = getSlotCenter(index);
       const chargeCount =
         spec.kind === "alt"
-          ? 28
+          ? 24
           : spec.kind === "mythic"
-            ? 24
+            ? 20
             : spec.kind === "cosmos"
-              ? 18
+              ? 16
               : spec.kind === "holo"
-                ? 12
-                : 7;
+                ? 10
+                : 6;
 
       burstRef.current?.emit(origin.x, origin.y, {
         count: chargeCount,
         colors: spec.burstColors,
-        speed: spec.spotlight ? 210 : 140,
+        speed: spec.spotlight ? 200 : 135,
         spread: Math.PI * 2,
-        size: spec.spotlight ? 3.4 : 2.4,
+        size: spec.spotlight ? 3.2 : 2.4,
         gravity: -40,
-        life: Math.min(1.05, spec.chargeMs / 900),
+        life: Math.min(1.0, spec.chargeMs / 900),
       });
 
-      // Secondary charge spark flare halfway through high-tier telegraph
       if (spec.spotlight) {
         queueTimer(() => {
           const midOrigin = getSlotCenter(index);
           burstRef.current?.emit(midOrigin.x, midOrigin.y, {
-            count: spec.kind === "alt" ? 26 : 18,
+            count: spec.kind === "alt" ? 22 : 16,
             colors: spec.burstColors,
-            speed: 260,
+            speed: 245,
             spread: Math.PI * 2,
-            size: 3.8,
+            size: 3.5,
             gravity: -25,
-            life: 0.72,
+            life: 0.68,
           });
         }, Math.floor(spec.chargeMs * 0.52));
       }
@@ -441,81 +522,76 @@ export default function Opening({
       queueTimer(() => {
         setSlotPhase(index, "flipping");
         playCardFlip(spec.soundTier, spec.isAlt);
-        if (welcomeReward > 0) playCoinClaim();
 
         const flipOrigin = getSlotCenter(index);
 
         if (spec.flashMode) {
           setFlashMode(spec.flashMode);
-          queueTimer(() => setFlashMode(""), spec.kind === "alt" ? 760 : spec.spotlight ? 620 : 420);
+          queueTimer(() => setFlashMode(""), spec.kind === "alt" ? 740 : spec.spotlight ? 580 : 400);
         }
 
         if (spec.shakeLevel > 0) {
           setShakeLevel(spec.shakeLevel);
-          queueTimer(() => setShakeLevel(0), spec.shakeLevel >= 3 ? 520 : spec.shakeLevel === 2 ? 400 : 260);
+          queueTimer(() => setShakeLevel(0), spec.shakeLevel >= 3 ? 500 : spec.shakeLevel === 2 ? 380 : 250);
         }
 
         if (spec.callout) {
           setCallout(spec.callout);
-          queueTimer(() => setCallout(null), spec.kind === "alt" ? 3200 : spec.spotlight ? 2600 : 1900);
+          queueTimer(() => setCallout(null), spec.kind === "alt" ? 3100 : spec.spotlight ? 2500 : 1850);
         }
 
         const burstCounts = {
-          alt: 118,
-          mythic: 88,
-          cosmos: 64,
-          gm: 72,
-          holo: 38,
-          satin: 22,
-          matte: 12,
+          alt: 96,
+          mythic: 76,
+          cosmos: 58,
+          gm: 64,
+          holo: 34,
+          satin: 20,
+          matte: 10,
         };
         const burstSpeeds = {
-          alt: 540,
-          mythic: 470,
-          cosmos: 410,
-          gm: 430,
-          holo: 310,
-          satin: 240,
-          matte: 175,
+          alt: 520,
+          mythic: 460,
+          cosmos: 400,
+          gm: 420,
+          holo: 300,
+          satin: 230,
+          matte: 170,
         };
 
         burstRef.current?.emit(flipOrigin.x, flipOrigin.y, {
-          count: burstCounts[spec.kind] || 14,
+          count: burstCounts[spec.kind] || 12,
           colors: spec.burstColors,
-          speed: burstSpeeds[spec.kind] || 200,
+          speed: burstSpeeds[spec.kind] || 190,
           spread: Math.PI * 2,
-          size: spec.kind === "alt" ? 5.2 : spec.spotlight ? 4.4 : 3.0,
+          size: spec.kind === "alt" ? 4.8 : spec.spotlight ? 4.2 : 2.9,
           gravity: spec.spotlight ? 195 : 140,
-          life: spec.kind === "alt" ? 1.45 : spec.spotlight ? 1.2 : 0.78,
+          life: spec.kind === "alt" ? 1.35 : spec.spotlight ? 1.15 : 0.74,
         });
 
-        // Secondary celebratory confetti/ember wave on Mythic & Full-Art!
         if (spec.kind === "alt" || spec.kind === "mythic") {
           queueTimer(() => {
             const afterOrigin = getSlotCenter(index);
             burstRef.current?.emit(afterOrigin.x, afterOrigin.y, {
-              count: spec.kind === "alt" ? 64 : 42,
+              count: spec.kind === "alt" ? 48 : 34,
               colors: spec.burstColors,
-              speed: 360,
+              speed: 340,
               spread: Math.PI * 2,
-              size: 4.1,
+              size: 3.8,
               gravity: 165,
-              life: 1.2,
+              life: 1.1,
             });
           }, 260);
         }
 
-        // ---- SETTLE INTO INTERACTIVE REVEALED CARD ----
-        queueTimer(() => {
-          setSlotPhase(index, "revealed");
-          setSpotlightIdx((cur) => (cur === index ? -1 : cur));
-        }, spec.flipMs);
+        // Safety fallback in case CSS animationend doesn't fire (e.g. background tab)
+        queueTimer(() => finishFlip(index), spec.flipMs + 140);
       }, spec.chargeMs);
     },
-    [getSlotCenter, queueTimer, resolvedCards, setSlotPhase, welcomeReward],
+    [finishFlip, getSlotCenter, isStarter, queueTimer, resolvedCards, setSlotPhase, triggerWelcomeCoinShower, welcomeReward],
   );
 
-  // Staggered dramatic reveal-all cascade (still plays Hearthstone light + spin per card!)
+  // Staggered dramatic reveal-all cascade
   const revealAllCascade = useCallback(() => {
     const remaining = resolvedCards
       .map((_, i) => i)
@@ -526,6 +602,7 @@ export default function Opening({
     if (reduced) {
       remaining.forEach((i) => setSlotPhase(i, "revealed"));
       playCardFlip(2, false);
+      if (isStarter && welcomeReward > 0) triggerWelcomeCoinShower(0);
       return;
     }
 
@@ -534,7 +611,7 @@ export default function Opening({
         triggerReveal(cardIdx);
       }, stepIdx * 340);
     });
-  }, [queueTimer, resolvedCards, setSlotPhase, triggerReveal]);
+  }, [isStarter, queueTimer, resolvedCards, setSlotPhase, triggerReveal, triggerWelcomeCoinShower, welcomeReward]);
 
   const revealedCount = resolvedCards.filter((_, i) => cardPhases[i] === "revealed").length;
   const sealedCount = resolvedCards.filter((_, i) => (cardPhases[i] || "sealed") === "sealed").length;
@@ -568,8 +645,9 @@ export default function Opening({
       <div className="opening-spotlight-scrim" aria-hidden="true" />
       <div className="opening-flash-layer" aria-hidden="true" />
       <BurstCanvas ref={burstRef} className="opening-particles" />
+      <CoinShowerCanvas ref={coinShowerRef} className="opening-coin-canvas" />
 
-      {/* Minimal Game-Client Top HUD */}
+      {/* Minimal Game-Client Top HUD (with live Coin Counter pill for coin flight target!) */}
       <header className="opening-hud">
         <div className="opening-brand">
           <span className="opening-series">{meta.en}</span>
@@ -582,6 +660,20 @@ export default function Opening({
               已揭示 <b>{revealedCount}</b> / {resolvedCards.length}
             </div>
           )}
+
+          <div
+            ref={coinPillRef}
+            className={
+              "opening-coin-pill" +
+              (coinPopSeq > 0 ? (coinPopSeq % 2 === 1 ? " is-pop-a" : " is-pop-b") : "") +
+              (coinCollecting ? " is-collecting" : "")
+            }
+            aria-label={`当前金币 ${coins}`}
+          >
+            <Coin size="sm" />
+            <strong>{fmt(coins)}</strong>
+          </div>
+
           <button
             type="button"
             className="opening-close-btn"
@@ -596,14 +688,6 @@ export default function Opening({
           </button>
         </div>
       </header>
-
-      {welcomeReward > 0 && step === "sealed" && (
-        <div className="opening-callout starter-announcement" role="status" aria-live="polite" aria-atomic="true">
-          <span>BOOK 通讯台 · A-22 登岛事件</span>
-          <strong>虎艾蒙的见面礼</strong>
-          <b><Coin size="sm" /> +{welcomeReward} 金币已到账</b>
-        </div>
-      )}
 
       {/* Rarity Celebration Callout Toast */}
       {callout && (
@@ -693,7 +777,6 @@ export default function Opening({
                 const centerOffset = i - (resolvedCards.length - 1) / 2;
                 const fanRot = centerOffset * 2.2;
                 const fanY = Math.abs(centerOffset) * 4;
-                const dramatic = isHighDramaPull(item.card, item.entry.variant);
 
                 // ZERO SPOILERS: Never attach rarity classes while sealed!
                 const slotClasses = [
@@ -706,6 +789,15 @@ export default function Opening({
                 ]
                   .filter(Boolean)
                   .join(" ");
+
+                const handleCardActivate = () => {
+                  if (isSealed) {
+                    triggerReveal(i);
+                  } else if (isRevealed) {
+                    playClick();
+                    onInspect?.(item.card, item.entry.variant);
+                  }
+                };
 
                 return (
                   <div
@@ -725,11 +817,11 @@ export default function Opening({
                       if (isSealed) playHoverTick();
                     }}
                   >
-                    {/* Backlit Rarity God-Rays, Halo & Shockwaves (ONLY mounted once clicked!) */}
+                    {/* Backlit Rarity God-Rays, Soft Halo & Shockwaves (ONLY mounted once clicked!) */}
                     {!isSealed && (
                       <div className={"hs-fx-backdrop reveal-" + spec.kind} aria-hidden="true">
                         <div className="hs-backglow" />
-                        {(isAnimating || spec.spotlight) && <div className="hs-godrays" />}
+                        {(isAnimating || spec.kind === "alt") && <div className="hs-godrays" />}
                         {phase === "flipping" && (
                           <>
                             <div className="hs-shockwave" />
@@ -741,34 +833,73 @@ export default function Opening({
                       </div>
                     )}
 
-                    {isRevealed ? (
-                      <div
-                        className="fan-card-revealed"
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`查看 ${item.card.name} 详情`}
-                        onClick={() => {
-                          playClick();
-                          onInspect?.(item.card, item.entry.variant);
-                        }}
-                        onPointerDown={(e) => e.currentTarget.classList.add("is-pressed")}
-                        onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
-                        onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            onInspect?.(item.card, item.entry.variant);
+                    {/* SINGLE PERSISTENT CARD SHELL: CardFace never unmounts when flipping -> revealed! */}
+                    <div
+                      className={"hs-card-frame phase-" + phase}
+                      role="button"
+                      tabIndex={isAnimating ? -1 : 0}
+                      aria-disabled={isAnimating}
+                      aria-label={isRevealed ? `查看 ${item.card.name} 详情` : `翻开第 ${i + 1} 张卡`}
+                      onClick={handleCardActivate}
+                      onPointerDown={(e) => !isAnimating && e.currentTarget.classList.add("is-pressed")}
+                      onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
+                      onPointerLeave={(e) => e.currentTarget.classList.remove("is-pressed")}
+                      onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
+                      onKeyDown={(e) => {
+                        if (isAnimating) return;
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          handleCardActivate();
+                        }
+                      }}
+                    >
+                      <div className="hs-flip-stage">
+                        <div
+                          className={
+                            "hs-flipper" +
+                            (phase === "charging" ? " is-charging" : "") +
+                            (phase === "flipping" ? ` is-flipping flip-${spec.kind}` : "") +
+                            (isRevealed ? " is-settled" : "")
                           }
-                        }}
-                      >
-                        <CardFace
-                          card={item.card}
-                          variant={item.entry.variant}
-                          tilt
-                          idleWobble={dramatic}
-                          compact
-                          phase={i * 1.15}
-                        />
+                          onAnimationEnd={(e) => {
+                            if (
+                              e.target === e.currentTarget &&
+                              phase === "flipping" &&
+                              String(e.animationName || "").startsWith("giFlip")
+                            ) {
+                              finishFlip(i);
+                            }
+                          }}
+                        >
+                          {/* Neutral Spoiler-Free Card Back (0deg; hidden once revealed) */}
+                          <div className="hs-face hs-face-back" aria-hidden={isRevealed}>
+                            <CardBack
+                              hint={isSealed ? "点击翻开" : ""}
+                              compact
+                            />
+                            {phase === "charging" && (
+                              <div className={"hs-rim-crack reveal-" + spec.kind} aria-hidden="true" />
+                            )}
+                          </div>
+
+                          {/* Persistent Front Face (mounts on click, NEVER unmounts after reveal!) */}
+                          <div className="hs-face hs-face-front" aria-hidden={isSealed}>
+                            {!isSealed && (
+                              <CardFace
+                                card={item.card}
+                                variant={item.entry.variant}
+                                tilt={isRevealed}
+                                autoShimmer={false}
+                                idleWobble={false}
+                                compact
+                                phase={i * 1.15}
+                              />
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isRevealed && (
                         <div className="fan-card-caption">
                           <span className={"cap-badge cap-" + spec.kind}>
                             {spec.kind === "alt" && <Sparkles size={11} />}
@@ -789,53 +920,8 @@ export default function Opening({
                             <Eye size={11} /> 鉴赏
                           </span>
                         </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className={"fan-card-unflipped phase-" + phase}
-                        aria-label={`翻开第 ${i + 1} 张卡`}
-                        disabled={isAnimating}
-                        onPointerDown={(e) => isSealed && e.currentTarget.classList.add("is-pressed")}
-                        onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
-                        onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
-                        onClick={() => triggerReveal(i)}
-                      >
-                        <div className="hs-flip-stage">
-                          <div
-                            className={
-                              "hs-flipper" +
-                              (phase === "charging" ? " is-charging" : "") +
-                              (phase === "flipping" ? ` is-flipping flip-${spec.kind}` : "")
-                            }
-                          >
-                            {/* Neutral Spoiler-Free Card Back (0deg) */}
-                            <div className="hs-face hs-face-back">
-                              <CardBack
-                                hint={isSealed ? "点击翻开" : ""}
-                                compact
-                              />
-                              {phase === "charging" && (
-                                <div className={"hs-rim-crack reveal-" + spec.kind} aria-hidden="true" />
-                              )}
-                            </div>
-
-                            {/* Pre-mounted Front Face (180deg, mounted only after click so sealed state is 100% spoiler-free!) */}
-                            <div className="hs-face hs-face-front" aria-hidden={isSealed}>
-                              {!isSealed && (
-                                <CardFace
-                                  card={item.card}
-                                  variant={item.entry.variant}
-                                  compact
-                                  autoShimmer={false}
-                                  phase={i * 1.15}
-                                />
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })}
@@ -913,7 +999,7 @@ export default function Opening({
               ) : (
                 <span>
                   {isStarter
-                    ? "点击卡片唤醒稀有念光，旋转翻开你的首位伙伴「A-22 虎艾蒙」"
+                    ? "点击卡片唤醒稀有念光，翻开首位伙伴「A-22 虎艾蒙」获取开局金币"
                     : "逐张点击翻开 — 稀有度光芒将在翻面前瞬间绽放"}
                 </span>
               )}
