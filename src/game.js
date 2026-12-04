@@ -48,8 +48,8 @@ export const artURL = (id, variant) =>
   ".webp";
 
 // The source masters above stay in the repository for exports and future
-// re-encodes. UI cards should use the bounded 704 px display derivative so a
-// mobile opening or a detail view never downloads a 2K/3K master by default.
+// re-encodes. UI cards use crisp 1024 px display derivatives (q=93 / lossless copy
+// for 1024 px normals) and 600 px Retina thumbnails (q=90) for BOOK pages.
 export const displayURL = (id, variant) =>
   "/art/island-display/" +
   encodeURIComponent(id) +

@@ -69,14 +69,14 @@ for (const card of cards) {
       problems.push(file + " missing thumbnail");
     } else {
       const preview = dimensions(await readFile(new URL(file, thumbnails)));
-      if (!preview || preview[0] !== 352 || Math.abs(preview[1] - 352 / ratio) > 1)
+      if (!preview || preview[0] !== 600 || Math.abs(preview[1] - 600 / ratio) > 1.5)
         problems.push(file + " invalid thumbnail size " + preview);
     }
     if (!displayFiles.has(file)) {
       problems.push(file + " missing display derivative");
     } else {
       const display = dimensions(await readFile(new URL(file, displays)));
-      if (!display || display[0] !== 704 || Math.abs(display[1] - 704 / ratio) > 1.5)
+      if (!display || display[0] !== 1024 || Math.abs(display[1] - 1024 / ratio) > 2)
         problems.push(file + " invalid display size " + display);
     }
   }

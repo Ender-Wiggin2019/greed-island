@@ -1342,22 +1342,22 @@
 }
 
 .hs-fx-backdrop.reveal-matte .hs-backglow {
-  background: radial-gradient(circle, rgba(255, 248, 226, 0.56) 0%, rgba(226, 212, 180, 0.18) 38%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(255, 248, 226, 0.54) 0%, rgba(226, 212, 180, 0.16) 38%, transparent 68%);
 }
 .hs-fx-backdrop.reveal-satin .hs-backglow {
-  background: radial-gradient(circle, rgba(130, 224, 255, 0.72) 0%, rgba(52, 152, 255, 0.30) 38%, transparent 70%);
+  background: radial-gradient(ellipse at center, rgba(130, 224, 255, 0.68) 0%, rgba(52, 152, 255, 0.28) 38%, transparent 68%);
 }
 .hs-fx-backdrop.reveal-holo .hs-backglow {
-  background: radial-gradient(circle, rgba(224, 146, 255, 0.78) 0%, rgba(164, 72, 255, 0.40) 38%, rgba(88, 178, 255, 0.16) 56%, transparent 72%);
+  background: radial-gradient(ellipse at center, rgba(224, 146, 255, 0.76) 0%, rgba(164, 72, 255, 0.36) 38%, rgba(88, 178, 255, 0.14) 55%, transparent 70%);
 }
 .hs-fx-backdrop.reveal-cosmos .hs-backglow {
-  background: radial-gradient(circle, rgba(255, 234, 148, 0.90) 0%, rgba(255, 138, 24, 0.62) 34%, rgba(235, 74, 16, 0.24) 56%, transparent 74%);
+  background: radial-gradient(ellipse at center, rgba(255, 234, 148, 0.88) 0%, rgba(255, 138, 24, 0.58) 34%, rgba(235, 74, 16, 0.22) 54%, transparent 70%);
 }
 .hs-fx-backdrop.reveal-mythic .hs-backglow {
-  background: radial-gradient(circle, rgba(255, 252, 212, 0.94) 0%, rgba(255, 212, 42, 0.72) 32%, rgba(255, 108, 24, 0.32) 54%, transparent 74%);
+  background: radial-gradient(ellipse at center, rgba(255, 252, 212, 0.92) 0%, rgba(255, 212, 42, 0.68) 32%, rgba(255, 108, 24, 0.28) 52%, transparent 70%);
 }
 .hs-fx-backdrop.reveal-gm .hs-backglow {
-  background: radial-gradient(circle, rgba(166, 248, 255, 0.85) 0%, rgba(96, 218, 255, 0.48) 36%, rgba(158, 102, 255, 0.24) 56%, transparent 74%);
+  background: radial-gradient(ellipse at center, rgba(166, 248, 255, 0.82) 0%, rgba(96, 218, 255, 0.44) 36%, rgba(158, 102, 255, 0.22) 54%, transparent 70%);
 }
 .hs-fx-backdrop.reveal-alt .hs-backglow {
   background:

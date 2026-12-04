@@ -1,17 +1,34 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdir, readdir, stat, rename } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+
 const run = promisify(execFile);
 const root = fileURLToPath(new URL("../public/art/", import.meta.url));
 const originals = join(root, "island"),
   previews = join(root, "island-thumbs"),
   displays = join(root, "island-display");
+
+export const THUMB_WIDTH = 600;
+export const DISPLAY_WIDTH = 1024;
+const force = process.argv.includes("--force");
+
 await mkdir(previews, { recursive: true });
 await mkdir(displays, { recursive: true });
 const pending = (await readdir(originals)).filter((n) => n.endsWith(".webp"));
-let exported = 0;
+let exportedThumbs = 0;
+let exportedDisplays = 0;
+
+async function readWidth(filePath) {
+  try {
+    const dims = await run("webpinfo", ["-summary", filePath]);
+    return Number(dims.stdout.match(/Width:\s*(\d+)/)?.[1]) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 async function convert() {
   while (pending.length) {
     const name = pending.pop(),
@@ -28,7 +45,7 @@ async function convert() {
     const changeSize = full
       ? w !== 2048 || h !== 2947
       : Math.abs(w / h - aspect) > 0.001;
-    const thumbnailFresh = !changeSize && (await stat(dst).catch(() => null))?.mtimeMs >= sourceInfo.mtimeMs;
+
     if (changeSize) {
       const cw = Math.min(w, Math.round(h * aspect)),
         ch = Math.min(h, Math.round(w / aspect));
@@ -41,7 +58,7 @@ async function convert() {
       await run("cwebp", [
         "-quiet",
         "-q",
-        "92",
+        "94",
         "-sharp_yuv",
         "-crop",
         ...crop,
@@ -52,44 +69,70 @@ async function convert() {
       ]);
       await rename(src + ".tmp", src);
     }
-    if (!thumbnailFresh) {
+
+    const thumbStat = await stat(dst).catch(() => null);
+    const thumbFresh =
+      !force &&
+      !changeSize &&
+      thumbStat &&
+      thumbStat.mtimeMs >= sourceInfo.mtimeMs &&
+      (await readWidth(dst)) === THUMB_WIDTH;
+
+    if (!thumbFresh) {
       await run("cwebp", [
         "-quiet",
         "-q",
-        "79",
+        "90",
+        "-m",
+        "5",
         "-sharp_yuv",
         "-resize",
-        "352",
+        String(THUMB_WIDTH),
         "0",
         src,
         "-o",
         dst + ".tmp",
       ]);
       await rename(dst + ".tmp", dst);
+      exportedThumbs += 1;
     }
 
-    // 704 px is a practical 2x raster for the largest mobile/detail card
-    // layouts. It is intentionally separate from the 352 px catalogue thumb
-    // and from the source masters used for future exports.
-    if (!changeSize && (await stat(display).catch(() => null))?.mtimeMs >= sourceInfo.mtimeMs)
-      continue;
-    await run("cwebp", [
-      "-quiet",
-      "-q",
-      "82",
-      "-m",
-      "6",
-      "-sharp_yuv",
-      "-resize",
-      "704",
-      "0",
-      src,
-      "-o",
-      display + ".tmp",
-    ]);
-    await rename(display + ".tmp", display);
-    exported++;
+    // High-clarity 1024 px display derivative (copies 1024 px normal masters
+    // directly with zero generation loss; crisp q=93 sharp_yuv for larger/full art).
+    const displayStat = await stat(display).catch(() => null);
+    const displayFresh =
+      !force &&
+      !changeSize &&
+      displayStat &&
+      displayStat.mtimeMs >= sourceInfo.mtimeMs &&
+      (await readWidth(display)) === DISPLAY_WIDTH;
+
+    if (!displayFresh) {
+      if (!changeSize && !full && w === DISPLAY_WIDTH) {
+        await copyFile(src, display + ".tmp");
+      } else {
+        await run("cwebp", [
+          "-quiet",
+          "-q",
+          "93",
+          "-m",
+          "6",
+          "-sharp_yuv",
+          "-resize",
+          String(DISPLAY_WIDTH),
+          "0",
+          src,
+          "-o",
+          display + ".tmp",
+        ]);
+      }
+      await rename(display + ".tmp", display);
+      exportedDisplays += 1;
+    }
   }
 }
-await Promise.all(Array.from({ length: 4 }, convert));
-console.log(exported + " catalogue image derivative sets exported.");
+
+await Promise.all(Array.from({ length: 8 }, convert));
+console.log(
+  `Exported ${exportedThumbs} high-clarity thumbnails (${THUMB_WIDTH}px) and ${exportedDisplays} display images (${DISPLAY_WIDTH}px).`,
+);

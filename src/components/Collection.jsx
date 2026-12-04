@@ -7,14 +7,18 @@ import {
   Grid3X3,
   Layers,
   Lock,
+  RotateCcw,
   RotateCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Wand2,
+  X,
 } from "lucide-react";
 import CardFace, { UnknownCardSlot } from "./CardFace";
 import BookCover from "./BookCover";
 import CardLanguagePicker from "./CardLanguagePicker";
+import Dialog from "./Dialog";
 import { ToraemonPocketCardPanel } from "./ToraemonPocket";
 import { STARTER_CARD_ID } from "../game-rules";
 import { displayURL, thumbURL, typeName } from "../game";
@@ -262,11 +266,11 @@ const BINDER_TABS = [
 
 const RANK_FILTERS = [
   { id: "all", label: "全部等级" },
-  { id: "mythic", label: "SS 秘宝" },
-  { id: "cosmos", label: "S 珍稀" },
-  { id: "holo", label: "A/B 闪卡" },
-  { id: "satin", label: "C/D 银箔" },
-  { id: "matte", label: "E–H 典藏" },
+  { id: "mythic", label: "SS 神话" },
+  { id: "cosmos", label: "S 传说" },
+  { id: "holo", label: "A/B 史诗" },
+  { id: "satin", label: "C/D 精良" },
+  { id: "matte", label: "E–H 普通" },
 ];
 
 const SLOTS_PER_PAGE = 4; // 2x2 per page -> 8 generous cards per two-page open spread!
@@ -429,6 +433,7 @@ export function Catalog({
   const [hoveredKey, setHoveredKey] = useState(null);
   const [lockedToast, setLockedToast] = useState("");
   const [limit, setLimit] = useState(36);
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
 
   const flipTimerRef = useRef(0);
   const toastTimerRef = useRef(0);
@@ -648,18 +653,46 @@ export function Catalog({
     return () => clearTimeout(timer);
   }, [entries, hoveredKey]);
 
-  // Warm the first leaf while the cover is visible, then stay one spread ahead.
-  useEffect(() => {
-    if (pool || viewMode !== "book" || navigator.connection?.saveData) return;
-    const nextBase = bookOpen ? (safeSpread + 1) * SLOTS_PER_SPREAD : 0;
-    const leaf = entries.slice(nextBase, nextBase + SLOTS_PER_SPREAD);
-    const timer = setTimeout(() => {
-      for (const entry of leaf) {
-        if (entry.discovered) void warmCardPreview(thumbURL(entry.card.id, entry.variant)).catch(() => {});
+  const warmSpread = useCallback(
+    (targetSpread, priority = "low") => {
+      if (navigator.connection?.saveData) return;
+      if (targetSpread < 0 || targetSpread >= totalSpreads) return;
+      const base = targetSpread * SLOTS_PER_SPREAD;
+      const slice = entries.slice(base, base + SLOTS_PER_SPREAD);
+      for (const entry of slice) {
+        if (entry.discovered) {
+          void warmCardPreview(thumbURL(entry.card.id, entry.variant), priority).catch(() => {});
+        }
       }
-    }, 180);
+    },
+    [entries, totalSpreads],
+  );
+
+  // Preload both NEXT and PREVIOUS spreads around the current spread (and spreads 0 & 1 on cover!)
+  useEffect(() => {
+    if (pool || navigator.connection?.saveData) return;
+    if (viewMode === "book") {
+      const timer = setTimeout(() => {
+        if (!bookOpen) {
+          warmSpread(0, "high");
+          warmSpread(1, "low");
+          return;
+        }
+        warmSpread(safeSpread + 1, "low");
+        warmSpread(safeSpread - 1, "low");
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+
+    // Gallery mode: gently prewarm the next slice just ahead of the current limit
+    const timer = setTimeout(() => {
+      const ahead = entries.slice(limit, limit + 12);
+      for (const entry of ahead) {
+        if (entry.discovered) void warmCardPreview(thumbURL(entry.card.id, entry.variant), "low").catch(() => {});
+      }
+    }, 240);
     return () => clearTimeout(timer);
-  }, [bookOpen, entries, pool, safeSpread, viewMode]);
+  }, [bookOpen, entries, limit, pool, safeSpread, viewMode, warmSpread]);
 
   // Swipe left/right on the open book to flip pages
   function onBookPointerDown(e) {
@@ -717,6 +750,30 @@ export function Catalog({
   const leftStackDepth = Math.min(10, Math.max(2, safeSpread * 2 + 2));
   const rightStackDepth = Math.min(10, Math.max(2, (totalSpreads - 1 - safeSpread) * 2 + 2));
 
+  const activeFilterCount =
+    (q.trim() ? 1 : 0) +
+    (scope !== "all" ? 1 : 0) +
+    (rankFilter !== "all" ? 1 : 0) +
+    (mergeRarest ? 1 : 0);
+
+  const activeRankLabel = RANK_FILTERS.find((r) => r.id === rankFilter)?.label || "";
+  const activeScopeLabel =
+    scope === "owned" ? "已发掘" : scope === "alt" ? "仅异画" : "";
+  const mobileFilterParts = [
+    q.trim() ? `“${q.trim()}”` : "",
+    activeScopeLabel,
+    rankFilter !== "all" ? activeRankLabel : "",
+    mergeRarest && scope !== "alt" ? "合并最稀有" : "",
+  ].filter(Boolean);
+
+  const resetAllFilters = () => {
+    playClick();
+    setQ("");
+    setScope("all");
+    setRankFilter("all");
+    setMergeRarest(false);
+  };
+
   return (
     <div className={pool ? "pool-catalog" : "gi-book-shell"}>
       {/* Protruding Top Leather Book Header + Brass Chapter Tabs */}
@@ -758,128 +815,327 @@ export function Catalog({
             }}
           >
             <BookOpen size={14} />
-            <span>合上封面</span>
+            <span className="close-label-long">合上封面</span>
+            <span className="close-label-short">合上</span>
           </button>
         </div>
       )}
 
       {/* Control Strip */}
       <div className={pool ? "pool-body" : "gi-book-desk"}>
-        <div className="book-toolbar">
-          <label className="search book-search">
-            <Search size={15} />
-            <input
-              value={q}
-              type="search"
-              placeholder="搜索已发掘卡名或编号…"
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </label>
+        {/* Mobile Compact Single-Line Search & Filter Bar (<= 720px) */}
+        <div className="book-mobile-bar">
+          <button
+            type="button"
+            className={"book-mobile-search-trigger" + (activeFilterCount > 0 ? " has-filters" : "")}
+            aria-label="展开搜索与筛选条件"
+            onClick={() => {
+              playClick();
+              setFilterModalOpen(true);
+            }}
+          >
+            <Search size={14} className="bms-icon" />
+            <span className="bms-text">
+              {mobileFilterParts.length > 0
+                ? mobileFilterParts.join(" · ")
+                : `搜索与筛选（${entries.length} 卡位）`}
+            </span>
+            <span className="bms-filter-pill">
+              <SlidersHorizontal size={12} />
+              <span>筛选</span>
+              {activeFilterCount > 0 && <em className="bms-badge">{activeFilterCount}</em>}
+            </span>
+          </button>
 
           {!pool && (
-            <div className="switcher book-scope" aria-label="收藏筛选">
-              {[
-                ["all", "全部卡位"],
-                ["owned", "已发掘"],
-                ["alt", "仅异画"],
-              ].map(([id, label]) => (
+            <button
+              type="button"
+              className="book-mobile-view-btn"
+              aria-label={viewMode === "book" ? "切换为平铺总览" : "切换为实体书视图"}
+              title={viewMode === "book" ? "切换总览网格" : "切换实体书"}
+              onClick={() => {
+                playClick();
+                setViewMode((v) => (v === "book" ? "gallery" : "book"));
+              }}
+            >
+              {viewMode === "book" ? <Grid3X3 size={16} /> : <BookOpen size={16} />}
+            </button>
+          )}
+        </div>
+
+        {/* Desktop Direct Inline Controls (> 720px) */}
+        <div className="book-desktop-controls">
+          <div className="book-toolbar">
+            <label className="search book-search">
+              <Search size={15} />
+              <input
+                value={q}
+                type="search"
+                placeholder="搜索已发掘卡名或编号…"
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </label>
+
+            {!pool && (
+              <div className="switcher book-scope" aria-label="收藏筛选">
+                {[
+                  ["all", "全部卡位"],
+                  ["owned", "已发掘"],
+                  ["alt", "仅异画"],
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={scope === id}
+                    onClick={() => {
+                      playClick();
+                      setScope(id);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Requirement #1: Dual-Variant Display Mode (Show Both vs Merge Rarest) */}
+            {!pool && scope !== "alt" && (
+              <div className="switcher book-merge" aria-label="同卡版本展示方式">
                 <button
-                  key={id}
                   type="button"
-                  aria-pressed={scope === id}
+                  aria-pressed={!mergeRarest}
+                  title="同时拥有通常与全幅异画时，按顺序并排展示两张"
                   onClick={() => {
                     playClick();
-                    setScope(id);
+                    setMergeRarest(false);
                   }}
                 >
-                  {label}
+                  <span>双版并展</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={mergeRarest}
+                  title="合并相同编号卡牌，仅展示已获得的最高稀有度版本"
+                  onClick={() => {
+                    playClick();
+                    setMergeRarest(true);
+                  }}
+                >
+                  <Sparkles size={12} />
+                  <span>合并最稀有</span>
+                </button>
+              </div>
+            )}
+
+            {!pool && (
+              <div className="switcher book-view-toggle" aria-label="视图切换">
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "book"}
+                  title="双页实体书视图"
+                  onClick={() => {
+                    playClick();
+                    setViewMode("book");
+                  }}
+                >
+                  <BookOpen size={14} />
+                  <span>实体书</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "gallery"}
+                  title="紧凑网格总览"
+                  onClick={() => {
+                    playClick();
+                    setViewMode("gallery");
+                  }}
+                >
+                  <Grid3X3 size={14} />
+                  <span>总览</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Rarity Tier Filter Pills */}
+          <div className="book-rank-bar">
+            <div className="rank-pills" role="group" aria-label="稀有度筛选">
+              {RANK_FILTERS.map((rf) => (
+                <button
+                  key={rf.id}
+                  type="button"
+                  className={
+                    "rank-chip chip-" + rf.id + (rankFilter === rf.id ? " active" : "")
+                  }
+                  onClick={() => {
+                    playClick();
+                    setRankFilter(rf.id);
+                  }}
+                >
+                  {rf.label}
                 </button>
               ))}
             </div>
-          )}
-
-          {/* Requirement #1: Dual-Variant Display Mode (Show Both vs Merge Rarest) */}
-          {!pool && scope !== "alt" && (
-            <div className="switcher book-merge" aria-label="同卡版本展示方式">
-              <button
-                type="button"
-                aria-pressed={!mergeRarest}
-                title="同时拥有通常与全幅异画时，按顺序并排展示两张"
-                onClick={() => {
-                  playClick();
-                  setMergeRarest(false);
-                }}
-              >
-                <span>双版并展</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={mergeRarest}
-                title="合并相同编号卡牌，仅展示已获得的最高稀有度版本"
-                onClick={() => {
-                  playClick();
-                  setMergeRarest(true);
-                }}
-              >
-                <Sparkles size={12} />
-                <span>合并最稀有</span>
-              </button>
-            </div>
-          )}
-
-          {!pool && (
-            <div className="switcher book-view-toggle" aria-label="视图切换">
-              <button
-                type="button"
-                aria-pressed={viewMode === "book"}
-                title="双页实体书视图"
-                onClick={() => {
-                  playClick();
-                  setViewMode("book");
-                }}
-              >
-                <BookOpen size={14} />
-                <span>实体书</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "gallery"}
-                title="紧凑网格总览"
-                onClick={() => {
-                  playClick();
-                  setViewMode("gallery");
-                }}
-              >
-                <Grid3X3 size={14} />
-                <span>总览</span>
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Rarity Tier Filter Pills */}
-        <div className="book-rank-bar">
-          <div className="rank-pills" role="group" aria-label="稀有度筛选">
-            {RANK_FILTERS.map((rf) => (
-              <button
-                key={rf.id}
-                type="button"
-                className={
-                  "rank-chip chip-" + rf.id + (rankFilter === rf.id ? " active" : "")
-                }
-                onClick={() => {
-                  playClick();
-                  setRankFilter(rf.id);
-                }}
-              >
-                {rf.label}
-              </button>
-            ))}
+            <span className="book-count-meta">
+              <Layers size={13} /> 当前展示 {entries.length} 个卡位
+            </span>
           </div>
-          <span className="book-count-meta">
-            <Layers size={13} /> 当前展示 {entries.length} 个卡位
-          </span>
         </div>
+
+        {/* Mobile Search & Filter Dialog */}
+        {filterModalOpen && (
+          <Dialog title="搜索与筛选条件" onClose={() => setFilterModalOpen(false)}>
+            <div className="book-filter-sheet">
+              <div className="bfs-group">
+                <label className="bfs-label" htmlFor="book-modal-q">关键词 / 编号</label>
+                <div className="search bfs-search">
+                  <Search size={15} />
+                  <input
+                    id="book-modal-q"
+                    value={q}
+                    type="search"
+                    placeholder="搜索已发掘卡名或编号…"
+                    onChange={(e) => setQ(e.target.value)}
+                  />
+                  {q && (
+                    <button
+                      type="button"
+                      className="bfs-clear-input"
+                      aria-label="清空关键词"
+                      onClick={() => setQ("")}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {!pool && (
+                <div className="bfs-group">
+                  <span className="bfs-label">收藏范围</span>
+                  <div className="bfs-chip-row">
+                    {[
+                      ["all", "全部卡位"],
+                      ["owned", "已发掘"],
+                      ["alt", "仅异画"],
+                    ].map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={"rank-chip" + (scope === id ? " active" : "")}
+                        onClick={() => {
+                          playClick();
+                          setScope(id);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {!pool && scope !== "alt" && (
+                <div className="bfs-group">
+                  <span className="bfs-label">同卡双版展示</span>
+                  <div className="bfs-chip-row">
+                    <button
+                      type="button"
+                      className={"rank-chip" + (!mergeRarest ? " active" : "")}
+                      onClick={() => {
+                        playClick();
+                        setMergeRarest(false);
+                      }}
+                    >
+                      双版并展
+                    </button>
+                    <button
+                      type="button"
+                      className={"rank-chip" + (mergeRarest ? " active" : "")}
+                      onClick={() => {
+                        playClick();
+                        setMergeRarest(true);
+                      }}
+                    >
+                      <Sparkles size={12} /> 合并最稀有
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="bfs-group">
+                <span className="bfs-label">稀有度等级</span>
+                <div className="bfs-chip-row">
+                  {RANK_FILTERS.map((rf) => (
+                    <button
+                      key={rf.id}
+                      type="button"
+                      className={
+                        "rank-chip chip-" + rf.id + (rankFilter === rf.id ? " active" : "")
+                      }
+                      onClick={() => {
+                        playClick();
+                        setRankFilter(rf.id);
+                      }}
+                    >
+                      {rf.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {!pool && (
+                <div className="bfs-group">
+                  <span className="bfs-label">浏览视图</span>
+                  <div className="bfs-chip-row">
+                    <button
+                      type="button"
+                      className={"rank-chip" + (viewMode === "book" ? " active" : "")}
+                      onClick={() => {
+                        playClick();
+                        setViewMode("book");
+                      }}
+                    >
+                      <BookOpen size={13} /> 实体书
+                    </button>
+                    <button
+                      type="button"
+                      className={"rank-chip" + (viewMode === "gallery" ? " active" : "")}
+                      onClick={() => {
+                        playClick();
+                        setViewMode("gallery");
+                      }}
+                    >
+                      <Grid3X3 size={13} /> 平铺总览
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="bfs-actions">
+                <button
+                  type="button"
+                  className="secondary bfs-reset"
+                  disabled={activeFilterCount === 0}
+                  onClick={resetAllFilters}
+                >
+                  <RotateCcw size={14} />
+                  <span>重置条件</span>
+                </button>
+                <button
+                  type="button"
+                  className="gold-btn bfs-apply"
+                  onClick={() => {
+                    playClick();
+                    setFilterModalOpen(false);
+                  }}
+                >
+                  <span>查看 {entries.length} 个卡位</span>
+                </button>
+              </div>
+            </div>
+          </Dialog>
+        )}
 
         {/* Locked Slot Feedback Toast */}
         {lockedToast && (
@@ -952,6 +1208,8 @@ export function Catalog({
                       className="book-corner-curl curl-left"
                       aria-label="翻回上一页"
                       title="翻回上一页 (←)"
+                      onPointerEnter={() => warmSpread(safeSpread - 1, "high")}
+                      onFocus={() => warmSpread(safeSpread - 1, "high")}
                       onClick={() => turnSpread(safeSpread - 1)}
                     >
                       <ChevronLeft size={14} />
@@ -990,6 +1248,8 @@ export function Catalog({
                       className="book-corner-curl curl-right"
                       aria-label="翻至下一页"
                       title="翻至下一页 (→)"
+                      onPointerEnter={() => warmSpread(safeSpread + 1, "high")}
+                      onFocus={() => warmSpread(safeSpread + 1, "high")}
                       onClick={() => turnSpread(safeSpread + 1)}
                     >
                       <ChevronRight size={14} />
@@ -1050,6 +1310,8 @@ export function Catalog({
                 type="button"
                 className="pager-btn"
                 disabled={safeSpread === 0 || Boolean(flipState)}
+                onPointerEnter={() => warmSpread(safeSpread - 1, "high")}
+                onFocus={() => warmSpread(safeSpread - 1, "high")}
                 onClick={() => turnSpread(safeSpread - 1)}
               >
                 <ChevronLeft size={16} />
@@ -1067,6 +1329,8 @@ export function Catalog({
                 type="button"
                 className="pager-btn"
                 disabled={safeSpread >= totalSpreads - 1 || Boolean(flipState)}
+                onPointerEnter={() => warmSpread(safeSpread + 1, "high")}
+                onFocus={() => warmSpread(safeSpread + 1, "high")}
                 onClick={() => turnSpread(safeSpread + 1)}
               >
                 <span>下一页</span>

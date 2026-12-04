@@ -639,6 +639,7 @@ function Game() {
         }
     : null;
 
+  const isLocalMode = getGameMode() === "local";
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
     if (session?.user?.isAdmin) {
@@ -751,22 +752,24 @@ function Game() {
                 <img className="island-ui-icon" src="/art/icons/settings.webp" alt="" width="22" height="22" />
               </button>
 
-              <button
-                type="button"
-                className={"access" + (session?.user?.isAdmin ? " is-admin" : "")}
-                disabled={!session || Boolean(busy)}
-                onClick={() => {
-                  playClick();
-                  setModal({ type: "auth" });
-                }}
-              >
-                {session?.user?.isAdmin ? <Crown size={15} /> : <UserRound size={15} />}
-                <span>
-                  {session?.user?.kind === "account"
-                    ? session.user.username
-                    : "游客登录"}
-                </span>
-              </button>
+              {!isLocalMode && (
+                <button
+                  type="button"
+                  className={"access" + (session?.user?.isAdmin ? " is-admin" : "")}
+                  disabled={!session || Boolean(busy)}
+                  onClick={() => {
+                    playClick();
+                    setModal({ type: "auth" });
+                  }}
+                >
+                  {session?.user?.isAdmin ? <Crown size={15} /> : <UserRound size={15} />}
+                  <span>
+                    {session?.user?.kind === "account"
+                      ? session.user.username
+                      : "游客登录"}
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -982,19 +985,6 @@ function Game() {
             />
           )}
         </main>
-
-        <footer className="site-footer">
-          <span>
-            <img className="island-ui-icon" src="/art/icons/compass.webp" alt="" width="18" height="18" /> GREED ISLAND · MASADORA
-          </span>
-          <small>
-            猎人 × 猎人 · 同人集卡游戏 ·{" "}
-            <a href="#admin/debug" onClick={() => playClick()}>边框调试</a> ·{" "}
-            <a href="#admin" onClick={() => playClick()}>
-              管理看板
-            </a>
-          </small>
-        </footer>
 
         {/* Full-Screen Booster Opening Stage */}
         {opening && (
