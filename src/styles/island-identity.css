@@ -48,12 +48,13 @@
   .topbar nav .nav-badge { padding: 2px 3px; }
 }
 @media (max-width: 460px) {
-  .topbar .topbar-in { grid-template-columns: auto minmax(0,1fr); column-gap: 6px; padding-inline: 10px; }
+  .topbar .topbar-in { grid-template-columns: auto minmax(0,1fr); column-gap: 5px; padding-inline: 8px; }
   .topbar .wordmark { flex-shrink: 0; }
-  .topbar .island-wordmark { width: 104px; min-width: 104px; }
-  .topbar .user-actions { justify-content: flex-end; gap: 5px; }
-  .topbar .balance { padding-inline: 7px; }
-  .topbar .access { max-width: 96px; gap: 4px; padding-inline: 8px; }
+  .topbar .island-wordmark { width: 92px; min-width: 92px; }
+  .topbar .user-actions { justify-content: flex-end; gap: 4px; }
+  .topbar .balance { gap: 4px; padding-inline: 6px; font-size: 12.5px; }
+  .topbar .hud-icon-btn { width: 32px; height: 32px; }
+  .topbar .access { max-width: 88px; gap: 3px; padding-inline: 7px; font-size: 12px; }
   .topbar .access span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (max-width: 365px) {
