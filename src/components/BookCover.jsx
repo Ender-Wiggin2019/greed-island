@@ -3,7 +3,8 @@ import { BookOpen, ChevronRight, Sparkles } from "lucide-react";
 import "../styles/book-art.css";
 
 /**
- * Tactile leather-bound Greed Island BOOK hardcover with 3D cover-swing open animation.
+ * Tactile dark-emerald leather Greed Island BOOK hardcover with embossed brass
+ * spine ribs, stitched border, compass medallion, and 3D cover-swing open animation.
  */
 export default function BookCover({
   collected = 0,
@@ -38,8 +39,37 @@ export default function BookCover({
           onClick={handleOpen}
           aria-label="打开贪婪之岛集卡书"
         >
-          <img className="book-cover-art" src="/art/book/book-cover.webp" alt="" draggable="false" />
-          <strong className="book-cover-title" lang="en">BOOK</strong>
+          {/* Left Bound Leather Spine with Gold Foil Bands */}
+          <div className="gi-book-cover-spine" aria-hidden="true">
+            <span className="spine-rib" />
+            <span className="spine-rib" />
+            <b>GREED ISLAND</b>
+            <span className="spine-rib" />
+            <span className="spine-rib" />
+          </div>
+
+          {/* Stitched Leather Inset & Brass Corner Brackets */}
+          <div className="gi-book-cover-stitch" aria-hidden="true" />
+          <span className="gi-book-corner tl" aria-hidden="true" />
+          <span className="gi-book-corner tr" aria-hidden="true" />
+          <span className="gi-book-corner bl" aria-hidden="true" />
+          <span className="gi-book-corner br" aria-hidden="true" />
+
+          {/* Gold-Foil Embossed Cover Emblem & Typography */}
+          <div className="gi-book-cover-copy">
+            <span className="gi-book-cover-kicker" lang="en">HUNTER × HUNTER</span>
+            <div className="gi-book-medallion" aria-hidden="true">
+              <img src="/art/brand/island-mark-180.png" alt="" draggable="false" />
+            </div>
+            <div className="gi-book-title-group">
+              <strong lang="en">BOOK</strong>
+              <em lang="en">GREED ISLAND · ARCHIVE</em>
+              <span className="gi-book-cover-rule" aria-hidden="true" />
+              <small>指定口袋 · 咒语 · 自由口袋</small>
+            </div>
+          </div>
+
+          {/* Brass Side Clasp */}
           <span className="gi-book-clasp" aria-hidden="true">
             <BookOpen size={15} />
           </span>

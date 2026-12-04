@@ -1,6 +1,6 @@
 /* Illustrated Masadora counter and printed wrappers. */
 .shop-hero.hero {
-  min-height: clamp(128px, 12.5vw, 166px);
+  min-height: clamp(148px, 14.5vw, 194px);
   background: #101a1d;
   border-color: #695943;
 }

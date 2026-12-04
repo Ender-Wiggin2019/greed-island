@@ -335,6 +335,34 @@
   transform: scale(0.97);
 }
 
+.balance.has-claim {
+  border-color: rgba(244, 206, 108, 0.72);
+  box-shadow: 0 0 14px rgba(244, 206, 108, 0.24);
+}
+
+.balance-claim-dot {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+  border-radius: 999px;
+  font: 800 10px/1 Georgia, serif;
+  color: #191205;
+  background: linear-gradient(135deg, #ffe28b, #d89d34);
+}
+
+@media (max-width: 720px) {
+  .hud-claim-pill {
+    display: none;
+  }
+  .balance.has-claim .balance-claim-dot {
+    display: inline-flex;
+  }
+  .balance.has-claim .balance-tick {
+    display: none;
+  }
+}
+
 /* ---------- CardDetail Embedded Toraemon Panel (022 Archive) ---------- */
 .toraemon-card-panel {
   margin: 14px 0 12px;
@@ -592,11 +620,24 @@
   .starter-wealth-card {
     flex-direction: column;
     align-items: stretch;
-    padding: 14px 16px;
-    gap: 12px;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .swc-copy h3 {
+    font-size: 15px;
+  }
+  .swc-copy p {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .swc-pills span {
+    font-size: 10.5px;
+    padding: 2px 7px;
   }
   .swc-cta {
     width: 100%;
+    padding: 10px 16px;
+    font-size: 13.5px;
     justify-content: center;
   }
 }

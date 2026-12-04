@@ -647,7 +647,7 @@ function Game() {
 
               <button
                 type="button"
-                className="balance"
+                className={"balance" + (livePocket.unlocked && livePocket.charges > 0 ? " has-claim" : "")}
                 title={
                   session
                     ? livePocket.unlocked
@@ -665,6 +665,11 @@ function Game() {
               >
                 <Coin size="md" />
                 <strong>{session ? fmt(session.coins) : "—"}</strong>
+                {session && livePocket.unlocked && livePocket.charges > 0 && (
+                  <span className="balance-claim-dot" aria-label={`待领取 ${livePocket.claimableCoins} 金币`}>
+                    +{livePocket.claimableCoins}
+                  </span>
+                )}
                 {session && (
                   <span className="balance-tick" aria-hidden="true">
                     <svg viewBox="0 0 20 20">

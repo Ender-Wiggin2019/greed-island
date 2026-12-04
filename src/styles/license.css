@@ -1,7 +1,8 @@
 /* ============================================================================
    HUNTER ASSOCIATION PLAYER PASS
-   The art is a blank generated card. Text and progress are DOM so the panel
-   remains accessible and can be re-localized before export.
+   Pixel-aligned to public/art/license/license-blank.webp (1586x992, 1.5988:1)
+   using container-query units (cqi) so typography stays locked inside every
+   chamfered cream panel across mobile, tablet, and desktop viewports.
    ============================================================================ */
 
 .hunter-license-panel {
@@ -89,13 +90,14 @@
 .hunter-license-card {
   position: relative;
   overflow: hidden;
-  aspect-ratio: 16 / 10;
-  border: 3px solid var(--license-ink);
-  border-radius: 12px;
-  background: var(--license-paper);
+  container-type: inline-size;
+  aspect-ratio: 1586 / 992;
+  border: 2px solid var(--license-ink);
+  border-radius: 14px;
+  background: var(--license-ink);
   box-shadow:
-    0 12px 18px rgba(0, 0, 0, 0.34),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.48);
+    0 12px 24px rgba(0, 0, 0, 0.42),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.32);
 }
 
 .hunter-license-art,
@@ -108,14 +110,15 @@
 .hunter-license-art {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: fill;
+  display: block;
 }
 
 .hunter-license-gloss {
   pointer-events: none;
   background:
-    linear-gradient(116deg, rgba(255, 255, 255, 0.25), transparent 20%, transparent 60%, rgba(255, 255, 255, 0.1)),
-    linear-gradient(180deg, transparent 78%, rgba(255, 255, 255, 0.08));
+    linear-gradient(116deg, rgba(255, 255, 255, 0.22), transparent 22%, transparent 62%, rgba(255, 255, 255, 0.08)),
+    linear-gradient(180deg, transparent 78%, rgba(255, 255, 255, 0.06));
   mix-blend-mode: screen;
 }
 
@@ -125,120 +128,163 @@
   pointer-events: none;
 }
 
+/* Top cream panel (x: 35.8%..96.2%, y: 19.1%..49.8%; 3 green stripes occupy top-right x: 84%..95%) */
 .hunter-license-association {
   position: absolute;
-  left: 37%;
-  top: 20%;
-  width: 58%;
+  left: 39.5%;
+  top: 21.2%;
+  width: 43%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  color: #514963;
-  font: 700 clamp(8px, 1.2vw, 13px)/1 Georgia, serif;
-  letter-spacing: 0.16em;
+  gap: 1.4cqi;
+  color: #524b66;
+  font: 700 1.25cqi/1 Georgia, serif;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
 }
 
 .hunter-license-association span:last-child {
-  color: #667f7c;
-  letter-spacing: 0.12em;
+  color: #577874;
+  letter-spacing: 0.08em;
 }
 
 .hunter-license-name {
   position: absolute;
-  left: 40%;
-  top: 28%;
-  width: 50%;
+  left: 39.5%;
+  top: 30%;
+  width: 53%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 800 clamp(15px, 3.6vw, 34px)/1.1 Georgia, serif;
-  letter-spacing: 0.05em;
+  font: 800 3.7cqi/1.15 Georgia, "PingFang SC", serif;
+  letter-spacing: 0.04em;
   color: #24223d;
 }
 
 .hunter-license-name.is-long {
-  font-size: clamp(11px, 2.7vw, 26px);
+  font-size: 2.7cqi;
   letter-spacing: 0.02em;
 }
 
 .hunter-license-name.is-very-long {
-  width: 55%;
+  width: 54%;
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: clamp(9px, 2.15vw, 21px);
-  line-height: 1.05;
+  font-size: 2.05cqi;
+  line-height: 1.08;
   letter-spacing: 0;
+}
+
+.hunter-license-disclaimer {
+  position: absolute;
+  left: 39.5%;
+  top: 44%;
+  font: 700 0.92cqi/1 Georgia, serif;
+  letter-spacing: 0.08em;
+  color: #777289;
+  white-space: nowrap;
 }
 
 .hunter-license-number {
   position: absolute;
-  right: 8%;
-  top: 43%;
-  font: 700 clamp(8px, 1.25vw, 14px)/1 "SFMono-Regular", Consolas, monospace;
-  letter-spacing: 0.12em;
-  color: #444158;
+  right: 5.5%;
+  top: 43.6%;
+  font: 700 1.45cqi/1 "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.1em;
+  color: #3d3a54;
+  white-space: nowrap;
 }
 
+/* Shared field cell styling locked cleanly inside cream pill interiors */
 .hunter-license-rank,
 .hunter-license-progress,
-.hunter-license-alt {
+.hunter-license-alt,
+.hunter-license-cards,
+.hunter-license-badges {
   position: absolute;
-  display: grid;
-  gap: 3px;
-  align-content: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.45cqi;
   min-width: 0;
-  color: #302c49;
+  color: #2a2644;
+  box-sizing: border-box;
 }
 
+/* Row 1: Yellow-tabbed cream pills (y: 54.64%..63.00%) */
 .hunter-license-rank {
-  left: 39%;
-  top: 52%;
-  width: 24%;
+  left: 42.2%;
+  top: 54.9%;
+  width: 21.4%;
+  height: 7.9%;
 }
 
 .hunter-license-progress {
-  left: 66%;
-  top: 52%;
-  width: 26%;
+  left: 73.7%;
+  top: 54.9%;
+  width: 21.4%;
+  height: 7.9%;
 }
 
+/* Row 2: Three green-tabbed cream pills (y: 67.84%..74.50%) */
 .hunter-license-alt {
-  left: 33%;
-  top: 68%;
-  width: 20%;
+  left: 39.2%;
+  top: 67.9%;
+  width: 12.2%;
+  height: 6.4%;
+}
+
+.hunter-license-cards {
+  left: 61.3%;
+  top: 67.9%;
+  width: 12.2%;
+  height: 6.4%;
+}
+
+.hunter-license-badges {
+  left: 83.4%;
+  top: 67.9%;
+  width: 12.2%;
+  height: 6.4%;
 }
 
 .hunter-license-field-label {
-  font: 700 clamp(6px, 0.85vw, 10px)/1 Georgia, serif;
-  letter-spacing: 0.12em;
-  color: #596577;
+  font: 700 0.88cqi/1 Georgia, serif;
+  letter-spacing: 0.09em;
+  color: #646f80;
   text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hunter-license-field-value {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 800 clamp(9px, 1.55vw, 16px)/1.05 "SFMono-Regular", Consolas, monospace;
-  letter-spacing: 0.04em;
+  font: 800 1.68cqi/1.05 "SFMono-Regular", Consolas, "PingFang SC", sans-serif;
+  letter-spacing: 0.03em;
+  color: #24223d;
+}
+
+.hunter-license-alt .hunter-license-field-label,
+.hunter-license-cards .hunter-license-field-label,
+.hunter-license-badges .hunter-license-field-label {
+  font-size: 0.78cqi;
+}
+
+.hunter-license-alt .hunter-license-field-value,
+.hunter-license-cards .hunter-license-field-value,
+.hunter-license-badges .hunter-license-field-value {
+  font-size: 1.48cqi;
 }
 
 .hunter-license-alt .hunter-license-field-value {
   color: var(--license-red);
 }
 
-.hunter-license-disclaimer {
-  position: absolute;
-  right: 5%;
-  bottom: 10%;
-  max-width: 26%;
-  font: 600 clamp(6px, 0.7vw, 9px)/1.2 Georgia, serif;
-  letter-spacing: 0.04em;
-  color: rgba(247, 242, 220, 0.85);
-  text-align: right;
-}
-
+/* Lower Ledger Panel */
 .hunter-license-ledger {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -254,6 +300,9 @@
 }
 
 .hunter-license-ledger-section h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 10px;
   color: #f2e8c9;
   font: 700 15px/1.2 var(--serif, Georgia, serif);
@@ -341,38 +390,12 @@
   }
 }
 
-@media (max-width: 440px) {
+@media (max-width: 480px) {
   .hunter-license-card-wrap {
     padding: 7px;
   }
 
-  .hunter-license-association {
-    left: 36%;
-    width: 59%;
-    font-size: 7px;
-  }
-
-  .hunter-license-name {
-    left: 39%;
-    top: 28%;
-    width: 52%;
-    font-size: 17px;
-  }
-
-  .hunter-license-number {
-    right: 7%;
-    font-size: 8px;
-  }
-
-  .hunter-license-field-label {
-    font-size: 6px;
-  }
-
-  .hunter-license-field-value {
-    font-size: 9px;
-  }
-
-  .hunter-license-disclaimer {
-    font-size: 5px;
+  .hunter-license-card {
+    border-radius: 10px;
   }
 }

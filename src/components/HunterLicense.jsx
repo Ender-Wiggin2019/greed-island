@@ -157,49 +157,94 @@ export async function renderHunterLicensePng({
   const height = cardHeight;
   ctx.drawImage(image, 0, 0, width, cardHeight);
 
-  drawExportText(ctx, "HUNTER ASSOCIATION", width * 0.38, height * 0.21, {
-    size: width * 0.014,
-    color: "#514963",
+  const totalDrawn = Number(stats?.cardsDrawn ?? 0);
+  const earnedBadges = Array.isArray(achievements) ? achievements.length : 0;
+
+  drawExportText(ctx, "HUNTER ASSOCIATION", width * 0.395, height * 0.222, {
+    size: width * 0.0125,
+    color: "#524b66",
     family: "Georgia, serif",
   });
-  drawExportText(ctx, "GREED ISLAND ARCHIVE", width * 0.93, height * 0.21, {
+  drawExportText(ctx, "GREED ISLAND", width * 0.822, height * 0.222, {
     size: width * 0.012,
-    color: "#667f7c",
+    color: "#577874",
     align: "right",
     family: "Georgia, serif",
   });
-  drawFittedExportText(ctx, playerName, width * 0.4, height * 0.34, width * 0.5, {
+  drawFittedExportText(ctx, playerName, width * 0.395, height * 0.34, width * 0.52, {
     size: width * 0.036,
-    minSize: width * 0.014,
+    minSize: width * 0.015,
     weight: 800,
     family: "Georgia, serif",
   });
-  drawExportText(ctx, licenseNumber, width * 0.92, height * 0.46, {
-    size: width * 0.015,
-    color: "#444158",
+  drawExportText(ctx, "PERSONAL · NON-TRANSFERABLE", width * 0.395, height * 0.452, {
+    size: width * 0.0092,
+    color: "#777289",
+    family: "Georgia, serif",
+  });
+  drawExportText(ctx, licenseNumber, width * 0.945, height * 0.45, {
+    size: width * 0.0145,
+    color: "#3d3a54",
     align: "right",
     family: "monospace",
   });
-  drawExportText(ctx, hunterRank, width * 0.4, height * 0.58, {
-    size: width * 0.018,
+
+  // Row 1 yellow-tabbed cream pills (y: 54.64%..63.00%)
+  drawExportText(ctx, "HUNTER RANK", width * 0.422, height * 0.568, {
+    size: width * 0.0088,
+    color: "#646f80",
+    family: "Georgia, serif",
+  });
+  drawFittedExportText(ctx, hunterRank, width * 0.422, height * 0.602, width * 0.21, {
+    size: width * 0.017,
+    minSize: width * 0.011,
     weight: 800,
   });
-  drawExportText(ctx, progressText(collection), width * 0.68, height * 0.58, {
-    size: width * 0.019,
+
+  drawExportText(ctx, "BOOK COMPLETION", width * 0.737, height * 0.568, {
+    size: width * 0.0088,
+    color: "#646f80",
+    family: "Georgia, serif",
+  });
+  drawExportText(ctx, progressText(collection), width * 0.737, height * 0.602, {
+    size: width * 0.017,
     weight: 800,
     family: "monospace",
   });
-  drawExportText(ctx, progressText(alt), width * 0.35, height * 0.73, {
-    size: width * 0.018,
+
+  // Row 2 green-tabbed cream pills (y: 67.84%..74.50%)
+  drawExportText(ctx, "FULL ART", width * 0.392, height * 0.696, {
+    size: width * 0.0078,
+    color: "#646f80",
+    family: "Georgia, serif",
+  });
+  drawExportText(ctx, progressText(alt), width * 0.392, height * 0.724, {
+    size: width * 0.015,
     weight: 800,
     color: "#df3f5b",
     family: "monospace",
   });
-  drawExportText(ctx, "PERSONAL · NON-TRANSFERABLE", width * 0.94, height * 0.88, {
-    size: width * 0.009,
-    color: "#f7f2dc",
-    align: "right",
+
+  drawExportText(ctx, "CARDS", width * 0.613, height * 0.696, {
+    size: width * 0.0078,
+    color: "#646f80",
     family: "Georgia, serif",
+  });
+  drawExportText(ctx, numberText(totalDrawn), width * 0.613, height * 0.724, {
+    size: width * 0.015,
+    weight: 800,
+    family: "monospace",
+  });
+
+  drawExportText(ctx, "BADGES", width * 0.834, height * 0.696, {
+    size: width * 0.0078,
+    color: "#646f80",
+    family: "Georgia, serif",
+  });
+  drawExportText(ctx, `${earnedBadges} / 6`, width * 0.834, height * 0.724, {
+    size: width * 0.015,
+    weight: 800,
+    family: "monospace",
   });
 
   // A detachable lower ledger keeps the exported PNG self-contained: the
@@ -360,9 +405,10 @@ export default function HunterLicense({
           <div className="hunter-license-overlay">
             <div className="hunter-license-association">
               <span>HUNTER ASSOCIATION</span>
-              <span>GREED ISLAND ARCHIVE</span>
+              <span>GREED ISLAND</span>
             </div>
             <strong className={`hunter-license-name ${playerNameClass}`.trim()}>{playerName}</strong>
+            <span className="hunter-license-disclaimer">PERSONAL · NON-TRANSFERABLE</span>
             <span className="hunter-license-number">{displayNumber}</span>
             <div className="hunter-license-rank">
               <span className="hunter-license-field-label">Hunter Rank</span>
@@ -380,7 +426,18 @@ export default function HunterLicense({
                 {progressText(altProgress)}
               </strong>
             </div>
-            <span className="hunter-license-disclaimer">PERSONAL · NON-TRANSFERABLE</span>
+            <div className="hunter-license-cards">
+              <span className="hunter-license-field-label">Cards</span>
+              <strong className="hunter-license-field-value">
+                {numberText(stats?.cardsDrawn ?? collectionProgress.current)}
+              </strong>
+            </div>
+            <div className="hunter-license-badges">
+              <span className="hunter-license-field-label">Badges</span>
+              <strong className="hunter-license-field-value">
+                {`${Array.isArray(achievements) ? achievements.length : 0} / 6`}
+              </strong>
+            </div>
           </div>
           <div className="hunter-license-gloss" aria-hidden="true" />
         </div>

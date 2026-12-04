@@ -1,19 +1,29 @@
-.gi-tome-assembly .gi-book-cover { border-color: #75689b; }
-.gi-book-cover .book-cover-art {
-  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+/* Cohesive Midnight Masadora leather & burnished brass styling for Greed Island BOOK. */
+.gi-tome-assembly .gi-book-cover {
+  border-color: #9e8149;
 }
-.gi-book-cover .book-cover-title {
-  position: absolute; left: 0; right: 0; bottom: 2.5%; text-align: center;
-  color: #fff2ba; font: bold clamp(13px, 1.5vw, 22px)/1 Georgia, serif; letter-spacing: .23em;
+
+.gi-book-medallion img {
+  object-fit: contain;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.55));
 }
+
 .physical-book-cover .book-page-surface {
-  background-color: #d7ecda;
-  background-image: url("/art/book/book-spread.webp");
-  background-size: 200% 100%; background-repeat: no-repeat;
+  background-color: #0e1913;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(222, 192, 122, 0.06), transparent 58%),
+    linear-gradient(180deg, #13221a 0%, #0d1812 52%, #0a120e 100%);
 }
-.physical-book-cover .book-page-surface.side-left { background-position: left center; }
-.physical-book-cover .book-page-surface.side-right { background-position: right center; }
-.physical-book-cover .book-page-running-head,
-.physical-book-cover .book-page-running-head b,
-.physical-book-cover .book-page-running-foot { color: #123c3c; }
-.physical-book-cover .book-page-running-head { border-color: #406b60; }
+
+.physical-book-cover .book-page-running-head {
+  color: rgba(226, 200, 144, 0.86);
+  border-color: rgba(218, 192, 138, 0.24);
+}
+
+.physical-book-cover .book-page-running-head b {
+  color: #f3d792;
+}
+
+.physical-book-cover .book-page-running-foot {
+  color: rgba(196, 206, 190, 0.6);
+}
