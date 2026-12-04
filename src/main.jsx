@@ -687,7 +687,7 @@ function Game() {
                   type="button"
                   className="hud-claim-pill"
                   disabled={claimingPocket}
-                  title={`虎艾蒙腹袋已存 ${livePocket.charges}/${livePocket.maxCharges} 次，点击一键领取`}
+                  title={`脱啦A梦腹袋已存 ${livePocket.charges}/${livePocket.maxCharges} 次，点击一键领取`}
                   onClick={async () => {
                     const res = await claimPocket();
                     if (res?.claimed) playCoinClaim();
@@ -707,8 +707,8 @@ function Game() {
                   session
                     ? livePocket.unlocked
                       ? livePocket.isFull
-                        ? `金币余额 · 虎艾蒙腹袋已满（+${livePocket.claimableCoins} 待领取）`
-                        : `金币余额 · 虎艾蒙腹袋 ${livePocket.charges}/${livePocket.maxCharges}（下次 +${livePocket.coinsPerCharge}：${formatPocketTime(livePocket.nextInMs)}）`
+                        ? `金币余额 · 脱啦A梦腹袋已满（+${livePocket.claimableCoins} 待领取）`
+                        : `金币余额 · 脱啦A梦腹袋 ${livePocket.charges}/${livePocket.maxCharges}（下次 +${livePocket.coinsPerCharge}：${formatPocketTime(livePocket.nextInMs)}）`
                       : "金币钱包 · 拆开登岛首包开启冒险"
                     : "金币收入"
                 }
@@ -938,7 +938,7 @@ function Game() {
                         </small>
                       </div>
                       {o.pack.id === "starter" && o.welcomeReward > 0 && (
-                        <p className="ledger-welcome">A-22 初遇 · 虎艾蒙赠送 {o.welcomeReward} 金币</p>
+                        <p className="ledger-welcome">A-22 初遇 · 脱啦A梦赠送 {o.welcomeReward} 金币</p>
                       )}
                       <div className="history-cards">
                         {o.cards.map((c, k) => {
@@ -1064,7 +1064,7 @@ function Game() {
                   <p>
                     {livePocket?.unlocked ? (
                       <>
-                        拆开免费登岛首包揭晓虎艾蒙后，它会为你撒出 <b>100 金币</b>飞入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包，通常版与全幅异画共用同一个腹袋。
+                        拆开免费登岛首包揭晓脱啦A梦后，它会为你撒出 <b>100 金币</b>飞入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包，通常版与全幅异画共用同一个腹袋。
                       </>
                     ) : (
                       <>

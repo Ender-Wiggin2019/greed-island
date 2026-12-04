@@ -1248,12 +1248,12 @@ export default function Opening({
               <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
                 <Sparkles size={13} />
                 {resolvedCards[0]?.isAlt
-                  ? "✦ 欧气降临 · 邂逅全幅异画「虎艾蒙」！已收入集卡书"
-                  : "✦ 登岛初遇伙伴 · 「虎艾蒙」已收入集卡书"}
+                  ? "✦ 欧气降临 · 邂逅全幅异画「脱啦A梦」！已收入集卡书"
+                  : "✦ 登岛初遇伙伴 · 「脱啦A梦」已收入集卡书"}
               </span>
-              <h3>{welcomeReward > 0 ? `虎艾蒙送来了 ${welcomeReward} 金币` : "虎艾蒙的四次元腹袋已开启"}</h3>
+              <h3>{welcomeReward > 0 ? `脱啦A梦送来了 ${welcomeReward} 金币` : "脱啦A梦的四次元腹袋已开启"}</h3>
               <p>
-                每过 <b>5 分钟</b>，腹袋会攒下 <b>10 金币</b>，最多存 30 金币。到商店找虎艾蒙领取，就能用来买卡包。
+                每过 <b>5 分钟</b>，腹袋会攒下 <b>10 金币</b>，最多存 30 金币。到商店找脱啦A梦领取，就能用来买卡包。
               </p>
             </div>
             <div className="swc-actions">
@@ -1284,7 +1284,7 @@ export default function Opening({
                   onClose?.();
                 }}
               >
-                <span>收下虎艾蒙 · 开始开包</span>
+                <span>收下脱啦A梦 · 开始开包</span>
               </button>
             </div>
           </div>

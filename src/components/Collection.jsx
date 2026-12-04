@@ -168,7 +168,7 @@ export function CardDetail({
             <p className="spell-future-note">
               {spellNotice
                 ? `✦ 咒语发动系统正在构筑中：未来将支持对好友或集卡书发动「${card.name}」的专属念能力效果，敬请期待！`
-                : "咒语卡未来将实装「发动 / 使用」功能（追踪、同行、窥视、防御等互动玩法），敬请期待。"}
+                : "咒语卡未来将实装「发动 / 使用」功能（追踪、同行、偷窥、防御等互动玩法），敬请期待。"}
             </p>
           </div>
         )}
@@ -388,7 +388,7 @@ function PageGrid({
                 <span className="pocket-num">№ {entry.card.number}</span>
                 <span className="pocket-badges">
                   {String(entry.card.id) === STARTER_CARD_ID && pocket?.unlocked && pocket.charges > 0 && (
-                    <em className="pb-pocket-ready" title="虎艾蒙腹袋有待领取金币，点击拜访领取">
+                    <em className="pb-pocket-ready" title="脱啦A梦腹袋有待领取金币，点击拜访领取">
                       +{pocket.claimableCoins}
                     </em>
                   )}

@@ -80,7 +80,7 @@
   {
     "id": "006",
     "number": "006",
-    "name": "酿酒之泉",
+    "name": "产酒之泉",
     "en": "Liquor Spring",
     "type": "slot",
     "rank": "A",
@@ -93,7 +93,7 @@
   {
     "id": "007",
     "number": "007",
-    "name": "身重之石",
+    "name": "怀胎石",
     "en": "Pregnancy Stones",
     "type": "slot",
     "rank": "S",
@@ -132,7 +132,7 @@
   {
     "id": "010",
     "number": "010",
-    "name": "黄金导游手册",
+    "name": "黄金旅游书",
     "en": "Golden Guidebook",
     "type": "slot",
     "rank": "A",
@@ -171,12 +171,12 @@
   {
     "id": "013",
     "number": "013",
-    "name": "幸运存折",
+    "name": "幸福存折",
     "en": "Luck Bankbook",
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "把平日的小幸运存起来，日后可以将积存的运气折现提取。",
+    "description": "把平日未使用的小小幸福存入存折，日后可将积存的幸福折现提取。",
     "source": "https://hunterxhunter.fandom.com/wiki/Luck_Bankbook_(G.I_card)",
     "referenceImage": "references/cards/013.webp",
     "artBrief": "small turquoise bankbook with winged heart emblem resting diagonally on a mustard tabletop"
@@ -184,7 +184,7 @@
   {
     "id": "014",
     "number": "014",
-    "name": "缘切剪",
+    "name": "断缘之剪",
     "en": "Connection Severing Scissors",
     "type": "slot",
     "rank": "B",
@@ -197,12 +197,12 @@
   {
     "id": "015",
     "number": "015",
-    "name": "任性魔人",
+    "name": "任性魔神",
     "en": "Fickle Genie",
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "列出一千个不同的愿望，魔人自行挑出三个实现。只改金额的同一个愿望不能重复计算。",
+    "description": "列出一千个不同的愿望，魔神自行挑出三个实现。只改金额的同一个愿望不能重复计算。",
     "source": "https://hunterxhunter.fandom.com/wiki/Fickle_Genie_(G.I_card)",
     "referenceImage": "references/cards/015.webp",
     "artBrief": "bearded genie reclining beside ornate golden vessel and a scatter of wish slips"
@@ -288,7 +288,7 @@
   {
     "id": "022",
     "number": "022",
-    "name": "虎艾蒙",
+    "name": "脱啦A梦",
     "en": "Toraemon",
     "type": "slot",
     "rank": "A",
@@ -301,7 +301,7 @@
   {
     "id": "023",
     "number": "023",
-    "name": "千篇故事书",
+    "name": "即兴书",
     "en": "Tome of a Thousand Tales",
     "type": "slot",
     "rank": "B",
@@ -314,7 +314,7 @@
   {
     "id": "024",
     "number": "024",
-    "name": "假设电视",
+    "name": "如果电视",
     "en": "Hypothetical T.V.",
     "type": "slot",
     "rank": "A",
@@ -340,12 +340,12 @@
   {
     "id": "026",
     "number": "026",
-    "name": "七人工作小矮人",
+    "name": "7个工作小人",
     "en": "Night Shift Dwarves",
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "七名小矮人只在主人入睡时替其工作，无法完成超出主人能力的要求。",
+    "description": "七个小人只在主人入睡时代为工作，无法完成超出主人能力的要求。",
     "source": "https://hunterxhunter.fandom.com/wiki/Night_Shift_Dwarves_(G.I_card)",
     "referenceImage": "references/cards/026.webp",
     "artBrief": "seven tiny dwarves working a night shift while an owner sleeps"
@@ -353,7 +353,7 @@
   {
     "id": "027",
     "number": "027",
-    "name": "VIP通行券",
+    "name": "变脸通行回数券",
     "en": "Book of V.I.P. Passes",
     "type": "slot",
     "rank": "B",
@@ -366,7 +366,7 @@
   {
     "id": "028",
     "number": "028",
-    "name": "任性遥控器",
+    "name": "见异思迁遥控器",
     "en": "Capricious Remote",
     "type": "slot",
     "rank": "B",
@@ -392,7 +392,7 @@
   {
     "id": "030",
     "number": "030",
-    "name": "关系垫",
+    "name": "连接软垫",
     "en": "Favor Cushion",
     "type": "slot",
     "rank": "B",
@@ -444,7 +444,7 @@
   {
     "id": "034",
     "number": "034",
-    "name": "万能问卷",
+    "name": "什么都行问卷",
     "en": "Universal Survey",
     "type": "slot",
     "rank": "B",
@@ -470,7 +470,7 @@
   {
     "id": "036",
     "number": "036",
-    "name": "回收室",
+    "name": "资源回收房",
     "en": "Recycling Room",
     "type": "slot",
     "rank": "S",
@@ -483,7 +483,7 @@
   {
     "id": "037",
     "number": "037",
-    "name": "一流运动员的蛋",
+    "name": "超一流运动员的蛋",
     "en": "Fledgling Athlete",
     "type": "slot",
     "rank": "B",
@@ -496,7 +496,7 @@
   {
     "id": "038",
     "number": "038",
-    "name": "一流艺术家的蛋",
+    "name": "超一流艺术家的蛋",
     "en": "Fledgling Artist",
     "type": "slot",
     "rank": "B",
@@ -509,7 +509,7 @@
   {
     "id": "039",
     "number": "039",
-    "name": "大人物政治家的蛋",
+    "name": "大政治家的蛋",
     "en": "Fledgling Politician",
     "type": "slot",
     "rank": "B",
@@ -522,7 +522,7 @@
   {
     "id": "040",
     "number": "040",
-    "name": "一流音乐家的蛋",
+    "name": "超一流音乐家的蛋",
     "en": "Fledgling Musician",
     "type": "slot",
     "rank": "B",
@@ -535,7 +535,7 @@
   {
     "id": "041",
     "number": "041",
-    "name": "一流飞行员的蛋",
+    "name": "超一流飞行员的蛋",
     "en": "Fledgling Pilot",
     "type": "slot",
     "rank": "B",
@@ -548,7 +548,7 @@
   {
     "id": "042",
     "number": "042",
-    "name": "一流小说家的蛋",
+    "name": "超一流作家的蛋",
     "en": "Fledgling Novelist",
     "type": "slot",
     "rank": "B",
@@ -587,7 +587,7 @@
   {
     "id": "045",
     "number": "045",
-    "name": "大老板的蛋",
+    "name": "大社长的蛋",
     "en": "Fledgling CEO",
     "type": "slot",
     "rank": "B",
@@ -626,7 +626,7 @@
   {
     "id": "048",
     "number": "048",
-    "name": "发香少女",
+    "name": "香气少女",
     "en": "Aromatherapy Girl",
     "type": "slot",
     "rank": "A",
@@ -639,7 +639,7 @@
   {
     "id": "049",
     "number": "049",
-    "name": "手掌人鱼",
+    "name": "掌上人鱼",
     "en": "Miniature Mermaid",
     "type": "slot",
     "rank": "A",
@@ -652,7 +652,7 @@
   {
     "id": "050",
     "number": "050",
-    "name": "手掌恐龙",
+    "name": "掌上恐龙",
     "en": "Miniature Dino",
     "type": "slot",
     "rank": "A",
@@ -665,7 +665,7 @@
   {
     "id": "051",
     "number": "051",
-    "name": "手掌龙",
+    "name": "掌上飞龙",
     "en": "Miniature Dragon",
     "type": "slot",
     "rank": "S",
@@ -691,7 +691,7 @@
   {
     "id": "053",
     "number": "053",
-    "name": "王者白甲虫",
+    "name": "国王白大甲虫",
     "en": "King White Stag Beetle",
     "type": "slot",
     "rank": "A",
@@ -704,7 +704,7 @@
   {
     "id": "054",
     "number": "054",
-    "name": "千年蝴蝶",
+    "name": "千年凤蝶",
     "en": "Millennium Butterfly",
     "type": "slot",
     "rank": "A",
@@ -717,7 +717,7 @@
   {
     "id": "055",
     "number": "055",
-    "name": "报仇商店",
+    "name": "报复商店",
     "en": "Revenge Shop",
     "type": "slot",
     "rank": "A",
@@ -730,7 +730,7 @@
   {
     "id": "056",
     "number": "056",
-    "name": "回忆写真馆",
+    "name": "回忆照相馆",
     "en": "Perfect Memory Studio",
     "type": "slot",
     "rank": "B",
@@ -743,7 +743,7 @@
   {
     "id": "057",
     "number": "057",
-    "name": "隐居屋房地产",
+    "name": "藏身处不动产",
     "en": "Hideout Realtor",
     "type": "slot",
     "rank": "A",
@@ -756,7 +756,7 @@
   {
     "id": "058",
     "number": "058",
-    "name": "秘密录像出租店",
+    "name": "秘密录像带出租店",
     "en": "Secrets Video Rental",
     "type": "slot",
     "rank": "A",
@@ -769,7 +769,7 @@
   {
     "id": "059",
     "number": "059",
-    "name": "即席外语学校",
+    "name": "速成外语学校",
     "en": "Instant Foreign Language School",
     "type": "slot",
     "rank": "A",
@@ -782,7 +782,7 @@
   {
     "id": "060",
     "number": "060",
-    "name": "失物宅配便",
+    "name": "失物宅急便",
     "en": "Long Lost Delivery",
     "type": "slot",
     "rank": "B",
@@ -795,7 +795,7 @@
   {
     "id": "061",
     "number": "061",
-    "name": "硬币体检",
+    "name": "投币式体检",
     "en": "Vending Check-Up",
     "type": "slot",
     "rank": "A",
@@ -834,7 +834,7 @@
   {
     "id": "064",
     "number": "064",
-    "name": "魔女媚药",
+    "name": "魔女的媚药",
     "en": "Witch's Love Potion",
     "type": "slot",
     "rank": "B",
@@ -847,7 +847,7 @@
   {
     "id": "065",
     "number": "065",
-    "name": "魔女返老还童药",
+    "name": "魔女的回春药",
     "en": "Witch's Rejuvenation Potion",
     "type": "slot",
     "rank": "S",
@@ -860,7 +860,7 @@
   {
     "id": "066",
     "number": "066",
-    "name": "魔女减肥药",
+    "name": "魔女的瘦身药",
     "en": "Witch's Diet Pills",
     "type": "slot",
     "rank": "B",
@@ -873,7 +873,7 @@
   {
     "id": "067",
     "number": "067",
-    "name": "长老增高药",
+    "name": "长老的增高药",
     "en": "Doyen's Growth Pills",
     "type": "slot",
     "rank": "B",
@@ -886,7 +886,7 @@
   {
     "id": "068",
     "number": "068",
-    "name": "长老壮阳药",
+    "name": "长老的精力增强药",
     "en": "Doyen's Virility Pills",
     "type": "slot",
     "rank": "A",
@@ -899,7 +899,7 @@
   {
     "id": "069",
     "number": "069",
-    "name": "长老生发药",
+    "name": "长老的生发药",
     "en": "Doyen's Hair Restorer",
     "type": "slot",
     "rank": "B",
@@ -912,7 +912,7 @@
   {
     "id": "070",
     "number": "070",
-    "name": "疯狂博士肌肉增强剂",
+    "name": "疯狂博士的肌肉增强剂",
     "en": "Mad Scientist's Steroids",
     "type": "slot",
     "rank": "A",
@@ -925,7 +925,7 @@
   {
     "id": "071",
     "number": "071",
-    "name": "疯狂博士费洛蒙剂",
+    "name": "疯狂博士的费洛蒙剂",
     "en": "Mad Scientist's Pheromones",
     "type": "slot",
     "rank": "A",
@@ -938,7 +938,7 @@
   {
     "id": "072",
     "number": "072",
-    "name": "疯狂博士整形机",
+    "name": "疯狂博士的整形机器",
     "en": "Mad Scientist's Plastic Surgery",
     "type": "slot",
     "rank": "A",
@@ -951,7 +951,7 @@
   {
     "id": "073",
     "number": "073",
-    "name": "黑玉",
+    "name": "黑暗翡翠",
     "en": "Night Jade",
     "type": "slot",
     "rank": "A",
@@ -964,7 +964,7 @@
   {
     "id": "074",
     "number": "074",
-    "name": "贤者海蓝宝石",
+    "name": "贤者的海蓝宝石",
     "en": "Sage's Aquamarine",
     "type": "slot",
     "rank": "A",
@@ -977,7 +977,7 @@
   {
     "id": "075",
     "number": "075",
-    "name": "奇运紫翠玉",
+    "name": "奇运亚历山大变色石",
     "en": "Wild Luck Alexandrite",
     "type": "slot",
     "rank": "A",
@@ -990,7 +990,7 @@
   {
     "id": "076",
     "number": "076",
-    "name": "流浪红宝石",
+    "name": "流浪的红宝石",
     "en": "Roaming Ruby",
     "type": "slot",
     "rank": "B",
@@ -1003,7 +1003,7 @@
   {
     "id": "077",
     "number": "077",
-    "name": "招来美丽的祖母绿",
+    "name": "召唤美的绿宝石",
     "en": "Beauty Magnet Emerald",
     "type": "slot",
     "rank": "S",
@@ -1016,7 +1016,7 @@
   {
     "id": "078",
     "number": "078",
-    "name": "孤独蓝宝石",
+    "name": "孤独的蓝宝石",
     "en": "Lonely Sapphire",
     "type": "slot",
     "rank": "B",
@@ -1055,7 +1055,7 @@
   {
     "id": "081",
     "number": "081",
-    "name": "蓝色星球",
+    "name": "蓝色行星",
     "en": "Blue Planet",
     "type": "slot",
     "rank": "SS",
@@ -1081,7 +1081,7 @@
   {
     "id": "083",
     "number": "083",
-    "name": "真理之剑",
+    "name": "真实之剑",
     "en": "Sword of Truth",
     "type": "slot",
     "rank": "B",
@@ -1094,7 +1094,7 @@
   {
     "id": "084",
     "number": "084",
-    "name": "圣骑士项链",
+    "name": "圣骑士的首饰",
     "en": "Paladin's Necklace",
     "type": "slot",
     "rank": "D",
@@ -1107,7 +1107,7 @@
   {
     "id": "085",
     "number": "085",
-    "name": "替身铠甲",
+    "name": "替身之铠",
     "en": "Sacrifice Armor",
     "type": "slot",
     "rank": "S",
@@ -1125,7 +1125,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 11,
-    "description": "装备后可按剩余箭数施放“离脱”；弓含 10 支箭，每次施放消耗 1 支。",
+    "description": "装备后可按剩余箭数施放「离开」；弓含 10 支箭，每次施放消耗 1 支。",
     "source": "https://hunterxhunter.fandom.com/wiki/Quiver_of_Frustration_(G.I_card)",
     "referenceImage": "references/cards/086.webp",
     "artBrief": "unusual dark RED curved bow-like carrier with ten slender fanned arrows, blue fletching and an ivory tassel, original silhouette shaped like a fan"
@@ -1138,7 +1138,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 15,
-    "description": "持盾者周围 20 米内，“左迁”“初心”“漂流”“冲突”均无效。",
+    "description": "持盾者半径 20 米内，「左迁」「初心」「漂流」「冲突」均无效。",
     "source": "https://hunterxhunter.fandom.com/wiki/Shield_of_Faith_(G.I_card)",
     "referenceImage": "references/cards/087.webp",
     "artBrief": "pale silver-blue circular openwork shield, two offset circles, central spiral and radial spokes, blue-horned helmet of defender"
@@ -1146,12 +1146,12 @@
   {
     "id": "088",
     "number": "088",
-    "name": "不死大锤",
+    "name": "不死的大金槌",
     "en": "Eternal Hammer",
     "type": "slot",
     "rank": "A",
     "limit": 15,
-    "description": "被锤击者会随机中一种攻击咒语且无法用防御咒语抵挡；对“坚牢”或圣骑士项链使用者无效。",
+    "description": "被金槌击中者会随机中一种攻击咒语且无法用防御咒语抵挡；对「坚牢」或「圣骑士的首饰」使用者无效。",
     "source": "https://hunterxhunter.fandom.com/wiki/Eternal_Hammer_(G.I_card)",
     "referenceImage": "references/cards/088.webp",
     "artBrief": "bright yellow-orange double-headed hammer with a long spike projecting below, dark short shaft and grip, small cross engravings"
@@ -1159,12 +1159,12 @@
   {
     "id": "089",
     "number": "089",
-    "name": "税务长护腕",
+    "name": "税务长的护手",
     "en": "Tax Collector's Gauntlet",
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "装备时可施放“征收”；每次随机毁掉持有者指定口袋中的 1 张卡，指定口袋为空时不能施放。",
+    "description": "装备时可施放「征收」；每次随机毁掉持有者指定口袋中的 1 张卡，指定口袋为空时不能施放。",
     "source": "https://hunterxhunter.fandom.com/wiki/Tax_Collector's_Gauntlet_(G.I_card)",
     "referenceImage": "references/cards/089.webp",
     "artBrief": "ornate slim green cuff engraved with tiny swirling vines, worn by a dark-haired tax collector in a black suit and bow tie holding a tiny gold coin to his eye"
@@ -1172,7 +1172,7 @@
   {
     "id": "090",
     "number": "090",
-    "name": "记忆头盔",
+    "name": "记忆之盔",
     "en": "Memory Helmet",
     "type": "slot",
     "rank": "A",
@@ -1185,7 +1185,7 @@
   {
     "id": "091",
     "number": "091",
-    "name": "塑料王",
+    "name": "模型王",
     "en": "Plastic King",
     "type": "slot",
     "rank": "A",
@@ -1198,7 +1198,7 @@
   {
     "id": "092",
     "number": "092",
-    "name": "影武者券",
+    "name": "影武者套票",
     "en": "Swap Ticket",
     "type": "slot",
     "rank": "S",
@@ -1229,7 +1229,7 @@
     "type": "slot",
     "rank": "S",
     "limit": 10,
-    "description": "用此剑成功攻击会随机对目标施加“强夺”“掏摸”或“窃盗”；对“坚牢”或圣骑士项链使用者无效。",
+    "description": "以此剑成功攻击会随机对目标施加「强夺」「扒手」或「窃盗」；对「坚牢」或「圣骑士的首饰」使用者无效。",
     "source": "https://hunterxhunter.fandom.com/wiki/Bandit's_Blade_(G.I_card)",
     "referenceImage": "references/cards/094.webp",
     "artBrief": "short broad leaf-shaped silver blade held next to the black-masked face of a PURPLE-HOODED bandit; only one white eye visible"
@@ -1242,7 +1242,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 20,
-    "description": "披上后持续获得“暗幕”效果。",
+    "description": "披上后持续获得「暗幕」效果。",
     "source": "https://hunterxhunter.fandom.com/wiki/Secret_Cape_(G.I_card)",
     "referenceImage": "references/cards/095.webp",
     "artBrief": "plain sweeping GREEN cloak with yellow-gold round shoulder clasp, worn by a partially concealed bald traveler against watching eyes"
@@ -1255,7 +1255,7 @@
     "type": "slot",
     "rank": "A",
     "limit": 12,
-    "description": "喂食一张 C 级以上卡，它会吐出“念视”卡。",
+    "description": "喂食一张 C 级以上的卡，它会吐出「念视」卡。",
     "source": "https://hunterxhunter.fandom.com/wiki/Clairvoyant_Snake_(G.I_card)",
     "referenceImage": "references/cards/096.webp",
     "artBrief": "friendly small BLUE serpent with irregular WHITE spots and cream belly curling around an ochre tree trunk, blunt rounded snout"
@@ -1276,7 +1276,7 @@
   {
     "id": "098",
     "number": "098",
-    "name": "银犬",
+    "name": "银狗",
     "en": "Silver Dog",
     "type": "slot",
     "rank": "S",
@@ -1289,7 +1289,7 @@
   {
     "id": "099",
     "number": "099",
-    "name": "女仆熊猫",
+    "name": "佣人熊猫",
     "en": "Panda Maid",
     "type": "slot",
     "rank": "S",
@@ -1302,7 +1302,7 @@
   {
     "id": "1001",
     "number": "1001",
-    "name": "窥视",
+    "name": "偷窥",
     "en": "Peek",
     "type": "spell",
     "rank": "G",
@@ -1367,7 +1367,7 @@
   {
     "id": "1006",
     "number": "1006",
-    "name": "掏摸",
+    "name": "扒手",
     "en": "Pickpocket",
     "type": "spell",
     "rank": "F",
@@ -1471,7 +1471,7 @@
   {
     "id": "1014",
     "number": "1014",
-    "name": "离脱",
+    "name": "离开",
     "en": "Leave",
     "type": "spell",
     "rank": "B",
@@ -1549,7 +1549,7 @@
   {
     "id": "1020",
     "number": "1020",
-    "name": "赝作",
+    "name": "赝品",
     "en": "Fake",
     "type": "spell",
     "rank": "C",
@@ -1606,7 +1606,7 @@
     "type": "spell",
     "rank": "D",
     "limit": 80,
-    "description": "将目标玩家被“赝作、复制、拟态”变换的卡全部还原；因此落入指定槽的错误编号卡会被摧毁，“看破”不受这三种咒语影响。",
+    "description": "将目标玩家被「赝品」「复制」「拟态」变换的卡全部还原；因此落入指定口袋的编号不符卡片会被摧毁，「看破」不受这三种咒语影响。",
     "source": "https://hunterxhunter.fandom.com/wiki/Dispel_(G.I_card)",
     "referenceImage": "references/cards/1024.webp",
     "artBrief": "a hand with a large gray stone in foreground; a stunned anonymous red-vested figure and jagged white burst behind"
@@ -1619,7 +1619,7 @@
     "type": "spell",
     "rank": "F",
     "limit": 200,
-    "description": "抵挡其他玩家的一次「窥视」或「透视」。效果仍在持续时重复使用，防护次数不会叠加。",
+    "description": "抵挡其他玩家的一次「偷窥」或「透视」。效果仍在持续时重复使用，防护次数不会叠加。",
     "source": "https://hunterxhunter.fandom.com/wiki/Blackout_Curtain_(G.I_card)",
     "referenceImage": "references/cards/1025.webp",
     "artBrief": "small pale protective globe enclosing a yellow-draped figure, many white watching eyes on a dark field outside"
@@ -1705,7 +1705,7 @@
   {
     "id": "1032",
     "number": "1032",
-    "name": "宝籤",
+    "name": "宝签",
     "en": "Lottery",
     "type": "spell",
     "rank": "G",
@@ -1718,7 +1718,7 @@
   {
     "id": "1033",
     "number": "1033",
-    "name": "密着",
+    "name": "紧贴",
     "en": "Cling",
     "type": "spell",
     "rank": "C",
@@ -1762,7 +1762,7 @@
     "type": "spell",
     "rank": "S",
     "limit": 10,
-    "description": "持续获得所有 001–099 卡的“解析”和“名簿”效果，直到施术者离开游戏。",
+    "description": "持续获得所有 001–099 卡的「解析」和「名单」效果，直到施术者离开游戏。",
     "source": "https://hunterxhunter.fandom.com/wiki/Eye_of_God_(G.I_card)",
     "referenceImage": "references/cards/1036.webp",
     "artBrief": "two hands make a triangular frame around one central open eye; purple-pink hands and red triangle"
@@ -1783,7 +1783,7 @@
   {
     "id": "1038",
     "number": "1038",
-    "name": "名簿",
+    "name": "名单",
     "en": "List",
     "type": "spell",
     "rank": "G",
@@ -1809,7 +1809,7 @@
   {
     "id": "1040",
     "number": "1040",
-    "name": "交信",
+    "name": "通讯",
     "en": "Contact",
     "type": "spell",
     "rank": "F",
@@ -1853,7 +1853,7 @@
     "type": "item",
     "rank": "SS",
     "limit": 150,
-    "description": "一种特殊兑换券；当一张天使的气息可用时，会变成该卡。",
+    "description": "一种特殊兑换券；当一张「大天使的气息」可用时，会自动变成该卡。",
     "source": "https://hunterxhunter.fandom.com/wiki/Voucher_(G.I_card)",
     "referenceImage": "references/cards/102.webp",
     "artBrief": "VOUCHER: small mint-green exchange ticket held delicately between simple fingers, decorative blank blocks but no letters or numbers"
@@ -1866,7 +1866,7 @@
     "type": "item",
     "rank": "SS",
     "limit": 1,
-    "description": "一封热情邀请你访问游戏首都林宝的信；还包括参观该城市城堡的资格。",
+    "description": "一封热情邀请你前往游戏首都利梅罗的信，同时附带参观该城市城堡的资格。",
     "source": "https://hunterxhunter.fandom.com/wiki/Ruler's_Invitation_(G.I_card)",
     "referenceImage": "references/cards/110.webp",
     "artBrief": "RULER'S INVITATION: cream envelope with scalloped edge and a single red wax seal, elegant object"
@@ -1939,7 +1939,7 @@
   {
     "id": "598",
     "number": "598",
-    "name": "狼群之首",
+    "name": "群狼之首",
     "en": "Chief of Wolf Pack",
     "type": "item",
     "rank": "C",
@@ -1957,7 +1957,7 @@
     "type": "item",
     "rank": "H",
     "limit": null,
-    "description": "卡片形式的 10,000 杰尼。",
+    "description": "卡片化的 10,000 戒尼。",
     "source": "https://hunterxhunter.fandom.com/wiki/J10,000_(G.I_card)",
     "referenceImage": "references/cards/607.webp",
     "artBrief": "10,000J: one stylized green banknote with two round coin seals and blank central oval, no readable currency symbols",
@@ -1966,12 +1966,12 @@
   {
     "id": "673",
     "number": "673",
-    "name": "超级毛球",
+    "name": "绿球藻",
     "en": "Hyper Puffball",
     "type": "item",
     "rank": "D",
     "limit": 80,
-    "description": "召出一只超级毛球。这种小生物速度极快，是非常难以捕捉的物种。",
+    "description": "召出一只绿球藻。这种小生物速度极快，是非常难以捕捉的物种。",
     "source": "https://hunterxhunter.fandom.com/wiki/Hyper_Puffball_(G.I_card)",
     "referenceImage": "references/cards/673.webp",
     "artBrief": "HYPER PUFFBALL: tiny round dark-plum puffball creature with two dot eyes and very thin orange legs, moving impossibly fast"
@@ -2005,12 +2005,12 @@
   {
     "id": "1217",
     "number": "1217",
-    "name": "加尔盖达",
+    "name": "加路加打",
     "en": "Galgaida",
     "type": "item",
     "rank": "F",
     "limit": 185,
-    "description": "召出一只加尔盖达。这种鱼烹调后味道鲜美。",
+    "description": "召出一只加路加打。这种鱼烹调后味道极为鲜美。",
     "source": "https://hunterxhunter.fandom.com/wiki/Galgaida_(G.I_card)",
     "referenceImage": "references/cards/1217.webp",
     "artBrief": "GALGAIDA: bright crimson fish-like island delicacy with huge round eyes, lamp-like forehead feeler, toothy but friendly mouth and ornate violet fins"
@@ -2079,7 +2079,7 @@
     "type": "gm",
     "rank": "—",
     "limit": null,
-    "description": "允许施术者把以非法方式进入贪婪之岛的所有对象传送到亚珍大陆的随机地点。",
+    "description": "将所有以非法方式进入贪婪之岛的对象强制传送到艾珍大陆的随机地点。",
     "source": "https://hunterxhunter.fandom.com/wiki/Eliminate_(G.I_card)",
     "referenceImage": "references/cards/-003.webp",
     "artBrief": "GM effect: colossal one-way portal above floating island ejects one anonymous dark silhouette toward distant continental horizon; no hunter character",
@@ -2088,7 +2088,7 @@
   {
     "id": "-002",
     "number": "-002",
-    "name": "重置",
+    "name": "虚无",
     "en": "Reset",
     "type": "gm",
     "rank": "—",
@@ -2102,7 +2102,7 @@
   {
     "id": "-001",
     "number": "-001",
-    "name": "控制",
+    "name": "掌握",
     "en": "Under Control",
     "type": "gm",
     "rank": "—",
@@ -2116,7 +2116,7 @@
   {
     "id": "-000",
     "number": "-000",
-    "name": "调试",
+    "name": "秩序",
     "en": "Debug",
     "type": "gm",
     "rank": "—",
@@ -2178,7 +2178,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "第 331 话由 Ickshonpe 提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "第 331 话由伊克尚贝（Ickshonpe）提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "HOLY GOLDEN FLAG: one simple holy golden flag on a plain pole, only subject; no invented emblem, writing or scene"
@@ -2186,7 +2186,7 @@
   {
     "id": "unnumbered-non-beckoning-cat",
     "number": "—",
-    "name": "不招之猫",
+    "name": "不招财猫",
     "en": "Non-Beckoning Cat",
     "type": "item",
     "rank": "—",
@@ -2200,7 +2200,7 @@
   {
     "id": "unnumbered-someones-colored-paper",
     "number": "—",
-    "name": "某人的色纸",
+    "name": "某人的签名板",
     "en": "Someone's Colored Paper",
     "type": "item",
     "rank": "—",
@@ -2220,7 +2220,7 @@
     "rank": "—",
     "limit": null,
     "limitText": "—",
-    "description": "第 331 话由 Ickshonpe 提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
+    "description": "第 331 话由伊克尚贝（Ickshonpe）提到此名称；未公开编号、等级、限额、效果或卡面，故不推测。",
     "source": "https://hunterxhunter.fandom.com/wiki/Greed_Island_Card_Lists#Trivia",
     "referenceImage": null,
     "artBrief": "WHITE SPEAR OF GLORY: one clean white spear with simple pointed head and narrow gold grip, only subject; no warrior or emblem"
