@@ -1325,25 +1325,27 @@
   100% { opacity: 1; transform: scale(1.18); }
 }
 
-/* Spinning Volumetric God-Rays erupting from behind the card! */
+/* Spinning Volumetric God-Rays erupting from behind the card (feathered cinema light shafts!) */
 .hs-godrays {
   position: absolute;
-  width: 190%;
+  width: 195%;
   aspect-ratio: 1;
   border-radius: 50%;
   opacity: 0;
   mix-blend-mode: screen;
-  -webkit-mask-image: radial-gradient(circle, #000 18%, rgba(0, 0, 0, 0.7) 48%, transparent 72%);
-  mask-image: radial-gradient(circle, #000 18%, rgba(0, 0, 0, 0.7) 48%, transparent 72%);
+  filter: blur(7px);
+  -webkit-mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.62) 38%, transparent 66%);
+  mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.62) 38%, transparent 66%);
   animation: giRaysBloom var(--charge-ms, 600ms) ease-out forwards, giRaysSpin 11s linear infinite;
 }
 
 .fan-slot.is-revealed .hs-godrays {
-  animation: giRaysSpin 16s linear infinite;
-  opacity: 0.24;
+  animation: giRaysSpin 18s linear infinite;
+  opacity: 0.18;
+  transition: opacity 0.6s ease;
 }
 .fan-slot.is-revealed.reveal-alt .hs-godrays {
-  opacity: 0.40;
+  opacity: 0.28;
 }
 
 .hs-fx-backdrop.reveal-matte .hs-godrays {
@@ -1353,68 +1355,91 @@
 .hs-fx-backdrop.reveal-satin .hs-godrays {
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(130, 222, 255, 0.44) 0deg 10deg,
-    transparent 10deg 30deg
+    transparent 0deg,
+    rgba(130, 222, 255, 0.48) 5deg,
+    transparent 11deg,
+    transparent 28deg
   );
 }
 
 .hs-fx-backdrop.reveal-holo .hs-godrays {
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(218, 134, 255, 0.62) 0deg 12deg,
-    transparent 12deg 28deg,
-    rgba(116, 206, 255, 0.46) 28deg 38deg,
-    transparent 38deg 54deg
+    transparent 0deg,
+    rgba(218, 134, 255, 0.68) 5deg,
+    transparent 12deg,
+    transparent 24deg,
+    rgba(116, 206, 255, 0.52) 30deg,
+    transparent 37deg,
+    transparent 52deg
   );
 }
 
 .hs-fx-backdrop.reveal-cosmos .hs-godrays {
   width: 220%;
+  filter: blur(9px);
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(255, 220, 114, 0.85) 0deg 9deg,
-    rgba(255, 132, 22, 0.68) 9deg 16deg,
-    transparent 16deg 30deg
+    transparent 0deg,
+    rgba(255, 132, 22, 0.72) 4deg,
+    rgba(255, 226, 128, 0.92) 7deg,
+    rgba(255, 132, 22, 0.56) 11deg,
+    transparent 16deg,
+    transparent 28deg
   );
 }
 
 .hs-fx-backdrop.reveal-mythic .hs-godrays {
   width: 245%;
+  filter: blur(10px);
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(255, 252, 198, 0.96) 0deg 8deg,
-    rgba(255, 208, 42, 0.78) 8deg 15deg,
-    rgba(255, 116, 28, 0.56) 15deg 20deg,
-    transparent 20deg 30deg
+    transparent 0deg,
+    rgba(255, 116, 28, 0.62) 3deg,
+    rgba(255, 214, 48, 0.88) 6deg,
+    rgba(255, 252, 206, 0.98) 8deg,
+    rgba(255, 198, 42, 0.72) 11deg,
+    transparent 16deg,
+    transparent 26deg
   );
 }
 
 .hs-fx-backdrop.reveal-gm .hs-godrays {
   width: 225%;
+  filter: blur(9px);
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(134, 242, 255, 0.82) 0deg 10deg,
-    rgba(176, 112, 255, 0.58) 10deg 18deg,
-    transparent 18deg 32deg
+    transparent 0deg,
+    rgba(134, 242, 255, 0.84) 5deg,
+    rgba(176, 112, 255, 0.60) 10deg,
+    transparent 16deg,
+    transparent 30deg
   );
 }
 
 .hs-fx-backdrop.reveal-alt .hs-godrays {
-  width: 265%;
+  width: 260%;
+  filter: blur(12px);
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(255, 79, 216, 0.92) 0deg 8deg,
-    transparent 8deg 16deg,
-    rgba(255, 194, 48, 0.92) 16deg 24deg,
-    transparent 24deg 32deg,
-    rgba(68, 255, 168, 0.92) 32deg 40deg,
-    transparent 40deg 48deg,
-    rgba(52, 226, 255, 0.95) 48deg 56deg,
-    transparent 56deg 64deg,
-    rgba(168, 98, 255, 0.92) 64deg 72deg,
-    transparent 72deg 80deg
+    transparent 0deg,
+    rgba(255, 79, 216, 0.92) 4.5deg,
+    transparent 10deg,
+    transparent 14deg,
+    rgba(255, 184, 48, 0.92) 18.5deg,
+    transparent 24deg,
+    transparent 28deg,
+    rgba(68, 255, 168, 0.88) 32.5deg,
+    transparent 38deg,
+    transparent 42deg,
+    rgba(52, 226, 255, 0.94) 46.5deg,
+    transparent 52deg,
+    transparent 56deg,
+    rgba(168, 98, 255, 0.92) 60.5deg,
+    transparent 66deg,
+    transparent 72deg
   );
-  animation: giRaysBloom var(--charge-ms, 1100ms) ease-out forwards, giRaysSpin 6s linear infinite;
+  animation: giRaysBloom var(--charge-ms, 1100ms) ease-out forwards, giRaysSpin 7s linear infinite;
 }
 
 @keyframes giRaysBloom {
