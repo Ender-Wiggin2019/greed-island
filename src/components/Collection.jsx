@@ -45,6 +45,7 @@ export function CardDetail({
   pocket = null,
   claimingPocket = false,
   onClaimPocket = null,
+  onVisitSeries = null,
 }) {
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
@@ -132,7 +133,12 @@ export function CardDetail({
         </div>
 
         <p className="detail-desc">{card.description}</p>
-        <CardStoryNotes cardId={card.id} progress={storyProgress} />
+        <CardStoryNotes
+          cardId={card.id}
+          progress={storyProgress}
+          onVisitSeries={onVisitSeries}
+          context="detail"
+        />
 
         {/* A-22 Toraemon Interactive Belly-Pocket Wealth Claim Panel */}
         {String(card.id) === STARTER_CARD_ID && pocket?.unlocked && (

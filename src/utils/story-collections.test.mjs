@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import cards from "../../data/cards.json" with { type: "json" };
 import { getStoryProgress, storyCollections } from "./story-collections.js";
+import { STORY_THEMES, getStoryTheme } from "./story-themes.js";
 
 const catalogIds = new Set(cards.map((card) => card.id));
 
@@ -79,4 +80,13 @@ test("progress is safe to consume without mutating the catalog metadata", () => 
   const unchanged = second.find((collection) => collection.id === "protagonist-mainline");
   assert.equal(unchanged.members["081"], original);
   assert.equal(unchanged.owned, 1);
+});
+
+test("every story collection has an explicit bespoke visual theme", () => {
+  for (const collection of storyCollections) {
+    assert.ok(Object.hasOwn(STORY_THEMES, collection.id), `missing visual theme for ${collection.id}`);
+    const theme = getStoryTheme(collection.id);
+    assert.ok(theme.icon && theme.accent && theme.accent2 && theme.badge);
+    assert.ok(theme.category === "canon" || theme.category === "lore");
+  }
 });

@@ -80,6 +80,7 @@ export default function PoolDialog({ storyProgress, pack, cards, owned, onClose 
           card={selectedCard}
           initialVariant={selected.variant}
           owned={owned}
+          onVisitSeries={onClose}
         />
       )}
     </Dialog>

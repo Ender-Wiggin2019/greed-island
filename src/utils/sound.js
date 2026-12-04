@@ -386,3 +386,17 @@ export function playPageTurn() {
   playFilteredNoise(ctx, { start: 0, duration: 0.14, gain: 0.05, freq: 1650, q: 0.9, type: "bandpass" });
   playTone(ctx, { freq: 240, endFreq: 160, type: "sine", start: 0.02, duration: 0.1, gain: 0.025 });
 }
+
+/* Crisp jewel-enamel click + crystalline shimmer when switching story affixes ("词条") */
+export function playAffixSelect(isComplete = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  if (isComplete) {
+    playTone(ctx, { freq: 880, type: "sine", start: 0, duration: 0.14, gain: 0.032, attack: 0.005 });
+    playTone(ctx, { freq: 1318.5, type: "triangle", start: 0.03, duration: 0.2, gain: 0.026, attack: 0.006 });
+    playTone(ctx, { freq: 1760, type: "sine", start: 0.06, duration: 0.24, gain: 0.02, attack: 0.008 });
+  } else {
+    playTone(ctx, { freq: 720, endFreq: 960, type: "sine", start: 0, duration: 0.09, gain: 0.026, attack: 0.004 });
+    playTone(ctx, { freq: 1174.66, type: "sine", start: 0.025, duration: 0.13, gain: 0.018, attack: 0.005 });
+  }
+}

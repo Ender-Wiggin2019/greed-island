@@ -225,7 +225,9 @@
 }
 
 .card-notes .card-story-notes {
-  margin-top: 14px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(218, 200, 148, 0.14);
 }
 
 .detail-desc {

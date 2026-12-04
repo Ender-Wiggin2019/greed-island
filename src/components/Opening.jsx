@@ -3,8 +3,10 @@ import {
   Check,
   ChevronsRight,
   Crown,
+  Eye,
   FileText,
   ImageDown,
+  Layers,
   RotateCcw,
   Scissors,
   Sparkles,
@@ -25,6 +27,7 @@ import {
   renderOpeningSharePng,
 } from "../utils/share-export";
 import {
+  playAffixSelect,
   playCardCharge,
   playCardFlip,
   playClick,
@@ -982,12 +985,18 @@ export default function Opening({
                     {isRevealed && !single && (
                       <button
                         type="button"
-                        className="fan-card-note"
+                        className={`fan-card-note reveal-${spec.kind}`}
                         aria-pressed={noteIndex === i}
                         aria-controls="revealed-card-note"
-                        onClick={() => setNoteIndex(i)}
+                        onClick={() => {
+                          if (noteIndex !== i) {
+                            playAffixSelect(spec.isAlt || spec.tier.order >= 5);
+                            setNoteIndex(i);
+                          }
+                        }}
                       >
-                        {item.card.name}
+                        <i className="fan-note-dot" aria-hidden="true" />
+                        <span>{item.card.name}</span>
                       </button>
                     )}
                   </div>
@@ -996,28 +1005,63 @@ export default function Opening({
             </div>
             {noted && (
               <article
+                key={`${noted.card.id}-${noteIndex}`}
                 id="revealed-card-note"
-                className="revealed-card-note"
+                className={`revealed-card-note reveal-${noted.reveal.kind}${noted.isAlt ? " is-alt" : ""}`}
                 aria-labelledby="revealed-card-name"
-                style={{ "--note-accent": noted.reveal.accent }}
+                style={{
+                  "--note-accent": noted.reveal.accent,
+                  "--note-accent-2": noted.tier.secondary || noted.reveal.accent,
+                  "--note-glow": noted.reveal.glow,
+                }}
               >
                 <header className="reveal-note-heading">
-                  <h3 id="revealed-card-name">{noted.card.name}</h3>
-                  <span className="reveal-note-rank">
-                    {noted.card.rank && noted.card.rank !== "—"
-                      ? `${noted.card.rank} 级 · ${noted.tier.grade}`
-                      : "等级未公开"}
-                    {noted.isAlt && " · 全幅异画"}
-                  </span>
+                  <div className="reveal-note-title-wrap">
+                    <span className="reveal-note-num">№ {noted.card.number}</span>
+                    <h3 id="revealed-card-name">{noted.card.name}</h3>
+                  </div>
+                  <div className="reveal-note-badges">
+                    <span className={`reveal-note-rank reveal-${noted.tier.id}`}>
+                      {(noted.tier.id === "mythic" || noted.tier.id === "cosmos") && (
+                        <Crown size={11} aria-hidden="true" />
+                      )}
+                      {noted.card.rank && noted.card.rank !== "—"
+                        ? `${noted.card.rank} 级 · ${noted.tier.grade}`
+                        : "等级未公开"}
+                    </span>
+                    {noted.isAlt && (
+                      <span className="reveal-note-alt-pill">
+                        <Sparkles size={10} aria-hidden="true" />
+                        全幅异画
+                      </span>
+                    )}
+                  </div>
                 </header>
                 <div className="reveal-note-facts">
-                  <span>
+                  <span className="reveal-fact-chip">
+                    <Layers size={11} aria-hidden="true" />
                     {noted.card.limit != null
-                      ? `原作卡化上限 ${noted.card.limit} 张`
-                      : noted.card.limitText === "∞" ? "原作卡化数量不限" : "原作卡化上限未公开"}
+                      ? `原作上限 ${noted.card.limit} 张`
+                      : noted.card.limitText === "∞" ? "原作卡化不限" : "卡化上限未公开"}
                   </span>
                   {tierOdds && (
-                    <span>{noted.tier.grade}卡单抽概率 {tierOdds.prob.toLocaleString("zh-CN", { style: "percent", maximumFractionDigits: 2 })}</span>
+                    <span className="reveal-fact-chip is-odds">
+                      <Sparkles size={11} aria-hidden="true" />
+                      {noted.tier.grade}卡概率 {tierOdds.prob.toLocaleString("zh-CN", { style: "percent", maximumFractionDigits: 2 })}
+                    </span>
+                  )}
+                  {onInspect && (
+                    <button
+                      type="button"
+                      className="reveal-inspect-chip"
+                      onClick={() => {
+                        playClick();
+                        onInspect(noted.card, noted.entry.variant);
+                      }}
+                    >
+                      <Eye size={11} aria-hidden="true" />
+                      <span>高清鉴赏</span>
+                    </button>
                   )}
                 </div>
                 <CardStoryNotes
@@ -1026,6 +1070,7 @@ export default function Opening({
                   progress={storyProgress}
                   fallback={noted.card.description}
                   onVisitSeries={done ? onClose : undefined}
+                  context="opening"
                 />
               </article>
             )}

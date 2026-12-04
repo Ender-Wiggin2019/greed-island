@@ -903,7 +903,7 @@ function Game() {
 
           {init === "ready" && page === "license" && (
           <PlayerLicense user={session.user} cards={cards} collection={collection}
-            storyProgress={storyProgress} ownedCardIds={ownedCardIds} />
+            storyProgress={storyProgress} ownedCardIds={ownedCardIds} onInspect={showDetail} />
         )}
 
         {init === "ready" && page === "history" && (
@@ -1025,6 +1025,10 @@ function Game() {
               pocket={livePocket}
               claimingPocket={claimingPocket}
               onClaimPocket={claimPocket}
+              onVisitSeries={() => {
+                setDetail(null);
+                if (opening) closeOpening();
+              }}
             />
           </Dialog>
         ) : !opening && modal?.type === "settings" ? (

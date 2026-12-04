@@ -1909,60 +1909,349 @@
 }
 
 .fan-card-note {
+  --note-dot: #d9cfa8;
   position: relative;
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   max-width: 100%;
-  margin: 9px auto 0;
-  padding: 4px 9px;
-  color: #d7d4c9;
+  margin: 10px auto 0;
+  padding: 5px 11px;
+  color: #cfd5cb;
   font: inherit;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
   cursor: pointer;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: #17201d;
+  border: 1px solid rgba(196, 206, 192, 0.2);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(22, 32, 28, 0.9), rgba(11, 18, 16, 0.94));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 12px rgba(0, 0, 0, 0.32);
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease;
+}
+
+.fan-card-note span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fan-note-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--note-dot);
+  box-shadow: 0 0 8px var(--note-dot);
+}
+
+.fan-card-note.reveal-satin {
+  --note-dot: #58c2ff;
+}
+.fan-card-note.reveal-holo {
+  --note-dot: #c973ff;
+}
+.fan-card-note.reveal-cosmos {
+  --note-dot: #ff9124;
+}
+.fan-card-note.reveal-mythic {
+  --note-dot: #ffd83d;
+}
+.fan-card-note.reveal-gm {
+  --note-dot: #6aeaff;
+}
+.fan-card-note.reveal-alt .fan-note-dot {
+  background: conic-gradient(#ff4fd8, #ff9a2e, #ffee42, #3dff9e, #2ce6ff, #9b62ff, #ff4fd8);
+  box-shadow: 0 0 10px rgba(255, 114, 228, 0.85);
+}
+
+.fan-card-note:hover {
+  transform: translateY(-1px);
+  color: #fff5da;
+  border-color: color-mix(in srgb, var(--note-dot) 65%, rgba(255, 255, 255, 0.24));
 }
 
 .fan-card-note[aria-pressed="true"] {
-  color: #fff1cd;
-  border-color: #9a8359;
+  color: #fff7de;
+  border-color: color-mix(in srgb, var(--note-dot) 82%, #fff3c7);
+  background:
+    radial-gradient(120% 150% at 50% 0%, color-mix(in srgb, var(--note-dot) 24%, transparent), transparent 68%),
+    linear-gradient(180deg, rgba(32, 40, 34, 0.96), rgba(14, 20, 18, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 5px 16px rgba(0, 0, 0, 0.44),
+    0 0 16px color-mix(in srgb, var(--note-dot) 34%, transparent);
 }
 
+.fan-card-note.reveal-alt[aria-pressed="true"] {
+  border-color: rgba(255, 136, 232, 0.85);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 5px 16px rgba(0, 0, 0, 0.46),
+    0 0 18px rgba(255, 102, 224, 0.42);
+}
+
+/* ==========================================================================
+   Collector's Appraisal & Lore Plaque (Below Flipped Card(s))
+   ========================================================================== */
 .revealed-card-note {
+  --note-accent: #e2d7bc;
+  --note-accent-2: #f5df9c;
+  --note-glow: rgba(232, 222, 196, 0.34);
   position: relative;
-  width: min(100%, 480px);
-  padding: 12px 16px;
-  border: 1px solid rgba(219, 195, 145, 0.23);
-  border-radius: 10px;
-  background: rgba(12, 20, 18, 0.9);
+  overflow: hidden;
+  width: min(100%, 520px);
+  padding: 14px 16px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--note-accent) 42%, rgba(255, 255, 255, 0.12));
+  background:
+    radial-gradient(120% 130% at 10% 0%, color-mix(in srgb, var(--note-accent) 16%, transparent), transparent 58%),
+    radial-gradient(90% 120% at 92% 100%, color-mix(in srgb, var(--note-accent-2) 10%, transparent), transparent 60%),
+    linear-gradient(168deg, rgba(16, 26, 23, 0.92), rgba(8, 14, 13, 0.95));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 18px 42px rgba(0, 0, 0, 0.56),
+    0 0 32px color-mix(in srgb, var(--note-accent) 16%, transparent);
+  animation: giNotePlaqueIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.reveal-note-heading,
-.reveal-note-facts {
+/* Top Rarity Crown Bar */
+.revealed-card-note::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent 4%, var(--note-accent) 30%, var(--note-accent-2) 70%, transparent 96%);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+/* Specular Appraisal Light Sweep on Reveal/Switch */
+.revealed-card-note::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    108deg,
+    transparent 24%,
+    color-mix(in srgb, var(--note-accent) 20%, rgba(255, 255, 255, 0.16)) 48%,
+    transparent 70%
+  );
+  transform: translateX(-125%);
+  animation: giPlaqueSweep 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.06s forwards;
+  pointer-events: none;
+}
+
+.revealed-card-note.is-alt {
+  border-color: rgba(255, 132, 232, 0.56);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 18px 44px rgba(0, 0, 0, 0.62),
+    0 0 36px rgba(255, 102, 224, 0.26),
+    0 0 24px rgba(56, 228, 255, 0.16);
+}
+
+.revealed-card-note.is-alt::before {
+  height: 3px;
+  background: linear-gradient(90deg, #ff4fd8, #ff9a2e 22%, #ffee42 42%, #3dff9e 62%, #2ce6ff 82%, #9b62ff);
+  background-size: 200% 100%;
+  animation: giRainbowCrown 4s linear infinite;
+}
+
+.reveal-note-heading {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 6px 12px;
+}
+
+.reveal-note-title-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.reveal-note-num {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: color-mix(in srgb, var(--note-accent) 72%, #d8dfd2);
+  font: 700 11px/1.2 "SFMono-Regular", Consolas, monospace;
+  letter-spacing: 0.04em;
+  flex: 0 0 auto;
 }
 
 .reveal-note-heading h3 {
   margin: 0;
-  color: #fff5dd;
-  font: 700 clamp(18px, 2.2vw, 23px)/1.35 var(--serif);
+  color: #fff7e2;
+  font: 700 clamp(17px, 2.1vw, 22px)/1.28 var(--serif);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.48);
+}
+
+.reveal-note-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .reveal-note-rank {
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--note-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  color: #f4ecd6;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(232, 222, 196, 0.3);
+}
+
+.reveal-note-rank.reveal-satin {
+  color: #b8ecff;
+  border-color: rgba(88, 194, 255, 0.62);
+  background: rgba(42, 118, 186, 0.34);
+  box-shadow: 0 0 12px rgba(88, 194, 255, 0.22);
+}
+
+.reveal-note-rank.reveal-holo {
+  color: #f0d4ff;
+  border-color: rgba(201, 115, 255, 0.68);
+  background: linear-gradient(110deg, rgba(132, 58, 184, 0.45), rgba(66, 108, 186, 0.36));
+  box-shadow: 0 0 14px rgba(196, 108, 255, 0.28);
+}
+
+.reveal-note-rank.reveal-cosmos {
+  color: #2b1000;
+  border-color: #ffe294;
+  background: linear-gradient(110deg, #ffe08a, #ff9324 58%, #e85814);
+  box-shadow: 0 0 16px rgba(255, 138, 28, 0.42);
+}
+
+.reveal-note-rank.reveal-mythic {
+  color: #2d1400;
+  border-color: #fff6c2;
+  background: linear-gradient(110deg, #fff8bf, #ffd83d 52%, #ff7824);
+  box-shadow: 0 0 18px rgba(255, 212, 46, 0.48);
+}
+
+.reveal-note-rank.reveal-gm {
+  color: #b8f6ff;
+  border-color: #6aeaff;
+  background: linear-gradient(110deg, rgba(24, 52, 74, 0.9), rgba(45, 28, 76, 0.9));
+}
+
+.reveal-note-alt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: linear-gradient(110deg, #ff52d9, #ffa42e 30%, #fff04d 52%, #3dff9e 74%, #2ce6ff);
+  color: #190a22;
+  font-size: 11px;
+  font-weight: 850;
+  box-shadow: 0 0 16px rgba(255, 92, 218, 0.44);
 }
 
 .reveal-note-facts {
-  margin: 4px 0 10px;
-  color: #c6c4b6;
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 11px;
+}
+
+.reveal-fact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #cdd4c8;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.reveal-fact-chip svg {
+  color: color-mix(in srgb, var(--note-accent) 78%, #ffffff);
+  opacity: 0.9;
+}
+
+.reveal-fact-chip.is-odds {
+  border-color: color-mix(in srgb, var(--note-accent) 28%, rgba(255, 255, 255, 0.09));
+  background: color-mix(in srgb, var(--note-accent) 9%, rgba(16, 26, 23, 0.72));
+  color: #ebe6d7;
+}
+
+.reveal-inspect-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 206, 152, 0.34);
+  background: rgba(226, 206, 152, 0.1);
+  color: #f4dfaa;
+  font: 650 11.5px/1.3 inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.reveal-inspect-chip:hover {
+  background: rgba(244, 214, 134, 0.22);
+  border-color: rgba(255, 224, 138, 0.72);
+  color: #fff7df;
+  transform: translateY(-1px);
+}
+
+@keyframes giNotePlaqueIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes giPlaqueSweep {
+  from {
+    transform: translateX(-125%);
+  }
+  to {
+    transform: translateX(130%);
+  }
+}
+
+@keyframes giRainbowCrown {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
 }
 
 /* Bottom Action Dock */
@@ -2189,8 +2478,35 @@
   }
 
   .fan-card-note {
-    padding: 4px;
-    font-size: 12px;
+    margin-top: 6px;
+    padding: 4px 7px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .fan-note-dot {
+    width: 6px;
+    height: 6px;
+  }
+
+  .revealed-card-note {
+    padding: 11px 12px 12px;
+    border-radius: 12px;
+  }
+
+  .reveal-note-heading h3 {
+    font-size: 16.5px;
+  }
+
+  .reveal-note-facts {
+    margin: 7px 0 9px;
+    gap: 5px;
+  }
+
+  .reveal-fact-chip,
+  .reveal-inspect-chip {
+    font-size: 10.5px;
+    padding: 2.5px 7px;
   }
 
   .opening-callout {
@@ -2329,7 +2645,10 @@
   .hs-backglow,
   .hs-godrays,
   .hs-shockwave,
-  .hs-rim-crack {
+  .hs-rim-crack,
+  .revealed-card-note,
+  .revealed-card-note::before,
+  .revealed-card-note::after {
     animation: none !important;
   }
 }
