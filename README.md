@@ -43,4 +43,5 @@ Node 服务使用内置 SQLite，默认数据库是 `server/data.sqlite`。部�
 - [横排 Logo 和站点徽记](./public/art/brand/)、[BOOK 封面、内衬和卡背](./public/art/book/)、[通行证底图](./public/art/license/)与[游戏图标](./public/art/icons/)均有独立资源。原始 PNG 保存在工作区相邻的 `美术原稿/` 目录。
 - [三语卡表](./data/card-locales.json) 供翻牌、卡册和鉴赏页共用。
 - [参考站样式和资产](./references/shop/) 与 [原卡参考](./references/cards/) 供制作核对。
+- [UI 与视觉工艺规范](./docs/ui-design-guidelines.md) 约定全站玛莎多拉主题视觉标准，明确禁止使用 Unicode Emoji 作为界面图标，所有图标均须使用原创自绘 SVG 或项目手绘资源。
 - [服务端接口](./server/API_CONTRACT.md) 说明会话、开包、集卡书和历史记录的数据格式。

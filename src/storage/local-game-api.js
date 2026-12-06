@@ -2,11 +2,27 @@ import bundledCards from "../../data/cards.json" with { type: "json" };
 import { GameApiError, ERROR_MESSAGES } from "./errors.js";
 import { createSnapshotStore, withScopeLock } from "./index.js";
 import {
+  buildLocalStateFromMemoryCode,
+  buildMemoryCodeFromLocalState,
+  createSaveArchiveFromLocalState,
+  parseSavePayload,
+} from "./save-archive.js";
+import {
+  CARD_EGG_LUCK_BONUSES,
   DEFAULT_ALT_ART_PROBABILITY,
+  LUCK_PASSBOOK_CARD_ID,
+  PALADIN_CARD_ID,
+  RISK_DICE_CARD_ID,
+  RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
   STARTER_WELCOME_COINS,
   TORAEMON_POCKET,
+  applyRiskDiceRoll,
+  clampLuck,
+  computeDiceConsume,
+  computeDiceState,
+  computeNextLuck,
   computePocketClaim,
   computePocketState,
   drawPack as drawSharedPack,
@@ -169,6 +185,8 @@ function createProfile({ id = `local-${randomId()}`, kind = "guest", username = 
     usernameNorm: username ? usernameKey(username) : null,
     passwordHash,
     coins: INITIAL_COINS,
+    luck: 0,
+    diceAccrualAt: null,
     coinAccrualAt: timestamp,
     starterClaimed: false,
     starterWelcomeGranted: false,
@@ -276,14 +294,36 @@ function migrateState(value) {
   return null;
 }
 
-function sessionPayload(profile, timestamp, pocketConfig) {
+function profileOwnsCard(profile, cardId) {
+  if (!profile?.collection) return false;
+  return (
+    Number(profile.collection[`${cardId}|normal`] || 0) > 0 ||
+    Number(profile.collection[`${cardId}|alt`] || 0) > 0
+  );
+}
+
+function diceConfigFor(diceConfig, ownsDice) {
+  return {
+    intervalMs: ownsDice ? diceConfig.ownedIntervalMs : diceConfig.intervalMs,
+    maxCharges: ownsDice ? diceConfig.ownedMaxCharges : diceConfig.maxCharges,
+  };
+}
+
+function sessionPayload(profile, timestamp, pocketConfig, diceConfig) {
   const isAccount = profile.kind === "account";
   const unlocked = isPocketUnlocked(profile);
+  const ownsDice = profileOwnsCard(profile, RISK_DICE_CARD_ID);
   const pocket = computePocketState({
     unlocked,
     pocketAccrualAt: profile.coinAccrualAt,
     now: timestamp,
     ...pocketConfig,
+  });
+  const dice = computeDiceState({
+    diceAccrualAt: profile.diceAccrualAt ?? null,
+    now: timestamp,
+    ownsDice,
+    ...diceConfigFor(diceConfig, ownsDice),
   });
   return {
     authenticated: true,
@@ -294,9 +334,11 @@ function sessionPayload(profile, timestamp, pocketConfig) {
       isAdmin: isAccount && isAdminUsername(profile.username),
     },
     coins: profile.coins,
+    luck: clampLuck(profile.luck ?? 0),
     starterClaimed: unlocked,
     toraemonVariant: toraemonVariantOf(profile),
     pocket,
+    dice,
     coinRate: coinRatePayload(pocketConfig),
     lastCoinAt: isoTime(profile.coinAccrualAt),
     serverTime: isoTime(timestamp),
@@ -506,6 +548,10 @@ export function createLocalGameApi({
   pocketIntervalMs = TORAEMON_POCKET.intervalMs,
   pocketCoinsPerCharge = TORAEMON_POCKET.coinsPerCharge,
   pocketMaxCharges = TORAEMON_POCKET.maxCharges,
+  diceIntervalMs = RISK_DICE_CHARGE.intervalMs,
+  diceMaxCharges = RISK_DICE_CHARGE.maxCharges,
+  diceOwnedIntervalMs = RISK_DICE_CHARGE.ownedIntervalMs,
+  diceOwnedMaxCharges = RISK_DICE_CHARGE.ownedMaxCharges,
 } = {}) {
   const catalog = normalizeCards(cards);
   const packs = packConfigs(packCosts);
@@ -513,6 +559,12 @@ export function createLocalGameApi({
     intervalMs: pocketIntervalMs,
     coinsPerCharge: pocketCoinsPerCharge,
     maxCharges: pocketMaxCharges,
+  };
+  const diceConfig = {
+    intervalMs: diceIntervalMs,
+    maxCharges: diceMaxCharges,
+    ownedIntervalMs: diceOwnedIntervalMs,
+    ownedMaxCharges: diceOwnedMaxCharges,
   };
 
   async function loadState() {
@@ -539,7 +591,7 @@ export function createLocalGameApi({
       if (!state && create) {
         const fresh = emptyStoreState(timestamp);
         const profile = activeProfile(fresh);
-        return { state: fresh, value: sessionPayload(profile, timestamp, pocketConfig) };
+        return { state: fresh, value: sessionPayload(profile, timestamp, pocketConfig, diceConfig) };
       }
       if (!state) {
         return {
@@ -550,6 +602,7 @@ export function createLocalGameApi({
             starterClaimed: false,
             toraemonVariant: null,
             pocket: computePocketState({ unlocked: false, now: timestamp, ...pocketConfig }),
+            dice: computeDiceState({ diceAccrualAt: null, now: timestamp, ownsDice: false, ...diceConfigFor(diceConfig, false) }),
             coinRate: coinRatePayload(pocketConfig),
             serverTime: isoTime(timestamp),
           },
@@ -570,22 +623,31 @@ export function createLocalGameApi({
             starterClaimed: false,
             toraemonVariant: null,
             pocket: computePocketState({ unlocked: false, now: timestamp, ...pocketConfig }),
+            dice: computeDiceState({ diceAccrualAt: null, now: timestamp, ownsDice: false, ...diceConfigFor(diceConfig, false) }),
             coinRate: coinRatePayload(pocketConfig),
             serverTime: isoTime(timestamp),
           },
         };
       }
-      return { state, value: sessionPayload(profile, timestamp, pocketConfig) };
+      return { state, value: sessionPayload(profile, timestamp, pocketConfig, diceConfig) };
     });
   }
 
-  function drawPack(pack) {
-    const draws = drawSharedPack(catalog, pack, random, altArtProbability);
+  function drawPack(pack, luck = 0) {
+    const draws = drawSharedPack(catalog, pack, random, altArtProbability, { luck });
     if (!draws) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
     return draws;
   }
 
-  function openingResponse(record, pack, profile, replayed, timestamp) {
+  function ownedIdsSet(profile) {
+    const set = new Set();
+    for (const [k, copies] of Object.entries(profile?.collection || {})) {
+      if (Number(copies) > 0) set.add(k.split("|")[0]);
+    }
+    return set;
+  }
+
+  function openingResponse(record, pack, profile, replayed, timestamp, luckMeta = null) {
     const draws = Array.isArray(record.cards) ? record.cards : [];
     const unlocked = isPocketUnlocked(profile);
     const response = {
@@ -595,10 +657,18 @@ export function createLocalGameApi({
       pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
       cards: draws.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
       coins: profile.coins,
+      luck: clampLuck(profile.luck ?? 0),
       starterClaimed: unlocked,
       toraemonVariant: toraemonVariantOf(profile),
       pocket: computePocketState({ unlocked, pocketAccrualAt: profile.coinAccrualAt, now: timestamp, ...pocketConfig }),
     };
+    if (luckMeta && !replayed) {
+      response.luckBefore = luckMeta.luckBefore;
+      response.luckDelta = luckMeta.luckDelta;
+      response.hitJackpot = luckMeta.hitJackpot;
+      response.consumedMaxLuck = luckMeta.consumedMaxLuck;
+      response.passbookBonus = luckMeta.passbookBonus;
+    }
     if (pack.id === STARTER_PACK.id) response.welcomeReward = nonNegativeInteger(record.welcomeReward);
     return response;
   }
@@ -642,7 +712,7 @@ export function createLocalGameApi({
           state.profiles[profile.id] = profile;
         }
         state.activeProfileId = profile.id;
-        return { state, value: sessionPayload(profile, timestamp, pocketConfig) };
+        return { state, value: sessionPayload(profile, timestamp, pocketConfig, diceConfig) };
       });
     }
 
@@ -663,7 +733,7 @@ export function createLocalGameApi({
           throw new GameApiError(ERROR_MESSAGES.INVALID_CREDENTIALS, { status: 401, code: "INVALID_CREDENTIALS" });
         }
         state.activeProfileId = found.id;
-        return { state, value: sessionPayload(found, timestamp, pocketConfig) };
+        return { state, value: sessionPayload(found, timestamp, pocketConfig, diceConfig) };
       });
     }
 
@@ -826,8 +896,19 @@ export function createLocalGameApi({
         if (current.coins < pack.cost) {
           throw new GameApiError("Not enough coins for this pack", { status: 409, code: "INSUFFICIENT_COINS", details: { required: pack.cost } });
         }
-        const draws = drawPack(pack);
+        const currentLuck = clampLuck(current.luck ?? 0);
+        const ownedBefore = ownedIdsSet(current);
+        const catalogMap = new Map(catalog.map((c) => [c.id, c]));
+        const draws = drawPack(pack, currentLuck);
+        const luckMeta = computeNextLuck({
+          currentLuck,
+          draws,
+          catalogById: catalogMap,
+          ownedCardIdsBefore: ownedBefore,
+          hasPassbook: ownedBefore.has(LUCK_PASSBOOK_CARD_ID),
+        });
         current.coins -= pack.cost;
+        current.luck = luckMeta.nextLuck;
         const record = { openingId: randomId(), idempotencyKey, packId: pack.id, cost: pack.cost, cards: draws, createdAt: timestamp };
         current.idempotency[idempotencyKey] = record;
         current.openings.push(record);
@@ -836,7 +917,86 @@ export function createLocalGameApi({
           current.collection[key] = Number(current.collection[key] ?? 0) + 1;
         }
         current.updatedAt = timestamp;
-        return { state, value: openingResponse(record, pack, current, false, timestamp) };
+        return { state, value: openingResponse(record, pack, current, false, timestamp, luckMeta) };
+      });
+    }
+
+    if (method === "POST" && route === "luck/event") {
+      const body = bodyObject(options.body);
+      const event = String(body.event || "");
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        const currentLuck = clampLuck(current.luck ?? 0);
+        const ownedIds = ownedIdsSet(current);
+
+        if (event === "risk_dice") {
+          const ownsDice = ownedIds.has(RISK_DICE_CARD_ID);
+          const ownsPaladin = ownedIds.has(PALADIN_CARD_ID);
+          const consume = computeDiceConsume({
+            diceAccrualAt: current.diceAccrualAt ?? null,
+            now: timestamp,
+            ownsDice,
+            ...diceConfigFor(diceConfig, ownsDice),
+          });
+          if (!consume.allowed) {
+            throw new GameApiError(ERROR_MESSAGES.DICE_COOLDOWN, {
+              status: 409,
+              code: "DICE_COOLDOWN",
+              details: { dice: consume.state, serverTime: isoTime(timestamp) },
+            });
+          }
+          const roll = applyRiskDiceRoll({
+            currentLuck,
+            ownsDice,
+            ownsPaladin,
+            random,
+          });
+          current.luck = roll.nextLuck;
+          current.coins += roll.coinBonus;
+          current.diceAccrualAt = consume.nextAccrualAt;
+          current.updatedAt = timestamp;
+          return {
+            state,
+            value: {
+              event: "risk_dice",
+              ...roll,
+              ownsDice,
+              ownsPaladin,
+              luck: current.luck,
+              coins: current.coins,
+              dice: consume.state,
+              serverTime: isoTime(timestamp),
+            },
+          };
+        }
+
+        if (event === "card_egg") {
+          const cardId = String(body.cardId || "");
+          const baseGain = Number(CARD_EGG_LUCK_BONUSES[cardId] ?? 0);
+          if (baseGain <= 0) {
+            throw new GameApiError("This card does not have a luck easter egg", { status: 400, code: "UNKNOWN_CARD_EGG" });
+          }
+          const ownsCard = ownedIds.has(cardId);
+          const gain = ownsCard ? baseGain : 0;
+          const nextLuck = clampLuck(currentLuck + gain);
+          current.luck = nextLuck;
+          current.updatedAt = timestamp;
+          return {
+            state,
+            value: {
+              event: "card_egg",
+              cardId,
+              ownsCard,
+              luckBefore: currentLuck,
+              luckDelta: nextLuck - currentLuck,
+              luck: current.luck,
+              coins: current.coins,
+            },
+          };
+        }
+
+        throw new GameApiError("Unknown luck event", { status: 400, code: "INVALID_LUCK_EVENT" });
       });
     }
 
@@ -877,6 +1037,82 @@ export function createLocalGameApi({
 
     throw new GameApiError("API route not found", { status: 404, code: "NOT_FOUND" });
   }
+
+  call.exportMemoryCard = async () =>
+    transaction(async (existingState) => {
+      const timestamp = nowMs(now);
+      const state = existingState ?? emptyStoreState(timestamp);
+      const archive = createSaveArchiveFromLocalState(state, {
+        exportedAt: isoTime(timestamp),
+      });
+      const memoryCode = buildMemoryCodeFromLocalState(state, timestamp);
+      const rollback = typeof store.getRollback === "function" ? await store.getRollback() : null;
+      return {
+        state: existingState ? undefined : state,
+        value: {
+          memoryCode,
+          archive,
+          summary: archive.summary,
+          hasRollback: Boolean(rollback),
+        },
+      };
+    });
+
+  call.importMemoryCard = async (rawPayload) => {
+    const parsed = parseSavePayload(rawPayload);
+    return transaction(async (existingState) => {
+      const timestamp = nowMs(now);
+      if (existingState && typeof store.saveRollback === "function") {
+        await store.saveRollback(existingState);
+      }
+      const prevRev = Number.isSafeInteger(existingState?.revision) ? existingState.revision : 0;
+      const nextState = parsed.kind === "archive"
+        ? migrateState(parsed.state)
+        : buildLocalStateFromMemoryCode(parsed, timestamp);
+      if (!nextState) {
+        throw new GameApiError("记忆卡存档内容无效，无法载入。", { status: 400, code: "INVALID_SAVE" });
+      }
+      nextState.revision = Math.max(prevRev, Number(nextState.revision) || 0) + 1;
+      return {
+        state: nextState,
+        value: {
+          kind: parsed.kind,
+          summary: parsed.summary,
+          canUndo: Boolean(existingState),
+          session: sessionPayload(activeProfile(nextState), timestamp, pocketConfig, diceConfig),
+        },
+      };
+    });
+  };
+
+  call.undoLastImport = async () =>
+    transaction(async (existingState) => {
+      const timestamp = nowMs(now);
+      if (typeof store.getRollback !== "function") {
+        throw new GameApiError("当前环境不支持撤销恢复。", { status: 400, code: "NO_ROLLBACK" });
+      }
+      const previous = migrateState(await store.getRollback());
+      if (!previous) {
+        throw new GameApiError("没有可撤销的覆盖记录。", { status: 404, code: "NO_ROLLBACK" });
+      }
+      const curRev = Number.isSafeInteger(existingState?.revision) ? existingState.revision : 0;
+      previous.revision = Math.max(curRev, Number(previous.revision) || 0) + 1;
+      if (typeof store.clearRollback === "function") {
+        await store.clearRollback();
+      }
+      return {
+        state: previous,
+        value: {
+          restored: true,
+          session: sessionPayload(activeProfile(previous), timestamp, pocketConfig, diceConfig),
+        },
+      };
+    });
+
+  call.hasRollback = async () => {
+    if (typeof store.getRollback !== "function") return false;
+    return Boolean(await store.getRollback());
+  };
 
   return call;
 }

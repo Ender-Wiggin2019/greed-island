@@ -495,3 +495,39 @@ test("server quickValidate requires a JSON health payload", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("local game API enforces Risky Dice charge cap and time-based cooldown recovery", async () => {
+  let clock = 2_000_000;
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore(),
+    now: () => clock,
+    random: () => 0.5,
+    cards: [
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A", limit: 22 },
+      { id: "025", number: "025", name: "风险骰子", type: "slot", rank: "B", limit: 30 },
+    ],
+  });
+
+  const guest = await api("auth/guest", { method: "POST" });
+  assert.equal(guest.dice.charges, 3);
+  assert.equal(guest.dice.maxCharges, 3);
+
+  for (let i = 0; i < 3; i += 1) {
+    const res = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
+    assert.equal(res.isLucky, true);
+    assert.equal(res.dice.charges, 2 - i);
+  }
+
+  await assert.rejects(
+    () => api("luck/event", { method: "POST", body: { event: "risk_dice" } }),
+    (err) => err.code === "DICE_COOLDOWN" && err.status === 409 && err.details?.dice?.charges === 0,
+  );
+
+  clock += 3 * 60_000;
+  const afterWait = await api("auth/me");
+  assert.equal(afterWait.dice.charges, 1);
+
+  const again = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
+  assert.equal(again.isLucky, true);
+  assert.equal(again.dice.charges, 0);
+});

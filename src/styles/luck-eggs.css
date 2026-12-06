@@ -1,0 +1,1459 @@
+/* ==========================================================================
+   GREED ISLAND · MASADORA FORTUNE LEDGER, DORIAS RISKY DICE & RELIC EGGS
+   Matches references/shop-desktop.webp & src/styles/pocket.css craft standards
+   ========================================================================== */
+
+.gi-glyph {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.inline-glyph {
+  vertical-align: -2px;
+  margin-right: 2px;
+  color: var(--gold-bright);
+}
+
+/* ---------- Shared Engraved Seal Chips ---------- */
+.gi-seal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  border: 1px solid rgba(214, 184, 118, 0.34);
+  background: rgba(16, 26, 21, 0.85);
+  color: #e6dab8;
+}
+
+.gi-seal-chip.is-gold {
+  border-color: rgba(242, 206, 122, 0.52);
+  background: rgba(62, 47, 18, 0.52);
+  color: #ffe6a6;
+}
+
+.gi-seal-chip.is-emerald {
+  border-color: rgba(122, 224, 174, 0.44);
+  background: rgba(16, 52, 38, 0.56);
+  color: #a9f5cf;
+}
+
+/* ---------- Segmented Engraved Brass Fortune Gauge ---------- */
+.fortune-gauge {
+  position: relative;
+  height: 10px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #060b08, #0c1611);
+  border: 1px solid rgba(212, 180, 114, 0.34);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.fortune-gauge.is-compact {
+  height: 8px;
+}
+
+.fortune-gauge.is-mini {
+  height: 6px;
+}
+
+.fortune-gauge-fill {
+  position: relative;
+  height: 100%;
+  background: linear-gradient(90deg, #2e7c5d 0%, #9b894d 48%, #dfc284 78%, #fae0a2 100%);
+  box-shadow:
+    0 0 12px rgba(244, 210, 124, 0.38),
+    inset 0 1px 0 rgba(255, 250, 226, 0.42);
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fortune-gauge-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent calc(10% - 1px),
+    rgba(246, 224, 166, 0.28) calc(10% - 1px),
+    rgba(246, 224, 166, 0.28) 10%
+  );
+}
+
+.fortune-dock.is-max .fortune-gauge-fill,
+.dorias-fortune-pill.is-max .fortune-gauge-fill {
+  background: linear-gradient(90deg, #e7b94c, #fff0b4, #d99b32, #ffe590);
+  background-size: 200% 100%;
+  animation: giFortuneShimmer 2.4s linear infinite;
+}
+
+@keyframes giFortuneShimmer {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+/* ---------- Dice Charge Pips (Mirrors Toraemon Pocket Slots) ---------- */
+.dice-charge-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dice-charge-pips.is-compact {
+  gap: 4px;
+}
+
+.dice-pip-slot {
+  position: relative;
+  width: 28px;
+  height: 24px;
+  border-radius: 5px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(212, 184, 120, 0.26);
+  background: rgba(7, 13, 10, 0.88);
+  color: rgba(186, 180, 162, 0.38);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+  transition: border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.dice-charge-pips.is-compact .dice-pip-slot {
+  width: 21px;
+  height: 19px;
+  border-radius: 4px;
+}
+
+.dice-pip-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--fill-pct, 0%);
+  background: linear-gradient(0deg, rgba(216, 174, 82, 0.38), rgba(246, 214, 132, 0.14));
+  pointer-events: none;
+  transition: height 0.6s linear;
+}
+
+.dice-pip-slot > svg {
+  position: relative;
+  z-index: 1;
+}
+
+.dice-pip-slot.is-charging {
+  border-color: rgba(226, 192, 114, 0.56);
+  color: #dfd0a6;
+}
+
+.dice-pip-slot.is-ready {
+  border-color: rgba(244, 210, 124, 0.85);
+  background: linear-gradient(145deg, rgba(56, 44, 18, 0.92), rgba(24, 21, 12, 0.96));
+  color: #fae0a2;
+  box-shadow:
+    0 0 10px rgba(242, 206, 118, 0.28),
+    inset 0 1px 0 rgba(255, 248, 220, 0.34);
+}
+
+.dice-charge-pips.is-full .dice-pip-slot.is-ready {
+  border-color: #f4d27c;
+}
+
+/* ==========================================================================
+   SHOP COUNTER FORTUNE LEDGER DOCK (奇运积蓄)
+   ========================================================================== */
+.fortune-dock {
+  position: relative;
+  margin-top: 14px;
+  padding: 13px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(196, 162, 98, 0.34);
+  background:
+    radial-gradient(ellipse at 10% 50%, rgba(223, 194, 132, 0.11), transparent 52%),
+    radial-gradient(ellipse at 88% 50%, rgba(44, 92, 68, 0.14), transparent 56%),
+    linear-gradient(108deg, rgba(16, 29, 23, 0.95), rgba(10, 18, 15, 0.97));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 238, 192, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  transition: border-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.fortune-dock::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(223, 194, 132, 0.08);
+  pointer-events: none;
+}
+
+.fortune-dock.is-max {
+  border-color: rgba(246, 210, 118, 0.72);
+  background:
+    radial-gradient(ellipse at 18% 50%, rgba(246, 204, 96, 0.2), transparent 58%),
+    linear-gradient(108deg, rgba(30, 28, 16, 0.95), rgba(13, 20, 15, 0.97));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 206, 0.16),
+    0 12px 28px rgba(0, 0, 0, 0.42),
+    0 0 26px rgba(240, 196, 94, 0.16);
+}
+
+.fd-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.fd-medallion {
+  position: relative;
+  width: 50px;
+  height: 54px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--gold-bright);
+  border: 1px solid rgba(223, 194, 132, 0.46);
+  background:
+    radial-gradient(circle at 50% 30%, rgba(244, 210, 124, 0.18), transparent 68%),
+    linear-gradient(160deg, #17271f, #0b1410);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 242, 204, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.fd-medallion.is-max {
+  border-color: #f6d57f;
+  color: #fff2c2;
+  box-shadow:
+    0 0 16px rgba(246, 210, 116, 0.36),
+    inset 0 1px 0 rgba(255, 250, 224, 0.36);
+}
+
+.fd-medallion-num {
+  font: 700 11px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #efe2bd;
+  letter-spacing: 0.03em;
+}
+
+.fd-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.fd-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fd-title-row strong {
+  font: 700 15.5px/1.2 var(--serif);
+  color: #fff1cc;
+  letter-spacing: 0.06em;
+}
+
+.fd-tier-seal {
+  font-family: var(--serif);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 3px;
+  border: 1px solid rgba(212, 184, 120, 0.32);
+  background: rgba(14, 25, 20, 0.85);
+  color: #d6cba8;
+}
+
+.fd-tier-seal.is-mid {
+  border-color: rgba(124, 212, 168, 0.42);
+  color: #9df0c6;
+  background: rgba(18, 46, 35, 0.65);
+}
+
+.fd-tier-seal.is-high {
+  border-color: rgba(240, 202, 114, 0.56);
+  color: #ffe39c;
+  background: rgba(54, 42, 16, 0.62);
+}
+
+.fd-tier-seal.is-max {
+  border-color: #ffe59c;
+  color: #1c1406;
+  background: linear-gradient(135deg, #fae092, #d49c36);
+}
+
+.fd-ratio {
+  font: 700 13.5px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #ffe7a8;
+}
+
+.fd-ratio small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.fd-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12.2px;
+  color: #b7c2b3;
+}
+
+.fd-odd-tag b {
+  font-family: Georgia, serif;
+  color: #f4d78c;
+}
+
+.fd-sep {
+  opacity: 0.45;
+}
+
+.fd-lore-note {
+  color: #9aa798;
+}
+
+.fd-max-callout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffebb6;
+}
+
+.fd-max-callout b {
+  color: #ffd866;
+}
+
+/* Right: Risky Dice Portal Button */
+.fd-actions {
+  flex-shrink: 0;
+}
+
+.fd-dice-portal {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 13px 7px 7px;
+  border-radius: 9px;
+  border: 1px solid rgba(214, 182, 114, 0.44);
+  background:
+    radial-gradient(circle at 20% 50%, rgba(223, 194, 132, 0.12), transparent 64%),
+    linear-gradient(145deg, rgba(24, 25, 22, 0.96), rgba(11, 16, 14, 0.98));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 196, 0.12),
+    0 6px 18px rgba(0, 0, 0, 0.42);
+  text-align: left;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fd-dice-portal:hover {
+  transform: translateY(-2px);
+  border-color: #f4d27c;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 210, 0.2),
+    0 10px 24px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(240, 200, 102, 0.18);
+}
+
+.fd-dice-portal.is-cooldown {
+  border-color: rgba(186, 162, 116, 0.28);
+  opacity: 0.92;
+}
+
+.fd-dice-card-thumb {
+  position: relative;
+  width: 40px;
+  height: 54px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(226, 194, 122, 0.56);
+  background: #0d1215;
+  flex-shrink: 0;
+}
+
+.fd-dice-card-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fd-dice-code {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 0;
+  border-radius: 3px;
+  background: rgba(8, 12, 12, 0.86);
+  color: #f4d68c;
+  font: 700 9px/1.2 Georgia, serif;
+  text-align: center;
+}
+
+.fd-dice-info {
+  display: grid;
+  gap: 6px;
+}
+
+.fd-dice-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff0c8;
+}
+
+.fd-dice-title strong {
+  font: 700 14.5px/1.1 var(--serif);
+  letter-spacing: 0.05em;
+}
+
+.fd-dice-arrow {
+  color: var(--gold);
+  opacity: 0.8;
+  transition: transform 0.2s ease;
+}
+
+.fd-dice-portal:hover .fd-dice-arrow {
+  transform: translateX(2px);
+  opacity: 1;
+}
+
+.fd-dice-cd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fd-dice-cd-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 11.5px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #d6ccb0;
+  white-space: nowrap;
+}
+
+.fd-dice-portal.is-cooldown .fd-dice-cd-label {
+  color: #dfc284;
+}
+
+/* ==========================================================================
+   FULL-VIEWPORT IMMERSIVE DORIAS CASINO STAGE (多利亚斯赌台 · № 025)
+   ========================================================================== */
+.dorias-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 18px clamp(14px, 3vw, 34px) 20px;
+  gap: 14px;
+  background: #050a07;
+  overflow: hidden;
+  animation: giDoriasFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes giDoriasFadeIn {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.dorias-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(22, 54, 40, 0.42), rgba(7, 14, 11, 0.95) 62%, #040706 100%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 224, 152, 0.014) 0,
+      rgba(255, 224, 152, 0.014) 1px,
+      transparent 1px,
+      transparent 84px
+    );
+}
+
+.dorias-spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 44%, rgba(235, 192, 98, 0.14), transparent 52%);
+  transition: opacity 0.4s ease, background 0.4s ease;
+}
+
+.dorias-stage.is-focused .dorias-spotlight {
+  background: radial-gradient(circle at 50% 44%, rgba(246, 206, 114, 0.22), rgba(0, 0, 0, 0.46) 60%);
+}
+
+.dorias-stage.is-lucky-mood .dorias-spotlight {
+  background: radial-gradient(circle at 50% 44%, rgba(250, 210, 102, 0.2), transparent 56%);
+}
+
+.dorias-stage.is-curse-mood .dorias-spotlight {
+  background: radial-gradient(circle at 50% 44%, rgba(210, 38, 28, 0.22), rgba(8, 2, 2, 0.52) 60%);
+}
+
+/* Top Ceremonial Header Rail */
+.dorias-topbar {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  transition: opacity 0.35s ease;
+}
+
+.dorias-stage.is-focused .dorias-topbar,
+.dorias-stage.is-focused .dorias-console {
+  opacity: 0.46;
+}
+
+.dorias-title-block {
+  display: grid;
+  gap: 2px;
+}
+
+.dorias-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 11px/1 Georgia, serif;
+  letter-spacing: 0.16em;
+  color: var(--gold);
+  opacity: 0.88;
+}
+
+.dorias-title-block h2 {
+  font: 700 clamp(1.18rem, 2.2vw, 1.48rem)/1.2 var(--serif);
+  color: #fff4d6;
+  letter-spacing: 0.08em;
+}
+
+.dorias-title-block h2 small {
+  font-size: 0.68em;
+  font-weight: 500;
+  color: #a8b4a6;
+  letter-spacing: 0.05em;
+  margin-left: 6px;
+}
+
+.dorias-top-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.dorias-fortune-pill {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 182, 114, 0.36);
+  background: rgba(11, 21, 17, 0.86);
+  color: var(--gold-bright);
+  min-width: 196px;
+}
+
+.dorias-fortune-pill.is-max {
+  border-color: rgba(248, 212, 118, 0.78);
+  box-shadow: 0 0 18px rgba(244, 202, 98, 0.2);
+}
+
+.dorias-fp-body {
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.dorias-fp-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #cad3c6;
+}
+
+.dorias-fp-row b {
+  font-family: Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8aa;
+}
+
+.dorias-fp-row em {
+  margin-left: auto;
+  font-style: normal;
+  font-family: var(--serif);
+  font-size: 11px;
+  color: var(--gold);
+}
+
+.dorias-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 182, 114, 0.34);
+  background: rgba(11, 21, 17, 0.86);
+  font: 700 13.5px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #ffe8a8;
+}
+
+.dorias-close-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 182, 114, 0.36);
+  background: rgba(16, 26, 21, 0.88);
+  color: #ebe4d2;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dorias-close-btn:hover {
+  border-color: var(--gold-bright);
+  background: rgba(28, 42, 34, 0.94);
+  color: #fff6dc;
+}
+
+/* Centerpiece Hammered-Brass & Walnut Arena */
+.dorias-arena-shell {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.dorias-wood-frame {
+  position: relative;
+  width: min(980px, 100%);
+  height: 100%;
+  min-height: 300px;
+  max-height: 540px;
+  padding: 12px;
+  border-radius: 16px;
+  background:
+    linear-gradient(145deg, #432d1a 0%, #24170d 32%, #191009 68%, #3a2615 100%);
+  border: 1.5px solid rgba(214, 178, 106, 0.56);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 228, 166, 0.24),
+    inset 0 -3px 10px rgba(0, 0, 0, 0.72),
+    0 28px 70px rgba(0, 0, 0, 0.78);
+}
+
+.dorias-corner {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 5;
+  border-color: #e4c37c;
+  border-style: solid;
+  border-width: 0;
+}
+
+.dorias-corner.tl { top: 5px; left: 5px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 10px; }
+.dorias-corner.tr { top: 5px; right: 5px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 10px; }
+.dorias-corner.bl { bottom: 5px; left: 5px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 10px; }
+.dorias-corner.br { bottom: 5px; right: 5px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 10px; }
+
+/* ---- 3D WebGL Tray (Shared by Theater & Compact CardDetail) ---- */
+.dice3d-wrap {
+  display: grid;
+  gap: 12px;
+}
+
+.dice3d-tray {
+  position: relative;
+  width: 100%;
+  height: 360px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(218, 186, 118, 0.42);
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(26, 68, 49, 0.58) 0%, rgba(9, 25, 18, 0.94) 62%, #050c09 100%);
+  box-shadow:
+    inset 0 0 68px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(250, 224, 162, 0.22);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: border-color 0.32s ease, box-shadow 0.32s ease;
+}
+
+.dice3d-tray.is-theater {
+  height: 100%;
+  min-height: 276px;
+}
+
+.dice3d-wrap.is-compact .dice3d-tray {
+  height: 256px;
+  border-radius: 10px;
+}
+
+.dice3d-tray:active {
+  cursor: grabbing;
+}
+
+.dice3d-tray.is-rolling {
+  cursor: default;
+}
+
+.dice3d-tray.is-charging {
+  border-color: rgba(248, 214, 120, 0.78);
+  box-shadow:
+    inset 0 0 80px rgba(240, 194, 82, 0.16),
+    inset 0 0 50px rgba(0, 0, 0, 0.76);
+}
+
+.dice3d-tray.is-impact {
+  animation: dice3d-thump 0.24s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+.dice3d-tray.is-lucky-glow {
+  border-color: rgba(250, 214, 108, 0.82);
+  box-shadow:
+    inset 0 0 74px rgba(246, 194, 72, 0.18),
+    inset 0 0 46px rgba(0, 0, 0, 0.68);
+}
+
+.dice3d-tray.is-curse-glow {
+  border-color: rgba(232, 58, 44, 0.88);
+  box-shadow:
+    inset 0 0 88px rgba(214, 28, 22, 0.4),
+    inset 0 0 46px rgba(0, 0, 0, 0.76);
+}
+
+.dice3d-tray.is-curse-flash::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 48, 32, 0.38), transparent 70%);
+  animation: curse-pulse-flash 0.85s ease-out forwards;
+}
+
+@keyframes curse-pulse-flash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes dice3d-thump {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-4px, 4px, 0); }
+  55% { transform: translate3d(4px, -2px, 0); }
+  80% { transform: translate3d(-2px, 2px, 0); }
+}
+
+.dice3d-tray > .burst-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.dice3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dice3d-fallback {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-size: 2.4rem;
+  color: var(--gold-bright);
+}
+
+.dice3d-overlay-top {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 7;
+}
+
+.dice3d-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 5px;
+  background: rgba(7, 13, 10, 0.78);
+  border: 1px solid rgba(218, 188, 122, 0.32);
+  color: #e4dcc8;
+  backdrop-filter: blur(6px);
+}
+
+.dorias-top-right-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dorias-charge-tag {
+  font-family: var(--serif);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 5px 12px;
+  border-radius: 5px;
+  background: rgba(68, 50, 16, 0.88);
+  border: 1px solid #f6d57f;
+  color: #fff2c6;
+  animation: giChargeBlink 0.75s ease-in-out infinite alternate;
+}
+
+@keyframes giChargeBlink {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
+}
+
+.dice3d-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 5px 11px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, rgba(244, 206, 108, 0.94), rgba(206, 144, 42, 0.94));
+  color: #191005;
+  box-shadow: 0 4px 14px rgba(236, 174, 58, 0.36);
+}
+
+/* Engraved Recent Throw Chips */
+.dorias-history-rail {
+  position: absolute;
+  left: 14px;
+  bottom: 34px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+}
+
+.dorias-history-label {
+  font-size: 11px;
+  color: rgba(218, 212, 194, 0.62);
+  letter-spacing: 0.06em;
+}
+
+.dorias-history-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dorias-chip {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  font: 700 12px/1 var(--serif);
+  border: 1px solid rgba(218, 186, 118, 0.44);
+  background: rgba(12, 18, 15, 0.84);
+  color: #fae0a2;
+  animation: giToastPop 0.24s ease-out;
+}
+
+.dorias-chip.is-curse {
+  border-color: rgba(238, 72, 58, 0.72);
+  background: rgba(58, 12, 12, 0.9);
+  color: #ff9c90;
+}
+
+.dorias-chip.is-shield {
+  border-color: rgba(124, 232, 180, 0.72);
+  background: rgba(14, 48, 36, 0.9);
+  color: #b4ffdc;
+}
+
+/* Dramatic Lacquer Verdict Stamp */
+.dice3d-stamp {
+  position: absolute;
+  left: 50%;
+  bottom: 36px;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 20px;
+  border-radius: 7px;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+  animation: dice3d-stamp-in 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dice3d-stamp b {
+  font-family: var(--serif);
+  font-size: 1.16rem;
+  letter-spacing: 0.12em;
+}
+
+.dice3d-stamp span {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.dice3d-stamp.is-lucky {
+  background: rgba(18, 28, 18, 0.92);
+  border: 1.5px solid rgba(246, 212, 114, 0.84);
+  color: #fff3c6;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56), 0 0 24px rgba(246, 202, 82, 0.26);
+}
+
+.dice3d-stamp.is-curse {
+  background: rgba(52, 10, 10, 0.94);
+  border: 1.5px solid rgba(244, 72, 56, 0.88);
+  color: #ffd8d2;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.68), 0 0 28px rgba(235, 48, 32, 0.42);
+}
+
+.dice3d-stamp.is-shield {
+  background: rgba(12, 42, 32, 0.94);
+  border: 1.5px solid #7df3ba;
+  color: #dbffec;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58), 0 0 24px rgba(108, 240, 178, 0.34);
+}
+
+@keyframes dice3d-stamp-in {
+  from { opacity: 0; transform: translate(-50%, 10px) scale(0.92); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.dice3d-gesture-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: rgba(226, 222, 206, 0.62);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 7;
+}
+
+/* Bottom Brass Casino Console (Full Theater) */
+.dorias-console {
+  position: relative;
+  z-index: 4;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto minmax(240px, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 13px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(206, 172, 106, 0.34);
+  background:
+    linear-gradient(180deg, rgba(16, 28, 22, 0.94), rgba(9, 16, 13, 0.97));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 198, 0.09),
+    0 12px 32px rgba(0, 0, 0, 0.48);
+  transition: opacity 0.35s ease;
+}
+
+.dorias-charge-panel {
+  display: grid;
+  gap: 7px;
+}
+
+.dorias-cp-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.dorias-cp-label {
+  font-family: var(--serif);
+  font-weight: 700;
+  color: #efe4c6;
+  letter-spacing: 0.05em;
+}
+
+.dorias-cp-ratio {
+  font-family: Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-bright);
+}
+
+.dorias-cp-timer {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 12px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #b7d8c5;
+}
+
+.dorias-cp-rule {
+  font-size: 11.2px;
+  color: #8f9e90;
+}
+
+.dorias-throw-center {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+}
+
+.dorias-throw-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 28px;
+  border-radius: 9px;
+  min-width: 264px;
+  justify-content: center;
+  box-shadow:
+    0 8px 24px rgba(214, 168, 66, 0.28),
+    inset 0 1px 0 rgba(255, 250, 224, 0.65);
+}
+
+.dorias-throw-btn.is-charging {
+  transform: scale(0.97);
+  box-shadow:
+    0 0 28px rgba(248, 210, 108, 0.56),
+    inset 0 1px 0 rgba(255, 252, 232, 0.8);
+}
+
+.dorias-throw-btn.is-cooldown {
+  background: linear-gradient(145deg, #212a24, #141b17);
+  color: #aeb8ac;
+  border: 1px solid rgba(196, 170, 118, 0.26);
+  box-shadow: none;
+}
+
+.dorias-throw-copy {
+  display: grid;
+  text-align: left;
+  gap: 2px;
+}
+
+.dorias-throw-copy strong {
+  font: 800 15px/1.15 var(--serif);
+  letter-spacing: 0.06em;
+}
+
+.dorias-throw-copy small {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.82;
+}
+
+.dorias-relics-panel {
+  display: grid;
+  gap: 7px;
+}
+
+.dorias-relic-plaque {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(186, 174, 146, 0.16);
+  background: rgba(8, 15, 12, 0.72);
+  color: #7d8a7f;
+}
+
+.dorias-relic-plaque.is-active {
+  border-color: rgba(236, 200, 114, 0.48);
+  background: rgba(44, 34, 16, 0.46);
+  color: #ffe39c;
+}
+
+.dorias-relic-plaque.is-active.is-emerald {
+  border-color: rgba(122, 224, 174, 0.48);
+  background: rgba(16, 46, 35, 0.52);
+  color: #a9f5cf;
+}
+
+.dorias-relic-plaque strong {
+  display: block;
+  font: 700 12px/1.2 var(--serif);
+  letter-spacing: 0.04em;
+}
+
+.dorias-relic-plaque span {
+  display: block;
+  font-size: 11px;
+  opacity: 0.84;
+}
+
+/* Compact 025 HUD (inside CardDetail) */
+.dice3d-hud {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(212, 182, 114, 0.24);
+  background: rgba(8, 16, 12, 0.84);
+}
+
+.dice3d-compact-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dice3d-cd-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 600 12px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  color: #dfd2b0;
+}
+
+.dice3d-luck-row {
+  display: grid;
+  gap: 6px;
+}
+
+.dice3d-luck-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.dice3d-luck-label b {
+  color: var(--gold-bright);
+  font-family: Georgia, serif;
+}
+
+.dice3d-luck-label em {
+  font-style: normal;
+}
+
+.dice3d-throw-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dice3d-error {
+  color: #ff9f94;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ==========================================================================
+   CARD DETAIL INTERACTIVE RELIC EASTER EGG PANEL
+   Harmonized with .toraemon-card-panel in src/styles/pocket.css
+   ========================================================================== */
+.card-egg-panel {
+  margin-top: 14px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 186, 108, 0.38);
+  background:
+    radial-gradient(circle at 90% 10%, rgba(235, 196, 98, 0.12), transparent 56%),
+    linear-gradient(142deg, rgba(20, 34, 26, 0.88), rgba(11, 19, 15, 0.94));
+  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.08);
+  display: grid;
+  gap: 10px;
+}
+
+.card-egg-panel.theme-water {
+  border-color: rgba(108, 196, 224, 0.42);
+  background:
+    radial-gradient(circle at 90% 10%, rgba(84, 184, 224, 0.14), transparent 58%),
+    linear-gradient(142deg, rgba(14, 28, 32, 0.9), rgba(9, 17, 20, 0.95));
+}
+
+.card-egg-panel.theme-angel {
+  border-color: rgba(244, 220, 146, 0.54);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(248, 226, 152, 0.16), transparent 62%),
+    linear-gradient(142deg, rgba(24, 30, 20, 0.9), rgba(12, 18, 14, 0.95));
+}
+
+.card-egg-panel.theme-cosmos {
+  border-color: rgba(118, 172, 236, 0.48);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(88, 144, 232, 0.16), transparent 62%),
+    linear-gradient(142deg, rgba(14, 21, 34, 0.92), rgba(9, 14, 22, 0.96));
+}
+
+.card-egg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-egg-head h4 {
+  margin: 0;
+  font: 700 13.5px/1.25 var(--serif);
+  letter-spacing: 0.04em;
+  color: #ffe8b0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.card-egg-head small {
+  font-size: 11.5px;
+  color: #a4ebc5;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.egg-expand-link {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold-bright);
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(232, 198, 118, 0.42);
+  background: rgba(54, 42, 16, 0.42);
+}
+
+.egg-expand-link:hover {
+  border-color: #ffe39c;
+  background: rgba(74, 56, 20, 0.65);
+}
+
+.egg-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.card-egg-feedback {
+  font-size: 12.5px;
+  color: #e9efe6;
+  line-height: 1.56;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: rgba(7, 13, 10, 0.68);
+  border: 1px solid rgba(214, 184, 118, 0.2);
+}
+
+/* 020 Mind Meter Dial */
+.mood-dial-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.mood-dial-btn {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid rgba(212, 182, 114, 0.24);
+  background: rgba(11, 20, 15, 0.86);
+  color: var(--faint);
+}
+
+.mood-dial-btn em {
+  font-style: normal;
+  font-family: var(--serif);
+  font-size: 12px;
+}
+
+.mood-dial-btn.is-active {
+  border-color: #f4d27c;
+  background: rgba(58, 44, 18, 0.68);
+  color: #fff2cc;
+}
+
+/* 585 Mini Bubble Toy */
+.egg-bubbles-tray {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.egg-bubble {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-family: var(--serif);
+  display: grid;
+  place-items: center;
+  transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.egg-bubble:hover {
+  transform: scale(1.1);
+}
+
+.egg-bubble.is-red {
+  background: radial-gradient(circle at 30% 28%, #ffdad2, #d84236 62%, #8e171b);
+  border: 1.5px solid #ffaba0;
+  color: #fff;
+}
+
+.egg-bubble.is-white {
+  background: radial-gradient(circle at 30% 28%, #ffffff, #a6e2f8 62%, #4a98c8);
+  border: 1.5px solid #dff6ff;
+  color: #0d2b3a;
+}
+
+.egg-bubble.is-popped {
+  opacity: 0.14;
+  transform: scale(0.5);
+  pointer-events: none;
+}
+
+/* Opening Stage Fortune Pill */
+.opening-luck-banner {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  border: 1px solid rgba(232, 198, 122, 0.42);
+  background: rgba(18, 30, 22, 0.9);
+  color: #fae0a2;
+}
+
+.opening-luck-banner.is-jackpot {
+  border-color: rgba(125, 243, 186, 0.72);
+  background: rgba(14, 48, 34, 0.92);
+  color: #c6ffe4;
+}
+
+/* ==========================================================================
+   RESPONSIVE ADJUSTMENTS
+   ========================================================================== */
+@media (max-width: 860px) {
+  .dorias-console {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+  .dorias-throw-btn {
+    width: 100%;
+  }
+  .dorias-relics-panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dorias-history-rail {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .fortune-dock {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 14px;
+    gap: 12px;
+  }
+  .fd-actions {
+    width: 100%;
+  }
+  .fd-dice-portal {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .dorias-stage {
+    padding: 12px 12px 14px;
+    gap: 10px;
+    overflow-y: auto;
+  }
+  .dorias-fortune-pill {
+    min-width: 0;
+  }
+  .dorias-wood-frame {
+    padding: 8px;
+    min-height: 260px;
+    max-height: 44vh;
+  }
+  .dice3d-gesture-hint {
+    font-size: 10.5px;
+  }
+  .dorias-relics-panel {
+    grid-template-columns: 1fr;
+  }
+}

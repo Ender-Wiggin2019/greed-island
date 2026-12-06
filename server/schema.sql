@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS users (
   coin_accrual_at INTEGER NOT NULL,
   -- 0 marks users created before the starter welcome-credit economy.
   economy_version INTEGER NOT NULL DEFAULT 0,
+  luck INTEGER NOT NULL DEFAULT 0 CHECK (luck >= 0 AND luck <= 100),
+  dice_accrual_at INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

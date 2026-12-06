@@ -15,6 +15,7 @@ import {
   Crown,
   Layers3,
   MapPin,
+  Music,
   PackageOpen,
   Sparkles,
   Store,
@@ -27,6 +28,8 @@ import Dialog from "./components/Dialog";
 import Auth from "./components/Auth";
 import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
+import LuckDock from "./components/LuckDock";
+import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { Catalog, CardDetail } from "./components/Collection";
 import { preloadBookArt } from "./components/BookCover";
 import { AmbientField } from "./components/AmbientField";
@@ -38,8 +41,9 @@ import {
   ToraemonPocketBar,
   ToraemonWalletDialog,
 } from "./components/ToraemonPocket";
-import { STARTER_CARD_ID } from "./game-rules";
+import { RISK_DICE_CARD_ID, STARTER_CARD_ID } from "./game-rules";
 import { getStorageScope, subscribeConfig } from "./storage/config";
+import { noteRarePullForBackup, readBackupMeta } from "./storage/save-archive";
 import AdminDashboard from "./components/AdminDashboard";
 import { CardLanguageContext } from "./components/CardLanguagePicker";
 import { CardFrameProvider, useCardFrame } from "./card-frame";
@@ -57,11 +61,16 @@ import { getStoryProgress } from "./utils/story-collections";
 import { includeOpeningInCollection } from "./utils/collection";
 import { installGestureGuards } from "./utils/gestures";
 import {
+  isMusicMuted,
   isSoundMuted,
+  playBookSummon,
   playClick,
   playCoinClaim,
   playCoinSpend,
+  setMusicScene,
+  subscribeMusic,
   subscribeSound,
+  toggleMusicMuted,
   toggleSoundMuted,
 } from "./utils/sound";
 import "./style.css";
@@ -132,6 +141,7 @@ function Game() {
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
+  const [diceStageOpen, setDiceStageOpen] = useState(false);
   const [heldWelcomeCoins, setHeldWelcomeCoins] = useState(0);
   const [preloadState, setPreloadState] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -141,6 +151,8 @@ function Game() {
   const [init, setInit] = useState("loading");
   const [attempt, setAttempt] = useState(0);
   const [muted, setMuted] = useState(isSoundMuted);
+  const [musicMuted, setMusicMutedState] = useState(isMusicMuted);
+  const [backupMeta, setBackupMeta] = useState(readBackupMeta);
   const [now, setNow] = useState(Date.now);
 
   const offset = useRef(0);
@@ -155,6 +167,12 @@ function Game() {
 
   useEffect(() => installGestureGuards(), []);
   useEffect(() => subscribeSound(setMuted), []);
+  useEffect(() => subscribeMusic(setMusicMutedState), []);
+
+  useEffect(() => {
+    if (page === "book") setMusicScene("book");
+    else setMusicScene("shop");
+  }, [page]);
 
   // Proactively prewarm all 4 booster packs, card back, frames, coin sprite & A-22 art!
   useEffect(() => {
@@ -212,9 +230,17 @@ function Game() {
     return () => clearInterval(tick);
   }, [Boolean(session)]);
 
-  const next = session?.pocket?.nextChargeAt
+  const nextPocket = session?.pocket?.nextChargeAt
     ? stamp(session.pocket.nextChargeAt)
     : null;
+  const nextDice = session?.dice?.nextChargeAt
+    ? stamp(session.dice.nextChargeAt)
+    : null;
+  const next = Number.isFinite(nextPocket) && Number.isFinite(nextDice)
+    ? Math.min(nextPocket, nextDice)
+    : Number.isFinite(nextPocket)
+      ? nextPocket
+      : nextDice;
 
   useEffect(() => {
     if (init !== "ready" || !session) return;
@@ -423,6 +449,12 @@ function Game() {
       safeSessionStorage((s) => s.removeItem(storage));
       playCoinSpend();
       recordConfirmedOpening(result);
+      if (
+        Array.isArray(result?.cards) &&
+        result.cards.some((c) => c?.variant === "alt" || c?.rank === "SS" || c?.rank === "S")
+      ) {
+        setBackupMeta(noteRarePullForBackup());
+      }
       // A purchase may resolve after the user has navigated away. Keep the
       // committed result recoverable, but only mount the opening while the
       // current route is the shop; returning there before the response lands
@@ -431,7 +463,11 @@ function Game() {
         setOpening(result);
         startOpeningPreload(result);
       }
-      setSession((s) => ({ ...s, coins: result.coins }));
+      setSession((s) => ({
+        ...s,
+        coins: result.coins,
+        luck: result.luck ?? s?.luck ?? 0,
+      }));
       await refresh();
     } catch (e) {
       if (e.code === "SESSION_CHANGED" || e.status === 401) {
@@ -525,6 +561,25 @@ function Game() {
   }, [session?.user?.id]);
 
   const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
+  const openDiceStage = useCallback(() => {
+    setDetail(null);
+    setModal(null);
+    setDiceStageOpen(true);
+  }, []);
+  const handleLuckUpdated = useCallback(({ luck, coins, dice, serverTime }) => {
+    if (serverTime) offset.current = stamp(serverTime) - Date.now();
+    setNow(Date.now() + offset.current);
+    setSession((s) =>
+      s
+        ? {
+            ...s,
+            luck: luck ?? s.luck ?? 0,
+            coins: coins ?? s.coins,
+            dice: dice ?? s.dice,
+          }
+        : s,
+    );
+  }, []);
   const visitToraemon = useCallback(
     (preferredVariant) => {
       const card = byId.get(STARTER_CARD_ID);
@@ -561,6 +616,7 @@ function Game() {
       setPage(parsePage());
       setModal(null);
       setDetail(null);
+      setDiceStageOpen(false);
       // Preserve an initial API error across route changes so the new page
       // still exposes the retry action instead of appearing empty.
       if (init !== "error") setError("");
@@ -619,6 +675,10 @@ function Game() {
 
   const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldWelcomeCoins);
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
+  const liveDice = useMemo(
+    () => getLiveDice(session, now, ownedCardIds.has(RISK_DICE_CARD_ID)),
+    [session, now, ownedCardIds],
+  );
   const coinProgress = livePocket.unlocked
     ? livePocket.isFull
       ? 1
@@ -645,6 +705,10 @@ function Game() {
     : null;
 
   const isLocalMode = getGameMode() === "local";
+  const showBackupDot = Boolean(
+    backupMeta?.rarePullsSinceBackup > 0 &&
+    (!backupMeta.lastBackupAt || Date.now() - Date.parse(backupMeta.lastBackupAt) > 24 * 60 * 60 * 1000),
+  );
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
     if (session?.user?.isAdmin) {
@@ -656,7 +720,7 @@ function Game() {
   return (
     <CardLanguageContext.Provider value={{ language, selectLanguage }}>
       <div className="shell">
-        <AmbientField paused={Boolean(opening || detail || modal)} />
+        <AmbientField paused={Boolean(opening || detail || modal || diceStageOpen)} />
 
         <header className="topbar">
           <div className="topbar-in">
@@ -670,7 +734,7 @@ function Game() {
                   onPointerEnter={id === "book" ? preloadBookArt : undefined}
                   onFocus={id === "book" ? preloadBookArt : undefined}
                   onPointerDown={id === "book" ? preloadBookArt : undefined}
-                  onClick={() => playClick()}
+                  onClick={() => (id === "book" ? playBookSummon() : playClick())}
                 >
                   {art ? <img className="island-ui-icon" width="22" height="22" src={"/art/icons/" + art + ".webp"} alt="" /> : <Icon size={15} />}
                   <span>{title}</span>
@@ -745,6 +809,17 @@ function Game() {
               <button
                 type="button"
                 className="hud-icon-btn"
+                title={musicMuted ? "开启玛莎多拉背景音乐" : "静音背景音乐（保留音效）"}
+                aria-label={musicMuted ? "开启背景音乐" : "静音背景音乐"}
+                style={{ opacity: musicMuted || muted ? 0.52 : 1 }}
+                onClick={() => toggleMusicMuted()}
+              >
+                <Music size={15} />
+              </button>
+
+              <button
+                type="button"
+                className="hud-icon-btn"
                 title={muted ? "开启游戏音效" : "静音游戏音效"}
                 aria-label={muted ? "开启游戏音效" : "静音游戏音效"}
                 onClick={() => toggleSoundMuted()}
@@ -752,9 +827,11 @@ function Game() {
                 {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
               </button>
 
-              <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置"
-                title="游戏设置" disabled={Boolean(busy)} onClick={() => setModal({ type: "settings" })}>
+              <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置与记忆卡"
+                title={showBackupDot ? "游戏设置与记忆卡（近期获得珍稀卡，建议备份）" : "游戏设置与记忆卡"}
+                disabled={Boolean(busy)} onClick={() => setModal({ type: "settings" })}>
                 <img className="island-ui-icon" src="/art/icons/settings.webp" alt="" width="22" height="22" />
+                {showBackupDot && <span className="settings-backup-dot" aria-hidden="true" />}
               </button>
 
               {!isLocalMode && (
@@ -852,15 +929,23 @@ function Game() {
           )}
 
           {init === "ready" && page === "shop" && (
-            <ToraemonPocketBar
-              pocket={livePocket}
-              toraemonVariant={session?.toraemonVariant || "normal"}
-              claiming={claimingPocket}
-              lastClaim={lastClaim}
-              onClaim={claimPocket}
-              onVisitCard={visitToraemon}
-              onOpenStarter={openStarter}
-            />
+            <>
+              <LuckDock
+                luck={session?.luck ?? 0}
+                dice={liveDice}
+                ownedCardIds={ownedCardIds}
+                onOpenDice={openDiceStage}
+              />
+              <ToraemonPocketBar
+                pocket={livePocket}
+                toraemonVariant={session?.toraemonVariant || "normal"}
+                claiming={claimingPocket}
+                lastClaim={lastClaim}
+                onClaim={claimPocket}
+                onVisitCard={visitToraemon}
+                onOpenStarter={openStarter}
+              />
+            </>
           )}
 
           {init !== "error" && page === "book" && (
@@ -1012,6 +1097,18 @@ function Game() {
           />
         )}
 
+        {/* Full-Screen Dorias Risky Dice Casino Theater */}
+        {diceStageOpen && !opening && (
+          <RiskDiceStage
+            luck={session?.luck ?? 0}
+            coins={displayedCoins}
+            dice={liveDice}
+            ownedCardIds={ownedCardIds}
+            onLuckUpdated={handleLuckUpdated}
+            onClose={() => setDiceStageOpen(false)}
+          />
+        )}
+
         {/* Top-Layer Native <dialog> Modals */}
         {detail ? (
           <Dialog title="卡牌鉴赏档案" wide onClose={() => setDetail(null)}>
@@ -1021,6 +1118,11 @@ function Game() {
               initialVariant={detail.variant}
               storyProgress={storyProgress}
               owned={owned}
+              ownedCardIds={ownedCardIds}
+              luck={session?.luck ?? 0}
+              dice={liveDice}
+              onLuckUpdated={handleLuckUpdated}
+              onOpenDice={openDiceStage}
               pocket={livePocket}
               claimingPocket={claimingPocket}
               onClaimPocket={claimPocket}
@@ -1031,7 +1133,14 @@ function Game() {
             />
           </Dialog>
         ) : !opening && modal?.type === "settings" ? (
-          <IslandSettings onClose={close} />
+          <IslandSettings
+            session={session}
+            collection={collection}
+            history={history}
+            onSaveChanged={refresh}
+            onBackupUpdated={setBackupMeta}
+            onClose={close}
+          />
         ) : !opening && modal?.type === "auth" && session ? (
           <Auth user={session.user} local={getGameMode() === "local"} changed={refresh} onClose={close} />
         ) : !opening && modal?.type === "pool" ? (
@@ -1040,6 +1149,11 @@ function Game() {
             pack={modal.pack}
             cards={cards}
             owned={owned}
+            ownedCardIds={ownedCardIds}
+            luck={session?.luck ?? 0}
+            dice={liveDice}
+            onLuckUpdated={handleLuckUpdated}
+            onOpenDice={openDiceStage}
             onClose={close}
           />
         ) : !opening && modal?.type === "wallet" && session ? (

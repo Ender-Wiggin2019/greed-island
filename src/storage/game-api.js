@@ -1,4 +1,4 @@
-import { storageCapability } from "./index.js";
+import { getPersistenceStatus, requestPersistentStorage, storageCapability } from "./index.js";
 import {
   configureGame,
   getConfig,
@@ -69,8 +69,28 @@ export async function gameApi(path, options = {}) {
   return getGameMode() === "local" ? localApi(path, options) : serverApi(path, options);
 }
 
+export async function exportLocalMemoryCard() {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.exportMemoryCard();
+}
+
+export async function importLocalMemoryCard(rawPayload) {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.importMemoryCard(rawPayload);
+}
+
+export async function undoLocalImport() {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.undoLastImport();
+}
+
+export async function hasLocalRollback() {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.hasRollback();
+}
+
 export const api = gameApi;
-export { requestKey };
+export { getPersistenceStatus, requestPersistentStorage, requestKey };
 export {
   configureGame,
   getConfig,

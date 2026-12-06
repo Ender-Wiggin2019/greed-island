@@ -155,3 +155,31 @@ test('D1 pocket coins stay out of the wallet until claimed and concurrent claims
   assert.equal((await db.getUserById('u1')).coins, 130);
 });
 
+test('D1 Risky Dice enforces charge cooldown and recovers after interval', async () => {
+  const db = new D1Database(new FakeD1());
+  await db.createUser({
+    id: 'dice-u1', username: null, usernameNorm: null, passwordHash: null, isGuest: true,
+    coins: 0, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000,
+  });
+
+  let now = 5_000_000;
+  const diceConfig = { intervalMs: 180_000, maxCharges: 3 };
+  const rollFn = (luck) => ({ nextLuck: luck + 12, coinBonus: 2, isLucky: true });
+
+  for (let i = 0; i < 3; i += 1) {
+    const res = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: false, now, diceConfig, rollFn });
+    assert.equal(res.status, 'rolled');
+    assert.equal(res.dice.charges, 2 - i);
+  }
+
+  const blocked = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: false, now, diceConfig, rollFn });
+  assert.equal(blocked.status, 'cooldown');
+  assert.equal(blocked.dice.charges, 0);
+
+  now += 180_000;
+  const recovered = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: false, now, diceConfig, rollFn });
+  assert.equal(recovered.status, 'rolled');
+  assert.equal(recovered.user.luck, 48);
+  assert.equal(recovered.user.coins, 8);
+});
+

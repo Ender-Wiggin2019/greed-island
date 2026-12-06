@@ -1,12 +1,23 @@
 /* Runtime-independent game and HTTP logic. */
 
 import {
+  CARD_EGG_LUCK_BONUSES,
   DEFAULT_ALT_ART_PROBABILITY,
+  LUCK_PASSBOOK_CARD_ID,
+  MAX_LUCK,
   PACK_CONFIG,
+  PALADIN_CARD_ID,
+  RISK_DICE_CARD_ID,
+  RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
   TORAEMON_POCKET,
+  applyRiskDiceRoll,
   cardMatchesPack,
+  clampLuck,
+  computeDiceConsume,
+  computeDiceState,
+  computeNextLuck,
   computePocketClaim,
   computePocketState,
   drawPack,
@@ -23,10 +34,13 @@ export {
   DEFAULT_ALT_ART_PROBABILITY,
   PACK_CONFIG,
   RARE_RANKS,
+  RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
   TORAEMON_POCKET,
   cardMatchesPack,
+  computeDiceConsume,
+  computeDiceState,
   computePocketClaim,
   computePocketState,
   drawPack,
@@ -49,6 +63,10 @@ export const DEFAULTS = Object.freeze({
   pocketIntervalMs: TORAEMON_POCKET.intervalMs,
   pocketCoinsPerCharge: TORAEMON_POCKET.coinsPerCharge,
   pocketMaxCharges: TORAEMON_POCKET.maxCharges,
+  diceIntervalMs: RISK_DICE_CHARGE.intervalMs,
+  diceMaxCharges: RISK_DICE_CHARGE.maxCharges,
+  diceOwnedIntervalMs: RISK_DICE_CHARGE.ownedIntervalMs,
+  diceOwnedMaxCharges: RISK_DICE_CHARGE.ownedMaxCharges,
   altArtProbability: DEFAULT_ALT_ART_PROBABILITY,
   guestSessionTtlMs: 7 * 24 * 60 * 60 * 1000,
   accountSessionTtlMs: 30 * 24 * 60 * 60 * 1000,
@@ -318,7 +336,7 @@ function openingPackView(pack, row, cards, altChance) {
   return packView(pack, altChance, { cost: row?.cost, cardsPerPack: cards.length });
 }
 
-function paidOpeningResponse({ opening, pack, cards, catalog, account, replayed, altChance }) {
+function paidOpeningResponse({ opening, pack, cards, catalog, account, replayed, altChance, luckMeta = null }) {
   return {
     openingId: opening.id,
     idempotencyKey: opening.idempotency_key,
@@ -326,10 +344,32 @@ function paidOpeningResponse({ opening, pack, cards, catalog, account, replayed,
     pack: openingPackView(pack, opening, cards, altChance),
     cards: cards.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id))),
     coins: account.coins,
+    luck: account.luck,
+    ...(luckMeta && !replayed ? {
+      luckBefore: luckMeta.luckBefore,
+      luckDelta: luckMeta.luckDelta,
+      hitJackpot: luckMeta.hitJackpot,
+      consumedMaxLuck: luckMeta.consumedMaxLuck,
+      passbookBonus: luckMeta.passbookBonus,
+    } : {}),
   };
 }
 
-function accountPayload(user, config, serverNow, adminSet = new Set(['ender']), toraemon = { unlocked: false, variant: null }) {
+function diceConfigFor(config, ownsDice) {
+  return {
+    intervalMs: ownsDice ? config.diceOwnedIntervalMs : config.diceIntervalMs,
+    maxCharges: ownsDice ? config.diceOwnedMaxCharges : config.diceMaxCharges,
+  };
+}
+
+function accountPayload(
+  user,
+  config,
+  serverNow,
+  adminSet = new Set(['ender']),
+  toraemon = { unlocked: false, variant: null },
+  ownsDice = false,
+) {
   const pocket = computePocketState({
     unlocked: Boolean(toraemon?.unlocked),
     pocketAccrualAt: Number(user.coin_accrual_at),
@@ -338,13 +378,21 @@ function accountPayload(user, config, serverNow, adminSet = new Set(['ender']), 
     coinsPerCharge: config.pocketCoinsPerCharge,
     maxCharges: config.pocketMaxCharges,
   });
+  const dice = computeDiceState({
+    diceAccrualAt: user.dice_accrual_at ?? null,
+    now: serverNow,
+    ownsDice,
+    ...diceConfigFor(config, ownsDice),
+  });
   return {
     authenticated: true,
     user: publicUser(user, adminSet),
     coins: Number(user.coins),
+    luck: clampLuck(user.luck ?? 0),
     starterClaimed: Boolean(toraemon?.unlocked),
     toraemonVariant: toraemon?.variant ?? null,
     pocket,
+    dice,
     // The historical coin-rate fields remain for API compatibility, but only
     // the explicitly claimed Toraemon pocket can add coins now.
     coinRate: {
@@ -575,6 +623,10 @@ export function createRuntime(options) {
     pocketIntervalMs: Number.isSafeInteger(suppliedConfig.pocketIntervalMs) && suppliedConfig.pocketIntervalMs > 0 ? suppliedConfig.pocketIntervalMs : DEFAULTS.pocketIntervalMs,
     pocketCoinsPerCharge: Number.isSafeInteger(suppliedConfig.pocketCoinsPerCharge) && suppliedConfig.pocketCoinsPerCharge > 0 ? suppliedConfig.pocketCoinsPerCharge : DEFAULTS.pocketCoinsPerCharge,
     pocketMaxCharges: Number.isSafeInteger(suppliedConfig.pocketMaxCharges) && suppliedConfig.pocketMaxCharges > 0 ? suppliedConfig.pocketMaxCharges : DEFAULTS.pocketMaxCharges,
+    diceIntervalMs: Number.isSafeInteger(suppliedConfig.diceIntervalMs) && suppliedConfig.diceIntervalMs > 0 ? suppliedConfig.diceIntervalMs : DEFAULTS.diceIntervalMs,
+    diceMaxCharges: Number.isSafeInteger(suppliedConfig.diceMaxCharges) && suppliedConfig.diceMaxCharges > 0 ? suppliedConfig.diceMaxCharges : DEFAULTS.diceMaxCharges,
+    diceOwnedIntervalMs: Number.isSafeInteger(suppliedConfig.diceOwnedIntervalMs) && suppliedConfig.diceOwnedIntervalMs > 0 ? suppliedConfig.diceOwnedIntervalMs : DEFAULTS.diceOwnedIntervalMs,
+    diceOwnedMaxCharges: Number.isSafeInteger(suppliedConfig.diceOwnedMaxCharges) && suppliedConfig.diceOwnedMaxCharges > 0 ? suppliedConfig.diceOwnedMaxCharges : DEFAULTS.diceOwnedMaxCharges,
     altArtProbability: typeof suppliedConfig.altArtProbability === 'number' && Number.isFinite(suppliedConfig.altArtProbability) ? Math.min(1, Math.max(0, suppliedConfig.altArtProbability)) : DEFAULTS.altArtProbability,
     maxBodyBytes: Number.isSafeInteger(suppliedConfig.maxBodyBytes) && suppliedConfig.maxBodyBytes > 0 ? suppliedConfig.maxBodyBytes : DEFAULTS.maxBodyBytes,
     passwordIterations: Number.isSafeInteger(suppliedConfig.passwordIterations) ? Math.min(100_000, Math.max(10_000, suppliedConfig.passwordIterations)) : DEFAULTS.passwordIterations,
@@ -618,7 +670,10 @@ export function createRuntime(options) {
     const toraemon = typeof db.getToraemonStatus === 'function'
       ? await db.getToraemonStatus(userId)
       : { unlocked: false, variant: null };
-    return accountPayload(user, config, serverNow, adminSet, toraemon);
+    const ownsDice = typeof db.ownsCard === 'function'
+      ? await db.ownsCard(userId, RISK_DICE_CARD_ID)
+      : false;
+    return accountPayload(user, config, serverNow, adminSet, toraemon, ownsDice);
   }
 
   async function requireAuth(request) {
@@ -662,6 +717,12 @@ export function createRuntime(options) {
             intervalMs: config.pocketIntervalMs,
             coinsPerCharge: config.pocketCoinsPerCharge,
             maxCharges: config.pocketMaxCharges,
+          }),
+          dice: computeDiceState({
+            diceAccrualAt: null,
+            now: now(),
+            ownsDice: false,
+            ...diceConfigFor(config, false),
           }),
           coinRate: {
             amount: 0,
@@ -870,15 +931,26 @@ export function createRuntime(options) {
       }
       if (body.count !== undefined && body.count !== pack.cardsPerPack) throw new HttpError(400, 'FIXED_PACK_SIZE', `A pack always contains ${pack.cardsPerPack} cards`);
       const cards = normalizeCards(await getCards());
-      const draws = drawPack(cards, pack, random, config.altArtProbability);
+      const catalog = new Map(cards.map((card) => [card.id, card]));
+      const currentLuck = clampLuck(auth.user.luck ?? 0);
+      const collectionRows = await db.getCollection(auth.user.id);
+      const ownedBefore = new Set(collectionRows.filter((row) => Number(row.copies) > 0).map((row) => String(row.card_id)));
+      const hasPassbook = ownedBefore.has(LUCK_PASSBOOK_CARD_ID);
+      const draws = drawPack(cards, pack, random, config.altArtProbability, { luck: currentLuck });
       if (!draws) throw new HttpError(409, 'PACK_UNAVAILABLE', 'This pack has no cards available');
+      const luckMeta = computeNextLuck({
+        currentLuck,
+        draws,
+        catalogById: catalog,
+        ownedCardIdsBefore: ownedBefore,
+        hasPassbook,
+      });
       const opening = await db.chargeAndRecordOpening({
         id: randomId(), userId: auth.user.id, packId: pack.id, cost: pack.cost, cards: draws,
-        idempotencyKey, now: now(),
+        idempotencyKey, now: now(), nextLuck: luckMeta.nextLuck,
       });
       if (opening.status === 'conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
       if (opening.status === 'insufficient') throw new HttpError(409, 'INSUFFICIENT_COINS', 'Not enough coins for this pack', { required: pack.cost });
-      const catalog = new Map(cards.map((card) => [card.id, card]));
       const storedCards = openingCards(opening.opening);
       const account = await settledPayload(auth.user.id);
       return jsonResponse(paidOpeningResponse({
@@ -889,7 +961,77 @@ export function createRuntime(options) {
         account,
         replayed: opening.status === 'replay',
         altChance: config.altArtProbability,
+        luckMeta,
       }));
+    }
+
+    if (method === 'POST' && path === '/api/luck/event') {
+      const auth = await requireAuth(request);
+      const body = await readJson(request, config.maxBodyBytes);
+      const event = String(body.event || '');
+      const currentLuck = clampLuck(auth.user.luck ?? 0);
+      const collectionRows = await db.getCollection(auth.user.id);
+      const ownedIds = new Set(collectionRows.filter((row) => Number(row.copies) > 0).map((row) => String(row.card_id)));
+
+      if (event === 'risk_dice') {
+        const ownsDice = ownedIds.has(RISK_DICE_CARD_ID);
+        const ownsPaladin = ownedIds.has(PALADIN_CARD_ID);
+        const timestamp = now();
+        const diceConfig = diceConfigFor(config, ownsDice);
+        const result = await db.consumeRiskDice({
+          userId: auth.user.id,
+          ownsDice,
+          now: timestamp,
+          diceConfig,
+          rollFn: (luck) => applyRiskDiceRoll({
+            currentLuck: luck,
+            ownsDice,
+            ownsPaladin,
+            random,
+          }),
+        });
+        if (result.status === 'cooldown') {
+          throw new HttpError(409, 'DICE_COOLDOWN', 'Risky Dice is recharging', {
+            dice: result.dice,
+            serverTime: isoTime(timestamp),
+          });
+        }
+        return jsonResponse({
+          event: 'risk_dice',
+          ...result.roll,
+          ownsDice,
+          ownsPaladin,
+          luck: clampLuck(result.user?.luck ?? result.roll.nextLuck),
+          coins: Number(result.user?.coins ?? auth.user.coins),
+          dice: result.dice,
+          serverTime: isoTime(timestamp),
+        });
+      }
+
+      if (event === 'card_egg') {
+        const cardId = String(body.cardId || '');
+        const baseGain = Number(CARD_EGG_LUCK_BONUSES[cardId] ?? 0);
+        if (baseGain <= 0) {
+          throw new HttpError(400, 'UNKNOWN_CARD_EGG', 'This card does not have a luck easter egg');
+        }
+        const ownsCard = ownedIds.has(cardId);
+        const gain = ownsCard ? baseGain : 0;
+        const nextLuck = clampLuck(currentLuck + gain);
+        const updated = gain > 0
+          ? await db.updateUserLuck({ userId: auth.user.id, nextLuck, coinBonus: 0, now: now() })
+          : auth.user;
+        return jsonResponse({
+          event: 'card_egg',
+          cardId,
+          ownsCard,
+          luckBefore: currentLuck,
+          luckDelta: nextLuck - currentLuck,
+          luck: clampLuck(updated?.luck ?? nextLuck),
+          coins: Number(updated?.coins ?? auth.user.coins),
+        });
+      }
+
+      throw new HttpError(400, 'INVALID_LUCK_EVENT', 'Unknown luck event');
     }
 
     if (method === 'GET' && (path === '/api/collection' || path === '/api/cards/collection')) {

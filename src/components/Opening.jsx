@@ -17,6 +17,7 @@ import CardStoryNotes from "./CardStoryNotes";
 import CoinShowerCanvas from "./CoinShowerCanvas";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
+import { GreedRingGlyph } from "./IslandGlyphs";
 import { BurstCanvas } from "./AmbientField";
 import { series } from "../game";
 import { summarizePackOdds } from "../game-rules";
@@ -1308,6 +1309,21 @@ export default function Opening({
                     <b className="sum-gold">
                       <Crown size={13} /> {highRankHits} 张 S/SS 传说
                     </b>
+                  )}
+                  {!isStarter && opening.consumedMaxLuck && (
+                    <span className="opening-luck-banner is-jackpot">
+                      <GreedRingGlyph size={14} /> 大吉降临 · 满运天命已兑现
+                    </span>
+                  )}
+                  {!isStarter && !opening.consumedMaxLuck && Number(opening.luckDelta) > 0 && (
+                    <span className="opening-luck-banner">
+                      <GreedRingGlyph size={14} /> 奇运积蓄 +{opening.luckDelta}（{opening.luck ?? 0}/100{opening.passbookBonus ? " · 013 存折加成" : ""}）
+                    </span>
+                  )}
+                  {!isStarter && !opening.consumedMaxLuck && opening.hitJackpot && (
+                    <span className="opening-luck-banner is-jackpot">
+                      <GreedRingGlyph size={14} /> 奇运绽放 · 运势重归起点
+                    </span>
                   )}
                 </>
               ) : (

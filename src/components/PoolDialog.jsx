@@ -1,17 +1,34 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Catalog, CardDetail } from "./Collection";
 import Dialog from "./Dialog";
+import { GreedRingGlyph } from "./IslandGlyphs";
 import { series } from "../game";
-import { eligibleCards as getPackCards, summarizePackOdds } from "../game-rules";
+import {
+  computeEffectiveAltChance,
+  eligibleCards as getPackCards,
+  summarizePackOdds,
+} from "../game-rules";
 
-export default function PoolDialog({ storyProgress, pack, cards, owned, onClose }) {
+export default function PoolDialog({
+  storyProgress,
+  pack,
+  cards,
+  owned,
+  ownedCardIds,
+  luck = 0,
+  dice = null,
+  onLuckUpdated,
+  onOpenDice = null,
+  onClose,
+}) {
   const [selected, select] = useState(null);
   const selectedCard = selected && (cards.find((card) => card.id === selected.card.id) || selected.card);
   const list = useRef(null);
   const returnPosition = useRef({ scroll: 0, focus: null });
 
   const eligibleCards = useMemo(() => getPackCards(cards, pack), [cards, pack]);
-  const packOdds = useMemo(() => summarizePackOdds(cards, pack), [cards, pack]);
+  const packOdds = useMemo(() => summarizePackOdds(cards, pack, luck), [cards, pack, luck]);
+  const effectiveAlt = computeEffectiveAltChance(pack.altChance, luck);
 
   const discoveredCount = useMemo(
     () =>
@@ -50,8 +67,16 @@ export default function PoolDialog({ storyProgress, pack, cards, owned, onClose 
     >
       <div ref={list} hidden={Boolean(selected)}>
         <p className="pool-info">
-          每包按稀有度加权抽取 <b>{pack.cardsPerPack}</b> 张，每张全幅异画概率为{" "}
-          <b>{Number((pack.altChance * 100).toFixed(2))}%</b>。本卡池共收录{" "}
+          每包按稀有度加权抽取 <b>{pack.cardsPerPack}</b> 张，当前全幅异画概率为{" "}
+          <b>{Number((effectiveAlt * 100).toFixed(1))}%</b>
+          {luck > 0 && (
+            <>
+              （
+              <GreedRingGlyph size={12} className="inline-glyph" /> 含奇运积蓄{" "}
+              <b>{luck}/100</b> 加成）
+            </>
+          )}
+          。本卡池共收录{" "}
           <b>{eligibleCards.length}</b> 种卡牌（已发掘{" "}
           <b>{discoveredCount}</b> 种，未发掘卡位保持未知状态）。
         </p>
@@ -80,6 +105,11 @@ export default function PoolDialog({ storyProgress, pack, cards, owned, onClose 
           card={selectedCard}
           initialVariant={selected.variant}
           owned={owned}
+          ownedCardIds={ownedCardIds}
+          luck={luck}
+          dice={dice}
+          onLuckUpdated={onLuckUpdated}
+          onOpenDice={onOpenDice}
           onVisitSeries={onClose}
         />
       )}

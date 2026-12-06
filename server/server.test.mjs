@@ -483,3 +483,75 @@ test('legacy account balance is preserved and legacy starter opening has no welc
   assert.equal(starter.body.coins, 37);
   assert.equal(starter.body.pocket.charges, 0);
 });
+
+test('server luck accumulates on low pulls and enforces Risky Dice charge cooldown', async (t) => {
+  let clock = 5_000_000;
+  const client = await makeClient({
+    cards: [
+      ...starterCardsFixture(),
+      { id: '025', number: '025', name: '风险骰子', type: 'slot', rank: 'B' },
+      { id: '013', number: '013', name: '幸运存折', type: 'slot', rank: 'A' },
+    ],
+    now: () => clock,
+    random: () => 0.5,
+  });
+  t.after(() => client.close());
+
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
+  assert.equal(guest.body.dice.charges, 3);
+  assert.equal(guest.body.dice.maxCharges, 3);
+
+  const dice1 = await client.request('/api/luck/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'risk_dice' }),
+  });
+  assert.equal(dice1.response.status, 200);
+  assert.equal(dice1.body.isLucky, true);
+  assert.equal(dice1.body.luck, 12);
+  assert.equal(dice1.body.coins, 2);
+  assert.equal(dice1.body.dice.charges, 2);
+
+  // Spend remaining 2 charges
+  const dice2 = await client.request('/api/luck/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'risk_dice' }),
+  });
+  assert.equal(dice2.response.status, 200);
+  assert.equal(dice2.body.dice.charges, 1);
+
+  const dice3 = await client.request('/api/luck/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'risk_dice' }),
+  });
+  assert.equal(dice3.response.status, 200);
+  assert.equal(dice3.body.dice.charges, 0);
+
+  // 4th immediate roll rejected with 409 DICE_COOLDOWN
+  const blocked = await client.request('/api/luck/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'risk_dice' }),
+  });
+  assert.equal(blocked.response.status, 409);
+  assert.equal(blocked.body.error.code, 'DICE_COOLDOWN');
+  assert.equal(blocked.body.error.details.dice.charges, 0);
+
+  // Advance 3 minutes -> 1 charge recovered and rolling succeeds again
+  clock += 3 * 60_000;
+  const me = await client.request('/api/auth/me');
+  assert.equal(me.body.luck, 36);
+  assert.equal(me.body.coins, 6);
+  assert.equal(me.body.dice.charges, 1);
+
+  const dice4 = await client.request('/api/luck/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'risk_dice' }),
+  });
+  assert.equal(dice4.response.status, 200);
+  assert.equal(dice4.body.luck, 48);
+  assert.equal(dice4.body.dice.charges, 0);
+});

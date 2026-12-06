@@ -1,4 +1,4 @@
-import { ECONOMY_VERSION, STARTER_WELCOME_COINS, expiredGuestSql, STARTER_CARD_ID, computePocketClaim } from './shared.mjs';
+import { ECONOMY_VERSION, STARTER_WELCOME_COINS, expiredGuestSql, STARTER_CARD_ID, computePocketClaim, computeDiceConsume } from './shared.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { SCHEMA_SQL } from './schema.mjs';
 
@@ -36,6 +36,8 @@ export class NodeDatabase {
       // Existing installations keep their balances and are intentionally marked
       // as pre-welcome-credit accounts.
       addIfMissing('users', 'economy_version', 'INTEGER NOT NULL DEFAULT 0');
+      addIfMissing('users', 'luck', 'INTEGER NOT NULL DEFAULT 0 CHECK (luck >= 0 AND luck <= 100)');
+      addIfMissing('users', 'dice_accrual_at', 'INTEGER');
       addIfMissing('pack_openings', 'welcome_reward', 'INTEGER NOT NULL DEFAULT 0 CHECK (welcome_reward >= 0)');
     });
   }
@@ -93,20 +95,30 @@ export class NodeDatabase {
     return this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').get(userId, idempotencyKey) ?? null;
   }
 
-  async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now }) {
+  async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now, nextLuck = undefined }) {
     return transaction(this.db, () => {
       const existing = this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').get(userId, idempotencyKey);
       if (existing) return existing.pack_id === packId
         ? { status: 'replay', opening: existing }
         : { status: 'conflict', opening: existing };
 
-      const result = this.db.prepare(`
-        UPDATE users
-        SET coins = coins - ?, updated_at = ?
-        WHERE id = ?
-          AND coins >= ?
-          AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
-      `).run(cost, now, userId, cost, userId, idempotencyKey);
+      const hasNextLuck = Number.isFinite(Number(nextLuck));
+      const safeLuck = hasNextLuck ? Math.max(0, Math.min(100, Math.round(Number(nextLuck)))) : null;
+      const result = hasNextLuck
+        ? this.db.prepare(`
+          UPDATE users
+          SET coins = coins - ?, luck = ?, updated_at = ?
+          WHERE id = ?
+            AND coins >= ?
+            AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
+        `).run(cost, safeLuck, now, userId, cost, userId, idempotencyKey)
+        : this.db.prepare(`
+          UPDATE users
+          SET coins = coins - ?, updated_at = ?
+          WHERE id = ?
+            AND coins >= ?
+            AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
+        `).run(cost, now, userId, cost, userId, idempotencyKey);
       if (result.changes !== 1) return { status: 'insufficient' };
 
       this.db.prepare(`
@@ -193,6 +205,48 @@ export class NodeDatabase {
         .run(claim.earnedCoins, claim.nextAccrualAt, now, userId);
       const updated = asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
       return { status: 'claimed', charges: claim.charges, earnedCoins: claim.earnedCoins, user: updated };
+    });
+  }
+
+  async ownsCard(userId, cardId) {
+    return Boolean(
+      this.db
+        .prepare('SELECT 1 FROM card_collection WHERE user_id = ? AND card_id = ? AND copies > 0 LIMIT 1')
+        .get(userId, String(cardId)),
+    );
+  }
+
+  async consumeRiskDice({ userId, ownsDice = false, now, diceConfig = {}, rollFn }) {
+    return transaction(this.db, () => {
+      const user = asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
+      if (!user) throw new Error('user not found');
+      const consume = computeDiceConsume({
+        diceAccrualAt: user.dice_accrual_at ?? null,
+        now,
+        ownsDice,
+        ...diceConfig,
+      });
+      if (!consume.allowed) {
+        return { status: 'cooldown', user, dice: consume.state };
+      }
+      const roll = rollFn(user.luck ?? 0);
+      const safeLuck = Math.max(0, Math.min(100, Math.round(Number(roll.nextLuck) || 0)));
+      const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(roll.coinBonus) || 0)));
+      this.db
+        .prepare('UPDATE users SET luck = ?, coins = coins + ?, dice_accrual_at = ?, updated_at = ? WHERE id = ?')
+        .run(safeLuck, safeBonus, consume.nextAccrualAt, now, userId);
+      const updated = asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
+      return { status: 'rolled', user: updated, roll, dice: consume.state };
+    });
+  }
+
+  async updateUserLuck({ userId, nextLuck, coinBonus = 0, now }) {
+    return transaction(this.db, () => {
+      const safeLuck = Math.max(0, Math.min(100, Math.round(Number(nextLuck) || 0)));
+      const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(coinBonus) || 0)));
+      this.db.prepare('UPDATE users SET luck = ?, coins = coins + ?, updated_at = ? WHERE id = ?')
+        .run(safeLuck, safeBonus, now, userId);
+      return asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
     });
   }
 

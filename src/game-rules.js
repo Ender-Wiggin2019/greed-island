@@ -2,9 +2,149 @@
 
 export const DEFAULT_ALT_ART_PROBABILITY = 0.04;
 
+export const MAX_LUCK = 100;
+export const LUCK_MAX_ALT_BONUS = 0.14; // 4% base -> up to 18% full-art at 100 luck
+export const LUCK_PASSBOOK_CARD_ID = "013"; // 013 幸运存折 (+35% luck gain!)
+export const RISK_DICE_CARD_ID = "025";     // 025 风险骰子
+export const PALADIN_CARD_ID = "084";       // 084 圣骑士的首饰 (deflects 大凶!)
+
+export const RISK_DICE_CHARGE = Object.freeze({
+  cardId: RISK_DICE_CARD_ID,
+  intervalMs: 3 * 60 * 1000,       // 3 minutes per roll charge
+  maxCharges: 3,                   // Default cap: 3 stored rolls
+  ownedIntervalMs: 2 * 60 * 1000,  // Owning 025 accelerates recovery to 2 minutes
+  ownedMaxCharges: 5,              // Owning 025 expands capacity to 5 stored rolls
+});
+
 export const RARE_RANKS = Object.freeze(["SS", "S", "A"]);
 
 export const STARTER_CARD_ID = "022";
+
+export function clampLuck(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(MAX_LUCK, Math.round(n)));
+}
+
+export function getLuckTier(luck = 0) {
+  const safe = clampLuck(luck);
+  if (safe >= MAX_LUCK) return { id: "max", title: "大吉降临", en: "FORTUNE PEAK" };
+  if (safe >= 60) return { id: "high", title: "鸿运将至", en: "RISING TIDE" };
+  if (safe >= 30) return { id: "mid", title: "气运渐盛", en: "GATHERING" };
+  return { id: "low", title: "微运初聚", en: "KINDLING" };
+}
+
+export function computeEffectiveAltChance(baseAlt = DEFAULT_ALT_ART_PROBABILITY, luck = 0) {
+  const base = Number.isFinite(Number(baseAlt)) ? Number(baseAlt) : DEFAULT_ALT_ART_PROBABILITY;
+  const ratio = clampLuck(luck) / MAX_LUCK;
+  if (ratio <= 0) return Math.max(0, Math.min(1, base));
+  return Math.min(1, Math.max(base, Math.min(0.65, base + ratio * LUCK_MAX_ALT_BONUS)));
+}
+
+export function computeLuckSummary(luck = 0, baseAlt = DEFAULT_ALT_ART_PROBABILITY) {
+  const safeLuck = clampLuck(luck);
+  const ratio = safeLuck / MAX_LUCK;
+  return {
+    luck: safeLuck,
+    maxLuck: MAX_LUCK,
+    ratio,
+    isMaxLuck: safeLuck >= MAX_LUCK,
+    tier: getLuckTier(safeLuck),
+    ssMultiplier: Number((1 + ratio * 4.5).toFixed(2)),
+    sMultiplier: Number((1 + ratio * 3.2).toFixed(2)),
+    aMultiplier: Number((1 + ratio * 1.9).toFixed(2)),
+    altChance: computeEffectiveAltChance(baseAlt, safeLuck),
+  };
+}
+
+export function computeDiceState({
+  diceAccrualAt = null,
+  now = Date.now(),
+  ownsDice = false,
+  intervalMs = undefined,
+  maxCharges = undefined,
+} = {}) {
+  const defaultInterval = ownsDice ? RISK_DICE_CHARGE.ownedIntervalMs : RISK_DICE_CHARGE.intervalMs;
+  const defaultMax = ownsDice ? RISK_DICE_CHARGE.ownedMaxCharges : RISK_DICE_CHARGE.maxCharges;
+  const safeInterval = Number.isFinite(Number(intervalMs)) && Number(intervalMs) > 0
+    ? Number(intervalMs)
+    : defaultInterval;
+  const safeMax = Number.isFinite(Number(maxCharges)) && Number(maxCharges) > 0
+    ? Math.floor(Number(maxCharges))
+    : defaultMax;
+  const current = Number(now);
+
+  // NULL / unset anchor means fresh/full dice — ready to toss immediately.
+  if (diceAccrualAt === null || diceAccrualAt === undefined || !Number.isFinite(Number(diceAccrualAt))) {
+    return {
+      cardId: RISK_DICE_CARD_ID,
+      ownsDice: Boolean(ownsDice),
+      charges: safeMax,
+      maxCharges: safeMax,
+      intervalMs: safeInterval,
+      isFull: true,
+      nextInMs: 0,
+      nextChargeAt: null,
+      diceAccrualAt: null,
+    };
+  }
+
+  const anchor = Number(diceAccrualAt);
+  const elapsed = Math.max(0, current - anchor);
+  const rawCharges = Math.floor(elapsed / safeInterval);
+  const charges = Math.min(safeMax, rawCharges);
+  const isFull = charges >= safeMax;
+  const nextInMs = isFull ? 0 : safeInterval - (elapsed % safeInterval);
+
+  return {
+    cardId: RISK_DICE_CARD_ID,
+    ownsDice: Boolean(ownsDice),
+    charges,
+    maxCharges: safeMax,
+    intervalMs: safeInterval,
+    isFull,
+    nextInMs,
+    nextChargeAt: isFull ? null : new Date(current + nextInMs).toISOString(),
+    diceAccrualAt: isFull ? null : new Date(anchor).toISOString(),
+  };
+}
+
+export function computeDiceConsume({
+  diceAccrualAt = null,
+  now = Date.now(),
+  ownsDice = false,
+  intervalMs = undefined,
+  maxCharges = undefined,
+} = {}) {
+  const state = computeDiceState({ diceAccrualAt, now, ownsDice, intervalMs, maxCharges });
+  if (state.charges <= 0) {
+    return {
+      allowed: false,
+      nextAccrualAt: diceAccrualAt === null || diceAccrualAt === undefined ? null : Number(diceAccrualAt),
+      state,
+    };
+  }
+  const current = Number(now);
+  // If full, spending 1 charge leaves (maxCharges - 1) and starts the next slot timer at now.
+  // If recharging below cap, shift anchor forward by 1 intervalMs to preserve partial progress!
+  const nextAccrualAt = state.isFull
+    ? current - (state.maxCharges - 1) * state.intervalMs
+    : Number(diceAccrualAt) + state.intervalMs;
+
+  const nextState = computeDiceState({
+    diceAccrualAt: nextAccrualAt,
+    now: current,
+    ownsDice,
+    intervalMs: state.intervalMs,
+    maxCharges: state.maxCharges,
+  });
+
+  return {
+    allowed: true,
+    nextAccrualAt,
+    state: nextState,
+  };
+}
 
 // The opening gift is a one-time wallet credit, separate from Toraemon's
 // time-based pocket. Keeping it in the shared rules avoids local/server
@@ -136,7 +276,21 @@ function canonicalRankKey(card) {
   return r;
 }
 
-export function cardDropWeights(pool, pack) {
+function luckWeightMultiplier(rank, luck = 0) {
+  const ratio = clampLuck(luck) / MAX_LUCK;
+  if (ratio <= 0) return 1;
+  switch (rank) {
+    case "SS": return 1 + ratio * 4.5;
+    case "S": return 1 + ratio * 3.2;
+    case "A": return 1 + ratio * 1.9;
+    case "B": return 1 + ratio * 1.15;
+    case "C":
+    case "D": return Math.max(0.75, 1 - ratio * 0.15);
+    default: return Math.max(0.42, 1 - ratio * 0.58);
+  }
+}
+
+export function cardDropWeights(pool, pack, luck = 0) {
   if (!Array.isArray(pool) || pool.length === 0) return [];
   const counts = {};
   for (const card of pool) {
@@ -147,17 +301,17 @@ export function cardDropWeights(pool, pack) {
   return pool.map((card) => {
     const r = canonicalRankKey(card);
     const n = counts[r] || 1;
-    if (isRare) {
-      return (RARE_PACK_RANK_SHARES[r] ?? 10) / n;
-    }
-    return (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.58);
+    const base = isRare
+      ? (RARE_PACK_RANK_SHARES[r] ?? 10) / n
+      : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.58);
+    return base * luckWeightMultiplier(r, luck);
   });
 }
 
-export function summarizePackOdds(cards, pack) {
+export function summarizePackOdds(cards, pack, luck = 0) {
   const pool = eligibleCards(cards, pack);
   if (pool.length === 0) return [];
-  const weights = cardDropWeights(pool, pack);
+  const weights = cardDropWeights(pool, pack, luck);
   const total = weights.reduce((sum, w) => sum + w, 0) || 1;
   const tiers = [
     { id: "mythic", label: "SS 神话", ranks: new Set(["SS"]), prob: 0 },
@@ -176,25 +330,193 @@ export function summarizePackOdds(cards, pack) {
     .map(({ id, label, prob }) => ({ id, label, prob }));
 }
 
-export function drawPack(cards, pack, random = Math.random, altArtProbability = DEFAULT_ALT_ART_PROBABILITY) {
+function pickWeighted(pool, weights, random) {
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  let target = normalizedRandom(random) * totalWeight;
+  let picked = pool[pool.length - 1];
+  for (let i = 0; i < pool.length; i += 1) {
+    target -= weights[i];
+    if (target < 0) {
+      picked = pool[i];
+      break;
+    }
+  }
+  return picked;
+}
+
+export function drawPack(
+  cards,
+  pack,
+  random = Math.random,
+  altArtProbability = DEFAULT_ALT_ART_PROBABILITY,
+  { luck = 0 } = {},
+) {
   const pool = eligibleCards(cards, pack);
   if (pool.length === 0) return null;
-  const weights = cardDropWeights(pool, pack);
-  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  const safeLuck = clampLuck(luck);
+  const weights = cardDropWeights(pool, pack, safeLuck);
+  const effectiveAlt = computeEffectiveAltChance(altArtProbability, safeLuck);
   const draws = [];
   for (let index = 0; index < pack.cardsPerPack; index += 1) {
-    let target = normalizedRandom(random) * totalWeight;
-    let picked = pool[pool.length - 1];
-    for (let i = 0; i < pool.length; i += 1) {
-      target -= weights[i];
-      if (target < 0) {
-        picked = pool[i];
-        break;
+    const picked = pickWeighted(pool, weights, random);
+    draws.push({ id: picked.id, variant: normalizedRandom(random) < effectiveAlt ? "alt" : "normal" });
+  }
+
+  // Max-Luck (100/100) Golden Guarantee: ensure at least 1 card is A/S/SS or Full-Art Alt!
+  if (safeLuck >= MAX_LUCK && draws.length > 0) {
+    const poolById = new Map(pool.map((c) => [c.id, c]));
+    const alreadyGreat = draws.some((d) => {
+      if (d.variant === "alt") return true;
+      const r = canonicalRankKey(poolById.get(d.id));
+      return r === "SS" || r === "S" || r === "A";
+    });
+    if (!alreadyGreat) {
+      const rarePool = pool.filter((c) => {
+        const r = canonicalRankKey(c);
+        return r === "SS" || r === "S" || r === "A";
+      });
+      if (rarePool.length > 0) {
+        const rareWeights = cardDropWeights(rarePool, { ...pack, filter: "rare" }, safeLuck);
+        const boosted = pickWeighted(rarePool, rareWeights, random);
+        draws[draws.length - 1] = {
+          id: boosted.id,
+          variant: normalizedRandom(random) < Math.max(0.25, effectiveAlt) ? "alt" : "normal",
+        };
+      } else {
+        draws[draws.length - 1] = { ...draws[draws.length - 1], variant: "alt" };
       }
     }
-    draws.push({ id: picked.id, variant: normalizedRandom(random) < altArtProbability ? "alt" : "normal" });
   }
+
   return draws;
+}
+
+const LUCK_GAIN_BY_RANK = Object.freeze({
+  SS: 0,
+  S: 0,
+  A: 4,
+  B: 8,
+  C: 11,
+  D: 12,
+  E: 16,
+  F: 16,
+  G: 16,
+  H: 16,
+  "—": 12,
+});
+
+export function computeNextLuck({
+  currentLuck = 0,
+  draws = [],
+  catalogById = new Map(),
+  ownedCardIdsBefore = new Set(),
+  hasPassbook = false,
+} = {}) {
+  const before = clampLuck(currentLuck);
+  const owned = ownedCardIdsBefore instanceof Set ? ownedCardIdsBefore : new Set(ownedCardIdsBefore ?? []);
+  const consumedMaxLuck = before >= MAX_LUCK;
+
+  let hitJackpot = false;
+  let gained = 0;
+  for (const draw of draws) {
+    const card = catalogById instanceof Map ? catalogById.get(String(draw.id)) : null;
+    const rank = canonicalRankKey(card);
+    if (draw.variant === "alt" || rank === "SS" || rank === "S") {
+      hitJackpot = true;
+    }
+    const baseGain = LUCK_GAIN_BY_RANK[rank] ?? 12;
+    const dupBonus = owned.has(String(draw.id)) ? 4 : 0;
+    gained += baseGain + dupBonus;
+  }
+
+  if (consumedMaxLuck || hitJackpot) {
+    return {
+      luckBefore: before,
+      nextLuck: 0,
+      luckDelta: -before,
+      hitJackpot,
+      consumedMaxLuck,
+      passbookBonus: false,
+    };
+  }
+
+  const multiplier = hasPassbook ? 1.35 : 1;
+  const finalGain = Math.max(4, Math.round(gained * multiplier));
+  const nextLuck = clampLuck(before + finalGain);
+  return {
+    luckBefore: before,
+    nextLuck,
+    luckDelta: nextLuck - before,
+    hitJackpot: false,
+    consumedMaxLuck: false,
+    passbookBonus: Boolean(hasPassbook),
+  };
+}
+
+export const CARD_EGG_LUCK_BONUSES = Object.freeze({
+  "013": 22, // 幸运存折 · 刷今日小幸运
+  "017": 20, // 大天使的气息 · 圣光治愈厄运
+  "098": 12, // 银犬 · 摸摸吐银光
+  "020": 10, // 心度计 · 调回 12 点恢复平静
+  "049": 8,  // 掌上人鱼 · 倾听歌声
+  "051": 8,  // 掌上飞龙 · 喂食学会说话
+  "585": 8,  // 泡泡马 · 连破红白泡
+  "003": 6,  // 涌水之壶 · 倾倒清泉
+  "079": 6,  // 彩虹钻石 · 七彩折射
+  "081": 6,  // 蓝色行星 · 宇宙星光
+  "084": 6,  // 圣骑士的首饰 · 净化祝福
+  "1039": 6, // 同行 · 旅途好兆头
+});
+
+export function applyRiskDiceRoll({
+  currentLuck = 0,
+  ownsDice = false,
+  ownsPaladin = false,
+  random = Math.random,
+} = {}) {
+  const before = clampLuck(currentLuck);
+  const face = Math.floor(normalizedRandom(random) * 20) + 1; // 1..19 Lucky, 20 Unlucky
+  const isLucky = face !== 20;
+
+  if (isLucky) {
+    const luckGain = ownsDice ? 18 : 12;
+    const coinBonus = before < MAX_LUCK ? (ownsDice ? 3 : 2) : 0;
+    const nextLuck = clampLuck(before + luckGain);
+    return {
+      face,
+      isLucky: true,
+      shieldedByPaladin: false,
+      luckBefore: before,
+      nextLuck,
+      luckDelta: nextLuck - before,
+      coinBonus,
+    };
+  }
+
+  // 1/20 大凶! Paladin's Necklace (084) canonically deflects curses!
+  if (ownsPaladin) {
+    const nextLuck = clampLuck(before + 10);
+    return {
+      face,
+      isLucky: false,
+      shieldedByPaladin: true,
+      luckBefore: before,
+      nextLuck,
+      luckDelta: nextLuck - before,
+      coinBonus: 0,
+    };
+  }
+
+  const nextLuck = before <= 15 ? 0 : Math.floor(before * 0.4);
+  return {
+    face,
+    isLucky: false,
+    shieldedByPaladin: false,
+    luckBefore: before,
+    nextLuck,
+    luckDelta: nextLuck - before,
+    coinBonus: 0,
+  };
 }
 
 export function drawStarterPack(cards, random = Math.random, altArtProbability = DEFAULT_ALT_ART_PROBABILITY) {

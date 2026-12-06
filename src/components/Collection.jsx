@@ -19,6 +19,7 @@ import CardFace, { UnknownCardSlot } from "./CardFace";
 import BookCover from "./BookCover";
 import CardStoryNotes from "./CardStoryNotes";
 import CardLanguagePicker from "./CardLanguagePicker";
+import CardEasterEgg from "./CardEasterEgg";
 import Dialog from "./Dialog";
 import { ToraemonPocketCardPanel } from "./ToraemonPocket";
 import { STARTER_CARD_ID } from "../game-rules";
@@ -42,6 +43,11 @@ export function CardDetail({
   initialVariant = "normal",
   storyProgress,
   owned,
+  ownedCardIds = null,
+  luck = 0,
+  dice = null,
+  onLuckUpdated = null,
+  onOpenDice = null,
   pocket = null,
   claimingPocket = false,
   onClaimPocket = null,
@@ -233,6 +239,16 @@ export function CardDetail({
             )}
           </button>
         </div>
+
+        <CardEasterEgg
+          card={card}
+          owned={owned}
+          ownedCardIds={ownedCardIds}
+          luck={luck}
+          dice={dice}
+          onLuckUpdated={onLuckUpdated}
+          onOpenDice={onOpenDice}
+        />
 
         <p className="muted detail-owned-note">
           {isGM

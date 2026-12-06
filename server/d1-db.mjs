@@ -1,4 +1,4 @@
-import { ECONOMY_VERSION, STARTER_WELCOME_COINS, expiredGuestSql, STARTER_CARD_ID, computePocketClaim } from './shared.mjs';
+import { ECONOMY_VERSION, STARTER_WELCOME_COINS, expiredGuestSql, STARTER_CARD_ID, computePocketClaim, computeDiceConsume, computeDiceState } from './shared.mjs';
 /* Cloudflare D1 implementation of the database interface used by shared.mjs. */
 
 function userRow(row) {
@@ -63,14 +63,24 @@ export class D1Database {
     return await this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').bind(userId, idempotencyKey).first() ?? null;
   }
 
-  async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now }) {
-    const update = this.db.prepare(`
-      UPDATE users
-      SET coins = coins - ?, updated_at = ?
-      WHERE id = ?
-        AND coins >= ?
-        AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
-    `).bind(cost, now, userId, cost, userId, idempotencyKey);
+  async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now, nextLuck = undefined }) {
+    const hasNextLuck = Number.isFinite(Number(nextLuck));
+    const safeLuck = hasNextLuck ? Math.max(0, Math.min(100, Math.round(Number(nextLuck)))) : null;
+    const update = hasNextLuck
+      ? this.db.prepare(`
+        UPDATE users
+        SET coins = coins - ?, luck = ?, updated_at = ?
+        WHERE id = ?
+          AND coins >= ?
+          AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
+      `).bind(cost, safeLuck, now, userId, cost, userId, idempotencyKey)
+      : this.db.prepare(`
+        UPDATE users
+        SET coins = coins - ?, updated_at = ?
+        WHERE id = ?
+          AND coins >= ?
+          AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
+      `).bind(cost, now, userId, cost, userId, idempotencyKey);
     const insert = this.db.prepare(`
       INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, created_at)
       SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
@@ -194,6 +204,65 @@ export class D1Database {
       return { status: 'empty', charges: 0, earnedCoins: 0, user: updated };
     }
     return { status: 'claimed', charges: claim.charges, earnedCoins: claim.earnedCoins, user: updated };
+  }
+
+  async ownsCard(userId, cardId) {
+    const row = await this.db
+      .prepare('SELECT 1 AS ok FROM card_collection WHERE user_id = ? AND card_id = ? AND copies > 0 LIMIT 1')
+      .bind(userId, String(cardId))
+      .first();
+    return Boolean(row);
+  }
+
+  async consumeRiskDice({ userId, ownsDice = false, now, diceConfig = {}, rollFn }) {
+    const user = userRow(await this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first());
+    if (!user) throw new Error('user not found');
+    const consume = computeDiceConsume({
+      diceAccrualAt: user.dice_accrual_at ?? null,
+      now,
+      ownsDice,
+      ...diceConfig,
+    });
+    if (!consume.allowed) {
+      return { status: 'cooldown', user, dice: consume.state };
+    }
+    const roll = rollFn(user.luck ?? 0);
+    const safeLuck = Math.max(0, Math.min(100, Math.round(Number(roll.nextLuck) || 0)));
+    const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(roll.coinBonus) || 0)));
+    const expectedAnchor = user.dice_accrual_at ?? null;
+    const update = expectedAnchor === null
+      ? this.db
+          .prepare('UPDATE users SET luck = ?, coins = coins + ?, dice_accrual_at = ?, updated_at = ? WHERE id = ? AND dice_accrual_at IS NULL')
+          .bind(safeLuck, safeBonus, consume.nextAccrualAt, now, userId)
+      : this.db
+          .prepare('UPDATE users SET luck = ?, coins = coins + ?, dice_accrual_at = ?, updated_at = ? WHERE id = ? AND dice_accrual_at = ?')
+          .bind(safeLuck, safeBonus, consume.nextAccrualAt, now, userId, Number(expectedAnchor));
+    const select = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);
+    const results = await this.db.batch([update, select]);
+    const updated = userRow(results[1]?.results?.[0] ?? user);
+    if (resultChanges(results[0]) !== 1) {
+      return {
+        status: 'cooldown',
+        user: updated,
+        dice: computeDiceState({
+          diceAccrualAt: updated.dice_accrual_at ?? null,
+          now,
+          ownsDice,
+          ...diceConfig,
+        }),
+      };
+    }
+    return { status: 'rolled', user: updated, roll, dice: consume.state };
+  }
+
+  async updateUserLuck({ userId, nextLuck, coinBonus = 0, now }) {
+    const safeLuck = Math.max(0, Math.min(100, Math.round(Number(nextLuck) || 0)));
+    const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(coinBonus) || 0)));
+    const update = this.db.prepare('UPDATE users SET luck = ?, coins = coins + ?, updated_at = ? WHERE id = ?')
+      .bind(safeLuck, safeBonus, now, userId);
+    const select = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);
+    const results = await this.db.batch([update, select]);
+    return userRow(results[1]?.results?.[0] ?? null);
   }
 
   async getCollection(userId) {
