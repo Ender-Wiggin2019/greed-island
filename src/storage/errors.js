@@ -19,6 +19,8 @@ export const ERROR_MESSAGES = Object.freeze({
   INVALID_PASSWORD: "密码须为 8–256 个字符。",
   PACK_UNAVAILABLE: "此卡池暂时无法开包。",
   POCKET_LOCKED: "请先拆开登岛首包后再领取腹袋金币。",
+  MILESTONE_NOT_ELIGIBLE: "暂未达到该里程碑奖励条件或已领取过。",
+  DICE_LOCKED: "请先在卡包中抽到 № 025 风险骰子以解锁多利亚斯赌台。",
   DICE_COOLDOWN: "风险骰子正在冷却蓄力中，请稍候再掷。",
   ADMIN_REQUIRED: "此看板仅对管理员账号（默认 Ender）开放。",
   LOCAL_AUTH_UNAVAILABLE: "静态版只保存本机身份；如需账号登录，请切换服务器模式。",

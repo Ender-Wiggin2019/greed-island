@@ -727,43 +727,157 @@ export function playPackRipOpen() {
   });
 }
 
-export function playRarityBreakthrough(kind = "cosmos") {
+/* Suspenseful Breath-Hold / Eclipse Implosion cue right before S, SS, and Full-Art breakthroughs! */
+export function playImplosionHold(holdLevel = 1) {
   const ctx = getCtx();
   if (!ctx) return;
-  triggerAudioVacuum(145);
-  const isRainbow = kind === "alt";
-  const isMythic = kind === "mythic" || kind === "gm";
+  const level = Math.max(1, Math.min(3, Number(holdLevel) || 1));
+  triggerAudioVacuum(level >= 3 ? 320 : level === 2 ? 250 : 175);
 
-  playTone(ctx, { freq: 160, endFreq: 54, type: "sine", start: 0, duration: 0.36, gain: 0.12, attack: 0.006 });
+  // Reverse-suction energy inhale sweep
   playFilteredNoise(ctx, {
     start: 0,
-    duration: 0.32,
-    gain: 0.085,
-    freq: isRainbow ? 4200 : 2800,
-    endFreq: 1400,
-    q: 1.2,
+    duration: level >= 3 ? 0.42 : level === 2 ? 0.38 : 0.32,
+    gain: 0.048 + level * 0.014,
+    freq: 2800,
+    endFreq: 240,
+    q: 2.6,
+    type: "bandpass",
+    attack: 0.06,
+  });
+
+  // Visceral heartbeat sub-bass pulse(s)
+  const pulses = level >= 3 ? [0.02, 0.14, 0.27] : level === 2 ? [0.02, 0.19] : [0.03];
+  pulses.forEach((t, idx) => {
+    playTone(ctx, {
+      freq: 86 + idx * 14,
+      endFreq: 34,
+      type: "sine",
+      start: t,
+      duration: 0.17,
+      gain: 0.11 + level * 0.015,
+      attack: 0.004,
+    });
+  });
+
+  // High crystalline singularity tension whine
+  if (level >= 2) {
+    playTone(ctx, {
+      freq: level >= 3 ? 660 : 523.25,
+      endFreq: level >= 3 ? 1760 : 1174.66,
+      type: "sine",
+      start: 0.04,
+      duration: level >= 3 ? 0.38 : 0.34,
+      gain: 0.034,
+      attack: 0.16,
+    });
+  }
+}
+
+export function playRarityBreakthrough(kind = "cosmos", soundStage = "") {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const stage = soundStage || kind;
+  if (stage === "epic" || kind === "holo") {
+    triggerAudioVacuum(95);
+    // Crisp amethyst crystal shatter + arcane chord
+    playTone(ctx, { freq: 185, endFreq: 72, type: "sine", start: 0, duration: 0.24, gain: 0.095, attack: 0.005 });
+    playFilteredNoise(ctx, { start: 0, duration: 0.2, gain: 0.068, freq: 3400, endFreq: 1600, q: 1.5, type: "highpass" });
+    [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        endFreq: f * 1.02,
+        type: i === 0 ? "triangle" : "sine",
+        start: 0.025 + i * 0.065,
+        duration: 0.56,
+        gain: 0.036 + i * 0.003,
+        attack: 0.014,
+        pan: (i - 2) * 0.18,
+      });
+    });
+    return;
+  }
+
+  if (stage === "supreme") {
+    triggerAudioVacuum(220);
+    // Cataclysmic Supernova Detonation + Celestial Double-Octave Prism Symphony!
+    playTone(ctx, { freq: 136, endFreq: 32, type: "sine", start: 0, duration: 0.58, gain: 0.175, attack: 0.005 });
+    playTone(ctx, { freq: 272, endFreq: 68, type: "sawtooth", start: 0.01, duration: 0.42, gain: 0.055, attack: 0.008, filterFreq: 980 });
+    playFilteredNoise(ctx, { start: 0, duration: 0.46, gain: 0.115, freq: 4800, endFreq: 1200, q: 1.0, type: "highpass" });
+    const supremeNotes = [
+      392, 523.25, 659.25, 783.99, 987.77, 1046.5,
+      1318.51, 1567.98, 1975.53, 2093, 2637.02, 3135.96,
+    ];
+    supremeNotes.forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        endFreq: f * 1.025,
+        type: i < 3 ? "sawtooth" : i < 6 ? "triangle" : "sine",
+        start: 0.03 + i * 0.075,
+        duration: 1.05,
+        gain: i < 3 ? 0.034 : 0.044 + (i % 3) * 0.005,
+        attack: 0.018,
+        filterFreq: i < 3 ? 2200 : null,
+        pan: ((i % 2) * 2 - 1) * Math.min(0.55, 0.15 + i * 0.035),
+      });
+    });
+    // Warm cathedral major-9th choir pad
+    [261.63, 392, 493.88, 587.33].forEach((f, idx) => {
+      playTone(ctx, { freq: f, type: "triangle", start: 0.14, duration: 1.4, gain: 0.036, attack: 0.12, pan: (idx - 1.5) * 0.24 });
+    });
+    return;
+  }
+
+  const isRainbow = stage === "alt" || kind === "alt";
+  const isMythic = stage === "mythic" || stage === "fake-mythic" || kind === "mythic" || kind === "gm";
+  triggerAudioVacuum(isRainbow || isMythic ? 175 : 135);
+
+  playTone(ctx, {
+    freq: isMythic ? 142 : 162,
+    endFreq: isMythic ? 36 : 48,
+    type: "sine",
+    start: 0,
+    duration: isMythic || isRainbow ? 0.48 : 0.36,
+    gain: isMythic || isRainbow ? 0.155 : 0.13,
+    attack: 0.005,
+  });
+  playFilteredNoise(ctx, {
+    start: 0,
+    duration: 0.38,
+    gain: isRainbow ? 0.105 : 0.09,
+    freq: isRainbow ? 4400 : isMythic ? 3400 : 2800,
+    endFreq: 1300,
+    q: 1.15,
     type: "highpass",
     attack: 0.01,
   });
 
   const notes = isRainbow
-    ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093, 2637.02]
+    ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02]
     : isMythic
-      ? [392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98]
-      : [329.63, 440, 523.25, 659.25, 880, 1046.5];
+      ? [293.66, 392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53]
+      : [329.63, 440, 523.25, 659.25, 880, 1046.5, 1318.51];
 
   notes.forEach((f, i) => {
     playTone(ctx, {
       freq: f,
       endFreq: f * 1.03,
-      type: i < 2 ? "triangle" : "sine",
-      start: 0.03 + i * (isRainbow ? 0.12 : 0.11),
-      duration: 0.72,
-      gain: 0.036 + i * 0.004,
-      attack: 0.02,
-      pan: (i % 2 === 0 ? -1 : 1) * 0.25,
+      type: i < 2 ? (isMythic ? "sawtooth" : "triangle") : "sine",
+      start: 0.03 + i * (isRainbow ? 0.095 : 0.09),
+      duration: isMythic || isRainbow ? 0.92 : 0.72,
+      gain: i < 2 && isMythic ? 0.036 : 0.038 + i * 0.004,
+      attack: 0.018,
+      filterFreq: i < 2 && isMythic ? 2100 : null,
+      pan: (i % 2 === 0 ? -1 : 1) * 0.28,
     });
   });
+
+  if (isMythic || isRainbow) {
+    // Rich sovereign/celestial harmonic bed
+    playTone(ctx, { freq: isRainbow ? 261.63 : 196, type: "triangle", start: 0.08, duration: 1.15, gain: 0.055, attack: 0.06 });
+    playTone(ctx, { freq: isRainbow ? 392 : 293.66, type: "sine", start: 0.12, duration: 1.1, gain: 0.042, attack: 0.08 });
+  }
 }
 
 export function playCardCharge(soundTier = 0, isAlt = false) {
@@ -773,89 +887,109 @@ export function playCardCharge(soundTier = 0, isAlt = false) {
   playTone(ctx, { freq: 360, endFreq: 540, type: "triangle", start: 0, duration: 0.07, gain: 0.042, attack: 0.003 });
 
   if (isAlt || soundTier >= 3) {
-    playTone(ctx, { freq: 110, endFreq: 220, type: "triangle", start: 0.02, duration: 0.62, gain: 0.07, attack: 0.15 });
-    playTone(ctx, { freq: 220, endFreq: 392, type: "sine", start: 0.06, duration: 0.56, gain: 0.048, attack: 0.16 });
-    playFilteredNoise(ctx, { start: 0.04, duration: 0.58, gain: 0.055, freq: 560, endFreq: 2600, q: 1.9, type: "bandpass", attack: 0.24 });
+    playTone(ctx, { freq: 105, endFreq: 215, type: "triangle", start: 0.02, duration: 0.65, gain: 0.074, attack: 0.16 });
+    playTone(ctx, { freq: 210, endFreq: 392, type: "sine", start: 0.06, duration: 0.58, gain: 0.05, attack: 0.16 });
+    playFilteredNoise(ctx, { start: 0.04, duration: 0.6, gain: 0.058, freq: 520, endFreq: 2600, q: 1.9, type: "bandpass", attack: 0.24 });
     return;
   }
 
   if (soundTier === 2) {
-    playTone(ctx, { freq: 220, endFreq: 440, type: "triangle", start: 0.02, duration: 0.88, gain: 0.052, attack: 0.18 });
-    playTone(ctx, { freq: 329.63, endFreq: 659.25, type: "sine", start: 0.1, duration: 0.8, gain: 0.042, attack: 0.18 });
-    playTone(ctx, { freq: 493.88, endFreq: 880, type: "sine", start: 0.28, duration: 0.62, gain: 0.032, attack: 0.16 });
-    playFilteredNoise(ctx, { start: 0.04, duration: 0.84, gain: 0.042, freq: 820, endFreq: 2600, q: 2.1, type: "bandpass", attack: 0.26 });
+    // Starts like an icy sapphire charge right before shattering into A Epic!
+    playTone(ctx, { freq: 280, endFreq: 520, type: "triangle", start: 0.02, duration: 0.44, gain: 0.048, attack: 0.1 });
+    playTone(ctx, { freq: 440, endFreq: 740, type: "sine", start: 0.06, duration: 0.4, gain: 0.036, attack: 0.1 });
+    playFilteredNoise(ctx, { start: 0.03, duration: 0.42, gain: 0.038, freq: 780, endFreq: 2200, q: 2.0, type: "bandpass", attack: 0.15 });
   } else if (soundTier === 1) {
-    playTone(ctx, { freq: 392, endFreq: 740, type: "sine", start: 0.02, duration: 0.56, gain: 0.04, attack: 0.12 });
-    playTone(ctx, { freq: 587.33, endFreq: 987.77, type: "sine", start: 0.12, duration: 0.46, gain: 0.03, attack: 0.12 });
+    playTone(ctx, { freq: 392, endFreq: 740, type: "sine", start: 0.02, duration: 0.52, gain: 0.04, attack: 0.12 });
+    playTone(ctx, { freq: 587.33, endFreq: 987.77, type: "sine", start: 0.1, duration: 0.44, gain: 0.03, attack: 0.12 });
   } else {
-    playTone(ctx, { freq: 440, endFreq: 659.25, type: "sine", start: 0.02, duration: 0.34, gain: 0.028, attack: 0.06 });
+    playTone(ctx, { freq: 440, endFreq: 659.25, type: "sine", start: 0.02, duration: 0.26, gain: 0.026, attack: 0.04 });
   }
 }
 
-export function playCardFlip(soundTier = 0, isAlt = false) {
+export function playCardFlip(soundTier = 0, isAlt = false, altPrestige = null) {
   const ctx = getCtx();
   if (!ctx) return;
 
-  playFilteredNoise(ctx, { start: 0, duration: 0.11, gain: 0.068, freq: 2400, endFreq: 1200, q: 1.4, type: "bandpass" });
-  playTone(ctx, { freq: 290, endFreq: 510, type: "triangle", start: 0, duration: 0.09, gain: 0.046 });
+  playFilteredNoise(ctx, { start: 0, duration: 0.12, gain: 0.07, freq: 2400, endFreq: 1100, q: 1.4, type: "bandpass" });
+  playTone(ctx, { freq: 290, endFreq: 520, type: "triangle", start: 0, duration: 0.09, gain: 0.048 });
 
   if (isAlt) {
-    triggerAudioVacuum(130);
-    playTone(ctx, { freq: 145, endFreq: 48, type: "sine", start: 0.02, duration: 0.42, gain: 0.14, attack: 0.008 });
-    playFilteredNoise(ctx, { start: 0.02, duration: 0.35, gain: 0.09, freq: 3800, endFreq: 1600, q: 1.1, type: "highpass" });
-    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02];
+    const isSupreme = altPrestige === "supreme" || altPrestige === "legendary" || soundTier >= 6;
+    triggerAudioVacuum(isSupreme ? 185 : 140);
+    playTone(ctx, { freq: isSupreme ? 132 : 145, endFreq: isSupreme ? 36 : 44, type: "sine", start: 0.02, duration: isSupreme ? 0.54 : 0.44, gain: isSupreme ? 0.17 : 0.15, attack: 0.006 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.4, gain: 0.105, freq: 4200, endFreq: 1400, q: 1.1, type: "highpass" });
+    const notes = isSupreme
+      ? [392, 523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02, 3135.96]
+      : [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02];
     notes.forEach((f, i) => {
       playTone(ctx, {
         freq: f,
         type: i < 3 ? "triangle" : "sine",
-        start: 0.03 + i * 0.046,
-        duration: 0.78 - i * 0.025,
-        gain: 0.055,
+        start: 0.03 + i * (isSupreme ? 0.042 : 0.046),
+        duration: (isSupreme ? 0.96 : 0.8) - i * 0.022,
+        gain: isSupreme ? 0.058 : 0.054,
         attack: 0.01,
-        pan: ((i % 2) * 2 - 1) * 0.28,
+        pan: ((i % 2) * 2 - 1) * 0.34,
       });
     });
-    playTone(ctx, { freq: 261.63, type: "triangle", start: 0.05, duration: 0.95, gain: 0.075, attack: 0.03 });
-    playTone(ctx, { freq: 392.0, type: "sine", start: 0.07, duration: 0.9, gain: 0.055, attack: 0.04 });
+    playTone(ctx, { freq: 261.63, type: "triangle", start: 0.05, duration: isSupreme ? 1.25 : 0.95, gain: 0.08, attack: 0.03 });
+    playTone(ctx, { freq: 392.0, type: "sine", start: 0.07, duration: isSupreme ? 1.2 : 0.9, gain: 0.06, attack: 0.04 });
+    if (isSupreme) {
+      playTone(ctx, { freq: 523.25, type: "sine", start: 0.1, duration: 1.15, gain: 0.05, attack: 0.05 });
+    }
     return;
   }
 
   if (soundTier >= 4) {
-    triggerAudioVacuum(120);
-    playTone(ctx, { freq: 138, endFreq: 44, type: "sine", start: 0.02, duration: 0.38, gain: 0.135, attack: 0.008 });
-    playFilteredNoise(ctx, { start: 0.02, duration: 0.26, gain: 0.08, freq: 3000, q: 1.2, type: "highpass" });
-    const notes = [392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98];
+    triggerAudioVacuum(150);
+    playTone(ctx, { freq: 136, endFreq: 38, type: "sine", start: 0.02, duration: 0.48, gain: 0.16, attack: 0.006 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.32, gain: 0.095, freq: 3400, q: 1.15, type: "highpass" });
+    const notes = [293.66, 392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53];
     notes.forEach((f, i) => {
       playTone(ctx, {
         freq: f,
-        type: i < 2 ? "sawtooth" : i < 4 ? "triangle" : "sine",
-        start: 0.03 + i * 0.052,
-        duration: 0.72,
-        gain: i < 2 ? 0.036 : 0.054,
+        type: i < 2 ? "sawtooth" : i < 5 ? "triangle" : "sine",
+        start: 0.03 + i * 0.046,
+        duration: 0.88,
+        gain: i < 2 ? 0.038 : 0.055,
         attack: 0.014,
+        filterFreq: i < 2 ? 2200 : null,
+        pan: ((i % 2) * 2 - 1) * 0.28,
       });
     });
+    playTone(ctx, { freq: 196, type: "triangle", start: 0.06, duration: 1.05, gain: 0.07, attack: 0.03 });
   } else if (soundTier === 3) {
-    playTone(ctx, { freq: 155, endFreq: 54, type: "sine", start: 0.02, duration: 0.3, gain: 0.115, attack: 0.006 });
-    const notes = [392, 523.25, 659.25, 783.99, 1046.5, 1318.5];
+    triggerAudioVacuum(115);
+    playTone(ctx, { freq: 152, endFreq: 46, type: "sine", start: 0.02, duration: 0.36, gain: 0.135, attack: 0.006 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.24, gain: 0.078, freq: 2900, q: 1.2, type: "highpass" });
+    const notes = [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
     notes.forEach((f, i) => {
       playTone(ctx, {
         freq: f,
         type: i < 2 ? "triangle" : "sine",
-        start: 0.03 + i * 0.048,
-        duration: 0.56,
-        gain: 0.05,
+        start: 0.03 + i * 0.046,
+        duration: 0.68,
+        gain: 0.054,
         attack: 0.012,
+        pan: (i - 3) * 0.12,
       });
     });
   } else if (soundTier === 2) {
-    playTone(ctx, { freq: 196, endFreq: 84, type: "sine", start: 0.02, duration: 0.2, gain: 0.075, attack: 0.005 });
-    [440, 554.37, 659.25, 880].forEach((f, i) => {
-      playTone(ctx, { freq: f, type: "sine", start: 0.03 + i * 0.04, duration: 0.36, gain: 0.042 });
+    playTone(ctx, { freq: 184, endFreq: 72, type: "sine", start: 0.02, duration: 0.24, gain: 0.095, attack: 0.005 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.16, gain: 0.056, freq: 2600, q: 1.4, type: "highpass" });
+    [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        type: i < 2 ? "triangle" : "sine",
+        start: 0.03 + i * 0.042,
+        duration: 0.46,
+        gain: 0.046,
+        pan: (i - 2) * 0.16,
+      });
     });
   } else if (soundTier === 1) {
-    playTone(ctx, { freq: 659.25, type: "sine", start: 0.03, duration: 0.22, gain: 0.034 });
-    playTone(ctx, { freq: 987.77, type: "sine", start: 0.08, duration: 0.24, gain: 0.028 });
+    playTone(ctx, { freq: 659.25, type: "sine", start: 0.03, duration: 0.24, gain: 0.036 });
+    playTone(ctx, { freq: 987.77, type: "sine", start: 0.08, duration: 0.26, gain: 0.03 });
   } else {
     playTone(ctx, { freq: 587.33, type: "sine", start: 0.02, duration: 0.12, gain: 0.02 });
   }
@@ -1239,4 +1373,16 @@ export function playPassbookStamp() {
   [783.99, 1046.5, 1318.51].forEach((f, i) => {
     playTone(ctx, { freq: f, type: "triangle", start: 0.25 + i * 0.05, duration: 0.28, gain: 0.042 });
   });
+}
+
+/* Tactile ascending crystal bounce chime as each owned Lucky Relic hops up after a luck reset! */
+export function playRelicBounce(stepIndex = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+  const base = scale[Math.max(0, Math.min(scale.length - 1, Math.floor(stepIndex)))];
+  // Soft upward spring pop + crystalline shimmer overtone
+  playTone(ctx, { freq: base * 0.72, endFreq: base, type: "triangle", start: 0, duration: 0.14, gain: 0.058, attack: 0.008 });
+  playTone(ctx, { freq: base, type: "sine", start: 0.04, duration: 0.36, gain: 0.052, attack: 0.01 });
+  playTone(ctx, { freq: base * 1.5, type: "sine", start: 0.07, duration: 0.32, gain: 0.032, attack: 0.015 });
 }

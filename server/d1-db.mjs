@@ -214,6 +214,81 @@ export class D1Database {
     return Boolean(row);
   }
 
+  async getMilestoneProgress(userId) {
+    const [paidRow, claimedRes, keyCardsRes] = await Promise.all([
+      this.db
+        .prepare("SELECT COUNT(*) AS cnt FROM pack_openings WHERE user_id = ? AND pack_id NOT IN ('starter', 'milestone-passbook', 'milestone-dice')")
+        .bind(userId)
+        .first(),
+      this.db
+        .prepare("SELECT DISTINCT pack_id FROM pack_openings WHERE user_id = ? AND pack_id IN ('milestone-passbook', 'milestone-dice')")
+        .bind(userId)
+        .all(),
+      this.db
+        .prepare("SELECT DISTINCT card_id FROM card_collection WHERE user_id = ? AND card_id IN ('013', '025') AND copies > 0")
+        .bind(userId)
+        .all(),
+    ]);
+    const ownedKeyCards = new Set((keyCardsRes.results ?? []).map((r) => String(r.card_id)));
+    return {
+      paidPacksCount: Number(paidRow?.cnt ?? 0),
+      claimedMilestones: new Set((claimedRes.results ?? []).map((r) => String(r.pack_id))),
+      ownsPassbook: ownedKeyCards.has('013'),
+      ownsDice: ownedKeyCards.has('025'),
+    };
+  }
+
+  async openMilestonePack({ id, userId, packId, card, idempotencyKey, now }) {
+    const existingPack = await this.db
+      .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
+      .bind(userId, packId)
+      .first();
+    if (existingPack) return { status: 'replay', opening: existingPack };
+
+    const existingKey = await this.db
+      .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?')
+      .bind(userId, idempotencyKey)
+      .first();
+    if (existingKey) {
+      return existingKey.pack_id === packId
+        ? { status: 'replay', opening: existingKey }
+        : { status: 'conflict', opening: existingKey };
+    }
+
+    const insert = this.db.prepare(`
+      INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, created_at)
+      SELECT ?, ?, ?, 0, ?, ?, 0, ?
+      WHERE NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND pack_id = ?)
+    `).bind(id, userId, packId, JSON.stringify([card]), idempotencyKey, now, userId, packId);
+
+    const upsert = this.db.prepare(`
+      INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
+      SELECT ?, ?, ?, 1, ?, ?
+      WHERE EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)
+      ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
+    `).bind(userId, String(card.id), card.variant, now, now, id, userId);
+
+    try {
+      const results = await this.db.batch([insert, upsert]);
+      if (resultChanges(results[0]) !== 1) {
+        const winner = await this.db
+          .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
+          .bind(userId, packId)
+          .first();
+        if (winner) return { status: 'replay', opening: winner };
+      }
+      const opening = await this.db.prepare('SELECT * FROM pack_openings WHERE id = ?').bind(id).first();
+      return { status: 'created', opening };
+    } catch (error) {
+      const winner = await this.db
+        .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
+        .bind(userId, packId)
+        .first();
+      if (winner) return { status: 'replay', opening: winner };
+      throw error;
+    }
+  }
+
   async consumeRiskDice({ userId, ownsDice = false, now, diceConfig = {}, rollFn }) {
     const user = userRow(await this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first());
     if (!user) throw new Error('user not found');
@@ -224,7 +299,7 @@ export class D1Database {
       ...diceConfig,
     });
     if (!consume.allowed) {
-      return { status: 'cooldown', user, dice: consume.state };
+      return { status: consume.locked ? 'locked' : 'cooldown', user, dice: consume.state };
     }
     const roll = rollFn(user.luck ?? 0);
     const safeLuck = Math.max(0, Math.min(100, Math.round(Number(roll.nextLuck) || 0)));

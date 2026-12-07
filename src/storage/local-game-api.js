@@ -8,12 +8,14 @@ import {
   parseSavePayload,
 } from "./save-archive.js";
 import {
+  ANGEL_BREATH_CARD_ID,
   CARD_EGG_LUCK_BONUSES,
   DEFAULT_ALT_ART_PROBABILITY,
   LUCK_PASSBOOK_CARD_ID,
   PALADIN_CARD_ID,
   RISK_DICE_CARD_ID,
   RISK_DICE_CHARGE,
+  SILVER_HOUND_CARD_ID,
   STARTER_CARD_ID,
   STARTER_PACK,
   STARTER_WELCOME_COINS,
@@ -23,11 +25,15 @@ import {
   computeDiceConsume,
   computeDiceState,
   computeNextLuck,
+  computePendingMilestones,
   computePocketClaim,
   computePocketState,
+  drawMilestonePack,
   drawPack as drawSharedPack,
   drawStarterPack,
+  findMilestonePack,
   findPack as findSharedPack,
+  isPaidOpeningPackId,
   packConfigs,
   packView as packViewForApi,
 } from "../game-rules.js";
@@ -309,10 +315,34 @@ function diceConfigFor(diceConfig, ownsDice) {
   };
 }
 
+function profileMilestoneMeta(profile) {
+  const openings = Array.isArray(profile?.openings) ? profile.openings : [];
+  let paidPacksCount = 0;
+  const claimedMilestones = new Set();
+  for (const record of openings) {
+    const pid = String(record?.packId || "");
+    if (isPaidOpeningPackId(pid)) {
+      paidPacksCount += 1;
+    } else if (findMilestonePack(pid)) {
+      claimedMilestones.add(pid);
+    }
+  }
+  const ownedKeyCards = new Set();
+  if (profileOwnsCard(profile, LUCK_PASSBOOK_CARD_ID)) ownedKeyCards.add(LUCK_PASSBOOK_CARD_ID);
+  if (profileOwnsCard(profile, RISK_DICE_CARD_ID)) ownedKeyCards.add(RISK_DICE_CARD_ID);
+  const pendingMilestones = computePendingMilestones({
+    paidPacksCount,
+    ownedCardIds: ownedKeyCards,
+    claimedMilestoneIds: claimedMilestones,
+  });
+  return { paidPacksCount, pendingMilestones, claimedMilestones };
+}
+
 function sessionPayload(profile, timestamp, pocketConfig, diceConfig) {
   const isAccount = profile.kind === "account";
   const unlocked = isPocketUnlocked(profile);
   const ownsDice = profileOwnsCard(profile, RISK_DICE_CARD_ID);
+  const milestoneMeta = profileMilestoneMeta(profile);
   const pocket = computePocketState({
     unlocked,
     pocketAccrualAt: profile.coinAccrualAt,
@@ -339,6 +369,8 @@ function sessionPayload(profile, timestamp, pocketConfig, diceConfig) {
     toraemonVariant: toraemonVariantOf(profile),
     pocket,
     dice,
+    paidPacksCount: milestoneMeta.paidPacksCount,
+    pendingMilestones: milestoneMeta.pendingMilestones,
     coinRate: coinRatePayload(pocketConfig),
     lastCoinAt: isoTime(profile.coinAccrualAt),
     serverTime: isoTime(timestamp),
@@ -430,7 +462,10 @@ function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) 
 
       const ps = packStats.get(rec.packId) ?? {
         packId: rec.packId,
-        name: rec.packId === STARTER_PACK.id ? STARTER_PACK.name : rec.packId,
+        name:
+          rec.packId === STARTER_PACK.id
+            ? STARTER_PACK.name
+            : (findMilestonePack(rec.packId)?.name || findPack(packs, rec.packId)?.name || rec.packId),
         openings: 0,
         cardsDrawn: 0,
         altPulls: 0,
@@ -489,7 +524,10 @@ function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) 
         openingId: rec.openingId,
         player: p.username || `游客-${p.id.slice(-6)}`,
         packId: rec.packId,
-        packName: rec.packId === STARTER_PACK.id ? STARTER_PACK.name : (findPack(packs, rec.packId)?.name || rec.packId),
+        packName:
+          rec.packId === STARTER_PACK.id
+            ? STARTER_PACK.name
+            : (findMilestonePack(rec.packId)?.name || findPack(packs, rec.packId)?.name || rec.packId),
         cost: Number(rec.cost || 0),
         altCount: recAlt,
         ssCount: recSS,
@@ -633,8 +671,8 @@ export function createLocalGameApi({
     });
   }
 
-  function drawPack(pack, luck = 0) {
-    const draws = drawSharedPack(catalog, pack, random, altArtProbability, { luck });
+  function drawPack(pack, luck = 0, options = {}) {
+    const draws = drawSharedPack(catalog, pack, random, altArtProbability, { luck, ...options });
     if (!draws) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
     return draws;
   }
@@ -650,6 +688,7 @@ export function createLocalGameApi({
   function openingResponse(record, pack, profile, replayed, timestamp, luckMeta = null) {
     const draws = Array.isArray(record.cards) ? record.cards : [];
     const unlocked = isPocketUnlocked(profile);
+    const milestoneMeta = profileMilestoneMeta(profile);
     const response = {
       openingId: record.openingId,
       idempotencyKey: record.idempotencyKey,
@@ -661,13 +700,19 @@ export function createLocalGameApi({
       starterClaimed: unlocked,
       toraemonVariant: toraemonVariantOf(profile),
       pocket: computePocketState({ unlocked, pocketAccrualAt: profile.coinAccrualAt, now: timestamp, ...pocketConfig }),
+      paidPacksCount: milestoneMeta.paidPacksCount,
+      pendingMilestones: milestoneMeta.pendingMilestones,
     };
     if (luckMeta && !replayed) {
       response.luckBefore = luckMeta.luckBefore;
       response.luckDelta = luckMeta.luckDelta;
+      response.luckUnlocked = luckMeta.luckUnlocked;
+      response.luckReset = luckMeta.luckReset;
       response.hitJackpot = luckMeta.hitJackpot;
       response.consumedMaxLuck = luckMeta.consumedMaxLuck;
       response.passbookBonus = luckMeta.passbookBonus;
+      response.floorTotal = luckMeta.floorTotal;
+      response.floorContributors = luckMeta.floorContributors;
     }
     if (pack.id === STARTER_PACK.id) response.welcomeReward = nonNegativeInteger(record.welcomeReward);
     return response;
@@ -862,6 +907,87 @@ export function createLocalGameApi({
       });
     }
 
+    const milestoneMatch = route.match(/^milestones\/([^/]+)\/open$/u);
+    if (method === "POST" && milestoneMatch) {
+      const milestonePack = findMilestonePack(milestoneMatch[1]);
+      if (!milestonePack) throw new GameApiError("Unknown milestone pack", { status: 404, code: "PACK_NOT_FOUND" });
+      const body = bodyObject(options.body);
+      const headerKey = headerValue(options.headers, "Idempotency-Key");
+      const candidateKey = headerKey ?? body.idempotencyKey;
+      if (candidateKey !== undefined && (typeof candidateKey !== "string" || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
+        throw new GameApiError("Idempotency-Key must be 1-128 visible ASCII characters", { status: 400, code: "INVALID_IDEMPOTENCY_KEY" });
+      }
+      const idempotencyKey = candidateKey ?? `${milestonePack.id}-${randomId()}`;
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        if (body.expectedUserId !== undefined && body.expectedUserId !== current.id) {
+          throw new GameApiError("Account changed before claiming milestone", { status: 409, code: "SESSION_CHANGED" });
+        }
+        const existingMilestone = current.openings.find((entry) => entry.packId === milestonePack.id);
+        if (existingMilestone) {
+          const ownsDiceCur = profileOwnsCard(current, RISK_DICE_CARD_ID);
+          return {
+            state,
+            value: {
+              ...openingResponse(existingMilestone, milestonePack, current, true, timestamp),
+              milestoneId: milestonePack.id,
+              dice: computeDiceState({
+                diceAccrualAt: current.diceAccrualAt ?? null,
+                now: timestamp,
+                ownsDice: ownsDiceCur,
+                ...diceConfigFor(diceConfig, ownsDiceCur),
+              }),
+            },
+          };
+        }
+        const existingKey = current.idempotency[idempotencyKey];
+        if (existingKey) {
+          if (existingKey.packId !== milestonePack.id) {
+            throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
+          }
+          return { state, value: { ...openingResponse(existingKey, milestonePack, current, true, timestamp), milestoneId: milestonePack.id } };
+        }
+        const metaBefore = profileMilestoneMeta(current);
+        if (!metaBefore.pendingMilestones.includes(milestonePack.id)) {
+          throw new GameApiError(ERROR_MESSAGES.MILESTONE_NOT_ELIGIBLE, { status: 409, code: "MILESTONE_NOT_ELIGIBLE" });
+        }
+        const draws = drawMilestonePack(catalog, milestonePack.id, random, altArtProbability);
+        if (!draws || draws.length === 0) {
+          throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
+        }
+        const record = {
+          openingId: randomId(),
+          idempotencyKey,
+          packId: milestonePack.id,
+          cost: 0,
+          cards: draws,
+          createdAt: timestamp,
+        };
+        current.idempotency[idempotencyKey] = record;
+        current.openings.push(record);
+        for (const draw of draws) {
+          const key = `${draw.id}|${draw.variant}`;
+          current.collection[key] = Number(current.collection[key] ?? 0) + 1;
+        }
+        current.updatedAt = timestamp;
+        const ownsDiceAfter = profileOwnsCard(current, RISK_DICE_CARD_ID);
+        return {
+          state,
+          value: {
+            ...openingResponse(record, milestonePack, current, false, timestamp),
+            milestoneId: milestonePack.id,
+            dice: computeDiceState({
+              diceAccrualAt: current.diceAccrualAt ?? null,
+              now: timestamp,
+              ownsDice: ownsDiceAfter,
+              ...diceConfigFor(diceConfig, ownsDiceAfter),
+            }),
+          },
+        };
+      });
+    }
+
     const openMatch = route.match(/^packs\/([^/]+)\/open$/u);
     if (method === "POST" && openMatch) {
       const pack = findPack(packs, openMatch[1]);
@@ -898,14 +1024,25 @@ export function createLocalGameApi({
         }
         const currentLuck = clampLuck(current.luck ?? 0);
         const ownedBefore = ownedIdsSet(current);
+        const hasPassbook = ownedBefore.has(LUCK_PASSBOOK_CARD_ID);
         const catalogMap = new Map(catalog.map((c) => [c.id, c]));
-        const draws = drawPack(pack, currentLuck);
+        let priorPaidDraws = 0;
+        for (const o of current.openings || []) {
+          if (!isPaidOpeningPackId(o.packId)) continue;
+          priorPaidDraws += Array.isArray(o.cards) ? o.cards.length : 0;
+        }
+        const draws = drawPack(pack, hasPassbook ? currentLuck : 0, {
+          ownedCardIds: ownedBefore,
+          priorPaidDraws,
+          hasAngelBreath: ownedBefore.has(ANGEL_BREATH_CARD_ID),
+        });
         const luckMeta = computeNextLuck({
-          currentLuck,
+          currentLuck: hasPassbook ? currentLuck : 0,
           draws,
           catalogById: catalogMap,
           ownedCardIdsBefore: ownedBefore,
-          hasPassbook: ownedBefore.has(LUCK_PASSBOOK_CARD_ID),
+          hasPassbook,
+          hasSilverHound: ownedBefore.has(SILVER_HOUND_CARD_ID),
         });
         current.coins -= pack.cost;
         current.luck = luckMeta.nextLuck;
@@ -940,6 +1077,13 @@ export function createLocalGameApi({
             ...diceConfigFor(diceConfig, ownsDice),
           });
           if (!consume.allowed) {
+            if (consume.locked) {
+              throw new GameApiError(ERROR_MESSAGES.DICE_LOCKED, {
+                status: 409,
+                code: "DICE_LOCKED",
+                details: { dice: consume.state, serverTime: isoTime(timestamp) },
+              });
+            }
             throw new GameApiError(ERROR_MESSAGES.DICE_COOLDOWN, {
               status: 409,
               code: "DICE_COOLDOWN",
@@ -1019,7 +1163,7 @@ export function createLocalGameApi({
           const pack =
             record.packId === STARTER_PACK.id
               ? STARTER_PACK
-              : (findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: draws.length, filter: "all" });
+              : (findMilestonePack(record.packId) ?? findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: draws.length, filter: "all" });
           const opening = {
             openingId: record.openingId,
             idempotencyKey: record.idempotencyKey,

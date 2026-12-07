@@ -369,3 +369,67 @@ export function UndoArcGlyph({ size = 15, className = "" }) {
     </GlyphSvg>
   );
 }
+
+/** Sacred Greed Island Geometric Seal for Breakthrough Opening Splashes (A / S / SS / GM / Full-Art) */
+export function RaritySealSvg({ variant = "arcane", className = "" }) {
+  const isOctagram = variant === "octagram" || variant === "supreme";
+  const isPrism = variant === "prism" || variant === "supreme";
+  const isSunburst = variant === "sunburst" || isOctagram || isPrism;
+
+  return (
+    <svg
+      viewBox="0 0 240 240"
+      fill="none"
+      stroke="currentColor"
+      className={"gi-rarity-seal-svg seal-" + variant + (className ? " " + className : "")}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {/* Outer dashed compass halo */}
+      <circle cx="120" cy="120" r="108" strokeWidth="1.1" strokeDasharray="5 7" opacity="0.65" />
+      <circle cx="120" cy="120" r="96" strokeWidth="1.6" opacity="0.82" />
+      <circle cx="120" cy="120" r="76" strokeWidth="1" opacity="0.48" />
+
+      {/* Cardinal 4-point Greed Island diamond spikes */}
+      <polygon points="120,4 126,28 120,38 114,28" fill="currentColor" stroke="none" opacity="0.92" />
+      <polygon points="120,236 126,212 120,202 114,212" fill="currentColor" stroke="none" opacity="0.92" />
+      <polygon points="4,120 28,114 38,120 28,126" fill="currentColor" stroke="none" opacity="0.92" />
+      <polygon points="236,120 212,114 202,120 212,126" fill="currentColor" stroke="none" opacity="0.92" />
+
+      {/* Rotated square diamond frame */}
+      <polygon points="120,26 214,120 120,214 26,120" strokeWidth="1.35" opacity="0.72" />
+
+      {/* S Legendary+ diagonal secondary star rays */}
+      {isSunburst && (
+        <>
+          <polygon points="54,54 186,54 186,186 54,186" strokeWidth="1.2" opacity="0.64" />
+          <polygon points="40,40 62,52 68,68 52,62" fill="currentColor" stroke="none" opacity="0.78" />
+          <polygon points="200,40 188,62 172,68 178,52" fill="currentColor" stroke="none" opacity="0.78" />
+          <polygon points="40,200 52,178 68,172 62,188" fill="currentColor" stroke="none" opacity="0.78" />
+          <polygon points="200,200 178,188 172,172 188,178" fill="currentColor" stroke="none" opacity="0.78" />
+        </>
+      )}
+
+      {/* SS Sovereign / Supreme double interlocking octagram & inner runic ring */}
+      {isOctagram && (
+        <>
+          <circle cx="120" cy="120" r="86" strokeWidth="0.95" strokeDasharray="2 6" opacity="0.7" />
+          <polygon
+            points="120,38 148,54 184,56 186,92 202,120 186,148 184,184 148,186 120,202 92,186 56,184 54,148 38,120 54,92 56,56 92,54"
+            strokeWidth="1.25"
+            opacity="0.78"
+          />
+          <circle cx="120" cy="120" r="56" strokeWidth="1.3" opacity="0.62" />
+        </>
+      )}
+
+      {/* Full-Art Prismatic astrolabe faceted arcs */}
+      {isPrism && (
+        <>
+          <ellipse cx="120" cy="120" rx="102" ry="44" transform="rotate(-30 120 120)" strokeWidth="1.1" opacity="0.58" />
+          <ellipse cx="120" cy="120" rx="102" ry="44" transform="rotate(30 120 120)" strokeWidth="1.1" opacity="0.58" />
+        </>
+      )}
+    </svg>
+  );
+}

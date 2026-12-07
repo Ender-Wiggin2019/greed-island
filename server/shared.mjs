@@ -1,6 +1,7 @@
 /* Runtime-independent game and HTTP logic. */
 
 import {
+  ANGEL_BREATH_CARD_ID,
   CARD_EGG_LUCK_BONUSES,
   DEFAULT_ALT_ART_PROBABILITY,
   LUCK_PASSBOOK_CARD_ID,
@@ -9,6 +10,7 @@ import {
   PALADIN_CARD_ID,
   RISK_DICE_CARD_ID,
   RISK_DICE_CHARGE,
+  SILVER_HOUND_CARD_ID,
   STARTER_CARD_ID,
   STARTER_PACK,
   TORAEMON_POCKET,
@@ -18,12 +20,16 @@ import {
   computeDiceConsume,
   computeDiceState,
   computeNextLuck,
+  computePendingMilestones,
   computePocketClaim,
   computePocketState,
+  drawMilestonePack,
   drawPack,
   drawStarterPack,
   eligibleCards,
+  findMilestonePack,
   findPack,
+  isPaidOpeningPackId,
   packConfigs,
   packView,
   RARE_RANKS,
@@ -348,9 +354,13 @@ function paidOpeningResponse({ opening, pack, cards, catalog, account, replayed,
     ...(luckMeta && !replayed ? {
       luckBefore: luckMeta.luckBefore,
       luckDelta: luckMeta.luckDelta,
+      luckUnlocked: luckMeta.luckUnlocked,
+      luckReset: luckMeta.luckReset,
       hitJackpot: luckMeta.hitJackpot,
       consumedMaxLuck: luckMeta.consumedMaxLuck,
       passbookBonus: luckMeta.passbookBonus,
+      floorTotal: luckMeta.floorTotal,
+      floorContributors: luckMeta.floorContributors,
     } : {}),
   };
 }
@@ -369,6 +379,7 @@ function accountPayload(
   adminSet = new Set(['ender']),
   toraemon = { unlocked: false, variant: null },
   ownsDice = false,
+  milestoneMeta = { paidPacksCount: 0, pendingMilestones: [] },
 ) {
   const pocket = computePocketState({
     unlocked: Boolean(toraemon?.unlocked),
@@ -393,6 +404,8 @@ function accountPayload(
     toraemonVariant: toraemon?.variant ?? null,
     pocket,
     dice,
+    paidPacksCount: Number(milestoneMeta?.paidPacksCount ?? 0),
+    pendingMilestones: Array.isArray(milestoneMeta?.pendingMilestones) ? milestoneMeta.pendingMilestones : [],
     // The historical coin-rate fields remain for API compatibility, but only
     // the explicitly claimed Toraemon pocket can add coins now.
     coinRate: {
@@ -471,7 +484,7 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
 
     const ps = packStats.get(row.pack_id) ?? {
       packId: row.pack_id,
-      name: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : row.pack_id,
+      name: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : (findMilestonePack(row.pack_id)?.name ?? row.pack_id),
       openings: 0,
       cardsDrawn: 0,
       altPulls: 0,
@@ -670,10 +683,28 @@ export function createRuntime(options) {
     const toraemon = typeof db.getToraemonStatus === 'function'
       ? await db.getToraemonStatus(userId)
       : { unlocked: false, variant: null };
-    const ownsDice = typeof db.ownsCard === 'function'
-      ? await db.ownsCard(userId, RISK_DICE_CARD_ID)
-      : false;
-    return accountPayload(user, config, serverNow, adminSet, toraemon, ownsDice);
+    let ownsDice = false;
+    let paidPacksCount = 0;
+    let pendingMilestones = [];
+    if (typeof db.getMilestoneProgress === 'function') {
+      const progress = await db.getMilestoneProgress(userId);
+      ownsDice = Boolean(progress.ownsDice);
+      paidPacksCount = Number(progress.paidPacksCount ?? 0);
+      const ownedKeyCards = new Set();
+      if (progress.ownsPassbook) ownedKeyCards.add(LUCK_PASSBOOK_CARD_ID);
+      if (progress.ownsDice) ownedKeyCards.add(RISK_DICE_CARD_ID);
+      pendingMilestones = computePendingMilestones({
+        paidPacksCount,
+        ownedCardIds: ownedKeyCards,
+        claimedMilestoneIds: progress.claimedMilestones,
+      });
+    } else if (typeof db.ownsCard === 'function') {
+      ownsDice = await db.ownsCard(userId, RISK_DICE_CARD_ID);
+    }
+    return accountPayload(user, config, serverNow, adminSet, toraemon, ownsDice, {
+      paidPacksCount,
+      pendingMilestones,
+    });
   }
 
   async function requireAuth(request) {
@@ -724,6 +755,8 @@ export function createRuntime(options) {
             ownsDice: false,
             ...diceConfigFor(config, false),
           }),
+          paidPacksCount: 0,
+          pendingMilestones: [],
           coinRate: {
             amount: 0,
             intervalMs: config.pocketIntervalMs,
@@ -863,6 +896,77 @@ export function createRuntime(options) {
         starterClaimed: account.starterClaimed,
         toraemonVariant: account.toraemonVariant,
         pocket: account.pocket,
+        paidPacksCount: account.paidPacksCount,
+        pendingMilestones: account.pendingMilestones,
+      });
+    }
+
+    if (method === 'POST' && path.startsWith('/api/milestones/') && path.endsWith('/open')) {
+      const auth = await requireAuth(request);
+      const milestoneId = path.slice('/api/milestones/'.length, -'/open'.length).replace(/\/$/u, '');
+      const milestonePack = findMilestonePack(milestoneId);
+      if (!milestonePack) throw new HttpError(404, 'PACK_NOT_FOUND', 'Unknown milestone pack');
+      const body = await readJson(request, config.maxBodyBytes);
+      if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) {
+        throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before claiming milestone');
+      }
+      const headerKey = request.headers.get('Idempotency-Key');
+      const candidateKey = headerKey ?? body.idempotencyKey;
+      if (candidateKey !== undefined && (typeof candidateKey !== 'string' || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
+        throw new HttpError(400, 'INVALID_IDEMPOTENCY_KEY', 'Idempotency-Key must be 1-128 visible ASCII characters');
+      }
+      const idempotencyKey = candidateKey ?? `${milestonePack.id}-${randomId()}`;
+      const cards = normalizeCards(await getCards());
+      const catalog = new Map(cards.map((card) => [card.id, card]));
+
+      const progress = typeof db.getMilestoneProgress === 'function'
+        ? await db.getMilestoneProgress(auth.user.id)
+        : { paidPacksCount: 0, claimedMilestones: new Set(), ownsPassbook: false, ownsDice: false };
+      const alreadyClaimed = progress.claimedMilestones.has(milestonePack.id);
+      if (!alreadyClaimed) {
+        const ownedKeyCards = new Set();
+        if (progress.ownsPassbook) ownedKeyCards.add(LUCK_PASSBOOK_CARD_ID);
+        if (progress.ownsDice) ownedKeyCards.add(RISK_DICE_CARD_ID);
+        const pending = computePendingMilestones({
+          paidPacksCount: progress.paidPacksCount,
+          ownedCardIds: ownedKeyCards,
+          claimedMilestoneIds: progress.claimedMilestones,
+        });
+        if (!pending.includes(milestonePack.id)) {
+          throw new HttpError(409, 'MILESTONE_NOT_ELIGIBLE', 'Milestone reward pack is not eligible');
+        }
+      }
+
+      const draws = drawMilestonePack(cards, milestonePack.id, random, config.altArtProbability);
+      if (!draws || draws.length === 0) throw new HttpError(409, 'PACK_UNAVAILABLE', 'Milestone card unavailable');
+      const timestamp = now();
+      const opening = await db.openMilestonePack({
+        id: randomId(),
+        userId: auth.user.id,
+        packId: milestonePack.id,
+        card: draws[0],
+        idempotencyKey,
+        now: timestamp,
+      });
+      if (opening.status === 'conflict') throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'Idempotency-Key was already used for a different pack');
+      const storedCards = openingCards(opening.opening);
+      const responseCards = storedCards.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id)));
+      const account = await settledPayload(auth.user.id);
+      return jsonResponse({
+        openingId: opening.opening.id,
+        idempotencyKey: opening.opening.idempotency_key,
+        replayed: opening.status === 'replay',
+        milestoneId: milestonePack.id,
+        pack: packView(milestonePack, config.altArtProbability),
+        cards: responseCards,
+        coins: account.coins,
+        luck: account.luck,
+        starterClaimed: account.starterClaimed,
+        toraemonVariant: account.toraemonVariant,
+        pocket: account.pocket,
+        dice: account.dice,
+        paidPacksCount: account.paidPacksCount,
+        pendingMilestones: account.pendingMilestones,
       });
     }
 
@@ -936,14 +1040,30 @@ export function createRuntime(options) {
       const collectionRows = await db.getCollection(auth.user.id);
       const ownedBefore = new Set(collectionRows.filter((row) => Number(row.copies) > 0).map((row) => String(row.card_id)));
       const hasPassbook = ownedBefore.has(LUCK_PASSBOOK_CARD_ID);
-      const draws = drawPack(cards, pack, random, config.altArtProbability, { luck: currentLuck });
+      const hasAngelBreath = ownedBefore.has(ANGEL_BREATH_CARD_ID);
+      const hasSilverHound = ownedBefore.has(SILVER_HOUND_CARD_ID);
+      let priorPaidDraws = 0;
+      if ((!hasPassbook || !ownedBefore.has(RISK_DICE_CARD_ID)) && typeof db.getOpenings === 'function') {
+        const openingRows = await db.getOpenings(auth.user.id);
+        for (const row of openingRows) {
+          if (!isPaidOpeningPackId(row.pack_id)) continue;
+          priorPaidDraws += openingCards(row).length;
+        }
+      }
+      const draws = drawPack(cards, pack, random, config.altArtProbability, {
+        luck: hasPassbook ? currentLuck : 0,
+        ownedCardIds: ownedBefore,
+        priorPaidDraws,
+        hasAngelBreath,
+      });
       if (!draws) throw new HttpError(409, 'PACK_UNAVAILABLE', 'This pack has no cards available');
       const luckMeta = computeNextLuck({
-        currentLuck,
+        currentLuck: hasPassbook ? currentLuck : 0,
         draws,
         catalogById: catalog,
         ownedCardIdsBefore: ownedBefore,
         hasPassbook,
+        hasSilverHound,
       });
       const opening = await db.chargeAndRecordOpening({
         id: randomId(), userId: auth.user.id, packId: pack.id, cost: pack.cost, cards: draws,
@@ -978,6 +1098,12 @@ export function createRuntime(options) {
         const ownsPaladin = ownedIds.has(PALADIN_CARD_ID);
         const timestamp = now();
         const diceConfig = diceConfigFor(config, ownsDice);
+        if (!ownsDice) {
+          throw new HttpError(409, 'DICE_LOCKED', 'Unlock card 025 Risky Dice first to roll', {
+            dice: computeDiceState({ diceAccrualAt: null, now: timestamp, ownsDice: false, ...diceConfig }),
+            serverTime: isoTime(timestamp),
+          });
+        }
         const result = await db.consumeRiskDice({
           userId: auth.user.id,
           ownsDice,
@@ -990,6 +1116,12 @@ export function createRuntime(options) {
             random,
           }),
         });
+        if (result.status === 'locked') {
+          throw new HttpError(409, 'DICE_LOCKED', 'Unlock card 025 Risky Dice first to roll', {
+            dice: result.dice,
+            serverTime: isoTime(timestamp),
+          });
+        }
         if (result.status === 'cooldown') {
           throw new HttpError(409, 'DICE_COOLDOWN', 'Risky Dice is recharging', {
             dice: result.dice,
@@ -1058,7 +1190,7 @@ export function createRuntime(options) {
         const draws = openingCards(row);
         const pack = row.pack_id === STARTER_PACK.id
           ? STARTER_PACK
-          : (findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' });
+          : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' });
         return {
           openingId: row.id,
           idempotencyKey: row.idempotency_key,

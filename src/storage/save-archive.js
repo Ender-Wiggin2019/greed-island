@@ -381,7 +381,7 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
   const diceInterval = ownsDice ? RISK_DICE_CHARGE.ownedIntervalMs : RISK_DICE_CHARGE.intervalMs;
   const diceCap = ownsDice ? RISK_DICE_CHARGE.ownedMaxCharges : RISK_DICE_CHARGE.maxCharges;
   const clampedDice = Math.min(diceCap, Math.max(0, p.diceCharges));
-  const diceAccrualAt = clampedDice >= diceCap ? null : now - clampedDice * diceInterval;
+  const diceAccrualAt = !ownsDice || clampedDice >= diceCap ? null : now - clampedDice * diceInterval;
 
   const clampedPocket = Math.min(TORAEMON_POCKET.maxCharges, Math.max(0, p.pocketCharges));
   const coinAccrualAt = now - clampedPocket * TORAEMON_POCKET.intervalMs;

@@ -68,7 +68,9 @@
   --tear-glow: #f9e49a;
 }
 
-.pack-stage.starter {
+.pack-stage.starter,
+.pack-stage.milestone-passbook,
+.pack-stage.milestone-dice {
   --stage: #4f3a18;
   --stage-dark: #141c17;
   --sig: #f5d47e;
@@ -800,7 +802,9 @@
   --stage-glow-2: rgba(224, 179, 91, 0.28);
 }
 
-.opening-overlay.theme-starter {
+.opening-overlay.theme-starter,
+.opening-overlay.theme-milestone-passbook,
+.opening-overlay.theme-milestone-dice {
   --stage-glow-1: rgba(186, 136, 44, 0.44);
   --stage-glow-2: rgba(74, 190, 142, 0.24);
 }
@@ -865,12 +869,32 @@
   inset: 0;
   z-index: 3;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 48%, rgba(4, 8, 10, 0.08), rgba(2, 5, 7, 0.64) 72%);
+  background: radial-gradient(circle at 50% 48%, rgba(4, 8, 10, 0.08), rgba(2, 5, 7, 0.72) 70%);
   opacity: 0;
   transition: opacity 0.28s ease;
 }
 
 .opening-overlay.has-spotlight .opening-spotlight-scrim {
+  opacity: 1;
+}
+
+/* Deep Obsidian Eclipse freeze right before SS Mythic & Full-Art breakthroughs! */
+.opening-eclipse-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(12, 8, 4, 0.14) 0%,
+    rgba(2, 4, 8, 0.86) 46%,
+    rgba(0, 1, 4, 0.96) 100%
+  );
+  opacity: 0;
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.opening-overlay.is-eclipse .opening-eclipse-scrim {
   opacity: 1;
 }
 
@@ -883,7 +907,11 @@
 }
 
 .opening-overlay.stage-shake.shake-3 {
-  animation: giStageShakeHeavy 0.52s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: giStageShakeHeavy 0.56s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.opening-overlay.stage-shake.shake-4 {
+  animation: giStageShakeSeismic 0.72s cubic-bezier(0.28, 0.06, 0.16, 0.98) both;
 }
 
 @keyframes giStageShakeLight {
@@ -907,14 +935,26 @@
 }
 
 @keyframes giStageShakeHeavy {
-  8% { transform: translate3d(-9px, 5px, 0) rotate(-0.35deg); }
-  18% { transform: translate3d(10px, -6px, 0) rotate(0.35deg); }
-  28% { transform: translate3d(-11px, 6px, 0) rotate(-0.25deg); }
-  40% { transform: translate3d(9px, -5px, 0) rotate(0.25deg); }
-  54% { transform: translate3d(-6px, 4px, 0); }
+  8% { transform: translate3d(-10px, 5px, 0) rotate(-0.45deg) scale(1.012); }
+  18% { transform: translate3d(11px, -6px, 0) rotate(0.45deg) scale(1.01); }
+  28% { transform: translate3d(-12px, 6px, 0) rotate(-0.32deg); }
+  40% { transform: translate3d(10px, -5px, 0) rotate(0.3deg); }
+  54% { transform: translate3d(-7px, 4px, 0); }
   70% { transform: translate3d(4px, -2px, 0); }
   85% { transform: translate3d(-2px, 1px, 0); }
-  100% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes giStageShakeSeismic {
+  6% { transform: translate3d(-14px, 8px, 0) rotate(-0.8deg) scale(1.024); }
+  14% { transform: translate3d(16px, -10px, 0) rotate(0.85deg) scale(1.02); }
+  24% { transform: translate3d(-15px, 8px, 0) rotate(-0.6deg) scale(1.014); }
+  34% { transform: translate3d(13px, -7px, 0) rotate(0.55deg) scale(1.01); }
+  46% { transform: translate3d(-10px, 5px, 0) rotate(-0.35deg); }
+  60% { transform: translate3d(7px, -4px, 0) rotate(0.25deg); }
+  74% { transform: translate3d(-4px, 2px, 0); }
+  88% { transform: translate3d(2px, -1px, 0); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
 }
 
 .opening-flash-layer {
@@ -931,38 +971,55 @@
 }
 
 .opening-overlay.flash-satin .opening-flash-layer {
-  background: radial-gradient(circle at 50% 48%, rgba(124, 214, 255, 0.36), transparent 62%);
-  animation: giImpactFlash 0.38s ease-out forwards;
+  background: radial-gradient(circle at 50% 48%, rgba(124, 214, 255, 0.44), transparent 64%);
+  animation: giImpactFlash 0.42s ease-out forwards;
 }
 
 .opening-overlay.flash-holo .opening-flash-layer {
-  background: radial-gradient(circle at 50% 48%, rgba(212, 134, 255, 0.54), rgba(114, 198, 255, 0.22) 42%, transparent 68%);
-  animation: giImpactFlash 0.44s ease-out forwards;
+  background: radial-gradient(circle at 50% 48%, rgba(232, 162, 255, 0.72), rgba(114, 198, 255, 0.34) 44%, transparent 72%);
+  animation: giImpactFlash 0.54s ease-out forwards;
 }
 
 .opening-overlay.flash-cosmos .opening-flash-layer {
-  background: radial-gradient(circle at 50% 48%, rgba(255, 224, 132, 0.78), rgba(255, 132, 24, 0.48) 36%, transparent 70%);
-  animation: giImpactFlash 0.58s ease-out forwards;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 246, 196, 0.92), rgba(255, 138, 24, 0.62) 38%, rgba(235, 58, 12, 0.24) 58%, transparent 76%);
+  animation: giImpactFlash 0.70s ease-out forwards;
 }
 
 .opening-overlay.flash-mythic .opening-flash-layer {
-  background: radial-gradient(circle at 50% 48%, rgba(255, 250, 202, 0.9), rgba(255, 204, 42, 0.52) 34%, rgba(255, 108, 30, 0.28) 54%, transparent 74%);
-  animation: giImpactFlash 0.64s ease-out forwards;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 254, 232, 0.98), rgba(255, 214, 52, 0.72) 34%, rgba(255, 112, 28, 0.36) 56%, transparent 80%);
+  animation: giImpactFlash 0.82s ease-out forwards;
+}
+
+.opening-overlay.flash-gm .opening-flash-layer {
+  background: radial-gradient(circle at 50% 48%, rgba(224, 252, 255, 0.95), rgba(106, 234, 255, 0.64) 34%, rgba(168, 112, 255, 0.34) 58%, transparent 78%);
+  animation: giImpactFlash 0.78s ease-out forwards;
 }
 
 .opening-overlay.flash-alt .opening-flash-layer {
   background:
-    radial-gradient(circle at 50% 48%, rgba(255, 254, 240, 0.94), rgba(255, 92, 218, 0.48) 28%, rgba(255, 196, 56, 0.36) 44%, rgba(56, 228, 255, 0.32) 60%, transparent 78%);
-  animation: giImpactFlash 0.76s ease-out forwards;
+    radial-gradient(circle at 50% 48%, rgba(255, 254, 244, 0.98), rgba(255, 92, 218, 0.56) 28%, rgba(255, 206, 62, 0.44) 44%, rgba(56, 228, 255, 0.42) 62%, transparent 82%);
+  animation: giImpactFlash 0.88s ease-out forwards;
+}
+
+.opening-overlay.flash-alt-supreme .opening-flash-layer {
+  background:
+    radial-gradient(circle at 50% 48%, #ffffff 0%, rgba(255, 242, 146, 0.96) 22%, rgba(255, 86, 216, 0.68) 42%, rgba(56, 232, 255, 0.54) 62%, rgba(168, 108, 255, 0.30) 76%, transparent 90%);
+  animation: giImpactFlashSupreme 1.02s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes giImpactFlash {
   0% {
-    opacity: 0.95;
+    opacity: 0.98;
   }
   100% {
     opacity: 0;
   }
+}
+
+@keyframes giImpactFlashSupreme {
+  0% { opacity: 1; }
+  22% { opacity: 0.92; }
+  100% { opacity: 0; }
 }
 
 .opening-particles {
@@ -1158,7 +1215,8 @@
     0 0 36px rgba(106, 234, 255, 0.58);
 }
 
-.opening-callout.kind-alt {
+.opening-callout.kind-alt,
+.opening-callout.kind-alt-supreme {
   border-color: #fff2be;
   background: linear-gradient(
     115deg,
@@ -1170,6 +1228,78 @@
     0 14px 48px rgba(0, 0, 0, 0.78),
     0 0 42px rgba(255, 86, 216, 0.68),
     0 0 76px rgba(56, 228, 255, 0.44);
+}
+
+.opening-callout.kind-alt-supreme {
+  border-width: 2px;
+  border-color: #ffe870;
+  box-shadow:
+    0 16px 56px rgba(0, 0, 0, 0.84),
+    0 0 44px rgba(255, 224, 72, 0.78),
+    0 0 76px rgba(255, 86, 216, 0.62),
+    0 0 104px rgba(56, 228, 255, 0.46);
+}
+
+/* Intermediate False-Out Breakthrough Pulse Banner (e.g. Purple -> S Orange before SS Eclipse!) */
+.gi-breakthrough-banner {
+  position: fixed;
+  top: clamp(82px, 13vh, 126px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 32;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 22px 8px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #ffae3b;
+  background: linear-gradient(115deg, rgba(58, 22, 6, 0.94), rgba(30, 14, 8, 0.94));
+  box-shadow:
+    0 14px 40px rgba(0, 0, 0, 0.72),
+    0 0 36px rgba(255, 138, 28, 0.74),
+    0 0 70px rgba(255, 206, 72, 0.36);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: giBreakthroughSlam 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.gi-breakthrough-banner.kind-mythic {
+  border-color: #ffe866;
+  background: linear-gradient(115deg, rgba(64, 38, 6, 0.96), rgba(44, 18, 6, 0.96));
+  box-shadow:
+    0 16px 46px rgba(0, 0, 0, 0.78),
+    0 0 48px rgba(255, 214, 46, 0.86),
+    0 0 88px rgba(255, 112, 24, 0.46);
+}
+
+.gi-bt-code {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fff6c2, #ff9924);
+  color: #2b1000;
+  font: 900 15px/1 Georgia, serif;
+  box-shadow: 0 0 14px rgba(255, 196, 62, 0.75);
+}
+
+.gi-breakthrough-banner.kind-mythic .gi-bt-code {
+  background: linear-gradient(135deg, #fffde0, #ffd83d 55%, #ff7a1f);
+}
+
+.gi-breakthrough-banner strong {
+  font: 800 16px/1.2 var(--serif);
+  letter-spacing: 0.1em;
+  color: #fff5d6;
+  text-shadow: 0 0 16px rgba(255, 166, 48, 0.72);
+}
+
+@keyframes giBreakthroughSlam {
+  0% { opacity: 0; transform: translate(-50%, 16px) scale(1.42); }
+  55% { opacity: 1; transform: translate(-50%, -2px) scale(0.96); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
 
 .opening-callout strong {
@@ -1414,7 +1544,17 @@
 }
 
 .reveal-arena.is-single {
-  max-width: 480px;
+  max-width: 520px;
+}
+
+.reveal-arena:has(.revealed-card-note) {
+  padding: 8px 0 10px;
+  gap: clamp(10px, 1.8vh, 18px);
+}
+
+.reveal-arena:has(.reveal-ability-banner) {
+  padding: 4px 0 6px;
+  gap: clamp(8px, 1.4vh, 14px);
 }
 
 .balatro-fan {
@@ -1430,6 +1570,14 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.reveal-arena.is-single:has(.revealed-card-note) .balatro-fan.fan-count-1 {
+  width: min(284px, 46vw, max(168px, calc((100dvh - 468px) * 0.63)));
+}
+
+.reveal-arena.is-single:has(.reveal-ability-banner) .balatro-fan.fan-count-1 {
+  width: min(268px, 44vw, max(158px, calc((100dvh - 520px) * 0.62)));
+}
+
 .balatro-fan.fan-count-2 {
   width: min(580px, 76vw);
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1438,6 +1586,15 @@
 .balatro-fan.fan-count-3 {
   width: min(860px, 92vw);
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (min-width: 901px) {
+  .reveal-arena:has(.revealed-card-note) .balatro-fan.fan-count-3 {
+    width: min(860px, 92vw, max(560px, calc((100dvh - 472px) * 2.08)));
+  }
+  .reveal-arena:has(.reveal-ability-banner) .balatro-fan.fan-count-3 {
+    width: min(760px, 90vw, max(490px, calc((100dvh - 530px) * 2.04)));
+  }
 }
 
 .fan-slot {
@@ -1519,27 +1676,77 @@
 .hs-backglow {
   position: absolute;
   inset: 0;
-  border-radius: 50%;
   opacity: 0;
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 26%, rgba(0, 0, 0, 0.46) 62%, transparent 98%);
+  mask-image: radial-gradient(ellipse closest-side at 50% 50%, #000 26%, rgba(0, 0, 0, 0.46) 62%, transparent 98%);
   animation: giBackglowRise var(--charge-ms, 500ms) ease-out forwards;
   transition: opacity 0.55s ease;
 }
 
 .fan-slot.is-revealed .hs-backglow {
-  opacity: 0.34;
+  opacity: 0.40;
 }
-.fan-slot.is-revealed.reveal-matte .hs-backglow,
-.fan-slot.is-revealed.reveal-satin .hs-backglow {
+.fan-slot.is-revealed.reveal-matte .hs-backglow {
   opacity: 0.14;
 }
-.fan-slot.is-revealed.reveal-cosmos .hs-backglow {
-  opacity: 0.44;
+.fan-slot.is-revealed.reveal-satin .hs-backglow {
+  opacity: 0.24;
 }
-.fan-slot.is-revealed.reveal-mythic .hs-backglow {
-  opacity: 0.50;
+.fan-slot.is-revealed.reveal-holo .hs-backglow {
+  opacity: 0.42;
+}
+.fan-slot.is-revealed.reveal-cosmos .hs-backglow {
+  opacity: 0.54;
+}
+.fan-slot.is-revealed.reveal-mythic .hs-backglow,
+.fan-slot.is-revealed.reveal-gm .hs-backglow {
+  opacity: 0.62;
 }
 .fan-slot.is-revealed.reveal-alt .hs-backglow {
-  opacity: 0.54;
+  opacity: 0.56;
+}
+.fan-slot.is-revealed.is-supreme-alt .hs-backglow {
+  opacity: 0.68;
+}
+
+/* Implosion hold: energy violently contracts inward into the card before breakthrough! */
+.fan-slot.is-imploding .hs-backglow {
+  animation: giImplodeGlow 0.36s cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards !important;
+}
+
+.fan-slot.is-imploding .hs-flipper.is-charging {
+  animation: giChargeImplode 0.36s cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards !important;
+}
+
+.hs-implosion-ring {
+  position: absolute;
+  width: 145%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 250, 220, 0.95);
+  box-shadow:
+    0 0 26px rgba(255, 220, 120, 0.9),
+    inset 0 0 22px rgba(255, 196, 86, 0.7);
+  animation: giImplosionRingIn 0.38s cubic-bezier(0.55, 0.06, 0.68, 0.19) forwards;
+}
+
+@keyframes giImplodeGlow {
+  0% { opacity: 1; transform: scale(1.22); }
+  100% { opacity: 0.92; transform: scale(0.46); }
+}
+
+@keyframes giChargeImplode {
+  0% { transform: translateY(-22px) scale(1.14) rotateZ(-2deg); }
+  45% { transform: translateY(-10px) scale(0.95) rotateZ(2.5deg); }
+  75% { transform: translateY(-6px) scale(0.90) rotateZ(-3deg); }
+  100% { transform: translateY(-4px) scale(0.88) rotateZ(0deg); }
+}
+
+@keyframes giImplosionRingIn {
+  0% { opacity: 0; transform: scale(2.35); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: scale(0.24); }
 }
 
 .hs-fx-backdrop.reveal-matte .hs-backglow {
@@ -1562,9 +1769,16 @@
 }
 .hs-fx-backdrop.reveal-alt .hs-backglow {
   background:
-    radial-gradient(circle at 38% 36%, rgba(255, 79, 216, 0.62), transparent 56%),
-    radial-gradient(circle at 64% 40%, rgba(255, 220, 72, 0.56), transparent 54%),
-    radial-gradient(circle at 50% 66%, rgba(44, 226, 255, 0.62), transparent 58%);
+    radial-gradient(ellipse closest-side at 42% 38%, rgba(255, 79, 216, 0.72), transparent 90%),
+    radial-gradient(ellipse closest-side at 58% 42%, rgba(255, 216, 72, 0.64), transparent 88%),
+    radial-gradient(ellipse closest-side at 50% 62%, rgba(44, 226, 255, 0.68), transparent 90%);
+}
+.hs-fx-backdrop.reveal-alt.is-supreme-alt .hs-backglow {
+  background:
+    radial-gradient(ellipse closest-side at 50% 48%, rgba(255, 244, 174, 0.76), transparent 72%),
+    radial-gradient(ellipse closest-side at 40% 38%, rgba(255, 79, 216, 0.72), transparent 88%),
+    radial-gradient(ellipse closest-side at 60% 42%, rgba(255, 208, 52, 0.72), transparent 88%),
+    radial-gradient(ellipse closest-side at 50% 62%, rgba(44, 232, 255, 0.72), transparent 90%);
 }
 
 @keyframes giBackglowRise {
@@ -1587,13 +1801,6 @@
   transition: opacity 0.65s ease;
 }
 
-.fan-slot.is-revealed .hs-godrays {
-  opacity: 0;
-}
-.fan-slot.is-revealed.reveal-alt .hs-godrays {
-  opacity: 0.22;
-}
-
 .hs-fx-backdrop.reveal-matte .hs-godrays {
   display: none;
 }
@@ -1612,76 +1819,112 @@
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(218, 134, 255, 0.64) 5deg,
+    rgba(218, 134, 255, 0.68) 5deg,
     transparent 12deg,
     transparent 24deg,
-    rgba(116, 206, 255, 0.48) 30deg,
+    rgba(116, 206, 255, 0.54) 30deg,
     transparent 37deg,
     transparent 52deg
   );
 }
 
 .hs-fx-backdrop.reveal-cosmos .hs-godrays {
-  width: 210%;
+  width: 215%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 132, 22, 0.68) 4deg,
-    rgba(255, 226, 128, 0.88) 7deg,
-    rgba(255, 132, 22, 0.52) 11deg,
+    rgba(255, 132, 22, 0.74) 4deg,
+    rgba(255, 226, 128, 0.92) 7deg,
+    rgba(255, 132, 22, 0.56) 11deg,
     transparent 16deg,
     transparent 28deg
   );
 }
 
 .hs-fx-backdrop.reveal-mythic .hs-godrays {
-  width: 230%;
+  width: 238%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 116, 28, 0.58) 3deg,
-    rgba(255, 214, 48, 0.86) 6deg,
-    rgba(255, 252, 206, 0.96) 8deg,
-    rgba(255, 198, 42, 0.68) 11deg,
+    rgba(255, 116, 28, 0.62) 3deg,
+    rgba(255, 214, 48, 0.90) 6deg,
+    rgba(255, 252, 206, 0.98) 8deg,
+    rgba(255, 198, 42, 0.72) 11deg,
     transparent 16deg,
     transparent 26deg
   );
 }
 
 .hs-fx-backdrop.reveal-gm .hs-godrays {
-  width: 215%;
+  width: 220%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(134, 242, 255, 0.80) 5deg,
-    rgba(176, 112, 255, 0.56) 10deg,
+    rgba(134, 242, 255, 0.84) 5deg,
+    rgba(176, 112, 255, 0.62) 10deg,
     transparent 16deg,
     transparent 30deg
   );
 }
 
 .hs-fx-backdrop.reveal-alt .hs-godrays {
-  width: 240%;
+  width: 252%;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 79, 216, 0.82) 5deg,
+    rgba(255, 79, 216, 0.86) 5deg,
     transparent 11deg,
     transparent 14deg,
-    rgba(255, 184, 48, 0.84) 19deg,
+    rgba(255, 184, 48, 0.88) 19deg,
     transparent 25deg,
     transparent 28deg,
-    rgba(68, 255, 168, 0.78) 33deg,
+    rgba(68, 255, 168, 0.82) 33deg,
     transparent 39deg,
     transparent 42deg,
-    rgba(52, 226, 255, 0.86) 47deg,
+    rgba(52, 226, 255, 0.90) 47deg,
     transparent 53deg,
     transparent 56deg,
-    rgba(168, 98, 255, 0.82) 61deg,
+    rgba(168, 98, 255, 0.86) 61deg,
     transparent 67deg,
     transparent 72deg
   );
   animation: giRaysBloom var(--charge-ms, 1100ms) ease-out forwards, giRaysSpin 9s linear infinite;
+}
+
+.hs-fx-backdrop.reveal-alt.is-supreme-alt .hs-godrays {
+  width: 268%;
+}
+
+/* SETI V2-inspired persistent post-reveal god-rays: decelerate gracefully to rest for silky 60fps! */
+.fan-slot.is-revealed .hs-fx-backdrop .hs-godrays {
+  opacity: 0;
+  animation: none;
+}
+.fan-slot.is-revealed .hs-fx-backdrop.reveal-holo .hs-godrays {
+  opacity: 0.28;
+  animation: giRaysSettle 4.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fan-slot.is-revealed .hs-fx-backdrop.reveal-cosmos .hs-godrays {
+  opacity: 0.44;
+  animation: giRaysSettle 5.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fan-slot.is-revealed .hs-fx-backdrop.reveal-mythic .hs-godrays,
+.fan-slot.is-revealed .hs-fx-backdrop.reveal-gm .hs-godrays {
+  opacity: 0.56;
+  animation: giRaysSettle 6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fan-slot.is-revealed .hs-fx-backdrop.reveal-alt .hs-godrays {
+  opacity: 0.62;
+  animation: giRaysSettle 6.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.fan-slot.is-revealed .hs-fx-backdrop.reveal-alt.is-supreme-alt .hs-godrays {
+  opacity: 0.74;
+  animation: giRaysSettle 7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes giRaysSettle {
+  from { transform: rotate(0deg) scale(1.06); }
+  to { transform: rotate(54deg) scale(1.02); }
 }
 
 @keyframes giRaysBloom {
@@ -1707,8 +1950,24 @@
 }
 
 .hs-shockwave-2 {
+  border-width: 2.5px;
+  animation: giShockwaveRing 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.13s both;
+}
+
+.hs-shockwave-3 {
   border-width: 2px;
-  animation: giShockwaveRing 0.92s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+  animation: giShockwaveRingWide 1.12s cubic-bezier(0.16, 1, 0.3, 1) 0.26s both;
+}
+
+@keyframes giShockwaveRingWide {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.36);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.95);
+  }
 }
 
 .hs-fx-backdrop.reveal-matte .hs-shockwave {
@@ -2049,8 +2308,12 @@
 }
 
 /* ==========================================================================
-   FULL-SCREEN VERTICAL LIGHT-PILLAR RARITY SPLASH (S / SS / GM / FULL-ART)
-   Inspired by reference site vertical pillar + Clash Royale breakthrough!
+   FULL-SCREEN CINEMATIC BREAKTHROUGH SPLASHES (5 ESCALATING TIERS!)
+   - style-crest     (A 史诗):   Arcane Amethyst crest flash + diamond seal
+   - style-pillar    (S 传说):   Volcanic Solar Pillar + horizontal flare + sunburst seal
+   - style-sovereign (SS/GM):    Dual Cathedral Gold Pillar + crossed flares + sacred octagram
+   - style-prismatic (全幅异画): Hyper-Prismatic Rainbow Pillar + astrolabe prism seal
+   - style-supreme   (S/SS 全幅): Reality-Shattering Rainbow-Gold Supernova!
    ========================================================================== */
 .gi-rarity-splash {
   --splash-accent: #ff9124;
@@ -2066,11 +2329,44 @@
   cursor: pointer;
   overflow: hidden;
   background: radial-gradient(
-    ellipse 85% 90% at 50% 62%,
-    color-mix(in srgb, var(--splash-accent) 26%, rgba(8, 12, 16, 0.74)) 0%,
-    rgba(4, 7, 10, 0.84) 72%
+    ellipse 85% 90% at 50% 60%,
+    color-mix(in srgb, var(--splash-accent) 30%, rgba(8, 12, 16, 0.78)) 0%,
+    rgba(3, 6, 10, 0.90) 74%
   );
-  animation: giSplashFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: giSplashFadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gi-rarity-splash.style-crest {
+  background: radial-gradient(
+    ellipse 78% 82% at 50% 52%,
+    rgba(148, 66, 224, 0.36) 0%,
+    rgba(18, 12, 34, 0.76) 52%,
+    rgba(4, 6, 14, 0.88) 100%
+  );
+}
+
+.gi-rarity-splash.style-sovereign {
+  background: radial-gradient(
+    ellipse 92% 96% at 50% 56%,
+    color-mix(in srgb, var(--splash-accent) 38%, rgba(24, 14, 4, 0.82)) 0%,
+    rgba(5, 4, 2, 0.94) 76%
+  );
+}
+
+.gi-rarity-splash.style-prismatic,
+.gi-rarity-splash.style-supreme {
+  background:
+    radial-gradient(circle at 36% 42%, rgba(255, 79, 216, 0.28), transparent 52%),
+    radial-gradient(circle at 64% 58%, rgba(56, 228, 255, 0.26), transparent 52%),
+    radial-gradient(ellipse 88% 92% at 50% 56%, rgba(44, 18, 54, 0.82) 0%, rgba(3, 5, 12, 0.95) 76%);
+}
+
+.gi-rarity-splash.style-supreme {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 226, 98, 0.32), transparent 44%),
+    radial-gradient(circle at 34% 40%, rgba(255, 79, 216, 0.34), transparent 54%),
+    radial-gradient(circle at 66% 58%, rgba(56, 232, 255, 0.32), transparent 54%),
+    radial-gradient(ellipse 92% 96% at 50% 54%, rgba(38, 18, 42, 0.86) 0%, rgba(2, 4, 10, 0.96) 78%);
 }
 
 .gi-splash-pillar {
@@ -2081,70 +2377,190 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--splash-accent) 44%, transparent) 22%,
-    color-mix(in srgb, var(--splash-accent-2) 74%, #ffffff) 46%,
-    rgba(255, 255, 255, 0.96) 50%,
-    color-mix(in srgb, var(--splash-accent-2) 74%, #ffffff) 54%,
-    color-mix(in srgb, var(--splash-accent) 44%, transparent) 78%,
+    color-mix(in srgb, var(--splash-accent) 46%, transparent) 20%,
+    color-mix(in srgb, var(--splash-accent-2) 78%, #ffffff) 46%,
+    rgba(255, 255, 255, 0.98) 50%,
+    color-mix(in srgb, var(--splash-accent-2) 78%, #ffffff) 54%,
+    color-mix(in srgb, var(--splash-accent) 46%, transparent) 80%,
     transparent 100%
   );
-  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, #000 45%, rgba(0, 0, 0, 0.55) 85%, transparent 100%);
-  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, #000 45%, rgba(0, 0, 0, 0.55) 85%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.94) 0%, #000 45%, rgba(0, 0, 0, 0.58) 85%, transparent 100%);
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.94) 0%, #000 45%, rgba(0, 0, 0, 0.58) 85%, transparent 100%);
   mix-blend-mode: screen;
   transform-origin: center bottom;
   animation: giSplashPillarRise var(--splash-ms, 1400ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
   pointer-events: none;
 }
 
+.gi-rarity-splash.style-crest .gi-splash-pillar {
+  width: min(32vw, 230px);
+  opacity: 0.78;
+}
+
+.gi-rarity-splash.style-sovereign .gi-splash-pillar {
+  width: min(58vw, 440px);
+}
+
 .gi-rarity-splash.kind-alt .gi-splash-pillar {
-  width: min(56vw, 420px);
+  width: min(62vw, 470px);
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 79, 216, 0.55) 18%,
-    rgba(255, 198, 66, 0.78) 34%,
-    rgba(255, 255, 255, 0.98) 50%,
-    rgba(66, 255, 174, 0.78) 66%,
-    rgba(56, 224, 255, 0.55) 82%,
+    rgba(255, 79, 216, 0.62) 16%,
+    rgba(255, 198, 66, 0.84) 34%,
+    rgba(255, 255, 255, 0.99) 50%,
+    rgba(66, 255, 174, 0.84) 66%,
+    rgba(56, 224, 255, 0.62) 84%,
     transparent 100%
   );
 }
 
+/* White-hot inner cathedral beam for SS Sovereign, Full-Art & Supreme Supernova! */
+.gi-splash-pillar-core {
+  width: min(16vw, 120px) !important;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 248, 210, 0.72) 28%,
+    #ffffff 50%,
+    rgba(255, 248, 210, 0.72) 72%,
+    transparent 100%
+  ) !important;
+  animation: giSplashCoreBeam var(--splash-ms, 1500ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Anamorphic Horizontal & Crossed Lens Flare Slashes! */
+.gi-splash-flare {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 140vw;
+  height: clamp(8px, 1.4vh, 18px);
+  transform: translate(-50%, -50%) scaleX(0);
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--splash-accent) 60%, transparent) 22%,
+    #ffffff 50%,
+    color-mix(in srgb, var(--splash-accent) 60%, transparent) 78%,
+    transparent 100%
+  );
+  box-shadow: 0 0 28px 6px var(--splash-accent);
+  animation: giSplashFlareSlash calc(var(--splash-ms, 2200ms) * 0.72) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.gi-splash-flare.flare-subtle {
+  height: 5px;
+  opacity: 0.75;
+}
+
+.gi-splash-flare.flare-dual {
+  height: clamp(12px, 2vh, 24px);
+  box-shadow: 0 0 42px 10px var(--splash-accent), 0 0 80px 14px var(--splash-accent-2);
+}
+
+.gi-splash-flare.flare-rainbow,
+.gi-splash-flare.flare-supreme {
+  height: clamp(14px, 2.2vh, 26px);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 79, 216, 0.85) 18%,
+    rgba(255, 224, 92, 0.94) 36%,
+    #ffffff 50%,
+    rgba(66, 255, 178, 0.94) 64%,
+    rgba(56, 228, 255, 0.85) 82%,
+    transparent 100%
+  );
+  box-shadow:
+    0 0 36px 8px rgba(255, 92, 218, 0.85),
+    0 0 72px 14px rgba(56, 228, 255, 0.65);
+}
+
+.gi-splash-flare-cross {
+  animation: giSplashFlareCross calc(var(--splash-ms, 2400ms) * 0.76) cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+/* Rotating Sacred Greed Island Geometric Seal behind the Rarity Emblem */
+.gi-splash-seal {
+  position: absolute;
+  width: min(74vw, 440px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--splash-accent-2) 72%, #ffffff);
+  opacity: 0.56;
+  mix-blend-mode: screen;
+  pointer-events: none;
+  filter: drop-shadow(0 0 18px var(--splash-accent));
+  animation: giSealBloom 0.52s cubic-bezier(0.16, 1, 0.3, 1) both, giSealRotate 18s linear infinite;
+}
+
+.gi-rarity-splash.style-crest .gi-splash-seal {
+  width: min(58vw, 320px);
+  opacity: 0.46;
+}
+
+.gi-rarity-splash.style-sovereign .gi-splash-seal,
+.gi-rarity-splash.style-supreme .gi-splash-seal {
+  width: min(86vw, 520px);
+  opacity: 0.72;
+  filter: drop-shadow(0 0 26px var(--splash-accent)) drop-shadow(0 0 46px var(--splash-accent-2));
+}
+
+.gi-rarity-seal-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .gi-splash-rays {
   position: absolute;
-  width: max(130vw, 130vh);
+  width: max(136vw, 136vh);
   aspect-ratio: 1;
   mix-blend-mode: screen;
-  opacity: 0.75;
+  opacity: 0.78;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    color-mix(in srgb, var(--splash-accent) 52%, transparent) 4deg,
-    color-mix(in srgb, var(--splash-accent-2) 68%, #ffffff) 7deg,
+    color-mix(in srgb, var(--splash-accent) 56%, transparent) 4deg,
+    color-mix(in srgb, var(--splash-accent-2) 72%, #ffffff) 7deg,
     transparent 12deg,
     transparent 24deg
   );
-  -webkit-mask-image: radial-gradient(circle, #000 10%, rgba(0, 0, 0, 0.45) 45%, transparent 72%);
-  mask-image: radial-gradient(circle, #000 10%, rgba(0, 0, 0, 0.45) 45%, transparent 72%);
-  animation: giRaysSpin 16s linear infinite;
+  -webkit-mask-image: radial-gradient(circle, #000 10%, rgba(0, 0, 0, 0.48) 46%, transparent 74%);
+  mask-image: radial-gradient(circle, #000 10%, rgba(0, 0, 0, 0.48) 46%, transparent 74%);
+  animation: giRaysSpin 14s linear infinite;
   pointer-events: none;
 }
 
+.gi-rarity-splash.style-crest .gi-splash-rays {
+  opacity: 0.56;
+}
+
+.gi-rarity-splash.style-sovereign .gi-splash-rays {
+  opacity: 0.90;
+  animation: giRaysSpin 10s linear infinite;
+}
+
 .gi-rarity-splash.kind-alt .gi-splash-rays {
-  opacity: 0.88;
+  opacity: 0.92;
+  animation: giRaysSpin 9s linear infinite;
   background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 79, 216, 0.7) 4deg,
+    rgba(255, 79, 216, 0.76) 4deg,
     transparent 10deg,
     transparent 15deg,
-    rgba(255, 212, 64, 0.72) 19deg,
+    rgba(255, 212, 64, 0.80) 19deg,
     transparent 25deg,
     transparent 30deg,
-    rgba(68, 255, 168, 0.68) 34deg,
+    rgba(68, 255, 168, 0.74) 34deg,
     transparent 40deg,
     transparent 45deg,
-    rgba(52, 226, 255, 0.74) 49deg,
+    rgba(52, 226, 255, 0.80) 49deg,
     transparent 55deg,
     transparent 60deg
   );
@@ -2155,15 +2571,21 @@
   width: min(56vw, 420px);
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 3px solid color-mix(in srgb, var(--splash-accent-2) 78%, #ffffff);
-  box-shadow: 0 0 32px var(--splash-accent), inset 0 0 24px var(--splash-accent);
-  animation: giSplashRingOut 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  border: 3px solid color-mix(in srgb, var(--splash-accent-2) 82%, #ffffff);
+  box-shadow: 0 0 34px var(--splash-accent), inset 0 0 26px var(--splash-accent);
+  animation: giSplashRingOut 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   pointer-events: none;
 }
 
 .gi-splash-ring-2 {
   border-width: 2px;
-  animation-delay: 0.24s;
+  animation-delay: 0.38s;
+}
+
+.gi-splash-ring-3 {
+  border-width: 1.5px;
+  border-style: dashed;
+  animation-delay: 0.82s;
 }
 
 .gi-splash-emblem {
@@ -2173,51 +2595,103 @@
   justify-items: center;
   gap: 8px;
   text-align: center;
-  animation: giSplashCodeSlam 0.56s cubic-bezier(0.16, 1, 0.3, 1) both;
+  isolation: isolate;
+  animation:
+    giSplashCodeSlam 0.62s cubic-bezier(0.16, 1, 0.3, 1) both,
+    giSplashEmblemHold 2.2s ease-in-out 0.62s infinite;
+}
+
+/* Soft dark radial theater contrast halo behind the emblem so bright pillars never wash out the rank text */
+.gi-splash-emblem::before {
+  content: "";
+  position: absolute;
+  inset: -44px -88px;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 56% 58% at 50% 48%,
+    rgba(6, 7, 14, 0.74) 0%,
+    rgba(6, 7, 14, 0.38) 48%,
+    transparent 76%
+  );
 }
 
 .gi-splash-sub {
   font: 800 clamp(11px, 1.5vw, 14px)/1 var(--sans, sans-serif);
   font-style: normal;
   letter-spacing: 0.38em;
-  color: rgba(255, 248, 224, 0.92);
-  text-shadow: 0 0 16px var(--splash-accent);
+  color: rgba(255, 250, 232, 0.96);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.94), 0 0 18px var(--splash-accent);
 }
 
 .gi-splash-code {
-  font: 900 clamp(58px, 14vw, 128px)/1.02 var(--serif, Georgia, serif);
+  font: 900 clamp(62px, 15vw, 138px)/1.02 var(--serif, Georgia, serif);
   letter-spacing: 0.06em;
   color: #ffffff;
-  background: linear-gradient(180deg, #ffffff 18%, var(--splash-accent-2) 66%, var(--splash-accent) 100%);
+  background: linear-gradient(180deg, #ffffff 14%, var(--splash-accent-2) 60%, var(--splash-accent) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 26px var(--splash-accent)) drop-shadow(0 8px 24px rgba(0, 0, 0, 0.7));
+  filter:
+    drop-shadow(0 3px 6px rgba(4, 5, 10, 0.92))
+    drop-shadow(0 0 30px var(--splash-accent))
+    drop-shadow(0 12px 28px rgba(0, 0, 0, 0.88));
+}
+
+.gi-rarity-splash.style-crest .gi-splash-code {
+  font-size: clamp(54px, 12vw, 108px);
+}
+
+.gi-rarity-splash.style-sovereign .gi-splash-code {
+  font-size: clamp(70px, 17vw, 154px);
+  filter:
+    drop-shadow(0 4px 8px rgba(6, 4, 2, 0.95))
+    drop-shadow(0 0 34px var(--splash-accent))
+    drop-shadow(0 0 64px var(--splash-accent-2))
+    drop-shadow(0 12px 30px rgba(0, 0, 0, 0.9));
 }
 
 .gi-rarity-splash.kind-alt .gi-splash-code {
-  font-size: clamp(46px, 11vw, 96px);
+  font-size: clamp(46px, 11vw, 98px);
   background: linear-gradient(110deg, #fff5ff 8%, #ff7be8 24%, #ffe766 44%, #5effb4 66%, #56e8ff 84%, #ffffff 96%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: giRainbowCrown 2.6s linear infinite;
-  filter: drop-shadow(0 0 28px rgba(255, 92, 218, 0.85)) drop-shadow(0 0 42px rgba(56, 228, 255, 0.65));
+  animation: giRainbowCrown 2.4s linear infinite;
+  filter:
+    drop-shadow(0 4px 8px rgba(6, 4, 14, 0.94))
+    drop-shadow(0 0 30px rgba(255, 92, 218, 0.92))
+    drop-shadow(0 0 48px rgba(56, 228, 255, 0.72));
+}
+
+.gi-rarity-splash.style-supreme .gi-splash-code {
+  font-size: clamp(52px, 12.5vw, 112px);
+  background: linear-gradient(110deg, #fffbe0 6%, #ffd83d 20%, #ff6be6 38%, #fff6a8 52%, #5effb4 68%, #52e8ff 84%, #fffbe0 96%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: giRainbowCrown 2.0s linear infinite;
+  filter:
+    drop-shadow(0 4px 10px rgba(6, 4, 12, 0.96))
+    drop-shadow(0 0 36px rgba(255, 216, 61, 0.94))
+    drop-shadow(0 0 56px rgba(255, 92, 218, 0.84))
+    drop-shadow(0 12px 30px rgba(0, 0, 0, 0.9));
 }
 
 .gi-splash-title {
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 20px;
+  padding: 7px 22px;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--splash-accent-2) 65%, rgba(255, 255, 255, 0.3));
-  background: rgba(10, 14, 14, 0.68);
-  color: #fff6dc;
-  font: 700 clamp(14px, 2.2vw, 20px)/1.2 var(--serif, Georgia, serif);
+  border: 1px solid color-mix(in srgb, var(--splash-accent-2) 72%, rgba(255, 255, 255, 0.35));
+  background: rgba(10, 14, 16, 0.74);
+  color: #fff8e2;
+  font: 700 clamp(14px, 2.2vw, 21px)/1.2 var(--serif, Georgia, serif);
   letter-spacing: 0.24em;
-  box-shadow: 0 0 26px color-mix(in srgb, var(--splash-accent) 42%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--splash-accent) 48%, transparent);
 }
 
 .gi-splash-skip {
@@ -2242,20 +2716,59 @@
 
 @keyframes giSplashPillarRise {
   0% { opacity: 0; transform: translateX(-50%) scaleY(0.18) scaleX(0.55); }
-  24% { opacity: 1; transform: translateX(-50%) scaleY(1.04) scaleX(1.06); }
-  82% { opacity: 0.95; transform: translateX(-50%) scaleY(1) scaleX(1.18); }
-  100% { opacity: 0.25; transform: translateX(-50%) scaleY(1.08) scaleX(1.45); }
+  14% { opacity: 1; transform: translateX(-50%) scaleY(1.04) scaleX(1.06); }
+  54% { opacity: 0.96; transform: translateX(-50%) scaleY(1.01) scaleX(1.16); }
+  88% { opacity: 0.98; transform: translateX(-50%) scaleY(1.02) scaleX(1.24); }
+  100% { opacity: 0.84; transform: translateX(-50%) scaleY(1.06) scaleX(1.42); }
+}
+
+@keyframes giSplashCoreBeam {
+  0% { opacity: 0; transform: translateX(-50%) scaleY(0.1) scaleX(0.4); }
+  14% { opacity: 1; transform: translateX(-50%) scaleY(1.05) scaleX(1.12); }
+  58% { opacity: 0.94; transform: translateX(-50%) scaleY(1.0) scaleX(0.98); }
+  88% { opacity: 0.98; transform: translateX(-50%) scaleY(1.02) scaleX(1.18); }
+  100% { opacity: 0.65; transform: translateX(-50%) scaleY(1.06) scaleX(1.65); }
+}
+
+@keyframes giSplashFlareSlash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scaleX(0.05) scaleY(2.2); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scaleX(1.06) scaleY(1.1); }
+  62% { opacity: 0.82; transform: translate(-50%, -50%) scaleX(1.02) scaleY(0.75); }
+  100% { opacity: 0.14; transform: translate(-50%, -50%) scaleX(1.2) scaleY(0.28); }
+}
+
+@keyframes giSplashFlareCross {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-18deg) scaleX(0.05) scaleY(1.8); }
+  20% { opacity: 0.94; transform: translate(-50%, -50%) rotate(-18deg) scaleX(1.04) scaleY(1); }
+  65% { opacity: 0.72; transform: translate(-50%, -50%) rotate(-18deg) scaleX(1.02) scaleY(0.68); }
+  100% { opacity: 0.12; transform: translate(-50%, -50%) rotate(-18deg) scaleX(1.18) scaleY(0.25); }
+}
+
+@keyframes giSealBloom {
+  0% { opacity: 0; transform: scale(0.38) rotate(-32deg); }
+  60% { opacity: 0.85; transform: scale(1.06) rotate(6deg); }
+  100% { opacity: 0.68; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes giSealRotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 @keyframes giSplashRingOut {
-  0% { opacity: 0.95; transform: scale(0.24); }
-  100% { opacity: 0; transform: scale(2.4); }
+  0% { opacity: 0.98; transform: scale(0.22); }
+  100% { opacity: 0; transform: scale(2.65); }
 }
 
 @keyframes giSplashCodeSlam {
-  0% { opacity: 0; transform: scale(1.85) translateY(14px); }
-  58% { opacity: 1; transform: scale(0.96) translateY(-2px); }
+  0% { opacity: 0; transform: scale(1.95) translateY(16px); }
+  56% { opacity: 1; transform: scale(0.96) translateY(-2px); }
   100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes giSplashEmblemHold {
+  0%, 100% { transform: scale(1) translateY(0); }
+  50% { transform: scale(1.035) translateY(-3px); }
 }
 
 .fan-card-revealed {
@@ -2606,6 +3119,121 @@ button.fan-card-note:hover {
   transform: translateY(-1px);
 }
 
+/* Special Functional Ability / Passive Aura Strip inside Opening Lore Plaque */
+.revealed-card-note:has(.reveal-ability-banner) {
+  width: min(100%, 660px);
+  padding: 11px 15px 11px;
+}
+
+.revealed-card-note:has(.reveal-ability-banner) .reveal-note-facts {
+  margin: 6px 0 8px;
+}
+
+.reveal-ability-banner {
+  margin: 0 0 8px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(240, 206, 122, 0.42);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(244, 210, 124, 0.16), transparent 62%),
+    rgba(24, 26, 18, 0.78);
+  display: grid;
+  gap: 3px;
+}
+
+.reveal-ability-banner.tone-emerald {
+  border-color: rgba(114, 224, 174, 0.44);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(88, 212, 156, 0.18), transparent 62%),
+    rgba(13, 28, 22, 0.82);
+}
+
+.reveal-ability-banner.tone-angel {
+  border-color: rgba(164, 226, 255, 0.48);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(146, 220, 255, 0.18), transparent 62%),
+    rgba(16, 26, 34, 0.82);
+}
+
+.reveal-ability-banner.tone-obsidian {
+  border-color: rgba(240, 198, 108, 0.56);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(240, 192, 92, 0.2), transparent 62%),
+    rgba(22, 20, 18, 0.86);
+}
+
+.reveal-ability-banner.tone-prismatic {
+  border-color: rgba(246, 152, 232, 0.48);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(255, 118, 224, 0.18), transparent 62%),
+    rgba(26, 18, 30, 0.84);
+}
+
+.reveal-ability-banner.tone-cosmos {
+  border-color: rgba(116, 194, 255, 0.48);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(88, 174, 255, 0.18), transparent 62%),
+    rgba(13, 24, 34, 0.84);
+}
+
+.reveal-ability-banner.tone-silver {
+  border-color: rgba(212, 224, 236, 0.42);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(212, 224, 236, 0.14), transparent 62%),
+    rgba(20, 25, 28, 0.84);
+}
+
+.rab-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.rab-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1.5px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #1f1404;
+  background: linear-gradient(115deg, #ffe79e, #e2aa42);
+}
+
+.reveal-ability-banner.tone-emerald .rab-kind {
+  color: #092116;
+  background: linear-gradient(115deg, #aef7d4, #52cc94);
+}
+
+.reveal-ability-banner.tone-angel .rab-kind {
+  color: #0b1b28;
+  background: linear-gradient(115deg, #dff6ff, #84d2ff);
+}
+
+.rab-head strong {
+  color: #fff3d2;
+  font: 700 12.5px/1.2 var(--serif);
+}
+
+.rab-mode {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: #cde3d3;
+  opacity: 0.92;
+}
+
+.reveal-ability-banner p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: #e6e2d2;
+}
+
 @keyframes giNotePlaqueIn {
   from {
     opacity: 0;
@@ -2689,10 +3317,125 @@ button.fan-card-note:hover {
   color: #190a22;
 }
 
+.sum-mythic {
+  background: linear-gradient(110deg, #fff6b8, #ffd83d 54%, #ff8024);
+  color: #2c1200;
+  box-shadow: 0 0 14px rgba(255, 216, 61, 0.42);
+}
+
 .sum-gold {
   background: rgba(255, 145, 36, 0.22);
   border: 1px solid rgba(255, 178, 56, 0.65);
   color: #ffdd82;
+}
+
+.sum-epic {
+  background: rgba(196, 108, 255, 0.2);
+  border: 1px solid rgba(206, 124, 255, 0.62);
+  color: #efd0ff;
+}
+
+/* Opening Bottom Dock: Lucky Relic Floor Bounce Strip on Jackpot Reset */
+.opening-floor-bounce {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 10px 4px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 206, 114, 0.52);
+  background: linear-gradient(110deg, rgba(42, 34, 16, 0.86), rgba(16, 28, 22, 0.9));
+  box-shadow: 0 0 16px rgba(244, 206, 106, 0.2);
+  color: #ffe8a8;
+  font-size: 12px;
+}
+
+.ofb-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ofb-label b {
+  padding: 0;
+  background: none;
+  color: #ffd866;
+  font: 800 13px/1 Georgia, serif;
+}
+
+.ofb-relics {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ofb-relic-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px 2px 2px;
+  border-radius: 6px;
+  border: 1px solid rgba(232, 198, 122, 0.42);
+  background: rgba(14, 24, 19, 0.9);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ofb-relic-chip img {
+  width: 18px;
+  height: 25px;
+  border-radius: 3px;
+  object-fit: cover;
+  display: block;
+}
+
+.ofb-relic-chip em {
+  font-style: normal;
+  font: 700 10.5px/1 Georgia, serif;
+  color: #ffde80;
+}
+
+.ofb-relic-chip.is-bouncing {
+  z-index: 4;
+  border-color: #ffea9c;
+  background: linear-gradient(135deg, rgba(72, 54, 18, 0.96), rgba(32, 34, 20, 0.96));
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 214, 82, 0.78);
+  animation: giOpeningRelicHop 0.42s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+.ofb-relic-chip.has-bounced:not(.is-bouncing) {
+  border-color: rgba(246, 214, 122, 0.65);
+}
+
+.ofb-relic-pop {
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  transform: translateX(-50%);
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  font-style: normal;
+  font: 800 11px/1.1 Georgia, serif;
+  color: #241300;
+  background: linear-gradient(115deg, #fff5be, #ffd34d);
+  box-shadow: 0 3px 10px rgba(255, 208, 66, 0.65);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: giOpeningRelicPop 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes giOpeningRelicHop {
+  0% { transform: translateY(0) scale(1) rotate(0deg); }
+  34% { transform: translateY(-13px) scale(1.22) rotate(-5deg); }
+  66% { transform: translateY(-3px) scale(1.08) rotate(3deg); }
+  100% { transform: translateY(0) scale(1.03) rotate(0deg); }
+}
+
+@keyframes giOpeningRelicPop {
+  0% { opacity: 0; transform: translate(-50%, 5px) scale(0.75); }
+  22% { opacity: 1; transform: translate(-50%, -11px) scale(1.12); }
+  75% { opacity: 1; transform: translate(-50%, -20px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -28px) scale(0.9); }
 }
 
 .dock-actions {
@@ -3026,13 +3769,17 @@ button.fan-card-note:hover {
   .hs-backglow,
   .hs-godrays,
   .hs-shockwave,
+  .hs-implosion-ring,
   .hs-rim-crack,
   .pack-charge-ring,
   .pack-mouth-fan,
   .pack-cut-orb,
   .pack-cut-tail,
+  .gi-breakthrough-banner,
   .gi-rarity-splash,
   .gi-splash-pillar,
+  .gi-splash-flare,
+  .gi-splash-seal,
   .gi-splash-rays,
   .gi-splash-ring,
   .gi-splash-emblem,

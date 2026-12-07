@@ -21,8 +21,30 @@ import CardStoryNotes from "./CardStoryNotes";
 import CardLanguagePicker from "./CardLanguagePicker";
 import CardEasterEgg from "./CardEasterEgg";
 import Dialog from "./Dialog";
+import {
+  AngelWingGlyph,
+  BluePlanetGlyph,
+  GreedRingGlyph,
+  IcosahedronGlyph,
+  PaladinCrestGlyph,
+  PassbookGlyph,
+  PocketWatchGlyph,
+  RainbowPrismGlyph,
+  SilverHoundGlyph,
+} from "./IslandGlyphs";
 import { ToraemonPocketCardPanel } from "./ToraemonPocket";
-import { STARTER_CARD_ID } from "../game-rules";
+import {
+  ANGEL_BREATH_CARD_ID,
+  BLUE_PLANET_CARD_ID,
+  LUCK_PASSBOOK_CARD_ID,
+  MOOD_CLOCK_CARD_ID,
+  PALADIN_CARD_ID,
+  RAINBOW_DIAMOND_CARD_ID,
+  RISK_DICE_CARD_ID,
+  SILVER_HOUND_CARD_ID,
+  STARTER_CARD_ID,
+  getSpecialCardEffect,
+} from "../game-rules";
 import { displayURL, thumbURL, typeName } from "../game";
 import { warmCardPreview } from "../utils/card-previews";
 import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity";
@@ -36,6 +58,19 @@ import { playCardFlip, playClick, playHoverTick, playPageTurn } from "../utils/s
 
 function warmDetail(card, variant) {
   void warmCardPreview(displayURL(card.id, variant)).catch(() => {});
+}
+
+function SpecialAbilityIcon({ cardId, size = 16 }) {
+  const id = String(cardId || "");
+  if (id === LUCK_PASSBOOK_CARD_ID) return <PassbookGlyph size={size} />;
+  if (id === PALADIN_CARD_ID) return <PaladinCrestGlyph size={size} />;
+  if (id === ANGEL_BREATH_CARD_ID) return <AngelWingGlyph size={size} />;
+  if (id === SILVER_HOUND_CARD_ID) return <SilverHoundGlyph size={size} />;
+  if (id === MOOD_CLOCK_CARD_ID) return <PocketWatchGlyph size={size} />;
+  if (id === RAINBOW_DIAMOND_CARD_ID) return <RainbowPrismGlyph size={size} />;
+  if (id === BLUE_PLANET_CARD_ID) return <BluePlanetGlyph size={size} />;
+  if (id === RISK_DICE_CARD_ID) return <IcosahedronGlyph size={size} />;
+  return <GreedRingGlyph size={size} />;
 }
 
 export function CardDetail({
@@ -76,6 +111,8 @@ export function CardDetail({
 
   const tier = getRarityTier(card);
   const finishLabel = getFinishLabel(card, variant);
+  const specialEffect = getSpecialCardEffect(card.id);
+  const ownsCard = normalCopies > 0 || altCopies > 0;
 
   function triggerSpellPreview() {
     playCardFlip(2, false);
@@ -139,6 +176,30 @@ export function CardDetail({
         </div>
 
         <p className="detail-desc">{card.description}</p>
+
+        {specialEffect && (
+          <section
+            className={`card-ability-plaque is-${specialEffect.kind} tone-${specialEffect.tone}${ownsCard ? " is-active" : ""}`}
+            aria-label={`特殊功能：${specialEffect.title}`}
+          >
+            <div className="cap-head">
+              <div className="cap-title">
+                <SpecialAbilityIcon cardId={card.id} size={16} />
+                <span className="cap-kind">{specialEffect.kindLabel}</span>
+                <strong>{specialEffect.title}</strong>
+              </div>
+              <span className="cap-status">
+                {ownsCard
+                  ? specialEffect.kind === "aura"
+                    ? "已自动生效 · 无需点击"
+                    : "已解锁"
+                  : specialEffect.modeLabel}
+              </span>
+            </div>
+            <p className="cap-desc">{specialEffect.summary}</p>
+          </section>
+        )}
+
         <CardStoryNotes
           cardId={card.id}
           progress={storyProgress}
@@ -293,9 +354,9 @@ const RANK_FILTERS = [
   { id: "all", label: "全部等级" },
   { id: "mythic", label: "SS 神话" },
   { id: "cosmos", label: "S 传说" },
-  { id: "holo", label: "A/B 史诗" },
-  { id: "satin", label: "C/D 精良" },
-  { id: "matte", label: "E–H 普通" },
+  { id: "holo", label: "A 史诗" },
+  { id: "satin", label: "B/C 精良" },
+  { id: "matte", label: "D–H 普通" },
 ];
 
 const SLOTS_PER_PAGE = 4; // 2x2 per page -> 8 generous cards per two-page open spread!
@@ -357,6 +418,7 @@ function PageGrid({
 
           const isActive = !isStaticLeaf && hoveredKey === entry.key;
           const tier = getRarityTier(entry.card);
+          const specialEffect = getSpecialCardEffect(entry.card.id);
 
           return (
             <button
@@ -403,6 +465,14 @@ function PageGrid({
               <div className="book-pocket-foot">
                 <span className="pocket-num">№ {entry.card.number}</span>
                 <span className="pocket-badges">
+                  {specialEffect && (
+                    <em
+                      className={"pb-special is-" + specialEffect.kind}
+                      title={`${specialEffect.kindLabel} · ${specialEffect.title}：${specialEffect.summary}`}
+                    >
+                      {specialEffect.badge}
+                    </em>
+                  )}
                   {String(entry.card.id) === STARTER_CARD_ID && pocket?.unlocked && pocket.charges > 0 && (
                     <em className="pb-pocket-ready" title="脱拉A梦腹袋有待领取金币，点击拜访领取">
                       +{pocket.claimableCoins}
@@ -1388,6 +1458,7 @@ export function Catalog({
                 }
 
                 const isActive = hoveredKey === entry.key;
+                const specialEffect = getSpecialCardEffect(entry.card.id);
                 return (
                   <button
                     key={entry.key}
@@ -1418,7 +1489,14 @@ export function Catalog({
                       />
                     </div>
                     <div className="gallery-card-meta">
-                      <strong>{entry.card.name}</strong>
+                      <strong>
+                        {entry.card.name}
+                        {specialEffect && (
+                          <em className={"pb-special is-" + specialEffect.kind}>
+                            {specialEffect.badge}
+                          </em>
+                        )}
+                      </strong>
                       <small>
                         № {entry.card.number} · {entry.card.rank}
                         {entry.variant === "alt" ? " · 异画" : ""}

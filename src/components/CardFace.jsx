@@ -124,6 +124,9 @@ export default React.memo(function CardFace({
 
   const foilCanvasRef = useRef(null);
   const useWebGLFoil = !lite || tilt || showcase || idleWobble || liveAutoShimmer;
+  const usePhysicalLayers = !lite && (full || tier.order >= 3);
+  const useSparkleLayer = !lite && (full || tier.order >= 4);
+  const isSupremeFull = full && (tier.id === "mythic" || tier.id === "cosmos" || tier.id === "gm");
 
   const paintFoil = useCallback(
     ({ px, py, op, time }) => {
@@ -141,34 +144,25 @@ export default React.memo(function CardFace({
     [full, tier.id],
   );
 
+  const baseRestOpacity = isSupremeFull
+    ? 0.82
+    : full
+      ? 0.74
+      : tier.id === "mythic" || tier.id === "gm"
+        ? 0.66
+        : tier.id === "cosmos"
+          ? 0.58
+          : tier.id === "holo"
+            ? 0.50
+            : tier.id === "satin"
+              ? 0.36
+              : 0.22;
+
   // Initial resting foil paint for every card mounted with WebGL foil (all rarities have base sheen!)
   useEffect(() => {
     if (!useWebGLFoil) return;
-    const baseOp = full
-      ? 0.68
-      : tier.id === "mythic" || tier.id === "gm"
-        ? 0.60
-        : tier.id === "cosmos"
-          ? 0.54
-          : tier.id === "holo"
-            ? 0.44
-            : tier.id === "satin"
-              ? 0.34
-              : 0.24;
-    paintFoil({ px: 0.34, py: 0.30, op: baseOp, time: phase });
-  }, [full, paintFoil, phase, tier.id, useWebGLFoil, card?.id, variant]);
-
-  const baseRestOpacity = full
-    ? 0.68
-    : tier.id === "mythic" || tier.id === "gm"
-      ? 0.58
-      : tier.id === "cosmos"
-        ? 0.52
-        : tier.id === "holo"
-          ? 0.42
-          : tier.id === "satin"
-            ? 0.32
-            : 0.22;
+    paintFoil({ px: 0.34, py: 0.30, op: baseRestOpacity, time: phase });
+  }, [baseRestOpacity, full, paintFoil, phase, tier.id, useWebGLFoil, card?.id, variant]);
 
   const { ref, handlers } = useSpringTilt({
     enabled: tilt || idleWobble || liveAutoShimmer || showcase,
@@ -184,6 +178,7 @@ export default React.memo(function CardFace({
   const classes = [
     "gi-card-root",
     full ? "variant-full" : "variant-normal",
+    isSupremeFull ? "is-supreme-full" : "",
     "type-" + (card?.type || "slot"),
     tier.key,
     compact ? "is-compact" : "",
@@ -203,6 +198,7 @@ export default React.memo(function CardFace({
       className={classes}
       data-rarity={tier.id}
       data-variant={variant}
+      data-alt-tier={full ? tier.id : undefined}
       data-type={card?.type || "slot"}
       data-frame={frame}
       lang={language === "zh" ? "zh-Hans" : language}
@@ -289,7 +285,7 @@ export default React.memo(function CardFace({
             </div>
           )}
 
-          {/* Single GPU-accelerated WebGL Foil Shader Overlay (all cards get base polish, high rarities auto-shimmer!) */}
+          {/* Multi-Layer Collector Foil Stack: WebGL GLSL + Etched Guilloche + Parallax Stardust + Glare + Angle-Reactive Rim */}
           {useWebGLFoil && (
             <canvas
               ref={foilCanvasRef}
@@ -299,8 +295,15 @@ export default React.memo(function CardFace({
               aria-hidden="true"
             />
           )}
+          {usePhysicalLayers && <div className="gi-layer-etched" aria-hidden="true" />}
+          {useSparkleLayer && <div className="gi-layer-sparkle" aria-hidden="true" />}
+          {!lite && <div className="gi-layer-glare" aria-hidden="true" />}
           <div className="gi-auto-sheen" aria-hidden="true" />
-          <div className="gi-static-rim" aria-hidden="true" />
+          {usePhysicalLayers ? (
+            <div className="gi-layer-rim" aria-hidden="true" />
+          ) : (
+            <div className="gi-static-rim" aria-hidden="true" />
+          )}
         </article>
 
         {/* BACK FACE (for 3D flip inspection) */}

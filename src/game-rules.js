@@ -3,22 +3,184 @@
 export const DEFAULT_ALT_ART_PROBABILITY = 0.04;
 
 export const MAX_LUCK = 100;
-export const LUCK_MAX_ALT_BONUS = 0.14; // 4% base -> up to 18% full-art at 100 luck
-export const LUCK_PASSBOOK_CARD_ID = "013"; // 013 幸运存折 (+35% luck gain!)
-export const RISK_DICE_CARD_ID = "025";     // 025 风险骰子
-export const PALADIN_CARD_ID = "084";       // 084 圣骑士的首饰 (deflects 大凶!)
+export const LUCK_MAX_ALT_BONUS = 0.14; // Internal luck curve for alt-art chance
+export const LUCK_PASSBOOK_CARD_ID = "013"; // 013 幸运存折 (unlocks Luck system!)
+export const RISK_DICE_CARD_ID = "025";     // 025 风险骰子 (unlocks Dorias Risky Dice after 013!)
+export const PALADIN_CARD_ID = "084";       // 084 圣骑士的首饰 (deflects 大凶 + 5% reset floor!)
+export const MOOD_CLOCK_CARD_ID = "020";    // 020 心度计 (5% reset floor!)
+export const RAINBOW_DIAMOND_CARD_ID = "079"; // 079 彩虹钻石 (5% reset floor!)
+export const BLUE_PLANET_CARD_ID = "081";   // 081 蓝色行星 (5% reset floor!)
+export const ANGEL_BREATH_CARD_ID = "017";  // 017 大天使的气息 (10% reset floor + alt aura!)
+export const SILVER_HOUND_CARD_ID = "098";  // 098 银犬 (5% reset floor + dup luck aura!)
+
+export const ANGEL_BREATH_ALT_BONUS = 0.02;
+export const SILVER_HOUND_DUP_LUCK_BONUS = 3;
+
+export const PASSBOOK_PITY_DRAWS = 10; // Internal rule: guaranteed 013 within first 10 eligible draws
+export const RISK_DICE_PITY_DRAWS = 20; // Internal rule: guaranteed 025 within first 20 eligible draws (strictly after 013)
+
+/* Lucky Relics that raise the starting luck floor whenever the Luck Passbook resets to 0.
+ * Order matches the sequential card-bounce choreography after a jackpot reset! */
+export const LUCKY_FLOOR_RELICS = Object.freeze([
+  Object.freeze({ id: PALADIN_CARD_ID, bonus: 5, name: "圣骑士的首饰", short: "084 圣骑士的首饰", tone: "emerald" }),
+  Object.freeze({ id: MOOD_CLOCK_CARD_ID, bonus: 5, name: "心度计", short: "020 心度计", tone: "gold" }),
+  Object.freeze({ id: RAINBOW_DIAMOND_CARD_ID, bonus: 5, name: "彩虹钻石", short: "079 彩虹钻石", tone: "prismatic" }),
+  Object.freeze({ id: SILVER_HOUND_CARD_ID, bonus: 5, name: "银犬", short: "098 银犬", tone: "silver" }),
+  Object.freeze({ id: BLUE_PLANET_CARD_ID, bonus: 5, name: "蓝色行星", short: "081 蓝色行星", tone: "cosmos" }),
+  Object.freeze({ id: ANGEL_BREATH_CARD_ID, bonus: 10, name: "大天使的气息", short: "017 大天使的气息", tone: "angel" }),
+]);
+
+export function computeLuckyFloor(ownedCardIds) {
+  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set(ownedCardIds ?? []);
+  const contributors = [];
+  let total = 0;
+  for (const relic of LUCKY_FLOOR_RELICS) {
+    if (owned.has(relic.id)) {
+      contributors.push(relic);
+      total += relic.bonus;
+    }
+  }
+  return {
+    total: clampLuck(total),
+    contributors,
+  };
+}
 
 export const RISK_DICE_CHARGE = Object.freeze({
   cardId: RISK_DICE_CARD_ID,
-  intervalMs: 3 * 60 * 1000,       // 3 minutes per roll charge
-  maxCharges: 3,                   // Default cap: 3 stored rolls
-  ownedIntervalMs: 2 * 60 * 1000,  // Owning 025 accelerates recovery to 2 minutes
-  ownedMaxCharges: 5,              // Owning 025 expands capacity to 5 stored rolls
+  intervalMs: 3 * 60 * 1000,       // Legacy default reference
+  maxCharges: 3,                   // Legacy default reference
+  ownedIntervalMs: 2 * 60 * 1000,  // Unlocked with 025: 2 minutes per roll charge
+  ownedMaxCharges: 5,              // Unlocked with 025: 5 stored rolls
 });
 
 export const RARE_RANKS = Object.freeze(["SS", "S", "A"]);
 
 export const STARTER_CARD_ID = "022";
+
+/* Canonical special-ability registry shared by Opening, CardDetail, Collection & LuckDock.
+ * Uses evocative Greed Island canon phrasing rather than raw odds spreadsheets. */
+export const SPECIAL_CARD_EFFECTS = Object.freeze({
+  [LUCK_PASSBOOK_CARD_ID]: Object.freeze({
+    id: LUCK_PASSBOOK_CARD_ID,
+    kind: "aura",
+    kindLabel: "持有光环",
+    modeLabel: "开启幸运存折 · 自动生效",
+    badge: "光环",
+    shortChip: "013 幸运存折",
+    title: "幸运存折 · 积运启封",
+    summary: "把平日未用掉的小幸运存入存折，日后可将积存的运气折现提取。获得本卡后，商店将开启「幸运存折」自动记录奇运，积蓄丰厚时更容易邂逅稀世卡牌，全程无需手动操作。",
+    unlockNotice: "已开启商店「幸运存折」：平日未中珍稀时的微小好运将自动存入折中，留待日后折现。",
+    tone: "gold",
+  }),
+  [RISK_DICE_CARD_ID]: Object.freeze({
+    id: RISK_DICE_CARD_ID,
+    kind: "active",
+    kindLabel: "主动秘宝",
+    modeLabel: "解锁商店赌台",
+    badge: "玩法",
+    shortChip: "025 风险骰子",
+    title: "多利亚斯风险骰子",
+    summary: "二十面骰有十九面大吉、一面大凶。获得本卡后解锁商店「风险骰子」赌台，可凭手气为幸运存折快速积攒吉运并偶得金币；若掷出大凶，积存的好运也会随之消散。",
+    unlockNotice: "已解锁商店「风险骰子」赌台：十九面大吉可助幸运存折快速蓄运，一面大凶则伴随风险。",
+    tone: "obsidian",
+  }),
+  [PALADIN_CARD_ID]: Object.freeze({
+    id: PALADIN_CARD_ID,
+    kind: "aura",
+    kindLabel: "持有光环",
+    modeLabel: "自动生效 · 无需点击",
+    badge: "光环",
+    shortChip: "084 圣骑士的首饰",
+    floorBonus: 5,
+    title: "圣骑士的守护光环",
+    summary: "佩戴者可反弹诅咒。持有即自动生效：投掷风险骰子遭遇「大凶」时将自动反弹厄运并化险为夷；此外，幸运存折清空重置时会自动为你留存一份初始幸运（+5%）。",
+    unlockNotice: "已激活光环：自动护佑风险骰子免受大凶反噬，且存折清空重置后自动回涌 +5% 初始幸运。",
+    tone: "emerald",
+  }),
+  [MOOD_CLOCK_CARD_ID]: Object.freeze({
+    id: MOOD_CLOCK_CARD_ID,
+    kind: "aura",
+    kindLabel: "持有光环",
+    modeLabel: "自动生效 · 无需点击",
+    badge: "光环",
+    shortChip: "020 心度计",
+    floorBonus: 5,
+    title: "澄心定运光环",
+    summary: "可令心绪归回十二点平静的奇异怀表。持有即自动生效：每次幸运存折清空重置后，表盘轻颤归静，自动为你留存一份初始幸运（+5%）。",
+    unlockNotice: "已激活光环：每次幸运存折清空重置后，自动稳住心绪并回涌 +5% 初始幸运。",
+    tone: "gold",
+  }),
+  [RAINBOW_DIAMOND_CARD_ID]: Object.freeze({
+    id: RAINBOW_DIAMOND_CARD_ID,
+    kind: "aura",
+    kindLabel: "持有光环",
+    modeLabel: "自动生效 · 无需点击",
+    badge: "光环",
+    shortChip: "079 彩虹钻石",
+    floorBonus: 5,
+    title: "彩虹折射光环",
+    summary: "在多利亚斯赌场赢下的七彩头奖。持有即自动生效：每次幸运存折清空重置后，棱镜折射出的七彩微光会自动留存一份初始幸运（+5%）。",
+    unlockNotice: "已激活光环：每次幸运存折清空重置后，七彩微光自动回涌 +5% 初始幸运。",
+    tone: "prismatic",
+  }),
+  [SILVER_HOUND_CARD_ID]: Object.freeze({
+    id: SILVER_HOUND_CARD_ID,
+    kind: "aura",
+    kindLabel: "持有光环",
+    modeLabel: "自动生效 · 无需点击",
+    badge: "光环",
+    shortChip: "098 银犬",
+    floorBonus: 5,
+    title: "银光聚运光环",
+    summary: "珍稀生物银犬的馈赠。持有即自动生效：抽到重复卡牌时会悄悄多存一缕好运，且在幸运存折清空重置后洒下银光，自动留存一份初始幸运（+5%）。",
+    unlockNotice: "已激活光环：重复卡牌额外蓄运，且存折清空重置后自动洒下银光回涌 +5% 初始幸运。",
+    tone: "silver",
+  }),
+  [BLUE_PLANET_CARD_ID]: Object.freeze({
+    id: BLUE_PLANET_CARD_ID,
+    kind: "aura",
+    kindLabel: "持有光环",
+    modeLabel: "自动生效 · 无需点击",
+    badge: "光环",
+    shortChip: "081 蓝色行星",
+    floorBonus: 5,
+    title: "星蓝辉光光环",
+    summary: "来自宇宙的独一无二深蓝宝石。持有即自动生效：每次幸运存折清空重置后，星蓝辉光会自动为你留存一份初始幸运（+5%）。",
+    unlockNotice: "已激活光环：每次幸运存折清空重置后，深蓝星光自动回涌 +5% 初始幸运。",
+    tone: "cosmos",
+  }),
+  [ANGEL_BREATH_CARD_ID]: Object.freeze({
+    id: ANGEL_BREATH_CARD_ID,
+    kind: "aura",
+    kindLabel: "持有光环",
+    modeLabel: "自动生效 · 无需点击",
+    badge: "光环",
+    shortChip: "017 大天使的气息",
+    floorBonus: 10,
+    title: "大天使的圣息光环",
+    summary: "如圣息般抚平厄运的至高庇佑。持有即自动生效：每次幸运存折清空重置后，大天使会自动注回丰厚的初始幸运（+10%），并令启封时隐约更易邂逅全幅异画。",
+    unlockNotice: "已激活光环：存折清空重置后自动回涌 +10% 初始幸运，并常驻赐予全幅异画祝福。",
+    tone: "angel",
+  }),
+  [STARTER_CARD_ID]: Object.freeze({
+    id: STARTER_CARD_ID,
+    kind: "active",
+    kindLabel: "主动秘宝",
+    modeLabel: "解锁定期补给",
+    badge: "补给",
+    shortChip: "022 脱拉A梦腹袋",
+    title: "四次元腹袋金库",
+    summary: "解锁商店「脱拉A梦的腹袋」：每隔片刻腹袋便会自动积蓄金币，随时可在商店或本卡详情页一键领取。",
+    unlockNotice: "已开启「脱拉A梦的腹袋」：可定期向脱拉A梦领取腹袋金币。",
+    tone: "gold",
+  }),
+});
+
+export function getSpecialCardEffect(cardId) {
+  if (cardId === null || cardId === undefined) return null;
+  return SPECIAL_CARD_EFFECTS[String(cardId)] || null;
+}
 
 export function clampLuck(value) {
   const n = Number(value);
@@ -28,20 +190,55 @@ export function clampLuck(value) {
 
 export function getLuckTier(luck = 0) {
   const safe = clampLuck(luck);
-  if (safe >= MAX_LUCK) return { id: "max", title: "大吉降临", en: "FORTUNE PEAK" };
-  if (safe >= 60) return { id: "high", title: "鸿运将至", en: "RISING TIDE" };
-  if (safe >= 30) return { id: "mid", title: "气运渐盛", en: "GATHERING" };
-  return { id: "low", title: "微运初聚", en: "KINDLING" };
+  if (safe >= MAX_LUCK) {
+    return {
+      id: "max",
+      title: "大吉盈满",
+      en: "FORTUNE PEAK",
+      flavor: "存折已满 · 大吉征兆显现，下一次拆包必有不凡邂逅！",
+    };
+  }
+  if (safe >= 60) {
+    return {
+      id: "high",
+      title: "鸿运盈页",
+      en: "RISING TIDE",
+      flavor: "积存的幸运已相当丰厚，稀世卡片的气息近在咫尺。",
+    };
+  }
+  if (safe >= 30) {
+    return {
+      id: "mid",
+      title: "余运渐厚",
+      en: "GATHERING",
+      flavor: "存折页间泛起温润微光，启封时似有隐约异象。",
+    };
+  }
+  return {
+    id: "low",
+    title: "微运初存",
+    en: "KINDLING",
+    flavor: "平日错失的微小好运正悄然存入存折，留待日后折现。",
+  };
 }
 
-export function computeEffectiveAltChance(baseAlt = DEFAULT_ALT_ART_PROBABILITY, luck = 0) {
+export function computeEffectiveAltChance(
+  baseAlt = DEFAULT_ALT_ART_PROBABILITY,
+  luck = 0,
+  { hasAngelBreath = false } = {},
+) {
   const base = Number.isFinite(Number(baseAlt)) ? Number(baseAlt) : DEFAULT_ALT_ART_PROBABILITY;
   const ratio = clampLuck(luck) / MAX_LUCK;
-  if (ratio <= 0) return Math.max(0, Math.min(1, base));
-  return Math.min(1, Math.max(base, Math.min(0.65, base + ratio * LUCK_MAX_ALT_BONUS)));
+  const angelBonus = hasAngelBreath ? ANGEL_BREATH_ALT_BONUS : 0;
+  if (ratio <= 0 && angelBonus <= 0) return Math.max(0, Math.min(1, base));
+  return Math.min(1, Math.max(base, Math.min(0.65, base + ratio * LUCK_MAX_ALT_BONUS + angelBonus)));
 }
 
-export function computeLuckSummary(luck = 0, baseAlt = DEFAULT_ALT_ART_PROBABILITY) {
+export function computeLuckSummary(
+  luck = 0,
+  baseAlt = DEFAULT_ALT_ART_PROBABILITY,
+  { hasAngelBreath = false } = {},
+) {
   const safeLuck = clampLuck(luck);
   const ratio = safeLuck / MAX_LUCK;
   return {
@@ -53,7 +250,8 @@ export function computeLuckSummary(luck = 0, baseAlt = DEFAULT_ALT_ART_PROBABILI
     ssMultiplier: Number((1 + ratio * 4.5).toFixed(2)),
     sMultiplier: Number((1 + ratio * 3.2).toFixed(2)),
     aMultiplier: Number((1 + ratio * 1.9).toFixed(2)),
-    altChance: computeEffectiveAltChance(baseAlt, safeLuck),
+    altChance: computeEffectiveAltChance(baseAlt, safeLuck, { hasAngelBreath }),
+    angelAltBonus: hasAngelBreath ? ANGEL_BREATH_ALT_BONUS : 0,
   };
 }
 
@@ -64,8 +262,9 @@ export function computeDiceState({
   intervalMs = undefined,
   maxCharges = undefined,
 } = {}) {
-  const defaultInterval = ownsDice ? RISK_DICE_CHARGE.ownedIntervalMs : RISK_DICE_CHARGE.intervalMs;
-  const defaultMax = ownsDice ? RISK_DICE_CHARGE.ownedMaxCharges : RISK_DICE_CHARGE.maxCharges;
+  const unlocked = Boolean(ownsDice);
+  const defaultInterval = unlocked ? RISK_DICE_CHARGE.ownedIntervalMs : RISK_DICE_CHARGE.intervalMs;
+  const defaultMax = unlocked ? RISK_DICE_CHARGE.ownedMaxCharges : RISK_DICE_CHARGE.maxCharges;
   const safeInterval = Number.isFinite(Number(intervalMs)) && Number(intervalMs) > 0
     ? Number(intervalMs)
     : defaultInterval;
@@ -74,11 +273,28 @@ export function computeDiceState({
     : defaultMax;
   const current = Number(now);
 
-  // NULL / unset anchor means fresh/full dice — ready to toss immediately.
+  // Risky Dice stays locked until the player actually draws card No. 025!
+  if (!unlocked) {
+    return {
+      cardId: RISK_DICE_CARD_ID,
+      unlocked: false,
+      ownsDice: false,
+      charges: 0,
+      maxCharges: safeMax,
+      intervalMs: safeInterval,
+      isFull: false,
+      nextInMs: 0,
+      nextChargeAt: null,
+      diceAccrualAt: null,
+    };
+  }
+
+  // NULL / unset anchor once unlocked means fresh/full dice — ready to toss immediately.
   if (diceAccrualAt === null || diceAccrualAt === undefined || !Number.isFinite(Number(diceAccrualAt))) {
     return {
       cardId: RISK_DICE_CARD_ID,
-      ownsDice: Boolean(ownsDice),
+      unlocked: true,
+      ownsDice: true,
       charges: safeMax,
       maxCharges: safeMax,
       intervalMs: safeInterval,
@@ -98,7 +314,8 @@ export function computeDiceState({
 
   return {
     cardId: RISK_DICE_CARD_ID,
-    ownsDice: Boolean(ownsDice),
+    unlocked: true,
+    ownsDice: true,
     charges,
     maxCharges: safeMax,
     intervalMs: safeInterval,
@@ -117,9 +334,18 @@ export function computeDiceConsume({
   maxCharges = undefined,
 } = {}) {
   const state = computeDiceState({ diceAccrualAt, now, ownsDice, intervalMs, maxCharges });
+  if (!state.unlocked) {
+    return {
+      allowed: false,
+      locked: true,
+      nextAccrualAt: null,
+      state,
+    };
+  }
   if (state.charges <= 0) {
     return {
       allowed: false,
+      locked: false,
       nextAccrualAt: diceAccrualAt === null || diceAccrualAt === undefined ? null : Number(diceAccrualAt),
       state,
     };
@@ -134,13 +360,14 @@ export function computeDiceConsume({
   const nextState = computeDiceState({
     diceAccrualAt: nextAccrualAt,
     now: current,
-    ownsDice,
+    ownsDice: true,
     intervalMs: state.intervalMs,
     maxCharges: state.maxCharges,
   });
 
   return {
     allowed: true,
+    locked: false,
     nextAccrualAt,
     state: nextState,
   };
@@ -160,6 +387,92 @@ export const STARTER_PACK = Object.freeze({
   cardId: STARTER_CARD_ID,
 });
 
+export const MILESTONE_PASSBOOK_PACK = Object.freeze({
+  id: "milestone-passbook",
+  name: "十包里程碑礼",
+  cost: 0,
+  cardsPerPack: 1,
+  filter: "milestone-passbook",
+  cardId: LUCK_PASSBOOK_CARD_ID,
+  requiredPacks: PASSBOOK_PITY_DRAWS,
+});
+
+export const MILESTONE_DICE_PACK = Object.freeze({
+  id: "milestone-dice",
+  name: "二十包里程碑礼",
+  cost: 0,
+  cardsPerPack: 1,
+  filter: "milestone-dice",
+  cardId: RISK_DICE_CARD_ID,
+  requiredPacks: RISK_DICE_PITY_DRAWS,
+});
+
+export const MILESTONE_PACKS = Object.freeze([
+  MILESTONE_PASSBOOK_PACK,
+  MILESTONE_DICE_PACK,
+]);
+
+export function findMilestonePack(packId) {
+  const target = String(packId || "");
+  return MILESTONE_PACKS.find((p) => p.id === target) ?? null;
+}
+
+const SPECIAL_FREE_PACK_IDS = new Set([
+  STARTER_PACK.id,
+  MILESTONE_PASSBOOK_PACK.id,
+  MILESTONE_DICE_PACK.id,
+]);
+
+export function isPaidOpeningPackId(packId) {
+  return !SPECIAL_FREE_PACK_IDS.has(String(packId || ""));
+}
+
+/* Determines retroactive/milestone reward packs eligible for a player based on cumulative paid packs opened.
+ * Guarantees strict order: 013 Luck Passbook (10+ packs) always precedes 025 Risky Dice (20+ packs).
+ * Players who already own the card or already claimed the milestone pack will NOT receive duplicates. */
+export function computePendingMilestones({
+  paidPacksCount = 0,
+  ownedCardIds = new Set(),
+  claimedMilestoneIds = new Set(),
+} = {}) {
+  const count = Math.max(0, Math.floor(Number(paidPacksCount) || 0));
+  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set(ownedCardIds ?? []);
+  const claimed = claimedMilestoneIds instanceof Set ? claimedMilestoneIds : new Set(claimedMilestoneIds ?? []);
+
+  if (
+    count >= MILESTONE_PASSBOOK_PACK.requiredPacks &&
+    !owned.has(LUCK_PASSBOOK_CARD_ID) &&
+    !claimed.has(MILESTONE_PASSBOOK_PACK.id)
+  ) {
+    return [MILESTONE_PASSBOOK_PACK.id];
+  }
+
+  if (
+    count >= MILESTONE_DICE_PACK.requiredPacks &&
+    owned.has(LUCK_PASSBOOK_CARD_ID) &&
+    !owned.has(RISK_DICE_CARD_ID) &&
+    !claimed.has(MILESTONE_DICE_PACK.id)
+  ) {
+    return [MILESTONE_DICE_PACK.id];
+  }
+
+  return [];
+}
+
+export function drawMilestonePack(
+  cards,
+  milestoneId,
+  random = Math.random,
+  altArtProbability = DEFAULT_ALT_ART_PROBABILITY,
+) {
+  const pack = findMilestonePack(milestoneId);
+  if (!pack) return null;
+  const target = cards.find((card) => String(card.id) === pack.cardId) ?? null;
+  if (!target) return null;
+  const variant = normalizedRandom(random) < altArtProbability ? "alt" : "normal";
+  return [{ id: String(target.id), variant }];
+}
+
 export const TORAEMON_POCKET = Object.freeze({
   cardId: STARTER_CARD_ID,
   intervalMs: 5 * 60 * 1000,
@@ -168,7 +481,10 @@ export const TORAEMON_POCKET = Object.freeze({
 });
 
 export function packArtId(packId) {
-  return String(packId) === "starter" ? "relic" : String(packId);
+  const id = String(packId);
+  if (id === "starter") return "relic";
+  if (id === MILESTONE_PASSBOOK_PACK.id || id === MILESTONE_DICE_PACK.id) return "rare";
+  return id;
 }
 
 // The main relic pack is the one-card basic pack. Adventure and spell packs
@@ -248,20 +564,21 @@ function normalizedRandom(random) {
 
 // Scarcity-weighted gacha odds modeled on Greed Island canon card ranks.
 // Rare packs distribute explicit bucket shares (SS 7% / S 22% / A 71%).
-// Standard packs dampen by count^0.58 so high rarities stay genuinely scarce
-// without allowing single-card ranks (e.g. lone D-rank in slot pool) to spam duplicates.
+// Standard packs dampen by count^0.45 so high rarities stay genuinely scarce
+// (only A is Epic, B/C is Fine, D-H is Common) without allowing lone ranks
+// like 084 (D) in the specified slot pool to spam duplicates.
 export const STANDARD_RANK_WEIGHTS = Object.freeze({
-  SS: 4.5,
-  S: 12,
-  A: 30,
-  B: 56,
-  C: 78,
-  D: 88,
-  E: 100,
-  F: 108,
-  G: 112,
-  H: 116,
-  "—": 100,
+  SS: 3.4,
+  S: 8.8,
+  A: 17.5,
+  B: 72,
+  C: 86,
+  D: 94,
+  E: 104,
+  F: 110,
+  G: 114,
+  H: 118,
+  "—": 102,
 });
 
 export const RARE_PACK_RANK_SHARES = Object.freeze({
@@ -283,9 +600,8 @@ function luckWeightMultiplier(rank, luck = 0) {
     case "SS": return 1 + ratio * 4.5;
     case "S": return 1 + ratio * 3.2;
     case "A": return 1 + ratio * 1.9;
-    case "B": return 1 + ratio * 1.15;
-    case "C":
-    case "D": return Math.max(0.75, 1 - ratio * 0.15);
+    case "B": return Math.max(0.82, 1 - ratio * 0.18);
+    case "C": return Math.max(0.72, 1 - ratio * 0.28);
     default: return Math.max(0.42, 1 - ratio * 0.58);
   }
 }
@@ -303,7 +619,7 @@ export function cardDropWeights(pool, pack, luck = 0) {
     const n = counts[r] || 1;
     const base = isRare
       ? (RARE_PACK_RANK_SHARES[r] ?? 10) / n
-      : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.58);
+      : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.45);
     return base * luckWeightMultiplier(r, luck);
   });
 }
@@ -316,9 +632,9 @@ export function summarizePackOdds(cards, pack, luck = 0) {
   const tiers = [
     { id: "mythic", label: "SS 神话", ranks: new Set(["SS"]), prob: 0 },
     { id: "cosmos", label: "S 传说", ranks: new Set(["S"]), prob: 0 },
-    { id: "holo", label: "A/B 史诗", ranks: new Set(["A", "B"]), prob: 0 },
-    { id: "satin", label: "C/D 精良", ranks: new Set(["C", "D"]), prob: 0 },
-    { id: "matte", label: "E–H 普通", ranks: new Set(["E", "F", "G", "H", "—"]), prob: 0 },
+    { id: "holo", label: "A 史诗", ranks: new Set(["A"]), prob: 0 },
+    { id: "satin", label: "B/C 精良", ranks: new Set(["B", "C"]), prob: 0 },
+    { id: "matte", label: "D–H 普通", ranks: new Set(["D", "E", "F", "G", "H", "—"]), prob: 0 },
   ];
   pool.forEach((card, idx) => {
     const r = canonicalRankKey(card);
@@ -344,21 +660,115 @@ function pickWeighted(pool, weights, random) {
   return picked;
 }
 
+const PASSBOOK_DISCOVERY_CURVE = Object.freeze([
+  0.06, 0.08, 0.10, 0.13, 0.17, 0.22, 0.28, 0.36, 0.50,
+]);
+
+const DICE_DISCOVERY_TAIL = Object.freeze([
+  0.08, 0.09, 0.10, 0.12, 0.14, 0.17, 0.21, 0.26, 0.33, 0.42, 0.55,
+]);
+
+function passbookInternalChance(drawNumber) {
+  if (drawNumber >= PASSBOOK_PITY_DRAWS) return 1;
+  const idx = Math.max(0, Math.min(PASSBOOK_DISCOVERY_CURVE.length - 1, drawNumber - 1));
+  return PASSBOOK_DISCOVERY_CURVE[idx];
+}
+
+function diceInternalChance(drawNumber) {
+  if (drawNumber >= RISK_DICE_PITY_DRAWS) return 1;
+  const remaining = RISK_DICE_PITY_DRAWS - drawNumber;
+  if (remaining >= 12) return 0.07;
+  const idx = Math.max(0, Math.min(DICE_DISCOVERY_TAIL.length - 1, 11 - remaining));
+  return DICE_DISCOVERY_TAIL[idx];
+}
+
 export function drawPack(
   cards,
   pack,
   random = Math.random,
   altArtProbability = DEFAULT_ALT_ART_PROBABILITY,
-  { luck = 0 } = {},
+  {
+    luck = 0,
+    ownedCardIds = null,
+    priorPaidDraws = undefined,
+    priorPaidOpenings = 0,
+    hasAngelBreath = false,
+  } = {},
 ) {
   const pool = eligibleCards(cards, pack);
   if (pool.length === 0) return null;
   const safeLuck = clampLuck(luck);
-  const weights = cardDropWeights(pool, pack, safeLuck);
-  const effectiveAlt = computeEffectiveAltChance(altArtProbability, safeLuck);
+  const baseWeights = cardDropWeights(pool, pack, safeLuck);
+  const ownedSet = ownedCardIds instanceof Set
+    ? ownedCardIds
+    : ownedCardIds
+      ? new Set(ownedCardIds)
+      : null;
+  const effectiveAngelBreath = Boolean(hasAngelBreath || ownedSet?.has(ANGEL_BREATH_CARD_ID));
+  const effectiveAlt = computeEffectiveAltChance(altArtProbability, safeLuck, {
+    hasAngelBreath: effectiveAngelBreath,
+  });
+
+  // Internal hidden progression rules (NEVER exposed in summarizePackOdds):
+  //  1. 013 Luck Passbook ALWAYS drops before 025 Risky Dice (when both exist in catalog).
+  //  2. 013 Luck Passbook is guaranteed within the first 10 paid draws (with organic earlier chance).
+  //  3. 025 Risky Dice unlocks into the draw pool once 013 is owned, guaranteed within the first 20 paid draws.
+  const catalogHasPassbook = cards.some((c) => String(c.id) === LUCK_PASSBOOK_CARD_ID);
+  const passbookPoolIndex = pool.findIndex((c) => String(c.id) === LUCK_PASSBOOK_CARD_ID);
+  const dicePoolIndex = pool.findIndex((c) => String(c.id) === RISK_DICE_CARD_ID);
+  const ownedOrDrawn = ownedSet ? new Set(ownedSet) : null;
+  const priorDraws = Math.max(
+    0,
+    Math.floor(Number(priorPaidDraws !== undefined ? priorPaidDraws : priorPaidOpenings) || 0),
+  );
+
   const draws = [];
+  const pitySlotIndexes = new Set();
+
   for (let index = 0; index < pack.cardsPerPack; index += 1) {
-    const picked = pickWeighted(pool, weights, random);
+    const drawNumber = priorDraws + index + 1;
+    let picked = null;
+
+    if (ownedOrDrawn) {
+      const ownsPassbook = ownedOrDrawn.has(LUCK_PASSBOOK_CARD_ID);
+      const ownsDice = ownedOrDrawn.has(RISK_DICE_CARD_ID);
+
+      // Stage 1: Internal soft boost + 10-draw hard pity for 013 Luck Passbook
+      if (!ownsPassbook && passbookPoolIndex >= 0) {
+        const chance = passbookInternalChance(drawNumber);
+        if (chance >= 1 || normalizedRandom(random) < chance) {
+          picked = pool[passbookPoolIndex];
+          pitySlotIndexes.add(index);
+        }
+      } else if ((!catalogHasPassbook || ownsPassbook) && !ownsDice && dicePoolIndex >= 0) {
+        // Stage 2: Only after owning 013 — soft boost + 20-draw hard pity for 025 Risky Dice
+        const chance = diceInternalChance(drawNumber);
+        if (chance >= 1 || normalizedRandom(random) < chance) {
+          picked = pool[dicePoolIndex];
+          pitySlotIndexes.add(index);
+        }
+      }
+    }
+
+    if (!picked) {
+      let weights = baseWeights;
+      // Strictly gate 025 behind owning 013 when both exist in the catalog (so 013 ALWAYS comes first!)
+      if (
+        ownedOrDrawn &&
+        catalogHasPassbook &&
+        !ownedOrDrawn.has(LUCK_PASSBOOK_CARD_ID) &&
+        dicePoolIndex >= 0 &&
+        pool.length > 1
+      ) {
+        weights = baseWeights.slice();
+        weights[dicePoolIndex] = 0;
+      }
+      picked = pickWeighted(pool, weights, random);
+    }
+
+    if (ownedOrDrawn) {
+      ownedOrDrawn.add(String(picked.id));
+    }
     draws.push({ id: picked.id, variant: normalizedRandom(random) < effectiveAlt ? "alt" : "normal" });
   }
 
@@ -371,17 +781,29 @@ export function drawPack(
       return r === "SS" || r === "S" || r === "A";
     });
     if (!alreadyGreat) {
-      const rarePool = pool.filter((c) => {
-        const r = canonicalRankKey(c);
-        return r === "SS" || r === "S" || r === "A";
-      });
-      if (rarePool.length > 0) {
-        const rareWeights = cardDropWeights(rarePool, { ...pack, filter: "rare" }, safeLuck);
-        const boosted = pickWeighted(rarePool, rareWeights, random);
-        draws[draws.length - 1] = {
-          id: boosted.id,
-          variant: normalizedRandom(random) < Math.max(0.25, effectiveAlt) ? "alt" : "normal",
-        };
+      // Never overwrite a guaranteed progression pity card (e.g. 025 at draw 20): promote it to alt if needed!
+      let replaceIdx = -1;
+      for (let i = draws.length - 1; i >= 0; i -= 1) {
+        if (!pitySlotIndexes.has(i)) {
+          replaceIdx = i;
+          break;
+        }
+      }
+      if (replaceIdx >= 0) {
+        const rarePool = pool.filter((c) => {
+          const r = canonicalRankKey(c);
+          return r === "SS" || r === "S" || r === "A";
+        });
+        if (rarePool.length > 0) {
+          const rareWeights = cardDropWeights(rarePool, { ...pack, filter: "rare" }, safeLuck);
+          const boosted = pickWeighted(rarePool, rareWeights, random);
+          draws[replaceIdx] = {
+            id: boosted.id,
+            variant: normalizedRandom(random) < Math.max(0.25, effectiveAlt) ? "alt" : "normal",
+          };
+        } else {
+          draws[replaceIdx] = { ...draws[replaceIdx], variant: "alt" };
+        }
       } else {
         draws[draws.length - 1] = { ...draws[draws.length - 1], variant: "alt" };
       }
@@ -411,13 +833,43 @@ export function computeNextLuck({
   catalogById = new Map(),
   ownedCardIdsBefore = new Set(),
   hasPassbook = false,
+  hasSilverHound = false,
 } = {}) {
   const before = clampLuck(currentLuck);
   const owned = ownedCardIdsBefore instanceof Set ? ownedCardIdsBefore : new Set(ownedCardIdsBefore ?? []);
+  const ownedAfter = new Set(owned);
+  for (const draw of draws) {
+    if (draw?.id !== undefined) ownedAfter.add(String(draw.id));
+  }
+
+  const hadPassbookBefore = Boolean(hasPassbook || owned.has(LUCK_PASSBOOK_CARD_ID));
+  const unlockedPassbookNow = !hadPassbookBefore && ownedAfter.has(LUCK_PASSBOOK_CARD_ID);
+  const luckUnlocked = hadPassbookBefore || unlockedPassbookNow;
+
+  // Luck stays dormant until card No. 013 Luck Passbook is acquired!
+  if (!luckUnlocked) {
+    return {
+      luckBefore: 0,
+      nextLuck: 0,
+      luckDelta: 0,
+      luckUnlocked: false,
+      luckReset: false,
+      hitJackpot: false,
+      consumedMaxLuck: false,
+      passbookBonus: false,
+      silverHoundBonus: false,
+      floorTotal: 0,
+      floorContributors: [],
+    };
+  }
+
   const consumedMaxLuck = before >= MAX_LUCK;
+  const effectiveSilverHound = Boolean(hasSilverHound || ownedAfter.has(SILVER_HOUND_CARD_ID));
+  const floor = computeLuckyFloor(ownedAfter);
 
   let hitJackpot = false;
   let gained = 0;
+  let silverHoundTriggered = false;
   for (const draw of draws) {
     const card = catalogById instanceof Map ? catalogById.get(String(draw.id)) : null;
     const rank = canonicalRankKey(card);
@@ -425,31 +877,47 @@ export function computeNextLuck({
       hitJackpot = true;
     }
     const baseGain = LUCK_GAIN_BY_RANK[rank] ?? 12;
-    const dupBonus = owned.has(String(draw.id)) ? 4 : 0;
+    const isDup = owned.has(String(draw.id));
+    const dupBonus = isDup ? (4 + (effectiveSilverHound ? SILVER_HOUND_DUP_LUCK_BONUS : 0)) : 0;
+    if (isDup && effectiveSilverHound) silverHoundTriggered = true;
     gained += baseGain + dupBonus;
   }
 
   if (consumedMaxLuck || hitJackpot) {
     return {
       luckBefore: before,
-      nextLuck: 0,
-      luckDelta: -before,
+      nextLuck: floor.total,
+      luckDelta: floor.total - before,
+      luckUnlocked: true,
+      luckReset: true,
       hitJackpot,
       consumedMaxLuck,
       passbookBonus: false,
+      silverHoundBonus: false,
+      floorTotal: floor.total,
+      floorContributors: floor.contributors,
     };
   }
 
-  const multiplier = hasPassbook ? 1.35 : 1;
+  // On the exact pack that unlocks 013 Luck Passbook, kick off at max(floor, first gain) so any already-owned lucky relics bounce to life!
+  const multiplier = 1.35;
   const finalGain = Math.max(4, Math.round(gained * multiplier));
-  const nextLuck = clampLuck(before + finalGain);
+  const rawNext = clampLuck(before + finalGain);
+  const floorBoostedOnUnlock = unlockedPassbookNow && floor.total > 0 && floor.total >= rawNext;
+  const nextLuck = unlockedPassbookNow ? Math.max(rawNext, floor.total) : rawNext;
+
   return {
     luckBefore: before,
     nextLuck,
     luckDelta: nextLuck - before,
+    luckUnlocked: true,
+    luckReset: floorBoostedOnUnlock,
     hitJackpot: false,
     consumedMaxLuck: false,
-    passbookBonus: Boolean(hasPassbook),
+    passbookBonus: true,
+    silverHoundBonus: silverHoundTriggered,
+    floorTotal: floorBoostedOnUnlock ? floor.total : 0,
+    floorContributors: floorBoostedOnUnlock ? floor.contributors : [],
   };
 }
 

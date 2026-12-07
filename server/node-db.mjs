@@ -216,6 +216,56 @@ export class NodeDatabase {
     );
   }
 
+  async getMilestoneProgress(userId) {
+    const paidRow = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM pack_openings WHERE user_id = ? AND pack_id NOT IN ('starter', 'milestone-passbook', 'milestone-dice')")
+      .get(userId);
+    const claimedRows = this.db
+      .prepare("SELECT DISTINCT pack_id FROM pack_openings WHERE user_id = ? AND pack_id IN ('milestone-passbook', 'milestone-dice')")
+      .all(userId);
+    const keyCards = this.db
+      .prepare("SELECT DISTINCT card_id FROM card_collection WHERE user_id = ? AND card_id IN ('013', '025') AND copies > 0")
+      .all(userId);
+    const ownedKeyCards = new Set(keyCards.map((r) => String(r.card_id)));
+    return {
+      paidPacksCount: Number(paidRow?.cnt ?? 0),
+      claimedMilestones: new Set(claimedRows.map((r) => String(r.pack_id))),
+      ownsPassbook: ownedKeyCards.has('013'),
+      ownsDice: ownedKeyCards.has('025'),
+    };
+  }
+
+  async openMilestonePack({ id, userId, packId, card, idempotencyKey, now }) {
+    return transaction(this.db, () => {
+      const existingPack = this.db
+        .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
+        .get(userId, packId);
+      if (existingPack) return { status: 'replay', opening: existingPack };
+
+      const existingKey = this.db
+        .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?')
+        .get(userId, idempotencyKey);
+      if (existingKey) {
+        return existingKey.pack_id === packId
+          ? { status: 'replay', opening: existingKey }
+          : { status: 'conflict', opening: existingKey };
+      }
+
+      this.db.prepare(`
+        INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, created_at)
+        VALUES (?, ?, ?, 0, ?, ?, 0, ?)
+      `).run(id, userId, packId, JSON.stringify([card]), idempotencyKey, now);
+
+      this.db.prepare(`
+        INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
+        VALUES (?, ?, ?, 1, ?, ?)
+        ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
+      `).run(userId, String(card.id), card.variant, now, now);
+
+      return { status: 'created', opening: this.db.prepare('SELECT * FROM pack_openings WHERE id = ?').get(id) };
+    });
+  }
+
   async consumeRiskDice({ userId, ownsDice = false, now, diceConfig = {}, rollFn }) {
     return transaction(this.db, () => {
       const user = asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
@@ -227,7 +277,7 @@ export class NodeDatabase {
         ...diceConfig,
       });
       if (!consume.allowed) {
-        return { status: 'cooldown', user, dice: consume.state };
+        return { status: consume.locked ? 'locked' : 'cooldown', user, dice: consume.state };
       }
       const roll = rollFn(user.luck ?? 0);
       const safeLuck = Math.max(0, Math.min(100, Math.round(Number(roll.nextLuck) || 0)));

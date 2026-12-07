@@ -496,7 +496,7 @@ test("server quickValidate requires a JSON health payload", async () => {
   }
 });
 
-test("local game API enforces Risky Dice charge cap and time-based cooldown recovery", async () => {
+test("local game API gates Risky Dice behind 025 and enforces 5-charge cooldown recovery", async () => {
   let clock = 2_000_000;
   const api = createLocalGameApi({
     store: createMemorySnapshotStore(),
@@ -509,13 +509,28 @@ test("local game API enforces Risky Dice charge cap and time-based cooldown reco
   });
 
   const guest = await api("auth/guest", { method: "POST" });
-  assert.equal(guest.dice.charges, 3);
-  assert.equal(guest.dice.maxCharges, 3);
+  assert.equal(guest.dice.unlocked, false);
+  assert.equal(guest.dice.charges, 0);
 
-  for (let i = 0; i < 3; i += 1) {
+  await assert.rejects(
+    () => api("luck/event", { method: "POST", body: { event: "risk_dice" } }),
+    (err) => err.code === "DICE_LOCKED" && err.status === 409,
+  );
+
+  // Open starter + relic pack -> draws 025 and unlocks Risky Dice with 5/5 charges!
+  await api("starter/open", { method: "POST" });
+  const opened = await api("packs/relic/open", { method: "POST" });
+  assert.equal(opened.cards[0].id, "025");
+
+  const unlocked = await api("auth/me");
+  assert.equal(unlocked.dice.unlocked, true);
+  assert.equal(unlocked.dice.charges, 5);
+  assert.equal(unlocked.dice.maxCharges, 5);
+
+  for (let i = 0; i < 5; i += 1) {
     const res = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
     assert.equal(res.isLucky, true);
-    assert.equal(res.dice.charges, 2 - i);
+    assert.equal(res.dice.charges, 4 - i);
   }
 
   await assert.rejects(
@@ -523,11 +538,58 @@ test("local game API enforces Risky Dice charge cap and time-based cooldown reco
     (err) => err.code === "DICE_COOLDOWN" && err.status === 409 && err.details?.dice?.charges === 0,
   );
 
-  clock += 3 * 60_000;
+  clock += 2 * 60_000;
   const afterWait = await api("auth/me");
   assert.equal(afterWait.dice.charges, 1);
 
   const again = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
   assert.equal(again.isLucky, true);
   assert.equal(again.dice.charges, 0);
+});
+
+test("local game API grants sequential 10/20-pack milestone packs and never duplicates owned rewards", async () => {
+  let clock = 4_000_000;
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore(),
+    now: () => clock,
+    random: () => 0.5,
+    packCosts: { spell: 1 },
+    cards: [
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A", limit: 22 },
+      { id: "013", number: "013", name: "幸运存折", type: "slot", rank: "A", limit: 20 },
+      { id: "025", number: "025", name: "风险骰子", type: "slot", rank: "B", limit: 30 },
+      { id: "1001", number: "1001", name: "偷窥", type: "spell", rank: "G", limit: 200 },
+    ],
+  });
+
+  await api("auth/guest", { method: "POST" });
+  await api("starter/open", { method: "POST" });
+
+  for (let i = 0; i < 9; i += 1) {
+    await api("packs/spell/open", { method: "POST" });
+  }
+  assert.deepEqual((await api("auth/me")).pendingMilestones, []);
+
+  // 10th paid pack -> queues milestone-passbook
+  await api("packs/spell/open", { method: "POST" });
+  const at10 = await api("auth/me");
+  assert.equal(at10.paidPacksCount, 10);
+  assert.deepEqual(at10.pendingMilestones, ["milestone-passbook"]);
+
+  const ms1 = await api("milestones/milestone-passbook/open", { method: "POST" });
+  assert.equal(ms1.cards[0].id, "013");
+  assert.deepEqual(ms1.pendingMilestones, []);
+
+  // 10 more paid packs (total 20) -> queues milestone-dice
+  for (let i = 0; i < 10; i += 1) {
+    await api("packs/spell/open", { method: "POST" });
+  }
+  const at20 = await api("auth/me");
+  assert.equal(at20.paidPacksCount, 20);
+  assert.deepEqual(at20.pendingMilestones, ["milestone-dice"]);
+
+  const ms2 = await api("milestones/milestone-dice/open", { method: "POST" });
+  assert.equal(ms2.cards[0].id, "025");
+  assert.equal(ms2.dice.unlocked, true);
+  assert.deepEqual(ms2.pendingMilestones, []);
 });

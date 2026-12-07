@@ -41,7 +41,11 @@ import {
   ToraemonPocketBar,
   ToraemonWalletDialog,
 } from "./components/ToraemonPocket";
-import { RISK_DICE_CARD_ID, STARTER_CARD_ID } from "./game-rules";
+import {
+  MILESTONE_PACKS,
+  RISK_DICE_CARD_ID,
+  STARTER_CARD_ID,
+} from "./game-rules";
 import { getStorageScope, subscribeConfig } from "./storage/config";
 import { noteRarePullForBackup, readBackupMeta } from "./storage/save-archive";
 import AdminDashboard from "./components/AdminDashboard";
@@ -141,6 +145,7 @@ function Game() {
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
+  const [recentFloorEvent, setRecentFloorEvent] = useState(null);
   const [diceStageOpen, setDiceStageOpen] = useState(false);
   const [heldWelcomeCoins, setHeldWelcomeCoins] = useState(0);
   const [preloadState, setPreloadState] = useState(null);
@@ -160,6 +165,8 @@ function Game() {
   const claimLock = useRef(false);
   const starterLock = useRef(false);
   const starterTriggeredRef = useRef({});
+  const milestoneLock = useRef(false);
+  const milestoneTriggeredRef = useRef({});
   const syncSeq = useRef(0);
   const lastIdentity = useRef(null);
   const openingPreloadRef = useRef({ seq: 0, key: null, controller: null });
@@ -233,7 +240,7 @@ function Game() {
   const nextPocket = session?.pocket?.nextChargeAt
     ? stamp(session.pocket.nextChargeAt)
     : null;
-  const nextDice = session?.dice?.nextChargeAt
+  const nextDice = session?.dice?.ownsDice && session?.dice?.nextChargeAt
     ? stamp(session.dice.nextChargeAt)
     : null;
   const next = Number.isFinite(nextPocket) && Number.isFinite(nextDice)
@@ -246,12 +253,12 @@ function Game() {
     if (init !== "ready" || !session) return;
     let cancelled = false;
     async function sync() {
-      if (buyLock.current || claimLock.current || starterLock.current || document.hidden) return;
+      if (buyLock.current || claimLock.current || starterLock.current || milestoneLock.current || document.hidden) return;
       const id = lastIdentity.current;
       const ver = syncSeq.current;
       try {
         const s = await api("auth/me");
-        if (cancelled || buyLock.current || claimLock.current || starterLock.current || ver !== syncSeq.current) return;
+        if (cancelled || buyLock.current || claimLock.current || starterLock.current || milestoneLock.current || ver !== syncSeq.current) return;
         if (!s.user || s.user.id !== id) await refresh();
         else acceptSession(s);
       } catch {
@@ -463,6 +470,13 @@ function Game() {
         setOpening(result);
         startOpeningPreload(result);
       }
+      if (result?.luckReset && Array.isArray(result.floorContributors) && result.floorContributors.length > 0) {
+        setRecentFloorEvent({
+          id: result.openingId,
+          total: Number(result.floorTotal ?? result.luck ?? 0),
+          contributors: result.floorContributors,
+        });
+      }
       setSession((s) => ({
         ...s,
         coins: result.coins,
@@ -529,6 +543,56 @@ function Game() {
     }
   }, [refresh, recordConfirmedOpening, session?.user?.id, startOpeningPreload]);
 
+  const openMilestone = useCallback(async (milestoneId) => {
+    if (milestoneLock.current || !session?.user?.id || !milestoneId) return;
+    milestoneLock.current = true;
+    setBusy(milestoneId);
+    setError("");
+    const storage = "gi:milestone:" + getStorageScope() + ":" + session.user.id + ":" + milestoneId;
+    const key = safeSessionStorage((s) => s.getItem(storage)) || requestKey();
+    safeSessionStorage((s) => s.setItem(storage, key));
+    try {
+      const result = await api("milestones/" + milestoneId + "/open", {
+        method: "POST",
+        headers: { "Idempotency-Key": key },
+        body: { expectedUserId: session.user.id },
+      });
+      safeSessionStorage((s) => s.removeItem(storage));
+      recordConfirmedOpening(result);
+      if (parsePage() === "shop") {
+        setOpening(result);
+        startOpeningPreload(result);
+      }
+      setSession((s) =>
+        s
+          ? {
+              ...s,
+              coins: result.coins ?? s.coins,
+              luck: result.luck ?? s.luck ?? 0,
+              dice: result.dice ?? s.dice,
+              paidPacksCount: result.paidPacksCount ?? s.paidPacksCount ?? 0,
+              pendingMilestones: result.pendingMilestones ?? [],
+            }
+          : s,
+      );
+      await refresh();
+    } catch (e) {
+      if (e.code === "SESSION_CHANGED" || e.status === 401) {
+        await refresh().catch(() => {});
+      }
+      if (e.status && e.status < 500) {
+        safeSessionStorage((s) => s.removeItem(storage));
+      }
+      // Do not surface noisy error banners if the milestone was already claimed concurrently
+      if (e.code !== "MILESTONE_NOT_ELIGIBLE") {
+        setError(e.message);
+      }
+    } finally {
+      milestoneLock.current = false;
+      setBusy(null);
+    }
+  }, [refresh, recordConfirmedOpening, session?.user?.id, startOpeningPreload]);
+
   const claimPocket = useCallback(async () => {
     if (claimLock.current || !session?.user?.id) return null;
     claimLock.current = true;
@@ -560,12 +624,14 @@ function Game() {
     }
   }, [session?.user?.id]);
 
+  const ownsRiskDice = ownedCardIds.has(RISK_DICE_CARD_ID);
   const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
   const openDiceStage = useCallback(() => {
+    if (!ownsRiskDice) return;
     setDetail(null);
     setModal(null);
     setDiceStageOpen(true);
-  }, []);
+  }, [ownsRiskDice]);
   const handleLuckUpdated = useCallback(({ luck, coins, dice, serverTime }) => {
     if (serverTime) offset.current = stamp(serverTime) - Date.now();
     setNow(Date.now() + offset.current);
@@ -579,6 +645,18 @@ function Game() {
           }
         : s,
     );
+  }, []);
+  const visitCardById = useCallback(
+    (cardId) => {
+      const card = byId.get(String(cardId));
+      if (!card) return;
+      const preferAlt = owned.has(card.id + "-alt") && !owned.has(card.id + "-normal");
+      showDetail(card, preferAlt ? "alt" : "normal");
+    },
+    [byId, owned, showDetail],
+  );
+  const consumeFloorEvent = useCallback((eventId) => {
+    setRecentFloorEvent((cur) => (cur?.id === eventId ? null : cur));
   }, []);
   const visitToraemon = useCallback(
     (preferredVariant) => {
@@ -631,7 +709,7 @@ function Game() {
   useEffect(() => {
     if (init !== "ready" || !session?.user?.id || opening || page !== "shop" || packs.length === 0) return;
     const scope = getStorageScope();
-    const recoverableIds = ["starter", ...packs.map((p) => p.id)];
+    const recoverableIds = ["starter", ...MILESTONE_PACKS.map((m) => m.id), ...packs.map((p) => p.id)];
     for (const packId of recoverableIds) {
       const storage = pendingOpeningStorageKey(scope, session.user.id, packId);
       const raw = safeSessionStorage((s) => s.getItem(storage));
@@ -672,6 +750,19 @@ function Game() {
     starterTriggeredRef.current[session.user.id] = true;
     openStarter();
   }, [init, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
+
+  // Retroactive & cumulative 10/20-pack milestone reward packs:
+  // Any logged-in / active player with >= 10 paid packs (without 013) or >= 20 paid packs (with 013, without 025)
+  // automatically receives a ceremonial gift pack on the shop screen, just like the starter pack!
+  const nextPendingMilestone = session?.pendingMilestones?.[0] ?? null;
+  useEffect(() => {
+    if (init !== "ready" || !session?.user?.id || opening || page !== "shop") return;
+    if (!session.starterClaimed || !nextPendingMilestone) return;
+    const triggerKey = `${session.user.id}:${nextPendingMilestone}`;
+    if (milestoneTriggeredRef.current[triggerKey]) return;
+    milestoneTriggeredRef.current[triggerKey] = true;
+    openMilestone(nextPendingMilestone);
+  }, [init, nextPendingMilestone, openMilestone, opening, page, session?.starterClaimed, session?.user?.id]);
 
   const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldWelcomeCoins);
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
@@ -934,6 +1025,9 @@ function Game() {
                 luck={session?.luck ?? 0}
                 dice={liveDice}
                 ownedCardIds={ownedCardIds}
+                recentFloorEvent={!opening ? recentFloorEvent : null}
+                onFloorEventConsumed={consumeFloorEvent}
+                onVisitCard={visitCardById}
                 onOpenDice={openDiceStage}
               />
               <ToraemonPocketBar
@@ -1097,8 +1191,8 @@ function Game() {
           />
         )}
 
-        {/* Full-Screen Dorias Risky Dice Casino Theater */}
-        {diceStageOpen && !opening && (
+        {/* Full-Screen Dorias Risky Dice Casino Theater (unlocked only after pulling No. 025) */}
+        {diceStageOpen && !opening && ownsRiskDice && (
           <RiskDiceStage
             luck={session?.luck ?? 0}
             coins={displayedCoins}
@@ -1122,7 +1216,7 @@ function Game() {
               luck={session?.luck ?? 0}
               dice={liveDice}
               onLuckUpdated={handleLuckUpdated}
-              onOpenDice={openDiceStage}
+              onOpenDice={ownsRiskDice ? openDiceStage : null}
               pocket={livePocket}
               claimingPocket={claimingPocket}
               onClaimPocket={claimPocket}
@@ -1153,7 +1247,7 @@ function Game() {
             luck={session?.luck ?? 0}
             dice={liveDice}
             onLuckUpdated={handleLuckUpdated}
-            onOpenDice={openDiceStage}
+            onOpenDice={ownsRiskDice ? openDiceStage : null}
             onClose={close}
           />
         ) : !opening && modal?.type === "wallet" && session ? (

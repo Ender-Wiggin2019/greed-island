@@ -80,10 +80,73 @@
   inset: 0;
   pointer-events: none;
   border-radius: inherit;
+  overflow: hidden;
   background: radial-gradient(
     circle at 50% 24%,
     rgba(255, 238, 184, 0.14),
     transparent 60%
+  );
+}
+
+.detail-holo .detail-spotlight::after,
+.detail-cosmos .detail-spotlight::after,
+.detail-mythic .detail-spotlight::after,
+.detail-alt .detail-spotlight::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 190%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle, #000 12%, rgba(0, 0, 0, 0.45) 42%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 12%, rgba(0, 0, 0, 0.45) 42%, transparent 68%);
+  opacity: 0.42;
+}
+
+.detail-holo .detail-spotlight::after {
+  background: repeating-conic-gradient(
+    from 0deg,
+    transparent 0deg 10deg,
+    rgba(206, 120, 255, 0.42) 14deg 18deg,
+    transparent 22deg 36deg
+  );
+}
+
+.detail-cosmos .detail-spotlight::after {
+  opacity: 0.56;
+  background: repeating-conic-gradient(
+    from 0deg,
+    transparent 0deg 8deg,
+    rgba(255, 138, 24, 0.54) 12deg 16deg,
+    rgba(255, 224, 118, 0.46) 17deg 20deg,
+    transparent 24deg 34deg
+  );
+}
+
+.detail-mythic .detail-spotlight::after {
+  opacity: 0.66;
+  background: repeating-conic-gradient(
+    from 0deg,
+    transparent 0deg 6deg,
+    rgba(255, 214, 52, 0.62) 10deg 14deg,
+    rgba(255, 116, 28, 0.44) 16deg 18deg,
+    transparent 22deg 30deg
+  );
+}
+
+.detail-alt .detail-spotlight::after {
+  opacity: 0.72;
+  background: repeating-conic-gradient(
+    from 0deg,
+    transparent 0deg 6deg,
+    rgba(255, 86, 216, 0.56) 9deg 12deg,
+    transparent 15deg 20deg,
+    rgba(255, 224, 98, 0.62) 23deg 26deg,
+    transparent 29deg 34deg,
+    rgba(64, 234, 255, 0.58) 37deg 40deg,
+    transparent 43deg 48deg
   );
 }
 
@@ -322,6 +385,132 @@
 
 .detail-owned-note {
   margin-top: 12px;
+}
+
+/* Explicit Special Card Ability / Passive Aura Plaque in CardDetail */
+.card-ability-plaque {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  border: 1px solid rgba(236, 198, 114, 0.44);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(244, 208, 116, 0.16), transparent 62%),
+    linear-gradient(155deg, rgba(24, 28, 20, 0.92), rgba(12, 18, 15, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 206, 0.14),
+    0 8px 20px rgba(0, 0, 0, 0.34);
+  display: grid;
+  gap: 6px;
+}
+
+.card-ability-plaque.tone-emerald {
+  border-color: rgba(114, 224, 174, 0.46);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(88, 214, 158, 0.17), transparent 62%),
+    linear-gradient(155deg, rgba(14, 30, 24, 0.92), rgba(9, 18, 15, 0.96));
+}
+
+.card-ability-plaque.tone-angel {
+  border-color: rgba(154, 224, 255, 0.48);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(138, 216, 255, 0.18), transparent 62%),
+    linear-gradient(155deg, rgba(16, 28, 36, 0.92), rgba(10, 17, 22, 0.96));
+}
+
+.card-ability-plaque.tone-silver {
+  border-color: rgba(212, 224, 236, 0.42);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(212, 226, 240, 0.14), transparent 62%),
+    linear-gradient(155deg, rgba(22, 28, 32, 0.92), rgba(12, 16, 18, 0.96));
+}
+
+.card-ability-plaque.tone-prismatic {
+  border-color: rgba(246, 154, 232, 0.46);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(255, 118, 224, 0.16), transparent 62%),
+    linear-gradient(155deg, rgba(28, 18, 34, 0.92), rgba(14, 14, 22, 0.96));
+}
+
+.card-ability-plaque.tone-cosmos {
+  border-color: rgba(116, 194, 255, 0.46);
+  background:
+    radial-gradient(110% 130% at 0% 0%, rgba(88, 174, 255, 0.17), transparent 62%),
+    linear-gradient(155deg, rgba(14, 26, 38, 0.92), rgba(10, 16, 24, 0.96));
+}
+
+.cap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.cap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffe8a6;
+}
+
+.card-ability-plaque.tone-emerald .cap-title {
+  color: #a6f5cf;
+}
+
+.card-ability-plaque.tone-angel .cap-title {
+  color: #cfefff;
+}
+
+.cap-kind {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #201504;
+  background: linear-gradient(115deg, #ffe7a2, #dda43d);
+}
+
+.card-ability-plaque.tone-emerald .cap-kind {
+  color: #082015;
+  background: linear-gradient(115deg, #aef7d6, #52cc94);
+}
+
+.card-ability-plaque.tone-angel .cap-kind {
+  color: #0a1b28;
+  background: linear-gradient(115deg, #ddf6ff, #7eccff);
+}
+
+.card-ability-plaque.tone-silver .cap-kind {
+  color: #161d24;
+  background: linear-gradient(115deg, #eef4fa, #b4c2d0);
+}
+
+.cap-title strong {
+  font: 700 14px/1.2 var(--serif);
+  color: #fff6dc;
+}
+
+.cap-status {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid rgba(132, 232, 184, 0.36);
+  background: rgba(20, 56, 40, 0.56);
+  color: #aef7d4;
+}
+
+.card-ability-plaque:not(.is-active) .cap-status {
+  border-color: rgba(214, 198, 152, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cfc6ae;
+}
+
+.cap-desc {
+  margin: 0;
+  font-size: 12.8px;
+  line-height: 1.55;
+  color: #e4e1d4;
 }
 
 .card-language-picker {
@@ -1425,6 +1614,32 @@
 .pb-alt {
   background: linear-gradient(110deg, #fff1be, #ffb4ef, #9bf4ff);
   color: #211022;
+}
+
+.pb-special {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+
+.pb-special.is-aura {
+  background: rgba(114, 224, 174, 0.18);
+  border: 1px solid rgba(114, 224, 174, 0.48);
+  color: #a8f7d3;
+}
+
+.pb-special.is-active {
+  background: rgba(242, 202, 108, 0.2);
+  border: 1px solid rgba(242, 202, 108, 0.54);
+  color: #ffe49c;
+}
+
+.gallery-card-meta strong .pb-special {
+  margin-left: 6px;
 }
 
 .pb-both {

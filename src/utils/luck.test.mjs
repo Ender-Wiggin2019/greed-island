@@ -2,15 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import cards from "../../data/cards.json" with { type: "json" };
 import {
+  ANGEL_BREATH_CARD_ID,
+  BLUE_PLANET_CARD_ID,
+  LUCK_PASSBOOK_CARD_ID,
   MAX_LUCK,
+  MOOD_CLOCK_CARD_ID,
   PACK_CONFIG,
+  PALADIN_CARD_ID,
+  PASSBOOK_PITY_DRAWS,
+  RAINBOW_DIAMOND_CARD_ID,
+  RISK_DICE_CARD_ID,
   RISK_DICE_CHARGE,
+  RISK_DICE_PITY_DRAWS,
+  SILVER_HOUND_CARD_ID,
   applyRiskDiceRoll,
   computeDiceConsume,
   computeDiceState,
   computeEffectiveAltChance,
+  computeLuckyFloor,
   computeNextLuck,
   drawPack,
+  getSpecialCardEffect,
   summarizePackOdds,
 } from "../game-rules.js";
 
@@ -40,39 +52,55 @@ test("max luck (100/100) guarantees at least one A/S/SS card or Full-Art pull", 
   assert.equal(isGreat, true);
 });
 
-test("computeNextLuck accumulates faster on low ranks, duplicates, and 013 passbook, and resets on S/SS/alt", () => {
+test("luck stays dormant before owning 013 Luck Passbook, then accumulates and resets to lucky relic floor", () => {
   const byId = new Map(cards.map((c) => [c.id, c]));
   const lowCard = cards.find((c) => ["E", "F", "G", "H"].includes(c.rank));
-  const ssCard = cards.find((c) => c.type === "slot" && c.rank === "SS");
+  const ssCard = cards.find((c) => c.type === "slot" && c.rank === "SS" && c.id !== ANGEL_BREATH_CARD_ID && c.id !== BLUE_PLANET_CARD_ID);
 
+  // Before acquiring 013 Luck Passbook, luck remains 0 and dormant
+  const dormant = computeNextLuck({
+    currentLuck: 0,
+    draws: [{ id: lowCard.id, variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set(["022"]),
+    hasPassbook: false,
+  });
+  assert.equal(dormant.luckUnlocked, false);
+  assert.equal(dormant.nextLuck, 0);
+
+  // Once 013 Luck Passbook is owned, low ranks and duplicates accumulate smoothly
   const r1 = computeNextLuck({
     currentLuck: 0,
     draws: [{ id: lowCard.id, variant: "normal" }],
     catalogById: byId,
-    ownedCardIdsBefore: new Set(),
-    hasPassbook: false,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID]),
+    hasPassbook: true,
   });
-  assert.equal(r1.nextLuck, 16);
+  assert.equal(r1.luckUnlocked, true);
+  assert.ok(r1.nextLuck > 0);
   assert.equal(r1.hitJackpot, false);
 
-  const rDupPassbook = computeNextLuck({
+  const rDup = computeNextLuck({
     currentLuck: 0,
     draws: [{ id: lowCard.id, variant: "normal" }],
     catalogById: byId,
-    ownedCardIdsBefore: new Set([lowCard.id]),
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID, lowCard.id]),
     hasPassbook: true,
   });
-  assert.ok(rDupPassbook.nextLuck > r1.nextLuck);
+  assert.ok(rDup.nextLuck > r1.nextLuck);
 
+  // Without lucky floor relics, jackpot resets to 0
   const rJackpot = computeNextLuck({
     currentLuck: 60,
     draws: [{ id: ssCard.id, variant: "normal" }],
     catalogById: byId,
-    ownedCardIdsBefore: new Set(),
-    hasPassbook: false,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID]),
+    hasPassbook: true,
   });
   assert.equal(rJackpot.nextLuck, 0);
   assert.equal(rJackpot.hitJackpot, true);
+  assert.equal(rJackpot.luckReset, true);
+  assert.deepEqual(rJackpot.floorContributors, []);
 });
 
 test("025 Risk Dice yields 19/20 Lucky luck boost, 1/20 Unlucky drop, and 084 Paladin curse deflection", () => {
@@ -92,44 +120,190 @@ test("025 Risk Dice yields 19/20 Lucky luck boost, 1/20 Unlucky drop, and 084 Pa
   assert.equal(shielded.nextLuck, 60);
 });
 
-test("Risky Dice charge cooldown tracks 3/3 default, preserves partial recharge, and expands with 025", () => {
+test("Risky Dice stays locked until owning 025, then unlocks 5/5 charges and preserves partial cooldown", () => {
   const t0 = 1_000_000;
-  const init = computeDiceState({ diceAccrualAt: null, now: t0, ownsDice: false });
-  assert.equal(init.charges, 3);
-  assert.equal(init.maxCharges, 3);
-  assert.equal(init.isFull, true);
+  const lockedInit = computeDiceState({ diceAccrualAt: null, now: t0, ownsDice: false });
+  assert.equal(lockedInit.unlocked, false);
+  assert.equal(lockedInit.charges, 0);
+  const lockedConsume = computeDiceConsume({ diceAccrualAt: null, now: t0, ownsDice: false });
+  assert.equal(lockedConsume.allowed, false);
+  assert.equal(lockedConsume.locked, true);
 
-  // First throw from full starts timer cleanly
-  const r1 = computeDiceConsume({ diceAccrualAt: null, now: t0, ownsDice: false });
-  assert.equal(r1.allowed, true);
-  assert.equal(r1.state.charges, 2);
-  assert.equal(r1.state.nextInMs, RISK_DICE_CHARGE.intervalMs);
-
-  // Wait 60s and throw again -> 1 charge left, remaining cooldown 120s (preserved!)
-  const t1 = t0 + 60_000;
-  const r2 = computeDiceConsume({ diceAccrualAt: r1.nextAccrualAt, now: t1, ownsDice: false });
-  assert.equal(r2.allowed, true);
-  assert.equal(r2.state.charges, 1);
-  assert.equal(r2.state.nextInMs, RISK_DICE_CHARGE.intervalMs - 60_000);
-
-  // Throw third time immediately -> 0 charges left
-  const r3 = computeDiceConsume({ diceAccrualAt: r2.nextAccrualAt, now: t1, ownsDice: false });
-  assert.equal(r3.allowed, true);
-  assert.equal(r3.state.charges, 0);
-  assert.equal(r3.state.nextInMs, RISK_DICE_CHARGE.intervalMs - 60_000);
-
-  // Fourth immediate throw blocked
-  const r4 = computeDiceConsume({ diceAccrualAt: r3.nextAccrualAt, now: t1, ownsDice: false });
-  assert.equal(r4.allowed, false);
-  assert.equal(r4.state.charges, 0);
-
-  // Advance remaining 120s -> 1 charge restored
-  const restored = computeDiceState({ diceAccrualAt: r3.nextAccrualAt, now: t1 + 120_000, ownsDice: false });
-  assert.equal(restored.charges, 1);
-
-  // Owning 025 expands capacity to 5 and shortens cooldown to 2 minutes
+  // Once 025 is owned, unlocks immediately at full 5/5 charges with 2-minute cooldown
   const ownedInit = computeDiceState({ diceAccrualAt: null, now: t0, ownsDice: true });
+  assert.equal(ownedInit.unlocked, true);
   assert.equal(ownedInit.charges, 5);
   assert.equal(ownedInit.maxCharges, 5);
   assert.equal(ownedInit.intervalMs, RISK_DICE_CHARGE.ownedIntervalMs);
+  assert.equal(ownedInit.isFull, true);
+
+  // First throw from full starts timer cleanly
+  const r1 = computeDiceConsume({ diceAccrualAt: null, now: t0, ownsDice: true });
+  assert.equal(r1.allowed, true);
+  assert.equal(r1.state.charges, 4);
+  assert.equal(r1.state.nextInMs, RISK_DICE_CHARGE.ownedIntervalMs);
+
+  // Wait 60s and throw again -> 3 charges left, remaining cooldown 60s (preserved!)
+  const t1 = t0 + 60_000;
+  const r2 = computeDiceConsume({ diceAccrualAt: r1.nextAccrualAt, now: t1, ownsDice: true });
+  assert.equal(r2.allowed, true);
+  assert.equal(r2.state.charges, 3);
+  assert.equal(r2.state.nextInMs, RISK_DICE_CHARGE.ownedIntervalMs - 60_000);
+
+  // Spend remaining 3 charges -> 0 left
+  let cur = r2;
+  for (let i = 0; i < 3; i += 1) {
+    cur = computeDiceConsume({ diceAccrualAt: cur.nextAccrualAt, now: t1, ownsDice: true });
+    assert.equal(cur.allowed, true);
+  }
+  assert.equal(cur.state.charges, 0);
+
+  // Next immediate throw blocked by cooldown
+  const blocked = computeDiceConsume({ diceAccrualAt: cur.nextAccrualAt, now: t1, ownsDice: true });
+  assert.equal(blocked.allowed, false);
+  assert.equal(blocked.locked, false);
+  assert.equal(blocked.state.charges, 0);
+
+  // Advance remaining 60s -> 1 charge restored
+  const restored = computeDiceState({ diceAccrualAt: cur.nextAccrualAt, now: t1 + 60_000, ownsDice: true });
+  assert.equal(restored.charges, 1);
+});
+
+test("internal progression always drops 013 before 025, guaranteeing 013 within 10 draws and 025 within 20 draws", () => {
+  const relic = PACK_CONFIG.find((p) => p.id === "relic");
+  const publicOdds = summarizePackOdds(cards, relic, 0);
+  const publicSatin = publicOdds.find((t) => t.id === "satin").prob;
+  assert.ok(publicSatin > 0.5 && publicSatin < 0.7);
+
+  // Worst-case RNG (always 0.999 -> never hits soft roll early):
+  //  - 025 MUST NEVER appear before 013
+  //  - 013 MUST appear by draw 10
+  //  - 025 MUST appear by draw 20
+  const ownedWorst = new Set(["022"]);
+  let passbookAt = -1;
+  let diceAt = -1;
+  for (let i = 0; i < 20; i += 1) {
+    const draws = drawPack(cards, relic, () => 0.999, 0.04, {
+      luck: 0,
+      ownedCardIds: ownedWorst,
+      priorPaidDraws: i,
+    });
+    const id = draws[0].id;
+    if (id === RISK_DICE_CARD_ID) {
+      assert.ok(ownedWorst.has(LUCK_PASSBOOK_CARD_ID), "025 must NEVER be drawn before 013");
+      if (diceAt < 0) diceAt = i + 1;
+    }
+    if (id === LUCK_PASSBOOK_CARD_ID && passbookAt < 0) {
+      passbookAt = i + 1;
+    }
+    ownedWorst.add(id);
+  }
+  assert.equal(passbookAt, PASSBOOK_PITY_DRAWS, `expected 013 hard pity at draw 10, got ${passbookAt}`);
+  assert.equal(diceAt, RISK_DICE_PITY_DRAWS, `expected 025 hard pity at draw 20, got ${diceAt}`);
+
+  // Lucky RNG (0.01): 013 can drop on draw 1, and 025 can drop early (draw 2) right after 013!
+  const ownedLucky = new Set(["022"]);
+  const d1 = drawPack(cards, relic, () => 0.01, 0.04, { luck: 0, ownedCardIds: ownedLucky, priorPaidDraws: 0 });
+  assert.equal(d1[0].id, LUCK_PASSBOOK_CARD_ID);
+  ownedLucky.add(d1[0].id);
+  const d2 = drawPack(cards, relic, () => 0.01, 0.04, { luck: 0, ownedCardIds: ownedLucky, priorPaidDraws: 1 });
+  assert.equal(d2[0].id, RISK_DICE_CARD_ID);
+
+  // Strict ordering check across a 3-card adventure pack even when probing all 100 uniform RNG quantiles without 013
+  const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
+  for (let q = 0; q < 100; q += 1) {
+    let seq = 0;
+    const rng = () => ((q + 0.5) / 100 + seq++ * 0.001) % 0.999;
+    const ownedProbe = new Set(["022"]);
+    const d = drawPack(cards, adventure, rng, 0.04, { luck: 0, ownedCardIds: ownedProbe, priorPaidDraws: 0 });
+    let seen013 = false;
+    for (const item of d) {
+      if (item.id === LUCK_PASSBOOK_CARD_ID) seen013 = true;
+      if (item.id === RISK_DICE_CARD_ID) {
+        assert.equal(seen013, true, "025 cannot appear earlier in a pack than 013");
+      }
+    }
+  }
+});
+
+test("lucky floor relics (084/020/079/098/081/017) raise reset starting luck and list bounce contributors", () => {
+  const byId = new Map(cards.map((c) => [c.id, c]));
+  const ssCard = cards.find((c) => c.id === "000");
+  const bCard = cards.find((c) => c.type === "slot" && c.rank === "B");
+
+  // Single 5% floor relic (084)
+  const floor1 = computeLuckyFloor(new Set([LUCK_PASSBOOK_CARD_ID, PALADIN_CARD_ID]));
+  assert.equal(floor1.total, 5);
+  assert.deepEqual(floor1.contributors.map((c) => c.id), [PALADIN_CARD_ID]);
+
+  // Multiple relics accumulate cleanly (+5 +5 +10 = 20%)
+  const ownedMulti = new Set([LUCK_PASSBOOK_CARD_ID, PALADIN_CARD_ID, MOOD_CLOCK_CARD_ID, ANGEL_BREATH_CARD_ID]);
+  const resetMulti = computeNextLuck({
+    currentLuck: 80,
+    draws: [{ id: ssCard.id, variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: ownedMulti,
+    hasPassbook: true,
+  });
+  assert.equal(resetMulti.hitJackpot, true);
+  assert.equal(resetMulti.luckReset, true);
+  assert.equal(resetMulti.nextLuck, 20);
+  assert.equal(resetMulti.floorTotal, 20);
+  assert.deepEqual(resetMulti.floorContributors.map((c) => c.id), [PALADIN_CARD_ID, MOOD_CLOCK_CARD_ID, ANGEL_BREATH_CARD_ID]);
+
+  // All 6 lucky relics sum to 35%
+  const allFloor = computeLuckyFloor(new Set([
+    PALADIN_CARD_ID,
+    MOOD_CLOCK_CARD_ID,
+    RAINBOW_DIAMOND_CARD_ID,
+    SILVER_HOUND_CARD_ID,
+    BLUE_PLANET_CARD_ID,
+    ANGEL_BREATH_CARD_ID,
+  ]));
+  assert.equal(allFloor.total, 35);
+  assert.equal(allFloor.contributors.length, 6);
+
+  // 017 Angel's Breath grants passive +2% full-art chance
+  assert.equal(Number(computeEffectiveAltChance(0.04, 0, { hasAngelBreath: true }).toFixed(2)), 0.06);
+  assert.equal(Number(computeEffectiveAltChance(0.04, 100, { hasAngelBreath: true }).toFixed(2)), 0.20);
+
+  // 098 Silver Hound grants extra luck on duplicate draws once 013 is owned
+  const dupBase = computeNextLuck({
+    currentLuck: 0,
+    draws: [{ id: bCard.id, variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID, bCard.id]),
+    hasPassbook: true,
+    hasSilverHound: false,
+  });
+  const dupHound = computeNextLuck({
+    currentLuck: 0,
+    draws: [{ id: bCard.id, variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID, bCard.id, SILVER_HOUND_CARD_ID]),
+    hasPassbook: true,
+    hasSilverHound: true,
+  });
+  assert.ok(dupHound.nextLuck > dupBase.nextLuck);
+  assert.equal(dupHound.silverHoundBonus, true);
+
+  // Special ability registry covers all passive auras and active relics explicitly
+  for (const id of [
+    LUCK_PASSBOOK_CARD_ID,
+    PALADIN_CARD_ID,
+    MOOD_CLOCK_CARD_ID,
+    RAINBOW_DIAMOND_CARD_ID,
+    SILVER_HOUND_CARD_ID,
+    BLUE_PLANET_CARD_ID,
+    ANGEL_BREATH_CARD_ID,
+  ]) {
+    const eff = getSpecialCardEffect(id);
+    assert.equal(eff?.kind, "aura");
+    assert.ok(eff?.summary.length > 10);
+  }
+  for (const id of [RISK_DICE_CARD_ID, "022"]) {
+    const eff = getSpecialCardEffect(id);
+    assert.equal(eff?.kind, "active");
+    assert.ok(eff?.summary.length > 10);
+  }
 });

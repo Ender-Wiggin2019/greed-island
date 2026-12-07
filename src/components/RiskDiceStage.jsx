@@ -133,8 +133,9 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
   const [error, setError] = useState("");
 
   streakRef.current = streak;
-  const charges = dice ? dice.charges : RISK_DICE_CHARGE.maxCharges;
-  const canRoll = !rolling && charges > 0;
+  const unlocked = dice ? Boolean(dice.unlocked ?? dice.ownsDice) : true;
+  const charges = dice ? dice.charges : RISK_DICE_CHARGE.ownedMaxCharges;
+  const canRoll = unlocked && !rolling && charges > 0;
 
   const emitBurst = useCallback((colors, count = 34, spread = Math.PI * 2, speed = 280) => {
     const el = trayRef.current;
@@ -547,7 +548,7 @@ export function RiskDiceToy({
               ? "二十面体翻滚中…"
               : safeDice.charges <= 0
                 ? `冷却蓄力中 · ${formatDiceTime(safeDice.nextInMs)}`
-                : `掷出风险骰子（+${ownsDice ? 18 : 12} 奇运）`}
+                : "掷出风险骰子"}
           </span>
         </button>
       </div>
@@ -662,11 +663,8 @@ export default function RiskDiceStage({
             <GreedRingGlyph size={15} />
             <div className="dorias-fp-body">
               <div className="dorias-fp-row">
-                <span>奇运积蓄</span>
-                <b>
-                  {summary.luck} / {MAX_LUCK}
-                </b>
-                <em>{summary.tier.title}</em>
+                <span>幸运存折</span>
+                <b>{pct}%</b>
               </div>
               <div className="fortune-gauge is-mini" aria-hidden="true">
                 <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
@@ -845,7 +843,7 @@ export default function RiskDiceStage({
           </div>
           <DiceChargePips dice={safeDice} />
           <small className="dorias-cp-rule">
-            每 {cooldownMins} 分钟恢复 1 次 · {ownsDice ? "已藏 025（上限 5 次）" : "集齐 025 扩至 5 次 / 2 分冷却"}
+            每 {cooldownMins} 分钟恢复 1 次 · 上限 {safeDice.maxCharges} 次（№ 025 风险骰子已解锁）
           </small>
         </div>
 
@@ -886,7 +884,7 @@ export default function RiskDiceStage({
                   ? "屏息等待最终定面"
                   : safeDice.charges <= 0
                     ? `下次恢复还剩 ${formatDiceTime(safeDice.nextInMs)}`
-                    : `大吉 +${ownsDice ? 18 : 12} 奇运 · +${ownsDice ? 3 : 2} 金币 · 1/20 大凶`}
+                    : "十九面大吉可积蓄存折吉运并获赠金币 · 一面大凶消散积运"}
               </small>
             </span>
           </button>
@@ -899,14 +897,14 @@ export default function RiskDiceStage({
             <IcosahedronGlyph size={15} />
             <div>
               <strong>№ 025 风险骰子</strong>
-              <span>{ownsDice ? "已共鸣 · +18 奇运 / 2分冷却" : "未收录 · 收藏后强化蓄力"}</span>
+              <span>已解锁赌台 · 大吉可蓄存折吉运并赠金币</span>
             </div>
           </div>
           <div className={"dorias-relic-plaque" + (ownsPaladin ? " is-active is-emerald" : "")}>
             <PaladinCrestGlyph size={15} />
             <div>
               <strong>№ 084 圣骑士的首饰</strong>
-              <span>{ownsPaladin ? "圣光护佑 · 免疫 1/20 大凶" : "未收录 · 可反弹大凶诅咒"}</span>
+              <span>{ownsPaladin ? "持有光环生效 · 自动反弹大凶并护运" : "未收录 · 持有后可自动反弹大凶诅咒"}</span>
             </div>
           </div>
         </div>

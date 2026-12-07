@@ -2,30 +2,22 @@ import React, { useState } from "react";
 import { RiskDiceToy } from "./RiskDiceStage";
 import {
   AccompanyGlyph,
-  AngelWingGlyph,
-  BluePlanetGlyph,
   BubbleOrbGlyph,
   DragonCrestGlyph,
   GreedRingGlyph,
   IcosahedronGlyph,
   MermaidShellGlyph,
   PaladinCrestGlyph,
-  PassbookGlyph,
   PitcherGlyph,
   PocketWatchGlyph,
-  RainbowPrismGlyph,
-  SilverHoundGlyph,
 } from "./IslandGlyphs";
 import { api } from "../game";
 import { CARD_EGG_LUCK_BONUSES } from "../game-rules";
 import {
-  playAngelBreath,
   playBubblePop,
-  playCardFlip,
   playClick,
   playGainMaterialize,
   playMermaidSong,
-  playPassbookStamp,
   playSpellCast,
   playWatchTick,
   playWaterPour,
@@ -123,14 +115,15 @@ export default function CardEasterEgg({
     }
   }
 
-  // 1. 025 风险骰子: Embedded 3D black 20-sided die + jump to full Dorias casino theater
+  // 1. 025 风险骰子: Embedded 3D black 20-sided die + jump to full Dorias casino theater (requires owning 025)
   if (cardId === "025") {
+    if (!ownsThis) return null;
     return (
       <div className="card-egg-panel">
         <div className="card-egg-head">
           <h4>
             <IcosahedronGlyph size={16} />
-            <span>遗物互动 · 亲手掷出风险骰子</span>
+            <span>主动秘宝 · 亲手掷出风险骰子</span>
           </h4>
           {onOpenDice ? (
             <button
@@ -158,34 +151,19 @@ export default function CardEasterEgg({
     );
   }
 
-  // 2. 013 幸运存折
-  if (cardId === "013") {
-    return (
-      <div className="card-egg-panel">
-        <div className="card-egg-head">
-          <h4>
-            <PassbookGlyph size={16} />
-            <span>幸运存折 · 被动奇运积蓄 +35%</span>
-          </h4>
-          <small>{claimed ? "今日已核印" : "今日可折现 +22 奇运"}</small>
-        </div>
-        <button
-          type="button"
-          className="gold-btn egg-action-btn"
-          onClick={() => {
-            playPassbookStamp();
-            grantEggLuck("滋滋——磁条印记落纸：已把平日攒下的微小好运折现记入奇运存折。");
-          }}
-        >
-          <PassbookGlyph size={15} />
-          <span>刷一下存折 · 折现今日小幸运</span>
-        </button>
-        {feedback && <div className="card-egg-feedback">{feedback}</div>}
-      </div>
-    );
+  // 013 幸运存折, 017 大天使的气息, 098 银犬, 079 彩虹钻石, 081 蓝色行星: Pure zero-click passive Auras!
+  // Their active status & rules are displayed directly in CardDetail's .card-ability-plaque and LuckDock.
+  if (
+    cardId === "013" ||
+    cardId === "017" ||
+    cardId === "098" ||
+    cardId === "079" ||
+    cardId === "081"
+  ) {
+    return null;
   }
 
-  // 3. 020 心度计
+  // 3. 020 心度计 (Pure fun tactile mood-dial toy — real +5% floor bonus is an automatic passive Aura!)
   if (cardId === "020") {
     const activeMood = MOODS[moodIdx] || MOODS[0];
     return (
@@ -193,9 +171,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <PocketWatchGlyph size={16} angle={activeMood.angle} />
-            <span>遗物互动 · 校准心度计表盘</span>
+            <span>趣味遗物互动 · 拨动心度计表盘</span>
           </h4>
-          <small>{claimed ? "今日已归静" : "归回 12 点 +10 奇运"}</small>
+          <small>当前：{activeMood.hour} · {activeMood.label}</small>
         </div>
         <div className="mood-dial-row">
           {MOODS.map((m, idx) => (
@@ -207,8 +185,7 @@ export default function CardEasterEgg({
                 setMoodIdx(idx);
                 const isCalm = idx === 0;
                 playWatchTick(isCalm);
-                if (isCalm) grantEggLuck(m.desc);
-                else setFeedback(`${m.hour} · ${m.desc}`);
+                setFeedback(`${m.hour} · ${m.desc}`);
               }}
             >
               <PocketWatchGlyph size={14} angle={m.angle} />
@@ -336,60 +313,6 @@ export default function CardEasterEgg({
     );
   }
 
-  // 7. 098 银犬
-  if (cardId === "098") {
-    return (
-      <div className="card-egg-panel">
-        <div className="card-egg-head">
-          <h4>
-            <SilverHoundGlyph size={16} />
-            <span>遗物互动 · 抚摸银犬</span>
-          </h4>
-          <small>{claimed ? "今日已落银屑" : "抚摸 +12 奇运"}</small>
-        </div>
-        <button
-          type="button"
-          className="gold-btn egg-action-btn"
-          onClick={() => {
-            playGainMaterialize();
-            grantEggLuck("「汪呜。」银犬甩了甩毛发，在卡台绒布上洒下一层细碎的纯银光屑。");
-          }}
-        >
-          <SilverHoundGlyph size={15} />
-          <span>抚摸它的头 · 投喂少许金屑</span>
-        </button>
-        {feedback && <div className="card-egg-feedback">{feedback}</div>}
-      </div>
-    );
-  }
-
-  // 8. 017 大天使的气息
-  if (cardId === "017") {
-    return (
-      <div className="card-egg-panel theme-angel">
-        <div className="card-egg-head">
-          <h4>
-            <AngelWingGlyph size={16} />
-            <span>遗物互动 · 唤请大天使降临</span>
-          </h4>
-          <small>{claimed ? "今日已赐福" : "祛除厄运 +20 奇运"}</small>
-        </div>
-        <button
-          type="button"
-          className="gold-btn egg-action-btn"
-          onClick={() => {
-            playAngelBreath();
-            grantEggLuck("天使俯身轻吐一缕温润清息，周身积郁的厄气瞬息涤尽。");
-          }}
-        >
-          <AngelWingGlyph size={15} />
-          <span>呼唤大天使轻吹一口气息</span>
-        </button>
-        {feedback && <div className="card-egg-feedback">{feedback}</div>}
-      </div>
-    );
-  }
-
   // 9. 003 涌水之壶
   if (cardId === "003") {
     return (
@@ -423,71 +346,18 @@ export default function CardEasterEgg({
     );
   }
 
-  // 10. 081 蓝色行星
-  if (cardId === "081") {
-    return (
-      <div className="card-egg-panel theme-cosmos">
-        <div className="card-egg-head">
-          <h4>
-            <BluePlanetGlyph size={16} />
-            <span>遗物互动 · 凝视宇宙蓝光</span>
-          </h4>
-          <small>{claimed ? "比司吉心满意足" : "鉴赏 +6 奇运"}</small>
-        </div>
-        <button
-          type="button"
-          className="gold-btn egg-action-btn"
-          onClick={() => {
-            playCardFlip(4, true);
-            grantEggLuck("深邃星蓝在切面间缓缓流转——连比司吉见了都会屏息痴迷的唯一色泽。");
-          }}
-        >
-          <BluePlanetGlyph size={15} />
-          <span>举至玛莎多拉灯下细赏蓝光</span>
-        </button>
-        {feedback && <div className="card-egg-feedback">{feedback}</div>}
-      </div>
-    );
-  }
-
-  // 11. 079 彩虹钻石
-  if (cardId === "079") {
-    return (
-      <div className="card-egg-panel theme-cosmos">
-        <div className="card-egg-head">
-          <h4>
-            <RainbowPrismGlyph size={16} />
-            <span>遗物互动 · 七彩棱镜折射</span>
-          </h4>
-          <small>{claimed ? "七彩见证" : "折射 +6 奇运"}</small>
-        </div>
-        <button
-          type="button"
-          className="gold-btn egg-action-btn"
-          onClick={() => {
-            playCardFlip(3, true);
-            grantEggLuck("七色折射铺满绿绒台面——这正是奇犽在多利亚斯赌场掷出大吉赢下的头奖钻石。");
-          }}
-        >
-          <RainbowPrismGlyph size={15} />
-          <span>轻转棱面 · 映出七色虹光</span>
-        </button>
-        {feedback && <div className="card-egg-feedback">{feedback}</div>}
-      </div>
-    );
-  }
-
-  // 12. 084 圣骑士的首饰
+  // 12. 084 圣骑士的首饰 (Core curse deflection is a zero-click Passive Aura; optional canon secret if 002 is also owned!)
   if (cardId === "084") {
     const hasBeach = ownedCardIds?.has("002");
+    if (!hasBeach) return null;
     return (
       <div className="card-egg-panel theme-angel">
         <div className="card-egg-head">
           <h4>
             <PaladinCrestGlyph size={16} />
-            <span>圣骑士的首饰 · 御除风险骰大凶</span>
+            <span>原作隐藏彩蛋 · 解除「一坪的海岸线」拟态</span>
           </h4>
-          <small>{claimed ? "圣光护佑中" : "净化 +6 奇运"}</small>
+          <small>联动彩蛋</small>
         </div>
         <button
           type="button"
@@ -495,14 +365,12 @@ export default function CardEasterEgg({
           onClick={() => {
             playGainMaterialize();
             grantEggLuck(
-              hasBeach
-                ? "隐藏彩蛋触发：首饰轻触「002 一坪的海岸线」，拟态层层剥落，显露出小杰真正带出岛的「1039 同行」。"
-                : "圣光结界常驻展开：持有本卡期间，投掷风险骰子落于 1/20 大凶时将自动反弹诅咒。",
+              "隐藏彩蛋触发：首饰轻触「002 一坪的海岸线」，拟态层层剥落，显露出小杰真正带出岛的「1039 同行」。",
             );
           }}
         >
           <PaladinCrestGlyph size={15} />
-          <span>{hasBeach ? "触碰「002 一坪的海岸线」解除拟态" : "轻触首饰检验净化结界"}</span>
+          <span>触碰「002 一坪的海岸线」解除拟态</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>

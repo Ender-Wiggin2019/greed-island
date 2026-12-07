@@ -155,7 +155,7 @@ test('D1 pocket coins stay out of the wallet until claimed and concurrent claims
   assert.equal((await db.getUserById('u1')).coins, 130);
 });
 
-test('D1 Risky Dice enforces charge cooldown and recovers after interval', async () => {
+test('D1 Risky Dice locks before owning 025, enforces charge cooldown, and recovers after interval', async () => {
   const db = new D1Database(new FakeD1());
   await db.createUser({
     id: 'dice-u1', username: null, usernameNorm: null, passwordHash: null, isGuest: true,
@@ -163,23 +163,61 @@ test('D1 Risky Dice enforces charge cooldown and recovers after interval', async
   });
 
   let now = 5_000_000;
-  const diceConfig = { intervalMs: 180_000, maxCharges: 3 };
-  const rollFn = (luck) => ({ nextLuck: luck + 12, coinBonus: 2, isLucky: true });
+  const diceConfig = { intervalMs: 120_000, maxCharges: 5 };
+  const rollFn = (luck) => ({ nextLuck: luck + 18, coinBonus: 3, isLucky: true });
 
-  for (let i = 0; i < 3; i += 1) {
-    const res = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: false, now, diceConfig, rollFn });
+  const locked = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: false, now, diceConfig, rollFn });
+  assert.equal(locked.status, 'locked');
+  assert.equal(locked.dice.unlocked, false);
+
+  for (let i = 0; i < 5; i += 1) {
+    const res = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: true, now, diceConfig, rollFn });
     assert.equal(res.status, 'rolled');
-    assert.equal(res.dice.charges, 2 - i);
+    assert.equal(res.dice.charges, 4 - i);
   }
 
-  const blocked = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: false, now, diceConfig, rollFn });
+  const blocked = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: true, now, diceConfig, rollFn });
   assert.equal(blocked.status, 'cooldown');
   assert.equal(blocked.dice.charges, 0);
 
-  now += 180_000;
-  const recovered = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: false, now, diceConfig, rollFn });
+  now += 120_000;
+  const recovered = await db.consumeRiskDice({ userId: 'dice-u1', ownsDice: true, now, diceConfig, rollFn });
   assert.equal(recovered.status, 'rolled');
-  assert.equal(recovered.user.luck, 48);
-  assert.equal(recovered.user.coins, 8);
+  assert.equal(recovered.user.luck, 100);
+  assert.equal(recovered.user.coins, 18);
+});
+
+test('D1 milestone pack claim is atomic under concurrent retries and excludes free packs from paid count', async () => {
+  const db = new D1Database(new FakeD1());
+  await db.createUser({
+    id: 'ms-u1', username: null, usernameNorm: null, passwordHash: null, isGuest: true,
+    coins: 500, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000,
+  });
+  await db.openStarterPack({
+    id: 'st-1', userId: 'ms-u1', card: { id: '022', variant: 'normal' },
+    idempotencyKey: 'st-key', now: 2_000, pocketStartAt: 2_000,
+  });
+  for (let i = 0; i < 10; i += 1) {
+    await db.chargeAndRecordOpening({
+      id: `p-${i}`, userId: 'ms-u1', packId: 'spell', cost: 20,
+      cards: [{ id: '1001', variant: 'normal' }], idempotencyKey: `pk-${i}`, now: 3_000 + i,
+    });
+  }
+
+  const before = await db.getMilestoneProgress('ms-u1');
+  assert.equal(before.paidPacksCount, 10);
+  assert.equal(before.ownsPassbook, false);
+  assert.equal(before.claimedMilestones.size, 0);
+
+  const claims = await Promise.all([
+    db.openMilestonePack({ id: 'm1-a', userId: 'ms-u1', packId: 'milestone-passbook', card: { id: '013', variant: 'normal' }, idempotencyKey: 'mk-a', now: 9_000 }),
+    db.openMilestonePack({ id: 'm1-b', userId: 'ms-u1', packId: 'milestone-passbook', card: { id: '013', variant: 'normal' }, idempotencyKey: 'mk-b', now: 9_000 }),
+  ]);
+  assert.deepEqual(claims.map((c) => c.status).sort(), ['created', 'replay']);
+
+  const after = await db.getMilestoneProgress('ms-u1');
+  assert.equal(after.paidPacksCount, 10);
+  assert.equal(after.ownsPassbook, true);
+  assert.equal(after.claimedMilestones.has('milestone-passbook'), true);
 });
 

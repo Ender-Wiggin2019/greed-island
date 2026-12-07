@@ -88,12 +88,13 @@ export function AmbientField({ paused = false }) {
   return <canvas ref={canvasRef} className="ambient-field" aria-hidden="true" />;
 }
 
-/* Interactive burst particle canvas for pack tearing & high-rarity card reveals.
- * Sleeps completely (0 RAF loops!) whenever particles array is empty.
+/* Interactive burst particle, shockwave ring & implosion vortex canvas for pack tearing & dramatic reveals.
+ * Sleeps completely (0 RAF loops!) whenever particles & rings arrays are empty.
  */
 export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "" }, ref) {
   const canvasRef = useRef(null);
   const particlesRef = useRef([]);
+  const ringsRef = useRef([]);
   const rafRef = useRef(0);
   const startLoopRef = useRef(null);
 
@@ -120,9 +121,33 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const list = particlesRef.current;
+      const rings = ringsRef.current;
       const rect = canvas.getBoundingClientRect();
       ctx.clearRect(0, 0, rect.width, rect.height);
 
+      // 1. Expanding / collapsing shockwave rings
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const ring = rings[i];
+        ring.life -= dt;
+        if (ring.life <= 0) {
+          rings.splice(i, 1);
+          continue;
+        }
+        const t = 1 - ring.life / ring.maxLife;
+        const eased = 1 - Math.pow(1 - t, 3);
+        const radius = ring.startRadius + (ring.endRadius - ring.startRadius) * eased;
+        ctx.save();
+        if (ring.glow) ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.max(0, Math.min(1, ring.alpha * (1 - t)));
+        ctx.strokeStyle = ring.color;
+        ctx.lineWidth = Math.max(0.8, ring.lineWidth * (1 - t * 0.55));
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, Math.max(1, radius), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Particles (stars, velocity streaks, foil ribbons, embers, implosion sparks)
       for (let i = list.length - 1; i >= 0; i--) {
         const p = list[i];
         p.life -= dt;
@@ -130,43 +155,93 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
           list.splice(i, 1);
           continue;
         }
-        p.vy += p.gravity * dt;
-        p.vx *= 0.982;
-        p.vy *= 0.985;
+        if (p.implodeTarget) {
+          // Pull violently toward target center with slight spiral torque
+          const dx = p.implodeTarget.x - p.x;
+          const dy = p.implodeTarget.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 14) {
+            list.splice(i, 1);
+            continue;
+          }
+          const pull = p.pull * dt;
+          p.vx += (dx / dist) * pull - (dy / dist) * pull * 0.22;
+          p.vy += (dy / dist) * pull + (dx / dist) * pull * 0.22;
+          p.vx *= 0.96;
+          p.vy *= 0.96;
+        } else {
+          p.vy += p.gravity * dt;
+          p.vx *= p.drag;
+          p.vy *= p.drag;
+        }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.rot += p.vrot * dt;
 
         const progress = p.life / p.maxLife;
+        const twinkle =
+          p.shape === "star" ? 0.72 + 0.28 * Math.sin(now * 0.022 + p.rot) : 1;
         ctx.save();
-        ctx.globalAlpha = Math.max(0, Math.min(1, progress * 1.25));
+        if (p.glow) ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = Math.max(0, Math.min(1, progress * 1.28 * twinkle));
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
 
-        if (p.shape === "star") {
+        if (p.shape === "streak") {
+          const speedAngle = Math.atan2(p.vy, p.vx);
+          ctx.rotate(speedAngle);
+          const len = Math.max(p.size * 3.2, Math.hypot(p.vx, p.vy) * 0.045);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = Math.max(1, p.size * 0.58 * (0.4 + 0.6 * progress));
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-len, 0);
+          ctx.lineTo(len * 0.35, 0);
+          ctx.stroke();
+        } else if (p.shape === "star") {
+          ctx.rotate(p.rot);
           ctx.fillStyle = p.color;
-          const r = p.size * (0.5 + 0.5 * progress);
+          const r = p.size * (0.48 + 0.58 * progress);
           ctx.beginPath();
           for (let k = 0; k < 4; k++) {
             const a = (k * Math.PI) / 2;
-            ctx.lineTo(Math.cos(a) * r * 1.8, Math.sin(a) * r * 1.8);
-            ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.45, Math.sin(a + Math.PI / 4) * r * 0.45);
+            ctx.lineTo(Math.cos(a) * r * 1.95, Math.sin(a) * r * 1.95);
+            ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.42, Math.sin(a + Math.PI / 4) * r * 0.42);
           }
           ctx.closePath();
           ctx.fill();
+          // Hot white center core on larger stars
+          if (r > 2.2) {
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+          }
         } else if (p.shape === "foil") {
+          ctx.rotate(p.rot);
+          const flutter = 0.28 + 0.72 * Math.abs(Math.cos(p.rot * 1.7));
           ctx.fillStyle = p.color;
-          ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
-        } else {
+          ctx.fillRect(-p.size * 1.15, -p.size * 0.5 * flutter, p.size * 2.3, p.size * flutter);
+        } else if (p.shape === "ember") {
+          const r = p.size * (0.55 + 0.65 * progress);
           ctx.fillStyle = p.color;
           ctx.beginPath();
-          ctx.arc(0, 0, p.size * 1.3, 0, Math.PI * 2);
+          ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fffdf2";
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size * 1.2, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
       }
 
-      if (list.length > 0) {
+      if (list.length > 0 || rings.length > 0) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
         rafRef.current = 0;
@@ -197,31 +272,144 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       size = 3.5,
       gravity = 240,
       life = 0.85,
-      shapes = ["spark", "star", "foil"],
+      drag = 0.982,
+      glow = false,
+      shapes = ["spark", "star", "foil", "streak"],
     } = {}) {
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const list = particlesRef.current;
       for (let i = 0; i < count; i++) {
         const a = angle + (Math.random() - 0.5) * spread;
-        const v = speed * (0.35 + Math.random() * 0.85);
-        const maxLife = life * (0.65 + Math.random() * 0.6);
+        const v = speed * (0.34 + Math.random() * 0.88);
+        const maxLife = life * (0.64 + Math.random() * 0.62);
         list.push({
           x,
           y,
           vx: Math.cos(a) * v,
           vy: Math.sin(a) * v,
-          size: size * (0.6 + Math.random() * 0.9),
+          size: size * (0.58 + Math.random() * 0.92),
           color: colors[Math.floor(Math.random() * colors.length)],
           shape: shapes[Math.floor(Math.random() * shapes.length)],
           rot: Math.random() * Math.PI * 2,
           vrot: (Math.random() - 0.5) * 10,
           gravity,
+          drag,
+          glow,
+          implodeTarget: null,
+          pull: 0,
           life: maxLife,
           maxLife,
         });
       }
-      if (list.length > 320) list.splice(0, list.length - 320);
+      if (list.length > 480) list.splice(0, list.length - 480);
       startLoopRef.current?.();
+    },
+
+    emitRing(x, y, {
+      startRadius = 16,
+      endRadius = 260,
+      life = 0.62,
+      lineWidth = 3,
+      alpha = 0.82,
+      color = "#ffe896",
+      glow = true,
+    } = {}) {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const rings = ringsRef.current;
+      rings.push({ x, y, startRadius, endRadius, life, maxLife: life, lineWidth, alpha, color, glow });
+      if (rings.length > 18) rings.splice(0, rings.length - 18);
+      startLoopRef.current?.();
+    },
+
+    emitImplosion(x, y, {
+      count = 36,
+      radius = 210,
+      colors = ["#ffe484", "#ff9124", "#ffffff"],
+      size = 3.2,
+      life = 0.44,
+      pull = 1850,
+    } = {}) {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const list = particlesRef.current;
+      for (let i = 0; i < count; i++) {
+        const theta = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+        const r = radius * (0.62 + Math.random() * 0.55);
+        const px = x + Math.cos(theta) * r;
+        const py = y + Math.sin(theta) * r;
+        const maxLife = life * (0.72 + Math.random() * 0.45);
+        list.push({
+          x: px,
+          y: py,
+          vx: -Math.cos(theta) * 140,
+          vy: -Math.sin(theta) * 140,
+          size: size * (0.65 + Math.random() * 0.75),
+          color: colors[Math.floor(Math.random() * colors.length)],
+          shape: i % 3 === 0 ? "star" : "streak",
+          rot: theta,
+          vrot: (Math.random() - 0.5) * 12,
+          gravity: 0,
+          drag: 0.98,
+          glow: true,
+          implodeTarget: { x, y },
+          pull,
+          life: maxLife,
+          maxLife,
+        });
+      }
+      if (list.length > 480) list.splice(0, list.length - 480);
+      startLoopRef.current?.();
+    },
+
+    emitRain({
+      count = 46,
+      colors = ["#fff8cc", "#ffd83d", "#ff841a", "#ffffff"],
+      size = 3.6,
+      life = 1.65,
+      rising = false,
+      glow = true,
+    } = {}) {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width || 800;
+      const h = rect.height || 600;
+      const list = particlesRef.current;
+      for (let i = 0; i < count; i++) {
+        const maxLife = life * (0.7 + Math.random() * 0.55);
+        list.push({
+          x: Math.random() * w,
+          y: rising ? h * (0.68 + Math.random() * 0.35) : -12 - Math.random() * 80,
+          vx: (Math.random() - 0.5) * 90,
+          vy: rising ? -(170 + Math.random() * 240) : 110 + Math.random() * 180,
+          size: size * (0.62 + Math.random() * 0.88),
+          color: colors[Math.floor(Math.random() * colors.length)],
+          shape: rising ? (i % 2 === 0 ? "ember" : "star") : (i % 3 === 0 ? "star" : "foil"),
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 8,
+          gravity: rising ? -35 : 95,
+          drag: 0.992,
+          glow,
+          implodeTarget: null,
+          pull: 0,
+          life: maxLife,
+          maxLife,
+        });
+      }
+      if (list.length > 480) list.splice(0, list.length - 480);
+      startLoopRef.current?.();
+    },
+
+    clear() {
+      particlesRef.current = [];
+      ringsRef.current = [];
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (canvas && ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
     },
   }));
 

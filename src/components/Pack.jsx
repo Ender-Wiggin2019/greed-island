@@ -17,7 +17,15 @@ export const Coin = ({ size = "md" }) => (
   </span>
 );
 
-const PACK_PHASE = { starter: 0.6, spell: 0.2, relic: 2.1, adventure: 4.0, rare: 1.2 };
+const PACK_PHASE = {
+  starter: 0.6,
+  "milestone-passbook": 0.9,
+  "milestone-dice": 1.6,
+  spell: 0.2,
+  relic: 2.1,
+  adventure: 4.0,
+  rare: 1.2,
+};
 
 export function PackArt({
   id,

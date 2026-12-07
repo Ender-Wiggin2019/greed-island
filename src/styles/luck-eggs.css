@@ -42,33 +42,61 @@
   color: #a9f5cf;
 }
 
+.gi-seal-chip.is-angel {
+  border-color: rgba(154, 222, 255, 0.48);
+  background: rgba(20, 48, 66, 0.58);
+  color: #d6f3ff;
+}
+
+.gi-seal-chip.is-silver {
+  border-color: rgba(214, 224, 232, 0.42);
+  background: rgba(34, 42, 48, 0.62);
+  color: #e4ecf2;
+}
+
 /* ---------- Segmented Engraved Brass Fortune Gauge ---------- */
 .fortune-gauge {
   position: relative;
-  height: 10px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #060b08, #0c1611);
-  border: 1px solid rgba(212, 180, 114, 0.34);
-  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.72);
+  height: 12px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #050a08, #0c1712);
+  border: 1px solid rgba(226, 192, 118, 0.42);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.78),
+    0 1px 0 rgba(255, 240, 196, 0.08);
   overflow: hidden;
 }
 
 .fortune-gauge.is-compact {
   height: 8px;
+  border-radius: 4px;
 }
 
 .fortune-gauge.is-mini {
   height: 6px;
+  border-radius: 3px;
 }
 
 .fortune-gauge-fill {
   position: relative;
   height: 100%;
-  background: linear-gradient(90deg, #2e7c5d 0%, #9b894d 48%, #dfc284 78%, #fae0a2 100%);
+  background: linear-gradient(90deg, #2b8260 0%, #7aa55a 34%, #d8ae4e 68%, #ffe79e 94%, #fff8dc 100%);
   box-shadow:
-    0 0 12px rgba(244, 210, 124, 0.38),
-    inset 0 1px 0 rgba(255, 250, 226, 0.42);
+    0 0 16px rgba(248, 212, 118, 0.48),
+    inset 0 1px 0 rgba(255, 252, 232, 0.56);
   transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fortune-gauge-fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  background: linear-gradient(90deg, transparent, rgba(255, 252, 236, 0.85));
+  filter: blur(1px);
+  pointer-events: none;
 }
 
 .fortune-gauge-ticks {
@@ -247,6 +275,240 @@
   font-variant-numeric: tabular-nums;
   color: #efe2bd;
   letter-spacing: 0.03em;
+}
+
+/* No. 013 Luck Passbook Miniature Card Medallion on Shop Dock */
+.fd-passbook-thumb {
+  position: relative;
+  width: 48px;
+  height: 66px;
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(236, 200, 118, 0.62);
+  background: #0d1612;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.48),
+    0 0 14px rgba(236, 198, 112, 0.16);
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fd-passbook-thumb:hover {
+  transform: translateY(-2px) scale(1.04);
+  border-color: #ffe298;
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.54),
+    0 0 18px rgba(246, 210, 118, 0.34);
+}
+
+.fd-passbook-thumb.is-max {
+  border-color: #ffe79e;
+  box-shadow:
+    0 0 22px rgba(250, 214, 112, 0.46),
+    0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.fd-passbook-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fd-passbook-code {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 0;
+  border-radius: 3px;
+  background: rgba(8, 13, 11, 0.88);
+  color: #f6dc96;
+  font: 700 9px/1.2 Georgia, serif;
+  text-align: center;
+}
+
+.fd-passbook-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fortune-dock.is-surging {
+  border-color: rgba(246, 214, 126, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 212, 0.18),
+    0 12px 30px rgba(0, 0, 0, 0.45),
+    0 0 28px rgba(244, 206, 108, 0.22);
+}
+
+.fd-ratio.is-surging {
+  color: #fff6c8;
+  text-shadow: 0 0 14px rgba(255, 218, 102, 0.72);
+  animation: giRatioBump 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fd-surge-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffe8a6;
+}
+
+.fd-surge-note b {
+  color: #ffd866;
+}
+
+/* Lucky Relic Aura Rail + Emotional Card-Bounce Choreography on Luck Reset! */
+.fd-relic-rail {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 9px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(218, 192, 134, 0.12);
+}
+
+.fd-relic-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #a9b4a4;
+  flex-shrink: 0;
+}
+
+.fd-relic-cards {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fd-relic-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 3px;
+  border-radius: 7px;
+  border: 1px solid rgba(218, 188, 122, 0.3);
+  background: rgba(16, 28, 22, 0.88);
+  color: #e8dec2;
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fd-relic-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(246, 214, 132, 0.65);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.fd-relic-card.tone-emerald {
+  border-color: rgba(114, 224, 174, 0.36);
+}
+
+.fd-relic-card.tone-angel {
+  border-color: rgba(154, 224, 255, 0.42);
+}
+
+.fd-relic-card.tone-prismatic {
+  border-color: rgba(244, 148, 232, 0.4);
+}
+
+.fd-relic-card.tone-cosmos {
+  border-color: rgba(116, 188, 255, 0.4);
+}
+
+.fd-relic-thumb {
+  width: 24px;
+  height: 33px;
+  border-radius: 3.5px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgba(232, 200, 128, 0.45);
+  background: #0b1210;
+}
+
+.fd-relic-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fd-relic-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 11.5px;
+  line-height: 1.1;
+}
+
+.fd-relic-meta b {
+  font-weight: 650;
+  color: #f3e8ca;
+}
+
+.fd-relic-meta em {
+  font-style: normal;
+  font: 700 11px/1 Georgia, serif;
+  color: #ffd872;
+}
+
+.fd-relic-card.is-bouncing {
+  z-index: 6;
+  border-color: #ffe896;
+  background: linear-gradient(135deg, rgba(64, 48, 16, 0.96), rgba(28, 32, 20, 0.96));
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.56),
+    0 0 22px rgba(255, 214, 86, 0.72),
+    inset 0 1px 0 rgba(255, 250, 224, 0.45);
+  animation: giRelicCardHop 0.42s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+.fd-relic-card.has-bounced:not(.is-bouncing) {
+  border-color: rgba(246, 214, 124, 0.62);
+  box-shadow: 0 0 12px rgba(246, 208, 102, 0.24);
+}
+
+.fd-relic-pop {
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: linear-gradient(115deg, #fff5be, #ffd34d);
+  color: #241300;
+  font: 800 11.5px/1.1 Georgia, serif;
+  box-shadow: 0 4px 12px rgba(255, 208, 66, 0.62);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: giRelicPopFloat 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes giRelicCardHop {
+  0% { transform: translateY(0) scale(1) rotate(0deg); }
+  32% { transform: translateY(-13px) scale(1.18) rotate(-4deg); }
+  62% { transform: translateY(-4px) scale(1.08) rotate(3deg); }
+  100% { transform: translateY(0) scale(1.03) rotate(0deg); }
+}
+
+@keyframes giRelicPopFloat {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.75); }
+  22% { opacity: 1; transform: translate(-50%, -12px) scale(1.12); }
+  75% { opacity: 1; transform: translate(-50%, -22px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -30px) scale(0.92); }
+}
+
+@keyframes giRatioBump {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
 }
 
 .fd-copy {

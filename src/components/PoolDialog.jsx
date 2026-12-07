@@ -4,7 +4,7 @@ import Dialog from "./Dialog";
 import { GreedRingGlyph } from "./IslandGlyphs";
 import { series } from "../game";
 import {
-  computeEffectiveAltChance,
+  LUCK_PASSBOOK_CARD_ID,
   eligibleCards as getPackCards,
   summarizePackOdds,
 } from "../game-rules";
@@ -26,9 +26,9 @@ export default function PoolDialog({
   const list = useRef(null);
   const returnPosition = useRef({ scroll: 0, focus: null });
 
+  const hasPassbook = Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
   const eligibleCards = useMemo(() => getPackCards(cards, pack), [cards, pack]);
-  const packOdds = useMemo(() => summarizePackOdds(cards, pack, luck), [cards, pack, luck]);
-  const effectiveAlt = computeEffectiveAltChance(pack.altChance, luck);
+  const packOdds = useMemo(() => summarizePackOdds(cards, pack, 0), [cards, pack]);
 
   const discoveredCount = useMemo(
     () =>
@@ -67,13 +67,10 @@ export default function PoolDialog({
     >
       <div ref={list} hidden={Boolean(selected)}>
         <p className="pool-info">
-          每包按稀有度加权抽取 <b>{pack.cardsPerPack}</b> 张，当前全幅异画概率为{" "}
-          <b>{Number((effectiveAlt * 100).toFixed(1))}%</b>
-          {luck > 0 && (
+          每包按原作稀有度抽取 <b>{pack.cardsPerPack}</b> 张，每张卡牌皆有机会邂逅全幅异画
+          {hasPassbook && luck > 0 && (
             <>
-              （
-              <GreedRingGlyph size={12} className="inline-glyph" /> 含奇运积蓄{" "}
-              <b>{luck}/100</b> 加成）
+              （<GreedRingGlyph size={12} className="inline-glyph" /> 幸运存折正在积蓄好运）
             </>
           )}
           。本卡池共收录{" "}

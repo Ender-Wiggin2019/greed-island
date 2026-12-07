@@ -484,13 +484,12 @@ test('legacy account balance is preserved and legacy starter opening has no welc
   assert.equal(starter.body.pocket.charges, 0);
 });
 
-test('server luck accumulates on low pulls and enforces Risky Dice charge cooldown', async (t) => {
+test('server gates Risky Dice behind owning 025 and enforces 5-charge cooldown once unlocked', async (t) => {
   let clock = 5_000_000;
   const client = await makeClient({
     cards: [
-      ...starterCardsFixture(),
-      { id: '025', number: '025', name: '风险骰子', type: 'slot', rank: 'B' },
-      { id: '013', number: '013', name: '幸运存折', type: 'slot', rank: 'A' },
+      { id: '022', number: '022', name: '脱拉A梦', type: 'slot', rank: 'A', limit: 22 },
+      { id: '025', number: '025', name: '风险骰子', type: 'slot', rank: 'B', limit: 30 },
     ],
     now: () => clock,
     random: () => 0.5,
@@ -498,38 +497,44 @@ test('server luck accumulates on low pulls and enforces Risky Dice charge cooldo
   t.after(() => client.close());
 
   const guest = await client.request('/api/auth/guest', { method: 'POST' });
-  assert.equal(guest.body.dice.charges, 3);
-  assert.equal(guest.body.dice.maxCharges, 3);
+  assert.equal(guest.body.dice.unlocked, false);
+  assert.equal(guest.body.dice.charges, 0);
 
-  const dice1 = await client.request('/api/luck/event', {
+  // Rolling before owning 025 is rejected with 409 DICE_LOCKED
+  const locked = await client.request('/api/luck/event', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ event: 'risk_dice' }),
   });
-  assert.equal(dice1.response.status, 200);
-  assert.equal(dice1.body.isLucky, true);
-  assert.equal(dice1.body.luck, 12);
-  assert.equal(dice1.body.coins, 2);
-  assert.equal(dice1.body.dice.charges, 2);
+  assert.equal(locked.response.status, 409);
+  assert.equal(locked.body.error.code, 'DICE_LOCKED');
 
-  // Spend remaining 2 charges
-  const dice2 = await client.request('/api/luck/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ event: 'risk_dice' }),
-  });
-  assert.equal(dice2.response.status, 200);
-  assert.equal(dice2.body.dice.charges, 1);
+  // Open starter (100 coins) then open relic pack -> pulls 025 and unlocks Risky Dice!
+  await client.request('/api/starter/open', { method: 'POST', body: '{}' });
+  const packOpen = await client.request('/api/packs/relic/open', { method: 'POST', body: '{}' });
+  assert.equal(packOpen.response.status, 200);
+  assert.equal(packOpen.body.cards[0].id, '025');
 
-  const dice3 = await client.request('/api/luck/event', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ event: 'risk_dice' }),
-  });
-  assert.equal(dice3.response.status, 200);
-  assert.equal(dice3.body.dice.charges, 0);
+  const unlockedMe = await client.request('/api/auth/me');
+  assert.equal(unlockedMe.body.dice.unlocked, true);
+  assert.equal(unlockedMe.body.dice.charges, 5);
+  assert.equal(unlockedMe.body.dice.maxCharges, 5);
+  const startCoins = unlockedMe.body.coins;
+  const startLuck = unlockedMe.body.luck;
 
-  // 4th immediate roll rejected with 409 DICE_COOLDOWN
+  // Spend all 5 charges (each Lucky roll gives +18 luck and +3 coins while luck < 100)
+  for (let i = 0; i < 5; i += 1) {
+    const roll = await client.request('/api/luck/event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ event: 'risk_dice' }),
+    });
+    assert.equal(roll.response.status, 200);
+    assert.equal(roll.body.isLucky, true);
+    assert.equal(roll.body.dice.charges, 4 - i);
+  }
+
+  // 6th immediate roll rejected with 409 DICE_COOLDOWN
   const blocked = await client.request('/api/luck/event', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -539,19 +544,110 @@ test('server luck accumulates on low pulls and enforces Risky Dice charge cooldo
   assert.equal(blocked.body.error.code, 'DICE_COOLDOWN');
   assert.equal(blocked.body.error.details.dice.charges, 0);
 
-  // Advance 3 minutes -> 1 charge recovered and rolling succeeds again
-  clock += 3 * 60_000;
+  // Advance 2 minutes -> 1 charge recovered and rolling succeeds again
+  clock += 2 * 60_000;
   const me = await client.request('/api/auth/me');
-  assert.equal(me.body.luck, 36);
-  assert.equal(me.body.coins, 6);
+  assert.equal(me.body.luck, Math.min(100, startLuck + 90));
+  assert.equal(me.body.coins, startCoins + 15);
   assert.equal(me.body.dice.charges, 1);
 
-  const dice4 = await client.request('/api/luck/event', {
+  const recovered = await client.request('/api/luck/event', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ event: 'risk_dice' }),
   });
-  assert.equal(dice4.response.status, 200);
-  assert.equal(dice4.body.luck, 48);
-  assert.equal(dice4.body.dice.charges, 0);
+  assert.equal(recovered.response.status, 200);
+  assert.equal(recovered.body.dice.charges, 0);
+});
+
+test('existing online accounts with 10/20 cumulative paid packs receive sequential milestone packs without duplicates', async (t) => {
+  let clock = 8_000_000;
+  const client = await makeClient({
+    cards: [
+      { id: '022', number: '022', name: '脱拉A梦', type: 'slot', rank: 'A', limit: 22 },
+      { id: '013', number: '013', name: '幸运存折', type: 'slot', rank: 'A', limit: 20 },
+      { id: '025', number: '025', name: '风险骰子', type: 'slot', rank: 'B', limit: 30 },
+      { id: '1001', number: '1001', name: '偷窥', type: 'spell', rank: 'G', limit: 200 },
+    ],
+    config: { initialCoins: 1000 },
+    now: () => clock,
+    random: () => 0.5,
+  });
+  t.after(() => client.close());
+
+  // Register a legacy-style online account, open starter, then record 9 paid spell packs -> NOT eligible yet!
+  const reg = await client.request('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'veteran_hunter', password: 'password1234' }),
+  });
+  assert.equal(reg.response.status, 200);
+  const userId = reg.body.user.id;
+  await openStarter(client);
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(1000, userId);
+
+  // Open 9 spell packs (no 013 or 025 in spell pool)
+  for (let i = 0; i < 9; i += 1) {
+    const r = await client.request('/api/packs/spell/open', { method: 'POST', body: '{}' });
+    assert.equal(r.response.status, 200);
+  }
+
+  const at9 = await client.request('/api/auth/me');
+  assert.equal(at9.body.paidPacksCount, 9);
+  assert.deepEqual(at9.body.pendingMilestones, []);
+  const earlyAttempt = await client.request('/api/milestones/milestone-passbook/open', { method: 'POST', body: '{}' });
+  assert.equal(earlyAttempt.response.status, 409);
+  assert.equal(earlyAttempt.body.error.code, 'MILESTONE_NOT_ELIGIBLE');
+
+  // Open 11 more spell packs -> cumulative 20 paid packs without 013 or 025!
+  for (let i = 0; i < 11; i += 1) {
+    const r = await client.request('/api/packs/spell/open', { method: 'POST', body: '{}' });
+    assert.equal(r.response.status, 200);
+  }
+
+  // Logout & re-login as this existing online account -> sees ONLY milestone-passbook first (strict 013 -> 025 order!)
+  const logout = await client.request('/api/auth/logout', { method: 'POST' });
+  assert.equal(logout.response.status, 200);
+  const login = await client.request('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'veteran_hunter', password: 'password1234' }),
+  });
+  assert.equal(login.response.status, 200);
+  assert.equal(login.body.paidPacksCount, 20);
+  assert.deepEqual(login.body.pendingMilestones, ['milestone-passbook']);
+
+  // Cannot skip ahead to milestone-dice before claiming milestone-passbook
+  const skipDice = await client.request('/api/milestones/milestone-dice/open', { method: 'POST', body: '{}' });
+  assert.equal(skipDice.response.status, 409);
+  assert.equal(skipDice.body.error.code, 'MILESTONE_NOT_ELIGIBLE');
+
+  // Claim 10-pack milestone -> awards 013 Luck Passbook and queues 20-pack milestone-dice next!
+  const claimPassbook = await client.request('/api/milestones/milestone-passbook/open', { method: 'POST', body: '{}' });
+  assert.equal(claimPassbook.response.status, 200);
+  assert.equal(claimPassbook.body.cards[0].id, '013');
+  assert.equal(claimPassbook.body.paidPacksCount, 20);
+  assert.deepEqual(claimPassbook.body.pendingMilestones, ['milestone-dice']);
+
+  // Replaying milestone-passbook never grants a second copy
+  const replayPassbook = await client.request('/api/milestones/milestone-passbook/open', { method: 'POST', body: '{}' });
+  assert.equal(replayPassbook.response.status, 200);
+  assert.equal(replayPassbook.body.replayed, true);
+  assert.equal(replayPassbook.body.openingId, claimPassbook.body.openingId);
+
+  // Claim 20-pack milestone -> awards 025 Risky Dice, unlocks dice, clears pendingMilestones!
+  const claimDice = await client.request('/api/milestones/milestone-dice/open', { method: 'POST', body: '{}' });
+  assert.equal(claimDice.response.status, 200);
+  assert.equal(claimDice.body.cards[0].id, '025');
+  assert.equal(claimDice.body.dice.unlocked, true);
+  assert.equal(claimDice.body.dice.charges, 5);
+  assert.equal(claimDice.body.paidPacksCount, 20);
+  assert.deepEqual(claimDice.body.pendingMilestones, []);
+
+  // Verify exactly 1 copy of 013 and 1 copy of 025 in collection
+  const col = await client.request('/api/collection');
+  const copies013 = col.body.cards.filter((c) => c.cardId === '013').reduce((s, c) => s + c.copies, 0);
+  const copies025 = col.body.cards.filter((c) => c.cardId === '025').reduce((s, c) => s + c.copies, 0);
+  assert.equal(copies013, 1);
+  assert.equal(copies025, 1);
 });

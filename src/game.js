@@ -7,6 +7,18 @@ export const series = {
     tag: "免费初遇礼",
     desc: "撕开你在贪婪之岛的第一包卡牌，开启玛莎多拉的收藏旅程。",
   },
+  "milestone-passbook": {
+    title: "十包里程碑礼",
+    en: "MILESTONE REWARD · 10 PACKS",
+    tag: "十包赠礼",
+    desc: "累计拆封满 10 包的专属里程碑卡包，为你奉上开启幸运存折的珍稀秘宝。",
+  },
+  "milestone-dice": {
+    title: "二十包里程碑礼",
+    en: "MILESTONE REWARD · 20 PACKS",
+    tag: "二十包赠礼",
+    desc: "累计拆封满 20 包的专属里程碑卡包，为你奉上多利亚斯风险骰子。",
+  },
   relic: {
     title: "指定口袋包",
     en: "RELIC SERIES",

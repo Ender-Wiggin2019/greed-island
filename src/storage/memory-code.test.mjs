@@ -189,38 +189,44 @@ test("Sealed .gi-save.json archive verifies server exports and blocks text-edito
 
 test("Local game API exports, imports with pre-restore rollback, and supports 1-click undo", async () => {
   let clock = 10_000_000;
+  let rollCount = 0;
   const api = createLocalGameApi({
     store: createMemorySnapshotStore(),
     now: () => clock,
-    random: () => 0.5,
+    // First paid draw hits 013 Luck Passbook early (soft chance), then normal non-alt draws
+    random: () => (rollCount++ === 1 ? 0.01 : 0.5),
   });
 
   await api("auth/guest", { method: "POST" });
   await api("starter/open", { method: "POST" });
-  await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
+  await api("packs/relic/open", { method: "POST" });
+
+  const beforeExport = await api("auth/me");
+  assert.equal(beforeExport.coins, 90);
+  assert.ok(beforeExport.luck > 0);
 
   const exported = await api.exportMemoryCard();
-  assert.equal(exported.summary.coins, 102);
-  assert.equal(exported.summary.luck, 12);
+  assert.equal(exported.summary.coins, 90);
+  assert.equal(exported.summary.luck, beforeExport.luck);
   assert.ok(exported.memoryCode.startsWith("GI1-"));
 
   // Spend coins to diverge current state
   await api("packs/relic/open", { method: "POST" });
   const diverged = await api("auth/me");
-  assert.equal(diverged.coins, 92);
+  assert.equal(diverged.coins, 80);
 
-  // Import the earlier Memory Code -> restores coins 102 & luck 12 and saves rollback!
+  // Import the earlier Memory Code -> restores coins 90 & luck and saves rollback!
   const restored = await api.importMemoryCard(exported.memoryCode);
   assert.equal(restored.kind, "memory-code");
   assert.equal(restored.canUndo, true);
-  assert.equal((await api("auth/me")).coins, 102);
-  assert.equal((await api("auth/me")).luck, 12);
+  assert.equal((await api("auth/me")).coins, 90);
+  assert.equal((await api("auth/me")).luck, beforeExport.luck);
   assert.equal(await api.hasRollback(), true);
 
-  // Undo restores the 92-coin diverged state cleanly
+  // Undo restores the 80-coin diverged state cleanly
   const undone = await api.undoLastImport();
   assert.equal(undone.restored, true);
-  assert.equal((await api("auth/me")).coins, 92);
+  assert.equal((await api("auth/me")).coins, 80);
   assert.equal(await api.hasRollback(), false);
 });
 

@@ -17,10 +17,10 @@ import CardStoryNotes from "./CardStoryNotes";
 import CoinShowerCanvas from "./CoinShowerCanvas";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
-import { GreedRingGlyph } from "./IslandGlyphs";
+import { GreedRingGlyph, RaritySealSvg } from "./IslandGlyphs";
 import { BurstCanvas } from "./AmbientField";
-import { series } from "../game";
-import { summarizePackOdds } from "../game-rules";
+import { series, thumbURL } from "../game";
+import { getSpecialCardEffect, summarizePackOdds } from "../game-rules";
 import { renderOpeningSharePng } from "../utils/opening-export";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import {
@@ -35,18 +35,32 @@ import {
   playClick,
   playCoinClaim,
   playHoverTick,
+  playImplosionHold,
   playPackChargeSwell,
   playPackRipOpen,
   playRarityBreakthrough,
+  playRelicBounce,
   playTearCrackle,
 } from "../utils/sound";
 
 const PACK_PALETTE = {
   starter: ["#ffe694", "#8ff5c6", "#f4b942", "#ffffff"],
+  "milestone-passbook": ["#ffe89c", "#d896ff", "#8ff5c6", "#ffffff"],
+  "milestone-dice": ["#ffe490", "#68c8ff", "#f4b942", "#ffffff"],
   spell: ["#9df8cb", "#ffe494", "#55cf9e", "#ffffff"],
   relic: ["#f2a8ff", "#ffe596", "#c678ff", "#ffffff"],
   adventure: ["#ffd982", "#ff9e5e", "#fff4c7", "#8be8ff"],
   rare: ["#fff4b0", "#d8ad55", "#8cf0ce", "#ffffff"],
+};
+
+const STAGE_COLORS = {
+  matte: ["#fff8e6", "#e4d8bc", "#ffffff"],
+  satin: ["#e3f8ff", "#7ad0ff", "#3ca4ff", "#ffffff"],
+  holo: ["#f8e2ff", "#d47eff", "#9e5eff", "#6ed8ff", "#ffffff"],
+  cosmos: ["#fff5cf", "#ffc444", "#ff841a", "#ff4a1c", "#ffffff"],
+  mythic: ["#fffdf0", "#ffe454", "#ffaa24", "#ff5e2b", "#ffffff"],
+  gm: ["#d4fbff", "#6aeaff", "#b67eff", "#ffe28a", "#ffffff"],
+  alt: ["#ff52d9", "#ff9f2e", "#fff04d", "#47ff9c", "#3be8ff", "#a86eff", "#ffffff"],
 };
 
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
@@ -85,6 +99,9 @@ export default function Opening({
 }) {
   const id = opening.pack.id;
   const isStarter = id === "starter";
+  const isMilestonePassbook = id === "milestone-passbook";
+  const isMilestoneDice = id === "milestone-dice";
+  const isMilestone = isMilestonePassbook || isMilestoneDice;
   const welcomeReward = isStarter ? Number(opening.welcomeReward) || 0 : 0;
   const meta = series[id] || { title: opening.pack.name, en: "BOOSTER PACK" };
 
@@ -94,12 +111,15 @@ export default function Opening({
   const [tearDir, setTearDir] = useState(1);
   // Per-card Hearthstone phases: "sealed" | "charging" | "flipping" | "revealed"
   const [cardPhases, setCardPhases] = useState({});
-  // Clash Royale mid-charge breakthrough ("破境升格") & full-screen light-pillar rarity splash
-  const [escalatedSlots, setEscalatedSlots] = useState({});
+  // Per-card live rarity stage ("satin" -> "holo" -> "cosmos" -> "mythic" -> "alt") & implosion hold state
+  const [slotDisplayKinds, setSlotDisplayKinds] = useState({});
+  const [slotImploding, setSlotImploding] = useState({});
+  const [stageEclipse, setStageEclipse] = useState(false);
+  const [breakthroughBanner, setBreakthroughBanner] = useState(null);
   const [raritySplash, setRaritySplash] = useState(null);
   const [packCompressing, setPackCompressing] = useState(false);
   const [noteIndex, setNoteIndex] = useState(null);
-  const [shakeLevel, setShakeLevel] = useState(0); // 0 | 1 | 2 | 3
+  const [shakeLevel, setShakeLevel] = useState(0); // 0 | 1 | 2 | 3 | 4
   const [flashMode, setFlashMode] = useState("");
   const [spotlightIdx, setSpotlightIdx] = useState(-1);
   const [callout, setCallout] = useState(null);
@@ -110,6 +130,10 @@ export default function Opening({
   const [sharingImage, setSharingImage] = useState(false);
   const [shareImageError, setShareImageError] = useState(false);
   const [shareImageModal, setShareImageModal] = useState(null);
+  const [floorAnimPct, setFloorAnimPct] = useState(null);
+  const [bouncingRelicId, setBouncingRelicId] = useState(null);
+  const [bouncedRelicMap, setBouncedRelicMap] = useState({});
+  const floorAnimPlayedRef = useRef(null);
 
   const stageRef = useRef(null);
   const fanRef = useRef(null);
@@ -120,7 +144,7 @@ export default function Opening({
   const coinShowerRef = useRef(null);
   const dragRef = useRef({ active: false, startX: 0, width: 220 });
   const timersRef = useRef([]);
-  const flipTimersRef = useRef(new Map());
+  const slotStepTimersRef = useRef(new Map());
   const cascadeQueueRef = useRef([]);
   const phasesRef = useRef({});
   const welcomeFiredRef = useRef(false);
@@ -128,14 +152,29 @@ export default function Opening({
   const rippingRef = useRef(false);
   const burstStartedRef = useRef(false);
 
+  const clearSlotTimers = useCallback((index) => {
+    const list = slotStepTimersRef.current.get(index);
+    if (Array.isArray(list)) {
+      list.forEach(clearTimeout);
+    }
+    slotStepTimersRef.current.delete(index);
+  }, []);
+
+  const clearAllSlotTimers = useCallback(() => {
+    slotStepTimersRef.current.forEach((list) => {
+      if (Array.isArray(list)) list.forEach(clearTimeout);
+    });
+    slotStepTimersRef.current.clear();
+  }, []);
+
   // Reset cleanly if user hits "Buy Again" and openingId changes
   useEffect(() => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
-    flipTimersRef.current.forEach(clearTimeout);
-    flipTimersRef.current.clear();
+    clearAllSlotTimers();
     cascadeQueueRef.current = [];
     cancelAnimationFrame(autoRipRaf.current);
+    burstRef.current?.clear();
     coinShowerRef.current?.clear();
     rippingRef.current = false;
     burstStartedRef.current = false;
@@ -146,7 +185,10 @@ export default function Opening({
     setTearProgress(0);
     setTearDir(1);
     setCardPhases({});
-    setEscalatedSlots({});
+    setSlotDisplayKinds({});
+    setSlotImploding({});
+    setStageEclipse(false);
+    setBreakthroughBanner(null);
     setRaritySplash(null);
     setPackCompressing(false);
     setNoteIndex(null);
@@ -160,7 +202,7 @@ export default function Opening({
     setTextCopied(false);
     setSharingImage(false);
     setShareImageModal(null);
-  }, [opening.openingId]);
+  }, [clearAllSlotTimers, opening.openingId]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -182,13 +224,13 @@ export default function Opening({
         prevFocus.focus({ preventScroll: true });
       }
       timersRef.current.forEach(clearTimeout);
-      flipTimersRef.current.forEach(clearTimeout);
-      flipTimersRef.current.clear();
+      clearAllSlotTimers();
       cascadeQueueRef.current = [];
       cancelAnimationFrame(autoRipRaf.current);
+      burstRef.current?.clear();
       coinShowerRef.current?.clear();
     };
-  }, []);
+  }, [clearAllSlotTimers]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -389,14 +431,37 @@ export default function Opening({
     playPackRipOpen();
 
     emitCenter({
-      count: 82,
+      count: 96,
       colors: PACK_PALETTE[id] || PACK_PALETTE.spell,
-      speed: 520,
+      speed: 550,
       spread: Math.PI * 2,
       size: 4.8,
-      gravity: 235,
-      life: 1.18,
+      gravity: 225,
+      life: 1.24,
+      glow: true,
     });
+    if (stageRef.current && burstRef.current) {
+      const r = stageRef.current.getBoundingClientRect();
+      const cx = r.width * 0.5;
+      const cy = r.height * 0.44;
+      const palette = PACK_PALETTE[id] || PACK_PALETTE.spell;
+      burstRef.current.emitRing(cx, cy, {
+        startRadius: 22,
+        endRadius: Math.min(r.width, r.height) * 0.46,
+        life: 0.64,
+        lineWidth: 3.4,
+        alpha: 0.78,
+        color: palette[0],
+      });
+      burstRef.current.emitRing(cx, cy, {
+        startRadius: 10,
+        endRadius: Math.min(r.width, r.height) * 0.3,
+        life: 0.46,
+        lineWidth: 2,
+        alpha: 0.6,
+        color: "#ffffff",
+      });
+    }
 
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     queueTimer(() => setShakeLevel(0), 420);
@@ -567,9 +632,11 @@ export default function Opening({
     setSlotPhase(index, "revealed");
     setSpotlightIdx((cur) => (cur === index ? -1 : cur));
     setRaritySplash((cur) => (cur?.index === index ? null : cur));
+    setBreakthroughBanner((cur) => (cur?.index === index ? null : cur));
+    setStageEclipse(false);
 
     // Give a brief reverent pause to admire the artwork & foil before sliding in the Lore Plaque!
-    const noteDelay = reduced ? 0 : spec?.spotlight ? 320 : 150;
+    const noteDelay = reduced ? 0 : spec?.spotlight ? 340 : 150;
     queueTimer(() => {
       if (phasesRef.current[index] === "revealed") {
         setNoteIndex(index);
@@ -581,13 +648,13 @@ export default function Opening({
       queueTimer(() => triggerWelcomeCoinShower(index), 140);
     }
 
-    // Sequential cascade ("全部翻开"): advance cleanly to the next sealed card after a dramatic breather!
+    // Sequential cascade ("依次全部翻开"): advance cleanly to the next sealed card after a dramatic breather!
     if (cascadeQueueRef.current.length > 0) {
       const nextQueue = cascadeQueueRef.current.filter((i) => (phasesRef.current[i] || "sealed") === "sealed");
       cascadeQueueRef.current = nextQueue;
       if (nextQueue.length > 0) {
         const nextIdx = nextQueue.shift();
-        const pauseMs = reduced ? 20 : spec?.spotlight ? 560 : 280;
+        const pauseMs = reduced ? 20 : spec?.spotlight ? 640 : 280;
         queueTimer(() => {
           triggerRevealRef.current?.(nextIdx);
         }, pauseMs);
@@ -600,92 +667,175 @@ export default function Opening({
     const item = resolvedCards[index];
     if (!item || phasesRef.current[index] !== "charging") return;
 
-    const pending = flipTimersRef.current.get(index);
-    if (pending) {
-      clearTimeout(pending);
-      flipTimersRef.current.delete(index);
-    }
+    clearSlotTimers(index);
 
     const spec = item.reveal;
+    const isSupreme = spec.altPrestige === "supreme" || spec.altPrestige === "legendary";
     setRaritySplash((cur) => (cur?.index === index ? null : cur));
-    setEscalatedSlots((prev) => (prev[index] ? prev : { ...prev, [index]: true }));
+    setBreakthroughBanner((cur) => (cur?.index === index ? null : cur));
+    setStageEclipse(false);
+    setSlotImploding((prev) => (prev[index] ? { ...prev, [index]: 0 } : prev));
+    setSlotDisplayKinds((prev) => ({ ...prev, [index]: spec.kind }));
     setSlotPhase(index, "flipping");
-    playCardFlip(spec.soundTier, spec.isAlt);
+    playCardFlip(spec.soundTier, spec.isAlt, spec.altPrestige);
 
     const flipOrigin = getSlotCenter(index);
 
     if (spec.flashMode) {
       setFlashMode(spec.flashMode);
-      queueTimer(() => setFlashMode(""), spec.kind === "alt" ? 860 : spec.spotlight ? 680 : 440);
+      const flashDur = isSupreme ? 1050 : spec.kind === "alt" ? 900 : spec.spotlight ? 740 : 440;
+      queueTimer(() => setFlashMode(""), flashDur);
     }
 
     if (spec.shakeLevel > 0) {
       setShakeLevel(spec.shakeLevel);
-      queueTimer(() => setShakeLevel(0), spec.shakeLevel >= 3 ? 620 : spec.shakeLevel === 2 ? 460 : 280);
+      const shakeDur = spec.shakeLevel >= 4 ? 760 : spec.shakeLevel === 3 ? 620 : spec.shakeLevel === 2 ? 440 : 260;
+      queueTimer(() => setShakeLevel(0), shakeDur);
     }
 
     if (spec.callout) {
       setCallout(spec.callout);
-      queueTimer(() => setCallout(null), spec.kind === "alt" ? 3400 : spec.spotlight ? 2800 : 2000);
+      queueTimer(() => setCallout(null), isSupreme ? 4000 : spec.kind === "alt" ? 3600 : spec.spotlight ? 3000 : 2100);
     }
 
     const burstCounts = {
-      alt: 118,
-      mythic: 92,
-      cosmos: 70,
-      gm: 76,
-      holo: 42,
-      satin: 24,
-      matte: 12,
+      alt: isSupreme ? 185 : 148,
+      mythic: 142,
+      cosmos: 108,
+      gm: 120,
+      holo: 72,
+      satin: 32,
+      matte: 14,
     };
     const burstSpeeds = {
-      alt: 540,
-      mythic: 480,
-      cosmos: 420,
-      gm: 440,
-      holo: 320,
-      satin: 240,
+      alt: isSupreme ? 620 : 570,
+      mythic: 540,
+      cosmos: 480,
+      gm: 500,
+      holo: 380,
+      satin: 260,
       matte: 180,
     };
+    const isHighGlow = spec.isAlt || spec.kind === "mythic" || spec.kind === "cosmos" || spec.kind === "holo" || spec.kind === "gm";
 
     burstRef.current?.emit(flipOrigin.x, flipOrigin.y, {
-      count: burstCounts[spec.kind] || 12,
+      count: burstCounts[spec.kind] || 14,
       colors: spec.burstColors,
       speed: burstSpeeds[spec.kind] || 190,
       spread: Math.PI * 2,
-      size: spec.kind === "alt" ? 5.0 : spec.spotlight ? 4.4 : 3.0,
-      gravity: spec.spotlight ? 185 : 140,
-      life: spec.kind === "alt" ? 1.55 : spec.spotlight ? 1.3 : 0.82,
+      size: isSupreme ? 5.6 : spec.kind === "alt" ? 5.2 : spec.spotlight ? 4.6 : 3.1,
+      gravity: spec.spotlight ? 175 : 140,
+      life: isSupreme ? 1.75 : spec.kind === "alt" ? 1.6 : spec.spotlight ? 1.38 : 0.84,
+      glow: isHighGlow,
+      shapes: spec.kind === "cosmos"
+        ? ["star", "streak", "ember", "foil"]
+        : ["star", "streak", "foil", "spark"],
     });
 
-    if (spec.kind === "alt" || spec.kind === "mythic" || spec.kind === "cosmos") {
+    // Expanding canvas shockwave rings synced to flip impact!
+    if (isHighGlow || spec.kind === "satin") {
+      burstRef.current?.emitRing(flipOrigin.x, flipOrigin.y, {
+        startRadius: 24,
+        endRadius: isSupreme || spec.kind === "mythic" || spec.kind === "alt" ? 420 : spec.kind === "cosmos" ? 340 : 240,
+        life: 0.72,
+        lineWidth: spec.shakeLevel >= 3 ? 4.5 : 3,
+        alpha: 0.9,
+        color: spec.accent,
+      });
+    }
+    if (spec.spotlight) {
       queueTimer(() => {
-        const afterOrigin = getSlotCenter(index);
-        burstRef.current?.emit(afterOrigin.x, afterOrigin.y, {
-          count: spec.kind === "alt" ? 58 : spec.kind === "mythic" ? 42 : 28,
-          colors: spec.burstColors,
-          speed: 360,
-          spread: Math.PI * 2,
-          size: 4.0,
-          gravity: 160,
-          life: 1.2,
+        const ringCenter = getSlotCenter(index);
+        burstRef.current?.emitRing(ringCenter.x, ringCenter.y, {
+          startRadius: 18,
+          endRadius: isSupreme ? 500 : 380,
+          life: 0.85,
+          lineWidth: 2.8,
+          alpha: 0.75,
+          color: spec.secondary || "#ffffff",
         });
-      }, 320);
+      }, 130);
+    }
+
+    // Multi-wave celebratory twin-fountain fireworks (A / S / SS / GM / Full-Art!)
+    if (isHighGlow) {
+      queueTimer(() => {
+        const c = getSlotCenter(index);
+        const offset = Math.min(130, (stageRef.current?.clientWidth || 720) * 0.16);
+        const sideCount = isSupreme ? 46 : spec.kind === "alt" || spec.kind === "mythic" ? 38 : spec.kind === "cosmos" ? 28 : 18;
+        const sideSpeed = spec.kind === "holo" ? 270 : 380;
+        burstRef.current?.emit(c.x - offset, c.y - 36, {
+          count: sideCount,
+          colors: spec.burstColors,
+          speed: sideSpeed,
+          spread: Math.PI * 1.4,
+          angle: -Math.PI * 0.65,
+          size: 4.2,
+          gravity: 165,
+          life: 1.25,
+          glow: true,
+          shapes: ["star", "streak", "foil"],
+        });
+        burstRef.current?.emit(c.x + offset, c.y - 36, {
+          count: sideCount,
+          colors: spec.burstColors,
+          speed: sideSpeed,
+          spread: Math.PI * 1.4,
+          angle: -Math.PI * 0.35,
+          size: 4.2,
+          gravity: 165,
+          life: 1.25,
+          glow: true,
+          shapes: ["star", "streak", "foil"],
+        });
+      }, 260);
+    }
+
+    // Wave 3 & 4: Rising embers for S, golden meteor shower for SS/GM, rainbow-gold snowfall for Full-Art!
+    if (spec.kind === "cosmos" || spec.kind === "mythic" || spec.kind === "gm" || spec.kind === "alt") {
+      queueTimer(() => {
+        burstRef.current?.emitRain({
+          count: isSupreme ? 68 : spec.kind === "alt" || spec.kind === "mythic" ? 54 : 36,
+          colors: spec.burstColors,
+          size: isSupreme ? 4.4 : 3.8,
+          life: 1.75,
+          rising: spec.kind === "cosmos",
+          glow: true,
+        });
+      }, 520);
+    }
+
+    if (isSupreme || spec.kind === "mythic" || spec.kind === "alt") {
+      queueTimer(() => {
+        const crown = getSlotCenter(index);
+        burstRef.current?.emit(crown.x, crown.y - 72, {
+          count: isSupreme ? 64 : 44,
+          colors: spec.burstColors,
+          speed: 340,
+          spread: Math.PI * 2,
+          size: 4.4,
+          gravity: 130,
+          life: 1.45,
+          glow: true,
+          shapes: ["star", "foil"],
+        });
+      }, 780);
     }
 
     // Safety fallback in case CSS animationend doesn't fire (e.g. background tab)
-    queueTimer(() => finishFlip(index), spec.flipMs + 160);
-  }, [finishFlip, getSlotCenter, queueTimer, resolvedCards, setSlotPhase]);
+    queueTimer(() => finishFlip(index), spec.flipMs + 180);
+  }, [clearSlotTimers, finishFlip, getSlotCenter, queueTimer, resolvedCards, setSlotPhase]);
 
   /* ==========================================================================
-   * CEREMONIAL 3-BEAT REVEAL CHOREOGRAPHY (HEARTHSTONE × CLASH ROYALE × 1/100B)
-   *  Beat 1A ("charging"): Card lifts with suspense glow & rising tension audio.
-   *  Beat 1B ("breakthrough"): S / SS / GM / Full-Art shatter into true rarity
-   *            color + towering vertical light-pillar splash (tap to skip!).
-   *  Beat 2 ("flipping"): Weighty double-sided 3D spin (180° -> 540° -> 900°)
-   *            with slow-mo apex, shockwaves, flash, shake & fireworks.
-   *  Settled ("revealed"): Same CardFace stays mounted (ZERO unmount/hitch!),
-   *            followed by a reverent pause before the Lore Plaque rises.
+   * CEREMONIAL MULTI-STAGE REVEAL CHOREOGRAPHY (GREED ISLAND 100x)
+   *  - D–H (matte): snappy clean flip
+   *  - B/C (satin): crisp frost-sapphire pulse
+   *  - A (holo): sapphire -> SHATTER into Arcane Amethyst Crest Splash + 540° spin
+   *  - S (cosmos): purple -> HEARTBEAT IMPLOSION HOLD -> Blazing Solar Pillar + flare + 720° slam
+   *  - SS (mythic) / GM: purple -> S Orange False-Out -> ECLIPSE FREEZE IMPLOSION
+   *                      -> Cathedral Sovereign Gold Seal Detonation + 900° earthquake slam
+   *  - Full-Art (alt / S·SS supreme): multi-breakthrough -> Prismatic Supernova + SETI-grade
+   *                      layered aurora slab + persistent decelerating god-rays!
    * ========================================================================== */
   const triggerReveal = useCallback(
     (index) => {
@@ -698,9 +848,10 @@ export default function Opening({
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
       if (reduced) {
+        setSlotDisplayKinds((prev) => ({ ...prev, [index]: spec.kind }));
         setSlotPhase(index, "revealed");
         setNoteIndex(index);
-        playCardFlip(spec.soundTier, spec.isAlt);
+        playCardFlip(spec.soundTier, spec.isAlt, spec.altPrestige);
         if (spec.callout) {
           setCallout(spec.callout);
           queueTimer(() => setCallout(null), 2200);
@@ -711,73 +862,182 @@ export default function Opening({
         return;
       }
 
-      // ---- BEAT 1A: CHARGE & RARITY LIGHT TELEGRAPH ----
+      clearSlotTimers(index);
+      const slotTimers = [];
+      const scheduleSlot = (fn, ms) => {
+        const t = setTimeout(fn, ms);
+        slotTimers.push(t);
+        timersRef.current.push(t);
+        return t;
+      };
+      slotStepTimersRef.current.set(index, slotTimers);
+
+      // ---- BEAT 1A: INITIAL CHARGE & FALSE-COLOR TELEGRAPH ----
+      const initialKind = spec.initialKind || spec.kind;
+      setSlotDisplayKinds((prev) => ({ ...prev, [index]: initialKind }));
+      setSlotImploding((prev) => (prev[index] ? { ...prev, [index]: 0 } : prev));
       setSlotPhase(index, "charging");
       playCardCharge(spec.soundTier, spec.isAlt);
-      if (spec.spotlight || spec.kind === "holo") {
+      if (spec.spotlight) {
         setSpotlightIdx(index);
       }
 
       const origin = getSlotCenter(index);
-      const hasEscalation = Boolean(spec.escalateMs && spec.splash);
-      const initialColors = hasEscalation
-        ? spec.kind === "alt" || spec.kind === "mythic"
-          ? ["#ffe79e", "#ff9924", "#ffffff"]
-          : ["#f0c9ff", "#c973ff", "#7ec8ff"]
-        : spec.burstColors;
+      const initialColors = STAGE_COLORS[initialKind] || spec.burstColors;
 
       burstRef.current?.emit(origin.x, origin.y, {
-        count: hasEscalation ? 18 : spec.kind === "holo" ? 14 : 8,
+        count: spec.spotlight ? 22 : spec.kind === "satin" ? 12 : 8,
         colors: initialColors,
-        speed: spec.spotlight ? 185 : 140,
+        speed: spec.spotlight ? 200 : 140,
         spread: Math.PI * 2,
         size: spec.spotlight ? 3.2 : 2.5,
         gravity: -45,
         life: 0.72,
+        glow: spec.spotlight,
+        shapes: ["star", "spark", "streak"],
       });
 
-      // ---- BEAT 1B: CLASH ROYALE BREAKTHROUGH + VERTICAL LIGHT-PILLAR SPLASH! ----
-      if (hasEscalation) {
-        queueTimer(() => {
+      // ---- BEAT 1B..1D: DATA-DRIVEN MULTI-STAGE SUSPENSE & BREAKTHROUGHS! ----
+      const steps = Array.isArray(spec.steps) ? spec.steps : [];
+      for (const st of steps) {
+        scheduleSlot(() => {
           if (phasesRef.current[index] !== "charging") return;
-          setEscalatedSlots((prev) => ({ ...prev, [index]: true }));
-          playRarityBreakthrough(spec.kind);
-          setShakeLevel(spec.kind === "alt" || spec.kind === "mythic" ? 2 : 1);
-          queueTimer(() => setShakeLevel(0), 280);
+          const center = getSlotCenter(index);
 
-          setRaritySplash({
-            index,
-            kind: spec.kind,
-            code: spec.splash.code,
-            title: spec.splash.title,
-            sub: spec.splash.sub,
-            accent: spec.accent,
-            accent2: item.tier.secondary || spec.accent,
-            durationMs: Math.max(700, spec.chargeMs - spec.escalateMs),
-          });
+          if (st.type === "implode") {
+            setSlotImploding((prev) => ({ ...prev, [index]: st.holdLevel || 1 }));
+            if (st.eclipse) setStageEclipse(true);
+            setBreakthroughBanner(null);
+            playImplosionHold(st.holdLevel || 1);
 
-          const midOrigin = getSlotCenter(index);
-          burstRef.current?.emit(midOrigin.x, midOrigin.y, {
-            count: spec.kind === "alt" ? 44 : 32,
-            colors: spec.burstColors,
-            speed: 310,
-            spread: Math.PI * 2,
-            size: 4.0,
-            gravity: -65,
-            life: 1.05,
-          });
-        }, spec.escalateMs);
+            const impColors = STAGE_COLORS[st.kind] || spec.burstColors;
+            // Collapsing energy ring + inward-sucked vortex sparks!
+            burstRef.current?.emitRing(center.x, center.y, {
+              startRadius: 240 + (st.holdLevel || 1) * 45,
+              endRadius: 12,
+              life: 0.36,
+              lineWidth: 2.5 + (st.holdLevel || 1) * 0.7,
+              alpha: 0.85,
+              color: impColors[0] || "#ffffff",
+            });
+            burstRef.current?.emitImplosion(center.x, center.y, {
+              count: 28 + (st.holdLevel || 1) * 14,
+              radius: 200 + (st.holdLevel || 1) * 45,
+              colors: impColors,
+              size: 3.0 + (st.holdLevel || 1) * 0.5,
+              life: 0.4,
+              pull: 1950 + (st.holdLevel || 1) * 350,
+            });
+            return;
+          }
+
+          if (st.type === "breakthrough") {
+            const stageKind = st.kind || spec.kind;
+            const stageColors = stageKind === spec.kind ? spec.burstColors : (STAGE_COLORS[stageKind] || spec.burstColors);
+            setSlotImploding((prev) => ({ ...prev, [index]: 0 }));
+            setStageEclipse(false);
+            setSlotDisplayKinds((prev) => ({ ...prev, [index]: stageKind }));
+            playRarityBreakthrough(stageKind, st.soundStage || "");
+
+            if (st.shake) {
+              setShakeLevel(st.shake);
+              queueTimer(() => setShakeLevel(0), st.shake >= 4 ? 580 : st.shake === 3 ? 460 : 320);
+            }
+
+            // Explosive shatter burst + shockwave ring!
+            burstRef.current?.emit(center.x, center.y, {
+              count: st.burstCount || 46,
+              colors: stageColors,
+              speed: 340 + (st.shake || 1) * 65,
+              spread: Math.PI * 2,
+              size: 3.8 + (st.shake || 1) * 0.4,
+              gravity: st.splash ? -50 : 60,
+              life: 1.15,
+              glow: true,
+              shapes: ["star", "streak", "foil"],
+            });
+            burstRef.current?.emitRing(center.x, center.y, {
+              startRadius: 16,
+              endRadius: 240 + (st.shake || 1) * 70,
+              life: 0.65,
+              lineWidth: 2.6 + (st.shake || 1) * 0.8,
+              alpha: 0.9,
+              color: stageColors[1] || stageColors[0] || "#ffffff",
+            });
+
+            if (st.banner) {
+              setBreakthroughBanner({
+                index,
+                kind: stageKind,
+                code: st.banner.code,
+                label: st.banner.label,
+              });
+            }
+
+            if (st.splash) {
+              setBreakthroughBanner(null);
+              const remainingMs = Math.max(760, spec.chargeMs - st.atMs);
+              setRaritySplash({
+                index,
+                kind: stageKind,
+                style: st.splash.style || "pillar",
+                code: st.splash.code,
+                title: st.splash.title,
+                sub: st.splash.sub,
+                seal: st.splash.seal || "sunburst",
+                flare: st.splash.flare || "single",
+                altPrestige: spec.altPrestige || null,
+                accent: spec.accent,
+                accent2: spec.secondary || item.tier.secondary || spec.accent,
+                durationMs: remainingMs,
+              });
+
+              // Launch ambient rising embers / golden meteors / rainbow rain DURING the splash!
+              if (st.splash.style !== "crest") {
+                burstRef.current?.emitRain({
+                  count: st.splash.style === "supreme" ? 60 : st.splash.style === "sovereign" || st.splash.style === "prismatic" ? 46 : 30,
+                  colors: spec.burstColors,
+                  size: st.splash.style === "supreme" ? 4.2 : 3.5,
+                  life: 1.75,
+                  rising: st.splash.style === "pillar",
+                  glow: true,
+                });
+
+                // Sustained mid-splash shimmer wave so long S/SS/Full-Art splashes stay alive & sparkling!
+                if (remainingMs >= 1800) {
+                  scheduleSlot(() => {
+                    if (phasesRef.current[index] !== "charging") return;
+                    const midCenter = getSlotCenter(index);
+                    burstRef.current?.emitRain({
+                      count: st.splash.style === "supreme" ? 50 : st.splash.style === "sovereign" || st.splash.style === "prismatic" ? 38 : 24,
+                      colors: spec.burstColors,
+                      size: st.splash.style === "supreme" ? 4.0 : 3.4,
+                      life: 1.6,
+                      rising: st.splash.style === "pillar",
+                      glow: true,
+                    });
+                    burstRef.current?.emitRing(midCenter.x, midCenter.y, {
+                      startRadius: 30,
+                      endRadius: st.splash.style === "supreme" ? 460 : 340,
+                      life: 0.9,
+                      lineWidth: 2.5,
+                      alpha: 0.72,
+                      color: spec.secondary || spec.accent,
+                    });
+                  }, Math.round(remainingMs * 0.44));
+                }
+              }
+            }
+          }
+        }, st.atMs);
       }
 
       // ---- BEAT 2: SCHEDULE 3D SPIN-FLIP CLIMAX ----
-      const flipTimer = setTimeout(() => {
-        flipTimersRef.current.delete(index);
+      scheduleSlot(() => {
         executeFlip(index);
       }, spec.chargeMs);
-      flipTimersRef.current.set(index, flipTimer);
-      timersRef.current.push(flipTimer);
     },
-    [executeFlip, getSlotCenter, isStarter, queueTimer, resolvedCards, setSlotPhase, triggerWelcomeCoinShower, welcomeReward],
+    [clearSlotTimers, executeFlip, getSlotCenter, isStarter, queueTimer, resolvedCards, setSlotPhase, triggerWelcomeCoinShower, welcomeReward],
   );
 
   triggerRevealRef.current = triggerReveal;
@@ -805,6 +1065,7 @@ export default function Opening({
 
   const revealedCount = resolvedCards.filter((_, i) => cardPhases[i] === "revealed").length;
   const noted = cardPhases[noteIndex] === "revealed" ? resolvedCards[noteIndex] : null;
+  const notedEffect = noted ? getSpecialCardEffect(noted.card.id) : null;
   const packOdds = useMemo(
     () => packConfig ? summarizePackOdds(Array.from(byId.values()), packConfig) : [],
     [byId, packConfig],
@@ -813,10 +1074,53 @@ export default function Opening({
   const single = resolvedCards.length === 1;
   const sealedCount = resolvedCards.filter((_, i) => (cardPhases[i] || "sealed") === "sealed").length;
   const done = resolvedCards.length > 0 && revealedCount === resolvedCards.length;
+
+  // Emotional card-bounce animation when a jackpot empties the Luck Passbook and owned Lucky Relics bounce it back up!
+  useEffect(() => {
+    if (!done || isStarter) return undefined;
+    const contributors = Array.isArray(opening.floorContributors) ? opening.floorContributors : [];
+    if (!opening.luckReset || contributors.length === 0) return undefined;
+    if (floorAnimPlayedRef.current === opening.openingId) return undefined;
+
+    floorAnimPlayedRef.current = opening.openingId;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setFloorAnimPct(opening.floorTotal ?? opening.luck ?? 0);
+      return undefined;
+    }
+
+    const timers = [];
+    setFloorAnimPct(0);
+    setBouncingRelicId(null);
+    setBouncedRelicMap({});
+
+    let running = 0;
+    contributors.forEach((relic, idx) => {
+      const at = 360 + idx * 420;
+      timers.push(
+        setTimeout(() => {
+          running = Math.min(100, running + Number(relic.bonus || 0));
+          setBouncingRelicId(relic.id);
+          setBouncedRelicMap((prev) => ({ ...prev, [relic.id]: relic.bonus }));
+          setFloorAnimPct(running);
+          playRelicBounce(idx);
+        }, at),
+      );
+      timers.push(
+        setTimeout(() => {
+          setBouncingRelicId((cur) => (cur === relic.id ? null : cur));
+        }, at + 350),
+      );
+    });
+
+    return () => {
+      timers.forEach(clearTimeout);
+    };
+  }, [done, isStarter, opening.floorContributors, opening.floorTotal, opening.luck, opening.luckReset, opening.openingId]);
   const altHits = resolvedCards.filter((x) => x.isAlt).length;
-  const highRankHits = resolvedCards.filter(
-    (x) => !x.isAlt && (x.tier.id === "mythic" || x.tier.id === "cosmos"),
-  ).length;
+  const mythicHits = resolvedCards.filter((x) => !x.isAlt && x.tier.id === "mythic").length;
+  const legendHits = resolvedCards.filter((x) => !x.isAlt && x.tier.id === "cosmos").length;
+  const epicHits = resolvedCards.filter((x) => !x.isAlt && x.tier.id === "holo").length;
   const canBuyAgain =
     Boolean(onBuyAgain && packConfig) && coins >= (packConfig?.cost ?? Infinity) && !busy;
 
@@ -831,6 +1135,7 @@ export default function Opening({
         shakeLevel > 0 ? `stage-shake shake-${shakeLevel}` : "",
         flashMode ? "flash-" + flashMode : "",
         spotlightIdx >= 0 ? "has-spotlight" : "",
+        stageEclipse ? "is-eclipse" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -841,6 +1146,7 @@ export default function Opening({
       {/* Swirling dark velvet Nen radial atmosphere */}
       <div className="opening-bg-swirl" aria-hidden="true" />
       <div className="opening-spotlight-scrim" aria-hidden="true" />
+      <div className="opening-eclipse-scrim" aria-hidden="true" />
       <div className="opening-flash-layer" aria-hidden="true" />
       <BurstCanvas ref={burstRef} className="opening-particles" />
       <CoinShowerCanvas ref={coinShowerRef} className="opening-coin-canvas" />
@@ -895,11 +1201,31 @@ export default function Opening({
         </div>
       )}
 
-      {/* Full-Screen Vertical Light-Pillar Pre-Roll Splash for S / SS / GM / Full-Art (tap anywhere to jump to flip!) */}
+      {/* Intermediate False-Out Breakthrough Pulse Banner (e.g. Purple -> S Orange before SS Eclipse!) */}
+      {breakthroughBanner && !raritySplash && (
+        <div
+          key={`${breakthroughBanner.index}-${breakthroughBanner.kind}-${breakthroughBanner.code}`}
+          className={"gi-breakthrough-banner kind-" + breakthroughBanner.kind}
+          role="status"
+          aria-live="polite"
+        >
+          <span className="gi-bt-code">{breakthroughBanner.code}</span>
+          <strong>{breakthroughBanner.label}</strong>
+        </div>
+      )}
+
+      {/* Full-Screen Cinematic Breakthrough Splash for A / S / SS / GM / Full-Art (tap anywhere to flip!) */}
       {raritySplash && (
         <button
           type="button"
-          className={"gi-rarity-splash kind-" + raritySplash.kind}
+          className={[
+            "gi-rarity-splash",
+            "kind-" + raritySplash.kind,
+            "style-" + (raritySplash.style || "pillar"),
+            raritySplash.altPrestige ? "prestige-" + raritySplash.altPrestige : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           style={{
             "--splash-accent": raritySplash.accent,
             "--splash-accent-2": raritySplash.accent2,
@@ -909,9 +1235,24 @@ export default function Opening({
           onClick={() => executeFlip(raritySplash.index)}
         >
           <span className="gi-splash-pillar" aria-hidden="true" />
+          {(raritySplash.style === "sovereign" || raritySplash.style === "supreme" || raritySplash.style === "prismatic") && (
+            <span className="gi-splash-pillar gi-splash-pillar-core" aria-hidden="true" />
+          )}
           <span className="gi-splash-rays" aria-hidden="true" />
+          {raritySplash.flare && (
+            <span className={"gi-splash-flare flare-" + raritySplash.flare} aria-hidden="true" />
+          )}
+          {(raritySplash.flare === "dual" || raritySplash.flare === "supreme") && (
+            <span className={"gi-splash-flare gi-splash-flare-cross flare-" + raritySplash.flare} aria-hidden="true" />
+          )}
+          <span className="gi-splash-seal" aria-hidden="true">
+            <RaritySealSvg variant={raritySplash.seal || "sunburst"} />
+          </span>
           <span className="gi-splash-ring" aria-hidden="true" />
           <span className="gi-splash-ring gi-splash-ring-2" aria-hidden="true" />
+          {(raritySplash.style === "sovereign" || raritySplash.style === "supreme" || raritySplash.style === "prismatic") && (
+            <span className="gi-splash-ring gi-splash-ring-3" aria-hidden="true" />
+          )}
           <span className="gi-splash-emblem">
             <em className="gi-splash-sub">{raritySplash.sub}</em>
             <strong className="gi-splash-code">{raritySplash.code}</strong>
@@ -952,7 +1293,11 @@ export default function Opening({
                 <span>
                   {isStarter
                     ? "轻点卡包或横向滑动，免费撕开你的第一包卡牌"
-                    : "轻点卡包，或沿封口横向撕开"}
+                    : isMilestonePassbook
+                      ? "累计拆包满 10 包达成！轻点或滑动撕开十包里程碑礼"
+                      : isMilestoneDice
+                        ? "累计拆包满 20 包达成！轻点或滑动撕开二十包里程碑礼"
+                        : "轻点卡包，或沿封口横向撕开"}
                 </span>
                 <ChevronsRight size={15} className="tear-chevron-anim" />
               </div>
@@ -985,22 +1330,22 @@ export default function Opening({
                 const fanRot = centerOffset * 2.2;
                 const fanY = Math.abs(centerOffset) * 4;
 
-                // Clash Royale false-color teaser before mid-charge breakthrough ("破境升格")!
-                const preBreakthrough =
-                  phase === "charging" && Boolean(spec.escalateMs && spec.splash) && !escalatedSlots[i];
-                const displayKind = preBreakthrough
-                  ? spec.kind === "alt" || spec.kind === "mythic"
-                    ? "cosmos"
-                    : "holo"
-                  : spec.kind;
+                // Live multi-stage rarity color progression (zero spoilers while sealed!)
+                const displayKind = isSealed
+                  ? ""
+                  : phase === "charging"
+                    ? (slotDisplayKinds[i] || spec.initialKind || spec.kind)
+                    : spec.kind;
+                const implodeLevel = phase === "charging" ? (slotImploding[i] || 0) : 0;
+                const isSupremeAlt = spec.altPrestige === "supreme" || spec.altPrestige === "legendary";
 
                 // ZERO SPOILERS: Never attach rarity classes while sealed!
                 const slotClasses = [
                   "fan-slot",
                   `phase-${phase}`,
-                  !isSealed ? `reveal-${displayKind}` : "",
-                  preBreakthrough ? "is-pre-breakthrough" : "",
-                  !preBreakthrough && escalatedSlots[i] && phase === "charging" ? "is-breakthrough" : "",
+                  displayKind ? `reveal-${displayKind}` : "",
+                  !isSealed && isSupremeAlt && displayKind === "alt" ? "is-supreme-alt" : "",
+                  implodeLevel > 0 ? `is-imploding implode-${implodeLevel}` : "",
                   isRevealed ? "is-revealed" : "",
                   isSealed ? "is-sealed" : "",
                   spotlightIdx === i ? "is-spotlighted" : "",
@@ -1028,27 +1373,34 @@ export default function Opening({
                       "--slot-index": i,
                       "--fan-rot": `${fanRot.toFixed(1)}deg`,
                       "--fan-y": `${fanY.toFixed(1)}px`,
-                      "--charge-ms": `${
-                        !preBreakthrough && escalatedSlots[i] && spec.escalateMs
-                          ? Math.max(400, spec.chargeMs - spec.escalateMs)
-                          : spec.chargeMs
-                      }ms`,
+                      "--charge-ms": `${spec.chargeMs}ms`,
                       "--flip-ms": `${spec.flipMs}ms`,
                     }}
                     onMouseEnter={() => {
                       if (isSealed) playHoverTick();
                     }}
                   >
-                    {/* Backlit Rarity God-Rays, Soft Halo & Shockwaves (ONLY mounted once clicked!) */}
+                    {/* Backlit Rarity God-Rays, Soft Halo, Implosion Vortex & Shockwaves (ONLY mounted once clicked!) */}
                     {!isSealed && (
-                      <div className={"hs-fx-backdrop reveal-" + displayKind} aria-hidden="true">
+                      <div
+                        className={
+                          "hs-fx-backdrop reveal-" +
+                          displayKind +
+                          (isSupremeAlt && displayKind === "alt" ? " is-supreme-alt" : "")
+                        }
+                        aria-hidden="true"
+                      >
                         <div className="hs-backglow" />
-                        {(isAnimating || spec.kind === "alt") && <div className="hs-godrays" />}
+                        {(isAnimating || spec.postRevealRays) && <div className="hs-godrays" />}
+                        {implodeLevel > 0 && <div className="hs-implosion-ring" />}
                         {phase === "flipping" && (
                           <>
                             <div className="hs-shockwave" />
                             {(spec.spotlight || spec.kind === "holo") && (
                               <div className="hs-shockwave hs-shockwave-2" />
+                            )}
+                            {(spec.kind === "cosmos" || spec.kind === "mythic" || spec.kind === "gm" || spec.kind === "alt") && (
+                              <div className="hs-shockwave hs-shockwave-3" />
                             )}
                           </>
                         )}
@@ -1208,6 +1560,19 @@ export default function Opening({
                     </button>
                   )}
                 </div>
+                {notedEffect && (
+                  <div className={`reveal-ability-banner is-${notedEffect.kind} tone-${notedEffect.tone}`}>
+                    <div className="rab-head">
+                      <span className="rab-kind">
+                        <Sparkles size={11} aria-hidden="true" />
+                        {notedEffect.kindLabel}
+                      </span>
+                      <strong>{notedEffect.title}</strong>
+                      <em className="rab-mode">{notedEffect.modeLabel}</em>
+                    </div>
+                    <p>{notedEffect.unlockNotice || notedEffect.summary}</p>
+                  </div>
+                )}
                 <CardStoryNotes
                   key={noted.card.id}
                   cardId={noted.card.id}
@@ -1232,7 +1597,15 @@ export default function Opening({
               onClick={triggerAutoRip}
             >
               <Scissors size={16} />
-              <span>{isStarter ? "一键撕开命运首包" : "一键撕开封口"}</span>
+              <span>
+                {isStarter
+                  ? "一键撕开命运首包"
+                  : isMilestonePassbook
+                    ? "一键撕开十包里程碑礼"
+                    : isMilestoneDice
+                      ? "一键撕开二十包里程碑礼"
+                      : "一键撕开封口"}
+              </span>
               <ChevronsRight size={16} />
             </button>
           ) : (
@@ -1293,6 +1666,67 @@ export default function Opening({
               </button>
             </div>
           </div>
+        ) : isMilestone && done ? (
+          <div className="starter-wealth-card" role="status">
+            <div className="swc-copy">
+              <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
+                <Sparkles size={13} />
+                {isMilestonePassbook
+                  ? resolvedCards[0]?.isAlt
+                    ? "✦ 十包里程碑礼 · 邂逅全幅异画「幸运存折」！已收入集卡书"
+                    : "✦ 十包里程碑礼 · 「幸运存折」已收入集卡书"
+                  : resolvedCards[0]?.isAlt
+                    ? "✦ 二十包里程碑礼 · 邂逅全幅异画「风险骰子」！已收入集卡书"
+                    : "✦ 二十包里程碑礼 · 「风险骰子」已收入集卡书"}
+              </span>
+              <h3>
+                {isMilestonePassbook
+                  ? "商店已为你常驻开启「幸运存折」"
+                  : "商店已为你解锁多利亚斯「风险骰子」赌台"}
+              </h3>
+              <p>
+                {isMilestonePassbook
+                  ? "感谢一路收集！把平日未用掉的小幸运存入存折，日后便可将积存的好运折现提取。"
+                  : "感谢一路收集！二十面骰十九面大吉、一面大凶，可与幸运存折携手积攒好运。"}
+              </p>
+              {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
+            </div>
+            <div className="swc-actions">
+              <div className="dock-share-group">
+                <button
+                  type="button"
+                  className="secondary dock-share-btn"
+                  disabled={sharingImage}
+                  onClick={handleShareImage}
+                >
+                  <ImageDown size={14} />
+                  <span>{sharingImage ? "生成中…" : "分享图片"}</span>
+                </button>
+                <button
+                  type="button"
+                  className={"secondary dock-share-btn" + (textCopied ? " is-copied" : "")}
+                  onClick={handleShareText}
+                >
+                  {textCopied ? <Check size={14} /> : <FileText size={14} />}
+                  <span>{textCopied ? "已复制文字" : "分享文字"}</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                className="gold-btn swc-cta"
+                onClick={() => {
+                  playClick();
+                  onClose?.();
+                }}
+              >
+                <span>
+                  {isMilestonePassbook
+                    ? "收下幸运存折 · 继续冒险"
+                    : "收下风险骰子 · 继续冒险"}
+                </span>
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="dock-cards-bar">
             <div className="dock-summary">
@@ -1305,26 +1739,74 @@ export default function Opening({
                       <Sparkles size={13} /> {altHits} 张彩虹全幅
                     </b>
                   )}
-                  {highRankHits > 0 && (
-                    <b className="sum-gold">
-                      <Crown size={13} /> {highRankHits} 张 S/SS 传说
+                  {mythicHits > 0 && (
+                    <b className="sum-mythic">
+                      <Crown size={13} /> {mythicHits} 张 SS 神话
                     </b>
                   )}
-                  {!isStarter && opening.consumedMaxLuck && (
-                    <span className="opening-luck-banner is-jackpot">
-                      <GreedRingGlyph size={14} /> 大吉降临 · 满运天命已兑现
-                    </span>
+                  {legendHits > 0 && (
+                    <b className="sum-gold">
+                      <Crown size={13} /> {legendHits} 张 S 传说
+                    </b>
                   )}
-                  {!isStarter && !opening.consumedMaxLuck && Number(opening.luckDelta) > 0 && (
+                  {epicHits > 0 && (
+                    <b className="sum-epic">
+                      <Sparkles size={13} /> {epicHits} 张 A 史诗
+                    </b>
+                  )}
+                  {!isStarter && opening.luckUnlocked && opening.luckReset && Array.isArray(opening.floorContributors) && opening.floorContributors.length > 0 ? (
+                    <span className="opening-floor-bounce" role="status">
+                      <span className="ofb-label">
+                        <GreedRingGlyph size={13} />
+                        <span>
+                          {opening.consumedMaxLuck ? "大吉兑现 · " : "幸运回涌 · "}
+                          <b>{floorAnimPct !== null ? floorAnimPct : (opening.floorTotal ?? opening.luck ?? 0)}%</b>
+                        </span>
+                      </span>
+                      <span className="ofb-relics">
+                        {opening.floorContributors.map((relic) => {
+                          const isBouncing = bouncingRelicId === relic.id;
+                          const poppedBonus = bouncedRelicMap[relic.id];
+                          return (
+                            <span
+                              key={relic.id}
+                              className={
+                                "ofb-relic-chip" +
+                                (isBouncing ? " is-bouncing" : "") +
+                                (poppedBonus ? " has-bounced" : "")
+                              }
+                              title={`${relic.name}：重置后自动回涌 +${relic.bonus}% 初始幸运`}
+                            >
+                              <img
+                                src={thumbURL(relic.id, "normal")}
+                                alt={relic.name}
+                                width="20"
+                                height="28"
+                              />
+                              <em>+{relic.bonus}%</em>
+                              {poppedBonus && (
+                                <i className="ofb-relic-pop" aria-hidden="true">
+                                  +{poppedBonus}%
+                                </i>
+                              )}
+                            </span>
+                          );
+                        })}
+                      </span>
+                    </span>
+                  ) : !isStarter && opening.luckUnlocked && opening.consumedMaxLuck ? (
+                    <span className="opening-luck-banner is-jackpot">
+                      <GreedRingGlyph size={14} /> 大吉折现 · 幸运存折已清空重置
+                    </span>
+                  ) : !isStarter && opening.luckUnlocked && !opening.luckReset && Number(opening.luckDelta) > 0 ? (
                     <span className="opening-luck-banner">
-                      <GreedRingGlyph size={14} /> 奇运积蓄 +{opening.luckDelta}（{opening.luck ?? 0}/100{opening.passbookBonus ? " · 013 存折加成" : ""}）
+                      <GreedRingGlyph size={14} /> 幸运存折 +{opening.luckDelta}%（当前 {opening.luck ?? 0}%）
                     </span>
-                  )}
-                  {!isStarter && !opening.consumedMaxLuck && opening.hitJackpot && (
+                  ) : !isStarter && opening.luckUnlocked && opening.hitJackpot ? (
                     <span className="opening-luck-banner is-jackpot">
-                      <GreedRingGlyph size={14} /> 奇运绽放 · 运势重归起点
+                      <GreedRingGlyph size={14} /> 佳运已至 · 幸运存折重归起点
                     </span>
-                  )}
+                  ) : null}
                 </>
               ) : (
                 <span>

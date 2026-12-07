@@ -1,9 +1,15 @@
-/* Canonical Greed Island rarity tiers, vivid color identity, and reveal drama specs.
+/* Canonical Greed Island rarity tiers, vivid color identity, and multi-stage reveal choreography.
  * Two orthogonal rarity dimensions:
- *  1. Rank Tier (E-H Ivory -> C/D Sapphire Blue -> A/B Arcane Purple -> S Legendary Orange
- *     -> SS Solar Sovereign Gold -> GM Electric Cyan).
- *  2. Variant ("normal" vs "alt" Full Art): elevates any card to Hyper-Prismatic Rainbow
- *     aura, live flowing aurora foil, and maximum 2.5-turn cosmic flip spectacle.
+ *  1. Rank Tier:
+ *     - D–H / — -> matte  (普通 · Ivory Pearl)
+ *     - B / C   -> satin  (精良 · Frost Sapphire)
+ *     - A       -> holo   (史诗 · Arcane Amethyst)  [Exclusive to A-rank!]
+ *     - S       -> cosmos (传说 · Blazing Legendary Orange)
+ *     - SS      -> mythic (神话 · Solar Sovereign Gold)
+ *     - GM      -> gm     (专用 · Obsidian Electric Cyan)
+ *  2. Variant ("normal" vs "alt" Full Art):
+ *     Elevates any card to Hyper-Prismatic Rainbow Aurora, and combines with S/SS/GM
+ *     for a multi-stage Prismatic Sovereign Supernova climax!
  */
 
 export const RARITY_TIERS = {
@@ -17,21 +23,24 @@ export const RARITY_TIERS = {
     order: 6,
     accent: "#ffd83d",
     secondary: "#ff6e26",
-    glow: "rgba(255, 206, 46, 0.85)",
-    beam: "rgba(255, 224, 96, 0.92)",
+    glow: "rgba(255, 206, 46, 0.9)",
+    beam: "rgba(255, 232, 118, 0.96)",
     aura: "linear-gradient(135deg, #fff9cc, #ffd83d, #ff7b24, #ffe66d)",
-    burstColors: ["#fffce0", "#ffe047", "#ff9d24", "#ff5e2b", "#ffffff"],
+    burstColors: ["#fffdf0", "#ffe454", "#ffaa24", "#ff5e2b", "#ffffff"],
     dramatic: true,
     autoShimmer: true,
     soundTier: 4,
-    chargeMs: 2050,
-    escalateMs: 520,
-    flipMs: 1320,
-    shakeLevel: 3,
+    chargeMs: 4860,
+    escalateMs: 2060,
+    flipMs: 1620,
+    shakeLevel: 4,
     splash: {
+      style: "sovereign",
       code: "SS",
-      title: "神 话 曜 金",
-      sub: "SOLAR SOVEREIGN",
+      title: "神 话 曜 金 降 临",
+      sub: "SOLAR SOVEREIGN · MYTHIC",
+      seal: "octagram",
+      flare: "dual",
     },
   },
   cosmos: {
@@ -43,22 +52,25 @@ export const RARITY_TIERS = {
     grade: "传说",
     order: 5,
     accent: "#ff9124",
-    secondary: "#ffd15c",
-    glow: "rgba(255, 138, 28, 0.78)",
-    beam: "rgba(255, 160, 42, 0.88)",
+    secondary: "#ffd86b",
+    glow: "rgba(255, 138, 28, 0.86)",
+    beam: "rgba(255, 174, 56, 0.94)",
     aura: "linear-gradient(135deg, #ffe79e, #ff9924, #ff5f1f, #ffd059)",
-    burstColors: ["#fff2c4", "#ffbe3b", "#ff841a", "#ff521c", "#ffffff"],
+    burstColors: ["#fff5cf", "#ffc444", "#ff841a", "#ff4a1c", "#ffffff"],
     dramatic: true,
     autoShimmer: true,
     soundTier: 3,
-    chargeMs: 1680,
-    escalateMs: 480,
-    flipMs: 1180,
-    shakeLevel: 2,
+    chargeMs: 3180,
+    escalateMs: 980,
+    flipMs: 1380,
+    shakeLevel: 3,
     splash: {
+      style: "pillar",
       code: "S",
       title: "炽 焰 传 说",
       sub: "BLAZING LEGENDARY",
+      seal: "sunburst",
+      flare: "single",
     },
   },
   holo: {
@@ -66,51 +78,59 @@ export const RARITY_TIERS = {
     key: "tier-holo",
     label: "秘境星紫虹箔",
     en: "ARCANE AMETHYST HOLO",
-    short: "A/B 史诗",
+    short: "A 史诗",
     grade: "史诗",
     order: 4,
     accent: "#c973ff",
     secondary: "#7ec8ff",
-    glow: "rgba(196, 108, 255, 0.65)",
-    beam: "rgba(208, 128, 255, 0.8)",
-    aura: "linear-gradient(135deg, #f0c9ff, #bf66ff, #77b8ff)",
-    burstColors: ["#f7dcff", "#cf7aff", "#9e5eff", "#78d4ff", "#ffffff"],
-    dramatic: false,
+    glow: "rgba(196, 108, 255, 0.78)",
+    beam: "rgba(216, 146, 255, 0.9)",
+    aura: "linear-gradient(135deg, #f3d4ff, #c56bff, #6ec4ff)",
+    burstColors: ["#f8e2ff", "#d47eff", "#9e5eff", "#6ed8ff", "#ffffff"],
+    dramatic: true,
     autoShimmer: true,
     soundTier: 2,
-    chargeMs: 960,
-    escalateMs: 0,
-    flipMs: 920,
-    shakeLevel: 1,
+    chargeMs: 1820,
+    escalateMs: 420,
+    flipMs: 1020,
+    shakeLevel: 2,
+    splash: {
+      style: "crest",
+      code: "A",
+      title: "秘 境 史 诗",
+      sub: "ARCANE AMETHYST EPIC",
+      seal: "arcane",
+      flare: "subtle",
+    },
   },
   satin: {
     id: "satin",
     key: "tier-satin",
     label: "冰魄蔚蓝缎箔",
     en: "FROST SAPPHIRE SATIN",
-    short: "C/D 精良",
+    short: "B/C 精良",
     grade: "精良",
     order: 3,
     accent: "#58c2ff",
     secondary: "#b8ecff",
-    glow: "rgba(84, 190, 255, 0.5)",
-    beam: "rgba(116, 212, 255, 0.68)",
+    glow: "rgba(84, 190, 255, 0.56)",
+    beam: "rgba(124, 218, 255, 0.76)",
     aura: "linear-gradient(135deg, #d8f4ff, #58c2ff, #2f80ed)",
     burstColors: ["#e3f8ff", "#7ad0ff", "#3ca4ff", "#ffffff"],
     dramatic: false,
     autoShimmer: false,
     soundTier: 1,
-    chargeMs: 620,
+    chargeMs: 600,
     escalateMs: 0,
     flipMs: 740,
-    shakeLevel: 0,
+    shakeLevel: 1,
   },
   matte: {
     id: "matte",
     key: "tier-matte",
     label: "象牙珠光典藏",
     en: "IVORY PEARL ARCHIVE",
-    short: "E–H 普通",
+    short: "D–H 普通",
     grade: "普通",
     order: 2,
     accent: "#e2d7bc",
@@ -122,9 +142,9 @@ export const RARITY_TIERS = {
     dramatic: false,
     autoShimmer: false,
     soundTier: 0,
-    chargeMs: 420,
+    chargeMs: 300,
     escalateMs: 0,
-    flipMs: 620,
+    flipMs: 540,
     shakeLevel: 0,
   },
   gm: {
@@ -137,21 +157,24 @@ export const RARITY_TIERS = {
     order: 7,
     accent: "#6aeaff",
     secondary: "#ad74ff",
-    glow: "rgba(106, 234, 255, 0.78)",
-    beam: "rgba(130, 232, 255, 0.88)",
+    glow: "rgba(106, 234, 255, 0.86)",
+    beam: "rgba(146, 240, 255, 0.94)",
     aura: "linear-gradient(135deg, #8cf2ff, #a970ff, #ffe08a)",
-    burstColors: ["#c8f8ff", "#6aeaff", "#ad74ff", "#ffffff"],
+    burstColors: ["#d4fbff", "#6aeaff", "#b67eff", "#ffe28a", "#ffffff"],
     dramatic: true,
     autoShimmer: true,
     soundTier: 4,
-    chargeMs: 1850,
-    escalateMs: 480,
-    flipMs: 1240,
-    shakeLevel: 2,
+    chargeMs: 4650,
+    escalateMs: 2000,
+    flipMs: 1560,
+    shakeLevel: 4,
     splash: {
+      style: "sovereign",
       code: "GM",
       title: "权 限 降 临",
-      sub: "RULER ACCESS",
+      sub: "RULER ACCESS · MASTER",
+      seal: "octagram",
+      flare: "dual",
     },
   },
 };
@@ -162,8 +185,9 @@ export const ALT_ART_SPEC = {
   en: "HYPER-PRISMATIC RAINBOW ALT",
   short: "全幅异画",
   accent: "#ff6be6",
-  glow: "rgba(255, 114, 228, 0.9)",
-  beam: "rgba(255, 228, 128, 0.96)",
+  secondary: "#4ce8ff",
+  glow: "rgba(255, 114, 228, 0.94)",
+  beam: "rgba(255, 234, 138, 0.98)",
   aura: "conic-gradient(from 0deg, #ff4fd8, #ff9a2e, #ffee42, #3dff9e, #2ce6ff, #9b62ff, #ff4fd8)",
   burstColors: [
     "#ff52d9",
@@ -174,15 +198,28 @@ export const ALT_ART_SPEC = {
     "#a86eff",
     "#ffffff",
   ],
-  chargeMs: 2300,
-  escalateMs: 560,
-  flipMs: 1440,
-  shakeLevel: 3,
+  supremeBurstColors: [
+    "#fffbe0",
+    "#ffe047",
+    "#ff52d9",
+    "#ff9f2e",
+    "#47ff9c",
+    "#3be8ff",
+    "#b874ff",
+    "#ffffff",
+  ],
+  chargeMs: 4750,
+  escalateMs: 2000,
+  flipMs: 1580,
+  shakeLevel: 4,
   autoShimmer: true,
   splash: {
+    style: "prismatic",
     code: "全幅异画",
     title: "极 光 彩 虹 降 临",
     sub: "HYPER-PRISMATIC ALT ART",
+    seal: "prism",
+    flare: "rainbow",
   },
 };
 
@@ -206,31 +243,153 @@ export function getRarityTier(card) {
   const r = String(card.rank || "").toUpperCase();
   if (r === "SS") return RARITY_TIERS.mythic;
   if (r === "S") return RARITY_TIERS.cosmos;
-  if (r === "A" || r === "B") return RARITY_TIERS.holo;
-  if (r === "C" || r === "D") return RARITY_TIERS.satin;
+  if (r === "A") return RARITY_TIERS.holo;
+  if (r === "B" || r === "C") return RARITY_TIERS.satin;
   return RARITY_TIERS.matte;
 }
 
 export function getRevealSpec(card, variant = "normal") {
   const tier = getRarityTier(card);
   const isAlt = variant === "alt";
+  const isSupremeAlt = isAlt && (tier.id === "mythic" || tier.id === "cosmos" || tier.id === "gm");
+  const isMythicAlt = isAlt && (tier.id === "mythic" || tier.id === "gm");
+
   if (isAlt) {
+    if (isSupremeAlt) {
+      const code = tier.id === "mythic" ? "SS · 全幅" : tier.id === "gm" ? "GM · 全幅" : "S · 全幅";
+      const title = tier.id === "mythic"
+        ? "至 高 虹 耀 神 话"
+        : tier.id === "gm"
+          ? "至 高 权 限 全 幅"
+          : "传 说 虹 耀 全 幅";
+      const sub = tier.id === "mythic"
+        ? "SUPREME PRISMATIC SOVEREIGN"
+        : tier.id === "gm"
+          ? "SUPREME PRISMATIC MASTER"
+          : "LEGENDARY PRISMATIC ALT ART";
+      const splash = {
+        style: "supreme",
+        code,
+        title,
+        sub,
+        seal: "supreme",
+        flare: "supreme",
+      };
+      return {
+        kind: "alt",
+        tier,
+        isAlt: true,
+        altPrestige: isMythicAlt ? "supreme" : "legendary",
+        initialKind: "holo",
+        label: `${tier.short} · ${ALT_ART_SPEC.short}`,
+        accent: ALT_ART_SPEC.accent,
+        secondary: "#ffe052",
+        glow: ALT_ART_SPEC.glow,
+        burstColors: ALT_ART_SPEC.supremeBurstColors,
+        chargeMs: 6060,
+        escalateMs: 2960,
+        flipMs: 1760,
+        shakeLevel: 4,
+        soundTier: isMythicAlt ? 6 : 5,
+        spotlight: true,
+        postRevealRays: true,
+        flashMode: "alt-supreme",
+        splash,
+        steps: [
+          {
+            atMs: 480,
+            type: "breakthrough",
+            kind: "cosmos",
+            soundStage: "fake-legend",
+            shake: 2,
+            burstCount: 54,
+            banner: { code: "S", label: "炽焰破境 · 传说升格！" },
+          },
+          {
+            atMs: 1400,
+            type: "breakthrough",
+            kind: "mythic",
+            soundStage: "fake-mythic",
+            shake: 3,
+            burstCount: 78,
+            banner: {
+              code: tier.id === "mythic" ? "SS" : "S+",
+              label: tier.id === "mythic" ? "二重破境 · 神话曜金！" : "炽焰升华 · 金辉裂变！",
+            },
+          },
+          {
+            atMs: 2340,
+            type: "implode",
+            kind: "mythic",
+            holdLevel: 3,
+            eclipse: true,
+          },
+          {
+            atMs: 2960,
+            type: "breakthrough",
+            kind: "alt",
+            soundStage: "supreme",
+            shake: 4,
+            burstCount: 148,
+            splash,
+          },
+        ],
+        callout: {
+          kind: "alt-supreme",
+          title: `★ ${code} · ${card?.name || ""}`,
+          sub: `${card?.number || ""} · ${tier.short} · ${ALT_ART_SPEC.label}`,
+        },
+      };
+    }
+
+    const splash = ALT_ART_SPEC.splash;
     return {
       kind: "alt",
       tier,
       isAlt: true,
+      altPrestige: "prismatic",
+      initialKind: tier.id === "holo" ? "holo" : "satin",
       label: ALT_ART_SPEC.short,
       accent: ALT_ART_SPEC.accent,
+      secondary: ALT_ART_SPEC.secondary,
       glow: ALT_ART_SPEC.glow,
       burstColors: ALT_ART_SPEC.burstColors,
       chargeMs: ALT_ART_SPEC.chargeMs,
       escalateMs: ALT_ART_SPEC.escalateMs,
       flipMs: ALT_ART_SPEC.flipMs,
       shakeLevel: ALT_ART_SPEC.shakeLevel,
-      soundTier: Math.max(4, tier.soundTier),
+      soundTier: 5,
       spotlight: true,
+      postRevealRays: true,
       flashMode: "alt",
-      splash: ALT_ART_SPEC.splash,
+      splash,
+      steps: [
+        {
+          atMs: 500,
+          type: "breakthrough",
+          kind: "cosmos",
+          soundStage: "fake-legend",
+          shake: 2,
+          burstCount: 52,
+          banner: { code: "✦", label: "念光溢流 · 虹彩征兆！" },
+        },
+        {
+          atMs: 1460,
+          type: "implode",
+          kind: "cosmos",
+          holdLevel: 2,
+          eclipse: true,
+        },
+        {
+          atMs: 2000,
+          type: "breakthrough",
+          kind: "alt",
+          soundStage: "alt",
+          shake: 3,
+          burstCount: 118,
+          splash,
+        },
+      ],
       callout: {
         kind: "alt",
         title: `✦ 彩虹全幅异画 · ${card?.name || ""}`,
@@ -252,22 +411,121 @@ export function getRevealSpec(card, variant = "normal") {
     },
     holo: {
       kind: "holo",
-      title: `✧ ${card?.rank || "A"} 级星紫史诗 · ${card?.name || ""}`,
+      title: `✦ A 级星紫史诗 · ${card?.name || ""}`,
       sub: `${card?.number || ""} · ${tier.label}`,
     },
     gm: {
       kind: "gm",
-      title: `◈ GM 权限卡 · ${card?.name || ""}`,
+      title: `★ GM 权限卡 · ${card?.name || ""}`,
       sub: `${card?.number || ""} · ${tier.label}`,
     },
   };
+
+  let initialKind = tier.id;
+  let steps = [];
+
+  if (tier.id === "holo") {
+    initialKind = "satin";
+    steps = [
+      {
+        atMs: 420,
+        type: "breakthrough",
+        kind: "holo",
+        soundStage: "epic",
+        shake: 1,
+        burstCount: 38,
+        splash: tier.splash,
+      },
+    ];
+  } else if (tier.id === "cosmos") {
+    initialKind = "holo";
+    steps = [
+      {
+        atMs: 560,
+        type: "implode",
+        kind: "holo",
+        holdLevel: 1,
+        eclipse: false,
+      },
+      {
+        atMs: 980,
+        type: "breakthrough",
+        kind: "cosmos",
+        soundStage: "legendary",
+        shake: 2,
+        burstCount: 70,
+        splash: tier.splash,
+      },
+    ];
+  } else if (tier.id === "mythic") {
+    initialKind = "holo";
+    steps = [
+      {
+        atMs: 500,
+        type: "breakthrough",
+        kind: "cosmos",
+        soundStage: "fake-legend",
+        shake: 2,
+        burstCount: 54,
+        banner: { code: "S", label: "炽焰破境 · 传说降临！" },
+      },
+      {
+        atMs: 1500,
+        type: "implode",
+        kind: "cosmos",
+        holdLevel: 2,
+        eclipse: true,
+      },
+      {
+        atMs: 2060,
+        type: "breakthrough",
+        kind: "mythic",
+        soundStage: "mythic",
+        shake: 3,
+        burstCount: 108,
+        splash: tier.splash,
+      },
+    ];
+  } else if (tier.id === "gm") {
+    initialKind = "holo";
+    steps = [
+      {
+        atMs: 500,
+        type: "breakthrough",
+        kind: "cosmos",
+        soundStage: "fake-legend",
+        shake: 2,
+        burstCount: 50,
+        banner: { code: "S", label: "高能念压 · 封锁突破！" },
+      },
+      {
+        atMs: 1460,
+        type: "implode",
+        kind: "cosmos",
+        holdLevel: 2,
+        eclipse: true,
+      },
+      {
+        atMs: 2000,
+        type: "breakthrough",
+        kind: "gm",
+        soundStage: "gm",
+        shake: 3,
+        burstCount: 96,
+        splash: tier.splash,
+      },
+    ];
+  }
 
   return {
     kind: tier.id,
     tier,
     isAlt: false,
+    altPrestige: null,
+    initialKind,
     label: tier.short,
     accent: tier.accent,
+    secondary: tier.secondary || tier.accent,
     glow: tier.glow,
     burstColors: tier.burstColors,
     chargeMs: tier.chargeMs,
@@ -275,8 +533,10 @@ export function getRevealSpec(card, variant = "normal") {
     flipMs: tier.flipMs,
     shakeLevel: tier.shakeLevel,
     soundTier: tier.soundTier,
-    spotlight: tier.id === "mythic" || tier.id === "cosmos" || tier.id === "gm",
+    spotlight: tier.id === "mythic" || tier.id === "cosmos" || tier.id === "holo" || tier.id === "gm",
+    postRevealRays: tier.id === "mythic" || tier.id === "cosmos" || tier.id === "holo" || tier.id === "gm",
     splash: tier.splash || null,
+    steps,
     flashMode:
       tier.id === "mythic"
         ? "mythic"
@@ -286,7 +546,9 @@ export function getRevealSpec(card, variant = "normal") {
             ? "holo"
             : tier.id === "satin"
               ? "satin"
-              : "",
+              : tier.id === "gm"
+                ? "gm"
+                : "",
     callout: calloutByTier[tier.id] || null,
   };
 }
@@ -307,7 +569,7 @@ export function getRankScore(card, variant = "normal") {
 export function isHighDramaPull(card, variant = "normal") {
   if (variant === "alt") return true;
   const tier = getRarityTier(card);
-  return tier.id === "mythic" || tier.id === "cosmos" || tier.id === "gm";
+  return tier.id === "mythic" || tier.id === "cosmos" || tier.id === "holo" || tier.id === "gm";
 }
 
 export function hasAutoShimmer(card, variant = "normal") {
