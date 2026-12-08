@@ -53,7 +53,7 @@ export default function BookCover({
   return (
     <section
       className={"gi-book-cover-stage" + (opening ? " is-opening" : "")}
-      aria-label="贪婪之岛集卡书封面"
+      aria-label="贪婪之岛集卡册封面"
     >
       <div className="gi-book-cover-desk-glow" aria-hidden="true" />
       <div className="gi-book-cover-shadow" aria-hidden="true" />
@@ -65,7 +65,7 @@ export default function BookCover({
           type="button"
           className="gi-book-cover"
           onClick={() => requestOpen(true)}
-          aria-label="打开贪婪之岛集卡书"
+          aria-label="打开贪婪之岛集卡册"
           aria-busy={requested}
         >
           <img
@@ -97,7 +97,7 @@ export default function BookCover({
           onClick={() => requestOpen(true)}
           disabled={requested}
         >
-          <span>{requested && !ready ? "正在读取收藏…" : "翻开集卡书 · BOOK"}</span>
+          <span>{requested && !ready ? "正在读取收藏…" : "翻开集卡册"}</span>
           <ChevronRight size={16} />
         </button>
       </div>

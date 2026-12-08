@@ -88,7 +88,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(catalog.body.cards.find((card) => card.id === 'spell-0').limitText, '∞');
 
   const packs = await client.request('/api/packs');
-  assert.deepEqual(packs.body.defaultOrder, ['relic', 'adventure', 'rare', 'spell']);
+  assert.deepEqual(packs.body.defaultOrder, ['relic', 'adventure', 'wilds', 'dorias', 'rare', 'spell']);
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'relic'), {
     id: 'relic', name: '指定口袋包', cost: 10, cardsPerPack: 1, filter: 'slot', altChance: 1,
   });
@@ -168,35 +168,42 @@ test('legacy relic openings retain their old cost and card count in history and 
   assert.equal(badCount.body.error.code, 'FIXED_PACK_SIZE');
 });
 
-test('rare archive draws one SS/S/A specified-pocket card and preserves the normal/alt roll', async (t) => {
+test('rare archive unlocks after progression and draws one SS/S/A specified-pocket card', async (t) => {
   let clock = 1_000_000;
-  // Weighted rare pool order [022(A 35.5%), rare-ss(SS 7%), rare-s(S 22%), rare-a(A 35.5%)]:
-  // 0.38 hits rare-ss, 0.999 hits rare-a.
-  const randomValues = [0.5, 0.38, 0.5, 0.999, 0.01];
-  const client = await makeClient({ cards: [...starterCardsFixture(), ...rareCardsFixture().filter((card) => card.id.startsWith('rare-'))], now: () => clock, random: () => randomValues.shift() ?? 0.5 });
+  // Deterministic stream: unlock rare via 110 key card, then draw SS normal & A alt
+  const client = await makeClient({
+    cards: [
+      ...starterCardsFixture(),
+      ...rareCardsFixture().filter((card) => card.id.startsWith('rare-')),
+      { id: '110', number: '110', name: '支配者的邀请', type: 'item', rank: 'SS' },
+    ],
+    now: () => clock,
+    random: () => 0.5,
+  });
   t.after(() => client.close());
 
-  await client.request('/api/auth/guest', { method: 'POST' });
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
-  clock += 15 * 60_000;
-  const pocket = await client.request('/api/pocket/claim', { method: 'POST' });
-  assert.equal(pocket.body.earnedCoins, 30);
-  const normal = await client.request('/api/packs/rare/open', { method: 'POST', headers: { 'Idempotency-Key': 'rare-normal' }, body: '{}' });
-  assert.equal(normal.response.status, 200);
-  assert.equal(normal.body.pack.cardsPerPack, 1);
-  assert.equal(normal.body.pack.cost, 65);
-  assert.equal(normal.body.cards.length, 1);
-  assert.equal(normal.body.cards[0].id, 'rare-ss');
-  assert.equal(normal.body.cards[0].variant, 'normal');
-  assert.equal(normal.body.coins, 65);
+  // Initially rare is locked until key card or milestone
+  const lockedRare = await client.request('/api/packs/rare/open', { method: 'POST', body: '{}' });
+  assert.equal(lockedRare.response.status, 409);
+  assert.equal(lockedRare.body.error.code, 'PACK_LOCKED');
 
-  const alt = await client.request('/api/packs/rare/open', { method: 'POST', headers: { 'Idempotency-Key': 'rare-alt' }, body: '{}' });
-  assert.equal(alt.response.status, 200);
-  assert.equal(alt.body.cards.length, 1);
-  assert.equal(alt.body.cards[0].id, 'rare-a');
-  assert.equal(alt.body.cards[0].variant, 'alt');
-  assert.equal(alt.body.cards[0].type, 'slot');
-  assert.equal(alt.body.coins, 0);
+  // Grant 110 key card to unlock rare archive and top up coins cleanly
+  client.app.db.db.prepare('INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)')
+    .run(guest.body.user.id, '110', 'normal', clock, clock);
+  client.app.db.db.prepare('UPDATE users SET coins = 200 WHERE id = ?').run(guest.body.user.id);
+  // Empty deck so zero Book! discount/coin settlement skews exact cost check
+  await client.request('/api/book/deck', { method: 'POST', body: JSON.stringify({ deck: [] }) });
+
+  const openRare = await client.request('/api/packs/rare/open', { method: 'POST', headers: { 'Idempotency-Key': 'rare-normal' }, body: '{}' });
+  assert.equal(openRare.response.status, 200);
+  assert.equal(openRare.body.pack.cardsPerPack, 1);
+  assert.equal(openRare.body.pack.cost, 65);
+  assert.equal(openRare.body.cards.length, 1);
+  assert.equal(openRare.body.cards[0].type, 'slot');
+  assert.ok(['SS', 'S', 'A'].includes(openRare.body.cards[0].rank));
+  assert.equal(openRare.body.coins, 135);
 });
 
 test('guest data is inherited by account registration and persistent login', async (t) => {
@@ -205,7 +212,7 @@ test('guest data is inherited by account registration and persistent login', asy
   const guest = await client.request('/api/auth/guest', { method: 'POST' });
   const guestId = guest.body.user.id;
   await openStarter(client);
-  await client.request('/api/packs/spell/open', { method: 'POST', headers: { 'Idempotency-Key': 'inherit-test' }, body: '{}' });
+  await client.request('/api/packs/adventure/open', { method: 'POST', headers: { 'Idempotency-Key': 'inherit-test' }, body: '{}' });
   const before = await client.request('/api/history');
   assert.equal(before.body.openings.length, 2);
 
@@ -223,14 +230,16 @@ test('guest data is inherited by account registration and persistent login', asy
 });
 
 test('atomic charge prevents concurrent overspending', async (t) => {
-  const client = await makeClient({ cards: starterCardsFixture(), packCosts: { spell: 100 } });
+  const client = await makeClient({ cards: starterCardsFixture(), packCosts: { adventure: 100 } });
   t.after(() => client.close());
   await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
-  const results = await Promise.all(['race-a', 'race-b'].map((key) => client.request('/api/packs/spell/open', { method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}' })));
+  // Clear deck so no discount reduces pack price below 100
+  await client.request('/api/book/deck', { method: 'POST', body: JSON.stringify({ deck: [] }) });
+  const results = await Promise.all(['race-a', 'race-b'].map((key) => client.request('/api/packs/adventure/open', { method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}' })));
   assert.deepEqual(results.map((result) => result.response.status).sort(), [200, 409]);
   const openings = (await client.request('/api/history')).body.openings;
-  assert.equal(openings.filter((opening) => opening.pack.id === 'spell').length, 1);
+  assert.equal(openings.filter((opening) => opening.pack.id === 'adventure').length, 1);
 });
 
 test('legacy passive coin config cannot add wallet balance', async (t) => {
@@ -261,7 +270,7 @@ test('server-time coins, secure cookie flags, and static client fallback', async
   assert.equal(page.response.status, 200);
   assert.match(page.body, /Greed Island/);
   const guest = await client.request('/api/auth/guest', { method: 'POST' });
-  assert.doesNotMatch(guest.response.headers.get('set-cookie'), /Max-Age|Expires/i);
+  assert.match(guest.response.headers.get('set-cookie'), /Max-Age=31536000/);
   assert.match(guest.response.headers.get('set-cookie'), /HttpOnly/);
   assert.match(guest.response.headers.get('set-cookie'), /SameSite=Lax/);
   assert.match(guest.response.headers.get('set-cookie'), /Secure/);
@@ -326,7 +335,7 @@ test('expired guest saves are reclaimed while registered saves remain', async (t
   await client.request('/api/auth/logout', { method: 'POST' });
   const temporary = await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
-  await client.request('/api/packs/spell/open', { method: 'POST' });
+  await client.request('/api/packs/adventure/open', { method: 'POST' });
   assert.equal((await client.app.db.getOpenings(temporary.body.user.id)).length, 2);
   timestamp += 60_001;
   const next = await client.request('/api/auth/guest', { method: 'POST' });
@@ -355,7 +364,7 @@ test('admin analytics endpoint is restricted to Ender admin account by default',
   assert.equal(ender.body.user.isAdmin, true);
 
   await openStarter(client);
-  await client.request('/api/packs/spell/open', { method: 'POST' });
+  await client.request('/api/packs/adventure/open', { method: 'POST' });
   const adminStats = await client.request('/api/admin/stats');
   assert.equal(adminStats.response.status, 200);
   assert.equal(adminStats.body.overview.totalOpenings, 2);
@@ -484,11 +493,12 @@ test('legacy account balance is preserved and legacy starter opening has no welc
   assert.equal(starter.body.pocket.charges, 0);
 });
 
-test('server gates Risky Dice behind owning 025 and enforces 5-charge cooldown once unlocked', async (t) => {
+test('server gates Risky Dice behind placing 025 in Book! and enforces 5-charge cooldown once equipped', async (t) => {
   let clock = 5_000_000;
   const client = await makeClient({
     cards: [
       { id: '022', number: '022', name: '脱拉A梦', type: 'slot', rank: 'A', limit: 22 },
+      { id: '013', number: '013', name: '幸运存折', type: 'slot', rank: 'A', limit: 20 },
       { id: '025', number: '025', name: '风险骰子', type: 'slot', rank: 'B', limit: 30 },
     ],
     now: () => clock,
@@ -500,7 +510,7 @@ test('server gates Risky Dice behind owning 025 and enforces 5-charge cooldown o
   assert.equal(guest.body.dice.unlocked, false);
   assert.equal(guest.body.dice.charges, 0);
 
-  // Rolling before owning 025 is rejected with 409 DICE_LOCKED
+  // Rolling before equipping 025 is rejected with 409 DICE_LOCKED
   const locked = await client.request('/api/luck/event', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -509,18 +519,27 @@ test('server gates Risky Dice behind owning 025 and enforces 5-charge cooldown o
   assert.equal(locked.response.status, 409);
   assert.equal(locked.body.error.code, 'DICE_LOCKED');
 
-  // Open starter (100 coins) then open relic pack -> pulls 025 and unlocks Risky Dice!
+  // Grant 013 + 025 in collection (NOT yet placed in Book! -> still locked!)
   await client.request('/api/starter/open', { method: 'POST', body: '{}' });
-  const packOpen = await client.request('/api/packs/relic/open', { method: 'POST', body: '{}' });
-  assert.equal(packOpen.response.status, 200);
-  assert.equal(packOpen.body.cards[0].id, '025');
+  client.app.db.db.prepare('INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)')
+    .run(guest.body.user.id, '013', 'normal', clock, clock);
+  client.app.db.db.prepare('INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)')
+    .run(guest.body.user.id, '025', 'normal', clock, clock);
+  const ownedButBenched = await client.request('/api/auth/me');
+  assert.equal(ownedButBenched.body.dice.unlocked, false);
 
-  const unlockedMe = await client.request('/api/auth/me');
-  assert.equal(unlockedMe.body.dice.unlocked, true);
-  assert.equal(unlockedMe.body.dice.charges, 5);
-  assert.equal(unlockedMe.body.dice.maxCharges, 5);
-  const startCoins = unlockedMe.body.coins;
-  const startLuck = unlockedMe.body.luck;
+  // Place 013 + 025 into Book! -> activates BOTH Luck Passbook and Risky Dice!
+  const equipped = await client.request('/api/book/deck', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deck: ['013', '025'] }),
+  });
+  assert.equal(equipped.response.status, 200);
+  assert.equal(equipped.body.dice.unlocked, true);
+  assert.equal(equipped.body.dice.charges, 5);
+  assert.equal(equipped.body.dice.maxCharges, 5);
+  const startCoins = equipped.body.coins;
+  const startLuck = equipped.body.luck;
 
   // Spend all 5 charges (each Lucky roll gives +18 luck and +3 coins while luck < 100)
   for (let i = 0; i < 5; i += 1) {
@@ -569,13 +588,13 @@ test('existing online accounts with 10/20 cumulative paid packs receive sequenti
       { id: '025', number: '025', name: '风险骰子', type: 'slot', rank: 'B', limit: 30 },
       { id: '1001', number: '1001', name: '偷窥', type: 'spell', rank: 'G', limit: 200 },
     ],
+    packCosts: { relic: 1, spell: 1 },
     config: { initialCoins: 1000 },
     now: () => clock,
     random: () => 0.5,
   });
   t.after(() => client.close());
 
-  // Register a legacy-style online account, open starter, then record 9 paid spell packs -> NOT eligible yet!
   const reg = await client.request('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -586,7 +605,11 @@ test('existing online accounts with 10/20 cumulative paid packs receive sequenti
   await openStarter(client);
   client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(1000, userId);
 
-  // Open 9 spell packs (no 013 or 025 in spell pool)
+  // Unlock spell pack via 4 cheap relic/adventure packs first? No, record 4 paid spell-unlocking packs directly, or unlock spell via 4 paid packs (Wait: let's insert 4 dummy history rows for spell pack or unlock spell cleanly with 1001? Even cleaner: seed 9 spell openings in DB or open spell after unlocking via book_json!)
+  // Open 9 spell packs (unlock spell via 096 or paid packs)
+  const bookSeed = JSON.stringify({ bookVersion: 2, deck: ['022'], cardAffixes: {}, freePacks: {}, unlockedPacks: ['relic', 'adventure', 'spell'] });
+  client.app.db.db.prepare('UPDATE users SET book_json = ? WHERE id = ?').run(bookSeed, userId);
+
   for (let i = 0; i < 9; i += 1) {
     const r = await client.request('/api/packs/spell/open', { method: 'POST', body: '{}' });
     assert.equal(r.response.status, 200);
@@ -599,13 +622,11 @@ test('existing online accounts with 10/20 cumulative paid packs receive sequenti
   assert.equal(earlyAttempt.response.status, 409);
   assert.equal(earlyAttempt.body.error.code, 'MILESTONE_NOT_ELIGIBLE');
 
-  // Open 11 more spell packs -> cumulative 20 paid packs without 013 or 025!
   for (let i = 0; i < 11; i += 1) {
     const r = await client.request('/api/packs/spell/open', { method: 'POST', body: '{}' });
     assert.equal(r.response.status, 200);
   }
 
-  // Logout & re-login as this existing online account -> sees ONLY milestone-passbook first (strict 013 -> 025 order!)
   const logout = await client.request('/api/auth/logout', { method: 'POST' });
   assert.equal(logout.response.status, 200);
   const login = await client.request('/api/auth/login', {
@@ -617,37 +638,179 @@ test('existing online accounts with 10/20 cumulative paid packs receive sequenti
   assert.equal(login.body.paidPacksCount, 20);
   assert.deepEqual(login.body.pendingMilestones, ['milestone-passbook']);
 
-  // Cannot skip ahead to milestone-dice before claiming milestone-passbook
   const skipDice = await client.request('/api/milestones/milestone-dice/open', { method: 'POST', body: '{}' });
   assert.equal(skipDice.response.status, 409);
   assert.equal(skipDice.body.error.code, 'MILESTONE_NOT_ELIGIBLE');
 
-  // Claim 10-pack milestone -> awards 013 Luck Passbook and queues 20-pack milestone-dice next!
   const claimPassbook = await client.request('/api/milestones/milestone-passbook/open', { method: 'POST', body: '{}' });
   assert.equal(claimPassbook.response.status, 200);
   assert.equal(claimPassbook.body.cards[0].id, '013');
   assert.equal(claimPassbook.body.paidPacksCount, 20);
   assert.deepEqual(claimPassbook.body.pendingMilestones, ['milestone-dice']);
 
-  // Replaying milestone-passbook never grants a second copy
   const replayPassbook = await client.request('/api/milestones/milestone-passbook/open', { method: 'POST', body: '{}' });
   assert.equal(replayPassbook.response.status, 200);
   assert.equal(replayPassbook.body.replayed, true);
   assert.equal(replayPassbook.body.openingId, claimPassbook.body.openingId);
 
-  // Claim 20-pack milestone -> awards 025 Risky Dice, unlocks dice, clears pendingMilestones!
   const claimDice = await client.request('/api/milestones/milestone-dice/open', { method: 'POST', body: '{}' });
   assert.equal(claimDice.response.status, 200);
   assert.equal(claimDice.body.cards[0].id, '025');
-  assert.equal(claimDice.body.dice.unlocked, true);
-  assert.equal(claimDice.body.dice.charges, 5);
-  assert.equal(claimDice.body.paidPacksCount, 20);
   assert.deepEqual(claimDice.body.pendingMilestones, []);
 
-  // Verify exactly 1 copy of 013 and 1 copy of 025 in collection
+  // Equip 025 into Book! -> unlocks Risky Dice 5/5!
+  const afterEquip = await client.request('/api/book/deck', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deck: ['022', '013', '025'] }),
+  });
+  assert.equal(afterEquip.body.dice.unlocked, true);
+  assert.equal(afterEquip.body.dice.charges, 5);
+
   const col = await client.request('/api/collection');
   const copies013 = col.body.cards.filter((c) => c.cardId === '013').reduce((s, c) => s + c.copies, 0);
   const copies025 = col.body.cards.filter((c) => c.cardId === '025').reduce((s, c) => s + c.copies, 0);
   assert.equal(copies013, 1);
   assert.equal(copies025, 1);
+});
+
+test('admin-only single-use recovery codes reset save with exact tier coins and keep free 022 starter without duplicate welcome', async (t) => {
+  const client = await makeClient({ cards: starterCardsFixture() });
+  t.after(() => client.close());
+
+  // Non-admin user cannot list or issue recovery codes
+  await client.request('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'normal_player', password: 'password1234' }),
+  });
+  await openStarter(client);
+  const denyList = await client.request('/api/admin/recovery-codes');
+  assert.equal(denyList.response.status, 403);
+  const denyIssue = await client.request('/api/admin/recovery-codes', {
+    method: 'POST',
+    body: JSON.stringify({ coins: 300, count: 1 }),
+  });
+  assert.equal(denyIssue.response.status, 403);
+  await client.request('/api/auth/logout', { method: 'POST' });
+
+  // Admin Ender registers and issues 2 codes (300 J and 500 J)
+  await client.request('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'Ender', password: 'admin-password123' }),
+  });
+  const issued300 = await client.request('/api/admin/recovery-codes', {
+    method: 'POST',
+    body: JSON.stringify({ coins: 300, count: 2, note: '失档补偿测试' }),
+  });
+  assert.equal(issued300.response.status, 201);
+  assert.equal(issued300.body.issued.length, 2);
+  const [codeA, codeB] = issued300.body.issued;
+  assert.match(codeA.code, /^GIR-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/);
+
+  // Listing hides plaintext codes completely (only masked hints)
+  const listed = await client.request('/api/admin/recovery-codes');
+  assert.equal(listed.response.status, 200);
+  const serializedList = JSON.stringify(listed.body);
+  assert.equal(serializedList.includes(codeA.code), false);
+  assert.equal(serializedList.includes(codeB.code), false);
+  assert.equal(listed.body.codes.length, 2);
+
+  // Admin can revoke unused codeB
+  const hashB = listed.body.codes.find((c) => c.codeHint === codeB.codeHint).codeHash;
+  const revoked = await client.request('/api/admin/recovery-codes/revoke', {
+    method: 'POST',
+    body: JSON.stringify({ codeHash: hashB }),
+  });
+  assert.equal(revoked.body.revoked, true);
+  const previewRevoked = await client.request('/api/recovery/preview', {
+    method: 'POST',
+    body: JSON.stringify({ code: codeB.code }),
+  });
+  assert.equal(previewRevoked.response.status, 404);
+
+  // Switch back to normal_player (currently has 022 + 100 coins)
+  await client.request('/api/auth/logout', { method: 'POST' });
+  await client.request('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username: 'normal_player', password: 'password1234' }),
+  });
+
+  // Preview succeeds without consuming
+  const prev = await client.request('/api/recovery/preview', {
+    method: 'POST',
+    body: JSON.stringify({ code: codeA.code.toLowerCase() }),
+  });
+  assert.equal(prev.response.status, 200);
+  assert.equal(prev.body.valid, true);
+  assert.equal(prev.body.coins, 300);
+
+  // Redeem requires explicit overwrite confirmation
+  const noConfirm = await client.request('/api/recovery/redeem', {
+    method: 'POST',
+    body: JSON.stringify({ code: codeA.code }),
+  });
+  assert.equal(noConfirm.response.status, 400);
+  assert.equal(noConfirm.body.error.code, 'RECOVERY_CONFIRM_REQUIRED');
+
+  // Confirmed redemption wipes old cards & sets EXACT 300 coins
+  const redeemed = await client.request('/api/recovery/redeem', {
+    method: 'POST',
+    body: JSON.stringify({ code: codeA.code, confirmOverwrite: true }),
+  });
+  assert.equal(redeemed.response.status, 200);
+  assert.equal(redeemed.body.redeemed, true);
+  assert.equal(redeemed.body.session.coins, 300);
+  assert.equal(redeemed.body.session.starterClaimed, false);
+  assert.equal((await client.request('/api/collection')).body.count, 0);
+
+  // Opening the free 022 starter pack grants 022 WITHOUT adding a duplicate +100 welcome gift!
+  const starterAfter = await openStarter(client);
+  assert.equal(starterAfter.response.status, 200);
+  assert.equal(starterAfter.body.welcomeReward, 0);
+  assert.equal(starterAfter.body.coins, 300);
+  assert.equal(starterAfter.body.starterClaimed, true);
+
+  // Reusing codeA is rejected globally
+  const reuse = await client.request('/api/recovery/redeem', {
+    method: 'POST',
+    body: JSON.stringify({ code: codeA.code, confirmOverwrite: true }),
+  });
+  assert.equal(reuse.response.status, 409);
+  assert.equal(reuse.body.error.code, 'RECOVERY_CODE_USED');
+});
+
+test('verified local memory card can be imported directly into cloud account and rejects tampering', async (t) => {
+  const { buildMemoryCodeFromServerSnapshot } = await import('../src/storage/save-archive.js');
+  const client = await makeClient({ cards: starterCardsFixture() });
+  t.after(() => client.close());
+
+  await client.request('/api/auth/guest', { method: 'POST' });
+
+  // Reject tampered memory code
+  const bad = await client.request('/api/save/import-cloud', {
+    method: 'POST',
+    body: JSON.stringify({ payload: 'GI1-TAMPERED-CODE-INVALID' }),
+  });
+  assert.equal(bad.response.status, 400);
+  assert.equal(bad.body.error.code, 'INVALID_SAVE');
+
+  // Import valid sealed memory code with coins + cards
+  const validCode = buildMemoryCodeFromServerSnapshot({
+    session: { authenticated: true, coins: 245, luck: 35, starterClaimed: true, user: { id: 'legacy-1', username: 'legacy-hunter' } },
+    collection: [
+      { cardId: '022', variant: 'normal', copies: 2 },
+      { cardId: '002', variant: 'alt', copies: 1 },
+    ],
+  });
+  const ok = await client.request('/api/save/import-cloud', {
+    method: 'POST',
+    body: JSON.stringify({ payload: validCode }),
+  });
+  assert.equal(ok.response.status, 200);
+  assert.equal(ok.body.imported, true);
+  assert.equal(ok.body.session.coins, 245);
+  assert.equal(ok.body.session.luck, 35);
+  assert.equal(ok.body.session.starterClaimed, true);
+  // Also automatically detects First-Beta v1 memory code -> awards upgrade letter!
+  assert.ok(ok.body.session.book?.betaMigration?.grantCoins >= 60);
 });

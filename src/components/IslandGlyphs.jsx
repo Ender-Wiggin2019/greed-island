@@ -433,3 +433,64 @@ export function RaritySealSvg({ variant = "arcane", className = "" }) {
     </svg>
   );
 }
+
+/** Open Greed Island Book! active binder spread with four-point seal */
+export function BookDeckGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M3.2 5.4c2.8-.8 5.8-.5 8.8 1.1 3-1.6 6-1.9 8.8-1.1v13.2c-2.8-.8-5.8-.5-8.8 1.1-3-1.6-6-1.9-8.8-1.1V5.4Z" />
+      <line x1="12" y1="6.5" x2="12" y2="19.7" strokeWidth="1.35" />
+      <rect x="5.4" y="8.6" width="4.1" height="5.4" rx="0.6" strokeWidth="1.15" opacity="0.82" />
+      <rect x="14.5" y="8.6" width="4.1" height="5.4" rx="0.6" strokeWidth="1.15" opacity="0.82" />
+      <polygon points="12,2.2 13.1,4.1 12,5.2 10.9,4.1" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Faceted Nen affix crystal (used on universal & exclusive affix tags) */
+export function AffixPrismGlyph({ size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <polygon points="12,2.3 19.6,7.4 19.6,16.6 12,21.7 4.4,16.6 4.4,7.4" strokeWidth="1.5" />
+      <polygon points="12,6.4 16.2,12 12,17.6 7.8,12" fill="currentColor" fillOpacity="0.22" strokeWidth="1.25" />
+      <line x1="12" y1="2.3" x2="12" y2="6.4" strokeWidth="1.1" opacity="0.72" />
+      <line x1="12" y1="17.6" x2="12" y2="21.7" strokeWidth="1.1" opacity="0.72" />
+    </GlyphSvg>
+  );
+}
+
+/** Multiplicative combo spark crest (X-multiplier / retrigger cascade) */
+export function MultSparkGlyph({ size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <line x1="6.2" y1="6.2" x2="17.8" y2="17.8" strokeWidth="1.8" />
+      <line x1="17.8" y1="6.2" x2="6.2" y2="17.8" strokeWidth="1.8" />
+      <polygon points="12,1.8 13.3,5.2 12,6.5 10.7,5.2" fill="currentColor" stroke="none" />
+      <polygon points="12,22.2 13.3,18.8 12,17.5 10.7,18.8" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Wax-sealed pack lock crest (locked theme packs) */
+export function PackSealGlyph({ size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <rect x="5" y="10.4" width="14" height="10.4" rx="1.6" strokeWidth="1.55" />
+      <path d="M8.2 10.4V7.5a3.8 3.8 0 0 1 7.6 0v2.9" strokeWidth="1.55" />
+      <polygon points="12,13.2 13.7,15.6 12,18 10.3,15.6" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Wax-sealed First-Beta gratitude scroll emblem */
+export function LetterSealGlyph({ size = 20, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <rect x="3" y="5.2" width="18" height="13.6" rx="1.6" strokeWidth="1.55" />
+      <polyline points="3.6,6 12,12.6 20.4,6" strokeWidth="1.45" />
+      <circle cx="12" cy="13.4" r="2.6" fill="currentColor" fillOpacity="0.24" strokeWidth="1.4" />
+      <polygon points="12,11.8 12.9,13.4 12,15 11.1,13.4" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}

@@ -193,6 +193,7 @@ export function createSaveArchiveFromServerSnapshot(
     starterWelcomeGranted: Boolean(session.starterClaimed),
     collection: collectionRecord,
     openings,
+    ...(session.bookState ? { bookState: session.bookState } : {}),
     idempotency: {},
     createdAt: safeNow,
     updatedAt: safeNow,

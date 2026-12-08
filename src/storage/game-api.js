@@ -89,6 +89,32 @@ export async function hasLocalRollback() {
   return bundledLocalApi.hasRollback();
 }
 
+export async function peekLocalProgress() {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.peekLocalProgress();
+}
+
+export async function importCloudSave(rawPayload) {
+  return serverApi("save/import-cloud", {
+    method: "POST",
+    body: { payload: rawPayload },
+  });
+}
+
+export async function previewRecoveryCode(code) {
+  return serverApi("recovery/preview", {
+    method: "POST",
+    body: { code },
+  });
+}
+
+export async function redeemRecoveryCode(code) {
+  return serverApi("recovery/redeem", {
+    method: "POST",
+    body: { code, confirmOverwrite: true },
+  });
+}
+
 export const api = gameApi;
 export { getPersistenceStatus, requestPersistentStorage, requestKey };
 export {

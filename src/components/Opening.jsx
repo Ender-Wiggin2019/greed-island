@@ -17,10 +17,13 @@ import CardStoryNotes from "./CardStoryNotes";
 import CoinShowerCanvas from "./CoinShowerCanvas";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
+import { AffixGems, AffixReveal } from "./AffixLine";
+import { CascadeLedger } from "./BookCascade";
 import { GreedRingGlyph, RaritySealSvg } from "./IslandGlyphs";
 import { BurstCanvas } from "./AmbientField";
 import { series, thumbURL } from "../game";
 import { getSpecialCardEffect, summarizePackOdds } from "../game-rules";
+import { getPullAffixLines, isGameDeckCard } from "../book-engine";
 import { renderOpeningSharePng } from "../utils/opening-export";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import {
@@ -50,6 +53,8 @@ const PACK_PALETTE = {
   spell: ["#9df8cb", "#ffe494", "#55cf9e", "#ffffff"],
   relic: ["#f2a8ff", "#ffe596", "#c678ff", "#ffffff"],
   adventure: ["#ffd982", "#ff9e5e", "#fff4c7", "#8be8ff"],
+  wilds: ["#8ff5c6", "#ffe494", "#58c2ff", "#ffffff"],
+  dorias: ["#ffd83d", "#c973ff", "#ff9124", "#ffffff"],
   rare: ["#fff4b0", "#d8ad55", "#8cf0ce", "#ffffff"],
 };
 
@@ -134,6 +139,7 @@ export default function Opening({
   const [bouncingRelicId, setBouncingRelicId] = useState(null);
   const [bouncedRelicMap, setBouncedRelicMap] = useState({});
   const floorAnimPlayedRef = useRef(null);
+  const affixSeenRef = useRef(new Set());
 
   const stageRef = useRef(null);
   const fanRef = useRef(null);
@@ -1493,6 +1499,7 @@ export default function Opening({
                       >
                         <i className="fan-note-dot" aria-hidden="true" />
                         <span>{item.card.name}</span>
+                        <AffixGems affixes={getPullAffixLines(item.card, item.entry)} max={3} />
                       </button>
                     ))}
                   </div>
@@ -1560,7 +1567,17 @@ export default function Opening({
                     </button>
                   )}
                 </div>
-                {notedEffect && (
+                {isGameDeckCard(noted.card) ? (
+                  <section className="reveal-affixes" aria-label="词条">
+                    <AffixReveal
+                      lines={getPullAffixLines(noted.card, noted.entry)}
+                      playKey={`${noted.card.id}-${noteIndex}`}
+                      instant={affixSeenRef.current.has(noteIndex)}
+                      startDelay={noted.reveal?.spotlight ? 260 : 140}
+                      onDone={() => affixSeenRef.current.add(noteIndex)}
+                    />
+                  </section>
+                ) : notedEffect ? (
                   <div className={`reveal-ability-banner is-${notedEffect.kind} tone-${notedEffect.tone}`}>
                     <div className="rab-head">
                       <span className="rab-kind">
@@ -1568,11 +1585,10 @@ export default function Opening({
                         {notedEffect.kindLabel}
                       </span>
                       <strong>{notedEffect.title}</strong>
-                      <em className="rab-mode">{notedEffect.modeLabel}</em>
                     </div>
                     <p>{notedEffect.unlockNotice || notedEffect.summary}</p>
                   </div>
-                )}
+                ) : null}
                 <CardStoryNotes
                   key={noted.card.id}
                   cardId={noted.card.id}
@@ -1625,12 +1641,12 @@ export default function Opening({
               <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
                 <Sparkles size={13} />
                 {resolvedCards[0]?.isAlt
-                  ? "✦ 欧气降临 · 邂逅全幅异画「脱拉A梦」！已收入集卡书"
-                  : "✦ 登岛初遇伙伴 · 「脱拉A梦」已收入集卡书"}
+                  ? "✦ 欧气降临 · 邂逅全幅异画「脱拉A梦」！已收入集卡册"
+                  : "✦ 登岛初遇伙伴 · 「脱拉A梦」已收入集卡册"}
               </span>
-              <h3>{welcomeReward > 0 ? `脱拉A梦送来了 ${welcomeReward} 金币` : "脱拉A梦的四次元腹袋已开启"}</h3>
+              <h3>{welcomeReward > 0 ? `脱拉A梦送来了 ${welcomeReward} 金币` : "脱拉A梦已住进你的 Book!"}</h3>
               <p>
-                每过 <b>5 分钟</b>，腹袋会攒下 <b>10 金币</b>，最多存 30 金币。领取后才会计入钱包余额。
+                脱拉A梦已住进你的 <b>Book! 自由口袋</b>——它<b>不占页</b>，还会每 <b>5 分钟</b>攒下 <b>10 金币</b>。之后抽到的卡也要放进 Book! 才会生效：喊一声「Book!」，把它们从左到右排好。
               </p>
               {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
             </div>
@@ -1673,11 +1689,11 @@ export default function Opening({
                 <Sparkles size={13} />
                 {isMilestonePassbook
                   ? resolvedCards[0]?.isAlt
-                    ? "✦ 十包里程碑礼 · 邂逅全幅异画「幸运存折」！已收入集卡书"
-                    : "✦ 十包里程碑礼 · 「幸运存折」已收入集卡书"
+                    ? "✦ 十包里程碑礼 · 邂逅全幅异画「幸运存折」！已收入集卡册"
+                    : "✦ 十包里程碑礼 · 「幸运存折」已收入集卡册"
                   : resolvedCards[0]?.isAlt
-                    ? "✦ 二十包里程碑礼 · 邂逅全幅异画「风险骰子」！已收入集卡书"
-                    : "✦ 二十包里程碑礼 · 「风险骰子」已收入集卡书"}
+                    ? "✦ 二十包里程碑礼 · 邂逅全幅异画「风险骰子」！已收入集卡册"
+                    : "✦ 二十包里程碑礼 · 「风险骰子」已收入集卡册"}
               </span>
               <h3>
                 {isMilestonePassbook
@@ -1732,7 +1748,7 @@ export default function Opening({
             <div className="dock-summary">
               {done ? (
                 <>
-                  <span>本包已全部收入集卡书</span>
+                  <span>本包已全部收入集卡册</span>
                   {shareImageError && <span role="alert">图片生成失败，请重试。</span>}
                   {altHits > 0 && (
                     <b className="sum-alt">
@@ -1753,6 +1769,31 @@ export default function Opening({
                     <b className="sum-epic">
                       <Sparkles size={13} /> {epicHits} 张 A 史诗
                     </b>
+                  )}
+                  {opening.bookSettlement && (opening.bookSettlement.totalCoins > 0 || opening.bookSettlement.steps?.length > 0) && (
+                    <span className="opening-combo-banner" role="status">
+                      <CascadeLedger
+                        compact
+                        base={opening.bookSettlement.base}
+                        mult={opening.bookSettlement.multiplier}
+                        ratio={opening.bookSettlement.ratio}
+                        coins={opening.bookSettlement.totalCoins}
+                        zeroed={Boolean(opening.bookSettlement.diceZeroed)}
+                        caption="Book! 回本"
+                        done
+                      />
+                      {Object.keys(opening.bookSettlement.freePacksGranted || {}).length > 0 && (
+                        <b className="ocb-voucher">卡包券 +1</b>
+                      )}
+                    </span>
+                  )}
+                  {Array.isArray(opening.newlyUnlockedPacks) && opening.newlyUnlockedPacks.length > 0 && (
+                    <span className="opening-unlock-banner" role="status">
+                      <Sparkles size={13} />
+                      <span>
+                        新卡包解锁：{opening.newlyUnlockedPacks.map((pid) => series[pid]?.title || pid).join("、")}！
+                      </span>
+                    </span>
                   )}
                   {!isStarter && opening.luckUnlocked && opening.luckReset && Array.isArray(opening.floorContributors) && opening.floorContributors.length > 0 ? (
                     <span className="opening-floor-bounce" role="status">
@@ -1884,7 +1925,7 @@ export default function Opening({
                       onClose?.();
                     }}
                   >
-                    <span>收进集卡书</span>
+                    <span>收进集卡册</span>
                   </button>
                 </>
               )}

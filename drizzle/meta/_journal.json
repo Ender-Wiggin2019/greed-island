@@ -22,6 +22,20 @@
       "when": 1796600000000,
       "tag": "0002_luck_and_dice_cooldown",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796664000000,
+      "tag": "0003_book_deck_and_affixes",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796696000000,
+      "tag": "0004_recovery_codes",
+      "breakpoints": true
     }
   ]
 }

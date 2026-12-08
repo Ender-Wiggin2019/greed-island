@@ -31,6 +31,18 @@ export const series = {
     tag: "全岛混合",
     desc: "指定卡、咒语与自由口袋道具皆有机会出现。",
   },
+  wilds: {
+    title: "荒野奇兽生态包",
+    en: "WILDS ECOLOGY SERIES",
+    tag: "生态 · 伙伴 · 扩容",
+    desc: "聚焦掌上伙伴、森林奇兽、成长之蛋与空间扩容系卡牌。",
+  },
+  dorias: {
+    title: "多利亚斯奇运包",
+    en: "DORIAS FORTUNE SERIES",
+    tag: "奇运 · 宝石 · 乘算",
+    desc: "汇聚风险赌运、命运宝石、商业返现与邻接乘算核心卡牌。",
+  },
   rare: {
     title: "稀有典藏包",
     en: "RARE ARCHIVE SERIES",

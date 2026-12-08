@@ -35,14 +35,24 @@ export default function LuckDock({
   luck = 0,
   dice = null,
   ownedCardIds,
+  book = null,
   recentFloorEvent = null,
   onFloorEventConsumed = null,
   onVisitCard = null,
   onOpenDice = null,
 }) {
-  const hasPassbook = Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
-  const ownsDice = Boolean(ownedCardIds?.has(RISK_DICE_CARD_ID));
-  const floor = useMemo(() => computeLuckyFloor(ownedCardIds), [ownedCardIds]);
+  const hasPassbook = book ? Boolean(book.hasPassbook) : Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
+  const ownsDice = book ? Boolean(book.hasDice) : Boolean(ownedCardIds?.has(RISK_DICE_CARD_ID));
+  const floor = useMemo(
+    () =>
+      book
+        ? {
+            total: Number(book.luckFloor || 0),
+            contributors: Array.isArray(book.floorContributors) ? book.floorContributors : [],
+          }
+        : computeLuckyFloor(ownedCardIds),
+    [book, ownedCardIds],
+  );
 
   const [animLuck, setAnimLuck] = useState(null);
   const [bouncingId, setBouncingId] = useState(null);
@@ -106,8 +116,8 @@ export default function LuckDock({
     };
   }, [hasPassbook, onFloorEventConsumed, recentFloorEvent]);
 
-  // Stay completely hidden until the player pulls card No. 013 Luck Passbook!
-  if (!hasPassbook) {
+  // Stay hidden unless 013 Luck Passbook or 025 Risky Dice is placed in Book!
+  if (!hasPassbook && !ownsDice) {
     return null;
   }
 
@@ -128,118 +138,133 @@ export default function LuckDock({
     >
       {/* Left: Card 013 Passbook Emblem + Brass Gauge + Lucky Relic Floor Rail */}
       <div className="fd-left">
-        <button
-          type="button"
-          className={"fd-passbook-thumb" + (summary.isMaxLuck ? " is-max" : "")}
-          title="查看 № 013 幸运存折卡牌档案"
-          onClick={() => {
-            playClick();
-            onVisitCard?.(LUCK_PASSBOOK_CARD_ID);
-          }}
-        >
-          <img
-            src={thumbURL(LUCK_PASSBOOK_CARD_ID, "normal")}
-            alt="№ 013 幸运存折"
-            width="44"
-            height="60"
-          />
-          <span className="fd-passbook-code">013</span>
-        </button>
+        {hasPassbook ? (
+          <>
+            <button
+              type="button"
+              className={"fd-passbook-thumb" + (summary.isMaxLuck ? " is-max" : "")}
+              title="查看 № 013 幸运存折卡牌档案"
+              onClick={() => {
+                playClick();
+                onVisitCard?.(LUCK_PASSBOOK_CARD_ID);
+              }}
+            >
+              <img
+                src={thumbURL(LUCK_PASSBOOK_CARD_ID, "normal")}
+                alt="№ 013 幸运存折"
+                width="44"
+                height="60"
+              />
+              <span className="fd-passbook-code">013</span>
+            </button>
 
-        <div className="fd-copy">
-          <div className="fd-title-row">
-            <strong className="fd-passbook-title">
-              <PassbookGlyph size={14} />
-              <span>幸运存折</span>
-            </strong>
-            <span className={"fd-ratio" + (surging ? " is-surging" : "")}>
-              {pct}%
-            </span>
-            {floor.total > 0 && (
-              <span
-                className="gi-seal-chip is-gold"
-                title={`已收藏 ${floor.contributors.length} 件幸运遗物：存折清空重置后自动回涌 ${floor.total}% 初始幸运`}
-              >
-                <span>重置底运 {floor.total}%</span>
-              </span>
-            )}
-          </div>
-
-          <div
-            className="fortune-gauge"
-            role="progressbar"
-            aria-valuenow={displayLuck}
-            aria-valuemin={0}
-            aria-valuemax={MAX_LUCK}
-          >
-            <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
-            <div className="fortune-gauge-ticks" aria-hidden="true" />
-          </div>
-
-          <div className="fd-meta-row">
-            {surging ? (
-              <span className="fd-surge-note" role="status">
-                <GreedRingGlyph size={13} />
-                <b>幸运遗物共鸣</b> · 存折清空后初始幸运自动回涌中…
-              </span>
-            ) : summary.isMaxLuck ? (
-              <span className="fd-max-callout">
-                <GreedRingGlyph size={13} />
-                <b>{summary.tier.flavor}</b>
-              </span>
-            ) : (
-              <span className="fd-lore-note">{summary.tier.flavor}</span>
-            )}
-          </div>
-
-          {/* Collected Lucky Relics — each hops up with a golden +5% / +10% float on reset! */}
-          {floor.contributors.length > 0 && (
-            <div className="fd-relic-rail" aria-label="已激活幸运遗物光环">
-              <span className="fd-relic-label">幸运遗物光环</span>
-              <div className="fd-relic-cards">
-                {floor.contributors.map((relic) => {
-                  const isBouncing = bouncingId === relic.id;
-                  const bouncedBonus = bouncedMap[relic.id];
-                  const eff = SPECIAL_CARD_EFFECTS[relic.id];
-                  return (
-                    <button
-                      key={relic.id}
-                      type="button"
-                      className={
-                        `fd-relic-card tone-${relic.tone}` +
-                        (isBouncing ? " is-bouncing" : "") +
-                        (bouncedBonus ? " has-bounced" : "")
-                      }
-                      title={`${relic.short}（持有光环 · 自动生效）：${eff?.summary || ""}`}
-                      onClick={() => {
-                        playClick();
-                        onVisitCard?.(relic.id);
-                      }}
-                    >
-                      <span className="fd-relic-thumb">
-                        <img
-                          src={thumbURL(relic.id, "normal")}
-                          alt={relic.name}
-                          width="26"
-                          height="36"
-                        />
-                      </span>
-                      <span className="fd-relic-meta">
-                        <b>{relic.name}</b>
-                        <em>+{relic.bonus}%</em>
-                      </span>
-                      {bouncedBonus && (
-                        <span className="fd-relic-pop" aria-hidden="true">
-                          +{bouncedBonus}%
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+            <div className="fd-copy">
+              <div className="fd-title-row">
+                <strong className="fd-passbook-title">
+                  <PassbookGlyph size={14} />
+                  <span>幸运存折（Book! 生效中）</span>
+                </strong>
+                <span className={"fd-ratio" + (surging ? " is-surging" : "")}>
+                  {pct}%
+                </span>
+                {floor.total > 0 && (
+                  <span
+                    className="gi-seal-chip is-gold"
+                    title={`Book! 活页中已激活 ${floor.contributors.length} 项底运来源：存折清空重置后自动回涌 ${floor.total}% 初始幸运`}
+                  >
+                    <span>重置底运 {floor.total}%</span>
+                  </span>
+                )}
               </div>
+
+              <div
+                className="fortune-gauge"
+                role="progressbar"
+                aria-valuenow={displayLuck}
+                aria-valuemin={0}
+                aria-valuemax={MAX_LUCK}
+              >
+                <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
+                <div className="fortune-gauge-ticks" aria-hidden="true" />
+              </div>
+
+              <div className="fd-meta-row">
+                {surging ? (
+                  <span className="fd-surge-note" role="status">
+                    <GreedRingGlyph size={13} />
+                    <b>幸运遗物共鸣</b> · 存折清空后初始幸运自动回涌中…
+                  </span>
+                ) : summary.isMaxLuck ? (
+                  <span className="fd-max-callout">
+                    <GreedRingGlyph size={13} />
+                    <b>{summary.tier.flavor}</b>
+                  </span>
+                ) : (
+                  <span className="fd-lore-note">{summary.tier.flavor}</span>
+                )}
+              </div>
+
+              {floor.contributors.length > 0 && (
+                <div className="fd-relic-rail" aria-label="Book! 已激活底运来源">
+                  <span className="fd-relic-label">Book! 底运来源</span>
+                  <div className="fd-relic-cards">
+                    {floor.contributors.map((relic) => {
+                      const isBouncing = bouncingId === relic.id;
+                      const bouncedBonus = bouncedMap[relic.id];
+                      const eff = SPECIAL_CARD_EFFECTS[relic.id];
+                      return (
+                        <button
+                          key={relic.id}
+                          type="button"
+                          className={
+                            `fd-relic-card tone-${relic.tone}` +
+                            (isBouncing ? " is-bouncing" : "") +
+                            (bouncedBonus ? " has-bounced" : "")
+                          }
+                          title={`${relic.short}（Book! 出战生效）：${eff?.summary || "存折清空重置后自动回涌初始幸运"}`}
+                          onClick={() => {
+                            playClick();
+                            onVisitCard?.(relic.id);
+                          }}
+                        >
+                          <span className="fd-relic-thumb">
+                            <img
+                              src={thumbURL(relic.id, "normal")}
+                              alt={relic.name}
+                              width="26"
+                              height="36"
+                            />
+                          </span>
+                          <span className="fd-relic-meta">
+                            <b>{relic.name}</b>
+                            <em>+{relic.bonus}%</em>
+                          </span>
+                          {bouncedBonus && (
+                            <span className="fd-relic-pop" aria-hidden="true">
+                              +{bouncedBonus}%
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          </>
+        ) : (
+          <div className="fd-copy">
+            <div className="fd-title-row">
+              <strong className="fd-passbook-title">
+                <PassbookGlyph size={14} />
+                <span>多利亚斯风险赌台已就绪</span>
+              </strong>
+            </div>
+            <p className="fd-lore-note">
+              025 风险骰子已在 Book! 出战。如需将大吉好运积存到幸运存折中，请同时放入「№ 013 幸运存折」。
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Right: Engraved Dorias Risky Dice Portal — appears ONLY after pulling No. 025 Risky Dice! */}

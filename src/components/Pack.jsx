@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Eye, Layers3, ShoppingBag, Sparkles } from "lucide-react";
 import { series } from "../game";
 import { packArtId } from "../game-rules";
+import { PACK_UNLOCK_RULES, effectivePackCost } from "../book-engine";
+import { PackSealGlyph } from "./IslandGlyphs";
 import {
   getPackImageUrl,
   getWarmPackUrl,
@@ -24,6 +26,8 @@ const PACK_PHASE = {
   spell: 0.2,
   relic: 2.1,
   adventure: 4.0,
+  wilds: 3.1,
+  dorias: 1.7,
   rare: 1.2,
 };
 
@@ -175,22 +179,50 @@ export function PackArt({
   );
 }
 
-const railLabels = { relic: "主线", adventure: "冒险", rare: "稀有", spell: "咒语" };
+const railLabels = {
+  relic: "主线",
+  adventure: "冒险",
+  wilds: "生态",
+  dorias: "奇运",
+  rare: "稀有",
+  spell: "咒语",
+};
 
-export default function PackCounter({ packs, coins, busy, pendingId, buy, preview }) {
+export default function PackCounter({
+  packs,
+  coins,
+  busy,
+  pendingId,
+  buy,
+  preview,
+  unlockedPacks = null,
+  freePacks = null,
+  discountRate = 0,
+}) {
   const [selectedId, setSelectedId] = useState("relic");
   const pack = packs.find(({ id }) => id === selectedId) || packs[0];
 
-  // Eagerly warm all 4 pack wrappers as soon as the counter renders so switching or opening is 0ms!
+  // Eagerly warm all booster pack wrappers as soon as the counter renders
   useEffect(() => {
     packs.forEach((entry, idx) => {
-      void preloadPackArt(entry.id, idx === 0 ? "high" : "low");
+      void preloadPackArt(packArtId(entry.id), idx === 0 ? "high" : "low");
     });
   }, [packs]);
 
   if (!pack) return null;
-  const meta = series[pack.id];
-  const affordable = coins >= pack.cost;
+  const meta = series[pack.id] || { title: pack.name, tag: pack.name, desc: "" };
+  const unlockedSet = unlockedPacks instanceof Set
+    ? unlockedPacks
+    : Array.isArray(unlockedPacks)
+      ? new Set(unlockedPacks)
+      : null;
+  const isUnlocked = unlockedSet ? unlockedSet.has(pack.id) : true;
+  const freeCount = Number(freePacks?.[pack.id] || 0);
+  const discountedCost = effectivePackCost(pack.cost, discountRate);
+  const chargeCost = freeCount > 0 ? 0 : discountedCost;
+  const affordable = isUnlocked && (freeCount > 0 || coins >= chargeCost);
+  const unlockRule = PACK_UNLOCK_RULES[pack.id];
+
   const purchase = () => {
     if (busy || !affordable) return;
     playClick();
@@ -200,46 +232,113 @@ export default function PackCounter({ packs, coins, busy, pendingId, buy, previe
   return (
     <div className="pack-counter" data-series={pack.id}>
       <div className="pack-rail" role="group" aria-label="选择卡包">
-        {packs.map((entry) => (
-          <button key={entry.id} type="button" aria-pressed={entry.id === pack.id}
-            aria-label={"选择" + series[entry.id].title}
-            className="pack-choice" disabled={busy}
-            onPointerEnter={() => { void preloadPackArt(entry.id, "high"); }}
-            onFocus={() => { void preloadPackArt(entry.id, "high"); }}
-            onClick={() => { if (entry.id !== pack.id) { playClick(); setSelectedId(entry.id); } }}>
-            <img src={`/art/shop-v3/${entry.id}-128.webp`} alt="" width="42" height="60" />
-            <span className="pack-choice-text">
-              <b className="pack-choice-long">{series[entry.id].title}</b>
-              <b className="pack-choice-short">{railLabels[entry.id]}</b>
-              <small>{entry.cardsPerPack} 张</small>
-            </span>
-          </button>
-        ))}
+        {packs.map((entry) => {
+          const entryMeta = series[entry.id] || { title: entry.name };
+          const entryUnlocked = unlockedSet ? unlockedSet.has(entry.id) : true;
+          const entryFree = Number(freePacks?.[entry.id] || 0);
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              aria-pressed={entry.id === pack.id}
+              aria-label={"选择" + entryMeta.title + (entryUnlocked ? "" : "（尚未解锁）")}
+              className={`pack-choice pack-${entry.id}${entryUnlocked ? "" : " is-locked"}`}
+              disabled={busy}
+              onPointerEnter={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
+              onFocus={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
+              onClick={() => { if (entry.id !== pack.id) { playClick(); setSelectedId(entry.id); } }}
+            >
+              <img src={`/art/shop-v3/${packArtId(entry.id)}-128.webp`} alt="" width="42" height="60" />
+              <span className="pack-choice-text">
+                <b className="pack-choice-long">{entryMeta.title}</b>
+                <b className="pack-choice-short">{railLabels[entry.id] || entryMeta.title}</b>
+                {!entryUnlocked ? (
+                  <small className="pack-lock-dot">
+                    <PackSealGlyph size={11} /> 未解锁
+                  </small>
+                ) : entryFree > 0 ? (
+                  <small className="pack-free-dot">免费 ×{entryFree}</small>
+                ) : (
+                  <small>{entry.cardsPerPack} 张</small>
+                )}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="counter-well">
-        <button type="button" className="counter-pack" key={pack.id}
-          disabled={busy || !affordable} aria-label={`购买并拆封${meta.title}，${pack.cost} 金币`}
-          onClick={purchase} onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}>
+        <button
+          type="button"
+          className="counter-pack"
+          key={pack.id}
+          disabled={busy || !affordable}
+          aria-label={
+            isUnlocked
+              ? `购买并拆封${meta.title}，${chargeCost} 金币`
+              : `${meta.title}尚未解锁`
+          }
+          onClick={purchase}
+          onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
+        >
           <PackArt id={pack.id} />
         </button>
       </div>
 
       <section className="pack-offer" aria-label={meta.title}>
-        <div className="pack-idline">{pack.id === "relic" ? "主线 · 指定口袋" : meta.tag}</div>
+        <div className="pack-idline">
+          {pack.id === "relic" ? "主线 · 指定口袋" : meta.tag}
+        </div>
         <h3>{meta.title}</h3>
         <p className="pack-description">{meta.desc}</p>
         <div className="pack-facts">
           <span><Layers3 size={15} /> 每包 {pack.cardsPerPack} 张</span>
-          <span><Sparkles size={15} /> 异画 {Number((pack.altChance * 100).toFixed(1))}%</span>
+          <span><Sparkles size={15} /> 基础异画 {Number((pack.altChance * 100).toFixed(1))}%</span>
         </div>
-        <button type="button" className="buy counter-buy" onClick={purchase} disabled={busy || !affordable}>
-          <ShoppingBag size={16} />
-          <span>{pendingId === pack.id ? "正在取包…" : affordable ? "购买拆封" : "金币不足"}</span>
-          <span className="button-cost"><Coin size="sm" />{pack.cost}</span>
+
+        {!isUnlocked ? (
+          <div className="pack-unlock-callout" role="status">
+            <PackSealGlyph size={16} />
+            <span>{unlockRule?.unlockHint || "通过抽卡或收集图鉴解锁此主题卡包"}</span>
+          </div>
+        ) : (
+          <button type="button" className="buy counter-buy" onClick={purchase} disabled={busy || !affordable}>
+            <ShoppingBag size={16} />
+            <span>
+              {pendingId === pack.id
+                ? "正在取包…"
+                : freeCount > 0
+                  ? `免费拆封（赠券 ×${freeCount}）`
+                  : affordable
+                    ? "购买拆封"
+                    : "金币不足"}
+            </span>
+            <span className="button-cost">
+              <Coin size="sm" />
+              {freeCount > 0 ? (
+                <>
+                  <em className="pack-cost-strike">{pack.cost}</em>0
+                </>
+              ) : discountedCost < pack.cost ? (
+                <>
+                  <em className="pack-cost-strike">{pack.cost}</em>
+                  {discountedCost}
+                </>
+              ) : (
+                pack.cost
+              )}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="counter-pool"
+          aria-label={"查看" + meta.title + "卡池"}
+          onClick={() => { playClick(); preview(pack); }}
+        >
+          <Eye size={15} /> 查看卡池与概率
         </button>
-        <button type="button" className="counter-pool" aria-label={"查看" + meta.title + "卡池"}
-          onClick={() => { playClick(); preview(pack); }}><Eye size={15} /> 查看卡池与概率</button>
       </section>
     </div>
   );

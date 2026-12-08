@@ -1,4 +1,5 @@
 /* Shared card-pack rules used by the Node/Worker API and local browser mode. */
+import { THEMED_PACK_CARD_IDS } from "./book-engine.js";
 
 export const DEFAULT_ALT_ART_PROBABILITY = 0.04;
 
@@ -225,13 +226,15 @@ export function getLuckTier(luck = 0) {
 export function computeEffectiveAltChance(
   baseAlt = DEFAULT_ALT_ART_PROBABILITY,
   luck = 0,
-  { hasAngelBreath = false } = {},
+  { hasAngelBreath = false, altMult = 1 } = {},
 ) {
   const base = Number.isFinite(Number(baseAlt)) ? Number(baseAlt) : DEFAULT_ALT_ART_PROBABILITY;
   const ratio = clampLuck(luck) / MAX_LUCK;
   const angelBonus = hasAngelBreath ? ANGEL_BREATH_ALT_BONUS : 0;
-  if (ratio <= 0 && angelBonus <= 0) return Math.max(0, Math.min(1, base));
-  return Math.min(1, Math.max(base, Math.min(0.65, base + ratio * LUCK_MAX_ALT_BONUS + angelBonus)));
+  const mult = Number.isFinite(Number(altMult)) && Number(altMult) > 0 ? Number(altMult) : 1;
+  if (ratio <= 0 && angelBonus <= 0 && mult === 1) return Math.max(0, Math.min(1, base));
+  const boosted = (base + ratio * LUCK_MAX_ALT_BONUS + angelBonus) * mult;
+  return Math.min(1, Math.max(base, Math.min(0.65, boosted)));
 }
 
 export function computeLuckSummary(
@@ -484,15 +487,18 @@ export function packArtId(packId) {
   const id = String(packId);
   if (id === "starter") return "relic";
   if (id === MILESTONE_PASSBOOK_PACK.id || id === MILESTONE_DICE_PACK.id) return "rare";
+  if (id === "wilds") return "adventure";
+  if (id === "dorias") return "rare";
   return id;
 }
 
-// The main relic pack is the one-card basic pack. Adventure and spell packs
-// remain 3 cards; rare archive and starter packs remain 1 card. Preserve shop
-// ordering.
+// Progressive Masadora booster lineup:
+// Starter 2 packs (relic, adventure) -> unlock wilds, dorias, rare, spell via key cards & collection milestones.
 export const PACK_CONFIG = Object.freeze([
   Object.freeze({ id: "relic", name: "指定口袋包", cost: 10, cardsPerPack: 1, filter: "slot" }),
   Object.freeze({ id: "adventure", name: "全卡综合冒险包", cost: 40, cardsPerPack: 3, filter: "all" }),
+  Object.freeze({ id: "wilds", name: "荒野奇兽生态包", cost: 24, cardsPerPack: 2, filter: "themed" }),
+  Object.freeze({ id: "dorias", name: "多利亚斯奇运包", cost: 32, cardsPerPack: 2, filter: "themed" }),
   Object.freeze({
     id: "rare",
     name: "稀有典藏包",
@@ -539,6 +545,11 @@ export function findPack(packs, id) {
 
 export function cardMatchesPack(card, pack) {
   if (!card || card.type === "gm") return false;
+  if (pack.filter === "themed") {
+    const allowed = THEMED_PACK_CARD_IDS[pack.id];
+    if (allowed) return allowed.has(String(card.id));
+    return card.type === "slot" || card.type === "item";
+  }
   const typeMatches = pack.filter === "all"
     ? true
     : pack.filter === "rare"
@@ -554,7 +565,11 @@ export function cardMatchesPack(card, pack) {
 }
 
 export function eligibleCards(cards, pack) {
-  return cards.filter((card) => cardMatchesPack(card, pack));
+  const matched = cards.filter((card) => cardMatchesPack(card, pack));
+  if (matched.length === 0 && pack?.filter === "themed") {
+    return cards.filter((card) => card && card.type !== "gm" && card.type !== "spell");
+  }
+  return matched;
 }
 
 function normalizedRandom(random) {
@@ -693,6 +708,7 @@ export function drawPack(
     priorPaidDraws = undefined,
     priorPaidOpenings = 0,
     hasAngelBreath = false,
+    altMult = 1,
   } = {},
 ) {
   const pool = eligibleCards(cards, pack);
@@ -704,9 +720,10 @@ export function drawPack(
     : ownedCardIds
       ? new Set(ownedCardIds)
       : null;
-  const effectiveAngelBreath = Boolean(hasAngelBreath || ownedSet?.has(ANGEL_BREATH_CARD_ID));
+  const effectiveAngelBreath = Boolean(hasAngelBreath);
   const effectiveAlt = computeEffectiveAltChance(altArtProbability, safeLuck, {
     hasAngelBreath: effectiveAngelBreath,
+    altMult,
   });
 
   // Internal hidden progression rules (NEVER exposed in summarizePackOdds):
@@ -834,6 +851,11 @@ export function computeNextLuck({
   ownedCardIdsBefore = new Set(),
   hasPassbook = false,
   hasSilverHound = false,
+  strictPassbook = false,
+  luckGainPct = 0,
+  bonusLuck = 0,
+  customFloor = null,
+  customFloorContributors = null,
 } = {}) {
   const before = clampLuck(currentLuck);
   const owned = ownedCardIdsBefore instanceof Set ? ownedCardIdsBefore : new Set(ownedCardIdsBefore ?? []);
@@ -842,15 +864,17 @@ export function computeNextLuck({
     if (draw?.id !== undefined) ownedAfter.add(String(draw.id));
   }
 
-  const hadPassbookBefore = Boolean(hasPassbook || owned.has(LUCK_PASSBOOK_CARD_ID));
-  const unlockedPassbookNow = !hadPassbookBefore && ownedAfter.has(LUCK_PASSBOOK_CARD_ID);
+  const hadPassbookBefore = strictPassbook
+    ? Boolean(hasPassbook)
+    : Boolean(hasPassbook || owned.has(LUCK_PASSBOOK_CARD_ID));
+  const unlockedPassbookNow = !strictPassbook && !hadPassbookBefore && ownedAfter.has(LUCK_PASSBOOK_CARD_ID);
   const luckUnlocked = hadPassbookBefore || unlockedPassbookNow;
 
-  // Luck stays dormant until card No. 013 Luck Passbook is acquired!
+  // Luck stays dormant until card No. 013 Luck Passbook is active in Book! (or owned in legacy mode)
   if (!luckUnlocked) {
     return {
-      luckBefore: 0,
-      nextLuck: 0,
+      luckBefore: before,
+      nextLuck: before,
       luckDelta: 0,
       luckUnlocked: false,
       luckReset: false,
@@ -864,8 +888,15 @@ export function computeNextLuck({
   }
 
   const consumedMaxLuck = before >= MAX_LUCK;
-  const effectiveSilverHound = Boolean(hasSilverHound || ownedAfter.has(SILVER_HOUND_CARD_ID));
-  const floor = computeLuckyFloor(ownedAfter);
+  const effectiveSilverHound = strictPassbook
+    ? Boolean(hasSilverHound)
+    : Boolean(hasSilverHound || ownedAfter.has(SILVER_HOUND_CARD_ID));
+  const floor = customFloor !== null
+    ? {
+        total: clampLuck(customFloor),
+        contributors: Array.isArray(customFloorContributors) ? customFloorContributors : [],
+      }
+    : computeLuckyFloor(ownedAfter);
 
   let hitJackpot = false;
   let gained = 0;
@@ -900,8 +931,9 @@ export function computeNextLuck({
   }
 
   // On the exact pack that unlocks 013 Luck Passbook, kick off at max(floor, first gain) so any already-owned lucky relics bounce to life!
-  const multiplier = 1.35;
-  const finalGain = Math.max(4, Math.round(gained * multiplier));
+  const multiplier = 1.35 * (1 + Math.max(0, Number(luckGainPct) || 0) / 100);
+  const extraLuck = Math.max(0, Math.round(Number(bonusLuck) || 0));
+  const finalGain = Math.max(4, Math.round(gained * multiplier)) + extraLuck;
   const rawNext = clampLuck(before + finalGain);
   const floorBoostedOnUnlock = unlockedPassbookNow && floor.total > 0 && floor.total >= rawNext;
   const nextLuck = unlockedPassbookNow ? Math.max(rawNext, floor.total) : rawNext;

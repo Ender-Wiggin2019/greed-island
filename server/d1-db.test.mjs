@@ -221,3 +221,34 @@ test('D1 milestone pack claim is atomic under concurrent retries and excludes fr
   assert.equal(after.claimedMilestones.has('milestone-passbook'), true);
 });
 
+test('D1 recovery code redemption is atomic under concurrent retries and resets save safely', async () => {
+  const db = new D1Database(new FakeD1());
+  await db.createUser({
+    id: 'rc-u1', username: null, usernameNorm: null, passwordHash: null,
+    isGuest: true, coins: 25, economyVersion: 1, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000,
+  });
+  await db.createUser({
+    id: 'rc-u2', username: null, usernameNorm: null, passwordHash: null,
+    isGuest: true, coins: 80, economyVersion: 1, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000,
+  });
+  await db.createRecoveryCodes([
+    { codeHash: 'hash-500-single', codeHint: 'GIR-****-****-ABCD', coins: 500, tierLabel: '500 J', note: 'test', createdBy: 'Ender', createdAt: 1_500 },
+  ]);
+
+  const [r1, r2] = await Promise.all([
+    db.redeemRecoveryCode({ codeHash: 'hash-500-single', userId: 'rc-u1', bookJson: '{"version":2}', now: 2_000 }),
+    db.redeemRecoveryCode({ codeHash: 'hash-500-single', userId: 'rc-u2', bookJson: '{"version":2}', now: 2_000 }),
+  ]);
+  assert.deepEqual([r1.status, r2.status].sort(), ['redeemed', 'used']);
+
+  const u1 = await db.getUserById('rc-u1');
+  const u2 = await db.getUserById('rc-u2');
+  if (r1.status === 'redeemed') {
+    assert.equal(u1.coins, 500);
+    assert.equal(u2.coins, 80); // loser untouched!
+  } else {
+    assert.equal(u2.coins, 500);
+    assert.equal(u1.coins, 25); // loser untouched!
+  }
+});
+

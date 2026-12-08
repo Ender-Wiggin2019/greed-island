@@ -1,0 +1,24 @@
+{
+  "name": "greed-island-hxh-test",
+  "main": "./dist/server/index.js",
+  "compatibility_date": "2025-12-01",
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "greed-island-hxh-test-db",
+      "database_id": "6a3ddeeb-a6eb-4099-8a81-9b1ab4fcd486"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "hxh-test.ender-wiggin.com",
+      "custom_domain": true
+    }
+  ]
+}

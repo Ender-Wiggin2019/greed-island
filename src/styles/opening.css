@@ -1552,7 +1552,7 @@
   gap: clamp(10px, 1.8vh, 18px);
 }
 
-.reveal-arena:has(.reveal-ability-banner) {
+.reveal-arena:has(.reveal-ability-banner, .reveal-affixes) {
   padding: 4px 0 6px;
   gap: clamp(8px, 1.4vh, 14px);
 }
@@ -1574,7 +1574,7 @@
   width: min(284px, 46vw, max(168px, calc((100dvh - 468px) * 0.63)));
 }
 
-.reveal-arena.is-single:has(.reveal-ability-banner) .balatro-fan.fan-count-1 {
+.reveal-arena.is-single:has(.reveal-ability-banner, .reveal-affixes) .balatro-fan.fan-count-1 {
   width: min(268px, 44vw, max(158px, calc((100dvh - 520px) * 0.62)));
 }
 
@@ -1592,7 +1592,7 @@
   .reveal-arena:has(.revealed-card-note) .balatro-fan.fan-count-3 {
     width: min(860px, 92vw, max(560px, calc((100dvh - 472px) * 2.08)));
   }
-  .reveal-arena:has(.reveal-ability-banner) .balatro-fan.fan-count-3 {
+  .reveal-arena:has(.reveal-ability-banner, .reveal-affixes) .balatro-fan.fan-count-3 {
     width: min(760px, 90vw, max(490px, calc((100dvh - 530px) * 2.04)));
   }
 }
@@ -3120,12 +3120,12 @@ button.fan-card-note:hover {
 }
 
 /* Special Functional Ability / Passive Aura Strip inside Opening Lore Plaque */
-.revealed-card-note:has(.reveal-ability-banner) {
+.revealed-card-note:has(.reveal-ability-banner, .reveal-affixes) {
   width: min(100%, 660px);
   padding: 11px 15px 11px;
 }
 
-.revealed-card-note:has(.reveal-ability-banner) .reveal-note-facts {
+.revealed-card-note:has(.reveal-ability-banner, .reveal-affixes) .reveal-note-facts {
   margin: 6px 0 8px;
 }
 

@@ -63,28 +63,33 @@ export class D1Database {
     return await this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').bind(userId, idempotencyKey).first() ?? null;
   }
 
-  async chargeAndRecordOpening({ id, userId, packId, cost, cards, idempotencyKey, now, nextLuck = undefined }) {
+  async chargeAndRecordOpening({ id, userId, packId, cost, coinGain = 0, cards, idempotencyKey, now, nextLuck = undefined, bookJson = undefined, metaJson = undefined }) {
     const hasNextLuck = Number.isFinite(Number(nextLuck));
     const safeLuck = hasNextLuck ? Math.max(0, Math.min(100, Math.round(Number(nextLuck)))) : null;
-    const update = hasNextLuck
-      ? this.db.prepare(`
-        UPDATE users
-        SET coins = coins - ?, luck = ?, updated_at = ?
-        WHERE id = ?
-          AND coins >= ?
-          AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
-      `).bind(cost, safeLuck, now, userId, cost, userId, idempotencyKey)
-      : this.db.prepare(`
-        UPDATE users
-        SET coins = coins - ?, updated_at = ?
-        WHERE id = ?
-          AND coins >= ?
-          AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
-      `).bind(cost, now, userId, cost, userId, idempotencyKey);
+    const safeGain = Math.max(0, Math.floor(Number(coinGain) || 0));
+    const netDelta = safeGain - cost;
+    const sets = ['coins = coins + ?', 'updated_at = ?'];
+    const params = [netDelta, now];
+    if (hasNextLuck) {
+      sets.push('luck = ?');
+      params.push(safeLuck);
+    }
+    if (bookJson !== undefined) {
+      sets.push('book_json = ?');
+      params.push(bookJson);
+    }
+    params.push(userId, cost, userId, idempotencyKey);
+    const update = this.db.prepare(`
+      UPDATE users
+      SET ${sets.join(', ')}
+      WHERE id = ?
+        AND coins >= ?
+        AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
+    `).bind(...params);
     const insert = this.db.prepare(`
-      INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, created_at)
-      SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
-    `).bind(id, userId, packId, cost, JSON.stringify(cards), idempotencyKey, now);
+      INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, meta_json, created_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
+    `).bind(id, userId, packId, cost, JSON.stringify(cards), idempotencyKey, metaJson ?? null, now);
     const collection = cards.map((card) => this.db.prepare(`
       INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
       SELECT ?, ?, ?, 1, ?, ?
@@ -127,7 +132,7 @@ export class D1Database {
     };
   }
 
-  async openStarterPack({ id, userId, card, idempotencyKey, now, pocketStartAt }) {
+  async openStarterPack({ id, userId, card, idempotencyKey, now, pocketStartAt, bookJson = undefined }) {
     const existingStarter = await this.db.prepare("SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").bind(userId).first();
     if (existingStarter) return { status: 'replay', opening: existingStarter };
 
@@ -155,11 +160,17 @@ export class D1Database {
       ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
     `).bind(userId, String(card.id), card.variant, now, now, id, userId);
 
-    const updateUser = this.db.prepare(`
-      UPDATE users
-      SET coins = coins + ?, coin_accrual_at = ?, economy_version = CASE WHEN ? > 0 THEN ? ELSE economy_version END, updated_at = ?
-      WHERE id = ? AND EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)
-    `).bind(welcomeReward, pocketStartAt, welcomeReward, ECONOMY_VERSION + 1, now, userId, id, userId);
+    const updateUser = bookJson !== undefined
+      ? this.db.prepare(`
+          UPDATE users
+          SET coins = coins + ?, coin_accrual_at = ?, economy_version = CASE WHEN ? > 0 THEN ? ELSE economy_version END, book_json = ?, updated_at = ?
+          WHERE id = ? AND EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)
+        `).bind(welcomeReward, pocketStartAt, welcomeReward, ECONOMY_VERSION + 1, bookJson, now, userId, id, userId)
+      : this.db.prepare(`
+          UPDATE users
+          SET coins = coins + ?, coin_accrual_at = ?, economy_version = CASE WHEN ? > 0 THEN ? ELSE economy_version END, updated_at = ?
+          WHERE id = ? AND EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)
+        `).bind(welcomeReward, pocketStartAt, welcomeReward, ECONOMY_VERSION + 1, now, userId, id, userId);
 
     try {
       const results = await this.db.batch([insert, upsert, updateUser]);
@@ -176,11 +187,11 @@ export class D1Database {
     }
   }
 
-  async claimPocket({ userId, now, intervalMs, coinsPerCharge, maxCharges }) {
+  async claimPocket({ userId, now, intervalMs, coinsPerCharge, maxCharges, activeInBook = true }) {
     const user = userRow(await this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first());
     if (!user) throw new Error('user not found');
     const status = await this.getToraemonStatus(userId);
-    if (!status.unlocked) return { status: 'locked', charges: 0, earnedCoins: 0, user };
+    if (!status.unlocked || !activeInBook) return { status: 'locked', charges: 0, earnedCoins: 0, user };
 
     const claim = computePocketClaim({
       unlocked: true,
@@ -238,7 +249,30 @@ export class D1Database {
     };
   }
 
-  async openMilestonePack({ id, userId, packId, card, idempotencyKey, now }) {
+  async updateUserBook({ userId, bookJson, coinDelta = 0, coinAccrualAt = undefined, diceAccrualAt = undefined, now }) {
+    const sets = ['book_json = ?', 'updated_at = ?'];
+    const params = [bookJson, now];
+    const safeDelta = Math.max(0, Math.floor(Number(coinDelta) || 0));
+    if (safeDelta > 0) {
+      sets.push('coins = coins + ?');
+      params.push(safeDelta);
+    }
+    if (coinAccrualAt !== undefined) {
+      sets.push('coin_accrual_at = ?');
+      params.push(coinAccrualAt);
+    }
+    if (diceAccrualAt !== undefined) {
+      sets.push('dice_accrual_at = ?');
+      params.push(diceAccrualAt);
+    }
+    params.push(userId);
+    const update = this.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).bind(...params);
+    const select = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);
+    const results = await this.db.batch([update, select]);
+    return userRow(results[1]?.results?.[0] ?? null);
+  }
+
+  async openMilestonePack({ id, userId, packId, card, idempotencyKey, now, bookJson = undefined, metaJson = undefined }) {
     const existingPack = await this.db
       .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
       .bind(userId, packId)
@@ -256,10 +290,10 @@ export class D1Database {
     }
 
     const insert = this.db.prepare(`
-      INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, created_at)
-      SELECT ?, ?, ?, 0, ?, ?, 0, ?
+      INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, meta_json, created_at)
+      SELECT ?, ?, ?, 0, ?, ?, 0, ?, ?
       WHERE NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND pack_id = ?)
-    `).bind(id, userId, packId, JSON.stringify([card]), idempotencyKey, now, userId, packId);
+    `).bind(id, userId, packId, JSON.stringify([card]), idempotencyKey, metaJson ?? null, now, userId, packId);
 
     const upsert = this.db.prepare(`
       INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
@@ -268,8 +302,16 @@ export class D1Database {
       ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
     `).bind(userId, String(card.id), card.variant, now, now, id, userId);
 
+    const batchStmts = [insert, upsert];
+    if (bookJson !== undefined) {
+      batchStmts.push(
+        this.db.prepare('UPDATE users SET book_json = ?, updated_at = ? WHERE id = ? AND EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)')
+          .bind(bookJson, now, userId, id, userId),
+      );
+    }
+
     try {
-      const results = await this.db.batch([insert, upsert]);
+      const results = await this.db.batch(batchStmts);
       if (resultChanges(results[0]) !== 1) {
         const winner = await this.db
           .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
@@ -361,6 +403,152 @@ export class D1Database {
       openings: openingsRes.results ?? [],
       collections: collectionsRes.results ?? [],
     };
+  }
+
+  async createRecoveryCodes(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return 0;
+    const chunkSize = 50;
+    for (let i = 0; i < rows.length; i += chunkSize) {
+      const slice = rows.slice(i, i + chunkSize);
+      await this.db.batch(
+        slice.map((row) =>
+          this.db.prepare(`
+            INSERT INTO recovery_codes (code_hash, code_hint, coins, tier_label, note, created_by, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `).bind(row.codeHash, row.codeHint, row.coins, row.tierLabel ?? '', row.note ?? '', row.createdBy ?? 'admin', row.createdAt),
+        ),
+      );
+    }
+    return rows.length;
+  }
+
+  async getRecoveryCodeByHash(codeHash) {
+    return (await this.db.prepare('SELECT * FROM recovery_codes WHERE code_hash = ?').bind(codeHash).first()) ?? null;
+  }
+
+  async listRecoveryCodes(limit = 200) {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(Number(limit) || 200)));
+    const res = await this.db.prepare(`
+      SELECT rc.code_hash, rc.code_hint, rc.coins, rc.tier_label, rc.note, rc.created_by, rc.created_at,
+             rc.redeemed_by, rc.redeemed_at, u.username AS redeemed_username, u.is_guest AS redeemed_is_guest
+      FROM recovery_codes rc
+      LEFT JOIN users u ON u.id = rc.redeemed_by
+      ORDER BY (rc.redeemed_at IS NOT NULL) ASC, rc.created_at DESC
+      LIMIT ?
+    `).bind(safeLimit).all();
+    return res.results ?? [];
+  }
+
+  async revokeRecoveryCode(codeHash) {
+    const res = await this.db.prepare('DELETE FROM recovery_codes WHERE code_hash = ? AND redeemed_at IS NULL').bind(codeHash).run();
+    return resultChanges(res) === 1;
+  }
+
+  async redeemRecoveryCode({ codeHash, userId, bookJson, now }) {
+    const codeRow = await this.db.prepare('SELECT * FROM recovery_codes WHERE code_hash = ?').bind(codeHash).first();
+    if (!codeRow) return { status: 'not_found' };
+    if (codeRow.redeemed_at !== null) return { status: 'used', codeRow };
+
+    const claimStmt = this.db.prepare(`
+      UPDATE recovery_codes
+      SET redeemed_by = ?, redeemed_at = ?
+      WHERE code_hash = ? AND redeemed_at IS NULL
+    `).bind(userId, now, codeHash);
+    const delCollection = this.db.prepare(`
+      DELETE FROM card_collection
+      WHERE user_id = ? AND EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND redeemed_by = ? AND redeemed_at = ?)
+    `).bind(userId, codeHash, userId, now);
+    const delOpenings = this.db.prepare(`
+      DELETE FROM pack_openings
+      WHERE user_id = ? AND EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND redeemed_by = ? AND redeemed_at = ?)
+    `).bind(userId, codeHash, userId, now);
+    const resetUser = this.db.prepare(`
+      UPDATE users
+      SET coins = ?, economy_version = ?, luck = 0, dice_accrual_at = NULL, coin_accrual_at = ?, book_json = ?, updated_at = ?
+      WHERE id = ? AND EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND redeemed_by = ? AND redeemed_at = ?)
+    `).bind(Number(codeRow.coins), ECONOMY_VERSION + 1, now, bookJson, now, userId, codeHash, userId, now);
+    const selectUser = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);
+
+    const results = await this.db.batch([claimStmt, delCollection, delOpenings, resetUser, selectUser]);
+    if (resultChanges(results[0]) !== 1) {
+      return { status: 'used', codeRow };
+    }
+    return { status: 'redeemed', codeRow, user: userRow(results[4]?.results?.[0] ?? null) };
+  }
+
+  async importVerifiedSave({
+    userId,
+    coins,
+    luck = 0,
+    economyVersion = 0,
+    coinAccrualAt,
+    diceAccrualAt = null,
+    bookJson = null,
+    collectionEntries = [],
+    openings = [],
+    now,
+  }) {
+    const baseStmts = [
+      this.db.prepare('DELETE FROM card_collection WHERE user_id = ?').bind(userId),
+      this.db.prepare('DELETE FROM pack_openings WHERE user_id = ?').bind(userId),
+      this.db.prepare(`
+        UPDATE users
+        SET coins = ?, luck = ?, economy_version = ?, coin_accrual_at = ?, dice_accrual_at = ?, book_json = ?, updated_at = ?
+        WHERE id = ?
+      `).bind(
+        Math.max(0, Math.floor(Number(coins) || 0)),
+        Math.max(0, Math.min(100, Math.round(Number(luck) || 0))),
+        Number(economyVersion) || 0,
+        Number(coinAccrualAt) || now,
+        diceAccrualAt == null ? null : Number(diceAccrualAt),
+        bookJson,
+        now,
+        userId,
+      ),
+    ];
+
+    const writeStmts = [];
+    for (const entry of collectionEntries) {
+      writeStmts.push(
+        this.db.prepare(`
+          INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = excluded.copies, updated_at = excluded.updated_at
+        `).bind(
+          userId,
+          String(entry.cardId),
+          entry.variant === 'alt' ? 'alt' : 'normal',
+          Math.max(1, Math.floor(Number(entry.copies) || 1)),
+          now,
+          now,
+        ),
+      );
+    }
+    for (const rec of openings) {
+      writeStmts.push(
+        this.db.prepare(`
+          INSERT OR IGNORE INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, meta_json, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          String(rec.id),
+          userId,
+          String(rec.packId),
+          Math.max(0, Math.floor(Number(rec.cost) || 0)),
+          JSON.stringify(rec.cards || []),
+          String(rec.idempotencyKey),
+          Math.max(0, Math.floor(Number(rec.welcomeReward) || 0)),
+          rec.metaJson ?? null,
+          Number(rec.createdAt) || now,
+        ),
+      );
+    }
+
+    const firstChunk = writeStmts.slice(0, 70);
+    await this.db.batch([...baseStmts, ...firstChunk]);
+    for (let i = 70; i < writeStmts.length; i += 80) {
+      await this.db.batch(writeStmts.slice(i, i + 80));
+    }
+    return userRow(await this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first());
   }
 }
 

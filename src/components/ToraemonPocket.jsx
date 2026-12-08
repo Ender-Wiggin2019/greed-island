@@ -24,17 +24,25 @@ export function formatPocketTime(ms) {
 export function getLivePocket(session, now) {
   const base = session?.pocket;
   if (!base) {
-    return computePocketState({ unlocked: false, now });
+    return {
+      ...computePocketState({ unlocked: false, now }),
+      starterUnlocked: false,
+      activeInBook: false,
+    };
   }
   const anchor = base.pocketAccrualAt ? Date.parse(base.pocketAccrualAt) : null;
-  return computePocketState({
-    unlocked: Boolean(base.unlocked),
-    pocketAccrualAt: anchor,
-    now,
-    intervalMs: base.intervalMs ?? TORAEMON_POCKET.intervalMs,
-    coinsPerCharge: base.coinsPerCharge ?? TORAEMON_POCKET.coinsPerCharge,
-    maxCharges: base.maxCharges ?? TORAEMON_POCKET.maxCharges,
-  });
+  return {
+    ...computePocketState({
+      unlocked: Boolean(base.unlocked),
+      pocketAccrualAt: anchor,
+      now,
+      intervalMs: base.intervalMs ?? TORAEMON_POCKET.intervalMs,
+      coinsPerCharge: base.coinsPerCharge ?? TORAEMON_POCKET.coinsPerCharge,
+      maxCharges: base.maxCharges ?? TORAEMON_POCKET.maxCharges,
+    }),
+    starterUnlocked: Boolean(base.starterUnlocked ?? base.unlocked),
+    activeInBook: Boolean(base.activeInBook ?? base.unlocked),
+  };
 }
 
 function PocketSlots({ pocket, compact = false }) {
@@ -106,6 +114,9 @@ export function ToraemonPocketBar({
   }, [lastClaim?.ts]);
 
   if (!pocket?.unlocked) {
+    if (pocket?.starterUnlocked && !pocket?.activeInBook) {
+      return null;
+    }
     return (
       <section className="toraemon-dock is-locked" aria-label="登岛首包引导">
         <div className="td-left">
@@ -396,6 +407,36 @@ export function ToraemonWalletDialog({
               }}
             >
               去查看 022 脱拉A梦
+            </button>
+          </div>
+        </div>
+      ) : pocket?.starterUnlocked && !pocket?.activeInBook ? (
+        <div className="wallet-toraemon-box">
+          <div className="wtb-head">
+            <img
+              src={thumbURL(STARTER_CARD_ID, variant)}
+              alt="022 脱拉A梦"
+              width="48"
+              height="64"
+            />
+            <div>
+              <strong>A-22 脱拉A梦 · 当前未在 Book! 出战</strong>
+              <p>
+                022 脱拉A梦不在 Book! 里，腹袋定期产出已暂停。将其放回 Book! 即可恢复每 {minsPerCharge} 分钟积蓄金币（你也可以用其他更强产币/乘算卡替代它）。
+              </p>
+            </div>
+          </div>
+          <div className="wtb-actions">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => {
+                playClick();
+                onClose?.();
+                onVisitCard?.(variant);
+              }}
+            >
+              前往 022 脱拉A梦详情
             </button>
           </div>
         </div>

@@ -29,26 +29,64 @@ function rollbackStorageKey(scope) {
 
 /** Trim overly long opening logs only inside the compact localStorage mirror so
  *  core progress (coins, luck, full 166-card collection, cooldowns) ALWAYS fits safely. */
-function compactForMirror(snapshot) {
+function compactForMirror(snapshot, { maxOpenings = 40, maxIdempotency = 30 } = {}) {
   const copy = clone(snapshot);
   if (!copy || typeof copy !== "object" || !copy.profiles || typeof copy.profiles !== "object") {
     return copy;
   }
   for (const profile of Object.values(copy.profiles)) {
     if (!profile || typeof profile !== "object") continue;
-    if (Array.isArray(profile.openings) && profile.openings.length > 50) {
-      profile.openings = profile.openings.slice(-50);
+    if (Array.isArray(profile.openings) && profile.openings.length > maxOpenings) {
+      const pinned = profile.openings.filter((o) => o?.packId === "starter" || String(o?.packId || "").startsWith("milestone_"));
+      const tail = profile.openings.slice(-maxOpenings);
+      const seen = new Set(tail.map((o) => o?.openingId));
+      profile.openings = [...pinned.filter((o) => !seen.has(o?.openingId)), ...tail];
     }
     if (profile.idempotency && typeof profile.idempotency === "object") {
       const keys = Object.keys(profile.idempotency);
-      if (keys.length > 40) {
+      if (keys.length > maxIdempotency) {
         const trimmed = {};
-        for (const k of keys.slice(-40)) trimmed[k] = profile.idempotency[k];
+        for (const k of keys.slice(-maxIdempotency)) trimmed[k] = profile.idempotency[k];
         profile.idempotency = trimmed;
       }
     }
   }
   return copy;
+}
+
+function progressMetrics(snapshot) {
+  if (!isValidSnapshotObject(snapshot)) return { revision: -1, copies: 0, openings: 0, coins: 0 };
+  const revision = Number.isSafeInteger(snapshot.revision) ? snapshot.revision : 0;
+  const profiles = snapshot.version === 2 && snapshot.profiles
+    ? Object.values(snapshot.profiles)
+    : snapshot.profile
+      ? [snapshot.profile]
+      : [];
+  let copies = 0;
+  let openings = 0;
+  let coins = 0;
+  for (const p of profiles) {
+    if (!p || typeof p !== "object") continue;
+    coins += Math.max(0, Number(p.coins) || 0);
+    if (Array.isArray(p.openings)) openings += p.openings.length;
+    if (p.collection && typeof p.collection === "object") {
+      for (const n of Object.values(p.collection)) {
+        if (Number(n) > 0) copies += Number(n);
+      }
+    }
+  }
+  return { revision, copies, openings, coins };
+}
+
+function wouldWipeRealProgress(incoming, existing) {
+  const inc = progressMetrics(incoming);
+  const cur = progressMetrics(existing);
+  if (cur.revision < 0) return false;
+  const curHasProgress = cur.copies > 0 || cur.openings > 0 || cur.coins > 0;
+  const incIsBlank = inc.copies === 0 && inc.openings === 0 && inc.coins === 0;
+  if (curHasProgress && incIsBlank) return true;
+  if (cur.revision > inc.revision && curHasProgress) return true;
+  return false;
 }
 
 function signMirrorRecord(scope, revision, serializedSnapshot) {
@@ -63,15 +101,27 @@ function writeLocalStorageMirror(storageKey, scope, snapshot) {
       globalThis.localStorage.removeItem(storageKey);
       return true;
     }
-    const compact = compactForMirror(snapshot);
-    const revision = Number.isSafeInteger(compact?.revision) ? compact.revision : 0;
-    const serialized = JSON.stringify(compact);
-    const sig = signMirrorRecord(scope, revision, serialized);
-    globalThis.localStorage.setItem(
-      storageKey,
-      JSON.stringify({ v: 1, revision, savedAt: Date.now(), data: serialized, sig }),
-    );
-    return true;
+    const attempts = [
+      { maxOpenings: 40, maxIdempotency: 30 },
+      { maxOpenings: 8, maxIdempotency: 8 },
+      { maxOpenings: 0, maxIdempotency: 0 },
+    ];
+    for (const opts of attempts) {
+      try {
+        const compact = compactForMirror(snapshot, opts);
+        const revision = Number.isSafeInteger(compact?.revision) ? compact.revision : 0;
+        const serialized = JSON.stringify(compact);
+        const sig = signMirrorRecord(scope, revision, serialized);
+        globalThis.localStorage.setItem(
+          storageKey,
+          JSON.stringify({ v: 1, revision, savedAt: Date.now(), data: serialized, sig }),
+        );
+        return true;
+      } catch {
+        // Retry with smaller mirror payload on QuotaExceededError
+      }
+    }
+    return false;
   } catch {
     return false;
   }
@@ -110,10 +160,24 @@ function snapshotRevision(value) {
   return Number.isSafeInteger(value.revision) ? value.revision : 0;
 }
 
+function resetOpenDatabase() {
+  openDatabase.promise = null;
+}
+
 function openDatabase() {
   if (typeof globalThis.indexedDB === "undefined") return Promise.resolve(null);
   if (openDatabase.promise) return openDatabase.promise;
-  openDatabase.promise = new Promise((resolve, reject) => {
+  const promise = new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(val);
+    };
+    const timer = setTimeout(() => {
+      finish(reject, new Error("IndexedDB open timed out"));
+    }, 4000);
     const request = globalThis.indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -127,10 +191,28 @@ function openDatabase() {
         db.createObjectStore(ROLLBACK_STORE, { keyPath: "scope" });
       }
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
-  }).catch(() => null);
-  return openDatabase.promise;
+    request.onblocked = () => {
+      finish(reject, new Error("IndexedDB open blocked by another tab"));
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        try { db.close(); } catch { /* ignore */ }
+        resetOpenDatabase();
+      };
+      db.onclose = () => {
+        resetOpenDatabase();
+      };
+      finish(resolve, db);
+    };
+    request.onerror = () => finish(reject, request.error ?? new Error("IndexedDB open failed"));
+  }).catch(() => {
+    // Never permanently cache null — allow subsequent calls to reconnect cleanly.
+    if (openDatabase.promise === promise) resetOpenDatabase();
+    return null;
+  });
+  openDatabase.promise = promise;
+  return promise;
 }
 
 function idbRequest(request) {
@@ -270,7 +352,7 @@ export function createSnapshotStore(scope) {
     });
   }
 
-  async function writeIdbPrimary(database, value) {
+  async function writeIdbPrimary(database, value, { force = false, allowRetry = true } = {}) {
     if (!database) return false;
     try {
       const stores = database.objectStoreNames.contains(BACKUP_STORE)
@@ -278,38 +360,54 @@ export function createSnapshotStore(scope) {
         : [SNAPSHOT_STORE];
       const tx = database.transaction(stores, "readwrite");
       const primaryStore = tx.objectStore(SNAPSHOT_STORE);
-      if (stores.includes(BACKUP_STORE)) {
-        const previous = await idbRequest(primaryStore.get(key)).catch(() => null);
-        if (isValidSnapshotObject(previous)) {
-          tx.objectStore(BACKUP_STORE).put({ ...previous, scope: key });
+      const previous = await idbRequest(primaryStore.get(key)).catch(() => null);
+      if (!force && wouldWipeRealProgress(value, previous)) {
+        tx.abort();
+        return false;
+      }
+      if (stores.includes(BACKUP_STORE) && isValidSnapshotObject(previous)) {
+        const backupStore = tx.objectStore(BACKUP_STORE);
+        const existingBackup = await idbRequest(backupStore.get(key)).catch(() => null);
+        // Never push a real save out of BACKUP_STORE with an empty guest snapshot
+        if (!wouldWipeRealProgress(previous, existingBackup)) {
+          backupStore.put({ ...previous, scope: key });
         }
       }
       primaryStore.put(value);
       await idbTxDone(tx);
       return true;
-    } catch {
+    } catch (err) {
+      if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError")) {
+        resetOpenDatabase();
+        const reopened = await openDatabase();
+        if (reopened) return writeIdbPrimary(reopened, value, { force, allowRetry: false });
+      }
       return false;
     }
   }
 
-  async function get() {
+  async function readIdbSnapshots(allowRetry = true) {
     const database = await openDatabase();
-    let idbPrimary = null;
-    let idbBackup = null;
-
-    if (database) {
-      try {
-        const hasBackup = database.objectStoreNames.contains(BACKUP_STORE);
-        const tx = database.transaction(hasBackup ? [SNAPSHOT_STORE, BACKUP_STORE] : [SNAPSHOT_STORE], "readonly");
-        idbPrimary = await idbRequest(tx.objectStore(SNAPSHOT_STORE).get(key)).catch(() => null);
-        if (hasBackup) {
-          idbBackup = await idbRequest(tx.objectStore(BACKUP_STORE).get(key)).catch(() => null);
-        }
-      } catch {
-        idbPrimary = null;
-        idbBackup = null;
+    if (!database) return { database: null, idbPrimary: null, idbBackup: null };
+    try {
+      const hasBackup = database.objectStoreNames.contains(BACKUP_STORE);
+      const tx = database.transaction(hasBackup ? [SNAPSHOT_STORE, BACKUP_STORE] : [SNAPSHOT_STORE], "readonly");
+      const idbPrimary = await idbRequest(tx.objectStore(SNAPSHOT_STORE).get(key)).catch(() => null);
+      const idbBackup = hasBackup
+        ? await idbRequest(tx.objectStore(BACKUP_STORE).get(key)).catch(() => null)
+        : null;
+      return { database, idbPrimary, idbBackup };
+    } catch (err) {
+      if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError")) {
+        resetOpenDatabase();
+        return readIdbSnapshots(false);
       }
+      return { database: null, idbPrimary: null, idbBackup: null };
     }
+  }
+
+  async function get() {
+    const { database, idbPrimary, idbBackup } = await readIdbSnapshots();
 
     const lsMirror = readLocalStorageMirror(mirrorKey, key);
     const memCopy = memorySnapshots.get(key) ?? null;
@@ -324,7 +422,13 @@ export function createSnapshotStore(scope) {
 
     if (candidates.length === 0) return null;
 
-    candidates.sort((a, b) => snapshotRevision(b.value) - snapshotRevision(a.value));
+    candidates.sort((a, b) => {
+      const ma = progressMetrics(a.value);
+      const mb = progressMetrics(b.value);
+      if (mb.revision !== ma.revision) return mb.revision - ma.revision;
+      if (mb.copies !== ma.copies) return mb.copies - ma.copies;
+      return mb.openings - ma.openings;
+    });
     const winner = candidates[0];
     const resolved = clone(winner.value);
     memorySnapshots.set(key, resolved);
@@ -341,8 +445,16 @@ export function createSnapshotStore(scope) {
     return resolved;
   }
 
-  async function put(snapshot) {
+  async function put(snapshot, { force = false } = {}) {
     const value = { ...clone(snapshot), scope: key };
+    if (!force) {
+      const existingMirror = readLocalStorageMirror(mirrorKey, key);
+      if (wouldWipeRealProgress(value, existingMirror)) {
+        // Protect real persisted progress from accidental blank-guest overwrite!
+        memorySnapshots.set(key, clone(existingMirror));
+        return;
+      }
+    }
     memorySnapshots.set(key, value);
 
     // Dual-write synchronously to verified localStorage mirror FIRST so sudden close cannot lose progress.
@@ -355,7 +467,7 @@ export function createSnapshotStore(scope) {
 
     const database = await openDatabase();
     if (database) {
-      await writeIdbPrimary(database, value);
+      await writeIdbPrimary(database, value, { force });
     }
 
     if (channel) {

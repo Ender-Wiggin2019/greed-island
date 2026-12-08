@@ -1,29 +1,54 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
+  Check,
   Coins,
+  Copy,
   Crown,
   Database,
+  KeyRound,
   Layers3,
   PackageOpen,
+  Plus,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Users,
 } from "lucide-react";
 import { api, getGameMode, series } from "../game";
+import { copyTextToClipboard } from "../utils/share-export";
 import { playClick } from "../utils/sound";
 
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
+const PRESET_RECOVERY_TIERS = [150, 200, 300, 500, 1000];
 
 export default function AdminDashboard({ session, onOpenAuth }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
+  const [recoveryData, setRecoveryData] = useState(null);
+  const [issueCoins, setIssueCoins] = useState(300);
+  const [issueCount, setIssueCount] = useState(1);
+  const [issueNote, setIssueNote] = useState("");
+  const [issuing, setIssuing] = useState(false);
+  const [issuedBatch, setIssuedBatch] = useState([]);
+  const [copiedKey, setCopiedKey] = useState("");
+  const [recoveryErr, setRecoveryErr] = useState("");
 
   const isAdmin = Boolean(session?.user?.isAdmin);
   const mode = getGameMode();
+
+  const loadRecoveryCodes = useCallback(async () => {
+    if (!isAdmin || mode === "local") return;
+    try {
+      const data = await api("admin/recovery-codes");
+      setRecoveryData(data);
+    } catch (e) {
+      setRecoveryErr(e.message || "加载补偿码库存失败");
+    }
+  }, [isAdmin, mode]);
 
   const load = useCallback(async () => {
     if (!isAdmin) return;
@@ -32,12 +57,65 @@ export default function AdminDashboard({ session, onOpenAuth }) {
     try {
       const data = await api("admin/stats");
       setStats(data);
+      if (mode !== "local") {
+        await loadRecoveryCodes();
+      }
     } catch (e) {
       setErr(e.message || "无法加载统计看板数据");
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, mode, loadRecoveryCodes]);
+
+  async function handleIssueCodes(event) {
+    event.preventDefault();
+    if (issuing || mode === "local") return;
+    playClick();
+    setIssuing(true);
+    setRecoveryErr("");
+    try {
+      const res = await api("admin/recovery-codes", {
+        method: "POST",
+        body: {
+          coins: Number(issueCoins),
+          count: Number(issueCount),
+          note: issueNote.trim(),
+        },
+      });
+      setIssuedBatch(res.issued || []);
+      setIssueNote("");
+      await loadRecoveryCodes();
+    } catch (e) {
+      setRecoveryErr(e.message || "签发补偿码失败");
+    } finally {
+      setIssuing(false);
+    }
+  }
+
+  async function handleRevokeCode(codeHash) {
+    playClick();
+    setRecoveryErr("");
+    try {
+      await api("admin/recovery-codes/revoke", {
+        method: "POST",
+        body: { codeHash },
+      });
+      await loadRecoveryCodes();
+    } catch (e) {
+      setRecoveryErr(e.message || "作废补偿码失败");
+    }
+  }
+
+  async function handleCopyText(key, text) {
+    playClick();
+    try {
+      await copyTextToClipboard(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey((cur) => (cur === key ? "" : cur)), 2000);
+    } catch {
+      setRecoveryErr("复制失败，请手动选中复制。");
+    }
+  }
 
   useEffect(() => {
     if (isAdmin) load();
@@ -308,6 +386,206 @@ export default function AdminDashboard({ session, onOpenAuth }) {
               })}
             </div>
           </section>
+
+          {/* Admin-Only Invisible Single-Use Recovery Code Console */}
+          {mode !== "local" && (
+            <section className="admin-panel admin-recovery-panel" aria-label="管理员补偿恢复码签发台">
+              <div className="panel-head">
+                <h3>
+                  <KeyRound size={16} /> 存档补偿恢复码签发台（仅管理员可见 · 全局一次性核销）
+                </h3>
+                <a className="secondary admin-sm-btn" href="#recover" onClick={() => playClick()}>
+                  打开玩家恢复页（/#recover）
+                </a>
+              </div>
+
+              {recoveryData?.tiers && (
+                <div className="arc-tier-strip">
+                  {recoveryData.tiers.map((t) => (
+                    <button
+                      key={t.coins}
+                      type="button"
+                      className={"arc-tier-pill" + (Number(issueCoins) === t.coins ? " is-active" : "")}
+                      onClick={() => {
+                        playClick();
+                        setIssueCoins(t.coins);
+                      }}
+                    >
+                      <strong>{t.coins} J</strong>
+                      <small>
+                        可用 {t.available} · 已用 {t.redeemed}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <form className="arc-issue-form" onSubmit={handleIssueCodes}>
+                <div className="arc-presets">
+                  {PRESET_RECOVERY_TIERS.map((tier) => (
+                    <button
+                      key={tier}
+                      type="button"
+                      className={"arc-preset-btn" + (Number(issueCoins) === tier ? " is-active" : "")}
+                      onClick={() => {
+                        playClick();
+                        setIssueCoins(tier);
+                      }}
+                    >
+                      {tier} J
+                    </button>
+                  ))}
+                </div>
+                <label className="arc-field">
+                  <span>金币数</span>
+                  <input
+                    type="number"
+                    min={10}
+                    max={100000}
+                    value={issueCoins}
+                    onChange={(e) => setIssueCoins(e.target.value)}
+                  />
+                </label>
+                <label className="arc-field">
+                  <span>数量</span>
+                  <select value={issueCount} onChange={(e) => setIssueCount(Number(e.target.value))}>
+                    <option value={1}>1 个</option>
+                    <option value={5}>5 个</option>
+                    <option value={10}>10 个</option>
+                  </select>
+                </label>
+                <label className="arc-field arc-note-field">
+                  <span>备注（仅管理员可见）</span>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    placeholder="如：玩家微信名 / 丢档补偿"
+                    value={issueNote}
+                    onChange={(e) => setIssueNote(e.target.value)}
+                  />
+                </label>
+                <button type="submit" className="gold-btn admin-sm-btn" disabled={issuing}>
+                  <Plus size={14} />
+                  <span>{issuing ? "签发中…" : "签发补偿码"}</span>
+                </button>
+              </form>
+
+              {recoveryErr && (
+                <p className="rc-error" role="alert">
+                  {recoveryErr}
+                </p>
+              )}
+
+              {issuedBatch.length > 0 && (
+                <div className="arc-issued-vault" role="status">
+                  <div className="arc-vault-head">
+                    <strong>
+                      新签发补偿码（仅本次显示明文，数据库仅存不可逆哈希，请立即复制保存）：
+                    </strong>
+                    <button
+                      type="button"
+                      className="secondary admin-sm-btn"
+                      onClick={() =>
+                        handleCopyText(
+                          "all",
+                          issuedBatch.map((x) => `${x.code}  (${x.coins} J${x.note ? " · " + x.note : ""})`).join("\n"),
+                        )
+                      }
+                    >
+                      {copiedKey === "all" ? <Check size={13} /> : <Copy size={13} />}
+                      <span>{copiedKey === "all" ? "已全部复制" : "复制本批全部"}</span>
+                    </button>
+                  </div>
+                  <ul className="arc-issued-list">
+                    {issuedBatch.map((item) => {
+                      const recoverUrl = `${window.location.origin}/#recover`;
+                      const shareMessage = `贪婪之岛存档补偿初始化指引：\n1. 打开恢复页面：${recoverUrl}\n2. 输入一次性补偿恢复码：${item.code}\n3. 核验确认后将覆盖初始化并发放 ${item.coins} 金币（仍可免费拆 022 脱拉A梦首包）。`;
+                      return (
+                        <li key={item.code}>
+                          <code>{item.code}</code>
+                          <span className="arc-issued-tier">{item.coins} J</span>
+                          {item.note && <small>{item.note}</small>}
+                          <div className="arc-issued-actions">
+                            <button
+                              type="button"
+                              className="secondary admin-xs-btn"
+                              onClick={() => handleCopyText(item.code, item.code)}
+                            >
+                              {copiedKey === item.code ? <Check size={12} /> : <Copy size={12} />}
+                              <span>{copiedKey === item.code ? "已复制" : "复制码"}</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="gold-btn admin-xs-btn"
+                              onClick={() => handleCopyText(`msg-${item.code}`, shareMessage)}
+                            >
+                              {copiedKey === `msg-${item.code}` ? <Check size={12} /> : <Copy size={12} />}
+                              <span>{copiedKey === `msg-${item.code}` ? "已复制指引" : "复制玩家指引"}</span>
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {recoveryData?.codes?.length > 0 && (
+                <div className="admin-table-wrap arc-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>脱敏尾号</th>
+                        <th>档位</th>
+                        <th>状态</th>
+                        <th>核销人 / 时间</th>
+                        <th>备注</th>
+                        <th>操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recoveryData.codes.slice(0, 40).map((row) => (
+                        <tr key={row.codeHash}>
+                          <td>
+                            <code>{row.codeHint}</code>
+                          </td>
+                          <td>
+                            <b>{fmt(row.coins)} J</b>
+                          </td>
+                          <td>
+                            <span className={"role-tag " + (row.redeemed ? "guest" : "admin")}>
+                              {row.redeemed ? "已核销" : "待使用"}
+                            </span>
+                          </td>
+                          <td>
+                            {row.redeemed
+                              ? `${row.redeemedBy || "未知"} · ${new Date(row.redeemedAt).toLocaleString("zh-CN")}`
+                              : "—"}
+                          </td>
+                          <td>{row.note || "—"}</td>
+                          <td>
+                            {!row.redeemed ? (
+                              <button
+                                type="button"
+                                className="secondary admin-xs-btn"
+                                title="作废此未使用的补偿码"
+                                onClick={() => handleRevokeCode(row.codeHash)}
+                              >
+                                <Trash2 size={12} />
+                                <span>作废</span>
+                              </button>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
 
           {/* Players & Recent Openings Tables */}
           <div className="admin-tables-row">

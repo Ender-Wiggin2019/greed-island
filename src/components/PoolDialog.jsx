@@ -15,6 +15,9 @@ export default function PoolDialog({
   cards,
   owned,
   ownedCardIds,
+  book = null,
+  onUpdateCardAffix = null,
+  onToggleBookDeck = null,
   luck = 0,
   dice = null,
   onLuckUpdated,
@@ -26,7 +29,7 @@ export default function PoolDialog({
   const list = useRef(null);
   const returnPosition = useRef({ scroll: 0, focus: null });
 
-  const hasPassbook = Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
+  const hasPassbook = book ? Boolean(book.hasPassbook) : Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
   const eligibleCards = useMemo(() => getPackCards(cards, pack), [cards, pack]);
   const packOdds = useMemo(() => summarizePackOdds(cards, pack, 0), [cards, pack]);
 
@@ -54,7 +57,7 @@ export default function PoolDialog({
 
   return (
     <Dialog
-      title={selected ? selectedCard.name : series[pack.id].title + " · 卡池档案"}
+      title={selected ? selectedCard.name : (series[pack.id]?.title || pack.name) + " · 卡池档案"}
       wide
       onClose={onClose}
       footer={
@@ -103,6 +106,9 @@ export default function PoolDialog({
           initialVariant={selected.variant}
           owned={owned}
           ownedCardIds={ownedCardIds}
+          book={book}
+          onUpdateCardAffix={onUpdateCardAffix}
+          onToggleBookDeck={onToggleBookDeck}
           luck={luck}
           dice={dice}
           onLuckUpdated={onLuckUpdated}

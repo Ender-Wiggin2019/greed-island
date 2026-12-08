@@ -22,8 +22,10 @@ import CardLanguagePicker from "./CardLanguagePicker";
 import CardEasterEgg from "./CardEasterEgg";
 import Dialog from "./Dialog";
 import {
+  AffixPrismGlyph,
   AngelWingGlyph,
   BluePlanetGlyph,
+  BookDeckGlyph,
   GreedRingGlyph,
   IcosahedronGlyph,
   PaladinCrestGlyph,
@@ -32,7 +34,16 @@ import {
   RainbowPrismGlyph,
   SilverHoundGlyph,
 } from "./IslandGlyphs";
+import { AffixLine } from "./AffixLine";
 import { ToraemonPocketCardPanel } from "./ToraemonPocket";
+import {
+  cardMaxAffixSlots,
+  describeExclusiveAffix,
+  describeUniversalAffix,
+  isGameDeckCard,
+  normalizeCardAffixEntry,
+  toggleEquippedAffix,
+} from "../book-engine";
 import {
   ANGEL_BREATH_CARD_ID,
   BLUE_PLANET_CARD_ID,
@@ -79,6 +90,9 @@ export function CardDetail({
   storyProgress,
   owned,
   ownedCardIds = null,
+  book = null,
+  onUpdateCardAffix = null,
+  onToggleBookDeck = null,
   luck = 0,
   dice = null,
   onLuckUpdated = null,
@@ -90,6 +104,7 @@ export function CardDetail({
 }) {
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
+  const totalCopies = normalCopies + altCopies;
   const isGM = card.type === "gm";
 
   const canViewNormal = isGM || normalCopies > 0;
@@ -108,11 +123,48 @@ export function CardDetail({
   const [variant, setVariant] = useState(safeInitial);
   const [flipped, setFlipped] = useState(false);
   const [spellNotice, setSpellNotice] = useState(false);
+  const [affixBusy, setAffixBusy] = useState(false);
+  const [affixError, setAffixError] = useState("");
 
   const tier = getRarityTier(card);
   const finishLabel = getFinishLabel(card, variant);
   const specialEffect = getSpecialCardEffect(card.id);
-  const ownsCard = normalCopies > 0 || altCopies > 0;
+  const exclusiveAffix = describeExclusiveAffix(card);
+  const ownsCard = totalCopies > 0;
+  const inBook = Array.isArray(book?.deck) && book.deck.includes(String(card.id));
+  const isDeckEligible = isGameDeckCard(card);
+  const maxAffixSlots = cardMaxAffixSlots(canViewAlt);
+  const affixEntry = normalizeCardAffixEntry(book?.cardAffixes?.[card.id], canViewAlt);
+
+  async function handleToggleAffix(affixId) {
+    if (!onUpdateCardAffix || affixBusy || !ownsCard) return;
+    setAffixError("");
+    const next = toggleEquippedAffix(affixEntry, affixId, maxAffixSlots);
+    if (!next) return;
+    setAffixBusy(true);
+    try {
+      playClick();
+      await onUpdateCardAffix(card.id, next);
+    } catch (e) {
+      setAffixError(e?.message || "切换词条失败，请检查 Book! 容量上限。");
+    } finally {
+      setAffixBusy(false);
+    }
+  }
+
+  async function handleToggleDeck() {
+    if (!onToggleBookDeck || affixBusy || !ownsCard || !isDeckEligible) return;
+    setAffixError("");
+    setAffixBusy(true);
+    try {
+      playClick();
+      await onToggleBookDeck(card.id, !inBook);
+    } catch (e) {
+      setAffixError(e?.message || "无法调整 Book! 出战状态。");
+    } finally {
+      setAffixBusy(false);
+    }
+  }
 
   function triggerSpellPreview() {
     playCardFlip(2, false);
@@ -177,7 +229,73 @@ export function CardDetail({
 
         <p className="detail-desc">{card.description}</p>
 
-        {specialEffect && (
+        {/* Book! Exclusive + Switchable Universal Affixes Panel */}
+        {isDeckEligible && (
+          <section className="detail-affix-panel" aria-label="Book! 专属与通用词条">
+            <div className="dap-head">
+              <div className="dap-title">
+                <AffixPrismGlyph size={16} />
+                <strong>词条</strong>
+              </div>
+              <span className={"dap-status" + (inBook ? " is-in-book" : "")}>
+                {inBook ? "在 Book! 中 · 生效" : ownsCard ? "放入 Book! 后生效" : "未收藏"}
+              </span>
+            </div>
+
+            <div className="dap-lines">
+              {exclusiveAffix && <AffixLine affix={exclusiveAffix} />}
+              {affixEntry.unlocked.map((aff) => {
+                const info = describeUniversalAffix(aff);
+                if (!info) return null;
+                const isEquipped = affixEntry.equipped.includes(aff.id);
+                const canToggle = ownsCard && onUpdateCardAffix && (affixEntry.unlocked.length > 1 || !isEquipped);
+                return (
+                  <AffixLine
+                    key={aff.id}
+                    affix={info}
+                    active={isEquipped}
+                    onClick={canToggle ? () => handleToggleAffix(aff.id) : null}
+                  />
+                );
+              })}
+              {affixEntry.unlocked.length === 0 && (
+                <span className="muted dap-empty">{ownsCard ? "再抽到这张卡，会长出随机词条。" : "收藏后才会显露词条。"}</span>
+              )}
+            </div>
+            {affixEntry.unlocked.length > 1 && (
+              <small className="dap-hint">
+                点词条切换装备 · 可装 {maxAffixSlots} 条{canViewAlt ? "" : "（异画可装 2 条）"}
+              </small>
+            )}
+
+            {affixError && (
+              <div className="bdd-error" role="alert">
+                <span>{affixError}</span>
+              </div>
+            )}
+
+            {ownsCard && (
+              <div className="dap-actions">
+                <span className="dap-count-pill">
+                  累计持有：共 <b>×{totalCopies}</b>（通常 ×{normalCopies} · 异画 ×{altCopies}）
+                </span>
+                {onToggleBookDeck && (
+                  <button
+                    type="button"
+                    className={(inBook ? "secondary" : "gold-btn") + " dap-deck-btn"}
+                    disabled={affixBusy}
+                    onClick={handleToggleDeck}
+                  >
+                    <BookDeckGlyph size={14} />
+                    <span>{inBook ? "从 Book! 取出" : "放入 Book!"}</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {specialEffect && !isDeckEligible && (
           <section
             className={`card-ability-plaque is-${specialEffect.kind} tone-${specialEffect.tone}${ownsCard ? " is-active" : ""}`}
             aria-label={`特殊功能：${specialEffect.title}`}
@@ -189,11 +307,7 @@ export function CardDetail({
                 <strong>{specialEffect.title}</strong>
               </div>
               <span className="cap-status">
-                {ownsCard
-                  ? specialEffect.kind === "aura"
-                    ? "已自动生效 · 无需点击"
-                    : "已解锁"
-                  : specialEffect.modeLabel}
+                {ownsCard ? "已解锁" : specialEffect.modeLabel}
               </span>
             </div>
             <p className="cap-desc">{specialEffect.summary}</p>
@@ -874,7 +988,7 @@ export function Catalog({
       {/* Protruding Top Leather Book Header + Brass Chapter Tabs */}
       {!pool && (
         <div className="book-top-bar">
-          <div className="book-tabs" role="tablist" aria-label="集卡书章节">
+          <div className="book-tabs" role="tablist" aria-label="集卡册章节">
             {BINDER_TABS.filter((t) => t.id === "all" || cards.some((c) => c.type === t.id)).map(
               (tab) => {
                 const st = tabStats[tab.id] || { total: 0, collected: 0 };

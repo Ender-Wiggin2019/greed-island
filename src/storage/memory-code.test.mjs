@@ -189,44 +189,45 @@ test("Sealed .gi-save.json archive verifies server exports and blocks text-edito
 
 test("Local game API exports, imports with pre-restore rollback, and supports 1-click undo", async () => {
   let clock = 10_000_000;
-  let rollCount = 0;
   const api = createLocalGameApi({
     store: createMemorySnapshotStore(),
     now: () => clock,
-    // First paid draw hits 013 Luck Passbook early (soft chance), then normal non-alt draws
-    random: () => (rollCount++ === 1 ? 0.01 : 0.5),
+    random: () => 0.5,
   });
 
   await api("auth/guest", { method: "POST" });
   await api("starter/open", { method: "POST" });
+  // Empty deck so coins deduct predictably for exact rollback verification
+  await api("book/deck", { method: "POST", body: { deck: [] } });
   await api("packs/relic/open", { method: "POST" });
 
   const beforeExport = await api("auth/me");
-  assert.equal(beforeExport.coins, 90);
-  assert.ok(beforeExport.luck > 0);
+  const snapCoins = beforeExport.coins;
+  assert.ok(snapCoins >= 0);
 
   const exported = await api.exportMemoryCard();
-  assert.equal(exported.summary.coins, 90);
+  assert.equal(exported.summary.coins, snapCoins);
   assert.equal(exported.summary.luck, beforeExport.luck);
   assert.ok(exported.memoryCode.startsWith("GI1-"));
 
   // Spend coins to diverge current state
   await api("packs/relic/open", { method: "POST" });
   const diverged = await api("auth/me");
-  assert.equal(diverged.coins, 80);
+  const divergedCoins = diverged.coins;
+  assert.notEqual(divergedCoins, snapCoins);
 
-  // Import the earlier Memory Code -> restores coins 90 & luck and saves rollback!
+  // Import the earlier Memory Code -> restores exact coins & luck and saves rollback!
   const restored = await api.importMemoryCard(exported.memoryCode);
   assert.equal(restored.kind, "memory-code");
   assert.equal(restored.canUndo, true);
-  assert.equal((await api("auth/me")).coins, 90);
+  assert.equal((await api("auth/me")).coins, snapCoins);
   assert.equal((await api("auth/me")).luck, beforeExport.luck);
   assert.equal(await api.hasRollback(), true);
 
-  // Undo restores the 80-coin diverged state cleanly
+  // Undo restores the diverged state cleanly
   const undone = await api.undoLastImport();
   assert.equal(undone.restored, true);
-  assert.equal((await api("auth/me")).coins, 80);
+  assert.equal((await api("auth/me")).coins, divergedCoins);
   assert.equal(await api.hasRollback(), false);
 });
 

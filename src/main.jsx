@@ -29,6 +29,10 @@ import Auth from "./components/Auth";
 import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import LuckDock from "./components/LuckDock";
+import BookDeckDock from "./components/BookDeckDock";
+import BookStage from "./components/BookStage";
+import BetaMigrationDialog from "./components/BetaMigrationDialog";
+import PlayGuideBanner from "./components/PlayGuideBanner";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { Catalog, CardDetail } from "./components/Collection";
 import { preloadBookArt } from "./components/BookCover";
@@ -47,8 +51,10 @@ import {
   STARTER_CARD_ID,
 } from "./game-rules";
 import { getStorageScope, subscribeConfig } from "./storage/config";
+import { importCloudSave, peekLocalProgress } from "./storage/game-api";
 import { noteRarePullForBackup, readBackupMeta } from "./storage/save-archive";
 import AdminDashboard from "./components/AdminDashboard";
+import RecoveryPage from "./components/RecoveryPage";
 import { CardLanguageContext } from "./components/CardLanguagePicker";
 import { CardFrameProvider, useCardFrame } from "./card-frame";
 import { localizeCard, readCardLanguage, writeCardLanguage } from "./card-language";
@@ -67,8 +73,8 @@ import { installGestureGuards } from "./utils/gestures";
 import {
   isMusicMuted,
   isSoundMuted,
-  playBookSummon,
   playClick,
+  preloadBookVoice,
   playCoinClaim,
   playCoinSpend,
   setMusicScene,
@@ -82,12 +88,13 @@ import "./styles/island-identity.css";
 
 const basePages = {
   shop: { title: "魔法商店", art: "shop" },
-  book: { title: "集卡书", art: "book" },
+  book: { title: "Book!", art: "compass" },
+  album: { title: "集卡册", art: "book" },
   history: { title: "开包手札", art: "journal" },
   license: { title: "通行证", art: "passport" },
 };
 
-const validPages = new Set([...Object.keys(basePages), "admin"]);
+const validPages = new Set([...Object.keys(basePages), "admin", "recover"]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
@@ -95,7 +102,8 @@ const parsePage = () => {
   return validPages.has(hash) ? hash : "shop";
 };
 
-if (parsePage() === "book") preloadBookArt();
+if (parsePage() === "album") preloadBookArt();
+if (parsePage() === "book") preloadBookVoice();
 
 const stamp = (n) => (typeof n === "string" ? Date.parse(n) : Number(n));
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
@@ -127,6 +135,7 @@ function Wordmark() {
 function Game() {
   const { frame } = useCardFrame();
   const [page, setPage] = useState(parsePage);
+  const lastNonBookPage = useRef(parsePage() === "book" ? "shop" : parsePage());
   const [rawCards, setCards] = useState([]);
   const [language, setLanguage] = useState(readCardLanguage);
   const cards = useMemo(
@@ -146,6 +155,7 @@ function Game() {
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
   const [recentFloorEvent, setRecentFloorEvent] = useState(null);
+  const [recentSettlement, setRecentSettlement] = useState(null);
   const [diceStageOpen, setDiceStageOpen] = useState(false);
   const [heldWelcomeCoins, setHeldWelcomeCoins] = useState(0);
   const [preloadState, setPreloadState] = useState(null);
@@ -158,6 +168,9 @@ function Game() {
   const [muted, setMuted] = useState(isSoundMuted);
   const [musicMuted, setMusicMutedState] = useState(isMusicMuted);
   const [backupMeta, setBackupMeta] = useState(readBackupMeta);
+  const [localSaveCandidate, setLocalSaveCandidate] = useState(null);
+  const [localSaveChecked, setLocalSaveChecked] = useState(() => getGameMode() === "local");
+  const [syncingLocalSave, setSyncingLocalSave] = useState(false);
   const [now, setNow] = useState(Date.now);
 
   const offset = useRef(0);
@@ -177,7 +190,7 @@ function Game() {
   useEffect(() => subscribeMusic(setMusicMutedState), []);
 
   useEffect(() => {
-    if (page === "book") setMusicScene("book");
+    if (page === "book" || page === "album") setMusicScene("book");
     else setMusicScene("shop");
   }, [page]);
 
@@ -477,10 +490,17 @@ function Game() {
           contributors: result.floorContributors,
         });
       }
+      if (result?.bookSettlement && (result.bookSettlement.steps?.length > 0 || result.bookSettlement.totalCoins > 0)) {
+        setRecentSettlement({
+          id: result.openingId,
+          ...result.bookSettlement,
+        });
+      }
       setSession((s) => ({
         ...s,
         coins: result.coins,
         luck: result.luck ?? s?.luck ?? 0,
+        book: result.book ?? s?.book,
       }));
       await refresh();
     } catch (e) {
@@ -624,8 +644,56 @@ function Game() {
     }
   }, [session?.user?.id]);
 
-  const ownsRiskDice = ownedCardIds.has(RISK_DICE_CARD_ID);
+  const ownsRiskDice = Boolean(session?.book?.hasDice);
   const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
+
+  const saveBookDeck = useCallback(async (nextDeck) => {
+    const nextSession = await api("book/deck", {
+      method: "POST",
+      body: { deck: nextDeck },
+    });
+    acceptSession(nextSession);
+    return nextSession;
+  }, [acceptSession]);
+
+  const updateCardAffix = useCallback(async (cardId, equipped) => {
+    const nextSession = await api("book/card-affix", {
+      method: "POST",
+      body: { cardId, equipped },
+    });
+    acceptSession(nextSession);
+    return nextSession;
+  }, [acceptSession]);
+
+  const toggleBookDeckCard = useCallback(async (cardId, shouldAdd) => {
+    const cur = Array.isArray(session?.book?.deck) ? session.book.deck.map(String) : [];
+    const id = String(cardId);
+    const next = shouldAdd
+      ? (cur.includes(id) ? cur : [...cur, id])
+      : cur.filter((x) => x !== id);
+    return saveBookDeck(next);
+  }, [saveBookDeck, session?.book?.deck]);
+
+  const claimBetaMigration = useCallback(async () => {
+    const res = await api("book/claim-migration", { method: "POST" });
+    if (res?.session) acceptSession(res.session);
+    else await refresh();
+    return res;
+  }, [acceptSession, refresh]);
+
+  const claimGuideStep = useCallback(async (stepId) => {
+    const res = await api("book/guide-step", {
+      method: "POST",
+      body: { stepId },
+    });
+    if (res?.session) acceptSession(res.session);
+    else await refresh();
+    return res;
+  }, [acceptSession, refresh]);
+
+  const consumeSettlement = useCallback((eventId) => {
+    setRecentSettlement((cur) => (cur?.id === eventId ? null : cur));
+  }, []);
   const openDiceStage = useCallback(() => {
     if (!ownsRiskDice) return;
     setDetail(null);
@@ -691,7 +759,9 @@ function Game() {
         setHeldWelcomeCoins(0);
         setOpening(null);
       }
-      setPage(parsePage());
+      const nextPage = parsePage();
+      if (nextPage !== "book") lastNonBookPage.current = nextPage;
+      setPage(nextPage);
       setModal(null);
       setDetail(null);
       setDiceStageOpen(false);
@@ -742,14 +812,71 @@ function Game() {
     }
   }, [init, opening, packs, page, session?.user?.id, startOpeningPreload]);
 
+  // Detect legacy local browser save when running in D1 cloud mode on a fresh cloud profile,
+  // offering a 1-click tamper-verified upload to cloud so returning players lose zero cards.
+  useEffect(() => {
+    if (getGameMode() !== "server") {
+      setLocalSaveCandidate(null);
+      setLocalSaveChecked(true);
+      return;
+    }
+    if (init !== "ready" || !session?.user?.id) return;
+    if (session.starterClaimed || ownedTypes > 0 || (session.coins || 0) > 0) {
+      setLocalSaveCandidate(null);
+      setLocalSaveChecked(true);
+      return;
+    }
+    let cancelled = false;
+    peekLocalProgress()
+      .then((found) => {
+        if (cancelled) return;
+        setLocalSaveCandidate(found?.hasProgress ? found : null);
+        setLocalSaveChecked(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLocalSaveCandidate(null);
+          setLocalSaveChecked(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [init, ownedTypes, session?.coins, session?.starterClaimed, session?.user?.id]);
+
+  const syncLocalSaveToCloud = useCallback(async () => {
+    if (!localSaveCandidate?.archive || syncingLocalSave) return;
+    playClick();
+    setSyncingLocalSave(true);
+    setError("");
+    try {
+      await importCloudSave(localSaveCandidate.archive);
+      setLocalSaveCandidate(null);
+      if (session?.user?.id) starterTriggeredRef.current[session.user.id] = false;
+      await refresh();
+    } catch (e) {
+      setError(e?.message || "本机存档同步至云端失败，可在游戏设置中导出记忆码手动导入。");
+    } finally {
+      setSyncingLocalSave(false);
+    }
+  }, [localSaveCandidate, refresh, session?.user?.id, syncingLocalSave]);
+
+  const handleRecovered = useCallback(async () => {
+    if (session?.user?.id) {
+      starterTriggeredRef.current[session.user.id] = false;
+    }
+    await refresh();
+  }, [refresh, session?.user?.id]);
+
   // Offer the starter on the shop landing screen; deep links open their requested page.
   useEffect(() => {
     if (init !== "ready" || !session?.user?.id || opening || page !== "shop") return;
+    if (!localSaveChecked || localSaveCandidate) return;
     if (session.starterClaimed) return;
     if (starterTriggeredRef.current[session.user.id]) return;
     starterTriggeredRef.current[session.user.id] = true;
     openStarter();
-  }, [init, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
+  }, [init, localSaveCandidate, localSaveChecked, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
 
   // Retroactive & cumulative 10/20-pack milestone reward packs:
   // Any logged-in / active player with >= 10 paid packs (without 013) or >= 20 paid packs (with 013, without 025)
@@ -767,8 +894,8 @@ function Game() {
   const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldWelcomeCoins);
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const liveDice = useMemo(
-    () => getLiveDice(session, now, ownedCardIds.has(RISK_DICE_CARD_ID)),
-    [session, now, ownedCardIds],
+    () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
+    [session, now],
   );
   const coinProgress = livePocket.unlocked
     ? livePocket.isFull
@@ -811,7 +938,7 @@ function Game() {
   return (
     <CardLanguageContext.Provider value={{ language, selectLanguage }}>
       <div className="shell">
-        <AmbientField paused={Boolean(opening || detail || modal || diceStageOpen)} />
+        <AmbientField paused={Boolean(opening || detail || modal || diceStageOpen || page === "book")} />
 
         <header className="topbar">
           <div className="topbar-in">
@@ -822,14 +949,15 @@ function Game() {
                   key={id}
                   href={"#" + id}
                   aria-current={page === id ? "page" : undefined}
-                  onPointerEnter={id === "book" ? preloadBookArt : undefined}
-                  onFocus={id === "book" ? preloadBookArt : undefined}
-                  onPointerDown={id === "book" ? preloadBookArt : undefined}
-                  onClick={() => (id === "book" ? playBookSummon() : playClick())}
+                  className={id === "book" ? "nav-book-call" : undefined}
+                  onPointerEnter={id === "album" ? preloadBookArt : id === "book" ? preloadBookVoice : undefined}
+                  onFocus={id === "album" ? preloadBookArt : id === "book" ? preloadBookVoice : undefined}
+                  onPointerDown={id === "album" ? preloadBookArt : id === "book" ? preloadBookVoice : undefined}
+                  onClick={() => (id === "book" ? undefined : playClick())}
                 >
                   {art ? <img className="island-ui-icon" width="22" height="22" src={"/art/icons/" + art + ".webp"} alt="" /> : <Icon size={15} />}
                   <span>{title}</span>
-                  {id === "book" && collectibleCount > 0 && (
+                  {id === "album" && collectibleCount > 0 && (
                     <em className="nav-badge">{ownedTypes}</em>
                   )}
                 </a>
@@ -966,13 +1094,69 @@ function Game() {
                   </div>
                   <h1 id="shop-heading">魔法商店</h1>
                   {init === "ready" && (
-                    <a className="hero-book-link" href="#book" onClick={() => playClick()}
+                    <a className="hero-book-link" href="#album" onClick={() => playClick()}
                       onPointerEnter={preloadBookArt} onFocus={preloadBookArt} onPointerDown={preloadBookArt}>
-                      <BookOpen size={15} /> 集卡书 · {ownedTypes} / {collectibleCount} <ChevronRight size={14} />
+                      <BookOpen size={15} /> 集卡册 · {ownedTypes} / {collectibleCount} <ChevronRight size={14} />
                     </a>
                   )}
                 </div>
               </section>
+
+              {init === "ready" && localSaveCandidate && (
+                <section className="cloud-migrate-banner" role="region" aria-label="发现本机旧存档可同步上云">
+                  <div className="cmb-copy">
+                    <strong>检测到本机浏览器旧存档（已收录 {localSaveCandidate.uniqueCards} 张 · 余额 {fmt(localSaveCandidate.coins)} J）</strong>
+                    <span>
+                      当前站点已升级为 Cloudflare D1 云端自动存档（365 天持久守护）。可一键无损同步上云，彻底告别清理缓存或卡顿丢档。
+                    </span>
+                  </div>
+                  <div className="cmb-actions">
+                    <button
+                      type="button"
+                      className="gold-btn"
+                      disabled={syncingLocalSave}
+                      onClick={syncLocalSaveToCloud}
+                    >
+                      {syncingLocalSave ? "正在同步上云…" : "一键同步本机存档至云端"}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={syncingLocalSave}
+                      onClick={() => {
+                        playClick();
+                        setLocalSaveCandidate(null);
+                      }}
+                    >
+                      从全新云端存档开始
+                    </button>
+                  </div>
+                </section>
+              )}
+
+              {init === "ready" && (
+                <PlayGuideBanner
+                  session={session}
+                  ownedCardIds={ownedCardIds}
+                  onOpenStarter={openStarter}
+                  onQuickEquipStarter={async () => {
+                    if (ownedCardIds.has(STARTER_CARD_ID)) {
+                      await toggleBookDeckCard(STARTER_CARD_ID, true);
+                    } else if (ownedCardIds.size > 0) {
+                      const firstId = Array.from(ownedCardIds)[0];
+                      await toggleBookDeckCard(firstId, true);
+                    }
+                  }}
+                  onScrollToCounter={() => {
+                    document.querySelector(".inventory")?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }}
+                  onInspectFirstCard={() => {
+                    const firstDeckId = session?.book?.deck?.[0] || STARTER_CARD_ID;
+                    visitCardById(firstDeckId);
+                  }}
+                  onClaimGuideStep={claimGuideStep}
+                />
+              )}
 
               <section className="inventory">
                 <div className="section-header">
@@ -992,14 +1176,23 @@ function Game() {
                   </button>
                 </div>
                 {packs.length > 0 && (
-                  <PackCounter packs={packs} coins={displayedCoins} busy={Boolean(busy) || !session}
-                    pendingId={busy} buy={buy} preview={(pack) => setModal({ type: "pool", pack })} />
+                  <PackCounter
+                    packs={packs}
+                    coins={displayedCoins}
+                    busy={Boolean(busy) || !session}
+                    pendingId={busy}
+                    buy={buy}
+                    preview={(pack) => setModal({ type: "pool", pack })}
+                    unlockedPacks={session?.book?.unlockedPacks}
+                    freePacks={session?.book?.freePacks}
+                    discountRate={session?.book?.discountRate || 0}
+                  />
                 )}
               </section>
             </>
           )}
 
-          {init === "loading" && page !== "book" && (
+          {init === "loading" && page !== "album" && (
             <div role="status" className="loading">
               正在点亮玛莎多拉魔法灯火…
             </div>
@@ -1021,10 +1214,22 @@ function Game() {
 
           {init === "ready" && page === "shop" && (
             <>
+              <BookDeckDock
+                session={session}
+                cards={cards}
+                owned={owned}
+                ownedCardIds={ownedCardIds}
+                recentSettlement={!opening ? recentSettlement : null}
+                onSettlementDone={consumeSettlement}
+                onSaveDeck={saveBookDeck}
+                onInspectCard={showDetail}
+                highlightEmpty={Boolean(session?.starterClaimed && (session?.book?.deck?.length || 0) === 0)}
+              />
               <LuckDock
                 luck={session?.luck ?? 0}
                 dice={liveDice}
                 ownedCardIds={ownedCardIds}
+                book={session?.book}
                 recentFloorEvent={!opening ? recentFloorEvent : null}
                 onFloorEventConsumed={consumeFloorEvent}
                 onVisitCard={visitCardById}
@@ -1042,14 +1247,31 @@ function Game() {
             </>
           )}
 
-          {init !== "error" && page === "book" && (
+          {init === "ready" && page === "book" && session && (
+            <BookStage
+              session={session}
+              cards={cards}
+              owned={owned}
+              ownedCardIds={ownedCardIds}
+              coins={displayedCoins}
+              inspecting={Boolean(detail)}
+              onSaveDeck={saveBookDeck}
+              onUpdateCardAffix={updateCardAffix}
+              onInspectCard={showDetail}
+              onClose={() => {
+                window.location.hash = "#" + (lastNonBookPage.current || "shop");
+              }}
+            />
+          )}
+
+          {init !== "error" && page === "album" && (
             <section className="inner-page book-page">
               <div className="book-hero-header">
                 <div>
                   <div className="eyebrow">
                     <i /> GREED ISLAND · COLLECTOR BOOK
                   </div>
-                  <h1>集卡书 · BOOK</h1>
+                  <h1>集卡册</h1>
                 </div>
 
                 <div className="book-stats-panel">
@@ -1169,6 +1391,14 @@ function Game() {
               onOpenAuth={() => setModal({ type: "auth" })}
             />
           )}
+
+          {init === "ready" && page === "recover" && (
+            <RecoveryPage
+              session={session}
+              collection={collection}
+              onRecovered={handleRecovered}
+            />
+          )}
         </main>
 
         {/* Full-Screen Booster Opening Stage */}
@@ -1213,6 +1443,9 @@ function Game() {
               storyProgress={storyProgress}
               owned={owned}
               ownedCardIds={ownedCardIds}
+              book={session?.book}
+              onUpdateCardAffix={updateCardAffix}
+              onToggleBookDeck={toggleBookDeckCard}
               luck={session?.luck ?? 0}
               dice={liveDice}
               onLuckUpdated={handleLuckUpdated}
@@ -1226,6 +1459,12 @@ function Game() {
               }}
             />
           </Dialog>
+        ) : !opening && session?.book?.betaMigration && !session.book.betaMigration.acknowledged ? (
+          <BetaMigrationDialog
+            migration={session.book.betaMigration}
+            onClaim={claimBetaMigration}
+            onClose={() => {}}
+          />
         ) : !opening && modal?.type === "settings" ? (
           <IslandSettings
             session={session}
@@ -1244,6 +1483,9 @@ function Game() {
             cards={cards}
             owned={owned}
             ownedCardIds={ownedCardIds}
+            book={session?.book}
+            onUpdateCardAffix={updateCardAffix}
+            onToggleBookDeck={toggleBookDeckCard}
             luck={session?.luck ?? 0}
             dice={liveDice}
             onLuckUpdated={handleLuckUpdated}
@@ -1286,25 +1528,25 @@ function Game() {
                 <div>
                   <h3>撕开烫金卡包与等级工艺</h3>
                   <p>
-                    点击或横向滑动封口即可亲手撕开卡包；未获得的卡牌与全幅异画在集卡书中均保持未知状态，按原作难度呈现五阶实时 WebGL 箔面折射工艺。
-                  </p>
-                </div>
-              </article>
-              <article>
-                <Sparkles />
-                <div>
-                  <h3>双版并展与合并最稀有</h3>
-                  <p>
-                    若同时获得同一卡牌的通常版与全幅异画，集卡书默认按编号顺序并排展示两张；也可在顶部一键切换为「合并最稀有」仅展示最高规格。
+                    点击或横向滑动封口即可亲手撕开卡包；未获得的卡牌与全幅异画在集卡册中均保持未知状态，按原作难度呈现五阶实时 WebGL 箔面折射工艺。
                   </p>
                 </div>
               </article>
               <article>
                 <BookOpen />
                 <div>
-                  <h3>猎人通行证与管理看板</h3>
+                  <h3>Book! · 自由口袋</h3>
                   <p>
-                    注册猎人通行证即可持久化保存进度；使用默认管理员账号 <b>Ender</b> 登录后可访问统计管理看板。
+                    喊一声 <b>Book!</b> 召唤你的书。卡牌要放进<b>自由口袋</b>才会生效，一开始只有 <b>3 页</b>。每开一包，口袋里的卡会<b>从左到右</b>依次结算：攒<b>基数</b>、抬<b>倍率</b>，<b>基数 × 倍率</b>决定这包能回本多少金币。顺序很重要——先垫基数，再放乘倍率的卡。
+                  </p>
+                </div>
+              </article>
+              <article>
+                <Sparkles />
+                <div>
+                  <h3>词条 · 扩页 · 负片</h3>
+                  <p>
+                    每张卡都有一条<b>专属词条</b>（稀有度随卡）和随机的<b>通用词条</b>（D / B / A / S / SS）。重复抽到会长出新词条或升阶。收录更多种类会解锁新页；有些卡能<b>扩出额外的页</b>，带「<b>负片</b>」的卡则<b>不占页</b>——塞进去就是白赚一张。
                   </p>
                 </div>
               </article>

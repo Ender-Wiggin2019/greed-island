@@ -16,6 +16,7 @@ import {
   getConfig,
   getPersistenceStatus,
   hasLocalRollback,
+  importCloudSave,
   importLocalMemoryCard,
   quickValidate,
   requestPersistentStorage,
@@ -241,18 +242,22 @@ export default function IslandSettings({
     setCardError("");
     setCardStatus("");
     try {
-      const res = await importLocalMemoryCard(preview.raw);
-      playGainMaterialize();
-      setPreview(null);
-      setImportInput("");
-      setCanUndo(Boolean(res.canUndo));
-      if (!isLocalActive) {
-        configureGame({ mode: "local", confirm: true });
-        onClose?.();
-        return;
+      if (isLocalActive) {
+        const res = await importLocalMemoryCard(preview.raw);
+        playGainMaterialize();
+        setPreview(null);
+        setImportInput("");
+        setCanUndo(Boolean(res.canUndo));
+        await onSaveChanged?.();
+        setCardStatus("记忆卡载入完成，旧进度已自动留存于回滚槽，可随时撤销。");
+      } else {
+        await importCloudSave(preview.raw);
+        playGainMaterialize();
+        setPreview(null);
+        setImportInput("");
+        await onSaveChanged?.();
+        setCardStatus("封缄记忆卡已校验并同步写入当前云端 D1 存档！");
       }
-      await onSaveChanged?.();
-      setCardStatus("记忆卡载入完成，旧进度已自动留存于回滚槽，可随时撤销。");
     } catch (err) {
       setCardError(err?.message || "载入记忆卡失败。");
     } finally {
@@ -389,10 +394,10 @@ export default function IslandSettings({
                 <span>
                   <strong>
                     {session?.user?.kind === "account"
-                      ? `服务器账号托管中（${session.user.username}）`
-                      : "服务器游客托管（Cookie 有效期 7 天）"}
+                      ? `云端账号自动存档中（${session.user.username} · D1）`
+                      : "云端游客自动存档中（D1 托管 · 365 天持久会话）"}
                   </strong>
-                  <em> · 可随时导出记忆码或文件带入离线本机保存</em>
+                  <em> · 注册通行证后可跨设备随时同步，也可导出记忆码离线备份</em>
                 </span>
               )}
             </div>
@@ -608,7 +613,7 @@ export default function IslandSettings({
 
                 {!isLocalActive && (
                   <p className="mc-server-boundary-note">
-                    服务器进度由服务端防作弊托管，不会覆写云端账号；确认后将自动切换至「本机浏览器」模式载入此记忆卡。
+                    封缄校验通过后将直接写入你当前的云端 D1 存档并覆盖旧进度，随后跨设备自动同步生效。
                   </p>
                 )}
 
@@ -631,11 +636,31 @@ export default function IslandSettings({
                       ? "正在载入…"
                       : isLocalActive
                         ? "确认载入记忆卡（自动保留撤销点）"
-                        : "切换至本机模式并载入记忆卡"}
+                        : "确认导入并写入云端 D1 存档"}
                   </button>
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="mc-recovery-strip">
+            <div className="mc-rec-copy">
+              <KeyCodeGlyph size={15} />
+              <span>
+                <strong>历史存档意外丢失？</strong> 如已联系管理员领取一次性补偿恢复码，可前往初始化恢复页覆盖重置并领取对应金币。
+              </span>
+            </div>
+            <button
+              type="button"
+              className="secondary mc-mini-btn"
+              onClick={() => {
+                playClick();
+                onClose?.();
+                window.location.hash = "#recover";
+              }}
+            >
+              前往补偿恢复页
+            </button>
           </div>
 
           {cardStatus && (

@@ -1386,3 +1386,236 @@ export function playRelicBounce(stepIndex = 0) {
   playTone(ctx, { freq: base, type: "sine", start: 0.04, duration: 0.36, gain: 0.052, attack: 0.01 });
   playTone(ctx, { freq: base * 1.5, type: "sine", start: 0.07, duration: 0.32, gain: 0.032, attack: 0.015 });
 }
+
+/* ============================================================================
+ * BOOK! SUMMON · DECK BUILDING · AFFIX & SCORING SFX
+ * The only recorded asset is the "ブック！" call (/audio/book-call.mp3); it
+ * routes through the same master bus so it sits inside the room reverb.
+ * ============================================================================ */
+
+const BOOK_VOICE_URL = "/audio/book-call.mp3";
+let bookVoiceBuffer = null;
+let bookVoicePromise = null;
+
+export function preloadBookVoice() {
+  if (bookVoiceBuffer || bookVoicePromise || typeof fetch !== "function") return bookVoicePromise;
+  const ctx = getCtx({ allowWhenSoundMuted: true });
+  if (!ctx) return null;
+  bookVoicePromise = fetch(BOOK_VOICE_URL)
+    .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("voice"))))
+    .then((buf) => new Promise((resolve, reject) => ctx.decodeAudioData(buf, resolve, reject)))
+    .then((decoded) => {
+      bookVoiceBuffer = decoded;
+      return decoded;
+    })
+    .catch(() => {
+      bookVoicePromise = null;
+      return null;
+    });
+  return bookVoicePromise;
+}
+
+function speakBookFallback() {
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    const u = new SpeechSynthesisUtterance("ブック！");
+    u.lang = "ja-JP";
+    u.rate = 1.25;
+    u.pitch = 1.35;
+    u.volume = 0.9;
+    synth.cancel();
+    synth.speak(u);
+  } catch {
+    /* voice is decorative */
+  }
+}
+
+/** The signature "ブック！" call. Returns true if the recorded clip played. */
+export function playBookVoice() {
+  const ctx = getCtx();
+  if (!ctx) return false;
+  if (!bookVoiceBuffer) {
+    const pending = preloadBookVoice();
+    if (pending) {
+      // Short grace period: if the clip decodes almost immediately, still use it.
+      let fired = false;
+      const timer = setTimeout(() => {
+        if (!fired) {
+          fired = true;
+          speakBookFallback();
+        }
+      }, 140);
+      pending.then((buf) => {
+        if (fired || !buf) return;
+        fired = true;
+        clearTimeout(timer);
+        playBookVoice();
+      });
+    } else {
+      speakBookFallback();
+    }
+    return false;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = bookVoiceBuffer;
+  const g = ctx.createGain();
+  g.gain.value = 0.95;
+  src.connect(g);
+  connectToSfx(ctx, g);
+  triggerAudioVacuum(260);
+  src.start(ctx.currentTime + 0.01);
+  return true;
+}
+
+/* Nen gathering -> tome materialises in a flash */
+export function playBookMaterialize() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.5, gain: 0.05, freq: 500, endFreq: 5200, q: 1.2, type: "bandpass", attack: 0.3 });
+  [392, 587.33, 783.99, 1174.66].forEach((f, i) => {
+    playTone(ctx, { freq: f, type: "sine", start: 0.18 + i * 0.045, duration: 0.7, gain: 0.03, attack: 0.02, pan: (i - 1.5) * 0.25 });
+  });
+  playTone(ctx, { freq: 110, endFreq: 52, type: "sine", start: 0.46, duration: 0.42, gain: 0.12, attack: 0.004 });
+  playFilteredNoise(ctx, { start: 0.46, duration: 0.18, gain: 0.07, freq: 2600, q: 0.8, type: "highpass" });
+}
+
+/* Heavy cover swings open, pages flutter */
+export function playBookOpen() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 180, endFreq: 120, type: "triangle", start: 0, duration: 0.22, gain: 0.05, filterFreq: 900 });
+  for (let i = 0; i < 6; i++) {
+    playFilteredNoise(ctx, { start: 0.08 + i * 0.045, duration: 0.07, gain: 0.035 - i * 0.004, freq: 1800 + i * 260, q: 1.1, type: "bandpass", pan: (i % 2 ? 0.3 : -0.3) });
+  }
+  playTone(ctx, { freq: 92, endFreq: 70, type: "sine", start: 0.34, duration: 0.18, gain: 0.08 });
+}
+
+/* Book snaps shut and dissolves */
+export function playBookClose() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.12, gain: 0.05, freq: 1400, endFreq: 500, q: 1, type: "bandpass" });
+  playTone(ctx, { freq: 130, endFreq: 60, type: "sine", start: 0.06, duration: 0.2, gain: 0.11, attack: 0.003 });
+  [1174.66, 880, 587.33].forEach((f, i) => {
+    playTone(ctx, { freq: f, type: "sine", start: 0.12 + i * 0.05, duration: 0.3, gain: 0.018 });
+  });
+}
+
+export function playCardPickup() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.09, gain: 0.045, freq: 2400, endFreq: 3600, q: 1.4, type: "bandpass" });
+  playTone(ctx, { freq: 520, endFreq: 700, type: "sine", start: 0, duration: 0.08, gain: 0.02 });
+}
+
+export function playCardHoverSlot() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 980, type: "sine", start: 0, duration: 0.05, gain: 0.012 });
+}
+
+/* Card slides into a sleeve: soft paper + leather thock, pitched by slot */
+export function playCardDrop(slotIndex = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const scale = [392, 440, 493.88, 523.25, 587.33, 659.25, 698.46, 783.99, 880];
+  const f = scale[Math.max(0, Math.min(scale.length - 1, slotIndex))];
+  playFilteredNoise(ctx, { start: 0, duration: 0.08, gain: 0.05, freq: 1500, endFreq: 700, q: 0.9, type: "bandpass" });
+  playTone(ctx, { freq: 150, endFreq: 90, type: "sine", start: 0.02, duration: 0.11, gain: 0.1, attack: 0.002 });
+  playTone(ctx, { freq: f, type: "triangle", start: 0.05, duration: 0.2, gain: 0.03 });
+  playTone(ctx, { freq: f * 1.5, type: "sine", start: 0.08, duration: 0.24, gain: 0.018 });
+}
+
+export function playCardRemove() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.16, gain: 0.04, freq: 3000, endFreq: 900, q: 1.2, type: "bandpass" });
+  playTone(ctx, { freq: 520, endFreq: 300, type: "sine", start: 0.02, duration: 0.14, gain: 0.025 });
+}
+
+export function playCardReject() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 196, type: "square", start: 0, duration: 0.09, gain: 0.02, filterFreq: 700 });
+  playTone(ctx, { freq: 164.81, type: "square", start: 0.1, duration: 0.14, gain: 0.02, filterFreq: 600 });
+}
+
+export function playLockedTap() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 660, type: "triangle", start: 0, duration: 0.05, gain: 0.03 });
+  playFilteredNoise(ctx, { start: 0.01, duration: 0.05, gain: 0.04, freq: 4200, q: 3, type: "bandpass" });
+  playTone(ctx, { freq: 330, type: "sine", start: 0.04, duration: 0.12, gain: 0.03 });
+}
+
+const RANK_PITCH = { D: 0, B: 2, A: 4, S: 7, SS: 9 };
+
+/* Suspense swell before an S / SS affix line lands */
+export function playAffixOmen(rank = "S") {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const ss = rank === "SS";
+  playFilteredNoise(ctx, { start: 0, duration: ss ? 0.7 : 0.45, gain: ss ? 0.05 : 0.035, freq: 400, endFreq: ss ? 4800 : 3000, q: 2, type: "bandpass", attack: ss ? 0.55 : 0.35 });
+  playTone(ctx, { freq: 220, endFreq: ss ? 440 : 330, type: "sine", start: 0, duration: ss ? 0.7 : 0.45, gain: 0.03, attack: 0.3 });
+}
+
+/* One affix line inks in. Exclusive lines get a warmer seal "stamp". */
+export function playAffixLine(rank = "D", { exclusive = false, index = 0 } = {}) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const semis = (RANK_PITCH[rank] ?? 0) + index;
+  const base = 523.25 * Math.pow(2, semis / 12);
+  if (exclusive) {
+    playTone(ctx, { freq: 140, endFreq: 95, type: "sine", start: 0, duration: 0.1, gain: 0.07, attack: 0.002 });
+    playFilteredNoise(ctx, { start: 0, duration: 0.05, gain: 0.03, freq: 1200, q: 1, type: "bandpass" });
+  } else {
+    playFilteredNoise(ctx, { start: 0, duration: 0.12, gain: 0.025, freq: 3200, endFreq: 5200, q: 1.6, type: "bandpass" });
+  }
+  playTone(ctx, { freq: base, type: "triangle", start: 0.02, duration: 0.22, gain: 0.034 });
+  playTone(ctx, { freq: base * 2, type: "sine", start: 0.05, duration: 0.28, gain: 0.016 });
+  if (rank === "S" || rank === "SS") {
+    triggerAudioVacuum(110);
+    [1, 1.25, 1.5, 2].forEach((m, i) => {
+      playTone(ctx, { freq: base * m, type: "sine", start: 0.06 + i * 0.04, duration: 0.5, gain: rank === "SS" ? 0.03 : 0.022, pan: (i - 1.5) * 0.3 });
+    });
+    playTone(ctx, { freq: 98, endFreq: 60, type: "sine", start: 0.02, duration: 0.3, gain: 0.09 });
+  }
+}
+
+/* Balatro-style scoring ticks: base (gold) vs mult (crimson), rising pitch per step */
+export function playScoreTick(kind = "base", step = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const semis = Math.min(14, step);
+  if (kind === "base") {
+    const f = 659.25 * Math.pow(2, semis / 12);
+    playTone(ctx, { freq: f, type: "triangle", start: 0, duration: 0.1, gain: 0.035 });
+    playFilteredNoise(ctx, { start: 0, duration: 0.04, gain: 0.03, freq: 5200, q: 3, type: "bandpass" });
+  } else {
+    const f = 293.66 * Math.pow(2, semis / 12);
+    playTone(ctx, { freq: f, type: "sawtooth", start: 0, duration: 0.12, gain: 0.02, filterFreq: 1800 });
+    playTone(ctx, { freq: f * 2, type: "sine", start: 0.01, duration: 0.16, gain: 0.03 });
+    if (kind === "xmult") playTone(ctx, { freq: 110, endFreq: 70, type: "sine", start: 0, duration: 0.16, gain: 0.08 });
+  }
+}
+
+export function playScoreTotal(ratio = 0.5) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const good = ratio >= 1;
+  const chord = good ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25];
+  chord.forEach((f, i) => {
+    playTone(ctx, { freq: f, type: "triangle", start: i * 0.05, duration: 0.5, gain: 0.03, pan: (i - 1) * 0.25 });
+  });
+  playTone(ctx, { freq: 130, endFreq: 70, type: "sine", start: 0, duration: 0.3, gain: 0.09 });
+}
+
+export function playGlassShatter() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  for (let i = 0; i < 7; i++) {
+    playFilteredNoise(ctx, { start: i * 0.022, duration: 0.06, gain: 0.05, freq: 3800 + Math.random() * 3000, q: 6, type: "bandpass", pan: Math.random() - 0.5 });
+  }
+  playTone(ctx, { freq: 2093, endFreq: 1400, type: "sine", start: 0, duration: 0.2, gain: 0.02 });
+}
