@@ -1,0 +1,395 @@
+{
+  "style": "Repaint the content of reference image 1 from scratch STRICTLY in the visual language of reference image 2 (palette and shape-grammar guide ONLY). STYLE: very cute, distinctive, exaggerated graphic cartoon with big asymmetric silhouettes, lively poses, bold negative space, strong soft arcs contrasting with sharp wedges. Chunky interlocking unoutlined shapes, flat bright saturated fill, at most two hard-edged shadow planes per object. The principal item must be recognizable at postage stamp size. Wide clean surrounding color blocks. No realism, no inked manga linework, no halftone, no old poster texture, no painterly brushes, 3D modeling, detailed rendering, gradients or photographic lighting. Omit all characters from existing manga or games; do not import any creature or trainer from style reference 2. Specifically NO Gon, Killua, Hisoka, Kurapika, Leorio, Biscuit, or other Hunter x Hunter cast in either edition. If reference 1 includes an anonymous item-specific NPC genuinely intrinsic to the subject, it can be a wholly original geometric cartoon NPC without any cast resemblance. Items stay inanimate and keep their exact identifying shape and colors; add no cartoon face to inanimate objects unless in reference 1. No writing, card border, banner, watermark, logos, or signatures. Bleed the art to all edges.",
+  "cards": [
+    {
+      "id": "000",
+      "name": "Ruler's Blessing",
+      "sourceMotif": "a stately square WHITE stone castle with regular crenellations standing solidly on a forested hill, a real town of modest houses below. No floating castle.",
+      "normal": "From below among rooftops, high summer blue sky with white clouds, white castle clear on the hill.",
+      "full": "Dawn from inside an arched castle window, overlooking the roofs of the town and the shadow of the regal tower, signed royal decree on the sill.",
+      "palette": "sky blue, pale limestone, leafy green, muted terracotta",
+      "styleReference": "HYZGVvjbkAA3mD-.jpeg",
+      "subjectReference": "references/cards/000.webp"
+    },
+    {
+      "id": "001",
+      "name": "Patch of Forest",
+      "sourceMotif": "a tiny wondrous parcel of dense forest with one broad central tree, palms, small blue pond and cream-colored endemic creatures sheltered under the roots",
+      "normal": "Intimate overhead cutaway of the compact lush grove and its pond; the huge tree's umbrella of rugged leaves anchors the picture.",
+      "full": "Low from the pond's surface as soft white forest creatures drink below enormous tree roots and shafts of light.",
+      "palette": "chlorophyll green, buttercream, lake turquoise and chestnut",
+      "styleReference": "HWJHQN9bAAAXxdY.jpeg",
+      "subjectReference": "references/cards/001.webp"
+    },
+    {
+      "id": "002",
+      "name": "Plot of Beach",
+      "sourceMotif": "a perfectly square opening in a warm earthen wall that opens outdoors onto a real curving sandy beach, a small visitor in pale yellow and red gazes through to a sea cove",
+      "normal": "Present the square opening centered in a terracotta wall, with a wild curved beach and cobalt cove beyond. A trail of tiny footprints leads to it. No people.",
+      "full": "From the sea floor looking up through turquoise water at the square opening on the beach, big foam curls and tiny seabirds. No people.",
+      "palette": "Mediterranean blue, pale sand, burnt ochre and brick red",
+      "styleReference": "HV06PfVaMAExjhJ.jpeg",
+      "subjectReference": "references/cards/002.webp"
+    },
+    {
+      "id": "003",
+      "name": "Pitcher of Eternal Water",
+      "sourceMotif": "ICONIC matte red ceramic pitcher, one huge OPEN CIRCULAR handle almost as big as its round squat body, curved pointed lip with an endless stream of clear water, simple expressive silhouette",
+      "normal": "Bold close-up of the red jar tipped over an azure shallow pool, concentric ripples cross golden reflections.",
+      "full": "From below the chunky red pitcher on the high lip of a desert well; exaggerated crystal-clear flat blue ribbons pour into a round pool far below. No people.",
+      "palette": "cinnabar, sunflower ochre, ice blue and ink",
+      "styleReference": "G_Xf4ItbAAQa9Ve.jpeg",
+      "subjectReference": "references/cards/003.webp"
+    },
+    {
+      "id": "004",
+      "name": "Skin Care Hot Springs",
+      "sourceMotif": "a GREEN CARVED LION'S HEAD fountain spout with flowing mane pouring hot water into a golden mineral pool, an adult bather visible modestly from shoulders up",
+      "normal": "The original green lion's head fountain spits a bold curving stream into warm golden water, with a few plum-colored petals and two round banks of steam. No people.",
+      "full": "Underwater viewpoint from a curved tiled ledge: enormous green lion's head peeks above rings of orange and cream steam. No people.",
+      "palette": "jade green, golden honey, clay rose and deep indigo",
+      "styleReference": "G_Xf4HGbAAM0DCn.jpeg",
+      "subjectReference": "references/cards/004.webp"
+    },
+    {
+      "id": "005",
+      "name": "Spirited Away Hollow",
+      "sourceMotif": "a great dark brown hollow in an old tree, a small WHITE FOUR-POINT STAR in its depths, a solitary explorer in white and blue reaches toward it",
+      "normal": "Huge trunk with a round, perfectly dark opening; nested rings of bark focus on the white four-point star within. No people.",
+      "full": "Looking outward from inside the swirl of the hollow; star separates a cool coastal morning from the warm woodland. No people.",
+      "palette": "burnt umber, midnight teal, warm ivory and dusty blue",
+      "styleReference": "HYT8TV_bMAAi-XQ.jpeg",
+      "subjectReference": "references/cards/005.webp"
+    },
+    {
+      "id": "006",
+      "name": "Liquor Spring",
+      "sourceMotif": "a low circular stone pool holds ONE huge goblet-shaped blue stone fountain, broad coupe top on a short pedestal, transparent water drapes evenly from its rim like a smooth bell",
+      "normal": "The complete stone goblet fountain on a terrace in flat afternoon light, a single amber drop in a small tasting glass to suggest its power.",
+      "full": "Up from the waterline of the catch basin towards the bowl; a merchant lifts a tiny clear vial that has just turned amber under the falling curtain.",
+      "palette": "deep petrol, pale mint, whisky amber and creamy stone",
+      "styleReference": "HYeUhnbaEAAyTSI.jpeg",
+      "subjectReference": "references/cards/006.webp"
+    },
+    {
+      "id": "007",
+      "name": "Pregnancy Stones",
+      "sourceMotif": "smooth golden ochre stone carved like a curled sleeping infant in fetal pose, head tucked, arms on chest and rounded knees. An enchanted figurine, clearly stone; a second similarly shaped companion pebble",
+      "normal": "Pair of weathered golden stones, one clearly visible in side silhouette against deep charcoal felt, softly incised closed eyes.",
+      "full": "A traveler's open satchel in the foreground holds the distinctive curled infant-shaped stone; an early morning path and its long shadow suggest the month of travel.",
+      "palette": "mustard gold, charcoal, sage grey and pale peach",
+      "styleReference": "HVvCoEQaAAANBaH.jpeg",
+      "subjectReference": "references/cards/007.webp"
+    },
+    {
+      "id": "008",
+      "name": "Mystery Pond",
+      "sourceMotif": "two distinctive bright GOLDEN pond fish, one plump with large round head and a tiny open beak-like mouth, the other is smaller, swimming near curling water plants",
+      "normal": "Underwater viewpoint with the large and small gold fish floating side by side in cerulean water, shafts of light and sparse wine-red weeds.",
+      "full": "Top-down wide graphic whirlpool, with matching yellow goldfish circling their own ripples; two small bubbles and a few ribbon-shaped weeds suggest a doubled life. No people.",
+      "palette": "butter yellow, marine blue, vermilion and violet grey",
+      "styleReference": "HYZGVvjbkAA3mD-.jpeg",
+      "subjectReference": "references/cards/008.webp"
+    },
+    {
+      "id": "070",
+      "name": "Mad Scientist's Steroids",
+      "sourceMotif": "orange-haired gaunt eccentric scientist with reflective round spectacles holds a clear measuring beaker of thick dark crimson tonic, tiny bubbles and highlights. Magical fantasy item packaging",
+      "normal": "An overhead still life with the crimson beaker in front of stacked cartons of tonic and his bespectacled face reflected in the liquid",
+      "full": "The scientist presents the crimson tonic with a theatrical bow as the light casts a comically muscular silhouette on laboratory tiles",
+      "palette": "brick red, mint, warm cream and umber",
+      "styleReference": "HYeUhnbaEAAyTSI.jpeg",
+      "subjectReference": "references/cards/070.webp"
+    },
+    {
+      "id": "071",
+      "name": "Mad Scientist's Pheromones",
+      "sourceMotif": "lanky orange-haired scientist, large round glasses, white porcelain round-bellied atomizer with a magenta oval label and pink vapor",
+      "normal": "Close side still life, the white round flask and a single curl of fragrant mist take the foreground",
+      "full": "A runaway ribbon of vapor loops from his flask, past distant townsfolk who turn in recognition; a diagonal street view",
+      "palette": "petal pink, celadon green, ivory, dark pine",
+      "styleReference": "HVvCoEQaAAANBaH.jpeg",
+      "subjectReference": "references/cards/071.webp"
+    },
+    {
+      "id": "072",
+      "name": "Mad Scientist's Plastic Surgery",
+      "sourceMotif": "eccentric scientist with orange hair and round lenses presents a smooth green artificial human face mask, long narrow nose, holes for eyes, dark wires at its rim",
+      "normal": "Three-quarter closeup of the green mask lifted from the pale surgical apparatus",
+      "full": "The mask hovers above its mirror reflection as the scientist adjusts the machine beneath a towering overhead light",
+      "palette": "jade, pumpkin-orange, charcoal, cream",
+      "styleReference": "HYZGVvjbkAA3mD-.jpeg",
+      "subjectReference": "references/cards/072.webp"
+    },
+    {
+      "id": "073",
+      "name": "Night Jade",
+      "sourceMotif": "single smooth BLACK comma-shaped magatama jade, no ring, midnight-blue reflections",
+      "normal": "The heavy curled black bead sits alone in an ink-blue shallow stone basin",
+      "full": "A masked traveler raises the black magatama as an ominous falling shadow splits around them in a narrow alley",
+      "palette": "black ink, smoky petrol blue, ochre and bone",
+      "styleReference": "HWJHQN9bAAAXxdY.jpeg",
+      "subjectReference": "references/cards/073.webp"
+    },
+    {
+      "id": "074",
+      "name": "Sage's Aquamarine",
+      "sourceMotif": "single simple oval droplet-cut light BLUE aquamarine cabochon, smooth, no gold setting",
+      "normal": "A luminous aquamarine on saffron cloth beside the cast silhouette of a sage's hand",
+      "full": "A circle of scholars shares stories beneath a suspended droplet gem; reflections of friendly faces refract into the cabochon",
+      "palette": "saffron, clear turquoise, ink navy and parchment",
+      "styleReference": "HV06PfVaMAExjhJ.jpeg",
+      "subjectReference": "references/cards/074.webp"
+    },
+    {
+      "id": "075",
+      "name": "Wild Luck Alexandrite",
+      "sourceMotif": "oversized faceted RED oval gem, broad DARK BLUE angular cross-shaped setting and ring band, curved aqua prongs",
+      "normal": "The red jewel ring tilted like an optical diagram above golden dust",
+      "full": "The blue angular ring setting leans out of a spiraling graphic tunnel of chance symbols; red oval gemstone stays the prominent recognizable item. No people.",
+      "palette": "vermillion red, ultramarine, lemon gold and seafoam",
+      "styleReference": "G_Xf4ItbAAQa9Ve.jpeg",
+      "subjectReference": "references/cards/075.webp"
+    },
+    {
+      "id": "076",
+      "name": "Roaming Ruby",
+      "sourceMotif": "faceted oval ruby of smoky violet-red hue, unmounted, simple blocky polygonal planes",
+      "normal": "The unmounted jewel rests on weathered jade-green rock, roads reflected in its faceted surface",
+      "full": "The faceted ruby stands on a crossroads on a folded map, several bright paths accordion around it, emphasizing travel. No people.",
+      "palette": "wine-red, moss, smoky violet and oatmeal",
+      "styleReference": "G_Xf4HGbAAM0DCn.jpeg",
+      "subjectReference": "references/cards/076.webp"
+    },
+    {
+      "id": "077",
+      "name": "Beauty Magnet Emerald",
+      "sourceMotif": "square emerald cut green stone, surrounded by a pointed golden sunburst setting on a white pearl necklace",
+      "normal": "The necklace curves across azure velvet; the square stone shines with angular green planes",
+      "full": "A waft of silk and a stylist's brushes orbit the wearer's sunburst-and-pearl necklace, with the emerald closest to viewer",
+      "palette": "emerald, cerulean, goldenrod and pearl",
+      "styleReference": "HYT8TV_bMAAi-XQ.jpeg",
+      "subjectReference": "references/cards/077.webp"
+    },
+    {
+      "id": "078",
+      "name": "Lonely Sapphire",
+      "sourceMotif": "deep blue faceted TEARDROP shaped gem, turquoise facet inside, unmounted",
+      "normal": "The lone deep-blue sapphire on a gold counter with a long isolated shadow",
+      "full": "A banquet for one: the deep blue teardrop sapphire fills the foreground on the only occupied saucer, two distant empty chairs and a tiny golden candle. No people.",
+      "palette": "ultramarine, antique gold, cyan and soot",
+      "styleReference": "HYeUhnbaEAAyTSI.jpeg",
+      "subjectReference": "references/cards/078.webp"
+    },
+    {
+      "id": "079",
+      "name": "Rainbow Diamond",
+      "sourceMotif": "rough pentagonal gem with large triangular facets of saturated primary red, yellow, blue, green and purple, unmounted",
+      "normal": "The rainbow-faceted stone suspended above a navy velvet mount with a few prismatic shadows",
+      "full": "Two anonymous hands reach toward the offered rainbow jewel in a gust of angular confetti-like colored light",
+      "palette": "geometric primary red yellow blue and green on ink",
+      "styleReference": "HVvCoEQaAAANBaH.jpeg",
+      "subjectReference": "references/cards/079.webp"
+    },
+    {
+      "id": "080",
+      "name": "Levitation Stone",
+      "sourceMotif": "long thin pale mint translucent naturally polygonal shard floating freely among flecks of rock",
+      "normal": "A solitary feather-light green crystalline sliver hovering in a field of floating pebbles",
+      "full": "From below, the pale mint shard rises into a giant yellow slice of sun, trailing pebbles above cliffs. No people.",
+      "palette": "pale mint, dark cobalt, yellow light and warm grey",
+      "styleReference": "HYZGVvjbkAA3mD-.jpeg",
+      "subjectReference": "references/cards/080.webp"
+    },
+    {
+      "id": "081",
+      "name": "Blue Planet",
+      "sourceMotif": "perfectly ROUND small intensely BLUE gemstone with internal tangled cobalt nebula swirls; its appearance resembles a miniature world",
+      "normal": "Extreme close profile of the spherical stone suspended in a dark jeweler's case, silver threads of light inside it",
+      "full": "View through a geometric cut-out cave towards the tiny round blue world's sparkling surface. The sphere lights up a simple arc of stars across the tall canvas. No people.",
+      "palette": "electric cobalt, silver, coral red and deep charcoal",
+      "styleReference": "HWJHQN9bAAAXxdY.jpeg",
+      "subjectReference": "references/cards/081.webp"
+    },
+    {
+      "id": "082",
+      "name": "Staff of Judgment",
+      "sourceMotif": "thin long irregular judge's staff ending in a small skull ornament, held aloft by a figure in a purple mantle",
+      "normal": "Foreshortened skull-handled staff stretching diagonally across saffron light, violet sleeve at edge",
+      "full": "A violet-clad judge raises the crooked staff between two cast shadows in a stormy open-air court",
+      "palette": "saffron, heather purple, brick and ivory",
+      "styleReference": "HV06PfVaMAExjhJ.jpeg",
+      "subjectReference": "references/cards/082.webp"
+    },
+    {
+      "id": "083",
+      "name": "Sword of Truth",
+      "sourceMotif": "broad straight silvery sword, BLUE RUNE-LIKE ORNAMENTS along blade, red-brown hilt and small gold pommel",
+      "normal": "The single rune-decorated blade laid diagonally against rugged sage-green stone",
+      "full": "A courtroom sword dipped toward a fractured illusory mirror, curved fragments contrast the dead-straight rune blade",
+      "palette": "silver, sage, madder red and lapis",
+      "styleReference": "G_Xf4ItbAAQa9Ve.jpeg",
+      "subjectReference": "references/cards/083.webp"
+    },
+    {
+      "id": "084",
+      "name": "Paladin's Necklace",
+      "sourceMotif": "gold chain and circular navy medallion with pale green cross inset, silver blade-like fins point outward at cardinal directions; pale green armor",
+      "normal": "The cross medallion and chain in close focus laid across ivory-green armor",
+      "full": "A green-armored paladin catches a black curling curse at the edge of the pendant; the cross casts a shield of warm light",
+      "palette": "turquoise, navy, champagne gold and warm ivory",
+      "styleReference": "G_Xf4HGbAAM0DCn.jpeg",
+      "subjectReference": "references/cards/084.webp"
+    },
+    {
+      "id": "085",
+      "name": "Sacrifice Armor",
+      "sourceMotif": "thick dark green full plate armor with exaggerated crescent-wing shoulder guards, horned helmet, segmented gauntlets",
+      "normal": "Empty moss-green plate armor on a stand viewed from below, dramatic horned silhouette",
+      "full": "A knight in horned green armor blocking a falling distorted phantom blade, hairline cracks catching a wedge of evening light",
+      "palette": "bottle green, burnished umber, cream and cinnabar",
+      "styleReference": "HYT8TV_bMAAi-XQ.jpeg",
+      "subjectReference": "references/cards/085.webp"
+    },
+    {
+      "id": "086",
+      "name": "Quiver of Frustration",
+      "sourceMotif": "unusual dark RED curved bow-like carrier with ten slender fanned arrows, blue fletching and an ivory tassel, original silhouette shaped like a fan",
+      "normal": "The red curved fan of ten arrows alone, glowing tips suspended in dark space",
+      "full": "A single arrow flies out through a doorway of wind, leaving nine in the fan-shaped red carrier at the bottom. No people.",
+      "palette": "garnet, midnight blue, chalk and copper",
+      "styleReference": "HYeUhnbaEAAyTSI.jpeg",
+      "subjectReference": "references/cards/086.webp"
+    },
+    {
+      "id": "087",
+      "name": "Shield of Faith",
+      "sourceMotif": "pale silver-blue circular openwork shield, two offset circles, central spiral and radial spokes, blue-horned helmet of defender",
+      "normal": "Shield viewed front-on as carved geometric spokes cast shadows across terracotta",
+      "full": "The large OPENWORK WHEEL shield in a tilted overhead view, its spokes warp four bands of incoming magic around a round safe space. No people.",
+      "palette": "pale blue, terracotta, antique white and ink",
+      "styleReference": "HVvCoEQaAAANBaH.jpeg",
+      "subjectReference": "references/cards/087.webp"
+    },
+    {
+      "id": "088",
+      "name": "Eternal Hammer",
+      "sourceMotif": "bright yellow-orange double-headed hammer with a long spike projecting below, dark short shaft and grip, small cross engravings",
+      "normal": "An oversized golden hammer poised against a rough blue stone surface; giant angular head and center spike dominate",
+      "full": "A single hammer stroke splinters a spell circle above a canyon, close low-angle view of the golden hammer with several tiny spell sigils in its wake",
+      "palette": "marigold, turquoise, midnight blue and flame orange",
+      "styleReference": "HYZGVvjbkAA3mD-.jpeg",
+      "subjectReference": "references/cards/088.webp"
+    },
+    {
+      "id": "089",
+      "name": "Tax Collector's Gauntlet",
+      "sourceMotif": "ornate slim green cuff engraved with tiny swirling vines, worn by a dark-haired tax collector in a black suit and bow tie holding a tiny gold coin to his eye",
+      "normal": "The engraved green gauntlet and fingers hold a small gold coin above an open account book",
+      "full": "In a shadowy office, a formally dressed collector raises the coin; magical cards whirl through its bright reflection",
+      "palette": "forest green, gold, charcoal and burnt sienna",
+      "styleReference": "HWJHQN9bAAAXxdY.jpeg",
+      "subjectReference": "references/cards/089.webp"
+    },
+    {
+      "id": "090",
+      "name": "Memory Helmet",
+      "sourceMotif": "huge crowned blue helmet with gold knobs and hornlike prongs, black visor; wearer sits amid mountains of paper",
+      "normal": "Elaborate oversized blue-and-gold helmet on a wooden desk surrounded by concentric stacks of paper",
+      "full": "A small scholar carries the incredibly heavy crowned blue helmet through an archive, with suspended pages reflecting every detail they pass",
+      "palette": "cobalt, old gold, warm paper and walnut",
+      "styleReference": "HV06PfVaMAExjhJ.jpeg",
+      "subjectReference": "references/cards/090.webp"
+    },
+    {
+      "id": "091",
+      "name": "Plastic King",
+      "sourceMotif": "oversize red model-kit box with a cover showing a blue car, small colorful vehicle parts and plastic runners",
+      "normal": "Open red model kit with unlettered illustrated blue-car lid; individual wheels, fenders and snap-off parts arranged precisely",
+      "full": "Several snapped-off parts from a bright red toy model kit box floating into a functional blue car, plastic runner and axle visible. No people.",
+      "palette": "cadmium red, powder blue, straw and black",
+      "styleReference": "G_Xf4ItbAAQa9Ve.jpeg",
+      "subjectReference": "references/cards/091.webp"
+    },
+    {
+      "id": "092",
+      "name": "Swap Ticket",
+      "sourceMotif": "small paper ticket that tears in two; matching topknotted men in green-and-blue robes illustrate swapped lives",
+      "normal": "The matching halves of an ivory swap ticket held by two sleeves of alternating blue and green cloth",
+      "full": "Two identically posed topknotted travelers on opposite sides of a doorway switch shadows while each holds a ticket half",
+      "palette": "jade, indigo, golden paper and coral",
+      "styleReference": "G_Xf4HGbAAM0DCn.jpeg",
+      "subjectReference": "references/cards/092.webp"
+    },
+    {
+      "id": "093",
+      "name": "Book of Life",
+      "sourceMotif": "enormous closed black-covered thick book with a blank pale rectangular title patch; dense folded pages streaked red",
+      "normal": "A reader's small hands struggle to lift the enormous black volume from a desk",
+      "full": "A towering pile of matching black volumes curls around the portrait frame; the iconic book is largest in the foreground and spreads pages in a sweeping fan. No people.",
+      "palette": "black ink, parchment, oxblood and sea green",
+      "styleReference": "HYT8TV_bMAAi-XQ.jpeg",
+      "subjectReference": "references/cards/093.webp"
+    },
+    {
+      "id": "094",
+      "name": "Bandit's Blade",
+      "sourceMotif": "short broad leaf-shaped silver blade held next to the black-masked face of a PURPLE-HOODED bandit; only one white eye visible",
+      "normal": "Close still life of the polished dagger against the folds of a purple bandit's hood",
+      "full": "A masked purple hood slips through a moonlit alley, a harmless phantom duplicate of an item hanging in the dagger's reflection",
+      "palette": "violet, cold blue, white and charcoal",
+      "styleReference": "HYeUhnbaEAAyTSI.jpeg",
+      "subjectReference": "references/cards/094.webp"
+    },
+    {
+      "id": "095",
+      "name": "Secret Cape",
+      "sourceMotif": "plain sweeping GREEN cloak with yellow-gold round shoulder clasp, worn by a partially concealed bald traveler against watching eyes",
+      "normal": "Folded forest-green cloak, huge golden shoulder clasp, a bank of watchful eyes recedes into shadow",
+      "full": "The green-caped wanderer steps through a dense field of giant spectral eyes, the fabric erasing their silhouette",
+      "palette": "bottle green, rust red, pearl and near black",
+      "styleReference": "HVvCoEQaAAANBaH.jpeg",
+      "subjectReference": "references/cards/095.webp"
+    },
+    {
+      "id": "096",
+      "name": "Clairvoyant Snake",
+      "sourceMotif": "friendly small BLUE serpent with irregular WHITE spots and cream belly curling around an ochre tree trunk, blunt rounded snout",
+      "normal": "A blue-and-white spotted snake wrapped around a branch, examining the edge of a card",
+      "full": "The blue and white spotted serpent gently releases a blank magical card above huge angular leaves, looping its body around a branch like a figure eight. No people.",
+      "palette": "cobalt, leafy green, ochre and buttercream",
+      "styleReference": "HYZGVvjbkAA3mD-.jpeg",
+      "subjectReference": "references/cards/096.webp"
+    },
+    {
+      "id": "097",
+      "name": "3-D Camera",
+      "sourceMotif": "boxy dark-gray STEREO CAMERA with two large circular lenses, blue left rim and red right rim, rectangular white flash on top",
+      "normal": "The twin-lens camera on an ochre workbench, left optic BLUE and right optic RED",
+      "full": "A hand presses the shutter as a photographed flower physically assembles petal by petal beyond the twin colored lenses",
+      "palette": "graphite, cobalt, vermillion and marigold",
+      "styleReference": "HWJHQN9bAAAXxdY.jpeg",
+      "subjectReference": "references/cards/097.webp"
+    },
+    {
+      "id": "098",
+      "name": "Silver Dog",
+      "sourceMotif": "small endearing WHITE-SILVER shaggy dog, rounded snout, short legs, curled fluffy tail, simple tan collar; seated on a small blue mat",
+      "normal": "The compact silver-white dog leans toward its bowl with one tiny glint of gold in the food",
+      "full": "A silver-white shaggy little dog bounds over a geometric crescent of moonlight in a courtyard, only its collar and bowl flash gold. No people.",
+      "palette": "soft silver, dusky cerulean, warm wheat and graphite",
+      "styleReference": "HV06PfVaMAExjhJ.jpeg",
+      "subjectReference": "references/cards/098.webp"
+    },
+    {
+      "id": "099",
+      "name": "Panda Maid",
+      "sourceMotif": "round black-and-white panda with a small child tucked in a green sling in its arms; wicker basket of pink laundry nearby, caring domestic creature",
+      "normal": "Panda caretaker sits with its green baby sling, beside a wicker basket and delicate pale hanging herbs",
+      "full": "The panda maid in a sunny garden reaches up to hang a pink cloth, its child sleeping in a green sling and a wicker basket below",
+      "palette": "jade, soft pink, butter yellow and charcoal",
+      "styleReference": "G_Xf4ItbAAQa9Ve.jpeg",
+      "subjectReference": "references/cards/099.webp"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 /* First edition (v1) -> Book! edition (v2) bridge.
  *
- * The two editions keep fully separate saves: v1 keeps playing from /v1/ on
+ * The two editions keep fully separate saves: v1 keeps playing from / on
  * the same origin with its own IndexedDB scope ("local"), v2 writes to
  * "local:v2" (browser) or D1 (server). Joining v2 never copies v1 cards; it
  * reads v1 collection progress once and converts it into a coin supply grant.
@@ -13,7 +13,8 @@ import { sha256Hex } from "./crypto-seal.js";
 
 export const LEGACY_V1_SCOPE = "local";
 export const V2_LOCAL_SCOPE = "local:v2";
-export const LEGACY_V1_PATH = "/v1/";
+/** The first edition is served from the site root; the Book! edition from /v2/. */
+export const LEGACY_V1_PATH = "/";
 
 /** Same curve as the earlier in-place beta grant, so test-server veterans and
  *  production v1 players are treated alike: 60 J base + 4 J per unique card +

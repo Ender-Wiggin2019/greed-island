@@ -1,4 +1,5 @@
 import { api, requestKey, getGameMode, getConfig } from "./storage/game-api.js";
+import { assetUrl } from "../shared/pwa/assets.js";
 
 export const series = {
   starter: {
@@ -26,7 +27,7 @@ export const series = {
     desc: "寻觅编号 000–099 的岛上秘宝。",
   },
   adventure: {
-    title: "岛屿冒险包",
+    title: "全卡综合冒险包",
     en: "ADVENTURE SERIES",
     tag: "全岛混合",
     desc: "指定卡、咒语与自由口袋道具皆有机会出现。",
@@ -50,7 +51,7 @@ export const series = {
     desc: "仅从已知 SS、S、A 级指定口袋卡中典藏一张。",
   },
   spell: {
-    title: "咒语卡包",
+    title: "咒语包",
     en: "SPELL SERIES",
     tag: "咒语限定",
     desc: "从追踪到守护，收集玛莎多拉的咒语。",
@@ -65,28 +66,34 @@ export const typeName = {
 };
 
 export const artURL = (id, variant) =>
-  "/art/island/" +
-  encodeURIComponent(id) +
-  "-" +
-  (variant === "alt" ? "full" : "normal") +
-  ".webp";
+  assetUrl(
+    "/art/island/" +
+      encodeURIComponent(id) +
+      "-" +
+      (variant === "alt" ? "full" : "normal") +
+      ".webp",
+  );
 
 // The source masters above stay in the repository for exports and future
 // re-encodes. UI cards use crisp 1024 px display derivatives (q=93 / lossless copy
 // for 1024 px normals) and 600 px Retina thumbnails (q=90) for BOOK pages.
 export const displayURL = (id, variant) =>
-  "/art/island-display/" +
-  encodeURIComponent(id) +
-  "-" +
-  (variant === "alt" ? "full" : "normal") +
-  ".webp";
+  assetUrl(
+    "/art/island-display/" +
+      encodeURIComponent(id) +
+      "-" +
+      (variant === "alt" ? "full" : "normal") +
+      ".webp",
+  );
 
 export const thumbURL = (id, variant) =>
-  "/art/island-thumbs/" +
-  encodeURIComponent(id) +
-  "-" +
-  (variant === "alt" ? "full" : "normal") +
-  ".webp";
+  assetUrl(
+    "/art/island-thumbs/" +
+      encodeURIComponent(id) +
+      "-" +
+      (variant === "alt" ? "full" : "normal") +
+      ".webp",
+  );
 
 /**
  * Resolve one of the explicit card image resources used by the UI.

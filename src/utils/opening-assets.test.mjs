@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getPackImageUrl,
   getOpeningAssetUrls,
   getOpeningAssetKey,
   decodeOpeningImage,
@@ -19,6 +20,23 @@ const opening = {
     { id: "spell-1", variant: "alt", type: "spell" },
   ],
 };
+
+test("formal pack IDs resolve to their own responsive wrapper artwork", () => {
+  for (const id of [
+    "starter",
+    "relic",
+    "adventure",
+    "wilds",
+    "dorias",
+    "rare",
+    "spell",
+    "milestone-passbook",
+    "milestone-dice",
+  ]) {
+    assert.equal(getPackImageUrl(id, 128), `/art/shop-v3/${id}-128.webp`);
+    assert.equal(getPackImageUrl(id, 640), `/art/shop-v3/${id}-640.webp`);
+  }
+});
 
 function fakeImageFactory({ delays = {}, failures = new Set() } = {}) {
   const images = [];
@@ -50,6 +68,7 @@ function fakeImageFactory({ delays = {}, failures = new Set() } = {}) {
 
 test("opening asset URLs dedupe repeated draws but keep both variants", () => {
   const urls = getOpeningAssetUrls(opening, { frame: "ui" });
+  assert.ok(urls.includes("/art/shop-v3/spell-640.webp"));
   assert.equal(urls.filter((url) => url.endsWith("spell-1-normal.webp")).length, 1);
   assert.equal(urls.filter((url) => url.endsWith("spell-1-full.webp")).length, 1);
   assert.ok(urls.includes("/art/island-display/spell-1-normal.webp"));
@@ -63,6 +82,16 @@ test("opening asset URLs dedupe repeated draws but keep both variants", () => {
   assert.ok(illustrated.includes("/art/templates/full-v2.webp"));
   assert.ok(!illustrated.includes("/art/templates/full.webp"));
   assert.ok(!illustrated.includes("/art/brand/island-mark-180.png"));
+});
+
+test("opening preloads the formal artwork for milestone packs instead of a legacy fallback", () => {
+  const urls = getOpeningAssetUrls({
+    openingId: "milestone-art-test",
+    pack: { id: "milestone-dice" },
+    cards: [{ id: "025", variant: "normal", type: "slot" }],
+  }, { frame: "ui" });
+  assert.ok(urls.includes("/art/shop-v3/milestone-dice-640.webp"));
+  assert.ok(!urls.includes("/art/shop-v3/rare-640.webp"));
 });
 
 test("preload waits for slow decode before resolving", async () => {

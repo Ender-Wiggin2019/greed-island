@@ -43,23 +43,49 @@ npm run build:static
 
 该命令等价于 `VITE_GAME_MODE=local vite build`，输出到 `dist/client`。部署时使用 hash 路由（例如 `/#book`），因此无需服务器端 history fallback；网站挂在根路径时使用默认 Vite `base: "/"` 即可。静态模式直接读取打包卡表及浏览器存档。
 
-正式发布用 `npm run build:static:release`：先构建 Book! 版，再由 `npm run build:v1` 从 `legacy-v1` 标签（没有时用 `main`）构建第一版到 `dist/client/v1/`。第一版只保留 `index.html` 与 `assets/`，美术沿用根目录 `/art/`。`npm run build`（服务器模式）会清空 `dist/client`，之后也要再跑一次 `npm run build:v1`。
+### 正式发布（两个版本，同源）
+
+```sh
+npm run build:release   # 构建 + 隔离校验
+npm run deploy:prod     # npm test → build:release → wrangler deploy
+```
+
+| 路径 | 内容 |
+| --- | --- |
+| `/` | 第一版（`editions/v1/`），公开入口 |
+| `/v2/` | Book! 版（`src/`），隐藏入口，`noindex` |
+| `/h/<sha256 前 10 位>/<文件名>` | 两个版本的内容寻址美术，`immutable` 长缓存 |
+| `/art/...` | 第一版的原始美术（冻结字节），兼容旧链接 |
+
+- 仓库结构：`editions/v1/` 是第一版冻结代码（取自 `dc21f35`）加有意回补的存档功能；`shared/` 放两版共用模块（存储引擎、记忆卡区块、记忆卡面板、激活码、帮助页、公告、PWA）；`src/` 是 Book! 版。
+- 第一版美术由 `editions/v1/asset-lock.json`（全量 sha256）锁定。`public/` 中被 Book! 版替换的文件从 `editions/v1/asset-overrides/` 取原字节；替换美术后运行 `node tools/freeze-v1-assets.mjs` 补齐。锁定文件缺失时构建直接失败。
+- 构建期把字面量 `/art/...` 改写为 `/h/` 地址；运行时拼出的路径必须包在 `assetUrl()`（`shared/pwa/assets.js`）里，并登记在 `tools/build-release.mjs` 的 `DYNAMIC_ART_PREFIXES`，否则发布校验失败。
+- `tools/build-release.mjs` 会校验：第一版产物不含 Book! 版的 scope、数据库、存储键和名称；所有 `/h/` 引用存在且字节与哈希一致；第一版 `/art/` 与锁定字节一致；两个 service worker 各管各的 scope；`/v2/` 带 `noindex`。
+
+### PWA 与缓存
+
+- 每个版本一个 service worker（`/sw.js` scope `/`，`/v2/sw.js` scope `/v2/`），由 `shared/pwa/sw-template.js` 生成。页面走网络优先（4.5 秒超时回落到缓存页面），`/h/` 与 `assets/` 缓存优先；`/api/` 不经过；第一版的 worker 不处理 `/v2` 的任何请求。缓存保留本次与上一次部署的文件。
+- 新部署接管后页面提示「新版本已就绪 · 刷新」，从不自动刷新（拆包过程中不提示）。
+- 进入游戏 2.5 秒后在后台低优先级下载 `gi-prefetch.json` 列出的界面美术和已收藏卡图（不解码，两路并发，拆包时暂停，每次会话 40 MB 上限，省流量模式不下载）。
+- 存档不在 service worker 缓存里，始终在 IndexedDB / localStorage。iOS 主屏幕 App 与 Safari 的存储互相独立，帮助页提示先在 Safari 写出记忆卡再到主屏幕版读取。
 
 ## 两个版本与浏览器存档
 
-- 第一版在 `/v1/` 继续运行，读写原来的 IndexedDB `greed-island-browser`、scope `local` 和镜像 `greed-island:mirror:v1:local`。Book! 版只读这份存档，自己写 scope `local:v2`。两边共用数据库，**不得升级 `DB_VERSION`**，否则第一版无法打开。
+- 第一版在 `/` 运行，读写原来的 IndexedDB `greed-island-browser`、scope `local` 和镜像 `greed-island:mirror:v1:local`，记忆卡区块在 `greed-island-memory-card`，公告已读状态在 `gi:v1:announcements:seen`。Book! 版只读第一版存档（加入补给用），自己写 scope `local:v2`、区块库 `greed-island-memory-card-v2`、所有本机键带 `:v2:`。两边共用数据库，**不得升级 `DB_VERSION`**，否则第一版无法打开。
+- 第一版读取失败（IndexedDB 出错且镜像不可用）时启动停在「记忆卡读取失败」，只有玩家明确选择「新建记忆卡」才会新建存档。
 - Book! 版配置键为 `greed-island:game-config:v2`，第一版仍用 `…:v1`，由构建脚本固定为本机模式。
 - `local:v2` 的每一行带 HMAC 封印（`{ scope, v: 2, revision, data, sig }`）。被改动的副本拒绝读取，自动改读完好的副本；所有副本都读不出或被改动时，启动停在「记忆卡」提示，不会新建空白存档覆盖旧进度。
 - 第一次打开 Book! 版且检测到第一版进度时，弹出版本选择。加入第二版不搬卡，按第一版进度发放金币：60 + 每种已收录卡 4 + 每种异画 15，上限 600。每份第一版存档只能兑换一次（本机模式记在 Book! 版存档里，服务器模式记在 `legacy_claims` 表）。
-- 记忆卡（游戏设置内）：区块 0 由游戏在拆包后自动刷新（至多每 3 分钟一次，收藏变少时不覆盖），区块 1–3 手动存读。区块保存在独立数据库 `greed-island-memory-card`。写出的文件格式为 `GIMC2`（加密 + HMAC）。密钥随前端分发，只能防止随手改档，不是安全边界。
-- 碎片扫描只读遍历本源全部存档副本，可把 Book! 版碎片放进空区块，或把第一版碎片设回第一版当前存档（写入前先留回滚副本）。
+- 记忆卡（游戏设置内，两版共用面板）：区块 0 由游戏在拆包后自动刷新（至多每 3 分钟一次，收藏变少时不覆盖），区块 1–3 手动存读。写出的文件经过加密与 HMAC。密钥随前端分发，只能防止随手改档，不是安全边界。
+- 碎片扫描只读遍历本源全部存档副本，每个版本只列出本版本的碎片，可放进空区块后读取。
+- 帮助页（`#help`）含联系方式、存档守则、保存到主屏幕说明和公告列表；公告数据在 `editions/v1/src/announcements.js` 与 `src/announcements.js`，按 `id` 记录已读。
 
 ## 补偿激活码
 
 激活码 `GIR-XXXX-XXXX-XXXX` 在当前存档上**追加**金币，不清空进度。
 
 - 服务器模式：`node tools/seed-recovery-codes.mjs` 生成码表与 D1 SQL，全局一次性。
-- 本机模式：`node tools/build-activation-manifest.mjs --sheet=<码表.txt>` 把码表写成 `data/activation-codes.json`（只含加盐迭代哈希与金额，不含明文），随前端打包。静态站无法全局核销，同一个码在每台设备上只能用一次（换设备仍可再用）。
+- 本机模式：`node tools/build-activation-manifest.mjs --sheet=<码表.txt>` 把码表写成 `shared/data/activation-codes.json`（只含加盐迭代哈希与金额，不含明文），随前端打包。静态站无法全局核销，同一个码在每台设备上只能用一次（换设备仍可再用）。
 - 明文码表不得提交或公开。
 
 部署服务器版前须对 D1 执行 `drizzle/0005_legacy_claims.sql`。

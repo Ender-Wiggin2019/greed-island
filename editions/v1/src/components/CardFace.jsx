@@ -1,0 +1,316 @@
+import React, { useCallback, useEffect, useRef } from "react";
+import { Diamond, Lock } from "lucide-react";
+import { cardLabels } from "../card-language";
+import { useCardFrame } from "../card-frame";
+import { ILLUSTRATED_CARD_BACK_URL, ILLUSTRATED_FULL_FRAME_URL, normalFrameURL } from "../card-frames";
+import { formatRankLimit, getRarityTier, hasAutoShimmer } from "../utils/rarity";
+import { getFoilCanvasSize, renderCardFoilToCanvas } from "../utils/foilShader";
+import useSpringTilt from "../utils/useSpringTilt";
+import CardImage from "./CardImage";
+import "../styles/card-artwork.css";
+
+/* Embossed Greed Island Card Back (supports both classic emerald brass & illustrated frame) */
+export function CardBack({ auraTier = null, isAlt = false, hint = "", compact = false, previewFrame }) {
+  const { frame: activeFrame } = useCardFrame();
+  const frame = previewFrame || activeFrame;
+  const tierClass = auraTier ? `aura-${auraTier.id}` : "";
+
+  if (frame === "illustrated") {
+    return (
+      <div
+        className={
+          "gi-card-back " +
+          tierClass +
+          (isAlt ? " aura-alt" : "") +
+          (compact ? " compact" : "")
+        }
+      >
+        <img
+          className="island-back-print"
+          src={ILLUSTRATED_CARD_BACK_URL}
+          alt=""
+          decoding="async"
+          draggable="false"
+        />
+        {hint && <span className="gi-back-hint island-back-hint">{hint}</span>}
+        <div className="gi-back-sheen" aria-hidden="true" />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={
+        "gi-card-back " +
+        tierClass +
+        (isAlt ? " aura-alt" : "") +
+        (compact ? " compact" : "")
+      }
+    >
+      <div className="gi-back-frame">
+        <div className="gi-back-corner tl" />
+        <div className="gi-back-corner tr" />
+        <div className="gi-back-corner bl" />
+        <div className="gi-back-corner br" />
+        <div className="gi-back-ring ring-outer" />
+        <div className="gi-back-ring ring-inner" />
+        <span className="gi-back-top">HUNTER × HUNTER</span>
+        <div className="gi-back-emblem">
+          <img src="/art/brand/island-mark-180.png" alt="" draggable="false" />
+        </div>
+        <b className="gi-back-title">GREED ISLAND</b>
+        {hint ? (
+          <span className="gi-back-hint">{hint}</span>
+        ) : (
+          <i className="gi-back-sub">G · I · CARD</i>
+        )}
+      </div>
+      <div className="gi-back-sheen" aria-hidden="true" />
+    </div>
+  );
+}
+
+/* Zero-Spoiler Unknown Card Pocket (shown for undiscovered cards in BOOK & Pool) */
+export function UnknownCardSlot({ number, label = "未知卡牌" }) {
+  const displayNo = number && number !== "—" ? `№ ${number}` : "FREE SLOT";
+  return (
+    <div className="gi-unknown-card" aria-hidden="true">
+      <div className="gi-unknown-inner">
+        <span className="gi-unknown-num">{displayNo}</span>
+        <div className="gi-unknown-sigil">
+          <Lock size={18} />
+        </div>
+        <strong className="gi-unknown-title">？ ？ ？</strong>
+        <span className="gi-unknown-sub">{label}</span>
+      </div>
+    </div>
+  );
+}
+
+const FOIL_SIZE = getFoilCanvasSize();
+
+export default React.memo(function CardFace({
+  card,
+  variant = "normal",
+  tilt = false,
+  idleWobble = false,
+  autoShimmer = undefined,
+  showcase = false,
+  flipped = false,
+  compact = false,
+  lite = false,
+  thumbnail = false,
+  previewFrame,
+  phase = 0,
+  className = "",
+}) {
+  const { frame: activeFrame } = useCardFrame();
+  const frame = previewFrame || activeFrame;
+  const full = variant === "alt";
+  const tier = getRarityTier(card);
+  const rankLimit = formatRankLimit(card);
+  const language = card?.language || "zh";
+  const labels = cardLabels[language] || cardLabels.zh;
+  const innateShimmer = hasAutoShimmer(card, variant);
+  const liveAutoShimmer = autoShimmer ?? (!lite && innateShimmer);
+  const ambientGlow = full || tier.id !== "matte";
+
+  const textLength = Array.from(card?.description || "").reduce(
+    (length, char) => length + (char.codePointAt(0) > 255 ? 1 : 0.54),
+    0,
+  );
+  const effectSize = Math.min(4.2, Math.max(2.0, Math.sqrt(0.2 / Math.max(1, textLength)) * 100));
+  const nameSize = Math.min(5.5, Math.max(2.6, (language === "en" ? 103 : 74) / Math.max(1, (card?.name || "").length)));
+
+  const foilCanvasRef = useRef(null);
+  const useWebGLFoil = !lite || tilt || showcase || idleWobble || liveAutoShimmer;
+  const usePhysicalLayers = !lite && (full || tier.order >= 3);
+  const useSparkleLayer = !lite && (full || tier.order >= 4);
+  const isSupremeFull = full && (tier.id === "mythic" || tier.id === "cosmos" || tier.id === "gm");
+
+  const paintFoil = useCallback(
+    ({ px, py, op, time }) => {
+      const canvas = foilCanvasRef.current;
+      if (!canvas) return;
+      renderCardFoilToCanvas(canvas, {
+        px,
+        py,
+        intensity: op,
+        tierId: tier.id,
+        isFull: full,
+        time,
+      });
+    },
+    [full, tier.id],
+  );
+
+  const baseRestOpacity = isSupremeFull
+    ? 0.82
+    : full
+      ? 0.74
+      : tier.id === "mythic" || tier.id === "gm"
+        ? 0.66
+        : tier.id === "cosmos"
+          ? 0.58
+          : tier.id === "holo"
+            ? 0.50
+            : tier.id === "satin"
+              ? 0.36
+              : 0.22;
+
+  // Initial resting foil paint for every card mounted with WebGL foil (all rarities have base sheen!)
+  useEffect(() => {
+    if (!useWebGLFoil) return;
+    paintFoil({ px: 0.34, py: 0.30, op: baseRestOpacity, time: phase });
+  }, [baseRestOpacity, full, paintFoil, phase, tier.id, useWebGLFoil, card?.id, variant]);
+
+  const { ref, handlers } = useSpringTilt({
+    enabled: tilt || idleWobble || liveAutoShimmer || showcase,
+    maxTilt: compact ? 11 : 16,
+    idleWobble,
+    autoShimmer: liveAutoShimmer,
+    showcase,
+    baseOpacity: ambientGlow ? baseRestOpacity : 0.22,
+    phase,
+    onFrame: useWebGLFoil ? paintFoil : null,
+  });
+
+  const classes = [
+    "gi-card-root",
+    full ? "variant-full" : "variant-normal",
+    isSupremeFull ? "is-supreme-full" : "",
+    "type-" + (card?.type || "slot"),
+    tier.key,
+    compact ? "is-compact" : "",
+    lite ? "is-lite" : "",
+    flipped ? "is-flipped" : "",
+    tilt ? "is-tiltable" : "",
+    innateShimmer ? "has-auto-shimmer" : "",
+    showcase ? "is-showcase" : "",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div
+      ref={ref}
+      className={classes}
+      data-rarity={tier.id}
+      data-variant={variant}
+      data-alt-tier={full ? tier.id : undefined}
+      data-type={card?.type || "slot"}
+      data-frame={frame}
+      lang={language === "zh" ? "zh-Hans" : language}
+      style={{
+        "--effect-size": effectSize + "cqi",
+        "--card-name-size": nameSize + "cqi",
+      }}
+      {...handlers}
+    >
+      <div className="gi-card-rotator">
+        {/* FRONT FACE */}
+        <article className="gi-card-face gi-card-front">
+          {full ? (
+            <>
+              <CardImage
+                key={card.id + "-alt"}
+                className="gi-full-art"
+                card={card}
+                variant="alt"
+                thumbnail={thumbnail}
+              />
+              <div className="gi-full-vignette" aria-hidden="true" />
+              {frame === "illustrated" ? (
+                <img className="gi-full-border gi-printed-border" src={ILLUSTRATED_FULL_FRAME_URL}
+                  alt="" draggable="false" decoding="async" />
+              ) : <div className="gi-full-border" aria-hidden="true" />}
+
+              <header className="gi-full-header">
+                <span className="gi-full-num"><small>№</small> {card.number}</span>
+                <span className="gi-full-rank">{rankLimit}</span>
+              </header>
+
+              <footer className="gi-full-footer">
+                <div className="gi-full-imprint">
+                  <span>{labels[card.type]}</span>
+                  <span className="gi-full-edition">{labels.alt}</span>
+                </div>
+                <strong className="gi-full-name">{card.name}</strong>
+                <p className="gi-full-effect">{card.description}</p>
+              </footer>
+            </>
+          ) : (
+            <div className={"gi-normal-shell" + (frame === "illustrated" ? " island-print" : "")}>
+              {frame === "illustrated" && (
+                <img className="gi-normal-print" src={normalFrameURL(card.type)}
+                  alt="" draggable="false" decoding="async" />
+              )}
+              {/* Authentic Greed Island 3-Panel Top Cartouche */}
+              <header className="gi-cartouche">
+                <span className="gi-c-num">{card.number}</span>
+                <span className="gi-c-name" title={card.name}>
+                  {card.name}
+                </span>
+                <span className={"gi-c-rank " + tier.key}>{rankLimit}</span>
+              </header>
+
+              {/* Center 4:3 Illustration Window */}
+              <div className="gi-art-frame">
+                <CardImage
+                  key={card.id + "-normal"}
+                  className="gi-normal-art"
+                  card={card}
+                  variant="normal"
+                  thumbnail={thumbnail}
+                />
+              </div>
+
+              {/* Bottom Marbled Type Mat + Parchment Effect Panel */}
+              <div className="gi-lower-mat">
+                <div className="gi-effect-box">
+                  <div className="gi-effect-meta">
+                    <span className="gi-effect-type">
+                      <Diamond size={9} /> {labels[card.type]}
+                    </span>
+                    {card.en && card.en !== card.name && (
+                      <i className="gi-effect-en" lang="en">
+                        {card.en}
+                      </i>
+                    )}
+                  </div>
+                  <p className="gi-effect-desc">{card.description}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Multi-Layer Collector Foil Stack: WebGL GLSL + Etched Guilloche + Parallax Stardust + Glare + Angle-Reactive Rim */}
+          {useWebGLFoil && (
+            <canvas
+              ref={foilCanvasRef}
+              width={FOIL_SIZE.width}
+              height={FOIL_SIZE.height}
+              className="gi-foil-canvas"
+              aria-hidden="true"
+            />
+          )}
+          {usePhysicalLayers && <div className="gi-layer-etched" aria-hidden="true" />}
+          {useSparkleLayer && <div className="gi-layer-sparkle" aria-hidden="true" />}
+          {!lite && <div className="gi-layer-glare" aria-hidden="true" />}
+          <div className="gi-auto-sheen" aria-hidden="true" />
+          {usePhysicalLayers ? (
+            <div className="gi-layer-rim" aria-hidden="true" />
+          ) : (
+            <div className="gi-static-rim" aria-hidden="true" />
+          )}
+        </article>
+
+        {/* BACK FACE (for 3D flip inspection) */}
+        <div className="gi-card-face gi-card-back-side" aria-hidden={!flipped}>
+          <CardBack compact={compact} previewFrame={frame} />
+        </div>
+      </div>
+    </div>
+  );
+});

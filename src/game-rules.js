@@ -483,13 +483,25 @@ export const TORAEMON_POCKET = Object.freeze({
   maxCharges: 3,
 });
 
+// Every formal pack ID has its own printed wrapper. Keep this whitelist as the
+// single source for shop thumbnails, opening stages, and their preload URLs.
+// `starter` is intentionally separate from the paid relic pack: old saves keep
+// their original pack ID, while new renders can show the correct gift artwork.
+export const PACK_ART_IDS = Object.freeze([
+  "starter",
+  "relic",
+  "adventure",
+  "wilds",
+  "dorias",
+  "rare",
+  "spell",
+  MILESTONE_PASSBOOK_PACK.id,
+  MILESTONE_DICE_PACK.id,
+]);
+
 export function packArtId(packId) {
   const id = String(packId);
-  if (id === "starter") return "relic";
-  if (id === MILESTONE_PASSBOOK_PACK.id || id === MILESTONE_DICE_PACK.id) return "rare";
-  if (id === "wilds") return "adventure";
-  if (id === "dorias") return "rare";
-  return id;
+  return PACK_ART_IDS.includes(id) ? id : "relic";
 }
 
 // Progressive Masadora booster lineup:

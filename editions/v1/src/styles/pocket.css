@@ -1,0 +1,646 @@
+/* ==========================================================================
+   TORAEMON (A-22) BELLY-POCKET WEALTH DOCK, ORBS & STARTER SPOTLIGHT CARD
+   ========================================================================== */
+
+/* ---------- 3-Slot Belly Pocket Orbs ---------- */
+.pocket-slots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pocket-orb {
+  position: relative;
+  width: 34px;
+  height: 24px;
+  border-radius: 999px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(212, 184, 120, 0.28);
+  background: rgba(8, 17, 15, 0.85);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55);
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.pocket-slots.is-compact .pocket-orb {
+  width: 30px;
+  height: 22px;
+}
+
+.pocket-orb-fill {
+  position: absolute;
+  inset: 0;
+  width: var(--fill-pct, 0%);
+  background: linear-gradient(90deg, rgba(214, 170, 74, 0.22), rgba(246, 210, 118, 0.45));
+  pointer-events: none;
+  transition: width 0.6s linear;
+}
+
+.pocket-orb-inner {
+  position: relative;
+  z-index: 1;
+  font: 700 10.5px/1 Georgia, serif;
+  color: rgba(206, 200, 182, 0.56);
+  letter-spacing: 0.02em;
+}
+
+.pocket-orb.is-charging {
+  border-color: rgba(229, 194, 114, 0.54);
+}
+
+.pocket-orb.is-charging .pocket-orb-inner {
+  color: #e9d7a6;
+}
+
+.pocket-orb.is-filled {
+  border-color: #f4d27c;
+  background: linear-gradient(135deg, #f3ce71, #c68e2e);
+  box-shadow:
+    0 0 12px rgba(244, 210, 124, 0.42),
+    inset 0 1px 0 rgba(255, 252, 232, 0.68);
+}
+
+.pocket-orb.is-filled .pocket-orb-inner {
+  color: #1c1406;
+  font-weight: 800;
+}
+
+.pocket-slots.is-full .pocket-orb.is-filled {
+  animation: giOrbGlow 2.1s ease-in-out infinite;
+}
+
+@keyframes giOrbGlow {
+  0%, 100% {
+    box-shadow: 0 0 10px rgba(244, 210, 124, 0.4), inset 0 1px 0 rgba(255, 252, 232, 0.68);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(255, 224, 132, 0.72), inset 0 1px 0 rgba(255, 252, 232, 0.9);
+  }
+}
+
+/* ---------- Shop Counter Companion Dock ---------- */
+.toraemon-dock {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(196, 162, 98, 0.34);
+  background:
+    radial-gradient(ellipse at 12% 50%, rgba(235, 192, 92, 0.12), transparent 56%),
+    linear-gradient(105deg, rgba(16, 30, 26, 0.94), rgba(11, 20, 19, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 238, 192, 0.08),
+    0 10px 26px rgba(0, 0, 0, 0.34);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.toraemon-dock.has-coins {
+  border-color: rgba(242, 204, 114, 0.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 240, 194, 0.16),
+    0 12px 28px rgba(0, 0, 0, 0.4),
+    0 0 24px rgba(240, 196, 94, 0.16);
+}
+
+.td-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.td-badge-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  color: #ffe39e;
+  background: rgba(218, 178, 88, 0.14);
+  border: 1px solid rgba(232, 196, 112, 0.42);
+  flex-shrink: 0;
+}
+
+.td-avatar {
+  position: relative;
+  width: 46px;
+  height: 62px;
+  padding: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1.5px solid rgba(226, 192, 116, 0.65);
+  background: #101b19;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.td-avatar:hover {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6), 0 0 14px rgba(244, 210, 124, 0.36);
+}
+
+.td-avatar.is-alt {
+  border-color: #f4d37e;
+  box-shadow: 0 0 14px rgba(255, 198, 128, 0.38), 0 5px 14px rgba(0, 0, 0, 0.55);
+}
+
+.td-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.td-rank-tag {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 0;
+  border-radius: 4px;
+  background: rgba(8, 14, 13, 0.86);
+  color: #ffe29e;
+  font: 700 9px/1.2 Georgia, serif;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.td-copy {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.td-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.td-title-row strong {
+  font: 700 15px/1.2 var(--serif);
+  color: #fff0cb;
+  letter-spacing: 0.04em;
+}
+
+.td-alt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #1c1306;
+  background: linear-gradient(120deg, #ffe99e, #ffb4e6, #8cf2ff);
+}
+
+.td-rule-pill {
+  font-size: 11.5px;
+  color: #c5ceb9;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(212, 188, 132, 0.18);
+}
+
+.td-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.td-status-text {
+  font-size: 12.5px;
+  color: #c7d0bf;
+}
+
+.td-status-text b,
+.td-status-text time {
+  color: #ffe29c;
+  font-family: Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.td-full-warn {
+  color: #ffd36e !important;
+}
+
+.td-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.td-claim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 13.5px;
+  white-space: nowrap;
+  animation: giClaimPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes giClaimPulse {
+  0%, 100% {
+    box-shadow: 0 6px 18px rgba(232, 184, 72, 0.3), 0 0 0 0 rgba(246, 210, 114, 0.32);
+  }
+  50% {
+    box-shadow: 0 8px 22px rgba(232, 184, 72, 0.48), 0 0 0 6px rgba(246, 210, 114, 0);
+  }
+}
+
+.td-idle-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.td-timer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 186, 128, 0.26);
+  background: rgba(9, 17, 15, 0.72);
+  color: #dfd3b2;
+  font: 600 13px/1 Georgia, serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.td-visit-btn {
+  padding: 8px 12px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.td-claim-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #9df7cb;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(24, 74, 54, 0.65);
+  border: 1px solid rgba(132, 240, 186, 0.45);
+  animation: giToastPop 0.28s ease-out;
+}
+
+@keyframes giToastPop {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ---------- Top HUD 1-Click Quick-Claim Pill ---------- */
+.hud-claim-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid #f2cc72;
+  background: linear-gradient(135deg, #f3cd6f, #c89130);
+  color: #191205;
+  font: 700 12.5px/1 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 0 16px rgba(244, 206, 108, 0.42);
+  transition: transform 0.16s ease, filter 0.16s ease;
+  animation: giClaimPulse 2.1s ease-in-out infinite;
+}
+
+.hud-claim-pill:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.03);
+  filter: brightness(1.06);
+}
+
+.hud-claim-pill:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.balance.has-claim {
+  border-color: rgba(244, 206, 108, 0.72);
+  box-shadow: 0 0 14px rgba(244, 206, 108, 0.24);
+}
+
+.balance-claim-dot {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 5px;
+  border-radius: 999px;
+  font: 800 10px/1 Georgia, serif;
+  color: #191205;
+  background: linear-gradient(135deg, #ffe28b, #d89d34);
+}
+
+@media (max-width: 720px) {
+  .hud-claim-pill {
+    display: none;
+  }
+  .balance.has-claim .balance-claim-dot {
+    display: inline-flex;
+  }
+  .balance.has-claim .balance-tick {
+    display: none;
+  }
+}
+
+/* ---------- CardDetail Embedded Toraemon Panel (022 Archive) ---------- */
+.toraemon-card-panel {
+  margin: 14px 0 12px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 188, 102, 0.42);
+  background:
+    radial-gradient(circle at 90% 10%, rgba(245, 204, 102, 0.14), transparent 55%),
+    linear-gradient(140deg, rgba(24, 38, 28, 0.85), rgba(14, 22, 18, 0.92));
+  display: grid;
+  gap: 10px;
+}
+
+.toraemon-card-panel.has-coins {
+  border-color: rgba(246, 212, 122, 0.78);
+  box-shadow: 0 0 22px rgba(242, 200, 100, 0.16);
+}
+
+.tcp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tcp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe298;
+  letter-spacing: 0.04em;
+}
+
+.tcp-cap {
+  font: 700 11.5px/1 Georgia, serif;
+  color: #d6cba8;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tcp-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #d6dbc9;
+}
+
+.tcp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tcp-claim-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  border-radius: 8px;
+}
+
+.tcp-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #c5cebc;
+}
+
+.tcp-countdown time {
+  color: #ffe199;
+  font-family: Georgia, serif;
+}
+
+/* ---------- Wallet Dialog Toraemon Section ---------- */
+.wallet-toraemon-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 184, 114, 0.34);
+  background: rgba(12, 23, 20, 0.85);
+  display: grid;
+  gap: 12px;
+}
+
+.wtb-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wtb-head img {
+  border-radius: 6px;
+  border: 1px solid rgba(232, 198, 118, 0.56);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.wtb-head strong {
+  display: block;
+  font-size: 14.5px;
+  color: #ffe9b4;
+  margin-bottom: 4px;
+}
+
+.wtb-head p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #c6cfbe;
+}
+
+.wtb-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wtb-status small {
+  font-size: 12px;
+  color: #d7cca8;
+}
+
+.wtb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wtb-actions > button {
+  flex: 1 1 140px;
+  justify-content: center;
+}
+
+/* ---------- BOOK Pocket Indicator Badge for 022 ---------- */
+.pb-pocket-ready {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-style: normal;
+  font-weight: 800;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: #1a1204;
+  background: linear-gradient(135deg, #ffe28b, #d89d34);
+  box-shadow: 0 0 10px rgba(248, 212, 116, 0.55);
+}
+
+/* ---------- Starter A-22 Onboarding Spotlight inside Opening Stage ---------- */
+.opening-overlay .starter-announcement {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  gap: 4px;
+  border-color: #b6a66f;
+  border-radius: 4px 12px;
+  background: linear-gradient(140deg, #193d3b, #151f30);
+  box-shadow: inset 0 0 0 3px #bba75c20, 0 8px 26px #03081099;
+}
+.starter-announcement b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #ffdc7b;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-welcome {
+  margin: 0.5rem 0;
+  color: #ecd69c;
+  font-size: 0.85rem;
+}
+
+.starter-wealth-card {
+  width: min(720px, 94vw);
+  margin: 0 auto;
+  padding: 14px 20px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(246, 210, 120, 0.68);
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(248, 206, 102, 0.16), transparent 56%),
+    rgba(12, 22, 19, 0.92);
+  backdrop-filter: blur(14px);
+  box-shadow:
+    0 18px 46px rgba(0, 0, 0, 0.62),
+    0 0 30px rgba(244, 202, 104, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  animation: giToastPop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.swc-copy {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+
+.swc-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffe39b;
+  letter-spacing: 0.06em;
+}
+
+.swc-eyebrow.is-alt {
+  color: #ffd8f4;
+}
+
+.swc-copy h3 {
+  margin: 0;
+  font: 700 17px/1.25 var(--serif);
+  color: #fff6dc;
+}
+
+.swc-copy p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #d6decb;
+}
+
+.swc-copy b {
+  color: #ffe090;
+}
+
+.swc-cta {
+  flex-shrink: 0;
+  padding: 12px 22px;
+  font-size: 14.5px;
+  font-weight: 700;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .toraemon-dock {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 14px;
+    gap: 12px;
+  }
+  .td-actions {
+    justify-content: flex-end;
+  }
+  .td-claim-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .starter-wealth-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .swc-copy h3 {
+    font-size: 15px;
+  }
+  .swc-copy p {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .swc-cta {
+    width: 100%;
+    padding: 10px 16px;
+    font-size: 13.5px;
+    justify-content: center;
+  }
+}

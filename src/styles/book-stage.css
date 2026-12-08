@@ -1956,3 +1956,830 @@
   color: #04170d;
   font-size: 11.5px;
 }
+
+/* ==========================================================================
+   ALBUM SKIN — Book! is the same physical book as 集卡册:
+   navy/maroon case, island-map spread, mint vinyl sleeves, maroon spine with
+   brass ring bridges and a crimson silk ribbon. Text is navy ink, headings
+   maroon; dense UI (ledger, inspector) sits on navy enamel plaques.
+   ========================================================================== */
+
+.bks-stage {
+  --gut: 30px;
+  --page-w: calc((var(--bk-w) - var(--gut)) / 2);
+  --navy: #172642;
+  --navy-2: #1f3c5a;
+  --maroon: #69263e;
+  --mint: rgba(243, 255, 232, 0.8);
+  --sleeve-line: rgba(31, 52, 83, 0.32);
+  --plaque: linear-gradient(180deg, #1d2d4a 0%, #142036 100%);
+}
+
+/* Case: the album's navy-violet cover board */
+.bks-stage .bks-spread::before {
+  inset: -14px -16px -16px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 215, 137, 0.56);
+  background:
+    linear-gradient(90deg, rgba(41, 16, 56, 0.8), rgba(91, 32, 46, 0.62) 48%, rgba(38, 18, 53, 0.82)),
+    #1a143d;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 241, 190, 0.16),
+    0 40px 80px rgba(0, 0, 0, 0.7),
+    0 0 40px rgba(244, 168, 84, 0.08);
+}
+
+/* Island-map pages (the two halves of book-spread.webp) */
+.bks-stage .bks-page {
+  color: var(--navy);
+  background-color: #d6f1d3;
+  background-image: url("/art/book/book-spread.webp");
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  padding: clamp(18px, 3.4%, 30px) clamp(20px, 4.4%, 40px) clamp(16px, 3.2%, 28px);
+}
+
+.bks-stage .bks-page.is-left {
+  background-position: left center;
+  padding-right: clamp(14px, 2.6%, 22px);
+  box-shadow: inset -18px 0 28px rgba(28, 32, 75, 0.2), inset 0 0 0 1px rgba(255, 236, 185, 0.5);
+}
+
+.bks-stage .bks-page.is-right {
+  background-position: right center;
+  padding-left: clamp(14px, 2.6%, 22px);
+  box-shadow: inset 18px 0 28px rgba(28, 32, 75, 0.2), inset 0 0 0 1px rgba(255, 236, 185, 0.5);
+}
+
+.bks-stage .bks-page.is-right.is-drop-remove {
+  box-shadow: inset 0 0 0 3px rgba(197, 59, 82, 0.75), inset 0 0 80px rgba(197, 59, 82, 0.22);
+}
+
+/* Maroon spine, brass ring bridges, crimson silk ribbon */
+.bks-stage .bks-gutter {
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  background: linear-gradient(90deg, #44213c, #9a4b45 48%, #40213d 100%);
+  border-left: 1px solid rgba(255, 226, 166, 0.5);
+  border-right: 1px solid rgba(255, 226, 166, 0.5);
+  box-shadow: -10px 0 18px rgba(29, 10, 45, 0.35), 10px 0 18px rgba(29, 10, 45, 0.35);
+}
+
+.bks-rings {
+  position: absolute;
+  top: 12%;
+  bottom: 12%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transform: translateX(-50%);
+}
+
+.bks-rings i {
+  display: block;
+  width: calc(var(--gut) + 14px);
+  height: 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff6cc 0%, #e2af54 40%, #814623 78%, #f6d47c 100%);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.65);
+}
+
+.bks-silk {
+  position: absolute;
+  left: 50%;
+  bottom: -26px;
+  width: 15px;
+  height: 46px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #c53b52, #711d38);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+  transform-origin: 50% 0;
+  animation: bksSilk 5s ease-in-out infinite;
+}
+
+.phase-summon .bks-gutter,
+.phase-materialize .bks-gutter {
+  opacity: 0;
+}
+
+/* Running head (same as the album's) */
+.bks-runhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 6px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed rgba(42, 50, 96, 0.38);
+  font: 600 10.5px/1 Georgia, serif;
+  letter-spacing: 1.8px;
+  color: rgba(28, 45, 78, 0.86);
+  text-shadow: 0 1px rgba(255, 255, 255, 0.35);
+}
+
+.bks-runhead b { color: var(--maroon); }
+
+/* Page head */
+.bks-stage .bks-page-head {
+  border-bottom: 0;
+  margin-bottom: 4px;
+  padding: 6px 10px 8px;
+  border-radius: 10px;
+  background: rgba(243, 255, 232, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(31, 52, 83, 0.12);
+}
+
+.bks-stage .bks-title small {
+  color: rgba(31, 60, 90, 0.7);
+  letter-spacing: 0.3em;
+}
+
+.bks-stage .bks-title small b { color: var(--maroon); }
+
+.bks-stage .bks-title h2 {
+  color: var(--maroon);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+  font-weight: 800;
+}
+
+.bks-stage .bks-meter-label { color: rgba(23, 38, 66, 0.65); }
+
+.bks-stage .bks-bead {
+  border: 1.5px solid rgba(23, 38, 66, 0.55);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.bks-stage .bks-bead.is-used {
+  border-color: #814623;
+  background: linear-gradient(180deg, #fff1b8, #e2af54 55%, #a8692a);
+  box-shadow: 0 0 8px rgba(226, 175, 84, 0.6);
+}
+
+.bks-stage .bks-bead.is-bonus { border-color: #1d8f7d; }
+.bks-stage .bks-bead.is-bonus.is-used { background: linear-gradient(180deg, #c8fff0, #4fe0d2 55%, #1d8f7d); box-shadow: 0 0 10px rgba(79, 224, 210, 0.6); }
+
+.bks-stage .bks-bead.is-locked {
+  border: 1.5px dashed rgba(105, 38, 62, 0.6);
+  color: var(--maroon);
+  background: rgba(255, 255, 255, 0.4);
+}
+
+.bks-stage .bks-meter-count { color: var(--navy); }
+.bks-stage .bks-meter-count small { color: rgba(23, 38, 66, 0.5); }
+
+.bks-stage .bks-order-hint {
+  margin: 4px 4px 2px;
+  color: rgba(23, 38, 66, 0.6);
+}
+
+.bks-stage .bks-order-hint i { background: linear-gradient(90deg, rgba(105, 38, 62, 0.6), rgba(105, 38, 62, 0.1)); }
+.bks-stage .bks-order-hint i::after { border-left-color: rgba(105, 38, 62, 0.55); }
+
+/* ---------- Pockets as mint vinyl sleeves ---------- */
+
+.bks-stage .bks-pockets {
+  --cell-w: min(calc((var(--page-w) * 0.86 - 4 * 12px) / 5), calc((var(--bk-h) - 372px) / 2 / 1.6));
+  gap: 14px 12px;
+  padding: 8px 0 2px;
+}
+
+.bks-stage .bks-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bks-stage .bks-pocket {
+  aspect-ratio: auto;
+  padding: 5px;
+  border-radius: 8px;
+  border: 1px solid var(--sleeve-line);
+  background: var(--mint);
+  box-shadow: inset 0 2px 8px rgba(53, 76, 76, 0.18), 0 4px 8px rgba(30, 38, 76, 0.12);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.bks-stage .bks-pocket::before { display: none; }
+
+.bks-stage .bks-pocket.is-filled:hover {
+  border-color: rgba(157, 48, 60, 0.7);
+  box-shadow: inset 0 2px 8px rgba(53, 76, 76, 0.14), 0 7px 13px rgba(30, 38, 76, 0.2);
+}
+
+.bks-stage .bks-pocket.is-selected {
+  border-color: var(--maroon);
+  box-shadow: 0 0 0 2px rgba(105, 38, 62, 0.45), 0 7px 14px rgba(30, 38, 76, 0.25);
+}
+
+.bks-stage .bks-pocket.is-filled:focus-visible { outline: 2px solid var(--maroon); outline-offset: 3px; }
+
+.bks-stage .bks-pocket.is-empty,
+.bks-stage .bks-pocket.is-locked,
+.bks-stage .bks-pocket.is-sealed {
+  height: auto;
+  aspect-ratio: auto;
+  display: block;
+}
+
+.bks-empty-plate {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  border-radius: 5px;
+  border: 1.5px dashed rgba(31, 52, 83, 0.35);
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.55), rgba(214, 241, 211, 0.3) 70%);
+  color: rgba(31, 52, 83, 0.55);
+  transition: border-color 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+
+.bks-empty-plate .gi-glyph { opacity: 0.5; }
+.bks-empty-plate b { font: 700 11.5px/1 var(--serif); letter-spacing: 0.14em; color: rgba(23, 38, 66, 0.7); }
+.bks-empty-plate small { font-size: 10px; letter-spacing: 0.08em; }
+
+.bks-stage .bks-pocket.is-empty {
+  border-style: solid;
+  color: inherit;
+  font: inherit;
+}
+
+.bks-stage .bks-pocket.is-empty.is-hover,
+.bks-stage.is-dragging .bks-pockets.is-target .bks-pocket.is-empty {
+  border-color: var(--maroon);
+  background: rgba(255, 250, 220, 0.9);
+}
+
+.bks-stage .bks-pocket.is-empty.is-hover .bks-empty-plate,
+.bks-stage.is-dragging .bks-pockets.is-target .bks-empty-plate {
+  border-color: var(--maroon);
+  color: var(--maroon);
+  background: radial-gradient(ellipse at center, rgba(255, 236, 170, 0.8), rgba(255, 214, 120, 0.25) 75%);
+}
+
+/* Locked page: the album's dark "未收录" card, with a brass clasp */
+.bks-stage .bks-pocket.is-locked {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--sleeve-line);
+  background: var(--mint);
+  color: rgba(246, 220, 156, 0.85);
+}
+
+.bks-stage .bks-pocket.is-locked::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: 0;
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.025) 0 6px, transparent 6px 12px),
+    linear-gradient(180deg, #1d2a26, #111a17);
+  box-shadow: inset 0 0 0 1px rgba(215, 180, 106, 0.25), inset 0 0 0 7px #16201c, inset 0 0 0 8px rgba(215, 180, 106, 0.12);
+}
+
+.bks-stage .bks-pocket.is-locked > * { position: relative; z-index: 1; }
+.bks-stage .bks-pocket.is-locked { aspect-ratio: 2048 / 2947; width: 100%; }
+
+.bks-stage .bks-lock-ic {
+  width: 38px;
+  height: 38px;
+  background: radial-gradient(circle at 35% 30%, #fff1b8, #e2af54 45%, #814623 100%);
+  border: 1px solid #f6d47c;
+  color: #3a2008;
+  box-shadow: 0 3px 0 #4a2a10, 0 4px 10px rgba(0, 0, 0, 0.5);
+}
+
+.bks-stage .bks-pocket.is-locked b { color: #f6dc9c; }
+.bks-stage .bks-pocket.is-locked small { color: rgba(243, 237, 224, 0.55); }
+.bks-stage .bks-lock-bar i { background: linear-gradient(90deg, #a8692a, #f6d47c); }
+
+.bks-stage .bks-pocket.is-sealed {
+  aspect-ratio: 2048 / 2947;
+  width: 100%;
+  border: 1px dashed rgba(31, 52, 83, 0.22);
+  background: rgba(243, 255, 232, 0.32);
+  opacity: 1;
+}
+
+/* № plaque under every sleeve (album .pocket-num) */
+.bks-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 14px;
+  padding: 0 3px;
+}
+
+.bks-foot b {
+  font: 700 11px/1 Georgia, serif;
+  color: var(--navy-2);
+  white-space: nowrap;
+}
+
+.bks-foot em {
+  font-style: normal;
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(38, 54, 87, 0.1);
+  color: rgba(32, 55, 82, 0.7);
+}
+
+.bks-cell.is-sealed .bks-foot b { opacity: 0.35; }
+
+/* Card inside the sleeve */
+.bks-stage .bks-card { gap: 0; }
+
+.bks-sleeve {
+  position: relative;
+  width: 100%;
+  border-radius: 4.5% / 3.1%;
+  box-shadow: 0 3px 8px rgba(20, 28, 60, 0.28);
+  transition: box-shadow 0.2s ease;
+}
+
+.bks-sleeve .gi-card-root { pointer-events: none; }
+
+.bks-vinyl {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(132deg, rgba(255, 255, 255, 0.16) 0%, transparent 34%, transparent 78%, rgba(255, 255, 255, 0.1) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.bks-stage .bks-card.is-active .bks-sleeve {
+  box-shadow: 0 0 0 2px var(--rim), 0 0 26px var(--rim-glow), 0 12px 22px rgba(20, 28, 60, 0.45);
+}
+
+.bks-stage .bks-card.is-negative .bks-card-art img { filter: none; }
+.bks-stage .bks-card.is-overflow .bks-sleeve .gi-card-root { filter: grayscale(0.9) brightness(0.5); }
+.bks-stage .bks-card.is-overflow .bks-sleeve { box-shadow: 0 0 0 2px #c53b52, 0 4px 10px rgba(0, 0, 0, 0.3); }
+
+.bks-stage .bks-stamp { z-index: 12; }
+.bks-stage .bks-stamp.is-heavy { background: var(--maroon); color: #ffe7c2; border-color: #f6d47c; }
+.bks-stage .bks-growth { z-index: 12; top: auto; bottom: 4px; right: 4px; background: #11402f; border: 1px solid #6ed9a6; }
+
+/* ---------- Edition finishes (one per universal affix) ---------- */
+
+.bks-ed {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  border-radius: 4.5% / 3.1%;
+}
+
+.bks-ed::before,
+.bks-ed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* 烫金 — gold foil rim + slow sweeping sheen */
+[data-ed~="gild"] > .bks-ed::before {
+  box-shadow: inset 0 0 0 2px #ffd76a, inset 0 0 0 3.5px rgba(120, 70, 10, 0.55), 0 0 12px rgba(255, 196, 72, 0.55);
+}
+
+[data-ed~="gild"] > .bks-ed {
+  background: linear-gradient(115deg, transparent 44%, rgba(255, 236, 160, 0.7) 44% 49%, rgba(255, 255, 255, 0.85) 49% 51%, transparent 51%) 0 0 / 320% 100%;
+  mix-blend-mode: screen;
+  animation: edSweep 3.8s ease-in-out infinite;
+}
+
+/* 镭射 — holographic stripes that drift */
+[data-ed~="laser"] > .bks-ed::after {
+  background: repeating-linear-gradient(118deg, rgba(255, 64, 160, 0.38) 0 5px, rgba(64, 230, 255, 0.38) 5px 10px, rgba(255, 240, 80, 0.38) 10px 15px, transparent 15px 22px) 0 0 / 200% 200%;
+  mix-blend-mode: color-dodge;
+  opacity: 0.6;
+  animation: edDrift 6s linear infinite;
+}
+
+/* 七彩 — polychrome: the whole card slowly cycles hue (Balatro) */
+[data-ed~="prism"] > .gi-card-root { animation: edPoly 6s linear infinite; }
+
+[data-ed~="prism"] > .bks-ed::before {
+  background: conic-gradient(from 0deg, rgba(255, 80, 80, 0.22), rgba(255, 220, 80, 0.22), rgba(80, 255, 160, 0.22), rgba(80, 160, 255, 0.22), rgba(220, 80, 255, 0.22), rgba(255, 80, 80, 0.22));
+  mix-blend-mode: overlay;
+}
+
+/* 玻璃 — cold glaze with hairline cracks */
+[data-ed~="glass"] > .bks-ed::after {
+  background:
+    linear-gradient(125deg, transparent 30%, rgba(210, 240, 255, 0.35) 42%, transparent 52%),
+    linear-gradient(62deg, transparent 49.3%, rgba(230, 248, 255, 0.85) 50%, transparent 50.7%) 72% 18% / 46% 40% no-repeat,
+    linear-gradient(-38deg, transparent 49.3%, rgba(230, 248, 255, 0.75) 50%, transparent 50.7%) 30% 70% / 40% 34% no-repeat,
+    linear-gradient(14deg, transparent 49.3%, rgba(230, 248, 255, 0.6) 50%, transparent 50.7%) 80% 64% / 30% 22% no-repeat,
+    rgba(160, 220, 255, 0.12);
+}
+
+[data-ed~="glass"] > .bks-ed::before { box-shadow: inset 0 0 0 1.5px rgba(220, 245, 255, 0.9), inset 0 0 14px rgba(160, 220, 255, 0.45); }
+
+/* 回响 — layered echo frames behind the card */
+[data-ed~="echo"] {
+  box-shadow: 4px -4px 0 -1px rgba(255, 160, 74, 0.55), 8px -8px 0 -2px rgba(255, 160, 74, 0.28), 0 3px 8px rgba(20, 28, 60, 0.28);
+}
+
+/* 成长 — green life rising from the bottom edge */
+[data-ed~="growth"] > .bks-ed::after {
+  background: linear-gradient(0deg, rgba(110, 217, 166, 0.5), transparent 26%);
+  mix-blend-mode: screen;
+  animation: edBreath 3s ease-in-out infinite;
+}
+
+/* 吉兆 — twinkling stars */
+[data-ed~="omen"] > .bks-ed::after {
+  background:
+    radial-gradient(circle at 22% 18%, #fff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 76% 34%, #fff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 38% 72%, #fff 0 1.3px, transparent 2.2px),
+    radial-gradient(circle at 82% 84%, #fff 0 1px, transparent 1.8px);
+  animation: edTwinkle 2.2s ease-in-out infinite;
+}
+
+/* 异彩 — iridescent rim */
+[data-ed~="iris"] > .bks-ed::before { box-shadow: inset 0 0 0 2px rgba(255, 134, 214, 0.85), inset 0 0 14px rgba(79, 224, 210, 0.55); }
+
+/* 存息 / 邀约 / 议价 — warm gold edge glow */
+[data-ed~="interest"] > .bks-ed::before,
+[data-ed~="invite"] > .bks-ed::before,
+[data-ed~="bargain"] > .bks-ed::before { box-shadow: inset 0 0 12px rgba(255, 203, 69, 0.45); }
+
+/* 负片 — printed in negative */
+[data-ed~="negative"] > .gi-card-root { filter: invert(1) hue-rotate(180deg) contrast(1.05); }
+[data-ed~="negative"] { box-shadow: 0 0 0 1.5px #f4efe2, 0 0 0 3px #111, 0 3px 8px rgba(20, 28, 60, 0.3); }
+
+/* glyph badges: which universal affixes this card wears */
+.bks-ed-badges {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bks-ed-badges i {
+  --c: #e2d7bc;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #16132e;
+  color: var(--c);
+  box-shadow: 0 0 0 1.5px var(--c), 1.5px 1.5px 0 2px #16132e;
+  --glyph-ink: #16132e;
+}
+
+.bks-ed-badges i.rank-B { --c: #58c2ff; }
+.bks-ed-badges i.rank-A { --c: #c973ff; }
+.bks-ed-badges i.rank-S { --c: #ff9124; }
+.bks-ed-badges i.rank-SS { --c: #ffd83d; }
+.bks-ed-badges i.is-negative { --c: #f4efe2; }
+
+@keyframes edSweep { 0%, 15% { background-position: 120% 0; } 70%, 100% { background-position: -220% 0; } }
+@keyframes edDrift { to { background-position: 200% 200%; } }
+@keyframes edPoly { from { filter: hue-rotate(0deg) saturate(1.3); } to { filter: hue-rotate(360deg) saturate(1.3); } }
+@keyframes edBreath { 50% { opacity: 0.45; } }
+@keyframes edTwinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@keyframes bksSilk { 0%, 100% { transform: translateX(-50%) rotate(-2deg); } 50% { transform: translateX(-50%) rotate(2.5deg); } }
+
+/* ---------- Ledger & controls: navy enamel plaques on the page ---------- */
+
+.bks-stage .bks-score { padding-top: 8px; }
+
+.bks-stage .bk-ledger {
+  background: var(--plaque);
+  border: 1.5px solid rgba(246, 212, 124, 0.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 4px 0 #0b1322, 0 8px 18px rgba(20, 28, 60, 0.3);
+  border-radius: 10px;
+}
+
+.bks-stage .bks-rehearse {
+  width: 70px;
+  border-radius: 10px;
+  border: 1.5px solid #f6d47c;
+  background: linear-gradient(180deg, #8a3550, var(--maroon) 60%, #4a1a2c);
+  color: #ffe7c2;
+  box-shadow: 0 4px 0 #34101e, inset 0 1px 0 rgba(255, 220, 220, 0.3);
+}
+
+.bks-stage .bks-rehearse:active:not(:disabled) { box-shadow: 0 1px 0 #34101e; }
+
+.bks-stage .bks-chips { margin-top: 8px; }
+
+.bks-stage .bks-chip {
+  height: 24px;
+  border-radius: 12px;
+  background: rgba(23, 38, 66, 0.86);
+  border: 1px solid rgba(246, 212, 124, 0.35);
+  color: #f3ead2;
+}
+
+.bks-chip.is-res,
+.bks-chip.is-syn {
+  cursor: pointer;
+  font: 700 11.5px/1 var(--serif);
+  letter-spacing: 0.06em;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.bks-chip.is-res:hover,
+.bks-chip.is-syn:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3); }
+
+.bks-stage .bks-chip.is-res,
+.book-rail .bks-chip.is-res {
+  color: #04241a;
+  background: linear-gradient(180deg, #a6f5cf, #5fd59c);
+  border: 1px solid #1d7a53;
+  box-shadow: 0 2px 0 #1d7a53;
+}
+
+.bks-chip.is-res.is-strong {
+  color: #2b1d00;
+  background: linear-gradient(180deg, #fff1a0, #ffc93d);
+  border-color: #a8692a;
+  box-shadow: 0 2px 0 #a8692a, 0 0 12px rgba(255, 201, 61, 0.55);
+}
+
+.bks-chip.is-res.is-new { animation: bksResNew 0.8s ease-in-out infinite alternate; }
+
+.bks-chip-glyphs { display: inline-flex; gap: 1px; }
+
+.bks-stage .bks-chip.is-syn,
+.book-rail .bks-chip.is-syn {
+  color: #ffe7c2;
+  background: linear-gradient(180deg, #8a3550, var(--maroon, #69263e));
+  border: 1px solid #f6d47c;
+  box-shadow: 0 2px 0 #34101e;
+}
+
+.bks-stage .bks-chip.is-banner { background: #f6d47c; color: #2a1a08; }
+.bks-stage .bks-chip.is-hint { background: rgba(243, 255, 232, 0.7); color: var(--maroon); border: 1px dashed rgba(105, 38, 62, 0.5); }
+
+@keyframes bksResNew { from { box-shadow: 0 2px 0 #1d7a53, 0 0 0 rgba(95, 213, 156, 0); } to { box-shadow: 0 2px 0 #1d7a53, 0 0 16px rgba(95, 213, 156, 0.9); transform: translateY(-2px); } }
+
+/* ---------- Right page: case of cards ---------- */
+
+.bks-stage .bks-search {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(31, 52, 83, 0.35);
+  color: rgba(31, 52, 83, 0.6);
+}
+
+.bks-stage .bks-search input { color: var(--navy); }
+.bks-stage .bks-search input::placeholder { color: rgba(31, 52, 83, 0.45); }
+
+.bks-stage .bks-filters { gap: 5px; margin: 6px 0 8px; padding: 2px; }
+
+.bks-stage .bks-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(31, 52, 83, 0.28);
+  background: rgba(243, 255, 232, 0.8);
+  color: var(--navy);
+}
+
+.bks-stage .bks-filters button[aria-selected="true"] {
+  color: #ffe7c2;
+  background: linear-gradient(180deg, #8a3550, var(--maroon));
+  border-color: #4a1a2c;
+  box-shadow: 0 2px 0 #34101e;
+}
+
+.bks-stage .bks-binder {
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px 8px;
+  padding: 8px;
+  margin: 0;
+  border-radius: 12px;
+  background: rgba(243, 255, 232, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(31, 52, 83, 0.14), inset 0 2px 10px rgba(53, 76, 76, 0.12);
+  scrollbar-color: rgba(105, 38, 62, 0.45) transparent;
+}
+
+.bks-stage .bks-binder-empty { color: rgba(23, 38, 66, 0.6); }
+
+.bks-stage .bks-bcard {
+  gap: 3px;
+  padding: 4px;
+  border-radius: 7px;
+  border: 1px solid var(--sleeve-line);
+  background: var(--mint);
+  box-shadow: inset 0 2px 6px rgba(53, 76, 76, 0.16), 0 3px 6px rgba(30, 38, 76, 0.1);
+}
+
+.bks-stage .bks-bcard:hover { transform: translateY(-3px) rotate(-1deg); border-color: rgba(157, 48, 60, 0.7); }
+
+.bks-stage .bks-bcard-art {
+  aspect-ratio: auto;
+  overflow: visible;
+  background: transparent;
+  box-shadow: 0 2px 6px rgba(20, 28, 60, 0.25);
+  border-radius: 4.5% / 3.1%;
+}
+
+.bks-stage .bks-bcard-art .gi-card-root { pointer-events: none; }
+.bks-stage .bks-bcard.is-selected { border-color: var(--maroon); box-shadow: 0 0 0 2px rgba(105, 38, 62, 0.5); }
+.bks-stage .bks-bcard.is-selected .bks-bcard-art { box-shadow: 0 2px 6px rgba(20, 28, 60, 0.25); }
+.bks-stage .bks-bcard.is-in-deck .bks-bcard-art .gi-card-root { filter: brightness(0.62) saturate(0.7); }
+.bks-stage .bks-bcard.is-in-deck .bks-bcard-art[data-ed~="negative"] .gi-card-root { filter: invert(1) hue-rotate(180deg) brightness(0.62); }
+.bks-stage .bks-bcard.is-negative .bks-bcard-art img { filter: none; }
+.bks-stage .bks-ribbon { z-index: 12; background: linear-gradient(180deg, #c53b52, #711d38); }
+.bks-stage .bks-copies { z-index: 12; }
+
+.bks-bfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  width: 100%;
+  padding: 0 2px;
+}
+
+.bks-bfoot b { font: 700 10px/1 Georgia, serif; color: var(--navy-2); white-space: nowrap; }
+.bks-bfoot .affix-gems .ag { box-shadow: 0 0 0 1px rgba(20, 14, 6, 0.55); }
+.bks-stage .bks-foot .affix-gems .ag { box-shadow: 0 0 0 1px rgba(20, 14, 6, 0.55); }
+
+/* Inspector: navy enamel index card */
+.bks-stage .bks-inspector {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--plaque);
+  border: 1.5px solid rgba(246, 212, 124, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 0 #0b1322, 0 10px 20px rgba(20, 28, 60, 0.3);
+  color: #f3ede0;
+}
+
+.bks-stage .bks-insp-lines { gap: 6px; }
+.bks-stage .bks-insp-empty { color: rgba(243, 237, 224, 0.55); }
+
+/* Drag ghost holds a real card face */
+.bks-stage ~ .bks-ghost,
+.bks-ghost {
+  overflow: visible;
+  aspect-ratio: auto;
+  border-radius: 4.5% / 3.1%;
+  box-shadow: 0 24px 40px rgba(0, 0, 0, 0.55);
+}
+
+.bks-ghost .gi-card-root { pointer-events: none; }
+
+.bks-stage .bks-toast.is-res {
+  border-color: #5fd59c;
+  background: linear-gradient(180deg, #11402f, #0a2a1f);
+  color: #b9f5d6;
+  box-shadow: 0 0 30px rgba(95, 213, 156, 0.35), 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+/* HUD close uses the custom glyph */
+.bks-stage .bks-close { border-radius: 999px; padding: 0 16px 0 12px; }
+
+/* Mobile spread art + single page */
+@media (max-width: 760px) {
+  .bks-stage { --gut: 0px; --page-w: var(--bk-w); }
+  .bks-stage .bks-page { background-image: url("/art/book/book-spread-mobile.webp"); padding: 14px 14px 12px !important; }
+  .bks-stage .bks-page.is-left { background-position: left center; }
+  .bks-stage .bks-page.is-right { background-position: right center; }
+  .bks-stage .bks-pockets {
+    --cell-w: min(calc((100vw - 20px - 28px - 4 * 7px) / 5), calc((100dvh - 500px) / 2 / 1.6));
+    gap: 10px 7px;
+  }
+  .bks-stage .bks-pocket { padding: 3px; border-radius: 6px; }
+  .bks-stage .bks-foot b { font-size: 9.5px; }
+  .bks-stage .bks-foot .affix-gems { display: none; }
+  .bks-ed-badges i { width: 14px; height: 14px; }
+  .bks-ed-badges i svg { width: 9px; height: 9px; }
+  .bks-empty-plate small { display: none; }
+  .bks-stage .bks-binder { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .bks-stage .bks-gutter { display: none; }
+  .bks-stage .bks-foot em { display: none; }
+  .bks-stage .bks-pocket.is-locked { gap: 2px; }
+  .bks-stage .bks-pocket.is-locked b { font-size: 10.5px; }
+  .bks-stage .bks-pocket.is-locked small { font-size: 9px; }
+  .bks-stage .bks-lock-ic { width: 26px; height: 26px; }
+  .bks-stage .bks-lock-ic svg { width: 14px; height: 14px; }
+  .bks-stage .bks-page-head { padding: 5px 8px 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bks-ed, .bks-ed::before, .bks-ed::after, [data-ed~="prism"] > .gi-card-root, .bks-silk, .bks-chip.is-res.is-new { animation: none !important; }
+}
+
+/* Rail slots wear the same edition finishes */
+.br-slot[data-ed~="prism"] > img { animation: edPoly 6s linear infinite; }
+.br-slot[data-ed~="negative"] > img { filter: invert(1) hue-rotate(180deg); }
+
+/* =====================================================================
+   GENERATED ART PASS — desk, summon sigil, page clasp, battle watermark
+   (public/art/book/*.webp, see docs/art-prompts.md §4)
+   ===================================================================== */
+
+/* Night desk under the book; dimmed so the album stays the focal point */
+.bks-stage .bks-backdrop {
+  background:
+    radial-gradient(ellipse 58% 52% at 50% 50%, rgba(4, 10, 7, 0.18), rgba(4, 10, 7, 0.62) 100%),
+    url("/art/book/book-stage-desk.webp") center / cover no-repeat,
+    #0b1510;
+}
+
+/* Summon sigil: spins in big and bright, then bursts outward as the book lands */
+.bks-stage .bks-ring {
+  filter: drop-shadow(0 0 22px rgba(255, 214, 110, 0.55));
+}
+.bks-stage .bks-ring img {
+  display: block;
+  width: min(420px, 72vw);
+  height: auto;
+  aspect-ratio: 1;
+  user-select: none;
+}
+.bks-stage.phase-summon .bks-ring {
+  animation: bksSigilIn 0.72s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+}
+.bks-stage.phase-summon .bks-ring img {
+  animation: bksSigilSpin 2.4s linear infinite;
+}
+.bks-stage.phase-materialize .bks-ring {
+  animation: bksSigilOut 0.62s ease-in both;
+}
+@keyframes bksSigilIn {
+  0% { opacity: 0; transform: scale(0.25) rotate(-120deg); }
+  100% { opacity: 0.95; transform: scale(1) rotate(0deg); }
+}
+@keyframes bksSigilOut {
+  0% { opacity: 0.95; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.9) rotate(30deg); }
+}
+@keyframes bksSigilSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* Locked pocket: the brass clasp object instead of a disc + glyph */
+.bks-stage .bks-lock-ic,
+.bks-stage .bks-pocket.is-locked .bks-lock-ic {
+  display: block;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 0 rgba(22, 19, 46, 0.55));
+  transition: transform 0.18s ease;
+}
+.bks-stage .bks-pocket.is-locked:hover .bks-lock-ic {
+  transform: rotate(-6deg) translateY(-1px);
+}
+
+/* Battle-page crest printed faintly behind the pocket grid */
+.bks-stage .bks-pockets {
+  position: relative;
+  isolation: isolate;
+}
+.bks-stage .bks-pockets::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 50%;
+  width: min(100%, 78%);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: url("/art/book/battle-watermark.webp") center / contain no-repeat;
+  opacity: 0.13;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .bks-stage .bks-lock-ic,
+  .bks-stage .bks-pocket.is-locked .bks-lock-ic { width: 30px; height: 30px; }
+  .bks-stage .bks-ring img { width: min(300px, 72vw); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bks-stage .bks-ring, .bks-stage .bks-ring img { animation: none !important; }
+}

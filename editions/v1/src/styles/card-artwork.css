@@ -1,0 +1,60 @@
+/* Each master follows the three-cell header, central illustration and effect
+   panel on the original printed card. Text and foil stay independently live. */
+.gi-card-root.type-slot { --art-inset: 5.65%; --art-width: 88.7%; }
+.gi-card-root.type-spell { --art-inset: 4.36%; --art-width: 91.38%; }
+.gi-card-root.type-item { --art-inset: 5.50%; --art-width: 89.0%; }
+.gi-card-root.type-gm { --art-inset: 4.49%; --art-width: 91.03%; }
+.gi-card-root.variant-normal .gi-normal-shell.island-print {
+  background: #252332;
+  border: 0; padding: 0; display: block;
+}
+.gi-normal-print {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;
+}
+.island-print .gi-cartouche {
+  position: absolute; inset: 3.35% 3.6% auto; height: 8.15%; padding: 0;
+  display: grid; grid-template-columns: 28% 44% 28%; gap: 0;
+  background: none; border: 0; box-shadow: none;
+}
+.island-print .gi-cartouche > span {
+  background: transparent; color: #272333; border: 0; box-shadow: none;
+  min-width: 0; padding: 0 1cqi; align-self: stretch; justify-content: center;
+  display: flex; align-items: center; text-align: center; white-space: normal;
+}
+.island-print .gi-c-name { font-size: var(--card-name-size); line-height: 1.06; overflow-wrap: anywhere; }
+.island-print .gi-c-num, .island-print .gi-c-rank { font-size: 5cqi; }
+.island-print .gi-art-frame {
+  position: absolute; top: 14.48%; left: var(--art-inset); width: var(--art-width);
+  aspect-ratio: 4/3; height: auto; border: 0; outline: 0; border-radius: 0; box-shadow: none;
+}
+.gi-card-root .island-print .gi-lower-mat {
+  position: absolute; inset: 66.2% 8.8% 7.4%; padding: 0;
+  background: none; border: 0; outline: 0; box-shadow: none;
+}
+.gi-card-root .island-print .gi-effect-box {
+  display: flex; flex-direction: column; justify-content: flex-start;
+  width: 100%; height: 100%; padding: 0; border: 0; background: none; box-shadow: none;
+}
+.gi-card-root .island-print .gi-effect-meta {
+  flex: none; min-height: 0; padding: 0 0 1.1cqi; margin: 0 0 1.5cqi;
+  border-bottom: 1px solid #654f6337; color: #584956;
+}
+.island-print .gi-effect-type { color: #3d3349; font-size: 2.6cqi; }
+.island-print .gi-effect-en { font-size: 2.55cqi; line-height: 1; color: #5c5261; }
+.gi-card-root .island-print .gi-effect-desc {
+  display: block; padding: 0; margin: 0; overflow-wrap: anywhere; -webkit-line-clamp: unset;
+  color: #231e2c; font-size: var(--effect-size); line-height: 1.3; text-align: start;
+}
+.gi-card-root[data-frame="illustrated"].variant-full .gi-full-border {
+  display: block; inset: 0; width: 100%; height: 100%; border: 0; background: transparent;
+  box-shadow: none; mask: none; opacity: 1;
+}
+.gi-card-root[data-frame="illustrated"].variant-full .gi-static-rim { display: none; }
+.gi-card-root[data-frame="illustrated"].variant-full .gi-layer-rim {
+  padding: 2.8px;
+  mix-blend-mode: screen;
+  opacity: calc(0.72 + var(--card-opacity) * 0.28);
+}
+.gi-card-root[data-frame="illustrated"] .gi-full-header { inset-inline-start: 18%; }
+.gi-card-back .island-back-print { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.gi-card-back .island-back-hint { position: absolute; z-index: 3; bottom: 4.5%; left: 50%; transform: translateX(-50%); padding: .3em .7em; border-radius: 99px; background: #1e203bdc; color: white; white-space: nowrap; }

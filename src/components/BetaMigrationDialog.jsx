@@ -55,7 +55,7 @@ export default function BetaMigrationDialog({ migration, onClaim, onClose }) {
           <li>
             <BookDeckGlyph size={16} />
             <span>
-              <b>全新「Book!」</b>：喊一声召唤你的书，把卡放进<b>自由口袋</b>才会生效（初始 3 页）。每开一包，口袋里的卡会从左到右结算，基数 × 倍率决定回本多少。
+              <b>全新「Book!」</b>：喊一声召唤你的书，把卡放上<b>出战页</b>才会生效（初始 3 页）。每开一包，出战页上的卡会从左到右结算，基数 × 倍率决定回本多少。
             </span>
           </li>
           <li>

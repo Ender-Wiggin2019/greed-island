@@ -1,0 +1,595 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createLocalGameApi } from "./local-game-api.js";
+import { createMemorySnapshotStore } from "./index.js";
+import { gameApi, quickValidate } from "./game-api.js";
+import { normalizeServerUrl, setGameMode, getStorageScope } from "./config.js";
+import { drawStarterPack, PACK_CONFIG, summarizePackOdds } from "../game-rules.js";
+
+test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket claim, collection, and idempotent openings", async () => {
+  let clock = 1_000_000;
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore(),
+    now: () => clock,
+    random: () => 0.5,
+    cards: [
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A", limit: 22 },
+      { id: "spell-1", number: "1001", name: "Spell", type: "spell", rank: "G" },
+      { id: "gm-1", number: "GM", name: "GM", type: "gm", rank: "GM" },
+    ],
+  });
+
+  assert.equal((await api("auth/me")).authenticated, false);
+  const guest = await api("auth/guest", { method: "POST" });
+  assert.equal(guest.user.kind, "guest");
+  assert.equal(guest.coins, 0);
+  assert.equal(guest.starterClaimed, false);
+  assert.equal(guest.coinRate.amount, 0);
+  clock += 24 * 60 * 60_000;
+  assert.equal((await api("auth/me")).coins, 0);
+
+  // Starter pack guarantees A-22 Toraemon and pays the one-time wallet gift
+  // (normal variant since random()=0.5 >= 0.04).
+  const starter = await api("starter/open", { method: "POST" });
+  assert.equal(starter.pack.id, "starter");
+  assert.equal(starter.cards.length, 1);
+  assert.equal(starter.cards[0].id, "022");
+  assert.equal(starter.cards[0].variant, "normal");
+  assert.equal(starter.coins, 100);
+  assert.equal(starter.welcomeReward, 100);
+  assert.equal(starter.pocket.unlocked, true);
+  assert.equal(starter.pocket.charges, 0);
+  assert.equal(starter.pocket.claimableCoins, 0);
+  assert.equal(starter.pocket.nextInMs, 5 * 60_000);
+
+  // Starter replay returns the recorded event amount without paying twice.
+  const starterReplay = await api("starter/open", { method: "POST" });
+  assert.equal(starterReplay.replayed, true);
+  assert.equal(starterReplay.welcomeReward, 100);
+  assert.equal(starterReplay.coins, 100);
+
+  // The pocket starts at the opening timestamp: immediate claim is empty,
+  // then one 5-minute cycle can be claimed (+10 => 110).
+  const immediate = await api("pocket/claim", { method: "POST" });
+  assert.equal(immediate.claimed, false);
+  assert.equal(immediate.earnedCoins, 0);
+  assert.equal(immediate.coins, 100);
+  clock += 5 * 60_000;
+  const firstPocket = await api("auth/me");
+  assert.equal(firstPocket.coins, 100);
+  assert.equal(firstPocket.pocket.charges, 1);
+  assert.equal(firstPocket.pocket.claimableCoins, 10);
+
+  // Claim the first pocket stash (+10 => 110), then buy spell pack (-20 => 90)
+  const welcome = await api("pocket/claim", { method: "POST" });
+  assert.equal(welcome.claimed, true);
+  assert.equal(welcome.earnedCoins, 10);
+  assert.equal(welcome.coins, 110);
+
+  const open = await api("packs/spell/open", {
+    method: "POST",
+    headers: { "Idempotency-Key": "local-open-1" },
+    body: { expectedUserId: guest.user.id },
+  });
+  assert.equal(open.cards.length, 3);
+  assert.equal(open.cards.every((card) => card.type !== "gm"), true);
+  assert.equal(open.coins, 90);
+
+  const replay = await api("packs/spell/open", {
+    method: "POST",
+    headers: { "Idempotency-Key": "local-open-1" },
+    body: { expectedUserId: guest.user.id },
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.openingId, open.openingId);
+  assert.equal(replay.coins, 90);
+
+  // Advance 25 minutes -> no silent uncapped accrual, pocket caps strictly at 3 charges (+30 coins)
+  clock += 25 * 60_000;
+  const beforeClaim = await api("auth/me");
+  assert.equal(beforeClaim.coins, 90);
+  assert.equal(beforeClaim.pocket.charges, 3);
+  assert.equal(beforeClaim.pocket.claimableCoins, 30);
+  assert.equal(beforeClaim.pocket.isFull, true);
+
+  const capClaim = await api("pocket/claim", { method: "POST" });
+  assert.equal(capClaim.claimed, true);
+  assert.equal(capClaim.claimedCharges, 3);
+  assert.equal(capClaim.earnedCoins, 30);
+  assert.equal(capClaim.coins, 120);
+  assert.equal(capClaim.pocket.charges, 0);
+
+  assert.equal((await api("history")).openings.length, 2);
+  assert.equal((await api("history")).openings.find((opening) => opening.pack.id === "starter").welcomeReward, 100);
+  assert.equal((await api("collection")).totalCopies, 4);
+
+  const registered = await api("auth/register", {
+    method: "POST",
+    body: { username: "Alice", password: "correct-horse" },
+  });
+  assert.equal(registered.user.kind, "account");
+  await api("auth/logout", { method: "POST" });
+  const freshGuest = await api("auth/guest", { method: "POST" });
+  assert.notEqual(freshGuest.user.id, registered.user.id);
+  const loggedIn = await api("auth/login", {
+    method: "POST",
+    body: { username: "alice", password: "correct-horse" },
+  });
+  assert.equal(loggedIn.user.id, registered.user.id);
+  assert.equal((await api("history")).openings.length, 2);
+});
+
+test("starter is an exact 022 event, paid 022 does not unlock the pocket, and missing 022 is unavailable", async () => {
+  assert.equal(drawStarterPack([{ id: "slot-other", type: "slot" }], () => 0.5), null);
+
+  let clock = 2_000_000;
+  const store = createMemorySnapshotStore({
+    version: 2,
+    activeProfileId: "paid-022",
+    revision: 0,
+    profiles: {
+      "paid-022": {
+        id: "paid-022",
+        kind: "guest",
+        username: null,
+        usernameNorm: null,
+        passwordHash: null,
+        coins: 100,
+        coinAccrualAt: clock,
+        starterClaimed: false,
+        starterWelcomeGranted: false,
+        collection: {},
+        openings: [],
+        idempotency: {},
+        createdAt: clock,
+        updatedAt: clock,
+      },
+    },
+  });
+  const api = createLocalGameApi({
+    store,
+    now: () => clock,
+    random: () => 0.5,
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
+  });
+
+  const paid = await api("packs/relic/open", { method: "POST", headers: { "Idempotency-Key": "paid-022" } });
+  assert.equal(paid.cards.every((card) => card.id === "022"), true);
+  assert.equal(paid.cards.length, 1);
+  assert.equal(paid.pack.cost, 10);
+  assert.equal(paid.pack.cardsPerPack, 1);
+  assert.equal(paid.coins, 90);
+  assert.equal(paid.starterClaimed, false);
+  assert.equal(paid.pocket.unlocked, false);
+  await assert.rejects(() => api("pocket/claim", { method: "POST" }), (error) => error.code === "POCKET_LOCKED");
+
+  const starter = await api("starter/open", { method: "POST" });
+  assert.equal(starter.cards[0].id, "022");
+  assert.equal(starter.welcomeReward, 100);
+  assert.equal(starter.coins, 190);
+
+  const missing = createLocalGameApi({
+    store: createMemorySnapshotStore(),
+    now: () => clock,
+    cards: [{ id: "slot-other", number: "other", name: "Other", type: "slot", rank: "A" }],
+  });
+  await missing("auth/guest", { method: "POST" });
+  await assert.rejects(() => missing("starter/open", { method: "POST" }), (error) => error.code === "PACK_UNAVAILABLE");
+  const missingSession = await missing("auth/me");
+  assert.equal(missingSession.coins, 0);
+  assert.equal(missingSession.starterClaimed, false);
+});
+
+test("legacy local snapshots preserve balance, allow an unclaimed starter, and never add a second welcome", async () => {
+  let clock = 3_000_000;
+  const store = createMemorySnapshotStore({
+    version: 1,
+    profile: {
+      id: "legacy-account",
+      kind: "guest",
+      username: null,
+      coins: 37,
+      coinAccrualAt: clock - 60 * 60_000,
+    },
+    coins: 37,
+    collection: { "022|normal": 1 },
+    openings: [{ openingId: "old-paid", packId: "relic", cost: 30, cards: [{ id: "022", variant: "normal" }], createdAt: clock - 60 * 60_000 }],
+    idempotency: {},
+  });
+  const api = createLocalGameApi({
+    store,
+    now: () => clock,
+    random: () => 0.5,
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
+  });
+
+  const before = await api("auth/me");
+  assert.equal(before.coins, 37);
+  assert.equal(before.starterClaimed, false);
+  assert.equal(before.pocket.unlocked, false);
+  assert.equal(before.coinRate.amount, 0);
+
+  const starter = await api("starter/open", { method: "POST" });
+  assert.equal(starter.welcomeReward, 0);
+  assert.equal(starter.coins, 37);
+  const replay = await api("starter/open", { method: "POST" });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.welcomeReward, 0);
+  assert.equal((await api("history")).openings.at(0).welcomeReward, 0);
+
+  const archivedStore = createMemorySnapshotStore({
+    version: 2,
+    activeProfileId: "archived-starter",
+    profiles: {
+      "archived-starter": {
+        id: "archived-starter",
+        kind: "guest",
+        username: null,
+        coins: 100,
+        coinAccrualAt: clock,
+        starterClaimed: false,
+        collection: { "022|normal": 1 },
+        openings: [{ openingId: "old-starter", packId: "starter", cost: 0, cards: [{ id: "022", variant: "normal" }], createdAt: clock }],
+        idempotency: {},
+        createdAt: clock,
+        updatedAt: clock,
+      },
+    },
+  });
+  const archived = createLocalGameApi({
+    store: archivedStore,
+    now: () => clock,
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
+  });
+  assert.equal((await archived("auth/me")).starterClaimed, true);
+  const archivedReplay = await archived("starter/open", { method: "POST" });
+  assert.equal(archivedReplay.replayed, true);
+  assert.equal(archivedReplay.welcomeReward, 0);
+  assert.equal(archivedReplay.coins, 100);
+});
+
+test("local relic history and idempotent replay retain the legacy price and three-card shape", async () => {
+  const clock = 3_500_000;
+  const legacyOpening = {
+    openingId: "legacy-relic-opening",
+    idempotencyKey: "legacy-relic-key",
+    packId: "relic",
+    cost: 30,
+    cards: [
+      { id: "slot-1", variant: "normal" },
+      { id: "slot-2", variant: "alt" },
+      { id: "slot-3", variant: "normal" },
+    ],
+    createdAt: clock - 60_000,
+  };
+  const profile = {
+    id: "legacy-relic-profile",
+    kind: "guest",
+    username: null,
+    usernameNorm: null,
+    passwordHash: null,
+    coins: 7,
+    coinAccrualAt: clock,
+    starterClaimed: false,
+    starterWelcomeGranted: true,
+    collection: {},
+    openings: [legacyOpening],
+    idempotency: { [legacyOpening.idempotencyKey]: legacyOpening },
+    createdAt: clock,
+    updatedAt: clock,
+  };
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore({ version: 2, activeProfileId: profile.id, profiles: { [profile.id]: profile }, revision: 1 }),
+    now: () => clock,
+    cards: [
+      { id: "slot-1", type: "slot", rank: "B" },
+      { id: "slot-2", type: "slot", rank: "B" },
+      { id: "slot-3", type: "slot", rank: "B" },
+    ],
+  });
+
+  const history = await api("history");
+  assert.equal(history.openings.length, 1);
+  assert.equal(history.openings[0].pack.cost, 30);
+  assert.equal(history.openings[0].pack.cardsPerPack, 3);
+  assert.equal(history.openings[0].cards.length, 3);
+
+  const replay = await api("packs/relic/open", {
+    method: "POST",
+    headers: { "Idempotency-Key": legacyOpening.idempotencyKey },
+    body: { count: 3 },
+  });
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.pack.cost, 30);
+  assert.equal(replay.pack.cardsPerPack, 3);
+  assert.equal(replay.cards.length, 3);
+  assert.equal(replay.coins, 7);
+
+  await assert.rejects(
+    () => api("packs/relic/open", {
+      method: "POST",
+      headers: { "Idempotency-Key": legacyOpening.idempotencyKey },
+      body: { count: 2 },
+    }),
+    (error) => error.code === "FIXED_PACK_SIZE",
+  );
+});
+
+test("local starter opening is idempotent across concurrent API instances", async () => {
+  let clock = 4_000_000;
+  const store = createMemorySnapshotStore();
+  const options = {
+    store,
+    now: () => clock,
+    random: () => 0.5,
+    cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }],
+  };
+  const first = createLocalGameApi(options);
+  const second = createLocalGameApi(options);
+  const [sessionA, sessionB] = await Promise.all([
+    first("auth/guest", { method: "POST" }),
+    second("auth/guest", { method: "POST" }),
+  ]);
+  assert.equal(sessionA.user.id, sessionB.user.id);
+  const [openingA, openingB] = await Promise.all([
+    first("starter/open", { method: "POST", headers: { "Idempotency-Key": "tab-starter" } }),
+    second("starter/open", { method: "POST", headers: { "Idempotency-Key": "tab-starter" } }),
+  ]);
+  assert.equal([openingA, openingB].filter((opening) => !opening.replayed).length, 1);
+  assert.equal([openingA, openingB].reduce((sum, opening) => sum + opening.welcomeReward, 0), 200);
+  assert.equal((await first("auth/me")).coins, 100);
+  assert.equal((await first("history")).openings.length, 1);
+  assert.equal((await first("collection")).totalCopies, 1);
+});
+
+test("local migration keeps logout state and long v2 histories intact", async () => {
+  const timestamp = 5_000_000;
+  const openings = Array.from({ length: 250 }, (_, index) => ({
+    openingId: `old-${index}`,
+    idempotencyKey: `old-key-${index}`,
+    packId: "spell",
+    cost: 20,
+    cards: [{ id: "spell-1", variant: "normal" }],
+    createdAt: timestamp + index,
+  }));
+  const profile = {
+    id: "long-history",
+    kind: "guest",
+    username: null,
+    usernameNorm: null,
+    passwordHash: null,
+    coins: 11,
+    coinAccrualAt: timestamp,
+    starterClaimed: false,
+    starterWelcomeGranted: false,
+    collection: { "spell-1|normal": 250 },
+    openings,
+    idempotency: Object.fromEntries(openings.map((opening) => [opening.idempotencyKey, opening])),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  const store = createMemorySnapshotStore({ version: 2, activeProfileId: "long-history", profiles: { "long-history": profile }, revision: 9 });
+  const api = createLocalGameApi({ store, now: () => timestamp, cards: [{ id: "spell-1", type: "spell", rank: "G" }] });
+  assert.equal((await api("history")).openings.length, 250);
+  await api("auth/logout", { method: "POST" });
+  const reloaded = createLocalGameApi({ store, now: () => timestamp, cards: [{ id: "spell-1", type: "spell", rank: "G" }] });
+  assert.equal((await reloaded("auth/me")).authenticated, false);
+});
+
+test("local mode shares the ordered pack catalog and rare archive pool", async () => {
+  // Weighted rare pool [022(A 35.5%), rare-ss(SS 7%), rare-s(S 22%), rare-a(A 35.5%)]: 0.38 hits rare-ss
+  const randomValues = [0.5, 0.38, 0.5];
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore(),
+    random: () => randomValues.shift() ?? 0.5,
+    cards: [
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" },
+      { id: "slot-b", number: "B", name: "B pocket", type: "slot", rank: "B" },
+      { id: "rare-ss", number: "SS", name: "SS pocket", type: "slot", rank: "SS" },
+      { id: "rare-s", number: "S", name: "S pocket", type: "slot", rank: "S" },
+      { id: "rare-a", number: "A", name: "A pocket", type: "slot", rank: "A" },
+      { id: "rare-gm", number: "GM", name: "GM pocket", type: "gm", rank: "SS" },
+    ],
+  });
+
+  const packs = await api("packs");
+  assert.deepEqual(packs.defaultOrder, ["relic", "adventure", "rare", "spell"]);
+  assert.deepEqual(packs.packs.find((pack) => pack.id === "relic"), {
+    id: "relic", name: "指定口袋包", cost: 10, cardsPerPack: 1, filter: "slot", altChance: 0.04,
+  });
+  assert.deepEqual(packs.packs.find((pack) => pack.id === "rare"), {
+    id: "rare", name: "稀有典藏包", cost: 65, cardsPerPack: 1, filter: "rare",
+    altChance: 0.04, cardType: "slot", ranks: ["SS", "S", "A"],
+  });
+
+  const guest = await api("auth/guest", { method: "POST" });
+  await api("starter/open", { method: "POST" });
+  const opening = await api("packs/rare/open", {
+    method: "POST",
+    headers: { "Idempotency-Key": "local-rare" },
+    body: { expectedUserId: guest.user.id },
+  });
+  assert.equal(opening.cards.length, 1);
+  assert.equal(opening.cards[0].id, "rare-ss");
+  assert.equal(opening.cards[0].type, "slot");
+  assert.equal(opening.cards[0].variant, "normal");
+  assert.equal(opening.coins, 35);
+});
+
+test("weighted gacha odds keep rarer ranks substantially harder to pull", () => {
+  const sampleCatalog = [
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `ss-${i}`, type: "slot", rank: "SS" })),
+    ...Array.from({ length: 20 }, (_, i) => ({ id: `s-${i}`, type: "slot", rank: "S" })),
+    ...Array.from({ length: 40 }, (_, i) => ({ id: `a-${i}`, type: "slot", rank: "A" })),
+    ...Array.from({ length: 30 }, (_, i) => ({ id: `b-${i}`, type: "slot", rank: "B" })),
+    ...Array.from({ length: 10 }, (_, i) => ({ id: `c-${i}`, type: "spell", rank: "C" })),
+    ...Array.from({ length: 20 }, (_, i) => ({ id: `f-${i}`, type: "spell", rank: "F" })),
+  ];
+  const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
+  const rare = PACK_CONFIG.find((p) => p.id === "rare");
+
+  const advOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, adventure).map((o) => [o.id, o.prob]));
+  assert.ok(advOdds.mythic < 0.03, `expected SS < 3%, got ${advOdds.mythic}`);
+  assert.ok(advOdds.cosmos < 0.08, `expected S < 8%, got ${advOdds.cosmos}`);
+  assert.ok(advOdds.mythic < advOdds.cosmos && advOdds.cosmos < advOdds.holo);
+
+  const rareOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, rare).map((o) => [o.id, o.prob]));
+  assert.ok(rareOdds.mythic < 0.10 && rareOdds.cosmos < 0.30 && rareOdds.holo > 0.60);
+});
+
+test("local pack cost overrides keep the new relic card count", async () => {
+  const api = createLocalGameApi({
+    packCosts: { relic: 7 },
+    store: createMemorySnapshotStore(),
+    cards: [{ id: "slot-1", type: "slot", rank: "B" }],
+  });
+  const relic = (await api("packs")).packs.find((pack) => pack.id === "relic");
+  assert.equal(relic.cost, 7);
+  assert.equal(relic.cardsPerPack, 1);
+});
+
+test("mode switching requires explicit confirmation and server URLs stay http(s)-only", () => {
+  const pending = setGameMode("local");
+  assert.equal(pending.requiresConfirmation, true);
+  assert.equal(pending.changed, false);
+  const changed = setGameMode("local", { confirm: true });
+  assert.equal(changed.mode, "local");
+  assert.equal(getStorageScope("local"), "local");
+  assert.equal(normalizeServerUrl("https://cards.example/game/"), "https://cards.example/game");
+  assert.throws(() => normalizeServerUrl("javascript:alert(1)"), /http/iu);
+  setGameMode("server", { confirm: true });
+});
+
+test("local gameApi does not touch fetch", async () => {
+  setGameMode("local", { confirm: true });
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error("network should not be used in local mode");
+  };
+  try {
+    const catalog = await gameApi("cards");
+    assert.ok(catalog.count > 0);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setGameMode("server", { confirm: true });
+  }
+});
+
+test("server quickValidate requires a JSON health payload", async () => {
+  setGameMode("server", { confirm: true });
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response("<!doctype html><title>app</title>", { status: 200, headers: { "Content-Type": "text/html" } });
+    const fallback = await quickValidate({ mode: "server", serverUrl: "https://api.example" });
+    assert.equal(fallback.ok, false);
+    assert.equal(fallback.errors[0].code, "INVALID_HEALTH_RESPONSE");
+
+    globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+    const healthy = await quickValidate({ mode: "server", serverUrl: "https://api.example" });
+    assert.equal(healthy.ok, true);
+    assert.equal(healthy.checks.find((check) => check.name === "server-health").payload.ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("local game API gates Risky Dice behind 025 and enforces 5-charge cooldown recovery", async () => {
+  let clock = 2_000_000;
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore(),
+    now: () => clock,
+    random: () => 0.5,
+    cards: [
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A", limit: 22 },
+      { id: "025", number: "025", name: "风险骰子", type: "slot", rank: "B", limit: 30 },
+    ],
+  });
+
+  const guest = await api("auth/guest", { method: "POST" });
+  assert.equal(guest.dice.unlocked, false);
+  assert.equal(guest.dice.charges, 0);
+
+  await assert.rejects(
+    () => api("luck/event", { method: "POST", body: { event: "risk_dice" } }),
+    (err) => err.code === "DICE_LOCKED" && err.status === 409,
+  );
+
+  // Open starter + relic pack -> draws 025 and unlocks Risky Dice with 5/5 charges!
+  await api("starter/open", { method: "POST" });
+  const opened = await api("packs/relic/open", { method: "POST" });
+  assert.equal(opened.cards[0].id, "025");
+
+  const unlocked = await api("auth/me");
+  assert.equal(unlocked.dice.unlocked, true);
+  assert.equal(unlocked.dice.charges, 5);
+  assert.equal(unlocked.dice.maxCharges, 5);
+
+  for (let i = 0; i < 5; i += 1) {
+    const res = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
+    assert.equal(res.isLucky, true);
+    assert.equal(res.dice.charges, 4 - i);
+  }
+
+  await assert.rejects(
+    () => api("luck/event", { method: "POST", body: { event: "risk_dice" } }),
+    (err) => err.code === "DICE_COOLDOWN" && err.status === 409 && err.details?.dice?.charges === 0,
+  );
+
+  clock += 2 * 60_000;
+  const afterWait = await api("auth/me");
+  assert.equal(afterWait.dice.charges, 1);
+
+  const again = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
+  assert.equal(again.isLucky, true);
+  assert.equal(again.dice.charges, 0);
+});
+
+test("local game API grants sequential 10/20-pack milestone packs and never duplicates owned rewards", async () => {
+  let clock = 4_000_000;
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore(),
+    now: () => clock,
+    random: () => 0.5,
+    packCosts: { spell: 1 },
+    cards: [
+      { id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A", limit: 22 },
+      { id: "013", number: "013", name: "幸运存折", type: "slot", rank: "A", limit: 20 },
+      { id: "025", number: "025", name: "风险骰子", type: "slot", rank: "B", limit: 30 },
+      { id: "1001", number: "1001", name: "偷窥", type: "spell", rank: "G", limit: 200 },
+    ],
+  });
+
+  await api("auth/guest", { method: "POST" });
+  await api("starter/open", { method: "POST" });
+
+  for (let i = 0; i < 9; i += 1) {
+    await api("packs/spell/open", { method: "POST" });
+  }
+  assert.deepEqual((await api("auth/me")).pendingMilestones, []);
+
+  // 10th paid pack -> queues milestone-passbook
+  await api("packs/spell/open", { method: "POST" });
+  const at10 = await api("auth/me");
+  assert.equal(at10.paidPacksCount, 10);
+  assert.deepEqual(at10.pendingMilestones, ["milestone-passbook"]);
+
+  const ms1 = await api("milestones/milestone-passbook/open", { method: "POST" });
+  assert.equal(ms1.cards[0].id, "013");
+  assert.deepEqual(ms1.pendingMilestones, []);
+
+  // 10 more paid packs (total 20) -> queues milestone-dice
+  for (let i = 0; i < 10; i += 1) {
+    await api("packs/spell/open", { method: "POST" });
+  }
+  const at20 = await api("auth/me");
+  assert.equal(at20.paidPacksCount, 20);
+  assert.deepEqual(at20.pendingMilestones, ["milestone-dice"]);
+
+  const ms2 = await api("milestones/milestone-dice/open", { method: "POST" });
+  assert.equal(ms2.cards[0].id, "025");
+  assert.equal(ms2.dice.unlocked, true);
+  assert.deepEqual(ms2.pendingMilestones, []);
+});

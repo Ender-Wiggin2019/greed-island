@@ -1,0 +1,520 @@
+{
+  "version": "new-style-v1",
+  "generatedAt": "2026-12-03",
+  "sharedPrompt": "Use case: stylized-concept. Asset type: Greed Island game-card key art, no card frame. High-saturation geometric flat cartoon, super-clean contour, cute exaggerated proportions, only 2–3 hard-edged color steps per form, crisp graphic shapes, cheerful anime game-card art. No realism, retro print, oil painting, photorealism, heavy texture, gradients, or excessive detail. New composition; use subject references only for the central subject silhouette, and style references only for visual grammar. Do not copy reference characters. Keep objects as objects. Never depict Pokémon, Gon, Killua, Hunter x Hunter characters, or any recognizable reference character. No text, letters, numbers, logos, watermark, or card frame.",
+  "notes": "Two independent compositions per card via built-in image_gen. Central subject references were supplied when available plus two new-style JPEG references; eight cards without canonical art were constrained to their names/briefs.",
+  "cards": [
+    {
+      "id": "100",
+      "referenceImage": "references/cards/100.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "EMPTY MAP OF THE ISLAND: clean parchment-like island silhouette with blank coast and a few simple unmarked terrain shapes, no named locations",
+      "palette": "teal, pale cream, leaf green, orange accent",
+      "normalPrompt": "Landscape 4:3, map floating above turquoise sea with playful geometric coastline shadows; subject large and immediately readable.",
+      "fullPrompt": "Portrait 1024x1474, map unfurling diagonally across a dark teal sea, large graphic coastline and cheerful geometric shadows; different viewpoint from normal.",
+      "outputs": {
+        "normal": "public/art/island/100-normal.webp",
+        "full": "public/art/island/100-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "101",
+      "referenceImage": "references/cards/101.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "DETAILED ISLAND MAP: folded map sheet showing simplified island silhouette with separated town dots and tiny blank landmark symbols, no readable labels",
+      "palette": "coral red, cream, turquoise, dark green",
+      "normalPrompt": "Landscape 4:3, map spread across bright wooden table with bold town dots and route lines, overhead graphic view.",
+      "fullPrompt": "Portrait 1024x1474, map ribbon winding from foreground into a distant island silhouette, town dots glowing as simple shapes, dramatic diagonal layout.",
+      "outputs": {
+        "normal": "public/art/island/101-normal.webp",
+        "full": "public/art/island/101-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "102",
+      "referenceImage": "references/cards/102.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "VOUCHER: small mint-green exchange ticket held delicately between simple fingers, decorative blank blocks but no letters or numbers",
+      "palette": "mint green, cherry red, cream, cobalt",
+      "normalPrompt": "Landscape 4:3, oversized voucher floating above a clean red-and-cream magic counter, playful centered close-up.",
+      "fullPrompt": "Portrait 1024x1474, voucher flipping through a bright circular exchange portal, large foreground ticket and colorful geometric sparkles.",
+      "outputs": {
+        "normal": "public/art/island/102-normal.webp",
+        "full": "public/art/island/102-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "110",
+      "referenceImage": "references/cards/110.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "RULER'S INVITATION: cream envelope with scalloped edge and a single red wax seal, elegant object",
+      "palette": "royal blue, cream, scarlet, gold",
+      "normalPrompt": "Landscape 4:3, sealed invitation hovering above a blue palace gate with no people, broad graphic shadows and gold rays.",
+      "fullPrompt": "Portrait 1024x1474, envelope flying upward toward a tiny distant castle silhouette, red seal huge in foreground, independent low-angle composition.",
+      "outputs": {
+        "normal": "public/art/island/110-normal.webp",
+        "full": "public/art/island/110-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "163",
+      "referenceImage": "references/cards/163.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "SICK VILLAGERS: two anonymous villagers resting under striped blankets in simple beds, faces only tiny pale circles, no named characters",
+      "palette": "deep brown, teal, pale yellow, vermilion",
+      "normalPrompt": "Landscape 4:3, cozy village clinic interior with two beds side by side, exaggerated blanket shapes and warm window block.",
+      "fullPrompt": "Portrait 1024x1474, stacked beds seen from above with simple medicine bowls and a large geometric sunbeam, gentle sympathetic mood.",
+      "outputs": {
+        "normal": "public/art/island/163-normal.webp",
+        "full": "public/art/island/163-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "263",
+      "referenceImage": "references/cards/263.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "HEALTHY VILLAGERS: joyful group of anonymous healthy villagers in bright tunics, arms raised, no named characters",
+      "palette": "emerald green, sunflower yellow, brick red, sky blue",
+      "normalPrompt": "Landscape 4:3, five cheerful anonymous villagers leap in a bright village square, clean overlapping silhouettes and pennants with no text.",
+      "fullPrompt": "Portrait 1024x1474, one central anonymous villager jumps toward camera while the group forms a colorful fan behind, bold upward motion.",
+      "outputs": {
+        "normal": "public/art/island/263-normal.webp",
+        "full": "public/art/island/263-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "266",
+      "referenceImage": "references/cards/266.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "TRANSPORT TICKET: single cream paper travel ticket with bold cobalt corner and blank stamp block, no readable writing",
+      "palette": "saffron yellow, cobalt blue, cream, brick red",
+      "normalPrompt": "Landscape 4:3, ticket lies diagonally on a sunny road-map shape with a stylized safe route arrow, no person.",
+      "fullPrompt": "Portrait 1024x1474, ticket enlarged in foreground as a glowing gateway opens behind it onto a clean island road, independent low angle.",
+      "outputs": {
+        "normal": "public/art/island/266-normal.webp",
+        "full": "public/art/island/266-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "572",
+      "referenceImage": "references/cards/572.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "GIANT CYCLOPS: huge one-eyed island guardian with one bright eye, oversized rounded shoulders and comically large wooden club, no named character",
+      "palette": "ice blue, ultramarine, orange, leafy green",
+      "normalPrompt": "Landscape 4:3, cyclops peeks from behind a rocky arch, club over one shoulder, cute defensive stance.",
+      "fullPrompt": "Portrait 1024x1474, cyclops strides through a bright island canyon, one eye huge in upper center and club sweeping diagonally.",
+      "outputs": {
+        "normal": "public/art/island/572-normal.webp",
+        "full": "public/art/island/572-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "585",
+      "referenceImage": "references/cards/585.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "BUBBLE HORSE: small pale mint horse with long narrow face and alert ears, surrounded by white and red bubbles",
+      "palette": "seafoam mint, coral red, sky blue, cream",
+      "normalPrompt": "Landscape 4:3, bubble horse trots across a wave-like blue field as bubbles pop around its hooves, playful silhouette.",
+      "fullPrompt": "Portrait 1024x1474, bubble horse rears gently inside a tall spiral of white and red bubbles, long face prominent.",
+      "outputs": {
+        "normal": "public/art/island/585-normal.webp",
+        "full": "public/art/island/585-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "598",
+      "referenceImage": "references/cards/598.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "CHIEF OF WOLF PACK: large shaggy black wolf leader with bold amber eye and one raised claw, silhouette-like but cute, no gore",
+      "palette": "charcoal black, amber gold, burnt orange, cream",
+      "normalPrompt": "Landscape 4:3, wolf chief stands on a golden ridge above smaller abstract wolf silhouettes, wind-swept fur.",
+      "fullPrompt": "Portrait 1024x1474, towering wolf chief howls toward a huge amber moon-shape, tail and claw form an upward silhouette.",
+      "outputs": {
+        "normal": "public/art/island/598-normal.webp",
+        "full": "public/art/island/598-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "607",
+      "referenceImage": "references/cards/607.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "10,000J: one stylized green banknote with two round coin seals and blank central oval, no readable currency symbols",
+      "palette": "mint green, warm gold, coral red, deep teal",
+      "normalPrompt": "Landscape 4:3, banknote floats over a playful market-counter background of simple geometric coins, crisp flat shapes.",
+      "fullPrompt": "Portrait 1024x1474, oversized banknote flips through a golden breeze, round seals and blank oval catching light, abstract market below.",
+      "outputs": {
+        "normal": "public/art/island/607-normal.webp",
+        "full": "public/art/island/607-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "673",
+      "referenceImage": "references/cards/673.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "HYPER PUFFBALL: tiny round dark-plum puffball creature with two dot eyes and very thin orange legs, moving impossibly fast",
+      "palette": "cobalt blue, plum purple, lime green, cream",
+      "normalPrompt": "Landscape 4:3, puffball streaks across a blue field with clean speed trails and startled leaves, cute tiny silhouette.",
+      "fullPrompt": "Portrait 1024x1474, puffball ricochets upward through a tall tunnel of geometric blue motion bands, orange legs splayed.",
+      "outputs": {
+        "normal": "public/art/island/673-normal.webp",
+        "full": "public/art/island/673-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "697",
+      "referenceImage": "references/cards/697.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "MELANIN LIZARD: huge squat lizard with dark indigo scales, turquoise belly, purple fins and long teal tail, rendered cute",
+      "palette": "indigo violet, turquoise, rust orange, lime",
+      "normalPrompt": "Landscape 4:3, lizard peers between giant orange rock slabs with oversized friendly eye, tail curling behind.",
+      "fullPrompt": "Portrait 1024x1474, lizard climbs a tall canyon wall with long tail spiraling down, bold head and purple fins foreground.",
+      "outputs": {
+        "normal": "public/art/island/697-normal.webp",
+        "full": "public/art/island/697-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "711",
+      "referenceImage": "references/cards/711.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "RADIO RAT: small timid pink-eared rat peeking from behind oversized empty blue suit of armor that it controls, no human inside",
+      "palette": "electric blue, pink, cream, forest green",
+      "normalPrompt": "Landscape 4:3, empty armor marches one way while the little rat hides behind its greave, playful deception.",
+      "fullPrompt": "Portrait 1024x1474, towering armor leans toward camera as tiny rat tugs a simple control thread below, diagonal comic composition.",
+      "outputs": {
+        "normal": "public/art/island/711-normal.webp",
+        "full": "public/art/island/711-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "1217",
+      "referenceImage": "references/cards/1217.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "GALGAIDA: bright crimson fish-like island delicacy with huge round eyes, lamp-like forehead feeler, toothy but friendly mouth and ornate violet fins",
+      "palette": "crimson red, violet purple, teal green, cream",
+      "normalPrompt": "Landscape 4:3, Galgaida swims through teal water with violet tail fanned wide and simple bubbles.",
+      "fullPrompt": "Portrait 1024x1474, Galgaida rises diagonally from a tall sea-green pool, crimson body and violet fins dominating the frame.",
+      "outputs": {
+        "normal": "public/art/island/1217-normal.webp",
+        "full": "public/art/island/1217-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "7018",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "CHIDON: only a restrained simple fish silhouette on a yellow free-slot-like field; no invented species details, no eyes or anatomy beyond a minimal fish shape",
+      "palette": "sunny yellow, deep teal, white, coral",
+      "normalPrompt": "Landscape 4:3, one minimal flat fish silhouette centered in clean yellow field with teal geometric water bars, deliberately sparse.",
+      "fullPrompt": "Portrait 1024x1474, single minimal fish silhouette swims upward through a tall yellow-to-teal field, deliberately restrained.",
+      "outputs": {
+        "normal": "public/art/island/7018-normal.webp",
+        "full": "public/art/island/7018-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "14170",
+      "referenceImage": "references/cards/14170.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "GASOLINE: one round glass bottle filled with bright orange gasoline, simple cork cap and clean highlight, clearly flammable but no fire",
+      "palette": "orange amber, charcoal, cream, teal",
+      "normalPrompt": "Landscape 4:3, bottle centered on bold dark geometric ground with a small abstract flame-warning shape, no text.",
+      "fullPrompt": "Portrait 1024x1474, bottle tilts across tall orange-and-teal background with a safe stylized spark motif, no explosion.",
+      "outputs": {
+        "normal": "public/art/island/14170-normal.webp",
+        "full": "public/art/island/14170-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "21449",
+      "referenceImage": "references/cards/21449.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "ROCK: one ordinary small pale-gray stone with a few angular facets and soft shadow, no extra magic",
+      "palette": "pale gray, moss green, coral, deep teal",
+      "normalPrompt": "Landscape 4:3, single rock sits on clean mossy plane with broad simple shadow and tiny geometric pebbles.",
+      "fullPrompt": "Portrait 1024x1474, rock falls gently through tall teal field toward a mossy landing shape, object enlarged but plain.",
+      "outputs": {
+        "normal": "public/art/island/21449-normal.webp",
+        "full": "public/art/island/21449-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "25008",
+      "referenceImage": "references/cards/25008.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "LARGE ROCK: one enormous warm ochre boulder with simple rounded polygon facets, clearly heavier and larger than ordinary rock",
+      "palette": "ochre brown, forest green, cream, orange",
+      "normalPrompt": "Landscape 4:3, huge boulder blocks a clean mountain pass, playful scale against tiny abstract shrubs, no characters.",
+      "fullPrompt": "Portrait 1024x1474, boulder rolls down tall canyon slope with angular dust blocks, strong circular silhouette.",
+      "outputs": {
+        "normal": "public/art/island/25008-normal.webp",
+        "full": "public/art/island/25008-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "-003",
+      "referenceImage": "references/cards/-003.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "GM effect: colossal one-way portal above floating island ejects one anonymous dark silhouette toward distant continental horizon; no hunter character",
+      "palette": "black, silver white, electric cyan, amber",
+      "normalPrompt": "Landscape 4:3, floating island at left and gigantic ring gate at right with one anonymous silhouette crossing outward, clear symbolic effect.",
+      "fullPrompt": "Portrait 1024x1474, towering portal opens over island while tiny silhouette is flung toward distant horizon, bold black-and-cyan icon composition.",
+      "outputs": {
+        "normal": "public/art/island/-003-normal.webp",
+        "full": "public/art/island/-003-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "-002",
+      "referenceImage": "references/cards/-002.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "GM effect: glowing player binder with neat card-grid slots is wiped clean by circular reset dial, empty grids and sparks, no player",
+      "palette": "black, white, violet, lime green",
+      "normalPrompt": "Landscape 4:3, binder centered as filled card shapes swirl into reset ring and leave clean empty squares, symbolic icon with no text.",
+      "fullPrompt": "Portrait 1024x1474, enormous circular reset dial above binder whose pages dissolve into geometric sparks, independent vertical emphasis.",
+      "outputs": {
+        "normal": "public/art/island/-002-normal.webp",
+        "full": "public/art/island/-002-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "-001",
+      "referenceImage": "references/cards/-001.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "GM effect: giant black command sigil freezes a charging abstract island guardian inside faceted amber time-lock; no hunter or human character",
+      "palette": "black, silver, amber gold, electric cyan",
+      "normalPrompt": "Landscape 4:3, frozen guardian at left and hovering command sigil at right, motion abruptly stopped by geometric amber facets.",
+      "fullPrompt": "Portrait 1024x1474, huge black sigil above halted guardian locked in amber crystal planes, strong vertical stop-motion composition.",
+      "outputs": {
+        "normal": "public/art/island/-001-normal.webp",
+        "full": "public/art/island/-001-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "-000",
+      "referenceImage": "references/cards/-000.webp",
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "GM effect: backstage control room above island with floating event levers, clockwork stage machinery and one glowing switch selected by a simple anonymous hand only; no character",
+      "palette": "black, hot magenta, gold, cyan",
+      "normalPrompt": "Landscape 4:3, abstract control panel and event levers hover over a tiny island stage, one switch glowing.",
+      "fullPrompt": "Portrait 1024x1474, tall stack of clockwork event machinery and single luminous switch at top, symbolic debug setting, no person.",
+      "outputs": {
+        "normal": "public/art/island/-000-normal.webp",
+        "full": "public/art/island/-000-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "unnumbered-antique-clock",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "ANTIQUE CLOCK: one small ornate antique clock as the only subject, brass case and simple hands, no additional lore or scene",
+      "palette": "brass gold, moss green, cream, dark brown",
+      "normalPrompt": "Landscape 4:3, lone antique clock centered on clean moss-green field, two hard-edged shadows, object study only.",
+      "fullPrompt": "Portrait 1024x1474, antique clock enlarged in tall cream-and-brown graphic field with simple concentric halo, nothing else.",
+      "outputs": {
+        "normal": "public/art/island/unnumbered-antique-clock-normal.webp",
+        "full": "public/art/island/unnumbered-antique-clock-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "unnumbered-cursed-statue-of-lady-luck",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "CURSED STATUE OF LADY LUCK: one generic small stone Lady Luck statue with simple draped silhouette and restrained dark curse aura, no extra story",
+      "palette": "ivory stone, scarlet, violet, charcoal",
+      "normalPrompt": "Landscape 4:3, statue stands alone on clean violet floor with small dark aura shape, no setting or characters.",
+      "fullPrompt": "Portrait 1024x1474, tall close-up of generic statue with red-black aura curling behind it, object remains central.",
+      "outputs": {
+        "normal": "public/art/island/unnumbered-cursed-statue-of-lady-luck-normal.webp",
+        "full": "public/art/island/unnumbered-cursed-statue-of-lady-luck-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "unnumbered-gold-dust-girl-guard",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "GOLD DUST GIRL GUARD: ONLY a non-gendered, featureless human-shaped guard silhouette beside one small gold dust puff; no face, eyes, hair, hat, clothing, weapon, pose details or uniform",
+      "palette": "deep green, gold yellow, coral, cream",
+      "normalPrompt": "Landscape 4:3, a single flat dark-green silhouette with blank oval head, block torso and simple straight limbs beside one gold dust puff on an empty field; intentionally sparse icon.",
+      "fullPrompt": "Portrait 1024x1474, the same single flat featureless silhouette partly hidden by a vertical gold dust plume on an empty green field; no facial, hair, clothing or uniform detail.",
+      "outputs": {
+        "normal": "public/art/island/unnumbered-gold-dust-girl-guard-normal.webp",
+        "full": "public/art/island/unnumbered-gold-dust-girl-guard-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "unnumbered-holy-golden-flag",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "HOLY GOLDEN FLAG: one simple holy golden flag on a plain pole, only subject; no invented emblem, writing or scene",
+      "palette": "warm gold, ivory, teal, coral",
+      "normalPrompt": "Landscape 4:3, lone golden flag waves as clean graphic silhouette against teal field, no symbols or writing.",
+      "fullPrompt": "Portrait 1024x1474, tall flagpole and luminous gold flag rise from bottom to top, crisp flat folds, empty background.",
+      "outputs": {
+        "normal": "public/art/island/unnumbered-holy-golden-flag-normal.webp",
+        "full": "public/art/island/unnumbered-holy-golden-flag-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "unnumbered-non-beckoning-cat",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/G_Xf4ItbAAQa9Ve.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg"
+      ],
+      "subject": "NON-BECKONING CAT: one simple cat figurine with paw lowered rather than beckoning, only subject; no extra lore or objects",
+      "palette": "cream white, red, jade green, charcoal",
+      "normalPrompt": "Landscape 4:3, lone cat figurine sits on clean jade plane with one lowered paw, cute simple silhouette.",
+      "fullPrompt": "Portrait 1024x1474, cat figurine enlarged in tall cream-and-red graphic field of color blocks, paw clearly lowered.",
+      "outputs": {
+        "normal": "public/art/island/unnumbered-non-beckoning-cat-normal.webp",
+        "full": "public/art/island/unnumbered-non-beckoning-cat-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "unnumbered-someones-colored-paper",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HWJHQN9bAAAXxdY.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "SOMEONE'S COLORED PAPER: one single blank sheet of colored paper with playful folded corners, no writing, no hand, no extra context",
+      "palette": "pink, yellow, cobalt, white",
+      "normalPrompt": "Landscape 4:3, blank folded colored paper sheet floats on cobalt field, simple layered color blocks.",
+      "fullPrompt": "Portrait 1024x1474, paper sheet twists upward like ribbon through tall yellow-and-pink field, no writing.",
+      "outputs": {
+        "normal": "public/art/island/unnumbered-someones-colored-paper-normal.webp",
+        "full": "public/art/island/unnumbered-someones-colored-paper-full.webp"
+      },
+      "tool": "image_gen"
+    },
+    {
+      "id": "unnumbered-white-spear-of-glory",
+      "referenceImage": null,
+      "styleReferences": [
+        "../贪婪之岛卡牌艺术风格参考/HV06PfVaMAExjhJ.jpeg",
+        "../贪婪之岛卡牌艺术风格参考/HYT8TV_bMAAi-XQ.jpeg"
+      ],
+      "subject": "WHITE SPEAR OF GLORY: one clean white spear with simple pointed head and narrow gold grip, only subject; no warrior or emblem",
+      "palette": "white ivory, gold, deep violet, teal",
+      "normalPrompt": "Landscape 4:3, lone white spear lies diagonally across deep violet field with clean gold highlight.",
+      "fullPrompt": "Portrait 1024x1474, white spear rises dramatically from bottom to top through teal-and-violet geometric field, no person.",
+      "outputs": {
+        "normal": "public/art/island/unnumbered-white-spear-of-glory-normal.webp",
+        "full": "public/art/island/unnumbered-white-spear-of-glory-full.webp"
+      },
+      "tool": "image_gen"
+    }
+  ]
+}
+
+

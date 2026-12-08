@@ -1,21 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import { playAffixLine, playAffixOmen } from "../utils/sound";
+import { AffixGlyph } from "./IslandGlyphs";
+import AffixDetail from "./AffixDetail";
 import "../styles/affix.css";
 
 /* ============================================================================
  * AFFIX LINE — the one component every affix uses (exclusive or universal).
- *   [rank gem] [专 seal?] name · fuzzy text [status]
- * The exact numbers stay in the tooltip; the line itself stays short.
+ *   [rank block] [glyph] [专 seal?] name · fuzzy text [status] [socket | >]
+ * Exact numbers live in the codex popup; the line itself stays short.
  * ============================================================================ */
 
-function RankGem({ rank }) {
+function RankBlock({ rank }) {
   return (
-    <span className="al-gem" aria-hidden="true">
-      <svg viewBox="0 0 28 28">
-        <path className="al-gem-body" d="M14 1.8 25.2 8.2v11.6L14 26.2 2.8 19.8V8.2Z" />
-        <path className="al-gem-facet" d="M14 1.8 25.2 8.2 14 14 2.8 8.2Z" />
-        <path className="al-gem-rim" d="M14 4.6 22.8 9.6v8.8L14 23.4 5.2 18.4V9.6Z" />
-      </svg>
+    <span className="al-rank" aria-hidden="true">
       <b className={rank === "SS" ? "is-double" : ""}>{rank}</b>
     </span>
   );
@@ -36,18 +33,29 @@ function StatusTag({ status, previousRank, rank }) {
   return null;
 }
 
+/**
+ * One affix as a chunky game tag: [rank block] [glyph] name · fuzzy text.
+ * Click opens the affix codex (AffixDetail). `onToggle` adds an equip socket
+ * on the right (and an equip button inside the codex).
+ */
 export function AffixLine({
   affix,
   status = null,
   compact = false,
   active = false,
   boosted = false,
+  onToggle = null,
   onClick = null,
+  toggleHint = "",
   growth = null,
+  detail = null,
+  inert = false,
   className = "",
   style = undefined,
 }) {
+  const [open, setOpen] = useState(false);
   if (!affix) return null;
+  const toggle = onToggle || onClick;
   const exclusive = affix.kind === "exclusive";
   const cls = [
     "affix-line",
@@ -57,39 +65,92 @@ export function AffixLine({
     affix.id === "glass" ? "is-glass" : "",
     affix.negative ? "is-cursed" : "",
     compact ? "is-compact" : "",
+    toggle ? "has-socket" : "",
+    toggle && !active ? "is-idle" : "",
     active ? "is-active" : "",
     boosted || affix.boosted ? "is-boosted" : "",
-    onClick ? "is-interactive" : "",
+    inert ? "is-inert" : "is-openable",
     className,
   ]
     .filter(Boolean)
     .join(" ");
 
-  const tooltip = `${exclusive ? "专属" : "通用"} · ${affix.name} ${affix.rank}\n${affix.detail || affix.text}`;
-  const content = (
+  const openDetail = (e) => {
+    e.stopPropagation();
+    if (inert) return;
+    setOpen(true);
+  };
+
+  return (
     <>
-      <RankGem rank={affix.rank} />
-      {exclusive && <span className="al-seal" aria-label="专属词条">专</span>}
-      <span className="al-name">{affix.name}</span>
-      <span className="al-text">{affix.text}</span>
-      {growth != null && growth > 0 && <span className="al-growth">+{growth}</span>}
-      {status && status !== "exclusive" && (
-        <StatusTag status={status} previousRank={affix.previousRank} rank={affix.rank} />
+      <div
+        className={cls}
+        style={style}
+        role={inert ? undefined : "button"}
+        tabIndex={inert ? undefined : 0}
+        aria-haspopup={inert ? undefined : "dialog"}
+        aria-label={`${exclusive ? "专属" : "通用"}词条 ${affix.name} ${affix.rank}：${affix.text}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={openDetail}
+        onKeyDown={(e) => {
+          if (!inert && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(true);
+          }
+        }}
+      >
+        <RankBlock rank={affix.rank} />
+        {!exclusive && (
+          <span className="al-glyph" aria-hidden="true">
+            <AffixGlyph id={affix.id} size={compact ? 14 : 17} />
+          </span>
+        )}
+        {exclusive && <span className="al-seal" aria-hidden="true">专</span>}
+        <span className="al-name">{affix.name}</span>
+        <span className="al-text">{affix.text}</span>
+        {growth != null && growth > 0 && <span className="al-growth">+{growth}</span>}
+        {status && status !== "exclusive" && (
+          <StatusTag status={status} previousRank={affix.previousRank} rank={affix.rank} />
+        )}
+        {toggle ? (
+          <button
+            type="button"
+            className={"al-socket" + (active ? " is-on" : "")}
+            aria-pressed={active}
+            aria-label={active ? `卸下 ${affix.name}` : `装备 ${affix.name}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggle();
+            }}
+          >
+            <i aria-hidden="true" />
+            <span>{active ? "装备中" : "装备"}</span>
+          </button>
+        ) : (
+          !inert && (
+            <span className="al-more" aria-hidden="true">
+              <svg viewBox="0 0 12 12">
+                <path d="M4.5 2.5 8 6l-3.5 3.5" />
+              </svg>
+            </span>
+          )
+        )}
+      </div>
+      {open && (
+        <AffixDetail
+          affix={affix}
+          context={{
+            ...(detail || {}),
+            equipped: active,
+            onToggle: toggle || null,
+            toggleHint,
+          }}
+          onClose={() => setOpen(false)}
+        />
       )}
     </>
-  );
-
-  if (onClick) {
-    return (
-      <button type="button" className={cls} title={tooltip} onClick={onClick} aria-pressed={active} style={style}>
-        {content}
-      </button>
-    );
-  }
-  return (
-    <div className={cls} title={tooltip} style={style}>
-      {content}
-    </div>
   );
 }
 

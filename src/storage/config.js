@@ -1,4 +1,4 @@
-// The first edition (served from /v1/ on the same origin) owns
+// The first edition (served from / on the same origin) owns
 // "greed-island:game-config:v1". The Book! edition keeps a separate key so a
 // mode chosen in one edition never redirects the other one's saves.
 const CONFIG_KEY = "greed-island:game-config:v2";
@@ -71,7 +71,9 @@ export function getServerUrl() {
 }
 
 export function getStorageScope(mode = getGameMode(), serverUrl = getServerUrl()) {
-  if (mode === "local") return "local";
+  // The Book! edition's browser save lives in its own scope (the first edition
+  // owns "local"); per-opening session keys are derived from this.
+  if (mode === "local") return "local:v2";
   return `server:${serverUrl || "same-origin"}`;
 }
 

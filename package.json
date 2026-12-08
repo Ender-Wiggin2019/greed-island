@@ -8,13 +8,14 @@
   },
   "scripts": {
     "dev": "node tools/dev.mjs",
+    "dev:v1": "vite --config editions/v1/vite.config.js",
     "build": "vite build && node tools/build-worker.mjs",
     "build:static": "VITE_GAME_MODE=local vite build",
-    "build:v1": "node tools/build-legacy-v1.mjs",
-    "build:static:release": "npm run build:static && npm run build:v1",
+    "build:release": "node tools/build-release.mjs",
     "deploy:test": "npm run build && npx wrangler deploy --config wrangler.test.jsonc",
+    "deploy:prod": "npm test && npm run build:release && npx wrangler deploy --config wrangler.jsonc",
     "start": "node server/index.mjs",
-    "test": "node --test server/*.test.mjs src/storage/*.test.mjs src/utils/*.test.mjs",
+    "test": "node --test server/*.test.mjs src/storage/*.test.mjs src/utils/*.test.mjs shared/**/*.test.mjs editions/v1/src/storage/*.test.mjs editions/v1/src/utils/*.test.mjs tools/*.test.mjs",
     "test:storage": "node --test src/storage/*.test.mjs",
     "art:check": "node tools/verify-art.mjs"
   },

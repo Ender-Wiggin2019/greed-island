@@ -2,6 +2,11 @@
    AFFIX LINE · one row per affix, same component for exclusive & universal
    ========================================================================== */
 
+/* Risograph paper grain shared by affix UI (matches the card-art references) */
+:root {
+  --gi-grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
 .affix-line,
 .ar-row,
 .affix-gems {
@@ -14,92 +19,94 @@
 
 .affix-line {
   --acc: var(--al-d);
+  --acc-ink: #1b140a;
   --acc-glow: rgba(232, 222, 196, 0.25);
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
-  padding: 3px 12px 3px 5px;
-  border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--acc) 28%, transparent);
+  min-height: 38px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 8px;
+  border: 1.5px solid color-mix(in srgb, var(--acc) 52%, transparent);
   background:
-    linear-gradient(90deg, color-mix(in srgb, var(--acc) 16%, transparent) 0%, transparent 46%),
-    rgba(7, 11, 9, 0.78);
-  box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.05);
-  color: #efe8d8;
+    var(--gi-grain) 0 0 / 180px 180px,
+    linear-gradient(90deg, color-mix(in srgb, var(--acc) 26%, #121820) 0 38%, color-mix(in srgb, var(--acc) 12%, #0e1317) 38% 100%);
+  background-blend-mode: soft-light, normal;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 235, 0.12),
+    0 2px 0 color-mix(in srgb, var(--acc) 30%, #05080a),
+    0 4px 10px rgba(0, 0, 0, 0.22);
+  color: #f3ecdb;
   font-size: 13px;
   line-height: 1.2;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   isolation: isolate;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.affix-line.rank-B { --acc: var(--al-b); --acc-glow: rgba(88, 194, 255, 0.35); }
-.affix-line.rank-A { --acc: var(--al-a); --acc-glow: rgba(201, 115, 255, 0.42); }
-.affix-line.rank-S { --acc: var(--al-s); --acc-glow: rgba(255, 145, 36, 0.5); }
-.affix-line.rank-SS { --acc: var(--al-ss); --acc-glow: rgba(255, 216, 61, 0.55); }
+.affix-line.rank-B { --acc: var(--al-b); --acc-ink: #04192a; --acc-glow: rgba(88, 194, 255, 0.4); }
+.affix-line.rank-A { --acc: var(--al-a); --acc-ink: #1d0730; --acc-glow: rgba(201, 115, 255, 0.46); }
+.affix-line.rank-S { --acc: var(--al-s); --acc-ink: #2a1100; --acc-glow: rgba(255, 145, 36, 0.52); }
+.affix-line.rank-SS { --acc: var(--al-ss); --acc-ink: #2b1d00; --acc-glow: rgba(255, 216, 61, 0.6); }
 
-.affix-line.rank-SS {
-  border-color: rgba(255, 216, 61, 0.55);
-  background:
-    linear-gradient(90deg, rgba(255, 216, 61, 0.22) 0%, rgba(255, 120, 40, 0.08) 40%, transparent 70%),
-    rgba(10, 9, 6, 0.86);
+.affix-line.is-openable { cursor: pointer; transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease; }
+.affix-line.is-openable:hover,
+.affix-line.is-openable:focus-visible {
+  transform: translateY(-1px);
+  border-color: var(--acc);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 250, 235, 0.16),
+    0 3px 0 color-mix(in srgb, var(--acc) 40%, #05080a),
+    0 0 18px var(--acc-glow);
+  outline: none;
 }
+.affix-line.is-openable:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.1), 0 0 0 transparent; }
 
-/* Rank gem */
-.al-gem {
+/* Solid rank block (reference: chunky letter badge) */
+.al-rank {
   position: relative;
   flex: none;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0 42%, transparent 42%),
+    var(--acc);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.25);
 }
 
-.al-gem svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
+.al-rank b {
+  font: 900 15px/1 Georgia, serif;
+  color: var(--acc-ink);
+  letter-spacing: -0.02em;
 }
 
-.al-gem-body {
-  fill: color-mix(in srgb, var(--acc) 26%, #0b0f0c);
-  stroke: var(--acc);
-  stroke-width: 1.4;
+.al-rank b.is-double { font-size: 12.5px; letter-spacing: -0.08em; }
+
+.affix-line.rank-SS .al-rank {
+  background:
+    linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.75) 42% 52%, transparent 52%) 0 0 / 260% 100%,
+    linear-gradient(180deg, #fff3a8 0 42%, #ffd23f 42%);
+  animation: alSheen 2.6s linear infinite;
 }
 
-.al-gem-facet {
-  fill: color-mix(in srgb, var(--acc) 40%, transparent);
-  opacity: 0.55;
+.affix-line.rank-S .al-rank { background: linear-gradient(180deg, #ffb45c 0 42%, #ff8a1e 42%); }
+
+.al-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--acc);
+  --glyph-ink: #0b0e12;
 }
 
-.al-gem-rim {
-  fill: none;
-  stroke: rgba(255, 250, 235, 0.22);
-  stroke-width: 0.8;
-}
-
-.al-gem b {
-  position: relative;
-  font: 800 11px/1 Georgia, serif;
-  color: #fffaf0;
-  letter-spacing: 0;
-  text-shadow: 0 0 6px var(--acc-glow), 0 1px 0 rgba(0, 0, 0, 0.6);
-}
-
-.al-gem b.is-double {
-  font-size: 9.5px;
-  letter-spacing: -0.04em;
-}
-
-.affix-line.rank-S .al-gem,
-.affix-line.rank-SS .al-gem {
-  filter: drop-shadow(0 0 5px var(--acc-glow));
-}
+.affix-line.rank-D .al-glyph { color: #eadfc4; filter: none; }
 
 /* Exclusive wax seal */
 .al-seal {
@@ -108,6 +115,7 @@
   place-items: center;
   width: 17px;
   height: 17px;
+  margin-left: -3px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #e0624f, #9b2418 70%);
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 200, 170, 0.25);
@@ -117,31 +125,46 @@
 
 .al-name {
   flex: none;
-  font: 700 14px/1.1 var(--serif);
+  font: 800 14.5px/1.1 var(--serif);
   color: var(--acc);
   letter-spacing: 0.06em;
-  text-shadow: 0 0 10px var(--acc-glow);
+  text-shadow: 0 0 10px var(--acc-glow), 0 1px 0 rgba(0, 0, 0, 0.5);
 }
 
-.affix-line.rank-D .al-name {
-  color: #efe4c8;
-  text-shadow: none;
-}
+.affix-line.rank-D .al-name { color: #f3e8cc; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); }
 
 .al-text {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: rgba(243, 236, 220, 0.86);
+  color: rgba(246, 240, 226, 0.9);
   letter-spacing: 0.02em;
 }
+
+.al-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: rgba(255, 250, 235, 0.06);
+  color: color-mix(in srgb, var(--acc) 70%, #fff);
+  opacity: 0.55;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.al-more svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.affix-line.is-openable:hover .al-more { opacity: 1; transform: translateX(2px); }
+.al-tag + .al-more { margin-left: 4px; }
 
 .al-growth {
   flex: none;
   padding: 1px 5px;
-  border-radius: 3px;
-  background: rgba(110, 217, 166, 0.16);
+  border-radius: 4px;
+  background: rgba(110, 217, 166, 0.18);
   color: #8ff0c0;
   font: 700 11px/1.3 Georgia, serif;
 }
@@ -149,17 +172,14 @@
 .al-tag {
   flex: none;
   margin-left: auto;
-  padding: 2px 6px;
-  border-radius: 3px;
-  font: 700 10.5px/1.2 var(--sans);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 800 10.5px/1.25 var(--sans);
   font-style: normal;
   letter-spacing: 0.08em;
 }
 
-.al-tag.is-new {
-  background: var(--acc);
-  color: #140f06;
-}
+.al-tag.is-new { background: var(--acc); color: var(--acc-ink); box-shadow: 0 0 10px var(--acc-glow); }
 
 .al-tag.is-up {
   display: inline-flex;
@@ -170,110 +190,89 @@
   font-family: Georgia, serif;
 }
 
-.al-tag.is-up i {
-  font-style: normal;
-  opacity: 0.6;
-}
+.al-tag.is-up i { font-style: normal; opacity: 0.6; }
+.al-tag.is-dup { border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(243, 236, 220, 0.55); }
 
-.al-tag.is-dup {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: rgba(243, 236, 220, 0.5);
-}
-
-/* Compact (pockets, binder) */
-.affix-line.is-compact {
-  min-height: 24px;
+/* Equip socket (inspector / card detail) */
+.al-socket {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
   gap: 5px;
-  padding: 2px 8px 2px 3px;
+  margin-left: auto;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 250, 235, 0.16);
+  background: rgba(0, 0, 0, 0.28);
+  color: rgba(246, 240, 226, 0.7);
+  font: 700 10.5px/1.2 var(--sans);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.al-socket i {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border: 1.5px solid currentColor;
+  border-radius: 1px;
+}
+
+.al-socket:hover { border-color: var(--acc); color: #fff; }
+.al-socket.is-on { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+.al-socket.is-on i { background: currentColor; }
+
+.affix-line.is-idle { filter: saturate(0.55) brightness(0.86); }
+.affix-line.is-idle:hover { filter: none; }
+.affix-line.is-active.has-socket { border-color: var(--acc); box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.12), 0 2px 0 color-mix(in srgb, var(--acc) 40%, #05080a), 0 0 14px var(--acc-glow); }
+
+.affix-line.is-boosted .al-rank::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 0;
+  height: 0;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-bottom: 7px solid #6ed9a6;
+  filter: drop-shadow(0 0 3px rgba(110, 217, 166, 0.9));
+}
+
+/* Compact (inspector, rail, pockets) */
+.affix-line.is-compact {
+  min-height: 30px;
+  gap: 6px;
+  padding: 3px 8px 3px 3px;
+  border-radius: 7px;
   font-size: 11.5px;
 }
 
-.affix-line.is-compact .al-gem {
-  width: 19px;
-  height: 19px;
-}
-
-.affix-line.is-compact .al-gem b { font-size: 9.5px; }
-.affix-line.is-compact .al-gem b.is-double { font-size: 8px; }
-.affix-line.is-compact .al-name { font-size: 12px; letter-spacing: 0.04em; }
+.affix-line.is-compact .al-rank { width: 22px; height: 22px; border-radius: 5px; }
+.affix-line.is-compact .al-rank b { font-size: 12px; }
+.affix-line.is-compact .al-rank b.is-double { font-size: 10px; }
+.affix-line.is-compact .al-name { font-size: 12.5px; letter-spacing: 0.04em; }
 .affix-line.is-compact .al-seal { width: 14px; height: 14px; font-size: 8.5px; }
+.affix-line.is-compact .al-more { width: 15px; height: 15px; }
 
-/* Interactive (equip toggles) */
-button.affix-line {
-  width: 100%;
-  cursor: pointer;
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-button.affix-line:hover {
-  transform: translateX(2px);
-  border-color: color-mix(in srgb, var(--acc) 60%, transparent);
-}
-
-button.affix-line:not(.is-active) {
-  opacity: 0.62;
-  filter: saturate(0.6);
-}
-
-button.affix-line.is-active {
-  opacity: 1;
-  border-color: var(--acc);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--acc) 30%, transparent), 0 0 16px var(--acc-glow);
-}
-
-button.affix-line.is-active::after {
-  content: "";
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  width: 7px;
-  height: 7px;
-  transform: translateY(-50%) rotate(45deg);
-  background: var(--acc);
-  box-shadow: 0 0 8px var(--acc-glow);
-}
-
-.affix-line.is-boosted .al-gem::after {
-  content: "";
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 0;
-  height: 0;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-bottom: 6px solid #6ed9a6;
-  filter: drop-shadow(0 0 3px rgba(110, 217, 166, 0.8));
-}
-
-/* 负片: the line itself is printed in negative */
+/* 负片: the whole tag is printed in negative */
 .affix-line.is-negative {
-  border-color: rgba(20, 20, 20, 0.9);
+  --acc: #121212;
+  --acc-ink: #f4efe2;
+  border-color: #121212;
   background:
-    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0 3px, transparent 3px 7px) left / 5px 100% no-repeat,
-    linear-gradient(90deg, #f4efe2, #d9d3c4);
+    repeating-linear-gradient(180deg, #121212 0 3px, transparent 3px 7px) right 4px top 0 / 4px 100% no-repeat,
+    linear-gradient(90deg, #f6f1e4, #d8d1c0);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 0 #4a463d;
   color: #141210;
 }
 
-.affix-line.is-negative .al-name {
-  color: #0b0b0b;
-  text-shadow: none;
-}
-
-.affix-line.is-negative .al-text {
-  color: rgba(10, 10, 10, 0.78);
-  font-weight: 600;
-}
-
-.affix-line.is-negative .al-gem-body {
-  fill: #121212;
-  stroke: #121212;
-}
-
-.affix-line.is-negative .al-gem b {
-  color: #f4efe2;
-  text-shadow: none;
-}
+.affix-line.is-negative .al-rank { background: #121212; }
+.affix-line.is-negative .al-glyph { color: #f4efe2; --glyph-ink: #121212; }
+.affix-line.is-negative .al-name { color: #0b0b0b; text-shadow: none; }
+.affix-line.is-negative .al-text { color: rgba(10, 10, 10, 0.8); font-weight: 600; }
+.affix-line.is-negative .al-more { color: #121212; background: rgba(0, 0, 0, 0.08); }
 
 /* 玻璃: hairline cracks + cold sheen */
 .affix-line.is-glass::before {
@@ -282,12 +281,16 @@ button.affix-line.is-active::after {
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(115deg, transparent 40%, rgba(190, 235, 255, 0.12) 50%, transparent 60%),
-    linear-gradient(62deg, transparent 49.4%, rgba(210, 240, 255, 0.28) 50%, transparent 50.6%) 70% 0 / 60px 100% no-repeat,
-    linear-gradient(-48deg, transparent 49.4%, rgba(210, 240, 255, 0.22) 50%, transparent 50.6%) 82% 0 / 40px 100% no-repeat;
+    linear-gradient(115deg, transparent 40%, rgba(190, 235, 255, 0.14) 50%, transparent 60%),
+    linear-gradient(62deg, transparent 49.4%, rgba(210, 240, 255, 0.32) 50%, transparent 50.6%) 70% 0 / 60px 100% no-repeat,
+    linear-gradient(-48deg, transparent 49.4%, rgba(210, 240, 255, 0.26) 50%, transparent 50.6%) 82% 0 / 40px 100% no-repeat;
 }
 
 .affix-line.is-cursed .al-text { color: #ff9c8c; }
+
+@keyframes alSheen {
+  to { background-position: -260% 0, 0 0; }
+}
 
 /* Tiny gem row for thumbnails */
 .affix-gems {
@@ -365,7 +368,7 @@ button.affix-line.is-active::after {
   animation: arGlint 0.7s 0.12s ease-out both;
 }
 
-.ar-row.is-in .al-gem {
+.ar-row.is-in .al-rank {
   animation: arGem 0.46s cubic-bezier(0.3, 1.6, 0.4, 1) both;
 }
 
@@ -423,7 +426,8 @@ button.affix-line.is-active::after {
 @media (prefers-reduced-motion: reduce) {
   .ar-row.is-in .affix-line,
   .ar-row.is-in .affix-line::after,
-  .ar-row.is-in .al-gem,
+  .ar-row.is-in .al-rank,
+  .affix-line.rank-SS .al-rank,
   .ar-row.is-in .al-seal,
   .ar-row.is-in .al-tag,
   .ar-placeholder {

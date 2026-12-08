@@ -1,0 +1,195 @@
+/*
+ * Generated Greed Island BOOK art.
+ *
+ * The two WebP files are the visual source of truth here: the cover remains
+ * bright and illustrated, while the open spread is a blank map-like liner for
+ * the existing card dossier to sit on top of. CSS only supplies depth,
+ * readable DOM labels, and short intent/opening feedback.
+ */
+
+/* ---------- Closed generated cover ---------- */
+
+.gi-tome-assembly {
+  width: min(340px, 78vw);
+  aspect-ratio: 1055 / 1491;
+}
+
+.gi-tome-pages-block {
+  inset: 6px -13px 6px 10px;
+  border-color: rgba(197, 178, 137, 0.72);
+  background:
+    repeating-linear-gradient(90deg, #f5eedb 0 1px, #c5b88f 1px 3px),
+    #e8dec3;
+  box-shadow: 6px 12px 24px rgba(0, 0, 0, 0.5);
+}
+
+.gi-tome-assembly .gi-book-cover {
+  border-color: rgba(255, 242, 203, 0.82);
+  background: #17123f;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 242, 203, 0.22),
+    -7px 18px 34px rgba(0, 0, 0, 0.64),
+    0 0 0 rgba(255, 211, 93, 0);
+  transition:
+    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.42s ease,
+    filter 0.42s ease;
+}
+
+.gi-book-cover .book-cover-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  transition: filter 0.42s ease, transform 0.42s ease;
+}
+
+.gi-book-cover:hover,
+.gi-book-cover:focus-visible {
+  transform: rotateY(-12deg) translateY(-5px);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 247, 213, 0.52),
+    -12px 26px 46px rgba(0, 0, 0, 0.72),
+    0 0 34px rgba(255, 213, 95, 0.2);
+  filter: saturate(1.06) brightness(1.03);
+}
+
+.gi-book-cover:hover .book-cover-art,
+.gi-book-cover:focus-visible .book-cover-art {
+  filter: saturate(1.08) brightness(1.06);
+  transform: scale(1.012);
+}
+
+.gi-tome-assembly.is-opening .gi-book-cover {
+  transform: rotateY(-108deg);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 247, 213, 0.34),
+    -16px 24px 38px rgba(0, 0, 0, 0.7),
+    0 0 30px rgba(255, 211, 93, 0.22);
+  transition: transform 0.52s cubic-bezier(0.45, 0.05, 0.25, 1), box-shadow 0.52s ease;
+}
+
+.gi-tome-assembly.is-opening .book-cover-art {
+  filter: saturate(1.06) brightness(1.04);
+}
+
+.gi-book-cover-stage.is-opening .gi-book-cover-desk-glow {
+  opacity: 0.82;
+  transform: translate(-50%, -2%) scale(1.12);
+}
+
+.gi-book-cover-caption {
+  position: relative;
+  z-index: 2;
+}
+
+/* ---------- Open generated spread + normal dossier overlays ---------- */
+
+.physical-book-cover {
+  border-color: rgba(255, 215, 137, 0.56);
+  background:
+    linear-gradient(90deg, rgba(41, 16, 56, 0.8), rgba(91, 32, 46, 0.62) 48%, rgba(38, 18, 53, 0.82)),
+    #1a143d;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 241, 190, 0.16),
+    0 26px 60px rgba(0, 0, 0, 0.64),
+    0 0 40px rgba(244, 168, 84, 0.08);
+}
+
+.physical-book-cover .book-open-spread {
+  background: #d6f1d3 url("/art/book/book-spread.webp") center / 100% 100% no-repeat;
+  border-color: rgba(255, 236, 185, 0.72);
+  box-shadow: 0 18px 36px rgba(15, 16, 32, 0.38);
+}
+
+.physical-book-cover .book-page-surface {
+  background-color: #d6f1d3;
+  background-image: url("/art/book/book-spread.webp");
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  color: #172642;
+}
+
+.physical-book-cover .book-page-surface.side-left {
+  background-position: left center;
+  box-shadow: inset -18px 0 28px rgba(28, 32, 75, 0.2);
+}
+
+.physical-book-cover .book-page-surface.side-right {
+  background-position: right center;
+  box-shadow: inset 18px 0 28px rgba(28, 32, 75, 0.2);
+}
+
+.physical-book-cover .book-page-running-head {
+  color: rgba(28, 45, 78, 0.86);
+  border-color: rgba(42, 50, 96, 0.38);
+  text-shadow: 0 1px rgba(255, 255, 255, 0.28);
+}
+
+.physical-book-cover .book-page-running-head b {
+  color: #69263e;
+}
+
+.physical-book-cover .book-page-running-foot {
+  color: rgba(26, 44, 70, 0.7);
+}
+
+.physical-book-cover .book-pocket {
+  background: rgba(243, 255, 232, 0.78);
+  border-color: rgba(31, 52, 83, 0.32);
+  box-shadow: inset 0 2px 8px rgba(53, 76, 76, 0.18), 0 4px 8px rgba(30, 38, 76, 0.12);
+}
+
+.physical-book-cover .book-pocket:hover {
+  border-color: rgba(157, 48, 60, 0.7);
+  box-shadow: inset 0 2px 8px rgba(53, 76, 76, 0.14), 0 7px 13px rgba(30, 38, 76, 0.2);
+}
+
+.physical-book-cover .book-pocket.is-owned {
+  border-color: rgba(39, 83, 99, 0.46);
+}
+
+.physical-book-cover .book-pocket.is-alt-pocket {
+  border-color: rgba(155, 58, 66, 0.66);
+}
+
+.physical-book-cover .pocket-num {
+  color: #1f3c5a;
+}
+
+.physical-book-cover .pb-unknown {
+  background: rgba(38, 54, 87, 0.1);
+  color: rgba(32, 55, 82, 0.68);
+}
+
+.physical-book-cover .book-center-spine {
+  background: linear-gradient(90deg, #44213c, #9a4b45 48%, #40213d 100%);
+  border-color: rgba(255, 226, 166, 0.5);
+}
+
+.physical-book-cover .book-gutter-shadow {
+  background: linear-gradient(90deg, transparent, rgba(35, 14, 45, 0.46) 35%, rgba(29, 10, 45, 0.58) 50%, rgba(35, 14, 45, 0.46) 65%, transparent);
+}
+
+.physical-book-cover .book-ring-bridge {
+  background: linear-gradient(180deg, #fff6cc 0%, #e2af54 40%, #814623 78%, #f6d47c 100%);
+}
+
+.physical-book-cover .book-silk-ribbon {
+  background: linear-gradient(180deg, #c53b52, #711d38);
+}
+
+@media (max-width: 700px) {
+  .physical-book-cover .book-open-spread, .physical-book-cover .book-page-surface {
+    background-image: url("/art/book/book-spread-mobile.webp");
+  }
+}
+@media (max-width: 520px) {
+  .gi-tome-assembly { width: min(305px, 78vw); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gi-book-cover .book-cover-art, .gi-tome-assembly .gi-book-cover { transition: none; }
+}

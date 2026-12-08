@@ -1,0 +1,1518 @@
+/* ==========================================================================
+   GREED ISLAND COLLECTOR CARD SHADER & MATERIAL ENGINE
+   Inspired by simeydotme/pokemon-cards-css (Sunpillar + Cosmos + Etched SIR)
+   combined with authentic Hunter x Hunter Greed Island card frame anatomy.
+   ========================================================================== */
+
+:root {
+  --sunpillar-1: hsl(2, 100%, 73%);
+  --sunpillar-2: hsl(53, 100%, 69%);
+  --sunpillar-3: hsl(93, 100%, 69%);
+  --sunpillar-4: hsl(176, 100%, 76%);
+  --sunpillar-5: hsl(228, 100%, 74%);
+  --sunpillar-6: hsl(283, 100%, 73%);
+
+  /* Inline SVG etched micro-guilloche ridge pattern (for Full-Art & Mythic etched foil) */
+  --etched-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='0.34' stroke-width='0.75'%3E%3Cpath d='M0 8 Q16 0 32 8 T64 8 M0 20 Q16 12 32 20 T64 20 M0 32 Q16 24 32 32 T64 32 M0 44 Q16 36 32 44 T64 44 M0 56 Q16 48 32 56 T64 56'/%3E%3Cpath d='M8 0 Q0 16 8 32 T8 64 M24 0 Q16 16 24 32 T24 64 M40 0 Q32 16 40 32 T40 64 M56 0 Q48 16 56 32 T56 64' stroke-opacity='0.18'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Inline SVG cosmos stardust foil mask */
+  --cosmos-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='14' cy='18' r='1.3' opacity='0.85'/%3E%3Ccircle cx='52' cy='10' r='0.9' opacity='0.6'/%3E%3Ccircle cx='96' cy='24' r='1.5' opacity='0.9'/%3E%3Ccircle cx='30' cy='58' r='1.1' opacity='0.75'/%3E%3Ccircle cx='78' cy='46' r='0.8' opacity='0.65'/%3E%3Ccircle cx='108' cy='72' r='1.4' opacity='0.85'/%3E%3Ccircle cx='22' cy='96' r='1.2' opacity='0.8'/%3E%3Ccircle cx='66' cy='88' r='1.6' opacity='0.9'/%3E%3Ccircle cx='92' cy='108' r='0.9' opacity='0.6'/%3E%3Cpath d='M42 32 L44 37 L49 39 L44 41 L42 46 L40 41 L35 39 L40 37 Z' opacity='0.95'/%3E%3Cpath d='M88 68 L89.5 72 L93.5 73.5 L89.5 75 L88 79 L86.5 75 L82.5 73.5 L86.5 72 Z' opacity='0.85'/%3E%3Cpath d='M16 74 L17 77 L20 78 L17 79 L16 82 L15 79 L12 78 L15 77 Z' opacity='0.75'/%3E%3C/g%3E%3C/svg%3E");
+
+  /* Linen cardstock micro grain */
+  --linen-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg stroke='%23ffffff' stroke-opacity='0.06' stroke-width='0.6'%3E%3Cline x1='0' y1='4' x2='24' y2='4'/%3E%3Cline x1='0' y1='12' x2='24' y2='12'/%3E%3Cline x1='0' y1='20' x2='24' y2='20'/%3E%3Cline x1='6' y1='0' x2='6' y2='24'/%3E%3Cline x1='18' y1='0' x2='18' y2='24'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ---------- 3D Card Container & Rotator ---------- */
+
+.gi-card-root {
+  --pointer-x: 50%;
+  --pointer-y: 50%;
+  --background-x: 50%;
+  --background-y: 50%;
+  --pointer-from-center: 0;
+  --pointer-from-left: 0.5;
+  --pointer-from-top: 0.5;
+  --rotate-x: 0deg;
+  --rotate-y: 0deg;
+  --card-opacity: 0;
+  --shadow-x: 0px;
+  --shadow-y: 12px;
+  --card-radius: 4.5% / 3.1%;
+
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  perspective: 920px;
+  user-select: none;
+  -webkit-user-select: none;
+  contain: layout style;
+  container-type: inline-size;
+}
+
+/* Single GPU-accelerated WebGL GLSL Foil Canvas Layer (1 draw call vs 5 stacked CSS blend passes!) */
+.gi-foil-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.variant-normal .gi-foil-canvas {
+  z-index: 8;
+  opacity: 0.84;
+}
+
+.variant-normal.tier-holo .gi-foil-canvas {
+  opacity: 0.88;
+}
+
+.variant-normal.tier-cosmos .gi-foil-canvas {
+  opacity: 0.92;
+}
+
+.variant-normal.tier-mythic .gi-foil-canvas,
+.variant-normal.tier-gm .gi-foil-canvas {
+  opacity: 0.96;
+}
+
+.variant-full .gi-foil-canvas {
+  z-index: 8;
+  opacity: 0.98;
+}
+
+/* ==========================================================================
+   BASELINE SHEEN FOR ALL CARDS + AUTOMATIC GPU SHIMMER FOR HIGH RARITIES
+   (Pure GPU transform: translate3d — silky 60fps even across BOOK pages!)
+   ========================================================================== */
+
+.gi-auto-sheen {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+/* Subtle tactile satin corner highlight on ALL cards (so even D-H never looks flat) */
+.gi-auto-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    132deg,
+    rgba(255, 250, 236, 0.16) 0%,
+    rgba(255, 250, 236, 0.04) 24%,
+    transparent 46%,
+    transparent 76%,
+    rgba(255, 246, 224, 0.08) 100%
+  );
+  opacity: 0.78;
+}
+
+.tier-satin .gi-auto-sheen::after {
+  background: linear-gradient(
+    132deg,
+    rgba(130, 218, 255, 0.24) 0%,
+    rgba(88, 194, 255, 0.06) 28%,
+    transparent 52%,
+    rgba(130, 218, 255, 0.12) 100%
+  );
+}
+
+.tier-holo .gi-auto-sheen::after {
+  background: linear-gradient(
+    132deg,
+    rgba(216, 152, 255, 0.24) 0%,
+    transparent 34%,
+    transparent 70%,
+    rgba(124, 206, 255, 0.16) 100%
+  );
+}
+
+.tier-cosmos .gi-auto-sheen::after {
+  background: linear-gradient(
+    132deg,
+    rgba(255, 198, 92, 0.28) 0%,
+    rgba(255, 130, 28, 0.08) 32%,
+    transparent 64%,
+    rgba(255, 166, 48, 0.18) 100%
+  );
+}
+
+.tier-mythic .gi-auto-sheen::after {
+  background: linear-gradient(
+    132deg,
+    rgba(255, 244, 174, 0.34) 0%,
+    rgba(255, 180, 42, 0.10) 34%,
+    transparent 64%,
+    rgba(255, 212, 72, 0.22) 100%
+  );
+}
+
+.variant-full .gi-auto-sheen::after {
+  background: linear-gradient(
+    132deg,
+    rgba(255, 118, 232, 0.24) 0%,
+    rgba(255, 228, 108, 0.12) 26%,
+    transparent 52%,
+    rgba(72, 234, 255, 0.18) 82%,
+    rgba(168, 116, 255, 0.22) 100%
+  );
+}
+
+/* Flowing automatic light-bar sweep (hover on base cards; ALWAYS-ON for high rarities!) */
+.gi-auto-sheen::before {
+  content: "";
+  position: absolute;
+  inset: -45% -65%;
+  width: 62%;
+  opacity: 0;
+  transform: translate3d(-155%, 0, 0) skewX(-24deg);
+  will-change: transform, opacity;
+}
+
+/* Base hover glint for D-H & B/C */
+.tier-matte .gi-auto-sheen::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 236, 0.22) 48%,
+    rgba(255, 255, 255, 0.32) 52%,
+    transparent 100%
+  );
+}
+
+.tier-satin .gi-auto-sheen::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(88, 194, 255, 0.28) 34%,
+    rgba(222, 248, 255, 0.56) 50%,
+    rgba(88, 194, 255, 0.26) 66%,
+    transparent 100%
+  );
+}
+
+.gi-card-root.tier-matte:hover .gi-auto-sheen::before,
+.gi-card-root.tier-satin:hover .gi-auto-sheen::before {
+  animation: giHoverSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Automatic always-on flowing shimmer for A (Purple), S (Orange), SS (Gold), GM (Cyan), Full-Art (Rainbow)! */
+.gi-card-root.tier-holo .gi-auto-sheen::before {
+  width: 68%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(206, 116, 255, 0.36) 26%,
+    rgba(248, 214, 255, 0.62) 48%,
+    rgba(104, 218, 255, 0.42) 72%,
+    transparent 100%
+  );
+  animation: giAutoShimmer 3.8s ease-in-out infinite;
+}
+
+.gi-card-root.tier-cosmos .gi-auto-sheen::before {
+  width: 74%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 112, 20, 0.42) 22%,
+    rgba(255, 228, 120, 0.72) 48%,
+    rgba(255, 146, 36, 0.46) 70%,
+    transparent 100%
+  );
+  animation: giAutoShimmer 3.1s ease-in-out infinite;
+}
+
+.gi-card-root.tier-mythic .gi-auto-sheen::before {
+  width: 78%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 140, 26, 0.44) 20%,
+    rgba(255, 236, 98, 0.76) 44%,
+    rgba(255, 254, 228, 0.88) 52%,
+    rgba(255, 198, 52, 0.52) 68%,
+    transparent 100%
+  );
+  animation: giAutoShimmer 2.6s ease-in-out infinite;
+}
+
+.gi-card-root.tier-gm .gi-auto-sheen::before {
+  width: 72%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(96, 232, 255, 0.38) 28%,
+    rgba(226, 252, 255, 0.70) 50%,
+    rgba(176, 114, 255, 0.44) 72%,
+    transparent 100%
+  );
+  animation: giAutoShimmer 2.9s ease-in-out infinite;
+}
+
+.gi-card-root.variant-full .gi-auto-sheen::before {
+  width: 84%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 79, 216, 0.46) 18%,
+    rgba(255, 166, 46, 0.52) 34%,
+    rgba(255, 244, 108, 0.64) 48%,
+    rgba(72, 255, 168, 0.52) 62%,
+    rgba(64, 228, 255, 0.54) 76%,
+    rgba(166, 108, 255, 0.44) 88%,
+    transparent 100%
+  );
+  animation: giAutoShimmerRainbow 2.5s ease-in-out infinite;
+}
+
+.gi-card-root.is-supreme-full .gi-auto-sheen::before {
+  width: 90%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 79, 216, 0.50) 14%,
+    rgba(255, 214, 62, 0.68) 32%,
+    rgba(255, 254, 224, 0.84) 48%,
+    rgba(72, 255, 178, 0.56) 64%,
+    rgba(64, 232, 255, 0.58) 78%,
+    rgba(174, 110, 255, 0.48) 90%,
+    transparent 100%
+  );
+  animation: giAutoShimmerRainbow 2.2s ease-in-out infinite;
+}
+
+@keyframes giHoverSweep {
+  0% {
+    opacity: 0;
+    transform: translate3d(-155%, 0, 0) skewX(-24deg);
+  }
+  20% {
+    opacity: 0.92;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(265%, 0, 0) skewX(-24deg);
+  }
+}
+
+@keyframes giAutoShimmer {
+  0%, 14% {
+    opacity: 0;
+    transform: translate3d(-165%, 0, 0) skewX(-24deg);
+  }
+  28% {
+    opacity: 0.88;
+  }
+  58% {
+    opacity: 0.78;
+  }
+  72%, 100% {
+    opacity: 0;
+    transform: translate3d(275%, 0, 0) skewX(-24deg);
+  }
+}
+
+@keyframes giAutoShimmerRainbow {
+  0%, 8% {
+    opacity: 0;
+    transform: translate3d(-170%, 0, 0) skewX(-24deg);
+  }
+  24% {
+    opacity: 0.95;
+  }
+  62% {
+    opacity: 0.9;
+  }
+  78%, 100% {
+    opacity: 0;
+    transform: translate3d(280%, 0, 0) skewX(-24deg);
+  }
+}
+
+/* Lightweight static metallic rim (vivid rarity color coding!) */
+.gi-static-rim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.variant-normal.tier-matte .gi-static-rim {
+  box-shadow: inset 0 0 0 1px rgba(232, 222, 196, 0.24);
+}
+
+.variant-normal.tier-satin .gi-static-rim {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(108, 206, 255, 0.56),
+    inset 0 0 10px rgba(72, 184, 255, 0.16);
+}
+
+.variant-normal.tier-holo .gi-static-rim {
+  box-shadow:
+    inset 0 0 0 1.8px rgba(204, 126, 255, 0.72),
+    inset 0 0 12px rgba(186, 98, 255, 0.24);
+}
+
+.variant-normal.tier-cosmos .gi-static-rim {
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 162, 48, 0.86),
+    inset 0 0 14px rgba(255, 124, 20, 0.34);
+}
+
+.variant-normal.tier-mythic .gi-static-rim {
+  box-shadow:
+    inset 0 0 0 2.2px rgba(255, 228, 92, 0.94),
+    inset 0 0 16px rgba(255, 178, 36, 0.42);
+}
+
+.variant-normal.tier-gm .gi-static-rim {
+  box-shadow:
+    inset 0 0 0 2px rgba(106, 234, 255, 0.85),
+    inset 0 0 14px rgba(160, 110, 255, 0.34);
+}
+
+.variant-full .gi-static-rim {
+  padding: 2.6px;
+  background: linear-gradient(
+    125deg,
+    #ff4fd8 0%,
+    #ff9c2a 18%,
+    #fff04d 36%,
+    #3dff9e 54%,
+    #2ce6ff 72%,
+    #9f62ff 88%,
+    #ff4fd8 100%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* Zero-Spoiler Recessed Unknown Card Pocket */
+.gi-unknown-card {
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  border-radius: 4.5% / 3.1%;
+  padding: 6%;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      rgba(218, 192, 138, 0.025) 0 8px,
+      transparent 8px 16px
+    ),
+    radial-gradient(circle at 50% 42%, #19261f 0%, #0d1511 72%, #080e0b 100%);
+  border: 1.5px dashed rgba(196, 174, 122, 0.28);
+  box-shadow:
+    inset 0 3px 16px rgba(0, 0, 0, 0.65),
+    0 4px 14px rgba(0, 0, 0, 0.32);
+  display: flex;
+  user-select: none;
+  container-type: inline-size;
+}
+
+.gi-unknown-inner {
+  flex: 1;
+  border-radius: 3% / 2%;
+  border: 1px solid rgba(218, 192, 138, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5cqi;
+  padding: 8cqi;
+  color: #8b978a;
+  text-align: center;
+}
+
+.gi-unknown-num {
+  font: 700 6.4cqi/1 Georgia, serif;
+  letter-spacing: 0.12em;
+  color: #bfa97a;
+  padding: 2.2cqi 5cqi;
+  border-radius: 999px;
+  background: rgba(12, 20, 15, 0.72);
+  border: 1px solid rgba(218, 192, 138, 0.24);
+}
+
+.gi-unknown-sigil {
+  width: 24cqi;
+  height: 24cqi;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(218, 192, 138, 0.1), rgba(8, 14, 11, 0.8));
+  border: 1px solid rgba(218, 192, 138, 0.26);
+  color: rgba(218, 192, 138, 0.56);
+}
+
+.gi-unknown-title {
+  font: 700 6.6cqi/1 var(--serif);
+  letter-spacing: 0.16em;
+  color: rgba(208, 198, 174, 0.55);
+}
+
+.gi-unknown-sub {
+  font-size: 4.5cqi;
+  letter-spacing: 0.1em;
+  color: rgba(154, 166, 152, 0.58);
+}
+
+.gi-card-rotator {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y));
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--card-radius);
+}
+
+.gi-card-root.is-tiltable .gi-card-rotator {
+  transition: transform 0.06s linear;
+}
+
+.gi-card-root.is-flipped .gi-card-rotator {
+  transform: rotateX(var(--rotate-x)) rotateY(calc(180deg + var(--rotate-y)));
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gi-card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.gi-card-back-side {
+  transform: rotateY(180deg);
+}
+
+/* Dynamic physical cast shadow + vivid escalating rarity edge aura */
+.gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 24px rgba(0, 0, 0, 0.56),
+    0 2px 6px rgba(0, 0, 0, 0.42),
+    0 0 12px rgba(232, 222, 196, calc(0.06 + var(--card-opacity) * 0.14));
+}
+
+.gi-card-root.tier-satin .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 26px rgba(0, 0, 0, 0.60),
+    0 0 18px rgba(84, 190, 255, calc(0.22 + var(--card-opacity) * 0.34)),
+    0 0 36px rgba(52, 148, 255, calc(0.10 + var(--card-opacity) * 0.18));
+}
+
+.gi-card-root.tier-holo .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 28px rgba(0, 0, 0, 0.64),
+    0 0 24px rgba(196, 108, 255, calc(0.36 + var(--card-opacity) * 0.42)),
+    0 0 48px rgba(108, 198, 255, calc(0.18 + var(--card-opacity) * 0.28));
+}
+
+.gi-card-root.tier-cosmos .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 32px rgba(0, 0, 0, 0.68),
+    0 0 28px rgba(255, 138, 28, calc(0.46 + var(--card-opacity) * 0.44)),
+    0 0 58px rgba(255, 196, 56, calc(0.26 + var(--card-opacity) * 0.34)),
+    0 0 14px rgba(255, 224, 126, calc(0.24 + var(--card-opacity) * 0.32));
+}
+
+.gi-card-root.tier-mythic .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 36px rgba(0, 0, 0, 0.74),
+    0 0 34px rgba(255, 214, 46, calc(0.56 + var(--card-opacity) * 0.44)),
+    0 0 72px rgba(255, 118, 34, calc(0.34 + var(--card-opacity) * 0.38)),
+    0 0 18px rgba(255, 250, 194, calc(0.34 + var(--card-opacity) * 0.36));
+}
+
+.gi-card-root.tier-gm .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 34px rgba(0, 0, 0, 0.74),
+    0 0 32px rgba(106, 234, 255, calc(0.46 + var(--card-opacity) * 0.42)),
+    0 0 64px rgba(168, 112, 255, calc(0.30 + var(--card-opacity) * 0.34));
+}
+
+.gi-card-root.variant-full .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 36px rgba(0, 0, 0, 0.78),
+    0 0 28px rgba(255, 86, 214, calc(0.48 + var(--card-opacity) * 0.38)),
+    0 0 56px rgba(56, 228, 255, calc(0.34 + var(--card-opacity) * 0.36)),
+    0 0 82px rgba(255, 214, 78, calc(0.22 + var(--card-opacity) * 0.30));
+}
+
+.gi-card-root.is-supreme-full .gi-card-front {
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 40px rgba(0, 0, 0, 0.82),
+    0 0 32px rgba(255, 224, 72, calc(0.56 + var(--card-opacity) * 0.38)),
+    0 0 64px rgba(255, 86, 216, calc(0.44 + var(--card-opacity) * 0.36)),
+    0 0 98px rgba(56, 232, 255, calc(0.34 + var(--card-opacity) * 0.34));
+}
+
+/* ==========================================================================
+   AUTHENTIC NORMAL GREED ISLAND CARD FRAME
+   ========================================================================== */
+
+.gi-normal-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 4.5%;
+  gap: 3.1%;
+  background:
+    var(--linen-svg),
+    linear-gradient(150deg, #272b28 0%, #171a18 48%, #222523 100%);
+  color: #1f221d;
+  border: 2px solid #2e322e;
+}
+
+/* Tier-specific outer card body plating (Normal classic frame) */
+.variant-normal.tier-matte .gi-normal-shell {
+  background:
+    var(--linen-svg),
+    linear-gradient(155deg, #323530 0%, #1d201d 55%, #2a2d28 100%);
+  border-color: #65675c;
+}
+
+.variant-normal.tier-satin .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #98d4f5 0%, #3a75a8 28%, #cceeff 54%, #2d5d8a 82%, #7ec2ee 100%);
+  border-color: #8edaff;
+}
+
+.variant-normal.tier-holo .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #d79eff 0%, #6b349e 25%, #efd1ff 52%, #522985 78%, #bf7bff 100%);
+  border-color: #dfadff;
+}
+
+.variant-normal.tier-cosmos .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #ffbe5e 0%, #c85610 24%, #ffe59c 50%, #b4470c 76%, #ff992e 100%);
+  border-color: #ffbd52;
+}
+
+.variant-normal.tier-mythic .gi-normal-shell {
+  background:
+    linear-gradient(125deg, #fff5b8 0%, #f09e18 20%, #fff09e 42%, #d16414 64%, #ffe56b 84%, #e88e16 100%);
+  border-color: #fff3b0;
+}
+
+.variant-normal.tier-gm .gi-normal-shell {
+  background:
+    linear-gradient(135deg, #313844 0%, #11141a 35%, #3d4657 54%, #0f1217 82%, #29313d 100%);
+  border-color: #6aeaff;
+}
+
+/* Ornate 3-panel top cartouche (stays razor-sharp above base foil!) */
+.gi-cartouche {
+  position: relative;
+  z-index: 7;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 2.2%;
+  height: 11.2%;
+  flex: none;
+}
+
+.gi-c-num,
+.gi-c-name,
+.gi-c-rank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #f7f0dc 0%, #e7dabb 100%);
+  border: 1.5px solid #2b2720;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 252, 240, 0.7),
+    inset 0 -1px 2px rgba(96, 76, 40, 0.25);
+  border-radius: 3px;
+  padding: 0 4.5cqi;
+  line-height: 1;
+  color: #1c1d18;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gi-c-num {
+  font: 800 5.4cqi/1 Georgia, "Times New Roman", serif;
+  letter-spacing: 0.03em;
+  min-width: 17cqi;
+  padding-inline: 2.4cqi;
+}
+
+.gi-c-name {
+  font: 700 var(--card-name-size)/1.08 var(--serif);
+  min-width: 0;
+  padding-inline: 2.5cqi;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.gi-c-rank {
+  font: 800 5cqi/1 Georgia, "Times New Roman", serif;
+  min-width: 19cqi;
+  padding-inline: 2.4cqi;
+  letter-spacing: 0.02em;
+}
+
+.gi-c-rank.tier-mythic {
+  background: linear-gradient(135deg, #fff7bf, #ffd233 52%, #ff7a1f);
+  color: #3a1800;
+  border-color: #9e4b00;
+}
+
+.gi-c-rank.tier-cosmos {
+  background: linear-gradient(135deg, #ffe29a, #ff9224 58%, #e35612);
+  color: #2f1200;
+  border-color: #8f3806;
+}
+
+.gi-c-rank.tier-holo {
+  background: linear-gradient(135deg, #f3dcff, #c574ff 62%, #8e48db);
+  color: #220b3d;
+  border-color: #5b2599;
+}
+
+.gi-c-rank.tier-satin {
+  background: linear-gradient(135deg, #dff6ff, #6bc6ff 65%, #3894e6);
+  color: #082744;
+  border-color: #1f5f9e;
+}
+
+.gi-c-rank.tier-gm {
+  background: linear-gradient(135deg, #1b2430, #0d1219);
+  color: #7df0ff;
+  border-color: #5eb9de;
+}
+
+.type-gm .gi-c-num,
+.type-gm .gi-c-name {
+  background: linear-gradient(180deg, #1f252f, #13171e);
+  color: #e6eef5;
+  border-color: #556478;
+  box-shadow: inset 0 0 0 1px rgba(140, 210, 245, 0.22);
+}
+
+/* Center 4:3 Illustration Window */
+.gi-art-frame {
+  position: relative;
+  z-index: 7;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  flex: none;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 2px solid #ece3c8;
+  outline: 1.5px solid #1e1d19;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 2px 6px rgba(0, 0, 0, 0.42);
+  background: #141c18;
+}
+
+.gi-normal-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Art-window localized holo ribbons — jewel-like, crisp, never washes out bright vector skies! */
+.gi-art-holo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.variant-normal.tier-holo .gi-art-holo {
+  opacity: calc(0.18 + var(--card-opacity) * 0.36);
+  background-image: linear-gradient(
+    118deg,
+    transparent 16%,
+    rgba(92, 236, 206, 0.34) 30%,
+    rgba(96, 178, 255, 0.34) 40%,
+    rgba(255, 224, 118, 0.38) 50%,
+    rgba(218, 128, 255, 0.28) 60%,
+    transparent 74%
+  );
+  background-size: 260% 260%;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+.variant-normal.tier-cosmos .gi-art-holo {
+  opacity: calc(0.24 + var(--card-opacity) * 0.44);
+  background-image:
+    var(--cosmos-svg),
+    linear-gradient(
+      124deg,
+      transparent 10%,
+      rgba(255, 212, 92, 0.32) 26%,
+      rgba(122, 240, 210, 0.36) 42%,
+      rgba(164, 134, 255, 0.34) 56%,
+      rgba(255, 198, 102, 0.32) 70%,
+      transparent 86%
+    );
+  background-size: 104px 104px, 280% 280%;
+  background-position:
+    calc(var(--background-x) * 1.15) calc(var(--background-y) * 1.15),
+    var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+.variant-normal.tier-mythic .gi-art-holo {
+  opacity: calc(0.28 + var(--card-opacity) * 0.48);
+  background-image:
+    var(--cosmos-svg),
+    linear-gradient(
+      114deg,
+      transparent 8%,
+      rgba(255, 214, 92, 0.44) 24%,
+      rgba(255, 136, 214, 0.36) 38%,
+      rgba(116, 236, 255, 0.4) 52%,
+      rgba(255, 232, 130, 0.44) 66%,
+      transparent 82%
+    );
+  background-size: 92px 92px, 280% 280%;
+  background-position:
+    calc(100% - var(--background-x)) calc(100% - var(--background-y)),
+    var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+}
+
+/* Bottom Authentic Marbled Type Mat */
+.gi-lower-mat {
+  flex: 1;
+  min-height: 0;
+  padding: 4.5%;
+  border-radius: 3px;
+  border: 1.5px solid rgba(18, 16, 12, 0.85);
+  display: flex;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.35);
+}
+
+/* Crimson Ruby Marble for Specified Slot (000-099) */
+.type-slot .gi-lower-mat {
+  background:
+    radial-gradient(circle at 22% 28%, rgba(255, 160, 178, 0.38), transparent 44%),
+    radial-gradient(circle at 78% 72%, rgba(235, 112, 138, 0.34), transparent 46%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 200, 210, 0.08) 0 4px,
+      rgba(74, 12, 26, 0.22) 4px 10px
+    ),
+    linear-gradient(145deg, #8f223d 0%, #5c1125 52%, #a12c49 100%);
+}
+
+/* Arcane Sapphire Marble for Spell Cards (1001-1040) */
+.type-spell .gi-lower-mat {
+  background:
+    radial-gradient(circle at 26% 24%, rgba(140, 212, 255, 0.4), transparent 46%),
+    radial-gradient(circle at 80% 76%, rgba(112, 174, 245, 0.34), transparent 44%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(195, 232, 255, 0.09) 0 4px,
+      rgba(14, 34, 68, 0.24) 4px 10px
+    ),
+    linear-gradient(145deg, #21518d 0%, #133159 52%, #2c65ab 100%);
+}
+
+/* Antique Amber-Emerald Marble for Free Item Cards */
+.type-item .gi-lower-mat {
+  background:
+    radial-gradient(circle at 24% 25%, rgba(255, 224, 140, 0.38), transparent 46%),
+    radial-gradient(circle at 76% 78%, rgba(128, 206, 152, 0.28), transparent 46%),
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 240, 180, 0.08) 0 4px,
+      rgba(56, 42, 12, 0.22) 4px 10px
+    ),
+    linear-gradient(145deg, #9a7424 0%, #634914 52%, #b28a30 100%);
+}
+
+/* Obsidian Void Marble for GM Cards */
+.type-gm .gi-lower-mat {
+  background:
+    radial-gradient(circle at 20% 30%, rgba(138, 224, 255, 0.26), transparent 45%),
+    radial-gradient(circle at 80% 74%, rgba(178, 126, 255, 0.24), transparent 45%),
+    linear-gradient(145deg, #252b36 0%, #101318 55%, #2b3240 100%);
+}
+
+.gi-effect-box {
+  position: relative;
+  z-index: 7;
+  flex: 1;
+  min-height: 0;
+  background: linear-gradient(180deg, #faf5e7 0%, #efe6cf 100%);
+  border: 1.5px solid #26221a;
+  border-radius: 2px;
+  padding: 4.5% 5.5%;
+  display: flex;
+  flex-direction: column;
+  gap: 2.5%;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.type-gm .gi-effect-box {
+  background: linear-gradient(180deg, #161b23 0%, #0f1319 100%);
+  border-color: #5b6d82;
+  color: #dce7f2;
+}
+
+.gi-effect-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-bottom: 1px solid rgba(58, 48, 30, 0.18);
+  padding-bottom: 2.5%;
+  flex: none;
+}
+
+.type-gm .gi-effect-meta {
+  border-bottom-color: rgba(140, 210, 245, 0.2);
+}
+
+.gi-effect-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 700 3.7cqi/1 var(--serif);
+  color: #594b31;
+  white-space: nowrap;
+}
+
+.type-gm .gi-effect-type {
+  color: #8ee5ff;
+}
+
+.gi-effect-en {
+  font: italic 3.5cqi/1 Georgia, serif;
+  color: #7c6f58;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.type-gm .gi-effect-en {
+  color: #93a7be;
+}
+
+.gi-effect-desc {
+  margin: 0;
+  font-size: 4.1cqi;
+  line-height: 1.44;
+  color: #24231d;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.type-gm .gi-effect-desc {
+  color: #d6e1ec;
+}
+
+.is-compact .gi-effect-en {
+  display: none;
+}
+.is-compact .gi-effect-desc {
+  font-size: 4.4cqi;
+  -webkit-line-clamp: 3;
+  line-height: 1.38;
+}
+
+/* ==========================================================================
+   FULL-ART ALT (全幅异画) COLLECTOR LAYOUT
+   ========================================================================== */
+
+.variant-full .gi-card-front {
+  background: #10141c;
+  color: #fff8e6;
+}
+
+.gi-full-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+/* Keep the illustration edge to edge; the footer supplies its own local ink wash. */
+.gi-full-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  box-shadow: inset 0 0 4cqi #11232b4a;
+}
+
+.gi-full-border {
+  position: absolute;
+  inset: 1.45%;
+  z-index: 7;
+  pointer-events: none;
+  border-radius: 2.5% / 1.8%;
+  border: 1px solid #edd6a0;
+  box-shadow: inset 0 0 0 1px #132524c9, 0 0 0 1px #2d3c3d;
+}
+
+.gi-full-header {
+  position: absolute;
+  inset: 5.2% 5.8% auto;
+  z-index: 8;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.gi-full-num, .gi-full-rank {
+  color: #fff4ce;
+  font: 700 4.8cqi/1 Georgia, serif;
+  font-variant-numeric: lining-nums tabular-nums;
+  border-block: 1px solid #ddc28a;
+  text-shadow: 0 1px 2px #101815;
+}
+.gi-full-num {
+  padding: 1.15cqi 3.3cqi 1.25cqi 2.15cqi;
+  background: linear-gradient(110deg,#132d32f5,#153e42ed);
+  clip-path: polygon(0 0,100% 0,calc(100% - 1.4cqi) 100%,0 100%);
+}
+.gi-full-num small { font-size: .57em; color: #dfc383; vertical-align: .18em; }
+.gi-full-rank {
+  padding: 1.15cqi 2.15cqi 1.25cqi 3.3cqi;
+  background: linear-gradient(110deg,#243438eb,#142527fa);
+  clip-path: polygon(1.4cqi 0,100% 0,100% 100%,0 100%);
+}
+
+.gi-full-footer {
+  position: absolute;
+  z-index: 6;
+  inset: auto 0 0;
+  padding: 9cqi 7% 6.4%;
+  color: #fcf4de;
+  text-align: start;
+  background: linear-gradient(to bottom, transparent 0, #0c1721bd 7cqi, #0c1722ee 52%, #0b1925fa 100%);
+  text-shadow: 0 1px 3px #08121b;
+}
+.gi-full-imprint {
+  display: flex;
+  align-items: center;
+  gap: 2cqi;
+  font: 650 2.8cqi/1.2 var(--sans);
+  color: #fff2cc;
+  letter-spacing: .04em;
+}
+.gi-full-imprint::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg,#dabb7da6,transparent);
+}
+.gi-full-edition { display: inline-flex; align-items: center; gap: 2cqi; color: #ebce93; }
+.gi-full-edition::before { content: ""; width: 1cqi; height: 1cqi; transform: rotate(45deg); background: currentColor; }
+.gi-full-name {
+  display: block;
+  margin-top: 1.2cqi;
+  font: 700 clamp(4.7cqi, calc(var(--card-name-size) * 1.56), 7.9cqi)/1.1 var(--serif);
+  color: #fff6df;
+  overflow-wrap: anywhere;
+}
+.gi-full-effect {
+  margin: 1.8cqi 0 0;
+  font: 500 clamp(2.65cqi, var(--effect-size), 3.35cqi)/1.35 var(--sans);
+  color: #f2ebd9;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 145px) {
+  .gi-full-footer { padding-bottom: 8%; }
+  .gi-full-imprint { font-size: 4cqi; }
+  .gi-full-effect { display: none; }
+}
+
+/* ==========================================================================
+   PHYSICAL MULTI-LAYER COLLECTOR FOIL STACK (SETI V2 × GREED ISLAND 100x)
+   WebGL Foil Canvas + Etched Guilloche + Parallax Stardust + Specular Glare
+   + Angle-Reactive Conic Prismatic Rim!
+   ========================================================================== */
+
+.gi-layer-etched,
+.gi-layer-sparkle,
+.gi-layer-glare,
+.gi-layer-rim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+}
+
+.gi-layer-etched {
+  z-index: 8;
+  background-image: var(--etched-svg);
+  background-size: 36px 36px;
+  background-position: var(--background-x) var(--background-y);
+  mix-blend-mode: overlay;
+  opacity: 0;
+}
+
+.gi-layer-sparkle {
+  z-index: 9;
+  background-image:
+    var(--cosmos-svg),
+    radial-gradient(
+      circle at var(--pointer-x) var(--pointer-y),
+      rgba(255, 255, 255, 0.34) 0%,
+      transparent 54%
+    );
+  background-size: 96px 96px, 100% 100%;
+  background-position:
+    calc(var(--background-x) * 1.45) calc(var(--background-y) * 1.45),
+    center;
+  mix-blend-mode: color-dodge;
+  opacity: 0;
+}
+
+.gi-layer-glare {
+  z-index: 9;
+  opacity: calc(0.14 + var(--card-opacity) * 0.52);
+  background-image: radial-gradient(
+    farthest-corner circle at var(--pointer-x) var(--pointer-y),
+    rgba(255, 253, 240, 0.48) 0%,
+    rgba(255, 244, 214, 0.16) 28%,
+    rgba(8, 12, 20, 0.22) 86%
+  );
+  mix-blend-mode: soft-light;
+}
+
+/* Angle-reactive luminous conic border rim (rotates live with card tilt / pointer!) */
+.gi-layer-rim {
+  z-index: 11;
+  padding: 2px;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+}
+
+/* ---- TIER 1: MATTE LINEN (D-H Normal) ---- */
+.variant-normal.tier-matte .gi-layer-glare {
+  opacity: calc(0.08 + var(--card-opacity) * 0.30);
+  background-image: radial-gradient(
+    farthest-corner circle at var(--pointer-x) var(--pointer-y),
+    rgba(255, 248, 232, 0.30) 5%,
+    rgba(255, 244, 220, 0.08) 32%,
+    rgba(0, 0, 0, 0.16) 90%
+  );
+}
+
+/* ---- TIER 2: FROST SAPPHIRE SATIN (B/C Normal) ---- */
+.variant-normal.tier-satin .gi-layer-etched {
+  opacity: calc(0.08 + var(--card-opacity) * 0.18);
+}
+
+.variant-normal.tier-satin .gi-layer-rim {
+  padding: 2px;
+  background: conic-gradient(
+    from calc(var(--pointer-from-left) * 260deg),
+    rgba(102, 218, 255, 0.85),
+    rgba(218, 248, 255, 0.92),
+    rgba(64, 162, 255, 0.72),
+    rgba(142, 232, 255, 0.86),
+    rgba(102, 218, 255, 0.85)
+  );
+  opacity: calc(0.38 + var(--card-opacity) * 0.46);
+}
+
+/* ---- TIER 3: ARCANE AMETHYST HOLO (A Epic Normal) ---- */
+.variant-normal.tier-holo .gi-layer-etched {
+  opacity: calc(0.18 + var(--card-opacity) * 0.30);
+}
+
+.variant-normal.tier-holo .gi-layer-sparkle {
+  opacity: calc(0.20 + var(--card-opacity) * 0.42);
+}
+
+.variant-normal.tier-holo .gi-layer-rim {
+  padding: 2.4px;
+  background: conic-gradient(
+    from calc(var(--pointer-from-left) * 320deg + var(--pointer-from-top) * 90deg),
+    rgba(214, 128, 255, 0.96),
+    rgba(108, 224, 255, 0.94),
+    rgba(255, 174, 244, 0.92),
+    rgba(142, 126, 255, 0.94),
+    rgba(214, 128, 255, 0.96)
+  );
+  opacity: calc(0.56 + var(--card-opacity) * 0.40);
+}
+
+/* ---- TIER 4: BLAZING LEGENDARY COSMOS (S Normal) ---- */
+.variant-normal.tier-cosmos .gi-layer-etched {
+  opacity: calc(0.22 + var(--card-opacity) * 0.36);
+}
+
+.variant-normal.tier-cosmos .gi-layer-sparkle {
+  background-size: 88px 88px, 100% 100%;
+  opacity: calc(0.28 + var(--card-opacity) * 0.52);
+}
+
+.variant-normal.tier-cosmos .gi-layer-rim {
+  padding: 2.7px;
+  background: conic-gradient(
+    from calc(var(--pointer-from-left) * 340deg + var(--pointer-from-top) * 110deg),
+    #ff841a,
+    #ffe680,
+    #ff4d1a,
+    #fff4c2,
+    #ff9c24,
+    #ff841a
+  );
+  opacity: calc(0.66 + var(--card-opacity) * 0.34);
+}
+
+/* ---- TIER 5: SOLAR SOVEREIGN MYTHIC (SS Normal) ---- */
+.variant-normal.tier-mythic .gi-layer-etched {
+  background-size: 32px 32px;
+  opacity: calc(0.28 + var(--card-opacity) * 0.42);
+}
+
+.variant-normal.tier-mythic .gi-layer-sparkle {
+  background-image:
+    var(--cosmos-svg),
+    var(--cosmos-svg),
+    radial-gradient(
+      circle at var(--pointer-x) var(--pointer-y),
+      rgba(255, 250, 206, 0.44) 0%,
+      transparent 56%
+    );
+  background-size: 92px 92px, 64px 64px, 100% 100%;
+  background-position:
+    calc(var(--background-x) * 1.55) calc(var(--background-y) * 1.55),
+    calc(100% - var(--background-x) * 1.4) calc(100% - var(--background-y) * 1.4),
+    center;
+  opacity: calc(0.36 + var(--card-opacity) * 0.56);
+}
+
+.variant-normal.tier-mythic .gi-layer-rim {
+  padding: 3px;
+  background: conic-gradient(
+    from calc(var(--pointer-from-left) * 360deg + var(--pointer-from-top) * 130deg),
+    #fff9cc,
+    #ffd83d,
+    #ff6e24,
+    #fffdf0,
+    #ffb824,
+    #ff8024,
+    #fff9cc
+  );
+  opacity: calc(0.76 + var(--card-opacity) * 0.24);
+}
+
+/* ---- GM OBSIDIAN MASTER PRISM ---- */
+.tier-gm .gi-layer-etched {
+  opacity: calc(0.22 + var(--card-opacity) * 0.36);
+}
+
+.tier-gm .gi-layer-sparkle {
+  opacity: calc(0.28 + var(--card-opacity) * 0.50);
+}
+
+.tier-gm .gi-layer-rim {
+  padding: 2.8px;
+  background: conic-gradient(
+    from calc(var(--pointer-from-left) * 340deg + var(--pointer-from-top) * 110deg),
+    #6aeaff,
+    #d6fbff,
+    #ad74ff,
+    #ffe694,
+    #6aeaff
+  );
+  opacity: calc(0.68 + var(--card-opacity) * 0.32);
+}
+
+/* ==========================================================================
+   FULL-ART ALT (全幅异画) — SETI V2 × GREED ISLAND HYPER-PRISMATIC SLAB
+   ========================================================================== */
+
+.variant-full .gi-layer-etched {
+  background-image:
+    var(--etched-svg),
+    repeating-linear-gradient(
+      -35deg,
+      rgba(255, 255, 255, 0.12) 0 1px,
+      transparent 1px 5px
+    );
+  background-size: 34px 34px, 100% 100%;
+  background-position:
+    calc(var(--background-x) * 0.65) calc(var(--background-y) * 0.65),
+    center;
+  opacity: calc(0.24 + var(--card-opacity) * 0.42);
+}
+
+.variant-full .gi-layer-sparkle {
+  background-image:
+    var(--cosmos-svg),
+    var(--cosmos-svg),
+    radial-gradient(
+      circle at var(--pointer-x) var(--pointer-y),
+      rgba(255, 255, 255, 0.42) 0%,
+      transparent 54%
+    );
+  background-size: 108px 108px, 72px 72px, 100% 100%;
+  background-position:
+    calc(var(--background-x) * 1.45) calc(var(--background-y) * 1.45),
+    calc(100% - var(--background-x) * 1.65) calc(100% - var(--background-y) * 1.65),
+    center;
+  opacity: calc(0.34 + var(--card-opacity) * 0.60);
+}
+
+.variant-full .gi-layer-glare {
+  opacity: calc(0.16 + var(--card-opacity) * 0.56);
+  background-image: radial-gradient(
+    farthest-corner circle at var(--pointer-x) var(--pointer-y),
+    rgba(255, 254, 240, 0.58) 0%,
+    rgba(255, 234, 174, 0.18) 28%,
+    rgba(8, 12, 24, 0.20) 86%
+  );
+}
+
+/* Angle-reactive 6-color liquid rainbow prismatic edge rim (inspired by SETI V2!) */
+.variant-full .gi-layer-rim {
+  padding: 3px;
+  background: conic-gradient(
+    from calc(var(--pointer-from-left) * 360deg + var(--pointer-from-top) * 140deg),
+    #ff4fd8,
+    #ffa62e,
+    #fff066,
+    #48ffa8,
+    #3ce4ff,
+    #9f6cff,
+    #ff4fd8
+  );
+  opacity: calc(0.76 + var(--card-opacity) * 0.24);
+}
+
+/* S / SS / GM Full-Art: Supreme Sovereign Rainbow-Gold Rim + Hyper Sparkle! */
+.is-supreme-full .gi-layer-sparkle {
+  opacity: calc(0.42 + var(--card-opacity) * 0.58);
+}
+
+.is-supreme-full .gi-layer-rim {
+  padding: 3.4px;
+  background: conic-gradient(
+    from calc(var(--pointer-from-left) * 360deg + var(--pointer-from-top) * 160deg),
+    #fff8c4,
+    #ff56da,
+    #ffd942,
+    #4effb2,
+    #3ae8ff,
+    #fff4b0,
+    #b16eff,
+    #fff8c4
+  );
+  opacity: calc(0.84 + var(--card-opacity) * 0.16);
+}
+
+/* ==========================================================================
+   EMBOSSED GREED ISLAND CARD BACK
+   ========================================================================== */
+
+.gi-card-back {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 2048 / 2947;
+  border-radius: 4.5% / 3.1%;
+  padding: 5%;
+  background:
+    var(--linen-svg),
+    radial-gradient(circle at 50% 44%, #244a38 0%, #13291f 68%, #0b1812 100%);
+  border: 2px solid #c5a15d;
+  box-shadow:
+    inset 0 0 0 2px #1c2f25,
+    0 10px 26px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  display: flex;
+  color: #e4c685;
+  container-type: inline-size;
+}
+
+.gi-back-frame {
+  position: relative;
+  flex: 1;
+  border: 1.5px solid rgba(218, 185, 118, 0.72);
+  border-radius: 2.5% / 1.8%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4.2cqi;
+  padding: 8cqi 6cqi;
+  background:
+    repeating-linear-gradient(
+      45deg,
+      transparent 0 9px,
+      rgba(218, 185, 118, 0.045) 9px 10px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      transparent 0 9px,
+      rgba(218, 185, 118, 0.045) 9px 10px
+    );
+  overflow: hidden;
+}
+
+.gi-back-corner {
+  position: absolute;
+  width: 10cqi;
+  height: 10cqi;
+  border: 1.5px solid #dab976;
+}
+.gi-back-corner.tl {
+  top: 3.5cqi;
+  left: 3.5cqi;
+  border-right: 0;
+  border-bottom: 0;
+}
+.gi-back-corner.tr {
+  top: 3.5cqi;
+  right: 3.5cqi;
+  border-left: 0;
+  border-bottom: 0;
+}
+.gi-back-corner.bl {
+  bottom: 3.5cqi;
+  left: 3.5cqi;
+  border-right: 0;
+  border-top: 0;
+}
+.gi-back-corner.br {
+  bottom: 3.5cqi;
+  right: 3.5cqi;
+  border-left: 0;
+  border-top: 0;
+}
+
+.gi-back-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(218, 185, 118, 0.22);
+  pointer-events: none;
+}
+.gi-back-ring.ring-outer {
+  width: 72cqi;
+  height: 72cqi;
+  border-style: dashed;
+}
+.gi-back-ring.ring-inner {
+  width: 56cqi;
+  height: 56cqi;
+}
+
+.gi-back-top {
+  font: 600 4.2cqi/1 Georgia, serif;
+  letter-spacing: 0.24em;
+  color: rgba(228, 198, 133, 0.72);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-emblem {
+  width: 40cqi;
+  height: 40cqi;
+  border-radius: 50%;
+  padding: 2.5cqi;
+  background: radial-gradient(circle, rgba(218, 185, 118, 0.16), rgba(10, 22, 16, 0.72));
+  border: 1.5px solid rgba(226, 194, 124, 0.65);
+  box-shadow: 0 0 22px rgba(218, 185, 118, 0.2);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-emblem img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+.gi-back-title {
+  font: 700 6.4cqi/1 Georgia, serif;
+  letter-spacing: 0.18em;
+  color: #f4dca0;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-sub,
+.gi-back-hint {
+  font-style: normal;
+  font-size: 4.6cqi;
+  letter-spacing: 0.14em;
+  color: rgba(232, 212, 164, 0.78);
+  position: relative;
+  z-index: 1;
+}
+
+.gi-back-hint {
+  padding: 2cqi 5cqi;
+  border-radius: 999px;
+  background: rgba(12, 26, 19, 0.78);
+  border: 1px solid rgba(232, 196, 118, 0.48);
+  color: #fbe6b2;
+}
+
+.gi-back-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    122deg,
+    transparent 32%,
+    rgba(255, 240, 192, 0.14) 48%,
+    transparent 62%
+  );
+  background-size: 260% 260%;
+  background-position: var(--background-x, 50%) var(--background-y, 50%);
+}
+
+/* Card back remains 100% spoiler-free until clicked! (Rarity light erupts only during Opening charge phase.) */
+@media (prefers-reduced-motion: reduce) {
+  .gi-auto-sheen::before {
+    animation: none !important;
+  }
+}

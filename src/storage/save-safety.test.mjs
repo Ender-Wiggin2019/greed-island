@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { withFakeBrowserStorage } from "./fake-idb.helper.mjs";
+import { withFakeBrowserStorage } from "../../shared/storage/fake-idb.helper.mjs";
 import {
   __resetStorageForTests,
   createMemorySnapshotStore,
@@ -62,7 +62,12 @@ test("sealed v2 rows round-trip through IndexedDB and hand-edited rows are refus
     const row = rows.get("local:v2");
     rows.set("local:v2", { ...row, data: row.data.replace('"coins":55', '"coins":99999') });
     for (const [k, v] of localStorage.map) {
-      if (k.includes("mirror")) localStorage.setItem(k, v.replace("55", "99999"));
+      // Edit the coins field inside the signed data (not e.g. a "55" in savedAt).
+      if (k.includes("mirror")) {
+        const edited = v.replace('\\"coins\\":55', '\\"coins\\":99999');
+        assert.notEqual(edited, v);
+        localStorage.setItem(k, edited);
+      }
     }
     __resetStorageForTests();
     const third = createSnapshotStore("local:v2", { sealed: true });
@@ -187,10 +192,10 @@ test("browser-mode activation codes credit coins onto the save and are single-us
   await assert.rejects(api("recovery/redeem", { method: "POST", body: { code } }), (e) => e.code === "RECOVERY_CODE_USED");
 });
 
-test("fragment scan finds inactive and backup profiles across scopes without writing anything", async () => {
+test("the Book! fragment scan only lists Book! saves and never touches the first edition's save", async () => {
   fresh();
-  await withFakeBrowserStorage(async ({ indexedDB }) => {
-    // v1 scope: two profiles, the richer one inactive (e.g. a lost guest)
+  await withFakeBrowserStorage(async ({ indexedDB, localStorage }) => {
+    // First-edition scope: two profiles, the richer one inactive (e.g. a lost guest)
     const v1 = createSnapshotStore("local");
     const state = v1State();
     state.profiles["local-lost"] = { ...state.profiles["local-v1hunter"], id: "local-lost", collection: { "001|normal": 3, "002|normal": 1, "003|normal": 1, "004|alt": 1 } };
@@ -200,22 +205,16 @@ test("fragment scan finds inactive and backup profiles across scopes without wri
     await api("auth/guest", { method: "POST" });
     __resetStorageForTests();
 
-    const before = JSON.stringify([...indexedDB.databases.get("greed-island-browser").stores.get("snapshots").rows]);
+    const rows = () => indexedDB.databases.get("greed-island-browser").stores.get("snapshots").rows;
+    const v1Row = JSON.stringify(rows().get("local"));
+    const v1Mirror = localStorage.getItem("greed-island:mirror:v1:local");
     const raw = await scanSaveFragments();
-    assert.ok(raw.some((f) => f.scope === "local"));
+    assert.ok(raw.some((f) => f.scope === "local"), "the engine-level sweep sees every scope");
     const list = await createLocalGameApi({ random: () => 0.5 }).scanFragments();
-    const lost = list.find((f) => f.profileId === "local-lost");
-    assert.equal(lost.edition, 1);
-    assert.equal(lost.uniqueCards, 4);
-    assert.equal(JSON.stringify([...indexedDB.databases.get("greed-island-browser").stores.get("snapshots").rows]), before);
-
-    // Restoring it into v1 keeps every profile and makes it active
-    const restored = await createLocalGameApi({ random: () => 0.5 }).restoreLegacyFragment("local-lost");
-    assert.equal(restored.restored, true);
-    __resetStorageForTests();
-    const v1After = await createSnapshotStore("local", { readOnly: true }).get();
-    assert.equal(v1After.activeProfileId, "local-lost");
-    assert.ok(v1After.profiles["local-v1hunter"]);
+    assert.equal(list.filter((f) => f.edition !== 2).length, 0, "no first-edition fragment is offered in v2");
+    assert.equal(typeof createLocalGameApi().restoreLegacyFragment, "undefined", "v2 has no way to write the v1 save");
+    assert.equal(JSON.stringify(rows().get("local")), v1Row);
+    assert.equal(localStorage.getItem("greed-island:mirror:v1:local"), v1Mirror);
   });
 });
 
@@ -267,7 +266,7 @@ test("memory card blocks hold sealed archives, refuse tampering, and list older 
     const back = await readSlotArchive("2");
     assert.equal(back.card, archive.card);
 
-    const rows = indexedDB.databases.get("greed-island-memory-card").stores.get("slots").rows;
+    const rows = indexedDB.databases.get("greed-island-memory-card-v2").stores.get("slots").rows;
     const rec = rows.get("1");
     const i = 30;
     rows.set("1", { ...rec, archive: { ...rec.archive, card: rec.archive.card.slice(0, i) + (rec.archive.card[i] === "A" ? "B" : "A") + rec.archive.card.slice(i + 1) } });

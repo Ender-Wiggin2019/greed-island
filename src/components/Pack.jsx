@@ -5,11 +5,13 @@ import { packArtId } from "../game-rules";
 import { PACK_UNLOCK_RULES, effectivePackCost } from "../book-engine";
 import { PackSealGlyph } from "./IslandGlyphs";
 import {
+  getPackFoilUrl,
   getPackImageUrl,
   getWarmPackUrl,
   preloadPackArt,
 } from "../utils/opening-assets";
 import useSpringTilt from "../utils/useSpringTilt";
+import { ILLUSTRATED_CARD_BACK_URL } from "../card-frames";
 import { playClick, playHoverTick } from "../utils/sound";
 import "../styles/shop-art.css";
 
@@ -30,6 +32,29 @@ const PACK_PHASE = {
   dorias: 1.7,
   rare: 1.2,
 };
+
+/* Seam just under the printed top seal (the new wrappers' crimp ends at ~11%).
+ * A deterministic jagged edge per pack keeps the torn lip identical between
+ * the body and the strip, so the two halves always fit back together. */
+const TEAR_Y = 10.6;
+const tearEdgeCache = new Map();
+function tearEdge(id) {
+  if (tearEdgeCache.has(id)) return tearEdgeCache.get(id);
+  let seed = [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const pts = [];
+  for (let i = 0; i <= 28; i++) {
+    const x = (i / 28) * 100;
+    const y = TEAR_Y + (i % 2 ? 0.55 : -0.35) + (rand() - 0.5) * 0.5;
+    pts.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`);
+  }
+  const edge = {
+    body: `polygon(${pts.join(", ")}, 100% 100%, 0% 100%)`,
+    strip: `polygon(0% 0%, 100% 0%, ${[...pts].reverse().join(", ")})`,
+  };
+  tearEdgeCache.set(id, edge);
+  return edge;
+}
 
 export function PackArt({
   id,
@@ -99,8 +124,10 @@ export function PackArt({
         .join(" ")}
       style={{
         "--wrapper-mask": mask ? `url("${mask}")` : undefined,
+        "--foil-mask": `url("${getPackFoilUrl(artId)}")`,
         "--tear-progress": tension.toFixed(4),
         "--tear-pct": splitPct,
+        ...(large ? { "--tear-body-clip": tearEdge(artId).body, "--tear-strip-clip": tearEdge(artId).strip } : null),
       }}
     >
       <div className="pack-backdrop-aura" aria-hidden="true" />
@@ -114,9 +141,6 @@ export function PackArt({
       <div className="orbit orbit-1" aria-hidden="true" />
       <div className="orbit orbit-2" aria-hidden="true" />
       <div className="orbit orbit-3" aria-hidden="true" />
-      <div className="stage-stars" aria-hidden="true">
-        ✧
-      </div>
 
       {/* Dynamic cast shadow reacting to 3D tilt */}
       <div className="wrapper-shadow" aria-hidden="true" />
@@ -124,6 +148,13 @@ export function PackArt({
       {/* 3D Floating Foil Packet Assembly */}
       <div className="packet-3d">
         <div className="packet-sleeve">
+          {/* Card stack inside the pouch: hidden behind the print, peeks over the
+              torn lip while charging and rises out on burst (backs only — no spoilers). */}
+          {large && (
+            <div className="packet-cards" aria-hidden="true" style={{ "--card-back": `url("${ILLUSTRATED_CARD_BACK_URL}")` }}>
+              <i /><i /><i />
+            </div>
+          )}
           {/* Lower / Main Body of Foil Pack */}
           <div className="packet-body-layer">
             <img
@@ -132,10 +163,13 @@ export function PackArt({
               src={packUrl}
               fetchPriority="high"
               onLoad={(event) => setPrint({ id: artId, url: event.currentTarget.currentSrc || packUrl })}
-              alt={(series[id]?.title || "卡包") + "烫金封装"}
+              alt={(series[id]?.title || "卡包") + "包装正面"}
               draggable="false"
               decoding="async"
             />
+            <span aria-hidden="true" className="packet-pillow" />
+            <span aria-hidden="true" className="packet-holo" />
+            <span aria-hidden="true" className="packet-glitter" />
             <span aria-hidden="true" className="packet-foil-sheen" />
             <span aria-hidden="true" className="packet-foil-prism" />
             <span aria-hidden="true" className="packet-foil-glare" />
@@ -152,6 +186,8 @@ export function PackArt({
                 draggable="false"
                 decoding="async"
               />
+              <span className="packet-holo" />
+              <span className="packet-glitter" />
               <span className="packet-foil-sheen" />
               <span className="packet-foil-glare" />
             </div>
@@ -248,7 +284,7 @@ export default function PackCounter({
               onFocus={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
               onClick={() => { if (entry.id !== pack.id) { playClick(); setSelectedId(entry.id); } }}
             >
-              <img src={`/art/shop-v3/${packArtId(entry.id)}-128.webp`} alt="" width="42" height="60" />
+              <img src={getPackImageUrl(packArtId(entry.id), 128)} alt="" width="42" height="60" />
               <span className="pack-choice-text">
                 <b className="pack-choice-long">{entryMeta.title}</b>
                 <b className="pack-choice-short">{railLabels[entry.id] || entryMeta.title}</b>

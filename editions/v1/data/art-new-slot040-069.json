@@ -1,0 +1,272 @@
+[
+  {
+    "id": "040",
+    "name": "Fledgling Musician",
+    "referenceImage": "references/cards/040.webp",
+    "subject": "anonymous long dark-purple-haired female singer with a large microphone in front and an anonymous smiling male guitarist behind, the original two-person stage pairing",
+    "normal": "4:3 close stage view: singer dominates the left foreground, guitarist and warm brown guitar sit to the right, hard yellow spotlight wedges behind",
+    "full": "2:3 low-angle alternate concert view: the same singer and guitarist perform together on a tiny geometric stage, crowd lights below and a huge yellow spotlight triangle",
+    "palette": "electric indigo, turquoise, brass yellow, cream, deep plum"
+  },
+  {
+    "id": "041",
+    "name": "Fledgling Pilot",
+    "referenceImage": "references/cards/041.webp",
+    "subject": "anonymous dark-haired pilot in a navy cap and blue uniform, one hand raised in salute, orange-yellow airship balloon and blue sea behind",
+    "normal": "4:3 medium portrait: saluting pilot fills the center-right, balloon canopy arcs over the left and a flat ocean horizon crosses behind",
+    "full": "2:3 upward alternate: the saluting pilot stands on a small airship deck as the orange balloon rises through angular turquoise clouds and distant green islands",
+    "palette": "sky cyan, cobalt navy, orange, cream, leaf green"
+  },
+  {
+    "id": "042",
+    "name": "Fledgling Novelist",
+    "referenceImage": "references/cards/042.webp",
+    "subject": "anonymous short green-haired novelist in a pale blue shirt, calm face, surrounded by red shelves and rows of small colorful manuscripts",
+    "normal": "4:3 chest-up view: novelist centered-right with eyes lowered, red book shelves and neat manuscript blocks filling the left and upper background",
+    "full": "2:3 over-shoulder alternate: the same green-haired novelist writes at a desk while shelves of books form a deep angular corridor and paper shapes rise around the page",
+    "palette": "leaf green, vermilion red, dusty blue, cream, charcoal"
+  },
+  {
+    "id": "043",
+    "name": "Fledgling Gambler",
+    "referenceImage": "references/cards/043.webp",
+    "subject": "anonymous dark-haired gambler in a blue shirt leaning over a green table, one hand presenting a playing card beside stacks of red and white chips",
+    "normal": "4:3 diagonal table view: gambler dominates the upper right, extended hand and single card point toward chips in the lower left",
+    "full": "2:3 alternate from table level: the gambler leans into a hard spotlight as cards and chip stacks make a rising geometric path toward the viewer",
+    "palette": "cobalt blue, wine red, ivory, mustard gold, charcoal"
+  },
+  {
+    "id": "044",
+    "name": "Fledgling Actor",
+    "referenceImage": "references/cards/044.webp",
+    "subject": "anonymous blue-haired male actor in a blue suit facing a red-haired woman in the foreground, with anonymous cast silhouettes and framed stage scenes behind",
+    "normal": "4:3 stage close-up: blue-haired actor centered-right speaks toward the red-haired foreground partner, cast silhouettes and teal stage panels behind",
+    "full": "2:3 alternate rehearsal view: the same actor and red-haired partner cross a bright angular stage while anonymous ensemble silhouettes and prop frames recede",
+    "palette": "teal, scarlet, cream, navy, warm yellow"
+  },
+  {
+    "id": "045",
+    "name": "Fledgling CEO",
+    "referenceImage": "references/cards/045.webp",
+    "subject": "anonymous older CEO in a broad red suit and tie gestures from the foreground, three anonymous black-suited assistants stand in a row behind",
+    "normal": "4:3 boardroom portrait: red-suited CEO fills the left foreground with one open hand, three dark assistants form a crisp line behind",
+    "full": "2:3 low-angle alternate: CEO stands at a command table overlooking angular city plans while the three assistants frame the backlight",
+    "palette": "scarlet red, black, cream, teal, brass"
+  },
+  {
+    "id": "046",
+    "name": "Gold Dust Girl",
+    "referenceImage": "references/cards/046.webp",
+    "subject": "shy anonymous golden-haired girl in a simple yellow bath, surrounded by a dark wood interior and a clean pool of golden dust",
+    "normal": "4:3 intimate side view: the girl sits in a yellow rectangular bath at center, hands and shoulders quiet, a few solid gold flecks around her",
+    "full": "2:3 overhead alternate: the bathing girl curls in a warm yellow basin as gold dust spirals across dark angular floorboards without showing a crowd",
+    "palette": "sun yellow, ochre gold, cocoa brown, cream, turquoise accent"
+  },
+  {
+    "id": "047",
+    "name": "Sleeping Girl",
+    "referenceImage": "references/cards/047.webp",
+    "subject": "anonymous lavender-haired sleeping girl lying curled on a pale bed, one arm extended, on a deep blue ground",
+    "normal": "4:3 top-down quiet composition: sleeping girl lies diagonally across a pale bed, lavender hair flowing left and one relaxed arm reaching right",
+    "full": "2:3 alternate dream view: the same girl sleeps beneath a geometric midnight canopy, hard-edged amber clock shapes and soft abstract dreams orbit outside the bed",
+    "palette": "lavender, midnight blue, ivory, amber, peach"
+  },
+  {
+    "id": "048",
+    "name": "Aromatherapy Girl",
+    "referenceImage": "references/cards/048.webp",
+    "subject": "anonymous orange-haired girl in a pale dress seated among large red roses, smaller crimson flowers and green leaves",
+    "normal": "4:3 centered portrait: girl seated between two oversized red roses, her orange hair and pale dress framed by clean leaf silhouettes",
+    "full": "2:3 alternate garden view: the same girl walks through a rose corridor while thick cyan and coral scent ribbons curl around her, no extra characters",
+    "palette": "coral red, orange, leafy green, cream, cyan"
+  },
+  {
+    "id": "049",
+    "name": "Miniature Mermaid",
+    "referenceImage": "references/cards/049.webp",
+    "subject": "tiny anonymous orange-haired mermaid with pale face and long purple tail, sitting in an open human palm",
+    "normal": "4:3 close-up: mermaid sits upright in a giant open palm, purple tail curls across the fingers and a deep blue background isolates the silhouette",
+    "full": "2:3 alternate: the palm holds the same tiny mermaid above a small turquoise shell pool, ripples and oversized fingers create scale without adding characters",
+    "palette": "aqua blue, purple, coral orange, cream, warm brown"
+  },
+  {
+    "id": "050",
+    "name": "Miniature Dino",
+    "referenceImage": "references/cards/050.webp",
+    "subject": "small cute green triceratops-like dinosaur with three horns standing in an anonymous open palm",
+    "normal": "4:3 close-up: green three-horned mini dinosaur stands on a broad cream palm against a cobalt field, its compact silhouette unmistakable",
+    "full": "2:3 alternate: the same mini dinosaur explores a tabletop jungle of giant angular leaves while a single palm enters from below for scale",
+    "palette": "moss green, cobalt blue, cream, clay orange, charcoal"
+  },
+  {
+    "id": "051",
+    "name": "Miniature Dragon",
+    "referenceImage": "references/cards/051.webp",
+    "subject": "tiny purple dragon with orange wings and horns perched in an anonymous open palm, compact playful silhouette",
+    "normal": "4:3 close-up: purple miniature dragon sits on an open cream palm, orange wings and little horns sharply separated against cobalt blue",
+    "full": "2:3 alternate: the same tiny dragon perches on the palm above a small angular volcanic ledge, warm smoke planes and a tiny brass hoard below",
+    "palette": "violet purple, orange, cobalt, cream, brass"
+  },
+  {
+    "id": "052",
+    "name": "Pearl Locusts",
+    "referenceImage": "references/cards/052.webp",
+    "subject": "green locust with a pale pearl visible in its abdomen, long legs gripping a reed, viewed in crisp profile",
+    "normal": "4:3 profile close-up: one green locust dominates a diagonal golden reed, its round pearl abdomen brightly visible against a dark red ground",
+    "full": "2:3 alternate swarm view: a few pearl-bearing locusts arc from reeds over a saturated field, the lead locust and its pearl largest",
+    "palette": "leaf green, black, golden yellow, scarlet, pearl white"
+  },
+  {
+    "id": "053",
+    "name": "King White Stag Beetle",
+    "referenceImage": "references/cards/053.webp",
+    "subject": "large white stag beetle with pale shell and strong mandibles on a dark red bark surface, tiny dark legs",
+    "normal": "4:3 top-down macro: white stag beetle centered on angular crimson bark, pale body and mandibles stark against the ground",
+    "full": "2:3 alternate low angle: the white beetle crosses a mossy branch while tiny anonymous insect silhouettes gather in the background, keeping the beetle dominant",
+    "palette": "ivory white, crimson, cobalt shadow, moss green, charcoal"
+  },
+  {
+    "id": "054",
+    "name": "Millennium Butterfly",
+    "referenceImage": "references/cards/054.webp",
+    "subject": "large blue and magenta butterfly with ornate angular patterned wings resting over bright green foliage",
+    "normal": "4:3 centered macro: butterfly spreads blue wings with magenta and red geometric patches over a simple green leaf field",
+    "full": "2:3 alternate: the same butterfly rises above a saturated garden canopy, wing pattern fully open and framed by hard-edged leaf planes",
+    "palette": "cobalt blue, magenta, scarlet, leaf green, cream"
+  },
+  {
+    "id": "055",
+    "name": "Revenge Shop",
+    "referenceImage": "references/cards/055.webp",
+    "subject": "anonymous bald shop manager in black vest and round sunglasses holds a large red glove-like revenge tool, muscular shoulders and stern grin",
+    "normal": "4:3 counter portrait: manager fills the left-center, red glove-like object raised across his chest, a dark shop wall behind",
+    "full": "2:3 alternate: the same manager stands behind a narrow shop counter with red grievance slips and angular red tools radiating around him, no text",
+    "palette": "black, scarlet, warm cream, steel gray, orange"
+  },
+  {
+    "id": "056",
+    "name": "Perfect Memory Studio",
+    "referenceImage": "references/cards/056.webp",
+    "subject": "small magical photo studio with a box camera on a tripod, framed portrait photographs arranged on a dark teal wall",
+    "normal": "4:3 straight-on studio view: central camera on tripod, rows of framed memory portraits around it, clean teal wall and warm yellow frames",
+    "full": "2:3 alternate: the same camera flashes in a dark studio as one past scene appears as a large flat geometric photograph behind it, frames receding vertically",
+    "palette": "teal, mustard yellow, cream, black, coral"
+  },
+  {
+    "id": "057",
+    "name": "Hideout Realtor",
+    "referenceImage": "references/cards/057.webp",
+    "subject": "secret hidden room behind a yellow door in a green-blue wall, with a small anonymous realtor silhouette and concealed furniture",
+    "normal": "4:3 cutaway doorway: yellow door stands open in a moss-green corridor, the secret room and tiny realtor silhouette visible beyond",
+    "full": "2:3 alternate architectural view: the same yellow door pivots within an angular wall to reveal stacked hidden rooms and a key-bearing anonymous realtor",
+    "palette": "moss green, cobalt, golden yellow, cream, rust red"
+  },
+  {
+    "id": "058",
+    "name": "Secrets Video Rental",
+    "referenceImage": "references/cards/058.webp",
+    "subject": "white gloved hand making a quiet gesture beside a blue VHS-style cassette on a wood shelf, secret rental mood",
+    "normal": "4:3 close still life: white gloved finger to lips on the left, blue cassette tilted on the right against a golden shelf",
+    "full": "2:3 alternate: the same blue cassette glows within a shadowy rental aisle while the anonymous white-gloved hand reaches from a side panel, no labels",
+    "palette": "cobalt blue, golden ochre, cream, black, vermilion"
+  },
+  {
+    "id": "059",
+    "name": "Instant Foreign Language School",
+    "referenceImage": "references/cards/059.webp",
+    "subject": "anonymous purple-haired language teacher in a purple suit points at a blackboard in a classroom, chalk diagrams and a blue board frame",
+    "normal": "4:3 classroom portrait: teacher stands at right pointing to a blackboard at left, simple white chalk marks and a warm yellow frame",
+    "full": "2:3 alternate: the same teacher strides through a geometric classroom as colorful speech shapes and abstract multilingual marks fly from the board, no readable text",
+    "palette": "purple, yellow, teal, cream, navy"
+  },
+  {
+    "id": "060",
+    "name": "Long Lost Delivery",
+    "referenceImage": "references/cards/060.webp",
+    "subject": "anonymous blue-capped delivery courier in blue uniform holding a parcel with red circular seal, small delivery truck behind",
+    "normal": "4:3 frontal roadside view: courier and red-sealed parcel center, turquoise delivery truck and flat horizon behind",
+    "full": "2:3 alternate: the same courier carries the parcel down a long angular road from a distant blue truck, bright red seal leading the composition",
+    "palette": "turquoise, cobalt, vermilion red, cream, mustard"
+  },
+  {
+    "id": "061",
+    "name": "Vending Check-Up",
+    "referenceImage": "references/cards/061.webp",
+    "subject": "full-body check-up station with anonymous patient lying on a white table inside a green arched scanner, two anonymous doctors behind a dark window",
+    "normal": "4:3 side cutaway: patient lies horizontally inside the green scanner, two doctors watch from a small dark window, clean red floor plane",
+    "full": "2:3 alternate: the scanner forms a tall green arch around a standing patient silhouette while diagnostic color blocks radiate from its center, doctors remain small in back",
+    "palette": "emerald green, cream, black, coral red, sky blue"
+  },
+  {
+    "id": "062",
+    "name": "Club You Rule",
+    "referenceImage": "references/cards/062.webp",
+    "subject": "lavish ruler club with long red carpet, gold seated crowd on both sides, bright white-gold throne at the far end and starbursts",
+    "normal": "4:3 symmetrical entrance view: red carpet runs to the white-gold throne, gold crowd blocks flank both sides, hard star shapes at the back",
+    "full": "2:3 alternate low carpet angle: the throne rises beneath a bright geometric crown of lights while golden club guests lean inward along the red aisle",
+    "palette": "scarlet red, gold, black, cream, electric blue"
+  },
+  {
+    "id": "063",
+    "name": "Virtual Restaurant",
+    "referenceImage": "references/cards/063.webp",
+    "subject": "bright virtual restaurant table piled with colorful dishes and desserts, red sofa or counter behind, cyan and green digital accents",
+    "normal": "4:3 tabletop still life: vivid plate of food, red couch and colorful dessert blocks behind, clean cyan and leaf-green interface-like shapes",
+    "full": "2:3 alternate: anonymous diner sits at a glowing angular table while a large holographic meal rises in flat layers above the dishes, no facial detail",
+    "palette": "cream, tomato red, leaf green, cobalt, cyan"
+  },
+  {
+    "id": "064",
+    "name": "Witch's Love Potion",
+    "referenceImage": "references/cards/064.webp",
+    "subject": "anonymous wrinkled witch in purple hood holds a green heart-shaped love-potion container with a pink heart, old pale face prominent behind",
+    "normal": "4:3 close-up: purple-sleeved witch hand presents a green heart-shaped bottle with pink heart, her pale wrinkled face fills the right background",
+    "full": "2:3 alternate: the same witch lifts the heart bottle over a faceted cup as coral heart shapes and rose vapor make a hard-edged spiral, no new characters",
+    "palette": "purple, jade green, coral pink, cream, gold"
+  },
+  {
+    "id": "065",
+    "name": "Witch's Rejuvenation Potion",
+    "referenceImage": "references/cards/065.webp",
+    "subject": "anonymous wrinkled witch in purple hood holds a yellow rejuvenation vial or box containing a small youthful portrait, pale old face behind",
+    "normal": "4:3 close-up: yellow potion container with a tiny youthful portrait in the witch's hand, wrinkled pale face and purple hood behind",
+    "full": "2:3 alternate: the same witch pours a golden drop that transforms a bent old silhouette into a bright young silhouette within one angular frame",
+    "palette": "violet, sunflower yellow, cream, cyan, rose"
+  },
+  {
+    "id": "066",
+    "name": "Witch's Diet Pills",
+    "referenceImage": "references/cards/066.webp",
+    "subject": "anonymous wrinkled witch in purple hood presents a red pill bottle and a pale hand holding pills, old face behind",
+    "normal": "4:3 close-up: red pill bottle centered in a pale hand, purple sleeve and wrinkled face behind, simple dark background",
+    "full": "2:3 alternate: the same witch stands beside a geometric balance scale as red and white diet pills arc from the bottle, no body-shaming or extra characters",
+    "palette": "scarlet red, purple, cream, mint green, charcoal"
+  },
+  {
+    "id": "067",
+    "name": "Doyen's Growth Pills",
+    "referenceImage": "references/cards/067.webp",
+    "subject": "large pale anonymous hand selects round orange and yellow growth pills from a green bowl over a deep blue ground",
+    "normal": "4:3 top-down close-up: pale hand pinches one orange pill above a bowl of orange-yellow pills, deep blue ground and bold shadows",
+    "full": "2:3 alternate: the same hand releases a pill beside three simple height-mark silhouettes growing from small to tall, bowl stays at the base",
+    "palette": "lime green, orange, yellow, cream, cobalt blue"
+  },
+  {
+    "id": "068",
+    "name": "Doyen's Virility Pills",
+    "referenceImage": "references/cards/068.webp",
+    "subject": "large pale anonymous hand selects rounded purple vitality pills from a green bowl over a deep blue ground",
+    "normal": "4:3 top-down close-up: pale hand pinches one purple pill above a green bowl of purple pills, deep cobalt ground and hard shadow",
+    "full": "2:3 alternate: the same hand lifts a pill as energetic red and green geometric rays rise behind the bowl, no explicit anatomy or extra characters",
+    "palette": "purple, emerald green, vermilion, cream, cobalt blue"
+  },
+  {
+    "id": "069",
+    "name": "Doyen's Hair Restorer",
+    "referenceImage": "references/cards/069.webp",
+    "subject": "large pale anonymous hand dips fingers into a round pool of green hair-restorer liquid, dark blue ground and wet green surface",
+    "normal": "4:3 top-down close-up: pale fingers enter the small green liquid pool, concentric hard-edged ripples and deep blue surround",
+    "full": "2:3 alternate: the same gloved hand applies green restorer to a simple bald head silhouette, a bold copper-green hair fan grows upward, no extra characters",
+    "palette": "emerald green, cobalt blue, cream, copper orange, black"
+  }
+]

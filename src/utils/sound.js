@@ -10,8 +10,8 @@
  *   - Adaptive D-Dorian Masadora/Expedition layered synth BGM with real-time semitone pitch escalation on Risk Dice streaks!
  */
 
-const STORAGE_KEY = "gi:sound:muted";
-const MUSIC_STORAGE_KEY = "gi:music:muted";
+const STORAGE_KEY = "gi:v2:sound:muted";
+const MUSIC_STORAGE_KEY = "gi:v2:music:muted";
 
 let audioCtx = null;
 let noiseBuffer = null;
@@ -1618,4 +1618,26 @@ export function playGlassShatter() {
     playFilteredNoise(ctx, { start: i * 0.022, duration: 0.06, gain: 0.05, freq: 3800 + Math.random() * 3000, q: 6, type: "bandpass", pan: Math.random() - 0.5 });
   }
   playTone(ctx, { freq: 2093, endFreq: 1400, type: "sine", start: 0, duration: 0.2, gain: 0.02 });
+}
+
+/* Affix codex popup: a paper card slides up, pitched by rank */
+export function playAffixPeek(rank = "D") {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const semis = RANK_PITCH[rank] ?? 0;
+  const base = 783.99 * Math.pow(2, semis / 12);
+  playFilteredNoise(ctx, { start: 0, duration: 0.09, gain: 0.03, freq: 2400, endFreq: 5200, q: 1.2, type: "bandpass" });
+  playTone(ctx, { freq: base, type: "triangle", start: 0.03, duration: 0.14, gain: 0.026 });
+  playTone(ctx, { freq: base * 1.5, type: "sine", start: 0.07, duration: 0.2, gain: 0.014 });
+}
+
+/* Two affixes lock into resonance: twin chimes converge (strong = wider, brighter) */
+export function playResonance(strong = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const root = strong ? 587.33 : 523.25;
+  playTone(ctx, { freq: root * 0.98, endFreq: root, type: "sine", start: 0, duration: 0.5, gain: 0.03, pan: -0.5 });
+  playTone(ctx, { freq: root * 1.02, endFreq: root, type: "sine", start: 0, duration: 0.5, gain: 0.03, pan: 0.5 });
+  playTone(ctx, { freq: root * 1.5, type: "triangle", start: 0.14, duration: 0.42, gain: 0.022 });
+  if (strong) playTone(ctx, { freq: root * 2, type: "sine", start: 0.22, duration: 0.6, gain: 0.02 });
 }

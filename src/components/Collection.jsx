@@ -243,7 +243,7 @@ export function CardDetail({
             </div>
 
             <div className="dap-lines">
-              {exclusiveAffix && <AffixLine affix={exclusiveAffix} />}
+              {exclusiveAffix && <AffixLine affix={exclusiveAffix} detail={{ cardName: card.name }} />}
               {affixEntry.unlocked.map((aff) => {
                 const info = describeUniversalAffix(aff);
                 if (!info) return null;
@@ -254,7 +254,9 @@ export function CardDetail({
                     key={aff.id}
                     affix={info}
                     active={isEquipped}
-                    onClick={canToggle ? () => handleToggleAffix(aff.id) : null}
+                    onToggle={canToggle ? () => handleToggleAffix(aff.id) : null}
+                    toggleHint={`可装 ${maxAffixSlots} 条`}
+                    detail={{ cardName: card.name, growthStacks: book?.growth?.[card.id] || 0 }}
                   />
                 );
               })}
@@ -264,7 +266,7 @@ export function CardDetail({
             </div>
             {affixEntry.unlocked.length > 1 && (
               <small className="dap-hint">
-                点词条切换装备 · 可装 {maxAffixSlots} 条{canViewAlt ? "" : "（异画可装 2 条）"}
+                点词条看详情 · 右侧切换装备 · 可装 {maxAffixSlots} 条{canViewAlt ? "" : "（异画可装 2 条）"}
               </small>
             )}
 

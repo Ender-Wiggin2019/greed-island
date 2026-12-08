@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/* Build the browser-mode activation manifest (data/activation-codes.json)
+/* Build the browser-mode activation manifest (shared/data/activation-codes.json)
  * from one or more admin code sheets produced by seed-recovery-codes.mjs.
  *
- *   node tools/build-activation-manifest.mjs --sheet=../管理员补偿恢复码清单.txt [--sheet=...] [--out=data/activation-codes.json]
+ *   node tools/build-activation-manifest.mjs --sheet=../管理员补偿恢复码清单.txt [--sheet=...] [--out=shared/data/activation-codes.json]
  *
  * The manifest only holds slow salted hashes + coin amounts. Plaintext codes
  * and last-4 hints never enter the repository or the client bundle.
@@ -19,10 +19,10 @@ import {
 
 const args = process.argv.slice(2);
 const sheets = args.filter((a) => a.startsWith("--sheet=")).map((a) => a.slice("--sheet=".length));
-const out = (args.find((a) => a.startsWith("--out=")) ?? "--out=data/activation-codes.json").slice("--out=".length);
+const out = (args.find((a) => a.startsWith("--out=")) ?? "--out=shared/data/activation-codes.json").slice("--out=".length);
 
 if (sheets.length === 0) {
-  console.error("Usage: node tools/build-activation-manifest.mjs --sheet=<admin sheet.txt> [--sheet=...] [--out=data/activation-codes.json]");
+  console.error("Usage: node tools/build-activation-manifest.mjs --sheet=<admin sheet.txt> [--sheet=...] [--out=shared/data/activation-codes.json]");
   process.exit(1);
 }
 

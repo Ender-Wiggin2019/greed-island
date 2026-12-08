@@ -15,6 +15,11 @@ import {
   mergeRolledAffixes,
   rollAffixesForPull,
   simulateBookSettlement,
+  computeAffixResonances,
+  resonancesForAffix,
+  universalAffixLadder,
+  universalAffixOdds,
+  UNIVERSAL_AFFIX_LIST,
 } from "../book-engine.js";
 import { createLocalGameApi } from "../storage/local-game-api.js";
 import { createMemorySnapshotStore } from "../storage/index.js";
@@ -278,4 +283,73 @@ test("First-Beta (v1 -> v2) legacy save migrates affixes, auto-loads Book!, and 
   const m1 = buildMigratedBetaBookState({ profileId: "x", collection: legacyCollection, catalogById, now: clock });
   const m2 = buildMigratedBetaBookState({ profileId: "x", collection: legacyCollection, catalogById, now: clock });
   assert.deepEqual(m1, m2);
+});
+
+test("Affix resonance: twins tier by count, pairs need both affixes, all-S participants resonate strongly", () => {
+  const owned = new Set(["063", "083", "046", "003"]);
+  const settle = (cardAffixes, deck = ["063", "083"]) =>
+    simulateBookSettlement({ deck, cardAffixes, ownedCardIds: owned, catalogById, packCost: 20, previewOnly: true });
+  const gB = { unlocked: [{ id: "gild", rank: "B" }], equipped: ["gild"] };
+  const gS = { unlocked: [{ id: "gild", rank: "S" }], equipped: ["gild"] };
+
+  const one = settle({ "063": gB });
+  assert.equal(one.steps.filter((s) => s.source === "resonance").length, 0);
+
+  const twin = settle({ "063": gB, "083": gB });
+  const step = twin.steps.find((s) => s.resonanceId === "twin-gild");
+  assert.ok(step, "two gild cards resonate");
+  assert.equal(step.baseDelta, 3);
+  assert.ok(twin.base > one.base + 3 - 0.01);
+
+  const strong = settle({ "063": gS, "083": gS });
+  const sStep = strong.steps.find((s) => s.resonanceId === "twin-gild");
+  assert.equal(sStep.baseDelta, 4.5);
+  assert.match(sStep.label, /强共鸣/);
+
+  const aurora = settle({
+    "063": { unlocked: [{ id: "laser", rank: "B" }], equipped: ["laser"] },
+    "083": { unlocked: [{ id: "prism", rank: "A" }], equipped: ["prism"] },
+  });
+  const aStep = aurora.steps.find((s) => s.resonanceId === "aurora");
+  assert.equal(aStep.xmult, 1.15);
+  // Resonance settles after every card and before canon synergies
+  const lastCard = Math.max(...aurora.steps.map((s, i) => (s.slotIndex >= 0 ? i : -1)));
+  assert.ok(aurora.steps.indexOf(aStep) > lastCard);
+
+  // Economy resonance shows up in the deck evaluation
+  const shop = evaluateBookDeck({
+    deck: ["063", "083"],
+    cardAffixes: {
+      "063": { unlocked: [{ id: "invite", rank: "B" }], equipped: ["invite"] },
+      "083": { unlocked: [{ id: "bargain", rank: "B" }], equipped: ["bargain"] },
+    },
+    ownedCardIds: owned,
+    catalogById,
+  });
+  assert.ok(shop.resonances.some((r) => r.id === "regular"));
+  assert.equal(shop.discountPct, 3 + 3);
+
+  // Codex helpers
+  assert.ok(resonancesForAffix("prism").some((r) => r.id === "aurora"));
+  assert.equal(universalAffixLadder("prism").map((r) => r.rank).join(","), "A,S,SS");
+  const odds = universalAffixOdds("negative", "S");
+  assert.ok(odds.oneIn > 10 && odds.oneIn < 60);
+  for (const def of UNIVERSAL_AFFIX_LIST) assert.ok(resonancesForAffix(def.id).length >= 1, `${def.id} has a resonance`);
+  assert.deepEqual(computeAffixResonances([]), []);
+});
+
+test("Growth resonance: twin growth adds an extra stack per settled pack", () => {
+  const owned = new Set(["063", "083"]);
+  const grow = { unlocked: [{ id: "growth", rank: "B" }], equipped: ["growth"] };
+  const res = simulateBookSettlement({
+    deck: ["063", "083"],
+    cardAffixes: { "063": grow, "083": grow },
+    ownedCardIds: owned,
+    catalogById,
+    packCost: 20,
+    draws: [],
+    random: () => 0.99,
+  });
+  assert.equal(res.growthDelta["063"], 2);
+  assert.equal(res.growthDelta["083"], 2);
 });

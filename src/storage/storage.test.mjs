@@ -473,7 +473,7 @@ test("mode switching requires explicit confirmation and server URLs stay http(s)
   assert.equal(pending.changed, false);
   const changed = setGameMode("local", { confirm: true });
   assert.equal(changed.mode, "local");
-  assert.equal(getStorageScope("local"), "local");
+  assert.equal(getStorageScope("local"), "local:v2");
   assert.equal(normalizeServerUrl("https://cards.example/game/"), "https://cards.example/game");
   assert.throws(() => normalizeServerUrl("javascript:alert(1)"), /http/iu);
   setGameMode("server", { confirm: true });

@@ -46,7 +46,7 @@ const ARCHIVE_V2_PREFIX = "GIMC2.";
 /** Game edition this bundle writes. v1 = the original shop, v2 = Book! engine. */
 export const CURRENT_SAVE_EDITION = 2;
 const VAULT_SALT_BYTES = 16;
-const BACKUP_META_KEY = "greed-island:backup-meta:v1";
+const BACKUP_META_KEY = "greed-island:v2:backup-meta";
 const COLLECTIBLE_SET = new Set(
   bundledCards.filter((card) => card && card.type !== "gm").map((card) => String(card.id)),
 );

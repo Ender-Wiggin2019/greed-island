@@ -3,7 +3,7 @@ import Dialog from "./Dialog";
 import CardLanguagePicker from "./CardLanguagePicker";
 import MemoryCardPanel from "./MemoryCardPanel";
 import { configureGame, getConfig, quickValidate } from "../storage/game-api";
-import "../styles/memory-card.css";
+
 
 export default function IslandSettings({
   session = null,

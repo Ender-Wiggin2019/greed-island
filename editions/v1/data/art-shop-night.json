@@ -1,0 +1,24 @@
+{
+  "tool": "Built-in imagegen",
+  "styleReference": "../贪婪之岛卡牌艺术风格参考",
+  "assets": [
+    {
+      "id": "masadora",
+      "master": "../美术原稿/shop-v3/masadora.png",
+      "sourcePixels": [
+        2172,
+        724
+      ],
+      "prompt": "Create a brand-new very wide cinematic 3:1 environment illustration, designed as a narrow banner for the MASADORA magic card shop in Greed Island: after closing time, midnight jewel colors and warm low firelight. Use the references only for their designed chunky silhouettes, eccentric angular perspective and bold hard-edged cel-printing, not their characters or bright backgrounds. Foreground strong silhouette of a heavy bevelled carved-counter edge; left third a shadowy, uncluttered navy-teal carved wooden panel in local shadow with ample text-safe space. On the center-right the primary vignette: a beautiful suspended faceted amber-glass lantern casting small local pools of light on two wrapped card packs, a deep blue closed ring-binder with a white-and-jade concentric target sigil, and a brass merchant's scale; beyond, a few large indigo whimsical jars, rolled parchments and heavy-set timber shelves, copper carvings and a tiny hint of dusk through an arched window. Layered storybook-painted planes and crisp cel shadows, original 2D game key art, asymmetrically framed like a colorful illustrated theatre diorama. Entire field is predominantly dark pine, aubergine and midnight teal, shots of aged honey gold, carmine, restrained jewel accents only on items; retain clearly legible silhouettes and a distinct amber focal point with saturated deep shadow shapes, no overall wash or pale sky. Depict a real intimate fantasy counter, not an abstract texture, no motion blur, no people, no faces, no text, no watermarks, no UI, no lettering, no logos. Landscape 3:1 all elements framed inside real scene, no borders."
+    },
+    {
+      "id": "counter-table",
+      "master": "../美术原稿/shop-v3/counter-table.png",
+      "sourcePixels": [
+        1536,
+        1024
+      ],
+      "prompt": "Original collectible game table surface for Greed Island, 3:2 landscape game environment background, seen straight down from above, precision orthographic, crop edge to edge. Frame a quiet EMPTY deep petrol-green leather and felt playing surface with a thick, tactile midnight-brown carved walnut rail, warm bevels, burnished old brass miter joinery and a few asymmetric geological map corner engravings; center has a very subtle large embossed circular compass ring. A glimpse of one old brass binding hinge at the far right top edge and a very small wine-colored page ribbon at one corner. Strong dark teal, deep violet and navy volumes, muted ochre edge light. Printed cel illustration with hand-shaped bevels, crisp gouache shading, stylized adventure game props, physical and substantial. Rich tactile but stylized. The wood frame and props occupy only the outermost 8% of the image; the entire central area must be uncovered with ample negative space for overlaying independent card sprites. Fully lit softly from the upper left, restrained brass glints, slightly brighter emerald suede in middle. No characters, no cards, no packs, no illustrations of cards, no text, no UI, no buttons, no lettering, no cut-out holes, no logo. Background should look like an object custom-built for the island magic shop, in the same chunky designed but hand-painted world as the visual reference."
+    }
+  ]
+}

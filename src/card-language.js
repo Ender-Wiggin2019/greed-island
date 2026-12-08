@@ -5,7 +5,7 @@ export const cardLanguages = [
   { id: "ja", name: "日本語" },
   { id: "en", name: "English" },
 ];
-const preference = "greed-island:card-language";
+const preference = "greed-island:v2:card-language";
 export function readCardLanguage() {
   try {
     const value = localStorage.getItem(preference);

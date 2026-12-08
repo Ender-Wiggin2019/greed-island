@@ -160,11 +160,6 @@ export async function scanMemoryCardFragments() {
   return bundledLocalApi.scanFragments();
 }
 
-export async function restoreLegacyV1Fragment(profileId) {
-  const { bundledLocalApi } = await import("./local-game-api.js");
-  return bundledLocalApi.restoreLegacyFragment(profileId);
-}
-
 /** Seal the current progress (either mode) into a v2 archive object. */
 export async function captureCurrentArchive({ session = null, collection = [], history = [] } = {}) {
   if (getGameMode() === "local") {

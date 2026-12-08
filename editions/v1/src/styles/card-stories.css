@@ -1,0 +1,558 @@
+/* ==========================================================================
+   Nen-Etched Story Affix Badges ("词条") & Framed Lore Chronicles
+   Used across Opening Reveal, BOOK CardDetail, and PoolDialog CardDetail
+   ========================================================================== */
+
+.card-story-notes {
+  --tag-accent: #e6c678;
+  --tag-accent-2: #5edfb5;
+  display: grid;
+  gap: 10px;
+}
+
+.card-story-notes.is-opening {
+  gap: 8px;
+}
+
+/* Section Eyebrow (CardDetail mode) */
+.card-story-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.card-story-eyebrow-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 11px/1 var(--sans, system-ui, sans-serif);
+  letter-spacing: 0.12em;
+  color: #e7d39b;
+  text-transform: uppercase;
+}
+
+.card-story-eyebrow-title svg {
+  color: var(--tag-accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tag-accent) 65%, transparent));
+}
+
+.card-story-eyebrow-hint {
+  font-size: 11px;
+  color: rgba(206, 215, 205, 0.72);
+}
+
+/* Affix Badge Rail */
+.card-story-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Tactile Jewel-Enamel Affix Plaque */
+.story-tag {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px 7px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tag-accent) 52%, rgba(255, 255, 255, 0.14));
+  background:
+    radial-gradient(120% 140% at 15% 0%, color-mix(in srgb, var(--tag-accent) 22%, transparent), transparent 64%),
+    linear-gradient(180deg, rgba(28, 36, 33, 0.94), rgba(14, 20, 18, 0.96));
+  color: #f9f2dc;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
+    0 3px 10px rgba(0, 0, 0, 0.32),
+    0 0 14px color-mix(in srgb, var(--tag-accent) 18%, transparent);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease,
+    background 0.22s ease,
+    color 0.22s ease;
+}
+
+/* Metallic Specular Sheen Sweep Layer */
+.story-tag::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    112deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.26) 47%,
+    color-mix(in srgb, var(--tag-accent) 42%, #ffffff) 52%,
+    transparent 74%
+  );
+  transform: translateX(-135%);
+  pointer-events: none;
+  opacity: 0;
+}
+
+button.story-tag {
+  cursor: pointer;
+}
+
+button.story-tag:hover {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--tag-accent) 85%, #ffffff);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 6px 16px rgba(0, 0, 0, 0.42),
+    0 0 18px color-mix(in srgb, var(--tag-accent) 34%, transparent);
+}
+
+button.story-tag:hover::after {
+  opacity: 0.9;
+  animation: giStoryTagSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+button.story-tag:active {
+  transform: translateY(0) scale(0.97);
+}
+
+button.story-tag:focus-visible {
+  outline: 2px solid var(--tag-accent);
+  outline-offset: 2px;
+}
+
+/* Canon (Protagonist Mainline) Prestige Accent */
+.story-tag.is-canon {
+  border-color: color-mix(in srgb, var(--tag-accent) 68%, #fff1be);
+  background:
+    radial-gradient(120% 150% at 15% 0%, color-mix(in srgb, var(--tag-accent) 30%, transparent), transparent 65%),
+    radial-gradient(90% 120% at 90% 100%, color-mix(in srgb, var(--tag-accent-2) 18%, transparent), transparent 60%),
+    linear-gradient(180deg, rgba(42, 34, 22, 0.96), rgba(18, 17, 15, 0.98));
+}
+
+/* Selected / Active Highlight */
+.story-tag.is-active {
+  border-color: color-mix(in srgb, var(--tag-accent) 84%, #fff6da);
+  color: #fff8e6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 14px rgba(0, 0, 0, 0.42),
+    0 0 18px color-mix(in srgb, var(--tag-accent) 30%, transparent);
+}
+
+/* Gentle periodic foil sheen on active affix badges so they stay tactile & alive */
+.story-tag.is-active::after {
+  opacity: 0.45;
+  animation: giStoryCompleteGlint 5.6s ease-in-out infinite;
+}
+
+/* Inactive Unselected Pill (Multi-Tag Switcher) */
+.story-tag[aria-pressed="false"],
+.story-tag.is-inactive {
+  border-color: rgba(164, 178, 168, 0.24);
+  background: linear-gradient(180deg, rgba(22, 30, 27, 0.84), rgba(13, 19, 17, 0.9));
+  color: #b8c2b7;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.story-tag[aria-pressed="false"]:hover,
+.story-tag.is-inactive:hover {
+  color: #f6eed8;
+  border-color: color-mix(in srgb, var(--tag-accent) 65%, rgba(255, 255, 255, 0.2));
+  background:
+    radial-gradient(120% 140% at 15% 0%, color-mix(in srgb, var(--tag-accent) 20%, transparent), transparent 65%),
+    linear-gradient(180deg, rgba(28, 36, 33, 0.92), rgba(15, 21, 19, 0.95));
+}
+
+/* Completed Foil Sovereign Glow! */
+.story-tag.is-complete {
+  border-color: rgba(255, 220, 108, 0.85);
+  background:
+    radial-gradient(130% 160% at 15% 0%, rgba(255, 218, 92, 0.34), transparent 62%),
+    radial-gradient(100% 120% at 92% 100%, color-mix(in srgb, var(--tag-accent-2) 24%, transparent), transparent 60%),
+    linear-gradient(180deg, rgba(56, 44, 20, 0.96), rgba(26, 20, 11, 0.98));
+  color: #fff7d6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 204, 0.42),
+    0 4px 16px rgba(0, 0, 0, 0.46),
+    0 0 18px rgba(255, 210, 76, 0.32);
+}
+
+.story-tag.is-complete::after {
+  opacity: 0.55;
+  animation: giStoryCompleteGlint 4.4s ease-in-out infinite;
+}
+
+/* Glowing Micro-Medallion Emblem */
+.story-tag-emblem {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  color: var(--tag-accent);
+  background: radial-gradient(
+    circle at 32% 28%,
+    color-mix(in srgb, var(--tag-accent) 34%, rgba(255, 255, 255, 0.14)),
+    color-mix(in srgb, var(--tag-accent) 12%, rgba(8, 14, 12, 0.92))
+  );
+  border: 1px solid color-mix(in srgb, var(--tag-accent) 52%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.story-tag.is-inactive .story-tag-emblem {
+  opacity: 0.78;
+}
+
+.story-tag.is-complete .story-tag-emblem {
+  color: #2b1800;
+  border-color: #fff2b8;
+  background: linear-gradient(135deg, #fff5c2, #ffd44d 58%, #f09e24);
+  box-shadow: 0 0 10px rgba(255, 212, 74, 0.55);
+}
+
+.story-tag-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  letter-spacing: 0.01em;
+}
+
+.story-tag-diamond {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  border-radius: 1px;
+  background: linear-gradient(135deg, #fff6cf, var(--tag-accent));
+  box-shadow: 0 0 6px var(--tag-accent);
+  flex: 0 0 auto;
+}
+
+.story-tag-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(5, 10, 9, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: color-mix(in srgb, var(--tag-accent) 70%, #ffffff);
+  font: 700 10.5px/1.35 "SFMono-Regular", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-tag.is-inactive .story-tag-count {
+  color: #9ba89d;
+}
+
+.story-tag.is-complete .story-tag-count {
+  background: rgba(255, 214, 78, 0.22);
+  border-color: rgba(255, 224, 120, 0.55);
+  color: #ffeb99;
+}
+
+/* Bottom Hairline Progress Bar Embedded in Each Tag */
+.story-tag-meter {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.story-tag-meter i {
+  display: block;
+  height: 100%;
+  width: var(--tag-pct, 0%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--tag-accent), var(--tag-accent-2));
+  box-shadow: 0 0 8px var(--tag-accent);
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.story-tag.is-complete .story-tag-meter i {
+  background: linear-gradient(90deg, #ffe784, #ffd03b, #fff5c4);
+}
+
+/* ==========================================================================
+   Engraved Lore Chronicle Scroll (Selected Affix Narrative)
+   ========================================================================== */
+.card-story-chronicle {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 13px 11px 15px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--tag-accent) 32%, rgba(255, 255, 255, 0.1));
+  background:
+    radial-gradient(110% 160% at 0% 0%, color-mix(in srgb, var(--tag-accent) 14%, transparent), transparent 62%),
+    linear-gradient(160deg, rgba(17, 26, 23, 0.92), rgba(10, 16, 15, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 6px 18px rgba(0, 0, 0, 0.3);
+  animation: giStoryChronicleIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Left Illuminated Pillar */
+.card-story-chronicle::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--tag-accent), var(--tag-accent-2));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tag-accent) 72%, transparent);
+}
+
+/* Subtle Specular Glint on Affix Switch */
+.card-story-chronicle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    color-mix(in srgb, var(--tag-accent) 14%, rgba(255, 255, 255, 0.12)) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  animation: giStoryChronicleSweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards;
+  pointer-events: none;
+}
+
+.card-story-chronicle.is-complete {
+  border-color: rgba(255, 218, 98, 0.48);
+  background:
+    radial-gradient(120% 150% at 0% 0%, rgba(255, 214, 86, 0.16), transparent 64%),
+    linear-gradient(160deg, rgba(32, 27, 17, 0.92), rgba(15, 16, 14, 0.96));
+}
+
+.card-story-chronicle.is-complete::before {
+  background: linear-gradient(180deg, #fff3b8, #ffd345, #ff992e);
+  box-shadow: 0 0 14px rgba(255, 212, 72, 0.72);
+}
+
+.card-story-chronicle-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+}
+
+.card-story-chronicle-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.story-chronicle-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--tag-accent) 82%, #ffffff);
+  background: color-mix(in srgb, var(--tag-accent) 14%, rgba(8, 14, 12, 0.72));
+  border: 1px solid color-mix(in srgb, var(--tag-accent) 34%, transparent);
+}
+
+.story-chronicle-status.is-complete {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(110deg, #fff1ad, #ffd34a 55%, #f59c24);
+  color: #2b1500;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 12px rgba(255, 212, 74, 0.4);
+}
+
+.story-chronicle-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 11px/1 "SFMono-Regular", Consolas, monospace;
+  color: #cfd8cf;
+}
+
+.story-mini-track {
+  display: inline-block;
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.story-mini-track em {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--tag-accent), var(--tag-accent-2));
+  box-shadow: 0 0 6px var(--tag-accent);
+}
+
+/* Tactile License Archive Pill Link */
+.story-pass-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px 8px 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 206, 144, 0.36);
+  background: rgba(230, 206, 144, 0.1);
+  color: #f4dfaa;
+  font-size: 11px;
+  font-weight: 650;
+  text-decoration: none;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.story-pass-link:hover,
+.story-pass-link:focus-visible {
+  background: rgba(244, 214, 134, 0.22);
+  border-color: rgba(255, 224, 138, 0.72);
+  color: #fff6dc;
+  transform: translateX(1px);
+}
+
+.card-story-caption {
+  margin: 0;
+  color: #f1ebdd;
+  font-size: 13.5px;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
+}
+
+.card-story-notes.is-opening .card-story-chronicle {
+  padding: 9px 12px 10px 14px;
+}
+
+.card-story-notes.is-opening .card-story-caption {
+  font-size: 13px;
+  line-height: 1.58;
+}
+
+/* Fallback description frame when card has no story collections */
+.card-story-fallback {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(212, 198, 162, 0.18);
+  background: rgba(14, 22, 19, 0.72);
+}
+
+.card-story-fallback .card-story-caption {
+  color: #dcd6c7;
+  font-size: 13px;
+}
+
+/* Keyframes */
+@keyframes giStoryTagSweep {
+  from {
+    transform: translateX(-135%);
+  }
+  to {
+    transform: translateX(140%);
+  }
+}
+
+@keyframes giStoryCompleteGlint {
+  0%,
+  70% {
+    transform: translateX(-140%);
+    opacity: 0;
+  }
+  76% {
+    opacity: 0.75;
+  }
+  96% {
+    transform: translateX(145%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(145%);
+    opacity: 0;
+  }
+}
+
+@keyframes giStoryChronicleIn {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes giStoryChronicleSweep {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(130%);
+  }
+}
+
+@media (max-width: 640px) {
+  .card-story-tags {
+    gap: 6px;
+  }
+
+  .story-tag {
+    padding: 4px 8px 6px 6px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .story-tag-emblem {
+    width: 18px;
+    height: 18px;
+  }
+
+  .story-tag-count {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+
+  .card-story-chronicle {
+    padding: 8px 10px 9px 12px;
+  }
+
+  .card-story-caption {
+    font-size: 12.5px;
+    line-height: 1.56;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-tag::after,
+  .card-story-chronicle,
+  .card-story-chronicle::after {
+    animation: none !important;
+  }
+}

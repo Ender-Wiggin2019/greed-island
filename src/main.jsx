@@ -4,6 +4,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -33,7 +34,23 @@ import BookDeckDock from "./components/BookDeckDock";
 import BookStage from "./components/BookStage";
 import BetaMigrationDialog from "./components/BetaMigrationDialog";
 import VersionGateDialog from "./components/VersionGateDialog";
-import { MemoryCardGlyph, ShieldLockGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph } from "./components/IslandGlyphs";
+import HelpPage from "../shared/ui/HelpPage.jsx";
+import UpdateToast from "../shared/ui/UpdateToast.jsx";
+import { AnnouncementDialog } from "../shared/ui/Announcements.jsx";
+import { StorageAlert, VolatileBanner } from "../shared/ui/StorageNotices.jsx";
+import { markAnnouncementsSeen, sortAnnouncements, unreadAnnouncements } from "../shared/ui/announcements.js";
+import { assetUrl } from "../shared/pwa/assets.js";
+import {
+  createPrefetcher,
+  isUpdateReady,
+  loadPrefetchList,
+  registerServiceWorker,
+  requestPersistentStorageOnce,
+  subscribeUpdateReady,
+} from "../shared/pwa/client.js";
+import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY } from "./announcements";
+import { copyTextToClipboard } from "./utils/share-export";
 import PlayGuideBanner from "./components/PlayGuideBanner";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { Catalog, CardDetail } from "./components/Collection";
@@ -69,7 +86,7 @@ import RecoveryPage from "./components/RecoveryPage";
 import { CardLanguageContext } from "./components/CardLanguagePicker";
 import { CardFrameProvider, useCardFrame } from "./card-frame";
 import { localizeCard, readCardLanguage, writeCardLanguage } from "./card-language";
-import { api, getGameMode, requestKey, series } from "./game";
+import { api, displayURL, getGameMode, requestKey, series, thumbURL } from "./game";
 import {
   getOpeningAssetKey,
   getOpeningAssetUrls,
@@ -96,7 +113,8 @@ import {
 } from "./utils/sound";
 import "./style.css";
 import "./styles/island-identity.css";
-import "./styles/memory-card.css";
+import "../shared/ui/memory-card.css";
+import "./styles/edition-gate.css";
 
 const basePages = {
   shop: { title: "魔法商店", art: "shop" },
@@ -106,7 +124,7 @@ const basePages = {
   license: { title: "通行证", art: "passport" },
 };
 
-const validPages = new Set([...Object.keys(basePages), "admin", "recover"]);
+const validPages = new Set([...Object.keys(basePages), "admin", "recover", "help"]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
@@ -115,6 +133,11 @@ const parsePage = () => {
 };
 
 if (parsePage() === "album") preloadBookArt();
+
+// Offline shell + content-addressed art cache (production builds only).
+registerServiceWorker({ base: import.meta.env.BASE_URL, enabled: import.meta.env.PROD });
+const artPrefetcher = createPrefetcher();
+const SORTED_ANNOUNCEMENTS = sortAnnouncements(ANNOUNCEMENTS);
 if (parsePage() === "book") preloadBookVoice();
 
 const stamp = (n) => (typeof n === "string" ? Date.parse(n) : Number(n));
@@ -190,6 +213,9 @@ function Game() {
   // First-edition (v1) save on this origin: idle -> checking -> pending|none|joined
   const [legacyGate, setLegacyGate] = useState({ status: "idle", legacy: null, userId: null });
   const [now, setNow] = useState(Date.now);
+  const [unreadNotices, setUnreadNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  const updateReady = useSyncExternalStore(subscribeUpdateReady, isUpdateReady);
 
   const offset = useRef(0);
   const buyLock = useRef(false);
@@ -988,6 +1014,54 @@ function Game() {
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [refreshAutoSlot]);
 
+  // Once there is progress worth keeping, ask the browser not to evict it.
+  const hasProgress = history.length > 0;
+  useEffect(() => {
+    if (init === "ready" && hasProgress) void requestPersistentStorageOnce();
+  }, [hasProgress, init]);
+
+  // Background art download (no decoding): build-listed assets first, then
+  // the cards this player owns. Paused for the whole pack opening.
+  const prefetchSeeded = useRef(false);
+  useEffect(() => {
+    if (!import.meta.env.PROD || init !== "ready" || prefetchSeeded.current) return;
+    prefetchSeeded.current = true;
+    const timer = window.setTimeout(async () => {
+      const listed = await loadPrefetchList(import.meta.env.BASE_URL);
+      await artPrefetcher.enqueue(listed);
+      const ownedArt = autoSlotInputs.current.collection.flatMap(({ card, variant }) => [
+        thumbURL(card.id, variant),
+        displayURL(card.id, variant),
+      ]);
+      await artPrefetcher.enqueue(ownedArt);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [init]);
+  useEffect(() => {
+    if (init !== "ready" || opening) artPrefetcher.pause();
+    else artPrefetcher.resume();
+  }, [init, opening]);
+
+  // Announcements: shown once per edition after the player has started
+  // (never over the first free pack, an opening or another dialog).
+  const showNotices =
+    init === "ready" &&
+    unreadNotices.length > 0 &&
+    Boolean(session?.starterClaimed) &&
+    !opening &&
+    !detail &&
+    !modal &&
+    !diceStageOpen &&
+    page !== "help" &&
+    page !== "recover";
+  const closeNotices = useCallback(() => {
+    markAnnouncementsSeen(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY);
+    setUnreadNotices([]);
+  }, []);
+  useEffect(() => {
+    if (page === "help" && unreadNotices.length > 0) closeNotices();
+  }, [closeNotices, page, unreadNotices.length]);
+
   const handleRecovered = useCallback(async () => {
     if (session?.user?.id) {
       starterTriggeredRef.current[session.user.id] = false;
@@ -1083,7 +1157,7 @@ function Game() {
                   onPointerDown={id === "album" ? preloadBookArt : id === "book" ? preloadBookVoice : undefined}
                   onClick={() => (id === "book" ? undefined : playClick())}
                 >
-                  {art ? <img className="island-ui-icon" width="22" height="22" src={"/art/icons/" + art + ".webp"} alt="" /> : <Icon size={15} />}
+                  {art ? <img className="island-ui-icon" width="22" height="22" src={assetUrl("/art/icons/" + art + ".webp")} alt="" /> : <Icon size={15} />}
                   <span>{title}</span>
                   {id === "album" && collectibleCount > 0 && (
                     <em className="nav-badge">{ownedTypes}</em>
@@ -1174,6 +1248,18 @@ function Game() {
                 {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
               </button>
 
+              <a
+                className="hud-icon-btn gi-help-btn"
+                href="#help"
+                aria-label={unreadNotices.length > 0 ? "帮助与公告（有新公告）" : "帮助与公告"}
+                title={unreadNotices.length > 0 ? "帮助与公告 · 有新公告" : "帮助与公告"}
+                aria-current={page === "help" ? "page" : undefined}
+                onClick={() => playClick()}
+              >
+                <HelpSealGlyph size={18} />
+                {unreadNotices.length > 0 && <span className="gi-unread-dot" aria-hidden="true" />}
+              </a>
+
               <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置与记忆卡"
                 title={showBackupDot ? "游戏设置与记忆卡（近期获得珍稀卡，建议备份）" : "游戏设置与记忆卡"}
                 disabled={Boolean(busy)} onClick={() => setModal({ type: "settings" })}>
@@ -1211,6 +1297,35 @@ function Game() {
                   <source media="(max-width: 650px)" srcSet="/art/shop-v3/masadora-mobile.webp" />
                   <img src="/art/shop-v3/masadora-desktop.webp" alt="" fetchPriority="high" />
                 </picture>
+                <div className="shop-banner-floats" aria-hidden="true">
+                  <img
+                    className="shop-float shop-float-far"
+                    src="/art/shop-v3/masadora-float-far.webp"
+                    alt=""
+                    width="480"
+                    height="606"
+                    loading="eager"
+                    decoding="async"
+                  />
+                  <img
+                    className="shop-float shop-float-mid"
+                    src="/art/shop-v3/masadora-float-mid.webp"
+                    alt=""
+                    width="720"
+                    height="872"
+                    loading="eager"
+                    decoding="async"
+                  />
+                  <img
+                    className="shop-float shop-float-near"
+                    src="/art/shop-v3/masadora-float-near.webp"
+                    alt=""
+                    width="1024"
+                    height="984"
+                    loading="eager"
+                    decoding="async"
+                  />
+                </div>
                 <div className="corner tl" />
                 <div className="corner tr" />
                 <div className="corner bl" />
@@ -1230,14 +1345,7 @@ function Game() {
                 </div>
               </section>
 
-              {init === "ready" && volatileStorage && (
-                <p className="volatile-banner" role="alert">
-                  <ShieldLockGlyph size={16} />
-                  <span>
-                    <strong>记忆卡未插入：</strong>这个浏览器不允许网站保存数据（无痕浏览或禁止了网站数据）。刷新或关闭页面后进度会消失，请在「游戏设置 · 记忆卡」写出到本机文件。
-                  </span>
-                </p>
-              )}
+              {init === "ready" && volatileStorage && <VolatileBanner />}
 
               {init === "ready" && localSaveCandidate && (
                 <section className="cloud-migrate-banner" role="region" aria-label="发现本机旧存档可同步上云">
@@ -1336,28 +1444,12 @@ function Game() {
           )}
 
           {storageBlock && init === "error" && (
-            <section className="storage-alert" role="alert" aria-labelledby="storage-alert-title">
-              <h2 id="storage-alert-title">
-                <MemoryCardGlyph size={20} />
-                {storageBlock.code === "SAVE_TAMPERED" ? "记忆卡封印受损" : "记忆卡读取失败"}
-              </h2>
-              <p>
-                {storageBlock.code === "SAVE_TAMPERED"
-                  ? "这台设备上的存档被改动过，已拒绝读取。可以从记忆卡区块或碎片扫描中恢复，或新建一张记忆卡。"
-                  : "浏览器暂时无法读取本机存档（iOS Safari 偶尔会在页面卡住或被系统回收后出现）。为避免用空白存档覆盖旧进度，已暂停新建存档。请先重新读取；仍不行时，可打开记忆卡读取区块或扫描碎片。"}
-              </p>
-              <div className="mcx-actions">
-                <button type="button" className="gold-btn" onClick={() => { playClick(); setAttempt((n) => n + 1); }}>
-                  重新读取
-                </button>
-                <button type="button" className="secondary" onClick={() => { playClick(); setModal({ type: "settings" }); }}>
-                  打开记忆卡
-                </button>
-                <button type="button" className="secondary" onClick={startFreshMemoryCard}>
-                  新建记忆卡（旧进度仍可稍后扫描找回）
-                </button>
-              </div>
-            </section>
+            <StorageAlert
+              block={storageBlock}
+              onRetry={() => { playClick(); setAttempt((n) => n + 1); }}
+              onOpenCard={() => { playClick(); setModal({ type: "settings" }); }}
+              onStartFresh={startFreshMemoryCard}
+            />
           )}
 
           {error && !storageBlock && (
@@ -1561,6 +1653,22 @@ function Game() {
               onRecovered={handleRecovered}
             />
           )}
+
+          {page === "help" && (
+            <HelpPage
+              announcements={SORTED_ANNOUNCEMENTS}
+              copyText={copyTextToClipboard}
+              onOpenMemoryCard={() => setModal({ type: "settings" })}
+              sounds={{ click: playClick }}
+            />
+          )}
+
+          {(page === "shop" || page === "help") && (
+            <nav className="gi-site-links" aria-label="帮助">
+              <a href="#help" onClick={() => playClick()}>帮助、联系与公告</a>
+              <a href="#recover" onClick={() => playClick()}>补偿激活码</a>
+            </nav>
+          )}
         </main>
 
         {/* Full-Screen Booster Opening Stage */}
@@ -1723,7 +1831,30 @@ function Game() {
               </article>
             </div>
           </Dialog>
+        ) : showNotices ? (
+          <AnnouncementDialog
+            items={unreadNotices}
+            Dialog={Dialog}
+            onClose={closeNotices}
+            onOpenHelp={() => {
+              closeNotices();
+              window.location.hash = "help";
+            }}
+          />
         ) : null}
+
+        {updateReady && !updateDismissed && !opening && !busy && (
+          <UpdateToast
+            onReload={() => {
+              playClick();
+              window.location.reload();
+            }}
+            onDismiss={() => {
+              playClick();
+              setUpdateDismissed(true);
+            }}
+          />
+        )}
       </div>
     </CardLanguageContext.Provider>
   );

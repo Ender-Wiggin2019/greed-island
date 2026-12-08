@@ -1,0 +1,1388 @@
+/* Procedural Web Audio tactile SFX + Master Bus + Adaptive Layered BGM engine.
+ * Zero external asset dependencies, graceful fallback when AudioContext is unavailable.
+ *
+ * Audio graph:
+ *   SFX/Instruments -> StereoPanner -> [Dry Bus + Algorithmic Wooden-Room Convolver]
+ *                                   -> Warm Soft-Clipper -> DynamicsCompressor -> Master -> Destination
+ *
+ * Includes:
+ *   - 120ms Audio Vacuum ducking right before dramatic impacts (SS/Alt breakthroughs, Reflect crits, Extraction).
+ *   - Adaptive D-Dorian Masadora/Expedition layered synth BGM with real-time semitone pitch escalation on Risk Dice streaks!
+ */
+
+const STORAGE_KEY = "gi:sound:muted";
+const MUSIC_STORAGE_KEY = "gi:music:muted";
+
+let audioCtx = null;
+let noiseBuffer = null;
+let bus = null;
+let muted = false;
+let musicMuted = false;
+
+try {
+  muted = localStorage.getItem(STORAGE_KEY) === "1";
+  musicMuted = localStorage.getItem(MUSIC_STORAGE_KEY) === "1";
+} catch {
+  muted = false;
+  musicMuted = false;
+}
+
+const listeners = new Set();
+const musicListeners = new Set();
+
+export function isSoundMuted() {
+  return muted;
+}
+
+export function setSoundMuted(next) {
+  muted = Boolean(next);
+  try {
+    localStorage.setItem(STORAGE_KEY, muted ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  syncBgmState();
+  for (const fn of listeners) fn(muted);
+}
+
+export function toggleSoundMuted() {
+  setSoundMuted(!muted);
+  if (!muted) playClick();
+  return muted;
+}
+
+export function subscribeSound(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function isMusicMuted() {
+  return musicMuted;
+}
+
+export function setMusicMuted(next) {
+  musicMuted = Boolean(next);
+  try {
+    localStorage.setItem(MUSIC_STORAGE_KEY, musicMuted ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  syncBgmState();
+  for (const fn of musicListeners) fn(musicMuted);
+}
+
+export function toggleMusicMuted() {
+  setMusicMuted(!musicMuted);
+  if (!musicMuted && !muted) {
+    ensureAudioUnlocked();
+    playClick();
+  }
+  return musicMuted;
+}
+
+export function subscribeMusic(fn) {
+  musicListeners.add(fn);
+  return () => musicListeners.delete(fn);
+}
+
+function createWarmCurve() {
+  const n = 512;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = Math.tanh(x * 1.45) / Math.tanh(1.45);
+  }
+  return curve;
+}
+
+function createWoodenRoomIR(ctx) {
+  const duration = 0.44;
+  const length = Math.floor(ctx.sampleRate * duration);
+  const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < length; i++) {
+      const t = i / length;
+      const decay = Math.pow(1 - t, 2.75);
+      const early = i < ctx.sampleRate * 0.03 ? 0.55 : 1;
+      const white = Math.random() * 2 - 1;
+      // Gentle warm low-pass for cozy wooden apothecary room resonance
+      lp = lp * 0.72 + white * 0.28;
+      data[i] = lp * decay * early * 0.42;
+    }
+  }
+  return impulse;
+}
+
+function initMasterBus(ctx) {
+  if (bus && bus.ctx === ctx) return bus;
+  const sfxIn = ctx.createGain();
+  const bgmIn = ctx.createGain();
+  const dryGain = ctx.createGain();
+  const wetGain = ctx.createGain();
+  const bgmDuck = ctx.createGain();
+  const masterGain = ctx.createGain();
+
+  dryGain.gain.value = 0.9;
+  wetGain.gain.value = 0.24;
+  bgmDuck.gain.value = 1;
+  masterGain.gain.value = 0.95;
+
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = createWarmCurve();
+  shaper.oversample = "2x";
+
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -14;
+  compressor.knee.value = 18;
+  compressor.ratio.value = 4;
+  compressor.attack.value = 0.006;
+  compressor.release.value = 0.16;
+
+  let convolver = null;
+  try {
+    convolver = ctx.createConvolver();
+    convolver.buffer = createWoodenRoomIR(ctx);
+  } catch {
+    convolver = null;
+  }
+
+  // SFX routing
+  sfxIn.connect(dryGain);
+  dryGain.connect(shaper);
+  if (convolver) {
+    sfxIn.connect(convolver);
+    convolver.connect(wetGain);
+    wetGain.connect(shaper);
+  }
+
+  // BGM routing (slightly wetter & warm low-passed through duck bus)
+  const bgmFilter = ctx.createBiquadFilter();
+  bgmFilter.type = "lowpass";
+  bgmFilter.frequency.value = 4800;
+  bgmFilter.Q.value = 0.7;
+
+  bgmIn.connect(bgmFilter);
+  bgmFilter.connect(bgmDuck);
+  bgmDuck.connect(shaper);
+  if (convolver) {
+    const bgmWet = ctx.createGain();
+    bgmWet.gain.value = 0.18;
+    bgmDuck.connect(convolver);
+    convolver.connect(bgmWet);
+    bgmWet.connect(shaper);
+  }
+
+  shaper.connect(compressor);
+  compressor.connect(masterGain);
+  masterGain.connect(ctx.destination);
+
+  bus = { ctx, sfxIn, bgmIn, bgmDuck, bgmFilter, masterGain };
+  return bus;
+}
+
+function getCtx({ allowWhenSoundMuted = false } = {}) {
+  if (muted && !allowWhenSoundMuted) return null;
+  if (typeof window === "undefined") return null;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!audioCtx) {
+    try {
+      audioCtx = new Ctx();
+    } catch {
+      return null;
+    }
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+  initMasterBus(audioCtx);
+  return audioCtx;
+}
+
+export function ensureAudioUnlocked() {
+  const ctx = getCtx();
+  if (ctx) syncBgmState();
+  return Boolean(ctx);
+}
+
+function getNoiseBuffer(ctx) {
+  if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) return noiseBuffer;
+  const len = Math.floor(ctx.sampleRate * 1.4);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  noiseBuffer = buf;
+  return buf;
+}
+
+function connectToSfx(ctx, node, pan = 0) {
+  const target = bus?.sfxIn || ctx.destination;
+  if (pan && typeof ctx.createStereoPanner === "function") {
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-0.9, Math.min(0.9, pan));
+    node.connect(panner);
+    panner.connect(target);
+  } else {
+    node.connect(target);
+  }
+}
+
+/* 120ms Audio Vacuum: drops BGM instantaneously right before massive reveals/impacts */
+export function triggerAudioVacuum(durationMs = 135) {
+  if (!audioCtx || !bus) return;
+  const t0 = audioCtx.currentTime;
+  const dur = Math.max(0.06, durationMs / 1000);
+  try {
+    bus.bgmDuck.gain.cancelScheduledValues(t0);
+    bus.bgmDuck.gain.setValueAtTime(Math.max(0.05, bus.bgmDuck.gain.value), t0);
+    bus.bgmDuck.gain.exponentialRampToValueAtTime(0.02, t0 + 0.025);
+    bus.bgmDuck.gain.setValueAtTime(0.02, t0 + dur);
+    bus.bgmDuck.gain.linearRampToValueAtTime(1.0, t0 + dur + 0.45);
+  } catch {
+    /* ignore */
+  }
+}
+
+function playTone(ctx, {
+  freq = 440,
+  endFreq = null,
+  type = "sine",
+  start = 0,
+  duration = 0.14,
+  gain = 0.08,
+  attack = 0.008,
+  pan = 0,
+  target = null,
+  filterFreq = null,
+}) {
+  const t0 = ctx.currentTime + start;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+  if (endFreq != null) {
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t0 + duration);
+  }
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(gain, t0 + Math.min(attack, duration * 0.8));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+  let out = osc;
+  if (filterFreq) {
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.setValueAtTime(filterFreq, t0);
+    osc.connect(f);
+    out = f;
+  }
+  out.connect(g);
+  if (target) {
+    g.connect(target);
+  } else {
+    connectToSfx(ctx, g, pan);
+  }
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.03);
+}
+
+function playFilteredNoise(ctx, {
+  start = 0,
+  duration = 0.12,
+  gain = 0.06,
+  freq = 2400,
+  endFreq = null,
+  q = 1.6,
+  type = "bandpass",
+  attack = 0.01,
+  pan = 0,
+  target = null,
+}) {
+  const t0 = ctx.currentTime + start;
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+  const filter = ctx.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.setValueAtTime(Math.max(60, freq), t0);
+  if (endFreq != null) {
+    filter.frequency.exponentialRampToValueAtTime(Math.max(80, endFreq), t0 + duration);
+  }
+  filter.Q.setValueAtTime(q, t0);
+
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(gain, t0 + Math.min(attack, duration * 0.7));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+  src.connect(filter);
+  filter.connect(g);
+  if (target) {
+    g.connect(target);
+  } else {
+    connectToSfx(ctx, g, pan);
+  }
+  src.start(t0, Math.random() * 0.3, duration + 0.03);
+}
+
+/* ============================================================================
+ * ADAPTIVE PROCEDURAL LAYERED BGM ("Masadora Night & Greed Island Leitmotif")
+ * D-Dorian warm mystical acoustic + celesta + adventure percussion + heartbeat
+ * ============================================================================ */
+
+const bgmState = {
+  scene: "shop", // "shop" | "book" | "expedition" | "clash" | "dice" | "bomber"
+  heat: 0,
+  streak: 0,
+  timer: null,
+  step: 0,
+  running: false,
+  visibilityBound: false,
+};
+
+// D Dorian scale frequencies (Hz): D3, E3, F3, G3, A3, B3, C4, D4, E4, F4, G4, A4, B4, C5, D5
+const D_DORIAN_BASS = [146.83, 146.83, 174.61, 130.81, 164.81, 196.0, 146.83, 130.81];
+const LUTE_PATTERN = [
+  293.66, 440.0, 349.23, 523.25, 440.0, 349.23, 392.0, 329.63,
+  293.66, 440.0, 587.33, 523.25, 440.0, 392.0, 349.23, 329.63,
+];
+const CELESTA_MOTIF = [
+  587.33, 0, 659.25, 0, 698.46, 0, 880.0, 783.99,
+  659.25, 0, 587.33, 0, 523.25, 0, 440.0, 0,
+];
+const ADVENTURE_LEAD = [
+  587.33, 0, 698.46, 783.99, 880.0, 0, 783.99, 698.46,
+  659.25, 587.33, 523.25, 0, 587.33, 0, 440.0, 523.25,
+];
+
+function scheduleBgmStep() {
+  if (muted || musicMuted || typeof document === "undefined" || document.hidden) {
+    stopBgmLoop();
+    return;
+  }
+  if (!audioCtx || audioCtx.state !== "running" || !bus) return;
+
+  const ctx = audioCtx;
+  const target = bus.bgmIn;
+  const step = bgmState.step % 16;
+  const bar = Math.floor(bgmState.step / 16) % 4;
+  bgmState.step += 1;
+
+  const scene = bgmState.scene;
+  const heat = Math.max(0, Math.min(5, Number(bgmState.heat) || 0));
+  const streak = Math.max(0, Math.min(7, Number(bgmState.streak) || 0));
+  const pitchMul = scene === "dice" && streak > 0 ? Math.pow(2, streak / 12) : 1;
+
+  // Dynamic filter warmth per scene
+  const targetCutoff =
+    scene === "book" ? 1900 :
+    scene === "shop" ? 3100 :
+    scene === "dice" ? 4200 + streak * 320 :
+    scene === "bomber" || scene === "clash" ? 5000 :
+    3800;
+  try {
+    bus.bgmFilter.frequency.setTargetAtTime(targetCutoff, ctx.currentTime, 0.25);
+  } catch {
+    /* ignore */
+  }
+
+  // Layer 1: Warm plucked Masadora lute/harp bed (always present, gentle in book)
+  const luteFreq = LUTE_PATTERN[step] * pitchMul;
+  const luteGain = scene === "book" ? 0.015 : scene === "shop" ? 0.022 : 0.02;
+  if (step % 2 === 0 || scene !== "book") {
+    playTone(ctx, {
+      freq: luteFreq,
+      endFreq: luteFreq * 0.998,
+      type: "triangle",
+      duration: 0.34,
+      gain: luteGain,
+      attack: 0.008,
+      filterFreq: 1650,
+      target,
+    });
+  }
+
+  // Layer 1B: Deep warm upright bass on downbeats
+  if (step % 4 === 0) {
+    const bassFreq = D_DORIAN_BASS[(bar * 2 + Math.floor(step / 8)) % D_DORIAN_BASS.length] * pitchMul;
+    playTone(ctx, {
+      freq: bassFreq * 0.5,
+      type: "sine",
+      duration: 0.62,
+      gain: scene === "book" ? 0.022 : 0.036,
+      attack: 0.018,
+      target,
+    });
+  }
+
+  // Layer 2: Crystal celesta motif (shines in shop & book)
+  const celestaNote = CELESTA_MOTIF[step];
+  if (celestaNote && (scene === "book" || (scene === "shop" && bar % 2 === 1))) {
+    playTone(ctx, {
+      freq: celestaNote * pitchMul,
+      type: "sine",
+      duration: 0.55,
+      gain: scene === "book" ? 0.024 : 0.015,
+      attack: 0.012,
+      target,
+    });
+  }
+
+  // Layer 3: Expedition adventurous pulse (woodblock/shaker + nimble lead)
+  if (scene === "expedition" || scene === "clash" || scene === "dice" || scene === "bomber") {
+    // Crisp light hand-shaker
+    if (step % 2 === 1) {
+      playFilteredNoise(ctx, {
+        duration: 0.055,
+        gain: 0.012 + heat * 0.002,
+        freq: 4600,
+        q: 2.2,
+        type: "highpass",
+        target,
+      });
+    }
+    // Bodhrán / soft wood drum pulse
+    if (step === 0 || step === 6 || step === 10 || (heat >= 2 && step === 14)) {
+      playTone(ctx, {
+        freq: step === 0 ? 118 : 96,
+        endFreq: 48,
+        type: "sine",
+        duration: 0.14,
+        gain: 0.036 + heat * 0.005,
+        attack: 0.004,
+        target,
+      });
+    }
+    // Nimble adventure lead on expedition/clash
+    const advNote = ADVENTURE_LEAD[step];
+    if (advNote && (scene === "expedition" || scene === "clash") && bar % 2 === 0) {
+      playTone(ctx, {
+        freq: advNote * pitchMul,
+        type: "triangle",
+        duration: 0.24,
+        gain: 0.017,
+        attack: 0.009,
+        filterFreq: 2400,
+        target,
+      });
+    }
+  }
+
+  // Layer 4: Greed Tension / Bomber Heartbeat / Risk Dice Escalation!
+  if (scene === "dice" || scene === "bomber" || scene === "clash" || heat >= 3) {
+    if (step === 0 || step === 2 || step === 8 || step === 10) {
+      const strong = step === 0 || step === 8;
+      playTone(ctx, {
+        freq: strong ? 74 : 62,
+        endFreq: 38,
+        type: "sine",
+        duration: strong ? 0.16 : 0.11,
+        gain: scene === "bomber" ? 0.055 : 0.038 + streak * 0.004,
+        attack: 0.005,
+        target,
+      });
+    }
+    if (scene === "bomber" && step % 4 === 0) {
+      // Countdown clock tick!
+      playTone(ctx, {
+        freq: 1480,
+        endFreq: 1120,
+        type: "square",
+        duration: 0.025,
+        gain: 0.015,
+        attack: 0.002,
+        filterFreq: 2600,
+        target,
+      });
+    }
+  }
+
+  const baseStepMs =
+    scene === "book" ? 310 :
+    scene === "shop" ? 285 :
+    scene === "dice" ? Math.max(175, 245 - streak * 11) :
+    scene === "bomber" ? 210 :
+    scene === "clash" ? 225 :
+    Math.max(210, 255 - heat * 8);
+
+  bgmState.timer = setTimeout(scheduleBgmStep, baseStepMs);
+}
+
+function stopBgmLoop() {
+  if (bgmState.timer) {
+    clearTimeout(bgmState.timer);
+    bgmState.timer = null;
+  }
+  bgmState.running = false;
+}
+
+function syncBgmState() {
+  if (typeof window === "undefined") return;
+  if (!bgmState.visibilityBound && typeof document !== "undefined") {
+    bgmState.visibilityBound = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopBgmLoop();
+      else syncBgmState();
+    });
+  }
+  if (muted || musicMuted || (typeof document !== "undefined" && document.hidden)) {
+    stopBgmLoop();
+    return;
+  }
+  if (!audioCtx || audioCtx.state !== "running") return;
+  if (!bgmState.running) {
+    bgmState.running = true;
+    scheduleBgmStep();
+  }
+}
+
+export function setMusicScene(scene = "shop", { heat = 0, streak = 0 } = {}) {
+  bgmState.scene = scene || "shop";
+  bgmState.heat = heat;
+  bgmState.streak = streak;
+  syncBgmState();
+}
+
+/* ============================================================================
+ * EXISTING CORE UI & PACK OPENING SFX (upgraded through Master Bus + Reverb!)
+ * ============================================================================ */
+
+export function playClick() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  playTone(ctx, { freq: 620, endFreq: 420, type: "triangle", duration: 0.045, gain: 0.045, attack: 0.003 });
+}
+
+export function playHoverTick() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 980, endFreq: 1220, type: "sine", duration: 0.032, gain: 0.018, attack: 0.002 });
+}
+
+export function playCoinSpend() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  playTone(ctx, { freq: 1175, type: "sine", start: 0, duration: 0.14, gain: 0.065 });
+  playTone(ctx, { freq: 1568, type: "sine", start: 0.055, duration: 0.22, gain: 0.07 });
+  playTone(ctx, { freq: 2349, type: "triangle", start: 0.09, duration: 0.24, gain: 0.035 });
+}
+
+export function playCoinClaim() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  const notes = [880, 1174.66, 1396.91, 1760, 2349.32];
+  notes.forEach((freq, idx) => {
+    playTone(ctx, {
+      freq,
+      type: idx % 2 === 0 ? "sine" : "triangle",
+      start: idx * 0.052,
+      duration: 0.24,
+      gain: 0.065 - idx * 0.006,
+      attack: 0.005,
+      pan: (idx - 2) * 0.14,
+    });
+  });
+}
+
+export function playCoinScatter() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const notes = [1046.5, 1318.5, 1567.98, 1760, 2093, 2349.32];
+  notes.forEach((freq, idx) => {
+    playTone(ctx, {
+      freq,
+      endFreq: freq * 1.04,
+      type: idx % 2 === 0 ? "triangle" : "sine",
+      start: idx * 0.036,
+      duration: 0.14,
+      gain: 0.042,
+      attack: 0.004,
+      pan: (Math.random() - 0.5) * 0.7,
+    });
+  });
+}
+
+export function playCoinCollectTick(progress = 0.5) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const clamped = Math.max(0, Math.min(1, progress));
+  const base = 1120 + clamped * 860;
+  playTone(ctx, {
+    freq: base,
+    endFreq: base * 1.18,
+    type: "sine",
+    start: 0,
+    duration: 0.095,
+    gain: 0.036 + clamped * 0.014,
+    attack: 0.003,
+    pan: (clamped - 0.5) * 0.4,
+  });
+  playTone(ctx, {
+    freq: base * 1.5,
+    type: "triangle",
+    start: 0.012,
+    duration: 0.075,
+    gain: 0.018,
+    attack: 0.003,
+  });
+}
+
+let lastCrackle = 0;
+export function playTearCrackle(progress = 0.5) {
+  const now = performance.now();
+  if (now - lastCrackle < 45) return;
+  lastCrackle = now;
+  const ctx = getCtx();
+  if (!ctx) return;
+  const freq = 1800 + progress * 3400 + Math.random() * 450;
+  const pan = (progress - 0.5) * 0.9;
+  playFilteredNoise(ctx, {
+    duration: 0.055,
+    gain: 0.038 + progress * 0.042,
+    freq,
+    q: 2.2,
+    type: "bandpass",
+    pan,
+  });
+  playTone(ctx, {
+    freq: 320 + progress * 540,
+    endFreq: 380 + progress * 660,
+    type: "sine",
+    duration: 0.05,
+    gain: 0.014 + progress * 0.018,
+    pan,
+  });
+}
+
+export function playPackChargeSwell() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 110, endFreq: 240, type: "triangle", start: 0, duration: 0.72, gain: 0.06, attack: 0.16 });
+  playTone(ctx, { freq: 220, endFreq: 523.25, type: "sine", start: 0.08, duration: 0.64, gain: 0.038, attack: 0.18 });
+  playFilteredNoise(ctx, {
+    start: 0.02,
+    duration: 0.72,
+    gain: 0.055,
+    freq: 460,
+    endFreq: 2600,
+    q: 2.0,
+    type: "bandpass",
+    attack: 0.25,
+  });
+  playTone(ctx, { freq: 520, endFreq: 680, type: "sine", start: 0.24, duration: 0.09, gain: 0.024, attack: 0.005 });
+  playTone(ctx, { freq: 660, endFreq: 880, type: "sine", start: 0.5, duration: 0.11, gain: 0.03, attack: 0.005 });
+}
+
+export function playCardDeal(index = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const pitch = 1 + index * 0.07;
+  const pan = Math.max(-0.5, Math.min(0.5, (index - 1) * 0.3));
+  playFilteredNoise(ctx, {
+    start: 0,
+    duration: 0.12,
+    gain: 0.044,
+    freq: 1500 * pitch,
+    endFreq: 850,
+    q: 1.2,
+    type: "bandpass",
+    attack: 0.01,
+    pan,
+  });
+  playTone(ctx, {
+    freq: 195 * pitch,
+    endFreq: 135 * pitch,
+    type: "sine",
+    start: 0.05,
+    duration: 0.09,
+    gain: 0.028,
+    attack: 0.005,
+    pan,
+  });
+}
+
+export function playPackRipOpen() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  triggerAudioVacuum(110);
+  playFilteredNoise(ctx, { start: 0, duration: 0.28, gain: 0.12, freq: 3200, q: 1.05, type: "highpass" });
+  playFilteredNoise(ctx, { start: 0.04, duration: 0.22, gain: 0.095, freq: 1400, q: 1.3, type: "bandpass" });
+  playTone(ctx, { freq: 170, endFreq: 48, type: "sine", start: 0.02, duration: 0.34, gain: 0.14, attack: 0.005 });
+  const chord = [440, 554.37, 659.25, 880, 1108.73, 1318.51];
+  chord.forEach((f, idx) => {
+    playTone(ctx, {
+      freq: f,
+      type: idx % 2 === 0 ? "triangle" : "sine",
+      start: 0.06 + idx * 0.05,
+      duration: 0.68,
+      gain: 0.036,
+      attack: 0.025,
+      pan: (idx - 2.5) * 0.16,
+    });
+  });
+}
+
+/* Suspenseful Breath-Hold / Eclipse Implosion cue right before S, SS, and Full-Art breakthroughs! */
+export function playImplosionHold(holdLevel = 1) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const level = Math.max(1, Math.min(3, Number(holdLevel) || 1));
+  triggerAudioVacuum(level >= 3 ? 320 : level === 2 ? 250 : 175);
+
+  // Reverse-suction energy inhale sweep
+  playFilteredNoise(ctx, {
+    start: 0,
+    duration: level >= 3 ? 0.42 : level === 2 ? 0.38 : 0.32,
+    gain: 0.048 + level * 0.014,
+    freq: 2800,
+    endFreq: 240,
+    q: 2.6,
+    type: "bandpass",
+    attack: 0.06,
+  });
+
+  // Visceral heartbeat sub-bass pulse(s)
+  const pulses = level >= 3 ? [0.02, 0.14, 0.27] : level === 2 ? [0.02, 0.19] : [0.03];
+  pulses.forEach((t, idx) => {
+    playTone(ctx, {
+      freq: 86 + idx * 14,
+      endFreq: 34,
+      type: "sine",
+      start: t,
+      duration: 0.17,
+      gain: 0.11 + level * 0.015,
+      attack: 0.004,
+    });
+  });
+
+  // High crystalline singularity tension whine
+  if (level >= 2) {
+    playTone(ctx, {
+      freq: level >= 3 ? 660 : 523.25,
+      endFreq: level >= 3 ? 1760 : 1174.66,
+      type: "sine",
+      start: 0.04,
+      duration: level >= 3 ? 0.38 : 0.34,
+      gain: 0.034,
+      attack: 0.16,
+    });
+  }
+}
+
+export function playRarityBreakthrough(kind = "cosmos", soundStage = "") {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  const stage = soundStage || kind;
+  if (stage === "epic" || kind === "holo") {
+    triggerAudioVacuum(95);
+    // Crisp amethyst crystal shatter + arcane chord
+    playTone(ctx, { freq: 185, endFreq: 72, type: "sine", start: 0, duration: 0.24, gain: 0.095, attack: 0.005 });
+    playFilteredNoise(ctx, { start: 0, duration: 0.2, gain: 0.068, freq: 3400, endFreq: 1600, q: 1.5, type: "highpass" });
+    [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        endFreq: f * 1.02,
+        type: i === 0 ? "triangle" : "sine",
+        start: 0.025 + i * 0.065,
+        duration: 0.56,
+        gain: 0.036 + i * 0.003,
+        attack: 0.014,
+        pan: (i - 2) * 0.18,
+      });
+    });
+    return;
+  }
+
+  if (stage === "supreme") {
+    triggerAudioVacuum(220);
+    // Cataclysmic Supernova Detonation + Celestial Double-Octave Prism Symphony!
+    playTone(ctx, { freq: 136, endFreq: 32, type: "sine", start: 0, duration: 0.58, gain: 0.175, attack: 0.005 });
+    playTone(ctx, { freq: 272, endFreq: 68, type: "sawtooth", start: 0.01, duration: 0.42, gain: 0.055, attack: 0.008, filterFreq: 980 });
+    playFilteredNoise(ctx, { start: 0, duration: 0.46, gain: 0.115, freq: 4800, endFreq: 1200, q: 1.0, type: "highpass" });
+    const supremeNotes = [
+      392, 523.25, 659.25, 783.99, 987.77, 1046.5,
+      1318.51, 1567.98, 1975.53, 2093, 2637.02, 3135.96,
+    ];
+    supremeNotes.forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        endFreq: f * 1.025,
+        type: i < 3 ? "sawtooth" : i < 6 ? "triangle" : "sine",
+        start: 0.03 + i * 0.075,
+        duration: 1.05,
+        gain: i < 3 ? 0.034 : 0.044 + (i % 3) * 0.005,
+        attack: 0.018,
+        filterFreq: i < 3 ? 2200 : null,
+        pan: ((i % 2) * 2 - 1) * Math.min(0.55, 0.15 + i * 0.035),
+      });
+    });
+    // Warm cathedral major-9th choir pad
+    [261.63, 392, 493.88, 587.33].forEach((f, idx) => {
+      playTone(ctx, { freq: f, type: "triangle", start: 0.14, duration: 1.4, gain: 0.036, attack: 0.12, pan: (idx - 1.5) * 0.24 });
+    });
+    return;
+  }
+
+  const isRainbow = stage === "alt" || kind === "alt";
+  const isMythic = stage === "mythic" || stage === "fake-mythic" || kind === "mythic" || kind === "gm";
+  triggerAudioVacuum(isRainbow || isMythic ? 175 : 135);
+
+  playTone(ctx, {
+    freq: isMythic ? 142 : 162,
+    endFreq: isMythic ? 36 : 48,
+    type: "sine",
+    start: 0,
+    duration: isMythic || isRainbow ? 0.48 : 0.36,
+    gain: isMythic || isRainbow ? 0.155 : 0.13,
+    attack: 0.005,
+  });
+  playFilteredNoise(ctx, {
+    start: 0,
+    duration: 0.38,
+    gain: isRainbow ? 0.105 : 0.09,
+    freq: isRainbow ? 4400 : isMythic ? 3400 : 2800,
+    endFreq: 1300,
+    q: 1.15,
+    type: "highpass",
+    attack: 0.01,
+  });
+
+  const notes = isRainbow
+    ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02]
+    : isMythic
+      ? [293.66, 392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53]
+      : [329.63, 440, 523.25, 659.25, 880, 1046.5, 1318.51];
+
+  notes.forEach((f, i) => {
+    playTone(ctx, {
+      freq: f,
+      endFreq: f * 1.03,
+      type: i < 2 ? (isMythic ? "sawtooth" : "triangle") : "sine",
+      start: 0.03 + i * (isRainbow ? 0.095 : 0.09),
+      duration: isMythic || isRainbow ? 0.92 : 0.72,
+      gain: i < 2 && isMythic ? 0.036 : 0.038 + i * 0.004,
+      attack: 0.018,
+      filterFreq: i < 2 && isMythic ? 2100 : null,
+      pan: (i % 2 === 0 ? -1 : 1) * 0.28,
+    });
+  });
+
+  if (isMythic || isRainbow) {
+    // Rich sovereign/celestial harmonic bed
+    playTone(ctx, { freq: isRainbow ? 261.63 : 196, type: "triangle", start: 0.08, duration: 1.15, gain: 0.055, attack: 0.06 });
+    playTone(ctx, { freq: isRainbow ? 392 : 293.66, type: "sine", start: 0.12, duration: 1.1, gain: 0.042, attack: 0.08 });
+  }
+}
+
+export function playCardCharge(soundTier = 0, isAlt = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  playTone(ctx, { freq: 360, endFreq: 540, type: "triangle", start: 0, duration: 0.07, gain: 0.042, attack: 0.003 });
+
+  if (isAlt || soundTier >= 3) {
+    playTone(ctx, { freq: 105, endFreq: 215, type: "triangle", start: 0.02, duration: 0.65, gain: 0.074, attack: 0.16 });
+    playTone(ctx, { freq: 210, endFreq: 392, type: "sine", start: 0.06, duration: 0.58, gain: 0.05, attack: 0.16 });
+    playFilteredNoise(ctx, { start: 0.04, duration: 0.6, gain: 0.058, freq: 520, endFreq: 2600, q: 1.9, type: "bandpass", attack: 0.24 });
+    return;
+  }
+
+  if (soundTier === 2) {
+    // Starts like an icy sapphire charge right before shattering into A Epic!
+    playTone(ctx, { freq: 280, endFreq: 520, type: "triangle", start: 0.02, duration: 0.44, gain: 0.048, attack: 0.1 });
+    playTone(ctx, { freq: 440, endFreq: 740, type: "sine", start: 0.06, duration: 0.4, gain: 0.036, attack: 0.1 });
+    playFilteredNoise(ctx, { start: 0.03, duration: 0.42, gain: 0.038, freq: 780, endFreq: 2200, q: 2.0, type: "bandpass", attack: 0.15 });
+  } else if (soundTier === 1) {
+    playTone(ctx, { freq: 392, endFreq: 740, type: "sine", start: 0.02, duration: 0.52, gain: 0.04, attack: 0.12 });
+    playTone(ctx, { freq: 587.33, endFreq: 987.77, type: "sine", start: 0.1, duration: 0.44, gain: 0.03, attack: 0.12 });
+  } else {
+    playTone(ctx, { freq: 440, endFreq: 659.25, type: "sine", start: 0.02, duration: 0.26, gain: 0.026, attack: 0.04 });
+  }
+}
+
+export function playCardFlip(soundTier = 0, isAlt = false, altPrestige = null) {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  playFilteredNoise(ctx, { start: 0, duration: 0.12, gain: 0.07, freq: 2400, endFreq: 1100, q: 1.4, type: "bandpass" });
+  playTone(ctx, { freq: 290, endFreq: 520, type: "triangle", start: 0, duration: 0.09, gain: 0.048 });
+
+  if (isAlt) {
+    const isSupreme = altPrestige === "supreme" || altPrestige === "legendary" || soundTier >= 6;
+    triggerAudioVacuum(isSupreme ? 185 : 140);
+    playTone(ctx, { freq: isSupreme ? 132 : 145, endFreq: isSupreme ? 36 : 44, type: "sine", start: 0.02, duration: isSupreme ? 0.54 : 0.44, gain: isSupreme ? 0.17 : 0.15, attack: 0.006 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.4, gain: 0.105, freq: 4200, endFreq: 1400, q: 1.1, type: "highpass" });
+    const notes = isSupreme
+      ? [392, 523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02, 3135.96]
+      : [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.51, 1567.98, 1975.53, 2093, 2637.02];
+    notes.forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        type: i < 3 ? "triangle" : "sine",
+        start: 0.03 + i * (isSupreme ? 0.042 : 0.046),
+        duration: (isSupreme ? 0.96 : 0.8) - i * 0.022,
+        gain: isSupreme ? 0.058 : 0.054,
+        attack: 0.01,
+        pan: ((i % 2) * 2 - 1) * 0.34,
+      });
+    });
+    playTone(ctx, { freq: 261.63, type: "triangle", start: 0.05, duration: isSupreme ? 1.25 : 0.95, gain: 0.08, attack: 0.03 });
+    playTone(ctx, { freq: 392.0, type: "sine", start: 0.07, duration: isSupreme ? 1.2 : 0.9, gain: 0.06, attack: 0.04 });
+    if (isSupreme) {
+      playTone(ctx, { freq: 523.25, type: "sine", start: 0.1, duration: 1.15, gain: 0.05, attack: 0.05 });
+    }
+    return;
+  }
+
+  if (soundTier >= 4) {
+    triggerAudioVacuum(150);
+    playTone(ctx, { freq: 136, endFreq: 38, type: "sine", start: 0.02, duration: 0.48, gain: 0.16, attack: 0.006 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.32, gain: 0.095, freq: 3400, q: 1.15, type: "highpass" });
+    const notes = [293.66, 392, 493.88, 587.33, 783.99, 987.77, 1174.66, 1567.98, 1975.53];
+    notes.forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        type: i < 2 ? "sawtooth" : i < 5 ? "triangle" : "sine",
+        start: 0.03 + i * 0.046,
+        duration: 0.88,
+        gain: i < 2 ? 0.038 : 0.055,
+        attack: 0.014,
+        filterFreq: i < 2 ? 2200 : null,
+        pan: ((i % 2) * 2 - 1) * 0.28,
+      });
+    });
+    playTone(ctx, { freq: 196, type: "triangle", start: 0.06, duration: 1.05, gain: 0.07, attack: 0.03 });
+  } else if (soundTier === 3) {
+    triggerAudioVacuum(115);
+    playTone(ctx, { freq: 152, endFreq: 46, type: "sine", start: 0.02, duration: 0.36, gain: 0.135, attack: 0.006 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.24, gain: 0.078, freq: 2900, q: 1.2, type: "highpass" });
+    const notes = [392, 523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+    notes.forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        type: i < 2 ? "triangle" : "sine",
+        start: 0.03 + i * 0.046,
+        duration: 0.68,
+        gain: 0.054,
+        attack: 0.012,
+        pan: (i - 3) * 0.12,
+      });
+    });
+  } else if (soundTier === 2) {
+    playTone(ctx, { freq: 184, endFreq: 72, type: "sine", start: 0.02, duration: 0.24, gain: 0.095, attack: 0.005 });
+    playFilteredNoise(ctx, { start: 0.02, duration: 0.16, gain: 0.056, freq: 2600, q: 1.4, type: "highpass" });
+    [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+      playTone(ctx, {
+        freq: f,
+        type: i < 2 ? "triangle" : "sine",
+        start: 0.03 + i * 0.042,
+        duration: 0.46,
+        gain: 0.046,
+        pan: (i - 2) * 0.16,
+      });
+    });
+  } else if (soundTier === 1) {
+    playTone(ctx, { freq: 659.25, type: "sine", start: 0.03, duration: 0.24, gain: 0.036 });
+    playTone(ctx, { freq: 987.77, type: "sine", start: 0.08, duration: 0.26, gain: 0.03 });
+  } else {
+    playTone(ctx, { freq: 587.33, type: "sine", start: 0.02, duration: 0.12, gain: 0.02 });
+  }
+}
+
+export function playPageTurn() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.14, gain: 0.05, freq: 1650, q: 0.9, type: "bandpass" });
+  playTone(ctx, { freq: 240, endFreq: 160, type: "sine", start: 0.02, duration: 0.1, gain: 0.025 });
+}
+
+export function playAffixSelect(isComplete = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  if (isComplete) {
+    playTone(ctx, { freq: 880, type: "sine", start: 0, duration: 0.14, gain: 0.032, attack: 0.005 });
+    playTone(ctx, { freq: 1318.5, type: "triangle", start: 0.03, duration: 0.2, gain: 0.026, attack: 0.006 });
+    playTone(ctx, { freq: 1760, type: "sine", start: 0.06, duration: 0.24, gain: 0.02, attack: 0.008 });
+  } else {
+    playTone(ctx, { freq: 720, endFreq: 960, type: "sine", start: 0, duration: 0.09, gain: 0.026, attack: 0.004 });
+    playTone(ctx, { freq: 1174.66, type: "sine", start: 0.025, duration: 0.13, gain: 0.018, attack: 0.005 });
+  }
+}
+
+/* ============================================================================
+ * NEW 100x GREED ISLAND RITUAL & EXPEDITION EXTRACTION HEIST SFX
+ * ============================================================================ */
+
+/* Iconic "BOOK!" emerald Nen ring snap + leather tome catch */
+export function playBookSummon() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  playTone(ctx, { freq: 1174.66, endFreq: 1760, type: "sine", start: 0, duration: 0.16, gain: 0.055, attack: 0.004 });
+  playFilteredNoise(ctx, { start: 0.02, duration: 0.26, gain: 0.055, freq: 900, endFreq: 3200, q: 1.8, type: "bandpass" });
+  [587.33, 880, 1174.66, 1396.91].forEach((f, idx) => {
+    playTone(ctx, { freq: f, type: "triangle", start: 0.04 + idx * 0.03, duration: 0.36, gain: 0.032 });
+  });
+  playTone(ctx, { freq: 145, endFreq: 68, type: "sine", start: 0.19, duration: 0.15, gain: 0.095, attack: 0.004 });
+}
+
+/* Iconic "GAIN!" 5-note Nen crystal materialization signature */
+export function playGainMaterialize() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  const sig = [587.33, 739.99, 880, 1174.66, 1479.98];
+  sig.forEach((f, i) => {
+    playTone(ctx, {
+      freq: f,
+      type: i < 2 ? "triangle" : "sine",
+      start: i * 0.042,
+      duration: 0.32,
+      gain: 0.045,
+      attack: 0.006,
+      pan: (i - 2) * 0.2,
+    });
+  });
+  playTone(ctx, { freq: 240, endFreq: 95, type: "sine", start: 0.22, duration: 0.14, gain: 0.08 });
+}
+
+/* Hunter Radar Alert (1002 Peek / 1005 Magnetic Force incoming!) */
+export function playRadarAlert(heat = 2) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const base = 540 + Math.min(5, heat) * 85;
+  for (let i = 0; i < 2; i++) {
+    playTone(ctx, {
+      freq: base,
+      endFreq: base * 1.12,
+      type: "sawtooth",
+      start: i * 0.14,
+      duration: 0.11,
+      gain: 0.038,
+      attack: 0.006,
+      filterFreq: 1800,
+    });
+  }
+}
+
+/* Spell Clash dramatic cast sound */
+export function playSpellCast(kind = "steal", pan = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  if (kind === "reflect") {
+    playTone(ctx, { freq: 620, endFreq: 1480, type: "triangle", duration: 0.22, gain: 0.065, pan });
+    playFilteredNoise(ctx, { duration: 0.18, gain: 0.06, freq: 2600, endFreq: 5200, q: 2.0, type: "bandpass", pan });
+    return;
+  }
+  if (kind === "block") {
+    playTone(ctx, { freq: 220, endFreq: 180, type: "triangle", duration: 0.24, gain: 0.085, pan });
+    playTone(ctx, { freq: 523.25, type: "sine", start: 0.02, duration: 0.22, gain: 0.048, pan });
+    return;
+  }
+  if (kind === "scan" || kind === "dispel") {
+    [880, 1174.66, 1567.98].forEach((f, i) => {
+      playTone(ctx, { freq: f, type: "sine", start: i * 0.04, duration: 0.24, gain: 0.042, pan });
+    });
+    return;
+  }
+  if (kind === "warp") {
+    playTone(ctx, { freq: 320, endFreq: 1760, type: "sine", duration: 0.42, gain: 0.065, attack: 0.04, pan });
+    playFilteredNoise(ctx, { duration: 0.36, gain: 0.06, freq: 800, endFreq: 4800, q: 1.6, type: "bandpass", pan });
+    return;
+  }
+  if (kind === "break") {
+    playTone(ctx, { freq: 185, endFreq: 56, type: "sawtooth", duration: 0.22, gain: 0.08, filterFreq: 950, pan });
+    playFilteredNoise(ctx, { duration: 0.16, gain: 0.075, freq: 1300, endFreq: 420, q: 1.2, type: "bandpass", pan });
+    return;
+  }
+  // Steal / Attack default
+  playFilteredNoise(ctx, { duration: 0.18, gain: 0.065, freq: 2800, endFreq: 900, q: 1.4, type: "bandpass", pan });
+  playTone(ctx, { freq: 480, endFreq: 260, type: "triangle", duration: 0.16, gain: 0.055, pan });
+}
+
+/* Huge UNO-Reverse Reflect / Decoy Backfire explosion with 130ms Audio Vacuum! */
+export function playReflectExplosion() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  triggerAudioVacuum(130);
+  playTone(ctx, { freq: 150, endFreq: 44, type: "sine", start: 0.05, duration: 0.38, gain: 0.145, attack: 0.006 });
+  playFilteredNoise(ctx, { start: 0.05, duration: 0.28, gain: 0.095, freq: 3600, endFreq: 1200, q: 1.1, type: "highpass" });
+  const chord = [587.33, 880, 1174.66, 1479.98, 1760];
+  chord.forEach((f, idx) => {
+    playTone(ctx, {
+      freq: f,
+      type: idx < 2 ? "triangle" : "sine",
+      start: 0.07 + idx * 0.042,
+      duration: 0.56,
+      gain: 0.052,
+      pan: (idx - 2) * 0.22,
+    });
+  });
+}
+
+/* Bubble Horse: crisp water pop (red physical) vs crystalline Nen chime pop (white Nen) */
+export function playBubblePop(bubbleKind = "red", combo = 0, pan = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const climb = Math.pow(2, Math.min(combo, 10) / 12);
+  if (bubbleKind === "white") {
+    playTone(ctx, { freq: 660 * climb, endFreq: 1320 * climb, type: "sine", duration: 0.14, gain: 0.06, attack: 0.004, pan });
+    playTone(ctx, { freq: 990 * climb, type: "triangle", start: 0.02, duration: 0.18, gain: 0.032, pan });
+  } else {
+    playTone(ctx, { freq: 260 * climb, endFreq: 680 * climb, type: "sine", duration: 0.085, gain: 0.075, attack: 0.003, pan });
+    playFilteredNoise(ctx, { duration: 0.05, gain: 0.045, freq: 2200, q: 1.8, type: "bandpass", pan });
+  }
+}
+
+export function playBubbleMistake(pan = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 190, endFreq: 115, type: "triangle", duration: 0.12, gain: 0.055, pan });
+}
+
+/* 025 Risk Dice wooden/bone polyhedral roll bounce */
+export function playDiceRollTick(step = 0, total = 8) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const progress = total > 0 ? step / total : 0;
+  const freq = 520 + (1 - progress) * 320 + (Math.random() - 0.5) * 90;
+  playTone(ctx, { freq, endFreq: freq * 0.62, type: "triangle", duration: 0.045, gain: 0.048 - progress * 0.014, attack: 0.002, pan: (Math.random() - 0.5) * 0.5 });
+  playFilteredNoise(ctx, { duration: 0.035, gain: 0.035, freq: 1900 + Math.random() * 600, q: 2.0, type: "bandpass" });
+}
+
+/* Immersive 3D Risky Dice physics Foley: airborne whoosh, felt impact bounce, and final click settle */
+export function playDiceToss() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  playFilteredNoise(ctx, { start: 0, duration: 0.22, gain: 0.055, freq: 720, endFreq: 2100, q: 1.5, type: "bandpass", attack: 0.02 });
+  playTone(ctx, { freq: 240, endFreq: 420, type: "sine", start: 0, duration: 0.14, gain: 0.028, attack: 0.015 });
+}
+
+export function playDiceBounce(intensity = 1.0, pan = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const k = Math.max(0.15, Math.min(1.2, intensity));
+  // Heavy obsidian-resin body thud on velvet-lined wooden dice tray
+  playTone(ctx, {
+    freq: 148 + k * 42 + (Math.random() - 0.5) * 18,
+    endFreq: 52 + k * 14,
+    type: "sine",
+    duration: 0.08 + k * 0.05,
+    gain: 0.11 * k,
+    attack: 0.002,
+    pan,
+  });
+  // Hard faceted edge clack transient
+  playTone(ctx, {
+    freq: 920 + k * 340 + (Math.random() - 0.5) * 140,
+    endFreq: 460,
+    type: "triangle",
+    duration: 0.036,
+    gain: 0.052 * k,
+    attack: 0.001,
+    pan,
+  });
+  // Felt brush / micro-skid noise
+  playFilteredNoise(ctx, {
+    duration: 0.055 * k + 0.02,
+    gain: 0.058 * k,
+    freq: 1400 + k * 700,
+    endFreq: 680,
+    q: 1.8,
+    type: "bandpass",
+    attack: 0.003,
+    pan,
+  });
+}
+
+export function playDiceSettle(pan = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  // Crisp micro-rock & flat settle onto the final triangular face
+  playTone(ctx, { freq: 740, endFreq: 480, type: "triangle", start: 0, duration: 0.028, gain: 0.028, attack: 0.001, pan });
+  playTone(ctx, { freq: 132, endFreq: 72, type: "sine", start: 0.01, duration: 0.055, gain: 0.05, attack: 0.002, pan });
+  playFilteredNoise(ctx, { start: 0, duration: 0.038, gain: 0.026, freq: 1200, q: 2.0, type: "bandpass", pan });
+}
+
+/* Tactile obsidian rattle + rising Nen anticipation while holding to toss Risky Dice */
+export function playDiceChargeTick(step = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const k = Math.min(1, step * 0.14);
+  playTone(ctx, {
+    freq: 520 + k * 280 + (Math.random() - 0.5) * 70,
+    endFreq: 310 + k * 140,
+    type: "triangle",
+    duration: 0.028,
+    gain: 0.022 + k * 0.016,
+    attack: 0.002,
+    pan: (Math.random() - 0.5) * 0.28,
+  });
+  playTone(ctx, {
+    freq: 110 + k * 55,
+    type: "sine",
+    duration: 0.09,
+    gain: 0.018 + k * 0.018,
+    attack: 0.01,
+  });
+}
+
+/* 025 Risk Dice LUCKY (大吉): Balatro-style semitone pitch escalation per streak! */
+export function playDiceLucky(streak = 1) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  triggerAudioVacuum(95);
+  const shift = Math.pow(2, Math.min(Math.max(0, streak - 1), 8) / 12);
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+  notes.forEach((f, idx) => {
+    playTone(ctx, {
+      freq: f * shift,
+      type: idx < 2 ? "triangle" : "sine",
+      start: 0.03 + idx * 0.046,
+      duration: 0.52,
+      gain: 0.052,
+      attack: 0.006,
+      pan: (idx - 2) * 0.2,
+    });
+  });
+}
+
+/* 025 Risk Dice UNLUCKY (大凶): dramatic tape-stop plummet + tritone dread */
+export function playDiceUnlucky() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  triggerAudioVacuum(200);
+  playTone(ctx, { freq: 440, endFreq: 82, type: "sawtooth", start: 0.02, duration: 0.58, gain: 0.075, filterFreq: 1400 });
+  playTone(ctx, { freq: 311.13, endFreq: 68, type: "triangle", start: 0.06, duration: 0.65, gain: 0.07 });
+  playFilteredNoise(ctx, { start: 0.02, duration: 0.28, gain: 0.085, freq: 920, endFreq: 240, q: 1.2, type: "bandpass" });
+}
+
+/* Bomber Countdown urgent tick */
+export function playBomberTick(stepsLeft = 3) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const urgency = Math.max(0, 4 - stepsLeft);
+  const f = 880 + urgency * 240;
+  playTone(ctx, { freq: f, endFreq: f * 0.88, type: "square", duration: 0.055, gain: 0.042, filterFreq: 2600 });
+  playTone(ctx, { freq: 95, endFreq: 48, type: "sine", start: 0.04, duration: 0.12, gain: 0.085 });
+}
+
+export function playBomberDefuse() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  triggerAudioVacuum(110);
+  const notes = [440, 587.33, 880, 1174.66, 1760];
+  notes.forEach((f, idx) => {
+    playTone(ctx, { freq: f, type: "sine", start: 0.03 + idx * 0.05, duration: 0.48, gain: 0.05, pan: (idx - 2) * 0.22 });
+  });
+}
+
+/* Extraction Victory Ceremony fanfare! */
+export function playExtractFanfare(cardCount = 1) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  triggerAudioVacuum(140);
+  playTone(ctx, { freq: 146.83, endFreq: 73.42, type: "sine", start: 0.04, duration: 0.45, gain: 0.13 });
+  const fanfare = [293.66, 440, 587.33, 739.99, 880, 1174.66, 1479.98];
+  fanfare.forEach((f, idx) => {
+    playTone(ctx, {
+      freq: f,
+      type: idx < 3 ? "triangle" : "sine",
+      start: 0.06 + idx * 0.058,
+      duration: 0.78,
+      gain: 0.052,
+      attack: 0.012,
+      pan: (idx - 3) * 0.18,
+    });
+  });
+  const pings = Math.min(6, Math.max(1, cardCount));
+  for (let i = 0; i < pings; i++) {
+    playTone(ctx, {
+      freq: 1046.5 * Math.pow(2, (i * 2) / 12),
+      type: "sine",
+      start: 0.52 + i * 0.095,
+      duration: 0.24,
+      gain: 0.036,
+      pan: (i - pings / 2) * 0.2,
+    });
+  }
+}
+
+/* Bespoke Star-Card Easter Egg Micro-Sounds */
+export function playWatchTick(calm = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 1420, endFreq: 980, type: "triangle", duration: 0.04, gain: 0.045, attack: 0.002 });
+  if (calm) {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      playTone(ctx, { freq: f, type: "sine", start: 0.05 + i * 0.07, duration: 0.55, gain: 0.032, attack: 0.02 });
+    });
+  }
+}
+
+export function playMermaidSong() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const melody = [659.25, 783.99, 987.77, 1174.66, 987.77, 1318.51];
+  melody.forEach((f, i) => {
+    playTone(ctx, {
+      freq: f,
+      type: "sine",
+      start: i * 0.14,
+      duration: 0.48,
+      gain: 0.038,
+      attack: 0.03,
+      pan: Math.sin(i * 0.9) * 0.4,
+    });
+  });
+}
+
+export function playWaterPour() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.42, gain: 0.06, freq: 920, endFreq: 2100, q: 2.2, type: "bandpass", attack: 0.04 });
+  [520, 680, 840, 760].forEach((f, i) => {
+    playTone(ctx, { freq: f, endFreq: f * 1.18, type: "sine", start: i * 0.085, duration: 0.11, gain: 0.032, pan: (i - 1.5) * 0.18 });
+  });
+}
+
+export function playAngelBreath() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  triggerAudioVacuum(120);
+  playFilteredNoise(ctx, { start: 0.04, duration: 0.72, gain: 0.05, freq: 1800, endFreq: 680, q: 1.4, type: "bandpass", attack: 0.16 });
+  [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => {
+    playTone(ctx, { freq: f, type: "sine", start: 0.08 + i * 0.06, duration: 0.95, gain: 0.036, attack: 0.08, pan: (i - 2.5) * 0.16 });
+  });
+}
+
+export function playPassbookStamp() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  for (let i = 0; i < 4; i++) {
+    playFilteredNoise(ctx, { start: i * 0.06, duration: 0.04, gain: 0.045, freq: 2400 + i * 220, q: 2.4, type: "bandpass" });
+  }
+  [783.99, 1046.5, 1318.51].forEach((f, i) => {
+    playTone(ctx, { freq: f, type: "triangle", start: 0.25 + i * 0.05, duration: 0.28, gain: 0.042 });
+  });
+}
+
+/* Tactile ascending crystal bounce chime as each owned Lucky Relic hops up after a luck reset! */
+export function playRelicBounce(stepIndex = 0) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66];
+  const base = scale[Math.max(0, Math.min(scale.length - 1, Math.floor(stepIndex)))];
+  // Soft upward spring pop + crystalline shimmer overtone
+  playTone(ctx, { freq: base * 0.72, endFreq: base, type: "triangle", start: 0, duration: 0.14, gain: 0.058, attack: 0.008 });
+  playTone(ctx, { freq: base, type: "sine", start: 0.04, duration: 0.36, gain: 0.052, attack: 0.01 });
+  playTone(ctx, { freq: base * 1.5, type: "sine", start: 0.07, duration: 0.32, gain: 0.032, attack: 0.015 });
+}

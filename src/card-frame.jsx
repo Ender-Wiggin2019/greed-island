@@ -5,7 +5,7 @@ export const frameOptions = [
   { id: "ui", label: "UI 边框" },
 ];
 
-const key = "greed-island:card-frame";
+const key = "greed-island:v2:card-frame";
 const FrameContext = createContext({ frame: "illustrated" });
 
 function parseFrame(value) {

@@ -1,0 +1,68 @@
+{
+  "note": "Final art-direction corrections after visual inspection. Nonempty composition fields are the versions regenerated.",
+  "style": "Please redraw reference 1 in the clean colorful cartoon cut-paper shape language of reference 2. Reference 1 supplies the ONLY subject; reference 2 is a sample of hard-edged shapes, curves, value division and color, NOT a scene. Full-bleed, no card frame, no letterforms, logos or watermark. Bright cartoon poster. Use flat unoutlined saturated color, generous negative spaces around one distinctive silhouette, at most two sharp shadow shapes. No humans, no body parts, no people, no mascots and NO CHARACTERS OF ANY KIND; absolutely no faces except the ONE original floating eye where requested. No anime cameos, no photos or faces on surfaces. No realistic texture, old paper, hatching, painted light or rendered volume.",
+  "entries": [
+    {
+      "id": "019",
+      "name": "Poltergeist Pillow",
+      "originalSubject": "The magic pillow from the card: a white pillow edged with four golden tassels lets its resting user's translucent double rise above them. Only show the head and the restful matching translucent double, both the same quiet middle-aged bald islander with a simple round bald head, a curved nose and closed eyes. No hair on the scalp whatsoever. Keep the pillow large.",
+      "normal": "From the foot of the bed, the white rectangular pillow with four gold tassels is the focal point. A sleeping BALD brown-skinned elder wearing a coral nightshirt has a translucent mint-blue duplicate gently floating out sideways. An abstract night wall and plum bedcover.",
+      "full": "An overhead view down onto a diagonally placed white tasselled pillow and a sleeping BALD adult wearing a vermilion nightshirt. The SAME bald person's large transparent aqua double floats upward toward camera past a crescent moon cutout. Sleep and separation are both clear.",
+      "palette": "indigo, ivory, coral red, pale turquoise, brass yellow"
+    },
+    {
+      "id": "1002",
+      "name": "Fluoroscopy",
+      "originalSubject": "On opposite sides of a stone wall, an observer's X-ray cone of buttery yellow reveals someone on the far side. The spell and the split masonry are the subject. Stage people only as plain circular-headed figures in flat silhouette, with absolutely no individual features, hair or costume.",
+      "normal": "A monumental diagonal wall fills the blue frame. A flat solid maroon round-head profile in foreground casts a triangular yellow wedge straight through the wall, revealing a small featureless teal figure carrying a sack.",
+      "full": "Overhead bird's-eye view of a house interior cut in half by the stone wall. An uninterrupted bright yellow viewing wedge cuts a diagonal hole of light across the wall. Two tiny wayfinding-icon silhouettes stand on either side.",
+      "palette": "saffron yellow, ultramarine blue masonry, raspberry, mint, cream"
+    },
+    {
+      "id": "006",
+      "name": "Liquor Spring",
+      "originalSubject": "The solitary blue stemmed fountain: ONE broad shallow stone bowl on a short thick blue pedestal in a circular pool; a smooth curtain of pale water drapes from its rim. The water itself is the subject.",
+      "full": "Look up from the rim of the pool. The goblet-shaped stone fountain towers above the viewer, with a single clear droplet becoming amber in the extreme foreground. Entire scene uninhabited. Only the bowl, water and pool visible.",
+      "palette": "deep teal, pearl, apricot and midnight blue"
+    },
+    {
+      "id": "012",
+      "name": "Golden Dictionary",
+      "originalSubject": "an OPEN GOLDEN DICTIONARY. A bold golden open book with thick ochre covers and broad bright pages; its magic is one word on the paper shining like gold. Keep a bold, cute, exaggerated OBJECT silhouette.",
+      "normal": "The open dictionary alone with its two broad pages and ONE tiny glowing gold glyph, a few warm highlights above the book. Straight-on view.",
+      "full": "Dramatic close-up from the corner of the turning golden page, like a curling golden arch unfurling above the open book; the luminous glyph can be seen deeper on the facing leaf.",
+      "palette": "gold, apricot, burnt orange, creamy white and rich claret"
+    },
+    {
+      "id": "014",
+      "name": "Connection Severing Scissors",
+      "originalSubject": "a SINGLE PAIR OF SCISSORS with blue open circular handles, a blue hinge piece with a decorative cutout and slender gold pointed blades. Objects only; absolutely no photographs, portraits, drawings of people, documents or game characters anywhere.",
+      "normal": "The blue-and-gold scissors diagonally silhouetted on rich warm brown. Empty clean space around them. Exact two handles and gold blades.",
+      "full": "A taut simple pink ribbon separates into two curly halves as the gold blades meet. Oblique macro view of the recognizable blue handles and hinge. Empty graphic background, no paper of any kind.",
+      "palette": "royal blue, gold, rose, deep walnut"
+    },
+    {
+      "id": "093",
+      "name": "Book of Life",
+      "originalSubject": "a thick BLACK-bound rectangular book with a pale BLANK white patch on the front cover; its thickness comes from hundreds of white pages streaked with red marginal markings. Keep the squared edges.",
+      "normal": "Isolated closed black book tilted forward over an emerald tabletop with a stepped fan of giant cream pages below the cover and a long cast shadow. No hands, fingers, silhouettes or figures.",
+      "full": "Improbably tall curling stack of the same black books with bright pages. The foremost volume is open at the very bottom, pages softly fanning upwards; silent empty archive shown in only three graphic background shapes. No portraits or little figures on pages.",
+      "palette": "black ink, cherry, jade and warm white"
+    },
+    {
+      "id": "1001",
+      "name": "Peek",
+      "originalSubject": "a single suspended round yellow EYE, as in the original: round yellow outer eyelid, almond-shaped white sclera, deep-red iris, dark pupil. Nothing with a body, ears, mouth or limbs anywhere.",
+      "full": "Extreme vertical close view from the side of the yellow eye. The visible dark red pupil reflects ONLY THREE ABSTRACT BLANK RECTANGLES, arranged at different heights and angles, indicating the spell's viewing power. No images, faces or cartoons inside the rectangles or the pupil.",
+      "palette": "marigold, oxblood, aubergine, warm ivory"
+    },
+    {
+      "id": "1003",
+      "name": "Defensive Wall",
+      "originalSubject": "The original steep red-brown castle wall topped with a line of rounded GOLDEN helmeted SENTINEL CRESTS. A solid physical wall with parapet, no ice, no handheld magical shield. Cut off all ground in front of the wall so there are no spectators or onlookers.",
+      "normal": "Low upward view of the steep red wall and rounded gold helmet-shaped parapets, striking against the blue sky. Only battlements shown.",
+      "full": "Look ALONG the red battlement from above the crenellations as a small spark of attack magic dissolves on its external face. Golden guard crests march along the ridge, no visible faces or characters below.",
+      "palette": "cadmium red, ochre gold, cobalt and dark plum"
+    }
+  ]
+}

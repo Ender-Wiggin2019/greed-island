@@ -495,98 +495,250 @@ export function LetterSealGlyph({ size = 20, className = "" }) {
   );
 }
 
-/** Memory card block — one save slot with a faceted label window */
-export function MemoryBlockGlyph({ size = 16, className = "" }) {
+/* ============================================================================
+ * AFFIX GLYPHS — one silhouette per affix, readable from 12px chips up to the
+ * 44px medallion in the affix codex popup. Filled accents use currentColor so
+ * the rank colour drives every glyph.
+ * ============================================================================ */
+
+/* Chunky flat style (matches public/art/icons/*.webp and the card art):
+ * solid currentColor bodies, one dark ink outline, a single white highlight. */
+const INK = "var(--glyph-ink, #16132e)";
+const HI = "rgba(255, 255, 255, 0.78)";
+const BODY = { fill: "currentColor", stroke: INK, strokeWidth: 1.5 };
+
+const AFFIX_GLYPH_PATHS = {
+  gild: (
+    <>
+      <rect x="3" y="4.6" width="13.4" height="16" rx="2.2" {...BODY} />
+      <path d="M5.8 17.2 13.4 8.6" stroke={HI} strokeWidth="2.2" />
+      <path d="M18.8 1.6l1.3 3.2 3.2 1.3-3.2 1.3-1.3 3.2-1.3-3.2-3.2-1.3 3.2-1.3Z" {...BODY} strokeWidth="1.2" />
+    </>
+  ),
+  laser: (
+    <>
+      <path d="M12 1.8 22.2 12 12 22.2 1.8 12Z" {...BODY} />
+      <path d="M8 9.8 14.2 16" stroke={HI} strokeWidth="2.2" />
+      <path d="M10.4 7.4 16.6 13.6" stroke={INK} strokeWidth="1.3" strokeOpacity="0.5" />
+    </>
+  ),
+  prism: (
+    <>
+      <path d="M1.2 13.6 8 11.8" stroke="currentColor" strokeWidth="2.4" />
+      <path d="M13 10.4 22.8 6.6M13.6 12 22.8 12M14.2 13.6 22.8 17.4" stroke="currentColor" strokeWidth="2" />
+      <path d="M9.8 2.8 16.8 17.8H2.8Z" {...BODY} />
+      <path d="M9.6 7.2 6.8 14" stroke={HI} strokeWidth="1.8" />
+    </>
+  ),
+  glass: (
+    <>
+      <rect x="4.2" y="2.4" width="15.6" height="19.2" rx="1.8" {...BODY} />
+      <path d="M12.6 2.4 11 8l3 2.6-2.2 4.2 1.6 6.8" stroke={INK} strokeWidth="1.4" />
+      <path d="M6.8 7.4 9 5.2" stroke={HI} strokeWidth="1.8" />
+    </>
+  ),
+  echo: (
+    <>
+      <path d="M17.2 3a12.6 12.6 0 0 1 0 18" stroke="currentColor" strokeWidth="2.2" strokeOpacity="0.45" />
+      <path d="M13.6 5.6a8.8 8.8 0 0 1 0 12.8" stroke="currentColor" strokeWidth="2.2" strokeOpacity="0.75" />
+      <path d="M10 8.4a5.2 5.2 0 0 1 0 7.2" stroke="currentColor" strokeWidth="2.4" />
+      <circle cx="5.4" cy="12" r="3.2" {...BODY} />
+    </>
+  ),
+  growth: (
+    <>
+      <path d="M12 21.4v-9.8" stroke={INK} strokeWidth="2" />
+      <path d="M12 13.4C12 9 9 6.2 3.8 6.2c0 4.4 3 7.2 8.2 7.2Z" {...BODY} />
+      <path d="M12 11c0-4 2.8-6.8 7.6-6.8 0 4-2.8 6.8-7.6 6.8Z" {...BODY} />
+      <path d="M7 21.4h10" stroke={INK} strokeWidth="2" />
+    </>
+  ),
+  interest: (
+    <>
+      <rect x="2.4" y="15.4" width="13" height="4.8" rx="2.4" {...BODY} />
+      <rect x="2.4" y="11" width="13" height="4.8" rx="2.4" {...BODY} />
+      <rect x="2.4" y="6.6" width="13" height="4.8" rx="2.4" {...BODY} />
+      <path d="M5 9h4.4" stroke={HI} strokeWidth="1.6" />
+      <path d="M19.4 14.2V4.2M16.4 7.2l3-3 3 3" stroke="currentColor" strokeWidth="2.3" />
+    </>
+  ),
+  invite: (
+    <>
+      <rect x="2.2" y="5.2" width="19.6" height="14.4" rx="1.8" {...BODY} />
+      <path d="M2.8 6.2 12 13l9.2-6.8" stroke={INK} strokeWidth="1.5" />
+      <circle cx="12" cy="15.4" r="2.6" fill="#d63829" stroke={INK} strokeWidth="1.2" />
+    </>
+  ),
+  omen: (
+    <>
+      <path d="M9.2 13.6 2.6 20.2M11.4 17 8 20.4M6.6 11 3 14.6" stroke="currentColor" strokeWidth="2.1" />
+      <path d="M15.2 1.8l1.9 4.1 4.5.5-3.4 3.1.9 4.4-3.9-2.3-3.9 2.3.9-4.4-3.4-3.1 4.5-.5Z" {...BODY} />
+      <path d="M14.4 6.4l.9-1.8" stroke={HI} strokeWidth="1.5" />
+    </>
+  ),
+  iris: (
+    <>
+      <path d="M1.4 12s3.9-7 10.6-7 10.6 7 10.6 7-3.9 7-10.6 7S1.4 12 1.4 12Z" {...BODY} />
+      <circle cx="12" cy="12" r="4" fill="#fff" stroke={INK} strokeWidth="1.4" />
+      <circle cx="12" cy="12" r="2" fill={INK} />
+    </>
+  ),
+  bargain: (
+    <>
+      <path d="M2.4 12.8V4.2a1.8 1.8 0 0 1 1.8-1.8h8.6l9 9-10.2 10.2Z" {...BODY} />
+      <circle cx="7.2" cy="7.2" r="1.8" fill={INK} />
+      <path d="M10.4 15.2h6" stroke={INK} strokeWidth="2.3" />
+    </>
+  ),
+  negative: (
+    <>
+      <rect x="3.2" y="2" width="17.6" height="20" rx="1.8" fill={INK} stroke={INK} strokeWidth="1.2" />
+      <path d="M5.8 4.8v1.4M5.8 9v1.4M5.8 13.2v1.4M5.8 17.4v1.4M18.2 4.8v1.4M18.2 9v1.4M18.2 13.2v1.4M18.2 17.4v1.4" stroke="currentColor" strokeWidth="1.9" />
+      <rect x="8.4" y="5.2" width="7.2" height="13.6" rx="0.8" fill="currentColor" />
+      <circle cx="12" cy="12" r="2.2" fill={INK} />
+    </>
+  ),
+  exclusive: (
+    <>
+      <path d="M8 15.2 6.2 22l3.2-1.6L12 22l2.6-1.6 3.2 1.6-1.8-6.8Z" fill="#d63829" stroke={INK} strokeWidth="1.3" />
+      <circle cx="12" cy="10" r="7.6" {...BODY} />
+      <path d="M12 5.2l1.4 3 3.2.4-2.4 2.2.7 3.2L12 12.4l-2.9 1.6.7-3.2-2.4-2.2 3.2-.4Z" fill="#fff" stroke={INK} strokeWidth="1" />
+    </>
+  ),
+  synergy: (
+    <>
+      <path d="M12 1.2l1.8 4.2L12 7l-1.8-1.6ZM12 22.8l1.8-4.2L12 17l-1.8 1.6ZM1.2 12l4.2-1.8L7 12l-1.6 1.8ZM22.8 12l-4.2-1.8L17 12l1.6 1.8Z" {...BODY} strokeWidth="1.1" />
+      <circle cx="12" cy="12" r="6" {...BODY} />
+      <path d="M12 8.8 15.2 12 12 15.2 8.8 12Z" fill="#fff" stroke={INK} strokeWidth="1.1" />
+    </>
+  ),
+  resonance: (
+    <>
+      <circle cx="8.4" cy="12" r="6.2" {...BODY} />
+      <circle cx="15.6" cy="12" r="6.2" {...BODY} fillOpacity="0.72" />
+      <path d="M12 7.2c1.3 1.3 1.9 2.9 1.9 4.8s-.6 3.5-1.9 4.8c-1.3-1.3-1.9-2.9-1.9-4.8s.6-3.5 1.9-4.8Z" fill="#fff" stroke={INK} strokeWidth="1.1" />
+    </>
+  ),
+};
+
+/** Per-affix silhouette. `id` is a universal affix id, "exclusive" or "resonance". */
+export function AffixGlyph({ id, size = 18, className = "" }) {
+  const body = AFFIX_GLYPH_PATHS[id] || AFFIX_GLYPH_PATHS.exclusive;
   return (
-    <GlyphSvg size={size} className={className}>
-      <path d="M4.6 5.2h10.8l4 4v9.6a1 1 0 0 1-1 1H4.6a1 1 0 0 1-1-1V6.2a1 1 0 0 1 1-1Z" />
-      <line x1="6.8" y1="5.4" x2="6.8" y2="8.4" strokeWidth="1.2" />
-      <line x1="9.4" y1="5.4" x2="9.4" y2="8.4" strokeWidth="1.2" />
-      <rect x="6.6" y="11.4" width="9.4" height="5.4" rx="0.8" strokeWidth="1.2" />
+    <GlyphSvg size={size} className={"gi-affix-glyph" + (className ? " " + className : "")}>
+      {body}
     </GlyphSvg>
   );
 }
 
-/** Two cartridges side by side — choosing between the first and Book! editions */
-export function EditionPairGlyph({ size = 18, className = "" }) {
+/** Brass book clasp with the Greed Island ring keyhole (locked pages). */
+export function BookClaspGlyph({ size = 18, className = "" }) {
   return (
     <GlyphSvg size={size} className={className}>
-      <path d="M3.2 6.4h6.4l2 2v9.4a.8.8 0 0 1-.8.8H3.2a.8.8 0 0 1-.8-.8V7.2a.8.8 0 0 1 .8-.8Z" />
-      <path d="M13.2 4.2h6.4l2 2v9.4a.8.8 0 0 1-.8.8h-7.6a.8.8 0 0 1-.8-.8V5a.8.8 0 0 1 .8-.8Z" />
-      <text x="6.9" y="15.6" fontSize="5.2" textAnchor="middle" fill="currentColor" stroke="none" fontFamily="Georgia, serif">1</text>
-      <text x="16.9" y="13.4" fontSize="5.2" textAnchor="middle" fill="currentColor" stroke="none" fontFamily="Georgia, serif">2</text>
+      <path d="M7.4 10.4V7.2a4.6 4.6 0 0 1 9.2 0v3.2" stroke={INK} strokeWidth="2.6" />
+      <path d="M7.4 10.4V7.2a4.6 4.6 0 0 1 9.2 0v3.2" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="3.8" y="10" width="16.4" height="11.6" rx="2.6" {...BODY} />
+      <circle cx="12" cy="14.6" r="2.1" fill={INK} />
+      <path d="M12 16v2.6" stroke={INK} strokeWidth="1.8" />
+      <path d="M6.4 12.6h3" stroke={HI} strokeWidth="1.6" />
     </GlyphSvg>
   );
 }
 
-/** Fragment sweep — a lens over scattered save shards */
-export function FragmentScanGlyph({ size = 16, className = "" }) {
+/** 试演 — a card on a stage with a play wedge. */
+export function RehearseGlyph({ size = 16, className = "" }) {
   return (
     <GlyphSvg size={size} className={className}>
-      <circle cx="10.4" cy="10.4" r="5.6" />
-      <line x1="14.6" y1="14.6" x2="20" y2="20" strokeWidth="1.8" />
-      <polygon points="8.6,8.4 10.2,9.6 8.8,11.2" fill="currentColor" stroke="none" />
-      <polygon points="11.4,10 12.8,11.4 11,12.4" fill="currentColor" stroke="none" opacity="0.7" />
+      <rect x="2.6" y="3" width="11.4" height="15.6" rx="1.8" {...BODY} />
+      <path d="M5 6.4h4" stroke={HI} strokeWidth="1.6" />
+      <path d="M12.2 8.8 21.6 14l-9.4 5.2Z" {...BODY} />
     </GlyphSvg>
   );
 }
 
-/** Erase block — chamfered card with a struck label */
-export function EraseBlockGlyph({ size = 15, className = "" }) {
+/** 合上 — book shutting. */
+export function CloseBookGlyph({ size = 16, className = "" }) {
   return (
     <GlyphSvg size={size} className={className}>
-      <path d="M5.2 4.6h9.6l4 4v10.2a1 1 0 0 1-1 1H5.2a1 1 0 0 1-1-1V5.6a1 1 0 0 1 1-1Z" />
-      <line x1="8.4" y1="11.2" x2="15.2" y2="17" strokeWidth="1.5" />
-      <line x1="15.2" y1="11.2" x2="8.4" y2="17" strokeWidth="1.5" />
+      <path d="M3.4 4.6c2.8-1.2 5.8-1.2 8.6.8v15c-2.8-2-5.8-2-8.6-.8Z" {...BODY} />
+      <path d="M12 5.4c2.8-2 5.8-2 8.6-.8v15c-2.8-1.2-5.8-1.2-8.6.8Z" {...BODY} fillOpacity="0.6" />
+      <path d="M5.6 8c1.4-.4 2.8-.4 4.2.2" stroke={HI} strokeWidth="1.5" />
     </GlyphSvg>
   );
 }
 
-/** Illustrated Greed Island memory card (header art). `used` lights block LEDs. */
-export function MemoryCardArt({ used = [], label = "GREED ISLAND", edition = "Book! 版", className = "" }) {
-  const leds = [0, 1, 2, 3];
+/** Filter / keyword glyphs for the Book! binder. */
+export function KeywordGlyph({ kind = "all", size = 14, className = "" }) {
+  const shapes = {
+    all: (
+      <>
+        <rect x="3" y="3" width="8" height="8" rx="1.6" {...BODY} />
+        <rect x="13" y="3" width="8" height="8" rx="1.6" {...BODY} fillOpacity="0.6" />
+        <rect x="3" y="13" width="8" height="8" rx="1.6" {...BODY} fillOpacity="0.6" />
+        <rect x="13" y="13" width="8" height="8" rx="1.6" {...BODY} />
+      </>
+    ),
+    base: (
+      <>
+        <rect x="3.4" y="15.6" width="17.2" height="5" rx="2.5" {...BODY} />
+        <rect x="3.4" y="11" width="17.2" height="5" rx="2.5" {...BODY} />
+        <rect x="3.4" y="6.4" width="17.2" height="5" rx="2.5" {...BODY} />
+        <path d="M6.6 8.8h5" stroke={HI} strokeWidth="1.6" />
+      </>
+    ),
+    mult: (
+      <>
+        <path d="M12 1.8c3.6 3.2 6.2 6.6 6.2 10.8a6.2 6.2 0 0 1-12.4 0c0-2.6 1.3-4.4 2.8-6 .2 1.9 1.1 3.1 2.3 3.8-.4-3.2-.2-6 1.1-8.6Z" {...BODY} />
+        <path d="M9.8 13.4 14.2 17.8M14.2 13.4 9.8 17.8" stroke={INK} strokeWidth="2" />
+      </>
+    ),
+    page: (
+      <>
+        <path d="M4.6 2.4h10.2l4.6 4.6v14.6H4.6Z" {...BODY} />
+        <path d="M14.8 2.4V7h4.6" stroke={INK} strokeWidth="1.5" />
+        <path d="M8 12.2h7.6M8 15.8h7.6" stroke={INK} strokeWidth="1.5" />
+      </>
+    ),
+    chain: (
+      <>
+        <rect x="1.8" y="8" width="11.2" height="8" rx="4" stroke={INK} strokeWidth="4" />
+        <rect x="11" y="8" width="11.2" height="8" rx="4" stroke={INK} strokeWidth="4" />
+        <rect x="1.8" y="8" width="11.2" height="8" rx="4" stroke="currentColor" strokeWidth="2" />
+        <rect x="11" y="8" width="11.2" height="8" rx="4" stroke="currentColor" strokeWidth="2" />
+      </>
+    ),
+    luck: (
+      <>
+        <path d="M12 12.4 17.6 21.4" stroke={INK} strokeWidth="2" />
+        <circle cx="8.4" cy="8.4" r="4" {...BODY} />
+        <circle cx="15.6" cy="8.4" r="4" {...BODY} />
+        <circle cx="8.4" cy="15.2" r="4" {...BODY} />
+        <circle cx="15.6" cy="15.2" r="4" {...BODY} />
+        <circle cx="12" cy="11.8" r="1.6" fill={INK} />
+      </>
+    ),
+  };
   return (
-    <svg
-      className={"gi-memcard-art" + (className ? " " + className : "")}
-      viewBox="0 0 120 150"
-      width="96"
-      height="120"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <defs>
-        <linearGradient id="gimc-body" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2a3a31" />
-          <stop offset="1" stopColor="#0d1712" />
-        </linearGradient>
-        <linearGradient id="gimc-brass" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fae0a2" />
-          <stop offset="1" stopColor="#b48d46" />
-        </linearGradient>
-      </defs>
-      <path d="M12 4h74l26 26v108a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8V12a8 8 0 0 1 8-8Z" fill="url(#gimc-body)" stroke="url(#gimc-brass)" strokeWidth="2" />
-      {[22, 34, 46, 58, 70].map((x) => (
-        <rect key={x} x={x} y="6" width="6" height="18" rx="1.2" fill="url(#gimc-brass)" opacity="0.9" />
-      ))}
-      <rect x="16" y="44" width="88" height="58" rx="5" fill="#f3e6c4" stroke="#b48d46" strokeWidth="1.2" />
-      <polygon points="60,52 70,62 60,72 50,62" fill="none" stroke="#3b2716" strokeWidth="1.6" />
-      <circle cx="60" cy="62" r="3" fill="#3b2716" />
-      <text x="60" y="86" textAnchor="middle" fontFamily="Georgia, serif" fontSize="8.4" letterSpacing="1.2" fill="#3b2716">{label}</text>
-      <text x="60" y="96" textAnchor="middle" fontFamily="var(--serif), serif" fontSize="7" fill="#6b4e2a">{edition}</text>
-      <text x="16" y="118" fontFamily="Georgia, serif" fontSize="7" letterSpacing="1" fill="#dfc284">MEMORY CARD</text>
-      {leds.map((i) => (
-        <rect
-          key={i}
-          x={16 + i * 22}
-          y="126"
-          width="18"
-          height="8"
-          rx="2"
-          fill={used[i] ? "#6ed9a6" : "#12151b"}
-          stroke={used[i] ? "#a9f5cf" : "rgba(214,182,114,0.45)"}
-          strokeWidth="1"
-        />
-      ))}
-    </svg>
+    <GlyphSvg size={size} className={className}>
+      {shapes[kind] || shapes.all}
+    </GlyphSvg>
   );
 }
+
+/* Memory card glyphs live in shared/ui/memory-glyphs.jsx (used by both editions). */
+export {
+  EditionPairGlyph,
+  EraseBlockGlyph,
+  FragmentScanGlyph,
+  MemoryBlockGlyph,
+  MemoryCardArt,
+} from "../../shared/ui/memory-glyphs.jsx";
+
+/* Help, notice and install glyphs live in shared/ui/info-glyphs.jsx. */
+export {
+  ContactSealGlyph,
+  HelpSealGlyph,
+  HomeScreenGlyph,
+  NoticeScrollGlyph,
+  RenewSparkGlyph,
+} from "../../shared/ui/info-glyphs.jsx";

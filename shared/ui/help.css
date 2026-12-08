@@ -1,0 +1,367 @@
+/* Help page, announcements and update toast (shared by both editions).
+ * Masadora palette: emerald velvet, hammered brass, serif headings. */
+
+.gi-help {
+  display: grid;
+  gap: 18px;
+  margin: 22px 0 40px;
+}
+
+.gi-help-hero {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 10px;
+  border: 1px solid rgba(196, 162, 98, 0.56);
+  background:
+    radial-gradient(circle at 12% 20%, rgba(250, 224, 162, 0.12), transparent 46%),
+    linear-gradient(160deg, #15251d, #0c140f);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+}
+
+.gi-help-hero > svg {
+  flex: none;
+  color: var(--gold-bright, #fae0a2);
+}
+
+.gi-help-hero h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  color: var(--gold-bright, #fae0a2);
+}
+
+.gi-help-hero p {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: 15px;
+}
+
+.gi-help-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+
+.gi-help-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 10px;
+  border: 1px solid rgba(176, 186, 170, 0.2);
+  background: linear-gradient(170deg, rgba(27, 40, 32, 0.92), rgba(12, 19, 15, 0.94));
+}
+
+.gi-help-card.is-wide {
+  grid-column: 1 / -1;
+}
+
+.gi-help-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  color: var(--gold, #dfc284);
+}
+
+.gi-help-note {
+  margin: 0;
+  color: var(--faint, #a4b0a3);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.gi-contacts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gi-contact {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(218, 192, 138, 0.3);
+  background: rgba(8, 13, 10, 0.55);
+}
+
+.gi-contact-label {
+  color: var(--faint, #a4b0a3);
+  font-size: 13px;
+}
+
+.gi-contact-value {
+  font-family: var(--serif);
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  color: var(--gold-bright, #fae0a2);
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.gi-contact-copy {
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.gi-help-list,
+.gi-help-steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.gi-help-list strong {
+  color: var(--gold-bright, #fae0a2);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.gi-help-warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(244, 210, 124, 0.32);
+  background: rgba(244, 210, 124, 0.07);
+  color: #f2dfb2;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.gi-help-warn svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.gi-help .mcx-actions a.secondary {
+  text-decoration: none;
+}
+
+/* ---------- Announcements ---------- */
+
+.gi-notice-list {
+  display: grid;
+  gap: 14px;
+}
+
+.gi-notice {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 9px;
+  border: 1px solid rgba(218, 192, 138, 0.28);
+  background: rgba(8, 13, 10, 0.5);
+}
+
+.gi-notice-list.in-dialog .gi-notice {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.gi-notice-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.gi-notice-head > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--gold, #dfc284);
+}
+
+.gi-notice-head h2,
+.gi-notice-head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 17px;
+  letter-spacing: 0.05em;
+  color: var(--gold-bright, #fae0a2);
+}
+
+.gi-notice-head small {
+  color: var(--faint, #a4b0a3);
+  font-size: 12px;
+}
+
+.gi-notice-lead,
+.gi-notice-closing {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.gi-notice-closing {
+  color: #f2dfb2;
+  font-family: var(--serif);
+}
+
+.gi-notice-points {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gi-notice-points li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px 8px 12px;
+  border-left: 2px solid rgba(223, 194, 132, 0.6);
+  background: rgba(223, 194, 132, 0.05);
+  border-radius: 0 6px 6px 0;
+}
+
+.gi-notice-points strong {
+  color: var(--gold, #dfc284);
+  font-size: 13.5px;
+}
+
+.gi-notice-points span {
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+.gi-notice-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  width: 100%;
+}
+
+.gi-notice-foot > button {
+  min-height: 38px;
+  padding: 0 16px;
+}
+
+/* ---------- Header help button & unread dot ---------- */
+
+.gi-help-btn {
+  position: relative;
+  color: var(--gold, #dfc284);
+}
+
+.gi-help-btn .gi-unread-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f4d27c;
+  box-shadow: 0 0 8px rgba(246, 210, 114, 0.85);
+}
+
+/* Narrow phones: the extra help button must not push the header wider. */
+@media (max-width: 400px) {
+  .user-actions:has(.gi-help-btn) {
+    gap: 4px;
+  }
+  .user-actions:has(.gi-help-btn) .hud-icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@media (max-width: 360px) {
+  /* The shop footer links still reach help & announcements. */
+  .user-actions .gi-help-btn {
+    display: none;
+  }
+}
+
+/* ---------- Update toast ---------- */
+
+.gi-update-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 90;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 8px 10px 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(247, 228, 178, 0.6);
+  background: rgba(16, 27, 21, 0.96);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: var(--ink);
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+
+.gi-update-toast > svg {
+  flex: none;
+  color: var(--gold-bright, #fae0a2);
+}
+
+.gi-update-toast button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+/* ---------- Footer links ---------- */
+
+.gi-site-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  margin: 8px auto 28px;
+  font-size: 12.5px;
+  color: var(--faint, #a4b0a3);
+}
+
+.gi-site-links a {
+  color: var(--gold, #dfc284);
+  text-decoration: none;
+}
+
+.gi-site-links a:hover {
+  color: var(--gold-bright, #fae0a2);
+}
+
+@media (max-width: 560px) {
+  .gi-help-hero {
+    padding: 16px;
+  }
+  .gi-help-hero h1 {
+    font-size: 20px;
+  }
+  .gi-help-card {
+    padding: 14px;
+  }
+  .gi-contact {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+}

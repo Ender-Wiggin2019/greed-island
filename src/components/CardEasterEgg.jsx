@@ -30,7 +30,7 @@ function todayStamp() {
 }
 
 function claimKey(cardId) {
-  return `gi:egg-claimed:${todayStamp()}:${cardId}`;
+  return `gi:v2:egg-claimed:${todayStamp()}:${cardId}`;
 }
 
 function isClaimedToday(cardId) {

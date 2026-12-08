@@ -271,6 +271,196 @@ export const UNIVERSAL_AFFIXES = Object.freeze({
 
 export const UNIVERSAL_AFFIX_LIST = Object.freeze(Object.values(UNIVERSAL_AFFIXES));
 
+/* ---------- Affix Resonance (共鸣) ----------
+ * Equipped universal affixes across the active Book! row resonate:
+ *   twin — the same affix on 2+ cards (tiers by count)
+ *   pair / trio — a named recipe of different affixes (any cards, alt cards may hold two)
+ * When every participating affix is S or above the resonance is 「强共鸣」(effects ×1.5).
+ * Score ops (base / mult / xmult) settle after the cards, before canon synergies.
+ * Economy ops (luck / voucher / discount / altMult / growth) are per pack. */
+
+export const AFFIX_RESONANCES = Object.freeze([
+  Object.freeze({ id: "twin-gild", kind: "twin", name: "金箔叠印", affixes: ["gild"], text: "烫金压着烫金，金光叠厚",
+    tiers: Object.freeze([{ at: 2, base: 3 }, { at: 3, base: 7 }, { at: 4, base: 12 }]), tone: "gold" }),
+  Object.freeze({ id: "twin-laser", kind: "twin", name: "镭射交织", affixes: ["laser"], text: "几道镭射在卡面交错",
+    tiers: Object.freeze([{ at: 2, mult: 0.3 }, { at: 3, mult: 0.7 }]), tone: "satin" }),
+  Object.freeze({ id: "twin-prism", kind: "twin", name: "棱镜回廊", affixes: ["prism"], text: "光在棱镜之间来回折射",
+    tiers: Object.freeze([{ at: 2, xmult: 1.1 }, { at: 3, xmult: 1.25 }]), tone: "prismatic" }),
+  Object.freeze({ id: "twin-glass", kind: "twin", name: "琉璃风铃", affixes: ["glass"], text: "易碎的东西挂在一起，叮当作响",
+    tiers: Object.freeze([{ at: 2, xmult: 1.15 }, { at: 3, xmult: 1.3 }]), tone: "satin" }),
+  Object.freeze({ id: "twin-echo", kind: "twin", name: "回音谷", affixes: ["echo"], text: "回声撞上回声",
+    tiers: Object.freeze([{ at: 2, mult: 0.4 }]), tone: "cosmos" }),
+  Object.freeze({ id: "twin-growth", kind: "twin", name: "雨林", affixes: ["growth"], text: "成长卡每包多长一层",
+    tiers: Object.freeze([{ at: 2, growth: 1 }, { at: 3, growth: 2 }]), tone: "emerald" }),
+  Object.freeze({ id: "twin-interest", kind: "twin", name: "复式账本", affixes: ["interest"], text: "两本账一起记息",
+    tiers: Object.freeze([{ at: 2, base: 4 }]), tone: "gold" }),
+  Object.freeze({ id: "twin-invite", kind: "twin", name: "宾客盈门", affixes: ["invite"], text: "请柬越发越多",
+    tiers: Object.freeze([{ at: 2, voucher: 4 }]), tone: "emerald" }),
+  Object.freeze({ id: "twin-omen", kind: "twin", name: "群星吉兆", affixes: ["omen"], text: "吉兆接连出现",
+    tiers: Object.freeze([{ at: 2, luck: 2 }, { at: 3, luck: 5 }]), tone: "cosmos" }),
+  Object.freeze({ id: "twin-iris", kind: "twin", name: "双色虹", affixes: ["iris"], text: "两道异彩并成双虹",
+    tiers: Object.freeze([{ at: 2, altMult: 1.1 }]), tone: "prismatic" }),
+  Object.freeze({ id: "twin-bargain", kind: "twin", name: "拼单", affixes: ["bargain"], text: "一起砍价更便宜",
+    tiers: Object.freeze([{ at: 2, discount: 3 }]), tone: "gold" }),
+  Object.freeze({ id: "twin-negative", kind: "twin", name: "暗房", affixes: ["negative"], text: "几张负片叠成显影",
+    tiers: Object.freeze([{ at: 2, mult: 0.5 }, { at: 3, mult: 1 }]), tone: "mythic" }),
+
+  Object.freeze({ id: "aurora", kind: "pair", name: "极光", affixes: ["laser", "prism"], text: "镭射穿过棱镜", xmult: 1.15, tone: "prismatic" }),
+  Object.freeze({ id: "compound", kind: "pair", name: "复利", affixes: ["gild", "interest"], text: "金子生金子", base: 5, tone: "gold" }),
+  Object.freeze({ id: "windchime", kind: "pair", name: "风铃", affixes: ["glass", "echo"], text: "玻璃的回声", xmult: 1.2, tone: "satin" }),
+  Object.freeze({ id: "auspice", kind: "pair", name: "祥瑞", affixes: ["omen", "iris"], text: "吉兆染上异彩", luck: 3, altMult: 1.1, tone: "cosmos" }),
+  Object.freeze({ id: "regular", kind: "pair", name: "熟客", affixes: ["invite", "bargain"], text: "老板认得你了", discount: 3, voucher: 3, tone: "emerald" }),
+  Object.freeze({ id: "annual-rings", kind: "pair", name: "年轮", affixes: ["growth", "echo"], text: "每一圈都在回响", growth: 1, mult: 0.2, tone: "emerald" }),
+  Object.freeze({ id: "darkroom", kind: "pair", name: "显影", affixes: ["negative", "gild"], text: "金粉落在底片上", base: 6, tone: "mythic" }),
+  Object.freeze({ id: "spectrum", kind: "pair", name: "反相光谱", affixes: ["negative", "prism"], text: "倒过来的彩虹", xmult: 1.2, tone: "mythic" }),
+  Object.freeze({ id: "triple-foil", kind: "trio", name: "三重烫印", affixes: ["gild", "laser", "prism"], text: "金、镭射、七彩一次压印", xmult: 1.2, base: 4, tone: "mythic" }),
+]);
+
+const RESONANCE_OP_KEYS = ["base", "mult", "xmult", "luck", "voucher", "discount", "altMult", "growth"];
+
+function scaleResonanceOps(ops, strong) {
+  const out = {};
+  for (const k of RESONANCE_OP_KEYS) {
+    const v = ops[k];
+    if (v === undefined) continue;
+    if (!strong) out[k] = v;
+    else if (k === "xmult" || k === "altMult") out[k] = Number((1 + (v - 1) * 1.5).toFixed(3));
+    else if (k === "growth") out[k] = v;
+    else out[k] = Number((v * 1.5).toFixed(2));
+  }
+  return out;
+}
+
+export function resonanceDetail(ops) {
+  const parts = [];
+  if (ops.base) parts.push(`基数 +${fmtNum(ops.base)}`);
+  if (ops.mult) parts.push(`倍率 +${fmtNum(ops.mult)}`);
+  if (ops.xmult) parts.push(`倍率 ×${fmtNum(ops.xmult)}`);
+  if (ops.luck) parts.push(`每包奇运 +${fmtNum(ops.luck)}%`);
+  if (ops.voucher) parts.push(`卡包券概率 +${fmtNum(ops.voucher)}%`);
+  if (ops.discount) parts.push(`卡包 -${fmtNum(ops.discount)}%`);
+  if (ops.altMult) parts.push(`异画 ×${fmtNum(ops.altMult)}`);
+  if (ops.growth) parts.push(`成长 +${ops.growth} 层/包`);
+  return parts.join("，");
+}
+
+function pickOps(def, count) {
+  if (def.kind !== "twin") {
+    const ops = {};
+    for (const k of RESONANCE_OP_KEYS) if (def[k] !== undefined) ops[k] = def[k];
+    return { ops, at: def.affixes.length };
+  }
+  let tier = null;
+  for (const t of def.tiers) if (count >= t.at) tier = t;
+  if (!tier) return null;
+  const { at, ...ops } = tier;
+  return { ops, at };
+}
+
+/**
+ * Active resonances for resolved slots (non-overflow only).
+ * Each: { id, kind, name, text, tone, affixes, count, strong, ops, detail, cardIds }
+ */
+export function computeAffixResonances(slots = []) {
+  const byAffix = new Map(); // id -> [{ cardId, order }]
+  for (const s of slots) {
+    if (!s || s.overflow) continue;
+    const seen = new Set();
+    for (const a of s.activeAffixes || []) {
+      if (!a || seen.has(a.id)) continue;
+      seen.add(a.id);
+      if (!byAffix.has(a.id)) byAffix.set(a.id, []);
+      byAffix.get(a.id).push({ cardId: s.cardId, order: affixRankOrder(a.rank) });
+    }
+  }
+  const active = [];
+  for (const def of AFFIX_RESONANCES) {
+    let picked;
+    let participants;
+    if (def.kind === "twin") {
+      const list = byAffix.get(def.affixes[0]) || [];
+      picked = pickOps(def, list.length);
+      if (!picked) continue;
+      participants = [...list].sort((a, b) => b.order - a.order).slice(0, picked.at);
+    } else {
+      if (!def.affixes.every((id) => (byAffix.get(id) || []).length > 0)) continue;
+      picked = pickOps(def, 0);
+      participants = def.affixes.map((id) => [...byAffix.get(id)].sort((a, b) => b.order - a.order)[0]);
+    }
+    const strong = participants.every((p) => p.order >= AFFIX_RARITIES.S.order);
+    const ops = scaleResonanceOps(picked.ops, strong);
+    const count = def.kind === "twin" ? (byAffix.get(def.affixes[0]) || []).length : def.affixes.length;
+    active.push({
+      id: def.id,
+      kind: def.kind,
+      name: def.name,
+      text: def.text,
+      tone: def.tone,
+      affixes: [...def.affixes],
+      count,
+      strong,
+      ops,
+      detail: resonanceDetail(ops),
+      cardIds: [...new Set(participants.map((p) => p.cardId))],
+    });
+  }
+  return active;
+}
+
+/** Every resonance recipe a given affix takes part in (for the codex / detail popup). */
+export function resonancesForAffix(affixId) {
+  return AFFIX_RESONANCES.filter((r) => r.affixes.includes(affixId)).map((r) => {
+    const first = r.kind === "twin" ? r.tiers[0] : r;
+    const ops = {};
+    for (const k of RESONANCE_OP_KEYS) if (first[k] !== undefined) ops[k] = first[k];
+    return {
+      id: r.id,
+      kind: r.kind,
+      name: r.name,
+      text: r.text,
+      tone: r.tone,
+      affixes: [...r.affixes],
+      need: r.kind === "twin" ? r.tiers[0].at : r.affixes.length,
+      detail: resonanceDetail(ops),
+    };
+  });
+}
+
+/* ---------- Affix rarity math (for the codex) ---------- */
+
+/** All allowed ranks of a universal affix with their wording, weakest first. */
+export function universalAffixLadder(affixId) {
+  const def = UNIVERSAL_AFFIXES[affixId];
+  if (!def) return [];
+  return AFFIX_RANK_ORDER.filter((r) => def.values[r] !== undefined).map((rank) => {
+    const v = def.values[rank];
+    return { rank, text: def.text(v), detail: def.detail(v) };
+  });
+}
+
+/**
+ * Odds that ONE universal affix roll lands on this affix at this exact rank,
+ * from a typical (A/B) card. Returns { p, oneIn, share } where share is the
+ * affix's share of all rolls regardless of rank.
+ */
+export function universalAffixOdds(affixId, rank, tableKey = "mid") {
+  const def = UNIVERSAL_AFFIXES[affixId];
+  if (!def) return null;
+  const total = UNIVERSAL_AFFIX_LIST.reduce((s, a) => s + a.weight, 0);
+  const share = def.weight / total;
+  let rankP = 1;
+  if (!def.forceRank) {
+    const table = AFFIX_RANK_WEIGHTS_BY_CARD[tableKey] || AFFIX_RANK_WEIGHTS_BY_CARD.mid;
+    const eligible = table.filter((e) => def.values[e.rank] !== undefined && e.w > 0);
+    const sum = eligible.reduce((s, e) => s + e.w, 0) || 1;
+    rankP = (eligible.find((e) => e.rank === rank)?.w || 0) / sum;
+  } else if (rank !== def.forceRank) {
+    rankP = 0;
+  }
+  const p = share * rankP;
+  return { p, oneIn: p > 0 ? Math.round(1 / p) : null, share };
+}
+
 /* Rules v2 ids -> v3 ids (idempotent, applied while normalizing saves). */
 const LEGACY_AFFIX_MAP = Object.freeze({
   coin_base: "gild",
@@ -754,7 +944,7 @@ export const PACK_UNLOCK_RULES = Object.freeze({
     minUniqueCards: 6,
     minPaidPacks: 4,
     unlockHint: "收录满 6 种卡牌（或累计拆 4 包）解锁",
-    unlockTitle: "咒语卡包",
+    unlockTitle: "咒语包",
   }),
   rare: Object.freeze({
     id: "rare",
@@ -1229,6 +1419,7 @@ export function simulateBookSettlement({
   const activeIds = active.map((s) => s.cardId);
   const activeSet = new Set(activeIds);
   const synergies = computeActiveSynergies(activeIds);
+  const resonances = computeAffixResonances(active);
   const paladin = activeSet.has("084");
   const glassSafe = active.some((s) => s.exclusiveSpec?.glassSafe);
   const growBoost = active.reduce((n, s) => n + (s.exclusiveSpec?.growBoost || 0), 0);
@@ -1546,6 +1737,34 @@ export function simulateBookSettlement({
     }
   }
 
+  // --- Affix resonance (共鸣) ---
+  let resonanceGrowth = 0;
+  for (const res of resonances) {
+    const d = applyOps({ base: res.ops.base, mult: res.ops.mult, xmult: res.ops.xmult });
+    if (res.ops.luck) luck += res.ops.luck;
+    if (res.ops.voucher) voucherChance += res.ops.voucher;
+    if (res.ops.growth) resonanceGrowth += res.ops.growth;
+    const scored = Math.abs(d.base) > 0 || Math.abs(d.mult) > 0 || Math.abs(d.xmult - 1) > 0.001;
+    steps.push({
+      slotIndex: -1,
+      cardId: res.id,
+      cardName: res.name,
+      source: "resonance",
+      label: `${res.strong ? "强共鸣" : "共鸣"} · ${res.name}`,
+      baseDelta: Number(d.base.toFixed(2)),
+      multDelta: Number(d.mult.toFixed(2)),
+      xmult: Math.abs(d.xmult - 1) > 0.001 ? Number(d.xmult.toFixed(2)) : null,
+      baseAfter: Number(base.toFixed(2)),
+      multAfter: Number(mult.toFixed(2)),
+      coinDelta: Math.round(d.base),
+      mult: Math.abs(d.xmult - 1) > 0.001 ? Number(d.xmult.toFixed(2)) : null,
+      luckDelta: res.ops.luck || 0,
+      resonanceId: res.id,
+      affixes: res.affixes,
+      scored,
+    });
+  }
+
   // --- Synergies (climax) ---
   for (const syn of synergies) {
     const d = applyOps(syn);
@@ -1591,7 +1810,7 @@ export function simulateBookSettlement({
     for (const s of active) {
       const grows = Boolean(s.exclusiveSpec?.grow) || s.activeAffixes.some((a) => a.id === "growth");
       const harvest = Boolean(s.exclusiveSpec?.harvest);
-      if (grows || harvest) growthDelta[s.cardId] = 1 + (grows ? growBoost : 0);
+      if (grows || harvest) growthDelta[s.cardId] = 1 + (grows ? growBoost + resonanceGrowth : 0);
       if (harvest) {
         const nextStacks = s.growthStacks + 1;
         if (nextStacks % s.exclusiveSpec.harvest === 0) {
@@ -1688,6 +1907,7 @@ export function simulateBookSettlement({
     instantEvents,
     freePacksGranted,
     synergies: synergies.map((s) => ({ id: s.id, name: s.name, desc: s.desc, tone: s.tone })),
+    resonances: resonances.map((r) => ({ id: r.id, name: r.name, strong: r.strong, affixes: r.affixes, detail: r.detail, tone: r.tone })),
     diceOutcome,
     diceZeroed,
     nextDiceStreak,
@@ -1784,6 +2004,13 @@ export function evaluateBookDeck({
     if (syn.altMult) altMult *= syn.altMult;
     if (syn.pocketSpeed) pocketSpeedMult *= syn.pocketSpeed;
   }
+  const resonances = computeAffixResonances(active);
+  for (const res of resonances) {
+    if (res.ops.discount) discountPct += res.ops.discount;
+    if (res.ops.altMult) altMult *= res.ops.altMult;
+    if (res.ops.voucher) freePackChancePct += res.ops.voucher;
+    if (res.ops.luck) luckPerPack += res.ops.luck;
+  }
 
   const clampedDiscount = Math.min(MAX_DISCOUNT_RATE, Math.max(0, discountPct / 100));
   const preview = simulateBookSettlement({
@@ -1816,6 +2043,7 @@ export function evaluateBookDeck({
     overCapacity: layout.slots.some((s) => s.overflow),
     nextUnlock: nextPageUnlock(owned.size),
     synergies,
+    resonances,
     hasPaladin: activeSet.has("084"),
     hasPassbook: activeSet.has("013"),
     hasPocket: activeSet.has("022"),

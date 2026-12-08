@@ -76,7 +76,7 @@ import {
 } from "../game-rules.js";
 
 // The Book! edition keeps its own sealed scope. The first edition's save stays
-// untouched under "local" and keeps playing from /v1/.
+// untouched under "local" and keeps playing at the site root.
 const LOCAL_SCOPE = V2_LOCAL_SCOPE;
 const INITIAL_COINS = 0;
 const DEFAULT_ADMINS = new Set(["ender"]);
@@ -1979,10 +1979,10 @@ export function createLocalGameApi({
   };
 
   /**
-   * Rescue sweep: every distinct profile found in any copy of any scope on
-   * this origin, richest first. v2 fragments come with a sealed archive that
-   * can be loaded or parked in a memory-card slot; v1 fragments can be put
-   * back as the first edition's active save.
+   * Rescue sweep: every distinct Book!-edition profile found in any copy of
+   * any scope on this origin, richest first, each with a sealed archive that
+   * can be parked in a memory-card slot. First-edition profiles are skipped:
+   * the first edition runs its own sweep, and this edition never writes them.
    */
   call.scanFragments = async () => {
     const raw = await scanSaveFragments();
@@ -1999,6 +1999,7 @@ export function createLocalGameApi({
         const coins = Math.max(0, Math.floor(Number(profile.coins) || 0));
         if (counts.uniqueCards === 0 && openingsCount === 0 && coins === 0) continue;
         const edition = profile.bookState && profile.bookState.bookVersion != null ? 2 : 1;
+        if (edition !== 2) continue;
         const key = `${edition}:${profile.id}`;
         const score = counts.totalCopies * 1000 + openingsCount;
         const prev = best.get(key);
@@ -2035,37 +2036,6 @@ export function createLocalGameApi({
         }
       }
       return { ...rest, archive };
-    });
-  };
-
-  /** Put a first-edition profile found by the sweep back as v1's active save.
-   *  Keeps every existing v1 profile and parks the previous v1 state in v1's
-   *  rollback copy, so nothing is lost even if the wrong one is picked. */
-  call.restoreLegacyFragment = async (profileId) => {
-    const fragments = await scanSaveFragments();
-    let found = null;
-    for (const fragment of fragments) {
-      const state = migrateState(fragment.snapshot);
-      const profile = state?.profiles?.[profileId];
-      if (!profile || (profile.bookState && profile.bookState.bookVersion != null)) continue;
-      const score = summarizeCollectionRecord(profile.collection).totalCopies * 1000 + (profile.openings?.length ?? 0);
-      if (!found || score > found.score) found = { profile, score, revision: Number(state.revision) || 0 };
-    }
-    if (!found) throw new GameApiError("没有找到这份第一版存档碎片。", { status: 404, code: "FRAGMENT_NOT_FOUND" });
-    const v1Store = createSnapshotStore(LEGACY_V1_SCOPE);
-    return withScopeLock(LEGACY_V1_SCOPE, async () => {
-      const existing = migrateState(await v1Store.get());
-      if (existing) await v1Store.saveRollback(existing);
-      const next = existing
-        ? {
-            ...existing,
-            profiles: { ...existing.profiles, [profileId]: found.profile },
-            activeProfileId: profileId,
-            revision: Math.max(Number(existing.revision) || 0, found.revision) + 1,
-          }
-        : { version: 2, activeProfileId: profileId, profiles: { [profileId]: found.profile }, revision: found.revision + 1 };
-      await v1Store.put(next, { force: true });
-      return { restored: true, profileId, legacy: describeLegacyProfile(found.profile) };
     });
   };
 

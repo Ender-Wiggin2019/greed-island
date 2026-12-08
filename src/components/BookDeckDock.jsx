@@ -1,8 +1,8 @@
 import React, { useMemo } from "react";
-import { Lock } from "lucide-react";
 import { AffixGems, AffixLine } from "./AffixLine";
 import { CascadeLedger, useSettlementCascade } from "./BookCascade";
-import { GreedRingGlyph } from "./IslandGlyphs";
+import { BookClaspGlyph, GreedRingGlyph } from "./IslandGlyphs";
+import { ResonanceChip, SynergyChip } from "./AffixDetail";
 import { thumbURL } from "../game";
 import { MAX_BOOK_SLOTS, describeUniversalAffix, evaluateBookDeck } from "../book-engine";
 import { getRarityTier } from "../utils/rarity";
@@ -21,7 +21,7 @@ import "../styles/book-deck.css";
 export function AffixBadge({ affix, active = false, onClick = null }) {
   const info = affix?.text ? affix : describeUniversalAffix(affix);
   if (!info) return null;
-  return <AffixLine affix={info} compact active={active} onClick={onClick} />;
+  return <AffixLine affix={info} compact active={active} onToggle={onClick} />;
 }
 
 export default function BookDeckDock({
@@ -90,7 +90,7 @@ export default function BookDeckDock({
       ]
         .filter(Boolean)
         .join(" ")}
-      aria-label="Book! 自由口袋"
+      aria-label="Book! 出战页"
     >
       <button type="button" className="br-open" onClick={open} onPointerEnter={preloadBookVoice}>
         <span className="br-open-ring" aria-hidden="true">
@@ -121,9 +121,11 @@ export default function BookDeckDock({
               ]
                 .filter(Boolean)
                 .join(" ")}
-              title={`${card.name} · ${slot.exclusiveAffix?.name || ""}`}
+              aria-label={`${card.name} · ${slot.exclusiveAffix?.name || ""}`}
+              data-ed={slot.activeAffixes.map((a) => a.id).join(" ")}
             >
               <img src={thumbURL(slot.cardId, slot.isAlt ? "alt" : "normal")} alt={card.name} loading="lazy" />
+              <span className="bks-ed" aria-hidden="true" />
               {slot.free && !slot.overflow && <span className="br-free">不占页</span>}
               <AffixGems affixes={[slot.exclusiveAffix, ...slot.activeAffixes].filter(Boolean)} max={3} />
               {popup && (
@@ -138,8 +140,8 @@ export default function BookDeckDock({
           <div key={`e${i}`} className="br-slot is-empty" aria-hidden="true" />
         ))}
         {nextUnlock && deckEval.maxCapacity < MAX_BOOK_SLOTS && (
-          <div className="br-slot is-locked" title={`收录 ${nextUnlock.uniqueCards} 种卡牌解锁第 ${nextUnlock.pages} 页`}>
-            <Lock size={13} />
+          <div className="br-slot is-locked" aria-label={`收录 ${nextUnlock.uniqueCards} 种卡牌解锁第 ${nextUnlock.pages} 页`}>
+            <BookClaspGlyph size={15} />
             <small>{nextUnlock.remaining}</small>
           </div>
         )}
@@ -172,21 +174,21 @@ export default function BookDeckDock({
         )}
       </div>
 
-      {(deckEval.synergies.length > 0 || (live && cascade.banner)) && (
+      {(deckEval.synergies.length > 0 || deckEval.resonances.length > 0 || (live && cascade.banner)) && (
         <div className="br-chips">
           {live && cascade.banner && (
             <span key={cascade.banner.seq} className="bks-chip is-banner">{cascade.banner.text}</span>
           )}
+          {deckEval.resonances.map((res) => (
+            <ResonanceChip key={res.id} resonance={res} />
+          ))}
           {deckEval.synergies.map((syn) => (
-            <span key={syn.id} className="bks-chip is-syn" title={syn.desc}>
-              <GreedRingGlyph size={11} />
-              {syn.name}
-            </span>
+            <SynergyChip key={syn.id} synergy={syn} />
           ))}
         </div>
       )}
       {deck.length === 0 && (
-        <p className="br-hint">呼唤 Book!，把卡放进自由口袋——每开一包，它们会从左到右为你结算金币。</p>
+        <p className="br-hint">呼唤 Book!，把卡放上出战页——每开一包，它们会从左到右为你结算金币。</p>
       )}
     </section>
   );

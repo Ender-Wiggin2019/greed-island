@@ -1397,6 +1397,8 @@ export default function Opening({
                         aria-hidden="true"
                       >
                         <div className="hs-backglow" />
+                        {/* Flat starburst halo in the card-art style; only once the face is shown */}
+                        {(phase === "flipping" || isRevealed) && <div className="hs-burst" />}
                         {(isAnimating || spec.postRevealRays) && <div className="hs-godrays" />}
                         {implodeLevel > 0 && <div className="hs-implosion-ring" />}
                         {phase === "flipping" && (
@@ -1646,7 +1648,7 @@ export default function Opening({
               </span>
               <h3>{welcomeReward > 0 ? `脱拉A梦送来了 ${welcomeReward} 金币` : "脱拉A梦已住进你的 Book!"}</h3>
               <p>
-                脱拉A梦已住进你的 <b>Book! 自由口袋</b>——它<b>不占页</b>，还会每 <b>5 分钟</b>攒下 <b>10 金币</b>。之后抽到的卡也要放进 Book! 才会生效：喊一声「Book!」，把它们从左到右排好。
+                脱拉A梦已住进你的 <b>Book! 出战页</b>——它<b>不占页</b>，还会每 <b>5 分钟</b>攒下 <b>10 金币</b>。之后抽到的卡也要放进 Book! 才会生效：喊一声「Book!」，把它们从左到右排好。
               </p>
               {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
             </div>

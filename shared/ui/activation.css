@@ -1,0 +1,231 @@
+/* Compensation activation code page (#recover), shared by both editions. */
+
+/* ---------- Dedicated Compensation Recovery Page (#recover) ---------- */
+.recovery-page .recovery-sub {
+  margin: 4px 0 0;
+  color: #b7c8bc;
+  font-size: 13px;
+}
+.recovery-card {
+  margin-top: 16px;
+  padding: 20px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(16, 28, 22, 0.95), rgba(10, 18, 14, 0.98));
+  border: 1px solid rgba(214, 182, 114, 0.36);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.recovery-card.is-warning {
+  border-color: rgba(255, 179, 71, 0.5);
+}
+.rc-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  color: #fae0a2;
+}
+.rc-head h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  color: #fff6e0;
+}
+.rc-head p {
+  margin: 0;
+  font-size: 13px;
+  color: #c8d3c9;
+  line-height: 1.55;
+}
+.rc-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(8, 15, 11, 0.72);
+  border: 1px solid rgba(214, 182, 114, 0.22);
+  font-size: 12.5px;
+  color: #c8d6cc;
+}
+.rc-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rc-identity svg {
+  color: #dfc284;
+}
+.rc-status-bar b {
+  color: #fae0a2;
+}
+.rc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rc-form label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e4d4ac;
+}
+.rc-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.rc-input-row input {
+  flex: 1;
+  min-width: 240px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: rgba(7, 13, 10, 0.92);
+  border: 1px solid rgba(214, 182, 114, 0.35);
+  color: #fff6e0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+}
+.rc-input-row input:focus {
+  outline: 2px solid rgba(250, 224, 162, 0.55);
+  border-color: #fae0a2;
+}
+.rc-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #9bb1a2;
+}
+.rc-error {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: rgba(145, 34, 34, 0.24);
+  border: 1px solid rgba(255, 128, 114, 0.48);
+  color: #ffb8b0;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rc-preview-box {
+  padding: 15px;
+  border-radius: 10px;
+  background: rgba(12, 22, 17, 0.92);
+  border: 1px solid rgba(250, 224, 162, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rc-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #e9dec1;
+}
+.rc-preview-head svg {
+  color: #6ed9a6;
+}
+.rc-preview-head b {
+  color: #ffd83d;
+}
+.rc-diff-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.rc-diff-col {
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(8, 14, 11, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rc-diff-col.is-incoming {
+  border-color: rgba(250, 224, 162, 0.42);
+  background: linear-gradient(150deg, rgba(31, 24, 12, 0.75), rgba(12, 24, 18, 0.85));
+}
+.rc-diff-col small {
+  display: block;
+  font-size: 11px;
+  color: #a9b8ac;
+  margin-bottom: 8px;
+}
+.rc-diff-col.is-incoming small {
+  color: #fae0a2;
+}
+.rc-diff-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rc-diff-col li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #c8d4ca;
+}
+.rc-gold-num {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #ffd83d;
+  font-size: 14px;
+}
+.rc-confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: rgba(160, 80, 28, 0.16);
+  border: 1px solid rgba(255, 179, 71, 0.4);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #ffe3b8;
+  cursor: pointer;
+}
+.rc-confirm-check input {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: #e6c77f;
+}
+.rc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.rc-done-box {
+  padding: 16px;
+  border-radius: 10px;
+  background: rgba(18, 42, 30, 0.9);
+  border: 1px solid rgba(110, 217, 166, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.rc-done-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #82f0ba;
+}
+.rc-done-head h3 {
+  margin: 0 0 4px;
+  color: #ebfff4;
+  font-size: 16px;
+}
+.rc-done-head p {
+  margin: 0;
+  color: #cce7d8;
+  font-size: 13px;
+  line-height: 1.55;
+}

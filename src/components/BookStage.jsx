@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, Lock, Play, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
 import { Coin } from "./Pack";
+import CardFace from "./CardFace";
 import { AffixGems, AffixLine } from "./AffixLine";
+import { ResonanceChip, SynergyChip } from "./AffixDetail";
 import { CascadeLedger, useSettlementCascade } from "./BookCascade";
-import { GreedRingGlyph } from "./IslandGlyphs";
-import { thumbURL } from "../game";
+import { AffixGlyph, BookClaspGlyph, CloseBookGlyph, GreedRingGlyph, KeywordGlyph, RehearseGlyph } from "./IslandGlyphs";
 import {
   MAX_BOOK_CARDS,
   MAX_BOOK_SLOTS,
@@ -32,6 +33,7 @@ import {
   playCardRemove,
   playClick,
   playLockedTap,
+  playResonance,
   preloadBookVoice,
 } from "../utils/sound";
 import "../styles/affix.css";
@@ -39,21 +41,47 @@ import "../styles/book-stage.css";
 
 /* ============================================================================
  * BOOK! — "ブック！" The binder is summoned, flies open, and becomes the
- * battle board. Left page: 自由口袋 (the active row, resolved left → right).
- * Right page: 指定口袋 (every owned card, ready to be slotted).
+ * battle board. It is the same physical book as 集卡册 (island spread, mint
+ * sleeves, maroon spine, brass rings) — opened to a different chapter:
+ *   left page  出战页 — the active row, resolved left → right
+ *   right page 卡匣   — every owned card, ready to be slotted
  * ============================================================================ */
 
 const COVER_ART = "/art/book/book-cover.webp";
 const GRID_CELLS = MAX_BOOK_CARDS; // 5 × 2 sleeves are always drawn: room to grow is visible
 
 const FILTERS = [
-  { id: "all", label: "全部" },
-  { id: "base", label: "产出" },
-  { id: "mult", label: "倍率" },
-  { id: "page", label: "页数" },
-  { id: "chain", label: "联动" },
-  { id: "luck", label: "奇运" },
+  { id: "all", label: "全部", glyph: "all" },
+  { id: "base", label: "产出", glyph: "base" },
+  { id: "mult", label: "倍率", glyph: "mult" },
+  { id: "page", label: "页数", glyph: "page" },
+  { id: "chain", label: "联动", glyph: "chain" },
+  { id: "luck", label: "奇运", glyph: "luck" },
 ];
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+function fallbackCard(id) {
+  return { id, number: id, name: id, rank: "B", type: "slot", description: "" };
+}
+
+/** Edition finish overlays + affix glyph badges for a sleeved card. */
+function EditionLayers({ affixes = [] }) {
+  return (
+    <>
+      <span className="bks-ed" aria-hidden="true" />
+      {affixes.length > 0 && (
+        <span className="bks-ed-badges" aria-hidden="true">
+          {affixes.map((a) => (
+            <i key={a.id} className={`rank-${a.rank}${a.id === "negative" ? " is-negative" : ""}`}>
+              <AffixGlyph id={a.id} size={11} />
+            </i>
+          ))}
+        </span>
+      )}
+    </>
+  );
+}
 
 function specMatches(spec, filter, negative) {
   if (filter === "all") return true;
@@ -122,7 +150,7 @@ function PageMeter({ layout, nextUnlock, onLockedTap }) {
       <i
         key={i}
         className={"bks-bead" + (i < pagesUsed ? " is-used" : "") + (bonus ? " is-bonus" : "")}
-        title={bonus ? `额外页 · ${bonusSources.join("、") || "卡牌效果"}` : "基础页"}
+        aria-hidden="true"
       />,
     );
   }
@@ -136,9 +164,9 @@ function PageMeter({ layout, nextUnlock, onLockedTap }) {
             type="button"
             className="bks-bead is-locked"
             onClick={onLockedTap}
-            title={`收录 ${nextUnlock.uniqueCards} 种卡牌后解锁第 ${nextUnlock.pages} 页`}
+            aria-label={`收录 ${nextUnlock.uniqueCards} 种卡牌后解锁第 ${nextUnlock.pages} 页`}
           >
-            <Lock size={9} strokeWidth={2.6} />
+            <BookClaspGlyph size={11} />
           </button>
         )}
       </span>
@@ -151,10 +179,9 @@ function PageMeter({ layout, nextUnlock, onLockedTap }) {
 }
 
 function PocketCard({ slot, popup, active, dimmed, lifted, incoming }) {
-  const card = slot.card || { id: slot.cardId, name: slot.cardId, rank: "B" };
+  const card = slot.card || fallbackCard(slot.cardId);
   const tier = getRarityTier(card);
   const negative = slot.freeReason === "negative";
-  const affixes = [slot.exclusiveAffix, ...slot.activeAffixes].filter(Boolean);
   return (
     <div
       className={[
@@ -172,15 +199,15 @@ function PocketCard({ slot, popup, active, dimmed, lifted, incoming }) {
         .filter(Boolean)
         .join(" ")}
     >
-      <div className="bks-card-art">
-        <img src={thumbURL(slot.cardId, slot.isAlt ? "alt" : "normal")} alt="" draggable="false" loading="eager" />
+      <div className="bks-sleeve" data-ed={slot.activeAffixes.map((a) => a.id).join(" ")}>
+        <CardFace card={card} variant={slot.isAlt ? "alt" : "normal"} lite compact thumbnail />
+        <EditionLayers affixes={slot.activeAffixes} />
+        <span className="bks-vinyl" aria-hidden="true" />
         {slot.free && !slot.overflow && <span className="bks-stamp is-free">不占页</span>}
         {slot.pageCost > 1 && !slot.overflow && <span className="bks-stamp is-heavy">占 {slot.pageCost} 页</span>}
         {slot.overflow && <span className="bks-stamp is-overflow">页数不够</span>}
         {slot.growthStacks > 0 && <span className="bks-growth">+{slot.growthStacks}</span>}
       </div>
-      <span className="bks-card-name">{card.name}</span>
-      <AffixGems affixes={affixes} max={3} />
       {popup && (
         <span key={popup.seq} className={`bks-pop is-${popup.kind}`} aria-hidden="true">
           {popup.text}
@@ -288,6 +315,28 @@ export default function BookStage({
       bonusSources: sources,
     };
   }, [deckEval]);
+
+  /* ---------- Resonance: chime when a new one locks in ---------- */
+  const resKey = drag ? null : deckEval.resonances.map((r) => `${r.id}${r.strong ? "+" : ""}`).join(",");
+  const prevResKey = useRef(null);
+  useEffect(() => {
+    if (resKey == null) return;
+    const prev = prevResKey.current;
+    prevResKey.current = resKey;
+    if (prev == null) return;
+    const before = new Set(prev.split(",").filter(Boolean));
+    const fresh = deckEval.resonances.filter((r) => !before.has(`${r.id}${r.strong ? "+" : ""}`));
+    if (fresh.length > 0) {
+      const lead = fresh[0];
+      playResonance(lead.strong);
+      setToast({ text: `${lead.strong ? "强共鸣" : "共鸣"}成立 · ${lead.name}`, tone: "res", seq: Date.now() });
+      clearTimeout(toastTimer.current);
+      toastTimer.current = setTimeout(() => setToast(null), 2600);
+    }
+  }, [resKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const previewResIds = useMemo(() => new Set(deckEval.resonances.map((r) => r.id)), [deckEval.resonances]);
+  const committedResIds = useRef(new Set());
+  if (!drag) committedResIds.current = previewResIds;
 
   /* ---------- Binder catalogue ---------- */
   const binder = useMemo(() => {
@@ -757,7 +806,7 @@ export default function BookStage({
       <div className="bks-backdrop" aria-hidden="true" />
       <div className="bks-summon" aria-hidden="true">
         <div className="bks-ring">
-          <GreedRingGlyph size={120} />
+          <img src="/art/book/summon-sigil-768.webp" alt="" draggable="false" decoding="async" />
         </div>
         <div className="bks-rays" />
         <div className="bks-word">BOOK!</div>
@@ -765,14 +814,14 @@ export default function BookStage({
 
       <header className="bks-hud">
         <button type="button" className="bks-close" onClick={close}>
-          <ArrowLeft size={16} />
+          <CloseBookGlyph size={17} />
           <span>合上</span>
         </button>
         <div className="bks-hud-mid" aria-hidden="true">
           <span>BOOK</span>
         </div>
         <div className="bks-hud-right">
-          <span className="bks-hud-chip" title="已收录卡牌种类">
+          <span className="bks-hud-chip" aria-label="已收录卡牌种类">
             收录 <b>{ownedCardIds?.size || 0}</b>
           </span>
           <span className="bks-hud-chip is-coin">
@@ -784,21 +833,21 @@ export default function BookStage({
 
       <nav className="bks-tabs" aria-label="Book! 页面">
         <button type="button" aria-pressed={mobileTab === "deck"} onClick={() => { playClick(); setMobileTab("deck"); }}>
-          自由口袋 <b>{deck.length}</b>
+          出战页 <b>{deck.length}</b>
         </button>
         <button type="button" aria-pressed={mobileTab === "binder"} onClick={() => { playClick(); setMobileTab("binder"); }}>
-          指定口袋 <b>{binder.length}</b>
+          卡匣 <b>{binder.length}</b>
         </button>
       </nav>
 
       <div className="bks-book">
         <div className={`bks-spread tab-${mobileTab}`}>
-          {/* ======== LEFT PAGE · 自由口袋 ======== */}
-          <section className="bks-page is-left" aria-label="自由口袋 · 出战">
+          {/* ======== LEFT PAGE · 出战页 ======== */}
+          <section className="bks-page is-left" aria-label="出战页">
             <header className="bks-page-head">
               <div className="bks-title">
-                <small>FREE POCKETS</small>
-                <h2>自由口袋</h2>
+                <small>BATTLE PAGE · <b>P.01</b></small>
+                <h2>出战页</h2>
               </div>
               <PageMeter
                 layout={pageLayout}
@@ -830,7 +879,6 @@ export default function BookStage({
                   const incoming = draggingBinderIncoming && drag.cardId === slot.cardId;
                   return (
                     <div key={slot.cardId} className="bks-cell" data-cell={i} role="listitem">
-                      <span className="bks-cell-no" aria-hidden="true">{i + 1}</span>
                       <button
                         type="button"
                         data-flip={slot.cardId}
@@ -847,7 +895,7 @@ export default function BookStage({
                             setSelectedId(slot.cardId);
                           }
                         }}
-                        title={`${slot.card?.name || slot.cardId} · ${slot.exclusiveAffix?.name || ""}\n拖动换位 · 拖回右页移出`}
+                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}。拖动换位，拖回右页移出`}
                       >
                         <PocketCard
                           slot={slot}
@@ -857,16 +905,26 @@ export default function BookStage({
                           incoming={incoming}
                         />
                       </button>
+                      <span className="bks-foot" aria-hidden="true">
+                        <b>№ {pad2(i + 1)}</b>
+                        <AffixGems affixes={[slot.exclusiveAffix, ...slot.activeAffixes].filter(Boolean)} max={3} />
+                      </span>
                     </div>
                   );
                 }
                 if (cell.type === "empty") {
                   return (
                     <div key={`empty-${i}`} className="bks-cell" data-cell={i} role="listitem">
-                      <span className="bks-cell-no" aria-hidden="true">{i + 1}</span>
                       <div className={"bks-pocket is-empty" + (hover?.zone === "pocket" && hover.index === i ? " is-hover" : "")}>
-                        <span>空口袋</span>
+                        <span className="bks-empty-plate">
+                          <GreedRingGlyph size={22} />
+                          <b>空口袋</b>
+                          <small>拖卡至此</small>
+                        </span>
                       </div>
+                      <span className="bks-foot" aria-hidden="true">
+                        <b>№ {pad2(i + 1)}</b>
+                      </span>
                     </div>
                   );
                 }
@@ -882,17 +940,24 @@ export default function BookStage({
                           say(`再收录 ${nextUnlock.remaining} 种卡牌，解锁第 ${nextUnlock.pages} 页。`);
                         }}
                       >
-                        <span className="bks-lock-ic"><Lock size={18} strokeWidth={2.2} /></span>
+                        <img className="bks-lock-ic" src="/art/book/page-clasp.webp" alt="" draggable="false" decoding="async" />
                         <b>第 {nextUnlock.pages} 页</b>
                         <small>收录 {nextUnlock.uniqueCards} 种</small>
                         <span className="bks-lock-bar"><i style={{ width: `${pct}%` }} /></span>
                       </button>
+                      <span className="bks-foot" aria-hidden="true">
+                        <b>№ {pad2(i + 1)}</b>
+                        <em>未解锁</em>
+                      </span>
                     </div>
                   );
                 }
                 return (
                   <div key={`sealed-${i}`} className="bks-cell is-sealed" data-cell={i} data-locked="" aria-hidden="true">
                     <div className="bks-pocket is-sealed" />
+                    <span className="bks-foot" aria-hidden="true">
+                      <b>№ {pad2(i + 1)}</b>
+                    </span>
                   </div>
                 );
               })}
@@ -905,9 +970,9 @@ export default function BookStage({
                 className="bks-rehearse"
                 onClick={runRehearsal}
                 disabled={cascade.running}
-                title="按当前顺序模拟一次开包结算"
+                aria-label="试演：按当前顺序模拟一次开包结算"
               >
-                <Play size={14} />
+                <RehearseGlyph size={18} />
                 <span>{cascade.running ? "结算中" : "试演"}</span>
               </button>
             </div>
@@ -916,17 +981,21 @@ export default function BookStage({
               {liveCascade && cascade.banner && (
                 <span key={cascade.banner.seq} className="bks-chip is-banner">{cascade.banner.text}</span>
               )}
+              {deckEval.resonances.map((res) => (
+                <ResonanceChip
+                  key={res.id}
+                  resonance={res}
+                  className={drag && !committedResIds.current.has(res.id) ? "is-new" : ""}
+                />
+              ))}
               {deckEval.synergies.map((syn) => (
-                <span key={syn.id} className={`bks-chip is-syn tone-${syn.tone}`} title={syn.desc}>
-                  <GreedRingGlyph size={11} />
-                  {syn.name}
-                </span>
+                <SynergyChip key={syn.id} synergy={syn} />
               ))}
               {passives.map((p) => (
                 <span key={p.id} className="bks-chip">{p.text}</span>
               ))}
               {deck.length === 0 && !drag && (
-                <span className="bks-chip is-hint">从右页拖一张卡到口袋里</span>
+                <span className="bks-chip is-hint">从右页卡匣拖一张卡到口袋里</span>
               )}
             </div>
 
@@ -949,18 +1018,25 @@ export default function BookStage({
             )}
           </section>
 
-          <div className="bks-gutter" aria-hidden="true" />
+          <div className="bks-gutter" aria-hidden="true">
+            <span className="bks-rings">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span className="bks-silk" />
+          </div>
 
-          {/* ======== RIGHT PAGE · 指定口袋 ======== */}
+          {/* ======== RIGHT PAGE · 卡匣 ======== */}
           <section
             ref={binderRef}
             className={"bks-page is-right" + (hover?.zone === "binder" && drag?.source === "pocket" ? " is-drop-remove" : "")}
-            aria-label="指定口袋 · 卡匣"
+            aria-label="卡匣"
           >
             <header className="bks-page-head">
               <div className="bks-title">
-                <small>DESIGNATED POCKETS</small>
-                <h2>指定口袋</h2>
+                <small>CARD CASE · <b>P.02</b></small>
+                <h2>卡匣</h2>
               </div>
               <label className="bks-search">
                 <Search size={13} />
@@ -986,6 +1062,7 @@ export default function BookStage({
                     setFilter(f.id);
                   }}
                 >
+                  <KeywordGlyph kind={f.glyph} size={13} />
                   {f.label}
                 </button>
               ))}
@@ -1020,14 +1097,19 @@ export default function BookStage({
                     }
                   }}
                   onDoubleClick={() => (item.inDeck ? removeCard(item.id) : addCard(item.id))}
-                  title={`${item.card.name} · ${item.exclusive?.name || ""}`}
+                  aria-label={`${item.card.name} · ${item.exclusive?.name || ""}${item.inDeck ? " · 出战中" : ""}`}
                 >
-                  <span className="bks-bcard-art">
-                    <img src={thumbURL(item.id, item.hasAlt ? "alt" : "normal")} alt="" draggable="false" loading="lazy" />
+                  <span className="bks-bcard-art" data-ed={item.equipped.map((a) => a.id).join(" ")}>
+                    <CardFace card={item.card} variant={item.hasAlt ? "alt" : "normal"} lite compact thumbnail />
+                    <EditionLayers affixes={item.equipped} />
+                    <span className="bks-vinyl" aria-hidden="true" />
                     {item.inDeck && <span className="bks-ribbon">出战</span>}
                     {item.copies > 1 && <span className="bks-copies">×{item.copies}</span>}
                   </span>
-                  <AffixGems affixes={[item.exclusive, ...item.equipped].filter(Boolean)} max={3} />
+                  <span className="bks-bfoot" aria-hidden="true">
+                    <b>№ {item.card.number}</b>
+                    <AffixGems affixes={[item.exclusive, ...item.equipped].filter(Boolean)} max={3} />
+                  </span>
                 </button>
               ))}
             </div>
@@ -1046,7 +1128,7 @@ export default function BookStage({
                     </button>
                   </div>
                   <div className="bks-insp-lines">
-                    <AffixLine affix={selected.exclusive} compact />
+                    <AffixLine affix={selected.exclusive} compact detail={{ cardName: selected.card.name }} />
                     {selected.entry.unlocked.map((a) => {
                       const info = describeUniversalAffix(a);
                       if (!info) return null;
@@ -1058,13 +1140,20 @@ export default function BookStage({
                           affix={live && isOn ? live : info}
                           compact
                           active={isOn}
-                          onClick={selected.entry.unlocked.length > 1 || !isOn ? () => toggleAffix(selected, a.id) : null}
+                          onToggle={selected.entry.unlocked.length > 1 || !isOn ? () => toggleAffix(selected, a.id) : null}
+                          toggleHint={`可装 ${cardMaxAffixSlots(selected.hasAlt)} 条`}
+                          detail={{
+                            cardName: selected.card.name,
+                            growthStacks: growth[selected.id] || 0,
+                            walletCoins: coins,
+                            activeResonanceIds: previewResIds,
+                          }}
                         />
                       );
                     })}
                     {selected.entry.unlocked.length > 1 && (
                       <small className="bks-insp-note">
-                        点词条切换 · 可装 {cardMaxAffixSlots(selected.hasAlt)} 条{selected.hasAlt ? "" : "（异画可装 2 条）"}
+                        点词条看详情 · 右侧切换装备 · 可装 {cardMaxAffixSlots(selected.hasAlt)} 条{selected.hasAlt ? "" : "（异画可装 2 条）"}
                       </small>
                     )}
                   </div>
@@ -1089,7 +1178,7 @@ export default function BookStage({
                   </div>
                 </>
               ) : (
-                <p className="bks-insp-empty">点一张卡看词条 · 拖到左页口袋出战</p>
+                <p className="bks-insp-empty">点一张卡看词条 · 拖到左页出战</p>
               )}
             </div>
           </section>
@@ -1108,7 +1197,7 @@ export default function BookStage({
 
       {drag && ghostCard && (
         <div ref={ghostRef} className={`bks-ghost ${getRarityTier(ghostCard).key}`} aria-hidden="true">
-          <img src={thumbURL(drag.cardId, ghostAlt ? "alt" : "normal")} alt="" draggable="false" />
+          <CardFace card={ghostCard} variant={ghostAlt ? "alt" : "normal"} lite compact thumbnail />
           {hover?.zone === "binder" && drag.source === "pocket" && <span className="bks-ghost-tag">取出</span>}
         </div>
       )}

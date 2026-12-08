@@ -11,7 +11,7 @@ const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
  * TWO EDITIONS, TWO MEMORY CARDS
  * Shown when this browser still holds a first-edition (v1) save and the
  * Book! edition (v2) has not been joined yet. Both editions stay playable and
- * keep separate saves: v1 lives on at /v1/, joining v2 converts v1 collection
+ * keep separate saves: v1 lives on at /, joining v2 converts v1 collection
  * progress into a one-time coin supply and copies no cards.
  * ============================================================================ */
 export default function VersionGateDialog({ legacy, onJoin, onLater }) {

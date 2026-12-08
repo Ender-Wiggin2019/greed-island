@@ -93,21 +93,6 @@
   pointer-events: none;
 }
 
-.pack-stage:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.22;
-  background-image: radial-gradient(
-    circle at 1px 1px,
-    var(--sig) 0.7px,
-    transparent 0.9px
-  );
-  background-size: 18px 18px;
-  mask-image: radial-gradient(circle at 50% 50%, #000 22%, transparent 78%);
-}
-
 .orbit {
   position: absolute;
   border: 1px solid var(--sig);
@@ -142,21 +127,6 @@
   to {
     transform: rotate(360deg);
   }
-}
-
-.stage-stars {
-  position: absolute;
-  color: var(--sig);
-  right: 21%;
-  top: 26%;
-  font: 18px Georgia;
-  opacity: 0.6;
-  text-shadow:
-    -155px 84px 0 var(--sig),
-    -128px 28px 0 var(--sig),
-    24px 62px 0 var(--sig);
-  z-index: -1;
-  pointer-events: none;
 }
 
 /* Dynamic cast shadow */
@@ -514,10 +484,6 @@
   width: min(360px, 84vw);
   background: transparent;
   overflow: visible;
-}
-
-.pack-stage.large:before {
-  display: none;
 }
 
 .pack-stage.large .packet-3d {
@@ -1708,6 +1674,51 @@
 }
 .fan-slot.is-revealed.is-supreme-alt .hs-backglow {
   opacity: 0.68;
+}
+
+/* Flat rarity starburst (public/art/opening/rarity-burst-*.webp). The PNG is
+ * square; it is stretched into a tall burst so the rays clear the top and
+ * bottom of the card without spilling far into the neighbouring slots. */
+.hs-burst {
+  --burst: url("/art/opening/rarity-burst-matte.webp");
+  --burst-rest: 0.5;
+  position: absolute;
+  width: 97%;
+  height: 87%;
+  background: var(--burst) center / 100% 100% no-repeat;
+  opacity: 0;
+  transform: scale(0.35) rotate(-14deg);
+  animation: giBurstPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
+}
+.fan-slot.is-revealed .hs-burst {
+  animation: giBurstPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) forwards, giBurstBreathe 3.4s 0.62s ease-in-out infinite;
+}
+.reveal-satin .hs-burst { --burst: url("/art/opening/rarity-burst-satin.webp"); --burst-rest: 0.72; }
+.reveal-holo .hs-burst { --burst: url("/art/opening/rarity-burst-holo.webp"); --burst-rest: 0.86; }
+.reveal-cosmos .hs-burst { --burst: url("/art/opening/rarity-burst-cosmos.webp"); --burst-rest: 0.95; }
+.reveal-mythic .hs-burst { --burst: url("/art/opening/rarity-burst-mythic.webp"); --burst-rest: 1; }
+/* GM: obsidian cyan — re-tint the sapphire burst */
+.reveal-gm .hs-burst { --burst: url("/art/opening/rarity-burst-satin.webp"); --burst-rest: 1; filter: hue-rotate(-18deg) saturate(1.5) brightness(1.08); }
+/* Full art: gold burst cycling through the rainbow */
+.reveal-alt .hs-burst { --burst: url("/art/opening/rarity-burst-mythic.webp"); --burst-rest: 1; }
+.fan-slot.is-revealed.reveal-alt .hs-burst {
+  animation: giBurstPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) forwards, giBurstBreathe 3.4s 0.62s ease-in-out infinite, giBurstHue 6s linear infinite;
+}
+
+@keyframes giBurstPop {
+  0% { opacity: 0; transform: scale(0.35) rotate(-14deg); }
+  60% { opacity: var(--burst-rest); transform: scale(1.08) rotate(2deg); }
+  100% { opacity: var(--burst-rest); transform: scale(1) rotate(0deg); }
+}
+@keyframes giBurstBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+@keyframes giBurstHue {
+  to { filter: hue-rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hs-burst { opacity: var(--burst-rest); transform: none; }
 }
 
 /* Implosion hold: energy violently contracts inward into the card before breakthrough! */
@@ -3767,6 +3778,7 @@ button.fan-card-note:hover {
   .fan-slot,
   .hs-flipper,
   .hs-backglow,
+  .hs-burst,
   .hs-godrays,
   .hs-shockwave,
   .hs-implosion-ring,

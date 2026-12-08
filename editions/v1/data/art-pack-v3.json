@@ -1,0 +1,117 @@
+{
+  "scope": "shop-v3",
+  "version": 3,
+  "generatedAt": "2026-12-03",
+  "generator": {
+    "tool": "built-in image_gen",
+    "mode": "generate",
+    "useCase": "product-mockup",
+    "jobId": "01a23d55-4c31-7843-bda1-f462a858e427",
+    "transparentBackground": true,
+    "canvas": { "width": 1024, "height": 1536, "ratio": "2:3" },
+    "sharedPrompt": "Original upright collectible card booster pouch, near-front orthographic face parallel to canvas, transparent outside the silhouette, thick layered paper-foil seams, visible fiber grain and embossed folds, top and bottom serrated tear seals, restrained hand-painted game illustration with believable material highlights, no text or logos.",
+    "avoid": [
+      "letters, numerals, typography, logos, watermark",
+      "named or recognizable franchise characters",
+      "smooth flat plastic, glossy toy packaging, photo realism",
+      "hands, table, environment, camera perspective"
+    ]
+  },
+  "designDirection": {
+    "seriesSilhouette": "Single centered upright pouch, straight sides, softly rounded gussets, layered folded seams, thick top and bottom tear-seal strips with fine serrated teeth, transparent outside the pouch.",
+    "finish": "Dark fiber-embossed paper foil, debossed turning folds, matte ink field, selective brass/copper/gold hot-stamp, shallow wax-seal relief, illustration-rendered with measured realistic material gloss.",
+    "integration": "Use the same front artwork for pack and tear/opening views; all copy remains in the DOM/CSS layer and is not baked into the images."
+  },
+  "assets": [
+    {
+      "id": "relic",
+      "kind": "booster",
+      "sourcePng": "../美术原稿/shop-v3/relic.png",
+      "publicPath": "/art/shop-v3/relic.webp",
+      "responsive": {
+        "128": "/art/shop-v3/relic-128.webp",
+        "384": "/art/shop-v3/relic-384.webp",
+        "640": "/art/shop-v3/relic-640.webp",
+        "1024": "/art/shop-v3/relic-1024.webp"
+      },
+      "dimensions": { "width": 1024, "height": 1536, "ratio": "2:3" },
+      "alpha": true,
+      "motif": "Deep indigo fiber foil with an original moss-green and ivory concentric BOOK totem: open-book fold over nested rings, surrounded by a brass geometric pocket-index ring and a compact brass wax seal.",
+      "palette": "deep indigo, moss/book green, ivory, muted brass",
+      "promptCore": "Make the archive/relic pack the most representative: large green-and-ivory concentric BOOK emblem, brass index ticks without numerals, dark indigo foil, warm museum raking light."
+    },
+    {
+      "id": "adventure",
+      "kind": "booster",
+      "sourcePng": "../美术原稿/shop-v3/adventure.png",
+      "publicPath": "/art/shop-v3/adventure.webp",
+      "responsive": {
+        "128": "/art/shop-v3/adventure-128.webp",
+        "384": "/art/shop-v3/adventure-384.webp",
+        "640": "/art/shop-v3/adventure-640.webp",
+        "1024": "/art/shop-v3/adventure-1024.webp"
+      },
+      "dimensions": { "width": 1024, "height": 1536, "ratio": "2:3" },
+      "alpha": true,
+      "motif": "Sea-pine-green fiber foil with a raised island silhouette, layered topographic contour lines, one route line, an antique-copper compass rose, navigation arcs, and a survey pin.",
+      "palette": "sea pine green, deep teal-black, antique copper, muted sand, ivory",
+      "promptCore": "Make adventure an expedition chart rather than a seaside postcard: embossed island and contour lines, route and compass, sea-pine green with antique copper, no dog, lighthouse, or beach scene."
+    },
+    {
+      "id": "rare",
+      "kind": "booster",
+      "sourcePng": "../美术原稿/shop-v3/rare.png",
+      "publicPath": "/art/shop-v3/rare.webp",
+      "responsive": {
+        "128": "/art/shop-v3/rare-128.webp",
+        "384": "/art/shop-v3/rare-384.webp",
+        "640": "/art/shop-v3/rare-640.webp",
+        "1024": "/art/shop-v3/rare-1024.webp"
+      },
+      "dimensions": { "width": 1024, "height": 1536, "ratio": "2:3" },
+      "alpha": true,
+      "motif": "Pomegranate-red luxury one-card sleeve with dark plum fiber field, an embossed circular gold medallion, faceted garnet jewel, clasp bands, and a small red wax seal.",
+      "palette": "pomegranate red, black-violet, smoked plum, antique gold, garnet crimson",
+      "promptCore": "Make rare feel like a one-card luxury unboxing: deep purple-black or pomegranate-red foil, one singular faceted gem, gold rare seal and clasp bands, jewel-box amber glint, no clutter."
+    },
+    {
+      "id": "spell",
+      "kind": "booster",
+      "sourcePng": "../美术原稿/shop-v3/spell.png",
+      "publicPath": "/art/shop-v3/spell.webp",
+      "responsive": {
+        "128": "/art/shop-v3/spell-128.webp",
+        "384": "/art/shop-v3/spell-384.webp",
+        "640": "/art/shop-v3/spell-640.webp",
+        "1024": "/art/shop-v3/spell-1024.webp"
+      },
+      "dimensions": { "width": 1024, "height": 1536, "ratio": "2:3" },
+      "alpha": true,
+      "motif": "Peacock-blue and deep-teal fiber foil with a straight-on closed spellbook, copper clasp and corner brackets, nested circular psychic seal, six-point star and flowing energy ribbons, plus copper wax relief.",
+      "palette": "peacock blue, dark teal, blue-black, oxidized copper, pale parchment",
+      "promptCore": "Make spell a sealed grimoire/psychic concentration mark: peacock blue foil, copper book clasp, clean abstract seal rings and energy ribbons, arcane library mood, no writing or rune-like typography."
+    }
+  ],
+  "export": {
+    "format": "WebP",
+    "encoder": "cwebp",
+    "method": 6,
+    "sharpYuv": true,
+    "qualityBySize": {
+      "128": { "relic": 40, "adventure": 40, "rare": 40, "spell": 28 },
+      "384": 50,
+      "640": 50,
+      "1024": 70,
+      "fallback": 70
+    },
+    "alphaQuality": 40,
+    "sizes": [128, 384, 640, 1024],
+    "defaultFiles": "Each id.webp fallback and id-1024.webp are the same 1024 × 1536 WebP derivative; each responsive file keeps the 2:3 ratio and alpha channel.",
+    "sourceBackups": {
+      "directory": "../美术原稿/shop-v3/",
+      "files": ["relic.png", "adventure.png", "rare.png", "spell.png"],
+      "role": "Native PNG originals and visual masters; public WebP files are lossy derivatives."
+    },
+    "visualCheck": "Compared the WebP variants with the native PNG masters: all four retain the upright sealed-pouch silhouette, transparent outer corners, centered front artwork, crisp serrated tear seals, distinct motifs, and 2:3 dimensions."
+  }
+}

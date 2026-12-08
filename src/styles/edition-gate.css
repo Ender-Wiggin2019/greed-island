@@ -1,0 +1,137 @@
+/* Book! edition: first-edition / Book! version gate. */
+
+/* ---------------- Version gate ---------------- */
+
+.edition-gate {
+  display: grid;
+  gap: 14px;
+}
+
+.eg-lead {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.7;
+}
+
+.eg-lead svg {
+  flex: none;
+  color: var(--gold);
+  margin-top: 3px;
+}
+
+.eg-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.eg-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(214, 182, 114, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.09);
+  background: linear-gradient(160deg, #18271e, #0b140f);
+}
+
+.eg-card.is-v2 {
+  border-color: rgba(110, 217, 166, 0.45);
+}
+
+.eg-card-body {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.eg-card-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-family: var(--serif);
+  letter-spacing: 0.06em;
+  color: var(--gold-bright);
+}
+
+.eg-card-body ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 13px;
+}
+
+.eg-card-body li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--faint);
+}
+
+.eg-card-body li b {
+  color: var(--ink);
+  font-family: Georgia, serif;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.eg-grant .eg-total {
+  border-top: 1px solid rgba(214, 182, 114, 0.3);
+  padding-top: 4px;
+  color: var(--gold);
+}
+
+.eg-grant .eg-total b {
+  color: var(--gold-bright);
+  font-size: 15px;
+}
+
+.eg-card-body p {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.eg-card-body .gold-btn,
+.eg-card-body .secondary {
+  justify-self: start;
+}
+
+.eg-error {
+  margin: 0;
+  color: #ff7362;
+}
+
+.eg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+
+@media (max-width: 640px) {
+  .eg-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .eg-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .eg-card .gi-memcard-art {
+    display: none;
+  }
+}

@@ -1,4 +1,6 @@
 import { cardArtURL } from "../game.js";
+import { assetUrl } from "../../shared/pwa/assets.js";
+import { PACK_ART_IDS, packArtId } from "../game-rules.js";
 import { ILLUSTRATED_CARD_BACK_URL, ILLUSTRATED_FULL_FRAME_URL, normalFrameURL } from "../card-frames.js";
 
 export const UI_CARD_BACK_URL = "/art/brand/island-mark-180.png";
@@ -11,11 +13,30 @@ const sharedAssetPromises = new Map();
 const MAX_WARM_OPENINGS = 2;
 const MAX_WARM_IMAGES_PER_OPENING = 16;
 
-const PACK_ART_IDS = ["relic", "adventure", "rare", "spell"];
+const PACK_ART_SIZES = new Set([128, 384, 640, 1024]);
 
-export function getPackImageUrl(artId) {
-  const safeId = PACK_ART_IDS.includes(artId) ? artId : "relic";
-  return `/art/shop-v3/${safeId}-640.webp`;
+// Flat starburst halos mounted behind a card as it flips (opening.css .hs-burst).
+export const RARITY_BURST_URLS = Object.freeze(
+  ["matte", "satin", "holo", "cosmos", "mythic"].map((tier) => assetUrl(`/art/opening/rarity-burst-${tier}.webp`)),
+);
+
+// Book! stage dressing (book-stage.css generated-art pass).
+export const BOOK_STAGE_ART_URLS = Object.freeze([
+  "/art/book/summon-sigil-768.webp",
+  "/art/book/book-stage-desk.webp",
+  "/art/book/page-clasp.webp",
+  "/art/book/battle-watermark.webp",
+]);
+
+export function getPackImageUrl(artId, size = 640) {
+  const safeId = packArtId(artId);
+  const safeSize = PACK_ART_SIZES.has(Number(size)) ? Number(size) : 640;
+  return assetUrl(`/art/shop-v3/${safeId}-${safeSize}.webp`);
+}
+
+/** Alpha mask of the foil-stamped areas (logo, title, crimps) — see tools/pack-print. */
+export function getPackFoilUrl(artId) {
+  return assetUrl(`/art/shop-v3/${packArtId(artId)}-foil.webp`);
 }
 
 export function getWarmPackUrl(artId) {
@@ -53,12 +74,17 @@ export function preloadPackArt(artId, priority = "high") {
 }
 
 /**
- * Upfront warm of all 4 booster pack wrappers, counter backdrop, coin sprite,
- * card back, and illustrated card templates so opening a pack never stalls!
+ * Upfront warm of every formal booster wrapper, the opening counter backdrop,
+ * coin sprite, card back, and illustrated card templates so opening a pack
+ * never stalls on a late image request. Shop-only banner art is intentionally
+ * left to its visible `<picture>` / `<img>` elements and is not preloaded here.
  */
 export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter = false } = {}) {
   if (typeof window === "undefined" || typeof Image === "undefined") return;
   const isMobile = window.matchMedia?.("(max-width: 600px)").matches;
+  const allPackIds = includeStarter
+    ? PACK_ART_IDS
+    : PACK_ART_IDS.filter((id) => id !== "starter");
   const highUrls = [
     getPackImageUrl("relic"),
     "/art/icons/coin.webp",
@@ -66,7 +92,7 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
     frame === "illustrated" ? ILLUSTRATED_CARD_BACK_URL : UI_CARD_BACK_URL,
   ];
   const lowUrls = [
-    ...PACK_ART_IDS.filter((id) => id !== "relic").map(getPackImageUrl),
+    ...allPackIds.filter((id) => id !== "relic").map((id) => getPackImageUrl(id)),
     ...(frame === "illustrated"
       ? [
           normalFrameURL("slot"),
@@ -81,6 +107,9 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
           cardArtURL("022", "alt", "display"),
         ]
       : []),
+    ...RARITY_BURST_URLS,
+    // Book! summon plays in its first ~0.4 s; a cold sigil would miss it.
+    ...BOOK_STAGE_ART_URLS,
   ];
   highUrls.forEach((url) => { void warmSharedUrl(url, "high"); });
   lowUrls.forEach((url) => { void warmSharedUrl(url, "low"); });
@@ -169,6 +198,12 @@ export function getOpeningAssetUrls(opening, { frame = "illustrated" } = {}) {
   const urls = new Set([
     illustrated ? ILLUSTRATED_CARD_BACK_URL : UI_CARD_BACK_URL,
   ]);
+
+  if (opening?.pack?.id) {
+    // PackArt mounts the same 640 px URL during the sealed / charging stage;
+    // decode it with the opening assets so the first reveal has no late swap.
+    urls.add(getPackImageUrl(packArtId(opening.pack.id)));
+  }
 
   for (const draw of Array.isArray(opening?.cards) ? opening.cards : []) {
     if (draw?.id == null || String(draw.id) === "") continue;
