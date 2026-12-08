@@ -21,6 +21,11 @@ const MANIFEST = {
 
 export default defineConfig(({ command }) => {
   const isBuild = command === "build";
+  // Production (Cloudflare Workers Builds sets WORKERS_CI) must ship the
+  // two-edition release, never this edition alone at "/".
+  if (isBuild && process.env.WORKERS_CI && process.env.GI_RELEASE !== "1") {
+    throw new Error("Production builds must run `npm run build:release` (or `npm run build:static`), which builds the first edition at / and this edition at /v2/.");
+  }
   // Set by tools/build-release.mjs: v2 lives in dist/client/v2 but shares /h/.
   const release = process.env.GI_RELEASE === "1";
   const hashedOutDir = process.env.GI_HASHED_OUT_DIR ? path.resolve(process.env.GI_HASHED_OUT_DIR) : null;

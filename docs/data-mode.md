@@ -41,7 +41,7 @@ local 校验检查内置卡表、IndexedDB 和跨标签页协调能力；缺少 
 npm run build:static
 ```
 
-该命令等价于 `VITE_GAME_MODE=local vite build`，输出到 `dist/client`。部署时使用 hash 路由（例如 `/#book`），因此无需服务器端 history fallback；网站挂在根路径时使用默认 Vite `base: "/"` 即可。静态模式直接读取打包卡表及浏览器存档。
+该命令即正式发布构建（同 `npm run build:release`，见下）；只想单独构建 Book! 版静态包用 `npm run build:static:v2`。Cloudflare Workers Builds（环境变量 `WORKERS_CI`）里直接跑根目录 `vite build` 会被拒绝，防止只把 Book! 版发布到 `/`。部署时使用 hash 路由（例如 `/#book`），因此无需服务器端 history fallback；网站挂在根路径时使用默认 Vite `base: "/"` 即可。静态模式直接读取打包卡表及浏览器存档。
 
 ### 正式发布（两个版本，同源）
 
