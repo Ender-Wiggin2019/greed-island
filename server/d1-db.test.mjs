@@ -221,7 +221,7 @@ test('D1 milestone pack claim is atomic under concurrent retries and excludes fr
   assert.equal(after.claimedMilestones.has('milestone-passbook'), true);
 });
 
-test('D1 recovery code redemption is atomic under concurrent retries and resets save safely', async () => {
+test('D1 recovery code redemption is atomic under concurrent retries and credits coins onto the save', async () => {
   const db = new D1Database(new FakeD1());
   await db.createUser({
     id: 'rc-u1', username: null, usernameNorm: null, passwordHash: null,
@@ -236,19 +236,39 @@ test('D1 recovery code redemption is atomic under concurrent retries and resets 
   ]);
 
   const [r1, r2] = await Promise.all([
-    db.redeemRecoveryCode({ codeHash: 'hash-500-single', userId: 'rc-u1', bookJson: '{"version":2}', now: 2_000 }),
-    db.redeemRecoveryCode({ codeHash: 'hash-500-single', userId: 'rc-u2', bookJson: '{"version":2}', now: 2_000 }),
+    db.redeemRecoveryCode({ codeHash: 'hash-500-single', userId: 'rc-u1', now: 2_000 }),
+    db.redeemRecoveryCode({ codeHash: 'hash-500-single', userId: 'rc-u2', now: 2_000 }),
   ]);
   assert.deepEqual([r1.status, r2.status].sort(), ['redeemed', 'used']);
 
   const u1 = await db.getUserById('rc-u1');
   const u2 = await db.getUserById('rc-u2');
   if (r1.status === 'redeemed') {
-    assert.equal(u1.coins, 500);
+    assert.equal(u1.coins, 525);
     assert.equal(u2.coins, 80); // loser untouched!
   } else {
-    assert.equal(u2.coins, 500);
+    assert.equal(u2.coins, 580);
     assert.equal(u1.coins, 25); // loser untouched!
   }
 });
 
+
+test('D1 legacy join grant is credited once per account and once per first-edition save', async () => {
+  const db = new D1Database(new FakeD1());
+  for (const id of ['lg-u1', 'lg-u2']) {
+    await db.createUser({
+      id, username: null, usernameNorm: null, passwordHash: null,
+      isGuest: true, coins: 10, economyVersion: 1, coinAccrualAt: 1_000, createdAt: 1_000, updatedAt: 1_000,
+    });
+  }
+  const first = await db.claimLegacyGrant({ fingerprint: 'fp-a', userId: 'lg-u1', coins: 120, uniqueCards: 9, altCards: 1, now: 2_000 });
+  assert.equal(first.status, 'joined');
+  assert.equal((await db.getUserById('lg-u1')).coins, 130);
+
+  const sameUser = await db.claimLegacyGrant({ fingerprint: 'fp-b', userId: 'lg-u1', coins: 120, uniqueCards: 9, altCards: 1, now: 2_001 });
+  assert.equal(sameUser.status, 'already_joined');
+  const samePrint = await db.claimLegacyGrant({ fingerprint: 'fp-a', userId: 'lg-u2', coins: 120, uniqueCards: 9, altCards: 1, now: 2_002 });
+  assert.equal(samePrint.status, 'fingerprint_used');
+  assert.equal((await db.getUserById('lg-u1')).coins, 130);
+  assert.equal((await db.getUserById('lg-u2')).coins, 10);
+});

@@ -21,7 +21,10 @@ import {
   constantTimeStringEqual,
   deriveSealKey,
   hmacSha256Hex,
+  openSealedText,
   randomBytes,
+  SealError,
+  sealText,
   utf8ToBytes,
   xorStreamMask,
 } from "./crypto-seal.js";
@@ -35,7 +38,13 @@ import {
 } from "./memory-code.js";
 
 export const SAVE_ARCHIVE_FORMAT = "greed-island-memory-card";
-export const SAVE_ARCHIVE_VERSION = 1;
+/** Version written by this build. v1 (readable header + masked vault) is still parsed. */
+export const SAVE_ARCHIVE_VERSION = 2;
+const LEGACY_ARCHIVE_VERSION = 1;
+const ARCHIVE_V2_DOMAIN = "GI-SAVE-ARCHIVE-V2";
+const ARCHIVE_V2_PREFIX = "GIMC2.";
+/** Game edition this bundle writes. v1 = the original shop, v2 = Book! engine. */
+export const CURRENT_SAVE_EDITION = 2;
 const VAULT_SALT_BYTES = 16;
 const BACKUP_META_KEY = "greed-island:backup-meta:v1";
 const COLLECTIBLE_SET = new Set(
@@ -117,7 +126,9 @@ function buildActiveProfileSummary(profile, profileCount = 1) {
   };
 }
 
-function sealArchivePayload({ payload, sourceMode, summary, exportedAt = new Date().toISOString(), saltBytes = null }) {
+/** Legacy v1 sealing (readable summary header + masked vault). Kept so tests and
+ *  tooling can still produce first-edition archives. */
+export function sealLegacyArchivePayload({ payload, sourceMode, summary, exportedAt = new Date().toISOString(), saltBytes = null }) {
   const salt = saltBytes instanceof Uint8Array && saltBytes.length === VAULT_SALT_BYTES
     ? saltBytes
     : randomBytes(VAULT_SALT_BYTES);
@@ -125,7 +136,7 @@ function sealArchivePayload({ payload, sourceMode, summary, exportedAt = new Dat
   const maskedBytes = xorStreamMask(plainBytes, salt, "GI-SAVE-ARCHIVE-V1");
   const envelope = {
     format: SAVE_ARCHIVE_FORMAT,
-    schemaVersion: SAVE_ARCHIVE_VERSION,
+    schemaVersion: LEGACY_ARCHIVE_VERSION,
     sourceMode: sourceMode === "server" ? "server" : "local",
     exportedAt,
     summary,
@@ -135,6 +146,35 @@ function sealArchivePayload({ payload, sourceMode, summary, exportedAt = new Dat
   return {
     ...envelope,
     signature: signEnvelope(envelope),
+  };
+}
+
+/** v2 memory card: everything (summary included) lives inside one encrypted,
+ *  authenticated blob, so the exported JSON shows nothing editable. */
+/** Summary of a local state's active profile (what a slot/file would show). */
+export function summarizeLocalState(state) {
+  const active = state?.profiles?.[state?.activeProfileId] ?? Object.values(state?.profiles ?? {})[0];
+  return active ? buildActiveProfileSummary(active, Object.keys(state.profiles).length) : null;
+}
+
+function sealArchivePayload({ payload, sourceMode, summary, edition, exportedAt = new Date().toISOString(), saltBytes = null }) {
+  const inner = {
+    sourceMode: sourceMode === "server" ? "server" : "local",
+    exportedAt,
+    // A first-edition save re-sealed by this build (e.g. for "join v2") must
+    // keep saying edition 1, so the edition comes from the state itself.
+    edition: Number(edition) === 2 ? 2 : stateEdition(payload?.state),
+    summary,
+    payload,
+  };
+  const card = ARCHIVE_V2_PREFIX + sealText(JSON.stringify(inner), ARCHIVE_V2_DOMAIN, {
+    nonce: saltBytes instanceof Uint8Array && saltBytes.length === VAULT_SALT_BYTES ? saltBytes : null,
+  });
+  return {
+    format: SAVE_ARCHIVE_FORMAT,
+    schemaVersion: SAVE_ARCHIVE_VERSION,
+    label: "GREED ISLAND · MEMORY CARD",
+    card,
   };
 }
 
@@ -212,6 +252,7 @@ export function createSaveArchiveFromServerSnapshot(
     },
     sourceMode: "server",
     summary,
+    edition: CURRENT_SAVE_EDITION,
     exportedAt,
     saltBytes,
   });
@@ -249,7 +290,7 @@ export function buildMemoryCodeFromLocalState(state, now = Date.now(), options =
       username: profile.username ?? null,
       collection: profile.collection ?? {},
     },
-    options,
+    { edition: CURRENT_SAVE_EDITION, ...(options ?? {}) },
   );
 }
 
@@ -268,7 +309,7 @@ export function buildMemoryCodeFromServerSnapshot({ session, collection = [] }, 
       username: session.user.username ?? null,
       collection,
     },
-    options,
+    { edition: CURRENT_SAVE_EDITION, ...(options ?? {}) },
   );
 }
 
@@ -316,7 +357,10 @@ export function parseSaveArchive(rawText) {
   if (!doc || typeof doc !== "object" || doc.format !== SAVE_ARCHIVE_FORMAT) {
     throw new SaveArchiveError("SAVE_ARCHIVE_FORMAT", "这不是有效的贪婪之岛记忆卡存档文件。");
   }
-  if (doc.schemaVersion !== SAVE_ARCHIVE_VERSION) {
+  if (doc.schemaVersion === SAVE_ARCHIVE_VERSION) {
+    return parseSealedArchiveV2(doc);
+  }
+  if (doc.schemaVersion !== LEGACY_ARCHIVE_VERSION) {
     throw new SaveArchiveError("SAVE_ARCHIVE_VERSION", `不支持的存档格式版本（v${doc.schemaVersion}）。`);
   }
   if (typeof doc.signature !== "string" || typeof doc.salt !== "string" || typeof doc.vault !== "string" || !doc.summary) {
@@ -369,7 +413,49 @@ export function parseSaveArchive(rawText) {
     exportedAt: doc.exportedAt,
     summary: actualSummary,
     state: payload.state,
+    edition: stateEdition(payload.state),
   };
+}
+
+function parseSealedArchiveV2(doc) {
+  if (typeof doc.card !== "string" || !doc.card.startsWith(ARCHIVE_V2_PREFIX)) {
+    throw new SaveArchiveError("SAVE_ARCHIVE_INCOMPLETE", "记忆卡文件缺少封印数据。");
+  }
+  let inner;
+  try {
+    inner = JSON.parse(openSealedText(doc.card.slice(ARCHIVE_V2_PREFIX.length), ARCHIVE_V2_DOMAIN));
+  } catch (err) {
+    if (err instanceof SealError && err.code === "SEAL_TAMPERED") {
+      throw new SaveArchiveError("SAVE_ARCHIVE_TAMPERED", "记忆卡封印校验未通过：文件已被改动或损坏，已拒绝载入。");
+    }
+    throw new SaveArchiveError("SAVE_ARCHIVE_CORRUPT", "记忆卡解封失败，文件可能已损坏或未完整复制。");
+  }
+  const state = inner?.payload?.state;
+  const active = validateSnapshotState(state);
+  const actualSummary = buildActiveProfileSummary(active, Object.keys(state.profiles).length);
+  return {
+    kind: "archive",
+    sourceMode: inner.sourceMode === "server" ? "server" : "local",
+    exportedAt: typeof inner.exportedAt === "string" ? inner.exportedAt : null,
+    summary: actualSummary,
+    state,
+    edition: Number(inner.edition) === 2 ? 2 : 1,
+  };
+}
+
+/** A save belongs to the Book! (v2) edition once any profile carries Book! state. */
+export function stateEdition(state) {
+  const profiles = state?.profiles && typeof state.profiles === "object" ? Object.values(state.profiles) : [];
+  return profiles.some((p) => p && typeof p === "object" && p.bookState && typeof p.bookState === "object" && p.bookState.bookVersion != null)
+    ? 2
+    : 1;
+}
+
+/** Edition of any parsed payload (archive or memory code). */
+export function saveEditionOf(parsed) {
+  if (!parsed) return 1;
+  if (parsed.kind === "memory-code") return Number(parsed.progress?.edition) === 2 ? 2 : 1;
+  return Number(parsed.edition) === 2 ? 2 : 1;
 }
 
 /** Build a clean local v2 state from a decoded GI1-... progress Memory Code */
@@ -432,7 +518,7 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
 export function parseSavePayload(rawText) {
   const trimmed = String(rawText ?? "").trim();
   if (!trimmed) {
-    throw new SaveArchiveError("EMPTY_INPUT", "请粘贴猎人记忆码或选择 .gi-save.json 存档文件。");
+    throw new SaveArchiveError("EMPTY_INPUT", "请粘贴猎人记忆码或选择 .gi-save.json 记忆卡文件。");
   }
   if (trimmed.startsWith("{")) {
     return parseSaveArchive(trimmed);
@@ -443,7 +529,7 @@ export function parseSavePayload(rawText) {
 export function formatArchiveFilename(date = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   const stamp = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}`;
-  return `greed-island-memory-${stamp}.gi-save.json`;
+  return `greed-island-memory-card-${stamp}.gi-save.json`;
 }
 
 export function downloadSaveArchive(archive, filename = formatArchiveFilename()) {

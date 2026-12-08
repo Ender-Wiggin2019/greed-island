@@ -191,10 +191,19 @@ export function getOpeningAssetUrls(opening, { frame = "illustrated" } = {}) {
  * The factory is injectable so slow/failing network behavior can be tested
  * without a browser DOM.
  */
+// iOS Safari can leave img.decode() pending forever under memory pressure
+// (large off-DOM images during a heavy reveal). Once the bytes have loaded the
+// image is renderable, so stop waiting for decode() after a short grace; and
+// never let one asset hang the opening: fail it as retryable instead.
+export const DECODE_GRACE_AFTER_LOAD_MS = 6000;
+export const IMAGE_LOAD_TIMEOUT_MS = 30000;
+
 export function decodeOpeningImage(url, {
   imageFactory = defaultImageFactory,
   signal,
   priority = "high",
+  decodeGraceMs = DECODE_GRACE_AFTER_LOAD_MS,
+  loadTimeoutMs = IMAGE_LOAD_TIMEOUT_MS,
 } = {}) {
   assertNotAborted(signal);
 
@@ -211,9 +220,18 @@ export function decodeOpeningImage(url, {
 
   return new Promise((resolve, reject) => {
     let settled = false;
+    let graceTimer = null;
+    const loadTimer = loadTimeoutMs > 0
+      ? setTimeout(() => finish(
+          reject,
+          new OpeningAssetPreloadError(`卡牌插画加载超时：${url}`, { failedUrls: [url] }),
+        ), loadTimeoutMs)
+      : null;
 
     const cleanup = () => {
       if (signal) signal.removeEventListener("abort", onAbort);
+      if (graceTimer) clearTimeout(graceTimer);
+      if (loadTimer) clearTimeout(loadTimer);
       image.onload = null;
       image.onerror = null;
     };
@@ -233,8 +251,15 @@ export function decodeOpeningImage(url, {
     const hasDecode = typeof image.decode === "function";
     image.onload = () => {
       // When decode() exists, onload only tells us bytes arrived. Resolving
-      // here would let the reveal mount before the browser finished decoding.
-      if (!hasDecode) finish(resolve, image);
+      // here would let the reveal mount before the browser finished decoding,
+      // so wait for decode() — but only for a bounded grace period.
+      if (!hasDecode) {
+        finish(resolve, image);
+        return;
+      }
+      if (decodeGraceMs > 0 && !graceTimer) {
+        graceTimer = setTimeout(() => finish(resolve, image), decodeGraceMs);
+      }
     };
     image.onerror = (cause) => finish(
       reject,

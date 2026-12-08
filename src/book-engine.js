@@ -1962,6 +1962,14 @@ export function buildMigratedBetaBookState({
   };
 }
 
+/** Book! state for an imported Book!-edition save that carries no Book! data
+ *  (memory codes, server snapshots): cards get their affixes and a starter
+ *  loadout, but NO beta grant. Without this, re-importing an exported code
+ *  re-ran the first-beta migration and paid its coins again on every import. */
+export function buildSettledImportBookState(args = {}) {
+  return { ...buildMigratedBetaBookState(args).bookState, betaMigration: null };
+}
+
 /* ---------- In-Play Guided Onboarding Quests ---------- */
 
 export const PLAY_GUIDE_STEPS = Object.freeze([

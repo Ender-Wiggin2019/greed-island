@@ -266,3 +266,95 @@ export function base64UrlToBytes(str) {
   }
   return out;
 }
+
+/* ---------------------------------------------------------------------------
+ * Memory-card sealing (format GIMC2)
+ *
+ * encrypt-then-MAC with domain-separated keys:
+ *   keystream block i = SHA-256(encKey || nonce || be32(i))   (32 bytes / block)
+ *   tag              = HMAC-SHA256(macKey, "GIMC2|" || domain || "|" || nonce || ciphertext)
+ *   blob             = nonce(16) || ciphertext || tag(32)
+ *
+ * One SHA-256 compression per 32 keystream bytes (≈4x faster than the HMAC-CTR
+ * mask used by v1 archives), still synchronous so it works on plain-HTTP LAN
+ * origins without WebCrypto.
+ *
+ * Honest limit: the keys are derived inside the shipped bundle, so this stops
+ * casual editing of exported/stored saves (any edit breaks the tag and the
+ * JSON is unreadable without the client code). It is NOT a substitute for the
+ * server being authoritative in server mode.
+ * ------------------------------------------------------------------------- */
+const SEAL_NONCE_BYTES = 16;
+const SEAL_TAG_BYTES = 32;
+
+function sealKeys(domain) {
+  return {
+    encKey: deriveSealKey(`enc:GIMC2:${domain}`),
+    macKey: deriveSealKey(`mac:GIMC2:${domain}`),
+  };
+}
+
+export function sha256CtrXor(bytes, encKey, nonce) {
+  const input = toBytes(bytes);
+  const out = new Uint8Array(input.length);
+  const block = new Uint8Array(encKey.length + nonce.length + 4);
+  block.set(encKey, 0);
+  block.set(nonce, encKey.length);
+  const ctrOffset = encKey.length + nonce.length;
+  const view = new DataView(block.buffer);
+  let counter = 0;
+  for (let offset = 0; offset < input.length; offset += 32) {
+    view.setUint32(ctrOffset, counter++, false);
+    const ks = sha256Bytes(block);
+    const end = Math.min(input.length, offset + 32);
+    for (let i = offset; i < end; i += 1) out[i] = input[i] ^ ks[i - offset];
+  }
+  return out;
+}
+
+function sealTag(macKey, domain, nonce, cipher) {
+  return hmacSha256Bytes(macKey, concatBytes(utf8ToBytes(`GIMC2|${domain}|`), nonce, cipher));
+}
+
+/** Encrypt + authenticate a UTF-8 string; returns Base64URL text. */
+export function sealText(plainText, domain, { nonce = null } = {}) {
+  const { encKey, macKey } = sealKeys(domain);
+  const iv = nonce instanceof Uint8Array && nonce.length === SEAL_NONCE_BYTES ? nonce : randomBytes(SEAL_NONCE_BYTES);
+  const cipher = sha256CtrXor(utf8ToBytes(String(plainText)), encKey, iv);
+  const tag = sealTag(macKey, domain, iv, cipher);
+  return bytesToBase64Url(concatBytes(iv, cipher, tag));
+}
+
+export class SealError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = "SealError";
+    this.code = code;
+  }
+}
+
+/** Verify + decrypt text produced by sealText. Throws SealError on any tamper. */
+export function openSealedText(sealed, domain) {
+  let bytes;
+  try {
+    bytes = base64UrlToBytes(String(sealed ?? "").trim());
+  } catch {
+    throw new SealError("SEAL_CORRUPT", "记忆卡数据损坏，无法读取。");
+  }
+  if (bytes.length < SEAL_NONCE_BYTES + SEAL_TAG_BYTES) {
+    throw new SealError("SEAL_TRUNCATED", "记忆卡数据不完整，可能未完整复制。");
+  }
+  const iv = bytes.slice(0, SEAL_NONCE_BYTES);
+  const cipher = bytes.slice(SEAL_NONCE_BYTES, bytes.length - SEAL_TAG_BYTES);
+  const tag = bytes.slice(bytes.length - SEAL_TAG_BYTES);
+  const { encKey, macKey } = sealKeys(domain);
+  if (!constantTimeBytesEqual(tag, sealTag(macKey, domain, iv, cipher))) {
+    throw new SealError("SEAL_TAMPERED", "记忆卡封印校验未通过：内容被改动或已损坏，已拒绝读取。");
+  }
+  return bytesToUtf8(sha256CtrXor(cipher, encKey, iv));
+}
+
+/** Integrity-only seal for hot-path autosave rows (≈2ms per 300KB). */
+export function integrityTag(domain, text) {
+  return hmacSha256Hex(deriveSealKey(`mac:GIMC2-ROW:${domain}`), String(text));
+}

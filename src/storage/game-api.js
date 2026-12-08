@@ -101,18 +101,85 @@ export async function importCloudSave(rawPayload) {
   });
 }
 
+/** Activation codes work in both modes: D1 (global single-use) on the server,
+ *  bundled slow-hash manifest (per-device single-use) in browser mode. */
 export async function previewRecoveryCode(code) {
-  return serverApi("recovery/preview", {
+  return gameApi("recovery/preview", {
     method: "POST",
     body: { code },
   });
 }
 
 export async function redeemRecoveryCode(code) {
-  return serverApi("recovery/redeem", {
+  return gameApi("recovery/redeem", {
     method: "POST",
-    body: { code, confirmOverwrite: true },
+    body: { code, confirmCredit: true },
   });
+}
+
+/** Read-only probe of the first edition's save on this origin (null if none). */
+export async function peekLegacyV1Save() {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.peekLegacyV1();
+}
+
+/** Join the Book! edition with a coin supply sized to v1 collection progress.
+ *  `payload` (optional) is a v1 memory code / file from another device. */
+export async function joinFromLegacyV1({ payload = undefined } = {}) {
+  if (getGameMode() === "local") {
+    return gameApi("legacy/join", { method: "POST", body: payload ? { payload } : {} });
+  }
+  let archivePayload = payload;
+  if (!archivePayload) {
+    const legacy = await peekLegacyV1Save();
+    if (!legacy?.archive) {
+      throw new GameApiError(ERROR_MESSAGES.LEGACY_NOT_FOUND, { status: 404, code: "LEGACY_NOT_FOUND" });
+    }
+    archivePayload = JSON.stringify(legacy.archive);
+  }
+  return serverApi("legacy/join", { method: "POST", body: { payload: archivePayload } });
+}
+
+export async function legacyJoinStatus() {
+  if (getGameMode() === "local") return null;
+  return serverApi("legacy/status");
+}
+
+/** What the browser could actually read/write for the local save. */
+export async function localStorageHealth() {
+  const [{ bundledLocalApi }, { probeStorageDurability }] = await Promise.all([
+    import("./local-game-api.js"),
+    import("./index.js"),
+  ]);
+  const probe = await probeStorageDurability();
+  return { ...bundledLocalApi.storageStatus(), probe };
+}
+
+export async function scanMemoryCardFragments() {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.scanFragments();
+}
+
+export async function restoreLegacyV1Fragment(profileId) {
+  const { bundledLocalApi } = await import("./local-game-api.js");
+  return bundledLocalApi.restoreLegacyFragment(profileId);
+}
+
+/** Seal the current progress (either mode) into a v2 archive object. */
+export async function captureCurrentArchive({ session = null, collection = [], history = [] } = {}) {
+  if (getGameMode() === "local") {
+    const exported = await exportLocalMemoryCard();
+    return exported.archive;
+  }
+  const { createSaveArchiveFromServerSnapshot } = await import("./save-archive.js");
+  return createSaveArchiveFromServerSnapshot({ session, collection, history });
+}
+
+/** Load a sealed archive (slot or file) into the current mode's live save. */
+export async function loadArchiveIntoCurrentSave(archive) {
+  const raw = typeof archive === "string" ? archive : JSON.stringify(archive);
+  if (getGameMode() === "local") return importLocalMemoryCard(raw);
+  return importCloudSave(raw);
 }
 
 export const api = gameApi;

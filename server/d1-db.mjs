@@ -444,7 +444,8 @@ export class D1Database {
     return resultChanges(res) === 1;
   }
 
-  async redeemRecoveryCode({ codeHash, userId, bookJson, now }) {
+  /** Single-use code; coins are ADDED to the current save (no wipe). */
+  async redeemRecoveryCode({ codeHash, userId, now }) {
     const codeRow = await this.db.prepare('SELECT * FROM recovery_codes WHERE code_hash = ?').bind(codeHash).first();
     if (!codeRow) return { status: 'not_found' };
     if (codeRow.redeemed_at !== null) return { status: 'used', codeRow };
@@ -454,26 +455,43 @@ export class D1Database {
       SET redeemed_by = ?, redeemed_at = ?
       WHERE code_hash = ? AND redeemed_at IS NULL
     `).bind(userId, now, codeHash);
-    const delCollection = this.db.prepare(`
-      DELETE FROM card_collection
-      WHERE user_id = ? AND EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND redeemed_by = ? AND redeemed_at = ?)
-    `).bind(userId, codeHash, userId, now);
-    const delOpenings = this.db.prepare(`
-      DELETE FROM pack_openings
-      WHERE user_id = ? AND EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND redeemed_by = ? AND redeemed_at = ?)
-    `).bind(userId, codeHash, userId, now);
-    const resetUser = this.db.prepare(`
+    const creditStmt = this.db.prepare(`
       UPDATE users
-      SET coins = ?, economy_version = ?, luck = 0, dice_accrual_at = NULL, coin_accrual_at = ?, book_json = ?, updated_at = ?
+      SET coins = coins + ?, updated_at = ?
       WHERE id = ? AND EXISTS (SELECT 1 FROM recovery_codes WHERE code_hash = ? AND redeemed_by = ? AND redeemed_at = ?)
-    `).bind(Number(codeRow.coins), ECONOMY_VERSION + 1, now, bookJson, now, userId, codeHash, userId, now);
+    `).bind(Number(codeRow.coins), now, userId, codeHash, userId, now);
     const selectUser = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);
 
-    const results = await this.db.batch([claimStmt, delCollection, delOpenings, resetUser, selectUser]);
+    const results = await this.db.batch([claimStmt, creditStmt, selectUser]);
     if (resultChanges(results[0]) !== 1) {
       return { status: 'used', codeRow };
     }
-    return { status: 'redeemed', codeRow, user: userRow(results[4]?.results?.[0] ?? null) };
+    return { status: 'redeemed', codeRow, user: userRow(results[2]?.results?.[0] ?? null) };
+  }
+
+  async getLegacyClaimByUser(userId) {
+    return (await this.db.prepare('SELECT * FROM legacy_claims WHERE user_id = ?').bind(userId).first()) ?? null;
+  }
+
+  async claimLegacyGrant({ fingerprint, userId, coins, uniqueCards, altCards, now }) {
+    // INSERT OR IGNORE trips on either the fingerprint PK or the user UNIQUE;
+    // the credit only runs when this exact row was inserted.
+    const insertStmt = this.db.prepare(`
+      INSERT OR IGNORE INTO legacy_claims (fingerprint, user_id, coins, unique_cards, alt_cards, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).bind(fingerprint, userId, coins, uniqueCards, altCards, now);
+    const creditStmt = this.db.prepare(`
+      UPDATE users SET coins = coins + ?, updated_at = ?
+      WHERE id = ? AND EXISTS (SELECT 1 FROM legacy_claims WHERE fingerprint = ? AND user_id = ? AND created_at = ?)
+    `).bind(coins, now, userId, fingerprint, userId, now);
+    const selectUser = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);
+    const results = await this.db.batch([insertStmt, creditStmt, selectUser]);
+    if (resultChanges(results[0]) === 1) {
+      return { status: 'joined', user: userRow(results[2]?.results?.[0] ?? null) };
+    }
+    const byUser = await this.getLegacyClaimByUser(userId);
+    if (byUser) return { status: 'already_joined', claim: byUser };
+    return { status: 'fingerprint_used' };
   }
 
   async importVerifiedSave({

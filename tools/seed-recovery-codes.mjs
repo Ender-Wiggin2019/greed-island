@@ -6,6 +6,9 @@
  *   1. SQL file containing ONLY salted SHA-256 hashes + masked last-4 hints
  *      (safe to execute via `wrangler d1 execute <db> --remote --file=<sql>`).
  *   2. Plaintext master sheet saved strictly to a local admin path OUTSIDE git.
+ *
+ * Then run `node tools/build-activation-manifest.mjs --sheet=<sheet>` so the
+ * same codes also work in browser (local) mode, and rebuild/deploy.
  */
 
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -51,7 +54,8 @@ async function main() {
     '# 贪婪之岛 · 管理员专用一次性补偿恢复码清单（严禁提交至 Git 或公开分享整份文件）',
     `# 生成时间：${new Date(now).toISOString()}`,
     `# 玩家恢复页面：${recoverUrl}`,
-    '# 规则：每枚恢复码全局一次性有效；玩家核销后将覆盖当前存档、发放精准档位金币，保留免费 022 首包（不重复发 +100 见面礼）。',
+    '# 规则：服务器模式每枚激活码全局一次性；本机模式每台设备一次性（同一枚码换设备可再用一次）。',
+    '# 核销后金币直接计入玩家当前存档，不会清空或覆盖已有进度。',
     '',
   ];
 

@@ -36,6 +36,13 @@
       "when": 1796696000000,
       "tag": "0004_recovery_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796728000000,
+      "tag": "0005_legacy_claims",
+      "breakpoints": true
     }
   ]
 }

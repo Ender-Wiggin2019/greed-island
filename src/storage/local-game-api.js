@@ -1,12 +1,29 @@
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import { GameApiError, ERROR_MESSAGES } from "./errors.js";
-import { createSnapshotStore, withScopeLock } from "./index.js";
+import { createSnapshotStore, scanSaveFragments, withScopeLock } from "./index.js";
 import {
   buildLocalStateFromMemoryCode,
   buildMemoryCodeFromLocalState,
   createSaveArchiveFromLocalState,
   parseSavePayload,
+  saveEditionOf,
+  stateEdition,
+  summarizeLocalState,
 } from "./save-archive.js";
+import {
+  LEGACY_V1_SCOPE,
+  V2_LOCAL_SCOPE,
+  describeLegacyPayload,
+  describeLegacyProfile,
+  pickLegacyProfile,
+  summarizeCollectionRecord,
+} from "./legacy-bridge.js";
+import {
+  lookupLocalActivationCode,
+  normalizeActivationCode,
+  readDeviceActivationLedger,
+  recordDeviceActivation,
+} from "./activation-codes.js";
 import {
   BOOK_GAMEPLAY_VERSION,
   PACK_UNLOCK_RULES,
@@ -14,6 +31,7 @@ import {
   PLAY_GUIDE_STEPS,
   applySettlementToBookState,
   buildMigratedBetaBookState,
+  buildSettledImportBookState,
   cardMaxAffixSlots,
   computeUnlockedPackIds,
   createEmptyBookState,
@@ -57,7 +75,9 @@ import {
   packView as packViewForApi,
 } from "../game-rules.js";
 
-const LOCAL_SCOPE = "local";
+// The Book! edition keeps its own sealed scope. The first edition's save stays
+// untouched under "local" and keeps playing from /v1/.
+const LOCAL_SCOPE = V2_LOCAL_SCOPE;
 const INITIAL_COINS = 0;
 const DEFAULT_ADMINS = new Set(["ender"]);
 const DEFAULT_PACKS = packConfigs();
@@ -318,6 +338,8 @@ function migrateState(value) {
       activeProfileId: value.activeProfileId,
       profiles,
       revision: Number.isSafeInteger(value.revision) ? value.revision : 0,
+      ...(value.legacyClaims && typeof value.legacyClaims === "object" ? { legacyClaims: value.legacyClaims } : {}),
+      ...(value.redeemedCodes && typeof value.redeemedCodes === "object" ? { redeemedCodes: value.redeemedCodes } : {}),
     };
   }
   return null;
@@ -518,6 +540,7 @@ function sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogByI
     },
     paidPacksCount: milestoneMeta.paidPacksCount,
     pendingMilestones: milestoneMeta.pendingMilestones,
+    legacyJoin: profile.legacyJoin && typeof profile.legacyJoin === "object" ? { ...profile.legacyJoin } : null,
     coinRate: coinRatePayload(pocketConfig),
     lastCoinAt: isoTime(profile.coinAccrualAt),
     serverTime: isoTime(timestamp),
@@ -725,7 +748,9 @@ function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) 
 
 export function createLocalGameApi({
   cards = bundledCards,
-  store = createSnapshotStore(LOCAL_SCOPE),
+  store = createSnapshotStore(LOCAL_SCOPE, { sealed: true }),
+  legacyStore = createSnapshotStore(LEGACY_V1_SCOPE, { readOnly: true }),
+  activationLookup = lookupLocalActivationCode,
   now = Date.now,
   random = Math.random,
   altArtProbability = DEFAULT_ALT_ART_PROBABILITY,
@@ -806,11 +831,50 @@ export function createLocalGameApi({
     profile.idempotency = kept;
   }
 
+  function readStatus() {
+    return typeof store.lastReadStatus === "function"
+      ? store.lastReadStatus()
+      : { idb: "ok", mirror: "ok", tampered: [], winner: null };
+  }
+
   async function loadState() {
     const raw = await store.get();
+    if (!raw) {
+      // One-time adoption for players who already ran the Book! edition before
+      // the scopes were split: their save sits under "local" but already
+      // carries Book! state. First-edition saves (no Book! state) stay put.
+      const status = readStatus();
+      if (status.idb !== "error" && status.tampered.length === 0) {
+        const legacyRaw = await legacyStore.get().catch(() => null);
+        const legacy = migrateState(legacyRaw);
+        if (legacy && stateEdition(legacy) === 2) {
+          return { state: legacy, wasMigrated: true, adopted: true };
+        }
+      }
+    }
     const migrated = migrateState(raw);
     const wasMigrated = Boolean(raw && migrated && raw.version !== 2);
     return { state: migrated, wasMigrated };
+  }
+
+  /** Never lay a blank save over storage that could not be read. */
+  function assertSafeToCreate(options = {}) {
+    if (options.acceptFreshCard) return;
+    const status = readStatus();
+    if (status.tampered.length > 0) {
+      throw new GameApiError("记忆卡封印受损：本机存档被改动过，已拒绝读取。", {
+        status: 409,
+        code: "SAVE_TAMPERED",
+        details: status,
+      });
+    }
+    if (status.idb === "error" && status.mirror !== "ok") {
+      throw new GameApiError("记忆卡读取失败：浏览器存储暂时无法访问，为避免覆盖旧进度已暂停新建存档。", {
+        status: 503,
+        code: "STORAGE_UNREADABLE",
+        details: status,
+      });
+    }
   }
 
   async function saveState(state, { force = false } = {}) {
@@ -827,10 +891,11 @@ export function createLocalGameApi({
     });
   }
 
-  async function currentSession({ create = false } = {}) {
+  async function currentSession({ create = false, acceptFreshCard = false } = {}) {
     return transaction(async (state, { wasMigrated }) => {
       const timestamp = nowMs(now);
       if (!state && create) {
+        assertSafeToCreate({ acceptFreshCard });
         const fresh = emptyStoreState(timestamp);
         const profile = activeProfile(fresh);
         return { state: fresh, value: sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById) };
@@ -949,7 +1014,92 @@ export function createLocalGameApi({
       return currentSession();
     }
     if (method === "POST" && route === "auth/guest") {
-      return currentSession({ create: true });
+      const body = bodyObject(options.body);
+      return currentSession({ create: true, acceptFreshCard: body.acceptFreshCard === true });
+    }
+
+    if (method === "POST" && route === "legacy/join") {
+      const body = bodyObject(options.body);
+      let source;
+      if (typeof body.payload === "string" && body.payload.trim()) {
+        const parsed = parseSavePayload(body.payload);
+        if (saveEditionOf(parsed) !== 1) {
+          throw new GameApiError("这是 Book! 版记忆卡，请直接在记忆卡中读取，无需申请加入补给。", { status: 400, code: "NOT_LEGACY_SAVE" });
+        }
+        source = describeLegacyPayload(parsed);
+      } else {
+        source = describeLegacyProfile(pickLegacyProfile(await legacyStore.get().catch(() => null)));
+      }
+      if (!source) {
+        throw new GameApiError("没有找到第一版的收集进度。", { status: 404, code: "LEGACY_NOT_FOUND" });
+      }
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        if (current.legacyJoin) {
+          throw new GameApiError("这份记忆卡已经领取过加入补给。", { status: 409, code: "LEGACY_ALREADY_JOINED" });
+        }
+        state.legacyClaims = state.legacyClaims && typeof state.legacyClaims === "object" ? state.legacyClaims : {};
+        if (state.legacyClaims[source.fingerprint]) {
+          throw new GameApiError("这份第一版存档已经为本机的另一份记忆卡兑换过补给。", { status: 409, code: "LEGACY_ALREADY_CLAIMED" });
+        }
+        const grantCoins = source.grant.total;
+        current.coins = Number(current.coins || 0) + grantCoins;
+        current.legacyJoin = {
+          fingerprint: source.fingerprint,
+          grantCoins,
+          uniqueCards: source.uniqueCards,
+          altCards: source.altCards,
+          totalCopies: source.totalCopies,
+          joinedAt: timestamp,
+        };
+        current.updatedAt = timestamp;
+        state.legacyClaims[source.fingerprint] = { profileId: current.id, at: timestamp, coins: grantCoins };
+        return {
+          state,
+          value: {
+            joined: true,
+            grantCoins,
+            legacy: source,
+            session: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById),
+          },
+        };
+      });
+    }
+
+    if (method === "POST" && (route === "recovery/preview" || route === "recovery/redeem")) {
+      const body = bodyObject(options.body);
+      const norm = normalizeActivationCode(body.code);
+      const hit = norm ? activationLookup(norm) : null;
+      if (!hit) {
+        throw new GameApiError("激活码无效，请核对管理员提供的完整激活码。", { status: 404, code: "RECOVERY_CODE_INVALID" });
+      }
+      const deviceLedger = readDeviceActivationLedger();
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        const ledger = state.redeemedCodes && typeof state.redeemedCodes === "object" ? state.redeemedCodes : {};
+        if (ledger[hit.hash] || deviceLedger[hit.hash]) {
+          throw new GameApiError("这枚激活码已在本机使用过。", { status: 409, code: "RECOVERY_CODE_USED" });
+        }
+        if (route === "recovery/preview") {
+          return { value: { valid: true, coins: hit.coins, tierLabel: hit.tierLabel, codeHint: hit.codeHint, scope: "device" } };
+        }
+        current.coins = Number(current.coins || 0) + hit.coins;
+        current.updatedAt = timestamp;
+        state.redeemedCodes = { ...ledger, [hit.hash]: { profileId: current.id, coins: hit.coins, at: timestamp } };
+        recordDeviceActivation(hit.hash, { coins: hit.coins, at: timestamp });
+        return {
+          state,
+          value: {
+            redeemed: true,
+            coins: hit.coins,
+            tierLabel: hit.tierLabel,
+            codeHint: hit.codeHint,
+            session: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById),
+          },
+        };
+      });
     }
 
     if (method === "POST" && route === "auth/register") {
@@ -1680,7 +1830,7 @@ export function createLocalGameApi({
         value: {
           memoryCode,
           archive,
-          summary: archive.summary,
+          summary: summarizeLocalState(state),
           hasRollback: Boolean(rollback),
         },
       };
@@ -1688,6 +1838,12 @@ export function createLocalGameApi({
 
   call.importMemoryCard = async (rawPayload) => {
     const parsed = parseSavePayload(rawPayload);
+    if (saveEditionOf(parsed) !== 2) {
+      throw new GameApiError(
+        "这是第一版（v1）的记忆卡。两个版本的存档相互独立：请到第一版继续游玩，或用它申请「加入 v2」补给。",
+        { status: 400, code: "LEGACY_EDITION_SAVE", details: { legacy: describeLegacyPayload(parsed) } },
+      );
+    }
     return transaction(async (existingState) => {
       const timestamp = nowMs(now);
       if (existingState && typeof store.saveRollback === "function") {
@@ -1700,6 +1856,20 @@ export function createLocalGameApi({
       if (!nextState) {
         throw new GameApiError("记忆卡存档内容无效，无法载入。", { status: 400, code: "INVALID_SAVE" });
       }
+      for (const profile of Object.values(nextState.profiles ?? {})) {
+        if (!profile || typeof profile !== "object") continue;
+        if (!profile.bookState || profile.bookState.bookVersion == null) {
+          profile.bookState = buildSettledImportBookState({
+            profileId: profile.id,
+            collection: profile.collection,
+            paidPacksCount: profileMilestoneMeta(profile).paidPacksCount,
+            catalogById,
+            now: timestamp,
+          });
+        }
+      }
+      nextState.legacyClaims = { ...(nextState.legacyClaims ?? {}), ...(existingState?.legacyClaims ?? {}) };
+      nextState.redeemedCodes = { ...(nextState.redeemedCodes ?? {}), ...(existingState?.redeemedCodes ?? {}) };
       nextState.revision = Math.max(prevRev, Number(nextState.revision) || 0) + 1;
       return {
         state: nextState,
@@ -1781,6 +1951,128 @@ export function createLocalGameApi({
     if (typeof store.getRollback !== "function") return false;
     return Boolean(await store.getRollback());
   };
+
+  /** Read-only look at the first edition's save on this origin. */
+  call.peekLegacyV1 = async () => {
+    const raw = await legacyStore.get().catch(() => null);
+    const legacy = describeLegacyProfile(pickLegacyProfile(raw));
+    if (!legacy) return null;
+    let archive = null;
+    try {
+      const state = migrateState(raw);
+      const profile = state?.profiles?.[legacy.profileId];
+      if (profile) {
+        archive = createSaveArchiveFromLocalState(
+          { version: 2, activeProfileId: profile.id, profiles: { [profile.id]: profile }, revision: state.revision ?? 0 },
+          { exportedAt: isoTime(nowMs(now)) },
+        );
+      }
+    } catch {
+      archive = null;
+    }
+    const { state: current } = await loadState();
+    return {
+      ...legacy,
+      claimedOnDevice: Boolean(current?.legacyClaims?.[legacy.fingerprint]),
+      archive,
+    };
+  };
+
+  /**
+   * Rescue sweep: every distinct profile found in any copy of any scope on
+   * this origin, richest first. v2 fragments come with a sealed archive that
+   * can be loaded or parked in a memory-card slot; v1 fragments can be put
+   * back as the first edition's active save.
+   */
+  call.scanFragments = async () => {
+    const raw = await scanSaveFragments();
+    const { state: current } = await loadState();
+    const activeId = current?.activeProfileId ?? null;
+    const best = new Map();
+    for (const fragment of raw) {
+      const state = migrateState(fragment.snapshot);
+      if (!state) continue;
+      for (const profile of Object.values(state.profiles ?? {})) {
+        if (!profile || typeof profile !== "object" || !profile.id) continue;
+        const counts = summarizeCollectionRecord(profile.collection);
+        const openingsCount = Array.isArray(profile.openings) ? profile.openings.length : 0;
+        const coins = Math.max(0, Math.floor(Number(profile.coins) || 0));
+        if (counts.uniqueCards === 0 && openingsCount === 0 && coins === 0) continue;
+        const edition = profile.bookState && profile.bookState.bookVersion != null ? 2 : 1;
+        const key = `${edition}:${profile.id}`;
+        const score = counts.totalCopies * 1000 + openingsCount;
+        const prev = best.get(key);
+        if (prev && prev.score >= score) continue;
+        best.set(key, {
+          key,
+          edition,
+          scope: fragment.scope,
+          source: fragment.source,
+          profileId: profile.id,
+          username: profile.username ?? null,
+          coins,
+          openingsCount,
+          updatedAt: Number(profile.updatedAt) || 0,
+          isCurrent: edition === 2 && profile.id === activeId,
+          score,
+          ...counts,
+          profile,
+          revision: Number(state.revision) || 0,
+        });
+      }
+    }
+    const list = [...best.values()].sort((a, b) => b.score - a.score);
+    return list.map(({ profile, score, revision, ...rest }) => {
+      let archive = null;
+      if (rest.edition === 2 && !rest.isCurrent) {
+        try {
+          archive = createSaveArchiveFromLocalState(
+            { version: 2, activeProfileId: profile.id, profiles: { [profile.id]: profile }, revision },
+            { exportedAt: isoTime(nowMs(now)) },
+          );
+        } catch {
+          archive = null;
+        }
+      }
+      return { ...rest, archive };
+    });
+  };
+
+  /** Put a first-edition profile found by the sweep back as v1's active save.
+   *  Keeps every existing v1 profile and parks the previous v1 state in v1's
+   *  rollback copy, so nothing is lost even if the wrong one is picked. */
+  call.restoreLegacyFragment = async (profileId) => {
+    const fragments = await scanSaveFragments();
+    let found = null;
+    for (const fragment of fragments) {
+      const state = migrateState(fragment.snapshot);
+      const profile = state?.profiles?.[profileId];
+      if (!profile || (profile.bookState && profile.bookState.bookVersion != null)) continue;
+      const score = summarizeCollectionRecord(profile.collection).totalCopies * 1000 + (profile.openings?.length ?? 0);
+      if (!found || score > found.score) found = { profile, score, revision: Number(state.revision) || 0 };
+    }
+    if (!found) throw new GameApiError("没有找到这份第一版存档碎片。", { status: 404, code: "FRAGMENT_NOT_FOUND" });
+    const v1Store = createSnapshotStore(LEGACY_V1_SCOPE);
+    return withScopeLock(LEGACY_V1_SCOPE, async () => {
+      const existing = migrateState(await v1Store.get());
+      if (existing) await v1Store.saveRollback(existing);
+      const next = existing
+        ? {
+            ...existing,
+            profiles: { ...existing.profiles, [profileId]: found.profile },
+            activeProfileId: profileId,
+            revision: Math.max(Number(existing.revision) || 0, found.revision) + 1,
+          }
+        : { version: 2, activeProfileId: profileId, profiles: { [profileId]: found.profile }, revision: found.revision + 1 };
+      await v1Store.put(next, { force: true });
+      return { restored: true, profileId, legacy: describeLegacyProfile(found.profile) };
+    });
+  };
+
+  call.storageStatus = () => ({
+    read: readStatus(),
+    write: typeof store.lastWriteStatus === "function" ? store.lastWriteStatus() : null,
+  });
 
   return call;
 }

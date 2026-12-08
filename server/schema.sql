@@ -71,3 +71,12 @@ CREATE INDEX IF NOT EXISTS recovery_codes_status_idx
   ON recovery_codes(redeemed_at, created_at DESC);
 
 
+-- One "join v2" supply grant per v2 account and per first-edition save.
+CREATE TABLE IF NOT EXISTS legacy_claims (
+  fingerprint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL CHECK (coins >= 0 AND coins <= 100000),
+  unique_cards INTEGER NOT NULL DEFAULT 0,
+  alt_cards INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);

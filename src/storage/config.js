@@ -1,4 +1,7 @@
-const CONFIG_KEY = "greed-island:game-config:v1";
+// The first edition (served from /v1/ on the same origin) owns
+// "greed-island:game-config:v1". The Book! edition keeps a separate key so a
+// mode chosen in one edition never redirects the other one's saves.
+const CONFIG_KEY = "greed-island:game-config:v2";
 const VALID_MODES = new Set(["server", "local"]);
 const memoryConfig = {};
 const listeners = new Set();

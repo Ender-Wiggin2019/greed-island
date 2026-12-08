@@ -5,9 +5,13 @@ import bundledCards from "../../data/cards.json" with { type: "json" };
 import { hmacSha256Hex, sha256Hex } from "./crypto-seal.js";
 import { decodeMemoryCode, encodeMemoryCode } from "./memory-code.js";
 import {
+  createSaveArchiveFromLocalState,
   createSaveArchiveFromServerSnapshot,
   parseSaveArchive,
   parseSavePayload,
+  saveEditionOf,
+  sealLegacyArchivePayload,
+  summarizeLocalState,
 } from "./save-archive.js";
 import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore, createSnapshotStore } from "./index.js";
@@ -176,15 +180,43 @@ test("Sealed .gi-save.json archive verifies server exports and blocks text-edito
   assert.equal(parsed.summary.uniqueCards, 2);
   assert.equal(parsed.summary.altCards, 1);
 
-  // Tamper 1: Edit coins in readable summary header
+  // v2 memory card: nothing readable or editable outside the sealed blob
+  assert.equal(archive.schemaVersion, 2);
+  assert.equal(archive.summary, undefined);
+  assert.ok(!JSON.stringify(archive).includes("Killua"));
+  assert.equal(parsed.edition, 2);
+
+  // Tamper: flip 1 char inside the sealed card
+  const edited = structuredClone(archive);
+  const i = 40;
+  edited.card = edited.card.slice(0, i) + (edited.card[i] === "A" ? "B" : "A") + edited.card.slice(i + 1);
+  assert.throws(() => parseSaveArchive(JSON.stringify(edited)), (err) => err.code === "SAVE_ARCHIVE_TAMPERED");
+});
+
+test("First-edition (v1) .gi-save.json archives still verify, report edition 1, and reject header edits", () => {
+  const state = {
+    version: 2,
+    activeProfileId: "v1p",
+    profiles: { v1p: { id: "v1p", kind: "guest", coins: 80, luck: 0, collection: { "022|normal": 1, "003|alt": 1 }, openings: [] } },
+    revision: 3,
+  };
+  const archive = sealLegacyArchivePayload({
+    payload: { snapshotType: "local-v2", state },
+    sourceMode: "local",
+    summary: summarizeLocalState(state),
+  });
+  const parsed = parseSaveArchive(JSON.stringify(archive));
+  assert.equal(parsed.edition, 1);
+  assert.equal(saveEditionOf(parsed), 1);
+  assert.equal(parsed.summary.uniqueCards, 2);
+
   const editedSummary = structuredClone(archive);
   editedSummary.summary.coins = 999999;
   assert.throws(() => parseSaveArchive(JSON.stringify(editedSummary)), (err) => err.code === "SAVE_ARCHIVE_TAMPERED");
 
-  // Tamper 2: Flip 1 char inside sealed vault
-  const editedVault = structuredClone(archive);
-  editedVault.vault = (editedVault.vault[0] === "A" ? "B" : "A") + editedVault.vault.slice(1);
-  assert.throws(() => parseSaveArchive(JSON.stringify(editedVault)), (err) => err.code === "SAVE_ARCHIVE_TAMPERED");
+  // Re-sealing a v1 state with the v2 format keeps edition 1 (no laundering via export)
+  const resealed = createSaveArchiveFromLocalState(state);
+  assert.equal(parseSaveArchive(resealed).edition, 1);
 });
 
 test("Local game API exports, imports with pre-restore rollback, and supports 1-click undo", async () => {
@@ -209,6 +241,7 @@ test("Local game API exports, imports with pre-restore rollback, and supports 1-
   assert.equal(exported.summary.coins, snapCoins);
   assert.equal(exported.summary.luck, beforeExport.luck);
   assert.ok(exported.memoryCode.startsWith("GI1-"));
+  assert.equal(decodeMemoryCode(exported.memoryCode).progress.edition, 2);
 
   // Spend coins to diverge current state
   await api("packs/relic/open", { method: "POST" });

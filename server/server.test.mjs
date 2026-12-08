@@ -674,7 +674,7 @@ test('existing online accounts with 10/20 cumulative paid packs receive sequenti
   assert.equal(copies025, 1);
 });
 
-test('admin-only single-use recovery codes reset save with exact tier coins and keep free 022 starter without duplicate welcome', async (t) => {
+test('admin-only single-use activation codes credit exact tier coins onto the current save without wiping it', async (t) => {
   const client = await makeClient({ cards: starterCardsFixture() });
   t.after(() => client.close());
 
@@ -744,7 +744,7 @@ test('admin-only single-use recovery codes reset save with exact tier coins and 
   assert.equal(prev.body.valid, true);
   assert.equal(prev.body.coins, 300);
 
-  // Redeem requires explicit overwrite confirmation
+  // Redeem requires explicit confirmation
   const noConfirm = await client.request('/api/recovery/redeem', {
     method: 'POST',
     body: JSON.stringify({ code: codeA.code }),
@@ -752,25 +752,22 @@ test('admin-only single-use recovery codes reset save with exact tier coins and 
   assert.equal(noConfirm.response.status, 400);
   assert.equal(noConfirm.body.error.code, 'RECOVERY_CONFIRM_REQUIRED');
 
-  // Confirmed redemption wipes old cards & sets EXACT 300 coins
+  const before = (await client.request('/api/auth/me')).body;
+  const cardsBefore = (await client.request('/api/collection')).body.count;
+  assert.ok(cardsBefore > 0);
+
+  // Confirmed redemption ADDS 300 coins and keeps cards / starter state
   const redeemed = await client.request('/api/recovery/redeem', {
     method: 'POST',
-    body: JSON.stringify({ code: codeA.code, confirmOverwrite: true }),
+    body: JSON.stringify({ code: codeA.code, confirmCredit: true }),
   });
   assert.equal(redeemed.response.status, 200);
   assert.equal(redeemed.body.redeemed, true);
-  assert.equal(redeemed.body.session.coins, 300);
-  assert.equal(redeemed.body.session.starterClaimed, false);
-  assert.equal((await client.request('/api/collection')).body.count, 0);
+  assert.equal(redeemed.body.session.coins, before.coins + 300);
+  assert.equal(redeemed.body.session.starterClaimed, true);
+  assert.equal((await client.request('/api/collection')).body.count, cardsBefore);
 
-  // Opening the free 022 starter pack grants 022 WITHOUT adding a duplicate +100 welcome gift!
-  const starterAfter = await openStarter(client);
-  assert.equal(starterAfter.response.status, 200);
-  assert.equal(starterAfter.body.welcomeReward, 0);
-  assert.equal(starterAfter.body.coins, 300);
-  assert.equal(starterAfter.body.starterClaimed, true);
-
-  // Reusing codeA is rejected globally
+  // Reusing codeA is rejected globally (old clients' confirmOverwrite flag still accepted)
   const reuse = await client.request('/api/recovery/redeem', {
     method: 'POST',
     body: JSON.stringify({ code: codeA.code, confirmOverwrite: true }),
@@ -794,6 +791,16 @@ test('verified local memory card can be imported directly into cloud account and
   assert.equal(bad.response.status, 400);
   assert.equal(bad.body.error.code, 'INVALID_SAVE');
 
+  // First-edition (v1) saves are never copied into the Book! edition
+  const { encodeMemoryCode } = await import('../src/storage/memory-code.js');
+  const v1Code = encodeMemoryCode({ coins: 90, starterClaimed: true, collection: { '022|normal': 1, '002|alt': 1 } });
+  const refused = await client.request('/api/save/import-cloud', {
+    method: 'POST',
+    body: JSON.stringify({ payload: v1Code }),
+  });
+  assert.equal(refused.response.status, 400);
+  assert.equal(refused.body.error.code, 'LEGACY_EDITION_SAVE');
+
   // Import valid sealed memory code with coins + cards
   const validCode = buildMemoryCodeFromServerSnapshot({
     session: { authenticated: true, coins: 245, luck: 35, starterClaimed: true, user: { id: 'legacy-1', username: 'legacy-hunter' } },
@@ -811,6 +818,55 @@ test('verified local memory card can be imported directly into cloud account and
   assert.equal(ok.body.session.coins, 245);
   assert.equal(ok.body.session.luck, 35);
   assert.equal(ok.body.session.starterClaimed, true);
-  // Also automatically detects First-Beta v1 memory code -> awards upgrade letter!
-  assert.ok(ok.body.session.book?.betaMigration?.grantCoins >= 60);
+  // A Book!-edition code gets a settled Book! state: no beta grant, so
+  // exporting and re-importing can never mint coins.
+  assert.equal(ok.body.session.book?.betaMigration ?? null, null);
+  const again = await client.request('/api/save/import-cloud', {
+    method: 'POST',
+    body: JSON.stringify({ payload: validCode }),
+  });
+  assert.equal(again.body.session.coins, 245);
+});
+
+test('joining v2 converts first-edition progress into a one-time coin grant (per account and per v1 save)', async (t) => {
+  const { encodeMemoryCode } = await import('../src/storage/memory-code.js');
+  const { computeLegacyJoinGrant } = await import('../src/storage/legacy-bridge.js');
+  const client = await makeClient({ cards: starterCardsFixture() });
+  t.after(() => client.close());
+  await client.request('/api/auth/guest', { method: 'POST' });
+  const startCoins = (await client.request('/api/auth/me')).body.coins;
+
+  const status0 = await client.request('/api/legacy/status');
+  assert.equal(status0.body.joined, false);
+
+  const v1Code = encodeMemoryCode({ coins: 40, starterClaimed: true, collection: { '022|normal': 2, '002|alt': 1, '003|normal': 1 } });
+  const expected = computeLegacyJoinGrant({ uniqueCards: 3, altCards: 1 }).total;
+  assert.equal(expected, 60 + 3 * 4 + 15);
+
+  // A Book!-edition save cannot be used as a v1 source
+  const { buildMemoryCodeFromServerSnapshot } = await import('../src/storage/save-archive.js');
+  const v2Code = buildMemoryCodeFromServerSnapshot({ session: { user: { id: 'x' }, coins: 1 }, collection: [{ cardId: '022', variant: 'normal', copies: 1 }] });
+  const notLegacy = await client.request('/api/legacy/join', { method: 'POST', body: JSON.stringify({ payload: v2Code }) });
+  assert.equal(notLegacy.response.status, 400);
+  assert.equal(notLegacy.body.error.code, 'NOT_LEGACY_SAVE');
+
+  const joined = await client.request('/api/legacy/join', { method: 'POST', body: JSON.stringify({ payload: v1Code }) });
+  assert.equal(joined.response.status, 200);
+  assert.equal(joined.body.grantCoins, expected);
+  assert.equal(joined.body.session.coins, startCoins + expected);
+  assert.equal(joined.body.legacy.fingerprint, undefined);
+  // Cards are NOT copied: the two editions stay independent
+  assert.equal((await client.request('/api/collection')).body.count, 0);
+
+  const twice = await client.request('/api/legacy/join', { method: 'POST', body: JSON.stringify({ payload: v1Code }) });
+  assert.equal(twice.response.status, 409);
+  assert.equal(twice.body.error.code, 'LEGACY_ALREADY_JOINED');
+  assert.equal((await client.request('/api/legacy/status')).body.grantCoins, expected);
+
+  // The same v1 save cannot fund a second account
+  await client.request('/api/auth/logout', { method: 'POST' });
+  await client.request('/api/auth/guest', { method: 'POST' });
+  const reused = await client.request('/api/legacy/join', { method: 'POST', body: JSON.stringify({ payload: v1Code }) });
+  assert.equal(reused.response.status, 409);
+  assert.equal(reused.body.error.code, 'LEGACY_ALREADY_CLAIMED');
 });

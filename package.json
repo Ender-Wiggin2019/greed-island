@@ -10,6 +10,8 @@
     "dev": "node tools/dev.mjs",
     "build": "vite build && node tools/build-worker.mjs",
     "build:static": "VITE_GAME_MODE=local vite build",
+    "build:v1": "node tools/build-legacy-v1.mjs",
+    "build:static:release": "npm run build:static && npm run build:v1",
     "deploy:test": "npm run build && npx wrangler deploy --config wrangler.test.jsonc",
     "start": "node server/index.mjs",
     "test": "node --test server/*.test.mjs src/storage/*.test.mjs src/utils/*.test.mjs",

@@ -278,7 +278,7 @@ export function encodeMemoryCode(
     username = null,
     collection = {},
   } = {},
-  { salt = null } = {},
+  { salt = null, edition = 1 } = {},
 ) {
   const safeCoins = Math.max(0, Math.min(MAX_COINS, Math.floor(Number(coins) || 0)));
   const safeLuck = clampLuck(luck);
@@ -309,7 +309,9 @@ export function encodeMemoryCode(
     ((claimed ? 1 : 0) << 2) |
     ((welcomeGranted ? 1 : 0) << 1) |
     (hasUsername ? 1 : 0);
-  const header1 = (safeLuck & 0x7f) << 1; // low bit = catalogRev (0)
+  // Low bit = edition flag: 0 = first edition (v1 shop), 1 = Book! edition (v2).
+  // v1 decoders reject a set bit, which keeps the two editions' saves apart.
+  const header1 = ((safeLuck & 0x7f) << 1) | (Number(edition) === 2 ? 1 : 0);
   body.push(header0, header1);
 
   writeVarint(body, safeCoins);
@@ -381,8 +383,8 @@ export function decodeMemoryCode(rawInput) {
   const hasUsername = Boolean(header0 & 0x01);
 
   const luck = (header1 >>> 1) & 0x7f;
-  const catalogRev = header1 & 0x01;
-  if (luck > MAX_LUCK || catalogRev !== 0) {
+  const edition = (header1 & 0x01) === 1 ? 2 : 1;
+  if (luck > MAX_LUCK) {
     throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码状态位异常，已拒绝载入。");
   }
 
@@ -471,6 +473,7 @@ export function decodeMemoryCode(rawInput) {
   const collection = countsMapToCollectionRecord(countsMap);
   const progress = {
     version,
+    edition,
     mode: mode === 1 ? "dense" : "sparse",
     coins,
     luck,

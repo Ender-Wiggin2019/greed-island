@@ -11,7 +11,9 @@ import {
 import {
   buildLocalStateFromMemoryCode,
   parseSavePayload,
+  saveEditionOf,
 } from '../src/storage/save-archive.js';
+import { describeLegacyPayload } from '../src/storage/legacy-bridge.js';
 import {
   BOOK_GAMEPLAY_VERSION,
   PACK_UNLOCK_RULES,
@@ -19,6 +21,7 @@ import {
   PLAY_GUIDE_STEPS,
   applySettlementToBookState,
   buildMigratedBetaBookState,
+  buildSettledImportBookState,
   cardMaxAffixSlots,
   computeUnlockedPackIds,
   createEmptyBookState,
@@ -1707,6 +1710,11 @@ export function createRuntime(options) {
       } catch (err) {
         throw new HttpError(400, 'INVALID_SAVE', err?.message || 'Save seal verification failed');
       }
+      if (saveEditionOf(parsed) !== 2) {
+        // First-edition saves stay in the first edition; they can only fund a
+        // "join v2" supply grant (/api/legacy/join), never be copied in.
+        throw new HttpError(400, 'LEGACY_EDITION_SAVE', 'First-edition saves cannot be imported into the Book! edition');
+      }
       const timestamp = now();
       const normalizedState = parsed.kind === 'archive'
         ? parsed.state
@@ -1780,12 +1788,19 @@ export function createRuntime(options) {
         });
       }
 
-      // Preserve existing v2 Book! state if present; leave NULL for v1 saves so loadUserBookContext
-      // automatically runs the First-Beta upgrade & compensation flow!
+      // Only Book!-edition saves reach this point. Keep their Book! state; when
+      // the payload carries none (memory codes / server snapshots), settle one
+      // here so loadUserBookContext never pays the first-beta grant again.
       const incomingBookJson =
         profile.bookState && profile.bookState.bookVersion === BOOK_GAMEPLAY_VERSION
           ? JSON.stringify(normalizeBookState(profile.bookState))
-          : null;
+          : JSON.stringify(buildSettledImportBookState({
+              profileId: auth.user.id,
+              collection: Object.fromEntries(collectionEntries.map((e) => [`${e.cardId}|${e.variant}`, e.copies])),
+              paidPacksCount: mergedOpenings.filter((o) => isPaidOpeningPackId(o.packId)).length,
+              catalogById: new Map(cards.map((c) => [c.id, c])),
+              now: timestamp,
+            }));
       const economyVersion = profile.starterWelcomeGranted === false ? ECONOMY_VERSION : ECONOMY_VERSION + 1;
 
       await db.importVerifiedSave({
@@ -1810,6 +1825,49 @@ export function createRuntime(options) {
       });
     }
 
+    if (method === 'GET' && path === '/api/legacy/status') {
+      const auth = await requireAuth(request);
+      const claim = await db.getLegacyClaimByUser(auth.user.id);
+      return jsonResponse({
+        joined: Boolean(claim),
+        grantCoins: claim ? Number(claim.coins) : 0,
+        joinedAt: claim ? isoTime(Number(claim.created_at)) : null,
+      });
+    }
+
+    if (method === 'POST' && path === '/api/legacy/join') {
+      const auth = await requireAuth(request);
+      const body = await readJson(request, config.maxBodyBytes);
+      let parsed;
+      try {
+        parsed = parseSavePayload(body.payload);
+      } catch (err) {
+        throw new HttpError(400, 'INVALID_SAVE', err?.message || 'Save seal verification failed');
+      }
+      if (saveEditionOf(parsed) !== 1) {
+        throw new HttpError(400, 'NOT_LEGACY_SAVE', 'Only first-edition saves can fund the join grant');
+      }
+      const legacy = describeLegacyPayload(parsed);
+      if (!legacy) throw new HttpError(404, 'LEGACY_NOT_FOUND', 'No first-edition collection progress');
+      const result = await db.claimLegacyGrant({
+        fingerprint: legacy.fingerprint,
+        userId: auth.user.id,
+        coins: legacy.grant.total,
+        uniqueCards: legacy.uniqueCards,
+        altCards: legacy.altCards,
+        now: now(),
+      });
+      if (result.status === 'already_joined') {
+        throw new HttpError(409, 'LEGACY_ALREADY_JOINED', 'This account already received the join grant');
+      }
+      if (result.status === 'fingerprint_used') {
+        throw new HttpError(409, 'LEGACY_ALREADY_CLAIMED', 'This first-edition save already funded another account');
+      }
+      const session = await settledPayload(auth.user.id);
+      const { fingerprint, ...publicLegacy } = legacy;
+      return jsonResponse({ joined: true, grantCoins: legacy.grant.total, legacy: publicLegacy, session });
+    }
+
     if (method === 'POST' && path === '/api/recovery/preview') {
       const body = await readJson(request, config.maxBodyBytes);
       const norm = normalizeRecoveryCode(body.code);
@@ -1829,15 +1887,15 @@ export function createRuntime(options) {
         coins: Number(row.coins),
         tierLabel: row.tier_label || tierLabelForCoins(row.coins),
         codeHint: row.code_hint,
-        starterPolicy: 'keep_free_022_no_welcome',
+        scope: 'global',
       });
     }
 
     if (method === 'POST' && path === '/api/recovery/redeem') {
       const auth = await requireAuth(request);
       const body = await readJson(request, config.maxBodyBytes);
-      if (body.confirmOverwrite !== true) {
-        throw new HttpError(400, 'RECOVERY_CONFIRM_REQUIRED', 'Overwrite confirmation is required');
+      if (body.confirmCredit !== true && body.confirmOverwrite !== true) {
+        throw new HttpError(400, 'RECOVERY_CONFIRM_REQUIRED', 'Credit confirmation is required');
       }
       const norm = normalizeRecoveryCode(body.code);
       if (!norm) {
@@ -1845,11 +1903,9 @@ export function createRuntime(options) {
       }
       const codeHash = await hashRecoveryCode(norm);
       const timestamp = now();
-      const freshBookJson = JSON.stringify(createEmptyBookState());
       const result = await db.redeemRecoveryCode({
         codeHash,
         userId: auth.user.id,
-        bookJson: freshBookJson,
         now: timestamp,
       });
       if (result.status === 'not_found') {

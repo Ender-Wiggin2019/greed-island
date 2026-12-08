@@ -32,6 +32,8 @@ import LuckDock from "./components/LuckDock";
 import BookDeckDock from "./components/BookDeckDock";
 import BookStage from "./components/BookStage";
 import BetaMigrationDialog from "./components/BetaMigrationDialog";
+import VersionGateDialog from "./components/VersionGateDialog";
+import { MemoryCardGlyph, ShieldLockGlyph } from "./components/IslandGlyphs";
 import PlayGuideBanner from "./components/PlayGuideBanner";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { Catalog, CardDetail } from "./components/Collection";
@@ -51,7 +53,16 @@ import {
   STARTER_CARD_ID,
 } from "./game-rules";
 import { getStorageScope, subscribeConfig } from "./storage/config";
-import { importCloudSave, peekLocalProgress } from "./storage/game-api";
+import {
+  captureCurrentArchive,
+  importCloudSave,
+  joinFromLegacyV1,
+  legacyJoinStatus,
+  localStorageHealth,
+  peekLegacyV1Save,
+  peekLocalProgress,
+} from "./storage/game-api";
+import { autoSlotDue, writeAutoSlot } from "./storage/memory-slots";
 import { noteRarePullForBackup, readBackupMeta } from "./storage/save-archive";
 import AdminDashboard from "./components/AdminDashboard";
 import RecoveryPage from "./components/RecoveryPage";
@@ -85,6 +96,7 @@ import {
 } from "./utils/sound";
 import "./style.css";
 import "./styles/island-identity.css";
+import "./styles/memory-card.css";
 
 const basePages = {
   shop: { title: "魔法商店", art: "shop" },
@@ -171,6 +183,12 @@ function Game() {
   const [localSaveCandidate, setLocalSaveCandidate] = useState(null);
   const [localSaveChecked, setLocalSaveChecked] = useState(() => getGameMode() === "local");
   const [syncingLocalSave, setSyncingLocalSave] = useState(false);
+  // Boot-time storage trouble (unreadable / tampered memory card). Never
+  // silently start a blank save on top of a save we merely failed to read.
+  const [storageBlock, setStorageBlock] = useState(null);
+  const [volatileStorage, setVolatileStorage] = useState(false);
+  // First-edition (v1) save on this origin: idle -> checking -> pending|none|joined
+  const [legacyGate, setLegacyGate] = useState({ status: "idle", legacy: null, userId: null });
   const [now, setNow] = useState(Date.now);
 
   const offset = useRef(0);
@@ -235,6 +253,7 @@ function Game() {
       })
       .catch((e) => {
         if (!dead) {
+          setStorageBlock(e?.code === "STORAGE_UNREADABLE" || e?.code === "SAVE_TAMPERED" ? { code: e.code, message: e.message } : null);
           setError(e.message);
           setInit("error");
         }
@@ -243,6 +262,33 @@ function Game() {
       dead = true;
     };
   }, [attempt, refresh]);
+
+  useEffect(() => {
+    if (init === "ready") setStorageBlock(null);
+  }, [init]);
+
+  const startFreshMemoryCard = useCallback(async () => {
+    playClick();
+    try {
+      await api("auth/guest", { method: "POST", body: { acceptFreshCard: true } });
+      setStorageBlock(null);
+      setError("");
+      setAttempt((n) => n + 1);
+    } catch (e) {
+      setError(e?.message || "新建记忆卡失败。");
+    }
+  }, []);
+
+  // Warn loudly when this browser cannot keep any data at all (blocked
+  // storage / some in-app browsers): a refresh would wipe the run.
+  useEffect(() => {
+    if (init !== "ready" || getGameMode() !== "local") return;
+    let cancelled = false;
+    localStorageHealth()
+      .then((h) => { if (!cancelled) setVolatileStorage(Boolean(h?.probe?.volatile)); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [init]);
 
   useEffect(() => {
     if (!session) return;
@@ -861,6 +907,87 @@ function Game() {
     }
   }, [localSaveCandidate, refresh, session?.user?.id, syncingLocalSave]);
 
+  // Two editions, two memory cards: offer v1 players the choice once per
+  // session until they join (or dismiss with "稍后决定").
+  // The checked user lives in a ref: keying the effect on legacyGate state
+  // would re-run it on its own "checking" update and cancel the in-flight peek.
+  const legacyGateUserRef = useRef(null);
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (init !== "ready" || !userId || legacyGateUserRef.current === userId) return;
+    legacyGateUserRef.current = userId;
+    let cancelled = false;
+    setLegacyGate({ status: "checking", legacy: null, userId });
+    (async () => {
+      const legacy = await peekLegacyV1Save().catch(() => null);
+      if (!legacy) return { status: "none", legacy: null };
+      const joined = getGameMode() === "local"
+        ? Boolean(session?.legacyJoin)
+        : Boolean((await legacyJoinStatus().catch(() => null))?.joined);
+      const later = safeSessionStorage((st) => st.getItem("gi:edition-gate:later")) === "1";
+      return { status: joined || legacy.claimedOnDevice || later ? "none" : "pending", legacy };
+    })().then((next) => {
+      if (!cancelled) setLegacyGate({ ...next, userId });
+    }, () => {
+      if (!cancelled) setLegacyGate({ status: "none", legacy: null, userId });
+    });
+    return () => {
+      cancelled = true;
+      // Let a later run (same user) check again instead of staying "checking".
+      if (legacyGateUserRef.current === userId) legacyGateUserRef.current = null;
+    };
+  }, [init, session?.legacyJoin, session?.user?.id]);
+
+  const joinSecondEdition = useCallback(async () => {
+    await joinFromLegacyV1();
+    await refresh();
+    setLegacyGate((g) => ({ ...g, status: "joined" }));
+  }, [refresh]);
+
+  const dismissEditionGate = useCallback(() => {
+    safeSessionStorage((st) => st.setItem("gi:edition-gate:later", "1"));
+    setLegacyGate((g) => ({ ...g, status: "none" }));
+  }, []);
+
+  // Memory card block 0: refresh after openings (throttled, idle time, never
+  // during the reveal) and when the tab is hidden. writeAutoSlot refuses to
+  // replace a richer block with a regressed save.
+  const autoSlotInputs = useRef({ session: null, collection: [], history: [] });
+  autoSlotInputs.current = { session, collection, history };
+  const autoSlotBusy = useRef(false);
+  const refreshAutoSlot = useCallback(async () => {
+    const inputs = autoSlotInputs.current;
+    if (autoSlotBusy.current || !inputs.session?.user?.id) return;
+    autoSlotBusy.current = true;
+    try {
+      if (!(await autoSlotDue())) return;
+      const archive = await captureCurrentArchive(inputs);
+      await writeAutoSlot(archive);
+    } catch {
+      /* best effort */
+    } finally {
+      autoSlotBusy.current = false;
+    }
+  }, []);
+  useEffect(() => {
+    if (init !== "ready" || opening || history.length === 0) return;
+    const run = () => { void refreshAutoSlot(); };
+    const handle = typeof window.requestIdleCallback === "function"
+      ? window.requestIdleCallback(run, { timeout: 4000 })
+      : window.setTimeout(run, 1500);
+    return () => {
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(handle);
+      else window.clearTimeout(handle);
+    };
+  }, [history.length, init, opening, refreshAutoSlot]);
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") void refreshAutoSlot();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, [refreshAutoSlot]);
+
   const handleRecovered = useCallback(async () => {
     if (session?.user?.id) {
       starterTriggeredRef.current[session.user.id] = false;
@@ -872,11 +999,12 @@ function Game() {
   useEffect(() => {
     if (init !== "ready" || !session?.user?.id || opening || page !== "shop") return;
     if (!localSaveChecked || localSaveCandidate) return;
+    if (legacyGate.userId !== session.user.id || legacyGate.status === "checking" || legacyGate.status === "pending") return;
     if (session.starterClaimed) return;
     if (starterTriggeredRef.current[session.user.id]) return;
     starterTriggeredRef.current[session.user.id] = true;
     openStarter();
-  }, [init, localSaveCandidate, localSaveChecked, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
+  }, [init, legacyGate.status, legacyGate.userId, localSaveCandidate, localSaveChecked, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
 
   // Retroactive & cumulative 10/20-pack milestone reward packs:
   // Any logged-in / active player with >= 10 paid packs (without 013) or >= 20 paid packs (with 013, without 025)
@@ -1102,6 +1230,15 @@ function Game() {
                 </div>
               </section>
 
+              {init === "ready" && volatileStorage && (
+                <p className="volatile-banner" role="alert">
+                  <ShieldLockGlyph size={16} />
+                  <span>
+                    <strong>记忆卡未插入：</strong>这个浏览器不允许网站保存数据（无痕浏览或禁止了网站数据）。刷新或关闭页面后进度会消失，请在「游戏设置 · 记忆卡」写出到本机文件。
+                  </span>
+                </p>
+              )}
+
               {init === "ready" && localSaveCandidate && (
                 <section className="cloud-migrate-banner" role="region" aria-label="发现本机旧存档可同步上云">
                   <div className="cmb-copy">
@@ -1198,7 +1335,32 @@ function Game() {
             </div>
           )}
 
-          {error && (
+          {storageBlock && init === "error" && (
+            <section className="storage-alert" role="alert" aria-labelledby="storage-alert-title">
+              <h2 id="storage-alert-title">
+                <MemoryCardGlyph size={20} />
+                {storageBlock.code === "SAVE_TAMPERED" ? "记忆卡封印受损" : "记忆卡读取失败"}
+              </h2>
+              <p>
+                {storageBlock.code === "SAVE_TAMPERED"
+                  ? "这台设备上的存档被改动过，已拒绝读取。可以从记忆卡区块或碎片扫描中恢复，或新建一张记忆卡。"
+                  : "浏览器暂时无法读取本机存档（iOS Safari 偶尔会在页面卡住或被系统回收后出现）。为避免用空白存档覆盖旧进度，已暂停新建存档。请先重新读取；仍不行时，可打开记忆卡读取区块或扫描碎片。"}
+              </p>
+              <div className="mcx-actions">
+                <button type="button" className="gold-btn" onClick={() => { playClick(); setAttempt((n) => n + 1); }}>
+                  重新读取
+                </button>
+                <button type="button" className="secondary" onClick={() => { playClick(); setModal({ type: "settings" }); }}>
+                  打开记忆卡
+                </button>
+                <button type="button" className="secondary" onClick={startFreshMemoryCard}>
+                  新建记忆卡（旧进度仍可稍后扫描找回）
+                </button>
+              </div>
+            </section>
+          )}
+
+          {error && !storageBlock && (
             <div className="error-strip" role="alert">
               <span>{error}</span>
               <button
@@ -1459,6 +1621,12 @@ function Game() {
               }}
             />
           </Dialog>
+        ) : !opening && legacyGate.status === "pending" && legacyGate.legacy ? (
+          <VersionGateDialog
+            legacy={legacyGate.legacy}
+            onJoin={joinSecondEdition}
+            onLater={dismissEditionGate}
+          />
         ) : !opening && session?.book?.betaMigration && !session.book.betaMigration.acknowledged ? (
           <BetaMigrationDialog
             migration={session.book.betaMigration}
@@ -1470,7 +1638,7 @@ function Game() {
             session={session}
             collection={collection}
             history={history}
-            onSaveChanged={refresh}
+            onSaveChanged={init === "ready" ? refresh : async () => setAttempt((n) => n + 1)}
             onBackupUpdated={setBackupMeta}
             onClose={close}
           />
@@ -1535,9 +1703,9 @@ function Game() {
               <article>
                 <BookOpen />
                 <div>
-                  <h3>Book! · 自由口袋</h3>
+                  <h3>Book! · 出战页</h3>
                   <p>
-                    喊一声 <b>Book!</b> 召唤你的书。卡牌要放进<b>自由口袋</b>才会生效，一开始只有 <b>3 页</b>。每开一包，口袋里的卡会<b>从左到右</b>依次结算：攒<b>基数</b>、抬<b>倍率</b>，<b>基数 × 倍率</b>决定这包能回本多少金币。顺序很重要——先垫基数，再放乘倍率的卡。
+                    喊一声 <b>Book!</b> 召唤你的书。卡牌要放上<b>出战页</b>才会生效，一开始只有 <b>3 页</b>。每开一包，出战页上的卡会<b>从左到右</b>依次结算：攒<b>基数</b>、抬<b>倍率</b>，<b>基数 × 倍率</b>决定这包能回本多少金币。顺序很重要——先垫基数，再放乘倍率的卡。
                   </p>
                 </div>
               </article>
@@ -1547,6 +1715,9 @@ function Game() {
                   <h3>词条 · 扩页 · 负片</h3>
                   <p>
                     每张卡都有一条<b>专属词条</b>（稀有度随卡）和随机的<b>通用词条</b>（D / B / A / S / SS）。重复抽到会长出新词条或升阶。收录更多种类会解锁新页；有些卡能<b>扩出额外的页</b>，带「<b>负片</b>」的卡则<b>不占页</b>——塞进去就是白赚一张。
+                  </p>
+                  <p>
+                    <b>共鸣</b>：出战页上的通用词条会互相呼应——两张卡都带「烫金」叠成<b>金箔叠印</b>，「镭射 + 七彩」成为<b>极光</b>。参与的词条都在 S 阶以上时升为<b>强共鸣</b>。点任意词条，可以看到它能和谁共鸣。
                   </p>
                 </div>
               </article>

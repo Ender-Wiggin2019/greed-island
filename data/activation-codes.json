@@ -1,0 +1,206 @@
+{
+  "salt": "GI-ACTIVATION-LOCAL-V1",
+  "iterations": 20000,
+  "codes": [
+    {
+      "h": "025b093ab7ada68a0707c2da3a93737850b251ed180cade17e8905fc242bbdf0",
+      "coins": 1000
+    },
+    {
+      "h": "0494b0e0b2a5efa27829e54c9f9de03074ae97d023a86645d220c4507d895a82",
+      "coins": 200
+    },
+    {
+      "h": "1637639f7542ca3523b2efe36ea40fb2dc97efe5bb2c88adfc745a57f0711d59",
+      "coins": 150
+    },
+    {
+      "h": "191f9ff2901b49bcbae0bfb3e71f69798301b5ba16ac67eb6888528a4fd1d2d3",
+      "coins": 200
+    },
+    {
+      "h": "1d2be3823bed949f44ce275c57e01492875dc07d855ba582290bf49a09f537da",
+      "coins": 500
+    },
+    {
+      "h": "2790a16e92433bb3440449cb11b382812c667dab04e2c810cfc687710026182b",
+      "coins": 200
+    },
+    {
+      "h": "2ab9cbf3457550067610017cf7f3822e548f5126b36d1490d2e96370892737a0",
+      "coins": 200
+    },
+    {
+      "h": "2d0ca2c7a4cd62bc5f810f684013fffced60172bfbbd54b4fe4f80d3d30d94e7",
+      "coins": 150
+    },
+    {
+      "h": "37acf3f1137521daf19d52b07a22929124969a5fa7435f456521822b5779cb36",
+      "coins": 300
+    },
+    {
+      "h": "3d7cc7a430734bd80467cf75ec638b1d5df59c7f224e633bd6ea89554edfb3fb",
+      "coins": 150
+    },
+    {
+      "h": "49697b7bd54ade274bffe724c22cfef49205373ec41d55f38c41ce9f51326074",
+      "coins": 1000
+    },
+    {
+      "h": "4baf5bda3307d06669ff7bc20cb9c88ad2b1f3ba2b4f2015e10f1e68c89f4e8d",
+      "coins": 300
+    },
+    {
+      "h": "4c990b419fd22083b0955befe5deb6623ed934ee161b55ed008c7c5055162f30",
+      "coins": 500
+    },
+    {
+      "h": "4d467cd87016459033f06c27ec6f47215eae33e06c8bb776e85e755961db755c",
+      "coins": 300
+    },
+    {
+      "h": "575eecb2d11080bd22f65a30c16a8e8582638c4bd6833574aa26d6711f9a51d3",
+      "coins": 1000
+    },
+    {
+      "h": "5d2b174c2be94758583d4b03f03236e24e25ff949467bdd98dcaca7c6ec31797",
+      "coins": 200
+    },
+    {
+      "h": "669cc1e4e3895e2d4dfb60ee0f17ebef16bc6ec69bdbcef05cb5be628cc5ddf4",
+      "coins": 500
+    },
+    {
+      "h": "675d176c689d91e7131d216cd124a41fca1ddc31ca04f4d50f6e763ddea08b4e",
+      "coins": 200
+    },
+    {
+      "h": "74e6e6b8c160e454a13e0822e286f49c48129bc026d99893a1e4d02faaa4ed1e",
+      "coins": 200
+    },
+    {
+      "h": "75425ac2a3d711bba1d0d65fe6e037afcbc654ce0fccb96878ff23ff6ead6749",
+      "coins": 1000
+    },
+    {
+      "h": "78f8778907251e6fe0a5d39dfbe78c14dbb8dde860453cde16ae5cbde5d478c7",
+      "coins": 500
+    },
+    {
+      "h": "7dac43cfa57f793206263f2cbe45864bbfe0386cedaf7c20a3642ca3c4491c90",
+      "coins": 150
+    },
+    {
+      "h": "7e25ef04512021d04c6c3c1e6ab67e4132e11c4fe8ccfc5320625cbda3986825",
+      "coins": 200
+    },
+    {
+      "h": "808c0f503b4bbb3d297f5f3085ae0068789ce7b301c7dd4e9216e862b950c278",
+      "coins": 300
+    },
+    {
+      "h": "83d861667a268c66a5bce0f7f720911828513f2ac97b21c2087465dd87b6befe",
+      "coins": 1000
+    },
+    {
+      "h": "8738b29d44b1f3f9db7fd086d7695eda69d3ec836648eb405d4e811879f14469",
+      "coins": 300
+    },
+    {
+      "h": "8dddab96499b2f48999bd9a8dd08620a15ddbfef26978adb37ac055d2e1744ad",
+      "coins": 150
+    },
+    {
+      "h": "95dc51f08ef53616d8aac0d58e006c5e8c24f750de2a6dfd61affa1a29c7206b",
+      "coins": 150
+    },
+    {
+      "h": "98a781f8f821b81c5204d3098708406ab4160cc8e85c862b12a02a0e0c6ff8c5",
+      "coins": 300
+    },
+    {
+      "h": "995fe3d334611b5bb45ad65c8ab6f04adc9576bff2b516cd5b353c86031053b6",
+      "coins": 500
+    },
+    {
+      "h": "a042b11ae3c7b28885731935ad14a151d80aa467d1ef57868220da173bd5c542",
+      "coins": 150
+    },
+    {
+      "h": "a170817d7f69b1992cfab67f0ff0fc95418f25e6628f66f825e085bf5671bd5b",
+      "coins": 1000
+    },
+    {
+      "h": "b3ab137ff6d06daa8ca1bdd7754b1bfd9ba1295c09a0db55bbb8663ac0473247",
+      "coins": 300
+    },
+    {
+      "h": "b5ea5840f130ca0359b28e6ed12d0b89b3ae1cafffdb05a00a1e8d2bf67dd74c",
+      "coins": 300
+    },
+    {
+      "h": "b5f26fb54c2f689748cf7385b4bd198fae01e76e0e873d8e720c8ff985fb4893",
+      "coins": 300
+    },
+    {
+      "h": "b9f0858807e10a720cd26be57192634761074e728daa478532ae56b747904fd8",
+      "coins": 150
+    },
+    {
+      "h": "cad48874a18e28edd440f592f47f6dcc859546b7d925a516d2804c6869708eee",
+      "coins": 200
+    },
+    {
+      "h": "cbb2755c42f5212bc208365c2e6cae1b42eac252c44e280d68fb06655e757125",
+      "coins": 200
+    },
+    {
+      "h": "cd076b5c8eb8b6d7ef0c406615409f3ad86863979d141d51c466eae5c1696521",
+      "coins": 1000
+    },
+    {
+      "h": "cedf8e27ad2edb4ae40e289170c59d334fa71e2b93b04bc53aa233dbaf2cb0ac",
+      "coins": 1000
+    },
+    {
+      "h": "d5c3012b96d780b658144b8b5578fda79ab6ed7ab284f9d7637ea111d3de7662",
+      "coins": 500
+    },
+    {
+      "h": "dff13649e72ef9c46dcb428b1618a7f606b67c7475e5fc517a8ead4270e3e703",
+      "coins": 500
+    },
+    {
+      "h": "e181093137640e74fbdae3cc42425d436c13ccb808220beaf337a09dad619773",
+      "coins": 500
+    },
+    {
+      "h": "e54c0ce0c150711960f7cf55d6107d28b48d1b13009f1ea83e36d17990585a14",
+      "coins": 500
+    },
+    {
+      "h": "e6a155328d6428cda09d20f9f544189325d3d7801de60b10877b4de3c31fc153",
+      "coins": 1000
+    },
+    {
+      "h": "ebb073255e8c5c0dcc995d5f18ddef6ce07a9a47680dfac667531d3e2c9839bc",
+      "coins": 150
+    },
+    {
+      "h": "ee2cbb2d4e02a68f2b944016c6ddecb5988e5639faef2177d4da244263aef66e",
+      "coins": 500
+    },
+    {
+      "h": "f0e4cd29593b63a61a52b11c428a6afe0d3799842cc4fad9687fffc552a91bcd",
+      "coins": 150
+    },
+    {
+      "h": "f683873f9ab161a86151eaf558f3df6a28b96eaccb23c195817892768e3daecb",
+      "coins": 300
+    },
+    {
+      "h": "ff2b7978c10c5f98e7f6e46ba2f7b7eb53b49b016ffaccd8805d0f571e761d75",
+      "coins": 1000
+    }
+  ]
+}

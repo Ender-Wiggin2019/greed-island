@@ -391,7 +391,8 @@ export class NodeDatabase {
     return Number(res.changes ?? 0) === 1;
   }
 
-  async redeemRecoveryCode({ codeHash, userId, bookJson, now }) {
+  /** Single-use code; coins are ADDED to the current save (no wipe). */
+  async redeemRecoveryCode({ codeHash, userId, now }) {
     return transaction(this.db, () => {
       const codeRow = this.db.prepare('SELECT * FROM recovery_codes WHERE code_hash = ?').get(codeHash);
       if (!codeRow) return { status: 'not_found' };
@@ -404,18 +405,30 @@ export class NodeDatabase {
       `).run(userId, now, codeHash);
       if (Number(claim.changes ?? 0) !== 1) return { status: 'used', codeRow };
 
-      this.db.prepare('DELETE FROM card_collection WHERE user_id = ?').run(userId);
-      this.db.prepare('DELETE FROM pack_openings WHERE user_id = ?').run(userId);
-      // Set economy_version = ECONOMY_VERSION + 1 so the player can still open the free 022 starter pack
-      // without receiving a duplicate +100 welcome gift on top of the exact compensation tier coins.
-      this.db.prepare(`
-        UPDATE users
-        SET coins = ?, economy_version = ?, luck = 0, dice_accrual_at = NULL, coin_accrual_at = ?, book_json = ?, updated_at = ?
-        WHERE id = ?
-      `).run(Number(codeRow.coins), ECONOMY_VERSION + 1, now, bookJson, now, userId);
+      this.db.prepare('UPDATE users SET coins = coins + ?, updated_at = ? WHERE id = ?')
+        .run(Number(codeRow.coins), now, userId);
 
       const user = asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
       return { status: 'redeemed', codeRow, user };
+    });
+  }
+
+  async getLegacyClaimByUser(userId) {
+    return this.db.prepare('SELECT * FROM legacy_claims WHERE user_id = ?').get(userId) ?? null;
+  }
+
+  async claimLegacyGrant({ fingerprint, userId, coins, uniqueCards, altCards, now }) {
+    return transaction(this.db, () => {
+      const byUser = this.db.prepare('SELECT * FROM legacy_claims WHERE user_id = ?').get(userId);
+      if (byUser) return { status: 'already_joined', claim: byUser };
+      const byPrint = this.db.prepare('SELECT * FROM legacy_claims WHERE fingerprint = ?').get(fingerprint);
+      if (byPrint) return { status: 'fingerprint_used' };
+      this.db.prepare(`
+        INSERT INTO legacy_claims (fingerprint, user_id, coins, unique_cards, alt_cards, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(fingerprint, userId, coins, uniqueCards, altCards, now);
+      this.db.prepare('UPDATE users SET coins = coins + ?, updated_at = ? WHERE id = ?').run(coins, now, userId);
+      return { status: 'joined', user: asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId)) };
     });
   }
 

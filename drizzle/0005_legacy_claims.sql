@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS legacy_claims (
+  fingerprint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  coins INTEGER NOT NULL CHECK (coins >= 0 AND coins <= 100000),
+  unique_cards INTEGER NOT NULL DEFAULT 0,
+  alt_cards INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);

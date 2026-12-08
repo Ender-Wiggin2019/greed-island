@@ -157,3 +157,28 @@ test("aborting a closed opening rejects without treating it as a new purchase", 
     return true;
   });
 });
+
+test("a decode() that never settles after load does not stall the opening (iOS Safari)", async () => {
+  const image = {
+    src: "", decoding: "", loading: "", fetchPriority: "",
+    decode() { return new Promise(() => {}); },
+  };
+  const pending = decodeOpeningImage("/art/island/hang-normal.webp", {
+    imageFactory: () => image,
+    decodeGraceMs: 20,
+    loadTimeoutMs: 1000,
+  });
+  setTimeout(() => image.onload?.(), 5);
+  assert.equal(await pending, image);
+});
+
+test("an image that never loads fails as a retryable preload error instead of hanging", async () => {
+  const image = {
+    src: "", decoding: "", loading: "", fetchPriority: "",
+    decode() { return new Promise(() => {}); },
+  };
+  await assert.rejects(
+    decodeOpeningImage("/art/island/never-normal.webp", { imageFactory: () => image, decodeGraceMs: 20, loadTimeoutMs: 40 }),
+    (err) => err.code === openingAssetErrorCode && /超时/u.test(err.message),
+  );
+});

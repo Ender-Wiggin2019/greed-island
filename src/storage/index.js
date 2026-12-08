@@ -1,6 +1,10 @@
-import { constantTimeStringEqual, deriveSealKey, hmacSha256Hex } from "./crypto-seal.js";
+import { constantTimeStringEqual, deriveSealKey, hmacSha256Hex, integrityTag } from "./crypto-seal.js";
 
 const DB_NAME = "greed-island-browser";
+// NEVER bump this. The first edition (served from /v1/ on the same origin)
+// opens this database at version 2 without an onversionchange handler, so an
+// upgrade from v2 would block forever in one tab and VersionError the other.
+// New stores (e.g. memory-card slots) live in their own database instead.
 const DB_VERSION = 2;
 const SNAPSHOT_STORE = "snapshots";
 const BACKUP_STORE = "snapshots_backup";
@@ -155,6 +159,35 @@ function isValidSnapshotObject(value) {
   return false;
 }
 
+/* Sealed IndexedDB rows (v2 scopes): the snapshot is stored as an exact JSON
+ * string plus an HMAC tag, so hand-edited values in DevTools are rejected
+ * instead of silently loaded. Unsealed rows are only accepted for unsealed
+ * scopes (the first edition's "local" scope). */
+function encodeRow(scope, snapshot, sealed) {
+  if (!sealed) return { ...snapshot, scope };
+  const data = JSON.stringify({ ...snapshot, scope });
+  const revision = Number.isSafeInteger(snapshot?.revision) ? snapshot.revision : 0;
+  return { scope, v: 2, revision, data, sig: integrityTag(scope, `${revision}|${data}`) };
+}
+
+function decodeRow(scope, row, sealed) {
+  if (!row || typeof row !== "object") return { value: null, tampered: false };
+  if (!sealed) return { value: isValidSnapshotObject(row) ? row : null, tampered: false };
+  if (row.v !== 2 || typeof row.data !== "string" || typeof row.sig !== "string") {
+    return { value: null, tampered: isValidSnapshotObject(row) };
+  }
+  const revision = Number.isSafeInteger(row.revision) ? row.revision : 0;
+  if (!constantTimeStringEqual(row.sig, integrityTag(scope, `${revision}|${row.data}`))) {
+    return { value: null, tampered: true };
+  }
+  try {
+    const parsed = JSON.parse(row.data);
+    return { value: isValidSnapshotObject(parsed) ? parsed : null, tampered: false };
+  } catch {
+    return { value: null, tampered: true };
+  }
+}
+
 function snapshotRevision(value) {
   if (!isValidSnapshotObject(value)) return -1;
   return Number.isSafeInteger(value.revision) ? value.revision : 0;
@@ -296,7 +329,7 @@ export async function getPersistenceStatus(scope = "local") {
   };
 }
 
-export function createMemorySnapshotStore(initial = null) {
+export function createMemorySnapshotStore(initial = null, { readStatus = null } = {}) {
   let value = clone(initial);
   let rollback = null;
   return {
@@ -305,6 +338,13 @@ export function createMemorySnapshotStore(initial = null) {
     },
     async put(next) {
       value = clone(next);
+      return { idb: true, mirror: true, blocked: false };
+    },
+    lastReadStatus() {
+      return readStatus ? { ...readStatus } : { idb: "ok", mirror: "ok", tampered: [], winner: value ? "memory" : null };
+    },
+    lastWriteStatus() {
+      return { idb: true, mirror: true, at: Date.now() };
     },
     async clear() {
       value = null;
@@ -324,12 +364,16 @@ export function createMemorySnapshotStore(initial = null) {
   };
 }
 
-export function createSnapshotStore(scope) {
+export function createSnapshotStore(scope, { sealed = false, readOnly = false } = {}) {
   const key = String(scope);
   const mirrorKey = mirrorStorageKey(key);
   const rollbackLsKey = rollbackStorageKey(key);
   const listeners = new Set();
   let channel = null;
+  // What the last get()/put() could actually reach. The local API uses this
+  // to refuse creating a blank save on top of storage it simply failed to read.
+  let lastRead = { idb: "unknown", mirror: "unknown", tampered: [], winner: null };
+  let lastWrite = { idb: null, mirror: null, at: 0 };
 
   if (typeof globalThis.window !== "undefined" && typeof globalThis.BroadcastChannel === "function") {
     try {
@@ -341,7 +385,7 @@ export function createSnapshotStore(scope) {
   }
 
   // Last-chance synchronous mirror flush if tab closes or hides mid-session
-  if (typeof globalThis.window !== "undefined") {
+  if (!readOnly && typeof globalThis.window !== "undefined") {
     const flushMirror = () => {
       const latest = memorySnapshots.get(key);
       if (latest) writeLocalStorageMirror(mirrorKey, key, latest);
@@ -360,20 +404,22 @@ export function createSnapshotStore(scope) {
         : [SNAPSHOT_STORE];
       const tx = database.transaction(stores, "readwrite");
       const primaryStore = tx.objectStore(SNAPSHOT_STORE);
-      const previous = await idbRequest(primaryStore.get(key)).catch(() => null);
+      const previousRow = await idbRequest(primaryStore.get(key)).catch(() => null);
+      const previous = decodeRow(key, previousRow, sealed).value;
       if (!force && wouldWipeRealProgress(value, previous)) {
         tx.abort();
         return false;
       }
       if (stores.includes(BACKUP_STORE) && isValidSnapshotObject(previous)) {
         const backupStore = tx.objectStore(BACKUP_STORE);
-        const existingBackup = await idbRequest(backupStore.get(key)).catch(() => null);
+        const existingBackupRow = await idbRequest(backupStore.get(key)).catch(() => null);
+        const existingBackup = decodeRow(key, existingBackupRow, sealed).value;
         // Never push a real save out of BACKUP_STORE with an empty guest snapshot
         if (!wouldWipeRealProgress(previous, existingBackup)) {
-          backupStore.put({ ...previous, scope: key });
+          backupStore.put(sealed ? previousRow : { ...previous, scope: key });
         }
       }
-      primaryStore.put(value);
+      primaryStore.put(encodeRow(key, value, sealed));
       await idbTxDone(tx);
       return true;
     } catch (err) {
@@ -388,29 +434,51 @@ export function createSnapshotStore(scope) {
 
   async function readIdbSnapshots(allowRetry = true) {
     const database = await openDatabase();
-    if (!database) return { database: null, idbPrimary: null, idbBackup: null };
+    if (!database) {
+      return {
+        database: null,
+        idbPrimary: null,
+        idbBackup: null,
+        status: typeof globalThis.indexedDB === "undefined" ? "unavailable" : "error",
+        tampered: [],
+      };
+    }
     try {
       const hasBackup = database.objectStoreNames.contains(BACKUP_STORE);
       const tx = database.transaction(hasBackup ? [SNAPSHOT_STORE, BACKUP_STORE] : [SNAPSHOT_STORE], "readonly");
-      const idbPrimary = await idbRequest(tx.objectStore(SNAPSHOT_STORE).get(key)).catch(() => null);
-      const idbBackup = hasBackup
+      const primaryRow = await idbRequest(tx.objectStore(SNAPSHOT_STORE).get(key));
+      const backupRow = hasBackup
         ? await idbRequest(tx.objectStore(BACKUP_STORE).get(key)).catch(() => null)
         : null;
-      return { database, idbPrimary, idbBackup };
+      const primary = decodeRow(key, primaryRow, sealed);
+      const backup = decodeRow(key, backupRow, sealed);
+      const tampered = [];
+      if (primary.tampered) tampered.push("idb-primary");
+      if (backup.tampered) tampered.push("idb-backup");
+      return { database, idbPrimary: primary.value, idbBackup: backup.value, status: "ok", tampered };
     } catch (err) {
-      if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError")) {
+      if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError" || err?.name === "UnknownError")) {
         resetOpenDatabase();
         return readIdbSnapshots(false);
       }
-      return { database: null, idbPrimary: null, idbBackup: null };
+      return { database: null, idbPrimary: null, idbBackup: null, status: "error", tampered: [] };
     }
   }
 
   async function get() {
-    const { database, idbPrimary, idbBackup } = await readIdbSnapshots();
+    const { database, idbPrimary, idbBackup, status, tampered } = await readIdbSnapshots();
 
     const lsMirror = readLocalStorageMirror(mirrorKey, key);
+    const mirrorRaw = (() => {
+      try { return globalThis.localStorage?.getItem(mirrorKey) ?? null; } catch { return undefined; }
+    })();
     const memCopy = memorySnapshots.get(key) ?? null;
+    lastRead = {
+      idb: status,
+      mirror: mirrorRaw === undefined ? "unavailable" : lsMirror ? "ok" : mirrorRaw ? "tampered" : "empty",
+      tampered: mirrorRaw && !lsMirror ? [...tampered, "ls-mirror"] : tampered,
+      winner: null,
+    };
 
     // Select the highest valid revision across IDB primary, IDB backup, verified localStorage mirror, and memory.
     const candidates = [
@@ -431,6 +499,8 @@ export function createSnapshotStore(scope) {
     });
     const winner = candidates[0];
     const resolved = clone(winner.value);
+    lastRead.winner = winner.source;
+    if (readOnly) return resolved;
     memorySnapshots.set(key, resolved);
 
     // Self-heal IndexedDB if primary was wiped or behind the verified mirror/backup!
@@ -446,19 +516,20 @@ export function createSnapshotStore(scope) {
   }
 
   async function put(snapshot, { force = false } = {}) {
+    if (readOnly) throw new Error(`Snapshot store ${key} is read-only`);
     const value = { ...clone(snapshot), scope: key };
     if (!force) {
       const existingMirror = readLocalStorageMirror(mirrorKey, key);
       if (wouldWipeRealProgress(value, existingMirror)) {
         // Protect real persisted progress from accidental blank-guest overwrite!
         memorySnapshots.set(key, clone(existingMirror));
-        return;
+        return { idb: false, mirror: false, blocked: true };
       }
     }
     memorySnapshots.set(key, value);
 
     // Dual-write synchronously to verified localStorage mirror FIRST so sudden close cannot lose progress.
-    writeLocalStorageMirror(mirrorKey, key, value);
+    const mirrorOk = writeLocalStorageMirror(mirrorKey, key, value);
 
     // Opportunistically request browser persistence lock once on real write.
     if (!persistRequested) {
@@ -466,17 +537,18 @@ export function createSnapshotStore(scope) {
     }
 
     const database = await openDatabase();
-    if (database) {
-      await writeIdbPrimary(database, value, { force });
-    }
+    const idbOk = database ? await writeIdbPrimary(database, value, { force }) : false;
+    lastWrite = { idb: idbOk, mirror: mirrorOk, at: Date.now() };
 
     if (channel) {
       try { channel.postMessage({ revision: value.revision ?? 0 }); } catch { /* closed channel */ }
     }
     listeners.forEach((listener) => listener(value));
+    return { idb: idbOk, mirror: mirrorOk, blocked: false };
   }
 
   async function clear() {
+    if (readOnly) throw new Error(`Snapshot store ${key} is read-only`);
     memorySnapshots.delete(key);
     writeLocalStorageMirror(mirrorKey, key, null);
     const database = await openDatabase();
@@ -498,7 +570,7 @@ export function createSnapshotStore(scope) {
   }
 
   async function saveRollback(snapshot) {
-    if (!isValidSnapshotObject(snapshot)) return;
+    if (readOnly || !isValidSnapshotObject(snapshot)) return;
     const value = { ...clone(snapshot), scope: key };
     memoryRollbacks.set(key, value);
     writeLocalStorageMirror(rollbackLsKey, `${key}:rollback`, value);
@@ -506,7 +578,7 @@ export function createSnapshotStore(scope) {
     if (database && database.objectStoreNames.contains(ROLLBACK_STORE)) {
       try {
         const tx = database.transaction(ROLLBACK_STORE, "readwrite");
-        tx.objectStore(ROLLBACK_STORE).put(value);
+        tx.objectStore(ROLLBACK_STORE).put(encodeRow(key, value, sealed));
         await idbTxDone(tx);
       } catch {
         /* localStorage & memory copy already saved */
@@ -519,7 +591,7 @@ export function createSnapshotStore(scope) {
     if (database && database.objectStoreNames.contains(ROLLBACK_STORE)) {
       try {
         const tx = database.transaction(ROLLBACK_STORE, "readonly");
-        const row = await idbRequest(tx.objectStore(ROLLBACK_STORE).get(key));
+        const row = decodeRow(key, await idbRequest(tx.objectStore(ROLLBACK_STORE).get(key)), sealed).value;
         if (isValidSnapshotObject(row)) return clone(row);
       } catch {
         /* fall back to mirror/memory */
@@ -553,6 +625,8 @@ export function createSnapshotStore(scope) {
     saveRollback,
     getRollback,
     clearRollback,
+    lastReadStatus: () => ({ ...lastRead, tampered: [...lastRead.tampered] }),
+    lastWriteStatus: () => ({ ...lastWrite }),
     subscribe(listener) {
       if (typeof listener !== "function") return () => {};
       listeners.add(listener);
@@ -560,6 +634,93 @@ export function createSnapshotStore(scope) {
     },
     scope: key,
   };
+}
+
+/**
+ * Read-only sweep of every save copy this origin still holds: IndexedDB
+ * primary / backup / rollback rows for ALL scopes plus every localStorage
+ * mirror. Used by the "memory card fragment" rescue tool to surface profiles
+ * that are no longer the active save (inactive guest profiles, backup rows,
+ * pre-import rollback copies, the first edition's save). Never writes.
+ */
+export async function scanSaveFragments() {
+  const fragments = [];
+  const push = (source, scope, snapshot) => {
+    if (isValidSnapshotObject(snapshot)) fragments.push({ source, scope: String(scope ?? ""), snapshot: clone(snapshot) });
+  };
+  const database = await openDatabase();
+  if (database) {
+    for (const storeName of [SNAPSHOT_STORE, BACKUP_STORE, ROLLBACK_STORE]) {
+      if (!database.objectStoreNames.contains(storeName)) continue;
+      try {
+        const tx = database.transaction(storeName, "readonly");
+        const rows = await idbRequest(tx.objectStore(storeName).getAll());
+        for (const row of rows || []) {
+          const scope = row?.scope;
+          const sealedRow = row && row.v === 2 && typeof row.data === "string";
+          const { value } = decodeRow(String(scope), row, sealedRow);
+          push(`idb:${storeName}`, scope, value);
+        }
+      } catch {
+        /* keep scanning other stores */
+      }
+    }
+  }
+  try {
+    const ls = globalThis.localStorage;
+    if (ls) {
+      for (let i = 0; i < ls.length; i += 1) {
+        const k = ls.key(i);
+        if (!k) continue;
+        if (k.startsWith(MIRROR_PREFIX)) {
+          const scope = k.slice(MIRROR_PREFIX.length);
+          push("ls:mirror", scope, readLocalStorageMirror(k, scope));
+        } else if (k.startsWith(ROLLBACK_LS_PREFIX)) {
+          const scope = k.slice(ROLLBACK_LS_PREFIX.length);
+          push("ls:rollback", scope, readLocalStorageMirror(k, `${scope}:rollback`));
+        }
+      }
+    }
+  } catch {
+    /* localStorage blocked */
+  }
+  for (const [scope, snapshot] of memorySnapshots) push("memory", scope, snapshot);
+  return fragments;
+}
+
+/**
+ * Write-then-read probe of both browser stores. `volatile` means neither
+ * IndexedDB nor localStorage can hold data (blocked cookies / storage, some
+ * in-app browsers): progress would vanish on refresh, so the UI must say so.
+ */
+export async function probeStorageDurability() {
+  const result = { idb: false, localStorage: false, volatile: true };
+  try {
+    const ls = globalThis.localStorage;
+    if (ls) {
+      const k = "greed-island:probe";
+      const v = String(Date.now());
+      ls.setItem(k, v);
+      result.localStorage = ls.getItem(k) === v;
+      ls.removeItem(k);
+    }
+  } catch {
+    result.localStorage = false;
+  }
+  const database = await openDatabase();
+  if (database) {
+    try {
+      const tx = database.transaction(SNAPSHOT_STORE, "readwrite");
+      tx.objectStore(SNAPSHOT_STORE).put({ scope: "__probe__", at: Date.now() });
+      tx.objectStore(SNAPSHOT_STORE).delete("__probe__");
+      await idbTxDone(tx);
+      result.idb = true;
+    } catch {
+      result.idb = false;
+    }
+  }
+  result.volatile = !result.idb && !result.localStorage;
+  return result;
 }
 
 export async function withScopeLock(scope, operation) {
@@ -590,4 +751,11 @@ export function storageCapability() {
     broadcastChannel: typeof globalThis.BroadcastChannel === "function",
     webLocks: Boolean(globalThis.navigator?.locks?.request),
   };
+}
+
+/** Test-only: forget cached connections and in-memory copies. */
+export function __resetStorageForTests() {
+  resetOpenDatabase();
+  memorySnapshots.clear();
+  memoryRollbacks.clear();
 }
