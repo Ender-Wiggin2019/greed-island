@@ -577,6 +577,19 @@ test('server gates Risky Dice behind placing 025 in Book! and enforces 5-charge 
   });
   assert.equal(recovered.response.status, 200);
   assert.equal(recovered.body.dice.charges, 0);
+  assert.equal(recovered.body.luck, 100);
+
+  clock += 2 * 60_000;
+  const atCap = await client.request('/api/luck/event', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event: 'risk_dice' }),
+  });
+  assert.equal(atCap.response.status, 200);
+  assert.equal(atCap.body.luckDelta, 0);
+  assert.equal(atCap.body.luck, 100);
+  assert.equal(atCap.body.coinBonus, 3);
+  assert.equal((await client.request('/api/auth/me')).body.coins, recovered.body.coins + 3);
 });
 
 test('existing online accounts with 10/20 cumulative paid packs receive sequential milestone packs without duplicates', async (t) => {

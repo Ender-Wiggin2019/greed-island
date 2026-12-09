@@ -545,6 +545,14 @@ test("local game API gates Risky Dice behind 025 and enforces 5-charge cooldown 
   const again = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
   assert.equal(again.isLucky, true);
   assert.equal(again.dice.charges, 0);
+  assert.equal(again.luck, 100);
+
+  clock += 2 * 60_000;
+  const atCap = await api("luck/event", { method: "POST", body: { event: "risk_dice" } });
+  assert.equal(atCap.luckDelta, 0);
+  assert.equal(atCap.luck, 100);
+  assert.equal(atCap.coinBonus, 3);
+  assert.equal((await api("auth/me")).coins, again.coins + 3);
 });
 
 test("local game API grants sequential 10/20-pack milestone packs and never duplicates owned rewards", async () => {

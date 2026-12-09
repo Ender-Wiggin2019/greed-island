@@ -4,8 +4,7 @@ import { createSnapshotStore, scanSaveFragments, withScopeLock } from "./index.j
 import {
   lookupLocalActivationCode,
   normalizeActivationCode,
-  readDeviceActivationLedger,
-  recordDeviceActivation,
+  withDeviceActivationLedger,
 } from "./activation-codes.js";
 import {
   buildLocalStateFromMemoryCode,
@@ -770,13 +769,12 @@ export function createLocalGameApi({
       if (!hit) {
         throw new GameApiError(ERROR_MESSAGES.RECOVERY_CODE_INVALID, { status: 404, code: "RECOVERY_CODE_INVALID" });
       }
-      const deviceLedger = readDeviceActivationLedger();
-      return transaction(async (state) => {
+      return withDeviceActivationLedger(hit.hash, (alreadyRedeemed) => transaction(async (state) => {
         const current = activeProfile(state);
         if (!current) throw new GameApiError(ERROR_MESSAGES.AUTH_REQUIRED, { status: 401, code: "AUTH_REQUIRED" });
         const timestamp = nowMs(now);
         const ledger = state.redeemedCodes && typeof state.redeemedCodes === "object" ? state.redeemedCodes : {};
-        if (ledger[hit.hash] || deviceLedger[hit.hash]) {
+        if (ledger[hit.hash] || alreadyRedeemed) {
           throw new GameApiError(ERROR_MESSAGES.RECOVERY_CODE_USED, { status: 409, code: "RECOVERY_CODE_USED" });
         }
         if (route === "recovery/preview") {
@@ -785,7 +783,6 @@ export function createLocalGameApi({
         current.coins = nonNegativeInteger(current.coins) + hit.coins;
         current.updatedAt = timestamp;
         state.redeemedCodes = { ...ledger, [hit.hash]: { profileId: current.id, coins: hit.coins, at: timestamp } };
-        recordDeviceActivation(hit.hash, { coins: hit.coins, at: timestamp });
         return {
           state,
           value: {
@@ -796,7 +793,7 @@ export function createLocalGameApi({
             session: sessionPayload(current, timestamp, pocketConfig, diceConfig),
           },
         };
-      });
+      }));
     }
 
     if (method === "POST" && route === "auth/register") {

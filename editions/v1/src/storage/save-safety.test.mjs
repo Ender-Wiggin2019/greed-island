@@ -100,6 +100,51 @@ test("activation codes credit coins, are single-use, and the ledger survives rel
   await assert.rejects(reloaded("recovery/redeem", { method: "POST", body: { code } }), (e) => e.code === "RECOVERY_CODE_USED");
 });
 
+test("each code can be claimed once across editions, reloads and restores", async () => {
+  fresh();
+  await withFakeBrowserStorage(async () => {
+    const codes = new Map([
+      ["GIR222222222222", { hash: "small-code", coins: 100 }],
+      ["GIR333333333333", { hash: "large-code", coins: 1000 }],
+    ]);
+    const activationLookup = (code) => codes.get(code);
+    const post = (api, path, body) => api(path, { method: "POST", body });
+    const used = (error) => error.code === "RECOVERY_CODE_USED";
+    const small = { code: "GIR-2222-2222-2222" };
+    const large = { code: "GIR-3333-3333-3333" };
+    const store = createSnapshotStore("local");
+    const v1 = createLocalGameApi({ store, activationLookup });
+    const v2 = createBookApi({ store: createSnapshotStore("local:v2", { sealed: true }), activationLookup });
+
+    await post(v1, "auth/guest");
+    await post(v2, "auth/guest");
+    const { archive } = await v1.exportMemoryCard();
+    assert.equal((await post(v1, "recovery/preview", small)).coins, 100);
+    assert.equal((await post(v1, "recovery/preview", large)).coins, 1000);
+
+    const results = await Promise.allSettled([
+      post(v1, "recovery/redeem", small),
+      post(v2, "recovery/redeem", small),
+    ]);
+    const successes = results.filter((result) => result.status === "fulfilled");
+    const failures = results.filter((result) => result.status === "rejected" && used(result.reason));
+    assert.equal(successes.length, 1);
+    assert.equal(failures.length, 1);
+    const totalCoins = (await v1("auth/me")).coins + (await v2("auth/me")).coins;
+    assert.equal(totalCoins, 100);
+
+    const beforeSecondCode = (await v1("auth/me")).coins;
+    const second = await post(v1, "recovery/redeem", large);
+    assert.equal(second.session.coins, beforeSecondCode + 1000);
+
+    await v1.importMemoryCard(JSON.stringify(archive));
+    fresh();
+    const reloaded = createLocalGameApi({ store: createSnapshotStore("local"), activationLookup });
+    await assert.rejects(post(reloaded, "recovery/preview", small), used);
+    await assert.rejects(post(reloaded, "recovery/redeem", large), used);
+  });
+});
+
 test("Book!-edition memory cards are refused by the first edition", () => {
   const state = v1State();
   state.profiles["local-hunter"].bookState = { bookVersion: 3 };

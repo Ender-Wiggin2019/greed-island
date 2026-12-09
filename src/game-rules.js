@@ -992,7 +992,7 @@ export function applyRiskDiceRoll({
 
   if (isLucky) {
     const luckGain = ownsDice ? 18 : 12;
-    const coinBonus = before < MAX_LUCK ? (ownsDice ? 3 : 2) : 0;
+    const coinBonus = ownsDice ? 3 : 2;
     const nextLuck = clampLuck(before + luckGain);
     return {
       face,

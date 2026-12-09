@@ -14,6 +14,7 @@
 
 import manifest from "../data/activation-codes.json" with { type: "json" };
 import { sha256Bytes, bytesToHex, utf8ToBytes, concatBytes } from "./crypto-seal.js";
+import { withScopeLock } from "./engine.js";
 
 const CODE_ALPHABET_RE = /^GIR[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/u;
 export const LOCAL_ACTIVATION_SALT = "GI-ACTIVATION-LOCAL-V1";
@@ -73,7 +74,7 @@ export function lookupLocalActivationCode(input) {
   return { hash, coins, tierLabel: activationTierLabel(coins), codeHint: maskActivationCode(norm) };
 }
 
-export function readDeviceActivationLedger() {
+function readDeviceActivationLedger() {
   try {
     const raw = globalThis.localStorage?.getItem(DEVICE_LEDGER_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
@@ -83,9 +84,21 @@ export function readDeviceActivationLedger() {
   }
 }
 
-export function recordDeviceActivation(hash, entry) {
-  try {
+export function withDeviceActivationLedger(hash, operation) {
+  // Both editions use this lock. Publish the receipt only after the save
+  // transaction has persisted the balance and its own redemption record.
+  return withScopeLock("activation-codes", async () => {
     const ledger = readDeviceActivationLedger();
+    const result = await operation(Boolean(ledger[hash]));
+    if (result.redeemed) {
+      recordDeviceActivation(ledger, hash, { coins: result.coins, at: Date.now() });
+    }
+    return result;
+  });
+}
+
+function recordDeviceActivation(ledger, hash, entry) {
+  try {
     ledger[hash] = entry;
     globalThis.localStorage?.setItem(DEVICE_LEDGER_KEY, JSON.stringify(ledger));
   } catch {

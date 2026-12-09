@@ -21,8 +21,7 @@ import {
 import {
   lookupLocalActivationCode,
   normalizeActivationCode,
-  readDeviceActivationLedger,
-  recordDeviceActivation,
+  withDeviceActivationLedger,
 } from "./activation-codes.js";
 import {
   BOOK_GAMEPLAY_VERSION,
@@ -1074,12 +1073,11 @@ export function createLocalGameApi({
       if (!hit) {
         throw new GameApiError("激活码无效，请核对管理员提供的完整激活码。", { status: 404, code: "RECOVERY_CODE_INVALID" });
       }
-      const deviceLedger = readDeviceActivationLedger();
-      return transaction(async (state) => {
+      return withDeviceActivationLedger(hit.hash, (alreadyRedeemed) => transaction(async (state) => {
         const current = requireActive(state);
         const timestamp = nowMs(now);
         const ledger = state.redeemedCodes && typeof state.redeemedCodes === "object" ? state.redeemedCodes : {};
-        if (ledger[hit.hash] || deviceLedger[hit.hash]) {
+        if (ledger[hit.hash] || alreadyRedeemed) {
           throw new GameApiError("这枚激活码已在本机使用过。", { status: 409, code: "RECOVERY_CODE_USED" });
         }
         if (route === "recovery/preview") {
@@ -1088,7 +1086,6 @@ export function createLocalGameApi({
         current.coins = Number(current.coins || 0) + hit.coins;
         current.updatedAt = timestamp;
         state.redeemedCodes = { ...ledger, [hit.hash]: { profileId: current.id, coins: hit.coins, at: timestamp } };
-        recordDeviceActivation(hit.hash, { coins: hit.coins, at: timestamp });
         return {
           state,
           value: {
@@ -1099,7 +1096,7 @@ export function createLocalGameApi({
             session: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById),
           },
         };
-      });
+      }));
     }
 
     if (method === "POST" && route === "auth/register") {
