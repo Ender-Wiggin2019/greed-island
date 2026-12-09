@@ -6,7 +6,9 @@ import "../styles/license.css";
 
 const LICENSE_ART = "/art/license/license-blank.webp";
 const CJK_SANS = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif';
-const CJK_SERIF = '"Songti SC", "Noto Serif SC", Georgia, serif';
+// Island Pop display/numeral faces (loaded by src/styles/tokens.css).
+const CJK_SERIF = '"GI Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+const NUMERAL = '"GI Numeral", "GI Display", ui-rounded, sans-serif';
 
 const STAT_LABELS = {
   packsOpened: "开包次数",
@@ -162,6 +164,12 @@ export async function renderHunterLicensePngResult({
   stats = {},
 }) {
   const image = await loadImage(LICENSE_ART);
+  try {
+    await Promise.all([
+      document.fonts?.load?.('32px "GI Display"', "猎人协会贪婪之岛成就"),
+      document.fonts?.load?.('32px "GI Numeral"', "0123456789/"),
+    ]);
+  } catch { /* fall back to system faces */ }
   const canvas = document.createElement("canvas");
   const naturalW = image.naturalWidth || 1600;
   const naturalH = image.naturalHeight || 1000;
@@ -208,7 +216,7 @@ export async function renderHunterLicensePngResult({
     size: width * 0.0145,
     color: "#3d3a54",
     align: "right",
-    family: "monospace",
+    family: NUMERAL,
   });
 
   // Row 1 yellow-tabbed cream pills (y: 54.64%..63.00%)
@@ -232,7 +240,7 @@ export async function renderHunterLicensePngResult({
   drawExportText(ctx, progressText(collection), width * 0.737, height * 0.602, {
     size: width * 0.017,
     weight: 800,
-    family: "monospace",
+    family: NUMERAL,
   });
 
   // Row 2 green-tabbed cream pills (y: 67.84%..74.50%)
@@ -245,7 +253,7 @@ export async function renderHunterLicensePngResult({
     size: width * 0.015,
     weight: 800,
     color: "#df3f5b",
-    family: "monospace",
+    family: NUMERAL,
   });
 
   drawExportText(ctx, "CARDS", width * 0.613, height * 0.696, {
@@ -256,7 +264,7 @@ export async function renderHunterLicensePngResult({
   drawExportText(ctx, numberText(totalDrawn), width * 0.613, height * 0.724, {
     size: width * 0.015,
     weight: 800,
-    family: "monospace",
+    family: NUMERAL,
   });
 
   drawExportText(ctx, "BADGES", width * 0.834, height * 0.696, {
@@ -267,14 +275,16 @@ export async function renderHunterLicensePngResult({
   drawExportText(ctx, `${numberText(badgeProgress.current)} / ${numberText(badgeProgress.total)}`, width * 0.834, height * 0.724, {
     size: width * 0.015,
     weight: 800,
-    family: "monospace",
+    family: NUMERAL,
   });
 
   // Detachable lower field record ledger
   const ledgerTop = cardHeight;
-  ctx.fillStyle = "#24223d";
+  ctx.fillStyle = "#22185c";
   ctx.fillRect(0, ledgerTop, width, ledgerHeight);
-  ctx.fillStyle = "#94d7e8";
+  ctx.fillStyle = "#16132e";
+  ctx.fillRect(0, ledgerTop, width, 12);
+  ctx.fillStyle = "#ffd23f";
   ctx.fillRect(0, ledgerTop, width, 8);
   drawExportText(ctx, "HUNTER ASSOCIATION · FIELD RECORD", width * 0.055, ledgerTop + 44, {
     size: width * 0.018,
@@ -283,14 +293,14 @@ export async function renderHunterLicensePngResult({
   });
   drawExportText(ctx, "ACHIEVEMENTS", width * 0.055, ledgerTop + 86, {
     size: width * 0.014,
-    color: "#94d7e8",
+    color: "#8ff5e8",
     family: CJK_SERIF,
   });
   achievementList.slice(0, 6).forEach((item, index) => {
     const y = ledgerTop + 124 + index * 38;
     drawExportText(ctx, "◆", width * 0.06, y, {
       size: width * 0.012,
-      color: "#ffd33d",
+      color: "#ffd23f",
     });
     const label = String(item.label ?? "").slice(0, 36);
     const detail = String(item.detail ?? "").slice(0, 44);
@@ -301,13 +311,13 @@ export async function renderHunterLicensePngResult({
     });
     drawExportText(ctx, detail, width * 0.08, y + 15, {
       size: width * 0.009,
-      color: "#9fb4b6",
+      color: "#d8cffb",
       family: CJK_SANS,
     });
   });
   drawExportText(ctx, "ACTUAL STATS", width * 0.61, ledgerTop + 86, {
     size: width * 0.014,
-    color: "#94d7e8",
+    color: "#8ff5e8",
     family: CJK_SERIF,
   });
   statList.slice(0, 6).forEach((item, index) => {
@@ -317,13 +327,13 @@ export async function renderHunterLicensePngResult({
     const y = ledgerTop + 124 + row * 48;
     drawExportText(ctx, item.label, x, y - 8, {
       size: width * 0.009,
-      color: "#9fb4b6",
+      color: "#d8cffb",
       family: CJK_SANS,
     });
     drawExportText(ctx, item.value, x, y + 13, {
       size: width * 0.013,
       color: "#fff0bc",
-      family: "monospace",
+      family: NUMERAL,
     });
   });
 
@@ -409,7 +419,7 @@ export default function HunterLicense({
         </span>
         <button
           type="button"
-          className="hunter-license-export"
+          className="hunter-license-export gi-btn gi-btn--sm"
           onClick={exportPng}
           disabled={exporting}
         >

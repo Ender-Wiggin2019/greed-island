@@ -1,6 +1,7 @@
 /* ==========================================================================
-   GREED ISLAND · MASADORA FORTUNE LEDGER, DORIAS RISKY DICE & RELIC EGGS
-   Matches references/shop-desktop.webp & src/styles/pocket.css craft standards
+   GREED ISLAND · 奇运积蓄 DOCK, 多利亚斯赌台 (№ 025) & RELIC EGGS — Island Pop
+   Accent: coral / pink for fortune, sun for coins & 大吉. Tokens only.
+   The 3D obsidian icosahedron itself is drawn by WebGL; only chrome lives here.
    ========================================================================== */
 
 .gi-glyph {
@@ -12,91 +13,54 @@
 .inline-glyph {
   vertical-align: -2px;
   margin-right: 2px;
-  color: var(--gold-bright);
+  color: var(--sun);
 }
 
-/* ---------- Shared Engraved Seal Chips ---------- */
+/* ---------- Shared seal chips (sticker pills) ---------- */
 .gi-seal-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 9px;
-  border-radius: 4px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  border: 1px solid rgba(214, 184, 118, 0.34);
-  background: rgba(16, 26, 21, 0.85);
-  color: #e6dab8;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 400 12.5px/1 var(--font-display);
+  font-style: normal;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
 }
 
-.gi-seal-chip.is-gold {
-  border-color: rgba(242, 206, 122, 0.52);
-  background: rgba(62, 47, 18, 0.52);
-  color: #ffe6a6;
-}
+.gi-seal-chip.is-gold { background: var(--sun); }
+.gi-seal-chip.is-emerald { background: var(--leaf); }
+.gi-seal-chip.is-angel { background: var(--sky); }
+.gi-seal-chip.is-silver { background: var(--paper-3); }
 
-.gi-seal-chip.is-emerald {
-  border-color: rgba(122, 224, 174, 0.44);
-  background: rgba(16, 52, 38, 0.56);
-  color: #a9f5cf;
-}
-
-.gi-seal-chip.is-angel {
-  border-color: rgba(154, 222, 255, 0.48);
-  background: rgba(20, 48, 66, 0.58);
-  color: #d6f3ff;
-}
-
-.gi-seal-chip.is-silver {
-  border-color: rgba(214, 224, 232, 0.42);
-  background: rgba(34, 42, 48, 0.62);
-  color: #e4ecf2;
-}
-
-/* ---------- Segmented Engraved Brass Fortune Gauge ---------- */
+/* ---------- Fortune gauge (striped candy bar on an ink track) ---------- */
 .fortune-gauge {
   position: relative;
-  height: 12px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, #050a08, #0c1712);
-  border: 1px solid rgba(226, 192, 118, 0.42);
-  box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.78),
-    0 1px 0 rgba(255, 240, 196, 0.08);
+  height: 14px;
+  border-radius: var(--r-pill);
   overflow: hidden;
+  border: var(--line) solid var(--ink-900);
+  background: var(--night-950);
 }
 
-.fortune-gauge.is-compact {
-  height: 8px;
-  border-radius: 4px;
-}
-
-.fortune-gauge.is-mini {
-  height: 6px;
-  border-radius: 3px;
-}
+.fortune-gauge.is-compact { height: 10px; border-width: 2px; }
+.fortune-gauge.is-mini { height: 8px; border-width: 1.5px; }
 
 .fortune-gauge-fill {
   position: relative;
   height: 100%;
-  background: linear-gradient(90deg, #2b8260 0%, #7aa55a 34%, #d8ae4e 68%, #ffe79e 94%, #fff8dc 100%);
-  box-shadow:
-    0 0 16px rgba(248, 212, 118, 0.48),
-    inset 0 1px 0 rgba(255, 252, 232, 0.56);
-  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.fortune-gauge-fill::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 14px;
-  background: linear-gradient(90deg, transparent, rgba(255, 252, 236, 0.85));
-  filter: blur(1px);
-  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0 32%, transparent 32%),
+    repeating-linear-gradient(-45deg, var(--pink) 0 6px, var(--coral) 6px 12px);
+  transition: width 0.55s var(--ease-out);
 }
 
 .fortune-gauge-ticks {
@@ -105,55 +69,61 @@
   pointer-events: none;
   background: repeating-linear-gradient(
     90deg,
-    transparent 0,
-    transparent calc(10% - 1px),
-    rgba(246, 224, 166, 0.28) calc(10% - 1px),
-    rgba(246, 224, 166, 0.28) 10%
+    transparent 0 calc(10% - 1.5px),
+    rgba(18, 12, 51, 0.55) calc(10% - 1.5px) 10%
   );
 }
 
+/* 大吉降临: sun bar with a sweeping glint (transform-only). */
 .fortune-dock.is-max .fortune-gauge-fill,
 .dorias-fortune-pill.is-max .fortune-gauge-fill {
-  background: linear-gradient(90deg, #e7b94c, #fff0b4, #d99b32, #ffe590);
-  background-size: 200% 100%;
-  animation: giFortuneShimmer 2.4s linear infinite;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0 32%, transparent 32%),
+    repeating-linear-gradient(-45deg, var(--sun) 0 6px, var(--sun-deep) 6px 12px);
 }
 
-@keyframes giFortuneShimmer {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 200% 50%; }
+.fortune-dock.is-max .fortune-gauge-fill::after,
+.dorias-fortune-pill.is-max .fortune-gauge-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  transform: translateX(-120%);
+  animation: gi-fortune-glint 2.4s var(--ease-out) infinite;
 }
 
-/* ---------- Dice Charge Pips (Mirrors Toraemon Pocket Slots) ---------- */
+@keyframes gi-fortune-glint {
+  0% { transform: translateX(-120%); }
+  60%, 100% { transform: translateX(320%); }
+}
+
+/* ---------- Dice charge pips (ink tiles that light up sun) ---------- */
 .dice-charge-pips {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
-.dice-charge-pips.is-compact {
-  gap: 4px;
-}
+.dice-charge-pips.is-compact { gap: 4px; }
 
 .dice-pip-slot {
   position: relative;
   width: 28px;
-  height: 24px;
-  border-radius: 5px;
+  height: 26px;
   overflow: hidden;
   display: grid;
   place-items: center;
-  border: 1px solid rgba(212, 184, 120, 0.26);
-  background: rgba(7, 13, 10, 0.88);
-  color: rgba(186, 180, 162, 0.38);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
-  transition: border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+  border-radius: var(--r-xs);
+  border: 2px solid var(--ink-900);
+  background: var(--night-900);
+  color: var(--on-night-3);
+  box-shadow: var(--pop-1);
 }
 
 .dice-charge-pips.is-compact .dice-pip-slot {
-  width: 21px;
-  height: 19px;
-  border-radius: 4px;
+  width: 22px;
+  height: 21px;
 }
 
 .dice-pip-fill {
@@ -162,7 +132,8 @@
   right: 0;
   bottom: 0;
   height: var(--fill-pct, 0%);
-  background: linear-gradient(0deg, rgba(216, 174, 82, 0.38), rgba(246, 214, 132, 0.14));
+  background: var(--coral);
+  opacity: 0.55;
   pointer-events: none;
   transition: height 0.6s linear;
 }
@@ -172,212 +143,204 @@
   z-index: 1;
 }
 
-.dice-pip-slot.is-charging {
-  border-color: rgba(226, 192, 114, 0.56);
-  color: #dfd0a6;
-}
+.dice-pip-slot.is-charging { color: var(--cream); }
 
 .dice-pip-slot.is-ready {
-  border-color: rgba(244, 210, 124, 0.85);
-  background: linear-gradient(145deg, rgba(56, 44, 18, 0.92), rgba(24, 21, 12, 0.96));
-  color: #fae0a2;
-  box-shadow:
-    0 0 10px rgba(242, 206, 118, 0.28),
-    inset 0 1px 0 rgba(255, 248, 220, 0.34);
-}
-
-.dice-charge-pips.is-full .dice-pip-slot.is-ready {
-  border-color: #f4d27c;
+  background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%);
+  color: var(--ink-900);
 }
 
 /* ==========================================================================
-   SHOP COUNTER FORTUNE LEDGER DOCK (奇运积蓄)
+   SHOP DOCK · 奇运积蓄 (№ 013 幸运存折) + 风险骰子 portal
    ========================================================================== */
 .fortune-dock {
   position: relative;
-  margin-top: 14px;
-  padding: 13px 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(196, 162, 98, 0.34);
-  background:
-    radial-gradient(ellipse at 10% 50%, rgba(223, 194, 132, 0.11), transparent 52%),
-    radial-gradient(ellipse at 88% 50%, rgba(44, 92, 68, 0.14), transparent 56%),
-    linear-gradient(108deg, rgba(16, 29, 23, 0.95), rgba(10, 18, 15, 0.97));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 238, 192, 0.08),
-    0 10px 26px rgba(0, 0, 0, 0.36);
+  isolation: isolate;
+  overflow: hidden;
+  margin-top: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  transition: border-color 0.28s ease, box-shadow 0.28s ease;
+  gap: 18px;
+  padding: 14px 18px;
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
 }
 
+/* Flat pink sunburst behind the passbook corner. */
 .fortune-dock::before {
   content: "";
   position: absolute;
-  inset: 4px;
-  border-radius: 8px;
-  border: 1px solid rgba(223, 194, 132, 0.08);
+  left: -60px;
+  top: 50%;
+  width: 280px;
+  height: 280px;
+  z-index: -1;
   pointer-events: none;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, var(--pink) 0deg 9deg, transparent 9deg 22.5deg);
+  opacity: 0.14;
+  transform: translateY(-50%);
 }
 
-.fortune-dock.is-max {
-  border-color: rgba(246, 210, 118, 0.72);
-  background:
-    radial-gradient(ellipse at 18% 50%, rgba(246, 204, 96, 0.2), transparent 58%),
-    linear-gradient(108deg, rgba(30, 28, 16, 0.95), rgba(13, 20, 15, 0.97));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 206, 0.16),
-    0 12px 28px rgba(0, 0, 0, 0.42),
-    0 0 26px rgba(240, 196, 94, 0.16);
+.fortune-dock.is-max,
+.fortune-dock.is-surging {
+  box-shadow: 0 0 0 3px var(--sun), var(--pop-panel);
+}
+
+.fortune-dock.is-max::before {
+  background: repeating-conic-gradient(from 0deg, var(--sun) 0deg 9deg, transparent 9deg 22.5deg);
+  opacity: 0.2;
 }
 
 .fd-left {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   flex: 1;
   min-width: 0;
 }
 
-.fd-medallion {
-  position: relative;
-  width: 50px;
-  height: 54px;
-  border-radius: 8px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: var(--gold-bright);
-  border: 1px solid rgba(223, 194, 132, 0.46);
-  background:
-    radial-gradient(circle at 50% 30%, rgba(244, 210, 124, 0.18), transparent 68%),
-    linear-gradient(160deg, #17271f, #0b1410);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 242, 204, 0.18),
-    0 4px 12px rgba(0, 0, 0, 0.45);
-}
-
-.fd-medallion.is-max {
-  border-color: #f6d57f;
-  color: #fff2c2;
-  box-shadow:
-    0 0 16px rgba(246, 210, 116, 0.36),
-    inset 0 1px 0 rgba(255, 250, 224, 0.36);
-}
-
-.fd-medallion-num {
-  font: 700 11px/1 Georgia, serif;
-  font-variant-numeric: tabular-nums;
-  color: #efe2bd;
-  letter-spacing: 0.03em;
-}
-
-/* No. 013 Luck Passbook Miniature Card Medallion on Shop Dock */
+/* № 013 passbook as a tilted sticker card */
 .fd-passbook-thumb {
   position: relative;
-  width: 48px;
-  height: 66px;
+  width: 52px;
+  height: 72px;
   padding: 0;
-  border-radius: 6px;
-  overflow: hidden;
   flex-shrink: 0;
-  border: 1.5px solid rgba(236, 200, 118, 0.62);
-  background: #0d1612;
-  box-shadow:
-    0 6px 16px rgba(0, 0, 0, 0.48),
-    0 0 14px rgba(236, 198, 112, 0.16);
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  border: var(--line) solid var(--ink-900);
+  background: var(--night-900);
+  box-shadow: var(--pop-2);
+  transform: rotate(-4deg);
+  transition: transform var(--dur-2) var(--ease-pop);
   cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .fd-passbook-thumb:hover {
-  transform: translateY(-2px) scale(1.04);
-  border-color: #ffe298;
-  box-shadow:
-    0 10px 22px rgba(0, 0, 0, 0.54),
-    0 0 18px rgba(246, 210, 118, 0.34);
+  transform: rotate(0deg) translateY(-2px) scale(1.05);
 }
 
 .fd-passbook-thumb.is-max {
-  border-color: #ffe79e;
-  box-shadow:
-    0 0 22px rgba(250, 214, 112, 0.46),
-    0 6px 16px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 3px var(--sun), var(--pop-2);
 }
 
 .fd-passbook-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
 }
 
-.fd-passbook-code {
+.fd-passbook-code,
+.fd-dice-code {
   position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
-  padding: 1px 0;
-  border-radius: 3px;
-  background: rgba(8, 13, 11, 0.88);
-  color: #f6dc96;
-  font: 700 9px/1.2 Georgia, serif;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  padding: 2px 0 1px;
+  border-radius: var(--r-xs);
+  background: var(--ink-900);
+  color: var(--pink);
+  font: 400 10px/1 var(--font-num);
+  letter-spacing: 0.04em;
   text-align: center;
+}
+
+.fd-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.fd-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.fd-title-row strong {
+  font: 400 19px/1.15 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--cream);
+  text-shadow: 0 2px 0 var(--ink-900);
 }
 
 .fd-passbook-title {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
-.fortune-dock.is-surging {
-  border-color: rgba(246, 214, 126, 0.72);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 246, 212, 0.18),
-    0 12px 30px rgba(0, 0, 0, 0.45),
-    0 0 28px rgba(244, 206, 108, 0.22);
+.fd-passbook-title svg {
+  color: var(--pink);
+}
+
+.fd-ratio {
+  display: inline-block;
+  padding: 3px 9px 2px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--pink);
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--pop-1);
 }
 
 .fd-ratio.is-surging {
-  color: #fff6c8;
-  text-shadow: 0 0 14px rgba(255, 218, 102, 0.72);
-  animation: giRatioBump 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--sun);
+  animation: giRatioBump 0.32s var(--ease-pop);
 }
 
+.fd-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 12.5px;
+  color: var(--on-night-2);
+}
+
+.fd-lore-note {
+  margin: 0;
+  color: var(--on-night-2);
+}
+
+.fd-max-callout,
 .fd-surge-note {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #ffe8a6;
+  color: var(--sun-hi);
 }
 
+.fd-max-callout b,
 .fd-surge-note b {
-  color: #ffd866;
+  font: 400 14px/1.2 var(--font-display);
+  color: var(--sun);
 }
 
-/* Lucky Relic Aura Rail + Emotional Card-Bounce Choreography on Luck Reset! */
+/* Lucky relic floor rail */
 .fd-relic-rail {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 7px 9px;
-  margin-top: 2px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(218, 192, 134, 0.12);
+  gap: 6px 10px;
+  padding-top: 8px;
+  border-top: var(--line-thin) dashed var(--on-night-line-2);
 }
 
 .fd-relic-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #a9b4a4;
   flex-shrink: 0;
+  font: 400 13px/1 var(--font-display);
+  color: var(--on-night-3);
 }
 
 .fd-relic-cards {
@@ -388,107 +351,90 @@
 }
 
 .fd-relic-card {
+  --tone: var(--pink);
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px 3px 3px;
-  border-radius: 7px;
-  border: 1px solid rgba(218, 188, 122, 0.3);
-  background: rgba(16, 28, 22, 0.88);
-  color: #e8dec2;
+  padding: 3px 9px 3px 3px;
+  border-radius: var(--r-sm);
+  border: 2px solid var(--ink-900);
+  background: var(--night-900);
+  color: var(--on-night);
+  box-shadow: 0 2px 0 var(--ink-900), inset 3px 0 0 var(--tone);
+  transition: transform var(--dur-2) var(--ease-pop);
   cursor: pointer;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.fd-relic-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(246, 214, 132, 0.65);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-}
-
-.fd-relic-card.tone-emerald {
-  border-color: rgba(114, 224, 174, 0.36);
-}
-
-.fd-relic-card.tone-angel {
-  border-color: rgba(154, 224, 255, 0.42);
-}
-
-.fd-relic-card.tone-prismatic {
-  border-color: rgba(244, 148, 232, 0.4);
-}
-
-.fd-relic-card.tone-cosmos {
-  border-color: rgba(116, 188, 255, 0.4);
-}
+.fd-relic-card:hover { transform: translateY(-2px); }
+.fd-relic-card.tone-emerald { --tone: var(--leaf); }
+.fd-relic-card.tone-angel { --tone: var(--sky); }
+.fd-relic-card.tone-prismatic { --tone: var(--pink); }
+.fd-relic-card.tone-cosmos { --tone: var(--violet); }
 
 .fd-relic-thumb {
   width: 24px;
   height: 33px;
-  border-radius: 3.5px;
-  overflow: hidden;
   flex-shrink: 0;
-  border: 1px solid rgba(232, 200, 128, 0.45);
-  background: #0b1210;
+  overflow: hidden;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-900);
+  background: var(--night-950);
 }
 
 .fd-relic-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  display: block;
 }
 
 .fd-relic-meta {
   display: flex;
   align-items: baseline;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.1;
 }
 
 .fd-relic-meta b {
-  font-weight: 650;
-  color: #f3e8ca;
+  font-weight: 600;
+  color: var(--on-night);
 }
 
 .fd-relic-meta em {
+  font: 400 12px/1 var(--font-num);
   font-style: normal;
-  font: 700 11px/1 Georgia, serif;
-  color: #ffd872;
+  color: var(--sun);
 }
 
 .fd-relic-card.is-bouncing {
   z-index: 6;
-  border-color: #ffe896;
-  background: linear-gradient(135deg, rgba(64, 48, 16, 0.96), rgba(28, 32, 20, 0.96));
-  box-shadow:
-    0 12px 26px rgba(0, 0, 0, 0.56),
-    0 0 22px rgba(255, 214, 86, 0.72),
-    inset 0 1px 0 rgba(255, 250, 224, 0.45);
-  animation: giRelicCardHop 0.42s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+  background: var(--sun);
+  color: var(--ink-900);
+  animation: giRelicCardHop 0.42s var(--ease-pop) both;
 }
+.fd-relic-card.is-bouncing .fd-relic-meta b,
+.fd-relic-card.is-bouncing .fd-relic-meta em { color: var(--ink-900); }
 
 .fd-relic-card.has-bounced:not(.is-bouncing) {
-  border-color: rgba(246, 214, 124, 0.62);
-  box-shadow: 0 0 12px rgba(246, 208, 102, 0.24);
+  box-shadow: 0 2px 0 var(--ink-900), inset 3px 0 0 var(--tone), 0 0 0 2px var(--sun);
 }
 
 .fd-relic-pop {
   position: absolute;
   left: 50%;
-  top: -10px;
-  transform: translateX(-50%);
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: linear-gradient(115deg, #fff5be, #ffd34d);
-  color: #241300;
-  font: 800 11.5px/1.1 Georgia, serif;
-  box-shadow: 0 4px 12px rgba(255, 208, 66, 0.62);
-  pointer-events: none;
+  top: -12px;
+  padding: 3px 7px 2px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 12px/1 var(--font-num);
   white-space: nowrap;
-  animation: giRelicPopFloat 0.92s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: giRelicPopFloat 0.92s var(--ease-out) forwards;
 }
 
 @keyframes giRelicCardHop {
@@ -511,102 +457,7 @@
   100% { transform: scale(1); }
 }
 
-.fd-copy {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 7px;
-}
-
-.fd-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.fd-title-row strong {
-  font: 700 15.5px/1.2 var(--serif);
-  color: #fff1cc;
-  letter-spacing: 0.06em;
-}
-
-.fd-tier-seal {
-  font-family: var(--serif);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  padding: 2px 8px;
-  border-radius: 3px;
-  border: 1px solid rgba(212, 184, 120, 0.32);
-  background: rgba(14, 25, 20, 0.85);
-  color: #d6cba8;
-}
-
-.fd-tier-seal.is-mid {
-  border-color: rgba(124, 212, 168, 0.42);
-  color: #9df0c6;
-  background: rgba(18, 46, 35, 0.65);
-}
-
-.fd-tier-seal.is-high {
-  border-color: rgba(240, 202, 114, 0.56);
-  color: #ffe39c;
-  background: rgba(54, 42, 16, 0.62);
-}
-
-.fd-tier-seal.is-max {
-  border-color: #ffe59c;
-  color: #1c1406;
-  background: linear-gradient(135deg, #fae092, #d49c36);
-}
-
-.fd-ratio {
-  font: 700 13.5px/1 Georgia, serif;
-  font-variant-numeric: tabular-nums;
-  color: #ffe7a8;
-}
-
-.fd-ratio small {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--faint);
-}
-
-.fd-meta-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  font-size: 12.2px;
-  color: #b7c2b3;
-}
-
-.fd-odd-tag b {
-  font-family: Georgia, serif;
-  color: #f4d78c;
-}
-
-.fd-sep {
-  opacity: 0.45;
-}
-
-.fd-lore-note {
-  color: #9aa798;
-}
-
-.fd-max-callout {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #ffebb6;
-}
-
-.fd-max-callout b {
-  color: #ffd866;
-}
-
-/* Right: Risky Dice Portal Button */
+/* Right: 风险骰子 portal — a night sticker button with a coral edge */
 .fd-actions {
   flex-shrink: 0;
 }
@@ -614,43 +465,41 @@
 .fd-dice-portal {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 7px 13px 7px 7px;
-  border-radius: 9px;
-  border: 1px solid rgba(214, 182, 114, 0.44);
-  background:
-    radial-gradient(circle at 20% 50%, rgba(223, 194, 132, 0.12), transparent 64%),
-    linear-gradient(145deg, rgba(24, 25, 22, 0.96), rgba(11, 16, 14, 0.98));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 196, 0.12),
-    0 6px 18px rgba(0, 0, 0, 0.42);
+  gap: 12px;
+  padding: 7px 14px 7px 7px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--night-500) 0 44%, var(--night-600) 44%);
+  color: var(--cream);
   text-align: left;
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: inset 5px 0 0 var(--coral), var(--pop-2);
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
 .fd-dice-portal:hover {
-  transform: translateY(-2px);
-  border-color: #f4d27c;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 210, 0.2),
-    0 10px 24px rgba(0, 0, 0, 0.5),
-    0 0 18px rgba(240, 200, 102, 0.18);
+  transform: translateY(-1px);
+  box-shadow: inset 5px 0 0 var(--coral), 0 5px 0 var(--ink-900);
+}
+
+.fd-dice-portal:active {
+  transform: translateY(3px);
+  box-shadow: inset 5px 0 0 var(--coral), var(--pop-1);
 }
 
 .fd-dice-portal.is-cooldown {
-  border-color: rgba(186, 162, 116, 0.28);
-  opacity: 0.92;
+  background: var(--night-700);
+  box-shadow: inset 5px 0 0 var(--on-night-3), var(--pop-2);
 }
 
 .fd-dice-card-thumb {
   position: relative;
-  width: 40px;
-  height: 54px;
-  border-radius: 5px;
-  overflow: hidden;
-  border: 1px solid rgba(226, 194, 122, 0.56);
-  background: #0d1215;
+  width: 42px;
+  height: 58px;
   flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--r-xs);
+  border: 2px solid var(--ink-900);
+  background: var(--night-950);
 }
 
 .fd-dice-card-thumb img {
@@ -659,45 +508,33 @@
   object-fit: cover;
 }
 
-.fd-dice-code {
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: 2px;
-  padding: 1px 0;
-  border-radius: 3px;
-  background: rgba(8, 12, 12, 0.86);
-  color: #f4d68c;
-  font: 700 9px/1.2 Georgia, serif;
-  text-align: center;
-}
+.fd-dice-code { color: var(--coral-hi); }
 
 .fd-dice-info {
   display: grid;
-  gap: 6px;
+  gap: 7px;
 }
 
 .fd-dice-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #fff0c8;
+  color: var(--cream);
 }
 
 .fd-dice-title strong {
-  font: 700 14.5px/1.1 var(--serif);
-  letter-spacing: 0.05em;
+  font: 400 18px/1.1 var(--font-display);
+  letter-spacing: 0.02em;
+  text-shadow: 0 2px 0 var(--ink-900);
 }
 
 .fd-dice-arrow {
-  color: var(--gold);
-  opacity: 0.8;
-  transition: transform 0.2s ease;
+  color: var(--sun);
+  transition: transform var(--dur-2) var(--ease-pop);
 }
 
 .fd-dice-portal:hover .fd-dice-arrow {
-  transform: translateX(2px);
-  opacity: 1;
+  transform: translateX(3px);
 }
 
 .fd-dice-cd-row {
@@ -710,30 +547,43 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 600 11.5px/1 Georgia, serif;
+  font: 400 13px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
-  color: #d6ccb0;
+  color: var(--sun-hi);
   white-space: nowrap;
 }
 
 .fd-dice-portal.is-cooldown .fd-dice-cd-label {
-  color: #dfc284;
+  color: var(--on-night-2);
 }
 
 /* ==========================================================================
-   FULL-VIEWPORT IMMERSIVE DORIAS CASINO STAGE (多利亚斯赌台 · № 025)
+   FULL-VIEWPORT 多利亚斯赌台 · № 025 风险骰子
+   The stage is dressed as a G.I. card: header plates (number · name ·
+   rank-limit), a black card body with a cream picture-window rule around the
+   crimson felt (drawn in WebGL), marquee bulbs, and a cream description
+   panel in a crimson marbled border as the console. Tokens only; the felt
+   crimson is mixed from --coral-deep and --night-950.
    ========================================================================== */
+.dorias-stage,
+.dice3d-wrap {
+  --felt: color-mix(in srgb, var(--coral-deep) 62%, var(--night-950));
+  --felt-deep: color-mix(in srgb, var(--coral-deep) 28%, var(--night-950));
+}
+
 .dorias-stage {
   position: fixed;
   inset: 0;
   z-index: 80;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  padding: 18px clamp(14px, 3vw, 34px) 20px;
-  gap: 14px;
-  background: #050a07;
+  gap: 16px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) calc(clamp(14px, 3vw, 34px) + env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) calc(clamp(14px, 3vw, 34px) + env(safe-area-inset-left, 0px));
   overflow: hidden;
-  animation: giDoriasFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--night-950);
+  color: var(--on-night);
+  animation: giDoriasFadeIn 0.32s var(--ease-out);
 }
 
 @keyframes giDoriasFadeIn {
@@ -741,88 +591,161 @@
   to { opacity: 1; transform: scale(1); }
 }
 
+/* Casino hall: flat sun/coral sunburst behind everything + sparkle tiles */
 .dorias-backdrop {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(22, 54, 40, 0.42), rgba(7, 14, 11, 0.95) 62%, #040706 100%),
-    repeating-linear-gradient(
-      90deg,
-      rgba(255, 224, 152, 0.014) 0,
-      rgba(255, 224, 152, 0.014) 1px,
-      transparent 1px,
-      transparent 84px
-    );
+    repeating-conic-gradient(from -4deg at 50% 48%,
+      color-mix(in srgb, var(--coral) 12%, transparent) 0deg 7deg,
+      transparent 7deg 15deg,
+      color-mix(in srgb, var(--sun) 6%, transparent) 15deg 22deg,
+      transparent 22deg 30deg),
+    radial-gradient(120% 85% at 50% 48%, var(--night-700) 0%, var(--night-900) 55%, var(--night-950) 100%);
 }
 
+.dorias-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.4;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='%23fff6e0'%3E%3Cpath transform='translate(30 40) scale(.8)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.3'/%3E%3Cpath transform='translate(170 110) scale(.5)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.25'/%3E%3Cpath transform='translate(96 190) scale(.6)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.2'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 220px 220px;
+}
+
+/* Ambient stage light (blur allowed on stages, never on UI); opacity-only fades */
 .dorias-spotlight {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 44%, rgba(235, 192, 98, 0.14), transparent 52%);
-  transition: opacity 0.4s ease, background 0.4s ease;
+  background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--coral) 16%, transparent), transparent 55%);
 }
 
-.dorias-stage.is-focused .dorias-spotlight {
-  background: radial-gradient(circle at 50% 44%, rgba(246, 206, 114, 0.22), rgba(0, 0, 0, 0.46) 60%);
+.dorias-spotlight::before,
+.dorias-spotlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.45s var(--ease-out);
 }
 
-.dorias-stage.is-lucky-mood .dorias-spotlight {
-  background: radial-gradient(circle at 50% 44%, rgba(250, 210, 102, 0.2), transparent 56%);
+/* Focus: the hall dims, a pool of lantern light stays on the table */
+.dorias-spotlight::before {
+  background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--sun) 16%, transparent), rgba(10, 6, 34, 0.62) 58%);
 }
 
-.dorias-stage.is-curse-mood .dorias-spotlight {
-  background: radial-gradient(circle at 50% 44%, rgba(210, 38, 28, 0.22), rgba(8, 2, 2, 0.52) 60%);
+.dorias-spotlight::after {
+  background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--coral-deep) 34%, transparent), rgba(10, 6, 34, 0.66) 60%);
 }
 
-/* Top Ceremonial Header Rail */
+.dorias-stage.is-focused .dorias-spotlight::before,
+.dorias-stage.is-lucky-mood .dorias-spotlight::before { opacity: 1; }
+.dorias-stage.is-lucky-mood .dorias-spotlight::before { opacity: 0.7; }
+.dorias-stage.is-curse-mood .dorias-spotlight::after { opacity: 1; }
+
+/* ---------- Header: G.I. card plates ---------- */
 .dorias-topbar {
   position: relative;
   z-index: 4;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px 18px;
-  max-width: 1120px;
   width: 100%;
+  max-width: 1120px;
   margin: 0 auto;
-  transition: opacity 0.35s ease;
+  transition: opacity 0.35s ease, transform 0.35s var(--ease-out);
 }
 
 .dorias-stage.is-focused .dorias-topbar,
 .dorias-stage.is-focused .dorias-console {
-  opacity: 0.46;
+  opacity: 0.38;
 }
+
+.dorias-stage.is-focused .dorias-topbar { transform: translateY(-4px); }
+.dorias-stage.is-focused .dorias-console { transform: translateY(6px); }
 
 .dorias-title-block {
   display: grid;
-  gap: 2px;
+  gap: 7px;
+  min-width: 0;
 }
 
 .dorias-eyebrow {
+  font: 400 12px/1 var(--font-shout);
+  letter-spacing: 0.14em;
+  color: var(--coral-hi);
+}
+
+/* Three cream plates on an ink rail, like the header of every G.I. card */
+.gi-plate-row {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 5px;
+  margin: 0;
+  padding: 4px;
+  border-radius: 11px;
+  background: var(--ink-900);
+  box-shadow: 0 4px 0 rgba(10, 6, 34, 0.6);
+  max-width: 100%;
+}
+
+.gi-plate {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font: 700 11px/1 Georgia, serif;
-  letter-spacing: 0.16em;
-  color: var(--gold);
-  opacity: 0.88;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink-900);
+  /* inner engraved rule */
+  box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 4.5px var(--ink-900);
+  white-space: nowrap;
 }
 
-.dorias-title-block h2 {
-  font: 700 clamp(1.18rem, 2.2vw, 1.48rem)/1.2 var(--serif);
-  color: #fff4d6;
-  letter-spacing: 0.08em;
+/* Ring ornaments where the plates meet */
+.gi-plate + .gi-plate::before,
+.gi-plate + .gi-plate::after {
+  content: "";
+  position: absolute;
+  left: -7px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper-2);
 }
 
-.dorias-title-block h2 small {
-  font-size: 0.68em;
-  font-weight: 500;
-  color: #a8b4a6;
-  letter-spacing: 0.05em;
-  margin-left: 6px;
+.gi-plate + .gi-plate::before { top: -3px; }
+.gi-plate + .gi-plate::after { bottom: -3px; }
+
+.gi-plate.is-num {
+  min-width: 52px;
+  font: 400 27px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.gi-plate.is-name b {
+  font: 400 23px/1 var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.gi-plate.is-name small {
+  font: 500 12px/1 var(--font-body);
+  color: var(--ink-soft);
+  letter-spacing: 0.06em;
+}
+
+.gi-plate.is-rank {
+  min-width: 70px;
+  font: 400 22px/1 var(--font-num);
+  letter-spacing: 0.02em;
 }
 
 .dorias-top-metrics {
@@ -836,82 +759,89 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(212, 182, 114, 0.36);
-  background: rgba(11, 21, 17, 0.86);
-  color: var(--gold-bright);
   min-width: 196px;
+  padding: 6px 12px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--pink);
+  box-shadow: var(--pop-2);
 }
 
 .dorias-fortune-pill.is-max {
-  border-color: rgba(248, 212, 118, 0.78);
-  box-shadow: 0 0 18px rgba(244, 202, 98, 0.2);
+  color: var(--sun);
+  box-shadow: 0 0 0 3px var(--sun), var(--pop-2);
 }
 
 .dorias-fp-body {
   flex: 1;
   display: grid;
-  gap: 4px;
+  gap: 5px;
 }
 
 .dorias-fp-row {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  font-size: 11.5px;
-  color: #cad3c6;
+  font: 400 13px/1 var(--font-display);
+  color: var(--on-night-2);
 }
 
 .dorias-fp-row b {
-  font-family: Georgia, serif;
+  margin-left: auto;
+  font: 400 16px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
-  color: #ffe8aa;
+  color: var(--cream);
 }
 
 .dorias-fp-row em {
-  margin-left: auto;
+  font: 400 11px/1 var(--font-num);
   font-style: normal;
-  font-family: var(--serif);
-  font-size: 11px;
-  color: var(--gold);
+  color: var(--on-night-3);
 }
 
 .dorias-coin-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(212, 182, 114, 0.34);
-  background: rgba(11, 21, 17, 0.86);
-  font: 700 13.5px/1 Georgia, serif;
+  height: 40px;
+  padding: 0 12px 0 6px;
+  border-radius: var(--r-pill);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--night-500) 0 50%, var(--night-600) 50%);
+  color: var(--sun-hi);
+  font: 400 18px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
-  color: #ffe8a8;
+  text-shadow: 0 2px 0 var(--ink-900);
+  box-shadow: var(--pop-1);
 }
 
 .dorias-close-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
+  height: 40px;
   padding: 0 14px;
-  border-radius: 8px;
-  border: 1px solid rgba(212, 182, 114, 0.36);
-  background: rgba(16, 26, 21, 0.88);
-  color: #ebe4d2;
-  font-size: 13px;
-  font-weight: 600;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--paper) 0 42%, var(--paper-2) 42%);
+  color: var(--ink-900);
+  font: 400 16px/1 var(--font-display);
+  box-shadow: var(--pop-2);
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
 }
 
 .dorias-close-btn:hover {
-  border-color: var(--gold-bright);
-  background: rgba(28, 42, 34, 0.94);
-  color: #fff6dc;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 0 var(--ink-900);
 }
 
-/* Centerpiece Hammered-Brass & Walnut Arena */
+.dorias-close-btn:active {
+  transform: translateY(3px);
+  box-shadow: var(--pop-1);
+}
+
+/* ---------- Centerpiece: card-body frame + marquee bulbs ---------- */
 .dorias-arena-shell {
   position: relative;
   z-index: 3;
@@ -919,45 +849,85 @@
   align-items: center;
   justify-content: center;
   min-height: 0;
-  max-width: 1120px;
   width: 100%;
+  max-width: 1120px;
   margin: 0 auto;
+  padding: 12px;
 }
 
-.dorias-wood-frame {
+.dorias-card-frame {
   position: relative;
-  width: min(980px, 100%);
+  display: flex;
+  flex-direction: column;
+  width: min(1000px, 100%);
   height: 100%;
   min-height: 300px;
-  max-height: 540px;
-  padding: 12px;
-  border-radius: 16px;
-  background:
-    linear-gradient(145deg, #432d1a 0%, #24170d 32%, #191009 68%, #3a2615 100%);
-  border: 1.5px solid rgba(214, 178, 106, 0.56);
-  box-shadow:
-    inset 0 2px 0 rgba(255, 228, 166, 0.24),
-    inset 0 -3px 10px rgba(0, 0, 0, 0.72),
-    0 28px 70px rgba(0, 0, 0, 0.78);
+  max-height: 580px;
+  padding: 12px 12px 0;
+  border-radius: var(--r-xl);
+  border: 3px solid var(--ink-900);
+  background: linear-gradient(165deg, var(--ink-700) 0%, var(--ink-900) 38%);
+  box-shadow: 0 10px 0 rgba(10, 6, 34, 0.55), 0 34px 64px rgba(10, 6, 34, 0.6);
 }
 
-.dorias-corner {
+/* Coral marquee band with two alternating bulb sets (opacity-only chase) */
+.dorias-marquee {
   position: absolute;
-  width: 24px;
-  height: 24px;
-  pointer-events: none;
-  z-index: 5;
-  border-color: #e4c37c;
-  border-style: solid;
-  border-width: 0;
+  inset: -15px;
+  z-index: -1;
+  border-radius: calc(var(--r-xl) + 14px);
+  border: 3px solid var(--ink-900);
+  background: var(--coral-deep);
+  box-shadow: 0 8px 0 var(--ink-900);
 }
 
-.dorias-corner.tl { top: 5px; left: 5px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 10px; }
-.dorias-corner.tr { top: 5px; right: 5px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 10px; }
-.dorias-corner.bl { bottom: 5px; left: 5px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 10px; }
-.dorias-corner.br { bottom: 5px; right: 5px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 10px; }
+.dorias-marquee i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(circle, var(--cream) 0 1.6px, var(--sun-hi) 2.2px 3.2px, var(--sun-deep) 3.6px, transparent 4.2px) 0 0 / 20px 20px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  padding: 9px;
+}
 
-/* ---- 3D WebGL Tray (Shared by Theater & Compact CardDetail) ---- */
+.dorias-marquee i.is-b {
+  background-position: 10px 10px;
+  opacity: 0.3;
+}
+
+.dorias-marquee i.is-a { animation: giMarqueeA 1.1s steps(1, end) infinite; }
+.dorias-marquee i.is-b { animation: giMarqueeB 1.1s steps(1, end) infinite; }
+
+@keyframes giMarqueeA {
+  0% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+@keyframes giMarqueeB {
+  0% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+.dorias-stage.is-focused .dorias-marquee i { animation-duration: 0.36s; }
+.dorias-stage.is-curse-mood .dorias-marquee { background: var(--ink-700); }
+.dorias-stage.is-curse-mood .dorias-marquee i { animation: none; opacity: 0.15; }
+
+.dorias-frame-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  padding: 0 8px;
+  font: 400 11px/1 var(--font-shout);
+  letter-spacing: 0.16em;
+  color: color-mix(in srgb, var(--cream) 62%, transparent);
+}
+
+/* ---- 3D WebGL tray (shared by the stage & the compact CardDetail toy) ---- */
 .dice3d-wrap {
   display: grid;
   gap: 12px;
@@ -967,69 +937,81 @@
   position: relative;
   width: 100%;
   height: 360px;
-  border-radius: 10px;
-  border: 1.5px solid rgba(218, 186, 118, 0.42);
-  background:
-    radial-gradient(ellipse at 50% 45%, rgba(26, 68, 49, 0.58) 0%, rgba(9, 25, 18, 0.94) 62%, #050c09 100%);
-  box-shadow:
-    inset 0 0 68px rgba(0, 0, 0, 0.8),
-    inset 0 1px 0 rgba(250, 224, 162, 0.22);
   overflow: hidden;
+  border-radius: var(--r-lg);
+  /* cream picture-window rule of a G.I. card, keylined in ink */
+  border: 3px solid var(--paper-2);
+  background:
+    radial-gradient(ellipse at 50% 46%, var(--felt) 0%, var(--felt-deep) 62%, var(--night-950) 100%);
+  box-shadow: 0 0 0 2px var(--ink-900), inset 0 0 0 2px var(--ink-900), inset 0 0 70px rgba(10, 6, 34, 0.55);
   cursor: grab;
   touch-action: none;
   user-select: none;
-  transition: border-color 0.32s ease, box-shadow 0.32s ease;
+  -webkit-user-select: none;
 }
 
 .dice3d-tray.is-theater {
-  height: 100%;
-  min-height: 276px;
+  flex: 1;
+  height: auto;
+  min-height: 250px;
 }
 
 .dice3d-wrap.is-compact .dice3d-tray {
-  height: 256px;
-  border-radius: 10px;
+  height: 260px;
 }
 
-.dice3d-tray:active {
-  cursor: grabbing;
+.dice3d-tray:active { cursor: grabbing; }
+.dice3d-tray.is-rolling { cursor: default; }
+
+/* State rings are drawn by ::before so only its opacity animates */
+.dice3d-tray::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  box-shadow: inset 0 0 0 3px var(--ring, var(--sun)), inset 0 0 90px var(--ring-glow, rgba(255, 210, 63, 0.25));
+  transition: opacity 0.3s var(--ease-out);
 }
 
-.dice3d-tray.is-rolling {
-  cursor: default;
+.dice3d-tray.is-charging::before { --ring: var(--sun); opacity: 1; animation: giRenPulse 0.5s ease-in-out infinite alternate; }
+.dice3d-tray.is-lucky-glow::before { --ring: var(--sun); opacity: 1; }
+.dice3d-tray.is-shield-glow::before { --ring: var(--leaf); --ring-glow: rgba(107, 211, 90, 0.28); opacity: 1; }
+.dice3d-tray.is-curse-glow::before { --ring: var(--coral); --ring-glow: rgba(214, 58, 74, 0.5); opacity: 1; }
+
+/* Near-miss: a heartbeat vignette while the die balances on the 大凶 ridge */
+.dice3d-tray.is-suspense::before {
+  --ring: var(--coral);
+  --ring-glow: rgba(10, 6, 34, 0.85);
+  opacity: 1;
+  animation: giHeartbeat 0.62s ease-in-out infinite;
 }
 
-.dice3d-tray.is-charging {
-  border-color: rgba(248, 214, 120, 0.78);
-  box-shadow:
-    inset 0 0 80px rgba(240, 194, 82, 0.16),
-    inset 0 0 50px rgba(0, 0, 0, 0.76);
+@keyframes giRenPulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+@keyframes giHeartbeat {
+  0%, 100% { opacity: 0.45; }
+  14% { opacity: 1; }
+  28% { opacity: 0.6; }
+  42% { opacity: 0.95; }
 }
 
 .dice3d-tray.is-impact {
   animation: dice3d-thump 0.24s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
-.dice3d-tray.is-lucky-glow {
-  border-color: rgba(250, 214, 108, 0.82);
-  box-shadow:
-    inset 0 0 74px rgba(246, 194, 72, 0.18),
-    inset 0 0 46px rgba(0, 0, 0, 0.68);
-}
-
-.dice3d-tray.is-curse-glow {
-  border-color: rgba(232, 58, 44, 0.88);
-  box-shadow:
-    inset 0 0 88px rgba(214, 28, 22, 0.4),
-    inset 0 0 46px rgba(0, 0, 0, 0.76);
-}
-
 .dice3d-tray.is-curse-flash::after {
   content: "";
   position: absolute;
   inset: 0;
+  z-index: 5;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 50%, rgba(255, 48, 32, 0.38), transparent 70%);
+  background: radial-gradient(circle at 50% 50%, rgba(255, 93, 93, 0.45), transparent 70%);
   animation: curse-pulse-flash 0.85s ease-out forwards;
 }
 
@@ -1064,37 +1046,48 @@
   height: 100%;
   display: grid;
   place-items: center;
-  font-family: var(--serif);
-  font-size: 2.4rem;
-  color: var(--gold-bright);
+  font: 400 2.4rem/1 var(--font-display);
+  color: var(--sun);
 }
 
 .dice3d-overlay-top {
   position: absolute;
   top: 12px;
-  left: 14px;
-  right: 14px;
+  left: 12px;
+  right: 12px;
+  z-index: 7;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   pointer-events: none;
-  z-index: 7;
 }
 
-.dice3d-badge {
+/* Odds tag: two flat blocks on one ink pill */
+.dice3d-odds {
+  display: inline-flex;
+  align-items: stretch;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.dice3d-odds em {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 11px;
-  border-radius: 5px;
-  background: rgba(7, 13, 10, 0.78);
-  border: 1px solid rgba(218, 188, 122, 0.32);
-  color: #e4dcc8;
-  backdrop-filter: blur(6px);
+  gap: 4px;
+  padding: 5px 10px 4px;
+  font: 400 13px/1 var(--font-display);
+  font-style: normal;
 }
+
+.dice3d-odds em b {
+  font: 400 14px/1 var(--font-num);
+}
+
+.dice3d-odds .is-lucky { background: var(--paper); color: var(--ink-900); }
+.dice3d-odds .is-curse { background: var(--ink-900); color: var(--coral-hi); }
 
 .dorias-top-right-tags {
   display: inline-flex;
@@ -1102,201 +1095,262 @@
   gap: 8px;
 }
 
-.dorias-charge-tag {
-  font-family: var(--serif);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  padding: 5px 12px;
-  border-radius: 5px;
-  background: rgba(68, 50, 16, 0.88);
-  border: 1px solid #f6d57f;
-  color: #fff2c6;
-  animation: giChargeBlink 0.75s ease-in-out infinite alternate;
-}
-
-@keyframes giChargeBlink {
-  from { opacity: 0.75; }
-  to { opacity: 1; }
-}
-
+.dorias-charge-tag,
 .dice3d-streak {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  font-weight: 800;
-  padding: 5px 11px;
-  border-radius: 5px;
-  background: linear-gradient(135deg, rgba(244, 206, 108, 0.94), rgba(206, 144, 42, 0.94));
-  color: #191005;
-  box-shadow: 0 4px 14px rgba(236, 174, 58, 0.36);
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+  animation: giToastPop 0.24s var(--ease-pop);
 }
 
-/* Engraved Recent Throw Chips */
+.dorias-charge-tag {
+  min-width: 34px;
+  justify-content: center;
+  background: var(--paper);
+}
+
+.dorias-charge-tag.is-full {
+  background: var(--sun);
+  animation: giChargeBlink 0.3s ease-in-out infinite alternate;
+}
+
+.dice3d-streak.is-hot {
+  background: var(--coral);
+  color: var(--cream);
+}
+
+@keyframes giChargeBlink {
+  from { opacity: 0.7; }
+  to { opacity: 1; }
+}
+
+/* Recent throws: casino chips with notched rims */
 .dorias-history-rail {
   position: absolute;
-  left: 14px;
-  bottom: 34px;
+  left: 12px;
+  bottom: 12px;
   z-index: 7;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   pointer-events: none;
 }
 
 .dorias-history-label {
-  font-size: 11px;
-  color: rgba(218, 212, 194, 0.62);
-  letter-spacing: 0.06em;
+  font: 400 12px/1 var(--font-display);
+  color: color-mix(in srgb, var(--cream) 70%, transparent);
 }
 
 .dorias-history-chips {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
 }
 
 .dorias-chip {
-  width: 24px;
-  height: 24px;
-  border-radius: 4px;
+  --chip: var(--paper);
+  --chip-ink: var(--ink-900);
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
-  font: 700 12px/1 var(--serif);
-  border: 1px solid rgba(218, 186, 118, 0.44);
-  background: rgba(12, 18, 15, 0.84);
-  color: #fae0a2;
-  animation: giToastPop 0.24s ease-out;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background:
+    repeating-conic-gradient(var(--chip) 0deg 22deg, var(--chip-notch, var(--coral-deep)) 22deg 30deg);
+  box-shadow: var(--pop-1);
+  animation: giChipDrop 0.32s var(--ease-pop);
 }
 
-.dorias-chip.is-curse {
-  border-color: rgba(238, 72, 58, 0.72);
-  background: rgba(58, 12, 12, 0.9);
-  color: #ff9c90;
+.dorias-chip i {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-900);
+  background: var(--chip);
+  color: var(--chip-ink);
+  font: 400 12px/1 var(--font-display);
+  font-style: normal;
 }
 
-.dorias-chip.is-shield {
-  border-color: rgba(124, 232, 180, 0.72);
-  background: rgba(14, 48, 36, 0.9);
-  color: #b4ffdc;
+.dorias-chip.is-lucky { --chip: var(--sun); }
+.dorias-chip.is-curse { --chip: var(--ink-700); --chip-ink: var(--coral-hi); --chip-notch: var(--coral); }
+.dorias-chip.is-shield { --chip: var(--leaf); --chip-notch: var(--paper); }
+
+@keyframes giChipDrop {
+  from { opacity: 0; transform: translateY(-14px) scale(1.3); }
+  to { opacity: 1; transform: none; }
 }
 
-/* Dramatic Lacquer Verdict Stamp */
+/* ---------- Verdict: a hanko seal + caption, slammed onto the felt ---------- */
 .dice3d-stamp {
   position: absolute;
   left: 50%;
-  bottom: 36px;
-  transform: translateX(-50%);
+  bottom: 22px;
   z-index: 8;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 20px;
-  border-radius: 7px;
+  align-items: stretch;
+  gap: 0;
+  border-radius: var(--r-md);
+  border: 3px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
   white-space: nowrap;
   pointer-events: none;
-  backdrop-filter: blur(10px);
-  animation: dice3d-stamp-in 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: var(--pop-3);
+  transform: translateX(-50%) rotate(-2deg);
+  animation: dice3d-stamp-in 0.46s var(--ease-pop);
 }
 
-.dice3d-stamp b {
-  font-family: var(--serif);
-  font-size: 1.16rem;
-  letter-spacing: 0.12em;
+.dice3d-seal {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 72px;
+  padding: 8px 12px;
+  border-right: 3px solid var(--ink-900);
+  border-radius: calc(var(--r-md) - 3px) 0 0 calc(var(--r-md) - 3px);
+  background: var(--sun);
 }
 
-.dice3d-stamp span {
-  font-size: 0.84rem;
-  font-weight: 600;
+.dice3d-seal b {
+  font: 400 30px/1 var(--font-display);
+  letter-spacing: 0.06em;
 }
 
-.dice3d-stamp.is-lucky {
-  background: rgba(18, 28, 18, 0.92);
-  border: 1.5px solid rgba(246, 212, 114, 0.84);
-  color: #fff3c6;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.56), 0 0 24px rgba(246, 202, 82, 0.26);
+.dice3d-verdict {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  padding: 8px 16px 8px 14px;
 }
 
-.dice3d-stamp.is-curse {
-  background: rgba(52, 10, 10, 0.94);
-  border: 1.5px solid rgba(244, 72, 56, 0.88);
-  color: #ffd8d2;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.68), 0 0 28px rgba(235, 48, 32, 0.42);
+.dice3d-verdict strong {
+  font: 400 19px/1 var(--font-display);
 }
 
-.dice3d-stamp.is-shield {
-  background: rgba(12, 42, 32, 0.94);
-  border: 1.5px solid #7df3ba;
-  color: #dbffec;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.58), 0 0 24px rgba(108, 240, 178, 0.34);
+.dice3d-gains {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 13px/1 var(--font-body);
 }
+
+.dice3d-gains em {
+  font-style: normal;
+}
+
+.dice3d-gains .gi-coins {
+  font-size: 15px;
+}
+
+.dice3d-stamp.is-curse { background: var(--ink-700); color: var(--cream); }
+.dice3d-stamp.is-curse .dice3d-seal { background: var(--coral-deep); color: var(--cream); }
+.dice3d-stamp.is-curse { animation: dice3d-stamp-in 0.46s var(--ease-pop), dice3d-stamp-shake 0.5s 0.4s ease-in-out; }
+.dice3d-stamp.is-shield .dice3d-seal { background: var(--leaf); }
+.dice3d-stamp.is-shield .dice3d-seal b { font-size: 22px; }
+
+.dice3d-stamp.is-compact { bottom: 14px; }
+.dice3d-stamp.is-compact .dice3d-seal { min-width: 56px; padding: 6px 9px; }
+.dice3d-stamp.is-compact .dice3d-seal b { font-size: 22px; }
+.dice3d-stamp.is-compact .dice3d-verdict { padding: 6px 12px 6px 10px; gap: 4px; }
+.dice3d-stamp.is-compact .dice3d-verdict strong { font-size: 16px; }
+.dice3d-stamp.is-compact .dice3d-gains { font-size: 12px; gap: 8px; }
 
 @keyframes dice3d-stamp-in {
-  from { opacity: 0; transform: translate(-50%, 10px) scale(0.92); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  0% { opacity: 0; transform: translateX(-50%) rotate(-9deg) scale(1.6); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translateX(-50%) rotate(-2deg) scale(1); }
+}
+
+@keyframes dice3d-stamp-shake {
+  0%, 100% { transform: translateX(-50%) rotate(-2deg); }
+  20% { transform: translateX(calc(-50% - 6px)) rotate(-3deg); }
+  40% { transform: translateX(calc(-50% + 5px)) rotate(-1deg); }
+  60% { transform: translateX(calc(-50% - 3px)) rotate(-2.5deg); }
+  80% { transform: translateX(calc(-50% + 2px)) rotate(-1.5deg); }
 }
 
 .dice3d-gesture-hint {
   position: absolute;
-  bottom: 10px;
+  bottom: 14px;
   left: 50%;
-  transform: translateX(-50%);
+  z-index: 7;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
-  color: rgba(226, 222, 206, 0.62);
-  pointer-events: none;
+  max-width: calc(100% - 24px);
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(22, 19, 46, 0.62);
+  color: var(--cream);
+  font: 400 13px/1 var(--font-display);
   white-space: nowrap;
-  z-index: 7;
+  pointer-events: none;
+  transform: translateX(-50%);
 }
 
-/* Bottom Brass Casino Console (Full Theater) */
+/* ---------- Console: the card's description panel ---------- */
 .dorias-console {
   position: relative;
   z-index: 4;
-  max-width: 1120px;
-  width: 100%;
-  margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto minmax(240px, 1fr);
+  grid-template-columns: minmax(200px, 1fr) auto minmax(250px, 1fr);
   align-items: center;
-  gap: 16px;
-  padding: 13px 18px;
-  border-radius: 12px;
-  border: 1px solid rgba(206, 172, 106, 0.34);
+  gap: 18px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 14px 18px;
+  border-radius: var(--r-lg);
+  /* crimson marbled border around a cream panel (see the 025 card text box) */
+  border: 7px solid transparent;
   background:
-    linear-gradient(180deg, rgba(16, 28, 22, 0.94), rgba(9, 16, 13, 0.97));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 198, 0.09),
-    0 12px 32px rgba(0, 0, 0, 0.48);
-  transition: opacity 0.35s ease;
+    linear-gradient(var(--paper), var(--paper)) padding-box,
+    radial-gradient(circle at 30% 40%, var(--pink) 0 4px, transparent 5px) 0 0 / 34px 22px border-box,
+    radial-gradient(circle at 70% 70%, var(--coral-hi) 0 3px, transparent 4px) 6px 4px / 26px 18px border-box,
+    radial-gradient(ellipse at 50% 50%, var(--pink-deep) 0 6px, transparent 7px) 13px 9px / 48px 30px border-box,
+    linear-gradient(var(--coral-deep), var(--coral-deep)) border-box;
+  color: var(--ink-900);
+  box-shadow: 0 0 0 2.5px var(--ink-900), inset 0 0 0 2px var(--ink-900), 0 8px 0 2px rgba(10, 6, 34, 0.55);
+  transition: opacity 0.35s ease, transform 0.35s var(--ease-out);
 }
 
 .dorias-charge-panel {
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 
 .dorias-cp-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
 }
 
 .dorias-cp-label {
-  font-family: var(--serif);
-  font-weight: 700;
-  color: #efe4c6;
-  letter-spacing: 0.05em;
+  font: 400 17px/1 var(--font-display);
 }
 
 .dorias-cp-ratio {
-  font-family: Georgia, serif;
+  font: 400 20px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
-  color: var(--gold-bright);
+  color: var(--coral-deep);
+}
+
+.dorias-cp-ratio small {
+  font-size: 13px;
+  color: var(--ink-soft);
 }
 
 .dorias-cp-timer {
@@ -1304,114 +1358,216 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 600 12px/1 Georgia, serif;
+  padding: 4px 9px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun-hi);
+  font: 400 13px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
-  color: #b7d8c5;
 }
 
 .dorias-cp-rule {
-  font-size: 11.2px;
-  color: #8f9e90;
+  font-size: 12px;
+  color: var(--ink-soft);
 }
 
+/* Charge slots become casino chips inside the console */
+.dorias-console .dice-charge-pips { gap: 6px; }
+
+.dorias-console .dice-pip-slot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, var(--paper-2) 0 9px, var(--ink-900) 9.5px 11px, transparent 11.5px),
+    repeating-conic-gradient(var(--paper-3) 0deg 22deg, var(--paper-2) 22deg 30deg);
+  color: var(--ink-soft);
+}
+
+.dorias-console .dice-pip-slot.is-ready {
+  background:
+    radial-gradient(circle, var(--sun) 0 9px, var(--ink-900) 9.5px 11px, transparent 11.5px),
+    repeating-conic-gradient(var(--coral-deep) 0deg 22deg, var(--cream) 22deg 30deg);
+  color: var(--ink-900);
+}
+
+.dorias-console .dice-pip-slot.is-charging { color: var(--ink-900); }
+.dorias-console .dice-pip-fill { background: var(--sun); opacity: 0.7; }
+
+/* Primary trigger with the 練 meter */
 .dorias-throw-center {
   display: grid;
   justify-items: center;
   gap: 6px;
 }
 
-.dorias-throw-btn {
-  display: inline-flex;
-  align-items: center;
+.dorias-console .dorias-throw-btn {
+  min-width: 300px;
+  min-height: 66px;
   gap: 12px;
-  padding: 12px 28px;
-  border-radius: 9px;
-  min-width: 264px;
-  justify-content: center;
-  box-shadow:
-    0 8px 24px rgba(214, 168, 66, 0.28),
-    inset 0 1px 0 rgba(255, 250, 224, 0.65);
+  padding: 8px 24px 12px 12px;
+  overflow: hidden;
+  border-width: 3px;
+  white-space: normal;
+  box-shadow: 0 5px 0 var(--ink-900);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-.dorias-throw-btn.is-charging {
-  transform: scale(0.97);
-  box-shadow:
-    0 0 28px rgba(248, 210, 108, 0.56),
-    inset 0 1px 0 rgba(255, 252, 232, 0.8);
+.dorias-throw-medal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink-900);
+  background: var(--ink-900);
+  color: var(--sun);
+  box-shadow: inset 0 0 0 2px var(--sun-deep);
 }
 
-.dorias-throw-btn.is-cooldown {
-  background: linear-gradient(145deg, #212a24, #141b17);
-  color: #aeb8ac;
-  border: 1px solid rgba(196, 170, 118, 0.26);
-  box-shadow: none;
+.dorias-throw-btn.is-charging .dorias-throw-medal {
+  animation: giMedalTremble 0.09s linear infinite alternate;
+}
+
+@keyframes giMedalTremble {
+  from { transform: rotate(-6deg) scale(1.04); }
+  to { transform: rotate(6deg) scale(1.04); }
 }
 
 .dorias-throw-copy {
   display: grid;
+  gap: 4px;
   text-align: left;
-  gap: 2px;
 }
 
 .dorias-throw-copy strong {
-  font: 800 15px/1.15 var(--serif);
-  letter-spacing: 0.06em;
+  font: 400 21px/1.1 var(--font-display);
+  letter-spacing: 0.02em;
 }
 
 .dorias-throw-copy small {
-  font-size: 11px;
-  font-weight: 600;
-  opacity: 0.82;
+  font: 500 12px/1.2 var(--font-body);
+  opacity: 0.75;
 }
 
+.dorias-ren-meter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: rgba(22, 19, 46, 0.18);
+  pointer-events: none;
+}
+
+.dorias-ren-meter i {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(-45deg, var(--coral) 0 6px, var(--coral-deep) 6px 12px);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.is-charging > .dorias-ren-meter i {
+  animation: giRenFill 1.1s linear forwards;
+}
+
+.is-full > .dorias-ren-meter i {
+  background: repeating-linear-gradient(-45deg, var(--leaf) 0 6px, var(--leaf-deep) 6px 12px);
+}
+
+@keyframes giRenFill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.dorias-console .dorias-throw-btn.is-charging {
+  transform: translateY(3px) scale(0.985);
+  box-shadow: var(--pop-1), 0 0 0 4px var(--sun-hi);
+}
+
+.dorias-console .dorias-throw-btn.is-full {
+  box-shadow: var(--pop-1), 0 0 0 4px var(--coral);
+}
+
+.dorias-console .dorias-throw-btn.is-cooldown {
+  --btn-bg: var(--paper-3);
+  --btn-bg-hi: var(--paper-2);
+  --btn-fg: var(--ink-700);
+}
+
+.dorias-console .dorias-throw-btn.is-cooldown .dorias-throw-medal { color: var(--paper-3); }
+
+/* Relic mini-cards: real card thumbnails in G.I. frames */
 .dorias-relics-panel {
   display: grid;
-  gap: 7px;
+  gap: 8px;
 }
 
-.dorias-relic-plaque {
+.dorias-relic-card {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(186, 174, 146, 0.16);
-  background: rgba(8, 15, 12, 0.72);
-  color: #7d8a7f;
+  gap: 10px;
+  padding: 5px 10px 5px 5px;
+  border-radius: var(--r-sm);
+  border: 2px solid var(--ink-900);
+  background: var(--paper-2);
+  box-shadow: var(--pop-1);
 }
 
-.dorias-relic-plaque.is-active {
-  border-color: rgba(236, 200, 114, 0.48);
-  background: rgba(44, 34, 16, 0.46);
-  color: #ffe39c;
+.dorias-relic-card img {
+  flex: none;
+  width: 44px;
+  height: 33px;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 2px solid var(--ink-900);
+  background: var(--ink-900);
 }
 
-.dorias-relic-plaque.is-active.is-emerald {
-  border-color: rgba(122, 224, 174, 0.48);
-  background: rgba(16, 46, 35, 0.52);
-  color: #a9f5cf;
+.dorias-relic-card > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 7px;
+  row-gap: 3px;
+  min-width: 0;
 }
 
-.dorias-relic-plaque strong {
-  display: block;
-  font: 700 12px/1.2 var(--serif);
-  letter-spacing: 0.04em;
+.dorias-relic-no {
+  font: 400 12px/1 var(--font-num);
+  color: var(--coral-deep);
 }
 
-.dorias-relic-plaque span {
-  display: block;
-  font-size: 11px;
-  opacity: 0.84;
+.dorias-relic-card strong {
+  font: 400 15px/1.1 var(--font-display);
 }
 
-/* Compact 025 HUD (inside CardDetail) */
+.dorias-relic-card > div > span:last-child {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dorias-relic-card.is-active { background: var(--paper); box-shadow: inset 4px 0 0 var(--sun), var(--pop-1); }
+.dorias-relic-card.is-active.is-leaf { box-shadow: inset 4px 0 0 var(--leaf), var(--pop-1); }
+.dorias-relic-card.is-missing { border-style: dashed; box-shadow: none; background: transparent; }
+.dorias-relic-card.is-missing img { filter: grayscale(1) brightness(0.5); }
+
+/* ---------- Compact № 025 HUD (inside CardDetail) ---------- */
 .dice3d-hud {
   display: grid;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 9px;
-  border: 1px solid rgba(212, 182, 114, 0.24);
-  background: rgba(8, 16, 12, 0.84);
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
 }
 
 .dice3d-compact-status {
@@ -1425,9 +1581,9 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font: 600 12px/1 Georgia, serif;
+  font: 400 13px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
-  color: #dfd2b0;
+  color: var(--sun-hi);
 }
 
 .dice3d-luck-row {
@@ -1441,12 +1597,13 @@
   align-items: center;
   gap: 7px;
   font-size: 12.5px;
-  color: var(--ink);
+  color: var(--on-night);
 }
 
 .dice3d-luck-label b {
-  color: var(--gold-bright);
-  font-family: Georgia, serif;
+  font-family: var(--font-num);
+  font-weight: 400;
+  color: var(--sun);
 }
 
 .dice3d-luck-label em {
@@ -1454,60 +1611,42 @@
 }
 
 .dice3d-throw-btn {
+  position: relative;
+  overflow: hidden;
   width: 100%;
-  justify-content: center;
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-weight: 700;
-  font-size: 13.5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  touch-action: none;
 }
 
 .dice3d-error {
-  color: #ff9f94;
+  color: var(--coral-deep);
   font-size: 12px;
   text-align: center;
 }
 
+.dice3d-wrap .dice3d-error,
+.dice3d-hud + .dice3d-error {
+  color: var(--coral-hi);
+}
+
 /* ==========================================================================
-   CARD DETAIL INTERACTIVE RELIC EASTER EGG PANEL
-   Harmonized with .toraemon-card-panel in src/styles/pocket.css
+   CARD DETAIL RELIC EASTER EGG PANEL (harmonised with .toraemon-card-panel)
    ========================================================================== */
 .card-egg-panel {
+  --egg: var(--sun);
   margin-top: 14px;
   padding: 13px 15px;
-  border-radius: 10px;
-  border: 1px solid rgba(220, 186, 108, 0.38);
-  background:
-    radial-gradient(circle at 90% 10%, rgba(235, 196, 98, 0.12), transparent 56%),
-    linear-gradient(142deg, rgba(20, 34, 26, 0.88), rgba(11, 19, 15, 0.94));
-  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.08);
   display: grid;
   gap: 10px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-left: 5px solid var(--egg);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
 }
 
-.card-egg-panel.theme-water {
-  border-color: rgba(108, 196, 224, 0.42);
-  background:
-    radial-gradient(circle at 90% 10%, rgba(84, 184, 224, 0.14), transparent 58%),
-    linear-gradient(142deg, rgba(14, 28, 32, 0.9), rgba(9, 17, 20, 0.95));
-}
-
-.card-egg-panel.theme-angel {
-  border-color: rgba(244, 220, 146, 0.54);
-  background:
-    radial-gradient(circle at 50% 0%, rgba(248, 226, 152, 0.16), transparent 62%),
-    linear-gradient(142deg, rgba(24, 30, 20, 0.9), rgba(12, 18, 14, 0.95));
-}
-
-.card-egg-panel.theme-cosmos {
-  border-color: rgba(118, 172, 236, 0.48);
-  background:
-    radial-gradient(circle at 50% 0%, rgba(88, 144, 232, 0.16), transparent 62%),
-    linear-gradient(142deg, rgba(14, 21, 34, 0.92), rgba(9, 14, 22, 0.96));
-}
+.card-egg-panel.theme-water { --egg: var(--sea); }
+.card-egg-panel.theme-angel { --egg: var(--sun-hi); }
+.card-egg-panel.theme-cosmos { --egg: var(--sky); }
 
 .card-egg-head {
   display: flex;
@@ -1518,58 +1657,54 @@
 
 .card-egg-head h4 {
   margin: 0;
-  font: 700 13.5px/1.25 var(--serif);
-  letter-spacing: 0.04em;
-  color: #ffe8b0;
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  font: 400 15px/1.25 var(--font-display);
+  color: var(--cream);
 }
+
+.card-egg-head h4 svg { color: var(--egg); }
 
 .card-egg-head small {
   font-size: 11.5px;
-  color: #a4ebc5;
   font-weight: 600;
+  color: var(--leaf-hi);
   white-space: nowrap;
 }
 
 .egg-expand-link {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--gold-bright);
-  padding: 3px 9px;
-  border-radius: 5px;
-  border: 1px solid rgba(232, 198, 118, 0.42);
-  background: rgba(54, 42, 16, 0.42);
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 400 13px/1 var(--font-display);
+  box-shadow: var(--pop-1);
 }
 
 .egg-expand-link:hover {
-  border-color: #ffe39c;
-  background: rgba(74, 56, 20, 0.65);
+  background: var(--paper);
 }
 
-.egg-action-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 9px 14px;
-  border-radius: 8px;
-  font-weight: 700;
-  font-size: 13px;
+.card-egg-panel .egg-action-btn {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 15px;
 }
 
 .card-egg-feedback {
-  font-size: 12.5px;
-  color: #e9efe6;
-  line-height: 1.56;
   padding: 8px 11px;
-  border-radius: 7px;
-  background: rgba(7, 13, 10, 0.68);
-  border: 1px solid rgba(214, 184, 118, 0.2);
+  border-radius: var(--r-sm);
+  background: rgba(18, 12, 51, 0.45);
+  border: var(--line-thin) solid var(--on-night-line);
+  color: var(--on-night);
+  font-size: 12.5px;
+  line-height: 1.56;
 }
 
-/* 020 Mind Meter Dial */
+/* 020 Mind Meter dial */
 .mood-dial-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1581,27 +1716,27 @@
   justify-items: center;
   gap: 3px;
   padding: 8px 6px;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.4);
+  color: var(--on-night-3);
   font-size: 11.5px;
   font-weight: 600;
-  border: 1px solid rgba(212, 182, 114, 0.24);
-  background: rgba(11, 20, 15, 0.86);
-  color: var(--faint);
 }
 
 .mood-dial-btn em {
+  font: 400 13px/1 var(--font-display);
   font-style: normal;
-  font-family: var(--serif);
-  font-size: 12px;
 }
 
 .mood-dial-btn.is-active {
-  border-color: #f4d27c;
-  background: rgba(58, 44, 18, 0.68);
-  color: #fff2cc;
+  border: 2px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
 }
 
-/* 585 Mini Bubble Toy */
+/* 585 Mini bubble toy (flat bubbles with an ink keyline) */
 .egg-bubbles-tray {
   display: flex;
   flex-wrap: wrap;
@@ -1613,29 +1748,25 @@
 .egg-bubble {
   width: 46px;
   height: 46px;
-  border-radius: 50%;
-  font-size: 11.5px;
-  font-weight: 700;
-  font-family: var(--serif);
   display: grid;
   place-items: center;
-  transition: transform 0.15s ease, opacity 0.2s ease;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  font: 400 13px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+  transition: transform 0.15s var(--ease-pop), opacity 0.2s ease;
 }
 
-.egg-bubble:hover {
-  transform: scale(1.1);
-}
+.egg-bubble:hover { transform: scale(1.1); }
 
 .egg-bubble.is-red {
-  background: radial-gradient(circle at 30% 28%, #ffdad2, #d84236 62%, #8e171b);
-  border: 1.5px solid #ffaba0;
-  color: #fff;
+  background: radial-gradient(circle at 32% 30%, var(--coral-hi) 0 22%, var(--coral) 23%);
+  color: var(--cream);
 }
 
 .egg-bubble.is-white {
-  background: radial-gradient(circle at 30% 28%, #ffffff, #a6e2f8 62%, #4a98c8);
-  border: 1.5px solid #dff6ff;
-  color: #0d2b3a;
+  background: radial-gradient(circle at 32% 30%, var(--paper) 0 22%, var(--sky) 23%);
+  color: var(--ink-900);
 }
 
 .egg-bubble.is-popped {
@@ -1644,78 +1775,131 @@
   pointer-events: none;
 }
 
-/* Opening Stage Fortune Pill */
+/* Opening stage fortune pill */
 .opening-luck-banner {
   margin-top: 8px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
-  border-radius: 6px;
-  font-size: 12.5px;
-  font-weight: 700;
-  border: 1px solid rgba(232, 198, 122, 0.42);
-  background: rgba(18, 30, 22, 0.9);
-  color: #fae0a2;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--pink);
+  color: var(--ink-900);
+  font: 400 14px/1 var(--font-display);
+  box-shadow: var(--pop-1);
 }
 
 .opening-luck-banner.is-jackpot {
-  border-color: rgba(125, 243, 186, 0.72);
-  background: rgba(14, 48, 34, 0.92);
-  color: #c6ffe4;
+  background: var(--sun);
 }
 
 /* ==========================================================================
-   RESPONSIVE ADJUSTMENTS
+   RESPONSIVE
    ========================================================================== */
 @media (max-width: 860px) {
   .dorias-console {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding: 12px 14px;
   }
-  .dorias-throw-btn {
+  .dorias-throw-center { order: -1; }
+  .dorias-console .dorias-throw-btn {
     width: 100%;
+    min-width: 0;
   }
   .dorias-relics-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .dorias-history-rail {
-    display: none;
-  }
+}
+
+@media (max-height: 760px) and (min-width: 761px) {
+  .dorias-stage { gap: 10px; padding-top: calc(12px + env(safe-area-inset-top, 0px)); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .dorias-cp-rule { display: none; }
 }
 
 @media (max-width: 760px) {
   .fortune-dock {
-    flex-direction: column;
-    align-items: stretch;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
     padding: 12px 14px;
+  }
+  .fortune-dock::before {
+    left: -90px;
+    top: 60px;
+  }
+  .fd-left {
+    align-items: flex-start;
     gap: 12px;
   }
-  .fd-actions {
-    width: 100%;
+  .fd-passbook-thumb {
+    width: 44px;
+    height: 62px;
+  }
+  .fd-title-row strong {
+    font-size: 17px;
+  }
+  .fd-meta-row {
+    font-size: 12px;
   }
   .fd-dice-portal {
     width: 100%;
-    justify-content: flex-start;
+  }
+  .fd-dice-info {
+    flex: 1;
   }
   .dorias-stage {
-    padding: 12px 12px 14px;
+    grid-template-rows: auto minmax(300px, 1fr) auto;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(14px + env(safe-area-inset-bottom, 0px));
     gap: 10px;
     overflow-y: auto;
   }
+  .dorias-topbar { align-items: stretch; }
+  .dorias-title-block { width: 100%; }
+  .gi-plate { min-height: 38px; padding: 0 10px; }
+  .gi-plate.is-num { min-width: 40px; font-size: 22px; }
+  .gi-plate.is-name b { font-size: 19px; }
+  .gi-plate.is-name small { display: none; }
+  .gi-plate.is-rank { min-width: 0; font-size: 18px; }
+  .dorias-top-metrics { width: 100%; flex-wrap: nowrap; }
   .dorias-fortune-pill {
+    flex: 1;
     min-width: 0;
   }
-  .dorias-wood-frame {
-    padding: 8px;
-    min-height: 260px;
-    max-height: 44vh;
+  .dorias-close-btn span { display: none; }
+  .dorias-close-btn { padding: 0 11px; }
+  .dorias-arena-shell { padding: 10px 8px; }
+  .dorias-card-frame {
+    min-height: 300px;
+    padding: 8px 8px 0;
   }
-  .dice3d-gesture-hint {
-    font-size: 10.5px;
-  }
+  .dorias-frame-foot { min-height: 24px; font-size: 9.5px; }
+  .dice3d-gesture-hint { font-size: 12px; }
+  .dice3d-odds em { padding: 4px 8px 3px; font-size: 12px; }
+  .dice3d-stamp { bottom: 50px; }
+  .dice3d-seal { min-width: 58px; padding: 6px 9px; }
+  .dice3d-seal b { font-size: 24px; }
+  .dice3d-verdict { padding: 6px 12px 6px 10px; }
+  .dice3d-verdict strong { font-size: 16px; }
+  .dice3d-gains { font-size: 12px; gap: 8px; }
   .dorias-relics-panel {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dorias-console .dorias-throw-btn { padding-right: 14px; }
+  .dorias-throw-copy strong { font-size: 19px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fortune-dock.is-max .fortune-gauge-fill::after,
+  .dorias-fortune-pill.is-max .fortune-gauge-fill::after,
+  .dorias-charge-tag,
+  .dorias-marquee i,
+  .dorias-throw-btn.is-charging .dorias-throw-medal,
+  .dice3d-tray.is-charging::before,
+  .dice3d-tray.is-suspense::before,
+  .dice3d-stamp.is-curse {
+    animation: none;
   }
 }

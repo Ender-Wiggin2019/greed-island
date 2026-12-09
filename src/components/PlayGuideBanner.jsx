@@ -3,12 +3,13 @@ import { Check, ChevronRight } from "lucide-react";
 import { Coin } from "./Pack";
 import { BookDeckGlyph } from "./IslandGlyphs";
 import { PLAY_GUIDE_STEPS } from "../book-engine";
-import { playClick, playCoinClaim } from "../utils/sound";
+import { playClick } from "../utils/sound";
 
 /* ============================================================================
  * IN-PLAY GUIDED ONBOARDING STRIP (玩中引导 · 4 步轻巧渐进教程)
  * Never blocks the player with modal walls; surfaces the single next natural
- * action and hands out crisp strategy-sized coin rewards (+15 / +15 / +20 J).
+ * action and hands out crisp strategy-sized coin rewards (+15 / +15 / +20),
+ * each one bursting out of the button into the purse via coin-fx.
  * ============================================================================ */
 
 export default function PlayGuideBanner({
@@ -54,13 +55,13 @@ export default function PlayGuideBanner({
   const current = stepStates.find((s) => !s.claimed) || stepStates[stepStates.length - 1];
   const doneCount = stepStates.filter((s) => s.claimed).length;
 
-  async function handleAction() {
+  async function handleAction(event) {
     if (busyStep) return;
+    const source = event?.currentTarget ?? null;
     if (current.claimable && current.id !== "affix") {
       setBusyStep(current.id);
       try {
-        const res = await onClaimGuideStep?.(current.id);
-        if (res?.claimed) playCoinClaim();
+        await onClaimGuideStep?.(current.id, source);
       } finally {
         setBusyStep(null);
       }
@@ -78,8 +79,7 @@ export default function PlayGuideBanner({
       if (affixReady && !claimedSet.has("affix")) {
         setBusyStep("affix");
         try {
-          const res = await onClaimGuideStep?.("affix");
-          if (res?.claimed) playCoinClaim();
+          await onClaimGuideStep?.("affix", source);
         } finally {
           setBusyStep(null);
         }
@@ -99,7 +99,7 @@ export default function PlayGuideBanner({
             <strong>{current.title}</strong>
             {current.rewardCoins > 0 && (
               <span className="pgs-reward">
-                <Coin size="sm" /> +{current.rewardCoins} J
+                <Coin size="sm" /> +{current.rewardCoins}
               </span>
             )}
           </div>
@@ -122,7 +122,7 @@ export default function PlayGuideBanner({
           {current.claimable && current.id !== "affix" ? (
             <>
               <Check size={14} />
-              <span>领取 +{current.rewardCoins} J</span>
+              <span className="gi-coins">领取 <Coin size="xs" />+{current.rewardCoins}</span>
             </>
           ) : (
             <>

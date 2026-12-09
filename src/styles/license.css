@@ -1,16 +1,19 @@
 /* ============================================================================
-   HUNTER ASSOCIATION PLAYER PASS
-   Pixel-aligned to public/art/license/license-blank.webp (1586x992, 1.5988:1)
-   using container-query units (cqi) so typography stays locked inside every
-   chamfered cream panel across mobile, tablet, and desktop viewports.
+   HUNTER ASSOCIATION PLAYER PASS — Island Pop chrome
+   The pass art (public/art/license/license-blank.webp, 1586x992) is flat
+   red/cyan and stays as-is; the overlay text is pixel-aligned to its cream
+   panels with container-query units (cqi). Everything around the card uses
+   the tokens + primitives in tokens.css (night panels, ink keylines, hard
+   shadows, Smiley Sans / Lilita One / Luckiest Guy).
    ============================================================================ */
 
+.license-page h1 {
+  margin: 0 0 1.2rem;
+}
+
 .hunter-license-panel {
-  --license-ink: #24223d;
-  --license-red: #df3f5b;
-  --license-blue: #94d7e8;
-  --license-yellow: #ffd33d;
-  --license-paper: #f7f2dc;
+  --license-ink: #24223d; /* printed ink on the pass art */
+  --license-red: #df3f5b; /* pass art red, used for the FULL ART value */
   display: grid;
   gap: 18px;
   width: min(100%, 960px);
@@ -27,77 +30,76 @@
 .hunter-license-kicker {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font: 700 11px/1.1 Georgia, serif;
-  letter-spacing: 0.18em;
-  color: #d7c287;
+  gap: 10px;
+  font: 400 13px/1.1 var(--font-shout);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sun);
 }
 
 .hunter-license-kicker i {
   width: 22px;
-  height: 2px;
-  background: var(--license-red);
-  box-shadow: 7px 0 var(--license-yellow);
-}
-
-.hunter-license-export {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 12px;
-  border: 1px solid rgba(222, 194, 132, 0.55);
-  border-radius: 999px;
-  color: #ffe8ad;
-  background: rgba(28, 38, 56, 0.88);
-  font-size: 12px;
-}
-
-.hunter-license-export:hover:not(:disabled) {
-  color: #fff9dc;
-  border-color: #ffe39b;
-  background: rgba(57, 72, 98, 0.96);
-  transform: translateY(-1px);
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--coral);
+  border: var(--line-thin) solid var(--ink-900);
+  box-shadow: 14px 0 0 -1px var(--sun);
+  margin-right: 12px;
 }
 
 .hunter-license-export:disabled {
-  opacity: 0.58;
   cursor: wait;
 }
 
 .hunter-license-error {
   margin: -8px 0 0;
-  padding: 8px 11px;
-  border: 1px solid rgba(244, 112, 126, 0.55);
-  border-radius: 8px;
-  color: #ffd4d8;
-  background: rgba(128, 27, 52, 0.32);
-  font-size: 12px;
+  padding: 8px 12px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-sm);
+  color: var(--cream);
+  background: var(--coral-deep);
+  box-shadow: var(--pop-1);
+  font-size: 13px;
 }
 
+/* Sun-ray stage the pass sits on, like a sticker on a poster. */
 .hunter-license-card-wrap {
   position: relative;
-  padding: clamp(8px, 1.7vw, 18px);
-  border: 1px solid rgba(218, 192, 138, 0.28);
-  border-radius: 15px;
+  padding: clamp(10px, 2vw, 22px);
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-xl);
   background:
-    radial-gradient(circle at 12% 0%, rgba(77, 140, 168, 0.22), transparent 42%),
-    linear-gradient(145deg, rgba(18, 30, 49, 0.94), rgba(10, 17, 29, 0.98));
-  box-shadow:
-    inset 0 0 0 3px rgba(5, 10, 20, 0.42),
-    0 22px 48px rgba(0, 0, 0, 0.34);
+    repeating-conic-gradient(from 0deg at 18% 30%, rgba(255, 246, 224, 0.06) 0deg 8deg, transparent 8deg 20deg),
+    radial-gradient(90% 90% at 18% 30%, var(--night-500), transparent 70%),
+    linear-gradient(160deg, var(--night-600), var(--night-800));
+  box-shadow: var(--pop-panel);
+  overflow: hidden;
 }
+
+.hunter-license-card-wrap::before,
+.hunter-license-card-wrap::after {
+  content: "";
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  background: var(--sun);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  pointer-events: none;
+  z-index: 2;
+}
+.hunter-license-card-wrap::before { top: 4px; right: 8px; }
+.hunter-license-card-wrap::after { bottom: 3px; left: 6px; width: 16px; height: 16px; background: var(--sea-hi); }
 
 .hunter-license-card {
   position: relative;
   overflow: hidden;
   container-type: inline-size;
   aspect-ratio: 1586 / 992;
-  border: 2px solid var(--license-ink);
-  border-radius: 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
   background: var(--license-ink);
-  box-shadow:
-    0 12px 24px rgba(0, 0, 0, 0.42),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.32);
+  box-shadow: var(--pop-3);
 }
 
 .hunter-license-art,
@@ -114,17 +116,15 @@
   display: block;
 }
 
+/* Flat sticker shine: two hard-edged white bands instead of a soft glare. */
 .hunter-license-gloss {
   pointer-events: none;
-  background:
-    linear-gradient(116deg, rgba(255, 255, 255, 0.22), transparent 22%, transparent 62%, rgba(255, 255, 255, 0.08)),
-    linear-gradient(180deg, transparent 78%, rgba(255, 255, 255, 0.06));
-  mix-blend-mode: screen;
+  background: linear-gradient(116deg, transparent 0 8%, rgba(255, 255, 255, 0.16) 8% 13%, transparent 13% 15%, rgba(255, 255, 255, 0.1) 15% 17%, transparent 17%);
 }
 
 .hunter-license-overlay {
   color: var(--license-ink);
-  font-family: var(--sans, -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif);
+  font-family: var(--font-body);
   pointer-events: none;
 }
 
@@ -139,13 +139,13 @@
   justify-content: space-between;
   gap: 1.4cqi;
   color: #524b66;
-  font: 700 1.25cqi/1 Georgia, serif;
+  font: 400 1.3cqi/1 var(--font-shout);
   letter-spacing: 0.12em;
   white-space: nowrap;
 }
 
 .hunter-license-association span:last-child {
-  color: #577874;
+  color: #3f6e69;
   letter-spacing: 0.08em;
 }
 
@@ -157,21 +157,21 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 800 3.7cqi/1.15 Georgia, "PingFang SC", serif;
-  letter-spacing: 0.04em;
-  color: #24223d;
+  font: 400 4cqi/1.15 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--license-ink);
 }
 
 .hunter-license-name.is-long {
-  font-size: 2.7cqi;
-  letter-spacing: 0.02em;
+  font-size: 2.9cqi;
+  letter-spacing: 0.01em;
 }
 
 .hunter-license-name.is-very-long {
   width: 54%;
   white-space: normal;
   overflow-wrap: anywhere;
-  font-size: 2.05cqi;
+  font-size: 2.15cqi;
   line-height: 1.08;
   letter-spacing: 0;
 }
@@ -180,9 +180,9 @@
   position: absolute;
   left: 39.5%;
   top: 44%;
-  font: 700 0.92cqi/1 Georgia, serif;
+  font: 400 0.95cqi/1 var(--font-shout);
   letter-spacing: 0.08em;
-  color: #777289;
+  color: #6b6683;
   white-space: nowrap;
 }
 
@@ -190,8 +190,8 @@
   position: absolute;
   right: 5.5%;
   top: 43.6%;
-  font: 700 1.45cqi/1 "SFMono-Regular", Consolas, monospace;
-  letter-spacing: 0.1em;
+  font: 400 1.55cqi/1 var(--font-num);
+  letter-spacing: 0.08em;
   color: #3d3a54;
   white-space: nowrap;
 }
@@ -208,7 +208,7 @@
   justify-content: center;
   gap: 0.45cqi;
   min-width: 0;
-  color: #2a2644;
+  color: var(--license-ink);
   box-sizing: border-box;
 }
 
@@ -250,9 +250,9 @@
 }
 
 .hunter-license-field-label {
-  font: 700 0.88cqi/1 Georgia, serif;
+  font: 400 0.9cqi/1 var(--font-shout);
   letter-spacing: 0.09em;
-  color: #646f80;
+  color: #5d6577;
   text-transform: uppercase;
   white-space: nowrap;
   overflow: hidden;
@@ -263,28 +263,32 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 800 1.68cqi/1.05 "SFMono-Regular", Consolas, "PingFang SC", sans-serif;
-  letter-spacing: 0.03em;
-  color: #24223d;
+  font: 400 1.8cqi/1.05 var(--font-num);
+  letter-spacing: 0.02em;
+  color: var(--license-ink);
+}
+
+.hunter-license-rank .hunter-license-field-value {
+  font-family: var(--font-display);
 }
 
 .hunter-license-alt .hunter-license-field-label,
 .hunter-license-cards .hunter-license-field-label,
 .hunter-license-badges .hunter-license-field-label {
-  font-size: 0.78cqi;
+  font-size: 0.8cqi;
 }
 
 .hunter-license-alt .hunter-license-field-value,
 .hunter-license-cards .hunter-license-field-value,
 .hunter-license-badges .hunter-license-field-value {
-  font-size: 1.48cqi;
+  font-size: 1.6cqi;
 }
 
 .hunter-license-alt .hunter-license-field-value {
   color: var(--license-red);
 }
 
-/* Lower Ledger Panel */
+/* ---------- Field record ledger (成就记录 / 实际统计) ---------- */
 .hunter-license-ledger {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
@@ -293,35 +297,119 @@
 
 .hunter-license-ledger-section {
   min-width: 0;
-  padding: 14px;
-  border: 1px solid rgba(155, 178, 192, 0.24);
-  border-radius: 11px;
-  background: rgba(18, 30, 45, 0.72);
+  padding: 16px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+}
+
+.hunter-license-ledger-section h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 12px;
+  color: var(--cream);
+  font: 400 18px/1.2 var(--font-display);
+}
+
+.hunter-license-ledger-section h3 svg {
+  color: var(--sun);
+}
+
+.hunter-license-achievements {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hunter-license-achievement {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: start;
+  gap: 9px;
+  color: var(--on-night);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Four-point sparkle bullet */
+.hunter-license-achievement::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  background: var(--sun);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.hunter-license-achievement small {
+  display: block;
+  margin-top: 2px;
+  color: var(--on-night-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.hunter-license-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.hunter-license-stat {
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  background: rgba(18, 12, 51, 0.5);
+  border: var(--line-thin) solid var(--on-night-line);
+}
+
+.hunter-license-stat dt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--on-night-2);
+  font-size: 12px;
+}
+
+.hunter-license-stat dd {
+  margin: 5px 0 0;
+  color: var(--sun);
+  font: 400 20px/1.05 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+.hunter-license-empty {
+  color: var(--on-night-2);
+  font-size: 13px;
 }
 
 /* ==========================================================================
-   Hunter License — Story Codex & Trophy Wall ("系列收藏成就 · 词条图鉴")
+   Story Codex & Trophy Wall ("系列收藏成就 · 词条图鉴")
    ========================================================================== */
 .hunter-license-story-section {
   position: relative;
   width: min(100%, 960px);
-  margin: 22px auto 0;
-  padding: 18px;
-  border-radius: 14px;
-  border: 1px solid rgba(226, 202, 138, 0.24);
+  margin: 26px auto 0;
+  padding: 20px;
+  border-radius: var(--r-xl);
+  border: var(--line) solid var(--ink-900);
   background:
-    radial-gradient(90% 60% at 8% 0%, rgba(240, 204, 114, 0.1), transparent 58%),
-    radial-gradient(80% 60% at 94% 0%, rgba(72, 204, 168, 0.08), transparent 55%),
-    linear-gradient(180deg, rgba(13, 25, 34, 0.88), rgba(9, 17, 23, 0.94));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 18px 40px rgba(0, 0, 0, 0.34);
+    radial-gradient(70% 60% at 100% 0%, rgba(167, 123, 255, 0.22), transparent 62%),
+    linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
 }
 
 .hunter-license-story-hero {
   display: grid;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .hunter-license-story-heading {
@@ -334,23 +422,26 @@
 
 .story-codex-title-wrap {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 
 .story-codex-eyebrow {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: #dfbe74;
-  font: 700 10.5px/1 var(--sans, sans-serif);
-  letter-spacing: 0.14em;
+  gap: 6px;
+  color: var(--sun);
+  font: 400 12px/1 var(--font-shout);
+  letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
 .hunter-license-story-heading h3 {
-  margin: 0 !important;
-  font-size: 19px !important;
-  color: #fff3d2;
+  margin: 0;
+  font: 400 24px/1.15 var(--font-display);
+  color: var(--cream);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.14em var(--ink-900);
+  text-shadow: 0 0.09em 0 var(--ink-900);
 }
 
 .story-codex-kpi-row {
@@ -364,52 +455,42 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  color: #d6dfd8;
-  border: 1px solid rgba(155, 190, 196, 0.24);
-  background: rgba(8, 17, 24, 0.68);
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-900);
+  border: var(--line) solid var(--ink-900);
+  box-shadow: var(--pop-1);
 }
 
 .story-codex-pill b {
-  font-family: "SFMono-Regular", Consolas, monospace;
+  font: 400 15px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
 .story-codex-pill.is-gold {
-  border-color: rgba(255, 214, 92, 0.42);
-  background: rgba(255, 210, 76, 0.12);
-  color: #ffeab0;
-}
-
-.story-codex-pill.is-gold svg {
-  color: #ffd854;
+  background: var(--sun);
 }
 
 .story-codex-pill.is-jade {
-  border-color: rgba(94, 224, 180, 0.36);
-  background: rgba(74, 204, 162, 0.1);
-  color: #caf8e7;
+  background: var(--sea);
 }
 
-.story-codex-pill.is-jade svg {
-  color: #63ebb9;
-}
-
-/* Global Codex Completion Track */
+/* Global codex completion meter: chunky ink-rimmed bar with a flat fill. */
 .story-codex-progress-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 .story-codex-progress-track {
   flex: 1;
-  height: 6px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  height: 14px;
+  border-radius: var(--r-pill);
+  background: var(--night-950);
+  border: var(--line) solid var(--ink-900);
   overflow: hidden;
 }
 
@@ -417,72 +498,65 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #4ee0ab, #ffd966 65%, #ff9b3d);
-  box-shadow: 0 0 12px rgba(255, 214, 92, 0.48);
-  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.35) 0 40%, transparent 40%),
+    repeating-linear-gradient(-45deg, var(--sun) 0 8px, var(--sun-deep) 8px 14px);
+  border-right: var(--line) solid var(--ink-900);
+  transition: width 0.5s var(--ease-out);
 }
 
 .story-codex-progress-pct {
-  color: #ffe8a6;
-  font: 800 12px/1 "SFMono-Regular", Consolas, monospace;
+  color: var(--sun);
+  font: 400 18px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
-  min-width: 34px;
+  min-width: 42px;
   text-align: right;
 }
 
-/* Filter Pill Tabs */
+/* Filter tabs (gi-chip look) */
 .story-codex-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 8px;
 }
 
 .story-codex-filter {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(155, 184, 192, 0.22);
-  background: rgba(9, 18, 26, 0.62);
-  color: #b5c6cb;
-  font: 600 12px/1.2 var(--sans, sans-serif);
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: transparent;
+  color: var(--on-night-2);
+  font: 500 14px/1 var(--font-body);
   cursor: pointer;
-  transition:
-    border-color 0.2s ease,
-    background 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
 }
 
 .story-codex-filter small {
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  font: 700 10.5px/1.2 "SFMono-Regular", Consolas, monospace;
-  color: #9bb5bc;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  background: rgba(18, 12, 51, 0.55);
+  font: 400 12px/1.1 var(--font-num);
+  color: var(--on-night-2);
 }
 
 .story-codex-filter:hover {
-  border-color: rgba(235, 208, 138, 0.52);
-  color: #f7eed6;
-  transform: translateY(-1px);
+  color: var(--on-night);
+  background: var(--panel-hi);
 }
 
 .story-codex-filter.is-active {
-  border-color: rgba(255, 218, 114, 0.78);
-  background:
-    radial-gradient(120% 150% at 50% 0%, rgba(255, 216, 102, 0.24), transparent 68%),
-    rgba(36, 33, 21, 0.9);
-  color: #fff6d9;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 0 14px rgba(255, 212, 86, 0.22);
+  background: var(--sun);
+  color: var(--ink-900);
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-1);
 }
 
 .story-codex-filter.is-active small {
-  background: rgba(255, 218, 102, 0.22);
-  color: #ffea9e;
+  background: var(--ink-900);
+  color: var(--sun);
 }
 
 .story-codex-empty {
@@ -491,114 +565,88 @@
   justify-content: center;
   gap: 8px;
   padding: 26px 16px;
-  border-radius: 12px;
-  border: 1px dashed rgba(212, 198, 152, 0.24);
-  background: rgba(8, 17, 24, 0.44);
-  color: #a9bbb8;
-  font-size: 13px;
+  border-radius: var(--r-lg);
+  border: var(--line) dashed var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.5);
+  color: var(--on-night-2);
+  font-size: 14px;
   text-align: center;
 }
 
 .story-codex-empty svg {
-  color: #e5c678;
+  color: var(--sun);
   flex: 0 0 auto;
 }
 
-/* 2-Column Trophy Plaque Grid (opened collection expands full-width with 2-col member showcase!) */
+/* 2-column trophy plaque grid (an opened series spans full width). */
 .hunter-license-story-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-flow: dense;
-  gap: 12px;
+  gap: 14px;
 }
 
 .hunter-license-story-collection {
-  --story-accent: #e5c678;
-  --story-accent-2: #62dfb3;
+  --story-accent: var(--sun);
+  --story-accent-2: var(--sea);
   --story-pct: 0%;
   position: relative;
   overflow: hidden;
   align-self: start;
   scroll-margin-top: 108px;
   min-width: 0;
-  border-radius: 12px;
-  border: 1px solid rgba(155, 178, 192, 0.2);
-  background:
-    radial-gradient(100% 120% at 0% 0%, color-mix(in srgb, var(--story-accent) 10%, transparent), transparent 60%),
-    linear-gradient(165deg, rgba(14, 24, 33, 0.86), rgba(8, 15, 22, 0.94));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 20px rgba(0, 0, 0, 0.28);
-  transition:
-    border-color 0.24s ease,
-    box-shadow 0.24s ease,
-    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background: var(--night-700);
+  box-shadow: 0 4px 0 rgba(10, 6, 34, 0.55);
+  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out);
+}
+
+/* Accent spine on the left edge, in the series' own colour. */
+.hunter-license-story-collection::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  background: var(--story-accent);
+  border-right: var(--line-thin) solid var(--ink-900);
+  pointer-events: none;
+}
+
+.hunter-license-story-collection:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 rgba(10, 6, 34, 0.55);
 }
 
 .hunter-license-story-collection[open] {
   grid-column: 1 / -1;
-  border-color: color-mix(in srgb, var(--story-accent) 62%, rgba(255, 255, 255, 0.18));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 14px 34px rgba(0, 0, 0, 0.42),
-    0 0 28px color-mix(in srgb, var(--story-accent) 16%, transparent);
-}
-
-.hunter-license-story-collection:hover {
-  border-color: color-mix(in srgb, var(--story-accent) 52%, rgba(255, 255, 255, 0.16));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 12px 26px rgba(0, 0, 0, 0.36),
-    0 0 22px color-mix(in srgb, var(--story-accent) 14%, transparent);
+  transform: none;
+  background: var(--night-600);
+  box-shadow: 0 6px 0 rgba(10, 6, 34, 0.55);
 }
 
 .hunter-license-story-collection.is-partial {
-  border-color: color-mix(in srgb, var(--story-accent) 44%, rgba(255, 255, 255, 0.14));
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--story-accent) 16%, transparent), transparent 62%),
-    linear-gradient(165deg, rgba(16, 29, 38, 0.9), rgba(9, 17, 24, 0.96));
+  background: var(--night-600);
 }
 
 .hunter-license-story-collection.is-complete {
-  border-color: rgba(255, 218, 96, 0.68);
   background:
-    radial-gradient(130% 150% at 0% 0%, rgba(255, 214, 84, 0.22), transparent 60%),
-    radial-gradient(90% 120% at 100% 100%, color-mix(in srgb, var(--story-accent-2) 16%, transparent), transparent 62%),
-    linear-gradient(165deg, rgba(42, 34, 18, 0.92), rgba(18, 18, 16, 0.96));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 244, 194, 0.3),
-    0 10px 26px rgba(0, 0, 0, 0.4),
-    0 0 24px rgba(255, 210, 76, 0.18);
-}
-
-.hunter-license-story-collection.is-complete::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #fff2b2 25%, #ffd244 55%, #ff992e 82%, transparent);
-  pointer-events: none;
-}
-
-.hunter-license-story-collection.is-empty {
-  opacity: 0.92;
+    repeating-conic-gradient(from 0deg at 100% 0%, rgba(255, 210, 63, 0.12) 0deg 6deg, transparent 6deg 16deg),
+    var(--night-500);
 }
 
 .hunter-license-story-collection.is-linked {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 0 0 2px color-mix(in srgb, var(--story-accent) 72%, #fff2be),
-    0 0 32px color-mix(in srgb, var(--story-accent) 34%, transparent);
+  box-shadow: 0 0 0 3px var(--sun), 0 6px 0 rgba(10, 6, 34, 0.55);
 }
 
 .hunter-license-story-collection > summary {
   list-style: none;
   cursor: pointer;
   display: grid;
-  gap: 10px;
-  padding: 13px 13px 11px;
+  gap: 11px;
+  padding: 14px 14px 12px 20px;
   user-select: none;
 }
 
@@ -607,63 +655,54 @@
 }
 
 .hunter-license-story-collection > summary:focus-visible {
-  outline: 2px solid var(--story-accent);
-  outline-offset: -2px;
-  border-radius: 11px;
+  outline: 3px solid var(--sun);
+  outline-offset: -3px;
+  border-radius: var(--r-lg);
 }
 
 .story-codex-head-main {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 11px;
+  gap: 12px;
   min-width: 0;
 }
 
-/* Sculpted Emblem Medallion */
+/* Flat emblem tile: accent colour block, ink keyline, hard drop. */
 .story-codex-emblem {
   position: relative;
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  color: var(--story-accent);
-  background:
-    radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--story-accent) 32%, rgba(255, 255, 255, 0.1)), color-mix(in srgb, var(--story-accent) 10%, rgba(8, 16, 22, 0.94)));
-  border: 1px solid color-mix(in srgb, var(--story-accent) 46%, rgba(255, 255, 255, 0.14));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 4px 12px rgba(0, 0, 0, 0.34);
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-md);
+  color: var(--ink-900);
+  background: var(--story-accent);
+  border: var(--line) solid var(--ink-900);
+  box-shadow: var(--pop-1);
 }
 
 .hunter-license-story-collection.is-empty .story-codex-emblem {
-  opacity: 0.72;
-  filter: saturate(0.75);
+  background: var(--night-500);
+  color: var(--on-night-2);
 }
 
 .hunter-license-story-collection.is-complete .story-codex-emblem {
-  color: #2c1700;
-  border-color: #fff2b8;
-  background: linear-gradient(135deg, #fff6c9, #ffd64f 55%, #f09522);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.65),
-    0 0 16px rgba(255, 212, 74, 0.45);
+  background: var(--sun);
 }
 
 .story-codex-complete-pip {
   position: absolute;
-  right: -4px;
-  bottom: -4px;
-  width: 16px;
-  height: 16px;
+  right: -6px;
+  bottom: -6px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #14221b;
-  border: 1.5px solid #ffe588;
-  color: #ffd84a;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  background: var(--leaf);
+  border: var(--line-thin) solid var(--ink-900);
+  color: var(--ink-900);
 }
 
 .hunter-license-story-title-block {
@@ -675,49 +714,54 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  margin-bottom: 4px;
+  margin-bottom: 5px;
 }
 
 .story-codex-kind {
   display: inline-flex;
   align-items: center;
-  padding: 1.5px 6px;
-  border-radius: 4px;
-  font-size: 9.5px;
-  font-weight: 750;
-  letter-spacing: 0.05em;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-xs);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border: var(--line-thin) solid var(--ink-900);
+}
+
+.story-codex-kind .gi-sparkle {
+  width: 9px;
+  height: 9px;
 }
 
 .story-codex-kind.is-canon {
-  color: #ffe9a8;
-  background: rgba(255, 210, 82, 0.16);
-  border: 1px solid rgba(255, 214, 96, 0.42);
+  color: var(--ink-900);
+  background: var(--sun);
 }
 
 .story-codex-kind.is-lore {
-  color: color-mix(in srgb, var(--story-accent) 80%, #e4f3ef);
-  background: color-mix(in srgb, var(--story-accent) 12%, rgba(9, 18, 24, 0.72));
-  border: 1px solid color-mix(in srgb, var(--story-accent) 30%, transparent);
+  color: var(--ink-900);
+  background: var(--paper-2);
 }
 
 .story-codex-badge-note {
-  color: #91aab2;
-  font-size: 10px;
+  color: var(--on-night-2);
+  font-size: 12px;
   font-weight: 600;
 }
 
 .hunter-license-story-title-block h4 {
   margin: 0;
-  color: #f8f0d8;
-  font: 700 15px/1.28 var(--serif, Georgia, serif);
+  color: var(--cream);
+  font: 400 18px/1.25 var(--font-display);
   overflow-wrap: anywhere;
 }
 
 .hunter-license-story-title-block p {
   margin: 4px 0 0;
-  color: #9cb2b0;
-  font-size: 11.5px;
-  line-height: 1.48;
+  color: var(--on-night-2);
+  font-size: 12.5px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 
@@ -731,61 +775,64 @@
 .hunter-license-story-progress {
   display: grid;
   justify-items: end;
-  gap: 3px;
-  color: #fff3cb;
-  font: 800 13.5px/1.05 "SFMono-Regular", Consolas, monospace;
+  gap: 4px;
+  color: var(--cream);
+  font: 400 17px/1.05 var(--font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .hunter-license-story-progress small {
-  padding: 1.5px 6px;
-  border-radius: 999px;
-  font: 700 9.5px/1.2 var(--sans, sans-serif);
-  color: #92abb3;
-  background: rgba(255, 255, 255, 0.06);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  font: 600 11px/1.2 var(--font-body);
+  color: var(--on-night-2);
+  background: rgba(18, 12, 51, 0.55);
 }
 
 .hunter-license-story-progress small.is-partial {
-  color: color-mix(in srgb, var(--story-accent) 84%, #ffffff);
-  background: color-mix(in srgb, var(--story-accent) 16%, transparent);
+  color: var(--ink-900);
+  background: var(--story-accent);
 }
 
 .hunter-license-story-progress small.is-complete {
-  color: #2b1500;
-  background: linear-gradient(110deg, #fff1ad, #ffd34a 55%, #f59c24);
-  box-shadow: 0 0 10px rgba(255, 212, 74, 0.35);
+  color: var(--ink-900);
+  background: var(--leaf);
+  border: var(--line-thin) solid var(--ink-900);
 }
 
 .story-codex-toggle {
   display: inline-grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  color: #b7cbd1;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease, border-color 0.2s ease;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: var(--panel);
+  color: var(--on-night);
+  transition: transform var(--dur-2) var(--ease-out), background var(--dur-2);
 }
 
 .hunter-license-story-collection > summary:hover .story-codex-toggle {
-  color: #fff2c6;
-  border-color: color-mix(in srgb, var(--story-accent) 60%, rgba(255, 255, 255, 0.24));
+  background: var(--panel-2);
 }
 
 .hunter-license-story-collection[open] .story-codex-toggle {
   transform: rotate(180deg);
-  color: #ffeaa8;
-  border-color: color-mix(in srgb, var(--story-accent) 65%, transparent);
-  background: color-mix(in srgb, var(--story-accent) 16%, rgba(8, 16, 22, 0.8));
+  color: var(--ink-900);
+  border-color: var(--ink-900);
+  background: var(--sun);
 }
 
-/* Per-Card Glowing Progress Track */
+/* Per-series meter */
 .story-codex-card-meter {
-  height: 3.5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--night-950);
+  border: var(--line-thin) solid var(--ink-900);
   overflow: hidden;
 }
 
@@ -794,25 +841,24 @@
   height: 100%;
   width: var(--story-pct, 0%);
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--story-accent), var(--story-accent-2));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--story-accent) 70%, transparent);
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--story-accent);
+  transition: width 0.45s var(--ease-out);
 }
 
 .hunter-license-story-collection.is-complete .story-codex-card-meter i {
-  background: linear-gradient(90deg, #fff1a8, #ffd345, #ff992e);
+  background: var(--sun);
 }
 
-/* Expanded Member Cards (2-column exhibition showcase on desktop, 1-column on mobile) */
+/* Expanded member list (2-col on desktop, 1-col on mobile) */
 .hunter-license-story-members {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
+  gap: 10px;
   margin: 0;
-  padding: 12px 13px 14px;
+  padding: 12px 14px 16px 20px;
   list-style: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  animation: giStoryListOpen 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+  border-top: var(--line-thin) solid var(--on-night-line);
+  animation: giStoryListOpen var(--dur-2) var(--ease-out) both;
 }
 
 .hunter-license-story-member {
@@ -821,40 +867,31 @@
   align-items: start;
   gap: 10px;
   min-width: 0;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid rgba(155, 178, 192, 0.14);
-  background: rgba(11, 22, 30, 0.56);
-  transition: border-color 0.2s ease, background 0.2s ease;
+  padding: 9px 11px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.5);
 }
 
 .hunter-license-story-member.is-owned {
-  border-color: color-mix(in srgb, var(--story-accent) 28%, rgba(255, 255, 255, 0.1));
-  background:
-    radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--story-accent) 10%, transparent), transparent 64%),
-    rgba(13, 25, 32, 0.78);
-}
-
-.hunter-license-story-member.is-owned:hover {
-  border-color: color-mix(in srgb, var(--story-accent) 56%, rgba(255, 255, 255, 0.16));
+  border-color: var(--on-night-line-2);
 }
 
 .hunter-license-story-member.is-missing {
-  background: rgba(18, 22, 36, 0.42);
   border-style: dashed;
-  border-color: rgba(145, 162, 184, 0.18);
+  background: rgba(18, 12, 51, 0.32);
 }
 
-/* Mini Card Artwork Thumbnail & Locked Silhouette */
+/* Mini card thumbnail & locked silhouette */
 .story-member-thumb {
   width: 42px;
   height: 58px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   overflow: hidden;
   flex: 0 0 auto;
-  border: 1px solid rgba(226, 214, 180, 0.34);
-  background: #0d1614;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  border: var(--line) solid var(--ink-900);
+  background: var(--night-900);
+  box-shadow: 0 0 0 1.5px var(--rar-d), var(--pop-1);
 }
 
 .story-member-thumb img {
@@ -864,33 +901,18 @@
   display: block;
 }
 
-.story-member-thumb.tier-satin {
-  border-color: rgba(88, 194, 255, 0.65);
-}
-.story-member-thumb.tier-holo {
-  border-color: rgba(201, 115, 255, 0.72);
-}
-.story-member-thumb.tier-cosmos {
-  border-color: rgba(255, 145, 36, 0.8);
-  box-shadow: 0 0 10px rgba(255, 138, 28, 0.28);
-}
-.story-member-thumb.tier-mythic {
-  border-color: rgba(255, 216, 61, 0.88);
-  box-shadow: 0 0 12px rgba(255, 212, 46, 0.35);
-}
-.story-member-thumb.is-alt {
-  border-color: #ff82e8;
-  box-shadow: 0 0 12px rgba(255, 102, 224, 0.42);
-}
+.story-member-thumb.tier-satin { box-shadow: 0 0 0 1.5px var(--rar-b), var(--pop-1); }
+.story-member-thumb.tier-holo { box-shadow: 0 0 0 1.5px var(--rar-a), var(--pop-1); }
+.story-member-thumb.tier-cosmos { box-shadow: 0 0 0 2px var(--rar-s), var(--pop-1); }
+.story-member-thumb.tier-mythic { box-shadow: 0 0 0 2px var(--rar-ss), var(--pop-1); }
+.story-member-thumb.is-alt { box-shadow: 0 0 0 2px var(--pink), var(--pop-1); }
 
 .story-member-thumb.is-locked {
   display: grid;
   place-items: center;
-  border-style: dashed;
-  border-color: rgba(154, 176, 196, 0.24);
-  background:
-    radial-gradient(circle at 50% 35%, rgba(124, 152, 186, 0.14), rgba(12, 17, 28, 0.85));
-  color: rgba(158, 182, 200, 0.56);
+  border: var(--line-thin) dashed var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.6);
+  color: var(--on-night-3);
   box-shadow: none;
 }
 
@@ -904,105 +926,103 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 5px;
+  gap: 6px;
 }
 
 .story-member-num {
-  color: #8ea9b1;
-  font: 700 10.5px/1 "SFMono-Regular", Consolas, monospace;
+  color: var(--on-night-3);
+  font: 400 12px/1 var(--font-num);
 }
 
 .hunter-license-story-member-copy strong {
-  color: #f2ecd9;
-  font-size: 12.5px;
+  color: var(--cream);
+  font-size: 13.5px;
   font-weight: 700;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
 .hunter-license-story-member.is-missing .hunter-license-story-member-copy strong {
-  color: #93a4af;
+  color: var(--on-night-2);
   font-weight: 600;
 }
 
 .story-member-rank {
-  padding: 1px 5px;
-  border-radius: 4px;
-  font: 800 9.5px/1.2 "SFMono-Regular", Consolas, monospace;
-  background: rgba(232, 222, 196, 0.14);
-  color: #e4d8ba;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  font: 400 11px/1.25 var(--font-num);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--rar-d);
+  color: var(--ink-900);
 }
 
-.story-member-rank.tier-satin {
-  background: rgba(88, 194, 255, 0.2);
-  color: #9ce0ff;
-}
-.story-member-rank.tier-holo {
-  background: rgba(201, 115, 255, 0.24);
-  color: #e4b5ff;
-}
-.story-member-rank.tier-cosmos {
-  background: rgba(255, 145, 36, 0.28);
-  color: #ffca7d;
-}
-.story-member-rank.tier-mythic {
-  background: rgba(255, 216, 61, 0.28);
-  color: #fff0a1;
-}
+.story-member-rank.tier-satin { background: var(--rar-b); }
+.story-member-rank.tier-holo { background: var(--rar-a); }
+.story-member-rank.tier-cosmos { background: var(--rar-s); }
+.story-member-rank.tier-mythic { background: var(--rar-ss); }
 
 .story-member-alt {
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: linear-gradient(110deg, #ff52d9, #ffa42e 45%, #3dff9e);
-  color: #1a0b22;
-  font-size: 9px;
-  font-weight: 850;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--pink);
+  color: var(--ink-900);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .story-member-check {
   margin-left: auto;
   display: inline-grid;
   place-items: center;
-  width: 17px;
-  height: 17px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  background: rgba(255, 214, 76, 0.18);
-  border: 1px solid rgba(255, 218, 96, 0.55);
-  color: #ffe275;
+  background: var(--leaf);
+  border: var(--line-thin) solid var(--ink-900);
+  color: var(--ink-900);
 }
 
 .hunter-license-story-member-copy small {
-  color: #cfd8d1;
-  font-size: 11.5px;
-  line-height: 1.54;
+  color: var(--on-night-2);
+  font-size: 12.5px;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .hunter-license-story-member-copy small.is-locked-hint {
-  color: #7d929c;
-  font-style: italic;
+  color: var(--on-night-3);
 }
 
 .story-member-inspect-btn {
   justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  margin-top: 2px;
-  padding: 2.5px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(232, 208, 148, 0.3);
-  background: rgba(232, 208, 148, 0.08);
-  color: #ebd6a0;
-  font: 650 10.5px/1.2 var(--sans, sans-serif);
+  gap: 3px;
+  margin-top: 3px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 400 13px/1 var(--font-display);
+  box-shadow: var(--pop-1);
   cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .story-member-inspect-btn:hover {
-  background: rgba(244, 214, 134, 0.2);
-  border-color: rgba(255, 224, 138, 0.65);
-  color: #fff6dc;
+  background: var(--sun);
+}
+
+.story-member-inspect-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.license-page :is(button, summary):focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
 }
 
 @keyframes giStoryListOpen {
@@ -1014,82 +1034,6 @@
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.hunter-license-ledger-section h3 {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 10px;
-  color: #f2e8c9;
-  font: 700 15px/1.2 var(--serif, Georgia, serif);
-}
-
-.hunter-license-achievements {
-  display: grid;
-  gap: 7px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.hunter-license-achievement {
-  display: grid;
-  grid-template-columns: 10px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  color: #d9e0d2;
-  font-size: 12px;
-}
-
-.hunter-license-achievement::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  margin-top: 4px;
-  border-radius: 2px;
-  background: var(--license-yellow);
-  transform: rotate(45deg);
-}
-
-.hunter-license-achievement small {
-  display: block;
-  margin-top: 2px;
-  color: #99a89e;
-  font-size: 10px;
-}
-
-.hunter-license-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-
-.hunter-license-stat {
-  padding: 8px;
-  border-radius: 8px;
-  background: rgba(151, 216, 232, 0.08);
-  border: 1px solid rgba(151, 216, 232, 0.16);
-}
-
-.hunter-license-stat dt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #9bb6bd;
-  font-size: 10px;
-}
-
-.hunter-license-stat dd {
-  margin: 4px 0 0;
-  color: #fff0bc;
-  font: 800 16px/1.1 "SFMono-Regular", Consolas, monospace;
-}
-
-.hunter-license-empty {
-  color: #9ba99f;
-  font-size: 12px;
 }
 
 @media (max-width: 700px) {
@@ -1107,7 +1051,7 @@
   }
 
   .hunter-license-story-section {
-    padding: 14px 12px;
+    padding: 16px 12px;
   }
 
   .hunter-license-story-grid {
@@ -1121,26 +1065,28 @@
 
 @media (max-width: 480px) {
   .hunter-license-card-wrap {
-    padding: 7px;
+    padding: 8px;
+    border-radius: var(--r-lg);
   }
 
   .hunter-license-card {
-    border-radius: 10px;
+    border-radius: var(--r-md);
+    box-shadow: var(--pop-2);
   }
 
   .hunter-license-story-collection > summary {
-    padding: 11px 10px 9px;
+    padding: 12px 10px 10px 16px;
   }
 
   .story-codex-head-main {
-    grid-template-columns: 34px minmax(0, 1fr) auto;
-    gap: 8px;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    gap: 9px;
   }
 
   .story-codex-emblem {
-    width: 34px;
-    height: 34px;
-    border-radius: 9px;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--r-sm);
   }
 
   .story-codex-head-right {
@@ -1148,22 +1094,22 @@
   }
 
   .story-codex-toggle {
-    width: 23px;
-    height: 23px;
+    width: 25px;
+    height: 25px;
   }
 
   .hunter-license-story-title-block h4 {
-    font-size: 14px;
+    font-size: 16px;
   }
 
   .hunter-license-story-members {
-    padding: 10px 9px 11px;
+    padding: 10px 9px 12px 14px;
   }
 
   .hunter-license-story-member {
     grid-template-columns: 38px minmax(0, 1fr);
     gap: 8px;
-    padding: 7px 8px;
+    padding: 8px 9px;
   }
 
   .story-member-thumb {
@@ -1175,5 +1121,10 @@
 @media (prefers-reduced-motion: reduce) {
   .hunter-license-story-members {
     animation: none !important;
+  }
+  .hunter-license-story-collection,
+  .hunter-license-story-collection:hover {
+    transition: none;
+    transform: none;
   }
 }

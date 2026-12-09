@@ -1,11 +1,12 @@
 /* ==========================================================================
-   Nen-Etched Story Affix Badges ("词条") & Framed Lore Chronicles
-   Used across Opening Reveal, BOOK CardDetail, and PoolDialog CardDetail
+   Story affix badges ("词条") & lore chronicle — Island Pop stickers
+   Used across Opening Reveal, BOOK CardDetail, and PoolDialog CardDetail.
+   --tag-accent / --tag-accent-2 are set inline per story collection.
    ========================================================================== */
 
 .card-story-notes {
-  --tag-accent: #e6c678;
-  --tag-accent-2: #5edfb5;
+  --tag-accent: var(--sun);
+  --tag-accent-2: var(--sea);
   display: grid;
   gap: 10px;
 }
@@ -14,7 +15,7 @@
   gap: 8px;
 }
 
-/* Section Eyebrow (CardDetail mode) */
+/* Section eyebrow (CardDetail mode) */
 .card-story-eyebrow {
   display: flex;
   align-items: center;
@@ -27,76 +28,50 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 700 11px/1 var(--sans, system-ui, sans-serif);
-  letter-spacing: 0.12em;
-  color: #e7d39b;
-  text-transform: uppercase;
+  font: 400 15px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--sun);
 }
 
 .card-story-eyebrow-title svg {
   color: var(--tag-accent);
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--tag-accent) 65%, transparent));
 }
 
 .card-story-eyebrow-hint {
-  font-size: 11px;
-  color: rgba(206, 215, 205, 0.72);
+  font-size: 12px;
+  color: var(--on-night-3);
 }
 
-/* Affix Badge Rail */
+/* Badge rail */
 .card-story-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
-/* Tactile Jewel-Enamel Affix Plaque */
+/* Sticker pill: accent-tinted night body, ink keyline, hard shadow. */
 .story-tag {
   position: relative;
   overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px 7px 7px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--tag-accent) 52%, rgba(255, 255, 255, 0.14));
-  background:
-    radial-gradient(120% 140% at 15% 0%, color-mix(in srgb, var(--tag-accent) 22%, transparent), transparent 64%),
-    linear-gradient(180deg, rgba(28, 36, 33, 0.94), rgba(14, 20, 18, 0.96));
-  color: #f9f2dc;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 650;
-  line-height: 1.25;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.45),
-    0 3px 10px rgba(0, 0, 0, 0.32),
-    0 0 14px color-mix(in srgb, var(--tag-accent) 18%, transparent);
+  padding: 5px 11px 8px 6px;
+  border-radius: var(--r-pill);
+  border: var(--line) solid var(--ink-900);
+  background: color-mix(in srgb, var(--tag-accent) 22%, var(--night-700));
+  color: var(--cream);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  box-shadow: var(--pop-1);
   transition:
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.22s ease,
-    box-shadow 0.22s ease,
-    background 0.22s ease,
-    color 0.22s ease;
-}
-
-/* Metallic Specular Sheen Sweep Layer */
-.story-tag::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    112deg,
-    transparent 24%,
-    rgba(255, 255, 255, 0.26) 47%,
-    color-mix(in srgb, var(--tag-accent) 42%, #ffffff) 52%,
-    transparent 74%
-  );
-  transform: translateX(-135%);
-  pointer-events: none;
-  opacity: 0;
+    transform var(--dur-2) var(--ease-pop),
+    background var(--dur-2),
+    color var(--dur-2),
+    box-shadow var(--dur-1);
 }
 
 button.story-tag {
@@ -104,166 +79,114 @@ button.story-tag {
 }
 
 button.story-tag:hover {
-  transform: translateY(-1.5px);
-  border-color: color-mix(in srgb, var(--tag-accent) 85%, #ffffff);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 6px 16px rgba(0, 0, 0, 0.42),
-    0 0 18px color-mix(in srgb, var(--tag-accent) 34%, transparent);
-}
-
-button.story-tag:hover::after {
-  opacity: 0.9;
-  animation: giStoryTagSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 0 var(--ink-900);
 }
 
 button.story-tag:active {
-  transform: translateY(0) scale(0.97);
+  transform: translateY(1px);
+  box-shadow: none;
 }
 
 button.story-tag:focus-visible {
-  outline: 2px solid var(--tag-accent);
+  outline: 3px solid var(--sun);
   outline-offset: 2px;
 }
 
-/* Canon (Protagonist Mainline) Prestige Accent */
-.story-tag.is-canon {
-  border-color: color-mix(in srgb, var(--tag-accent) 68%, #fff1be);
-  background:
-    radial-gradient(120% 150% at 15% 0%, color-mix(in srgb, var(--tag-accent) 30%, transparent), transparent 65%),
-    radial-gradient(90% 120% at 90% 100%, color-mix(in srgb, var(--tag-accent-2) 18%, transparent), transparent 60%),
-    linear-gradient(180deg, rgba(42, 34, 22, 0.96), rgba(18, 17, 15, 0.98));
-}
-
-/* Selected / Active Highlight */
+/* Selected: the badge flips to a bright paper sticker. */
 .story-tag.is-active {
-  border-color: color-mix(in srgb, var(--tag-accent) 84%, #fff6da);
-  color: #fff8e6;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 14px rgba(0, 0, 0, 0.42),
-    0 0 18px color-mix(in srgb, var(--tag-accent) 30%, transparent);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
 }
 
-/* Gentle periodic foil sheen on active affix badges so they stay tactile & alive */
-.story-tag.is-active::after {
-  opacity: 0.45;
-  animation: giStoryCompleteGlint 5.6s ease-in-out infinite;
-}
-
-/* Inactive Unselected Pill (Multi-Tag Switcher) */
+/* Unselected pill in a multi-tag switcher */
 .story-tag[aria-pressed="false"],
 .story-tag.is-inactive {
-  border-color: rgba(164, 178, 168, 0.24);
-  background: linear-gradient(180deg, rgba(22, 30, 27, 0.84), rgba(13, 19, 17, 0.9));
-  color: #b8c2b7;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-color: var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.5);
+  color: var(--on-night-2);
+  box-shadow: none;
 }
 
 .story-tag[aria-pressed="false"]:hover,
 .story-tag.is-inactive:hover {
-  color: #f6eed8;
-  border-color: color-mix(in srgb, var(--tag-accent) 65%, rgba(255, 255, 255, 0.2));
-  background:
-    radial-gradient(120% 140% at 15% 0%, color-mix(in srgb, var(--tag-accent) 20%, transparent), transparent 65%),
-    linear-gradient(180deg, rgba(28, 36, 33, 0.92), rgba(15, 21, 19, 0.95));
+  color: var(--cream);
+  border-color: var(--ink-900);
+  background: color-mix(in srgb, var(--tag-accent) 22%, var(--night-700));
 }
 
-/* Completed Foil Sovereign Glow! */
+/* Completed collection: a sun sticker. */
 .story-tag.is-complete {
-  border-color: rgba(255, 220, 108, 0.85);
-  background:
-    radial-gradient(130% 160% at 15% 0%, rgba(255, 218, 92, 0.34), transparent 62%),
-    radial-gradient(100% 120% at 92% 100%, color-mix(in srgb, var(--tag-accent-2) 24%, transparent), transparent 60%),
-    linear-gradient(180deg, rgba(56, 44, 20, 0.96), rgba(26, 20, 11, 0.98));
-  color: #fff7d6;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 248, 204, 0.42),
-    0 4px 16px rgba(0, 0, 0, 0.46),
-    0 0 18px rgba(255, 210, 76, 0.32);
+  background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%);
+  color: var(--ink-900);
+  border-color: var(--ink-900);
 }
 
-.story-tag.is-complete::after {
-  opacity: 0.55;
-  animation: giStoryCompleteGlint 4.4s ease-in-out infinite;
-}
-
-/* Glowing Micro-Medallion Emblem */
+/* Medallion emblem */
 .story-tag-emblem {
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
+  width: 22px;
+  height: 22px;
   flex: 0 0 auto;
-  color: var(--tag-accent);
-  background: radial-gradient(
-    circle at 32% 28%,
-    color-mix(in srgb, var(--tag-accent) 34%, rgba(255, 255, 255, 0.14)),
-    color-mix(in srgb, var(--tag-accent) 12%, rgba(8, 14, 12, 0.92))
-  );
-  border: 1px solid color-mix(in srgb, var(--tag-accent) 52%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-900);
+  background: var(--tag-accent);
+  color: var(--ink-900);
 }
 
-.story-tag.is-inactive .story-tag-emblem {
-  opacity: 0.78;
+.story-tag.is-inactive .story-tag-emblem,
+.story-tag[aria-pressed="false"] .story-tag-emblem {
+  opacity: 0.8;
 }
 
 .story-tag.is-complete .story-tag-emblem {
-  color: #2b1800;
-  border-color: #fff2b8;
-  background: linear-gradient(135deg, #fff5c2, #ffd44d 58%, #f09e24);
-  box-shadow: 0 0 10px rgba(255, 212, 74, 0.55);
+  background: var(--paper);
 }
 
 .story-tag-name {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
 }
 
 .story-tag-diamond {
   display: inline-block;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
   transform: rotate(45deg);
   border-radius: 1px;
-  background: linear-gradient(135deg, #fff6cf, var(--tag-accent));
-  box-shadow: 0 0 6px var(--tag-accent);
-  flex: 0 0 auto;
+  background: var(--tag-accent);
+  box-shadow: 0 0 0 1px var(--ink-900);
 }
 
 .story-tag-count {
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(5, 10, 9, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: color-mix(in srgb, var(--tag-accent) 70%, #ffffff);
-  font: 700 10.5px/1.35 "SFMono-Regular", Consolas, monospace;
+  padding: 2px 7px 1px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun);
+  font: 400 12px/1.2 var(--font-num);
   font-variant-numeric: tabular-nums;
 }
 
-.story-tag.is-inactive .story-tag-count {
-  color: #9ba89d;
+.story-tag.is-inactive .story-tag-count,
+.story-tag[aria-pressed="false"] .story-tag-count {
+  background: rgba(255, 246, 224, 0.1);
+  color: var(--on-night-2);
 }
 
-.story-tag.is-complete .story-tag-count {
-  background: rgba(255, 214, 78, 0.22);
-  border-color: rgba(255, 224, 120, 0.55);
-  color: #ffeb99;
-}
-
-/* Bottom Hairline Progress Bar Embedded in Each Tag */
+/* Progress meter along the bottom edge of each badge */
 .story-tag-meter {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 0;
-  height: 2px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  left: 12px;
+  right: 12px;
+  bottom: 2px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: rgba(22, 19, 46, 0.28);
   overflow: hidden;
   pointer-events: none;
 }
@@ -273,72 +196,44 @@ button.story-tag:focus-visible {
   height: 100%;
   width: var(--tag-pct, 0%);
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--tag-accent), var(--tag-accent-2));
-  box-shadow: 0 0 8px var(--tag-accent);
-  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--tag-accent);
+  transition: width 0.4s var(--ease-out);
 }
 
+.story-tag.is-active .story-tag-meter i,
 .story-tag.is-complete .story-tag-meter i {
-  background: linear-gradient(90deg, #ffe784, #ffd03b, #fff5c4);
+  background: var(--ink-900);
 }
 
 /* ==========================================================================
-   Engraved Lore Chronicle Scroll (Selected Affix Narrative)
+   Lore chronicle (selected affix narrative)
    ========================================================================== */
 .card-story-chronicle {
   position: relative;
   overflow: hidden;
-  padding: 10px 13px 11px 15px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--tag-accent) 32%, rgba(255, 255, 255, 0.1));
-  background:
-    radial-gradient(110% 160% at 0% 0%, color-mix(in srgb, var(--tag-accent) 14%, transparent), transparent 62%),
-    linear-gradient(160deg, rgba(17, 26, 23, 0.92), rgba(10, 16, 15, 0.96));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    0 6px 18px rgba(0, 0, 0, 0.3);
-  animation: giStoryChronicleIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  padding: 11px 14px 12px 18px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid color-mix(in srgb, var(--tag-accent) 50%, transparent);
+  background: color-mix(in srgb, var(--tag-accent) 10%, rgba(18, 12, 51, 0.62));
+  animation: giStoryChronicleIn 0.28s var(--ease-out) both;
 }
 
-/* Left Illuminated Pillar */
+/* Flat accent bar on the left edge */
 .card-story-chronicle::before {
   content: "";
   position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: linear-gradient(180deg, var(--tag-accent), var(--tag-accent-2));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--tag-accent) 72%, transparent);
-}
-
-/* Subtle Specular Glint on Affix Switch */
-.card-story-chronicle::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    105deg,
-    transparent 30%,
-    color-mix(in srgb, var(--tag-accent) 14%, rgba(255, 255, 255, 0.12)) 50%,
-    transparent 70%
-  );
-  transform: translateX(-120%);
-  animation: giStoryChronicleSweep 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.04s forwards;
-  pointer-events: none;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--tag-accent);
 }
 
 .card-story-chronicle.is-complete {
-  border-color: rgba(255, 218, 98, 0.48);
-  background:
-    radial-gradient(120% 150% at 0% 0%, rgba(255, 214, 86, 0.16), transparent 64%),
-    linear-gradient(160deg, rgba(32, 27, 17, 0.92), rgba(15, 16, 14, 0.96));
+  border-color: color-mix(in srgb, var(--sun) 60%, transparent);
+  background: color-mix(in srgb, var(--sun) 12%, rgba(18, 12, 51, 0.62));
 }
 
 .card-story-chronicle.is-complete::before {
-  background: linear-gradient(180deg, #fff3b8, #ffd345, #ff992e);
-  box-shadow: 0 0 14px rgba(255, 212, 72, 0.72);
+  background: var(--sun);
 }
 
 .card-story-chronicle-head {
@@ -361,44 +256,44 @@ button.story-tag:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: color-mix(in srgb, var(--tag-accent) 82%, #ffffff);
-  background: color-mix(in srgb, var(--tag-accent) 14%, rgba(8, 14, 12, 0.72));
-  border: 1px solid color-mix(in srgb, var(--tag-accent) 34%, transparent);
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--tag-accent);
+  color: var(--ink-900);
+  font: 400 12px/1.1 var(--font-display);
+  letter-spacing: 0.04em;
 }
 
 .story-chronicle-status.is-complete {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: linear-gradient(110deg, #fff1ad, #ffd34a 55%, #f59c24);
-  color: #2b1500;
-  font-size: 10.5px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
-  box-shadow: 0 0 12px rgba(255, 212, 74, 0.4);
 }
 
 .story-chronicle-progress {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font: 700 11px/1 "SFMono-Regular", Consolas, monospace;
-  color: #cfd8cf;
+  font: 400 13px/1 var(--font-num);
+  color: var(--on-night-2);
 }
 
 .story-mini-track {
   display: inline-block;
-  width: 44px;
-  height: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  width: 48px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--ink-900);
+  background: rgba(18, 12, 51, 0.7);
   overflow: hidden;
 }
 
@@ -406,49 +301,43 @@ button.story-tag:focus-visible {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--tag-accent), var(--tag-accent-2));
-  box-shadow: 0 0 6px var(--tag-accent);
+  background: var(--tag-accent);
 }
 
-/* Tactile License Archive Pill Link */
+/* License archive link: small paper sticker */
 .story-pass-link {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   margin-left: auto;
-  padding: 3px 8px 3px 10px;
-  border-radius: 999px;
-  border: 1px solid rgba(230, 206, 144, 0.36);
-  background: rgba(230, 206, 144, 0.1);
-  color: #f4dfaa;
-  font-size: 11px;
-  font-weight: 650;
+  padding: 3px 8px 3px 11px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-size: 12px;
+  font-weight: 700;
   text-decoration: none;
-  transition:
-    background 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
+  box-shadow: var(--pop-1);
+  transition: background var(--dur-2), transform var(--dur-2) var(--ease-pop);
 }
 
 .story-pass-link:hover,
 .story-pass-link:focus-visible {
-  background: rgba(244, 214, 134, 0.22);
-  border-color: rgba(255, 224, 138, 0.72);
-  color: #fff6dc;
-  transform: translateX(1px);
+  background: var(--sun);
+  transform: translateX(2px);
 }
 
 .card-story-caption {
   margin: 0;
-  color: #f1ebdd;
-  font-size: 13.5px;
+  color: var(--on-night);
+  font-size: 14px;
   line-height: 1.65;
   letter-spacing: 0.01em;
 }
 
 .card-story-notes.is-opening .card-story-chronicle {
-  padding: 9px 12px 10px 14px;
+  padding: 9px 12px 10px 16px;
 }
 
 .card-story-notes.is-opening .card-story-caption {
@@ -456,16 +345,16 @@ button.story-tag:focus-visible {
   line-height: 1.58;
 }
 
-/* Fallback description frame when card has no story collections */
+/* Fallback description frame when the card has no story collections */
 .card-story-fallback {
-  padding: 9px 12px;
-  border-radius: 9px;
-  border: 1px solid rgba(212, 198, 162, 0.18);
-  background: rgba(14, 22, 19, 0.72);
+  padding: 10px 13px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.5);
 }
 
 .card-story-fallback .card-story-caption {
-  color: #dcd6c7;
+  color: var(--on-night-2);
   font-size: 13px;
 }
 
@@ -550,9 +439,7 @@ button.story-tag:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-tag::after,
-  .card-story-chronicle,
-  .card-story-chronicle::after {
+  .card-story-chronicle {
     animation: none !important;
   }
 }

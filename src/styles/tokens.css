@@ -1,0 +1,295 @@
+/* ==========================================================================
+   GREED ISLAND · BOOK! EDITION — "ISLAND POP" DESIGN SYSTEM
+   --------------------------------------------------------------------------
+   One source of truth for colour, type, shape and motion in the v2 client.
+   Style anchor: 贪婪之岛卡牌艺术风格参考 — flat cel-shaded colour blocks, one
+   saturated dominant ground, patterned fills (rays, bubbles, sparkles), hard
+   flat shadows, a thin ink outline on the main subject. UI pieces behave like
+   die-cut stickers: cream/sun surfaces, ink keyline, hard drop shadow.
+   NOTE: --ink is a legacy alias for light text; the dark keyline is --ink-900.
+
+   Rules of thumb
+   - Ground is violet night (--night-*). Surfaces are paper (--paper) or a
+     lifted night panel (--panel). Never introduce a new background hue.
+   - One hero accent per view: sun (primary action), then coral / sea / leaf.
+   - Shadows are hard offsets in ink, not blurred glows (blur only for
+     ambient light on stages).
+   - Display type = Smiley Sans (得意黑, oblique). Numbers = Lilita One.
+     Logo / Latin shouts = Luckiest Guy. Body = system sans.
+   ========================================================================== */
+
+@font-face {
+  font-family: "GI Display";
+  src: url("../assets/fonts/smiley-sans-ui.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  /* Extra glyphs used only by card names / lore (unicode-range keeps it lazy). */
+  font-family: "GI Display";
+  src: url("../assets/fonts/smiley-sans-cards.woff2") format("woff2");
+  font-display: swap;
+  unicode-range: U+3005, U+301C, U+3042, U+3044, U+3046, U+3048, U+304A-3055, U+3057-305D, U+305F-3061, U+3063-3073, U+3076, U+3078-3079, U+307B, U+307E-3082, U+3084, U+3086, U+3088-308C, U+308F, U+3092-3093, U+30A1, U+30A3, U+30A6-30AA, U+30AC, U+30AE, U+30B0, U+30B3-30B8, U+30BA-30BB, U+30BD, U+30C1, U+30C4, U+30C6-30C7, U+30CA-30CB, U+30CD, U+30CF-30D4, U+30D7, U+30D9-30DC, U+30DF, U+30E1-30E5, U+30E7, U+30E9, U+30EC-30ED, U+30EF, U+30F3-30F4, U+30F6, U+30FB, U+4E01, U+4E38, U+4E57, U+4EA1, U+4ED5, U+4EEE, U+4F01, U+4F0A, U+4F11, U+4F1D, U+4F63, U+4FB5, U+4FEE, U+4FF3, U+500B, U+507D, U+508D, U+5099, U+50B7, U+50CD, U+512A, U+5145, U+515C, U+518A, U+519B, U+51A0, U+51E4, U+51FD, U+5203, U+5224-5225, U+5263-5264, U+5267, U+5288, U+52B9, U+52C9, U+52D5, U+52D9, U+52DD, U+5339, U+533B, U+5354, U+5358, U+5371, U+5375, U+5385, U+53CE, U+54E1, U+552E, U+554F, U+559C, U+55B7, U+56F2-56F3, U+5706, U+5712, U+574A, U+575A, U+57CB, U+57DF, U+5805, U+5815, U+5831, U+5834, U+5857, U+5897, U+58C1, U+58CA, U+58F2, U+58FA, U+5909, U+5915, U+5922, U+592E, U+593A, U+5968, U+596A, U+5976, U+598A, U+59D3, U+59FF, U+5A01, U+5A20, U+5ACC, U+5B85, U+5B9F, U+5BB3, U+5BC4, U+5BD3, U+5BF8, U+5BFE, U+5C0B, U+5C3C, U+5C4A, U+5CA9, U+5CF6, U+5DE2, U+5E02, U+5E2D, U+5E33, U+5E7D, U+5EAD, U+5F13, U+5F35, U+5F37, U+5F3E, U+5F79, U+5F84, U+5F8B-5F8C, U+5F93, U+5FA9, U+5FB4, U+5FDC, U+601D, U+6028, U+604B, U+6068, U+6076, U+60A9-60AA, U+60E9, U+60EF, U+6109, U+611B, U+614B, U+61B6, U+6212, U+6237, U+623B, U+6249, U+6252, U+6271, U+629C, U+629E, U+62B1, U+6319, U+631F, U+6349, U+6355, U+6383, U+638F, U+63B2, U+63DB, U+63E1, U+6444, U+6467, U+6483, U+64AE, U+64C5, U+64EC, U+653F, U+654C, U+6557, U+6575, U+65BD, U+65E2, U+6606, U+6620, U+6642, U+6670, U+66A2, U+66F8, U+66FE, U+6731, U+679D, U+6804, U+6816, U+6885, U+68B0, U+68F2, U+696D, U+696F, U+6975, U+697D, U+69CC-69CD, U+69D8, U+6A19, U+6A29, U+6A39, U+6A5F, U+6B20, U+6B69, U+6B73, U+6B7B, U+6BB4, U+6BC1, U+6BCE, U+6C17, U+6C7A, U+6D0B, U+6D1B, U+6D1E, U+6D44, U+6D53, U+6D82, U+6E08, U+6E1B, U+6E21, U+6E2C, U+6E67, U+6E80, U+6EC5, U+6F2B, U+6FD2, U+7015, U+707D, U+70BC, U+70C8, U+7115, U+7121, U+722A, U+725B, U+7262, U+731B, U+7363, U+7372, U+73CA, U+73FE, U+745A, U+74B0, U+7523, U+753A, U+754C, U+756A, U+7570, U+75C7, U+75E9, U+767A, U+76CA, U+76D4, U+77E2, U+7815, U+78BA, U+78C1, U+793E, U+79DF, U+79E9, U+7A2E, U+7A3F, U+7A4D, U+7A83, U+7A9F, U+7ADC, U+7B4B, U+7BC0, U+7BC4, U+7C21, U+7C3F, U+7C60, U+7C64, U+7CDE, U+7D04, U+7D14, U+7D19, U+7D1B, U+7D20, U+7D27, U+7D30, U+7D44, U+7D50, U+7D76, U+7D99-7D9A, U+7DCF, U+7DD2, U+7DDA, U+7E01, U+7E04, U+7E70, U+7EC6, U+7F55, U+7F57, U+7F70, U+7F9E, U+7FCC, U+7FD2, U+8056, U+805E, U+806A, U+80A2, U+80AF, U+80C1, U+8105, U+810A, U+827E, U+82B8, U+8377, U+8449, U+8463, U+8499, U+8584, U+85AC, U+865C, U+8725, U+8734, U+8776, U+8853, U+885D, U+886C, U+88AD, U+88C1, U+88FD, U+8907, U+8972, U+898B, U+8996, U+899A, U+89A7, U+8A08, U+8A18, U+8A2A, U+8A33, U+8A3C, U+8A71-8A73, U+8A8C-8A8D, U+8AAC-8AAD, U+8AB0, U+8ABF, U+8B58, U+8B70, U+8B77, U+8BA8, U+8BAF, U+8BEF, U+8C08, U+8C4A, U+8CA9, U+8CB4, U+8CCA, U+8CE2, U+8CEA, U+8CFC, U+8D08, U+8D0B, U+8D1D, U+8D24, U+8D28, U+8D3C, U+8D5D, U+8D64, U+8D81, U+8DDD, U+8DE1, U+8DF3, U+8EE2, U+8F09, U+8F1D, U+8F86, U+8FBC, U+8FC1, U+8FEB, U+8FF0, U+8FF7, U+9003, U+9023, U+9031-9032, U+903C, U+904A-904B, U+904E, U+9054-9055, U+9077-9078, U+91DD, U+9271, U+9280, U+92CF, U+9332, U+93A7, U+9451, U+953B, U+9547, U+9577, U+9580, U+9589, U+958B, U+9593, U+95A2, U+95C7, U+95EA, U+9605, U+9644, U+9662, U+9678, U+968E, U+969B, U+96A0, U+96E2-96E3, U+96FB, U+970A, U+975B, U+9776, U+9798, U+982D, U+983C, U+984D, U+9854, U+9858, U+985E, U+98DB, U+98F2, U+98FC, U+98FE, U+990A, U+990C, U+9928, U+996E, U+9972, U+9986, U+9A0E, U+9A13, U+9AB7, U+9AC5, U+9B5A, U+9F62, U+9F84, U+FF05, U+FF10-FF11, U+FF13, U+FF15, U+FF17, U+FF27, U+FF29-FF2A, U+FF5E;
+}
+@font-face {
+  font-family: "GI Numeral";
+  src: url("../assets/fonts/lilita-one.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "GI Shout";
+  src: url("../assets/fonts/luckiest-guy.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* ---- Ground: violet island night ---- */
+  --night-950: #120c33;
+  --night-900: #1a1247;
+  --night-800: #22185c;
+  --night-700: #2d2075;
+  --night-600: #3b2a92;
+  --night-500: #4d38b3;
+  --night-400: #6a52d6;
+
+  /* ---- Ink & paper (sticker keyline + surfaces) ---- */
+  --ink-900: #16132e;
+  --ink-700: #2b2557;
+  --ink-soft: rgba(22, 19, 46, 0.62);
+  --cream: #fff6e0;
+  --paper: #fffaf0;
+  --paper-2: #f8ecd0;
+  --paper-3: #efdcb2;
+  --paper-line: rgba(22, 19, 46, 0.14);
+
+  /* ---- Flat accent blocks ---- */
+  --sun: #ffd23f;
+  --sun-hi: #ffe98a;
+  --sun-deep: #ffab1f;
+  --coral: #ff5d5d;
+  --coral-hi: #ff8f8a;
+  --coral-deep: #d63a4a;
+  --sea: #24c8c0;
+  --sea-hi: #8ff5e8;
+  --sea-deep: #128f9e;
+  --leaf: #6bd35a;
+  --leaf-hi: #c9f59b;
+  --leaf-deep: #2f9a4a;
+  --pink: #ff7ac6;
+  --pink-deep: #c2309a;
+  --sky: #4ab3ff;
+  --sky-deep: #2373d6;
+  --violet: #a77bff;
+  --violet-deep: #6b3fd6;
+
+  /* ---- Rarity (shared with card frames) ---- */
+  --rar-ss: #ff5d8f;
+  --rar-s: #ffb31f;
+  --rar-a: #a77bff;
+  --rar-b: #24c8c0;
+  --rar-c: #6bd35a;
+  --rar-d: #b8b2d6;
+
+  /* ---- Text on night ground ---- */
+  --on-night: #fff6e0;
+  --on-night-2: #d8cffb;
+  --on-night-3: #a99fd6;
+  --on-night-line: rgba(255, 246, 224, 0.14);
+  --on-night-line-2: rgba(255, 246, 224, 0.24);
+
+  /* ---- Lifted night panel (cards, docks, toolbars) ---- */
+  --panel: #2a1e6e;
+  --panel-2: #33257f;
+  --panel-hi: rgba(255, 255, 255, 0.07);
+
+  /* ---- Shape ---- */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+  --line: 2.5px;
+  --line-thin: 1.5px;
+
+  /* ---- Hard sticker shadows ---- */
+  --pop-1: 0 2px 0 var(--ink-900);
+  --pop-2: 0 4px 0 var(--ink-900);
+  --pop-3: 0 6px 0 var(--ink-900);
+  --pop-panel: 0 6px 0 rgba(10, 6, 34, 0.55);
+  --pop-float: 0 10px 0 rgba(10, 6, 34, 0.4), 0 24px 48px rgba(10, 6, 34, 0.45);
+
+  /* ---- Type ---- */
+  --font-display: "GI Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-num: "GI Numeral", "GI Display", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  --font-shout: "GI Shout", "GI Numeral", system-ui, sans-serif;
+  --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Legacy aliases — older rules keep working while they migrate. */
+  --bg: var(--night-800);
+  --bg-deep: var(--night-950);
+  --surface: var(--panel);
+  --surface-elev: var(--panel-2);
+  --faint: var(--on-night-3);
+  --gold: var(--sun);
+  --gold-bright: var(--sun-hi);
+  --border: var(--on-night-line-2);
+  --serif: var(--font-display);
+  --ink: var(--on-night);
+  --sans: var(--font-body);
+
+  /* ---- Motion ---- */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 120ms;
+  --dur-2: 220ms;
+  --dur-3: 420ms;
+
+  /* ---- Layout ---- */
+  --page-max: 1240px;
+  --gutter: clamp(16px, 3.2vw, 32px);
+  --topbar-h: 64px;
+}
+
+/* ==========================================================================
+   PRIMITIVES — reuse these instead of re-inventing buttons and panels.
+   ========================================================================== */
+
+/* Sticker button. Variants: (default sun) --coral --sea --leaf --paper --ghost --night */
+.gi-btn {
+  --btn-bg: var(--sun);
+  --btn-bg-hi: var(--sun-hi);
+  --btn-fg: var(--ink-900);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, var(--btn-bg-hi) 0 42%, var(--btn-bg) 42% 100%);
+  color: var(--btn-fg);
+  font: 400 17px/1 var(--font-display);
+  letter-spacing: 0.02em;
+  box-shadow: var(--pop-2);
+  transform: translateY(0);
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), filter var(--dur-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.gi-btn:hover:not(:disabled) { filter: brightness(1.05) saturate(1.05); transform: translateY(-1px); box-shadow: 0 5px 0 var(--ink-900); }
+.gi-btn:active:not(:disabled) { transform: translateY(3px); box-shadow: var(--pop-1); }
+.gi-btn:disabled { filter: grayscale(0.7) brightness(0.85); opacity: 0.7; cursor: not-allowed; }
+.gi-btn--coral { --btn-bg: var(--coral); --btn-bg-hi: var(--coral-hi); --btn-fg: var(--cream); }
+.gi-btn--sea { --btn-bg: var(--sea); --btn-bg-hi: var(--sea-hi); }
+.gi-btn--leaf { --btn-bg: var(--leaf); --btn-bg-hi: var(--leaf-hi); }
+.gi-btn--paper { --btn-bg: var(--paper-2); --btn-bg-hi: var(--paper); }
+.gi-btn--night { --btn-bg: var(--night-600); --btn-bg-hi: var(--night-500); --btn-fg: var(--cream); }
+.gi-btn--ghost {
+  background: transparent;
+  color: var(--on-night);
+  border-color: var(--on-night-line-2);
+  box-shadow: none;
+}
+.gi-btn--ghost:hover:not(:disabled) { background: var(--panel-hi); box-shadow: none; }
+.gi-btn--sm { min-height: 34px; padding: 0 12px; font-size: 15px; border-radius: var(--r-sm); }
+.gi-btn--lg { min-height: 54px; padding: 0 26px; font-size: 21px; border-radius: var(--r-lg); }
+
+/* Circular icon button on night ground. */
+.gi-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: var(--panel);
+  color: var(--on-night);
+  box-shadow: 0 3px 0 rgba(10, 6, 34, 0.5);
+}
+.gi-icon-btn:hover { background: var(--panel-2); }
+
+/* Paper sticker panel (light) and night panel (dark). */
+.gi-paper {
+  background: var(--paper);
+  color: var(--ink-900);
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  box-shadow: var(--pop-panel);
+}
+.gi-panel {
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  border: var(--line-thin) solid var(--on-night-line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+}
+
+/* Chip / filter pill. Use aria-pressed or .is-on for the selected state. */
+.gi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: transparent;
+  color: var(--on-night-2);
+  font: 500 14px/1 var(--font-body);
+  white-space: nowrap;
+}
+.gi-chip:hover { color: var(--on-night); background: var(--panel-hi); }
+.gi-chip[aria-pressed="true"], .gi-chip.is-on {
+  background: var(--sun);
+  color: var(--ink-900);
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+/* Display heading with die-cut sticker treatment. */
+.gi-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--cream);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.14em var(--ink-900);
+  text-shadow: 0 0.09em 0 var(--ink-900);
+}
+
+/* Inline coin amount: <span class="gi-coins"><Coin/>120</span> */
+.gi-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* Small eyebrow label above titles. */
+.gi-eyebrow {
+  font: 400 13px/1 var(--font-shout);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sun);
+}
+
+/* Four-point sparkle as a pure CSS mask (decor only). */
+.gi-sparkle {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
+}

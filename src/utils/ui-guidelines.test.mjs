@@ -46,3 +46,40 @@ test("UI components and entry files contain zero Unicode emojis per docs/ui-desi
     `Found forbidden Unicode emoji(s) in UI files (use custom SVGs in IslandGlyphs.jsx instead):\n${violations.join("\n")}`,
   );
 });
+
+// One currency: the Book! edition shows coins as <Coin/> + number, never "J".
+// Scans code (comments skipped) for an amount followed by a standalone "J".
+const CURRENCY_J_RE = /(?:\d|\}|\$\{[^}]*\})\s?J(?![A-Za-z0-9_])/;
+const V2_TEXT_FILES = [
+  MAIN_FILE,
+  new URL("../book-engine.js", import.meta.url),
+  new URL("./island-collections.js", import.meta.url),
+];
+
+function findCurrencyJ(filePath) {
+  const source = fs.readFileSync(filePath, "utf8");
+  const hits = [];
+  source.split("\n").forEach((line, idx) => {
+    const code = line.trim();
+    if (code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")) return;
+    if (CURRENCY_J_RE.test(line)) hits.push(`${path.basename(filePath)}:${idx + 1} -> ${code.slice(0, 80)}`);
+  });
+  return hits;
+}
+
+test("Book! edition never shows the letter J as a currency (coin icon + number only)", () => {
+  const files = [...V2_TEXT_FILES];
+  for (const entry of fs.readdirSync(UI_ROOT, { withFileTypes: true })) {
+    if (entry.isFile() && /\.jsx?$/.test(entry.name)) files.push(new URL(entry.name, UI_ROOT));
+  }
+  const violations = files.flatMap((fileUrl) => findCurrencyJ(fileUrl));
+  assert.deepEqual(violations, [], `Found "J" currency text in Book! UI:\n${violations.join("\n")}`);
+});
+
+test("every coin gain helper goes through the shared coin-fx module", () => {
+  const coinFx = fs.readFileSync(new URL("./coin-fx.js", import.meta.url), "utf8");
+  assert.match(coinFx, /export function celebrateCoins\(/);
+  const main = fs.readFileSync(MAIN_FILE, "utf8");
+  assert.match(main, /<CoinFxLayer \/>/, "main.jsx mounts the coin-fx layer once");
+  assert.doesNotMatch(main, /heldWelcomeCoins/, "the purse hold is generalised by coin-fx");
+});

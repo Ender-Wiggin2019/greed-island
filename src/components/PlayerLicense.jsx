@@ -200,7 +200,7 @@ function StoryCollectionLedger({
                     <div className="hunter-license-story-title-block">
                       <div className="story-codex-kicker-row">
                         <span className={`story-codex-kind is-${theme.category}`}>
-                          {theme.category === "canon" ? "✦ 主线羁绊" : "岛屿奇闻"}
+                          {theme.category === "canon" ? (<><i className="gi-sparkle" aria-hidden="true" />主线羁绊</>) : "岛屿奇闻"}
                         </span>
                         <span className="story-codex-badge-note">{theme.badge}</span>
                       </div>
@@ -214,7 +214,7 @@ function StoryCollectionLedger({
                           {story.owned} / {story.total}
                         </span>
                         <small className={`is-${state}`}>
-                          {state === "complete" ? "★ 已集齐" : state === "partial" ? "收集中" : "待发现"}
+                          {state === "complete" ? "已集齐" : state === "partial" ? "收集中" : "待发现"}
                         </small>
                       </strong>
                       <span className="story-codex-toggle" aria-hidden="true">

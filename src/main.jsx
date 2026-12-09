@@ -10,14 +10,9 @@ import { createRoot } from "react-dom/client";
 import {
   BarChart3,
   BookOpen,
-  BookMarked,
-  ChevronRight,
   CircleHelp,
   Crown,
-  Layers3,
-  MapPin,
   Music,
-  PackageOpen,
   Sparkles,
   Store,
   UserRound,
@@ -25,6 +20,9 @@ import {
   VolumeX,
 } from "lucide-react";
 import PackCounter, { Coin } from "./components/Pack";
+import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
+import { CoinText } from "./components/CoinText";
+import { celebrateCoins, holdCoins, releaseCoins } from "./utils/coin-fx";
 import Dialog from "./components/Dialog";
 import Auth from "./components/Auth";
 import Opening from "./components/Opening";
@@ -52,8 +50,10 @@ import {
 import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY } from "./announcements";
 import { copyTextToClipboard } from "./utils/share-export";
 import PlayGuideBanner from "./components/PlayGuideBanner";
+import ShopHero from "./components/ShopHero";
+import OpeningLedger from "./components/OpeningLedger";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
-import { Catalog, CardDetail } from "./components/Collection";
+import { CardDetail } from "./components/Collection";
 import { preloadBookArt } from "./components/BookCover";
 import { AmbientField } from "./components/AmbientField";
 import IslandSettings from "./components/IslandSettings";
@@ -94,7 +94,6 @@ import {
   preloadOpeningAssets,
   releaseOpeningAssetRefs,
 } from "./utils/opening-assets";
-import { getRarityTier } from "./utils/rarity";
 import { getStoryProgress } from "./utils/story-collections";
 import { includeOpeningInCollection } from "./utils/collection";
 import { installGestureGuards } from "./utils/gestures";
@@ -103,7 +102,6 @@ import {
   isSoundMuted,
   playClick,
   preloadBookVoice,
-  playCoinClaim,
   playCoinSpend,
   setMusicScene,
   subscribeMusic,
@@ -113,18 +111,21 @@ import {
 } from "./utils/sound";
 import "./style.css";
 import "./styles/island-identity.css";
+import "./styles/shell.css";
+import "./styles/dialogs.css";
+import "./styles/card-detail.css";
 import "../shared/ui/memory-card.css";
 import "./styles/edition-gate.css";
+import "./styles/v2-shared.css";
 
 const basePages = {
   shop: { title: "魔法商店", art: "shop" },
   book: { title: "Book!", art: "compass" },
-  album: { title: "集卡册", art: "book" },
   history: { title: "开包手札", art: "journal" },
   license: { title: "通行证", art: "passport" },
 };
 
-const validPages = new Set([...Object.keys(basePages), "admin", "recover", "help"]);
+const validPages = new Set([...Object.keys(basePages), "album", "admin", "recover", "help"]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
@@ -142,6 +143,9 @@ if (parsePage() === "book") preloadBookVoice();
 
 const stamp = (n) => (typeof n === "string" ? Date.parse(n) : Number(n));
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
+// Coin burst origin: an element / rect, or the target of a click event.
+const coinSource = (from) =>
+  from && typeof from === "object" && "nativeEvent" in from ? from.currentTarget || from.target : from;
 const asTime = (ms) =>
   [Math.floor(ms / 60000), Math.floor(ms / 1000) % 60]
     .map((v) => String(Math.max(0, v)).padStart(2, "0"))
@@ -162,7 +166,7 @@ function Wordmark() {
     >
       <img className="island-wordmark" src="/art/brand/greed-island-256.webp"
         srcSet="/art/brand/greed-island-256.webp 256w, /art/brand/greed-island-512.webp 512w, /art/brand/greed-island-768.webp 768w"
-        sizes="(max-width: 580px) 118px, 188px" width="188" height="43" alt="GREED ISLAND" />
+        sizes="(max-width: 760px) 120px, 180px" width="180" height="45" alt="GREED ISLAND" />
     </a>
   );
 }
@@ -170,7 +174,7 @@ function Wordmark() {
 function Game() {
   const { frame } = useCardFrame();
   const [page, setPage] = useState(parsePage);
-  const lastNonBookPage = useRef(parsePage() === "book" ? "shop" : parsePage());
+  const lastNonBookPage = useRef(["book", "album"].includes(parsePage()) ? "shop" : parsePage());
   const [rawCards, setCards] = useState([]);
   const [language, setLanguage] = useState(readCardLanguage);
   const cards = useMemo(
@@ -192,7 +196,17 @@ function Game() {
   const [recentFloorEvent, setRecentFloorEvent] = useState(null);
   const [recentSettlement, setRecentSettlement] = useState(null);
   const [diceStageOpen, setDiceStageOpen] = useState(false);
-  const [heldWelcomeCoins, setHeldWelcomeCoins] = useState(0);
+  // Coin-fx holds (utils/coin-fx.js): the purse shows the pre-gain balance and
+  // counts up per landed coin. A hold carrying `balance` / `addToBalance`
+  // applies it here, in the same tick, so the purse never flashes the total.
+  const applyCoinBalance = useCallback((event) => {
+    setSession((s) =>
+      s
+        ? { ...s, coins: event.balance !== undefined ? event.balance : (Number(s.coins) || 0) + event.amount }
+        : s,
+    );
+  }, []);
+  const heldCoins = useCoinPurse(applyCoinBalance);
   const [preloadState, setPreloadState] = useState(null);
   const [busy, setBusy] = useState(null);
   const [claimingPocket, setClaimingPocket] = useState(false);
@@ -220,6 +234,7 @@ function Game() {
   const offset = useRef(0);
   const buyLock = useRef(false);
   const claimLock = useRef(false);
+  const settleHoldKey = useRef(null);
   const starterLock = useRef(false);
   const starterTriggeredRef = useRef({});
   const milestoneLock = useRef(false);
@@ -377,15 +392,6 @@ function Game() {
   );
   const ownedTypes = ownedCardIds.size;
   const storyProgress = useMemo(() => getStoryProgress(ownedCardIds), [ownedCardIds]);
-  const ownedAltTypes = useMemo(
-    () =>
-      new Set(
-        collection
-          .filter((c) => c.card.type !== "gm" && c.variant === "alt")
-          .map((c) => c.card.id),
-      ).size,
-    [collection],
-  );
   const collectibleCount = useMemo(
     () => cards.filter((c) => c.type !== "gm").length,
     [cards],
@@ -568,6 +574,16 @@ function Game() {
           ...result.bookSettlement,
         });
       }
+      // Book! payout coins wait for their burst (opening results, or the shop
+      // rail cascade if the stage is closed first). Same tick as the balance.
+      // A quick "再来一包" supersedes the previous payout: credit it now.
+      if (settleHoldKey.current) releaseCoins(settleHoldKey.current);
+      settleHoldKey.current = null;
+      const settleCoins = Number(result?.bookSettlement?.totalCoins) || 0;
+      if (settleCoins > 0 && parsePage() === "shop") {
+        settleHoldKey.current = "settle:" + result.openingId;
+        holdCoins(settleCoins, { key: settleHoldKey.current });
+      }
       setSession((s) => ({
         ...s,
         coins: result.coins,
@@ -608,7 +624,7 @@ function Game() {
       if (parsePage() === "shop") {
         // Hold welcomeReward from displayed coins until A-22 Toraemon flips open & showers coins into the HUD!
         const reward = Number(result.welcomeReward) || 0;
-        if (reward > 0) setHeldWelcomeCoins(reward);
+        if (reward > 0) holdCoins(reward, { key: "welcome" });
         setOpening(result);
         startOpeningPreload(result);
       }
@@ -685,7 +701,8 @@ function Game() {
     }
   }, [refresh, recordConfirmedOpening, session?.user?.id, startOpeningPreload]);
 
-  const claimPocket = useCallback(async () => {
+  // `from`: the button / card that produced the coins (burst origin).
+  const claimPocket = useCallback(async (from = null) => {
     if (claimLock.current || !session?.user?.id) return null;
     claimLock.current = true;
     setClaimingPocket(true);
@@ -705,6 +722,7 @@ function Game() {
       );
       if (res.claimed && res.earnedCoins > 0) {
         setLastClaim({ earnedCoins: res.earnedCoins, ts: Date.now() });
+        celebrateCoins({ amount: res.earnedCoins, from: coinSource(from) });
       }
       return res;
     } catch (e) {
@@ -746,20 +764,32 @@ function Game() {
     return saveBookDeck(next);
   }, [saveBookDeck, session?.book?.deck]);
 
-  const claimBetaMigration = useCallback(async () => {
+  const claimBetaMigration = useCallback(async (from = null) => {
     const res = await api("book/claim-migration", { method: "POST" });
-    if (res?.session) acceptSession(res.session);
-    else await refresh();
+    const gain = res?.claimed === false ? 0 : Number(res?.grantCoins) || 0;
+    if (res?.session) {
+      acceptSession(res.session);
+      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from) });
+    } else {
+      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from), addToBalance: true });
+      await refresh();
+    }
     return res;
   }, [acceptSession, refresh]);
 
-  const claimGuideStep = useCallback(async (stepId) => {
+  const claimGuideStep = useCallback(async (stepId, from = null) => {
     const res = await api("book/guide-step", {
       method: "POST",
       body: { stepId },
     });
-    if (res?.session) acceptSession(res.session);
-    else await refresh();
+    const gain = res?.claimed ? Number(res.rewardCoins) || 0 : 0;
+    if (res?.session) {
+      acceptSession(res.session);
+      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from) });
+    } else {
+      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from), addToBalance: true });
+      await refresh();
+    }
     return res;
   }, [acceptSession, refresh]);
 
@@ -772,9 +802,10 @@ function Game() {
     setModal(null);
     setDiceStageOpen(true);
   }, [ownsRiskDice]);
-  const handleLuckUpdated = useCallback(({ luck, coins, dice, serverTime }) => {
+  const handleLuckUpdated = useCallback(({ luck, coins, dice, serverTime, coinGain = 0, from = null }) => {
     if (serverTime) offset.current = stamp(serverTime) - Date.now();
     setNow(Date.now() + offset.current);
+    if (coins != null && coinGain > 0) celebrateCoins({ amount: coinGain, from });
     setSession((s) =>
       s
         ? {
@@ -810,14 +841,11 @@ function Game() {
   const closeOpening = useCallback(() => {
     clearPendingOpening();
     cancelOpeningPreload();
-    setHeldWelcomeCoins(0);
+    // A welcome burst that never started is credited now; a pending Book!
+    // payout replays from the shop rail cascade (its hold stays).
+    releaseCoins("welcome");
     setOpening(null);
   }, [cancelOpeningPreload, clearPendingOpening]);
-
-  const handleWelcomeCoinsProgress = useCallback((credited) => {
-    const total = Number(opening?.welcomeReward) || 0;
-    setHeldWelcomeCoins(Math.max(0, total - Math.max(0, Number(credited) || 0)));
-  }, [opening?.welcomeReward]);
 
   // Route changes intentionally dismiss the full-screen opening stage while
   // preserving its purchase-scoped recovery record. The recovery effect below
@@ -828,11 +856,12 @@ function Game() {
     const onRouteChange = () => {
       if (opening) {
         cancelOpeningPreload();
-        setHeldWelcomeCoins(0);
         setOpening(null);
       }
+      // Leaving the page drops every burst source: credit held coins now.
+      releaseCoins();
       const nextPage = parsePage();
-      if (nextPage !== "book") lastNonBookPage.current = nextPage;
+      if (nextPage !== "book" && nextPage !== "album") lastNonBookPage.current = nextPage;
       setPage(nextPage);
       setModal(null);
       setDetail(null);
@@ -876,7 +905,7 @@ function Game() {
 
       pendingOpeningStorageRef.current = storage;
       if (packId === "starter" && Number(restored.welcomeReward) > 0) {
-        setHeldWelcomeCoins(Number(restored.welcomeReward));
+        holdCoins(Number(restored.welcomeReward), { key: "welcome" });
       }
       setOpening(restored);
       startOpeningPreload(restored);
@@ -964,11 +993,18 @@ function Game() {
     };
   }, [init, session?.legacyJoin, session?.user?.id]);
 
-  const joinSecondEdition = useCallback(async () => {
-    await joinFromLegacyV1();
+  const joinSecondEdition = useCallback(async (from = null) => {
+    const res = await joinFromLegacyV1();
+    const gain = Number(res?.grantCoins) || 0;
+    if (res?.session?.user?.id && res.session.user.id === lastIdentity.current) {
+      acceptSession(res.session);
+      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from) });
+    } else if (gain > 0) {
+      celebrateCoins({ amount: gain, from: coinSource(from), addToBalance: true });
+    }
     await refresh();
     setLegacyGate((g) => ({ ...g, status: "joined" }));
-  }, [refresh]);
+  }, [acceptSession, refresh]);
 
   const dismissEditionGate = useCallback(() => {
     safeSessionStorage((st) => st.setItem("gi:edition-gate:later", "1"));
@@ -1062,6 +1098,18 @@ function Game() {
     if (page === "help" && unreadNotices.length > 0) closeNotices();
   }, [closeNotices, page, unreadNotices.length]);
 
+  // Activation code redeemed: coins burst out of the redeem button.
+  const handleCodeRedeemed = useCallback((res, from) => {
+    const gain = Number(res?.coins) || 0;
+    if (gain <= 0) return;
+    if (res?.session?.user?.id && res.session.user.id === lastIdentity.current) {
+      acceptSession(res.session);
+      celebrateCoins({ amount: gain, from: coinSource(from) });
+    } else {
+      celebrateCoins({ amount: gain, from: coinSource(from), addToBalance: true });
+    }
+  }, [acceptSession]);
+
   const handleRecovered = useCallback(async () => {
     if (session?.user?.id) {
       starterTriggeredRef.current[session.user.id] = false;
@@ -1093,7 +1141,7 @@ function Game() {
     openMilestone(nextPendingMilestone);
   }, [init, nextPendingMilestone, openMilestone, opening, page, session?.starterClaimed, session?.user?.id]);
 
-  const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldWelcomeCoins);
+  const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldCoins);
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
@@ -1106,10 +1154,6 @@ function Game() {
         ? Math.max(0, Math.min(1, 1 - livePocket.nextInMs / livePocket.intervalMs))
         : 0
     : 0;
-  const bookPct =
-    collectibleCount > 0
-      ? Math.round((ownedTypes / collectibleCount) * 100)
-      : 0;
   const activePreloadState = opening
     ? preloadState?.openingKey === openingKeyOf(opening) && preloadState?.frame === frame
       ? preloadState
@@ -1140,7 +1184,7 @@ function Game() {
   return (
     <CardLanguageContext.Provider value={{ language, selectLanguage }}>
       <div className="shell">
-        <AmbientField paused={Boolean(opening || detail || modal || diceStageOpen || page === "book")} />
+        <AmbientField paused={Boolean(opening || detail || modal || diceStageOpen || page === "book" || page === "album")} />
 
         <header className="topbar">
           <div className="topbar-in">
@@ -1150,7 +1194,7 @@ function Game() {
                 <a
                   key={id}
                   href={"#" + id}
-                  aria-current={page === id ? "page" : undefined}
+                  aria-current={page === id || (id === "book" && page === "album") ? "page" : undefined}
                   className={id === "book" ? "nav-book-call" : undefined}
                   onPointerEnter={id === "album" ? preloadBookArt : id === "book" ? preloadBookVoice : undefined}
                   onFocus={id === "album" ? preloadBookArt : id === "book" ? preloadBookVoice : undefined}
@@ -1159,7 +1203,7 @@ function Game() {
                 >
                   {art ? <img className="island-ui-icon" width="22" height="22" src={assetUrl("/art/icons/" + art + ".webp")} alt="" /> : <Icon size={15} />}
                   <span>{title}</span>
-                  {id === "album" && collectibleCount > 0 && (
+                  {id === "book" && collectibleCount > 0 && (
                     <em className="nav-badge">{ownedTypes}</em>
                   )}
                 </a>
@@ -1173,9 +1217,8 @@ function Game() {
                   className="hud-claim-pill"
                   disabled={claimingPocket}
                   title={`脱拉A梦腹袋已存 ${livePocket.charges}/${livePocket.maxCharges} 次，点击一键领取`}
-                  onClick={async () => {
-                    const res = await claimPocket();
-                    if (res?.claimed) playCoinClaim();
+                  onClick={(event) => {
+                    void claimPocket(event.currentTarget);
                   }}
                 >
                   <Coin size="sm" />
@@ -1188,6 +1231,7 @@ function Game() {
               <button
                 type="button"
                 className={"balance" + (livePocket.unlocked && livePocket.charges > 0 ? " has-claim" : "")}
+                data-coin-target=""
                 title={
                   session
                     ? livePocket.unlocked
@@ -1229,7 +1273,7 @@ function Game() {
 
               <button
                 type="button"
-                className="hud-icon-btn"
+                className="hud-icon-btn hud-music-btn"
                 title={musicMuted ? "开启玛莎多拉背景音乐" : "静音背景音乐（保留音效）"}
                 aria-label={musicMuted ? "开启背景音乐" : "静音背景音乐"}
                 style={{ opacity: musicMuted || muted ? 0.52 : 1 }}
@@ -1292,65 +1336,20 @@ function Game() {
         <main>
           {page === "shop" && (
             <>
-              <section className="hero shop-hero" aria-labelledby="shop-heading">
-                <picture className="shop-banner-art" aria-hidden="true">
-                  <source media="(max-width: 650px)" srcSet="/art/shop-v3/masadora-mobile.webp" />
-                  <img src="/art/shop-v3/masadora-desktop.webp" alt="" fetchPriority="high" />
-                </picture>
-                <div className="shop-banner-floats" aria-hidden="true">
-                  <img
-                    className="shop-float shop-float-far"
-                    src="/art/shop-v3/masadora-float-far.webp"
-                    alt=""
-                    width="480"
-                    height="606"
-                    loading="eager"
-                    decoding="async"
-                  />
-                  <img
-                    className="shop-float shop-float-mid"
-                    src="/art/shop-v3/masadora-float-mid.webp"
-                    alt=""
-                    width="720"
-                    height="872"
-                    loading="eager"
-                    decoding="async"
-                  />
-                  <img
-                    className="shop-float shop-float-near"
-                    src="/art/shop-v3/masadora-float-near.webp"
-                    alt=""
-                    width="1024"
-                    height="984"
-                    loading="eager"
-                    decoding="async"
-                  />
-                </div>
-                <div className="corner tl" />
-                <div className="corner tr" />
-                <div className="corner bl" />
-                <div className="corner br" />
-                <div className="hero-glow" aria-hidden="true" />
-                <div className="hero-copy">
-                  <div className="location">
-                    <MapPin size={12} /> 玛莎多拉 <i /> MASADORA
-                  </div>
-                  <h1 id="shop-heading">魔法商店</h1>
-                  {init === "ready" && (
-                    <a className="hero-book-link" href="#album" onClick={() => playClick()}
-                      onPointerEnter={preloadBookArt} onFocus={preloadBookArt} onPointerDown={preloadBookArt}>
-                      <BookOpen size={15} /> 集卡册 · {ownedTypes} / {collectibleCount} <ChevronRight size={14} />
-                    </a>
-                  )}
-                </div>
-              </section>
+              <ShopHero
+                ready={init === "ready"}
+                ownedTypes={ownedTypes}
+                collectibleCount={collectibleCount}
+                onBookClick={() => playClick()}
+                onBookIntent={preloadBookArt}
+              />
 
               {init === "ready" && volatileStorage && <VolatileBanner />}
 
               {init === "ready" && localSaveCandidate && (
                 <section className="cloud-migrate-banner" role="region" aria-label="发现本机旧存档可同步上云">
                   <div className="cmb-copy">
-                    <strong>检测到本机浏览器旧存档（已收录 {localSaveCandidate.uniqueCards} 张 · 余额 {fmt(localSaveCandidate.coins)} J）</strong>
+                    <strong>检测到本机浏览器旧存档（已收录 {localSaveCandidate.uniqueCards} 张 · 余额 <CoinText text={`${localSaveCandidate.coins} 金币`} />）</strong>
                     <span>
                       当前站点已升级为 Cloudflare D1 云端自动存档（365 天持久守护）。可一键无损同步上云，彻底告别清理缓存或卡顿丢档。
                     </span>
@@ -1406,11 +1405,12 @@ function Game() {
               <section className="inventory">
                 <div className="section-header">
                   <div>
-                    <h2>拆包台</h2>
+                    <span className="gi-eyebrow">PACK COUNTER</span>
+                    <h2 className="gi-title">拆包台</h2>
                   </div>
                   <button
                     type="button"
-                    className="text-btn"
+                    className="gi-btn gi-btn--ghost gi-btn--sm counter-guide-btn"
                     onClick={() => {
                       playClick();
                       setModal({ type: "guide" });
@@ -1431,13 +1431,14 @@ function Game() {
                     unlockedPacks={session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     discountRate={session?.book?.discountRate || 0}
+                    revealReady={!opening}
                   />
                 )}
               </section>
             </>
           )}
 
-          {init === "loading" && page !== "album" && (
+          {init === "loading" && (
             <div role="status" className="loading">
               正在点亮玛莎多拉魔法灯火…
             </div>
@@ -1501,7 +1502,7 @@ function Game() {
             </>
           )}
 
-          {init === "ready" && page === "book" && session && (
+          {init === "ready" && (page === "book" || page === "album") && session && (
             <BookStage
               session={session}
               cards={cards}
@@ -1509,6 +1510,7 @@ function Game() {
               ownedCardIds={ownedCardIds}
               coins={displayedCoins}
               inspecting={Boolean(detail)}
+              focus={page === "album" ? "collection" : "battle"}
               onSaveDeck={saveBookDeck}
               onUpdateCardAffix={updateCardAffix}
               onInspectCard={showDetail}
@@ -1518,125 +1520,13 @@ function Game() {
             />
           )}
 
-          {init !== "error" && page === "album" && (
-            <section className="inner-page book-page">
-              <div className="book-hero-header">
-                <div>
-                  <div className="eyebrow">
-                    <i /> GREED ISLAND · COLLECTOR BOOK
-                  </div>
-                  <h1>集卡册</h1>
-                </div>
-
-                <div className="book-stats-panel">
-                  <div className="bsp-item">
-                    <span className="bsp-label">
-                      <BookMarked size={14} /> 图鉴发掘
-                    </span>
-                    <strong>
-                      {init === "ready" ? ownedTypes : "—"} <small>/ {init === "ready" ? collectibleCount : "—"}</small>
-                    </strong>
-                    <div className="bsp-bar">
-                      <i style={{ width: `${bookPct}%` }} />
-                    </div>
-                  </div>
-                  <div className="bsp-divider" />
-                  <div className="bsp-item bsp-alt">
-                    <span className="bsp-label">
-                      <Sparkles size={14} /> 全幅异画
-                    </span>
-                    <strong>
-                      {init === "ready" ? ownedAltTypes : "—"} <small>/ {init === "ready" ? collectibleCount : "—"}</small>
-                    </strong>
-                  </div>
-                </div>
-              </div>
-
-              <Catalog ready={init === "ready"} cards={cards} owned={owned} pocket={livePocket} onDetail={showDetail} />
-            </section>
-          )}
-
           {init === "ready" && page === "license" && (
           <PlayerLicense user={session.user} cards={cards} collection={collection}
             storyProgress={storyProgress} ownedCardIds={ownedCardIds} onInspect={showDetail} />
         )}
 
         {init === "ready" && page === "history" && (
-            <section className="inner-page">
-              <div className="eyebrow">
-                <i /> OPENING LEDGER
-              </div>
-              <div className="section-header">
-                <h1>开包手札</h1>
-                <span className="stat">共 {history.length} 次拆封记录</span>
-              </div>
-              {history.length === 0 ? (
-                <div className="empty">
-                  <PackageOpen />
-                  <h3>还没有开包记录</h3>
-                  <p>在魔法商店撕开第一包卡牌后，每一次收获都会铭刻于此。</p>
-                  <a className="secondary" href="#shop">
-                    前往魔法商店
-                  </a>
-                </div>
-              ) : (
-                <div className="history-list">
-                  {history.map((o, i) => (
-                    <article key={o.openingId ?? i} className={"ledger-row theme-" + o.pack.id}>
-                      <div className="history-head">
-                        <span>
-                          <Layers3 size={15} />
-                          <b>{series[o.pack.id]?.title || o.pack.name}</b>
-                        </span>
-                        <small>
-                          {new Date(o.createdAt).toLocaleString("zh-CN")}
-                        </small>
-                      </div>
-                      {o.pack.id === "starter" && o.welcomeReward > 0 && (
-                        <p className="ledger-welcome">A-22 初遇 · 脱拉A梦赠送 {o.welcomeReward} 金币</p>
-                      )}
-                      <div className="history-cards">
-                        {o.cards.map((c, k) => {
-                          const cardObj = byId.get(c.id) || {
-                            ...c,
-                            name: "未收录卡牌",
-                            number: c.id,
-                            rank: "—",
-                            type: "item",
-                          };
-                          const tier = getRarityTier(cardObj);
-                          return (
-                            <button
-                              key={k}
-                              type="button"
-                              className={
-                                "ledger-chip " +
-                                tier.key +
-                                (c.variant === "alt" ? " is-alt" : "")
-                              }
-                              onClick={() => {
-                                playClick();
-                                showDetail(cardObj, c.variant);
-                              }}
-                            >
-                              {c.variant === "alt" ? (
-                                <img className="island-ui-icon" src="/art/icons/gem.webp" alt="" width="15" height="15" />
-                              ) : tier.id === "mythic" ? (
-                                <Crown size={12} />
-                              ) : null}
-                              <span className="lc-rank">{cardObj.rank}</span>
-                              <span>{cardObj.name}</span>
-                              {c.variant === "alt" && <em>异画</em>}
-                              <ChevronRight size={12} />
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
+            <OpeningLedger history={history} byId={byId} onInspect={showDetail} />
           )}
 
           {init === "ready" && page === "admin" && (
@@ -1651,6 +1541,7 @@ function Game() {
               session={session}
               collection={collection}
               onRecovered={handleRecovered}
+              onRedeemed={handleCodeRedeemed}
             />
           )}
 
@@ -1684,7 +1575,6 @@ function Game() {
             byId={byId}
             preloadState={activePreloadState}
             onRetryPreload={retryOpeningPreload}
-            onWelcomeCoinsProgress={handleWelcomeCoinsProgress}
             onBuyAgain={buy}
             onInspect={showDetail}
             onClose={closeOpening}
@@ -1770,7 +1660,7 @@ function Game() {
           />
         ) : !opening && modal?.type === "wallet" && session ? (
           <ToraemonWalletDialog
-            coins={session.coins}
+            coins={displayedCoins}
             pocket={livePocket}
             toraemonVariant={session.toraemonVariant || "normal"}
             claiming={claimingPocket}
@@ -1804,7 +1694,7 @@ function Game() {
                 <div>
                   <h3>撕开烫金卡包与等级工艺</h3>
                   <p>
-                    点击或横向滑动封口即可亲手撕开卡包；未获得的卡牌与全幅异画在集卡册中均保持未知状态，按原作难度呈现五阶实时 WebGL 箔面折射工艺。
+                    点击或横向滑动封口即可亲手撕开卡包；未获得的卡牌与全幅异画在 Book! 中均保持未知状态，按原作难度呈现五阶实时 WebGL 箔面折射工艺。
                   </p>
                 </div>
               </article>
@@ -1855,6 +1745,9 @@ function Game() {
             }}
           />
         )}
+
+        {/* Every coin gain bursts & flies into the purse here (utils/coin-fx.js). */}
+        <CoinFxLayer />
       </div>
     </CardLanguageContext.Provider>
   );

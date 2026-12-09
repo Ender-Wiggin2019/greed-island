@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { BurstCanvas } from "./AmbientField";
-import { Coin } from "./Pack";
+import { Coin, Coins } from "./Coin";
 import {
   CurseSealGlyph,
   DicePipGlyph,
@@ -12,7 +12,7 @@ import {
   PaladinCrestGlyph,
   StreakFlameGlyph,
 } from "./IslandGlyphs";
-import { api } from "../game";
+import { api, thumbURL } from "../game";
 import {
   MAX_LUCK,
   PALADIN_CARD_ID,
@@ -21,7 +21,7 @@ import {
   computeDiceState,
   computeLuckSummary,
 } from "../game-rules";
-import { createRiskyDiceScene } from "../utils/riskyDice3D";
+import { CHARGE_FULL_SECONDS, createRiskyDiceScene } from "../utils/riskyDice3D";
 import {
   playClick,
   playDiceBounce,
@@ -34,6 +34,11 @@ import {
   setMusicScene,
 } from "../utils/sound";
 import "../styles/luck-eggs.css";
+
+/* № 025 as printed on the G.I. card header: number · name · rank-limit */
+const CARD_PLATE = { number: "25", name: "风险骰子", kana: "リスキーダイス", rankLimit: "B-30" };
+const CHARGE_FULL_MS = CHARGE_FULL_SECONDS * 1000;
+const TAP_POWER = 0.45;
 
 export function formatDiceTime(ms) {
   const safe = Math.max(0, Math.ceil(Number(ms || 0) / 1000));
@@ -107,8 +112,22 @@ export function DiceChargePips({ dice, compact = false }) {
   );
 }
 
+function vibrate(pattern) {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(pattern);
+  } catch {
+    /* haptics are a bonus */
+  }
+}
+
+function resultKind(result) {
+  if (!result) return null;
+  if (result.isLucky) return "lucky";
+  return result.shieldedByPaladin ? "shield" : "curse";
+}
+
 /* ============================================================================
- * SHARED CORE CONTROLLER FOR BOTH FULL DORIAS STAGE & COMPACT 025 CARD DETAIL
+ * SHARED CONTROLLER (full Dorias stage + compact № 025 card-detail toy)
  * ============================================================================ */
 function useRiskDiceController({ dice, onLuckUpdated }) {
   const canvasRef = useRef(null);
@@ -117,14 +136,19 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
   const sceneRef = useRef(null);
   const streakRef = useRef(0);
   const chargeTimerRef = useRef(null);
+  const chargeFullTimerRef = useRef(null);
   const chargeStepRef = useRef(0);
+  const chargeStartRef = useRef(0);
   const chargingRef = useRef(false);
+  const rollingRef = useRef(false);
   const pointerHandledRef = useRef(false);
-  const dragRef = useRef({ active: false, moved: 0, lastX: 0, lastY: 0, startTime: 0 });
+  const dragRef = useRef({ active: false, moved: 0, startX: 0, startY: 0, lastX: 0, lastY: 0, startTime: 0 });
 
   const [webglReady, setWebglReady] = useState(true);
   const [rolling, setRolling] = useState(false);
   const [charging, setCharging] = useState(false);
+  const [chargeFull, setChargeFull] = useState(false);
+  const [suspense, setSuspense] = useState(false);
   const [streak, setStreak] = useState(0);
   const [history, setHistory] = useState([]);
   const [lastResult, setLastResult] = useState(null);
@@ -133,6 +157,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
   const [error, setError] = useState("");
 
   streakRef.current = streak;
+  rollingRef.current = rolling;
   const unlocked = dice ? Boolean(dice.unlocked ?? dice.ownsDice) : true;
   const charges = dice ? dice.charges : RISK_DICE_CHARGE.ownedMaxCharges;
   const canRoll = unlocked && !rolling && charges > 0;
@@ -142,16 +167,27 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
     const burst = burstRef.current;
     if (!el || !burst) return;
     const rect = el.getBoundingClientRect();
-    burst.emit(rect.width * 0.5, rect.height * 0.5, { count, colors, spread, speed });
+    const point = sceneRef.current?.getDieScreenPoint?.() || { x: rect.width * 0.5, y: rect.height * 0.5 };
+    burst.emit(point.x, point.y, { count, colors, spread, speed });
+  }, []);
+
+  const flashImpact = useCallback((ms) => {
+    setTrayImpact(true);
+    setTimeout(() => setTrayImpact(false), ms);
   }, []);
 
   const stopChargeVisuals = useCallback(() => {
     chargingRef.current = false;
     setCharging(false);
+    setChargeFull(false);
     sceneRef.current?.setCharging(false);
     if (chargeTimerRef.current) {
       clearInterval(chargeTimerRef.current);
       chargeTimerRef.current = null;
+    }
+    if (chargeFullTimerRef.current) {
+      clearTimeout(chargeFullTimerRef.current);
+      chargeFullTimerRef.current = null;
     }
     chargeStepRef.current = 0;
   }, []);
@@ -163,23 +199,24 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
     const scene = createRiskyDiceScene(canvas, {
       onBounce(intensity, pan) {
         playDiceBounce(intensity, pan);
+        if (intensity > 0.5) vibrate(Math.round(10 + intensity * 14));
         if (intensity > 0.72) {
-          setTrayImpact(true);
-          setTimeout(() => setTrayImpact(false), 210);
-          emitBurst(["rgba(220,235,220,0.5)", "#dfc284", "#78b596"], 12, Math.PI, 130);
+          flashImpact(210);
+          emitBurst(["rgba(255,246,224,0.7)", "#ffd23f", "#ff8f8a"], 12, Math.PI, 130);
         }
+      },
+      onSuspense() {
+        setSuspense(true);
+        vibrate([8, 120, 8, 120, 8]);
       },
       onSettle(pan) {
         playDiceSettle(pan);
       },
       onRollComplete(response) {
         setRolling(false);
+        setSuspense(false);
         if (!response) return;
-        const kind = response.isLucky
-          ? "lucky"
-          : response.shieldedByPaladin
-            ? "shield"
-            : "curse";
+        const kind = resultKind(response);
         setHistory((prev) => [
           ...prev.slice(-7),
           {
@@ -193,30 +230,34 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
           const nextStreak = streakRef.current + 1;
           setStreak(nextStreak);
           playDiceLucky(nextStreak);
+          vibrate([14, 50, 22]);
           setMusicScene("dice", { heat: Math.min(4, nextStreak), streak: nextStreak });
-          emitBurst(["#fff5c4", "#ffd85c", "#d9a23b", "#8ff5c6", "#ffffff"], 46, Math.PI * 2, 320);
+          emitBurst(["#fff6e0", "#ffe98a", "#ffd23f", "#ffab1f", "#ffffff"], 40 + Math.min(30, nextStreak * 6), Math.PI * 2, 320);
         } else {
           setStreak(0);
-          setTrayImpact(true);
-          setTimeout(() => setTrayImpact(false), 380);
+          flashImpact(380);
           if (response.shieldedByPaladin) {
             playGainMaterialize();
-            emitBurst(["#8ff5c6", "#ffd85c", "#ffffff"], 48, Math.PI * 2, 320);
+            vibrate([20, 40, 20]);
+            emitBurst(["#c9f59b", "#6bd35a", "#ffd23f", "#ffffff"], 48, Math.PI * 2, 320);
           } else {
             playDiceUnlucky();
+            vibrate([70, 50, 140]);
             setCurseFlash(true);
             setTimeout(() => setCurseFlash(false), 900);
-            emitBurst(["#ff3b28", "#a81414", "#261012", "#ff8b66"], 48, Math.PI * 2, 300);
+            emitBurst(["#ff5d5d", "#d63a4a", "#16132e", "#ff8f8a"], 48, Math.PI * 2, 300);
           }
           setMusicScene("shop", { heat: 0, streak: 0 });
         }
         setLastResult(response);
-        // Reveal luck & coin gain at the exact moment the 3D die settles!
+        // Reveal luck & coin gain at the exact moment the die settles
         onLuckUpdated?.({
           luck: response.luck,
           coins: response.coins,
           dice: response.dice,
           serverTime: response.serverTime,
+          coinGain: Number(response.coinBonus) || 0,
+          from: trayRef.current,
         });
       },
     });
@@ -233,19 +274,22 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
       sceneRef.current = null;
       setMusicScene("shop", { heat: 0, streak: 0 });
     };
-  }, [emitBurst, onLuckUpdated, stopChargeVisuals]);
+  }, [emitBurst, flashImpact, onLuckUpdated, stopChargeVisuals]);
 
-  const handleRoll = useCallback(async () => {
+  const handleRoll = useCallback(async ({ power = TAP_POWER, direction = null } = {}) => {
     stopChargeVisuals();
-    if (rolling) return;
+    if (rollingRef.current) return;
     if (charges <= 0) {
-      setError(`冷却蓄力中，距离下次恢复还剩 ${formatDiceTime(dice?.nextInMs || 0)}`);
+      setError(`筹码回补中，下一枚还需 ${formatDiceTime(dice?.nextInMs || 0)}`);
       return;
     }
+    rollingRef.current = true;
     setRolling(true);
     setError("");
     setCurseFlash(false);
+    setLastResult(null);
     playDiceToss();
+    vibrate(12);
     setMusicScene("dice", { heat: Math.min(4, streakRef.current + 1), streak: streakRef.current });
 
     let response;
@@ -255,6 +299,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
         body: { event: "risk_dice" },
       });
     } catch (err) {
+      rollingRef.current = false;
       setRolling(false);
       if (err?.details?.dice) {
         onLuckUpdated?.({ dice: err.details.dice, serverTime: err.details.serverTime });
@@ -263,7 +308,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
       return;
     }
 
-    // Consume charge visually immediately without spoiling luck/coin outcome until settle!
+    // Spend the charge right away; luck & coins wait for the die to settle
     if (response.dice) {
       onLuckUpdated?.({ dice: response.dice, serverTime: response.serverTime });
     }
@@ -273,8 +318,11 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
         isLucky: Boolean(response.isLucky),
         shieldedByPaladin: Boolean(response.shieldedByPaladin),
         payload: response,
+        power,
+        direction,
       });
     } else {
+      rollingRef.current = false;
       setRolling(false);
       setLastResult(response);
       onLuckUpdated?.({
@@ -282,15 +330,19 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
         coins: response.coins,
         dice: response.dice,
         serverTime: response.serverTime,
+        coinGain: Number(response.coinBonus) || 0,
+        from: trayRef.current,
       });
     }
-  }, [charges, dice?.nextInMs, onLuckUpdated, rolling, stopChargeVisuals]);
+  }, [charges, dice?.nextInMs, onLuckUpdated, stopChargeVisuals]);
 
   const beginCharge = useCallback(() => {
     if (!canRoll || chargingRef.current) return;
     chargingRef.current = true;
     chargeStepRef.current = 0;
+    chargeStartRef.current = performance.now();
     setCharging(true);
+    setChargeFull(false);
     setError("");
     sceneRef.current?.setCharging(true);
     playDiceChargeTick(0);
@@ -298,46 +350,69 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
       chargeStepRef.current += 1;
       playDiceChargeTick(chargeStepRef.current);
     }, 145);
+    chargeFullTimerRef.current = setTimeout(() => {
+      setChargeFull(true);
+      vibrate(16);
+    }, CHARGE_FULL_MS);
   }, [canRoll]);
 
   const releaseChargeAndRoll = useCallback(() => {
     if (!chargingRef.current) return;
-    handleRoll();
+    const held = performance.now() - chargeStartRef.current;
+    const scenePower = sceneRef.current?.getChargePower?.();
+    const power = Math.max(0.3, Math.min(1, Number.isFinite(scenePower) ? scenePower : held / CHARGE_FULL_MS));
+    handleRoll({ power });
   }, [handleRoll]);
 
   function onTrayPointerDown(e) {
-    if (rolling) return;
+    if (rollingRef.current || chargingRef.current) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     dragRef.current = {
       active: true,
       moved: 0,
+      startX: e.clientX,
+      startY: e.clientY,
       lastX: e.clientX,
       lastY: e.clientY,
       startTime: performance.now(),
+      recent: [],
     };
     sceneRef.current?.setDragging(true);
   }
 
   function onTrayPointerMove(e) {
-    if (!dragRef.current.active) return;
-    const dx = e.clientX - dragRef.current.lastX;
-    const dy = e.clientY - dragRef.current.lastY;
-    dragRef.current.lastX = e.clientX;
-    dragRef.current.lastY = e.clientY;
-    dragRef.current.moved += Math.hypot(dx, dy);
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    const dx = e.clientX - drag.lastX;
+    const dy = e.clientY - drag.lastY;
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+    drag.moved += Math.hypot(dx, dy);
+    const now = performance.now();
+    drag.recent.push({ t: now, x: e.clientX, y: e.clientY });
+    while (drag.recent.length > 2 && now - drag.recent[0].t > 90) drag.recent.shift();
     sceneRef.current?.applyDragDelta(dx, dy);
   }
 
   function onTrayPointerUp() {
-    if (!dragRef.current.active) return;
-    const moved = dragRef.current.moved;
-    const elapsed = performance.now() - dragRef.current.startTime;
-    dragRef.current.active = false;
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    drag.active = false;
     sceneRef.current?.setDragging(false);
+    if (rollingRef.current) return;
 
-    const speed = elapsed > 0 ? moved / elapsed : 0;
-    if (!rolling && (moved < 9 || (moved > 70 && speed > 0.75))) {
-      handleRoll();
+    // Release velocity over the last ~90ms decides whether this was a flick
+    const first = drag.recent[0];
+    const last = drag.recent[drag.recent.length - 1];
+    const span = first && last ? last.t - first.t : 0;
+    const vx = span > 0 ? (last.x - first.x) / span : 0;
+    const vy = span > 0 ? (last.y - first.y) / span : 0;
+    const speed = Math.hypot(vx, vy); // px per ms
+
+    if (drag.moved < 9) {
+      handleRoll({ power: TAP_POWER });
+    } else if (drag.moved > 60 && speed > 0.7) {
+      handleRoll({ power: Math.min(1, 0.35 + speed / 3.2), direction: [vx, vy] });
     }
   }
 
@@ -348,9 +423,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
   }
 
   function onThrowButtonPointerUp() {
-    if (chargingRef.current) {
-      releaseChargeAndRoll();
-    }
+    if (chargingRef.current) releaseChargeAndRoll();
     setTimeout(() => {
       pointerHandledRef.current = false;
     }, 0);
@@ -358,7 +431,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
 
   function onThrowButtonClick() {
     if (pointerHandledRef.current) return;
-    handleRoll();
+    handleRoll({ power: TAP_POWER });
   }
 
   return {
@@ -368,6 +441,8 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
     webglReady,
     rolling,
     charging,
+    chargeFull,
+    suspense,
     canRoll,
     streak,
     history,
@@ -388,8 +463,106 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
   };
 }
 
+function trayClassName(ctrl, extra = "") {
+  const kind = !ctrl.rolling ? resultKind(ctrl.lastResult) : null;
+  return [
+    "dice3d-tray",
+    extra,
+    ctrl.trayImpact ? "is-impact" : "",
+    ctrl.curseFlash ? "is-curse-flash" : "",
+    ctrl.charging ? "is-charging" : "",
+    ctrl.suspense ? "is-suspense" : "",
+    kind === "lucky" ? "is-lucky-glow" : "",
+    kind === "curse" ? "is-curse-glow" : "",
+    kind === "shield" ? "is-shield-glow" : "",
+    ctrl.rolling ? "is-rolling" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/* Odds tag: 19 大吉 / 1 大凶 */
+function OddsTag() {
+  return (
+    <span className="dice3d-odds" aria-label="十九面大吉，一面大凶">
+      <em className="is-lucky">大吉 <b>19</b></em>
+      <em className="is-curse">大凶 <b>1</b></em>
+    </span>
+  );
+}
+
+/* The verdict lands like a hanko seal slammed onto the felt */
+function VerdictStamp({ result, streak = 0, compact = false }) {
+  const kind = resultKind(result);
+  if (!kind) return null;
+  const seal = kind === "lucky" ? "大吉" : kind === "shield" ? "御厄" : "大凶";
+  return (
+    <div className={"dice3d-stamp is-" + kind + (compact ? " is-compact" : "")} role="status">
+      <span className="dice3d-seal" aria-hidden="true">
+        {kind === "shield" ? <PaladinCrestGlyph size={compact ? 18 : 22} /> : kind === "curse" ? <CurseSealGlyph size={compact ? 18 : 22} /> : null}
+        <b>{seal}</b>
+      </span>
+      <span className="dice3d-verdict">
+        {kind === "lucky" && (
+          <>
+            <strong>{streak > 1 ? `连吉 ×${streak}` : "大吉降临"}</strong>
+            <span className="dice3d-gains">
+              {result.luckDelta > 0 ? <em>奇运 +{result.luckDelta}</em> : <em>奇运已满格</em>}
+              {result.coinBonus > 0 && <Coins value={result.coinBonus} sign="+" />}
+            </span>
+          </>
+        )}
+        {kind === "shield" && (
+          <>
+            <strong>圣光御厄</strong>
+            <span className="dice3d-gains">
+              <em>084 圣骑士的首饰挡下大凶</em>
+              <em>奇运 +{Math.max(0, result.luckDelta || 10)}</em>
+            </span>
+          </>
+        )}
+        {kind === "curse" && (
+          <>
+            <strong>厄运降临</strong>
+            <span className="dice3d-gains">
+              <em>积蓄的奇运消散</em>
+              <em>余 {result.luck}</em>
+            </span>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function HistoryChips({ history }) {
+  if (!history.length) return null;
+  return (
+    <div className="dorias-history-rail" aria-label="本局掷骰记录">
+      <span className="dorias-history-label">本局</span>
+      <div className="dorias-history-chips">
+        {history.map((item) => (
+          <span key={item.id} className={"dorias-chip is-" + item.kind}>
+            <i>{item.label}</i>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TrayCanvas({ ctrl }) {
+  return ctrl.webglReady ? (
+    <canvas ref={ctrl.canvasRef} className="dice3d-canvas" aria-label="№ 025 风险骰子 · 黑曜石二十面体" />
+  ) : (
+    <div className="dice3d-fallback">
+      <strong>{ctrl.lastResult ? (ctrl.lastResult.isLucky ? "大吉" : "大凶") : "大吉"}</strong>
+    </div>
+  );
+}
+
 /* ============================================================================
- * COMPACT 3D RISKY DICE WIDGET (embedded inside No. 025 CardDetail archive)
+ * COMPACT 3D WIDGET (embedded inside the № 025 CardDetail archive)
  * ============================================================================ */
 export function RiskDiceToy({
   luck = 0,
@@ -410,92 +583,31 @@ export function RiskDiceToy({
     <div className={"dice3d-wrap" + (compact ? " is-compact" : "")}>
       <div
         ref={ctrl.trayRef}
-        className={[
-          "dice3d-tray",
-          ctrl.trayImpact ? "is-impact" : "",
-          ctrl.curseFlash ? "is-curse-flash" : "",
-          ctrl.charging ? "is-charging" : "",
-          ctrl.lastResult?.isLucky && !ctrl.rolling ? "is-lucky-glow" : "",
-          ctrl.lastResult && !ctrl.lastResult.isLucky && !ctrl.lastResult.shieldedByPaladin && !ctrl.rolling
-            ? "is-curse-glow"
-            : "",
-          ctrl.rolling ? "is-rolling" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        className={trayClassName(ctrl)}
         onPointerDown={ctrl.onTrayPointerDown}
         onPointerMove={ctrl.onTrayPointerMove}
         onPointerUp={ctrl.onTrayPointerUp}
         onPointerCancel={ctrl.onTrayPointerUp}
       >
-        <div className="dice3d-brass-corners" aria-hidden="true" />
         <BurstCanvas ref={ctrl.burstRef} />
-
-        {ctrl.webglReady ? (
-          <canvas
-            ref={ctrl.canvasRef}
-            className="dice3d-canvas"
-            aria-label="025 风险骰子 3D 黑色二十面体"
-          />
-        ) : (
-          <div className="dice3d-fallback">
-            <strong>{ctrl.lastResult ? (ctrl.lastResult.isLucky ? "大吉" : "大凶") : "大吉"}</strong>
-          </div>
-        )}
+        <TrayCanvas ctrl={ctrl} />
 
         <div className="dice3d-overlay-top">
-          <span className="dice3d-badge">
-            <IcosahedronGlyph size={13} />
-            <span>№ 025 · 19 大吉 / 1 大凶</span>
-          </span>
+          <OddsTag />
           {ctrl.streak > 0 && (
-            <span className="dice3d-streak">
+            <span className={"dice3d-streak" + (ctrl.streak >= 3 ? " is-hot" : "")}>
               <StreakFlameGlyph size={13} />
               <span>连吉 ×{ctrl.streak}</span>
             </span>
           )}
         </div>
 
-        {ctrl.lastResult && !ctrl.rolling && (
-          <div
-            className={
-              "dice3d-stamp " +
-              (ctrl.lastResult.shieldedByPaladin
-                ? "is-shield"
-                : ctrl.lastResult.isLucky
-                  ? "is-lucky"
-                  : "is-curse")
-            }
-            role="status"
-          >
-            {ctrl.lastResult.isLucky ? (
-              <>
-                <b>大 吉</b>
-                <span>
-                  {ctrl.lastResult.luckDelta > 0 ? `奇运 +${ctrl.lastResult.luckDelta}` : "大吉满格"}
-                  {ctrl.lastResult.coinBonus > 0 ? ` · 金币 +${ctrl.lastResult.coinBonus}` : ""}
-                </span>
-              </>
-            ) : ctrl.lastResult.shieldedByPaladin ? (
-              <>
-                <PaladinCrestGlyph size={16} />
-                <b>圣光御厄</b>
-                <span>084 反弹大凶 · 奇运 +10</span>
-              </>
-            ) : (
-              <>
-                <CurseSealGlyph size={16} />
-                <b>大 凶</b>
-                <span>奇运骤散（当前 {ctrl.lastResult.luck}）</span>
-              </>
-            )}
-          </div>
-        )}
+        {!ctrl.rolling && <VerdictStamp result={ctrl.lastResult} streak={ctrl.streak} compact />}
 
-        {!ctrl.rolling && (
+        {!ctrl.rolling && !ctrl.charging && !ctrl.lastResult && (
           <div className="dice3d-gesture-hint" aria-hidden="true">
             <GestureOrbitGlyph size={13} />
-            <span>拖动赏玩 20 面 · 点击台面直接掷出</span>
+            <span>拖动赏玩 · 轻点或甩出掷骰</span>
           </div>
         )}
       </div>
@@ -535,7 +647,7 @@ export function RiskDiceToy({
 
         <button
           type="button"
-          className="gold-btn dice3d-throw-btn"
+          className={"gold-btn dice3d-throw-btn" + (ctrl.charging ? " is-charging" : "") + (ctrl.chargeFull ? " is-full" : "")}
           disabled={!ctrl.canRoll}
           onPointerDown={ctrl.onThrowButtonPointerDown}
           onPointerUp={ctrl.onThrowButtonPointerUp}
@@ -545,11 +657,14 @@ export function RiskDiceToy({
           {safeDice.charges <= 0 ? <HourglassGlyph size={16} /> : <IcosahedronGlyph size={16} />}
           <span>
             {ctrl.rolling
-              ? "二十面体翻滚中…"
-              : safeDice.charges <= 0
-                ? `冷却蓄力中 · ${formatDiceTime(safeDice.nextInMs)}`
-                : "掷出风险骰子"}
+              ? "骰子翻滚中…"
+              : ctrl.charging
+                ? ctrl.chargeFull ? "念已满 · 松手掷出" : "练 · 蓄念中"
+                : safeDice.charges <= 0
+                  ? `筹码回补中 · ${formatDiceTime(safeDice.nextInMs)}`
+                  : "掷出风险骰子"}
           </span>
+          <span className="dorias-ren-meter" aria-hidden="true"><i /></span>
         </button>
       </div>
 
@@ -559,9 +674,10 @@ export function RiskDiceToy({
 }
 
 /* ============================================================================
- * FULL-VIEWPORT IMMERSIVE DORIAS CASINO STAGE (多利亚斯赌台 · № 025)
- * Mirrors Opening.jsx theater craftsmanship: walnut & brass table, dynamic
- * spotlight dimming during throw, hold-to-charge anticipation, live cooldown!
+ * FULL-VIEWPORT 多利亚斯赌台 · № 025
+ * The stage borrows the G.I. card itself: header plates (number · name ·
+ * rank-limit), a black card body with a cream picture-window rule around the
+ * felt, and a cream description panel in a crimson marbled border as console.
  * ============================================================================ */
 export default function RiskDiceStage({
   luck = 0,
@@ -577,11 +693,12 @@ export default function RiskDiceStage({
   const summary = computeLuckSummary(luck);
   const pct = Math.max(0, Math.min(100, Math.round((summary.luck / MAX_LUCK) * 100)));
   const cooldownMins = Math.max(1, Math.round(safeDice.intervalMs / 60000));
+  const outOfCharges = safeDice.charges <= 0;
 
   const closeBtnRef = useRef(null);
   const ctrl = useRiskDiceController({ dice: safeDice, onLuckUpdated });
 
-  // Lock page scroll while immersed in the Dorias casino stage
+  // Lock page scroll while the casino stage is open
   useEffect(() => {
     const prev = document.body.style.overflow;
     const prevFocus = document.activeElement;
@@ -596,7 +713,7 @@ export default function RiskDiceStage({
     };
   }, []);
 
-  // Keyboard shortcuts: Escape to exit, Hold/Tap Spacebar to charge & hurl!
+  // Escape leaves; hold Space to gather 練, release to throw
   useEffect(() => {
     const onKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -605,9 +722,9 @@ export default function RiskDiceStage({
         onClose?.();
         return;
       }
-      if (e.code === "Space" && !e.repeat && document.activeElement?.tagName !== "INPUT") {
+      if (e.code === "Space" && document.activeElement?.tagName !== "INPUT") {
         e.preventDefault();
-        ctrl.beginCharge();
+        if (!e.repeat) ctrl.beginCharge();
       }
     };
     const onKeyUp = (e) => {
@@ -625,36 +742,50 @@ export default function RiskDiceStage({
   }, [ctrl, onClose]);
 
   const theaterFocused = ctrl.rolling || ctrl.charging;
+  const mood = !ctrl.rolling ? resultKind(ctrl.lastResult) : null;
+
+  let throwTitle = "掷出风险骰子";
+  let throwHint = "按住蓄念 · 松手掷出（空格键同效）";
+  if (ctrl.rolling) {
+    throwTitle = ctrl.suspense ? "骰子在棱上摇晃…" : "骰子翻滚中…";
+    throwHint = "屏息等待定面";
+  } else if (ctrl.charging) {
+    throwTitle = ctrl.chargeFull ? "念已满 · 松手掷出" : "练 · 蓄念中";
+    throwHint = "蓄得越久，骰子飞得越高";
+  } else if (outOfCharges) {
+    throwTitle = `筹码回补中 · ${formatDiceTime(safeDice.nextInMs)}`;
+    throwHint = `每 ${cooldownMins} 分钟回补 1 枚筹码`;
+  } else if (summary.isMaxLuck) {
+    throwTitle = "大吉已满 · 仍可试运";
+  }
 
   return (
     <div
       className={[
         "dorias-stage",
         theaterFocused ? "is-focused" : "",
-        ctrl.lastResult?.isLucky && !ctrl.rolling ? "is-lucky-mood" : "",
-        ctrl.lastResult && !ctrl.lastResult.isLucky && !ctrl.lastResult.shieldedByPaladin && !ctrl.rolling
-          ? "is-curse-mood"
-          : "",
+        ctrl.suspense ? "is-suspense" : "",
+        mood ? `is-${mood}-mood` : "",
       ]
         .filter(Boolean)
         .join(" ")}
       role="dialog"
       aria-modal="true"
-      aria-label="多利亚斯赌台 · 025 风险骰子"
+      aria-label="多利亚斯赌台 · № 025 风险骰子"
     >
-      {/* Ambient Dorias overhead lantern & mahogany vignette */}
       <div className="dorias-backdrop" aria-hidden="true" />
       <div className="dorias-spotlight" aria-hidden="true" />
 
-      {/* Top Ceremonial Header Rail */}
       <header className="dorias-topbar">
         <div className="dorias-title-block">
-          <span className="dorias-eyebrow">
-            <IcosahedronGlyph size={14} />
-            <span>DORIAS CASINO · № 025</span>
-          </span>
-          <h2>
-            风险骰子 <small>リスキーダイス</small>
+          <span className="dorias-eyebrow">DORIAS CASINO · 多利亚斯赌台</span>
+          <h2 className="gi-plate-row" aria-label={`№ 025 ${CARD_PLATE.name} ${CARD_PLATE.kana} ${CARD_PLATE.rankLimit}`}>
+            <span className="gi-plate is-num" aria-hidden="true">{CARD_PLATE.number}</span>
+            <span className="gi-plate is-name" aria-hidden="true">
+              <b>{CARD_PLATE.name}</b>
+              <small>{CARD_PLATE.kana}</small>
+            </span>
+            <span className="gi-plate is-rank" aria-hidden="true">{CARD_PLATE.rankLimit}</span>
           </h2>
         </div>
 
@@ -663,8 +794,9 @@ export default function RiskDiceStage({
             <GreedRingGlyph size={15} />
             <div className="dorias-fp-body">
               <div className="dorias-fp-row">
-                <span>幸运存折</span>
-                <b>{pct}%</b>
+                <span>奇运积蓄</span>
+                <b>{summary.luck}</b>
+                <em>/ {MAX_LUCK}</em>
               </div>
               <div className="fortune-gauge is-mini" aria-hidden="true">
                 <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
@@ -673,7 +805,7 @@ export default function RiskDiceStage({
             </div>
           </div>
 
-          <div className="dorias-coin-pill" aria-label={`当前金币 ${coins}`}>
+          <div className="dorias-coin-pill" data-coin-target="pulse" aria-label={`当前金币 ${coins}`}>
             <Coin size="sm" />
             <b>{Number(coins || 0).toLocaleString("zh-CN")}</b>
           </div>
@@ -693,62 +825,34 @@ export default function RiskDiceStage({
         </div>
       </header>
 
-      {/* Centerpiece Hammered-Brass & Walnut 3D Obsidian Icosahedron Arena */}
       <div className="dorias-arena-shell">
-        <div className="dorias-wood-frame">
-          <span className="dorias-corner tl" aria-hidden="true" />
-          <span className="dorias-corner tr" aria-hidden="true" />
-          <span className="dorias-corner bl" aria-hidden="true" />
-          <span className="dorias-corner br" aria-hidden="true" />
+        <div className="dorias-card-frame">
+          <span className="dorias-marquee" aria-hidden="true">
+            <i className="is-a" />
+            <i className="is-b" />
+          </span>
 
           <div
             ref={ctrl.trayRef}
-            className={[
-              "dice3d-tray",
-              "is-theater",
-              ctrl.trayImpact ? "is-impact" : "",
-              ctrl.curseFlash ? "is-curse-flash" : "",
-              ctrl.charging ? "is-charging" : "",
-              ctrl.lastResult?.isLucky && !ctrl.rolling ? "is-lucky-glow" : "",
-              ctrl.lastResult && !ctrl.lastResult.isLucky && !ctrl.lastResult.shieldedByPaladin && !ctrl.rolling
-                ? "is-curse-glow"
-                : "",
-              ctrl.rolling ? "is-rolling" : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
+            className={trayClassName(ctrl, "is-theater")}
             onPointerDown={ctrl.onTrayPointerDown}
             onPointerMove={ctrl.onTrayPointerMove}
             onPointerUp={ctrl.onTrayPointerUp}
             onPointerCancel={ctrl.onTrayPointerUp}
           >
             <BurstCanvas ref={ctrl.burstRef} />
+            <TrayCanvas ctrl={ctrl} />
 
-            {ctrl.webglReady ? (
-              <canvas
-                ref={ctrl.canvasRef}
-                className="dice3d-canvas"
-                aria-label="025 风险骰子 3D 黑色二十面体"
-              />
-            ) : (
-              <div className="dice3d-fallback">
-                <strong>{ctrl.lastResult ? (ctrl.lastResult.isLucky ? "大吉" : "大凶") : "大吉"}</strong>
-              </div>
-            )}
-
-            {/* Top inner velvet tags */}
             <div className="dice3d-overlay-top">
-              <span className="dice3d-badge">
-                <IcosahedronGlyph size={13} />
-                <span>黑曜二十面体 · 十九面「大吉」 / 一面「大凶」</span>
-              </span>
-
+              <OddsTag />
               <div className="dorias-top-right-tags">
                 {ctrl.charging && (
-                  <span className="dorias-charge-tag">松手掷出</span>
+                  <span className={"dorias-charge-tag" + (ctrl.chargeFull ? " is-full" : "")}>
+                    {ctrl.chargeFull ? "念 · 满" : "练"}
+                  </span>
                 )}
                 {ctrl.streak > 0 && (
-                  <span className="dice3d-streak">
+                  <span className={"dice3d-streak" + (ctrl.streak >= 3 ? " is-hot" : "")}>
                     <StreakFlameGlyph size={13} />
                     <span>连吉 ×{ctrl.streak}</span>
                   </span>
@@ -756,83 +860,35 @@ export default function RiskDiceStage({
               </div>
             </div>
 
-            {/* Engraved Casino Ledger Chips (Recent Throws) */}
-            {ctrl.history.length > 0 && (
-              <div className="dorias-history-rail" aria-label="近期掷骰记录">
-                <span className="dorias-history-label">本局签筹</span>
-                <div className="dorias-history-chips">
-                  {ctrl.history.map((item) => (
-                    <span key={item.id} className={"dorias-chip is-" + item.kind}>
-                      {item.label}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
+            <HistoryChips history={ctrl.history} />
 
-            {/* Dramatic Lacquer Verdict Stamp */}
-            {ctrl.lastResult && !ctrl.rolling && (
-              <div
-                className={
-                  "dice3d-stamp " +
-                  (ctrl.lastResult.shieldedByPaladin
-                    ? "is-shield"
-                    : ctrl.lastResult.isLucky
-                      ? "is-lucky"
-                      : "is-curse")
-                }
-                role="status"
-              >
-                {ctrl.lastResult.isLucky ? (
-                  <>
-                    <GreedRingGlyph size={17} />
-                    <b>大 吉</b>
-                    <span>
-                      {ctrl.lastResult.luckDelta > 0
-                        ? `奇运 +${ctrl.lastResult.luckDelta}`
-                        : "大吉满格已就绪"}
-                      {ctrl.lastResult.coinBonus > 0 ? ` · 金币 +${ctrl.lastResult.coinBonus}` : ""}
-                    </span>
-                  </>
-                ) : ctrl.lastResult.shieldedByPaladin ? (
-                  <>
-                    <PaladinCrestGlyph size={17} />
-                    <b>圣光御厄</b>
-                    <span>084 圣骑士的首饰挡下大凶 · 反赠 +10 奇运</span>
-                  </>
-                ) : (
-                  <>
-                    <CurseSealGlyph size={17} />
-                    <b>大 凶</b>
-                    <span>厄运降临 · 积蓄奇运大幅消散（余 {ctrl.lastResult.luck}）</span>
-                  </>
-                )}
-              </div>
-            )}
+            {!ctrl.rolling && <VerdictStamp result={ctrl.lastResult} streak={ctrl.streak} />}
 
-            {/* Subtle interaction hint at bottom edge of velvet */}
-            {!ctrl.rolling && !ctrl.charging && (
+            {!ctrl.rolling && !ctrl.charging && ctrl.history.length === 0 && (
               <div className="dice3d-gesture-hint" aria-hidden="true">
                 <GestureOrbitGlyph size={14} />
-                <span>拖动旋转赏玩二十面体 · 点击台面、长按按钮或按空格键蓄力掷出</span>
+                <span>拖动赏玩 · 轻点台面掷出 · 朝任意方向甩出</span>
               </div>
             )}
+          </div>
+
+          <div className="dorias-frame-foot" aria-hidden="true">
+            <span>GREED ISLAND · DORIAS</span>
+            <span>No.025 · B-30</span>
           </div>
         </div>
       </div>
 
-      {/* Bottom Brass Casino Control Console */}
       <footer className="dorias-console">
-        {/* Left: Cooldown & Charge Slots */}
         <div className="dorias-charge-panel">
           <div className="dorias-cp-head">
-            <span className="dorias-cp-label">掷骰蓄力</span>
+            <span className="dorias-cp-label">掷骰筹码</span>
             <strong className="dorias-cp-ratio">
-              {safeDice.charges} / {safeDice.maxCharges}
+              {safeDice.charges}<small>/{safeDice.maxCharges}</small>
             </strong>
             <span className="dorias-cp-timer">
               {safeDice.isFull ? (
-                "已蓄满"
+                "已满"
               ) : (
                 <>
                   <HourglassGlyph size={12} />
@@ -843,18 +899,18 @@ export default function RiskDiceStage({
           </div>
           <DiceChargePips dice={safeDice} />
           <small className="dorias-cp-rule">
-            每 {cooldownMins} 分钟恢复 1 次 · 上限 {safeDice.maxCharges} 次（№ 025 风险骰子已解锁）
+            每 {cooldownMins} 分钟回补 1 枚 · 上限 {safeDice.maxCharges} 枚
           </small>
         </div>
 
-        {/* Center: Primary Tactile Brass Throw Trigger */}
         <div className="dorias-throw-center">
           <button
             type="button"
             className={
-              "gold-btn dorias-throw-btn" +
+              "gi-btn gi-btn--lg dorias-throw-btn" +
               (ctrl.charging ? " is-charging" : "") +
-              (safeDice.charges <= 0 ? " is-cooldown" : "")
+              (ctrl.chargeFull ? " is-full" : "") +
+              (outOfCharges ? " is-cooldown" : "")
             }
             disabled={!ctrl.canRoll}
             onPointerDown={ctrl.onThrowButtonPointerDown}
@@ -862,49 +918,33 @@ export default function RiskDiceStage({
             onPointerLeave={ctrl.stopChargeVisuals}
             onClick={ctrl.onThrowButtonClick}
           >
-            {safeDice.charges <= 0 ? (
-              <HourglassGlyph size={18} />
-            ) : (
-              <IcosahedronGlyph size={19} />
-            )}
-            <span className="dorias-throw-copy">
-              <strong>
-                {ctrl.rolling
-                  ? "黑曜骰子翻滚落下中…"
-                  : ctrl.charging
-                    ? "松开手掌 · 掷向赌台"
-                    : safeDice.charges <= 0
-                      ? `冷却蓄力中 · ${formatDiceTime(safeDice.nextInMs)}`
-                      : summary.isMaxLuck
-                        ? "大吉已满 · 仍可试运"
-                        : "掷出风险骰子"}
-              </strong>
-              <small>
-                {ctrl.rolling
-                  ? "屏息等待最终定面"
-                  : safeDice.charges <= 0
-                    ? `下次恢复还剩 ${formatDiceTime(safeDice.nextInMs)}`
-                    : "十九面大吉可积蓄存折吉运并获赠金币 · 一面大凶消散积运"}
-              </small>
+            <span className="dorias-throw-medal" aria-hidden="true">
+              {outOfCharges ? <HourglassGlyph size={20} /> : <IcosahedronGlyph size={22} />}
             </span>
+            <span className="dorias-throw-copy">
+              <strong>{throwTitle}</strong>
+              <small>{throwHint}</small>
+            </span>
+            <span className="dorias-ren-meter" aria-hidden="true"><i /></span>
           </button>
           {ctrl.error && <small className="dice3d-error">{ctrl.error}</small>}
         </div>
 
-        {/* Right: Relic Ward Plaques (025 & 084) */}
         <div className="dorias-relics-panel">
-          <div className={"dorias-relic-plaque" + (ownsDice ? " is-active" : "")}>
-            <IcosahedronGlyph size={15} />
+          <div className={"dorias-relic-card" + (ownsDice ? " is-active" : "")}>
+            <img src={thumbURL(RISK_DICE_CARD_ID, "normal")} alt="" loading="lazy" draggable="false" />
             <div>
-              <strong>№ 025 风险骰子</strong>
-              <span>已解锁赌台 · 大吉可蓄存折吉运并赠金币</span>
+              <span className="dorias-relic-no">No.025</span>
+              <strong>风险骰子</strong>
+              <span>大吉蓄奇运并赠金币</span>
             </div>
           </div>
-          <div className={"dorias-relic-plaque" + (ownsPaladin ? " is-active is-emerald" : "")}>
-            <PaladinCrestGlyph size={15} />
+          <div className={"dorias-relic-card" + (ownsPaladin ? " is-active is-leaf" : " is-missing")}>
+            <img src={thumbURL(PALADIN_CARD_ID, "normal")} alt="" loading="lazy" draggable="false" />
             <div>
-              <strong>№ 084 圣骑士的首饰</strong>
-              <span>{ownsPaladin ? "持有光环生效 · 自动反弹大凶并护运" : "未收录 · 持有后可自动反弹大凶诅咒"}</span>
+              <span className="dorias-relic-no">No.084</span>
+              <strong>圣骑士的首饰</strong>
+              <span>{ownsPaladin ? "生效中 · 大凶自动反弹" : "未收录 · 持有后可挡下大凶"}</span>
             </div>
           </div>
         </div>

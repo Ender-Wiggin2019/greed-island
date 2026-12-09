@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0c130f" />
+    <meta name="theme-color" content="#1a1247" />
     <meta
       name="description"
       content="造访玛莎多拉魔法商店，开启贪婪之岛卡包，将指定口袋卡、咒语与全幅异画收入集卡书。"
@@ -29,18 +29,14 @@
           link.href = href;
           document.head.append(link);
         };
-        if (page === "book") {
-          addPreload("/art/book/book-cover.webp", "high");
-        } else if (page === "" || page === "shop") {
-          addPreload(
-            isMobile ? "/art/shop-v3/masadora-mobile.webp" : "/art/shop-v3/masadora-desktop.webp",
-            "high",
-          );
-          addPreload(
-            isMobile ? "/art/shop-v3/counter-table-mobile.webp" : "/art/shop-v3/counter-table.webp",
-            "high",
-          );
+        // Book! (#book / #album) is inline SVG now — nothing to preload there.
+        if (page === "" || page === "shop") {
+          // Hero sky + counter stage are CSS/SVG; only the balloon islands and
+          // the default pack wrapper are bitmaps worth starting early.
           addPreload("/art/shop-v3/relic-640.webp", "high");
+          addPreload("/art/shop-v3/masadora-float-near.webp", "high");
+          if (!isMobile) addPreload("/art/shop-v3/masadora-float-far.webp", "low");
+          addPreload("/art/shop-v3/masadora-float-mid.webp", "low");
           addPreload("/art/book/card-back.webp", "low");
           addPreload("/art/icons/coin.webp", "low");
         }

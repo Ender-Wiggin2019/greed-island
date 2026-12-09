@@ -11,8 +11,8 @@ const MANIFEST = {
   short_name: "贪婪之岛",
   description: "造访玛莎多拉魔法商店，开启贪婪之岛卡包，收集指定口袋、咒语与全幅异画卡牌。",
   display: "standalone",
-  background_color: "#0c130f",
-  theme_color: "#0c130f",
+  background_color: "#1a1247",
+  theme_color: "#1a1247",
   icons: [
     { src: "/art/brand/island-mark-96.png", sizes: "96x96", type: "image/png" },
     { src: "/art/brand/island-mark-180.png", sizes: "180x180", type: "image/png", purpose: "any" },

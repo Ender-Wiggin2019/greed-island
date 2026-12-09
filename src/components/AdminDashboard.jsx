@@ -20,6 +20,7 @@ import {
 import { api, getGameMode, series } from "../game";
 import { copyTextToClipboard } from "../utils/share-export";
 import { playClick } from "../utils/sound";
+import { Coin } from "./Coin";
 
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
 const PRESET_RECOVERY_TIERS = [150, 200, 300, 500, 1000];
@@ -411,7 +412,7 @@ export default function AdminDashboard({ session, onOpenAuth }) {
                         setIssueCoins(t.coins);
                       }}
                     >
-                      <strong>{t.coins} J</strong>
+                      <strong className="gi-coins"><Coin size="xs" />{t.coins}</strong>
                       <small>
                         可用 {t.available} · 已用 {t.redeemed}
                       </small>
@@ -432,7 +433,7 @@ export default function AdminDashboard({ session, onOpenAuth }) {
                         setIssueCoins(tier);
                       }}
                     >
-                      {tier} J
+                      <span className="gi-coins"><Coin size="xs" />{tier}</span>
                     </button>
                   ))}
                 </div>
@@ -488,7 +489,7 @@ export default function AdminDashboard({ session, onOpenAuth }) {
                       onClick={() =>
                         handleCopyText(
                           "all",
-                          issuedBatch.map((x) => `${x.code}  (${x.coins} J${x.note ? " · " + x.note : ""})`).join("\n"),
+                          issuedBatch.map((x) => `${x.code}  (${x.coins} 金币${x.note ? " · " + x.note : ""})`).join("\n"),
                         )
                       }
                     >
@@ -503,7 +504,7 @@ export default function AdminDashboard({ session, onOpenAuth }) {
                       return (
                         <li key={item.code}>
                           <code>{item.code}</code>
-                          <span className="arc-issued-tier">{item.coins} J</span>
+                          <span className="arc-issued-tier gi-coins"><Coin size="xs" />{item.coins}</span>
                           {item.note && <small>{item.note}</small>}
                           <div className="arc-issued-actions">
                             <button
@@ -550,7 +551,7 @@ export default function AdminDashboard({ session, onOpenAuth }) {
                             <code>{row.codeHint}</code>
                           </td>
                           <td>
-                            <b>{fmt(row.coins)} J</b>
+                            <b className="gi-coins"><Coin size="xs" />{fmt(row.coins)}</b>
                           </td>
                           <td>
                             <span className={"role-tag " + (row.redeemed ? "guest" : "admin")}>

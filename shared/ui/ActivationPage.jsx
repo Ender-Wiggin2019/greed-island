@@ -5,7 +5,12 @@ import "./activation.css";
 /* Compensation activation codes, shared by both editions. Coins are ADDED to
  * the current save; nothing is wiped. Server mode: globally single-use.
  * Browser mode: checked against the bundled slow-hash manifest, single-use on
- * this device. Each edition passes its own API, icons and sounds. */
+ * this device. Each edition passes its own API, icons and sounds.
+ * Opt-ins (v2 only; v1 keeps the defaults and its exact output):
+ *   formatCoins(n)        render an amount (default: "n J" text)
+ *   formatTierLabel(text) render a tier label (default: as-is)
+ *   onRedeemed(res, el)   called right after a redeem with the pressed
+ *                         button; the edition plays its own coin reward. */
 export default function ActivationPage({
   session = null,
   collection = [],
@@ -18,6 +23,9 @@ export default function ActivationPage({
   KeyCodeGlyph,
   ShieldLockGlyph,
   sounds = {},
+  formatCoins = null,
+  formatTierLabel = null,
+  onRedeemed = null,
 }) {
   const playClick = sounds.click ?? (() => {});
   const playCoinClaim = sounds.coin ?? (() => {});
@@ -54,15 +62,17 @@ export default function ActivationPage({
     }
   }
 
-  async function handleRedeem() {
+  async function handleRedeem(event) {
     if (!preview || redeeming) return;
+    const source = event?.currentTarget ?? null;
     playClick();
     setRedeeming(true);
     setError("");
     try {
       const res = await redeemRecoveryCode(code.trim());
       playGainMaterialize();
-      playCoinClaim();
+      if (onRedeemed) onRedeemed(res, source);
+      else playCoinClaim();
       setDone(res);
       setPreview(null);
       setCode("");
@@ -111,7 +121,7 @@ export default function ActivationPage({
             </span>
           </span>
           <span className="rc-cur-nums">
-            当前余额 <b>{currentSummary.coins.toLocaleString("zh-CN")} J</b> · 已收录{" "}
+            当前余额 <b>{formatCoins ? formatCoins(currentSummary.coins) : <>{currentSummary.coins.toLocaleString("zh-CN")} J</>}</b> · 已收录{" "}
             <b>{currentSummary.uniqueCards}</b> 张
           </span>
         </div>
@@ -164,7 +174,7 @@ export default function ActivationPage({
             <div className="rc-preview-head">
               <ShieldLockGlyph size={16} />
               <span>
-                激活码有效（<b>{preview.codeHint}</b>）· 档位：<b>{preview.tierLabel}</b>
+                激活码有效（<b>{preview.codeHint}</b>）· 档位：<b>{formatTierLabel ? formatTierLabel(preview.tierLabel) : preview.tierLabel}</b>
               </span>
             </div>
 
@@ -174,7 +184,7 @@ export default function ActivationPage({
                 <ul>
                   <li>
                     <span>金币</span>
-                    <b>{currentSummary.coins.toLocaleString("zh-CN")} J</b>
+                    <b>{formatCoins ? formatCoins(currentSummary.coins) : <>{currentSummary.coins.toLocaleString("zh-CN")} J</>}</b>
                   </li>
                   <li>
                     <span>图鉴</span>
@@ -190,7 +200,11 @@ export default function ActivationPage({
                   <li>
                     <span>金币</span>
                     <b className="rc-gold-num">
-                      <Coin size="sm" /> {(currentSummary.coins + coins).toLocaleString("zh-CN")} J
+                      {formatCoins ? (
+                        formatCoins(currentSummary.coins + coins)
+                      ) : (
+                        <><Coin size="sm" /> {(currentSummary.coins + coins).toLocaleString("zh-CN")} J</>
+                      )}
                     </b>
                   </li>
                   <li>
@@ -229,7 +243,7 @@ export default function ActivationPage({
                 <h3>补偿金币已到账</h3>
                 <p>
                   已核销激活码 <b>{done.codeHint}</b>，<b>{Number(done.coins || 0).toLocaleString("zh-CN")} 金币</b>{" "}
-                  已计入当前存档（余额 {Number(done.session?.coins ?? 0).toLocaleString("zh-CN")} J）。
+                  已计入当前存档（余额 {formatCoins ? formatCoins(Number(done.session?.coins ?? 0)) : <>{Number(done.session?.coins ?? 0).toLocaleString("zh-CN")} J</>}）。
                 </p>
               </div>
             </div>

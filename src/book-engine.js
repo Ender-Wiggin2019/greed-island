@@ -219,7 +219,7 @@ export const UNIVERSAL_AFFIXES = Object.freeze({
       SS: Object.freeze({ per: 8, cap: 12 }),
     }),
     text: (v) => (v.cap <= 4 ? "钱包越鼓，金币略多" : "钱包越鼓，金币越多"),
-    detail: (v) => `钱包每 ${v.per} J，基数 +1（上限 +${v.cap}）`,
+    detail: (v) => `钱包每 ${v.per} 金币，基数 +1（上限 +${v.cap}）`,
   }),
   invite: Object.freeze({
     id: "invite",
@@ -789,7 +789,7 @@ export function exclusiveDetail(ex) {
   if (ex.copy) parts.push(`复制${ex.copy === "right" ? "右邻" : ex.copy === "left" ? "左邻" : "首格"}的专属词条`);
   if (ex.mirror) parts.push(`借用${ex.mirror === "left" ? "左邻" : "右邻"}的通用词条`);
   if (ex.grow) parts.push(`每结算一包永久 +${fmtNum(ex.grow.per)} 基数（上限 ${ex.grow.cap}）`);
-  if (ex.interest) parts.push(`钱包每 ${ex.interest.per} J 基数 +1（上限 ${ex.interest.cap}）`);
+  if (ex.interest) parts.push(`钱包每 ${ex.interest.per} 金币 基数 +1（上限 ${ex.interest.cap}）`);
   if (ex.random) parts.push(`随机：${ex.random.map((r) => `${r.label}${opsDetail(r) ? `(${opsDetail(r)})` : r.voucher ? "(卡包券)" : ""} ${r.w}%`).join(" / ")}`);
   if (ex.balance) parts.push("倍率 < 1.5 时倍率 +0.3，否则基数 +8");
   if (ex.consumeLeft) parts.push("左邻本包不结算");
@@ -807,7 +807,7 @@ export function exclusiveDetail(ex) {
   if (ex.luckFloor) parts.push(`存折底运 +${ex.luckFloor}%`);
   if (ex.omen) parts.push(`每包奇运 +${ex.omen}%`);
   if (ex.invite) parts.push(`每包 ${ex.invite}% 赠券`);
-  if (ex.pocket) parts.push("启用脱拉A梦腹袋（每 5 分钟 +10 J）");
+  if (ex.pocket) parts.push("启用脱拉A梦腹袋（每 5 分钟 +10 金币）");
   if (ex.passbook) parts.push("启用幸运存折");
   if (ex.paladin) parts.push("负面数值反转为正面；大凶视为大吉");
   if (ex.pocketSpeed) parts.push(`腹袋产速 ×${fmtNum(ex.pocketSpeed)}`);
@@ -817,7 +817,7 @@ export function exclusiveDetail(ex) {
   if (ex.upgradeSelf) parts.push("自身通用词条 +1 阶");
   if (ex.glassSafe) parts.push("出战时玻璃词条不会碎裂");
   if (ex.growBoost) parts.push("所有成长每包额外 +1 层");
-  if (ex.instant?.coins) parts.push(`抽到时立得 ${ex.instant.coins} J`);
+  if (ex.instant?.coins) parts.push(`抽到时立得 ${ex.instant.coins} 金币`);
   if (ex.instant?.voucher) parts.push("抽到时立得 1 张卡包券");
   return parts.join("；");
 }

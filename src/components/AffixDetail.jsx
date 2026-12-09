@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AffixGlyph } from "./IslandGlyphs";
+import { CoinText } from "./CoinText";
 import {
   AFFIX_RARITIES,
   UNIVERSAL_AFFIXES,
@@ -55,7 +56,7 @@ const TOKEN_RE = new RegExp(
     "(?<xbase>基数\\s?×\\s?[\\d.]+)",
     "(?<base>基数\\s?[+\\-]\\s?[\\d.]+|[+\\-]\\s?[\\d.]+\\s?基数)",
     "(?<luck>(?:每包)?(?:奇运|底运)\\s?[+\\-]?\\s?[\\d.]*%?)",
-    "(?<coin>\\d[\\d,]*\\s?J)",
+    "(?<coin>[+＋]?\\d[\\d,]*\\s?金币)",
     "(?<discount>卡包\\s?-\\s?[\\d.]+%)",
     "(?<voucher>\\d+%\\s?赠券|[\\d.]+%\\s?概率获赠[^；，]*|卡包券)",
     "(?<alt>异画(?:概率)?\\s?×\\s?[\\d.]+)",
@@ -78,7 +79,7 @@ export function RichEffect({ text, className = "" }) {
     const kind = Object.keys(m.groups).find((k) => m.groups[k] !== undefined) || "plain";
     parts.push(
       <b key={m.index} className={`rx rx-${kind}`}>
-        {m[0]}
+        {kind === "coin" ? <CoinText text={m[0]} /> : m[0]}
       </b>,
     );
     last = m.index + m[0].length;
@@ -222,7 +223,7 @@ function LiveState({ affix, context }) {
   }
   if (affix.id === "interest" && v && context?.walletCoins != null) {
     const g = Math.min(v.cap, Math.floor(Math.max(0, context.walletCoins) / v.per));
-    rows.push(`按当前钱包 ${Number(context.walletCoins).toLocaleString("zh-CN")} J：+${g} 基数`);
+    rows.push(`按当前钱包 ${Math.max(0, Math.floor(Number(context.walletCoins) || 0))} 金币：+${g} 基数`);
   }
   if (affix.id === "glass" && v) rows.push(`每包约 1/${v.odds} 碎裂 · 只碎词条，不碎卡牌`);
   if (affix.boosted && affix.baseRank) rows.push(`被邻近效果升了阶：${affix.baseRank} → ${affix.rank}`);
@@ -230,7 +231,9 @@ function LiveState({ affix, context }) {
   return (
     <ul className="axd-live">
       {rows.map((r) => (
-        <li key={r}>{r}</li>
+        <li key={r}>
+          <CoinText text={r} />
+        </li>
       ))}
     </ul>
   );

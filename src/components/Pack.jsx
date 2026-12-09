@@ -1,9 +1,9 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Eye, Layers3, ShoppingBag, Sparkles } from "lucide-react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Eye, Layers3, Sparkles } from "lucide-react";
 import { series } from "../game";
 import { packArtId } from "../game-rules";
 import { PACK_UNLOCK_RULES, effectivePackCost } from "../book-engine";
-import { PackSealGlyph } from "./IslandGlyphs";
+import useOffscreenPause from "../utils/useOffscreenPause";
 import {
   getPackFoilUrl,
   getPackImageUrl,
@@ -14,12 +14,10 @@ import useSpringTilt from "../utils/useSpringTilt";
 import { ILLUSTRATED_CARD_BACK_URL } from "../card-frames";
 import { playClick, playHoverTick } from "../utils/sound";
 import "../styles/shop-art.css";
+import "../styles/shop.css";
 
-export const Coin = ({ size = "md" }) => (
-  <span className={"coin coin-" + size} aria-label="金币">
-    <img className="coin-art" src="/art/icons/coin.webp" alt="" aria-hidden="true" />
-  </span>
-);
+import { Coin } from "./Coin";
+export { Coin };
 
 const PACK_PHASE = {
   starter: 0.6,
@@ -224,6 +222,53 @@ const railLabels = {
   spell: "咒语",
 };
 
+/* Packs that are open from the very first visit (used when the session has no
+ * book state yet, so locked packs never leak into the rail). */
+const STARTER_PACK_IDS = Object.values(PACK_UNLOCK_RULES)
+  .filter((rule) => rule.starterUnlocked)
+  .map((rule) => rule.id);
+
+/* Which unlocked packs the player has already been shown (for the one-time
+ * "NEW" celebration). Stored per browser; failures just skip the celebration. */
+const SEEN_PACKS_KEY = "gi:shop:seen-packs:v1";
+function readSeenPacks() {
+  try {
+    const raw = window.localStorage.getItem(SEEN_PACKS_KEY);
+    if (!raw) return null;
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? new Set(list.map(String)) : null;
+  } catch {
+    return null;
+  }
+}
+function writeSeenPacks(ids) {
+  try {
+    window.localStorage.setItem(SEEN_PACKS_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    /* storage unavailable: celebration simply repeats next visit */
+  }
+}
+
+function PackPrice({ cost, discountedCost, freeCount }) {
+  return (
+    <span className="gi-coins counter-price">
+      <Coin size="sm" />
+      {freeCount > 0 ? (
+        <>
+          <em className="pack-cost-strike">{cost}</em>0
+        </>
+      ) : discountedCost < cost ? (
+        <>
+          <em className="pack-cost-strike">{cost}</em>
+          {discountedCost}
+        </>
+      ) : (
+        cost
+      )}
+    </span>
+  );
+}
+
 export default function PackCounter({
   packs,
   coins,
@@ -234,30 +279,82 @@ export default function PackCounter({
   unlockedPacks = null,
   freePacks = null,
   discountRate = 0,
+  revealReady = true,
 }) {
+  const rootRef = useRef(null);
   const [selectedId, setSelectedId] = useState("relic");
-  const pack = packs.find(({ id }) => id === selectedId) || packs[0];
+  const [freshIds, setFreshIds] = useState(() => new Set());
+  const [toastId, setToastId] = useState(null);
+  useOffscreenPause(rootRef);
 
-  // Eagerly warm all booster pack wrappers as soon as the counter renders
+  const unlockedList = Array.isArray(unlockedPacks)
+    ? unlockedPacks.map(String)
+    : unlockedPacks instanceof Set
+      ? Array.from(unlockedPacks, String)
+      : null;
+  const unlockedKey = unlockedList ? [...unlockedList].sort().join(",") : "";
+
+  // Locked packs are hidden entirely: only unlocked ones (or packs without an
+  // unlock rule) reach the rail, and the selection always falls back to one.
+  const visiblePacks = useMemo(() => {
+    const open = new Set(unlockedList ?? STARTER_PACK_IDS);
+    return packs.filter((entry) => !PACK_UNLOCK_RULES[entry.id] || open.has(entry.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packs, unlockedKey]);
+  const lockedCount = packs.length - visiblePacks.length;
+  const pack = visiblePacks.find(({ id }) => id === selectedId) || visiblePacks[0];
+
+  // Eagerly warm the wrappers the player can actually buy.
   useEffect(() => {
-    packs.forEach((entry, idx) => {
+    visiblePacks.forEach((entry, idx) => {
       void preloadPackArt(packArtId(entry.id), idx === 0 ? "high" : "low");
     });
-  }, [packs]);
+  }, [visiblePacks]);
+
+  // One-time celebration for packs unlocked since the last visit.
+  useEffect(() => {
+    if (!unlockedList || !revealReady) return;
+    const seen = readSeenPacks();
+    const current = new Set(unlockedList);
+    if (!seen) {
+      writeSeenPacks(current);
+      return;
+    }
+    const fresh = unlockedList.filter((id) => !seen.has(id) && packs.some((p) => p.id === id));
+    if (fresh.length === 0) return;
+    writeSeenPacks(new Set([...seen, ...current]));
+    setFreshIds((cur) => new Set([...cur, ...fresh]));
+    setToastId(fresh[fresh.length - 1]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unlockedKey, revealReady, packs]);
+
+  useEffect(() => {
+    if (!toastId) return undefined;
+    const timer = window.setTimeout(() => setToastId(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [toastId]);
 
   if (!pack) return null;
   const meta = series[pack.id] || { title: pack.name, tag: pack.name, desc: "" };
-  const unlockedSet = unlockedPacks instanceof Set
-    ? unlockedPacks
-    : Array.isArray(unlockedPacks)
-      ? new Set(unlockedPacks)
-      : null;
-  const isUnlocked = unlockedSet ? unlockedSet.has(pack.id) : true;
   const freeCount = Number(freePacks?.[pack.id] || 0);
   const discountedCost = effectivePackCost(pack.cost, discountRate);
   const chargeCost = freeCount > 0 ? 0 : discountedCost;
-  const affordable = isUnlocked && (freeCount > 0 || coins >= chargeCost);
-  const unlockRule = PACK_UNLOCK_RULES[pack.id];
+  const affordable = freeCount > 0 || coins >= chargeCost;
+  const isFresh = freshIds.has(pack.id);
+
+  const select = (id) => {
+    if (id === pack.id) return;
+    playClick();
+    setSelectedId(id);
+    if (freshIds.has(id)) {
+      setFreshIds((cur) => {
+        const next = new Set(cur);
+        next.delete(id);
+        return next;
+      });
+    }
+    if (toastId === id) setToastId(null);
+  };
 
   const purchase = () => {
     if (busy || !affordable) return;
@@ -265,117 +362,134 @@ export default function PackCounter({
     buy(pack);
   };
 
+  const buyLabel =
+    pendingId === pack.id
+      ? "正在取包…"
+      : freeCount > 0
+        ? `免费拆封 ×${freeCount}`
+        : affordable
+          ? "购买拆封"
+          : "金币不足";
+
   return (
-    <div className="pack-counter" data-series={pack.id}>
+    <div ref={rootRef} className={`pack-counter pk-${pack.id}`} data-series={pack.id}>
       <div className="pack-rail" role="group" aria-label="选择卡包">
-        {packs.map((entry) => {
+        {visiblePacks.map((entry) => {
           const entryMeta = series[entry.id] || { title: entry.name };
-          const entryUnlocked = unlockedSet ? unlockedSet.has(entry.id) : true;
           const entryFree = Number(freePacks?.[entry.id] || 0);
+          const fresh = freshIds.has(entry.id);
           return (
             <button
               key={entry.id}
               type="button"
               aria-pressed={entry.id === pack.id}
-              aria-label={"选择" + entryMeta.title + (entryUnlocked ? "" : "（尚未解锁）")}
-              className={`pack-choice pack-${entry.id}${entryUnlocked ? "" : " is-locked"}`}
+              aria-label={"选择" + entryMeta.title + (fresh ? "（新解锁）" : "")}
+              className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}`}
               disabled={busy}
               onPointerEnter={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
               onFocus={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
-              onClick={() => { if (entry.id !== pack.id) { playClick(); setSelectedId(entry.id); } }}
+              onClick={() => select(entry.id)}
             >
-              <img src={getPackImageUrl(packArtId(entry.id), 128)} alt="" width="42" height="60" />
+              <span className="pack-choice-thumb" aria-hidden="true">
+                <img src={getPackImageUrl(packArtId(entry.id), 128)} alt="" width="42" height="60" decoding="async" />
+              </span>
               <span className="pack-choice-text">
                 <b className="pack-choice-long">{entryMeta.title}</b>
                 <b className="pack-choice-short">{railLabels[entry.id] || entryMeta.title}</b>
-                {!entryUnlocked ? (
-                  <small className="pack-lock-dot">
-                    <PackSealGlyph size={11} /> 未解锁
-                  </small>
-                ) : entryFree > 0 ? (
+                {entryFree > 0 ? (
                   <small className="pack-free-dot">免费 ×{entryFree}</small>
                 ) : (
-                  <small>{entry.cardsPerPack} 张</small>
+                  <small>{entry.cardsPerPack} 张 / 包</small>
                 )}
               </span>
+              {fresh && <span className="pack-new-sticker" aria-hidden="true">NEW</span>}
             </button>
           );
         })}
-      </div>
-
-      <div className="counter-well">
-        <button
-          type="button"
-          className="counter-pack"
-          key={pack.id}
-          disabled={busy || !affordable}
-          aria-label={
-            isUnlocked
-              ? `购买并拆封${meta.title}，${chargeCost} 金币`
-              : `${meta.title}尚未解锁`
-          }
-          onClick={purchase}
-          onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
-        >
-          <PackArt id={pack.id} />
-        </button>
-      </div>
-
-      <section className="pack-offer" aria-label={meta.title}>
-        <div className="pack-idline">
-          {pack.id === "relic" ? "主线 · 指定口袋" : meta.tag}
-        </div>
-        <h3>{meta.title}</h3>
-        <p className="pack-description">{meta.desc}</p>
-        <div className="pack-facts">
-          <span><Layers3 size={15} /> 每包 {pack.cardsPerPack} 张</span>
-          <span><Sparkles size={15} /> 基础异画 {Number((pack.altChance * 100).toFixed(1))}%</span>
-        </div>
-
-        {!isUnlocked ? (
-          <div className="pack-unlock-callout" role="status">
-            <PackSealGlyph size={16} />
-            <span>{unlockRule?.unlockHint || "通过抽卡或收集图鉴解锁此主题卡包"}</span>
+        {lockedCount > 0 && (
+          <div
+            className="pack-choice pack-mystery"
+            role="note"
+            aria-label={`还有 ${lockedCount} 种卡包待解锁，继续冒险解锁更多卡包`}
+            title="继续冒险，解锁更多卡包"
+          >
+            <span className="pack-mystery-art" aria-hidden="true">?</span>
+            <span className="pack-choice-text">
+              <b className="pack-choice-long">继续冒险，解锁更多</b>
+              <b className="pack-choice-short">待解锁</b>
+              <small>还有 {lockedCount} 种卡包</small>
+            </span>
           </div>
-        ) : (
-          <button type="button" className="buy counter-buy" onClick={purchase} disabled={busy || !affordable}>
-            <ShoppingBag size={16} />
-            <span>
-              {pendingId === pack.id
-                ? "正在取包…"
-                : freeCount > 0
-                  ? `免费拆封（赠券 ×${freeCount}）`
-                  : affordable
-                    ? "购买拆封"
-                    : "金币不足"}
-            </span>
-            <span className="button-cost">
-              <Coin size="sm" />
-              {freeCount > 0 ? (
-                <>
-                  <em className="pack-cost-strike">{pack.cost}</em>0
-                </>
-              ) : discountedCost < pack.cost ? (
-                <>
-                  <em className="pack-cost-strike">{pack.cost}</em>
-                  {discountedCost}
-                </>
-              ) : (
-                pack.cost
-              )}
-            </span>
+        )}
+      </div>
+
+      <div className="counter-stage">
+        <div className="cs-decor" aria-hidden="true">
+          <span className="cs-rays" />
+          <span className="cs-floor" />
+          <i className="gi-sparkle cs-spark s1" />
+          <i className="gi-sparkle cs-spark s2" />
+          <i className="gi-sparkle cs-spark s3" />
+          <i className="gi-sparkle cs-spark s4" />
+          <i className="cs-bubble b1" />
+          <i className="cs-bubble b2" />
+          <i className="cs-bubble b3" />
+        </div>
+
+        {toastId && freshIds.has(toastId) && (
+          <button type="button" className="counter-unlock-toast" onClick={() => select(toastId)}>
+            <span className="gi-eyebrow">NEW PACK</span>
+            <b>新卡包到货 · {series[toastId]?.title || "神秘卡包"}</b>
           </button>
         )}
 
-        <button
-          type="button"
-          className="counter-pool"
-          aria-label={"查看" + meta.title + "卡池"}
-          onClick={() => { playClick(); preview(pack); }}
-        >
-          <Eye size={15} /> 查看卡池与概率
-        </button>
-      </section>
+        <div className="counter-well">
+          <span className="cs-mat" aria-hidden="true" />
+          <button
+            type="button"
+            className={"counter-pack" + (isFresh ? " is-fresh" : "")}
+            key={pack.id}
+            disabled={busy || !affordable}
+            aria-label={`购买并拆封${meta.title}，${chargeCost} 金币`}
+            onClick={purchase}
+            onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
+          >
+            <PackArt id={pack.id} />
+          </button>
+        </div>
+
+        <section className="pack-offer gi-paper" aria-label={meta.title}>
+          <div className="pack-idline">
+            <span className="pack-en">{meta.en || "BOOSTER"}</span>
+            <span className="pack-tag-chip">{pack.id === "relic" ? "主线 · 指定口袋" : meta.tag}</span>
+          </div>
+          <h3>{meta.title}</h3>
+          <p className="pack-description">{meta.desc}</p>
+          <div className="pack-facts">
+            <span><Layers3 size={14} strokeWidth={2.2} /> 每包 {pack.cardsPerPack} 张</span>
+            <span><Sparkles size={14} strokeWidth={2.2} /> 异画 {Number((pack.altChance * 100).toFixed(1))}%</span>
+          </div>
+
+          <button
+            type="button"
+            className={"gi-btn gi-btn--lg counter-buy" + (freeCount > 0 ? " gi-btn--leaf" : "")}
+            onClick={purchase}
+            disabled={busy || !affordable}
+          >
+            <span className="counter-buy-label">{buyLabel}</span>
+            <PackPrice cost={pack.cost} discountedCost={discountedCost} freeCount={freeCount} />
+          </button>
+
+          <button
+            type="button"
+            className="counter-pool"
+            aria-label={"查看" + meta.title + "卡池"}
+            onClick={() => { playClick(); preview(pack); }}
+          >
+            <Eye size={15} strokeWidth={2.2} /> 卡池与概率
+          </button>
+        </section>
+      </div>
     </div>
   );
 }

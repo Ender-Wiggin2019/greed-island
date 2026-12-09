@@ -1,0 +1,495 @@
+/* ==========================================================================
+   CARD DETAIL INSPECTOR (CardDetail in Collection.jsx) — Island Pop system
+   --------------------------------------------------------------------------
+   Chrome around the card only: the flat rarity stage, the lore column, the
+   finish plaque, rank pills, the ability plaque and the version switcher.
+   Card faces/frames themselves are untouched.
+   ========================================================================== */
+
+.card-detail {
+  --stage: var(--night-600);
+  --stage-hi: var(--night-400);
+  --accent: var(--rar-d);
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: 34px;
+}
+.card-detail.detail-satin { --stage: var(--sea-deep); --stage-hi: var(--sea); --accent: var(--rar-b); }
+.card-detail.detail-holo { --stage: var(--violet-deep); --stage-hi: var(--violet); --accent: var(--rar-a); }
+.card-detail.detail-cosmos { --stage: var(--sun-deep); --stage-hi: var(--sun); --accent: var(--rar-s); }
+.card-detail.detail-mythic { --stage: var(--coral-deep); --stage-hi: var(--rar-ss); --accent: var(--rar-ss); }
+.card-detail.detail-gm { --stage: var(--sky-deep); --stage-hi: var(--sky); --accent: var(--sky); }
+.card-detail.detail-alt { --stage: var(--pink-deep); --stage-hi: var(--pink); --accent: var(--pink); }
+
+/* ---------- Flat rarity stage ---------- */
+.detail-stage {
+  position: sticky;
+  top: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 14px 14px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--r-xl);
+  border: var(--line) solid var(--ink-900);
+  background:
+    repeating-conic-gradient(from -3deg at 50% 42%, rgba(255, 255, 255, 0.09) 0deg 7deg, transparent 7deg 18deg),
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--stage-hi) 70%, var(--night-800)) 0%, color-mix(in srgb, var(--stage) 62%, var(--night-900)) 72%);
+  box-shadow: var(--pop-panel), inset 0 -6px 0 rgba(10, 6, 34, 0.22);
+}
+
+/* Sparkle tiles + a flat light pool on the floor. */
+.detail-spotlight {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='220' viewBox='0 0 180 220'%3E%3Cg fill='%23fff6e0'%3E%3Cpath transform='translate(24 30) scale(.8)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.5'/%3E%3Cpath transform='translate(156 74) scale(.5)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.42'/%3E%3Cpath transform='translate(40 168) scale(.45)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.36'/%3E%3Ccircle cx='140' cy='196' r='4' opacity='.25'/%3E%3Ccircle cx='96' cy='12' r='3' opacity='.25'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 180px 220px,
+    radial-gradient(60% 9% at 50% 94%, rgba(10, 6, 34, 0.38), transparent 70%);
+}
+
+/* Higher tiers get a slow flat ray wheel in their rarity colour. */
+.detail-holo .detail-spotlight::after,
+.detail-cosmos .detail-spotlight::after,
+.detail-mythic .detail-spotlight::after,
+.detail-gm .detail-spotlight::after,
+.detail-alt .detail-spotlight::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 190%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: repeating-conic-gradient(from 0deg, transparent 0deg 9deg, color-mix(in srgb, var(--stage-hi) 80%, white) 9deg 13deg, transparent 13deg 30deg);
+  -webkit-mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.4) 40%, transparent 64%);
+  mask-image: radial-gradient(circle, #000 14%, rgba(0, 0, 0, 0.4) 40%, transparent 64%);
+  opacity: 0.4;
+  animation: giDetailRays 48s linear infinite;
+}
+.detail-alt .detail-spotlight::after {
+  opacity: 0.55;
+  background: repeating-conic-gradient(
+    from 0deg,
+    transparent 0deg 6deg,
+    var(--pink) 6deg 10deg,
+    transparent 10deg 18deg,
+    var(--sun) 18deg 22deg,
+    transparent 22deg 30deg,
+    var(--sea) 30deg 34deg,
+    transparent 34deg 42deg
+  );
+}
+
+@keyframes giDetailRays {
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+
+.large-card {
+  width: min(290px, 100%);
+  margin: auto;
+  position: relative;
+  z-index: 2;
+}
+
+.detail-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 2;
+}
+
+/* Paper sticker chip (e.g. 查看卡背). */
+.detail-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: var(--r-pill);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 14px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+}
+.detail-ctrl-btn:hover,
+.detail-ctrl-btn.active {
+  background: var(--sun);
+  color: var(--ink-900);
+  transform: translateY(-1px);
+}
+.detail-ctrl-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* ---------- Lore column ---------- */
+.card-notes .series-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 400 12px/1.2 var(--font-shout);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sun);
+}
+.card-notes .series-label i {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.card-notes h3 {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(30px, 3vw, 40px);
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: var(--cream);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.12em var(--ink-900);
+  text-shadow: 0 0.08em 0 var(--ink-900);
+}
+
+.foreign-name {
+  margin-top: 4px;
+  font: 400 15px/1.2 var(--font-shout);
+  letter-spacing: 0.08em;
+  color: var(--on-night-3);
+}
+
+/* Finish plaque: a paper sticker with a rarity-coloured swatch. */
+.finish-plaque {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px 8px 10px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+  transform: rotate(-1deg);
+}
+
+.finish-plaque small {
+  display: block;
+  font: 400 10.5px/1.2 var(--font-shout);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.finish-plaque strong {
+  display: block;
+  margin-top: 3px;
+  font: 400 16px/1.1 var(--font-display);
+  color: var(--ink-900);
+}
+
+.finish-swatch {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  border: var(--line) solid var(--ink-900);
+  background: var(--rar-d);
+  box-shadow: inset -4px -4px 0 rgba(22, 19, 46, 0.18), inset 3px 3px 0 rgba(255, 255, 255, 0.45);
+}
+.finish-plaque.tier-satin .finish-swatch { background-color: var(--rar-b); }
+.finish-plaque.tier-holo .finish-swatch { background-color: var(--rar-a); }
+.finish-plaque.tier-cosmos .finish-swatch { background-color: var(--rar-s); }
+.finish-plaque.tier-mythic .finish-swatch { background-color: var(--rar-ss); }
+.finish-plaque.tier-gm .finish-swatch { background-color: var(--sky); }
+.finish-plaque.is-alt {
+  background: linear-gradient(100deg, var(--paper) 60%, color-mix(in srgb, var(--pink) 28%, var(--paper)));
+}
+.finish-plaque.is-alt .finish-swatch {
+  background: conic-gradient(var(--pink), var(--sun), var(--leaf), var(--sea), var(--violet), var(--pink));
+}
+
+/* Rank / pocket pills under the plaque. */
+.card-notes .pills span {
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.45);
+  color: var(--on-night-2);
+  font-size: 13px;
+}
+.pill-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+.card-notes .pills .pill-rank {
+  --pill: var(--rar-d);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--pill);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.card-notes .pills .pill-rank.tier-satin { --pill: var(--rar-b); }
+.card-notes .pills .pill-rank.tier-holo { --pill: var(--rar-a); }
+.card-notes .pills .pill-rank.tier-cosmos { --pill: var(--rar-s); }
+.card-notes .pills .pill-rank.tier-mythic { --pill: var(--rar-ss); }
+.card-notes .pills .pill-rank.tier-gm { --pill: var(--sky); }
+
+.card-notes .card-story-notes {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: var(--line-thin) dashed var(--on-night-line-2);
+}
+
+.detail-desc {
+  margin-top: 14px;
+  font-size: 15px;
+  line-height: 1.72;
+  color: var(--on-night);
+  user-select: text;
+}
+
+/* ---------- Spell card "coming soon" panel ---------- */
+.spell-future-panel {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid color-mix(in srgb, var(--sky) 55%, transparent);
+  background: color-mix(in srgb, var(--sky-deep) 22%, rgba(18, 12, 51, 0.6));
+}
+
+.spell-future-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.spell-future-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 15px/1.2 var(--font-display);
+  color: var(--sky);
+}
+
+.spell-cast-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 13px;
+  border-radius: var(--r-pill);
+  border: var(--line) solid var(--ink-900);
+  background: var(--sky);
+  color: var(--ink-900);
+  font: 400 14px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+}
+.spell-cast-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.spell-future-note {
+  margin: 0;
+  font-size: 13px !important;
+  line-height: 1.55;
+  color: var(--on-night-2) !important;
+}
+
+/* ---------- Version switcher ---------- */
+.detail-switcher {
+  margin-top: 16px;
+}
+.detail-switcher button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sw-count {
+  font: 400 12px/1 var(--font-num);
+  font-style: normal;
+  padding: 3px 7px 2px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 246, 224, 0.1);
+  color: var(--on-night-3);
+}
+.sw-count.has {
+  background: var(--ink-900);
+  color: var(--sun);
+}
+
+.detail-owned-note {
+  margin-top: 12px;
+}
+
+/* ---------- Special ability plaque ---------- */
+.card-ability-plaque {
+  --tone: var(--sun);
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 12px 14px 12px 18px;
+  position: relative;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid color-mix(in srgb, var(--tone) 55%, transparent);
+  background: color-mix(in srgb, var(--tone) 12%, rgba(18, 12, 51, 0.6));
+  overflow: hidden;
+}
+.card-ability-plaque::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 6px;
+  background: var(--tone);
+}
+.card-ability-plaque.tone-emerald { --tone: var(--leaf); }
+.card-ability-plaque.tone-angel { --tone: var(--sky); }
+.card-ability-plaque.tone-silver { --tone: var(--rar-d); }
+.card-ability-plaque.tone-prismatic { --tone: var(--pink); }
+.card-ability-plaque.tone-cosmos { --tone: var(--sea); }
+
+.cap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.cap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--tone);
+}
+
+.cap-kind {
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--tone);
+  color: var(--ink-900);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.cap-title strong {
+  font: 400 16px/1.2 var(--font-display);
+  color: var(--cream);
+}
+
+.cap-status {
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--leaf);
+  color: var(--ink-900);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.card-ability-plaque:not(.is-active) .cap-status {
+  border-color: var(--on-night-line-2);
+  background: transparent;
+  color: var(--on-night-2);
+}
+
+.cap-desc {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--on-night);
+}
+
+/* ---------- Affix + Book! action panel ---------- */
+.detail-affix-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+}
+.dap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--sun);
+  font: 400 17px/1.2 var(--font-display);
+}
+.dap-status {
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  color: var(--on-night-2);
+  font-size: 12px;
+}
+.dap-status.is-in-book {
+  border-color: var(--ink-900);
+  background: var(--leaf);
+  color: var(--ink-900);
+  font-weight: 700;
+}
+.dap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: var(--line-thin) dashed var(--on-night-line-2);
+}
+.dap-count-pill {
+  font-size: 13px;
+  color: var(--on-night-2);
+  font-variant-numeric: tabular-nums;
+}
+.dap-deck-btn {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 15px;
+}
+
+/* ---------- Card language picker inside the detail ---------- */
+.card-notes .card-language-picker {
+  margin-top: 16px;
+}
+
+@media (max-width: 880px) {
+  .card-detail {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .detail-stage {
+    position: relative;
+    top: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detail-spotlight::after { animation: none !important; }
+}

@@ -3,7 +3,7 @@ import Dialog from "./Dialog";
 import { Coin } from "./Pack";
 import { BookDeckGlyph, EditionPairGlyph, MemoryCardArt } from "./IslandGlyphs";
 import { LEGACY_GRANT_RULES, LEGACY_V1_PATH } from "../storage/legacy-bridge";
-import { playClick, playCoinClaim } from "../utils/sound";
+import { playClick } from "../utils/sound";
 
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
 
@@ -20,14 +20,15 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }) {
   if (!legacy) return null;
   const g = legacy.grant;
 
-  async function handleJoin() {
+  // The join grant bursts out of the join button (coin-fx plays the sounds).
+  async function handleJoin(event) {
     if (joining) return;
+    const source = event?.currentTarget ?? null;
     playClick();
     setJoining(true);
     setError("");
     try {
-      await onJoin?.();
-      playCoinClaim();
+      await onJoin?.(source);
     } catch (err) {
       setError(err?.message || "加入失败，请稍后重试。");
       setJoining(false);
@@ -52,7 +53,7 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }) {
               <ul>
                 <li><span>已收录</span><b>{legacy.uniqueCards} / {legacy.collectibleTotal}</b></li>
                 <li><span>全幅异画</span><b>{legacy.altCards}</b></li>
-                <li><span>余额</span><b>{fmt(legacy.coins)} J</b></li>
+                <li><span>余额</span><b className="gi-coins"><Coin size="xs" />{fmt(legacy.coins)}</b></li>
               </ul>
               <p>原来的商店与玩法，进度原样保留。</p>
               <a className="secondary" href={LEGACY_V1_PATH} onClick={() => playClick()}>

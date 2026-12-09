@@ -11,7 +11,7 @@ import Dialog from "./Dialog";
 import { Coin } from "./Pack";
 import { computePocketState, STARTER_CARD_ID, TORAEMON_POCKET } from "../game-rules";
 import { thumbURL } from "../game";
-import { playClick, playCoinClaim } from "../utils/sound";
+import { playClick } from "../utils/sound";
 import "../styles/pocket.css";
 
 export function formatPocketTime(ms) {
@@ -147,10 +147,10 @@ export function ToraemonPocketBar({
   const hasCoins = pocket.charges > 0;
   const minsPerCharge = Math.max(1, Math.round(pocket.intervalMs / 60000));
 
-  async function handleClaim() {
+  // Coins burst out of the claim button (sounds come from the coin-fx layer).
+  async function handleClaim(event) {
     if (claiming || !hasCoins) return;
-    const res = await onClaim?.();
-    if (res?.claimed) playCoinClaim();
+    await onClaim?.(event?.currentTarget ?? null);
   }
 
   return (
@@ -278,11 +278,10 @@ export function ToraemonPocketCardPanel({
   const hasCoins = pocket.charges > 0;
   const minsPerCharge = Math.max(1, Math.round(pocket.intervalMs / 60000));
 
-  async function handleClaim() {
+  async function handleClaim(event) {
     if (claiming || !hasCoins) return;
-    const res = await onClaim?.();
+    const res = await onClaim?.(event?.currentTarget ?? null);
     if (res?.claimed) {
-      playCoinClaim();
       setClaimedMsg(`✦ 从脱拉A梦的四次元腹袋取出了 +${res.earnedCoins} 金币！`);
     }
   }
@@ -341,15 +340,14 @@ export function ToraemonWalletDialog({
   const hasCoins = Boolean(pocket?.unlocked && pocket.charges > 0);
   const minsPerCharge = Math.max(1, Math.round((pocket?.intervalMs || 300_000) / 60000));
 
-  async function handleClaim() {
+  async function handleClaim(event) {
     if (claiming || !hasCoins) return;
-    const res = await onClaim?.();
-    if (res?.claimed) playCoinClaim();
+    await onClaim?.(event?.currentTarget ?? null);
   }
 
   return (
     <Dialog title={pocket?.unlocked ? "金币钱包 · 脱拉A梦腹袋" : "金币钱包"} onClose={onClose}>
-      <div className="wallet-value">
+      <div className="wallet-value" data-coin-target="pulse">
         <Coin size="lg" />
         {Number(coins || 0).toLocaleString("zh-CN")}
       </div>

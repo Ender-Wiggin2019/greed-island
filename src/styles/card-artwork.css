@@ -57,4 +57,4 @@
 }
 .gi-card-root[data-frame="illustrated"] .gi-full-header { inset-inline-start: 18%; }
 .gi-card-back .island-back-print { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
-.gi-card-back .island-back-hint { position: absolute; z-index: 3; bottom: 4.5%; left: 50%; transform: translateX(-50%); padding: .3em .7em; border-radius: 99px; background: #1e203bdc; color: white; white-space: nowrap; }
+.gi-card-back .island-back-hint { position: absolute; z-index: 3; bottom: 4.5%; left: 50%; transform: translateX(-50%); padding: .35em .9em; border-radius: 99px; border: 1.5px solid var(--ink-900); background: var(--paper); color: var(--ink-900); font-family: var(--font-display); letter-spacing: .08em; box-shadow: 0 2px 0 var(--ink-900); white-space: nowrap; }

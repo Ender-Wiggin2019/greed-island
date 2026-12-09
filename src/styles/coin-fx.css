@@ -1,0 +1,44 @@
+/* ==========================================================================
+   COIN-FX LAYER — full-viewport canvas for every coin reward.
+   A `popover="manual"` host: shown (top layer, above open <dialog>s) only
+   while coins fly. Without popover support it falls back to a fixed layer
+   with the highest z-index. Never intercepts input.
+   ========================================================================== */
+
+.coin-fx-layer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 2147483000;
+  contain: strict;
+}
+.coin-fx-layer.is-active { display: block; }
+.coin-fx-layer::backdrop { display: none; }
+.coin-fx-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Generic gulp for secondary coin targets (`data-coin-target="pulse"`);
+   the HUD purse has its own `.balance.is-receiving` in shell.css. */
+[data-coin-target="pulse"].is-receiving { animation: coin-fx-gulp 260ms var(--ease-pop); }
+@keyframes coin-fx-gulp {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-coin-target="pulse"].is-receiving { animation: none; }
+}

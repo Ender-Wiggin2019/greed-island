@@ -64,7 +64,8 @@ const DEFAULT_COPY = {
  * `glyphs`, `sounds`, `Coin` and optional `copy`. `legacy` (supplied by a
  * later edition only) brings its own UI for older-edition saves through
  * `legacy.ImportNotice` / `legacy.Section`; without it the panel never
- * mentions another edition.
+ * mentions another edition. `formatCoins(n)` (opt-in, Book! edition) renders
+ * coin amounts; without it amounts keep the first edition's "n J" text.
  */
 export default function MemoryCardPanel({
   copy: copyOverrides = null,
@@ -81,6 +82,7 @@ export default function MemoryCardPanel({
   glyphs,
   sounds = {},
   Coin = null,
+  formatCoins = null,
 }) {
   const copy = { ...DEFAULT_COPY, ...copyOverrides };
   const {
@@ -724,7 +726,7 @@ export default function MemoryCardPanel({
               <li key={f.key}>
                 <span className="mcx-edition">{fragmentSourceLabel(f.source)}</span>
                 <span className="mcx-frag-copy">
-                  图鉴 {f.uniqueCards} · 异画 {f.altCards} · {fmt(f.coins)} J · 手札 {f.openingsCount}
+                  图鉴 {f.uniqueCards} · 异画 {f.altCards} · {formatCoins ? formatCoins(f.coins) : <>{fmt(f.coins)} J</>} · 手札 {f.openingsCount}
                   {f.updatedAt ? ` · ${formatWhen(f.updatedAt)}` : ""}
                 </span>
                 {f.archive && (

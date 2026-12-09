@@ -12,13 +12,13 @@
   gap: 8px;
   align-items: flex-start;
   margin: 0;
-  color: var(--ink);
+  color: var(--on-night);
   line-height: 1.7;
 }
 
 .eg-lead svg {
   flex: none;
-  color: var(--gold);
+  color: var(--sun);
   margin-top: 3px;
 }
 
@@ -32,15 +32,18 @@
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 12px;
-  padding: 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(214, 182, 114, 0.34);
-  box-shadow: inset 0 1px 0 rgba(255, 240, 198, 0.09);
-  background: linear-gradient(160deg, #18271e, #0b140f);
+  padding: 16px;
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--night-600), var(--night-700));
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
 }
 
+/* The Book! edition card is the highlighted choice: a paper sticker. */
 .eg-card.is-v2 {
-  border-color: rgba(110, 217, 166, 0.45);
+  background: var(--paper);
+  color: var(--ink-900);
+  transform: rotate(-0.6deg);
 }
 
 .eg-card-body {
@@ -54,9 +57,12 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-family: var(--serif);
-  letter-spacing: 0.06em;
-  color: var(--gold-bright);
+  font: 400 20px/1.2 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--sun);
+}
+.eg-card.is-v2 .eg-card-body h3 {
+  color: var(--ink-900);
 }
 
 .eg-card-body ul {
@@ -72,12 +78,17 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  color: var(--faint);
+  color: var(--on-night-2);
+}
+.eg-card.is-v2 .eg-card-body li {
+  color: var(--ink-700);
 }
 
 .eg-card-body li b {
-  color: var(--ink);
-  font-family: Georgia, serif;
+  color: inherit;
+  font-family: var(--font-num);
+  font-weight: 400;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
@@ -85,19 +96,20 @@
 }
 
 .eg-grant .eg-total {
-  border-top: 1px solid rgba(214, 182, 114, 0.3);
-  padding-top: 4px;
-  color: var(--gold);
+  border-top: var(--line-thin) dashed var(--paper-line);
+  padding-top: 5px;
+  color: var(--ink-900);
+  font-weight: 700;
 }
 
 .eg-grant .eg-total b {
-  color: var(--gold-bright);
-  font-size: 15px;
+  color: var(--leaf-deep);
+  font-size: 18px;
 }
 
 .eg-card-body p {
   margin: 0;
-  color: var(--faint);
+  color: var(--on-night-2);
   font-size: 12.5px;
   line-height: 1.6;
 }
@@ -109,7 +121,10 @@
 
 .eg-error {
   margin: 0;
-  color: #ff7362;
+  color: var(--coral-hi);
+}
+.eg-card.is-v2 .eg-card-body p {
+  color: var(--ink-700);
 }
 
 .eg-foot {
@@ -118,8 +133,8 @@
   gap: 10px;
   align-items: center;
   justify-content: space-between;
-  font-size: 12.5px;
-  color: var(--faint);
+  font-size: 13px;
+  color: var(--on-night-3);
 }
 
 @media (max-width: 640px) {

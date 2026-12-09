@@ -1,9 +1,9 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { CheckCircle2, Sparkles } from "lucide-react";
 import Dialog from "./Dialog";
 import { Coin } from "./Pack";
 import { BookDeckGlyph, LetterSealGlyph, MultSparkGlyph } from "./IslandGlyphs";
-import { playClick, playCoinClaim } from "../utils/sound";
+import { playClick } from "../utils/sound";
 
 /* ============================================================================
  * FIRST-BETA (v1 -> v2) ARCHIVE UPGRADE & GRATITUDE GRANT DIALOG
@@ -15,17 +15,19 @@ import { playClick, playCoinClaim } from "../utils/sound";
 export default function BetaMigrationDialog({ migration, onClaim, onClose }) {
   const [claiming, setClaiming] = useState(false);
   const [error, setError] = useState("");
+  const grantRef = useRef(null);
 
   if (!migration || migration.acknowledged) return null;
 
-  async function handleAccept() {
+  // Coins burst from the pressed button (or the grant pill when dismissed).
+  async function handleAccept(event) {
     if (claiming) return;
+    const source = event?.currentTarget instanceof Element ? event.currentTarget : grantRef.current;
     setClaiming(true);
     setError("");
     try {
-      const res = await onClaim?.();
-      if (res?.grantCoins > 0) playCoinClaim();
-      else playClick();
+      const res = await onClaim?.(source);
+      if (!(res?.grantCoins > 0)) playClick();
       onClose?.();
     } catch (e) {
       setError(e?.message || "领取内测补给失败，请稍后重试。");
@@ -79,7 +81,7 @@ export default function BetaMigrationDialog({ migration, onClaim, onClose }) {
               <strong>{migration.uniqueCards} 种卡牌</strong>
               <span>共 {migration.totalCopies} 张 · 含 {migration.altCards} 张全幅异画</span>
             </div>
-            <div className="bm-grant-pill">
+            <div className="bm-grant-pill" ref={grantRef}>
               <small>内测进度提前回馈补给</small>
               <strong>
                 <Coin size="md" /> +{migration.grantCoins} 金币

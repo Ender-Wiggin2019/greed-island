@@ -1,6 +1,6 @@
 import React, { useEffect, useImperativeHandle, useRef } from "react";
 
-/* Performance-tuned ambient Masadora Nen motes:
+/* Performance-tuned ambient island sparkles (flat four-point stars + bubbles):
  * - Caps DPR at 1.5 and renders at 30fps
  * - Automatically pauses when tab is hidden or `paused` prop is true (e.g. during modal/opening)
  */
@@ -46,8 +46,22 @@ export function AmbientField({ paused = false }) {
       vy: -(0.18 + Math.random() * 0.45),
       alpha: 0.14 + Math.random() * 0.4,
       phase: Math.random() * Math.PI * 2,
-      hue: Math.random() > 0.32 ? "gold" : "jade",
+      kind: Math.random() > 0.55 ? "star" : "dot",
+      color: ["255, 246, 224", "255, 210, 63", "143, 245, 232", "255, 143, 200"][Math.floor(Math.random() * 4)],
+      spin: Math.random() * Math.PI,
     }));
+    const star = (x, y, r, rot) => {
+      const k = r * 0.28;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.lineTo(k, -k); ctx.lineTo(r, 0); ctx.lineTo(k, k);
+      ctx.lineTo(0, r); ctx.lineTo(-k, k); ctx.lineTo(-r, 0); ctx.lineTo(-k, -k);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
 
     const draw = (t) => {
       raf = requestAnimationFrame(draw);
@@ -68,13 +82,14 @@ export function AmbientField({ paused = false }) {
 
         const twinkle = 0.55 + 0.45 * Math.sin(t * 0.002 + m.phase);
         const a = m.alpha * twinkle;
-        ctx.fillStyle =
-          m.hue === "gold"
-            ? `rgba(248, 220, 146, ${a.toFixed(3)})`
-            : `rgba(142, 236, 188, ${(a * 0.85).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = `rgba(${m.color}, ${a.toFixed(3)})`;
+        if (m.kind === "star") {
+          star(m.x, m.y, m.r * 2.6, m.spin + t * 0.0004);
+        } else {
+          ctx.beginPath();
+          ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     };
 

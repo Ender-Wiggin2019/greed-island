@@ -10,34 +10,28 @@
 .affix-line,
 .ar-row,
 .affix-gems {
-  --al-d: #e2d7bc;
-  --al-b: #58c2ff;
-  --al-a: #c973ff;
-  --al-s: #ff9124;
-  --al-ss: #ffd83d;
+  --al-d: var(--rar-d);
+  --al-b: var(--rar-b);
+  --al-a: var(--rar-a);
+  --al-s: var(--rar-s);
+  --al-ss: var(--sun);
 }
 
 .affix-line {
   --acc: var(--al-d);
-  --acc-ink: #1b140a;
-  --acc-glow: rgba(232, 222, 196, 0.25);
+  --acc-ink: var(--ink-900);
+  --acc-glow: color-mix(in srgb, var(--acc) 35%, transparent);
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 38px;
   padding: 4px 10px 4px 4px;
-  border-radius: 8px;
-  border: 1.5px solid color-mix(in srgb, var(--acc) 52%, transparent);
-  background:
-    var(--gi-grain) 0 0 / 180px 180px,
-    linear-gradient(90deg, color-mix(in srgb, var(--acc) 26%, #121820) 0 38%, color-mix(in srgb, var(--acc) 12%, #0e1317) 38% 100%);
-  background-blend-mode: soft-light, normal;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 235, 0.12),
-    0 2px 0 color-mix(in srgb, var(--acc) 30%, #05080a),
-    0 4px 10px rgba(0, 0, 0, 0.22);
-  color: #f3ecdb;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--ink-900);
+  background: color-mix(in srgb, var(--acc) 16%, var(--night-700));
+  box-shadow: inset 0 1px 0 var(--panel-hi), 0 3px 0 rgba(10, 6, 34, 0.55);
+  color: var(--on-night);
   font-size: 13px;
   line-height: 1.2;
   text-align: left;
@@ -48,23 +42,21 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.affix-line.rank-B { --acc: var(--al-b); --acc-ink: #04192a; --acc-glow: rgba(88, 194, 255, 0.4); }
-.affix-line.rank-A { --acc: var(--al-a); --acc-ink: #1d0730; --acc-glow: rgba(201, 115, 255, 0.46); }
-.affix-line.rank-S { --acc: var(--al-s); --acc-ink: #2a1100; --acc-glow: rgba(255, 145, 36, 0.52); }
-.affix-line.rank-SS { --acc: var(--al-ss); --acc-ink: #2b1d00; --acc-glow: rgba(255, 216, 61, 0.6); }
+.affix-line.rank-B { --acc: var(--al-b); }
+.affix-line.rank-A { --acc: var(--al-a); }
+.affix-line.rank-S { --acc: var(--al-s); }
+.affix-line.rank-SS { --acc: var(--al-ss); }
 
 .affix-line.is-openable { cursor: pointer; transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease; }
 .affix-line.is-openable:hover,
 .affix-line.is-openable:focus-visible {
   transform: translateY(-1px);
-  border-color: var(--acc);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 250, 235, 0.16),
-    0 3px 0 color-mix(in srgb, var(--acc) 40%, #05080a),
-    0 0 18px var(--acc-glow);
+  border-color: var(--ink-900);
+  box-shadow: inset 0 0 0 1.5px var(--acc), 0 4px 0 rgba(10, 6, 34, 0.6);
   outline: none;
 }
-.affix-line.is-openable:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.1), 0 0 0 transparent; }
+.affix-line.is-openable:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.affix-line.is-openable:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px var(--acc), 0 1px 0 rgba(10, 6, 34, 0.6); }
 
 /* Solid rank block (reference: chunky letter badge) */
 .al-rank {
@@ -74,15 +66,16 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
+  border: var(--line-thin) solid var(--ink-900);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0 42%, transparent 42%),
     var(--acc);
-  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.22), 0 0 0 1px rgba(0, 0, 0, 0.25);
+  box-shadow: inset 0 -2px 0 rgba(22, 19, 46, 0.2);
 }
 
 .al-rank b {
-  font: 900 15px/1 Georgia, serif;
+  font: 400 15px/1 var(--font-num);
   color: var(--acc-ink);
   letter-spacing: -0.02em;
 }
@@ -92,21 +85,21 @@
 .affix-line.rank-SS .al-rank {
   background:
     linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, 0.75) 42% 52%, transparent 52%) 0 0 / 260% 100%,
-    linear-gradient(180deg, #fff3a8 0 42%, #ffd23f 42%);
+    linear-gradient(180deg, var(--sun-hi) 0 42%, var(--sun) 42%);
   animation: alSheen 2.6s linear infinite;
 }
 
-.affix-line.rank-S .al-rank { background: linear-gradient(180deg, #ffb45c 0 42%, #ff8a1e 42%); }
+.affix-line.rank-S .al-rank { background: linear-gradient(180deg, color-mix(in srgb, var(--rar-s) 60%, white) 0 42%, var(--rar-s) 42%); }
 
 .al-glyph {
   flex: none;
   display: grid;
   place-items: center;
   color: var(--acc);
-  --glyph-ink: #0b0e12;
+  --glyph-ink: var(--ink-900);
 }
 
-.affix-line.rank-D .al-glyph { color: #eadfc4; filter: none; }
+.affix-line.rank-D .al-glyph { color: var(--rar-d); filter: none; }
 
 /* Exclusive wax seal */
 .al-seal {
@@ -117,28 +110,27 @@
   height: 17px;
   margin-left: -3px;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #e0624f, #9b2418 70%);
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 200, 170, 0.25);
-  color: #ffe9d8;
-  font: 700 10px/1 var(--serif);
+  border: 1.5px solid var(--ink-900);
+  background: var(--coral);
+  color: var(--cream);
+  font: 400 10px/1 var(--font-display);
 }
 
 .al-name {
   flex: none;
-  font: 800 14.5px/1.1 var(--serif);
-  color: var(--acc);
-  letter-spacing: 0.06em;
-  text-shadow: 0 0 10px var(--acc-glow), 0 1px 0 rgba(0, 0, 0, 0.5);
+  font: 400 15px/1.1 var(--font-display);
+  color: color-mix(in srgb, var(--acc) 55%, var(--cream));
+  letter-spacing: 0.04em;
 }
 
-.affix-line.rank-D .al-name { color: #f3e8cc; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5); }
+.affix-line.rank-D .al-name { color: var(--cream); }
 
 .al-text {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: rgba(246, 240, 226, 0.9);
+  color: var(--on-night);
   letter-spacing: 0.02em;
 }
 
@@ -150,9 +142,9 @@
   height: 18px;
   margin-left: auto;
   border-radius: 50%;
-  background: rgba(255, 250, 235, 0.06);
-  color: color-mix(in srgb, var(--acc) 70%, #fff);
-  opacity: 0.55;
+  background: rgba(255, 246, 224, 0.08);
+  color: color-mix(in srgb, var(--acc) 70%, white);
+  opacity: 0.7;
   transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
@@ -164,9 +156,9 @@
   flex: none;
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(110, 217, 166, 0.18);
-  color: #8ff0c0;
-  font: 700 11px/1.3 Georgia, serif;
+  background: color-mix(in srgb, var(--leaf) 22%, transparent);
+  color: var(--leaf-hi);
+  font: 400 12px/1.2 var(--font-num);
 }
 
 .al-tag {
@@ -174,24 +166,26 @@
   margin-left: auto;
   padding: 2px 7px;
   border-radius: 999px;
-  font: 800 10.5px/1.25 var(--sans);
+  font: 800 10.5px/1.25 var(--font-body);
   font-style: normal;
   letter-spacing: 0.08em;
 }
 
-.al-tag.is-new { background: var(--acc); color: var(--acc-ink); box-shadow: 0 0 10px var(--acc-glow); }
+.al-tag.is-new { background: var(--acc); color: var(--ink-900); border: 1.5px solid var(--ink-900); }
 
 .al-tag.is-up {
   display: inline-flex;
   gap: 2px;
   align-items: center;
-  background: linear-gradient(90deg, #6ed9a6, #a9f5cf);
-  color: #062014;
-  font-family: Georgia, serif;
+  border: 1.5px solid var(--ink-900);
+  background: var(--leaf);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-weight: 400;
 }
 
 .al-tag.is-up i { font-style: normal; opacity: 0.6; }
-.al-tag.is-dup { border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(243, 236, 220, 0.55); }
+.al-tag.is-dup { border: 1px solid var(--on-night-line-2); color: var(--on-night-3); }
 
 /* Equip socket (inspector / card detail) */
 .al-socket {
@@ -202,10 +196,10 @@
   margin-left: auto;
   padding: 3px 8px 3px 6px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 250, 235, 0.16);
-  background: rgba(0, 0, 0, 0.28);
-  color: rgba(246, 240, 226, 0.7);
-  font: 700 10.5px/1.2 var(--sans);
+  border: 1.5px solid var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.5);
+  color: var(--on-night-2);
+  font: 700 10.5px/1.2 var(--font-body);
   letter-spacing: 0.06em;
   cursor: pointer;
   transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
@@ -219,13 +213,13 @@
   border-radius: 1px;
 }
 
-.al-socket:hover { border-color: var(--acc); color: #fff; }
-.al-socket.is-on { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+.al-socket:hover { border-color: var(--acc); color: var(--cream); }
+.al-socket.is-on { background: var(--acc); border-color: var(--ink-900); color: var(--ink-900); }
 .al-socket.is-on i { background: currentColor; }
 
 .affix-line.is-idle { filter: saturate(0.55) brightness(0.86); }
 .affix-line.is-idle:hover { filter: none; }
-.affix-line.is-active.has-socket { border-color: var(--acc); box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.12), 0 2px 0 color-mix(in srgb, var(--acc) 40%, #05080a), 0 0 14px var(--acc-glow); }
+.affix-line.is-active.has-socket { box-shadow: inset 0 0 0 1.5px var(--acc), 0 3px 0 rgba(10, 6, 34, 0.6); }
 
 .affix-line.is-boosted .al-rank::after {
   content: "";
@@ -236,8 +230,8 @@
   height: 0;
   border-left: 4.5px solid transparent;
   border-right: 4.5px solid transparent;
-  border-bottom: 7px solid #6ed9a6;
-  filter: drop-shadow(0 0 3px rgba(110, 217, 166, 0.9));
+  border-bottom: 7px solid var(--leaf);
+  filter: drop-shadow(0 1px 0 var(--ink-900));
 }
 
 /* Compact (inspector, rail, pockets) */
@@ -258,21 +252,22 @@
 
 /* 负片: the whole tag is printed in negative */
 .affix-line.is-negative {
-  --acc: #121212;
-  --acc-ink: #f4efe2;
-  border-color: #121212;
+  --acc: var(--ink-900);
+  --acc-ink: var(--paper);
+  border-color: var(--ink-900);
   background:
-    repeating-linear-gradient(180deg, #121212 0 3px, transparent 3px 7px) right 4px top 0 / 4px 100% no-repeat,
-    linear-gradient(90deg, #f6f1e4, #d8d1c0);
-  box-shadow: inset 0 1px 0 #fff, 0 2px 0 #4a463d;
-  color: #141210;
+    repeating-linear-gradient(180deg, var(--ink-900) 0 3px, transparent 3px 7px) right 4px top 0 / 4px 100% no-repeat,
+    var(--paper);
+  box-shadow: 0 3px 0 rgba(10, 6, 34, 0.55);
+  color: var(--ink-900);
 }
 
-.affix-line.is-negative .al-rank { background: #121212; }
-.affix-line.is-negative .al-glyph { color: #f4efe2; --glyph-ink: #121212; }
-.affix-line.is-negative .al-name { color: #0b0b0b; text-shadow: none; }
-.affix-line.is-negative .al-text { color: rgba(10, 10, 10, 0.8); font-weight: 600; }
-.affix-line.is-negative .al-more { color: #121212; background: rgba(0, 0, 0, 0.08); }
+.affix-line.is-negative .al-rank { background: var(--ink-900); }
+.affix-line.is-negative .al-rank b { color: var(--paper); }
+.affix-line.is-negative .al-glyph { color: var(--paper); --glyph-ink: var(--ink-900); }
+.affix-line.is-negative .al-name { color: var(--ink-900); text-shadow: none; }
+.affix-line.is-negative .al-text { color: var(--ink-700); font-weight: 600; }
+.affix-line.is-negative .al-more { color: var(--ink-900); background: rgba(22, 19, 46, 0.08); }
 
 /* 玻璃: hairline cracks + cold sheen */
 .affix-line.is-glass::before {
@@ -286,7 +281,7 @@
     linear-gradient(-48deg, transparent 49.4%, rgba(210, 240, 255, 0.26) 50%, transparent 50.6%) 82% 0 / 40px 100% no-repeat;
 }
 
-.affix-line.is-cursed .al-text { color: #ff9c8c; }
+.affix-line.is-cursed .al-text { color: var(--coral-hi); }
 
 @keyframes alSheen {
   to { background-position: -260% 0, 0 0; }
@@ -311,7 +306,7 @@
 .affix-gems .ag.rank-S { background: var(--al-s); box-shadow: 0 0 6px var(--al-s); }
 .affix-gems .ag.rank-SS { background: var(--al-ss); box-shadow: 0 0 6px var(--al-ss); }
 .affix-gems .ag.is-ex { clip-path: circle(50%); width: 7px; height: 7px; }
-.affix-gems .ag.is-negative { background: #f4efe2; outline: 1px solid #111; }
+.affix-gems .ag.is-negative { background: var(--paper); outline: 1px solid var(--ink-900); }
 
 /* ==========================================================================
    SEQUENTIAL REVEAL (opening)
@@ -341,8 +336,8 @@
   position: absolute;
   inset: 4px 0;
   border-radius: 4px;
-  border: 1px dashed rgba(223, 194, 132, 0.16);
-  background: linear-gradient(90deg, transparent, rgba(255, 244, 214, 0.05), transparent) 0 0 / 200% 100%;
+  border: 1.5px dashed var(--on-night-line-2);
+  background: linear-gradient(90deg, transparent, rgba(255, 246, 224, 0.07), transparent) 0 0 / 200% 100%;
   animation: arShimmer 1.6s linear infinite;
 }
 
@@ -446,7 +441,7 @@
   display: block;
   margin-bottom: 8px;
   font-size: 11px;
-  color: rgba(243, 237, 224, 0.45);
+  color: var(--on-night-3);
 }
 
 .dap-empty {

@@ -1,4 +1,5 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
+import { celebrateCoins } from "../utils/coin-fx";
 import { AffixGems, AffixLine } from "./AffixLine";
 import { CascadeLedger, useSettlementCascade } from "./BookCascade";
 import { BookClaspGlyph, GreedRingGlyph } from "./IslandGlyphs";
@@ -69,6 +70,15 @@ export default function BookDeckDock({
     holdMs: 2600,
     onDone: () => onSettlementDone?.(recentSettlement?.id),
   });
+
+  // Payout not yet collected on the opening stage: burst it out of the score
+  // plate as soon as the total lands (no-op once the stage already did).
+  const scoreRef = useRef(null);
+  const settleId = recentSettlement?.id;
+  useEffect(() => {
+    if (!cascade.done || settleId == null) return;
+    celebrateCoins({ key: "settle:" + settleId, requireHold: true, from: scoreRef.current });
+  }, [cascade.done, settleId]);
 
   if (!session?.authenticated) return null;
 
@@ -147,7 +157,7 @@ export default function BookDeckDock({
         )}
       </div>
 
-      <div className="br-score">
+      <div className="br-score" ref={scoreRef}>
         {live ? (
           <CascadeLedger
             compact

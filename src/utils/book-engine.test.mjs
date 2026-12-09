@@ -353,3 +353,18 @@ test("Growth resonance: twin growth adds an extra stack per settled pack", () =>
   assert.equal(res.growthDelta["063"], 2);
   assert.equal(res.growthDelta["083"], 2);
 });
+
+test("engine coin wording says 金币 (the UI renders it as the coin icon), never J", async () => {
+  const engine = await import("../book-engine.js");
+  const interest = engine.UNIVERSAL_AFFIXES.interest;
+  for (const rank of Object.keys(interest.values || {})) {
+    const text = interest.detail(interest.values[rank]);
+    assert.match(text, /\d+ 金币/);
+    assert.doesNotMatch(text, /\dJ|\d J/);
+  }
+  const detail = engine.exclusiveDetail({ interest: { per: 10, cap: 4 }, pocket: true, instant: { coins: 30 } });
+  assert.match(detail, /钱包每 10 金币/);
+  assert.match(detail, /\+10 金币/);
+  assert.match(detail, /立得 30 金币/);
+  assert.doesNotMatch(detail, /\d J/);
+});

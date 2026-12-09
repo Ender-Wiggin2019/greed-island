@@ -1,25 +1,36 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, Search, X } from "lucide-react";
-import { Coin } from "./Pack";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import CardFace from "./CardFace";
-import { AffixGems, AffixLine } from "./AffixLine";
+import { AffixGems } from "./AffixLine";
 import { ResonanceChip, SynergyChip } from "./AffixDetail";
 import { CascadeLedger, useSettlementCascade } from "./BookCascade";
 import { AffixGlyph, BookClaspGlyph, CloseBookGlyph, GreedRingGlyph, KeywordGlyph, RehearseGlyph } from "./IslandGlyphs";
+import { BookCoverArt, GreedEmblem, LockMark, PageDecor, SleeveShine, SleeveSilhouette, SpineRings, sparkPath } from "./book/BookArt";
+import BinderPager from "./book/BinderPager";
+import CardInspector from "./book/CardInspector";
+import {
+  AFFIX_FILTERS,
+  BINDER_TABS,
+  DEFAULT_FILTERS,
+  PER_PAGE,
+  RANK_FILTERS,
+  SORTS,
+  STATUS_FILTERS,
+  binderTabStats,
+  buildBinderEntries,
+  filterBinderEntries,
+  paginate,
+} from "./book/binder-model";
 import {
   MAX_BOOK_CARDS,
   MAX_BOOK_SLOTS,
   cardMaxAffixSlots,
-  describeExclusiveAffix,
-  describeUniversalAffix,
   evaluateBookDeck,
-  getExclusiveSpec,
-  isGameDeckCard,
-  normalizeCardAffixEntry,
   simulateBookSettlement,
   toggleEquippedAffix,
 } from "../book-engine";
+import { thumbURL } from "../game";
+import { warmCardPreview } from "../utils/card-previews";
 import { getRarityTier } from "../utils/rarity";
 import {
   playBookClose,
@@ -33,36 +44,42 @@ import {
   playCardRemove,
   playClick,
   playLockedTap,
+  playPageTurn,
   playResonance,
   preloadBookVoice,
 } from "../utils/sound";
 import "../styles/affix.css";
 import "../styles/book-stage.css";
+import "../styles/greed-book.css";
 
 /* ============================================================================
- * BOOK! — "ブック！" The binder is summoned, flies open, and becomes the
- * battle board. It is the same physical book as 集卡册 (island spread, mint
- * sleeves, maroon spine, brass rings) — opened to a different chapter:
- *   left page  出战页 — the active row, resolved left → right
- *   right page 卡匣   — every owned card, ready to be slotted
+ * BOOK! — 一体两面. The binder is summoned and flies open:
+ *   P.01        出战页 — the active row, resolved left → right (pinned)
+ *   P.02 …      收藏页 — every card of the island in sleeves, page by page
+ * Desktop: an open SVG-drawn book; the collection pages turn on the right.
+ * Phone:   Clash-Royale deck screen — the battle deck on top, the binder below
+ *          one page at a time, swiped like paper.
  * ============================================================================ */
 
-const COVER_ART = "/art/book/book-cover.webp";
-const GRID_CELLS = MAX_BOOK_CARDS; // 5 × 2 sleeves are always drawn: room to grow is visible
-
-const FILTERS = [
-  { id: "all", label: "全部", glyph: "all" },
-  { id: "base", label: "产出", glyph: "base" },
-  { id: "mult", label: "倍率", glyph: "mult" },
-  { id: "page", label: "页数", glyph: "page" },
-  { id: "chain", label: "联动", glyph: "chain" },
-  { id: "luck", label: "奇运", glyph: "luck" },
-];
+const GRID_CELLS = MAX_BOOK_CARDS; // 5 × 2 pockets are always drawn: room to grow is visible
+const MOBILE_QUERY = "(max-width: 760px)";
 
 const pad2 = (n) => String(n).padStart(2, "0");
 
 function fallbackCard(id) {
   return { id, number: id, name: id, rank: "B", type: "slot", description: "" };
+}
+
+function useMedia(query) {
+  const [match, setMatch] = useState(() => Boolean(window.matchMedia?.(query).matches));
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return undefined;
+    const on = () => setMatch(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return match;
 }
 
 /** Edition finish overlays + affix glyph badges for a sleeved card. */
@@ -81,26 +98,6 @@ function EditionLayers({ affixes = [] }) {
       )}
     </>
   );
-}
-
-function specMatches(spec, filter, negative) {
-  if (filter === "all") return true;
-  if (!spec) return filter === "page" && negative;
-  const has = (o, k) => Boolean(o && o[k]);
-  switch (filter) {
-    case "base":
-      return (spec.base > 0) || has(spec, "xbase") || has(spec, "grow") || has(spec.per, "base") || has(spec.when, "base") || has(spec, "harvest");
-    case "mult":
-      return has(spec, "mult") || has(spec, "xmult") || has(spec.per, "mult") || has(spec.per, "xmult") || has(spec.when, "mult") || has(spec.when, "xmult") || has(spec, "random");
-    case "page":
-      return negative || has(spec, "pages") || has(spec, "free") || has(spec, "freeRight") || has(spec, "pageCost");
-    case "chain":
-      return has(spec, "retrigger") || has(spec, "copy") || has(spec, "mirror") || has(spec, "upgradeAdj") || has(spec, "upgradeAll") || has(spec, "consumeLeft") || has(spec, "wander") || has(spec, "freeRight");
-    case "luck":
-      return has(spec, "discount") || has(spec, "altMult") || has(spec, "luckFloor") || has(spec, "omen") || has(spec, "invite") || has(spec, "pocket") || has(spec, "passbook") || has(spec, "dice") || has(spec, "instant");
-    default:
-      return true;
-  }
 }
 
 function moveItem(list, from, to) {
@@ -142,27 +139,25 @@ function useFlip(rootRef, orderKey, enabled) {
 }
 
 function PageMeter({ layout, nextUnlock, onLockedTap }) {
-  const { capacity, basePages, pagesUsed, bonusSources } = layout;
+  const { capacity, basePages, pagesUsed } = layout;
   const beads = [];
   for (let i = 0; i < capacity; i += 1) {
-    const bonus = i >= basePages;
     beads.push(
       <i
         key={i}
-        className={"bks-bead" + (i < pagesUsed ? " is-used" : "") + (bonus ? " is-bonus" : "")}
+        className={"gb-bead" + (i < pagesUsed ? " is-used" : "") + (i >= basePages ? " is-bonus" : "")}
         aria-hidden="true"
       />,
     );
   }
   return (
-    <div className="bks-meter" aria-label={`已用 ${pagesUsed} / ${capacity} 页`}>
-      <span className="bks-meter-label">页</span>
-      <span className="bks-beads">
+    <div className="gb-meter" aria-label={`已用 ${pagesUsed} / ${capacity} 页`}>
+      <span className="gb-beads">
         {beads}
         {nextUnlock && capacity < MAX_BOOK_SLOTS && (
           <button
             type="button"
-            className="bks-bead is-locked"
+            className="gb-bead is-locked"
             onClick={onLockedTap}
             aria-label={`收录 ${nextUnlock.uniqueCards} 种卡牌后解锁第 ${nextUnlock.pages} 页`}
           >
@@ -170,9 +165,9 @@ function PageMeter({ layout, nextUnlock, onLockedTap }) {
           </button>
         )}
       </span>
-      <b className="bks-meter-count">
+      <b className="gb-meter-count">
         {pagesUsed}
-        <small>/{capacity}</small>
+        <small>/{capacity} 页</small>
       </b>
     </div>
   );
@@ -185,7 +180,7 @@ function PocketCard({ slot, popup, active, dimmed, lifted, incoming }) {
   return (
     <div
       className={[
-        "bks-card",
+        "gb-pcard",
         tier.key,
         slot.isAlt ? "is-alt" : "",
         negative ? "is-negative" : "",
@@ -199,14 +194,14 @@ function PocketCard({ slot, popup, active, dimmed, lifted, incoming }) {
         .filter(Boolean)
         .join(" ")}
     >
-      <div className="bks-sleeve" data-ed={slot.activeAffixes.map((a) => a.id).join(" ")}>
+      <div className="gb-sleeve-card" data-ed={slot.activeAffixes.map((a) => a.id).join(" ")}>
         <CardFace card={card} variant={slot.isAlt ? "alt" : "normal"} lite compact thumbnail />
         <EditionLayers affixes={slot.activeAffixes} />
-        <span className="bks-vinyl" aria-hidden="true" />
-        {slot.free && !slot.overflow && <span className="bks-stamp is-free">不占页</span>}
-        {slot.pageCost > 1 && !slot.overflow && <span className="bks-stamp is-heavy">占 {slot.pageCost} 页</span>}
-        {slot.overflow && <span className="bks-stamp is-overflow">页数不够</span>}
-        {slot.growthStacks > 0 && <span className="bks-growth">+{slot.growthStacks}</span>}
+        <SleeveShine />
+        {slot.free && !slot.overflow && <span className="gb-stamp is-free">不占页</span>}
+        {slot.pageCost > 1 && !slot.overflow && <span className="gb-stamp is-heavy">占 {slot.pageCost} 页</span>}
+        {slot.overflow && <span className="gb-stamp is-overflow">页数不够</span>}
+        {slot.growthStacks > 0 && <span className="gb-growth">+{slot.growthStacks}</span>}
       </div>
       {popup && (
         <span key={popup.seq} className={`bks-pop is-${popup.kind}`} aria-hidden="true">
@@ -217,6 +212,88 @@ function PocketCard({ slot, popup, active, dimmed, lifted, incoming }) {
   );
 }
 
+/** One sleeve on a collection page. */
+const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, onPointerDown, onKeySelect, onDouble }) {
+  if (!item) {
+    return (
+      <div className="gb-cell" aria-hidden="true">
+        <div className="gb-sleeve is-blank" />
+      </div>
+    );
+  }
+  const { card } = item;
+  if (!item.discovered) {
+    return (
+      <div className="gb-cell">
+        <button
+          type="button"
+          className="gb-sleeve is-unknown"
+          data-sel=""
+          onPointerDown={(e) => onPointerDown(e, item)}
+          onClick={(e) => e.detail === 0 && onKeySelect(e, item)}
+          aria-label={`编号 ${card.number} 尚未收录`}
+        >
+          <SleeveSilhouette />
+          <span className="gb-unknown-no">№ {card.number}</span>
+          <LockMark size={20} className="gb-unknown-lock" />
+          <SleeveShine />
+        </button>
+        <span className="gb-foot" aria-hidden="true">
+          <b>№ {card.number}</b>
+          <em>未收录</em>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="gb-cell">
+      <button
+        type="button"
+        className={[
+          "gb-sleeve is-owned",
+          item.tier.key,
+          item.hasAlt ? "is-alt" : "",
+          item.inDeck ? "is-in-deck" : "",
+          item.negative ? "is-negative" : "",
+          selected ? "is-selected" : "",
+          lifted ? "is-lifted" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        data-sel=""
+        data-card-drag={item.deckCard ? "" : undefined}
+        onPointerDown={(e) => onPointerDown(e, item)}
+        onClick={(e) => e.detail === 0 && onKeySelect(e, item)}
+        onDoubleClick={() => onDouble(item)}
+        aria-label={`${card.name} · № ${card.number}${item.inDeck ? " · 出战中" : ""}`}
+      >
+        <span className="gb-sleeve-art" data-ed={item.equipped.map((a) => a.id).join(" ")}>
+          <CardFace card={card} variant={item.variant} lite compact thumbnail />
+          {item.deckCard && <EditionLayers affixes={item.equipped} />}
+        </span>
+        <SleeveShine />
+        {item.inDeck && <span className="gb-ribbon">出战</span>}
+        {item.copies > 1 && <span className="gb-copies">×{item.copies}</span>}
+        {item.hasAlt && (
+          <svg className="gb-alt-spark" viewBox="-10 -10 20 20" aria-hidden="true">
+            <path d={sparkPath(0, 0, 9)} />
+          </svg>
+        )}
+      </button>
+      <span className="gb-foot" aria-hidden="true">
+        <b>№ {card.number}</b>
+        {item.deckCard ? (
+          <AffixGems affixes={[item.exclusive, ...item.equipped].filter(Boolean)} max={3} />
+        ) : item.isGM ? (
+          <em>GM</em>
+        ) : (
+          <em>{card.type === "spell" ? "咒语" : ""}</em>
+        )}
+      </span>
+    </div>
+  );
+});
+
 export default function BookStage({
   session,
   cards = [],
@@ -224,31 +301,35 @@ export default function BookStage({
   ownedCardIds,
   coins = 0,
   inspecting = false,
+  focus = "battle",
   onSaveDeck,
   onUpdateCardAffix,
   onInspectCard,
   onClose,
 }) {
   const reduced = useMemo(() => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches), []);
+  const mobile = useMedia(MOBILE_QUERY);
   const [phase, setPhase] = useState(reduced ? "open" : "summon");
   const phaseTimers = useRef([]);
 
   const [optimisticDeck, setOptimisticDeck] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
-  const [filter, setFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(null); // { id, anchor }
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, tab: focus === "collection" ? "slot" : "all" }));
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pageIdx, setPageIdx] = useState(0);
   const [toast, setToast] = useState(null);
   const [shake, setShake] = useState(0);
   const [drag, setDrag] = useState(null); // { cardId, source, fromIndex }
   const [hover, setHover] = useState(null); // { zone: 'pocket', index } | { zone: 'binder' }
   const [rehearsal, setRehearsal] = useState(null);
   const [affixBusy, setAffixBusy] = useState(false);
-  const [mobileTab, setMobileTab] = useState("deck");
 
   const dragRef = useRef(null);
   const ghostRef = useRef(null);
   const pocketsRef = useRef(null);
   const binderRef = useRef(null);
+  const pagerRef = useRef(null);
+  const stageRef = useRef(null);
   const saveChain = useRef(Promise.resolve());
   const saveSeq = useRef(0);
   const toastTimer = useRef(null);
@@ -257,8 +338,8 @@ export default function BookStage({
   const byId = useMemo(() => new Map(cards.map((c) => [String(c.id), c])), [cards]);
   const serverDeck = useMemo(() => (Array.isArray(book?.deck) ? book.deck.map(String) : []), [book?.deck]);
   const deck = optimisticDeck ?? serverDeck;
-  const cardAffixes = book?.cardAffixes || {};
-  const growth = book?.growth || {};
+  const cardAffixes = useMemo(() => book?.cardAffixes || {}, [book?.cardAffixes]);
+  const growth = useMemo(() => book?.growth || {}, [book?.growth]);
 
   const altCardIds = useMemo(() => {
     const set = new Set();
@@ -267,6 +348,19 @@ export default function BookStage({
     }
     return set;
   }, [owned]);
+
+  /* ---------- Album stats (收录 / 异画) ---------- */
+  const albumStats = useMemo(() => {
+    let total = 0;
+    let alt = 0;
+    for (const c of cards) {
+      if (c.type === "gm") continue;
+      total += 1;
+      if (altCardIds.has(String(c.id))) alt += 1;
+    }
+    const got = ownedCardIds?.size || 0;
+    return { total, got, alt, pct: total ? Math.round((got / total) * 100) : 0 };
+  }, [altCardIds, cards, ownedCardIds]);
 
   const evalDeck = useCallback(
     (d) =>
@@ -302,19 +396,10 @@ export default function BookStage({
   }, [deck, drag, hover]);
 
   const deckEval = useMemo(() => evalDeck(previewDeck), [evalDeck, previewDeck]);
-  const pageLayout = useMemo(() => {
-    const sources = [];
-    for (const s of deckEval.slots) {
-      if (s.exclusiveSpec?.pages && !s.overflow) sources.push(`${s.card?.name || s.cardId} +${s.exclusiveSpec.pages}`);
-    }
-    for (const syn of deckEval.synergies) if (syn.pages) sources.push(`${syn.name} +${syn.pages}`);
-    return {
-      capacity: deckEval.maxCapacity,
-      basePages: deckEval.baseSlots,
-      pagesUsed: deckEval.usedSlots,
-      bonusSources: sources,
-    };
-  }, [deckEval]);
+  const pageLayout = useMemo(
+    () => ({ capacity: deckEval.maxCapacity, basePages: deckEval.baseSlots, pagesUsed: deckEval.usedSlots }),
+    [deckEval],
+  );
 
   /* ---------- Resonance: chime when a new one locks in ---------- */
   const resKey = drag ? null : deckEval.resonances.map((r) => `${r.id}${r.strong ? "+" : ""}`).join(",");
@@ -338,55 +423,53 @@ export default function BookStage({
   const committedResIds = useRef(new Set());
   if (!drag) committedResIds.current = previewResIds;
 
-  /* ---------- Binder catalogue ---------- */
-  const binder = useMemo(() => {
-    const deckSet = new Set(deck);
-    const list = [];
-    for (const card of cards) {
-      if (!isGameDeckCard(card)) continue;
-      const normal = owned?.get(`${card.id}-normal`) || 0;
-      const alt = owned?.get(`${card.id}-alt`) || 0;
-      if (normal + alt <= 0) continue;
-      const hasAlt = alt > 0;
-      const entry = normalizeCardAffixEntry(cardAffixes[card.id], hasAlt);
-      const equipped = entry.equipped
-        .map((aid) => entry.unlocked.find((a) => a.id === aid))
-        .filter(Boolean)
-        .map(describeUniversalAffix)
-        .filter(Boolean);
-      list.push({
-        card,
-        id: String(card.id),
-        hasAlt,
-        copies: normal + alt,
-        inDeck: deckSet.has(String(card.id)),
-        entry,
-        exclusive: describeExclusiveAffix(card),
-        spec: getExclusiveSpec(card),
-        equipped,
-        negative: entry.equipped.includes("negative"),
-        tier: getRarityTier(card),
-      });
-    }
-    list.sort((a, b) => {
-      if (b.tier.order !== a.tier.order) return b.tier.order - a.tier.order;
-      return String(a.card.number).localeCompare(String(b.card.number));
-    });
-    return list;
-  }, [cardAffixes, cards, deck, owned]);
+  /* ---------- Binder (collection pages) ---------- */
+  const entries = useMemo(
+    () => buildBinderEntries({ cards, owned, deck, cardAffixes }),
+    [cardAffixes, cards, deck, owned],
+  );
+  const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+  const tabStats = useMemo(() => binderTabStats(entries), [entries]);
+  const visible = useMemo(() => filterBinderEntries(entries, filters), [entries, filters]);
+  const pages = useMemo(() => paginate(visible, PER_PAGE), [visible]);
+  const pageCount = pages.length;
+  const safePage = Math.min(pageIdx, pageCount - 1);
+  const filterKey = `${filters.tab}|${filters.status}|${filters.rank}|${filters.affix}|${filters.query}|${filters.sort}`;
+  const lastFilterKey = useRef(filterKey);
+  useEffect(() => {
+    if (lastFilterKey.current === filterKey) return;
+    lastFilterKey.current = filterKey;
+    setPageIdx(0);
+    setSelected(null);
+  }, [filterKey]);
+  useEffect(() => {
+    if (pageIdx > pageCount - 1) setPageIdx(Math.max(0, pageCount - 1));
+  }, [pageCount, pageIdx]);
 
-  const binderById = useMemo(() => new Map(binder.map((b) => [b.id, b])), [binder]);
-
-  const visibleBinder = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return binder.filter((item) => {
-      if (q) {
-        const hay = `${item.card.number} ${item.card.name} ${item.exclusive?.name || ""} ${item.exclusive?.text || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+  // Prefetch the thumbs two pages out so a fast flip never shows empty sleeves.
+  useEffect(() => {
+    if (navigator.connection?.saveData) return undefined;
+    const t = setTimeout(() => {
+      for (const p of [safePage + 1, safePage - 1, safePage + 2]) {
+        for (const e of pages[p] || []) {
+          if (e.discovered) void warmCardPreview(thumbURL(e.card.id, e.variant), "low").catch(() => {});
+        }
       }
-      return specMatches(item.spec, filter, item.negative);
-    });
-  }, [binder, filter, query]);
+    }, 260);
+    return () => clearTimeout(t);
+  }, [pages, safePage]);
+
+  const setFilter = useCallback((key, value) => {
+    playClick();
+    setFilters((f) => ({ ...f, [key]: f[key] === value && key !== "tab" && key !== "status" && key !== "sort" ? null : value }));
+  }, []);
+  const filtersActive =
+    filters.status !== "all" || filters.rank || filters.affix || filters.query.trim() || filters.sort !== "number";
+  const resetFilters = useCallback(() => {
+    playClick();
+    setFilters((f) => ({ ...DEFAULT_FILTERS, tab: f.tab }));
+    setSearchOpen(false);
+  }, []);
 
   /* ---------- Summon choreography ---------- */
   useEffect(() => {
@@ -421,6 +504,7 @@ export default function BookStage({
     if (phase === "closing") return;
     phaseTimers.current.forEach(clearTimeout);
     playBookClose();
+    setSelected(null);
     if (reduced) {
       onClose?.();
       return;
@@ -429,20 +513,34 @@ export default function BookStage({
     phaseTimers.current = [setTimeout(() => onClose?.(), 560)];
   }, [onClose, phase, reduced]);
 
+  const turnPage = useCallback(
+    (dir) => {
+      if (phase !== "open") return;
+      pagerRef.current?.turn(dir);
+    },
+    [phase],
+  );
+
   useEffect(() => {
     const onKey = (e) => {
       if (inspecting) return;
       if (e.key === "Escape") {
         if (dragRef.current) return;
         if (phase !== "open") skipSummon();
+        else if (selected) setSelected(null);
         else close();
       } else if (phase !== "open" && (e.key === " " || e.key === "Enter")) {
         skipSummon();
+      } else if (phase === "open" && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "PageDown" || e.key === "PageUp")) {
+        const el = document.activeElement;
+        if (el?.closest?.("input, textarea, select, [data-flip], .gb-inspector")) return;
+        e.preventDefault();
+        turnPage(e.key === "ArrowRight" || e.key === "PageDown" ? 1 : -1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, inspecting, phase, skipSummon]);
+  }, [close, inspecting, phase, selected, skipSummon, turnPage]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -456,6 +554,14 @@ export default function BookStage({
     clearTimeout(toastTimer.current);
     phaseTimers.current.forEach(clearTimeout);
   }, []);
+
+  // The anchored popover would drift on resize; just put it away.
+  useEffect(() => {
+    if (!selected || mobile) return undefined;
+    const off = () => setSelected(null);
+    window.addEventListener("resize", off);
+    return () => window.removeEventListener("resize", off);
+  }, [mobile, selected]);
 
   /* ---------- Persisting ---------- */
   const say = useCallback((text, tone = "info") => {
@@ -507,9 +613,14 @@ export default function BookStage({
   const addCard = useCallback(
     (cardId) => {
       if (deck.includes(cardId)) return;
+      const e = entryById.get(cardId);
+      if (!e?.deckCard) {
+        reject("这张卡不能放入出战页。");
+        return;
+      }
       commitDeck([...deck, cardId], { slot: deck.length });
     },
-    [commitDeck, deck],
+    [commitDeck, deck, entryById, reject],
   );
   const removeCard = useCallback(
     (cardId) => commitDeck(deck.filter((id) => id !== cardId), { sound: "remove" }),
@@ -544,6 +655,14 @@ export default function BookStage({
     [affixBusy, onUpdateCardAffix, reject],
   );
 
+  /* ---------- Selection ---------- */
+  const selectCard = useCallback((cardId, el) => {
+    const r = el?.getBoundingClientRect?.();
+    setSelected((cur) =>
+      cur?.id === cardId && !mobile ? null : { id: cardId, anchor: r ? { left: r.left, top: r.top, right: r.right, width: r.width, height: r.height } : null },
+    );
+  }, [mobile]);
+
   /* ---------- Pointer drag & drop ---------- */
   const measureCells = useCallback(() => {
     const el = pocketsRef.current;
@@ -560,7 +679,7 @@ export default function BookStage({
     if (d && (!d.cellRects || d.cellRects.every((r) => r.width === 0))) d.cellRects = measureCells();
     const cells = d?.cellRects;
     if (pocketsEl && cells) {
-      const box = pocketsEl.getBoundingClientRect();
+      const box = d.pocketBox || (d.pocketBox = pocketsEl.getBoundingClientRect());
       if (x >= box.left - 18 && x <= box.right + 18 && y >= box.top - 24 && y <= box.bottom + 24) {
         let best = -1;
         let bestD = Infinity;
@@ -568,9 +687,9 @@ export default function BookStage({
           if (r.locked) return;
           const cx = r.left + r.width / 2;
           const cy = r.top + r.height / 2;
-          const d = (cx - x) ** 2 + (cy - y) ** 2 * 1.4;
-          if (d < bestD) {
-            bestD = d;
+          const dd = (cx - x) ** 2 + (cy - y) ** 2 * 1.4;
+          if (dd < bestD) {
+            bestD = dd;
             best = i;
           }
         });
@@ -579,7 +698,8 @@ export default function BookStage({
     }
     const binderEl = binderRef.current;
     if (binderEl) {
-      const b = binderEl.getBoundingClientRect();
+      const b = d?.binderBox || binderEl.getBoundingClientRect();
+      if (d) d.binderBox = b;
       if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return { zone: "binder" };
     }
     return null;
@@ -599,14 +719,19 @@ export default function BookStage({
     const d = dragRef.current;
     if (!d || d.started) return;
     d.started = true;
-    d.cellRects = null; // measured on first hover (the mobile view may switch pages first)
-    if (d.source === "binder" && window.matchMedia?.("(max-width: 760px)").matches) setMobileTab("deck");
+    d.cellRects = null;
+    d.pocketBox = null;
+    d.binderBox = null;
     playCardPickup();
-    setSelectedId(d.cardId);
+    setSelected(null);
     setRehearsal(null);
     setDrag({ cardId: d.cardId, source: d.source, fromIndex: d.fromIndex });
     setHover(d.source === "pocket" ? { zone: "pocket", index: d.fromIndex } : null);
     d.hoverKey = d.source === "pocket" ? `p${d.fromIndex}` : "";
+    navigator.vibrate?.(8);
+    // Phone: the deck sits above the binder; bring it into view under the lifted card.
+    const stage = stageRef.current;
+    if (d.source === "binder" && stage && stage.scrollTop > 0) stage.scrollTo({ top: 0, behavior: "smooth" });
     requestAnimationFrame(() => moveGhost(d.x, d.y));
   }, [moveGhost]);
 
@@ -621,9 +746,12 @@ export default function BookStage({
       if (!d) return;
       if (!d.started) {
         if (commit) {
-          // A tap: select the card
+          // A tap: open the index card for this sleeve
           playClick();
-          setSelectedId(d.cardId);
+          if (d.unknown) {
+            playLockedTap();
+            say(`№ ${d.number} 尚未收录 · 去魔法商店撕开卡包吧`);
+          } else selectCard(d.cardId, d.el);
         }
         return;
       }
@@ -649,17 +777,23 @@ export default function BookStage({
         }
       }
     },
-    [commitDeck, deck, removeCard],
+    [commitDeck, deck, removeCard, say, selectCard],
   );
 
   const beginPointer = useCallback(
-    (e, cardId, source, fromIndex = -1) => {
+    (e, cardId, source, fromIndex = -1, opts = {}) => {
       if (phase !== "open" || e.button > 0 || dragRef.current) return;
-      const rect = e.currentTarget.getBoundingClientRect();
+      if (pagerRef.current?.busy?.()) return;
+      const el = e.currentTarget;
+      const rect = el.getBoundingClientRect();
+      const draggable = opts.draggable !== false;
       const d = {
         cardId,
         source,
         fromIndex,
+        el,
+        unknown: Boolean(opts.unknown),
+        number: opts.number,
         startX: e.clientX,
         startY: e.clientY,
         x: e.clientX,
@@ -667,7 +801,7 @@ export default function BookStage({
         offX: Math.min(rect.width, 92) / 2,
         offY: Math.min(rect.height, 128) / 2,
         started: false,
-        touch: e.pointerType === "touch",
+        touch: e.pointerType !== "mouse",
         lastHit: null,
       };
       dragRef.current = d;
@@ -676,8 +810,8 @@ export default function BookStage({
         d.y = ev.clientY;
         if (!d.started) {
           const dist = Math.hypot(ev.clientX - d.startX, ev.clientY - d.startY);
-          if (d.touch && source === "binder") {
-            if (dist > 10) endDrag(false); // let the binder scroll
+          if (!draggable || (d.touch && source === "binder")) {
+            if (dist > 10) endDrag(false); // let the page swipe / scroll take it
             return;
           }
           if (dist > 6) startDrag();
@@ -696,10 +830,10 @@ export default function BookStage({
       };
       d.onUp = () => endDrag(true);
       d.onCancel = () => endDrag(false);
-      if (d.touch && source === "binder") {
+      if (draggable && d.touch && source === "binder") {
         d.pressTimer = setTimeout(() => {
           if (dragRef.current === d && !d.started) startDrag();
-        }, 260);
+        }, 300);
       }
       window.addEventListener("pointermove", d.onMove, { passive: false });
       window.addEventListener("pointerup", d.onUp);
@@ -718,11 +852,37 @@ export default function BookStage({
     }
   }, []);
 
+  const onSleevePointerDown = useCallback(
+    (e, item) => {
+      if (!item.discovered) beginPointer(e, item.id, "binder", -1, { draggable: false, unknown: true, number: item.card.number });
+      else beginPointer(e, item.id, "binder", -1, { draggable: item.deckCard });
+    },
+    [beginPointer],
+  );
+  const onSleeveKeySelect = useCallback(
+    (e, item) => {
+      playClick();
+      if (!item.discovered) {
+        playLockedTap();
+        say(`№ ${item.card.number} 尚未收录 · 去魔法商店撕开卡包吧`);
+      } else selectCard(item.id, e.currentTarget);
+    },
+    [say, selectCard],
+  );
+  const onSleeveDouble = useCallback(
+    (item) => {
+      if (!item.deckCard) return;
+      if (item.inDeck) removeCard(item.id);
+      else addCard(item.id);
+    },
+    [addCard, removeCard],
+  );
+
   /* ---------- Rehearsal (试演) ---------- */
   const cascade = useSettlementCascade(rehearsal, { holdMs: 3200, onDone: () => {} });
   const runRehearsal = useCallback(() => {
     if (deck.length === 0) {
-      reject("先把卡放进左页的口袋。");
+      reject("先把卡放进出战页的口袋。");
       return;
     }
     playClick();
@@ -744,7 +904,7 @@ export default function BookStage({
     setRehearsal({ ...res, id: Date.now() });
   }, [altCardIds, book?.diceStreak, book?.unlockedPacks?.length, byId, cardAffixes, coins, deck, growth, ownedCardIds, reject]);
 
-  /* ---------- Cells ---------- */
+  /* ---------- Pocket cells ---------- */
   const slots = deckEval.slots;
   const nextUnlock = deckEval.nextUnlock;
   const cells = [];
@@ -756,8 +916,8 @@ export default function BookStage({
   const orderKey = slots.map((s) => s.cardId).join(",");
   useFlip(pocketsRef, orderKey, phase === "open");
 
-  const selected = selectedId ? binderById.get(selectedId) : null;
-  const selectedSlot = selectedId ? slots.find((s) => s.cardId === selectedId) : null;
+  const selectedItem = selected ? entryById.get(selected.id) : null;
+  const selectedSlot = selected ? slots.find((s) => s.cardId === selected.id) : null;
   const ghostCard = drag ? byId.get(drag.cardId) : null;
   const ghostAlt = drag ? altCardIds.has(drag.cardId) : false;
   const draggingBinderIncoming = drag?.source === "binder" && hover?.zone === "pocket" && !deck.includes(drag.cardId);
@@ -773,6 +933,7 @@ export default function BookStage({
       done={cascade.done}
       softened={rehearsal.softened}
       capped={rehearsal.capped}
+      compact={mobile}
       caption="试演回本"
     />
   ) : (
@@ -782,6 +943,7 @@ export default function BookStage({
       ratio={deckEval.expectedReturnPct / 100}
       softened={deckEval.expectedSoftened}
       capped={deckEval.expectedCapped}
+      compact={mobile}
       caption={drag ? "放下后" : "每包回本"}
     />
   );
@@ -795,80 +957,244 @@ export default function BookStage({
   if (deckEval.freePackChancePct > 0) passives.push({ id: "invite", text: "偶得卡包券" });
   if (deckEval.luckPerPack > 0) passives.push({ id: "omen", text: "每包积攒奇运" });
 
-  return createPortal(
+  const activeTab = BINDER_TABS.find((t) => t.id === filters.tab) || BINDER_TABS[4];
+  const lockedTapSay = () => {
+    playLockedTap();
+    if (nextUnlock) say(`再收录 ${nextUnlock.remaining} 种卡牌，解锁第 ${nextUnlock.pages} 页。`);
+  };
+
+  /* ---------- Collection page (one leaf) ---------- */
+  const renderPage = (i) => {
+    const list = pages[i] || [];
+    const first = list[0]?.card.number;
+    const last = list[list.length - 1]?.card.number;
+    const cellsOnPage = [];
+    for (let k = 0; k < PER_PAGE; k += 1) {
+      const item = list[k] || null;
+      cellsOnPage.push(
+        <BinderSleeve
+          key={item ? item.key : `blank-${k}`}
+          item={item}
+          selected={Boolean(item && selected?.id === item.id)}
+          lifted={Boolean(item && drag?.cardId === item.id)}
+          onPointerDown={onSleevePointerDown}
+          onKeySelect={onSleeveKeySelect}
+          onDouble={onSleeveDouble}
+        />,
+      );
+    }
+    return (
+      <div className={`gb-cpage tone-${activeTab.tone}`}>
+        <PageDecor side="right" tone={activeTab.tone} />
+        <header className="gb-cpage-head">
+          <span className="gb-cpage-chapter">
+            <i aria-hidden="true" />
+            {activeTab.label}
+          </span>
+          <span className="gb-cpage-range">{first ? (first === last ? `№ ${first}` : `№ ${first} – ${last}`) : ""}</span>
+        </header>
+        {list.length === 0 ? (
+          <div className="gb-cpage-empty">
+            <GreedEmblem size={74} />
+            <strong>{entries.length === 0 ? "书页还空着" : "这一页没有符合的卡"}</strong>
+            <p>{entries.length === 0 ? "去魔法商店撕开第一包卡牌吧。" : "未收录的卡不会因为筛选露出真面目。"}</p>
+            {filtersActive && (
+              <button type="button" className="gi-btn gi-btn--sm" onClick={resetFilters}>
+                重置筛选
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="gb-sleeves" role="list" aria-label={`第 ${i + 2} 页`}>
+            {cellsOnPage}
+          </div>
+        )}
+        <footer className="gb-cpage-foot">
+          <span>GREED ISLAND</span>
+          <b>P.{pad2(i + 2)}</b>
+        </footer>
+      </div>
+    );
+  };
+  const renderBack = () => (
+    <div className="gb-cpage is-back">
+      <PageDecor side="left" tone={activeTab.tone} />
+      <GreedEmblem size={120} className="gb-back-emblem" />
+    </div>
+  );
+
+  const searchInput = (
+    <label className={"gb-search" + (searchOpen || filters.query ? " is-open" : "")}>
+      <Search size={15} aria-hidden="true" />
+      <input
+        type="search"
+        value={filters.query}
+        onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
+        onFocus={() => setSearchOpen(true)}
+        onBlur={() => setSearchOpen(false)}
+        placeholder="卡名 / 编号 / 词条"
+        aria-label="搜索卡牌"
+      />
+      {filters.query && (
+        <button type="button" className="gb-search-x" onClick={() => setFilters((f) => ({ ...f, query: "" }))} aria-label="清空搜索">
+          <X size={13} />
+        </button>
+      )}
+    </label>
+  );
+
+  return (
     <div
-      className={`bks-stage phase-${phase}${drag ? " is-dragging" : ""}`}
-      role="dialog"
-      aria-modal="false"
+      ref={stageRef}
+      onScroll={() => {
+        const d = dragRef.current;
+        if (d) {
+          d.cellRects = null;
+          d.pocketBox = null;
+          d.binderBox = null;
+        }
+      }}
+      className={`gb-stage phase-${phase}${drag ? " is-dragging" : ""}${mobile ? " is-mobile" : ""}`}
+      role="region"
       aria-label="Book!"
-      onPointerDown={phase !== "open" && phase !== "closing" ? skipSummon : undefined}
+      onPointerDown={(e) => {
+        if (phase !== "open" && phase !== "closing") {
+          skipSummon();
+          return;
+        }
+        if (selected && !e.target.closest?.(".gb-inspector, [data-sel], .affix-detail, dialog")) setSelected(null);
+      }}
     >
-      <div className="bks-backdrop" aria-hidden="true" />
-      <div className="bks-summon" aria-hidden="true">
-        <div className="bks-ring">
-          <img src="/art/book/summon-sigil-768.webp" alt="" draggable="false" decoding="async" />
-        </div>
-        <div className="bks-rays" />
-        <div className="bks-word">BOOK!</div>
+      <div className="gb-summon" aria-hidden="true">
+        <div className="gb-summon-rays" />
+        <GreedEmblem size={260} spin className="gb-summon-ring" />
+        <div className="gb-summon-word">BOOK!</div>
       </div>
 
-      <header className="bks-hud">
-        <button type="button" className="bks-close" onClick={close}>
+      {/* ======== Cover (summon / open / close) ======== */}
+      <div className="gb-cover" aria-hidden="true">
+        <div className="gb-cover-front">
+          <BookCoverArt />
+        </div>
+        <div className="gb-cover-back" />
+      </div>
+
+      {/* ======== Chrome: close, title, album stats ======== */}
+      <header className="gb-chrome">
+        <button type="button" className="gb-close" onClick={close}>
           <CloseBookGlyph size={17} />
           <span>合上</span>
         </button>
-        <div className="bks-hud-mid" aria-hidden="true">
-          <span>BOOK</span>
+        <div className="gb-brand" aria-hidden="true">
+          <b>BOOK!</b>
+          <small>GREED ISLAND</small>
         </div>
-        <div className="bks-hud-right">
-          <span className="bks-hud-chip" aria-label="已收录卡牌种类">
-            收录 <b>{ownedCardIds?.size || 0}</b>
+        <div className="gb-stats" aria-label={`收录 ${albumStats.got} / ${albumStats.total}，全幅异画 ${albumStats.alt}`}>
+          <span className="gb-stat">
+            <small>收录</small>
+            <b>
+              {albumStats.got}
+              <i>/{albumStats.total}</i>
+            </b>
+            <span className="gb-stat-bar" aria-hidden="true">
+              <i style={{ transform: `scaleX(${albumStats.pct / 100})` }} />
+            </span>
           </span>
-          <span className="bks-hud-chip is-coin">
-            <Coin size="sm" />
-            <b>{Number(coins || 0).toLocaleString("zh-CN")}</b>
+          <span className="gb-stat is-alt">
+            <svg viewBox="-10 -10 20 20" aria-hidden="true">
+              <path d={sparkPath(0, 0, 9)} />
+            </svg>
+            <small>全幅异画</small>
+            <b>{albumStats.alt}</b>
           </span>
         </div>
+        {!mobile && <div className="gb-chrome-search">{searchInput}</div>}
       </header>
 
-      <nav className="bks-tabs" aria-label="Book! 页面">
-        <button type="button" aria-pressed={mobileTab === "deck"} onClick={() => { playClick(); setMobileTab("deck"); }}>
-          出战页 <b>{deck.length}</b>
-        </button>
-        <button type="button" aria-pressed={mobileTab === "binder"} onClick={() => { playClick(); setMobileTab("binder"); }}>
-          卡匣 <b>{binder.length}</b>
-        </button>
-      </nav>
+      {/* ======== Filter toolbar ======== */}
+      <div className="gb-toolbar" role="toolbar" aria-label="收藏筛选">
+        {mobile && searchInput}
+        <div className="gb-seg" role="group" aria-label="收录状态">
+          {STATUS_FILTERS.map((s) => (
+            <button key={s.id} type="button" aria-pressed={filters.status === s.id} onClick={() => setFilter("status", s.id)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <span className="gb-tool-sep" aria-hidden="true" />
+        <div className="gb-chipset" role="group" aria-label="稀有度">
+          {RANK_FILTERS.map((r) => (
+            <button key={r.id} type="button" className={`gb-chip rank-${r.tone}`} aria-pressed={filters.rank === r.id} onClick={() => setFilter("rank", r.id)}>
+              <i aria-hidden="true" />
+              {r.label}
+            </button>
+          ))}
+        </div>
+        <span className="gb-tool-sep" aria-hidden="true" />
+        <div className="gb-chipset" role="group" aria-label="词条类别">
+          {AFFIX_FILTERS.map((f) => (
+            <button key={f.id} type="button" className="gb-chip" aria-pressed={filters.affix === f.id} onClick={() => setFilter("affix", f.id)}>
+              <KeywordGlyph kind={f.glyph} size={14} />
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <span className="gb-tool-sep" aria-hidden="true" />
+        <label className="gb-sort">
+          <span>排序</span>
+          <select value={filters.sort} onChange={(e) => setFilter("sort", e.target.value)}>
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {filtersActive && (
+          <button type="button" className="gb-reset" onClick={resetFilters}>
+            重置
+          </button>
+        )}
+      </div>
 
-      <div className="bks-book">
-        <div className={`bks-spread tab-${mobileTab}`}>
-          {/* ======== LEFT PAGE · 出战页 ======== */}
-          <section className="bks-page is-left" aria-label="出战页">
-            <header className="bks-page-head">
-              <div className="bks-title">
-                <small>BATTLE PAGE · <b>P.01</b></small>
+      <div className="gb-desk">
+        <div className="gb-spread">
+          <div className="gb-case" aria-hidden="true">
+            <i className="gb-case-stack is-left" />
+            <i className="gb-case-stack is-right" />
+          </div>
+
+          {/* ======== P.01 · 出战页 ======== */}
+          <section className="gb-page is-left gb-battle" aria-label="出战页">
+            <PageDecor side="left" tone="coral" />
+            <header className="gb-battle-head">
+              <div className="gb-title">
+                <small>
+                  BATTLE PAGE · <b>P.01</b>
+                </small>
                 <h2>出战页</h2>
               </div>
-              <PageMeter
-                layout={pageLayout}
-                nextUnlock={nextUnlock}
-                onLockedTap={() => {
-                  playLockedTap();
-                  if (nextUnlock) say(`再收录 ${nextUnlock.remaining} 种卡牌，解锁第 ${nextUnlock.pages} 页。`);
-                }}
-              />
+              <PageMeter layout={pageLayout} nextUnlock={nextUnlock} onLockedTap={lockedTapSay} />
+              {mobile && (
+                <button type="button" className="gb-rehearse is-mini" onClick={runRehearsal} disabled={cascade.running} aria-label="试演：按当前顺序模拟一次开包结算">
+                  <RehearseGlyph size={16} />
+                  <span>{cascade.running ? "结算中" : "试演"}</span>
+                </button>
+              )}
             </header>
 
-            <div className="bks-order-hint" aria-hidden="true">
-              <span>先</span>
-              <i />
-              <span>后</span>
-            </div>
+            {!mobile && (
+              <div className="gb-order" aria-hidden="true">
+                <span>先</span>
+                <i />
+                <span>后</span>
+              </div>
+            )}
 
             <div
               ref={pocketsRef}
               key={`shake-${shake}`}
-              className={"bks-pockets" + (shake ? " is-shake" : "") + (hover?.zone === "pocket" ? " is-target" : "")}
+              className={"gb-pockets" + (shake ? " is-shake" : "") + (hover?.zone === "pocket" ? " is-target" : "")}
               role="list"
               aria-label="出战顺序"
             >
@@ -878,11 +1204,12 @@ export default function BookStage({
                   const isLifted = drag?.cardId === slot.cardId;
                   const incoming = draggingBinderIncoming && drag.cardId === slot.cardId;
                   return (
-                    <div key={slot.cardId} className="bks-cell" data-cell={i} role="listitem">
+                    <div key={slot.cardId} className="gb-pcell" data-cell={i} role="listitem">
                       <button
                         type="button"
                         data-flip={slot.cardId}
-                        className={"bks-pocket is-filled" + (selectedId === slot.cardId ? " is-selected" : "")}
+                        data-sel=""
+                        className={"gb-pocket is-filled" + (selected?.id === slot.cardId ? " is-selected" : "")}
                         onPointerDown={(e) => beginPointer(e, slot.cardId, "pocket", slot.index)}
                         onKeyDown={(e) => {
                           if (e.key === "ArrowLeft") { e.preventDefault(); nudgeCard(slot.cardId, -1); }
@@ -892,10 +1219,10 @@ export default function BookStage({
                         onClick={(e) => {
                           if (e.detail === 0) {
                             playClick();
-                            setSelectedId(slot.cardId);
+                            selectCard(slot.cardId, e.currentTarget);
                           }
                         }}
-                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}。拖动换位，拖回右页移出`}
+                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}。拖动换位，拖回收藏页移出`}
                       >
                         <PocketCard
                           slot={slot}
@@ -904,9 +1231,9 @@ export default function BookStage({
                           lifted={isLifted && !incoming}
                           incoming={incoming}
                         />
+                        <span className="gb-pno" aria-hidden="true">{i + 1}</span>
                       </button>
-                      <span className="bks-foot" aria-hidden="true">
-                        <b>№ {pad2(i + 1)}</b>
+                      <span className="gb-pfoot" aria-hidden="true">
                         <AffixGems affixes={[slot.exclusiveAffix, ...slot.activeAffixes].filter(Boolean)} max={3} />
                       </span>
                     </div>
@@ -914,79 +1241,47 @@ export default function BookStage({
                 }
                 if (cell.type === "empty") {
                   return (
-                    <div key={`empty-${i}`} className="bks-cell" data-cell={i} role="listitem">
-                      <div className={"bks-pocket is-empty" + (hover?.zone === "pocket" && hover.index === i ? " is-hover" : "")}>
-                        <span className="bks-empty-plate">
-                          <GreedRingGlyph size={22} />
-                          <b>空口袋</b>
-                          <small>拖卡至此</small>
+                    <div key={`empty-${i}`} className="gb-pcell" data-cell={i} role="listitem">
+                      <div className={"gb-pocket is-empty" + (hover?.zone === "pocket" && hover.index === i ? " is-hover" : "")}>
+                        <span className="gb-pno" aria-hidden="true">{i + 1}</span>
+                        <span className="gb-empty-plate">
+                          <GreedRingGlyph size={mobile ? 16 : 22} />
+                          {!mobile && <small>拖卡至此</small>}
                         </span>
                       </div>
-                      <span className="bks-foot" aria-hidden="true">
-                        <b>№ {pad2(i + 1)}</b>
-                      </span>
+                      <span className="gb-pfoot" aria-hidden="true" />
                     </div>
                   );
                 }
                 if (cell.type === "locked") {
                   const pct = nextUnlock ? Math.min(100, Math.round(((nextUnlock.uniqueCards - nextUnlock.remaining) / nextUnlock.uniqueCards) * 100)) : 0;
                   return (
-                    <div key={`locked-${i}`} className="bks-cell" data-cell={i} data-locked="" role="listitem">
-                      <button
-                        type="button"
-                        className="bks-pocket is-locked"
-                        onClick={() => {
-                          playLockedTap();
-                          say(`再收录 ${nextUnlock.remaining} 种卡牌，解锁第 ${nextUnlock.pages} 页。`);
-                        }}
-                      >
-                        <img className="bks-lock-ic" src="/art/book/page-clasp.webp" alt="" draggable="false" decoding="async" />
+                    <div key={`locked-${i}`} className="gb-pcell" data-cell={i} data-locked="" role="listitem">
+                      <button type="button" className="gb-pocket is-locked" onClick={lockedTapSay} aria-label={`第 ${nextUnlock.pages} 页 · 收录 ${nextUnlock.uniqueCards} 种解锁`}>
+                        <LockMark size={mobile ? 18 : 24} />
                         <b>第 {nextUnlock.pages} 页</b>
-                        <small>收录 {nextUnlock.uniqueCards} 种</small>
-                        <span className="bks-lock-bar"><i style={{ width: `${pct}%` }} /></span>
+                        {!mobile && <small>收录 {nextUnlock.uniqueCards} 种</small>}
+                        <span className="gb-lock-bar"><i style={{ transform: `scaleX(${pct / 100})` }} /></span>
                       </button>
-                      <span className="bks-foot" aria-hidden="true">
-                        <b>№ {pad2(i + 1)}</b>
-                        <em>未解锁</em>
-                      </span>
+                      <span className="gb-pfoot" aria-hidden="true" />
                     </div>
                   );
                 }
                 return (
-                  <div key={`sealed-${i}`} className="bks-cell is-sealed" data-cell={i} data-locked="" aria-hidden="true">
-                    <div className="bks-pocket is-sealed" />
-                    <span className="bks-foot" aria-hidden="true">
-                      <b>№ {pad2(i + 1)}</b>
-                    </span>
+                  <div key={`sealed-${i}`} className="gb-pcell is-sealed" data-cell={i} data-locked="" aria-hidden="true">
+                    <div className="gb-pocket is-sealed" />
+                    <span className="gb-pfoot" aria-hidden="true" />
                   </div>
                 );
               })}
             </div>
 
-            <div className="bks-score">
-              {ledger}
-              <button
-                type="button"
-                className="bks-rehearse"
-                onClick={runRehearsal}
-                disabled={cascade.running}
-                aria-label="试演：按当前顺序模拟一次开包结算"
-              >
-                <RehearseGlyph size={18} />
-                <span>{cascade.running ? "结算中" : "试演"}</span>
-              </button>
-            </div>
-
-            <div className="bks-chips">
+            <div className="gb-chips">
               {liveCascade && cascade.banner && (
                 <span key={cascade.banner.seq} className="bks-chip is-banner">{cascade.banner.text}</span>
               )}
               {deckEval.resonances.map((res) => (
-                <ResonanceChip
-                  key={res.id}
-                  resonance={res}
-                  className={drag && !committedResIds.current.has(res.id) ? "is-new" : ""}
-                />
+                <ResonanceChip key={res.id} resonance={res} className={drag && !committedResIds.current.has(res.id) ? "is-new" : ""} />
               ))}
               {deckEval.synergies.map((syn) => (
                 <SynergyChip key={syn.id} synergy={syn} />
@@ -995,219 +1290,147 @@ export default function BookStage({
                 <span key={p.id} className="bks-chip">{p.text}</span>
               ))}
               {deck.length === 0 && !drag && (
-                <span className="bks-chip is-hint">从右页卡匣拖一张卡到口袋里</span>
+                <span className="bks-chip is-hint">{mobile ? "长按下方卡牌拖进口袋，或点卡放入" : "从右页拖一张卡到口袋里"}</span>
+              )}
+            </div>
+            <div className="gb-score">
+              {ledger}
+              {!mobile && (
+                <button type="button" className="gb-rehearse" onClick={runRehearsal} disabled={cascade.running} aria-label="试演：按当前顺序模拟一次开包结算">
+                  <RehearseGlyph size={20} />
+                  <span>{cascade.running ? "结算中" : "试演"}</span>
+                </button>
               )}
             </div>
 
-            {selectedSlot && !drag && (
-              <div className="bks-slot-actions">
-                <strong>{selectedSlot.card?.name || selectedSlot.cardId}</strong>
-                <button type="button" className="bks-btn" onClick={() => nudgeCard(selectedSlot.cardId, -1)} disabled={selectedSlot.index <= 0} aria-label="左移">
-                  <ArrowLeft size={14} />
-                </button>
-                <button type="button" className="bks-btn" onClick={() => nudgeCard(selectedSlot.cardId, 1)} disabled={selectedSlot.index >= deck.length - 1} aria-label="右移">
-                  <ArrowRight size={14} />
-                </button>
-                <button type="button" className="bks-btn is-ghost" onClick={() => removeCard(selectedSlot.cardId)}>
-                  取出
-                </button>
-                <button type="button" className="bks-btn is-ghost" onClick={() => { playClick(); setMobileTab("binder"); }}>
-                  词条
-                </button>
-              </div>
-            )}
           </section>
 
-          <div className="bks-gutter" aria-hidden="true">
-            <span className="bks-rings">
-              <i />
-              <i />
-              <i />
-            </span>
-            <span className="bks-silk" />
+          <div className="gb-spine" aria-hidden="true">
+            <SpineRings count={4} className="gb-rings" />
           </div>
 
-          {/* ======== RIGHT PAGE · 卡匣 ======== */}
+          {/* ======== P.02… · 收藏页 ======== */}
           <section
             ref={binderRef}
-            className={"bks-page is-right" + (hover?.zone === "binder" && drag?.source === "pocket" ? " is-drop-remove" : "")}
-            aria-label="卡匣"
+            className={"gb-page is-right gb-binder" + (hover?.zone === "binder" && drag?.source === "pocket" ? " is-drop-remove" : "")}
+            aria-label="收藏页"
           >
-            <header className="bks-page-head">
-              <div className="bks-title">
-                <small>CARD CASE · <b>P.02</b></small>
-                <h2>卡匣</h2>
+            <nav className="gb-bookmarks" aria-label="收藏章节">
+              {BINDER_TABS.map((tab) => {
+                const st = tabStats[tab.id] || { total: 0, owned: 0 };
+                if (tab.id !== "all" && st.total === 0) return null;
+                const on = filters.tab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`gb-bookmark tone-${tab.tone}${on ? " is-on" : ""}`}
+                    aria-pressed={on}
+                    title={tab.label}
+                    onClick={() => {
+                      if (on) return;
+                      playPageTurn();
+                      setFilters((f) => ({ ...f, tab: tab.id }));
+                    }}
+                  >
+                    <span className="gb-bm-label">{tab.short}</span>
+                    <b className="gb-bm-count">
+                      {tab.id === "gm" ? st.total : st.owned}
+                      {tab.id !== "gm" && <small>/{st.total}</small>}
+                    </b>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <BinderPager
+              ref={pagerRef}
+              count={pageCount}
+              index={safePage}
+              onIndexChange={(i) => {
+                setPageIdx(i);
+              }}
+              onTurnStart={() => {
+                playPageTurn();
+                setSelected(null);
+              }}
+              canSwipe={() => !dragRef.current?.started}
+              disabled={phase !== "open" || Boolean(drag)}
+              renderPage={renderPage}
+              renderBack={renderBack}
+              label={activeTab.label}
+            />
+
+            <div className="gb-pagebar">
+              <button type="button" className="gb-turn" onClick={() => turnPage(-1)} disabled={safePage <= 0} aria-label="上一页">
+                <ChevronLeft size={18} />
+              </button>
+              <div className="gb-pageinfo" aria-live="polite">
+                {pageCount <= 14 ? (
+                  <span className="gb-dots" aria-hidden="true">
+                    {pages.map((_, i) => (
+                      <i key={i} className={i === safePage ? "is-on" : ""} />
+                    ))}
+                  </span>
+                ) : null}
+                <b>
+                  {safePage + 1}
+                  <small>/{pageCount}</small>
+                </b>
+                <small className="gb-count">{visible.length} 张</small>
               </div>
-              <label className="bks-search">
-                <Search size={13} />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="卡名 / 编号 / 词条"
-                  aria-label="搜索卡牌"
-                />
-              </label>
-            </header>
-
-            <div className="bks-filters" role="tablist">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === f.id}
-                  onClick={() => {
-                    playClick();
-                    setFilter(f.id);
-                  }}
-                >
-                  <KeywordGlyph kind={f.glyph} size={13} />
-                  {f.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="bks-binder" role="list">
-              {visibleBinder.length === 0 && (
-                <p className="bks-binder-empty">
-                  {binder.length === 0 ? "还没有可以放入 Book! 的卡。去商店撕开一包吧。" : "这一栏没有符合的卡。"}
-                </p>
-              )}
-              {visibleBinder.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="listitem"
-                  className={[
-                    "bks-bcard",
-                    item.tier.key,
-                    item.inDeck ? "is-in-deck" : "",
-                    item.negative ? "is-negative" : "",
-                    selectedId === item.id ? "is-selected" : "",
-                    drag?.cardId === item.id ? "is-lifted" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onPointerDown={(e) => beginPointer(e, item.id, "binder")}
-                  onClick={(e) => {
-                    if (e.detail === 0) {
-                      playClick();
-                      setSelectedId(item.id);
-                    }
-                  }}
-                  onDoubleClick={() => (item.inDeck ? removeCard(item.id) : addCard(item.id))}
-                  aria-label={`${item.card.name} · ${item.exclusive?.name || ""}${item.inDeck ? " · 出战中" : ""}`}
-                >
-                  <span className="bks-bcard-art" data-ed={item.equipped.map((a) => a.id).join(" ")}>
-                    <CardFace card={item.card} variant={item.hasAlt ? "alt" : "normal"} lite compact thumbnail />
-                    <EditionLayers affixes={item.equipped} />
-                    <span className="bks-vinyl" aria-hidden="true" />
-                    {item.inDeck && <span className="bks-ribbon">出战</span>}
-                    {item.copies > 1 && <span className="bks-copies">×{item.copies}</span>}
-                  </span>
-                  <span className="bks-bfoot" aria-hidden="true">
-                    <b>№ {item.card.number}</b>
-                    <AffixGems affixes={[item.exclusive, ...item.equipped].filter(Boolean)} max={3} />
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className={"bks-inspector" + (selected ? " has-card" : "")}>
-              {selected ? (
-                <>
-                  <div className="bks-insp-head">
-                    <span className={`bks-insp-rank ${selected.tier.key}`}>{selected.card.rank}</span>
-                    <div className="bks-insp-name">
-                      <strong>{selected.card.name}</strong>
-                      <small>№ {selected.card.number}{selected.hasAlt ? " · 异画" : ""}</small>
-                    </div>
-                    <button type="button" className="bks-insp-more" onClick={() => { playClick(); onInspectCard?.(selected.card, selected.hasAlt ? "alt" : "normal"); }}>
-                      详情
-                    </button>
-                  </div>
-                  <div className="bks-insp-lines">
-                    <AffixLine affix={selected.exclusive} compact detail={{ cardName: selected.card.name }} />
-                    {selected.entry.unlocked.map((a) => {
-                      const info = describeUniversalAffix(a);
-                      if (!info) return null;
-                      const isOn = selected.entry.equipped.includes(a.id);
-                      const live = selectedSlot?.activeAffixes.find((x) => x.id === a.id);
-                      return (
-                        <AffixLine
-                          key={a.id}
-                          affix={live && isOn ? live : info}
-                          compact
-                          active={isOn}
-                          onToggle={selected.entry.unlocked.length > 1 || !isOn ? () => toggleAffix(selected, a.id) : null}
-                          toggleHint={`可装 ${cardMaxAffixSlots(selected.hasAlt)} 条`}
-                          detail={{
-                            cardName: selected.card.name,
-                            growthStacks: growth[selected.id] || 0,
-                            walletCoins: coins,
-                            activeResonanceIds: previewResIds,
-                          }}
-                        />
-                      );
-                    })}
-                    {selected.entry.unlocked.length > 1 && (
-                      <small className="bks-insp-note">
-                        点词条看详情 · 右侧切换装备 · 可装 {cardMaxAffixSlots(selected.hasAlt)} 条{selected.hasAlt ? "" : "（异画可装 2 条）"}
-                      </small>
-                    )}
-                  </div>
-                  <div className="bks-insp-actions">
-                    {selected.inDeck ? (
-                      <>
-                        <button type="button" className="bks-btn" onClick={() => nudgeCard(selected.id, -1)} disabled={deck.indexOf(selected.id) <= 0} aria-label="左移">
-                          <ArrowLeft size={14} />
-                        </button>
-                        <button type="button" className="bks-btn" onClick={() => nudgeCard(selected.id, 1)} disabled={deck.indexOf(selected.id) >= deck.length - 1} aria-label="右移">
-                          <ArrowRight size={14} />
-                        </button>
-                        <button type="button" className="bks-btn is-ghost" onClick={() => removeCard(selected.id)}>
-                          <X size={14} /> 取出
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" className="bks-btn is-gold" onClick={() => addCard(selected.id)}>
-                        放入 Book!
-                      </button>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <p className="bks-insp-empty">点一张卡看词条 · 拖到左页出战</p>
-              )}
+              <button type="button" className="gb-turn" onClick={() => turnPage(1)} disabled={safePage >= pageCount - 1} aria-label="下一页">
+                <ChevronRight size={18} />
+              </button>
             </div>
           </section>
 
-          {/* ======== COVER ======== */}
-          <div className="bks-cover" aria-hidden="true">
-            <div className="bks-cover-front">
-              <img src={COVER_ART} alt="" draggable="false" />
-              <span className="bks-cover-plate">BOOK</span>
-            </div>
-            <div className="bks-cover-back" />
-          </div>
-          <div className="bks-block" aria-hidden="true" />
         </div>
       </div>
 
+      {selectedItem && !drag && phase === "open" && (
+        <>
+          {/* closes on pointerdown: the tap that opened the sheet still fires a click here */}
+          {mobile && <div className="gb-sheet-scrim" onPointerDown={() => setSelected(null)} aria-hidden="true" />}
+          <CardInspector
+            item={selectedItem}
+            slot={selectedSlot}
+            deckIndex={deck.indexOf(selectedItem.id)}
+            deckLength={deck.length}
+            anchor={selected.anchor}
+            sheet={mobile}
+            busy={affixBusy}
+            growth={growth}
+            coins={coins}
+            resonanceIds={previewResIds}
+            onAdd={(id) => {
+              addCard(id);
+              if (mobile) setSelected(null);
+            }}
+            onRemove={(id) => {
+              removeCard(id);
+              if (mobile) setSelected(null);
+            }}
+            onNudge={nudgeCard}
+            onToggleAffix={toggleAffix}
+            onDetail={(card, variant) => onInspectCard?.(card, variant)}
+            onClose={() => setSelected(null)}
+          />
+        </>
+      )}
+
       {drag && ghostCard && (
-        <div ref={ghostRef} className={`bks-ghost ${getRarityTier(ghostCard).key}`} aria-hidden="true">
+        <div ref={ghostRef} className={`gb-ghost ${getRarityTier(ghostCard).key}`} aria-hidden="true">
           <CardFace card={ghostCard} variant={ghostAlt ? "alt" : "normal"} lite compact thumbnail />
-          {hover?.zone === "binder" && drag.source === "pocket" && <span className="bks-ghost-tag">取出</span>}
+          {hover?.zone === "binder" && drag.source === "pocket" && <span className="gb-ghost-tag">取出</span>}
         </div>
       )}
 
       {toast && (
-        <div key={toast.seq} className={`bks-toast is-${toast.tone}`} role="status">
+        <div key={toast.seq} className={`gb-toast is-${toast.tone}`} role="status">
           {toast.text}
         </div>
       )}
-    </div>,
-    document.body,
+    </div>
   );
 }

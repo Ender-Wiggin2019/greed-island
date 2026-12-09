@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
 import CardStoryNotes from "./CardStoryNotes";
-import CoinShowerCanvas from "./CoinShowerCanvas";
+import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
 import { AffixGems, AffixReveal } from "./AffixLine";
@@ -36,7 +36,6 @@ import {
   playCardDeal,
   playCardFlip,
   playClick,
-  playCoinClaim,
   playHoverTick,
   playImplosionHold,
   playPackChargeSwell,
@@ -97,7 +96,6 @@ export default function Opening({
   openingAssets = null,
   onRetryPreload = null,
   onRetryOpeningAssets = null,
-  onWelcomeCoinsProgress = null,
   onBuyAgain,
   onInspect,
   onClose,
@@ -147,7 +145,7 @@ export default function Opening({
   const coinPillRef = useRef(null);
   const closeButtonRef = useRef(null);
   const burstRef = useRef(null);
-  const coinShowerRef = useRef(null);
+  const comboBannerRef = useRef(null);
   const dragRef = useRef({ active: false, startX: 0, width: 220 });
   const timersRef = useRef([]);
   const slotStepTimersRef = useRef(new Map());
@@ -181,7 +179,6 @@ export default function Opening({
     cascadeQueueRef.current = [];
     cancelAnimationFrame(autoRipRaf.current);
     burstRef.current?.clear();
-    coinShowerRef.current?.clear();
     rippingRef.current = false;
     burstStartedRef.current = false;
     phasesRef.current = {};
@@ -234,7 +231,6 @@ export default function Opening({
       cascadeQueueRef.current = [];
       cancelAnimationFrame(autoRipRaf.current);
       burstRef.current?.clear();
-      coinShowerRef.current?.clear();
     };
   }, [clearAllSlotTimers]);
 
@@ -322,58 +318,27 @@ export default function Opening({
     };
   }, [resolvedCards.length]);
 
-  const getCoinTarget = useCallback(() => {
-    const stage = stageRef.current;
-    const pill = coinPillRef.current;
-    if (stage && pill) {
-      const sr = stage.getBoundingClientRect();
-      const pr = pill.getBoundingClientRect();
-      return {
-        x: pr.left - sr.left + 20,
-        y: pr.top - sr.top + pr.height / 2,
-      };
-    }
-    return {
-      x: (stage?.clientWidth || 800) - 160,
-      y: 40,
-    };
-  }, []);
-
-  // Trigger A-22 Toraemon's coin burst -> curved magnet flight into the HUD coin counter!
+  // A-22 Toraemon's welcome burst: coins spring out of the flipped card and
+  // curve into the stage coin pill through the shared coin-fx layer (the
+  // purse balance was held in main.jsx under the "welcome" key).
   const triggerWelcomeCoinShower = useCallback((slotIdx) => {
     if (!isStarter || welcomeReward <= 0 || welcomeFiredRef.current) return;
     welcomeFiredRef.current = true;
-
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced || !coinShowerRef.current) {
-      playCoinClaim();
-      onWelcomeCoinsProgress?.(welcomeReward);
-      setCoinPopSeq((n) => n + 1);
-      return;
+    const slotEl = slotRefs.current[slotIdx];
+    let from = slotEl;
+    if (!slotEl) {
+      const sr = stageRef.current?.getBoundingClientRect();
+      const c = getSlotCenter(slotIdx);
+      from = { x: (sr?.left || 0) + c.x, y: (sr?.top || 0) + c.y };
     }
-
-    const from = getSlotCenter(slotIdx);
-    const to = getCoinTarget();
     setCoinCollecting(true);
-
-    coinShowerRef.current.launch({
-      fromX: from.x,
-      fromY: from.y,
-      toX: to.x,
-      toY: to.y,
-      amount: welcomeReward,
-      count: 16,
-      getTarget: getCoinTarget,
-      onCoinArrive: (_delta, cumulative) => {
-        onWelcomeCoinsProgress?.(cumulative);
-        setCoinPopSeq((n) => n + 1);
-      },
-      onComplete: () => {
-        onWelcomeCoinsProgress?.(welcomeReward);
-        queueTimer(() => setCoinCollecting(false), 450);
-      },
-    });
-  }, [getCoinTarget, getSlotCenter, isStarter, onWelcomeCoinsProgress, queueTimer, welcomeReward]);
+    celebrateCoins({
+      key: "welcome",
+      requireHold: true,
+      from,
+      onArrive: () => setCoinPopSeq((n) => n + 1),
+    }).then(() => queueTimer(() => setCoinCollecting(false), 450));
+  }, [getSlotCenter, isStarter, queueTimer, welcomeReward]);
 
   // Step 1 of pack opening: Clash Royale chest-tension shaking & rising Nen swell until BOTH min buildup & assets are ready!
   const completeRip = useCallback(() => {
@@ -1081,6 +1046,27 @@ export default function Opening({
   const sealedCount = resolvedCards.filter((_, i) => (cardPhases[i] || "sealed") === "sealed").length;
   const done = resolvedCards.length > 0 && revealedCount === resolvedCards.length;
 
+  // Book! payout: once every card is revealed, the coins burst out of the
+  // "Book! 回本" ledger into the stage coin pill (held in main.jsx by key).
+  const settleCoins = Number(opening.bookSettlement?.totalCoins) || 0;
+  useEffect(() => {
+    if (!done || settleCoins <= 0) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      setCoinCollecting(true);
+      celebrateCoins({
+        key: "settle:" + opening.openingId,
+        requireHold: true,
+        from: comboBannerRef.current,
+        onArrive: () => alive && setCoinPopSeq((n) => n + 1),
+      }).then(() => alive && setCoinCollecting(false));
+    }, 650);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [done, opening.openingId, settleCoins]);
+
   // Emotional card-bounce animation when a jackpot empties the Luck Passbook and owned Lucky Relics bounce it back up!
   useEffect(() => {
     if (!done || isStarter) return undefined;
@@ -1149,13 +1135,12 @@ export default function Opening({
       aria-modal="true"
       aria-label={meta.title + " · 拆包舞台"}
     >
-      {/* Swirling dark velvet Nen radial atmosphere */}
+      {/* Island Pop stage ground: violet night, spotlight disc, sparkles, flat sunburst */}
       <div className="opening-bg-swirl" aria-hidden="true" />
       <div className="opening-spotlight-scrim" aria-hidden="true" />
       <div className="opening-eclipse-scrim" aria-hidden="true" />
       <div className="opening-flash-layer" aria-hidden="true" />
       <BurstCanvas ref={burstRef} className="opening-particles" />
-      <CoinShowerCanvas ref={coinShowerRef} className="opening-coin-canvas" />
 
       {/* Minimal Game-Client Top HUD (with live Coin Counter pill for coin flight target!) */}
       <header className="opening-hud">
@@ -1173,6 +1158,7 @@ export default function Opening({
 
           <div
             ref={coinPillRef}
+            data-coin-target=""
             className={
               "opening-coin-pill" +
               (coinPopSeq > 0 ? (coinPopSeq % 2 === 1 ? " is-pop-a" : " is-pop-b") : "") +
@@ -1317,7 +1303,7 @@ export default function Opening({
               <div className="opening-asset-readiness state-error" role="alert" aria-live="polite">
                 <strong>卡面加载中断</strong>
                 <span>{assets.error || "请检查网络后重试"}</span>
-                <button type="button" className="secondary readiness-retry" onClick={retryOpeningAssets}>
+                <button type="button" className="gi-btn gi-btn--sm gi-btn--paper readiness-retry" onClick={retryOpeningAssets}>
                   <RotateCcw size={14} /> 重新载入卡面
                 </button>
               </div>
@@ -1611,7 +1597,7 @@ export default function Opening({
           step === "sealed" ? (
             <button
               type="button"
-              className="gold-btn dock-cta"
+              className="gi-btn gi-btn--lg dock-cta"
               onClick={triggerAutoRip}
             >
               <Scissors size={16} />
@@ -1629,7 +1615,7 @@ export default function Opening({
           ) : (
             <div className="opening-dock-status" role="status" aria-live="polite">
               {assets.status === "error" ? (
-                <button type="button" className="secondary readiness-retry" onClick={retryOpeningAssets}>
+                <button type="button" className="gi-btn gi-btn--sm gi-btn--paper readiness-retry" onClick={retryOpeningAssets}>
                   <RotateCcw size={14} /> 重新载入卡面
                 </button>
               ) : (
@@ -1643,8 +1629,8 @@ export default function Opening({
               <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
                 <Sparkles size={13} />
                 {resolvedCards[0]?.isAlt
-                  ? "✦ 欧气降临 · 邂逅全幅异画「脱拉A梦」！已收入集卡册"
-                  : "✦ 登岛初遇伙伴 · 「脱拉A梦」已收入集卡册"}
+                  ? "✦ 欧气降临 · 邂逅全幅异画「脱拉A梦」！已收进 Book!"
+                  : "✦ 登岛初遇伙伴 · 「脱拉A梦」已收进 Book!"}
               </span>
               <h3>{welcomeReward > 0 ? `脱拉A梦送来了 ${welcomeReward} 金币` : "脱拉A梦已住进你的 Book!"}</h3>
               <p>
@@ -1656,7 +1642,7 @@ export default function Opening({
               <div className="dock-share-group">
                 <button
                   type="button"
-                  className="secondary dock-share-btn"
+                  className="gi-btn gi-btn--night dock-share-btn"
                   disabled={sharingImage}
                   onClick={handleShareImage}
                 >
@@ -1665,7 +1651,7 @@ export default function Opening({
                 </button>
                 <button
                   type="button"
-                  className={"secondary dock-share-btn" + (textCopied ? " is-copied" : "")}
+                  className={"gi-btn gi-btn--night dock-share-btn" + (textCopied ? " is-copied" : "")}
                   onClick={handleShareText}
                 >
                   {textCopied ? <Check size={14} /> : <FileText size={14} />}
@@ -1674,7 +1660,7 @@ export default function Opening({
               </div>
               <button
                 type="button"
-                className="gold-btn swc-cta"
+                className="gi-btn gi-btn--lg swc-cta"
                 onClick={() => {
                   playClick();
                   onClose?.();
@@ -1691,11 +1677,11 @@ export default function Opening({
                 <Sparkles size={13} />
                 {isMilestonePassbook
                   ? resolvedCards[0]?.isAlt
-                    ? "✦ 十包里程碑礼 · 邂逅全幅异画「幸运存折」！已收入集卡册"
-                    : "✦ 十包里程碑礼 · 「幸运存折」已收入集卡册"
+                    ? "✦ 十包里程碑礼 · 邂逅全幅异画「幸运存折」！已收进 Book!"
+                    : "✦ 十包里程碑礼 · 「幸运存折」已收进 Book!"
                   : resolvedCards[0]?.isAlt
-                    ? "✦ 二十包里程碑礼 · 邂逅全幅异画「风险骰子」！已收入集卡册"
-                    : "✦ 二十包里程碑礼 · 「风险骰子」已收入集卡册"}
+                    ? "✦ 二十包里程碑礼 · 邂逅全幅异画「风险骰子」！已收进 Book!"
+                    : "✦ 二十包里程碑礼 · 「风险骰子」已收进 Book!"}
               </span>
               <h3>
                 {isMilestonePassbook
@@ -1713,7 +1699,7 @@ export default function Opening({
               <div className="dock-share-group">
                 <button
                   type="button"
-                  className="secondary dock-share-btn"
+                  className="gi-btn gi-btn--night dock-share-btn"
                   disabled={sharingImage}
                   onClick={handleShareImage}
                 >
@@ -1722,7 +1708,7 @@ export default function Opening({
                 </button>
                 <button
                   type="button"
-                  className={"secondary dock-share-btn" + (textCopied ? " is-copied" : "")}
+                  className={"gi-btn gi-btn--night dock-share-btn" + (textCopied ? " is-copied" : "")}
                   onClick={handleShareText}
                 >
                   {textCopied ? <Check size={14} /> : <FileText size={14} />}
@@ -1731,7 +1717,7 @@ export default function Opening({
               </div>
               <button
                 type="button"
-                className="gold-btn swc-cta"
+                className="gi-btn gi-btn--lg swc-cta"
                 onClick={() => {
                   playClick();
                   onClose?.();
@@ -1750,7 +1736,7 @@ export default function Opening({
             <div className="dock-summary">
               {done ? (
                 <>
-                  <span>本包已全部收入集卡册</span>
+                  <span>本包已全部收进 Book!</span>
                   {shareImageError && <span role="alert">图片生成失败，请重试。</span>}
                   {altHits > 0 && (
                     <b className="sum-alt">
@@ -1773,7 +1759,7 @@ export default function Opening({
                     </b>
                   )}
                   {opening.bookSettlement && (opening.bookSettlement.totalCoins > 0 || opening.bookSettlement.steps?.length > 0) && (
-                    <span className="opening-combo-banner" role="status">
+                    <span className="opening-combo-banner" role="status" ref={comboBannerRef}>
                       <CascadeLedger
                         compact
                         base={opening.bookSettlement.base}
@@ -1864,7 +1850,7 @@ export default function Opening({
               {!done ? (
                 <button
                   type="button"
-                  className="gold-btn dock-cta"
+                  className="gi-btn gi-btn--lg dock-cta"
                   disabled={sealedCount === 0}
                   onClick={() => {
                     playClick();
@@ -1885,7 +1871,7 @@ export default function Opening({
                   <div className="dock-share-group">
                     <button
                       type="button"
-                      className="secondary dock-share-btn"
+                      className="gi-btn gi-btn--night dock-share-btn"
                       disabled={sharingImage}
                       onClick={handleShareImage}
                     >
@@ -1894,7 +1880,7 @@ export default function Opening({
                     </button>
                     <button
                       type="button"
-                      className={"secondary dock-share-btn" + (textCopied ? " is-copied" : "")}
+                      className={"gi-btn gi-btn--night dock-share-btn" + (textCopied ? " is-copied" : "")}
                       onClick={handleShareText}
                     >
                       {textCopied ? <Check size={15} /> : <FileText size={15} />}
@@ -1904,7 +1890,7 @@ export default function Opening({
                   {packConfig && onBuyAgain && (
                     <button
                       type="button"
-                      className="secondary dock-again"
+                      className="gi-btn gi-btn--paper gi-btn--lg dock-again"
                       disabled={!canBuyAgain}
                       onClick={() => {
                         playClick();
@@ -1921,13 +1907,13 @@ export default function Opening({
                   )}
                   <button
                     type="button"
-                    className="gold-btn dock-cta"
+                    className="gi-btn gi-btn--lg dock-cta"
                     onClick={() => {
                       playClick();
                       onClose?.();
                     }}
                   >
-                    <span>收进集卡册</span>
+                    <span>收进 Book!</span>
                   </button>
                 </>
               )}

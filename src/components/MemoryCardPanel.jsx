@@ -1,6 +1,7 @@
 import React from "react";
 import SharedMemoryCardPanel from "../../shared/ui/MemoryCardPanel.jsx";
-import { Coin } from "./Pack";
+import { Coin, Coins } from "./Coin";
+import { celebrateCoins } from "../utils/coin-fx";
 import { DownloadScrollGlyph, EditionPairGlyph, ImportSealGlyph, KeyCodeGlyph, ShieldLockGlyph, UndoArcGlyph } from "./IslandGlyphs";
 import {
   captureCurrentArchive,
@@ -64,7 +65,7 @@ function LegacyImportNotice({ info, joined, busy, onCancel, onJoin }) {
         {info && (
           <>
             {" "}它收录了 {info.uniqueCards} 种卡（{info.altCards} 张异画），
-            可以兑换 <b>{fmt(info.grant.total)} 金币</b> 的加入补给。
+            可以兑换 <b><Coins value={info.grant.total} /></b> 的加入补给。
           </>
         )}
       </p>
@@ -88,7 +89,7 @@ function LegacySection({ legacy, joined, canJoin, onJoin, playClick, Coin: CoinI
       <div>
         <strong>第一版记忆卡</strong>
         <span>
-          收录 {legacy.uniqueCards} / {legacy.collectibleTotal} · 异画 {legacy.altCards} · 余额 {fmt(legacy.coins)} J。第一版与 Book! 版各自独立保存。
+          收录 {legacy.uniqueCards} / {legacy.collectibleTotal} · 异画 {legacy.altCards} · 余额 <Coins value={legacy.coins} />。第一版与 Book! 版各自独立保存。
         </span>
       </div>
       <div className="mcx-actions">
@@ -103,9 +104,26 @@ function LegacySection({ legacy, joined, canJoin, onJoin, playClick, Coin: CoinI
   );
 }
 
+// The join grant bursts out of the pressed join button into the purse; the
+// new balance is applied with the burst (the panel refreshes the save after).
+async function joinWithCoinReward(options) {
+  const source = typeof document !== "undefined" ? document.activeElement : null;
+  const res = await joinFromLegacyV1(options);
+  const gain = Number(res?.grantCoins) || 0;
+  if (gain > 0) {
+    const balance = Number(res?.session?.coins);
+    celebrateCoins({
+      amount: gain,
+      from: source instanceof HTMLElement && source !== document.body ? source : null,
+      ...(Number.isFinite(balance) ? { balance } : { addToBalance: true }),
+    });
+  }
+  return res;
+}
+
 const LEGACY = {
   peek: peekLegacyV1Save,
-  join: joinFromLegacyV1,
+  join: joinWithCoinReward,
   joinStatus: legacyJoinStatus,
   describePayload: describeLegacyPayload,
   joinedMessage: (res) => `已加入 v2：根据第一版收集进度获得 ${fmt(res.grantCoins)} 金币。第一版存档保持原样。`,
@@ -119,6 +137,8 @@ const COPY = {
   codeNote: "记忆码已生成并复制。它只记录藏卡、金币与奇运，不含 Book! 布阵与开包手札。",
   codeKindNote: "记忆码（不含 Book! 布阵与手札）",
 };
+
+const formatCoins = (n) => <Coins value={n} />;
 
 const GLYPHS = { DownloadScrollGlyph, ImportSealGlyph, KeyCodeGlyph, ShieldLockGlyph, UndoArcGlyph };
 const SOUNDS = { click: playClick, gain: playGainMaterialize };
@@ -135,6 +155,7 @@ export default function MemoryCardPanel(props) {
       glyphs={GLYPHS}
       sounds={SOUNDS}
       Coin={Coin}
+      formatCoins={formatCoins}
     />
   );
 }

@@ -11,7 +11,7 @@
  *          public/art/brand/greed-island-{256,512,768}.webp
  *          ../美术原稿/shop-v3/卡池选览版-字体重制/<id>.png (print masters)
  * Needs  : playwright-core + a Chromium (PW_CORE / PW_CHROME env to override),
- *          cwebp, python3 with Pillow + numpy, network access for Google Fonts.
+ *          cwebp, python3 with Pillow + numpy. Fonts are embedded from ./fonts.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -19,7 +19,7 @@ import { mkdir, readFile, writeFile, copyFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { FONT_CSS, FIT_SCRIPT, TITLE_PALETTES, inlineLogo, packLogo, packTitle, poolPanel } from "./typeset.mjs";
+import { FIT_SCRIPT, TITLE_PALETTES, inlineLogo, packLogo, packTitle, poolPanel } from "./typeset.mjs";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -31,18 +31,26 @@ const args = process.argv.slice(2);
 const preview = args.includes("--preview");
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
 const tmp = "/tmp/gi-pack-print";
+const ACCENTS = { gold: "#ffd23f", turquoise: "#8ff5e8", lime: "#c9f59b", ember: "#ffb36b", rose: "#ffb8e4", violet: "#dcc0ff", sunset: "#ffd66a", candy: "#ffd6ee", blood: "#ff9a9a" };
 
 export const PACKS = [
-  { id: "relic", palette: "gold" },
-  { id: "adventure", palette: "turquoise" },
-  { id: "wilds", palette: "lime" },
-  { id: "dorias", palette: "ember" },
-  { id: "rare", palette: "rose" },
-  { id: "spell", palette: "violet" },
-  { id: "starter", palette: "sunset" },
-  { id: "milestone-passbook", palette: "candy" },
-  { id: "milestone-dice", palette: "blood" },
+  { id: "relic", palette: "gold", subtitle: "DESIGNATED POCKET" },
+  { id: "adventure", palette: "turquoise", subtitle: "GRAND ADVENTURE" },
+  { id: "wilds", palette: "lime", subtitle: "WILD BEASTS" },
+  { id: "dorias", palette: "ember", subtitle: "DORIAS FORTUNE" },
+  { id: "rare", palette: "rose", subtitle: "RARE COLLECTION" },
+  { id: "spell", palette: "violet", subtitle: "SPELL CARDS" },
+  { id: "starter", palette: "sunset", subtitle: "FIRST ENCOUNTER" },
+  { id: "milestone-passbook", palette: "candy", subtitle: "10 PACK MILESTONE" },
+  { id: "milestone-dice", palette: "blood", subtitle: "20 PACK MILESTONE" },
 ];
+
+const fontDir = join(repo, "tools/pack-print/fonts");
+const b64 = async (f) => (await readFile(join(fontDir, f))).toString("base64");
+const FONT_CSS = `
+@font-face{font-family:'GI Shout';src:url(data:font/ttf;base64,${await b64("LuckiestGuy-Regular.ttf")}) format('truetype')}
+@font-face{font-family:'GI Numeral';src:url(data:font/ttf;base64,${await b64("LilitaOne-Regular.ttf")}) format('truetype')}
+@font-face{font-family:'GI Display';src:url(data:font/woff2;base64,${await b64("SmileySans-Oblique.woff2")}) format('woff2')}`;
 
 const { chromium } = await import(process.env.PW_CORE || "playwright-core");
 const chrome = process.env.PW_CHROME ||
@@ -62,13 +70,12 @@ function parseSource(svg) {
 
 function page({ body, w, h, foil = false }) {
   return `<!doctype html><html><head><meta charset="utf-8">
-<link rel="stylesheet" href="${FONT_CSS}">
-<style>
+<style>${FONT_CSS}
   html,body{margin:0;background:transparent}
   svg{display:block}
   ${foil ? `.art,[data-panel],[data-legend],image,[data-logo] > :not(defs):not(text),[data-gloss]{display:none}
-  [data-logo] text:not([data-foil]),[data-fit] text:not([data-foil]){display:none}
-  [data-foil]{fill:#fff !important;stroke:#fff !important}` : ""}
+  [data-subtitle],[data-logo] > :not(g),[data-logo] g:not([data-foil]) > text,[data-fit] g:not([data-foil]) > text{display:none}
+  [data-foil] text{fill:#fff !important;stroke:#fff !important}` : ""}
 </style></head><body>
 <svg id="sheet" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>
 <script>${FIT_SCRIPT}</script></body></html>`;
@@ -113,6 +120,20 @@ Image.fromarray(o,"RGBA").resize((384,576),Image.LANCZOS).save(sys.argv[3])
 await mkdir(tmp, { recursive: true });
 if (!preview) await mkdir(masters, { recursive: true });
 const browser = await chromium.launch({ executablePath: chrome, headless: true });
+const metrics = await (async () => {
+  const p = await browser.newPage();
+  await p.setContent(`<!doctype html><style>${FONT_CSS}</style><body>x</body>`);
+  const m = await p.evaluate(async () => {
+    await document.fonts.load("100px 'GI Shout'");
+    const c = document.createElement("canvas").getContext("2d");
+    c.font = "1000px 'GI Shout'";
+    const out = {};
+    for (const ch of "ABCDEFGHIJKLMNOPQRSTUVWXYZ ") out[ch] = c.measureText(ch).width / 1000;
+    return out;
+  });
+  await p.close();
+  return m;
+})();
 const mark = `data:image/png;base64,${(await readFile(join(brandOut, "island-mark-180.png"))).toString("base64")}`;
 
 for (const pack of PACKS) {
@@ -127,10 +148,10 @@ for (const pack of PACKS) {
     <defs><linearGradient id="legend" x1="0" x2="0" y1="0" y2="1">
       <stop offset="0" stop-color="#16132e" stop-opacity="0"/><stop offset=".4" stop-color="#16132e" stop-opacity=".62"/>
       <stop offset="1" stop-color="#16132e" stop-opacity=".86"/></linearGradient></defs>
-    <path data-legend d="M118 1010H906V1380H118Z" fill="url(#legend)"/>
-    ${packLogo({ cx: W / 2, top: 196, width: 620, markHref: mark })}
-    ${packTitle({ text: src.title, cx: W / 2, cy: 1150, maxWidth: 790, size: src.title.length > 5 ? 120 : 138, palette: TITLE_PALETTES[pack.palette] })}
-    ${poolPanel({ label: src.label, count: src.count, cards: src.cards })}`;
+    <path data-legend d="M118 960H906V1390H118Z" fill="url(#legend)"/>
+    ${packLogo({ cx: W / 2, top: 186, width: 660, markHref: mark, metrics })}
+    ${packTitle({ text: src.title, subtitle: pack.subtitle, cx: W / 2, cy: 1170, maxWidth: 780, size: src.title.length > 5 ? 132 : 150, palette: TITLE_PALETTES[pack.palette], paletteName: pack.palette })}
+    ${poolPanel({ label: src.label, count: src.count, cards: src.cards, accent: ACCENTS[pack.palette] })}`;
   const printPng = join(tmp, `${pack.id}.png`);
   const typePng = join(tmp, `${pack.id}-type.png`);
   await render(browser, page({ body, w: W, h: H }), W, H, printPng);
@@ -149,8 +170,8 @@ for (const pack of PACKS) {
 }
 
 if (!only || only === "logo") {
-  const w = 768, h = 175;
-  const html = page({ body: "", w, h }).replace(/<svg id="sheet"[\s\S]*?<\/svg>/, inlineLogo({ markHref: mark, width: w, height: h }).replace("<svg ", '<svg id="sheet" '));
+  const w = 800, h = 200;
+  const html = page({ body: "", w, h }).replace(/<svg id="sheet"[\s\S]*?<\/svg>/, inlineLogo({ markHref: mark, metrics, width: w, height: h }).replace("<svg ", '<svg id="sheet" '));
   const png = join(tmp, "greed-island-logo.png");
   await render(browser, html, w, h, png);
   console.log("rendered logo");

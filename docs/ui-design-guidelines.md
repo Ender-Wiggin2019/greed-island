@@ -19,25 +19,25 @@
 
 ---
 
-## 二、贪婪之岛 · 玛莎多拉视觉母语
+## 二、Book! 版视觉母语 · Island Pop 设计系统（2026-12 重构）
 
-以实机参考 [`references/shop-desktop.webp`](../references/shop-desktop.webp) 为核心基准，所有新增模块必须与商店台面、集卡书及虎艾蒙腹袋保持同一世界观质感：
+> 第一版（`editions/v1/`）冻结不改；本节只约束 `src/`（Book! 版）。旧的「深松绿 + 胡桃木 + 宋体」体系已废弃。
+> 唯一来源：[`src/styles/tokens.css`](../src/styles/tokens.css)。新样式只能使用其中的 token 与原语，禁止再写散落的十六进制色。
 
-1. **核心色板**：
-   - **玛莎多拉深松绿绒面（主背景 / 桌台底）**：`#0c130f`、`#101c16`、`#08110d`
-   - **古胡桃实木边框（高沉浸舞台外框）**：`#23170d`、`#3b2716`、`#140d07`
-   - **锤纹古铜金（主高亮 / 刻线 / 角饰）**：`#dfc284`、`#fae0a2`、`#b48d46`
-   - **黑曜石炭黑（025 风险骰子 / 暗面筹码）**：`#12151b`、`#1d212a`
-   - **翡翠念光（正面共鸣 / 护符激活）**：`#6ed9a6`、`#a9f5cf`
-   - **朱砂封蜡红（大凶厄运 / 警示）**：`#d63829`、`#ff7362`
-2. **框体与细节语言**：
-   - 使用双层细金刻线边框（外框 `1px solid rgba(214, 182, 114, 0.34)` + 内高光 `inset 0 1px 0 rgba(255, 240, 198, 0.09)`）与**四角古铜角饰**，避免生硬高饱和度霓虹胶囊或通用 SaaS 卡片。
-   - 刻度、进度槽采用**分段黄铜刻度尺 / 蓄能珠位**形式，呼应集卡书与虎艾蒙腹袋槽位。
-3. **字体层级**：
-   - 标题、铭牌、卡名与结果印章统一使用衬线体 `var(--serif)`（`Songti SC` / `Noto Serif CJK SC`），配合适度字距（`0.04em`–`0.1em`）。
-   - 数字、倒计时与编号统一使用 `Georgia, serif` 与 `font-variant-numeric: tabular-nums`。
-
----
+1. **画风锚点**：与卡面和「贪婪之岛卡牌艺术风格参考」一致——平涂色块、几何切角、单一高饱和主底色配图案化填充（放射线、泡泡、四芒星）、硬边平面投影、主体细墨线。UI 组件像**模切贴纸**：奶油/日光色表面 + 墨色描边 + 硬投影。
+2. **色板**：
+   - 底色 **紫罗兰夜空** `--night-950…400`（主底 `--night-800`），带固定的放射光与四芒星平铺。
+   - 表面：浅色 **纸面** `--paper / --paper-2`（墨字）、深色 **浮起面板** `--panel / --panel-2`（奶油字）。
+   - 描边与投影：**墨色** `--ink-900`（注意 `--ink` 仅为旧代码的浅色文字别名）。
+   - 点缀色块：`--sun`（主行动）、`--coral`（警示/热度）、`--sea`、`--leaf`（收益/成功）、`--pink`、`--sky`、`--violet`。每个视图只用一个主点缀。
+   - 稀有度：`--rar-ss / s / a / b / c / d`。
+3. **字体**：展示字 `--font-display`（得意黑 Smiley Sans 斜体子集）；数字 `--font-num`（Lilita One）；英文口号/Logo `--font-shout`（Luckiest Guy）；正文 `--font-body`（系统黑体）。标题可加 `.gi-title` 贴纸描边。
+4. **原语**：`.gi-btn`（`--coral/--sea/--leaf/--paper/--night/--ghost`，`--sm/--lg`）、`.gi-icon-btn`、`.gi-paper`、`.gi-panel`、`.gi-chip`、`.gi-title`、`.gi-eyebrow`、`.gi-coins`、`.gi-sparkle`。按钮按下有 3px 位移，投影一律硬边。
+5. **货币**：游戏内只有一种货币——金币，一律以 `<Coin/>` 图标 + 数字呈现，**禁止出现「J」字样**。任何获得金币的交互都必须调用统一的金币发放动画（`src/utils/coin-fx.js`），金币从来源处迸出，再聚拢飞入顶栏钱包（`[data-coin-target]`）。
+   - 用法：拿到服务端确认后，在**同一个同步块**里写入新余额并调用 `celebrateCoins({ amount, from })`（`from` 为产生金币的按钮/卡片元素、DOMRect 或 `{x, y}`）；钱包会先显示到账前余额、随每枚金币落袋逐枚累加。延后开播的奖励先 `holdCoins(amount, { key })`，开播时 `celebrateCoins({ key, requireHold: true, from })`。图层 `<CoinFxLayer/>` 只在 `main.jsx` 挂载一次（顶层 popover，可盖过打开的对话框）。
+   - 组件：`src/components/Coin.jsx`（`<Coin size="xs|sm|md|lg"/>`、`<Coins value/>`）；引擎/服务端的纯文本金额（「钱包每 20 金币」）用 `<CoinText text/>` 渲染为图标 + 数字。
+6. **动效**：弹性用 `--ease-pop`，退出用 `--ease-out`；只动画 `transform` / `opacity`；装饰性循环动画在 `prefers-reduced-motion` 下关闭。
+7. **移动端**：≤760px 时顶栏只保留 Logo、钱包与图标按钮，主导航变为底部悬浮标签栏；页面底部需留出 `--tabbar-h` 空间。
 
 ## 三、世界观文案与机制克制
 

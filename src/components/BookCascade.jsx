@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BASE_PER_FULL_RETURN } from "../book-engine";
+import { Coins } from "./Coin";
 import { playGlassShatter, playScoreTick, playScoreTotal } from "../utils/sound";
 import "../styles/book-stage.css";
 
@@ -162,8 +163,12 @@ export function CascadeLedger({
         </b>
         {(coins != null || listPrice != null) && !running && (
           <em>
-            {coins != null ? `+${coins} J` : `约 ${Math.round(liveRatio * listPrice)} J`}
-            {listPrice != null && coins == null ? ` / ${listPrice} J 包` : ""}
+            {coins != null ? (
+              <Coins value={coins} sign="+" />
+            ) : (
+              <>约 <Coins value={Math.round(liveRatio * listPrice)} /></>
+            )}
+            {listPrice != null && coins == null ? <> / <Coins value={listPrice} /> 包</> : null}
           </em>
         )}
         {!running && (capped || softened) && <span className="bkl-flag">{capped ? "已达上限" : "超出部分减半"}</span>}

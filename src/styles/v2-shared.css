@@ -1,0 +1,910 @@
+/* ==========================================================================
+   V2-ONLY OVERRIDES FOR SHARED UI (shared/ui/*)
+   --------------------------------------------------------------------------
+   shared/ui/*.css still carries the first edition's emerald/brass palette and
+   is also bundled by editions/v1 (frozen). This file is imported only by the
+   Book! edition (src/main.jsx) and every selector is scoped under the v2
+   `.shell` root, so the first edition never sees these rules.
+   Covers: HelpPage, Announcements, UpdateToast, site links (help.css);
+   MemoryCardPanel, StorageAlert, VolatileBanner (memory-card.css);
+   ActivationPage / #recover (activation.css).
+   ========================================================================== */
+
+/* ---------- Help page ---------- */
+
+.shell .gi-help {
+  gap: 20px;
+}
+
+/* Hero: sun-ray paper sticker with an ink keyline. */
+.shell .gi-help-hero {
+  position: relative;
+  overflow: hidden;
+  gap: 16px;
+  padding: 22px 24px;
+  border-radius: var(--r-xl);
+  border: var(--line) solid var(--ink-900);
+  background:
+    repeating-conic-gradient(from 0deg at 8% 50%, rgba(255, 171, 31, 0.16) 0deg 7deg, transparent 7deg 18deg),
+    var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-panel);
+}
+
+.shell .gi-help-hero > svg {
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border-radius: 50%;
+  color: var(--ink-900);
+  background: var(--paper);
+  border: var(--line) solid var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.shell .gi-help-hero h1 {
+  font: 400 30px/1.1 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--cream);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.14em var(--ink-900);
+  text-shadow: 0 0.09em 0 var(--ink-900);
+}
+
+.shell .gi-help-hero p {
+  margin-top: 6px;
+  color: var(--ink-900);
+  font: 400 16px/1.4 var(--font-display);
+}
+
+.shell .gi-help-card {
+  gap: 12px;
+  padding: 18px 20px;
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+}
+
+.shell .gi-help-card h2 {
+  font: 400 20px/1.2 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--cream);
+}
+
+.shell .gi-help-card h2 > svg {
+  color: var(--sun);
+}
+
+.shell .gi-help-note {
+  color: var(--on-night-2);
+  font-size: 14px;
+}
+
+.shell .gi-contact {
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.5);
+}
+
+.shell .gi-contact-label {
+  color: var(--on-night-2);
+}
+
+.shell .gi-contact-value {
+  font: 400 19px/1.2 var(--font-num);
+  letter-spacing: 0.03em;
+  color: var(--sun);
+}
+
+.shell .gi-help-list,
+.shell .gi-help-steps {
+  color: var(--on-night);
+  font-size: 14px;
+}
+
+.shell .gi-help-list li::marker,
+.shell .gi-help-steps li::marker {
+  color: var(--sun);
+  font-family: var(--font-num);
+}
+
+.shell .gi-help-list strong {
+  color: var(--sun);
+}
+
+.shell .gi-help-warn {
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-size: 13px;
+  box-shadow: var(--pop-1);
+}
+
+.shell .gi-help-warn svg {
+  color: var(--coral-deep);
+}
+
+/* ---------- Announcements (help page list + unread dialog) ---------- */
+
+.shell .gi-notice {
+  border-radius: var(--r-lg);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.5);
+}
+
+.shell .gi-notice-list.in-dialog .gi-notice {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.shell .gi-notice-head > svg {
+  color: var(--sun);
+}
+
+.shell .gi-notice-head h2,
+.shell .gi-notice-head h3 {
+  font: 400 20px/1.25 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--cream);
+}
+
+.shell .gi-notice-head small {
+  color: var(--on-night-2);
+}
+
+.shell .gi-notice-lead,
+.shell .gi-notice-closing {
+  color: var(--on-night);
+}
+
+.shell .gi-notice-closing {
+  color: var(--sun);
+  font: 400 16px/1.6 var(--font-display);
+}
+
+.shell .gi-notice-points li {
+  padding: 9px 12px 9px 14px;
+  border-left: 0;
+  border-radius: var(--r-md);
+  background: var(--paper);
+  border: var(--line-thin) solid var(--ink-900);
+  box-shadow: inset 5px 0 0 var(--sun);
+}
+
+.shell .gi-notice-points strong {
+  color: var(--ink-900);
+  font: 400 16px/1.3 var(--font-display);
+}
+
+.shell .gi-notice-points span {
+  color: var(--ink-700);
+}
+
+/* ---------- Update toast & header unread dot ---------- */
+/* (Footer .gi-site-links are styled with the shop page in book-deck.css.) */
+
+.shell .gi-update-toast {
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-3);
+  font-weight: 600;
+}
+
+.shell .gi-update-toast > svg {
+  color: var(--sun-deep);
+}
+
+.shell .gi-help-btn .gi-unread-dot {
+  background: var(--coral);
+  border: 1.5px solid var(--ink-900);
+  box-shadow: none;
+  width: 9px;
+  height: 9px;
+  top: 3px;
+  right: 3px;
+}
+
+/* ---------- Memory card panel (settings dialog + help) ---------- */
+
+.shell .memory-card-panel {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.42);
+  color: var(--on-night);
+}
+
+.shell .gi-memcard-art {
+  filter: drop-shadow(0 4px 0 rgba(10, 6, 34, 0.55));
+}
+
+.shell .mcx-head-copy h3 {
+  font: 400 22px/1.2 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--cream);
+}
+
+.shell .mcx-head-copy h3 small {
+  font: 400 12px/1 var(--font-shout);
+  letter-spacing: 0.14em;
+  color: var(--sun);
+  vertical-align: 0.2em;
+}
+
+.shell .mcx-head-copy p {
+  color: var(--on-night-2);
+  font-size: 13.5px;
+}
+
+.shell .mc-backup-stamp {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: var(--panel);
+  color: var(--on-night-2);
+  font-size: 12.5px;
+}
+
+.shell .mcx-alert,
+.shell .volatile-banner {
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--coral);
+  color: var(--ink-900);
+  font-weight: 600;
+  box-shadow: var(--pop-1);
+}
+
+.shell .mcx-alert svg,
+.shell .volatile-banner svg {
+  color: var(--ink-900);
+}
+
+.shell .mc-health-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.5);
+  font-size: 13px;
+  color: var(--on-night-2);
+}
+
+.shell .mc-health-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--leaf);
+  min-width: 0;
+}
+
+.shell .mc-health-copy strong {
+  color: var(--cream);
+  font-weight: 700;
+}
+
+.shell .mc-health-copy em {
+  font-style: normal;
+  color: var(--on-night-2);
+}
+
+.shell .mc-warn-note {
+  color: var(--sun) !important;
+}
+
+/* Four slots: night tiles with an ink keyline; auto slot gets a leaf spine. */
+.shell .mcx-block {
+  gap: 9px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--night-600);
+  box-shadow: 0 4px 0 rgba(10, 6, 34, 0.55);
+}
+
+.shell .mcx-block.is-auto {
+  border-color: var(--ink-900);
+  box-shadow: inset 5px 0 0 var(--leaf), 0 4px 0 rgba(10, 6, 34, 0.55);
+}
+
+.shell .mcx-block.is-empty {
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 246, 224, 0.04) 0 8px, transparent 8px 16px),
+    var(--night-700);
+}
+
+.shell .mcx-block header {
+  color: var(--sun);
+}
+
+.shell .mcx-block header strong {
+  font: 400 17px/1.2 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--cream);
+}
+
+.shell .mcx-block header small {
+  color: var(--on-night-2);
+  font: 400 13px/1 var(--font-num);
+}
+
+.shell .mcx-stats div {
+  padding: 6px 0;
+  border-radius: var(--r-sm);
+  background: rgba(18, 12, 51, 0.55);
+}
+
+.shell .mcx-stats dt {
+  font-size: 11.5px;
+  color: var(--on-night-2);
+}
+
+.shell .mcx-stats dd {
+  font: 400 15px/1.1 var(--font-num);
+  color: var(--cream);
+}
+
+.shell .mcx-tags span {
+  padding: 2px 8px;
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.shell .mcx-empty-note {
+  color: var(--on-night-2);
+  font-size: 13px;
+}
+
+.shell .mcx-cleanup,
+.shell .mcx-legacy {
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.shell .mcx-legacy strong {
+  font-family: var(--font-display);
+  color: var(--ink-900);
+}
+
+.shell .mcx-legacy span {
+  color: var(--ink-700);
+}
+
+.shell .mc-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.shell .mc-action-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.5);
+}
+
+.shell .mc-ac-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--cream);
+  font: 400 16px/1.2 var(--font-display);
+}
+
+.shell .mc-ac-head svg {
+  color: var(--sun);
+}
+
+.shell .mc-action-card p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--on-night-2);
+}
+
+.shell .mc-btn {
+  justify-self: start;
+}
+
+.shell .mc-code-output {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+}
+
+.shell .mc-code-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-700);
+}
+
+.shell .mc-code-meta b {
+  color: var(--ink-900);
+  font-family: var(--font-num);
+}
+
+.shell .mc-code-output textarea,
+.shell .mc-import-controls textarea {
+  width: 100%;
+  resize: vertical;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: var(--night-950);
+  color: var(--cream);
+  padding: 9px 11px;
+  font: 600 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.03em;
+}
+
+.shell .mc-code-output textarea {
+  border-color: var(--ink-900);
+}
+
+.shell .mc-code-output textarea:focus-visible,
+.shell .mc-import-controls textarea:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.shell .mc-import-zone {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: var(--line-thin) solid var(--on-night-line);
+}
+
+.shell .mc-import-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.shell .mc-import-head h4 {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 400 16px/1.2 var(--font-display);
+  color: var(--cream);
+}
+
+.shell .mc-import-head h4 svg {
+  color: var(--sun);
+}
+
+.shell .mc-import-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.shell .mc-import-btns {
+  display: grid;
+  gap: 6px;
+}
+
+.shell .mc-preview-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--night-600);
+  box-shadow: inset 5px 0 0 var(--leaf);
+}
+
+.shell .mc-preview-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--leaf-hi);
+}
+
+.shell .mc-diff-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.shell .mc-diff-col {
+  padding: 9px 11px;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.55);
+}
+
+.shell .mc-diff-col.is-incoming {
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+}
+
+.shell .mc-diff-col small {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sun);
+  margin-bottom: 6px;
+}
+
+.shell .mc-diff-col.is-incoming small {
+  color: var(--coral-deep);
+}
+
+.shell .mc-diff-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.shell .mc-diff-col li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.shell .mc-diff-col li b {
+  font-family: var(--font-num);
+  font-weight: 400;
+}
+
+.shell .mc-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.shell .mcx-fragments li {
+  border-radius: var(--r-sm);
+  background: rgba(18, 12, 51, 0.55);
+  border: var(--line-thin) solid var(--on-night-line);
+}
+
+.shell .mcx-frag-copy {
+  color: var(--on-night);
+}
+
+.shell .mcx-edition {
+  border: var(--line-thin) solid var(--ink-900);
+  color: var(--ink-900);
+  font-weight: 700;
+}
+
+.shell .mcx-edition.e1 {
+  color: var(--ink-900);
+  background: var(--paper-2);
+}
+
+.shell .mcx-edition.e2 {
+  color: var(--ink-900);
+  background: var(--sun);
+}
+
+.shell .mc-recovery-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  margin-top: 0;
+  border: var(--line-thin) dashed var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.35);
+  font-size: 13px;
+  color: var(--on-night-2);
+}
+
+.shell .mc-rec-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1;
+  min-width: 200px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--on-night-2);
+}
+
+.shell .mc-rec-copy svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--sun);
+}
+
+.shell .mc-rec-copy strong {
+  color: var(--cream);
+}
+
+.shell .mc-status-ok,
+.shell .mc-status-err {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  color: var(--ink-900);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--pop-1);
+}
+
+.shell .mc-status-ok {
+  background: var(--leaf);
+}
+
+.shell .mc-status-err {
+  background: var(--coral);
+}
+
+@media (max-width: 680px) {
+  .shell .mc-action-grid,
+  .shell .mc-import-controls,
+  .shell .mc-diff-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Boot-time storage alert ---------- */
+
+.shell .storage-alert {
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-panel), inset 6px 0 0 var(--coral);
+  padding: 16px 18px 16px 22px;
+}
+
+.shell .storage-alert h2 {
+  font: 400 21px/1.2 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--coral-deep);
+}
+
+.shell .storage-alert p {
+  color: var(--ink-700);
+}
+
+/* ---------- Compensation activation page (#recover) ---------- */
+
+.shell .recovery-page .eyebrow {
+  font: 400 13px/1.2 var(--font-shout);
+  letter-spacing: 0.14em;
+  color: var(--sun);
+}
+
+.shell .recovery-page .eyebrow i {
+  width: 22px;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--coral);
+}
+
+.shell .recovery-page .recovery-sub {
+  color: var(--on-night-2);
+  font-size: 14px;
+}
+
+.shell .recovery-card {
+  padding: 22px;
+  border-radius: var(--r-xl);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+}
+
+.shell .recovery-card.is-warning {
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-panel), inset 6px 0 0 var(--sun-deep);
+}
+
+.shell .rc-head {
+  color: var(--sun);
+}
+
+.shell .rc-head > svg {
+  flex: none;
+}
+
+.shell .rc-head h2 {
+  font: 400 21px/1.2 var(--font-display);
+  color: var(--cream);
+}
+
+.shell .rc-head p {
+  color: var(--on-night-2);
+  font-size: 14px;
+}
+
+.shell .rc-status-bar {
+  border-radius: var(--r-md);
+  background: rgba(18, 12, 51, 0.5);
+  border: var(--line-thin) solid var(--on-night-line);
+  color: var(--on-night-2);
+  font-size: 13px;
+}
+
+.shell .rc-identity svg {
+  color: var(--sun);
+}
+
+.shell .rc-status-bar b {
+  color: var(--cream);
+}
+
+.shell .rc-form label {
+  color: var(--cream);
+  font: 400 16px/1.2 var(--font-display);
+}
+
+.shell .rc-input-row input {
+  min-height: 44px;
+  border-radius: var(--r-md);
+  background: var(--night-950);
+  border: var(--line) solid var(--ink-900);
+  box-shadow: inset 0 0 0 1.5px var(--on-night-line-2);
+  color: var(--cream);
+  font-size: 15px;
+}
+
+.shell .rc-input-row input::placeholder {
+  color: var(--on-night-3);
+}
+
+.shell .rc-input-row input:focus,
+.shell .rc-input-row input:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+  border-color: var(--ink-900);
+}
+
+.shell .rc-hint {
+  color: var(--on-night-2);
+  font-size: 12.5px;
+}
+
+.shell .rc-error {
+  border-radius: var(--r-md);
+  background: var(--coral);
+  border: var(--line) solid var(--ink-900);
+  color: var(--ink-900);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.shell .rc-preview-box {
+  border-radius: var(--r-lg);
+  background: var(--night-600);
+  border: var(--line) solid var(--ink-900);
+}
+
+.shell .rc-preview-head {
+  color: var(--on-night);
+}
+
+.shell .rc-preview-head svg {
+  color: var(--leaf);
+}
+
+.shell .rc-preview-head b {
+  color: var(--sun);
+}
+
+.shell .rc-diff-col {
+  border-radius: var(--r-md);
+  background: rgba(18, 12, 51, 0.5);
+  border: var(--line-thin) solid var(--on-night-line);
+}
+
+.shell .rc-diff-col.is-incoming {
+  background: var(--paper);
+  border: var(--line-thin) solid var(--ink-900);
+  color: var(--ink-900);
+}
+
+.shell .rc-diff-col small {
+  color: var(--on-night-2);
+  font-size: 12px;
+}
+
+.shell .rc-diff-col.is-incoming small {
+  color: var(--coral-deep);
+  font-weight: 700;
+}
+
+.shell .rc-diff-col li {
+  color: var(--on-night);
+  font-size: 13px;
+}
+
+.shell .rc-diff-col.is-incoming li {
+  color: var(--ink-900);
+}
+
+.shell .rc-gold-num {
+  color: var(--sun);
+  font: 400 16px/1 var(--font-num);
+}
+
+.shell .rc-diff-col.is-incoming .rc-gold-num {
+  color: var(--ink-900);
+}
+
+.shell .rc-confirm-check {
+  border-radius: var(--r-md);
+  background: var(--paper);
+  border: var(--line-thin) solid var(--ink-900);
+  color: var(--ink-900);
+  font-size: 13px;
+}
+
+.shell .rc-confirm-check input {
+  accent-color: var(--coral);
+}
+
+.shell .rc-done-box {
+  border-radius: var(--r-lg);
+  background: var(--night-600);
+  border: var(--line) solid var(--ink-900);
+  box-shadow: inset 6px 0 0 var(--leaf);
+}
+
+.shell .rc-done-head {
+  color: var(--leaf);
+}
+
+.shell .rc-done-head h3 {
+  font: 400 19px/1.2 var(--font-display);
+  color: var(--cream);
+}
+
+.shell .rc-done-head p {
+  color: var(--on-night-2);
+  font-size: 14px;
+}
+
+/* ---------- Focus rings ---------- */
+
+.shell :is(.gi-help, .gi-notice-list, .memory-card-panel, .recovery-page, .gi-update-toast, .storage-alert) :is(button, a, summary):focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+}

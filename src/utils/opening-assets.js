@@ -20,14 +20,6 @@ export const RARITY_BURST_URLS = Object.freeze(
   ["matte", "satin", "holo", "cosmos", "mythic"].map((tier) => assetUrl(`/art/opening/rarity-burst-${tier}.webp`)),
 );
 
-// Book! stage dressing (book-stage.css generated-art pass).
-export const BOOK_STAGE_ART_URLS = Object.freeze([
-  "/art/book/summon-sigil-768.webp",
-  "/art/book/book-stage-desk.webp",
-  "/art/book/page-clasp.webp",
-  "/art/book/battle-watermark.webp",
-]);
-
 export function getPackImageUrl(artId, size = 640) {
   const safeId = packArtId(artId);
   const safeSize = PACK_ART_SIZES.has(Number(size)) ? Number(size) : 640;
@@ -81,14 +73,12 @@ export function preloadPackArt(artId, priority = "high") {
  */
 export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter = false } = {}) {
   if (typeof window === "undefined" || typeof Image === "undefined") return;
-  const isMobile = window.matchMedia?.("(max-width: 600px)").matches;
   const allPackIds = includeStarter
     ? PACK_ART_IDS
     : PACK_ART_IDS.filter((id) => id !== "starter");
   const highUrls = [
     getPackImageUrl("relic"),
     "/art/icons/coin.webp",
-    isMobile ? "/art/shop-v3/counter-table-mobile.webp" : "/art/shop-v3/counter-table.webp",
     frame === "illustrated" ? ILLUSTRATED_CARD_BACK_URL : UI_CARD_BACK_URL,
   ];
   const lowUrls = [
@@ -108,8 +98,6 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
         ]
       : []),
     ...RARITY_BURST_URLS,
-    // Book! summon plays in its first ~0.4 s; a cold sigil would miss it.
-    ...BOOK_STAGE_ART_URLS,
   ];
   highUrls.forEach((url) => { void warmSharedUrl(url, "high"); });
   lowUrls.forEach((url) => { void warmSharedUrl(url, "low"); });
