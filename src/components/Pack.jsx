@@ -1,8 +1,10 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Eye, Layers3, Sparkles } from "lucide-react";
+import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Eye, Layers3, Sparkles, X } from "lucide-react";
 import { series } from "../game";
 import { packArtId } from "../game-rules";
-import { PACK_UNLOCK_RULES, effectivePackCost } from "../book-engine";
+import { PACK_LADDER, PACK_LADDER_IDS } from "../pack-ladder";
+import { effectivePackCost } from "../book-engine";
 import useOffscreenPause from "../utils/useOffscreenPause";
 import {
   getPackFoilUrl,
@@ -12,12 +14,35 @@ import {
 } from "../utils/opening-assets";
 import useSpringTilt from "../utils/useSpringTilt";
 import { ILLUSTRATED_CARD_BACK_URL } from "../card-frames";
-import { playClick, playHoverTick } from "../utils/sound";
+import { playClick, playHoverTick, playLockedTap } from "../utils/sound";
+import { AffixPrismGlyph, BrassPadlockGlyph } from "./IslandGlyphs";
+import { CoinText } from "./CoinText";
 import "../styles/shop-art.css";
 import "../styles/shop.css";
 
 import { Coin } from "./Coin";
 export { Coin };
+
+/* ============================================================================
+ * 拆包台 · PackCounter (v4 pack ladder, docs/gameplay-v4.md §3 / §9)
+ *
+ * <PackCounter
+ *   packs          — catalogue pack views [{ id, name, cost, cardsPerPack, altChance, forceAlt? }]
+ *   ladder         — session.adventure.packLadder: [{ id, name, cost, cardsPerPack, unlocked,
+ *                    gifted, conditions: [{ kind?, label, value, target, done }], best }]
+ *                    Optional: old sessions fall back to `unlockedPacks` + static ladder labels.
+ *   coins busy pendingId
+ *   buy(pack)      — purchase / open the selected pack
+ *   preview(pack)  — open the pool dialog
+ *   unlockedPacks  — session.book.unlockedPacks (fallback + union with the ladder)
+ *   freePacks      — { [packId]: n } free vouchers
+ *   discountRate revealReady />
+ *
+ * The rail lists every unlocked pack in ladder order, then up to two brass
+ * lock slots for the next locked packs. Clicking a lock opens a paper popover
+ * with the live unlock progress (one bar per alternative condition).
+ * No extra props beyond the contract.
+ * ========================================================================== */
 
 const PACK_PHASE = {
   starter: 0.6,
@@ -29,6 +54,9 @@ const PACK_PHASE = {
   wilds: 3.1,
   dorias: 1.7,
   rare: 1.2,
+  pure_slot: 2.6,
+  slot_trio: 3.6,
+  full_art: 0.9,
 };
 
 /* Seam just under the printed top seal (the new wrappers' crimp ends at ~11%).
@@ -213,20 +241,71 @@ export function PackArt({
   );
 }
 
+/* Two-character labels for the narrow / mobile rail. */
 const railLabels = {
-  relic: "主线",
+  relic: "基础",
   adventure: "冒险",
   wilds: "生态",
   dorias: "奇运",
-  rare: "稀有",
   spell: "咒语",
+  pure_slot: "指定",
+  rare: "稀有",
+  slot_trio: "三连",
+  full_art: "全幅",
 };
 
-/* Packs that are open from the very first visit (used when the session has no
- * book state yet, so locked packs never leak into the rail). */
-const STARTER_PACK_IDS = Object.values(PACK_UNLOCK_RULES)
-  .filter((rule) => rule.starterUnlocked)
-  .map((rule) => rule.id);
+const LADDER_ORDER = new Map(PACK_LADDER_IDS.map((id, idx) => [id, idx]));
+const STARTER_PACK_IDS = PACK_LADDER.filter((pack) => pack.starterUnlocked).map((pack) => pack.id);
+const MAX_LOCK_SLOTS = 2;
+/* Rail tiles switch to compact vertical stickers above this count (desktop). */
+const DENSE_RAIL_AT = 7;
+const COIN_CONDITION_KINDS = new Set(["harvestTotal", "bestHarvest"]);
+const NO_PACKS = [];
+
+export function packTitle(id, fallback = "") {
+  return series[id]?.title || fallback || "卡包";
+}
+
+export function isFullArtPack(pack) {
+  if (!pack) return false;
+  if (pack.forceAlt || pack.id === "full_art") return true;
+  return Number(pack.altChance) >= 1;
+}
+
+function toIdList(value) {
+  if (Array.isArray(value)) return value.map(String);
+  if (value instanceof Set) return Array.from(value, String);
+  return null;
+}
+
+function ladderIndex(id) {
+  return LADDER_ORDER.has(id) ? LADDER_ORDER.get(id) : Number.MAX_SAFE_INTEGER;
+}
+
+/* Lock-slot view model: live ladder entry when the session has one, else the
+ * static ladder labels without progress numbers. */
+function lockEntryFor(def, live) {
+  if (live) {
+    const conditions = Array.isArray(live.conditions) && live.conditions.length > 0
+      ? live.conditions
+      : def.unlock.map((c) => ({ kind: c.kind, label: c.label, target: c.target, value: null, done: false }));
+    const best = Number(live.best);
+    return {
+      id: def.id,
+      name: live.name || def.name,
+      gifted: live.gifted ?? def.gift,
+      conditions,
+      best: Number.isFinite(best) ? Math.max(0, Math.min(1, best)) : null,
+    };
+  }
+  return {
+    id: def.id,
+    name: def.name,
+    gifted: def.gift,
+    conditions: def.unlock.map((c) => ({ kind: c.kind, label: c.label, target: c.target, value: null, done: false })),
+    best: null,
+  };
+}
 
 /* Which unlocked packs the player has already been shown (for the one-time
  * "NEW" celebration). Stored per browser; failures just skip the celebration. */
@@ -269,8 +348,175 @@ function PackPrice({ cost, discountedCost, freeCount }) {
   );
 }
 
+/* ---------- Lock popover: live unlock conditions ---------- */
+
+function ConditionRow({ condition }) {
+  const target = Math.max(0, Number(condition.target) || 0);
+  const rawValue = Number(condition.value);
+  const hasValue = condition.value !== null && condition.value !== undefined && Number.isFinite(rawValue);
+  const value = hasValue ? Math.max(0, Math.min(target || rawValue, rawValue)) : 0;
+  const done = Boolean(condition.done) || (hasValue && target > 0 && value >= target);
+  const ratio = done ? 1 : target > 0 ? value / target : 0;
+  const coinKind = COIN_CONDITION_KINDS.has(condition.kind) || /金币/.test(condition.label || "");
+  const binary = condition.kind === "ownsAny";
+
+  return (
+    <li className={"plp-cond" + (done ? " is-done" : "")}>
+      <span className="plp-label">
+        <CoinText text={String(condition.label || "")} />
+      </span>
+      {hasValue && (
+        <b className="plp-count">
+          {binary ? (
+            done ? "已拥有" : "未拥有"
+          ) : (
+            <span className="gi-coins">
+              {coinKind && <Coin size="xs" />}
+              {value}
+              <i>/</i>
+              {target}
+            </span>
+          )}
+        </b>
+      )}
+      {hasValue && (
+        <span
+          className="plp-bar"
+          role="progressbar"
+          aria-label={condition.label}
+          aria-valuemin={0}
+          aria-valuemax={target || 1}
+          aria-valuenow={done ? target || 1 : value}
+        >
+          <i style={{ transform: `scaleX(${ratio.toFixed(4)})` }} />
+        </span>
+      )}
+    </li>
+  );
+}
+
+function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
+  const popRef = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const [place, setPlace] = useState(null);
+  const title = packTitle(entry.id, entry.name);
+  const artId = packArtId(entry.id);
+
+  useLayoutEffect(() => {
+    const pop = popRef.current;
+    if (!pop || !anchor) return undefined;
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      if (!anchor.isConnected) return;
+      const r = anchor.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth || window.innerWidth;
+      const vh = window.innerHeight;
+      const w = pop.offsetWidth;
+      const h = pop.offsetHeight;
+      const left = Math.max(12, Math.min(r.right - w, vw - w - 12));
+      const below = r.bottom + 12;
+      const side = below + h > vh - 12 && r.top - h - 12 > 12 ? "top" : "bottom";
+      const top = side === "top" ? r.top - h - 12 : below;
+      const arrow = Math.max(22, Math.min(w - 22, r.left + r.width / 2 - left));
+      setPlace({ left, top, arrow, side });
+    };
+    const schedule = () => {
+      if (!raf) raf = window.requestAnimationFrame(measure);
+    };
+    measure();
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, true);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule, true);
+    };
+  }, [anchor]);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      closeRef.current?.(true);
+    };
+    const onPointer = (event) => {
+      const target = event.target;
+      if (popRef.current?.contains(target) || anchor?.contains(target)) return;
+      closeRef.current?.(false);
+    };
+    window.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onPointer, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onPointer, true);
+    };
+  }, [anchor]);
+
+  // Focus once the popover is placed (it stays hidden until then).
+  const focusedRef = useRef(false);
+  useEffect(() => {
+    if (!place || focusedRef.current) return;
+    focusedRef.current = true;
+    popRef.current?.focus({ preventScroll: true });
+  }, [place]);
+
+  return createPortal(
+    <div
+      ref={popRef}
+      className={`pack-lock-pop gi-paper pk-${entry.id}${place ? " is-placed" : ""}`}
+      data-side={place?.side || "bottom"}
+      role="dialog"
+      aria-label={`${title}解锁条件`}
+      tabIndex={-1}
+      style={place ? { "--pop-left": `${place.left}px`, "--pop-top": `${place.top}px`, "--pop-arrow": `${place.arrow}px` } : undefined}
+    >
+      <span className="plp-arrow" aria-hidden="true" />
+      <header className="plp-head">
+        <span className="plp-seal" aria-hidden="true">
+          <img src={getPackImageUrl(artId, 128)} alt="" width="40" height="58" decoding="async" />
+          <BrassPadlockGlyph solid size={22} />
+        </span>
+        <span className="plp-title">
+          <small>解锁条件</small>
+          <b>{title}</b>
+        </span>
+        <button type="button" className="plp-close" aria-label="关闭" onClick={() => onClose(true)}>
+          <X size={16} strokeWidth={2.6} />
+        </button>
+      </header>
+      <ol className="plp-conds">
+        {entry.conditions.map((condition, idx) => (
+          <Fragment key={(condition.kind || "c") + idx}>
+            {idx > 0 && (
+              <li className="plp-or">
+                <span>或</span>
+              </li>
+            )}
+            <ConditionRow condition={condition} />
+          </Fragment>
+        ))}
+      </ol>
+      {(entry.gifted || freeCount > 0) && (
+        <div className="plp-gift">
+          <span className="plp-gift-thumb" aria-hidden="true">
+            <img src={getPackImageUrl(artId, 128)} alt="" width="26" height="38" decoding="async" />
+          </span>
+          <b>{entry.gifted ? "解锁立赠 1 包" : `已有 ${freeCount} 张券`}</b>
+          {entry.gifted && freeCount > 0 && <small>另有券 ×{freeCount}</small>}
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
+}
+
+/* ---------- Counter ---------- */
+
 export default function PackCounter({
   packs,
+  ladder = null,
   coins,
   busy,
   pendingId,
@@ -282,27 +528,58 @@ export default function PackCounter({
   revealReady = true,
 }) {
   const rootRef = useRef(null);
+  const lockRefs = useRef(new Map());
   const [selectedId, setSelectedId] = useState("relic");
   const [freshIds, setFreshIds] = useState(() => new Set());
   const [toastId, setToastId] = useState(null);
+  const [lockOpenId, setLockOpenId] = useState(null);
   useOffscreenPause(rootRef);
 
-  const unlockedList = Array.isArray(unlockedPacks)
-    ? unlockedPacks.map(String)
-    : unlockedPacks instanceof Set
-      ? Array.from(unlockedPacks, String)
-      : null;
+  const safePacks = Array.isArray(packs) ? packs : NO_PACKS;
+  const ladderList = Array.isArray(ladder) && ladder.length > 0 ? ladder : null;
+  const ladderKey = ladderList
+    ? ladderList
+        .map((e) => `${e?.id}:${e?.unlocked ? 1 : 0}:${Number(e?.best || 0).toFixed(3)}:${(e?.conditions || []).map((c) => c?.value).join("/")}`)
+        .join("|")
+    : "";
+  const unlockedList = toIdList(unlockedPacks);
   const unlockedKey = unlockedList ? [...unlockedList].sort().join(",") : "";
 
-  // Locked packs are hidden entirely: only unlocked ones (or packs without an
-  // unlock rule) reach the rail, and the selection always falls back to one.
-  const visiblePacks = useMemo(() => {
-    const open = new Set(unlockedList ?? STARTER_PACK_IDS);
-    return packs.filter((entry) => !PACK_UNLOCK_RULES[entry.id] || open.has(entry.id));
+  // Unlocked = ladder says so OR the book lists it (union never hides a
+  // purchasable pack); old sessions without either see the starter packs.
+  const openIds = useMemo(() => {
+    const open = new Set(STARTER_PACK_IDS);
+    if (ladderList) {
+      for (const entry of ladderList) if (entry?.unlocked) open.add(String(entry.id));
+    }
+    if (unlockedList) for (const id of unlockedList) open.add(id);
+    return open;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [packs, unlockedKey]);
-  const lockedCount = packs.length - visiblePacks.length;
+  }, [ladderKey, unlockedKey]);
+
+  const visiblePacks = useMemo(() => {
+    const list = safePacks.filter((entry) => !LADDER_ORDER.has(entry.id) || openIds.has(entry.id));
+    return list
+      .map((entry, idx) => ({ entry, idx }))
+      .sort((a, b) => ladderIndex(a.entry.id) - ladderIndex(b.entry.id) || a.idx - b.idx)
+      .map(({ entry }) => entry);
+  }, [safePacks, openIds]);
+
+  // Next 1–2 locked packs in ladder order (only packs this catalogue sells).
+  const { lockSlots, moreLocked } = useMemo(() => {
+    const offered = new Set(safePacks.map((entry) => entry.id));
+    const liveById = new Map((ladderList || []).filter(Boolean).map((entry) => [String(entry.id), entry]));
+    const locked = PACK_LADDER.filter((def) => offered.has(def.id) && !openIds.has(def.id));
+    return {
+      lockSlots: locked.slice(0, MAX_LOCK_SLOTS).map((def) => lockEntryFor(def, liveById.get(def.id))),
+      moreLocked: Math.max(0, locked.length - MAX_LOCK_SLOTS),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [safePacks, openIds, ladderKey]);
+
   const pack = visiblePacks.find(({ id }) => id === selectedId) || visiblePacks[0];
+  const openLock = lockSlots.find((slot) => slot.id === lockOpenId) || null;
+  const dense = visiblePacks.length + lockSlots.length >= DENSE_RAIL_AT;
 
   // Eagerly warm the wrappers the player can actually buy.
   useEffect(() => {
@@ -312,27 +589,33 @@ export default function PackCounter({
   }, [visiblePacks]);
 
   // One-time celebration for packs unlocked since the last visit.
+  const openKey = [...openIds].sort().join(",");
   useEffect(() => {
-    if (!unlockedList || !revealReady) return;
+    if ((!unlockedList && !ladderList) || !revealReady) return;
+    const current = [...openIds];
     const seen = readSeenPacks();
-    const current = new Set(unlockedList);
     if (!seen) {
-      writeSeenPacks(current);
+      writeSeenPacks(new Set(current));
       return;
     }
-    const fresh = unlockedList.filter((id) => !seen.has(id) && packs.some((p) => p.id === id));
+    const fresh = current.filter((id) => !seen.has(id) && safePacks.some((p) => p.id === id));
     if (fresh.length === 0) return;
     writeSeenPacks(new Set([...seen, ...current]));
     setFreshIds((cur) => new Set([...cur, ...fresh]));
-    setToastId(fresh[fresh.length - 1]);
+    setToastId(fresh.sort((a, b) => ladderIndex(a) - ladderIndex(b))[fresh.length - 1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unlockedKey, revealReady, packs]);
+  }, [openKey, revealReady, safePacks]);
 
   useEffect(() => {
     if (!toastId) return undefined;
     const timer = window.setTimeout(() => setToastId(null), 4200);
     return () => window.clearTimeout(timer);
   }, [toastId]);
+
+  // A lock that just opened closes its popover.
+  useEffect(() => {
+    if (lockOpenId && !openLock) setLockOpenId(null);
+  }, [lockOpenId, openLock]);
 
   if (!pack) return null;
   const meta = series[pack.id] || { title: pack.name, tag: pack.name, desc: "" };
@@ -341,6 +624,8 @@ export default function PackCounter({
   const chargeCost = freeCount > 0 ? 0 : discountedCost;
   const affordable = freeCount > 0 || coins >= chargeCost;
   const isFresh = freshIds.has(pack.id);
+  const fullArt = isFullArtPack(pack);
+  const altPct = Number(pack.altChance);
 
   const select = (id) => {
     if (id === pack.id) return;
@@ -362,6 +647,17 @@ export default function PackCounter({
     buy(pack);
   };
 
+  const toggleLock = (id) => {
+    playLockedTap();
+    setLockOpenId((cur) => (cur === id ? null : id));
+  };
+
+  const closeLock = (refocus) => {
+    const anchor = lockRefs.current.get(lockOpenId);
+    setLockOpenId(null);
+    if (refocus) anchor?.focus({ preventScroll: true });
+  };
+
   const buyLabel =
     pendingId === pack.id
       ? "正在取包…"
@@ -372,10 +668,10 @@ export default function PackCounter({
           : "金币不足";
 
   return (
-    <div ref={rootRef} className={`pack-counter pk-${pack.id}`} data-series={pack.id}>
-      <div className="pack-rail" role="group" aria-label="选择卡包">
+    <div ref={rootRef} className={`pack-counter pk-${pack.id}${fullArt ? " is-premium" : ""}`} data-series={pack.id}>
+      <div className={"pack-rail" + (dense ? " is-dense" : "")} role="group" aria-label="选择卡包">
         {visiblePacks.map((entry) => {
-          const entryMeta = series[entry.id] || { title: entry.name };
+          const entryTitle = packTitle(entry.id, entry.name);
           const entryFree = Number(freePacks?.[entry.id] || 0);
           const fresh = freshIds.has(entry.id);
           return (
@@ -383,8 +679,8 @@ export default function PackCounter({
               key={entry.id}
               type="button"
               aria-pressed={entry.id === pack.id}
-              aria-label={"选择" + entryMeta.title + (fresh ? "（新解锁）" : "")}
-              className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}`}
+              aria-label={"选择" + entryTitle + (fresh ? "（新解锁）" : "")}
+              className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}${isFullArtPack(entry) ? " is-premium" : ""}`}
               disabled={busy}
               onPointerEnter={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
               onFocus={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
@@ -394,8 +690,8 @@ export default function PackCounter({
                 <img src={getPackImageUrl(packArtId(entry.id), 128)} alt="" width="42" height="60" decoding="async" />
               </span>
               <span className="pack-choice-text">
-                <b className="pack-choice-long">{entryMeta.title}</b>
-                <b className="pack-choice-short">{railLabels[entry.id] || entryMeta.title}</b>
+                <b className="pack-choice-long">{entryTitle}</b>
+                <b className="pack-choice-short">{railLabels[entry.id] || entryTitle}</b>
                 {entryFree > 0 ? (
                   <small className="pack-free-dot">免费 ×{entryFree}</small>
                 ) : (
@@ -406,22 +702,56 @@ export default function PackCounter({
             </button>
           );
         })}
-        {lockedCount > 0 && (
-          <div
-            className="pack-choice pack-mystery"
-            role="note"
-            aria-label={`还有 ${lockedCount} 种卡包待解锁，继续冒险解锁更多卡包`}
-            title="继续冒险，解锁更多卡包"
-          >
-            <span className="pack-mystery-art" aria-hidden="true">?</span>
-            <span className="pack-choice-text">
-              <b className="pack-choice-long">继续冒险，解锁更多</b>
-              <b className="pack-choice-short">待解锁</b>
-              <small>还有 {lockedCount} 种卡包</small>
-            </span>
-          </div>
-        )}
+        {lockSlots.map((slot, idx) => {
+          const slotTitle = packTitle(slot.id, slot.name);
+          const open = slot.id === lockOpenId;
+          const last = idx === lockSlots.length - 1;
+          return (
+            <button
+              key={slot.id}
+              ref={(el) => {
+                if (el) lockRefs.current.set(slot.id, el);
+                else lockRefs.current.delete(slot.id);
+              }}
+              type="button"
+              className={`pack-choice pack-lock pk-${slot.id}${open ? " is-open" : ""}`}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              aria-label={`${slotTitle}未解锁，查看解锁条件`}
+              onClick={() => toggleLock(slot.id)}
+            >
+              <span className="pack-lock-art" aria-hidden="true">
+                <img src={getPackImageUrl(packArtId(slot.id), 128)} alt="" width="42" height="60" decoding="async" />
+                <span className="pack-lock-band" />
+                <BrassPadlockGlyph solid size={22} className="pack-lock-glyph" />
+              </span>
+              <span className="pack-choice-text">
+                <b className="pack-choice-long">{slotTitle}</b>
+                <b className="pack-choice-short">{railLabels[slot.id] || slotTitle}</b>
+                {slot.best !== null ? (
+                  <span className="pack-lock-meter" aria-hidden="true">
+                    <i style={{ transform: `scaleX(${Math.max(0.04, slot.best).toFixed(3)})` }} />
+                  </span>
+                ) : (
+                  <small>待解锁</small>
+                )}
+              </span>
+              {last && moreLocked > 0 && (
+                <span className="pack-lock-more" aria-label={`还有 ${moreLocked} 款待解锁`}>+{moreLocked}</span>
+              )}
+            </button>
+          );
+        })}
       </div>
+
+      {openLock && (
+        <LockPopover
+          entry={openLock}
+          anchor={lockRefs.current.get(openLock.id) || null}
+          freeCount={Number(freePacks?.[openLock.id] || 0)}
+          onClose={closeLock}
+        />
+      )}
 
       <div className="counter-stage">
         <div className="cs-decor" aria-hidden="true">
@@ -439,7 +769,7 @@ export default function PackCounter({
         {toastId && freshIds.has(toastId) && (
           <button type="button" className="counter-unlock-toast" onClick={() => select(toastId)}>
             <span className="gi-eyebrow">NEW PACK</span>
-            <b>新卡包到货 · {series[toastId]?.title || "神秘卡包"}</b>
+            <b>新卡包到货 · {packTitle(toastId)}</b>
           </button>
         )}
 
@@ -461,13 +791,22 @@ export default function PackCounter({
         <section className="pack-offer gi-paper" aria-label={meta.title}>
           <div className="pack-idline">
             <span className="pack-en">{meta.en || "BOOSTER"}</span>
-            <span className="pack-tag-chip">{pack.id === "relic" ? "主线 · 指定口袋" : meta.tag}</span>
+            <span className="pack-tag-chip">{meta.tag}</span>
           </div>
           <h3>{meta.title}</h3>
           <p className="pack-description">{meta.desc}</p>
           <div className="pack-facts">
             <span><Layers3 size={14} strokeWidth={2.2} /> 每包 {pack.cardsPerPack} 张</span>
-            <span><Sparkles size={14} strokeWidth={2.2} /> 异画 {Number((pack.altChance * 100).toFixed(1))}%</span>
+            {fullArt ? (
+              <>
+                <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> 必出全幅异画</span>
+                <span><AffixPrismGlyph size={14} /> 双词条 A 阶起</span>
+              </>
+            ) : (
+              Number.isFinite(altPct) && (
+                <span><Sparkles size={14} strokeWidth={2.2} /> 异画 {Number((altPct * 100).toFixed(1))}%</span>
+              )
+            )}
           </div>
 
           <button

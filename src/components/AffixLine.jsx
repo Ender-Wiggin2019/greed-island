@@ -1,13 +1,26 @@
 import React, { useEffect, useRef, useState } from "react";
 import { playAffixLine, playAffixOmen } from "../utils/sound";
-import { AffixGlyph } from "./IslandGlyphs";
+import { AffixGlyphV4, MasterEggGlyph } from "./IslandGlyphs";
 import AffixDetail from "./AffixDetail";
+import { GROWTH_DEFS } from "../book-engine";
 import "../styles/affix.css";
 
 /* ============================================================================
  * AFFIX LINE — the one component every affix uses (exclusive or universal).
- *   [rank block] [glyph] [专 seal?] name · fuzzy text [status] [socket | >]
+ *   [rank block] [glyph] [专 seal?] name · one-line text [status] [socket | >]
  * Exact numbers live in the codex popup; the line itself stays short.
+ *
+ * Exports
+ *   <AffixLine affix status compact active boosted onToggle toggleHint stacks detail inert />
+ *       affix   describeUniversalAffix() / describeExclusiveAffix() shape
+ *       stacks  历练 (quest) layers to show as "+N" (alias: `growth`, legacy)
+ *       detail  context for the codex: { cardName, cardId, questStacks, growth }
+ *   <AffixGems affixes max />            tiny rank gems (thumbnails)
+ *   <AffixChips affixes max size />      universal affixes as rank-coloured glyph chips
+ *   <GrowthBadge growth />               "Lv.N" / "蛋" / "破壳" sticker (growthView shape)
+ *   <GrowthBar growth />                 thin exp bar (growthView.progress)
+ *   <GrowthMeter growth />               badge + label + exp/next + bar + one next-step line
+ *   <AffixReveal lines … />              sequential reveal used by the opening stage
  * ============================================================================ */
 
 function RankBlock({ rank }) {
@@ -34,7 +47,7 @@ function StatusTag({ status, previousRank, rank }) {
 }
 
 /**
- * One affix as a chunky game tag: [rank block] [glyph] name · fuzzy text.
+ * One affix as a chunky game tag: [rank block] [glyph] name · one-line text.
  * Click opens the affix codex (AffixDetail). `onToggle` adds an equip socket
  * on the right (and an equip button inside the codex).
  */
@@ -47,6 +60,7 @@ export function AffixLine({
   onToggle = null,
   onClick = null,
   toggleHint = "",
+  stacks = null,
   growth = null,
   detail = null,
   inert = false,
@@ -57,12 +71,12 @@ export function AffixLine({
   if (!affix) return null;
   const toggle = onToggle || onClick;
   const exclusive = affix.kind === "exclusive";
+  const layers = Number(stacks ?? (typeof growth === "number" ? growth : 0)) || 0;
   const cls = [
     "affix-line",
     `rank-${affix.rank}`,
     exclusive ? "kind-exclusive" : "kind-universal",
-    affix.id === "negative" ? "is-negative" : "",
-    affix.id === "glass" ? "is-glass" : "",
+    affix.id === "crystal" ? "is-crystal" : "",
     affix.negative ? "is-cursed" : "",
     compact ? "is-compact" : "",
     toggle ? "has-socket" : "",
@@ -103,13 +117,13 @@ export function AffixLine({
         <RankBlock rank={affix.rank} />
         {!exclusive && (
           <span className="al-glyph" aria-hidden="true">
-            <AffixGlyph id={affix.id} size={compact ? 14 : 17} />
+            <AffixGlyphV4 id={affix.id} size={compact ? 15 : 18} />
           </span>
         )}
         {exclusive && <span className="al-seal" aria-hidden="true">专</span>}
         <span className="al-name">{affix.name}</span>
         <span className="al-text">{affix.text}</span>
-        {growth != null && growth > 0 && <span className="al-growth">+{growth}</span>}
+        {layers > 0 && <span className="al-growth">+{layers}</span>}
         {status && status !== "exclusive" && (
           <StatusTag status={status} previousRank={affix.previousRank} rank={affix.rank} />
         )}
@@ -143,6 +157,7 @@ export function AffixLine({
           affix={affix}
           context={{
             ...(detail || {}),
+            questStacks: detail?.questStacks ?? layers,
             equipped: active,
             onToggle: toggle || null,
             toggleHint,
@@ -159,12 +174,89 @@ export function AffixGems({ affixes = [], max = 4 }) {
   return (
     <span className="affix-gems" aria-hidden="true">
       {affixes.slice(0, max).map((a, i) => (
-        <i
-          key={(a?.id || "x") + i}
-          className={`ag rank-${a.rank}${a.kind === "exclusive" ? " is-ex" : ""}${a.id === "negative" ? " is-negative" : ""}`}
-        />
+        <i key={(a?.id || "x") + i} className={`ag rank-${a.rank}${a.kind === "exclusive" ? " is-ex" : ""}`} />
       ))}
     </span>
+  );
+}
+
+/** Universal affixes as die-cut glyph chips in their rank colour (exclusive lines are skipped). */
+export function AffixChips({ affixes = [], max = 2, size = 12, className = "" }) {
+  const list = affixes.filter((a) => a && a.kind !== "exclusive").slice(0, max);
+  if (list.length === 0) return null;
+  return (
+    <span className={("affix-chips " + className).trim()} aria-hidden="true">
+      {list.map((a, i) => (
+        <i key={a.id + i} className={`ax-chip rank-${a.rank}${a.boosted ? " is-boosted" : ""}`} title={`${a.name} ${a.rank} · ${a.text}`}>
+          <AffixGlyphV4 id={a.id} size={size} />
+        </i>
+      ))}
+    </span>
+  );
+}
+
+/* ---------- Growth (cardExp levels, eggs) ---------- */
+
+/** Short badge text for a growthView: "Lv.N", eggs "蛋" until they hatch ("破壳"). */
+export function growthBadgeText(growth) {
+  if (!growth) return "";
+  if (growth.egg) return growth.awakened ? "破壳" : "蛋";
+  return `Lv.${growth.level}`;
+}
+
+export function GrowthBadge({ growth, className = "" }) {
+  if (!growth) return null;
+  const cls = [
+    "gx-badge",
+    growth.egg ? "is-egg" : "",
+    growth.awakened ? "is-awake" : "",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <span className={cls} aria-label={growth.egg ? (growth.awakened ? "已破壳觉醒" : "孵化中") : `等级 ${growth.level}/${growth.maxLevel}`}>
+      {growth.egg && <MasterEggGlyph size={11} hatched={growth.awakened} />}
+      <b>{growthBadgeText(growth)}</b>
+    </span>
+  );
+}
+
+export function GrowthBar({ growth, className = "" }) {
+  if (!growth) return null;
+  const p = growth.awakened ? 1 : Math.max(0, Math.min(1, Number(growth.progress) || 0));
+  return (
+    <span className={("gx-bar" + (growth.awakened ? " is-full " : " ") + className).trim()} aria-hidden="true">
+      <i style={{ transform: `scaleX(${p})` }} />
+    </span>
+  );
+}
+
+/** One line for the next step: next level's effect, the hatch reward, or the awakened effect. */
+function growthNextLine(growth) {
+  const def = GROWTH_DEFS[growth.cardId];
+  if (!def) return "";
+  if (growth.awakened) return def.awakenText || def.perLevel?.[def.perLevel.length - 1] || "";
+  if (growth.egg) return def.awakenText ? `破壳后：${def.awakenText}` : "";
+  const next = def.perLevel?.[growth.level];
+  return next ? `Lv.${growth.level + 1}：${next}` : "";
+}
+
+/** Badge + label + exp / next + bar + one next-step line. */
+export function GrowthMeter({ growth, compact = false, className = "" }) {
+  if (!growth) return null;
+  const line = growthNextLine(growth);
+  const count = growth.nextExp == null ? `${growth.exp}` : `${growth.exp}/${growth.nextExp}`;
+  return (
+    <div className={["gx-meter", growth.egg ? "is-egg" : "", growth.awakened ? "is-awake" : "", compact ? "is-compact" : "", className].filter(Boolean).join(" ")}>
+      <div className="gx-row">
+        <GrowthBadge growth={growth} />
+        <span className="gx-label">{growth.egg ? (growth.awakened ? "已觉醒" : `孵化 · ${growth.label}`) : `${growth.label} · ${growth.level}/${growth.maxLevel} 级`}</span>
+        <b className="gx-count">{growth.awakened && growth.egg ? "满" : count}</b>
+      </div>
+      <GrowthBar growth={growth} />
+      {line && <small className="gx-next">{line}</small>}
+    </div>
   );
 }
 

@@ -1,0 +1,925 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  SPELLS, SPELL_ORDER, NPCS, EVENTS, EVENT_IDS, RELICS, MAX_RELICS, RESERVED_CARD_IDS,
+  spellInventory, castSpell, startBattle, battleAction, battleView,
+  startEvent, chooseEvent, eventView, relicView,
+  relicsOnPackOpen, relicsOnHarvest, relicsOnBattleWin, salvageDuplicates,
+  genieWish, genieWishes, buildAdventurePanel,
+} from "../spell-engine.js";
+
+/* ---------- fixtures ---------- */
+
+function makeRng(seed = 1) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const RESERVED = [
+  ["000", "支配者的祝福", "SS"], ["002", "一坪的海岸线", "SS"], ["017", "大天使的气息", "SS"],
+  ["005", "神隐之洞", "S"], ["008", "不可思议之池", "S"], ["015", "任性魔神", "S"],
+  ["031", "给死者的往返明信片", "S"], ["035", "变色龙猫", "S"], ["046", "金粉少女", "A"],
+  ["053", "国王白大甲虫", "A"], ["054", "千年凤蝶", "A"], ["077", "召唤美的绿宝石", "S"],
+  ["079", "彩虹钻石", "A"], ["092", "影武者套票", "S"], ["099", "佣人熊猫", "S"],
+].map(([id, name, rank]) => ({ id, name, rank, type: "slot" }));
+
+const REGULAR = [
+  ["001", "一坪的密林", "SS", "slot"], ["081", "蓝色行星", "SS", "slot"], ["007", "怀孕之石", "S", "slot"],
+  ["085", "替身之铠", "S", "slot"], ["003", "涌水之壶", "A", "slot"], ["006", "产酒之泉", "A", "slot"],
+  ["022", "脱拉A梦", "A", "slot"], ["048", "香气少女", "A", "slot"], ["011", "黄金天秤", "B", "slot"],
+  ["014", "断缘之剪", "B", "slot"], ["021", "骷髅眼镜", "B", "slot"], ["025", "风险骰子", "B", "slot"],
+  ["084", "圣骑士的首饰", "D", "slot"], ["585", "泡泡马", "C", "item"], ["263", "健康的村民", "C", "item"],
+  ["163", "生病的村民", "F", "item"], ["21449", "石头", "H", "item"], ["14170", "汽油", "H", "item"],
+  ["unnumbered-cursed-statue-of-lady-luck", "幸运女神的诅咒雕像", "—", "item"],
+].map(([id, name, rank, type]) => ({ id, name, rank, type }));
+
+const SPELL_CARDS = Object.values(SPELLS).map((s) => ({ id: s.id, name: s.name, rank: s.rank, type: "spell" }));
+const GM = [{ id: "-000", name: "秩序", rank: "—", type: "gm" }];
+const CATALOG = [...RESERVED, ...REGULAR, ...SPELL_CARDS, ...GM];
+const catalogById = new Map(CATALOG.map((c) => [c.id, c]));
+// regular = non-gm, non-reserved (spells included on purpose: the engine must filter by type)
+const regularCards = [...REGULAR, ...SPELL_CARDS];
+
+const AFFIX_POOL = ["gilt", "radiance", "quest", "crystal", "keen", "ward", "breaker", "foil"];
+const AFFIX_RANKS = ["D", "B", "A", "S", "SS"];
+const helpers = {
+  rollAffixesForPull(card, variant = "normal", random = Math.random) {
+    const n = variant === "alt" ? 2 : 1;
+    const out = [];
+    const used = new Set();
+    let guard = 0;
+    while (out.length < n && guard < 50) {
+      guard += 1;
+      const id = AFFIX_POOL[Math.floor(random() * AFFIX_POOL.length)];
+      if (used.has(id)) continue;
+      used.add(id);
+      out.push({ id, rank: AFFIX_RANKS[Math.floor(random() * 3)] });
+    }
+    return out;
+  },
+  mergeRolledAffixes(entry, rolled, hasAlt = false) {
+    const unlocked = (entry?.unlocked || []).map((a) => ({ ...a }));
+    const equipped = [...(entry?.equipped || [])];
+    const outcomes = [];
+    for (const r of rolled) {
+      const hit = unlocked.find((a) => a.id === r.id);
+      if (!hit) {
+        unlocked.push({ ...r });
+        if (equipped.length < (hasAlt ? 2 : 1)) equipped.push(r.id);
+        outcomes.push({ ...r, status: "new" });
+      } else if (AFFIX_RANKS.indexOf(r.rank) > AFFIX_RANKS.indexOf(hit.rank)) {
+        hit.rank = r.rank;
+        outcomes.push({ ...r, status: "upgraded" });
+      } else outcomes.push({ ...r, status: "duplicate" });
+    }
+    return { entry: { unlocked, equipped }, outcomes };
+  },
+  upgradeAffixRank(rank, steps = 1) {
+    const i = Math.max(0, AFFIX_RANKS.indexOf(rank));
+    return AFFIX_RANKS[Math.min(AFFIX_RANKS.length - 1, i + steps)];
+  },
+  cardMaxAffixSlots(hasAlt) { return hasAlt ? 2 : 1; },
+};
+
+function makeBook(extra = {}) {
+  return {
+    bookVersion: 2, rulesVersion: 4, deck: [], cardAffixes: {}, spellsUsed: {}, wishesUsed: 0,
+    effects: { signpost: null, nextPack: { extraCards: 0, unownedBoost: false }, clue: null },
+    adventure: { battle: null, event: null, relics: [], visited: [], met: [], lastNpc: null, goldDust: 0 },
+    stats: { harvests: 0, battlesWon: 0, eventsDone: 0, spellsCast: 0, newCards: 0 },
+    shatteredLog: [],
+    ...extra,
+  };
+}
+
+function ownedFrom(collection) {
+  const s = new Set();
+  for (const [k, v] of Object.entries(collection)) if (v > 0) s.add(k.split("|")[0]);
+  return s;
+}
+
+function makeCtx({ collection = {}, wallet = 500, seed = 7, random = null, battleMods = {}, eventMods = {} } = {}) {
+  return {
+    random: random || makeRng(seed),
+    now: 1_765_000_000_000,
+    wallet,
+    collection,
+    owned: ownedFrom(collection),
+    catalogById,
+    regularCards,
+    helpers,
+    battleMods,
+    eventMods,
+  };
+}
+
+/** What the API would do with a Delta's collection part. */
+function applyCollection(collection, delta) {
+  for (const c of delta.collection) {
+    const key = `${c.cardId}|${c.variant}`;
+    collection[key] = (collection[key] || 0) + c.delta;
+  }
+  return collection;
+}
+
+function allSpells(n = 5) {
+  return Object.fromEntries(SPELL_ORDER.map((id) => [`${id}|normal`, n]));
+}
+
+function eventKinds(delta) {
+  return Object.fromEntries((delta.adventureEvents || []).map((e) => [e.kind, e.amount]));
+}
+
+/* ---------- 1. spell catalogue & inventory ---------- */
+
+test("all 40 spells (1001-1040) are defined with a phase, group and one-line text", () => {
+  const ids = Array.from({ length: 40 }, (_, i) => String(1001 + i));
+  assert.deepEqual([...SPELL_ORDER].sort(), ids);
+  const byPhase = { tool: 0, start: 0, battle: 0 };
+  for (const id of ids) {
+    const s = SPELLS[id];
+    assert.ok(s, `spell ${id} defined`);
+    assert.ok(["tool", "start", "battle"].includes(s.phase), `${id} phase`);
+    assert.ok(s.text && s.text.length <= 30, `${id} short text`);
+    byPhase[s.phase] += 1;
+  }
+  assert.deepEqual(byPhase, { tool: 10, start: 6, battle: 24 });
+  assert.equal(SPELLS["1037"].needsTarget, "duplicateCard");
+  assert.equal(SPELLS["1030"].needsTarget, "regularCard");
+});
+
+test("spellInventory = copies (both variants) - spellsUsed, only positive entries", () => {
+  const collection = { "1001|normal": 2, "1001|alt": 1, "1005|normal": 1, "1003|normal": 1, "022|normal": 3 };
+  const book = makeBook({ spellsUsed: { 1001: 1, 1003: 1 } });
+  const inv = spellInventory(collection, book, catalogById);
+  assert.deepEqual(inv.map((s) => [s.id, s.count]), [["1005", 1], ["1001", 2]]);
+  const peek = inv.find((s) => s.id === "1001");
+  assert.equal(peek.phase, "battle");
+  assert.equal(peek.name, "偷窥");
+  assert.equal(inv.find((s) => s.id === "1005").phase, "start");
+});
+
+test("casting consumes only spellsUsed and never touches the spell's collection key", () => {
+  const collection = { "1020|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection });
+  const d = castSpell(book, { spellId: "1020" }, ctx);
+  assert.equal(book.spellsUsed["1020"], 1);
+  assert.equal(book.stats.spellsCast, 1);
+  assert.equal(d.coins, 25);
+  assert.deepEqual(d.freePacks, { pure_slot: 1 });
+  assert.deepEqual(d.packs, ["pure_slot"]);
+  assert.ok(!d.collection.some((c) => c.cardId === "1020"));
+  assert.equal(spellInventory(collection, book, catalogById).length, 0);
+  assert.throws(() => castSpell(book, { spellId: "1020" }, ctx), (e) => e.code === "SPELL_UNAVAILABLE" && e.status === 409);
+});
+
+test("castSpell validation errors carry code and status and consume nothing", () => {
+  const collection = { ...allSpells(1), "003|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection });
+  assert.throws(() => castSpell(book, { spellId: "9999" }, ctx), (e) => e.code === "SPELL_UNKNOWN" && e.status === 400);
+  assert.throws(() => castSpell(book, { spellId: "1006" }, ctx), (e) => e.code === "SPELL_WRONG_PHASE" && e.status === 400);
+  assert.throws(() => castSpell(book, { spellId: "1024" }, ctx), (e) => e.code === "SPELL_TARGET_REQUIRED" && e.status === 400);
+  assert.throws(() => castSpell(book, { spellId: "1024", cardId: "081" }, ctx), (e) => e.code === "SPELL_TARGET_INVALID");
+  assert.throws(() => castSpell(book, { spellId: "1009" }, ctx), (e) => e.code === "SPELL_NO_TARGET" && e.status === 409);
+  assert.deepEqual(book.spellsUsed, {});
+});
+
+test("start spells refuse while a battle or an event is active", () => {
+  const collection = allSpells(2);
+  const book = makeBook();
+  const ctx = makeCtx({ collection });
+  startBattle(book, { mode: "magnet" }, ctx);
+  for (const id of ["1005", "1017", "1027", "1039", "1016"]) {
+    assert.throws(() => castSpell(book, { spellId: id }, ctx), (e) => e.code === "ADVENTURE_BUSY" && e.status === 409);
+  }
+  book.adventure.battle = null;
+  startEvent(book, { mode: "accompany" }, ctx);
+  assert.throws(() => castSpell(book, { spellId: "1005" }, ctx), (e) => e.code === "ADVENTURE_BUSY");
+  assert.deepEqual(book.spellsUsed, {});
+  // tool spells stay usable while busy
+  const d = castSpell(book, { spellId: "1020" }, ctx);
+  assert.equal(d.coins, 25);
+});
+
+/* ---------- tool spells ---------- */
+
+test("1037 再生 keeps one copy of each owned variant and pays coins by rank", () => {
+  const collection = { "1037|normal": 2, "003|normal": 4, "003|alt": 2, "011|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection });
+  const d = castSpell(book, { spellId: "1037", cardId: "003" }, ctx);
+  assert.equal(d.coins, 3 * 24 + 1 * 48);
+  applyCollection(collection, d);
+  assert.equal(collection["003|normal"], 1);
+  assert.equal(collection["003|alt"], 1);
+  assert.throws(() => castSpell(book, { spellId: "1037", cardId: "011" }, makeCtx({ collection })), (e) => e.code === "SPELL_TARGET_INVALID");
+  assert.equal(book.spellsUsed["1037"], 1);
+});
+
+test("1024 看破 and 1010 拟态 roll + merge affixes through ctx.helpers", () => {
+  const collection = { "1024|normal": 1, "1010|normal": 2, "003|normal": 1, "000|normal": 1 };
+  const book = makeBook({ cardAffixes: { "003": { unlocked: [{ id: "gilt", rank: "B" }], equipped: ["gilt"] } } });
+  const ctx = makeCtx({ collection, seed: 3 });
+  const d1 = castSpell(book, { spellId: "1024", cardId: "003" }, ctx);
+  assert.ok(d1.affix && d1.affix.id !== "gilt", "a new affix id");
+  assert.equal(book.cardAffixes["003"].unlocked.length, 2);
+  assert.deepEqual(d1.collection, []);
+
+  const d2 = castSpell(book, { spellId: "1010", cardId: "003" }, ctx);
+  assert.deepEqual(d2.collection, [{ cardId: "003", variant: "normal", delta: 1 }]);
+  assert.deepEqual(d2.cards, [{ id: "003", variant: "normal" }]);
+  assert.ok(book.cardAffixes["003"].unlocked.length >= 2);
+  assert.throws(() => castSpell(book, { spellId: "1010", cardId: "000" }, ctx), (e) => e.code === "SPELL_TARGET_INVALID");
+});
+
+test("1030 路标 / 1031 解析 / 1038 名单 write effects", () => {
+  const collection = { "1030|normal": 1, "1031|normal": 1, "1038|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection });
+  castSpell(book, { spellId: "1030", cardId: "081" }, ctx);
+  assert.deepEqual(book.effects.signpost, { cardId: "081", packsLeft: 3 });
+  assert.throws(() => castSpell(makeBook(), { spellId: "1030", cardId: "000" }, makeCtx({ collection })), (e) => e.code === "SPELL_TARGET_INVALID");
+
+  const d = castSpell(book, { spellId: "1031" }, ctx);
+  assert.equal(book.effects.nextPack.extraCards, 1);
+  assert.ok(EVENTS[book.effects.clue].kind === "reserved");
+  assert.equal(d.clue, book.effects.clue);
+
+  const first = book.effects.clue;
+  castSpell(book, { spellId: "1038" }, ctx);
+  assert.equal(book.effects.nextPack.unownedBoost, true);
+  assert.notEqual(book.effects.clue, first);
+  // the clue decides the next event
+  const clue = book.effects.clue;
+  const ev = startEvent(book, { mode: "accompany" }, ctx);
+  assert.equal(ev.id, clue);
+  assert.equal(book.effects.clue, null);
+});
+
+test("1034 净化 repairs the latest shattered crystal, adds luck and defuses the countdown", () => {
+  const collection = { "1034|normal": 1, "003|normal": 1 };
+  const book = makeBook({
+    cardAffixes: { "003": { unlocked: [], equipped: [] } },
+    shatteredLog: [{ cardId: "003", affixId: "crystal", rank: "S" }],
+  });
+  book.adventure.relics.push({ id: "countdown", value: 2 });
+  const d = castSpell(book, { spellId: "1034" }, makeCtx({ collection }));
+  assert.equal(d.luck, 10);
+  assert.deepEqual(book.cardAffixes["003"].unlocked, [{ id: "crystal", rank: "S" }]);
+  assert.deepEqual(book.cardAffixes["003"].equipped, ["crystal"]);
+  assert.equal(book.shatteredLog.length, 0);
+  assert.equal(book.adventure.relics.length, 0);
+  assert.equal(d.freePacks.full_art, 1);
+});
+
+test("1032 宝签 and 1040 通讯 grant regular cards (1040: unowned B/A slot)", () => {
+  const collection = { "1032|normal": 1, "1040|normal": 1, "003|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection, seed: 11 });
+  const d1 = castSpell(book, { spellId: "1032" }, ctx);
+  assert.equal(d1.cards.length, 1);
+  const c1 = catalogById.get(d1.cards[0].id);
+  assert.ok(["slot", "item"].includes(c1.type) && !RESERVED_CARD_IDS.has(c1.id));
+  const d2 = castSpell(book, { spellId: "1040" }, ctx);
+  const c2 = catalogById.get(d2.cards[0].id);
+  assert.ok(["A", "B"].includes(c2.rank) && c2.type === "slot");
+  assert.notEqual(c2.id, "003");
+});
+
+/* ---------- start spells ---------- */
+
+test("start spells open battles/events and moving spells emit moveSpell", () => {
+  const collection = allSpells(3);
+  const book = makeBook();
+  const ctx = makeCtx({ collection });
+  const d = castSpell(book, { spellId: "1005" }, ctx);
+  assert.ok(book.adventure.battle);
+  assert.ok(d.battle && d.battle.name);
+  assert.deepEqual(eventKinds(d), { moveSpell: 1 });
+
+  book.adventure.battle = null;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const b = makeBook();
+    const dc = castSpell(b, { spellId: "1017" }, makeCtx({ collection, seed }));
+    assert.ok(NPCS[b.adventure.battle.npcId].tier >= 2, "clash picks a stronger NPC");
+    assert.deepEqual(dc.adventureEvents, []);
+    assert.ok(b.adventure.battle.npc.maxResolve > NPCS[b.adventure.battle.npcId].maxResolve);
+  }
+
+  const tracked = makeBook();
+  tracked.adventure.lastNpc = "sub";
+  castSpell(tracked, { spellId: "1027" }, makeCtx({ collection }));
+  assert.equal(tracked.adventure.battle.npcId, "sub");
+  assert.ok(battleView(tracked.adventure.battle, makeCtx({ collection })).intent, "tracked opponent shows his first move");
+
+  const de = castSpell(book, { spellId: "1039" }, ctx);
+  assert.ok(book.adventure.event && de.event.title);
+  assert.deepEqual(eventKinds(de), { moveSpell: 1 });
+  book.adventure.event = null;
+  const dr = castSpell(book, { spellId: "1009" }, ctx);
+  assert.ok(book.adventure.visited.includes(dr.event.id));
+  assert.deepEqual(dr.adventureEvents, []);
+});
+
+/* ---------- battles ---------- */
+
+function fight(book, ctx, pickSpell, maxSteps = 20) {
+  const deltas = [];
+  let res = null;
+  for (let i = 0; i < maxSteps; i += 1) {
+    res = battleAction(book, pickSpell(i), ctx);
+    deltas.push(res.delta);
+    if (res.ended) break;
+  }
+  return { res, deltas };
+}
+
+test("a full battle to a win pays loot + purse through the Delta", () => {
+  const collection = { "1021|normal": 12 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection, wallet: 300, seed: 5, battleMods: { ignoreWall: true, immuneTeleport: true } });
+  startBattle(book, { mode: "magnet", npcId: "bara" }, ctx);
+  const { res, deltas } = fight(book, ctx, () => ({ kind: "spell", spellId: "1021" }));
+  assert.equal(res.ended, true);
+  assert.equal(res.outcome.result, "win");
+  assert.equal(res.battle, null);
+  assert.equal(book.adventure.battle, null);
+  assert.equal(book.stats.battlesWon, 1);
+  assert.deepEqual(book.adventure.met, ["bara"]);
+  assert.equal(book.adventure.lastNpc, "bara");
+  assert.equal(eventKinds(res.delta).battleWin, 1);
+  assert.ok(res.outcome.cards.length >= 1);
+  assert.ok(res.delta.collection.every((c) => c.delta > 0));
+  assert.ok(res.outcome.coins > 0);
+  assert.ok(deltas.every((d) => d.collection.every((c) => c.delta > 0)), "never removes existing cards");
+  assert.ok(res.log.length > 0 && res.log.every((l) => ["you", "npc", "sys"].includes(l.who) && l.text));
+});
+
+test("battles are deterministic for the same seed", () => {
+  const run = () => {
+    const book = makeBook();
+    const ctx = makeCtx({ collection: { "1006|normal": 10, "1003|normal": 10 }, seed: 42 });
+    startBattle(book, { mode: "magnet" }, ctx);
+    return fight(book, ctx, (i) => ({ kind: "spell", spellId: i % 2 ? "1003" : "1006" })).res;
+  };
+  assert.deepEqual(run(), run());
+});
+
+test("escape: alwaysFlee succeeds, keeps loot and 086 knocks a pouch card loose", () => {
+  const collection = { "1006|normal": 2 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection, battleMods: { alwaysFlee: true, dropLootOnFlee: true } });
+  startBattle(book, { mode: "magnet", npcId: "forger" }, ctx);
+  assert.equal(battleView(book.adventure.battle, ctx).fleeChance, 100);
+  const res = battleAction(book, { kind: "flee" }, ctx);
+  assert.equal(res.ended, true);
+  assert.equal(res.outcome.result, "escaped");
+  assert.ok(res.outcome.cards.length >= 1);
+  assert.equal(book.stats.battlesWon, 0);
+  assert.equal(book.adventure.lastNpc, "forger");
+});
+
+test("flee chance: base 50, keen bonus, failed attempts, tier-3 penalty", () => {
+  const book = makeBook();
+  const ctx = makeCtx({ battleMods: { fleeBonus: 20 } });
+  startBattle(book, { npcId: "rookie" }, ctx);
+  assert.equal(battleView(book.adventure.battle, ctx).fleeChance, 70);
+  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 50);
+  book.adventure.battle.flags.fleeFails = 2;
+  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 70);
+  const b3 = makeBook();
+  startBattle(b3, { npcId: "genthru" }, makeCtx());
+  assert.equal(battleView(b3.adventure.battle, makeCtx()).fleeChance, 40);
+  // a failed flee lets the NPC grab something
+  const b4 = makeBook();
+  const ctx4 = makeCtx({ random: () => 0.99, wallet: 1000 });
+  startBattle(b4, { npcId: "pickpocket" }, ctx4);
+  b4.adventure.battle.intent = { kind: "wall" };
+  const r = battleAction(b4, { kind: "flee" }, ctx4);
+  assert.equal(r.ended, false);
+  assert.equal(r.delta.coins, -30);
+});
+
+test("8-turn limit: the NPC leaves and the player keeps the loot", () => {
+  const collection = { "1003|normal": 10 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection, seed: 9, battleMods: { immuneTeleport: true } });
+  startBattle(book, { npcId: "rookie" }, ctx);
+  const { res, deltas } = fight(book, ctx, () => ({ kind: "spell", spellId: "1003" }));
+  assert.equal(res.outcome.result, "left");
+  assert.equal(deltas.length, 8);
+  assert.equal(book.spellsUsed["1003"], 8);
+  assert.equal(book.adventure.battle, null);
+});
+
+test("NPC steal takes loot back first, then <=10% wallet capped at 30, never existing cards", () => {
+  const collection = { "1001|normal": 5 };
+  const book = makeBook();
+  startBattle(book, { npcId: "pickpocket" }, makeCtx({ collection }));
+  const b = book.adventure.battle;
+  b.loot.cards.push({ id: "003", variant: "normal", rank: "A", type: "slot" });
+  b.intent = { kind: "steal" };
+  let r = battleAction(book, { kind: "spell", spellId: "1001" }, makeCtx({ collection, wallet: 1000 }));
+  assert.equal(r.delta.coins, 0);
+  assert.equal(b.loot.cards.length, 0);
+  assert.ok(b.pouch.cards.some((c) => c.id === "003" && c.revealed));
+  assert.equal(eventKinds(r.delta).robbed, 1);
+  assert.deepEqual(r.delta.collection, []);
+
+  b.intent = { kind: "steal" };
+  r = battleAction(book, { kind: "spell", spellId: "1001" }, makeCtx({ collection, wallet: 1000 }));
+  assert.equal(r.delta.coins, -30);
+
+  b.intent = { kind: "rob", charged: true };
+  b.npc.charged = true;
+  r = battleAction(book, { kind: "spell", spellId: "1001" }, makeCtx({ collection, wallet: 100 }));
+  assert.equal(r.delta.coins, -10, "a doubled rob still respects the 10% cap");
+  assert.equal(b.walletLost, 40);
+  assert.deepEqual(r.delta.collection, []);
+});
+
+test("084 wallToReflect turns 防壁 into 反射 and deflects a steal", () => {
+  const collection = { "1003|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection, battleMods: { wallToReflect: true } });
+  startBattle(book, { npcId: "pickpocket" }, ctx);
+  const b = book.adventure.battle;
+  const pouchBefore = b.pouch.cards.length;
+  b.intent = { kind: "steal" };
+  const r = battleAction(book, { kind: "spell", spellId: "1003" }, ctx);
+  assert.equal(b.player.wall, 0);
+  assert.equal(eventKinds(r.delta).deflect, 1);
+  assert.equal(b.loot.cards.length, 1);
+  assert.equal(b.pouch.cards.length, pouchBefore - 1);
+  assert.equal(r.delta.coins, 0);
+});
+
+test("ward shields block, npcWontSteal never rolls steals, first spell can be free", () => {
+  const collection = { "1001|normal": 1, "1028|normal": 3 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection, wallet: 1000, battleMods: { shields: 1, firstSpellFreeChance: 1 } });
+  startBattle(book, { npcId: "pickpocket" }, ctx);
+  book.adventure.battle.intent = { kind: "steal" };
+  const r = battleAction(book, { kind: "spell", spellId: "1001" }, ctx);
+  assert.equal(eventKinds(r.delta).block, 1);
+  assert.equal(r.delta.coins, 0);
+  assert.equal(book.spellsUsed["1001"] || 0, 0, "027 made the first spell free");
+  assert.equal(book.stats.spellsCast, 1);
+
+  const calm = makeBook();
+  const cctx = makeCtx({ collection, seed: 4, battleMods: { npcWontSteal: true } });
+  startBattle(calm, { npcId: "pickpocket" }, cctx);
+  for (let i = 0; i < 3; i += 1) {
+    assert.ok(!["steal", "rob"].includes(calm.adventure.battle.intent.kind));
+    const rr = battleAction(calm, { kind: "spell", spellId: "1028" }, cctx);
+    if (rr.ended) break;
+  }
+});
+
+test("battle mods: doubleCast/pass, stun, probe, rememberNpc, stealCount+revenge, counter, curse, allies, peek spell", () => {
+  const collection = { "1001|normal": 4, "1007|normal": 4, "1003|normal": 4, "1006|normal": 4 };
+
+  // 091 doubleCast: first spell does not end the turn; "pass" only mid-turn
+  const dc = makeBook();
+  const dctx = makeCtx({ collection, battleMods: { doubleCast: true } });
+  startBattle(dc, { npcId: "tsezguerra" }, dctx);
+  assert.throws(() => battleAction(dc, { kind: "pass" }, dctx), (e) => e.code === "ACTION_INVALID");
+  const first = battleAction(dc, { kind: "spell", spellId: "1003" }, dctx);
+  assert.equal(first.battle.turn, 1);
+  assert.equal(first.battle.castsLeft, 1);
+  assert.equal(first.battle.canPass, true);
+  const second = battleAction(dc, { kind: "pass" }, dctx);
+  assert.equal(second.battle.turn, 2);
+  assert.equal(second.battle.castsLeft, 2);
+
+  // 088 startStun + 034 probe + 090 rememberNpc
+  const st = makeBook();
+  st.adventure.met = ["sub"];
+  const sctx = makeCtx({ collection, battleMods: { startStun: true, probe: true, rememberNpc: true } });
+  startBattle(st, { npcId: "sub" }, sctx);
+  const sv = battleView(st.adventure.battle, sctx);
+  assert.equal(sv.intent.kind, "stunned");
+  assert.ok(sv.pouch.topRank);
+  assert.ok(sv.pouch.cards.every((c) => !c.hidden) && sv.pouch.coins !== null, "remembered NPC shows his hand");
+  st.adventure.battle.intent = { kind: "steal" };
+  const sr = battleAction(st, { kind: "spell", spellId: "1003" }, { ...sctx, wallet: 1000 });
+  assert.equal(sr.delta.coins, 0, "stunned NPC skips its action");
+
+  // 094 stealCount 2 + 055 revengeReady => 4 cards per steal
+  const sc = makeBook();
+  const scctx = makeCtx({ collection, battleMods: { stealCount: 2, revengeReady: true, stealPriorityRare: true } });
+  startBattle(sc, { mode: "clash", npcId: "gang_boss" }, scctx);
+  const pouchN = sc.adventure.battle.pouch.cards.length;
+  sc.adventure.battle.intent = { kind: "wall" };
+  const steal = battleAction(sc, { kind: "spell", spellId: "1007" }, scctx);
+  assert.equal(eventKinds(steal.delta).steal, Math.min(4, pouchN));
+  assert.equal(sc.adventure.battle.flags.revengeUsed, true);
+
+  // 082 counterOnSteal, 073 curseTransfer, 001 allies, 096 peekSpellAfter
+  const cs = makeBook();
+  const csctx = makeCtx({ collection, wallet: 500, random: () => 0.05,
+    battleMods: { counterOnSteal: true, curseTransfer: true, allies: 3, peekSpellAfter: true, alwaysFlee: true } });
+  startBattle(cs, { npcId: "bara" }, csctx);
+  const b = cs.adventure.battle;
+  b.intent = { kind: "steal" };
+  const before = b.pouch.cards.length;
+  battleAction(cs, { kind: "spell", spellId: "1001" }, csctx);
+  assert.ok(b.loot.cards.length >= 1, "allies / counter brought cards into the loot");
+  assert.ok(b.pouch.cards.length < before);
+  b.intent = { kind: "break" };
+  const resolveBefore = b.npc.resolve;
+  const lootBefore = b.loot.cards.length;
+  battleAction(cs, { kind: "spell", spellId: "1003" }, { ...csctx, battleMods: { ...csctx.battleMods, allies: 0 } });
+  // 1003 blocks the break; remove the wall and try again to see the curse transfer
+  b.intent = { kind: "break" };
+  b.player.wall = 0;
+  const r = battleAction(cs, { kind: "spell", spellId: "1006" }, { ...csctx, battleMods: { ...csctx.battleMods, allies: 0 } });
+  assert.equal(r.ended, false);
+  assert.ok(b.npc.resolve < resolveBefore);
+  assert.ok(b.loot.cards.length >= lootBefore, "curse transferred, no loot destroyed");
+  const fled = battleAction(cs, { kind: "flee" }, csctx);
+  assert.equal(fled.ended, true);
+  assert.ok(fled.outcome.cards.some((c) => ["1001", "1002", "1015"].includes(c.id)), "096 spits a peek spell");
+});
+
+test("every battle spell resolves; 离开/左迁/初心/妥协 end the duel; NPC 左迁 loses the loot", () => {
+  const battleIds = SPELL_ORDER.filter((id) => SPELLS[id].phase === "battle");
+  for (const id of battleIds) {
+    for (const npcId of Object.keys(NPCS)) {
+      const book = makeBook();
+      const ctx = makeCtx({ collection: allSpells(2), wallet: 300, seed: Number(id) });
+      startBattle(book, { npcId }, ctx);
+      book.adventure.battle.loot.cards.push({ id: "011", variant: "normal", rank: "B", type: "slot" });
+      book.adventure.battle.npc.wall = 1;
+      const res = battleAction(book, { kind: "spell", spellId: id }, ctx);
+      assert.ok(res.log.length > 0, `${id} vs ${npcId} logs`);
+      assert.ok(res.delta.collection.every((c) => c.delta > 0), `${id} never removes cards`);
+    }
+  }
+  const endings = { 1014: "win", 1012: "escaped", 1013: "left", 1023: "truce" };
+  for (const [id, result] of Object.entries(endings)) {
+    const book = makeBook();
+    const ctx = makeCtx({ collection: allSpells(1) });
+    startBattle(book, { npcId: "sub" }, ctx);
+    book.adventure.battle.loot.cards.push({ id: "011", variant: "normal", rank: "B", type: "slot" });
+    const res = battleAction(book, { kind: "spell", spellId: id }, ctx);
+    assert.equal(res.outcome.result, result, `${id} -> ${result}`);
+    assert.ok(res.outcome.cards.some((c) => c.id === "011"), `${id} pays the loot`);
+  }
+  const lost = makeBook();
+  const lctx = makeCtx({ collection: allSpells(1) });
+  startBattle(lost, { npcId: "sub" }, lctx);
+  lost.adventure.battle.loot.cards.push({ id: "011", variant: "normal", rank: "B", type: "slot" });
+  lost.adventure.battle.loot.coins = 20;
+  lost.adventure.battle.intent = { kind: "teleport" };
+  const lr = battleAction(lost, { kind: "spell", spellId: "1001" }, lctx);
+  assert.equal(lr.outcome.result, "lost_loot");
+  assert.deepEqual(lr.outcome.cards, []);
+  assert.equal(lr.delta.coins, 0);
+  const safe = makeBook();
+  const sctx = makeCtx({ collection: allSpells(1), battleMods: { immuneTeleport: true } });
+  startBattle(safe, { npcId: "sub" }, sctx);
+  safe.adventure.battle.intent = { kind: "teleport" };
+  assert.equal(battleAction(safe, { kind: "spell", spellId: "1001" }, sctx).ended, false);
+});
+
+test("battleView hides unrevealed pouch cards and unknown intents", () => {
+  const collection = { "1002|normal": 1, "1015|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection, battleMods: { revealCards: 1 } });
+  startBattle(book, { npcId: "tsezguerra" }, ctx);
+  let v = battleView(book.adventure.battle, { ...ctx, bookState: book });
+  assert.equal(v.intent, null);
+  assert.equal(v.pouch.coins, null);
+  assert.equal(v.pouch.cards.filter((c) => !c.hidden).length, 1);
+  assert.ok(v.pouch.cards.some((c) => c.hidden === true));
+  assert.equal(v.turn, 1);
+  assert.equal(v.maxTurns, 8);
+  assert.deepEqual(v.spells.map((s) => [s.id, s.count]), [["1002", 1], ["1015", 1]]);
+  assert.equal("tier" in v, false);
+  const r = battleAction(book, { kind: "spell", spellId: "1015" }, ctx);
+  if (!r.ended) {
+    v = r.battle;
+    assert.ok(v.intent && v.intent.label);
+    assert.ok(Number.isFinite(v.pouch.coins));
+    assert.ok(v.pouch.cards.every((c) => !c.hidden));
+  }
+});
+
+/* ---------- events ---------- */
+
+test("27 events: 15 reserved stories (one per reserved card) + 12 others, 1-3 nodes, 2-3 choices", () => {
+  assert.equal(EVENT_IDS.length, 27);
+  const reserved = EVENT_IDS.filter((id) => EVENTS[id].kind === "reserved");
+  assert.equal(reserved.length, 15);
+  assert.deepEqual(new Set(reserved.map((id) => EVENTS[id].cardId)), new Set(RESERVED.map((c) => c.id)));
+  assert.equal(RESERVED_CARD_IDS.size, 15);
+  for (const id of EVENT_IDS) {
+    const ev = EVENTS[id];
+    assert.ok(ev.nodes.length >= 1 && ev.nodes.length <= 3, `${id} nodes`);
+    for (const node of ev.nodes) {
+      assert.ok(node.choices.length >= 2 && node.choices.length <= 3, `${id}/${node.id} choices`);
+      for (const c of node.choices) {
+        const next = c.next || c.chance?.win?.next || c.chance?.lose?.next;
+        if (next) assert.ok(ev.nodes.some((n) => n.id === next), `${id}/${c.id} -> ${next}`);
+      }
+    }
+  }
+  const relicIds = new Set();
+  for (const id of EVENT_IDS) for (const n of EVENTS[id].nodes) for (const c of n.choices) {
+    const r = c.gain?.relic || c.chance?.win?.relic;
+    if (r) {
+      relicIds.add(r);
+      assert.ok(n.choices.some((o) => o.label.includes("放弃")), `${id} offers 放弃 next to a relic`);
+    }
+  }
+  assert.deepEqual([...relicIds].sort(), Object.keys(RELICS).sort());
+  assert.ok(EVENT_IDS.some((id) => EVENTS[id].nodes.some((n) => n.choices.some((c) => c.gain?.battle))), "an ambush starts a battle");
+});
+
+test("every event id is reachable via startEvent", () => {
+  const book = makeBook();
+  const ctx = makeCtx({ seed: 21 });
+  const seen = new Set();
+  for (let i = 0; i < EVENT_IDS.length; i += 1) {
+    const ev = startEvent(book, { mode: i % 2 ? "drift" : "accompany" }, ctx);
+    seen.add(ev.id);
+    book.adventure.event = null;
+  }
+  assert.equal(seen.size, 27);
+  const again = startEvent(book, { mode: "revisit" }, ctx);
+  assert.ok(seen.has(again.id));
+});
+
+test("every choice of every node resolves without throwing (win and lose rolls)", () => {
+  const collection = { ...allSpells(5), "085|normal": 1, "048|normal": 1 };
+  for (const id of EVENT_IDS) {
+    const ev = EVENTS[id];
+    for (const node of ev.nodes) {
+      for (const choice of node.choices) {
+        for (const roll of [0, 0.999]) {
+          const book = makeBook();
+          book.adventure.event = { id, node: node.id, step: 1, steps: ev.nodes.length, mode: "accompany", flags: ["team", "mark", "seen", "snack"] };
+          const ctx = makeCtx({ collection, wallet: 10_000, random: () => roll });
+          const view = eventView(book.adventure.event, { ...ctx, bookState: book });
+          const cv = view.choices.find((c) => c.id === choice.id);
+          assert.ok(cv.enabled, `${id}/${node.id}/${choice.id} enabled: ${cv.reason}`);
+          const res = chooseEvent(book, { choiceId: choice.id }, ctx);
+          assert.ok(res.outcome.text, `${id}/${choice.id} has outcome text`);
+          if (res.ended) {
+            assert.equal(book.adventure.event, null);
+            assert.equal(book.stats.eventsDone, 1);
+            assert.equal(eventKinds(res.outcome.delta).eventDone, 1);
+          } else {
+            assert.ok(res.event && res.event.step >= 2);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("eventView: narration, step i/n, tags, disabled reasons, markBest", () => {
+  const book = makeBook();
+  const ctx = makeCtx({ wallet: 5, eventMods: { markBest: true } });
+  const st = startEvent(book, { eventId: "ruler_quiz" }, ctx);
+  const v = eventView(st, { ...ctx, bookState: book });
+  assert.equal(v.title, "支配者问答大会");
+  assert.equal(v.cardId, "000");
+  assert.equal(v.step, 1);
+  assert.equal(v.steps, 3);
+  const join = v.choices.find((c) => c.id === "join");
+  assert.deepEqual(join.costs, [{ kind: "coins", amount: 30 }]);
+  assert.equal(join.enabled, false);
+  assert.equal(join.reason, "金币不足");
+  assert.equal(join.recommended, true);
+  assert.equal(join.continues, true);
+  assert.equal(v.choices.find((c) => c.id === "watch").recommended, false);
+
+  const b2 = makeBook();
+  b2.adventure.event = { id: "ruler_quiz", node: "q2", step: 3, steps: 3, mode: "drift", flags: [] };
+  const v2 = eventView(b2.adventure.event, { ...makeCtx(), bookState: b2 });
+  const check = v2.choices.find((c) => c.id === "check");
+  assert.equal(check.enabled, false);
+  assert.match(check.reason, /解析/);
+  assert.deepEqual(v2.choices.find((c) => c.id === "heal").rewards, [{ kind: "card", cardId: "000", reserved: true }]);
+});
+
+test("reserved card is granted once; afterwards a consolation is paid", () => {
+  const collection = {};
+  const book = makeBook();
+  const play = () => {
+    const ctx = makeCtx({ collection, wallet: 1000 });
+    startEvent(book, { eventId: "wonder_pond" }, ctx);
+    chooseEvent(book, { choiceId: "fish" }, ctx);
+    const view = eventView(book.adventure.event, { ...ctx, bookState: book });
+    const res = chooseEvent(book, { choiceId: "buy" }, ctx);
+    applyCollection(collection, res.outcome.delta);
+    return { view, res };
+  };
+  const first = play();
+  assert.deepEqual(first.res.outcome.delta.cards, [{ id: "008", variant: "normal" }]);
+  assert.equal(first.res.outcome.delta.coins, -60);
+  assert.equal(collection["008|normal"], 1);
+  const second = play();
+  assert.deepEqual(second.res.outcome.delta.cards, []);
+  assert.equal(second.res.outcome.delta.coins, -60 + 100);
+  assert.deepEqual(second.view.choices.find((c) => c.id === "buy").rewards, [{ kind: "coins", amount: 100, consolation: true }]);
+  assert.equal(collection["008|normal"], 1);
+});
+
+test("ambush event starts a battle; 019 immuneNegative cancels penalties", () => {
+  const book = makeBook();
+  const ctx = makeCtx();
+  startEvent(book, { eventId: "magnet_ambush" }, ctx);
+  const res = chooseEvent(book, { choiceId: "fight" }, ctx);
+  assert.equal(res.ended, true);
+  assert.equal(book.adventure.event, null);
+  assert.equal(book.adventure.battle.npcId, "bounty_hunter");
+  assert.equal(res.battle.name, "磁力赏金猎人");
+
+  const b2 = makeBook();
+  const lose = makeCtx({ random: () => 0.999, eventMods: { immuneNegative: true } });
+  startEvent(b2, { eventId: "cursed_statue" }, lose);
+  const r2 = chooseEvent(b2, { choiceId: "touch" }, lose);
+  assert.equal(r2.outcome.delta.luck, 0);
+  const b3 = makeBook();
+  const lose2 = makeCtx({ random: () => 0.999 });
+  startEvent(b3, { eventId: "cursed_statue" }, lose2);
+  assert.equal(chooseEvent(b3, { choiceId: "touch" }, lose2).outcome.delta.luck, -10);
+});
+
+/* ---------- relics ---------- */
+
+test("relic cap 3: a 4th relic offer is disabled, 放弃 stays open", () => {
+  const book = makeBook();
+  book.adventure.relics = [{ id: "gold_dust_bag", value: 0 }, { id: "bounty", value: 1 }, { id: "sealed_wine", value: 2 }];
+  const ctx = makeCtx();
+  startEvent(book, { eventId: "bisky_training" }, ctx);
+  const v = eventView(book.adventure.event, { ...ctx, bookState: book });
+  const take = v.choices.find((c) => c.id === "take");
+  assert.equal(take.enabled, false);
+  assert.match(take.reason, /信物栏已满/);
+  assert.deepEqual(take.rewards, [{ kind: "relic", relicId: "bisky_notes" }]);
+  assert.equal(v.choices.find((c) => c.id === "pass").enabled, true);
+  assert.throws(() => chooseEvent(book, { choiceId: "take" }, ctx), (e) => e.code === "CHOICE_DISABLED" && e.status === 409);
+  chooseEvent(book, { choiceId: "pass" }, ctx);
+  assert.equal(book.adventure.relics.length, MAX_RELICS);
+  // holding the same relic disables the offer too
+  const b2 = makeBook();
+  b2.adventure.relics = [{ id: "bounty", value: 0 }];
+  startEvent(b2, { eventId: "bounty_notice" }, ctx);
+  assert.equal(eventView(b2.adventure.event, { ...ctx, bookState: b2 }).choices[0].reason, "已持有这件信物");
+});
+
+test("relic hooks: sealed wine, countdown, bounty, bisky notes", () => {
+  const ctx = makeCtx({ wallet: 400 });
+  const book = makeBook();
+  startEvent(book, { eventId: "sealed_wine" }, ctx);
+  chooseEvent(book, { choiceId: "buy" }, ctx);
+  startEvent(book, { eventId: "bounty_notice" }, ctx);
+  chooseEvent(book, { choiceId: "take" }, ctx);
+  startEvent(book, { eventId: "bomber_handshake" }, ctx);
+  const shake = chooseEvent(book, { choiceId: "shake" }, ctx);
+  assert.equal(shake.outcome.delta.cards.length, 1);
+  assert.deepEqual(book.adventure.relics.map((r) => r.id), ["sealed_wine", "bounty", "countdown"]);
+  assert.deepEqual(relicView(book.adventure.relics[2]).progress, { value: 4, max: 4 });
+
+  let coins = 0;
+  for (let i = 0; i < 3; i += 1) coins += relicsOnPackOpen(book, ctx).coins;
+  assert.equal(coins, 0);
+  const boom = relicsOnPackOpen(book, ctx);
+  assert.equal(boom.coins, -60, "15% of a 400 wallet");
+  assert.ok(!book.adventure.relics.some((r) => r.id === "countdown"));
+  for (let i = 0; i < 3; i += 1) coins += relicsOnPackOpen(book, ctx).coins;
+  assert.equal(coins, 0);
+  const wine = relicsOnPackOpen(book, ctx);
+  assert.equal(wine.coins, 260);
+  assert.ok(!book.adventure.relics.some((r) => r.id === "sealed_wine"));
+
+  const big = makeBook();
+  big.adventure.relics = [{ id: "countdown", value: 1 }];
+  assert.equal(relicsOnPackOpen(big, makeCtx({ wallet: 5000 })).coins, -120, "explosion capped at 120");
+
+  assert.equal(relicsOnBattleWin(book).coins, 0);
+  assert.equal(relicsOnBattleWin(book).coins, 0);
+  const paid = relicsOnBattleWin(book);
+  assert.equal(paid.coins, 200);
+  assert.deepEqual(paid.freePacks, { rare: 1 });
+  assert.equal(book.adventure.relics.length, 0);
+
+  const defuse = makeBook();
+  defuse.adventure.relics = [{ id: "countdown", value: 3 }];
+  const dd = relicsOnBattleWin(defuse);
+  assert.deepEqual(dd.freePacks, { full_art: 1 });
+  assert.equal(defuse.adventure.relics.length, 0);
+
+  const notes = makeBook();
+  notes.adventure.relics = [{ id: "bisky_notes", value: 0 }];
+  let bonus = 0;
+  for (let i = 0; i < 5; i += 1) bonus += relicsOnHarvest(notes).growthBonus;
+  assert.equal(bonus, 5);
+  assert.equal(notes.adventure.relics.length, 0);
+  assert.equal(relicsOnHarvest(notes).growthBonus, 0);
+});
+
+test("gold dust bag: salvage duplicates by rarity, keep one copy, burst at 100 g", () => {
+  const collection = { "003|normal": 8, "011|normal": 1 };
+  const book = makeBook();
+  const ctx = makeCtx({ collection });
+  assert.throws(() => salvageDuplicates(book, { cardId: "003", variant: "normal", count: 1 }, ctx), (e) => e.code === "RELIC_REQUIRED");
+  book.adventure.relics.push({ id: "gold_dust_bag", value: 0 });
+  assert.throws(() => salvageDuplicates(book, { cardId: "011", variant: "normal", count: 1 }, ctx), (e) => e.code === "SALVAGE_INVALID");
+  assert.throws(() => salvageDuplicates(book, { cardId: "003", variant: "normal", count: 8 }, ctx), (e) => e.code === "SALVAGE_INVALID");
+  assert.throws(() => salvageDuplicates(book, { cardId: "1001", variant: "normal", count: 1 }, makeCtx({ collection: { "1001|normal": 3 } })), (e) => e.code === "SALVAGE_INVALID");
+  const s = salvageDuplicates(book, { cardId: "003", variant: "normal", count: 7 }, ctx);
+  assert.equal(s.grams, 105);
+  assert.deepEqual(s.burst, { coins: 320, packId: "rare", times: 1 });
+  assert.equal(s.coins, 320);
+  assert.deepEqual(s.freePacks, { rare: 1 });
+  assert.equal(s.goldDust, 5);
+  assert.equal(book.adventure.goldDust, 5);
+  assert.deepEqual(s.collection, [{ cardId: "003", variant: "normal", delta: -7 }]);
+  assert.deepEqual(relicView(book.adventure.relics[0]).progress, { value: 5, max: 100 });
+});
+
+/* ---------- genie ---------- */
+
+test("genie 015: coins / pack / affix wishes, limited by copies - wishesUsed", () => {
+  const collection = { "015|normal": 2, "015|alt": 1 };
+  const book = makeBook({ cardAffixes: { "003": { unlocked: [{ id: "gilt", rank: "A" }], equipped: ["gilt"] } } });
+  const ctx = makeCtx({ collection, seed: 2 });
+  assert.equal(genieWishes(book, ctx), 3);
+  const w1 = genieWish(book, { choice: "coins" }, ctx);
+  assert.equal(w1.coins, 520);
+  assert.deepEqual(w1.wish, { choice: "coins", coins: 520 });
+  const w2 = genieWish(book, { choice: "pack" }, ctx);
+  assert.ok(["rare", "full_art"].includes(w2.wish.packId));
+  assert.equal(w2.freePacks[w2.wish.packId], 1);
+  const w3 = genieWish(book, { choice: "affix", cardId: "003", affixId: "gilt" }, ctx);
+  assert.deepEqual(w3.wish.affix, { cardId: "003", id: "gilt", rank: "S", previousRank: "A" });
+  assert.equal(book.cardAffixes["003"].unlocked[0].rank, "S");
+  assert.equal(book.wishesUsed, 3);
+  assert.throws(() => genieWish(book, { choice: "coins" }, ctx), (e) => e.code === "GENIE_NO_WISH" && e.status === 409);
+
+  const plain = makeBook();
+  assert.equal(genieWish(plain, { choice: "coins" }, makeCtx({ collection: { "015|normal": 1 } })).coins, 260);
+  const fullPack = makeBook();
+  assert.equal(genieWish(fullPack, { choice: "pack" }, makeCtx({ collection: { "015|normal": 1 }, random: () => 0.1 })).wish.packId, "full_art");
+  const bad = makeBook({ cardAffixes: { "003": { unlocked: [{ id: "gilt", rank: "SS" }], equipped: ["gilt"] } } });
+  assert.throws(() => genieWish(bad, { choice: "affix", cardId: "003", affixId: "gilt" }, makeCtx({ collection: { "015|normal": 1 } })), (e) => e.code === "AFFIX_MAXED");
+  assert.equal(bad.wishesUsed, 0);
+});
+
+/* ---------- panel & copy rules ---------- */
+
+test("buildAdventurePanel returns spells, relics, genie, battle, event, goldDust", () => {
+  const collection = { "1005|normal": 1, "1001|normal": 2, "015|normal": 1 };
+  const book = makeBook();
+  book.adventure.relics = [{ id: "bounty", value: 1 }];
+  book.adventure.goldDust = 42;
+  const ctx = makeCtx({ collection });
+  let p = buildAdventurePanel(book, ctx);
+  assert.deepEqual(Object.keys(p).sort(), ["battle", "event", "genie", "goldDust", "relics", "spells"]);
+  assert.deepEqual(p.genie, { wishes: 1 });
+  assert.equal(p.battle, null);
+  assert.equal(p.event, null);
+  assert.equal(p.goldDust, 42);
+  assert.deepEqual(p.relics[0], { id: "bounty", name: "绝兹绝拉悬赏令", text: RELICS.bounty.text, progress: { value: 1, max: 3 }, danger: false });
+  castSpell(book, { spellId: "1005" }, ctx);
+  p = buildAdventurePanel(book, ctx);
+  assert.ok(p.battle && p.battle.spells.some((s) => s.id === "1001" && s.count === 2));
+  assert.ok(!p.spells.some((s) => s.id === "1005"));
+  assert.doesNotThrow(() => JSON.stringify(book));
+});
+
+test("player-facing copy: no emoji, no letter J for money", () => {
+  const strings = [];
+  for (const s of Object.values(SPELLS)) strings.push(s.name, s.text);
+  for (const n of Object.values(NPCS)) strings.push(n.name, n.title, n.greet, ...Object.values(n.intentLabels || {}));
+  for (const r of Object.values(RELICS)) strings.push(r.name, r.text);
+  for (const ev of Object.values(EVENTS)) {
+    strings.push(ev.title);
+    for (const node of ev.nodes) {
+      strings.push(node.text);
+      for (const c of node.choices) strings.push(c.label, c.gain?.text, c.chance?.win?.text, c.chance?.lose?.text);
+    }
+  }
+  const emoji = /\p{Extended_Pictographic}/u;
+  for (const s of strings.filter(Boolean)) {
+    assert.ok(!emoji.test(s), `emoji in: ${s}`);
+    assert.ok(!/J/.test(s), `letter J in: ${s}`);
+  }
+  for (const ev of Object.values(EVENTS)) for (const node of ev.nodes) {
+    const sentences = node.text.split("。").filter(Boolean).length;
+    assert.ok(sentences <= 2, `${ev.id}/${node.id} narration <= 2 sentences`);
+  }
+});

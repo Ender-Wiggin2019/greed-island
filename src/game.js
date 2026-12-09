@@ -1,60 +1,80 @@
 import { api, requestKey, getGameMode, getConfig } from "./storage/game-api.js";
 import { assetUrl } from "../shared/pwa/assets.js";
 
+// One entry per pack id (v4 ladder order). `title` is the short counter name
+// from src/pack-ladder.js; `desc` is a single line describing the pool.
 export const series = {
   starter: {
     title: "登岛初遇卡包",
     en: "FIRST ENCOUNTER",
     tag: "免费初遇礼",
-    desc: "撕开你在贪婪之岛的第一包卡牌，开启玛莎多拉的收藏旅程。",
+    desc: "你在贪婪之岛的第一包，必得 022 脱拉A梦。",
   },
   "milestone-passbook": {
     title: "十包里程碑礼",
     en: "MILESTONE REWARD · 10 PACKS",
     tag: "十包赠礼",
-    desc: "累计拆封满 10 包的专属里程碑卡包，为你奉上开启幸运存折的珍稀秘宝。",
+    desc: "累计拆满 10 包的里程碑礼，必得 013 幸运存折。",
   },
   "milestone-dice": {
     title: "二十包里程碑礼",
     en: "MILESTONE REWARD · 20 PACKS",
     tag: "二十包赠礼",
-    desc: "累计拆封满 20 包的专属里程碑卡包，为你奉上多利亚斯风险骰子。",
+    desc: "累计拆满 20 包的里程碑礼，必得 025 风险骰子。",
   },
   relic: {
-    title: "指定口袋包",
-    en: "RELIC SERIES",
-    tag: "指定口袋",
-    desc: "寻觅编号 000–099 的岛上秘宝。",
+    title: "基础包",
+    en: "BASIC PACK",
+    tag: "指定+杂卡",
+    desc: "常规指定卡混着岛上道具杂卡，一次一张。",
   },
   adventure: {
-    title: "全卡综合冒险包",
-    en: "ADVENTURE SERIES",
-    tag: "全岛混合",
-    desc: "指定卡、咒语与自由口袋道具皆有机会出现。",
+    title: "冒险包",
+    en: "ADVENTURE PACK",
+    tag: "三连混抽",
+    desc: "常规指定卡与道具卡混抽，一次三张。",
   },
   wilds: {
-    title: "荒野奇兽生态包",
-    en: "WILDS ECOLOGY SERIES",
-    tag: "生态 · 伙伴 · 扩容",
-    desc: "聚焦掌上伙伴、森林奇兽、成长之蛋与空间扩容系卡牌。",
+    title: "生态包",
+    en: "WILDS PACK",
+    tag: "奇兽伙伴",
+    desc: "奇兽、掌上伙伴与成长之蛋。",
   },
   dorias: {
-    title: "多利亚斯奇运包",
-    en: "DORIAS FORTUNE SERIES",
-    tag: "奇运 · 宝石 · 乘算",
-    desc: "汇聚风险赌运、命运宝石、商业返现与邻接乘算核心卡牌。",
-  },
-  rare: {
-    title: "稀有典藏包",
-    en: "RARE ARCHIVE SERIES",
-    tag: "SS · S · A 典藏",
-    desc: "仅从已知 SS、S、A 级指定口袋卡中典藏一张。",
+    title: "奇运包",
+    en: "FORTUNE PACK",
+    tag: "赌运宝石",
+    desc: "赌运、命运宝石与高乘算收菜卡。",
   },
   spell: {
     title: "咒语包",
-    en: "SPELL SERIES",
-    tag: "咒语限定",
-    desc: "从追踪到守护，收集玛莎多拉的咒语。",
+    en: "SPELL PACK",
+    tag: "一次性咒语",
+    desc: "三张一次性咒语卡，对决与奇遇都靠它。",
+  },
+  pure_slot: {
+    title: "指定包",
+    en: "SPECIFIED PACK",
+    tag: "纯指定卡",
+    desc: "只出常规指定口袋卡，没有杂卡。",
+  },
+  rare: {
+    title: "稀有包",
+    en: "RARE PACK",
+    tag: "A·S·SS",
+    desc: "只出常规 A、S、SS 级指定卡。",
+  },
+  slot_trio: {
+    title: "指定三连",
+    en: "SPECIFIED TRIO",
+    tag: "三张指定",
+    desc: "三张纯常规指定卡，连撕三张。",
+  },
+  full_art: {
+    title: "全幅包",
+    en: "FULL ART PACK",
+    tag: "必出全幅",
+    desc: "必出全幅异画指定卡，附两条 A 阶以上词条。",
   },
 };
 

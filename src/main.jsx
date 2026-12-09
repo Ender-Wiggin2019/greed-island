@@ -49,8 +49,12 @@ import {
 } from "../shared/pwa/client.js";
 import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY } from "./announcements";
 import { copyTextToClipboard } from "./utils/share-export";
-import PlayGuideBanner from "./components/PlayGuideBanner";
 import ShopHero from "./components/ShopHero";
+import VaultDock from "./components/VaultDock";
+import SpellDock from "./components/SpellDock";
+import BattleStage from "./components/BattleStage";
+import EventStage from "./components/EventStage";
+import PackUnlockBanner from "./components/PackUnlockBanner";
 import OpeningLedger from "./components/OpeningLedger";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { CardDetail } from "./components/Collection";
@@ -59,7 +63,6 @@ import { AmbientField } from "./components/AmbientField";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
 import {
-  formatPocketTime,
   getLivePocket,
   ToraemonPocketBar,
   ToraemonWalletDialog,
@@ -69,6 +72,7 @@ import {
   RISK_DICE_CARD_ID,
   STARTER_CARD_ID,
 } from "./game-rules";
+import { evaluateBookDeck } from "./book-engine";
 import { getStorageScope, subscribeConfig } from "./storage/config";
 import {
   captureCurrentArchive,
@@ -194,7 +198,7 @@ function Game() {
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
   const [recentFloorEvent, setRecentFloorEvent] = useState(null);
-  const [recentSettlement, setRecentSettlement] = useState(null);
+  const [recentHarvest, setRecentHarvest] = useState(null);
   const [diceStageOpen, setDiceStageOpen] = useState(false);
   // Coin-fx holds (utils/coin-fx.js): the purse shows the pre-gain balance and
   // counts up per landed coin. A hold carrying `balance` / `addToBalance`
@@ -228,13 +232,14 @@ function Game() {
   const [legacyGate, setLegacyGate] = useState({ status: "idle", legacy: null, userId: null });
   const [now, setNow] = useState(Date.now);
   const [unreadNotices, setUnreadNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
+  const sawTutorialRef = useRef(false);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const updateReady = useSyncExternalStore(subscribeUpdateReady, isUpdateReady);
 
   const offset = useRef(0);
   const buyLock = useRef(false);
   const claimLock = useRef(false);
-  const settleHoldKey = useRef(null);
+  const instantHoldKey = useRef(null);
   const starterLock = useRef(false);
   const starterTriggeredRef = useRef({});
   const milestoneLock = useRef(false);
@@ -388,6 +393,10 @@ function Game() {
 
   const ownedCardIds = useMemo(
     () => new Set(collection.filter(({ card }) => card.type !== "gm").map(({ card }) => card.id)),
+    [collection],
+  );
+  const altCardIds = useMemo(
+    () => new Set(collection.filter(({ variant }) => variant === "alt").map(({ card }) => card.id)),
     [collection],
   );
   const ownedTypes = ownedCardIds.size;
@@ -568,28 +577,30 @@ function Game() {
           contributors: result.floorContributors,
         });
       }
-      if (result?.bookSettlement && (result.bookSettlement.steps?.length > 0 || result.bookSettlement.totalCoins > 0)) {
-        setRecentSettlement({
-          id: result.openingId,
-          ...result.bookSettlement,
-        });
+      // Instant pack-open coins (Book! growth strip) wait for their burst in
+      // the opening stage. Same tick as the balance. A quick "再来一包"
+      // supersedes the previous strip: credit it now.
+      if (instantHoldKey.current) releaseCoins(instantHoldKey.current);
+      instantHoldKey.current = null;
+      // Relic payouts (封坛生酒券) ride the same burst as the Book! instant coins.
+      const instantOnly = Math.max(0, Number(result?.instantCoins) || 0);
+      const relicGain = Number.isFinite(Number(result?.coinDelta)) && !result?.replayed
+        ? Math.max(0, Number(result.coinDelta) + (Number(result?.pack?.cost) || 0) - instantOnly)
+        : 0;
+      const instantCoins = instantOnly + relicGain;
+      if (instantCoins > 0 && parsePage() === "shop") {
+        instantHoldKey.current = "instant:" + result.openingId;
+        holdCoins(instantCoins, { key: instantHoldKey.current });
       }
-      // Book! payout coins wait for their burst (opening results, or the shop
-      // rail cascade if the stage is closed first). Same tick as the balance.
-      // A quick "再来一包" supersedes the previous payout: credit it now.
-      if (settleHoldKey.current) releaseCoins(settleHoldKey.current);
-      settleHoldKey.current = null;
-      const settleCoins = Number(result?.bookSettlement?.totalCoins) || 0;
-      if (settleCoins > 0 && parsePage() === "shop") {
-        settleHoldKey.current = "settle:" + result.openingId;
-        holdCoins(settleCoins, { key: settleHoldKey.current });
+      if (result?.session) acceptSession(result.session);
+      else {
+        setSession((s) => ({
+          ...s,
+          coins: result.coins,
+          luck: result.luck ?? s?.luck ?? 0,
+          book: result.book ?? s?.book,
+        }));
       }
-      setSession((s) => ({
-        ...s,
-        coins: result.coins,
-        luck: result.luck ?? s?.luck ?? 0,
-        book: result.book ?? s?.book,
-      }));
       await refresh();
     } catch (e) {
       if (e.code === "SESSION_CHANGED" || e.status === 401) {
@@ -701,28 +712,31 @@ function Game() {
     }
   }, [refresh, recordConfirmedOpening, session?.user?.id, startOpeningPreload]);
 
-  // `from`: the button / card that produced the coins (burst origin).
-  const claimPocket = useCallback(async (from = null) => {
+  // Harvest every ready vault in Book! (`from`: the button that produced the
+  // coins). On the shop page the Book! dock replays the left-to-right cascade
+  // and bursts the held total from its scoreboard; anywhere else the coins
+  // burst straight from the button.
+  const claimHarvest = useCallback(async (from = null) => {
     if (claimLock.current || !session?.user?.id) return null;
     claimLock.current = true;
     setClaimingPocket(true);
     setError("");
     try {
-      const res = await api("pocket/claim", { method: "POST" });
-      if (res.serverTime) offset.current = stamp(res.serverTime) - Date.now();
-      setNow(Date.now() + offset.current);
-      setSession((s) =>
-        s
-          ? {
-              ...s,
-              coins: res.coins,
-              pocket: res.pocket ?? s.pocket,
-            }
-          : s,
-      );
-      if (res.claimed && res.earnedCoins > 0) {
-        setLastClaim({ earnedCoins: res.earnedCoins, ts: Date.now() });
-        celebrateCoins({ amount: res.earnedCoins, from: coinSource(from) });
+      const res = await api("vaults/claim", { method: "POST" });
+      const harvest = res?.harvest || null;
+      const gain = Math.max(0, Number(res?.coinDelta ?? harvest?.totalCoins) || 0);
+      const replay = Boolean(harvest?.id) && gain > 0 && parsePage() === "shop";
+      if (replay) holdCoins(gain, { key: "harvest:" + harvest.id });
+      if (res?.session) acceptSession(res.session);
+      else {
+        if (res?.serverTime) offset.current = stamp(res.serverTime) - Date.now();
+        setNow(Date.now() + offset.current);
+        setSession((s) => (s ? { ...s, coins: res?.coins ?? s.coins } : s));
+      }
+      if (gain > 0) {
+        setLastClaim({ earnedCoins: gain, ts: Date.now() });
+        if (replay) setRecentHarvest({ ...harvest, id: harvest.id });
+        else celebrateCoins({ amount: gain, from: coinSource(from) });
       }
       return res;
     } catch (e) {
@@ -732,7 +746,8 @@ function Game() {
       claimLock.current = false;
       setClaimingPocket(false);
     }
-  }, [session?.user?.id]);
+  }, [acceptSession, session?.user?.id]);
+  const claimPocket = claimHarvest;
 
   const ownsRiskDice = Boolean(session?.book?.hasDice);
   const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
@@ -777,24 +792,83 @@ function Game() {
     return res;
   }, [acceptSession, refresh]);
 
-  const claimGuideStep = useCallback(async (stepId, from = null) => {
-    const res = await api("book/guide-step", {
-      method: "POST",
-      body: { stepId },
-    });
-    const gain = res?.claimed ? Number(res.rewardCoins) || 0 : 0;
+  const consumeHarvest = useCallback((eventId) => {
+    setRecentHarvest((cur) => (cur?.id === eventId ? null : cur));
+  }, []);
+
+  // v4 adventure routes (spells, duels, events, relics, sever, unlock acks).
+  // Every response carries the fresh session + `coinDelta`; positive deltas
+  // burst out of the element that produced them, in the same tick as the
+  // balance. Battles/events/salvage can change copies: resync the collection.
+  const adventureCall = useCallback(async (route, body = {}, from = null) => {
+    setError("");
+    let res;
+    try {
+      res = await api(route, { method: "POST", body });
+    } catch (e) {
+      if (e.code === "SESSION_CHANGED" || e.status === 401 || e.status === 409) {
+        await refresh().catch(() => {});
+      }
+      setError(e.message);
+      throw e;
+    }
+    const delta = Math.round(Number(res?.coinDelta) || 0);
     if (res?.session) {
       acceptSession(res.session);
-      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from) });
+      if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from) });
     } else {
-      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from), addToBalance: true });
-      await refresh();
+      if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from), addToBalance: true });
+      void refresh().catch(() => {});
     }
+    api("collection")
+      .then((c) => {
+        if (Array.isArray(c?.cards)) setCollection(c.cards);
+      })
+      .catch(() => {});
     return res;
   }, [acceptSession, refresh]);
 
-  const consumeSettlement = useCallback((eventId) => {
-    setRecentSettlement((cur) => (cur?.id === eventId ? null : cur));
+  const [adventureStage, setAdventureStage] = useState(null);
+  const sessionRef = useRef(null);
+  sessionRef.current = session;
+  const openAdventureStage = useCallback((adv) => {
+    if (adv?.battle) setAdventureStage({ type: "battle", view: adv.battle, key: "b" + Date.now() });
+    else if (adv?.event) setAdventureStage({ type: "event", view: adv.event, key: "e" + Date.now() });
+    else setAdventureStage(null);
+  }, []);
+  const castSpell = useCallback(async (payload, from) => {
+    const res = await adventureCall("spells/cast", payload, from);
+    const cast = res?.cast || {};
+    if (cast.battle || cast.event) openAdventureStage(cast);
+    return res;
+  }, [adventureCall, openAdventureStage]);
+  const genieWish = useCallback((payload, from) => adventureCall("genie/wish", payload, from), [adventureCall]);
+  const battleAction = useCallback((payload, from) => adventureCall("battle/action", payload, from), [adventureCall]);
+  const chooseEvent = useCallback((choiceId, from) => adventureCall("event/choose", { choiceId }, from), [adventureCall]);
+  const closeAdventureStage = useCallback(() => {
+    // An event can end by starting a duel: continue straight into it.
+    const adv = sessionRef.current?.adventure;
+    if (adv?.battle) openAdventureStage({ battle: adv.battle });
+    else setAdventureStage(null);
+  }, [openAdventureStage]);
+  const resumeAdventure = useCallback(() => {
+    playClick();
+    openAdventureStage(sessionRef.current?.adventure);
+  }, [openAdventureStage]);
+  const severCard = useCallback((cardId, on) => adventureCall("book/sever", { cardId, on }), [adventureCall]);
+  const salvageDuplicates = useCallback((payload, from) => adventureCall("relics/salvage", payload, from), [adventureCall]);
+  const openBookPage = useCallback(() => {
+    playClick();
+    window.location.hash = "#book";
+  }, []);
+  const ackUnlock = useCallback((packId) => adventureCall("adventure/ack", { kind: "unlock", packId }), [adventureCall]);
+  const placeStarterInBook = useCallback(() => {
+    playClick();
+    window.location.hash = "#book";
+  }, []);
+  const backToShop = useCallback(() => {
+    playClick();
+    window.location.hash = "#shop";
   }, []);
   const openDiceStage = useCallback(() => {
     if (!ownsRiskDice) return;
@@ -841,9 +915,10 @@ function Game() {
   const closeOpening = useCallback(() => {
     clearPendingOpening();
     cancelOpeningPreload();
-    // A welcome burst that never started is credited now; a pending Book!
-    // payout replays from the shop rail cascade (its hold stays).
+    // A welcome / growth-strip burst that never started is credited now.
     releaseCoins("welcome");
+    if (instantHoldKey.current) releaseCoins(instantHoldKey.current);
+    instantHoldKey.current = null;
     setOpening(null);
   }, [cancelOpeningPreload, clearPendingOpening]);
 
@@ -866,6 +941,7 @@ function Game() {
       setModal(null);
       setDetail(null);
       setDiceStageOpen(false);
+      setAdventureStage(null);
       // Preserve an initial API error across route changes so the new page
       // still exposes the retry action instead of appearing empty.
       if (init !== "error") setError("");
@@ -1080,10 +1156,15 @@ function Game() {
 
   // Announcements: shown once per edition after the player has started
   // (never over the first free pack, an opening or another dialog).
+  // New players see the 3-step tutorial first; the changelog is news only to
+  // returning players, so a save that walks the tutorial marks it read.
+  const noticeTutorialStep = session?.adventure?.tutorial?.step ?? "done";
   const showNotices =
     init === "ready" &&
     unreadNotices.length > 0 &&
     Boolean(session?.starterClaimed) &&
+    noticeTutorialStep === "done" &&
+    !sawTutorialRef.current &&
     !opening &&
     !detail &&
     !modal &&
@@ -1097,6 +1178,10 @@ function Game() {
   useEffect(() => {
     if (page === "help" && unreadNotices.length > 0) closeNotices();
   }, [closeNotices, page, unreadNotices.length]);
+  useEffect(() => {
+    if (noticeTutorialStep !== "done") sawTutorialRef.current = true;
+    else if (sawTutorialRef.current && unreadNotices.length > 0) closeNotices();
+  }, [closeNotices, noticeTutorialStep, unreadNotices.length]);
 
   // Activation code redeemed: coins burst out of the redeem button.
   const handleCodeRedeemed = useCallback((res, from) => {
@@ -1142,11 +1227,59 @@ function Game() {
   }, [init, nextPendingMilestone, openMilestone, opening, page, session?.starterClaimed, session?.user?.id]);
 
   const displayedCoins = Math.max(0, (session?.coins ?? 0) - heldCoins);
+  const adventure = session?.adventure || null;
+  const tutorialStep = adventure?.tutorial?.step ?? session?.bookState?.tutorial?.step ?? "done";
+  const luckVisible = adventure?.luckVisible ?? true;
+  const goldDustRelic = Boolean(adventure?.relics?.some((r) => r?.id === "gold_dust_bag"));
+  // First queued pack unlock (contract §3): its ladder entry drives the banner.
+  const pendingUnlockId = adventure?.pendingUnlocks?.[0] || null;
+  const unlockEntry = pendingUnlockId
+    ? adventure?.packLadder?.find((entry) => entry?.id === pendingUnlockId) || null
+    : null;
+  const dismissUnlock = async () => {
+    if (!pendingUnlockId) return;
+    await ackUnlock(pendingUnlockId);
+  };
+  // 【立即免费拆开】: acknowledge, then open the gifted pack (the free voucher
+  // is spent automatically by the pack route).
+  const openUnlockedPack = async () => {
+    const packId = pendingUnlockId;
+    if (!packId) return;
+    await ackUnlock(packId);
+    const pack = packsById.get(packId);
+    if (pack) await buy(pack);
+  };
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
     [session, now],
   );
+  // Live harvest preview (vaults fill over time): re-evaluated every 5 s.
+  const harvestTick = Math.floor(now / 5000);
+  const liveHarvest = useMemo(() => {
+    const adv = session?.adventure;
+    const bookState = session?.bookState;
+    if (bookState && byId.size > 0) {
+      try {
+        const ev = evaluateBookDeck({
+          bookState,
+          ownedCardIds,
+          altCardIds,
+          catalogById: byId,
+          walletCoins: session?.coins ?? 0,
+          now: harvestTick * 5000,
+        });
+        const p = ev?.harvestPreview || {};
+        return { ready: Boolean(p.ready), expected: Math.max(0, Math.round(Number(p.expectedCoins) || 0)) };
+      } catch {
+        /* fall back to the session snapshot */
+      }
+    }
+    return {
+      ready: Boolean(adv?.harvestReady),
+      expected: Math.max(0, Math.round(Number(adv?.harvestPreview?.expectedCoins) || 0)),
+    };
+  }, [altCardIds, byId, harvestTick, ownedCardIds, session]);
   const coinProgress = livePocket.unlocked
     ? livePocket.isFull
       ? 1
@@ -1211,47 +1344,50 @@ function Game() {
             </nav>
 
             <div className="user-actions">
-              {session && livePocket.unlocked && livePocket.charges > 0 && (
+              {session && liveHarvest.ready && (
                 <button
                   type="button"
                   className="hud-claim-pill"
                   disabled={claimingPocket}
-                  title={`脱拉A梦腹袋已存 ${livePocket.charges}/${livePocket.maxCharges} 次，点击一键领取`}
+                  title="Book! 里的金库攒好了，点击收菜"
                   onClick={(event) => {
-                    void claimPocket(event.currentTarget);
+                    void claimHarvest(event.currentTarget);
                   }}
                 >
                   <Coin size="sm" />
                   <span>
-                    {claimingPocket ? "领取中" : `领 +${livePocket.claimableCoins}`}
+                    {claimingPocket ? "收菜中" : liveHarvest.expected > 0 ? `收菜 +${fmt(liveHarvest.expected)}` : "收菜"}
                   </span>
                 </button>
               )}
 
               <button
                 type="button"
-                className={"balance" + (livePocket.unlocked && livePocket.charges > 0 ? " has-claim" : "")}
+                className={"balance" + (liveHarvest.ready ? " has-claim" : "")}
                 data-coin-target=""
                 title={
                   session
-                    ? livePocket.unlocked
-                      ? livePocket.isFull
-                        ? `金币余额 · 脱拉A梦腹袋已满（+${livePocket.claimableCoins} 待领取）`
-                        : `金币余额 · 脱拉A梦腹袋 ${livePocket.charges}/${livePocket.maxCharges}（下次 +${livePocket.coinsPerCharge}：${formatPocketTime(livePocket.nextInMs)}）`
-                      : "金币钱包 · 拆开登岛首包开启冒险"
+                    ? liveHarvest.ready
+                      ? `金币余额 · 金库可收菜（预计 +${fmt(liveHarvest.expected)}）`
+                      : session.starterClaimed
+                        ? "金币余额 · 金库卡放进 Book! 才会攒钱"
+                        : "金币钱包 · 拆开登岛首包开启冒险"
                     : "金币收入"
                 }
                 onClick={() => {
                   playClick();
-                  setModal({ type: "wallet" });
+                  // In the shop the vault dock IS the wallet: bring it into view.
+                  const dock = page === "shop" && session?.starterClaimed ? document.querySelector(".vault-dock") : null;
+                  if (dock) dock.scrollIntoView({ behavior: "smooth", block: "center" });
+                  else setModal({ type: "wallet" });
                 }}
                 disabled={!session}
               >
                 <Coin size="md" />
                 <strong>{session ? fmt(displayedCoins) : "—"}</strong>
-                {session && livePocket.unlocked && livePocket.charges > 0 && (
-                  <span className="balance-claim-dot" aria-label={`待领取 ${livePocket.claimableCoins} 金币`}>
-                    +{livePocket.claimableCoins}
+                {session && liveHarvest.ready && liveHarvest.expected > 0 && (
+                  <span className="balance-claim-dot" aria-label={`可收菜约 ${liveHarvest.expected} 金币`}>
+                    +{fmt(liveHarvest.expected)}
                   </span>
                 )}
                 {session && (
@@ -1378,30 +1514,6 @@ function Game() {
                 </section>
               )}
 
-              {init === "ready" && (
-                <PlayGuideBanner
-                  session={session}
-                  ownedCardIds={ownedCardIds}
-                  onOpenStarter={openStarter}
-                  onQuickEquipStarter={async () => {
-                    if (ownedCardIds.has(STARTER_CARD_ID)) {
-                      await toggleBookDeckCard(STARTER_CARD_ID, true);
-                    } else if (ownedCardIds.size > 0) {
-                      const firstId = Array.from(ownedCardIds)[0];
-                      await toggleBookDeckCard(firstId, true);
-                    }
-                  }}
-                  onScrollToCounter={() => {
-                    document.querySelector(".inventory")?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  }}
-                  onInspectFirstCard={() => {
-                    const firstDeckId = session?.book?.deck?.[0] || STARTER_CARD_ID;
-                    visitCardById(firstDeckId);
-                  }}
-                  onClaimGuideStep={claimGuideStep}
-                />
-              )}
-
               <section className="inventory">
                 <div className="section-header">
                   <div>
@@ -1428,6 +1540,7 @@ function Game() {
                     pendingId={busy}
                     buy={buy}
                     preview={(pack) => setModal({ type: "pool", pack })}
+                    ladder={adventure?.packLadder}
                     unlockedPacks={session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     discountRate={session?.book?.discountRate || 0}
@@ -1469,19 +1582,46 @@ function Game() {
 
           {init === "ready" && page === "shop" && (
             <>
+              {session?.starterClaimed ? (
+                <VaultDock
+                  session={session}
+                  adventure={adventure}
+                  bookState={session?.bookState}
+                  byId={byId}
+                  ownedCardIds={ownedCardIds}
+                  altCardIds={altCardIds}
+                  now={now}
+                  claiming={claimingPocket}
+                  tutorialStep={tutorialStep}
+                  onClaim={claimHarvest}
+                  onOpenBook={openBookPage}
+                  onInspectCard={showDetail}
+                />
+              ) : (
+                <ToraemonPocketBar
+                  pocket={livePocket}
+                  toraemonVariant={session?.toraemonVariant || "normal"}
+                  claiming={claimingPocket}
+                  lastClaim={lastClaim}
+                  onClaim={claimPocket}
+                  onVisitCard={visitToraemon}
+                  onOpenStarter={openStarter}
+                />
+              )}
               <BookDeckDock
                 session={session}
                 cards={cards}
                 owned={owned}
                 ownedCardIds={ownedCardIds}
-                recentSettlement={!opening ? recentSettlement : null}
-                onSettlementDone={consumeSettlement}
+                recentHarvest={!opening ? recentHarvest : null}
+                onHarvestDone={consumeHarvest}
                 onSaveDeck={saveBookDeck}
                 onInspectCard={showDetail}
                 highlightEmpty={Boolean(session?.starterClaimed && (session?.book?.deck?.length || 0) === 0)}
               />
               <LuckDock
                 luck={session?.luck ?? 0}
+                luckVisible={luckVisible}
                 dice={liveDice}
                 ownedCardIds={ownedCardIds}
                 book={session?.book}
@@ -1490,15 +1630,20 @@ function Game() {
                 onVisitCard={visitCardById}
                 onOpenDice={openDiceStage}
               />
-              <ToraemonPocketBar
-                pocket={livePocket}
-                toraemonVariant={session?.toraemonVariant || "normal"}
-                claiming={claimingPocket}
-                lastClaim={lastClaim}
-                onClaim={claimPocket}
-                onVisitCard={visitToraemon}
-                onOpenStarter={openStarter}
-              />
+              {session?.starterClaimed && (
+                <SpellDock
+                  adventure={adventure}
+                  byId={byId}
+                  ownedCardIds={ownedCardIds}
+                  owned={owned}
+                  book={session?.book}
+                  busy={Boolean(busy) || Boolean(adventureStage)}
+                  onCast={castSpell}
+                  onWish={genieWish}
+                  onResume={resumeAdventure}
+                  onInspectCard={showDetail}
+                />
+              )}
             </>
           )}
 
@@ -1514,6 +1659,10 @@ function Game() {
               onSaveDeck={saveBookDeck}
               onUpdateCardAffix={updateCardAffix}
               onInspectCard={showDetail}
+              adventure={adventure}
+              tutorialStep={tutorialStep}
+              onSever={severCard}
+              onTutorialBack={backToShop}
               onClose={() => {
                 window.location.hash = "#" + (lastNonBookPage.current || "shop");
               }}
@@ -1578,7 +1727,40 @@ function Game() {
             onBuyAgain={buy}
             onInspect={showDetail}
             onClose={closeOpening}
+            tutorialStep={tutorialStep}
+            onPlaceInBook={placeStarterInBook}
+            goldDustRelic={goldDustRelic}
+            onSalvage={salvageDuplicates}
+            luckVisible={luckVisible}
+            owned={owned}
           />
+        )}
+
+        {/* Pokemon-style duel / Slay-the-Spire-style event (spells, contract §7) */}
+        {adventureStage?.type === "battle" && !opening && (
+          <BattleStage
+            key={adventureStage.key}
+            battle={adventure?.battle || adventureStage.view}
+            byId={byId}
+            coins={displayedCoins}
+            onAction={battleAction}
+            onClose={closeAdventureStage}
+          />
+        )}
+        {adventureStage?.type === "event" && !opening && (
+          <EventStage
+            key={adventureStage.key}
+            event={adventure?.event || adventureStage.view}
+            byId={byId}
+            coins={displayedCoins}
+            onChoose={chooseEvent}
+            onClose={closeAdventureStage}
+          />
+        )}
+
+        {/* Pack ladder: a lock just broke → ceremony + the gifted free pack */}
+        {unlockEntry && init === "ready" && page === "shop" && !opening && !adventureStage && !diceStageOpen && (
+          <PackUnlockBanner entry={unlockEntry} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
         )}
 
         {/* Full-Screen Dorias Risky Dice Casino Theater (unlocked only after pulling No. 025) */}
@@ -1613,6 +1795,7 @@ function Game() {
               pocket={livePocket}
               claimingPocket={claimingPocket}
               onClaimPocket={claimPocket}
+              spells={adventure?.spells}
               onVisitSeries={() => {
                 setDetail(null);
                 if (opening) closeOpening();
@@ -1656,6 +1839,7 @@ function Game() {
             dice={liveDice}
             onLuckUpdated={handleLuckUpdated}
             onOpenDice={ownsRiskDice ? openDiceStage : null}
+            spells={adventure?.spells}
             onClose={close}
           />
         ) : !opening && modal?.type === "wallet" && session ? (
@@ -1675,47 +1859,45 @@ function Game() {
               <article>
                 <Store />
                 <div>
-                  <h3>{livePocket?.unlocked ? "登岛初遇与腹袋补给" : "登岛初遇卡包"}</h3>
+                  <h3>卡包阶梯</h3>
                   <p>
-                    {livePocket?.unlocked ? (
-                      <>
-                        拆开免费登岛首包揭晓脱拉A梦后，它会为你撒出 <b>100 金币</b>飞入钱包。此后每过 <b>5 分钟</b>，腹袋攒下 <b>10 金币</b>，最多存 30 金币。点击领取后就能用来购买卡包，通常版与全幅异画共用同一个腹袋。
-                      </>
-                    ) : (
-                      <>
-                        新登岛的猎人可免费拆开第一包贪婪之岛卡牌，揭晓首位伙伴并领取开局金币与后续定期金币补给。
-                      </>
-                    )}
+                    柜台上 <b>9 款卡包</b>由浅入深。末尾挂着<b>黄铜锁</b>的是下一款：点锁看解锁条件与进度，达成后<b>立赠 1 包</b>。
                   </p>
                 </div>
               </article>
               <article>
                 <Crown />
                 <div>
-                  <h3>撕开烫金卡包与等级工艺</h3>
+                  <h3>秘宝金库 · 收菜</h3>
                   <p>
-                    点击或横向滑动封口即可亲手撕开卡包；未获得的卡牌与全幅异画在 Book! 中均保持未知状态，按原作难度呈现五阶实时 WebGL 箔面折射工艺。
+                    四次元腹袋等 <b>7 张金库卡</b>只有放进 <b>Book!</b> 才会攒钱。点【领取】收菜：金库底金<b>从左到右</b>经过每张出战卡——先加底金、再乘倍率，<b>没有上限</b>。顺序很重要。
                   </p>
                 </div>
               </article>
               <article>
                 <BookOpen />
                 <div>
-                  <h3>Book! · 出战页</h3>
+                  <h3>Book! · 成长</h3>
                   <p>
-                    喊一声 <b>Book!</b> 召唤你的书。卡牌要放上<b>出战页</b>才会生效，一开始只有 <b>3 页</b>。每开一包，出战页上的卡会<b>从左到右</b>依次结算：攒<b>基数</b>、抬<b>倍率</b>，<b>基数 × 倍率</b>决定这包能回本多少金币。顺序很重要——先垫基数，再放乘倍率的卡。
+                    放在 Book! 里的卡会随开包、收菜、对决积累<b>经验</b>升级；奇兽蛋会<b>破壳</b>。收录更多种类会开新页，最多 12 页。
                   </p>
                 </div>
               </article>
               <article>
                 <Sparkles />
                 <div>
-                  <h3>词条 · 扩页 · 负片</h3>
+                  <h3>词条</h3>
                   <p>
-                    每张卡都有一条<b>专属词条</b>（稀有度随卡）和随机的<b>通用词条</b>（D / B / A / S / SS）。重复抽到会长出新词条或升阶。收录更多种类会解锁新页；有些卡能<b>扩出额外的页</b>，带「<b>负片</b>」的卡则<b>不占页</b>——塞进去就是白赚一张。
+                    每张卡一条<b>专属效果</b>，另有 1–2 条随机<b>通用词条</b>（D / B / A / S / SS）。重复抽到会长出新词条或升阶，全幅异画能带两条。
                   </p>
+                </div>
+              </article>
+              <article>
+                <CircleHelp />
+                <div>
+                  <h3>咒语与旅途</h3>
                   <p>
-                    <b>共鸣</b>：出战页上的通用词条会互相呼应——两张卡都带「烫金」叠成<b>金箔叠印</b>，「镭射 + 七彩」成为<b>极光</b>。参与的词条都在 S 阶以上时升为<b>强共鸣</b>。点任意词条，可以看到它能和谁共鸣。
+                    咒语卡<b>用一次就消耗</b>，不影响收录。「磁力」等开战咒语会遇到对手，抢下他的口袋；「同行」「漂流」会遇到奇遇。
                   </p>
                 </div>
               </article>

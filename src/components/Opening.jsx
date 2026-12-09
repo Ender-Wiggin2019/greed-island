@@ -1,3 +1,43 @@
+/* ============================================================================
+ * OPENING STAGE (Book! edition · v4)
+ *
+ * Props
+ *   opening          pack-open API response (+ client fields). Read here:
+ *                      openingId, pack {id, name}, cards[] ({ id, variant,
+ *                      rolledAffixes?, extra?: true, bonusFrom?: "007"|cardId,
+ *                      duplicate?|isDuplicate?|isNew? }), welcomeReward (starter),
+ *                      bookTriggers[] ({ cardId, cardName, kind: "exp"|"vault"|
+ *                      "instant", deltaText, progress: {value,max,text}|null,
+ *                      leveledUp, newLevel, badge }), instantEvents[] ({ type:
+ *                      "coins"|"free_pack"|"spell"|"card", cardId, amount?,
+ *                      packId?, label }), instantCoins, extraDraws?,
+ *                      relicEvents[] ({ id, kind: "progress"|"complete"|
+ *                      "exploded"|"defused", value?, coins? }), relicCoins?,
+ *                      newlyUnlockedPacks?, luck fields (luckUnlocked, luckDelta,
+ *                      luck, luckReset, floorContributors, floorTotal,
+ *                      consumedMaxLuck, hitJackpot).
+ *   packConfig, coins, busy, byId, storyProgress, inspecting, preloadState,
+ *   openingAssets, onRetryPreload, onRetryOpeningAssets, onBuyAgain, onInspect,
+ *   onClose            unchanged.
+ *   tutorialStep     session.adventure.tutorial.step. "open" / "place" + an
+ *                      opened 022 replaces the result dock with one line and
+ *                      the primary「放入 Book!」CTA (guide glow + hint).
+ *   onPlaceInBook()  CTA handler (main.jsx navigates to #book). The stage
+ *                      calls onClose() first so the opening is settled.
+ *   goldDustRelic    true while the 金粉袋子 relic is held: duplicate deck
+ *                      cards get a「分解成金粉」button.
+ *   onSalvage({cardId, variant, count}, fromEl) -> Promise<{ salvage:
+ *                      { grams, goldDust, burst? } }> (relics/salvage).
+ *   owned            optional Map "cardId-variant" -> copies (collection incl.
+ *                      this pack). Marks cards owned before the pack as
+ *                      duplicates; without it only in-pack repeats count.
+ *   luckVisible      false hides every luck number behind「？？」(013 not in
+ *                      Book!). Omitted: luck banners follow opening.luckUnlocked.
+ *
+ * Coins: main.jsx holds `instantCoins` (+ a positive `relicCoins`) under
+ * "instant:" + openingId; the growth strip bursts them from its coin chip
+ * (celebrateCoins requireHold). Styles: opening.css + opening-book.css.
+ * ========================================================================== */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
@@ -18,12 +58,22 @@ import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
 import { AffixGems, AffixReveal } from "./AffixLine";
-import { CascadeLedger } from "./BookCascade";
-import { GreedRingGlyph, RaritySealSvg } from "./IslandGlyphs";
+import { GuideHint, guideClass } from "./GuideSpotlight";
+import {
+  AffixGlyphV4,
+  BookDeckGlyph,
+  GreedRingGlyph,
+  GrowthSproutGlyph,
+  RaritySealSvg,
+  RelicGlyph,
+  VaultGlyph,
+} from "./IslandGlyphs";
 import { BurstCanvas } from "./AmbientField";
 import { series, thumbURL } from "../game";
-import { getSpecialCardEffect, summarizePackOdds } from "../game-rules";
-import { getPullAffixLines, isGameDeckCard } from "../book-engine";
+import { getSpecialCardEffect, packArtId, summarizePackOdds } from "../game-rules";
+import { getPullAffixLines, isGameDeckCard, VAULT_DEFS } from "../book-engine";
+import { RELICS } from "../spell-engine";
+import { getPackImageUrl } from "../utils/opening-assets";
 import { renderOpeningSharePng } from "../utils/opening-export";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import {
@@ -36,6 +86,7 @@ import {
   playCardDeal,
   playCardFlip,
   playClick,
+  playGainMaterialize,
   playHoverTick,
   playImplosionHold,
   playPackChargeSwell,
@@ -44,6 +95,7 @@ import {
   playRelicBounce,
   playTearCrackle,
 } from "../utils/sound";
+import "../styles/opening-book.css";
 
 const PACK_PALETTE = {
   starter: ["#ffe694", "#8ff5c6", "#f4b942", "#ffffff"],
@@ -84,6 +136,221 @@ function normalizeAssetReadiness(value) {
   };
 }
 
+/* ---------- v4 Book! helpers ---------- */
+
+const TORAEMON_CARD_ID = "022";
+const STRIP_STAGGER_MS = 120;
+const CHIP_ANIM_CAP = 8; // chips past this index pop in together (they start off-screen)
+// Chip timeline (ms after the chip's own delay) — mirrored in opening-book.css:
+// lands ~460, bar grows 280→1040, level-up burst + badge at 980.
+const LEVEL_UP_AT_MS = 980;
+const GOLD_DUST_MAX = RELICS.gold_dust_bag?.max || 100;
+
+/** Explicit duplicate marker from the API (true/false), or null when unknown. */
+function duplicateFlag(entry) {
+  if (!entry) return null;
+  if (entry.duplicate === true || entry.isDuplicate === true || entry.dup === true) return true;
+  if (entry.isNew === false || entry.wasNew === false) return true;
+  if (Number(entry.ownedBefore) > 0 || Number(entry.copiesBefore) > 0) return true;
+  if (entry.duplicate === false || entry.isDuplicate === false || entry.isNew === true) return false;
+  return null;
+}
+
+/** 叠张 mark (the extra_draw affix glyph) and the 金粉袋子 pouch. */
+function SpillGlyph({ size = 12 }) {
+  return <AffixGlyphV4 id="extra_draw" size={size} />;
+}
+function DustGlyph({ size = 13 }) {
+  return <RelicGlyph id="gold_dust_bag" size={size} />;
+}
+
+/** Sticker for a card beyond the pack size: 叠张 extra, 007 → 诞生, other gifts → 附赠. */
+function spillTagFor(entry) {
+  if (entry?.bonusFrom) {
+    return String(entry.bonusFrom) === "007"
+      ? { label: "诞生", tone: "born" }
+      : { label: "附赠", tone: "gift" };
+  }
+  return { label: "叠张", tone: "extra" };
+}
+
+const clamp01 = (n) => Math.max(0, Math.min(1, Number(n) || 0));
+
+function progressFraction(progress) {
+  if (!progress) return 0;
+  const value = Number(progress.value) || 0;
+  const max = Number(progress.max) || 0;
+  if (max <= 0) return value > 0 ? 1 : 0;
+  return clamp01(value / max);
+}
+
+/** Where the bar starts: value minus the "+N" in deltaText, else empty. */
+function progressStart(progress, deltaText) {
+  const max = Number(progress?.max) || 0;
+  const match = /\+\s*(\d+)/.exec(String(deltaText || ""));
+  if (!progress || max <= 0 || !match) return 0;
+  return clamp01(((Number(progress.value) || 0) - Number(match[1])) / max);
+}
+
+/** Pack-open ticks of the travel relics (封坛生酒 / 生命之音 …) as strip chips. */
+function relicChips(opening) {
+  const events = Array.isArray(opening?.relicEvents)
+    ? opening.relicEvents.filter((e) => e && RELICS[e.id])
+    : [];
+  if (events.length === 0) return [];
+  const lost = events
+    .filter((e) => e.kind === "exploded")
+    .reduce((sum, e) => sum + Math.max(0, Math.floor(Number(e.coins) || 0)), 0);
+  const gained = Math.max(0, Math.floor(Number(opening?.relicCoins) || 0) + lost);
+  return events.map((e, i) => {
+    const def = RELICS[e.id];
+    const value = Math.max(0, Math.floor(Number(e.value) || 0));
+    const chip = {
+      key: `r-${e.id}-${i}`,
+      type: "relic",
+      relicId: e.id,
+      cardId: "",
+      name: def.name,
+      deltaText: "",
+      progress: null,
+      from: 0,
+      danger: false,
+      rewards: [],
+    };
+    if (e.kind === "complete") {
+      chip.deltaText = e.id === "sealed_wine" ? "开封！" : "兑现！";
+      if (e.id === "sealed_wine" && gained > 0) chip.rewards.push({ type: "coins", amount: gained, label: "" });
+    } else if (e.kind === "exploded") {
+      chip.danger = true;
+      chip.deltaText = "引爆！";
+      const loss = Math.max(0, Math.floor(Number(e.coins) || 0));
+      if (loss > 0) chip.rewards.push({ type: "coins", amount: -loss, label: "" });
+    } else if (e.kind === "defused") {
+      chip.deltaText = "已拆除";
+    } else if (e.id === "countdown") {
+      chip.danger = true;
+      chip.deltaText = `剩 ${value} 包`;
+      chip.progress = { value, max: def.max, text: `${value}/${def.max}` };
+      chip.from = clamp01((value + 1) / def.max);
+    } else {
+      chip.deltaText = e.id === "sealed_wine" ? "发酵 +1" : "进度 +1";
+      chip.progress = { value, max: def.max, text: `${value}/${def.max}` };
+      chip.from = clamp01((value - 1) / def.max);
+    }
+    return chip;
+  });
+}
+
+function packTitle(packId) {
+  return series[packId]?.title || "卡包";
+}
+
+/** Split "珍珠蝗虫 · 立得金币" into a head (source) and a tail (what happened). */
+function splitLabel(label) {
+  const text = String(label || "");
+  const at = text.indexOf(" · ");
+  return at > 0 ? { head: text.slice(0, at), tail: text.slice(at + 3) } : { head: "", tail: text };
+}
+
+/**
+ * Book! trigger strip model. Book! triggers keep their order; an instant event
+ * whose source card already has a trigger rides on that chip as a reward
+ * pill, the rest become their own chips. Chips carrying coins lead the strip
+ * so the coin burst always starts from a visible chip.
+ */
+function buildBookChips(opening, byId) {
+  const triggers = Array.isArray(opening?.bookTriggers) ? opening.bookTriggers.filter((t) => t && t.cardId != null) : [];
+  const events = Array.isArray(opening?.instantEvents) ? opening.instantEvents.filter(Boolean) : [];
+  const instantCoins = Math.max(0, Math.floor(Number(opening?.instantCoins) || 0));
+  const nameOf = (id) => byId?.get(String(id))?.name || "";
+
+  // Cards born from a source (007 births, 060 spells…) in draw order.
+  const bornBySource = new Map();
+  for (const card of Array.isArray(opening?.cards) ? opening.cards : []) {
+    if (!card?.bonusFrom) continue;
+    const src = String(card.bonusFrom);
+    if (!bornBySource.has(src)) bornBySource.set(src, []);
+    bornBySource.get(src).push(card);
+  }
+
+  const chips = [];
+  const hostByCard = new Map();
+  triggers.forEach((t, i) => {
+    const cardId = String(t.cardId);
+    const chip = {
+      key: `t-${cardId}-${i}`,
+      type: "trigger",
+      cardId,
+      name: t.cardName || nameOf(cardId),
+      trigger: t,
+      rewards: [],
+    };
+    chips.push(chip);
+    if (!hostByCard.has(cardId)) hostByCard.set(cardId, chip);
+  });
+
+  const addReward = (list, reward) => {
+    if (reward.type === "coins") {
+      const prev = list.find((r) => r.type === "coins");
+      if (prev) {
+        prev.amount += reward.amount;
+        return;
+      }
+    }
+    list.push(reward);
+  };
+
+  events.forEach((e, i) => {
+    const cardId = e.cardId != null ? String(e.cardId) : "";
+    const type = ["coins", "free_pack", "spell", "card"].includes(e.type) ? e.type : "card";
+    const reward = { type, label: String(e.label || "") };
+    if (type === "coins") reward.amount = Math.max(0, Math.floor(Number(e.amount) || 0));
+    if (type === "free_pack") reward.packId = String(e.packId || "relic");
+    if (type === "spell" || type === "card") {
+      const born = bornBySource.get(cardId)?.shift();
+      if (born) {
+        reward.bornId = String(born.id);
+        reward.bornVariant = born.variant === "alt" ? "alt" : "normal";
+      }
+    }
+    if (type === "coins" && reward.amount <= 0) return;
+
+    const host = hostByCard.get(cardId);
+    if (host) {
+      addReward(host.rewards, reward);
+      return;
+    }
+    if (type === "coins") {
+      const merged = chips.find((c) => c.type === "instant" && c.cardId === cardId && c.rewards[0]?.type === "coins");
+      if (merged) {
+        merged.rewards[0].amount += reward.amount;
+        return;
+      }
+    }
+    const { head } = splitLabel(reward.label);
+    chips.push({
+      key: `e-${type}-${cardId}-${i}`,
+      type: "instant",
+      cardId,
+      name: head || nameOf(cardId),
+      rewards: [reward],
+    });
+  });
+
+  const hasCoins = (c) => c.rewards.some((r) => r.type === "coins" && r.amount > 0);
+  if (instantCoins > 0 && !chips.some(hasCoins)) {
+    chips.unshift({
+      key: "e-coins",
+      type: "instant",
+      cardId: "",
+      name: "",
+      rewards: [{ type: "coins", amount: instantCoins, label: "即时金币" }],
+    });
+  }
+  chips.push(...relicChips(opening));
+  return [...chips.filter(hasCoins), ...chips.filter((c) => !hasCoins(c))];
+}
+
 export default function Opening({
   opening,
   packConfig,
@@ -99,6 +366,12 @@ export default function Opening({
   onBuyAgain,
   onInspect,
   onClose,
+  tutorialStep = null,
+  onPlaceInBook = null,
+  goldDustRelic = false,
+  onSalvage = null,
+  owned = null,
+  luckVisible,
 }) {
   const id = opening.pack.id;
   const isStarter = id === "starter";
@@ -136,8 +409,16 @@ export default function Opening({
   const [floorAnimPct, setFloorAnimPct] = useState(null);
   const [bouncingRelicId, setBouncingRelicId] = useState(null);
   const [bouncedRelicMap, setBouncedRelicMap] = useState({});
+  const [stripShown, setStripShown] = useState(false);
+  const [stripMore, setStripMore] = useState(false); // chips hidden past the right edge
+  const [salvageStates, setSalvageStates] = useState({}); // index -> "pending" | "done" | "error"
   const floorAnimPlayedRef = useRef(null);
   const affixSeenRef = useRef(new Set());
+  const coinsChipRef = useRef(null);
+  const stripTrackRef = useRef(null);
+  const instantFiredRef = useRef(null);
+  const salvageRef = useRef({});
+  const mountedRef = useRef(true);
 
   const stageRef = useRef(null);
   const fanRef = useRef(null);
@@ -145,7 +426,6 @@ export default function Opening({
   const coinPillRef = useRef(null);
   const closeButtonRef = useRef(null);
   const burstRef = useRef(null);
-  const comboBannerRef = useRef(null);
   const dragRef = useRef({ active: false, startX: 0, width: 220 });
   const timersRef = useRef([]);
   const slotStepTimersRef = useRef(new Map());
@@ -205,7 +485,17 @@ export default function Opening({
     setTextCopied(false);
     setSharingImage(false);
     setShareImageModal(null);
+    setStripShown(false);
+    setSalvageStates({});
+    salvageRef.current = {};
   }, [clearAllSlotTimers, opening.openingId]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -253,28 +543,62 @@ export default function Opening({
     setCardPhases((prev) => ({ ...prev, [idx]: nextPhase }));
   }, []);
 
-  const resolvedCards = useMemo(
-    () =>
-      opening.cards.map((entry) => {
-        const card = byId.get(entry.id) || {
-          ...entry,
-          name: "未收录卡牌",
-          number: entry.id,
-          rank: "—",
-          type: "item",
-        };
-        const tier = getRarityTier(card);
-        const reveal = getRevealSpec(card, entry.variant);
-        return {
-          entry,
-          card,
-          tier,
-          reveal,
-          isAlt: entry.variant === "alt",
-        };
-      }),
-    [opening.cards, byId],
-  );
+  const resolvedCards = useMemo(() => {
+    const cards = Array.isArray(opening.cards) ? opening.cards : [];
+    // Cards past the pack size (叠张 `extra`, 007 / on-pull `bonusFrom`) go to
+    // the spill pile. Older responses without flags fall back to the nominal
+    // pack size or the `extraDraws` count.
+    const flagged = cards.some((e) => e?.extra || e?.bonusFrom);
+    const nominal = Number(packConfig?.cardsPerPack) || 0;
+    const extraCount = Array.isArray(opening.extraDraws)
+      ? opening.extraDraws.length
+      : Math.max(0, Math.floor(Number(opening.extraDraws) || 0));
+    const fallbackBase = !flagged
+      ? nominal > 0 && cards.length > nominal
+        ? nominal
+        : extraCount > 0 && cards.length > extraCount
+          ? cards.length - extraCount
+          : cards.length
+      : cards.length;
+    return cards.map((entry, index) => {
+      const card = byId.get(entry.id) || {
+        ...entry,
+        name: "未收录卡牌",
+        number: entry.id,
+        rank: "—",
+        type: "item",
+      };
+      const tier = getRarityTier(card);
+      const reveal = getRevealSpec(card, entry.variant);
+      const spill = flagged ? Boolean(entry.extra || entry.bonusFrom) : index >= fallbackBase;
+      return {
+        entry,
+        card,
+        tier,
+        reveal,
+        isAlt: entry.variant === "alt",
+        spill,
+        spillTag: spill ? spillTagFor(entry) : null,
+      };
+    });
+  }, [opening.cards, opening.extraDraws, byId, packConfig?.cardsPerPack]);
+
+  // Duplicates (金粉袋子 salvage targets). Kept out of `resolvedCards` so a
+  // collection refresh never rebuilds the reveal model mid-animation.
+  // `owned` already includes this pack: 2+ copies means the card was owned
+  // before or came out twice — exactly what relics/salvage accepts (keep 1).
+  const dupFlags = useMemo(() => {
+    const copiesAfter = owned && typeof owned.get === "function"
+      ? (cardId) => (Number(owned.get(`${cardId}-normal`)) || 0) + (Number(owned.get(`${cardId}-alt`)) || 0)
+      : null;
+    const seen = new Set();
+    return resolvedCards.map(({ entry }) => {
+      const cardKey = String(entry.id);
+      const flag = duplicateFlag(entry) ?? (copiesAfter ? copiesAfter(cardKey) >= 2 : seen.has(cardKey));
+      seen.add(cardKey);
+      return flag;
+    });
+  }, [owned, resolvedCards]);
 
   const assets = normalizeAssetReadiness(preloadState || openingAssets) || {
     status: "loading",
@@ -1046,26 +1370,374 @@ export default function Opening({
   const sealedCount = resolvedCards.filter((_, i) => (cardPhases[i] || "sealed") === "sealed").length;
   const done = resolvedCards.length > 0 && revealedCount === resolvedCards.length;
 
-  // Book! payout: once every card is revealed, the coins burst out of the
-  // "Book! 回本" ledger into the stage coin pill (held in main.jsx by key).
-  const settleCoins = Number(opening.bookSettlement?.totalCoins) || 0;
+  /* ---------- Book! growth strip (v4) ---------- */
+  const bookChips = useMemo(() => buildBookChips(opening, byId), [opening, byId]);
+  const hasStrip = bookChips.length > 0;
+  const hasBookTrigger = bookChips.some((c) => c.type === "trigger");
+  const instantCoins = Math.max(0, Math.floor(Number(opening.instantCoins) || 0));
+  // main.jsx holds the instant coins (and a positive relic payout, when it
+  // folds that in) under one key; the strip releases whatever is held.
+  const burstCoins = instantCoins + Math.max(0, Math.floor(Number(opening.relicCoins) || 0));
+  const chipDelay = (i) => Math.min(i, CHIP_ANIM_CAP) * STRIP_STAGGER_MS;
+  const coinAnchorKey = useMemo(
+    () => bookChips.find((c) => c.rewards.some((r) => r.type === "coins" && r.amount > 0))?.key ?? null,
+    [bookChips],
+  );
+
+  // Slide the strip in once the last card has settled.
   useEffect(() => {
-    if (!done || settleCoins <= 0) return undefined;
-    let alive = true;
+    if (!done || !hasStrip) return undefined;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const timer = setTimeout(() => setStripShown(true), reduced ? 0 : 460);
+    return () => clearTimeout(timer);
+  }, [done, hasStrip]);
+
+  // One bounce chime per chip as it lands, a fanfare for each level-up.
+  useEffect(() => {
+    if (!stripShown) return undefined;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return undefined;
+    const timers = [];
+    bookChips.slice(0, CHIP_ANIM_CAP).forEach((chip, i) => {
+      timers.push(setTimeout(() => playRelicBounce(i), chipDelay(i) + 260));
+      if (chip.trigger?.leveledUp) {
+        timers.push(setTimeout(() => playGainMaterialize(), chipDelay(i) + LEVEL_UP_AT_MS));
+      }
+    });
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stripShown]);
+
+  // Fade the trailing edge only while chips are still hidden off to the right.
+  const measureStrip = useCallback(() => {
+    const el = stripTrackRef.current;
+    if (!el) return;
+    setStripMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+  useEffect(() => {
+    if (!stripShown) return undefined;
+    measureStrip();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measureStrip) : null;
+    if (ro && stripTrackRef.current) ro.observe(stripTrackRef.current);
+    window.addEventListener("resize", measureStrip);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", measureStrip);
+    };
+  }, [measureStrip, stripShown]);
+
+  // Instant coins (held in main.jsx under "instant:" + openingId) burst out of
+  // the strip's coin chip exactly once, right after that chip lands.
+  useEffect(() => {
+    if (!stripShown || burstCoins <= 0) return undefined;
+    if (instantFiredRef.current === opening.openingId) return undefined;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const timer = setTimeout(() => {
+      if (instantFiredRef.current === opening.openingId) return;
+      instantFiredRef.current = opening.openingId;
       setCoinCollecting(true);
       celebrateCoins({
-        key: "settle:" + opening.openingId,
+        key: "instant:" + opening.openingId,
         requireHold: true,
-        from: comboBannerRef.current,
-        onArrive: () => alive && setCoinPopSeq((n) => n + 1),
-      }).then(() => alive && setCoinCollecting(false));
-    }, 650);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
+        from: coinsChipRef.current || stripTrackRef.current,
+        onArrive: () => mountedRef.current && setCoinPopSeq((n) => n + 1),
+      }).then(() => mountedRef.current && setCoinCollecting(false));
+    }, reduced ? 0 : 520);
+    return () => clearTimeout(timer);
+  }, [burstCoins, opening.openingId, stripShown]);
+
+  const renderReward = (reward, k, anchor) => {
+    if (reward.type === "coins") {
+      const loss = reward.amount < 0;
+      return (
+        <span
+          key={k}
+          ref={anchor ? coinsChipRef : undefined}
+          className={"ob-reward is-coins" + (loss ? " is-loss" : "")}
+        >
+          <Coin size="xs" />
+          <b>
+            {loss ? "−" : "+"}
+            {fmt(Math.abs(reward.amount))}
+          </b>
+        </span>
+      );
+    }
+    const { tail } = splitLabel(reward.label);
+    if (reward.type === "free_pack") {
+      return (
+        <span key={k} className="ob-reward is-pack">
+          <img
+            src={getPackImageUrl(packArtId(reward.packId), 128)}
+            alt=""
+            width="16"
+            height="22"
+            loading="lazy"
+            decoding="async"
+          />
+          <span>{tail || `${packTitle(reward.packId)}券`} +1</span>
+        </span>
+      );
+    }
+    const text = reward.type === "spell"
+      ? (tail ? `咒语「${tail}」` : "咒语 +1")
+      : (tail || "诞生新卡");
+    return (
+      <span key={k} className={"ob-reward is-" + reward.type}>
+        {reward.bornId ? (
+          <img
+            src={thumbURL(reward.bornId, reward.bornVariant)}
+            alt=""
+            width="16"
+            height="22"
+            loading="lazy"
+            decoding="async"
+          />
+        ) : (
+          <i className="gi-sparkle" aria-hidden="true" />
+        )}
+        <span>{text}</span>
+      </span>
+    );
+  };
+
+  // One sticker per Book! card that reacted (thumbnail bounce, bar growth,
+  // gold burst + badge on level-up), or a compact chip for an instant event.
+  const renderChip = (chip, i) => {
+    const t = chip.type === "trigger" ? chip.trigger : null;
+    const progress = t ? t.progress : chip.progress;
+    const deltaText = t ? t.deltaText : chip.deltaText;
+    const to = progress ? progressFraction(progress) : 0;
+    const from = progress ? (t ? progressStart(progress, deltaText) : clamp01(chip.from)) : 0;
+    const leveledUp = Boolean(t?.leveledUp);
+    const newLevel = t?.newLevel != null ? t.newLevel : null;
+    const badge = t ? (t.badge || (leveledUp && newLevel != null ? `升至 Lv.${newLevel}` : "")) : "";
+    const kind = t ? t.kind : chip.type;
+    const vaultKind = VAULT_DEFS[chip.cardId]?.kind;
+    const className = [
+      "ob-chip",
+      `is-${chip.type}`,
+      `kind-${kind}`,
+      leveledUp ? "is-levelup" : "",
+      chip.danger ? "is-danger" : "",
+      progress ? "has-meter" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    return (
+      <li
+        key={chip.key}
+        className={className}
+        style={{
+          "--chip-delay": `${chipDelay(i)}ms`,
+          "--from": from.toFixed(3),
+          "--to": to.toFixed(3),
+          "--base": Math.min(from, to).toFixed(3),
+        }}
+      >
+        <span className="ob-chip-thumb" aria-hidden="true">
+          {leveledUp && <span className="ob-chip-burst" />}
+          {chip.type === "relic" ? (
+            <span className="ob-chip-disc">
+              <RelicGlyph id={chip.relicId} size={22} />
+            </span>
+          ) : chip.cardId ? (
+            <img
+              src={thumbURL(chip.cardId, "normal")}
+              alt=""
+              width="40"
+              height="56"
+              loading="lazy"
+              decoding="async"
+            />
+          ) : (
+            <span className="ob-chip-disc">
+              <Coin size="md" />
+            </span>
+          )}
+          {t && (
+            <span className={"ob-chip-kind is-" + kind}>
+              {kind === "vault" ? (
+                <VaultGlyph kind={vaultKind} size={11} />
+              ) : kind === "exp" ? (
+                <GrowthSproutGlyph size={11} />
+              ) : (
+                <i className="gi-sparkle" />
+              )}
+            </span>
+          )}
+        </span>
+        <span className="ob-chip-body">
+          <span className="ob-chip-head">
+            <b className="ob-chip-name">{chip.name || (chip.cardId ? `№ ${chip.cardId}` : "即时金币")}</b>
+            {leveledUp && newLevel != null && <span className="ob-chip-lv">Lv.{newLevel}</span>}
+          </span>
+          {deltaText && <em className="ob-chip-delta">{deltaText}</em>}
+          {progress && (
+            <span className="ob-chip-meter">
+              <span
+                className="ob-chip-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={Number(progress.max) || 0}
+                aria-valuenow={Number(progress.value) || 0}
+                aria-valuetext={progress.text || undefined}
+                aria-label={`${chip.name || "进度"} 进度`}
+              >
+                <i className="ob-chip-fill" />
+                <i className="ob-chip-base" />
+              </span>
+              {progress.text && <span className="ob-chip-progress">{progress.text}</span>}
+            </span>
+          )}
+          {chip.rewards.length > 0 && (
+            <span className="ob-chip-rewards">
+              {chip.rewards.map((r, k) =>
+                renderReward(r, k, chip.key === coinAnchorKey && r.type === "coins" && r.amount > 0),
+              )}
+            </span>
+          )}
+        </span>
+        {badge && (
+          <span className={"ob-chip-badge" + (leveledUp ? " is-level" : "")} title={badge}>
+            {leveledUp && <i className="gi-sparkle" aria-hidden="true" />}
+            <span>{badge}</span>
+          </span>
+        )}
+      </li>
+    );
+  };
+
+  /* ---------- Gold dust salvage (金粉袋子) ---------- */
+  const canSalvage = Boolean(goldDustRelic && onSalvage);
+  const handleSalvage = useCallback(async (index, fromEl) => {
+    if (!onSalvage) return;
+    const item = resolvedCards[index];
+    const current = salvageRef.current[index]?.state;
+    if (!item || current === "pending" || current === "done") return;
+    const setState = (value) => {
+      salvageRef.current = { ...salvageRef.current, [index]: value };
+      if (mountedRef.current) setSalvageStates(salvageRef.current);
     };
-  }, [done, opening.openingId, settleCoins]);
+    playClick();
+    setState({ state: "pending" });
+    try {
+      const res = await onSalvage(
+        {
+          cardId: String(item.card.id ?? item.entry.id),
+          variant: item.entry.variant === "alt" ? "alt" : "normal",
+          count: 1,
+        },
+        fromEl || null,
+      );
+      const salvage = res?.salvage || {};
+      const grams = Math.max(0, Math.floor(Number(salvage.grams) || 0));
+      const total = Number.isFinite(Number(salvage.goldDust)) ? Math.max(0, Math.floor(Number(salvage.goldDust))) : null;
+      setState({ state: "done", grams, total, burst: Boolean(salvage.burst) });
+      playAffixSelect(true);
+    } catch {
+      setState({ state: "error" });
+    }
+  }, [onSalvage, resolvedCards]);
+
+  const renderSalvage = (index, className = "") => {
+    const item = resolvedCards[index];
+    if (!canSalvage || !item || !isGameDeckCard(item.card)) return null;
+    const record = salvageStates[index] || null;
+    const extra = className ? " " + className : "";
+    if (record?.state === "done") {
+      // Gram counter: what this copy gave, and how full the pouch is now.
+      const total = record.total;
+      const fill = total == null ? 0 : clamp01(total / GOLD_DUST_MAX);
+      return (
+        <span
+          className={"ob-dust-chip" + (record.burst ? " is-burst" : "") + extra}
+          role="status"
+          style={{ "--dust": fill.toFixed(3) }}
+        >
+          <DustGlyph size={13} />
+          <b className="ob-dust-gain">+{record.grams} 克</b>
+          {record.burst ? (
+            <span className="ob-dust-total">满袋兑现！</span>
+          ) : total != null ? (
+            <span className="ob-dust-total">
+              <span className="ob-dust-meter" aria-hidden="true">
+                <i />
+              </span>
+              {total}/{GOLD_DUST_MAX}
+            </span>
+          ) : null}
+        </span>
+      );
+    }
+    if (!dupFlags[index]) return null;
+    // One copy per card from the stage: the pack's other copy stays put.
+    const cardKey = String(item.entry.id);
+    const sibling = resolvedCards.some((x, j) =>
+      j !== index && String(x.entry.id) === cardKey && ["pending", "done"].includes(salvageStates[j]?.state),
+    );
+    if (sibling) return null;
+    const state = record?.state || "idle";
+    return (
+      <button
+        type="button"
+        className={`ob-salvage-btn is-${state}${extra}`}
+        disabled={state === "pending"}
+        aria-busy={state === "pending" || undefined}
+        aria-label={`把这张重复的 ${item.card.name} 分解成金粉`}
+        onClick={(e) => handleSalvage(index, e.currentTarget)}
+      >
+        <DustGlyph size={13} />
+        <span>
+          {state === "pending"
+            ? "分解中…"
+            : state === "error"
+              ? "分解失败 · 重试"
+              : "分解成金粉"}
+        </span>
+      </button>
+    );
+  };
+
+  /* ---------- First-run guide, step 1 (place 022 into Book!) ---------- */
+  // Step "open" flips to "place" server-side as soon as the starter opens, so
+  // either step + a revealed 022 shows the one-line hint and the CTA.
+  const hasToraemon = resolvedCards.some((x) => String(x.card.id ?? x.entry.id) === TORAEMON_CARD_ID);
+  const tutorialActive = done && hasToraemon && (tutorialStep === "open" || tutorialStep === "place");
+  const placeInBook = () => {
+    // Settle the opening (clears its recovery record, credits held coins),
+    // then let main.jsx open Book!.
+    if (!onPlaceInBook) {
+      playClick();
+      onClose?.();
+      return;
+    }
+    onClose?.();
+    onPlaceInBook();
+  };
+  const placeBlock = tutorialActive ? (
+    <div className="ob-place">
+      <GuideHint text="把它放进 Book!，它会为你攒金币" arrow="down" className="ob-place-hint" />
+      <button
+        type="button"
+        className={guideClass(true, "gi-btn gi-btn--lg ob-place-cta")}
+        onClick={placeInBook}
+      >
+        <BookDeckGlyph size={20} />
+        <span>放入 Book!</span>
+      </button>
+    </div>
+  ) : null;
+
+  /* ---------- Luck (奇运积蓄): numbers stay hidden until 013 is in Book! ---------- */
+  const luckKnown = typeof luckVisible === "boolean";
+  const luckShown = luckKnown ? luckVisible : true;
+  const luckPct = (n) => (luckShown ? `${Number(n) || 0}%` : "？？");
+  const luckSurfaced = !isStarter && (
+    Boolean(opening.luckUnlocked) ||
+    (luckKnown && (Boolean(opening.luckReset) || Boolean(opening.consumedMaxLuck) || Boolean(opening.hitJackpot) || Number(opening.luckDelta) > 0))
+  );
 
   // Emotional card-bounce animation when a jackpot empties the Luck Passbook and owned Lucky Relics bounce it back up!
   useEffect(() => {
@@ -1115,6 +1787,216 @@ export default function Opening({
   const epicHits = resolvedCards.filter((x) => !x.isAlt && x.tier.id === "holo").length;
   const canBuyAgain =
     Boolean(onBuyAgain && packConfig) && coins >= (packConfig?.cost ?? Infinity) && !busy;
+
+  // Base row = the pack's own cards; the spill pile = 叠张 / 诞生 / 附赠.
+  const allSpill = resolvedCards.length > 0 && resolvedCards.every((x) => x.spill);
+  const baseIndices = resolvedCards.map((_, i) => i).filter((i) => allSpill || !resolvedCards[i].spill);
+  const spillIndices = allSpill ? [] : resolvedCards.map((_, i) => i).filter((i) => resolvedCards[i].spill);
+
+  // One card slot of the reveal table. `layout`: { spill, pos, count } — the
+  // base row fans like before; cards past the pack size overlap in the pile.
+  const renderSlot = (i, layout) => {
+    const item = resolvedCards[i];
+    const phase = cardPhases[i] || "sealed";
+    const isRevealed = phase === "revealed";
+    const isAnimating = phase === "charging" || phase === "flipping";
+    const isSealed = phase === "sealed";
+    const spec = item.reveal;
+    const centerOffset = layout.spill ? 0 : layout.pos - (layout.count - 1) / 2;
+    const fanRot = layout.spill ? (layout.pos % 2 ? 1 : -1) * (3 + (layout.pos % 3)) : centerOffset * 2.2;
+    const fanY = layout.spill ? 0 : Math.abs(centerOffset) * 4;
+
+    // Live multi-stage rarity color progression (zero spoilers while sealed!)
+    const displayKind = isSealed
+      ? ""
+      : phase === "charging"
+        ? (slotDisplayKinds[i] || spec.initialKind || spec.kind)
+        : spec.kind;
+    const implodeLevel = phase === "charging" ? (slotImploding[i] || 0) : 0;
+    const isSupremeAlt = spec.altPrestige === "supreme" || spec.altPrestige === "legendary";
+
+    // ZERO SPOILERS: Never attach rarity classes while sealed!
+    const slotClasses = [
+      "fan-slot",
+      `phase-${phase}`,
+      displayKind ? `reveal-${displayKind}` : "",
+      !isSealed && isSupremeAlt && displayKind === "alt" ? "is-supreme-alt" : "",
+      implodeLevel > 0 ? `is-imploding implode-${implodeLevel}` : "",
+      isRevealed ? "is-revealed" : "",
+      isSealed ? "is-sealed" : "",
+      spotlightIdx === i ? "is-spotlighted" : "",
+      layout.spill ? "is-spill" : "",
+      layout.spill && isRevealed && noteIndex === i ? "is-noted" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    const handleCardActivate = () => {
+      if (isSealed) {
+        triggerReveal(i);
+      } else if (isRevealed && layout.spill && noteIndex !== i) {
+        playAffixSelect(spec.isAlt || spec.tier.order >= 5);
+        setNoteIndex(i);
+      } else if (isRevealed) {
+        playClick();
+        onInspect?.(item.card, item.entry.variant);
+      }
+    };
+
+    return (
+      <div
+        key={i}
+        ref={(el) => {
+          slotRefs.current[i] = el;
+        }}
+        className={slotClasses}
+        style={{
+          "--slot-index": i,
+          "--fan-rot": `${fanRot.toFixed(1)}deg`,
+          "--fan-y": `${fanY.toFixed(1)}px`,
+          "--charge-ms": `${spec.chargeMs}ms`,
+          "--flip-ms": `${spec.flipMs}ms`,
+        }}
+        onMouseEnter={() => {
+          if (isSealed) playHoverTick();
+        }}
+      >
+        {/* Backlit Rarity God-Rays, Soft Halo, Implosion Vortex & Shockwaves (ONLY mounted once clicked!) */}
+        {!isSealed && (
+          <div
+            className={
+              "hs-fx-backdrop reveal-" +
+              displayKind +
+              (isSupremeAlt && displayKind === "alt" ? " is-supreme-alt" : "")
+            }
+            aria-hidden="true"
+          >
+            <div className="hs-backglow" />
+            {/* Flat starburst halo in the card-art style; only once the face is shown */}
+            {(phase === "flipping" || isRevealed) && <div className="hs-burst" />}
+            {(isAnimating || spec.postRevealRays) && <div className="hs-godrays" />}
+            {implodeLevel > 0 && <div className="hs-implosion-ring" />}
+            {phase === "flipping" && (
+              <>
+                <div className="hs-shockwave" />
+                {(spec.spotlight || spec.kind === "holo") && (
+                  <div className="hs-shockwave hs-shockwave-2" />
+                )}
+                {(spec.kind === "cosmos" || spec.kind === "mythic" || spec.kind === "gm" || spec.kind === "alt") && (
+                  <div className="hs-shockwave hs-shockwave-3" />
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* SINGLE PERSISTENT CARD SHELL: CardFace never unmounts when flipping -> revealed! */}
+        <div
+          className={"hs-card-frame phase-" + phase}
+          role="button"
+          tabIndex={isAnimating ? -1 : 0}
+          aria-disabled={isAnimating}
+          aria-label={
+            isRevealed
+              ? layout.spill && noteIndex !== i
+                ? `选中 ${item.card.name}`
+                : `查看 ${item.card.name} 详情`
+              : layout.spill
+                ? `翻开${item.spillTag?.label || "叠张"}的第 ${layout.pos + 1} 张卡`
+                : `翻开第 ${i + 1} 张卡`
+          }
+          onClick={handleCardActivate}
+          onPointerDown={(e) => !isAnimating && e.currentTarget.classList.add("is-pressed")}
+          onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
+          onPointerLeave={(e) => e.currentTarget.classList.remove("is-pressed")}
+          onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
+          onKeyDown={(e) => {
+            if (isAnimating) return;
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleCardActivate();
+            }
+          }}
+        >
+          <div className="hs-flip-stage">
+            <div
+              className={
+                "hs-flipper" +
+                (phase === "charging" ? " is-charging" : "") +
+                (phase === "flipping" ? ` is-flipping flip-${spec.kind}` : "") +
+                (isRevealed ? " is-settled" : "")
+              }
+              onAnimationEnd={(e) => {
+                if (
+                  e.target === e.currentTarget &&
+                  phase === "flipping" &&
+                  String(e.animationName || "").startsWith("giFlip")
+                ) {
+                  finishFlip(i);
+                }
+              }}
+            >
+              {/* Neutral Spoiler-Free Card Back (0deg; hidden once revealed) */}
+              <div className="hs-face hs-face-back" aria-hidden={isRevealed}>
+                <CardBack
+                  hint={isSealed ? "点击翻开" : ""}
+                  compact
+                />
+                {phase === "charging" && (
+                  <div className={"hs-rim-crack reveal-" + displayKind} aria-hidden="true" />
+                )}
+              </div>
+
+              {/* Persistent Front Face (mounts on click, NEVER unmounts after reveal!) */}
+              <div className="hs-face hs-face-front" aria-hidden={isSealed}>
+                {!isSealed && (
+                  <CardFace
+                    card={item.card}
+                    variant={item.entry.variant}
+                    tilt={isRevealed}
+                    autoShimmer={false}
+                    idleWobble={false}
+                    compact
+                    phase={i * 1.15}
+                  />
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+        {layout.spill && item.spillTag && (
+          <span className={`ob-spill-tag is-${item.spillTag.tone}`} aria-hidden="true">
+            {item.spillTag.tone === "extra" ? <SpillGlyph size={12} /> : <i className="gi-sparkle" />}
+            {item.spillTag.label}
+          </span>
+        )}
+        {isRevealed && !layout.spill && (single ? (
+          <span className={`fan-card-note reveal-${spec.kind}`}>
+            <i className="fan-note-dot" aria-hidden="true" />
+            <span>{item.card.name}</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`fan-card-note reveal-${spec.kind}`}
+            aria-pressed={noteIndex === i}
+            aria-controls="revealed-card-note"
+            onClick={() => {
+              if (noteIndex !== i) {
+                playAffixSelect(spec.isAlt || spec.tier.order >= 5);
+                setNoteIndex(i);
+              }
+            }}
+          >
+            <i className="fan-note-dot" aria-hidden="true" />
+            <span>{item.card.name}</span>
+            <AffixGems affixes={getPullAffixLines(item.card, item.entry)} max={3} />
+          </button>
+        ))}
+        {isRevealed && !layout.spill && renderSalvage(i)}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -1310,190 +2192,25 @@ export default function Opening({
             )}
           </div>
         ) : (
-          <div className={"reveal-arena" + (single ? " is-single" : "")}>
-            <div ref={fanRef} className={`balatro-fan fan-count-${resolvedCards.length}`}>
-              {resolvedCards.map((item, i) => {
-                const phase = cardPhases[i] || "sealed";
-                const isRevealed = phase === "revealed";
-                const isAnimating = phase === "charging" || phase === "flipping";
-                const isSealed = phase === "sealed";
-                const spec = item.reveal;
-                const centerOffset = i - (resolvedCards.length - 1) / 2;
-                const fanRot = centerOffset * 2.2;
-                const fanY = Math.abs(centerOffset) * 4;
-
-                // Live multi-stage rarity color progression (zero spoilers while sealed!)
-                const displayKind = isSealed
-                  ? ""
-                  : phase === "charging"
-                    ? (slotDisplayKinds[i] || spec.initialKind || spec.kind)
-                    : spec.kind;
-                const implodeLevel = phase === "charging" ? (slotImploding[i] || 0) : 0;
-                const isSupremeAlt = spec.altPrestige === "supreme" || spec.altPrestige === "legendary";
-
-                // ZERO SPOILERS: Never attach rarity classes while sealed!
-                const slotClasses = [
-                  "fan-slot",
-                  `phase-${phase}`,
-                  displayKind ? `reveal-${displayKind}` : "",
-                  !isSealed && isSupremeAlt && displayKind === "alt" ? "is-supreme-alt" : "",
-                  implodeLevel > 0 ? `is-imploding implode-${implodeLevel}` : "",
-                  isRevealed ? "is-revealed" : "",
-                  isSealed ? "is-sealed" : "",
-                  spotlightIdx === i ? "is-spotlighted" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ");
-
-                const handleCardActivate = () => {
-                  if (isSealed) {
-                    triggerReveal(i);
-                  } else if (isRevealed) {
-                    playClick();
-                    onInspect?.(item.card, item.entry.variant);
-                  }
-                };
-
-                return (
-                  <div
-                    key={i}
-                    ref={(el) => {
-                      slotRefs.current[i] = el;
-                    }}
-                    className={slotClasses}
-                    style={{
-                      "--slot-index": i,
-                      "--fan-rot": `${fanRot.toFixed(1)}deg`,
-                      "--fan-y": `${fanY.toFixed(1)}px`,
-                      "--charge-ms": `${spec.chargeMs}ms`,
-                      "--flip-ms": `${spec.flipMs}ms`,
-                    }}
-                    onMouseEnter={() => {
-                      if (isSealed) playHoverTick();
-                    }}
-                  >
-                    {/* Backlit Rarity God-Rays, Soft Halo, Implosion Vortex & Shockwaves (ONLY mounted once clicked!) */}
-                    {!isSealed && (
-                      <div
-                        className={
-                          "hs-fx-backdrop reveal-" +
-                          displayKind +
-                          (isSupremeAlt && displayKind === "alt" ? " is-supreme-alt" : "")
-                        }
-                        aria-hidden="true"
-                      >
-                        <div className="hs-backglow" />
-                        {/* Flat starburst halo in the card-art style; only once the face is shown */}
-                        {(phase === "flipping" || isRevealed) && <div className="hs-burst" />}
-                        {(isAnimating || spec.postRevealRays) && <div className="hs-godrays" />}
-                        {implodeLevel > 0 && <div className="hs-implosion-ring" />}
-                        {phase === "flipping" && (
-                          <>
-                            <div className="hs-shockwave" />
-                            {(spec.spotlight || spec.kind === "holo") && (
-                              <div className="hs-shockwave hs-shockwave-2" />
-                            )}
-                            {(spec.kind === "cosmos" || spec.kind === "mythic" || spec.kind === "gm" || spec.kind === "alt") && (
-                              <div className="hs-shockwave hs-shockwave-3" />
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    {/* SINGLE PERSISTENT CARD SHELL: CardFace never unmounts when flipping -> revealed! */}
-                    <div
-                      className={"hs-card-frame phase-" + phase}
-                      role="button"
-                      tabIndex={isAnimating ? -1 : 0}
-                      aria-disabled={isAnimating}
-                      aria-label={isRevealed ? `查看 ${item.card.name} 详情` : `翻开第 ${i + 1} 张卡`}
-                      onClick={handleCardActivate}
-                      onPointerDown={(e) => !isAnimating && e.currentTarget.classList.add("is-pressed")}
-                      onPointerUp={(e) => e.currentTarget.classList.remove("is-pressed")}
-                      onPointerLeave={(e) => e.currentTarget.classList.remove("is-pressed")}
-                      onPointerCancel={(e) => e.currentTarget.classList.remove("is-pressed")}
-                      onKeyDown={(e) => {
-                        if (isAnimating) return;
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          handleCardActivate();
-                        }
-                      }}
-                    >
-                      <div className="hs-flip-stage">
-                        <div
-                          className={
-                            "hs-flipper" +
-                            (phase === "charging" ? " is-charging" : "") +
-                            (phase === "flipping" ? ` is-flipping flip-${spec.kind}` : "") +
-                            (isRevealed ? " is-settled" : "")
-                          }
-                          onAnimationEnd={(e) => {
-                            if (
-                              e.target === e.currentTarget &&
-                              phase === "flipping" &&
-                              String(e.animationName || "").startsWith("giFlip")
-                            ) {
-                              finishFlip(i);
-                            }
-                          }}
-                        >
-                          {/* Neutral Spoiler-Free Card Back (0deg; hidden once revealed) */}
-                          <div className="hs-face hs-face-back" aria-hidden={isRevealed}>
-                            <CardBack
-                              hint={isSealed ? "点击翻开" : ""}
-                              compact
-                            />
-                            {phase === "charging" && (
-                              <div className={"hs-rim-crack reveal-" + displayKind} aria-hidden="true" />
-                            )}
-                          </div>
-
-                          {/* Persistent Front Face (mounts on click, NEVER unmounts after reveal!) */}
-                          <div className="hs-face hs-face-front" aria-hidden={isSealed}>
-                            {!isSealed && (
-                              <CardFace
-                                card={item.card}
-                                variant={item.entry.variant}
-                                tilt={isRevealed}
-                                autoShimmer={false}
-                                idleWobble={false}
-                                compact
-                                phase={i * 1.15}
-                              />
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    {isRevealed && (single ? (
-                      <span className={`fan-card-note reveal-${spec.kind}`}>
-                        <i className="fan-note-dot" aria-hidden="true" />
-                        <span>{item.card.name}</span>
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        className={`fan-card-note reveal-${spec.kind}`}
-                        aria-pressed={noteIndex === i}
-                        aria-controls="revealed-card-note"
-                        onClick={() => {
-                          if (noteIndex !== i) {
-                            playAffixSelect(spec.isAlt || spec.tier.order >= 5);
-                            setNoteIndex(i);
-                          }
-                        }}
-                      >
-                        <i className="fan-note-dot" aria-hidden="true" />
-                        <span>{item.card.name}</span>
-                        <AffixGems affixes={getPullAffixLines(item.card, item.entry)} max={3} />
-                      </button>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
+          <div className={"reveal-arena" + (single ? " is-single" : "") + (spillIndices.length > 0 ? " has-spill" : "")}>
+            {spillIndices.length > 0 ? (
+              <div ref={fanRef} className="ob-fan-wrap">
+                <div className={`balatro-fan fan-count-${baseIndices.length}`}>
+                  {baseIndices.map((i, k) => renderSlot(i, { spill: false, pos: k, count: baseIndices.length }))}
+                </div>
+                <div
+                  className={`ob-spill spill-count-${spillIndices.length}`}
+                  role="group"
+                  aria-label={`叠张与诞生 ${spillIndices.length} 张`}
+                >
+                  {spillIndices.map((i, k) => renderSlot(i, { spill: true, pos: k, count: spillIndices.length }))}
+                </div>
+              </div>
+            ) : (
+              <div ref={fanRef} className={`balatro-fan fan-count-${baseIndices.length}`}>
+                {baseIndices.map((i, k) => renderSlot(i, { spill: false, pos: k, count: baseIndices.length }))}
+              </div>
+            )}
             {noted && (
               <article
                 key={`${noted.card.id}-${noteIndex}`}
@@ -1526,6 +2243,12 @@ export default function Opening({
                         全幅异画
                       </span>
                     )}
+                    {noted.spill && noted.spillTag && !allSpill && (
+                      <span className={`reveal-note-spill is-${noted.spillTag.tone}`}>
+                        {noted.spillTag.tone === "extra" ? <SpillGlyph size={11} /> : <i className="gi-sparkle" aria-hidden="true" />}
+                        {noted.spillTag.label}
+                      </span>
+                    )}
                   </div>
                 </header>
                 <div className="reveal-note-facts">
@@ -1541,6 +2264,7 @@ export default function Opening({
                       {noted.tier.grade}卡概率 {tierOdds.prob.toLocaleString("zh-CN", { style: "percent", maximumFractionDigits: 2 })}
                     </span>
                   )}
+                  {noted.spill && !allSpill && renderSalvage(noteIndex, "is-inline")}
                   {onInspect && (
                     <button
                       type="button"
@@ -1592,7 +2316,24 @@ export default function Opening({
       </div>
 
       {/* BOTTOM TACTILE ACTION DOCK */}
-      <footer className="opening-dock">
+      <footer className={"opening-dock" + (stripShown && hasStrip ? " has-book-strip" : "") + (tutorialActive ? " is-guided" : "")}>
+        {/* Book! 成长触发带: slides up once every card is revealed. */}
+        {step === "cards" && done && hasStrip && stripShown && (
+          <section className="ob-strip" aria-label={hasBookTrigger ? "Book! 成长触发" : "开包即时收获"}>
+            <span className="ob-strip-tab" aria-hidden="true">
+              {hasBookTrigger ? <BookDeckGlyph size={13} /> : <i className="gi-sparkle" />}
+              {hasBookTrigger ? "Book! 成长" : "即时收获"}
+            </span>
+            <ol
+              className={"ob-strip-track" + (stripMore ? " has-more" : "")}
+              ref={stripTrackRef}
+              onScroll={measureStrip}
+            >
+              {bookChips.map(renderChip)}
+            </ol>
+          </section>
+        )}
+
         {step !== "cards" ? (
           step === "sealed" ? (
             <button
@@ -1623,18 +2364,36 @@ export default function Opening({
               )}
             </div>
           )
+        ) : isStarter && done && tutorialActive ? (
+          // Guide step 1: one line + one button, nothing else competes.
+          <div className="starter-wealth-card is-guided">{placeBlock}</div>
         ) : isStarter && done ? (
           <div className="starter-wealth-card" role="status">
             <div className="swc-copy">
               <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
                 <Sparkles size={13} />
-                {resolvedCards[0]?.isAlt
-                  ? "✦ 欧气降临 · 邂逅全幅异画「脱拉A梦」！已收进 Book!"
-                  : "✦ 登岛初遇伙伴 · 「脱拉A梦」已收进 Book!"}
+                {resolvedCards[0]?.isAlt ? "登岛初遇 · 全幅异画「脱拉A梦」" : "登岛初遇 · 「脱拉A梦」"}
               </span>
-              <h3>{welcomeReward > 0 ? `脱拉A梦送来了 ${welcomeReward} 金币` : "脱拉A梦已住进你的 Book!"}</h3>
+              <h3>
+                {welcomeReward > 0 ? (
+                  <>
+                    脱拉A梦送来了{" "}
+                    <span className="gi-coins swc-coins">
+                      <Coin size="sm" />
+                      {fmt(welcomeReward)}
+                    </span>
+                  </>
+                ) : (
+                  "脱拉A梦成了你的第一位伙伴"
+                )}
+              </h3>
               <p>
-                脱拉A梦已住进你的 <b>Book! 出战页</b>——它<b>不占页</b>，还会每 <b>5 分钟</b>攒下 <b>10 金币</b>。之后抽到的卡也要放进 Book! 才会生效：喊一声「Book!」，把它们从左到右排好。
+                它的四次元腹袋每 <b>5 分钟</b>攒{" "}
+                <span className="gi-coins">
+                  <Coin size="xs" />
+                  10
+                </span>
+                ，放进 Book! 才会开始积蓄。
               </p>
               {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
             </div>
@@ -1677,21 +2436,21 @@ export default function Opening({
                 <Sparkles size={13} />
                 {isMilestonePassbook
                   ? resolvedCards[0]?.isAlt
-                    ? "✦ 十包里程碑礼 · 邂逅全幅异画「幸运存折」！已收进 Book!"
-                    : "✦ 十包里程碑礼 · 「幸运存折」已收进 Book!"
+                    ? "十包里程碑礼 · 全幅异画「幸运存折」"
+                    : "十包里程碑礼 · 「幸运存折」"
                   : resolvedCards[0]?.isAlt
-                    ? "✦ 二十包里程碑礼 · 邂逅全幅异画「风险骰子」！已收进 Book!"
-                    : "✦ 二十包里程碑礼 · 「风险骰子」已收进 Book!"}
+                    ? "二十包里程碑礼 · 全幅异画「风险骰子」"
+                    : "二十包里程碑礼 · 「风险骰子」"}
               </span>
               <h3>
                 {isMilestonePassbook
-                  ? "商店已为你常驻开启「幸运存折」"
-                  : "商店已为你解锁多利亚斯「风险骰子」赌台"}
+                  ? "№ 013 幸运存折到手了"
+                  : "多利亚斯「风险骰子」赌台已开放"}
               </h3>
               <p>
                 {isMilestonePassbook
-                  ? "感谢一路收集！把平日未用掉的小幸运存入存折，日后便可将积存的好运折现提取。"
-                  : "感谢一路收集！二十面骰十九面大吉、一面大凶，可与幸运存折携手积攒好运。"}
+                  ? "放进 Book!，奇运积蓄的刻度就会显形。"
+                  : "放进 Book!，每次收菜都会自动掷一次二十面骰。"}
               </p>
               {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
             </div>
@@ -1758,22 +2517,10 @@ export default function Opening({
                       <Sparkles size={13} /> {epicHits} 张 A 史诗
                     </b>
                   )}
-                  {opening.bookSettlement && (opening.bookSettlement.totalCoins > 0 || opening.bookSettlement.steps?.length > 0) && (
-                    <span className="opening-combo-banner" role="status" ref={comboBannerRef}>
-                      <CascadeLedger
-                        compact
-                        base={opening.bookSettlement.base}
-                        mult={opening.bookSettlement.multiplier}
-                        ratio={opening.bookSettlement.ratio}
-                        coins={opening.bookSettlement.totalCoins}
-                        zeroed={Boolean(opening.bookSettlement.diceZeroed)}
-                        caption="Book! 回本"
-                        done
-                      />
-                      {Object.keys(opening.bookSettlement.freePacksGranted || {}).length > 0 && (
-                        <b className="ocb-voucher">卡包券 +1</b>
-                      )}
-                    </span>
+                  {spillIndices.length > 0 && (
+                    <b className="sum-spill">
+                      <SpillGlyph size={13} /> 多开 {spillIndices.length} 张
+                    </b>
                   )}
                   {Array.isArray(opening.newlyUnlockedPacks) && opening.newlyUnlockedPacks.length > 0 && (
                     <span className="opening-unlock-banner" role="status">
@@ -1783,13 +2530,13 @@ export default function Opening({
                       </span>
                     </span>
                   )}
-                  {!isStarter && opening.luckUnlocked && opening.luckReset && Array.isArray(opening.floorContributors) && opening.floorContributors.length > 0 ? (
-                    <span className="opening-floor-bounce" role="status">
+                  {luckSurfaced && opening.luckReset && Array.isArray(opening.floorContributors) && opening.floorContributors.length > 0 ? (
+                    <span className={"opening-floor-bounce" + (luckShown ? "" : " is-veiled")} role="status">
                       <span className="ofb-label">
                         <GreedRingGlyph size={13} />
                         <span>
-                          {opening.consumedMaxLuck ? "大吉兑现 · " : "幸运回涌 · "}
-                          <b>{floorAnimPct !== null ? floorAnimPct : (opening.floorTotal ?? opening.luck ?? 0)}%</b>
+                          {opening.consumedMaxLuck ? "大吉兑现 · " : "奇运回涌 · "}
+                          <b>{luckPct(floorAnimPct !== null ? floorAnimPct : (opening.floorTotal ?? opening.luck ?? 0))}</b>
                         </span>
                       </span>
                       <span className="ofb-relics">
@@ -1804,7 +2551,7 @@ export default function Opening({
                                 (isBouncing ? " is-bouncing" : "") +
                                 (poppedBonus ? " has-bounced" : "")
                               }
-                              title={`${relic.name}：重置后自动回涌 +${relic.bonus}% 初始幸运`}
+                              title={`${relic.name}：清空后奇运回涌 +${luckPct(relic.bonus)}`}
                             >
                               <img
                                 src={thumbURL(relic.id, "normal")}
@@ -1812,10 +2559,10 @@ export default function Opening({
                                 width="20"
                                 height="28"
                               />
-                              <em>+{relic.bonus}%</em>
+                              <em>+{luckPct(relic.bonus)}</em>
                               {poppedBonus && (
                                 <i className="ofb-relic-pop" aria-hidden="true">
-                                  +{poppedBonus}%
+                                  +{luckPct(poppedBonus)}
                                 </i>
                               )}
                             </span>
@@ -1823,17 +2570,18 @@ export default function Opening({
                         })}
                       </span>
                     </span>
-                  ) : !isStarter && opening.luckUnlocked && opening.consumedMaxLuck ? (
+                  ) : luckSurfaced && opening.consumedMaxLuck ? (
                     <span className="opening-luck-banner is-jackpot">
-                      <GreedRingGlyph size={14} /> 大吉折现 · 幸运存折已清空重置
+                      <GreedRingGlyph size={14} /> 大吉降临 · 奇运积蓄已兑现归零
                     </span>
-                  ) : !isStarter && opening.luckUnlocked && !opening.luckReset && Number(opening.luckDelta) > 0 ? (
-                    <span className="opening-luck-banner">
-                      <GreedRingGlyph size={14} /> 幸运存折 +{opening.luckDelta}%（当前 {opening.luck ?? 0}%）
+                  ) : luckSurfaced && !opening.luckReset && Number(opening.luckDelta) > 0 ? (
+                    <span className={"opening-luck-banner" + (luckShown ? "" : " is-veiled")}>
+                      <GreedRingGlyph size={14} /> 奇运积蓄 +{luckPct(opening.luckDelta)}
+                      {luckShown && `（当前 ${opening.luck ?? 0}%）`}
                     </span>
-                  ) : !isStarter && opening.luckUnlocked && opening.hitJackpot ? (
+                  ) : luckSurfaced && opening.hitJackpot ? (
                     <span className="opening-luck-banner is-jackpot">
-                      <GreedRingGlyph size={14} /> 佳运已至 · 幸运存折重归起点
+                      <GreedRingGlyph size={14} /> 鸿运已至 · 奇运积蓄重归起点
                     </span>
                   ) : null}
                 </>
@@ -1866,6 +2614,20 @@ export default function Opening({
                         : single ? "翻开这张卡" : "依次全部翻开"}
                   </span>
                 </button>
+              ) : tutorialActive ? (
+                <>
+                  <button
+                    type="button"
+                    className="gi-btn gi-btn--ghost dock-later"
+                    onClick={() => {
+                      playClick();
+                      onClose?.();
+                    }}
+                  >
+                    <span>稍后再放</span>
+                  </button>
+                  {placeBlock}
+                </>
               ) : (
                 <>
                   <div className="dock-share-group">

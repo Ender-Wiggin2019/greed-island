@@ -13,9 +13,13 @@ const MANIFEST = {
   display: "standalone",
   background_color: "#1a1247",
   theme_color: "#1a1247",
+  // Drawn by tools/app-icon/build.mjs (card binder + island compass).
   icons: [
-    { src: "/art/brand/island-mark-96.png", sizes: "96x96", type: "image/png" },
-    { src: "/art/brand/island-mark-180.png", sizes: "180x180", type: "image/png", purpose: "any" },
+    { src: "/art/brand/app-icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" },
+    { src: "/art/brand/app-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: "/art/brand/app-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    { src: "/art/brand/app-icon-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+    { src: "/art/brand/app-icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
   ],
 };
 

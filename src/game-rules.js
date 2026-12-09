@@ -1,18 +1,24 @@
 /* Shared card-pack rules used by the Node/Worker API and local browser mode. */
-import { THEMED_PACK_CARD_IDS } from "./book-engine.js";
+import {
+  PACK_LADDER,
+  RARE_PACK_RANKS,
+  cardInPackPool,
+  isRegularCard,
+  packPool,
+} from "./pack-ladder.js";
 
 export const DEFAULT_ALT_ART_PROBABILITY = 0.04;
 
 export const MAX_LUCK = 100;
 export const LUCK_MAX_ALT_BONUS = 0.14; // Internal luck curve for alt-art chance
-export const LUCK_PASSBOOK_CARD_ID = "013"; // 013 幸运存折 (unlocks Luck system!)
+export const LUCK_PASSBOOK_CARD_ID = "013"; // 013 幸运存折 (reveals the hidden luck meter + 10% reset floor)
 export const RISK_DICE_CARD_ID = "025";     // 025 风险骰子 (unlocks Dorias Risky Dice after 013!)
-export const PALADIN_CARD_ID = "084";       // 084 圣骑士的首饰 (deflects 大凶 + 5% reset floor!)
-export const MOOD_CLOCK_CARD_ID = "020";    // 020 心度计 (5% reset floor!)
-export const RAINBOW_DIAMOND_CARD_ID = "079"; // 079 彩虹钻石 (5% reset floor!)
-export const BLUE_PLANET_CARD_ID = "081";   // 081 蓝色行星 (5% reset floor!)
-export const ANGEL_BREATH_CARD_ID = "017";  // 017 大天使的气息 (10% reset floor + alt aura!)
-export const SILVER_HOUND_CARD_ID = "098";  // 098 银犬 (5% reset floor + dup luck aura!)
+export const PALADIN_CARD_ID = "084";       // 084 圣骑士的首饰 (deflects 大凶 + 5% reset floor)
+export const MOOD_CLOCK_CARD_ID = "020";    // 020 心度计 (5% reset floor)
+export const RAINBOW_DIAMOND_CARD_ID = "079"; // 079 彩虹钻石 (v4: no luck floor)
+export const BLUE_PLANET_CARD_ID = "081";   // 081 蓝色行星 (v4: no luck floor)
+export const ANGEL_BREATH_CARD_ID = "017";  // 017 大天使的气息 (10% reset floor + alt aura)
+export const SILVER_HOUND_CARD_ID = "098";  // 098 银犬 (v4: no luck floor; dup luck aura kept for callers that pass it)
 
 export const ANGEL_BREATH_ALT_BONUS = 0.02;
 export const SILVER_HOUND_DUP_LUCK_BONUS = 3;
@@ -20,15 +26,15 @@ export const SILVER_HOUND_DUP_LUCK_BONUS = 3;
 export const PASSBOOK_PITY_DRAWS = 10; // Internal rule: guaranteed 013 within first 10 eligible draws
 export const RISK_DICE_PITY_DRAWS = 20; // Internal rule: guaranteed 025 within first 20 eligible draws (strictly after 013)
 
-/* Lucky Relics that raise the starting luck floor whenever the Luck Passbook resets to 0.
- * Order matches the sequential card-bounce choreography after a jackpot reset! */
+/* Lucky Relics that raise the starting luck floor whenever luck resets (v4 §6).
+ * Order matches the sequential card-bounce choreography after a jackpot reset.
+ * Book!-aware callers pass `customFloor` to computeNextLuck instead (084 scales
+ * with its level there); this ownership-based list is the legacy fallback. */
 export const LUCKY_FLOOR_RELICS = Object.freeze([
-  Object.freeze({ id: PALADIN_CARD_ID, bonus: 5, name: "圣骑士的首饰", short: "084 圣骑士的首饰", tone: "emerald" }),
-  Object.freeze({ id: MOOD_CLOCK_CARD_ID, bonus: 5, name: "心度计", short: "020 心度计", tone: "gold" }),
-  Object.freeze({ id: RAINBOW_DIAMOND_CARD_ID, bonus: 5, name: "彩虹钻石", short: "079 彩虹钻石", tone: "prismatic" }),
-  Object.freeze({ id: SILVER_HOUND_CARD_ID, bonus: 5, name: "银犬", short: "098 银犬", tone: "silver" }),
-  Object.freeze({ id: BLUE_PLANET_CARD_ID, bonus: 5, name: "蓝色行星", short: "081 蓝色行星", tone: "cosmos" }),
+  Object.freeze({ id: LUCK_PASSBOOK_CARD_ID, bonus: 10, name: "幸运存折", short: "013 幸运存折", tone: "gold" }),
   Object.freeze({ id: ANGEL_BREATH_CARD_ID, bonus: 10, name: "大天使的气息", short: "017 大天使的气息", tone: "angel" }),
+  Object.freeze({ id: MOOD_CLOCK_CARD_ID, bonus: 5, name: "心度计", short: "020 心度计", tone: "gold" }),
+  Object.freeze({ id: PALADIN_CARD_ID, bonus: 5, name: "圣骑士的首饰", short: "084 圣骑士的首饰", tone: "emerald" }),
 ]);
 
 export function computeLuckyFloor(ownedCardIds) {
@@ -55,7 +61,7 @@ export const RISK_DICE_CHARGE = Object.freeze({
   ownedMaxCharges: 5,              // Unlocked with 025: 5 stored rolls
 });
 
-export const RARE_RANKS = Object.freeze(["SS", "S", "A"]);
+export const RARE_RANKS = RARE_PACK_RANKS;
 
 export const STARTER_CARD_ID = "022";
 
@@ -66,12 +72,13 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     id: LUCK_PASSBOOK_CARD_ID,
     kind: "aura",
     kindLabel: "持有光环",
-    modeLabel: "开启幸运存折 · 自动生效",
+    modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "013 幸运存折",
-    title: "幸运存折 · 积运启封",
-    summary: "把平日未用掉的小幸运存入存折，日后可将积存的运气折现提取。获得本卡后，商店将开启「幸运存折」自动记录奇运，积蓄丰厚时更容易邂逅稀世卡牌，全程无需手动操作。",
-    unlockNotice: "已开启商店「幸运存折」：平日未中珍稀时的微小好运将自动存入折中，留待日后折现。",
+    floorBonus: 10,
+    title: "幸运存折 · 奇运显形",
+    summary: "放进 Book! 后显出一直在暗中积蓄的奇运刻度，奇运清空时回涌 10%。",
+    unlockNotice: "放进 Book! 即可看见暗中积蓄的奇运，清空时回涌 10%。",
     tone: "gold",
   }),
   [RISK_DICE_CARD_ID]: Object.freeze({
@@ -116,39 +123,36 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     id: RAINBOW_DIAMOND_CARD_ID,
     kind: "aura",
     kindLabel: "持有光环",
-    modeLabel: "自动生效 · 无需点击",
+    modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "079 彩虹钻石",
-    floorBonus: 5,
-    title: "彩虹折射光环",
-    summary: "在多利亚斯赌场赢下的七彩头奖。持有即自动生效：每次幸运存折清空重置后，棱镜折射出的七彩微光会自动留存一份初始幸运（+5%）。",
-    unlockNotice: "已激活光环：每次幸运存折清空重置后，七彩微光自动回涌 +5% 初始幸运。",
+    title: "彩虹折射",
+    summary: "Book! 里的稀有度越杂，收菜乘算越高。",
+    unlockNotice: "放进 Book!：稀有度越杂，收菜乘算越高。",
     tone: "prismatic",
   }),
   [SILVER_HOUND_CARD_ID]: Object.freeze({
     id: SILVER_HOUND_CARD_ID,
     kind: "aura",
     kindLabel: "持有光环",
-    modeLabel: "自动生效 · 无需点击",
+    modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "098 银犬",
-    floorBonus: 5,
-    title: "银光聚运光环",
-    summary: "珍稀生物银犬的馈赠。持有即自动生效：抽到重复卡牌时会悄悄多存一缕好运，且在幸运存折清空重置后洒下银光，自动留存一份初始幸运（+5%）。",
-    unlockNotice: "已激活光环：重复卡牌额外蓄运，且存折清空重置后自动洒下银光回涌 +5% 初始幸运。",
+    title: "吞金银盆",
+    summary: "在 Book! 时每开出 1 张重复卡，银盆存入 10 金币，可成长。",
+    unlockNotice: "放进 Book!：开出重复卡就往银盆里存金币。",
     tone: "silver",
   }),
   [BLUE_PLANET_CARD_ID]: Object.freeze({
     id: BLUE_PLANET_CARD_ID,
     kind: "aura",
     kindLabel: "持有光环",
-    modeLabel: "自动生效 · 无需点击",
+    modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "081 蓝色行星",
-    floorBonus: 5,
-    title: "星蓝辉光光环",
-    summary: "来自宇宙的独一无二深蓝宝石。持有即自动生效：每次幸运存折清空重置后，星蓝辉光会自动为你留存一份初始幸运（+5%）。",
-    unlockNotice: "已激活光环：每次幸运存折清空重置后，深蓝星光自动回涌 +5% 初始幸运。",
+    title: "星蓝辉光",
+    summary: "Book! 出战卡越多，收菜倍率越高。",
+    unlockNotice: "放进 Book!：出战卡越多，收菜倍率越高。",
     tone: "cosmos",
   }),
   [ANGEL_BREATH_CARD_ID]: Object.freeze({
@@ -495,6 +499,9 @@ export const PACK_ART_IDS = Object.freeze([
   "dorias",
   "rare",
   "spell",
+  "pure_slot",
+  "slot_trio",
+  "full_art",
   MILESTONE_PASSBOOK_PACK.id,
   MILESTONE_DICE_PACK.id,
 ]);
@@ -504,24 +511,24 @@ export function packArtId(packId) {
   return PACK_ART_IDS.includes(id) ? id : "relic";
 }
 
-// Progressive Masadora booster lineup:
-// Starter 2 packs (relic, adventure) -> unlock wilds, dorias, rare, spell via key cards & collection milestones.
-export const PACK_CONFIG = Object.freeze([
-  Object.freeze({ id: "relic", name: "指定口袋包", cost: 10, cardsPerPack: 1, filter: "slot" }),
-  Object.freeze({ id: "adventure", name: "全卡综合冒险包", cost: 40, cardsPerPack: 3, filter: "all" }),
-  Object.freeze({ id: "wilds", name: "荒野奇兽生态包", cost: 24, cardsPerPack: 2, filter: "themed" }),
-  Object.freeze({ id: "dorias", name: "多利亚斯奇运包", cost: 32, cardsPerPack: 2, filter: "themed" }),
-  Object.freeze({
-    id: "rare",
-    name: "稀有典藏包",
-    cost: 65,
-    cardsPerPack: 1,
-    filter: "rare",
-    cardType: "slot",
-    ranks: RARE_RANKS,
-  }),
-  Object.freeze({ id: "spell", name: "咒语包", cost: 20, cardsPerPack: 3, filter: "spell" }),
-]);
+// v4 pack ladder (src/pack-ladder.js is the source of truth): relic + adventure
+// open from the start; the other 7 unlock via collection / harvest milestones.
+function packConfigFromLadder(entry) {
+  const config = {
+    id: entry.id,
+    name: entry.name,
+    cost: entry.cost,
+    cardsPerPack: entry.cardsPerPack,
+    filter: entry.filter,
+  };
+  if (entry.cardType) config.cardType = entry.cardType;
+  if (Array.isArray(entry.ranks)) config.ranks = entry.ranks;
+  config.forceAlt = Boolean(entry.forceAlt);
+  if (entry.affixTable) config.affixTable = entry.affixTable;
+  return Object.freeze(config);
+}
+
+export const PACK_CONFIG = Object.freeze(PACK_LADDER.map(packConfigFromLadder));
 
 export function packConfigs(costOverrides = undefined) {
   return PACK_CONFIG.map((pack) => ({
@@ -544,10 +551,12 @@ export function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, override
       ? overrideCardsPerPack
       : pack.cardsPerPack,
     filter: pack.filter,
-    altChance,
+    altChance: pack.forceAlt ? 1 : altChance,
   };
   if (pack.cardType) view.cardType = pack.cardType;
   if (Array.isArray(pack.ranks)) view.ranks = [...pack.ranks];
+  if (pack.forceAlt) view.forceAlt = true;
+  if (pack.affixTable) view.affixTable = pack.affixTable;
   return view;
 }
 
@@ -555,31 +564,18 @@ export function findPack(packs, id) {
   return packs.find((pack) => pack.id === id) ?? null;
 }
 
-export function cardMatchesPack(card, pack) {
-  if (!card || card.type === "gm") return false;
-  if (pack.filter === "themed") {
-    const allowed = THEMED_PACK_CARD_IDS[pack.id];
-    if (allowed) return allowed.has(String(card.id));
-    return card.type === "slot" || card.type === "item";
-  }
-  const typeMatches = pack.filter === "all"
-    ? true
-    : pack.filter === "rare"
-      ? card.type === (pack.cardType ?? "slot")
-      : card.type === pack.filter;
-  if (!typeMatches) return false;
-  const ranks = Array.isArray(pack.ranks)
-    ? pack.ranks
-    : (Array.isArray(pack.rankFilter) ? pack.rankFilter : (pack.filter === "rare" ? RARE_RANKS : null));
-  if (!ranks) return true;
-  const rank = String(card.rank ?? "").trim().toUpperCase();
-  return ranks.some((value) => String(value).toUpperCase() === rank);
+/** Pool membership: event-reserved cards never drop from a regular pack, and
+ *  cards on the 014 sever board are skipped when `severed` is passed. */
+export function cardMatchesPack(card, pack, { severed = [] } = {}) {
+  return cardInPackPool(card, pack, { severed });
 }
 
-export function eligibleCards(cards, pack) {
-  const matched = cards.filter((card) => cardMatchesPack(card, pack));
+export function eligibleCards(cards, pack, { severed = [] } = {}) {
+  const list = Array.isArray(cards) ? cards : [];
+  const matched = packPool(list, pack, { severed });
   if (matched.length === 0 && pack?.filter === "themed") {
-    return cards.filter((card) => card && card.type !== "gm" && card.type !== "spell");
+    // Incomplete/legacy catalogues: fall back to every regular non-spell card.
+    return list.filter((card) => isRegularCard(card, { severed }) && card.type !== "spell");
   }
   return matched;
 }
@@ -651,8 +647,8 @@ export function cardDropWeights(pool, pack, luck = 0) {
   });
 }
 
-export function summarizePackOdds(cards, pack, luck = 0) {
-  const pool = eligibleCards(cards, pack);
+export function summarizePackOdds(cards, pack, luck = 0, { severed = [] } = {}) {
+  const pool = eligibleCards(cards, pack, { severed });
   if (pool.length === 0) return [];
   const weights = cardDropWeights(pool, pack, luck);
   const total = weights.reduce((sum, w) => sum + w, 0) || 1;
@@ -709,6 +705,21 @@ function diceInternalChance(drawNumber) {
   return DICE_DISCOVERY_TAIL[idx];
 }
 
+// Draw-time weight boosts from spells/events (1030 路标, 1038 名单).
+export const SIGNPOST_WEIGHT_MULT = 8;
+export const UNOWNED_WEIGHT_MULT = 2;
+export const MAX_EXTRA_CARDS = 5;
+
+/**
+ * drawPack(cards, pack, random, altArtProbability, options) -> [{ id, variant, extra? }] | null
+ * options:
+ *   luck, ownedCardIds, priorPaidDraws | priorPaidOpenings, hasAngelBreath, altMult  (as before)
+ *   severed: ids on the 014 sever board (excluded from the pool)
+ *   extraCards: int, appended draws flagged `extra: true` (叠张 / 名单), max MAX_EXTRA_CARDS
+ *   signpost: { cardId } — that card's weight ×8 when it is in the pool (1030 路标)
+ *   unownedBoost: true — weight ×2 for cards not in ownedCardIds (1038 名单)
+ * `pack.forceAlt` packs (full_art) always return variant "alt".
+ */
 export function drawPack(
   cards,
   pack,
@@ -721,28 +732,51 @@ export function drawPack(
     priorPaidOpenings = 0,
     hasAngelBreath = false,
     altMult = 1,
+    severed = [],
+    extraCards = 0,
+    signpost = null,
+    unownedBoost = false,
   } = {},
 ) {
-  const pool = eligibleCards(cards, pack);
+  if (!pack) return null;
+  const catalog = Array.isArray(cards) ? cards : [];
+  const severedSet = new Set((severed instanceof Set ? Array.from(severed) : Array.isArray(severed) ? severed : []).map(String));
+  const pool = eligibleCards(catalog, pack, { severed: severedSet });
   if (pool.length === 0) return null;
   const safeLuck = clampLuck(luck);
-  const baseWeights = cardDropWeights(pool, pack, safeLuck);
   const ownedSet = ownedCardIds instanceof Set
     ? ownedCardIds
     : ownedCardIds
       ? new Set(ownedCardIds)
       : null;
+  const signpostId = signpost && signpost.cardId !== undefined && signpost.cardId !== null
+    ? String(signpost.cardId)
+    : null;
+  const boostWeights = (list, weights) => {
+    if (!signpostId && !unownedBoost) return weights;
+    return weights.map((weight, i) => {
+      const id = String(list[i].id);
+      let mult = 1;
+      if (signpostId && id === signpostId) mult *= SIGNPOST_WEIGHT_MULT;
+      if (unownedBoost && !(ownedSet && ownedSet.has(id))) mult *= UNOWNED_WEIGHT_MULT;
+      return weight * mult;
+    });
+  };
+  const baseWeights = boostWeights(pool, cardDropWeights(pool, pack, safeLuck));
+  const forceAlt = Boolean(pack.forceAlt);
   const effectiveAngelBreath = Boolean(hasAngelBreath);
   const effectiveAlt = computeEffectiveAltChance(altArtProbability, safeLuck, {
     hasAngelBreath: effectiveAngelBreath,
     altMult,
   });
+  const rollVariant = (chance) => (forceAlt || normalizedRandom(random) < chance ? "alt" : "normal");
 
   // Internal hidden progression rules (NEVER exposed in summarizePackOdds):
   //  1. 013 Luck Passbook ALWAYS drops before 025 Risky Dice (when both exist in catalog).
   //  2. 013 Luck Passbook is guaranteed within the first 10 paid draws (with organic earlier chance).
   //  3. 025 Risky Dice unlocks into the draw pool once 013 is owned, guaranteed within the first 20 paid draws.
-  const catalogHasPassbook = cards.some((c) => String(c.id) === LUCK_PASSBOOK_CARD_ID);
+  const catalogHasPassbook = catalog.some((c) => String(c?.id) === LUCK_PASSBOOK_CARD_ID)
+    && !severedSet.has(LUCK_PASSBOOK_CARD_ID);
   const passbookPoolIndex = pool.findIndex((c) => String(c.id) === LUCK_PASSBOOK_CARD_ID);
   const dicePoolIndex = pool.findIndex((c) => String(c.id) === RISK_DICE_CARD_ID);
   const ownedOrDrawn = ownedSet ? new Set(ownedSet) : null;
@@ -750,11 +784,13 @@ export function drawPack(
     0,
     Math.floor(Number(priorPaidDraws !== undefined ? priorPaidDraws : priorPaidOpenings) || 0),
   );
+  const baseCount = Math.max(0, Math.floor(Number(pack.cardsPerPack) || 0));
+  const extraCount = Math.max(0, Math.min(MAX_EXTRA_CARDS, Math.floor(Number(extraCards) || 0)));
 
   const draws = [];
   const pitySlotIndexes = new Set();
 
-  for (let index = 0; index < pack.cardsPerPack; index += 1) {
+  for (let index = 0; index < baseCount + extraCount; index += 1) {
     const drawNumber = priorDraws + index + 1;
     let picked = null;
 
@@ -798,7 +834,9 @@ export function drawPack(
     if (ownedOrDrawn) {
       ownedOrDrawn.add(String(picked.id));
     }
-    draws.push({ id: picked.id, variant: normalizedRandom(random) < effectiveAlt ? "alt" : "normal" });
+    const draw = { id: picked.id, variant: rollVariant(effectiveAlt) };
+    if (index >= baseCount) draw.extra = true;
+    draws.push(draw);
   }
 
   // Max-Luck (100/100) Golden Guarantee: ensure at least 1 card is A/S/SS or Full-Art Alt!
@@ -824,11 +862,12 @@ export function drawPack(
           return r === "SS" || r === "S" || r === "A";
         });
         if (rarePool.length > 0) {
-          const rareWeights = cardDropWeights(rarePool, { ...pack, filter: "rare" }, safeLuck);
+          const rareWeights = boostWeights(rarePool, cardDropWeights(rarePool, { ...pack, filter: "rare" }, safeLuck));
           const boosted = pickWeighted(rarePool, rareWeights, random);
           draws[replaceIdx] = {
+            ...draws[replaceIdx],
             id: boosted.id,
-            variant: normalizedRandom(random) < Math.max(0.25, effectiveAlt) ? "alt" : "normal",
+            variant: rollVariant(Math.max(0.25, effectiveAlt)),
           };
         } else {
           draws[replaceIdx] = { ...draws[replaceIdx], variant: "alt" };
@@ -856,12 +895,20 @@ const LUCK_GAIN_BY_RANK = Object.freeze({
   "—": 12,
 });
 
+/**
+ * v4 (§6): luck ALWAYS accrues in the background — 013 no longer gates gains,
+ * it only makes the meter visible (Book! side) and adds a +10 reset floor.
+ * `hasPassbook` / `strictPassbook` are still accepted for compatibility; they no
+ * longer change the result except that strict mode reads 098 from `hasSilverHound`
+ * only. Reset floors come from `customFloor` (Book!-aware callers), else from the
+ * ownership-based LUCKY_FLOOR_RELICS fallback.
+ */
 export function computeNextLuck({
   currentLuck = 0,
   draws = [],
   catalogById = new Map(),
   ownedCardIdsBefore = new Set(),
-  hasPassbook = false,
+  hasPassbook = false, // compatibility only: 013 no longer gates gains
   hasSilverHound = false,
   strictPassbook = false,
   luckGainPct = 0,
@@ -871,39 +918,17 @@ export function computeNextLuck({
 } = {}) {
   const before = clampLuck(currentLuck);
   const owned = ownedCardIdsBefore instanceof Set ? ownedCardIdsBefore : new Set(ownedCardIdsBefore ?? []);
+  const drawList = Array.isArray(draws) ? draws.filter(Boolean) : [];
   const ownedAfter = new Set(owned);
-  for (const draw of draws) {
-    if (draw?.id !== undefined) ownedAfter.add(String(draw.id));
-  }
-
-  const hadPassbookBefore = strictPassbook
-    ? Boolean(hasPassbook)
-    : Boolean(hasPassbook || owned.has(LUCK_PASSBOOK_CARD_ID));
-  const unlockedPassbookNow = !strictPassbook && !hadPassbookBefore && ownedAfter.has(LUCK_PASSBOOK_CARD_ID);
-  const luckUnlocked = hadPassbookBefore || unlockedPassbookNow;
-
-  // Luck stays dormant until card No. 013 Luck Passbook is active in Book! (or owned in legacy mode)
-  if (!luckUnlocked) {
-    return {
-      luckBefore: before,
-      nextLuck: before,
-      luckDelta: 0,
-      luckUnlocked: false,
-      luckReset: false,
-      hitJackpot: false,
-      consumedMaxLuck: false,
-      passbookBonus: false,
-      silverHoundBonus: false,
-      floorTotal: 0,
-      floorContributors: [],
-    };
+  for (const draw of drawList) {
+    if (draw.id !== undefined) ownedAfter.add(String(draw.id));
   }
 
   const consumedMaxLuck = before >= MAX_LUCK;
   const effectiveSilverHound = strictPassbook
     ? Boolean(hasSilverHound)
     : Boolean(hasSilverHound || ownedAfter.has(SILVER_HOUND_CARD_ID));
-  const floor = customFloor !== null
+  const floor = customFloor !== null && customFloor !== undefined
     ? {
         total: clampLuck(customFloor),
         contributors: Array.isArray(customFloorContributors) ? customFloorContributors : [],
@@ -913,7 +938,7 @@ export function computeNextLuck({
   let hitJackpot = false;
   let gained = 0;
   let silverHoundTriggered = false;
-  for (const draw of draws) {
+  for (const draw of drawList) {
     const card = catalogById instanceof Map ? catalogById.get(String(draw.id)) : null;
     const rank = canonicalRankKey(card);
     if (draw.variant === "alt" || rank === "SS" || rank === "S") {
@@ -942,26 +967,23 @@ export function computeNextLuck({
     };
   }
 
-  // On the exact pack that unlocks 013 Luck Passbook, kick off at max(floor, first gain) so any already-owned lucky relics bounce to life!
   const multiplier = 1.35 * (1 + Math.max(0, Number(luckGainPct) || 0) / 100);
   const extraLuck = Math.max(0, Math.round(Number(bonusLuck) || 0));
   const finalGain = Math.max(4, Math.round(gained * multiplier)) + extraLuck;
-  const rawNext = clampLuck(before + finalGain);
-  const floorBoostedOnUnlock = unlockedPassbookNow && floor.total > 0 && floor.total >= rawNext;
-  const nextLuck = unlockedPassbookNow ? Math.max(rawNext, floor.total) : rawNext;
+  const nextLuck = clampLuck(before + finalGain);
 
   return {
     luckBefore: before,
     nextLuck,
     luckDelta: nextLuck - before,
     luckUnlocked: true,
-    luckReset: floorBoostedOnUnlock,
+    luckReset: false,
     hitJackpot: false,
     consumedMaxLuck: false,
     passbookBonus: true,
     silverHoundBonus: silverHoundTriggered,
-    floorTotal: floorBoostedOnUnlock ? floor.total : 0,
-    floorContributors: floorBoostedOnUnlock ? floor.contributors : [],
+    floorTotal: 0,
+    floorContributors: [],
   };
 }
 

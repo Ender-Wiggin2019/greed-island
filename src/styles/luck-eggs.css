@@ -74,6 +74,19 @@
   );
 }
 
+/* v4 · 底运: where the bar restarts after the passbook empties. */
+.fortune-gauge-floor {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--sun);
+  box-shadow: 0 0 0 1.5px var(--ink-900);
+  pointer-events: none;
+}
+
 /* 大吉降临: sun bar with a sweeping glint (transform-only). */
 .fortune-dock.is-max .fortune-gauge-fill,
 .dorias-fortune-pill.is-max .fortune-gauge-fill {
@@ -194,6 +207,69 @@
 .fortune-dock.is-max::before {
   background: repeating-conic-gradient(from 0deg, var(--sun) 0deg 9deg, transparent 9deg 22.5deg);
   opacity: 0.2;
+}
+
+/* v4 · 奇运 hidden (№ 013 not in Book!): one compact locked chip, no meter. */
+.fortune-dock.is-locked {
+  justify-content: flex-start;
+  padding: 8px 10px;
+}
+
+.fortune-dock.is-locked::before {
+  display: none;
+}
+
+.fortune-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 4px 12px 4px 5px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--night-950);
+  color: var(--on-night-2);
+  font: 400 13px/1.25 var(--font-display);
+  letter-spacing: 0.02em;
+  text-align: left;
+  cursor: default;
+  transition: transform var(--dur-2) var(--ease-pop);
+}
+
+.fortune-lock.is-owned:not(:disabled) {
+  cursor: pointer;
+}
+
+.fortune-lock.is-owned:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.fortune-lock:disabled {
+  opacity: 1;
+}
+
+.fortune-lock-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--pink);
+}
+
+.fortune-lock-pad {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  color: var(--on-night-3);
+}
+
+.fortune-lock-text {
+  min-width: 0;
 }
 
 .fd-left {
@@ -1847,6 +1923,14 @@
   .fd-dice-portal {
     width: 100%;
   }
+  .fortune-dock.is-locked {
+    display: flex;
+    padding: 6px 8px;
+  }
+  .fortune-lock {
+    font-size: 12px;
+    padding-right: 10px;
+  }
   .fd-dice-info {
     flex: 1;
   }
@@ -1901,5 +1985,8 @@
   .dice3d-tray.is-suspense::before,
   .dice3d-stamp.is-curse {
     animation: none;
+  }
+  .fortune-lock {
+    transition: none;
   }
 }

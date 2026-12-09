@@ -1,0 +1,337 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createLocalGameApi } from "./local-game-api.js";
+import { createMemorySnapshotStore } from "./index.js";
+import { GameApiError } from "./errors.js";
+import { decodeMemoryCode } from "./memory-code.js";
+
+// v4 adventure routes on the browser backend (contract §8): every route reads
+// the profile, runs applyAdventureAction() and writes coins / luck / copies /
+// bookState back in one transaction. Uses the bundled catalog.
+
+const NOW = 1_800_000_000_000;
+const MIN = 60_000;
+
+function seeded(seed = 1) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function hunter({ coins = 0, luck = 0, collection = {}, book = {}, extra = {} } = {}) {
+  const store = createMemorySnapshotStore({
+    version: 2,
+    activeProfileId: "hunter",
+    revision: 1,
+    profiles: {
+      hunter: {
+        id: "hunter",
+        kind: "guest",
+        username: null,
+        usernameNorm: null,
+        passwordHash: null,
+        coins,
+        luck,
+        coinAccrualAt: NOW,
+        starterClaimed: true,
+        starterWelcomeGranted: true,
+        collection: { "022|normal": 1, ...collection },
+        bookState: {
+          bookVersion: 2,
+          rulesVersion: 4,
+          deck: [],
+          cardAffixes: {},
+          unlockedPacks: ["relic", "adventure"],
+          freePacks: {},
+          tutorial: { step: "done" },
+          ...book,
+        },
+        openings: [],
+        idempotency: {},
+        createdAt: NOW,
+        updatedAt: NOW,
+        ...extra,
+      },
+    },
+  });
+  let clock = NOW;
+  const api = createLocalGameApi({ store, now: () => clock, random: seeded(11) });
+  return { api, store, tick: (ms) => { clock += ms; } };
+}
+
+async function copies(api, cardId, variant = "normal") {
+  const entry = (await api("collection")).cards.find((c) => c.cardId === cardId && c.variant === variant);
+  return entry ? entry.copies : 0;
+}
+
+const post = (body = {}) => ({ method: "POST", body });
+
+test("vaults/claim harvests every ready vault, persists, and refuses with no vault in Book!", async () => {
+  const { api, store } = hunter({
+    coins: 5,
+    book: {
+      deck: ["022"],
+      cardAffixes: { "022": { unlocked: [], equipped: [] } },
+      vaults: { "022": { anchor: NOW - 10 * MIN, banked: 0, packs: 0, stored: 0 } },
+    },
+  });
+  const me = await api("auth/me");
+  assert.equal(me.adventure.harvestReady, true);
+  assert.equal(me.adventure.vaults[0].amount, 20);
+
+  const res = await api("vaults/claim", post());
+  assert.equal(res.claimed, true);
+  assert.equal(res.coinDelta, 20);
+  assert.equal(res.coins, 25);
+  assert.equal(res.harvest.totalCoins, 20);
+  assert.deepEqual(res.harvest.vaults, [{ cardId: "022", name: "四次元腹袋", amount: 20 }]);
+  assert.equal(typeof res.serverTime, "string");
+  assert.equal(res.session.coins, 25);
+  assert.equal(res.session.adventure.vaults[0].amount, 0);
+  assert.equal(res.session.adventure.stats.harvests, 1);
+  assert.equal((await api("auth/me")).coins, 25, "persisted");
+  assert.equal((await store.get()).profiles.hunter.bookState.stats.harvestCoinsTotal, 20);
+
+  const bare = hunter({ coins: 5 });
+  await assert.rejects(
+    () => bare.api("vaults/claim", post()),
+    (err) => err instanceof GameApiError && err.code === "POCKET_LOCKED" && err.status === 409,
+  );
+});
+
+test("pocket/claim (legacy alias) keeps the old fields on top of the harvest", async () => {
+  const { api, tick } = hunter({
+    coins: 0,
+    book: { deck: ["022"], cardAffixes: { "022": { unlocked: [], equipped: [] } }, vaults: { "022": { anchor: NOW, banked: 0 } } },
+  });
+  const empty = await api("pocket/claim", post());
+  assert.equal(empty.claimed, false);
+  assert.equal(empty.claimedCharges, 0);
+  assert.equal(empty.earnedCoins, 0);
+  assert.equal(empty.coinDelta, 0);
+  assert.equal(empty.pocket.unlocked, true);
+
+  tick(11 * MIN);
+  const res = await api("pocket/claim", post());
+  assert.equal(res.claimed, true);
+  assert.equal(res.claimedCharges, 2);
+  assert.equal(res.earnedCoins, 20);
+  assert.equal(res.coins, 20);
+  assert.equal(res.pocket.charges, 0);
+  assert.equal(res.pocket.activeInBook, true);
+  assert.ok(res.pocket.nextInMs > 0 && res.pocket.nextInMs < 5 * MIN, "the partial charge is kept");
+  assert.ok(res.harvest);
+  assert.deepEqual(res.pocket, res.session.pocket);
+});
+
+test("book/sever needs 014 in Book! and persists the board", async () => {
+  const collection = { "014|normal": 1, "003|normal": 1 };
+  const off = hunter({ collection });
+  await assert.rejects(
+    () => off.api("book/sever", post({ cardId: "003", on: true })),
+    (err) => err instanceof GameApiError && err.code === "SEVER_INVALID" && err.status === 409 && err.details?.reason === "inactive",
+  );
+
+  const { api } = hunter({ collection, book: { deck: ["014"] } });
+  const res = await api("book/sever", post({ cardId: "003", on: true }));
+  assert.deepEqual(res.severed, ["003"]);
+  assert.equal(res.coinDelta, 0);
+  assert.deepEqual(res.session.adventure.sever.cards, ["003"]);
+  assert.deepEqual((await api("auth/me")).bookState.severed, ["003"]);
+  const back = await api("book/sever", post({ cardId: "003", on: false }));
+  assert.deepEqual(back.severed, []);
+});
+
+test("genie/wish spends one 015 wish per copy", async () => {
+  const { api } = hunter({ coins: 10, collection: { "015|normal": 1 } });
+  assert.equal((await api("auth/me")).adventure.genie.wishes, 1);
+  const res = await api("genie/wish", post({ choice: "coins" }));
+  assert.deepEqual(res.wish, { choice: "coins", coins: 260 });
+  assert.equal(res.coinDelta, 260);
+  assert.equal(res.coins, 270);
+  assert.equal(res.session.adventure.genie.wishes, 0);
+  assert.equal(await copies(api, "015"), 1, "the genie card stays in the binder");
+  await assert.rejects(() => api("genie/wish", post({ choice: "coins" })), (err) => err.code === "GENIE_NO_WISH" && err.status === 409);
+  assert.equal((await api("auth/me")).coins, 270);
+});
+
+test("spells/cast consumes a copy through spellsUsed only", async () => {
+  const { api } = hunter({ collection: { "1032|normal": 1 } });
+  const before = (await api("auth/me")).adventure.spells.find((s) => s.id === "1032");
+  assert.equal(before.count, 1);
+  const res = await api("spells/cast", post({ spellId: "1032" }));
+  assert.equal(res.cast.spellId, "1032");
+  assert.ok(res.cast.text.length > 0);
+  assert.ok(res.coinDelta >= 0);
+  assert.equal(res.session.adventure.spells.some((s) => s.id === "1032"), false);
+  assert.equal(res.session.bookState.spellsUsed["1032"], 1);
+  assert.equal(await copies(api, "1032"), 1, "the collection never regresses");
+  await assert.rejects(() => api("spells/cast", post({ spellId: "1032" })), (err) => err.code === "SPELL_UNAVAILABLE");
+  await assert.rejects(() => api("spells/cast", post({ spellId: "1014" })), (err) => err.code === "SPELL_WRONG_PHASE" && err.status === 400);
+});
+
+test("battle/action plays a duel to the end and settles the loot", async () => {
+  const { api } = hunter({ coins: 0, collection: { "1005|normal": 1, "1014|normal": 1 } });
+  const start = await api("spells/cast", post({ spellId: "1005" }));
+  assert.ok(start.cast.battle);
+  assert.ok(start.session.adventure.battle);
+  const res = await api("battle/action", post({ kind: "spell", spellId: "1014" }));
+  assert.equal(res.ended, true);
+  assert.equal(res.outcome.result, "win");
+  assert.equal(res.battle, null);
+  assert.ok(Array.isArray(res.log) && res.log.length > 0);
+  assert.ok(res.coins >= 0 && res.coinDelta >= 0);
+  assert.equal(res.session.adventure.battle, null);
+  assert.equal(res.session.adventure.stats.battlesWon, 1);
+  await assert.rejects(() => api("battle/action", post({ kind: "flee" })), (err) => err.code === "NO_BATTLE" && err.status === 409);
+});
+
+test("battle/action flee keeps the wallet and the binder non-negative", async () => {
+  const { api } = hunter({ coins: 3, collection: { "1005|normal": 1 } });
+  await api("spells/cast", post({ spellId: "1005" }));
+  let res = null;
+  for (let turn = 0; turn < 20; turn += 1) {
+    res = await api("battle/action", post({ kind: "flee" }));
+    assert.ok(res.coins >= 0);
+    if (res.ended) break;
+  }
+  assert.equal(res.ended, true);
+  assert.equal((await api("auth/me")).adventure.battle, null);
+  for (const entry of (await api("collection")).cards) assert.ok(entry.copies > 0);
+});
+
+test("event/choose walks an event to its end", async () => {
+  const { api } = hunter({ coins: 200, collection: { "1039|normal": 1 } });
+  const start = await api("spells/cast", post({ spellId: "1039" }));
+  let view = start.cast.event;
+  assert.ok(view && view.choices.length >= 2);
+  let res = null;
+  for (let step = 0; step < 5 && view; step += 1) {
+    const choice = view.choices.find((c) => c.enabled);
+    res = await api("event/choose", post({ choiceId: choice.id }));
+    assert.ok(typeof res.outcome.text === "string");
+    assert.ok(res.coins >= 0);
+    view = res.event;
+  }
+  assert.equal(res.ended, true);
+  assert.equal(res.session.adventure.event, null);
+  assert.equal(res.session.adventure.stats.eventsDone, 1);
+  await assert.rejects(() => api("event/choose", post({ choiceId: "x" })), (err) => err.code === "NO_EVENT" && err.status === 409);
+});
+
+test("relics/salvage turns duplicates into gold dust and always keeps one copy", async () => {
+  const { api } = hunter({
+    collection: { "003|normal": 3 },
+    book: { adventure: { relics: [{ id: "gold_dust_bag", value: 0, since: NOW }], goldDust: 0 } },
+  });
+  const res = await api("relics/salvage", post({ cardId: "003", variant: "normal", count: 2 }));
+  assert.ok(res.salvage.grams > 0);
+  assert.equal(res.salvage.goldDust, res.salvage.grams);
+  assert.equal(res.session.adventure.goldDust, res.salvage.grams);
+  assert.equal(await copies(api, "003"), 1);
+  await assert.rejects(
+    () => api("relics/salvage", post({ cardId: "003", variant: "normal", count: 1 })),
+    (err) => err.code === "SALVAGE_INVALID",
+  );
+  assert.equal(await copies(api, "003"), 1, "a refused salvage writes nothing");
+
+  const noBag = hunter({ collection: { "003|normal": 3 } });
+  await assert.rejects(() => noBag.api("relics/salvage", post({ cardId: "003", count: 1 })), (err) => err.code === "RELIC_REQUIRED");
+});
+
+test("adventure/ack clears the unlock banner but keeps the pack and its gift", async () => {
+  const { api } = hunter({
+    book: { unlockedPacks: ["relic", "adventure", "wilds"], pendingUnlocks: ["wilds"], freePacks: { wilds: 1 } },
+  });
+  assert.deepEqual((await api("auth/me")).adventure.pendingUnlocks, ["wilds"]);
+  const res = await api("adventure/ack", post({ kind: "unlock", packId: "wilds" }));
+  assert.equal(res.coinDelta, 0);
+  assert.deepEqual(res.session.adventure.pendingUnlocks, []);
+  const me = await api("auth/me");
+  assert.deepEqual(me.adventure.pendingUnlocks, []);
+  assert.equal(me.adventure.packLadder.find((p) => p.id === "wilds").unlocked, true);
+  assert.equal(me.adventure.freePacks.wilds, 1);
+  await assert.rejects(() => api("adventure/ack", post({ kind: "bogus" })), (err) => err.code === "ACK_INVALID" && err.status === 400);
+});
+
+test("loading a save gifts newly reachable packs once and persists it", async () => {
+  // 6 slot kinds owned (incl. 025): 生态包 (4 kinds), 奇运包 (025), 咒语包 (6 kinds), 指定包 (5 slots).
+  const { api, store } = hunter({
+    collection: { "003|normal": 1, "006|normal": 1, "011|normal": 1, "021|normal": 1, "025|normal": 1 },
+  });
+  const me = await api("auth/me");
+  assert.deepEqual(me.adventure.pendingUnlocks, ["wilds", "dorias", "spell", "pure_slot"]);
+  assert.equal(me.adventure.freePacks.wilds, 1);
+  assert.equal(me.adventure.packLadder.find((p) => p.id === "rare").unlocked, false);
+  const saved = (await store.get()).profiles.hunter.bookState;
+  assert.deepEqual(saved.pendingUnlocks, ["wilds", "dorias", "spell", "pure_slot"]);
+  const again = await api("auth/me");
+  assert.equal(again.adventure.freePacks.wilds, 1, "no second gift");
+});
+
+test("shop packs: 叠张 extras are flagged, replays keep the v4 shape, vouchers open for free", async () => {
+  const { api } = hunter({
+    coins: 100,
+    book: { effects: { signpost: null, nextPack: { extraCards: 2, unownedBoost: false }, clue: null }, freePacks: { adventure: 1 } },
+  });
+  const open = await api("packs/relic/open", { method: "POST", headers: { "Idempotency-Key": "extra-1" }, body: { count: 1 } });
+  assert.equal(open.cards.length, 3);
+  assert.equal(open.extraDraws, 2);
+  assert.equal(open.pack.cardsPerPack, 1);
+  assert.deepEqual(open.cards.map((c) => Boolean(c.extra)), [false, true, true]);
+  assert.ok(open.cards.every((c) => Array.isArray(c.rolledAffixes) || c.type === "spell"));
+  for (const key of ["bookTriggers", "instantEvents", "instantCoins", "freePacksGranted", "newlyUnlockedPacks", "relicEvents", "relicText", "coinDelta", "freePackUsed", "session"]) {
+    assert.ok(key in open, `response carries ${key}`);
+  }
+  assert.equal("bookSettlement" in open, false);
+  assert.equal(open.session.bookState.effects.nextPack.extraCards, 0, "the one-shot effect is spent");
+  assert.equal((await api("collection")).totalCopies, 1 + 3);
+
+  const replay = await api("packs/relic/open", { method: "POST", headers: { "Idempotency-Key": "extra-1" }, body: { count: 1 } });
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.cards.map((c) => [c.id, Boolean(c.extra)]), open.cards.map((c) => [c.id, Boolean(c.extra)]));
+  assert.equal(replay.extraDraws, 2);
+  assert.equal(replay.coinDelta, open.coinDelta);
+  assert.equal(replay.coins, open.coins);
+  await assert.rejects(
+    () => api("packs/relic/open", { method: "POST", headers: { "Idempotency-Key": "extra-2" }, body: { count: 3 } }),
+    (err) => err.code === "FIXED_PACK_SIZE",
+  );
+
+  const free = await api("packs/adventure/open", { method: "POST", headers: { "Idempotency-Key": "voucher-1" } });
+  assert.equal(free.freePackUsed, true);
+  assert.equal(free.pack.cost, 0);
+  assert.ok(free.coinDelta >= 0);
+  assert.equal(free.session.adventure.freePacks.adventure, undefined);
+  const history = (await api("history")).openings;
+  assert.equal(history.length, 2);
+  assert.deepEqual(history.find((o) => o.pack.id === "relic").cards.map((c) => Boolean(c.extra)), [false, true, true]);
+});
+
+test("luck always accrues: risk dice and card eggs move luck without 013 in Book!", async () => {
+  const { api } = hunter({ luck: 10, collection: { "025|normal": 1, "003|normal": 1 }, book: { deck: ["025"] } });
+  const me = await api("auth/me");
+  assert.equal(me.luckVisible, false);
+  assert.equal(me.passbookActive, false);
+  const roll = await api("luck/event", post({ event: "risk_dice" }));
+  assert.equal(roll.luck, roll.nextLuck);
+  assert.notEqual(roll.luck, 10);
+  const egg = await api("luck/event", post({ event: "card_egg", cardId: "003" }));
+  assert.equal(egg.luckDelta, 6);
+  assert.equal((await api("auth/me")).luck, egg.luck);
+});
+
+test("memory codes export the 022 vault's real charges", async () => {
+  const { api } = hunter({
+    book: { deck: ["022"], vaults: { "022": { anchor: NOW - 7 * MIN, banked: 0 } } },
+    extra: { coinAccrualAt: NOW - 24 * 60 * MIN },
+  });
+  await api("auth/me");
+  const { memoryCode } = await api.exportMemoryCard();
+  assert.equal(decodeMemoryCode(memoryCode).progress.pocketCharges, 1);
+});

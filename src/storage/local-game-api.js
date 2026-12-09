@@ -25,33 +25,30 @@ import {
 } from "./activation-codes.js";
 import {
   BOOK_GAMEPLAY_VERSION,
-  PACK_UNLOCK_RULES,
-  MAX_BOOK_CARDS,
   PLAY_GUIDE_STEPS,
-  applySettlementToBookState,
   buildMigratedBetaBookState,
   buildSettledImportBookState,
-  cardMaxAffixSlots,
-  computeUnlockedPackIds,
   createEmptyBookState,
-  effectivePackCost,
-  evaluateBookDeck,
-  isGameDeckCard,
-  mergeRolledAffixes,
-  normalizeBookState,
-  normalizeCardAffixEntry,
-  rollAffixesForPull,
-  simulateBookSettlement,
 } from "../book-engine.js";
 import {
-  ANGEL_BREATH_CARD_ID,
+  ADVENTURE_ROUTES,
+  applyAdventureAction,
+  applyAffixEquip,
+  applyCollectionDelta,
+  applyDeckSave,
+  buildBookSession,
+  collectionSets,
+  isRuleError,
+  prepareBookState,
+  resolvePackOpen,
+  settleOpenedPack,
+} from "../adventure-actions.js";
+import {
   CARD_EGG_LUCK_BONUSES,
   DEFAULT_ALT_ART_PROBABILITY,
   LUCK_PASSBOOK_CARD_ID,
-  PALADIN_CARD_ID,
   RISK_DICE_CARD_ID,
   RISK_DICE_CHARGE,
-  SILVER_HOUND_CARD_ID,
   STARTER_CARD_ID,
   STARTER_PACK,
   STARTER_WELCOME_COINS,
@@ -60,12 +57,9 @@ import {
   clampLuck,
   computeDiceConsume,
   computeDiceState,
-  computeNextLuck,
   computePendingMilestones,
-  computePocketClaim,
   computePocketState,
   drawMilestonePack,
-  drawPack as drawSharedPack,
   drawStarterPack,
   findMilestonePack,
   findPack as findSharedPack,
@@ -187,7 +181,34 @@ function cardForResponse(card, variant, fallbackId, extra = undefined) {
   const base = { ...(card ?? { id: fallbackId }), variant, isAltArt: variant === "alt" };
   if (extra?.rolledAffixes) base.rolledAffixes = extra.rolledAffixes;
   if (extra?.affixOutcomes) base.affixOutcomes = extra.affixOutcomes;
+  // 叠张 extra pulls and Book!-born bonus cards keep their markers for the opening stage.
+  if (extra?.extra) base.extra = true;
+  if (extra?.bonusFrom) base.bonusFrom = extra.bonusFrom;
   return base;
+}
+
+/** Rule-layer errors ({ code, status }) become the API's own error type. */
+function toApiError(err) {
+  if (err instanceof GameApiError || !isRuleError(err)) return err;
+  return new GameApiError(err.message, { status: err.status, code: err.code, details: err.details });
+}
+
+function finiteInt(value, fallback = 0) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/** Opening-record fields an idempotent replay needs to rebuild the v4 response. */
+function settledOpeningFields(settled) {
+  return {
+    bookTriggers: Array.isArray(settled?.bookTriggers) ? settled.bookTriggers : [],
+    instantEvents: Array.isArray(settled?.instantEvents) ? settled.instantEvents : [],
+    instantCoins: finiteInt(settled?.instantCoins),
+    freePacksGranted: settled?.freePacksGranted && typeof settled.freePacksGranted === "object" ? settled.freePacksGranted : {},
+    relicEvents: Array.isArray(settled?.relicEvents) ? settled.relicEvents : [],
+    relicText: typeof settled?.relicText === "string" ? settled.relicText : "",
+    newlyUnlockedPacks: Array.isArray(settled?.newlyUnlockedPacks) ? settled.newlyUnlockedPacks : [],
+  };
 }
 
 function toraemonVariantOf(profile) {
@@ -382,118 +403,102 @@ function profileMilestoneMeta(profile) {
   return { paidPacksCount, pendingMilestones, claimedMilestones };
 }
 
-function ownedVariantSets(profile) {
-  const owned = new Set();
-  const alts = new Set();
-  for (const [k, copies] of Object.entries(profile?.collection || {})) {
-    if (Number(copies) <= 0) continue;
-    const [cid, variant] = k.split("|");
-    owned.add(cid);
-    if (variant === "alt") alts.add(cid);
-  }
-  return { owned, alts };
+function hasLegacyProgress(profile) {
+  const ownsAnything = Object.values(profile?.collection || {}).some((copies) => Number(copies) > 0);
+  return ownsAnything
+    || (Array.isArray(profile?.openings) && profile.openings.length > 0)
+    || Boolean(profile?.starterClaimed);
 }
 
+/**
+ * Loads the profile's Book! state as rules v4 (in place on `profile.bookState`).
+ * Pre-Book! saves (bookVersion < 2) first take the beta migration; then
+ * prepareBookState() normalizes / migrates losslessly (the old 022 pocket
+ * accrual carries over through legacy.coinAccrualAt) and runs the pack-ladder
+ * unlock transition (gift once + queue the unlock banner).
+ * -> { bookState, changed, newlyUnlocked } — `changed` means the stored JSON differs.
+ */
 function ensureProfileBookState(profile, catalogById, timestamp) {
-  if (!profile) return createEmptyBookState();
-  const { owned, alts } = ownedVariantSets(profile);
+  if (!profile) return { bookState: createEmptyBookState(), changed: false, newlyUnlocked: [] };
+  const before = profile.bookState && typeof profile.bookState === "object" ? JSON.stringify(profile.bookState) : null;
   const milestoneMeta = profileMilestoneMeta(profile);
+  const hasProgress = hasLegacyProgress(profile);
 
   if (!profile.bookState || Number(profile.bookState.bookVersion) < BOOK_GAMEPLAY_VERSION) {
-    const hasLegacyProgress =
-      owned.size > 0 ||
-      (Array.isArray(profile.openings) && profile.openings.length > 0) ||
-      Boolean(profile.starterClaimed);
-    if (hasLegacyProgress) {
-      const migrated = buildMigratedBetaBookState({
-        profileId: profile.id,
-        collection: profile.collection,
-        paidPacksCount: milestoneMeta.paidPacksCount,
-        catalogById,
-        now: timestamp,
-      });
-      profile.bookState = migrated.bookState;
-    } else {
-      profile.bookState = createEmptyBookState();
-    }
+    profile.bookState = hasProgress
+      ? buildMigratedBetaBookState({
+          profileId: profile.id,
+          collection: profile.collection,
+          paidPacksCount: milestoneMeta.paidPacksCount,
+          catalogById,
+          now: timestamp,
+        }).bookState
+      : createEmptyBookState();
   }
 
-  const normalized = normalizeBookState(profile.bookState, {
-    ownedCardIds: owned,
-    altCardIds: alts,
+  const { bookState, newlyUnlocked } = prepareBookState(profile.bookState, {
+    collection: profile.collection,
     catalogById,
-  });
-  normalized.unlockedPacks = computeUnlockedPackIds({
-    ownedCardIds: owned,
     paidPacksCount: milestoneMeta.paidPacksCount,
-    explicitUnlocked: normalized.unlockedPacks,
+    legacy: { coinAccrualAt: profile.coinAccrualAt, hasProgress },
+    now: timestamp,
   });
-  profile.bookState = normalized;
-  return normalized;
+  profile.bookState = bookState;
+  return { bookState, changed: before !== JSON.stringify(bookState), newlyUnlocked };
 }
 
-function effectivePocketConfig(basePocketConfig, bookEval) {
-  const speed = Math.max(1, Number(bookEval?.pocketSpeedMult) || 1);
-  const intervalMs = Math.max(30_000, Math.round(basePocketConfig.intervalMs / speed));
-  const maxCharges = basePocketConfig.maxCharges + (bookEval?.pocketMaxChargesBonus || 0);
-  const coinFactor = Math.max(0.75, 1 + (bookEval?.coinPct || 0) / 100);
-  const coinsPerCharge = Math.max(1, Math.round(basePocketConfig.coinsPerCharge * coinFactor));
-  return { intervalMs, maxCharges, coinsPerCharge };
+/** Normalized Book! state + buildBookSession() views for one profile. */
+function bookSessionFor(profile, catalogById, timestamp) {
+  const { bookState } = ensureProfileBookState(profile, catalogById, timestamp);
+  const milestoneMeta = profileMilestoneMeta(profile);
+  const view = buildBookSession({
+    bookState,
+    collection: profile.collection,
+    catalogById,
+    coins: Number(profile.coins || 0),
+    paidPacksCount: milestoneMeta.paidPacksCount,
+    now: timestamp,
+  });
+  return { bookState, milestoneMeta, ...view };
 }
 
 function effectiveDiceConfig(baseDiceConfig, bookEval, active) {
   const base = diceConfigFor(baseDiceConfig, active);
-  const speed = Math.max(1, Number(bookEval?.pocketSpeedMult) || 1);
+  const speed = Math.max(1, Number(bookEval?.vaultSpeed) || 1);
   return {
     intervalMs: Math.max(20_000, Math.round(base.intervalMs / speed)),
     maxCharges: base.maxCharges,
   };
 }
 
-function sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById = new Map()) {
-  const isAccount = profile.kind === "account";
-  const starterUnlocked = isPocketUnlocked(profile);
-  const milestoneMeta = profileMilestoneMeta(profile);
-  const bookState = ensureProfileBookState(profile, catalogById, timestamp);
-  const { owned, alts } = ownedVariantSets(profile);
-  const bookEval = evaluateBookDeck({
-    deck: bookState.deck,
-    cardAffixes: bookState.cardAffixes,
-    ownedCardIds: owned,
-    altCardIds: alts,
-    catalogById,
-    unlockedPacksCount: bookState.unlockedPacks.length,
-    diceStreak: bookState.diceStreak,
-    growth: bookState.growth,
-    walletCoins: Number(profile.coins || 0),
-  });
-
-  // Non-global active checks: 022 / 013 / 025 / 084 ONLY work while placed in Book!
-  const pocketActive = starterUnlocked && bookEval.hasPocket;
-  const diceActive = bookEval.hasDice;
-  const effPocket = effectivePocketConfig(pocketConfig, bookEval);
-  const effDice = effectiveDiceConfig(diceConfig, bookEval, diceActive);
-
-  const pocket = {
-    ...computePocketState({
-      unlocked: pocketActive,
-      pocketAccrualAt: profile.coinAccrualAt,
-      now: timestamp,
-      ...effPocket,
-    }),
-    starterUnlocked,
-    activeInBook: bookEval.hasPocket,
-    ownsCard: owned.has(STARTER_CARD_ID),
-  };
-  const dice = {
+/** Risky Dice table (025): charges only while 025 sits in Book!; cooldown via profile.diceAccrualAt. */
+function diceViewFor(profile, bookEval, diceConfig, timestamp, owned) {
+  const active = Boolean(bookEval?.hasDice);
+  return {
     ...computeDiceState({
       diceAccrualAt: profile.diceAccrualAt ?? null,
       now: timestamp,
-      ownsDice: diceActive,
-      ...effDice,
+      ownsDice: active,
+      ...effectiveDiceConfig(diceConfig, bookEval, active),
     }),
-    activeInBook: bookEval.hasDice,
+    activeInBook: active,
     ownsCard: owned.has(RISK_DICE_CARD_ID),
+  };
+}
+
+function sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById = new Map()) {
+  const isAccount = profile.kind === "account";
+  const starterUnlocked = isPocketUnlocked(profile);
+  const { bookState, milestoneMeta, book, bookEval, pocket: pocketView, adventure, luckVisible } =
+    bookSessionFor(profile, catalogById, timestamp);
+  const { owned } = collectionSets(profile.collection, catalogById);
+
+  // v4: 022 is a vault — it only accrues while placed in Book! (the legacy view comes from its VaultView).
+  const pocket = {
+    ...pocketView,
+    starterUnlocked,
+    activeInBook: Boolean(book.hasPocket),
+    ownsCard: owned.has(STARTER_CARD_ID),
   };
   return {
     authenticated: true,
@@ -504,39 +509,18 @@ function sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogByI
       isAdmin: isAccount && isAdminUsername(profile.username),
     },
     coins: profile.coins,
+    // Luck always accrues in v4; 013 in Book! only makes the meter visible (`luckVisible`).
     luck: clampLuck(profile.luck ?? 0),
-    passbookActive: bookEval.hasPassbook,
-    paladinActive: bookEval.hasPaladin,
+    luckVisible: Boolean(luckVisible),
+    passbookActive: Boolean(book.hasPassbook),
+    paladinActive: Boolean(book.hasPaladin),
     starterClaimed: starterUnlocked,
     toraemonVariant: toraemonVariantOf(profile),
     pocket,
-    dice,
+    dice: diceViewFor(profile, bookEval, diceConfig, timestamp, owned),
     bookState,
-    book: {
-      ...bookState,
-      maxCapacity: bookEval.maxCapacity,
-      baseSlots: bookEval.baseSlots,
-      capacityBonus: bookEval.capacityBonus,
-      usedSlots: bookEval.usedSlots,
-      overCapacity: bookEval.overCapacity,
-      synergies: bookEval.synergies,
-      discountPct: bookEval.discountPct,
-      discountRate: bookEval.discountRate,
-      rebatePct: bookEval.rebatePct,
-      coinPct: bookEval.coinPct,
-      luckFloor: bookEval.luckFloor,
-      floorContributors: bookEval.floorContributors,
-      luckGainPct: bookEval.luckGainPct,
-      altMult: bookEval.altMult,
-      freePackChancePct: bookEval.freePackChancePct,
-      expectedCoinsPerPack: bookEval.expectedCoinsPerPack,
-      expectedMultiplier: bookEval.expectedMultiplier,
-      expectedLuckBonus: bookEval.expectedLuckBonus,
-      hasPocket: bookEval.hasPocket,
-      hasPassbook: bookEval.hasPassbook,
-      hasDice: bookEval.hasDice,
-      hasPaladin: bookEval.hasPaladin,
-    },
+    book,
+    adventure,
     paidPacksCount: milestoneMeta.paidPacksCount,
     pendingMilestones: milestoneMeta.pendingMilestones,
     legacyJoin: profile.legacyJoin && typeof profile.legacyJoin === "object" ? { ...profile.legacyJoin } : null,
@@ -777,42 +761,6 @@ export function createLocalGameApi({
     ownedMaxCharges: diceOwnedMaxCharges,
   };
 
-  function evalBook(profile, timestamp) {
-    const bookState = ensureProfileBookState(profile, catalogById, timestamp);
-    const { owned, alts } = ownedVariantSets(profile);
-    const bookEval = evaluateBookDeck({
-      deck: bookState.deck,
-      cardAffixes: bookState.cardAffixes,
-      ownedCardIds: owned,
-      altCardIds: alts,
-      catalogById,
-      unlockedPacksCount: bookState.unlockedPacks.length,
-      diceStreak: bookState.diceStreak,
-      growth: bookState.growth,
-      walletCoins: Number(profile.coins || 0),
-    });
-    return { bookState, owned, alts, bookEval };
-  }
-
-  function applyRolledAffixesToDraws(profile, draws, timestamp) {
-    const bookState = ensureProfileBookState(profile, catalogById, timestamp);
-    const { alts } = ownedVariantSets(profile);
-    return draws.map((draw) => {
-      const cid = String(draw.id);
-      const cardMeta = catalogById.get(cid);
-      if (!cardMeta || !isGameDeckCard(cardMeta)) return { ...draw };
-      const hasAlt = alts.has(cid) || draw.variant === "alt";
-      const rolled = rollAffixesForPull(cardMeta, draw.variant, random);
-      const merged = mergeRolledAffixes(bookState.cardAffixes[cid], rolled, hasAlt);
-      bookState.cardAffixes[cid] = merged.entry;
-      return {
-        ...draw,
-        rolledAffixes: rolled,
-        affixOutcomes: merged.outcomes,
-      };
-    });
-  }
-
   function trimProfileIdempotency(profile, maxKeys = 100) {
     if (!profile?.idempotency || typeof profile.idempotency !== "object") return;
     const keys = Object.keys(profile.idempotency);
@@ -937,41 +885,28 @@ export function createLocalGameApi({
           },
         };
       }
-      const hadBookV2 = profile.bookState && profile.bookState.bookVersion === BOOK_GAMEPLAY_VERSION;
+      // Normalization / migration / pack-unlock gifts changed the stored Book! state: persist it.
+      if (ensureProfileBookState(profile, catalogById, timestamp).changed) dirty = true;
       const payload = sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById);
-      if (!hadBookV2) dirty = true;
       // Only write back to IndexedDB/localStorage if state was actually created or migrated!
       return dirty ? { state, value: payload } : { value: payload };
     });
   }
 
-  function drawPack(pack, luck = 0, options = {}) {
-    const draws = drawSharedPack(catalog, pack, random, altArtProbability, { luck, ...options });
-    if (!draws) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
-    return draws;
-  }
-
-  function ownedIdsSet(profile) {
-    const set = new Set();
-    for (const [k, copies] of Object.entries(profile?.collection || {})) {
-      if (Number(copies) > 0) set.add(k.split("|")[0]);
-    }
-    return set;
-  }
-
   function openingResponse(record, pack, profile, replayed, timestamp, luckMeta = null) {
     const draws = Array.isArray(record.cards) ? record.cards : [];
+    const bonus = Array.isArray(record.bonusDraws) ? record.bonusDraws : [];
+    const baseCount = draws.filter((draw) => !draw?.extra).length;
     const sess = sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById);
+    const extras = settledOpeningFields(record);
     const response = {
       openingId: record.openingId,
       idempotencyKey: record.idempotencyKey,
       replayed,
-      pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
-      cards: draws.map((draw) =>
-        cardForResponse(catalogById.get(String(draw.id)), draw.variant, String(draw.id), {
-          rolledAffixes: draw.rolledAffixes,
-          affixOutcomes: draw.affixOutcomes,
-        }),
+      pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: baseCount }),
+      // Main draws (叠张 extras carry `extra: true`), then Book!-born bonus cards (`bonusFrom`).
+      cards: [...draws, ...bonus].map((draw) =>
+        cardForResponse(catalogById.get(String(draw.id)), draw.variant, String(draw.id), draw),
       ),
       coins: sess.coins,
       luck: sess.luck,
@@ -985,10 +920,12 @@ export function createLocalGameApi({
       paidPacksCount: sess.paidPacksCount,
       pendingMilestones: sess.pendingMilestones,
       freePackUsed: Boolean(record.freePackUsed),
-      ...(record.bookSettlement ? { bookSettlement: record.bookSettlement } : {}),
-      ...(Array.isArray(record.newlyUnlockedPacks) && record.newlyUnlockedPacks.length > 0
-        ? { newlyUnlockedPacks: record.newlyUnlockedPacks }
-        : {}),
+      ...extras,
+      extraDraws: draws.length - baseCount,
+      // Net wallet change of this opening (price, Book! instant coins, relics).
+      // The starter's one-time welcome gift is reported separately as `welcomeReward`.
+      coinDelta: Number.isFinite(Number(record.coinDelta)) ? Number(record.coinDelta) : -finiteInt(record.cost),
+      session: sess,
     };
     if (luckMeta && !replayed) {
       response.luckBefore = luckMeta.luckBefore;
@@ -1005,7 +942,56 @@ export function createLocalGameApi({
     return response;
   }
 
+  /** Persists a settled pack (any kind) onto the profile: wallet, luck, copies. */
+  function applySettledPack(profile, settled) {
+    const before = Math.max(0, Number(profile.coins) || 0);
+    profile.collection = applyCollectionDelta(profile.collection, settled.collectionDelta);
+    profile.coins = Math.max(0, before + finiteInt(settled.coinDelta));
+    profile.luck = clampLuck(settled.nextLuck ?? profile.luck ?? 0);
+    return profile.coins - before;
+  }
+
+  /** Memory codes still encode the legacy pocket anchor: derive it from the 022 vault. */
+  function stateForMemoryCode(state, timestamp) {
+    const profile = activeProfile(state);
+    if (!profile?.bookState?.vaults?.[STARTER_CARD_ID]) return state;
+    const copy = { ...profile, bookState: JSON.parse(JSON.stringify(profile.bookState)) };
+    const { pocket } = bookSessionFor(copy, catalogById, timestamp);
+    const charges = Math.max(0, Math.min(TORAEMON_POCKET.maxCharges, finiteInt(pocket?.charges)));
+    copy.coinAccrualAt = timestamp - charges * TORAEMON_POCKET.intervalMs;
+    return { ...state, profiles: { ...state.profiles, [profile.id]: copy } };
+  }
+
+  /** Normalized Book! + the API context every v4 rule call needs. */
+  function ruleContext(profile, timestamp) {
+    const { bookState } = ensureProfileBookState(profile, catalogById, timestamp);
+    const meta = profileMilestoneMeta(profile);
+    return {
+      bookState,
+      meta,
+      ctx: {
+        bookState,
+        collection: profile.collection,
+        catalog,
+        catalogById,
+        coins: Math.max(0, Number(profile.coins) || 0),
+        luck: clampLuck(profile.luck ?? 0),
+        paidPacksCount: meta.paidPacksCount,
+        now: timestamp,
+        random,
+      },
+    };
+  }
+
   async function call(path, options = {}) {
+    try {
+      return await dispatch(path, options);
+    } catch (err) {
+      throw toApiError(err);
+    }
+  }
+
+  async function dispatch(path, options = {}) {
     const route = apiPath(path);
     const method = String(options.method ?? "GET").toUpperCase();
 
@@ -1213,80 +1199,79 @@ export function createLocalGameApi({
         const draws = drawStarterPack(catalog, random, altArtProbability);
         if (!draws) throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
         const welcomeReward = current.starterWelcomeGranted ? 0 : STARTER_WELCOME_COINS;
-        const enrichedDraws = applyRolledAffixesToDraws(current, draws, timestamp);
+        // v4: the starter no longer drops 022 into Book! — tutorial step 2 does
+        // that (and primes +10). Settling the pack moves the tutorial open → place.
+        const { ctx, meta } = ruleContext(current, timestamp);
+        const settled = settleOpenedPack({
+          ...ctx,
+          pack: STARTER_PACK,
+          draws,
+          paidPacksCountAfter: meta.paidPacksCount,
+          chargeCost: 0,
+          isPaid: false,
+          updateLuck: false,
+        });
+        const coinDelta = applySettledPack(current, settled);
         const record = {
           openingId: randomId(),
           idempotencyKey,
           packId: STARTER_PACK.id,
           cost: 0,
-          cards: enrichedDraws,
+          cards: settled.draws,
+          bonusDraws: settled.bonusDraws,
           welcomeReward,
+          ...settledOpeningFields(settled),
+          coinDelta,
           createdAt: timestamp,
         };
         current.idempotency[idempotencyKey] = record;
         trimProfileIdempotency(current);
         current.openings.push(record);
-        for (const draw of enrichedDraws) {
-          const key = `${draw.id}|${draw.variant}`;
-          current.collection[key] = Number(current.collection[key] ?? 0) + 1;
-        }
-        const bookState = ensureProfileBookState(current, catalogById, timestamp);
-        if (bookState.deck.length === 0) {
-          bookState.deck = [STARTER_CARD_ID];
-        }
         current.starterClaimed = true;
         current.starterWelcomeGranted = true;
         current.coins += welcomeReward;
-        // Pocket time starts at the free opening. The first +10 is available
-        // after one full 5-minute interval, independently of the wallet gift.
+        // Legacy anchor only (lastCoinAt / old saves); the 022 vault keeps its own time in bookState.
         current.coinAccrualAt = timestamp;
         current.updatedAt = timestamp;
         return { state, value: openingResponse(record, STARTER_PACK, current, false, timestamp) };
       });
     }
 
-    if (method === "POST" && route === "pocket/claim") {
+    // v4 adventure routes (contract §8): read → applyAdventureAction() → atomic write.
+    // pocket/claim is the legacy alias of vaults/claim (harvests every ready vault).
+    if (method === "POST" && ADVENTURE_ROUTES.includes(route)) {
+      const body = bodyObject(options.body);
       return transaction(async (state) => {
         const current = requireActive(state);
         const timestamp = nowMs(now);
-        const { bookEval } = evalBook(current, timestamp);
-        if (!isPocketUnlocked(current) || !bookEval.hasPocket) {
-          throw new GameApiError(ERROR_MESSAGES.POCKET_LOCKED, { status: 409, code: "POCKET_LOCKED" });
+        if (body.expectedUserId !== undefined && body.expectedUserId !== current.id) {
+          throw new GameApiError("Account changed before this action", { status: 409, code: "SESSION_CHANGED" });
         }
-        const effPocket = effectivePocketConfig(pocketConfig, bookEval);
-        const claim = computePocketClaim({
-          unlocked: true,
-          pocketAccrualAt: current.coinAccrualAt,
-          now: timestamp,
-          ...effPocket,
-        });
-        if (claim.claimed) {
-          current.coins += claim.earnedCoins;
-          current.coinAccrualAt = claim.nextAccrualAt;
-          current.updatedAt = timestamp;
+        const { ctx, bookState } = ruleContext(current, timestamp);
+        const result = applyAdventureAction(route, body, ctx);
+        const coinsBefore = ctx.coins;
+        // Copies never go negative (throws COLLECTION_UNDERFLOW → nothing is saved).
+        current.collection = applyCollectionDelta(current.collection, result.collectionDelta);
+        current.coins = Math.max(0, coinsBefore + finiteInt(result.coinDelta));
+        current.luck = clampLuck(result.nextLuck ?? current.luck ?? 0);
+        current.bookState = bookState;
+        current.updatedAt = timestamp;
+        const session = sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById);
+        const value = {
+          ...result.response,
+          coins: current.coins,
+          coinDelta: current.coins - coinsBefore,
+          luck: current.luck,
+          session,
+          serverTime: isoTime(timestamp),
+        };
+        if (route === "pocket/claim") {
+          value.claimed = Boolean(result.response?.claimed);
+          value.claimedCharges = finiteInt(result.response?.claimedCharges);
+          value.earnedCoins = finiteInt(result.response?.earnedCoins);
+          value.pocket = session.pocket;
         }
-        const pocket = {
-          ...computePocketState({
-            unlocked: true,
-            pocketAccrualAt: current.coinAccrualAt,
-            now: timestamp,
-            ...effPocket,
-          }),
-          starterUnlocked: true,
-          activeInBook: true,
-          ownsCard: true,
-        };
-        return {
-          state,
-          value: {
-            claimed: claim.claimed,
-            claimedCharges: claim.charges,
-            earnedCoins: claim.earnedCoins,
-            coins: current.coins,
-            pocket,
-            serverTime: isoTime(timestamp),
-          },
-        };
+        return { state, value };
       });
     }
 
@@ -1309,18 +1294,12 @@ export function createLocalGameApi({
         }
         const existingMilestone = current.openings.find((entry) => entry.packId === milestonePack.id);
         if (existingMilestone) {
-          const ownsDiceCur = profileOwnsCard(current, RISK_DICE_CARD_ID);
+          // The replay's `dice` is the session's: 025 only rolls while placed in Book!.
           return {
             state,
             value: {
               ...openingResponse(existingMilestone, milestonePack, current, true, timestamp),
               milestoneId: milestonePack.id,
-              dice: computeDiceState({
-                diceAccrualAt: current.diceAccrualAt ?? null,
-                now: timestamp,
-                ownsDice: ownsDiceCur,
-                ...diceConfigFor(diceConfig, ownsDiceCur),
-              }),
             },
           };
         }
@@ -1339,22 +1318,26 @@ export function createLocalGameApi({
         if (!draws || draws.length === 0) {
           throw new GameApiError(ERROR_MESSAGES.PACK_UNAVAILABLE, { status: 409, code: "PACK_UNAVAILABLE" });
         }
-        const bookBefore = ensureProfileBookState(current, catalogById, timestamp);
-        const unlockedBefore = new Set(bookBefore.unlockedPacks);
-        const enrichedDraws = applyRolledAffixesToDraws(current, draws, timestamp);
-        for (const draw of enrichedDraws) {
-          const key = `${draw.id}|${draw.variant}`;
-          current.collection[key] = Number(current.collection[key] ?? 0) + 1;
-        }
-        const bookAfter = ensureProfileBookState(current, catalogById, timestamp);
-        const newlyUnlockedPacks = bookAfter.unlockedPacks.filter((pid) => !unlockedBefore.has(pid));
+        const { ctx } = ruleContext(current, timestamp);
+        const settled = settleOpenedPack({
+          ...ctx,
+          pack: milestonePack,
+          draws,
+          paidPacksCountAfter: metaBefore.paidPacksCount,
+          chargeCost: 0,
+          isPaid: false,
+          updateLuck: false,
+        });
+        const coinDelta = applySettledPack(current, settled);
         const record = {
           openingId: randomId(),
           idempotencyKey,
           packId: milestonePack.id,
           cost: 0,
-          cards: enrichedDraws,
-          newlyUnlockedPacks,
+          cards: settled.draws,
+          bonusDraws: settled.bonusDraws,
+          ...settledOpeningFields(settled),
+          coinDelta,
           createdAt: timestamp,
         };
         current.idempotency[idempotencyKey] = record;
@@ -1393,7 +1376,8 @@ export function createLocalGameApi({
           if (existing.packId !== pack.id) {
             throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
           }
-          const historicalCount = Array.isArray(existing.cards) ? existing.cards.length : 0;
+          // `count` names the pack size the client asked for; 叠张 extras never count against it.
+          const historicalCount = Array.isArray(existing.cards) ? existing.cards.filter((draw) => !draw?.extra).length : 0;
           if (body.count !== undefined && body.count !== pack.cardsPerPack && body.count !== historicalCount) {
             throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
           }
@@ -1402,96 +1386,46 @@ export function createLocalGameApi({
         if (body.count !== undefined && body.count !== pack.cardsPerPack) {
           throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
         }
-        const { bookState, owned: ownedBefore, alts: altsBefore, bookEval } = evalBook(current, timestamp);
-        if (!bookState.unlockedPacks.includes(pack.id)) {
-          throw new GameApiError(ERROR_MESSAGES.PACK_LOCKED, {
-            status: 409,
-            code: "PACK_LOCKED",
-            details: { packId: pack.id, unlockHint: PACK_UNLOCK_RULES[pack.id]?.unlockHint || "" },
-          });
-        }
-        const hasFreeVoucher = Number(bookState.freePacks?.[pack.id] || 0) > 0;
-        const chargeCost = hasFreeVoucher ? 0 : effectivePackCost(pack.cost, bookEval.discountRate);
-        if (current.coins < chargeCost) {
-          throw new GameApiError("Not enough coins for this pack", { status: 409, code: "INSUFFICIENT_COINS", details: { required: chargeCost } });
-        }
-        const currentLuck = clampLuck(current.luck ?? 0);
-        const unlockedBefore = new Set(bookState.unlockedPacks);
+        const { ctx, meta } = ruleContext(current, timestamp);
         let priorPaidDraws = 0;
         for (const o of current.openings || []) {
           if (!isPaidOpeningPackId(o.packId)) continue;
           priorPaidDraws += Array.isArray(o.cards) ? o.cards.length : 0;
         }
-        const rawDraws = drawPack(pack, bookEval.hasPassbook ? currentLuck : 0, {
-          ownedCardIds: ownedBefore,
+        // Lock / price / voucher / draw (叠张, 路标, 名单, 014 sever) / Book! / relics / luck / unlocks.
+        // Throws PACK_LOCKED / INSUFFICIENT_COINS / PACK_UNAVAILABLE before anything is written.
+        const settled = resolvePackOpen({
+          bookState: ctx.bookState,
+          pack,
+          catalog,
+          catalogById,
+          collection: current.collection,
+          coins: ctx.coins,
+          luck: ctx.luck,
+          paidPacksCount: meta.paidPacksCount,
           priorPaidDraws,
-          hasAngelBreath: bookEval.slots.some((s) => s.cardId === ANGEL_BREATH_CARD_ID),
-          altMult: bookEval.altMult,
-        });
-        const enrichedDraws = applyRolledAffixesToDraws(current, rawDraws, timestamp);
-        const settlement = simulateBookSettlement({
-          deck: bookState.deck,
-          cardAffixes: bookState.cardAffixes,
-          ownedCardIds: ownedBefore,
-          altCardIds: altsBefore,
-          catalogById,
-          packId: pack.id,
-          packCost: chargeCost,
-          packListPrice: pack.cost,
-          draws: enrichedDraws,
-          ownedBefore,
-          unlockedPacksCount: bookState.unlockedPacks.length,
-          diceStreak: bookState.diceStreak,
-          growth: bookState.growth,
-          walletCoins: Math.max(0, Number(current.coins || 0) - chargeCost),
-          settledPacks: bookState.settledPacks,
           random,
+          now: timestamp,
+          altArtProbability,
         });
-        const luckMeta = computeNextLuck({
-          currentLuck: bookEval.hasPassbook ? currentLuck : 0,
-          draws: enrichedDraws,
-          catalogById,
-          ownedCardIdsBefore: ownedBefore,
-          hasPassbook: bookEval.hasPassbook,
-          hasSilverHound: bookEval.slots.some((s) => s.cardId === SILVER_HOUND_CARD_ID),
-          strictPassbook: true,
-          luckGainPct: bookEval.luckGainPct,
-          bonusLuck: settlement.bonusLuck,
-          customFloor: bookEval.luckFloor,
-          customFloorContributors: bookEval.floorContributors,
-        });
-        current.coins = current.coins - chargeCost + settlement.totalCoins;
-        if (bookEval.hasPassbook) {
-          current.luck = luckMeta.nextLuck;
-        }
-        if (hasFreeVoucher) {
-          const left = Number(bookState.freePacks[pack.id] || 0) - 1;
-          if (left > 0) bookState.freePacks[pack.id] = left;
-          else delete bookState.freePacks[pack.id];
-        }
-        applySettlementToBookState(bookState, settlement);
-
-        for (const draw of enrichedDraws) {
-          const key = `${draw.id}|${draw.variant}`;
-          current.collection[key] = Number(current.collection[key] ?? 0) + 1;
-        }
+        const coinDelta = applySettledPack(current, settled);
         const record = {
           openingId: randomId(),
           idempotencyKey,
           packId: pack.id,
-          cost: chargeCost,
-          freePackUsed: hasFreeVoucher,
-          cards: enrichedDraws,
-          bookSettlement: settlement,
-          newlyUnlockedPacks: [],
+          cost: settled.chargeCost,
+          freePackUsed: Boolean(settled.freePackUsed),
+          cards: settled.draws,
+          bonusDraws: settled.bonusDraws,
+          ...settledOpeningFields(settled),
+          coinDelta,
           createdAt: timestamp,
         };
         current.idempotency[idempotencyKey] = record;
         trimProfileIdempotency(current);
         current.openings.push(record);
-        const bookAfter = ensureProfileBookState(current, catalogById, timestamp);
-        record.newlyUnlockedPacks = bookAfter.unlockedPacks.filter((pid) => !unlockedBefore.has(pid));
         current.updatedAt = timestamp;
+        const luckMeta = settled.luckMeta;
         return { state, value: openingResponse(record, pack, current, false, timestamp, luckMeta) };
       });
     }
@@ -1501,62 +1435,15 @@ export function createLocalGameApi({
       return transaction(async (state) => {
         const current = requireActive(state);
         const timestamp = nowMs(now);
-        const { bookState, owned, alts } = evalBook(current, timestamp);
-        const requested = Array.isArray(body.deck) ? body.deck.map(String) : null;
-        if (!requested) {
-          throw new GameApiError("Invalid deck payload", { status: 400, code: "BOOK_INVALID_CARD" });
-        }
-        const seen = new Set();
-        for (const cid of requested) {
-          if (seen.has(cid)) {
-            throw new GameApiError("Book! 同名卡牌最多放置 1 张。", { status: 400, code: "BOOK_INVALID_CARD" });
-          }
-          seen.add(cid);
-          const cardMeta = catalogById.get(cid);
-          if (!owned.has(cid) || !cardMeta || !isGameDeckCard(cardMeta)) {
-            throw new GameApiError(ERROR_MESSAGES.BOOK_INVALID_CARD, { status: 400, code: "BOOK_INVALID_CARD" });
-          }
-        }
-        const nextEval = evaluateBookDeck({
-          deck: requested,
-          cardAffixes: bookState.cardAffixes,
-          ownedCardIds: owned,
-          altCardIds: alts,
-          catalogById,
-          unlockedPacksCount: bookState.unlockedPacks.length,
-          diceStreak: bookState.diceStreak,
-          growth: bookState.growth,
-        });
-        if (requested.length > MAX_BOOK_CARDS || nextEval.overCapacity) {
-          throw new GameApiError(ERROR_MESSAGES.BOOK_OVER_CAPACITY, {
-            status: 409,
-            code: "BOOK_OVER_CAPACITY",
-            details: { used: requested.length, maxCapacity: nextEval.maxCapacity },
-          });
-        }
-
-        const hadPocketBefore = bookState.deck.includes(STARTER_CARD_ID);
-        const hasPocketNow = requested.includes(STARTER_CARD_ID);
-        if (!hadPocketBefore && hasPocketNow) {
-          // Reset accrual timer when re-equipping 022 so benched idle time does not produce coins
-          current.coinAccrualAt = timestamp;
-        }
+        const { ctx, bookState } = ruleContext(current, timestamp);
         const hadDiceBefore = bookState.deck.includes(RISK_DICE_CARD_ID);
-        const hasDiceNow = requested.includes(RISK_DICE_CARD_ID);
-        if (!hadDiceBefore && hasDiceNow) {
+        // Validates (owned game cards, no duplicates, page capacity), rebases every
+        // vault under the old layout, freezes / re-anchors them under the new one
+        // and primes 022 (+10 at once) on tutorial step "place".
+        applyDeckSave(bookState, body.deck, ctx);
+        if (!hadDiceBefore && bookState.deck.includes(RISK_DICE_CARD_ID)) {
           current.diceAccrualAt = null;
         }
-
-        // 076 Roaming Ruby relocation boost!
-        const nextRoamingSlot = requested.indexOf("076");
-        if (nextRoamingSlot >= 0 && bookState.lastRoamingSlot >= 0 && nextRoamingSlot !== bookState.lastRoamingSlot) {
-          bookState.roamingBoostPacks = 3;
-        }
-        if (nextRoamingSlot >= 0) {
-          bookState.lastRoamingSlot = nextRoamingSlot;
-        }
-
-        bookState.deck = requested;
         current.bookState = bookState;
         current.updatedAt = timestamp;
         return { state, value: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById) };
@@ -1565,46 +1452,11 @@ export function createLocalGameApi({
 
     if (method === "POST" && route === "book/card-affix") {
       const body = bodyObject(options.body);
-      const cardId = String(body.cardId || "");
-      const equipped = Array.isArray(body.equipped) ? body.equipped.map(String) : null;
       return transaction(async (state) => {
         const current = requireActive(state);
         const timestamp = nowMs(now);
-        const { bookState, owned, alts } = evalBook(current, timestamp);
-        if (!owned.has(cardId) || !equipped) {
-          throw new GameApiError(ERROR_MESSAGES.AFFIX_NOT_UNLOCKED, { status: 400, code: "AFFIX_NOT_UNLOCKED" });
-        }
-        const hasAlt = alts.has(cardId);
-        const maxSlots = cardMaxAffixSlots(hasAlt);
-        const prevEntry = normalizeCardAffixEntry(bookState.cardAffixes[cardId], hasAlt);
-        const unlockedSet = new Set(prevEntry.unlocked.map((a) => a.id));
-        const deduped = Array.from(new Set(equipped));
-        if (deduped.length > maxSlots || deduped.some((aid) => !unlockedSet.has(aid))) {
-          throw new GameApiError(ERROR_MESSAGES.AFFIX_NOT_UNLOCKED, { status: 400, code: "AFFIX_NOT_UNLOCKED" });
-        }
-
-        const nextAffixes = {
-          ...bookState.cardAffixes,
-          [cardId]: normalizeCardAffixEntry({ unlocked: prevEntry.unlocked, equipped: deduped }, hasAlt),
-        };
-        const nextEval = evaluateBookDeck({
-          deck: bookState.deck,
-          cardAffixes: nextAffixes,
-          ownedCardIds: owned,
-          altCardIds: alts,
-          catalogById,
-          unlockedPacksCount: bookState.unlockedPacks.length,
-          diceStreak: bookState.diceStreak,
-          growth: bookState.growth,
-        });
-        if (nextEval.overCapacity) {
-          throw new GameApiError(ERROR_MESSAGES.BOOK_OVER_CAPACITY, {
-            status: 409,
-            code: "BOOK_OVER_CAPACITY",
-            details: { used: bookState.deck.length, maxCapacity: nextEval.maxCapacity },
-          });
-        }
-        bookState.cardAffixes = nextAffixes;
+        const { ctx, bookState } = ruleContext(current, timestamp);
+        applyAffixEquip(bookState, { cardId: body.cardId, equipped: body.equipped }, ctx);
         current.bookState = bookState;
         current.updatedAt = timestamp;
         return { state, value: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById) };
@@ -1615,7 +1467,7 @@ export function createLocalGameApi({
       return transaction(async (state) => {
         const current = requireActive(state);
         const timestamp = nowMs(now);
-        const bookState = ensureProfileBookState(current, catalogById, timestamp);
+        const { bookState } = ensureProfileBookState(current, catalogById, timestamp);
         const mig = bookState.betaMigration;
         if (!mig) {
           return {
@@ -1659,7 +1511,7 @@ export function createLocalGameApi({
       return transaction(async (state) => {
         const current = requireActive(state);
         const timestamp = nowMs(now);
-        const bookState = ensureProfileBookState(current, catalogById, timestamp);
+        const { bookState } = ensureProfileBookState(current, catalogById, timestamp);
         if (bookState.guideClaimedSteps.includes(stepId)) {
           return {
             state,
@@ -1693,7 +1545,8 @@ export function createLocalGameApi({
         const current = requireActive(state);
         const timestamp = nowMs(now);
         const currentLuck = clampLuck(current.luck ?? 0);
-        const { owned: ownedIds, bookEval } = evalBook(current, timestamp);
+        const { bookEval } = bookSessionFor(current, catalogById, timestamp);
+        const { owned: ownedIds } = collectionSets(current.collection, catalogById);
 
         if (event === "risk_dice") {
           const ownsDice = bookEval.hasDice;
@@ -1725,9 +1578,8 @@ export function createLocalGameApi({
             ownsPaladin,
             random,
           });
-          if (bookEval.hasPassbook) {
-            current.luck = roll.nextLuck;
-          }
+          // v4: luck always accrues; 013 in Book! only makes the meter visible.
+          current.luck = roll.nextLuck;
           current.coins += roll.coinBonus;
           current.diceAccrualAt = consume.nextAccrualAt;
           current.updatedAt = timestamp;
@@ -1753,7 +1605,7 @@ export function createLocalGameApi({
             throw new GameApiError("This card does not have a luck easter egg", { status: 400, code: "UNKNOWN_CARD_EGG" });
           }
           const ownsCard = ownedIds.has(cardId);
-          const gain = ownsCard && bookEval.hasPassbook ? baseGain : 0;
+          const gain = ownsCard ? baseGain : 0;
           const nextLuck = clampLuck(currentLuck + gain);
           current.luck = nextLuck;
           current.updatedAt = timestamp;
@@ -1791,16 +1643,23 @@ export function createLocalGameApi({
         const current = requireActive(state);
         const openings = current.openings.slice().reverse().map((record) => {
           const draws = Array.isArray(record.cards) ? record.cards : [];
+          const bonus = Array.isArray(record.bonusDraws) ? record.bonusDraws : [];
+          const baseCount = draws.filter((draw) => !draw?.extra).length;
           const pack =
             record.packId === STARTER_PACK.id
               ? STARTER_PACK
-              : (findMilestonePack(record.packId) ?? findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: draws.length, filter: "all" });
+              : (findMilestonePack(record.packId) ?? findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: baseCount, filter: "all" });
           const opening = {
             openingId: record.openingId,
             idempotencyKey: record.idempotencyKey,
-            pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
+            pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: baseCount }),
             cost: record.cost,
-            cards: draws.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
+            cards: [...draws, ...bonus].map((draw) => cardForResponse(
+              catalogById.get(String(draw.id)),
+              draw.variant,
+              String(draw.id),
+              { extra: draw.extra, bonusFrom: draw.bonusFrom },
+            )),
             createdAt: isoTime(record.createdAt),
           };
           if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
@@ -1820,7 +1679,7 @@ export function createLocalGameApi({
       const archive = createSaveArchiveFromLocalState(state, {
         exportedAt: isoTime(timestamp),
       });
-      const memoryCode = buildMemoryCodeFromLocalState(state, timestamp);
+      const memoryCode = buildMemoryCodeFromLocalState(stateForMemoryCode(state, timestamp), timestamp);
       const rollback = typeof store.getRollback === "function" ? await store.getRollback() : null;
       return {
         state: existingState ? undefined : state,

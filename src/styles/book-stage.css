@@ -26,29 +26,6 @@
 
 /* 负片: the card is printed in negative and floats outside the page count */
 
-/* Score popups */
-.bks-pop {
-  position: absolute;
-  left: 50%;
-  top: -6px;
-  z-index: 6;
-  padding: 4px 8px;
-  border-radius: 4px;
-  white-space: nowrap;
-  font: 900 14px/1 Georgia, serif;
-  color: #1b1206;
-  background: var(--c-base);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  animation: bksPop 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both;
-  pointer-events: none;
-}
-
-.bks-pop.is-mult { background: var(--c-mult); color: #fff4f0; }
-.bks-pop.is-xmult { background: linear-gradient(90deg, var(--c-mult), var(--c-x)); color: #fff; }
-.bks-pop.is-minus { background: #2b1a1a; color: #ff9c8c; border: 1px solid #ff5a4e; }
-.bks-pop.is-luck { background: #6ed9a6; color: #04170d; }
-.bks-pop.is-note { background: rgba(0, 0, 0, 0.75); color: var(--brass-hi); font-size: 11px; }
-
 /* ---------- Ledger ---------- */
 
 .bk-ledger {
@@ -174,36 +151,23 @@
   font-size: 22px;
 }
 
+/* Status chip (Book! battle page); restyled for paper inside .gb-stage. */
 .bks-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 22px;
   padding: 0 9px;
-  border-radius: 11px;
+  border-radius: var(--r-pill);
   font-size: 11px;
-  color: rgba(243, 237, 224, 0.7);
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(243, 237, 224, 0.1);
-}
-
-.bks-chip.is-syn {
-  color: var(--brass-hi);
-  border-color: rgba(215, 180, 106, 0.45);
-  background: linear-gradient(90deg, rgba(215, 180, 106, 0.16), rgba(0, 0, 0, 0.3));
-}
-
-.bks-chip.is-banner {
-  color: #1b1206;
-  background: var(--brass-hi);
-  border-color: transparent;
-  font-weight: 700;
-  animation: arTag 0.3s cubic-bezier(0.3, 1.6, 0.4, 1) both;
+  color: var(--on-night-2);
+  background: var(--night-900);
+  border: 1px solid var(--on-night-line);
 }
 
 .bks-chip.is-hint {
   border-style: dashed;
-  color: rgba(215, 180, 106, 0.7);
+  color: var(--sun-hi);
 }
 
 /* ---------- Right page · binder ---------- */
@@ -273,13 +237,6 @@
   to { transform: translateY(-4px); }
 }
 
-@keyframes bksPop {
-  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.5); }
-  25% { opacity: 1; transform: translate(-50%, -14px) scale(1.12); }
-  70% { opacity: 1; transform: translate(-50%, -18px) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -26px) scale(0.96); }
-}
-
 @keyframes bksPulse {
   0% { transform: scale(1); }
   45% { transform: scale(1.16) rotate(-2deg); }
@@ -321,12 +278,7 @@
     font-size: 23px;
   }}
 
-@media (prefers-reduced-motion: reduce) {
-  
-  .bks-pop {
-    animation: none !important;
-    transition: none !important;
-  }}
+
 
 /* SHOP RAIL (.book-rail / .br-*) moved to book-deck.css — Island Pop shop dock. */
 
@@ -412,7 +364,8 @@
 }
 
 /* 烫金 — gold foil rim + slow sweeping sheen */
-[data-ed~="gild"] > .bks-ed::before {
+[data-ed~="gild"] > .bks-ed::before,
+[data-ed~="gilt"] > .bks-ed::before {
   box-shadow: inset 0 0 0 2px #ffd76a, inset 0 0 0 3.5px rgba(120, 70, 10, 0.55), 0 0 12px rgba(255, 196, 72, 0.55);
 }
 
@@ -423,12 +376,15 @@
 }
 
 /* 镭射 — holographic stripes that drift */
-[data-ed~="laser"] > .bks-ed::after {
+[data-ed~="laser"] > .bks-ed::after,
+[data-ed~="radiance"] > .bks-ed::after {
   background: repeating-linear-gradient(118deg, rgba(255, 64, 160, 0.38) 0 5px, rgba(64, 230, 255, 0.38) 5px 10px, rgba(255, 240, 80, 0.38) 10px 15px, transparent 15px 22px) 0 0 / 200% 200%;
   mix-blend-mode: color-dodge;
   opacity: 0.6;
   animation: edDrift 6s linear infinite;
 }
+
+[data-ed~="radiance"] > .bks-ed::after { animation: none; opacity: 0.45; }
 
 /* 七彩 — polychrome: the whole card slowly cycles hue (Balatro) */
 [data-ed~="prism"] > .gi-card-root { animation: edPoly 6s linear infinite; }
@@ -439,7 +395,8 @@
 }
 
 /* 玻璃 — cold glaze with hairline cracks */
-[data-ed~="glass"] > .bks-ed::after {
+[data-ed~="glass"] > .bks-ed::after,
+[data-ed~="crystal"] > .bks-ed::after {
   background:
     linear-gradient(125deg, transparent 30%, rgba(210, 240, 255, 0.35) 42%, transparent 52%),
     linear-gradient(62deg, transparent 49.3%, rgba(230, 248, 255, 0.85) 50%, transparent 50.7%) 72% 18% / 46% 40% no-repeat,
@@ -448,15 +405,18 @@
     rgba(160, 220, 255, 0.12);
 }
 
-[data-ed~="glass"] > .bks-ed::before { box-shadow: inset 0 0 0 1.5px rgba(220, 245, 255, 0.9), inset 0 0 14px rgba(160, 220, 255, 0.45); }
+[data-ed~="glass"] > .bks-ed::before,
+[data-ed~="crystal"] > .bks-ed::before { box-shadow: inset 0 0 0 1.5px rgba(220, 245, 255, 0.9), inset 0 0 14px rgba(160, 220, 255, 0.45); }
 
 /* 回响 — layered echo frames behind the card */
-[data-ed~="echo"] {
+[data-ed~="echo"],
+[data-ed~="resound"] {
   box-shadow: 4px -4px 0 -1px rgba(255, 160, 74, 0.55), 8px -8px 0 -2px rgba(255, 160, 74, 0.28), 0 3px 8px rgba(20, 28, 60, 0.28);
 }
 
 /* 成长 — green life rising from the bottom edge */
-[data-ed~="growth"] > .bks-ed::after {
+[data-ed~="growth"] > .bks-ed::after,
+[data-ed~="quest"] > .bks-ed::after {
   background: linear-gradient(0deg, rgba(110, 217, 166, 0.5), transparent 26%);
   mix-blend-mode: screen;
   animation: edBreath 3s ease-in-out infinite;
@@ -473,10 +433,12 @@
 }
 
 /* 异彩 — iridescent rim */
-[data-ed~="iris"] > .bks-ed::before { box-shadow: inset 0 0 0 2px rgba(255, 134, 214, 0.85), inset 0 0 14px rgba(79, 224, 210, 0.55); }
+[data-ed~="iris"] > .bks-ed::before,
+[data-ed~="foil"] > .bks-ed::before { box-shadow: inset 0 0 0 2px rgba(255, 134, 214, 0.85), inset 0 0 14px rgba(79, 224, 210, 0.55); }
 
 /* 存息 / 邀约 / 议价 — warm gold edge glow */
 [data-ed~="interest"] > .bks-ed::before,
+[data-ed~="encore"] > .bks-ed::before,
 [data-ed~="invite"] > .bks-ed::before,
 [data-ed~="bargain"] > .bks-ed::before { box-shadow: inset 0 0 12px rgba(255, 203, 69, 0.45); }
 
@@ -521,46 +483,6 @@
 @keyframes edTwinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 @keyframes bksSilk { 0%, 100% { transform: translateX(-50%) rotate(-2deg); } 50% { transform: translateX(-50%) rotate(2.5deg); } }
 
-/* ---------- Ledger & controls: navy enamel plaques on the page ---------- */
-
-.bks-chip.is-res,
-.bks-chip.is-syn {
-  cursor: pointer;
-  font: 700 11.5px/1 var(--serif);
-  letter-spacing: 0.06em;
-  transition: transform 0.15s ease, box-shadow 0.2s ease;
-}
-
-.bks-chip.is-res:hover,
-.bks-chip.is-syn:hover { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3); }
-
-.book-rail .bks-chip.is-res {
-  color: #04241a;
-  background: linear-gradient(180deg, #a6f5cf, #5fd59c);
-  border: 1px solid #1d7a53;
-  box-shadow: 0 2px 0 #1d7a53;
-}
-
-.bks-chip.is-res.is-strong {
-  color: #2b1d00;
-  background: linear-gradient(180deg, #fff1a0, #ffc93d);
-  border-color: #a8692a;
-  box-shadow: 0 2px 0 #a8692a, 0 0 12px rgba(255, 201, 61, 0.55);
-}
-
-.bks-chip.is-res.is-new { animation: bksResNew 0.8s ease-in-out infinite alternate; }
-
-.bks-chip-glyphs { display: inline-flex; gap: 1px; }
-
-.book-rail .bks-chip.is-syn {
-  color: #ffe7c2;
-  background: linear-gradient(180deg, #8a3550, var(--maroon, #69263e));
-  border: 1px solid #f6d47c;
-  box-shadow: 0 2px 0 #34101e;
-}
-
-@keyframes bksResNew { from { box-shadow: 0 2px 0 #1d7a53, 0 0 0 rgba(95, 213, 156, 0); } to { box-shadow: 0 2px 0 #1d7a53, 0 0 16px rgba(95, 213, 156, 0.9); transform: translateY(-2px); } }
-
 /* ---------- Right page: case of cards ---------- */
 
 /* Inspector: navy enamel index card */
@@ -575,7 +497,7 @@
   .bks-ed-badges i svg { width: 9px; height: 9px; }}
 
 @media (prefers-reduced-motion: reduce) {
-  .bks-ed, .bks-ed::before, .bks-ed::after, [data-ed~="prism"] > .gi-card-root, .bks-chip.is-res.is-new { animation: none !important; }}
+  .bks-ed, .bks-ed::before, .bks-ed::after, [data-ed~="prism"] > .gi-card-root { animation: none !important; }}
 
 /* Rail slots wear the same edition finishes */
 .br-slot[data-ed~="prism"] > img { animation: edPoly 6s linear infinite; }

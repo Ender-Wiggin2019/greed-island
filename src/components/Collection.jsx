@@ -53,18 +53,42 @@ import {
   getSpecialCardEffect,
 } from "../game-rules";
 import { displayURL, thumbURL, typeName } from "../game";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { warmCardPreview } from "../utils/card-previews";
 import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity";
-import { playCardFlip, playClick } from "../utils/sound";
+import { playClick } from "../utils/sound";
+import "../styles/greed-book.css"; // .gb-event-chip
 
 /* ==========================================================================
    3D COLLECTOR CARD INSPECTOR (CardDetail)
    - Enforces discovery fog-of-war: unowned Full-Art or Normal cannot be spoiled!
-   - Spell cards feature a dedicated "Future Casting · Coming Soon" arcane action!
+   - Spell cards are one-shot: a 剩余 ×N badge (optional `spells` prop =
+     session.adventure.spells, [{ id, count }], castable spells only).
+   - Unowned event-reserved cards say 「事件限定」 instead of a pack hint.
    ========================================================================== */
 
 function warmDetail(card, variant) {
   void warmCardPreview(displayURL(card.id, variant)).catch(() => {});
+}
+
+const isEventOnly = (card) => RESERVED_EVENT_CARD_IDS.has(String(card?.id));
+
+/**
+ * Castable copies left of a spell card, or null when unknown.
+ * `spells` (adventure view) only lists spells with count > 0, so a missing id
+ * means 0. Falls back to book.spellsUsed when a raw book state is passed.
+ */
+function spellsLeftOf(cardId, spells, totalCopies, book) {
+  const id = String(cardId);
+  if (Array.isArray(spells)) {
+    const hit = spells.find((s) => String(s?.id) === id);
+    return Math.max(0, Math.floor(Number(hit?.count) || 0));
+  }
+  const used = book?.spellsUsed;
+  if (used && typeof used === "object") {
+    return Math.max(0, totalCopies - Math.max(0, Math.floor(Number(used[id]) || 0)));
+  }
+  return null;
 }
 
 function SpecialAbilityIcon({ cardId, size = 16 }) {
@@ -97,6 +121,7 @@ export function CardDetail({
   claimingPocket = false,
   onClaimPocket = null,
   onVisitSeries = null,
+  spells = null,
 }) {
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
@@ -118,7 +143,6 @@ export function CardDetail({
 
   const [variant, setVariant] = useState(safeInitial);
   const [flipped, setFlipped] = useState(false);
-  const [spellNotice, setSpellNotice] = useState(false);
   const [affixBusy, setAffixBusy] = useState(false);
   const [affixError, setAffixError] = useState("");
 
@@ -131,6 +155,9 @@ export function CardDetail({
   const isDeckEligible = isGameDeckCard(card);
   const maxAffixSlots = cardMaxAffixSlots(canViewAlt);
   const affixEntry = normalizeCardAffixEntry(book?.cardAffixes?.[card.id], canViewAlt);
+  const isSpell = card.type === "spell";
+  const spellLeft = isSpell && ownsCard ? spellsLeftOf(card.id, spells, totalCopies, book) : null;
+  const eventOnly = !ownsCard && isEventOnly(card);
 
   async function handleToggleAffix(affixId) {
     if (!onUpdateCardAffix || affixBusy || !ownsCard) return;
@@ -160,11 +187,6 @@ export function CardDetail({
     } finally {
       setAffixBusy(false);
     }
-  }
-
-  function triggerSpellPreview() {
-    playCardFlip(2, false);
-    setSpellNotice(true);
   }
 
   return (
@@ -218,6 +240,7 @@ export function CardDetail({
             等级 {formatRankLimit(card)}
           </span>
           <span>{typeName[card.type]}</span>
+          {eventOnly && <em className="gb-event-chip">事件限定</em>}
           {(card.limit != null || card.limitText === "∞") && (
             <span>转换上限 {card.limit ?? card.limitText}</span>
           )}
@@ -328,26 +351,25 @@ export function CardDetail({
           />
         )}
 
-        {/* Requirement #4: Spell Card Future Casting Prompt */}
-        {card.type === "spell" && (
+        {/* v4: spells are one-shot — each copy casts once from the shop. */}
+        {isSpell && (
           <div className="spell-future-panel">
             <div className="spell-future-head">
               <span className="spell-future-tag">
-                <Wand2 size={13} /> 咒语发动 · 敬请期待
+                <Wand2 size={13} /> 一次性咒语
               </span>
-              <button
-                type="button"
-                className="spell-cast-btn"
-                onClick={triggerSpellPreview}
-              >
-                <Sparkles size={13} />
-                <span>发动咒语（即将开放）</span>
-              </button>
+              {spellLeft != null && (
+                <span className="gi-seal-chip is-angel" aria-label={`还能发动 ${spellLeft} 次`}>
+                  剩余 ×{spellLeft}
+                </span>
+              )}
             </div>
             <p className="spell-future-note">
-              {spellNotice
-                ? `✦ 咒语发动系统正在构筑中：未来将支持对好友或集卡书发动「${card.name}」的专属念能力效果，敬请期待！`
-                : "咒语卡未来将实装「发动 / 使用」功能（追踪、同行、偷窥、防御等互动玩法），敬请期待。"}
+              {!ownsCard
+                ? "拆「咒语包」得到它；每张只能发动一次。"
+                : spellLeft === 0
+                  ? "已用完：再抽到这张才能再发动。"
+                  : "在商店「咒语与旅途」里发动，用一次少一张。"}
             </p>
           </div>
         )}
@@ -464,7 +486,7 @@ const RANK_FILTERS = [
 
 const normalize = (x) => String(x ?? "").toLowerCase();
 
-export function Catalog({ cards, owned, initialType = "all", onDetail }) {
+export function Catalog({ cards, owned, initialType = "all", onDetail, spells = null }) {
   const type = initialType;
   const [q, setQ] = useState("");
   const [rankFilter, setRankFilter] = useState("all");
@@ -479,7 +501,11 @@ export function Catalog({ cards, owned, initialType = "all", onDetail }) {
   const showLockedHint = useCallback((entry) => {
     playClick();
     clearTimeout(toastTimerRef.current);
-    setLockedToast(`编号 ${entry.card.number} 尚未发掘，请前往玛莎多拉魔法商店开启卡包解锁`);
+    setLockedToast(
+      isEventOnly(entry.card)
+        ? `编号 ${entry.card.number} 事件限定：只在冒险事件中出现`
+        : `编号 ${entry.card.number} 尚未发掘，请前往玛莎多拉魔法商店开启卡包解锁`,
+    );
     toastTimerRef.current = setTimeout(() => setLockedToast(""), 2400);
   }, []);
 
@@ -679,20 +705,25 @@ export function Catalog({ cards, owned, initialType = "all", onDetail }) {
             <div className="gallery-card-grid">
               {entries.slice(0, limit).map((entry) => {
                 if (!entry.discovered) {
+                  const eventOnly = isEventOnly(entry.card);
                   return (
                     <button key={entry.key} type="button" className="gallery-card-btn is-unknown" onClick={() => showLockedHint(entry)}>
                       <div className="gallery-card-wrap">
                         <UnknownCardSlot number={entry.card.number} label="未知" />
                       </div>
                       <div className="gallery-card-meta">
-                        <strong>？？？</strong>
-                        <small>№ {entry.card.number} · 未发掘</small>
+                        <strong>
+                          ？？？
+                          {eventOnly && <em className="gb-event-chip">事件限定</em>}
+                        </strong>
+                        <small>№ {entry.card.number}{eventOnly ? "" : " · 未发掘"}</small>
                       </div>
                     </button>
                   );
                 }
                 const isActive = hoveredKey === entry.key;
                 const specialEffect = getSpecialCardEffect(entry.card.id);
+                const spellLeft = entry.card.type === "spell" ? spellsLeftOf(entry.card.id, spells, entry.copies, null) : null;
                 return (
                   <button
                     key={entry.key}
@@ -716,6 +747,11 @@ export function Catalog({ cards, owned, initialType = "all", onDetail }) {
                       <strong>
                         {entry.card.name}
                         {specialEffect && <em className={"pb-special is-" + specialEffect.kind}>{specialEffect.badge}</em>}
+                        {spellLeft != null && (
+                          <em className={"pb-special" + (spellLeft > 0 ? " is-active" : "")} title="剩余可发动次数">
+                            {spellLeft > 0 ? `×${spellLeft}` : "已用完"}
+                          </em>
+                        )}
                       </strong>
                       <small>
                         № {entry.card.number} · {entry.card.rank}

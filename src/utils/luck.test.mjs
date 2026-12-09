@@ -52,23 +52,36 @@ test("max luck (100/100) guarantees at least one A/S/SS card or Full-Art pull", 
   assert.equal(isGreat, true);
 });
 
-test("luck stays dormant before owning 013 Luck Passbook, then accumulates and resets to lucky relic floor", () => {
+test("luck always accrues in the background (013 no longer gates it) and resets to the relic floor", () => {
   const byId = new Map(cards.map((c) => [c.id, c]));
   const lowCard = cards.find((c) => ["E", "F", "G", "H"].includes(c.rank));
   const ssCard = cards.find((c) => c.type === "slot" && c.rank === "SS" && c.id !== ANGEL_BREATH_CARD_ID && c.id !== BLUE_PLANET_CARD_ID);
 
-  // Before acquiring 013 Luck Passbook, luck remains 0 and dormant
-  const dormant = computeNextLuck({
+  // v4: without 013 luck still accrues (the meter is just hidden until 013 is in Book!)
+  const hidden = computeNextLuck({
     currentLuck: 0,
     draws: [{ id: lowCard.id, variant: "normal" }],
     catalogById: byId,
     ownedCardIdsBefore: new Set(["022"]),
     hasPassbook: false,
   });
-  assert.equal(dormant.luckUnlocked, false);
-  assert.equal(dormant.nextLuck, 0);
+  assert.equal(hidden.luckUnlocked, true);
+  assert.ok(hidden.nextLuck > 0);
+  assert.equal(hidden.luckReset, false);
 
-  // Once 013 Luck Passbook is owned, low ranks and duplicates accumulate smoothly
+  // strictPassbook / hasPassbook are accepted but no longer gate gains
+  const strictNoPassbook = computeNextLuck({
+    currentLuck: 0,
+    draws: [{ id: lowCard.id, variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set(["022"]),
+    hasPassbook: false,
+    strictPassbook: true,
+    customFloor: 0,
+  });
+  assert.equal(strictNoPassbook.luckUnlocked, true);
+  assert.equal(strictNoPassbook.nextLuck, hidden.nextLuck);
+
   const r1 = computeNextLuck({
     currentLuck: 0,
     draws: [{ id: lowCard.id, variant: "normal" }],
@@ -77,30 +90,53 @@ test("luck stays dormant before owning 013 Luck Passbook, then accumulates and r
     hasPassbook: true,
   });
   assert.equal(r1.luckUnlocked, true);
-  assert.ok(r1.nextLuck > 0);
+  assert.equal(r1.nextLuck, hidden.nextLuck);
   assert.equal(r1.hitJackpot, false);
 
   const rDup = computeNextLuck({
     currentLuck: 0,
     draws: [{ id: lowCard.id, variant: "normal" }],
     catalogById: byId,
-    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID, lowCard.id]),
-    hasPassbook: true,
+    ownedCardIdsBefore: new Set(["022", lowCard.id]),
   });
-  assert.ok(rDup.nextLuck > r1.nextLuck);
+  assert.ok(rDup.nextLuck > hidden.nextLuck);
 
   // Without lucky floor relics, jackpot resets to 0
   const rJackpot = computeNextLuck({
     currentLuck: 60,
     draws: [{ id: ssCard.id, variant: "normal" }],
     catalogById: byId,
-    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID]),
-    hasPassbook: true,
+    ownedCardIdsBefore: new Set(["022"]),
   });
   assert.equal(rJackpot.nextLuck, 0);
   assert.equal(rJackpot.hitJackpot, true);
   assert.equal(rJackpot.luckReset, true);
   assert.deepEqual(rJackpot.floorContributors, []);
+
+  // 013 itself refills 10% on reset (ownership fallback when no customFloor is passed)
+  const rPassbook = computeNextLuck({
+    currentLuck: 60,
+    draws: [{ id: ssCard.id, variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID]),
+    hasPassbook: true,
+  });
+  assert.equal(rPassbook.nextLuck, 10);
+  assert.deepEqual(rPassbook.floorContributors.map((c) => c.id), [LUCK_PASSBOOK_CARD_ID]);
+
+  // Book!-aware callers pass customFloor, which wins over ownership
+  const rCustom = computeNextLuck({
+    currentLuck: 100,
+    draws: [{ id: lowCard.id, variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID]),
+    strictPassbook: true,
+    customFloor: 26,
+    customFloorContributors: [{ id: PALADIN_CARD_ID, bonus: 16 }],
+  });
+  assert.equal(rCustom.consumedMaxLuck, true);
+  assert.equal(rCustom.nextLuck, 26);
+  assert.deepEqual(rCustom.floorContributors.map((c) => c.id), [PALADIN_CARD_ID]);
 });
 
 test("025 Risk Dice yields 19/20 Lucky luck boost, 1/20 Unlucky drop, and 084 Paladin curse deflection", () => {
@@ -171,7 +207,8 @@ test("Risky Dice stays locked until owning 025, then unlocks 5/5 charges and pre
 
 test("internal progression always drops 013 before 025, guaranteeing 013 within 10 draws and 025 within 20 draws", () => {
   const relic = PACK_CONFIG.find((p) => p.id === "relic");
-  const publicOdds = summarizePackOdds(cards, relic, 0);
+  const pureSlot = PACK_CONFIG.find((p) => p.id === "pure_slot");
+  const publicOdds = summarizePackOdds(cards, pureSlot, 0);
   const publicSatin = publicOdds.find((t) => t.id === "satin").prob;
   assert.ok(publicSatin > 0.5 && publicSatin < 0.7);
 
@@ -226,17 +263,22 @@ test("internal progression always drops 013 before 025, guaranteeing 013 within 
   }
 });
 
-test("lucky floor relics (084/020/079/098/081/017) raise reset starting luck and list bounce contributors", () => {
+test("lucky floor relics (013/017/020/084) raise reset starting luck and list bounce contributors", () => {
   const byId = new Map(cards.map((c) => [c.id, c]));
   const ssCard = cards.find((c) => c.id === "000");
   const bCard = cards.find((c) => c.type === "slot" && c.rank === "B");
 
-  // Single 5% floor relic (084)
-  const floor1 = computeLuckyFloor(new Set([LUCK_PASSBOOK_CARD_ID, PALADIN_CARD_ID]));
+  // Single 5% floor relic (084) without 013
+  const floor1 = computeLuckyFloor(new Set(["022", PALADIN_CARD_ID]));
   assert.equal(floor1.total, 5);
   assert.deepEqual(floor1.contributors.map((c) => c.id), [PALADIN_CARD_ID]);
 
-  // Multiple relics accumulate cleanly (+5 +5 +10 = 20%)
+  // 013 itself is a +10 floor relic in v4
+  const floorPassbook = computeLuckyFloor(new Set([LUCK_PASSBOOK_CARD_ID, PALADIN_CARD_ID]));
+  assert.equal(floorPassbook.total, 15);
+  assert.deepEqual(floorPassbook.contributors.map((c) => c.id), [LUCK_PASSBOOK_CARD_ID, PALADIN_CARD_ID]);
+
+  // Multiple relics accumulate cleanly (+10 +10 +5 +5 = 30%)
   const ownedMulti = new Set([LUCK_PASSBOOK_CARD_ID, PALADIN_CARD_ID, MOOD_CLOCK_CARD_ID, ANGEL_BREATH_CARD_ID]);
   const resetMulti = computeNextLuck({
     currentLuck: 80,
@@ -247,12 +289,16 @@ test("lucky floor relics (084/020/079/098/081/017) raise reset starting luck and
   });
   assert.equal(resetMulti.hitJackpot, true);
   assert.equal(resetMulti.luckReset, true);
-  assert.equal(resetMulti.nextLuck, 20);
-  assert.equal(resetMulti.floorTotal, 20);
-  assert.deepEqual(resetMulti.floorContributors.map((c) => c.id), [PALADIN_CARD_ID, MOOD_CLOCK_CARD_ID, ANGEL_BREATH_CARD_ID]);
+  assert.equal(resetMulti.nextLuck, 30);
+  assert.equal(resetMulti.floorTotal, 30);
+  assert.deepEqual(
+    resetMulti.floorContributors.map((c) => c.id),
+    [LUCK_PASSBOOK_CARD_ID, ANGEL_BREATH_CARD_ID, MOOD_CLOCK_CARD_ID, PALADIN_CARD_ID],
+  );
 
-  // All 6 lucky relics sum to 35%
+  // 079 / 098 / 081 no longer raise the floor in v4
   const allFloor = computeLuckyFloor(new Set([
+    LUCK_PASSBOOK_CARD_ID,
     PALADIN_CARD_ID,
     MOOD_CLOCK_CARD_ID,
     RAINBOW_DIAMOND_CARD_ID,
@@ -260,8 +306,9 @@ test("lucky floor relics (084/020/079/098/081/017) raise reset starting luck and
     BLUE_PLANET_CARD_ID,
     ANGEL_BREATH_CARD_ID,
   ]));
-  assert.equal(allFloor.total, 35);
-  assert.equal(allFloor.contributors.length, 6);
+  assert.equal(allFloor.total, 30);
+  assert.equal(allFloor.contributors.length, 4);
+  assert.equal(computeLuckyFloor(new Set([RAINBOW_DIAMOND_CARD_ID, SILVER_HOUND_CARD_ID, BLUE_PLANET_CARD_ID])).total, 0);
 
   // 017 Angel's Breath grants passive +2% full-art chance
   assert.equal(Number(computeEffectiveAltChance(0.04, 0, { hasAngelBreath: true }).toFixed(2)), 0.06);
@@ -287,7 +334,7 @@ test("lucky floor relics (084/020/079/098/081/017) raise reset starting luck and
   assert.ok(dupHound.nextLuck > dupBase.nextLuck);
   assert.equal(dupHound.silverHoundBonus, true);
 
-  // Special ability registry covers all passive auras and active relics explicitly
+  // Special ability registry keeps every entry; only 013/017/020/084 still claim a floor
   for (const id of [
     LUCK_PASSBOOK_CARD_ID,
     PALADIN_CARD_ID,
@@ -300,6 +347,13 @@ test("lucky floor relics (084/020/079/098/081/017) raise reset starting luck and
     const eff = getSpecialCardEffect(id);
     assert.equal(eff?.kind, "aura");
     assert.ok(eff?.summary.length > 10);
+  }
+  assert.equal(getSpecialCardEffect(LUCK_PASSBOOK_CARD_ID).floorBonus, 10);
+  assert.match(getSpecialCardEffect(LUCK_PASSBOOK_CARD_ID).summary, /10%/);
+  for (const id of [RAINBOW_DIAMOND_CARD_ID, SILVER_HOUND_CARD_ID, BLUE_PLANET_CARD_ID]) {
+    const eff = getSpecialCardEffect(id);
+    assert.equal(eff.floorBonus, undefined);
+    assert.doesNotMatch(eff.summary, /初始幸运|回涌/);
   }
   for (const id of [RISK_DICE_CARD_ID, "022"]) {
     const eff = getSpecialCardEffect(id);

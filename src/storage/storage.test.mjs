@@ -25,11 +25,13 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(guest.coins, 0);
   assert.equal(guest.starterClaimed, false);
   assert.equal(guest.coinRate.amount, 0);
+  assert.equal(guest.adventure.tutorial.step, "open");
   clock += 24 * 60 * 60_000;
   assert.equal((await api("auth/me")).coins, 0);
 
   // Starter pack guarantees A-22 Toraemon and pays the one-time wallet gift
-  // (normal variant since random()=0.5 >= 0.04).
+  // (normal variant since random()=0.5 >= 0.04). v4: it no longer drops 022
+  // into Book! — the tutorial moves on to "place" instead.
   const starter = await api("starter/open", { method: "POST" });
   assert.equal(starter.pack.id, "starter");
   assert.equal(starter.cards.length, 1);
@@ -37,10 +39,12 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(starter.cards[0].variant, "normal");
   assert.equal(starter.coins, 100);
   assert.equal(starter.welcomeReward, 100);
-  assert.equal(starter.pocket.unlocked, true);
-  assert.equal(starter.pocket.charges, 0);
-  assert.equal(starter.pocket.claimableCoins, 0);
-  assert.equal(starter.pocket.nextInMs, 5 * 60_000);
+  assert.equal(starter.coinDelta, 0, "the welcome gift is reported on its own");
+  assert.deepEqual(starter.book.deck, []);
+  assert.equal(starter.pocket.unlocked, false);
+  assert.equal(starter.session.adventure.tutorial.step, "place");
+  assert.equal("bookSettlement" in starter, false);
+  assert.deepEqual(starter.bookTriggers, []);
 
   // Starter replay returns the recorded event amount without paying twice.
   const starterReplay = await api("starter/open", { method: "POST" });
@@ -48,24 +52,42 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(starterReplay.welcomeReward, 100);
   assert.equal(starterReplay.coins, 100);
 
-  // The pocket starts at the opening timestamp: immediate claim is empty,
-  // then one 5-minute cycle can be claimed (+10 => 110).
+  // The pocket is a Book! vault now: nothing to claim until 022 is placed.
+  await assert.rejects(() => api("pocket/claim", { method: "POST" }), (error) => error.code === "POCKET_LOCKED");
+
+  // Tutorial step 2: placing 022 primes one charge (+10 ready at once).
+  const placed = await api("book/deck", { method: "POST", body: { deck: ["022"] } });
+  assert.equal(placed.adventure.tutorial.step, "harvest");
+  assert.equal(placed.pocket.unlocked, true);
+  assert.equal(placed.pocket.activeInBook, true);
+  assert.equal(placed.pocket.charges, 1);
+  assert.equal(placed.pocket.claimableCoins, 10);
+  assert.equal(placed.pocket.nextInMs, 5 * 60_000);
+  assert.equal(placed.adventure.harvestReady, true);
+
+  // Claim the primed stash (+10 => 110): the tutorial is done.
+  const welcome = await api("pocket/claim", { method: "POST" });
+  assert.equal(welcome.claimed, true);
+  assert.equal(welcome.claimedCharges, 1);
+  assert.equal(welcome.earnedCoins, 10);
+  assert.equal(welcome.coinDelta, 10);
+  assert.equal(welcome.coins, 110);
+  assert.equal(welcome.harvest.totalCoins, 10);
+  assert.equal(welcome.pocket.charges, 0);
+  assert.equal(welcome.session.adventure.tutorial.step, "done");
+
+  // An immediate second claim is empty; one 5-minute cycle later +10 is ready.
   const immediate = await api("pocket/claim", { method: "POST" });
   assert.equal(immediate.claimed, false);
   assert.equal(immediate.earnedCoins, 0);
-  assert.equal(immediate.coins, 100);
+  assert.equal(immediate.coins, 110);
   clock += 5 * 60_000;
   const firstPocket = await api("auth/me");
-  assert.equal(firstPocket.coins, 100);
+  assert.equal(firstPocket.coins, 110);
   assert.equal(firstPocket.pocket.charges, 1);
   assert.equal(firstPocket.pocket.claimableCoins, 10);
 
-  // Claim the first pocket stash (+10 => 110), then buy adventure pack (40 J)
-  const welcome = await api("pocket/claim", { method: "POST" });
-  assert.equal(welcome.claimed, true);
-  assert.equal(welcome.earnedCoins, 10);
-  assert.equal(welcome.coins, 110);
-
+  // Buy an adventure pack (35)
   const open = await api("packs/adventure/open", {
     method: "POST",
     headers: { "Idempotency-Key": "local-open-1" },
@@ -73,6 +95,10 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   });
   assert.equal(open.cards.length, 3);
   assert.equal(open.cards.every((card) => card.type !== "gm"), true);
+  assert.equal(open.pack.cost, 35);
+  assert.equal(open.coinDelta, -35);
+  assert.equal(open.coins, 75);
+  assert.equal(open.session.coins, 75);
   const afterOpenCoins = open.coins;
 
   const replay = await api("packs/adventure/open", {
@@ -83,6 +109,8 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(replay.replayed, true);
   assert.equal(replay.openingId, open.openingId);
   assert.equal(replay.coins, afterOpenCoins);
+  assert.equal(replay.coinDelta, -35);
+  assert.deepEqual(replay.cards.map((card) => card.id), open.cards.map((card) => card.id));
 
   // Advance 25 minutes -> no silent uncapped accrual, pocket caps strictly at 3 charges (+30 coins)
   clock += 25 * 60_000;
@@ -206,8 +234,14 @@ test("legacy local snapshots preserve balance, allow an unclaimed starter, and n
   const before = await api("auth/me");
   assert.equal(before.coins, 37);
   assert.equal(before.starterClaimed, false);
-  assert.equal(before.pocket.unlocked, false);
   assert.equal(before.coinRate.amount, 0);
+  // The beta migration seats the owned 022 in Book!, and the hour its old
+  // pocket accrued carries over losslessly into the v4 vault (capped at 3).
+  assert.deepEqual(before.book.deck, ["022"]);
+  assert.equal(before.pocket.unlocked, true);
+  assert.equal(before.pocket.charges, 3);
+  assert.equal(before.pocket.claimableCoins, 30);
+  assert.equal(before.adventure.tutorial.step, "done");
 
   const starter = await api("starter/open", { method: "POST" });
   assert.equal(starter.welcomeReward, 0);
@@ -414,13 +448,17 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
   });
 
   const packs = await api("packs");
-  assert.deepEqual(packs.defaultOrder, ["relic", "adventure", "wilds", "dorias", "rare", "spell"]);
+  assert.deepEqual(packs.defaultOrder, ["relic", "adventure", "wilds", "dorias", "spell", "pure_slot", "rare", "slot_trio", "full_art"]);
   assert.deepEqual(packs.packs.find((pack) => pack.id === "relic"), {
-    id: "relic", name: "指定口袋包", cost: 10, cardsPerPack: 1, filter: "slot", altChance: 0.04,
+    id: "relic", name: "基础包", cost: 10, cardsPerPack: 1, filter: "slot_item", altChance: 0.04,
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "rare"), {
-    id: "rare", name: "稀有典藏包", cost: 65, cardsPerPack: 1, filter: "rare",
+    id: "rare", name: "稀有包", cost: 90, cardsPerPack: 1, filter: "rare",
     altChance: 0.04, cardType: "slot", ranks: ["SS", "S", "A"],
+  });
+  assert.deepEqual(packs.packs.find((pack) => pack.id === "full_art"), {
+    id: "full_art", name: "全幅包", cost: 480, cardsPerPack: 1, filter: "slot",
+    altChance: 1, forceAlt: true, affixTable: "fullArt",
   });
 
   const opening = await api("packs/rare/open", {
@@ -432,7 +470,43 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
   assert.equal(opening.cards[0].type, "slot");
   assert.ok(["SS", "S", "A"].includes(opening.cards[0].rank));
   assert.equal(opening.cards[0].variant, "normal");
-  assert.equal(opening.coins, 35);
+  assert.equal(opening.coins, 10);
+  assert.equal(opening.coinDelta, -90);
+
+  // Without the save's explicit unlock, the rare pack stays locked until its conditions.
+  const lockedStore = createMemorySnapshotStore({
+    version: 2,
+    activeProfileId: "locked-tester",
+    revision: 0,
+    profiles: {
+      "locked-tester": {
+        id: "locked-tester",
+        kind: "guest",
+        username: null,
+        coins: 500,
+        coinAccrualAt: 1_000_000,
+        starterClaimed: true,
+        starterWelcomeGranted: true,
+        collection: { "022|normal": 1 },
+        bookState: { bookVersion: 2, rulesVersion: 4, deck: [], cardAffixes: {}, freePacks: {}, unlockedPacks: ["relic", "adventure"] },
+        openings: [],
+        idempotency: {},
+        createdAt: 1_000_000,
+        updatedAt: 1_000_000,
+      },
+    },
+  });
+  const locked = createLocalGameApi({ store: lockedStore, random: () => 0.5, cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }] });
+  await assert.rejects(
+    () => locked("packs/rare/open", { method: "POST" }),
+    (error) => error.code === "PACK_LOCKED" && error.status === 409 && error.details?.packId === "rare" && /收录满 15 种/u.test(error.details?.unlockHint),
+  );
+  const ladder = (await locked("auth/me")).adventure.packLadder;
+  assert.deepEqual(ladder.map((p) => p.id), packs.defaultOrder);
+  const rareRung = ladder.find((p) => p.id === "rare");
+  assert.equal(rareRung.unlocked, false);
+  assert.deepEqual(rareRung.conditions.map((c) => [c.kind, c.value, c.target]), [["bestHarvest", 0, 100], ["collected", 1, 15]]);
+  assert.equal((await locked("auth/me")).coins, 500);
 });
 
 test("weighted gacha odds keep rarer ranks substantially harder to pull", () => {

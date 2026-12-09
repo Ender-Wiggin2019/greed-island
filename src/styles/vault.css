@@ -1,0 +1,598 @@
+/* ==========================================================================
+   秘宝金库台 · VAULT DOCK (VaultDock.jsx) — Island Pop
+   Night panel, paper vault stickers, one accent: --sun (coins, ready, fills).
+   Gauges are flat blocks with ink keylines; only transform/opacity animate.
+   ========================================================================== */
+
+.vault-dock {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head head"
+    "rail claim";
+  align-items: center;
+  gap: 12px 20px;
+  margin: 18px 0;
+  padding: 14px 18px 18px;
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+}
+
+/* Sun rays behind the claim corner. */
+.vault-dock::before {
+  content: "";
+  position: absolute;
+  right: -80px;
+  top: 50%;
+  z-index: -1;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, var(--sun) 0deg 8deg, transparent 8deg 20deg);
+  opacity: 0.08;
+  transform: translateY(-50%);
+}
+
+.vault-dock.is-ready::before { opacity: 0.16; }
+
+.vault-dock.is-empty {
+  grid-template-areas:
+    "head head"
+    "claim claim"
+    "rail rail";
+}
+
+.vd-head {
+  grid-area: head;
+  min-width: 0;
+}
+
+.vd-head .gi-eyebrow { display: block; }
+
+.vd-head h2 {
+  margin: 2px 0 0;
+  font-size: clamp(24px, 2.2vw, 30px);
+  line-height: 1.05;
+}
+
+/* ---------- 【领取】 ---------- */
+.vd-claim {
+  grid-area: claim;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.vd-claim-btn {
+  --guide-radius: var(--r-lg);
+  flex-direction: column;
+  gap: 4px;
+  min-width: 188px;
+  min-height: 64px;
+  padding: 8px 26px 7px;
+}
+
+.vd-claim-main {
+  font: 400 24px/1 var(--font-display);
+  letter-spacing: 0.06em;
+}
+
+.vd-claim-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 13px/1 var(--font-display);
+  color: var(--ink-soft);
+}
+
+.vd-claim-sub b,
+.vd-claim-sub time {
+  font: 400 15px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-900);
+}
+
+.vd-claim-btn.is-ready:not(:hover):not(:active) {
+  animation: vd-claim-nudge 2.6s var(--ease-pop) infinite;
+}
+
+@keyframes vd-claim-nudge {
+  0%, 76%, 100% { transform: translateY(0) rotate(0deg); }
+  83% { transform: translateY(-3px) rotate(-1.4deg); }
+  90% { transform: translateY(0) rotate(0.8deg); }
+}
+
+.vd-guide {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 42px);
+  z-index: 4;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.vd-error {
+  align-self: center;
+  padding: 3px 10px 2px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 13px/1.2 var(--font-display);
+  box-shadow: var(--pop-1);
+  animation: vd-pop-in var(--dur-3) var(--ease-pop) both;
+}
+
+/* ---------- Empty state ---------- */
+.vd-empty {
+  grid-area: claim;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  border: 2px dashed var(--on-night-line-2);
+  background: color-mix(in srgb, var(--night-950) 35%, transparent);
+}
+
+.vd-empty-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--sun);
+}
+
+.vd-empty p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 400 17px/1.3 var(--font-display);
+  color: var(--on-night);
+}
+
+/* ---------- Vault stickers ---------- */
+.vd-rail {
+  grid-area: rail;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  gap: 16px 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 6px 4px 2px;
+  list-style: none;
+}
+
+.vd-item {
+  min-width: 0;
+}
+
+.vd-vault {
+  --tilt: -0.6deg;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px 10px 10px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  text-align: left;
+  box-shadow: var(--pop-2);
+  transform: rotate(var(--tilt));
+  transition: transform var(--dur-2) var(--ease-pop), box-shadow var(--dur-1) var(--ease-out);
+  cursor: pointer;
+}
+
+.vd-item:nth-child(even) .vd-vault { --tilt: 0.6deg; }
+
+.vd-vault:hover {
+  transform: translateY(-2px) rotate(0deg);
+  box-shadow: 0 6px 0 var(--ink-900);
+}
+
+.vd-vault:active {
+  transform: translateY(2px) rotate(0deg);
+  box-shadow: var(--pop-1);
+}
+
+.vd-vault:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+}
+
+.vd-vault.is-frozen {
+  background: var(--paper-2);
+  opacity: 0.6;
+  filter: grayscale(0.85);
+}
+
+.vd-vault.is-claiming {
+  animation: vd-wiggle 0.5s var(--ease-out) infinite;
+}
+
+@keyframes vd-wiggle {
+  0%, 100% { transform: rotate(var(--tilt)) translateY(0); }
+  30% { transform: rotate(-1.6deg) translateY(-2px); }
+  65% { transform: rotate(1.2deg) translateY(0); }
+}
+
+.vd-thumb {
+  position: relative;
+  width: 46px;
+  aspect-ratio: 63 / 88;
+  overflow: hidden;
+  border-radius: var(--r-xs);
+  border: 2px solid var(--ink-900);
+  background: var(--night-900);
+  box-shadow: var(--pop-1);
+  transform: rotate(-3deg);
+}
+
+.vd-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vd-code {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 0 0;
+  border-radius: 4px;
+  background: var(--ink-900);
+  color: var(--sun);
+  font: 400 9.5px/1.25 var(--font-num);
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.vd-body {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.vd-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding-right: 52px;
+}
+
+.vd-name .gi-glyph { color: var(--ink-700); }
+
+.vd-name b {
+  min-width: 0;
+  overflow: hidden;
+  font: 400 16px/1.15 var(--font-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.vd-lv {
+  flex: none;
+  padding: 2px 5px 1px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun);
+  font: 400 10.5px/1 var(--font-num);
+  font-style: normal;
+}
+
+.vd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 18px;
+}
+
+.vd-progress {
+  font: 400 12.5px/1.2 var(--font-display);
+  color: var(--ink-soft);
+}
+
+.vd-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 400 13px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-900);
+}
+
+.vd-timer .gi-glyph { color: var(--ink-700); }
+
+.vd-full {
+  padding: 2px 7px 1px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun);
+  font: 400 11.5px/1.2 var(--font-display);
+}
+
+.vd-hint {
+  font: 400 12px/1.2 var(--font-display);
+  color: var(--ink-soft);
+}
+
+.vd-vault.is-frozen .vd-hint {
+  color: var(--ink-900);
+}
+
+.vd-speed {
+  padding: 1px 6px 0;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper-2);
+  font: 400 11.5px/1.3 var(--font-num);
+}
+
+/* Claimable coins: a sticker on the sticker. */
+.vd-amount {
+  position: absolute;
+  top: -11px;
+  right: -7px;
+  padding: 4px 9px 3px 5px;
+  border-radius: var(--r-pill);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-soft);
+  font-size: 15px;
+  box-shadow: var(--pop-1);
+  transform: rotate(4deg);
+}
+
+.vd-amount.is-ready {
+  background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%);
+  color: var(--ink-900);
+}
+
+.vault-dock:not(.is-busy) .vd-amount.is-ready {
+  animation: vd-coin-bob 2.2s var(--ease-pop) infinite;
+}
+
+@keyframes vd-coin-bob {
+  0%, 70%, 100% { transform: rotate(4deg) translateY(0); }
+  80% { transform: rotate(-2deg) translateY(-3px); }
+}
+
+@keyframes vd-pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Gauges (shared with ToraemonPocket) ---------- */
+.vg {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  min-width: 0;
+  min-height: 22px;
+}
+
+.vg i {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border: 2px solid var(--ink-900);
+  background: var(--paper-3);
+}
+
+.vg i.is-on {
+  background: linear-gradient(180deg, var(--sun-hi) 0 42%, var(--sun) 42%);
+}
+
+.vg-fill {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: var(--sun);
+  opacity: 0.85;
+  transition: transform 1s linear;
+  will-change: transform;
+}
+
+.vg-fill.is-x { transform-origin: left center; }
+.vg-fill.is-y { transform-origin: center bottom; }
+.vg-fill.is-xy { border-radius: 50%; transform-origin: center; }
+
+/* charges: segmented pocket cells */
+.vg-charges i {
+  flex: 1 1 0;
+  max-width: 42px;
+  height: 18px;
+  border-radius: var(--r-xs);
+}
+
+.vg-charges.is-compact i { max-width: 30px; height: 14px; }
+
+/* pond: one more step per round — a triangular stack */
+.vg-pond { gap: 2px; height: 26px; }
+
+.vg-pond i {
+  flex: 1 1 0;
+  max-width: 14px;
+  height: calc(6px + var(--h, 1) * 20px);
+  border-width: 1.5px;
+  border-radius: 3px 3px 2px 2px;
+}
+
+/* wine: a stoppered jar plus day notches that climb the ladder */
+.vg-wine { align-items: flex-end; gap: 8px; height: 30px; }
+
+.vg-jar {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 24px;
+  margin-top: 6px;
+}
+
+.vg-jar::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  top: -6px;
+  height: 6px;
+  border: 2px solid var(--ink-900);
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  background: var(--paper-3);
+}
+
+.vg-jar-body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border: 2px solid var(--ink-900);
+  border-radius: 7px 7px 9px 9px;
+  background: var(--paper-3);
+}
+
+.vg-jar-body .vg-fill {
+  background: linear-gradient(180deg, var(--sun) 0 30%, var(--sun-deep) 30%);
+  opacity: 1;
+}
+
+.vg-jar-body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 calc(100% / 6 - 1px),
+    var(--ink-soft) calc(100% / 6 - 1px) calc(100% / 6)
+  );
+  opacity: 0.55;
+}
+
+.vg-days {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+}
+
+.vg-days i {
+  width: 11px;
+  height: calc(4px + var(--h, 1) * 22px);
+  border-width: 1.5px;
+  border-radius: 2px;
+}
+
+/* tree: golden fruit hanging along an arc */
+.vg-tree { align-items: center; gap: 5px; height: 24px; }
+
+.vg-tree i {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+
+.vg-tree i:nth-child(1),
+.vg-tree i:nth-child(6) { transform: translateY(4px); }
+.vg-tree i:nth-child(3),
+.vg-tree i:nth-child(4) { transform: translateY(-3px); }
+
+.vg-tree i:not(.is-on):not(.is-next) {
+  border-style: dashed;
+  background: transparent;
+}
+
+/* pile: a silver basin */
+.vg-pile { align-items: center; height: 22px; }
+
+.vg-basin {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  max-width: 180px;
+  overflow: hidden;
+  border: 2px solid var(--ink-900);
+  border-radius: 3px 3px 10px 10px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--paper-line) calc(10% - 1px) 10%),
+    var(--paper-3);
+}
+
+.vg-basin .vg-fill { opacity: 1; background: linear-gradient(180deg, var(--sun-hi) 0 40%, var(--sun) 40%); }
+
+/* ---------- Phone ---------- */
+@media (max-width: 760px) {
+  .vault-dock {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "rail"
+      "claim";
+    gap: 10px;
+    margin: 14px 0;
+    padding: 12px;
+  }
+  .vault-dock.is-empty {
+    grid-template-areas:
+      "head"
+      "claim"
+      "rail";
+  }
+  .vault-dock::before {
+    right: -120px;
+    top: 30px;
+  }
+  .vd-head .gi-eyebrow { display: none; }
+  .vd-head h2 { font-size: 24px; }
+  .vd-rail {
+    display: flex;
+    gap: 12px;
+    margin: 0 -12px;
+    padding: 14px 12px 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 12px;
+    scrollbar-width: none;
+  }
+  .vd-rail::-webkit-scrollbar { display: none; }
+  .vd-item {
+    flex: 0 0 min(252px, 78vw);
+    scroll-snap-align: start;
+  }
+  .vd-claim-btn {
+    width: 100%;
+    min-height: 58px;
+    flex-direction: row;
+    gap: 14px;
+  }
+  .vd-claim-main { font-size: 22px; }
+  .vd-empty { flex-wrap: wrap; }
+  .vd-empty p { font-size: 15.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vd-claim-btn.is-ready:not(:hover):not(:active),
+  .vault-dock:not(.is-busy) .vd-amount.is-ready,
+  .vd-vault.is-claiming,
+  .vd-error {
+    animation: none;
+  }
+  .vg-fill { transition: none; }
+}

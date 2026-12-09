@@ -29,7 +29,7 @@ test("binder: undiscovered cards never match rarity, affix or name search (no sp
   const unknown = byId(theirs.id);
   const rank = unknown.tier.id;
   assert.ok(!filterBinderEntries(entries, { rank }).some((e) => e.id === unknown.id));
-  for (const affix of ["base", "mult", "page", "chain", "luck"]) {
+  for (const affix of ["base", "mult", "page", "chain", "growth", "luck"]) {
     assert.ok(!filterBinderEntries(entries, { affix }).some((e) => !e.discovered), affix);
   }
   assert.ok(!filterBinderEntries(entries, { query: theirs.name }).some((e) => e.id === unknown.id));
@@ -49,4 +49,17 @@ test("binder: tabs, status filters and pagination", () => {
   const pages = paginate(entries);
   assert.equal(pages.length, Math.ceil(catalog.length / PER_PAGE));
   assert.deepEqual(paginate([]), [[]]);
+});
+
+test("binder: owned growth cards carry their level (cardExp), unowned ones never do", () => {
+  const shears = catalog.find((c) => String(c.id) === "014");
+  const egg = catalog.find((c) => String(c.id) === "037");
+  const own = new Map([["014-normal", 1]]);
+  const list = buildBinderEntries({ cards: catalog, owned: own, deck: [], cardExp: { "014": 16, "037": 3 } });
+  const s = list.find((e) => e.id === "014");
+  assert.equal(s.growth.level, 3);
+  assert.equal(s.growth.nextExp, 30);
+  assert.equal(s.exclusive.level, 3);
+  assert.equal(list.find((e) => e.id === String(egg.id)).growth, null);
+  assert.ok(filterBinderEntries(list, { affix: "growth" }).some((e) => e.id === String(shears.id)));
 });

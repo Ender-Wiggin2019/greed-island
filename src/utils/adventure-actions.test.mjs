@@ -1,0 +1,351 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import bundledCards from "../../data/cards.json" with { type: "json" };
+import {
+  applyAdventureAction,
+  applyCollectionDelta,
+  applyDeckSave,
+  buildBookSession,
+  isRuleError,
+  prepareBookState,
+  resolvePackOpen,
+  settleOpenedPack,
+} from "../adventure-actions.js";
+import { STARTER_PACK, findMilestonePack, packConfigs } from "../game-rules.js";
+
+/* ---------- fixtures ---------- */
+
+const CATALOG = bundledCards.map((card) => ({ ...card, id: String(card.id) }));
+const catalogById = new Map(CATALOG.map((card) => [card.id, card]));
+const NOW = 1_800_000_000_000;
+const MIN = 60_000;
+
+function seeded(seed = 1) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function owns(...ids) {
+  return Object.fromEntries(ids.map((id) => [`${id}|normal`, 1]));
+}
+
+function v4State(overrides = {}) {
+  return prepareBookState(
+    { bookVersion: 2, rulesVersion: 4, deck: [], cardAffixes: {}, unlockedPacks: ["relic", "adventure"], freePacks: {}, tutorial: { step: "done" }, ...overrides },
+    { collection: overrides.collection || {}, catalogById, now: NOW },
+  ).bookState;
+}
+
+function ctxFor(bookState, collection, { coins = 0, luck = 0, now = NOW, random = seeded(7), paidPacksCount = 0 } = {}) {
+  return { bookState, collection, catalogById, coins, luck, paidPacksCount, now, random };
+}
+
+/** Applies an action result the way the API layers do; returns the new wallet / collection. */
+function commit(result, { coins, collection }) {
+  const nextCoins = coins + result.coinDelta;
+  assert.ok(nextCoins >= 0, `wallet went negative: ${coins} + ${result.coinDelta}`);
+  const nextCollection = applyCollectionDelta(collection, result.collectionDelta);
+  for (const [key, copies] of Object.entries(nextCollection)) assert.ok(copies > 0, `${key} has ${copies} copies`);
+  return { coins: nextCoins, collection: nextCollection };
+}
+
+/* ---------- tutorial ---------- */
+
+test("fresh profile tutorial: open → place → harvest → done, placing 022 primes +10 at once", () => {
+  const { bookState, newlyUnlocked } = prepareBookState(null, { collection: {}, catalogById, legacy: { hasProgress: false }, now: NOW });
+  assert.equal(bookState.rulesVersion, 4);
+  assert.equal(bookState.tutorial.step, "open");
+  assert.deepEqual(newlyUnlocked, []);
+  assert.deepEqual(bookState.unlockedPacks, ["relic", "adventure"]);
+
+  // Starter (a gift): settles the pack, never places 022 and never moves luck.
+  const settled = settleOpenedPack({
+    bookState, pack: STARTER_PACK, draws: [{ id: "022", variant: "normal" }], collection: {}, catalogById,
+    coins: 0, luck: 0, chargeCost: 0, isPaid: false, updateLuck: false, random: () => 0.5, now: NOW,
+  });
+  assert.equal(bookState.tutorial.step, "place");
+  assert.deepEqual(bookState.deck, []);
+  assert.deepEqual(settled.collectionDelta, [{ cardId: "022", variant: "normal", delta: 1 }]);
+  assert.equal(settled.nextLuck, 0);
+  assert.equal(settled.luckMeta, null);
+  assert.equal(settled.draws[0].rolledAffixes.length, 1, "the starter card still rolls its affix");
+  const collection = applyCollectionDelta({}, settled.collectionDelta);
+
+  let session = buildBookSession({ bookState, collection, catalogById, coins: 100, now: NOW });
+  assert.equal(session.pocket.unlocked, false);
+  assert.equal(session.adventure.harvestReady, false);
+  assert.equal(session.adventure.tutorial.step, "place");
+  assert.throws(
+    () => applyAdventureAction("vaults/claim", {}, ctxFor(bookState, collection, { coins: 100 })),
+    (err) => isRuleError(err) && err.code === "POCKET_LOCKED" && err.status === 409,
+  );
+
+  // Step 2: place 022 → +10 ready immediately (neutral affixes for an exact total).
+  bookState.cardAffixes["022"] = { unlocked: [], equipped: [] };
+  const t1 = NOW + 1_000;
+  assert.deepEqual(applyDeckSave(bookState, ["022"], { collection, catalogById, now: t1 }), { tutorialPrimed: true });
+  assert.equal(bookState.tutorial.step, "harvest");
+  session = buildBookSession({ bookState, collection, catalogById, coins: 100, now: t1 });
+  assert.equal(session.pocket.unlocked, true);
+  assert.equal(session.pocket.charges, 1);
+  assert.equal(session.pocket.claimableCoins, 10);
+  assert.equal(session.adventure.harvestReady, true);
+  assert.equal(session.adventure.harvestPreview.expectedCoins, 10);
+  const vault = session.adventure.vaults.find((v) => v.cardId === "022");
+  assert.equal(vault.amount, 10);
+  assert.equal(vault.nextAt, new Date(t1 + 5 * MIN).toISOString());
+
+  // Step 3: harvest → done.
+  const harvest = applyAdventureAction("vaults/claim", {}, ctxFor(bookState, collection, { coins: 100, now: t1 }));
+  assert.equal(harvest.coinDelta, 10);
+  assert.equal(harvest.response.claimed, true);
+  assert.deepEqual(harvest.response.harvest.vaults, [{ cardId: "022", name: "四次元腹袋", amount: 10 }]);
+  assert.equal(harvest.response.harvest.totalCoins, 10);
+  assert.equal(harvest.response.claimedCharges, 1);
+  assert.equal(bookState.tutorial.step, "done");
+  assert.equal(bookState.stats.harvests, 1);
+  assert.equal(bookState.stats.harvestCoinsTotal, 10);
+
+  // Nothing left: a second claim is a no-op (no coins, no rev bump).
+  const rev = bookState.rev;
+  const empty = applyAdventureAction("vaults/claim", {}, ctxFor(bookState, collection, { coins: 110, now: t1 }));
+  assert.equal(empty.coinDelta, 0);
+  assert.equal(empty.response.claimed, false);
+  assert.equal(empty.changed, false);
+  assert.equal(bookState.rev, rev);
+
+  // Replacing 022 later never re-primes the tutorial bonus.
+  applyDeckSave(bookState, [], { collection, catalogById, now: t1 + 1_000 });
+  assert.deepEqual(applyDeckSave(bookState, ["022"], { collection, catalogById, now: t1 + 2_000 }), { tutorialPrimed: false });
+});
+
+/* ---------- pack ladder ---------- */
+
+test("ladder unlocks gift exactly once and queue the banner; adventure/ack clears it", () => {
+  const collection = owns("022", "003", "011", "021"); // 4 kinds → 生态包
+  const first = prepareBookState(
+    { bookVersion: 2, rulesVersion: 4, deck: [], unlockedPacks: ["relic", "adventure"], freePacks: {}, tutorial: { step: "done" } },
+    { collection, catalogById, now: NOW },
+  );
+  assert.deepEqual(first.newlyUnlocked, ["wilds"]);
+  assert.ok(first.bookState.unlockedPacks.includes("wilds"));
+  assert.equal(first.bookState.freePacks.wilds, 1);
+  assert.deepEqual(first.bookState.pendingUnlocks, ["wilds"]);
+
+  // Reloading the saved state never gifts again.
+  const again = prepareBookState(JSON.parse(JSON.stringify(first.bookState)), { collection, catalogById, now: NOW + MIN });
+  assert.deepEqual(again.newlyUnlocked, []);
+  assert.equal(again.bookState.freePacks.wilds, 1);
+  assert.deepEqual(again.bookState.pendingUnlocks, ["wilds"]);
+
+  const ack = applyAdventureAction("adventure/ack", { kind: "unlock", packId: "wilds" }, ctxFor(again.bookState, collection));
+  assert.equal(ack.coinDelta, 0);
+  assert.deepEqual(ack.collectionDelta, []);
+  assert.deepEqual(again.bookState.pendingUnlocks, []);
+  assert.ok(again.bookState.unlockedPacks.includes("wilds"));
+  assert.equal(again.bookState.freePacks.wilds, 1, "acknowledging the banner keeps the gift voucher");
+  const ladder = buildBookSession({ bookState: again.bookState, collection, catalogById, now: NOW }).adventure.packLadder;
+  assert.equal(ladder.find((p) => p.id === "wilds").unlocked, true);
+  assert.equal(ladder.find((p) => p.id === "rare").unlocked, false);
+
+  assert.throws(
+    () => applyAdventureAction("adventure/ack", { kind: "nope" }, ctxFor(again.bookState, collection)),
+    (err) => err.code === "ACK_INVALID" && err.status === 400,
+  );
+
+  // Old saves that already had a pack unlocked keep it without back-pay.
+  const old = prepareBookState(
+    { bookVersion: 2, rulesVersion: 3, deck: [], unlockedPacks: ["relic", "adventure", "wilds"], freePacks: {} },
+    { collection, catalogById, legacy: { hasProgress: true }, now: NOW },
+  );
+  assert.deepEqual(old.newlyUnlocked, []);
+  assert.equal(old.bookState.freePacks.wilds, undefined);
+  assert.deepEqual(old.bookState.pendingUnlocks, []);
+});
+
+test("shop packs: lock / price checks throw before touching the state; the gift voucher is spent first", () => {
+  const collection = owns("022");
+  const bookState = v4State({ collection });
+  const before = JSON.stringify(bookState);
+  const pack = (id) => packConfigs().find((p) => p.id === id);
+  const shop = (overrides) => resolvePackOpen({
+    bookState, catalog: CATALOG, catalogById, collection, coins: 0, luck: 0, random: seeded(3), now: NOW, ...overrides,
+  });
+  assert.throws(() => shop({ pack: pack("rare"), coins: 999 }), (err) => err.code === "PACK_LOCKED" && err.details.packId === "rare");
+  assert.throws(() => shop({ pack: pack("adventure"), coins: 34 }), (err) => err.code === "INSUFFICIENT_COINS" && err.details.required === 35);
+  assert.equal(JSON.stringify(bookState), before, "a refused open mutates nothing");
+
+  bookState.freePacks.relic = 1;
+  const free = shop({ pack: pack("relic"), coins: 0 });
+  assert.equal(free.freePackUsed, true);
+  assert.equal(free.chargeCost, 0);
+  assert.equal(bookState.freePacks.relic, undefined);
+  assert.ok(free.coinDelta >= 0);
+  assert.equal(typeof free.nextLuck, "number", "shop packs always move the luck meter");
+  assert.ok(free.luckMeta);
+});
+
+test("gift packs outside the ladder (milestones) never mint vouchers for unknown pack ids", () => {
+  const collection = owns("022", "013");
+  const bookState = v4State({ collection, deck: ["022"] });
+  // A 连封 SS roll of 10 lands in the "same pack again" band (5–22%).
+  bookState.cardAffixes["022"] = { unlocked: [{ id: "encore", rank: "SS" }], equipped: ["encore"] };
+  const settled = settleOpenedPack({
+    bookState, pack: findMilestonePack("milestone-passbook"), draws: [{ id: "013", variant: "normal" }],
+    collection, catalogById, random: () => 0.1, now: NOW,
+  });
+  assert.ok(settled.instantEvents.some((e) => e.type === "free_pack" && e.cardId === "022"), "the encore proc fired");
+  assert.equal(bookState.freePacks.relic, 1, "a gift pack's encore voucher is a basic pack");
+  for (const id of Object.keys(bookState.freePacks)) {
+    assert.ok(packConfigs().some((p) => p.id === id), `voucher for unknown pack ${id}`);
+  }
+});
+
+/* ---------- spells, battles, sever ---------- */
+
+test("casting a spell consumes spellsUsed, never the collection copy", () => {
+  let wallet = { coins: 0, collection: { ...owns("022"), "1032|normal": 1 } };
+  const bookState = v4State({ collection: wallet.collection });
+  const res = applyAdventureAction("spells/cast", { spellId: "1032" }, ctxFor(bookState, wallet.collection));
+  assert.equal(res.response.cast.spellId, "1032");
+  assert.equal(bookState.spellsUsed["1032"], 1);
+  assert.equal(bookState.stats.spellsCast, 1);
+  assert.ok(res.collectionDelta.every((c) => c.delta > 0), "a tool spell only ever adds cards");
+  wallet = commit(res, wallet);
+  assert.equal(wallet.collection["1032|normal"], 1, "the binder keeps the spell card");
+  const spells = buildBookSession({ bookState, collection: wallet.collection, catalogById, now: NOW }).adventure.spells;
+  assert.equal(spells.some((s) => s.id === "1032"), false, "no copies left to cast");
+  assert.throws(
+    () => applyAdventureAction("spells/cast", { spellId: "1032" }, ctxFor(bookState, wallet.collection)),
+    (err) => err.code === "SPELL_UNAVAILABLE" && err.status === 409,
+  );
+});
+
+test("battles: fleeing or winning never drives coins or copies negative", () => {
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const random = seeded(seed);
+    let wallet = { coins: seed % 3 === 0 ? 0 : 7 * seed, collection: { ...owns("022"), "1005|normal": 1 } };
+    const bookState = v4State({ collection: wallet.collection });
+    const start = applyAdventureAction("spells/cast", { spellId: "1005" }, ctxFor(bookState, wallet.collection, { coins: wallet.coins, random }));
+    assert.ok(start.response.cast.battle, "磁力 opens a duel");
+    wallet = commit(start, wallet);
+    let ended = false;
+    for (let turn = 0; turn < 20 && !ended; turn += 1) {
+      const res = applyAdventureAction("battle/action", { kind: "flee" }, ctxFor(bookState, wallet.collection, { coins: wallet.coins, random }));
+      wallet = commit(res, wallet);
+      ended = res.response.ended;
+      if (ended) {
+        assert.equal(res.response.battle, null);
+        assert.ok(res.response.outcome);
+      }
+    }
+    assert.equal(ended, true, `seed ${seed}: the duel ends within 8 turns`);
+    assert.equal(bookState.adventure.battle, null);
+  }
+
+  // 1014 「离开」 wins outright; the win counts once.
+  let wallet = { coins: 0, collection: { ...owns("022"), "1005|normal": 1, "1014|normal": 1 } };
+  const bookState = v4State({ collection: wallet.collection });
+  wallet = commit(applyAdventureAction("spells/cast", { spellId: "1005" }, ctxFor(bookState, wallet.collection)), wallet);
+  const win = applyAdventureAction("battle/action", { kind: "spell", spellId: "1014" }, ctxFor(bookState, wallet.collection, { coins: wallet.coins }));
+  assert.equal(win.response.ended, true);
+  assert.equal(win.response.outcome.result, "win");
+  assert.equal(bookState.stats.battlesWon, 1);
+  assert.equal(bookState.spellsUsed["1014"], 1);
+  wallet = commit(win, wallet);
+  assert.equal(wallet.collection["1014|normal"], 1);
+  assert.throws(
+    () => applyAdventureAction("battle/action", { kind: "flee" }, ctxFor(bookState, wallet.collection)),
+    (err) => err.code === "NO_BATTLE" && err.status === 409,
+  );
+});
+
+test("014 sever board only works while 断缘之剪 sits in Book!", () => {
+  const collection = owns("014", "003", "011");
+  const bookState = v4State({ collection });
+  assert.throws(
+    () => applyAdventureAction("book/sever", { cardId: "003", on: true }, ctxFor(bookState, collection)),
+    (err) => err.code === "SEVER_INVALID" && err.status === 409 && err.details.reason === "inactive",
+  );
+  assert.deepEqual(bookState.severed, []);
+
+  applyDeckSave(bookState, ["014"], { collection, catalogById, now: NOW });
+  const cut = applyAdventureAction("book/sever", { cardId: "003", on: true }, ctxFor(bookState, collection));
+  assert.deepEqual(cut.response.severed, ["003"]);
+  assert.deepEqual(buildBookSession({ bookState, collection, catalogById, now: NOW }).adventure.sever.cards, ["003"]);
+  assert.throws(
+    () => applyAdventureAction("book/sever", { cardId: "011", on: true }, ctxFor(bookState, collection)),
+    (err) => err.details?.reason === "full",
+  );
+  assert.throws(
+    () => applyAdventureAction("book/sever", { cardId: "000", on: true }, ctxFor(bookState, collection)),
+    (err) => err.details?.reason === "not_regular",
+  );
+  const back = applyAdventureAction("book/sever", { cardId: "003", on: false }, ctxFor(bookState, collection));
+  assert.deepEqual(back.response.severed, []);
+});
+
+/* ---------- old saves ---------- */
+
+test("an old v3 save with 022 in Book! keeps the pocket coins it accrued (coinAccrualAt 12 min ago)", () => {
+  const collection = owns("022", "003", "046");
+  const raw = {
+    bookVersion: 2,
+    rulesVersion: 3,
+    deck: ["022", "003"],
+    cardAffixes: { "022": { unlocked: [{ id: "gild", rank: "B" }], equipped: ["gild"] } },
+    unlockedPacks: ["relic", "adventure", "wilds", "dorias", "rare", "spell"],
+    freePacks: { adventure: 2 },
+    growth: { "003": 2 },
+    diceStreak: 0,
+    settledPacks: 40,
+  };
+  const { bookState, newlyUnlocked } = prepareBookState(raw, {
+    collection, catalogById, paidPacksCount: 12, legacy: { coinAccrualAt: NOW - 12 * MIN, hasProgress: true }, now: NOW,
+  });
+  assert.equal(bookState.rulesVersion, 4);
+  assert.equal(bookState.tutorial.step, "done");
+  assert.deepEqual(bookState.deck, ["022", "003"]);
+  assert.deepEqual(newlyUnlocked, []);
+  assert.deepEqual(bookState.unlockedPacks.slice(0, 6), ["relic", "adventure", "wilds", "dorias", "rare", "spell"]);
+  assert.equal(bookState.freePacks.adventure, 2);
+  assert.deepEqual(bookState.cardAffixes["022"].equipped, ["gilt"], "gild → gilt");
+  assert.equal(Math.round(bookState.vaults["022"].banked * 10) / 10, 2.4);
+
+  const session = buildBookSession({ bookState, collection, catalogById, coins: 50, paidPacksCount: 12, now: NOW });
+  assert.equal(session.pocket.unlocked, true);
+  assert.equal(session.pocket.charges, 2);
+  assert.equal(session.pocket.claimableCoins, 20);
+  assert.equal(Math.round(session.pocket.nextInMs / 1000), 180);
+
+  // Normalizing the saved v4 state again is a no-op (no pointless writes, no double accrual).
+  const reloaded = prepareBookState(JSON.parse(JSON.stringify(bookState)), {
+    collection, catalogById, paidPacksCount: 12, legacy: { coinAccrualAt: NOW - 60 * MIN, hasProgress: true }, now: NOW,
+  });
+  assert.equal(JSON.stringify(reloaded.bookState), JSON.stringify(bookState));
+
+  const claim = applyAdventureAction("pocket/claim", {}, ctxFor(bookState, collection, { coins: 50, paidPacksCount: 12 }));
+  assert.equal(claim.response.claimed, true);
+  assert.equal(claim.response.claimedCharges, 2);
+  assert.deepEqual(claim.response.harvest.vaults, [{ cardId: "022", name: "四次元腹袋", amount: 20 }]);
+  assert.ok(claim.coinDelta >= 20, `harvest pays at least the accrued 20, got ${claim.coinDelta}`);
+  assert.equal(claim.coinDelta, claim.response.harvest.totalCoins);
+});
+
+test("an old save without 022 in Book! starts no vault from the legacy anchor", () => {
+  const collection = owns("022", "003");
+  const { bookState } = prepareBookState(
+    { bookVersion: 2, rulesVersion: 3, deck: ["003"], cardAffixes: {}, unlockedPacks: ["relic", "adventure"] },
+    { collection, catalogById, legacy: { coinAccrualAt: NOW - 60 * MIN, hasProgress: true }, now: NOW },
+  );
+  assert.equal(bookState.vaults["022"], undefined);
+  const session = buildBookSession({ bookState, collection, catalogById, now: NOW });
+  assert.equal(session.pocket.unlocked, false);
+  assert.throws(() => applyAdventureAction("vaults/claim", {}, ctxFor(bookState, collection)), (err) => err.code === "POCKET_LOCKED");
+});

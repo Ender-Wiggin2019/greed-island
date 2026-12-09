@@ -325,6 +325,9 @@ main {
   .hud-icon-btn svg { width: 15px; height: 15px; }
   .topbar .hud-music-btn { display: none; }
   .hud-claim-pill { height: 32px; padding: 0 9px 0 6px; font-size: 13px; }
+  /* Phones: the purse "+N" dot replaces the pill so the HUD never overflows. */
+  .user-actions .hud-claim-pill { display: none; }
+  .balance.has-claim .balance-claim-dot { display: inline-flex; }
   .access { height: 34px; padding: 0 9px; font-size: 13px; max-width: 92px; }
 
   .topbar nav {

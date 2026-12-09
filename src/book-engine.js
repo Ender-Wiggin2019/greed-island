@@ -1,48 +1,49 @@
 /* ============================================================================
- * GREED ISLAND · "BOOK!" 出战页 · 词条与结算引擎 (rules v3)
+ * GREED ISLAND · "BOOK!" 出战页 · 规则核心 (rules v4)
  *
  * Pure shared rules module used by the Local Browser API, the Node SQLite /
- * Cloudflare D1 server runtime and the React UI previews.
+ * Cloudflare D1 server runtime and the React UI. No Node-only APIs; every
+ * random / time dependency is injected (`random`, `now`).
  *
- * Mental model (deliberately close to a deck-builder scoring table):
- *  - Book! has PAGES. 3 pages to start; the 4th/5th/6th unlock as the
- *    collection grows, and a few cards physically add pages.
- *  - Every card placed in Book! normally occupies one page. 「负片」cards (and
- *    a handful of exclusive effects) occupy NO page — that is the expansion
- *    concept made visible: the card sits in the row, the page counter doesn't move.
- *  - Each pack opened settles Book! from left to right into two numbers:
- *      基数 (base)  — added by most cards
- *      倍率 (mult)  — starts at 1, raised by "+" effects and multiplied by "×"
- *    Final return = 基数 × 倍率, expressed as a share of the pack's list price
- *    (32 基数 × 1 倍率 = 100%), softened above 100% and hard-capped at 200%.
- *  - Every card has ONE exclusive affix (rarity = card rarity) and 1–2
- *    universal affixes rolled at random (rarity random). Both use the same
- *    D / B / A / S / SS palette and the same UI component.
- *  - Player-facing text is intentionally fuzzy ("少量金币", "倍率放大"); the
- *    exact numbers live in `detail` for tooltips and review.
+ * Mental model (docs/gameplay-v4.md §4–§5):
+ *  - Book! has PAGES (3 → 4/5/6 as the collection grows, ≤ 12 with bonus
+ *    pages). Cards placed in Book! occupy pages; the active (non-overflow)
+ *    row is what works.
+ *  - Money is made by 7 VAULT cards that accrue over time / packs while they
+ *    sit in Book!. Claiming them is a HARVEST: the vault total is the base,
+ *    then every active card resolves LEFT → RIGHT (additive base first,
+ *    multipliers later, retriggers, copies, neighbours). No cap on the total.
+ *  - Every card carries ONE exclusive effect (one short line) and 1–2 random
+ *    universal affixes (12 kinds, D / B / A / S / SS).
+ *  - Growth cards gain permanent per-card-id EXP while they sit in Book! and
+ *    level up (eggs hatch / awaken).
+ *  - Opening packs feeds Book! (exp, vault progress, vouchers) — it never
+ *    pays a Book! coin return any more.
  * ============================================================================ */
 
-import { islandCollections } from "./utils/island-collections.js";
+import { computeUnlockedPackIds } from "./pack-ladder.js";
 
 // NOTE: BOOK_GAMEPLAY_VERSION gates the one-time v1 -> v2 beta migration in both
-// runtimes. Rules v3 is a data-compatible upgrade handled inside normalization,
-// so this constant must stay at 2 or every existing save would be re-migrated.
+// runtimes. Rules v3 / v4 are data-compatible upgrades handled inside
+// normalization, so this constant must stay at 2.
 export const BOOK_GAMEPLAY_VERSION = 2;
-export const BOOK_RULES_VERSION = 3;
+export const BOOK_RULES_VERSION = 4;
 
 export const BASE_BOOK_SLOTS = 3;
-export const MAX_BOOK_SLOTS = 9; // pages, including bonus pages
-export const MAX_BOOK_CARDS = 10; // cards, including page-free cards
+export const MAX_BOOK_SLOTS = 12; // pages, including bonus pages
+export const MAX_BOOK_CARDS = 12; // cards, including page-free cards
 export const MAX_DISCOUNT_RATE = 0.3;
-export const MAX_REBATE_RATE = 0;
-export const MAX_COIN_MULTIPLIER = 40;
-export const BASE_PER_FULL_RETURN = 32; // 32 基数 × 1 倍率 = 100% of the pack price
-export const SOFT_RETURN_FROM = 1; // above 100%, extra return counts half
-export const MAX_RETURN_RATIO = 2; // hard cap 200%
-export const MAX_TRIGGERS_PER_CARD = 3;
-export const MAX_GROWTH_STACKS = 40;
+export const MAX_TRIGGERS_PER_CARD = 4;
+/** @deprecated v3 return-ratio scale; kept only so old UI imports resolve. Unused by any rule. */
+export const BASE_PER_FULL_RETURN = 32;
 
-/* Page unlocks: a visible lock on the next page keeps a clear medium-term goal. */
+const MAX_DICE_STREAK = 12;
+const MAX_SEVER_SLOTS = 5;
+const SHATTER_LOG_SIZE = 5;
+const MAX_FREE_PACKS = 99;
+
+/* ---------- Pages ---------- */
+
 export const BOOK_PAGE_UNLOCKS = Object.freeze([
   Object.freeze({ pages: 4, uniqueCards: 12 }),
   Object.freeze({ pages: 5, uniqueCards: 30 }),
@@ -61,6 +62,11 @@ export function nextPageUnlock(uniqueOwned = 0) {
   const step = BOOK_PAGE_UNLOCKS.find((s) => uniqueOwned < s.uniqueCards);
   if (!step) return null;
   return { pages: step.pages, uniqueCards: step.uniqueCards, remaining: step.uniqueCards - uniqueOwned };
+}
+
+function withBonusPages(unlock, bonusPages = 0) {
+  if (!unlock || !bonusPages) return unlock;
+  return { ...unlock, pages: Math.min(MAX_BOOK_SLOTS, unlock.pages + bonusPages) };
 }
 
 /* ---------- Unified Affix Rarity Tiers (matches src/utils/rarity.js) ---------- */
@@ -95,409 +101,163 @@ export function cardAffixRank(card) {
   return "D";
 }
 
-/* ---------- Fuzzy wording (player-facing magnitude words) ---------- */
-
-export function coinWord(n) {
-  const v = Math.abs(Number(n) || 0);
-  if (v <= 2) return "微量";
-  if (v <= 4) return "少量";
-  if (v <= 7) return "适量";
-  if (v <= 11) return "大量";
-  return "海量";
-}
-export const gainText = (n) => (n < 0 ? `-${coinWord(n)}金币` : `+${coinWord(n)}金币`);
-
-export function multAddWord(v) {
-  const x = Math.abs(Number(v) || 0);
-  if (x <= 0.15) return "微幅";
-  if (x <= 0.25) return "小幅";
-  if (x <= 0.4) return "适度";
-  if (x <= 0.6) return "大幅";
-  return "巨幅";
-}
-export const multText = (v) => (v < 0 ? `倍率${multAddWord(v)}下降` : `倍率${multAddWord(v)}提升`);
-
-export function xmultText(x) {
-  const v = Number(x) || 1;
-  if (v <= 1.2) return "倍率略微放大";
-  if (v <= 1.35) return "倍率放大";
-  if (v <= 1.65) return "倍率大幅放大";
-  if (v <= 2.1) return "倍率翻倍";
-  return "倍率暴涨";
-}
-
-function chanceWord(pct) {
-  const v = Number(pct) || 0;
-  if (v <= 5) return "偶尔";
-  if (v <= 10) return "有时";
-  if (v <= 20) return "常常";
-  return "经常";
-}
+/* ---------- Small shared helpers ---------- */
 
 const fmtNum = (n) => (Number.isInteger(n) ? String(n) : Number(n).toFixed(2).replace(/0+$/, "").replace(/\.$/, ""));
+const r2 = (n) => Number((Number(n) || 0).toFixed(2));
+const toSet = (v) => (v instanceof Set ? v : new Set(v ? Array.from(v, String) : []));
+const clampNum = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(Number(v)) ? Number(v) : lo));
+const clampInt = (v, lo, hi) => Math.floor(clampNum(v, lo, hi));
+const isObj = (v) => Boolean(v) && typeof v === "object" && !Array.isArray(v);
 
-/* ---------- Universal Affixes (random, 12 distinct ideas) ----------
- * Every universal affix declares its allowed ranks and a value per rank.
- * `text(v)` is the fuzzy one-liner shown on cards; `detail(v)` is exact. */
+function safeRandom(random) {
+  const value = Number(typeof random === "function" ? random() : Math.random());
+  return Number.isFinite(value) && value >= 0 && value < 1 ? value : Math.random();
+}
+
+const PACK_SHORT_NAMES = Object.freeze({
+  relic: "基础包", adventure: "冒险包", wilds: "生态包", dorias: "奇运包", spell: "咒语包",
+  pure_slot: "指定包", rare: "稀有包", slot_trio: "指定三连", full_art: "全幅包", starter: "基础包",
+});
+const packName = (id) => PACK_SHORT_NAMES[id] || "卡包";
+
+/* ---------- Universal Affixes v4 (12 kinds, contract §4) ----------
+ * `values[rank]` is the raw value; `text(v)` one short line; `detail(v)` exact.
+ * `timing` says when it works: layout | harvest | pack | battle. */
 
 export const UNIVERSAL_AFFIXES = Object.freeze({
-  gild: Object.freeze({
-    id: "gild",
-    name: "烫金",
-    category: "base",
-    weight: 20,
-    values: Object.freeze({ D: 2, B: 3, A: 4, S: 6, SS: 9 }),
-    text: (v) => gainText(v),
-    detail: (v) => `基数 +${v}`,
-  }),
-  laser: Object.freeze({
-    id: "laser",
-    name: "镭射",
-    category: "mult",
-    weight: 15,
-    values: Object.freeze({ B: 0.1, A: 0.2, S: 0.3, SS: 0.5 }),
-    text: (v) => multText(v),
-    detail: (v) => `倍率 +${fmtNum(v)}`,
-  }),
-  prism: Object.freeze({
-    id: "prism",
-    name: "七彩",
-    category: "mult",
-    weight: 7,
-    values: Object.freeze({ A: 1.15, S: 1.3, SS: 1.5 }),
-    text: (v) => xmultText(v),
-    detail: (v) => `倍率 ×${fmtNum(v)}`,
-  }),
-  glass: Object.freeze({
-    id: "glass",
-    name: "玻璃",
-    category: "risk",
-    weight: 6,
+  expand: Object.freeze({
+    id: "expand", name: "扩容", category: "space", timing: "layout", weight: 5,
     values: Object.freeze({
-      B: Object.freeze({ x: 1.4, odds: 6 }),
-      A: Object.freeze({ x: 1.6, odds: 8 }),
-      S: Object.freeze({ x: 1.8, odds: 10 }),
-      SS: Object.freeze({ x: 2.2, odds: 12 }),
+      B: Object.freeze({ cost: 0.5, pages: 0 }),
+      A: Object.freeze({ cost: 0, pages: 0 }),
+      S: Object.freeze({ cost: 0, pages: 1 }),
+      SS: Object.freeze({ cost: 0, pages: 2 }),
     }),
-    text: (v) => `${xmultText(v.x)}，但易碎`,
-    detail: (v) => `倍率 ×${fmtNum(v.x)}；每次结算 1/${v.odds} 概率碎裂（词条消失）`,
+    text: (v) => (v.cost > 0 ? "只占半页" : v.pages > 0 ? `不占页，页数 +${v.pages}` : "不占页"),
+    detail: (v) => (v.cost > 0
+      ? "放入 Book! 只占 ½ 页"
+      : v.pages > 0 ? `放入 Book! 不占页，且 Book! 页数 +${v.pages}` : "放入 Book! 不占页"),
   }),
-  echo: Object.freeze({
-    id: "echo",
-    name: "回响",
-    category: "trigger",
-    weight: 5,
+  gilt: Object.freeze({
+    id: "gilt", name: "铸金", category: "base", timing: "harvest", weight: 18,
+    values: Object.freeze({ D: 6, B: 10, A: 16, S: 26, SS: 42 }),
+    text: (v) => `收菜底金 +${v}`,
+    detail: (v) => `收菜时每次触发：底金 +${v}`,
+  }),
+  radiance: Object.freeze({
+    id: "radiance", name: "棱光", category: "mult", timing: "harvest", weight: 9,
+    values: Object.freeze({ A: 1.25, S: 1.45, SS: 1.75 }),
+    text: (v) => `收菜倍率 ×${fmtNum(v)}`,
+    detail: (v) => `收菜时每次触发：倍率 ×${fmtNum(v)}`,
+  }),
+  crystal: Object.freeze({
+    id: "crystal", name: "晶脆", category: "risk", timing: "harvest", weight: 6,
+    values: Object.freeze({
+      B: Object.freeze({ x: 1.6, odds: 6, burst: 40 }),
+      A: Object.freeze({ x: 1.9, odds: 7, burst: 80 }),
+      S: Object.freeze({ x: 2.3, odds: 8, burst: 140 }),
+      SS: Object.freeze({ x: 2.8, odds: 10, burst: 220 }),
+    }),
+    text: (v) => `收菜 ×${fmtNum(v.x)}，易碎`,
+    detail: (v) => `收菜时每次触发：倍率 ×${fmtNum(v.x)}；收菜后 1/${v.odds} 概率碎裂（词条消失），碎时爆出 +${v.burst} 金币`,
+  }),
+  resound: Object.freeze({
+    id: "resound", name: "重鸣", category: "trigger", timing: "harvest", weight: 5,
     values: Object.freeze({ A: 0.5, S: 1, SS: 2 }),
-    text: (v) => (v < 1 ? "偶尔再结算一次" : v >= 2 ? "再结算两次" : "再结算一次"),
-    detail: (v) => (v < 1 ? "50% 概率本卡再触发 1 次" : `本卡再触发 ${v} 次`),
+    text: (v) => (v < 1 ? "50% 再触发 1 次" : `再触发 ${v} 次`),
+    detail: (v) => (v < 1 ? "收菜时本卡 50% 概率再触发 1 次" : `收菜时本卡再触发 ${v} 次`),
   }),
-  growth: Object.freeze({
-    id: "growth",
-    name: "成长",
-    category: "base",
-    weight: 10,
+  extra_draw: Object.freeze({
+    id: "extra_draw", name: "叠张", category: "draw", timing: "pack", weight: 8,
     values: Object.freeze({
-      D: Object.freeze({ per: 0.25, cap: 6 }),
-      B: Object.freeze({ per: 0.4, cap: 8 }),
-      A: Object.freeze({ per: 0.5, cap: 10 }),
-      S: Object.freeze({ per: 0.75, cap: 14 }),
-      SS: Object.freeze({ per: 1, cap: 20 }),
+      B: Object.freeze({ p1: 14, p2: 0 }),
+      A: Object.freeze({ p1: 24, p2: 0 }),
+      S: Object.freeze({ p1: 36, p2: 0 }),
+      SS: Object.freeze({ p1: 52, p2: 8 }),
     }),
-    text: (v) => (v.per <= 0.25 ? "缓慢成长" : v.per <= 0.5 ? "稳步成长" : "快速成长"),
-    detail: (v) => `每结算一包永久 +${fmtNum(v.per)} 基数（上限 ${v.cap}）`,
+    text: (v) => `开包 ${v.p1}% 多开 1 张`,
+    detail: (v) => `每次开包 ${v.p1}% 概率多开 1 张牌${v.p2 ? `；另有 ${v.p2}% 概率多开 2 张` : ""}`,
   }),
-  interest: Object.freeze({
-    id: "interest",
-    name: "存息",
-    category: "base",
-    weight: 8,
+  encore: Object.freeze({
+    id: "encore", name: "连封", category: "economy", timing: "pack", weight: 7,
     values: Object.freeze({
-      D: Object.freeze({ per: 20, cap: 3 }),
-      B: Object.freeze({ per: 16, cap: 4 }),
-      A: Object.freeze({ per: 12, cap: 6 }),
-      S: Object.freeze({ per: 10, cap: 8 }),
-      SS: Object.freeze({ per: 8, cap: 12 }),
+      B: Object.freeze({ pct: 6, fullArt: 0 }),
+      A: Object.freeze({ pct: 10, fullArt: 0 }),
+      S: Object.freeze({ pct: 15, fullArt: 2 }),
+      SS: Object.freeze({ pct: 22, fullArt: 5 }),
     }),
-    text: (v) => (v.cap <= 4 ? "钱包越鼓，金币略多" : "钱包越鼓，金币越多"),
-    detail: (v) => `钱包每 ${v.per} 金币，基数 +1（上限 +${v.cap}）`,
+    text: (v) => `开包 ${v.pct}% 赠同款券`,
+    detail: (v) => `每次开包 ${v.pct}% 概率获赠同款免费卡包券${v.fullArt ? `；其中 ${v.fullArt}% 改赠全幅包券` : ""}`,
   }),
-  invite: Object.freeze({
-    id: "invite",
-    name: "邀约",
-    category: "economy",
-    weight: 7,
-    values: Object.freeze({ B: 4, A: 6, S: 9, SS: 13 }),
-    text: (v) => `${chanceWord(v)}赠送卡包券`,
-    detail: (v) => `每包 ${v}% 概率获赠同款免费卡包券`,
+  foil: Object.freeze({
+    id: "foil", name: "彩印", category: "luck", timing: "pack", weight: 8,
+    values: Object.freeze({
+      B: Object.freeze({ alt: 1.2, voucherPct: 0, voucher: null }),
+      A: Object.freeze({ alt: 1.4, voucherPct: 0, voucher: null }),
+      S: Object.freeze({ alt: 1.6, voucherPct: 30, voucher: "rare" }),
+      SS: Object.freeze({ alt: 1.8, voucherPct: 30, voucher: "full_art" }),
+    }),
+    text: (v) => `异画率 ×${fmtNum(v.alt)}`,
+    detail: (v) => `全幅异画概率 ×${fmtNum(v.alt)}${v.voucher ? `；开出异画时 ${v.voucherPct}% 赠${packName(v.voucher)}券` : ""}`,
   }),
-  omen: Object.freeze({
-    id: "omen",
-    name: "吉兆",
-    category: "luck",
-    weight: 8,
+  quest: Object.freeze({
+    id: "quest", name: "历练", category: "growth", timing: "harvest", weight: 10,
     values: Object.freeze({ D: 1, B: 2, A: 3, S: 4, SS: 6 }),
-    text: (v) => `奇运${v <= 2 ? "微增" : v <= 4 ? "小增" : "大增"}`,
-    detail: (v) => `每包为幸运存折 +${v}% 奇运`,
+    text: (v) => `历练每层底金 +${v}`,
+    detail: (v) => `每次收菜 / 胜战 / 事件 +1 层；收菜时每层底金 +${v}；每满 8 层倍率 ×1.15（叠乘）`,
   }),
-  iris: Object.freeze({
-    id: "iris",
-    name: "异彩",
-    category: "luck",
-    weight: 6,
-    values: Object.freeze({ B: 1.1, A: 1.2, S: 1.35, SS: 1.5 }),
-    text: (v) => (v <= 1.2 ? "异画稍易出现" : "异画更易出现"),
-    detail: (v) => `全幅异画概率 ×${fmtNum(v)}`,
+  breaker: Object.freeze({
+    id: "breaker", name: "破甲", category: "battle", timing: "battle", weight: 7,
+    values: Object.freeze({
+      B: Object.freeze({ coins: 15, ignoreWall: false }),
+      A: Object.freeze({ coins: 25, ignoreWall: false }),
+      S: Object.freeze({ coins: 40, ignoreWall: true }),
+      SS: Object.freeze({ coins: 60, ignoreWall: true }),
+    }),
+    text: (v) => `对决多抢 ${v.coins} 金币`,
+    detail: (v) => `对决偷窃 / 进攻命中额外抢 +${v.coins} 金币${v.ignoreWall ? "；无视普通防壁" : ""}`,
   }),
-  bargain: Object.freeze({
-    id: "bargain",
-    name: "议价",
-    category: "economy",
-    weight: 6,
-    values: Object.freeze({ D: 2, B: 3, A: 5, S: 7, SS: 10 }),
-    text: (v) => (v <= 3 ? "卡包略降价" : "卡包降价"),
-    detail: (v) => `商店卡包 -${v}%（合计上限 30%）`,
+  ward: Object.freeze({
+    id: "ward", name: "念甲", category: "battle", timing: "battle", weight: 7,
+    values: Object.freeze({
+      B: Object.freeze({ shields: 1, reflect: false }),
+      A: Object.freeze({ shields: 1, reflect: false }),
+      S: Object.freeze({ shields: 2, reflect: true }),
+      SS: Object.freeze({ shields: 2, reflect: true }),
+    }),
+    text: (v) => `开局防盾 ${v.shields} 层`,
+    detail: (v) => `对决开局自带 ${v.shields} 层免费防盾${v.reflect ? "；格挡时反弹给对手" : ""}`,
   }),
-  negative: Object.freeze({
-    id: "negative",
-    name: "负片",
-    category: "space",
-    weight: 4,
-    forceRank: "S",
-    values: Object.freeze({ S: 1, SS: 1 }),
-    text: () => "不占页",
-    detail: () => "放入 Book! 时不占用页数",
+  keen: Object.freeze({
+    id: "keen", name: "敏锐", category: "battle", timing: "battle", weight: 7,
+    values: Object.freeze({
+      B: Object.freeze({ reveal: 1, flee: 10, seeIntent: false }),
+      A: Object.freeze({ reveal: 2, flee: 15, seeIntent: false }),
+      S: Object.freeze({ reveal: 2, flee: 20, seeIntent: true }),
+      SS: Object.freeze({ reveal: 3, flee: 25, seeIntent: true }),
+    }),
+    text: (v) => `看穿 ${v.reveal} 张，逃跑 +${v.flee}%`,
+    detail: (v) => `对决开局看穿 NPC ${v.reveal} 张卡，逃跑率 +${v.flee}%${v.seeIntent ? "；始终预知对手意图" : ""}`,
   }),
 });
 
 export const UNIVERSAL_AFFIX_LIST = Object.freeze(Object.values(UNIVERSAL_AFFIXES));
 
-/* ---------- Affix Resonance (共鸣) ----------
- * Equipped universal affixes across the active Book! row resonate:
- *   twin — the same affix on 2+ cards (tiers by count)
- *   pair / trio — a named recipe of different affixes (any cards, alt cards may hold two)
- * When every participating affix is S or above the resonance is 「强共鸣」(effects ×1.5).
- * Score ops (base / mult / xmult) settle after the cards, before canon synergies.
- * Economy ops (luck / voucher / discount / altMult / growth) are per pack. */
-
-export const AFFIX_RESONANCES = Object.freeze([
-  Object.freeze({ id: "twin-gild", kind: "twin", name: "金箔叠印", affixes: ["gild"], text: "烫金压着烫金，金光叠厚",
-    tiers: Object.freeze([{ at: 2, base: 3 }, { at: 3, base: 7 }, { at: 4, base: 12 }]), tone: "gold" }),
-  Object.freeze({ id: "twin-laser", kind: "twin", name: "镭射交织", affixes: ["laser"], text: "几道镭射在卡面交错",
-    tiers: Object.freeze([{ at: 2, mult: 0.3 }, { at: 3, mult: 0.7 }]), tone: "satin" }),
-  Object.freeze({ id: "twin-prism", kind: "twin", name: "棱镜回廊", affixes: ["prism"], text: "光在棱镜之间来回折射",
-    tiers: Object.freeze([{ at: 2, xmult: 1.1 }, { at: 3, xmult: 1.25 }]), tone: "prismatic" }),
-  Object.freeze({ id: "twin-glass", kind: "twin", name: "琉璃风铃", affixes: ["glass"], text: "易碎的东西挂在一起，叮当作响",
-    tiers: Object.freeze([{ at: 2, xmult: 1.15 }, { at: 3, xmult: 1.3 }]), tone: "satin" }),
-  Object.freeze({ id: "twin-echo", kind: "twin", name: "回音谷", affixes: ["echo"], text: "回声撞上回声",
-    tiers: Object.freeze([{ at: 2, mult: 0.4 }]), tone: "cosmos" }),
-  Object.freeze({ id: "twin-growth", kind: "twin", name: "雨林", affixes: ["growth"], text: "成长卡每包多长一层",
-    tiers: Object.freeze([{ at: 2, growth: 1 }, { at: 3, growth: 2 }]), tone: "emerald" }),
-  Object.freeze({ id: "twin-interest", kind: "twin", name: "复式账本", affixes: ["interest"], text: "两本账一起记息",
-    tiers: Object.freeze([{ at: 2, base: 4 }]), tone: "gold" }),
-  Object.freeze({ id: "twin-invite", kind: "twin", name: "宾客盈门", affixes: ["invite"], text: "请柬越发越多",
-    tiers: Object.freeze([{ at: 2, voucher: 4 }]), tone: "emerald" }),
-  Object.freeze({ id: "twin-omen", kind: "twin", name: "群星吉兆", affixes: ["omen"], text: "吉兆接连出现",
-    tiers: Object.freeze([{ at: 2, luck: 2 }, { at: 3, luck: 5 }]), tone: "cosmos" }),
-  Object.freeze({ id: "twin-iris", kind: "twin", name: "双色虹", affixes: ["iris"], text: "两道异彩并成双虹",
-    tiers: Object.freeze([{ at: 2, altMult: 1.1 }]), tone: "prismatic" }),
-  Object.freeze({ id: "twin-bargain", kind: "twin", name: "拼单", affixes: ["bargain"], text: "一起砍价更便宜",
-    tiers: Object.freeze([{ at: 2, discount: 3 }]), tone: "gold" }),
-  Object.freeze({ id: "twin-negative", kind: "twin", name: "暗房", affixes: ["negative"], text: "几张负片叠成显影",
-    tiers: Object.freeze([{ at: 2, mult: 0.5 }, { at: 3, mult: 1 }]), tone: "mythic" }),
-
-  Object.freeze({ id: "aurora", kind: "pair", name: "极光", affixes: ["laser", "prism"], text: "镭射穿过棱镜", xmult: 1.15, tone: "prismatic" }),
-  Object.freeze({ id: "compound", kind: "pair", name: "复利", affixes: ["gild", "interest"], text: "金子生金子", base: 5, tone: "gold" }),
-  Object.freeze({ id: "windchime", kind: "pair", name: "风铃", affixes: ["glass", "echo"], text: "玻璃的回声", xmult: 1.2, tone: "satin" }),
-  Object.freeze({ id: "auspice", kind: "pair", name: "祥瑞", affixes: ["omen", "iris"], text: "吉兆染上异彩", luck: 3, altMult: 1.1, tone: "cosmos" }),
-  Object.freeze({ id: "regular", kind: "pair", name: "熟客", affixes: ["invite", "bargain"], text: "老板认得你了", discount: 3, voucher: 3, tone: "emerald" }),
-  Object.freeze({ id: "annual-rings", kind: "pair", name: "年轮", affixes: ["growth", "echo"], text: "每一圈都在回响", growth: 1, mult: 0.2, tone: "emerald" }),
-  Object.freeze({ id: "darkroom", kind: "pair", name: "显影", affixes: ["negative", "gild"], text: "金粉落在底片上", base: 6, tone: "mythic" }),
-  Object.freeze({ id: "spectrum", kind: "pair", name: "反相光谱", affixes: ["negative", "prism"], text: "倒过来的彩虹", xmult: 1.2, tone: "mythic" }),
-  Object.freeze({ id: "triple-foil", kind: "trio", name: "三重烫印", affixes: ["gild", "laser", "prism"], text: "金、镭射、七彩一次压印", xmult: 1.2, base: 4, tone: "mythic" }),
-]);
-
-const RESONANCE_OP_KEYS = ["base", "mult", "xmult", "luck", "voucher", "discount", "altMult", "growth"];
-
-function scaleResonanceOps(ops, strong) {
-  const out = {};
-  for (const k of RESONANCE_OP_KEYS) {
-    const v = ops[k];
-    if (v === undefined) continue;
-    if (!strong) out[k] = v;
-    else if (k === "xmult" || k === "altMult") out[k] = Number((1 + (v - 1) * 1.5).toFixed(3));
-    else if (k === "growth") out[k] = v;
-    else out[k] = Number((v * 1.5).toFixed(2));
-  }
-  return out;
+function affixMinRank(def) {
+  return AFFIX_RANK_ORDER.find((r) => def.values[r] !== undefined) || "D";
 }
 
-export function resonanceDetail(ops) {
-  const parts = [];
-  if (ops.base) parts.push(`基数 +${fmtNum(ops.base)}`);
-  if (ops.mult) parts.push(`倍率 +${fmtNum(ops.mult)}`);
-  if (ops.xmult) parts.push(`倍率 ×${fmtNum(ops.xmult)}`);
-  if (ops.luck) parts.push(`每包奇运 +${fmtNum(ops.luck)}%`);
-  if (ops.voucher) parts.push(`卡包券概率 +${fmtNum(ops.voucher)}%`);
-  if (ops.discount) parts.push(`卡包 -${fmtNum(ops.discount)}%`);
-  if (ops.altMult) parts.push(`异画 ×${fmtNum(ops.altMult)}`);
-  if (ops.growth) parts.push(`成长 +${ops.growth} 层/包`);
-  return parts.join("，");
-}
-
-function pickOps(def, count) {
-  if (def.kind !== "twin") {
-    const ops = {};
-    for (const k of RESONANCE_OP_KEYS) if (def[k] !== undefined) ops[k] = def[k];
-    return { ops, at: def.affixes.length };
-  }
-  let tier = null;
-  for (const t of def.tiers) if (count >= t.at) tier = t;
-  if (!tier) return null;
-  const { at, ...ops } = tier;
-  return { ops, at };
-}
-
-/**
- * Active resonances for resolved slots (non-overflow only).
- * Each: { id, kind, name, text, tone, affixes, count, strong, ops, detail, cardIds }
- */
-export function computeAffixResonances(slots = []) {
-  const byAffix = new Map(); // id -> [{ cardId, order }]
-  for (const s of slots) {
-    if (!s || s.overflow) continue;
-    const seen = new Set();
-    for (const a of s.activeAffixes || []) {
-      if (!a || seen.has(a.id)) continue;
-      seen.add(a.id);
-      if (!byAffix.has(a.id)) byAffix.set(a.id, []);
-      byAffix.get(a.id).push({ cardId: s.cardId, order: affixRankOrder(a.rank) });
-    }
-  }
-  const active = [];
-  for (const def of AFFIX_RESONANCES) {
-    let picked;
-    let participants;
-    if (def.kind === "twin") {
-      const list = byAffix.get(def.affixes[0]) || [];
-      picked = pickOps(def, list.length);
-      if (!picked) continue;
-      participants = [...list].sort((a, b) => b.order - a.order).slice(0, picked.at);
-    } else {
-      if (!def.affixes.every((id) => (byAffix.get(id) || []).length > 0)) continue;
-      picked = pickOps(def, 0);
-      participants = def.affixes.map((id) => [...byAffix.get(id)].sort((a, b) => b.order - a.order)[0]);
-    }
-    const strong = participants.every((p) => p.order >= AFFIX_RARITIES.S.order);
-    const ops = scaleResonanceOps(picked.ops, strong);
-    const count = def.kind === "twin" ? (byAffix.get(def.affixes[0]) || []).length : def.affixes.length;
-    active.push({
-      id: def.id,
-      kind: def.kind,
-      name: def.name,
-      text: def.text,
-      tone: def.tone,
-      affixes: [...def.affixes],
-      count,
-      strong,
-      ops,
-      detail: resonanceDetail(ops),
-      cardIds: [...new Set(participants.map((p) => p.cardId))],
-    });
-  }
-  return active;
-}
-
-/** Every resonance recipe a given affix takes part in (for the codex / detail popup). */
-export function resonancesForAffix(affixId) {
-  return AFFIX_RESONANCES.filter((r) => r.affixes.includes(affixId)).map((r) => {
-    const first = r.kind === "twin" ? r.tiers[0] : r;
-    const ops = {};
-    for (const k of RESONANCE_OP_KEYS) if (first[k] !== undefined) ops[k] = first[k];
-    return {
-      id: r.id,
-      kind: r.kind,
-      name: r.name,
-      text: r.text,
-      tone: r.tone,
-      affixes: [...r.affixes],
-      need: r.kind === "twin" ? r.tiers[0].at : r.affixes.length,
-      detail: resonanceDetail(ops),
-    };
-  });
-}
-
-/* ---------- Affix rarity math (for the codex) ---------- */
-
-/** All allowed ranks of a universal affix with their wording, weakest first. */
-export function universalAffixLadder(affixId) {
-  const def = UNIVERSAL_AFFIXES[affixId];
-  if (!def) return [];
-  return AFFIX_RANK_ORDER.filter((r) => def.values[r] !== undefined).map((rank) => {
-    const v = def.values[rank];
-    return { rank, text: def.text(v), detail: def.detail(v) };
-  });
-}
-
-/**
- * Odds that ONE universal affix roll lands on this affix at this exact rank,
- * from a typical (A/B) card. Returns { p, oneIn, share } where share is the
- * affix's share of all rolls regardless of rank.
- */
-export function universalAffixOdds(affixId, rank, tableKey = "mid") {
-  const def = UNIVERSAL_AFFIXES[affixId];
-  if (!def) return null;
-  const total = UNIVERSAL_AFFIX_LIST.reduce((s, a) => s + a.weight, 0);
-  const share = def.weight / total;
-  let rankP = 1;
-  if (!def.forceRank) {
-    const table = AFFIX_RANK_WEIGHTS_BY_CARD[tableKey] || AFFIX_RANK_WEIGHTS_BY_CARD.mid;
-    const eligible = table.filter((e) => def.values[e.rank] !== undefined && e.w > 0);
-    const sum = eligible.reduce((s, e) => s + e.w, 0) || 1;
-    rankP = (eligible.find((e) => e.rank === rank)?.w || 0) / sum;
-  } else if (rank !== def.forceRank) {
-    rankP = 0;
-  }
-  const p = share * rankP;
-  return { p, oneIn: p > 0 ? Math.round(1 / p) : null, share };
-}
-
-/* Rules v2 ids -> v3 ids (idempotent, applied while normalizing saves). */
-const LEGACY_AFFIX_MAP = Object.freeze({
-  coin_base: "gild",
-  treasure: "gild",
-  coin_mult: "laser",
-  rebate: "interest",
-  discount: "bargain",
-  luck_flat: "omen",
-  luck_gain: "omen",
-  alt_foil: "iris",
-  retrigger_right: "echo",
-  mirror_left: "laser",
-  chain_pack: "invite",
-  expand: "growth",
-});
-
-function legacyAffix(item) {
-  if (!item || typeof item !== "object") return null;
-  const rank = String(item.rank || "D").toUpperCase();
-  if (UNIVERSAL_AFFIXES[item.id]) return { id: item.id, rank };
-  let id = LEGACY_AFFIX_MAP[item.id];
-  if (!id) return null;
-  if (item.id === "expand" && (rank === "S" || rank === "SS")) id = "negative";
-  if (item.id === "coin_mult" && affixRankOrder(rank) >= affixRankOrder("A")) id = "prism";
-  return { id, rank };
+function affixMaxRank(def) {
+  return [...AFFIX_RANK_ORDER].reverse().find((r) => def.values[r] !== undefined) || "SS";
 }
 
 function clampRankFor(def, rank) {
-  if (def.forceRank) return def.values[rank] !== undefined ? rank : def.forceRank;
-  if (def.values[rank] !== undefined) return rank;
-  const allowed = AFFIX_RANK_ORDER.filter((r) => def.values[r] !== undefined);
-  const order = affixRankOrder(rank);
-  return allowed.find((r) => affixRankOrder(r) >= order) || allowed[allowed.length - 1];
-}
-
-function affixMinRank(def) {
-  return AFFIX_RANK_ORDER.find((r) => def.values[r] !== undefined) || "D";
+  const r = String(rank || "").toUpperCase();
+  if (def.values[r] !== undefined) return r;
+  const allowed = AFFIX_RANK_ORDER.filter((x) => def.values[x] !== undefined);
+  const order = affixRankOrder(r);
+  return allowed.find((x) => affixRankOrder(x) >= order) || allowed[allowed.length - 1];
 }
 
 export function describeUniversalAffix(affix) {
@@ -511,6 +271,7 @@ export function describeUniversalAffix(affix) {
     kind: "universal",
     name: def.name,
     category: def.category,
+    timing: def.timing,
     rank,
     rankLabel: rankSpec.label,
     tierKey: rankSpec.key,
@@ -524,6 +285,127 @@ export function describeUniversalAffix(affix) {
     effectLabel: def.text(value),
     summary: def.detail(value),
   };
+}
+
+/* ---------- Affix id migration (v2 -> v3 -> v4, contract §4.3) ----------
+ * Lossless and idempotent. When two old affixes on one card land on the same
+ * v4 id, the higher rank is kept and bumped one more step (clamped). */
+
+const V2_TO_V3 = Object.freeze({
+  coin_base: "gild", treasure: "gild", coin_mult: "laser", rebate: "interest", discount: "bargain",
+  luck_flat: "omen", luck_gain: "omen", alt_foil: "iris", retrigger_right: "echo", mirror_left: "laser",
+  chain_pack: "invite", expand: "growth",
+});
+
+const V3_TO_V4 = Object.freeze({
+  gild: "gilt", laser: "radiance", prism: "radiance", glass: "crystal", echo: "resound", growth: "quest",
+  interest: "gilt", invite: "encore", omen: "foil", iris: "foil", bargain: "encore", negative: "expand",
+});
+
+/**
+ * Maps one stored affix to v4. `fromRules < 3` means the save predates rules v3,
+ * where `expand` was the v2 growth affix (S/SS = page-free), not v4 扩容.
+ * Returns { id, rank, legacy } or null for unknown ids.
+ */
+function migrateAffix(item, fromRules = BOOK_RULES_VERSION) {
+  if (!item || typeof item !== "object") return null;
+  let id = String(item.id || "");
+  let rank = String(item.rank || "D").toUpperCase();
+  if (!AFFIX_RARITIES[rank]) rank = "D";
+  const v2Expand = id === "expand" && Number(fromRules) < 3;
+  if (UNIVERSAL_AFFIXES[id] && !v2Expand) return { id, rank: clampRankFor(UNIVERSAL_AFFIXES[id], rank), legacy: false };
+  if (V2_TO_V3[id] && (!V3_TO_V4[id] || v2Expand)) {
+    const hi = affixRankOrder(rank) >= affixRankOrder("A");
+    if (id === "expand") id = affixRankOrder(rank) >= affixRankOrder("S") ? "negative" : "growth";
+    else if (id === "coin_mult" && hi) id = "prism";
+    else id = V2_TO_V3[id];
+  }
+  if (!V3_TO_V4[id]) return null;
+  if (id === "laser" && affixRankOrder(rank) < affixRankOrder("A")) rank = "A";
+  if (id === "negative" && affixRankOrder(rank) < affixRankOrder("S")) rank = "S";
+  const v4 = V3_TO_V4[id];
+  return { id: v4, rank: clampRankFor(UNIVERSAL_AFFIXES[v4], rank), legacy: true };
+}
+
+/** Normalizes one card's affix shelf (and migrates old ids). */
+export function normalizeCardAffixEntry(raw, hasAltArt = false, { fromRules = BOOK_RULES_VERSION } = {}) {
+  const groups = new Map(); // v4 id -> { best, count, legacy }
+  const rawToV4 = new Map();
+  if (Array.isArray(raw?.unlocked)) {
+    for (const item of raw.unlocked) {
+      const mapped = migrateAffix(item, fromRules);
+      if (!mapped) continue;
+      rawToV4.set(String(item.id), mapped.id);
+      const g = groups.get(mapped.id) || { best: mapped.rank, count: 0, legacy: false };
+      if (affixRankOrder(mapped.rank) > affixRankOrder(g.best)) g.best = mapped.rank;
+      g.count += 1;
+      g.legacy = g.legacy || mapped.legacy;
+      groups.set(mapped.id, g);
+    }
+  }
+  const unlocked = [];
+  for (const [id, g] of groups) {
+    const def = UNIVERSAL_AFFIXES[id];
+    let rank = g.best;
+    if (g.count >= 2 && g.legacy) {
+      const bumped = upgradeAffixRank(rank, 1);
+      rank = affixRankOrder(bumped) <= affixRankOrder(affixMaxRank(def)) ? bumped : affixMaxRank(def);
+    }
+    unlocked.push({ id, rank: clampRankFor(def, rank) });
+  }
+  unlocked.sort((a, b) => affixRankOrder(b.rank) - affixRankOrder(a.rank) || a.id.localeCompare(b.id));
+  const have = new Set(unlocked.map((a) => a.id));
+  const maxSlots = cardMaxAffixSlots(hasAltArt);
+  const equipped = [];
+  if (Array.isArray(raw?.equipped)) {
+    for (const rawId of raw.equipped) {
+      const id = rawToV4.get(String(rawId)) || migrateAffix({ id: rawId, rank: "S" }, fromRules)?.id || String(rawId);
+      if (have.has(id) && !equipped.includes(id) && equipped.length < maxSlots) equipped.push(id);
+    }
+  }
+  if (equipped.length === 0) {
+    for (const item of unlocked) {
+      if (equipped.length >= maxSlots) break;
+      equipped.push(item.id);
+    }
+  }
+  return { unlocked, equipped };
+}
+
+/* ---------- Affix codex helpers ---------- */
+
+/** All allowed ranks of a universal affix with their wording, weakest first. */
+export function universalAffixLadder(affixId) {
+  const def = UNIVERSAL_AFFIXES[affixId];
+  if (!def) return [];
+  return AFFIX_RANK_ORDER.filter((r) => def.values[r] !== undefined).map((rank) => {
+    const v = def.values[rank];
+    return { rank, text: def.text(v), detail: def.detail(v) };
+  });
+}
+
+const AFFIX_RANK_WEIGHTS = Object.freeze({
+  low: Object.freeze([{ rank: "D", w: 46 }, { rank: "B", w: 32 }, { rank: "A", w: 15 }, { rank: "S", w: 5.5 }, { rank: "SS", w: 1.5 }]),
+  mid: Object.freeze([{ rank: "D", w: 28 }, { rank: "B", w: 36 }, { rank: "A", w: 23 }, { rank: "S", w: 10 }, { rank: "SS", w: 3 }]),
+  high: Object.freeze([{ rank: "D", w: 10 }, { rank: "B", w: 28 }, { rank: "A", w: 34 }, { rank: "S", w: 21 }, { rank: "SS", w: 7 }]),
+  alt: Object.freeze([{ rank: "D", w: 0 }, { rank: "B", w: 22 }, { rank: "A", w: 38 }, { rank: "S", w: 28 }, { rank: "SS", w: 12 }]),
+  fullArt: Object.freeze([{ rank: "A", w: 50 }, { rank: "S", w: 35 }, { rank: "SS", w: 15 }]),
+});
+
+/**
+ * Odds that ONE universal affix roll lands on this affix at this exact rank.
+ * Returns { p, oneIn, share } (share = the affix's share of all rolls).
+ */
+export function universalAffixOdds(affixId, rank, tableKey = "mid") {
+  const def = UNIVERSAL_AFFIXES[affixId];
+  if (!def) return null;
+  const total = UNIVERSAL_AFFIX_LIST.reduce((s, a) => s + a.weight, 0);
+  const share = def.weight / total;
+  const table = AFFIX_RANK_WEIGHTS[tableKey] || AFFIX_RANK_WEIGHTS.mid;
+  const eligible = table.filter((e) => def.values[e.rank] !== undefined && e.w > 0);
+  const sum = eligible.reduce((s, e) => s + e.w, 0) || 1;
+  const p = share * ((eligible.find((e) => e.rank === String(rank).toUpperCase())?.w || 0) / sum);
+  return { p, oneIn: p > 0 ? Math.round(1 / p) : null, share };
 }
 
 export function isGameDeckCard(card) {
@@ -540,6 +422,11 @@ const CREATURE_CARDS = new Set([
 ]);
 const JEWEL_CARDS = new Set(["073", "074", "075", "076", "077", "078", "079"]);
 const EGG_CARDS = new Set(["037", "038", "039", "040", "041", "042", "043", "044", "045"]);
+/** Event-only cards (contract §3). Mirrors pack-ladder's list so this module stays standalone. */
+const RESERVED_CARD_IDS = new Set([
+  "000", "002", "017", "005", "008", "015", "031", "035", "046", "053", "054", "077", "079", "092", "099",
+]);
+const FUEL_CARD_ID = "14170";
 
 export function cardTags(id) {
   const tags = [];
@@ -547,284 +434,532 @@ export function cardTags(id) {
   if (CREATURE_CARDS.has(id)) tags.push("creature");
   if (JEWEL_CARDS.has(id)) tags.push("jewel");
   if (EGG_CARDS.has(id)) tags.push("egg");
+  if (VAULT_DEFS[id]) tags.push("vault");
+  if (GROWTH_BASE[id]) tags.push("growth");
   return tags;
 }
 
-/* ---------- Exclusive Affixes (one per card, rarity = card rarity) ----------
- * Fields understood by the engine:
- *   per trigger:  base, mult, xmult, xbase
- *   when: { if, base?, mult?, xmult? }   if ∈ first|last|edge|waterAdj|dupPull|newPull|rarePull|lowPull|noNew
- *   per:  { by, base?, mult?, xmult?, max? }  by ∈ creature|deckCard|emptyPage|rarityKind|dupPull|newPull|synergy|unlockedPack|adjacent|owned10|egg
- *   retrigger: right|left|both|first|self|waterSelf     copy: right|left|first     mirror: left|right
- *   grow: { per, cap }   random: [{ w, base?, mult?, xmult?, voucher?, label }]   consumeLeft   wander: random|swapRight|swapLeft
- *   harvest: n (voucher every n settles)   dice   diceShield: half|void
- *   passives: free, freeRight, pageCost, pages, discount, altMult, luckFloor, luckGain, omen, invite, pocket, passbook,
- *             paladin, pocketSpeed, pocketMax, upgradeAll, upgradeAdj, upgradeSelf, glassSafe, growBoost
- *   instant (on pull, even outside Book!): { coins?, voucher?, luck? }
- */
+/* ---------- Vault definitions (contract §5.3) ---------- */
+
+export const VAULT_DEFS = Object.freeze({
+  "022": Object.freeze({ kind: "charges", name: "四次元腹袋", intervalMs: 300000, perCharge: 10, maxCharges: 3 }),
+  "046": Object.freeze({ kind: "charges", name: "沐浴金池", intervalMs: 480000, perChargeByLevel: Object.freeze([20, 27, 34, 41, 48]), maxChargesByLevel: Object.freeze([2, 2, 2, 3, 3]), waterBoost: 1.5 }),
+  "008": Object.freeze({ kind: "pond", name: "等差养鱼池", intervalMs: 240000, packStep: 1, step: 5, capByLevel: Object.freeze([120, 180, 240, 300, 360]) }),
+  "006": Object.freeze({ kind: "wine", name: "陈酿酒坛", intervalMs: 360000, packStep: 1, ladder: Object.freeze([0, 10, 25, 45, 75, 115, 170]), topByLevel: Object.freeze([170, 200, 235, 265, 300]) }),
+  "009": Object.freeze({ kind: "tree", name: "四季果树", intervalMs: 360000, packsPerUnit: 2, perUnit: 15, maxUnits: 6, fullBonusPack: "adventure" }),
+  "098": Object.freeze({ kind: "pile", name: "吞金银盆", onDupByLevel: Object.freeze([10, 14, 18, 21, 24]), capByLevel: Object.freeze([160, 185, 210, 235, 260]) }),
+  "089": Object.freeze({ kind: "pile", name: "贪婪国库", taxPct: 25, onWin: 25, capByLevel: Object.freeze([200, 230, 260, 290, 320]) }),
+});
+
+const TIMED_VAULT_KINDS = new Set(["charges", "pond", "wine", "tree"]);
+const WATER_VAULTS = new Set(["046", "008", "006"]);
+const byLevel = (arr, level) => arr[Math.max(0, Math.min(arr.length - 1, (level || 1) - 1))];
+
+/* ---------- Card growth (contract §5.2) ----------
+ * Only active (non-overflow) Book! cards gain exp. Exp is stored per card id
+ * forever (dupes / alt art / re-equipping keep it). Eggs are single-threshold
+ * awakenings. Tracks name the event that grants exp. */
+
+const DEFAULT_LEVELS = Object.freeze([0, 3, 8, 15, 25]);
+
+function growthBase(tracks, label, extra = {}) {
+  const list = Array.isArray(tracks) ? tracks : [tracks];
+  return Object.freeze({ track: list[0], tracks: Object.freeze(list), levels: DEFAULT_LEVELS, label, ...extra });
+}
+
+const GROWTH_BASE = Object.freeze({
+  "003": growthBase("harvestTrigger", "涌泉", { awakenText: "每 3 次收菜，右邻连触发 2 次" }),
+  "004": growthBase("plainPull", "美肌"),
+  "006": growthBase("agedWine", "酿造"),
+  "007": growthBase("packOpened", "孕育", { levels: Object.freeze([0, 10, 20, 30, 40]), cycle: 10 }),
+  "008": growthBase("deepPond", "养鱼"),
+  "014": growthBase("dupPull", "剪缘", { levels: Object.freeze([0, 5, 15, 30, 50]) }),
+  "036": growthBase(["dupPull", "shatter"], "回收"),
+  "037": growthBase("harvestTrigger", "孵化", { levels: Object.freeze([0, 12]), egg: true }),
+  "038": growthBase("rarePull", "孵化", { levels: Object.freeze([0, 6]), egg: true }),
+  "039": growthBase(["battleWin", "eventDone"], "孵化", { levels: Object.freeze([0, 15]), egg: true, expBy: Object.freeze({ battleWin: 5, eventDone: 3 }) }),
+  "040": growthBase("packOpened", "孵化", { levels: Object.freeze([0, 10]), egg: true }),
+  "041": growthBase("moveSpell", "孵化", { levels: Object.freeze([0, 5]), egg: true }),
+  "042": growthBase("newCard", "孵化", { levels: Object.freeze([0, 10]), egg: true }),
+  "043": growthBase("diceRoll", "孵化", { levels: Object.freeze([0, 8]), egg: true }),
+  "044": growthBase("firstSlotHarvest", "孵化", { levels: Object.freeze([0, 6]), egg: true }),
+  "045": growthBase("harvestCoins", "孵化", { levels: Object.freeze([0, 500]), egg: true, coinExp: true }),
+  "046": growthBase("harvestClaim", "金粉"),
+  "050": growthBase(["packOpened", "battleWin"], "进化"),
+  "051": growthBase("harvestTrigger", "龙息", { awakenText: "满级开口说话：对决破盾" }),
+  "054": growthBase("harvestTrigger", "羽化"),
+  "055": growthBase(["grudge"], "记仇", { levels: Object.freeze([0, 3]), consumable: true }),
+  "059": growthBase("harvestClaim", "速成", { levels: Object.freeze([0, 1, 2, 4, 6]) }),
+  "069": growthBase("harvestClaim", "生发"),
+  "076": growthBase("roam", "流浪"),
+  "077": growthBase("altPull", "召美"),
+  "084": growthBase("deflect", "圣光"),
+  "085": growthBase("block", "替身"),
+  "089": growthBase("taxed", "征税"),
+  "093": growthBase("owned", "图鉴", { levels: Object.freeze([0, 20, 40, 60, 80]), auto: true }),
+  "094": growthBase("steal", "盗术", { levels: Object.freeze([0, 5]) }),
+  "098": growthBase("dupPull", "存银"),
+});
+
+/** Level (1-based) of a growth card for an exp value. Non-growth cards are always 1. */
+export function cardLevel(cardId, exp = 0) {
+  const def = GROWTH_BASE[String(cardId)];
+  if (!def) return 1;
+  const v = Math.max(0, Number(exp) || 0);
+  let level = 1;
+  for (let i = 1; i < def.levels.length; i += 1) if (v >= def.levels[i]) level = i + 1;
+  return level;
+}
+
+/** UI view of one growth card. For 093 pass the unique collection size as `exp`. */
+export function growthView(cardId, exp = 0) {
+  const id = String(cardId);
+  const def = GROWTH_BASE[id];
+  if (!def) return null;
+  const value = Math.max(0, Math.floor(Number(exp) || 0));
+  const level = cardLevel(id, value);
+  const maxLevel = def.levels.length;
+  const maxed = level >= maxLevel;
+  let nextExp = maxed ? null : def.levels[level];
+  let floor = def.levels[level - 1];
+  if (def.cycle) {
+    nextExp = (Math.floor(value / def.cycle) + 1) * def.cycle;
+    floor = nextExp - def.cycle;
+  }
+  const progress = nextExp == null ? 1 : Math.max(0, Math.min(1, (value - floor) / Math.max(1, nextExp - floor)));
+  return {
+    cardId: id,
+    level,
+    maxLevel,
+    exp: value,
+    nextExp,
+    progress: r2(progress),
+    awakened: maxed,
+    maxed,
+    egg: Boolean(def.egg),
+    label: def.label,
+    track: def.track,
+    awakenText: GROWTH_DEFS[id]?.awakenText || null,
+  };
+}
+
+/* ---------- Exclusive effects (one per card, contract §5.6 / plan §七) ----------
+ * Harvest ops (per trigger):  base · mult (+倍率) · xmult (×倍率) · xbase (×已累计底金)
+ *   when: { if: first|last|edge|waterAdj|adjFuel, ...ops }
+ *   per:  { by: creature|deckCard|emptyPage|rarityKind|adjacent|owned10|unlockedPack, base?|mult?|xmult?, max? }
+ *   wallet {per,max} · lastHarvestPct · mimicBest · balance · random[] · dice · revenge · cascade
+ * Triggers: retrigger right|left|both|first|last|self|edges · retriggerBurst · copy right|left|first|rarest
+ *   · mirror left|right (+mirrorBoost) · consumeLeft · flipAdj · triggerCap
+ * After harvest: wander random|swapRight|swapLeft
+ * Layout: free · freeRight · halfRight · pageCost · pages · fixedPage · upgradeAll/Adj/Self
+ * Risk: glassSafe · firstSafe · diceShield half|void · diceCap · diceDodge
+ * Shop / packs: discount · altMult · encore · extraDraw · streak · consolation · pearl · births
+ *   · repairEvery · rareEvery · altVoucher/fullArtPct · newCardVault · instant {coins|voucher|spells}
+ * Growth / luck: growth · expBoost · firstExp · eggBoost · luckFloor · luckVisible · luckPerPack · chanceMult
+ * Vaults: vault · vaultSpeed · vaultCap · adjWaterSpeed
+ * Adventure: battle {...} · event {...} · autoBlock · stealCount · sever/severSlots · genie
+ * `lv: { field|"a.b": [perLevel] }` sets values by growth level; `awake` merges at max level.
+ * `text` may be a function of the resolved spec. */
 
 const EX = {
   // 000–009 · 天地与源泉
-  "000": { name: "神赐", text: "全书通用词条升一阶", upgradeAll: 1 },
-  "001": { name: "密林", text: "奇兽越多，倍率越高", per: { by: "creature", mult: 0.25 } },
-  "002": { name: "海岸", text: "Book! 扩出两页", pages: 2, base: 4 },
-  "003": { name: "涌泉", text: "右邻再结算一次", retrigger: "right", base: 2 },
-  "004": { name: "美肌", text: "异画更易出现", altMult: 1.25, omen: 2 },
-  "005": { name: "神隐", text: "右邻不占页", freeRight: true, mult: 0.1 },
-  "006": { name: "酒泉", text: multText(0.3), mult: 0.3 },
-  "007": { name: "孕育", text: "随拆包不断成长", grow: { per: 1, cap: 16 } },
-  "008": { name: "幻池", text: "复制右邻的专属词条", copy: "right" },
-  "009": { name: "丰收", text: "定期结出卡包券", harvest: 6, base: 4 },
+  "000": { name: "神赐", text: "全书词条 +1 阶", upgradeAll: 1, chanceMult: 2, battle: { npcWontSteal: true } },
+  "001": { name: "密林", text: "每只奇兽底金 +8", per: { by: "creature", base: 8 }, battle: { alliesPer: 2 } },
+  "002": { name: "海岸", text: "扩 2 页，末格再触发", pages: 2, retrigger: "last" },
+  "003": { name: "涌泉", text: "右邻再触发 1 次", retrigger: "right", adjWaterSpeed: 1.5, growth: true, awake: { retriggerBurst: 3 } },
+  "004": { name: "美肌", text: (s) => `异画率 ×${fmtNum(s.altMult)}`, altMult: 1.25, growth: true, lv: { altMult: [1.25, 1.4, 1.6, 1.8, 2] } },
+  "005": { name: "神隐", text: "右邻不占页", freeRight: true, battle: { alwaysFlee: true } },
+  "006": { name: "酒泉", text: (s) => `陈酿酒坛，满坛 ${byLevel(VAULT_DEFS["006"].topByLevel, s.level)}`, vault: true, growth: true },
+  "007": { name: "孕育", text: "每 10 经验生 1 张卡", births: 10, growth: true },
+  "008": { name: "幻池", text: (s) => `养鱼池，封顶 ${byLevel(VAULT_DEFS["008"].capByLevel, s.level)}`, vault: true, growth: true },
+  "009": { name: "丰收", text: "6 颗金果，满树送券", vault: true },
   // 010–019 · 金色道具
-  "010": { name: "导游", text: "解锁的卡包越多，金币越多", per: { by: "unlockedPack", base: 2 } },
-  "011": { name: "天秤", text: "补强较弱的一方", balance: true },
-  "012": { name: "辞典", text: "抽到新卡时倍率大增", per: { by: "newPull", mult: 0.4 } },
-  "013": { name: "存折", text: "开启奇运储蓄", passbook: true, omen: 2 },
-  "014": { name: "断缘", text: "重复卡化为金币", per: { by: "dupPull", base: 4 } },
-  "015": { name: "许愿", text: "每包实现一个随机愿望", random: [
-    { w: 40, base: 12, label: "愿望 · 金币" },
-    { w: 40, xmult: 1.6, label: "愿望 · 倍率" },
-    { w: 20, voucher: 1, label: "愿望 · 卡包券" },
-  ] },
-  "016": { name: "忠告", text: "左邻再结算一次", retrigger: "left", mult: 0.1 },
-  "017": { name: "圣息", text: "出珍稀卡时倍率暴涨，玻璃不碎", when: { if: "rarePull", xmult: 2.5 }, glassSafe: true, altMult: 1.15 },
-  "018": { name: "媚眼", text: "卡包降价", discount: 8 },
-  "019": { name: "游魂", text: "奇运小增，底运常驻", omen: 3, luckFloor: 4 },
+  "010": { name: "导游", text: "稀有事件率 ×2", event: { rareEventMult: 2 } },
+  "011": { name: "天秤", text: "补强较弱的一方", balance: { below: 1.5, mult: 0.4, base: 20 } },
+  "012": { name: "辞典", text: "新卡推进金库 1 轮", newCardVault: 1 },
+  "013": { name: "存折", text: "奇运可见，清空补 10%", luckVisible: true, luckFloor: 10 },
+  "014": { name: "断缘", text: (s) => `剪影板 ${s.severSlots} 个剪位`, sever: true, severSlots: 1, growth: true, lv: { severSlots: [1, 2, 3, 4, 5] } },
+  "015": { name: "神灯", text: "一次性神灯三选一", genie: true },
+  "016": { name: "忠告", text: "左邻再触发 1 次", retrigger: "left", event: { markBest: true } },
+  "017": { name: "圣息", text: "收菜 ×1.8，晶脆不碎", xmult: 1.8, glassSafe: true, luckFloor: 10 },
+  "018": { name: "媚眼", text: "连买同包每次 -5%", streak: { per: 5, max: 20 } },
+  "019": { name: "游魂", text: "事件免疫负面", event: { immuneNegative: true } },
   // 020–029
-  "020": { name: "心度", text: "空手而归时给予补偿", when: { if: "lowPull", base: 10 }, luckFloor: 4 },
-  "021": { name: "透视", text: "异画稍易出现", altMult: 1.15, base: 2 },
-  "022": { name: "口袋", text: "不占页，腹袋定时产币", free: true, pocket: true },
-  "023": { name: "即兴", text: "每包随机灵感", random: [
-    { w: 50, base: 6, label: "灵感 · 金币" },
-    { w: 50, mult: 0.3, label: "灵感 · 倍率" },
+  "020": { name: "心度", text: "全杂卡补偿 12 金币", consolation: 12, luckFloor: 5 },
+  "021": { name: "骷髅", text: "对决预知意图", battle: { seeIntent: true } },
+  "022": { name: "腹袋", text: "不占页，5 分钟存 10", free: true, vault: true },
+  "023": { name: "即兴", text: "随机：底金/倍率/咒语", random: [
+    { w: 45, base: 30, label: "灵感 · 底金" },
+    { w: 40, xmult: 1.6, label: "灵感 · 倍率" },
+    { w: 15, spell: 1, label: "灵感 · 咒语" },
   ] },
-  "024": { name: "如果", text: xmultText(1.2), xmult: 1.2 },
-  "025": { name: "大吉", text: "连续大吉倍率递增，大凶归零", dice: true },
-  "026": { name: "代班", text: "腹袋产得更快、存得更多", pocketSpeed: 1.35, pocketMax: 2, base: 2 },
-  "027": { name: "回数", text: "卡包略降价，偶尔赠券", discount: 5, invite: 4 },
-  "028": { name: "换台", text: "倍率小增，每包后与右邻换位", mult: 0.2, wander: "swapRight" },
-  "029": { name: "预约", text: "抽到时立得卡包券", instant: { voucher: 1 }, discount: 4 },
+  "024": { name: "如果", text: "收菜 ×1.35", xmult: 1.35 },
+  "025": { name: "大吉", text: "收菜掷骰，大吉连乘", dice: true },
+  "026": { name: "代班", text: "金库产速 ×1.35", vaultSpeed: 1.35, vaultCap: 1 },
+  "027": { name: "回数", text: "首张咒语 50% 不耗", discount: 5, battle: { firstSpellFreeChance: 0.5 } },
+  "028": { name: "换台", text: "倍率 +0.3，收后换位", mult: 0.3, wander: "swapRight" },
+  "029": { name: "预约", text: "抽到立赠指定包券", instant: { voucher: "pure_slot" } },
   // 030–039
-  "030": { name: "软垫", text: "大凶时保住一半", diceShield: "half", base: 3 },
-  "031": { name: "往返", text: "左右邻各再结算一次", retrigger: "both" },
-  "032": { name: "歌喉", text: multText(0.2), mult: 0.2 },
-  "033": { name: "亲近", text: "邻居越多，倍率越高", per: { by: "adjacent", mult: 0.4 } },
-  "034": { name: "问卷", text: "稀有度越杂，金币越多", per: { by: "rarityKind", base: 2 } },
-  "035": { name: "拟态", text: "复制左邻的专属词条", copy: "left" },
-  "036": { name: "回收", text: "重复卡越多，倍率越高", per: { by: "dupPull", mult: 0.3 } },
-  // 037–045 eggs: slow growth with a small personality each
-  "037": { name: "孵化", text: "缓慢成长", grow: { per: 0.5, cap: 10 }, base: 1 },
-  "038": { name: "孵化", text: "缓慢成长，异画略易出现", grow: { per: 0.5, cap: 8 }, altMult: 1.08 },
-  "039": { name: "孵化", text: "缓慢成长，卡包略降价", grow: { per: 0.5, cap: 8 }, discount: 2 },
-  "040": { name: "孵化", text: "蛋越多，倍率越高", per: { by: "egg", mult: 0.1 }, grow: { per: 0.25, cap: 6 } },
-  "041": { name: "孵化", text: "缓慢成长", grow: { per: 0.5, cap: 10 }, base: 1 },
-  "042": { name: "孵化", text: "缓慢成长，奇运微增", grow: { per: 0.5, cap: 8 }, omen: 1 },
-  "043": { name: "孵化", text: "风险骰子大吉更快叠加", diceBoost: 1, grow: { per: 0.25, cap: 6 } },
-  "044": { name: "孵化", text: "位于首格时倍率小增", when: { if: "first", mult: 0.2 }, grow: { per: 0.25, cap: 6 } },
-  "045": { name: "孵化", text: "缓慢成长，卡包略降价", grow: { per: 0.5, cap: 8 }, discount: 2 },
+  "030": { name: "软垫", text: "大凶保住一半", diceShield: "half", battle: { swapBest: true } },
+  "031": { name: "往返", text: "左右邻各再触发 1 次", retrigger: "both" },
+  "032": { name: "歌喉", text: "复制本轮最高底金", mimicBest: true },
+  "033": { name: "亲近", text: "左右邻方向翻转", flipAdj: true },
+  "034": { name: "问卷", text: "每种稀有度底金 +6", per: { by: "rarityKind", base: 6 }, battle: { probe: true } },
+  "035": { name: "拟态", text: "复制左邻专属", copy: "left", fixedPage: true },
+  "036": { name: "回收", text: (s) => `每 ${s.repairEvery} 包修复晶脆`, repairEvery: 8, growth: true, lv: { repairEvery: [8, 7, 6, 5, 4] } },
+  // 037–045 · 九颗大师之蛋 (text = hatch task; awakeText once awakened)
+  "037": { name: "运动员", text: "孵化：重触发 12 次", growth: true, awakeText: "首尾格各再触发 1 次", awake: { retrigger: "edges" } },
+  "038": { name: "艺术家", text: "孵化：开出 6 张珍卡", growth: true, awakeText: "异画 ×1.8，10 包送券", awake: { altMult: 1.8, rareEvery: 10 } },
+  "039": { name: "政治家", text: "孵化：胜战或事件", growth: true, awakeText: "收菜 ×1.5", awake: { xmult: 1.5 } },
+  "040": { name: "音乐家", text: "孵化：携行拆 10 包", growth: true, awakeText: "每连跳 3 步再放大", awake: { cascade: { every: 3, step: 0.15, max: 2 } } },
+  "041": { name: "飞行员", text: "孵化：移动咒语 5 次", growth: true, awakeText: "开包 +28% 多开 1 张", awake: { extraDraw: 28 } },
+  "042": { name: "作家", text: "孵化：新收录 10 种", growth: true, awakeText: "每 10 种收录 ×1.06", awake: { per: { by: "owned10", xmult: 1.06 } } },
+  "043": { name: "赌徒", text: "孵化：掷骰 8 次", growth: true, awakeText: "大吉上限 ×4.5", awake: { diceCap: 4.5, diceDodge: 0.5 } },
+  "044": { name: "演员", text: "孵化：首格收菜 6 次", growth: true, awakeText: "首格复制最稀有专属", awake: { copy: "rarest" } },
+  "045": { name: "社长", text: "孵化：收菜累计 500", growth: true, awakeText: "底金 +45，商店 75 折", awake: { base: 45, discount: 25 } },
   // 046–054 · 少女与掌心伙伴
-  "046": { name: "金粉", text: "+适量金币，邻水时再结算", base: 6, retrigger: "waterSelf" },
-  "047": { name: "安眠", text: "腹袋产得更快", pocketSpeed: 1.5, base: 3 },
-  "048": { name: "芬芳", text: "相邻卡的通用词条升一阶", upgradeAdj: 1 },
-  "049": { name: "人鱼", text: "倍率小增，奇运小增", mult: 0.2, omen: 3 },
-  "050": { name: "进化", text: "奇兽越多，金币越多", base: 3, per: { by: "creature", base: 2 } },
-  "051": { name: "龙息", text: xmultText(1.4), xmult: 1.4 },
-  "052": { name: "献珠", text: "抽到时立得金币", instant: { coins: 12 }, base: 3 },
-  "053": { name: "虫王", text: "奇兽越多，金币越多", per: { by: "creature", base: 3 } },
-  "054": { name: "羽化", text: "羁绊越多，倍率越高", per: { by: "synergy", mult: 0.3 } },
+  "046": { name: "金粉", text: (s) => `8 分钟存 ${byLevel(VAULT_DEFS["046"].perChargeByLevel, s.level)}，邻水加速`, vault: true, growth: true },
+  "047": { name: "安眠", text: "定时金库产速 ×1.6", vaultSpeed: 1.6 },
+  "048": { name: "芬芳", text: "左右邻词条 +1 阶", upgradeAdj: 1 },
+  "049": { name: "人鱼", text: "邻水每包奇运 +3", luckPerPack: 3, needWaterAdj: true },
+  "050": { name: "进化", text: (s) => `每只奇兽底金 +${s.per.base}`, per: { by: "creature", base: 6 }, growth: true, lv: { "per.base": [6, 10, 14, 18, 22] } },
+  "051": { name: "龙息", text: (s) => `收菜 ×${fmtNum(s.xmult)}`, xmult: 1.3, growth: true, lv: { xmult: [1.3, 1.5, 1.7, 1.95, 2.2] }, awake: { battle: { shieldBreak: true } } },
+  "052": { name: "献珠", text: "抽到立得 25 金币", instant: { coins: 25 }, pearl: { every: 8, coins: 60 } },
+  "053": { name: "虫王", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 }, instant: { voucher: "wilds" } },
+  "054": { name: "羽化", text: (s) => `收菜 ×${fmtNum(s.xmult)}`, xmult: 1.2, growth: true, lv: { xmult: [1.2, 1.35, 1.5, 1.65, 1.8] } },
   // 055–063 · 商店街
-  "055": { name: "复仇", text: "没抽到新卡时倍率放大", when: { if: "noNew", xmult: 1.5 } },
-  "056": { name: "留影", text: "借用左邻的通用词条", mirror: "left" },
-  "057": { name: "暗格", text: "Book! 扩出两页", pages: 2 },
-  "058": { name: "回放", text: "自身再结算一次", retrigger: "self", base: 3 },
-  "059": { name: "速成", text: "快速成长，但上限较低", grow: { per: 1.5, cap: 9 } },
-  "060": { name: "速递", text: "抽到时立得卡包券", instant: { voucher: 1 }, base: 2 },
-  "061": { name: "体检", text: "钱包越鼓，金币越多", interest: { per: 10, cap: 8 } },
-  "062": { name: "王座", text: "首格卡再结算一次", retrigger: "first" },
-  "063": { name: "饱餐", text: gainText(5), base: 5 },
+  "055": { name: "复仇", text: "记仇满 3，收菜 ×2", revenge: 2, growth: true },
+  "056": { name: "留影", text: "上次收菜 15% 垫底金", lastHarvestPct: 15 },
+  "057": { name: "暗格", text: "扩 2 页，首格不碎", pages: 2, firstSafe: true },
+  "058": { name: "回放", text: "自身再触发 1 次", retrigger: "self" },
+  "059": { name: "速成", text: (s) => `打工底金 +${s.base}`, base: 8, growth: true, lv: { base: [8, 12, 16, 18, 20] } },
+  "060": { name: "速递", text: "抽到立送 2 张咒语", instant: { spells: 2 } },
+  "061": { name: "体检", text: "钱包每 20 金币 +1", wallet: { per: 20, max: 30 } },
+  "062": { name: "王座", text: "首格再触发，经验 ×2", retrigger: "first", firstExp: 2 },
+  "063": { name: "饱餐", text: "收菜底金 +18", base: 18 },
   // 064–072 · 药柜（带副作用）
-  "064": { name: "媚药", text: "倍率放大，金币略减", xmult: 1.3, base: -4 },
-  "065": { name: "回春", text: "全书成长加速", growBoost: 1, base: 3 },
-  "066": { name: "瘦身", text: "空页越多，倍率越高", per: { by: "emptyPage", mult: 0.3 } },
-  "067": { name: "增高", text: "位于末格时倍率提升", mult: 0.1, when: { if: "last", mult: 0.3 } },
-  "068": { name: "精力", text: "倍率大幅放大，金币减少", xmult: 1.45, base: -6 },
-  "069": { name: "生发", text: "稳步成长", grow: { per: 0.75, cap: 10 } },
-  "070": { name: "肌肉", text: "+大量金币，倍率略降", base: 11, mult: -0.15 },
-  "071": { name: "吸引", text: "有时赠送卡包券", invite: 8, base: 2 },
-  "072": { name: "整形", text: "自身通用词条升一阶", upgradeSelf: 1, base: 3 },
+  "064": { name: "媚药", text: "收菜 ×1.45，底金 -10", xmult: 1.45, base: -10 },
+  "065": { name: "回春", text: "成长经验每次 +1", expBoost: 1 },
+  "066": { name: "瘦身", text: "每个空页倍率 +0.3", per: { by: "emptyPage", mult: 0.3 } },
+  "067": { name: "增高", text: "放末格收菜 ×1.8", when: { if: "last", xmult: 1.8 } },
+  "068": { name: "精力", text: "×1.7，重触发上限 6", xmult: 1.7, base: -15, triggerCap: 6 },
+  "069": { name: "生发", text: (s) => `底金 +${s.base}，稳步生长`, base: 4, growth: true, lv: { base: [4, 9, 16, 25, 36] } },
+  "070": { name: "肌肉", text: "底金 +36，倍率 -0.15", base: 36, mult: -0.15 },
+  "071": { name: "吸引", text: "赠券与多开率提升", encore: 8, extraDraw: 10 },
+  "072": { name: "整形", text: "自身词条 +1 阶", upgradeSelf: 1 },
   // 073–079 · 命运珠宝盒
-  "073": { name: "转嫁", text: "吞掉左邻，倍率大幅放大", consumeLeft: true, xmult: 1.6 },
-  "074": { name: "挚友", text: "邻居越多，金币越多", per: { by: "adjacent", base: 4 } },
-  "075": { name: "变色", text: "每包一次随机奇遇", random: [
-    { w: 35, base: 14, label: "奇遇 · 金币" },
-    { w: 30, xmult: 2, label: "奇遇 · 翻倍" },
+  "073": { name: "转嫁", text: "吞掉左邻，收菜 ×2", consumeLeft: true, xmult: 2, battle: { curseTransfer: true } },
+  "074": { name: "挚友", text: "每个邻居底金 +12", per: { by: "adjacent", base: 12 } },
+  "075": { name: "变色", text: "奇遇：×2.2 或落空", random: [
+    { w: 35, xmult: 2.2, label: "奇遇 · 翻倍" },
+    { w: 30, base: 45, label: "奇遇 · 金币" },
     { w: 35, label: "奇遇 · 落空" },
   ] },
-  "076": { name: "流浪", text: "倍率放大，每包后随机换位", xmult: 1.3, wander: "random" },
-  "077": { name: "召美", text: "异画大幅易出现", altMult: 1.5 },
-  "078": { name: "孤寂", text: "空页越多，倍率越大", per: { by: "emptyPage", xmult: 1.25 } },
-  "079": { name: "虹光", text: "稀有度越杂，倍率越高", per: { by: "rarityKind", mult: 0.15 } },
+  "076": { name: "流浪", text: (s) => `收菜 ×${fmtNum(s.xmult)}，收后换位`, xmult: 1.35, wander: "random", growth: true, lv: { xmult: [1.35, 1.5, 1.7, 1.9, 2.1] } },
+  "077": { name: "召美", text: (s) => (s.altVoucher ? "异画 ×1.5，出异画送券" : "异画率 ×1.5"), altMult: 1.5, growth: true, lv: { altVoucher: [0, 1, 1, 1, 1], fullArtPct: [0, 0, 0, 20, 30] } },
+  "078": { name: "孤寂", text: "每个空页收菜 ×1.2", per: { by: "emptyPage", xmult: 1.2 } },
+  "079": { name: "虹光", text: "每种稀有度 ×1.12", per: { by: "rarityKind", xmult: 1.12 } },
   // 080–099 · 器物与伙伴
-  "080": { name: "浮游", text: "不占页", free: true, base: 2 },
-  "081": { name: "星环", text: "出战卡越多，倍率越高", per: { by: "deckCard", mult: 0.2 }, luckFloor: 6 },
-  "082": { name: "天罚", text: xmultText(1.25), xmult: 1.25 },
-  "083": { name: "真实", text: multText(0.25), mult: 0.25 },
-  "084": { name: "净蚀", text: "所有负面效果反转", paladin: true, luckFloor: 5 },
-  "085": { name: "替身", text: "+适量金币，玻璃不碎", glassSafe: true, base: 6 },
-  "086": { name: "挫折", text: "没抽到珍稀卡时倍率放大", when: { if: "lowPull", xmult: 1.4 } },
-  "087": { name: "信念", text: "大凶无效，倍率小增", diceShield: "void", mult: 0.2 },
-  "088": { name: "重锤", text: "已累积的金币放大", xbase: 1.4 },
-  "089": { name: "征税", text: "出战卡越多，金币越多", per: { by: "deckCard", base: 2 } },
-  "090": { name: "铭记", text: xmultText(1.2), xmult: 1.2 },
-  "091": { name: "组装", text: gainText(4), base: 4 },
-  "092": { name: "影武", text: "复制首格的专属词条", copy: "first" },
-  "093": { name: "图鉴", text: "收藏越多，金币越多", per: { by: "owned10", base: 1, max: 15 } },
-  "094": { name: "盗取", text: "重复卡越多，倍率越大", per: { by: "dupPull", xmult: 1.15 } },
-  "095": { name: "斗篷", text: "位于首格时倍率大幅放大", when: { if: "first", xmult: 1.4 } },
-  "096": { name: "千里眼", text: "新卡给金币，异画略易出现", per: { by: "newPull", base: 3 }, altMult: 1.1 },
-  "097": { name: "复刻", text: "借用右邻的通用词条", mirror: "right" },
-  "098": { name: "嗅宝", text: "重复卡化为金币，底运常驻", per: { by: "dupPull", base: 4 }, luckFloor: 5 },
-  "099": { name: "打理", text: "+适量金币，有时赠券", base: 6, invite: 9 },
-  // 100+ · 道具卡
-  "100": { name: "拓图", text: "解锁的卡包越多，金币越多", per: { by: "unlockedPack", base: 1 } },
-  "101": { name: "详图", text: "解锁的卡包越多，金币越多", per: { by: "unlockedPack", base: 2 } },
-  "102": { name: "兑换", text: "经常赠送卡包券，卡包降价", invite: 20, discount: 8 },
-  "110": { name: "邀请", text: "卡包降价，异画更易出现", discount: 10, altMult: 1.3 },
-  "163": { name: "病弱", text: "倍率下降（可被净化）", mult: -0.3 },
-  "263": { name: "康复", text: gainText(4), base: 4 },
-  "266": { name: "通行", text: "卡包略降价", discount: 5 },
-  "572": { name: "巨躯", text: "占两页，+海量金币", pageCost: 2, base: 14 },
-  "585": { name: "泡泡", text: "奇运微增，+微量金币", omen: 2, base: 2 },
-  "598": { name: "狼群", text: "奇兽越多，金币越多", per: { by: "creature", base: 2 } },
-  "607": { name: "现钞", text: "抽到时立得金币", instant: { coins: 10 }, base: 1 },
-  "673": { name: "绿藻", text: "缓慢成长", grow: { per: 0.25, cap: 6 } },
-  "697": { name: "蜕色", text: "异画稍易出现", altMult: 1.08 },
-  "711": { name: "遥控", text: "每包后与左邻换位", wander: "swapLeft", base: 2 },
-  "1217": { name: "鲜鱼", text: gainText(2), base: 2 },
-  "7018": { name: "奇鱼", text: gainText(3), base: 3 },
-  "14170": { name: "燃油", text: "+微量金币，能点燃模型王", base: 1 },
-  "21449": { name: "垫石", text: gainText(2), base: 2 },
-  "25008": { name: "压阵", text: gainText(3), base: 3 },
-  "unnumbered-antique-clock": { name: "古钟", text: "缓慢成长", grow: { per: 0.5, cap: 8 } },
-  "unnumbered-cursed-statue-of-lady-luck": { name: "诅咒", text: "倍率大幅放大，金币大减", xmult: 1.6, base: -10 },
-  "unnumbered-gold-dust-girl-guard": { name: "护卫", text: gainText(3), base: 3 },
-  "unnumbered-holy-golden-flag": { name: "金旗", text: "位于首格时倍率提升", when: { if: "first", mult: 0.4 } },
-  "unnumbered-non-beckoning-cat": { name: "不招", text: "异画大幅易出现，金币减少", altMult: 1.5, base: -6 },
-  "unnumbered-someones-colored-paper": { name: "签名", text: "抽到新卡时给金币", per: { by: "newPull", base: 2 } },
-  "unnumbered-white-spear-of-glory": { name: "白枪", text: multText(0.3), mult: 0.3 },
+  "080": { name: "浮游", text: "不占页，右邻半页", free: true, halfRight: true },
+  "081": { name: "星环", text: "每张出战卡倍率 +0.1", per: { by: "deckCard", mult: 0.1 } },
+  "082": { name: "天罚", text: "被偷时反劈 1 张", battle: { counterOnSteal: true } },
+  "083": { name: "真实", text: "进攻无视防壁暗幕", battle: { ignoreWall: true } },
+  "084": { name: "圣骑", text: "防壁变反射，负面反转", paladin: true, luckFloor: 5, growth: true, lv: { luckFloor: [5, 8, 10, 13, 16] }, battle: { wallToReflect: true } },
+  "085": { name: "替身", text: (s) => `对决自动挡 ${s.autoBlock} 击`, autoBlock: 1, glassSafe: true, growth: true, lv: { autoBlock: [1, 1, 2, 2, 2] } },
+  "086": { name: "挫折", text: "必逃并震落战利品", battle: { alwaysFlee: true, dropLootOnFlee: true } },
+  "087": { name: "信念", text: "免大凶与传送", diceShield: "void", battle: { immuneTeleport: true } },
+  "088": { name: "重锤", text: "已累计底金 ×1.45", xbase: 1.45, battle: { startStun: true } },
+  "089": { name: "征税", text: (s) => `买包/胜战存税，封顶 ${byLevel(VAULT_DEFS["089"].capByLevel, s.level)}`, vault: true, growth: true },
+  "090": { name: "铭记", text: "交手 NPC 下次明牌", battle: { rememberNpc: true } },
+  "091": { name: "组装", text: "邻汽油：收菜 ×1.8", when: { if: "adjFuel", xmult: 1.8 }, battle: { doubleCast: true } },
+  "092": { name: "影武", text: "复制首格专属", copy: "first", battle: { firstRobImmune: true } },
+  "093": { name: "图鉴", text: (s) => `按图鉴升阶，底金 +${s.base}`, base: 6, growth: true, lv: { base: [6, 12, 20, 30, 42] } },
+  "094": { name: "盗取", text: (s) => (s.stealCount > 1 ? "一次偷 2 张高阶卡" : "偷卡优先高阶"), stealCount: 1, growth: true, lv: { stealCount: [1, 2] }, battle: { stealPriorityRare: true } },
+  "095": { name: "斗篷", text: "首格收菜 ×1.5", when: { if: "first", xmult: 1.5 }, battle: { hideStart: true, alwaysFlee: true } },
+  "096": { name: "千里眼", text: "开局免费透视", battle: { revealCards: 2, peekSpellAfter: true } },
+  "097": { name: "复刻", text: "借右邻词条 +1 阶", mirror: "right", mirrorBoost: 1 },
+  "098": { name: "银盆", text: (s) => `重复卡存银 +${byLevel(VAULT_DEFS["098"].onDupByLevel, s.level)}`, vault: true, growth: true },
+  "099": { name: "打理", text: "金库 ×1.2，孵蛋加速", vaultSpeed: 1.2, eggBoost: 1, instant: { voucher: "spell" } },
+  // 100+ · 道具卡（简单加法 / 倍率 / 负面）
+  "100": { name: "拓图", text: "每种已解锁包底金 +2", per: { by: "unlockedPack", base: 2 } },
+  "101": { name: "详图", text: "每种已解锁包底金 +4", per: { by: "unlockedPack", base: 4 } },
+  "102": { name: "兑换", text: "赠券率 +10%，降价 8%", encore: 10, discount: 8 },
+  "110": { name: "邀请", text: "降价 10%，异画 ×1.3", discount: 10, altMult: 1.3 },
+  "163": { name: "病弱", text: "倍率 -0.3", mult: -0.3 },
+  "263": { name: "康复", text: "收菜底金 +8", base: 8 },
+  "266": { name: "通行", text: "卡包降价 5%", discount: 5 },
+  "572": { name: "巨躯", text: "占 2 页，底金 +40", pageCost: 2, base: 40 },
+  "585": { name: "泡泡", text: "收菜底金 +5", base: 5 },
+  "598": { name: "狼群", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 } },
+  "607": { name: "现钞", text: "抽到立得 10 金币", instant: { coins: 10 } },
+  "673": { name: "绿藻", text: "收菜底金 +4", base: 4 },
+  "697": { name: "蜕色", text: "异画率 ×1.08", altMult: 1.08 },
+  "711": { name: "遥控", text: "底金 +4，收后左换", base: 4, wander: "swapLeft" },
+  "1217": { name: "鲜鱼", text: "收菜底金 +5", base: 5 },
+  "7018": { name: "奇鱼", text: "收菜底金 +6", base: 6 },
+  "14170": { name: "燃油", text: "点燃旁边的模型王", base: 2 },
+  "21449": { name: "垫石", text: "收菜底金 +3", base: 3 },
+  "25008": { name: "压阵", text: "收菜底金 +5", base: 5 },
+  "unnumbered-antique-clock": { name: "古钟", text: "收菜底金 +6", base: 6 },
+  "unnumbered-cursed-statue-of-lady-luck": { name: "诅咒", text: "收菜 ×1.6，底金 -20", xmult: 1.6, base: -20 },
+  "unnumbered-gold-dust-girl-guard": { name: "护卫", text: "收菜底金 +6", base: 6 },
+  "unnumbered-holy-golden-flag": { name: "金旗", text: "首格倍率 +0.5", when: { if: "first", mult: 0.5 } },
+  "unnumbered-non-beckoning-cat": { name: "不招", text: "异画 ×1.5，底金 -10", altMult: 1.5, base: -10 },
+  "unnumbered-someones-colored-paper": { name: "签名", text: "每 10 种收录底金 +2", per: { by: "owned10", base: 2 } },
+  "unnumbered-white-spear-of-glory": { name: "白枪", text: "倍率 +0.3", mult: 0.3 },
 };
 
+const FALLBACK_BY_RANK = Object.freeze({
+  SS: { name: "秘宝", text: "收菜底金 +20", base: 20 },
+  S: { name: "秘宝", text: "收菜底金 +16", base: 16 },
+  A: { name: "秘宝", text: "收菜底金 +12", base: 12 },
+  B: { name: "秘宝", text: "收菜底金 +8", base: 8 },
+  D: { name: "秘宝", text: "收菜底金 +4", base: 4 },
+});
+
+/** Raw (level-agnostic) exclusive table. `text` may be a function; use getExclusiveSpec for resolved specs. */
 export const EXCLUSIVE_CARD_EFFECTS = Object.freeze(
   Object.fromEntries(Object.entries(EX).map(([id, ex]) => [id, Object.freeze({ ...ex, id })])),
 );
 
-const FALLBACK_BY_RANK = Object.freeze({
-  SS: { name: "秘宝", text: gainText(10), base: 10 },
-  S: { name: "秘宝", text: gainText(8), base: 8 },
-  A: { name: "秘宝", text: gainText(6), base: 6 },
-  B: { name: "秘宝", text: gainText(4), base: 4 },
-  D: { name: "秘宝", text: gainText(2), base: 2 },
-});
-
-/** Raw engine-level exclusive spec for a card (or null for spells/GM cards). */
-export function getExclusiveSpec(card) {
-  if (!card) return null;
-  const id = String(card.id ?? card);
-  if (EXCLUSIVE_CARD_EFFECTS[id]) return EXCLUSIVE_CARD_EFFECTS[id];
-  if (typeof card === "object" && !isGameDeckCard(card)) return null;
-  return { ...FALLBACK_BY_RANK[cardAffixRank(card)], id };
+function setPath(obj, path, value) {
+  const keys = path.split(".");
+  let cur = obj;
+  for (let i = 0; i < keys.length - 1; i += 1) {
+    cur[keys[i]] = { ...(cur[keys[i]] || {}) };
+    cur = cur[keys[i]];
+  }
+  cur[keys[keys.length - 1]] = value;
 }
 
+/** Fills level-driven values and the awakening into a concrete spec. */
+function resolveSpec(raw, level = 1) {
+  if (!raw) return null;
+  const def = GROWTH_BASE[raw.id];
+  const maxLevel = def ? def.levels.length : 1;
+  const lvl = Math.max(1, Math.min(maxLevel, Math.floor(Number(level) || 1)));
+  const spec = { ...raw, level: lvl, maxLevel };
+  if (raw.lv) {
+    for (const [path, arr] of Object.entries(raw.lv)) setPath(spec, path, byLevel(arr, lvl));
+  }
+  spec.awakened = Boolean(def) && lvl >= maxLevel;
+  if (spec.awakened && raw.awake) {
+    const { battle, ...rest } = raw.awake;
+    Object.assign(spec, rest);
+    if (battle) spec.battle = { ...(raw.battle || {}), ...battle };
+  }
+  spec.text = spec.awakened && raw.awakeText ? raw.awakeText : typeof raw.text === "function" ? raw.text(spec) : raw.text;
+  delete spec.lv;
+  delete spec.awake;
+  return spec;
+}
+
+/** Growth definitions with a per-level effect line (for the level ladder UI). */
+export const GROWTH_DEFS = Object.freeze(Object.fromEntries(Object.entries(GROWTH_BASE).map(([id, def]) => {
+  const raw = EXCLUSIVE_CARD_EFFECTS[id];
+  const perLevel = def.levels.map((_, i) => resolveSpec(raw, i + 1)?.text || "");
+  const awakenText = def.awakenText || (def.egg ? raw?.awakeText : perLevel[perLevel.length - 1]) || null;
+  return [id, Object.freeze({ ...def, perLevel: Object.freeze(perLevel), awakenText })];
+})));
+
+/** Engine-level exclusive spec, resolved at a growth level (default Lv.1). Null for spells / GM cards. */
+export function getExclusiveSpec(card, { level = null, exp = null } = {}) {
+  if (!card) return null;
+  const id = String(card.id ?? card);
+  const lvl = level != null ? level : exp != null ? cardLevel(id, exp) : 1;
+  if (EXCLUSIVE_CARD_EFFECTS[id]) return resolveSpec(EXCLUSIVE_CARD_EFFECTS[id], lvl);
+  if (typeof card === "object" && !isGameDeckCard(card)) return null;
+  return resolveSpec({ ...FALLBACK_BY_RANK[cardAffixRank(card)], id }, 1);
+}
+
+/* ---------- Exclusive detail (exact, reviewer-facing) ---------- */
+
 const BY_LABEL = {
-  creature: "每张奇兽",
+  creature: "每只出战奇兽",
   deckCard: "每张出战卡",
   emptyPage: "每个空页",
-  rarityKind: "每种稀有度",
-  dupPull: "每张重复卡",
-  newPull: "每张新卡",
-  synergy: "每个羁绊",
-  unlockedPack: "每种已解锁卡包",
+  rarityKind: "出战卡每种稀有度",
   adjacent: "每个相邻卡",
   owned10: "每收录 10 种卡",
-  egg: "每颗出战的蛋",
+  unlockedPack: "每种已解锁卡包",
 };
 const WHEN_LABEL = {
   first: "位于首格时",
   last: "位于末格时",
   edge: "位于首/末格时",
-  waterAdj: "邻接水系时",
-  dupPull: "抽到重复卡时",
-  newPull: "抽到新卡时",
-  rarePull: "抽到 A 级以上或异画时",
-  lowPull: "全是 B 级以下时",
-  noNew: "没有新卡时",
+  waterAdj: "邻接水系卡时",
+  adjFuel: "邻接汽油时",
 };
 const TRIGGER_LABEL = {
-  right: "右邻再触发 1 次",
-  left: "左邻再触发 1 次",
-  both: "左右邻各再触发 1 次",
-  first: "首格卡再触发 1 次",
-  self: "自身再触发 1 次",
-  waterSelf: "邻接水系时自身再触发 1 次",
+  right: "收菜时右邻再触发 1 次",
+  left: "收菜时左邻再触发 1 次",
+  both: "收菜时左右邻各再触发 1 次",
+  first: "收菜时首格卡再触发 1 次",
+  last: "收菜时末格卡再触发 1 次",
+  self: "收菜时自身再触发 1 次",
+  edges: "收菜时首格与末格各再触发 1 次",
+};
+const BATTLE_LABEL = {
+  npcWontSteal: () => "对决中 NPC 不敢偷你",
+  alliesPer: (v) => `每 ${v} 只出战奇兽 +1 助战（上限 3）`,
+  alwaysFlee: () => "对决逃跑必成",
+  seeIntent: () => "对决预知 NPC 下回合意图",
+  firstSpellFreeChance: (v) => `对决首张咒语 ${Math.round(v * 100)}% 不消耗`,
+  swapBest: () => "交换必换 NPC 最稀有卡",
+  probe: () => "对决开局知道 NPC 口袋最高稀有度",
+  shieldBreak: () => "对决进攻破盾",
+  curseTransfer: () => "对决负面效果转嫁给 NPC",
+  counterOnSteal: () => "被偷时反劈 NPC 1 张卡",
+  ignoreWall: () => "进攻无视防壁与暗幕",
+  wallToReflect: () => "防壁 / 城门升级为反射",
+  dropLootOnFlee: () => "逃跑时震落 NPC 1 件战利品",
+  immuneTeleport: () => "免疫破坏与传送",
+  startStun: () => "对决开局震晕 NPC 1 回合",
+  rememberNpc: () => "交手过的 NPC 下次明牌",
+  doubleCast: () => "邻接汽油时对决每回合可连打 2 张咒语",
+  firstRobImmune: () => "对决免首次被反抢",
+  stealPriorityRare: () => "偷卡优先高阶",
+  hideStart: () => "对决开局自带暗幕",
+  revealCards: (v) => `对决开局免费透视 NPC ${v} 张卡`,
+  peekSpellAfter: () => "战后吐出 1 张窥探咒语",
+};
+const EVENT_LABEL = {
+  rareEventMult: (v) => `同行 / 漂流遇到稀有事件的概率 ×${fmtNum(v)}`,
+  immuneNegative: () => "事件负面惩罚无效",
+  markBest: () => "事件中标出最佳选项",
 };
 
 function opsDetail(o) {
   const parts = [];
-  if (o.base) parts.push(`基数 ${o.base > 0 ? "+" : ""}${fmtNum(o.base)}`);
+  if (o.base) parts.push(`底金 ${o.base > 0 ? "+" : ""}${fmtNum(o.base)}`);
   if (o.mult) parts.push(`倍率 ${o.mult > 0 ? "+" : ""}${fmtNum(o.mult)}`);
   if (o.xmult) parts.push(`倍率 ×${fmtNum(o.xmult)}`);
-  if (o.xbase) parts.push(`基数 ×${fmtNum(o.xbase)}`);
+  if (o.xbase) parts.push(`已累计底金 ×${fmtNum(o.xbase)}`);
   return parts.join("，");
 }
 
-/** Exact, reviewer-facing description generated from the engine fields. */
+function vaultDetail(id, level = 1) {
+  const v = VAULT_DEFS[id];
+  if (!v) return "";
+  const minutes = v.intervalMs ? fmtNum(v.intervalMs / 60000) : null;
+  if (v.kind === "charges") {
+    const per = v.perCharge ?? byLevel(v.perChargeByLevel, level);
+    const max = v.maxCharges ?? byLevel(v.maxChargesByLevel, level);
+    return `金库「${v.name}」：每 ${minutes} 分钟存 ${per} 金币，最多 ${max} 格${v.waterBoost ? `；邻接水系卡时产速 ×${v.waterBoost}` : ""}`;
+  }
+  if (v.kind === "pond") {
+    return `金库「${v.name}」：每 ${minutes} 分钟或每拆 1 包推进 1 轮，底金 5→15→30→50…（5·n(n+1)/2），封顶 ${byLevel(v.capByLevel, level)}`;
+  }
+  if (v.kind === "wine") {
+    return `金库「${v.name}」：每 ${minutes} 分钟或每拆 1 包发酵 1 天，底金 ${v.ladder.slice(1, 6).join("→")}→${byLevel(v.topByLevel, level)}（第 6 天）`;
+  }
+  if (v.kind === "tree") {
+    return `金库「${v.name}」：每 ${minutes} 分钟或每 ${v.packsPerUnit} 包熟 1 颗金果（各 ${v.perUnit} 金币，共 ${v.maxUnits} 颗）；满树领取再送 1 张${packName(v.fullBonusPack)}券`;
+  }
+  if (id === "098") {
+    return `金库「${v.name}」：每开出 1 张重复卡存 +${byLevel(v.onDupByLevel, level)} 金币，封顶 ${byLevel(v.capByLevel, level)}`;
+  }
+  return `金库「${v.name}」：每次付费买包存实付 ${v.taxPct}%，每场胜战存 +${v.onWin} 金币，封顶 ${byLevel(v.capByLevel, level)}`;
+}
+
+function growthDetail(id) {
+  const def = GROWTH_BASE[id];
+  if (!def) return "";
+  const TRACK = {
+    dupPull: "开出重复卡", packOpened: "携行拆包", plainPull: "开出 B 级及以下的卡", rarePull: "开出 A 级以上或异画",
+    altPull: "开出异画", newCard: "收录新卡", harvestClaim: "收菜", harvestTrigger: id === "037" ? "收菜中的每次重触发" : id === "003" ? "右邻被它再触发" : "收菜触发",
+    firstSlotHarvest: "位于首格收菜", harvestCoins: "收菜金币（每 1 金币 1 点）", roam: "在新格位收菜", agedWine: "陈酿 ≥4 天开坛",
+    deepPond: "养鱼 ≥3 轮领取", battleWin: def.expBy?.battleWin ? `胜战（+${def.expBy.battleWin}）` : "胜战",
+    eventDone: def.expBy?.eventDone ? `完成事件（+${def.expBy.eventDone}）` : "完成事件", moveSpell: "施放磁力 / 同行 / 漂流",
+    diceRoll: "掷风险骰子", deflect: "反弹或挡下大凶", block: "对决挡刀", steal: "对决偷到卡", grudge: "拆包无新卡或被抢",
+    shatter: "晶脆碎裂", taxed: "征到税金", owned: "图鉴收录种数",
+  };
+  const how = def.tracks.map((t) => TRACK[t] || t).join(" / ");
+  if (def.auto) return `成长：按${how}自动升阶（${def.levels.join(" / ")}）`;
+  if (def.egg) return `孵化：${how}累计 ${def.levels[1]} 点破壳觉醒`;
+  if (def.consumable) return `记仇：${how}每次 +1，满 ${def.levels[1]} 爆发后清零`;
+  if (def.cycle) return `成长：${how}每次 +1 经验，每满 ${def.cycle} 点生出 1 张卡`;
+  return `成长：${how}获得经验，升级阈值 ${def.levels.join(" / ")}`;
+}
+
+/** Exact, reviewer-facing description generated from every engine field. */
 export function exclusiveDetail(ex) {
   if (!ex) return "";
   const parts = [];
   const core = opsDetail(ex);
-  if (core) parts.push(core);
+  if (core) parts.push(`收菜时每次触发：${core}`);
   if (ex.when) parts.push(`${WHEN_LABEL[ex.when.if] || ex.when.if}：${opsDetail(ex.when)}`);
   if (ex.per) parts.push(`${BY_LABEL[ex.per.by] || ex.per.by}：${opsDetail(ex.per)}${ex.per.max ? `（上限 ${ex.per.max}）` : ""}`);
-  if (ex.retrigger) parts.push(TRIGGER_LABEL[ex.retrigger]);
-  if (ex.copy) parts.push(`复制${ex.copy === "right" ? "右邻" : ex.copy === "left" ? "左邻" : "首格"}的专属词条`);
-  if (ex.mirror) parts.push(`借用${ex.mirror === "left" ? "左邻" : "右邻"}的通用词条`);
-  if (ex.grow) parts.push(`每结算一包永久 +${fmtNum(ex.grow.per)} 基数（上限 ${ex.grow.cap}）`);
-  if (ex.interest) parts.push(`钱包每 ${ex.interest.per} 金币 基数 +1（上限 ${ex.interest.cap}）`);
-  if (ex.random) parts.push(`随机：${ex.random.map((r) => `${r.label}${opsDetail(r) ? `(${opsDetail(r)})` : r.voucher ? "(卡包券)" : ""} ${r.w}%`).join(" / ")}`);
-  if (ex.balance) parts.push("倍率 < 1.5 时倍率 +0.3，否则基数 +8");
-  if (ex.consumeLeft) parts.push("左邻本包不结算");
-  if (ex.wander) parts.push(ex.wander === "random" ? "每包后随机换到新位置" : ex.wander === "swapRight" ? "每包后与右邻换位" : "每包后与左邻换位");
-  if (ex.harvest) parts.push(`每结算 ${ex.harvest} 包结出 1 张卡包券`);
-  if (ex.dice) parts.push("每包自动掷 20 面骰：大吉倍率 ×(1 + 0.1×连胜，最高 ×2)，大凶本包归零");
-  if (ex.diceShield) parts.push(ex.diceShield === "void" ? "大凶不再归零" : "大凶时保留一半");
-  if (ex.diceBoost) parts.push("大吉连胜额外 +1");
+  if (ex.wallet) parts.push(`钱包每 ${ex.wallet.per} 金币，底金 +1（上限 +${ex.wallet.max}）`);
+  if (ex.lastHarvestPct) parts.push(`把上次收菜金币的 ${ex.lastHarvestPct}% 加进底金`);
+  if (ex.mimicBest) parts.push("底金 + 本轮此前最高的单步底金");
+  if (ex.balance) parts.push(`倍率 < ${ex.balance.below} 时倍率 +${ex.balance.mult}，否则底金 +${ex.balance.base}`);
+  if (ex.random) parts.push(`随机：${ex.random.map((r) => `${r.label}${opsDetail(r) ? `（${opsDetail(r)}）` : r.spell ? "（送 1 张咒语）" : ""} ${r.w}%`).join(" / ")}`);
+  if (ex.dice) parts.push("收菜时掷 20 面骰：大吉倍率 ×1.15^连胜（上限 ×3）；20 点大凶本次收菜归零");
+  if (ex.diceShield) parts.push(ex.diceShield === "void" ? "大凶不再归零" : "大凶时保住一半");
+  if (ex.diceCap) parts.push(`大吉上限升至 ×${fmtNum(ex.diceCap)}`);
+  if (ex.diceDodge) parts.push(`${Math.round(ex.diceDodge * 100)}% 免疫大凶`);
+  if (ex.revenge) parts.push(`记仇满 3 时下次收菜 ×${fmtNum(ex.revenge)}（或对决偷窃翻倍），之后清零`);
+  if (ex.cascade) parts.push(`收菜每连跳 ${ex.cascade.every} 步，本卡倍率再 +${ex.cascade.step}×（上限 ×${ex.cascade.max}）`);
+  if (ex.retrigger) parts.push(TRIGGER_LABEL[ex.retrigger] || ex.retrigger);
+  if (ex.retriggerBurst) parts.push(`每 ${ex.retriggerBurst} 次收菜，右邻改为连触发 2 次`);
+  if (ex.triggerCap) parts.push(`出战卡重触发上限提升到 ${ex.triggerCap} 次`);
+  if (ex.copy) parts.push(ex.copy === "rarest" ? "位于首格时复制 Book! 中最稀有卡的专属效果" : `复制${ex.copy === "right" ? "右邻" : ex.copy === "left" ? "左邻" : "首格卡"}的专属效果`);
+  if (ex.mirror) parts.push(`借用${ex.mirror === "left" ? "左邻" : "右邻"}的收菜词条${ex.mirrorBoost ? `（+${ex.mirrorBoost} 阶）` : ""}`);
+  if (ex.consumeLeft) parts.push("左邻不再结算（被吞噬）");
+  if (ex.flipAdj) parts.push("左右邻的「左 / 右」方向效果互换");
+  if (ex.wander) parts.push(ex.wander === "random" ? "每次收菜后随机换到新位置" : ex.wander === "swapRight" ? "每次收菜后与右邻换位" : "每次收菜后与左邻换位");
   if (ex.free) parts.push("不占页");
   if (ex.freeRight) parts.push("右邻不占页");
+  if (ex.halfRight) parts.push("右邻只占半页");
   if (ex.pageCost) parts.push(`占 ${ex.pageCost} 页`);
-  if (ex.pages) parts.push(`页数 +${ex.pages}`);
-  if (ex.discount) parts.push(`卡包 -${ex.discount}%`);
-  if (ex.altMult) parts.push(`异画概率 ×${fmtNum(ex.altMult)}`);
-  if (ex.luckFloor) parts.push(`存折底运 +${ex.luckFloor}%`);
-  if (ex.omen) parts.push(`每包奇运 +${ex.omen}%`);
-  if (ex.invite) parts.push(`每包 ${ex.invite}% 赠券`);
-  if (ex.pocket) parts.push("启用脱拉A梦腹袋（每 5 分钟 +10 金币）");
-  if (ex.passbook) parts.push("启用幸运存折");
-  if (ex.paladin) parts.push("负面数值反转为正面；大凶视为大吉");
-  if (ex.pocketSpeed) parts.push(`腹袋产速 ×${fmtNum(ex.pocketSpeed)}`);
-  if (ex.pocketMax) parts.push(`腹袋上限 +${ex.pocketMax}`);
-  if (ex.upgradeAll) parts.push("所有出战卡的通用词条 +1 阶");
-  if (ex.upgradeAdj) parts.push("相邻卡的通用词条 +1 阶");
-  if (ex.upgradeSelf) parts.push("自身通用词条 +1 阶");
-  if (ex.glassSafe) parts.push("出战时玻璃词条不会碎裂");
-  if (ex.growBoost) parts.push("所有成长每包额外 +1 层");
+  if (ex.pages) parts.push(`Book! 页数 +${ex.pages}`);
+  if (ex.fixedPage) parts.push("始终占 1 页（不受扩容 / 不占页影响）");
+  if (ex.upgradeAll) parts.push(`所有出战卡的通用词条 +${ex.upgradeAll} 阶`);
+  if (ex.upgradeAdj) parts.push(`相邻卡的通用词条 +${ex.upgradeAdj} 阶`);
+  if (ex.upgradeSelf) parts.push(`自身通用词条 +${ex.upgradeSelf} 阶`);
+  if (ex.chanceMult) parts.push(`词条的概率效果 ×${ex.chanceMult}（上限 100%）`);
+  if (ex.glassSafe) parts.push("在 Book! 时全书晶脆不会碎裂");
+  if (ex.firstSafe) parts.push("首格卡的晶脆不会碎裂");
+  if (ex.discount) parts.push(`商店卡包 -${ex.discount}%（合计上限 30%）`);
+  if (ex.streak) parts.push(`连续购买同一款卡包，每连 1 次再 -${ex.streak.per}%（上限 ${ex.streak.max}%）`);
+  if (ex.altMult) parts.push(`全幅异画概率 ×${fmtNum(ex.altMult)}`);
+  if (ex.altVoucher) parts.push(`开出异画时赠稀有包券${ex.fullArtPct ? `（${ex.fullArtPct}% 改赠全幅包券）` : ""}`);
+  if (ex.rareEvery) parts.push(`携行每拆 ${ex.rareEvery} 包赠 1 张稀有包券`);
+  if (ex.encore) parts.push(`每次开包额外 ${ex.encore}% 概率获赠同款卡包券`);
+  if (ex.extraDraw) parts.push(`每次开包额外 ${ex.extraDraw}% 概率多开 1 张`);
+  if (ex.consolation) parts.push(`整包全是杂卡（道具卡）时补偿 ${ex.consolation} 金币`);
+  if (ex.pearl) parts.push(`携行每拆 ${ex.pearl.every} 包爆出 ${ex.pearl.coins} 珍珠金币`);
+  if (ex.births) parts.push(`每满 ${ex.births} 经验生出 1 张带 2 条高阶词条的常规指定卡`);
+  if (ex.repairEvery) parts.push(`携行每拆 ${ex.repairEvery} 包自动修复 1 条碎掉的晶脆`);
+  if (ex.newCardVault) parts.push(`开出新卡时，所有出战金库推进 ${ex.newCardVault} 轮`);
   if (ex.instant?.coins) parts.push(`抽到时立得 ${ex.instant.coins} 金币`);
-  if (ex.instant?.voucher) parts.push("抽到时立得 1 张卡包券");
-  return parts.join("；");
+  if (ex.instant?.voucher) parts.push(`抽到时立得 1 张${packName(ex.instant.voucher)}券`);
+  if (ex.instant?.spells) parts.push(`抽到时立送 ${ex.instant.spells} 张随机咒语卡`);
+  if (ex.vault) parts.push(vaultDetail(ex.id, ex.level));
+  if (ex.vaultSpeed) parts.push(`所有定时金库产速 ×${fmtNum(ex.vaultSpeed)}`);
+  if (ex.vaultCap) parts.push(`储格型金库上限 +${ex.vaultCap} 格`);
+  if (ex.adjWaterSpeed) parts.push(`相邻的水系金库产速 ×${fmtNum(ex.adjWaterSpeed)}`);
+  if (ex.growth) parts.push(growthDetail(ex.id));
+  if (ex.expBoost) parts.push("Book! 中所有「+1 经验」改为 +2");
+  if (ex.firstExp) parts.push(`首格卡获得的经验 ×${ex.firstExp}`);
+  if (ex.eggBoost) parts.push(`出战的蛋每次多得 ${ex.eggBoost} 点孵化经验`);
+  if (ex.luckVisible) parts.push("显示隐藏奇运");
+  if (ex.luckFloor) parts.push(`奇运清空后回涌 +${ex.luckFloor}%`);
+  if (ex.luckPerPack) parts.push(`${ex.needWaterAdj ? "邻接水系卡时，" : ""}每包奇运 +${ex.luckPerPack}%`);
+  if (ex.paladin) parts.push("收菜中的负面数值反转为正面；大凶视为大吉");
+  if (ex.autoBlock) parts.push(`对决自动挡下 ${ex.autoBlock} 次攻击`);
+  if (ex.stealCount && ex.stealCount > 1) parts.push(`对决一次偷 ${ex.stealCount} 张`);
+  if (ex.sever) parts.push(`断缘剪影板：${ex.severSlots || 1} 个剪位，剪上的常规卡不再出现在卡包里`);
+  if (ex.genie) parts.push("消耗 1 份副本许愿：巨款 / 稀世卡包券 / 词条升阶 三选一");
+  for (const [k, v] of Object.entries(ex.battle || {})) if (BATTLE_LABEL[k] && v) parts.push(BATTLE_LABEL[k](v));
+  for (const [k, v] of Object.entries(ex.event || {})) if (EVENT_LABEL[k] && v) parts.push(EVENT_LABEL[k](v));
+  return parts.filter(Boolean).join("；");
 }
 
-/** Player-facing exclusive affix line (same shape as describeUniversalAffix). */
-export function describeExclusiveAffix(card) {
-  const ex = getExclusiveSpec(card);
+/** Player-facing exclusive affix line (same shape as describeUniversalAffix). Pass `level` / `exp` for growth cards. */
+export function describeExclusiveAffix(card, { level = null, exp = null } = {}) {
+  const ex = getExclusiveSpec(card, { level, exp });
   if (!ex) return null;
   const rank = cardAffixRank(typeof card === "object" ? card : { rank: "B" });
   const rankSpec = AFFIX_RARITIES[rank];
@@ -843,12 +978,17 @@ export function describeExclusiveAffix(card) {
     short: `${ex.name} ${rank}`,
     free: Boolean(ex.free),
     negative: Boolean(ex.base < 0 || ex.mult < 0),
+    vault: Boolean(ex.vault),
+    growth: Boolean(ex.growth),
+    level: ex.level,
+    maxLevel: ex.maxLevel,
+    awakened: Boolean(ex.awakened),
   };
 }
 
 /** Backward compatible shape: { title, tag, summary, tone } */
-export function getExclusiveCardEffect(card) {
-  const ex = getExclusiveSpec(card);
+export function getExclusiveCardEffect(card, opts = {}) {
+  const ex = getExclusiveSpec(card, opts);
   if (!ex) return null;
   return {
     ...ex,
@@ -860,143 +1000,22 @@ export function getExclusiveCardEffect(card) {
   };
 }
 
-/* ---------- Book! Synergies (canon combos, settle after all cards) ---------- */
+/* ---------- Removed in v4: synergies & affix resonances ----------
+ * Kept as empty exports so stale imports never crash. */
 
-export const BOOK_SYNERGIES = Object.freeze([
-  Object.freeze({ id: "bath-gold-dust", name: "清泉浴金粉", text: "金粉少女在涌水中沐浴", required: ["046", "003"], xmult: 1.3, tone: "gold" }),
-  Object.freeze({ id: "killua-wish", name: "奇犽的如意算盘", text: "大吉与许愿共鸣", required: ["025", "015"], base: 8, luck: 5, tone: "cosmos" }),
-  Object.freeze({ id: "dorias-jackpot", name: "多利亚斯头奖", text: "赌场的彩虹", required: ["025", "079"], xmult: 1.25, altMult: 1.2, tone: "prismatic" }),
-  Object.freeze({ id: "paladin-village", name: "圣光解咒", text: "净化病弱的村民", required: ["084", "163"], base: 10, luck: 5, tone: "emerald" }),
-  Object.freeze({ id: "sleepless-engine", name: "不眠打工人", text: "二十四小时代班", required: ["026", "047"], mult: 0.3, pocketSpeed: 1.3, tone: "gold" }),
-  Object.freeze({ id: "plastic-fuel", name: "模型王加满油", text: "燃油轰鸣", required: ["091", "14170"], xmult: 1.5, tone: "cosmos" }),
-  Object.freeze({
-    id: "fish-pond",
-    name: "双倍养鱼池",
-    text: "池鱼日日翻倍",
-    check: (set) => set.has("008") && (set.has("1217") || set.has("7018")),
-    base: 12,
-    tone: "satin",
-  }),
-  Object.freeze({ id: "palm-trio", name: "掌心三小只", text: "三位伙伴齐聚，多出一页", required: ["049", "050", "051"], pages: 1, mult: 0.5, tone: "emerald" }),
-  Object.freeze({
-    id: "fateful-jewels",
-    name: "命运珠宝盒",
-    text: "两颗以上命运宝石共振",
-    check: (set) => {
-      let count = 0;
-      for (const id of JEWEL_CARDS) if (set.has(id)) count += 1;
-      return count >= 2;
-    },
-    xmult: 1.25,
-    tone: "prismatic",
-  }),
-  Object.freeze({ id: "finale-trio", name: "三格结局传承", text: "通关者的荣光", required: ["084", "081", "002"], xmult: 1.6, altMult: 1.3, tone: "mythic" }),
-]);
+export const BOOK_SYNERGIES = Object.freeze([]);
+export const AFFIX_RESONANCES = Object.freeze([]);
+export function synergyDetail() { return ""; }
+export function resonanceDetail() { return ""; }
+export function computeActiveSynergies() { return []; }
+export function computeAffixResonances() { return []; }
+export function resonancesForAffix() { return []; }
 
-export function synergyDetail(syn) {
-  const parts = [];
-  const core = opsDetail(syn);
-  if (core) parts.push(core);
-  if (syn.luck) parts.push(`奇运 +${syn.luck}%`);
-  if (syn.altMult) parts.push(`异画 ×${fmtNum(syn.altMult)}`);
-  if (syn.pages) parts.push(`页数 +${syn.pages}`);
-  if (syn.pocketSpeed) parts.push(`腹袋产速 ×${fmtNum(syn.pocketSpeed)}`);
-  return parts.join("，");
-}
+/* ---------- Pack ladder (moved to pack-ladder.js; re-exported for old imports) ---------- */
 
-export function computeActiveSynergies(deckIds) {
-  const set = new Set((deckIds || []).map(String));
-  const active = [];
-  for (const syn of BOOK_SYNERGIES) {
-    const matched = typeof syn.check === "function"
-      ? syn.check(set)
-      : Array.isArray(syn.required) && syn.required.every((id) => set.has(id));
-    if (matched) active.push({ ...syn, desc: `${syn.text}：${synergyDetail(syn)}` });
-  }
-  return active;
-}
-
-/* ---------- Progressive Pack Unlock Rules (Initial 2 -> Unlock up to 6) ---------- */
-
-export const PACK_UNLOCK_RULES = Object.freeze({
-  relic: Object.freeze({ id: "relic", starterUnlocked: true, unlockHint: "初始开放", unlockTitle: "指定口袋包" }),
-  adventure: Object.freeze({ id: "adventure", starterUnlocked: true, unlockHint: "初始开放", unlockTitle: "全卡综合冒险包" }),
-  wilds: Object.freeze({
-    id: "wilds",
-    starterUnlocked: false,
-    keyCards: Object.freeze(["100", "049", "050", "051", "052", "053", "054", "098", "099", "585"]),
-    minPaidPacks: 3,
-    unlockHint: "抽到「100 空白岛屿地图」或任意奇兽/伙伴卡（或累计拆 3 包）解锁",
-    unlockTitle: "荒野奇兽生态包",
-  }),
-  dorias: Object.freeze({
-    id: "dorias",
-    starterUnlocked: false,
-    keyCards: Object.freeze(["013", "025", "043", "075", "079"]),
-    minPaidPacks: 5,
-    unlockHint: "抽到「013 幸运存折」「025 风险骰子」或任意赌运卡（或累计拆 5 包）解锁",
-    unlockTitle: "多利亚斯奇运包",
-  }),
-  spell: Object.freeze({
-    id: "spell",
-    starterUnlocked: false,
-    keyCards: Object.freeze(["096", "086", "095"]),
-    minUniqueCards: 6,
-    minPaidPacks: 4,
-    unlockHint: "收录满 6 种卡牌（或累计拆 4 包）解锁",
-    unlockTitle: "咒语包",
-  }),
-  rare: Object.freeze({
-    id: "rare",
-    starterUnlocked: false,
-    keyCards: Object.freeze(["110", "017", "081", "077", "079", "084"]),
-    minUniqueCards: 12,
-    minPaidPacks: 10,
-    unlockHint: "抽到「110 支配者的邀请」/ 珍稀宝石，或收录满 12 种卡牌解锁",
-    unlockTitle: "稀有典藏包",
-  }),
-});
-
-export const THEMED_PACK_CARD_IDS = Object.freeze({
-  wilds: new Set([
-    "001", "008", "009", "022", "035", "037", "038", "039", "040", "041", "042", "043", "044", "045",
-    "049", "050", "051", "052", "053", "054", "096", "098", "099",
-    "100", "101", "572", "585", "598", "673", "697", "711", "1217", "7018",
-  ]),
-  dorias: new Set([
-    "011", "012", "013", "015", "018", "020", "024", "025", "027", "029", "043", "045", "046",
-    "057", "060", "062", "073", "074", "075", "076", "077", "078", "079", "084", "089", "097",
-    "607", "unnumbered-non-beckoning-cat", "unnumbered-cursed-statue-of-lady-luck",
-  ]),
-});
-
-export function computeUnlockedPackIds({ ownedCardIds = new Set(), paidPacksCount = 0, explicitUnlocked = [] } = {}) {
-  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set(ownedCardIds ?? []);
-  const unlocked = new Set(["relic", "adventure"]);
-  for (const id of explicitUnlocked || []) {
-    if (PACK_UNLOCK_RULES[id]) unlocked.add(String(id));
-  }
-  const uniqueCount = owned.size;
-  const paid = Math.max(0, Math.floor(Number(paidPacksCount) || 0));
-  for (const rule of Object.values(PACK_UNLOCK_RULES)) {
-    if (rule.starterUnlocked) {
-      unlocked.add(rule.id);
-      continue;
-    }
-    const hasKeyCard = Array.isArray(rule.keyCards) && rule.keyCards.some((cid) => owned.has(cid));
-    const hitsUnique = rule.minUniqueCards != null && uniqueCount >= rule.minUniqueCards;
-    const hitsPaid = rule.minPaidPacks != null && paid >= rule.minPaidPacks;
-    if (hasKeyCard || hitsUnique || hitsPaid) unlocked.add(rule.id);
-  }
-  return Array.from(unlocked);
-}
+export { PACK_UNLOCK_RULES, THEMED_PACK_CARD_IDS, computeUnlockedPackIds } from "./pack-ladder.js";
 
 /* ---------- Affix Rolling & Card Affix Inventory ---------- */
-
-function safeRandom(random) {
-  const value = Number(typeof random === "function" ? random() : Math.random());
-  return Number.isFinite(value) && value >= 0 && value < 1 ? value : Math.random();
-}
 
 export function cardMaxAffixSlots(hasAltArt = false) {
   return hasAltArt ? 2 : 1;
@@ -1016,25 +1035,19 @@ export function toggleEquippedAffix(entry, affixId, maxSlots = 1) {
   return [...equipped, affixId];
 }
 
-const AFFIX_RANK_WEIGHTS_BY_CARD = Object.freeze({
-  low: Object.freeze([{ rank: "D", w: 46 }, { rank: "B", w: 32 }, { rank: "A", w: 15 }, { rank: "S", w: 5.5 }, { rank: "SS", w: 1.5 }]),
-  mid: Object.freeze([{ rank: "D", w: 28 }, { rank: "B", w: 36 }, { rank: "A", w: 23 }, { rank: "S", w: 10 }, { rank: "SS", w: 3 }]),
-  high: Object.freeze([{ rank: "D", w: 10 }, { rank: "B", w: 28 }, { rank: "A", w: 34 }, { rank: "S", w: 21 }, { rank: "SS", w: 7 }]),
-  alt: Object.freeze([{ rank: "D", w: 0 }, { rank: "B", w: 22 }, { rank: "A", w: 38 }, { rank: "S", w: 28 }, { rank: "SS", w: 12 }]),
-});
-
-export function rollUniversalAffix(card, variant = "normal", random = Math.random, excludeIds = new Set()) {
-  if (!isGameDeckCard(card)) return null;
-  const isAlt = variant === "alt";
+function rankTableFor(card, variant, tableKey) {
+  if (tableKey && AFFIX_RANK_WEIGHTS[tableKey]) return AFFIX_RANK_WEIGHTS[tableKey];
+  if (variant === "alt") return AFFIX_RANK_WEIGHTS.alt;
   const cardRank = String(card?.rank || "").toUpperCase();
-  const table = isAlt
-    ? AFFIX_RANK_WEIGHTS_BY_CARD.alt
-    : (cardRank === "SS" || cardRank === "S")
-      ? AFFIX_RANK_WEIGHTS_BY_CARD.high
-      : (cardRank === "A" || cardRank === "B")
-        ? AFFIX_RANK_WEIGHTS_BY_CARD.mid
-        : AFFIX_RANK_WEIGHTS_BY_CARD.low;
+  if (cardRank === "SS" || cardRank === "S") return AFFIX_RANK_WEIGHTS.high;
+  if (cardRank === "A" || cardRank === "B") return AFFIX_RANK_WEIGHTS.mid;
+  return AFFIX_RANK_WEIGHTS.low;
+}
 
+/** One universal affix roll. `tableKey` forces a rank table (e.g. "fullArt"). */
+export function rollUniversalAffix(card, variant = "normal", random = Math.random, excludeIds = new Set(), tableKey = null) {
+  if (!isGameDeckCard(card)) return null;
+  const table = rankTableFor(card, variant, tableKey);
   const candidates = UNIVERSAL_AFFIX_LIST.filter((a) => !excludeIds.has(a.id));
   const pool = candidates.length > 0 ? candidates : UNIVERSAL_AFFIX_LIST;
   const totalWeight = pool.reduce((sum, a) => sum + a.weight, 0);
@@ -1047,14 +1060,10 @@ export function rollUniversalAffix(card, variant = "normal", random = Math.rando
       break;
     }
   }
-
-  // Rarity: forced for type-defined rarities (负片), otherwise rolled within the allowed ranks.
-  const r2 = safeRandom(random);
-  if (picked.forceRank) return { id: picked.id, rank: picked.forceRank };
   const eligible = table.filter((entry) => picked.values[entry.rank] !== undefined && entry.w > 0);
   const rankPool = eligible.length > 0 ? eligible : [{ rank: affixMinRank(picked), w: 1 }];
   const rankTotal = rankPool.reduce((sum, r) => sum + r.w, 0);
-  let rTarget = r2 * rankTotal;
+  let rTarget = safeRandom(random) * rankTotal;
   let rank = rankPool[rankPool.length - 1].rank;
   for (const entry of rankPool) {
     rTarget -= entry.w;
@@ -1066,55 +1075,24 @@ export function rollUniversalAffix(card, variant = "normal", random = Math.rando
   return { id: picked.id, rank };
 }
 
-export function rollAffixesForPull(card, variant = "normal", random = Math.random) {
+/**
+ * Universal affixes rolled for one pulled card: 1 for normal, 2 for alt art.
+ * `options.table === "fullArt"` → always 2 rolls on the A 50 / S 35 / SS 15 table.
+ */
+export function rollAffixesForPull(card, variant = "normal", random = Math.random, options = {}) {
   if (!isGameDeckCard(card)) return [];
-  const count = variant === "alt" ? 2 : 1;
+  const fullArt = options?.table === "fullArt";
+  const count = fullArt || variant === "alt" ? 2 : 1;
   const result = [];
   const used = new Set();
   for (let i = 0; i < count; i += 1) {
-    const rolled = rollUniversalAffix(card, variant, random, used);
+    const rolled = rollUniversalAffix(card, variant, random, used, fullArt ? "fullArt" : null);
     if (rolled) {
       used.add(rolled.id);
       result.push(rolled);
     }
   }
   return result;
-}
-
-export function normalizeCardAffixEntry(raw, hasAltArt = false) {
-  const unlockedMap = new Map();
-  const legacyEquip = new Map();
-  if (Array.isArray(raw?.unlocked)) {
-    for (const item of raw.unlocked) {
-      const mapped = legacyAffix(item);
-      if (!mapped) continue;
-      const def = UNIVERSAL_AFFIXES[mapped.id];
-      const rank = clampRankFor(def, mapped.rank);
-      if (item.id !== mapped.id) legacyEquip.set(item.id, mapped.id);
-      const prev = unlockedMap.get(def.id);
-      if (!prev || affixRankOrder(rank) > affixRankOrder(prev.rank)) {
-        unlockedMap.set(def.id, { id: def.id, rank });
-      }
-    }
-  }
-  const unlocked = Array.from(unlockedMap.values()).sort(
-    (a, b) => affixRankOrder(b.rank) - affixRankOrder(a.rank) || a.id.localeCompare(b.id),
-  );
-  const maxSlots = cardMaxAffixSlots(hasAltArt);
-  const equipped = [];
-  if (Array.isArray(raw?.equipped)) {
-    for (const rawId of raw.equipped) {
-      const id = legacyEquip.get(rawId) || rawId;
-      if (unlockedMap.has(id) && !equipped.includes(id) && equipped.length < maxSlots) equipped.push(id);
-    }
-  }
-  if (equipped.length === 0 && unlocked.length > 0) {
-    for (const item of unlocked) {
-      if (equipped.length >= maxSlots) break;
-      equipped.push(item.id);
-    }
-  }
-  return { unlocked, equipped };
 }
 
 /**
@@ -1128,8 +1106,9 @@ export function mergeRolledAffixes(existingEntry, rolledAffixes, hasAltArt = fal
   const maxSlots = cardMaxAffixSlots(hasAltArt);
   const outcomes = [];
 
-  for (const rolled of rolledAffixes || []) {
-    if (!rolled || !UNIVERSAL_AFFIXES[rolled.id]) continue;
+  for (const raw of rolledAffixes || []) {
+    const rolled = migrateAffix(raw);
+    if (!rolled) continue;
     const prev = map.get(rolled.id);
     if (!prev) {
       map.set(rolled.id, { id: rolled.id, rank: rolled.rank });
@@ -1156,131 +1135,319 @@ export function mergeRolledAffixes(existingEntry, rolledAffixes, hasAltArt = fal
 export function getPullAffixLines(card, pull = {}) {
   if (!isGameDeckCard(card)) return [];
   const lines = [];
-  const ex = describeExclusiveAffix(card);
+  const ex = describeExclusiveAffix(card, { level: pull.level ?? null });
   if (ex) lines.push({ ...ex, status: "exclusive" });
   const outcomes = Array.isArray(pull.affixOutcomes) && pull.affixOutcomes.length > 0
     ? pull.affixOutcomes
     : Array.isArray(pull.rolledAffixes) ? pull.rolledAffixes.map((a) => ({ ...a, status: "new" })) : [];
   for (const out of outcomes) {
-    const mapped = legacyAffix(out);
+    const mapped = migrateAffix(out);
     const info = mapped && describeUniversalAffix(mapped);
     if (info) lines.push({ ...info, status: out.status || "new", previousRank: out.previousRank || null });
   }
   return lines;
 }
 
-/* ---------- Book! State ---------- */
+/* ---------- Book! State (contract §2) ---------- */
+
+const TUTORIAL_STEPS = new Set(["open", "place", "harvest", "done"]);
+const STAT_KEYS = ["harvests", "harvestCoinsTotal", "bestHarvest", "lastHarvest", "battlesWon", "eventsDone", "spellsCast", "newCards"];
+
+function emptyStats() {
+  return Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
+}
+
+function emptyAdventure() {
+  return { battle: null, event: null, relics: [], visited: [], met: [], lastNpc: null, goldDust: 0 };
+}
+
+function emptyEffects() {
+  return { signpost: null, nextPack: { extraCards: 0, unownedBoost: false }, clue: null };
+}
 
 export function createEmptyBookState() {
   return {
     bookVersion: BOOK_GAMEPLAY_VERSION,
     rulesVersion: BOOK_RULES_VERSION,
+    rev: 0,
     deck: [],
     cardAffixes: {},
     growth: {},
+    affixStacks: {},
+    cardExp: {},
+    vaults: {},
+    severed: [],
+    spellsUsed: {},
+    wishesUsed: 0,
     freePacks: {},
     unlockedPacks: ["relic", "adventure"],
+    pendingUnlocks: [],
     diceStreak: 0,
     settledPacks: 0,
-    roamingBoostPacks: 0,
-    lastRoamingSlot: -1,
+    lastPack: { id: null, streak: 0 },
+    effects: emptyEffects(),
+    adventure: emptyAdventure(),
+    stats: emptyStats(),
+    tutorial: { step: "open" },
+    shatteredLog: [],
+    counters: {},
+    roam: { seen: [] },
     guideClaimedSteps: [],
     betaMigration: null,
   };
 }
 
-export function normalizeBookState(raw, { ownedCardIds = new Set(), altCardIds = new Set(), catalogById = null } = {}) {
-  const base = createEmptyBookState();
-  if (!raw || typeof raw !== "object") return base;
-
-  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set(ownedCardIds ?? []);
-  const alts = altCardIds instanceof Set ? altCardIds : new Set(altCardIds ?? []);
-
-  const cardAffixes = {};
-  if (raw.cardAffixes && typeof raw.cardAffixes === "object") {
-    for (const [cid, entry] of Object.entries(raw.cardAffixes)) {
-      const id = String(cid);
-      cardAffixes[id] = normalizeCardAffixEntry(entry, alts.has(id));
-    }
+/** Fills missing sub-objects in place (for states that skipped normalization). */
+function ensureShape(state) {
+  if (!state || typeof state !== "object") return state;
+  const blank = createEmptyBookState();
+  for (const key of ["cardAffixes", "growth", "affixStacks", "cardExp", "vaults", "spellsUsed", "freePacks", "counters"]) {
+    if (!isObj(state[key])) state[key] = {};
   }
-
-  const seen = new Set();
-  const deck = [];
-  for (const rawId of Array.isArray(raw.deck) ? raw.deck : []) {
-    const id = String(rawId || "");
-    if (!id || seen.has(id)) continue;
-    if (owned.size > 0 && !owned.has(id)) continue;
-    const card = catalogById?.get(id);
-    if (card && !isGameDeckCard(card)) continue;
-    if (deck.length >= MAX_BOOK_CARDS) break;
-    seen.add(id);
-    deck.push(id);
+  for (const key of ["deck", "severed", "unlockedPacks", "pendingUnlocks", "shatteredLog", "guideClaimedSteps"]) {
+    if (!Array.isArray(state[key])) state[key] = [...blank[key]];
   }
+  if (!isObj(state.stats)) state.stats = emptyStats();
+  for (const k of STAT_KEYS) if (!Number.isFinite(Number(state.stats[k]))) state.stats[k] = 0;
+  if (!isObj(state.lastPack)) state.lastPack = { id: null, streak: 0 };
+  if (!isObj(state.effects)) state.effects = emptyEffects();
+  if (!isObj(state.adventure)) state.adventure = emptyAdventure();
+  if (!isObj(state.tutorial) || !TUTORIAL_STEPS.has(state.tutorial.step)) state.tutorial = { step: "done" };
+  if (!isObj(state.roam) || !Array.isArray(state.roam.seen)) state.roam = { seen: [] };
+  if (!Number.isFinite(Number(state.diceStreak))) state.diceStreak = 0;
+  if (!Number.isFinite(Number(state.settledPacks))) state.settledPacks = 0;
+  return state;
+}
 
-  const growth = {};
-  if (raw.growth && typeof raw.growth === "object") {
-    for (const [cid, n] of Object.entries(raw.growth)) {
-      const v = Math.max(0, Math.min(MAX_GROWTH_STACKS, Math.floor(Number(n) || 0)));
-      if (v > 0) growth[String(cid)] = v;
-    }
+function cleanIdList(list, { max = 500, keep = null } = {}) {
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    const id = String(raw ?? "");
+    if (!id || out.includes(id) || (keep && !keep(id))) continue;
+    out.push(id);
+    if (out.length >= max) break;
   }
+  return out;
+}
 
-  const freePacks = {};
-  if (raw.freePacks && typeof raw.freePacks === "object") {
-    for (const [pid, count] of Object.entries(raw.freePacks)) {
-      const n = Math.max(0, Math.min(99, Math.floor(Number(count) || 0)));
-      if (n > 0) freePacks[String(pid)] = n;
-    }
+function cleanCountMap(raw, { max = 1e9, keep = null, float = false } = {}) {
+  const out = {};
+  if (!isObj(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (keep && !keep(String(k))) continue;
+    const n = float ? clampNum(v, 0, max) : clampInt(v, 0, max);
+    if (n > 0) out[String(k)] = n;
   }
+  return out;
+}
 
-  const unlockedPacks = Array.isArray(raw.unlockedPacks)
-    ? Array.from(new Set(["relic", "adventure", ...raw.unlockedPacks.map(String)]))
-    : ["relic", "adventure"];
+function parseTime(value) {
+  if (value == null || value === "") return null;
+  const n = typeof value === "number" ? value : /^\d+$/.test(String(value)) ? Number(value) : Date.parse(String(value));
+  return Number.isFinite(n) ? n : null;
+}
 
-  const guideClaimedSteps = Array.isArray(raw.guideClaimedSteps)
-    ? Array.from(new Set(raw.guideClaimedSteps.map(String)))
-    : [];
-
-  const betaMigration = raw.betaMigration && typeof raw.betaMigration === "object"
-    ? {
-        fromVersion: Number(raw.betaMigration.fromVersion) || 1,
-        uniqueCards: Math.max(0, Math.floor(Number(raw.betaMigration.uniqueCards) || 0)),
-        altCards: Math.max(0, Math.floor(Number(raw.betaMigration.altCards) || 0)),
-        totalCopies: Math.max(0, Math.floor(Number(raw.betaMigration.totalCopies) || 0)),
-        grantCoins: Math.max(0, Math.floor(Number(raw.betaMigration.grantCoins) || 0)),
-        claimed: Boolean(raw.betaMigration.claimed),
-        acknowledged: Boolean(raw.betaMigration.acknowledged),
-        migratedAt: Number(raw.betaMigration.migratedAt) || Date.now(),
-      }
-    : null;
-
+function normalizeVaultState(raw) {
+  const anchor = parseTime(raw?.anchor);
   return {
-    bookVersion: Number(raw.bookVersion) >= BOOK_GAMEPLAY_VERSION ? Number(raw.bookVersion) : BOOK_GAMEPLAY_VERSION,
-    rulesVersion: BOOK_RULES_VERSION,
-    deck,
-    cardAffixes,
-    growth,
-    freePacks,
-    unlockedPacks,
-    diceStreak: Math.max(0, Math.min(10, Math.floor(Number(raw.diceStreak) || 0))),
-    settledPacks: Math.max(0, Math.floor(Number(raw.settledPacks) || 0)),
-    roamingBoostPacks: 0,
-    lastRoamingSlot: Number.isInteger(raw.lastRoamingSlot) ? raw.lastRoamingSlot : -1,
-    guideClaimedSteps,
-    betaMigration,
+    anchor,
+    banked: clampNum(raw?.banked, 0, 1e6),
+    packs: clampInt(raw?.packs, 0, 1e9),
+    stored: clampInt(raw?.stored, 0, 1e7),
   };
 }
 
-/* ---------- Deck Layout: pages, 负片, overflow, effective affixes ---------- */
+/**
+ * Normalizes / migrates a stored bookState to rules v4. Old saves are lossless:
+ * affixes migrate (§4.3), 022's legacy pocket accrual seeds `vaults["022"]`,
+ * the tutorial is "done" for anyone with progress.
+ *  legacy = { coinAccrualAt, hasProgress } (from the profile / users row)
+ */
+export function normalizeBookState(raw, {
+  ownedCardIds = new Set(),
+  altCardIds = new Set(),
+  catalogById = null,
+  legacy = {},
+  now = Date.now(),
+} = {}) {
+  const base = createEmptyBookState();
+  const owned = toSet(ownedCardIds);
+  const alts = toSet(altCardIds);
+  const hasCatalog = catalogById instanceof Map && catalogById.size > 0;
+  if (!raw || typeof raw !== "object") {
+    if (legacy?.hasProgress) base.tutorial.step = "done";
+    return base;
+  }
+  const fromRules = Number(raw.rulesVersion) || 2;
 
-function isNegativeEquipped(entry) {
-  return entry.equipped.includes("negative");
+  const cardAffixes = {};
+  if (isObj(raw.cardAffixes)) {
+    for (const [cid, entry] of Object.entries(raw.cardAffixes)) {
+      const id = String(cid);
+      cardAffixes[id] = normalizeCardAffixEntry(entry, alts.has(id), { fromRules });
+    }
+  }
+
+  const deck = [];
+  for (const rawId of Array.isArray(raw.deck) ? raw.deck : []) {
+    const id = String(rawId || "");
+    if (!id || deck.includes(id)) continue;
+    if (owned.size > 0 && !owned.has(id)) continue;
+    if (hasCatalog && !isGameDeckCard(catalogById.get(id))) continue;
+    if (deck.length >= MAX_BOOK_CARDS) break;
+    deck.push(id);
+  }
+
+  const growth = cleanCountMap(raw.growth, { max: 40 });
+  const cardExp = cleanCountMap(raw.cardExp, { keep: (id) => Boolean(GROWTH_BASE[id]) && !GROWTH_BASE[id].auto });
+  if (cardExp["055"]) cardExp["055"] = Math.min(cardExp["055"], GROWTH_BASE["055"].levels[1]);
+
+  let affixStacks = cleanCountMap(raw.affixStacks, { max: 999 });
+  if (!isObj(raw.affixStacks) && fromRules < 4) {
+    // v3 「成长」 stacks become 「历练」 stacks on cards whose growth affix migrated to quest.
+    affixStacks = {};
+    for (const [cid, n] of Object.entries(growth)) {
+      if (cardAffixes[cid]?.unlocked.some((a) => a.id === "quest")) affixStacks[cid] = n;
+    }
+  }
+
+  const vaults = {};
+  if (isObj(raw.vaults)) {
+    for (const [cid, v] of Object.entries(raw.vaults)) {
+      if (VAULT_DEFS[cid] && isObj(v)) vaults[cid] = normalizeVaultState(v);
+    }
+  }
+
+  const isRegular = (id) => {
+    if (RESERVED_CARD_IDS.has(id)) return false;
+    if (!hasCatalog) return true;
+    const card = catalogById.get(id);
+    return Boolean(card) && card.type === "slot";
+  };
+  const severed = cleanIdList(raw.severed, { max: MAX_SEVER_SLOTS, keep: isRegular });
+  const spellsUsed = cleanCountMap(raw.spellsUsed, {
+    max: 9999,
+    keep: (id) => !hasCatalog || catalogById.get(id)?.type === "spell",
+  });
+  const freePacks = cleanCountMap(raw.freePacks, { max: MAX_FREE_PACKS });
+  const unlockedPacks = cleanIdList(["relic", "adventure", ...(Array.isArray(raw.unlockedPacks) ? raw.unlockedPacks : [])], { max: 32 });
+  const pendingUnlocks = cleanIdList(raw.pendingUnlocks, { max: 32 });
+
+  const lastPackRaw = isObj(raw.lastPack) ? raw.lastPack : {};
+  const lastPack = {
+    id: lastPackRaw.id ? String(lastPackRaw.id) : null,
+    streak: lastPackRaw.id ? clampInt(lastPackRaw.streak, 0, 99) : 0,
+  };
+
+  const effRaw = isObj(raw.effects) ? raw.effects : {};
+  const signpost = isObj(effRaw.signpost) && effRaw.signpost.cardId && clampInt(effRaw.signpost.packsLeft, 0, 10) > 0
+    ? { cardId: String(effRaw.signpost.cardId), packsLeft: clampInt(effRaw.signpost.packsLeft, 0, 10) }
+    : null;
+  const effects = {
+    signpost,
+    nextPack: {
+      extraCards: clampInt(effRaw.nextPack?.extraCards, 0, 5),
+      unownedBoost: Boolean(effRaw.nextPack?.unownedBoost),
+    },
+    clue: effRaw.clue ? String(effRaw.clue) : null,
+  };
+
+  const advRaw = isObj(raw.adventure) ? raw.adventure : {};
+  const adventure = {
+    battle: isObj(advRaw.battle) ? advRaw.battle : null,
+    event: isObj(advRaw.event) ? advRaw.event : null,
+    relics: (Array.isArray(advRaw.relics) ? advRaw.relics : []).filter(isObj).slice(0, 3),
+    visited: cleanIdList(advRaw.visited, { max: 200 }),
+    met: cleanIdList(advRaw.met, { max: 200 }),
+    lastNpc: advRaw.lastNpc ? String(advRaw.lastNpc) : null,
+    goldDust: clampInt(advRaw.goldDust, 0, 1e6),
+  };
+
+  const stats = emptyStats();
+  if (isObj(raw.stats)) for (const k of STAT_KEYS) stats[k] = clampInt(raw.stats[k], 0, 1e12);
+
+  const step = isObj(raw.tutorial) && TUTORIAL_STEPS.has(raw.tutorial.step)
+    ? raw.tutorial.step
+    : deck.length > 0 || legacy?.hasProgress || raw.betaMigration ? "done" : "open";
+
+  const shatteredLog = (Array.isArray(raw.shatteredLog) ? raw.shatteredLog : [])
+    .filter((e) => isObj(e) && e.cardId && UNIVERSAL_AFFIXES[e.affixId])
+    .map((e) => ({ cardId: String(e.cardId), affixId: String(e.affixId), rank: clampRankFor(UNIVERSAL_AFFIXES[e.affixId], e.rank) }))
+    .slice(-SHATTER_LOG_SIZE);
+
+  const counters = cleanCountMap(raw.counters, { max: 1e6 });
+  const roam = { seen: (Array.isArray(raw.roam?.seen) ? raw.roam.seen : []).map((n) => clampInt(n, 0, MAX_BOOK_CARDS - 1)).filter((n, i, a) => a.indexOf(n) === i) };
+
+  const betaMigration = isObj(raw.betaMigration)
+    ? {
+        fromVersion: Number(raw.betaMigration.fromVersion) || 1,
+        uniqueCards: clampInt(raw.betaMigration.uniqueCards, 0, 1e6),
+        altCards: clampInt(raw.betaMigration.altCards, 0, 1e6),
+        totalCopies: clampInt(raw.betaMigration.totalCopies, 0, 1e9),
+        grantCoins: clampInt(raw.betaMigration.grantCoins, 0, 1e6),
+        claimed: Boolean(raw.betaMigration.claimed),
+        acknowledged: Boolean(raw.betaMigration.acknowledged),
+        migratedAt: Number(raw.betaMigration.migratedAt) || Number(now) || Date.now(),
+      }
+    : null;
+
+  const state = {
+    bookVersion: Number(raw.bookVersion) >= BOOK_GAMEPLAY_VERSION ? Number(raw.bookVersion) : BOOK_GAMEPLAY_VERSION,
+    rulesVersion: BOOK_RULES_VERSION,
+    rev: clampInt(raw.rev, 0, Number.MAX_SAFE_INTEGER),
+    deck,
+    cardAffixes,
+    growth,
+    affixStacks,
+    cardExp,
+    vaults,
+    severed,
+    spellsUsed,
+    wishesUsed: clampInt(raw.wishesUsed, 0, 9999),
+    freePacks,
+    unlockedPacks,
+    pendingUnlocks,
+    diceStreak: clampInt(raw.diceStreak, 0, MAX_DICE_STREAK),
+    settledPacks: clampInt(raw.settledPacks, 0, 1e12),
+    lastPack,
+    effects,
+    adventure,
+    stats,
+    tutorial: { step },
+    shatteredLog,
+    counters,
+    roam,
+    guideClaimedSteps: cleanIdList(raw.guideClaimedSteps, { max: 32 }),
+    betaMigration,
+  };
+
+  // Legacy pocket: an old save with 022 in Book! keeps what its pocket accrued (5 min / 10 / 3).
+  const t = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+  if (!state.vaults["022"] && deck.includes("022")) {
+    const since = parseTime(legacy?.coinAccrualAt);
+    const banked = since == null ? 0 : Math.max(0, Math.min(VAULT_DEFS["022"].maxCharges, (t - since) / VAULT_DEFS["022"].intervalMs));
+    state.vaults["022"] = { anchor: null, banked: r2(banked * 1e4) / 1e4, packs: 0, stored: 0 };
+  }
+
+  // Active timed vaults always tick from an anchor; inactive ones are frozen.
+  const layout = resolveDeckSlots({ ...state, ownedCardIds: owned, altCardIds: alts, catalogById: hasCatalog ? catalogById : new Map() });
+  const activeIds = new Set(layout.slots.filter((s) => !s.overflow).map((s) => s.cardId));
+  for (const id of Object.keys(VAULT_DEFS)) {
+    if (!TIMED_VAULT_KINDS.has(VAULT_DEFS[id].kind)) continue;
+    if (activeIds.has(id)) {
+      if (!state.vaults[id]) state.vaults[id] = { anchor: t, banked: 0, packs: 0, stored: 0 };
+      else if (state.vaults[id].anchor == null) state.vaults[id].anchor = t;
+    }
+  }
+  return state;
 }
 
+/* ---------- Deck Layout: pages, page-free cards, overflow, effective affixes ---------- */
+
 /**
- * Resolves each deck card into a slot: page cost (0 for 负片 / free cards),
- * overflow (does not fit the pages), effective universal affixes (with
- * 000 / 048 / 072 upgrades) and its exclusive spec.
+ * Resolves each deck card into a slot: page cost (fractional), overflow,
+ * effective universal affixes (000 / 048 / 072 upgrades), level-resolved
+ * exclusive spec, growth view and quest stacks.
  */
 export function resolveDeckSlots({
   deck = [],
@@ -1288,36 +1455,33 @@ export function resolveDeckSlots({
   altCardIds = new Set(),
   catalogById = new Map(),
   ownedCardIds = new Set(),
-  growth = {},
+  cardExp = {},
+  affixStacks = {},
 } = {}) {
-  const alts = altCardIds instanceof Set ? altCardIds : new Set(altCardIds ?? []);
-  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set(ownedCardIds ?? []);
+  const alts = toSet(altCardIds);
+  const owned = toSet(ownedCardIds);
+  const catalog = catalogById instanceof Map ? catalogById : new Map();
   const ids = [];
   for (const raw of Array.isArray(deck) ? deck : []) {
     const id = String(raw);
     if (!ids.includes(id) && ids.length < MAX_BOOK_CARDS) ids.push(id);
   }
-
-  const synergies = computeActiveSynergies(ids);
   const basePages = basePagesFor(owned.size);
-  let bonusPages = synergies.reduce((sum, s) => sum + (s.pages || 0), 0);
-
-  const raw = ids.map((id) => {
-    const card = catalogById instanceof Map ? catalogById.get(id) : null;
-    const spec = getExclusiveSpec(card ?? { id, type: "slot", rank: "B" });
-    const entry = normalizeCardAffixEntry(cardAffixes[id], alts.has(id));
-    if (spec?.pages) bonusPages += spec.pages;
-    return { id, card, spec, entry };
-  });
-  const capacity = Math.min(MAX_BOOK_SLOTS, basePages + bonusPages);
   const hasRuler = ids.includes("000");
 
-  let pagesUsed = 0;
-  const slots = raw.map(({ id, card, spec, entry }, idx) => {
+  const raw = ids.map((id) => {
+    const card = catalog.get(id) || null;
+    const exp = id === "093" ? owned.size : Number(cardExp?.[id]) || 0;
+    const level = cardLevel(id, exp);
+    const spec = getExclusiveSpec(card ?? { id, type: "slot", rank: "B" }, { level });
+    const entry = normalizeCardAffixEntry(cardAffixes?.[id], alts.has(id));
+    return { id, card, exp, level, spec, entry };
+  });
+
+  let bonusPages = 0;
+  const resolved = raw.map(({ id, card, exp, level, spec, entry }, idx) => {
     const leftId = idx > 0 ? ids[idx - 1] : null;
     const rightId = idx < ids.length - 1 ? ids[idx + 1] : null;
-    const leftSpec = idx > 0 ? raw[idx - 1].spec : null;
-
     const tierBoost =
       (hasRuler ? 1 : 0) +
       (leftId === "048" ? 1 : 0) +
@@ -1332,528 +1496,735 @@ export function resolveDeckSlots({
         const info = describeUniversalAffix({ id: a.id, rank: effectiveRank });
         return { ...info, baseRank: a.rank, boosted: info.rank !== a.rank };
       });
+    const expand = activeAffixes.find((a) => a.id === "expand");
+    if (spec?.pages) bonusPages += spec.pages;
+    if (expand?.value?.pages) bonusPages += expand.value.pages;
+    return { id, card, exp, level, spec, entry, activeAffixes, expand, leftId, rightId };
+  });
 
-    const negative = isNegativeEquipped(entry);
-    const freeByLeft = Boolean(leftSpec?.freeRight);
-    const free = Boolean(spec?.free) || negative || freeByLeft;
-    const pageCost = free ? 0 : spec?.pageCost || 1;
-    const overflow = pagesUsed + pageCost > capacity;
+  const capacity = Math.min(MAX_BOOK_SLOTS, basePages + bonusPages);
+  let pagesUsed = 0;
+  const slots = resolved.map(({ id, card, exp, level, spec, entry, activeAffixes, expand, leftId, rightId }, idx) => {
+    const leftSpec = idx > 0 ? resolved[idx - 1].spec : null;
+    let pageCost = spec?.pageCost || 1;
+    let freeReason = null;
+    if (spec?.fixedPage) {
+      pageCost = 1;
+    } else if (spec?.free) {
+      pageCost = 0;
+      freeReason = "exclusive";
+    } else if (leftSpec?.freeRight) {
+      pageCost = 0;
+      freeReason = "neighbor";
+    } else {
+      if (expand) {
+        pageCost *= expand.value.cost;
+        freeReason = pageCost === 0 ? "expand" : null;
+      }
+      if (leftSpec?.halfRight && pageCost > 0) pageCost *= 0.5;
+    }
+    const overflow = pagesUsed + pageCost > capacity + 1e-9;
     if (!overflow) pagesUsed += pageCost;
-
+    const cardLike = card ?? { id, type: "slot", rank: "B" };
     return {
       index: idx,
       cardId: id,
       card,
       isAlt: alts.has(id),
-      exclusive: getExclusiveCardEffect(card ?? { id, type: "slot", rank: "B" }),
+      exclusive: getExclusiveCardEffect(cardLike, { level }),
       exclusiveSpec: spec,
-      exclusiveAffix: describeExclusiveAffix(card ?? { id, type: "slot", rank: "B" }),
+      exclusiveAffix: describeExclusiveAffix(cardLike, { level }),
       activeAffixes,
       unlockedCount: entry.unlocked.length,
       leftId,
       rightId,
-      free,
-      freeReason: spec?.free ? "exclusive" : negative ? "negative" : freeByLeft ? "neighbor" : null,
+      free: pageCost === 0,
+      freeReason,
       pageCost,
       overflow,
-      growthStacks: Math.max(0, Math.floor(Number(growth?.[id]) || 0)),
+      level,
+      growth: GROWTH_BASE[id] ? growthView(id, exp) : null,
+      questStacks: Math.max(0, Math.floor(Number(affixStacks?.[id]) || 0)),
+      growthStacks: 0,
+      vault: VAULT_DEFS[id] ? VAULT_DEFS[id].kind : null,
       tags: cardTags(id),
     };
   });
 
-  return { slots, capacity, basePages, bonusPages, pagesUsed, synergies };
+  return { slots, capacity, basePages, bonusPages, pagesUsed: r2(pagesUsed), synergies: [] };
 }
 
-/* ---------- Settlement (one pack) ---------- */
+function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById } = {}) {
+  const s = bookState || {};
+  return resolveDeckSlots({
+    deck: s.deck,
+    cardAffixes: s.cardAffixes,
+    cardExp: s.cardExp,
+    affixStacks: s.affixStacks,
+    ownedCardIds,
+    altCardIds,
+    catalogById,
+  });
+}
 
-function analyzeDraws(draws, ownedBefore, catalogById) {
-  let dupCount = 0;
-  let newCount = 0;
-  let rare = false;
-  let allLow = draws.length > 0;
-  const seenInPack = new Set();
-  for (const draw of draws || []) {
-    const cid = String(draw.id);
-    const meta = catalogById instanceof Map ? catalogById.get(cid) : null;
-    const rank = String(meta?.rank || "").toUpperCase();
-    const isDup = ownedBefore.has(cid) || seenInPack.has(cid);
-    seenInPack.add(cid);
-    if (isDup) dupCount += 1;
-    else newCount += 1;
-    if (draw.variant === "alt" || rank === "SS" || rank === "S" || rank === "A") {
-      rare = true;
-      allLow = false;
-    }
+const activeOf = (slots) => (Array.isArray(slots) ? slots : slots?.slots || []).filter((s) => s && !s.overflow);
+
+/* ---------- Growth exp ---------- */
+
+function expModsFor(active) {
+  const has = (id) => active.some((s) => s.cardId === id);
+  return {
+    boost: has("065"),
+    eggBoost: active.reduce((n, s) => n + (s.exclusiveSpec?.eggBoost || 0), 0),
+    firstId: has("062") && active.length > 0 ? active[0].cardId : null,
+  };
+}
+
+/** Exp a growth card gains for `events` occurrences of `track` (065 / 062 / 099 applied). */
+function expAmount(cardId, track, events, mods) {
+  const def = GROWTH_BASE[cardId];
+  if (!def || def.auto || !(events > 0)) return 0;
+  if (def.coinExp) return Math.floor(events);
+  let unit = def.expBy?.[track] ?? 1;
+  if (mods.boost && unit === 1) unit = 2;
+  if (def.egg && mods.eggBoost) unit += mods.eggBoost;
+  let gain = unit * events;
+  if (mods.firstId === cardId) gain *= 2;
+  return gain;
+}
+
+/** Adds exp in place; returns { before, after, delta, level, prevLevel, leveledUp, view }. */
+function addExp(state, cardId, delta) {
+  const def = GROWTH_BASE[cardId];
+  const before = Math.max(0, Number(state.cardExp[cardId]) || 0);
+  let after = before + Math.max(0, delta);
+  if (def?.consumable) after = Math.min(after, def.levels[def.levels.length - 1]);
+  if (after > 0) state.cardExp[cardId] = after;
+  const prevLevel = cardLevel(cardId, before);
+  const level = cardLevel(cardId, after);
+  return { before, after, delta: after - before, prevLevel, level, leveledUp: level > prevLevel, view: growthView(cardId, after) };
+}
+
+function levelBadge(cardId, level) {
+  const def = GROWTH_BASE[cardId];
+  if (!def) return null;
+  if (def.egg) return "破壳觉醒！";
+  if (cardId === "014") return `升级！解锁第 ${level} 剪位`;
+  if (cardId === "055") return "记仇满了！";
+  return `升级！Lv.${level}`;
+}
+
+/* ---------- Vault model (contract §5.3) ---------- */
+
+/** Timed-vault speed for one active slot index. */
+function vaultSpeedAt(id, active, idx) {
+  let speed = 1;
+  for (const s of active) if (s.exclusiveSpec?.vaultSpeed) speed *= s.exclusiveSpec.vaultSpeed;
+  const neighbours = [active[idx - 1], active[idx + 1]].filter(Boolean);
+  if (id === "046" && neighbours.some((s) => WATER_CARDS.has(s.cardId))) speed *= VAULT_DEFS["046"].waterBoost;
+  if (WATER_VAULTS.has(id)) {
+    const pump = neighbours.find((s) => s.exclusiveSpec?.adjWaterSpeed);
+    if (pump) speed *= pump.exclusiveSpec.adjWaterSpeed;
   }
-  return { dupCount, newCount, rare, allLow };
+  return speed;
+}
+
+function vaultCapBonus(active) {
+  return active.reduce((n, s) => n + (s.exclusiveSpec?.vaultCap || 0), 0);
+}
+
+function pondValue(n, step, cap) {
+  return Math.min(cap, (step * n * (n + 1)) / 2);
+}
+
+/** Static parameters of a vault at a level / cap bonus. */
+function vaultParams(id, level, capBonus = 0) {
+  const def = VAULT_DEFS[id];
+  if (def.kind === "charges") {
+    const per = def.perCharge ?? byLevel(def.perChargeByLevel, level);
+    const maxUnits = (def.maxCharges ?? byLevel(def.maxChargesByLevel, level)) + capBonus;
+    return { maxUnits, value: (u) => u * per, maxAmount: maxUnits * per, perUnit: per };
+  }
+  if (def.kind === "pond") {
+    const cap = byLevel(def.capByLevel, level);
+    let maxUnits = 1;
+    while (pondValue(maxUnits, def.step, cap) < cap) maxUnits += 1;
+    return { maxUnits, value: (u) => pondValue(u, def.step, cap), maxAmount: cap, perUnit: def.step };
+  }
+  if (def.kind === "wine") {
+    const ladder = [...def.ladder.slice(0, 6), byLevel(def.topByLevel, level)];
+    return { maxUnits: 6, value: (u) => ladder[Math.min(6, u)], maxAmount: ladder[6], perUnit: null };
+  }
+  if (def.kind === "tree") {
+    return { maxUnits: def.maxUnits, value: (u) => u * def.perUnit, maxAmount: def.maxUnits * def.perUnit, perUnit: def.perUnit };
+  }
+  const cap = byLevel(def.capByLevel, level);
+  return { maxUnits: cap, value: (u) => Math.min(cap, u), maxAmount: cap, perUnit: null };
+}
+
+function vaultLevel(state, id) {
+  return GROWTH_BASE[id] ? cardLevel(id, state?.cardExp?.[id]) : 1;
+}
+
+/** Live numbers of one vault (does not mutate). */
+function vaultRuntime(state, id, active, now) {
+  const def = VAULT_DEFS[id];
+  const idx = active.findIndex((s) => s.cardId === id);
+  const isActive = idx >= 0;
+  const level = vaultLevel(state, id);
+  const params = vaultParams(id, level, def.kind === "charges" ? vaultCapBonus(active) : 0);
+  const st = normalizeVaultState(state?.vaults?.[id]);
+  if (def.kind === "pile") {
+    const amount = Math.min(params.maxAmount, st.stored);
+    return { id, def, idx, active: isActive, level, params, st, speed: 1, raw: amount, units: amount, amount, nextInMs: null };
+  }
+  const speed = isActive ? vaultSpeedAt(id, active, idx) : 1;
+  const elapsed = isActive && st.anchor != null ? Math.max(0, Number(now) - st.anchor) : 0;
+  const raw = Math.min(params.maxUnits, st.banked + (elapsed * speed) / def.intervalMs);
+  const units = Math.min(params.maxUnits, Math.floor(raw + 1e-9));
+  const full = units >= params.maxUnits;
+  const nextInMs = !isActive ? null : full ? 0 : Math.max(0, Math.ceil(((1 - (raw - units)) * def.intervalMs) / speed - 1e-6));
+  return { id, def, idx, active: isActive, level, params, st, speed, raw, units, amount: params.value(units), nextInMs };
+}
+
+function vaultProgressText(rt) {
+  const { def, units, params, amount } = rt;
+  if (def.kind === "charges") return `${units}/${params.maxUnits} 格`;
+  if (def.kind === "pond") return `第 ${units} 轮`;
+  if (def.kind === "wine") return `陈酿 ${units} 天`;
+  if (def.kind === "tree") return `${units}/${params.maxUnits} 颗`;
+  return `${amount}/${params.maxAmount}`;
+}
+
+const UNIT_LABEL = { charges: "格", pond: "轮", wine: "天", tree: "颗", pile: "金币" };
+
+function toVaultView(rt) {
+  return {
+    cardId: rt.id,
+    kind: rt.def.kind,
+    name: rt.def.name,
+    active: rt.active,
+    frozen: !rt.active,
+    units: rt.units,
+    maxUnits: rt.params.maxUnits,
+    amount: rt.amount,
+    maxAmount: rt.params.maxAmount,
+    nextInMs: rt.nextInMs,
+    intervalMs: rt.def.intervalMs || null,
+    speed: r2(rt.speed),
+    ready: rt.amount > 0,
+    level: rt.level,
+    progressText: vaultProgressText(rt),
+    unitLabel: UNIT_LABEL[rt.def.kind],
+    packs: rt.st.packs,
+  };
 }
 
 /**
- * Resolves Book! left-to-right for one opened pack.
- * In `previewOnly` mode it returns the deterministic expected value for a
- * typical pull (used by Book! previews), with no randomness and no mutations.
+ * Vault views (contract §5.3 / §5.5b). Active vaults first in Book! order, then
+ * frozen ones that still hold progress.
+ * Accepts { bookState, now } plus either `slots` / `layout` or { ownedCardIds, altCardIds, catalogById }.
  */
-export function simulateBookSettlement({
-  deck = [],
-  cardAffixes = {},
+export function computeVaultViews({ bookState, slots = null, layout = null, ownedCardIds, altCardIds, catalogById, now = Date.now() } = {}) {
+  const state = bookState || createEmptyBookState();
+  const resolved = slots || layout || layoutFor(state, { ownedCardIds, altCardIds, catalogById });
+  const active = activeOf(resolved);
+  const views = [];
+  for (const s of active) if (VAULT_DEFS[s.cardId]) views.push(toVaultView(vaultRuntime(state, s.cardId, active, now)));
+  for (const id of Object.keys(VAULT_DEFS)) {
+    if (views.some((v) => v.cardId === id) || !state.vaults?.[id]) continue;
+    const rt = vaultRuntime(state, id, active, now);
+    if (rt.raw > 0 || rt.st.stored > 0) views.push(toVaultView(rt));
+  }
+  return views;
+}
+
+/** Old `session.pocket` shape derived from 022's vault view (for the legacy UI / pocket/claim route). */
+export function legacyPocketView(views = [], now = Date.now()) {
+  const v = (views || []).find((x) => x.cardId === "022");
+  const per = VAULT_DEFS["022"].perCharge;
+  if (!v || !v.active) {
+    return {
+      unlocked: false, cardId: "022", charges: v?.units || 0, maxCharges: v?.maxUnits || VAULT_DEFS["022"].maxCharges,
+      coinsPerCharge: per, claimableCoins: 0, maxCoins: (v?.maxUnits || 3) * per, intervalMs: VAULT_DEFS["022"].intervalMs,
+      isFull: false, nextInMs: 0, nextChargeAt: null, pocketAccrualAt: null,
+    };
+  }
+  return {
+    unlocked: true,
+    cardId: "022",
+    charges: v.units,
+    maxCharges: v.maxUnits,
+    coinsPerCharge: per,
+    claimableCoins: v.amount,
+    maxCoins: v.maxAmount,
+    intervalMs: Math.round(VAULT_DEFS["022"].intervalMs / (v.speed || 1)),
+    isFull: v.units >= v.maxUnits,
+    nextInMs: v.nextInMs || 0,
+    nextChargeAt: v.units >= v.maxUnits ? null : new Date(Number(now) + (v.nextInMs || 0)).toISOString(),
+    pocketAccrualAt: null,
+  };
+}
+
+/**
+ * Folds elapsed time into `banked` for every timed vault (in place), using the
+ * layout that was in effect since the anchor; then anchors active vaults at
+ * `now` and freezes inactive ones (anchor = null).
+ */
+export function rebaseVaults(bookState, { slots = null, layout = null, ownedCardIds, altCardIds, catalogById, now = Date.now() } = {}) {
+  const state = ensureShape(bookState);
+  const active = activeOf(slots || layout || layoutFor(state, { ownedCardIds, altCardIds, catalogById }));
+  const activeIds = new Set(active.map((s) => s.cardId));
+  for (const id of Object.keys(VAULT_DEFS)) {
+    if (!TIMED_VAULT_KINDS.has(VAULT_DEFS[id].kind)) continue;
+    if (!state.vaults[id] && !activeIds.has(id)) continue;
+    const rt = vaultRuntime(state, id, active, now);
+    state.vaults[id] = {
+      ...rt.st,
+      banked: Number(rt.raw.toFixed(6)),
+      anchor: activeIds.has(id) ? Number(now) : null,
+    };
+  }
+  return state;
+}
+
+/** Re-anchors after a layout change (no time passes): active → anchor now, inactive → frozen. */
+function reanchorVaults(state, active, now) {
+  const activeIds = new Set(active.map((s) => s.cardId));
+  for (const id of Object.keys(VAULT_DEFS)) {
+    if (!TIMED_VAULT_KINDS.has(VAULT_DEFS[id].kind)) continue;
+    if (!state.vaults[id] && !activeIds.has(id)) continue;
+    const st = normalizeVaultState(state.vaults[id]);
+    state.vaults[id] = { ...st, anchor: activeIds.has(id) ? Number(now) : null };
+  }
+}
+
+/** Adds whole units to an active timed vault (packs / 012). Assumes a fresh rebase. Returns the runtime after. */
+function advanceVault(state, id, active, units, now) {
+  const before = vaultRuntime(state, id, active, now);
+  const st = normalizeVaultState(state.vaults[id]);
+  st.banked = Math.min(before.params.maxUnits, st.banked + units);
+  state.vaults[id] = st;
+  return { before, after: vaultRuntime(state, id, active, now) };
+}
+
+function resetVaultAfterClaim(state, claim, now) {
+  const def = VAULT_DEFS[claim.cardId];
+  const st = normalizeVaultState(state.vaults[claim.cardId]);
+  if (def.kind === "pile") st.stored = 0;
+  else if (def.kind === "charges") st.banked = claim.units >= claim.maxUnits ? 0 : Number(Math.max(0, st.banked - claim.units).toFixed(6));
+  else st.banked = 0;
+  if (def.kind !== "pile" && st.anchor != null) st.anchor = Number(now);
+  state.vaults[claim.cardId] = st;
+}
+
+/* ---------- Harvest · Balatro-style left → right (contract §5.4) ---------- */
+
+function pickWeighted(list, roll) {
+  const total = list.reduce((s, r) => s + r.w, 0) || 1;
+  let t = roll * total;
+  for (const r of list) {
+    t -= r.w;
+    if (t < 0) return r;
+  }
+  return list[list.length - 1];
+}
+
+function spellIdsOf(catalogById) {
+  if (!(catalogById instanceof Map)) return [];
+  return Array.from(catalogById.values()).filter((c) => c?.type === "spell").map((c) => String(c.id)).sort();
+}
+
+const HARVEST_AFFIXES = new Set(["gilt", "radiance", "crystal", "quest"]);
+const RANK_WEIGHT = { SS: 5, S: 4, A: 3, B: 2, C: 2, D: 1 };
+
+/**
+ * Resolves one harvest. Pure: never mutates `bookState`.
+ * vaultClaims: [{ cardId, name, amount, units?, maxUnits?, freePack? }]
+ * Returns { base, multiplier, crystalBurst, totalCoins, steps, shattered, quest, expDelta,
+ *           nextDeck, freePacksGranted, notes, diceOutcome, nextDiceStreak, bonusDraws,
+ *           revengeConsumed, roamSeen, zeroed, halved }
+ */
+export function simulateVaultHarvest({
+  bookState = null,
+  slots = [],
+  capacity = null,
+  vaultClaims = [],
   ownedCardIds = new Set(),
-  altCardIds = new Set(),
   catalogById = new Map(),
-  packId = "relic",
-  packCost = 10,
-  packListPrice = null,
-  draws = [],
-  ownedBefore = null,
-  unlockedPacksCount = 2,
-  diceStreak = 0,
-  growth = {},
   walletCoins = 0,
-  settledPacks = 0,
   random = Math.random,
   previewOnly = false,
 } = {}) {
-  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set(ownedCardIds ?? []);
-  const before = ownedBefore instanceof Set ? ownedBefore : owned;
-  const layout = resolveDeckSlots({ deck, cardAffixes, altCardIds, catalogById, ownedCardIds: owned, growth });
-  const active = layout.slots.filter((s) => !s.overflow);
-  const activeIds = active.map((s) => s.cardId);
-  const activeSet = new Set(activeIds);
-  const synergies = computeActiveSynergies(activeIds);
-  const resonances = computeAffixResonances(active);
-  const paladin = activeSet.has("084");
-  const glassSafe = active.some((s) => s.exclusiveSpec?.glassSafe);
-  const growBoost = active.reduce((n, s) => n + (s.exclusiveSpec?.growBoost || 0), 0);
-  const listPrice = Math.max(1, Number(packListPrice ?? packCost) || 10);
-
-  // Expected pull profile for previews; exact counts for real settlements.
-  const pull = previewOnly
-    ? { dupCount: 0.6, newCount: 0.4, rare: 0.2, allLow: 0.6 }
-    : (() => {
-        const a = analyzeDraws(draws || [], before, catalogById);
-        return { ...a, rare: a.rare ? 1 : 0, allLow: a.allLow ? 1 : 0 };
-      })();
-
-  const pages = layout.capacity;
-  const emptyPages = Math.max(0, pages - active.reduce((n, s) => n + s.pageCost, 0));
+  const state = bookState || createEmptyBookState();
+  const owned = toSet(ownedCardIds);
+  const active = activeOf(slots);
+  const n = active.length;
+  const roll = () => safeRandom(random);
+  const paladin = active.some((s) => s.exclusiveSpec?.paladin);
+  const chanceMult = Math.max(1, ...active.map((s) => s.exclusiveSpec?.chanceMult || 1));
+  const pagesUsed = active.reduce((sum, s) => sum + (s.pageCost || 0), 0);
+  const cap = Number.isFinite(Number(capacity)) && capacity != null ? Number(capacity) : Math.max(BASE_BOOK_SLOTS, Math.ceil(pagesUsed));
+  const stats = state.stats || {};
   const ctx = {
     creature: active.filter((s) => CREATURE_CARDS.has(s.cardId)).length,
-    egg: active.filter((s) => EGG_CARDS.has(s.cardId)).length,
-    deckCard: active.length,
-    emptyPage: emptyPages,
+    deckCard: n,
+    emptyPage: Math.max(0, Math.floor(cap - pagesUsed + 1e-9)),
     rarityKind: new Set(active.map((s) => cardAffixRank(s.card ?? { rank: "B" }))).size,
-    dupPull: pull.dupCount,
-    newPull: pull.newCount,
-    synergy: synergies.length,
-    unlockedPack: Math.max(2, Number(unlockedPacksCount) || 2),
     owned10: Math.floor(owned.size / 10),
+    unlockedPack: Math.max(2, (state.unlockedPacks || []).length),
   };
 
-  // --- Trigger counts (retriggers & consumption) ---
-  const n = active.length;
+  // --- Effective specs: 033 flips neighbour directions; copies resolve to their target ---
+  const flipped = active.map((_, i) => Boolean(active[i - 1]?.exclusiveSpec?.flipAdj || active[i + 1]?.exclusiveSpec?.flipAdj));
+  const dirOf = (d, i) => (flipped[i] && (d === "left" || d === "right") ? (d === "left" ? "right" : "left") : d);
+  const side = (i, d) => (d === "left" ? active[i - 1] : d === "right" ? active[i + 1] : null);
+  const rarestOther = (i) => {
+    let best = null;
+    active.forEach((s, j) => {
+      if (j === i || s.exclusiveSpec?.copy) return;
+      const w = RANK_WEIGHT[String(s.card?.rank || "B").toUpperCase()] || 1;
+      if (!best || w > best.w) best = { s, w };
+    });
+    return best?.s || null;
+  };
+  const eff = active.map((s, i) => {
+    const own = s.exclusiveSpec || {};
+    if (!own.copy) return { spec: own, from: null };
+    const target = own.copy === "first" ? active[0]
+      : own.copy === "rarest" ? (i === 0 ? rarestOther(i) : null)
+        : side(i, dirOf(own.copy, i));
+    if (!target || target === s || target.exclusiveSpec?.copy) return { spec: {}, from: null };
+    return { spec: target.exclusiveSpec || {}, from: target };
+  });
+
+  // --- Trigger counts ---
+  const cardCap = Math.max(MAX_TRIGGERS_PER_CARD, ...active.map((s) => s.exclusiveSpec?.triggerCap || 0));
   const triggers = new Array(n).fill(1);
+  const given = new Array(n).fill(0);
   const consumed = new Array(n).fill(false);
-  const echoChance = new Array(n).fill(0);
+  const resoundChance = new Array(n).fill(0);
+  const burstHarvest = (Number(stats.harvests) || 0) % 3 === 2;
+  const bump = (from, to, k = 1) => {
+    if (to < 0 || to >= n) return;
+    triggers[to] += k;
+    given[from] += k;
+  };
   for (let i = 0; i < n; i += 1) {
-    const s = active[i];
-    const ex = s.exclusiveSpec || {};
-    const leftIsWater = i > 0 && WATER_CARDS.has(active[i - 1].cardId);
-    const rightIsWater = i < n - 1 && WATER_CARDS.has(active[i + 1].cardId);
-    if (ex.retrigger === "right" && i + 1 < n) triggers[i + 1] += 1;
-    if (ex.retrigger === "left" && i > 0) triggers[i - 1] += 1;
-    if (ex.retrigger === "both") {
-      if (i > 0) triggers[i - 1] += 1;
-      if (i + 1 < n) triggers[i + 1] += 1;
+    const ex = eff[i].spec;
+    if (ex.retrigger) {
+      const d = dirOf(ex.retrigger, i);
+      const k = ex.retriggerBurst && burstHarvest ? 2 : 1;
+      if (d === "right") bump(i, i + 1, k);
+      else if (d === "left") bump(i, i - 1, k);
+      else if (d === "both") { bump(i, i - 1); bump(i, i + 1); }
+      else if (d === "first") bump(i, 0);
+      else if (d === "last") bump(i, n - 1);
+      else if (d === "self") bump(i, i);
+      else if (d === "edges") { bump(i, 0); if (n > 1) bump(i, n - 1); }
     }
-    if (ex.retrigger === "first" && n > 0) triggers[0] += 1;
-    if (ex.retrigger === "self") triggers[i] += 1;
-    if (ex.retrigger === "waterSelf" && (leftIsWater || rightIsWater)) triggers[i] += 1;
     if (ex.consumeLeft && i > 0) consumed[i - 1] = true;
-    for (const aff of s.activeAffixes) {
-      if (aff.id !== "echo") continue;
+    for (const aff of active[i].activeAffixes || []) {
+      if (aff.id !== "resound") continue;
       if (aff.value >= 1) triggers[i] += aff.value;
-      else echoChance[i] = aff.value;
+      else resoundChance[i] = Math.min(1, aff.value * chanceMult);
     }
   }
   for (let i = 0; i < n; i += 1) {
-    if (echoChance[i] > 0 && !previewOnly && safeRandom(random) < echoChance[i]) triggers[i] += 1;
-    triggers[i] = consumed[i] ? 0 : Math.min(MAX_TRIGGERS_PER_CARD, triggers[i]);
+    if (resoundChance[i] >= 1) triggers[i] += 1;
+    else if (resoundChance[i] > 0 && !previewOnly && roll() < resoundChance[i]) triggers[i] += 1;
+    triggers[i] = consumed[i] ? 0 : Math.min(cardCap, triggers[i]);
   }
+  const totalRetriggers = triggers.reduce((s, t) => s + Math.max(0, t - 1), 0);
 
   // --- Running state ---
   let base = 0;
   let mult = 1;
-  let luck = 0;
-  let voucherChance = 0;
-  let vouchers = 0;
-  let nextDiceStreak = Math.max(0, Math.floor(Number(diceStreak) || 0));
-  let diceOutcome = null;
-  let diceRolled = false;
-  let diceZeroed = false;
-  const diceShields = new Set(active.map((s) => s.exclusiveSpec?.diceShield).filter(Boolean));
-  const diceBoost = active.reduce((sum, s) => sum + (s.exclusiveSpec?.diceBoost || 0), 0);
   const steps = [];
-  const growthDelta = {};
-  const shattered = [];
+  const notes = [];
+  const bonusDraws = [];
+  let bestCardBase = 0;
+  let cardSteps = 0;
+  let revengeConsumed = false;
+  const revengeReady = (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
 
-  const flip = (v) => (paladin && v < 0 ? -v : v);
-
-  function applyOps(o, w = 1, scale = 1) {
-    const d = { base: 0, mult: 0, xmult: 1 };
-    if (!o || w <= 0) return d;
-    if (o.base) {
-      const v = flip(o.base) * w * scale;
-      base += v;
-      d.base += v;
-    }
-    if (o.mult) {
-      const v = flip(o.mult) * w * scale;
-      mult += v;
-      d.mult += v;
-    }
-    if (o.xbase && o.xbase > 1) {
-      const f = 1 + (o.xbase - 1) * w;
-      const added = base * (f - 1);
-      base += added;
-      d.base += added;
-    }
+  const pflip = (v) => (paladin && v < 0 ? -v : v);
+  const D = () => ({ base: 0, mult: 0, xmult: 1 });
+  const addBase = (d, v) => { base += v; d.base += v; };
+  const addMult = (d, v) => { mult += v; d.mult += v; };
+  const mulMult = (d, f) => { mult *= f; d.xmult *= f; };
+  const ops = (d, o, w = 1) => {
+    if (!o) return;
+    if (o.base) addBase(d, pflip(o.base) * w);
+    if (o.mult) addMult(d, pflip(o.mult) * w);
+    if (o.xbase && o.xbase > 1) addBase(d, Math.max(0, base) * (o.xbase - 1) * w);
     if (o.xmult && o.xmult !== 1) {
-      const f = 1 + (o.xmult - 1) * w;
-      mult *= f;
-      d.xmult *= f;
+      const x = paladin && o.xmult < 1 ? 1 / o.xmult : o.xmult;
+      mulMult(d, 1 + (x - 1) * w);
     }
-    return d;
+  };
+  const step = (slot, source, d, label, extra = {}) => {
+    const x = Math.abs(d.xmult - 1) > 0.001 ? r2(d.xmult) : null;
+    steps.push({
+      slotIndex: slot ? slot.index : -1,
+      cardId: slot ? slot.cardId : extra.cardId || "",
+      cardName: slot ? slot.card?.name || slot.cardId : extra.cardName || "",
+      source,
+      label,
+      baseDelta: r2(d.base),
+      multDelta: r2(d.mult),
+      xmult: x,
+      baseAfter: r2(base),
+      multAfter: r2(mult),
+      coinDelta: Math.round(d.base),
+      mult: x,
+      luckDelta: 0,
+      ...extra,
+    });
+  };
+
+  // --- 1. Vault claims form the base ---
+  for (const claim of vaultClaims || []) {
+    const amount = Math.max(0, Number(claim.amount) || 0);
+    if (amount <= 0) continue;
+    const slot = active.find((s) => s.cardId === claim.cardId) || null;
+    const d = D();
+    addBase(d, amount);
+    step(slot, "vault", d, `${claim.name || VAULT_DEFS[claim.cardId]?.name || "金库"} +${amount}`, { cardId: claim.cardId, cardName: claim.name, vaultAmount: amount });
   }
 
-  function merge(a, b) {
-    return { base: a.base + b.base, mult: a.mult + b.mult, xmult: a.xmult * b.xmult };
-  }
-
-  function condWeight(cond, slotIdx) {
-    switch (cond) {
-      case "first": return slotIdx === 0 ? 1 : 0;
-      case "last": return slotIdx === n - 1 ? 1 : 0;
-      case "edge": return slotIdx === 0 || slotIdx === n - 1 ? 1 : 0;
-      case "waterAdj":
-        return (slotIdx > 0 && WATER_CARDS.has(active[slotIdx - 1].cardId)) ||
-          (slotIdx < n - 1 && WATER_CARDS.has(active[slotIdx + 1].cardId)) ? 1 : 0;
-      case "dupPull": return previewOnly ? 0.6 : pull.dupCount > 0 ? 1 : 0;
-      case "newPull": return previewOnly ? 0.4 : pull.newCount > 0 ? 1 : 0;
-      case "rarePull": return pull.rare;
-      case "lowPull": return pull.allLow;
-      case "noNew": return previewOnly ? 0.6 : pull.newCount === 0 && (draws || []).length > 0 ? 1 : 0;
-      default: return 0;
+  // --- Dice (025): one roll per harvest, every trigger of 025 applies it ---
+  const diceAwake = active.find((s) => s.exclusiveSpec?.diceCap);
+  const diceCap = diceAwake ? diceAwake.exclusiveSpec.diceCap : 3;
+  const streak0 = clampInt(state.diceStreak, 0, MAX_DICE_STREAK);
+  let dice = null;
+  const rollDice = () => {
+    if (previewOnly) {
+      const streak = Math.min(MAX_DICE_STREAK, streak0 + 1);
+      return { face: null, result: "preview", streak, mult: r2(Math.min(diceCap, Math.pow(1.15, streak))) };
     }
-  }
+    const face = Math.floor(roll() * 20) + 1;
+    const lucky = (result) => {
+      const streak = Math.min(MAX_DICE_STREAK, streak0 + 1);
+      return { face, result, streak, mult: r2(Math.min(diceCap, Math.pow(1.15, streak))) };
+    };
+    if (face !== 20) return lucky("lucky");
+    if (paladin) return lucky("deflected");
+    if (diceAwake && roll() < (diceAwake.exclusiveSpec.diceDodge || 0)) return { face, result: "dodged", streak: streak0, mult: 1 };
+    if (active.some((s) => s.exclusiveSpec?.diceShield === "void")) return { face, result: "void", streak: 0, mult: 1 };
+    if (active.some((s) => s.exclusiveSpec?.diceShield === "half")) return { face, result: "half", streak: 0, mult: 1 };
+    return { face, result: "zero", streak: 0, mult: 1 };
+  };
+  const DICE_NOTE = { lucky: "大吉", deflected: "大凶反转", dodged: "大凶 · 闪过", void: "大凶 · 信念护住", half: "大凶 · 软垫缓冲", zero: "大凶", preview: "大吉" };
 
-  function adjacentCount(slotIdx) {
-    return (slotIdx > 0 ? 1 : 0) + (slotIdx < n - 1 ? 1 : 0);
-  }
+  const perCount = (by, i) => (by === "adjacent" ? (i > 0 ? 1 : 0) + (i < n - 1 ? 1 : 0) : Number(ctx[by] || 0));
+  const condOk = (cond, i) => {
+    const nb = [active[i - 1], active[i + 1]].filter(Boolean);
+    if (cond === "first") return i === 0;
+    if (cond === "last") return i === n - 1;
+    if (cond === "edge") return i === 0 || i === n - 1;
+    if (cond === "waterAdj") return nb.some((s) => WATER_CARDS.has(s.cardId));
+    if (cond === "adjFuel") return nb.some((s) => s.cardId === FUEL_CARD_ID);
+    return false;
+  };
 
-  /** Applies one card's exclusive spec. Returns { delta, notes }. */
-  function applyExclusive(slot, ex, slotIdx, isFirstTrigger, isCopy) {
-    let delta = { base: 0, mult: 0, xmult: 1 };
-    const notes = [];
-    if (!ex) return { delta, notes };
-
-    delta = merge(delta, applyOps(ex));
-    if (ex.when) delta = merge(delta, applyOps(ex.when, condWeight(ex.when.if, slotIdx)));
+  const applyExclusive = (d, ex, i, t, noteList) => {
+    ops(d, ex);
+    if (ex.when && condOk(ex.when.if, i)) ops(d, ex.when);
     if (ex.per) {
-      let count = ex.per.by === "adjacent" ? adjacentCount(slotIdx) : Number(ctx[ex.per.by] || 0);
-      if (ex.per.max) count = Math.min(count, ex.per.max);
-      if (count > 0) {
-        if (ex.per.xmult) {
-          const f = Math.pow(ex.per.xmult, count);
-          mult *= f;
-          delta.xmult *= f;
-        } else {
-          delta = merge(delta, applyOps({ base: ex.per.base, mult: ex.per.mult }, 1, count));
-        }
+      let c = perCount(ex.per.by, i);
+      if (ex.per.max) c = Math.min(c, ex.per.max);
+      if (c > 0) {
+        if (ex.per.xmult) mulMult(d, Math.pow(ex.per.xmult, c));
+        else ops(d, { base: (ex.per.base || 0) * c, mult: (ex.per.mult || 0) * c });
       }
     }
+    if (ex.wallet) {
+      const v = Math.min(ex.wallet.max, Math.floor(Math.max(0, Number(walletCoins) || 0) / ex.wallet.per));
+      if (v > 0) addBase(d, v);
+    }
+    if (ex.lastHarvestPct) {
+      const v = Math.round(((Number(stats.lastHarvest) || 0) * ex.lastHarvestPct) / 100);
+      if (v > 0) addBase(d, v);
+    }
+    if (ex.mimicBest && bestCardBase > 0) {
+      addBase(d, bestCardBase);
+      noteList.push(`模仿 +${fmtNum(r2(bestCardBase))}`);
+    }
     if (ex.balance) {
-      if (mult < 1.5) delta = merge(delta, applyOps({ mult: 0.3 }));
-      else delta = merge(delta, applyOps({ base: 8 }));
-    }
-    if (ex.grow) {
-      const v = Math.min(ex.grow.cap, slot.growthStacks * ex.grow.per);
-      if (v > 0) delta = merge(delta, applyOps({ base: v }));
-    }
-    if (ex.interest) {
-      const v = Math.min(ex.interest.cap, Math.floor(Math.max(0, walletCoins) / ex.interest.per));
-      if (v > 0) delta = merge(delta, applyOps({ base: v }));
+      if (mult < ex.balance.below) addMult(d, ex.balance.mult);
+      else addBase(d, ex.balance.base);
     }
     if (ex.random) {
       if (previewOnly) {
         const total = ex.random.reduce((s, r) => s + r.w, 0) || 1;
-        for (const r of ex.random) delta = merge(delta, applyOps(r, r.w / total));
+        for (const r of ex.random) ops(d, r, r.w / total);
       } else {
-        const total = ex.random.reduce((s, r) => s + r.w, 0) || 1;
-        let t = safeRandom(random) * total;
-        let pick = ex.random[ex.random.length - 1];
-        for (const r of ex.random) {
-          t -= r.w;
-          if (t < 0) {
-            pick = r;
-            break;
-          }
+        const pick = pickWeighted(ex.random, roll());
+        ops(d, pick);
+        if (pick.spell) {
+          const spells = spellIdsOf(catalogById);
+          if (spells.length) bonusDraws.push({ id: spells[Math.floor(roll() * spells.length)], variant: "normal", from: active[i].cardId });
         }
-        delta = merge(delta, applyOps(pick));
-        if (pick.voucher) vouchers += pick.voucher;
-        notes.push(pick.label);
+        noteList.push(pick.label);
       }
     }
     if (ex.dice) {
-      if (previewOnly) {
-        const expected = Math.min(10, nextDiceStreak + 1);
-        const f = 1 + 0.1 * expected * 0.95;
-        mult *= f;
-        delta.xmult *= f;
-      } else {
-        if (!diceRolled) {
-          diceRolled = true;
-          const face = Math.floor(safeRandom(random) * 20) + 1;
-          const lucky = face !== 20;
-          if (lucky || paladin) {
-            nextDiceStreak = Math.min(10, nextDiceStreak + (lucky ? 1 : 2) + diceBoost);
-            diceOutcome = { face, isLucky: lucky, deflected: !lucky, streak: nextDiceStreak, mult: Number((1 + 0.1 * nextDiceStreak).toFixed(2)) };
-            luck += lucky ? 2 : 5;
-          } else {
-            nextDiceStreak = 0;
-            diceOutcome = { face, isLucky: false, deflected: false, streak: 0, mult: 1 };
-            if (!diceShields.has("void")) diceZeroed = true;
-          }
-        }
-        if (diceOutcome && (diceOutcome.isLucky || diceOutcome.deflected)) {
-          const f = diceOutcome.mult;
-          mult *= f;
-          delta.xmult *= f;
-          notes.push(diceOutcome.deflected ? "大凶反转" : `大吉 ${diceOutcome.streak} 连`);
-        } else if (diceOutcome) {
-          notes.push(diceShields.has("void") ? "大凶 · 信念护住" : diceShields.has("half") ? "大凶 · 软垫缓冲" : "大凶");
-        }
+      if (!dice) dice = rollDice();
+      if (dice.mult > 1) mulMult(d, dice.mult);
+      noteList.push(dice.result === "lucky" || dice.result === "deflected" || dice.result === "preview"
+        ? `${DICE_NOTE[dice.result]} ${dice.streak} 连 ×${fmtNum(dice.mult)}`
+        : DICE_NOTE[dice.result]);
+    }
+    if (ex.revenge && t === 0 && revengeReady) {
+      mulMult(d, ex.revenge);
+      if (!previewOnly) revengeConsumed = true;
+      noteList.push("复仇爆发");
+    }
+    if (ex.cascade) {
+      const k = Math.floor(cardSteps / ex.cascade.every);
+      if (k > 0) mulMult(d, Math.min(ex.cascade.max, 1 + ex.cascade.step * k));
+    }
+  };
+
+  const applyAffixes = (d, affixes, stacks) => {
+    for (const a of affixes) {
+      if (a.id === "gilt") addBase(d, a.value);
+      else if (a.id === "radiance") mulMult(d, a.value);
+      else if (a.id === "crystal") mulMult(d, a.value.x);
+      else if (a.id === "quest" && stacks > 0) {
+        addBase(d, stacks * a.value);
+        const tiers = Math.floor(stacks / 8);
+        if (tiers > 0) mulMult(d, Math.pow(1.15, tiers));
       }
     }
-    if (ex.omen && isFirstTrigger) luck += ex.omen;
-    if (ex.invite && isFirstTrigger) voucherChance += ex.invite;
-    return { delta, notes };
-  }
+  };
 
-  function applyUniversal(slot, affixes) {
-    let delta = { base: 0, mult: 0, xmult: 1 };
-    const notes = [];
-    for (const aff of affixes) {
-      const v = aff.value;
-      if (aff.id === "gild") delta = merge(delta, applyOps({ base: v }));
-      else if (aff.id === "laser") delta = merge(delta, applyOps({ mult: v }));
-      else if (aff.id === "prism") delta = merge(delta, applyOps({ xmult: v }));
-      else if (aff.id === "glass") delta = merge(delta, applyOps({ xmult: v.x }));
-      else if (aff.id === "growth") {
-        const g = Math.min(v.cap, slot.growthStacks * v.per);
-        if (g > 0) delta = merge(delta, applyOps({ base: g }));
-      } else if (aff.id === "interest") {
-        const g = Math.min(v.cap, Math.floor(Math.max(0, walletCoins) / v.per));
-        if (g > 0) delta = merge(delta, applyOps({ base: g }));
-      }
-    }
-    return { delta, notes };
-  }
-
-  function pushStep(slot, source, delta, notes, label) {
-    const hasDelta = Math.abs(delta.base) > 0.001 || Math.abs(delta.mult) > 0.001 || Math.abs(delta.xmult - 1) > 0.001;
-    if (!hasDelta && notes.length === 0) return;
-    steps.push({
-      slotIndex: slot.index,
-      cardId: slot.cardId,
-      cardName: slot.card?.name || slot.cardId,
-      source,
-      label: notes.length > 0 ? notes.join(" · ") : label,
-      baseDelta: Number(delta.base.toFixed(2)),
-      multDelta: Number(delta.mult.toFixed(2)),
-      xmult: Math.abs(delta.xmult - 1) > 0.001 ? Number(delta.xmult.toFixed(2)) : null,
-      baseAfter: Number(base.toFixed(2)),
-      multAfter: Number(mult.toFixed(2)),
-      // Legacy fields kept for older consumers
-      coinDelta: Math.round(delta.base),
-      mult: Math.abs(delta.xmult - 1) > 0.001 ? Number(delta.xmult.toFixed(2)) : null,
-      luckDelta: 0,
-    });
-  }
-
-  // --- Left-to-right resolution ---
+  // --- 2. Cards left → right ---
   for (let i = 0; i < n; i += 1) {
     const slot = active[i];
     if (consumed[i]) {
-      steps.push({
-        slotIndex: slot.index, cardId: slot.cardId, cardName: slot.card?.name || slot.cardId,
-        source: "consumed", label: "被吞噬", baseDelta: 0, multDelta: 0, xmult: null,
-        baseAfter: Number(base.toFixed(2)), multAfter: Number(mult.toFixed(2)), coinDelta: 0, mult: null, luckDelta: 0,
-      });
+      step(slot, "consumed", D(), "被吞噬");
       continue;
     }
+    const { spec: ex, from } = eff[i];
     for (let t = 0; t < triggers[i]; t += 1) {
-      const isFirst = t === 0;
-      const source = isFirst ? "card" : "retrigger";
-      let total = { base: 0, mult: 0, xmult: 1 };
-      const notes = [];
-
-      // Exclusive (or the exclusive it copies)
-      let exSpec = slot.exclusiveSpec;
-      let copied = false;
-      if (exSpec?.copy) {
-        const target = exSpec.copy === "right" ? active[i + 1] : exSpec.copy === "left" ? active[i - 1] : active[0];
-        if (target && target !== slot && !target.exclusiveSpec?.copy) {
-          exSpec = target.exclusiveSpec;
-          copied = true;
-          notes.push(`复制 ${target.card?.name || target.cardId}`);
-        } else {
-          exSpec = null;
+      const d = D();
+      const noteList = [];
+      if (from && t === 0) noteList.push(`复制 ${from.card?.name || from.cardId}`);
+      applyExclusive(d, ex, i, t, noteList);
+      applyAffixes(d, (slot.activeAffixes || []).filter((a) => HARVEST_AFFIXES.has(a.id)), slot.questStacks || 0);
+      if (ex.mirror) {
+        const target = side(i, dirOf(ex.mirror, i));
+        const borrowed = (target?.activeAffixes || []).filter((a) => HARVEST_AFFIXES.has(a.id))
+          .map((a) => (ex.mirrorBoost ? { ...describeUniversalAffix({ id: a.id, rank: upgradeAffixRank(a.rank, ex.mirrorBoost) }) } : a));
+        if (borrowed.length > 0) {
+          applyAffixes(d, borrowed, target.questStacks || 0);
+          noteList.push("借用词条");
         }
       }
-      const exRes = applyExclusive(slot, exSpec, i, isFirst, copied);
-      total = merge(total, exRes.delta);
-      notes.push(...exRes.notes);
-
-      // Universal affixes (own + mirrored)
-      const uni = applyUniversal(slot, slot.activeAffixes);
-      total = merge(total, uni.delta);
-      const mirror = slot.exclusiveSpec?.mirror;
-      if (mirror) {
-        const target = mirror === "left" ? active[i - 1] : active[i + 1];
-        if (target) {
-          const borrowed = target.activeAffixes.filter((a) => a.id !== "negative" && a.id !== "echo");
-          const m = applyUniversal(slot, borrowed);
-          total = merge(total, m.delta);
-          if (borrowed.length > 0) notes.push("借用词条");
-        }
-      }
-
-      pushStep(slot, copied && isFirst ? "copy" : source, total, notes, slot.exclusiveAffix?.name || "结算");
-    }
-
-    // Per-pack (not per-trigger) affix effects
-    for (const aff of slot.activeAffixes) {
-      if (aff.id === "omen") luck += aff.value;
-      if (aff.id === "invite") voucherChance += aff.value;
+      const hasDelta = Math.abs(d.base) > 1e-6 || Math.abs(d.mult) > 1e-6 || Math.abs(d.xmult - 1) > 1e-6;
+      if (!hasDelta && noteList.length === 0) continue;
+      const source = t > 0 ? "retrigger" : from ? "copy" : ex.dice ? "dice" : "card";
+      step(slot, source, d, noteList.length ? noteList.join(" · ") : slot.exclusiveAffix?.name || "结算", ex.dice && dice ? { dice: { ...dice } } : {});
+      if (d.base > bestCardBase) bestCardBase = d.base;
+      cardSteps += 1;
     }
   }
 
-  // --- Affix resonance (共鸣) ---
-  let resonanceGrowth = 0;
-  for (const res of resonances) {
-    const d = applyOps({ base: res.ops.base, mult: res.ops.mult, xmult: res.ops.xmult });
-    if (res.ops.luck) luck += res.ops.luck;
-    if (res.ops.voucher) voucherChance += res.ops.voucher;
-    if (res.ops.growth) resonanceGrowth += res.ops.growth;
-    const scored = Math.abs(d.base) > 0 || Math.abs(d.mult) > 0 || Math.abs(d.xmult - 1) > 0.001;
-    steps.push({
-      slotIndex: -1,
-      cardId: res.id,
-      cardName: res.name,
-      source: "resonance",
-      label: `${res.strong ? "强共鸣" : "共鸣"} · ${res.name}`,
-      baseDelta: Number(d.base.toFixed(2)),
-      multDelta: Number(d.mult.toFixed(2)),
-      xmult: Math.abs(d.xmult - 1) > 0.001 ? Number(d.xmult.toFixed(2)) : null,
-      baseAfter: Number(base.toFixed(2)),
-      multAfter: Number(mult.toFixed(2)),
-      coinDelta: Math.round(d.base),
-      mult: Math.abs(d.xmult - 1) > 0.001 ? Number(d.xmult.toFixed(2)) : null,
-      luckDelta: res.ops.luck || 0,
-      resonanceId: res.id,
-      affixes: res.affixes,
-      scored,
+  // --- 3. Crystal shatter (decided after the cards) ---
+  const shattered = [];
+  let crystalBurst = 0;
+  if (!previewOnly) {
+    const safeAll = active.some((s) => s.exclusiveSpec?.glassSafe);
+    const safeFirst = active.some((s) => s.exclusiveSpec?.firstSafe);
+    active.forEach((s, i) => {
+      for (const aff of s.activeAffixes || []) {
+        if (aff.id !== "crystal") continue;
+        if (safeAll || (safeFirst && i === 0)) continue;
+        if (roll() < 1 / aff.value.odds) {
+          shattered.push({ cardId: s.cardId, affixId: "crystal", rank: aff.baseRank || aff.rank, burst: aff.value.burst });
+          crystalBurst += aff.value.burst;
+          step(s, "crystal", D(), `晶脆碎裂 +${aff.value.burst}`, { burst: aff.value.burst, coinDelta: aff.value.burst });
+        }
+      }
     });
   }
 
-  // --- Synergies (climax) ---
-  for (const syn of synergies) {
-    const d = applyOps(syn);
-    if (syn.luck) luck += syn.luck;
-    if (Math.abs(d.base) > 0 || Math.abs(d.mult) > 0 || Math.abs(d.xmult - 1) > 0.001) {
-      steps.push({
-        slotIndex: -1,
-        cardId: syn.id,
-        cardName: syn.name,
-        source: "synergy",
-        label: `羁绊 · ${syn.name}`,
-        baseDelta: Number(d.base.toFixed(2)),
-        multDelta: Number(d.mult.toFixed(2)),
-        xmult: Math.abs(d.xmult - 1) > 0.001 ? Number(d.xmult.toFixed(2)) : null,
-        baseAfter: Number(base.toFixed(2)),
-        multAfter: Number(mult.toFixed(2)),
-        coinDelta: Math.round(d.base),
-        mult: Math.abs(d.xmult - 1) > 0.001 ? Number(d.xmult.toFixed(2)) : null,
-        luckDelta: syn.luck || 0,
-      });
-    }
-  }
-
-  // --- Final score ---
+  // --- 4. Total (no cap, no discount) ---
   const finalBase = Math.max(0, base);
-  const finalMult = Math.max(0, Math.min(MAX_COIN_MULTIPLIER, mult));
-  let raw = finalBase * finalMult;
-  if (diceZeroed) raw = diceShields.has("half") ? raw / 2 : 0;
-  const rawRatio = raw / BASE_PER_FULL_RETURN;
-  const softRatio = rawRatio <= SOFT_RETURN_FROM ? rawRatio : SOFT_RETURN_FROM + (rawRatio - SOFT_RETURN_FROM) * 0.5;
-  const ratio = Math.min(MAX_RETURN_RATIO, softRatio);
-  const deckCoins = Math.max(0, Math.round(ratio * listPrice));
+  const finalMult = Math.max(0, mult);
+  let totalCoins = Math.round(finalBase * finalMult) + crystalBurst;
+  let zeroed = false;
+  let halved = false;
+  if (dice && !previewOnly) {
+    if (dice.result === "zero") { totalCoins = 0; zeroed = true; }
+    if (dice.result === "half") { totalCoins = Math.round(totalCoins / 2); halved = true; }
+  }
+  if (dice && previewOnly) {
+    // 19/20 lucky; the 1/20 大凶 branch scales by the best shield present.
+    const diceTriggers = active.reduce((k, s, i) => k + (eff[i].spec.dice ? triggers[i] : 0), 0);
+    const undone = Math.pow(dice.mult, Math.max(1, diceTriggers));
+    const bad = paladin ? 1
+      : active.some((s) => s.exclusiveSpec?.diceShield === "void") ? 1 / undone
+        : active.some((s) => s.exclusiveSpec?.diceShield === "half") ? 0.5 / undone : 0;
+    totalCoins = Math.round(totalCoins * (0.95 + 0.05 * bad));
+  }
+  if (dice && !previewOnly) notes.push(DICE_NOTE[dice.result]);
+  if (revengeConsumed) notes.push("复仇商店爆发");
+  if (shattered.length) notes.push(`晶脆碎裂 ×${shattered.length}`);
 
-  // --- Post-pack consequences (real settlements only) ---
-  const instantEvents = [];
-  let instantCoins = 0;
-  let instantLuck = 0;
-  const freePacksGranted = {};
+  // --- 5. Persistent consequences (described, applied by applyHarvestToBookState) ---
+  const quest = {};
+  const expDelta = {};
   let nextDeck = null;
-
+  let roamSeen = null;
+  const freePacksGranted = {};
   if (!previewOnly) {
-    // Growth: every active card with growth (affix or exclusive) gains stacks
-    for (const s of active) {
-      const grows = Boolean(s.exclusiveSpec?.grow) || s.activeAffixes.some((a) => a.id === "growth");
-      const harvest = Boolean(s.exclusiveSpec?.harvest);
-      if (grows || harvest) growthDelta[s.cardId] = 1 + (grows ? growBoost + resonanceGrowth : 0);
-      if (harvest) {
-        const nextStacks = s.growthStacks + 1;
-        if (nextStacks % s.exclusiveSpec.harvest === 0) {
-          vouchers += 1;
-          steps.push({
-            slotIndex: s.index, cardId: s.cardId, cardName: s.card?.name || s.cardId, source: "harvest",
-            label: "丰收 · 结出卡包券", baseDelta: 0, multDelta: 0, xmult: null,
-            baseAfter: Number(base.toFixed(2)), multAfter: Number(mult.toFixed(2)), coinDelta: 0, mult: null, luckDelta: 0,
-          });
-        }
+    for (const s of active) if ((s.activeAffixes || []).some((a) => a.id === "quest")) quest[s.cardId] = 1;
+
+    const mods = expModsFor(active);
+    const claimOf = (id) => (vaultClaims || []).find((c) => c.cardId === id);
+    const seen = Array.isArray(state.roam?.seen) ? state.roam.seen : [];
+    active.forEach((s, i) => {
+      const def = GROWTH_BASE[s.cardId];
+      if (!def) return;
+      let gain = 0;
+      for (const track of def.tracks) {
+        let ev = 0;
+        if (track === "harvestClaim") ev = s.cardId === "046" ? ((claimOf("046")?.amount || 0) > 0 ? 1 : 0) : 1;
+        else if (track === "harvestTrigger") ev = s.cardId === "037" ? totalRetriggers : s.cardId === "003" ? given[i] : triggers[i];
+        else if (track === "firstSlotHarvest") ev = i === 0 ? 1 : 0;
+        else if (track === "harvestCoins") ev = totalCoins;
+        else if (track === "roam") ev = seen.includes(i) ? 0 : 1;
+        else if (track === "agedWine") ev = (claimOf("006")?.units || 0) >= 4 ? 1 : 0;
+        else if (track === "deepPond") ev = (claimOf("008")?.units || 0) >= 3 ? 1 : 0;
+        else if (track === "diceRoll") ev = dice ? 1 : 0;
+        else if (track === "deflect") ev = dice?.result === "deflected" ? 1 : 0;
+        else if (track === "shatter") ev = shattered.length;
+        gain += expAmount(s.cardId, track, ev, mods);
       }
+      if (gain > 0) expDelta[s.cardId] = gain;
+    });
+
+    const roamer = active.findIndex((s) => s.exclusiveSpec?.wander === "random" && GROWTH_BASE[s.cardId]?.track === "roam");
+    if (roamer >= 0) {
+      const next = seen.includes(roamer) ? [...seen] : [...seen, roamer];
+      roamSeen = next.length >= n ? [roamer] : next;
     }
 
-    // Glass: each glass affix may shatter
-    if (!glassSafe) {
-      for (const s of active) {
-        for (const aff of s.activeAffixes) {
-          if (aff.id !== "glass") continue;
-          if (safeRandom(random) < 1 / aff.value.odds) shattered.push({ cardId: s.cardId, affixId: "glass", rank: aff.baseRank });
-        }
-      }
-    }
+    for (const c of vaultClaims || []) if (c.freePack) freePacksGranted[c.freePack] = (freePacksGranted[c.freePack] || 0) + 1;
+    if (Object.keys(freePacksGranted).length) notes.push("满树摇落：赠卡包券");
 
-    // Vouchers
-    const chance = Math.min(35, Math.max(0, voucherChance));
-    if (chance > 0 && safeRandom(random) * 100 < chance) vouchers += 1;
-    if (vouchers > 0) {
-      freePacksGranted[packId] = (freePacksGranted[packId] || 0) + vouchers;
-      steps.push({
-        slotIndex: -1, cardId: "voucher", cardName: "卡包券", source: "chain",
-        label: `获赠卡包券 ×${vouchers}`, baseDelta: 0, multDelta: 0, xmult: null,
-        baseAfter: Number(base.toFixed(2)), multAfter: Number(mult.toFixed(2)), coinDelta: 0, mult: null, luckDelta: 0, freePackId: packId,
-      });
-    }
-
-    // Wanderers rearrange the deck after the pack
-    const order = layout.slots.map((s) => s.cardId);
+    // Wanderers rearrange the deck after the harvest
+    const order = (state.deck || []).map(String);
     let moved = false;
     for (const s of active) {
       const w = s.exclusiveSpec?.wander;
       if (!w) continue;
       const at = order.indexOf(s.cardId);
-      if (w === "swapRight" && at >= 0 && at < order.length - 1) {
+      if (at < 0) continue;
+      if (w === "swapRight" && at < order.length - 1) {
         [order[at], order[at + 1]] = [order[at + 1], order[at]];
         moved = true;
       } else if (w === "swapLeft" && at > 0) {
@@ -1861,176 +2232,797 @@ export function simulateBookSettlement({
         moved = true;
       } else if (w === "random" && order.length > 1) {
         order.splice(at, 1);
-        let target = Math.floor(safeRandom(random) * (order.length + 1));
+        let target = Math.floor(roll() * (order.length + 1));
         if (target === at) target = (target + 1) % (order.length + 1);
         order.splice(target, 0, s.cardId);
         moved = true;
       }
     }
     if (moved) nextDeck = order;
+  }
 
-    // On-pull instant effects (work even when the card is not in Book!)
-    for (const draw of draws || []) {
-      const cid = String(draw.id);
-      const cardMeta = catalogById instanceof Map ? catalogById.get(cid) : null;
-      const inst = EXCLUSIVE_CARD_EFFECTS[cid]?.instant;
-      if (!inst) continue;
-      if (inst.coins) {
-        instantCoins += inst.coins;
-        instantEvents.push({ type: "coins", cardId: cid, cardName: cardMeta?.name || cid, amount: inst.coins, label: `${cardMeta?.name || cid} · 立得金币` });
-      }
-      if (inst.luck) {
-        instantLuck += inst.luck;
-        instantEvents.push({ type: "luck", cardId: cid, cardName: cardMeta?.name || cid, amount: inst.luck, label: `${cardMeta?.name || cid} · 奇运` });
-      }
-      if (inst.voucher) {
-        freePacksGranted.relic = (freePacksGranted.relic || 0) + inst.voucher;
-        instantEvents.push({ type: "free_pack", cardId: cid, cardName: cardMeta?.name || cid, packId: "relic", label: `${cardMeta?.name || cid} · 卡包券 +1` });
+  const nextDiceStreak = dice && !previewOnly ? dice.streak : streak0;
+  return {
+    base: r2(finalBase),
+    multiplier: r2(finalMult),
+    crystalBurst,
+    totalCoins: Math.max(0, totalCoins),
+    steps,
+    shattered,
+    quest,
+    expDelta,
+    nextDeck,
+    freePacksGranted,
+    notes,
+    diceOutcome: dice ? { ...dice, isLucky: dice.result === "lucky" || dice.result === "deflected", deflected: dice.result === "deflected" } : null,
+    nextDiceStreak,
+    bonusDraws,
+    revengeConsumed,
+    roamSeen,
+    zeroed,
+    halved,
+  };
+}
+
+/** Applies a harvest's persistent consequences in place. Returns the level-ups. */
+export function applyHarvestToBookState(bookState, harvest) {
+  const state = ensureShape(bookState);
+  if (!harvest) return [];
+  const levelUps = [];
+  for (const [cid, k] of Object.entries(harvest.quest || {})) {
+    state.affixStacks[cid] = Math.min(999, (Number(state.affixStacks[cid]) || 0) + k);
+  }
+  for (const [cid, d] of Object.entries(harvest.expDelta || {})) {
+    const info = addExp(state, cid, d);
+    if (info.leveledUp) levelUps.push({ cardId: cid, level: info.level, badge: levelBadge(cid, info.level) });
+  }
+  if (harvest.revengeConsumed) delete state.cardExp["055"];
+  for (const { cardId, affixId, rank } of harvest.shattered || []) {
+    const entry = state.cardAffixes[cardId];
+    if (entry) {
+      entry.unlocked = (entry.unlocked || []).filter((a) => a.id !== affixId);
+      entry.equipped = (entry.equipped || []).filter((id) => id !== affixId);
+    }
+    state.shatteredLog = [...state.shatteredLog, { cardId, affixId, rank }].slice(-SHATTER_LOG_SIZE);
+  }
+  if (Array.isArray(harvest.nextDeck) && harvest.nextDeck.length === state.deck.length) state.deck = harvest.nextDeck.map(String);
+  for (const [pid, count] of Object.entries(harvest.freePacksGranted || {})) {
+    state.freePacks[pid] = Math.min(MAX_FREE_PACKS, (Number(state.freePacks[pid]) || 0) + Number(count));
+  }
+  if (harvest.nextDiceStreak != null) state.diceStreak = clampInt(harvest.nextDiceStreak, 0, MAX_DICE_STREAK);
+  if (Array.isArray(harvest.roamSeen)) state.roam = { seen: harvest.roamSeen };
+  const total = Math.max(0, Number(harvest.totalCoins) || 0);
+  state.stats.harvests += 1;
+  state.stats.harvestCoinsTotal += total;
+  state.stats.bestHarvest = Math.max(state.stats.bestHarvest, total);
+  state.stats.lastHarvest = total;
+  if (state.tutorial.step !== "done") state.tutorial = { step: "done" };
+  return levelUps;
+}
+
+/**
+ * High-level harvest for the API (contract §5.5b): claims every ready active
+ * vault, resolves Book!, mutates bookState. harvest = null when nothing is ready.
+ */
+export function performHarvest({
+  bookState,
+  ownedCardIds = new Set(),
+  altCardIds = new Set(),
+  catalogById = new Map(),
+  walletCoins = 0,
+  now = Date.now(),
+  random = Math.random,
+} = {}) {
+  const state = ensureShape(bookState);
+  const layout = layoutFor(state, { ownedCardIds, altCardIds, catalogById });
+  rebaseVaults(state, { slots: layout.slots, now });
+  const active = activeOf(layout.slots);
+  const claims = [];
+  for (const s of active) {
+    if (!VAULT_DEFS[s.cardId]) continue;
+    const rt = vaultRuntime(state, s.cardId, active, now);
+    if (rt.amount <= 0) continue;
+    const claim = { cardId: s.cardId, name: rt.def.name, kind: rt.def.kind, amount: rt.amount, units: rt.units, maxUnits: rt.params.maxUnits };
+    if (rt.def.kind === "tree" && rt.units >= rt.params.maxUnits && rt.def.fullBonusPack) claim.freePack = rt.def.fullBonusPack;
+    claims.push(claim);
+  }
+  if (claims.length === 0) return { harvest: null, coins: 0 };
+
+  const result = simulateVaultHarvest({
+    bookState: state,
+    slots: layout.slots,
+    capacity: layout.capacity,
+    vaultClaims: claims,
+    ownedCardIds,
+    catalogById,
+    walletCoins,
+    random,
+  });
+  for (const claim of claims) resetVaultAfterClaim(state, claim, now);
+  const levelUps = applyHarvestToBookState(state, result);
+  reanchorVaults(state, activeOf(layoutFor(state, { ownedCardIds, altCardIds, catalogById })), now);
+
+  const harvest = {
+    id: `harvest-${Number(now)}-${state.stats.harvests}`,
+    vaults: claims.map(({ cardId, name, amount }) => ({ cardId, name, amount })),
+    base: result.base,
+    multiplier: result.multiplier,
+    crystalBurst: result.crystalBurst,
+    totalCoins: result.totalCoins,
+    steps: result.steps,
+    shattered: result.shattered,
+    freePacksGranted: result.freePacksGranted,
+    deckOrder: layout.slots.map((s) => s.cardId),
+    nextDeck: result.nextDeck,
+    notes: result.notes,
+    diceOutcome: result.diceOutcome,
+    bonusDraws: result.bonusDraws,
+    levelUps,
+    expDelta: result.expDelta,
+  };
+  return { harvest, coins: result.totalCoins };
+}
+
+/* ---------- Pack-open hooks (contract §5.5) ---------- */
+
+function analyzePackDraws(draws, ownedBefore, catalogById) {
+  const before = toSet(ownedBefore);
+  const seen = new Set();
+  const out = { total: 0, dupCount: 0, newCount: 0, plainCount: 0, rareCount: 0, altCount: 0, allItems: true, newIds: [] };
+  for (const draw of draws || []) {
+    if (!draw || draw.bonusFrom) continue;
+    const cid = String(draw.id);
+    const meta = catalogById instanceof Map ? catalogById.get(cid) : null;
+    const rank = String(meta?.rank || "").toUpperCase();
+    const alt = draw.variant === "alt";
+    out.total += 1;
+    if (before.has(cid) || seen.has(cid)) out.dupCount += 1;
+    else {
+      out.newCount += 1;
+      out.newIds.push(cid);
+    }
+    seen.add(cid);
+    const rare = alt || rank === "SS" || rank === "S" || rank === "A";
+    if (rare) out.rareCount += 1;
+    else out.plainCount += 1;
+    if (alt) out.altCount += 1;
+    if (meta?.type !== "item") out.allItems = false;
+  }
+  if (out.total === 0) out.allItems = false;
+  return out;
+}
+
+function regularHighCards(catalogById, severed = []) {
+  if (!(catalogById instanceof Map)) return [];
+  const cut = new Set(severed);
+  return Array.from(catalogById.values())
+    .filter((c) => c?.type === "slot" && ["A", "S", "SS"].includes(String(c.rank).toUpperCase()) && !RESERVED_CARD_IDS.has(String(c.id)) && !cut.has(String(c.id)))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * Book! reactions to one opened pack. Mutates `bookState` in place (vault
+ * progress, exp, counters, freePacks, stats, tutorial). Pure otherwise.
+ *  slots: resolveDeckSlots().slots (overflow is ignored)
+ *  draws: [{ id, variant, rolledAffixes?, extra?, bonusFrom? }]
+ * Returns { bookTriggers, instantCoins, instantEvents, freePacksGranted, bonusDraws }.
+ * freePacksGranted is ALREADY added to bookState.freePacks; instantCoins is for the wallet.
+ */
+export function applyPackOpenToBook({
+  bookState,
+  slots = [],
+  draws = [],
+  ownedBefore = new Set(),
+  altCardIds = new Set(),
+  catalogById = new Map(),
+  pack = null,
+  chargeCost = 0,
+  isPaid = false,
+  random = Math.random,
+  now = Date.now(),
+} = {}) {
+  const state = ensureShape(bookState);
+  const active = activeOf(slots);
+  const has = (id) => active.some((s) => s.cardId === id);
+  const specOf = (id) => active.find((s) => s.cardId === id)?.exclusiveSpec || null;
+  const roll = () => safeRandom(random);
+  const rawPackId = typeof pack === "string" ? pack : pack?.id || "relic";
+  const packId = rawPackId === "starter" ? "relic" : rawPackId;
+  const chanceMult = Math.max(1, ...active.map((s) => s.exclusiveSpec?.chanceMult || 1));
+  const a = analyzePackDraws(draws, ownedBefore, catalogById);
+  const nameOf = (id) => (catalogById instanceof Map ? catalogById.get(id)?.name : null) || id;
+
+  rebaseVaults(state, { slots: active, now });
+
+  const triggers = new Map();
+  const instantEvents = [];
+  let instantCoins = 0;
+  const freePacksGranted = {};
+  const bonusDraws = [];
+  const grant = (pid, k = 1) => { freePacksGranted[pid] = (freePacksGranted[pid] || 0) + k; };
+  const coins = (cardId, amount, label) => {
+    instantCoins += amount;
+    instantEvents.push({ type: "coins", cardId, amount, label });
+  };
+  const trig = (cardId, kind, patch) => {
+    const prev = triggers.get(cardId);
+    const rank = { instant: 1, exp: 2, vault: 3 };
+    if (!prev) {
+      triggers.set(cardId, {
+        cardId, cardName: nameOf(cardId), kind, deltaText: patch.deltaText || "",
+        progress: patch.progress || null, leveledUp: Boolean(patch.leveledUp), newLevel: patch.newLevel ?? null, badge: patch.badge || null,
+      });
+      return;
+    }
+    // The strongest kind (vault > exp > instant) leads the text and owns the progress bar.
+    const leads = rank[kind] > rank[prev.kind];
+    if (patch.deltaText) {
+      prev.deltaText = !prev.deltaText ? patch.deltaText : leads ? `${patch.deltaText} · ${prev.deltaText}` : `${prev.deltaText} · ${patch.deltaText}`;
+    }
+    if (leads) {
+      prev.kind = kind;
+      if (patch.progress) prev.progress = patch.progress;
+    } else if (!prev.progress && patch.progress) prev.progress = patch.progress;
+    if (patch.leveledUp) {
+      prev.leveledUp = true;
+      prev.newLevel = patch.newLevel;
+    }
+    if (patch.badge && (patch.leveledUp || !prev.badge)) prev.badge = patch.badge;
+  };
+  const expProgress = (view) => ({
+    value: view.exp,
+    max: view.nextExp ?? view.exp,
+    text: view.nextExp == null ? "满级" : `${view.exp}/${view.nextExp}`,
+  });
+
+  // --- 1. Growth exp from pack tracks ---
+  const mods = expModsFor(active);
+  const PACK_TRACKS = {
+    dupPull: a.dupCount,
+    packOpened: a.total > 0 ? 1 : 0,
+    plainPull: a.plainCount,
+    rarePull: a.rareCount,
+    altPull: a.altCount,
+    newCard: a.newCount,
+    grudge: a.total > 0 && a.newCount === 0 ? 1 : 0,
+    taxed: isPaid && chargeCost > 0 ? 1 : 0,
+  };
+  const severedBase = has("014") ? state.severed : [];
+  for (const s of active) {
+    const def = GROWTH_BASE[s.cardId];
+    if (!def) continue;
+    let gain = 0;
+    for (const track of def.tracks) gain += expAmount(s.cardId, track, PACK_TRACKS[track] || 0, mods);
+    if (gain <= 0) continue;
+    const info = addExp(state, s.cardId, gain);
+    trig(s.cardId, "exp", {
+      deltaText: `${def.label} +${info.delta}`,
+      progress: expProgress(info.view),
+      leveledUp: info.leveledUp,
+      newLevel: info.leveledUp ? info.level : null,
+      badge: info.leveledUp ? levelBadge(s.cardId, info.level) : null,
+    });
+    // 007 · every full 10 exp gives birth to a regular high-rank card with 2 affixes
+    if (s.exclusiveSpec?.births) {
+      const births = Math.floor(info.after / s.exclusiveSpec.births) - Math.floor(info.before / s.exclusiveSpec.births);
+      const pool = regularHighCards(catalogById, severedBase);
+      for (let b = 0; b < births && pool.length > 0; b += 1) {
+        const card = pool[Math.floor(roll() * pool.length)];
+        bonusDraws.push({ id: String(card.id), variant: "normal", from: s.cardId, rolledAffixes: rollAffixesForPull(card, "normal", random, { table: "fullArt" }) });
+        instantEvents.push({ type: "card", cardId: s.cardId, label: `${nameOf(s.cardId)} · 诞下 ${card.name}` });
+        trig(s.cardId, "exp", { badge: "诞生新卡！" });
       }
     }
   }
 
-  return {
-    totalCoins: deckCoins + instantCoins,
-    deckCoins,
-    instantCoins,
-    base: Number(finalBase.toFixed(2)),
-    multiplier: Number(finalMult.toFixed(2)),
-    rawRatio: Number(rawRatio.toFixed(3)),
-    ratio: Number(ratio.toFixed(3)),
-    capped: softRatio > MAX_RETURN_RATIO,
-    softened: rawRatio > SOFT_RETURN_FROM,
-    listPrice,
-    bonusLuck: Math.round(luck) + instantLuck,
-    effectiveMultiplier: Number(finalMult.toFixed(2)),
-    steps,
-    instantEvents,
-    freePacksGranted,
-    synergies: synergies.map((s) => ({ id: s.id, name: s.name, desc: s.desc, tone: s.tone })),
-    resonances: resonances.map((r) => ({ id: r.id, name: r.name, strong: r.strong, affixes: r.affixes, detail: r.detail, tone: r.tone })),
-    diceOutcome,
-    diceZeroed,
-    nextDiceStreak,
-    growthDelta,
-    shattered,
-    nextDeck,
-    deckOrder: layout.slots.map((s) => s.cardId),
-    settledPacks: Math.max(0, Number(settledPacks) || 0) + (previewOnly ? 0 : 1),
-    nextRoamingBoostPacks: 0,
-  };
+  // --- 2. Vault progress (active vaults only) ---
+  const vaultText = (rt) => ({ value: rt.amount, max: rt.params.maxAmount, text: rt.def.kind === "pond" || rt.def.kind === "wine" ? `底金 ${rt.amount}` : `${rt.amount}/${rt.params.maxAmount}` });
+  for (const s of active) {
+    const def = VAULT_DEFS[s.cardId];
+    if (!def || a.total === 0) continue;
+    const id = s.cardId;
+    if (def.kind === "pond" || def.kind === "wine" || def.kind === "tree") {
+      const step = def.kind === "tree" ? 1 / def.packsPerUnit : def.packStep;
+      const { before, after } = advanceVault(state, id, active, step, now);
+      state.vaults[id].packs += 1;
+      if (after.raw <= before.raw + 1e-9) continue;
+      const deltaText = def.kind === "pond" ? `池鱼第 ${after.units} 轮`
+        : def.kind === "wine" ? `陈酿第 ${after.units} 天`
+          : after.units > before.units ? `金果 +${after.units - before.units}` : "金果生长中";
+      trig(id, "vault", { deltaText, progress: def.kind === "tree" ? { value: after.units, max: after.params.maxUnits, text: `${after.units}/${after.params.maxUnits} 颗` } : vaultText(after) });
+    } else if (id === "098" && a.dupCount > 0) {
+      const rt = vaultRuntime(state, id, active, now);
+      const add = byLevel(def.onDupByLevel, rt.level) * a.dupCount;
+      const st = normalizeVaultState(state.vaults[id]);
+      const stored = Math.min(rt.params.maxAmount, st.stored + add);
+      state.vaults[id] = { ...st, stored, packs: st.packs + 1 };
+      trig(id, "vault", { deltaText: `银盆 +${stored - st.stored}`, progress: { value: stored, max: rt.params.maxAmount, text: `${stored}/${rt.params.maxAmount}` } });
+    } else if (id === "089" && isPaid && chargeCost > 0) {
+      const rt = vaultRuntime(state, id, active, now);
+      const tax = Math.round((Number(chargeCost) * def.taxPct) / 100);
+      const st = normalizeVaultState(state.vaults[id]);
+      const stored = Math.min(rt.params.maxAmount, st.stored + tax);
+      state.vaults[id] = { ...st, stored, packs: st.packs + 1 };
+      trig(id, "vault", { deltaText: `国库 +${stored - st.stored}`, progress: { value: stored, max: rt.params.maxAmount, text: `${stored}/${rt.params.maxAmount}` } });
+    }
+  }
+  // 012 · each new card advances every active unit vault by one round
+  const dict = specOf("012");
+  if (dict?.newCardVault && a.newCount > 0) {
+    let advanced = 0;
+    for (const s of active) {
+      if (!VAULT_DEFS[s.cardId] || !TIMED_VAULT_KINDS.has(VAULT_DEFS[s.cardId].kind)) continue;
+      const { before, after } = advanceVault(state, s.cardId, active, dict.newCardVault * a.newCount, now);
+      if (after.raw > before.raw + 1e-9) advanced += 1;
+    }
+    if (advanced > 0) trig("012", "instant", { deltaText: `金库推进 ${a.newCount} 轮`, progress: { value: advanced, max: advanced, text: `${advanced} 座金库` } });
+  }
+
+  // --- 3. Universal affixes on packs: 连封 / 彩印 (叠张 already happened while drawing) ---
+  for (const s of active) {
+    for (const aff of s.activeAffixes || []) {
+      if (aff.id === "encore") {
+        const r = roll() * 100;
+        const fa = Math.min(100, aff.value.fullArt * chanceMult);
+        const pct = Math.min(100, aff.value.pct * chanceMult);
+        if (r < fa) {
+          grant("full_art");
+          instantEvents.push({ type: "free_pack", cardId: s.cardId, packId: "full_art", label: "连封 · 全幅包券" });
+          trig(s.cardId, "instant", { deltaText: "连封 · 全幅包券" });
+        } else if (r < pct) {
+          grant(packId);
+          instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `连封 · ${packName(packId)}券` });
+          trig(s.cardId, "instant", { deltaText: "连封 · 赠券" });
+        }
+      } else if (aff.id === "foil" && aff.value.voucher) {
+        for (let k = 0; k < a.altCount; k += 1) {
+          if (roll() * 100 < Math.min(100, aff.value.voucherPct * chanceMult)) {
+            grant(aff.value.voucher);
+            instantEvents.push({ type: "free_pack", cardId: s.cardId, packId: aff.value.voucher, label: `彩印 · ${packName(aff.value.voucher)}券` });
+            trig(s.cardId, "instant", { deltaText: `彩印 · ${packName(aff.value.voucher)}券` });
+          }
+        }
+      }
+    }
+    const ex = s.exclusiveSpec || {};
+    if (ex.encore && roll() * 100 < Math.min(100, ex.encore * chanceMult)) {
+      grant(packId);
+      instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `${nameOf(s.cardId)} · ${packName(packId)}券` });
+      trig(s.cardId, "instant", { deltaText: "赠同款券" });
+    }
+  }
+
+  // --- 4. Exclusive pack effects of active cards ---
+  for (const s of active) {
+    const ex = s.exclusiveSpec || {};
+    const id = s.cardId;
+    if (ex.rareEvery) {
+      state.counters[id] = (Number(state.counters[id]) || 0) + 1;
+      if (state.counters[id] >= ex.rareEvery) {
+        state.counters[id] = 0;
+        grant("rare");
+        instantEvents.push({ type: "free_pack", cardId: id, packId: "rare", label: `${nameOf(id)} · 稀有包券` });
+        trig(id, "instant", { deltaText: "稀有包券 +1", badge: "艺术家的馈赠" });
+      } else {
+        trig(id, "instant", { deltaText: "灵感 +1", progress: { value: state.counters[id], max: ex.rareEvery, text: `${state.counters[id]}/${ex.rareEvery} 包` } });
+      }
+    }
+    if (ex.altVoucher && a.altCount > 0) {
+      for (let k = 0; k < a.altCount; k += 1) {
+        const full = roll() * 100 < (ex.fullArtPct || 0);
+        const pid = full ? "full_art" : "rare";
+        grant(pid);
+        instantEvents.push({ type: "free_pack", cardId: id, packId: pid, label: `${nameOf(id)} · ${packName(pid)}券` });
+        trig(id, "instant", { deltaText: `${packName(pid)}券 +1` });
+      }
+    }
+    if (ex.repairEvery) {
+      state.counters[id] = Math.min(ex.repairEvery, (Number(state.counters[id]) || 0) + 1);
+      if (state.counters[id] >= ex.repairEvery && state.shatteredLog.length > 0) {
+        const fixed = repairShattered(state, { altCardIds });
+        if (fixed) {
+          state.counters[id] = 0;
+          trig(id, "instant", { deltaText: `修复 ${nameOf(fixed.cardId)}`, badge: "晶脆修复！" });
+        }
+      }
+    }
+    if (ex.pearl) {
+      state.counters[id] = (Number(state.counters[id]) || 0) + 1;
+      if (state.counters[id] >= ex.pearl.every) {
+        state.counters[id] = 0;
+        coins(id, ex.pearl.coins, `${nameOf(id)} · 珍珠金币`);
+        trig(id, "instant", { deltaText: `珍珠 +${ex.pearl.coins}` });
+      } else {
+        trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: ex.pearl.every, text: `${state.counters[id]}/${ex.pearl.every} 包` } });
+      }
+    }
+    if (ex.consolation && a.allItems) {
+      coins(id, ex.consolation, `${nameOf(id)} · 安慰金币`);
+      trig(id, "instant", { deltaText: `安慰 +${ex.consolation}` });
+    }
+  }
+
+  // --- 5. 018 streak bookkeeping (paid opens only; always tracked) ---
+  if (isPaid && rawPackId !== "starter") {
+    state.lastPack = state.lastPack.id === rawPackId
+      ? { id: rawPackId, streak: Math.min(99, (Number(state.lastPack.streak) || 0) + 1) }
+      : { id: rawPackId, streak: 1 };
+  }
+
+  // --- 6. On-pull instant effects (no Book! needed) ---
+  const spells = spellIdsOf(catalogById);
+  for (const draw of draws || []) {
+    if (!draw || draw.bonusFrom) continue;
+    const cid = String(draw.id);
+    const inst = EXCLUSIVE_CARD_EFFECTS[cid]?.instant;
+    if (!inst) continue;
+    if (inst.coins) coins(cid, inst.coins, `${nameOf(cid)} · 立得金币`);
+    if (inst.voucher) {
+      grant(inst.voucher);
+      instantEvents.push({ type: "free_pack", cardId: cid, packId: inst.voucher, label: `${nameOf(cid)} · ${packName(inst.voucher)}券` });
+    }
+    if (inst.spells && spells.length > 0) {
+      for (let k = 0; k < inst.spells; k += 1) {
+        const sid = spells[Math.floor(roll() * spells.length)];
+        bonusDraws.push({ id: sid, variant: "normal", from: cid });
+        instantEvents.push({ type: "spell", cardId: cid, label: `${nameOf(cid)} · ${nameOf(sid)}` });
+      }
+    }
+  }
+
+  // --- 7. Bookkeeping ---
+  for (const [pid, k] of Object.entries(freePacksGranted)) {
+    state.freePacks[pid] = Math.min(MAX_FREE_PACKS, (Number(state.freePacks[pid]) || 0) + k);
+  }
+  state.stats.newCards += a.newCount;
+  state.settledPacks += 1;
+  if (state.tutorial.step === "open" && a.total > 0) state.tutorial = { step: "place" };
+
+  const order = active.map((s) => s.cardId);
+  const bookTriggers = [...triggers.values()]
+    .filter((t) => t.deltaText || t.badge || t.leveledUp || t.progress)
+    .sort((x, y) => order.indexOf(x.cardId) - order.indexOf(y.cardId));
+  return { bookTriggers, instantCoins, instantEvents, freePacksGranted, bonusDraws };
 }
 
-/** Applies the persistent consequences of a settlement onto a book state (mutates & returns it). */
-export function applySettlementToBookState(bookState, settlement) {
-  if (!bookState || !settlement) return bookState;
-  bookState.diceStreak = Math.max(0, Math.min(10, Number(settlement.nextDiceStreak) || 0));
-  bookState.roamingBoostPacks = 0;
-  bookState.settledPacks = Math.max(0, Number(settlement.settledPacks) || Number(bookState.settledPacks) || 0);
-  bookState.freePacks = bookState.freePacks || {};
-  for (const [pid, count] of Object.entries(settlement.freePacksGranted || {})) {
-    bookState.freePacks[pid] = Math.min(99, Number(bookState.freePacks[pid] || 0) + Number(count));
+/** API wrapper (contract §5.5b): resolves the layout, rebases vaults, applies the pack. Mutates bookState. */
+export function performPackOpenBookEffects({
+  bookState,
+  draws = [],
+  ownedBefore = new Set(),
+  ownedCardIds = new Set(),
+  altCardIds = new Set(),
+  catalogById = new Map(),
+  pack = null,
+  chargeCost = 0,
+  isPaid = false,
+  random = Math.random,
+  now = Date.now(),
+} = {}) {
+  const state = ensureShape(bookState);
+  // The Book! that "saw" this pack is the one laid out before its cards arrived.
+  const layout = layoutFor(state, { ownedCardIds: toSet(ownedBefore).size > 0 ? ownedBefore : ownedCardIds, altCardIds, catalogById });
+  return applyPackOpenToBook({ bookState: state, slots: layout.slots, draws, ownedBefore, altCardIds, catalogById, pack, chargeCost, isPaid, random, now });
+}
+
+/** Restores the most recent shattered affix (036 回收屋 / 1034 净化). Returns the log entry or null. */
+export function repairShattered(bookState, { altCardIds = new Set() } = {}) {
+  const state = ensureShape(bookState);
+  const entry = state.shatteredLog.pop();
+  if (!entry) return null;
+  const alts = toSet(altCardIds);
+  // Without the variant set, keep up to two equipped; the next normalization trims normal cards.
+  const hasAlt = alts.size > 0 ? alts.has(entry.cardId) : true;
+  state.cardAffixes[entry.cardId] = mergeRolledAffixes(state.cardAffixes[entry.cardId], [{ id: entry.affixId, rank: entry.rank }], hasAlt).entry;
+  return entry;
+}
+
+/* ---------- Adventure hooks (contract §7.5) ---------- */
+
+const ADVENTURE_TRACKS = {
+  battleWin: "battleWin",
+  eventDone: "eventDone",
+  moveSpell: "moveSpell",
+  steal: "steal",
+  block: "block",
+  deflect: "deflect",
+  robbed: "grudge",
+  diceRoll: "diceRoll",
+};
+
+/**
+ * Battle / event / spell outcomes feeding Book!: growth exp, quest stacks,
+ * 089 win tax, stats. Mutates bookState; returns BookTrigger[].
+ * kind ∈ battleWin|eventDone|moveSpell|steal|block|deflect|robbed|diceRoll|growthBonus
+ */
+export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, now = Date.now(), ownedCardIds, altCardIds, catalogById } = {}) {
+  const state = ensureShape(bookState);
+  const resolved = slots || layoutFor(state, { ownedCardIds, altCardIds, catalogById }).slots;
+  const active = activeOf(resolved);
+  const times = Math.max(0, Math.floor(Number(amount) || 0));
+  const out = [];
+  if (!times) return out;
+  const mods = expModsFor(active);
+  const nameOf = (s) => s.card?.name || s.cardId;
+  const push = (s, patch) => out.push({ cardId: s.cardId, cardName: nameOf(s), kind: "exp", progress: null, leveledUp: false, newLevel: null, badge: null, deltaText: "", ...patch });
+
+  for (const s of active) {
+    const def = GROWTH_BASE[s.cardId];
+    if (!def || def.auto) continue;
+    let gain = 0;
+    if (kind === "growthBonus") gain = def.coinExp || def.consumable ? 0 : expAmount(s.cardId, def.track, times, mods);
+    else if (def.tracks.includes(ADVENTURE_TRACKS[kind])) gain = expAmount(s.cardId, ADVENTURE_TRACKS[kind], times, mods);
+    if (s.cardId === "089" && kind === "battleWin") gain += expAmount("089", "taxed", times, mods);
+    if (gain <= 0) continue;
+    const info = addExp(state, s.cardId, gain);
+    push(s, {
+      deltaText: `${def.label} +${info.delta}`,
+      progress: { value: info.view.exp, max: info.view.nextExp ?? info.view.exp, text: info.view.nextExp == null ? "满级" : `${info.view.exp}/${info.view.nextExp}` },
+      leveledUp: info.leveledUp,
+      newLevel: info.leveledUp ? info.level : null,
+      badge: info.leveledUp ? levelBadge(s.cardId, info.level) : null,
+    });
   }
-  bookState.growth = bookState.growth || {};
-  for (const [cid, d] of Object.entries(settlement.growthDelta || {})) {
-    bookState.growth[cid] = Math.min(MAX_GROWTH_STACKS, Number(bookState.growth[cid] || 0) + Number(d || 0));
+
+  if (kind === "battleWin" || kind === "eventDone") {
+    for (const s of active) {
+      if (!(s.activeAffixes || []).some((a) => a.id === "quest")) continue;
+      state.affixStacks[s.cardId] = Math.min(999, (Number(state.affixStacks[s.cardId]) || 0) + times);
+      push(s, { kind: "instant", deltaText: `历练 +${times}`, progress: { value: state.affixStacks[s.cardId], max: Math.ceil((state.affixStacks[s.cardId] + 1) / 8) * 8, text: `${state.affixStacks[s.cardId]} 层` } });
+    }
   }
-  for (const { cardId, affixId } of settlement.shattered || []) {
-    const entry = bookState.cardAffixes?.[cardId];
-    if (!entry) continue;
-    entry.unlocked = (entry.unlocked || []).filter((a) => a.id !== affixId);
-    entry.equipped = (entry.equipped || []).filter((id) => id !== affixId);
+  if (kind === "battleWin") {
+    state.stats.battlesWon += times;
+    const tax = active.find((s) => s.cardId === "089");
+    if (tax) {
+      const rt = vaultRuntime(state, "089", active, now);
+      const st = normalizeVaultState(state.vaults["089"]);
+      const stored = Math.min(rt.params.maxAmount, st.stored + VAULT_DEFS["089"].onWin * times);
+      state.vaults["089"] = { ...st, stored };
+      push(tax, { kind: "vault", deltaText: `国库 +${stored - st.stored}`, progress: { value: stored, max: rt.params.maxAmount, text: `${stored}/${rt.params.maxAmount}` } });
+    }
   }
-  if (Array.isArray(settlement.nextDeck) && settlement.nextDeck.length === (bookState.deck || []).length) {
-    bookState.deck = settlement.nextDeck.map(String);
+  if (kind === "eventDone") state.stats.eventsDone += times;
+  return out;
+}
+
+/** 055 revenge spent in a battle (the API writes it back after a doubled steal). */
+export function consumeRevenge(bookState) {
+  const state = ensureShape(bookState);
+  const ready = (Number(state.cardExp["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
+  if (ready) delete state.cardExp["055"];
+  return ready;
+}
+
+/* ---------- Deck changes & sever board ---------- */
+
+/**
+ * Applies an (already validated) deck change: vaults accrue under the old
+ * layout up to `now`, then re-anchor / freeze under the new one; 022 tutorial
+ * prime (+10 ready at once). Mutates bookState.
+ */
+export function applyDeckChange(bookState, nextDeck, { ownedCardIds = new Set(), altCardIds = new Set(), catalogById = new Map(), now = Date.now() } = {}) {
+  const state = ensureShape(bookState);
+  const had022 = state.deck.includes("022");
+  rebaseVaults(state, { slots: layoutFor(state, { ownedCardIds, altCardIds, catalogById }).slots, now });
+  state.deck = (Array.isArray(nextDeck) ? nextDeck : []).map(String).filter((id, i, arr) => id && arr.indexOf(id) === i).slice(0, MAX_BOOK_CARDS);
+  const active = activeOf(layoutFor(state, { ownedCardIds, altCardIds, catalogById }).slots);
+  reanchorVaults(state, active, now);
+  let tutorialPrimed = false;
+  const step = state.tutorial.step;
+  if ((step === "place" || step === "open") && !had022 && active.some((s) => s.cardId === "022")) {
+    const st = normalizeVaultState(state.vaults["022"]);
+    state.vaults["022"] = { ...st, banked: Math.max(st.banked, 1), anchor: Number(now) };
+    state.tutorial = { step: "harvest" };
+    tutorialPrimed = true;
   }
-  return bookState;
+  return { tutorialPrimed };
+}
+
+/**
+ * Puts a regular card on / off the 014 sever board (in place).
+ * Returns { ok, severed, reason? } — reason ∈ "inactive" | "full" | "not_regular".
+ */
+export function applySever(bookState, { cardId, on = true, slots = null, ownedCardIds, altCardIds, catalogById } = {}) {
+  const state = ensureShape(bookState);
+  const id = String(cardId || "");
+  if (!on) {
+    state.severed = state.severed.filter((x) => x !== id);
+    return { ok: true, severed: [...state.severed] };
+  }
+  const active = activeOf(slots || layoutFor(state, { ownedCardIds, altCardIds, catalogById }).slots);
+  const shears = active.find((s) => s.exclusiveSpec?.sever);
+  if (!shears) return { ok: false, severed: [...state.severed], reason: "inactive" };
+  const card = catalogById instanceof Map ? catalogById.get(id) : null;
+  if (!id || RESERVED_CARD_IDS.has(id) || (catalogById instanceof Map && card?.type !== "slot")) {
+    return { ok: false, severed: [...state.severed], reason: "not_regular" };
+  }
+  if (state.severed.includes(id)) return { ok: true, severed: [...state.severed] };
+  if (state.severed.length >= (shears.exclusiveSpec.severSlots || 1)) return { ok: false, severed: [...state.severed], reason: "full" };
+  state.severed = [...state.severed, id];
+  return { ok: true, severed: [...state.severed] };
 }
 
 /* ---------- Book! evaluation (UI + server passives) ---------- */
 
+const BATTLE_MOD_KEYS = Object.freeze([
+  "shields", "reflectOnBlock", "wallToReflect", "seeIntent", "revealCards", "fleeBonus", "alwaysFlee", "dropLootOnFlee",
+  "hideStart", "stealBonusCoins", "ignoreWall", "firstSpellFreeChance", "npcWontSteal", "counterOnSteal", "immuneTeleport",
+  "rememberNpc", "doubleCast", "stealCount", "stealPriorityRare", "startStun", "firstRobImmune", "swapBest", "peekSpellAfter",
+  "shieldBreak", "curseTransfer", "allies", "probe", "revengeReady", "questStacks",
+]);
+
+function emptyBattleMods() {
+  return {
+    shields: 0, reflectOnBlock: false, wallToReflect: false, seeIntent: false, revealCards: 0, fleeBonus: 0,
+    alwaysFlee: false, dropLootOnFlee: false, hideStart: false, stealBonusCoins: 0, ignoreWall: false,
+    firstSpellFreeChance: 0, npcWontSteal: false, counterOnSteal: false, immuneTeleport: false, rememberNpc: false,
+    doubleCast: false, stealCount: 1, stealPriorityRare: false, startStun: false, firstRobImmune: false,
+    swapBest: false, peekSpellAfter: false, shieldBreak: false, curseTransfer: false, allies: 0, probe: false,
+    revengeReady: false, questStacks: 0,
+  };
+}
+
+function computeBattleMods(active, state) {
+  const m = emptyBattleMods();
+  const creatures = active.filter((s) => CREATURE_CARDS.has(s.cardId)).length;
+  active.forEach((s, i) => {
+    const ex = s.exclusiveSpec || {};
+    const b = ex.battle || {};
+    for (const aff of s.activeAffixes || []) {
+      if (aff.id === "ward") {
+        m.shields += aff.value.shields;
+        if (aff.value.reflect) m.reflectOnBlock = true;
+      } else if (aff.id === "keen") {
+        m.revealCards += aff.value.reveal;
+        m.fleeBonus += aff.value.flee;
+        if (aff.value.seeIntent) m.seeIntent = true;
+      } else if (aff.id === "breaker") {
+        m.stealBonusCoins += aff.value.coins;
+        if (aff.value.ignoreWall) m.ignoreWall = true;
+      } else if (aff.id === "quest") {
+        m.questStacks += s.questStacks || 0;
+      }
+    }
+    if (ex.autoBlock) m.shields += ex.autoBlock;
+    if (b.alliesPer) m.allies = Math.min(3, Math.floor(creatures / b.alliesPer));
+    if (b.doubleCast) {
+      const nb = [active[i - 1], active[i + 1]].filter(Boolean);
+      if (nb.some((x) => x.cardId === FUEL_CARD_ID)) m.doubleCast = true;
+    }
+    if (b.revealCards) m.revealCards += b.revealCards;
+    if (b.firstSpellFreeChance) m.firstSpellFreeChance = Math.max(m.firstSpellFreeChance, b.firstSpellFreeChance);
+    for (const key of ["wallToReflect", "seeIntent", "alwaysFlee", "dropLootOnFlee", "hideStart", "ignoreWall", "npcWontSteal",
+      "counterOnSteal", "immuneTeleport", "rememberNpc", "stealPriorityRare", "startStun", "firstRobImmune", "swapBest",
+      "peekSpellAfter", "shieldBreak", "curseTransfer", "probe"]) {
+      if (b[key]) m[key] = true;
+    }
+    if (ex.stealCount) m.stealCount = Math.max(m.stealCount, ex.stealCount);
+  });
+  m.revengeReady = active.some((s) => s.cardId === "055") && (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
+  return m;
+}
+
+function computeEventMods(active) {
+  const e = { rareEventMult: 1, immuneNegative: false, markBest: false };
+  for (const s of active) {
+    const ev = s.exclusiveSpec?.event || {};
+    if (ev.rareEventMult) e.rareEventMult = Math.max(e.rareEventMult, ev.rareEventMult);
+    if (ev.immuneNegative) e.immuneNegative = true;
+    if (ev.markBest) e.markBest = true;
+  }
+  return e;
+}
+
+/**
+ * Everything the UI / API needs about the current Book!. Pass `bookState`
+ * (preferred); `deck` / `cardAffixes` override it for drag previews.
+ */
 export function evaluateBookDeck({
-  deck = [],
-  cardAffixes = {},
+  bookState = null,
+  deck = null,
+  cardAffixes = null,
   ownedCardIds = new Set(),
   altCardIds = new Set(),
   catalogById = new Map(),
-  unlockedPacksCount = 2,
-  diceStreak = 0,
-  growth = {},
   walletCoins = 0,
+  now = Date.now(),
 } = {}) {
-  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set(ownedCardIds ?? []);
-  const layout = resolveDeckSlots({ deck, cardAffixes, altCardIds, catalogById, ownedCardIds: owned, growth });
-  const active = layout.slots.filter((s) => !s.overflow);
-  const activeSet = new Set(active.map((s) => s.cardId));
-  const synergies = computeActiveSynergies(active.map((s) => s.cardId));
+  // Shallow working copy: evaluation never mutates the caller's state.
+  const state = ensureShape({
+    ...createEmptyBookState(),
+    ...(bookState || {}),
+    stats: { ...emptyStats(), ...(isObj(bookState?.stats) ? bookState.stats : {}) },
+    ...(deck ? { deck: deck.map(String) } : {}),
+    ...(cardAffixes ? { cardAffixes } : {}),
+  });
+  const owned = toSet(ownedCardIds);
+  const layout = layoutFor(state, { ownedCardIds: owned, altCardIds, catalogById });
+  const active = activeOf(layout.slots);
+  const has = (id) => active.some((s) => s.cardId === id);
+  const chanceMult = Math.max(1, ...active.map((s) => s.exclusiveSpec?.chanceMult || 1));
 
   let discountPct = 0;
-  let luckFloor = 0;
-  let luckGainPct = 0;
   let altMult = 1;
-  let freePackChancePct = 0;
-  let pocketMaxBonus = 0;
-  let pocketSpeedMult = 1;
+  let encorePct = 0;
+  let encoreFullArtPct = 0;
+  let vaultSpeed = 1;
+  let vaultCap = 0;
+  let luckFloor = 0;
   let luckPerPack = 0;
   const floorContributors = [];
+  const miss1 = [];
+  const miss2 = [];
 
-  for (const slot of active) {
+  active.forEach((slot, i) => {
     const ex = slot.exclusiveSpec || {};
     if (ex.discount) discountPct += ex.discount;
     if (ex.altMult) altMult *= ex.altMult;
-    if (ex.invite) freePackChancePct += ex.invite;
-    if (ex.omen) luckPerPack += ex.omen;
-    if (ex.pocketMax) pocketMaxBonus += ex.pocketMax;
-    if (ex.pocketSpeed) pocketSpeedMult *= ex.pocketSpeed;
+    if (ex.encore) encorePct += ex.encore * chanceMult;
+    if (ex.extraDraw) miss1.push(Math.min(1, (ex.extraDraw * chanceMult) / 100));
+    if (ex.vaultSpeed) vaultSpeed *= ex.vaultSpeed;
+    if (ex.vaultCap) vaultCap += ex.vaultCap;
+    if (ex.luckPerPack) {
+      const nb = [active[i - 1], active[i + 1]].filter(Boolean);
+      if (!ex.needWaterAdj || nb.some((x) => WATER_CARDS.has(x.cardId))) luckPerPack += ex.luckPerPack;
+    }
     if (ex.luckFloor) {
       luckFloor += ex.luckFloor;
-      floorContributors.push({
-        id: slot.cardId,
-        name: slot.card?.name || slot.cardId,
-        short: `${slot.cardId} ${slot.card?.name || ""}`.trim(),
-        bonus: ex.luckFloor,
-        tone: "gold",
-      });
+      floorContributors.push({ id: slot.cardId, name: slot.card?.name || slot.cardId, short: `${slot.cardId} ${slot.card?.name || ""}`.trim(), bonus: ex.luckFloor, tone: "gold" });
     }
-    for (const aff of slot.activeAffixes) {
-      if (aff.id === "bargain") discountPct += aff.value;
-      else if (aff.id === "iris") altMult *= aff.value;
-      else if (aff.id === "invite") freePackChancePct += aff.value;
-      else if (aff.id === "omen") luckPerPack += aff.value;
+    for (const aff of slot.activeAffixes || []) {
+      if (aff.id === "foil") altMult *= aff.value.alt;
+      else if (aff.id === "encore") {
+        encorePct += aff.value.pct * chanceMult;
+        encoreFullArtPct += aff.value.fullArt * chanceMult;
+      } else if (aff.id === "extra_draw") {
+        miss1.push(Math.min(1, (aff.value.p1 * chanceMult) / 100));
+        if (aff.value.p2) miss2.push(Math.min(1, (aff.value.p2 * chanceMult) / 100));
+      }
     }
-  }
-  for (const syn of synergies) {
-    if (syn.altMult) altMult *= syn.altMult;
-    if (syn.pocketSpeed) pocketSpeedMult *= syn.pocketSpeed;
-  }
-  const resonances = computeAffixResonances(active);
-  for (const res of resonances) {
-    if (res.ops.discount) discountPct += res.ops.discount;
-    if (res.ops.altMult) altMult *= res.ops.altMult;
-    if (res.ops.voucher) freePackChancePct += res.ops.voucher;
-    if (res.ops.luck) luckPerPack += res.ops.luck;
-  }
-
-  const clampedDiscount = Math.min(MAX_DISCOUNT_RATE, Math.max(0, discountPct / 100));
-  const preview = simulateBookSettlement({
-    deck,
-    cardAffixes,
-    ownedCardIds: owned,
-    altCardIds,
-    catalogById,
-    packCost: 10,
-    packListPrice: 10,
-    draws: [],
-    unlockedPacksCount,
-    diceStreak,
-    growth,
-    walletCoins,
-    previewOnly: true,
   });
 
+  const combine = (list) => 1 - list.reduce((p, x) => p * (1 - x), 1);
+  const chance2 = Math.min(0.5, combine(miss2));
+  const chance1 = Math.max(chance2, Math.min(0.95, combine(miss1)));
+  const discountRate = Math.min(MAX_DISCOUNT_RATE, Math.max(0, discountPct / 100));
+  const streakSpec = active.find((s) => s.exclusiveSpec?.streak)?.exclusiveSpec?.streak || null;
+  const streakDiscount = streakSpec && state.lastPack?.id
+    ? { packId: state.lastPack.id, streak: state.lastPack.streak, pct: Math.min(streakSpec.max, streakSpec.per * (Number(state.lastPack.streak) || 0)) }
+    : null;
+
+  // Vaults + harvest preview (deterministic)
+  const vaults = computeVaultViews({ bookState: state, slots: layout.slots, now });
+  const claims = vaults.filter((v) => v.active && v.amount > 0).map((v) => ({ cardId: v.cardId, name: v.name, amount: v.amount, units: v.units, maxUnits: v.maxUnits }));
+  const preview = simulateVaultHarvest({
+    bookState: state, slots: layout.slots, capacity: layout.capacity, vaultClaims: claims,
+    ownedCardIds: owned, catalogById, walletCoins, previewOnly: true,
+  });
+  const harvestPreview = {
+    base: preview.base,
+    multiplier: preview.multiplier,
+    expectedCoins: claims.length > 0 ? preview.totalCoins : 0,
+    vaultBase: claims.reduce((s, c) => s + c.amount, 0),
+    ready: claims.length > 0,
+  };
+
+  const growth = active.filter((s) => s.growth).map((s) => ({ ...s.growth }));
+  const shears = active.find((s) => s.exclusiveSpec?.sever);
+  const severView = growthView("014", state.cardExp["014"] || 0);
+  const severSlots = shears ? shears.exclusiveSpec.severSlots || 1 : 0;
+  const sever = {
+    active: Boolean(shears),
+    slots: severSlots,
+    level: severView.level,
+    exp: severView.exp,
+    nextExp: severView.nextExp,
+    cards: shears ? state.severed.slice(0, severSlots) : [],
+  };
+
+  const luckFloorTotal = Math.min(85, Math.round(luckFloor));
   const cardCount = layout.slots.length;
   const freeCount = layout.slots.filter((s) => s.free && !s.overflow).length;
+  const pocketView = vaults.find((v) => v.cardId === "022");
   return {
     slots: layout.slots,
     cardCount,
@@ -2041,38 +3033,51 @@ export function evaluateBookDeck({
     maxCapacity: layout.capacity,
     maxCards: MAX_BOOK_CARDS,
     overCapacity: layout.slots.some((s) => s.overflow),
-    nextUnlock: nextPageUnlock(owned.size),
-    synergies,
-    resonances,
-    hasPaladin: activeSet.has("084"),
-    hasPassbook: activeSet.has("013"),
-    hasPocket: activeSet.has("022"),
-    hasDice: activeSet.has("025"),
-    discountRate: clampedDiscount,
-    discountPct: Math.round(clampedDiscount * 100),
-    rebateRate: 0,
-    rebatePct: 0,
-    coinPct: 0,
-    luckFloor: Math.min(85, Math.round(luckFloor)),
+    // Shown as "第 N 页": count affix bonus pages too, so the label always names the next page.
+    nextUnlock: withBonusPages(nextPageUnlock(owned.size), layout.bonusPages),
+    synergies: [],
+    resonances: [],
+    hasPaladin: has("084"),
+    hasPassbook: has("013"),
+    hasPocket: has("022"),
+    hasDice: has("025"),
+    discountRate,
+    discountPct: Math.round(discountRate * 100),
+    streakDiscount,
+    altMult: Math.min(4, r2(altMult)),
+    extraDraw: { chance1: r2(chance1), chance2: r2(chance2) },
+    extraDrawChance: r2(chance1),
+    encore: { chancePct: r2(Math.min(100, encorePct)), fullArtPct: r2(Math.min(100, encoreFullArtPct)) },
+    encoreChancePct: r2(Math.min(100, encorePct)),
+    freePackChancePct: r2(Math.min(100, encorePct)),
+    vaultSpeed: r2(vaultSpeed),
+    vaults,
+    harvestPreview,
+    battleMods: computeBattleMods(active, state),
+    eventMods: computeEventMods(active),
+    luckVisible: has("013"),
+    luckFloor: luckFloorTotal,
     floorContributors,
-    luckGainPct,
     luckPerPack,
-    altMult: Math.min(3, Number(altMult.toFixed(2))),
-    freePackChancePct: Math.min(35, Math.max(0, freePackChancePct)),
-    pocketMaxChargesBonus: pocketMaxBonus,
-    pocketSpeedMult: Math.min(3, Number(pocketSpeedMult.toFixed(2))),
-    expectedBase: preview.base,
-    expectedMultiplier: preview.multiplier,
-    expectedReturnPct: Math.round(preview.ratio * 100),
-    expectedCoinsPerPack: preview.deckCoins,
-    expectedLuckBonus: preview.bonusLuck,
-    expectedSoftened: preview.softened,
-    expectedCapped: preview.capped,
+    growth,
+    sever,
+    pocketMaxChargesBonus: vaultCap,
+    pocketSpeedMult: r2(pocketView?.speed || vaultSpeed),
+    expectedBase: harvestPreview.base,
+    expectedMultiplier: harvestPreview.multiplier,
+    expectedReturnPct: 0,
   };
 }
 
+/** Total discount rate for one pack, including 018's same-pack streak. */
+export function discountRateForPack(bookEval, packId) {
+  const base = Number(bookEval?.discountRate) || 0;
+  const streak = bookEval?.streakDiscount && bookEval.streakDiscount.packId === packId ? bookEval.streakDiscount.pct / 100 : 0;
+  return Math.min(MAX_DISCOUNT_RATE, Math.max(0, base + streak));
+}
+
 /** Would this deck fit? Used by servers to validate saves. */
-export function deckFitsBook(args) {
+export function deckFitsBook(args = {}) {
   const layout = resolveDeckSlots(args);
   return !layout.slots.some((s) => s.overflow) && layout.slots.length <= MAX_BOOK_CARDS;
 }
@@ -2082,6 +3087,24 @@ export function effectivePackCost(baseCost, discountRate = 0) {
   if (safeCost === 0) return 0;
   const rate = Math.min(MAX_DISCOUNT_RATE, Math.max(0, Number(discountRate) || 0));
   return Math.max(1, Math.round(safeCost * (1 - rate)));
+}
+
+/* ---------- Deprecated v3 pack settlement (zero coins; the API no longer calls these) ---------- */
+
+/** @deprecated rules v4 pays no Book! coins on pack open. Kept so stale imports resolve. */
+export function simulateBookSettlement({ deck = [], packCost = 10, packListPrice = null } = {}) {
+  return {
+    totalCoins: 0, deckCoins: 0, instantCoins: 0, base: 0, multiplier: 1, rawRatio: 0, ratio: 0, capped: false, softened: false,
+    listPrice: Math.max(1, Number(packListPrice ?? packCost) || 10), bonusLuck: 0, effectiveMultiplier: 1, steps: [],
+    instantEvents: [], freePacksGranted: {}, synergies: [], resonances: [], diceOutcome: null, diceZeroed: false,
+    nextDiceStreak: 0, growthDelta: {}, shattered: [], nextDeck: null, deckOrder: (deck || []).map(String),
+    settledPacks: 0, nextRoamingBoostPacks: 0, deprecated: true,
+  };
+}
+
+/** @deprecated no-op in rules v4. */
+export function applySettlementToBookState(bookState) {
+  return bookState;
 }
 
 /* ---------- First-Beta (v1 -> v2) Save Migration & Compensation ---------- */
@@ -2175,6 +3198,7 @@ export function buildMigratedBetaBookState({
       deck,
       cardAffixes,
       unlockedPacks,
+      tutorial: { step: "done" },
       betaMigration: {
         fromVersion: 1,
         uniqueCards: uniqueIds.size,
@@ -2198,11 +3222,11 @@ export function buildSettledImportBookState(args = {}) {
   return { ...buildMigratedBetaBookState(args).bookState, betaMigration: null };
 }
 
-/* ---------- In-Play Guided Onboarding Quests ---------- */
+/* ---------- Legacy onboarding quests (unused in v4; export kept for old imports) ---------- */
 
 export const PLAY_GUIDE_STEPS = Object.freeze([
   Object.freeze({ id: "starter", title: "拆开初遇首包", desc: "撕开免费登岛卡包，遇见第一位伙伴「022 脱拉A梦」。", rewardCoins: 0, actionLabel: "拆开首包" }),
-  Object.freeze({ id: "equip", title: "喊出 Book!", desc: "卡牌只有放进 Book! 才会生效。脱拉A梦不占页，放进去就开始产币。", rewardCoins: 15, actionLabel: "放入 022" }),
-  Object.freeze({ id: "open", title: "看 Book! 结算", desc: "再拆一包，Book! 会从左到右结算：先攒基数，再乘倍率。", rewardCoins: 15, actionLabel: "去拆一包" }),
-  Object.freeze({ id: "affix", title: "读懂词条", desc: "每张卡有一条专属词条和随机的通用词条，点开卡牌就能切换。", rewardCoins: 20, actionLabel: "查看词条" }),
+  Object.freeze({ id: "equip", title: "喊出 Book!", desc: "卡牌只有放进 Book! 才会生效。脱拉A梦不占页，放进去就开始攒金币。", rewardCoins: 15, actionLabel: "放入 022" }),
+  Object.freeze({ id: "open", title: "看 Book! 收菜", desc: "金库攒满后点领取，Book! 会从左到右结算：先垫底金，再乘倍率。", rewardCoins: 15, actionLabel: "去领取" }),
+  Object.freeze({ id: "affix", title: "读懂词条", desc: "每张卡有一条专属效果和随机的通用词条，点开卡牌就能切换。", rewardCoins: 20, actionLabel: "查看词条" }),
 ]);

@@ -30,6 +30,9 @@ test("formal pack IDs resolve to their own responsive wrapper artwork", () => {
     "dorias",
     "rare",
     "spell",
+    "pure_slot",
+    "slot_trio",
+    "full_art",
     "milestone-passbook",
     "milestone-dice",
   ]) {

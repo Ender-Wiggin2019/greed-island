@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>贪婪之岛 Book!</title>
+  <defs><clipPath id="gif-tile"><path d="M180 0H844A180 180 0 0 1 1024 180V844A180 180 0 0 1 844 1024H180A180 180 0 0 1 0 844V180A180 180 0 0 1 180 0Z"/></clipPath></defs>
+  <g clip-path="url(#gif-tile)">
+    
+    <defs>
+      <radialGradient id="gif-sky" cx="512" cy="440" r="760" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#6a52d6"/>
+        <stop offset="0.42" stop-color="#3b2a92"/>
+        <stop offset="1" stop-color="#120c33"/>
+      </radialGradient>
+      <radialGradient id="gif-glow" cx="512" cy="470" r="380" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ffe98a" stop-opacity="0.45"/>
+        <stop offset="0.55" stop-color="#ffd23f" stop-opacity="0.12"/>
+        <stop offset="1" stop-color="#ffd23f" stop-opacity="0"/>
+      </radialGradient>
+      
+    </defs>
+    <rect width="1024" height="1024" fill="url(#gif-sky)"/>
+    <path d="M512 470L512 -530L707.09 -510.79ZM512 470L894.68 -453.88L1067.57 -361.47ZM512 470L1219.11 -237.11L1343.47 -85.57ZM512 470L1435.88 87.32L1492.79 274.91ZM512 470L1512 470L1492.79 665.09ZM512 470L1435.88 852.68L1343.47 1025.57ZM512 470L1219.11 1177.11L1067.57 1301.47ZM512 470L894.68 1393.88L707.09 1450.79ZM512 470L512 1470L316.91 1450.79ZM512 470L129.32 1393.88L-43.57 1301.47ZM512 470L-195.11 1177.11L-319.47 1025.57ZM512 470L-411.88 852.68L-468.79 665.09ZM512 470L-488 470L-468.79 274.91ZM512 470L-411.88 87.32L-319.47 -85.57ZM512 470L-195.11 -237.11L-43.57 -361.47ZM512 470L129.32 -453.88L316.91 -510.79Z" fill="#6a52d6" opacity="0.3"/>
+    <circle cx="512" cy="470" r="380" fill="url(#gif-glow)"/>
+    
+    <g transform="translate(220.88 254.12) scale(1.32)">
+    <defs>
+      <clipPath id="gif-board"><path d="M28 0H392A28 28 0 0 1 420 28V492A28 28 0 0 1 392 520H28A28 28 0 0 1 0 492V28A28 28 0 0 1 28 0Z"/></clipPath>
+      <clipPath id="cardclip"><rect x="-72" y="16" width="144" height="214" rx="8"/></clipPath>
+      <linearGradient id="gif-gloss" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+        <stop offset="0.45" stop-color="#fff" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <!-- cards being slipped into the binder -->
+    
+    <g transform="translate(150 -112) rotate(-13)">
+      <rect x="-80" y="10" width="176" height="246" rx="16" fill="#16132e" opacity="0.55"/>
+      <rect x="-88" y="0" width="176" height="246" rx="16" fill="#fffaf0" stroke="#16132e" stroke-width="11"/>
+      <rect x="-72" y="16" width="144" height="214" rx="8" fill="#24c8c0"/>
+      
+      <path d="M0 42L9.6 72.4L40 82L9.6 91.6L0 122L-9.6 91.6L-40 82L-9.6 72.4Z" fill="#fff6e0" stroke="#16132e" stroke-width="7" stroke-linejoin="round"/>
+      
+    </g>
+    
+    <g transform="translate(292 -96) rotate(11)">
+      <rect x="-80" y="10" width="176" height="246" rx="16" fill="#16132e" opacity="0.55"/>
+      <rect x="-88" y="0" width="176" height="246" rx="16" fill="#fffaf0" stroke="#16132e" stroke-width="11"/>
+      <rect x="-72" y="16" width="144" height="214" rx="8" fill="#ffd23f"/>
+      
+      <path d="M0 42L9.6 72.4L40 82L9.6 91.6L0 122L-9.6 91.6L-40 82L-9.6 72.4Z" fill="#fff6e0" stroke="#16132e" stroke-width="7" stroke-linejoin="round"/>
+      
+    </g>
+    <!-- hard drop shadow -->
+    <path d="M28 0H392A28 28 0 0 1 420 28V492A28 28 0 0 1 392 520H28A28 28 0 0 1 0 492V28A28 28 0 0 1 28 0Z" fill="#120c33" opacity="0.75" transform="translate(20 26)"/>
+    <!-- page block -->
+    <rect x="384" y="14" width="56" height="492" rx="14" fill="#f8ecd0" stroke="#16132e" stroke-width="14"/>
+    
+    <!-- board -->
+    <path d="M28 0H392A28 28 0 0 1 420 28V492A28 28 0 0 1 392 520H28A28 28 0 0 1 0 492V28A28 28 0 0 1 28 0Z" fill="#d63a4a"/>
+    <g clip-path="url(#gif-board)">
+      
+      <!-- spine band -->
+      <rect x="0" y="0" width="74" height="520" fill="#c2309a"/>
+      <path d="M74 0V520" stroke="#16132e" stroke-width="11.200000000000001"/>
+      
+      <!-- corner guards -->
+      <path d="M332 0H420V88Z" fill="#ffd23f" stroke="#16132e" stroke-width="14" stroke-linejoin="round"/>
+      <path d="M332 520H420V432Z" fill="#ffd23f" stroke="#16132e" stroke-width="14" stroke-linejoin="round"/>
+      
+      <!-- gloss -->
+      
+    </g>
+    
+    <path d="M28 0H392A28 28 0 0 1 420 28V492A28 28 0 0 1 392 520H28A28 28 0 0 1 0 492V28A28 28 0 0 1 28 0Z" fill="none" stroke="#16132e" stroke-width="14" stroke-linejoin="round"/>
+    <!-- binder rings through the spine -->
+    
+      <g transform="translate(-34 100)">
+        <rect x="0" y="6" width="74" height="36" rx="18" fill="#16132e"/>
+        <rect x="0" y="0" width="74" height="36" rx="18" fill="#ffd23f" stroke="#16132e" stroke-width="10"/>
+        
+      </g>
+      <g transform="translate(-34 242)">
+        <rect x="0" y="6" width="74" height="36" rx="18" fill="#16132e"/>
+        <rect x="0" y="0" width="74" height="36" rx="18" fill="#ffd23f" stroke="#16132e" stroke-width="10"/>
+        
+      </g>
+      <g transform="translate(-34 384)">
+        <rect x="0" y="6" width="74" height="36" rx="18" fill="#16132e"/>
+        <rect x="0" y="0" width="74" height="36" rx="18" fill="#ffd23f" stroke="#16132e" stroke-width="10"/>
+        
+      </g>
+    <!-- compass emblem -->
+    <g transform="translate(246 260) scale(0.98)">
+    <g>
+      <circle r="114" fill="#16132e" transform="translate(0 10)"/>
+      <circle r="114" fill="#2d2075" stroke="#16132e" stroke-width="11"/>
+      <circle r="99" fill="none" stroke="#ffd23f" stroke-width="20"/>
+      
+      
+      
+      
+      <g transform="rotate(0)"><path d="M0 -162L-40 -42L0 0Z" fill="#ffe98a"/><path d="M0 -162L40 -42L0 0Z" fill="#ffab1f"/><path d="M0 -162L40 -42L0 0L-40 -42Z" fill="none" stroke="#16132e" stroke-width="11" stroke-linejoin="round"/></g><g transform="rotate(90)"><path d="M0 -162L-40 -42L0 0Z" fill="#ffe98a"/><path d="M0 -162L40 -42L0 0Z" fill="#ffab1f"/><path d="M0 -162L40 -42L0 0L-40 -42Z" fill="none" stroke="#16132e" stroke-width="11" stroke-linejoin="round"/></g><g transform="rotate(180)"><path d="M0 -162L-40 -42L0 0Z" fill="#ffe98a"/><path d="M0 -162L40 -42L0 0Z" fill="#ffab1f"/><path d="M0 -162L40 -42L0 0L-40 -42Z" fill="none" stroke="#16132e" stroke-width="11" stroke-linejoin="round"/></g><g transform="rotate(270)"><path d="M0 -162L-40 -42L0 0Z" fill="#ffe98a"/><path d="M0 -162L40 -42L0 0Z" fill="#ffab1f"/><path d="M0 -162L40 -42L0 0L-40 -42Z" fill="none" stroke="#16132e" stroke-width="11" stroke-linejoin="round"/></g>
+      <circle r="40" fill="#6bd35a" stroke="#16132e" stroke-width="11"/>
+      <circle r="27" fill="#2f9a4a"/>
+      <circle r="21" fill="#fff6e0" stroke="#16132e" stroke-width="7"/>
+      
+    </g></g>
+    
+    <!-- clasp strap -->
+    <g transform="translate(398 208)">
+      <rect x="0" y="0" width="64" height="64" rx="12" fill="#c2309a" stroke="#16132e" stroke-width="14"/>
+      <circle cx="34" cy="32" r="15" fill="#ffd23f" stroke="#16132e" stroke-width="9"/>
+      
+    </g></g>
+  </g></svg>

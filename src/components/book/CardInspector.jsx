@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { AffixLine } from "../AffixLine";
+import { AffixLine, GrowthMeter } from "../AffixLine";
+import { guideClass } from "../GuideSpotlight";
 import { BookDeckGlyph } from "../IslandGlyphs";
 import { cardMaxAffixSlots, describeUniversalAffix } from "../../book-engine";
 import { typeName } from "../../game";
@@ -9,8 +10,18 @@ import { playClick } from "../../utils/sound";
 /* ============================================================================
  * CARD INSPECTOR — the index card that pops out of a sleeve.
  * Desktop: a popover anchored beside the sleeve. Phone: a bottom action sheet
- * above the tab bar. Same content: affixes (toggle to equip), equip / remove /
- * reorder, and the full detail dialog.
+ * above the tab bar. Same content: the one-line core effect, growth level,
+ * 1–2 universal affixes (toggle to equip), equip / remove / reorder, detail.
+ *
+ * Props
+ *   item         binder entry (binder-model.buildBinderEntries)
+ *   slot         resolved Book! slot when the card is placed (live affixes, growth)
+ *   deckIndex    position in the deck (-1 = not placed) · deckLength
+ *   anchor       DOMRect-like of the sleeve (desktop popover) · sheet (phone)
+ *   busy         disables the actions while a save is in flight
+ *   guide        first-run spotlight on 「放入出战页」 (tutorial step "place")
+ *   onAdd(id) · onRemove(id) · onNudge(id, dir) · onToggleAffix(item, affixId)
+ *   onDetail(card, variant) · onClose()
  * ============================================================================ */
 
 const GAP = 12;
@@ -23,9 +34,7 @@ export default function CardInspector({
   anchor = null,
   sheet = false,
   busy = false,
-  growth = {},
-  coins = 0,
-  resonanceIds,
+  guide = false,
   onAdd,
   onRemove,
   onNudge,
@@ -61,6 +70,11 @@ export default function CardInspector({
   const { card } = item;
   const inDeck = deckIndex >= 0;
   const maxSlots = cardMaxAffixSlots(item.hasAlt);
+  const exclusive = slot?.exclusiveAffix || item.exclusive;
+  const growth = slot?.growth || item.growth || null;
+  const questStacks = slot?.questStacks ?? item.questStacks ?? 0;
+  const unlocked = item.entry?.unlocked || [];
+  const equipped = item.entry?.equipped || [];
 
   return (
     <div
@@ -89,11 +103,12 @@ export default function CardInspector({
 
       {item.deckCard ? (
         <div className="gb-insp-lines">
-          <AffixLine affix={item.exclusive} compact detail={{ cardName: card.name }} />
-          {item.entry.unlocked.map((a) => {
+          <AffixLine affix={exclusive} compact detail={{ cardName: card.name, cardId: item.id, growth }} />
+          {growth && <GrowthMeter growth={growth} compact />}
+          {unlocked.map((a) => {
             const info = describeUniversalAffix(a);
             if (!info) return null;
-            const isOn = item.entry.equipped.includes(a.id);
+            const isOn = equipped.includes(a.id);
             const live = slot?.activeAffixes?.find((x) => x.id === a.id);
             return (
               <AffixLine
@@ -101,26 +116,24 @@ export default function CardInspector({
                 affix={live && isOn ? live : info}
                 compact
                 active={isOn}
-                onToggle={item.entry.unlocked.length > 1 || !isOn ? () => onToggleAffix?.(item, a.id) : null}
+                stacks={a.id === "quest" ? questStacks : null}
+                onToggle={unlocked.length > 1 || !isOn ? () => onToggleAffix?.(item, a.id) : null}
                 toggleHint={`可装 ${maxSlots} 条`}
-                detail={{
-                  cardName: card.name,
-                  growthStacks: growth[item.id] || 0,
-                  walletCoins: coins,
-                  activeResonanceIds: resonanceIds,
-                }}
+                detail={{ cardName: card.name, questStacks }}
               />
             );
           })}
-          {item.entry.unlocked.length === 0 && <small className="gb-insp-note">再抽到这张卡，会长出随机词条。</small>}
-          {item.entry.unlocked.length > 1 && (
+          {unlocked.length === 0 && <small className="gb-insp-note">再抽到这张卡，会长出随机词条。</small>}
+          {unlocked.length > 1 && (
             <small className="gb-insp-note">
-              点词条看详情 · 右侧切换装备 · 可装 {maxSlots} 条{item.hasAlt ? "" : "（异画可装 2 条）"}
+              右侧切换装备 · 可装 {maxSlots} 条{item.hasAlt ? "" : "（异画可装 2 条）"}
             </small>
           )}
         </div>
       ) : (
-        <p className="gb-insp-desc">{item.isGM ? "GM 专用档案卡，不能放入 Book!。" : card.type === "spell" ? "咒语卡收在书里，暂不能出战。" : card.description}</p>
+        <p className="gb-insp-desc">
+          {item.isGM ? "GM 专用档案卡，不能放入 Book!。" : card.type === "spell" ? "咒语卡在商店「咒语与旅途」里施放。" : card.description}
+        </p>
       )}
 
       <footer className="gb-insp-actions">
@@ -138,7 +151,7 @@ export default function CardInspector({
               </button>
             </>
           ) : (
-            <button type="button" className="gi-btn gi-btn--sm gb-insp-equip" onClick={() => onAdd?.(item.id)} disabled={busy}>
+            <button type="button" className={guideClass(guide, "gi-btn gi-btn--sm gb-insp-equip")} onClick={() => onAdd?.(item.id)} disabled={busy}>
               <BookDeckGlyph size={15} /> 放入出战页
             </button>
           ))}

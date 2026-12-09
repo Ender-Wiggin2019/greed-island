@@ -18,6 +18,31 @@ function transaction(db, callback) {
   }
 }
 
+// Stored Book! revision, read the same way by Node and D1 (missing / invalid -> 0).
+const BOOK_REV_SQL = "COALESCE(CASE WHEN json_valid(book_json) THEN json_extract(book_json, '$.rev') END, 0)";
+
+/** Sums [{cardId, variant, delta}] per card/variant and drops zero entries. */
+function aggregateCollectionDelta(changes) {
+  const merged = new Map();
+  for (const change of Array.isArray(changes) ? changes : []) {
+    if (!change || change.cardId === undefined || change.cardId === null) continue;
+    const delta = Math.trunc(Number(change.delta) || 0);
+    if (!delta) continue;
+    const cardId = String(change.cardId);
+    const variant = change.variant === 'alt' ? 'alt' : 'normal';
+    const key = `${cardId}|${variant}`;
+    const hit = merged.get(key);
+    if (hit) hit.delta += delta;
+    else merged.set(key, { cardId, variant, delta });
+  }
+  return [...merged.values()].filter((entry) => entry.delta !== 0);
+}
+
+function safeLuckValue(nextLuck) {
+  if (nextLuck === undefined || nextLuck === null || !Number.isFinite(Number(nextLuck))) return null;
+  return Math.max(0, Math.min(100, Math.round(Number(nextLuck))));
+}
+
 export class NodeDatabase {
   constructor(path = ':memory:') {
     this.db = new DatabaseSync(path);
@@ -97,20 +122,34 @@ export class NodeDatabase {
     return this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').get(userId, idempotencyKey) ?? null;
   }
 
-  async chargeAndRecordOpening({ id, userId, packId, cost, coinGain = 0, cards, idempotencyKey, now, nextLuck = undefined, bookJson = undefined, metaJson = undefined }) {
+  /**
+   * Charges a shop pack and records it atomically.
+   *  coinDelta (v4): the net wallet change (−charge + instant/relic coins, may be
+   *    negative beyond the charge); falls back to coinGain − cost when omitted.
+   *  expectedBookJson: CAS on users.book_json (exact previous text, null = NULL);
+   *    a mismatch writes nothing and returns { status: 'stale' }.
+   * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
+   */
+  async chargeAndRecordOpening({ id, userId, packId, cost, coinGain = 0, coinDelta = undefined, cards, idempotencyKey, now, nextLuck = undefined, bookJson = undefined, metaJson = undefined, expectedBookJson = undefined }) {
     return transaction(this.db, () => {
       const existing = this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').get(userId, idempotencyKey);
       if (existing) return existing.pack_id === packId
         ? { status: 'replay', opening: existing }
         : { status: 'conflict', opening: existing };
 
-      const hasNextLuck = Number.isFinite(Number(nextLuck));
-      const safeLuck = hasNextLuck ? Math.max(0, Math.min(100, Math.round(Number(nextLuck)))) : null;
+      if (expectedBookJson !== undefined) {
+        const row = this.db.prepare('SELECT book_json FROM users WHERE id = ?').get(userId);
+        if (!row || (row.book_json ?? null) !== expectedBookJson) return { status: 'stale' };
+      }
+
+      const safeLuck = safeLuckValue(nextLuck);
       const safeGain = Math.max(0, Math.floor(Number(coinGain) || 0));
-      const netDelta = safeGain - cost;
+      const netDelta = coinDelta !== undefined && coinDelta !== null && Number.isFinite(Number(coinDelta))
+        ? Math.trunc(Number(coinDelta))
+        : safeGain - cost;
       const sets = ['coins = coins + ?', 'updated_at = ?'];
       const params = [netDelta, now];
-      if (hasNextLuck) {
+      if (safeLuck !== null) {
         sets.push('luck = ?');
         params.push(safeLuck);
       }
@@ -118,12 +157,13 @@ export class NodeDatabase {
         sets.push('book_json = ?');
         params.push(bookJson);
       }
-      params.push(userId, cost, userId, idempotencyKey);
+      params.push(userId, cost, netDelta, userId, idempotencyKey);
       const result = this.db.prepare(`
         UPDATE users
         SET ${sets.join(', ')}
         WHERE id = ?
           AND coins >= ?
+          AND coins + ? >= 0
           AND NOT EXISTS (SELECT 1 FROM pack_openings WHERE user_id = ? AND idempotency_key = ?)
       `).run(...params);
       if (result.changes !== 1) return { status: 'insufficient' };
@@ -154,7 +194,15 @@ export class NodeDatabase {
     };
   }
 
-  async openStarterPack({ id, userId, card, idempotencyKey, now, pocketStartAt, bookJson = undefined }) {
+  /**
+   * The one-time starter opening (+ welcome credit) — atomic.
+   *  cards: every card the opening grants (defaults to [card]); stored in cards_json.
+   *  coinDelta / nextLuck: Book! settlement on top of the welcome credit (v4).
+   *  expectedBookJson: CAS on users.book_json; a mismatch writes nothing -> 'stale'.
+   * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
+   */
+  async openStarterPack({ id, userId, card, cards = undefined, idempotencyKey, now, pocketStartAt, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
+    const granted = Array.isArray(cards) && cards.length > 0 ? cards : [card];
     return transaction(this.db, () => {
       const existingStarter = this.db.prepare("SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").get(userId);
       if (existingStarter) return { status: 'replay', opening: existingStarter };
@@ -168,32 +216,36 @@ export class NodeDatabase {
 
       const user = asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
       if (!user) throw new Error('user not found');
+      if (expectedBookJson !== undefined && (user.book_json ?? null) !== expectedBookJson) return { status: 'stale' };
       const welcomeReward = Number(user.economy_version) === ECONOMY_VERSION ? STARTER_WELCOME_COINS : 0;
+      const netDelta = welcomeReward + Math.trunc(Number(coinDelta) || 0);
+      if (Number(user.coins) + netDelta < 0) return { status: 'insufficient' };
 
       this.db.prepare(`
-        INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, created_at)
-        VALUES (?, ?, 'starter', 0, ?, ?, ?, ?)
-      `).run(id, userId, JSON.stringify([card]), idempotencyKey, welcomeReward, now);
+        INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, meta_json, created_at)
+        VALUES (?, ?, 'starter', 0, ?, ?, ?, ?, ?)
+      `).run(id, userId, JSON.stringify(granted), idempotencyKey, welcomeReward, metaJson ?? null, now);
 
-      this.db.prepare(`
+      const upsert = this.db.prepare(`
         INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
         VALUES (?, ?, ?, 1, ?, ?)
         ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
-      `).run(userId, String(card.id), card.variant, now, now);
+      `);
+      for (const entry of granted) upsert.run(userId, String(entry.id), entry.variant === 'alt' ? 'alt' : 'normal', now, now);
 
-      if (bookJson !== undefined) {
-        this.db.prepare(`
-          UPDATE users
-          SET coins = coins + ?, coin_accrual_at = ?, economy_version = CASE WHEN ? > 0 THEN ? ELSE economy_version END, book_json = ?, updated_at = ?
-          WHERE id = ?
-        `).run(welcomeReward, pocketStartAt, welcomeReward, ECONOMY_VERSION + 1, bookJson, now, userId);
-      } else {
-        this.db.prepare(`
-          UPDATE users
-          SET coins = coins + ?, coin_accrual_at = ?, economy_version = CASE WHEN ? > 0 THEN ? ELSE economy_version END, updated_at = ?
-          WHERE id = ?
-        `).run(welcomeReward, pocketStartAt, welcomeReward, ECONOMY_VERSION + 1, now, userId);
+      const sets = ['coins = coins + ?', 'coin_accrual_at = ?', 'economy_version = CASE WHEN ? > 0 THEN ? ELSE economy_version END', 'updated_at = ?'];
+      const params = [netDelta, pocketStartAt, welcomeReward, ECONOMY_VERSION + 1, now];
+      const safeLuck = safeLuckValue(nextLuck);
+      if (safeLuck !== null) {
+        sets.push('luck = ?');
+        params.push(safeLuck);
       }
+      if (bookJson !== undefined) {
+        sets.push('book_json = ?');
+        params.push(bookJson);
+      }
+      params.push(userId);
+      this.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...params);
 
       return { status: 'created', opening: this.db.prepare('SELECT * FROM pack_openings WHERE id = ?').get(id) };
     });
@@ -273,7 +325,13 @@ export class NodeDatabase {
     });
   }
 
-  async openMilestonePack({ id, userId, packId, card, idempotencyKey, now, bookJson = undefined, metaJson = undefined }) {
+  /**
+   * One-time milestone gift opening — atomic. Same optional v4 fields as
+   * openStarterPack (cards, coinDelta, nextLuck, metaJson, expectedBookJson).
+   * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
+   */
+  async openMilestonePack({ id, userId, packId, card, cards = undefined, idempotencyKey, now, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
+    const granted = Array.isArray(cards) && cards.length > 0 ? cards : [card];
     return transaction(this.db, () => {
       const existingPack = this.db
         .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
@@ -289,22 +347,108 @@ export class NodeDatabase {
           : { status: 'conflict', opening: existingKey };
       }
 
+      const user = asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));
+      if (!user) throw new Error('user not found');
+      if (expectedBookJson !== undefined && (user.book_json ?? null) !== expectedBookJson) return { status: 'stale' };
+      const netDelta = Math.trunc(Number(coinDelta) || 0);
+      if (Number(user.coins) + netDelta < 0) return { status: 'insufficient' };
+
       this.db.prepare(`
         INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, welcome_reward, meta_json, created_at)
         VALUES (?, ?, ?, 0, ?, ?, 0, ?, ?)
-      `).run(id, userId, packId, JSON.stringify([card]), idempotencyKey, metaJson ?? null, now);
+      `).run(id, userId, packId, JSON.stringify(granted), idempotencyKey, metaJson ?? null, now);
 
-      this.db.prepare(`
+      const upsert = this.db.prepare(`
         INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
         VALUES (?, ?, ?, 1, ?, ?)
         ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
-      `).run(userId, String(card.id), card.variant, now, now);
+      `);
+      for (const entry of granted) upsert.run(userId, String(entry.id), entry.variant === 'alt' ? 'alt' : 'normal', now, now);
 
-      if (bookJson !== undefined) {
-        this.db.prepare('UPDATE users SET book_json = ?, updated_at = ? WHERE id = ?').run(bookJson, now, userId);
+      const sets = ['coins = coins + ?', 'updated_at = ?'];
+      const params = [netDelta, now];
+      const safeLuck = safeLuckValue(nextLuck);
+      if (safeLuck !== null) {
+        sets.push('luck = ?');
+        params.push(safeLuck);
       }
+      if (bookJson !== undefined) {
+        sets.push('book_json = ?');
+        params.push(bookJson);
+      }
+      params.push(userId);
+      this.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...params);
 
       return { status: 'created', opening: this.db.prepare('SELECT * FROM pack_openings WHERE id = ?').get(id) };
+    });
+  }
+
+  /**
+   * v4 adventure write (docs/gameplay-v4.md §8): Book! state, wallet, luck and
+   * collection in ONE transaction, guarded by a CAS on users.book_json.
+   *  expectedRev: compared with the stored bookState.rev (missing / invalid -> 0);
+   *  expectedBookJson (optional): exact previous text (null = NULL) — when given
+   *    it replaces the rev comparison (stricter: any concurrent write conflicts).
+   *  coinDelta: net wallet change (coins may never go negative);
+   *  nextLuck: absolute luck (omit to keep it); diceAccrualAt: optional reset;
+   *  collectionDelta: [{cardId, variant, delta}] (copies may never go negative;
+   *    rows that reach 0 copies are removed).
+   * -> { status: 'ok'|'conflict'|'insufficient', reason?: 'coins'|'collection', user }
+   */
+  async applyAdventureMutation({ userId, expectedRev = undefined, expectedBookJson = undefined, bookJson = undefined, coinDelta = 0, nextLuck = undefined, collectionDelta = [], diceAccrualAt = undefined, now }) {
+    const delta = Math.trunc(Number(coinDelta) || 0);
+    const changes = aggregateCollectionDelta(collectionDelta);
+    return transaction(this.db, () => {
+      const row = this.db.prepare(`SELECT *, ${BOOK_REV_SQL} AS book_rev__ FROM users WHERE id = ?`).get(userId);
+      if (!row) throw new Error('user not found');
+      const storedRev = Number(row.book_rev__);
+      const user = asUser(row);
+      delete user.book_rev__;
+      if (expectedBookJson !== undefined) {
+        if ((user.book_json ?? null) !== expectedBookJson) return { status: 'conflict', user };
+      } else if (expectedRev !== undefined && expectedRev !== null && storedRev !== Number(expectedRev)) {
+        return { status: 'conflict', user };
+      }
+      if (Number(user.coins) + delta < 0) return { status: 'insufficient', reason: 'coins', user };
+      const copiesOf = this.db.prepare('SELECT copies FROM card_collection WHERE user_id = ? AND card_id = ? AND variant = ?');
+      for (const change of changes) {
+        if (change.delta >= 0) continue;
+        const have = Number(copiesOf.get(userId, change.cardId, change.variant)?.copies ?? 0);
+        if (have + change.delta < 0) return { status: 'insufficient', reason: 'collection', user };
+      }
+
+      const sets = ['coins = coins + ?', 'updated_at = ?'];
+      const params = [delta, now];
+      if (bookJson !== undefined) {
+        sets.push('book_json = ?');
+        params.push(bookJson);
+      }
+      const safeLuck = safeLuckValue(nextLuck);
+      if (safeLuck !== null) {
+        sets.push('luck = ?');
+        params.push(safeLuck);
+      }
+      if (diceAccrualAt !== undefined) {
+        sets.push('dice_accrual_at = ?');
+        params.push(diceAccrualAt === null ? null : Number(diceAccrualAt));
+      }
+      params.push(userId);
+      this.db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...params);
+
+      const add = this.db.prepare(`
+        INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + excluded.copies, updated_at = excluded.updated_at
+      `);
+      const take = this.db.prepare('UPDATE card_collection SET copies = copies + ?, updated_at = ? WHERE user_id = ? AND card_id = ? AND variant = ?');
+      for (const change of changes) {
+        if (change.delta > 0) add.run(userId, change.cardId, change.variant, change.delta, now, now);
+        else take.run(change.delta, now, userId, change.cardId, change.variant);
+      }
+      if (changes.some((change) => change.delta < 0)) {
+        this.db.prepare('DELETE FROM card_collection WHERE user_id = ? AND copies <= 0').run(userId);
+      }
+      return { status: 'ok', user: asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId)) };
     });
   }
 

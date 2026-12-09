@@ -2,8 +2,11 @@
    BOOK! — 一体两面 (Island Pop). One book: P.01 出战页 pinned on the left,
    the collection binder turning on the right. Art pieces are SVG components
    in components/book/BookArt.jsx; this file only lays them out.
-   Shared with the shop dock (book-stage.css): .bk-ledger, .bks-chip,
-   .bks-ed*, .bks-pop — restyled here only inside .gb-stage.
+   Shared with the shop dock (book-stage.css): .bks-chip, .bks-ed* —
+   restyled here only inside .gb-stage. The next-harvest scoreboard is
+   BookCascade's .hv-board (book-deck.css), stretched to the page here.
+   v4 read-outs on the battle page: 加 → 乘 cue (.gb-flow), per-card harvest
+   role (.gb-role: blue-gold + / flame ×), growth + vault dock (.gb-dock).
    ========================================================================== */
 
 .gb-stage {
@@ -486,21 +489,43 @@
 }
 .gb-meter-count small { font: 400 11px/1 var(--font-display); color: var(--on-night-2); }
 
-.gb-order {
+/* 加 → 乘: harvest runs left to right — adds first, multipliers after. */
+.gb-flow {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 0 2px -2px;
-  font: 400 12px/1 var(--font-display);
-  color: var(--ink-soft);
 }
-.gb-order i {
+.gb-flow-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px 2px 6px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  font: 400 12px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: 0 1.5px 0 var(--ink-900);
+}
+.gb-flow-chip b { font: 400 13px/1 var(--font-num); }
+.gb-flow-chip.is-add {
+  background: var(--sea);
+  color: var(--ink-900);
+  box-shadow: inset 0 0 0 1.5px var(--sun-hi), 0 1.5px 0 var(--ink-900);
+}
+.gb-flow-chip.is-mult {
+  background: linear-gradient(180deg, var(--coral-hi) 0 45%, var(--coral) 45%);
+  color: var(--cream);
+  text-shadow: 0 1px 0 var(--ink-900);
+}
+.gb-flow-line {
+  position: relative;
   flex: 1;
   height: 2px;
   background: repeating-linear-gradient(90deg, var(--ink-soft) 0 6px, transparent 6px 11px);
-  position: relative;
 }
-.gb-order i::after {
+.gb-flow-line::after {
   content: "";
   position: absolute;
   right: -2px;
@@ -659,11 +684,8 @@
 }
 .gb-pcard.is-lifted { opacity: 0.22; filter: grayscale(1); }
 .gb-pcard.is-incoming { opacity: 0.75; animation: gb-incoming 0.9s ease-in-out infinite alternate; }
-.gb-pcard.is-active { transform: translateY(-10px) scale(1.08); z-index: 3; }
-.gb-pcard.is-active .gb-sleeve-card { box-shadow: 0 0 0 3px var(--sun); }
 .gb-pcard.is-overflow .gi-card-root { filter: grayscale(0.9) brightness(0.5); }
 .gb-pcard.is-overflow .gb-sleeve-card { box-shadow: inset 0 0 0 2px var(--coral); }
-.gb-pcard .bks-pop { z-index: 20; }
 
 .gb-stamp {
   position: absolute;
@@ -687,18 +709,129 @@
   background: var(--coral);
   color: var(--cream);
 }
-.gb-growth {
+/* Growth + vault read-outs inside the card (bottom). Numbers hide on narrow pockets. */
+.gb-dock {
   position: absolute;
-  z-index: 12;
-  top: 4px;
-  right: 4px;
-  padding: 2px 5px;
-  border-radius: var(--r-pill);
-  border: 1.5px solid var(--ink-900);
+  z-index: 13;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  display: grid;
+  gap: 2px;
+  pointer-events: none;
+}
+.gb-grow,
+.gb-vault {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink-900) 86%, transparent);
+  color: var(--cream);
+}
+.gb-grow-lv {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 3px;
+  border-radius: 3px;
   background: var(--leaf);
   color: var(--ink-900);
-  font: 400 11px/1 var(--font-num);
+  font: 400 9px/1 var(--font-num);
+  white-space: nowrap;
 }
+.gb-grow.is-egg .gb-grow-lv { background: var(--paper-2); padding: 0 2px; }
+.gb-grow.is-max .gb-grow-lv,
+.gb-grow.is-awake .gb-grow-lv { background: var(--sun); }
+.gb-grow.is-awake .gb-grow-lv { font: 400 9.5px/1 var(--font-display); }
+.gb-grow-bar,
+.gb-vault-bar {
+  flex: 1;
+  min-width: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--cream) 22%, transparent);
+  overflow: hidden;
+}
+.gb-grow-bar i,
+.gb-vault-bar i {
+  display: block;
+  height: 100%;
+  background: var(--leaf);
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.gb-grow.is-max .gb-grow-bar i,
+.gb-grow.is-awake .gb-grow-bar i,
+.gb-vault-bar i { background: var(--sun); }
+.gb-grow-n {
+  flex: none;
+  font: 400 8.5px/1 var(--font-num);
+  font-style: normal;
+  color: var(--on-night-2);
+  white-space: nowrap;
+}
+.gb-vault .gi-glyph { flex: none; color: var(--on-night-3); }
+.gb-vault.is-ready .gi-glyph { color: var(--sun); }
+.gb-vault-pips { flex: 1; display: flex; gap: 2px; min-width: 0; }
+.gb-vault-pips i {
+  flex: 1;
+  height: 4px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--cream) 22%, transparent);
+}
+.gb-vault-pips i.is-on { background: var(--sun); }
+
+@container (max-width: 66px) {
+  .gb-grow-n { display: none; }
+}
+
+/* Harvest role under each pocket: blue-gold +N (加) · flame ×N (乘) */
+.gb-pfoot.has-role { position: relative; overflow: visible; }
+.gb-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+.gb-role-chip {
+  padding: 1px 5px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  font: 400 11px/1.1 var(--font-num);
+  white-space: nowrap;
+}
+.gb-role-chip.is-add {
+  background: var(--sea);
+  color: var(--ink-900);
+  box-shadow: inset 0 0 0 1px var(--sun-hi);
+}
+.gb-role-chip.is-mult {
+  background: linear-gradient(180deg, var(--coral-hi) 0 45%, var(--coral) 45%);
+  color: var(--cream);
+  text-shadow: 0 1px 0 var(--ink-900);
+}
+.gb-role-chip.is-minus { background: var(--night-900); color: var(--coral-hi); }
+.gb-role-hits {
+  font: 400 9.5px/1 var(--font-display);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+/* First-run guide: hint beside the first empty pocket */
+.gb-pcell.has-guide { position: relative; z-index: 5; }
+.gb-pocket.is-empty.gi-guide-glow { --guide-radius: 8px; cursor: pointer; }
+.gb-guide-anchor {
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  left: calc(100% + 34px);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.gb-guide-anchor.is-left { left: auto; right: calc(100% + 34px); }
 
 /* Vinyl sleeve shine: hard-edged flat bands */
 .gb-sleeve-shine {
@@ -719,63 +852,16 @@
   align-items: stretch;
   gap: 10px;
 }
-.gb-stage .bk-ledger {
-  flex: 1;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: var(--r-md);
-  background: var(--night-800);
-  border: var(--line) solid var(--ink-900);
-  box-shadow: var(--pop-2);
-  color: var(--cream);
-}
-.gb-stage .bkl-cell { border-radius: var(--r-sm); border: 2px solid var(--ink-900); }
-.gb-stage .bkl-cell small { font: 400 11px/1 var(--font-display); letter-spacing: 0.08em; opacity: 1; }
-.gb-stage .bkl-cell b { font: 400 24px/1 var(--font-num); }
-.gb-stage .bkl-cell.is-base { background: var(--sun); color: var(--ink-900); box-shadow: inset 0 -4px 0 var(--sun-deep); }
-.gb-stage .bkl-cell.is-mult { background: var(--coral); color: var(--cream); box-shadow: inset 0 -4px 0 var(--coral-deep); }
-.gb-stage .bkl-cell.is-total { border-color: transparent; color: var(--cream); }
-.gb-stage .bkl-cell.is-total small { color: var(--on-night-2); }
-.gb-stage .bkl-cell.is-total b { font-size: 30px; }
-.gb-stage .bkl-op { font: 400 20px/1 var(--font-num); color: var(--on-night-3); }
-.gb-stage .bk-ledger.is-profit .bkl-cell.is-total b { color: var(--leaf); text-shadow: 0 2px 0 var(--ink-900); }
-.gb-stage .bkl-flag { background: rgba(255, 210, 63, 0.16); color: var(--sun-hi); border-radius: var(--r-pill); }
-
-.gb-rehearse {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 70px;
-  border-radius: var(--r-md);
-  border: var(--line) solid var(--ink-900);
-  background: linear-gradient(180deg, var(--sea-hi) 0 40%, var(--sea) 40%);
-  color: var(--ink-900);
-  font: 400 15px/1 var(--font-display);
-  box-shadow: var(--pop-2);
-  cursor: pointer;
-  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1);
-}
-.gb-rehearse:hover:not(:disabled) { transform: translateY(-1px); }
-.gb-rehearse:active:not(:disabled) { transform: translateY(3px); box-shadow: var(--pop-1); }
-.gb-rehearse:disabled { filter: grayscale(0.6); opacity: 0.7; cursor: default; }
-.gb-rehearse.is-mini {
-  flex-direction: row;
-  width: auto;
-  height: 32px;
-  padding: 0 10px;
-  font-size: 14px;
-  border-radius: var(--r-pill);
-}
+.gb-score .hv-board { flex: 1; min-width: 0; justify-items: stretch; }
+.gb-score .hv-cells { min-width: 0; }
+.gb-score .hv-cell.is-total { flex: 1; min-width: 0; }
 
 .gb-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   min-height: 24px;
-  max-height: 54px;
+  max-height: 24px;
   overflow: hidden;
 }
 .gb-stage .bks-chip {
@@ -787,9 +873,6 @@
   color: var(--ink-900);
   font: 400 12.5px/1 var(--font-display);
 }
-.gb-stage .bks-chip.is-syn { background: var(--sun-hi); color: var(--ink-900); border-color: var(--ink-900); }
-.gb-stage .bks-chip.is-res { background: var(--night-700); color: var(--cream); }
-.gb-stage .bks-chip.is-banner { background: var(--sun); color: var(--ink-900); }
 .gb-stage .bks-chip.is-hint {
   border-style: dashed;
   border-color: rgba(22, 19, 46, 0.4);
@@ -1141,6 +1224,63 @@
   stroke-linejoin: round;
 }
 
+/* v4 sleeve marks: growth level, one-shot spell casts left, 014 cut, event-only */
+.gb-sleeve-lv {
+  position: absolute;
+  z-index: 14;
+  left: 3px;
+  bottom: 4px;
+  padding: 2px 4px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--leaf);
+  color: var(--ink-900);
+  font: 400 9.5px/1 var(--font-num);
+  white-space: nowrap;
+}
+.gb-sleeve-lv.is-awake { background: var(--sun); font-family: var(--font-display); }
+.gb-copies.is-spell { background: var(--sea); }
+.gb-copies.is-spent { background: var(--paper-3); color: var(--ink-soft); }
+.gb-sever-mark {
+  position: absolute;
+  z-index: 14;
+  left: -5px;
+  top: -5px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-900);
+  background: var(--coral);
+  color: var(--cream);
+}
+.gb-sleeve.is-severed .gb-sleeve-art { filter: grayscale(0.75) brightness(0.85); }
+.gb-event-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--violet);
+  color: var(--ink-900);
+  font: 400 10.5px/1.1 var(--font-display);
+  font-style: normal;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+}
+.gb-sleeve .gb-event-chip {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 9%;
+  transform: translateX(-50%) rotate(-4deg);
+}
+.gb-sleeve.is-unknown.is-event { border-style: dashed; border-color: var(--violet-deep); }
+/* Reused by Collection (CardDetail pills / Catalog grid). */
+.card-notes .pills .gb-event-chip { padding: 4px 10px; font-size: 12.5px; }
+.gallery-card-meta strong .gb-event-chip { margin-left: 6px; vertical-align: middle; }
+
 .gb-sleeve.is-unknown {
   display: grid;
   place-items: center;
@@ -1325,6 +1465,7 @@
   box-shadow: 6px 10px 0 rgba(10, 6, 34, 0.45);
   will-change: transform;
 }
+.gb-ghost-tag.is-restore { background: var(--leaf); color: var(--ink-900); }
 .gb-ghost-tag {
   position: absolute;
   left: 50%;
@@ -1358,7 +1499,21 @@
   pointer-events: none;
 }
 .gb-toast.is-warn { background: var(--coral); color: var(--cream); }
-.gb-toast.is-res { background: var(--leaf); }
+.gb-toast.is-low { top: calc(var(--header-h) + 76px); }
+
+/* Step 3 of the guide: "go back to the shop" toast pinned under the header */
+.gb-guide-toast {
+  position: fixed;
+  z-index: 42;
+  left: 0;
+  right: 0;
+  top: calc(var(--header-h) + 12px);
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.gb-guide-toast > * { pointer-events: auto; }
 
 /* ---------- Summon choreography ---------- */
 
@@ -1538,11 +1693,37 @@
   .gb-pocket.is-locked b { font-size: 10px; }
   .gb-stamp { font-size: 9px; padding: 2px 3px; }
   .gb-score { gap: 6px; }
-  .gb-stage .bk-ledger { padding: 5px 8px; gap: 5px; box-shadow: var(--pop-1); }
-  .gb-stage .bk-ledger .bkl-cell { min-width: 44px; padding: 3px 6px 4px; }
-  .gb-stage .bkl-cell small { font-size: 10px; }
-  .gb-stage .bkl-cell b { font-size: 16px; }
-  .gb-stage .bkl-cell.is-total b { font-size: 20px; }
+  .gb-flow { margin: 0; gap: 6px; }
+  .gb-flow-chip { font-size: 11px; padding: 1px 6px 1px 5px; }
+  .gb-flow-chip b { font-size: 12px; }
+  /* role chip rides on the card's bottom edge (the phone pfoot is a sliver) */
+  .gb-pfoot.has-role .gb-role {
+    position: absolute;
+    left: 50%;
+    bottom: 1px;
+    transform: translateX(-50%);
+  }
+  .gb-role-chip { font-size: 9px; padding: 1px 3px; border-width: 1.2px; }
+  .gb-role-chip.is-second,
+  .gb-role-hits { display: none; }
+  .gb-dock { left: 2px; right: 2px; bottom: 2px; gap: 1px; }
+  .gb-pcell:has(.gb-pfoot.has-role) .gb-dock { bottom: 9px; }
+  .gb-grow,
+  .gb-vault { padding: 1px 2px; gap: 2px; border-radius: 3px; }
+  .gb-grow-lv { font-size: 7.5px; padding: 1px 2px; }
+  .gb-grow.is-awake .gb-grow-lv { font-size: 8px; }
+  .gb-grow-bar,
+  .gb-vault-bar,
+  .gb-vault-pips i { height: 3px; }
+  .gb-vault .gi-glyph { width: 8px; height: 8px; }
+  .gb-guide-anchor { left: calc(100% + 30px); }
+  .gb-guide-anchor.is-left { right: calc(100% + 30px); }
+  .gb-guide-anchor .gi-guide-hint { padding: 6px 10px; font-size: 14px; gap: 6px; }
+  .gb-chips { max-height: none; }
+  .gb-sleeve-lv { font-size: 8px; padding: 1px 3px; left: 2px; bottom: 2px; }
+  .gb-sever-mark { width: 16px; height: 16px; }
+  .gb-sever-mark .gi-glyph { width: 9px; height: 9px; }
+  .gb-sleeve .gb-event-chip { font-size: 8.5px; padding: 1px 4px; }
   .gb-stage .bks-chip { height: 22px; font-size: 11.5px; padding: 0 8px; }
   .gb-chips {
     flex-wrap: nowrap;
@@ -1704,4 +1885,6 @@
   .gb-pcard.is-incoming,
   .gb-inspector,
   .gb-toast { animation: none !important; }
+  .gb-grow-bar i,
+  .gb-vault-bar i { transition: none; }
 }

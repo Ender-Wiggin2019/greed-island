@@ -1,0 +1,98 @@
+/* ==========================================================================
+   GUIDE SPOTLIGHT — the 3-step first-run guide (v4).
+   One visual language for every step: a breathing sun frame on the target,
+   a dashed arrow, and one short sticker line. Shared by the opening stage,
+   Book! and the vault dock so the guide never looks like three features.
+   ========================================================================== */
+
+/* Put on any element that the player should touch next. */
+.gi-guide-glow {
+  position: relative;
+  isolation: isolate;
+  z-index: 3;
+}
+.gi-guide-glow::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: calc(var(--guide-radius, var(--r-md)) + 6px);
+  border: 3px solid var(--sun);
+  box-shadow: 0 0 0 3px var(--ink-900), 0 0 26px 6px rgba(255, 210, 63, 0.55);
+  pointer-events: none;
+  animation: gi-guide-breathe 1.6s var(--ease-out) infinite;
+}
+
+@keyframes gi-guide-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(0.985); }
+  50% { opacity: 1; transform: scale(1.025); }
+}
+
+/* Sticker hint with a dashed arrow. data-arrow = up | down | left | right */
+.gi-guide-hint {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+  font: 400 16px/1.2 var(--font-display);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: gi-guide-bob 1.6s var(--ease-out) infinite;
+}
+.gi-guide-hint .gi-sparkle { color: var(--ink-900); font-size: 12px; flex: none; }
+.gi-guide-hint b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+
+.gi-guide-arrow {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  color: var(--sun);
+  filter: drop-shadow(0 2px 0 var(--ink-900));
+}
+.gi-guide-hint[data-arrow="down"] .gi-guide-arrow { top: 100%; left: 50%; transform: translate(-50%, 4px); }
+.gi-guide-hint[data-arrow="up"] .gi-guide-arrow { bottom: 100%; left: 50%; transform: translate(-50%, -4px) rotate(180deg); }
+.gi-guide-hint[data-arrow="left"] .gi-guide-arrow { right: 100%; top: 50%; transform: translate(-4px, -50%) rotate(90deg); }
+.gi-guide-hint[data-arrow="right"] .gi-guide-arrow { left: 100%; top: 50%; transform: translate(4px, -50%) rotate(-90deg); }
+.gi-guide-arrow path { stroke-dasharray: 3 4; animation: gi-guide-dash 0.9s linear infinite; }
+
+@keyframes gi-guide-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes gi-guide-dash {
+  to { stroke-dashoffset: -14; }
+}
+
+/* Toast bar for "done, go back" moments (paper sticker, sun action). */
+.gi-guide-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(520px, calc(100vw - 32px));
+  margin-inline: auto;
+  padding: 10px 10px 10px 16px;
+  border-radius: var(--r-lg);
+  font: 400 18px/1.2 var(--font-display);
+  animation: gi-guide-drop var(--dur-3) var(--ease-pop) both;
+}
+.gi-guide-toast > span { flex: 1; min-width: 0; }
+.gi-guide-toast .gi-btn { flex: none; }
+
+@keyframes gi-guide-drop {
+  from { opacity: 0; transform: translateY(-14px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-guide-glow::after,
+  .gi-guide-hint,
+  .gi-guide-arrow path,
+  .gi-guide-toast { animation: none; }
+  .gi-guide-glow::after { opacity: 1; }
+}

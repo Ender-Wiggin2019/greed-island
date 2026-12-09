@@ -1,5 +1,5 @@
-/* Procedural Web Audio tactile SFX + Master Bus + Adaptive Layered BGM engine.
- * Zero external asset dependencies, graceful fallback when AudioContext is unavailable.
+/* Procedural Web Audio tactile SFX + Master Bus + looped BGM.
+ * Graceful fallback when AudioContext is unavailable.
  *
  * Audio graph:
  *   SFX/Instruments -> StereoPanner -> [Dry Bus + Algorithmic Wooden-Room Convolver]
@@ -7,7 +7,7 @@
  *
  * Includes:
  *   - 120ms Audio Vacuum ducking right before dramatic impacts (SS/Alt breakthroughs, Reflect crits, Extraction).
- *   - Adaptive D-Dorian Masadora/Expedition layered synth BGM with real-time semitone pitch escalation on Risk Dice streaks!
+ *   - Recorded "Lantern-Lit Card Shop" BGM loop, coloured per scene (warm in Book!, semitone pitch escalation on Risk Dice streaks).
  */
 
 const STORAGE_KEY = "gi:v2:sound:muted";
@@ -328,194 +328,137 @@ function playFilteredNoise(ctx, {
 }
 
 /* ============================================================================
- * ADAPTIVE PROCEDURAL LAYERED BGM ("Masadora Night & Greed Island Leitmotif")
- * D-Dorian warm mystical acoustic + celesta + adventure percussion + heartbeat
+ * BGM · "Lantern-Lit Card Shop" (recorded loop, /audio/lantern-lit-card-shop-loop.mp3)
+ * One decoded buffer looped through the BGM bus, so the scene filter, the
+ * pre-impact audio vacuum and the master compressor all still apply. Scenes
+ * colour the same track instead of switching songs:
+ *   shop   open and bright          book   warmer (low-passed)
+ *   dice   pitch climbs a semitone per Risky Dice streak step
  * ============================================================================ */
+
+const BGM_URL = "/audio/lantern-lit-card-shop-loop.mp3";
+const BGM_LEVEL = 0.3;
+const BGM_FADE_IN = 1.4;
+const BGM_FADE_OUT = 0.35;
 
 const bgmState = {
   scene: "shop", // "shop" | "book" | "expedition" | "clash" | "dice" | "bomber"
   heat: 0,
   streak: 0,
-  timer: null,
-  step: 0,
   running: false,
   visibilityBound: false,
+  buffer: null,
+  loading: null,
+  source: null,
+  gain: null,
+  loopStart: 0,
+  loopEnd: 0,
+  startedAt: 0,
+  offset: 0,
 };
 
-// D Dorian scale frequencies (Hz): D3, E3, F3, G3, A3, B3, C4, D4, E4, F4, G4, A4, B4, C5, D5
-const D_DORIAN_BASS = [146.83, 146.83, 174.61, 130.81, 164.81, 196.0, 146.83, 130.81];
-const LUTE_PATTERN = [
-  293.66, 440.0, 349.23, 523.25, 440.0, 349.23, 392.0, 329.63,
-  293.66, 440.0, 587.33, 523.25, 440.0, 392.0, 349.23, 329.63,
-];
-const CELESTA_MOTIF = [
-  587.33, 0, 659.25, 0, 698.46, 0, 880.0, 783.99,
-  659.25, 0, 587.33, 0, 523.25, 0, 440.0, 0,
-];
-const ADVENTURE_LEAD = [
-  587.33, 0, 698.46, 783.99, 880.0, 0, 783.99, 698.46,
-  659.25, 587.33, 523.25, 0, 587.33, 0, 440.0, 523.25,
-];
+/* MP3 encoder delay/padding decodes as digital silence at the ends: trim it
+ * (only exact-zero runs shorter than 120 ms) so the loop has no gap. */
+function findLoopPoints(buffer) {
+  const limit = Math.floor(buffer.sampleRate * 0.12);
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const silent = (i) => channels.every((data) => Math.abs(data[i]) < 1e-5);
+  let head = 0;
+  while (head < limit && head < buffer.length && silent(head)) head += 1;
+  let tail = buffer.length - 1;
+  while (buffer.length - 1 - tail < limit && tail > head && silent(tail)) tail -= 1;
+  if (head >= limit) head = 0;
+  if (buffer.length - 1 - tail >= limit) tail = buffer.length - 1;
+  return { loopStart: head / buffer.sampleRate, loopEnd: (tail + 1) / buffer.sampleRate };
+}
 
-function scheduleBgmStep() {
-  if (muted || musicMuted || typeof document === "undefined" || document.hidden) {
-    stopBgmLoop();
-    return;
-  }
-  if (!audioCtx || audioCtx.state !== "running" || !bus) return;
+function loadBgm(ctx) {
+  if (bgmState.buffer || bgmState.loading || typeof fetch !== "function") return bgmState.loading;
+  bgmState.loading = fetch(BGM_URL)
+    .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("bgm"))))
+    .then((buf) => new Promise((resolve, reject) => ctx.decodeAudioData(buf, resolve, reject)))
+    .then((decoded) => {
+      bgmState.buffer = decoded;
+      Object.assign(bgmState, findLoopPoints(decoded));
+      bgmState.loading = null;
+      syncBgmState();
+      return decoded;
+    })
+    .catch(() => {
+      bgmState.loading = null;
+      return null;
+    });
+  return bgmState.loading;
+}
 
-  const ctx = audioCtx;
-  const target = bus.bgmIn;
-  const step = bgmState.step % 16;
-  const bar = Math.floor(bgmState.step / 16) % 4;
-  bgmState.step += 1;
+function sceneCutoff(scene) {
+  if (scene === "book") return 2400;
+  if (scene === "bomber" || scene === "clash") return 7000;
+  return 16000;
+}
 
-  const scene = bgmState.scene;
-  const heat = Math.max(0, Math.min(5, Number(bgmState.heat) || 0));
+function scenePlaybackRate() {
   const streak = Math.max(0, Math.min(7, Number(bgmState.streak) || 0));
-  const pitchMul = scene === "dice" && streak > 0 ? Math.pow(2, streak / 12) : 1;
+  return bgmState.scene === "dice" && streak > 0 ? Math.pow(2, streak / 12) : 1;
+}
 
-  // Dynamic filter warmth per scene
-  const targetCutoff =
-    scene === "book" ? 1900 :
-    scene === "shop" ? 3100 :
-    scene === "dice" ? 4200 + streak * 320 :
-    scene === "bomber" || scene === "clash" ? 5000 :
-    3800;
+function applyBgmScene() {
+  if (!audioCtx || !bus) return;
+  const t = audioCtx.currentTime;
   try {
-    bus.bgmFilter.frequency.setTargetAtTime(targetCutoff, ctx.currentTime, 0.25);
+    bus.bgmFilter.frequency.setTargetAtTime(sceneCutoff(bgmState.scene), t, 0.3);
+    if (bgmState.source) bgmState.source.playbackRate.setTargetAtTime(scenePlaybackRate(), t, 0.12);
   } catch {
     /* ignore */
   }
+}
 
-  // Layer 1: Warm plucked Masadora lute/harp bed (always present, gentle in book)
-  const luteFreq = LUTE_PATTERN[step] * pitchMul;
-  const luteGain = scene === "book" ? 0.015 : scene === "shop" ? 0.022 : 0.02;
-  if (step % 2 === 0 || scene !== "book") {
-    playTone(ctx, {
-      freq: luteFreq,
-      endFreq: luteFreq * 0.998,
-      type: "triangle",
-      duration: 0.34,
-      gain: luteGain,
-      attack: 0.008,
-      filterFreq: 1650,
-      target,
-    });
+function startBgmLoop() {
+  if (bgmState.running || !audioCtx || audioCtx.state !== "running" || !bus) return;
+  if (!bgmState.buffer) {
+    void loadBgm(audioCtx);
+    return;
   }
-
-  // Layer 1B: Deep warm upright bass on downbeats
-  if (step % 4 === 0) {
-    const bassFreq = D_DORIAN_BASS[(bar * 2 + Math.floor(step / 8)) % D_DORIAN_BASS.length] * pitchMul;
-    playTone(ctx, {
-      freq: bassFreq * 0.5,
-      type: "sine",
-      duration: 0.62,
-      gain: scene === "book" ? 0.022 : 0.036,
-      attack: 0.018,
-      target,
-    });
-  }
-
-  // Layer 2: Crystal celesta motif (shines in shop & book)
-  const celestaNote = CELESTA_MOTIF[step];
-  if (celestaNote && (scene === "book" || (scene === "shop" && bar % 2 === 1))) {
-    playTone(ctx, {
-      freq: celestaNote * pitchMul,
-      type: "sine",
-      duration: 0.55,
-      gain: scene === "book" ? 0.024 : 0.015,
-      attack: 0.012,
-      target,
-    });
-  }
-
-  // Layer 3: Expedition adventurous pulse (woodblock/shaker + nimble lead)
-  if (scene === "expedition" || scene === "clash" || scene === "dice" || scene === "bomber") {
-    // Crisp light hand-shaker
-    if (step % 2 === 1) {
-      playFilteredNoise(ctx, {
-        duration: 0.055,
-        gain: 0.012 + heat * 0.002,
-        freq: 4600,
-        q: 2.2,
-        type: "highpass",
-        target,
-      });
-    }
-    // Bodhrán / soft wood drum pulse
-    if (step === 0 || step === 6 || step === 10 || (heat >= 2 && step === 14)) {
-      playTone(ctx, {
-        freq: step === 0 ? 118 : 96,
-        endFreq: 48,
-        type: "sine",
-        duration: 0.14,
-        gain: 0.036 + heat * 0.005,
-        attack: 0.004,
-        target,
-      });
-    }
-    // Nimble adventure lead on expedition/clash
-    const advNote = ADVENTURE_LEAD[step];
-    if (advNote && (scene === "expedition" || scene === "clash") && bar % 2 === 0) {
-      playTone(ctx, {
-        freq: advNote * pitchMul,
-        type: "triangle",
-        duration: 0.24,
-        gain: 0.017,
-        attack: 0.009,
-        filterFreq: 2400,
-        target,
-      });
-    }
-  }
-
-  // Layer 4: Greed Tension / Bomber Heartbeat / Risk Dice Escalation!
-  if (scene === "dice" || scene === "bomber" || scene === "clash" || heat >= 3) {
-    if (step === 0 || step === 2 || step === 8 || step === 10) {
-      const strong = step === 0 || step === 8;
-      playTone(ctx, {
-        freq: strong ? 74 : 62,
-        endFreq: 38,
-        type: "sine",
-        duration: strong ? 0.16 : 0.11,
-        gain: scene === "bomber" ? 0.055 : 0.038 + streak * 0.004,
-        attack: 0.005,
-        target,
-      });
-    }
-    if (scene === "bomber" && step % 4 === 0) {
-      // Countdown clock tick!
-      playTone(ctx, {
-        freq: 1480,
-        endFreq: 1120,
-        type: "square",
-        duration: 0.025,
-        gain: 0.015,
-        attack: 0.002,
-        filterFreq: 2600,
-        target,
-      });
-    }
-  }
-
-  const baseStepMs =
-    scene === "book" ? 310 :
-    scene === "shop" ? 285 :
-    scene === "dice" ? Math.max(175, 245 - streak * 11) :
-    scene === "bomber" ? 210 :
-    scene === "clash" ? 225 :
-    Math.max(210, 255 - heat * 8);
-
-  bgmState.timer = setTimeout(scheduleBgmStep, baseStepMs);
+  const ctx = audioCtx;
+  const src = ctx.createBufferSource();
+  src.buffer = bgmState.buffer;
+  src.loop = true;
+  src.loopStart = bgmState.loopStart;
+  src.loopEnd = bgmState.loopEnd || bgmState.buffer.duration;
+  src.playbackRate.value = scenePlaybackRate();
+  const g = ctx.createGain();
+  const t0 = ctx.currentTime;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(BGM_LEVEL, t0 + BGM_FADE_IN);
+  src.connect(g);
+  g.connect(bus.bgmIn);
+  // Resume where the loop left off (page hidden / music toggled).
+  const span = Math.max(0.1, src.loopEnd - src.loopStart);
+  const offset = src.loopStart + (((bgmState.offset - src.loopStart) % span) + span) % span;
+  src.start(t0, offset);
+  bgmState.source = src;
+  bgmState.gain = g;
+  bgmState.startedAt = t0 - (offset - src.loopStart);
+  bgmState.running = true;
+  applyBgmScene();
 }
 
 function stopBgmLoop() {
-  if (bgmState.timer) {
-    clearTimeout(bgmState.timer);
-    bgmState.timer = null;
-  }
+  const { source, gain } = bgmState;
   bgmState.running = false;
+  bgmState.source = null;
+  bgmState.gain = null;
+  if (!source || !audioCtx) return;
+  const t = audioCtx.currentTime;
+  bgmState.offset = bgmState.loopStart + Math.max(0, t - bgmState.startedAt);
+  try {
+    gain.gain.cancelScheduledValues(t);
+    gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), t);
+    gain.gain.linearRampToValueAtTime(0.0001, t + BGM_FADE_OUT);
+    source.stop(t + BGM_FADE_OUT + 0.05);
+  } catch {
+    /* ignore */
+  }
 }
 
 function syncBgmState() {
@@ -532,16 +475,14 @@ function syncBgmState() {
     return;
   }
   if (!audioCtx || audioCtx.state !== "running") return;
-  if (!bgmState.running) {
-    bgmState.running = true;
-    scheduleBgmStep();
-  }
+  startBgmLoop();
 }
 
 export function setMusicScene(scene = "shop", { heat = 0, streak = 0 } = {}) {
   bgmState.scene = scene || "shop";
   bgmState.heat = heat;
   bgmState.streak = streak;
+  applyBgmScene();
   syncBgmState();
 }
 

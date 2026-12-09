@@ -1,0 +1,1080 @@
+/* ==========================================================================
+   OPENING STAGE · BOOK! v4 LAYER
+   Everything the v4 pack-opening adds on top of opening.css:
+     1. spill pile — 叠张 / 诞生 / 附赠 cards past the pack size
+     2. Book! 成长触发带 — chips that slide in after the last card
+     3. 金粉袋子 salvage button + gram counter
+     4. first-run guide step 1 (放入 Book!)
+     5. small leftovers (luck veil, coin amounts)
+   Island Pop tokens only (tokens.css); --sun is the one accent, --coral only
+   marks danger. Motion: transform / opacity, decor off under reduced motion.
+   Chip timeline (ms after --chip-delay, mirrored in Opening.jsx):
+     lands 0–480 · thumb bounce 240 · bar grows 280–1040 · level-up 980.
+   ========================================================================== */
+
+/* ---------- 1. Spill pile (叠张 / 诞生 / 附赠) ---------- */
+
+.reveal-arena.has-spill {
+  max-width: 1180px;
+}
+
+.ob-fan-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3vw, 40px);
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 901px) {
+  /* Base row shrinks a little so the pile fits beside it. */
+  .reveal-arena.has-spill .ob-fan-wrap > .balatro-fan.fan-count-3 {
+    width: min(620px, 58vw, max(420px, calc((100dvh - 472px) * 2.08)));
+  }
+  .reveal-arena.has-spill .ob-fan-wrap > .balatro-fan.fan-count-2 {
+    width: min(420px, 40vw, max(290px, calc((100dvh - 472px) * 1.4)));
+  }
+  .reveal-arena.has-spill .ob-fan-wrap > .balatro-fan.fan-count-1 {
+    width: min(240px, 26vw, max(160px, calc((100dvh - 440px) * 0.65)));
+  }
+}
+
+.ob-spill {
+  --spill-w: clamp(96px, 10.5vw, 148px);
+  --spill-overlap: -0.56;
+  display: flex;
+  align-items: flex-start;
+  flex: none;
+  min-width: 0;
+  padding: 20px 4px 4px;
+  isolation: isolate;
+}
+
+.ob-spill:has(> .fan-slot:nth-child(4)) {
+  --spill-overlap: -0.66;
+}
+
+.ob-spill:has(> .fan-slot:nth-child(6)) {
+  --spill-overlap: -0.74;
+}
+
+.ob-spill > .fan-slot {
+  flex: none;
+  width: var(--spill-w);
+}
+
+.ob-spill > .fan-slot + .fan-slot {
+  margin-left: calc(var(--spill-w) * var(--spill-overlap));
+}
+
+.ob-spill > .fan-slot:hover,
+.ob-spill > .fan-slot:focus-within {
+  z-index: 13;
+}
+
+/* The selected pile card steps forward (its plaque shows below). */
+.ob-spill > .fan-slot.is-spill.is-noted {
+  z-index: 12;
+  transform: translateY(-14px) rotate(0deg);
+}
+
+/* Sticker on each extra card; sits on the visible left edge of the pile. */
+.ob-spill-tag {
+  position: absolute;
+  z-index: 6;
+  top: -11px;
+  left: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px 2px 6px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 12px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  transform: rotate(-5deg);
+  pointer-events: none;
+}
+
+.ob-spill-tag.is-extra {
+  background: var(--sun);
+}
+
+.ob-spill-tag .gi-sparkle {
+  font-size: 10px;
+}
+
+.ob-spill-tag .gi-glyph {
+  flex: none;
+}
+
+/* Same tag inside the lore plaque header. */
+.reveal-note-spill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 10px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: var(--pop-1);
+}
+
+.reveal-note-spill.is-extra {
+  background: var(--sun);
+}
+
+.reveal-note-spill .gi-sparkle {
+  font-size: 10px;
+}
+
+/* Dock summary pill「多开 N 张」. */
+.sum-spill {
+  background: var(--paper);
+}
+
+@media (max-width: 900px) {
+  .ob-fan-wrap {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .ob-spill {
+    --spill-w: clamp(70px, 20vw, 112px);
+    --spill-overlap: -0.42;
+    max-width: 100%;
+    padding-top: 16px;
+  }
+
+  .ob-spill:has(> .fan-slot:nth-child(6)) {
+    --spill-overlap: -0.56;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Narrow pile: the tag keeps to its word so neighbours never collide. */
+  .ob-spill-tag {
+    padding: 2px 6px 1px;
+    font-size: 11px;
+  }
+
+  .ob-spill-tag .gi-glyph,
+  .ob-spill-tag .gi-sparkle {
+    display: none;
+  }
+}
+
+/* ---------- 2. Book! 成长触发带 ---------- */
+
+.opening-dock.has-book-strip {
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.ob-strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 1240px;
+  min-width: 0;
+  animation: obStripRise 380ms var(--ease-out) both;
+}
+
+.ob-strip-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px 5px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  transform: rotate(-4deg);
+}
+
+.ob-strip-tab .gi-sparkle {
+  font-size: 11px;
+}
+
+.ob-strip-track {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  /* Room above for badges / the level-up burst (the scroller clips). */
+  padding: 16px 6px 8px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.ob-strip-track::-webkit-scrollbar {
+  display: none;
+}
+
+/* More chips off to the right: fade the trailing edge so the row reads as scrollable. */
+.ob-strip-track.has-more {
+  -webkit-mask-image: linear-gradient(90deg, var(--ink-900) calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, var(--ink-900) calc(100% - 28px), transparent);
+}
+
+/* One chip = one sticker. */
+.ob-chip {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 248px;
+  min-height: 74px;
+  padding: 8px 12px 8px 8px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+  scroll-snap-align: start;
+  transform-origin: 50% 100%;
+  animation: obChipIn 480ms var(--ease-pop) var(--chip-delay, 0ms) both;
+}
+
+.ob-chip > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Instant events (coins / vouchers / spells / births) and relic ticks read as small chips. */
+.ob-chip.is-instant,
+.ob-chip.is-relic {
+  width: auto;
+  min-width: 156px;
+  max-width: 236px;
+  min-height: 58px;
+  padding-block: 6px;
+}
+
+/* Level-up: sun wash inside, sun ring outside — both fade in at the burst. */
+.ob-chip.is-levelup::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, var(--sun-hi), var(--paper) 72%);
+  opacity: 0;
+  animation: obFadeIn 420ms var(--ease-out) calc(var(--chip-delay, 0ms) + 980ms) both;
+  pointer-events: none;
+}
+
+.ob-chip.is-levelup::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -7px;
+  border: 3px solid var(--sun);
+  border-radius: calc(var(--r-md) + 6px);
+  box-shadow: 0 0 0 2px var(--ink-900);
+  opacity: 0;
+  animation: obLevelRing 620ms var(--ease-pop) calc(var(--chip-delay, 0ms) + 980ms) both;
+  pointer-events: none;
+}
+
+/* Thumbnail: bounces on landing, a soft sun glow blooms behind it. */
+.ob-chip-thumb {
+  position: relative;
+  flex: none;
+  width: 40px;
+  aspect-ratio: 5 / 7;
+}
+
+.ob-chip-thumb:has(> .ob-chip-disc) {
+  aspect-ratio: 1;
+}
+
+.ob-chip-thumb::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -10px -12px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--sun) 78%, transparent), transparent);
+  opacity: 0;
+  animation: obThumbGlow 1200ms var(--ease-out) calc(var(--chip-delay, 0ms) + 240ms) both;
+  pointer-events: none;
+}
+
+.ob-chip.is-levelup .ob-chip-thumb::before {
+  animation-name: obThumbGlowHold;
+}
+
+.ob-chip-thumb > img,
+.ob-chip-disc {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: 6px;
+  background: var(--paper-3);
+  object-fit: cover;
+  box-shadow: var(--pop-1);
+  animation: obThumbBounce 760ms var(--ease-pop) calc(var(--chip-delay, 0ms) + 240ms);
+}
+
+.ob-chip.is-levelup .ob-chip-thumb > img {
+  animation:
+    obThumbBounce 760ms var(--ease-pop) calc(var(--chip-delay, 0ms) + 240ms),
+    obThumbLevel 640ms var(--ease-pop) calc(var(--chip-delay, 0ms) + 1010ms);
+}
+
+.ob-chip-disc {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--sun);
+}
+
+/* Gold burst behind the thumbnail on level-up. */
+.ob-chip-burst {
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  top: 50%;
+  width: 92px;
+  height: 92px;
+  margin: -46px 0 0 -46px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(var(--sun) 0deg 9deg, transparent 9deg 24deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 34%, var(--ink-900) 36%, var(--ink-900) 72%, transparent);
+  mask: radial-gradient(closest-side, transparent 34%, var(--ink-900) 36%, var(--ink-900) 72%, transparent);
+  opacity: 0;
+  animation: obBurst 1100ms var(--ease-out) calc(var(--chip-delay, 0ms) + 980ms) both;
+  pointer-events: none;
+}
+
+/* Tiny trigger-kind mark: sprout = growth, vault glyph = vault, sparkle = instant. */
+.ob-chip-kind {
+  position: absolute;
+  z-index: 2;
+  right: -7px;
+  bottom: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.ob-chip-kind .gi-sparkle {
+  font-size: 10px;
+}
+
+.ob-chip.is-levelup .ob-chip-kind {
+  background: var(--sun);
+}
+
+/* Text column. */
+.ob-chip-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ob-chip-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ob-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  font: 400 15px/1.15 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-chip-lv {
+  flex: none;
+  padding: 2px 5px 1px;
+  border-radius: var(--r-xs);
+  background: var(--ink-900);
+  color: var(--sun);
+  font: 400 11px/1.1 var(--font-num);
+  letter-spacing: 0.02em;
+}
+
+.ob-chip-delta {
+  overflow: hidden;
+  color: var(--ink-700);
+  font: 400 13px/1.2 var(--font-num);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Progress bar: deep gold = before this pack, bright sun = what it just gained. */
+.ob-chip-meter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ob-chip-bar {
+  position: relative;
+  flex: 1;
+  min-width: 40px;
+  height: 9px;
+  overflow: hidden;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-3);
+}
+
+.ob-chip-bar > i {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+}
+
+.ob-chip-fill {
+  background: var(--sun);
+  transform: scaleX(var(--to, 0));
+  animation: obBarGrow 760ms var(--ease-out) calc(var(--chip-delay, 0ms) + 280ms) both;
+}
+
+.ob-chip-base {
+  background: var(--sun-deep);
+  transform: scaleX(var(--base, 0));
+}
+
+.ob-chip-progress {
+  flex: none;
+  color: var(--ink-soft);
+  font: 400 12px/1 var(--font-num);
+  white-space: nowrap;
+}
+
+/* Rewards riding on a chip: coins, pack vouchers, spells, births. */
+.ob-chip-rewards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ob-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 22px;
+  padding: 1px 8px 1px 3px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 400 12.5px/1.1 var(--font-display);
+  white-space: nowrap;
+}
+
+.ob-reward > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ob-reward img {
+  flex: none;
+  width: 14px;
+  height: 19px;
+  border: 1px solid var(--ink-900);
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.ob-reward.is-pack img {
+  border: 0;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.ob-reward .gi-sparkle {
+  margin-left: 3px;
+  font-size: 10px;
+}
+
+.ob-reward.is-coins {
+  padding-left: 3px;
+  background: var(--sun);
+  font: 400 14px/1 var(--font-num);
+}
+
+.ob-reward.is-coins b {
+  font-weight: 400;
+}
+
+.ob-reward.is-loss {
+  background: var(--coral);
+  color: var(--cream);
+}
+
+/* Badge: level-up text (sun) or a one-off note (paper). */
+.ob-chip-badge {
+  position: absolute;
+  z-index: 3;
+  top: -12px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 60px);
+  padding: 3px 9px 2px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 12px/1.1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  transform-origin: 100% 100%;
+  animation: obBadgePop 520ms var(--ease-pop) calc(var(--chip-delay, 0ms) + 600ms) both;
+}
+
+.ob-chip-badge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ob-chip-badge .gi-sparkle {
+  flex: none;
+  font-size: 10px;
+}
+
+.ob-chip-badge.is-level {
+  background: var(--sun);
+  animation-delay: calc(var(--chip-delay, 0ms) + 980ms);
+}
+
+/* Danger (生命之音倒计时): coral bar and delta, nothing else changes. */
+.ob-chip.is-danger .ob-chip-fill {
+  background: var(--coral);
+}
+
+.ob-chip.is-danger .ob-chip-base {
+  background: var(--coral-deep);
+}
+
+.ob-chip.is-danger .ob-chip-delta,
+.ob-chip.is-danger .ob-chip-disc {
+  color: var(--coral);
+}
+
+@keyframes obStripRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes obChipIn {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) scale(0.86);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes obThumbBounce {
+  0% { transform: none; }
+  30% { transform: translateY(-9px) rotate(-6deg) scale(1.08); }
+  55% { transform: translateY(0) rotate(3deg) scale(0.97); }
+  78% { transform: translateY(-3px) rotate(-1deg); }
+  100% { transform: none; }
+}
+
+@keyframes obThumbLevel {
+  0% { transform: none; }
+  40% { transform: translateY(-6px) scale(1.16) rotate(4deg); }
+  100% { transform: none; }
+}
+
+@keyframes obThumbGlow {
+  0% { opacity: 0; transform: scale(0.6); }
+  35% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 0.3; transform: none; }
+}
+
+@keyframes obThumbGlowHold {
+  0% { opacity: 0; transform: scale(0.6); }
+  35% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 0.85; transform: none; }
+}
+
+@keyframes obBarGrow {
+  from { transform: scaleX(var(--from, 0)); }
+  to { transform: scaleX(var(--to, 0)); }
+}
+
+@keyframes obBurst {
+  0% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  28% { opacity: 1; transform: scale(1.12) rotate(24deg); }
+  100% { opacity: 0.5; transform: scale(0.92) rotate(60deg); }
+}
+
+@keyframes obLevelRing {
+  0% { opacity: 0; transform: scale(0.92); }
+  60% { opacity: 1; transform: scale(1.03); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes obBadgePop {
+  0% { opacity: 0; transform: translateY(6px) scale(0.4) rotate(-8deg); }
+  60% { opacity: 1; transform: translateY(-2px) scale(1.12) rotate(3deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes obFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- 3. 金粉袋子 salvage ---------- */
+
+.ob-salvage-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 30px;
+  margin: 8px auto 0;
+  padding: 0 11px 0 9px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 14px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--ink-900);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.ob-salvage-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.ob-salvage-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.ob-salvage-btn:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.ob-salvage-btn .gi-glyph {
+  flex: none;
+}
+
+.ob-salvage-btn.is-pending {
+  cursor: progress;
+  opacity: 0.78;
+}
+
+.ob-salvage-btn.is-pending .gi-glyph {
+  animation: obPouchShake 560ms var(--ease-out) infinite;
+}
+
+.ob-salvage-btn.is-error {
+  background: var(--coral);
+  color: var(--cream);
+}
+
+.ob-salvage-btn.is-inline,
+.ob-dust-chip.is-inline {
+  min-height: 26px;
+  margin: 0;
+  font-size: 13px;
+}
+
+/* Gram counter after a salvage: +N 克 and the pouch filling toward 100. */
+.ob-dust-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 8px auto 0;
+  padding: 3px 10px 3px 7px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--panel-2);
+  color: var(--cream);
+  font: 400 13px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  animation: obDustIn 420ms var(--ease-pop) both;
+}
+
+.ob-dust-chip .gi-glyph {
+  flex: none;
+  color: var(--sun);
+}
+
+.ob-dust-gain {
+  color: var(--sun);
+  font: 400 14px/1 var(--font-num);
+}
+
+.ob-dust-total {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--on-night-2);
+  font: 400 12px/1 var(--font-num);
+}
+
+.ob-dust-meter {
+  position: relative;
+  width: 34px;
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--night-950);
+}
+
+.ob-dust-meter i {
+  position: absolute;
+  inset: 0;
+  background: var(--sun);
+  transform: scaleX(var(--dust, 0));
+  transform-origin: 0 50%;
+  animation: obDustFill 700ms var(--ease-out) 120ms both;
+}
+
+.ob-dust-chip.is-burst {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.ob-dust-chip.is-burst .gi-glyph,
+.ob-dust-chip.is-burst .ob-dust-gain,
+.ob-dust-chip.is-burst .ob-dust-total {
+  color: var(--ink-900);
+}
+
+@keyframes obPouchShake {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-14deg); }
+  75% { transform: rotate(14deg); }
+}
+
+@keyframes obDustIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes obDustFill {
+  from { transform: scaleX(0); }
+}
+
+/* ---------- 4. Guide step 1 · 放入 Book! ---------- */
+
+.ob-place {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  /* Room for the hint's dashed arrow (guide.css hangs it below the sticker). */
+  gap: 44px;
+}
+
+.ob-place .ob-place-hint {
+  font-size: 17px;
+}
+
+.ob-place .ob-place-cta {
+  --guide-radius: var(--r-lg);
+  gap: 10px;
+  min-width: 220px;
+}
+
+/* Starter result while guiding: no panel, just the line and the button. */
+.opening-dock .starter-wealth-card.is-guided {
+  justify-content: center;
+  padding: 10px 16px 6px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+.dock-later {
+  min-height: 44px;
+}
+
+/* ---------- 5. Leftovers ---------- */
+
+/* Welcome coins inside the starter headline. */
+.opening-dock .swc-coins {
+  color: var(--sun);
+  font-size: 0.95em;
+}
+
+/* Luck numbers hidden until 013 is in Book! */
+.opening-luck-banner.is-veiled b,
+.opening-floor-bounce.is-veiled b,
+.opening-floor-bounce.is-veiled em {
+  color: var(--on-night-3);
+  letter-spacing: 0.08em;
+}
+
+/* ---------- Phones (360–760px) ---------- */
+
+@media (max-width: 760px) {
+  .opening-dock.has-book-strip {
+    gap: 6px;
+  }
+
+  /* The strip becomes a compact horizontal scroller; the tab rides on its top edge. */
+  .ob-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .ob-strip-tab {
+    position: absolute;
+    z-index: 4;
+    top: -2px;
+    left: 2px;
+    padding: 3px 8px 2px;
+    font-size: 12px;
+    transform: rotate(-3deg);
+  }
+
+  .ob-strip-track {
+    flex: none;
+    gap: 8px;
+    padding: 24px 2px 6px;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 2px;
+  }
+
+  .ob-chip {
+    gap: 8px;
+    width: 204px;
+    min-height: 62px;
+    padding: 6px 10px 6px 6px;
+    border-radius: var(--r-sm);
+    box-shadow: var(--pop-1);
+  }
+
+  .ob-chip.is-instant,
+  .ob-chip.is-relic {
+    min-width: 136px;
+    max-width: 204px;
+    min-height: 50px;
+    padding-block: 4px;
+  }
+
+  .ob-chip.is-levelup::after {
+    inset: -6px;
+    border-radius: calc(var(--r-sm) + 6px);
+  }
+
+  .ob-chip-thumb {
+    width: 32px;
+  }
+
+  .ob-chip-burst {
+    width: 74px;
+    height: 74px;
+    margin: -37px 0 0 -37px;
+  }
+
+  .ob-chip-kind {
+    width: 17px;
+    height: 17px;
+    right: -6px;
+    bottom: -5px;
+  }
+
+  .ob-chip-name {
+    font-size: 14px;
+  }
+
+  .ob-chip-delta {
+    font-size: 12px;
+  }
+
+  .ob-chip-bar {
+    height: 7px;
+  }
+
+  .ob-chip-progress {
+    font-size: 11px;
+  }
+
+  .ob-chip-badge {
+    top: -11px;
+    right: 8px;
+    max-width: calc(100% - 44px);
+    font-size: 11px;
+  }
+
+  .ob-reward {
+    min-height: 20px;
+    font-size: 11.5px;
+  }
+
+  .ob-reward.is-coins {
+    font-size: 13px;
+  }
+
+  /* Guide CTA spans the dock; 稍后再放 drops below it. */
+  .ob-place {
+    width: 100%;
+    gap: 42px;
+  }
+
+  .ob-place .ob-place-hint {
+    font-size: 15px;
+  }
+
+  .ob-place .ob-place-cta {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .dock-actions > .ob-place {
+    flex: 1 1 100%;
+  }
+
+  .dock-actions > .dock-later {
+    order: 2;
+    flex: 1 1 100%;
+  }
+
+  .ob-salvage-btn {
+    min-height: 28px;
+    margin-top: 6px;
+    padding: 0 9px 0 7px;
+    font-size: 13px;
+  }
+
+  .ob-dust-chip {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 5px;
+    margin-top: 6px;
+    padding: 3px 8px;
+    border-radius: var(--r-sm);
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .ob-dust-meter {
+    display: none;
+  }
+}
+
+/* Short landscape phones: keep the strip to one slim row. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ob-strip-track {
+    padding-top: 12px;
+    padding-bottom: 4px;
+  }
+
+  .ob-chip {
+    min-height: 52px;
+    padding-block: 4px;
+  }
+
+  .ob-chip-thumb {
+    width: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-strip,
+  .ob-chip,
+  .ob-chip::before,
+  .ob-chip::after,
+  .ob-chip-thumb::before,
+  .ob-chip-thumb > img,
+  .ob-chip-disc,
+  .ob-chip-burst,
+  .ob-chip-fill,
+  .ob-chip-badge,
+  .ob-dust-chip,
+  .ob-dust-meter i,
+  .ob-salvage-btn.is-pending .gi-glyph {
+    animation: none !important;
+  }
+
+  .ob-chip-thumb::before {
+    opacity: 0.3;
+  }
+
+  .ob-chip.is-levelup .ob-chip-thumb::before,
+  .ob-chip.is-levelup::before,
+  .ob-chip.is-levelup::after {
+    opacity: 1;
+  }
+
+  .ob-chip-burst {
+    opacity: 0.5;
+  }
+}

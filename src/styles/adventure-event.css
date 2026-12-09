@@ -1,0 +1,796 @@
+/* ==========================================================================
+   v4 ADVENTURE · 奇遇 EventStage (contract §7.3 / §9)
+   --------------------------------------------------------------------------
+   Slay-the-Spire-style event on a full-viewport stage:
+     header   VOYAGE · mode + kind chip · scene diamonds · purse · 暂离
+     layout   illustration frame (card art, else a kind pattern + glyph
+              medallion) | title sticker · one-paragraph narration ·
+              2–3 choice cards (key · label · 成功率 · cost ▸ reward chips)
+     outcome  paper result panel with a stamp, gain chips and 继续/离开/迎战
+   Accent: sea (the voyage). Costs are ink chips (−), rewards sea-tinted paper
+   chips (+); coral only marks danger (开战, 失手). The event kind changes the
+   pattern behind the glyph, never the accent.
+   Shared bits (.adv-art, .adv-purse, .adv-close) come from adventure.css;
+   primitives (.gi-btn, .gi-paper, .gi-title, .gi-eyebrow, .gi-coins) from
+   tokens.css. Tokens only — no stray colours. The stage itself scrolls.
+   Motion: transform / opacity only; decorative loops sit behind
+   prefers-reduced-motion: no-preference.
+   ========================================================================== */
+
+/* ---------- Stage shell ---------- */
+
+.ev-stage {
+  --ev-accent: var(--sea);
+  --ev-accent-hi: var(--sea-hi);
+  --ev-accent-deep: var(--sea-deep);
+  --ev-accent-tint: color-mix(in srgb, var(--ev-accent) 34%, var(--paper));
+  --ev-pad-x: clamp(14px, 3vw, 28px);
+  --ev-art-tilt: -1.4deg;
+  /* Kind pattern behind the glyph medallion (no-art events). */
+  --ev-pattern:
+    repeating-conic-gradient(from 0deg at 50% 50%,
+      color-mix(in srgb, var(--ev-accent) 44%, var(--night-600)) 0deg 9deg,
+      var(--night-600) 9deg 18deg);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 960px);
+  grid-template-rows: auto minmax(auto, 1fr);
+  justify-content: center;
+  gap: clamp(14px, 2.4vw, 24px);
+  padding:
+    calc(12px + env(safe-area-inset-top, 0px))
+    calc(var(--ev-pad-x) + env(safe-area-inset-right, 0px))
+    calc(24px + env(safe-area-inset-bottom, 0px))
+    calc(var(--ev-pad-x) + env(safe-area-inset-left, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(70% 55% at 24% 30%, var(--night-600) 0%, transparent 64%),
+    linear-gradient(180deg, var(--night-800) 0%, var(--night-900) 56%, var(--night-950) 100%);
+  color: var(--on-night);
+  font-family: var(--font-body);
+  -webkit-tap-highlight-color: transparent;
+}
+.ev-stage > * { min-width: 0; }
+
+.ev-stage.is-reserved {
+  --ev-pattern:
+    repeating-conic-gradient(from 0deg at 50% 50%,
+      color-mix(in srgb, var(--ev-accent) 44%, var(--night-600)) 0deg 9deg,
+      var(--night-600) 9deg 18deg);
+}
+.ev-stage.is-daily {
+  --ev-pattern:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ev-accent) 42%, var(--night-600)) 0 7px, transparent 7.5px) 0 0 / 36px 36px,
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ev-accent) 30%, var(--night-600)) 0 4px, transparent 4.5px) 18px 18px / 36px 36px,
+    var(--night-600);
+}
+.ev-stage.is-gamble {
+  --ev-pattern:
+    conic-gradient(from 45deg,
+      color-mix(in srgb, var(--ev-accent) 40%, var(--night-600)) 0 25%,
+      var(--night-600) 0 50%,
+      color-mix(in srgb, var(--ev-accent) 40%, var(--night-600)) 0 75%,
+      var(--night-600) 0) 0 0 / 44px 44px;
+}
+.ev-stage.is-ambush {
+  --ev-pattern:
+    repeating-linear-gradient(-45deg,
+      color-mix(in srgb, var(--ev-accent) 40%, var(--night-700)) 0 14px,
+      var(--night-700) 14px 28px);
+}
+
+/* Sea sunburst behind the illustration + four-point sparkle tiles. Fixed so
+   it never scrolls with the story (the stage is never transformed). */
+.ev-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ev-backdrop::before,
+.ev-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.ev-backdrop::before {
+  background:
+    repeating-conic-gradient(from -4deg at 26% 34%,
+      color-mix(in srgb, var(--ev-accent) 13%, transparent) 0deg 7deg,
+      transparent 7deg 16deg);
+  -webkit-mask: radial-gradient(75% 65% at 26% 34%, var(--ink-900) 0%, transparent 74%);
+  mask: radial-gradient(75% 65% at 26% 34%, var(--ink-900) 0%, transparent 74%);
+}
+.ev-backdrop::after {
+  background: var(--cream);
+  opacity: 0.16;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cpath transform='translate(34 46) scale(.8)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3Cpath transform='translate(184 118) scale(.5)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.8'/%3E%3Cpath transform='translate(102 204) scale(.62)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.6'/%3E%3Ccircle cx='212' cy='30' r='2.4' opacity='.7'/%3E%3Ccircle cx='70' cy='150' r='1.8' opacity='.6'/%3E%3C/svg%3E") 0 0 / 240px 240px repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cpath transform='translate(34 46) scale(.8)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3Cpath transform='translate(184 118) scale(.5)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.8'/%3E%3Cpath transform='translate(102 204) scale(.62)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.6'/%3E%3Ccircle cx='212' cy='30' r='2.4' opacity='.7'/%3E%3Ccircle cx='70' cy='150' r='1.8' opacity='.6'/%3E%3C/svg%3E") 0 0 / 240px 240px repeat;
+}
+
+/* ---------- Header ---------- */
+
+.ev-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "left steps right";
+  align-items: center;
+  gap: 8px 14px;
+}
+.ev-top-left {
+  grid-area: left;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.ev-top-left .gi-eyebrow {
+  color: var(--ev-accent-hi);
+  white-space: nowrap;
+}
+.ev-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 11px 0 8px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--ev-accent);
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+  white-space: nowrap;
+}
+
+/* Scene diamonds: past (dim), now (sea), ahead (outline). */
+.ev-steps {
+  grid-area: steps;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 14px;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--night-950) 50%, transparent);
+  list-style: none;
+}
+.ev-steps li {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--on-night-3);
+  border-radius: 2px;
+  transform: rotate(45deg);
+  transition: transform var(--dur-2) var(--ease-pop), opacity var(--dur-2) var(--ease-out);
+}
+.ev-steps li.is-past {
+  border-color: transparent;
+  background: var(--on-night-3);
+  opacity: 0.6;
+}
+.ev-steps li.is-now {
+  border-color: var(--ink-900);
+  background: var(--ev-accent);
+  transform: rotate(45deg) scale(1.35);
+}
+
+.ev-top-right {
+  grid-area: right;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ev-top-right .adv-purse,
+.ev-top-right .adv-close {
+  height: 44px;
+}
+
+/* ---------- Layout: illustration | story ---------- */
+
+.ev-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: start;
+  align-self: center;
+  gap: clamp(20px, 3.4vw, 40px);
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.ev-art {
+  position: relative;
+  margin: 0 0 14px;
+  padding: 8px 8px 10px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  box-shadow: var(--pop-float);
+  transform: rotate(var(--ev-art-tilt));
+}
+.ev-art img,
+.ev-art-glyph {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-md);
+}
+.ev-art img {
+  object-fit: cover;
+  background: var(--night-600);
+}
+.ev-art.has-art img { background: var(--night-600); }
+.ev-art.is-pattern .ev-art-glyph {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--ev-pattern);
+}
+/* Glyph medallion: the event glyph on a paper disc with an ink keyline. */
+.ev-art-glyph svg {
+  box-sizing: border-box;
+  width: clamp(84px, 32%, 132px);
+  height: auto;
+  aspect-ratio: 1;
+  padding: 18px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-3);
+}
+.ev-art-tag {
+  position: absolute;
+  left: 18px;
+  bottom: -16px;
+  display: block;
+  max-width: calc(100% - 36px);
+  padding: 7px 13px;
+  overflow: hidden;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--ev-accent);
+  color: var(--ink-900);
+  font: 400 16px/1.1 var(--font-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: var(--pop-2);
+  transform: rotate(2deg);
+}
+.ev-art-tag i {
+  margin-right: 7px;
+  font: 400 13px/1 var(--font-num);
+  font-style: normal;
+  opacity: 0.72;
+}
+
+.ev-story {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+.ev-title {
+  margin: 0;
+  font-size: clamp(27px, 3.6vw, 40px);
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+.ev-narration {
+  max-width: 36em;
+  padding: 2px 0 2px 14px;
+  border-left: 4px solid var(--ev-accent);
+  font: 400 16px/1.7 var(--font-body);
+  color: var(--on-night);
+  text-wrap: pretty;
+}
+
+/* ---------- Choice cards ---------- */
+
+.ev-choices {
+  display: grid;
+  gap: 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ev-choice-item { min-width: 0; }
+
+.ev-choice {
+  position: relative;
+  display: grid;
+  gap: 9px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 14px 13px 12px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink-900);
+  text-align: left;
+  box-shadow: var(--pop-2);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+/* Hover lifts the card; this strip keeps a pointer resting on the bottom edge "inside" so it can't flicker. */
+.ev-choice::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; }
+.ev-choice-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.ev-choice-key {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--ink-900);
+  color: var(--cream);
+  font: 400 17px/1 var(--font-num);
+  transition: transform var(--dur-2) var(--ease-pop);
+}
+.ev-choice-label {
+  flex: 1;
+  min-width: 0;
+  font: 400 18px/1.25 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.ev-chance {
+  display: inline-flex;
+  align-items: baseline;
+  flex: none;
+  gap: 1px;
+  padding: 5px 9px 4px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 400 18px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.ev-chance small {
+  font: 400 11px/1 var(--font-num);
+  opacity: 0.75;
+}
+
+/* Cost ▸ reward chips */
+.ev-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 6px;
+  min-width: 0;
+  padding-left: 40px;
+}
+.ev-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 28px;
+  padding: 0 10px 0 7px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  font: 400 14px/1 var(--font-display);
+  white-space: nowrap;
+}
+.ev-tag svg { flex: none; }
+.ev-tag b {
+  font: 400 15px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.ev-tag em {
+  padding: 3px 5px;
+  border-radius: var(--r-xs);
+  font: 400 11px/1 var(--font-display);
+  font-style: normal;
+}
+.ev-tag.is-reward {
+  background: var(--ev-accent-tint);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.ev-tag.is-reward svg { color: var(--ev-accent-deep); }
+.ev-tag.is-reward em { background: var(--ink-900); color: var(--cream); }
+.ev-tag.is-cost {
+  background: var(--ink-900);
+  color: var(--cream);
+}
+.ev-tag.is-cost svg { color: var(--paper-3); }
+.ev-tag.is-cost em { background: var(--cream); color: var(--ink-900); }
+/* Only lost on a failed roll: hatched ink with a coral 失手 badge. */
+.ev-tag.is-penalty {
+  border-style: dashed;
+  background:
+    repeating-linear-gradient(-45deg,
+      color-mix(in srgb, var(--coral) 30%, var(--ink-900)) 0 5px,
+      var(--ink-900) 5px 10px);
+}
+.ev-tag.is-penalty em { background: var(--coral); color: var(--ink-900); }
+/* Arrow between the last cost and the first reward. */
+.ev-tag.is-cost + .ev-tag.is-reward { margin-left: 16px; }
+.ev-tag.is-cost + .ev-tag.is-reward::before {
+  content: "";
+  position: absolute;
+  left: -16px;
+  top: 50%;
+  width: 9px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--ink-soft);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.ev-tag.has-thumb { padding-left: 3px; }
+.ev-tag.has-thumb .adv-art {
+  flex: none;
+  width: 30px;
+  height: 22px;
+  border: 1.25px solid var(--ink-900);
+  border-radius: 11px 4px 4px 11px;
+}
+.ev-tag-name {
+  min-width: 0;
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ev-tag.is-reserved {
+  border-width: 2px;
+  background: var(--ev-accent);
+  box-shadow: var(--pop-2);
+}
+.ev-tag.is-reward.is-battle,
+.ev-tag.is-battle {
+  background: var(--coral);
+  color: var(--ink-900);
+}
+.ev-tag.is-battle svg { color: var(--ink-900); }
+.ev-tag.k-coins .coin { margin-right: 1px; }
+.ev-tag.k-luck.is-reward svg,
+.ev-tag.k-relic.is-reward svg,
+.ev-tag.k-clue.is-reward svg { color: var(--ink-900); }
+.ev-tag.k-randomCard b { margin: 0 1px; }
+.ev-tag.k-pack svg,
+.ev-tag.k-extraCard svg { transform: rotate(-8deg); }
+
+.ev-continues {
+  justify-self: end;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ev-accent) 18%, var(--paper));
+  color: var(--ev-accent-deep);
+  font: 400 13px/1 var(--font-display);
+}
+
+.ev-reason {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  max-width: calc(100% - 40px);
+  margin-left: 40px;
+  padding: 6px 11px 6px 8px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--ink-900);
+  color: var(--cream);
+  font: 500 13px/1.35 var(--font-body);
+}
+.ev-reason svg { flex: none; color: var(--paper-3); }
+
+.ev-fairy {
+  position: absolute;
+  top: -13px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 7px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--ev-accent);
+  color: var(--ink-900);
+  font: 400 12px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+  transform: rotate(3deg);
+  white-space: nowrap;
+}
+
+/* States */
+@media (hover: hover) {
+  .ev-choice:hover:not(:disabled) {
+    transform: translateY(-2px);
+    background: color-mix(in srgb, var(--ev-accent) 9%, var(--paper));
+  }
+  .ev-choice:hover:not(:disabled) .ev-choice-key {
+    background: var(--ev-accent);
+    color: var(--ink-900);
+    transform: rotate(-6deg) scale(1.08);
+  }
+}
+.ev-choice:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: var(--pop-1);
+}
+.ev-choice:focus-visible .ev-choice-key {
+  background: var(--ev-accent);
+  color: var(--ink-900);
+}
+.ev-choice.is-recommended {
+  box-shadow: 0 0 0 3px var(--ev-accent), 0 5px 0 3px var(--ink-900);
+}
+.ev-choice.is-recommended:active:not(:disabled) {
+  box-shadow: 0 0 0 3px var(--ev-accent), 0 2px 0 3px var(--ink-900);
+}
+/* Leads into a duel: the key badge turns coral (danger). */
+.ev-choice.is-battle .ev-choice-key,
+.ev-choice.is-battle:hover:not(:disabled) .ev-choice-key,
+.ev-choice.is-battle:focus-visible .ev-choice-key {
+  background: var(--coral);
+  color: var(--ink-900);
+}
+/* Waiting for the server: dim, keep colour. */
+.ev-choice:disabled { cursor: progress; }
+.ev-choice:disabled:not(.is-locked) { opacity: 0.66; }
+/* Locked: grey hatched card, muted content, the reason stays fully legible. */
+.ev-choice.is-locked {
+  background:
+    repeating-linear-gradient(-45deg,
+      color-mix(in srgb, var(--ink-900) 7%, var(--paper-3)) 0 8px,
+      var(--paper-3) 8px 16px);
+  box-shadow: var(--pop-1);
+  cursor: not-allowed;
+}
+.ev-choice.is-locked .ev-choice-key {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-soft);
+}
+.ev-choice.is-locked .ev-choice-label { color: var(--ink-soft); }
+.ev-choice.is-locked .ev-tags,
+.ev-choice.is-locked .ev-chance {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.ev-error {
+  margin-top: 2px;
+  font: 600 13px/1.4 var(--font-body);
+  color: var(--coral-hi);
+}
+
+/* ---------- Outcome panel ---------- */
+
+.ev-outcome {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+  padding: 22px 18px 18px;
+}
+.ev-outcome.is-won { box-shadow: var(--pop-panel), inset 0 6px 0 var(--ev-accent); }
+.ev-outcome.is-lost { box-shadow: var(--pop-panel), inset 0 6px 0 var(--coral); }
+.ev-outcome-stamp {
+  position: absolute;
+  top: -19px;
+  right: 18px;
+  padding: 6px 16px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--paper-3);
+  color: var(--ink-900);
+  font: 400 24px/1 var(--font-display);
+  box-shadow: var(--pop-2);
+  transform: rotate(5deg);
+  white-space: nowrap;
+}
+.ev-outcome.is-won .ev-outcome-stamp { background: var(--ev-accent); }
+.ev-outcome.is-lost .ev-outcome-stamp { background: var(--coral); }
+.ev-outcome-text {
+  font: 500 15px/1.65 var(--font-body);
+  color: var(--ink-700);
+}
+.ev-gains {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 8px;
+}
+.ev-gain {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px 0 9px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--ev-accent-tint);
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+}
+.ev-gain svg { flex: none; color: var(--ev-accent-deep); }
+.ev-gain.is-coins {
+  padding: 0 14px;
+  background: var(--paper-2);
+  font-size: 21px;
+}
+.ev-gain.is-coins .gi-coins { font-size: inherit; }
+.ev-gain.is-minus {
+  background: var(--ink-900);
+  color: var(--cream);
+  box-shadow: none;
+}
+.ev-gain.is-minus svg { color: var(--paper-3); }
+.ev-gain.is-card {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 92px;
+  min-height: 0;
+  padding: 4px 4px 6px;
+  border-width: var(--line);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  box-shadow: var(--pop-2);
+}
+.ev-gain.is-card .adv-art {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border: 1.25px solid var(--ink-900);
+  border-radius: var(--r-xs);
+}
+.ev-gain.is-card small {
+  max-width: 100%;
+  overflow: hidden;
+  font: 600 12px/1.2 var(--font-body);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ev-next-btn {
+  justify-self: stretch;
+  width: 100%;
+}
+.ev-next-btn:not(.gi-btn--coral) {
+  --btn-bg: var(--ev-accent);
+  --btn-bg-hi: var(--ev-accent-hi);
+  --btn-fg: var(--ink-900);
+}
+.ev-next-btn.gi-btn--coral { --btn-fg: var(--ink-900); }
+
+/* ==========================================================================
+   MOBILE (≤760px): one column, the art becomes a 16:9 banner.
+   ========================================================================== */
+
+@media (max-width: 760px) {
+  .ev-stage {
+    --ev-pad-x: 12px;
+    --ev-art-tilt: 0deg;
+    gap: 12px;
+    padding-top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+  .ev-top {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 8px 10px;
+  }
+  .ev-top-left {
+    display: grid;
+    justify-items: start;
+    gap: 4px;
+  }
+  .ev-top-left .gi-eyebrow {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    text-overflow: ellipsis;
+  }
+  .ev-kind { min-height: 26px; font-size: 14px; }
+  .ev-steps { gap: 7px; min-height: 30px; padding: 0 10px; }
+  .ev-steps li { width: 9px; height: 9px; }
+
+  .ev-layout {
+    grid-template-columns: minmax(0, 1fr);
+    align-self: start;
+    gap: 14px;
+  }
+  .ev-art { padding: 6px 6px 8px; }
+  .ev-art img,
+  .ev-art-glyph {
+    aspect-ratio: 16 / 9;
+    max-height: 30vh;
+  }
+  .ev-art-glyph svg {
+    width: clamp(64px, 22vw, 96px);
+    padding: 12px;
+  }
+  .ev-art-tag { left: 12px; bottom: -14px; font-size: 15px; }
+  .ev-title { font-size: 26px; }
+  .ev-narration { font-size: 15px; line-height: 1.65; }
+  .ev-choices { gap: 12px; }
+  .ev-choice { padding: 11px 12px 12px; }
+  .ev-choice-label { font-size: 17px; }
+  .ev-tags { padding-left: 0; }
+  .ev-reason { max-width: 100%; margin-left: 0; }
+  .ev-gain.is-card { width: 84px; }
+}
+
+@media (max-width: 400px) {
+  /* Icon-only 暂离 so purse, steps and close fit one row. */
+  .ev-top-right .adv-close { width: 44px; padding: 0; justify-content: center; }
+  .ev-top-right .adv-close span { display: none; }
+  .ev-top-right .adv-purse { padding: 0 10px 0 8px; }
+  .ev-steps { padding: 0 8px; }
+}
+
+/* ==========================================================================
+   MOTION — transform / opacity only.
+   ========================================================================== */
+
+@keyframes evFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes evSlideDown { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
+@keyframes evRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes evArtIn {
+  from { opacity: 0; transform: translateX(-28px) rotate(-6deg); }
+  to { opacity: 1; transform: rotate(var(--ev-art-tilt)); }
+}
+@keyframes evDeal {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes evPop {
+  from { opacity: 0; transform: translateY(14px) scale(0.95); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes evStamp {
+  0% { opacity: 0; transform: rotate(5deg) scale(1.8); }
+  60% { opacity: 1; transform: rotate(5deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(5deg) scale(1); }
+}
+@keyframes evGainIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.85); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes evFairyBob {
+  from { transform: rotate(3deg) translateY(0); }
+  to { transform: rotate(-2deg) translateY(-3px); }
+}
+@keyframes evTwinkle {
+  from { opacity: 0.1; }
+  to { opacity: 0.22; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ev-stage { animation: evFadeIn 260ms var(--ease-out) both; }
+  .ev-top { animation: evSlideDown 380ms var(--ease-out) both; }
+  .ev-art { animation: evArtIn 560ms var(--ease-pop) 60ms both; }
+  .ev-story { animation: evRise 420ms var(--ease-out) 80ms both; }
+  .ev-choice-item { animation: evDeal 420ms var(--ease-pop) calc(200ms + var(--i, 0) * 80ms) both; }
+  .ev-outcome { animation: evPop 420ms var(--ease-pop) both; }
+  .ev-outcome-stamp { animation: evStamp 520ms var(--ease-pop) 160ms both; }
+  .ev-gain { animation: evGainIn 380ms var(--ease-pop) calc(240ms + var(--i, 0) * 80ms) both; }
+
+  /* Decorative loops */
+  .ev-backdrop::after { animation: evTwinkle 3.6s ease-in-out infinite alternate; }
+  .ev-choice.is-recommended .ev-fairy { animation: evFairyBob 1.6s ease-in-out infinite alternate; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ev-choice,
+  .ev-choice-key,
+  .ev-steps li { transition: none; }
+}

@@ -1,0 +1,424 @@
+/* ==========================================================================
+   断缘剪影板 · № 014 断缘之剪 (SeverBoard.jsx) — Island Pop, coral accent
+   A paper strip on the Book! battle page: 1–5 cut slots, locked future slots
+   with the level that opens them, 014's exp bar, and one rule line.
+   A severed card is torn along the middle (two clipped halves pulled apart).
+   Only transform / opacity animate; loops stop under reduced motion.
+   ========================================================================== */
+
+.sv-board {
+  --sv-w: 44px;
+  position: relative;
+  container-type: inline-size;
+  flex: none;
+  padding: 7px 10px 6px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background:
+    repeating-linear-gradient(-45deg, color-mix(in srgb, var(--coral) 6%, transparent) 0 6px, transparent 6px 12px),
+    var(--paper-2);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.sv-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "head slots"
+    "rule slots";
+  align-items: center;
+  gap: 4px 12px;
+}
+
+/* Narrow boards (phones, small desktop pages): head → slots → rule. */
+@container (max-width: 400px) {
+  .sv-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "head"
+      "slots"
+      "rule";
+    gap: 6px;
+  }
+  .sv-slots { justify-content: space-between; }
+}
+
+/* ---------- Head: title + 014 exp toward the next slot ---------- */
+.sv-head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.sv-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--coral-deep);
+}
+.sv-title b {
+  font: 400 16px/1 var(--font-display);
+  color: var(--ink-900);
+  white-space: nowrap;
+}
+
+.sv-exp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sv-lv {
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--leaf);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-num);
+  font-style: normal;
+  box-shadow: 0 1.5px 0 var(--ink-900);
+  white-space: nowrap;
+}
+.sv-exp.is-max .sv-lv { background: var(--sun); }
+.sv-bar {
+  display: block;
+  width: 64px;
+  height: 6px;
+  border-radius: 3px;
+  border: 1px solid var(--ink-900);
+  background: var(--paper);
+  overflow: hidden;
+}
+.sv-bar i {
+  display: block;
+  height: 100%;
+  background: var(--leaf);
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.sv-exp.is-max .sv-bar i { background: var(--sun); }
+.sv-exp small {
+  font: 400 12px/1 var(--font-num);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.sv-rule {
+  grid-area: rule;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/1.2 var(--font-display);
+  color: var(--ink-soft);
+}
+
+/* ---------- Slots ---------- */
+.sv-slots {
+  grid-area: slots;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 2px 10px;
+}
+
+.sv-slot {
+  position: relative;
+  flex: none;
+  width: var(--sv-w);
+  aspect-ratio: 2048 / 2947;
+  border-radius: 7px;
+}
+
+/* Empty, unlocked: dashed coral pocket, tap → picker, drop target while dragging */
+.sv-slot.is-empty {
+  border: 2px dashed var(--coral);
+  background: var(--paper);
+  transition: transform var(--dur-2) var(--ease-pop);
+}
+.sv-add {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--coral);
+  cursor: pointer;
+}
+.sv-add:disabled { cursor: default; opacity: 0.6; }
+.sv-add:hover:not(:disabled) { color: var(--coral-deep); }
+.sv-slot.is-empty.is-armed { border-style: solid; }
+.sv-slot.is-empty.is-armed::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 10px;
+  border: 2px solid var(--coral);
+  pointer-events: none;
+  animation: sv-breathe 1.2s var(--ease-out) infinite;
+}
+.sv-slot.is-hover { transform: scale(1.08); }
+.sv-slot.is-empty.is-hover { background: var(--sun-hi); border-color: var(--ink-900); }
+
+/* Locked future slot: dimmed, with the level that opens it */
+.sv-slot.is-locked {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  border: 1.5px dashed color-mix(in srgb, var(--ink-900) 28%, transparent);
+  background: color-mix(in srgb, var(--ink-900) 4%, transparent);
+  opacity: 0.62;
+  cursor: default;
+}
+.sv-slot.is-locked b {
+  font: 400 11px/1 var(--font-num);
+  color: var(--ink-900);
+}
+
+/* Severed card: torn along the middle, halves pulled apart */
+.sv-slot.is-cut { transition: transform var(--dur-2) var(--ease-pop); }
+.sv-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+.sv-card:disabled { cursor: default; }
+.sv-torn {
+  position: absolute;
+  inset: 0;
+}
+.sv-half {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(1.5px 2px 0 var(--ink-900));
+}
+.sv-half img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 6px;
+  filter: saturate(0.55) brightness(0.96);
+}
+.sv-half.is-top img {
+  clip-path: polygon(0 0, 100% 0, 100% 47%, 86% 53%, 72% 45%, 58% 54%, 44% 46%, 30% 55%, 16% 47%, 0 53%);
+}
+.sv-half.is-bot img {
+  clip-path: polygon(0 53%, 16% 47%, 30% 55%, 44% 46%, 58% 54%, 72% 45%, 86% 53%, 100% 47%, 100% 100%, 0 100%);
+}
+.sv-half.is-top { transform: translate(-8%, -5%) rotate(-6deg); }
+.sv-half.is-bot { transform: translate(8%, 5%) rotate(4deg); }
+
+/* The cut: a short coral slash across the tear */
+.sv-cut {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: repeating-linear-gradient(90deg, var(--coral) 0 5px, transparent 5px 8px);
+  transform: rotate(-8deg);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.sv-torn.is-fresh .sv-half.is-top { animation: sv-tear-top 0.55s var(--ease-pop) both; }
+.sv-torn.is-fresh .sv-half.is-bot { animation: sv-tear-bot 0.55s var(--ease-pop) both; }
+.sv-torn.is-fresh .sv-cut { animation: sv-cut 0.5s var(--ease-out) both; }
+
+.sv-no {
+  position: absolute;
+  z-index: 2;
+  top: -7px;
+  left: -6px;
+  padding: 2px 4px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun);
+  font: 400 9px/1 var(--font-num);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.sv-restore {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  padding: 3px 7px 2px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.sv-restore:hover:not(:disabled) { background: var(--sun); }
+.sv-restore:active:not(:disabled) { transform: translate(-50%, 2px); box-shadow: none; }
+.sv-restore:disabled { opacity: 0.55; cursor: default; }
+
+.sv-slot.is-busy { animation: sv-busy 0.8s var(--ease-out) infinite alternate; }
+.sv-board.is-busy .sv-add { cursor: progress; }
+
+.sv-board.is-armed {
+  box-shadow: 0 0 0 3px var(--coral), var(--pop-1);
+}
+
+/* ---------- Picker (tap an empty slot) ---------- */
+.sv-picker {
+  position: absolute;
+  z-index: 25;
+  left: -2px;
+  right: -2px;
+  bottom: calc(100% + 8px);
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+  animation: sv-picker-in var(--dur-2) var(--ease-pop) both;
+}
+.sv-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sv-picker-head b { font: 400 15px/1 var(--font-display); }
+.sv-picker-x {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  cursor: pointer;
+}
+.sv-picker-empty {
+  margin: 0;
+  font: 400 13px/1.3 var(--font-display);
+  color: var(--ink-soft);
+}
+.sv-picker-strip {
+  display: flex;
+  gap: 6px;
+  padding: 6px 2px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.sv-pick {
+  position: relative;
+  flex: none;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 46px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-900);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.sv-pick img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 2px solid var(--ink-900);
+  background: var(--ink-900);
+}
+.sv-pick small { font: 400 10px/1 var(--font-num); }
+.sv-pick em {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  padding: 2px 4px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  font: 400 9.5px/1 var(--font-num);
+  font-style: normal;
+}
+.sv-pick:hover:not(:disabled) { transform: translateY(-2px); }
+.sv-pick:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- Phone ---------- */
+@media (max-width: 760px) {
+  .sv-board { --sv-w: min(48px, calc((100cqw - 32px) / 5)); padding: 7px 8px 5px; }
+  .sv-title b { font-size: 15px; }
+  .sv-bar { width: 52px; }
+  .sv-rule { font-size: 11.5px; }
+  .sv-slots { gap: 6px; padding-top: 7px; }
+  .sv-restore { font-size: 10.5px; padding: 3px 6px 2px; }
+}
+
+/* ---------- Motion ---------- */
+@keyframes sv-tear-top {
+  from { transform: none; }
+  55% { transform: translate(-10%, -7%) rotate(-8deg); }
+  to { transform: translate(-8%, -5%) rotate(-6deg); }
+}
+@keyframes sv-tear-bot {
+  from { transform: none; }
+  55% { transform: translate(10%, 7%) rotate(6deg); }
+  to { transform: translate(8%, 5%) rotate(4deg); }
+}
+@keyframes sv-cut {
+  from { opacity: 0; transform: rotate(-8deg) scaleX(0); }
+  to { opacity: 0.9; transform: rotate(-8deg) scaleX(1); }
+}
+@keyframes sv-breathe {
+  0%, 100% { opacity: 0.3; transform: scale(0.97); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+@keyframes sv-busy {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+@keyframes sv-picker-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-torn.is-fresh .sv-half,
+  .sv-torn.is-fresh .sv-cut,
+  .sv-slot.is-empty.is-armed::after,
+  .sv-slot.is-busy,
+  .sv-picker { animation: none; }
+  .sv-slot.is-empty.is-armed::after { opacity: 1; }
+  .sv-slot.is-busy { opacity: 0.6; }
+  .sv-bar i,
+  .sv-slot,
+  .sv-pick,
+  .sv-restore { transition: none; }
+}

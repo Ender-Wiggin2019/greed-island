@@ -272,3 +272,138 @@ test('D1 legacy join grant is credited once per account and once per first-editi
   assert.equal((await db.getUserById('lg-u1')).coins, 130);
   assert.equal((await db.getUserById('lg-u2')).coins, 10);
 });
+
+async function d1User(db, id, coins = 50) {
+  await db.createUser({ id, username: null, usernameNorm: null, passwordHash: null, isGuest: true, coins, economyVersion: 1, coinAccrualAt: 1, createdAt: 1, updatedAt: 1 });
+}
+
+test('D1 applyAdventureMutation: CAS conflict, wallet and collection floors, and all-or-nothing batches', async () => {
+  const fake = new FakeD1();
+  const db = new D1Database(fake);
+  await d1User(db, 'a1', 50);
+  const book0 = JSON.stringify({ bookVersion: 2, rev: 4 });
+  fake.database.prepare('UPDATE users SET book_json = ? WHERE id = ?').run(book0, 'a1');
+  fake.database.prepare("INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES ('a1', 'c1', 'normal', 2, 1, 1)").run();
+
+  assert.equal((await db.applyAdventureMutation({ userId: 'a1', expectedRev: 3, bookJson: '{"rev":5}', coinDelta: 5, now: 2 })).status, 'conflict');
+  assert.equal((await db.applyAdventureMutation({ userId: 'a1', expectedBookJson: '{"rev":4}', bookJson: '{"rev":5}', coinDelta: 5, now: 2 })).status, 'conflict');
+
+  const broke = await db.applyAdventureMutation({ userId: 'a1', expectedRev: 4, bookJson: '{"rev":5}', coinDelta: -51, now: 2 });
+  assert.deepEqual([broke.status, broke.reason], ['insufficient', 'coins']);
+  const short = await db.applyAdventureMutation({
+    userId: 'a1', expectedRev: 4, bookJson: '{"rev":5}', coinDelta: 10, now: 2,
+    collectionDelta: [{ cardId: 'c2', variant: 'normal', delta: 1 }, { cardId: 'c1', variant: 'normal', delta: -3 }],
+  });
+  assert.deepEqual([short.status, short.reason], ['insufficient', 'collection']);
+  let user = await db.getUserById('a1');
+  assert.equal(user.coins, 50);
+  assert.equal(user.book_json, book0);
+  assert.deepEqual((await db.getCollection('a1')).map((row) => [row.card_id, row.copies]), [['c1', 2]]);
+
+  const ok = await db.applyAdventureMutation({
+    userId: 'a1', expectedRev: 4, bookJson: '{"bookVersion":2,"rev":5}', coinDelta: -20, nextLuck: 33, now: 3,
+    collectionDelta: [{ cardId: 'c1', variant: 'normal', delta: -2 }, { cardId: 'c2', variant: 'alt', delta: 2 }, { cardId: 'c3', variant: 'normal', delta: 1 }, { cardId: 'c2', variant: 'alt', delta: 1 }],
+  });
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.user.coins, 30);
+  assert.equal(ok.user.luck, 33);
+  assert.equal(ok.user.book_json, '{"bookVersion":2,"rev":5}');
+  assert.equal(ok.user.book_rev__, undefined);
+  assert.deepEqual((await db.getCollection('a1')).map((row) => [row.card_id, row.variant, row.copies]), [['c2', 'alt', 3], ['c3', 'normal', 1]]);
+
+  const diceReset = await db.applyAdventureMutation({ userId: 'a1', expectedBookJson: '{"bookVersion":2,"rev":5}', bookJson: '{"bookVersion":2,"rev":6}', diceAccrualAt: null, now: 4 });
+  assert.equal(diceReset.status, 'ok');
+  assert.equal(diceReset.user.dice_accrual_at, null);
+
+  // NULL book_json (fresh account) matches expectedRev 0 and expectedBookJson null.
+  await d1User(db, 'a2', 0);
+  assert.equal((await db.applyAdventureMutation({ userId: 'a2', expectedRev: 0, bookJson: '{"rev":0}', now: 2 })).status, 'ok');
+  await d1User(db, 'a3', 0);
+  assert.equal((await db.applyAdventureMutation({ userId: 'a3', expectedBookJson: null, bookJson: '{"rev":0}', now: 2 })).status, 'ok');
+});
+
+test('D1 applyAdventureMutation lets exactly one of two racing writes through', async () => {
+  const fake = new FakeD1();
+  const db = new D1Database(fake);
+  await d1User(db, 'r1', 0);
+  fake.database.prepare("UPDATE users SET book_json = '{\"rev\":1}' WHERE id = 'r1'").run();
+  const write = (coins) => db.applyAdventureMutation({
+    userId: 'r1', expectedBookJson: '{"rev":1}', bookJson: '{"rev":2}', coinDelta: coins, now: 5,
+    collectionDelta: [{ cardId: 'loot', variant: 'normal', delta: 1 }],
+  });
+  const results = await Promise.all([write(260), write(260)]);
+  assert.deepEqual(results.map((result) => result.status).sort(), ['conflict', 'ok']);
+  assert.equal((await db.getUserById('r1')).coins, 260);
+  assert.deepEqual((await db.getCollection('r1')).map((row) => [row.card_id, row.copies]), [['loot', 1]]);
+});
+
+test('D1 pack writes refuse a stale Book! state, charge the v4 net delta, and record every granted card', async () => {
+  const fake = new FakeD1();
+  const db = new D1Database(fake);
+  await d1User(db, 'p1', 30);
+  fake.database.prepare("UPDATE users SET book_json = '{\"rev\":1}' WHERE id = 'p1'").run();
+
+  const stale = await db.chargeAndRecordOpening({
+    id: 'o1', userId: 'p1', packId: 'relic', cost: 10, coinDelta: -10, cards: [{ id: 'c1', variant: 'normal' }],
+    idempotencyKey: 'k1', now: 2, bookJson: '{"rev":2}', expectedBookJson: '{"rev":0}',
+  });
+  assert.equal(stale.status, 'stale');
+  assert.equal((await db.getOpenings('p1')).length, 0);
+
+  const created = await db.chargeAndRecordOpening({
+    id: 'o1', userId: 'p1', packId: 'relic', cost: 10, coinDelta: 15, nextLuck: 20,
+    cards: [{ id: 'c1', variant: 'normal' }, { id: 'c1', variant: 'normal', extra: true }, { id: 's1', variant: 'normal', bonusFrom: '060' }],
+    idempotencyKey: 'k1', now: 2, bookJson: '{"rev":2}', expectedBookJson: '{"rev":1}', metaJson: '{"coinDelta":15}',
+  });
+  assert.equal(created.status, 'created');
+  let user = await db.getUserById('p1');
+  assert.equal(user.coins, 45);
+  assert.equal(user.luck, 20);
+  assert.equal(user.book_json, '{"rev":2}');
+  assert.deepEqual((await db.getCollection('p1')).map((row) => [row.card_id, row.copies]), [['c1', 2], ['s1', 1]]);
+
+  const replay = await db.chargeAndRecordOpening({
+    id: 'o9', userId: 'p1', packId: 'relic', cost: 10, coinDelta: -10, cards: [{ id: 'c9', variant: 'normal' }],
+    idempotencyKey: 'k1', now: 3, bookJson: '{"rev":9}', expectedBookJson: '{"rev":0}',
+  });
+  assert.equal(replay.status, 'replay');
+  assert.equal(replay.opening.id, 'o1');
+
+  const broke = await db.chargeAndRecordOpening({
+    id: 'o2', userId: 'p1', packId: 'relic', cost: 10, coinDelta: -46, cards: [{ id: 'c1', variant: 'normal' }],
+    idempotencyKey: 'k2', now: 3, bookJson: '{"rev":3}', expectedBookJson: '{"rev":2}',
+  });
+  assert.equal(broke.status, 'insufficient');
+  assert.equal((await db.getUserById('p1')).coins, 45);
+
+  const starterStale = await db.openStarterPack({
+    id: 's1', userId: 'p1', card: { id: '022', variant: 'normal' }, idempotencyKey: 'st', now: 4, pocketStartAt: 4,
+    bookJson: '{"rev":3}', expectedBookJson: '{"rev":9}',
+  });
+  assert.equal(starterStale.status, 'stale');
+  const starter = await db.openStarterPack({
+    id: 's1', userId: 'p1', card: { id: '022', variant: 'normal' }, idempotencyKey: 'st', now: 4, pocketStartAt: 4,
+    bookJson: '{"rev":3}', expectedBookJson: '{"rev":2}', metaJson: '{"coinDelta":5}', coinDelta: 5,
+  });
+  assert.equal(starter.status, 'created');
+  assert.equal(starter.opening.meta_json, '{"coinDelta":5}');
+  user = await db.getUserById('p1');
+  assert.equal(user.coins, 45 + 100 + 5);
+  assert.equal(user.book_json, '{"rev":3}');
+  assert.equal((await db.openStarterPack({ id: 's2', userId: 'p1', card: { id: '022', variant: 'alt' }, idempotencyKey: 'st2', now: 5, pocketStartAt: 5 })).status, 'replay');
+
+  const milestoneStale = await db.openMilestonePack({
+    id: 'm1', userId: 'p1', packId: 'milestone-passbook', card: { id: '013', variant: 'normal' }, idempotencyKey: 'ms', now: 5,
+    bookJson: '{"rev":4}', expectedBookJson: '{"rev":2}',
+  });
+  assert.equal(milestoneStale.status, 'stale');
+  const milestone = await db.openMilestonePack({
+    id: 'm1', userId: 'p1', packId: 'milestone-passbook', cards: [{ id: '013', variant: 'normal' }, { id: 's2', variant: 'normal', bonusFrom: '007' }],
+    idempotencyKey: 'ms', now: 5, bookJson: '{"rev":4}', expectedBookJson: '{"rev":3}', nextLuck: 7,
+  });
+  assert.equal(milestone.status, 'created');
+  user = await db.getUserById('p1');
+  assert.equal(user.luck, 7);
+  assert.equal(user.book_json, '{"rev":4}');
+  assert.ok((await db.getCollection('p1')).some((row) => row.card_id === 's2'));
+});

@@ -5,6 +5,7 @@ import {
   formatDiceTime,
 } from "./RiskDiceStage";
 import {
+  BrassPadlockGlyph,
   GreedRingGlyph,
   HourglassGlyph,
   IcosahedronGlyph,
@@ -26,13 +27,17 @@ import "../styles/luck-eggs.css";
 
 /* ============================================================================
  * MASADORA LUCK PASSBOOK DOCK (№ 013 幸运存折 × 幸运遗物回涌 × № 025 风险骰子)
- * - Appears naturally ONLY after the player acquires card No. 013 Luck Passbook!
+ * - v4: 奇运 always accrues in the background; it is only VISIBLE while
+ *   № 013 幸运存折 sits in Book! (`luckVisible`, from session.adventure).
+ *   Hidden → one compact locked chip, never the meter or the number.
+ * - Visible → the gauge with the reset floor (底运) marked on it.
  * - Uses evocative canon-inspired descriptions (never leaks raw odds formulas).
  * - Animates owned Lucky Relic thumbnails hopping one by one whenever the
  *   passbook empties on a jackpot and bounces back up to the relic floor!
  * ============================================================================ */
 export default function LuckDock({
   luck = 0,
+  luckVisible,
   dice = null,
   ownedCardIds,
   book = null,
@@ -41,7 +46,10 @@ export default function LuckDock({
   onVisitCard = null,
   onOpenDice = null,
 }) {
-  const hasPassbook = book ? Boolean(book.hasPassbook) : Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
+  const passbookInBook = book ? Boolean(book.luckVisible ?? book.hasPassbook) : Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
+  // The prop (session.adventure.luckVisible) wins; older sessions fall back to the Book! flags.
+  const hasPassbook = typeof luckVisible === "boolean" ? luckVisible : passbookInBook;
+  const ownsPassbook = Boolean(ownedCardIds?.has?.(LUCK_PASSBOOK_CARD_ID));
   const ownsDice = book ? Boolean(book.hasDice) : Boolean(ownedCardIds?.has(RISK_DICE_CARD_ID));
   const floor = useMemo(
     () =>
@@ -116,15 +124,39 @@ export default function LuckDock({
     };
   }, [hasPassbook, onFloorEventConsumed, recentFloorEvent]);
 
-  // Stay hidden unless 013 Luck Passbook or 025 Risky Dice is placed in Book!
+  // 奇运 is hidden: one compact locked chip (luck keeps accruing invisibly).
+  const lockedChip = (
+    <button
+      type="button"
+      className={"fortune-lock" + (ownsPassbook ? " is-owned" : "")}
+      disabled={!ownsPassbook || !onVisitCard}
+      onClick={() => {
+        playClick();
+        onVisitCard?.(LUCK_PASSBOOK_CARD_ID);
+      }}
+      aria-label={ownsPassbook ? "把 013 幸运存折放进 Book! 才能看见奇运 · 查看 013" : "把 013 幸运存折放进 Book! 才能看见奇运"}
+    >
+      <span className="fortune-lock-icon" aria-hidden="true">
+        <PassbookGlyph size={14} />
+        <BrassPadlockGlyph size={11} className="fortune-lock-pad" />
+      </span>
+      <span className="fortune-lock-text">把 013 幸运存折放进 Book! 才能看见奇运</span>
+    </button>
+  );
+
   if (!hasPassbook && !ownsDice) {
-    return null;
+    return (
+      <section className="fortune-dock is-locked" aria-label="奇运积蓄（未显示）">
+        {lockedChip}
+      </section>
+    );
   }
 
   const displayLuck = animLuck !== null ? animLuck : clampLuck(luck);
   const summary = computeLuckSummary(displayLuck);
   const safeDice = dice || computeDiceState({ diceAccrualAt: null, ownsDice });
   const pct = Math.max(0, Math.min(100, Math.round((displayLuck / MAX_LUCK) * 100)));
+  const floorPct = Math.max(0, Math.min(100, Math.round(Number(floor.total) || 0)));
 
   return (
     <section
@@ -183,9 +215,18 @@ export default function LuckDock({
                 aria-valuenow={displayLuck}
                 aria-valuemin={0}
                 aria-valuemax={MAX_LUCK}
+                aria-valuetext={floorPct > 0 ? `${pct}% · 清空后回到 ${floorPct}%` : `${pct}%`}
               >
                 <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
                 <div className="fortune-gauge-ticks" aria-hidden="true" />
+                {floorPct > 0 && (
+                  <i
+                    className="fortune-gauge-floor"
+                    style={{ left: `${floorPct}%` }}
+                    title={`重置底运 ${floorPct}%：清空后从这里起步`}
+                    aria-hidden="true"
+                  />
+                )}
               </div>
 
               <div className="fd-meta-row">
@@ -253,17 +294,7 @@ export default function LuckDock({
             </div>
           </>
         ) : (
-          <div className="fd-copy">
-            <div className="fd-title-row">
-              <strong className="fd-passbook-title">
-                <PassbookGlyph size={14} />
-                <span>多利亚斯风险赌台已就绪</span>
-              </strong>
-            </div>
-            <p className="fd-lore-note">
-              025 风险骰子已在 Book! 出战。如需将大吉好运积存到幸运存折中，请同时放入「№ 013 幸运存折」。
-            </p>
-          </div>
+          <div className="fd-copy">{lockedChip}</div>
         )}
       </div>
 

@@ -250,35 +250,15 @@
 .affix-line.is-compact .al-seal { width: 14px; height: 14px; font-size: 8.5px; }
 .affix-line.is-compact .al-more { width: 15px; height: 15px; }
 
-/* 负片: the whole tag is printed in negative */
-.affix-line.is-negative {
-  --acc: var(--ink-900);
-  --acc-ink: var(--paper);
-  border-color: var(--ink-900);
-  background:
-    repeating-linear-gradient(180deg, var(--ink-900) 0 3px, transparent 3px 7px) right 4px top 0 / 4px 100% no-repeat,
-    var(--paper);
-  box-shadow: 0 3px 0 rgba(10, 6, 34, 0.55);
-  color: var(--ink-900);
-}
-
-.affix-line.is-negative .al-rank { background: var(--ink-900); }
-.affix-line.is-negative .al-rank b { color: var(--paper); }
-.affix-line.is-negative .al-glyph { color: var(--paper); --glyph-ink: var(--ink-900); }
-.affix-line.is-negative .al-name { color: var(--ink-900); text-shadow: none; }
-.affix-line.is-negative .al-text { color: var(--ink-700); font-weight: 600; }
-.affix-line.is-negative .al-more { color: var(--ink-900); background: rgba(22, 19, 46, 0.08); }
-
-/* 玻璃: hairline cracks + cold sheen */
-.affix-line.is-glass::before {
+/* 晶脆: hairline cracks across the tag (static) */
+.affix-line.is-crystal::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(115deg, transparent 40%, rgba(190, 235, 255, 0.14) 50%, transparent 60%),
-    linear-gradient(62deg, transparent 49.4%, rgba(210, 240, 255, 0.32) 50%, transparent 50.6%) 70% 0 / 60px 100% no-repeat,
-    linear-gradient(-48deg, transparent 49.4%, rgba(210, 240, 255, 0.26) 50%, transparent 50.6%) 82% 0 / 40px 100% no-repeat;
+    linear-gradient(62deg, transparent 49.4%, color-mix(in srgb, var(--sea-hi) 34%, transparent) 50%, transparent 50.6%) 70% 0 / 60px 100% no-repeat,
+    linear-gradient(-48deg, transparent 49.4%, color-mix(in srgb, var(--sea-hi) 26%, transparent) 50%, transparent 50.6%) 82% 0 / 40px 100% no-repeat;
 }
 
 .affix-line.is-cursed .al-text { color: var(--coral-hi); }
@@ -306,7 +286,123 @@
 .affix-gems .ag.rank-S { background: var(--al-s); box-shadow: 0 0 6px var(--al-s); }
 .affix-gems .ag.rank-SS { background: var(--al-ss); box-shadow: 0 0 6px var(--al-ss); }
 .affix-gems .ag.is-ex { clip-path: circle(50%); width: 7px; height: 7px; }
-.affix-gems .ag.is-negative { background: var(--paper); outline: 1px solid var(--ink-900); }
+
+/* Glyph chips: one die-cut sticker per worn universal affix, in its rank colour */
+.affix-chips {
+  --al-d: var(--rar-d);
+  --al-b: var(--rar-b);
+  --al-a: var(--rar-a);
+  --al-s: var(--rar-s);
+  --al-ss: var(--sun);
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.ax-chip {
+  --c: var(--al-d);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: var(--r-xs);
+  border: 1.5px solid var(--ink-900);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, var(--paper)) 0 42%, var(--c) 42%);
+  color: var(--ink-900);
+  box-shadow: 0 2px 0 var(--ink-900);
+}
+.ax-chip.rank-B { --c: var(--al-b); }
+.ax-chip.rank-A { --c: var(--al-a); }
+.ax-chip.rank-S { --c: var(--al-s); }
+.ax-chip.rank-SS { --c: var(--al-ss); }
+.ax-chip .gi-glyph { stroke-width: 1.9; }
+.ax-chip.is-boosted::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 6px solid var(--leaf);
+  filter: drop-shadow(0 1px 0 var(--ink-900));
+}
+
+/* ==========================================================================
+   GROWTH · level badge, exp bar, meter (cardExp levels and the nine eggs)
+   ========================================================================== */
+
+.gx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--leaf);
+  color: var(--ink-900);
+  box-shadow: 0 1.5px 0 var(--ink-900);
+  white-space: nowrap;
+}
+.gx-badge b { font: 400 11px/1 var(--font-num); letter-spacing: 0.02em; }
+.gx-badge.is-egg { background: var(--paper-2); padding-left: 3px; }
+.gx-badge.is-egg b { font: 400 11px/1 var(--font-display); }
+.gx-badge.is-awake { background: var(--sun); }
+.gx-badge .gi-glyph { flex: none; }
+
+.gx-bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  border: 1px solid var(--ink-900);
+  background: var(--paper);
+  overflow: hidden;
+}
+.gx-bar i {
+  display: block;
+  height: 100%;
+  background: var(--leaf);
+  transform-origin: left center;
+  transition: transform var(--dur-3) var(--ease-out);
+}
+.gx-bar.is-full i { background: var(--sun); }
+
+.gx-meter {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px 8px;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--ink-900);
+  background: color-mix(in srgb, var(--leaf) 12%, var(--night-700));
+  box-shadow: inset 0 1px 0 var(--panel-hi), 0 3px 0 rgba(10, 6, 34, 0.55);
+}
+.gx-meter.is-egg { background: color-mix(in srgb, var(--paper-2) 10%, var(--night-700)); }
+.gx-meter.is-awake { background: color-mix(in srgb, var(--sun) 14%, var(--night-700)); }
+.gx-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.gx-label {
+  flex: 1;
+  min-width: 0;
+  font: 400 13.5px/1.2 var(--font-display);
+  color: var(--cream);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gx-count { font: 400 13px/1 var(--font-num); color: var(--leaf-hi); white-space: nowrap; }
+.gx-meter.is-awake .gx-count { color: var(--sun-hi); }
+.gx-meter .gx-bar { height: 6px; }
+.gx-next {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--on-night-2);
+}
+.gx-meter.is-compact { padding: 5px 8px 6px; gap: 4px; }
+.gx-meter.is-compact .gx-label { font-size: 12.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gx-bar i { transition: none; }
+}
 
 /* ==========================================================================
    SEQUENTIAL REVEAL (opening)

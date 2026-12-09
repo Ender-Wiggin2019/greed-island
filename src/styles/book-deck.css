@@ -1,9 +1,6 @@
 /* ==========================================================================
-   GREED ISLAND · "BOOK!" ACTIVE DECK, AFFIX BADGES, PLAY-GUIDE & BETA MODAL
-   Follows docs/ui-design-guidelines.md:
-   - Masadora pine velvet (#0c130f / #101c16), walnut frame, hammered brass
-   - Unified D / B / A / S / SS rarity palette matching src/utils/rarity.js
-   - Zero Unicode emojis
+   GREED ISLAND · BOOK! SHOP RAIL + HARVEST SCOREBOARD, PLAY-GUIDE & MISC
+   Island Pop tokens only (src/styles/tokens.css) · zero Unicode emojis.
    ========================================================================== */
 
 /* ---------- Unified Affix Rarity Badges (D / B / A / S / SS) ---------- */
@@ -36,14 +33,15 @@
 /* Card detail affix panel (.detail-affix-panel / .dap-*) lives in styles/card-detail.css. */
 
 /* ==========================================================================
-   SHOP RAIL — the Book! row under the counter (BookDeckDock · .book-rail)
-   Night panel, sun accent: "Book!" sticker button, card sockets, score plate.
+   SHOP RAIL — the Book! row under the vault dock (BookDeckDock · .book-rail)
+   Night panel, sun accent: "Book!" sticker button, card sockets and the
+   harvest scoreboard 底金 (sea) × 倍率 (coral flame) = 金币 (sun).
+   Harvest replay: vault tokens drop on the board, cards hop left → right with
+   popups, retriggers bounce twice, crystals crack, the total slams.
+   Only transform / opacity animate.
    ========================================================================== */
 section.book-rail {
-  --c-base: var(--sun);
-  --c-mult: var(--coral);
-  --c-x: var(--pink);
-  --brass-hi: var(--sun-hi);
+  --guide-radius: var(--r-lg);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -81,22 +79,7 @@ section.book-rail::before {
 
 section.book-rail.is-live {
   box-shadow: 0 0 0 3px var(--sun), var(--pop-panel);
-}
-
-/* Guided state: a breathing sun ring (opacity only). */
-section.book-rail.is-guided::after {
-  content: "";
-  position: absolute;
-  inset: -7px;
-  border-radius: calc(var(--r-lg) + 6px);
-  border: 3px solid var(--sun);
-  pointer-events: none;
-  animation: br-guide-ring 1.6s ease-in-out infinite;
-}
-
-@keyframes br-guide-ring {
-  0%, 100% { opacity: 0.2; }
-  50% { opacity: 1; }
+  cursor: pointer;
 }
 
 .book-rail .br-open {
@@ -167,8 +150,8 @@ section.book-rail.is-guided::after {
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
-  padding: 28px 8px 6px;
-  margin: -22px -6px 0;
+  padding: 30px 8px 6px;
+  margin: -24px -6px 0;
   overflow-x: auto;
   scrollbar-width: none;
   cursor: pointer;
@@ -193,7 +176,15 @@ section.book-rail.is-guided::after {
 .book-rail .br-slot.tier-cosmos { --rim: var(--rar-s); }
 .book-rail .br-slot.tier-mythic { --rim: var(--rar-ss); }
 
-.book-rail .br-slot img {
+.book-rail .br-art {
+  position: relative;
+  display: block;
+  width: 54px;
+  aspect-ratio: 63 / 88;
+}
+
+.book-rail .br-art img {
+  display: block;
   width: 54px;
   aspect-ratio: 63 / 88;
   object-fit: cover;
@@ -202,10 +193,8 @@ section.book-rail.is-guided::after {
   box-shadow: 0 0 0 2px var(--rim), 0 4px 0 2px var(--ink-900);
 }
 
-.book-rail .br-slot .bks-ed {
-  inset: 0 0 auto 0;
-  height: auto;
-  aspect-ratio: 63 / 88;
+.book-rail .br-art .bks-ed {
+  inset: 0;
   border-radius: 6px;
 }
 
@@ -222,19 +211,58 @@ section.book-rail.is-guided::after {
   filter: grayscale(1) brightness(0.5);
 }
 
-.book-rail .br-slot.is-active {
-  z-index: 2;
-  transform: translateY(-8px) scale(1.1);
+/* Replay: the resolving card hops (twice on a retrigger). */
+.book-rail .br-slot.is-active { z-index: 3; }
+
+.book-rail .br-slot.is-active .br-art {
+  animation: br-hop 0.42s var(--ease-pop) both;
+}
+
+.book-rail .br-slot.is-retrigger .br-art {
+  animation: br-hop-twice 0.72s var(--ease-pop) both;
 }
 
 .book-rail .br-slot.is-active img {
   box-shadow: 0 0 0 3px var(--sun), 0 6px 0 3px var(--ink-900);
 }
 
+.book-rail .br-slot.is-cracked img {
+  filter: brightness(0.82) saturate(0.7);
+}
+
+.book-rail .br-crack {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: grid;
+  place-items: center;
+  color: var(--cream);
+  filter: drop-shadow(0 1px 0 var(--ink-900)) drop-shadow(0 0 2px var(--ink-900));
+  pointer-events: none;
+  animation: br-crack-in 0.36s var(--ease-pop) both;
+}
+
+.book-rail .br-vault-tag {
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
 .book-rail .br-free {
   position: absolute;
   top: 50px;
   left: 50%;
+  z-index: 12;
   padding: 2px 5px 1px;
   border-radius: 4px;
   border: 1.5px solid var(--ink-900);
@@ -254,7 +282,7 @@ section.book-rail.is-guided::after {
 
 .book-rail .br-slot.is-empty {
   border: 2px dashed var(--on-night-line-2);
-  background: rgba(18, 12, 51, 0.35);
+  background: color-mix(in srgb, var(--night-950) 35%, transparent);
 }
 
 .book-rail .br-slot.is-locked {
@@ -269,27 +297,135 @@ section.book-rail.is-guided::after {
   color: var(--on-night-2);
 }
 
-.book-rail .bks-pop {
-  top: -10px;
-  padding: 4px 7px 3px;
+/* ---------- Step popups (above each card) ---------- */
+.book-rail .br-pop {
+  position: absolute;
+  left: 50%;
+  top: -16px;
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px 3px;
   border: 1.5px solid var(--ink-900);
   border-radius: var(--r-pill);
-  font: 400 14px/1 var(--font-num);
+  background: linear-gradient(180deg, var(--sea-hi) 0 45%, var(--sea) 45%);
   color: var(--ink-900);
+  font: 400 15px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   box-shadow: var(--pop-1);
+  pointer-events: none;
+  animation: br-pop 0.95s var(--ease-pop) both;
 }
-.book-rail .bks-pop.is-mult,
-.book-rail .bks-pop.is-xmult { color: var(--cream); }
-.book-rail .bks-pop.is-minus { background: var(--night-950); color: var(--coral-hi); }
-.book-rail .bks-pop.is-luck { background: var(--leaf); color: var(--ink-900); }
-.book-rail .bks-pop.is-note { background: var(--night-950); color: var(--sun-hi); font: 400 11px/1 var(--font-display); }
 
-/* Score plate: 基数 × 倍率 = 回本 as three stickers on a paper tab */
+.book-rail .br-pop em {
+  padding-left: 2px;
+  font: 400 10px/1 var(--font-display);
+  font-style: normal;
+}
+
+.book-rail .br-pop.is-vault {
+  background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%);
+}
+
+.book-rail .br-pop.is-mult,
+.book-rail .br-pop.is-xmult {
+  background: linear-gradient(180deg, var(--coral-hi) 0 45%, var(--coral) 45%);
+  color: var(--cream);
+  text-shadow: 0 1px 0 var(--ink-900);
+}
+
+.book-rail .br-pop.is-xmult { font-size: 17px; }
+
+.book-rail .br-pop.is-minus {
+  background: var(--night-950);
+  color: var(--coral-hi);
+}
+
+.book-rail .br-pop.is-crystal {
+  background: var(--pink);
+  color: var(--ink-900);
+  font-size: 17px;
+  animation-name: br-pop-burst;
+}
+
+.book-rail .br-pop.is-dice.is-good { background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%); }
+.book-rail .br-pop.is-dice.is-bad { background: var(--ink-900); color: var(--coral-hi); }
+.book-rail .br-pop.is-luck { background: var(--leaf); }
+
+.book-rail .br-pop.is-note {
+  background: var(--night-950);
+  color: var(--sun-hi);
+  font: 400 12px/1 var(--font-display);
+}
+
+.book-rail .br-pop.is-retrigger {
+  animation-name: br-pop-twice;
+  animation-duration: 1.1s;
+}
+
+@keyframes br-hop {
+  0% { transform: translateY(0) scale(1); }
+  40% { transform: translateY(-12px) scale(1.12) rotate(-3deg); }
+  100% { transform: translateY(-6px) scale(1.08); }
+}
+
+@keyframes br-hop-twice {
+  0% { transform: translateY(0) scale(1); }
+  24% { transform: translateY(-12px) scale(1.12) rotate(-3deg); }
+  48% { transform: translateY(-2px) scale(1.04); }
+  74% { transform: translateY(-13px) scale(1.14) rotate(3deg); }
+  100% { transform: translateY(-6px) scale(1.08); }
+}
+
+@keyframes br-pop {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.5); }
+  22% { opacity: 1; transform: translate(-50%, -12px) scale(1.15); }
+  40% { transform: translate(-50%, -8px) scale(1); }
+  80% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -22px) scale(0.95); }
+}
+
+@keyframes br-pop-twice {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(0.5); }
+  15% { opacity: 1; transform: translate(-50%, -14px) scale(1.15); }
+  30% { transform: translate(-50%, -4px) scale(0.98); }
+  45% { transform: translate(-50%, -17px) scale(1.14); }
+  60% { transform: translate(-50%, -9px) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -22px) scale(0.95); }
+}
+
+@keyframes br-pop-burst {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.3) rotate(-12deg); }
+  25% { opacity: 1; transform: translate(-50%, -14px) scale(1.35) rotate(6deg); }
+  45% { transform: translate(-50%, -10px) scale(1) rotate(-2deg); }
+  85% { opacity: 1; transform: translate(-50%, -14px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -24px) scale(1); }
+}
+
+@keyframes br-crack-in {
+  from { opacity: 0; transform: scale(1.6) rotate(-14deg); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Scoreboard: 底金 × 倍率 = 金币 ---------- */
 .book-rail .br-score {
   grid-area: score;
+  min-width: 0;
 }
 
-.book-rail .bk-ledger {
+.hv-board {
+  position: relative;
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+
+.hv-cells {
+  display: flex;
+  align-items: center;
   gap: 6px;
   padding: 6px 8px;
   border-radius: var(--r-md);
@@ -299,113 +435,233 @@ section.book-rail.is-guided::after {
   box-shadow: var(--pop-2);
 }
 
-.book-rail .bkl-cell {
-  min-width: 52px;
+.hv-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 50px;
   padding: 4px 8px 5px;
+  border: 2px solid transparent;
   border-radius: var(--r-sm);
 }
 
-.book-rail .bkl-cell small {
+.hv-cell small {
   font: 400 11px/1 var(--font-display);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   white-space: nowrap;
-  opacity: 1;
 }
 
-.book-rail .bkl-cell b,
-.book-rail .bk-ledger.is-compact .bkl-cell b {
+.hv-cell b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   margin-top: 4px;
+  min-height: 22px;
   font: 400 19px/1 var(--font-num);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.book-rail .bkl-cell.is-base {
-  border: 2px solid var(--ink-900);
-  background: var(--sun);
+.hv-cell.is-base {
+  border-color: var(--ink-900);
+  background: linear-gradient(180deg, var(--sea-hi) 0 45%, var(--sea) 45%);
   color: var(--ink-900);
-  box-shadow: none;
 }
 
-.book-rail .bkl-cell.is-mult {
-  border: 2px solid var(--ink-900);
-  background: var(--coral);
+.hv-cell.is-mult {
+  border-color: var(--ink-900);
+  background: linear-gradient(180deg, var(--coral-hi) 0 45%, var(--coral) 45%);
   color: var(--cream);
-  box-shadow: none;
 }
 
-.book-rail .bkl-cell.is-mult b { text-shadow: 0 2px 0 var(--ink-900); }
+.hv-cell.is-mult b { text-shadow: 0 2px 0 var(--ink-900); }
 
-.book-rail .bkl-op {
+.hv-op {
   font: 400 18px/1 var(--font-num);
   color: var(--ink-soft);
 }
 
-.book-rail .bkl-cell.is-total {
-  color: var(--ink-900);
+.hv-cell.is-total {
+  align-items: flex-start;
+  min-width: 80px;
 }
 
-.book-rail .bkl-cell.is-total small { color: var(--ink-soft); }
+.hv-cell.is-total small { color: var(--ink-soft); }
+.hv-cell.is-total b { font-size: 23px; }
 
-.book-rail .bkl-cell.is-total b,
-.book-rail .bk-ledger.is-compact .bkl-cell.is-total b {
-  font-size: 24px;
+.hv-board.is-landed .hv-cell.is-total {
+  border-color: var(--ink-900);
+  background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%);
 }
 
-.book-rail .bk-ledger.is-profit .bkl-cell.is-total b {
-  color: var(--leaf-deep);
-  text-shadow: none;
+.hv-board.is-landed .hv-cell.is-total small { color: var(--ink-900); }
+
+.hv-cell.is-slam {
+  animation: hv-slam 0.5s var(--ease-pop) both;
 }
 
-.book-rail .bk-ledger.is-zeroed .bkl-cell.is-total b { color: var(--coral-deep); }
+.hv-board.is-landed .hv-cells {
+  animation: hv-thud 0.42s var(--ease-out) 0.12s;
+}
 
-.book-rail .bkl-cell.is-total em { color: var(--ink-soft); }
-
-.book-rail .bkl-flag {
-  border-radius: 4px;
-  background: var(--paper-2);
+.hv-board.is-zeroed .hv-cell.is-total b {
   color: var(--coral-deep);
+  text-decoration: line-through;
 }
 
-.book-rail .br-chips {
-  grid-area: chips;
-  margin-top: 10px;
+.hv-cell.is-pulse {
+  animation: hv-pulse 0.3s var(--ease-pop);
+}
+
+.hv-wait {
+  font: 400 14px/1 var(--font-display) !important;
+  color: var(--ink-soft);
+}
+
+.hv-pending {
+  gap: 4px !important;
+}
+
+.hv-pending i {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-900);
+  animation: hv-dot 0.9s var(--ease-out) infinite;
+}
+
+.hv-pending i:nth-child(2) { animation-delay: 0.15s; }
+.hv-pending i:nth-child(3) { animation-delay: 0.3s; }
+
+/* Vault tokens dropping onto the board */
+.hv-drops {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 100%;
 }
 
-.book-rail .bks-chip {
+.hv-drop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 2px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  animation: hv-drop 0.5s var(--ease-pop) both;
+}
+
+.hv-drop img {
+  width: 16px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--ink-900);
+}
+
+.hv-drop b { font: 400 13px/1 var(--font-num); }
+
+.hv-burst {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px 2px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--pink);
+  color: var(--ink-900);
+  font: 400 13px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+}
+
+.hv-burst.is-pulse { animation: hv-pulse 0.36s var(--ease-pop); }
+
+.hv-flag {
+  padding: 3px 9px 2px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--coral-hi);
+  font: 400 12px/1.2 var(--font-display);
+}
+
+@keyframes hv-pulse {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18) rotate(-2deg); }
+  100% { transform: scale(1); }
+}
+
+@keyframes hv-slam {
+  0% { opacity: 0; transform: scale(1.9) rotate(-6deg); }
+  55% { opacity: 1; transform: scale(0.92) rotate(1deg); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes hv-thud {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(3px); }
+  60% { transform: translateY(-1px); }
+  100% { transform: translateY(0); }
+}
+
+@keyframes hv-drop {
+  0% { opacity: 0; transform: translateY(-26px) rotate(-8deg) scale(0.8); }
+  60% { opacity: 1; transform: translateY(3px) rotate(2deg) scale(1.05); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes hv-dot {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-5px); }
+}
+
+/* ---------- Notes after the total (dice, free pack, level-ups) ---------- */
+.book-rail .br-chips {
+  grid-area: chips;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.book-rail .br-skip {
+  padding: 4px 2px;
+  font: 400 12px/1 var(--font-display);
+  color: var(--on-night-3);
+}
+
+.book-rail .br-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   height: 26px;
   padding: 0 10px;
   border-radius: var(--r-pill);
   border: 1.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
   font: 400 13px/1 var(--font-display);
-  letter-spacing: 0.02em;
   box-shadow: var(--pop-1);
+  animation: hv-drop 0.45s var(--ease-pop) both;
 }
 
-section.book-rail .bks-chip.is-res {
-  background: var(--leaf);
-  color: var(--ink-900);
-  border-color: var(--ink-900);
-  box-shadow: var(--pop-1);
-}
-
-section.book-rail .bks-chip.is-res.is-strong {
+.book-rail .br-note.is-level {
+  padding-left: 3px;
   background: var(--sun);
-  color: var(--ink-900);
 }
 
-section.book-rail .bks-chip.is-syn {
-  background: var(--pink);
-  color: var(--ink-900);
-  border-color: var(--ink-900);
-  box-shadow: var(--pop-1);
-}
-
-section.book-rail .bks-chip.is-banner {
-  background: var(--sun);
-  color: var(--ink-900);
+.book-rail .br-note img {
+  width: 14px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--ink-900);
 }
 
 .book-rail .br-hint {
@@ -442,29 +698,39 @@ section.book-rail .bks-chip.is-banner {
   .book-rail .br-open-text b { font-size: 20px; }
   .book-rail .br-row {
     margin: -8px -4px 0;
-    padding: 18px 4px 4px;
+    padding: 24px 4px 4px;
   }
-  .book-rail .bk-ledger {
+  .hv-cells {
     gap: 3px;
     padding: 4px 5px;
   }
-  .book-rail .bkl-cell {
+  .hv-cell {
     min-width: 0;
     padding: 3px 5px 4px;
   }
-  .book-rail .bkl-cell small { font-size: 10px; letter-spacing: 0; }
-  .book-rail .bkl-cell b,
-  .book-rail .bk-ledger.is-compact .bkl-cell b { font-size: 16px; }
-  .book-rail .bkl-cell.is-total b,
-  .book-rail .bk-ledger.is-compact .bkl-cell.is-total b { font-size: 20px; }
-  .book-rail .bkl-op { font-size: 14px; }}
+  .hv-cell small { font-size: 10px; letter-spacing: 0; }
+  .hv-cell b { font-size: 16px; min-height: 19px; }
+  .hv-cell.is-total { min-width: 0; }
+  .hv-cell.is-total b { font-size: 19px; }
+  .hv-op { font-size: 14px; }
+  .book-rail .br-chips { justify-content: flex-start; }
+}
 
 @media (max-width: 370px) {
   .book-rail .br-open-ring { display: none; }
-  .book-rail .br-open { padding-left: 12px; }}
+  .book-rail .br-open { padding-left: 12px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  section.book-rail.is-guided::after { animation: none; opacity: 1; }}
+  .book-rail .br-slot.is-active .br-art,
+  .book-rail .br-slot.is-retrigger .br-art,
+  .hv-pending i,
+  .hv-board.is-landed .hv-cells,
+  .hv-drop,
+  .book-rail .br-note {
+    animation: none;
+  }
+}
 
 /* ---------- In-Play Guide Banner (paper sticker · leaf accent) ---------- */
 .play-guide-strip {

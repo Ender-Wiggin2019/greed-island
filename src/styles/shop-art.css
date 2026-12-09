@@ -7,6 +7,26 @@
 .pack-stage.shop-art-v3.spell { --stage: #194749; --stage-dark: #122829; --sig: #a2dfd5; --tear-glow: #9ee5d0; }
 .pack-stage.shop-art-v3.rare { --stage: #492a43; --stage-dark: #231723; --sig: #e4a7df; --tear-glow: #f2b8ec; --pack-prism-a: #b196cb6b; }
 .pack-stage.shop-art-v3.starter { --stage: #4e3b1b; --stage-dark: #161f1a; --sig: #f5d47e; --tear-glow: #ffe48a; --pack-prism-a: #f0cc7578; --pack-prism-b: #82e8c052; }
+/* v4 ladder wrappers (指定包 / 指定三连 / 全幅包): Island Pop tokens only. */
+.pack-stage.shop-art-v3.pure_slot {
+  --stage: var(--night-600); --stage-dark: var(--night-950); --sig: var(--sky); --tear-glow: var(--sea-hi);
+  --pack-prism-a: color-mix(in srgb, var(--sky) 38%, transparent);
+  --pack-prism-b: color-mix(in srgb, var(--sun-hi) 30%, transparent);
+}
+.pack-stage.shop-art-v3.slot_trio {
+  --stage: var(--night-600); --stage-dark: var(--night-950); --sig: var(--sun); --tear-glow: var(--sun-hi);
+  --pack-prism-a: color-mix(in srgb, var(--sun) 40%, transparent);
+  --pack-prism-b: color-mix(in srgb, var(--sky) 32%, transparent);
+}
+.pack-stage.shop-art-v3.full_art {
+  --stage: var(--night-500); --stage-dark: var(--night-950); --sig: var(--sun-hi); --tear-glow: var(--pink);
+  --pack-prism-a: color-mix(in srgb, var(--pink) 44%, transparent);
+  --pack-prism-b: color-mix(in srgb, var(--sea) 40%, transparent);
+}
+/* 全幅包: the diamond foil reads stronger than any other wrapper */
+.pack-stage.shop-art-v3.full_art .packet-holo { opacity: calc(.5 + var(--card-opacity, .4) * .5); filter: saturate(1.6); }
+.pack-stage.shop-art-v3.full_art .packet-foil-prism { opacity: calc(.14 + var(--card-opacity) * .3); }
+
 .pack-stage.shop-art-v3 .packet-body-layer, .pack-stage.shop-art-v3 .packet-top-strip { clip-path: inset(0); }
 .pack-stage.shop-art-v3 :is(.packet-foil-sheen,.packet-foil-prism,.packet-foil-glare) {
   mask: var(--wrapper-mask) center / 100% 100% no-repeat;
@@ -112,6 +132,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pack-stage.shop-art-v3 :is(.packet-holo, .packet-glitter) { opacity: .3; }
+  .pack-stage.shop-art-v3.full_art .packet-holo { opacity: .38; }
 }
 
 /* ---- Cards inside the pouch (opening stage only) ---- */

@@ -21,15 +21,30 @@ test("rarity tier boundaries keep A exclusive to Epic (holo) and place B/C in Fi
 test("rebalanced pack odds keep Epic (A) genuinely scarce instead of dominating standard packs", () => {
   const relic = PACK_CONFIG.find((p) => p.id === "relic");
   const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
+  const pureSlot = PACK_CONFIG.find((p) => p.id === "pure_slot");
+  const rare = PACK_CONFIG.find((p) => p.id === "rare");
 
+  // 指定包: regular specified cards only — A stays scarce, B/C dominates.
+  const slotOdds = Object.fromEntries(summarizePackOdds(cards, pureSlot, 0).map((o) => [o.id, o.prob]));
+  assert.ok(slotOdds.holo < 0.22, `expected pure_slot A Epic < 22%, got ${(slotOdds.holo * 100).toFixed(2)}%`);
+  assert.ok(slotOdds.satin > 0.50, `expected pure_slot B/C Fine > 50%, got ${(slotOdds.satin * 100).toFixed(2)}%`);
+  assert.ok(slotOdds.mythic < slotOdds.cosmos && slotOdds.cosmos < slotOdds.holo);
+
+  // 基础包: mixed with item junk, so plain D–H pulls outweigh any single rare tier.
   const relicOdds = Object.fromEntries(summarizePackOdds(cards, relic, 0).map((o) => [o.id, o.prob]));
-  assert.ok(relicOdds.holo < 0.22, `expected relic A Epic < 22%, got ${(relicOdds.holo * 100).toFixed(2)}%`);
-  assert.ok(relicOdds.satin > 0.50, `expected relic B/C Fine > 50%, got ${(relicOdds.satin * 100).toFixed(2)}%`);
+  assert.ok(relicOdds.holo < 0.08, `expected relic A Epic < 8%, got ${(relicOdds.holo * 100).toFixed(2)}%`);
+  assert.ok(relicOdds.matte > relicOdds.satin, "expected relic junk (D–H) to outweigh B/C");
   assert.ok(relicOdds.mythic < relicOdds.cosmos && relicOdds.cosmos < relicOdds.holo);
 
   const advOdds = Object.fromEntries(summarizePackOdds(cards, adventure, 0).map((o) => [o.id, o.prob]));
   assert.ok(advOdds.holo < 0.08, `expected adventure A Epic < 8%, got ${(advOdds.holo * 100).toFixed(2)}%`);
   assert.ok(advOdds.mythic < advOdds.cosmos && advOdds.cosmos < advOdds.holo && advOdds.holo < advOdds.satin);
+
+  // 稀有包 keeps its explicit SS 7 / S 22 / A 71 shares.
+  const rareOdds = Object.fromEntries(summarizePackOdds(cards, rare, 0).map((o) => [o.id, o.prob]));
+  assert.equal(Number(rareOdds.mythic.toFixed(2)), 0.07);
+  assert.equal(Number(rareOdds.cosmos.toFixed(2)), 0.22);
+  assert.equal(Number(rareOdds.holo.toFixed(2)), 0.71);
 });
 
 test("reveal choreography escalates dramatically from D-H -> B/C -> A -> S -> SS -> Full-Art -> SS Full-Art", () => {

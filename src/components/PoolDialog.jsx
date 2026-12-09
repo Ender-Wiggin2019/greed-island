@@ -1,13 +1,46 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { Catalog, CardDetail } from "./Collection";
 import Dialog from "./Dialog";
-import { GreedRingGlyph } from "./IslandGlyphs";
+import { AffixPrismGlyph, GreedRingGlyph } from "./IslandGlyphs";
+import { isFullArtPack } from "./Pack";
 import { series } from "../game";
 import {
   LUCK_PASSBOOK_CARD_ID,
   eligibleCards as getPackCards,
   summarizePackOdds,
 } from "../game-rules";
+import "../styles/shop.css";
+
+/* ============================================================================
+ * 卡池档案 · PoolDialog (v4 pools, docs/gameplay-v4.md §3)
+ *
+ * Props: storyProgress pack cards owned ownedCardIds book onUpdateCardAffix
+ *   onToggleBookDeck luck dice onLuckUpdated onOpenDice onClose
+ *   + optional `severed` (card ids on an ACTIVE 014 sever board, e.g.
+ *     adventure.sever.active ? adventure.sever.cards : []). When omitted it
+ *     falls back to book.sever.cards if book.sever.active; those cards are
+ *     skipped exactly like the draw does.
+ *
+ * The pool comes from game-rules `eligibleCards` (→ pack-ladder `packPool`), so
+ * the 15 event-reserved cards are never listed; odds use `summarizePackOdds`
+ * with the same pool. 全幅包 shows its guaranteed full-art line instead of a rate.
+ * ========================================================================== */
+
+const NO_IDS = [];
+
+/* Only an active 014 board removes cards from the pools. */
+function severedIdsFrom(severed, book) {
+  const board = book?.sever;
+  const source = Array.isArray(severed)
+    ? severed
+    : severed instanceof Set
+      ? Array.from(severed)
+      : board && board.active && Array.isArray(board.cards)
+        ? board.cards
+        : null;
+  return source ? source.map(String) : NO_IDS;
+}
 
 export default function PoolDialog({
   storyProgress,
@@ -16,12 +49,14 @@ export default function PoolDialog({
   owned,
   ownedCardIds,
   book = null,
+  severed = null,
   onUpdateCardAffix = null,
   onToggleBookDeck = null,
   luck = 0,
   dice = null,
   onLuckUpdated,
   onOpenDice = null,
+  spells = null,
   onClose,
 }) {
   const [selected, select] = useState(null);
@@ -30,8 +65,21 @@ export default function PoolDialog({
   const returnPosition = useRef({ scroll: 0, focus: null });
 
   const hasPassbook = book ? Boolean(book.hasPassbook) : Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
-  const eligibleCards = useMemo(() => getPackCards(cards, pack), [cards, pack]);
-  const packOdds = useMemo(() => summarizePackOdds(cards, pack, 0), [cards, pack]);
+  const forceAlt = isFullArtPack(pack);
+  const severedIds = severedIdsFrom(severed, book);
+  const severedKey = severedIds.join(",");
+  const eligibleCards = useMemo(
+    () => getPackCards(cards, pack, { severed: severedIds }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cards, pack, severedKey],
+  );
+  const packOdds = useMemo(
+    () => summarizePackOdds(cards, pack, 0, { severed: severedIds }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cards, pack, severedKey],
+  );
+  // Reserved event cards are only ever pocket (slot) cards; spell pools never had them.
+  const mayHoldReserved = pack?.filter !== "spell";
 
   const discoveredCount = useMemo(
     () =>
@@ -69,16 +117,23 @@ export default function PoolDialog({
       }
     >
       <div ref={list} hidden={Boolean(selected)}>
+        {forceAlt && (
+          <p className="pool-guarantee pk-full_art">
+            <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />
+            必出全幅异画 · 双词条 A 阶起
+            <AffixPrismGlyph size={15} />
+          </p>
+        )}
         <p className="pool-info">
-          每包按原作稀有度抽取 <b>{pack.cardsPerPack}</b> 张，每张卡牌皆有机会邂逅全幅异画
+          每包按原作稀有度抽取 <b>{pack.cardsPerPack}</b> 张
+          {forceAlt ? "，张张都是全幅异画" : "，每张都有机会邂逅全幅异画"}
           {hasPassbook && luck > 0 && (
             <>
               （<GreedRingGlyph size={12} className="inline-glyph" /> 幸运存折正在积蓄好运）
             </>
           )}
-          。本卡池共收录{" "}
-          <b>{eligibleCards.length}</b> 种卡牌（已发掘{" "}
-          <b>{discoveredCount}</b> 种，未发掘卡位保持未知状态）。
+          。本卡池收录 <b>{eligibleCards.length}</b> 种，已发掘 <b>{discoveredCount}</b> 种。
+          {mayHoldReserved && <span className="pool-reserved-note">事件限定卡不入卡包</span>}
         </p>
         {packOdds.length > 0 && (
           <div className="pool-odds-strip" aria-label="稀有度爆率分布">
@@ -95,6 +150,7 @@ export default function PoolDialog({
           owned={owned}
           initialType="all"
           pool
+          spells={spells}
           onDetail={inspect}
         />
       </div>
@@ -113,6 +169,7 @@ export default function PoolDialog({
           dice={dice}
           onLuckUpdated={onLuckUpdated}
           onOpenDice={onOpenDice}
+          spells={spells}
           onVisitSeries={onClose}
         />
       )}

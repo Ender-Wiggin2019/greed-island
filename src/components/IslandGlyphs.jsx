@@ -742,3 +742,787 @@ export {
   NoticeScrollGlyph,
   RenewSparkGlyph,
 } from "../../shared/ui/info-glyphs.jsx";
+
+/* ---- v4 adventure glyphs ---- */
+/* Spell groups, duel intents, battle status, relics, the genie lamp and the
+ * flat geometric NPC busts used by SpellDock / BattleStage / EventStage.
+ * Engraved line glyphs (stroke currentColor) unless noted; NPC busts use the
+ * chunky sticker body (currentColor fill + ink keyline) so they read at 96px. */
+
+const ADV_STAR = (cx, cy, r = 2) =>
+  `${cx},${cy - r} ${cx + r * 0.36},${cy - r * 0.36} ${cx + r},${cy} ${cx + r * 0.36},${cy + r * 0.36} ${cx},${cy + r} ${cx - r * 0.36},${cy + r * 0.36} ${cx - r},${cy} ${cx - r * 0.36},${cy - r * 0.36}`;
+
+const SPELL_GROUP_PATHS = {
+  /* 窥探 — faceted eye inside a diamond */
+  peek: (
+    <>
+      <polygon points="12,2.4 21.6,12 12,21.6 2.4,12" strokeWidth="1.15" opacity="0.55" />
+      <path d="M4.6 12c2-3.3 4.5-5 7.4-5s5.4 1.7 7.4 5c-2 3.3-4.5 5-7.4 5s-5.4-1.7-7.4-5Z" />
+      <polygon points="12,9.3 14.7,12 12,14.7 9.3,12" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 偷窃 — a card pulled away along a hooked arrow */
+  steal: (
+    <>
+      <rect x="10.4" y="2.8" width="9.2" height="12.4" rx="1.4" transform="rotate(12 15 9)" />
+      <polygon points={ADV_STAR(15, 9, 2.2)} fill="currentColor" stroke="none" />
+      <path d="M11.2 13.6 4.4 20.4" strokeWidth="1.8" />
+      <polyline points="4.2,15.4 4.2,20.6 9.4,20.6" strokeWidth="1.6" />
+    </>
+  ),
+  /* 防御 — faceted heater shield with a wall course */
+  guard: (
+    <>
+      <path d="M12 2.6 19.6 5.4v6.2c0 4.6-3.2 8.2-7.6 9.8-4.4-1.6-7.6-5.2-7.6-9.8V5.4Z" />
+      <path d="M4.6 9.4h14.8" strokeWidth="1.15" opacity="0.7" />
+      <polygon points="12,11.4 14.3,14 12,16.6 9.7,14" fill="currentColor" fillOpacity="0.3" strokeWidth="1.25" />
+    </>
+  ),
+  /* 开战 — two cards crossed like blades, spark above */
+  start: (
+    <>
+      <rect x="4.6" y="6.4" width="8" height="12.4" rx="1.2" transform="rotate(-16 8.6 12.6)" />
+      <rect x="11.4" y="6.4" width="8" height="12.4" rx="1.2" transform="rotate(16 15.4 12.6)" />
+      <polygon points={ADV_STAR(12, 3.4, 2.4)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 奇遇 — dashed compass ring with a four-point needle */
+  voyage: (
+    <>
+      <circle cx="12" cy="12" r="8.8" strokeDasharray="2.6 2.2" strokeWidth="1.3" />
+      <polygon points="12,4.4 13.6,10.4 19.6,12 13.6,13.6 12,19.6 10.4,13.6 4.4,12 10.4,10.4" fill="currentColor" fillOpacity="0.2" strokeWidth="1.35" />
+      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 工具 — a card under an appraiser's loupe */
+  tool: (
+    <>
+      <rect x="3.4" y="3" width="10.6" height="14.2" rx="1.4" />
+      <polygon points={ADV_STAR(8.7, 8.6, 2)} fill="currentColor" stroke="none" />
+      <circle cx="15.4" cy="14.6" r="4.2" fill="currentColor" fillOpacity="0.12" />
+      <path d="M18.4 17.6 21.4 20.6" strokeWidth="2" />
+    </>
+  ),
+};
+SPELL_GROUP_PATHS.event = SPELL_GROUP_PATHS.voyage;
+SPELL_GROUP_PATHS.battle = SPELL_GROUP_PATHS.start;
+
+/** Spell group crest: peek | steal | guard | start (开战) | voyage (奇遇) | tool. */
+export function SpellGroupGlyph({ group = "tool", size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      {SPELL_GROUP_PATHS[group] || SPELL_GROUP_PATHS.tool}
+    </GlyphSvg>
+  );
+}
+
+const INTENT_PATHS = {
+  steal: SPELL_GROUP_PATHS.steal,
+  rob: (
+    <>
+      <rect x="10.4" y="2.8" width="9.2" height="12.4" rx="1.4" transform="rotate(12 15 9)" />
+      <rect x="7.6" y="4.4" width="9.2" height="12.4" rx="1.4" transform="rotate(-4 12.2 10.6)" opacity="0.6" />
+      <path d="M10 14.2 3.6 20.6" strokeWidth="1.9" />
+      <polyline points="3.4,15.6 3.4,20.8 8.6,20.8" strokeWidth="1.6" />
+    </>
+  ),
+  /* 凶弹 — eight-point impact burst */
+  break: (
+    <>
+      <polygon points="12,2.4 13.9,8.1 19.8,6.2 15.9,10.9 21.6,13.2 15.6,14.2 16.6,20.2 12,16.4 7.4,20.2 8.4,14.2 2.4,13.2 8.1,10.9 4.2,6.2 10.1,8.1" strokeWidth="1.45" />
+      <polygon points="12,9.6 14.2,12 12,14.4 9.8,12" fill="currentColor" stroke="none" />
+    </>
+  ),
+  wall: SPELL_GROUP_PATHS.guard,
+  peek: SPELL_GROUP_PATHS.peek,
+  /* 蓄力 — nen orb with four converging barbs */
+  charge: (
+    <>
+      <circle cx="12" cy="12" r="4.4" fill="currentColor" fillOpacity="0.28" />
+      <circle cx="12" cy="12" r="8.6" strokeDasharray="1.8 2.4" strokeWidth="1.2" opacity="0.75" />
+      <path d="M12 1.6v3.6M12 18.8v3.6M1.6 12h3.6M18.8 12h3.6" strokeWidth="1.6" />
+      <polygon points="12,10.2 13.8,12 12,13.8 10.2,12" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 调息 — stacked rising chevrons */
+  heal: (
+    <>
+      <polyline points="5.6,13.6 12,7.6 18.4,13.6" />
+      <polyline points="5.6,19.4 12,13.4 18.4,19.4" opacity="0.6" />
+      <polygon points="12,1.8 13.5,3.9 12,6 10.5,3.9" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 左迁 — arrow dropping into a portal ring */
+  teleport: (
+    <>
+      <ellipse cx="12" cy="17.6" rx="8.4" ry="3.2" />
+      <ellipse cx="12" cy="17.6" rx="4.6" ry="1.5" strokeWidth="1.1" opacity="0.6" />
+      <path d="M12 2.6v11.2" strokeWidth="1.8" />
+      <polyline points="8.4,10.4 12,14 15.6,10.4" strokeWidth="1.7" />
+    </>
+  ),
+  /* 开溜 — double chevrons with speed lines */
+  leave: (
+    <>
+      <polyline points="8.6,5.4 15,12 8.6,18.6" strokeWidth="1.8" />
+      <polyline points="13.8,5.4 20.2,12 13.8,18.6" strokeWidth="1.8" />
+      <path d="M2.4 9h3.6M1.6 12h4.4M2.4 15h3.6" strokeWidth="1.3" opacity="0.75" />
+    </>
+  ),
+  /* 震住 — spiral daze with two sparks */
+  stunned: (
+    <>
+      <path d="M11.4 12.6a1.4 1.4 0 0 1 1.4-1.4 2.8 2.8 0 0 1 2.8 2.8 4.2 4.2 0 0 1-4.2 4.2 5.6 5.6 0 0 1-5.6-5.6 7 7 0 0 1 7-7" />
+      <polygon points={ADV_STAR(19, 5.2, 2.4)} fill="currentColor" stroke="none" />
+      <polygon points={ADV_STAR(19.6, 17.4, 1.7)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  idle: (
+    <>
+      <polygon points="5,10 7,12 5,14 3,12" fill="currentColor" stroke="none" />
+      <polygon points="12,10 14,12 12,14 10,12" fill="currentColor" stroke="none" />
+      <polygon points="19,10 21,12 19,14 17,12" fill="currentColor" stroke="none" />
+    </>
+  ),
+};
+INTENT_PATHS.attack = INTENT_PATHS.break;
+INTENT_PATHS.guard = INTENT_PATHS.wall;
+INTENT_PATHS.flee = INTENT_PATHS.leave;
+
+/** NPC duel intent: steal | rob | break | wall | peek | charge | heal | teleport | leave | stunned | idle. */
+export function IntentGlyph({ kind = "idle", size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      {INTENT_PATHS[kind] || INTENT_PATHS.idle}
+    </GlyphSvg>
+  );
+}
+
+const STATUS_PATHS = {
+  /* 念甲防盾 — nested aura hexagons */
+  shield: (
+    <>
+      <polygon points="12,2.4 20.2,7.2 20.2,16.8 12,21.6 3.8,16.8 3.8,7.2" />
+      <polygon points="12,6.6 16.6,9.3 16.6,14.7 12,17.4 7.4,14.7 7.4,9.3" strokeWidth="1.15" strokeDasharray="2 1.6" opacity="0.8" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    </>
+  ),
+  wall: SPELL_GROUP_PATHS.guard,
+  /* 反射 — strike bouncing off a mirror bar */
+  reflect: (
+    <>
+      <path d="M3.6 18.6h16.8" strokeWidth="2.2" />
+      <path d="M4 4.6 12 15.4 20 4.6" />
+      <polyline points="15.6,4.4 20.2,4.4 20.2,9" />
+      <polygon points="12,12.6 13.4,14.6 12,16.6 10.6,14.6" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 圣水 — blessed droplet */
+  holyWater: (
+    <>
+      <path d="M12 2.6c3.2 4.2 5.6 7.2 5.6 10.6a5.6 5.6 0 0 1-11.2 0C6.4 9.8 8.8 6.8 12 2.6Z" />
+      <path d="M12 10v6.4M9 13.2h6" strokeWidth="1.35" />
+    </>
+  ),
+  /* 暗幕 — drawn curtains on a rod */
+  veil: (
+    <>
+      <path d="M2.8 4h18.4" strokeWidth="1.9" />
+      <path d="M4.4 4v15.4c1.8-1.2 3.6-1.2 5.2 0V4" />
+      <path d="M19.6 4v15.4c-1.8-1.2-3.6-1.2-5.2 0V4" />
+      <polygon points="12,9.8 13.2,11.6 12,13.4 10.8,11.6" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 坚牢 — crenellated keep */
+  fortress: (
+    <>
+      <path d="M4.4 21V9.2h2V5.6h2.4v3.6h2V5.6h2.4v3.6h2V5.6h2.4v3.6h2V21Z" />
+      <path d="M9.8 21v-4a2.2 2.2 0 0 1 4.4 0v4" strokeWidth="1.3" />
+    </>
+  ),
+};
+STATUS_PATHS.holywater = STATUS_PATHS.holyWater;
+
+/** Player battle status pip: shield | wall | reflect | holyWater | veil | fortress. */
+export function BattleStatusGlyph({ kind = "shield", size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      {STATUS_PATHS[kind] || STATUS_PATHS.shield}
+    </GlyphSvg>
+  );
+}
+
+const RELIC_PATHS = {
+  /* 金粉袋子 — tied sack shedding glitter */
+  gold_dust_bag: (
+    <>
+      <path d="M8.4 5.8h7.2l-1.5 2.6c3.2 1.4 5.2 4.4 5.2 7.4 0 3-2.4 5-7.3 5s-7.3-2-7.3-5c0-3 2-6 5.2-7.4Z" />
+      <path d="M9.6 8.4h4.8" strokeWidth="1.3" />
+      <polygon points={ADV_STAR(12, 15, 2.4)} fill="currentColor" stroke="none" />
+      <circle cx="18.4" cy="4.2" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="20.6" cy="7.4" r="0.6" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 绝兹绝拉悬赏令 — nailed poster with a target */
+  bounty: (
+    <>
+      <path d="M4.6 3.6h14.8v17.6H4.6Z" />
+      <circle cx="12" cy="3.6" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="10.8" r="3.4" strokeWidth="1.35" />
+      <path d="M12 6v1.6M12 14v1.6M7.2 10.8h1.6M15.2 10.8h1.6" strokeWidth="1.25" />
+      <path d="M7.6 18.4h8.8" strokeWidth="1.3" opacity="0.75" />
+    </>
+  ),
+  /* 比司吉修行笔记 — ring-bound notebook with a rising chart */
+  bisky_notes: (
+    <>
+      <rect x="5.4" y="2.8" width="13.8" height="18.4" rx="1.4" />
+      <path d="M3.6 6.4h3.4M3.6 10.4h3.4M3.6 14.4h3.4M3.6 18.4h3.4" strokeWidth="1.3" />
+      <path d="M10 17v-2.8M13 17v-5.2M16 17v-7.8" strokeWidth="1.8" />
+      <polygon points="16,4.6 17.1,6.2 16,7.8 14.9,6.2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 封坛生酒券 — cloth-sealed wine jar */
+  sealed_wine: (
+    <>
+      <path d="M8.2 7h7.6v1.4c2.6 1.2 4 3.6 4 6.4 0 3.6-2.6 6.4-7.8 6.4s-7.8-2.8-7.8-6.4c0-2.8 1.4-5.2 4-6.4Z" />
+      <path d="M6.8 7 8.6 3.2h6.8L17.2 7Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M7.6 8.8h8.8" strokeWidth="1.3" />
+      <polygon points="12,12.2 14.2,14.8 12,17.4 9.8,14.8" fill="currentColor" fillOpacity="0.3" strokeWidth="1.2" />
+    </>
+  ),
+  /* 生命之音倒计时 — nen bomb with a lit fuse */
+  countdown: (
+    <>
+      <circle cx="10.8" cy="14.2" r="6.6" />
+      <path d="M15.4 9.6 17.6 7.4c.8-.8 2-.8 2.6 0" />
+      <polygon points={ADV_STAR(20.6, 4.2, 2.6)} fill="currentColor" stroke="none" />
+      <path d="M7.4 12.4a3.8 3.8 0 0 1 2.4-2.4" strokeWidth="1.3" opacity="0.75" />
+      <path d="M10.8 14.2v-3M10.8 14.2l2 1.6" strokeWidth="1.35" />
+    </>
+  ),
+};
+
+/** Deferred-reward relic crest (ids from spell-engine RELICS). */
+export function RelicGlyph({ id, size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      {RELIC_PATHS[id] || RELIC_PATHS.bounty}
+    </GlyphSvg>
+  );
+}
+
+/** No. 015 Fickle Genie — oil lamp with a curling wish of smoke. */
+export function GenieLampGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M8 20.2h8" strokeWidth="1.8" />
+      <path d="M10 17.8h4l.6 2.4H9.4Z" strokeWidth="1.3" />
+      <path d="M4.8 13.4h12.6c0 2.6-2.6 4.4-6.3 4.4s-6.3-1.8-6.3-4.4Z" fill="currentColor" fillOpacity="0.18" />
+      <path d="M17.4 13.4 21.4 10.8" />
+      <path d="M4.8 13.8c-1.8-.2-2.8-1.4-2.6-2.8.2-1.2 1.4-1.8 2.8-1.2" strokeWidth="1.35" />
+      <path d="M8.4 13.4c0-1.7 1.2-3 2.7-3s2.7 1.3 2.7 3" strokeWidth="1.35" />
+      <polygon points="11.1,7.2 12,8.6 11.1,10 10.2,8.6" fill="currentColor" stroke="none" />
+      <path d="M21.4 10.8c.7-1.6-.3-2.6-1.3-3.2-1-.6-1.1-2 0-2.8" strokeWidth="1.25" opacity="0.8" />
+      <polygon points={ADV_STAR(17.2, 3, 1.8)} fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** No. 016 Fairy King — winged crown (marks the recommended event choice). */
+export function FairyCrownGlyph({ size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M7.4 17.4 6.4 9.4l3.2 2.8L12 7l2.4 5.2 3.2-2.8-1 8Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M7.4 19.4h9.2" strokeWidth="1.7" />
+      <path d="M6.4 11.2C4 10.6 2.4 8.8 2 6.2c2 .3 3.6 1.3 4.6 3" strokeWidth="1.25" />
+      <path d="M17.6 11.2c2.4-.6 4-2.4 4.4-5-2 .3-3.6 1.3-4.6 3" strokeWidth="1.25" />
+      <polygon points={ADV_STAR(12, 3.4, 1.8)} fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Pack voucher with a perforated stub. */
+export function AdvTicketGlyph({ size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M2.8 6.6h18.4v3.4a2 2 0 0 0 0 4v3.4H2.8V14a2 2 0 0 0 0-4Z" />
+      <path d="M8.6 7.4v9.2" strokeWidth="1.2" strokeDasharray="1.4 1.6" />
+      <polygon points={ADV_STAR(14.6, 12, 2.6)} fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Event clue — folded map fragment with a marked spot. */
+export function AdvClueGlyph({ size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M3 5.6 8.4 3.6l7.2 2.4 5.4-2v14.4l-5.4 2-7.2-2.4L3 20Z" />
+      <path d="M8.4 3.6v14.4M15.6 6v14.4" strokeWidth="1.1" opacity="0.6" />
+      <path d="M10.6 9.6l3 3M13.6 9.6l-3 3" strokeWidth="1.7" />
+    </GlyphSvg>
+  );
+}
+
+/** Face-down card (unknown / random card reward). */
+export function AdvCardBackGlyph({ size = 16, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <rect x="5" y="2.6" width="14" height="18.8" rx="1.8" />
+      <rect x="7.4" y="5" width="9.2" height="14" rx="1" strokeWidth="1.1" opacity="0.6" />
+      <polygon points={ADV_STAR(12, 12, 3.2)} fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Duel loot sack with the island four-point seal. */
+export function AdvLootBagGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M9 5.4 7.2 2.8h9.6L15 5.4c3.6 1.6 5.6 4.8 5.6 8.2 0 4.2-3.4 7.2-8.6 7.2s-8.6-3-8.6-7.2c0-3.4 2-6.6 5.6-8.2Z" />
+      <path d="M8.6 5.6h6.8" strokeWidth="1.4" />
+      <polygon points="12,9.4 13.4,12.8 16.8,14.2 13.4,15.6 12,19 10.6,15.6 7.2,14.2 10.6,12.8" fill="currentColor" fillOpacity="0.85" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/* Flat geometric NPC busts (no faces): shoulders + head + one signature cut. */
+const BUST_INK = { stroke: INK, strokeWidth: 1.1, strokeLinejoin: "round" };
+const BUST = { fill: "currentColor", ...BUST_INK };
+const BUST_SHADE = { fill: INK, fillOpacity: 0.28, stroke: "none" };
+const bustBody = (w = 8.6) => `M${12 - w} 23.2c.5-4.8 3.9-7.8 ${w}-7.8s${w - 0.5} 3 ${w} 7.8Z`;
+
+const NPC_BUSTS = {
+  /* 河滩扒手 — pointed hood and a mask band */
+  "npc-pickpocket": (
+    <>
+      <path d={bustBody(8.4)} {...BUST} />
+      <path d="M6.2 15.4C5.8 8.6 8.2 2.6 12 1.6c3.8 1 6.2 7 5.8 13.8-1.6 1-3.6 1.4-5.8 1.4s-4.2-.4-5.8-1.4Z" {...BUST} />
+      <circle cx="12" cy="10.6" r="3.6" fill={INK} fillOpacity="0.55" stroke="none" />
+      <path d="M8.4 10h7.2" stroke={HI} strokeWidth="1.4" />
+    </>
+  ),
+  /* 落单的新手玩家 — cap with a long brim, backpack straps */
+  "npc-rookie": (
+    <>
+      <path d={bustBody(8)} {...BUST} />
+      <circle cx="12" cy="10.2" r="4.4" {...BUST} />
+      <path d="M7.4 8.6c.4-3 2.2-4.8 4.6-4.8s4.2 1.8 4.6 4.8Z" {...BUST} />
+      <path d="M7.4 8.6h12" stroke={INK} strokeWidth="1.6" />
+      <path d="M8.6 17l-.8 6M15.4 17l.8 6" stroke={INK} strokeWidth="1.5" />
+    </>
+  ),
+  /* 夜市赝品师 — top hat and monocle */
+  "npc-forger": (
+    <>
+      <path d={bustBody(8.2)} {...BUST} />
+      <circle cx="12" cy="11" r="4.2" {...BUST} />
+      <rect x="8.4" y="1.4" width="7.2" height="5.4" rx="0.6" {...BUST} />
+      <path d="M6.2 6.8h11.6" stroke={INK} strokeWidth="1.7" />
+      <path d="M8.4 5.2h7.2" stroke={HI} strokeWidth="1.1" />
+      <circle cx="13.8" cy="11" r="1.5" fill="none" stroke={INK} strokeWidth="1.1" />
+      <path d="M15 12.2l1.6 3.4" stroke={INK} strokeWidth="0.9" />
+    </>
+  ),
+  /* 磁力赏金猎人 — wide-brim hat and a scarf */
+  "npc-bounty-hunter": (
+    <>
+      <path d={bustBody(8.6)} {...BUST} />
+      <circle cx="12" cy="10.8" r="4.2" {...BUST} />
+      <path d="M8.4 7.2l1.2-4h4.8l1.2 4Z" {...BUST} />
+      <path d="M3.4 7.4h17.2" stroke={INK} strokeWidth="1.9" />
+      <path d="M7.8 12.4h8.4l-.8 3.2H8.6Z" {...BUST} />
+      <path d="M7.8 12.4h8.4l-.8 3.2H8.6Z" {...BUST_SHADE} />
+    </>
+  ),
+  /* 巴拉 — hulking shoulders and a crest of spikes */
+  "npc-bara": (
+    <>
+      <path d="M1 23.2c.4-5.6 4.8-9 11-9s10.6 3.4 11 9Z" {...BUST} />
+      <circle cx="12" cy="10.4" r="3.8" {...BUST} />
+      <polygon points="9.4,7.6 10.2,2.2 12,5.2 13.8,2.2 14.6,7.6" {...BUST} />
+      <path d="M5.2 17.6c1.6 1.4 3.8 2.2 6.8 2.2s5.2-.8 6.8-2.2" stroke={INK} strokeWidth="1.1" fill="none" />
+    </>
+  ),
+  /* 萨布 — slicked hair and a high V collar */
+  "npc-sub": (
+    <>
+      <path d={bustBody(8.2)} {...BUST} />
+      <circle cx="12" cy="10.4" r="4.2" {...BUST} />
+      <path d="M7.6 9.6c-.2-3.8 1.8-6 4.6-6 2.6 0 4.4 1.6 4.2 4.6-1.8-1.4-4.2-1.8-6.4-1.2Z" {...BUST} />
+      <path d="M7.6 9.6c-.2-3.8 1.8-6 4.6-6 2.6 0 4.4 1.6 4.2 4.6-1.8-1.4-4.2-1.8-6.4-1.2Z" {...BUST_SHADE} />
+      <polyline points="7.2,15.6 12,21 16.8,15.6" fill="none" stroke={INK} strokeWidth="1.4" />
+    </>
+  ),
+  /* 猎卡团首领 — spiked mane and a fur-trimmed greatcoat */
+  "npc-gang-boss": (
+    <>
+      <path d="M1.8 23.2c.5-5 4.4-8.2 10.2-8.2s9.7 3.2 10.2 8.2Z" {...BUST} />
+      <circle cx="12" cy="10.8" r="4.2" {...BUST} />
+      <polygon points="7,9 7.4,3.4 9.6,6.4 12,2 14.4,6.4 16.6,3.4 17,9" {...BUST} />
+      <polygon points="7,9 7.4,3.4 9.6,6.4 12,2 14.4,6.4 16.6,3.4 17,9" {...BUST_SHADE} />
+      <polyline points="4.6,17.4 6.4,15.8 8.2,17.8 10,16 12,18.2 14,16 15.8,17.8 17.6,15.8 19.4,17.4" fill="none" stroke={INK} strokeWidth="1.2" />
+    </>
+  ),
+  /* 绝兹绝拉 — neat side part, lapels and tie */
+  "npc-tsezguerra": (
+    <>
+      <path d={bustBody(8.4)} {...BUST} />
+      <circle cx="12" cy="10.6" r="4.2" {...BUST} />
+      <path d="M7.8 10c-.2-3.4 1.8-5.8 4.6-5.8 2.6 0 4.2 1.8 4 4.4-2.4.2-4.8-.6-6.6-2.4" {...BUST} />
+      <path d="M7.8 10c-.2-3.4 1.8-5.8 4.6-5.8 2.6 0 4.2 1.8 4 4.4-2.4.2-4.8-.6-6.6-2.4" {...BUST_SHADE} />
+      <polyline points="8.4,15.8 12,19.4 15.6,15.8" fill="none" stroke={INK} strokeWidth="1.2" />
+      <polygon points="12,17 13.1,18.6 12,22.8 10.9,18.6" fill={INK} stroke="none" />
+    </>
+  ),
+  /* 根斯 — shaggy hair, a raised palm blooming into a blast */
+  "npc-genthru": (
+    <>
+      <path d={bustBody(8)} {...BUST} />
+      <circle cx="11" cy="10.8" r="4.2" {...BUST} />
+      <polygon points="6.6,10.4 6.8,6 8.6,7.4 10,4.2 11.6,6.6 13.6,4.4 14.4,7.6 15.6,6.8 15.4,10.4" {...BUST} />
+      <polygon points="6.6,10.4 6.8,6 8.6,7.4 10,4.2 11.6,6.6 13.6,4.4 14.4,7.6 15.6,6.8 15.4,10.4" {...BUST_SHADE} />
+      <path d="M18.6 20.4v-5.6" stroke={INK} strokeWidth="1.6" />
+      <polygon points="18.6,6.4 19.6,9.8 23,8.8 20.6,11.4 23,14 19.6,13 18.6,16.4 17.6,13 14.2,14 16.6,11.4 14.2,8.8 17.6,9.8" {...BUST} />
+    </>
+  ),
+};
+
+/** Flat geometric NPC bust by spell-engine portraitKey (falls back to a hood). */
+export function NpcPortraitGlyph({ portraitKey, size = 64, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={"gi-npc-bust" + (className ? " " + className : "")}>
+      {NPC_BUSTS[portraitKey] || NPC_BUSTS["npc-pickpocket"]}
+    </GlyphSvg>
+  );
+}
+
+/** The player's hunter bust — spiky crown of hair and a travel pack strap. */
+export function HunterBustGlyph({ size = 64, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={"gi-npc-bust" + (className ? " " + className : "")}>
+      <path d={bustBody(8.4)} {...BUST} />
+      <circle cx="12" cy="11" r="4.2" {...BUST} />
+      <polygon points="7,10.6 5.6,6.4 8.4,7.2 8.6,3 11,5.8 12.6,1.4 14,5.4 17,3.2 16.4,7.2 18.8,6.6 17,10.6" {...BUST} />
+      <polygon points="7,10.6 5.6,6.4 8.4,7.2 8.6,3 11,5.8 12.6,1.4 14,5.4 17,3.2 16.4,7.2 18.8,6.6 17,10.6" {...BUST_SHADE} />
+      <path d="M8 16.4 15.6 23" stroke={INK} strokeWidth="1.6" />
+      <polygon points={ADV_STAR(12, 19.6, 1.6)} fill={HI} stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/* ---- v4 pack ladder glyphs ---- */
+
+/* Faceted shackle (chamfered crown) and chamfered octagon body shared by the
+ * two padlocks below, so the sealed and the broken lock read as one object. */
+const PADLOCK_BODY = "M6 10.2h12l1.6 1.6v7.4L18 20.8H6l-1.6-1.6v-7.4Z";
+const PADLOCK_SHACKLE = "M7.6 10.2V7.2l1.8-3.1h5.2l1.8 3.1v3";
+
+/** Brass padlock sealing a locked pack slot: faceted shackle, chamfered body,
+ *  engraved band and the Greed Island diamond keyhole. `solid` fills the body
+ *  in currentColor with an ink keyline (rail tiles / popover seal). */
+export function BrassPadlockGlyph({ size = 18, className = "", solid = false }) {
+  if (solid) {
+    return (
+      <GlyphSvg size={size} className={"gi-padlock-glyph" + (className ? " " + className : "")}>
+        <path d={PADLOCK_SHACKLE} stroke={INK} strokeWidth="3.1" />
+        <path d={PADLOCK_SHACKLE} stroke="currentColor" strokeWidth="1.5" />
+        <path d={PADLOCK_BODY} {...BODY} />
+        <path d="M6.6 12.7h10.8" stroke={INK} strokeWidth="1.1" strokeOpacity="0.45" />
+        <polygon points="12,13.7 13.5,15.3 12,16.9 10.5,15.3" fill={INK} stroke="none" />
+        <path d="M12 16.6v2" stroke={INK} strokeWidth="1.6" />
+        <path d="M6.4 14.4v3.4" stroke={HI} strokeWidth="1.3" />
+      </GlyphSvg>
+    );
+  }
+  return (
+    <GlyphSvg size={size} className={"gi-padlock-glyph" + (className ? " " + className : "")}>
+      <path d={PADLOCK_SHACKLE} strokeWidth="1.75" />
+      <path d={PADLOCK_BODY} fill="currentColor" fillOpacity="0.16" strokeWidth="1.6" />
+      <path d="M6.6 12.7h10.8" strokeWidth="1.1" opacity="0.62" />
+      <polygon points="12,13.7 13.5,15.3 12,16.9 10.5,15.3" fill="currentColor" stroke="none" />
+      <line x1="12" y1="16.6" x2="12" y2="18.6" strokeWidth="1.5" />
+    </GlyphSvg>
+  );
+}
+
+/** Sprung brass padlock: shackle unlatched, a crack through the body and two
+ *  flying shards (unlock ceremony / "unlocked" stamps). */
+export function BrokenPadlockGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={"gi-padlock-glyph is-broken" + (className ? " " + className : "")}>
+      <path d="M16.4 10.2V5.4l-1.8-3.1H9.4L7.6 5.4v2.4" strokeWidth="1.75" />
+      <path d={PADLOCK_BODY} fill="currentColor" fillOpacity="0.16" strokeWidth="1.6" />
+      <polyline points="12.6,10.2 11.1,13 13,14.7 11.6,17.4 12.4,20.8" strokeWidth="1.25" />
+      <polygon points="3.1,6.6 5,5.9 4.5,7.9" fill="currentColor" stroke="none" />
+      <polygon points="2.2,9.6 3.6,9.2 3.4,10.6" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/* ---- v4 vault glyphs ---- */
+
+/** 四次元腹袋 (charges vault) — faceted half-moon pocket, a coin facet peeking out. */
+export function VaultPouchGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <polygon points="12,2.6 14.6,5.4 12,8.2 9.4,5.4" fill="currentColor" fillOpacity="0.28" strokeWidth="1.25" />
+      <path d="M3.6 9.6h16.8l-1.7 7.3a4.4 4.4 0 0 1-4.3 3.4H9.6a4.4 4.4 0 0 1-4.3-3.4Z" fill="currentColor" fillOpacity="0.16" strokeWidth="1.6" />
+      <path d="M3.6 9.6c3-1.7 13.8-1.7 16.8 0" strokeWidth="1.6" />
+      <path d="M7.6 13.2c2.6 1.4 6.2 1.4 8.8 0" strokeWidth="1.15" opacity="0.72" />
+      <path d="M12 14.4v3.2" strokeWidth="1.15" opacity="0.72" />
+    </GlyphSvg>
+  );
+}
+
+/** 等差养鱼池 (pond vault) — cut-facet fish over a ripple line. */
+export function VaultFishGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M3.2 11.2 7.8 6.8h6.4l4.4 4.4-4.4 4.4H7.8Z" fill="currentColor" fillOpacity="0.18" strokeWidth="1.6" />
+      <path d="M18.6 11.2 21.6 8v6.4Z" fill="currentColor" fillOpacity="0.28" strokeWidth="1.4" />
+      <path d="M10.2 6.8 9 11.2l1.2 4.4" strokeWidth="1.15" opacity="0.72" />
+      <polygon points="6.4,10 7.4,11 6.4,12 5.4,11" fill="currentColor" stroke="none" />
+      <path d="M3.4 19.6c1.5-.9 3-.9 4.5 0s3 .9 4.5 0 3-.9 4.5 0 2.6.9 3.8.2" strokeWidth="1.25" />
+    </GlyphSvg>
+  );
+}
+
+/** 陈酿酒坛 (wine vault) — stoppered jar with day notches up its flank. */
+export function VaultJarGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M9 2.6h6l-.6 2.2H9.6Z" fill="currentColor" fillOpacity="0.32" strokeWidth="1.3" />
+      <path d="M9.6 4.8v1.8L6.2 9.8v9.2a2.4 2.4 0 0 0 2.4 2.4h6.8a2.4 2.4 0 0 0 2.4-2.4V9.8l-3.4-3.2V4.8" fill="currentColor" fillOpacity="0.14" strokeWidth="1.6" />
+      <path d="M8.6 14.4h6.8v4.2a1 1 0 0 1-1 1H9.6a1 1 0 0 1-1-1Z" fill="currentColor" fillOpacity="0.4" stroke="none" />
+      <path d="M6.2 12.2h2M6.2 15.2h2M6.2 18.2h2" strokeWidth="1.15" />
+      <path d="M14.2 9.4l1.2 1.2" strokeWidth="1.15" opacity="0.72" />
+    </GlyphSvg>
+  );
+}
+
+/** 四季果树 (tree vault) — faceted golden fruit with stem and leaf. */
+export function VaultFruitGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M12 8c-3.6-1.7-7.4.4-7.4 4.9 0 4 2.9 8.5 5.5 8.5.9 0 1.3-.5 1.9-.5s1 .5 1.9.5c2.6 0 5.5-4.5 5.5-8.5 0-4.5-3.8-6.6-7.4-4.9Z" fill="currentColor" fillOpacity="0.18" strokeWidth="1.6" />
+      <path d="M12 8V3.4" strokeWidth="1.5" />
+      <path d="M12 5.6c1.2-2 3.4-2.7 5.4-2-.7 2-2.9 2.8-5.4 2Z" fill="currentColor" fillOpacity="0.32" strokeWidth="1.2" />
+      <path d="M7.8 11.6c.4-1.1 1.3-1.8 2.4-2" strokeWidth="1.15" opacity="0.72" />
+      <polygon points="12,12.6 13.4,14.2 12,15.8 10.6,14.2" fill="currentColor" stroke="none" opacity="0.85" />
+    </GlyphSvg>
+  );
+}
+
+/** 吞金银盆 / 贪婪国库 (pile vaults) — footed silver basin heaped with a coin facet. */
+export function VaultBasinGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <polygon points="12,2.8 14.2,5.6 12,8.4 9.8,5.6" fill="currentColor" fillOpacity="0.3" strokeWidth="1.25" />
+      <path d="M7 10.2c1.4-1.5 8.6-1.5 10 0" strokeWidth="1.25" opacity="0.72" />
+      <path d="M2.8 10.4h18.4l-2 6.3a3.4 3.4 0 0 1-3.2 2.4H8a3.4 3.4 0 0 1-3.2-2.4Z" fill="currentColor" fillOpacity="0.16" strokeWidth="1.6" />
+      <path d="M9.2 19.1 8.4 21.2h7.2l-.8-2.1" strokeWidth="1.5" />
+      <path d="M6.4 13.2h11.2" strokeWidth="1.15" opacity="0.72" />
+    </GlyphSvg>
+  );
+}
+
+/** One glyph per vault kind (charges | pond | wine | tree | pile). */
+export function VaultGlyph({ kind = "charges", size = 18, className = "" }) {
+  if (kind === "pond") return <VaultFishGlyph size={size} className={className} />;
+  if (kind === "wine") return <VaultJarGlyph size={size} className={className} />;
+  if (kind === "tree") return <VaultFruitGlyph size={size} className={className} />;
+  if (kind === "pile") return <VaultBasinGlyph size={size} className={className} />;
+  return <VaultPouchGlyph size={size} className={className} />;
+}
+
+/** 晶脆碎裂 — a branching crack with two flying shards (harvest shatter burst). */
+export function CrackBurstGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <polyline points="12,2.4 10.8,7.6 13.8,10 11.2,14.4 13.8,17.6 12.6,21.6" strokeWidth="1.6" />
+      <path d="M10.8 7.6 6.2 6.2M13.8 10l4.8-1.8M11.2 14.4l-5 1.6M13.8 17.6l4.2 1.6" strokeWidth="1.15" />
+      <polygon points="3.2,9.6 5.2,9.8 4,11.4" fill="currentColor" stroke="none" />
+      <polygon points="19.8,13.2 21.4,12.6 21,14.4" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/* ---- v4 affix glyphs ---- */
+/* The 12 universal affixes of rules v4 (expand … keen), the 014 shears, the
+ * growth sprout and the egg (hatched or whole). Engraved line glyphs: stroke
+ * currentColor, faceted bodies at low fill so the rank colour drives them.
+ * Old affix ids keep their original glyphs via AffixGlyph. */
+
+const AX_STAR = (cx, cy, r = 2) =>
+  `${cx},${cy - r} ${cx + r * 0.34},${cy - r * 0.34} ${cx + r},${cy} ${cx + r * 0.34},${cy + r * 0.34} ${cx},${cy + r} ${cx - r * 0.34},${cy + r * 0.34} ${cx - r},${cy} ${cx - r * 0.34},${cy - r * 0.34}`;
+
+const V4_AFFIX_PATHS = {
+  /* 扩容 — a dog-eared page inside a dashed, larger page frame */
+  expand: (
+    <>
+      <rect x="2.6" y="2.6" width="18.8" height="18.8" rx="2" strokeDasharray="2.4 2.2" strokeWidth="1.2" opacity="0.75" />
+      <path d="M6.2 6.2h7.4l3.8 3.8v7.8H6.2Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M13.6 6.2V10h3.8" strokeWidth="1.15" />
+      <path d="M9 13.8h5M11.5 11.3v5" strokeWidth="1.6" />
+    </>
+  ),
+  /* 铸金 — a cast ingot with a cut top face and a spark */
+  gilt: (
+    <>
+      <path d="M2.8 19 6.4 10h11.2l3.6 9Z" fill="currentColor" fillOpacity="0.26" />
+      <path d="M6.4 10 8.6 13.4h6.8l2.2-3.4" strokeWidth="1.15" />
+      <path d="M8.6 13.4 7.4 19M15.4 13.4l1.2 5.6" strokeWidth="1.1" opacity="0.65" />
+      <polygon points={AX_STAR(12, 4.6, 2.8)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 棱光 — a prism splitting one beam into three */
+  radiance: (
+    <>
+      <path d="M1.6 13.2 6.2 12" strokeWidth="1.7" />
+      <path d="M10 3.4 17 18.6H3Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M10 3.4v15.2" strokeWidth="1.05" opacity="0.55" />
+      <path d="M14.4 10.2 21.6 7.2M15.4 12.8h6.4M16.2 15.4l5.4 3" strokeWidth="1.5" />
+    </>
+  ),
+  /* 晶脆 — a long crystal with a running crack and two chips */
+  crystal: (
+    <>
+      <polygon points="11,2.2 16.6,7 16.6,15.8 11,21.8 5.4,15.8 5.4,7" fill="currentColor" fillOpacity="0.2" />
+      <path d="M5.4 7 11 9.4 16.6 7M11 9.4v12.4" strokeWidth="1.05" opacity="0.5" />
+      <polyline points="13.4,5.2 10.2,10.4 13,12.8 10.4,17.2" strokeWidth="1.4" />
+      <polygon points="19.4,4 21.6,5.2 19.8,6.8" fill="currentColor" stroke="none" />
+      <polygon points="19.4,9.8 21.2,10.4 19.8,11.8" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 重鸣 — a temple bell ringing twice */
+  resound: (
+    <>
+      <path d="M10 2.8v1.6" strokeWidth="1.5" />
+      <path d="M3.6 17.2c1.2-1 1.6-2.6 1.6-4.8V10a4.8 4.8 0 0 1 9.6 0v2.4c0 2.2.4 3.8 1.6 4.8Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M7.2 9.6c.3-1.4 1.3-2.4 2.8-2.6" strokeWidth="1.1" opacity="0.65" />
+      <polygon points="10,18.4 11.4,19.8 10,21.2 8.6,19.8" fill="currentColor" stroke="none" />
+      <path d="M18.6 8.6a5 5 0 0 1 0 6.8" strokeWidth="1.45" />
+      <path d="M20.8 6.4a8.2 8.2 0 0 1 0 11.2" strokeWidth="1.2" opacity="0.6" />
+    </>
+  ),
+  /* 叠张 — one more card fanned out of the stack */
+  extra_draw: (
+    <>
+      <rect x="3.2" y="5.8" width="9.4" height="13.4" rx="1.4" transform="rotate(-12 7.9 12.5)" opacity="0.55" />
+      <rect x="8.4" y="3.6" width="9.4" height="13.4" rx="1.4" fill="currentColor" fillOpacity="0.22" />
+      <path d="M13.1 7.6v5.4M10.4 10.3h5.4" strokeWidth="1.6" />
+      <polygon points="19.4,15.6 21.6,17.8 19.4,20 17.2,17.8" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 连封 — a pack voucher with a twin peeking behind it */
+  encore: (
+    <>
+      <path d="M5.6 4.4h15v2.6" strokeWidth="1.2" opacity="0.6" />
+      <path d="M3.4 7.4h17.2v3.1a1.9 1.9 0 0 0 0 3.8v3.1H3.4v-3.1a1.9 1.9 0 0 0 0-3.8Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M15 8v8.8" strokeWidth="1.15" strokeDasharray="1.4 1.6" />
+      <polygon points="9,10.2 10.9,12.4 9,14.6 7.1,12.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 彩印 — a card washed with foil stripes and a four-point gleam */
+  foil: (
+    <>
+      <rect x="3.6" y="2.8" width="13" height="18.4" rx="1.8" fill="currentColor" fillOpacity="0.16" />
+      <path d="M3.8 12.2 12.4 3M3.8 17.6 16.4 4.2M7.6 21 16.4 11.4" strokeWidth="1.15" opacity="0.75" />
+      <polygon points={AX_STAR(18.8, 17.2, 3.4)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 历练 — stacked rank chevrons under a star */
+  quest: (
+    <>
+      <polyline points="4.6,21 12,15.4 19.4,21" strokeWidth="1.8" />
+      <polyline points="4.6,15.8 12,10.2 19.4,15.8" strokeWidth="1.8" opacity="0.8" />
+      <path d="M7.4 10.6 12 7.2l4.6 3.4" strokeWidth="1.4" opacity="0.6" />
+      <polygon points={AX_STAR(12, 3.6, 2.6)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 破甲 — a heater shield split by a strike */
+  breaker: (
+    <>
+      <path d="M11 3.4 18 6v5.6c0 4.2-2.8 7.4-7 9-4.2-1.6-7-4.8-7-9V6Z" fill="currentColor" fillOpacity="0.18" />
+      <polyline points="12.6,3.6 10,8.6 13,11.6 9.8,15.6 11,20.4" strokeWidth="1.5" />
+      <path d="M21.6 2.4 17.6 6.4" strokeWidth="1.9" />
+      <polygon points="20.2,9.4 22,10.2 20.4,11.6" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 念甲 — a faceted shield inside a dashed nen aura */
+  ward: (
+    <>
+      <path d="M12 4.6 18 6.8v4.8c0 3.6-2.4 6.4-6 7.8-3.6-1.4-6-4.2-6-7.8V6.8Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M12 4.6v14.8M6 9.4h12" strokeWidth="1.05" opacity="0.55" />
+      <path d="M3.2 8.4c-.8 4.8 1.4 9.6 5.6 12.4M20.8 8.4c.8 4.8-1.4 9.6-5.6 12.4" strokeWidth="1.25" strokeDasharray="2 2" opacity="0.8" />
+      <polygon points="12,0.8 13.2,2.2 12,3.6 10.8,2.2" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 敏锐 — a hunter's eye with a slit pupil and three glints */
+  keen: (
+    <>
+      <path d="M2.4 13c2.4-4 5.6-6 9.6-6s7.2 2 9.6 6c-2.4 4-5.6 6-9.6 6s-7.2-2-9.6-6Z" fill="currentColor" fillOpacity="0.18" />
+      <path d="M12 9c1.2 1.2 1.6 2.6 1.6 4s-.4 2.8-1.6 4c-1.2-1.2-1.6-2.6-1.6-4s.4-2.8 1.6-4Z" fill="currentColor" stroke="none" />
+      <path d="M12 2v2.6M5.4 3.8l1.4 2M18.6 3.8l-1.4 2" strokeWidth="1.4" />
+    </>
+  ),
+};
+
+/** Glyph for any affix id: the 12 v4 universal affixes, else the legacy AffixGlyph ("exclusive", old ids). */
+export function AffixGlyphV4({ id, size = 18, className = "" }) {
+  const body = V4_AFFIX_PATHS[id];
+  if (!body) return <AffixGlyph id={id} size={size} className={className} />;
+  return (
+    <GlyphSvg size={size} className={"gi-affix-glyph is-v4" + (className ? " " + className : "")}>
+      {body}
+    </GlyphSvg>
+  );
+}
+
+/** 014 断缘之剪 — open shears with faceted blades and a diamond pivot. */
+export function SeverShearsGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <circle cx="6.4" cy="17.8" r="3" />
+      <circle cx="17.6" cy="17.8" r="3" />
+      <path d="M8.2 15.6 17.4 2.6 14.6 10Z" fill="currentColor" fillOpacity="0.24" strokeWidth="1.4" />
+      <path d="M15.8 15.6 6.6 2.6 9.4 10Z" fill="currentColor" fillOpacity="0.24" strokeWidth="1.4" />
+      <polygon points="12,10.4 13.3,11.8 12,13.2 10.7,11.8" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** 成长 — a sprout rising from a seed line (growth filter / level ladder). */
+export function GrowthSproutGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M12 20.6v-8.4" strokeWidth="1.7" />
+      <path d="M12 13.4c0-3.8-2.6-6.2-7.2-6.2 0 3.8 2.6 6.2 7.2 6.2Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M12 11c0-3.6 2.4-6.4 6.8-6.4 0 3.6-2.4 6.4-6.8 6.4Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M6.8 20.6h10.4" strokeWidth="1.6" />
+      <polygon points={AX_STAR(19.6, 15.4, 2)} fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** 大师之蛋 (037–045): a whole speckled egg, or `hatched` — cracked open with the cap lifted. */
+export function MasterEggGlyph({ size = 18, className = "", hatched = false }) {
+  if (hatched) {
+    return (
+      <GlyphSvg size={size} className={className}>
+        <path d="M5.2 13.6l2.2-1.7 2 1.9 2.6-2.1 2.6 2.1 2-1.9 2.2 1.7c0 4.2-3 7.8-6.8 7.8s-6.8-3.6-6.8-7.8Z" fill="currentColor" fillOpacity="0.24" />
+        <path d="M6.6 8.4c1-3 3-5 5.4-5s4.4 2 5.4 5l-1.8 1.3-2-1.6-2.4 1.8-2.4-1.8-2 1.6Z" transform="rotate(-16 12 6) translate(-1.6 -2.2)" fill="currentColor" fillOpacity="0.16" />
+        <polygon points={AX_STAR(12, 10.6, 2.4)} fill="currentColor" stroke="none" />
+        <path d="M3 10.2 1.6 9.4M21 10.2l1.4-.8" strokeWidth="1.3" />
+      </GlyphSvg>
+    );
+  }
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M12 2.6c3.8 0 6.8 5.4 6.8 10.2 0 4.8-3 8.6-6.8 8.6s-6.8-3.8-6.8-8.6C5.2 8 8.2 2.6 12 2.6Z" fill="currentColor" fillOpacity="0.2" />
+      <polygon points="12,10.2 13.7,12.4 12,14.6 10.3,12.4" fill="currentColor" stroke="none" />
+      <path d="M8.2 8.2l.8.8M15.6 16.4l.8.8M8.8 16.8l.6-.6" strokeWidth="1.4" />
+    </GlyphSvg>
+  );
+}

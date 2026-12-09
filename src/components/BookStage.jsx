@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import CardFace from "./CardFace";
 import { AffixGems } from "./AffixLine";
-import { ResonanceChip, SynergyChip } from "./AffixDetail";
-import { CascadeLedger, useSettlementCascade } from "./BookCascade";
-import { AffixGlyph, BookClaspGlyph, CloseBookGlyph, GreedRingGlyph, KeywordGlyph, RehearseGlyph } from "./IslandGlyphs";
+import { HarvestLedger } from "./BookCascade";
+import { GuideHint, GuideToast, guideClass } from "./GuideSpotlight";
+import SeverBoard from "./SeverBoard";
+import { AffixGlyphV4, BookClaspGlyph, CloseBookGlyph, GreedRingGlyph, KeywordGlyph, SeverShearsGlyph } from "./IslandGlyphs";
 import { BookCoverArt, GreedEmblem, LockMark, PageDecor, SleeveShine, SleeveSilhouette, SpineRings, sparkPath } from "./book/BookArt";
 import BinderPager from "./book/BinderPager";
 import CardInspector from "./book/CardInspector";
+import { GrowthTag, RoleChip, VaultTag, fmtNum, roleParts } from "./book/SlotBadges";
 import {
   AFFIX_FILTERS,
   BINDER_TABS,
@@ -26,9 +28,11 @@ import {
   MAX_BOOK_SLOTS,
   cardMaxAffixSlots,
   evaluateBookDeck,
-  simulateBookSettlement,
+  simulateVaultHarvest,
   toggleEquippedAffix,
 } from "../book-engine";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
+import { STARTER_CARD_ID } from "../game-rules";
 import { thumbURL } from "../game";
 import { warmCardPreview } from "../utils/card-previews";
 import { getRarityTier } from "../utils/rarity";
@@ -45,7 +49,7 @@ import {
   playClick,
   playLockedTap,
   playPageTurn,
-  playResonance,
+  playTearCrackle,
   preloadBookVoice,
 } from "../utils/sound";
 import "../styles/affix.css";
@@ -59,15 +63,68 @@ import "../styles/greed-book.css";
  * Desktop: an open SVG-drawn book; the collection pages turn on the right.
  * Phone:   Clash-Royale deck screen — the battle deck on top, the binder below
  *          one page at a time, swiped like paper.
+ *
+ * v4: Book! pays on 收菜 (vault harvest), never on pack open. The battle page
+ * shows it with pictures, not paragraphs: a 加 → 乘 cue over the pockets, each
+ * card's harvest role under it (blue-gold +N / flame ×N), growth Lv + exp bars,
+ * vault fill, the next-harvest scoreboard, and 014's 断缘剪影板 when placed.
+ * Extra props: adventure (session.adventure) · tutorialStep ("place" spotlights
+ * 022 → first empty pocket; "harvest" shows the back-to-shop toast) ·
+ * onSever(cardId, on) → Promise · onTutorialBack().
  * ============================================================================ */
 
 const GRID_CELLS = MAX_BOOK_CARDS; // 5 × 2 pockets are always drawn: room to grow is visible
 const MOBILE_QUERY = "(max-width: 760px)";
+const NOW_TICK_MS = 10000; // vault fill on the pockets refreshes this often
 
 const pad2 = (n) => String(n).padStart(2, "0");
 
 function fallbackCard(id) {
   return { id, number: id, name: id, rank: "B", type: "slot", description: "" };
+}
+
+/** Toast for a tap on an undiscovered sleeve: event-only cards never come from packs. */
+function unknownHint(id, number) {
+  return RESERVED_EVENT_CARD_IDS.has(String(id))
+    ? `№ ${number} 事件限定 · 只在冒险事件里出现`
+    : `№ ${number} 尚未收录 · 去魔法商店撕开卡包吧`;
+}
+
+/** 014 can cut owned, regular (non-event) slot cards only. */
+function isSeverable(entry) {
+  return Boolean(
+    entry && entry.discovered && entry.owned && !entry.isGM && entry.card?.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(entry.id),
+  );
+}
+
+/** Per-slot harvest role from preview steps: { base, multAdd, x, hits }. */
+function harvestRolesOf(steps = []) {
+  const roles = new Map();
+  for (const st of steps) {
+    if (st == null || !(st.slotIndex >= 0) || st.source === "vault" || st.source === "consumed") continue;
+    const r = roles.get(st.slotIndex) || { base: 0, multAdd: 0, x: 1, hits: 0 };
+    r.base += Number(st.baseDelta) || 0;
+    r.multAdd += Number(st.multDelta) || 0;
+    if (st.xmult) r.x *= Number(st.xmult) || 1;
+    if (st.source !== "crystal") r.hits += 1;
+    roles.set(st.slotIndex, r);
+  }
+  return roles;
+}
+
+/** 收菜 runs left → right: first the adds, then the multipliers. */
+function FlowCue() {
+  return (
+    <div className="gb-flow" role="img" aria-label="收菜从左到右：先加底金，再乘倍率">
+      <span className="gb-flow-chip is-add" aria-hidden="true">
+        <b>+</b>加
+      </span>
+      <i className="gb-flow-line" aria-hidden="true" />
+      <span className="gb-flow-chip is-mult" aria-hidden="true">
+        <b>×</b>乘
+      </span>
+    </div>
+  );
 }
 
 function useMedia(query) {
@@ -90,8 +147,8 @@ function EditionLayers({ affixes = [] }) {
       {affixes.length > 0 && (
         <span className="bks-ed-badges" aria-hidden="true">
           {affixes.map((a) => (
-            <i key={a.id} className={`rank-${a.rank}${a.id === "negative" ? " is-negative" : ""}`}>
-              <AffixGlyph id={a.id} size={11} />
+            <i key={a.id} className={`rank-${a.rank}`}>
+              <AffixGlyphV4 id={a.id} size={11} />
             </i>
           ))}
         </span>
@@ -173,21 +230,19 @@ function PageMeter({ layout, nextUnlock, onLockedTap }) {
   );
 }
 
-function PocketCard({ slot, popup, active, dimmed, lifted, incoming }) {
+/** A card in a battle-page pocket: art, edition finish, page stamps, growth + vault read-outs. */
+function PocketCard({ slot, growth = null, vault = null, lifted, incoming }) {
   const card = slot.card || fallbackCard(slot.cardId);
   const tier = getRarityTier(card);
-  const negative = slot.freeReason === "negative";
+  const showDock = !slot.overflow && (growth || vault);
   return (
     <div
       className={[
         "gb-pcard",
         tier.key,
         slot.isAlt ? "is-alt" : "",
-        negative ? "is-negative" : "",
         slot.free ? "is-free" : "",
         slot.overflow ? "is-overflow" : "",
-        active ? "is-active" : "",
-        dimmed ? "is-dimmed" : "",
         lifted ? "is-lifted" : "",
         incoming ? "is-incoming" : "",
       ]
@@ -201,19 +256,19 @@ function PocketCard({ slot, popup, active, dimmed, lifted, incoming }) {
         {slot.free && !slot.overflow && <span className="gb-stamp is-free">不占页</span>}
         {slot.pageCost > 1 && !slot.overflow && <span className="gb-stamp is-heavy">占 {slot.pageCost} 页</span>}
         {slot.overflow && <span className="gb-stamp is-overflow">页数不够</span>}
-        {slot.growthStacks > 0 && <span className="gb-growth">+{slot.growthStacks}</span>}
       </div>
-      {popup && (
-        <span key={popup.seq} className={`bks-pop is-${popup.kind}`} aria-hidden="true">
-          {popup.text}
+      {showDock && (
+        <span className="gb-dock">
+          {vault && <VaultTag vault={vault} />}
+          {growth && <GrowthTag growth={growth} />}
         </span>
       )}
     </div>
   );
 }
 
-/** One sleeve on a collection page. */
-const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, onPointerDown, onKeySelect, onDouble }) {
+/** One sleeve on a collection page. `spellLeft` = remaining one-shot casts (null = unknown). */
+const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, guide, spellLeft = null, severed, onPointerDown, onKeySelect, onDouble }) {
   if (!item) {
     return (
       <div className="gb-cell" aria-hidden="true">
@@ -223,49 +278,59 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
   }
   const { card } = item;
   if (!item.discovered) {
+    const eventOnly = RESERVED_EVENT_CARD_IDS.has(item.id);
     return (
       <div className="gb-cell">
         <button
           type="button"
-          className="gb-sleeve is-unknown"
+          className={"gb-sleeve is-unknown" + (eventOnly ? " is-event" : "")}
           data-sel=""
           onPointerDown={(e) => onPointerDown(e, item)}
           onClick={(e) => e.detail === 0 && onKeySelect(e, item)}
-          aria-label={`编号 ${card.number} 尚未收录`}
+          aria-label={`编号 ${card.number} 尚未收录${eventOnly ? " · 事件限定" : ""}`}
         >
           <SleeveSilhouette />
           <span className="gb-unknown-no">№ {card.number}</span>
           <LockMark size={20} className="gb-unknown-lock" />
+          {eventOnly && <span className="gb-event-chip">事件限定</span>}
           <SleeveShine />
         </button>
         <span className="gb-foot" aria-hidden="true">
           <b>№ {card.number}</b>
-          <em>未收录</em>
+          {!eventOnly && <em>未收录</em>}
         </span>
       </div>
     );
   }
+  const g = item.growth;
+  const showLv = Boolean(g && (g.awakened || g.level > 1));
+  const isSpell = card.type === "spell";
   return (
     <div className="gb-cell">
       <button
         type="button"
-        className={[
-          "gb-sleeve is-owned",
-          item.tier.key,
-          item.hasAlt ? "is-alt" : "",
-          item.inDeck ? "is-in-deck" : "",
-          item.negative ? "is-negative" : "",
-          selected ? "is-selected" : "",
-          lifted ? "is-lifted" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
+        className={guideClass(
+          guide,
+          [
+            "gb-sleeve is-owned",
+            item.tier.key,
+            item.hasAlt ? "is-alt" : "",
+            item.inDeck ? "is-in-deck" : "",
+            severed ? "is-severed" : "",
+            selected ? "is-selected" : "",
+            lifted ? "is-lifted" : "",
+          ]
+            .filter(Boolean)
+            .join(" "),
+        )}
         data-sel=""
         data-card-drag={item.deckCard ? "" : undefined}
         onPointerDown={(e) => onPointerDown(e, item)}
         onClick={(e) => e.detail === 0 && onKeySelect(e, item)}
         onDoubleClick={() => onDouble(item)}
-        aria-label={`${card.name} · № ${card.number}${item.inDeck ? " · 出战中" : ""}`}
+        aria-label={`${card.name} · № ${card.number}${item.inDeck ? " · 出战中" : ""}${severed ? " · 已剪掉" : ""}${
+          isSpell && spellLeft != null ? ` · 剩余 ${spellLeft} 次` : ""
+        }`}
       >
         <span className="gb-sleeve-art" data-ed={item.equipped.map((a) => a.id).join(" ")}>
           <CardFace card={card} variant={item.variant} lite compact thumbnail />
@@ -273,7 +338,23 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
         </span>
         <SleeveShine />
         {item.inDeck && <span className="gb-ribbon">出战</span>}
-        {item.copies > 1 && <span className="gb-copies">×{item.copies}</span>}
+        {severed && (
+          <span className="gb-sever-mark" aria-hidden="true">
+            <SeverShearsGlyph size={11} />
+          </span>
+        )}
+        {showLv && (
+          <span className={"gb-sleeve-lv" + (g.awakened ? " is-awake" : "")} aria-hidden="true">
+            {g.egg ? "觉醒" : `Lv.${g.level}`}
+          </span>
+        )}
+        {isSpell && spellLeft != null ? (
+          <span className={"gb-copies is-spell" + (spellLeft === 0 ? " is-spent" : "")} title={`剩余 ${spellLeft} 次`}>
+            ×{spellLeft}
+          </span>
+        ) : (
+          item.copies > 1 && <span className="gb-copies">×{item.copies}</span>
+        )}
         {item.hasAlt && (
           <svg className="gb-alt-spark" viewBox="-10 -10 20 20" aria-hidden="true">
             <path d={sparkPath(0, 0, 9)} />
@@ -306,6 +387,10 @@ export default function BookStage({
   onUpdateCardAffix,
   onInspectCard,
   onClose,
+  adventure = null,
+  tutorialStep = "done",
+  onSever,
+  onTutorialBack,
 }) {
   const reduced = useMemo(() => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches), []);
   const mobile = useMedia(MOBILE_QUERY);
@@ -320,26 +405,36 @@ export default function BookStage({
   const [toast, setToast] = useState(null);
   const [shake, setShake] = useState(0);
   const [drag, setDrag] = useState(null); // { cardId, source, fromIndex }
-  const [hover, setHover] = useState(null); // { zone: 'pocket', index } | { zone: 'binder' }
-  const [rehearsal, setRehearsal] = useState(null);
+  const [hover, setHover] = useState(null); // { zone: 'pocket', index } | { zone: 'binder' } | { zone: 'sever', index } | { zone: 'unsever' }
   const [affixBusy, setAffixBusy] = useState(false);
+  const [severPending, setSeverPending] = useState(null); // { cardId, on, busy }
+  const [now, setNow] = useState(() => Date.now());
 
   const dragRef = useRef(null);
   const ghostRef = useRef(null);
   const pocketsRef = useRef(null);
   const binderRef = useRef(null);
+  const severRef = useRef(null);
   const pagerRef = useRef(null);
   const stageRef = useRef(null);
   const saveChain = useRef(Promise.resolve());
   const saveSeq = useRef(0);
   const toastTimer = useRef(null);
+  const severTimer = useRef(null);
 
   const book = session?.book;
+  // Raw bookState (cardExp, vaults, severed, stats…) when the session carries it; session.book spreads it too.
+  const bookState = session?.bookState || book || null;
   const byId = useMemo(() => new Map(cards.map((c) => [String(c.id), c])), [cards]);
   const serverDeck = useMemo(() => (Array.isArray(book?.deck) ? book.deck.map(String) : []), [book?.deck]);
   const deck = optimisticDeck ?? serverDeck;
   const cardAffixes = useMemo(() => book?.cardAffixes || {}, [book?.cardAffixes]);
-  const growth = useMemo(() => book?.growth || {}, [book?.growth]);
+
+  // Vaults fill with time: re-read the pockets every few seconds.
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), NOW_TICK_MS);
+    return () => clearInterval(t);
+  }, []);
 
   const altCardIds = useMemo(() => {
     const set = new Set();
@@ -365,17 +460,16 @@ export default function BookStage({
   const evalDeck = useCallback(
     (d) =>
       evaluateBookDeck({
+        bookState,
         deck: d,
         cardAffixes,
         ownedCardIds,
         altCardIds,
         catalogById: byId,
-        unlockedPacksCount: book?.unlockedPacks?.length || 2,
-        diceStreak: book?.diceStreak || 0,
-        growth,
         walletCoins: coins,
+        now,
       }),
-    [altCardIds, book?.diceStreak, book?.unlockedPacks?.length, byId, cardAffixes, coins, growth, ownedCardIds],
+    [altCardIds, bookState, byId, cardAffixes, coins, now, ownedCardIds],
   );
 
   /* ---------- Live preview while dragging ---------- */
@@ -395,38 +489,94 @@ export default function BookStage({
     return deck;
   }, [deck, drag, hover]);
 
-  const deckEval = useMemo(() => evalDeck(previewDeck), [evalDeck, previewDeck]);
+  // The committed deck is evaluated once; drag previews re-evaluate only while hovering a target.
+  const committedEval = useMemo(() => evalDeck(deck), [deck, evalDeck]);
+  const deckEval = useMemo(
+    () => (previewDeck === deck ? committedEval : evalDeck(previewDeck)),
+    [committedEval, deck, evalDeck, previewDeck],
+  );
   const pageLayout = useMemo(
     () => ({ capacity: deckEval.maxCapacity, basePages: deckEval.baseSlots, pagesUsed: deckEval.usedSlots }),
     [deckEval],
   );
 
-  /* ---------- Resonance: chime when a new one locks in ---------- */
-  const resKey = drag ? null : deckEval.resonances.map((r) => `${r.id}${r.strong ? "+" : ""}`).join(",");
-  const prevResKey = useRef(null);
-  useEffect(() => {
-    if (resKey == null) return;
-    const prev = prevResKey.current;
-    prevResKey.current = resKey;
-    if (prev == null) return;
-    const before = new Set(prev.split(",").filter(Boolean));
-    const fresh = deckEval.resonances.filter((r) => !before.has(`${r.id}${r.strong ? "+" : ""}`));
-    if (fresh.length > 0) {
-      const lead = fresh[0];
-      playResonance(lead.strong);
-      setToast({ text: `${lead.strong ? "强共鸣" : "共鸣"}成立 · ${lead.name}`, tone: "res", seq: Date.now() });
-      clearTimeout(toastTimer.current);
-      toastTimer.current = setTimeout(() => setToast(null), 2600);
+  /* ---------- Harvest read-outs: what each card adds / multiplies, vault fill, growth ---------- */
+  const harvestRoles = useMemo(() => {
+    const claims = (deckEval.vaults || [])
+      .filter((v) => v.active && v.amount > 0)
+      .map((v) => ({ cardId: v.cardId, name: v.name, amount: v.amount, units: v.units, maxUnits: v.maxUnits }));
+    try {
+      const sim = simulateVaultHarvest({
+        bookState,
+        slots: deckEval.slots,
+        capacity: deckEval.maxCapacity,
+        vaultClaims: claims,
+        ownedCardIds,
+        catalogById: byId,
+        walletCoins: coins,
+        previewOnly: true,
+      });
+      return harvestRolesOf(sim?.steps);
+    } catch {
+      return new Map();
     }
-  }, [resKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const previewResIds = useMemo(() => new Set(deckEval.resonances.map((r) => r.id)), [deckEval.resonances]);
-  const committedResIds = useRef(new Set());
-  if (!drag) committedResIds.current = previewResIds;
+  }, [bookState, byId, coins, deckEval, ownedCardIds]);
+  const vaultById = useMemo(() => new Map((deckEval.vaults || []).map((v) => [v.cardId, v])), [deckEval.vaults]);
+  // Server growth views (session.adventure.growth) back up the local ones when the session has no cardExp.
+  const advGrowth = useMemo(
+    () => new Map((Array.isArray(adventure?.growth) ? adventure.growth : []).map((g) => [String(g.cardId), g])),
+    [adventure?.growth],
+  );
+  const growthOf = useCallback(
+    (slot) => {
+      if (!slot?.growth) return null;
+      if (bookState?.cardExp) return slot.growth;
+      return advGrowth.get(slot.cardId) || slot.growth;
+    },
+    [advGrowth, bookState?.cardExp],
+  );
+  const harvestPreview = deckEval.harvestPreview || { base: 0, multiplier: 1, expectedCoins: 0, ready: false };
+  const hasVaultInBook = (deckEval.vaults || []).some((v) => v.active);
+
+  /* ---------- 014 断缘剪影板 (from the committed deck, so a drag preview never reflows the page) ---------- */
+  const severView = committedEval.sever || adventure?.sever || { active: false, slots: 0, level: 1, exp: 0, nextExp: null, cards: [] };
+  const severOn = Boolean(severView.active);
+  const severSlots = Math.max(1, Number(severView.slots) || 1);
+  const baseSeverCards = useMemo(() => {
+    const src = Array.isArray(bookState?.severed) ? committedEval.sever?.cards : adventure?.sever?.cards ?? committedEval.sever?.cards;
+    return (Array.isArray(src) ? src : []).map(String);
+  }, [adventure?.sever?.cards, bookState?.severed, committedEval.sever?.cards]);
+  const baseSeverKey = baseSeverCards.join(",");
+  const severCards = useMemo(() => {
+    if (!severPending) return baseSeverCards;
+    const { cardId, on } = severPending;
+    if (on) return baseSeverCards.includes(cardId) ? baseSeverCards : [...baseSeverCards, cardId];
+    return baseSeverCards.filter((id) => id !== cardId);
+  }, [baseSeverCards, severPending]);
+  const severedSet = useMemo(() => new Set(severOn ? severCards : []), [severCards, severOn]);
+  // The server answered and the session moved on: drop the optimistic copy.
+  useEffect(() => {
+    setSeverPending((p) => (p && !p.busy ? null : p));
+  }, [baseSeverKey]);
+
+  /* ---------- Spells: one-shot casts left (session.adventure.spells lists the castable ones) ---------- */
+  const spellLeft = useMemo(() => {
+    if (!Array.isArray(adventure?.spells)) return null;
+    return new Map(adventure.spells.map((s) => [String(s.id), Math.max(0, Math.floor(Number(s.count) || 0))]));
+  }, [adventure?.spells]);
 
   /* ---------- Binder (collection pages) ---------- */
   const entries = useMemo(
-    () => buildBinderEntries({ cards, owned, deck, cardAffixes }),
-    [cardAffixes, cards, deck, owned],
+    () =>
+      buildBinderEntries({
+        cards,
+        owned,
+        deck,
+        cardAffixes,
+        cardExp: bookState?.cardExp || {},
+        affixStacks: bookState?.affixStacks || {},
+      }),
+    [bookState?.affixStacks, bookState?.cardExp, cardAffixes, cards, deck, owned],
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const tabStats = useMemo(() => binderTabStats(entries), [entries]);
@@ -552,6 +702,7 @@ export default function BookStage({
 
   useEffect(() => () => {
     clearTimeout(toastTimer.current);
+    clearTimeout(severTimer.current);
     phaseTimers.current.forEach(clearTimeout);
   }, []);
 
@@ -587,14 +738,13 @@ export default function BookStage({
       }
       const check = evalDeck(next);
       if (check.overCapacity) {
-        reject("页数不够了：先移出一张，或换上「负片」/ 不占页的卡。");
+        reject("页数不够了：先移出一张，或换上带「扩容」/ 不占页的卡。");
         return false;
       }
       if (sound === "drop") playCardDrop(slot);
       else if (sound === "remove") playCardRemove();
       const seq = ++saveSeq.current;
       setOptimisticDeck(next);
-      setRehearsal(null);
       saveChain.current = saveChain.current
         .catch(() => {})
         .then(() => onSaveDeck?.(next))
@@ -645,7 +795,6 @@ export default function BookStage({
       playClick();
       try {
         await onUpdateCardAffix(item.id, next);
-        setRehearsal(null);
       } catch (e) {
         reject(e?.message || "切换失败。");
       } finally {
@@ -653,6 +802,41 @@ export default function BookStage({
       }
     },
     [affixBusy, onUpdateCardAffix, reject],
+  );
+
+  /* ---------- 014: cut / restore (one request at a time, optimistic) ---------- */
+  const toggleSever = useCallback(
+    async (cardId, on) => {
+      if (!onSever || severPending?.busy) return;
+      const id = String(cardId);
+      if (on) {
+        if (!isSeverable(entryById.get(id))) {
+          reject("只有已收录的常规指定卡能剪。");
+          return;
+        }
+        if (severCards.includes(id)) return;
+        if (severCards.length >= severSlots) {
+          reject("剪位已满：先复原一张。");
+          return;
+        }
+        playTearCrackle(0.8);
+        navigator.vibrate?.(12);
+      } else {
+        if (!severCards.includes(id)) return;
+        playCardRemove();
+      }
+      clearTimeout(severTimer.current);
+      setSeverPending({ cardId: id, on, busy: true });
+      try {
+        await onSever(id, on);
+        setSeverPending((p) => (p && p.cardId === id ? { ...p, busy: false } : p));
+        severTimer.current = setTimeout(() => setSeverPending(null), 1600);
+      } catch (e) {
+        setSeverPending(null);
+        reject(e?.message || (on ? "没剪成，稍后再试。" : "没复原成，稍后再试。"));
+      }
+    },
+    [entryById, onSever, reject, severCards, severPending?.busy, severSlots],
   );
 
   /* ---------- Selection ---------- */
@@ -673,9 +857,40 @@ export default function BookStage({
     });
   }, []);
 
+  const measureSever = useCallback(() => {
+    const el = severRef.current;
+    if (!el) return [];
+    return Array.from(el.querySelectorAll("[data-sever-slot]")).map((node) => {
+      const r = node.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height, locked: node.hasAttribute("data-locked") };
+    });
+  }, []);
+
   const hitTest = useCallback((x, y) => {
     const pocketsEl = pocketsRef.current;
     const d = dragRef.current;
+    // 断缘剪影板: eligible binder cards can be cut; torn cards dragged off it are restored.
+    const board = severRef.current;
+    if (board && d && (d.severable || d.source === "sever")) {
+      const sb = d.severBox || (d.severBox = board.getBoundingClientRect());
+      const inside = x >= sb.left - 10 && x <= sb.right + 10 && y >= sb.top - 14 && y <= sb.bottom + 10;
+      if (inside) {
+        if (d.source === "sever") return { zone: "sever", index: -1 };
+        const rects = d.severRects || (d.severRects = measureSever());
+        let best = -1;
+        let bestD = Infinity;
+        rects.forEach((r, i) => {
+          if (r.locked) return;
+          const dd = (r.left + r.width / 2 - x) ** 2 + (r.top + r.height / 2 - y) ** 2;
+          if (dd < bestD) {
+            bestD = dd;
+            best = i;
+          }
+        });
+        return { zone: "sever", index: best };
+      }
+      if (d.source === "sever") return { zone: "unsever" };
+    }
     if (d && (!d.cellRects || d.cellRects.every((r) => r.width === 0))) d.cellRects = measureCells();
     const cells = d?.cellRects;
     if (pocketsEl && cells) {
@@ -703,7 +918,7 @@ export default function BookStage({
       if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return { zone: "binder" };
     }
     return null;
-  }, [measureCells]);
+  }, [measureCells, measureSever]);
 
   const moveGhost = useCallback((x, y) => {
     const d = dragRef.current;
@@ -722,12 +937,15 @@ export default function BookStage({
     d.cellRects = null;
     d.pocketBox = null;
     d.binderBox = null;
+    d.severBox = null;
+    d.severRects = null;
     playCardPickup();
     setSelected(null);
-    setRehearsal(null);
-    setDrag({ cardId: d.cardId, source: d.source, fromIndex: d.fromIndex });
-    setHover(d.source === "pocket" ? { zone: "pocket", index: d.fromIndex } : null);
-    d.hoverKey = d.source === "pocket" ? `p${d.fromIndex}` : "";
+    setDrag({ cardId: d.cardId, source: d.source, fromIndex: d.fromIndex, severable: Boolean(d.severable) });
+    const startHover = d.source === "pocket" ? { zone: "pocket", index: d.fromIndex } : d.source === "sever" ? { zone: "sever", index: -1 } : null;
+    setHover(startHover);
+    d.lastHit = startHover;
+    d.hoverKey = d.source === "pocket" ? `p${d.fromIndex}` : d.source === "sever" ? "s-1" : "";
     navigator.vibrate?.(8);
     // Phone: the deck sits above the binder; bring it into view under the lifted card.
     const stage = stageRef.current;
@@ -745,12 +963,12 @@ export default function BookStage({
       clearTimeout(d?.pressTimer);
       if (!d) return;
       if (!d.started) {
-        if (commit) {
+        if (commit && d.source !== "sever") {
           // A tap: open the index card for this sleeve
           playClick();
           if (d.unknown) {
             playLockedTap();
-            say(`№ ${d.number} 尚未收录 · 去魔法商店撕开卡包吧`);
+            say(unknownHint(d.cardId, d.number));
           } else selectCard(d.cardId, d.el);
         }
         return;
@@ -758,7 +976,15 @@ export default function BookStage({
       const target = commit ? d.lastHit : null;
       setDrag(null);
       setHover(null);
+      if (d.source === "sever") {
+        if (target?.zone === "unsever") toggleSever(d.cardId, false);
+        return;
+      }
       if (!target) return;
+      if (target.zone === "sever") {
+        if (d.source === "binder") toggleSever(d.cardId, true);
+        return;
+      }
       if (d.source === "pocket") {
         if (target.zone === "binder") removeCard(d.cardId);
         else if (target.zone === "pocket") {
@@ -777,7 +1003,7 @@ export default function BookStage({
         }
       }
     },
-    [commitDeck, deck, removeCard, say, selectCard],
+    [commitDeck, deck, removeCard, say, selectCard, toggleSever],
   );
 
   const beginPointer = useCallback(
@@ -794,6 +1020,7 @@ export default function BookStage({
         el,
         unknown: Boolean(opts.unknown),
         number: opts.number,
+        severable: Boolean(opts.severable),
         startX: e.clientX,
         startY: e.clientY,
         x: e.clientX,
@@ -820,7 +1047,7 @@ export default function BookStage({
         ev.preventDefault?.();
         moveGhost(ev.clientX, ev.clientY);
         const hit = hitTest(ev.clientX, ev.clientY);
-        const key = hit ? (hit.zone === "pocket" ? `p${hit.index}` : "b") : "";
+        const key = hit ? (hit.zone === "pocket" ? `p${hit.index}` : hit.zone === "sever" ? `s${hit.index}` : hit.zone) : "";
         d.lastHit = hit;
         if (key !== d.hoverKey) {
           d.hoverKey = key;
@@ -855,16 +1082,19 @@ export default function BookStage({
   const onSleevePointerDown = useCallback(
     (e, item) => {
       if (!item.discovered) beginPointer(e, item.id, "binder", -1, { draggable: false, unknown: true, number: item.card.number });
-      else beginPointer(e, item.id, "binder", -1, { draggable: item.deckCard });
+      else {
+        const severable = severOn && Boolean(onSever) && isSeverable(item) && !severedSet.has(item.id);
+        beginPointer(e, item.id, "binder", -1, { draggable: item.deckCard || severable, severable });
+      }
     },
-    [beginPointer],
+    [beginPointer, onSever, severOn, severedSet],
   );
   const onSleeveKeySelect = useCallback(
     (e, item) => {
       playClick();
       if (!item.discovered) {
         playLockedTap();
-        say(`№ ${item.card.number} 尚未收录 · 去魔法商店撕开卡包吧`);
+        say(unknownHint(item.id, item.card.number));
       } else selectCard(item.id, e.currentTarget);
     },
     [say, selectCard],
@@ -878,32 +1108,6 @@ export default function BookStage({
     [addCard, removeCard],
   );
 
-  /* ---------- Rehearsal (试演) ---------- */
-  const cascade = useSettlementCascade(rehearsal, { holdMs: 3200, onDone: () => {} });
-  const runRehearsal = useCallback(() => {
-    if (deck.length === 0) {
-      reject("先把卡放进出战页的口袋。");
-      return;
-    }
-    playClick();
-    const res = simulateBookSettlement({
-      deck,
-      cardAffixes,
-      ownedCardIds,
-      altCardIds,
-      catalogById: byId,
-      packCost: 20,
-      packListPrice: 20,
-      draws: [],
-      unlockedPacksCount: book?.unlockedPacks?.length || 2,
-      diceStreak: book?.diceStreak || 0,
-      growth,
-      walletCoins: coins,
-      previewOnly: true,
-    });
-    setRehearsal({ ...res, id: Date.now() });
-  }, [altCardIds, book?.diceStreak, book?.unlockedPacks?.length, byId, cardAffixes, coins, deck, growth, ownedCardIds, reject]);
-
   /* ---------- Pocket cells ---------- */
   const slots = deckEval.slots;
   const nextUnlock = deckEval.nextUnlock;
@@ -913,6 +1117,7 @@ export default function BookStage({
   for (let i = 0; i < emptyCount; i += 1) cells.push({ type: "empty" });
   if (nextUnlock && deckEval.maxCapacity < MAX_BOOK_SLOTS && cells.length < GRID_CELLS) cells.push({ type: "locked" });
   while (cells.length < GRID_CELLS) cells.push({ type: "sealed" });
+  const firstEmptyCell = cells.findIndex((c) => c.type === "empty");
   const orderKey = slots.map((s) => s.cardId).join(",");
   useFlip(pocketsRef, orderKey, phase === "open");
 
@@ -921,41 +1126,63 @@ export default function BookStage({
   const ghostCard = drag ? byId.get(drag.cardId) : null;
   const ghostAlt = drag ? altCardIds.has(drag.cardId) : false;
   const draggingBinderIncoming = drag?.source === "binder" && hover?.zone === "pocket" && !deck.includes(drag.cardId);
+  const ghostTag =
+    hover?.zone === "binder" && drag?.source === "pocket"
+      ? "取出"
+      : hover?.zone === "sever" && drag?.source === "binder"
+        ? "剪掉"
+        : hover?.zone === "unsever"
+          ? "复原"
+          : null;
 
-  const liveCascade = rehearsal && (cascade.running || cascade.done);
-  const ledger = liveCascade ? (
-    <CascadeLedger
-      base={cascade.base}
-      mult={cascade.mult}
-      ratio={cascade.done ? rehearsal.ratio : null}
-      pulse={cascade.pulse}
-      running={cascade.running}
-      done={cascade.done}
-      softened={rehearsal.softened}
-      capped={rehearsal.capped}
-      compact={mobile}
-      caption="试演回本"
-    />
-  ) : (
-    <CascadeLedger
-      base={deckEval.expectedBase}
-      mult={deckEval.expectedMultiplier}
-      ratio={deckEval.expectedReturnPct / 100}
-      softened={deckEval.expectedSoftened}
-      capped={deckEval.expectedCapped}
-      compact={mobile}
-      caption={drag ? "放下后" : "每包回本"}
-    />
-  );
+  /* ---------- First-run guide (step 2: place 022 → step 3: back to the shop) ---------- */
+  const ownsStarter = Boolean(ownedCardIds?.has?.(STARTER_CARD_ID) || entryById.get(STARTER_CARD_ID)?.owned);
+  const tutorialPlace = tutorialStep === "place" && ownsStarter && !deck.includes(STARTER_CARD_ID);
+  const tutorialHarvest = tutorialStep === "harvest";
+  const guideSettled = useRef(false);
+  const guideUnfiltered = useRef(false);
+  useEffect(() => {
+    if (!tutorialPlace) {
+      guideSettled.current = false;
+      guideUnfiltered.current = false;
+      return;
+    }
+    if (phase !== "open" || guideSettled.current) return;
+    const at = pages.findIndex((list) => list.some((e) => e.id === STARTER_CARD_ID));
+    if (at < 0) {
+      // 022 is filtered away: show the whole book once (the next pass jumps to its page).
+      if (!guideUnfiltered.current) {
+        guideUnfiltered.current = true;
+        setFilters((f) => ({ ...DEFAULT_FILTERS, tab: f.tab === "slot" ? "slot" : "all" }));
+      }
+      return;
+    }
+    guideSettled.current = true;
+    if (at !== safePage) setPageIdx(at);
+  }, [pages, phase, safePage, tutorialPlace]);
+  const placeStarter = useCallback(() => {
+    playClick();
+    addCard(STARTER_CARD_ID);
+  }, [addCard]);
 
+  /* ---------- Status chips: one short tag per live Book! effect ---------- */
   const passives = [];
+  if (deckEval.vaultSpeed > 1) passives.push({ id: "speed", text: `金库 ×${fmtNum(deckEval.vaultSpeed)}` });
   if (deckEval.discountPct > 0) passives.push({ id: "discount", text: `商店折扣 ${deckEval.discountPct}%` });
-  if (deckEval.hasPocket) passives.push({ id: "pocket", text: "腹袋运转" });
-  if (deckEval.hasPassbook) passives.push({ id: "passbook", text: `存折 · 底运 ${deckEval.luckFloor}%` });
+  if (deckEval.luckVisible) passives.push({ id: "luck", text: deckEval.luckFloor > 0 ? `奇运可见 · 底运 ${deckEval.luckFloor}%` : "奇运可见" });
   if (deckEval.hasDice) passives.push({ id: "dice", text: book?.diceStreak > 0 ? `骰子 · ${book.diceStreak} 连吉` : "骰子在场" });
-  if (deckEval.altMult > 1) passives.push({ id: "alt", text: "异画更常见" });
-  if (deckEval.freePackChancePct > 0) passives.push({ id: "invite", text: "偶得卡包券" });
-  if (deckEval.luckPerPack > 0) passives.push({ id: "omen", text: "每包积攒奇运" });
+  if (deckEval.extraDrawChance > 0) passives.push({ id: "extra", text: `叠张 ${Math.round(deckEval.extraDrawChance * 100)}%` });
+  if (deckEval.encoreChancePct > 0) passives.push({ id: "encore", text: `赠券 ${fmtNum(deckEval.encoreChancePct)}%` });
+  if (deckEval.altMult > 1) passives.push({ id: "alt", text: `异画 ×${fmtNum(deckEval.altMult)}` });
+
+  /* ---------- 断缘剪影板 inputs ---------- */
+  const severCandidates = useMemo(() => {
+    if (!severOn) return [];
+    return entries
+      .filter((e) => isSeverable(e) && !severedSet.has(e.id))
+      .sort((a, b) => b.copies - a.copies || a.order - b.order)
+      .map((e) => ({ id: e.id, card: e.card, copies: e.copies, variant: e.variant }));
+  }, [entries, severOn, severedSet]);
 
   const activeTab = BINDER_TABS.find((t) => t.id === filters.tab) || BINDER_TABS[4];
   const lockedTapSay = () => {
@@ -977,6 +1204,9 @@ export default function BookStage({
           item={item}
           selected={Boolean(item && selected?.id === item.id)}
           lifted={Boolean(item && drag?.cardId === item.id)}
+          guide={Boolean(item && tutorialPlace && item.id === STARTER_CARD_ID)}
+          spellLeft={item && item.card.type === "spell" && item.owned && spellLeft ? spellLeft.get(item.id) ?? 0 : null}
+          severed={Boolean(item && severedSet.has(item.id))}
           onPointerDown={onSleevePointerDown}
           onKeySelect={onSleeveKeySelect}
           onDouble={onSleeveDouble}
@@ -1052,6 +1282,8 @@ export default function BookStage({
           d.cellRects = null;
           d.pocketBox = null;
           d.binderBox = null;
+          d.severBox = null;
+          d.severRects = null;
         }
       }}
       className={`gb-stage phase-${phase}${drag ? " is-dragging" : ""}${mobile ? " is-mobile" : ""}`}
@@ -1175,21 +1407,9 @@ export default function BookStage({
                 <h2>出战页</h2>
               </div>
               <PageMeter layout={pageLayout} nextUnlock={nextUnlock} onLockedTap={lockedTapSay} />
-              {mobile && (
-                <button type="button" className="gb-rehearse is-mini" onClick={runRehearsal} disabled={cascade.running} aria-label="试演：按当前顺序模拟一次开包结算">
-                  <RehearseGlyph size={16} />
-                  <span>{cascade.running ? "结算中" : "试演"}</span>
-                </button>
-              )}
             </header>
 
-            {!mobile && (
-              <div className="gb-order" aria-hidden="true">
-                <span>先</span>
-                <i />
-                <span>后</span>
-              </div>
-            )}
+            <FlowCue />
 
             <div
               ref={pocketsRef}
@@ -1203,6 +1423,8 @@ export default function BookStage({
                   const { slot } = cell;
                   const isLifted = drag?.cardId === slot.cardId;
                   const incoming = draggingBinderIncoming && drag.cardId === slot.cardId;
+                  const role = slot.overflow ? null : harvestRoles.get(slot.index) || null;
+                  const roleText = roleParts(role).map((p) => p.text).join(" ");
                   return (
                     <div key={slot.cardId} className="gb-pcell" data-cell={i} role="listitem">
                       <button
@@ -1222,32 +1444,58 @@ export default function BookStage({
                             selectCard(slot.cardId, e.currentTarget);
                           }
                         }}
-                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}。拖动换位，拖回收藏页移出`}
+                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}${roleText ? ` · 收菜 ${roleText}` : ""}。拖动换位，拖回收藏页移出`}
                       >
                         <PocketCard
                           slot={slot}
-                          popup={liveCascade ? cascade.popups[slot.index] : null}
-                          active={liveCascade && cascade.slot === slot.index}
+                          growth={growthOf(slot)}
+                          vault={vaultById.get(slot.cardId) || null}
                           lifted={isLifted && !incoming}
                           incoming={incoming}
                         />
                         <span className="gb-pno" aria-hidden="true">{i + 1}</span>
                       </button>
-                      <span className="gb-pfoot" aria-hidden="true">
-                        <AffixGems affixes={[slot.exclusiveAffix, ...slot.activeAffixes].filter(Boolean)} max={3} />
+                      <span className={"gb-pfoot" + (role ? " has-role" : "")} aria-hidden="true">
+                        {role ? (
+                          <RoleChip role={role} />
+                        ) : (
+                          <AffixGems affixes={[slot.exclusiveAffix, ...slot.activeAffixes].filter(Boolean)} max={3} />
+                        )}
                       </span>
                     </div>
                   );
                 }
                 if (cell.type === "empty") {
+                  const guideHere = tutorialPlace && i === firstEmptyCell && phase === "open";
                   return (
-                    <div key={`empty-${i}`} className="gb-pcell" data-cell={i} role="listitem">
-                      <div className={"gb-pocket is-empty" + (hover?.zone === "pocket" && hover.index === i ? " is-hover" : "")}>
+                    <div key={`empty-${i}`} className={"gb-pcell" + (guideHere ? " has-guide" : "")} data-cell={i} role="listitem">
+                      <div
+                        className={guideClass(guideHere, "gb-pocket is-empty" + (hover?.zone === "pocket" && hover.index === i ? " is-hover" : ""))}
+                        onClick={tutorialPlace ? placeStarter : undefined}
+                        role={tutorialPlace ? "button" : undefined}
+                        tabIndex={tutorialPlace ? 0 : undefined}
+                        onKeyDown={
+                          tutorialPlace
+                            ? (e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  placeStarter();
+                                }
+                              }
+                            : undefined
+                        }
+                        aria-label={tutorialPlace ? `把 022 脱拉A梦放入第 ${i + 1} 格` : undefined}
+                      >
                         <span className="gb-pno" aria-hidden="true">{i + 1}</span>
                         <span className="gb-empty-plate">
                           <GreedRingGlyph size={mobile ? 16 : 22} />
                           {!mobile && <small>拖卡至此</small>}
                         </span>
+                        {guideHere && (
+                          <span className={"gb-guide-anchor" + (i % 5 >= 2 ? " is-left" : "")}>
+                            <GuideHint text={`拖入或点击放入第 ${i + 1} 格`} arrow={i % 5 >= 2 ? "right" : "left"} />
+                          </span>
+                        )}
                       </div>
                       <span className="gb-pfoot" aria-hidden="true" />
                     </div>
@@ -1276,31 +1524,45 @@ export default function BookStage({
               })}
             </div>
 
-            <div className="gb-chips">
-              {liveCascade && cascade.banner && (
-                <span key={cascade.banner.seq} className="bks-chip is-banner">{cascade.banner.text}</span>
-              )}
-              {deckEval.resonances.map((res) => (
-                <ResonanceChip key={res.id} resonance={res} className={drag && !committedResIds.current.has(res.id) ? "is-new" : ""} />
-              ))}
-              {deckEval.synergies.map((syn) => (
-                <SynergyChip key={syn.id} synergy={syn} />
-              ))}
-              {passives.map((p) => (
-                <span key={p.id} className="bks-chip">{p.text}</span>
-              ))}
-              {deck.length === 0 && !drag && (
-                <span className="bks-chip is-hint">{mobile ? "长按下方卡牌拖进口袋，或点卡放入" : "从右页拖一张卡到口袋里"}</span>
-              )}
-            </div>
+            {(passives.length > 0 || deck.length === 0 || !hasVaultInBook) && !tutorialPlace && (
+              <div className="gb-chips">
+                {deck.length === 0 && !drag ? (
+                  <span className="bks-chip is-hint">{mobile ? "长按下方卡牌拖进口袋，或点卡放入" : "从右页拖一张卡到口袋里"}</span>
+                ) : (
+                  !hasVaultInBook && <span className="bks-chip is-hint">放进金库卡才会攒金币</span>
+                )}
+                {passives.map((p) => (
+                  <span key={p.id} className="bks-chip">{p.text}</span>
+                ))}
+              </div>
+            )}
+
+            {severOn && (
+              <SeverBoard
+                ref={severRef}
+                sever={severView}
+                cards={severCards}
+                entryById={entryById}
+                candidates={severCandidates}
+                busyId={severPending?.busy ? severPending.cardId : null}
+                armed={Boolean(drag?.severable)}
+                hoverIndex={hover?.zone === "sever" && drag?.source === "binder" ? hover.index : null}
+                disabled={phase !== "open" || !onSever}
+                compact={mobile}
+                onSever={toggleSever}
+                onCardPointerDown={(e, id) => beginPointer(e, id, "sever", -1)}
+              />
+            )}
+
             <div className="gb-score">
-              {ledger}
-              {!mobile && (
-                <button type="button" className="gb-rehearse" onClick={runRehearsal} disabled={cascade.running} aria-label="试演：按当前顺序模拟一次开包结算">
-                  <RehearseGlyph size={20} />
-                  <span>{cascade.running ? "结算中" : "试演"}</span>
-                </button>
-              )}
+              <HarvestLedger
+                mode="preview"
+                base={harvestPreview.base}
+                mult={harvestPreview.multiplier}
+                total={harvestPreview.expectedCoins}
+                ready={Boolean(harvestPreview.ready)}
+                caption={drag ? "放下后" : null}
+              />
             </div>
 
           </section>
@@ -1400,9 +1662,7 @@ export default function BookStage({
             anchor={selected.anchor}
             sheet={mobile}
             busy={affixBusy}
-            growth={growth}
-            coins={coins}
-            resonanceIds={previewResIds}
+            guide={tutorialPlace && selectedItem.id === STARTER_CARD_ID}
             onAdd={(id) => {
               addCard(id);
               if (mobile) setSelected(null);
@@ -1422,12 +1682,18 @@ export default function BookStage({
       {drag && ghostCard && (
         <div ref={ghostRef} className={`gb-ghost ${getRarityTier(ghostCard).key}`} aria-hidden="true">
           <CardFace card={ghostCard} variant={ghostAlt ? "alt" : "normal"} lite compact thumbnail />
-          {hover?.zone === "binder" && drag.source === "pocket" && <span className="gb-ghost-tag">取出</span>}
+          {ghostTag && <span className={"gb-ghost-tag" + (ghostTag === "剪掉" ? " is-cut" : ghostTag === "复原" ? " is-restore" : "")}>{ghostTag}</span>}
+        </div>
+      )}
+
+      {tutorialHarvest && phase === "open" && (
+        <div className="gb-guide-toast">
+          <GuideToast text="已开始积蓄！回到商店领金币" actionLabel="回商店" onAction={() => onTutorialBack?.()} />
         </div>
       )}
 
       {toast && (
-        <div key={toast.seq} className={`gb-toast is-${toast.tone}`} role="status">
+        <div key={toast.seq} className={`gb-toast is-${toast.tone}${tutorialHarvest ? " is-low" : ""}`} role="status">
           {toast.text}
         </div>
       )}
