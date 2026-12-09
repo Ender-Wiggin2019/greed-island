@@ -158,11 +158,16 @@ main,
 
 /* ---------- Game HUD Topbar ---------- */
 
+/* iOS standalone PWA (status bar black-translucent + viewport-fit=cover):
+   the header grows under the status bar / notch and keeps its content below it. */
 .topbar {
   position: sticky;
   top: 0;
   z-index: 40;
-  height: 68px;
+  height: calc(68px + env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
   background: rgba(13, 21, 16, 0.86);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
