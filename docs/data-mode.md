@@ -45,9 +45,14 @@ npm run build:static
 
 ### 正式发布（两个版本，同源）
 
+推送或合并到 GitHub 的 `main` 后，`Deploy production` 使用 Node.js 22 安装锁定依赖，运行 `npm run check:release`，通过后才部署 Cloudflare Worker `greed-island-hxh`。提交到 `main` 的 pull request 由 `CI` 运行同一套检查。发布日志可在 [GitHub Actions](https://github.com/Ender-Wiggin2019/greed-island/actions) 查阅，Cloudflare 的部署记录会标注 Git 提交 SHA。
+
+GitHub 的 `production` 环境只允许 `main` 发布。它使用环境变量 `CLOUDFLARE_ACCOUNT_ID` 和环境密钥 `CLOUDFLARE_API_TOKEN`。更新密钥时，可在 Cloudflare 的 Worker 设置中为该 Worker 创建新的外部 CI/CD 凭据。需要重发 `main` 时，可在 GitHub Actions 手动运行 `Deploy production`。测试站通过 `npm run deploy:test` 发布，使用独立的 Worker 和 D1。
+
 ```sh
 npm run build:release   # 构建 + 隔离校验
-npm run deploy:prod     # npm test → build:release → wrangler deploy
+npm run check:release   # 本地运行发布前的测试与构建校验
+npm run deploy:prod     # 使用本机 Wrangler 登录手动发布正式站
 ```
 
 | 路径 | 内容 |
