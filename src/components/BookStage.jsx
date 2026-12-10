@@ -64,7 +64,7 @@ import "../styles/greed-book.css";
  * Phone:   Clash-Royale deck screen — the battle deck on top, the binder below
  *          one page at a time, swiped like paper.
  *
- * v4: Book! pays on 收菜 (vault harvest), never on pack open. The battle page
+ * v4: Book! pays on 开库 (vault harvest), never on pack open. The battle page
  * shows it with pictures, not paragraphs: a 加 → 乘 cue over the pockets, each
  * card's harvest role under it (blue-gold +N / flame ×N), growth Lv + exp bars,
  * vault fill, the next-harvest scoreboard, and 014's 断缘剪影板 when placed.
@@ -112,10 +112,10 @@ function harvestRolesOf(steps = []) {
   return roles;
 }
 
-/** 收菜 runs left → right: first the adds, then the multipliers. */
+/** 开库 runs left → right: first the adds, then the multipliers. */
 function FlowCue() {
   return (
-    <div className="gb-flow" role="img" aria-label="收菜从左到右：先加底金，再乘倍率">
+    <div className="gb-flow" role="img" aria-label="开库从左到右：先加底金，再乘倍率">
       <span className="gb-flow-chip is-add" aria-hidden="true">
         <b>+</b>加
       </span>
@@ -417,6 +417,7 @@ export default function BookStage({
   const severRef = useRef(null);
   const pagerRef = useRef(null);
   const stageRef = useRef(null);
+  const battleRef = useRef(null);
   const saveChain = useRef(Promise.resolve());
   const saveSeq = useRef(0);
   const toastTimer = useRef(null);
@@ -947,9 +948,8 @@ export default function BookStage({
     d.lastHit = startHover;
     d.hoverKey = d.source === "pocket" ? `p${d.fromIndex}` : d.source === "sever" ? "s-1" : "";
     navigator.vibrate?.(8);
-    // Phone: the deck sits above the binder; bring it into view under the lifted card.
-    const stage = stageRef.current;
-    if (d.source === "binder" && stage && stage.scrollTop > 0) stage.scrollTo({ top: 0, behavior: "smooth" });
+    // Phone: the pockets are sticky, so they are already on screen — never
+    // scroll here (a smooth scroll mid-drag left the cached drop rects stale).
     requestAnimationFrame(() => moveGhost(d.x, d.y));
   }, [moveGhost]);
 
@@ -960,6 +960,7 @@ export default function BookStage({
       window.removeEventListener("pointermove", d?.onMove);
       window.removeEventListener("pointerup", d?.onUp);
       window.removeEventListener("pointercancel", d?.onCancel);
+      window.removeEventListener("touchmove", d?.onTouchMove);
       clearTimeout(d?.pressTimer);
       if (!d) return;
       if (!d.started) {
@@ -1057,6 +1058,13 @@ export default function BookStage({
       };
       d.onUp = () => endDrag(true);
       d.onCancel = () => endDrag(false);
+      // Binder sleeves are touch-action: pan-y so the page still scrolls. Once
+      // a long-press has lifted the card, cancel the touchmove so the browser
+      // never turns the drag into a scroll (which fires pointercancel and drops
+      // the card — the "sometimes it won't drag" bug when dragging upwards).
+      d.onTouchMove = (ev) => {
+        if (d.started && ev.cancelable) ev.preventDefault();
+      };
       if (draggable && d.touch && source === "binder") {
         d.pressTimer = setTimeout(() => {
           if (dragRef.current === d && !d.started) startDrag();
@@ -1065,6 +1073,7 @@ export default function BookStage({
       window.addEventListener("pointermove", d.onMove, { passive: false });
       window.addEventListener("pointerup", d.onUp);
       window.addEventListener("pointercancel", d.onCancel);
+      if (d.touch) window.addEventListener("touchmove", d.onTouchMove, { passive: false });
     },
     [endDrag, hitTest, moveGhost, phase, startDrag],
   );
@@ -1075,6 +1084,7 @@ export default function BookStage({
       window.removeEventListener("pointermove", d.onMove);
       window.removeEventListener("pointerup", d.onUp);
       window.removeEventListener("pointercancel", d.onCancel);
+      window.removeEventListener("touchmove", d.onTouchMove);
       clearTimeout(d.pressTimer);
     }
   }, []);
@@ -1118,6 +1128,26 @@ export default function BookStage({
   if (nextUnlock && deckEval.maxCapacity < MAX_BOOK_SLOTS && cells.length < GRID_CELLS) cells.push({ type: "locked" });
   while (cells.length < GRID_CELLS) cells.push({ type: "sealed" });
   const firstEmptyCell = cells.findIndex((c) => c.type === "empty");
+  const pocketCols = mobile ? 4 : 5;
+
+  // Phone: the battle page is sticky with a negative top, so the title, score
+  // and tips scroll away and only the pockets stay pinned over the binder.
+  useLayoutEffect(() => {
+    const battle = battleRef.current;
+    const pockets = pocketsRef.current;
+    if (!mobile || !battle || !pockets || typeof ResizeObserver === "undefined") return undefined;
+    const sync = () => {
+      battle.style.setProperty("--gb-stick", `${-Math.max(0, pockets.offsetTop - 2)}px`);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(battle);
+    ro.observe(pockets);
+    return () => {
+      ro.disconnect();
+      battle.style.removeProperty("--gb-stick");
+    };
+  }, [mobile, phase]);
   const orderKey = slots.map((s) => s.cardId).join(",");
   useFlip(pocketsRef, orderKey, phase === "open");
 
@@ -1397,7 +1427,7 @@ export default function BookStage({
           </div>
 
           {/* ======== P.01 · 出战页 ======== */}
-          <section className="gb-page is-left gb-battle" aria-label="出战页">
+          <section ref={battleRef} className="gb-page is-left gb-battle" aria-label="出战页">
             <PageDecor side="left" tone="coral" />
             <header className="gb-battle-head">
               <div className="gb-title">
@@ -1444,7 +1474,7 @@ export default function BookStage({
                             selectCard(slot.cardId, e.currentTarget);
                           }
                         }}
-                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}${roleText ? ` · 收菜 ${roleText}` : ""}。拖动换位，拖回收藏页移出`}
+                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}${roleText ? ` · 开库 ${roleText}` : ""}。拖动换位，拖回收藏页移出`}
                       >
                         <PocketCard
                           slot={slot}
@@ -1492,8 +1522,8 @@ export default function BookStage({
                           {!mobile && <small>拖卡至此</small>}
                         </span>
                         {guideHere && (
-                          <span className={"gb-guide-anchor" + (i % 5 >= 2 ? " is-left" : "")}>
-                            <GuideHint text={`拖入或点击放入第 ${i + 1} 格`} arrow={i % 5 >= 2 ? "right" : "left"} />
+                          <span className={"gb-guide-anchor" + (i % pocketCols >= 2 ? " is-left" : "")}>
+                            <GuideHint text={`拖入或点击放入第 ${i + 1} 格`} arrow={i % pocketCols >= 2 ? "right" : "left"} />
                           </span>
                         )}
                       </div>

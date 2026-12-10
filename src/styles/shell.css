@@ -14,6 +14,9 @@ body {
   flex-direction: column;
   isolation: isolate;
   background: var(--night-800);
+  /* Phones must never pan sideways: decorative rays/glows that poke past the
+     edge are clipped here (clip, not hidden — keeps position: sticky working). */
+  overflow-x: clip;
 }
 
 /* Flat sunburst + sparkle tiles; fixed so it never repaints on scroll. */
@@ -328,7 +331,11 @@ main {
   /* Phones: the purse "+N" dot replaces the pill so the HUD never overflows. */
   .user-actions .hud-claim-pill { display: none; }
   .balance.has-claim .balance-claim-dot { display: inline-flex; }
-  .access { height: 34px; padding: 0 9px; font-size: 13px; max-width: 92px; }
+  /* Icon-only account button so a long balance never pushes the HUD off-screen. */
+  .access { width: 34px; height: 34px; padding: 0; justify-content: center; flex: none; }
+  .access span { display: none; }
+  .wordmark { min-width: 0; flex-shrink: 1; }
+  .user-actions { min-width: 0; }
 
   .topbar nav {
     position: fixed;

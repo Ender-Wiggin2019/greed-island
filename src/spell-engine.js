@@ -2226,7 +2226,7 @@ export const RELICS = Object.freeze({
   bounty: Object.freeze({ id: "bounty", name: "绝兹绝拉悬赏令", max: 3, start: 0,
     text: "再赢 3 场对决，兑现 200 金币与稀有包券" }),
   bisky_notes: Object.freeze({ id: "bisky_notes", name: "比司吉修行笔记", max: 5, start: 0,
-    text: "接下来 5 次收菜，Book! 成长卡经验 +1" }),
+    text: "接下来 5 次开库，Book! 成长卡经验 +1" }),
   sealed_wine: Object.freeze({ id: "sealed_wine", name: "封坛生酒券", max: 8, start: 0,
     text: "再拆 8 包后开封，卖得 260 金币" }),
   countdown: Object.freeze({ id: "countdown", name: "生命之音倒计时", max: 4, start: 4,

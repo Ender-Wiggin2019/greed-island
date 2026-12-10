@@ -18,7 +18,7 @@ export const ERROR_MESSAGES = Object.freeze({
   INVALID_USERNAME: "猎人名须为 3–64 个字母、文字、数字、下划线、点或短横线。",
   INVALID_PASSWORD: "密码须为 8–256 个字符。",
   PACK_UNAVAILABLE: "此卡池暂时无法开包。",
-  PACK_LOCKED: "该主题卡包尚未解锁，请先通过抽卡或收集达成解锁条件。",
+  PACK_LOCKED: "该主题卡包尚未解锁，请先通过拆包或收集达成解锁条件。",
   POCKET_LOCKED: "请先将 № 022 脱拉A梦放入 Book! 出战活页后再领取腹袋金币。",
   MILESTONE_NOT_ELIGIBLE: "暂未达到该里程碑奖励条件或已领取过。",
   DICE_LOCKED: "请先将 № 025 风险骰子放入 Book! 出战活页以开启多利亚斯赌台。",

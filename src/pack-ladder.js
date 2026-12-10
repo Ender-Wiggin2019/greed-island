@@ -61,7 +61,7 @@ const LADDER_SOURCE = [
   {
     id: "dorias", name: "奇运包", en: "FORTUNE PACK", cost: 36, cardsPerPack: 2, filter: "themed",
     unlock: [
-      cond("harvestTotal", 60, "收菜累计 60 金币"),
+      cond("harvestTotal", 60, "开库累计 60 金币"),
       cond("ownsAny", 1, "拥有 013 或 025", { cards: Object.freeze(["013", "025"]) }),
     ],
     gift: true,
@@ -79,7 +79,7 @@ const LADDER_SOURCE = [
   {
     id: "rare", name: "稀有包", en: "RARE PACK", cost: 90, cardsPerPack: 1, filter: "rare",
     cardType: "slot", ranks: RARE_PACK_RANKS,
-    unlock: [cond("bestHarvest", 100, "单次收菜 100 金币"), cond("collected", 15, "收录满 15 种")],
+    unlock: [cond("bestHarvest", 100, "单次开库 100 金币"), cond("collected", 15, "收录满 15 种")],
     gift: true,
   },
   {
@@ -90,7 +90,7 @@ const LADDER_SOURCE = [
   {
     id: "full_art", name: "全幅包", en: "FULL ART PACK", cost: 480, cardsPerPack: 1, filter: "slot",
     forceAlt: true, affixTable: "fullArt", affixFloor: "A",
-    unlock: [cond("bestHarvest", 300, "单次收菜 300 金币"), cond("collected", 25, "收录满 25 种")],
+    unlock: [cond("bestHarvest", 300, "单次开库 300 金币"), cond("collected", 25, "收录满 25 种")],
     gift: true,
   },
 ];

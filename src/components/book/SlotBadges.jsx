@@ -5,7 +5,7 @@ import { MasterEggGlyph, VaultGlyph } from "../IslandGlyphs";
  * SLOT BADGES — the tiny read-outs that sit on a card in the Book! pockets.
  *   GrowthTag  Lv badge (eggs: egg glyph → 「觉醒」) + thin exp bar + exp/next
  *   VaultTag   vault glyph + fill (pips for small charge counts, else a bar)
- *   RoleChip   what the card does on 收菜: blue-gold +N (加) / flame ×N (乘)
+ *   RoleChip   what the card does on 开库: blue-gold +N (加) / flame ×N (乘)
  * Pure presentational; styles live in styles/greed-book.css (.gb-grow /
  * .gb-vault / .gb-role). Numbers only — no sentences on the card itself.
  * ============================================================================ */
@@ -103,7 +103,7 @@ export function RoleChip({ role, className = "" }) {
   const parts = roleParts(role);
   if (parts.length === 0) return null;
   const hits = Number(role.hits) || 1;
-  const label = `收菜 ${parts.map((p) => p.text).join(" ")}${hits > 1 ? ` · 触发 ${hits} 次` : ""}`;
+  const label = `开库 ${parts.map((p) => p.text).join(" ")}${hits > 1 ? ` · 触发 ${hits} 次` : ""}`;
   return (
     <span className={["gb-role", hits > 1 ? "is-multi" : "", className].filter(Boolean).join(" ")} role="img" aria-label={label} title={label}>
       {parts.map((p, i) => (

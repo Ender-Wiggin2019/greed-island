@@ -1661,16 +1661,28 @@
   .gb-stat-bar { left: 9px; right: 9px; bottom: 3px; }
   .gb-stat.is-alt small { display: none; }
 
-  /* Deck panel */
+  /* Deck panel — sticky: --gb-stick (set by BookStage) is minus the height of
+     everything above the pockets, so title / score / tips scroll away and the
+     pockets stay pinned at the top while the binder scrolls under them. */
   .gb-battle {
     order: 2;
     flex: none;
+    position: sticky;
+    top: var(--gb-stick, 0px);
+    z-index: 8;
     gap: 6px;
-    padding: 10px 10px 10px;
+    padding: 10px 10px 12px;
     border-radius: var(--r-lg);
     background: var(--paper);
-    box-shadow: 0 5px 0 rgba(10, 6, 34, 0.55);
+    box-shadow: 0 5px 0 rgba(10, 6, 34, 0.55), 0 14px 22px -8px rgba(10, 6, 34, 0.5);
   }
+  /* Read-outs first, pockets last (the part that stays pinned). */
+  .gb-battle > .gb-battle-head { order: 0; }
+  .gb-battle > .gb-score { order: 1; margin-top: 0; }
+  .gb-battle > .gb-chips { order: 2; }
+  .gb-battle > .sv-board { order: 3; }
+  .gb-battle > .gb-flow { order: 4; }
+  .gb-battle > .gb-pockets { order: 5; }
   .gb-battle .gb-page-decor { display: none; }
   .gb-battle-head { gap: 6px; }
   .gb-title small { display: none; }
@@ -1680,14 +1692,28 @@
   .gb-bead { width: 8px; height: 12px; border-radius: 2px; border-width: 1.2px; }
   .gb-bead.is-locked { width: 16px; }
   .gb-meter-count { font-size: 13px; padding: 3px 7px; }
+  /* 4 per row, rows grow with the unlocked pages (sealed spares are hidden).
+     Card width fills the column, capped so three rows still leave the binder
+     room on short phones. */
   .gb-pockets {
     flex: none;
-    height: clamp(116px, 18dvh, 168px);
-    gap: 5px 6px;
-    padding: 6px 0 0;
+    height: auto;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    gap: 8px 10px;
+    padding: 8px 4px 0;
   }
-  .gb-pocket { --card-w: min(100cqw, (100cqh - 10px) * 0.695); border-radius: 6px; border-width: 1.5px; }
-  .gb-pno { top: -6px; left: -6px; min-width: 16px; height: 16px; font-size: 10px; }
+  .gb-pcell { container-type: inline-size; }
+  .gb-pcell.is-sealed { display: none; }
+  .gb-pocket {
+    --card-w: min(100cqw, max(58px, (100dvh - 400px) / 3 * 0.695));
+    border-radius: 7px;
+    border-width: 1.5px;
+  }
+  /* Empty pockets let a vertical swipe scroll the stage; filled ones are drag handles. */
+  .gb-pocket:not(.is-filled) { touch-action: pan-y; }
+  .gb-pno { top: -6px; left: -6px; min-width: 18px; height: 18px; font-size: 11px; }
   .gb-pfoot { height: 6px; }
   .gb-pfoot .affix-gems { display: none; }
   .gb-pocket.is-locked b { font-size: 10px; }

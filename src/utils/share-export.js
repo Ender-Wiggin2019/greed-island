@@ -168,9 +168,9 @@ export function formatOpeningShareText({ opening, resolvedCards }) {
   });
 
   if (altCount > 0) {
-    lines.push(`欧气爆棚！抽中 ${altCount} 张极光彩虹全幅异画！`);
+    lines.push(`大吉降临！开出 ${altCount} 张极光彩虹全幅异画！`);
   } else if (legendCount > 0) {
-    lines.push(`好运降临！收获 ${legendCount} 张 S/SS 传说秘宝！`);
+    lines.push(`鸿运将至！开出 ${legendCount} 张 S/SS 传说秘宝！`);
   }
 
   const shareUrl =

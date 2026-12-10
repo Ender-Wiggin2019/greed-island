@@ -280,7 +280,7 @@ function StoryCollectionLedger({
                           {found ? (
                             <small>{scene}</small>
                           ) : (
-                            <small className="is-locked-hint">抽中该卡牌后解锁专属纪事词条</small>
+                            <small className="is-locked-hint">开出该卡牌后解锁专属纪事词条</small>
                           )}
 
                           {canInspect && (

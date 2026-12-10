@@ -142,14 +142,14 @@ export const UNIVERSAL_AFFIXES = Object.freeze({
   gilt: Object.freeze({
     id: "gilt", name: "铸金", category: "base", timing: "harvest", weight: 18,
     values: Object.freeze({ D: 6, B: 10, A: 16, S: 26, SS: 42 }),
-    text: (v) => `收菜底金 +${v}`,
-    detail: (v) => `收菜时每次触发：底金 +${v}`,
+    text: (v) => `开库底金 +${v}`,
+    detail: (v) => `开库时每次触发：底金 +${v}`,
   }),
   radiance: Object.freeze({
     id: "radiance", name: "棱光", category: "mult", timing: "harvest", weight: 9,
     values: Object.freeze({ A: 1.25, S: 1.45, SS: 1.75 }),
-    text: (v) => `收菜倍率 ×${fmtNum(v)}`,
-    detail: (v) => `收菜时每次触发：倍率 ×${fmtNum(v)}`,
+    text: (v) => `开库倍率 ×${fmtNum(v)}`,
+    detail: (v) => `开库时每次触发：倍率 ×${fmtNum(v)}`,
   }),
   crystal: Object.freeze({
     id: "crystal", name: "晶脆", category: "risk", timing: "harvest", weight: 6,
@@ -159,14 +159,14 @@ export const UNIVERSAL_AFFIXES = Object.freeze({
       S: Object.freeze({ x: 2.3, odds: 8, burst: 140 }),
       SS: Object.freeze({ x: 2.8, odds: 10, burst: 220 }),
     }),
-    text: (v) => `收菜 ×${fmtNum(v.x)}，易碎`,
-    detail: (v) => `收菜时每次触发：倍率 ×${fmtNum(v.x)}；收菜后 1/${v.odds} 概率碎裂（词条消失），碎时爆出 +${v.burst} 金币`,
+    text: (v) => `开库 ×${fmtNum(v.x)}，易碎`,
+    detail: (v) => `开库时每次触发：倍率 ×${fmtNum(v.x)}；开库后 1/${v.odds} 概率碎裂（词条消失），碎时爆出 +${v.burst} 金币`,
   }),
   resound: Object.freeze({
     id: "resound", name: "重鸣", category: "trigger", timing: "harvest", weight: 5,
     values: Object.freeze({ A: 0.5, S: 1, SS: 2 }),
     text: (v) => (v < 1 ? "50% 再触发 1 次" : `再触发 ${v} 次`),
-    detail: (v) => (v < 1 ? "收菜时本卡 50% 概率再触发 1 次" : `收菜时本卡再触发 ${v} 次`),
+    detail: (v) => (v < 1 ? "开库时本卡 50% 概率再触发 1 次" : `开库时本卡再触发 ${v} 次`),
   }),
   extra_draw: Object.freeze({
     id: "extra_draw", name: "叠张", category: "draw", timing: "pack", weight: 8,
@@ -205,7 +205,7 @@ export const UNIVERSAL_AFFIXES = Object.freeze({
     id: "quest", name: "历练", category: "growth", timing: "harvest", weight: 10,
     values: Object.freeze({ D: 1, B: 2, A: 3, S: 4, SS: 6 }),
     text: (v) => `历练每层底金 +${v}`,
-    detail: (v) => `每次收菜 / 胜战 / 事件 +1 层；收菜时每层底金 +${v}；每满 8 层倍率 ×1.15（叠乘）`,
+    detail: (v) => `每次开库 / 胜战 / 事件 +1 层；开库时每层底金 +${v}；每满 8 层倍率 ×1.15（叠乘）`,
   }),
   breaker: Object.freeze({
     id: "breaker", name: "破甲", category: "battle", timing: "battle", weight: 7,
@@ -468,7 +468,7 @@ function growthBase(tracks, label, extra = {}) {
 }
 
 const GROWTH_BASE = Object.freeze({
-  "003": growthBase("harvestTrigger", "涌泉", { awakenText: "每 3 次收菜，右邻连触发 2 次" }),
+  "003": growthBase("harvestTrigger", "涌泉", { awakenText: "每 3 次开库，右邻连触发 2 次" }),
   "004": growthBase("plainPull", "美肌"),
   "006": growthBase("agedWine", "酿造"),
   "007": growthBase("packOpened", "孕育", { levels: Object.freeze([0, 10, 20, 30, 40]), cycle: 10 }),
@@ -581,7 +581,7 @@ const EX = {
   "014": { name: "断缘", text: (s) => `剪影板 ${s.severSlots} 个剪位`, sever: true, severSlots: 1, growth: true, lv: { severSlots: [1, 2, 3, 4, 5] } },
   "015": { name: "神灯", text: "一次性神灯三选一", genie: true },
   "016": { name: "忠告", text: "左邻再触发 1 次", retrigger: "left", event: { markBest: true } },
-  "017": { name: "圣息", text: "收菜 ×1.8，晶脆不碎", xmult: 1.8, glassSafe: true, luckFloor: 10 },
+  "017": { name: "圣息", text: "开库 ×1.8，晶脆不碎", xmult: 1.8, glassSafe: true, luckFloor: 10 },
   "018": { name: "媚眼", text: "连买同包每次 -5%", streak: { per: 5, max: 20 } },
   "019": { name: "游魂", text: "事件免疫负面", event: { immuneNegative: true } },
   // 020–029
@@ -593,8 +593,8 @@ const EX = {
     { w: 40, xmult: 1.6, label: "灵感 · 倍率" },
     { w: 15, spell: 1, label: "灵感 · 咒语" },
   ] },
-  "024": { name: "如果", text: "收菜 ×1.35", xmult: 1.35 },
-  "025": { name: "大吉", text: "收菜掷骰，大吉连乘", dice: true },
+  "024": { name: "如果", text: "开库 ×1.35", xmult: 1.35 },
+  "025": { name: "大吉", text: "开库掷骰，大吉连乘", dice: true },
   "026": { name: "代班", text: "金库产速 ×1.35", vaultSpeed: 1.35, vaultCap: 1 },
   "027": { name: "回数", text: "首张咒语 50% 不耗", discount: 5, battle: { firstSpellFreeChance: 0.5 } },
   "028": { name: "换台", text: "倍率 +0.3，收后换位", mult: 0.3, wander: "swapRight" },
@@ -610,54 +610,54 @@ const EX = {
   // 037–045 · 九颗大师之蛋 (text = hatch task; awakeText once awakened)
   "037": { name: "运动员", text: "孵化：重触发 12 次", growth: true, awakeText: "首尾格各再触发 1 次", awake: { retrigger: "edges" } },
   "038": { name: "艺术家", text: "孵化：开出 6 张珍卡", growth: true, awakeText: "异画 ×1.8，10 包送券", awake: { altMult: 1.8, rareEvery: 10 } },
-  "039": { name: "政治家", text: "孵化：胜战或事件", growth: true, awakeText: "收菜 ×1.5", awake: { xmult: 1.5 } },
+  "039": { name: "政治家", text: "孵化：胜战或事件", growth: true, awakeText: "开库 ×1.5", awake: { xmult: 1.5 } },
   "040": { name: "音乐家", text: "孵化：携行拆 10 包", growth: true, awakeText: "每连跳 3 步再放大", awake: { cascade: { every: 3, step: 0.15, max: 2 } } },
   "041": { name: "飞行员", text: "孵化：移动咒语 5 次", growth: true, awakeText: "开包 +28% 多开 1 张", awake: { extraDraw: 28 } },
   "042": { name: "作家", text: "孵化：新收录 10 种", growth: true, awakeText: "每 10 种收录 ×1.06", awake: { per: { by: "owned10", xmult: 1.06 } } },
   "043": { name: "赌徒", text: "孵化：掷骰 8 次", growth: true, awakeText: "大吉上限 ×4.5", awake: { diceCap: 4.5, diceDodge: 0.5 } },
-  "044": { name: "演员", text: "孵化：首格收菜 6 次", growth: true, awakeText: "首格复制最稀有专属", awake: { copy: "rarest" } },
-  "045": { name: "社长", text: "孵化：收菜累计 500", growth: true, awakeText: "底金 +45，商店 75 折", awake: { base: 45, discount: 25 } },
+  "044": { name: "演员", text: "孵化：首格开库 6 次", growth: true, awakeText: "首格复制最稀有专属", awake: { copy: "rarest" } },
+  "045": { name: "社长", text: "孵化：开库累计 500", growth: true, awakeText: "底金 +45，商店 75 折", awake: { base: 45, discount: 25 } },
   // 046–054 · 少女与掌心伙伴
   "046": { name: "金粉", text: (s) => `8 分钟存 ${byLevel(VAULT_DEFS["046"].perChargeByLevel, s.level)}，邻水加速`, vault: true, growth: true },
   "047": { name: "安眠", text: "定时金库产速 ×1.6", vaultSpeed: 1.6 },
   "048": { name: "芬芳", text: "左右邻词条 +1 阶", upgradeAdj: 1 },
   "049": { name: "人鱼", text: "邻水每包奇运 +3", luckPerPack: 3, needWaterAdj: true },
   "050": { name: "进化", text: (s) => `每只奇兽底金 +${s.per.base}`, per: { by: "creature", base: 6 }, growth: true, lv: { "per.base": [6, 10, 14, 18, 22] } },
-  "051": { name: "龙息", text: (s) => `收菜 ×${fmtNum(s.xmult)}`, xmult: 1.3, growth: true, lv: { xmult: [1.3, 1.5, 1.7, 1.95, 2.2] }, awake: { battle: { shieldBreak: true } } },
+  "051": { name: "龙息", text: (s) => `开库 ×${fmtNum(s.xmult)}`, xmult: 1.3, growth: true, lv: { xmult: [1.3, 1.5, 1.7, 1.95, 2.2] }, awake: { battle: { shieldBreak: true } } },
   "052": { name: "献珠", text: "抽到立得 25 金币", instant: { coins: 25 }, pearl: { every: 8, coins: 60 } },
   "053": { name: "虫王", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 }, instant: { voucher: "wilds" } },
-  "054": { name: "羽化", text: (s) => `收菜 ×${fmtNum(s.xmult)}`, xmult: 1.2, growth: true, lv: { xmult: [1.2, 1.35, 1.5, 1.65, 1.8] } },
+  "054": { name: "羽化", text: (s) => `开库 ×${fmtNum(s.xmult)}`, xmult: 1.2, growth: true, lv: { xmult: [1.2, 1.35, 1.5, 1.65, 1.8] } },
   // 055–063 · 商店街
-  "055": { name: "复仇", text: "记仇满 3，收菜 ×2", revenge: 2, growth: true },
-  "056": { name: "留影", text: "上次收菜 15% 垫底金", lastHarvestPct: 15 },
+  "055": { name: "复仇", text: "记仇满 3，开库 ×2", revenge: 2, growth: true },
+  "056": { name: "留影", text: "上次开库 15% 垫底金", lastHarvestPct: 15 },
   "057": { name: "暗格", text: "扩 2 页，首格不碎", pages: 2, firstSafe: true },
   "058": { name: "回放", text: "自身再触发 1 次", retrigger: "self" },
   "059": { name: "速成", text: (s) => `打工底金 +${s.base}`, base: 8, growth: true, lv: { base: [8, 12, 16, 18, 20] } },
   "060": { name: "速递", text: "抽到立送 2 张咒语", instant: { spells: 2 } },
   "061": { name: "体检", text: "钱包每 20 金币 +1", wallet: { per: 20, max: 30 } },
   "062": { name: "王座", text: "首格再触发，经验 ×2", retrigger: "first", firstExp: 2 },
-  "063": { name: "饱餐", text: "收菜底金 +18", base: 18 },
+  "063": { name: "饱餐", text: "开库底金 +18", base: 18 },
   // 064–072 · 药柜（带副作用）
-  "064": { name: "媚药", text: "收菜 ×1.45，底金 -10", xmult: 1.45, base: -10 },
+  "064": { name: "媚药", text: "开库 ×1.45，底金 -10", xmult: 1.45, base: -10 },
   "065": { name: "回春", text: "成长经验每次 +1", expBoost: 1 },
   "066": { name: "瘦身", text: "每个空页倍率 +0.3", per: { by: "emptyPage", mult: 0.3 } },
-  "067": { name: "增高", text: "放末格收菜 ×1.8", when: { if: "last", xmult: 1.8 } },
+  "067": { name: "增高", text: "放末格开库 ×1.8", when: { if: "last", xmult: 1.8 } },
   "068": { name: "精力", text: "×1.7，重触发上限 6", xmult: 1.7, base: -15, triggerCap: 6 },
   "069": { name: "生发", text: (s) => `底金 +${s.base}，稳步生长`, base: 4, growth: true, lv: { base: [4, 9, 16, 25, 36] } },
   "070": { name: "肌肉", text: "底金 +36，倍率 -0.15", base: 36, mult: -0.15 },
   "071": { name: "吸引", text: "赠券与多开率提升", encore: 8, extraDraw: 10 },
   "072": { name: "整形", text: "自身词条 +1 阶", upgradeSelf: 1 },
   // 073–079 · 命运珠宝盒
-  "073": { name: "转嫁", text: "吞掉左邻，收菜 ×2", consumeLeft: true, xmult: 2, battle: { curseTransfer: true } },
+  "073": { name: "转嫁", text: "吞掉左邻，开库 ×2", consumeLeft: true, xmult: 2, battle: { curseTransfer: true } },
   "074": { name: "挚友", text: "每个邻居底金 +12", per: { by: "adjacent", base: 12 } },
   "075": { name: "变色", text: "奇遇：×2.2 或落空", random: [
     { w: 35, xmult: 2.2, label: "奇遇 · 翻倍" },
     { w: 30, base: 45, label: "奇遇 · 金币" },
     { w: 35, label: "奇遇 · 落空" },
   ] },
-  "076": { name: "流浪", text: (s) => `收菜 ×${fmtNum(s.xmult)}，收后换位`, xmult: 1.35, wander: "random", growth: true, lv: { xmult: [1.35, 1.5, 1.7, 1.9, 2.1] } },
+  "076": { name: "流浪", text: (s) => `开库 ×${fmtNum(s.xmult)}，收后换位`, xmult: 1.35, wander: "random", growth: true, lv: { xmult: [1.35, 1.5, 1.7, 1.9, 2.1] } },
   "077": { name: "召美", text: (s) => (s.altVoucher ? "异画 ×1.5，出异画送券" : "异画率 ×1.5"), altMult: 1.5, growth: true, lv: { altVoucher: [0, 1, 1, 1, 1], fullArtPct: [0, 0, 0, 20, 30] } },
-  "078": { name: "孤寂", text: "每个空页收菜 ×1.2", per: { by: "emptyPage", xmult: 1.2 } },
+  "078": { name: "孤寂", text: "每个空页开库 ×1.2", per: { by: "emptyPage", xmult: 1.2 } },
   "079": { name: "虹光", text: "每种稀有度 ×1.12", per: { by: "rarityKind", xmult: 1.12 } },
   // 080–099 · 器物与伙伴
   "080": { name: "浮游", text: "不占页，右邻半页", free: true, halfRight: true },
@@ -671,11 +671,11 @@ const EX = {
   "088": { name: "重锤", text: "已累计底金 ×1.45", xbase: 1.45, battle: { startStun: true } },
   "089": { name: "征税", text: (s) => `买包/胜战存税，封顶 ${byLevel(VAULT_DEFS["089"].capByLevel, s.level)}`, vault: true, growth: true },
   "090": { name: "铭记", text: "交手 NPC 下次明牌", battle: { rememberNpc: true } },
-  "091": { name: "组装", text: "邻汽油：收菜 ×1.8", when: { if: "adjFuel", xmult: 1.8 }, battle: { doubleCast: true } },
+  "091": { name: "组装", text: "邻汽油：开库 ×1.8", when: { if: "adjFuel", xmult: 1.8 }, battle: { doubleCast: true } },
   "092": { name: "影武", text: "复制首格专属", copy: "first", battle: { firstRobImmune: true } },
   "093": { name: "图鉴", text: (s) => `按图鉴升阶，底金 +${s.base}`, base: 6, growth: true, lv: { base: [6, 12, 20, 30, 42] } },
   "094": { name: "盗取", text: (s) => (s.stealCount > 1 ? "一次偷 2 张高阶卡" : "偷卡优先高阶"), stealCount: 1, growth: true, lv: { stealCount: [1, 2] }, battle: { stealPriorityRare: true } },
-  "095": { name: "斗篷", text: "首格收菜 ×1.5", when: { if: "first", xmult: 1.5 }, battle: { hideStart: true, alwaysFlee: true } },
+  "095": { name: "斗篷", text: "首格开库 ×1.5", when: { if: "first", xmult: 1.5 }, battle: { hideStart: true, alwaysFlee: true } },
   "096": { name: "千里眼", text: "开局免费透视", battle: { revealCards: 2, peekSpellAfter: true } },
   "097": { name: "复刻", text: "借右邻词条 +1 阶", mirror: "right", mirrorBoost: 1 },
   "098": { name: "银盆", text: (s) => `重复卡存银 +${byLevel(VAULT_DEFS["098"].onDupByLevel, s.level)}`, vault: true, growth: true },
@@ -686,23 +686,23 @@ const EX = {
   "102": { name: "兑换", text: "赠券率 +10%，降价 8%", encore: 10, discount: 8 },
   "110": { name: "邀请", text: "降价 10%，异画 ×1.3", discount: 10, altMult: 1.3 },
   "163": { name: "病弱", text: "倍率 -0.3", mult: -0.3 },
-  "263": { name: "康复", text: "收菜底金 +8", base: 8 },
+  "263": { name: "康复", text: "开库底金 +8", base: 8 },
   "266": { name: "通行", text: "卡包降价 5%", discount: 5 },
   "572": { name: "巨躯", text: "占 2 页，底金 +40", pageCost: 2, base: 40 },
-  "585": { name: "泡泡", text: "收菜底金 +5", base: 5 },
+  "585": { name: "泡泡", text: "开库底金 +5", base: 5 },
   "598": { name: "狼群", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 } },
   "607": { name: "现钞", text: "抽到立得 10 金币", instant: { coins: 10 } },
-  "673": { name: "绿藻", text: "收菜底金 +4", base: 4 },
+  "673": { name: "绿藻", text: "开库底金 +4", base: 4 },
   "697": { name: "蜕色", text: "异画率 ×1.08", altMult: 1.08 },
   "711": { name: "遥控", text: "底金 +4，收后左换", base: 4, wander: "swapLeft" },
-  "1217": { name: "鲜鱼", text: "收菜底金 +5", base: 5 },
-  "7018": { name: "奇鱼", text: "收菜底金 +6", base: 6 },
+  "1217": { name: "鲜鱼", text: "开库底金 +5", base: 5 },
+  "7018": { name: "奇鱼", text: "开库底金 +6", base: 6 },
   "14170": { name: "燃油", text: "点燃旁边的模型王", base: 2 },
-  "21449": { name: "垫石", text: "收菜底金 +3", base: 3 },
-  "25008": { name: "压阵", text: "收菜底金 +5", base: 5 },
-  "unnumbered-antique-clock": { name: "古钟", text: "收菜底金 +6", base: 6 },
-  "unnumbered-cursed-statue-of-lady-luck": { name: "诅咒", text: "收菜 ×1.6，底金 -20", xmult: 1.6, base: -20 },
-  "unnumbered-gold-dust-girl-guard": { name: "护卫", text: "收菜底金 +6", base: 6 },
+  "21449": { name: "垫石", text: "开库底金 +3", base: 3 },
+  "25008": { name: "压阵", text: "开库底金 +5", base: 5 },
+  "unnumbered-antique-clock": { name: "古钟", text: "开库底金 +6", base: 6 },
+  "unnumbered-cursed-statue-of-lady-luck": { name: "诅咒", text: "开库 ×1.6，底金 -20", xmult: 1.6, base: -20 },
+  "unnumbered-gold-dust-girl-guard": { name: "护卫", text: "开库底金 +6", base: 6 },
   "unnumbered-holy-golden-flag": { name: "金旗", text: "首格倍率 +0.5", when: { if: "first", mult: 0.5 } },
   "unnumbered-non-beckoning-cat": { name: "不招", text: "异画 ×1.5，底金 -10", altMult: 1.5, base: -10 },
   "unnumbered-someones-colored-paper": { name: "签名", text: "每 10 种收录底金 +2", per: { by: "owned10", base: 2 } },
@@ -710,11 +710,11 @@ const EX = {
 };
 
 const FALLBACK_BY_RANK = Object.freeze({
-  SS: { name: "秘宝", text: "收菜底金 +20", base: 20 },
-  S: { name: "秘宝", text: "收菜底金 +16", base: 16 },
-  A: { name: "秘宝", text: "收菜底金 +12", base: 12 },
-  B: { name: "秘宝", text: "收菜底金 +8", base: 8 },
-  D: { name: "秘宝", text: "收菜底金 +4", base: 4 },
+  SS: { name: "秘宝", text: "开库底金 +20", base: 20 },
+  S: { name: "秘宝", text: "开库底金 +16", base: 16 },
+  A: { name: "秘宝", text: "开库底金 +12", base: 12 },
+  B: { name: "秘宝", text: "开库底金 +8", base: 8 },
+  D: { name: "秘宝", text: "开库底金 +4", base: 4 },
 });
 
 /** Raw (level-agnostic) exclusive table. `text` may be a function; use getExclusiveSpec for resolved specs. */
@@ -791,13 +791,13 @@ const WHEN_LABEL = {
   adjFuel: "邻接汽油时",
 };
 const TRIGGER_LABEL = {
-  right: "收菜时右邻再触发 1 次",
-  left: "收菜时左邻再触发 1 次",
-  both: "收菜时左右邻各再触发 1 次",
-  first: "收菜时首格卡再触发 1 次",
-  last: "收菜时末格卡再触发 1 次",
-  self: "收菜时自身再触发 1 次",
-  edges: "收菜时首格与末格各再触发 1 次",
+  right: "开库时右邻再触发 1 次",
+  left: "开库时左邻再触发 1 次",
+  both: "开库时左右邻各再触发 1 次",
+  first: "开库时首格卡再触发 1 次",
+  last: "开库时末格卡再触发 1 次",
+  self: "开库时自身再触发 1 次",
+  edges: "开库时首格与末格各再触发 1 次",
 };
 const BATTLE_LABEL = {
   npcWontSteal: () => "对决中 NPC 不敢偷你",
@@ -867,8 +867,8 @@ function growthDetail(id) {
   if (!def) return "";
   const TRACK = {
     dupPull: "开出重复卡", packOpened: "携行拆包", plainPull: "开出 B 级及以下的卡", rarePull: "开出 A 级以上或异画",
-    altPull: "开出异画", newCard: "收录新卡", harvestClaim: "收菜", harvestTrigger: id === "037" ? "收菜中的每次重触发" : id === "003" ? "右邻被它再触发" : "收菜触发",
-    firstSlotHarvest: "位于首格收菜", harvestCoins: "收菜金币（每 1 金币 1 点）", roam: "在新格位收菜", agedWine: "陈酿 ≥4 天开坛",
+    altPull: "开出异画", newCard: "收录新卡", harvestClaim: "开库", harvestTrigger: id === "037" ? "开库中的每次重触发" : id === "003" ? "右邻被它再触发" : "开库触发",
+    firstSlotHarvest: "位于首格开库", harvestCoins: "开库金币（每 1 金币 1 点）", roam: "在新格位开库", agedWine: "陈酿 ≥4 天开坛",
     deepPond: "养鱼 ≥3 轮领取", battleWin: def.expBy?.battleWin ? `胜战（+${def.expBy.battleWin}）` : "胜战",
     eventDone: def.expBy?.eventDone ? `完成事件（+${def.expBy.eventDone}）` : "完成事件", moveSpell: "施放磁力 / 同行 / 漂流",
     diceRoll: "掷风险骰子", deflect: "反弹或挡下大凶", block: "对决挡刀", steal: "对决偷到卡", grudge: "拆包无新卡或被抢",
@@ -887,28 +887,28 @@ export function exclusiveDetail(ex) {
   if (!ex) return "";
   const parts = [];
   const core = opsDetail(ex);
-  if (core) parts.push(`收菜时每次触发：${core}`);
+  if (core) parts.push(`开库时每次触发：${core}`);
   if (ex.when) parts.push(`${WHEN_LABEL[ex.when.if] || ex.when.if}：${opsDetail(ex.when)}`);
   if (ex.per) parts.push(`${BY_LABEL[ex.per.by] || ex.per.by}：${opsDetail(ex.per)}${ex.per.max ? `（上限 ${ex.per.max}）` : ""}`);
   if (ex.wallet) parts.push(`钱包每 ${ex.wallet.per} 金币，底金 +1（上限 +${ex.wallet.max}）`);
-  if (ex.lastHarvestPct) parts.push(`把上次收菜金币的 ${ex.lastHarvestPct}% 加进底金`);
+  if (ex.lastHarvestPct) parts.push(`把上次开库金币的 ${ex.lastHarvestPct}% 加进底金`);
   if (ex.mimicBest) parts.push("底金 + 本轮此前最高的单步底金");
   if (ex.balance) parts.push(`倍率 < ${ex.balance.below} 时倍率 +${ex.balance.mult}，否则底金 +${ex.balance.base}`);
   if (ex.random) parts.push(`随机：${ex.random.map((r) => `${r.label}${opsDetail(r) ? `（${opsDetail(r)}）` : r.spell ? "（送 1 张咒语）" : ""} ${r.w}%`).join(" / ")}`);
-  if (ex.dice) parts.push("收菜时掷 20 面骰：大吉倍率 ×1.15^连胜（上限 ×3）；20 点大凶本次收菜归零");
+  if (ex.dice) parts.push("开库时掷 20 面骰：大吉倍率 ×1.15^连胜（上限 ×3）；20 点大凶本次开库归零");
   if (ex.diceShield) parts.push(ex.diceShield === "void" ? "大凶不再归零" : "大凶时保住一半");
   if (ex.diceCap) parts.push(`大吉上限升至 ×${fmtNum(ex.diceCap)}`);
   if (ex.diceDodge) parts.push(`${Math.round(ex.diceDodge * 100)}% 免疫大凶`);
-  if (ex.revenge) parts.push(`记仇满 3 时下次收菜 ×${fmtNum(ex.revenge)}（或对决偷窃翻倍），之后清零`);
-  if (ex.cascade) parts.push(`收菜每连跳 ${ex.cascade.every} 步，本卡倍率再 +${ex.cascade.step}×（上限 ×${ex.cascade.max}）`);
+  if (ex.revenge) parts.push(`记仇满 3 时下次开库 ×${fmtNum(ex.revenge)}（或对决偷窃翻倍），之后清零`);
+  if (ex.cascade) parts.push(`开库每连跳 ${ex.cascade.every} 步，本卡倍率再 +${ex.cascade.step}×（上限 ×${ex.cascade.max}）`);
   if (ex.retrigger) parts.push(TRIGGER_LABEL[ex.retrigger] || ex.retrigger);
-  if (ex.retriggerBurst) parts.push(`每 ${ex.retriggerBurst} 次收菜，右邻改为连触发 2 次`);
+  if (ex.retriggerBurst) parts.push(`每 ${ex.retriggerBurst} 次开库，右邻改为连触发 2 次`);
   if (ex.triggerCap) parts.push(`出战卡重触发上限提升到 ${ex.triggerCap} 次`);
   if (ex.copy) parts.push(ex.copy === "rarest" ? "位于首格时复制 Book! 中最稀有卡的专属效果" : `复制${ex.copy === "right" ? "右邻" : ex.copy === "left" ? "左邻" : "首格卡"}的专属效果`);
-  if (ex.mirror) parts.push(`借用${ex.mirror === "left" ? "左邻" : "右邻"}的收菜词条${ex.mirrorBoost ? `（+${ex.mirrorBoost} 阶）` : ""}`);
+  if (ex.mirror) parts.push(`借用${ex.mirror === "left" ? "左邻" : "右邻"}的开库词条${ex.mirrorBoost ? `（+${ex.mirrorBoost} 阶）` : ""}`);
   if (ex.consumeLeft) parts.push("左邻不再结算（被吞噬）");
   if (ex.flipAdj) parts.push("左右邻的「左 / 右」方向效果互换");
-  if (ex.wander) parts.push(ex.wander === "random" ? "每次收菜后随机换到新位置" : ex.wander === "swapRight" ? "每次收菜后与右邻换位" : "每次收菜后与左邻换位");
+  if (ex.wander) parts.push(ex.wander === "random" ? "每次开库后随机换到新位置" : ex.wander === "swapRight" ? "每次开库后与右邻换位" : "每次开库后与左邻换位");
   if (ex.free) parts.push("不占页");
   if (ex.freeRight) parts.push("右邻不占页");
   if (ex.halfRight) parts.push("右邻只占半页");
@@ -947,7 +947,7 @@ export function exclusiveDetail(ex) {
   if (ex.luckVisible) parts.push("显示隐藏奇运");
   if (ex.luckFloor) parts.push(`奇运清空后回涌 +${ex.luckFloor}%`);
   if (ex.luckPerPack) parts.push(`${ex.needWaterAdj ? "邻接水系卡时，" : ""}每包奇运 +${ex.luckPerPack}%`);
-  if (ex.paladin) parts.push("收菜中的负面数值反转为正面；大凶视为大吉");
+  if (ex.paladin) parts.push("开库中的负面数值反转为正面；大凶视为大吉");
   if (ex.autoBlock) parts.push(`对决自动挡下 ${ex.autoBlock} 次攻击`);
   if (ex.stealCount && ex.stealCount > 1) parts.push(`对决一次偷 ${ex.stealCount} 张`);
   if (ex.sever) parts.push(`断缘剪影板：${ex.severSlots || 1} 个剪位，剪上的常规卡不再出现在卡包里`);
@@ -3227,6 +3227,6 @@ export function buildSettledImportBookState(args = {}) {
 export const PLAY_GUIDE_STEPS = Object.freeze([
   Object.freeze({ id: "starter", title: "拆开初遇首包", desc: "撕开免费登岛卡包，遇见第一位伙伴「022 脱拉A梦」。", rewardCoins: 0, actionLabel: "拆开首包" }),
   Object.freeze({ id: "equip", title: "喊出 Book!", desc: "卡牌只有放进 Book! 才会生效。脱拉A梦不占页，放进去就开始攒金币。", rewardCoins: 15, actionLabel: "放入 022" }),
-  Object.freeze({ id: "open", title: "看 Book! 收菜", desc: "金库攒满后点领取，Book! 会从左到右结算：先垫底金，再乘倍率。", rewardCoins: 15, actionLabel: "去领取" }),
+  Object.freeze({ id: "open", title: "看 Book! 开库", desc: "金库攒满后点领取，Book! 会从左到右结算：先垫底金，再乘倍率。", rewardCoins: 15, actionLabel: "去领取" }),
   Object.freeze({ id: "affix", title: "读懂词条", desc: "每张卡有一条专属效果和随机的通用词条，点开卡牌就能切换。", rewardCoins: 20, actionLabel: "查看词条" }),
 ]);

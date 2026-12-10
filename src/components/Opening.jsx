@@ -2344,12 +2344,12 @@ export default function Opening({
               <Scissors size={16} />
               <span>
                 {isStarter
-                  ? "一键撕开命运首包"
+                  ? "撕开命运首包"
                   : isMilestonePassbook
-                    ? "一键撕开十包里程碑礼"
+                    ? "撕开十包里程碑礼"
                     : isMilestoneDice
-                      ? "一键撕开二十包里程碑礼"
-                      : "一键撕开封口"}
+                      ? "撕开二十包里程碑礼"
+                      : "直接撕开封口"}
               </span>
               <ChevronsRight size={16} />
             </button>
@@ -2450,7 +2450,7 @@ export default function Opening({
               <p>
                 {isMilestonePassbook
                   ? "放进 Book!，奇运积蓄的刻度就会显形。"
-                  : "放进 Book!，每次收菜都会自动掷一次二十面骰。"}
+                  : "放进 Book!，每次开库都会自动掷一次二十面骰。"}
               </p>
               {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
             </div>

@@ -41,16 +41,16 @@ export const AFFIX_LORE = {
 };
 
 const KEYWORDS = [
-  { id: "base", test: /底金/, term: "底金", text: "收菜时先累加底金，最后再乘倍率。垫底金的卡放左边。" },
+  { id: "base", test: /底金/, term: "底金", text: "开库时先累加底金，最后再乘倍率。垫底金的卡放左边。" },
   { id: "mult", test: /倍率\s?[+\-]/, term: "+倍率", text: "直接加在倍率上。" },
   { id: "xmult", test: /×/, term: "×倍率", text: "把此刻的倍率整体放大——放得越靠右越值钱。" },
-  { id: "trigger", test: /再触发/, term: "再触发", text: `收菜时这张卡再结算一次（每张最多 ${MAX_TRIGGERS_PER_CARD} 次）。` },
+  { id: "trigger", test: /再触发/, term: "再触发", text: `开库时这张卡再结算一次（每张最多 ${MAX_TRIGGERS_PER_CARD} 次）。` },
   { id: "page", test: /页/, term: "页", text: "Book! 的容量。不占页的卡不消耗页数。" },
   { id: "voucher", test: /券/, term: "卡包券", text: "免费再开一包对应的卡包。" },
   { id: "alt", test: /异画/, term: "异画", text: "全幅异画版本：可同时装备 2 条通用词条。" },
   { id: "rank", test: /阶/, term: "升阶", text: "D → B → A → S → SS，按更高一阶的数值生效。" },
   { id: "shatter", test: /碎/, term: "碎裂", text: "只有这条词条消失，卡牌本身保留。" },
-  { id: "quest", test: /层/, term: "历练层", text: "每次收菜 / 胜战 / 事件 +1 层，永久记在这张卡上。" },
+  { id: "quest", test: /层/, term: "历练层", text: "每次开库 / 胜战 / 事件 +1 层，永久记在这张卡上。" },
   { id: "battle", test: /对决|逃跑|防盾/, term: "对决", text: "用咒语卡与 NPC 交手，抢夺对方口袋里的金币和卡。" },
 ];
 
@@ -182,10 +182,10 @@ function LiveState({ affix, context }) {
   if (affix.id === "quest" && v != null) {
     const n = Math.max(0, Math.floor(Number(context?.questStacks) || 0));
     const steps = Math.floor(n / QUEST_STEP);
-    rows.push(`已历练 ${n} 层 · 收菜底金 +${n * v}${steps > 0 ? ` · 倍率 ×${fmt2(QUEST_MULT ** steps)}` : ""}`);
+    rows.push(`已历练 ${n} 层 · 开库底金 +${n * v}${steps > 0 ? ` · 倍率 ×${fmt2(QUEST_MULT ** steps)}` : ""}`);
     rows.push(`再 ${QUEST_STEP - (n % QUEST_STEP)} 层突破：倍率再 ×${QUEST_MULT}`);
   }
-  if (affix.id === "crystal" && v) rows.push(`收菜后约 1/${v.odds} 碎裂 · 碎时爆出 +${v.burst} 金币 · 只碎词条`);
+  if (affix.id === "crystal" && v) rows.push(`开库后约 1/${v.odds} 碎裂 · 碎时爆出 +${v.burst} 金币 · 只碎词条`);
   if (affix.boosted && affix.baseRank) rows.push(`被邻近效果升了阶：${affix.baseRank} → ${affix.rank}`);
   if (rows.length === 0) return null;
   return (

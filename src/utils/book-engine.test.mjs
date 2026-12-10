@@ -122,7 +122,7 @@ test("universal affixes v4: 12 kinds with the contract values per rank", () => {
   assert.deepEqual(Object.values(UNIVERSAL_AFFIXES.crystal.values).map((v) => [v.x, v.odds, v.burst]), [[1.6, 6, 40], [1.9, 7, 80], [2.3, 8, 140], [2.8, 10, 220]]);
   assert.deepEqual(UNIVERSAL_AFFIXES.quest.values, { D: 1, B: 2, A: 3, S: 4, SS: 6 });
   assert.equal(universalAffixLadder("radiance").map((r) => r.rank).join(","), "A,S,SS");
-  assert.equal(universalAffixLadder("gilt")[2].text, "收菜底金 +16");
+  assert.equal(universalAffixLadder("gilt")[2].text, "开库底金 +16");
   assert.ok(universalAffixOdds("expand", "S").oneIn > 10);
   for (const def of UNIVERSAL_AFFIX_LIST) {
     for (const rung of universalAffixLadder(def.id)) {
@@ -213,8 +213,8 @@ test("every card 000–099 has one short exclusive line and an exact detail; ite
     assert.doesNotMatch(ex.text + ex.detail, /\d\s?J(?![A-Za-z])/);
   }
   // Level-aware text
-  assert.equal(describeExclusiveAffix(catalogById.get("051"), { level: 1 }).text, "收菜 ×1.3");
-  assert.equal(describeExclusiveAffix(catalogById.get("051"), { level: 5 }).text, "收菜 ×2.2");
+  assert.equal(describeExclusiveAffix(catalogById.get("051"), { level: 1 }).text, "开库 ×1.3");
+  assert.equal(describeExclusiveAffix(catalogById.get("051"), { level: 5 }).text, "开库 ×2.2");
   assert.equal(describeExclusiveAffix(catalogById.get("045"), { exp: 500 }).text, "底金 +45，商店 75 折");
   assert.equal(getExclusiveSpec(catalogById.get("045"), { exp: 500 }).discount, 25);
   assert.equal(getExclusiveSpec(catalogById.get("084"), { level: 5 }).luckFloor, 16);

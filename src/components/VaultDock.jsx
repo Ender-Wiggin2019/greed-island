@@ -385,7 +385,7 @@ export default function VaultDock({
             onClick={handleClaim}
             aria-label={ready ? `领取全部金库，预计 ${expected} 金币` : "金库还在积蓄"}
           >
-            <span className="vd-claim-main">{busy ? "收菜中…" : ready ? "领取" : "还在积蓄"}</span>
+            <span className="vd-claim-main">{busy ? "开库中…" : ready ? "领取" : "还在积蓄"}</span>
             <span className="vd-claim-sub">
               {ready ? (
                 <>

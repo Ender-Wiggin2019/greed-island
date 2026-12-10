@@ -280,12 +280,12 @@ export const HarvestLedger = React.forwardRef(function HarvestLedger(
   const landed = live && total != null;
   const b = Math.round((Number(base) || 0) * 10) / 10;
   const m = Math.round((Number(mult) || 0) * 100) / 100;
-  const label = caption || (live ? "本次收菜" : "下次收菜预估");
+  const label = caption || (live ? "本次开库" : "下次开库预估");
   const aria = live
     ? landed
       ? `${label} ${total} 金币`
       : `${label}：底金 ${fmt(b)} × 倍率 ${fmt(m)}`
-    : `下次收菜预估 ${ready ? total ?? 0 : 0} 金币（底金 ${fmt(b)} × 倍率 ${fmt(m)}）`;
+    : `下次开库预估 ${ready ? total ?? 0 : 0} 金币（底金 ${fmt(b)} × 倍率 ${fmt(m)}）`;
 
   return (
     <div

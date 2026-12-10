@@ -270,7 +270,7 @@ test("unlock conditions for dorias / spell / pure_slot / rare / slot_trio / full
   assert.equal(dorias({ ownedCardIds: ["022", "013"] }), true);
   assert.equal(dorias({ ownedCardIds: ["022", "025"] }), true);
   const doriasProgress = packUnlockProgress("dorias", { ownedCardIds: ["022"], harvestCoinsTotal: 30 });
-  assert.deepEqual(doriasProgress.conditions[0], { kind: "harvestTotal", label: "收菜累计 60 金币", value: 30, target: 60, done: false });
+  assert.deepEqual(doriasProgress.conditions[0], { kind: "harvestTotal", label: "开库累计 60 金币", value: 30, target: 60, done: false });
   assert.equal(doriasProgress.best, 0.5);
 
   assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(5) }).unlocked, false);
@@ -400,7 +400,7 @@ test("packLadderView exposes per-pack progress for the session payload", () => {
   assert.equal(at("wilds").unlocked, false);
   assert.equal(at("wilds").gifted, true);
   assert.equal(at("wilds").best, 0.75); // 收录 3/4 种
-  assert.equal(at("rare").conditions[0].value, 40); // 单次收菜 40/100
+  assert.equal(at("rare").conditions[0].value, 40); // 单次开库 40/100
   assert.equal(at("slot_trio").conditions[0].value, 6); // 累计拆 6/15 包
   assert.equal(at("full_art").cost, 480);
   assert.equal(at("full_art").name, "全幅包");

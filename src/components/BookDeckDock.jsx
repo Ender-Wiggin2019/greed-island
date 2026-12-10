@@ -315,7 +315,7 @@ export default function BookDeckDock({
           ))}
         </div>
       )}
-      {deck.length === 0 && <p className="br-hint">把卡放进 Book!，收菜时它们会从左到右为金库加乘。</p>}
+      {deck.length === 0 && <p className="br-hint">把卡放进 Book!，开库时它们会从左到右为金库加乘。</p>}
     </section>
   );
 }

@@ -22,7 +22,7 @@
 
 | 模块 | 文件 | 职责 |
 | --- | --- | --- |
-| Book! 规则核心 | `src/book-engine.js` | 通用词条 v4、专属效果表（100 张 + 道具卡）、页数、卡牌成长经验、金库模型、**收菜结算 `simulateVaultHarvest`**、开包触发 `applyPackOpenToBook`、Book! 评估 `evaluateBookDeck`、bookState 归一化/迁移 |
+| Book! 规则核心 | `src/book-engine.js` | 通用词条 v4、专属效果表（100 张 + 道具卡）、页数、卡牌成长经验、金库模型、**开库结算 `simulateVaultHarvest`**、开包触发 `applyPackOpenToBook`、Book! 评估 `evaluateBookDeck`、bookState 归一化/迁移 |
 | 卡包阶梯 | `src/pack-ladder.js`（新） | 9 款卡包定义、卡池构成、事件限定保留卡、解锁条件与进度、解锁立赠 |
 | 抽卡与奇运 | `src/game-rules.js` | `drawPack`（排除/强制异画/叠张/路标权重）、奇运（始终积蓄，013 只负责「可见」与回涌）、骰子、旧兼容导出 |
 | 咒语与冒险 | `src/spell-engine.js`（新） | 40 张咒语、9 名 NPC 对决、27 个事件、5 种延后信物 |
@@ -98,12 +98,12 @@
 | 1 | `relic` | 基础包 | 10 | 1 | 常规 slot + 全部 item（含劣质杂卡） | 初始开放 | — |
 | 2 | `adventure` | 冒险包 | 35 | 3 | 常规 slot + item | 初始开放 | — |
 | 3 | `wilds` | 生态包 | 28 | 2 | 生态主题表 − 保留卡 | 邂逅任意 1 只奇兽（不含 022）/ 收录满 4 种 | 生态包 ×1 |
-| 4 | `dorias` | 奇运包 | 36 | 2 | 奇运主题表 − 保留卡 | 收菜累计 60 金币 / 拥有 013 或 025 | 奇运包 ×1 |
+| 4 | `dorias` | 奇运包 | 36 | 2 | 奇运主题表 − 保留卡 | 开库累计 60 金币 / 拥有 013 或 025 | 奇运包 ×1 |
 | 5 | `spell` | 咒语包 | 45 | 3 | 全部 spell | 收录满 6 种 | 咒语包 ×1 |
 | 6 | `pure_slot` | 指定包 | 40 | 1 | 常规 slot（无杂卡） | 拥有 5 种指定口袋卡（type slot） | 指定包 ×1 |
-| 7 | `rare` | 稀有包 | 90 | 1 | 常规 slot 的 A/S/SS（稀有份额） | 单次收菜 ≥100 / 收录满 15 种 | 稀有包 ×1 |
+| 7 | `rare` | 稀有包 | 90 | 1 | 常规 slot 的 A/S/SS（稀有份额） | 单次开库 ≥100 / 收录满 15 种 | 稀有包 ×1 |
 | 8 | `slot_trio` | 指定三连 | 110 | 3 | 常规 slot | 累计拆 15 包（付费）/ 拥有 12 种指定卡 | 指定三连 ×1 |
-| 9 | `full_art` | 全幅包 | 480 | 1 | 常规 slot，**强制全幅异画**，2 条词条阶位 ≥A（A 50 / S 35 / SS 15） | 单次收菜 ≥300 / 收录满 25 种 | 全幅包 ×1 |
+| 9 | `full_art` | 全幅包 | 480 | 1 | 常规 slot，**强制全幅异画**，2 条词条阶位 ≥A（A 50 / S 35 / SS 15） | 单次开库 ≥300 / 收录满 25 种 | 全幅包 ×1 |
 
 导出：
 ```js
@@ -129,14 +129,14 @@ export function refreshPackUnlocks(bookState, facts) -> string[] // 变更 bookS
 | id | 名 | 阶位 | 数值（按阶） | 生效时机 |
 | --- | --- | --- | --- | --- |
 | `expand` | 扩容 | B–SS | B 占 ½ 页 / A 不占页 / S 不占页且页数 +1 / SS 不占页且页数 +2 | 布局 |
-| `gilt` | 铸金 | D–SS | 底金 +6/+10/+16/+26/+42 | 收菜，每次触发 |
-| `radiance` | 棱光 | A–SS | 倍率 ×1.25/×1.45/×1.75 | 收菜，每次触发 |
-| `crystal` | 晶脆 | B–SS | ×1.6/×1.9/×2.3/×2.8；碎裂 1/6、1/7、1/8、1/10；碎时爆 +40/+80/+140/+220 | 收菜；碎裂在结算后判定 |
-| `resound` | 重鸣 | A–SS | A 50% 再触发 1 次 / S 再触发 1 次 / SS 再触发 2 次 | 收菜 |
+| `gilt` | 铸金 | D–SS | 底金 +6/+10/+16/+26/+42 | 开库，每次触发 |
+| `radiance` | 棱光 | A–SS | 倍率 ×1.25/×1.45/×1.75 | 开库，每次触发 |
+| `crystal` | 晶脆 | B–SS | ×1.6/×1.9/×2.3/×2.8；碎裂 1/6、1/7、1/8、1/10；碎时爆 +40/+80/+140/+220 | 开库；碎裂在结算后判定 |
+| `resound` | 重鸣 | A–SS | A 50% 再触发 1 次 / S 再触发 1 次 / SS 再触发 2 次 | 开库 |
 | `extra_draw` | 叠张 | B–SS | 开包 14%/24%/36%/52% 多开 1 张；SS 另有 8% 多开 2 张 | 开包 |
 | `encore` | 连封 | B–SS | 开包 6%/10%/15%/22% 赠同款券；S 2% / SS 5% 改赠全幅包券 | 开包 |
 | `foil` | 彩印 | B–SS | 异画率 ×1.2/×1.4/×1.6/×1.8；S/SS 开出异画时 30% 赠券（S 稀有包，SS 全幅包） | 开包 |
-| `quest` | 历练 | D–SS | 每次收菜/胜战/事件 +1 层；每层底金 +1/+2/+3/+4/+6；每满 8 层永久倍率 ×1.15（叠乘） | 收菜 |
+| `quest` | 历练 | D–SS | 每次开库/胜战/事件 +1 层；每层底金 +1/+2/+3/+4/+6；每满 8 层永久倍率 ×1.15（叠乘） | 开库 |
 | `breaker` | 破甲 | B–SS | 对决偷窃/进攻额外抢 +15/+25/+40/+60 金币；S/SS 无视普通防壁 | 对决 |
 | `ward` | 念甲 | B–SS | 对决开局防盾 1/1/2/2 层；S/SS 格挡时反弹 | 对决 |
 | `keen` | 敏锐 | B–SS | 开局看穿 NPC 1/2/2/3 张卡、逃跑率 +10/15/20/25%；S/SS 始终预知意图 | 对决 |
@@ -156,9 +156,9 @@ export function refreshPackUnlocks(bookState, facts) -> string[] // 变更 bookS
 - **只有放在 Book! 出战页（未溢出）的卡**才会累计经验；经验按 `cardId` 永久保存，重复卡/异画/卸下再装都继承。
 - `GROWTH_DEFS[cardId] = { track, levels: [0, t2, t3, ...], label, awakenText?, perLevel: [...] }`；`cardLevel(cardId, exp)`；`growthView(cardId, exp)` → `{ level, maxLevel, exp, nextExp, progress(0..1), awakened, label }`。
 - 065 魔女的回春药在 Book!：所有「+1 经验」事件改为 +2（045 的金币型经验除外）。062 国王俱乐部：首格卡经验加倍。
-- 默认 5 级阈值 `[0, 3, 8, 15, 25]`。特例：014 `[0,5,15,30,50]`；九颗蛋为「单阈值觉醒」：037 12、038 6、039 15（胜战 +5 / 事件 +3）、040 10、041 5、042 10、043 8、044 6、045 500（收菜金币计入）。093 无经验，按收录总种数 `[0,20,40,60,80]` 自动升 5 阶。
+- 默认 5 级阈值 `[0, 3, 8, 15, 25]`。特例：014 `[0,5,15,30,50]`；九颗蛋为「单阈值觉醒」：037 12、038 6、039 15（胜战 +5 / 事件 +3）、040 10、041 5、042 10、043 8、044 6、045 500（开库金币计入）。093 无经验，按收录总种数 `[0,20,40,60,80]` 自动升 5 阶。
 
-经验来源（`track`）：`dupPull`(014,036,098) · `packOpened`(007,040,050) · `plainPull`(004：开出 B 级及以下的卡) · `rarePull`(038：A+ 或异画) · `altPull`(077) · `newCard`(042) · `harvestClaim`(046) · `harvestTrigger`(051,054,037 计重触发次数,003 计右邻被再触发) · `firstSlotHarvest`(044) · `harvestCoins`(045) · `roam`(076：在新格位收菜) · `agedWine`(006：≥4 天开坛) · `deepPond`(008：≥3 轮领取) · `battleWin`(039,050) · `eventDone`(039) · `moveSpell`(041：施放 1005/1039/1016) · `diceRoll`(043) · `deflect`(084) · `block`(085) · `steal`(094) · `grudge`(055：拆包无新卡 / 对决被抢)。
+经验来源（`track`）：`dupPull`(014,036,098) · `packOpened`(007,040,050) · `plainPull`(004：开出 B 级及以下的卡) · `rarePull`(038：A+ 或异画) · `altPull`(077) · `newCard`(042) · `harvestClaim`(046) · `harvestTrigger`(051,054,037 计重触发次数,003 计右邻被再触发) · `firstSlotHarvest`(044) · `harvestCoins`(045) · `roam`(076：在新格位开库) · `agedWine`(006：≥4 天开坛) · `deepPond`(008：≥3 轮领取) · `battleWin`(039,050) · `eventDone`(039) · `moveSpell`(041：施放 1005/1039/1016) · `diceRoll`(043) · `deflect`(084) · `block`(085) · `steal`(094) · `grudge`(055：拆包无新卡 / 对决被抢)。
 
 ### 5.3 金库（7 张，只有在 Book! 出战页才运转）
 
@@ -176,7 +176,7 @@ export const VAULT_DEFS = {
 - 状态 `{ anchor, banked, packs, stored }`。`banked` 为**小数单位**；`units = floor(banked + elapsed·speed/interval)`（封顶）；`nextInMs` 由小数部分推出。
 - 金库价值：charges = units×perCharge；pond = `min(cap, 5·n(n+1)/2)`（n=单位数）；wine = ladder[min(6,n)]（第 6 天取 topByLevel）；tree = units×15；pile = stored（封顶）。
 - 速度：定时金库 `speed = Π(026 ×1.35, 047 ×1.6, 099 ×1.2)`；046 邻接水系卡时再 ×1.5；003 邻接的水系金库（046/008/006）再 ×1.5。026 另给 charges 型上限 +1。
-- **再基准（rebase）**：deck 变化 / 收菜 / 开包 / 升级前，把已流逝时间折进 `banked`，`anchor = 活跃 ? now : null`。离开 Book! 的金库冻结保留已攒进度，回到 Book! 继续。
+- **再基准（rebase）**：deck 变化 / 开库 / 开包 / 升级前，把已流逝时间折进 `banked`，`anchor = 活跃 ? now : null`。离开 Book! 的金库冻结保留已攒进度，回到 Book! 继续。
 - 开包推进：pond/wine 每包 +1 单位；tree 每 2 包 +1；098 每张重复卡 `stored += onDup`；089 每次付费买包 `stored += round(实付×25%)`、每场胜战 +25；012 黄金辞典在 Book!：开出新卡时所有活跃金库 +1 单位。
 - **新手引导预装**：`tutorial.step === "place"` 且 022 首次进入 deck → `vaults["022"].banked = 1`（立刻可领 +10），`tutorial.step = "harvest"`。
 - 领取后：charges 保留未满一格的小数进度（若已满格则清零）；pond/wine/tree 清零；pile 清零；tree 满 6/6 领取额外 `freePacks.adventure += 1`。
@@ -187,7 +187,7 @@ export function computeVaultViews({ bookState, layout | slots, now }) -> [VaultV
 export function rebaseVaults(bookState, { slots, now })   // 原地修改
 ```
 
-### 5.4 收菜结算 `simulateVaultHarvest`（Balatro 式，**无上限**）
+### 5.4 开库结算 `simulateVaultHarvest`（Balatro 式，**无上限**）
 ```js
 simulateVaultHarvest({ bookState, slots /* resolveDeckSlots().slots 活跃部分 */, vaultClaims /* [{cardId,name,amount}] */, ownedCardIds, catalogById, walletCoins, random, previewOnly })
 -> { base, multiplier, crystalBurst, totalCoins, steps, shattered, quest, expDelta, nextDeck, freePacksGranted, notes, diceOutcome }
@@ -195,7 +195,7 @@ simulateVaultHarvest({ bookState, slots /* resolveDeckSlots().slots 活跃部分
 1. 底金 = Σ 金库领取额；每个金库一步 `source:"vault"`（`baseDelta = amount`）。
 2. Book! 活跃卡**从左到右**逐张触发（触发次数 = 1 + 重触发，单卡上限 4）：专属效果（`base` 加法 / `mult` 加倍率 / `xmult` 乘倍率 / 条件 / 计数 / 复制 / 借用词条），再叠通用词条（gilt、radiance、crystal、quest）。
 3. `totalCoins = round(base × mult) + crystalBurst`，**不设上限、不打折**。
-4. 结算后：晶脆碎裂（017 大天使、085 替身之铠在 Book! 时不碎；036 回收屋按等级自动修复）、quest 层数 +1、收菜型成长经验、游走卡换位（028/076）、055 复仇消耗、025 骰子连胜、`stats.harvests/harvestCoinsTotal/bestHarvest`。
+4. 结算后：晶脆碎裂（017 大天使、085 替身之铠在 Book! 时不碎；036 回收屋按等级自动修复）、quest 层数 +1、开库型成长经验、游走卡换位（028/076）、055 复仇消耗、025 骰子连胜、`stats.harvests/harvestCoinsTotal/bestHarvest`。
 - `steps[]` 形状**沿用旧版**（`slotIndex, cardId, cardName, source, label, baseDelta, multDelta, xmult, baseAfter, multAfter`），`source ∈ vault|card|retrigger|copy|crystal|dice|consumed`，便于复用 `BookCascade` 动画。
 - `evaluateBookDeck()` 保留并补充：`harvestPreview: { base, multiplier, expectedCoins }`（按当前可领额预估）、`extraDrawChance`、`encoreChancePct`、`altMult`、`discountRate`、`vaultSpeed`、`battleMods`、`luckVisible`、`luckFloor`、`growth: [growthView…]`、`sever: { active, slots, level }`。
 - **移除**：`BOOK_SYNERGIES`、`AFFIX_RESONANCES` 改为导出空数组；`computeActiveSynergies` / `computeAffixResonances` / `resonancesForAffix` 返回空数组（保留导出防止旧引用报错）。200% 返利公式与 `MAX_RETURN_RATIO` 不再参与任何结算。
@@ -226,7 +226,7 @@ computeVaultViews({ bookState, ownedCardIds, altCardIds, catalogById, now }) -> 
 ## 6. 奇运（`src/game-rules.js`）
 - 奇运**始终在后台积蓄**（`computeNextLuck` 不再要求 013），抽卡权重始终受奇运影响。
 - 013 幸运存折在 Book!：`luckVisible = true`（LuckDock 才显示刻度）+ 清空回涌底运 +10%。其它底运：017 +10、020 +5、084 按等级 +5→+16。
-- 风险骰子赌台（025）原有冷却机制保留；025 在 Book! 时收菜还会自动掷一次 20 面骰（大吉倍率按连胜 ×1.15 递增至 ×3.0；大凶本次收菜归零，087/030 可护；043 觉醒上限 ×4.5 且 50% 免大凶）。
+- 风险骰子赌台（025）原有冷却机制保留；025 在 Book! 时开库还会自动掷一次 20 面骰（大吉倍率按连胜 ×1.15 递增至 ×3.0；大凶本次开库归零，087/030 可护；043 觉醒上限 ×4.5 且 50% 免大凶）。
 
 ---
 
@@ -260,7 +260,7 @@ battleView(state, mods) -> BattleView   // 只暴露玩家「看得到」的信�
 - **5 种延后信物**（最多 3 件，挂商店「旅途信物栏」）：
   - 金粉袋子：开包重复卡可一键分解成金粉（按稀有度 4–30g），满 100g 爆 +320 金币 + 稀有包券（循环）。
   - 绝兹绝拉悬赏令：赢 3 场对决 → 兑现 +200 金币 + 稀有包券。
-  - 比司吉修行笔记：接下来 5 次收菜，Book! 每张成长卡经验 +1。
+  - 比司吉修行笔记：接下来 5 次开库，Book! 每张成长卡经验 +1。
   - 封坛生酒券：再拆 8 包后开封 → +260 金币。
   - 生命之音倒计时：再拆 4 包内赢 1 场对决或施放 1034 净化即可拆弹（拆弹奖励全幅包券）；否则爆炸扣 15% 钱包（≤120）后消失。
 
@@ -313,7 +313,7 @@ eventMods = { rareEventMult: 1 /* 010 ×2 */, immuneNegative: false /* 019 */, m
   Delta = { coins: 0, luck: 0, collection: [{ cardId, variant, delta }], freePacks: { [packId]: n },
             adventureEvents: [{ kind, amount }], text: "一句话结果", cards: [{id, variant}], packs: [packId] }
   ```
-- 信物钩子（spell-engine 导出，API 在对应时机调用）：`relicsOnPackOpen(bookState, ctx) -> Delta`（封坛生酒券倒数、生命之音倒数/爆炸）、`relicsOnHarvest(bookState, ctx) -> Delta & { growthBonus }`（比司吉笔记：本次收菜后 `onAdventureEvent(kind:"growthBonus")`）、`relicsOnBattleWin(bookState, ctx) -> Delta`（悬赏令计数、生命之音拆弹）、`salvageDuplicates(bookState, { cardId, variant, count, rank }, ctx) -> Delta & { grams, burst }`。
+- 信物钩子（spell-engine 导出，API 在对应时机调用）：`relicsOnPackOpen(bookState, ctx) -> Delta`（封坛生酒券倒数、生命之音倒数/爆炸）、`relicsOnHarvest(bookState, ctx) -> Delta & { growthBonus }`（比司吉笔记：本次开库后 `onAdventureEvent(kind:"growthBonus")`）、`relicsOnBattleWin(bookState, ctx) -> Delta`（悬赏令计数、生命之音拆弹）、`salvageDuplicates(bookState, { cardId, variant, count, rank }, ctx) -> Delta & { grams, burst }`。
 
 ---
 
@@ -365,7 +365,7 @@ starter 开包**不再自动把 022 放进 Book!**（交给新手引导第 2 步
 | 组件 | 位置 | 要点 |
 | --- | --- | --- |
 | `VaultDock.jsx` 秘宝金库台 | 商店拆包台下方、Book! 栏上方 | 每个激活金库一枚贴纸：卡面缩略图 + 名称 + 刻度（格子/鱼池三角数/酒坛天数/果子/银盆条）+ 倒计时 + 可领额；一个大按钮【领取】（全部领取）；无金库时显示一句「把金库卡放进 Book! 才会攒钱」+ 去 Book! |
-| `BookDeckDock.jsx` | 商店 | 收菜回放：底金落账 → 从左到右逐张弹跳（加法蓝金 `+16`、乘算烈焰 `×1.45`、重触发二次弹跳、晶脆碎裂爆钱）→ 总额喷金币（coin-fx）。常驻显示「下次收菜预估」 |
+| `BookDeckDock.jsx` | 商店 | 开库回放：底金落账 → 从左到右逐张弹跳（加法蓝金 `+16`、乘算烈焰 `×1.45`、重触发二次弹跳、晶脆碎裂爆钱）→ 总额喷金币（coin-fx）。常驻显示「下次开库预估」 |
 | `PackUnlockBanner.jsx` | 商店浮层 | 锁链裂开 + 新包浮现 + 「立赠 1 包」+【立即免费拆开】【稍后再拆】 |
 | `Pack.jsx` 拆包台 | 商店 | 9 包短名；柜台末尾露出下 1–2 款未解锁的黄铜锁槽；点锁弹出条件与实时进度条 |
 | `Opening.jsx` | 开包舞台 | 翻完牌后底部依次滑出「Book! 成长触发带」（卡缩略图弹跳 + 进度条增长 + 升级金光）；即时金币走 coin-fx；支持叠张多开（最多 5 张）；持有金粉袋子时重复卡显示「分解成金粉」；移除旧的回本账本 |
@@ -382,7 +382,7 @@ starter 开包**不再自动把 022 放进 Book!**（交给新手引导第 2 步
 <VaultDock session adventure={session.adventure} bookState={session.bookState} byId ownedCardIds altCardIds now
   claiming tutorialStep onClaim={(fromEl) => Promise<HarvestResponse>} onOpenBook onInspectCard={(card, variant) => void} />
 <BookDeckDock session cards owned ownedCardIds recentHarvest={HarvestResult & {id}|null} onHarvestDone={(id) => void}
-  onSaveDeck onInspectCard highlightEmpty />          // 收菜回放到 done 时 celebrateCoins({ key: "harvest:"+id, requireHold: true, from: 记分牌 })
+  onSaveDeck onInspectCard highlightEmpty />          // 开库回放到 done 时 celebrateCoins({ key: "harvest:"+id, requireHold: true, from: 记分牌 })
 <LuckDock luck luckVisible dice ownedCardIds book recentFloorEvent onFloorEventConsumed onVisitCard onOpenDice />
 <PackCounter packs ladder={session.adventure.packLadder} coins busy pendingId buy preview unlockedPacks freePacks discountRate revealReady />
 <PackUnlockBanner entry={packLadder 条目} onOpenNow={() => Promise} onLater={() => Promise} />

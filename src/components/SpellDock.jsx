@@ -30,7 +30,7 @@ const DECK_TYPES = new Set(["slot", "item"]);
 const RELIC_UNITS = {
   gold_dust_bag: (v, m) => `${v}/${m} 克`,
   bounty: (v, m) => `${v}/${m} 胜`,
-  bisky_notes: (v, m) => `${v}/${m} 次收菜`,
+  bisky_notes: (v, m) => `${v}/${m} 次开库`,
   sealed_wine: (v, m) => `${v}/${m} 包`,
   countdown: (v) => `剩 ${v} 包`,
 };

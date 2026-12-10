@@ -139,7 +139,7 @@ export default function AdminDashboard({ session, onOpenAuth }) {
           </div>
           <h2>需要游戏管理员（RULER）权限</h2>
           <p>
-            本看板用于统计抽卡次数、卡包热度、稀有度与异画出率、玩家进度及拆包流水。
+            本看板用于统计拆包次数、卡包热度、稀有度与异画出率、玩家进度及拆包流水。
             <br />
             默认管理员账号为 <b>Ender</b>；当前身份：
             <strong>

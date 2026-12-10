@@ -21,6 +21,9 @@
   background: linear-gradient(180deg, var(--panel-2), var(--panel));
   color: var(--on-night);
   box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+  /* The sun-ray disc below hangs past the right edge; keep it inside the panel
+     so it never widens the page on phones. */
+  overflow: clip;
 }
 
 /* Sun rays behind the claim corner. */

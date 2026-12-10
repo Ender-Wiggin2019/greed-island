@@ -1349,14 +1349,14 @@ function Game() {
                   type="button"
                   className="hud-claim-pill"
                   disabled={claimingPocket}
-                  title="Book! 里的金库攒好了，点击收菜"
+                  title="Book! 里的金库攒好了，点击开库领取"
                   onClick={(event) => {
                     void claimHarvest(event.currentTarget);
                   }}
                 >
                   <Coin size="sm" />
                   <span>
-                    {claimingPocket ? "收菜中" : liveHarvest.expected > 0 ? `收菜 +${fmt(liveHarvest.expected)}` : "收菜"}
+                    {claimingPocket ? "开库中" : liveHarvest.expected > 0 ? `开库 +${fmt(liveHarvest.expected)}` : "开库"}
                   </span>
                 </button>
               )}
@@ -1368,7 +1368,7 @@ function Game() {
                 title={
                   session
                     ? liveHarvest.ready
-                      ? `金币余额 · 金库可收菜（预计 +${fmt(liveHarvest.expected)}）`
+                      ? `金币余额 · 金库攒好了（预计 +${fmt(liveHarvest.expected)}）`
                       : session.starterClaimed
                         ? "金币余额 · 金库卡放进 Book! 才会攒钱"
                         : "金币钱包 · 拆开登岛首包开启冒险"
@@ -1386,7 +1386,7 @@ function Game() {
                 <Coin size="md" />
                 <strong>{session ? fmt(displayedCoins) : "—"}</strong>
                 {session && liveHarvest.ready && liveHarvest.expected > 0 && (
-                  <span className="balance-claim-dot" aria-label={`可收菜约 ${liveHarvest.expected} 金币`}>
+                  <span className="balance-claim-dot" aria-label={`可开库约 ${liveHarvest.expected} 金币`}>
                     +{fmt(liveHarvest.expected)}
                   </span>
                 )}
@@ -1451,6 +1451,7 @@ function Game() {
                 <button
                   type="button"
                   className={"access" + (session?.user?.isAdmin ? " is-admin" : "")}
+                  aria-label={session?.user?.kind === "account" ? `账号 · ${session.user.username}` : "游客登录"}
                   disabled={!session || Boolean(busy)}
                   onClick={() => {
                     playClick();
@@ -1868,9 +1869,9 @@ function Game() {
               <article>
                 <Crown />
                 <div>
-                  <h3>秘宝金库 · 收菜</h3>
+                  <h3>秘宝金库 · 开库</h3>
                   <p>
-                    四次元腹袋等 <b>7 张金库卡</b>只有放进 <b>Book!</b> 才会攒钱。点【领取】收菜：金库底金<b>从左到右</b>经过每张出战卡——先加底金、再乘倍率，<b>没有上限</b>。顺序很重要。
+                    四次元腹袋等 <b>7 张金库卡</b>只有放进 <b>Book!</b> 才会攒钱。点【领取】开库：金库底金<b>从左到右</b>经过每张出战卡——先加底金、再乘倍率，<b>没有上限</b>。顺序很重要。
                   </p>
                 </div>
               </article>
@@ -1879,7 +1880,7 @@ function Game() {
                 <div>
                   <h3>Book! · 成长</h3>
                   <p>
-                    放在 Book! 里的卡会随开包、收菜、对决积累<b>经验</b>升级；奇兽蛋会<b>破壳</b>。收录更多种类会开新页，最多 12 页。
+                    放在 Book! 里的卡会随开包、开库、对决积累<b>经验</b>升级；奇兽蛋会<b>破壳</b>。收录更多种类会开新页，最多 12 页。
                   </p>
                 </div>
               </article>

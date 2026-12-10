@@ -136,7 +136,7 @@ export default function PoolDialog({
           {mayHoldReserved && <span className="pool-reserved-note">事件限定卡不入卡包</span>}
         </p>
         {packOdds.length > 0 && (
-          <div className="pool-odds-strip" aria-label="稀有度爆率分布">
+          <div className="pool-odds-strip" aria-label="稀有度出现概率">
             {packOdds.map((o) => (
               <span key={o.id} className={"pool-odd-pill tier-" + o.id}>
                 <b>{o.label}</b>

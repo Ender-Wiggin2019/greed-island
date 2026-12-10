@@ -44,7 +44,7 @@ export const series = {
     title: "奇运包",
     en: "FORTUNE PACK",
     tag: "赌运宝石",
-    desc: "赌运、命运宝石与高乘算收菜卡。",
+    desc: "赌运、命运宝石与高乘算开库卡。",
   },
   spell: {
     title: "咒语包",
