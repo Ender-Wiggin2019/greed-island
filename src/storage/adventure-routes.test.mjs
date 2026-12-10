@@ -335,3 +335,55 @@ test("memory codes export the 022 vault's real charges", async () => {
   const { memoryCode } = await api.exportMemoryCard();
   assert.equal(decodeMemoryCode(memoryCode).progress.pocketCharges, 1);
 });
+
+test("v5 E2E (Local): widgets/interact, preset draft swap CD, first spell pack scripted combo + tutorial duel & 0-spell gate", async () => {
+  const { api } = hunter({
+    coins: 200,
+    collection: { "022|normal": 1, "049|normal": 1, "051|normal": 1, "037|normal": 1 },
+    book: {
+      deck: ["022", "049"],
+      unlockedPacks: ["relic", "adventure", "spell"],
+      firstSpellPackOpened: false,
+      firstSpellDuelCompleted: false,
+    },
+  });
+
+  // 1. Creature stance switch + feed updates activeBuffs & advances eventGauge
+  const sw = await api("widgets/interact", post({ cardId: "049", action: "stance", stance: "abyss" }));
+  assert.equal(sw.widget.soundCue, "dial");
+  assert.ok(sw.session.adventure.activeBuffs.some((b) => b.cardId === "049" && b.stanceKey === "abyss"));
+
+  const feed = await api("widgets/interact", post({ cardId: "049", action: "primary" }));
+  assert.ok(feed.eventGauge.current >= 10);
+
+  // 2. Single-active 3-preset save enforces 3-minute cooldown when enforceCooldown=true
+  const saved = await api("book/deck", post({ deck: ["022", "049", "051"], presetId: "preset_2", enforceCooldown: true }));
+  assert.equal(saved.book.activePresetId, "preset_2");
+  await assert.rejects(
+    () => api("book/deck", post({ deck: ["022", "037"], presetId: "preset_1", enforceCooldown: true })),
+    (err) => err.code === "DECK_SWAP_COOLDOWN" && err.status === 409,
+  );
+
+  // 3. First Spell Pack deterministically opens 1015 念视 + 1021 强夺 + 1003 防壁 and spotlights EventProgressBar
+  const sp = await api("packs/spell/open", { method: "POST", headers: { "Idempotency-Key": "v5-first-spell" }, body: {} });
+  assert.deepEqual(sp.cards.map((c) => c.id), ["1015", "1021", "1003"]);
+  assert.equal(sp.session.adventure.firstSpellPackOpened, true);
+  assert.equal(sp.session.adventure.eventGauge.ready, true);
+  assert.equal(sp.session.adventure.eventGauge.spotlightActive, true);
+
+  // 4. Clicking EventProgressBar enters 《河滩上的傲慢集卡客》 tutorial duel carrying an unowned A-rank creature!
+  const trig = await api("events/trigger", post({}));
+  assert.equal(trig.journey.kind, "tutorial_duel");
+  assert.equal(trig.battle.name, "河滩上的傲慢集卡客");
+  assert.equal(trig.battle.pouch.cards.length, 3);
+  assert.equal(trig.session.adventure.firstSpellDuelCompleted, true);
+
+  // 5. Play the scripted 1015 念视 -> 1021 强夺 combo via battle/action and steal the unowned A-rank partner (050)!
+  const peek = await api("battle/action", post({ kind: "spell", spellId: "1015" }));
+  assert.equal(peek.ended, false);
+  assert.equal(peek.battle.pouch.cards[0].id, "050");
+  const rob = await api("battle/action", post({ kind: "spell", spellId: "1021" }));
+  assert.equal(rob.ended, true);
+  assert.equal(rob.outcome.result, "win");
+  assert.ok(rob.outcome.cards.some((c) => c.id === "050"), "stole unowned A-rank partner 050!");
+});

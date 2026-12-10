@@ -1,5 +1,6 @@
 node_modules/
 dist/
+storybook-static/
 var/
 *.sqlite
 *.sqlite-*

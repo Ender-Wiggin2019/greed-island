@@ -1526,3 +1526,257 @@ export function MasterEggGlyph({ size = 18, className = "", hatched = false }) {
     </GlyphSvg>
   );
 }
+
+/** Island Journey Gauge compass crest */
+export function JourneyCompassGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <circle cx="12" cy="12" r="8.6" fill="currentColor" fillOpacity="0.14" strokeWidth="1.55" />
+      <polygon points="12,5.2 14.4,12 12,18.8 9.6,12" fill="currentColor" fillOpacity="0.34" strokeWidth="1.2" />
+      <polygon points="12,5.2 13.4,12 12,12 10.6,12" fill="currentColor" stroke="none" />
+      <path d="M12 1.6v1.8M12 20.6v1.8M1.6 12h1.8M20.6 12h1.8" strokeWidth="1.3" />
+    </GlyphSvg>
+  );
+}
+
+/** Bespoke vector glyphs for all 38 v5 desktop widgets & Buff chips */
+const WIDGET_GLYPH_PATHS = {
+  mermaid: (
+    <>
+      <path d="M4 15.5c2.4-1.8 4.6-1.8 7 0 2.4 1.8 4.6 1.8 7 0" strokeWidth="1.6" />
+      <path d="M5 19c2-1.4 4-1.4 6 0s4 1.4 6 0" strokeWidth="1.35" opacity="0.72" />
+      <path d="M12 4.2c2.2 2.4 4.4 4.8 4.4 7.4a4.4 4.4 0 1 1-8.8 0c0-2.6 2.2-5 4.4-7.4Z" fill="currentColor" fillOpacity="0.24" />
+    </>
+  ),
+  dragon: (
+    <>
+      <path d="M3.4 14.4C5.4 8.2 9.4 4.8 14.8 4.4l-1.6 4.2 5.4-1.4c-1 4.8-3.8 8.4-8.4 10.2l2.4 2.6-9.2-1.2 2-2.6Z" fill="currentColor" fillOpacity="0.22" />
+      <polygon points={AX_STAR(17.8, 5.4, 2.2)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  dino: (
+    <>
+      <path d="M5 18.6v-5.2c0-4.4 3.4-8.2 8.2-8.2h4.2l2 3.2-2.6 1.6h-2.8v8.6H5Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M7.6 6.2 9.2 3.8l1.6 2.2M11.6 5.2l1.6-2 1.4 2" strokeWidth="1.4" />
+    </>
+  ),
+  chameleon: (
+    <>
+      <circle cx="12" cy="12" r="7.8" fill="currentColor" fillOpacity="0.16" />
+      <circle cx="12" cy="12" r="3.6" fill="currentColor" fillOpacity="0.34" />
+      <path d="M18.4 7.4a7.8 7.8 0 0 1 1.6 4.6M4 12a7.8 7.8 0 0 1 1.6-4.6" strokeWidth="1.4" strokeDasharray="2 2" />
+    </>
+  ),
+  silver_bowl: (
+    <>
+      <path d="M3.8 11.4h16.4c-.6 5-3.8 8.4-8.2 8.4s-7.6-3.4-8.2-8.4Z" fill="currentColor" fillOpacity="0.22" />
+      <polygon points="12,4.4 15.8,8.6 12,10.2 8.2,8.6" fill="currentColor" fillOpacity="0.4" />
+      <path d="M7.6 20.4h8.8" strokeWidth="1.6" />
+    </>
+  ),
+  snake: (
+    <>
+      <path d="M6.4 18.4c0-2.6 2.4-3.6 5.6-3.6s5.6-1 5.6-3.6-2.4-3.6-5.6-3.6-4.8-1-4.8-2.8c0-1.6 1.6-2.4 3.8-2.4" strokeWidth="1.75" />
+      <circle cx="11.6" cy="2.6" r="1.4" fill="currentColor" stroke="none" />
+      <polygon points={AX_STAR(17.6, 17.6, 2.2)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M12 4a5.4 5.4 0 0 1 5.4 5.4v4.2l1.8 2.4H4.8l1.8-2.4V9.4A5.4 5.4 0 0 1 12 4Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M9.6 18.2a2.4 2.4 0 0 0 4.8 0" strokeWidth="1.6" />
+      <path d="M12 2.2v1.8" strokeWidth="1.6" />
+    </>
+  ),
+  butterfly: (
+    <>
+      <path d="M12 12C9 6.6 4.4 5.2 3.2 8.2c-1 2.4 1.4 5.4 5.2 5.4-3.2 1-4.4 3.4-2.8 5.2 1.8 2 5.2.2 6.4-3.6 1.2 3.8 4.6 5.6 6.4 3.6 1.6-1.8.4-4.2-2.8-5.2 3.8 0 6.2-3 5.2-5.4C19.6 5.2 15 6.6 12 12Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M12 7.2v10.6" strokeWidth="1.5" />
+    </>
+  ),
+  bubble: (
+    <>
+      <circle cx="9.4" cy="13.4" r="5.6" fill="currentColor" fillOpacity="0.22" />
+      <circle cx="16.8" cy="8.2" r="3.4" fill="currentColor" fillOpacity="0.16" />
+      <path d="M7.2 11.4a2.8 2.8 0 0 1 2.4-1.8" strokeWidth="1.4" />
+    </>
+  ),
+  ticket: (
+    <>
+      <path d="M3.2 7.4h17.6v3.2a2 2 0 0 0 0 2.8v3.2H3.2v-3.2a2 2 0 0 0 0-2.8V7.4Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M10.2 7.6v8.8" strokeWidth="1.25" strokeDasharray="2 2" />
+      <polygon points={AX_STAR(15.4, 12, 2.2)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  spring: (
+    <>
+      <ellipse cx="12" cy="16.4" rx="8.4" ry="3.8" fill="currentColor" fillOpacity="0.22" />
+      <path d="M8.4 10.6c-.8-1.4-.8-3 0-4.4M12 9.4c-.8-1.4-.8-3 0-4.4M15.6 10.6c-.8-1.4-.8-3 0-4.4" strokeWidth="1.5" />
+    </>
+  ),
+  shears: (
+    <>
+      <circle cx="6.8" cy="17.6" r="2.8" />
+      <circle cx="17.2" cy="17.6" r="2.8" />
+      <path d="M8.4 15.4 16.8 3.2M15.6 15.4 7.2 3.2" strokeWidth="1.7" />
+    </>
+  ),
+  stamp: (
+    <>
+      <path d="M9.6 4.4h4.8l-.8 6.4h3.8v3.4H6.6v-3.4h3.8Z" fill="currentColor" fillOpacity="0.24" />
+      <rect x="4.6" y="16.6" width="14.8" height="3.2" rx="1" fill="currentColor" fillOpacity="0.34" />
+    </>
+  ),
+  forge: (
+    <>
+      <path d="M4 11.4h16l-2.4 5.2H6.4Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M12 3.2v5.4M8.4 5.2l1.8 2.4M15.6 5.2l-1.8 2.4M7.4 19.8h9.2" strokeWidth="1.6" />
+    </>
+  ),
+  repair: (
+    <>
+      <rect x="4.4" y="5.6" width="15.2" height="14.2" rx="2" fill="currentColor" fillOpacity="0.18" />
+      <path d="M12 9.2v6.6M8.7 12.5h6.6" strokeWidth="1.8" />
+      <path d="M8.2 5.6V4a3.8 3.8 0 0 1 7.6 0v1.6" strokeWidth="1.5" />
+    </>
+  ),
+  camera: (
+    <>
+      <rect x="3.4" y="6.8" width="17.2" height="12.2" rx="2.2" fill="currentColor" fillOpacity="0.2" />
+      <circle cx="12" cy="12.9" r="3.6" fill="currentColor" fillOpacity="0.3" />
+      <path d="M8.6 6.8 9.8 4.6h4.4l1.2 2.2" strokeWidth="1.4" />
+    </>
+  ),
+  jar: (
+    <>
+      <path d="M8.8 3.6h6.4l-.8 3c2.8 1.6 4.4 4.2 4.4 7.2 0 4-3 6.8-6.8 6.8s-6.8-2.8-6.8-6.8c0-3 1.6-5.6 4.4-7.2Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M7.6 14.4c1.6-1 3.2-1 4.4 0 1.4 1 3 1 4.4 0" strokeWidth="1.4" />
+    </>
+  ),
+  chef: (
+    <>
+      <path d="M4 16.4h16a8 8 0 0 0-16 0Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M2.6 18.8h18.8M12 6.2V8.4" strokeWidth="1.7" />
+      <circle cx="12" cy="5.2" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
+  passbook: (
+    <>
+      <rect x="4" y="5.4" width="16" height="13.2" rx="2" fill="currentColor" fillOpacity="0.2" />
+      <path d="M7 9.6h10M7 13.2h6.4" strokeWidth="1.5" />
+      <polygon points={AX_STAR(16.6, 14.2, 2.2)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  dice: (
+    <>
+      <polygon points="12,2.4 20.4,7.4 20.4,16.6 12,21.6 3.6,16.6 3.6,7.4" fill="currentColor" fillOpacity="0.22" />
+      <polygon points="12,6.4 16.8,14.6 7.2,14.6" fill="currentColor" fillOpacity="0.34" />
+    </>
+  ),
+  lamp: (
+    <>
+      <path d="M5 14.8c1.4 2.8 4.4 4.2 7.8 4.2 3.2 0 5.8-1.4 7.4-4l-4.2-2.2H9.2L5 14.8Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M13 10.6c-.8-1.6.4-3.2 1.8-4.4 1.2-1 1.4-2.4.4-3.4" strokeWidth="1.5" />
+      <path d="M8.6 19.6h7.2" strokeWidth="1.6" />
+    </>
+  ),
+  tv: (
+    <>
+      <rect x="3.4" y="6.8" width="17.2" height="12.6" rx="2.2" fill="currentColor" fillOpacity="0.2" />
+      <path d="M8.4 3.4 12 6.8l3.6-3.4" strokeWidth="1.5" />
+      <circle cx="17.2" cy="11.2" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="17.2" cy="14.8" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  scale: (
+    <>
+      <path d="M12 4.2v15.4M7.2 19.6h9.6M4.8 7.6h14.4" strokeWidth="1.6" />
+      <path d="M4.8 7.6 3.2 13h4.8L6.4 7.6M19.2 7.6 17.6 13h4.8l-1.6-5.4" fill="currentColor" fillOpacity="0.22" />
+    </>
+  ),
+  watch: (
+    <>
+      <circle cx="12" cy="13.2" r="7.4" fill="currentColor" fillOpacity="0.2" />
+      <path d="M12 9v4.2l3 1.8M9.6 3.2h4.8M12 3.2v2.6" strokeWidth="1.6" />
+    </>
+  ),
+  dictionary: (
+    <>
+      <path d="M4.2 5.2h13.6a2 2 0 0 1 2 2v12.4H6.2a2 2 0 0 0-2 2V5.2Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M8 9.2h7.2M8 12.6h5.4" strokeWidth="1.4" />
+    </>
+  ),
+  parcel: (
+    <>
+      <polygon points="12,3.4 20,7.6 20,16.4 12,20.6 4,16.4 4,7.6" fill="currentColor" fillOpacity="0.2" />
+      <path d="M4 7.6 12 11.8l8-4.2M12 11.8v8.8" strokeWidth="1.45" />
+    </>
+  ),
+  survey: (
+    <>
+      <rect x="5" y="4.2" width="14" height="16.4" rx="2" fill="currentColor" fillOpacity="0.18" />
+      <path d="M8.4 9.6h7.2M8.4 13.2h7.2M8.4 16.8h4.6" strokeWidth="1.45" />
+    </>
+  ),
+  checkup: (
+    <>
+      <rect x="4" y="4.8" width="16" height="14.4" rx="2.4" fill="currentColor" fillOpacity="0.18" />
+      <polyline points="6.4,12.4 9.4,12.4 11,8.8 13.2,15.6 14.8,12.4 17.6,12.4" strokeWidth="1.65" />
+    </>
+  ),
+  egg: (
+    <>
+      <path d="M12 3.2c3.8 0 6.8 5.2 6.8 9.8 0 4.6-3 8-6.8 8s-6.8-3.4-6.8-8c0-4.6 3-9.8 6.8-9.8Z" fill="currentColor" fillOpacity="0.22" />
+      <polyline points="8.4,12.4 10.6,11 12.4,13.2 14.8,11.6" strokeWidth="1.35" />
+    </>
+  ),
+  pouch: (
+    <>
+      <path d="M4.2 10.2h15.6v2.2a7.8 7.8 0 0 1-15.6 0v-2.2Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M7.6 10.2V7.8a4.4 4.4 0 0 1 8.8 0v2.4" strokeWidth="1.6" />
+    </>
+  ),
+  gold_dust: (
+    <>
+      <polygon points={AX_STAR(12, 11.4, 5.2)} fill="currentColor" fillOpacity="0.34" />
+      <polygon points={AX_STAR(6.2, 6.6, 2.2)} fill="currentColor" stroke="none" />
+      <polygon points={AX_STAR(18.2, 16.4, 2.4)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  wine: (
+    <>
+      <path d="M9.2 3.2h5.6v3.2c2.6 1.6 4 4.2 4 7.4 0 3.8-2.8 6.8-6.8 6.8s-6.8-3-6.8-6.8c0-3.2 1.4-5.8 4-7.4V3.2Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M7.6 14.6h8.8" strokeWidth="1.4" />
+    </>
+  ),
+  pond: (
+    <>
+      <ellipse cx="12" cy="14.4" rx="8.6" ry="5" fill="currentColor" fillOpacity="0.22" />
+      <path d="M8 14c1.6-1.4 3.4-1.4 5 0 1.2-1 2.2-1 3.2 0" strokeWidth="1.5" />
+      <polygon points={AX_STAR(16.6, 7, 2.2)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  tree: (
+    <>
+      <circle cx="12" cy="9.4" r="5.6" fill="currentColor" fillOpacity="0.24" />
+      <path d="M12 15v5.6M8.8 20.6h6.4" strokeWidth="1.7" />
+      <circle cx="9.8" cy="8.6" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="14.4" cy="10.2" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  tax: (
+    <>
+      <path d="M5.4 6.2h13.2v12.8l-3.3-2-3.3 2-3.3-2-3.3 2V6.2Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M8.6 10.2h6.8M8.6 13.4h4.6" strokeWidth="1.5" />
+    </>
+  ),
+};
+
+export function WidgetGlyph({ name = "pouch", size = 18, className = "" }) {
+  const body = WIDGET_GLYPH_PATHS[name] || WIDGET_GLYPH_PATHS.pouch;
+  return (
+    <GlyphSvg size={size} className={className}>
+      {body}
+    </GlyphSvg>
+  );
+}

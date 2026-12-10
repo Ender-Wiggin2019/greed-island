@@ -41,6 +41,15 @@ import {
   toggleEquippedAffix,
 } from "../book-engine";
 import {
+  buildPrimaryAffixSummary,
+  computeCardLevelFromExp,
+  resolveCardDisplayDescription,
+} from "../domain/cards-catalog.ts";
+import {
+  describeSubAffix,
+  normalizeCardAffixStateV5,
+} from "../domain/sub-affixes.ts";
+import {
   ANGEL_BREATH_CARD_ID,
   BLUE_PLANET_CARD_ID,
   LUCK_PASSBOOK_CARD_ID,
@@ -155,6 +164,19 @@ export function CardDetail({
   const isDeckEligible = isGameDeckCard(card);
   const maxAffixSlots = cardMaxAffixSlots(canViewAlt);
   const affixEntry = normalizeCardAffixEntry(book?.cardAffixes?.[card.id], canViewAlt);
+  const v5AffixState = normalizeCardAffixStateV5(book?.v5Affixes?.[card.id], canViewAlt);
+  const v5SubAffixes = v5AffixState.unlocked
+    .map((a) => describeSubAffix(a))
+    .filter(Boolean);
+  const cardGrowth = computeCardLevelFromExp(book?.cardExp?.[card.id] || 0, 5);
+  const primarySummary = buildPrimaryAffixSummary(card, {
+    level: cardGrowth.level,
+    maxLevel: cardGrowth.maxLevel,
+    hasAltArt: canViewAlt,
+    effectLine: exclusiveAffix?.text || exclusiveAffix?.summary,
+  });
+  const displayDesc = resolveCardDisplayDescription(card);
+  const provenanceDesc = card?.provenance?.description || "official";
   const isSpell = card.type === "spell";
   const spellLeft = isSpell && ownsCard ? spellsLeftOf(card.id, spells, totalCopies, book) : null;
   const eventOnly = !ownsCard && isEventOnly(card);
@@ -246,7 +268,52 @@ export function CardDetail({
           )}
         </div>
 
-        <p className="detail-desc">{card.description}</p>
+        <p className="detail-desc">
+          {displayDesc}
+          {provenanceDesc !== "official" && (
+            <small style={{ display: "block", marginTop: 4, opacity: 0.7 }}>
+              {provenanceDesc === "game_authored" ? "· 贪婪之岛游戏补完档案" : "· 贪婪之岛游戏润色档案"}
+            </small>
+          )}
+        </p>
+
+        {/* V5 Real-Time Card Growth Progress & Same-Name Primary Affix */}
+        {isDeckEligible && ownsCard && (
+          <section className="detail-affix-panel" aria-label="成长进度与副词条">
+            <div className="dap-head">
+              <div className="dap-title">
+                <BookDeckGlyph size={15} />
+                <strong>{primarySummary.name} · Lv.{cardGrowth.level}</strong>
+              </div>
+              <span className="dap-status">
+                {cardGrowth.maxed
+                  ? "已满级"
+                  : `经验 ${cardGrowth.exp}/${cardGrowth.nextExp}`}
+              </span>
+            </div>
+            <div className="gi-wtile-track" style={{ marginBottom: 6 }} aria-hidden="true">
+              <div className="gi-wtile-fill" style={{ width: `${Math.round(cardGrowth.progress * 100)}%` }} />
+            </div>
+            <small style={{ display: "block", color: "var(--on-night-2)", marginBottom: 6 }}>
+              重复抽到同名卡自动转化成长经验（普通 +3 / 异画 +8）
+              {primarySummary.altBoostLabel ? ` · ${primarySummary.altBoostLabel}` : ""}
+            </small>
+            {v5SubAffixes.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {v5SubAffixes.map((sub) => (
+                  <span
+                    key={sub.id}
+                    className="gi-buff-chip is-sun"
+                    title={sub.detail}
+                  >
+                    <b>{sub.short}</b>
+                    <span>{sub.text}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Book! Exclusive + Switchable Universal Affixes Panel */}
         {isDeckEligible && (

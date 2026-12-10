@@ -241,6 +241,11 @@ export function cardForResponse(card, variant, fallbackId = undefined, extra = u
   value.isAltArt = variant === 'alt';
   if (extra?.rolledAffixes) value.rolledAffixes = extra.rolledAffixes;
   if (extra?.affixOutcomes) value.affixOutcomes = extra.affixOutcomes;
+  if (extra?.v5SubAffix !== undefined) value.v5SubAffix = extra.v5SubAffix;
+  if (extra?.v5SubAffixOutcome) value.v5SubAffixOutcome = extra.v5SubAffixOutcome;
+  if (extra?.dupExpGain) value.dupExpGain = extra.dupExpGain;
+  if (extra?.leveledUp) value.leveledUp = true;
+  if (extra?.newLevel) value.newLevel = extra.newLevel;
   if (extra?.extra) value.extra = true;
   if (extra?.bonusFrom) value.bonusFrom = String(extra.bonusFrom);
   return value;
@@ -1487,6 +1492,9 @@ export function createRuntime(options) {
           catalog: ctx.cards,
           catalogById: ctx.catalogById,
           now: ctx.serverNow,
+          presetId: body.presetId ?? null,
+          presetName: body.presetName ?? null,
+          enforceCooldown: Boolean(body.enforceCooldown),
         });
         const hasDice = ctx.bookState.deck.includes(RISK_DICE_CARD_ID);
         // Equipping 025 starts the Risky Dice with full charges.

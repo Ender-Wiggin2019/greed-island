@@ -37,6 +37,16 @@ import { thumbURL } from "../game";
 import { warmCardPreview } from "../utils/card-previews";
 import { getRarityTier } from "../utils/rarity";
 import {
+  BookDraftConfirmBar,
+  BookLeaveInterceptModal,
+  BookPresetBar,
+  BookUnclaimedConfirmModal,
+} from "./BookDraftControls.tsx";
+import {
+  diffDeckResetImpact,
+  normalizeBookPresets,
+} from "../domain/book-presets.ts";
+import {
   playBookClose,
   playBookMaterialize,
   playBookOpen,
@@ -398,6 +408,11 @@ export default function BookStage({
   const phaseTimers = useRef([]);
 
   const [optimisticDeck, setOptimisticDeck] = useState(null);
+  const [draftDeck, setDraftDeck] = useState(null);
+  const [draftPresetId, setDraftPresetId] = useState(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [unclaimedModalOpen, setUnclaimedModalOpen] = useState(false);
+  const [leaveInterceptOpen, setLeaveInterceptOpen] = useState(false);
   const [selected, setSelected] = useState(null); // { id, anchor }
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, tab: focus === "collection" ? "slot" : "all" }));
   const [searchOpen, setSearchOpen] = useState(false);
@@ -428,8 +443,29 @@ export default function BookStage({
   const bookState = session?.bookState || book || null;
   const byId = useMemo(() => new Map(cards.map((c) => [String(c.id), c])), [cards]);
   const serverDeck = useMemo(() => (Array.isArray(book?.deck) ? book.deck.map(String) : []), [book?.deck]);
-  const deck = optimisticDeck ?? serverDeck;
+  const presetInfo = useMemo(
+    () => normalizeBookPresets(book?.presets, book?.activePresetId, serverDeck),
+    [book?.activePresetId, book?.presets, serverDeck],
+  );
+  const activePresetId = presetInfo.activePresetId;
+  const presets = presetInfo.presets;
+  const currentDraftPresetId = draftPresetId ?? activePresetId;
+  const deck = draftDeck ?? optimisticDeck ?? serverDeck;
   const cardAffixes = useMemo(() => book?.cardAffixes || {}, [book?.cardAffixes]);
+  const cooldownUntil = Math.max(0, Number(book?.deckSwitchCooldownUntil) || 0);
+  const cooldownRemainingMs = Math.max(0, cooldownUntil - now);
+  const draftDiff = useMemo(
+    () =>
+      diffDeckResetImpact(serverDeck, deck, {
+        catalogById: byId,
+        widgets: bookState?.widgets,
+        vaults: bookState?.vaults,
+      }),
+    [bookState?.vaults, bookState?.widgets, byId, deck, serverDeck],
+  );
+  const isDraftDirty = Boolean(
+    draftDiff.changed || (draftPresetId !== null && draftPresetId !== activePresetId),
+  );
 
   // Vaults fill with time: re-read the pockets every few seconds.
   useEffect(() => {
@@ -651,7 +687,7 @@ export default function BookStage({
     setPhase("open");
   }, [phase]);
 
-  const close = useCallback(() => {
+  const performClose = useCallback(() => {
     if (phase === "closing") return;
     phaseTimers.current.forEach(clearTimeout);
     playBookClose();
@@ -663,6 +699,15 @@ export default function BookStage({
     setPhase("closing");
     phaseTimers.current = [setTimeout(() => onClose?.(), 560)];
   }, [onClose, phase, reduced]);
+
+  const close = useCallback(() => {
+    if (phase === "closing") return;
+    if (isDraftDirty) {
+      setLeaveInterceptOpen(true);
+      return;
+    }
+    performClose();
+  }, [isDraftDirty, performClose, phase]);
 
   const turnPage = useCallback(
     (dir) => {
@@ -731,8 +776,61 @@ export default function BookStage({
     [say],
   );
 
+  const executeSaveDraft = useCallback(
+    async ({ closeAfter = false } = {}) => {
+      if (savingDraft) return false;
+      setSavingDraft(true);
+      try {
+        await onSaveDeck?.(deck, {
+          presetId: currentDraftPresetId,
+          presetName: presets[currentDraftPresetId]?.name,
+          enforceCooldown: true,
+        });
+        setDraftDeck(null);
+        setDraftPresetId(null);
+        setUnclaimedModalOpen(false);
+        setLeaveInterceptOpen(false);
+        say("配置已生效！未动老卡保留进度，变动卡已重新计时。", "info");
+        if (closeAfter) performClose();
+        return true;
+      } catch (e) {
+        say(e?.message || "确认配置失败，请稍后重试。", "warn");
+        return false;
+      } finally {
+        setSavingDraft(false);
+      }
+    },
+    [currentDraftPresetId, deck, onSaveDeck, performClose, presets, savingDraft, say],
+  );
+
+  const requestConfirmDraft = useCallback(() => {
+    if (!isDraftDirty) return;
+    if (draftDiff.hasUnclaimedLoss) {
+      setUnclaimedModalOpen(true);
+      return;
+    }
+    void executeSaveDraft({ closeAfter: false });
+  }, [draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty]);
+
+  const discardDraft = useCallback(() => {
+    setDraftDeck(null);
+    setDraftPresetId(null);
+    setUnclaimedModalOpen(false);
+    setLeaveInterceptOpen(false);
+  }, []);
+
+  const selectPresetTab = useCallback(
+    (nextPresetId) => {
+      const targetPreset = presets[nextPresetId];
+      if (!targetPreset) return;
+      setDraftPresetId(nextPresetId);
+      setDraftDeck([...targetPreset.deck]);
+    },
+    [presets],
+  );
+
   const commitDeck = useCallback(
-    (next, { sound = "drop", slot = 0 } = {}) => {
+    (next, { sound = "drop", slot = 0, immediate = false } = {}) => {
       if (next.length > MAX_BOOK_CARDS) {
         reject(`Book! 最多放 ${MAX_BOOK_CARDS} 张卡。`);
         return false;
@@ -744,21 +842,30 @@ export default function BookStage({
       }
       if (sound === "drop") playCardDrop(slot);
       else if (sound === "remove") playCardRemove();
-      const seq = ++saveSeq.current;
-      setOptimisticDeck(next);
-      saveChain.current = saveChain.current
-        .catch(() => {})
-        .then(() => onSaveDeck?.(next))
-        .catch((e) => {
-          say(e?.message || "保存失败，已恢复。", "warn");
-          if (seq === saveSeq.current) setOptimisticDeck(null);
-        })
-        .finally(() => {
-          if (seq === saveSeq.current) setOptimisticDeck(null);
-        });
+
+      // Onboarding tutorial: placing 022 into an empty Book! commits seamlessly.
+      if (immediate || (tutorialStep === "place" && serverDeck.length === 0 && next.includes(STARTER_CARD_ID))) {
+        const seq = ++saveSeq.current;
+        setOptimisticDeck(next);
+        setDraftDeck(null);
+        saveChain.current = saveChain.current
+          .catch(() => {})
+          .then(() => onSaveDeck?.(next, { presetId: currentDraftPresetId, enforceCooldown: false }))
+          .catch((e) => {
+            say(e?.message || "保存失败，已恢复。", "warn");
+            if (seq === saveSeq.current) setOptimisticDeck(null);
+          })
+          .finally(() => {
+            if (seq === saveSeq.current) setOptimisticDeck(null);
+          });
+        return true;
+      }
+
+      // Normal Book! editing stays in local draft until player clicks 【确认配置】
+      setDraftDeck(next);
       return true;
     },
-    [evalDeck, onSaveDeck, reject, say],
+    [currentDraftPresetId, evalDeck, onSaveDeck, reject, say, serverDeck.length, tutorialStep],
   );
 
   const addCard = useCallback(
@@ -1402,16 +1509,19 @@ export default function BookStage({
           ))}
         </div>
         <span className="gb-tool-sep" aria-hidden="true" />
-        <label className="gb-sort">
-          <span>排序</span>
-          <select value={filters.sort} onChange={(e) => setFilter("sort", e.target.value)}>
-            {SORTS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="gb-chipset" role="group" aria-label="排序方式">
+          {SORTS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className="gb-chip"
+              aria-pressed={filters.sort === s.id}
+              onClick={() => setFilter("sort", s.id)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
         {filtersActive && (
           <button type="button" className="gb-reset" onClick={resetFilters}>
             重置
@@ -1438,6 +1548,23 @@ export default function BookStage({
               </div>
               <PageMeter layout={pageLayout} nextUnlock={nextUnlock} onLockedTap={lockedTapSay} />
             </header>
+
+            <BookPresetBar
+              presets={presets}
+              activePresetId={activePresetId}
+              draftPresetId={currentDraftPresetId}
+              cooldownRemainingMs={cooldownRemainingMs}
+              onSelectPreset={selectPresetTab}
+            />
+
+            <BookDraftConfirmBar
+              isDirty={isDraftDirty}
+              diff={draftDiff}
+              cooldownRemainingMs={cooldownRemainingMs}
+              saving={savingDraft}
+              onConfirm={requestConfirmDraft}
+              onDiscard={discardDraft}
+            />
 
             <FlowCue />
 
@@ -1727,6 +1854,31 @@ export default function BookStage({
           {toast.text}
         </div>
       )}
+
+      <BookUnclaimedConfirmModal
+        open={unclaimedModalOpen}
+        diff={draftDiff}
+        saving={savingDraft}
+        onConfirm={() => {
+          void executeSaveDraft({ closeAfter: false });
+        }}
+        onCancel={() => setUnclaimedModalOpen(false)}
+      />
+
+      <BookLeaveInterceptModal
+        open={leaveInterceptOpen}
+        diff={draftDiff}
+        saving={savingDraft}
+        cooldownRemainingMs={cooldownRemainingMs}
+        onConfirmAndLeave={() => {
+          void executeSaveDraft({ closeAfter: true });
+        }}
+        onDiscardAndLeave={() => {
+          discardDraft();
+          performClose();
+        }}
+        onKeepEditing={() => setLeaveInterceptOpen(false)}
+      />
     </div>
   );
 }

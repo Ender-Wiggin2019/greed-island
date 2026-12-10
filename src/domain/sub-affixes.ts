@@ -1,0 +1,420 @@
+/* ============================================================================
+ * GREED ISLAND v2 — Scarce A/S/SS Auxiliary Sub-Affixes (Master Plan §四.1)
+ *
+ * Only 7 auxiliary sub-affixes exist, exclusively at A / S / SS ranks:
+ *  - expand   扩容: A 半页 | S 不占页 | SS 不占页且 Book! 容量 +1 页
+ *  - amplify  增幅: 主词条/Buff 强度 +15% / +30% / +50%
+ *  - haste    迅捷: 产出或冷却速度 +20% / +35% / +50%
+ *  - capacity 丰饶: 储存格数或次数上限 +1 / +2 / +3
+ *  - insight  悟性: 成长/孵化效率 +50% / ×2 / ×2 且满级效能再 +15%
+ *  - wander   旅运: 每次触发额外推进 +5 / +10 / +18 旅途事件进度
+ *  - fortune  吉兆: 触发时 15% / 25%(+2奇运) / 40%(+4奇运) 概率双倍效果
+ *
+ * Drop cadence:
+ *  - Normal pull: 72% clean (no sub-affix) / 28% awaken 1 A/S/SS sub-affix
+ *  - Full-Art pull: 100% guaranteed 1 A/S/SS sub-affix
+ *  - Supports 054 千年凤蝶 buff (+30%..+80% awaken rate or guaranteed high tier)
+ * ============================================================================ */
+
+import type {
+  CardAffixStateV5,
+  SubAffix,
+  SubAffixDescriptor,
+  SubAffixId,
+  SubAffixRank,
+} from "./types.ts";
+
+export const SUB_AFFIX_RANKS: readonly SubAffixRank[] = Object.freeze(["A", "S", "SS"]);
+
+export const NORMAL_SUB_AFFIX_CHANCE = 0.28; // 72% blank / 28% awaken A+
+
+const RANK_ACCENT: Record<SubAffixRank, string> = {
+  A: "var(--rar-a)",
+  S: "var(--rar-s)",
+  SS: "var(--rar-ss)",
+};
+
+interface SubAffixSpec<V> {
+  id: SubAffixId;
+  name: string;
+  weight: number;
+  values: Record<SubAffixRank, V>;
+  text: (v: V) => string;
+  detail: (v: V) => string;
+}
+
+export const SUB_AFFIX_DEFS = Object.freeze({
+  expand: {
+    id: "expand",
+    name: "扩容",
+    weight: 10,
+    values: {
+      A: { pageCost: 0.5, bonusPages: 0 },
+      S: { pageCost: 0, bonusPages: 0 },
+      SS: { pageCost: 0, bonusPages: 1 },
+    },
+    text: (v) => (v.pageCost > 0 ? "只占半页" : v.bonusPages > 0 ? "不占页且容量 +1 页" : "不占页"),
+    detail: (v) =>
+      v.pageCost > 0
+        ? "放入 Book! 时仅占用 0.5 页"
+        : v.bonusPages > 0
+          ? "放入 Book! 不占页，并额外扩大 Book! 容量 +1 页"
+          : "放入 Book! 时不占用书页",
+  } satisfies SubAffixSpec<{ pageCost: number; bonusPages: number }>,
+
+  amplify: {
+    id: "amplify",
+    name: "增幅",
+    weight: 16,
+    values: {
+      A: 0.15,
+      S: 0.3,
+      SS: 0.5,
+    },
+    text: (v) => `主效果与 Buff +${Math.round(v * 100)}%`,
+    detail: (v) => `本卡主词条数值或提供的 Buff 强度提升 +${Math.round(v * 100)}%`,
+  } satisfies SubAffixSpec<number>,
+
+  haste: {
+    id: "haste",
+    name: "迅捷",
+    weight: 16,
+    values: {
+      A: 0.2,
+      S: 0.35,
+      SS: 0.5,
+    },
+    text: (v) => `产出与 CD 加速 +${Math.round(v * 100)}%`,
+    detail: (v) => `本卡桌面组件产出与 CD 冷却速度提升 +${Math.round(v * 100)}%`,
+  } satisfies SubAffixSpec<number>,
+
+  capacity: {
+    id: "capacity",
+    name: "丰饶",
+    weight: 14,
+    values: {
+      A: 1,
+      S: 2,
+      SS: 3,
+    },
+    text: (v) => `储存与次数上限 +${v}`,
+    detail: (v) => `本卡组件储存上限或可充能次数额外 +${v}`,
+  } satisfies SubAffixSpec<number>,
+
+  insight: {
+    id: "insight",
+    name: "悟性",
+    weight: 14,
+    values: {
+      A: { growthMult: 1.5, maxLevelBonus: 0 },
+      S: { growthMult: 2, maxLevelBonus: 0 },
+      SS: { growthMult: 2, maxLevelBonus: 0.15 },
+    },
+    text: (v) =>
+      v.maxLevelBonus > 0
+        ? `成长 ×2，满级再 +${Math.round(v.maxLevelBonus * 100)}%`
+        : v.growthMult >= 2
+          ? "成长与孵化效率 ×2"
+          : "成长与孵化效率 +50%",
+    detail: (v) =>
+      v.maxLevelBonus > 0
+        ? `本卡成长与孵化效率 ×2，满级后整体效能额外 +${Math.round(v.maxLevelBonus * 100)}%`
+        : `本卡成长与孵化效率提升至 ×${v.growthMult}`,
+  } satisfies SubAffixSpec<{ growthMult: number; maxLevelBonus: number }>,
+
+  wander: {
+    id: "wander",
+    name: "旅运",
+    weight: 15,
+    values: {
+      A: 5,
+      S: 10,
+      SS: 18,
+    },
+    text: (v) => `触发额外 +${v} 旅途进度`,
+    detail: (v) => `每次触发本卡组件时，额外推进 +${v} 点岛屿旅途事件进度`,
+  } satisfies SubAffixSpec<number>,
+
+  fortune: {
+    id: "fortune",
+    name: "吉兆",
+    weight: 15,
+    values: {
+      A: { doubleChance: 0.15, bonusLuck: 0 },
+      S: { doubleChance: 0.25, bonusLuck: 2 },
+      SS: { doubleChance: 0.4, bonusLuck: 4 },
+    },
+    text: (v) =>
+      v.bonusLuck > 0
+        ? `${Math.round(v.doubleChance * 100)}% 双倍，奇运 +${v.bonusLuck}`
+        : `${Math.round(v.doubleChance * 100)}% 触发双倍`,
+    detail: (v) =>
+      `触发本卡组件时有 ${Math.round(v.doubleChance * 100)}% 概率触发双倍效果${
+        v.bonusLuck > 0 ? `，并额外获得 +${v.bonusLuck} 奇运` : ""
+      }`,
+  } satisfies SubAffixSpec<{ doubleChance: number; bonusLuck: number }>,
+});
+
+export const SUB_AFFIX_IDS: readonly SubAffixId[] = Object.freeze(
+  Object.keys(SUB_AFFIX_DEFS) as SubAffixId[],
+);
+
+export function subAffixRankOrder(rank: string): number {
+  if (rank === "SS") return 3;
+  if (rank === "S") return 2;
+  return 1;
+}
+
+export function isSubAffixId(id: string): id is SubAffixId {
+  return Object.prototype.hasOwnProperty.call(SUB_AFFIX_DEFS, id);
+}
+
+export function normalizeSubAffixRank(rank: string | undefined): SubAffixRank {
+  const up = String(rank || "A").toUpperCase();
+  if (up === "SS") return "SS";
+  if (up === "S") return "S";
+  return "A";
+}
+
+export function describeSubAffix(affix: SubAffix | null | undefined): SubAffixDescriptor | null {
+  if (!affix || !isSubAffixId(affix.id)) return null;
+  const rank = normalizeSubAffixRank(affix.rank);
+  const def = SUB_AFFIX_DEFS[affix.id] as SubAffixSpec<unknown>;
+  const val = def.values[rank];
+  return {
+    id: affix.id,
+    name: def.name,
+    rank,
+    short: `${def.name} ${rank}`,
+    text: def.text(val),
+    detail: def.detail(val),
+    accent: RANK_ACCENT[rank],
+  };
+}
+
+export function maxSubAffixSlots(hasAltArt: boolean): number {
+  return hasAltArt ? 2 : 1;
+}
+
+function pickWeighted<T>(items: Array<[T, number]>, random: () => number): T {
+  const total = items.reduce((sum, [, w]) => sum + Math.max(0, w), 0);
+  let r = Math.min(0.999999, Math.max(0, random())) * total;
+  for (const [item, w] of items) {
+    r -= Math.max(0, w);
+    if (r < 0) return item;
+  }
+  return items[items.length - 1][0];
+}
+
+export interface RollSubAffixOptions {
+  variant?: "normal" | "alt";
+  random?: () => number;
+  /** Multiplier from 054 千年凤蝶 passive Buff (e.g., 1.3..1.8) */
+  awakenRateMult?: number;
+  /** Guaranteed high tier (S/SS) from 054 撒粉 Buff or 072 整形机 */
+  guaranteed?: boolean;
+  highTierOnly?: boolean;
+  excludeIds?: Iterable<SubAffixId>;
+}
+
+/**
+ * Rolls a scarce A/S/SS auxiliary sub-affix for a deckable card pull.
+ * Returns null on the 72% clean normal pull.
+ */
+export function rollSubAffixV5(options: RollSubAffixOptions = {}): SubAffix | null {
+  const {
+    variant = "normal",
+    random = Math.random,
+    awakenRateMult = 1,
+    guaranteed = false,
+    highTierOnly = false,
+    excludeIds = [],
+  } = options;
+
+  const isAlt = variant === "alt";
+  if (!isAlt && !guaranteed) {
+    const chance = Math.min(0.95, NORMAL_SUB_AFFIX_CHANCE * Math.max(1, awakenRateMult));
+    if (random() >= chance) return null;
+  }
+
+  const excluded = new Set(excludeIds);
+  const candidates = SUB_AFFIX_IDS.filter((id) => !excluded.has(id));
+  const pool = candidates.length > 0 ? candidates : [...SUB_AFFIX_IDS];
+  const id = pickWeighted(
+    pool.map((aid) => [aid, SUB_AFFIX_DEFS[aid].weight]),
+    random,
+  );
+
+  const rankTable: Array<[SubAffixRank, number]> = highTierOnly
+    ? [
+        ["S", 70],
+        ["SS", 30],
+      ]
+    : isAlt
+      ? [
+          ["A", 48],
+          ["S", 36],
+          ["SS", 16],
+        ]
+      : [
+          ["A", 65],
+          ["S", 27],
+          ["SS", 8],
+        ];
+  const rank = pickWeighted(rankTable, random);
+  return { id, rank };
+}
+
+export function normalizeCardAffixStateV5(
+  raw: Partial<CardAffixStateV5> | null | undefined,
+  hasAltArt = false,
+): CardAffixStateV5 {
+  const map = new Map<SubAffixId, SubAffixRank>();
+  if (Array.isArray(raw?.unlocked)) {
+    for (const item of raw.unlocked) {
+      if (!item || !isSubAffixId(String(item.id))) continue;
+      const id = item.id as SubAffixId;
+      const rank = normalizeSubAffixRank(item.rank);
+      const prev = map.get(id);
+      if (!prev || subAffixRankOrder(rank) > subAffixRankOrder(prev)) {
+        map.set(id, rank);
+      }
+    }
+  }
+  const unlocked: SubAffix[] = [...map.entries()]
+    .map(([id, rank]) => ({ id, rank }))
+    .sort((a, b) => subAffixRankOrder(b.rank) - subAffixRankOrder(a.rank) || a.id.localeCompare(b.id));
+
+  const slots = maxSubAffixSlots(hasAltArt);
+  const equipped: SubAffixId[] = [];
+  if (Array.isArray(raw?.equipped)) {
+    for (const id of raw.equipped) {
+      if (isSubAffixId(String(id)) && map.has(id as SubAffixId) && !equipped.includes(id as SubAffixId) && equipped.length < slots) {
+        equipped.push(id as SubAffixId);
+      }
+    }
+  }
+  if (equipped.length === 0) {
+    for (const item of unlocked) {
+      if (equipped.length >= slots) break;
+      equipped.push(item.id);
+    }
+  }
+  return { unlocked, equipped };
+}
+
+export function mergeRolledSubAffixV5(
+  prev: Partial<CardAffixStateV5> | null | undefined,
+  rolled: SubAffix | null,
+  hasAltArt = false,
+): { entry: CardAffixStateV5; outcome: "none" | "new" | "upgraded" | "kept" } {
+  const base = normalizeCardAffixStateV5(prev, hasAltArt);
+  if (!rolled || !isSubAffixId(rolled.id)) {
+    return { entry: base, outcome: "none" };
+  }
+  const existing = base.unlocked.find((a) => a.id === rolled.id);
+  let outcome: "new" | "upgraded" | "kept" = "kept";
+  const nextUnlocked = base.unlocked.map((a) => ({ ...a }));
+  if (!existing) {
+    nextUnlocked.push({ id: rolled.id, rank: rolled.rank });
+    outcome = "new";
+  } else if (subAffixRankOrder(rolled.rank) > subAffixRankOrder(existing.rank)) {
+    const hit = nextUnlocked.find((a) => a.id === rolled.id);
+    if (hit) hit.rank = rolled.rank;
+    outcome = "upgraded";
+  }
+  const slots = maxSubAffixSlots(hasAltArt);
+  const nextEquipped = [...base.equipped];
+  if (outcome === "new" && nextEquipped.length < slots && !nextEquipped.includes(rolled.id)) {
+    nextEquipped.push(rolled.id);
+  }
+  return {
+    entry: normalizeCardAffixStateV5({ unlocked: nextUnlocked, equipped: nextEquipped }, hasAltArt),
+    outcome,
+  };
+}
+
+/** Computes aggregate modifiers contributed by equipped v5 sub-affixes on a card. */
+export function evaluateCardSubAffixMods(
+  entry: Partial<CardAffixStateV5> | null | undefined,
+  hasAltArt = false,
+): {
+  pageCostOverride: number | null;
+  bonusPages: number;
+  amplifyMult: number;
+  hasteMult: number;
+  capacityBonus: number;
+  growthMult: number;
+  maxLevelBonus: number;
+  wanderProgress: number;
+  fortuneChance: number;
+  fortuneLuck: number;
+  equippedDescriptors: SubAffixDescriptor[];
+} {
+  const norm = normalizeCardAffixStateV5(entry, hasAltArt);
+  let pageCostOverride: number | null = null;
+  let bonusPages = 0;
+  let amplifyBonus = 0;
+  let hasteBonus = 0;
+  let capacityBonus = 0;
+  let growthMult = 1;
+  let maxLevelBonus = 0;
+  let wanderProgress = 0;
+  let fortuneChance = 0;
+  let fortuneLuck = 0;
+  const equippedDescriptors: SubAffixDescriptor[] = [];
+
+  for (const id of norm.equipped) {
+    const found = norm.unlocked.find((a) => a.id === id);
+    if (!found) continue;
+    const desc = describeSubAffix(found);
+    if (desc) equippedDescriptors.push(desc);
+    const rank = found.rank;
+    switch (id) {
+      case "expand": {
+        const v = SUB_AFFIX_DEFS.expand.values[rank];
+        pageCostOverride = pageCostOverride === null ? v.pageCost : Math.min(pageCostOverride, v.pageCost);
+        bonusPages += v.bonusPages;
+        break;
+      }
+      case "amplify":
+        amplifyBonus += SUB_AFFIX_DEFS.amplify.values[rank];
+        break;
+      case "haste":
+        hasteBonus += SUB_AFFIX_DEFS.haste.values[rank];
+        break;
+      case "capacity":
+        capacityBonus += SUB_AFFIX_DEFS.capacity.values[rank];
+        break;
+      case "insight": {
+        const v = SUB_AFFIX_DEFS.insight.values[rank];
+        growthMult = Math.max(growthMult, v.growthMult);
+        maxLevelBonus += v.maxLevelBonus;
+        break;
+      }
+      case "wander":
+        wanderProgress += SUB_AFFIX_DEFS.wander.values[rank];
+        break;
+      case "fortune": {
+        const v = SUB_AFFIX_DEFS.fortune.values[rank];
+        fortuneChance += v.doubleChance;
+        fortuneLuck += v.bonusLuck;
+        break;
+      }
+    }
+  }
+
+  return {
+    pageCostOverride,
+    bonusPages,
+    amplifyMult: Number((1 + amplifyBonus).toFixed(3)),
+    hasteMult: Number((1 + hasteBonus).toFixed(3)),
+    capacityBonus,
+    growthMult,
+    maxLevelBonus,
+    wanderProgress,
+    fortuneChance: Math.min(0.85, Number(fortuneChance.toFixed(3))),
+    fortuneLuck,
+    equippedDescriptors,
+  };
+}

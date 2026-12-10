@@ -20,12 +20,46 @@ export function writeCardLanguage(language) {
 export function localizeCard(card, language) {
   const entry = translations[card.id];
   const text = entry?.[language];
+  const gameDescription =
+    text?.gameDescription ||
+    text?.description ||
+    card.gameDescription ||
+    card.officialDescription ||
+    card.description ||
+    "";
+  const officialDescription =
+    text?.officialDescription !== undefined
+      ? text.officialDescription
+      : (card.officialDescription ?? null);
+  const gameNumber = card.gameNumber ?? card.number;
+  const gameRank = card.gameRank ?? card.rank;
   return {
     ...card,
+    number: gameNumber,
+    gameNumber,
+    officialNumber: card.officialNumber ?? null,
+    rank: gameRank,
+    gameRank,
+    officialRank: card.officialRank ?? null,
     name: text?.name || (language === "en" ? card.en : card.name),
-    description: text?.description || card.description,
+    gameDescription,
+    officialDescription,
+    description: gameDescription || officialDescription || "",
+    provenance: card.provenance ?? {
+      number: "official",
+      rankLimit: "official",
+      description: "official",
+    },
     language,
-    searchNames: [card.number, card.name, card.en, ...cardLanguages.map(({id}) => entry?.[id]?.name)].filter(Boolean).join(" "),
+    searchNames: [
+      gameNumber,
+      card.officialNumber,
+      card.name,
+      card.en,
+      ...cardLanguages.map(({ id }) => entry?.[id]?.name),
+    ]
+      .filter(Boolean)
+      .join(" "),
   };
 }
 export const cardLabels = {

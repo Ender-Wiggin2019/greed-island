@@ -1,0 +1,30 @@
+import React from "react";
+import BookStageImpl from "./BookStage.jsx";
+import type { BookPresetId } from "../domain/types.ts";
+
+export interface BookStageProps {
+  session: Record<string, unknown> | null;
+  cards?: Array<Record<string, unknown>>;
+  owned?: Map<string, number>;
+  ownedCardIds?: Set<string>;
+  coins?: number;
+  inspecting?: boolean;
+  focus?: "battle" | "collection";
+  onSaveDeck?: (
+    deck: string[],
+    meta?: { presetId?: BookPresetId; presetName?: string; enforceCooldown?: boolean },
+  ) => Promise<unknown> | void;
+  onUpdateCardAffix?: (cardId: string, equipped: string[]) => Promise<unknown> | void;
+  onInspectCard?: (card: Record<string, unknown>, variant: string) => void;
+  onClose?: () => void;
+  adventure?: Record<string, unknown> | null;
+  tutorialStep?: string;
+  onSever?: (cardId: string, on: boolean) => Promise<unknown> | void;
+  onTutorialBack?: () => void;
+}
+
+const TypedBookStage = BookStageImpl as unknown as React.ComponentType<BookStageProps>;
+
+export default function BookStage(props: BookStageProps) {
+  return <TypedBookStage {...props} />;
+}

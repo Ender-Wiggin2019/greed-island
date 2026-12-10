@@ -944,9 +944,11 @@ test('joining v2 converts first-edition progress into a one-time coin grant (per
   const status0 = await client.request('/api/legacy/status');
   assert.equal(status0.body.joined, false);
 
-  const v1Code = encodeMemoryCode({ coins: 40, starterClaimed: true, collection: { '022|normal': 2, '002|alt': 1, '003|normal': 1 } });
-  const expected = computeLegacyJoinGrant({ uniqueCards: 3, altCards: 1 }).total;
-  assert.equal(expected, 60 + 3 * 4 + 15);
+  const v1Collection = { '022|normal': 2, '002|alt': 1, '003|normal': 1 };
+  const v1Code = encodeMemoryCode({ coins: 40, starterClaimed: true, collection: v1Collection });
+  const expected = computeLegacyJoinGrant({ collection: v1Collection, coins: 40 }).total;
+  // base 80 + catalog (022 A:+12, 002 SS:+45, 003 A:+12 = 69) + alt (002 SS:+50) + dup (1 extra normal:+1) + wallet (40*20%=8) = 208
+  assert.equal(expected, 208);
 
   // A Book!-edition save cannot be used as a v1 source
   const { buildMemoryCodeFromServerSnapshot } = await import('../src/storage/save-archive.js');
@@ -1457,4 +1459,55 @@ test('first-beta saves migrate once and the migration grant is credited exactly 
   const again = await post(client, 'book/claim-migration');
   assert.equal(again.body.claimed, false);
   assert.equal(again.body.session.coins, 5 + grant);
+});
+
+test('v5 E2E (Node SQLite): widgets/interact, first spell pack scripted combo, spotlight tutorial duel & preset cooldown', async (t) => {
+  const client = await makeClient({ cards: REAL_CARDS, random: () => 0.25 });
+  t.after(() => client.close());
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
+  const userId = guest.body.user.id;
+  await openStarter(client);
+  grantCard(client, userId, '049', 1, 'normal');
+  grantCard(client, userId, '051', 1, 'normal');
+  client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(300, userId);
+
+  // Place 022 & 049 in preset_1 with cooldown enforcement
+  const d1 = await post(client, 'book/deck', { deck: ['022', '049'], presetId: 'preset_1', enforceCooldown: true });
+  assert.equal(d1.response.status, 200);
+  assert.equal(d1.body.book.activePresetId, 'preset_1');
+
+  // Switch 049 water stance to abyss & feed
+  const sw = await post(client, 'widgets/interact', { cardId: '049', action: 'stance', stance: 'abyss' });
+  assert.equal(sw.response.status, 200);
+  assert.ok(sw.body.session.adventure.activeBuffs.some((b) => b.cardId === '049' && b.stanceKey === 'abyss'));
+
+  // Unlock spell pack via DB book_json and open first spell pack -> scripted 1015+1021+1003 + spotlight
+  const currentBook = storedBook(client, userId);
+  currentBook.unlockedPacks = ['relic', 'adventure', 'spell'];
+  currentBook.firstSpellPackOpened = false;
+  currentBook.firstSpellDuelCompleted = false;
+  client.app.db.db.prepare('UPDATE users SET book_json = ? WHERE id = ?').run(JSON.stringify(currentBook), userId);
+
+  const spellOpen = await client.request('/api/packs/spell/open', {
+    method: 'POST',
+    headers: { 'Idempotency-Key': 'sqlite-first-spell' },
+    body: '{}',
+  });
+  assert.equal(spellOpen.response.status, 200);
+  assert.deepEqual(spellOpen.body.cards.map((c) => c.id), ['1015', '1021', '1003']);
+  assert.equal(spellOpen.body.session.adventure.eventGauge.spotlightActive, true);
+
+  const triggered = await post(client, 'events/trigger', {});
+  assert.equal(triggered.response.status, 200);
+  assert.equal(triggered.body.journey.kind, 'tutorial_duel');
+  assert.equal(triggered.body.battle.name, '河滩上的傲慢集卡客');
+  assert.equal(triggered.body.battle.pouch.cards.length, 3);
+
+  const peek = await post(client, 'battle/action', { kind: 'spell', spellId: '1015' });
+  assert.equal(peek.response.status, 200);
+  assert.equal(peek.body.ended, false);
+  const rob = await post(client, 'battle/action', { kind: 'spell', spellId: '1021' });
+  assert.equal(rob.response.status, 200);
+  assert.equal(rob.body.ended, true);
+  assert.equal(rob.body.outcome.result, 'win');
 });

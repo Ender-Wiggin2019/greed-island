@@ -73,6 +73,13 @@ export function EraseBlockGlyph({ size = 15, className = "" }) {
 }
 
 /** Illustrated Greed Island memory card (header art). `used` lights block LEDs. */
+/**
+ * @param {object} [props]
+ * @param {boolean[]} [props.used]
+ * @param {string} [props.label]
+ * @param {string | null} [props.edition]
+ * @param {string} [props.className]
+ */
 export function MemoryCardArt({ used = [], label = "GREED ISLAND", edition = null, className = "" }) {
   const leds = [0, 1, 2, 3];
   return (

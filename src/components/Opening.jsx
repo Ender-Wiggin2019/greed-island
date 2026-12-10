@@ -71,6 +71,7 @@ import { BurstCanvas } from "./AmbientField";
 import { series, thumbURL } from "../game";
 import { getSpecialCardEffect, packArtId } from "../game-rules";
 import { getPullAffixLines, isGameDeckCard, VAULT_DEFS } from "../book-engine";
+import { describeSubAffix } from "../domain/sub-affixes.ts";
 import { RELICS } from "../spell-engine";
 import { getPackImageUrl } from "../utils/opening-assets";
 import { renderOpeningSharePng } from "../utils/opening-export";
@@ -2249,8 +2250,21 @@ export default function Opening({
         {isRevealed && newFlags[i] && (
           <span className="ob-new-tag" aria-label="首次收录">新</span>
         )}
-        {isRevealed && !layout.spill && (pullLines.length > 0 || renderSalvage(i)) && (
+        {isRevealed && !layout.spill && (pullLines.length > 0 || item.dupExpGain > 0 || item.v5SubAffix || renderSalvage(i)) && (
           <div className="fan-under">
+            {item.dupExpGain > 0 && (
+              <span className="gi-buff-chip is-leaf" style={{ minHeight: 24, fontSize: 11 }}>
+                {item.leveledUp ? `Lv.${item.newLevel} 升级!` : `成长经验 +${item.dupExpGain}`}
+              </span>
+            )}
+            {item.v5SubAffix && (() => {
+              const sub = describeSubAffix(item.v5SubAffix);
+              return sub ? (
+                <span className="gi-buff-chip is-sun" style={{ minHeight: 24, fontSize: 11 }} title={sub.detail}>
+                  {sub.short} · {sub.text}
+                </span>
+              ) : null;
+            })()}
             <AffixChips affixes={pullLines} max={3} size={13} />
             {renderSalvage(i)}
           </div>

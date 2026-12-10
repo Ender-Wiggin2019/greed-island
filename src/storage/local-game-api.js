@@ -181,6 +181,11 @@ function cardForResponse(card, variant, fallbackId, extra = undefined) {
   const base = { ...(card ?? { id: fallbackId }), variant, isAltArt: variant === "alt" };
   if (extra?.rolledAffixes) base.rolledAffixes = extra.rolledAffixes;
   if (extra?.affixOutcomes) base.affixOutcomes = extra.affixOutcomes;
+  if (extra?.v5SubAffix !== undefined) base.v5SubAffix = extra.v5SubAffix;
+  if (extra?.v5SubAffixOutcome) base.v5SubAffixOutcome = extra.v5SubAffixOutcome;
+  if (extra?.dupExpGain) base.dupExpGain = extra.dupExpGain;
+  if (extra?.leveledUp) base.leveledUp = true;
+  if (extra?.newLevel) base.newLevel = extra.newLevel;
   // 叠张 extra pulls and Book!-born bonus cards keep their markers for the opening stage.
   if (extra?.extra) base.extra = true;
   if (extra?.bonusFrom) base.bonusFrom = extra.bonusFrom;
@@ -1440,7 +1445,12 @@ export function createLocalGameApi({
         // Validates (owned game cards, no duplicates, page capacity), rebases every
         // vault under the old layout, freezes / re-anchors them under the new one
         // and primes 022 (+10 at once) on tutorial step "place".
-        applyDeckSave(bookState, body.deck, ctx);
+        applyDeckSave(bookState, body.deck, {
+          ...ctx,
+          presetId: body.presetId ?? null,
+          presetName: body.presetName ?? null,
+          enforceCooldown: Boolean(body.enforceCooldown),
+        });
         if (!hadDiceBefore && bookState.deck.includes(RISK_DICE_CARD_ID)) {
           current.diceAccrualAt = null;
         }

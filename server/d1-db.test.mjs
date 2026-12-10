@@ -407,3 +407,75 @@ test('D1 pack writes refuse a stale Book! state, charge the v4 net delta, and re
   assert.equal(user.book_json, '{"rev":4}');
   assert.ok((await db.getCollection('p1')).some((row) => row.card_id === 's2'));
 });
+
+test('v5 E2E (Cloudflare D1): full HTTP flow for widgets/interact, preset swap, and first spell pack duel loop', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { createRuntime } = await import('./shared.mjs');
+  const cards = JSON.parse(readFileSync(new URL('../data/cards.json', import.meta.url), 'utf8'));
+  const fake = new FakeD1();
+  const db = new D1Database(fake);
+  const handler = createRuntime({
+    db,
+    getCards: async () => cards,
+    now: () => 5_000_000,
+    random: () => 0.2,
+  });
+
+  let cookie = '';
+  async function req(urlPath, { method = 'GET', body = undefined, headers = {} } = {}) {
+    const res = await handler(
+      new Request(`https://example.test${urlPath}`, {
+        method,
+        headers: {
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...(cookie ? { Cookie: cookie } : {}),
+          ...headers,
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      }),
+    );
+    const setCookie = res.headers.get('set-cookie');
+    if (setCookie) cookie = setCookie.split(';')[0];
+    return { status: res.status, body: await res.json() };
+  }
+
+  const guest = await req('/api/auth/guest', { method: 'POST', body: {} });
+  assert.equal(guest.status, 200);
+  const userId = guest.body.user.id;
+  await req('/api/starter/open', { method: 'POST', headers: { 'Idempotency-Key': 'd1-st' }, body: {} });
+
+  // Grant 049 & coins and unlock spell pack in D1
+  await fake.prepare('UPDATE users SET coins = ? WHERE id = ?').bind(400, userId).run();
+  await fake.prepare("INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, '049', 'normal', 1, 1, 1)").bind(userId).run();
+  const deckRes = await req('/api/book/deck', { method: 'POST', body: { deck: ['022', '049'], presetId: 'preset_1' } });
+  assert.equal(deckRes.status, 200);
+
+  const wRes = await req('/api/widgets/interact', { method: 'POST', body: { cardId: '049', action: 'stance', stance: 'pearl' } });
+  assert.equal(wRes.status, 200);
+  assert.ok(wRes.body.session.adventure.activeBuffs.some((b) => b.cardId === '049' && b.stanceKey === 'pearl'));
+
+  const row = await db.getUserById(userId);
+  const book = JSON.parse(row.book_json);
+  book.unlockedPacks = ['relic', 'adventure', 'spell'];
+  book.firstSpellPackOpened = false;
+  book.firstSpellDuelCompleted = false;
+  await fake.prepare('UPDATE users SET book_json = ? WHERE id = ?').bind(JSON.stringify(book), userId).run();
+
+  const sp = await req('/api/packs/spell/open', { method: 'POST', headers: { 'Idempotency-Key': 'd1-sp1' }, body: {} });
+  assert.equal(sp.status, 200);
+  assert.deepEqual(sp.body.cards.map((c) => c.id), ['1015', '1021', '1003']);
+  assert.equal(sp.body.session.adventure.eventGauge.spotlightActive, true);
+
+  const trig = await req('/api/events/trigger', { method: 'POST', body: {} });
+  assert.equal(trig.status, 200);
+  assert.equal(trig.body.journey.kind, 'tutorial_duel');
+  assert.equal(trig.body.battle.name, '河滩上的傲慢集卡客');
+  assert.equal(trig.body.battle.pouch.cards.length, 3);
+
+  const peek = await req('/api/battle/action', { method: 'POST', body: { kind: 'spell', spellId: '1015' } });
+  assert.equal(peek.status, 200);
+  const rob = await req('/api/battle/action', { method: 'POST', body: { kind: 'spell', spellId: '1021' } });
+  assert.equal(rob.status, 200);
+  assert.equal(rob.body.ended, true);
+  assert.equal(rob.body.outcome.result, 'win');
+});

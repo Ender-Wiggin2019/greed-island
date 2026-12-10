@@ -3,48 +3,109 @@
  * The two editions keep fully separate saves: v1 keeps playing from / on
  * the same origin with its own IndexedDB scope ("local"), v2 writes to
  * "local:v2" (browser) or D1 (server). Joining v2 never copies v1 cards; it
- * reads v1 collection progress once and converts it into a coin supply grant.
+ * reads v1 collection progress once and converts it into a tiered coin supply
+ * grant (src/domain/legacy-valuation.ts).
  *
  * Pure and environment-neutral: shared by the browser runtime and the server.
  */
 
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import { sha256Hex } from "./crypto-seal.js";
+import {
+  LEGACY_VALUATION_RULES,
+  evaluateLegacyCollectionValue,
+} from "../domain/legacy-valuation.ts";
 
 export const LEGACY_V1_SCOPE = "local";
 export const V2_LOCAL_SCOPE = "local:v2";
 /** The first edition is served from the site root; the Book! edition from /v2/. */
 export const LEGACY_V1_PATH = "/";
 
-/** Same curve as the earlier in-place beta grant, so test-server veterans and
- *  production v1 players are treated alike: 60 J base + 4 J per unique card +
- *  15 J per full-art variant, capped at 600 J (= 60 basic packs). */
+export { LEGACY_VALUATION_RULES };
+
 export const LEGACY_GRANT_RULES = Object.freeze({
-  base: 60,
-  perUnique: 4,
-  perAlt: 15,
-  cap: 600,
+  base: LEGACY_VALUATION_RULES.baseGrant,
+  minFloor: LEGACY_VALUATION_RULES.minFloor,
+  cap: LEGACY_VALUATION_RULES.maxCap,
+  duplicateCap: LEGACY_VALUATION_RULES.duplicateCap,
+  walletCap: LEGACY_VALUATION_RULES.walletCap,
+  walletRate: LEGACY_VALUATION_RULES.walletRate,
 });
 
 const GM_IDS = new Set(bundledCards.filter((c) => c?.type === "gm").map((c) => String(c.id)));
 const COLLECTIBLE_IDS = new Set(bundledCards.filter((c) => c && c.type !== "gm").map((c) => String(c.id)));
 export const COLLECTIBLE_TOTAL = COLLECTIBLE_IDS.size;
 
-export function computeLegacyJoinGrant({ uniqueCards = 0, altCards = 0 } = {}) {
-  const unique = Math.max(0, Math.floor(Number(uniqueCards) || 0));
-  const alts = Math.max(0, Math.floor(Number(altCards) || 0));
-  if (unique === 0 && alts === 0) {
-    return { base: 0, uniquePart: 0, altPart: 0, capped: false, total: 0 };
+/**
+ * Computes the v1 -> v2 coin supply grant using the tiered collection valuation
+ * formula (Master Construction Plan §三.2).
+ * Accepts `{ collection, coins }` (full tiered valuation) or legacy summary
+ * counts `{ uniqueCards, altCards, coins }` as a fallback.
+ */
+export function computeLegacyJoinGrant(input = {}) {
+  if (input && typeof input.collection === "object" && input.collection !== null) {
+    const report = evaluateLegacyCollectionValue({
+      collection: input.collection,
+      coins: input.coins ?? 0,
+      catalogById: input.catalogById ?? null,
+    });
+    return {
+      ...report,
+      base: report.breakdown.baseGrant,
+      uniquePart: report.breakdown.catalogRarityPart,
+      altPart: report.breakdown.altArtPart,
+      duplicatePart: report.breakdown.duplicatePart,
+      walletPart: report.breakdown.walletPart,
+    };
   }
-  const uniquePart = unique * LEGACY_GRANT_RULES.perUnique;
-  const altPart = alts * LEGACY_GRANT_RULES.perAlt;
-  const raw = LEGACY_GRANT_RULES.base + uniquePart + altPart;
+  const unique = Math.max(0, Math.floor(Number(input?.uniqueCards) || 0));
+  const alts = Math.max(0, Math.floor(Number(input?.altCards) || 0));
+  const v1Coins = Math.max(0, Math.floor(Number(input?.coins) || 0));
+  if (unique === 0 && alts === 0) {
+    const empty = evaluateLegacyCollectionValue({ collection: {}, coins: v1Coins });
+    return { ...empty, base: 0, uniquePart: 0, altPart: 0, duplicatePart: 0, walletPart: 0 };
+  }
+  // Conservative fallback when only raw counts are provided (without card IDs)
+  const uniquePart = unique * LEGACY_VALUATION_RULES.catalogRarity.BC;
+  const altPart = alts * LEGACY_VALUATION_RULES.altRarity.BOrLower;
+  const walletRaw = Math.floor(v1Coins * LEGACY_VALUATION_RULES.walletRate);
+  const walletPart = Math.min(LEGACY_VALUATION_RULES.walletCap, walletRaw);
+  const rawTotal = LEGACY_VALUATION_RULES.baseGrant + uniquePart + altPart + walletPart;
+  const floored = rawTotal < LEGACY_VALUATION_RULES.minFloor;
+  const capped = rawTotal > LEGACY_VALUATION_RULES.maxCap;
+  const total = Math.max(LEGACY_VALUATION_RULES.minFloor, Math.min(LEGACY_VALUATION_RULES.maxCap, rawTotal));
   return {
-    base: LEGACY_GRANT_RULES.base,
+    eligible: true,
+    uniqueCards: unique,
+    altCards: alts,
+    totalCopies: unique + alts,
+    rawTotal,
+    total,
+    floored,
+    capped,
+    minFloor: LEGACY_VALUATION_RULES.minFloor,
+    maxCap: LEGACY_VALUATION_RULES.maxCap,
+    base: LEGACY_VALUATION_RULES.baseGrant,
     uniquePart,
     altPart,
-    capped: raw > LEGACY_GRANT_RULES.cap,
-    total: Math.min(LEGACY_GRANT_RULES.cap, raw),
+    duplicatePart: 0,
+    walletPart,
+    breakdown: {
+      baseGrant: LEGACY_VALUATION_RULES.baseGrant,
+      catalogRarityPart: uniquePart,
+      catalogRarityCounts: { SS: 0, S: 0, A: 0, BC: unique, DH: 0 },
+      altArtPart: altPart,
+      altArtCounts: { SSS: 0, A: 0, BOrLower: alts },
+      duplicatePart: 0,
+      duplicateRaw: 0,
+      duplicateCapped: false,
+      extraNormalCopies: 0,
+      extraAltCopies: 0,
+      walletPart,
+      walletRaw,
+      walletCapped: walletRaw > LEGACY_VALUATION_RULES.walletCap,
+      v1Coins,
+    },
   };
 }
 
@@ -106,23 +167,25 @@ export function legacyFingerprintForCollection(collection) {
   return sha256Hex(`gi-v1-code|${entries.join(",")}`).slice(0, 40);
 }
 
-/** Summary + grant preview for one v1 profile. */
+/** Summary + tiered valuation grant preview for one v1 profile. */
 export function describeLegacyProfile(profile) {
   if (!profile) return null;
   const counts = summarizeCollectionRecord(profile.collection);
   if (counts.uniqueCards === 0) return null;
-  const grant = computeLegacyJoinGrant(counts);
+  const coins = Math.max(0, Math.floor(Number(profile.coins) || 0));
+  const grant = computeLegacyJoinGrant({ collection: profile.collection, coins });
   return {
     fingerprint: legacyFingerprintForProfile(profile),
     profileId: String(profile.id ?? ""),
     username: profile.username ?? null,
-    coins: Math.max(0, Math.floor(Number(profile.coins) || 0)),
+    coins,
     openingsCount: Array.isArray(profile.openings) ? profile.openings.length : 0,
     createdAt: Number(profile.createdAt) || null,
     updatedAt: Number(profile.updatedAt) || null,
     collectibleTotal: COLLECTIBLE_TOTAL,
     ...counts,
     grant,
+    valuation: grant,
   };
 }
 
@@ -133,17 +196,20 @@ export function describeLegacyPayload(parsed) {
     const collection = parsed.progress?.collection ?? {};
     const counts = summarizeCollectionRecord(collection);
     if (counts.uniqueCards === 0) return null;
+    const coins = Math.max(0, Math.floor(Number(parsed.progress?.coins) || 0));
+    const grant = computeLegacyJoinGrant({ collection, coins });
     return {
       fingerprint: legacyFingerprintForCollection(collection),
       profileId: null,
       username: parsed.progress?.username ?? null,
-      coins: Math.max(0, Math.floor(Number(parsed.progress?.coins) || 0)),
+      coins,
       openingsCount: 0,
       createdAt: null,
       updatedAt: null,
       collectibleTotal: COLLECTIBLE_TOTAL,
       ...counts,
-      grant: computeLegacyJoinGrant(counts),
+      grant,
+      valuation: grant,
     };
   }
   return describeLegacyProfile(pickLegacyProfile(parsed.state));

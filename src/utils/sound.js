@@ -1582,3 +1582,89 @@ export function playResonance(strong = false) {
   playTone(ctx, { freq: root * 1.5, type: "triangle", start: 0.14, duration: 0.42, gain: 0.022 });
   if (strong) playTone(ctx, { freq: root * 2, type: "sine", start: 0.22, duration: 0.6, gain: 0.02 });
 }
+
+/* ---------- V5 Workbench Toy & Mechanism SFX ---------- */
+
+/* Rubber stamp / voucher seal thud */
+export function playStampThud() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 185, endFreq: 72, type: "sine", start: 0, duration: 0.11, gain: 0.14, attack: 0.002 });
+  playFilteredNoise(ctx, { start: 0, duration: 0.06, gain: 0.08, freq: 1100, endFreq: 420, q: 1.1, type: "bandpass" });
+  playTone(ctx, { freq: 520, endFreq: 340, type: "triangle", start: 0.025, duration: 0.06, gain: 0.03 });
+}
+
+/* Crisp shears snip (014 断缘之剪) */
+export function playShearsSnip() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.055, gain: 0.09, freq: 4400, endFreq: 2100, q: 2.2, type: "bandpass" });
+  playFilteredNoise(ctx, { start: 0.045, duration: 0.06, gain: 0.11, freq: 5600, endFreq: 1800, q: 2.8, type: "bandpass" });
+  playTone(ctx, { freq: 1480, endFreq: 860, type: "triangle", start: 0.04, duration: 0.08, gain: 0.035 });
+}
+
+/* Cork pop + liquid splash (006 产酒之泉 / 003 涌水之壶) */
+export function playCorkPop() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 240, endFreq: 760, type: "sine", start: 0, duration: 0.075, gain: 0.13, attack: 0.002 });
+  playFilteredNoise(ctx, { start: 0.055, duration: 0.12, gain: 0.06, freq: 2200, endFreq: 900, q: 1.4, type: "bandpass" });
+  playTone(ctx, { freq: 587.33, type: "triangle", start: 0.09, duration: 0.16, gain: 0.03 });
+}
+
+/* Eggshell crack & hatch shimmer (037-045 / 007) */
+export function playEggCrack(hatched = false) {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playFilteredNoise(ctx, { start: 0, duration: 0.045, gain: 0.09, freq: 3400, q: 3.5, type: "bandpass" });
+  playFilteredNoise(ctx, { start: 0.06, duration: 0.055, gain: 0.1, freq: 4200, q: 4, type: "bandpass" });
+  playTone(ctx, { freq: 620, endFreq: 420, type: "triangle", start: 0.01, duration: 0.09, gain: 0.04 });
+  if (hatched) {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      playTone(ctx, { freq: f, type: "triangle", start: 0.12 + i * 0.045, duration: 0.38, gain: 0.038, pan: (i - 1.5) * 0.2 });
+    });
+  }
+}
+
+/* Mechanical dial / watch ratchet click (020 心度计 / 024 如果电视 / stance switch) */
+export function playDialClick() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 1120, endFreq: 640, type: "square", start: 0, duration: 0.035, gain: 0.035, filterFreq: 2600 });
+  playFilteredNoise(ctx, { start: 0, duration: 0.03, gain: 0.05, freq: 3800, q: 3, type: "bandpass" });
+}
+
+/* Enamel buff badge activation chord */
+export function playBuffActivate() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+    playTone(ctx, { freq: f, type: "triangle", start: i * 0.035, duration: 0.28, gain: 0.032, pan: (i - 1.5) * 0.18 });
+  });
+}
+
+/* Heavy power switch lever throw (072 疯狂博士整形机 / 061 体检舱) */
+export function playSwitchLever() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  playTone(ctx, { freq: 130, endFreq: 210, type: "sawtooth", start: 0, duration: 0.09, gain: 0.05, filterFreq: 900 });
+  playFilteredNoise(ctx, { start: 0.05, duration: 0.07, gain: 0.08, freq: 2000, q: 2, type: "bandpass" });
+  playTone(ctx, { freq: 440, endFreq: 880, type: "sine", start: 0.08, duration: 0.18, gain: 0.04 });
+}
+
+/* Dispatch a named widget SFX cue safely */
+export function playWidgetCue(cue) {
+  switch (cue) {
+    case "stamp": playStampThud(); break;
+    case "shears": playShearsSnip(); break;
+    case "cork": playCorkPop(); break;
+    case "egg": playEggCrack(false); break;
+    case "egg_hatch": playEggCrack(true); break;
+    case "dial": playDialClick(); break;
+    case "buff": playBuffActivate(); break;
+    case "lever": playSwitchLever(); break;
+    case "bubble": playBubblePop(); break;
+    case "coin": playCoinClaim(); break;
+    default: playClick(); break;
+  }
+}

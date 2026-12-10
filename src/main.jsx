@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import PackCounter, { Coin } from "./components/Pack";
 import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
+import FlyFxLayer from "./components/FlyFxLayer.tsx";
 import { CoinText } from "./components/CoinText";
 import { celebrateCoins, holdCoins, releaseCoins } from "./utils/coin-fx";
 import Dialog from "./components/Dialog";
@@ -29,9 +30,8 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import LuckDock from "./components/LuckDock";
 import BookDeckDock from "./components/BookDeckDock";
-import BookStage from "./components/BookStage";
-import BetaMigrationDialog from "./components/BetaMigrationDialog";
-import VersionGateDialog from "./components/VersionGateDialog";
+import BookStage from "./components/BookStage.tsx";
+import VersionGateDialog from "./components/VersionGateDialog.tsx";
 import { HelpSealGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import UpdateToast from "../shared/ui/UpdateToast.jsx";
@@ -50,6 +50,8 @@ import {
 import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY } from "./announcements";
 import { copyTextToClipboard } from "./utils/share-export";
 import ShopHero from "./components/ShopHero";
+import EventProgressBar from "./components/EventProgressBar.tsx";
+import LiveWorkbench from "./widgets/LiveWorkbench.tsx";
 import VaultDock from "./components/VaultDock";
 import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
@@ -121,6 +123,7 @@ import "./styles/card-detail.css";
 import "../shared/ui/memory-card.css";
 import "./styles/edition-gate.css";
 import "./styles/v2-shared.css";
+import "./styles/widgets.css";
 
 const basePages = {
   shop: { title: "魔法商店", art: "shop" },
@@ -752,10 +755,15 @@ function Game() {
   const ownsRiskDice = Boolean(session?.book?.hasDice);
   const showDetail = useCallback((card, variant) => setDetail({ card, variant }), []);
 
-  const saveBookDeck = useCallback(async (nextDeck) => {
+  const saveBookDeck = useCallback(async (nextDeck, meta = {}) => {
     const nextSession = await api("book/deck", {
       method: "POST",
-      body: { deck: nextDeck },
+      body: {
+        deck: nextDeck,
+        ...(meta?.presetId ? { presetId: meta.presetId } : {}),
+        ...(meta?.presetName ? { presetName: meta.presetName } : {}),
+        ...(meta?.enforceCooldown ? { enforceCooldown: true } : {}),
+      },
     });
     acceptSession(nextSession);
     return nextSession;
@@ -778,19 +786,6 @@ function Game() {
       : cur.filter((x) => x !== id);
     return saveBookDeck(next);
   }, [saveBookDeck, session?.book?.deck]);
-
-  const claimBetaMigration = useCallback(async (from = null) => {
-    const res = await api("book/claim-migration", { method: "POST" });
-    const gain = res?.claimed === false ? 0 : Number(res?.grantCoins) || 0;
-    if (res?.session) {
-      acceptSession(res.session);
-      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from) });
-    } else {
-      if (gain > 0) celebrateCoins({ amount: gain, from: coinSource(from), addToBalance: true });
-      await refresh();
-    }
-    return res;
-  }, [acceptSession, refresh]);
 
   const consumeHarvest = useCallback((eventId) => {
     setRecentHarvest((cur) => (cur?.id === eventId ? null : cur));
@@ -829,6 +824,8 @@ function Game() {
   }, [acceptSession, refresh]);
 
   const [adventureStage, setAdventureStage] = useState(null);
+  const [journeyNotice, setJourneyNotice] = useState(null);
+  const [triggeringJourney, setTriggeringJourney] = useState(false);
   const sessionRef = useRef(null);
   sessionRef.current = session;
   const openAdventureStage = useCallback((adv) => {
@@ -836,6 +833,24 @@ function Game() {
     else if (adv?.event) setAdventureStage({ type: "event", view: adv.event, key: "e" + Date.now() });
     else setAdventureStage(null);
   }, []);
+  const interactWidget = useCallback(
+    (payload, from) => adventureCall("widgets/interact", payload, from),
+    [adventureCall],
+  );
+  const triggerJourney = useCallback(async (from) => {
+    if (triggeringJourney) return;
+    setTriggeringJourney(true);
+    try {
+      const res = await adventureCall("events/trigger", {}, from);
+      if (res?.battle) {
+        openAdventureStage({ battle: res.battle });
+      } else if (res?.journey) {
+        setJourneyNotice(res.journey);
+      }
+    } finally {
+      setTriggeringJourney(false);
+    }
+  }, [adventureCall, openAdventureStage, triggeringJourney]);
   const castSpell = useCallback(async (payload, from) => {
     const res = await adventureCall("spells/cast", payload, from);
     const cast = res?.cast || {};
@@ -1069,8 +1084,8 @@ function Game() {
     };
   }, [init, session?.legacyJoin, session?.user?.id]);
 
-  const joinSecondEdition = useCallback(async (from = null) => {
-    const res = await joinFromLegacyV1();
+  const joinSecondEdition = useCallback(async (from = null, payload = undefined) => {
+    const res = await joinFromLegacyV1(payload ? { payload } : undefined);
     const gain = Number(res?.grantCoins) || 0;
     if (res?.session?.user?.id && res.session.user.id === lastIdentity.current) {
       acceptSession(res.session);
@@ -1515,7 +1530,19 @@ function Game() {
                 </section>
               )}
 
-              <section className="inventory" aria-label="卡包">
+              {init === "ready" && session?.starterClaimed && (
+                <section className="gi-journey-strip" style={{ marginBottom: 10 }} aria-label="岛屿旅途进度条">
+                  <EventProgressBar
+                    gauge={adventure?.eventGauge}
+                    firstSpellPackOpened={Boolean(adventure?.firstSpellPackOpened)}
+                    firstSpellDuelCompleted={Boolean(adventure?.firstSpellDuelCompleted)}
+                    busy={triggeringJourney || Boolean(busy)}
+                    onTrigger={triggerJourney}
+                  />
+                </section>
+              )}
+
+              <section className="inventory" data-counter-target="" aria-label="卡包">
                 {packs.length > 0 && (
                   <PackCounter
                     packs={packs}
@@ -1580,6 +1607,32 @@ function Game() {
 
           {init === "ready" && page === "shop" && (
             <>
+              {session?.starterClaimed && (
+                <section style={{ marginBottom: 14 }} aria-label="BOOK 秘宝工作台">
+                  <LiveWorkbench
+                    bookState={session?.bookState || session?.book}
+                    deckCapacity={session?.book?.maxCapacity || 3}
+                    now={now}
+                    luck={session?.luck ?? 0}
+                    walletCoins={displayedCoins}
+                    ownedCardIds={ownedCardIds}
+                    altCardIds={altCardIds}
+                    owned={owned}
+                    cardsById={byId}
+                    unlockedPacks={packs.filter((p) => (session?.book?.unlockedPacks || []).includes(p.id))}
+                    spellCount={(adventure?.spells || []).reduce((sum, s) => sum + (Number(s.count) || 0), 0)}
+                    onInteract={interactWidget}
+                    onOpenBook={openBookPage}
+                    onOpenSpells={() => {
+                      playClick();
+                      const el = document.querySelector(".spell-dock");
+                      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+                    }}
+                    onOpenDiceStage={ownsRiskDice ? openDiceStage : undefined}
+                    onInspectCard={visitCardById}
+                  />
+                </section>
+              )}
               {session?.starterClaimed ? (
                 <VaultDock
                   session={session}
@@ -1800,17 +1853,42 @@ function Game() {
               }}
             />
           </Dialog>
+        ) : journeyNotice ? (
+          <Dialog
+            title={journeyNotice.subtitle || journeyNotice.title}
+            onClose={() => {
+              playClick();
+              setJourneyNotice(null);
+            }}
+          >
+            <div className="gi-wmodal-body">
+              <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 20, color: "var(--sun)" }}>
+                {journeyNotice.title}
+              </h3>
+              <p className="gi-wmodal-desc">{journeyNotice.narration}</p>
+              <div className="gi-wmodal-stage-pad">
+                <span className="gi-eyebrow">奇遇收获</span>
+                <strong style={{ color: "var(--cream)", fontSize: 15 }}>{journeyNotice.rewardText}</strong>
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  className="gi-btn"
+                  onClick={() => {
+                    playClick();
+                    setJourneyNotice(null);
+                  }}
+                >
+                  收下启程
+                </button>
+              </div>
+            </div>
+          </Dialog>
         ) : !opening && legacyGate.status === "pending" && legacyGate.legacy ? (
           <VersionGateDialog
             legacy={legacyGate.legacy}
             onJoin={joinSecondEdition}
             onLater={dismissEditionGate}
-          />
-        ) : !opening && session?.book?.betaMigration && !session.book.betaMigration.acknowledged ? (
-          <BetaMigrationDialog
-            migration={session.book.betaMigration}
-            onClaim={claimBetaMigration}
-            onClose={() => {}}
           />
         ) : !opening && modal?.type === "settings" ? (
           <IslandSettings
@@ -1928,6 +2006,7 @@ function Game() {
 
         {/* Every coin gain bursts & flies into the purse here (utils/coin-fx.js). */}
         <CoinFxLayer />
+        <FlyFxLayer />
       </div>
     </CardLanguageContext.Provider>
   );

@@ -1,0 +1,240 @@
+import React, { useMemo, useState } from "react";
+import WidgetWorkbench from "./WidgetWorkbench.tsx";
+import WidgetHalfCard from "./WidgetHalfCard.tsx";
+import WidgetDrawerModal from "./WidgetDrawerModal.tsx";
+import {
+  evaluateActiveBuffs,
+  evaluateWidgetViews,
+  type WidgetEngineBookState,
+} from "../domain/widgets-engine.ts";
+import { normalizeBookPresets } from "../domain/book-presets.ts";
+import type {
+  ActiveBuffBadge,
+  WidgetInteractionPayload,
+  WidgetInteractionResult,
+  WidgetRuntimeView,
+} from "../domain/types.ts";
+import { celebrateCoins } from "../utils/coin-fx.js";
+import { flyReward } from "../utils/fly-fx.ts";
+import { playWidgetCue } from "../utils/sound.js";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
+
+export interface LiveWorkbenchProps {
+  bookState: WidgetEngineBookState | null;
+  deckCapacity: number;
+  now: number;
+  luck: number;
+  walletCoins: number;
+  ownedCardIds: Set<string>;
+  altCardIds: Set<string>;
+  owned?: Map<string, number>;
+  cardsById?: Map<string, { id: string; name: string; type?: string }>;
+  unlockedPacks?: Array<{ id: string; name: string }>;
+  spellCount?: number;
+  onInteract: (payload: WidgetInteractionPayload, source?: HTMLElement | null) => Promise<{ widget?: WidgetInteractionResult } | null>;
+  onOpenBook?: () => void;
+  onOpenSpells?: () => void;
+  onOpenDiceStage?: () => void;
+  onInspectCard?: (cardId: string) => void;
+}
+
+export default function LiveWorkbench({
+  bookState,
+  deckCapacity,
+  now,
+  luck,
+  walletCoins,
+  ownedCardIds,
+  altCardIds,
+  owned,
+  cardsById,
+  unlockedPacks,
+  spellCount = 0,
+  onInteract,
+  onOpenBook,
+  onOpenSpells,
+  onOpenDiceStage,
+  onInspectCard,
+}: LiveWorkbenchProps) {
+  const [activeDrawerCardId, setActiveDrawerCardId] = useState<string | null>(null);
+  const [busyCardId, setBusyCardId] = useState<string | null>(null);
+  const [levelUpCardId, setLevelUpCardId] = useState<string | null>(null);
+  const [feedbackBanner, setFeedbackBanner] = useState<string>("");
+
+  const safeBook: WidgetEngineBookState = bookState || { deck: [] };
+  const deck = Array.isArray(safeBook.deck) ? safeBook.deck.map(String) : [];
+
+  const presetInfo = useMemo(() => {
+    const raw = safeBook as unknown as {
+      presets?: Parameters<typeof normalizeBookPresets>[0];
+      activePresetId?: string;
+      deckSwitchCooldownUntil?: number;
+    };
+    return {
+      ...normalizeBookPresets(raw.presets, raw.activePresetId, deck),
+      cooldownRemainingMs: Math.max(0, (Number(raw.deckSwitchCooldownUntil) || 0) - now),
+    };
+  }, [deck, now, safeBook]);
+
+  const evalCtx = useMemo(
+    () => ({ now, luck, walletCoins, ownedCardIds, altCardIds }),
+    [altCardIds, luck, now, ownedCardIds, walletCoins],
+  );
+
+  const buffEval = useMemo(() => evaluateActiveBuffs(safeBook, evalCtx), [evalCtx, safeBook]);
+  const views = useMemo(() => evaluateWidgetViews(safeBook, evalCtx), [evalCtx, safeBook]);
+
+  const ownedDuplicates = useMemo(() => {
+    const list: Array<{ cardId: string; name: string; copies: number }> = [];
+    if (!owned) return list;
+    for (const [key, copies] of owned.entries()) {
+      if (!key.endsWith("-normal") || copies < 2) continue;
+      const cid = key.slice(0, -7);
+      const card = cardsById?.get(cid);
+      if (card && (card.type === "slot" || card.type === "item")) {
+        list.push({ cardId: cid, name: card.name, copies });
+      }
+    }
+    return list;
+  }, [cardsById, owned]);
+
+  const severableCards = useMemo(() => {
+    const severedSet = new Set(Array.isArray(safeBook.severed) ? safeBook.severed : []);
+    const list: Array<{ cardId: string; name: string; severed: boolean }> = [];
+    for (const cid of ownedCardIds) {
+      const card = cardsById?.get(cid);
+      if (!card || card.type !== "slot" || RESERVED_EVENT_CARD_IDS.has(cid)) continue;
+      list.push({ cardId: cid, name: card.name, severed: severedSet.has(cid) });
+    }
+    return list;
+  }, [cardsById, ownedCardIds, safeBook.severed]);
+
+  const activeDrawerView = useMemo(
+    () => (activeDrawerCardId ? views.find((v) => v.cardId === activeDrawerCardId) ?? null : null),
+    [activeDrawerCardId, views],
+  );
+
+  async function dispatchInteract(payload: WidgetInteractionPayload, source: HTMLElement | null) {
+    if (busyCardId) return;
+    setBusyCardId(payload.cardId);
+    try {
+      const res = await onInteract(payload, source);
+      const w = res?.widget;
+      if (w) {
+        playWidgetCue(w.soundCue);
+        if (w.statusText) setFeedbackBanner(w.statusText);
+        if (w.coinsDelta > 0) {
+          void celebrateCoins({ amount: w.coinsDelta, from: source });
+        }
+        for (const r of w.rewards || []) {
+          if (r.kind === "coins") continue;
+          flyReward({ kind: r.kind, amount: r.amount, label: r.label, from: source });
+        }
+        if (w.expAwards?.some((e) => e.leveledUp)) {
+          setLevelUpCardId(payload.cardId);
+          window.setTimeout(() => setLevelUpCardId((cur) => (cur === payload.cardId ? null : cur)), 1300);
+        }
+      }
+      if (payload.action !== "stance" && payload.cardId !== "014") {
+        setActiveDrawerCardId(null);
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message) setFeedbackBanner(err.message);
+    } finally {
+      setBusyCardId(null);
+    }
+  }
+
+  function handleTilePrimary(view: WidgetRuntimeView, source: HTMLElement | null) {
+    if (view.manifest.mode === "drawer" || view.manifest.mode === "stage") {
+      setActiveDrawerCardId(view.cardId);
+      return;
+    }
+    void dispatchInteract({ cardId: view.cardId, action: "primary" }, source);
+  }
+
+  function handleBuffClick(buff: ActiveBuffBadge) {
+    onInspectCard?.(buff.cardId);
+  }
+
+  return (
+    <>
+      <WidgetWorkbench
+        buffs={buffEval.badges}
+        presetName={presetInfo.presets[presetInfo.activePresetId]?.name || "日常产出"}
+        deckCount={deck.length}
+        deckCapacity={deckCapacity}
+        cooldownRemainingMs={presetInfo.cooldownRemainingMs}
+        onSelectBuff={handleBuffClick}
+        onOpenBook={onOpenBook}
+        onOpenSpells={onOpenSpells}
+        spellCount={spellCount}
+      >
+        {views.map((view) => (
+          <WidgetHalfCard
+            key={view.cardId}
+            cardId={view.cardId}
+            title={view.manifest.shortTitle}
+            statusLine={view.statusLine}
+            actionLabel={view.actionLabel}
+            status={view.status}
+            accent={view.manifest.accent}
+            icon={view.manifest.icon}
+            level={view.level}
+            maxLevel={view.maxLevel}
+            progressRatio={view.progressRatio}
+            progressLabel={view.progressLabel}
+            cooldownRemainingMs={view.cooldownRemainingMs}
+            stanceLabel={view.stanceLabel}
+            hasAltArt={view.hasAltArt}
+            levelUpStamp={levelUpCardId === view.cardId}
+            disabled={busyCardId === view.cardId}
+            stances={
+              view.manifest.stances?.map((st) => ({
+                id: st.id,
+                short: st.short,
+                active: view.stance === st.id,
+                accent: st.accent,
+              }))
+            }
+            onSelectStance={(stanceId, el) => {
+              void dispatchInteract({ cardId: view.cardId, action: "stance", stance: stanceId }, el);
+            }}
+            onAction={(el) => handleTilePrimary(view, el)}
+            onInspect={() => onInspectCard?.(view.cardId)}
+          />
+        ))}
+      </WidgetWorkbench>
+
+      {feedbackBanner && (
+        <div
+          role="status"
+          style={{
+            marginTop: 8,
+            padding: "7px 12px",
+            borderRadius: "var(--r-pill)",
+            background: "var(--panel)",
+            border: "var(--line-thin) solid var(--sun)",
+            color: "var(--sun-hi)",
+            fontSize: 12,
+            textAlign: "center",
+          }}
+        >
+          {feedbackBanner}
+        </div>
+      )}
+
+      <WidgetDrawerModal
+        view={activeDrawerView}
+        deckViews={views}
+        ownedDuplicates={ownedDuplicates}
+        severableCards={severableCards}
+        unlockedPacks={unlockedPacks}
+        busy={Boolean(busyCardId)}
+        onSubmit={dispatchInteract}
+        onOpenDiceStage={onOpenDiceStage}
+        onClose={() => setActiveDrawerCardId(null)}
+      />
+    </>
+  );
+}

@@ -2,11 +2,19 @@ import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { playClick } from "../utils/sound";
 
+/**
+ * @param {object} props
+ * @param {React.ReactNode} props.title
+ * @param {(() => void) | undefined} [props.onClose]
+ * @param {React.ReactNode} props.children
+ * @param {React.ReactNode} [props.footer]
+ * @param {boolean} [props.wide]
+ */
 export default function Dialog({
   title,
   onClose,
   children,
-  footer,
+  footer = undefined,
   wide = false,
 }) {
   const ref = useRef(null);

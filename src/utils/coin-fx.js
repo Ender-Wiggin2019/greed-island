@@ -186,13 +186,14 @@ export function resolveCoinPoint(from) {
 
 /**
  * Burst coins out of `from` and collect them into the purse.
- *   amount      coins gained (ignored when adopting a keyed hold)
- *   from        Element | DOMRect | {x, y}
- *   key         adopt the hold registered with holdCoins(…, { key })
- *   requireHold with `key`: do nothing when that hold no longer exists
- *   balance / addToBalance  forwarded to the purse owner (see holdCoins)
- *   onArrive(delta, credited, isFinal)  per landed coin
- * Resolves when every coin has landed (or the hold was released / timed out).
+ * @param {object} [opts]
+ * @param {number} [opts.amount]
+ * @param {Element | DOMRect | { x: number, y: number } | null} [opts.from]
+ * @param {string | number | null} [opts.key]
+ * @param {boolean} [opts.requireHold]
+ * @param {number} [opts.balance]
+ * @param {boolean} [opts.addToBalance]
+ * @param {((delta: number, credited: number, isFinal: boolean) => void) | null} [opts.onArrive]
  */
 export function celebrateCoins({
   amount = 0,

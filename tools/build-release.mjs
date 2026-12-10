@@ -127,12 +127,15 @@ const hashedDir = path.join(OUT, HASHED_PREFIX);
 const v1Files = textOutputs(OUT, { exclude: [V2_OUT, hashedDir, path.join(OUT, "art")] });
 const v2Files = textOutputs(V2_OUT);
 
+let hasControlledInvite = false;
 for (const file of v1Files) {
   const text = readFileSync(file, "utf8");
   for (const needle of V1_FORBIDDEN) {
     if (text.includes(needle)) fail.push(`${rel(file)} mentions "${needle}" (first edition must not know the Book! edition)`);
   }
+  if (text.includes('"/v2/"')) hasControlledInvite = true;
 }
+if (!hasControlledInvite) fail.push("first edition is missing the controlled /v2/ preview invitation link in settings");
 
 // Every /h/ reference resolves to a file whose bytes carry that hash.
 const hashedRef = /\/h\/([0-9a-f]{10})\/([A-Za-z0-9_.%-]+)/g;

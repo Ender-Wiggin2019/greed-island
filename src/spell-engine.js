@@ -643,6 +643,33 @@ export const NPCS = Object.freeze({
     intents: { charge: 3, rob: 2, steal: 2, break: 2, teleport: 1 }, leaveBelow: 0, leaveChance: 0,
     intentLabels: { charge: "伸出手要和你握手，掌心的念正在凝聚" },
   }),
+  arrogant_riverbank_collector: Object.freeze({
+    id: "arrogant_riverbank_collector",
+    name: "河滩上的傲慢集卡客",
+    title: "带着稀有奇兽卡炫耀的同行",
+    tier: 1,
+    maxResolve: 4,
+    personality: "greedy",
+    portraitKey: "npc-pickpocket",
+    greet: "河滩上的傲慢集卡客晃了晃卡册：「刚入手的 A 级奇兽伙伴，你连念视都没有吧？」",
+    intents: { steal: 4, wall: 2, peek: 2, heal: 1 },
+    leaveBelow: 0,
+    leaveChance: 0,
+    tutorialOnly: true,
+  }),
+  wandering_hunter: Object.freeze({
+    id: "wandering_hunter",
+    name: "荒野巡游的集卡猎人",
+    title: "正在清点口袋的对手",
+    tier: 2,
+    maxResolve: 5,
+    personality: "hunter",
+    portraitKey: "npc-bounty-hunter",
+    greet: "荒野巡游的集卡猎人迎面走来，主动亮出了对决架势！",
+    intents: { steal: 3, wall: 2, peek: 2, rob: 2, heal: 1 },
+    leaveBelow: 0,
+    leaveChance: 0,
+  }),
 });
 
 const NPC_IDS = Object.keys(NPCS);
@@ -687,7 +714,7 @@ function battleModsOf(state, ctx) {
 function pickNpc(mode, random) {
   const tiers = MODE_TIERS[mode] || MODE_TIERS.magnet;
   const tier = Number(pickWeighted(Object.entries(tiers).map(([t, w]) => [t, w]), random)) || 1;
-  return pickOne(NPC_IDS.filter((id) => NPCS[id].tier === tier), random) || "pickpocket";
+  return pickOne(NPC_IDS.filter((id) => NPCS[id].tier === tier && !NPCS[id].tutorialOnly), random) || "pickpocket";
 }
 
 function rollPouchCards(ctx, tier, count, random) {

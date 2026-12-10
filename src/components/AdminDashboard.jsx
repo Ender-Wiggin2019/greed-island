@@ -17,6 +17,7 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
+import bundledCards from "../../data/cards.json" with { type: "json" };
 import { api, getGameMode, series } from "../game";
 import { copyTextToClipboard } from "../utils/share-export";
 import { playClick } from "../utils/sound";
@@ -37,6 +38,7 @@ export default function AdminDashboard({ session, onOpenAuth }) {
   const [issuedBatch, setIssuedBatch] = useState([]);
   const [copiedKey, setCopiedKey] = useState("");
   const [recoveryErr, setRecoveryErr] = useState("");
+  const [provenanceFilter, setProvenanceFilter] = useState("supplemented");
 
   const isAdmin = Boolean(session?.user?.isAdmin);
   const mode = getGameMode();
@@ -178,6 +180,14 @@ export default function AdminDashboard({ session, onOpenAuth }) {
     1,
     ...(stats?.dailyActivity?.map((d) => d.openings) || [1]),
   );
+  const provenanceCards = bundledCards.filter((card) => {
+    const p = card.provenance || { number: "official", rankLimit: "official", description: "official" };
+    const isSupplemented =
+      p.number !== "official" || p.rankLimit !== "official" || p.description !== "official";
+    if (provenanceFilter === "supplemented") return isSupplemented;
+    if (provenanceFilter === "official") return !isSupplemented;
+    return true;
+  });
 
   return (
     <section className="inner-page admin-page">
@@ -669,6 +679,82 @@ export default function AdminDashboard({ session, onOpenAuth }) {
               )}
             </section>
           </div>
+
+          {/* Card Catalog Dual-Track Provenance Audit */}
+          <section className="admin-panel" aria-label="卡牌档案双轨溯源审计">
+            <div className="panel-head">
+              <h3>
+                <Layers3 size={16} /> 卡牌档案双轨溯源（官方原典 vs 游戏描述 · 共 {provenanceCards.length} 张）
+              </h3>
+              <div className="arc-presets">
+                {[
+                  { id: "supplemented", label: "游戏补完 / 润色" },
+                  { id: "official", label: "纯官方原典" },
+                  { id: "all", label: "全部 170 张" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={"arc-preset-btn" + (provenanceFilter === tab.id ? " is-active" : "")}
+                    onClick={() => {
+                      playClick();
+                      setProvenanceFilter(tab.id);
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>ID / 编号</th>
+                    <th>卡名</th>
+                    <th>等级 / 限额</th>
+                    <th>溯源标记</th>
+                    <th>游戏首选描述 vs 官方原典备份</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {provenanceCards.slice(0, 60).map((c) => {
+                    const p = c.provenance || { number: "official", rankLimit: "official", description: "official" };
+                    return (
+                      <tr key={c.id}>
+                        <td>
+                          <code>{c.id}</code>
+                          <div>
+                            <small>
+                              {c.officialNumber ?? "null"} → <b>{c.gameNumber ?? c.number}</b>
+                            </small>
+                          </div>
+                        </td>
+                        <td className="td-name">{c.name}</td>
+                        <td>
+                          <b>{c.gameRank ?? c.rank}</b> / {c.limit ?? c.limitText ?? "—"}
+                        </td>
+                        <td>
+                          <span className={"role-tag " + (p.description === "official" ? "guest" : "admin")}>
+                            {p.description}
+                          </span>
+                        </td>
+                        <td>
+                          <div>{c.gameDescription ?? c.description}</div>
+                          {c.officialDescription !== c.gameDescription && (
+                            <small className="muted">
+                              原典：{c.officialDescription ?? "（原作未公开）"}
+                              {p.canonNote ? ` · ${p.canonNote}` : ""}
+                            </small>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       )}
     </section>

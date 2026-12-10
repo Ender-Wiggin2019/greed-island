@@ -104,7 +104,9 @@ test("the first-edition save is only peeked read-only; joining v2 grants coins o
   const peek = await api.peekLegacyV1();
   assert.equal(peek.uniqueCards, 3);
   assert.equal(peek.altCards, 1);
-  const expected = computeLegacyJoinGrant({ uniqueCards: 3, altCards: 1 }).total;
+  const v1Snapshot = v1State();
+  const v1Profile = v1Snapshot.profiles[v1Snapshot.activeProfileId];
+  const expected = computeLegacyJoinGrant({ collection: v1Profile.collection, coins: v1Profile.coins }).total;
   assert.equal(peek.grant.total, expected);
   assert.equal(peek.claimedOnDevice, false);
   assert.ok(peek.archive, "a sealed v1 archive is prepared for server-mode joins");
