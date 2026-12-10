@@ -1,6 +1,8 @@
 @import "./styles/tokens.css";
 @import "./styles/cards.css";
 @import "./styles/opening.css";
+/* After opening.css: the broadcast layer overrides its fan/burst rules. */
+@import "./styles/opening-cast.css";
 @import "./styles/book.css";
 @import "./styles/admin.css";
 

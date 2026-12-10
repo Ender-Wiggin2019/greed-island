@@ -1,0 +1,887 @@
+/* ==========================================================================
+   OPENING BROADCAST (开包播报) — Island Pop
+   One panel under the cards plays, in order: each card's affix reels → the
+   Book! links → collection progress. Then the action dock returns.
+   Also: the flat rarity burst + twinkles behind revealed cards, the "新"
+   sticker, the queued-card lift and the affix-landing flashes.
+   Timings here are at 1×; Opening.jsx sets playbackRate for ×2 / ×4.
+   ========================================================================== */
+
+/* ---------- Layout: the panel shares the arena with the fan ---------- */
+
+.reveal-arena:has(.ob-cast) {
+  padding: 4px 0 6px;
+  gap: clamp(10px, 1.8vh, 16px);
+}
+
+.balatro-fan {
+  transition: width 0.45s var(--ease-out);
+}
+
+.reveal-arena.is-single:has(.ob-cast) .balatro-fan.fan-count-1 {
+  width: min(262px, 44vw, max(156px, calc((100dvh - 500px) * 0.64)));
+}
+
+@media (min-width: 901px) {
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+    width: min(760px, 90vw, max(480px, calc((100dvh - 500px) * 2.05)));
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 {
+    width: min(540px, 76vw, max(330px, calc((100dvh - 500px) * 1.38)));
+  }
+}
+
+@media (max-width: 760px) {
+  .reveal-arena:has(.ob-cast) .balatro-fan,
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+    width: min(100%, 94vw, max(300px, calc((100dvh - 430px) * 2.05)));
+  }
+  .reveal-arena.is-single:has(.ob-cast) .balatro-fan.fan-count-1 {
+    width: min(190px, max(132px, calc((100dvh - 430px) * 0.66)));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .reveal-arena:has(.ob-cast) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    max-width: 880px;
+    align-items: center;
+    justify-items: center;
+    gap: 20px;
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan { max-width: 100%; }
+  .reveal-arena:has(.ob-cast) .fan-count-1 { width: min(170px, 35dvh); }
+}
+
+/* ---------- Fan: revealed cards stop being their own stacking context so
+   every burst/twinkle sits under every card and under the labels ---------- */
+
+.fan-slot.is-revealed {
+  transform: none;
+}
+
+.balatro-fan > .fan-slot.is-revealed:hover {
+  z-index: auto;
+  transform: none;
+}
+
+.fan-slot.is-revealed .hs-card-frame {
+  z-index: 2;
+  transition: transform 0.14s ease, filter 0.3s ease, translate 0.3s var(--ease-out);
+}
+
+/* Lifts move the card's own layers, never the slot: a transformed slot would
+   become a stacking context and paint its burst over the neighbouring cards. */
+.balatro-fan > .fan-slot.is-revealed .hs-fx-backdrop,
+.balatro-fan > .fan-slot.is-revealed .ob-new-tag {
+  transition: translate 0.3s var(--ease-out);
+}
+
+/* The card on air lifts; the other revealed cards step back a little. */
+.balatro-fan > .fan-slot.is-revealed.is-on-air :is(.hs-card-frame, .hs-fx-backdrop, .ob-new-tag) {
+  translate: 0 -8px;
+}
+
+@media (hover: hover) {
+  .balatro-fan > .fan-slot.is-revealed:hover :is(.hs-card-frame, .hs-fx-backdrop, .ob-new-tag) {
+    translate: 0 -12px;
+  }
+}
+
+.opening-overlay.beat-cards .balatro-fan:has(.is-on-air) .fan-slot.is-revealed:not(.is-on-air) .hs-card-frame {
+  filter: saturate(0.72) brightness(0.78);
+  transition: filter 0.3s ease;
+}
+
+/* A card tapped while another is on air waits, lifted and glowing. */
+.fan-slot.is-sealed.is-queued {
+  transform: translateY(calc(var(--fan-y, 0px) - 12px)) rotate(0deg);
+}
+
+.fan-slot.is-sealed.is-queued::before {
+  opacity: 1;
+  animation: castQueuedPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes castQueuedPulse {
+  0%, 100% { transform: scale(1.02); opacity: 0.7; }
+  50% { transform: scale(1.07); opacity: 1; }
+}
+
+/* First copy ever: a coral "新" die-cut sticker on the card's corner. */
+.ob-new-tag {
+  position: absolute;
+  z-index: 4;
+  top: -9px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: var(--line) solid var(--ink-900);
+  background: var(--coral);
+  color: var(--cream);
+  font: 400 15px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+  transform: rotate(10deg);
+  animation: castStickerIn 0.46s var(--ease-pop) both;
+  pointer-events: none;
+}
+
+@keyframes castStickerIn {
+  0% { opacity: 0; transform: scale(0.2) rotate(-30deg); }
+  70% { opacity: 1; transform: scale(1.18) rotate(16deg); }
+  100% { opacity: 1; transform: scale(1) rotate(10deg); }
+}
+
+/* Under each revealed card: its rolled affixes as glyph chips (+ salvage). */
+.fan-under {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 24px;
+  margin-top: 8px;
+  animation: castFadeUp 0.32s var(--ease-out) both;
+}
+
+@keyframes castFadeUp {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Flat rarity burst (replaces the stretched raster) ----------
+   Two-tone conic "zigzag rays" in the tier colour, cut round and faded at
+   the rim, centred behind the card. Twinkles are four-point sparkles parked
+   off the card's upper corners and sides — never under the labels. */
+
+.hs-burst {
+  --ray: var(--rar-d);
+  --ray-2: color-mix(in srgb, var(--rar-d) 50%, var(--night-900));
+  --burst-rest: 0;
+  /* Centred by the backdrop grid (place-items: center). */
+  position: absolute;
+  width: 118%;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+  background:
+    repeating-conic-gradient(from 0deg, var(--ray) 0deg 8deg, transparent 8deg 20deg),
+    repeating-conic-gradient(from 10deg, var(--ray-2) 0deg 5deg, transparent 5deg 20deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 58%, rgba(0, 0, 0, 0.6) 80%, transparent 100%);
+  mask-image: radial-gradient(circle closest-side, #000 58%, rgba(0, 0, 0, 0.6) 80%, transparent 100%);
+  opacity: 0;
+  transform: scale(0.3) rotate(-20deg);
+  animation: castBurstPop 0.6s var(--ease-pop) forwards;
+  filter: none;
+}
+
+.fan-slot.is-revealed .hs-burst {
+  animation:
+    castBurstPop 0.6s var(--ease-pop) forwards,
+    castBurstSpin 48s 0.6s linear infinite;
+}
+
+.hs-fx-backdrop.reveal-matte .hs-burst,
+.hs-fx-backdrop.reveal-matte .hs-twinkles { display: none; }
+
+.reveal-satin .hs-burst { --ray: var(--rar-b); --ray-2: var(--sea-deep); --burst-rest: 0.55; }
+.reveal-holo .hs-burst { --ray: var(--rar-a); --ray-2: var(--violet-deep); --burst-rest: 0.8; width: 126%; }
+.reveal-cosmos .hs-burst { --ray: var(--rar-s); --ray-2: var(--coral-deep); --burst-rest: 0.92; width: 136%; }
+.reveal-mythic .hs-burst { --ray: var(--rar-ss); --ray-2: var(--sun-deep); --burst-rest: 1; width: 146%; }
+.reveal-gm .hs-burst { --ray: var(--sea); --ray-2: var(--violet); --burst-rest: 0.95; width: 140%; }
+.reveal-alt .hs-burst {
+  --burst-rest: 1;
+  width: 150%;
+  background:
+    repeating-conic-gradient(from 0deg,
+      var(--pink) 0deg 9deg, transparent 9deg 18deg,
+      var(--sun) 18deg 27deg, transparent 27deg 36deg,
+      var(--leaf) 36deg 45deg, transparent 45deg 54deg,
+      var(--sky) 54deg 63deg, transparent 63deg 72deg,
+      var(--violet) 72deg 81deg, transparent 81deg 90deg);
+}
+
+@keyframes castBurstPop {
+  0% { opacity: 0; transform: scale(0.3) rotate(-20deg); }
+  65% { opacity: var(--burst-rest); transform: scale(1.08) rotate(3deg); }
+  100% { opacity: var(--burst-rest); transform: scale(1) rotate(0deg); }
+}
+
+@keyframes castBurstSpin {
+  from { rotate: 0deg; }
+  to { rotate: 360deg; }
+}
+
+.hs-twinkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hs-twinkles .tw {
+  --tw: var(--cream);
+  --tw-size: 15%;
+  position: absolute;
+  width: var(--tw-size);
+  aspect-ratio: 1;
+  opacity: 0;
+  animation:
+    castTwinkleIn 0.5s var(--ease-pop) var(--tw-in, 0.18s) forwards,
+    castTwinkle 2.6s var(--tw-loop, 0.8s) ease-in-out infinite;
+}
+
+/* Ink keyline behind, tier tint in front: a die-cut four-point sparkle. */
+.hs-twinkles .tw::before,
+.hs-twinkles .tw::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 0C12.9 8.2 15.8 11.1 24 12C15.8 12.9 12.9 15.8 12 24C11.1 15.8 8.2 12.9 0 12C8.2 11.1 11.1 8.2 12 0Z'/></svg>") center / contain no-repeat;
+  mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 0C12.9 8.2 15.8 11.1 24 12C15.8 12.9 12.9 15.8 12 24C11.1 15.8 8.2 12.9 0 12C8.2 11.1 11.1 8.2 12 0Z'/></svg>") center / contain no-repeat;
+}
+
+.hs-twinkles .tw::before { background: var(--ink-900); }
+.hs-twinkles .tw::after { background: var(--tw); inset: 14%; }
+
+.hs-twinkles .tw-1 { left: 4%; top: 10%; --tw-in: 0.12s; --tw-loop: 0.7s; }
+.hs-twinkles .tw-2 { right: 3%; top: 24%; --tw-size: 11%; --tw-in: 0.22s; --tw-loop: 1.4s; }
+.hs-twinkles .tw-3 { left: 1%; top: 46%; --tw-size: 9%; --tw-in: 0.3s; --tw-loop: 2s; }
+.hs-twinkles .tw-4 { right: 7%; top: 5%; --tw-size: 12%; --tw-in: 0.38s; --tw-loop: 1.1s; }
+
+.reveal-satin .hs-twinkles .tw { --tw: color-mix(in srgb, var(--rar-b) 45%, white); }
+.reveal-satin .hs-twinkles .tw-3,
+.reveal-satin .hs-twinkles .tw-4 { display: none; }
+.reveal-holo .hs-twinkles .tw { --tw: color-mix(in srgb, var(--rar-a) 40%, white); }
+.reveal-holo .hs-twinkles .tw-3 { display: none; }
+.reveal-cosmos .hs-twinkles .tw { --tw: var(--sun-hi); }
+.reveal-mythic .hs-twinkles .tw,
+.reveal-gm .hs-twinkles .tw { --tw: var(--cream); }
+.reveal-alt .hs-twinkles .tw-1 { --tw: var(--pink); }
+.reveal-alt .hs-twinkles .tw-2 { --tw: var(--sky); }
+.reveal-alt .hs-twinkles .tw-3 { --tw: var(--leaf); }
+.reveal-alt .hs-twinkles .tw-4 { --tw: var(--sun); }
+
+@keyframes castTwinkleIn {
+  0% { opacity: 0; transform: scale(0) rotate(-45deg); }
+  70% { opacity: 1; transform: scale(1.25) rotate(8deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+@keyframes castTwinkle {
+  0%, 100% { scale: 1; }
+  50% { scale: 0.72; }
+}
+
+/* ---------- The broadcast panel ---------- */
+
+.ob-cast {
+  position: relative;
+  z-index: 9;
+  width: min(100%, 540px);
+  min-height: 132px;
+  padding: 12px 14px 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+  cursor: pointer;
+  animation: castPanelIn 0.34s var(--ease-pop) both;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@keyframes castPanelIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.cast-page {
+  animation: castFadeUp 0.28s var(--ease-out) both;
+}
+
+.ob-cast-skip {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.5);
+  color: var(--on-night-2);
+  cursor: pointer;
+  transition: background var(--dur-2), color var(--dur-2), transform 0.12s ease;
+}
+
+.ob-cast-skip:hover { background: var(--panel-hi); color: var(--cream); }
+.ob-cast-skip:active { transform: translateY(2px); }
+.ob-cast-skip:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+.cast-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 0 40px 10px 0;
+}
+
+.cast-head h3 {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 20px/1.1 var(--font-display);
+  letter-spacing: 0.03em;
+  color: var(--cream);
+}
+
+.cast-head.is-section {
+  color: var(--sun);
+}
+
+.cast-head.is-section h3 { font-size: 18px; color: var(--sun); }
+.cast-head.is-section .gi-sparkle { font-size: 13px; }
+
+/* Card rank sticker in its tier colour. */
+.cast-rank {
+  --c: var(--rar-d);
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  border: var(--line-thin) solid var(--ink-900);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0 42%, transparent 42%), var(--c);
+  color: var(--ink-900);
+  font: 400 16px/1 var(--font-num);
+  box-shadow: var(--pop-1);
+}
+
+.cast-rank.reveal-satin { --c: var(--rar-b); }
+.cast-rank.reveal-holo { --c: var(--rar-a); }
+.cast-rank.reveal-cosmos { --c: var(--rar-s); }
+.cast-rank.reveal-mythic { --c: var(--rar-ss); }
+.cast-rank.reveal-gm { --c: var(--sea); }
+.cast-rank.is-alt {
+  background: linear-gradient(100deg, var(--pink) 0 20%, var(--sun) 20% 40%, var(--leaf) 40% 60%, var(--sky) 60% 80%, var(--violet) 80%);
+}
+
+.cast-new {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--coral);
+  color: var(--cream);
+  font: 400 13px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+}
+
+.cast-alt {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--pink);
+  color: var(--ink-900);
+  font: 400 12px/1 var(--font-display);
+}
+
+.cast-quiet {
+  margin: 0;
+  color: var(--on-night-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* ---------- Affix slot reels ---------- */
+
+.as-list {
+  display: grid;
+  gap: 7px;
+}
+
+.as-row {
+  --acc: var(--rar-d);
+  position: relative;
+  min-height: 38px;
+  border-radius: var(--r-sm);
+}
+
+.as-row.rank-B,
+.as-reel.rank-B { --acc: var(--rar-b); }
+.as-row.rank-A,
+.as-reel.rank-A { --acc: var(--rar-a); }
+.as-row.rank-S,
+.as-reel.rank-S { --acc: var(--rar-s); }
+.as-row.rank-SS,
+.as-reel.rank-SS { --acc: var(--sun); }
+
+/* Not started: an empty slot with a "?" block. */
+.as-row.is-waiting .as-reel {
+  opacity: 0.55;
+  border-style: dashed;
+  background: rgba(18, 12, 51, 0.45);
+}
+
+.as-reel {
+  --acc: var(--rar-d);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 4px 10px 4px 4px;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--ink-900);
+  background: color-mix(in srgb, var(--acc) 14%, var(--night-700));
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.as-row.is-spinning .as-reel {
+  background:
+    repeating-linear-gradient(180deg, transparent 0 7px, rgba(255, 255, 255, 0.05) 7px 8px),
+    color-mix(in srgb, var(--acc) 18%, var(--night-700));
+  box-shadow: inset 0 9px 10px -6px rgba(5, 3, 20, 0.8), inset 0 -9px 10px -6px rgba(5, 3, 20, 0.8);
+}
+
+.as-reel-rank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: var(--r-xs);
+  border: var(--line-thin) solid var(--ink-900);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0 42%, transparent 42%), var(--acc);
+}
+
+.as-row.is-waiting .as-reel-rank { background: var(--night-600); }
+
+.as-reel-rank b {
+  font: 400 15px/1 var(--font-num);
+  color: var(--ink-900);
+}
+
+.as-row.is-waiting .as-reel-rank b { color: var(--on-night-3); }
+
+.as-reel-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--acc);
+  --glyph-ink: var(--ink-900);
+}
+
+.as-reel-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 400 15px/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: color-mix(in srgb, var(--acc) 55%, var(--cream));
+  white-space: nowrap;
+}
+
+/* Every tick swaps the keyed spans in: they drop in from above like a reel. */
+.as-row.is-spinning .as-reel-rank b,
+.as-row.is-spinning .as-reel-glyph,
+.as-row.is-spinning .as-reel-name > span {
+  display: inline-block;
+  animation: castReelTick 0.09s linear both;
+}
+
+@keyframes castReelTick {
+  from { transform: translateY(-85%); opacity: 0.25; }
+  to { transform: none; opacity: 1; }
+}
+
+/* Omen: the slot starts glowing in the line's real colour before it stops. */
+.as-row.is-omen .as-reel {
+  border-color: var(--ink-900);
+  animation: castOmen 0.42s ease-in-out infinite alternate;
+}
+
+.as-row.is-omen.omen-A { --omen: var(--rar-a); }
+.as-row.is-omen.omen-S { --omen: var(--rar-s); }
+.as-row.is-omen.omen-SS { --omen: var(--sun); }
+
+@keyframes castOmen {
+  from { box-shadow: 0 0 0 2px var(--omen, var(--sun)), 0 0 10px 1px var(--omen, var(--sun)); }
+  to { box-shadow: 0 0 0 3px var(--omen, var(--sun)), 0 0 26px 6px var(--omen, var(--sun)); }
+}
+
+.as-row.is-omen.omen-SS .as-reel {
+  animation: castOmen 0.3s ease-in-out infinite alternate, castTremble 0.09s linear infinite;
+}
+
+@keyframes castTremble {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -1px 1px; }
+  50% { translate: 1px -1px; }
+  75% { translate: -1px -1px; }
+}
+
+/* The panel holds its breath during an S / SS omen. */
+.ob-cast:has(.as-row.is-omen.omen-S),
+.ob-cast:has(.as-row.is-omen.omen-SS) {
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-panel), 0 0 0 3px color-mix(in srgb, var(--sun) 60%, transparent), 0 0 40px color-mix(in srgb, var(--sun) 35%, transparent);
+  transition: box-shadow 0.3s ease;
+}
+
+/* Landed: stamp down; higher ranks stamp harder and keep glowing. */
+.as-row.is-landed {
+  animation: castStamp 0.38s var(--ease-pop) both;
+}
+
+.as-row.is-landed.rank-A { animation-duration: 0.46s; }
+.as-row.is-landed.rank-S { animation: castStampBig 0.56s var(--ease-pop) both; }
+.as-row.is-landed.rank-SS { animation: castStampBig 0.68s var(--ease-pop) both; }
+
+@keyframes castStamp {
+  0% { transform: scale(1.12); filter: brightness(1.8); }
+  55% { transform: scale(0.98); filter: brightness(1.1); }
+  100% { transform: none; filter: none; }
+}
+
+@keyframes castStampBig {
+  0% { transform: scale(1.3) rotate(-1.5deg); filter: brightness(2.2); }
+  45% { transform: scale(0.96) rotate(0.6deg); filter: brightness(1.25); }
+  100% { transform: none; filter: none; }
+}
+
+/* Shine sweep across B and up. */
+.as-row.is-landed:not(.rank-D)::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.7) 45%, transparent 60%) -100% 0 / 260% 100% no-repeat;
+  pointer-events: none;
+  animation: castShine 0.7s var(--ease-out) 0.08s both;
+}
+
+@keyframes castShine {
+  from { background-position: 130% 0; }
+  to { background-position: -130% 0; }
+}
+
+/* A+: a ring bursts off the row; S+ keeps a soft aura. */
+.as-row.is-landed.rank-A::before,
+.as-row.is-landed.rank-S::before,
+.as-row.is-landed.rank-SS::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -3px;
+  border-radius: calc(var(--r-sm) + 3px);
+  border: 3px solid var(--acc);
+  pointer-events: none;
+  animation: castRing 0.6s var(--ease-out) both;
+}
+
+.as-row.is-landed.rank-S::before,
+.as-row.is-landed.rank-SS::before {
+  animation: castRing 0.7s var(--ease-out) both, castAura 1.8s 0.7s ease-in-out infinite;
+}
+
+@keyframes castRing {
+  0% { opacity: 1; transform: scale(0.96); }
+  100% { opacity: 0; transform: scale(1.12, 1.6); }
+}
+
+@keyframes castAura {
+  0%, 100% { opacity: 0.5; transform: none; box-shadow: 0 0 10px var(--acc); }
+  50% { opacity: 0.9; transform: none; box-shadow: 0 0 20px var(--acc); }
+}
+
+.as-row.is-landed.rank-SS .affix-line {
+  background:
+    linear-gradient(100deg, transparent 0 30%, rgba(255, 255, 255, 0.12) 40%, transparent 50%) 0 0 / 300% 100%,
+    color-mix(in srgb, var(--sun) 22%, var(--night-700));
+  animation: alSheen 3s linear infinite;
+}
+
+/* ---------- Links beat: Book! chips appear one per beat ---------- */
+
+.cast-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 0 2px;
+  list-style: none;
+}
+
+.ob-cast .ob-chip {
+  width: min(248px, 100%);
+}
+
+.ob-cast .ob-chip.is-instant,
+.ob-cast .ob-chip.is-relic {
+  width: auto;
+}
+
+/* ---------- Collect beat ---------- */
+
+.cast-rows {
+  display: grid;
+  gap: 8px;
+}
+
+.cast-row {
+  --tag-accent: var(--leaf);
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 12px 6px 6px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  animation: obChipIn 0.46s var(--ease-pop) both;
+}
+
+.cast-row-icon,
+.cast-row-pack {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--tag-accent);
+  color: var(--ink-900);
+}
+
+.cast-row-pack {
+  height: 44px;
+  background: var(--sun);
+  overflow: hidden;
+}
+
+.cast-row-pack img {
+  width: 30px;
+  height: auto;
+  display: block;
+  transform: rotate(-6deg);
+}
+
+.cast-row-main {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.cast-row-main b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 16px/1.1 var(--font-display);
+  letter-spacing: 0.03em;
+}
+
+.cast-row-main small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.cast-row-num {
+  font: 400 22px/1 var(--font-num);
+  color: var(--ink-900);
+}
+
+.cast-row-num small {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.cast-meter {
+  position: relative;
+  display: block;
+  height: 9px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--paper-3);
+  overflow: hidden;
+}
+
+.cast-meter i {
+  position: absolute;
+  inset: 0;
+  background: var(--tag-accent);
+  transform-origin: left center;
+  transform: scaleX(var(--to, 0));
+  animation: castMeter 0.9s var(--ease-out) 0.25s both;
+}
+
+@keyframes castMeter {
+  from { transform: scaleX(var(--from, 0)); }
+  to { transform: scaleX(var(--to, 0)); }
+}
+
+.cast-row.is-complete {
+  background: linear-gradient(180deg, var(--sun-hi), var(--paper) 80%);
+}
+
+.cast-row.is-luck { --tag-accent: var(--violet); }
+.cast-row.is-luck .cast-row-icon { color: var(--cream); }
+.cast-row.is-luck.is-jackpot { background: linear-gradient(180deg, var(--sun-hi), var(--paper) 80%); }
+.cast-row.is-luck .ofb-relics { display: flex; flex-wrap: wrap; gap: 5px; }
+.cast-row.is-luck .ofb-relic-chip { color: var(--cream); }
+.cast-row.is-veiled em,
+.cast-row.is-veiled .cast-row-num { letter-spacing: 0.08em; }
+
+/* Rubber stamp after the meter fills: 集齐 / 解锁. */
+.cast-stamp {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  padding: 4px 10px 3px;
+  border-radius: var(--r-sm);
+  border: var(--line) solid var(--ink-900);
+  background: var(--leaf);
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+  transform: rotate(-8deg);
+  animation: castStampIn 0.42s var(--ease-pop) 0.95s both;
+}
+
+.cast-stamp.is-sun {
+  background: var(--sun);
+  animation-delay: 0.35s;
+}
+
+@keyframes castStampIn {
+  0% { opacity: 0; transform: scale(2.4) rotate(-20deg); }
+  70% { opacity: 1; transform: scale(0.92) rotate(-6deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-8deg); }
+}
+
+/* ---------- Affix landing flashes (centred on the row) ---------- */
+
+.opening-overlay.flash-affix-s .opening-flash-layer {
+  background: radial-gradient(circle at var(--flash-x, 50%) var(--flash-y, 60%), rgba(255, 238, 180, 0.9), rgba(255, 145, 36, 0.42) 16%, transparent 42%);
+  animation: giImpactFlash 0.62s ease-out forwards;
+}
+
+.opening-overlay.flash-affix-ss .opening-flash-layer {
+  background:
+    radial-gradient(circle at var(--flash-x, 50%) var(--flash-y, 60%), #ffffff 0, rgba(255, 236, 120, 0.95) 12%, rgba(255, 170, 36, 0.5) 30%, rgba(255, 112, 28, 0.18) 52%, transparent 72%);
+  animation: giImpactFlash 0.9s ease-out forwards;
+}
+
+/* ---------- Dock: flip-all while face down, actions at the end ---------- */
+
+.opening-dock.is-final {
+  flex-direction: column;
+}
+
+.dock-final {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  animation: castDockIn 0.42s var(--ease-pop) both;
+}
+
+.dock-final.is-guided {
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.dock-final .dock-actions {
+  margin: 0;
+  justify-content: center;
+}
+
+.dock-hint {
+  margin: 0;
+  color: var(--on-night-2);
+  font: 400 15px/1.3 var(--font-display);
+  letter-spacing: 0.03em;
+  text-align: center;
+}
+
+.dock-share {
+  width: 48px;
+  height: 48px;
+  cursor: pointer;
+}
+
+.dock-share:disabled { opacity: 0.55; cursor: progress; }
+.dock-share:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+.dock-done {
+  padding: 0 22px;
+}
+
+.dock-again {
+  gap: 8px;
+}
+
+@keyframes castDockIn {
+  from { opacity: 0; transform: translateY(18px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 560px) {
+  .ob-cast { padding: 10px 10px 12px; min-height: 120px; }
+  .cast-head h3 { font-size: 18px; }
+  .reveal-arena:not(:has(.ob-cast)) .balatro-fan.fan-count-2 {
+    width: min(92vw, max(260px, calc((100dvh - 320px) * 1.38)));
+  }
+  .dock-final .dock-actions { flex-wrap: nowrap; }
+  .dock-final .dock-actions > .dock-share { flex: none; width: 46px; height: 46px; }
+  .dock-final .dock-actions > .dock-done { flex: 0 0 auto; padding: 0 18px; }
+  .dock-final .dock-actions > .dock-again { flex: 1 1 auto; gap: 6px; padding: 0 12px; white-space: nowrap; }
+  .dock-again .dock-cost { padding-left: 7px; font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-burst,
+  .fan-slot.is-revealed .hs-burst { animation: none; opacity: var(--burst-rest); transform: none; }
+  .hs-twinkles .tw { animation: none; opacity: 1; }
+  .fan-slot.is-sealed.is-queued::before,
+  .as-row.is-omen .as-reel,
+  .as-row.is-landed,
+  .as-row.is-landed::before,
+  .as-row.is-landed::after,
+  .as-row.is-landed.rank-SS .affix-line,
+  .ob-cast,
+  .cast-page,
+  .cast-row,
+  .cast-meter i,
+  .cast-stamp,
+  .dock-final,
+  .ob-new-tag { animation: none; }
+}

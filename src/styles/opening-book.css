@@ -113,32 +113,8 @@
 }
 
 /* Same tag inside the lore plaque header. */
-.reveal-note-spill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 10px;
-  border: var(--line-thin) solid var(--ink-900);
-  border-radius: var(--r-pill);
-  background: var(--paper);
-  color: var(--ink-900);
-  font-size: 12px;
-  font-weight: 800;
-  box-shadow: var(--pop-1);
-}
-
-.reveal-note-spill.is-extra {
-  background: var(--sun);
-}
-
-.reveal-note-spill .gi-sparkle {
-  font-size: 10px;
-}
 
 /* Dock summary pill「多开 N 张」. */
-.sum-spill {
-  background: var(--paper);
-}
 
 @media (max-width: 900px) {
   .ob-fan-wrap {
@@ -173,69 +149,7 @@
 
 /* ---------- 2. Book! 成长触发带 ---------- */
 
-.opening-dock.has-book-strip {
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 6px;
-}
-
-.ob-strip {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  width: 100%;
-  max-width: 1240px;
-  min-width: 0;
-  animation: obStripRise 380ms var(--ease-out) both;
-}
-
-.ob-strip-tab {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 10px 5px;
-  border: var(--line-thin) solid var(--ink-900);
-  border-radius: var(--r-sm);
-  background: var(--sun);
-  color: var(--ink-900);
-  font: 400 15px/1 var(--font-display);
-  white-space: nowrap;
-  box-shadow: var(--pop-1);
-  transform: rotate(-4deg);
-}
-
-.ob-strip-tab .gi-sparkle {
-  font-size: 11px;
-}
-
-.ob-strip-track {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-  flex: 0 1 auto;
-  min-width: 0;
-  margin: 0;
-  /* Room above for badges / the level-up burst (the scroller clips). */
-  padding: 16px 6px 8px;
-  list-style: none;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-}
-
-.ob-strip-track::-webkit-scrollbar {
-  display: none;
-}
-
 /* More chips off to the right: fade the trailing edge so the row reads as scrollable. */
-.ob-strip-track.has-more {
-  -webkit-mask-image: linear-gradient(90deg, var(--ink-900) calc(100% - 28px), transparent);
-  mask-image: linear-gradient(90deg, var(--ink-900) calc(100% - 28px), transparent);
-}
 
 /* One chip = one sticker. */
 .ob-chip {
@@ -851,13 +765,6 @@
 }
 
 /* Starter result while guiding: no panel, just the line and the button. */
-.opening-dock .starter-wealth-card.is-guided {
-  justify-content: center;
-  padding: 10px 16px 6px;
-  border-color: transparent;
-  background: none;
-  box-shadow: none;
-}
 
 .dock-later {
   min-height: 44px;
@@ -866,50 +773,15 @@
 /* ---------- 5. Leftovers ---------- */
 
 /* Welcome coins inside the starter headline. */
-.opening-dock .swc-coins {
-  color: var(--sun);
-  font-size: 0.95em;
-}
 
 /* Luck numbers hidden until 013 is in Book! */
-.opening-luck-banner.is-veiled b,
-.opening-floor-bounce.is-veiled b,
-.opening-floor-bounce.is-veiled em {
-  color: var(--on-night-3);
-  letter-spacing: 0.08em;
-}
 
 /* ---------- Phones (360–760px) ---------- */
 
 @media (max-width: 760px) {
-  .opening-dock.has-book-strip {
-    gap: 6px;
-  }
 
   /* The strip becomes a compact horizontal scroller; the tab rides on its top edge. */
-  .ob-strip {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .ob-strip-tab {
-    position: absolute;
-    z-index: 4;
-    top: -2px;
-    left: 2px;
-    padding: 3px 8px 2px;
-    font-size: 12px;
-    transform: rotate(-3deg);
-  }
-
-  .ob-strip-track {
-    flex: none;
-    gap: 8px;
-    padding: 24px 2px 6px;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 2px;
-  }
+  
 
   .ob-chip {
     gap: 8px;
@@ -1032,10 +904,6 @@
 
 /* Short landscape phones: keep the strip to one slim row. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .ob-strip-track {
-    padding-top: 12px;
-    padding-bottom: 4px;
-  }
 
   .ob-chip {
     min-height: 52px;

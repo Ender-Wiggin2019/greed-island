@@ -1515,24 +1515,7 @@ function Game() {
                 </section>
               )}
 
-              <section className="inventory">
-                <div className="section-header">
-                  <div>
-                    <span className="gi-eyebrow">PACK COUNTER</span>
-                    <h2 className="gi-title">拆包台</h2>
-                  </div>
-                  <button
-                    type="button"
-                    className="gi-btn gi-btn--ghost gi-btn--sm counter-guide-btn"
-                    onClick={() => {
-                      playClick();
-                      setModal({ type: "guide" });
-                    }}
-                  >
-                    <CircleHelp size={15} />
-                    卡包说明
-                  </button>
-                </div>
+              <section className="inventory" aria-label="卡包">
                 {packs.length > 0 && (
                   <PackCounter
                     packs={packs}
@@ -1546,6 +1529,20 @@ function Game() {
                     freePacks={session?.book?.freePacks}
                     discountRate={session?.book?.discountRate || 0}
                     revealReady={!opening}
+                    railExtra={
+                      <button
+                        type="button"
+                        className="gi-icon-btn counter-guide-btn"
+                        aria-label="卡包说明"
+                        title="卡包说明"
+                        onClick={() => {
+                          playClick();
+                          setModal({ type: "guide" });
+                        }}
+                      >
+                        <CircleHelp size={18} />
+                      </button>
+                    }
                   />
                 )}
               </section>

@@ -526,6 +526,7 @@ export default function PackCounter({
   freePacks = null,
   discountRate = 0,
   revealReady = true,
+  railExtra = null,
 }) {
   const rootRef = useRef(null);
   const lockRefs = useRef(new Map());
@@ -742,6 +743,7 @@ export default function PackCounter({
             </button>
           );
         })}
+        {railExtra}
       </div>
 
       {openLock && (

@@ -518,65 +518,6 @@
   font-size: 0.85rem;
 }
 
-.starter-wealth-card {
-  width: min(720px, 94vw);
-  margin: 0 auto;
-  padding: 14px 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  border-radius: var(--r-lg);
-  border: var(--line) solid var(--ink-900);
-  background: var(--paper);
-  color: var(--ink-900);
-  box-shadow: var(--pop-float);
-  animation: giToastPop var(--dur-3) var(--ease-pop);
-}
-
-.swc-copy {
-  display: grid;
-  gap: 6px;
-  text-align: left;
-}
-
-.swc-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: 400 12px/1 var(--font-shout);
-  letter-spacing: 0.1em;
-  color: var(--sea-deep);
-}
-
-.swc-eyebrow.is-alt {
-  color: var(--pink-deep);
-}
-
-.swc-copy h3 {
-  margin: 0;
-  font: 400 20px/1.2 var(--font-display);
-  color: var(--ink-900);
-}
-
-.swc-copy p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--ink-soft);
-}
-
-.swc-copy b {
-  color: var(--coral-deep);
-}
-
-.starter-wealth-card .swc-cta {
-  flex-shrink: 0;
-  min-height: 48px;
-  padding: 0 22px;
-  font-size: 18px;
-}
-
 /* ---------- Phone ---------- */
 @media (max-width: 760px) {
   .toraemon-dock {
@@ -622,22 +563,7 @@
     right: 0;
     bottom: calc(100% + 8px);
   }
-  .starter-wealth-card {
-    flex-direction: column;
-    align-items: stretch;
-    padding: 12px 14px;
-    gap: 10px;
-  }
-  .swc-copy h3 {
-    font-size: 17px;
-  }
-  .swc-copy p {
-    font-size: 12px;
-    line-height: 1.45;
-  }
-  .starter-wealth-card .swc-cta {
-    width: 100%;
-  }
+
 }
 
 @media (prefers-reduced-motion: reduce) {

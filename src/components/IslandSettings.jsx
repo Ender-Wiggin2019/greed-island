@@ -3,6 +3,7 @@ import Dialog from "./Dialog";
 import CardLanguagePicker from "./CardLanguagePicker";
 import MemoryCardPanel from "./MemoryCardPanel";
 import { configureGame, getConfig, quickValidate } from "../storage/game-api";
+import { OPENING_SPEEDS, setOpeningSpeed, useOpeningSpeed } from "../utils/opening-speed";
 
 
 export default function IslandSettings({
@@ -18,6 +19,7 @@ export default function IslandSettings({
   const [url, setUrl] = useState(initial.serverUrl);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  const openingSpeed = useOpeningSpeed();
   const isLocalActive = initial.mode === "local";
 
   async function apply(event) {
@@ -101,6 +103,22 @@ export default function IslandSettings({
           <p className="settings-mode-note">
             本机模式把进度保存在这个浏览器里；服务器模式由服务端保存。两处存档彼此独立，可用记忆卡区块或文件互相读写。
           </p>
+          <fieldset className="settings-mode-box settings-speed-box">
+            <legend>开包播报速度</legend>
+            {OPENING_SPEEDS.map((s) => (
+              <label key={s.id}>
+                <input
+                  type="radio"
+                  name="opening-speed"
+                  value={s.id}
+                  checked={openingSpeed === s.id}
+                  onChange={() => setOpeningSpeed(s.id)}
+                />
+                <span>{s.label}</span>
+              </label>
+            ))}
+          </fieldset>
+
           {error && (
             <p role="alert" className="error">
               {error}

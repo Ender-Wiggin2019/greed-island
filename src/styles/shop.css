@@ -224,13 +224,19 @@
 .sh-book-link:active { transform: translateY(2px); box-shadow: var(--pop-1); }
 
 /* ==========================================================================
-   拆包台 — section header
+   Pack counter — no section title: the shop hero names the page. The guide
+   is a "?" at the end of the pack rail.
    ========================================================================== */
-.inventory { margin-top: 26px; }
-.inventory .section-header { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.inventory .section-header h2 { margin: 2px 0 0; font-size: clamp(28px, 2.6vw, 36px); line-height: 1.05; }
-.inventory .section-header .gi-eyebrow { display: block; }
-.inventory .counter-guide-btn { color: var(--on-night-2); }
+.inventory { margin-top: 22px; }
+.pack-rail .counter-guide-btn {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
+  color: var(--on-night-2);
+  cursor: pointer;
+}
+.pack-rail .counter-guide-btn:hover { color: var(--cream); }
+.pack-rail .counter-guide-btn:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
 
 /* ==========================================================================
    拆包台 — pack rail (sticker tabs)
@@ -1221,10 +1227,7 @@
   .sh-sparkles .s1 { left: 56%; top: 10%; }
   .sh-sparkles .s5 { display: none; }
 
-  .inventory { margin-top: 16px; }
-  .inventory .section-header { align-items: center; margin-bottom: 4px; }
-  .inventory .section-header .gi-eyebrow { display: none; }
-  .inventory .section-header h2 { font-size: 26px; }
+  .inventory { margin-top: 14px; }
 
   .pack-rail {
     gap: 7px;

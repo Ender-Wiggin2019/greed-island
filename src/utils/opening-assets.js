@@ -15,11 +15,6 @@ const MAX_WARM_IMAGES_PER_OPENING = 16;
 
 const PACK_ART_SIZES = new Set([128, 384, 640, 1024]);
 
-// Flat starburst halos mounted behind a card as it flips (opening.css .hs-burst).
-export const RARITY_BURST_URLS = Object.freeze(
-  ["matte", "satin", "holo", "cosmos", "mythic"].map((tier) => assetUrl(`/art/opening/rarity-burst-${tier}.webp`)),
-);
-
 export function getPackImageUrl(artId, size = 640) {
   const safeId = packArtId(artId);
   const safeSize = PACK_ART_SIZES.has(Number(size)) ? Number(size) : 640;
@@ -97,7 +92,6 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
           cardArtURL("022", "alt", "display"),
         ]
       : []),
-    ...RARITY_BURST_URLS,
   ];
   highUrls.forEach((url) => { void warmSharedUrl(url, "high"); });
   lowUrls.forEach((url) => { void warmSharedUrl(url, "low"); });

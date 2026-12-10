@@ -1047,25 +1047,6 @@
   gap: 12px;
 }
 
-.opening-progress-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border-radius: var(--r-pill);
-  border: var(--line) solid var(--ink-900);
-  background: var(--panel);
-  color: var(--on-night-2);
-  font: 400 15px/1 var(--font-display);
-  box-shadow: 0 3px 0 var(--ink-900);
-}
-.opening-progress-pill b {
-  font: 400 18px/1 var(--font-num);
-  color: var(--sun);
-  text-shadow: 0 2px 0 var(--ink-900);
-}
-
 /* Mirrors the top-bar coin purse (.balance) so the coin flight target reads the same. */
 .opening-coin-pill {
   display: inline-flex;
@@ -1515,11 +1496,6 @@
   max-width: 520px;
 }
 
-.reveal-arena:has(.revealed-card-note) {
-  padding: 8px 0 10px;
-  gap: clamp(10px, 1.8vh, 18px);
-}
-
 .reveal-arena:has(.reveal-ability-banner, .reveal-affixes) {
   padding: 4px 0 6px;
   gap: clamp(8px, 1.4vh, 14px);
@@ -1538,10 +1514,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.reveal-arena.is-single:has(.revealed-card-note) .balatro-fan.fan-count-1 {
-  width: min(284px, 46vw, max(168px, calc((100dvh - 468px) * 0.63)));
-}
-
 .reveal-arena.is-single:has(.reveal-ability-banner, .reveal-affixes) .balatro-fan.fan-count-1 {
   width: min(268px, 44vw, max(158px, calc((100dvh - 520px) * 0.62)));
 }
@@ -1557,9 +1529,7 @@
 }
 
 @media (min-width: 901px) {
-  .reveal-arena:has(.revealed-card-note) .balatro-fan.fan-count-3 {
-    width: min(860px, 92vw, max(560px, calc((100dvh - 472px) * 2.08)));
-  }
+
   .reveal-arena:has(.reveal-ability-banner, .reveal-affixes) .balatro-fan.fan-count-3 {
     width: min(760px, 90vw, max(490px, calc((100dvh - 530px) * 2.04)));
   }
@@ -1678,50 +1648,7 @@
   opacity: 0.68;
 }
 
-/* Flat rarity starburst (public/art/opening/rarity-burst-*.webp). The PNG is
- * square; it is stretched into a tall burst so the rays clear the top and
- * bottom of the card without spilling far into the neighbouring slots. */
-.hs-burst {
-  --burst: url("/art/opening/rarity-burst-matte.webp");
-  --burst-rest: 0.5;
-  position: absolute;
-  width: 97%;
-  height: 87%;
-  background: var(--burst) center / 100% 100% no-repeat;
-  opacity: 0;
-  transform: scale(0.35) rotate(-14deg);
-  animation: giBurstPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) forwards;
-}
-.fan-slot.is-revealed .hs-burst {
-  animation: giBurstPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) forwards, giBurstBreathe 3.4s 0.62s ease-in-out infinite;
-}
-.reveal-satin .hs-burst { --burst: url("/art/opening/rarity-burst-satin.webp"); --burst-rest: 0.72; }
-.reveal-holo .hs-burst { --burst: url("/art/opening/rarity-burst-holo.webp"); --burst-rest: 0.86; }
-.reveal-cosmos .hs-burst { --burst: url("/art/opening/rarity-burst-cosmos.webp"); --burst-rest: 0.95; }
-.reveal-mythic .hs-burst { --burst: url("/art/opening/rarity-burst-mythic.webp"); --burst-rest: 1; }
-/* GM: obsidian cyan — re-tint the sapphire burst */
-.reveal-gm .hs-burst { --burst: url("/art/opening/rarity-burst-satin.webp"); --burst-rest: 1; filter: hue-rotate(-18deg) saturate(1.5) brightness(1.08); }
-/* Full art: gold burst cycling through the rainbow */
-.reveal-alt .hs-burst { --burst: url("/art/opening/rarity-burst-mythic.webp"); --burst-rest: 1; }
-.fan-slot.is-revealed.reveal-alt .hs-burst {
-  animation: giBurstPop 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) forwards, giBurstBreathe 3.4s 0.62s ease-in-out infinite, giBurstHue 6s linear infinite;
-}
-
-@keyframes giBurstPop {
-  0% { opacity: 0; transform: scale(0.35) rotate(-14deg); }
-  60% { opacity: var(--burst-rest); transform: scale(1.08) rotate(2deg); }
-  100% { opacity: var(--burst-rest); transform: scale(1) rotate(0deg); }
-}
-@keyframes giBurstBreathe {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.04); }
-}
-@keyframes giBurstHue {
-  to { filter: hue-rotate(360deg); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hs-burst { opacity: var(--burst-rest); transform: none; }
-}
+/* Flat rarity burst + twinkles: see opening-cast.css. */
 
 /* Implosion hold: energy violently contracts inward into the card before breakthrough! */
 .fan-slot.is-imploding .hs-backglow {
@@ -2995,281 +2922,19 @@
   margin: auto;
 }
 
-.fan-card-note {
-  --note-dot: var(--rar-d);
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  max-width: 100%;
-  margin: 12px auto 0;
-  padding: 5px 12px;
-  color: var(--on-night);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.3;
-  border: var(--line-thin) solid var(--ink-900);
-  border-radius: var(--r-pill);
-  background: var(--panel);
-  box-shadow: 0 3px 0 var(--ink-900);
-  transition:
-    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.2s ease,
-    color 0.2s ease,
-    background 0.2s ease;
-}
-
-.fan-card-note span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fan-note-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-  background: var(--note-dot);
-  border: 1.5px solid var(--ink-900);
-}
-
-.fan-card-note.reveal-satin {
-  --note-dot: var(--rar-b);
-}
-.fan-card-note.reveal-holo {
-  --note-dot: var(--rar-a);
-}
-.fan-card-note.reveal-cosmos {
-  --note-dot: var(--rar-s);
-}
-.fan-card-note.reveal-mythic {
-  --note-dot: var(--sun);
-}
-.fan-card-note.reveal-gm {
-  --note-dot: var(--sea-hi);
-}
-.fan-card-note.reveal-alt .fan-note-dot {
-  background: conic-gradient(var(--pink) 0 20%, var(--sun) 0 40%, var(--leaf) 0 60%, var(--sea) 0 80%, var(--violet) 0);
-}
-
-button.fan-card-note {
-  cursor: pointer;
-}
-
-button.fan-card-note:hover {
-  transform: translateY(-1px);
-  background: var(--panel-2);
-}
-
-.fan-card-note[aria-pressed="true"] {
-  color: var(--ink-900);
-  background: var(--paper);
-  border-color: var(--ink-900);
-  box-shadow: 0 3px 0 var(--ink-900), 0 0 0 3px var(--note-dot);
-}
-
-.fan-card-note.reveal-alt[aria-pressed="true"] {
-  box-shadow: 0 3px 0 var(--ink-900), 0 0 0 3px var(--pink);
-}
-
 /* ==========================================================================
    Collector's Appraisal & Lore Plaque (Below Flipped Card(s))
    A lifted night panel with an ink keyline and a flat rarity colour tab.
    ========================================================================== */
-.revealed-card-note {
-  /* --note-accent is set inline from the card's rarity. */
-  --note-accent: var(--rar-d);
-  position: relative;
-  overflow: hidden;
-  width: min(100%, 520px);
-  padding: 18px 16px 14px;
-  border-radius: var(--r-lg);
-  border: var(--line) solid var(--ink-900);
-  background: linear-gradient(180deg, var(--panel-2), var(--panel));
-  color: var(--on-night);
-  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
-  animation: giNotePlaqueIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
 
 /* Top rarity colour band */
-.revealed-card-note::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 6px;
-  background: var(--note-accent);
-  border-bottom: var(--line-thin) solid var(--ink-900);
-  pointer-events: none;
-}
 
 /* Specular appraisal sweep on reveal/switch (flat white slash). */
-.revealed-card-note::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    108deg,
-    transparent 40%,
-    rgba(255, 255, 255, 0.09) 40% 52%,
-    transparent 52%
-  );
-  transform: translateX(-125%);
-  animation: giPlaqueSweep 0.78s cubic-bezier(0.22, 1, 0.36, 1) 0.06s forwards;
-  pointer-events: none;
-}
-
-.revealed-card-note.is-alt::before {
-  background: linear-gradient(90deg, var(--pink) 0 20%, var(--sun) 20% 40%, var(--leaf) 40% 60%, var(--sea) 60% 80%, var(--violet) 80%);
-  background-size: 200% 100%;
-  animation: giRainbowCrown 4s linear infinite;
-}
-
-.reveal-note-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-
-.reveal-note-title-wrap {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.reveal-note-num {
-  padding: 3px 7px 2px;
-  border-radius: var(--r-xs);
-  background: var(--ink-900);
-  color: var(--note-accent);
-  font: 400 12px/1.1 var(--font-num);
-  letter-spacing: 0.04em;
-  flex: 0 0 auto;
-}
-
-.reveal-note-heading h3 {
-  margin: 0;
-  color: var(--cream);
-  font: 400 clamp(19px, 2.2vw, 24px)/1.2 var(--font-display);
-  letter-spacing: 0.02em;
-}
-
-.reveal-note-badges {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.reveal-note-rank {
-  --rank-bg: var(--rar-d);
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border-radius: var(--r-pill);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--ink-900);
-  background: var(--rank-bg);
-  border: var(--line-thin) solid var(--ink-900);
-  box-shadow: var(--pop-1);
-}
-
-.reveal-note-rank.reveal-matte { --rank-bg: var(--rar-c); }
-.reveal-note-rank.reveal-satin { --rank-bg: var(--rar-b); }
-.reveal-note-rank.reveal-holo { --rank-bg: var(--rar-a); }
-.reveal-note-rank.reveal-cosmos { --rank-bg: var(--rar-s); }
-.reveal-note-rank.reveal-mythic { --rank-bg: var(--sun); }
-.reveal-note-rank.reveal-gm { --rank-bg: var(--sea-hi); }
-
-.reveal-note-alt-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 10px;
-  border-radius: var(--r-pill);
-  border: var(--line-thin) solid var(--ink-900);
-  background: linear-gradient(100deg, var(--pink) 0 20%, var(--sun) 20% 40%, var(--leaf) 40% 60%, var(--sea) 60% 80%, var(--violet) 80%);
-  color: var(--ink-900);
-  font-size: 12px;
-  font-weight: 800;
-  box-shadow: var(--pop-1);
-}
-
-.reveal-note-facts {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 10px 0 12px;
-}
-
-.reveal-fact-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: var(--r-pill);
-  background: rgba(10, 6, 34, 0.32);
-  border: var(--line-thin) solid var(--on-night-line);
-  color: var(--on-night-2);
-  font-size: 12px;
-  line-height: 1.3;
-}
-
-.reveal-fact-chip svg {
-  color: var(--note-accent);
-}
-
-.reveal-fact-chip.is-odds {
-  border-color: color-mix(in srgb, var(--note-accent) 55%, transparent);
-  color: var(--on-night);
-}
-
-.reveal-inspect-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: auto;
-  min-height: 30px;
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  border: var(--line-thin) solid var(--ink-900);
-  background: var(--paper);
-  color: var(--ink-900);
-  font: 400 14px/1 var(--font-display);
-  cursor: pointer;
-  box-shadow: 0 3px 0 var(--ink-900);
-  transition: background var(--dur-2), transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
-}
-
-.reveal-inspect-chip:hover {
-  background: var(--sun-hi);
-  transform: translateY(-1px);
-}
-
-.reveal-inspect-chip:active {
-  transform: translateY(3px);
-  box-shadow: none;
-}
 
 /* Special Functional Ability / Passive Aura Strip inside Opening Lore Plaque */
 .revealed-card-note:has(.reveal-ability-banner, .reveal-affixes) {
   width: min(100%, 660px);
   padding: 16px 15px 12px;
-}
-
-.revealed-card-note:has(.reveal-ability-banner, .reveal-affixes) .reveal-note-facts {
-  margin: 8px 0 9px;
 }
 
 .reveal-ability-banner {
@@ -3383,78 +3048,7 @@ button.fan-card-note:hover {
   letter-spacing: 0.04em;
 }
 
-.dock-cards-bar {
-  width: 100%;
-  max-width: 1240px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.dock-summary {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  font-size: 14px;
-  color: var(--on-night-2);
-}
-
-.dock-summary > b {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 11px;
-  border-radius: var(--r-pill);
-  border: var(--line-thin) solid var(--ink-900);
-  color: var(--ink-900);
-  font-size: 12.5px;
-  box-shadow: var(--pop-1);
-}
-
-.sum-alt {
-  background: linear-gradient(100deg, var(--pink) 0 20%, var(--sun) 20% 40%, var(--leaf) 40% 60%, var(--sea) 60% 80%, var(--violet) 80%);
-}
-
-.sum-mythic {
-  background: var(--sun);
-}
-
-.sum-gold {
-  background: var(--rar-s);
-}
-
-.sum-epic {
-  background: var(--rar-a);
-}
-
 /* Opening Bottom Dock: Lucky Relic Floor Bounce Strip on Jackpot Reset */
-.opening-floor-bounce {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 4px 10px 4px 9px;
-  border-radius: var(--r-pill);
-  border: var(--line-thin) solid var(--ink-900);
-  background: var(--panel-2);
-  box-shadow: var(--pop-1);
-  color: var(--cream);
-  font-size: 12.5px;
-}
-
-.ofb-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.ofb-label b {
-  color: var(--sun);
-  font: 400 15px/1 var(--font-num);
-}
 
 .ofb-relics {
   display: inline-flex;
@@ -3502,23 +3096,6 @@ button.fan-card-note:hover {
   background: var(--panel-2);
 }
 
-.ofb-relic-pop {
-  position: absolute;
-  left: 50%;
-  top: -10px;
-  transform: translateX(-50%);
-  padding: 2px 6px 1px;
-  border-radius: var(--r-pill);
-  border: 1.5px solid var(--ink-900);
-  font: 400 12px/1.1 var(--font-num);
-  font-style: normal;
-  color: var(--ink-900);
-  background: var(--sun);
-  pointer-events: none;
-  white-space: nowrap;
-  animation: giOpeningRelicPop 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
 @keyframes giOpeningRelicHop {
   0% { transform: translateY(0) scale(1) rotate(0deg); }
   34% { transform: translateY(-13px) scale(1.22) rotate(-5deg); }
@@ -3541,32 +3118,6 @@ button.fan-card-note:hover {
   margin-left: auto;
 }
 
-.dock-share-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.dock-share-btn {
-  gap: 6px;
-  padding: 0 14px;
-  font-size: 16px;
-}
-
-.dock-share-btn.is-copied {
-  --btn-bg: var(--leaf);
-  --btn-bg-hi: var(--leaf-hi);
-  --btn-fg: var(--ink-900);
-}
-
-.swc-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  justify-content: flex-end;
-}
-
 .dock-cta {
   padding: 0 26px;
 }
@@ -3587,42 +3138,6 @@ button.fan-card-note:hover {
 
 /* Starter / milestone result card (base rules live in pocket.css; this is
    the stage-specific Island Pop skin so the ritual reads as one system). */
-.opening-dock .starter-wealth-card {
-  border: var(--line) solid var(--ink-900);
-  border-radius: var(--r-lg);
-  background: linear-gradient(180deg, var(--panel-2), var(--panel));
-  backdrop-filter: none;
-  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
-}
-
-.opening-dock .swc-eyebrow {
-  color: var(--sun);
-  font-size: 12.5px;
-}
-
-.opening-dock .swc-eyebrow.is-alt {
-  color: var(--pink);
-}
-
-.opening-dock .swc-copy h3 {
-  font: 400 21px/1.25 var(--font-display);
-  color: var(--cream);
-}
-
-.opening-dock .swc-copy p {
-  color: var(--on-night-2);
-}
-
-.opening-dock .swc-copy b {
-  color: var(--sun-hi);
-}
-
-.opening-dock .swc-cta {
-  padding: 0 22px;
-  font-size: 19px;
-  font-weight: 400;
-  border-radius: var(--r-lg);
-}
 
 @media (max-width: 900px) {
   .balatro-fan,
@@ -3674,11 +3189,6 @@ button.fan-card-note:hover {
     gap: 8px;
   }
 
-  .opening-progress-pill {
-    padding: 5px 9px;
-    font-size: 11px;
-  }
-
   .opening-coin-pill {
     padding: 4px 10px 4px 8px;
     gap: 5px;
@@ -3726,38 +3236,6 @@ button.fan-card-note:hover {
     transform: translateY(-4px) scale(1.015);
   }
 
-  .fan-card-note {
-    margin-top: 6px;
-    padding: 4px 7px;
-    font-size: 11px;
-    gap: 4px;
-  }
-
-  .fan-note-dot {
-    width: 6px;
-    height: 6px;
-  }
-
-  .revealed-card-note {
-    padding: 11px 12px 12px;
-    border-radius: 12px;
-  }
-
-  .reveal-note-heading h3 {
-    font-size: 16.5px;
-  }
-
-  .reveal-note-facts {
-    margin: 7px 0 9px;
-    gap: 5px;
-  }
-
-  .reveal-fact-chip,
-  .reveal-inspect-chip {
-    font-size: 10.5px;
-    padding: 2.5px 7px;
-  }
-
   .opening-callout {
     top: 66px;
     max-width: calc(100vw - 28px);
@@ -3778,41 +3256,11 @@ button.fan-card-note:hover {
     padding: 10px 14px max(14px, env(safe-area-inset-bottom));
   }
 
-  .dock-cards-bar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .dock-summary {
-    justify-content: center;
-    text-align: center;
-    font-size: 11px;
-  }
-
   .dock-actions {
     width: 100%;
     margin-left: 0;
     justify-content: stretch;
     gap: 8px;
-  }
-
-  .dock-share-group {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .dock-share-btn {
-    min-height: 40px;
-    padding: 0 10px;
-    font-size: 15px;
-  }
-
-  .swc-actions {
-    width: 100%;
-    flex-direction: column;
-    align-items: stretch;
   }
 
   .dock-actions > button {
@@ -3860,34 +3308,12 @@ button.fan-card-note:hover {
     width: min(210px, max(175px, calc((100dvh - 120px) * 0.68)));
   }
 
-  .dock-summary {
-    display: none;
-  }
-
   .opening-dock {
     padding: 5px 12px max(7px, env(safe-area-inset-bottom));
   }
 }
 
 /* A short landscape screen can keep the flipped cards and their story in view together. */
-@media (orientation: landscape) and (max-height: 500px) {
-  .reveal-arena:has(.revealed-card-note) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    max-width: 840px;
-    align-items: center;
-    justify-items: center;
-    gap: 20px;
-  }
-
-  .reveal-arena:has(.revealed-card-note) .balatro-fan {
-    max-width: 100%;
-  }
-
-  .reveal-arena:has(.revealed-card-note) .fan-count-1 {
-    width: min(170px, 35dvh);
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .opening-bg-swirl::after,

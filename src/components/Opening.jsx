@@ -36,28 +36,27 @@
  *
  * Coins: main.jsx holds `instantCoins` (+ a positive `relicCoins`) under
  * "instant:" + openingId; the growth strip bursts them from its coin chip
- * (celebrateCoins requireHold). Styles: opening.css + opening-book.css.
+ * (celebrateCoins requireHold). Styles: opening.css, opening-cast.css (via
+ * style.css, after opening.css) + opening-book.css.
  * ========================================================================== */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronsRight,
-  Crown,
-  Eye,
-  FileText,
-  ImageDown,
-  Layers,
+  FastForward,
   RotateCcw,
   Scissors,
+  Share2,
   Sparkles,
   X,
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
-import CardStoryNotes from "./CardStoryNotes";
 import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
-import { AffixGems, AffixReveal } from "./AffixLine";
+import { AffixChips } from "./AffixLine";
+import AffixSlotReveal from "./AffixSlotReveal";
+import StoryIcon from "./StoryIcon";
 import { GuideHint, guideClass } from "./GuideSpotlight";
 import {
   AffixGlyphV4,
@@ -70,16 +69,15 @@ import {
 } from "./IslandGlyphs";
 import { BurstCanvas } from "./AmbientField";
 import { series, thumbURL } from "../game";
-import { getSpecialCardEffect, packArtId, summarizePackOdds } from "../game-rules";
+import { getSpecialCardEffect, packArtId } from "../game-rules";
 import { getPullAffixLines, isGameDeckCard, VAULT_DEFS } from "../book-engine";
 import { RELICS } from "../spell-engine";
 import { getPackImageUrl } from "../utils/opening-assets";
 import { renderOpeningSharePng } from "../utils/opening-export";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
-import {
-  copyTextToClipboard,
-  formatOpeningShareText,
-} from "../utils/share-export";
+import { formatOpeningShareText } from "../utils/share-export";
+import { getStoryTheme } from "../utils/story-themes";
+import { openingRateOf, useOpeningSpeed } from "../utils/opening-speed";
 import {
   playAffixSelect,
   playCardCharge,
@@ -139,12 +137,68 @@ function normalizeAssetReadiness(value) {
 /* ---------- v4 Book! helpers ---------- */
 
 const TORAEMON_CARD_ID = "022";
-const STRIP_STAGGER_MS = 120;
-const CHIP_ANIM_CAP = 8; // chips past this index pop in together (they start off-screen)
-// Chip timeline (ms after the chip's own delay) — mirrored in opening-book.css:
+// Chip timeline (ms after the chip mounts) — mirrored in opening-book.css:
 // lands ~460, bar grows 280→1040, level-up burst + badge at 980.
 const LEVEL_UP_AT_MS = 980;
 const GOLD_DUST_MAX = RELICS.gold_dust_bag?.max || 100;
+
+/* ---------- Broadcast (播报) after the cards ----------
+ * cards   each flip is followed by that card's affix lines (slot reels)
+ * links   Book! reactions / instant rewards, one chip at a time
+ * collect series progress, pack unlocks, luck — one row at a time
+ * final   the action dock (再来一包) comes back
+ * Every duration below is divided by the opening speed setting. */
+const AFFIX_FX = {
+  D: { order: 0, kind: "matte" },
+  B: { order: 1, kind: "satin" },
+  A: { order: 2, kind: "holo" },
+  S: { order: 3, kind: "cosmos" },
+  SS: { order: 4, kind: "mythic" },
+};
+
+function linkBeatMs(chip) {
+  if (chip?.trigger?.leveledUp) return 1750;
+  if (chip?.trigger?.progress || chip?.progress) return 1300;
+  if (chip?.rewards?.some((r) => r.type === "coins")) return 1200;
+  return 950;
+}
+
+function collectBeatMs(item) {
+  if (item?.type === "series") return item.complete ? 1900 : 1250;
+  if (item?.type === "unlock") return 1500;
+  return 1300;
+}
+
+/** Series (收藏系列) that this pack advanced, plus newly unlocked packs. */
+function buildCollectItems({ storyProgress, newIds, unlockedPacks }) {
+  const items = [];
+  if (newIds.size > 0 && Array.isArray(storyProgress)) {
+    for (const group of storyProgress) {
+      const members = Object.keys(group?.members || {});
+      const gained = members.filter((id) => newIds.has(id)).length;
+      if (gained <= 0) continue;
+      const total = Number(group.total) || members.length;
+      const after = Math.min(total, Number(group.owned) || 0);
+      const before = Math.max(0, after - gained);
+      items.push({
+        type: "series",
+        key: "s-" + group.id,
+        id: group.id,
+        name: group.name,
+        before,
+        after,
+        total,
+        complete: total > 0 && after >= total,
+      });
+    }
+    // Completed sets lead; then the closest to completion.
+    items.sort((a, b) => Number(b.complete) - Number(a.complete) || b.after / b.total - a.after / a.total);
+  }
+  for (const packId of Array.isArray(unlockedPacks) ? unlockedPacks : []) {
+    items.push({ type: "unlock", key: "u-" + packId, packId: String(packId) });
+  }
+  return items;
+}
 
 /** Explicit duplicate marker from the API (true/false), or null when unknown. */
 function duplicateFlag(entry) {
@@ -394,29 +448,43 @@ export default function Opening({
   const [breakthroughBanner, setBreakthroughBanner] = useState(null);
   const [raritySplash, setRaritySplash] = useState(null);
   const [packCompressing, setPackCompressing] = useState(false);
-  const [noteIndex, setNoteIndex] = useState(null);
   const [shakeLevel, setShakeLevel] = useState(0); // 0 | 1 | 2 | 3 | 4
   const [flashMode, setFlashMode] = useState("");
+  const [flashAt, setFlashAt] = useState(null); // {x, y} for affix flashes
   const [spotlightIdx, setSpotlightIdx] = useState(-1);
   const [callout, setCallout] = useState(null);
   const [chargeReady, setChargeReady] = useState(false);
   const [coinPopSeq, setCoinPopSeq] = useState(0);
   const [coinCollecting, setCoinCollecting] = useState(false);
-  const [textCopied, setTextCopied] = useState(false);
   const [sharingImage, setSharingImage] = useState(false);
   const [shareImageError, setShareImageError] = useState(false);
   const [shareImageModal, setShareImageModal] = useState(null);
   const [floorAnimPct, setFloorAnimPct] = useState(null);
   const [bouncingRelicId, setBouncingRelicId] = useState(null);
   const [bouncedRelicMap, setBouncedRelicMap] = useState({});
-  const [stripShown, setStripShown] = useState(false);
-  const [stripMore, setStripMore] = useState(false); // chips hidden past the right edge
   const [salvageStates, setSalvageStates] = useState({}); // index -> "pending" | "done" | "error"
+  // Broadcast: whose affixes are on air, which beat, how far each beat got.
+  const [castIdx, setCastIdx] = useState(null);
+  const [castKey, setCastKey] = useState(0);
+  const [castBusy, setCastBusy] = useState(false);
+  const [castSkip, setCastSkip] = useState(false);
+  const [queued, setQueued] = useState([]);
+  const [beat, setBeat] = useState("cards"); // "cards" | "links" | "collect" | "final"
+  const [linkShown, setLinkShown] = useState(0);
+  const [collectShown, setCollectShown] = useState(0);
+  const [beatSkipped, setBeatSkipped] = useState(false);
+  const castBusyRef = useRef(false);
+  const castLiveRef = useRef(false); // a card's lines are actually on air (not just queued to start)
+  const castTokenRef = useRef(0); // stale end-of-beat timers check this
+  const pendingRevealRef = useRef(null); // queued card picked, flip starts in a moment
   const floorAnimPlayedRef = useRef(null);
-  const affixSeenRef = useRef(new Set());
   const coinsChipRef = useRef(null);
-  const stripTrackRef = useRef(null);
+  const castPanelRef = useRef(null);
   const instantFiredRef = useRef(null);
+  const speedId = useOpeningSpeed();
+  const rate = openingRateOf(speedId);
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
   const salvageRef = useRef({});
   const mountedRef = useRef(true);
 
@@ -474,20 +542,29 @@ export default function Opening({
     setBreakthroughBanner(null);
     setRaritySplash(null);
     setPackCompressing(false);
-    setNoteIndex(null);
     setShakeLevel(0);
     setFlashMode("");
+    setFlashAt(null);
     setSpotlightIdx(-1);
     setCallout(null);
     setChargeReady(false);
     setCoinPopSeq(0);
     setCoinCollecting(false);
-    setTextCopied(false);
     setSharingImage(false);
     setShareImageModal(null);
-    setStripShown(false);
     setSalvageStates({});
     salvageRef.current = {};
+    castBusyRef.current = false;
+    castLiveRef.current = false;
+    pendingRevealRef.current = null;
+    setCastIdx(null);
+    setCastBusy(false);
+    setCastSkip(false);
+    setQueued([]);
+    setBeat("cards");
+    setLinkShown(0);
+    setCollectShown(0);
+    setBeatSkipped(false);
   }, [clearAllSlotTimers, opening.openingId]);
 
   useEffect(() => {
@@ -532,11 +609,39 @@ export default function Opening({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Every choreography timer runs at the chosen 开包播报 speed.
   const queueTimer = useCallback((fn, ms) => {
-    const t = setTimeout(fn, ms);
+    const t = setTimeout(fn, ms / rateRef.current);
     timersRef.current.push(t);
     return t;
   }, []);
+
+  // ...and so do the stage's CSS animations (same playbackRate, so the JS
+  // beats and the keyframes stay in step). Re-applied as nodes/classes change.
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof el.getAnimations !== "function") return undefined;
+    let raf = 0;
+    const sweep = () => {
+      raf = 0;
+      for (const anim of el.getAnimations({ subtree: true })) {
+        if (anim.playbackRate !== rate) anim.playbackRate = rate;
+      }
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(sweep);
+    };
+    sweep();
+    if (rate === 1) return () => cancelAnimationFrame(raf);
+    const observer = new MutationObserver(schedule);
+    observer.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+    el.addEventListener("animationstart", schedule, true);
+    return () => {
+      observer.disconnect();
+      el.removeEventListener("animationstart", schedule, true);
+      cancelAnimationFrame(raf);
+    };
+  }, [rate]);
 
   const setSlotPhase = useCallback((idx, nextPhase) => {
     phasesRef.current = { ...phasesRef.current, [idx]: nextPhase };
@@ -597,6 +702,24 @@ export default function Opening({
       const flag = duplicateFlag(entry) ?? (copiesAfter ? copiesAfter(cardKey) >= 2 : seen.has(cardKey));
       seen.add(cardKey);
       return flag;
+    });
+  }, [owned, resolvedCards]);
+
+  // First copy ever of a card (the "新" sticker and the series beat). `owned`
+  // already counts this pack, so a card is new when every copy came from it.
+  const newFlags = useMemo(() => {
+    if (!owned || typeof owned.get !== "function") return resolvedCards.map(() => false);
+    const copies = (id) => (Number(owned.get(`${id}-normal`)) || 0) + (Number(owned.get(`${id}-alt`)) || 0);
+    const inPack = new Map();
+    resolvedCards.forEach(({ entry }) => inPack.set(String(entry.id), (inPack.get(String(entry.id)) || 0) + 1));
+    const seen = new Set();
+    return resolvedCards.map(({ entry }) => {
+      const id = String(entry.id);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      if (duplicateFlag(entry) === true) return false;
+      const after = copies(id);
+      return after > 0 && after - inPack.get(id) <= 0;
     });
   }, [owned, resolvedCards]);
 
@@ -772,18 +895,6 @@ export default function Opening({
     }, reduced ? 30 : 680);
   }, [assetsReady, chargeReady, emitCenter, id, opening.cards, queueTimer, step]);
 
-  const handleShareText = useCallback(async () => {
-    playClick();
-    const text = formatOpeningShareText({ opening, resolvedCards });
-    try {
-      await copyTextToClipboard(text);
-      setTextCopied(true);
-      queueTimer(() => setTextCopied(false), 2200);
-    } catch {
-      /* fallback silent */
-    }
-  }, [opening, queueTimer, resolvedCards]);
-
   const handleShareImage = useCallback(async () => {
     if (sharingImage || !stageRef.current || !fanRef.current) return;
     playClick();
@@ -917,6 +1028,61 @@ export default function Opening({
 
   const triggerRevealRef = useRef(null);
 
+  /* ---------- Affix broadcast, one card at a time ---------- */
+  // Flips and affix reels never overlap: a card tapped meanwhile waits in
+  // the queue and flips once the current card's lines are down.
+  const stageBusy = useCallback(
+    () =>
+      castBusyRef.current ||
+      pendingRevealRef.current != null ||
+      Object.values(phasesRef.current).some((p) => p === "charging" || p === "flipping"),
+    [],
+  );
+
+  // The picked card keeps its queued glow (and the stage stays busy) until it flips.
+  const syncQueued = useCallback(() => {
+    const pending = pendingRevealRef.current;
+    setQueued(pending == null ? cascadeQueueRef.current.slice() : [pending, ...cascadeQueueRef.current]);
+  }, []);
+
+  const advanceQueue = useCallback(() => {
+    const next = cascadeQueueRef.current.find((i) => (phasesRef.current[i] || "sealed") === "sealed");
+    cascadeQueueRef.current = cascadeQueueRef.current.filter((i) => i !== next && (phasesRef.current[i] || "sealed") === "sealed");
+    pendingRevealRef.current = next ?? null;
+    syncQueued();
+    if (next == null) return;
+    queueTimer(() => {
+      pendingRevealRef.current = null;
+      triggerRevealRef.current?.(next);
+    }, 240);
+  }, [queueTimer, syncQueued]);
+
+  const endCast = useCallback(() => {
+    if (!castBusyRef.current) return;
+    castBusyRef.current = false;
+    castLiveRef.current = false;
+    setCastBusy(false);
+    advanceQueue();
+  }, [advanceQueue]);
+
+  const startCast = useCallback((index) => {
+    const item = resolvedCards[index];
+    castBusyRef.current = true;
+    castLiveRef.current = true;
+    setCastBusy(true);
+    setCastSkip(false);
+    setCastIdx(index);
+    setCastKey((k) => k + 1);
+    // Cards without rolled lines (story / relic cards) hold their effect
+    // banner for a beat; deck cards end through AffixSlotReveal.onDone.
+    const token = ++castTokenRef.current;
+    if (!item || !isGameDeckCard(item.card) || getPullAffixLines(item.card, item.entry).length === 0) {
+      queueTimer(() => {
+        if (castTokenRef.current === token) endCast();
+      }, getSpecialCardEffect(item?.card?.id) ? 1500 : 650);
+    }
+  }, [endCast, queueTimer, resolvedCards]);
+
   // Idempotently settle a flipping card into "revealed" on the exact animationEnd frame!
   const finishFlip = useCallback((index) => {
     if (phasesRef.current[index] !== "flipping") return;
@@ -930,32 +1096,16 @@ export default function Opening({
     setBreakthroughBanner((cur) => (cur?.index === index ? null : cur));
     setStageEclipse(false);
 
-    // Give a brief reverent pause to admire the artwork & foil before sliding in the Lore Plaque!
-    const noteDelay = reduced ? 0 : spec?.spotlight ? 340 : 150;
-    queueTimer(() => {
-      if (phasesRef.current[index] === "revealed") {
-        setNoteIndex(index);
-      }
-    }, noteDelay);
+    // A short breath to admire the art, then this card's affixes go on air.
+    castBusyRef.current = true;
+    setCastBusy(true);
+    queueTimer(() => startCast(index), reduced ? 0 : spec?.spotlight ? 420 : 200);
 
     // Starter pack: launch A-22 Toraemon's coin scatter -> magnet fly into top HUD counter!
     if (isStarter && welcomeReward > 0) {
       queueTimer(() => triggerWelcomeCoinShower(index), 140);
     }
-
-    // Sequential cascade ("依次全部翻开"): advance cleanly to the next sealed card after a dramatic breather!
-    if (cascadeQueueRef.current.length > 0) {
-      const nextQueue = cascadeQueueRef.current.filter((i) => (phasesRef.current[i] || "sealed") === "sealed");
-      cascadeQueueRef.current = nextQueue;
-      if (nextQueue.length > 0) {
-        const nextIdx = nextQueue.shift();
-        const pauseMs = reduced ? 20 : spec?.spotlight ? 640 : 280;
-        queueTimer(() => {
-          triggerRevealRef.current?.(nextIdx);
-        }, pauseMs);
-      }
-    }
-  }, [isStarter, queueTimer, resolvedCards, setSlotPhase, triggerWelcomeCoinShower, welcomeReward]);
+  }, [isStarter, queueTimer, resolvedCards, setSlotPhase, startCast, triggerWelcomeCoinShower, welcomeReward]);
 
   // Execute Beat 2 (the 3D spin-flip climax), callable on timer OR immediately if user taps the rarity splash!
   const executeFlip = useCallback((index) => {
@@ -1145,7 +1295,7 @@ export default function Opening({
       if (reduced) {
         setSlotDisplayKinds((prev) => ({ ...prev, [index]: spec.kind }));
         setSlotPhase(index, "revealed");
-        setNoteIndex(index);
+        startCast(index);
         playCardFlip(spec.soundTier, spec.isAlt, spec.altPrestige);
         if (spec.callout) {
           setCallout(spec.callout);
@@ -1160,7 +1310,7 @@ export default function Opening({
       clearSlotTimers(index);
       const slotTimers = [];
       const scheduleSlot = (fn, ms) => {
-        const t = setTimeout(fn, ms);
+        const t = setTimeout(fn, ms / rateRef.current);
         slotTimers.push(t);
         timersRef.current.push(t);
         return t;
@@ -1332,104 +1482,182 @@ export default function Opening({
         executeFlip(index);
       }, spec.chargeMs);
     },
-    [clearSlotTimers, executeFlip, getSlotCenter, isStarter, queueTimer, resolvedCards, setSlotPhase, triggerWelcomeCoinShower, welcomeReward],
+    [clearSlotTimers, executeFlip, getSlotCenter, queueTimer, resolvedCards, setSlotPhase, startCast],
   );
 
   triggerRevealRef.current = triggerReveal;
 
-  // Respectful sequential reveal-all cascade (1 -> 2 -> 3, pausing for S/SS/Alt ceremonies!)
+  // Tap on a card back: flip now, or wait in line behind the card on air.
+  const requestReveal = useCallback((index) => {
+    if ((phasesRef.current[index] || "sealed") !== "sealed" || pendingRevealRef.current === index) return;
+    if (stageBusy()) {
+      if (!cascadeQueueRef.current.includes(index)) {
+        cascadeQueueRef.current = [...cascadeQueueRef.current, index];
+        syncQueued();
+      }
+      return;
+    }
+    triggerReveal(index);
+  }, [stageBusy, syncQueued, triggerReveal]);
+
+  // 依次全部翻开: every sealed card joins the line, left to right.
   const revealAllCascade = useCallback(() => {
     const remaining = resolvedCards
       .map((_, i) => i)
-      .filter((i) => (phasesRef.current[i] || "sealed") === "sealed");
+      .filter((i) =>
+        (phasesRef.current[i] || "sealed") === "sealed" &&
+        !cascadeQueueRef.current.includes(i) &&
+        pendingRevealRef.current !== i,
+      );
     if (remaining.length === 0) return;
-
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      remaining.forEach((i) => setSlotPhase(i, "revealed"));
-      setNoteIndex(remaining[remaining.length - 1]);
-      playCardFlip(2, false);
-      if (isStarter && welcomeReward > 0) triggerWelcomeCoinShower(0);
-      return;
-    }
-
-    const [first, ...rest] = remaining;
-    cascadeQueueRef.current = rest;
-    triggerReveal(first);
-  }, [isStarter, resolvedCards, setSlotPhase, triggerReveal, triggerWelcomeCoinShower, welcomeReward]);
+    cascadeQueueRef.current = [...cascadeQueueRef.current, ...remaining];
+    syncQueued();
+    if (!stageBusy()) advanceQueue();
+  }, [advanceQueue, resolvedCards, stageBusy, syncQueued]);
 
   const revealedCount = resolvedCards.filter((_, i) => cardPhases[i] === "revealed").length;
-  const noted = cardPhases[noteIndex] === "revealed" ? resolvedCards[noteIndex] : null;
-  const notedEffect = noted ? getSpecialCardEffect(noted.card.id) : null;
-  const packOdds = useMemo(
-    () => packConfig ? summarizePackOdds(Array.from(byId.values()), packConfig) : [],
-    [byId, packConfig],
-  );
-  const tierOdds = noted && packOdds.find((tier) => tier.id === noted.tier.id);
   const single = resolvedCards.length === 1;
   const sealedCount = resolvedCards.filter((_, i) => (cardPhases[i] || "sealed") === "sealed").length;
+  const waitingCount = queued.filter((i) => (cardPhases[i] || "sealed") === "sealed").length;
   const done = resolvedCards.length > 0 && revealedCount === resolvedCards.length;
+  const castItem = castIdx != null && cardPhases[castIdx] === "revealed" ? resolvedCards[castIdx] : null;
+  const castLines = useMemo(
+    () => (castItem ? getPullAffixLines(castItem.card, castItem.entry) : []),
+    [castItem],
+  );
+  const castEffect = castItem && castLines.length === 0 ? getSpecialCardEffect(castItem.card.id) : null;
 
-  /* ---------- Book! growth strip (v4) ---------- */
+  /* ---------- Book! links (v4 growth chips) ---------- */
   const bookChips = useMemo(() => buildBookChips(opening, byId), [opening, byId]);
-  const hasStrip = bookChips.length > 0;
   const hasBookTrigger = bookChips.some((c) => c.type === "trigger");
   const instantCoins = Math.max(0, Math.floor(Number(opening.instantCoins) || 0));
   // main.jsx holds the instant coins (and a positive relic payout, when it
-  // folds that in) under one key; the strip releases whatever is held.
+  // folds that in) under one key; the coin chip releases whatever is held.
   const burstCoins = instantCoins + Math.max(0, Math.floor(Number(opening.relicCoins) || 0));
-  const chipDelay = (i) => Math.min(i, CHIP_ANIM_CAP) * STRIP_STAGGER_MS;
-  const coinAnchorKey = useMemo(
-    () => bookChips.find((c) => c.rewards.some((r) => r.type === "coins" && r.amount > 0))?.key ?? null,
+  const coinAnchorIndex = useMemo(
+    () => bookChips.findIndex((c) => c.rewards.some((r) => r.type === "coins" && r.amount > 0)),
     [bookChips],
   );
+  const coinAnchorKey = coinAnchorIndex >= 0 ? bookChips[coinAnchorIndex].key : null;
+  const coinChipVisible = beat !== "cards" && coinAnchorIndex >= 0 && linkShown > coinAnchorIndex;
 
-  // Slide the strip in once the last card has settled.
-  useEffect(() => {
-    if (!done || !hasStrip) return undefined;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const timer = setTimeout(() => setStripShown(true), reduced ? 0 : 460);
-    return () => clearTimeout(timer);
-  }, [done, hasStrip]);
+  /* ---------- Collection beat ---------- */
+  const newIds = useMemo(() => {
+    const ids = new Set();
+    resolvedCards.forEach((x, i) => {
+      if (newFlags[i]) ids.add(String(x.card.id ?? x.entry.id));
+    });
+    return ids;
+  }, [newFlags, resolvedCards]);
+  const collectItems = useMemo(
+    () => buildCollectItems({ storyProgress, newIds, unlockedPacks: opening.newlyUnlockedPacks }),
+    [newIds, opening.newlyUnlockedPacks, storyProgress],
+  );
 
-  // One bounce chime per chip as it lands, a fanfare for each level-up.
+  /* ---------- Luck (奇运积蓄): numbers stay hidden until 013 is in Book! ---------- */
+  const luckKnown = typeof luckVisible === "boolean";
+  const luckShown = luckKnown ? luckVisible : true;
+  const luckPct = (n) => (luckShown ? `${Number(n) || 0}%` : "？？");
+  const luckSurfaced = !isStarter && (
+    Boolean(opening.luckUnlocked) ||
+    (luckKnown && (Boolean(opening.luckReset) || Boolean(opening.consumedMaxLuck) || Boolean(opening.hitJackpot) || Number(opening.luckDelta) > 0))
+  );
+  const hasFloorBounce = Boolean(opening.luckReset) && Array.isArray(opening.floorContributors) && opening.floorContributors.length > 0;
+  const hasLuckRow = luckSurfaced && (
+    hasFloorBounce ||
+    Boolean(opening.consumedMaxLuck) ||
+    (!opening.luckReset && Number(opening.luckDelta) > 0) ||
+    Boolean(opening.hitJackpot)
+  );
+  const collectRows = collectItems.length + (hasLuckRow ? 1 : 0);
+
+  // Every card and its lines are down: hand over to the next beat.
+  const nextBeatAfter = useCallback((current) => {
+    const order = ["cards", "links", "collect", "final"];
+    for (let k = order.indexOf(current) + 1; k < order.length; k += 1) {
+      const name = order[k];
+      if (name === "links" && bookChips.length === 0) continue;
+      if (name === "collect" && collectRows === 0) continue;
+      return name;
+    }
+    return "final";
+  }, [bookChips.length, collectRows]);
+
   useEffect(() => {
-    if (!stripShown) return undefined;
+    if (beat !== "cards" || !done || castBusy) return undefined;
+    const t = setTimeout(() => {
+      setBeatSkipped(false);
+      setBeat(nextBeatAfter("cards"));
+    }, 480 / rate);
+    return () => clearTimeout(t);
+  }, [beat, castBusy, done, nextBeatAfter, rate]);
+
+  // Links: one chip per beat; the coin chip bursts its coins as it lands.
+  useEffect(() => {
+    if (beat !== "links") return undefined;
+    if (linkShown >= bookChips.length) {
+      const t = setTimeout(() => {
+        setBeatSkipped(false);
+        setBeat(nextBeatAfter("links"));
+      }, (beatSkipped ? 500 : 1100) / rate);
+      return () => clearTimeout(t);
+    }
+    const wait = linkShown === 0 ? 160 : linkBeatMs(bookChips[linkShown - 1]);
+    const t = setTimeout(() => setLinkShown((n) => n + 1), wait / rate);
+    return () => clearTimeout(t);
+  }, [beat, beatSkipped, bookChips, linkShown, nextBeatAfter, rate]);
+
+  // One bounce chime per chip as it lands, a fanfare for a level-up.
+  useEffect(() => {
+    if (beat !== "links" || linkShown <= 0 || beatSkipped) return undefined;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) return undefined;
-    const timers = [];
-    bookChips.slice(0, CHIP_ANIM_CAP).forEach((chip, i) => {
-      timers.push(setTimeout(() => playRelicBounce(i), chipDelay(i) + 260));
-      if (chip.trigger?.leveledUp) {
-        timers.push(setTimeout(() => playGainMaterialize(), chipDelay(i) + LEVEL_UP_AT_MS));
-      }
-    });
+    const i = linkShown - 1;
+    const chip = bookChips[i];
+    const timers = [setTimeout(() => playRelicBounce(i), 260 / rate)];
+    if (chip?.trigger?.leveledUp) timers.push(setTimeout(() => playGainMaterialize(), LEVEL_UP_AT_MS / rate));
     return () => timers.forEach(clearTimeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stripShown]);
+  }, [beat, beatSkipped, bookChips, linkShown, rate]);
 
-  // Fade the trailing edge only while chips are still hidden off to the right.
-  const measureStrip = useCallback(() => {
-    const el = stripTrackRef.current;
-    if (!el) return;
-    setStripMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
-  }, []);
+  // Collect: one row per beat, then the action dock.
   useEffect(() => {
-    if (!stripShown) return undefined;
-    measureStrip();
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measureStrip) : null;
-    if (ro && stripTrackRef.current) ro.observe(stripTrackRef.current);
-    window.addEventListener("resize", measureStrip);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("resize", measureStrip);
-    };
-  }, [measureStrip, stripShown]);
+    if (beat !== "collect") return undefined;
+    if (collectShown >= collectRows) {
+      const t = setTimeout(() => {
+        setBeatSkipped(false);
+        setBeat("final");
+      }, (beatSkipped ? 500 : 1000) / rate);
+      return () => clearTimeout(t);
+    }
+    const prev = collectShown === 0 ? null : collectItems[collectShown - 1];
+    const wait = collectShown === 0 ? 160 : prev ? collectBeatMs(prev) : 1300;
+    const t = setTimeout(() => {
+      setCollectShown((n) => n + 1);
+      const row = collectItems[collectShown];
+      if (row?.type === "series") playAffixSelect(row.complete);
+      else if (row?.type === "unlock") playGainMaterialize();
+      else playRelicBounce(collectShown);
+    }, wait / rate);
+    return () => clearTimeout(t);
+  }, [beat, beatSkipped, collectItems, collectRows, collectShown, rate]);
+
+  // Tap-to-skip: finish whatever is on air right now.
+  const skipBeat = useCallback(() => {
+    if (beat === "cards") {
+      if (!castLiveRef.current) return;
+      setCastSkip(true);
+      if (castLines.length === 0) endCast();
+      return;
+    }
+    setBeatSkipped(true);
+    if (beat === "links") setLinkShown(bookChips.length);
+    if (beat === "collect") setCollectShown(collectRows);
+  }, [beat, bookChips.length, castLines.length, collectRows, endCast]);
 
   // Instant coins (held in main.jsx under "instant:" + openingId) burst out of
-  // the strip's coin chip exactly once, right after that chip lands.
+  // the coin chip exactly once, right after that chip lands.
   useEffect(() => {
-    if (!stripShown || burstCoins <= 0) return undefined;
+    if (!coinChipVisible || burstCoins <= 0) return undefined;
     if (instantFiredRef.current === opening.openingId) return undefined;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const timer = setTimeout(() => {
@@ -1439,12 +1667,56 @@ export default function Opening({
       celebrateCoins({
         key: "instant:" + opening.openingId,
         requireHold: true,
-        from: coinsChipRef.current || stripTrackRef.current,
+        from: coinsChipRef.current || castPanelRef.current,
         onArrive: () => mountedRef.current && setCoinPopSeq((n) => n + 1),
       }).then(() => mountedRef.current && setCoinCollecting(false));
-    }, reduced ? 0 : 520);
+    }, reduced ? 0 : 520 / rate);
     return () => clearTimeout(timer);
-  }, [burstCoins, opening.openingId, stripShown]);
+  }, [burstCoins, coinChipVisible, opening.openingId, rate]);
+
+  // Affix landing: stage-wide effects scale with the line's rank.
+  const onAffixLand = useCallback((_, line, rowEl) => {
+    const fx = AFFIX_FX[line?.rank] || AFFIX_FX.D;
+    if (fx.order === 0 || !burstRef.current || !stageRef.current) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    const sr = stageRef.current.getBoundingClientRect();
+    const rr = rowEl?.getBoundingClientRect();
+    const x = rr ? rr.left - sr.left + Math.min(rr.width * 0.18, 70) : sr.width / 2;
+    const y = rr ? rr.top - sr.top + rr.height / 2 : sr.height * 0.66;
+    const colors = STAGE_COLORS[fx.kind];
+    burstRef.current.emit(x, y, {
+      count: [0, 12, 28, 56, 96][fx.order],
+      colors,
+      speed: [0, 200, 280, 380, 470][fx.order],
+      spread: Math.PI * 2,
+      size: [0, 2.6, 3.2, 4.2, 5][fx.order],
+      gravity: 150,
+      life: [0, 0.7, 0.9, 1.2, 1.5][fx.order],
+      glow: fx.order >= 2,
+      shapes: ["star", "spark", "foil"],
+    });
+    if (fx.order >= 2) {
+      burstRef.current.emitRing(x, y, {
+        startRadius: 10,
+        endRadius: [0, 0, 120, 240, 380][fx.order],
+        life: 0.6,
+        lineWidth: fx.order >= 3 ? 3.6 : 2.4,
+        alpha: 0.85,
+        color: colors[1] || colors[0],
+      });
+    }
+    if (fx.order >= 3) {
+      setFlashAt({ x, y });
+      setFlashMode(fx.order === 4 ? "affix-ss" : "affix-s");
+      queueTimer(() => setFlashMode(""), fx.order === 4 ? 900 : 620);
+      setShakeLevel(fx.order === 4 ? 2 : 1);
+      queueTimer(() => setShakeLevel(0), fx.order === 4 ? 520 : 300);
+    }
+    if (fx.order === 4) {
+      burstRef.current.emitRain({ count: 52, colors, size: 4, life: 1.7, glow: true });
+    }
+  }, [queueTimer]);
 
   const renderReward = (reward, k, anchor) => {
     if (reward.type === "coins") {
@@ -1530,7 +1802,7 @@ export default function Opening({
         key={chip.key}
         className={className}
         style={{
-          "--chip-delay": `${chipDelay(i)}ms`,
+          "--chip-delay": "0ms",
           "--from": from.toFixed(3),
           "--to": to.toFixed(3),
           "--base": Math.min(from, to).toFixed(3),
@@ -1704,7 +1976,13 @@ export default function Opening({
   // Step "open" flips to "place" server-side as soon as the starter opens, so
   // either step + a revealed 022 shows the one-line hint and the CTA.
   const hasToraemon = resolvedCards.some((x) => String(x.card.id ?? x.entry.id) === TORAEMON_CARD_ID);
-  const tutorialActive = done && hasToraemon && (tutorialStep === "open" || tutorialStep === "place");
+  const finalDock = step === "cards" && done && beat === "final";
+  const tutorialActive = finalDock && hasToraemon && (tutorialStep === "open" || tutorialStep === "place");
+  const milestoneHint = isMilestonePassbook
+    ? "放进 Book!，奇运积蓄的刻度就会显形"
+    : isMilestoneDice
+      ? "放进 Book!，每次开库都会自动掷一次二十面骰"
+      : "";
   const placeInBook = () => {
     // Settle the opening (clears its recovery record, credits held coins),
     // then let main.jsx open Book!.
@@ -1730,18 +2008,11 @@ export default function Opening({
     </div>
   ) : null;
 
-  /* ---------- Luck (奇运积蓄): numbers stay hidden until 013 is in Book! ---------- */
-  const luckKnown = typeof luckVisible === "boolean";
-  const luckShown = luckKnown ? luckVisible : true;
-  const luckPct = (n) => (luckShown ? `${Number(n) || 0}%` : "？？");
-  const luckSurfaced = !isStarter && (
-    Boolean(opening.luckUnlocked) ||
-    (luckKnown && (Boolean(opening.luckReset) || Boolean(opening.consumedMaxLuck) || Boolean(opening.hitJackpot) || Number(opening.luckDelta) > 0))
-  );
-
-  // Emotional card-bounce animation when a jackpot empties the Luck Passbook and owned Lucky Relics bounce it back up!
+  // Emotional card-bounce animation when a jackpot empties the Luck Passbook and
+  // owned Lucky Relics bounce it back up — plays as its collect row lands.
+  const luckRowShown = beat !== "cards" && hasLuckRow && collectShown > collectItems.length;
   useEffect(() => {
-    if (!done || isStarter) return undefined;
+    if (!luckRowShown || isStarter) return undefined;
     const contributors = Array.isArray(opening.floorContributors) ? opening.floorContributors : [];
     if (!opening.luckReset || contributors.length === 0) return undefined;
     if (floorAnimPlayedRef.current === opening.openingId) return undefined;
@@ -1760,7 +2031,7 @@ export default function Opening({
 
     let running = 0;
     contributors.forEach((relic, idx) => {
-      const at = 360 + idx * 420;
+      const at = (360 + idx * 420) / rateRef.current;
       timers.push(
         setTimeout(() => {
           running = Math.min(100, running + Number(relic.bonus || 0));
@@ -1773,18 +2044,14 @@ export default function Opening({
       timers.push(
         setTimeout(() => {
           setBouncingRelicId((cur) => (cur === relic.id ? null : cur));
-        }, at + 350),
+        }, at + 350 / rateRef.current),
       );
     });
 
     return () => {
       timers.forEach(clearTimeout);
     };
-  }, [done, isStarter, opening.floorContributors, opening.floorTotal, opening.luck, opening.luckReset, opening.openingId]);
-  const altHits = resolvedCards.filter((x) => x.isAlt).length;
-  const mythicHits = resolvedCards.filter((x) => !x.isAlt && x.tier.id === "mythic").length;
-  const legendHits = resolvedCards.filter((x) => !x.isAlt && x.tier.id === "cosmos").length;
-  const epicHits = resolvedCards.filter((x) => !x.isAlt && x.tier.id === "holo").length;
+  }, [isStarter, luckRowShown, opening.floorContributors, opening.floorTotal, opening.luck, opening.luckReset, opening.openingId]);
   const canBuyAgain =
     Boolean(onBuyAgain && packConfig) && coins >= (packConfig?.cost ?? Infinity) && !busy;
 
@@ -1826,22 +2093,23 @@ export default function Opening({
       isSealed ? "is-sealed" : "",
       spotlightIdx === i ? "is-spotlighted" : "",
       layout.spill ? "is-spill" : "",
-      layout.spill && isRevealed && noteIndex === i ? "is-noted" : "",
+      isSealed && queued.includes(i) ? "is-queued" : "",
+      isRevealed && beat === "cards" && castIdx === i ? "is-on-air" : "",
+      layout.spill && isRevealed && castIdx === i ? "is-noted" : "",
     ]
       .filter(Boolean)
       .join(" ");
 
+    // Sealed: flip (or queue). Revealed: the card itself opens the close-up.
     const handleCardActivate = () => {
       if (isSealed) {
-        triggerReveal(i);
-      } else if (isRevealed && layout.spill && noteIndex !== i) {
-        playAffixSelect(spec.isAlt || spec.tier.order >= 5);
-        setNoteIndex(i);
+        requestReveal(i);
       } else if (isRevealed) {
         playClick();
         onInspect?.(item.card, item.entry.variant);
       }
     };
+    const pullLines = isRevealed && isGameDeckCard(item.card) ? getPullAffixLines(item.card, item.entry) : [];
 
     return (
       <div
@@ -1872,8 +2140,18 @@ export default function Opening({
             aria-hidden="true"
           >
             <div className="hs-backglow" />
-            {/* Flat starburst halo in the card-art style; only once the face is shown */}
-            {(phase === "flipping" || isRevealed) && <div className="hs-burst" />}
+            {/* Flat two-tone sunburst + four-point twinkles (card-art style), once the face shows */}
+            {(phase === "flipping" || isRevealed) && (
+              <>
+                <div className="hs-burst" />
+                <div className="hs-twinkles">
+                  <i className="tw tw-1" />
+                  <i className="tw tw-2" />
+                  <i className="tw tw-3" />
+                  <i className="tw tw-4" />
+                </div>
+              </>
+            )}
             {(isAnimating || spec.postRevealRays) && <div className="hs-godrays" />}
             {implodeLevel > 0 && <div className="hs-implosion-ring" />}
             {phase === "flipping" && (
@@ -1898,9 +2176,7 @@ export default function Opening({
           aria-disabled={isAnimating}
           aria-label={
             isRevealed
-              ? layout.spill && noteIndex !== i
-                ? `选中 ${item.card.name}`
-                : `查看 ${item.card.name} 详情`
+              ? `放大查看 ${item.card.name}`
               : layout.spill
                 ? `翻开${item.spillTag?.label || "叠张"}的第 ${layout.pos + 1} 张卡`
                 : `翻开第 ${i + 1} 张卡`
@@ -1970,33 +2246,206 @@ export default function Opening({
             {item.spillTag.label}
           </span>
         )}
-        {isRevealed && !layout.spill && (single ? (
-          <span className={`fan-card-note reveal-${spec.kind}`}>
-            <i className="fan-note-dot" aria-hidden="true" />
-            <span>{item.card.name}</span>
-          </span>
-        ) : (
-          <button
-            type="button"
-            className={`fan-card-note reveal-${spec.kind}`}
-            aria-pressed={noteIndex === i}
-            aria-controls="revealed-card-note"
-            onClick={() => {
-              if (noteIndex !== i) {
-                playAffixSelect(spec.isAlt || spec.tier.order >= 5);
-                setNoteIndex(i);
-              }
-            }}
-          >
-            <i className="fan-note-dot" aria-hidden="true" />
-            <span>{item.card.name}</span>
-            <AffixGems affixes={getPullAffixLines(item.card, item.entry)} max={3} />
-          </button>
-        ))}
-        {isRevealed && !layout.spill && renderSalvage(i)}
+        {isRevealed && newFlags[i] && (
+          <span className="ob-new-tag" aria-label="首次收录">新</span>
+        )}
+        {isRevealed && !layout.spill && (pullLines.length > 0 || renderSalvage(i)) && (
+          <div className="fan-under">
+            <AffixChips affixes={pullLines} max={3} size={13} />
+            {renderSalvage(i)}
+          </div>
+        )}
+        {/* The pile overlaps, so only its top (last on air) card carries the salvage button. */}
+        {isRevealed && layout.spill && castIdx === i && renderSalvage(i) && (
+          <div className="fan-under is-spill">{renderSalvage(i, "is-inline")}</div>
+        )}
       </div>
     );
   };
+
+  /* ---------- Broadcast panel: affixes → Book! links → collection ---------- */
+  const renderLuckRow = () => {
+    if (hasFloorBounce) {
+      return (
+        <div className={"cast-row is-luck is-floor" + (luckShown ? "" : " is-veiled")}>
+          <span className="cast-row-icon"><GreedRingGlyph size={20} /></span>
+          <span className="cast-row-main">
+            <b>{opening.consumedMaxLuck ? "大吉兑现" : "奇运回涌"}</b>
+            <span className="ofb-relics">
+              {opening.floorContributors.map((relic) => {
+                const poppedBonus = bouncedRelicMap[relic.id];
+                return (
+                  <span
+                    key={relic.id}
+                    className={
+                      "ofb-relic-chip" +
+                      (bouncingRelicId === relic.id ? " is-bouncing" : "") +
+                      (poppedBonus ? " has-bounced" : "")
+                    }
+                    title={`${relic.name}：清空后奇运回涌 +${luckPct(relic.bonus)}`}
+                  >
+                    <img src={thumbURL(relic.id, "normal")} alt={relic.name} width="20" height="28" />
+                    <em>+{luckPct(relic.bonus)}</em>
+                  </span>
+                );
+              })}
+            </span>
+          </span>
+          <strong className="cast-row-num">
+            {luckPct(floorAnimPct !== null ? floorAnimPct : (opening.floorTotal ?? opening.luck ?? 0))}
+          </strong>
+        </div>
+      );
+    }
+    const jackpot = Boolean(opening.consumedMaxLuck || opening.hitJackpot);
+    return (
+      <div className={"cast-row is-luck" + (jackpot ? " is-jackpot" : "") + (luckShown ? "" : " is-veiled")}>
+        <span className="cast-row-icon"><GreedRingGlyph size={20} /></span>
+        <span className="cast-row-main">
+          <b>{opening.consumedMaxLuck ? "大吉降临" : opening.hitJackpot ? "鸿运已至" : "奇运积蓄"}</b>
+          {jackpot ? (
+            <small>{opening.consumedMaxLuck ? "奇运积蓄已兑现归零" : "奇运积蓄重归起点"}</small>
+          ) : (
+            <span className="cast-meter" style={{ "--from": clamp01(((Number(opening.luck) || 0) - (Number(opening.luckDelta) || 0)) / 100), "--to": clamp01((Number(opening.luck) || 0) / 100) }}>
+              <i />
+            </span>
+          )}
+        </span>
+        {!jackpot && <strong className="cast-row-num">+{luckPct(opening.luckDelta)}</strong>}
+      </div>
+    );
+  };
+
+  const renderCollectRow = (row) => {
+    if (row.type === "series") {
+      const theme = getStoryTheme(row.id);
+      return (
+        <div
+          key={row.key}
+          className={"cast-row is-series" + (row.complete ? " is-complete" : "")}
+          style={{
+            "--tag-accent": theme.accent,
+            "--tag-accent-2": theme.accent2,
+            "--from": (row.before / row.total).toFixed(3),
+            "--to": (row.after / row.total).toFixed(3),
+          }}
+        >
+          <span className="cast-row-icon">
+            {row.complete ? <Check size={18} strokeWidth={3} /> : <StoryIcon name={theme.icon} size={18} />}
+          </span>
+          <span className="cast-row-main">
+            <b>{row.name}</b>
+            <span className="cast-meter"><i /></span>
+          </span>
+          <strong className="cast-row-num">
+            {row.after}<small>/{row.total}</small>
+          </strong>
+          {row.complete && <span className="cast-stamp">集齐</span>}
+        </div>
+      );
+    }
+    if (row.type === "unlock") {
+      return (
+        <div key={row.key} className="cast-row is-unlock">
+          <span className="cast-row-pack">
+            <img src={getPackImageUrl(packArtId(row.packId), 128)} alt="" width="34" height="48" decoding="async" />
+          </span>
+          <span className="cast-row-main">
+            <b>{packTitle(row.packId)}</b>
+            <small>新卡包已上架</small>
+          </span>
+          <span className="cast-stamp is-sun">解锁</span>
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const onAir = step === "cards" && beat !== "final";
+  const castBody = !onAir
+    ? null
+    : beat === "cards"
+      ? castItem && (
+          <div className="cast-page is-affix" key={"c" + castKey}>
+            <header className="cast-head">
+              <span className={`cast-rank reveal-${castItem.tier.id}${castItem.isAlt ? " is-alt" : ""}`}>
+                {castItem.card.rank && castItem.card.rank !== "—" ? castItem.card.rank : "?"}
+              </span>
+              <h3>{castItem.card.name}</h3>
+              {newFlags[castIdx] && <span className="cast-new">新</span>}
+              {castItem.isAlt && <span className="cast-alt"><Sparkles size={11} aria-hidden="true" />全幅异画</span>}
+            </header>
+            {castLines.length > 0 ? (
+              <AffixSlotReveal
+                lines={castLines}
+                rate={rate}
+                skip={castSkip}
+                playKey={`${opening.openingId}-${castIdx}-${castKey}`}
+                onLand={onAffixLand}
+                onDone={endCast}
+              />
+            ) : castEffect ? (
+              <div className={`reveal-ability-banner is-${castEffect.kind} tone-${castEffect.tone}`}>
+                <div className="rab-head">
+                  <span className="rab-kind">
+                    <Sparkles size={11} aria-hidden="true" />
+                    {castEffect.kindLabel}
+                  </span>
+                  <strong>{castEffect.title}</strong>
+                </div>
+                <p>{castEffect.unlockNotice || castEffect.summary}</p>
+              </div>
+            ) : (
+              <p className="cast-quiet">{castItem.card.description}</p>
+            )}
+          </div>
+        )
+      : beat === "links"
+        ? (
+            <div className="cast-page is-links" key="links">
+              <header className="cast-head is-section">
+                {hasBookTrigger ? <BookDeckGlyph size={18} /> : <i className="gi-sparkle" aria-hidden="true" />}
+                <h3>{hasBookTrigger ? "Book! 联动" : "即时收获"}</h3>
+              </header>
+              <ol className="cast-chips">{bookChips.slice(0, linkShown).map(renderChip)}</ol>
+            </div>
+          )
+        : (
+            <div className="cast-page is-collect" key="collect">
+              <header className="cast-head is-section">
+                <i className="gi-sparkle" aria-hidden="true" />
+                <h3>收藏进度</h3>
+              </header>
+              <div className="cast-rows">
+                {collectItems.slice(0, collectShown).map(renderCollectRow)}
+                {luckRowShown && renderLuckRow()}
+              </div>
+            </div>
+          );
+
+  const castPanel = castBody ? (
+    <section
+      ref={castPanelRef}
+      className={"ob-cast beat-" + beat}
+      aria-live="polite"
+      onClick={skipBeat}
+    >
+      {castBody}
+      <button
+        type="button"
+        className="ob-cast-skip"
+        aria-label="跳过本段播报"
+        title="跳过"
+        onClick={(e) => {
+          e.stopPropagation();
+          playClick();
+          skipBeat();
+        }}
+      >
+        <FastForward size={16} />
+      </button>
+    </section>
+  ) : null;
 
   return (
     <div
@@ -2010,9 +2459,11 @@ export default function Opening({
         flashMode ? "flash-" + flashMode : "",
         spotlightIdx >= 0 ? "has-spotlight" : "",
         stageEclipse ? "is-eclipse" : "",
+        step === "cards" ? "beat-" + beat : "",
       ]
         .filter(Boolean)
         .join(" ")}
+      style={flashAt ? { "--flash-x": `${flashAt.x}px`, "--flash-y": `${flashAt.y}px` } : undefined}
       role="dialog"
       aria-modal="true"
       aria-label={meta.title + " · 拆包舞台"}
@@ -2032,12 +2483,6 @@ export default function Opening({
         </div>
 
         <div className="opening-hud-right">
-          {step === "cards" && !single && (
-            <div className="opening-progress-pill">
-              已揭示 <b>{revealedCount}</b> / {resolvedCards.length}
-            </div>
-          )}
-
           <div
             ref={coinPillRef}
             data-coin-target=""
@@ -2068,7 +2513,7 @@ export default function Opening({
       </header>
 
       {/* Rarity Celebration Callout Toast */}
-      {callout && (!single || !noted) && (
+      {callout && (
         <div className={"opening-callout kind-" + callout.kind} role="status">
           <strong>{callout.title}</strong>
           <span>{callout.sub}</span>
@@ -2164,15 +2609,7 @@ export default function Opening({
             >
               <div className="tear-guide-track">
                 <Scissors size={14} className="tear-scissor-icon" />
-                <span>
-                  {isStarter
-                    ? "轻点卡包或横向滑动，免费撕开你的第一包卡牌"
-                    : isMilestonePassbook
-                      ? "累计拆包满 10 包达成！轻点或滑动撕开十包里程碑礼"
-                      : isMilestoneDice
-                        ? "累计拆包满 20 包达成！轻点或滑动撕开二十包里程碑礼"
-                        : "轻点卡包，或沿封口横向撕开"}
-                </span>
+                <span>轻点或横向撕开</span>
                 <ChevronsRight size={15} className="tear-chevron-anim" />
               </div>
               <div className="tear-meter" aria-hidden="true">
@@ -2211,471 +2648,106 @@ export default function Opening({
                 {baseIndices.map((i, k) => renderSlot(i, { spill: false, pos: k, count: baseIndices.length }))}
               </div>
             )}
-            {noted && (
-              <article
-                key={`${noted.card.id}-${noteIndex}`}
-                id="revealed-card-note"
-                className={`revealed-card-note reveal-${noted.reveal.kind}${noted.isAlt ? " is-alt" : ""}`}
-                aria-labelledby="revealed-card-name"
-                style={{
-                  "--note-accent": noted.reveal.accent,
-                  "--note-accent-2": noted.tier.secondary || noted.reveal.accent,
-                  "--note-glow": noted.reveal.glow,
-                }}
-              >
-                <header className="reveal-note-heading">
-                  <div className="reveal-note-title-wrap">
-                    <span className="reveal-note-num">№ {noted.card.number}</span>
-                    <h3 id="revealed-card-name">{noted.card.name}</h3>
-                  </div>
-                  <div className="reveal-note-badges">
-                    <span className={`reveal-note-rank reveal-${noted.tier.id}`}>
-                      {(noted.tier.id === "mythic" || noted.tier.id === "cosmos") && (
-                        <Crown size={11} aria-hidden="true" />
-                      )}
-                      {noted.card.rank && noted.card.rank !== "—"
-                        ? `${noted.card.rank} 级 · ${noted.tier.grade}`
-                        : "等级未公开"}
-                    </span>
-                    {noted.isAlt && (
-                      <span className="reveal-note-alt-pill">
-                        <Sparkles size={10} aria-hidden="true" />
-                        全幅异画
-                      </span>
-                    )}
-                    {noted.spill && noted.spillTag && !allSpill && (
-                      <span className={`reveal-note-spill is-${noted.spillTag.tone}`}>
-                        {noted.spillTag.tone === "extra" ? <SpillGlyph size={11} /> : <i className="gi-sparkle" aria-hidden="true" />}
-                        {noted.spillTag.label}
-                      </span>
-                    )}
-                  </div>
-                </header>
-                <div className="reveal-note-facts">
-                  <span className="reveal-fact-chip">
-                    <Layers size={11} aria-hidden="true" />
-                    {noted.card.limit != null
-                      ? `原作上限 ${noted.card.limit} 张`
-                      : noted.card.limitText === "∞" ? "原作卡化不限" : "卡化上限未公开"}
-                  </span>
-                  {tierOdds && (
-                    <span className="reveal-fact-chip is-odds">
-                      <Sparkles size={11} aria-hidden="true" />
-                      {noted.tier.grade}卡概率 {tierOdds.prob.toLocaleString("zh-CN", { style: "percent", maximumFractionDigits: 2 })}
-                    </span>
-                  )}
-                  {noted.spill && !allSpill && renderSalvage(noteIndex, "is-inline")}
-                  {onInspect && (
-                    <button
-                      type="button"
-                      className="reveal-inspect-chip"
-                      onClick={() => {
-                        playClick();
-                        onInspect(noted.card, noted.entry.variant);
-                      }}
-                    >
-                      <Eye size={11} aria-hidden="true" />
-                      <span>高清鉴赏</span>
-                    </button>
-                  )}
-                </div>
-                {isGameDeckCard(noted.card) ? (
-                  <section className="reveal-affixes" aria-label="词条">
-                    <AffixReveal
-                      lines={getPullAffixLines(noted.card, noted.entry)}
-                      playKey={`${noted.card.id}-${noteIndex}`}
-                      instant={affixSeenRef.current.has(noteIndex)}
-                      startDelay={noted.reveal?.spotlight ? 260 : 140}
-                      onDone={() => affixSeenRef.current.add(noteIndex)}
-                    />
-                  </section>
-                ) : notedEffect ? (
-                  <div className={`reveal-ability-banner is-${notedEffect.kind} tone-${notedEffect.tone}`}>
-                    <div className="rab-head">
-                      <span className="rab-kind">
-                        <Sparkles size={11} aria-hidden="true" />
-                        {notedEffect.kindLabel}
-                      </span>
-                      <strong>{notedEffect.title}</strong>
-                    </div>
-                    <p>{notedEffect.unlockNotice || notedEffect.summary}</p>
-                  </div>
-                ) : null}
-                <CardStoryNotes
-                  key={noted.card.id}
-                  cardId={noted.card.id}
-                  progress={storyProgress}
-                  fallback={noted.card.description}
-                  onVisitSeries={done ? onClose : undefined}
-                  context="opening"
-                />
-              </article>
-            )}
+            {castPanel}
           </div>
         )}
       </div>
 
-      {/* BOTTOM TACTILE ACTION DOCK */}
-      <footer className={"opening-dock" + (stripShown && hasStrip ? " has-book-strip" : "") + (tutorialActive ? " is-guided" : "")}>
-        {/* Book! 成长触发带: slides up once every card is revealed. */}
-        {step === "cards" && done && hasStrip && stripShown && (
-          <section className="ob-strip" aria-label={hasBookTrigger ? "Book! 成长触发" : "开包即时收获"}>
-            <span className="ob-strip-tab" aria-hidden="true">
-              {hasBookTrigger ? <BookDeckGlyph size={13} /> : <i className="gi-sparkle" />}
-              {hasBookTrigger ? "Book! 成长" : "即时收获"}
-            </span>
-            <ol
-              className={"ob-strip-track" + (stripMore ? " has-more" : "")}
-              ref={stripTrackRef}
-              onScroll={measureStrip}
-            >
-              {bookChips.map(renderChip)}
-            </ol>
-          </section>
-        )}
-
+      {/* BOTTOM DOCK: flip-all while cards are face down, the actions once the broadcast is over */}
+      <footer className={"opening-dock" + (tutorialActive ? " is-guided" : "") + (finalDock ? " is-final" : "")}>
         {step !== "cards" ? (
-          step === "sealed" ? (
+          step === "charging" && assets.status === "error" ? (
+            <div className="opening-dock-status" role="status" aria-live="polite">
+              <button type="button" className="gi-btn gi-btn--sm gi-btn--paper readiness-retry" onClick={retryOpeningAssets}>
+                <RotateCcw size={14} /> 重新载入卡面
+              </button>
+            </div>
+          ) : null
+        ) : !finalDock ? (
+          !single && sealedCount > 0 && waitingCount < sealedCount ? (
             <button
               type="button"
-              className="gi-btn gi-btn--lg dock-cta"
-              onClick={triggerAutoRip}
+              className="gi-btn gi-btn--lg dock-cta dock-flip-all"
+              onClick={() => {
+                playClick();
+                revealAllCascade();
+              }}
             >
-              <Scissors size={16} />
-              <span>
-                {isStarter
-                  ? "撕开命运首包"
-                  : isMilestonePassbook
-                    ? "撕开十包里程碑礼"
-                    : isMilestoneDice
-                      ? "撕开二十包里程碑礼"
-                      : "直接撕开封口"}
-              </span>
-              <ChevronsRight size={16} />
+              <Sparkles size={16} />
+              <span>依次全部翻开</span>
             </button>
-          ) : (
-            <div className="opening-dock-status" role="status" aria-live="polite">
-              {assets.status === "error" ? (
-                <button type="button" className="gi-btn gi-btn--sm gi-btn--paper readiness-retry" onClick={retryOpeningAssets}>
-                  <RotateCcw size={14} /> 重新载入卡面
-                </button>
-              ) : (
-                <span>{step === "burst" ? "封口破开！" : "念气涌动，正在破封…"}</span>
-              )}
-            </div>
-          )
-        ) : isStarter && done && tutorialActive ? (
-          // Guide step 1: one line + one button, nothing else competes.
-          <div className="starter-wealth-card is-guided">{placeBlock}</div>
-        ) : isStarter && done ? (
-          <div className="starter-wealth-card" role="status">
-            <div className="swc-copy">
-              <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
-                <Sparkles size={13} />
-                {resolvedCards[0]?.isAlt ? "登岛初遇 · 全幅异画「脱拉A梦」" : "登岛初遇 · 「脱拉A梦」"}
-              </span>
-              <h3>
-                {welcomeReward > 0 ? (
-                  <>
-                    脱拉A梦送来了{" "}
-                    <span className="gi-coins swc-coins">
-                      <Coin size="sm" />
-                      {fmt(welcomeReward)}
-                    </span>
-                  </>
-                ) : (
-                  "脱拉A梦成了你的第一位伙伴"
-                )}
-              </h3>
-              <p>
-                它的四次元腹袋每 <b>5 分钟</b>攒{" "}
-                <span className="gi-coins">
-                  <Coin size="xs" />
-                  10
-                </span>
-                ，放进 Book! 才会开始积蓄。
-              </p>
-              {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
-            </div>
-            <div className="swc-actions">
-              <div className="dock-share-group">
-                <button
-                  type="button"
-                  className="gi-btn gi-btn--night dock-share-btn"
-                  disabled={sharingImage}
-                  onClick={handleShareImage}
-                >
-                  <ImageDown size={14} />
-                  <span>{sharingImage ? "生成中…" : "分享图片"}</span>
-                </button>
-                <button
-                  type="button"
-                  className={"gi-btn gi-btn--night dock-share-btn" + (textCopied ? " is-copied" : "")}
-                  onClick={handleShareText}
-                >
-                  {textCopied ? <Check size={14} /> : <FileText size={14} />}
-                  <span>{textCopied ? "已复制文字" : "分享文字"}</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                className="gi-btn gi-btn--lg swc-cta"
-                onClick={() => {
-                  playClick();
-                  onClose?.();
-                }}
-              >
-                <span>收下脱拉A梦 · 开始开包</span>
-              </button>
-            </div>
-          </div>
-        ) : isMilestone && done ? (
-          <div className="starter-wealth-card" role="status">
-            <div className="swc-copy">
-              <span className={"swc-eyebrow" + (resolvedCards[0]?.isAlt ? " is-alt" : "")}>
-                <Sparkles size={13} />
-                {isMilestonePassbook
-                  ? resolvedCards[0]?.isAlt
-                    ? "十包里程碑礼 · 全幅异画「幸运存折」"
-                    : "十包里程碑礼 · 「幸运存折」"
-                  : resolvedCards[0]?.isAlt
-                    ? "二十包里程碑礼 · 全幅异画「风险骰子」"
-                    : "二十包里程碑礼 · 「风险骰子」"}
-              </span>
-              <h3>
-                {isMilestonePassbook
-                  ? "№ 013 幸运存折到手了"
-                  : "多利亚斯「风险骰子」赌台已开放"}
-              </h3>
-              <p>
-                {isMilestonePassbook
-                  ? "放进 Book!，奇运积蓄的刻度就会显形。"
-                  : "放进 Book!，每次开库都会自动掷一次二十面骰。"}
-              </p>
-              {shareImageError && <p role="alert">图片生成失败，请重试。</p>}
-            </div>
-            <div className="swc-actions">
-              <div className="dock-share-group">
-                <button
-                  type="button"
-                  className="gi-btn gi-btn--night dock-share-btn"
-                  disabled={sharingImage}
-                  onClick={handleShareImage}
-                >
-                  <ImageDown size={14} />
-                  <span>{sharingImage ? "生成中…" : "分享图片"}</span>
-                </button>
-                <button
-                  type="button"
-                  className={"gi-btn gi-btn--night dock-share-btn" + (textCopied ? " is-copied" : "")}
-                  onClick={handleShareText}
-                >
-                  {textCopied ? <Check size={14} /> : <FileText size={14} />}
-                  <span>{textCopied ? "已复制文字" : "分享文字"}</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                className="gi-btn gi-btn--lg swc-cta"
-                onClick={() => {
-                  playClick();
-                  onClose?.();
-                }}
-              >
-                <span>
-                  {isMilestonePassbook
-                    ? "收下幸运存折 · 继续冒险"
-                    : "收下风险骰子 · 继续冒险"}
-                </span>
-              </button>
-            </div>
+          ) : null
+        ) : tutorialActive ? (
+          <div className="dock-final is-guided">
+            <button
+              type="button"
+              className="gi-btn gi-btn--ghost dock-later"
+              onClick={() => {
+                playClick();
+                onClose?.();
+              }}
+            >
+              <span>稍后再放</span>
+            </button>
+            {placeBlock}
           </div>
         ) : (
-          <div className="dock-cards-bar">
-            <div className="dock-summary">
-              {done ? (
-                <>
-                  <span>本包已全部收进 Book!</span>
-                  {shareImageError && <span role="alert">图片生成失败，请重试。</span>}
-                  {altHits > 0 && (
-                    <b className="sum-alt">
-                      <Sparkles size={13} /> {altHits} 张彩虹全幅
-                    </b>
-                  )}
-                  {mythicHits > 0 && (
-                    <b className="sum-mythic">
-                      <Crown size={13} /> {mythicHits} 张 SS 神话
-                    </b>
-                  )}
-                  {legendHits > 0 && (
-                    <b className="sum-gold">
-                      <Crown size={13} /> {legendHits} 张 S 传说
-                    </b>
-                  )}
-                  {epicHits > 0 && (
-                    <b className="sum-epic">
-                      <Sparkles size={13} /> {epicHits} 张 A 史诗
-                    </b>
-                  )}
-                  {spillIndices.length > 0 && (
-                    <b className="sum-spill">
-                      <SpillGlyph size={13} /> 多开 {spillIndices.length} 张
-                    </b>
-                  )}
-                  {Array.isArray(opening.newlyUnlockedPacks) && opening.newlyUnlockedPacks.length > 0 && (
-                    <span className="opening-unlock-banner" role="status">
-                      <Sparkles size={13} />
-                      <span>
-                        新卡包解锁：{opening.newlyUnlockedPacks.map((pid) => series[pid]?.title || pid).join("、")}！
-                      </span>
-                    </span>
-                  )}
-                  {luckSurfaced && opening.luckReset && Array.isArray(opening.floorContributors) && opening.floorContributors.length > 0 ? (
-                    <span className={"opening-floor-bounce" + (luckShown ? "" : " is-veiled")} role="status">
-                      <span className="ofb-label">
-                        <GreedRingGlyph size={13} />
-                        <span>
-                          {opening.consumedMaxLuck ? "大吉兑现 · " : "奇运回涌 · "}
-                          <b>{luckPct(floorAnimPct !== null ? floorAnimPct : (opening.floorTotal ?? opening.luck ?? 0))}</b>
-                        </span>
-                      </span>
-                      <span className="ofb-relics">
-                        {opening.floorContributors.map((relic) => {
-                          const isBouncing = bouncingRelicId === relic.id;
-                          const poppedBonus = bouncedRelicMap[relic.id];
-                          return (
-                            <span
-                              key={relic.id}
-                              className={
-                                "ofb-relic-chip" +
-                                (isBouncing ? " is-bouncing" : "") +
-                                (poppedBonus ? " has-bounced" : "")
-                              }
-                              title={`${relic.name}：清空后奇运回涌 +${luckPct(relic.bonus)}`}
-                            >
-                              <img
-                                src={thumbURL(relic.id, "normal")}
-                                alt={relic.name}
-                                width="20"
-                                height="28"
-                              />
-                              <em>+{luckPct(relic.bonus)}</em>
-                              {poppedBonus && (
-                                <i className="ofb-relic-pop" aria-hidden="true">
-                                  +{luckPct(poppedBonus)}
-                                </i>
-                              )}
-                            </span>
-                          );
-                        })}
-                      </span>
-                    </span>
-                  ) : luckSurfaced && opening.consumedMaxLuck ? (
-                    <span className="opening-luck-banner is-jackpot">
-                      <GreedRingGlyph size={14} /> 大吉降临 · 奇运积蓄已兑现归零
-                    </span>
-                  ) : luckSurfaced && !opening.luckReset && Number(opening.luckDelta) > 0 ? (
-                    <span className={"opening-luck-banner" + (luckShown ? "" : " is-veiled")}>
-                      <GreedRingGlyph size={14} /> 奇运积蓄 +{luckPct(opening.luckDelta)}
-                      {luckShown && `（当前 ${opening.luck ?? 0}%）`}
-                    </span>
-                  ) : luckSurfaced && opening.hitJackpot ? (
-                    <span className="opening-luck-banner is-jackpot">
-                      <GreedRingGlyph size={14} /> 鸿运已至 · 奇运积蓄重归起点
-                    </span>
-                  ) : null}
-                </>
-              ) : (
-                <span>
-                  {isStarter
-                    ? "点击卡片唤醒稀有念光，揭晓你的第一张卡牌"
-                    : single ? "点击卡背，揭晓这张卡。" : "点击想翻开的卡背。"}
-                </span>
-              )}
-            </div>
-
+          <div className="dock-final">
+            {(milestoneHint || shareImageError) && (
+              <p className="dock-hint" role={shareImageError ? "alert" : undefined}>
+                {shareImageError ? "图片生成失败，请重试" : milestoneHint}
+              </p>
+            )}
             <div className="dock-actions">
-              {!done ? (
+              <button
+                type="button"
+                className="gi-icon-btn dock-share"
+                aria-label="分享开包图片"
+                title="分享"
+                disabled={sharingImage}
+                onClick={handleShareImage}
+              >
+                <Share2 size={18} />
+              </button>
+              {isStarter || isMilestone || !packConfig || !onBuyAgain ? (
                 <button
                   type="button"
                   className="gi-btn gi-btn--lg dock-cta"
-                  disabled={sealedCount === 0}
                   onClick={() => {
                     playClick();
-                    revealAllCascade();
+                    onClose?.();
                   }}
                 >
-                  <Sparkles size={16} />
-                  <span>
-                    {sealedCount === 0
-                      ? "正在绽放…"
-                      : isStarter
-                        ? "翻开命运首卡"
-                        : single ? "翻开这张卡" : "依次全部翻开"}
-                  </span>
+                  <Check size={17} />
+                  <span>收下</span>
                 </button>
-              ) : tutorialActive ? (
-                <>
-                  <button
-                    type="button"
-                    className="gi-btn gi-btn--ghost dock-later"
-                    onClick={() => {
-                      playClick();
-                      onClose?.();
-                    }}
-                  >
-                    <span>稍后再放</span>
-                  </button>
-                  {placeBlock}
-                </>
               ) : (
                 <>
-                  <div className="dock-share-group">
-                    <button
-                      type="button"
-                      className="gi-btn gi-btn--night dock-share-btn"
-                      disabled={sharingImage}
-                      onClick={handleShareImage}
-                    >
-                      <ImageDown size={15} />
-                      <span>{sharingImage ? "生成中…" : "分享图片"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={"gi-btn gi-btn--night dock-share-btn" + (textCopied ? " is-copied" : "")}
-                      onClick={handleShareText}
-                    >
-                      {textCopied ? <Check size={15} /> : <FileText size={15} />}
-                      <span>{textCopied ? "已复制" : "分享文字"}</span>
-                    </button>
-                  </div>
-                  {packConfig && onBuyAgain && (
-                    <button
-                      type="button"
-                      className="gi-btn gi-btn--paper gi-btn--lg dock-again"
-                      disabled={!canBuyAgain}
-                      onClick={() => {
-                        playClick();
-                        onBuyAgain(packConfig);
-                      }}
-                    >
-                      <RotateCcw size={15} />
-                      <span>{busy ? "取包中…" : "再来一包"}</span>
-                      <span className="dock-cost">
-                        <Coin size="sm" />
-                        {packConfig.cost}
-                      </span>
-                    </button>
-                  )}
                   <button
                     type="button"
-                    className="gi-btn gi-btn--lg dock-cta"
+                    className="gi-btn gi-btn--paper gi-btn--lg dock-done"
                     onClick={() => {
                       playClick();
                       onClose?.();
                     }}
                   >
-                    <span>收进 Book!</span>
+                    <span>收下</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="gi-btn gi-btn--lg dock-cta dock-again"
+                    disabled={!canBuyAgain}
+                    onClick={() => {
+                      playClick();
+                      onBuyAgain(packConfig);
+                    }}
+                  >
+                    <RotateCcw size={16} />
+                    <span>{busy ? "取包中…" : "再来一包"}</span>
+                    <span className="dock-cost">
+                      <Coin size="sm" />
+                      {packConfig.cost}
+                    </span>
                   </button>
                 </>
               )}
