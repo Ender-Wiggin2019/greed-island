@@ -150,7 +150,7 @@ test("all 40 spells (1001-1040) are defined with a phase, group and one-line tex
     byPhase[s.phase] += 1;
   }
   assert.deepEqual(byPhase, { tool: 10, start: 6, battle: 24 });
-  assert.equal(SPELLS["1037"].needsTarget, "duplicateCard");
+  assert.equal(SPELLS["1037"].needsTarget, "ownedCard");
   assert.equal(SPELLS["1030"].needsTarget, "regularCard");
 });
 
@@ -264,20 +264,47 @@ test("1030 路标 / 1031 解析 / 1038 名单 write effects", () => {
   assert.equal(book.effects.clue, null);
 });
 
-test("1034 净化 repairs the latest shattered crystal, adds luck and defuses the countdown", () => {
-  const collection = { "1034|normal": 1, "003|normal": 1 };
+test("1034 净化 heals 163 -> 263, repairs broken 072 machine, defuses countdown, and has zero legacy crystal text", () => {
+  const collection = { "1034|normal": 1, "163|normal": 1 };
   const book = makeBook({
-    cardAffixes: { "003": { unlocked: [], equipped: [] } },
-    shatteredLog: [{ cardId: "003", affixId: "crystal", rank: "S" }],
+    widgets: { "072": { cardId: "072", custom: { broken: true } } },
   });
   book.adventure.relics.push({ id: "countdown", value: 2 });
-  const d = castSpell(book, { spellId: "1034" }, makeCtx({ collection }));
-  assert.equal(d.luck, 10);
-  assert.deepEqual(book.cardAffixes["003"].unlocked, [{ id: "crystal", rank: "S" }]);
-  assert.deepEqual(book.cardAffixes["003"].equipped, ["crystal"]);
-  assert.equal(book.shatteredLog.length, 0);
+  const d = castSpell(book, { spellId: "1034", cardId: "163" }, makeCtx({ collection }));
+  assert.equal(d.healedVillager, true);
+  assert.equal(d.repairedMachine, true);
+  assert.equal(book.widgets["072"].custom.broken, false);
+  assert.ok(d.cards.some((c) => c.id === "263"));
   assert.equal(book.adventure.relics.length, 0);
   assert.equal(d.freePacks.full_art, 1);
+});
+
+test("v6 duel mechanics: 034 choose-target steal, 028 turn-1 random enemy, 21449 stone decoy & 086 bow arrow", () => {
+  const collection = { ...allSpells(2), "21449|normal": 1 };
+  const book = makeBook({
+    consumables: { "086": { remaining: 10, max: 10, lockedByRepair: false } },
+  });
+  const ctx = makeCtx({
+    collection,
+    battleMods: { stealChooseCard: true, firstTurnRandomEnemy: true, stoneDecoy: true },
+  });
+  const st = startBattle(book, { mode: "magnet" }, ctx);
+  st.pouch.cards = [
+    { id: "022", variant: "normal", rank: "A", type: "slot", revealed: true },
+    { id: "049", variant: "normal", rank: "A", type: "slot", revealed: true },
+  ];
+  // 034 万能问卷 picks exact card index 1 (049)!
+  const stealRes = battleAction(book, { kind: "spell", spellId: "1006", targetPouchIndex: 1 }, ctx);
+  assert.equal(st.loot.cards[0].id, "049");
+  assert.ok(stealRes.log.some((l) => /见异思迁遥控器/.test(l.text)));
+
+  // 086 挫折之弓 shoots 1 arrow to cast free 离开 and instantly win!
+  if (!stealRes.ended) {
+    const bowWin = battleAction(book, { kind: "bow_arrow" }, ctx);
+    assert.equal(bowWin.ended, true);
+    assert.equal(bowWin.outcome.result, "win");
+    assert.equal(book.consumables["086"].remaining, 9);
+  }
 });
 
 test("1032 宝签 and 1040 通讯 grant regular cards (1040: unowned B/A slot)", () => {

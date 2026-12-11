@@ -96,7 +96,7 @@ main {
   height: 100%;
   display: flex;
   align-items: center;
-  gap: clamp(10px, 2vw, 26px);
+  gap: clamp(8px, 1.2vw, 20px);
 }
 
 .wordmark {
@@ -119,6 +119,7 @@ main {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  flex-shrink: 0;
   padding: 4px;
   border-radius: var(--r-pill);
   background: rgba(10, 6, 34, 0.35);
@@ -168,6 +169,7 @@ main {
   margin-left: auto;
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 8px;
 }
 
@@ -297,10 +299,59 @@ main {
 .gi-site-links a { color: var(--on-night-3); }
 .gi-site-links a:hover { color: var(--sun); }
 
+/* ---------- Compact Desktop (1081–1380px): ensure nav tabs like 「通行证」 never collide with coin pill ---------- */
+@media (max-width: 1380px) and (min-width: 761px) {
+  .topbar-in {
+    width: min(var(--page-max), calc(100% - 24px));
+    gap: clamp(8px, 1vw, 14px);
+  }
+  .wordmark .island-wordmark {
+    width: clamp(124px, 10.5vw, 156px);
+  }
+  .topbar nav {
+    gap: 2px;
+    padding: 3px;
+  }
+  .topbar nav a {
+    height: 36px;
+    padding: 0 clamp(8px, 0.85vw, 12px) 0 clamp(6px, 0.65vw, 9px);
+    gap: 5px;
+    font-size: clamp(13.5px, 1.12vw, 15px);
+  }
+  .topbar nav a .island-ui-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .topbar nav a.nav-book-call span {
+    font-size: clamp(14px, 1.18vw, 16px);
+  }
+  .user-actions {
+    gap: 6px;
+  }
+  .balance {
+    height: 36px;
+    padding: 0 10px 0 5px;
+    gap: 6px;
+  }
+  .balance strong {
+    font-size: 17px;
+  }
+  .hud-icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .access {
+    height: 34px;
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+}
+
 /* ---------- Tablet: icon-led tabs ---------- */
-@media (max-width: 1080px) {
-  .topbar nav a { padding: 0 11px 0 8px; font-size: 15px; }
-  .wordmark .island-wordmark { width: 148px; }
+@media (max-width: 1080px) and (min-width: 761px) {
+  .topbar nav a { padding: 0 9px 0 7px; font-size: 13.5px; }
+  .wordmark .island-wordmark { width: 118px; }
+  .topbar .hud-music-btn { display: none; }
 }
 
 /* ---------- Phone: compact HUD + bottom tab bar ---------- */

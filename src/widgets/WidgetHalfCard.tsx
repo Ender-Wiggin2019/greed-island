@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import type { WidgetVisualStatus, ActiveBuffAccent } from "../domain/types.ts";
-import { HourglassGlyph, WidgetGlyph } from "../components/IslandGlyphs.jsx";
+import { getCardTagDescriptors } from "../domain/card-tags.ts";
+import CardImage from "../components/CardImage.jsx";
+import { HourglassGlyph } from "../components/IslandGlyphs.jsx";
 
 export interface WidgetHalfCardProps {
   cardId: string;
@@ -20,7 +22,8 @@ export interface WidgetHalfCardProps {
   cooldownRemainingMs?: number;
   stanceLabel?: string | null;
   hasAltArt?: boolean;
-  /** Optional quick stance switch pills (diegetic switches instead of <select>) */
+  /** Optional spring steam effect when 004 美肌温泉 just triggered */
+  springBursting?: boolean;
   stances?: Array<{ id: string; short: string; active: boolean; accent?: ActiveBuffAccent }>;
   onSelectStance?: (stanceId: string, source: HTMLElement | null) => void;
   onAction?: (source: HTMLElement | null) => void;
@@ -31,17 +34,20 @@ export interface WidgetHalfCardProps {
 
 function formatCd(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  if (totalSec >= 3600) {
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    return `${h}h${String(m).padStart(2, "0")}m`;
+  }
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
 /**
- * 1/2 屏宽 Bento Tile 四态互动组件底座：
- *  - running  计时/推进态（液面/刻度推进）
- *  - ready    就绪态（--sun 金边脉冲 + 四芒星微跳）
- *  - impact   触发态（3px 物理下沉 + 闪光）
- *  - cooldown 冷却态（古铜沙漏半透遮罩 + --font-num 倒计时）
+ * 1/2 屏宽 Bento Tile 实卡立绘互动组件：
+ *  - 强制嵌入真实卡牌插画（拥有全幅异画即优先展示全幅异画），彻底告别纯 SVG 框。
+ *  - 四态触感反馈（running / ready / impact / cooldown）+ 轻标签徽章（生物 / 消耗 / 奇蛋 / 宝石 / 武装）。
  */
 export default function WidgetHalfCard({
   cardId,
@@ -50,16 +56,13 @@ export default function WidgetHalfCard({
   actionLabel,
   status,
   accent = "sun",
-  icon = "pouch",
   level = 1,
   maxLevel = 5,
   progressRatio = 0,
   progressLabel = "",
   cooldownRemainingMs = 0,
-  stanceLabel = null,
   hasAltArt = false,
-  stances,
-  onSelectStance,
+  springBursting = false,
   onAction,
   onInspect,
   disabled = false,
@@ -70,6 +73,8 @@ export default function WidgetHalfCard({
   const visualStatus: WidgetVisualStatus = impacting ? "impact" : status;
   const isReady = visualStatus === "ready";
   const isCooldown = visualStatus === "cooldown" && cooldownRemainingMs > 0;
+  const tags = getCardTagDescriptors(cardId);
+  const primaryTag = tags[0] ?? null;
 
   function triggerAction(event: React.MouseEvent<HTMLButtonElement>) {
     if (disabled || isCooldown) return;
@@ -82,9 +87,11 @@ export default function WidgetHalfCard({
     <article
       className={[
         "gi-wtile",
+        "gi-wtile--art",
         `is-${visualStatus}`,
         `accent-${accent}`,
         hasAltArt ? "is-alt" : "",
+        springBursting ? "is-spring-burst" : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -97,6 +104,13 @@ export default function WidgetHalfCard({
         </span>
       )}
 
+      {/* 004 Hot Spring steam animation layer */}
+      {springBursting && (
+        <div className="gi-spring-steam" aria-hidden="true">
+          <i /><i /><i />
+        </div>
+      )}
+
       {/* Lv.UP physical stamp */}
       {levelUpStamp && (
         <span className="gi-wtile-lvup" aria-live="polite">
@@ -104,75 +118,64 @@ export default function WidgetHalfCard({
         </span>
       )}
 
-      {/* Header: glyph + short title (<= 7 chars) + level pip strip */}
-      <div className="gi-wtile-head">
+      <div className="gi-wtile-art-layout">
+        {/* Real Card Artwork Portrait (NEVER pure SVG icon box!) */}
         <button
           type="button"
-          className="gi-wtile-id"
+          className={"gi-wtile-thumb" + (hasAltArt ? " is-alt" : "")}
           onClick={() => onInspect?.()}
           title={`查看 № ${cardId} ${title}`}
         >
-          <span className="gi-wtile-glyph" aria-hidden="true">
-            <WidgetGlyph name={icon} size={18} />
-          </span>
-          <span className="gi-wtile-title">{title}</span>
+          <CardImage
+            card={{ id: cardId, name: title }}
+            variant={hasAltArt ? "alt" : "normal"}
+            thumbnail
+            className="gi-wtile-thumb-img"
+          />
+          {primaryTag && (
+            <span className={`gi-wtile-tag is-${primaryTag.accent}`}>{primaryTag.label}</span>
+          )}
         </button>
 
-        {maxLevel > 1 && (
-          <span className="gi-wtile-lv" aria-label={`等级 ${level}/${maxLevel}`}>
-            <span className="gi-wtile-lv-num">Lv.{level}</span>
-            <span className="gi-wtile-pips" aria-hidden="true">
-              {Array.from({ length: Math.min(5, maxLevel) }, (_, i) => (
-                <i key={i} className={i < level ? "is-lit" : ""} />
-              ))}
-            </span>
-          </span>
-        )}
-      </div>
-
-      {/* Diegetic stance switch tabs (when widget has stances) */}
-      {stances && stances.length > 0 ? (
-        <div className="gi-wtile-stances" role="group" aria-label={`${title} 姿态切换`}>
-          {stances.map((st) => (
+        {/* Right compact body: title + Lv + meter + primary CTA */}
+        <div className="gi-wtile-main">
+          <div className="gi-wtile-head">
             <button
-              key={st.id}
               type="button"
-              className={
-                "gi-wtile-stance-btn" +
-                (st.active ? " is-active" : "") +
-                (st.accent ? ` is-${st.accent}` : "")
-              }
-              aria-pressed={st.active}
-              onClick={(e) => onSelectStance?.(st.id, e.currentTarget)}
+              className="gi-wtile-id"
+              onClick={() => onInspect?.()}
+              title={`查看 № ${cardId} ${title}`}
             >
-              {st.short}
+              <span className="gi-wtile-title">{title}</span>
             </button>
-          ))}
-        </div>
-      ) : stanceLabel ? (
-        <div className="gi-wtile-stance-tag">{stanceLabel}</div>
-      ) : null}
 
-      {/* Visual gauge / liquid meter + short status line (<= 10 chars) */}
-      <div className="gi-wtile-meter">
-        <div className="gi-wtile-track" aria-hidden="true">
-          <div className="gi-wtile-fill" style={{ width: `${Math.round(clampedProgress * 100)}%` }} />
-        </div>
-        <div className="gi-wtile-meta">
-          <span className="gi-wtile-status">{statusLine}</span>
-          {progressLabel && <b className="gi-wtile-metric">{progressLabel}</b>}
+            {maxLevel > 1 && (
+              <span className="gi-wtile-lv" aria-label={`等级 ${level}/${maxLevel}`}>
+                <span className="gi-wtile-lv-num">Lv.{level}</span>
+              </span>
+            )}
+          </div>
+
+          <div className="gi-wtile-meter">
+            <div className="gi-wtile-track" aria-hidden="true">
+              <div className="gi-wtile-fill" style={{ width: `${Math.round(clampedProgress * 100)}%` }} />
+            </div>
+            <div className="gi-wtile-meta">
+              <span className="gi-wtile-status">{statusLine}</span>
+              {progressLabel && <b className="gi-wtile-metric">{progressLabel}</b>}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className={`gi-wtile-cta gi-btn ${isReady ? "" : "gi-btn--night"}`}
+            disabled={disabled || isCooldown}
+            onClick={triggerAction}
+          >
+            <span>{actionLabel}</span>
+          </button>
         </div>
       </div>
-
-      {/* Primary tactile sticker button (>= 44px touch target, <= 5 chars) */}
-      <button
-        type="button"
-        className={`gi-wtile-cta gi-btn ${isReady ? "" : "gi-btn--night"}`}
-        disabled={disabled || isCooldown}
-        onClick={triggerAction}
-      >
-        <span>{actionLabel}</span>
-      </button>
 
       {/* Bronze hourglass cooldown veil */}
       {isCooldown && (

@@ -57,9 +57,22 @@ export const RISK_DICE_CHARGE = Object.freeze({
   cardId: RISK_DICE_CARD_ID,
   intervalMs: 3 * 60 * 1000,       // Legacy default reference
   maxCharges: 3,                   // Legacy default reference
-  ownedIntervalMs: 2 * 60 * 1000,  // Unlocked with 025: 2 minutes per roll charge
-  ownedMaxCharges: 5,              // Unlocked with 025: 5 stored rolls
+  ownedIntervalMs: 2 * 60 * 1000,  // 2 minutes per dice roll charge
+  ownedMaxCharges: 5,              // Max cap at Lv.5 (grows 1 -> 2 -> 3 -> 4 -> 5 by card level!)
 });
+
+/** 013 幸运存折 reset floor by card level (Lv.1 -> 10, Lv.2 -> 20, ..., Lv.5 -> 50) */
+export function passbookFloorForLevel(level = 1) {
+  const lv = Math.max(1, Math.min(6, Math.floor(Number(level) || 1)));
+  return Math.min(60, lv * 10);
+}
+
+/** 025 风险骰子 max stored rolls by card level (Lv.1 = 1 -> Lv.5 = 5, plus capacity sub-affix bonus) */
+export function riskDiceMaxChargesForLevel(level = 1, capacityBonus = 0) {
+  const lv = Math.max(1, Math.min(5, Math.floor(Number(level) || 1)));
+  const cap = Math.max(0, Math.floor(Number(capacityBonus) || 0));
+  return Math.min(8, lv + cap);
+}
 
 export const RARE_RANKS = RARE_PACK_RANKS;
 
@@ -227,17 +240,22 @@ export function getLuckTier(luck = 0) {
   };
 }
 
+/**
+ * Dual-track v6 Alt-Art probability:
+ * - Luck (0-100) focuses strictly on A/S/SS rarity & 100-luck high-rank guarantee.
+ * - Full-Art chance is driven by base rate × dedicated Alt-Art auras (077/509) × 004 Hot Spring burst window!
+ */
 export function computeEffectiveAltChance(
   baseAlt = DEFAULT_ALT_ART_PROBABILITY,
-  luck = 0,
-  { hasAngelBreath = false, altMult = 1 } = {},
+  _luck = 0,
+  { hasAngelBreath = false, altMult = 1, altBurstMult = 1 } = {},
 ) {
   const base = Number.isFinite(Number(baseAlt)) ? Number(baseAlt) : DEFAULT_ALT_ART_PROBABILITY;
-  const ratio = clampLuck(luck) / MAX_LUCK;
   const angelBonus = hasAngelBreath ? ANGEL_BREATH_ALT_BONUS : 0;
   const mult = Number.isFinite(Number(altMult)) && Number(altMult) > 0 ? Number(altMult) : 1;
-  if (ratio <= 0 && angelBonus <= 0 && mult === 1) return Math.max(0, Math.min(1, base));
-  const boosted = (base + ratio * LUCK_MAX_ALT_BONUS + angelBonus) * mult;
+  const burst = Number.isFinite(Number(altBurstMult)) && Number(altBurstMult) > 0 ? Number(altBurstMult) : 1;
+  if (angelBonus <= 0 && mult === 1 && burst === 1) return Math.max(0, Math.min(1, base));
+  const boosted = (base + angelBonus) * mult * burst;
   return Math.min(1, Math.max(base, Math.min(0.65, boosted)));
 }
 

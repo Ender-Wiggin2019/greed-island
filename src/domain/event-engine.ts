@@ -1,30 +1,26 @@
 /* ============================================================================
- * GREED ISLAND v2 — Unified Journey Event Progress Gauge & 10 Main Story Chain
- * (Master Construction Plan §五.1 & §五.2)
+ * GREED ISLAND v2 — 8-Chapter Strict Progressive Main Story & 3-State Events (v6)
  *
- * Single pure progress function `advanceEventProgress(state, action, ctx, bookMods)`:
- *   - pack_open:       +16 (1 card) / +22 (2 cards) / +28 (3+ cards)
- *   - widget_interact: +10 (or explicit amount)
- *   - card_level_up:   +15
- *   - egg_hatch:       +30
- *   - move_spell:      immediately fills current node to 100 (1039/1016/1005)
- *   - Up to 2 overflow layers stored (`maxOverflow = 2`).
- *   - Player clicks `<EventProgressBar />` actively to trigger (never interrupts pack opening).
- *
- * Encounter Resolution Priority:
- *   1. First Spell Pack Tutorial Duel (`firstSpellPackOpened && !firstSpellDuelCompleted` && gate allowed)
- *   2. Next qualified Main Story Causal Unlock Event (10-chapter adventure chain)
- *   3. `024 如果电视` locked encounter type (`fortune` / `duel` / `story`)
- *   4. Daily dynamic encounter pool (~80% positive fortune / ~20% playful twist or duel),
- *      strictly enforced by the two-tier 0-spell hard gate!
+ * Key v6 redesign upgrades:
+ *  - Removed redundant old Chapter 1 ("初临玛莎多拉集市") and ALL stray "+luck" rewards!
+ *    First-time players simply drag starter 022 脱拉A梦 into Book! via light onboarding.
+ *  - Strictly sequential 8-chapter progression: Chapter k+1 NEVER qualifies until Chapter k
+ *    is completed! Chapter 7 uses an independent `storyPackCounter` (0/15 packs AFTER Ch.6),
+ *    eliminating out-of-order / instant double-trigger bugs permanently.
+ *  - Three explicit encounter natures for 024 如果电视 preview & 1-time channel reroll:
+ *      - "fortune"  (正面 · 福缘)
+ *      - "negative" (负面 · 波折)
+ *      - "duel"     (战斗 · 猎人交锋, strictly protected by the 2-tier 0-spell hard gate!)
+ *  - Seamless 011 黄金天秤 integration (boosts fortune odds, raises reward tiers, marks best).
  * ============================================================================ */
 
-import type { EventGauge, MainStoryEventSpec } from "./types.ts";
+import type { EventGauge, MainStoryEventSpec, PendingEventPreview } from "./types.ts";
 import {
   createFirstSpellTutorialDuel,
   evaluateDuelGate,
   type DuelGateCheck,
 } from "./duel-engine.ts";
+import { CARD_CATALOG } from "./cards-catalog.ts";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
@@ -39,35 +35,37 @@ export type EventProgressAction =
 
 export interface MainStoryFacts {
   uniqueOwned: number;
+  slotOwned?: number;
+  altOwned?: number;
   paidPacksCount: number;
-  bestHarvest?: number;
+  storyPackCounter?: number;
+  firstSpellDuelCompleted?: boolean;
   ownedCardIds?: Set<string>;
 }
 
 interface MainStoryDefinition extends MainStoryEventSpec {
+  prereqId: string | null;
   qualifies: (facts: MainStoryFacts) => boolean;
 }
 
-/** 10 Causal Main Story Events weaving pack unlocks & binder expansions into an adventure story. */
+function countSlotOwned(facts: MainStoryFacts): number {
+  if (typeof facts.slotOwned === "number" && Number.isFinite(facts.slotOwned)) return facts.slotOwned;
+  if (!facts.ownedCardIds) return 0;
+  let n = 0;
+  for (const id of facts.ownedCardIds) {
+    if (/^0\d\d$/.test(id)) n += 1;
+  }
+  return n;
+}
+
+/** 8 strictly progressive Main Story Chapters (ZERO stray luck rewards, ZERO condition inversions). */
 export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   {
-    id: "story_01_masadora_gate",
-    order: 1,
-    title: "初临玛莎多拉集市",
-    subtitle: "旅途第一章 · 魔法商店开张",
-    unlockPackId: null,
-    triggerDescription: "累计拆封 1 个卡包后触发",
-    narration: "走出新手草原，玛莎多拉的热闹灯火映入眼帘。柜台掌柜递来一袋启程盘缠，嘱咐你把奇兽与秘宝放进 Book! 工作台。",
-    rewardText: "获得 +25 金币，奇运 +8",
-    rewardCoins: 25,
-    rewardLuck: 8,
-    qualifies: (f) => f.paidPacksCount >= 1 || f.uniqueOwned >= 2,
-  },
-  {
     id: "story_02_wilds_forest",
-    order: 2,
+    order: 1,
+    prereqId: null,
     title: "荒野林间的奇兽足迹",
-    subtitle: "旅途第二章 · 解锁生态包",
+    subtitle: "旅途第一章 · 解锁生态包",
     unlockPackId: "wilds",
     triggerDescription: "收录满 4 种卡牌触发",
     narration: "沿着溪边湿润的足印前行，你偶遇在灌木间嬉戏的掌上奇兽群。林间向导为你开启了玛莎多拉【生态包】专柜！",
@@ -77,104 +75,98 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   },
   {
     id: "story_03_spell_shop",
-    order: 3,
+    order: 2,
+    prereqId: "story_02_wilds_forest",
     title: "玛莎多拉咒语书摊",
-    subtitle: "旅途第三章 · 解锁咒语包",
+    subtitle: "旅途第二章 · 解锁咒语包",
     unlockPackId: "spell",
-    triggerDescription: "收录满 6 种卡牌触发",
+    triggerDescription: "完成第 1 章且收录满 7 种卡牌",
     narration: "拐角处的老魔导士掀开绒布，亮出闪烁念光的咒语卡匣：「想要在岛上抢占先机，先拆开你的第一包咒语卡吧！」",
     rewardText: "解锁「咒语包」并获赠咒语包券 ×1（首包必含念视+强夺+防壁）",
     rewardFreePack: "spell",
-    qualifies: (f) => f.uniqueOwned >= 6,
+    qualifies: (f) => f.uniqueOwned >= 7,
   },
   {
     id: "story_04_dorias_dice",
-    order: 4,
+    order: 3,
+    prereqId: "story_03_spell_shop",
     title: "多利亚斯的奇运酒馆",
-    subtitle: "旅途第四章 · 解锁奇运包",
+    subtitle: "旅途第三章 · 解锁奇运包",
     unlockPackId: "dorias",
-    triggerDescription: "收录满 8 种或拥有 013/025 触发",
+    triggerDescription: "完成首场交锋，且收录满 10 种或拥有 013/025",
     narration: "悬赏都市多利亚斯的霓虹亮起，桌上的黑曜石二十面骰叮当作响。掌柜向你开放了汇集命运秘宝的【奇运包】！",
     rewardText: "解锁「奇运包」并获赠奇运包券 ×1",
     rewardFreePack: "dorias",
     qualifies: (f) =>
-      f.uniqueOwned >= 8 || Boolean(f.ownedCardIds?.has("013") || f.ownedCardIds?.has("025")),
+      f.uniqueOwned >= 10 || Boolean(f.ownedCardIds?.has("013") || f.ownedCardIds?.has("025")),
   },
   {
     id: "story_05_binder_page_4",
-    order: 5,
+    order: 4,
+    prereqId: "story_04_dorias_dice",
     title: "集卡书的念力共鸣",
-    subtitle: "旅途第五章 · Book! 扩页",
+    subtitle: "旅途第四章 · Book! 扩至 4 页",
     unlockPackId: null,
     unlockPages: 4,
-    triggerDescription: "收录满 12 种卡牌触发",
+    triggerDescription: "完成第 3 章且收录满 14 种卡牌",
     narration: "随着藏卡日渐丰盈，手中的集卡书发出清脆金鸣，全新的第 4 页出战卡槽在光芒中展开！",
-    rewardText: "Book! 扩至 4 页，获赠 +40 金币与奇运 +12",
+    rewardText: "Book! 扩至 4 页，获赠 +40 金币",
     rewardCoins: 40,
-    rewardLuck: 12,
-    qualifies: (f) => f.uniqueOwned >= 12,
-  },
-  {
-    id: "story_06_specified_vault",
-    order: 6,
-    title: "指定口袋密室线索",
-    subtitle: "旅途第六章 · 解锁指定包",
-    unlockPackId: "pure_slot",
-    triggerDescription: "收录满 14 种卡牌触发",
-    narration: "你在旧石碑背面拓下了指定口袋秘宝的分布图。玛莎多拉柜台随之为你解锁了纯净的【指定包】货架！",
-    rewardText: "解锁「指定包」并获赠指定包券 ×1",
-    rewardFreePack: "pure_slot",
     qualifies: (f) => f.uniqueOwned >= 14,
   },
   {
+    id: "story_06_specified_vault",
+    order: 5,
+    prereqId: "story_05_binder_page_4",
+    title: "指定口袋密室线索",
+    subtitle: "旅途第五章 · 解锁指定包",
+    unlockPackId: "pure_slot",
+    triggerDescription: "完成第 4 章且拥有 10 种指定口袋卡",
+    narration: "你在旧石碑背面拓下了指定口袋秘宝的分布图。玛莎多拉柜台随之为你解锁了纯净的【指定包】货架！",
+    rewardText: "解锁「指定包」并获赠指定包券 ×1",
+    rewardFreePack: "pure_slot",
+    qualifies: (f) => countSlotOwned(f) >= 10 || f.uniqueOwned >= 18,
+  },
+  {
     id: "story_07_rare_auction",
-    order: 7,
+    order: 6,
+    prereqId: "story_06_specified_vault",
     title: "寿富拉比的珍品展",
-    subtitle: "旅途第七章 · 解锁稀有包",
+    subtitle: "旅途第六章 · 解锁稀有包",
     unlockPackId: "rare",
-    triggerDescription: "收录满 16 种卡牌触发",
+    triggerDescription: "完成第 5 章且收录满 22 种卡牌",
     narration: "海风吹拂港城寿富拉比，你在海滨鉴宝会上赢得席位，受邀踏入只陈列 A/S/SS 珍品的【稀有包】贵宾区！",
     rewardText: "解锁「稀有包」并获赠稀有包券 ×1",
     rewardFreePack: "rare",
-    qualifies: (f) => f.uniqueOwned >= 16,
-  },
-  {
-    id: "story_08_binder_page_5",
-    order: 8,
-    title: "老猎人的编组手记",
-    subtitle: "旅途第八章 · Book! 扩至 5 页",
-    unlockPackId: null,
-    unlockPages: 5,
-    triggerDescription: "收录满 30 种卡牌触发",
-    narration: "一位资深猎人将自己批注过的编组手记相赠，你的 Book! 顺利拓展至第 5 页，足以容纳更丰富的奇兽组合。",
-    rewardText: "Book! 扩至 5 页，获赠 +60 金币",
-    rewardCoins: 60,
-    qualifies: (f) => f.uniqueOwned >= 30,
+    qualifies: (f) => f.uniqueOwned >= 22,
   },
   {
     id: "story_09_specified_trio",
-    order: 9,
-    title: "三连秘契的邀约",
-    subtitle: "旅途第九章 · 解锁指定三连",
+    order: 7,
+    prereqId: "story_07_rare_auction",
+    title: "老猎人的三连秘契",
+    subtitle: "旅途第七章 · Book! 扩至 5 页 & 解锁指定三连",
     unlockPackId: "slot_trio",
-    triggerDescription: "累计拆封 15 包触发",
-    narration: "商会大掌柜认可了你的收藏家身份，递来印有金封的【指定三连】特许令——一次连开三张纯指定口袋卡！",
-    rewardText: "解锁「指定三连」并获赠指定三连券 ×1",
+    unlockPages: 5,
+    triggerDescription: "完成第 6 章后，再累计拆封 15 个卡包",
+    narration: "资深猎人将编组手记与金封【指定三连】特许令一并相赠——Book! 扩至第 5 页，并可一次连开三张指定卡！",
+    rewardText: "Book! 扩至 5 页，解锁「指定三连」并获赠指定三连券 ×1",
     rewardFreePack: "slot_trio",
-    qualifies: (f) => f.paidPacksCount >= 15,
+    qualifies: (f) => (Number(f.storyPackCounter) || 0) >= 15,
   },
   {
     id: "story_10_full_art_sanctuary",
-    order: 10,
+    order: 8,
+    prereqId: "story_09_specified_trio",
     title: "全幅星辉殿堂",
-    subtitle: "旅途终章 · 解锁全幅包",
+    subtitle: "旅途终章 · Book! 扩至 6 页 & 解锁全幅包",
     unlockPackId: "full_art",
     unlockPages: 6,
-    triggerDescription: "收录满 25 种卡牌触发",
-    narration: "岛屿中央的星辉高塔为你敞开大门，珍稀的全幅异画在穹顶下流光溢彩——【全幅包】正式向你开放！",
-    rewardText: "解锁「全幅包」并获赠全幅包券 ×1",
+    triggerDescription: "完成第 7 章且收录满 40 种卡牌（或拥有 3 张全幅异画）",
+    narration: "岛屿中央的星辉高塔为你敞开大门，珍稀的全幅异画在穹顶下流光溢彩——Book! 扩至第 6 页，【全幅包】正式开放！",
+    rewardText: "Book! 扩至 6 页，解锁「全幅包」并获赠全幅包券 ×1",
     rewardFreePack: "full_art",
-    qualifies: (f) => f.uniqueOwned >= 25,
+    qualifies: (f) => f.uniqueOwned >= 40 || (Number(f.altOwned) || 0) >= 3,
   },
 ]);
 
@@ -203,6 +195,11 @@ export function normalizeEventGauge(raw?: Partial<EventGauge> | null): EventGaug
     raw.lockedNextType === "fortune" || raw.lockedNextType === "duel" || raw.lockedNextType === "story"
       ? raw.lockedNextType
       : null;
+  // Cleanly strip obsolete legacy story_01_masadora_gate & story_08_binder_page_5 while mapping completed state
+  const rawDone = Array.isArray(raw.completedMainStoryIds) ? raw.completedMainStoryIds.map(String) : [];
+  const validIds = new Set(MAIN_STORY_EVENTS.map((m) => m.id));
+  const cleanedDone = Array.from(new Set(rawDone.filter((id) => validIds.has(id))));
+
   return {
     current,
     max,
@@ -210,15 +207,13 @@ export function normalizeEventGauge(raw?: Partial<EventGauge> | null): EventGaug
     maxOverflow,
     ready: current >= max || overflowStored > 0,
     lockedNextType: locked,
-    nextMainStoryId: typeof raw.nextMainStoryId === "string" ? raw.nextMainStoryId : null,
-    completedMainStoryIds: Array.isArray(raw.completedMainStoryIds)
-      ? Array.from(new Set(raw.completedMainStoryIds.map(String)))
-      : [],
+    nextMainStoryId: typeof raw.nextMainStoryId === "string" && validIds.has(raw.nextMainStoryId) ? raw.nextMainStoryId : null,
+    completedMainStoryIds: cleanedDone,
     spotlightActive: Boolean(raw.spotlightActive),
   };
 }
 
-/** Finds the next qualified, not-yet-completed Main Story Causal Event. */
+/** Finds the next strictly sequential qualified Main Story Chapter (prereqId MUST be completed first!). */
 export function findNextMainStory(
   gauge: EventGauge,
   facts: MainStoryFacts,
@@ -226,22 +221,39 @@ export function findNextMainStory(
   const done = new Set(gauge.completedMainStoryIds);
   for (const story of MAIN_STORY_EVENTS) {
     if (done.has(story.id)) continue;
-    if (story.qualifies(facts)) return story;
+    if (story.prereqId && !done.has(story.prereqId)) return null;
+    return story.qualifies(facts) ? story : null;
   }
   return null;
 }
 
+/** Advances the independent Chapter 7 counter ONLY after Chapter 6 (`story_07_rare_auction`) is complete. */
+export function incrementStoryPackCounter(bookState: {
+  eventGauge?: Partial<EventGauge> | null;
+  storyPackCounter?: number;
+}): number {
+  const gauge = normalizeEventGauge(bookState.eventGauge);
+  if (
+    gauge.completedMainStoryIds.includes("story_07_rare_auction") &&
+    !gauge.completedMainStoryIds.includes("story_09_specified_trio")
+  ) {
+    bookState.storyPackCounter = Math.min(15, (Math.floor(Number(bookState.storyPackCounter) || 0)) + 1);
+  }
+  return Number(bookState.storyPackCounter) || 0;
+}
+
 /**
- * Unified pure progression function (Master Construction Plan §五.1).
- * Advances `eventGauge.current` with up to 2 overflow layers stored.
+ * Unified pure progression function supporting 101 详细岛屿地图 (-20% max threshold).
  */
 export function advanceEventProgress(
   bookState: { eventGauge?: Partial<EventGauge> | null },
   action: EventProgressAction,
   ctx: { cardsCount?: number; amount?: number; facts?: MainStoryFacts } = {},
-  bookMods: { eventProgressMult?: number } = {},
+  bookMods: { eventProgressMult?: number; eventGaugeThresholdMult?: number } = {},
 ): { gauge: EventGauge; delta: number; becameReady: boolean } {
   const gauge = normalizeEventGauge(bookState.eventGauge);
+  const thresholdMult = Math.max(0.5, Math.min(1, Number(bookMods.eventGaugeThresholdMult) || 1));
+  gauge.max = Math.max(50, Math.round(EVENT_GAUGE_MAX * thresholdMult));
   const wasReady = gauge.ready;
   const mult = Math.max(0.5, Number(bookMods.eventProgressMult) || 1);
 
@@ -265,7 +277,6 @@ export function advanceEventProgress(
       rawGain = Math.round(30 * mult);
       break;
     case "move_spell":
-      // Moving spells (同行/漂流/磁力) immediately fill the current node!
       rawGain = Math.max(gauge.max - gauge.current, gauge.current >= gauge.max ? gauge.max : gauge.max - gauge.current);
       break;
     case "custom":
@@ -276,10 +287,7 @@ export function advanceEventProgress(
   let pool = gauge.current + rawGain;
   let overflow = gauge.overflowStored;
   while (pool >= gauge.max && overflow < gauge.maxOverflow) {
-    if (pool === gauge.max && overflow === 0) {
-      // Exact fill sits cleanly at current = max (1 ready trigger)
-      break;
-    }
+    if (pool === gauge.max && overflow === 0) break;
     pool -= gauge.max;
     overflow += 1;
   }
@@ -301,7 +309,6 @@ export function advanceEventProgress(
   };
 }
 
-/** Instantly charges the event gauge to 100% and activates spotlight (e.g. after first Spell Pack). */
 export function primeEventSpotlight(bookState: { eventGauge?: Partial<EventGauge> | null }): EventGauge {
   const gauge = normalizeEventGauge(bookState.eventGauge);
   gauge.current = gauge.max;
@@ -311,21 +318,49 @@ export function primeEventSpotlight(bookState: { eventGauge?: Partial<EventGauge
   return gauge;
 }
 
+/* ---------- 3-State Dynamic Encounter Pools (NO stray luck handouts!) ---------- */
+
 const POSITIVE_FORTUNES = Object.freeze([
-  { id: "fort_merchant", title: "玛莎多拉流动货郎", narration: "路边热心的货郎见你是认真集卡的猎人，慷慨送上零钱与祝福。", coins: 24, luck: 8, freePack: null as string | null, spells: [] as string[] },
-  { id: "fort_spring", title: "林间奇运清泉", narration: "捧起林间闪着微光的泉水洗去疲惫，存折里的奇运刻度随之攀升。", coins: 12, luck: 18, freePack: null as string | null, spells: [] as string[] },
-  { id: "fort_courier", title: "迷路的商会信使", narration: "你替商会信使指明了前往寿富拉比的近路，他递来一张卡包赠券致谢。", coins: 10, luck: 5, freePack: "adventure", spells: [] as string[] },
-  { id: "fort_shrine", title: "旧岛祈愿碑", narration: "在刻满古老念文的石碑前停驻片刻，温和念光落入你的 Book! 书页。", coins: 18, luck: 14, freePack: null as string | null, spells: [] as string[] },
-  { id: "fort_spell_chest", title: "遗落的咒语皮囊", narration: "你在溪滩礁石缝中捡到一只无主皮囊，里面完好收着两张实用咒语卡！", coins: 8, luck: 6, freePack: null as string | null, spells: ["1002", "1003"] },
+  { id: "fort_merchant", title: "玛莎多拉流动货郎", narration: "路边热心的货郎见你是认真集卡的猎人，慷慨送上旅途盘缠与补给。", coins: 28, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
+  { id: "fort_courier", title: "迷路的商会信使", narration: "你替商会信使指明了前往寿富拉比的近路，他递来一张冒险包券致谢。", coins: 12, freePack: "adventure", spells: [] as string[], consumable: null as string | null },
+  { id: "fort_spell_chest", title: "遗落的咒语皮囊", narration: "你在溪滩礁石缝中捡到一只无主皮囊，里面完好收着两张实用咒语卡！", coins: 10, freePack: null as string | null, spells: ["1002", "1003"], consumable: null as string | null },
+  { id: "fort_apothecary", title: "林间药师的赠礼", narration: "偶遇摆摊的岛屿药师，她见你行囊轻盈，笑吟吟送上一份便携消耗珍品。", coins: 10, freePack: null as string | null, spells: [] as string[], consumable: "032" },
+  { id: "fort_auction_tip", title: "港城鉴宝红利", narration: "你在寿富拉比集市一眼挑中蒙尘古匣，转手便赚得一笔可观金币。", coins: 36, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
 ]);
 
-const PLAYFUL_TWISTS = Object.freeze([
-  { id: "twist_monkey", title: "爱恶作剧的山猴", narration: "调皮的小猴抢走了你的地图又丢回一袋松果，折腾半晌反而捡到几枚金币。", coins: 14, luck: 10, freePack: null as string | null },
-  { id: "twist_fog", title: "迷雾森林的岔路", narration: "虽然在林中绕了半圈多走了几步，却意外拾获前人留下的奇运护符。", coins: 10, luck: 16, freePack: null as string | null },
+const NEGATIVE_TWISTS = Object.freeze([
+  { id: "neg_monkey", title: "爱恶作剧的山猴", narration: "调皮的小猴从树冠扑下来抢走了你几枚零钱——幸好口袋里的卡牌毫发无损。", coinPenalty: 12 },
+  { id: "neg_fog", title: "迷雾森林的陷阱", narration: "林中白雾骤起，你在岔路踩中了旧猎人留下的绊脚阵，狼狈丢下些许盘缠脱身。", coinPenalty: 15 },
+  { id: "neg_forger", title: "黑市赝品摊主", narration: "街角摊主向你兜售金光闪闪的神秘礼盒，付完定金才发觉只是空盒！", coinPenalty: 18 },
 ]);
+
+const CASTLE_QUIZ_EVENT = Object.freeze({
+  id: "castle_limero_quiz",
+  title: "利梅罗城堡 · 支配者问答盛典",
+  narration: "凭「110 支配者的邀请」踏入首都利梅罗城堡！你从容答对全部岛屿谜题，赢得丰厚皇家赏金与稀有包券！",
+  coins: 88,
+  freePack: "rare",
+});
+
+export interface JourneyEventMods {
+  eventPositiveBias?: number;
+  eventRewardMult?: number;
+  hasIfTvPreview?: boolean;
+  hasDarkJade?: boolean;
+  hasAlexandrite?: boolean;
+  hasRulerInvite?: boolean;
+  hasTrueSword?: boolean;
+  immuneEventNegative?: boolean;
+  hasSignatureBoard?: boolean;
+  hasHealthyVillagers?: boolean;
+  hasBlankMap?: boolean;
+  hasWanderingRuby?: boolean;
+  gmExcludedIds?: string[];
+}
 
 export interface TriggerJourneyResult {
-  kind: "tutorial_duel" | "main_story" | "fortune" | "spell_supply" | "twist" | "duel";
+  kind: "tutorial_duel" | "main_story" | "fortune" | "spell_supply" | "twist" | "duel" | "tv_preview";
+  nature?: "fortune" | "negative" | "duel" | "story";
   title: string;
   subtitle?: string;
   narration: string;
@@ -335,50 +370,121 @@ export interface TriggerJourneyResult {
   freePacks: Record<string, number>;
   grantedCards: Array<{ id: string; variant: "normal" }>;
   unlockedPackId?: string | null;
+  unlockPages?: number | null;
   storyId?: string | null;
   battle?: ReturnType<typeof createFirstSpellTutorialDuel> | null;
+  preview?: PendingEventPreview | null;
   gate: DuelGateCheck;
   gauge: EventGauge;
 }
 
+function rollDynamicNature(
+  random: () => number,
+  gate: DuelGateCheck,
+  mods: JourneyEventMods,
+  excludeNature?: "fortune" | "negative" | "duel",
+): "fortune" | "negative" | "duel" {
+  // Base odds: 65% fortune, 15% negative, 20% duel (or spell supply when tierBlocked === 2!)
+  let fortuneW = 65 + Math.round((Number(mods.eventPositiveBias) || 0) * 100);
+  let negativeW = Math.max(3, 15 - Math.round((Number(mods.eventPositiveBias) || 0) * 40));
+  let duelW = gate.tierBlocked === 1 ? 0 : 20;
+
+  if (excludeNature === "fortune") fortuneW = Math.max(10, Math.floor(fortuneW * 0.25));
+  if (excludeNature === "negative") negativeW = 0;
+  if (excludeNature === "duel") duelW = 0;
+
+  const total = fortuneW + negativeW + duelW;
+  const r = random() * Math.max(1, total);
+  if (r < fortuneW) return "fortune";
+  if (r < fortuneW + negativeW) return "negative";
+  return gate.tierBlocked === 1 ? "fortune" : "duel";
+}
+
+function makePreview(kind: "fortune" | "negative" | "duel", rerolled: boolean, random: () => number): PendingEventPreview {
+  const seed = Math.floor(random() * 1_000_000);
+  if (kind === "duel") {
+    return { id: `tv-${seed}`, kind, title: "频道 · 猎人交锋（战斗）", hint: "前方侦测到携带珍稀卡牌的猎人对手，准备施放咒语或换台！", rerolled, seed };
+  }
+  if (kind === "negative") {
+    return { id: `tv-${seed}`, kind, title: "频道 · 岛屿波折（负面）", hint: "雪花屏透出小麻烦的气息——按遥控器换台，或靠护身秘宝化解！", rerolled, seed };
+  }
+  return { id: `tv-${seed}`, kind, title: "频道 · 福缘奇遇（正面）", hint: "暖金色信号！前方是一场稳赚不赔的岛屿好礼奇遇。", rerolled, seed };
+}
+
+/** Applies post-event passive side effects: 100 空白地图填绘, 263 健康村民谢礼, 076 流浪红宝石 */
+function applyPostEventPassives(
+  bookState: {
+    deck?: string[];
+    blankMapProgress?: number;
+    widgets?: Record<string, { cardId: string; custom?: Record<string, unknown> }>;
+  },
+  res: TriggerJourneyResult,
+  mods: JourneyEventMods,
+): void {
+  const deck = Array.isArray(bookState.deck) ? bookState.deck.map(String) : [];
+  if (mods.hasBlankMap || deck.includes("100")) {
+    bookState.blankMapProgress = Math.min(8, (Math.floor(Number(bookState.blankMapProgress) || 0)) + 1);
+  }
+  if (mods.hasHealthyVillagers || deck.includes("263")) {
+    res.coinsDelta += 18;
+    res.rewardText += " · 村民感恩 +18 金币";
+  }
+  if (mods.hasWanderingRuby || deck.includes("076")) {
+    if (!bookState.widgets) bookState.widgets = {};
+    const w76 = bookState.widgets["076"] || { cardId: "076", custom: {} };
+    const idx = deck.indexOf("076");
+    const lastIdx = typeof w76.custom?.lastEventSlotIdx === "number" ? w76.custom.lastEventSlotIdx : -1;
+    let stale = Math.floor(Number(w76.custom?.staleEvents) || 0);
+    if (idx !== lastIdx) {
+      stale = 0;
+      const prevGold = Math.floor(Number(w76.custom?.roamCoins) || 0);
+      w76.custom = { ...(w76.custom || {}), lastEventSlotIdx: idx, staleEvents: 0, roamCoins: prevGold + 45 };
+    } else {
+      stale += 1;
+      const prevGold = Math.floor(Number(w76.custom?.roamCoins) || 0);
+      w76.custom = {
+        ...(w76.custom || {}),
+        lastEventSlotIdx: idx,
+        staleEvents: stale,
+        roamCoins: stale < 3 ? prevGold + 25 : prevGold,
+      };
+    }
+    bookState.widgets["076"] = w76;
+  }
+}
+
 /**
- * Consumes 1 full EventGauge trigger when the player actively clicks `<EventProgressBar />`.
+ * Consumes 1 full EventGauge trigger OR handles 024 如果电视 preview / reroll / confirm flow!
  */
 export function triggerJourneyEvent(
   bookState: {
+    deck?: string[];
     eventGauge?: Partial<EventGauge> | null;
+    pendingEventPreview?: PendingEventPreview | null;
     firstSpellPackOpened?: boolean;
     firstSpellDuelCompleted?: boolean;
     unlockedPacks?: string[];
     freePacks?: Record<string, number>;
+    blankMapProgress?: number;
+    widgets?: Record<string, { cardId: string; custom?: Record<string, unknown> }>;
     adventure?: { battle?: unknown; event?: unknown };
   },
   opts: {
     facts: MainStoryFacts;
     collection?: Record<string, number> | null;
     spellsUsed?: Record<string, number> | null;
+    mods?: JourneyEventMods;
+    /** Optional TV action: "auto" | "confirm" | "reroll" */
+    tvAction?: "auto" | "confirm" | "reroll";
     now?: number;
     random?: () => number;
   },
 ): TriggerJourneyResult {
   const now = Number.isFinite(Number(opts.now)) ? Number(opts.now) : Date.now();
   const random = typeof opts.random === "function" ? opts.random : Math.random;
+  const mods: JourneyEventMods = opts.mods || {};
+  const tvAction = opts.tvAction || "auto";
   const gauge = normalizeEventGauge(bookState.eventGauge);
-
-  if (!gauge.ready) {
-    throw Object.assign(new Error("旅途事件进度条尚未蓄满。"), { code: "EVENT_GAUGE_NOT_READY", status: 409 });
-  }
-
-  // Consume 1 full trigger layer (preserving overflow cleanly)
-  if (gauge.overflowStored > 0) {
-    gauge.overflowStored -= 1;
-  } else {
-    gauge.current = 0;
-  }
-  gauge.spotlightActive = false;
-  const lockedType = gauge.lockedNextType;
-  gauge.lockedNextType = null;
-  gauge.ready = gauge.current >= gauge.max || gauge.overflowStored > 0;
 
   const gate = evaluateDuelGate({
     firstSpellPackOpened: bookState.firstSpellPackOpened,
@@ -386,8 +492,50 @@ export function triggerJourneyEvent(
     spellsUsed: opts.spellsUsed,
   });
 
+  // 024 如果电视: handle "reroll" on an existing preview WITHOUT consuming an extra gauge charge!
+  if (tvAction === "reroll") {
+    const prev = bookState.pendingEventPreview;
+    if (!prev) {
+      throw Object.assign(new Error("当前没有待切换的如果电视频道。"), { code: "NO_TV_PREVIEW", status: 409 });
+    }
+    if (prev.rerolled) {
+      throw Object.assign(new Error("本次事件已经使用过换台机会。"), { code: "TV_ALREADY_REROLLED", status: 409 });
+    }
+    const nextKind = rollDynamicNature(random, gate, mods, prev.kind);
+    const nextPreview = makePreview(nextKind, true, random);
+    bookState.pendingEventPreview = nextPreview;
+    return {
+      kind: "tv_preview",
+      nature: nextKind,
+      title: nextPreview.title,
+      subtitle: "如果电视 · 已换台（0 次剩余）",
+      narration: nextPreview.hint,
+      rewardText: "点击「进入本频道」立即触发该事件",
+      coinsDelta: 0,
+      luckDelta: 0,
+      freePacks: {},
+      grantedCards: [],
+      preview: nextPreview,
+      gate,
+      gauge,
+    };
+  }
+
+  // If confirming an existing 024 preview, do NOT double-consume the gauge!
+  const confirmingPreview = tvAction === "confirm" && Boolean(bookState.pendingEventPreview);
+  if (!confirmingPreview) {
+    if (!gauge.ready) {
+      throw Object.assign(new Error("旅途事件进度条尚未蓄满。"), { code: "EVENT_GAUGE_NOT_READY", status: 409 });
+    }
+    if (gauge.overflowStored > 0) gauge.overflowStored -= 1;
+    else gauge.current = 0;
+    gauge.spotlightActive = false;
+    gauge.lockedNextType = null;
+    gauge.ready = gauge.current >= gauge.max || gauge.overflowStored > 0;
+  }
+
   // 1. Scripted First Spell Pack Tutorial Duel (highest priority once unlocked & has spells!)
-  if (bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed) {
+  if (!confirmingPreview && bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed) {
     const battle = createFirstSpellTutorialDuel({
       ownedCardIds: opts.facts.ownedCardIds,
       now,
@@ -399,6 +547,7 @@ export function triggerJourneyEvent(
     bookState.eventGauge = gauge;
     return {
       kind: "tutorial_duel",
+      nature: "duel",
       title: battle.npcName,
       subtitle: "首场咒语教学交锋",
       narration: battle.log[0]?.text || "河滩上的傲慢集卡客挡住了去路！",
@@ -413,8 +562,8 @@ export function triggerJourneyEvent(
     };
   }
 
-  // 2. Main Story Causal Unlock Events (priority unless TV explicitly locked fortune/duel)
-  const mainStory = lockedType === "fortune" || lockedType === "duel" ? null : findNextMainStory(gauge, opts.facts);
+  // 2. Strictly Sequential 8-Chapter Main Story Events (always fire directly without TV delay)
+  const mainStory = !confirmingPreview ? findNextMainStory(gauge, opts.facts) : null;
   if (mainStory) {
     gauge.completedMainStoryIds = [...gauge.completedMainStoryIds, mainStory.id];
     const freePacks: Record<string, number> = {};
@@ -424,128 +573,259 @@ export function triggerJourneyEvent(
         bookState.unlockedPacks.push(mainStory.unlockPackId);
       }
     }
-    if (mainStory.rewardFreePack) {
-      freePacks[mainStory.rewardFreePack] = 1;
-    }
+    if (mainStory.rewardFreePack) freePacks[mainStory.rewardFreePack] = 1;
     gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
     bookState.eventGauge = gauge;
-    return {
+    const storyRes: TriggerJourneyResult = {
       kind: "main_story",
+      nature: "story",
       storyId: mainStory.id,
       title: mainStory.title,
       subtitle: mainStory.subtitle,
       narration: mainStory.narration,
       rewardText: mainStory.rewardText,
       coinsDelta: mainStory.rewardCoins || 0,
-      luckDelta: mainStory.rewardLuck || 0,
+      luckDelta: 0, // Zero stray luck rewards!
       freePacks,
       grantedCards: [],
       unlockedPackId: mainStory.unlockPackId,
+      unlockPages: mainStory.unlockPages ?? null,
+      gate,
+      gauge,
+    };
+    applyPostEventPassives(bookState, storyRes, mods);
+    return storyRes;
+  }
+
+  // 3. 024 如果电视: when equipped and entering fresh dynamic encounter, return preview first!
+  const hasTv = Boolean(mods.hasIfTvPreview || bookState.deck?.includes("024"));
+  if (hasTv && !confirmingPreview) {
+    const rolledNature = rollDynamicNature(random, gate, mods);
+    const preview = makePreview(rolledNature, false, random);
+    bookState.pendingEventPreview = preview;
+    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    bookState.eventGauge = gauge;
+    return {
+      kind: "tv_preview",
+      nature: rolledNature,
+      title: preview.title,
+      subtitle: "如果电视 · 频道预告（可换台 1 次）",
+      narration: preview.hint,
+      rewardText: "可立刻进入，或按遥控器换台重摇事件性质",
+      coinsDelta: 0,
+      luckDelta: 0,
+      freePacks: {},
+      grantedCards: [],
+      preview,
       gate,
       gauge,
     };
   }
 
-  // 3. Dynamic 80/20 pool (respecting TV lock & two-tier 0-spell hard gate!)
-  const roll = random();
-  const wantsDuel = lockedType === "duel" || (lockedType === null && roll >= 0.88);
-  const wantsTwist = lockedType === null && roll >= 0.8 && roll < 0.88;
+  // 4. Resolve Dynamic 3-State Event (confirmed from 024 TV preview or direct roll)
+  const nature: "fortune" | "negative" | "duel" = confirmingPreview
+    ? bookState.pendingEventPreview!.kind
+    : rollDynamicNature(random, gate, mods);
+  bookState.pendingEventPreview = null;
 
-  if (wantsDuel) {
+  const rewardMult = Math.max(1, Number(mods.eventRewardMult) || 1);
+
+  if (nature === "duel") {
     if (!gate.allowed) {
-      // Two-tier 0-spell gate: NEVER start a battle! Convert into a helpful spell supply encounter (Tier 2) or fortune (Tier 1)
-      if (gate.tierBlocked === 2) {
-        const granted = [
-          { id: "1002", variant: "normal" as const },
-          { id: "1003", variant: "normal" as const },
-        ];
-        gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
-        bookState.eventGauge = gauge;
-        return {
-          kind: "spell_supply",
-          title: "路遇友善的咒语行商",
-          subtitle: "咒语补给奇遇",
-          narration: "行商注意到你手头暂缺对决咒语，贴心赠上两张基础防御与侦查咒语以备不时之需。",
-          rewardText: "获得咒语卡「透视」×1、「防壁」×1",
-          coinsDelta: 10,
-          luckDelta: 6,
-          freePacks: {},
-          grantedCards: granted,
-          gate,
-          gauge,
-        };
-      }
-    } else {
-      // Gate passed: start a live hunter duel!
-      const battle = createFirstSpellTutorialDuel({
-        ownedCardIds: opts.facts.ownedCardIds,
-        now,
-      });
-      battle.tutorial = false;
-      battle.npcId = "wandering_hunter";
-      battle.npcName = "荒野巡游的集卡猎人";
-      battle.npcTitle = "正在清点口袋的对手";
-      battle.tier = 2;
-      battle.npc.resolve = 5;
-      battle.npc.maxResolve = 5;
-      battle.log = [{ who: "npc", text: "荒野巡游的集卡猎人迎面走来，主动亮出了对决架势！" }];
-      if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
-      bookState.adventure.battle = battle;
+      const granted = [
+        { id: "1002", variant: "normal" as const },
+        { id: "1003", variant: "normal" as const },
+      ];
       gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
       bookState.eventGauge = gauge;
-      return {
-        kind: "duel",
-        title: battle.npcName,
-        subtitle: "猎人交锋",
-        narration: battle.log[0].text,
-        rewardText: "使用手头对决咒语抢夺对手口袋中的珍稀卡牌！",
-        coinsDelta: 0,
+      const supplyRes: TriggerJourneyResult = {
+        kind: "spell_supply",
+        nature: "fortune",
+        title: "路遇友善的咒语行商",
+        subtitle: "咒语补给奇遇",
+        narration: "行商注意到你手头暂缺对决咒语，贴心赠上两张基础防御与侦查咒语以备不时之需。",
+        rewardText: "获得咒语卡「透视」×1、「防壁」×1、+12 金币",
+        coinsDelta: Math.round(12 * rewardMult),
         luckDelta: 0,
         freePacks: {},
-        grantedCards: [],
-        battle,
+        grantedCards: granted,
         gate,
         gauge,
       };
+      applyPostEventPassives(bookState, supplyRes, mods);
+      return supplyRes;
     }
-  }
 
-  if (wantsTwist) {
-    const tw = PLAYFUL_TWISTS[Math.floor(random() * PLAYFUL_TWISTS.length)] || PLAYFUL_TWISTS[0];
+    const battle = createFirstSpellTutorialDuel({ ownedCardIds: opts.facts.ownedCardIds, now });
+    battle.tutorial = false;
+    battle.npcId = "wandering_hunter";
+    battle.npcName = "荒野巡游的集卡猎人";
+    battle.npcTitle = "正在清点口袋的对手";
+    battle.tier = 2;
+    battle.npc.resolve = 5;
+    battle.npc.maxResolve = 5;
+    battle.log = [{ who: "npc", text: "荒野巡游的集卡猎人迎面走来，主动亮出了对决架势！" }];
+    if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
+    bookState.adventure.battle = battle;
     gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
     bookState.eventGauge = gauge;
-    return {
+    const bonusGift = mods.hasSignatureBoard ? 18 : 0;
+    const duelRes: TriggerJourneyResult = {
+      kind: "duel",
+      nature: "duel",
+      title: battle.npcName,
+      subtitle: "猎人交锋",
+      narration: battle.log[0].text,
+      rewardText: bonusGift > 0 ? `签名板套近乎先得 +${bonusGift} 见面礼，迎战夺卡！` : "使用手头对决咒语抢夺对手口袋中的珍稀卡牌！",
+      coinsDelta: bonusGift,
+      luckDelta: 0,
+      freePacks: {},
+      grantedCards: [],
+      battle,
+      gate,
+      gauge,
+    };
+    applyPostEventPassives(bookState, duelRes, mods);
+    return duelRes;
+  }
+
+  if (nature === "negative") {
+    const tw = NEGATIVE_TWISTS[Math.floor(random() * NEGATIVE_TWISTS.length)] || NEGATIVE_TWISTS[0];
+    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    bookState.eventGauge = gauge;
+
+    // 073 黑暗翡翠: turn misfortune into windfall!
+    if (mods.hasDarkJade) {
+      const windfall = Math.round(tw.coinPenalty * 2.5 * rewardMult);
+      const res: TriggerJourneyResult = {
+        kind: "twist",
+        nature: "negative",
+        title: `${tw.title} · 黑暗翡翠转嫁`,
+        subtitle: "灾祸化横财",
+        narration: `${tw.narration} 然而黑暗翡翠幽光一闪，将厄运尽数转嫁出去，反倒为你招来一笔横财！`,
+        rewardText: `黑暗翡翠转嫁灾祸：反赚 +${windfall} 金币！`,
+        coinsDelta: windfall,
+        luckDelta: 0,
+        freePacks: {},
+        grantedCards: [],
+        gate,
+        gauge,
+      };
+      applyPostEventPassives(bookState, res, mods);
+      return res;
+    }
+
+    // 083 真实之剑 / 085 替身之铠 / immuneEventNegative: safely neutralize penalty
+    if (mods.immuneEventNegative || (mods.hasTrueSword && tw.id === "neg_forger")) {
+      const bonus = Math.round(12 * rewardMult);
+      const res: TriggerJourneyResult = {
+        kind: "twist",
+        nature: "negative",
+        title: `${tw.title} · 化险为夷`,
+        subtitle: "识破危机",
+        narration: `${tw.narration} 凭随身秘宝的庇护，你从容识破并全身而退，顺手拾获一袋零钱。`,
+        rewardText: `免疫惩罚，反得 +${bonus} 金币`,
+        coinsDelta: bonus,
+        luckDelta: 0,
+        freePacks: {},
+        grantedCards: [],
+        gate,
+        gauge,
+      };
+      applyPostEventPassives(bookState, res, mods);
+      return res;
+    }
+
+    const res: TriggerJourneyResult = {
       kind: "twist",
+      nature: "negative",
       title: tw.title,
-      subtitle: "岛屿小插曲",
+      subtitle: "岛屿小波折",
       narration: tw.narration,
-      rewardText: `获得 +${tw.coins} 金币，奇运 +${tw.luck}`,
-      coinsDelta: tw.coins,
-      luckDelta: tw.luck,
+      rewardText: `损失 -${tw.coinPenalty} 金币（装备黑暗翡翠/如果电视/替身之铠可化解）`,
+      coinsDelta: -tw.coinPenalty,
+      luckDelta: 0,
       freePacks: {},
       grantedCards: [],
       gate,
       gauge,
     };
+    applyPostEventPassives(bookState, res, mods);
+    return res;
   }
 
-  // Default 80% positive fortune encounter
+  // Positive Fortune Encounter (075 Alexandrite high-variance OR 110 Ruler Invite castle quiz!)
+  if (mods.hasRulerInvite && random() < 0.25) {
+    const coins = Math.round(CASTLE_QUIZ_EVENT.coins * rewardMult);
+    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    bookState.eventGauge = gauge;
+    const res: TriggerJourneyResult = {
+      kind: "fortune",
+      nature: "fortune",
+      title: CASTLE_QUIZ_EVENT.title,
+      subtitle: "利梅罗特权奇遇",
+      narration: CASTLE_QUIZ_EVENT.narration,
+      rewardText: `获得 +${coins} 金币，附赠稀有包券 ×1`,
+      coinsDelta: coins,
+      luckDelta: 0,
+      freePacks: { [CASTLE_QUIZ_EVENT.freePack]: 1 },
+      grantedCards: [],
+      gate,
+      gauge,
+    };
+    applyPostEventPassives(bookState, res, mods);
+    return res;
+  }
+
+  if (mods.hasAlexandrite && random() < 0.5) {
+    const jackpot = random() < 0.72;
+    const coins = jackpot ? Math.round(52 * rewardMult) : -8;
+    const freePacks: Record<string, number> = jackpot ? { dorias: 1 } : {};
+    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    bookState.eventGauge = gauge;
+    const res: TriggerJourneyResult = {
+      kind: "fortune",
+      nature: "fortune",
+      title: "变色石的奇异际遇",
+      subtitle: jackpot ? "变色大吉" : "变色微澜",
+      narration: jackpot
+        ? "亚历山大变色石折射出夺目虹光，你在无名遗迹发掘出沉甸甸的珍宝与奇运包券！"
+        : "变色石色泽一暗，小破了点零钱，但更大机缘就在前方。",
+      rewardText: jackpot ? `获得 +${coins} 金币，附赠奇运包券 ×1` : "小损 -8 金币",
+      coinsDelta: coins,
+      luckDelta: 0,
+      freePacks,
+      grantedCards: [],
+      gate,
+      gauge,
+    };
+    applyPostEventPassives(bookState, res, mods);
+    return res;
+  }
+
   const f = POSITIVE_FORTUNES[Math.floor(random() * POSITIVE_FORTUNES.length)] || POSITIVE_FORTUNES[0];
+  const coins = Math.round(f.coins * rewardMult);
   const freePacks: Record<string, number> = f.freePack ? { [f.freePack]: 1 } : {};
   const grantedCards = f.spells.map((id) => ({ id, variant: "normal" as const }));
+  if (f.consumable && CARD_CATALOG.some((c) => c.id === f.consumable)) {
+    grantedCards.push({ id: f.consumable, variant: "normal" });
+  }
   gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
   bookState.eventGauge = gauge;
-  return {
+  const res: TriggerJourneyResult = {
     kind: "fortune",
+    nature: "fortune",
     title: f.title,
     subtitle: "福缘奇遇",
     narration: f.narration,
-    rewardText: `获得 +${f.coins} 金币，奇运 +${f.luck}${f.freePack ? "，附赠卡包券 ×1" : ""}${grantedCards.length ? "，附赠实用咒语卡" : ""}`,
-    coinsDelta: f.coins,
-    luckDelta: f.luck,
+    rewardText: `获得 +${coins} 金币${f.freePack ? "，附赠卡包券 ×1" : ""}${f.spells.length ? "，附赠实用咒语卡" : ""}${f.consumable ? "，获赠黄莺糖 ×1" : ""}`,
+    coinsDelta: coins,
+    luckDelta: 0, // Zero stray luck handouts!
     freePacks,
     grantedCards,
     gate,
     gauge,
   };
+  applyPostEventPassives(bookState, res, mods);
+  return res;
 }

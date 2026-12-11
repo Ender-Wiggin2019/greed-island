@@ -150,9 +150,10 @@ function ResolveBar({ value, max }) {
   );
 }
 
-function PouchRow({ pouch }) {
+function PouchRow({ pouch, canChoose = false, chosenIndex = null, onChoose = null }) {
   const cards = Array.isArray(pouch?.cards) ? pouch.cards : [];
   const coins = pouch?.coins;
+  const hasVisibleCard = cards.some((c) => c && !c.hidden);
   return (
     <div className="bt-pouch" aria-label="对手口袋">
       <span className={"bt-pouch-coins" + (coins == null ? " is-hidden" : "")}>
@@ -164,6 +165,28 @@ function PouchRow({ pouch }) {
           c?.hidden ? (
             <li key={`h${i}`} className="bt-mini is-back" aria-label="未看穿的口袋卡">
               <AdvCardBackGlyph size={14} />
+            </li>
+          ) : canChoose && onChoose ? (
+            <li key={`${c.id}-${i}`}>
+              <button
+                type="button"
+                className={"bt-mini" + (chosenIndex === i ? " is-chosen-target" : "")}
+                data-rank={rankKey(c.rank)}
+                title={`点击锁定偷窃目标：${c.name || c.id} · ${rankKey(c.rank)}`}
+                aria-pressed={chosenIndex === i}
+                onClick={() => {
+                  playClick();
+                  onChoose(chosenIndex === i ? null : i);
+                }}
+                style={{
+                  cursor: "pointer",
+                  outline: chosenIndex === i ? "2px solid var(--sun)" : undefined,
+                  boxShadow: chosenIndex === i ? "0 0 10px rgba(242, 193, 78, 0.7)" : undefined,
+                }}
+              >
+                <Art id={c.id} variant={c.variant} />
+                <i className="bt-mini-rank">{chosenIndex === i ? "锁定" : rankKey(c.rank)}</i>
+              </button>
             </li>
           ) : (
             <li key={`${c.id}-${i}`} className="bt-mini" data-rank={rankKey(c.rank)} title={`${c.name || c.id} · ${rankKey(c.rank)}`}>
@@ -177,6 +200,11 @@ function PouchRow({ pouch }) {
       {pouch?.topRank && (
         <span className="bt-pouch-top" data-rank={rankKey(pouch.topRank)}>
           最高 {rankKey(pouch.topRank)}
+        </span>
+      )}
+      {canChoose && hasVisibleCard && (
+        <span style={{ fontSize: 11, color: "var(--sun)", width: "100%" }}>
+          万能问卷：点击上方已看穿的卡牌，指定下次偷窃目标
         </span>
       )}
     </div>
@@ -301,6 +329,7 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
   const [index, setIndex] = useState(0);
   const [chars, setChars] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
+  const [chosenPouchIndex, setChosenPouchIndex] = useState(null);
   const [outcome, setOutcome] = useState(null);
   const [error, setError] = useState("");
   const [fx, setFx] = useState({ foe: null, me: null, key: 0 });
@@ -569,7 +598,22 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
   function castSpell(spell) {
     if (!canAct || spell.count <= 0 || castsLeft <= 0) return;
     setSelectedId(spell.id);
-    act({ kind: "spell", spellId: spell.id }, spell);
+    const payload = { kind: "spell", spellId: spell.id };
+    if (
+      view?.player?.stealChooseCard &&
+      typeof chosenPouchIndex === "number" &&
+      ["1006", "1007", "1011", "1021"].includes(String(spell.id))
+    ) {
+      payload.targetPouchIndex = chosenPouchIndex;
+      setChosenPouchIndex(null);
+    }
+    act(payload, spell);
+  }
+
+  function shootBowArrow() {
+    if (!canAct || (Number(view?.player?.bowArrows) || 0) <= 0) return;
+    playClick();
+    act({ kind: "bow_arrow" }, null);
   }
 
   function tryFlee() {
@@ -683,7 +727,12 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
                 </span>
               )}
             </div>
-            <PouchRow pouch={view.pouch} />
+            <PouchRow
+              pouch={view.pouch}
+              canChoose={Boolean(canAct && view.player?.stealChooseCard)}
+              chosenIndex={chosenPouchIndex}
+              onChoose={setChosenPouchIndex}
+            />
           </div>
 
           <div className={"bt-figure is-foe" + (fx.foe ? " fx-" + fx.foe : "")} key={`ff-${fx.foe ? fx.key : "s"}`}>
@@ -803,9 +852,20 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
             {selected ? `施放「${selected.name}」` : "选一张咒语"}
           </button>
           <div className="bt-actions-row">
+            {Number(view.player?.bowArrows) > 0 && (
+              <button
+                type="button"
+                className="gi-btn gi-btn--sm"
+                disabled={!canAct}
+                onClick={shootBowArrow}
+                title="消耗 1 支挫折之弓箭矢，击碎对手气势直接获胜"
+              >
+                射出挫折之箭（余 {view.player.bowArrows}）
+              </button>
+            )}
             <button type="button" className="gi-btn gi-btn--paper bt-flee-btn" disabled={!canAct} onClick={tryFlee}>
               <IntentGlyph kind="leave" size={18} />
-              逃跑 <b>{fleePct}%</b>
+              逃跑 <b>{fleePct >= 100 ? "100% 必成" : `${fleePct}%`}</b>
             </button>
             {view.canPass && (
               <button type="button" className="gi-btn gi-btn--ghost bt-pass-btn" disabled={!canAct} onClick={pass}>

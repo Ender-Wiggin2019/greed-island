@@ -12,6 +12,8 @@ import {
 import { getRarityTier } from "../../utils/rarity.js";
 import { describeSubAffix, normalizeCardAffixStateV5 } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView, getWidgetManifest } from "../../domain/widgets-engine.ts";
+import { getCardTagDescriptors } from "../../domain/card-tags.ts";
+import { isConsumableCard } from "../../domain/consumables.ts";
 
 export const PER_PAGE = 12; // 4 × 3 sleeves per binder page (desktop and phone)
 
@@ -19,7 +21,7 @@ export const BINDER_TABS = [
   { id: "slot", label: "指定口袋", short: "指定", tone: "sun" },
   { id: "spell", label: "咒语口袋", short: "咒语", tone: "sea" },
   { id: "item", label: "自由口袋", short: "自由", tone: "leaf" },
-  { id: "gm", label: "GM 档案", short: "GM", tone: "violet" },
+  { id: "gm", label: "GM 暗域", short: "暗域", tone: "violet" },
   { id: "all", label: "全部", short: "全部", tone: "coral" },
 ];
 
@@ -95,15 +97,35 @@ export function specMatches(spec, filter, expand = false) {
  * affix shelf, level-resolved exclusive effect, growth view (cardExp; 093 uses
  * the unique collection size) and 历练 stacks.
  */
-export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes = {}, v5Affixes = {}, cardExp = {}, affixStacks = {}, uniqueOwned = null }) {
+export function buildBinderEntries({
+  cards = [],
+  owned,
+  deck = [],
+  cardAffixes = {},
+  v5Affixes = {},
+  cardExp = {},
+  affixStacks = {},
+  uniqueOwned = null,
+  gmUnlocked = [],
+  catalogUnlocked = [],
+  catalogAltUnlocked = [],
+  consumables = {},
+}) {
   void cardAffixes;
   const deckSet = new Set(deck.map(String));
+  const gmUnlockedSet = new Set((Array.isArray(gmUnlocked) ? gmUnlocked : []).map(String));
+  const catalogUnlockedSet = new Set((Array.isArray(catalogUnlocked) ? catalogUnlocked : []).map(String));
+  const catalogAltUnlockedSet = new Set((Array.isArray(catalogAltUnlocked) ? catalogAltUnlocked : []).map(String));
   const list = [];
   let collected = uniqueOwned;
   if (collected == null) {
     collected = 0;
     for (const c of cards) {
-      if (c.type !== "gm" && (owned?.get(`${c.id}-normal`) || 0) + (owned?.get(`${c.id}-alt`) || 0) > 0) collected += 1;
+      if (c.type === "gm") continue;
+      const cid = String(c.id);
+      if ((owned?.get(`${cid}-normal`) || 0) + (owned?.get(`${cid}-alt`) || 0) > 0 || catalogUnlockedSet.has(cid)) {
+        collected += 1;
+      }
     }
   }
   cards.forEach((card, order) => {
@@ -111,9 +133,15 @@ export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes =
     const normal = owned?.get(`${card.id}-normal`) || 0;
     const alt = owned?.get(`${card.id}-alt`) || 0;
     const isGM = card.type === "gm";
-    const discovered = isGM || normal + alt > 0;
-    const deckCard = discovered && !isGM && isGameDeckCard(card);
-    const hasAlt = alt > 0;
+    // GM cards are hidden Easter eggs: 100% invisible until their hidden trigger unlocks them!
+    if (isGM && !gmUnlockedSet.has(id)) return;
+    const isOwnedNow = normal + alt > 0;
+    const discovered = isGM ? gmUnlockedSet.has(id) : isOwnedNow || catalogUnlockedSet.has(id);
+    const consumable = isConsumableCard(id);
+    const consumableStock = consumable ? consumables?.[id] || null : null;
+    const depleted = Boolean(consumable && discovered && !isOwnedNow);
+    const deckCard = isOwnedNow && !isGM && isGameDeckCard(card);
+    const hasAlt = alt > 0 || catalogAltUnlockedSet.has(id);
     let v5Entry = null;
     let v5Unlocked = [];
     let v5Equipped = [];
@@ -121,7 +149,7 @@ export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes =
     let growth = null;
     let primary = null;
     let exp = 0;
-    if (deckCard) {
+    if (deckCard || (discovered && !isGM && isGameDeckCard(card))) {
       exp = id === "093" ? collected : Math.max(0, Number(cardExp?.[id]) || 0);
       v5Entry = normalizeCardAffixStateV5(v5Affixes?.[card.id], hasAlt);
       v5Unlocked = v5Entry.unlocked.map((a) => describeSubAffix(a)).filter(Boolean);
@@ -131,17 +159,21 @@ export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes =
         .map((a) => describeSubAffix(a))
         .filter(Boolean);
       expand = v5Entry.equipped.includes("expand");
-      growth = growthView(id, exp);
+      growth = deckCard ? growthView(id, exp) : null;
       primary = getPrimaryAffixView(card, { exp, hasAltArt: hasAlt });
     }
     const widgetManifest = deckCard ? getWidgetManifest(id) : null;
+    const tags = discovered ? getCardTagDescriptors(id) : [];
     list.push({
       key: id,
       id,
       card,
       order,
       discovered,
-      owned: normal + alt > 0,
+      owned: isOwnedNow,
+      depleted,
+      consumableStock,
+      tags,
       isGM,
       normal,
       alt,

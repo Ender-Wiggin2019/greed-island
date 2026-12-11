@@ -525,6 +525,7 @@ export default function PackCounter({
   unlockedPacks = null,
   freePacks = null,
   discountRate = 0,
+  hasSkullXray = false,
   revealReady = true,
   railExtra = null,
 }) {
@@ -779,7 +780,7 @@ export default function PackCounter({
           <span className="cs-mat" aria-hidden="true" />
           <button
             type="button"
-            className={"counter-pack" + (isFresh ? " is-fresh" : "")}
+            className={"counter-pack" + (isFresh ? " is-fresh" : "") + (hasSkullXray ? " is-skull-xray" : "")}
             key={pack.id}
             disabled={busy || !affordable}
             aria-label={`购买并拆封${meta.title}，${chargeCost} 金币`}
@@ -799,6 +800,11 @@ export default function PackCounter({
           <p className="pack-description">{meta.desc}</p>
           <div className="pack-facts">
             <span><Layers3 size={14} strokeWidth={2.2} /> 每包 {pack.cardsPerPack} 张</span>
+            {hasSkullXray && (
+              <span className="is-prism" title="021 骷髅眼镜正在透视当前卡包灵光">
+                <Eye size={14} strokeWidth={2.2} /> 骷髅眼镜透视中
+              </span>
+            )}
             {fullArt ? (
               <>
                 <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> 必出全幅异画</span>

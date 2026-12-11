@@ -25,12 +25,13 @@ export function GrowthTag({ growth, className = "" }) {
   const awake = Boolean(growth.awakened);
   const maxed = growth.nextExp == null;
   const p = awake || maxed ? 1 : clamp01(growth.progress);
-  const count = maxed ? "满" : `${growth.exp}/${growth.nextExp}`;
+  const hasStep = growth.stepNeed != null && growth.stepCopies != null;
+  const count = maxed ? "满" : hasStep ? `${growth.stepCopies}/${growth.stepNeed}` : `${growth.exp}/${growth.nextExp}`;
   const label = egg
     ? awake
-      ? `${growth.label || "孵化"} · 已觉醒`
-      : `孵化 ${count}`
-    : `Lv.${growth.level} · 经验 ${count}`;
+      ? `${growth.label || "孵化"} · 已破壳`
+      : `孵化 ${count} 张`
+    : `Lv.${growth.level} · 同名张数 ${count}${maxed ? "" : " 张"}`;
   return (
     <span
       className={["gb-grow", egg ? "is-egg" : "", awake ? "is-awake" : "", maxed ? "is-max" : "", className].filter(Boolean).join(" ")}

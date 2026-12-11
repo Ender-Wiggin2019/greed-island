@@ -25,7 +25,7 @@ export interface WidgetWorkbenchProps {
  */
 export default function WidgetWorkbench({
   buffs,
-  presetName = "日常产出",
+  presetName = "配置 1",
   deckCount,
   deckCapacity,
   cooldownRemainingMs = 0,

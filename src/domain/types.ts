@@ -7,6 +7,72 @@
 
 export type CardType = "slot" | "spell" | "item" | "gm";
 
+export type CardTagId = "creature" | "consumable" | "gem" | "egg" | "armory";
+
+export interface CardTagDescriptor {
+  id: CardTagId;
+  label: string;
+  accent: ActiveBuffAccent;
+}
+
+export interface ConsumableStockEntry {
+  remaining: number;
+  max: number;
+  /** Locked inside 036 回收屋 while repairing; cannot be used or destroyed. */
+  lockedByRepair?: boolean;
+}
+
+export interface ActiveOverlayBuff {
+  id: string;
+  cardId: string;
+  kind:
+    | "spring_alt_burst"
+    | "cookie_max_affix"
+    | "slim_zero_page"
+    | "tall_plus_level"
+    | "vigor_double_trigger"
+    | "muscle_duel_boost"
+    | "pheromone_extra_draw"
+    | "love_potion_wishlist"
+    | "gasoline_speed"
+    | "language_school_timer";
+  label: string;
+  detail: string;
+  accent: ActiveBuffAccent;
+  targetCardId?: string | null;
+  expiresAt?: number | null;
+  chargesLeft?: number;
+  value?: number;
+}
+
+export interface AltArtMeterState {
+  value: number;
+  max: number;
+  lastAccrualAt: number;
+}
+
+export interface SleepClockState {
+  lastActionAt: number;
+  lastClaimDay: string | null;
+  claimableCoins: number;
+}
+
+export interface PendingEventPreview {
+  id: string;
+  kind: "fortune" | "negative" | "duel";
+  title: string;
+  hint: string;
+  rerolled: boolean;
+  seed: number;
+}
+
+export interface BookAuraLink {
+  fromCardId: string;
+  toCardId: string;
+  label: string;
+  accent: ActiveBuffAccent;
+}
+
 export interface CardProvenance {
   number: "official" | "game_assigned";
   rankLimit: "official" | "game_assigned";
@@ -344,5 +410,30 @@ export interface BookStateV5 {
     packId?: string;
     keyword?: string;
   }>;
+  /** v6 extensions (all optional for lossless v5 -> v6 upgrade) */
+  schemaVersion?: number;
+  consumables?: Record<string, ConsumableStockEntry>;
+  activeOverlays?: ActiveOverlayBuff[];
+  /** Permanent collection memory so depleted consumables never lose dex completion */
+  catalogUnlocked?: string[];
+  catalogAltUnlocked?: string[];
+  /** 030 愿望软垫 -> attached creature cardId */
+  cushionTargetId?: string | null;
+  /** 004 美肌温泉 accumulated alt-art meter */
+  altMeter?: AltArtMeterState;
+  /** 020 心度计 real-time sleep reward tracker */
+  sleepClock?: SleepClockState;
+  /** 024 如果电视 pending event preview & 1-time reroll */
+  pendingEventPreview?: PendingEventPreview | null;
+  /** Story Chapter 7 independent pack counter (0/15 after Chapter 6) */
+  storyPackCounter?: number;
+  /** 090 记忆之盔 remembered opponent NPC IDs */
+  knownOpponents?: string[];
+  /** Hidden GM Easter Egg cards unlocked by player (-003..-000) */
+  gmUnlocked?: string[];
+  /** GM -003 排除 blacklisted encounter/NPC IDs */
+  gmExcludedIds?: string[];
+  /** 100 空白岛屿地图 mapping progress (0..8) */
+  blankMapProgress?: number;
   rev: number;
 }

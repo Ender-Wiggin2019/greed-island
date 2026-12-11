@@ -4,6 +4,7 @@ import { guideClass } from "../GuideSpotlight";
 import { BookDeckGlyph } from "../IslandGlyphs";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
+import { getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
 import { typeName } from "../../game";
 import { playClick } from "../../utils/sound";
 
@@ -41,6 +42,10 @@ export default function CardInspector({
   onToggleAffix,
   onDetail,
   onClose,
+  deckCreatures = [],
+  cushionTargetId = null,
+  onBindCushion,
+  onTriggerGmToy,
 }) {
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
@@ -73,6 +78,10 @@ export default function CardInspector({
   const primary = item.primary || getPrimaryAffixView(card, { hasAltArt: item.hasAlt });
   const v5Unlocked = item.v5Unlocked || [];
   const v5EquippedIds = item.v5Entry?.equipped || [];
+  const tags = Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : getCardTagDescriptors(card.id);
+  const stock = item.consumableStock || null;
+  const isCushion = String(card.id) === "030";
+  const showCushionPicker = isCushion && inDeck && typeof onBindCushion === "function";
 
   return (
     <div
@@ -91,8 +100,17 @@ export default function CardInspector({
           <small>
             № {card.number} · {typeName[card.type] || ""}
             {item.hasAlt ? " · 异画" : ""}
-            {item.copies > 0 ? ` · ×${item.copies}` : ""}
+            {stock ? ` · 余 ${stock.remaining}/${stock.max} 次` : item.depleted ? " · 已耗尽（图鉴保留）" : item.copies > 0 ? ` · ×${item.copies}` : ""}
           </small>
+          {tags.length > 0 && (
+            <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
+              {tags.map((t) => (
+                <span key={t.id} className="gi-tag-pill" style={{ fontSize: 10 }}>
+                  {t.label}
+                </span>
+              ))}
+            </span>
+          )}
         </div>
         <button type="button" className="gb-insp-x" onClick={onClose} aria-label="收起">
           <X size={16} />
@@ -107,7 +125,11 @@ export default function CardInspector({
                 {primary.name} · Lv.{primary.level}
               </strong>
               <small style={{ color: "var(--sun)", fontFamily: "var(--font-num)" }}>
-                {primary.maxed ? "已满级" : `${primary.exp}/${primary.nextExp} 经验`}
+                {primary.maxed
+                  ? "已满级"
+                  : primary.stepNeed != null
+                    ? `${primary.stepCopies}/${primary.stepNeed} 张`
+                    : `${primary.exp}/${primary.nextExp} 张`}
               </small>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
@@ -120,6 +142,39 @@ export default function CardInspector({
               <small style={{ color: "var(--sun-hi)", fontSize: 11 }}>{primary.altBoostLabel}</small>
             )}
           </div>
+
+          {showCushionPicker && (
+            <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
+              <span className="gi-eyebrow">愿望软垫 · 垫于哪张【生物】卡下？</span>
+              {deckCreatures.length === 0 ? (
+                <small style={{ color: "var(--on-night-2)" }}>
+                  先在出战页放入至少 1 张【生物】卡即可绑定翻倍。
+                </small>
+              ) : (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {deckCreatures.map((cr) => {
+                    const active = cushionTargetId === cr.id;
+                    return (
+                      <button
+                        key={cr.id}
+                        type="button"
+                        disabled={busy}
+                        className={"gi-buff-chip " + (active ? "is-sun" : "is-night")}
+                        style={{ cursor: "pointer" }}
+                        onClick={() => {
+                          playClick();
+                          onBindCushion(active ? null : cr.id);
+                        }}
+                      >
+                        {cr.name}
+                        {active ? " · 已垫入" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {v5Unlocked.length > 0 ? (
             <div style={{ display: "grid", gap: 6 }}>
@@ -164,7 +219,13 @@ export default function CardInspector({
         </div>
       ) : (
         <p className="gb-insp-desc">
-          {item.isGM ? "GM 专用档案卡，不能放入 Book!。" : card.type === "spell" ? "咒语卡在商店「咒语与旅途」里施放。" : card.description}
+          {item.isGM
+            ? "GM 暗域隐藏彩蛋卡，享有专属玩具特权。"
+            : item.depleted
+              ? "此消耗品次数已归零消失，图鉴与异画记录已永久保留，再次抽到即可补满使用。"
+              : card.type === "spell"
+                ? "咒语卡在商店「咒语与旅途」里施放。"
+                : card.description}
         </p>
       )}
 
@@ -187,6 +248,19 @@ export default function CardInspector({
               <BookDeckGlyph size={15} /> 放入出战页
             </button>
           ))}
+        {item.isGM && onTriggerGmToy && (
+          <button
+            type="button"
+            className="gi-btn gi-btn--sm"
+            disabled={busy}
+            onClick={() => {
+              playClick();
+              onTriggerGmToy(item.id);
+            }}
+          >
+            发动暗域特权
+          </button>
+        )}
         <button
           type="button"
           className="gi-btn gi-btn--night gi-btn--sm gb-insp-more"

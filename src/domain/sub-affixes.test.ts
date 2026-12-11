@@ -10,16 +10,19 @@ import {
   rollSubAffixV5,
 } from "./sub-affixes.ts";
 import {
-  DUPLICATE_ALT_EXP,
-  DUPLICATE_NORMAL_EXP,
+  DUPLICATE_ALT_COPIES,
+  DUPLICATE_NORMAL_COPIES,
   FULL_ART_PRIMARY_BOOST,
+  REGULAR_DEX_CARDS,
+  GM_CARD_IDS,
   buildPrimaryAffixSummary,
   computeCardLevelFromExp,
   duplicateExpForVariant,
   getCatalogCard,
+  migrateLegacyExpToCopies,
 } from "./cards-catalog.ts";
 
-test("exactly 7 scarce A/S/SS sub-affixes exist with exact rank values", () => {
+test("exactly 7 scarce A/S/SS sub-affixes exist with finalized v6 values", () => {
   assert.deepEqual([...SUB_AFFIX_IDS].sort(), [
     "amplify",
     "capacity",
@@ -37,6 +40,27 @@ test("exactly 7 scarce A/S/SS sub-affixes exist with exact rank values", () => {
       assert.ok(desc.text.length > 0 && desc.text.length <= 22);
     }
   }
+  // Verify exact user-requested numbers: amplify 10/25/50, insight +50%/+75%/x2, fortune 5/10/25%
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] }).amplifyMult, 1.1);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "S" }], equipped: ["amplify"] }).amplifyMult, 1.25);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] }).amplifyMult, 1.5);
+
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "insight", rank: "A" }], equipped: ["insight"] }).growthMult, 1.5);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "insight", rank: "S" }], equipped: ["insight"] }).growthMult, 1.75);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "insight", rank: "SS" }], equipped: ["insight"] }).growthMult, 2);
+
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "fortune", rank: "A" }], equipped: ["fortune"] }).fortuneChance, 0.05);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "fortune", rank: "S" }], equipped: ["fortune"] }).fortuneChance, 0.1);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "fortune", rank: "SS" }], equipped: ["fortune"] }).fortuneChance, 0.25);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "fortune", rank: "SS" }], equipped: ["fortune"] }).fortuneLuck, 0);
+
+  // 033 荷尔蒙饼干 forceMaxRank temporarily upgrades A affix to SS
+  const cookieBoosted = evaluateCardSubAffixMods(
+    { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] },
+    false,
+    { forceMaxRank: true },
+  );
+  assert.equal(cookieBoosted.amplifyMult, 1.5);
 });
 
 test("normal pull stays blank 72% of the time; full-art pull always awakens an A/S/SS sub-affix", () => {
@@ -50,21 +74,42 @@ test("normal pull stays blank 72% of the time; full-art pull always awakens an A
   assert.ok(altRoll && ["A", "S", "SS"].includes(altRoll.rank));
 });
 
-test("full-art unlocks 2nd sub-affix slot, +20% primary boost, and duplicate EXP is +3/+8", () => {
+test("copy-based growth (1/2/4/8, full-art = 6 copies) & lossless legacy v5 XP migration", () => {
   assert.equal(maxSubAffixSlots(false), 1);
   assert.equal(maxSubAffixSlots(true), 2);
-  assert.equal(duplicateExpForVariant("normal"), DUPLICATE_NORMAL_EXP);
-  assert.equal(duplicateExpForVariant("alt"), DUPLICATE_ALT_EXP);
+  assert.equal(duplicateExpForVariant("normal"), DUPLICATE_NORMAL_COPIES);
+  assert.equal(duplicateExpForVariant("alt"), DUPLICATE_ALT_COPIES);
+  assert.equal(DUPLICATE_NORMAL_COPIES, 1);
+  assert.equal(DUPLICATE_ALT_COPIES, 6);
   assert.equal(FULL_ART_PRIMARY_BOOST, 0.2);
+
+  // Regular dex has 166 cards; 4 GM cards hidden separately
+  assert.equal(REGULAR_DEX_CARDS.length, 166);
+  assert.equal(GM_CARD_IDS.length, 4);
+
+  // 5-tier thresholds: 0 (Lv1) -> 1 (Lv2, +1) -> 3 (Lv3, +2) -> 7 (Lv4, +4) -> 15 (Lv5, +8)
+  assert.equal(computeCardLevelFromExp(0, 5).level, 1);
+  assert.equal(computeCardLevelFromExp(0, 5).stepNeed, 1);
+  assert.equal(computeCardLevelFromExp(1, 5).level, 2);
+  assert.equal(computeCardLevelFromExp(1, 5).stepNeed, 2);
+  assert.equal(computeCardLevelFromExp(3, 5).level, 3);
+  assert.equal(computeCardLevelFromExp(3, 5).stepNeed, 4);
+  assert.equal(computeCardLevelFromExp(7, 5).level, 4);
+  assert.equal(computeCardLevelFromExp(7, 5).stepNeed, 8);
+  assert.equal(computeCardLevelFromExp(15, 5).level, 5);
+  assert.equal(computeCardLevelFromExp(15, 5).maxed, true);
+
+  // Legacy migration never loses a card's level!
+  assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(6, 5), 5).level, 2);
+  assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(16, 5), 5).level, 3);
+  assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(32, 5), 5).level, 4);
+  assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(56, 5), 5).level, 5);
 
   const card = getCatalogCard("049");
   assert.ok(card);
   const primary = buildPrimaryAffixSummary(card, { level: 3, hasAltArt: true });
   assert.equal(primary.name, card.name);
   assert.equal(primary.altBoostMultiplier, 1.2);
-
-  const lv = computeCardLevelFromExp(16, 5);
-  assert.equal(lv.level, 3);
 });
 
 test("merge and aggregate modifiers for expand/amplify/haste/capacity/insight/wander/fortune", () => {

@@ -1,0 +1,161 @@
+/* ============================================================================
+ * GREED ISLAND v2 — Lightweight 5-Tag Card Classification
+ *
+ * Keeps Deck-building intuitive and expressive without heavy taxonomy trees:
+ *  - creature   【生物】(19): Amplified ×2 by 001 一坪的密林, +25% by 030 愿望软垫
+ *  - consumable 【消耗】(12+1): Finite charges, vanishes at 0 (dex kept), repairable in 036 回收屋
+ *  - gem        【宝石】(9):  Amplified ×2 by 081 蓝色行星
+ *  - egg        【奇蛋】(10): 037–045 Master Eggs + 007 Pregnancy Stone (unified hatch animation)
+ *  - armory     【武装】(13): Hunter Duel weapons, armor & combat tools
+ * ============================================================================ */
+
+import type { CardTagDescriptor, CardTagId } from "./types.ts";
+
+export const CARD_TAG_META: Readonly<Record<CardTagId, CardTagDescriptor>> = Object.freeze({
+  creature: Object.freeze({ id: "creature", label: "生物", accent: "leaf" }),
+  consumable: Object.freeze({ id: "consumable", label: "消耗", accent: "coral" }),
+  gem: Object.freeze({ id: "gem", label: "宝石", accent: "sky" }),
+  egg: Object.freeze({ id: "egg", label: "奇蛋", accent: "sun" }),
+  armory: Object.freeze({ id: "armory", label: "武装", accent: "violet" }),
+});
+
+/** 19 Creature cards (eat 001 一坪的密林 ×2 & 030 愿望软垫 +25%) */
+export const CREATURE_TAG_IDS: ReadonlySet<string> = new Set([
+  "022", // 脱拉A梦
+  "035", // 变色龙猫
+  "049", // 掌上人鱼
+  "050", // 掌上恐龙
+  "051", // 掌上飞龙
+  "052", // 珍珠蝗虫
+  "053", // 国王白大甲虫
+  "054", // 千年凤蝶
+  "096", // 千里眼之蛇
+  "098", // 银犬
+  "099", // 佣人熊猫
+  "572", // 独眼巨人
+  "585", // 泡泡马
+  "598", // 群狼之首
+  "673", // 绿球藻
+  "697", // 黑色素蜥蜴
+  "711", // 遥控鼠
+  "1217", // 加路加打
+  "7018", // 奇顿
+]);
+
+/** 12 finite-charge Consumable cards (use -> -1, 0 -> vanish from stock, repairable in 036) */
+export const CONSUMABLE_TAG_IDS: ReadonlySet<string> = new Set([
+  "032", // 黄莺糖 (5)
+  "033", // 荷尔蒙饼干 (10)
+  "064", // 魔女的媚药 (5)
+  "065", // 魔女的回春药 (3)
+  "066", // 魔女的瘦身药 (5)
+  "067", // 长老的增高药 (5)
+  "068", // 长老的精力增强药 (5)
+  "070", // 疯狂博士的肌肉增强剂 (5)
+  "071", // 疯狂博士的费洛蒙剂 (5)
+  "086", // 挫折之弓 (10 支箭)
+  "092", // 影武者套票 (10 张)
+  "14170", // 汽油 (3 瓶)
+]);
+
+/** 9 Gem cards (eat 081 蓝色行星 ×2) */
+export const GEM_TAG_IDS: ReadonlySet<string> = new Set([
+  "073", // 黑暗翡翠
+  "074", // 贤者的海蓝宝石
+  "075", // 奇运亚历山大变色石
+  "076", // 流浪的红宝石
+  "077", // 召唤美的绿宝石
+  "078", // 孤独的蓝宝石
+  "079", // 彩虹钻石
+  "080", // 浮游石
+  "081", // 蓝色行星
+]);
+
+/** 10 Egg / Stone Incubation cards (037–045 + 007) */
+export const EGG_TAG_IDS: ReadonlySet<string> = new Set([
+  "007", // 怀孕之石
+  "037",
+  "038",
+  "039",
+  "040",
+  "041",
+  "042",
+  "043",
+  "044",
+  "045",
+]);
+
+/** 14 Armory / Duel combat equipment cards */
+export const ARMORY_TAG_IDS: ReadonlySet<string> = new Set([
+  "028", // 见异思迁遥控器
+  "034", // 万能问卷
+  "082", // 天罚之杖
+  "083", // 真实之剑
+  "084", // 圣骑士的首饰
+  "085", // 替身之铠
+  "086", // 挫折之弓 (dual tag: armory + consumable)
+  "087", // 信念之盾
+  "088", // 不死的大金槌
+  "090", // 记忆之盔
+  "091", // 模型王
+  "094", // 盗贼之剑
+  "095", // 秘密斗篷
+  "unnumbered-holy-golden-flag", // 777 神圣金旗
+  "unnumbered-white-spear-of-glory", // 778 荣耀白枪
+]);
+
+/** Long-cycle sanctuary/egg cards whose progress PAUSES instead of resetting when removed from Book! */
+export const PAUSE_PRESERVE_CARD_IDS: ReadonlySet<string> = new Set([
+  "005", // 神隐之洞
+  "007", // 怀孕之石
+  "012", // 黄金辞典
+  "017", // 大天使的气息
+  "029", // 强制预约券
+  "031", // 给死者的往返明信片
+  "036", // 回收屋
+  "037",
+  "038",
+  "039",
+  "040",
+  "041",
+  "042",
+  "043",
+  "044",
+  "045",
+]);
+
+/** Protected starter anchor card that can never be destroyed/consumed/mailed away */
+export const INDESTRUCTIBLE_CARD_IDS: ReadonlySet<string> = new Set(["022"]);
+
+export function getCardTagIds(cardId: string): CardTagId[] {
+  const id = String(cardId);
+  const tags: CardTagId[] = [];
+  if (CREATURE_TAG_IDS.has(id)) tags.push("creature");
+  if (CONSUMABLE_TAG_IDS.has(id)) tags.push("consumable");
+  if (GEM_TAG_IDS.has(id)) tags.push("gem");
+  if (EGG_TAG_IDS.has(id)) tags.push("egg");
+  if (ARMORY_TAG_IDS.has(id)) tags.push("armory");
+  return tags;
+}
+
+export function getCardTagDescriptors(cardId: string): CardTagDescriptor[] {
+  return getCardTagIds(cardId).map((t) => CARD_TAG_META[t]);
+}
+
+export function hasCardTag(cardId: string, tag: CardTagId): boolean {
+  const id = String(cardId);
+  switch (tag) {
+    case "creature":
+      return CREATURE_TAG_IDS.has(id);
+    case "consumable":
+      return CONSUMABLE_TAG_IDS.has(id);
+    case "gem":
+      return GEM_TAG_IDS.has(id);
+    case "egg":
+      return EGG_TAG_IDS.has(id);
+    case "armory":
+      return ARMORY_TAG_IDS.has(id);
+    default:
+      return false;
+  }
+}

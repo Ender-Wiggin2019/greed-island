@@ -1,0 +1,156 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateBookPipeline } from "./book-pipeline.ts";
+import { getCardTagIds, hasCardTag } from "./card-tags.ts";
+
+test("strict left-to-right chaining: 048 -> 001 -> 049 amplifies 001 first, then stacks onto 049 without recursion", () => {
+  // Correct order: 048 (right 2 +50%) -> 001 (right creatures +100%) -> 049 (creature)
+  const forward = evaluateBookPipeline({
+    deck: ["048", "001", "049"],
+    basePages: 5,
+    now: 1_000_000,
+  });
+  const s048 = forward.byCardId.get("048")!;
+  const s001 = forward.byCardId.get("001")!;
+  const s049 = forward.byCardId.get("049")!;
+
+  assert.equal(s048.effectiveMult, 1);
+  assert.equal(s001.effectiveMult, 1.5); // +50% from 048
+  // 049 gets ×1.5 (from 048) × (1 + 1.0 * 1.5 = 2.5 from boosted 001) = 3.75!
+  assert.equal(s049.effectiveMult, 3.75);
+  assert.ok(forward.auraLinks.length >= 3);
+
+  // Reversed order: 049 -> 001 -> 048 (nothing is to the right of 048 or 001)
+  const reversed = evaluateBookPipeline({
+    deck: ["049", "001", "048"],
+    basePages: 5,
+    now: 1_000_000,
+  });
+  assert.equal(reversed.byCardId.get("049")!.effectiveMult, 1);
+  assert.equal(reversed.byCardId.get("001")!.effectiveMult, 1);
+  assert.equal(reversed.byCardId.get("048")!.effectiveMult, 1);
+});
+
+test("035 变色龙猫 gives fixed +1 expansion, copies primary effect strictly forward, never recurses", () => {
+  const res = evaluateBookPipeline({
+    deck: ["048", "035", "049"],
+    basePages: 3,
+    widgets: { "035": { cardId: "035", targetCardId: "048" } },
+    now: 1_000_000,
+  });
+  assert.equal(res.byCardId.get("035")!.pageCost, 0);
+  assert.equal(res.byCardId.get("035")!.bonusPages, 1);
+  assert.equal(res.totalCapacity, 4);
+  // 035 gets +50% from 048 -> 1.5; then 035 emits copied 048 (+50% * 1.5 = +75%) to 049
+  // 049 gets 1.5 (from 048) * 1.75 (from 035) = 2.625!
+  assert.equal(res.byCardId.get("049")!.effectiveMult, 2.625);
+});
+
+test("080 浮游石 floats 2 cards in daytime (07:00-18:59) and 1 card at night", () => {
+  const day = evaluateBookPipeline({
+    deck: ["080", "572", "062"],
+    basePages: 3,
+    localHour: 12,
+  });
+  assert.equal(day.byCardId.get("080")!.pageCost, 0);
+  assert.equal(day.byCardId.get("572")!.pageCost, 0);
+  assert.equal(day.byCardId.get("062")!.pageCost, 0);
+  assert.equal(day.usedPages, 0);
+
+  const night = evaluateBookPipeline({
+    deck: ["080", "572", "062"],
+    basePages: 3,
+    localHour: 22,
+  });
+  assert.equal(night.byCardId.get("572")!.pageCost, 0);
+  assert.equal(night.byCardId.get("062")!.pageCost, 2);
+});
+
+test("079 彩虹钻石 shares left neighbor sub-affixes to right neighbor without recursion", () => {
+  const res = evaluateBookPipeline({
+    deck: ["022", "079", "046"],
+    basePages: 4,
+    v5Affixes: {
+      "022": { unlocked: [{ id: "amplify", rank: "SS" }, { id: "haste", rank: "S" }], equipped: ["amplify", "haste"] },
+    },
+    altCardIds: ["022"],
+  });
+  const s046 = res.byCardId.get("046")!;
+  assert.equal(s046.subMods.amplifyMult, 1.5);
+  assert.equal(s046.subMods.hasteMult, 1.35);
+  assert.equal(s046.effectiveMult, 1.5);
+});
+
+test("030 愿望软垫 occupies 0 pages and boosts attached creature by +25%", () => {
+  const res = evaluateBookPipeline({
+    deck: ["030", "049"],
+    cushionTargetId: "049",
+    basePages: 3,
+  });
+  assert.equal(res.byCardId.get("030")!.pageCost, 0);
+  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.25);
+});
+
+test("500-permutation Fuzz: high-coupling aura/copy/gem/cushion decks never recurse, NaN, or break left-to-right invariant", () => {
+  const pool = [
+    "048", "001", "081", "035", "079", "074", "030", "080", "062",
+    "040", "049", "058", "046", "unnumbered-gold-dust-girl-guard",
+    "unnumbered-antique-clock", "1217", "7018", "000", "25008", "572",
+  ];
+  let seed = 20261211;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+
+  for (let trial = 0; trial < 500; trial += 1) {
+    const copy = [...pool];
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    const len = 3 + (trial % 7);
+    const deck = copy.slice(0, len);
+    const targetFor035 = deck[Math.floor(rng() * deck.length)];
+
+    const result = evaluateBookPipeline({
+      deck,
+      basePages: 6,
+      localHour: trial % 24,
+      widgets: {
+        "035": { cardId: "035", targetCardId: targetFor035 },
+        "040": { cardId: "040", hatched: true },
+      },
+      v5Affixes: {
+        [deck[0]]: { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] },
+      },
+      altCardIds: [deck[0]],
+    });
+
+    assert.equal(result.slots.length, deck.length);
+    for (const s of result.slots) {
+      assert.ok(Number.isFinite(s.effectiveMult) && s.effectiveMult > 0, `bad mult on ${s.cardId}`);
+      assert.ok(Number.isFinite(s.localSpeedMult) && s.localSpeedMult > 0, `bad speed on ${s.cardId}`);
+      assert.ok(Number.isFinite(s.pageCost) && s.pageCost >= 0, `bad pageCost on ${s.cardId}`);
+    }
+    assert.ok(Number.isFinite(result.usedPages) && result.usedPages >= 0);
+    assert.ok(Number.isFinite(result.emptyPages) && result.emptyPages >= 0);
+  }
+
+  // Strict Left-to-Right invariance check on non-global cards:
+  // mutating cards to the RIGHT of index 1 must NOT change index 0 or index 1's effectiveMult
+  const baseA = evaluateBookPipeline({ deck: ["048", "049", "001", "074"], basePages: 6 });
+  const baseB = evaluateBookPipeline({ deck: ["048", "049", "081", "058"], basePages: 6 });
+  assert.equal(baseA.slots[0].effectiveMult, baseB.slots[0].effectiveMult);
+  assert.equal(baseA.slots[1].effectiveMult, baseB.slots[1].effectiveMult);
+});
+
+test("card tag registry covers expected creature/gem/consumable/egg/armory sets", () => {
+  assert.equal(hasCardTag("049", "creature"), true);
+  assert.equal(hasCardTag("001", "creature"), false);
+  assert.equal(hasCardTag("081", "gem"), true);
+  assert.equal(hasCardTag("032", "consumable"), true);
+  assert.equal(hasCardTag("086", "armory"), true);
+  assert.equal(hasCardTag("086", "consumable"), true);
+  assert.deepEqual(getCardTagIds("086").sort(), ["armory", "consumable"]);
+});

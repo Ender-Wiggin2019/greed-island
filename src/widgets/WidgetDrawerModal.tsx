@@ -1,14 +1,18 @@
 import React, { useState } from "react";
 import Dialog from "../components/Dialog.jsx";
 import { WidgetGlyph } from "../components/IslandGlyphs.jsx";
-import type { WidgetInteractionPayload, WidgetRuntimeView } from "../domain/types.ts";
-import { getCatalogCard } from "../domain/cards-catalog.ts";
+import type { WidgetInteractionPayload, WidgetRuntimeView, SubAffix } from "../domain/types.ts";
+import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
+import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
+import { describeSubAffix } from "../domain/sub-affixes.ts";
 import { playBubblePop, playClick, playDialClick, playSwitchLever } from "../utils/sound.js";
 
 export interface WidgetDrawerModalProps {
   view: WidgetRuntimeView | null;
   deckViews: WidgetRuntimeView[];
-  ownedDuplicates?: Array<{ cardId: string; name: string; copies: number }>;
+  ownedDuplicates?: Array<{ cardId: string; name: string; copies: number; rank?: string }>;
+  ownedCards?: Array<{ cardId: string; name: string; rank?: string; hasAltArt?: boolean; subAffixes?: SubAffix[] }>;
+  damagedConsumables?: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string }>;
   severableCards?: Array<{ cardId: string; name: string; severed: boolean }>;
   unlockedPacks?: Array<{ id: string; name: string }>;
   busy?: boolean;
@@ -29,6 +33,8 @@ export default function WidgetDrawerModal({
   view,
   deckViews,
   ownedDuplicates = [],
+  ownedCards = [],
+  damagedConsumables = [],
   severableCards = [],
   unlockedPacks = [
     { id: "relic", name: "基础包" },
@@ -42,15 +48,24 @@ export default function WidgetDrawerModal({
 }: WidgetDrawerModalProps) {
   const [selectedTarget, setSelectedTarget] = useState<string>("");
   const [selectedChoice, setSelectedChoice] = useState<string>("");
-  const [selectedPair, setSelectedPair] = useState<string[]>([]);
+  const [selectedSource, setSelectedSource] = useState<string>("");
   const [poppedCount, setPoppedCount] = useState(0);
   const [sweptStars, setSweptStars] = useState<number[]>([]);
   const [tvChannel, setTvChannel] = useState<number>(1);
   const [restaurantMenu, setRestaurantMenu] = useState({ starter: "海露汤", main: "秘境烤肉", dessert: "星芒布丁" });
+  void unlockedPacks;
+  void tvChannel;
+  void setTvChannel;
 
   if (!view) return null;
   const { cardId, manifest } = view;
   const otherDeck = deckViews.filter((v) => v.cardId !== cardId);
+  const reservableCatalog = CARD_CATALOG.filter(
+    (c) => (c.type === "slot" || c.type === "item") && c.rank !== "S" && c.rank !== "SS",
+  );
+  const nonAltOwned = ownedCards.filter((c) => !c.hasAltArt);
+  const cardsWithSubAffix = ownedCards.filter((c) => c.cardId !== "022" && (c.subAffixes?.length || 0) > 0);
+  const lowDuplicates = ownedDuplicates.filter((d) => d.cardId !== "022" && ["H", "G", "F"].includes(d.rank || ""));
 
   function submit(payload: WidgetInteractionPayload, el: HTMLElement | null) {
     if (busy) return;
@@ -282,14 +297,14 @@ export default function WidgetDrawerModal({
           </div>
         )}
 
-        {/* 029 强制预约券 */}
+        {/* 029 强制预约券: reserve ANY non-S/SS regular card */}
         {cardId === "029" && (
           <div className="gi-wmodal-stage-pad">
-            {view.custom?.reservedPack ? (
+            {view.custom?.reservedCardId ? (
               <>
-                <span className="gi-eyebrow">商会特批预约单状态</span>
+                <span className="gi-eyebrow">强制预约单状态</span>
                 <p className="gi-wmodal-desc">
-                  已预约卡包：<b>{String(view.custom.reservedPack)}</b>（{view.ready ? "已到货，点击立即签收" : "加急调货中"}）
+                  已预约卡牌：<b>{getCatalogCard(String(view.custom.reservedCardId))?.name || String(view.custom.reservedCardId)}</b>（{view.ready ? "已到货，点击 100% 必得签收！" : "正在跨岛调货中"}）
                 </p>
                 <button
                   type="button"
@@ -297,25 +312,25 @@ export default function WidgetDrawerModal({
                   disabled={busy || !view.ready}
                   onClick={(e) => submit({ cardId, action: "claim_reservation" }, e.currentTarget)}
                 >
-                  签收特批券
+                  签收预约卡牌
                 </button>
               </>
             ) : (
               <>
-                <span className="gi-eyebrow">勾选要盖章预约的卡包</span>
-                <div className="gi-wmodal-grid">
-                  {unlockedPacks.map((p) => (
+                <span className="gi-eyebrow">指定任意常规非 S / SS 卡牌（按稀有度决定到货时长）</span>
+                <div className="gi-wmodal-grid" style={{ maxHeight: 220, overflowY: "auto" }}>
+                  {reservableCatalog.slice(0, 24).map((c) => (
                     <button
-                      key={p.id}
+                      key={c.id}
                       type="button"
-                      className={"gi-wmodal-choice" + ((selectedChoice || unlockedPacks[0]?.id) === p.id ? " is-selected" : "")}
+                      className={"gi-wmodal-choice" + ((selectedTarget || reservableCatalog[0]?.id) === c.id ? " is-selected" : "")}
                       onClick={() => {
                         playDialClick();
-                        setSelectedChoice(p.id);
+                        setSelectedTarget(c.id);
                       }}
                     >
-                      <strong>{p.name}</strong>
-                      <small>Lv.{view.level >= 5 ? "5 免单券" : `${view.level} 特批折价券`}</small>
+                      <strong>{c.name}</strong>
+                      <small>{c.rank} 级 · № {c.number}</small>
                     </button>
                   ))}
                 </div>
@@ -323,12 +338,289 @@ export default function WidgetDrawerModal({
                   type="button"
                   className="gi-btn"
                   disabled={busy}
-                  onClick={(e) => submit({ cardId, action: "primary", packId: selectedChoice || unlockedPacks[0]?.id }, e.currentTarget)}
+                  onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || reservableCatalog[0]?.id }, e.currentTarget)}
                 >
-                  盖章预约
+                  盖章强制预约
                 </button>
               </>
             )}
+          </div>
+        )}
+
+        {/* 005 神隐之洞: 6h -> re-roll 1 card to a strictly higher-tier sub-affix */}
+        {cardId === "005" && (
+          <div className="gi-wmodal-stage-pad">
+            <span className="gi-eyebrow">神隐之洞 · 投入 1 张卡牌升华更高阶副词条（{view.progressLabel}）</span>
+            <div className="gi-wmodal-grid" style={{ maxHeight: 220, overflowY: "auto" }}>
+              {ownedCards.slice(0, 16).map((c) => (
+                <button
+                  key={c.cardId}
+                  type="button"
+                  className={"gi-wmodal-choice" + ((selectedTarget || ownedCards[0]?.cardId) === c.cardId ? " is-selected" : "")}
+                  onClick={() => {
+                    playDialClick();
+                    setSelectedTarget(c.cardId);
+                  }}
+                >
+                  <strong>{c.name}</strong>
+                  <small>已有副词条 {c.subAffixes?.length || 0} 条</small>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="gi-btn"
+              disabled={busy || !view.ready || ownedCards.length === 0}
+              onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || ownedCards[0]?.cardId }, e.currentTarget)}
+            >
+              {view.ready ? "投入洞窟升华" : `蓄力中 ${view.progressLabel}`}
+            </button>
+          </div>
+        )}
+
+        {/* 012 黄金辞典: 8h -> destroy 1 source card & transfer 1 sub-affix onto target card */}
+        {cardId === "012" && (
+          <div className="gi-wmodal-stage-pad">
+            <span className="gi-eyebrow">黄金辞典 · 销毁 1 张源卡转移其非专属副词条（{view.progressLabel}）</span>
+            {cardsWithSubAffix.length === 0 ? (
+              <p className="gi-wmodal-desc">暂无带有可转移副词条的源卡牌（脱拉A梦受保护不可销毁）。</p>
+            ) : (
+              <>
+                <small style={{ color: "var(--coral-hi)" }}>第一步：选择将被销毁提取词条的源卡牌</small>
+                <div className="gi-wmodal-grid" style={{ maxHeight: 130, overflowY: "auto" }}>
+                  {cardsWithSubAffix.slice(0, 10).map((c) => {
+                    const firstDesc = c.subAffixes?.[0] ? describeSubAffix(c.subAffixes[0]) : null;
+                    return (
+                      <button
+                        key={c.cardId}
+                        type="button"
+                        className={"gi-wmodal-choice" + ((selectedSource || cardsWithSubAffix[0]?.cardId) === c.cardId ? " is-selected" : "")}
+                        onClick={() => {
+                          playDialClick();
+                          setSelectedSource(c.cardId);
+                        }}
+                      >
+                        <strong>{c.name}</strong>
+                        <small>{firstDesc ? firstDesc.short : "含副词条"}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <small style={{ color: "var(--sun)" }}>第二步：选择接收副词条的目标卡牌</small>
+                <div className="gi-wmodal-grid" style={{ maxHeight: 130, overflowY: "auto" }}>
+                  {ownedCards
+                    .filter((c) => c.cardId !== (selectedSource || cardsWithSubAffix[0]?.cardId))
+                    .slice(0, 10)
+                    .map((c) => (
+                      <button
+                        key={c.cardId}
+                        type="button"
+                        className={"gi-wmodal-choice" + (selectedTarget === c.cardId ? " is-selected" : "")}
+                        onClick={() => {
+                          playDialClick();
+                          setSelectedTarget(c.cardId);
+                        }}
+                      >
+                        <strong>{c.name}</strong>
+                        <small>接收词条</small>
+                      </button>
+                    ))}
+                </div>
+                <button
+                  type="button"
+                  className="gi-btn gi-btn--coral"
+                  disabled={busy || !view.ready || !selectedTarget}
+                  onClick={(e) => {
+                    const srcId = selectedSource || cardsWithSubAffix[0]?.cardId;
+                    const srcCard = cardsWithSubAffix.find((c) => c.cardId === srcId);
+                    submit(
+                      {
+                        cardId,
+                        action: "primary",
+                        cardIds: [srcId],
+                        targetCardId: selectedTarget,
+                        choice: srcCard?.subAffixes?.[0]?.id,
+                      },
+                      e.currentTarget,
+                    );
+                  }}
+                >
+                  {view.ready ? "确认销毁并传承" : `蓄力中 ${view.progressLabel}`}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* 017 大天使的气息: 24h -> turn ANY normal owned card into Full-Art! */}
+        {cardId === "017" && (
+          <div className="gi-wmodal-stage-pad">
+            <span className="gi-eyebrow">大天使的气息 · 点化任意普通卡为全幅异画（{view.progressLabel}）</span>
+            {nonAltOwned.length === 0 ? (
+              <p className="gi-wmodal-desc">所有已收录卡牌均已解锁全幅异画！</p>
+            ) : (
+              <div className="gi-wmodal-grid" style={{ maxHeight: 220, overflowY: "auto" }}>
+                {nonAltOwned.slice(0, 16).map((c) => (
+                  <button
+                    key={c.cardId}
+                    type="button"
+                    className={"gi-wmodal-choice" + ((selectedTarget || nonAltOwned[0]?.cardId) === c.cardId ? " is-selected" : "")}
+                    onClick={() => {
+                      playDialClick();
+                      setSelectedTarget(c.cardId);
+                    }}
+                  >
+                    <strong>{c.name}</strong>
+                    <small>{c.rank || ""} 级 · 点化全幅</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="gi-btn"
+              disabled={busy || !view.ready || nonAltOwned.length === 0}
+              onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || nonAltOwned[0]?.cardId }, e.currentTarget)}
+            >
+              {view.ready ? "施放圣息点化全幅" : `凝聚圣光中 ${view.progressLabel}`}
+            </button>
+          </div>
+        )}
+
+        {/* 031 给死者的往返明信片: mail 1 duplicate card -> growth copies */}
+        {cardId === "031" && (
+          <div className="gi-wmodal-stage-pad">
+            <span className="gi-eyebrow">给死者的往返明信片 · 寄出 1 张重复卡换取成长点（{view.progressLabel}）</span>
+            {ownedDuplicates.filter((d) => d.cardId !== "022").length === 0 ? (
+              <p className="gi-wmodal-desc">暂无可寄出的多余重复卡（脱拉A梦不可寄出）。</p>
+            ) : (
+              <div className="gi-wmodal-grid">
+                {ownedDuplicates
+                  .filter((d) => d.cardId !== "022")
+                  .slice(0, 8)
+                  .map((d) => (
+                    <button
+                      key={d.cardId}
+                      type="button"
+                      className={"gi-wmodal-choice" + ((selectedSource || d.cardId) === d.cardId ? " is-selected" : "")}
+                      onClick={() => {
+                        playDialClick();
+                        setSelectedSource(d.cardId);
+                      }}
+                    >
+                      <strong>{d.name}</strong>
+                      <small>持有 ×{d.copies}</small>
+                    </button>
+                  ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="gi-btn"
+              disabled={busy || !view.ready || ownedDuplicates.filter((d) => d.cardId !== "022").length === 0}
+              onClick={(e) => {
+                const src = selectedSource || ownedDuplicates.find((d) => d.cardId !== "022")?.cardId || "";
+                submit({ cardId, action: "primary", cardIds: [src], targetCardId: selectedTarget || otherDeck[0]?.cardId || cardId }, e.currentTarget);
+              }}
+            >
+              {view.ready ? "寄出明信片" : `邮路准备中 ${view.progressLabel}`}
+            </button>
+          </div>
+        )}
+
+        {/* 697 黑色素蜥蜴: swallow excess H/G/F duplicate card -> coins */}
+        {cardId === "697" && (
+          <div className="gi-wmodal-stage-pad">
+            <span className="gi-eyebrow">投喂多余的 H / G / F 级低阶重复卡换现钞</span>
+            {lowDuplicates.length === 0 ? (
+              <p className="gi-wmodal-desc">当前没有多余的 H / G / F 级低阶重复卡。</p>
+            ) : (
+              <div className="gi-wmodal-grid">
+                {lowDuplicates.slice(0, 8).map((d) => (
+                  <button
+                    key={d.cardId}
+                    type="button"
+                    className={"gi-wmodal-choice" + ((selectedTarget || lowDuplicates[0]?.cardId) === d.cardId ? " is-selected" : "")}
+                    onClick={() => {
+                      playDialClick();
+                      setSelectedTarget(d.cardId);
+                    }}
+                  >
+                    <strong>{d.name}</strong>
+                    <small>{d.rank} 级 · ×{d.copies}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="gi-btn"
+              disabled={busy || lowDuplicates.length === 0}
+              onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || lowDuplicates[0]?.cardId }, e.currentTarget)}
+            >
+              投喂换金币
+            </button>
+          </div>
+        )}
+
+        {/* 12 Finite-Charge Consumables target picker */}
+        {isConsumableCard(cardId) && (
+          <div className="gi-wmodal-stage-pad">
+            <span className="gi-eyebrow">
+              {CONSUMABLE_SPECS[cardId].name}（剩余 {view.progressLabel} · 用归零即从牌库消失，可先塞进回收屋补满）
+            </span>
+            {CONSUMABLE_SPECS[cardId].needsTarget === "wishlist_card" ? (
+              <div className="gi-wmodal-grid" style={{ maxHeight: 200, overflowY: "auto" }}>
+                {reservableCatalog.slice(0, 20).map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={"gi-wmodal-choice" + ((selectedTarget || reservableCatalog[0]?.id) === c.id ? " is-selected" : "")}
+                    onClick={() => {
+                      playDialClick();
+                      setSelectedTarget(c.id);
+                    }}
+                  >
+                    <strong>{c.name}</strong>
+                    <small>{c.rank} 级</small>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="gi-wmodal-grid" style={{ maxHeight: 200, overflowY: "auto" }}>
+                {ownedCards
+                  .filter((c) => c.cardId !== cardId)
+                  .slice(0, 16)
+                  .map((c) => (
+                    <button
+                      key={c.cardId}
+                      type="button"
+                      className={"gi-wmodal-choice" + ((selectedTarget || ownedCards.find((x) => x.cardId !== cardId)?.cardId) === c.cardId ? " is-selected" : "")}
+                      onClick={() => {
+                        playDialClick();
+                        setSelectedTarget(c.cardId);
+                      }}
+                    >
+                      <strong>{c.name}</strong>
+                      <small>{c.cardId === "091" && cardId === "14170" ? "彩蛋 · 连满 2 层旅途!" : "设为目标"}</small>
+                    </button>
+                  ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="gi-btn gi-btn--coral"
+              disabled={busy || !view.ready}
+              onClick={(e) => {
+                const fallbackTarget =
+                  CONSUMABLE_SPECS[cardId].needsTarget === "wishlist_card"
+                    ? reservableCatalog[0]?.id
+                    : ownedCards.find((x) => x.cardId !== cardId)?.cardId;
+                submit({ cardId, action: "primary", targetCardId: selectedTarget || fallbackTarget }, e.currentTarget);
+              }}
+            >
+              {CONSUMABLE_SPECS[cardId].actionLabel}（余 {view.charges}）
+            </button>
           </div>
         )}
 
@@ -366,14 +658,15 @@ export default function WidgetDrawerModal({
           </div>
         )}
 
-        {/* 036 回收屋: closed repair room */}
+        {/* 036 回收屋: closed repair room for damaged consumable cards */}
         {cardId === "036" && (
           <div className="gi-wmodal-stage-pad">
-            {view.custom?.repairCards ? (
+            {view.custom?.repairTargetId ? (
               <>
-                <span className="gi-eyebrow">闭门维修房</span>
+                <span className="gi-eyebrow">闭门回收屋</span>
                 <p className="gi-wmodal-desc">
-                  {view.ready ? "重炼已完工！现在开门验收高阶奖励。" : "门内正在重炼，切记中途偷看将直接作废！"}
+                  正在修复：<b>{CONSUMABLE_SPECS[String(view.custom.repairTargetId)]?.name || String(view.custom.repairTargetId)}</b>。
+                  {view.ready ? " 已补满全部次数，现在开门验收！" : " 缺得越多耗时越长，中途推门偷看会立刻作废！"}
                 </p>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {view.ready ? (
@@ -399,35 +692,34 @@ export default function WidgetDrawerModal({
               </>
             ) : (
               <>
-                <span className="gi-eyebrow">选 2 张多余重复卡锁门重炼 15 分钟</span>
-                <div className="gi-wmodal-grid">
-                  {ownedDuplicates.slice(0, 8).map((d) => {
-                    const picked = selectedPair.includes(d.cardId);
-                    return (
+                <span className="gi-eyebrow">放入 1 张有损耗（余量 ≥1）的【消耗】卡关门修满</span>
+                {damagedConsumables.length === 0 ? (
+                  <p className="gi-wmodal-desc">当前没有需要修补的残缺消耗卡（消耗卡使用过但未归零时可放入此屋）。</p>
+                ) : (
+                  <div className="gi-wmodal-grid">
+                    {damagedConsumables.map((c) => (
                       <button
-                        key={d.cardId}
+                        key={c.cardId}
                         type="button"
-                        className={"gi-wmodal-choice" + (picked ? " is-selected" : "")}
+                        className={"gi-wmodal-choice" + ((selectedTarget || damagedConsumables[0]?.cardId) === c.cardId ? " is-selected" : "")}
                         onClick={() => {
                           playDialClick();
-                          setSelectedPair((cur) =>
-                            picked ? cur.filter((x) => x !== d.cardId) : [...cur, d.cardId].slice(-2),
-                          );
+                          setSelectedTarget(c.cardId);
                         }}
                       >
-                        <strong>{d.name}</strong>
-                        <small>持有 ×{d.copies}</small>
+                        <strong>{c.name}</strong>
+                        <small>剩余 {c.remaining}/{c.max}{c.unitLabel}</small>
                       </button>
-                    );
-                  })}
-                </div>
+                    ))}
+                  </div>
+                )}
                 <button
                   type="button"
                   className="gi-btn"
-                  disabled={busy || selectedPair.length < 2}
-                  onClick={(e) => submit({ cardId, action: "primary", cardIds: selectedPair }, e.currentTarget)}
+                  disabled={busy || damagedConsumables.length === 0}
+                  onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || damagedConsumables[0]?.cardId }, e.currentTarget)}
                 >
-                  锁门开始重炼 ({selectedPair.length}/2)
+                  锁门开始修补
                 </button>
               </>
             )}

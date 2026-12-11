@@ -791,3 +791,241 @@
     animation: none !important;
   }
 }
+
+
+/* ==========================================================================
+ * v6 Real-Card Artwork Half-Tile, Unified Egg Hatch Overlay & Hot-Spring Steam
+ * ========================================================================== */
+
+.gi-wtile--art {
+  padding: 9px;
+}
+
+.gi-wtile-art-layout {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.gi-wtile-thumb {
+  position: relative;
+  display: block;
+  width: 62px;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--night-900);
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 160ms var(--ease-pop);
+}
+.gi-wtile-thumb:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+.gi-wtile-thumb.is-alt {
+  border-color: var(--sun);
+  box-shadow: 0 0 0 1px var(--sun), 0 4px 12px rgba(255, 206, 46, 0.32);
+}
+.gi-wtile-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gi-wtile-tag {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font: 700 10px/1.2 var(--font-body);
+  background: rgba(16, 12, 42, 0.88);
+  color: var(--sun-hi);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+.gi-wtile-tag.is-leaf { color: var(--leaf); }
+.gi-wtile-tag.is-coral { color: var(--coral-hi); }
+.gi-wtile-tag.is-sky { color: var(--sky); }
+.gi-wtile-tag.is-violet { color: #d6a4ff; }
+
+.gi-wtile-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 004 美肌温泉 rising warm steam effect */
+.gi-spring-steam {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.gi-spring-steam i {
+  position: absolute;
+  bottom: -12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 198, 224, 0.65), transparent 70%);
+  animation: gi-steam-rise 1.6s ease-out infinite;
+}
+.gi-spring-steam i:nth-child(1) { left: 18%; animation-delay: 0ms; }
+.gi-spring-steam i:nth-child(2) { left: 48%; animation-delay: 380ms; }
+.gi-spring-steam i:nth-child(3) { left: 74%; animation-delay: 760ms; }
+
+@keyframes gi-steam-rise {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  30% { opacity: 0.9; }
+  100% { transform: translateY(-90px) scale(1.6); opacity: 0; }
+}
+
+/* Unified Egg / Pregnancy Stone Hatch Overlay */
+.gi-hatch-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(11, 7, 30, 0.84);
+  backdrop-filter: blur(8px);
+}
+
+.gi-hatch-stage {
+  position: relative;
+  width: min(360px, 100%);
+  padding: 26px 22px 22px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--panel-2), var(--night-900));
+  border: var(--line) solid var(--sun);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65), 0 0 36px rgba(255, 206, 46, 0.25);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.gi-hatch-rays {
+  position: absolute;
+  inset: -40%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 214, 72, 0.14) 0deg 12deg, transparent 12deg 24deg);
+  animation: gi-hatch-spin 16s linear infinite;
+  pointer-events: none;
+}
+
+.gi-hatch-card-wrap {
+  position: relative;
+  width: 148px;
+  aspect-ratio: 3 / 4;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 3px solid var(--sun);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  animation: gi-hatch-pop 680ms var(--ease-pop) both;
+}
+
+.gi-hatch-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.gi-hatch-crack-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgba(255, 248, 210, 0.95), transparent 72%);
+  animation: gi-hatch-flash 720ms ease-out forwards;
+  pointer-events: none;
+}
+
+.gi-hatch-kicker {
+  position: relative;
+  font: 700 12px/1 var(--font-body);
+  letter-spacing: 0.08em;
+  color: var(--sun);
+}
+
+.gi-hatch-title {
+  position: relative;
+  margin: 0;
+  font: 400 22px/1.2 var(--font-display);
+  color: var(--cream);
+}
+
+.gi-hatch-desc {
+  position: relative;
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--on-night-2);
+}
+
+@keyframes gi-hatch-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes gi-hatch-pop {
+  0% { transform: scale(0.72) rotate(-6deg); }
+  25% { transform: scale(0.95) rotate(5deg); }
+  50% { transform: scale(0.9) rotate(-4deg); }
+  75% { transform: scale(1.08) rotate(1deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@keyframes gi-hatch-flash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+/* 024 如果电视 Preview Channel Modal */
+.gi-tv-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 2px solid var(--sky);
+  background: linear-gradient(180deg, rgba(16, 26, 62, 0.96), rgba(9, 12, 34, 0.98));
+  box-shadow: inset 0 0 24px rgba(88, 194, 255, 0.22);
+}
+.gi-tv-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  font: 700 12px/1.2 var(--font-body);
+  border: var(--line-thin) solid var(--ink-900);
+}
+.gi-tv-badge.is-fortune { background: var(--sun); color: var(--ink-900); }
+.gi-tv-badge.is-negative { background: var(--coral); color: var(--cream); }
+.gi-tv-badge.is-duel { background: var(--violet); color: var(--cream); }
+
+/* 021 骷髅眼镜 — subtle pack X-ray spectral aura */
+.counter-pack.is-skull-xray {
+  filter: drop-shadow(0 0 18px rgba(139, 233, 253, 0.45)) drop-shadow(0 0 6px rgba(242, 193, 78, 0.35));
+}
+.counter-pack.is-skull-xray::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 22px;
+  border: 2px dashed rgba(139, 233, 253, 0.52);
+  pointer-events: none;
+  animation: gi-xray-pulse 2.2s ease-in-out infinite;
+}
+@keyframes gi-xray-pulse {
+  0%, 100% { opacity: 0.42; transform: scale(0.99); }
+  50% { opacity: 0.9; transform: scale(1.02); }
+}

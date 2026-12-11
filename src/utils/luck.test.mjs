@@ -23,10 +23,12 @@ import {
   computeNextLuck,
   drawPack,
   getSpecialCardEffect,
+  passbookFloorForLevel,
+  riskDiceMaxChargesForLevel,
   summarizePackOdds,
 } from "../game-rules.js";
 
-test("higher luck visibly increases SS/S/A odds and full-art chance", () => {
+test("higher luck visibly increases SS/S/A odds while alt-art chance is cleanly decoupled via altMult & 004 hot-spring burst", () => {
   const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
   const odds0 = summarizePackOdds(cards, adventure, 0);
   const odds100 = summarizePackOdds(cards, adventure, 100);
@@ -38,8 +40,15 @@ test("higher luck visibly increases SS/S/A odds and full-art chance", () => {
 
   assert.ok(ss100 > ss0 * 3, `expected SS odds to grow >3x at 100 luck (${ss0} -> ${ss100})`);
   assert.ok(matte100 < matte0 * 0.65, `expected matte odds to shrink significantly (${matte0} -> ${matte100})`);
+  // Dual-track: luck alone does NOT inflate alt-art chance; dedicated altMult & 004 burst window do!
   assert.equal(Number(computeEffectiveAltChance(0.04, 0).toFixed(2)), 0.04);
-  assert.equal(Number(computeEffectiveAltChance(0.04, 100).toFixed(2)), 0.18);
+  assert.equal(Number(computeEffectiveAltChance(0.04, 100).toFixed(2)), 0.04);
+  assert.equal(Number(computeEffectiveAltChance(0.04, 0, { altBurstMult: 2.5 }).toFixed(2)), 0.10);
+  // 013 passbook floor scales cleanly 10/20/30/40/50 by card level; 025 dice cap scales 1..5
+  assert.equal(passbookFloorForLevel(1), 10);
+  assert.equal(passbookFloorForLevel(5), 50);
+  assert.equal(riskDiceMaxChargesForLevel(1), 1);
+  assert.equal(riskDiceMaxChargesForLevel(5), 5);
 });
 
 test("max luck (100/100) guarantees at least one A/S/SS card or Full-Art pull", () => {
@@ -200,8 +209,12 @@ test("Risky Dice stays locked until owning 025, then unlocks 5/5 charges and pre
   assert.equal(blocked.locked, false);
   assert.equal(blocked.state.charges, 0);
 
-  // Advance remaining 60s -> 1 charge restored
-  const restored = computeDiceState({ diceAccrualAt: cur.nextAccrualAt, now: t1 + 60_000, ownsDice: true });
+  // Advance remaining interval -> 1 charge restored
+  const restored = computeDiceState({
+    diceAccrualAt: cur.nextAccrualAt,
+    now: t1 + (RISK_DICE_CHARGE.ownedIntervalMs - 60_000),
+    ownsDice: true,
+  });
   assert.equal(restored.charges, 1);
 });
 
@@ -310,9 +323,9 @@ test("lucky floor relics (013/017/020/084) raise reset starting luck and list bo
   assert.equal(allFloor.contributors.length, 4);
   assert.equal(computeLuckyFloor(new Set([RAINBOW_DIAMOND_CARD_ID, SILVER_HOUND_CARD_ID, BLUE_PLANET_CARD_ID])).total, 0);
 
-  // 017 Angel's Breath grants passive +2% full-art chance
+  // 017 Angel's Breath + dedicated altMult / 004 burst window scale full-art independently of luck
   assert.equal(Number(computeEffectiveAltChance(0.04, 0, { hasAngelBreath: true }).toFixed(2)), 0.06);
-  assert.equal(Number(computeEffectiveAltChance(0.04, 100, { hasAngelBreath: true }).toFixed(2)), 0.20);
+  assert.equal(Number(computeEffectiveAltChance(0.04, 100, { hasAngelBreath: true, altMult: 1.5, altBurstMult: 2 }).toFixed(2)), 0.18);
 
   // 098 Silver Hound grants extra luck on duplicate draws once 013 is owned
   const dupBase = computeNextLuck({

@@ -1,19 +1,14 @@
 /* ============================================================================
- * GREED ISLAND v2 — Scarce A/S/SS Auxiliary Sub-Affixes (Master Plan §四.1)
+ * GREED ISLAND v2 — Scarce A/S/SS Auxiliary Sub-Affixes (v6 Finalized)
  *
  * Only 7 auxiliary sub-affixes exist, exclusively at A / S / SS ranks:
  *  - expand   扩容: A 半页 | S 不占页 | SS 不占页且 Book! 容量 +1 页
- *  - amplify  增幅: 主词条/Buff 强度 +15% / +30% / +50%
+ *  - amplify  增幅: 主效果与 Buff +10% / +25% / +50%
  *  - haste    迅捷: 产出或冷却速度 +20% / +35% / +50%
  *  - capacity 丰饶: 储存格数或次数上限 +1 / +2 / +3
- *  - insight  悟性: 成长/孵化效率 +50% / ×2 / ×2 且满级效能再 +15%
+ *  - insight  悟性: 成长与孵化效率 +50% / +75% / ×2
  *  - wander   旅运: 每次触发额外推进 +5 / +10 / +18 旅途事件进度
- *  - fortune  吉兆: 触发时 15% / 25%(+2奇运) / 40%(+4奇运) 概率双倍效果
- *
- * Drop cadence:
- *  - Normal pull: 72% clean (no sub-affix) / 28% awaken 1 A/S/SS sub-affix
- *  - Full-Art pull: 100% guaranteed 1 A/S/SS sub-affix
- *  - Supports 054 千年凤蝶 buff (+30%..+80% awaken rate or guaranteed high tier)
+ *  - fortune  吉兆: 5% / 10% / 25% 概率触发双倍效果
  * ============================================================================ */
 
 import type {
@@ -67,8 +62,8 @@ export const SUB_AFFIX_DEFS = Object.freeze({
     name: "增幅",
     weight: 16,
     values: {
-      A: 0.15,
-      S: 0.3,
+      A: 0.1,
+      S: 0.25,
       SS: 0.5,
     },
     text: (v) => `主效果与 Buff +${Math.round(v * 100)}%`,
@@ -107,19 +102,17 @@ export const SUB_AFFIX_DEFS = Object.freeze({
     weight: 14,
     values: {
       A: { growthMult: 1.5, maxLevelBonus: 0 },
-      S: { growthMult: 2, maxLevelBonus: 0 },
-      SS: { growthMult: 2, maxLevelBonus: 0.15 },
+      S: { growthMult: 1.75, maxLevelBonus: 0 },
+      SS: { growthMult: 2, maxLevelBonus: 0 },
     },
     text: (v) =>
-      v.maxLevelBonus > 0
-        ? `成长 ×2，满级再 +${Math.round(v.maxLevelBonus * 100)}%`
-        : v.growthMult >= 2
-          ? "成长与孵化效率 ×2"
-          : "成长与孵化效率 +50%",
+      v.growthMult >= 2
+        ? "成长 ×2"
+        : `成长与孵化效率 +${Math.round((v.growthMult - 1) * 100)}%`,
     detail: (v) =>
-      v.maxLevelBonus > 0
-        ? `本卡成长与孵化效率 ×2，满级后整体效能额外 +${Math.round(v.maxLevelBonus * 100)}%`
-        : `本卡成长与孵化效率提升至 ×${v.growthMult}`,
+      v.growthMult >= 2
+        ? "本卡成长与孵化效率翻倍（×2）"
+        : `本卡成长与孵化效率提升 +${Math.round((v.growthMult - 1) * 100)}%`,
   } satisfies SubAffixSpec<{ growthMult: number; maxLevelBonus: number }>,
 
   wander: {
@@ -140,18 +133,12 @@ export const SUB_AFFIX_DEFS = Object.freeze({
     name: "吉兆",
     weight: 15,
     values: {
-      A: { doubleChance: 0.15, bonusLuck: 0 },
-      S: { doubleChance: 0.25, bonusLuck: 2 },
-      SS: { doubleChance: 0.4, bonusLuck: 4 },
+      A: { doubleChance: 0.05, bonusLuck: 0 },
+      S: { doubleChance: 0.1, bonusLuck: 0 },
+      SS: { doubleChance: 0.25, bonusLuck: 0 },
     },
-    text: (v) =>
-      v.bonusLuck > 0
-        ? `${Math.round(v.doubleChance * 100)}% 双倍，奇运 +${v.bonusLuck}`
-        : `${Math.round(v.doubleChance * 100)}% 触发双倍`,
-    detail: (v) =>
-      `触发本卡组件时有 ${Math.round(v.doubleChance * 100)}% 概率触发双倍效果${
-        v.bonusLuck > 0 ? `，并额外获得 +${v.bonusLuck} 奇运` : ""
-      }`,
+    text: (v) => `${Math.round(v.doubleChance * 100)}% 触发双倍`,
+    detail: (v) => `触发本卡组件时有 ${Math.round(v.doubleChance * 100)}% 概率触发双倍效果`,
   } satisfies SubAffixSpec<{ doubleChance: number; bonusLuck: number }>,
 });
 
@@ -354,10 +341,17 @@ export function toggleEquippedSubAffixV5(
   return [...state.equipped.slice(1), id];
 }
 
+export function upgradeSubAffixRank(rank: SubAffixRank, steps = 1): SubAffixRank {
+  const order = subAffixRankOrder(rank);
+  const next = Math.min(3, order + Math.max(0, Math.floor(steps)));
+  return next >= 3 ? "SS" : next === 2 ? "S" : "A";
+}
+
 /** Computes aggregate modifiers contributed by equipped v5 sub-affixes on a card. */
 export function evaluateCardSubAffixMods(
   entry: Partial<CardAffixStateV5> | null | undefined,
   hasAltArt = false,
+  opts: { forceMaxRank?: boolean; rankStepBonus?: number; extraAffixes?: SubAffix[] } = {},
 ): {
   pageCostOverride: number | null;
   bonusPages: number;
@@ -372,6 +366,28 @@ export function evaluateCardSubAffixMods(
   equippedDescriptors: SubAffixDescriptor[];
 } {
   const norm = normalizeCardAffixStateV5(entry, hasAltArt);
+  const effectiveMap = new Map<SubAffixId, SubAffixRank>();
+  for (const id of norm.equipped) {
+    const found = norm.unlocked.find((a) => a.id === id);
+    if (!found) continue;
+    let rank = found.rank;
+    if (opts.forceMaxRank) rank = "SS";
+    else if (opts.rankStepBonus && opts.rankStepBonus > 0) rank = upgradeSubAffixRank(rank, opts.rankStepBonus);
+    effectiveMap.set(id, rank);
+  }
+  if (Array.isArray(opts.extraAffixes)) {
+    for (const extra of opts.extraAffixes) {
+      if (!extra || !isSubAffixId(extra.id)) continue;
+      let rank = normalizeSubAffixRank(extra.rank);
+      if (opts.forceMaxRank) rank = "SS";
+      else if (opts.rankStepBonus && opts.rankStepBonus > 0) rank = upgradeSubAffixRank(rank, opts.rankStepBonus);
+      const prev = effectiveMap.get(extra.id);
+      if (!prev || subAffixRankOrder(rank) > subAffixRankOrder(prev)) {
+        effectiveMap.set(extra.id, rank);
+      }
+    }
+  }
+
   let pageCostOverride: number | null = null;
   let bonusPages = 0;
   let amplifyBonus = 0;
@@ -384,12 +400,9 @@ export function evaluateCardSubAffixMods(
   let fortuneLuck = 0;
   const equippedDescriptors: SubAffixDescriptor[] = [];
 
-  for (const id of norm.equipped) {
-    const found = norm.unlocked.find((a) => a.id === id);
-    if (!found) continue;
-    const desc = describeSubAffix(found);
+  for (const [id, rank] of effectiveMap.entries()) {
+    const desc = describeSubAffix({ id, rank });
     if (desc) equippedDescriptors.push(desc);
-    const rank = found.rank;
     switch (id) {
       case "expand": {
         const v = SUB_AFFIX_DEFS.expand.values[rank];

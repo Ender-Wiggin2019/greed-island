@@ -29,6 +29,8 @@ import {
 } from "../book-engine";
 import { describeSubAffix, normalizeCardAffixStateV5, toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { getWidgetManifest } from "../domain/widgets-engine.ts";
+import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
+import { hasCardTag } from "../domain/card-tags.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { STARTER_CARD_ID } from "../game-rules";
 import { thumbURL } from "../game";
@@ -208,11 +210,12 @@ function PageMeter({ layout, nextUnlock, onLockedTap }) {
   );
 }
 
-/** A card in a battle-page pocket: art, edition finish, page stamps, growth + vault read-outs. */
-function PocketCard({ slot, growth = null, vault = null, lifted, incoming }) {
+/** A card in a battle-page pocket: art, edition finish, page stamps, growth + vault + pipeline mult read-outs. */
+function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted, incoming }) {
   const card = slot.card || fallbackCard(slot.cardId);
   const tier = getRarityTier(card);
   const showDock = !slot.overflow && (growth || vault);
+  const multVal = pipeSlot && pipeSlot.effectiveMult > 1.05 ? Math.round(pipeSlot.effectiveMult * 100) / 100 : null;
   return (
     <div
       className={[
@@ -231,6 +234,22 @@ function PocketCard({ slot, growth = null, vault = null, lifted, incoming }) {
         <CardFace card={card} variant={slot.isAlt ? "alt" : "normal"} lite compact thumbnail />
         <EditionLayers affixes={slot.activeAffixes} />
         <SleeveShine />
+        {multVal && !slot.overflow && (
+          <span
+            className="gb-stamp"
+            style={{
+              top: 4,
+              right: 4,
+              left: "auto",
+              background: "rgba(242, 193, 78, 0.92)",
+              color: "#1b1408",
+              fontWeight: 800,
+            }}
+            title={`自左向右光环联动后效能 ×${multVal}`}
+          >
+            ×{multVal}
+          </span>
+        )}
         {slot.free && !slot.overflow && <span className="gb-stamp is-free">不占页</span>}
         {slot.pageCost > 1 && !slot.overflow && <span className="gb-stamp is-heavy">占 {slot.pageCost} 页</span>}
         {slot.overflow && <span className="gb-stamp is-overflow">页数不够</span>}
@@ -366,6 +385,9 @@ export default function BookStage({
   inspecting = false,
   focus = "battle",
   onSaveDeck,
+  onRenamePreset,
+  onBindCushion,
+  onTriggerGmToy,
   onUpdateCardAffix,
   onInspectCard,
   onClose,
@@ -453,18 +475,28 @@ export default function BookStage({
     return set;
   }, [owned]);
 
-  /* ---------- Album stats (收录 / 异画) ---------- */
+  /* ---------- Album stats (收录 / 异画 — 166 regular cards, permanently keeps depleted consumables) ---------- */
+  const catalogUnlockedSet = useMemo(
+    () => new Set((Array.isArray(bookState?.catalogUnlocked) ? bookState.catalogUnlocked : []).map(String)),
+    [bookState?.catalogUnlocked],
+  );
+  const catalogAltUnlockedSet = useMemo(
+    () => new Set((Array.isArray(bookState?.catalogAltUnlocked) ? bookState.catalogAltUnlocked : []).map(String)),
+    [bookState?.catalogAltUnlocked],
+  );
   const albumStats = useMemo(() => {
     let total = 0;
+    let got = 0;
     let alt = 0;
     for (const c of cards) {
       if (c.type === "gm") continue;
+      const cid = String(c.id);
       total += 1;
-      if (altCardIds.has(String(c.id))) alt += 1;
+      if (ownedCardIds?.has?.(cid) || catalogUnlockedSet.has(cid)) got += 1;
+      if (altCardIds.has(cid) || catalogAltUnlockedSet.has(cid)) alt += 1;
     }
-    const got = ownedCardIds?.size || 0;
     return { total, got, alt, pct: total ? Math.round((got / total) * 100) : 0 };
-  }, [altCardIds, cards, ownedCardIds]);
+  }, [altCardIds, cards, catalogAltUnlockedSet, catalogUnlockedSet, ownedCardIds]);
 
   const evalDeck = useCallback(
     (d) =>
@@ -504,9 +536,36 @@ export default function BookStage({
     () => (previewDeck === deck ? committedEval : evalDeck(previewDeck)),
     [committedEval, deck, evalDeck, previewDeck],
   );
+  // Strict Left-to-Right (One-Pass DAG) pipeline for live synergy visualization!
+  const pipeline = useMemo(
+    () =>
+      evaluateBookPipeline({
+        deck: previewDeck,
+        basePages: deckEval.baseSlots,
+        cardExp: bookState?.cardExp || {},
+        v5Affixes: book?.v5Affixes || {},
+        widgets: bookState?.widgets || {},
+        activeOverlays: bookState?.activeOverlays || [],
+        altCardIds,
+        cushionTargetId: bookState?.cushionTargetId || null,
+        now,
+      }),
+    [altCardIds, book?.v5Affixes, bookState?.activeOverlays, bookState?.cardExp, bookState?.cushionTargetId, bookState?.widgets, deckEval.baseSlots, now, previewDeck],
+  );
+  const deckCreatures = useMemo(
+    () =>
+      deck
+        .filter((cid) => hasCardTag(cid, "creature"))
+        .map((cid) => ({ id: cid, name: byId.get(cid)?.name || cid })),
+    [byId, deck],
+  );
   const pageLayout = useMemo(
-    () => ({ capacity: deckEval.maxCapacity, basePages: deckEval.baseSlots, pagesUsed: deckEval.usedSlots }),
-    [deckEval],
+    () => ({
+      capacity: Math.max(deckEval.maxCapacity, pipeline.totalCapacity),
+      basePages: deckEval.baseSlots,
+      pagesUsed: pipeline.usedPages,
+    }),
+    [deckEval.baseSlots, deckEval.maxCapacity, pipeline.totalCapacity, pipeline.usedPages],
   );
 
   const vaultById = useMemo(() => new Map((deckEval.vaults || []).map((v) => [v.cardId, v])), [deckEval.vaults]);
@@ -565,8 +624,12 @@ export default function BookStage({
         v5Affixes,
         cardExp: bookState?.cardExp || {},
         affixStacks: bookState?.affixStacks || {},
+        gmUnlocked: bookState?.gmUnlocked || [],
+        catalogUnlocked: bookState?.catalogUnlocked || [],
+        catalogAltUnlocked: bookState?.catalogAltUnlocked || [],
+        consumables: bookState?.consumables || {},
       }),
-    [bookState?.affixStacks, bookState?.cardExp, cardAffixes, cards, deck, owned, v5Affixes],
+    [bookState?.affixStacks, bookState?.cardExp, bookState?.catalogAltUnlocked, bookState?.catalogUnlocked, bookState?.consumables, bookState?.gmUnlocked, cardAffixes, cards, deck, owned, v5Affixes],
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const tabStats = useMemo(() => binderTabStats(entries), [entries]);
@@ -737,13 +800,13 @@ export default function BookStage({
         await onSaveDeck?.(deck, {
           presetId: currentDraftPresetId,
           presetName: presets[currentDraftPresetId]?.name,
-          enforceCooldown: true,
+          enforceCooldown: false,
         });
         setDraftDeck(null);
         setDraftPresetId(null);
         setUnclaimedModalOpen(false);
         setLeaveInterceptOpen(false);
-        say("配置已生效！未动老卡保留进度，变动卡已重新计时。", "info");
+        say("配置已生效！未动卡片保留进度，长耗时养成卡移出已暂停。", "info");
         if (closeAfter) performClose();
         return true;
       } catch (e) {
@@ -1506,14 +1569,13 @@ export default function BookStage({
               presets={presets}
               activePresetId={activePresetId}
               draftPresetId={currentDraftPresetId}
-              cooldownRemainingMs={cooldownRemainingMs}
               onSelectPreset={selectPresetTab}
+              onRenamePreset={onRenamePreset}
             />
 
             <BookDraftConfirmBar
               isDirty={isDraftDirty}
               diff={draftDiff}
-              cooldownRemainingMs={cooldownRemainingMs}
               saving={savingDraft}
               onConfirm={requestConfirmDraft}
               onDiscard={discardDraft}
@@ -1563,6 +1625,7 @@ export default function BookStage({
                           slot={slot}
                           growth={growthOf(slot)}
                           vault={vaultById.get(slot.cardId) || null}
+                          pipeSlot={pipeline.byCardId.get(slot.cardId) || null}
                           lifted={isLifted && !incoming}
                           incoming={incoming}
                         />
@@ -1641,16 +1704,69 @@ export default function BookStage({
               })}
             </div>
 
-            {(passives.length > 0 || deck.length === 0 || !hasVaultInBook) && !tutorialPlace && (
+            {(pipeline.auraLinks.length > 0 || passives.length > 0 || deck.length === 0 || !hasVaultInBook) && !tutorialPlace && (
               <div className="gb-chips">
                 {deck.length === 0 && !drag ? (
-                  <span className="bks-chip is-hint">{mobile ? "长按下方卡牌拖进口袋，或点卡放入" : "从右页拖一张卡到口袋里"}</span>
+                  <span className="bks-chip is-hint">{mobile ? "长按下方卡牌拖进口袋，或点卡放入" : "从右页拖一张卡到口袋里（从左到右结算光环）"}</span>
                 ) : (
                   !hasVaultInBook && <span className="bks-chip is-hint">放进金库卡才会攒金币</span>
                 )}
+                {pipeline.auraLinks.map((link, idx) => {
+                  const fromName = byId.get(link.fromCardId)?.name || link.fromCardId;
+                  const toName = byId.get(link.toCardId)?.name || link.toCardId;
+                  return (
+                    <span
+                      key={`${link.fromCardId}-${link.toCardId}-${idx}`}
+                      className="bks-chip"
+                      style={{
+                        borderColor: "rgba(242, 193, 78, 0.55)",
+                        color: "var(--sun-hi)",
+                        background: "rgba(242, 193, 78, 0.12)",
+                      }}
+                      title={`${fromName} → ${toName}：${link.label}`}
+                    >
+                      {fromName} → {toName} · {link.label}
+                    </span>
+                  );
+                })}
                 {passives.map((p) => (
                   <span key={p.id} className="bks-chip">{p.text}</span>
                 ))}
+              </div>
+            )}
+
+            {deck.includes("030") && typeof onBindCushion === "function" && (
+              <div className="gb-chips" style={{ marginTop: 4 }}>
+                <span className="bks-chip" style={{ color: "var(--sun)" }}>
+                  愿望软垫：
+                </span>
+                {deckCreatures.length === 0 ? (
+                  <span className="bks-chip is-hint">放入任意【生物】卡可绑定翻倍</span>
+                ) : (
+                  deckCreatures.map((cr) => {
+                    const bound = bookState?.cushionTargetId === cr.id;
+                    return (
+                      <button
+                        key={cr.id}
+                        type="button"
+                        className="bks-chip"
+                        style={{
+                          cursor: "pointer",
+                          borderColor: bound ? "var(--sun)" : undefined,
+                          background: bound ? "rgba(242, 193, 78, 0.22)" : undefined,
+                          color: bound ? "var(--sun-hi)" : undefined,
+                        }}
+                        onClick={() => {
+                          playClick();
+                          onBindCushion(bound ? null : cr.id);
+                        }}
+                      >
+                        {cr.name}
+                        {bound ? " ×2" : ""}
+                      </button>
+                    );
+                  })
+                )}
               </div>
             )}
 
@@ -1792,6 +1908,10 @@ export default function BookStage({
             onToggleAffix={toggleAffix}
             onDetail={(card, variant) => onInspectCard?.(card, variant)}
             onClose={() => setSelected(null)}
+            deckCreatures={deckCreatures}
+            cushionTargetId={bookState?.cushionTargetId || null}
+            onBindCushion={onBindCushion}
+            onTriggerGmToy={onTriggerGmToy}
           />
         </>
       )}
@@ -1829,7 +1949,6 @@ export default function BookStage({
         open={leaveInterceptOpen}
         diff={draftDiff}
         saving={savingDraft}
-        cooldownRemainingMs={cooldownRemainingMs}
         onConfirmAndLeave={() => {
           void executeSaveDraft({ closeAfter: true });
         }}

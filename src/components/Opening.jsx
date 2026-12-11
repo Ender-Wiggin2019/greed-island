@@ -2260,7 +2260,16 @@ export default function Opening({
           <div className="fan-under">
             {dupGain > 0 && (
               <span className="gi-buff-chip is-leaf" style={{ minHeight: 24, fontSize: 11 }}>
-                {leveledUp ? `Lv.${newLevel} 升级!` : `成长经验 +${dupGain}`}
+                {leveledUp
+                  ? `Lv.${newLevel} 升阶!`
+                  : item.isAlt && dupGain >= 6
+                    ? `全幅突破 · +${dupGain} 张`
+                    : `同名张数 +${dupGain}`}
+              </span>
+            )}
+            {Number(item.entry?.overflowRefund) > 0 && (
+              <span className="gi-buff-chip is-sun" style={{ minHeight: 24, fontSize: 11 }}>
+                满级返还 +{item.entry.overflowRefund} 金币
               </span>
             )}
             {v5Sub && (
@@ -2400,8 +2409,15 @@ export default function Opening({
                   {Number(castItem.entry?.dupExpGain) > 0 && (
                     <span className="gi-buff-chip is-leaf">
                       {castItem.entry?.leveledUp
-                        ? `Lv.${castItem.entry?.newLevel || 2} 成长升级!`
-                        : `同名融合 · 成长经验 +${castItem.entry.dupExpGain}`}
+                        ? `Lv.${castItem.entry?.newLevel || 2} 升阶达成!`
+                        : castItem.isAlt && Number(castItem.entry.dupExpGain) >= 6
+                          ? `全幅突破 · +${castItem.entry.dupExpGain} 张`
+                          : `同名融合 · 张数 +${castItem.entry.dupExpGain}`}
+                    </span>
+                  )}
+                  {Number(castItem.entry?.overflowRefund) > 0 && (
+                    <span className="gi-buff-chip is-sun">
+                      满级溢出返还 +{castItem.entry.overflowRefund} 金币
                     </span>
                   )}
                   {castSubAffix && (

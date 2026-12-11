@@ -391,14 +391,21 @@ function Game() {
     [collection],
   );
 
-  const ownedCardIds = useMemo(
-    () => new Set(collection.filter(({ card }) => card.type !== "gm").map(({ card }) => card.id)),
-    [collection],
-  );
-  const altCardIds = useMemo(
-    () => new Set(collection.filter(({ variant }) => variant === "alt").map(({ card }) => card.id)),
-    [collection],
-  );
+  const ownedCardIds = useMemo(() => {
+    const s = new Set(collection.filter(({ card }) => card.type !== "gm").map(({ card }) => card.id));
+    for (const id of session?.bookState?.catalogUnlocked || session?.book?.catalogUnlocked || []) {
+      const card = byId.get(String(id));
+      if (!card || card.type !== "gm") s.add(String(id));
+    }
+    return s;
+  }, [byId, collection, session?.book?.catalogUnlocked, session?.bookState?.catalogUnlocked]);
+  const altCardIds = useMemo(() => {
+    const s = new Set(collection.filter(({ variant }) => variant === "alt").map(({ card }) => card.id));
+    for (const id of session?.bookState?.catalogAltUnlocked || session?.book?.catalogAltUnlocked || []) {
+      s.add(String(id));
+    }
+    return s;
+  }, [collection, session?.book?.catalogAltUnlocked, session?.bookState?.catalogAltUnlocked]);
   const ownedTypes = ownedCardIds.size;
   const storyProgress = useMemo(() => getStoryProgress(ownedCardIds), [ownedCardIds]);
   const collectibleCount = useMemo(
@@ -822,6 +829,7 @@ function Game() {
 
   const [adventureStage, setAdventureStage] = useState(null);
   const [journeyNotice, setJourneyNotice] = useState(null);
+  const [tvPreview, setTvPreview] = useState(null);
   const [triggeringJourney, setTriggeringJourney] = useState(false);
   const sessionRef = useRef(null);
   sessionRef.current = session;
@@ -834,14 +842,42 @@ function Game() {
     (payload, from) => adventureCall("widgets/interact", payload, from),
     [adventureCall],
   );
-  const triggerJourney = useCallback(async (from) => {
+  const renamePreset = useCallback(
+    (presetId, name) => adventureCall("presets/rename", { presetId, name }),
+    [adventureCall],
+  );
+  const bindCushion = useCallback(
+    (creatureId) => adventureCall("book/bind-cushion", { creatureId }),
+    [adventureCall],
+  );
+  const triggerGmToy = useCallback(
+    async (cardId, targetId = null) => {
+      const res = await adventureCall("gm/toy", { cardId, ...(targetId ? { targetId } : {}) });
+      if (res?.text) {
+        setJourneyNotice({
+          title: "GM 暗域特权发动",
+          subtitle: `№ ${cardId}`,
+          narration: res.text,
+          rewardText: "岛屿底层规则已按你的意志响应",
+        });
+      }
+      return res;
+    },
+    [adventureCall],
+  );
+  const triggerJourney = useCallback(async (from, tvAction = "auto") => {
     if (triggeringJourney) return;
     setTriggeringJourney(true);
     try {
-      const res = await adventureCall("events/trigger", {}, from);
-      if (res?.battle) {
+      const res = await adventureCall("events/trigger", tvAction && tvAction !== "auto" ? { tvAction } : {}, from);
+      if (res?.journey?.kind === "tv_preview") {
+        setTvPreview(res.journey);
+        setJourneyNotice(null);
+      } else if (res?.battle) {
+        setTvPreview(null);
         openAdventureStage({ battle: res.battle });
       } else if (res?.journey) {
+        setTvPreview(null);
         setJourneyNotice(res.journey);
       }
     } finally {
@@ -1528,6 +1564,7 @@ function Game() {
                     unlockedPacks={session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     discountRate={session?.book?.discountRate || 0}
+                    hasSkullXray={Boolean(session?.book?.hasSkullXray || (session?.book?.deck || []).includes("021"))}
                     revealReady={!opening}
                     railExtra={
                       <button
@@ -1645,6 +1682,9 @@ function Game() {
               inspecting={Boolean(detail)}
               focus={page === "album" ? "collection" : "battle"}
               onSaveDeck={saveBookDeck}
+              onRenamePreset={renamePreset}
+              onBindCushion={bindCushion}
+              onTriggerGmToy={triggerGmToy}
               onUpdateCardAffix={updateCardAffix}
               onInspectCard={showDetail}
               adventure={adventure}
@@ -1790,6 +1830,65 @@ function Game() {
               }}
             />
           </Dialog>
+        ) : tvPreview ? (
+          <Dialog
+            title="024 如果电视 · 频道预告"
+            onClose={() => {
+              playClick();
+              setTvPreview(null);
+            }}
+          >
+            <div className="gi-wmodal-body">
+              <div className="gi-tv-screen">
+                <span
+                  className={
+                    "gi-tv-badge " +
+                    (tvPreview.nature === "duel"
+                      ? "is-duel"
+                      : tvPreview.nature === "negative"
+                        ? "is-negative"
+                        : "is-fortune")
+                  }
+                >
+                  {tvPreview.nature === "duel"
+                    ? "战斗 · 猎人交锋"
+                    : tvPreview.nature === "negative"
+                      ? "负面 · 岛屿波折"
+                      : "正面 · 福缘奇遇"}
+                </span>
+                <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 19, color: "var(--cream)" }}>
+                  {tvPreview.title}
+                </h3>
+                <p className="gi-wmodal-desc" style={{ margin: 0 }}>
+                  {tvPreview.narration}
+                </p>
+              </div>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="gi-btn gi-btn--night"
+                  disabled={triggeringJourney || Boolean(tvPreview.preview?.rerolled)}
+                  onClick={(e) => {
+                    playClick();
+                    void triggerJourney(e.currentTarget, "reroll");
+                  }}
+                >
+                  {tvPreview.preview?.rerolled ? "本轮已换台" : "按遥控器换台（限 1 次）"}
+                </button>
+                <button
+                  type="button"
+                  className="gi-btn"
+                  disabled={triggeringJourney}
+                  onClick={(e) => {
+                    playClick();
+                    void triggerJourney(e.currentTarget, "confirm");
+                  }}
+                >
+                  {triggeringJourney ? "切入信号…" : "进入此频道"}
+                </button>
+              </div>
+            </div>
+          </Dialog>
         ) : journeyNotice ? (
           <Dialog
             title={journeyNotice.subtitle || journeyNotice.title}
@@ -1881,18 +1980,18 @@ function Game() {
               <article>
                 <Crown />
                 <div>
-                  <h3>BOOK 秘宝工作台</h3>
+                  <h3>BOOK 秘宝工作台与左→右联动</h3>
                   <p>
-                    把卡牌放入 <b>Book!</b> 并点击【确认配置】后，桌面工作台就会长出对应的半屏互动组件（如奇兽姿态 Buff、温养孵蛋、幸运存折、进入 3D 风险骰子赌台、脱拉A梦领金币等）。
+                    把卡牌放入 <b>Book!</b> 并点击【确认配置】后，桌面工作台就会长出对应卡画的互动组件（如温养孵蛋、圣地修行、消耗品使用与 036 回收屋修复、3D 风险骰子赌台等）。出战页严格按<b>从左到右</b>顺序结算光环，排布顺序本身就是策略。
                   </p>
                 </div>
               </article>
               <article>
                 <BookOpen />
                 <div>
-                  <h3>三预设单激活 · 卡牌成长</h3>
+                  <h3>三套自由预设 · 抽卡张数成长</h3>
                   <p>
-                    Book! 支持 <b>日常产出 / 孵化成长 / 事件对战</b> 3 套预设，同时仅 1 套生效。重复抽到同名卡自动转化为本卡成长经验（普通 +3 / 异画 +8），稳步升级。
+                    Book! 提供 <b>配置 1 / 配置 2 / 配置 3</b> 三套中性预设，可自由重命名且随时零冷却切换。重复抽到同名卡按张数稳步升阶（升级需 1 / 2 / 4 / 8 张；抽中全幅异画直接视作 +6 张并解锁额外特权）。
                   </p>
                 </div>
               </article>

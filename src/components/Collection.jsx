@@ -40,6 +40,8 @@ import {
   toggleEquippedSubAffixV5,
 } from "../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
+import { getCardTagDescriptors } from "../domain/card-tags.ts";
+import { isConsumableCard } from "../domain/consumables.ts";
 import {
   ANGEL_BREATH_CARD_ID,
   BLUE_PLANET_CARD_ID,
@@ -127,9 +129,13 @@ export function CardDetail({
   const altCopies = owned.get(card.id + "-alt") || 0;
   const totalCopies = normalCopies + altCopies;
   const isGM = card.type === "gm";
+  const catalogUnlocked = Array.isArray(book?.catalogUnlocked) && book.catalogUnlocked.includes(String(card.id));
+  const catalogAltUnlocked = Array.isArray(book?.catalogAltUnlocked) && book.catalogAltUnlocked.includes(String(card.id));
+  const consumableStock = isConsumableCard(String(card.id)) ? book?.consumables?.[card.id] || null : null;
+  const cardTags = getCardTagDescriptors(String(card.id));
 
-  const canViewNormal = isGM || normalCopies > 0;
-  const canViewAlt = altCopies > 0;
+  const canViewNormal = isGM || normalCopies > 0 || catalogUnlocked;
+  const canViewAlt = altCopies > 0 || catalogAltUnlocked;
 
   // Ensure initial variant is strictly an unlocked variant
   const safeInitial =
@@ -248,6 +254,12 @@ export function CardDetail({
             等级 {formatRankLimit(card)}
           </span>
           <span>{typeName[card.type]}</span>
+          {cardTags.map((t) => (
+            <span key={t.id}>{t.label}</span>
+          ))}
+          {consumableStock && (
+            <span>余 {consumableStock.remaining}/{consumableStock.max} 次</span>
+          )}
           {eventOnly && <em className="gb-event-chip">事件限定</em>}
           {(card.limit != null || card.limitText === "∞") && (
             <span>转换上限 {card.limit ?? card.limitText}</span>
@@ -272,7 +284,17 @@ export function CardDetail({
                 <strong>{primarySummary.name}{ownsCard ? ` · Lv.${primarySummary.level}` : ""}</strong>
               </div>
               <span className={"dap-status" + (inBook ? " is-in-book" : "")}>
-                {inBook ? "在 Book! 中 · 生效" : ownsCard ? (primarySummary.maxed ? "已满级" : `经验 ${primarySummary.exp}/${primarySummary.nextExp}`) : "未收藏"}
+                {inBook
+                  ? "在 Book! 中 · 生效"
+                  : ownsCard
+                    ? primarySummary.maxed
+                      ? "已满级"
+                      : primarySummary.stepNeed != null
+                        ? `升阶 ${primarySummary.stepCopies}/${primarySummary.stepNeed} 张`
+                        : `累计 ${primarySummary.exp}/${primarySummary.nextExp} 张`
+                    : catalogUnlocked
+                      ? "已耗尽 · 图鉴保留"
+                      : "未收藏"}
               </span>
             </div>
 
@@ -286,7 +308,7 @@ export function CardDetail({
                   <div className="gi-wtile-fill" style={{ width: `${Math.round(primarySummary.progress * 100)}%` }} />
                 </div>
                 <small style={{ display: "block", color: "var(--on-night-2)", marginBottom: 8 }}>
-                  重复抽到同名卡自动转化成长经验（普通 +3 / 异画 +8）
+                  重复抽到同名卡按张数升阶（升阶需 1 / 2 / 4 / 8 张；抽中全幅异画直接计作 +6 张）
                   {primarySummary.altBoostLabel ? ` · ${primarySummary.altBoostLabel}` : ""}
                 </small>
               </>
@@ -556,11 +578,11 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
     const query = q.toLowerCase().trim();
     const list = [];
     for (const card of cards) {
+      if (card.type === "gm") continue;
       if (type !== "all" && card.type !== type) continue;
       const nNorm = owned.get(card.id + "-normal") || 0;
       const nAlt = owned.get(card.id + "-alt") || 0;
-      const isGM = card.type === "gm";
-      const discovered = isGM || nNorm > 0 || nAlt > 0;
+      const discovered = nNorm > 0 || nAlt > 0;
       if (rankFilter !== "all") {
         if (!discovered) continue;
         if (getRarityTier(card).id !== rankFilter) continue;

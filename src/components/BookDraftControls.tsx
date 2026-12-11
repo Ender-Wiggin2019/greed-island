@@ -1,66 +1,122 @@
-import React from "react";
+import React, { useState } from "react";
+import { Pencil, Check } from "lucide-react";
 import Dialog from "./Dialog.jsx";
-import { HourglassGlyph } from "./IslandGlyphs.jsx";
 import type { BookDraftDiff, BookPreset, BookPresetId } from "../domain/types.ts";
 import { BOOK_PRESET_IDS } from "../domain/book-presets.ts";
 import { playClick, playDialClick } from "../utils/sound.js";
-
-function formatClock(ms: number): string {
-  const sec = Math.max(0, Math.ceil(ms / 1000));
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
 
 export interface BookPresetBarProps {
   presets: Record<BookPresetId, BookPreset>;
   activePresetId: BookPresetId;
   draftPresetId: BookPresetId;
-  cooldownRemainingMs: number;
+  cooldownRemainingMs?: number;
   onSelectPreset: (id: BookPresetId) => void;
+  onRenamePreset?: (id: BookPresetId, newName: string) => void;
 }
 
-/** Single-active 3-preset tab strip (日常产出 / 孵化成长 / 事件对战) + swap CD hourglass */
+/**
+ * Single-active 3-preset tab strip (neutral default 配置 1/2/3, player-renameable, ZERO global swap CD!).
+ */
 export function BookPresetBar({
   presets,
   activePresetId,
   draftPresetId,
-  cooldownRemainingMs,
   onSelectPreset,
+  onRenamePreset,
 }: BookPresetBarProps) {
+  const [editingId, setEditingId] = useState<BookPresetId | null>(null);
+  const [nameInput, setNameInput] = useState("");
+
+  function commitRename(id: BookPresetId) {
+    const trimmed = nameInput.trim().slice(0, 12);
+    setEditingId(null);
+    if (trimmed && trimmed !== presets[id]?.name) {
+      onRenamePreset?.(id, trimmed);
+    }
+  }
+
   return (
     <div className="gi-preset-strip" role="tablist" aria-label="Book! 预设方案">
       {BOOK_PRESET_IDS.map((id) => {
         const preset = presets[id];
         const isDraftSelected = draftPresetId === id;
         const isLiveActive = activePresetId === id;
+        const isEditing = editingId === id;
+        if (isEditing) {
+          return (
+            <form
+              key={id}
+              className="gi-preset-rename-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                commitRename(id);
+              }}
+              style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+            >
+              <input
+                type="text"
+                value={nameInput}
+                maxLength={12}
+                autoFocus
+                aria-label="自定义预设名称"
+                onChange={(e) => setNameInput(e.target.value)}
+                onBlur={() => commitRename(id)}
+                style={{
+                  width: 96,
+                  padding: "4px 8px",
+                  borderRadius: "var(--r-pill)",
+                  border: "var(--line-thin) solid var(--sun)",
+                  background: "var(--night-900)",
+                  color: "var(--cream)",
+                  fontSize: 12,
+                }}
+              />
+              <button type="submit" className="gi-btn gi-btn--sm" aria-label="保存名称" style={{ padding: "4px 6px" }}>
+                <Check size={13} />
+              </button>
+            </form>
+          );
+        }
         return (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={isDraftSelected}
-            className={"gi-preset-tab" + (isDraftSelected ? " is-active" : "")}
-            onClick={() => {
-              playDialClick();
-              onSelectPreset(id);
-            }}
-          >
-            <span>{preset.name}</span>
-            {isLiveActive && <small style={{ marginLeft: 4, opacity: 0.8 }}>· 生效</small>}
-          </button>
+          <div key={id} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isDraftSelected}
+              className={"gi-preset-tab" + (isDraftSelected ? " is-active" : "")}
+              onClick={() => {
+                playDialClick();
+                onSelectPreset(id);
+              }}
+            >
+              <span>{preset.name}</span>
+              {isLiveActive && <small style={{ marginLeft: 4, opacity: 0.8 }}>· 生效</small>}
+            </button>
+            {onRenamePreset && isDraftSelected && (
+              <button
+                type="button"
+                className="gi-preset-edit-btn"
+                title="重命名此预设"
+                aria-label={`重命名 ${preset.name}`}
+                onClick={() => {
+                  setNameInput(preset.name);
+                  setEditingId(id);
+                }}
+                style={{
+                  border: "none",
+                  background: "transparent",
+                  color: "var(--on-night-2)",
+                  padding: 4,
+                  cursor: "pointer",
+                  display: "inline-flex",
+                }}
+              >
+                <Pencil size={13} />
+              </button>
+            )}
+          </div>
         );
       })}
-      {cooldownRemainingMs > 0 && (
-        <span
-          className="gi-workbench-cd"
-          title="换组冷却结束后才能再次提交新配置"
-          style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
-        >
-          <HourglassGlyph size={12} />
-          <span>换组 CD {formatClock(cooldownRemainingMs)}</span>
-        </span>
-      )}
     </div>
   );
 }
@@ -68,34 +124,31 @@ export function BookPresetBar({
 export interface BookDraftConfirmBarProps {
   isDirty: boolean;
   diff: BookDraftDiff;
-  cooldownRemainingMs: number;
+  cooldownRemainingMs?: number;
   saving: boolean;
   onConfirm: () => void;
   onDiscard: () => void;
 }
 
-/** Bottom sticky confirmation bar while draft has unsaved changes */
+/** Bottom sticky confirmation bar while draft has unsaved changes (ZERO global swap cooldown!) */
 export function BookDraftConfirmBar({
   isDirty,
   diff,
-  cooldownRemainingMs,
   saving,
   onConfirm,
   onDiscard,
 }: BookDraftConfirmBarProps) {
   if (!isDirty) return null;
-  const rosterChanged = diff.addedIds.length > 0 || diff.removedIds.length > 0;
-  const cdBlocked = rosterChanged && cooldownRemainingMs > 0;
 
   return (
     <div className="gi-draft-bar" role="status" aria-live="polite">
       <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
         <span className="gi-draft-note">
-          新放入或撤下的产出类卡牌确认后将重新计时（保留在岗老卡不受影响）
+          调整顺序即时生效不重置；长周期工坊与奇蛋撤下自动暂停保进度
         </span>
         {diff.resetItems.length > 0 && (
           <small style={{ color: "var(--on-night-2)", fontSize: 11 }}>
-            重置计时：{diff.resetItems.map((item) => item.cardName).join("、")}
+            短周期产出重计：{diff.resetItems.map((item) => item.cardName).join("、")}
           </small>
         )}
       </div>
@@ -114,13 +167,13 @@ export function BookDraftConfirmBar({
         <button
           type="button"
           className="gi-btn gi-btn--sm"
-          disabled={saving || cdBlocked}
+          disabled={saving}
           onClick={() => {
             playClick();
             onConfirm();
           }}
         >
-          {saving ? "保存中…" : cdBlocked ? `冷却 ${formatClock(cooldownRemainingMs)}` : "确认配置"}
+          {saving ? "保存中…" : "确认配置"}
         </button>
       </div>
     </div>
@@ -135,7 +188,6 @@ export interface BookUnclaimedConfirmModalProps {
   onCancel: () => void;
 }
 
-/** Secondary confirmation listing specific cards whose unclaimed output will be cleared */
 export function BookUnclaimedConfirmModal({
   open,
   diff,
@@ -149,7 +201,7 @@ export function BookUnclaimedConfirmModal({
     <Dialog title="确认撤下未领产出的卡牌？" onClose={saving ? undefined : onCancel}>
       <div className="gi-wmodal-body">
         <p className="gi-wmodal-desc">
-          以下产出类卡牌仍有未领取的进度或收益，确认撤下后将归零并从 0:00 重新计时：
+          以下短周期产宝卡仍有未领取收益，确认撤下将清零当轮产出（长周期工坊与奇蛋会自动暂停保进度）：
         </p>
         <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6, fontSize: 13 }}>
           {lostItems.map((item) => (
@@ -176,30 +228,26 @@ export interface BookLeaveInterceptModalProps {
   open: boolean;
   diff: BookDraftDiff;
   saving: boolean;
-  cooldownRemainingMs: number;
+  cooldownRemainingMs?: number;
   onConfirmAndLeave: () => void;
   onDiscardAndLeave: () => void;
   onKeepEditing: () => void;
 }
 
-/** Mandatory 3-button intercept when leaving Book! with unsaved draft modifications */
 export function BookLeaveInterceptModal({
   open,
   diff,
   saving,
-  cooldownRemainingMs,
   onConfirmAndLeave,
   onDiscardAndLeave,
   onKeepEditing,
 }: BookLeaveInterceptModalProps) {
   if (!open) return null;
-  const rosterChanged = diff.addedIds.length > 0 || diff.removedIds.length > 0;
-  const cdBlocked = rosterChanged && cooldownRemainingMs > 0;
   return (
     <Dialog title="草稿尚未确认生效" onClose={saving ? undefined : onKeepEditing}>
       <div className="gi-wmodal-body">
         <p className="gi-wmodal-desc">
-          你调整了 Book! 配置但尚未点击【确认配置】。新放入或撤下的产出类卡牌确认后将重新计时。
+          你调整了 Book! 配置但尚未点击【确认配置】。是否立即保存生效？
         </p>
         {diff.hasUnclaimedLoss && (
           <p className="gi-wmodal-desc" style={{ color: "var(--coral-hi)" }}>
@@ -210,7 +258,7 @@ export function BookLeaveInterceptModal({
                 .map((i) => i.cardName)
                 .join("、")}
             </b>{" "}
-            将清空其未领产出。
+            将清空其未领短周期产出。
           </p>
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
@@ -220,13 +268,8 @@ export function BookLeaveInterceptModal({
           <button type="button" className="gi-btn gi-btn--night gi-btn--sm" disabled={saving} onClick={onDiscardAndLeave}>
             放弃修改
           </button>
-          <button
-            type="button"
-            className="gi-btn gi-btn--sm"
-            disabled={saving || cdBlocked}
-            onClick={onConfirmAndLeave}
-          >
-            {saving ? "保存中…" : cdBlocked ? `换组 CD ${formatClock(cooldownRemainingMs)}` : "确认生效并离开"}
+          <button type="button" className="gi-btn gi-btn--sm" disabled={saving} onClick={onConfirmAndLeave}>
+            {saving ? "保存中…" : "确认生效并离开"}
           </button>
         </div>
       </div>

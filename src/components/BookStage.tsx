@@ -14,6 +14,9 @@ export interface BookStageProps {
     deck: string[],
     meta?: { presetId?: BookPresetId; presetName?: string; enforceCooldown?: boolean },
   ) => Promise<unknown> | void;
+  onRenamePreset?: (presetId: BookPresetId, name: string) => Promise<unknown> | void;
+  onBindCushion?: (creatureId: string | null) => Promise<unknown> | void;
+  onTriggerGmToy?: (cardId: string) => Promise<unknown> | void;
   onUpdateCardAffix?: (cardId: string, equipped: string[]) => Promise<unknown> | void;
   onInspectCard?: (card: Record<string, unknown>, variant: string) => void;
   onClose?: () => void;

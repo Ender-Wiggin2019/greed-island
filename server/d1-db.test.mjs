@@ -444,15 +444,16 @@ test('v5 E2E (Cloudflare D1): full HTTP flow for widgets/interact, preset swap, 
   const userId = guest.body.user.id;
   await req('/api/starter/open', { method: 'POST', headers: { 'Idempotency-Key': 'd1-st' }, body: {} });
 
-  // Grant 049 & coins and unlock spell pack in D1
+  // Grant 049 & 051 & coins and unlock spell pack in D1
   await fake.prepare('UPDATE users SET coins = ? WHERE id = ?').bind(400, userId).run();
   await fake.prepare("INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, '049', 'normal', 1, 1, 1)").bind(userId).run();
-  const deckRes = await req('/api/book/deck', { method: 'POST', body: { deck: ['022', '049'], presetId: 'preset_1' } });
+  await fake.prepare("INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, '051', 'normal', 1, 1, 1)").bind(userId).run();
+  const deckRes = await req('/api/book/deck', { method: 'POST', body: { deck: ['022', '049', '051'], presetId: 'preset_1' } });
   assert.equal(deckRes.status, 200);
 
-  const wRes = await req('/api/widgets/interact', { method: 'POST', body: { cardId: '049', action: 'stance', stance: 'pearl' } });
+  const wRes = await req('/api/widgets/interact', { method: 'POST', body: { cardId: '051', action: 'primary' } });
   assert.equal(wRes.status, 200);
-  assert.ok(wRes.body.session.adventure.activeBuffs.some((b) => b.cardId === '049' && b.stanceKey === 'pearl'));
+  assert.ok(wRes.body.session.adventure.activeBuffs.some((b) => b.cardId === '049'));
 
   const row = await db.getUserById(userId);
   const book = JSON.parse(row.book_json);

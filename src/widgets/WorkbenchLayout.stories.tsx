@@ -88,7 +88,7 @@ function InteractiveWorkbenchDemo() {
     <div style={{ maxWidth: 375, margin: "0 auto" }}>
       <WidgetWorkbench
         buffs={buffs}
-        presetName="日常产出"
+        presetName="配置 1"
         deckCount={4}
         deckCapacity={6}
         spellCount={3}

@@ -1472,15 +1472,15 @@ test('v5 E2E (Node SQLite): widgets/interact, first spell pack scripted combo, s
   grantCard(client, userId, '051', 1, 'normal');
   client.app.db.db.prepare('UPDATE users SET coins = ? WHERE id = ?').run(300, userId);
 
-  // Place 022 & 049 in preset_1 with cooldown enforcement
-  const d1 = await post(client, 'book/deck', { deck: ['022', '049'], presetId: 'preset_1', enforceCooldown: true });
+  // Place 022, 049 & 051 in preset_1 (zero global swap CD!)
+  const d1 = await post(client, 'book/deck', { deck: ['022', '049', '051'], presetId: 'preset_1', enforceCooldown: true });
   assert.equal(d1.response.status, 200);
   assert.equal(d1.body.book.activePresetId, 'preset_1');
 
-  // Switch 049 water stance to abyss & feed
-  const sw = await post(client, 'widgets/interact', { cardId: '049', action: 'stance', stance: 'abyss' });
+  // Simplified 051 掌上飞龙 single-button refresh & 049 passive gold aura active
+  const sw = await post(client, 'widgets/interact', { cardId: '051', action: 'primary' });
   assert.equal(sw.response.status, 200);
-  assert.ok(sw.body.session.adventure.activeBuffs.some((b) => b.cardId === '049' && b.stanceKey === 'abyss'));
+  assert.ok(sw.body.session.adventure.activeBuffs.some((b) => b.cardId === '049'));
 
   // Unlock spell pack via DB book_json and open first spell pack -> scripted 1015+1021+1003 + spotlight
   const currentBook = storedBook(client, userId);

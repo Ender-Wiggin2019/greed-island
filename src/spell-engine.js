@@ -22,8 +22,10 @@ const AFFIX_RANKS = ["D", "B", "A", "S", "SS"];
 const DECK_TYPES = ["slot", "item"];
 
 const AFFIX_NAMES = Object.freeze({
-  expand: "扩容", gilt: "铸金", radiance: "棱光", crystal: "晶脆", resound: "重鸣", extra_draw: "叠张",
-  encore: "连封", foil: "彩印", quest: "历练", breaker: "破甲", ward: "念甲", keen: "敏锐",
+  expand: "扩容", amplify: "增幅", haste: "迅捷", capacity: "丰饶",
+  insight: "悟性", wander: "旅运", fortune: "吉兆",
+  gilt: "增幅", radiance: "增幅", resound: "迅捷", extra_draw: "丰饶",
+  encore: "旅运", foil: "吉兆", quest: "悟性", breaker: "增幅", ward: "扩容", keen: "旅运",
 });
 
 function fail(code, message, status = 400) {
@@ -298,12 +300,12 @@ const spell = (id, name, rank, phase, group, text, extra = {}) =>
 /** needsTarget: "ownedCard" (owned slot/item) | "duplicateCard" (owned slot/item with >=2 copies) | "regularCard" (any regular slot/item) */
 export const SPELLS = Object.freeze({
   // tool (10)
-  1024: spell("1024", "看破", "D", "tool", "tool", "为一张卡刷出 1 条新词条", { needsTarget: "ownedCard" }),
-  1037: spell("1037", "再生", "F", "tool", "tool", "把一张卡多余的重复副本换成金币", { needsTarget: "duplicateCard" }),
+  1024: spell("1024", "看破", "D", "tool", "tool", "为一张卡觉醒或重洗 1 条新副词条", { needsTarget: "ownedCard" }),
+  1037: spell("1037", "再生", "F", "tool", "tool", "将多余重复卡换金币，或补满 1 张 C 级以下消耗卡", { needsTarget: "ownedCard" }),
   1032: spell("1032", "宝签", "G", "tool", "tool", "随机变出一张常规卡"),
-  1010: spell("1010", "拟态", "A", "tool", "tool", "复制一张已有的卡，并卡化出新词条", { needsTarget: "ownedCard" }),
+  1010: spell("1010", "拟态", "A", "tool", "tool", "复制一张已有的常规非 SS 卡（推进 +1 张突破）", { needsTarget: "ownedCard" }),
   1020: spell("1020", "赝品", "C", "tool", "tool", "换来指定包券 1 张与 25 金币"),
-  1034: spell("1034", "净化", "D", "tool", "tool", "修复碎裂的晶脆词条，奇运 +10，可拆除生命之音"),
+  1034: spell("1034", "净化", "D", "tool", "tool", "治愈生病的村民、修复整形机故障或净化负面获 25 金币"),
   1030: spell("1030", "路标", "E", "tool", "tool", "接下来 3 包，指定那张卡更容易出现", { needsTarget: "regularCard" }),
   1031: spell("1031", "解析", "G", "tool", "tool", "得到一条保留卡事件线索，下一包多开 1 张"),
   1038: spell("1038", "名单", "G", "tool", "tool", "下一包未收录卡出现率翻倍，并得到一条线索"),
@@ -448,11 +450,19 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     }
     case "1037": {
       const card = requireTarget(ctx, cardId, def);
+      const cStock = bookState.consumables?.[String(card.id)];
+      const lowOrMidRank = ["C", "D", "E", "F", "G", "H"].includes(rankKey(card));
+      if (cStock && lowOrMidRank && cStock.remaining > 0 && cStock.remaining < cStock.max && !cStock.lockedByRepair) {
+        consume();
+        cStock.remaining = cStock.max;
+        appendText(delta, `再生生效！「${card.name}」恢复满额 ${cStock.max}/${cStock.max}！`);
+        break;
+      }
       const normal = copiesOf(ctx.collection, card.id, "normal");
       const alt = copiesOf(ctx.collection, card.id, "alt");
       const extraNormal = Math.max(0, normal - 1);
       const extraAlt = Math.max(0, alt - 1);
-      if (extraNormal + extraAlt <= 0) throw fail("SPELL_TARGET_INVALID", "这张卡没有多余的重复副本", 400);
+      if (extraNormal + extraAlt <= 0) throw fail("SPELL_TARGET_INVALID", "这张卡没有多余的重复副本（或未损耗的 C 级以下消耗品）", 400);
       consume();
       const per = RECYCLE_COINS[rankKey(card)] ?? 4;
       const coins = extraNormal * per + extraAlt * per * 2;
@@ -475,9 +485,10 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     }
     case "1010": {
       const card = requireTarget(ctx, cardId, def, { allowReserved: false });
+      if (rankKey(card) === "SS") throw fail("SPELL_TARGET_INVALID", "「拟态」不能复制 SS 级卡牌", 400);
       consume();
       grantCard(bookState, ctx, delta, card.id, "normal", random);
-      appendText(delta, `拟态出一张「${card.name}」，并卡化出新词条。`);
+      appendText(delta, `拟态变出 1 张「${card.name}」（突破进度 +1 张）！`);
       break;
     }
     case "1020": {
@@ -489,20 +500,24 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     }
     case "1034": {
       consume();
-      const log = Array.isArray(bookState.shatteredLog) ? bookState.shatteredLog : [];
-      let idx = -1;
-      if (cardId) for (let i = log.length - 1; i >= 0; i -= 1) if (log[i]?.cardId === String(cardId)) { idx = i; break; }
-      if (idx < 0) idx = log.length - 1;
-      const entry = idx >= 0 ? log[idx] : null;
-      if (entry && entry.cardId && entry.affixId) {
-        mergeAffixes(bookState, ctx, String(entry.cardId), [{ id: entry.affixId, rank: entry.rank || "B" }]);
-        log.splice(idx, 1);
-        bookState.shatteredLog = log;
-        extra.repaired = { cardId: String(entry.cardId), id: entry.affixId, rank: entry.rank || "B" };
-        appendText(delta, `「${cardName(ctx, entry.cardId)}」的晶脆修复如初。`);
+      let didSpecial = false;
+      if ((cardId === "163" || !cardId) && ownsCard(ctx, "163")) {
+        grantCard(bookState, ctx, delta, "263", "normal", random);
+        delta.coins += 25;
+        extra.healedVillager = true;
+        appendText(delta, "「净化」驱散了怪疾！「163 生病的村民」痊愈蜕变为「263 健康的村民」，村民感恩送上 25 金币！");
+        didSpecial = true;
       }
-      delta.luck += 10;
-      appendText(delta, "奇运 +10。");
+      if (bookState.widgets?.["072"]?.custom?.broken) {
+        bookState.widgets["072"].custom.broken = false;
+        extra.repairedMachine = true;
+        appendText(delta, "「净化」修好了故障的疯狂博士整形机器！");
+        didSpecial = true;
+      }
+      if (!didSpecial) {
+        delta.coins += 25;
+        appendText(delta, "清澄念光净化周身负面状态，获赠 25 金币。");
+      }
       break;
     }
     case "1030": {
@@ -589,6 +604,8 @@ export const DEFAULT_BATTLE_MODS = Object.freeze({
   immuneTeleport: false, rememberNpc: false, doubleCast: false, stealCount: 1, stealPriorityRare: false,
   startStun: false, firstRobImmune: false, swapBest: false, peekSpellAfter: false, shieldBreak: false,
   curseTransfer: false, allies: 0, probe: false, revengeReady: false, questStacks: 0,
+  firstTurnRandomEnemy: false, stealChooseCard: false, stoneDecoy: false,
+  muscleDuelBoost: false, firstStrikePierce: false, duelCoinMult: 1, startWolfWeaken: 0,
 });
 
 const BATTLE_MAX_TURNS = 8;
@@ -793,18 +810,23 @@ function worstIndex(list) {
   return worst;
 }
 
-/** Player takes n pouch cards into loot (coins when the pouch has no cards). */
-function takeFromPouch(state, n, { best = false, slotFirst = false } = {}, random) {
+/** Player takes n pouch cards into loot (supports 034 万能问卷 chosenIndex!). */
+function takeFromPouch(state, n, { best = false, slotFirst = false, chosenIndex = null } = {}, random) {
   const taken = [];
   let coins = 0;
   for (let i = 0; i < n; i += 1) {
     const cards = state.pouch.cards;
     if (cards.length > 0) {
       let candidates = cards.map((c, idx) => ({ c, idx }));
-      if (slotFirst && candidates.some(({ c }) => c.type === "slot")) candidates = candidates.filter(({ c }) => c.type === "slot");
-      const pick = best
-        ? candidates[bestIndex(candidates.map(({ c }) => c))]
-        : candidates[Math.floor(random() * candidates.length)];
+      let pick = null;
+      if (i === 0 && typeof chosenIndex === "number" && Number.isInteger(chosenIndex) && chosenIndex >= 0 && chosenIndex < cards.length) {
+        pick = { c: cards[chosenIndex], idx: chosenIndex };
+      } else {
+        if (slotFirst && candidates.some(({ c }) => c.type === "slot")) candidates = candidates.filter(({ c }) => c.type === "slot");
+        pick = best
+          ? candidates[bestIndex(candidates.map(({ c }) => c))]
+          : candidates[Math.floor(random() * candidates.length)];
+      }
       const [card] = cards.splice(pick.idx, 1);
       state.loot.cards.push({ id: card.id, variant: card.variant, rank: card.rank, type: card.type });
       taken.push(card);
@@ -858,6 +880,8 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     count = Math.min(4, count + 1);
   }
   const maxResolve = npc.maxResolve + (clash ? 1 : 0);
+  const wolfWeaken = Math.max(0, Math.min(3, Math.floor(Number(mods.startWolfWeaken) || 0)));
+  const startResolve = Math.max(1, maxResolve - wolfWeaken);
   const now = nowOf(ctx);
   const state = {
     id: `battle-${now.toString(36)}-${Math.floor(random() * 1e6).toString(36)}`,
@@ -867,7 +891,7 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     turn: 1,
     maxTurns: BATTLE_MAX_TURNS,
     startedAt: now,
-    npc: { resolve: maxResolve, maxResolve, stunned: mods.startStun ? 1 : 0, wall: 0, charged: false, aimed: false },
+    npc: { resolve: startResolve, maxResolve, stunned: mods.startStun ? 1 : 0, wall: 0, charged: false, aimed: false },
     pouch: { coins, coinsRevealed: false, cards: rollPouchCards(ctx, npc.tier, count, random) },
     loot: { coins: 0, cards: [] },
     player: {
@@ -897,13 +921,16 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
 }
 
 /** Player battle spell. Returns an end result or null. */
-function applyPlayerSpell(state, spellId, mods, delta, random, say) {
+function applyPlayerSpell(state, spellId, mods, delta, random, say, opts = {}) {
   const def = SPELLS[spellId];
   const npc = NPCS[state.npcId];
-  const hit = (n) => { state.npc.resolve = Math.max(0, state.npc.resolve - n); };
+  const dmgMult = mods.muscleDuelBoost ? 2 : 1;
+  const firstStrikeExtra = mods.firstStrikePierce && state.turn === 1 && state.flags.castsThisTurn === 0 ? 1 : 0;
+  const hit = (n) => { state.npc.resolve = Math.max(0, state.npc.resolve - (n * dmgMult + firstStrikeExtra)); };
   const revenge = mods.revengeReady ? 2 : 1;
   const stealN = Math.max(1, Math.floor(Number(mods.stealCount) || 1)) * revenge;
   const best = !!(mods.stealPriorityRare || state.flags.lockBest);
+  const chosenIndex = mods.stealChooseCard && typeof opts.targetPouchIndex === "number" ? opts.targetPouchIndex : null;
   const bonus = () => {
     const b = Math.max(0, Math.floor(Number(mods.stealBonusCoins) || 0));
     if (b > 0) {
@@ -924,7 +951,7 @@ function applyPlayerSpell(state, spellId, mods, delta, random, say) {
   const lootNames = (res, ctxName) => res.cards.map((c) => `「${ctxName(c.id)}」`).join("");
 
   if (WALLED_SPELLS.has(spellId) && state.npc.wall > 0) {
-    if (mods.shieldBreak) {
+    if (mods.shieldBreak || mods.muscleDuelBoost || (mods.firstStrikePierce && state.turn === 1)) {
       state.npc.wall = 0;
       say("sys", "进攻破盾：对手的防壁碎了。");
     } else if (mods.ignoreWall) {
@@ -971,7 +998,7 @@ function applyPlayerSpell(state, spellId, mods, delta, random, say) {
       say("you", "神眼看穿了一切，他愣在原地。");
       break;
     case "1006": {
-      const res = takeFromPouch(state, stealN, { best }, random);
+      const res = takeFromPouch(state, stealN, { best, chosenIndex }, random);
       if (res.cards.length || res.coins) {
         hit(2); stole(res); bonus();
         say("you", res.cards.length ? `扒手得手，摸走了${lootNames(res, nameOf)}。` : `扒手摸走了 ${res.coins} 金币。`);
@@ -982,7 +1009,7 @@ function applyPlayerSpell(state, spellId, mods, delta, random, say) {
       break;
     }
     case "1007": {
-      const res = takeFromPouch(state, stealN, { best, slotFirst: true }, random);
+      const res = takeFromPouch(state, stealN, { best, slotFirst: true, chosenIndex }, random);
       if (res.cards.length || res.coins) {
         hit(2); stole(res); bonus();
         say("you", res.cards.length ? `窃盗得手，偷走了${lootNames(res, nameOf)}。` : `窃盗偷走了 ${res.coins} 金币。`);
@@ -993,7 +1020,7 @@ function applyPlayerSpell(state, spellId, mods, delta, random, say) {
       break;
     }
     case "1021": {
-      const res = takeFromPouch(state, stealN, { best: true }, random);
+      const res = takeFromPouch(state, stealN, { best: true, chosenIndex }, random);
       hit(3);
       if (res.cards.length || res.coins) {
         stole(res); bonus();
@@ -1004,7 +1031,9 @@ function applyPlayerSpell(state, spellId, mods, delta, random, say) {
       break;
     }
     case "1011": {
-      const src = best ? state.pouch.cards[bestIndex(state.pouch.cards)] : pickOne(state.pouch.cards, random);
+      const src = chosenIndex !== null && state.pouch.cards[chosenIndex]
+        ? state.pouch.cards[chosenIndex]
+        : best ? state.pouch.cards[bestIndex(state.pouch.cards)] : pickOne(state.pouch.cards, random);
       hit(1);
       if (src) {
         src.revealed = true;
@@ -1226,6 +1255,12 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
     state.npc.aimed = false;
     return null;
   }
+  if (mods.stoneDecoy && !state.flags.stoneDecoyUsed) {
+    state.flags.stoneDecoyUsed = true;
+    state.npc.resolve = Math.max(0, state.npc.resolve - 1);
+    say("sys", "钓鱼成功！对手兴冲冲偷走的竟然是一块「21449 石头」，气急败坏气势 -1！");
+    return state.npc.resolve <= 0 ? "win" : null;
+  }
   // steal / rob
   if (mods.firstRobImmune && !state.flags.robImmuneUsed) {
     state.flags.robImmuneUsed = true;
@@ -1262,6 +1297,11 @@ function npcTurn(state, mods, ctx, delta, random, say, { fleeFailed = false } = 
     state.npc.stunned -= 1;
     say("npc", `${npc.name}被震住了，这回合动弹不得。`);
   } else {
+    if (state.turn === 1 && mods.firstTurnRandomEnemy && !fleeFailed) {
+      const randomIntents = ["idle", "wall", "heal", "peek", "steal"];
+      intent = { kind: pickOne(randomIntents, random) || "idle", charged: false };
+      say("sys", "见异思迁遥控器扰乱了对手心绪，第一回合胡乱出牌！");
+    }
     if (fleeFailed && !HOSTILE.has(intent.kind) && !mods.npcWontSteal) {
       intent = { kind: "steal" };
       say("npc", `${npc.name}一把揪住想逃的你。`);
@@ -1345,6 +1385,9 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
   } else if (result === "truce") {
     coins += Math.floor(state.pouch.coins / 2);
   }
+  if (result === "win" && mods.duelCoinMult && mods.duelCoinMult > 1) {
+    coins = Math.round(coins * mods.duelCoinMult);
+  }
   delta.coins += coins;
   const granted = [];
   for (const c of cards) if (grantCard(bookState, ctx, delta, c.id, c.variant, random)) granted.push(c);
@@ -1399,12 +1442,24 @@ export function battleAction(bookState, action = {}, ctx = {}) {
     consumeSpell(bookState, sid, ctx, delta, { free });
     say("you", `你施放了「${def.name}」。`);
     if (free) say("sys", "通行回数券生效，这张咒语没有消耗。");
-    ended = applyPlayerSpell(state, sid, mods, delta, random, say);
+    ended = applyPlayerSpell(state, sid, mods, delta, random, say, {
+      targetPouchIndex: typeof action.targetPouchIndex === "number" ? action.targetPouchIndex : null,
+    });
     state.flags.castsThisTurn += 1;
     if (!ended && mods.doubleCast && state.flags.castsThisTurn < 2) {
       say("sys", "模型王加持：本回合还能再打 1 张咒语。");
       return { log: lines, ended: false, delta, battle: battleView(state, { ...ctx, bookState }) };
     }
+  } else if (kind === "bow_arrow") {
+    const bowStock = bookState.consumables?.["086"];
+    if (!bowStock || bowStock.remaining <= 0 || bowStock.lockedByRepair) {
+      throw fail("BOW_NO_ARROWS", "挫折之弓没有可用箭矢", 409);
+    }
+    bowStock.remaining -= 1;
+    state.npc.resolve = 0;
+    bookState.stats.opponentsBanished = (Number(bookState.stats.opponentsBanished) || 0) + 1;
+    say("you", `拉满挫折之弓射出「离开」之箭（余 ${bowStock.remaining} 支），对手被逐出岛屿！`);
+    ended = "win";
   } else if (kind === "flee") {
     const pct = fleeChancePct(state, mods);
     if (random() * 100 < pct) {
@@ -1513,6 +1568,8 @@ export function battleView(battle, ctx = {}) {
     player: {
       shields: p.shields, wall: p.wall, reflect: p.reflect, holyWater: p.holyWater,
       veil: p.veil, fortress: !!p.fortress, status,
+      stealChooseCard: !!mods.stealChooseCard,
+      bowArrows: Math.max(0, Number(bookState?.consumables?.["086"]?.remaining) || 0),
     },
     loot: { coins: battle.loot.coins, cards: battle.loot.cards.map(cardOut) },
     walletLost: battle.walletLost,

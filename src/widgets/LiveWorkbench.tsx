@@ -2,11 +2,13 @@ import React, { useMemo, useState } from "react";
 import WidgetWorkbench from "./WidgetWorkbench.tsx";
 import WidgetHalfCard from "./WidgetHalfCard.tsx";
 import WidgetDrawerModal from "./WidgetDrawerModal.tsx";
+import EggHatchOverlay, { type EggHatchEvent } from "../components/EggHatchOverlay.tsx";
 import {
   evaluateActiveBuffs,
   evaluateWidgetViews,
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
+import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
 import type {
   ActiveBuffBadge,
@@ -68,6 +70,8 @@ export default function LiveWorkbench({
   const [activeDrawerCardId, setActiveDrawerCardId] = useState<string | null>(null);
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [levelUpCardId, setLevelUpCardId] = useState<string | null>(null);
+  const [hatchEvent, setHatchEvent] = useState<EggHatchEvent | null>(null);
+  const [springBursting, setSpringBursting] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<string>("");
 
   const safeBook: WidgetEngineBookState = bookState || { deck: [] };
@@ -94,18 +98,48 @@ export default function LiveWorkbench({
   const views = useMemo(() => evaluateWidgetViews(safeBook, evalCtx), [evalCtx, safeBook]);
 
   const ownedDuplicates = useMemo(() => {
-    const list: Array<{ cardId: string; name: string; copies: number }> = [];
+    const list: Array<{ cardId: string; name: string; copies: number; rank?: string }> = [];
     if (!owned) return list;
     for (const [key, copies] of owned.entries()) {
       if (!key.endsWith("-normal") || copies < 2) continue;
       const cid = key.slice(0, -7);
-      const card = cardsById?.get(cid);
+      const card = cardsById?.get(cid) as ({ id: string; name: string; type?: string; rank?: string } | undefined);
       if (card && (card.type === "slot" || card.type === "item")) {
-        list.push({ cardId: cid, name: card.name, copies });
+        list.push({ cardId: cid, name: card.name, copies, rank: card.rank });
       }
     }
     return list;
   }, [cardsById, owned]);
+
+  const ownedCardsList = useMemo(() => {
+    const list: Array<{ cardId: string; name: string; rank?: string; hasAltArt?: boolean; subAffixes?: any[] }> = [];
+    for (const cid of ownedCardIds) {
+      const card = cardsById?.get(cid) as ({ id: string; name: string; type?: string; rank?: string } | undefined);
+      if (!card || (card.type !== "slot" && card.type !== "item")) continue;
+      list.push({
+        cardId: cid,
+        name: card.name,
+        rank: card.rank,
+        hasAltArt: altCardIds.has(cid),
+        subAffixes: safeBook.v5Affixes?.[cid]?.unlocked || [],
+      });
+    }
+    return list;
+  }, [altCardIds, cardsById, ownedCardIds, safeBook.v5Affixes]);
+
+  const damagedConsumables = useMemo(() => {
+    const list: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string }> = [];
+    for (const cid of ownedCardIds) {
+      if (!isConsumableCard(cid)) continue;
+      const stock = safeBook.consumables?.[cid];
+      const spec = CONSUMABLE_SPECS[cid];
+      if (!stock || !spec || stock.lockedByRepair) continue;
+      if (stock.remaining > 0 && stock.remaining < stock.max) {
+        list.push({ cardId: cid, name: spec.name, remaining: stock.remaining, max: stock.max, unitLabel: spec.unitLabel });
+      }
+    }
+    return list;
+  }, [ownedCardIds, safeBook.consumables]);
 
   const severableCards = useMemo(() => {
     const severedSet = new Set(Array.isArray(safeBook.severed) ? safeBook.severed : []);
@@ -143,6 +177,19 @@ export default function LiveWorkbench({
           setLevelUpCardId(payload.cardId);
           window.setTimeout(() => setLevelUpCardId((cur) => (cur === payload.cardId ? null : cur)), 1300);
         }
+        if (w.meta?.unifiedHatchAnimation) {
+          setHatchEvent({
+            cardId: payload.cardId,
+            hatchedKind: w.meta.hatchedKind === "birth_card" ? "birth_card" : "master_egg",
+            awakeLabel: typeof w.meta.awakeLabel === "string" ? w.meta.awakeLabel : undefined,
+            awakeDetail: typeof w.meta.awakeDetail === "string" ? w.meta.awakeDetail : undefined,
+            bornCardId: typeof w.meta.bornCardId === "string" ? w.meta.bornCardId : undefined,
+          });
+        }
+        if (w.meta?.springAnimation) {
+          setSpringBursting(true);
+          window.setTimeout(() => setSpringBursting(false), 3200);
+        }
       }
       if (payload.action !== "stance" && payload.cardId !== "014") {
         setActiveDrawerCardId(null);
@@ -176,10 +223,10 @@ export default function LiveWorkbench({
     <>
       <WidgetWorkbench
         buffs={buffEval.badges}
-        presetName={presetInfo.presets[presetInfo.activePresetId]?.name || "日常产出"}
+        presetName={presetInfo.presets[presetInfo.activePresetId]?.name || "配置 1"}
         deckCount={deck.length}
         deckCapacity={deckCapacity}
-        cooldownRemainingMs={presetInfo.cooldownRemainingMs}
+        cooldownRemainingMs={0}
         onSelectBuff={handleBuffClick}
         onOpenBook={onOpenBook}
         onOpenSpells={onOpenSpells}
@@ -200,21 +247,10 @@ export default function LiveWorkbench({
             progressRatio={view.progressRatio}
             progressLabel={view.progressLabel}
             cooldownRemainingMs={view.cooldownRemainingMs}
-            stanceLabel={view.stanceLabel}
             hasAltArt={view.hasAltArt}
+            springBursting={view.cardId === "004" && springBursting}
             levelUpStamp={levelUpCardId === view.cardId}
             disabled={busyCardId === view.cardId}
-            stances={
-              view.manifest.stances?.map((st) => ({
-                id: st.id,
-                short: st.short,
-                active: view.stance === st.id,
-                accent: st.accent,
-              }))
-            }
-            onSelectStance={(stanceId, el) => {
-              void dispatchInteract({ cardId: view.cardId, action: "stance", stance: stanceId }, el);
-            }}
             onAction={(el) => handleTilePrimary(view, el)}
             onInspect={() => onInspectCard?.(view.cardId)}
           />
@@ -243,12 +279,16 @@ export default function LiveWorkbench({
         view={activeDrawerView}
         deckViews={views}
         ownedDuplicates={ownedDuplicates}
+        ownedCards={ownedCardsList}
+        damagedConsumables={damagedConsumables}
         severableCards={severableCards}
         unlockedPacks={unlockedPacks}
         busy={Boolean(busyCardId)}
         onSubmit={dispatchInteract}
         onClose={() => setActiveDrawerCardId(null)}
       />
+
+      <EggHatchOverlay event={hatchEvent} onClose={() => setHatchEvent(null)} />
     </>
   );
 }
