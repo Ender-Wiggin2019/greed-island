@@ -46,7 +46,7 @@ export default function ImageShareModal({
     playClick();
     try {
       triggerPngDownload({ blob, dataUrl, fileName });
-      setStatus(mobile ? "已尝试保存，若未弹出请长按上方图片保存 ✓" : "已开始下载 PNG ✓");
+      setStatus(mobile ? "若没有弹出保存，请长按上方图片" : "已开始下载");
     } catch {
       setStatus("下载受限，请长按或右键保存上方图片");
     }
@@ -75,8 +75,8 @@ export default function ImageShareModal({
 
         <p className="export-share-tip">
           {mobile
-            ? "手机端可直接长按上方图片「保存到相册」，或点击下方按钮分享 / 下载。"
-            : "可点击下方按钮下载高清 PNG 或直接复制图片粘贴分享。"}
+            ? "长按图片即可存到相册。"
+            : "下载高清图片，或复制后直接粘贴分享。"}
         </p>
 
         {status && (

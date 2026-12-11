@@ -1,5 +1,9 @@
 import React, { useState } from "react";
-import Dialog from "../components/Dialog.jsx";
+import WidgetSheet from "./WidgetSheet.tsx";
+import WidgetInstrument from "./WidgetInstrument.tsx";
+import { formatCountdown, presentTile } from "./widget-presentation.ts";
+import { HourglassGlyph } from "../components/IslandGlyphs.jsx";
+import { Coins } from "../components/Coin.jsx";
 import { WidgetGlyph } from "../components/IslandGlyphs.jsx";
 import type { WidgetInteractionPayload, WidgetRuntimeView, SubAffix } from "../domain/types.ts";
 import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
@@ -59,6 +63,7 @@ export default function WidgetDrawerModal({
 
   if (!view) return null;
   const { cardId, manifest } = view;
+  const tile = presentTile(view);
   const otherDeck = deckViews.filter((v) => v.cardId !== cardId);
   const reservableCatalog = CARD_CATALOG.filter(
     (c) => (c.type === "slot" || c.type === "item") && c.rank !== "S" && c.rank !== "SS",
@@ -73,22 +78,37 @@ export default function WidgetDrawerModal({
   }
 
   return (
-    <Dialog
+    <WidgetSheet
+      number={/^\d+$/.test(cardId) ? cardId : undefined}
       title={
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <WidgetGlyph name={manifest.icon} size={18} />
+        <>
+          <WidgetGlyph name={manifest.icon} size={20} />
           <span>{manifest.title}</span>
-        </span>
+        </>
       }
+      subtitle={manifest.effectLine}
+      accent={manifest.accent}
       onClose={busy ? undefined : onClose}
     >
       <div className="gi-wmodal-body">
-        <p className="gi-wmodal-desc">{manifest.effectLine}</p>
+        <div className={`gi-wsheet-status gi-dev accent-${manifest.accent}`}>
+          <WidgetInstrument view={view} p={tile} />
+          <p className="gi-dev-status">
+            <span className="gi-dev-status-text">{view.statusLine}</span>
+            {tile.countdownMs > 0 && (
+              <span className="gi-dev-eta">
+                <HourglassGlyph size={12} />
+                <b>{formatCountdown(tile.countdownMs)}</b>
+                <small>{tile.countdownLabel}</small>
+              </span>
+            )}
+          </p>
+        </div>
 
         {/* 051 掌上飞龙: pick target active widget to refresh CD */}
         {cardId === "051" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">选择要立即刷新 CD 的组件</span>
+            <span className="gi-eyebrow">选一张卡，让它立刻跳过冷却</span>
             <div className="gi-wmodal-grid">
               {otherDeck.map((other) => (
                 <button
@@ -101,7 +121,7 @@ export default function WidgetDrawerModal({
                   }}
                 >
                   <strong>{other.manifest.shortTitle}</strong>
-                  <small>{other.cooldownRemainingMs > 0 ? "冷却中 · 可刷新" : "就绪态"}</small>
+                  <small>{other.cooldownRemainingMs > 0 ? "冷却中" : "已就绪"}</small>
                 </button>
               ))}
             </div>
@@ -119,7 +139,7 @@ export default function WidgetDrawerModal({
         {/* 035 变色龙猫: lock onto another active partner */}
         {cardId === "035" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">选择要拟态强化的在岗伙伴</span>
+            <span className="gi-eyebrow">选一位伙伴来模仿</span>
             <div className="gi-wmodal-grid">
               {otherDeck.map((other) => (
                 <button
@@ -132,7 +152,7 @@ export default function WidgetDrawerModal({
                   }}
                 >
                   <strong>{other.manifest.shortTitle}</strong>
-                  <small>{other.activeBuff?.label || other.manifest.effectLine}</small>
+                  <small>{other.manifest.effectLine}</small>
                 </button>
               ))}
             </div>
@@ -150,7 +170,7 @@ export default function WidgetDrawerModal({
         {/* 098 银犬: choose Half-Price Silver Seal or EXP Bottle */}
         {cardId === "098" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">炼银兑宝二选一（当前刻度 {view.progressLabel}）</span>
+            <span className="gi-eyebrow">二选一兑换（白银 {view.progressLabel}）</span>
             <div className="gi-wmodal-grid">
               <button
                 type="button"
@@ -172,7 +192,7 @@ export default function WidgetDrawerModal({
                 }}
               >
                 <strong>成长经验瓶</strong>
-                <small>指定在岗卡 +4~8 成长经验</small>
+                <small>给一张卡 +4~8 成长</small>
               </button>
             </div>
             {selectedChoice === "exp" && otherDeck.length > 0 && (
@@ -205,7 +225,7 @@ export default function WidgetDrawerModal({
                 )
               }
             >
-              {view.ready ? "立即兑现" : "刻度未满 100"}
+              {view.ready ? "立即兑换" : "白银还没满 100"}
             </button>
           </div>
         )}
@@ -279,7 +299,7 @@ export default function WidgetDrawerModal({
         {/* 014 断缘之剪: shears board */}
         {cardId === "014" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">点击卡牌剪出或复原抽卡池（当前等级 {view.level} 剪位）</span>
+            <span className="gi-eyebrow">点卡牌把它剪出卡池，再点一次复原（{view.progressLabel}）</span>
             <div className="gi-wmodal-grid">
               {severableCards.slice(0, 12).map((c) => (
                 <button
@@ -290,7 +310,7 @@ export default function WidgetDrawerModal({
                   onClick={(e) => submit({ cardId, action: "primary", targetCardId: c.cardId }, e.currentTarget)}
                 >
                   <strong>{c.name}</strong>
-                  <small>{c.severed ? "已剪除 · 点击复原" : "点击剪出卡池"}</small>
+                  <small>{c.severed ? "已剪掉 · 点击复原" : "点击剪掉"}</small>
                 </button>
               ))}
             </div>
@@ -302,9 +322,9 @@ export default function WidgetDrawerModal({
           <div className="gi-wmodal-stage-pad">
             {view.custom?.reservedCardId ? (
               <>
-                <span className="gi-eyebrow">强制预约单状态</span>
+                <span className="gi-eyebrow">预约单</span>
                 <p className="gi-wmodal-desc">
-                  已预约卡牌：<b>{getCatalogCard(String(view.custom.reservedCardId))?.name || String(view.custom.reservedCardId)}</b>（{view.ready ? "已到货，点击 100% 必得签收！" : "正在跨岛调货中"}）
+                  已预约卡牌：<b>{getCatalogCard(String(view.custom.reservedCardId))?.name || String(view.custom.reservedCardId)}</b>（{view.ready ? "已到货，签收就是你的！" : "正在送来的路上"}）
                 </p>
                 <button
                   type="button"
@@ -317,8 +337,8 @@ export default function WidgetDrawerModal({
               </>
             ) : (
               <>
-                <span className="gi-eyebrow">指定任意常规非 S / SS 卡牌（按稀有度决定到货时长）</span>
-                <div className="gi-wmodal-grid" style={{ maxHeight: 220, overflowY: "auto" }}>
+                <span className="gi-eyebrow">选一张 S 级以下的卡（越稀有送得越久）</span>
+                <div className="gi-wmodal-grid">
                   {reservableCatalog.slice(0, 24).map((c) => (
                     <button
                       key={c.id}
@@ -340,7 +360,7 @@ export default function WidgetDrawerModal({
                   disabled={busy}
                   onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || reservableCatalog[0]?.id }, e.currentTarget)}
                 >
-                  盖章强制预约
+                  盖章预约
                 </button>
               </>
             )}
@@ -350,8 +370,8 @@ export default function WidgetDrawerModal({
         {/* 005 神隐之洞: 6h -> re-roll 1 card to a strictly higher-tier sub-affix */}
         {cardId === "005" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">神隐之洞 · 投入 1 张卡牌升华更高阶副词条（{view.progressLabel}）</span>
-            <div className="gi-wmodal-grid" style={{ maxHeight: 220, overflowY: "auto" }}>
+            <span className="gi-eyebrow">选一张卡放进洞里重铸副词条</span>
+            <div className="gi-wmodal-grid">
               {ownedCards.slice(0, 16).map((c) => (
                 <button
                   key={c.cardId}
@@ -373,7 +393,7 @@ export default function WidgetDrawerModal({
               disabled={busy || !view.ready || ownedCards.length === 0}
               onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || ownedCards[0]?.cardId }, e.currentTarget)}
             >
-              {view.ready ? "投入洞窟升华" : `蓄力中 ${view.progressLabel}`}
+              {view.ready ? "放进神隐之洞" : "还在蓄力"}
             </button>
           </div>
         )}
@@ -381,13 +401,13 @@ export default function WidgetDrawerModal({
         {/* 012 黄金辞典: 8h -> destroy 1 source card & transfer 1 sub-affix onto target card */}
         {cardId === "012" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">黄金辞典 · 销毁 1 张源卡转移其非专属副词条（{view.progressLabel}）</span>
+            <span className="gi-eyebrow">把一张卡的副词条转给另一张（源卡会消失）</span>
             {cardsWithSubAffix.length === 0 ? (
               <p className="gi-wmodal-desc">暂无带有可转移副词条的源卡牌（脱拉A梦受保护不可销毁）。</p>
             ) : (
               <>
-                <small style={{ color: "var(--coral-hi)" }}>第一步：选择将被销毁提取词条的源卡牌</small>
-                <div className="gi-wmodal-grid" style={{ maxHeight: 130, overflowY: "auto" }}>
+                <small style={{ color: "var(--coral-hi)" }}>第一步：选出词条的卡（会消失）</small>
+                <div className="gi-wmodal-grid">
                   {cardsWithSubAffix.slice(0, 10).map((c) => {
                     const firstDesc = c.subAffixes?.[0] ? describeSubAffix(c.subAffixes[0]) : null;
                     return (
@@ -406,8 +426,8 @@ export default function WidgetDrawerModal({
                     );
                   })}
                 </div>
-                <small style={{ color: "var(--sun)" }}>第二步：选择接收副词条的目标卡牌</small>
-                <div className="gi-wmodal-grid" style={{ maxHeight: 130, overflowY: "auto" }}>
+                <small style={{ color: "var(--sun)" }}>第二步：选接收词条的卡</small>
+                <div className="gi-wmodal-grid">
                   {ownedCards
                     .filter((c) => c.cardId !== (selectedSource || cardsWithSubAffix[0]?.cardId))
                     .slice(0, 10)
@@ -445,7 +465,7 @@ export default function WidgetDrawerModal({
                     );
                   }}
                 >
-                  {view.ready ? "确认销毁并传承" : `蓄力中 ${view.progressLabel}`}
+                  {view.ready ? "确认传承" : "还在蓄力"}
                 </button>
               </>
             )}
@@ -455,11 +475,11 @@ export default function WidgetDrawerModal({
         {/* 017 大天使的气息: 24h -> turn ANY normal owned card into Full-Art! */}
         {cardId === "017" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">大天使的气息 · 点化任意普通卡为全幅异画（{view.progressLabel}）</span>
+            <span className="gi-eyebrow">选一张卡点化成全幅异画</span>
             {nonAltOwned.length === 0 ? (
               <p className="gi-wmodal-desc">所有已收录卡牌均已解锁全幅异画！</p>
             ) : (
-              <div className="gi-wmodal-grid" style={{ maxHeight: 220, overflowY: "auto" }}>
+              <div className="gi-wmodal-grid">
                 {nonAltOwned.slice(0, 16).map((c) => (
                   <button
                     key={c.cardId}
@@ -482,7 +502,7 @@ export default function WidgetDrawerModal({
               disabled={busy || !view.ready || nonAltOwned.length === 0}
               onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || nonAltOwned[0]?.cardId }, e.currentTarget)}
             >
-              {view.ready ? "施放圣息点化全幅" : `凝聚圣光中 ${view.progressLabel}`}
+              {view.ready ? "点化成全幅异画" : "圣光还在凝聚"}
             </button>
           </div>
         )}
@@ -490,7 +510,7 @@ export default function WidgetDrawerModal({
         {/* 031 给死者的往返明信片: mail 1 duplicate card -> growth copies */}
         {cardId === "031" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">给死者的往返明信片 · 寄出 1 张重复卡换取成长点（{view.progressLabel}）</span>
+            <span className="gi-eyebrow">选一张多余的重复卡寄出，换回成长点</span>
             {ownedDuplicates.filter((d) => d.cardId !== "022").length === 0 ? (
               <p className="gi-wmodal-desc">暂无可寄出的多余重复卡（脱拉A梦不可寄出）。</p>
             ) : (
@@ -523,7 +543,7 @@ export default function WidgetDrawerModal({
                 submit({ cardId, action: "primary", cardIds: [src], targetCardId: selectedTarget || otherDeck[0]?.cardId || cardId }, e.currentTarget);
               }}
             >
-              {view.ready ? "寄出明信片" : `邮路准备中 ${view.progressLabel}`}
+              {view.ready ? "寄出明信片" : "邮路还没准备好"}
             </button>
           </div>
         )}
@@ -531,7 +551,7 @@ export default function WidgetDrawerModal({
         {/* 697 黑色素蜥蜴: swallow excess H/G/F duplicate card -> coins */}
         {cardId === "697" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">投喂多余的 H / G / F 级低阶重复卡换现钞</span>
+            <span className="gi-eyebrow">喂一张多余的低阶重复卡（H / G / F 级）</span>
             {lowDuplicates.length === 0 ? (
               <p className="gi-wmodal-desc">当前没有多余的 H / G / F 级低阶重复卡。</p>
             ) : (
@@ -567,10 +587,10 @@ export default function WidgetDrawerModal({
         {isConsumableCard(cardId) && (
           <div className="gi-wmodal-stage-pad">
             <span className="gi-eyebrow">
-              {CONSUMABLE_SPECS[cardId].name}（剩余 {view.progressLabel} · 用归零即从牌库消失，可先塞进回收屋补满）
+              选择目标 · 还能用 {view.progressLabel}，用完这张卡就会消失
             </span>
             {CONSUMABLE_SPECS[cardId].needsTarget === "wishlist_card" ? (
-              <div className="gi-wmodal-grid" style={{ maxHeight: 200, overflowY: "auto" }}>
+              <div className="gi-wmodal-grid">
                 {reservableCatalog.slice(0, 20).map((c) => (
                   <button
                     key={c.id}
@@ -587,7 +607,7 @@ export default function WidgetDrawerModal({
                 ))}
               </div>
             ) : (
-              <div className="gi-wmodal-grid" style={{ maxHeight: 200, overflowY: "auto" }}>
+              <div className="gi-wmodal-grid">
                 {ownedCards
                   .filter((c) => c.cardId !== cardId)
                   .slice(0, 16)
@@ -627,7 +647,7 @@ export default function WidgetDrawerModal({
         {/* 072 疯狂博士的整形机器: full stage with power switch lever */}
         {cardId === "072" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">副词条重塑手术室 · 95% 觉醒 A/S/SS 副词条</span>
+            <span className="gi-eyebrow">选一张卡上手术台，重洗副词条</span>
             <div className="gi-wmodal-grid">
               {deckViews.map((d) => (
                 <button
@@ -653,7 +673,7 @@ export default function WidgetDrawerModal({
                 submit({ cardId, action: "primary", targetCardId: selectedTarget || deckViews[0]?.cardId }, e.currentTarget);
               }}
             >
-              拉下电闸手术
+              拉下电闸，开始手术
             </button>
           </div>
         )}
@@ -692,9 +712,9 @@ export default function WidgetDrawerModal({
               </>
             ) : (
               <>
-                <span className="gi-eyebrow">放入 1 张有损耗（余量 ≥1）的【消耗】卡关门修满</span>
+                <span className="gi-eyebrow">选一张用过的消耗卡放进去修满</span>
                 {damagedConsumables.length === 0 ? (
-                  <p className="gi-wmodal-desc">当前没有需要修补的残缺消耗卡（消耗卡使用过但未归零时可放入此屋）。</p>
+                  <p className="gi-wmodal-desc">现在没有要修的消耗卡（用过但还没用完的才能修）。</p>
                 ) : (
                   <div className="gi-wmodal-grid">
                     {damagedConsumables.map((c) => (
@@ -719,7 +739,7 @@ export default function WidgetDrawerModal({
                   disabled={busy || damagedConsumables.length === 0}
                   onClick={(e) => submit({ cardId, action: "primary", targetCardId: selectedTarget || damagedConsumables[0]?.cardId }, e.currentTarget)}
                 >
-                  锁门开始修补
+                  关门开始修理
                 </button>
               </>
             )}
@@ -729,7 +749,7 @@ export default function WidgetDrawerModal({
         {/* 097 3D相机 */}
         {cardId === "097" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">立体显影取景框 · 对准目标按快门</span>
+            <span className="gi-eyebrow">选一张卡拍下，它会立刻免冷却发动一次</span>
             <div className="gi-wmodal-grid">
               {otherDeck.map((other) => (
                 <button
@@ -760,7 +780,7 @@ export default function WidgetDrawerModal({
         {/* 063 虚拟餐厅: 3-course menu -> nutrient buff */}
         {cardId === "063" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">幻境主厨点餐台 · 搭配前菜 / 主菜 / 甜点</span>
+            <span className="gi-eyebrow">搭配一份营养餐</span>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {["海露汤", "森林沙拉"].map((item) => (
                 <button
@@ -786,7 +806,7 @@ export default function WidgetDrawerModal({
             <div className="gi-wmodal-grid">
               {[
                 { id: "exp", title: "全卡经验 +2", sub: "在岗全卡同步成长" },
-                { id: "cd", title: "CD 瞬间加速", sub: "冷却中组件减半" },
+                { id: "cd", title: "冷却加速", sub: "冷却中的卡等待减半" },
                 { id: "journey", title: "旅途直冲", sub: "旅途进度 +55" },
               ].map((opt) => (
                 <button
@@ -817,7 +837,7 @@ export default function WidgetDrawerModal({
         {/* 015 任性魔神: 3 wishes */}
         {cardId === "015" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">魔神神灯圣殿 · 三选一心愿</span>
+            <span className="gi-eyebrow">三选一心愿</span>
             <div className="gi-wmodal-grid">
               {[
                 { id: "pack", title: "稀有 / 全幅包券", sub: "直接签收高阶卡包券" },
@@ -852,7 +872,7 @@ export default function WidgetDrawerModal({
         {/* 024 如果电视: 3-channel knob */}
         {cardId === "024" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">平行未来显像管电视 · 旋转频道锁定</span>
+            <span className="gi-eyebrow">选一个频道</span>
             <div className="gi-wmodal-grid">
               {[
                 { ch: 1, title: "频道 1 · 福缘奇遇", sub: "下次必出正向奇遇奖励" },
@@ -887,7 +907,7 @@ export default function WidgetDrawerModal({
         {/* 011 黄金天秤 */}
         {cardId === "011" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">命运二选一秤盘 · 金针指向更优解</span>
+            <span className="gi-eyebrow">二选一</span>
             <div className="gi-wmodal-grid">
               <button
                 type="button"
@@ -908,37 +928,6 @@ export default function WidgetDrawerModal({
                 <small>推进一大截旅途进度</small>
               </button>
             </div>
-          </div>
-        )}
-
-        {/* 012 黄金辞典 */}
-        {cardId === "012" && (
-          <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">每日金光词页 · 点亮词灵悬赏</span>
-            <div className="gi-wmodal-grid">
-              {["奇兽", "咒语", "异画"].map((kw) => (
-                <button
-                  key={kw}
-                  type="button"
-                  className={"gi-wmodal-choice" + ((selectedChoice || "奇兽") === kw ? " is-selected" : "")}
-                  onClick={() => {
-                    playDialClick();
-                    setSelectedChoice(kw);
-                  }}
-                >
-                  <strong>关键词 · {kw}</strong>
-                  <small>铭记获 3 次悬赏加成</small>
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="gi-btn"
-              disabled={busy}
-              onClick={(e) => submit({ cardId, action: "primary", choice: selectedChoice || "奇兽" }, e.currentTarget)}
-            >
-              铭记金光词条
-            </button>
           </div>
         )}
 
@@ -991,8 +980,8 @@ export default function WidgetDrawerModal({
         {/* 061 投币式体检 */}
         {cardId === "061" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">投币体检舱 · 每次投入 10 金币</span>
-            <p className="gi-wmodal-desc">检出体魄充沛获全队成长 +40%，小概率触发念力觉醒赠稀有包券并拉满旅途进度！</p>
+            <span className="gi-eyebrow">每次体检投 <Coins value={10} /></span>
+            <p className="gi-wmodal-desc">体检结果好会让全队成长加快，偶尔还会送稀有包券。</p>
             <button
               type="button"
               className="gi-btn gi-btn--leaf"
@@ -1002,7 +991,7 @@ export default function WidgetDrawerModal({
                 submit({ cardId, action: "primary" }, e.currentTarget);
               }}
             >
-              投 10 金币拉杆
+              <Coins value={10} /> 投币拉杆
             </button>
           </div>
         )}
@@ -1010,7 +999,7 @@ export default function WidgetDrawerModal({
         {/* 046 金粉少女: swipe/tap golden stars */}
         {cardId === "046" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">轻点擦集飘落金星（已收集 {sweptStars.length}/6 · 满星 +30% 金币）</span>
+            <span className="gi-eyebrow">擦亮金星 {sweptStars.length}/6（全部擦亮多拿 30%）</span>
             <div className="gi-gold-dust-board">
               {STAR_COORDS.map((st) => {
                 const swept = sweptStars.includes(st.id);
@@ -1053,8 +1042,8 @@ export default function WidgetDrawerModal({
         {/* 006 产酒之泉 */}
         {cardId === "006" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">陈酿酒窖 · 当前 {view.progressLabel}</span>
-            <p className="gi-wmodal-desc">陈酿阶数越高单价越昂贵，满 6 阶开坛还将附带旅途奇遇进度。</p>
+            <span className="gi-eyebrow">酒窖 · {view.progressLabel}</span>
+            <p className="gi-wmodal-desc">陈得越久卖得越贵；满 6 阶开坛还会推进旅途。</p>
             <button
               type="button"
               className="gi-btn gi-btn--coral"
@@ -1069,7 +1058,7 @@ export default function WidgetDrawerModal({
         {/* 008 不可思议之池 */}
         {cardId === "008" && (
           <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">生态混养鱼塘 · 当前 {view.progressLabel}</span>
+            <span className="gi-eyebrow">鱼塘 · {view.progressLabel}</span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 type="button"
@@ -1085,12 +1074,12 @@ export default function WidgetDrawerModal({
                 disabled={busy || view.charges <= 0}
                 onClick={(e) => submit({ cardId, action: "pond_harvest" }, e.currentTarget)}
               >
-                捕捞兑付金币
+                捕捞换金币
               </button>
             </div>
           </div>
         )}
       </div>
-    </Dialog>
+    </WidgetSheet>
   );
 }

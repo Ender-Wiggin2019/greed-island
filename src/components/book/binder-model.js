@@ -43,7 +43,7 @@ export const RANK_FILTERS = [
 /** Card-function filter categories (v5: widget roles + Book! space + growth + pack). */
 export const AFFIX_FILTERS = [
   { id: "base", label: "产出", glyph: "base" },
-  { id: "mult", label: "奇兽与Buff", glyph: "chain" },
+  { id: "mult", label: "奇兽与增幅", glyph: "chain" },
   { id: "page", label: "页数", glyph: "page" },
   { id: "growth", label: "成长与孵蛋", glyph: "growth" },
   { id: "luck", label: "奇运与商店", glyph: "luck" },

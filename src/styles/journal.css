@@ -1,0 +1,387 @@
+/* ==========================================================================
+   开包手札 · OPENING JOURNAL (OpeningLedger.jsx) — Island Pop
+   header counters · 高光时刻 shelf · day sections of pack tickets whose
+   cards are small die-cut plates (thumb + rank tab + name). Pack colour is
+   the ticket spine; rarity is the plate keyline; alt art = rainbow keyline.
+   ========================================================================== */
+
+.jr-page {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 1040px);
+  margin-inline: auto;
+}
+
+/* ---------- Header ---------- */
+.jr-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.jr-hero-title { display: grid; gap: 4px; }
+.jr-hero h1 {
+  margin: 0;
+  font-size: clamp(36px, 4vw, 54px);
+  line-height: 1;
+  transform: rotate(-1.5deg);
+  transform-origin: 0 100%;
+}
+.jr-stats {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 8px;
+  margin: 0;
+}
+.jr-stat {
+  display: grid;
+  gap: 4px;
+  min-width: 76px;
+  padding: 8px 12px 9px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+}
+.jr-stat dt { font: 400 13px/1 var(--font-display); color: var(--ink-soft); }
+.jr-stat dd {
+  margin: 0;
+  font: 400 22px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+.jr-stat dd.gi-coins { font-size: 19px; }
+.jr-stat dd .coin { width: 16px; height: 16px; }
+.jr-stat.is-pink { background: var(--pink); }
+.jr-stat.is-sun { background: var(--sun); }
+.jr-stat.is-pink dt,
+.jr-stat.is-sun dt { color: var(--ink-700); }
+.jr-stat:nth-child(1) { transform: rotate(-1.2deg); }
+.jr-stat:nth-child(3) { transform: rotate(1deg); }
+
+/* ---------- 高光时刻 shelf ---------- */
+.jr-shelf {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-xl);
+  background:
+    repeating-conic-gradient(from 0deg at 50% 120%, rgba(255, 255, 255, 0.07) 0deg 6deg, transparent 6deg 16deg),
+    linear-gradient(180deg, var(--night-500), var(--night-700));
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+}
+.jr-shelf-title {
+  margin: 0;
+  font: 400 20px/1.1 var(--font-display);
+  color: var(--cream);
+}
+.jr-shelf-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 10px;
+}
+
+/* ---------- Filter row ---------- */
+.jr-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.jr-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font: 500 12px/1 var(--font-body);
+  color: var(--on-night-3);
+}
+.jr-legend-new,
+.jr-plate-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 5px 2px 3px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--leaf);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-display);
+  font-style: normal;
+}
+
+/* ---------- Day sections ---------- */
+.jr-day { display: grid; gap: 10px; }
+.jr-day-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 0;
+  font: 400 20px/1 var(--font-display);
+  color: var(--cream);
+}
+.jr-day-head small { font: 400 13px/1 var(--font-num); color: var(--on-night-3); }
+.jr-day-head::after { content: ""; flex: 1; border-top: var(--line-thin) dashed var(--on-night-line-2); }
+.jr-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 10px;
+}
+
+/* ---------- Pack ticket ---------- */
+.jr-run {
+  --pk: var(--sun);
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+}
+.jr-run.pk-adventure { --pk: var(--sea); }
+.jr-run.pk-wilds { --pk: var(--leaf); }
+.jr-run.pk-dorias { --pk: var(--coral); }
+.jr-run.pk-spell { --pk: var(--violet); }
+.jr-run.pk-pure_slot,
+.jr-run.pk-slot_trio { --pk: var(--sky); }
+.jr-run.pk-rare { --pk: var(--pink); }
+.jr-run.pk-full_art { --pk: var(--night-400); }
+.jr-run.pk-starter { --pk: var(--sun-deep); }
+.jr-run-pack {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  padding-top: 10px;
+  border-right: var(--line) solid var(--ink-900);
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0 6px, transparent 6px 12px),
+    var(--pk);
+}
+.jr-run-pack img {
+  width: 34px;
+  height: 48px;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 0 var(--ink-900));
+  transform: rotate(-4deg);
+}
+.jr-run-n {
+  margin-top: 4px;
+  padding: 2px 5px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--cream);
+  font: 400 12px/1 var(--font-num);
+}
+.jr-run-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 10px 11px;
+}
+.jr-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.jr-run-head b { font: 400 17px/1.15 var(--font-display); }
+.jr-run-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 13px/1 var(--font-num);
+  color: var(--ink-soft);
+}
+.jr-run-cost {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-700);
+}
+.jr-run-cost .coin { width: 13px; height: 13px; }
+.jr-run-free { font: 400 12px/1 var(--font-display); color: var(--leaf-deep); }
+.jr-run-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font: 500 12.5px/1.3 var(--font-body);
+  color: var(--ink-700);
+}
+.jr-run-note .coin { width: 14px; height: 14px; }
+.jr-run-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 8px 6px;
+}
+
+/* ---------- Card plate ---------- */
+.jr-plate {
+  --rar: var(--rar-d);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  text-align: center;
+  transition: transform var(--dur-1) var(--ease-out);
+}
+.jr-plate.tier-satin { --rar: var(--rar-b); }
+.jr-plate.tier-holo { --rar: var(--rar-a); }
+.jr-plate.tier-cosmos { --rar: var(--rar-s); }
+.jr-plate.tier-mythic { --rar: var(--rar-ss); }
+.jr-plate.tier-gm { --rar: var(--sky); }
+.jr-plate-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-xs);
+  background: var(--paper-3);
+  box-shadow: 0 0 0 2px var(--rar), 0 3px 0 2px var(--ink-900);
+}
+.jr-plate-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 3px;
+}
+.jr-plate-rank {
+  position: absolute;
+  left: -5px;
+  top: -6px;
+  min-width: 20px;
+  padding: 2px 4px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-xs);
+  background: var(--rar);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-num);
+  font-style: normal;
+}
+.jr-plate.tier-holo .jr-plate-rank,
+.jr-plate.tier-mythic .jr-plate-rank { color: var(--cream); background: color-mix(in srgb, var(--rar) 80%, var(--ink-900)); }
+.jr-plate-new {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  box-shadow: var(--pop-1);
+}
+.jr-plate-name {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  font: 400 12px/1.2 var(--font-display);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.jr-plate-alt {
+  position: absolute;
+  top: 4px;
+  right: -4px;
+  padding: 2px 4px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-xs);
+  background: linear-gradient(100deg, var(--pink), var(--sun) 55%, var(--sea));
+  color: var(--ink-900);
+  font: 400 10.5px/1 var(--font-display);
+  font-style: normal;
+  transform: rotate(6deg);
+}
+/* Alt art: rainbow keyline + sparkle sheen. */
+.jr-plate.is-alt .jr-plate-art {
+  box-shadow: 0 0 0 2.5px var(--pink), 0 0 0 4.5px var(--sun), 0 4px 0 4px var(--ink-900);
+}
+.jr-plate.is-alt .jr-plate-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.55) 45%, transparent 60%);
+  pointer-events: none;
+}
+/* S / SS: a sunburst halo behind the plate. */
+.jr-plate.is-top::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 36%;
+  z-index: -1;
+  width: 140%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rar) 70%, transparent) 0deg 10deg, transparent 10deg 24deg);
+  -webkit-mask: radial-gradient(circle, #000 30%, transparent 68%);
+  mask: radial-gradient(circle, #000 30%, transparent 68%);
+}
+.jr-plate { isolation: isolate; }
+.jr-plate:hover { transform: translateY(-3px) rotate(-1.5deg); }
+.jr-plate:active { transform: translateY(1px); }
+.jr-plate:focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; border-radius: var(--r-xs); }
+
+.jr-shelf .jr-plate { color: var(--cream); }
+.jr-shelf .jr-plate-name { font-size: 13px; }
+
+/* ---------- Empty / more ---------- */
+.jr-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 34px 20px;
+  text-align: center;
+}
+.jr-empty-pack {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 88px;
+  border: var(--line) dashed var(--ink-900);
+  border-radius: var(--r-sm);
+  font: 400 34px/1 var(--font-num);
+  color: var(--ink-soft);
+  transform: rotate(-5deg);
+}
+.jr-empty h3 { font: 400 24px/1.1 var(--font-display); }
+.jr-empty p { max-width: 26em; color: var(--ink-soft); font-size: 14px; }
+.jr-more { display: flex; justify-content: center; margin-top: 6px; }
+
+@media (max-width: 760px) {
+  .jr-list { grid-template-columns: minmax(0, 1fr); }
+  .jr-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; }
+  .jr-stat { min-width: 0; padding: 7px 8px 8px; }
+  .jr-stat dt { font-size: 12px; }
+  .jr-stat dd { font-size: 19px; }
+  .jr-stat dd.gi-coins { font-size: 15px; }
+  .jr-shelf { padding: 12px 12px 14px; border-radius: var(--r-lg); }
+  .jr-shelf-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; }
+  .jr-run { grid-template-columns: 44px minmax(0, 1fr); }
+  .jr-run-pack img { width: 30px; height: 42px; }
+  .jr-run-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 5px; }
+  .jr-run-body { padding: 8px 8px 10px; }
+  .jr-run-cards .jr-plate-name { font-size: 11px; -webkit-line-clamp: 1; }
+  .jr-run-cards .jr-plate-rank { font-size: 10px; min-width: 17px; padding: 2px 3px; left: -4px; top: -5px; }
+  .jr-run-cards .jr-plate-new { right: -4px; bottom: -5px; padding: 1px 3px 1px 2px; font-size: 10px; }
+  .jr-run-cards .jr-plate-new svg { width: 10px; height: 10px; }
+  .jr-run-cards .jr-plate-alt { font-size: 9.5px; padding: 1px 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jr-plate { transition: none; }
+  .jr-plate:hover { transform: none; }
+}

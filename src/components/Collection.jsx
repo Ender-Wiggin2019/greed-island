@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import CardFace, { UnknownCardSlot } from "./CardFace";
 import CardStoryNotes from "./CardStoryNotes";
-import CardLanguagePicker from "./CardLanguagePicker";
 import CardEasterEgg from "./CardEasterEgg";
 import Dialog from "./Dialog";
 import {
@@ -168,7 +167,6 @@ export function CardDetail({
     hasAltArt: canViewAlt,
   });
   const displayDesc = resolveCardDisplayDescription(card);
-  const provenanceDesc = card?.provenance?.description || "official";
   const isSpell = card.type === "spell";
   const spellLeft = isSpell && ownsCard ? spellsLeftOf(card.id, spells, totalCopies, book) : null;
   const eventOnly = !ownsCard && isEventOnly(card);
@@ -203,118 +201,150 @@ export function CardDetail({
     }
   }
 
+  const affixStatus = inBook
+    ? "Book! 中 · 生效"
+    : ownsCard
+      ? "未放入 Book!"
+      : catalogUnlocked
+        ? "已用完 · 图鉴保留"
+        : "未收藏";
+  let growthLine = "";
+  if (ownsCard && primarySummary) {
+    if (primarySummary.maxed) growthLine = `已满级 Lv.${primarySummary.level}`;
+    else if (primarySummary.stepNeed != null) {
+      const left = Math.max(1, primarySummary.stepNeed - primarySummary.stepCopies);
+      growthLine = `再得 ${left} 张同名卡 → Lv.${primarySummary.level + 1}`;
+    } else if (primarySummary.nextExp != null) {
+      growthLine = `成长 ${primarySummary.exp}/${primarySummary.nextExp}`;
+    }
+  }
+
+  const variantButton = (which) => {
+    const isAlt = which === "alt";
+    const canView = isAlt ? canViewAlt : canViewNormal;
+    const count = isAlt ? altCopies : normalCopies;
+    return (
+      <button
+        type="button"
+        aria-pressed={variant === which}
+        onFocus={() => warmDetail(card, which)}
+        onPointerEnter={() => canView && warmDetail(card, which)}
+        onPointerDown={() => canView && warmDetail(card, which)}
+        disabled={!canView}
+        title={canView ? (isAlt ? "查看全幅异画" : "查看通常版") : isAlt ? "抽到全幅异画后解锁" : "尚未获得通常版"}
+        onClick={() => {
+          if (!canView) return;
+          playClick();
+          setFlipped(false);
+          setVariant(which);
+        }}
+      >
+        {!canView ? <Lock size={12} /> : isAlt ? <Sparkles size={13} /> : null}
+        <span>{isAlt ? "全幅异画" : "通常版"}</span>
+        {!isGM && (
+          <em className={"sw-count" + (count > 0 ? " has" : "")}>{count > 0 ? `×${count}` : "未获得"}</em>
+        )}
+      </button>
+    );
+  };
+
   return (
     <div className={"card-detail detail-" + tier.id + (variant === "alt" ? " detail-alt" : "")}>
       <div className="detail-stage">
         <div className="detail-spotlight" aria-hidden="true" />
         <div className="large-card">
-          <CardFace
-            card={card}
-            variant={variant}
-            tilt={!flipped}
-            flipped={flipped}
-          />
+          <CardFace card={card} variant={variant} tilt={!flipped} flipped={flipped} />
         </div>
 
-        {/* Interactive Tactile Inspection Bar (auto-shimmer is innate on high rarities — no toggle button!) */}
+        {/* Version switcher (owned copies live here) + flip */}
         <div className="detail-controls">
+          <div className="switcher detail-switcher" aria-label="卡图版本">
+            {variantButton("normal")}
+            {variantButton("alt")}
+          </div>
           <button
             type="button"
             className={"detail-ctrl-btn" + (flipped ? " active" : "")}
+            aria-pressed={flipped}
             onClick={() => {
               playClick();
               setFlipped((f) => !f);
             }}
           >
             <RotateCw size={14} />
-            <span>{flipped ? "翻回正面" : "查看卡背"}</span>
+            <span>{flipped ? "正面" : "卡背"}</span>
           </button>
         </div>
       </div>
 
       <div className="card-notes">
         <div className="series-label">
-          <i /> GREED ISLAND · № {card.number}
+          <i /> № {card.number}
+          {card.en && card.name !== card.en && <span className="foreign-name">{card.en}</span>}
         </div>
         <h3>{card.name}</h3>
-        {card.en && card.name !== card.en && <p className="foreign-name">{card.en}</p>}
-
-        {/* Rarity & Craftsmanship Finish Plaque */}
-        <div className={"finish-plaque " + tier.key + (variant === "alt" ? " is-alt" : "")}>
-          <span className="finish-swatch" aria-hidden="true" />
-          <div>
-            <small>{tier.en}{variant === "alt" ? " + FULL ART ETCHED" : ""}</small>
-            <strong>{finishLabel}</strong>
-          </div>
-        </div>
 
         <div className="pills">
           <span className={"pill-rank " + tier.key}>
             {tier.id === "mythic" && <Crown size={12} />}
-            等级 {formatRankLimit(card)}
+            {formatRankLimit(card)}
+          </span>
+          <span className={"pill-finish " + tier.key + (variant === "alt" ? " is-alt" : "")}>
+            <i className="finish-swatch" aria-hidden="true" />
+            {finishLabel}
           </span>
           <span>{typeName[card.type]}</span>
           {cardTags.map((t) => (
             <span key={t.id}>{t.label}</span>
           ))}
           {consumableStock && (
-            <span>余 {consumableStock.remaining}/{consumableStock.max} 次</span>
+            <span>
+              余 {consumableStock.remaining}/{consumableStock.max} 次
+            </span>
           )}
           {eventOnly && <em className="gb-event-chip">事件限定</em>}
-          {(card.limit != null || card.limitText === "∞") && (
-            <span>转换上限 {card.limit ?? card.limitText}</span>
-          )}
         </div>
 
-        <p className="detail-desc">
-          {displayDesc}
-          {provenanceDesc !== "official" && (
-            <small style={{ display: "block", marginTop: 4, opacity: 0.7 }}>
-              {provenanceDesc === "game_authored" ? "· 贪婪之岛游戏补完档案" : "· 贪婪之岛游戏润色档案"}
-            </small>
-          )}
-        </p>
+        <p className="detail-desc">{displayDesc}</p>
 
-        {/* Unified V5 Same-Name Primary Affix, Growth Progress & Scarce A/S/SS Sub-Affixes */}
+        {/* What this card does in Book!: primary affix, growth, sub-affixes, deck toggle */}
         {isDeckEligible && primarySummary && (
-          <section className="detail-affix-panel" aria-label="同名主词条与副词条">
+          <section className={"detail-affix-panel" + (inBook ? " is-in-book" : "")} aria-label="Book! 词条">
             <div className="dap-head">
-              <div className="dap-title">
-                <BookDeckGlyph size={15} />
-                <strong>{primarySummary.name}{ownsCard ? ` · Lv.${primarySummary.level}` : ""}</strong>
-              </div>
-              <span className={"dap-status" + (inBook ? " is-in-book" : "")}>
-                {inBook
-                  ? "在 Book! 中 · 生效"
-                  : ownsCard
-                    ? primarySummary.maxed
-                      ? "已满级"
-                      : primarySummary.stepNeed != null
-                        ? `升阶 ${primarySummary.stepCopies}/${primarySummary.stepNeed} 张`
-                        : `累计 ${primarySummary.exp}/${primarySummary.nextExp} 张`
-                    : catalogUnlocked
-                      ? "已耗尽 · 图鉴保留"
-                      : "未收藏"}
+              <span className="dap-kicker">
+                <BookDeckGlyph size={14} />
+                Book! 词条
               </span>
+              <span className={"dap-status" + (inBook ? " is-in-book" : "")}>{affixStatus}</span>
             </div>
 
-            <p style={{ margin: "0 0 8px", fontSize: 13.5, lineHeight: 1.45, color: "var(--cream)" }}>
-              {primarySummary.effectLine}
-            </p>
-
-            {ownsCard && (
-              <>
-                <div className="gi-wtile-track" style={{ marginBottom: 6 }} aria-hidden="true">
-                  <div className="gi-wtile-fill" style={{ width: `${Math.round(primarySummary.progress * 100)}%` }} />
+            <div className="dap-primary">
+              <div className="dap-title">
+                <strong>{primarySummary.name}</strong>
+                {ownsCard && <b className="dap-level">Lv.{primarySummary.level}</b>}
+              </div>
+              <p className="dap-effect">{primarySummary.effectLine}</p>
+              {ownsCard && (
+                <div className="dap-growth">
+                  <div className="dap-track" aria-hidden="true">
+                    <i style={{ width: `${primarySummary.maxed ? 100 : Math.round(primarySummary.progress * 100)}%` }} />
+                  </div>
+                  <small>{growthLine}</small>
                 </div>
-                <small style={{ display: "block", color: "var(--on-night-2)", marginBottom: 8 }}>
-                  重复抽到同名卡按张数升阶（升阶需 1 / 2 / 4 / 8 张；抽中全幅异画直接计作 +6 张）
-                  {primarySummary.altBoostLabel ? ` · ${primarySummary.altBoostLabel}` : ""}
-                </small>
-              </>
-            )}
+              )}
+              {primarySummary.altBoostLabel && <small className="dap-alt-boost"><Sparkles size={12} /> {primarySummary.altBoostLabel}</small>}
+            </div>
 
-            <div className="dap-lines" style={{ display: "grid", gap: 6 }}>
+            <div className="dap-subs">
+              <div className="dap-subs-head">
+                <span>副词条</span>
+                {v5SubAffixes.length > 0 && (
+                  <small>
+                    已装 {v5AffixState.equipped.length}/{maxAffixSlots}
+                    {!canViewAlt ? " · 异画可多装 1 条" : ""}
+                  </small>
+                )}
+              </div>
               {v5SubAffixes.map((sub) => {
                 const isEquipped = v5AffixState.equipped.includes(sub.id);
                 const canToggle = ownsCard && onUpdateCardAffix && (v5SubAffixes.length > 1 || !isEquipped);
@@ -322,37 +352,23 @@ export function CardDetail({
                   <button
                     key={sub.id}
                     type="button"
-                    className={"gi-buff-chip " + (isEquipped ? "is-sun" : "is-night")}
-                    style={{
-                      justifyContent: "space-between",
-                      width: "100%",
-                      minHeight: 36,
-                      cursor: canToggle ? "pointer" : "default",
-                      opacity: isEquipped ? 1 : 0.72,
-                    }}
+                    className={"dap-sub" + (isEquipped ? " is-on" : "") + (canToggle ? " is-toggle" : "")}
+                    style={{ "--sub-accent": sub.accent }}
                     disabled={affixBusy || !canToggle}
+                    aria-pressed={isEquipped}
                     onClick={() => canToggle && handleToggleAffix(sub.id)}
                     title={sub.detail}
                   >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <b>{sub.short}</b>
-                      <span>{sub.text}</span>
-                    </span>
-                    <small>{isEquipped ? "已装备" : "点击装备"}</small>
+                    <b className="dap-sub-name">{sub.name}<i>{sub.rank}</i></b>
+                    <span className="dap-sub-text">{sub.text}</span>
+                    <small className="dap-sub-state">{isEquipped ? "已装备" : canToggle ? "装备" : ""}</small>
                   </button>
                 );
               })}
               {v5SubAffixes.length === 0 && (
-                <span className="muted dap-empty">
-                  {ownsCard ? "暂无副词条（拆包 28% 概率或异画觉醒 A/S/SS 辅助副词条）" : "收藏后可查看并配置副词条。"}
-                </span>
+                <span className="dap-empty">{ownsCard ? "还没有副词条，拆包时有机会附带。" : "收藏后可装备副词条。"}</span>
               )}
             </div>
-            {v5SubAffixes.length > 1 && (
-              <small className="dap-hint">
-                点击切换装备 · 可装 {maxAffixSlots} 条{canViewAlt ? "" : "（异画可装 2 条）"}
-              </small>
-            )}
 
             {affixError && (
               <div className="bdd-error" role="alert">
@@ -360,23 +376,16 @@ export function CardDetail({
               </div>
             )}
 
-            {ownsCard && (
-              <div className="dap-actions">
-                <span className="dap-count-pill">
-                  累计持有：共 <b>×{totalCopies}</b>（通常 ×{normalCopies} · 异画 ×{altCopies}）
-                </span>
-                {onToggleBookDeck && (
-                  <button
-                    type="button"
-                    className={(inBook ? "secondary" : "gold-btn") + " dap-deck-btn"}
-                    disabled={affixBusy}
-                    onClick={handleToggleDeck}
-                  >
-                    <BookDeckGlyph size={14} />
-                    <span>{inBook ? "从 Book! 取出" : "放入 Book!"}</span>
-                  </button>
-                )}
-              </div>
+            {ownsCard && onToggleBookDeck && (
+              <button
+                type="button"
+                className={"gi-btn gi-btn--sm dap-deck-btn" + (inBook ? " gi-btn--paper" : "")}
+                disabled={affixBusy}
+                onClick={handleToggleDeck}
+              >
+                <BookDeckGlyph size={15} />
+                <span>{inBook ? "从 Book! 取出" : "放入 Book! 生效"}</span>
+              </button>
             )}
           </section>
         )}
@@ -392,31 +401,13 @@ export function CardDetail({
                 <span className="cap-kind">{specialEffect.kindLabel}</span>
                 <strong>{specialEffect.title}</strong>
               </div>
-              <span className="cap-status">
-                {ownsCard ? "已解锁" : specialEffect.modeLabel}
-              </span>
+              <span className="cap-status">{ownsCard ? "已解锁" : specialEffect.modeLabel}</span>
             </div>
             <p className="cap-desc">{specialEffect.summary}</p>
           </section>
         )}
 
-        <CardStoryNotes
-          cardId={card.id}
-          progress={storyProgress}
-          onVisitSeries={onVisitSeries}
-          context="detail"
-        />
-
-        {/* A-22 Toraemon Interactive Belly-Pocket Wealth Claim Panel */}
-        {String(card.id) === STARTER_CARD_ID && pocket?.unlocked && (
-          <ToraemonPocketCardPanel
-            pocket={pocket}
-            claiming={claimingPocket}
-            onClaim={onClaimPocket}
-          />
-        )}
-
-        {/* v4: spells are one-shot — each copy casts once from the shop. */}
+        {/* Spells are one-shot — each copy casts once from the shop. */}
         {isSpell && (
           <div className="spell-future-panel">
             <div className="spell-future-head">
@@ -434,71 +425,15 @@ export function CardDetail({
                 ? "拆「咒语包」得到它；每张只能发动一次。"
                 : spellLeft === 0
                   ? "已用完：再抽到这张才能再发动。"
-                  : "在商店「咒语与旅途」里发动，用一次少一张。"}
+                  : "在商店「咒语卡」里发动，用一次少一张。"}
             </p>
           </div>
         )}
 
-        {card.type === "gm" && (
-          <p className="archive-note">原卡仅印有「RULER ONLY」。此处的图案根据游戏管理权限绘制。</p>
+        {/* A-22 Toraemon belly-pocket claim panel */}
+        {String(card.id) === STARTER_CARD_ID && pocket?.unlocked && (
+          <ToraemonPocketCardPanel pocket={pocket} claiming={claimingPocket} onClaim={onClaimPocket} />
         )}
-
-        {card.referenceImage === null && (
-          <p className="archive-note">
-            尚无可核对的原卡画面，本图依据已知名称与设定绘制。
-          </p>
-        )}
-
-        {/* Strict Owned-Only Normal vs Full-Art Switcher */}
-        <div className="switcher detail-switcher" aria-label="卡图版本">
-          <button
-            type="button"
-            aria-pressed={variant === "normal"}
-            onFocus={() => warmDetail(card, "normal")}
-            onPointerEnter={() => canViewNormal && warmDetail(card, "normal")}
-            onPointerDown={() => canViewNormal && warmDetail(card, "normal")}
-            disabled={!canViewNormal}
-            title={canViewNormal ? "查看通常版" : "尚未获得通常版"}
-            onClick={() => {
-              if (!canViewNormal) return;
-              playClick();
-              setFlipped(false);
-              setVariant("normal");
-            }}
-          >
-            {!canViewNormal && <Lock size={12} />}
-            <span>通常版</span>
-            {!isGM && (
-              <em className={"sw-count" + (normalCopies > 0 ? " has" : "")}>
-                {normalCopies > 0 ? `×${normalCopies}` : "未获得"}
-              </em>
-            )}
-          </button>
-
-          <button
-            type="button"
-            aria-pressed={variant === "alt"}
-            onFocus={() => warmDetail(card, "alt")}
-            onPointerEnter={() => canViewAlt && warmDetail(card, "alt")}
-            onPointerDown={() => canViewAlt && warmDetail(card, "alt")}
-            disabled={!canViewAlt}
-            title={canViewAlt ? "查看全幅异画版" : "开启卡包获得全幅异画后解锁鉴赏"}
-            onClick={() => {
-              if (!canViewAlt) return;
-              playClick();
-              setFlipped(false);
-              setVariant("alt");
-            }}
-          >
-            {canViewAlt ? <Sparkles size={14} /> : <Lock size={12} />}
-            <span>全幅异画</span>
-            {!isGM && (
-              <em className={"sw-count" + (altCopies > 0 ? " has" : "")}>
-                {altCopies > 0 ? `×${altCopies}` : "未获得"}
-              </em>
-            )}
-          </button>
-        </div>
 
         <CardEasterEgg
           card={card}
@@ -508,24 +443,16 @@ export function CardDetail({
           dice={dice}
           onLuckUpdated={onLuckUpdated}
           onOpenDice={onOpenDice}
+          luckVisible={inBook}
         />
 
-        <p className="muted detail-owned-note">
-          {isGM
-            ? "GM 专用档案卡 · 玩家卡包仅收录指定口袋、咒语与自由口袋卡"
-            : `已收集：通常版 ${normalCopies} 张 · 全幅异画 ${altCopies} 张`}
-        </p>
+        <CardStoryNotes cardId={card.id} progress={storyProgress} onVisitSeries={onVisitSeries} context="detail" />
 
-        <CardLanguagePicker />
+        {isGM && <p className="archive-note">GM 专用档案卡，不会出现在玩家卡包里。</p>}
 
         {card.source && (
-          <a
-            rel="noreferrer"
-            target="_blank"
-            className="source-link"
-            href={card.source}
-          >
-            查看 Hunter × Hunter Wiki 档案 ↗
+          <a rel="noreferrer" target="_blank" className="source-link" href={card.source}>
+            Hunter × Hunter Wiki 原作档案 ↗
           </a>
         )}
       </div>
@@ -593,7 +520,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
       }
       if (!discovered) {
         list.push({ key: `${card.id}-unknown`, card, discovered: false, variant: "normal", copies: 0 });
-      } else if (isGM) {
+      } else if (card.type === "gm") {
         list.push({ key: `${card.id}-gm`, card, discovered: true, variant: "normal", copies: 1 });
       } else {
         if (nNorm > 0) list.push({ key: `${card.id}-normal`, card, discovered: true, variant: "normal", copies: nNorm });

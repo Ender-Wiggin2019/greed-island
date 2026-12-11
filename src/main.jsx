@@ -30,7 +30,7 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
-import { HelpSealGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph, JourneyCompassGlyph, SpellGroupGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import UpdateToast from "../shared/ui/UpdateToast.jsx";
 import { AnnouncementDialog } from "../shared/ui/Announcements.jsx";
@@ -799,7 +799,7 @@ function Game() {
   // Every response carries the fresh session + `coinDelta`; positive deltas
   // burst out of the element that produced them, in the same tick as the
   // balance. Battles/events/salvage can change copies: resync the collection.
-  const adventureCall = useCallback(async (route, body = {}, from = null) => {
+  const adventureCall = useCallback(async (route, body = {}, from = null, { quiet = false } = {}) => {
     setError("");
     let res;
     try {
@@ -808,7 +808,8 @@ function Game() {
       if (e.code === "SESSION_CHANGED" || e.status === 401 || e.status === 409) {
         await refresh().catch(() => {});
       }
-      setError(e.message);
+      // Callers with their own feedback (the workbench toast) skip the page banner.
+      if (!quiet) setError(e.message);
       throw e;
     }
     const delta = Math.round(Number(res?.coinDelta) || 0);
@@ -839,7 +840,7 @@ function Game() {
     else setAdventureStage(null);
   }, []);
   const interactWidget = useCallback(
-    (payload, from) => adventureCall("widgets/interact", payload, from),
+    (payload, from) => adventureCall("widgets/interact", payload, from, { quiet: true }),
     [adventureCall],
   );
   const renamePreset = useCallback(
@@ -1280,24 +1281,46 @@ function Game() {
   const tutorialStep = adventure?.tutorial?.step ?? session?.bookState?.tutorial?.step ?? "done";
   const luckVisible = adventure?.luckVisible ?? true;
   const goldDustRelic = Boolean(adventure?.relics?.some((r) => r?.id === "gold_dust_bag"));
-  // First queued pack unlock (contract §3): its ladder entry drives the banner.
-  const pendingUnlockId = adventure?.pendingUnlocks?.[0] || null;
-  const unlockEntry = pendingUnlockId
-    ? adventure?.packLadder?.find((entry) => entry?.id === pendingUnlockId) || null
-    : null;
-  const dismissUnlock = async () => {
-    if (!pendingUnlockId) return;
-    await ackUnlock(pendingUnlockId);
+  // Queued pack unlocks (contract §3) are celebrated together in ONE banner
+  // instead of a stack of modal ceremonies; the gift vouchers stay on the
+  // counter (free-pack tiles glow) whatever the player picks.
+  const pendingUnlockIds = useMemo(
+    () => (adventure?.pendingUnlocks || []).map(String),
+    [adventure?.pendingUnlocks],
+  );
+  const unlockEntries = useMemo(
+    () =>
+      pendingUnlockIds
+        .map((id) => adventure?.packLadder?.find((entry) => String(entry?.id) === id) || null)
+        .filter(Boolean),
+    [adventure?.packLadder, pendingUnlockIds],
+  );
+  const ackAllUnlocks = async () => {
+    for (const id of pendingUnlockIds) await ackUnlock(id);
   };
-  // 【立即免费拆开】: acknowledge, then open the gifted pack (the free voucher
-  // is spent automatically by the pack route).
+  const dismissUnlock = ackAllUnlocks;
+  // 【立即拆开】: acknowledge all, then open the first gifted pack (the free
+  // voucher is spent automatically by the pack route).
   const openUnlockedPack = async () => {
-    const packId = pendingUnlockId;
-    if (!packId) return;
-    await ackUnlock(packId);
-    const pack = packsById.get(packId);
+    const first = unlockEntries.find((entry) => entry.gifted !== false) || unlockEntries[0];
+    if (!first) return;
+    await ackAllUnlocks();
+    const pack = packsById.get(first.id);
     if (pack) await buy(pack);
   };
+  // "Something to do here" signals for the tab bar / journey strip.
+  const activeTrip = adventure?.battle
+    ? { kind: "battle", title: adventure.battle.name || adventure.battle.npcName || "" }
+    : adventure?.event
+      ? { kind: "event", title: adventure.event.title || "" }
+      : null;
+  const journeyReady = Boolean(adventure?.eventGauge?.ready) && !activeTrip;
+  const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
+    (sum, [id, n]) => sum + (packsById.has(id) ? Math.max(0, Number(n) || 0) : 0),
+    0,
+  );
+  const shopAlert = Boolean(session?.starterClaimed) && Boolean(activeTrip || journeyReady || freePackTotal > 0);
+  const bookAlert = tutorialStep === "open" || tutorialStep === "place";
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
@@ -1385,8 +1408,8 @@ function Game() {
                 >
                   {art ? <img className="island-ui-icon" width="22" height="22" src={assetUrl("/art/icons/" + art + ".webp")} alt="" /> : <Icon size={15} />}
                   <span>{title}</span>
-                  {id === "book" && collectibleCount > 0 && (
-                    <em className="nav-badge">{ownedTypes}</em>
+                  {page !== id && ((id === "shop" && shopAlert) || (id === "book" && bookAlert)) && (
+                    <em className="nav-alert" aria-label={id === "shop" ? "有可出发的旅途或免费卡包" : "有卡等你放进 Book!"} />
                   )}
                 </a>
               ))}
@@ -1461,7 +1484,7 @@ function Game() {
                 onClick={() => playClick()}
               >
                 <HelpSealGlyph size={18} />
-                {unreadNotices.length > 0 && <span className="gi-unread-dot" aria-hidden="true" />}
+                {unreadNotices.length > 0 && <span className="gi-unread-tag" aria-hidden="true">新</span>}
               </a>
 
               <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置与记忆卡"
@@ -1510,10 +1533,8 @@ function Game() {
               {init === "ready" && localSaveCandidate && (
                 <section className="cloud-migrate-banner" role="region" aria-label="发现本机旧存档可同步上云">
                   <div className="cmb-copy">
-                    <strong>检测到本机浏览器旧存档（已收录 {localSaveCandidate.uniqueCards} 张 · 余额 <CoinText text={`${localSaveCandidate.coins} 金币`} />）</strong>
-                    <span>
-                      当前站点已升级为 Cloudflare D1 云端自动存档（365 天持久守护）。可一键无损同步上云，彻底告别清理缓存或卡顿丢档。
-                    </span>
+                    <strong>发现这台设备上的旧存档（收录 {localSaveCandidate.uniqueCards} 张 · <CoinText text={`${localSaveCandidate.coins} 金币`} />）</strong>
+                    <span>同步到云端后，清理缓存或换设备都不会丢。</span>
                   </div>
                   <div className="cmb-actions">
                     <button
@@ -1522,7 +1543,7 @@ function Game() {
                       disabled={syncingLocalSave}
                       onClick={syncLocalSaveToCloud}
                     >
-                      {syncingLocalSave ? "正在同步上云…" : "一键同步本机存档至云端"}
+                      {syncingLocalSave ? "正在同步…" : "同步旧存档"}
                     </button>
                     <button
                       type="button"
@@ -1533,20 +1554,22 @@ function Game() {
                         setLocalSaveCandidate(null);
                       }}
                     >
-                      从全新云端存档开始
+                      从新存档开始
                     </button>
                   </div>
                 </section>
               )}
 
               {init === "ready" && session?.starterClaimed && (
-                <section className="gi-journey-strip" style={{ marginBottom: 10 }} aria-label="岛屿旅途进度条">
+                <section className="gi-journey-strip" aria-label="岛屿旅途">
                   <EventProgressBar
                     gauge={adventure?.eventGauge}
                     firstSpellPackOpened={Boolean(adventure?.firstSpellPackOpened)}
                     firstSpellDuelCompleted={Boolean(adventure?.firstSpellDuelCompleted)}
                     busy={triggeringJourney || Boolean(busy)}
+                    activeTrip={activeTrip}
                     onTrigger={triggerJourney}
+                    onResume={resumeAdventure}
                   />
                 </section>
               )}
@@ -1733,8 +1756,8 @@ function Game() {
 
           {(page === "shop" || page === "help") && (
             <nav className="gi-site-links" aria-label="帮助">
-              <a href="#help" onClick={() => playClick()}>帮助、联系与公告</a>
-              <a href="#recover" onClick={() => playClick()}>补偿激活码</a>
+              <a href="#help" onClick={() => playClick()}>帮助与公告</a>
+              <a href="#recover" onClick={() => playClick()}>兑换码</a>
             </nav>
           )}
         </main>
@@ -1787,8 +1810,8 @@ function Game() {
         )}
 
         {/* Pack ladder: a lock just broke → ceremony + the gifted free pack */}
-        {unlockEntry && init === "ready" && page === "shop" && !opening && !adventureStage && !diceStageOpen && (
-          <PackUnlockBanner entry={unlockEntry} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
+        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !opening && !adventureStage && !diceStageOpen && (
+          <PackUnlockBanner entries={unlockEntries} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
         )}
 
         {/* Full-Screen Dorias Risky Dice Casino Theater (unlocked only after pulling No. 025) */}
@@ -1971,46 +1994,36 @@ function Game() {
               <article>
                 <Store />
                 <div>
-                  <h3>卡包阶梯</h3>
-                  <p>
-                    柜台上 <b>9 款卡包</b>由浅入深。末尾挂着<b>黄铜锁</b>的是下一款：点锁看解锁条件与进度，达成后<b>立赠 1 包</b>。
-                  </p>
-                </div>
-              </article>
-              <article>
-                <Crown />
-                <div>
-                  <h3>BOOK 秘宝工作台与左→右联动</h3>
-                  <p>
-                    把卡牌放入 <b>Book!</b> 并点击【确认配置】后，桌面工作台就会长出对应卡画的互动组件（如温养孵蛋、圣地修行、消耗品使用与 036 回收屋修复、3D 风险骰子赌台等）。出战页严格按<b>从左到右</b>顺序结算光环，排布顺序本身就是策略。
-                  </p>
+                  <h3>开包</h3>
+                  <p>选一款卡包，点卡包或「购买拆封」。挂着<b>锁</b>的卡包点一下能看解锁条件，解锁时<b>送 1 包</b>。</p>
                 </div>
               </article>
               <article>
                 <BookOpen />
                 <div>
-                  <h3>三套自由预设 · 抽卡张数成长</h3>
-                  <p>
-                    Book! 提供 <b>配置 1 / 配置 2 / 配置 3</b> 三套中性预设，可自由重命名且随时零冷却切换。重复抽到同名卡按张数稳步升阶（升级需 1 / 2 / 4 / 8 张；抽中全幅异画直接视作 +6 张并解锁额外特权）。
-                  </p>
+                  <h3>Book! 与工作台</h3>
+                  <p>把卡放进 <b>Book!</b>，商店里的工作台就会出现它的小机关：收金币、孵蛋、掷骰子……</p>
                 </div>
               </article>
               <article>
                 <Sparkles />
                 <div>
-                  <h3>极简词条（同名主词条 + 稀缺 A+ 副词条）</h3>
-                  <p>
-                    每张卡只有 <b>1 条与卡同名的主词条</b>；普通拆包 72% 干净留白、28% 概率觉醒 1 条高阶辅助副词条（仅 <b>A / S / SS</b>：扩容、增幅、迅捷、丰饶、悟性、旅运、吉兆），全幅异画必带副词条且享主效果 +20% 与双槽位。
-                  </p>
+                  <h3>重复与异画</h3>
+                  <p>同一张卡抽到越多张，它就越强。<b>全幅异画</b>更稀有，效果也更好。</p>
                 </div>
               </article>
               <article>
-                <CircleHelp />
+                <JourneyCompassGlyph size={24} />
                 <div>
-                  <h3>岛屿旅途进度条与咒语交锋</h3>
-                  <p>
-                    拆包、工作台互动、升级与移动咒语统一推进顶部<b>岛屿旅途进度条</b>，满格后由你主动点击触发主线解锁、奇遇或猎人交锋（手头无对决咒语时绝不强制进入战斗）。
-                  </p>
+                  <h3>岛屿旅途</h3>
+                  <p>拆包和照料秘宝会推进<b>旅途</b>。满格时旅途条会<b>亮起</b>，点它出发：奇遇、主线或猎人对决。</p>
+                </div>
+              </article>
+              <article>
+                <SpellGroupGlyph group="tool" size={24} />
+                <div>
+                  <h3>咒语卡</h3>
+                  <p>从咒语包获得，用一次就消失。有的随时可用，有的只能在对决中打出。</p>
                 </div>
               </article>
             </div>

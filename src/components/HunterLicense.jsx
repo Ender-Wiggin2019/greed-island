@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Download, ShieldCheck } from "lucide-react";
+import { Download } from "lucide-react";
 import ImageShareModal from "./ImageShareModal";
 import { canvasToPngResult } from "../utils/share-export";
 import "../styles/license.css";
@@ -377,10 +377,6 @@ export default function HunterLicense({
     () => normalizeBadges(badges, achievements),
     [achievements, badges],
   );
-  const statList = useMemo(
-    () => normalizeStats(stats, collectionProgress, altProgress),
-    [stats, collectionProgress, altProgress],
-  );
 
   const exportPng = async () => {
     if (exporting) return;
@@ -413,19 +409,6 @@ export default function HunterLicense({
 
   return (
     <article className={`hunter-license-panel ${className}`.trim()} ref={cardRef}>
-      <div className="hunter-license-toolbar">
-        <span className="hunter-license-kicker">
-          <i aria-hidden="true" /> HUNTER ASSOCIATION · PLAYER PASS
-        </span>
-        <button
-          type="button"
-          className="hunter-license-export gi-btn gi-btn--sm"
-          onClick={exportPng}
-          disabled={exporting}
-        >
-          <Download size={14} /> {exporting ? "正在导出…" : "导出通行证 PNG"}
-        </button>
-      </div>
       {exportError && (
         <p className="hunter-license-error" role="alert">
           导出失败：{exportError}
@@ -476,34 +459,16 @@ export default function HunterLicense({
         </div>
       </div>
 
-      <div className="hunter-license-ledger">
-        <section className="hunter-license-ledger-section">
-          <h3>
-            <ShieldCheck size={15} /> 成就记录
-          </h3>
-          <ul className="hunter-license-achievements">
-            {achievementList.map((item, index) => (
-              <li className="hunter-license-achievement" key={`${item.label}-${index}`}>
-                <span>
-                  {item.label}
-                  <small>{item.detail}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="hunter-license-ledger-section">
-          <h3>实际统计</h3>
-          <dl className="hunter-license-stats">
-            {statList.map((item, index) => (
-              <div className="hunter-license-stat" key={`${item.label}-${index}`}>
-                <dt>{item.label}</dt>
-                <dd>{item.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+      <div className="hunter-license-toolbar">
+        <span className="hunter-license-kicker">晒出你的集卡进度</span>
+        <button
+          type="button"
+          className="hunter-license-export gi-btn gi-btn--sm gi-btn--paper"
+          onClick={exportPng}
+          disabled={exporting}
+        >
+          <Download size={15} aria-hidden="true" /> {exporting ? "正在生成…" : "存为图片"}
+        </button>
       </div>
       {exportedImage && (
         <ImageShareModal

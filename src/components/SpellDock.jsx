@@ -576,15 +576,22 @@ export default function SpellDock({
   }
 
   const startLocked = activeTrip;
+  const spellTotal = spells.reduce((sum, s) => sum + (Number(s.count) || 0), 0);
+  const showLamp = wishes > 0 && !genieInWorkbench;
+
+  // Nothing to show yet (new players): no empty boxes, no explanations.
+  if (spells.length === 0 && relics.length === 0 && !showLamp && !activeTrip && !sheet && !toast) return null;
 
   return (
-    <section className="spell-dock gi-panel" aria-label="咒语与旅途">
+    <section className="spell-dock gi-panel" aria-label="咒语卡">
       <header className="sd-head">
         <div className="sd-heading">
-          <span className="gi-eyebrow">SPELLS · JOURNEY</span>
-          <h2 className="gi-title">咒语与旅途</h2>
+          <h2 className="gi-title">
+            咒语卡
+            {spellTotal > 0 && <span className="sd-total">{spellTotal}</span>}
+          </h2>
         </div>
-        {wishes > 0 && !genieInWorkbench && (
+        {showLamp && (
           <button
             type="button"
             className="sd-lamp"
@@ -604,43 +611,23 @@ export default function SpellDock({
         )}
       </header>
 
-      {activeTrip && (
-        <div className="sd-resume gi-paper" role="status">
-          <span className="sd-resume-icon" aria-hidden="true">
-            <SpellGroupGlyph group={battle ? "start" : "voyage"} size={22} />
-          </span>
-          <span className="sd-resume-copy">
-            <b>{battle ? "对决进行中" : "奇遇进行中"}</b>
-            <small>{battle ? `${battle.name || "对手"} · 第 ${battle.turn || 1}/${battle.maxTurns || 8} 回合` : event.title || "未知之地"}</small>
-          </span>
-          <button
-            type="button"
-            className="gi-btn gi-btn--sm"
-            onClick={() => {
-              playClick();
-              onResume?.();
-            }}
-          >
-            继续
-          </button>
-        </div>
-      )}
-
+      {/* An active duel / event is resumed from the journey strip at the top
+          of the shop (EventProgressBar), not duplicated here. */}
       <div className="sd-body">
         <div className="sd-spells">
           {spells.length === 0 ? (
             <div className="sd-empty">
               <SpellGroupGlyph group="tool" size={22} />
               <p>
-                <b>还没有咒语卡。</b>
-                <small>拆「咒语包」得到一次性咒语，开启对决与奇遇。</small>
+                <b>咒语卡用完了</b>
+                <small>拆「咒语包」补充。</small>
               </p>
             </div>
           ) : (
             <>
               {tools.length > 0 && (
                 <div className="sd-group">
-                  <span className="sd-group-label">日常工具</span>
+                  <span className="sd-group-label">随时可用</span>
                   <div className="sd-row">
                     {tools.map((s) => (
                       <SpellTile key={s.id} spell={s} disabled={busy} onPick={pickSpell} />
@@ -651,8 +638,8 @@ export default function SpellDock({
               {starts.length > 0 && (
                 <div className="sd-group">
                   <span className="sd-group-label">
-                    开战与奇遇
-                    {startLocked && <em>先了结眼前的旅途</em>}
+                    发起对决 · 奇遇
+                    {startLocked && <em>先结束眼前的旅途</em>}
                   </span>
                   <div className="sd-row">
                     {starts.map((s) => (
@@ -663,8 +650,8 @@ export default function SpellDock({
               )}
               {battleHand.length > 0 && (
                 <div className="sd-group">
-                  <span className="sd-group-label">对决手牌</span>
-                  <div className="sd-hand" aria-label={`对决手牌 ${battleCount} 张，只能在对决中施放`}>
+                  <span className="sd-group-label">对决中使用</span>
+                  <div className="sd-hand" aria-label={`对决手牌 ${battleCount} 张，对决时才能打出`}>
                     <span className="sd-hand-fan" aria-hidden="true">
                       {battleHand.slice(0, 5).map((s, i) => (
                         <span key={s.id} className={"sd-hand-card is-" + spellGlyphGroup(s)} style={{ "--i": i }}>
@@ -673,10 +660,8 @@ export default function SpellDock({
                       ))}
                     </span>
                     <span className="sd-hand-copy">
-                      <b>对决手牌 ×{battleCount}</b>
-                      <small>
-                        {battleHand.length} 种 · 只能在对决中施放
-                      </small>
+                      <b>对决手牌 {battleCount} 张</b>
+                      <small>对决开始后从手牌里打出</small>
                     </span>
                   </div>
                 </div>
@@ -685,27 +670,26 @@ export default function SpellDock({
           )}
         </div>
 
-        <div className="sd-relics">
-          <span className="sd-group-label">
-            旅途信物 <i>{relics.length}/{MAX_RELIC_SLOTS}</i>
-          </span>
-          <ul className="sd-relic-list">
-            {Array.from({ length: MAX_RELIC_SLOTS }, (_, i) => {
-              const relic = relics[i] || null;
-              return (
+        {relics.length > 0 && (
+          <div className="sd-relics">
+            <span className="sd-group-label">
+              旅途信物 <i>点开看效果</i>
+            </span>
+            <ul className="sd-relic-list">
+              {relics.map((relic) => (
                 <RelicSlot
-                  key={relic ? relic.id : `empty-${i}`}
+                  key={relic.id}
                   relic={relic}
-                  open={relic ? openRelic === relic.id : false}
+                  open={openRelic === relic.id}
                   onToggle={() => {
                     playClick();
-                    setOpenRelic((cur) => (cur === relic?.id ? null : relic?.id));
+                    setOpenRelic((cur) => (cur === relic.id ? null : relic.id));
                   }}
                 />
-              );
-            })}
-          </ul>
-        </div>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       {toast && (

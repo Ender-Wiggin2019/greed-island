@@ -299,6 +299,8 @@ export interface WidgetRuntimeView {
   subAffixes: SubAffixDescriptor[];
   activeBuff: ActiveBuffBadge | null;
   custom: Record<string, unknown>;
+  /** Presentation only: ms until the next unit / stage / charge is ready (0 = unknown or ready). */
+  etaMs?: number;
 }
 
 export interface WidgetInteractionPayload {

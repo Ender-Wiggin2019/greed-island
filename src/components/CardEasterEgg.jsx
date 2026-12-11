@@ -8,6 +8,7 @@ import {
   IcosahedronGlyph,
   MermaidShellGlyph,
   PaladinCrestGlyph,
+  PassbookGlyph,
   PitcherGlyph,
   PocketWatchGlyph,
 } from "./IslandGlyphs";
@@ -64,6 +65,51 @@ const MOODS = [
   { hour: "9点", angle: 270, label: "执念", desc: "「再拆最后一包就收手」——踏上贪婪之岛的猎人皆如此。" },
 ];
 
+/* 奇运积蓄 tiers (docs/ui-design-guidelines.md §三). */
+const LUCK_STAGES = [
+  { at: 0, name: "微运初聚" },
+  { at: 30, name: "气运渐盛" },
+  { at: 60, name: "鸿运将至" },
+  { at: 100, name: "大吉降临" },
+];
+
+function PassbookReadout({ luck = 0, visible = false }) {
+  const value = Math.max(0, Math.min(100, Math.round(Number(luck) || 0)));
+  const stageIdx = LUCK_STAGES.reduce((acc, s, i) => (value >= s.at ? i : acc), 0);
+  const stage = LUCK_STAGES[stageIdx];
+  if (!visible) {
+    return (
+      <div className="passbook-readout is-hidden">
+        <span className="passbook-readout-icon" aria-hidden="true"><PassbookGlyph size={20} /></span>
+        <p>放进 Book! 后，存折会显示你的奇运积蓄。</p>
+      </div>
+    );
+  }
+  return (
+    <div className={"passbook-readout" + (value >= 100 ? " is-full" : "")} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label={`奇运积蓄 ${value} / 100 · ${stage.name}`}>
+      <div className="passbook-readout-head">
+        <span className="passbook-readout-icon" aria-hidden="true"><PassbookGlyph size={20} /></span>
+        <span className="passbook-readout-title">
+          <small>奇运积蓄</small>
+          <b>{stage.name}</b>
+        </span>
+        <span className="passbook-readout-num">
+          <b>{value}</b>/100
+        </span>
+      </div>
+      <div className="passbook-readout-track" aria-hidden="true">
+        <i style={{ width: `${value}%` }} />
+        {LUCK_STAGES.slice(1, 3).map((s) => (
+          <em key={s.at} style={{ left: `${s.at}%` }} className={value >= s.at ? "is-past" : ""} />
+        ))}
+      </div>
+      <p className="passbook-readout-note">
+        {value >= 100 ? "大吉降临 · 下次拆包必现 A 级以上或全幅异画" : "没开出大奖的每一包都会存进奇运，存满 100 即大吉降临。"}
+      </p>
+    </div>
+  );
+}
+
 export default function CardEasterEgg({
   card,
   owned,
@@ -72,6 +118,7 @@ export default function CardEasterEgg({
   dice = null,
   onLuckUpdated,
   onOpenDice = null,
+  luckVisible = false,
 }) {
   const cardId = String(card?.id || "");
   const ownsThis = Boolean(
@@ -151,10 +198,16 @@ export default function CardEasterEgg({
     );
   }
 
-  // 013 幸运存折, 017 大天使的气息, 098 银犬, 079 彩虹钻石, 081 蓝色行星: Pure zero-click passive Auras!
+  // 013 幸运存折: the passbook *is* the luck readout — show the balance (only
+  // while it sits in Book!, which is what makes 奇运 visible at all).
+  if (cardId === "013") {
+    if (!ownsThis) return null;
+    return <PassbookReadout luck={luck} visible={luckVisible} />;
+  }
+
+  // 017 大天使的气息, 098 银犬, 079 彩虹钻石, 081 蓝色行星: Pure zero-click passive Auras!
   // Their active status & rules are displayed directly in CardDetail's .card-ability-plaque and LuckDock.
   if (
-    cardId === "013" ||
     cardId === "017" ||
     cardId === "098" ||
     cardId === "079" ||

@@ -40,14 +40,13 @@ export default function CardStoryNotes({
         <div className="card-story-eyebrow">
           <span className="card-story-eyebrow-title">
             <Sparkles size={12} aria-hidden="true" />
-            收藏词条 · 念之纪事
+            所属系列
           </span>
-          {groups.length > 1 && (
-            <span className="card-story-eyebrow-hint">点选词条切换故事（{groups.length}）</span>
-          )}
+          {groups.length > 1 && <span className="card-story-eyebrow-hint">共 {groups.length} 组 · 点选切换</span>}
         </div>
       )}
 
+      {groups.length > 1 && (
       <div className="card-story-tags" role="group" aria-label="所属收藏系列">
         {groups.map((group) => {
           const theme = getStoryTheme(group.id);
@@ -107,6 +106,7 @@ export default function CardStoryNotes({
           );
         })}
       </div>
+      )}
 
       <div
         key={selected.id}
@@ -119,8 +119,8 @@ export default function CardStoryNotes({
         <div className="card-story-chronicle-head">
           <div className="card-story-chronicle-meta">
             <span className="story-chronicle-kind">
-              <StoryIcon name={activeTheme.icon} size={11} />
-              {activeTheme.categoryMeta.label}
+              <StoryIcon name={activeTheme.icon} size={12} />
+              {selected.name}
             </span>
             {activeComplete ? (
               <span className="story-chronicle-status is-complete">
@@ -148,7 +148,7 @@ export default function CardStoryNotes({
                 onVisitSeries?.();
               }}
             >
-              <span>通行证档案</span>
+              <span>查看系列</span>
               <ChevronRight size={12} aria-hidden="true" />
             </a>
           )}

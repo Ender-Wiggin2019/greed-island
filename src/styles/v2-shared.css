@@ -908,3 +908,42 @@
   outline: 3px solid var(--sun);
   outline-offset: 3px;
 }
+
+/* ==========================================================================
+   Shop · 咒语卡 dock (SpellDock) — v2 polish layered over adventure.css.
+   Count sticker in the title; spells wrap into a grid on phones (no hidden
+   horizontal scroller); the relic column only exists when there are relics.
+   ========================================================================== */
+.spell-dock .sd-heading h2 { display: flex; align-items: center; gap: 10px; }
+.spell-dock .sd-total {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--violet);
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-num);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  box-shadow: var(--pop-1);
+}
+.spell-dock .sd-body:not(:has(.sd-relics)) { grid-template-columns: minmax(0, 1fr); }
+.spell-dock .sd-group-label i { font: 400 12px/1 var(--font-display); }
+
+@media (max-width: 760px) {
+  .spell-dock .sd-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px 8px;
+    margin: 0;
+    padding: 8px 0 4px;
+    overflow: visible;
+  }
+  .spell-dock .sd-spell { width: auto; min-width: 0; }
+  .spell-dock .sd-spell-count { top: -7px; right: -5px; min-width: 26px; font-size: 12.5px; padding: 3px 5px; }
+  .spell-dock .sd-spell-name b { font-size: 14px; }
+  .spell-dock .sd-relic-list { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}

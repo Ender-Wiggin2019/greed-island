@@ -54,7 +54,7 @@ export default function IslandSettings({
           className="gold-btn"
           disabled={checking}
         >
-          {checking ? "正在检查…" : "应用连接与语言设置"}
+          {checking ? "正在检查…" : "保存设置"}
         </button>
       }
     >
@@ -100,9 +100,13 @@ export default function IslandSettings({
               />
             </label>
           )}
-          <p className="settings-mode-note">
-            本机模式把进度保存在这个浏览器里；服务器模式由服务端保存。两处存档彼此独立，可用记忆卡区块或文件互相读写。
-          </p>
+          {mode !== initial.mode && (
+            <p className="settings-mode-note">
+              {mode === "server"
+                ? "切换后读取服务器上的存档；本机进度不会自动带过去，可先用下方记忆卡备份。"
+                : "切换后读取这台设备上的存档；服务器进度不会自动带过来。"}
+            </p>
+          )}
           <fieldset className="settings-mode-box settings-speed-box">
             <legend>开包播报速度</legend>
             {OPENING_SPEEDS.map((s) => (

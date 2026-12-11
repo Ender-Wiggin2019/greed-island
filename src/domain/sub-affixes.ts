@@ -66,8 +66,8 @@ export const SUB_AFFIX_DEFS = Object.freeze({
       S: 0.25,
       SS: 0.5,
     },
-    text: (v) => `主效果与 Buff +${Math.round(v * 100)}%`,
-    detail: (v) => `本卡主词条数值或提供的 Buff 强度提升 +${Math.round(v * 100)}%`,
+    text: (v) => `效果强度 +${Math.round(v * 100)}%`,
+    detail: (v) => `这张卡的效果数值提升 +${Math.round(v * 100)}%`,
   } satisfies SubAffixSpec<number>,
 
   haste: {
@@ -79,8 +79,8 @@ export const SUB_AFFIX_DEFS = Object.freeze({
       S: 0.35,
       SS: 0.5,
     },
-    text: (v) => `产出与 CD 加速 +${Math.round(v * 100)}%`,
-    detail: (v) => `本卡桌面组件产出与 CD 冷却速度提升 +${Math.round(v * 100)}%`,
+    text: (v) => `产出更快 +${Math.round(v * 100)}%`,
+    detail: (v) => `这张卡的产出与冷却速度加快 +${Math.round(v * 100)}%`,
   } satisfies SubAffixSpec<number>,
 
   capacity: {
@@ -92,8 +92,8 @@ export const SUB_AFFIX_DEFS = Object.freeze({
       S: 2,
       SS: 3,
     },
-    text: (v) => `储存与次数上限 +${v}`,
-    detail: (v) => `本卡组件储存上限或可充能次数额外 +${v}`,
+    text: (v) => `可存上限 +${v}`,
+    detail: (v) => `这张卡能攒下的产出或可用次数上限 +${v}`,
   } satisfies SubAffixSpec<number>,
 
   insight: {
@@ -124,8 +124,8 @@ export const SUB_AFFIX_DEFS = Object.freeze({
       S: 10,
       SS: 18,
     },
-    text: (v) => `触发额外 +${v} 旅途进度`,
-    detail: (v) => `每次触发本卡组件时，额外推进 +${v} 点岛屿旅途事件进度`,
+    text: (v) => `旅途进度 +${v}`,
+    detail: (v) => `每次使用这张卡，岛屿旅途额外前进 ${v} 步`,
   } satisfies SubAffixSpec<number>,
 
   fortune: {
@@ -137,8 +137,8 @@ export const SUB_AFFIX_DEFS = Object.freeze({
       S: { doubleChance: 0.1, bonusLuck: 0 },
       SS: { doubleChance: 0.25, bonusLuck: 0 },
     },
-    text: (v) => `${Math.round(v.doubleChance * 100)}% 触发双倍`,
-    detail: (v) => `触发本卡组件时有 ${Math.round(v.doubleChance * 100)}% 概率触发双倍效果`,
+    text: (v) => `${Math.round(v.doubleChance * 100)}% 几率双倍`,
+    detail: (v) => `使用这张卡时有 ${Math.round(v.doubleChance * 100)}% 几率得到双倍收获`,
   } satisfies SubAffixSpec<{ doubleChance: number; bonusLuck: number }>,
 });
 

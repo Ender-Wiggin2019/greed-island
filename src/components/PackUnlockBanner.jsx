@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PackArt, packTitle } from "./Pack";
 import { BrokenPadlockGlyph } from "./IslandGlyphs";
-import { CoinText } from "./CoinText";
 import { packArtId } from "../game-rules";
 import { getPackImageUrl, preloadPackArt } from "../utils/opening-assets";
 import {
@@ -99,13 +98,19 @@ function BrassPadlock() {
   );
 }
 
-export default function PackUnlockBanner({ entry, onOpenNow, onLater }) {
-  if (!entry || !entry.id) return null;
-  // Keyed by pack so a queued second unlock replays the whole ceremony.
-  return <UnlockStage key={entry.id} entry={entry} onOpenNow={onOpenNow} onLater={onLater} />;
+export default function PackUnlockBanner({ entry = null, entries = null, onOpenNow, onLater }) {
+  const list = (Array.isArray(entries) ? entries : entry ? [entry] : []).filter((e) => e && e.id);
+  if (list.length === 0) return null;
+  // All queued unlocks share ONE ceremony (the first gifted pack is the hero);
+  // the stage stays mounted while the queue only shrinks.
+  const hero = list.find((e) => e.gifted !== false) || list[0];
+  return <UnlockStage key="pack-unlock" entry={hero} all={list} onOpenNow={onOpenNow} onLater={onLater} />;
 }
 
-function UnlockStage({ entry, onOpenNow, onLater }) {
+function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
+  // Frozen at mount: the queue drains one ack at a time while the player's
+  // choice is pending, and the ceremony must not re-run or re-title meanwhile.
+  const [{ entry, all }] = useState(() => ({ entry: liveEntry, all: liveAll }));
   const [reduced] = useState(prefersReducedMotion);
   const [revealed, setRevealed] = useState(reduced);
   const [pending, setPending] = useState(null);
@@ -119,7 +124,8 @@ function UnlockStage({ entry, onOpenNow, onLater }) {
   const title = packTitle(entry.id, entry.name);
   const artId = packArtId(entry.id);
   const gifted = entry.gifted !== false;
-  const met = Array.isArray(entry.conditions) ? entry.conditions.find((c) => c && c.done) : null;
+  const others = (all || []).filter((e) => e.id !== entry.id);
+  const giftCount = (all || [entry]).filter((e) => e.gifted !== false).length;
   const locked = Boolean(pending) || settled;
 
   useEffect(() => {
@@ -270,22 +276,28 @@ function UnlockStage({ entry, onOpenNow, onLater }) {
             NEW PACK
           </span>
           <h2 id="pub-title" className="pub-title">
-            新卡包解锁<i aria-hidden="true">·</i>
+            {others.length > 0 ? `${others.length + 1} 款新卡包上架` : "新卡包上架"}
+            <i aria-hidden="true">·</i>
             <b>{title}</b>
           </h2>
-          {met && (
-            <span className="pub-met">
-              <CoinText text={String(met.label || "")} />
-              <em>达成</em>
+          {others.length > 0 && (
+            <span className="pub-more" aria-label={"同时上架：" + others.map((e) => packTitle(e.id, e.name)).join("、")}>
+              {others.map((e) => (
+                <span key={e.id} className={`pub-more-chip pk-${e.id}`}>
+                  <img src={getPackImageUrl(packArtId(e.id), 128)} alt="" width="16" height="23" decoding="async" />
+                  {packTitle(e.id, e.name)}
+                </span>
+              ))}
             </span>
           )}
-          {gifted && (
+          {giftCount > 0 && (
             <span className="pub-gift">
               <img src={getPackImageUrl(artId, 128)} alt="" width="22" height="32" decoding="async" />
-              <b>立赠 1 包</b>
+              <b>{giftCount > 1 ? `送 ${giftCount} 包` : "送 1 包"}</b>
             </span>
           )}
         </div>
+        {giftCount > 0 && <p className="pub-note">赠送的卡包已放进柜台，随时可拆</p>}
 
         {failed && (
           <p className="pub-error" role="alert">
@@ -303,7 +315,7 @@ function UnlockStage({ entry, onOpenNow, onLater }) {
                 disabled={locked}
                 onClick={() => void run("open")}
               >
-                {pending === "open" ? "正在开封…" : "立即免费拆开"}
+                {pending === "open" ? "正在开封…" : `现在拆开${title}`}
               </button>
               <button
                 type="button"

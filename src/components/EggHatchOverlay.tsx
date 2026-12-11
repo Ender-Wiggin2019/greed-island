@@ -58,8 +58,8 @@ export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps
         </h3>
         <p className="gi-hatch-desc">
           {event.hatchedKind === "birth_card"
-            ? "怀孕之石已完成本轮孕育并收入图鉴，现已自动开启新一轮蓄力！"
-            : event.awakeDetail || "永久觉醒大师祝福，放入 Book! 即可生效。"}
+            ? "新卡已收进图鉴，怀孕之石开始孕育下一张。"
+            : event.awakeDetail || "祝福永久生效，只要它留在 Book! 里。"}
         </p>
         <button type="button" className="gi-btn" onClick={onClose}>
           收入囊中

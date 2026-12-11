@@ -136,69 +136,69 @@ function manifest(m: WidgetManifest): WidgetManifest {
  */
 export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object.freeze({
   /* ---------- 10 Unified Incubation Eggs + Simple-Loop Pregnancy Stone ---------- */
-  "037": manifest({ cardId: "037", title: "运动员之蛋", shortTitle: "大师蛋·体", category: "egg", mode: "half_tile", maxLevel: 2, accent: "coral", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "038": manifest({ cardId: "038", title: "艺术家之蛋", shortTitle: "大师蛋·艺", category: "egg", mode: "half_tile", maxLevel: 2, accent: "pink", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "039": manifest({ cardId: "039", title: "政治家之蛋", shortTitle: "大师蛋·政", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sun", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "040": manifest({ cardId: "040", title: "音乐家之蛋", shortTitle: "大师蛋·乐", category: "egg", mode: "half_tile", maxLevel: 2, accent: "violet", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "041": manifest({ cardId: "041", title: "飞行员之蛋", shortTitle: "大师蛋·航", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sky", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "042": manifest({ cardId: "042", title: "作家之蛋", shortTitle: "大师蛋·文", category: "egg", mode: "half_tile", maxLevel: 2, accent: "leaf", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "043": manifest({ cardId: "043", title: "赌徒之蛋", shortTitle: "大师蛋·运", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sun", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "044": manifest({ cardId: "044", title: "演员之蛋", shortTitle: "大师蛋·演", category: "egg", mode: "half_tile", maxLevel: 2, accent: "pink", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "045": manifest({ cardId: "045", title: "社长之蛋", shortTitle: "大师蛋·商", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sun", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "掌心温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
-  "007": manifest({ cardId: "007", title: "怀孕之石", shortTitle: "怀孕之石", category: "egg", mode: "half_tile", maxLevel: 1, accent: "violet", icon: "egg", isTimedOutput: true, cooldownMs: 12 * HOUR_MS, actionLabel: "诞下秘宝", effectLine: "蓄满 12h 诞下随机 A/S 指定卡并循环" }),
+  "037": manifest({ cardId: "037", title: "运动员之蛋", shortTitle: "大师蛋·体", category: "egg", mode: "half_tile", maxLevel: 2, accent: "coral", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "038": manifest({ cardId: "038", title: "艺术家之蛋", shortTitle: "大师蛋·艺", category: "egg", mode: "half_tile", maxLevel: 2, accent: "pink", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "039": manifest({ cardId: "039", title: "政治家之蛋", shortTitle: "大师蛋·政", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sun", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "040": manifest({ cardId: "040", title: "音乐家之蛋", shortTitle: "大师蛋·乐", category: "egg", mode: "half_tile", maxLevel: 2, accent: "violet", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "041": manifest({ cardId: "041", title: "飞行员之蛋", shortTitle: "大师蛋·航", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sky", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "042": manifest({ cardId: "042", title: "作家之蛋", shortTitle: "大师蛋·文", category: "egg", mode: "half_tile", maxLevel: 2, accent: "leaf", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "043": manifest({ cardId: "043", title: "赌徒之蛋", shortTitle: "大师蛋·运", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sun", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "044": manifest({ cardId: "044", title: "演员之蛋", shortTitle: "大师蛋·演", category: "egg", mode: "half_tile", maxLevel: 2, accent: "pink", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "045": manifest({ cardId: "045", title: "社长之蛋", shortTitle: "大师蛋·商", category: "egg", mode: "half_tile", maxLevel: 2, accent: "sun", icon: "egg", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "温养", effectLine: "温养推进孵化，破壳觉醒未知祝福" }),
+  "007": manifest({ cardId: "007", title: "怀孕之石", shortTitle: "怀孕之石", category: "egg", mode: "half_tile", maxLevel: 1, accent: "violet", icon: "egg", isTimedOutput: true, cooldownMs: 12 * HOUR_MS, actionLabel: "诞下", effectLine: "每 12 小时诞下一张 A/S 级稀有卡" }),
 
   /* ---------- 6 Long-Cycle Miracle Sanctuaries (pause cleanly on removal) ---------- */
-  "005": manifest({ cardId: "005", title: "神隐之洞", shortTitle: "神隐之洞", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 6 * HOUR_MS, actionLabel: "进洞重铸", effectLine: "长蓄力后放入 1 卡生成更高阶副词条" }),
-  "012": manifest({ cardId: "012", title: "黄金辞典", shortTitle: "黄金辞典", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * HOUR_MS, actionLabel: "词条传承", effectLine: "长蓄力后销毁 1 卡转移其副词条" }),
-  "017": manifest({ cardId: "017", title: "大天使的气息", shortTitle: "大天使", category: "shop_forge", mode: "drawer", maxLevel: 1, accent: "pink", icon: "spring", isTimedOutput: true, cooldownMs: 24 * HOUR_MS, actionLabel: "点化全幅", effectLine: "超长蓄力将任意 1 卡点化为全幅异画" }),
-  "029": manifest({ cardId: "029", title: "强制预约券", shortTitle: "强制预约券", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sun", icon: "stamp", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "指定预约", effectLine: "指定非 S/SS 卡按稀有度到点必得" }),
-  "031": manifest({ cardId: "031", title: "往返明信片", shortTitle: "往返明信片", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 30 * MIN_MS, actionLabel: "寄卡回函", effectLine: "寄出多余重复卡换取万能成长点" }),
-  "036": manifest({ cardId: "036", title: "回收屋", shortTitle: "回收屋", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "repair", isTimedOutput: true, cooldownMs: HOUR_MS, actionLabel: "修补耗材", effectLine: "放入残缺消耗卡关门补满，偷看作废" }),
+  "005": manifest({ cardId: "005", title: "神隐之洞", shortTitle: "神隐之洞", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 6 * HOUR_MS, actionLabel: "重铸", effectLine: "蓄满后放入 1 张卡，重铸出更强的副词条" }),
+  "012": manifest({ cardId: "012", title: "黄金辞典", shortTitle: "黄金辞典", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * HOUR_MS, actionLabel: "传承", effectLine: "蓄满后把一张卡的副词条转给另一张" }),
+  "017": manifest({ cardId: "017", title: "大天使的气息", shortTitle: "大天使", category: "shop_forge", mode: "drawer", maxLevel: 1, accent: "pink", icon: "spring", isTimedOutput: true, cooldownMs: 24 * HOUR_MS, actionLabel: "点化", effectLine: "蓄满后把任意 1 张卡点化成全幅异画" }),
+  "029": manifest({ cardId: "029", title: "强制预约券", shortTitle: "强制预约券", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sun", icon: "stamp", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "预约", effectLine: "预约 1 张 S 级以下的卡，到点必得" }),
+  "031": manifest({ cardId: "031", title: "往返明信片", shortTitle: "往返明信片", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 30 * MIN_MS, actionLabel: "寄卡", effectLine: "寄出多余的重复卡，换回成长点" }),
+  "036": manifest({ cardId: "036", title: "回收屋", shortTitle: "回收屋", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "repair", isTimedOutput: true, cooldownMs: HOUR_MS, actionLabel: "修补", effectLine: "把用过的消耗卡修满；中途偷看会作废" }),
 
   /* ---------- Core Creatures (simplified, zero stance clutter!) ---------- */
-  "051": manifest({ cardId: "051", title: "掌上飞龙", shortTitle: "掌上飞龙", category: "creature", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "dragon", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "龙息刷新", effectLine: "满能一键刷新 1 个短周期组件 CD" }),
-  "035": manifest({ cardId: "035", title: "变色龙猫", shortTitle: "变色龙猫", category: "creature", mode: "drawer", maxLevel: 3, accent: "violet", icon: "chameleon", isTimedOutput: false, cooldownMs: 0, actionLabel: "拟态目标", effectLine: "扩容 +1，复制 1 张在岗卡主词条" }),
-  "054": manifest({ cardId: "054", title: "千年凤蝶", shortTitle: "千年凤蝶", category: "creature", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "butterfly", isTimedOutput: false, cooldownMs: 0, actionLabel: "挥撒鳞粉", effectLine: "副词条率提升，满 5 包下包必出 S+" }),
-  "096": manifest({ cardId: "096", title: "千里眼之蛇", shortTitle: "千里眼蛇", category: "creature", mode: "drawer", maxLevel: 5, accent: "leaf", icon: "snake", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "饲蛇炼咒", effectLine: "喂多余 C+ 重复卡吐出念视等咒语" }),
-  "098": manifest({ cardId: "098", title: "银犬", shortTitle: "炼银银犬", category: "creature", mode: "drawer", maxLevel: 5, accent: "sky", icon: "silver_bowl", isTimedOutput: false, cooldownMs: 0, actionLabel: "炼银兑宝", effectLine: "重复卡攒白银，兑半价券或成长点" }),
-  "099": manifest({ cardId: "099", title: "佣人熊猫", shortTitle: "佣人熊猫", category: "creature", mode: "half_tile", maxLevel: 3, accent: "sun", icon: "bell", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "管家代领", effectLine: "一键代领、上限 +2、自动照料孵蛋" }),
-  "585": manifest({ cardId: "585", title: "泡泡马", shortTitle: "泡泡马", category: "creature", mode: "drawer", maxLevel: 3, accent: "coral", icon: "bubble", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "戳破念泡", effectLine: "戳 4 念泡获闪避或返券奖励" }),
-  "697": manifest({ cardId: "697", title: "黑色素蜥蜴", shortTitle: "黑蜥蜴", category: "creature", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "吞卡换金", effectLine: "喂多余 H/G/F 低阶废卡消化吐金币" }),
+  "051": manifest({ cardId: "051", title: "掌上飞龙", shortTitle: "掌上飞龙", category: "creature", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "dragon", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "刷新冷却", effectLine: "让一张卡立刻跳过冷却" }),
+  "035": manifest({ cardId: "035", title: "变色龙猫", shortTitle: "变色龙猫", category: "creature", mode: "drawer", maxLevel: 3, accent: "violet", icon: "chameleon", isTimedOutput: false, cooldownMs: 0, actionLabel: "选目标", effectLine: "多给 1 页，并模仿一位伙伴的能力" }),
+  "054": manifest({ cardId: "054", title: "千年凤蝶", shortTitle: "千年凤蝶", category: "creature", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "butterfly", isTimedOutput: false, cooldownMs: 0, actionLabel: "撒鳞粉", effectLine: "更易出副词条；攒满鳞粉下一包必出 S 级以上" }),
+  "096": manifest({ cardId: "096", title: "千里眼之蛇", shortTitle: "千里眼蛇", category: "creature", mode: "drawer", maxLevel: 5, accent: "leaf", icon: "snake", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "喂蛇", effectLine: "喂多余的重复卡，吐出咒语卡" }),
+  "098": manifest({ cardId: "098", title: "银犬", shortTitle: "炼银银犬", category: "creature", mode: "drawer", maxLevel: 5, accent: "sky", icon: "silver_bowl", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "重复卡炼成白银，换半价券或成长点" }),
+  "099": manifest({ cardId: "099", title: "佣人熊猫", shortTitle: "佣人熊猫", category: "creature", mode: "half_tile", maxLevel: 3, accent: "sun", icon: "bell", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "代领", effectLine: "帮你代领产出，存量上限 +2，还会照看奇蛋" }),
+  "585": manifest({ cardId: "585", title: "泡泡马", shortTitle: "泡泡马", category: "creature", mode: "drawer", maxLevel: 3, accent: "coral", icon: "bubble", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "戳泡泡", effectLine: "按顺序戳破 4 个念泡，赢小奖励" }),
+  "697": manifest({ cardId: "697", title: "黑色素蜥蜴", shortTitle: "黑蜥蜴", category: "creature", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "喂卡", effectLine: "喂多余的低阶重复卡，吐出金币" }),
 
   /* ---------- Burst Windows, Real-Time Clock, Fate & Forge ---------- */
-  "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒清泉", effectLine: "满 1440L 倾倒，全场短冷却缩半" }),
-  "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开启温泉", effectLine: "积蓄异画值，开启 10 分钟异画爆发" }),
-  "013": manifest({ cardId: "013", title: "幸运存折", shortTitle: "幸运存折", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "passbook", isTimedOutput: false, cooldownMs: 0, actionLabel: "查看幸运", effectLine: "可视化幸运值，清空底运随级回涌" }),
-  "014": manifest({ cardId: "014", title: "断缘之剪", shortTitle: "断缘之剪", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "coral", icon: "shears", isTimedOutput: false, cooldownMs: 0, actionLabel: "剪影剔除", effectLine: "移出卡池，槽位随级 2/4/6/8/10 张" }),
-  "015": manifest({ cardId: "015", title: "任性魔神", shortTitle: "任性魔神", category: "fortune_fate", mode: "stage", maxLevel: 1, accent: "violet", icon: "lamp", isTimedOutput: true, cooldownMs: 12 * MIN_MS, actionLabel: "摩擦神灯", effectLine: "蓄满召唤魔神，三选一强力心愿" }),
-  "020": manifest({ cardId: "020", title: "心度计", shortTitle: "心度计", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领安眠金", effectLine: "00:00–07:00 零操作次日领大额金币" }),
-  "023": manifest({ cardId: "023", title: "即兴书", shortTitle: "即兴书", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "翻开新章", effectLine: "独立蓄满后直接触发 1 个额外事件" }),
-  "025": manifest({ cardId: "025", title: "风险骰子", shortTitle: "风险骰子", category: "fortune_fate", mode: "stage", maxLevel: 5, accent: "coral", icon: "dice", isTimedOutput: false, cooldownMs: 0, actionLabel: "进入赌台", effectLine: "3D 赌台掷骰，存次随级 1→5 次" }),
-  "027": manifest({ cardId: "027", title: "万用通行回数券", shortTitle: "通行回数券", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "撕券享折", effectLine: "买包集章进阶，常驻折扣与 6 折券" }),
-  "055": manifest({ cardId: "055", title: "复仇商店", shortTitle: "复仇商店", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "stamp", isTimedOutput: false, cooldownMs: 0, actionLabel: "加码蓄怨", effectLine: "积蓄怨气，下场对决气势压制翻倍" }),
-  "059": manifest({ cardId: "059", title: "速成外语学校", shortTitle: "外语学校", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "启动学时", effectLine: "存储学时，开启 20m 9 折与事件增幅" }),
-  "060": manifest({ cardId: "060", title: "失物速递", shortTitle: "失物速递", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "签收包裹", effectLine: "定期找回未收录低中阶卡或消耗品" }),
-  "061": manifest({ cardId: "061", title: "投币式体检", shortTitle: "投币体检", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "checkup", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "拉杆体检", effectLine: "投 10 金币体检，异常掉药水或成长点" }),
-  "063": manifest({ cardId: "063", title: "虚拟餐厅", shortTitle: "虚拟餐厅", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "coral", icon: "chef", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "主厨点餐", effectLine: "免费选 1 剂营养补充剂获增益" }),
-  "072": manifest({ cardId: "072", title: "疯狂博士整形机", shortTitle: "博士整形机", category: "shop_forge", mode: "stage", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "进手术室", effectLine: "95% 重洗 A+ 副词条，5% 失败 1% 故障" }),
-  "091": manifest({ cardId: "091", title: "模型王", shortTitle: "模型王", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "forge", isTimedOutput: false, cooldownMs: 0, actionLabel: "加注汽油", effectLine: "对决每回合双咒语，喂汽油满 2 层旅途" }),
-  "097": manifest({ cardId: "097", title: "3D相机", shortTitle: "3D 相机", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sea", icon: "camera", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "立体快门", effectLine: "拍摄在岗短组件，无视 CD 触发 1 次" }),
-  "100": manifest({ cardId: "100", title: "空白岛屿地图", shortTitle: "空白地图", category: "fortune_fate", mode: "half_tile", maxLevel: 1, accent: "leaf", icon: "parcel", isTimedOutput: false, cooldownMs: 0, actionLabel: "领详细图", effectLine: "完成 8 次事件绘满赠详细地图与包券" }),
-  "102": manifest({ cardId: "102", title: "兑换券", shortTitle: "兑换券", category: "shop_forge", mode: "half_tile", maxLevel: 1, accent: "sun", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "圣息兑换", effectLine: "全店 92 折，可加速大天使 50% 或 3 张直换" }),
+  "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "装满后倾倒，所有卡的冷却缩短一半" }),
+  "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开温泉", effectLine: "蓄满开温泉，10 分钟内更易出全幅异画" }),
+  "013": manifest({ cardId: "013", title: "幸运存折", shortTitle: "幸运存折", category: "fortune_fate", mode: "drawer", maxLevel: 5, accent: "sun", icon: "passbook", isTimedOutput: false, cooldownMs: 0, actionLabel: "翻看存折", effectLine: "记录你的奇运积蓄；大吉兑现后保留底运" }),
+  "014": manifest({ cardId: "014", title: "断缘之剪", shortTitle: "断缘之剪", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "coral", icon: "shears", isTimedOutput: false, cooldownMs: 0, actionLabel: "剪卡", effectLine: "把不想抽到的卡移出卡池" }),
+  "015": manifest({ cardId: "015", title: "任性魔神", shortTitle: "任性魔神", category: "fortune_fate", mode: "stage", maxLevel: 1, accent: "violet", icon: "lamp", isTimedOutput: true, cooldownMs: 12 * MIN_MS, actionLabel: "许愿", effectLine: "蓄满召唤魔神，三选一强力心愿" }),
+  "020": manifest({ cardId: "020", title: "心度计", shortTitle: "心度计", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领安眠金", effectLine: "夜里不打扰它，早上就能领一笔安眠金" }),
+  "023": manifest({ cardId: "023", title: "即兴书", shortTitle: "即兴书", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "翻开新章", effectLine: "写好新章时，直接触发 1 次旅途事件" }),
+  "025": manifest({ cardId: "025", title: "风险骰子", shortTitle: "风险骰子", category: "fortune_fate", mode: "stage", maxLevel: 5, accent: "coral", icon: "dice", isTimedOutput: false, cooldownMs: 0, actionLabel: "进入赌台", effectLine: "进多利亚斯赌台掷骰，赌一把奇运" }),
+  "027": manifest({ cardId: "027", title: "万用通行回数券", shortTitle: "通行回数券", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "撕 6 折券", effectLine: "常驻买包折扣；集满 4 章撕一张 6 折券" }),
+  "055": manifest({ cardId: "055", title: "复仇商店", shortTitle: "复仇商店", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "stamp", isTimedOutput: false, cooldownMs: 0, actionLabel: "投币蓄怨", effectLine: "投币蓄怨气，下场对决气势更强" }),
+  "059": manifest({ cardId: "059", title: "速成外语学校", shortTitle: "外语学校", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "开课", effectLine: "攒学时开课，上课期间买包 9 折" }),
+  "060": manifest({ cardId: "060", title: "失物速递", shortTitle: "失物速递", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "签收", effectLine: "定期找回没收集到的卡或消耗品" }),
+  "061": manifest({ cardId: "061", title: "投币式体检", shortTitle: "投币体检", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "checkup", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "体检", effectLine: "投 10 金币体检，可能掉药水或成长点" }),
+  "063": manifest({ cardId: "063", title: "虚拟餐厅", shortTitle: "虚拟餐厅", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "coral", icon: "chef", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "点餐", effectLine: "免费点 1 份营养餐，获得增益" }),
+  "072": manifest({ cardId: "072", title: "疯狂博士整形机", shortTitle: "博士整形机", category: "shop_forge", mode: "stage", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "手术", effectLine: "重洗一张卡的副词条（小概率失败）" }),
+  "091": manifest({ cardId: "091", title: "模型王", shortTitle: "模型王", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "forge", isTimedOutput: false, cooldownMs: 0, actionLabel: "加汽油", effectLine: "对决每回合放两次咒语；加汽油冲旅途" }),
+  "097": manifest({ cardId: "097", title: "3D相机", shortTitle: "3D 相机", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sea", icon: "camera", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "拍照", effectLine: "拍下一张卡，立刻免冷却发动 1 次" }),
+  "100": manifest({ cardId: "100", title: "空白岛屿地图", shortTitle: "空白地图", category: "fortune_fate", mode: "half_tile", maxLevel: 1, accent: "leaf", icon: "parcel", isTimedOutput: false, cooldownMs: 0, actionLabel: "领奖", effectLine: "跑满 8 次旅途画满地图，换详细地图和包券" }),
+  "102": manifest({ cardId: "102", title: "兑换券", shortTitle: "兑换券", category: "shop_forge", mode: "half_tile", maxLevel: 1, accent: "sun", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "全店 92 折；可为大天使加速，或 3 张换一张" }),
 
   /* ---------- Treasury & Work Output ---------- */
-  "022": manifest({ cardId: "022", title: "脱拉A梦", shortTitle: "脱拉A梦", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取金币", effectLine: "四次元腹袋稳健蓄 3 格产出金币" }),
-  "046": manifest({ cardId: "046", title: "金粉少女", shortTitle: "金粉少女", category: "treasury", mode: "drawer", maxLevel: 5, accent: "sun", icon: "gold_dust", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "擦集金星", effectLine: "手动擦集金星多得 30% 金币" }),
-  "006": manifest({ cardId: "006", title: "产酒之泉", shortTitle: "产酒之泉", category: "treasury", mode: "drawer", maxLevel: 5, accent: "coral", icon: "wine", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "观色开坛", effectLine: "观酒色择机开坛，陈酿越久越值钱" }),
-  "008": manifest({ cardId: "008", title: "不可思议之池", shortTitle: "奇异鱼塘", category: "treasury", mode: "stage", maxLevel: 5, accent: "sea", icon: "pond", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "捕捞鱼群", effectLine: "放鱼苗翻倍繁殖，搭鲜鱼奇鱼大赚" }),
-  "009": manifest({ cardId: "009", title: "丰收之树", shortTitle: "丰收之树", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "tree", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "摇落金果", effectLine: "结满 6 颗金果摇落，满树额外掉券" }),
-  "056": manifest({ cardId: "056", title: "回忆照相馆", shortTitle: "回忆照相", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "camera", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "暗房复刻", effectLine: "显影复刻上次最高单笔产金 50-90%" }),
-  "069": manifest({ cardId: "069", title: "长老的生发药", shortTitle: "长老生发", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "jar", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取高产", effectLine: "连续在岗叠茂密层暴涨，撤下剃光" }),
-  "076": manifest({ cardId: "076", title: "流浪的红宝石", shortTitle: "流浪红宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领流浪金", effectLine: "挪动格位并跑事件掉巨款，久居罢工" }),
-  "078": manifest({ cardId: "078", title: "孤独的蓝宝石", shortTitle: "孤独蓝宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领孤财金", effectLine: "空页越多越暴富，全书独行 ×3 速翻倍" }),
-  "089": manifest({ cardId: "089", title: "税务长的护手", shortTitle: "税务护手", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "tax", isTimedOutput: false, cooldownMs: 0, actionLabel: "领取退税", effectLine: "买包与对决自动沉淀退税随时领" }),
-  "093": manifest({ cardId: "093", title: "人生图鉴", shortTitle: "人生图鉴", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "领取稿酬", effectLine: "按当前图鉴收录种数定期发版税" }),
-  "572": manifest({ cardId: "572", title: "独眼巨人", shortTitle: "独眼巨人", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领巨力金", effectLine: "占 2 页强力早期产金并威慑对手" }),
+  "022": manifest({ cardId: "022", title: "脱拉A梦", shortTitle: "脱拉A梦", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "四次元口袋定时攒金币，最多存 3 份" }),
+  "046": manifest({ cardId: "046", title: "金粉少女", shortTitle: "金粉少女", category: "treasury", mode: "drawer", maxLevel: 5, accent: "sun", icon: "gold_dust", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "擦金星", effectLine: "定时产金；亲手擦金星多拿 30%" }),
+  "006": manifest({ cardId: "006", title: "产酒之泉", shortTitle: "产酒之泉", category: "treasury", mode: "drawer", maxLevel: 5, accent: "coral", icon: "wine", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "开坛", effectLine: "酒越陈越值钱，择机开坛卖酒" }),
+  "008": manifest({ cardId: "008", title: "不可思议之池", shortTitle: "奇异鱼塘", category: "treasury", mode: "stage", maxLevel: 5, accent: "sea", icon: "pond", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "捕捞", effectLine: "放鱼苗会繁殖，捕捞换金币" }),
+  "009": manifest({ cardId: "009", title: "丰收之树", shortTitle: "丰收之树", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "tree", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "摇金果", effectLine: "定时结金果，摇满 6 颗还掉包券" }),
+  "056": manifest({ cardId: "056", title: "回忆照相馆", shortTitle: "回忆照相", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "camera", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "复刻", effectLine: "复刻你最近一笔大额金币的一部分" }),
+  "069": manifest({ cardId: "069", title: "长老的生发药", shortTitle: "长老生发", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "jar", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "放得越久产金越多，撤下就清零" }),
+  "076": manifest({ cardId: "076", title: "流浪的红宝石", shortTitle: "流浪红宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领取", effectLine: "常挪位置、跑旅途会掉巨款，久不动就罢工" }),
+  "078": manifest({ cardId: "078", title: "孤独的蓝宝石", shortTitle: "孤独蓝宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "Book! 越空产金越多，独自在岗产速 ×3" }),
+  "089": manifest({ cardId: "089", title: "税务长的护手", shortTitle: "税务护手", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "tax", isTimedOutput: false, cooldownMs: 0, actionLabel: "领退税", effectLine: "买包和对决会攒下退税，随时领" }),
+  "093": manifest({ cardId: "093", title: "人生图鉴", shortTitle: "人生图鉴", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "领稿酬", effectLine: "按图鉴收录数定期发稿酬" }),
+  "572": manifest({ cardId: "572", title: "独眼巨人", shortTitle: "独眼巨人", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "占 2 页，产金多还能威慑对手" }),
 
   /* ---------- 12 Finite-Charge Consumable Cards ---------- */
   ...Object.fromEntries(
@@ -502,7 +502,7 @@ export function evaluateSleepClockStatus(
     return { eligible: false, alreadyClaimedToday: true, coins, statusLine: "今日安眠金已领" };
   }
   if (hour < 7) {
-    return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "安心入睡勿操作" };
+    return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "夜里别打开游戏，7 点后来领" };
   }
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
   const sevenAm = midnight + 7 * HOUR_MS;
@@ -510,12 +510,12 @@ export function evaluateSleepClockStatus(
   // Eligible if player recorded at least one prior session before midnight AND did NOT touch anything during 00:00..07:00!
   const sleptThrough = lastAct > 0 && lastAct < midnight && now >= sevenAm;
   if (sleptThrough) {
-    return { eligible: true, alreadyClaimedToday: false, coins, statusLine: "昨夜安眠可领金" };
+    return { eligible: true, alreadyClaimedToday: false, coins, statusLine: "昨夜睡得好，可领安眠金" };
   }
   if (lastAct >= midnight && lastAct < sevenAm) {
-    return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "凌晨有操作待明早" };
+    return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "凌晨打开过游戏，明早再来" };
   }
-  return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "今晚0-7点休眠得金" };
+  return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "今晚 0–7 点别打开游戏" };
 }
 
 /** Records player activity timestamp for 020 心度计 sleep detection (clamp clock skew safely). */
@@ -730,7 +730,7 @@ export function evaluateActiveBuffs(
       case "013": {
         passbookVisible = true;
         passbookFloor = Math.max(passbookFloor, Math.min(75, Math.round(passbookFloorForLevel(lv) * mult)));
-        badges.push({ id: `buff-${cardId}`, cardId, label: `幸运存折 · 保底 ${passbookFloor}%`, detail: `可视化幸运值，清空后自动回涌 ${passbookFloor}% 底运`, accent: "sun", icon: "passbook" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `奇运留底 ${passbookFloor} 点`, detail: `大吉兑现后，奇运积蓄从 ${passbookFloor} 点重新开始`, accent: "sun", icon: "passbook" });
         break;
       }
       case "014": {
@@ -1070,6 +1070,7 @@ export function evaluateWidgetViews(
     let maxCharges = 1 + subMods.capacityBonus + (manifestItem.isTimedOutput ? buffEval.storageCapBonus : 0);
     let ready = false;
     let actionLabel = manifestItem.actionLabel;
+    let etaMs = 0;
     const hatched = Boolean(entry.hatched || (EGG_SET.has(cardId) && cardId !== "007" && lvInfo.maxed));
 
     if (isConsumableCard(cardId)) {
@@ -1085,7 +1086,7 @@ export function evaluateWidgetViews(
       const locked = isLockedByRepairShop(bookState, cardId);
       ready = !locked && charges > 0 && spec.needsTarget !== "duel_only";
       status = locked ? "cooldown" : ready ? "ready" : "running";
-      statusLine = locked ? "回收屋修复中" : spec.needsTarget === "duel_only" ? "对决时可拉弓" : `剩余 ${charges} ${spec.unitLabel}`;
+      statusLine = locked ? "在回收屋修理中" : spec.needsTarget === "duel_only" ? "对决中才能使用" : charges > 0 ? `还能用 ${charges} ${spec.unitLabel}` : "已经用完了";
       actionLabel = locked ? "修复中" : spec.actionLabel;
     } else if (cardId === "007") {
       // Simplified 007 Pregnancy Stone: 12h cycle -> random A/S slot card -> reset
@@ -1094,10 +1095,10 @@ export function evaluateWidgetViews(
       progressRatio = Math.min(1, elapsed / targetMs);
       ready = elapsed >= targetMs;
       cooldownRemainingMs = ready ? 0 : Math.ceil((targetMs - elapsed) / Math.max(0.5, effectiveSpeed * buffEval.eggAutoSpeedMult));
-      progressLabel = ready ? "满溢" : `${Math.floor(progressRatio * 100)}%`;
+      progressLabel = ready ? "孕育完成" : `${Math.floor(progressRatio * 100)}%`;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "可诞下 A/S 指定卡" : "秘石孕育中";
-      actionLabel = ready ? "诞下秘宝" : "孕育中";
+      statusLine = ready ? "孕育完成，可诞下稀有卡" : "秘石正在孕育";
+      actionLabel = ready ? "诞下" : "孕育中";
     } else if (EGG_SET.has(cardId)) {
       // Unified Master Eggs (037–045): secret hazy omens before hatching!
       const omens = EGG_HAZY_OMENS[cardId] || ["壳内微微发热", "蛋身轻轻颤动", "裂纹浮现星芒"];
@@ -1110,20 +1111,20 @@ export function evaluateWidgetViews(
       if (hatched) {
         status = "ready";
         ready = false;
-        statusLine = "已破壳觉醒";
-        actionLabel = "大师觉醒";
+        statusLine = "已破壳，祝福常驻生效";
+        actionLabel = "已觉醒";
         progressRatio = 1;
         progressLabel = "觉醒";
       } else if (curProgress >= eggTarget) {
         status = "ready";
         ready = true;
-        statusLine = omens[2];
-        actionLabel = "破壳觉醒";
+        statusLine = "蛋壳裂开了，可以破壳！";
+        actionLabel = "破壳";
       } else {
         ready = cooldownRemainingMs <= 0;
         status = cooldownRemainingMs > 0 ? "cooldown" : "ready";
         statusLine = progressRatio >= 0.65 ? omens[2] : progressRatio >= 0.3 ? omens[1] : omens[0];
-        actionLabel = "掌心温养";
+        actionLabel = "温养";
       }
     } else if (cardId === "005" || cardId === "012" || cardId === "017" || cardId === "031") {
       // Long-cycle Miracle Sanctuaries (pause cleanly on removal!)
@@ -1134,7 +1135,7 @@ export function evaluateWidgetViews(
       cooldownRemainingMs = ready ? 0 : Math.ceil((baseMs - elapsed) / Math.max(0.5, effectiveSpeed));
       progressLabel = ready ? "就绪" : `${Math.floor(progressRatio * 100)}%`;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "蓄力已满可开启" : "长周期蓄力中";
+      statusLine = ready ? "蓄满了，可以使用" : "正在慢慢蓄力";
     } else if (cardId === "036") {
       const repairTargetId = entry.custom?.repairTargetId ? String(entry.custom.repairTargetId) : null;
       const repairUntil = Number(entry.custom?.repairUntil) || 0;
@@ -1142,25 +1143,25 @@ export function evaluateWidgetViews(
       if (repairTargetId && repairUntil > now) {
         progressRatio = Math.max(0.05, 1 - (repairUntil - now) / repairDuration);
         cooldownRemainingMs = repairUntil - now;
-        progressLabel = "锁门中";
+        progressLabel = "修理中";
         ready = true;
         status = "running";
-        statusLine = "闭门修复勿偷看";
-        actionLabel = "查看门扉";
+        statusLine = "关门修理中，别偷看";
+        actionLabel = "看看门";
       } else if (repairTargetId && repairUntil <= now) {
         progressRatio = 1;
         progressLabel = "完工";
         ready = true;
         status = "ready";
-        statusLine = "耗材已补满可领";
-        actionLabel = "开门验收";
+        statusLine = "修好了，开门验收";
+        actionLabel = "验收";
       } else {
         progressRatio = 0;
         progressLabel = "空闲";
         ready = true;
         status = "ready";
-        statusLine = "放入残缺消耗卡";
-        actionLabel = "修补耗材";
+        statusLine = "放入用过的消耗卡修满";
+        actionLabel = "修补";
       }
     } else if (cardId === "029") {
       const reservedCardId = entry.custom?.reservedCardId ? String(entry.custom.reservedCardId) : null;
@@ -1172,20 +1173,20 @@ export function evaluateWidgetViews(
         progressLabel = "运送中";
         ready = false;
         status = "cooldown";
-        statusLine = "预约卡正在途中";
+        statusLine = "预约的卡正在送来";
       } else if (reservedCardId && arriveAt <= now) {
         progressRatio = 1;
         progressLabel = "已到货";
         ready = true;
         status = "ready";
-        statusLine = `「${getCatalogCard(reservedCardId)?.name || reservedCardId}」已到`;
-        actionLabel = "签收卡牌";
+        statusLine = `「${getCatalogCard(reservedCardId)?.name || reservedCardId}」到货了`;
+        actionLabel = "签收";
       } else {
         progressRatio = 1;
         progressLabel = "可预约";
         ready = true;
         status = "ready";
-        statusLine = "指定非 S/SS 卡";
+        statusLine = "预约一张想要的卡";
       }
     } else if (cardId === "004") {
       // 004 美肌温泉: accumulates alt-art meter; player triggers 10-min burst window!
@@ -1198,22 +1199,23 @@ export function evaluateWidgetViews(
       progressLabel = `${liveVal}/${meter.max}`;
       ready = !burstActive && liveVal >= meter.max;
       status = burstActive ? "impact" : ready ? "ready" : "running";
-      statusLine = burstActive ? "异画爆发窗口中" : ready ? "温泉蓄满可开启" : "积累异画值中";
-      actionLabel = burstActive ? "爆发中" : "开启温泉";
+      statusLine = burstActive ? "温泉开放中，更易出全幅异画" : ready ? "温泉满了，可以开启" : "温泉蓄热中";
+      actionLabel = burstActive ? "泡汤中" : "开温泉";
+      if (!burstActive && !ready) etaMs = Math.ceil(((meter.max - liveVal) / Math.max(0.1, 2 * effectiveSpeed)) * MIN_MS);
     } else if (cardId === "020") {
       const sleep = evaluateSleepClockStatus(bookState, now, ctx.localHour);
       progressRatio = sleep.eligible ? 1 : sleep.alreadyClaimedToday ? 1 : 0.4;
-      progressLabel = sleep.eligible ? `+${sleep.coins}` : sleep.alreadyClaimedToday ? "已领" : "0-7点";
+      progressLabel = sleep.eligible ? `+${sleep.coins}` : sleep.alreadyClaimedToday ? "已领" : "0–7 点";
       ready = sleep.eligible;
       status = ready ? "ready" : "running";
       statusLine = sleep.statusLine;
     } else if (cardId === "013") {
       const luck = Math.max(0, Math.min(100, Math.floor(Number(ctx.luck) || 0)));
       progressRatio = luck / 100;
-      progressLabel = `${luck}%`;
+      progressLabel = `${luck}`;
       ready = false;
       status = luck >= 100 ? "ready" : "running";
-      statusLine = `清空回涌 ${buffEval.passbookFloor}%`;
+      statusLine = `奇运积蓄 · ${luck >= 100 ? "大吉降临" : luck >= 60 ? "鸿运将至" : luck >= 30 ? "气运渐盛" : "微运初聚"}`;
     } else if (cardId === "025") {
       const realMax = buffEval.riskDiceMaxCharges;
       const realCharges = Math.max(0, Math.min(realMax, Math.floor(Number(ctx.dice?.charges ?? realMax))));
@@ -1225,7 +1227,8 @@ export function evaluateWidgetViews(
       progressLabel = `${realCharges}/${realMax}`;
       ready = realCharges > 0;
       status = ready ? "ready" : "cooldown";
-      statusLine = ready ? `可掷 ${realCharges}/${realMax} 次` : "骰子充能中";
+      statusLine = ready ? `还能掷 ${realCharges} 次` : "筹码回补中";
+      if (realCharges < realMax) etaMs = realNextMs;
     } else if (cardId === "022" || cardId === "046" || cardId === "009" || cardId === "069" || cardId === "093" || cardId === "078" || cardId === "572") {
       // 022 explicitly has fixed 3-slot base cap (removed level cap expansion!)
       const baseMax = cardId === "009" ? 6 : 3;
@@ -1242,12 +1245,13 @@ export function evaluateWidgetViews(
       status = ready ? "ready" : "running";
       statusLine =
         cardId === "078" && (bookState.deck?.length ?? 0) === 1
-          ? "绝对孤独 ×3 速"
+          ? "绝对孤独，产速 ×3"
           : charges >= maxCharges
-            ? "储存已满格"
+            ? "存满了，快领取"
             : ready
-              ? `可领 ${charges} 份`
-              : "正在积蓄中";
+              ? `攒了 ${charges} 份，可领取`
+              : "正在攒第一份";
+      if (charges < maxCharges) etaMs = interval - remainder;
     } else if (cardId === "006") {
       const stages = 6;
       const interval = Math.max(30_000, Math.round(manifestItem.cooldownMs / Math.max(0.5, effectiveSpeed)));
@@ -1259,7 +1263,8 @@ export function evaluateWidgetViews(
       progressLabel = `${stage}/${stages} 阶`;
       ready = stage >= 1;
       status = stage >= 2 ? "ready" : "running";
-      statusLine = stage >= stages ? "陈酿臻至满阶" : stage > 0 ? `陈酿第 ${stage} 阶` : "新酒入坛中";
+      statusLine = stage >= stages ? "陈酿满阶，最值钱" : stage > 0 ? `陈酿 ${stage} 阶，越久越值钱` : "新酒入坛中";
+      if (stage < stages) etaMs = interval - (Math.max(0, now - anchor) % interval);
     } else if (cardId === "008") {
       const fishCount = Math.max(0, Math.floor(Number(entry.custom?.fishCount) || 0));
       const hasKiton = (bookState.deck || []).includes("7018");
@@ -1272,7 +1277,7 @@ export function evaluateWidgetViews(
       progressLabel = `${grown} 尾`;
       ready = true;
       status = grown >= 6 ? "ready" : "running";
-      statusLine = grown === 0 ? "空塘待放鱼苗" : `鱼群繁殖 ${grown} 尾`;
+      statusLine = grown === 0 ? "空塘，先放鱼苗" : `塘里有 ${grown} 尾鱼`;
       actionLabel = grown === 0 ? "投放鱼苗" : "捕捞鱼群";
     } else if (cardId === "003") {
       const interval = Math.max(30_000, Math.round(manifestItem.cooldownMs / Math.max(0.5, effectiveSpeed)));
@@ -1283,7 +1288,8 @@ export function evaluateWidgetViews(
       progressLabel = `${liters}L`;
       ready = liters >= 1440;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "满 1440 升可倾" : "清泉蓄水中";
+      statusLine = ready ? "水壶满了，可以倾倒" : "清泉蓄水中";
+      if (!ready) etaMs = Math.max(0, interval - Math.max(0, now - anchor));
     } else if (cardId === "023") {
       const interval = Math.max(30_000, Math.round(manifestItem.cooldownMs / Math.max(0.5, effectiveSpeed)));
       const anchor = Number(entry.accrualAt) || now;
@@ -1292,15 +1298,16 @@ export function evaluateWidgetViews(
       progressLabel = `${Math.floor(ratio * 100)}%`;
       ready = ratio >= 1;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "新章就绪可翻开" : "故事自动编织中";
+      statusLine = ready ? "新章写好了，可以翻开" : "下一章书写中";
+      if (!ready) etaMs = Math.max(0, interval - Math.max(0, now - anchor));
     } else if (cardId === "059") {
       const storedMin = Math.min(20, Math.floor((Number(entry.custom?.storedMin) || 0) + Math.max(0, now - (Number(entry.accrualAt) || now)) / (2 * MIN_MS)));
       const activeTimer = (bookState.activeOverlays || []).some((o) => o.kind === "language_school_timer" && (!o.expiresAt || o.expiresAt > now));
       progressRatio = storedMin / 20;
-      progressLabel = `${storedMin}/20分`;
+      progressLabel = `${storedMin}/20 分`;
       ready = !activeTimer && storedMin >= 5;
       status = activeTimer ? "impact" : ready ? "ready" : "running";
-      statusLine = activeTimer ? "学时生效 9 折中" : ready ? "可启动计时特权" : "积攒外语学时中";
+      statusLine = activeTimer ? "上课中，买包 9 折" : ready ? "学时够了，可以开课" : "积攒学时中";
     } else if (cardId === "076") {
       const readyCoins = Math.floor(Number(entry.custom?.roamCoins) || 0);
       const stale = Math.floor(Number(entry.custom?.staleEvents) || 0);
@@ -1308,58 +1315,58 @@ export function evaluateWidgetViews(
       progressLabel = readyCoins > 0 ? `+${readyCoins}` : stale >= 3 ? "罢工" : "待挪位";
       ready = readyCoins > 0;
       status = ready ? "ready" : "running";
-      statusLine = ready ? `领流浪金 +${readyCoins}` : stale >= 3 ? "久居罢工请挪位" : "换位跑事件爆金";
+      statusLine = ready ? "流浪金到手，可领取" : stale >= 3 ? "待太久罢工了，挪个位置" : "挪位置、跑旅途来攒金";
     } else if (cardId === "055") {
       const grudge = Math.floor(Number(entry.custom?.grudge) || 0);
       progressRatio = Math.min(1, grudge / 5);
-      progressLabel = `${grudge}/5 怨`;
+      progressLabel = `${grudge}/5`;
       ready = true;
       status = grudge >= 3 ? "ready" : "running";
-      statusLine = grudge > 0 ? `已蓄 ${grudge} 层怨气` : "可投币加码复仇";
+      statusLine = grudge > 0 ? `已蓄 ${grudge} 层怨气` : "还没有怨气";
     } else if (cardId === "100") {
       const prog = Math.min(8, Math.floor(Number(bookState.blankMapProgress) || 0));
       progressRatio = prog / 8;
       progressLabel = `${prog}/8 格`;
       ready = prog >= 8;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "绘满可领详细图" : "跑事件自动填图";
+      statusLine = ready ? "地图画满了，可领奖" : "跑旅途会自动填图";
     } else if (cardId === "102") {
       const ownedSet = toSet(ctx.ownedCardIds);
       const hasAngel = ownedSet.has("017");
       const copies = Math.floor(Number(ctx.collection?.["102|normal"]) || 0) + Math.floor(Number(ctx.collection?.["102|alt"]) || 0);
       ready = hasAngel || copies >= 3;
       progressRatio = hasAngel ? 1 : Math.min(1, copies / 3);
-      progressLabel = hasAngel ? "加速50%" : `${copies}/3张`;
+      progressLabel = hasAngel ? "可加速" : `${copies}/3 张`;
       status = ready ? "ready" : "running";
-      statusLine = hasAngel ? "可推大天使 +50%" : "集 3 张直换大天使";
+      statusLine = hasAngel ? "可为大天使加速一半" : "集齐 3 张换大天使";
     } else if (cardId === "091") {
       const gasLeft = bookState.consumables?.["14170"]?.remaining ?? 0;
       ready = gasLeft > 0;
       progressRatio = ready ? 1 : 0;
       progressLabel = ready ? `油×${gasLeft}` : "缺汽油";
       status = ready ? "ready" : "running";
-      statusLine = ready ? "加汽油飙满 2 层旅途" : "对决双咒语生效中";
+      statusLine = ready ? "加满汽油，旅途冲 2 层" : "对决时每回合放两次咒语";
     } else if (cardId === "098") {
       const silver = Math.max(0, Math.floor(Number(entry.custom?.silver) || 0));
       progressRatio = Math.min(1, silver / 100);
       progressLabel = `${silver}/100`;
       ready = silver >= 100;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "银盆满槽可兑" : "重复卡炼银中";
+      statusLine = ready ? "银盆满了，可以兑换" : "重复卡在炼成白银";
     } else if (cardId === "054") {
       const powder = Math.max(0, Math.floor(Number(entry.custom?.powder) || 0));
       progressRatio = Math.min(1, powder / 5);
       progressLabel = `${powder}/5`;
       ready = powder >= 5;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "鳞粉满匣可撒" : "拆包积蓄鳞粉";
+      statusLine = ready ? "鳞粉满了，可以挥撒" : "拆包会攒鳞粉";
     } else if (cardId === "027") {
       const stamps = Math.max(0, Math.floor(Number(entry.custom?.stamps) || 0));
       progressRatio = Math.min(1, stamps / 4);
       progressLabel = `${stamps}/4 章`;
       ready = stamps >= 4;
       status = ready ? "ready" : "running";
-      statusLine = ready ? "集满可撕 6 折券" : "买包自动盖章";
+      statusLine = ready ? "集满 4 章，可撕 6 折券" : "买包会自动盖章";
     } else if (cardId === "089") {
       const tax = Math.max(0, Math.floor(Number(entry.custom?.taxCoins) || 0));
       const cap = 200 + (lvInfo.level - 1) * 30;
@@ -1367,20 +1374,27 @@ export function evaluateWidgetViews(
       progressLabel = `${tax}`;
       ready = tax > 0;
       status = ready ? "ready" : "running";
-      statusLine = ready ? `待领退税 ${tax}` : "消费与对决自动退税";
+      statusLine = ready ? "有退税可以领" : "买包和对决会攒退税";
     } else if (cardId === "035" || cardId === "014" || cardId === "697") {
       progressRatio = 1;
       ready = true;
       status = "ready";
-      progressLabel = cardId === "014" ? `上限 ${buffEval.severCap}` : "可用";
-      statusLine = cardId === "035" ? (slot?.mimicCardId ? `拟态 ${getCatalogCard(slot.mimicCardId)?.name}` : "点击选拟态目标") : "点击打开操作页";
+      progressLabel = cardId === "014" ? `最多剪 ${buffEval.severCap} 张` : "";
+      statusLine =
+        cardId === "035"
+          ? slot?.mimicCardId
+            ? `正在模仿「${getCatalogCard(slot.mimicCardId)?.name}」`
+            : "还没选模仿对象"
+          : cardId === "014"
+            ? "随时可以剪"
+            : "等你投喂";
     } else {
       // Standard cooldown-ready widgets (051, 096, 099, 585, 072, 097, 063, 015, 060, 061, 056)
       ready = cooldownRemainingMs <= 0;
       status = ready ? "ready" : "cooldown";
       progressRatio = ready ? 1 : Math.max(0, 1 - cooldownRemainingMs / Math.max(1, manifestItem.cooldownMs));
       progressLabel = ready ? "就绪" : "冷却";
-      statusLine = ready ? "机关就绪可触发" : "充能冷却中";
+      statusLine = ready ? "准备好了，可以发动" : "冷却中";
     }
 
     views.push({
@@ -1406,6 +1420,7 @@ export function evaluateWidgetViews(
       subAffixes: subMods.equippedDescriptors,
       activeBuff: badgeByCard.get(cardId) ?? null,
       custom: { ...(entry.custom || {}) },
+      etaMs: Math.max(0, Math.round(etaMs)),
     });
   }
 

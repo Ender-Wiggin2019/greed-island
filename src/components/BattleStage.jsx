@@ -101,11 +101,17 @@ function lineTone(line) {
   return "sys";
 }
 
+/* Card numbers are catalogue plumbing — 「1015 念视」 reads as 「念视」. */
+function cleanText(text) {
+  return String(text).replace(/「\d{3,5}\s*/g, "「");
+}
+
 function normalizeLog(log) {
   if (!Array.isArray(log)) return [];
   return log
     .map((l) => (typeof l === "string" ? { who: "sys", text: l } : l && l.text ? { who: l.who || "sys", text: String(l.text) } : null))
     .filter(Boolean)
+    .map((l) => ({ ...l, text: cleanText(l.text) }))
     .map((l) => ({ ...l, tone: lineTone(l) }));
 }
 
@@ -223,19 +229,22 @@ function IntentBubble({ intent, fx }) {
         (fx === "foeCharge" ? " is-flare" : "")
       }
       role="status"
-      aria-label={known ? `对手意图：${intent.label}` : "对手意图不明"}
+      aria-label={known ? `对手下一步：${intent.label}` : "对手下一步：看不透"}
     >
       <span className="bt-intent-icon" aria-hidden="true">
         {known ? <IntentGlyph kind={kind} size={18} /> : <b>？</b>}
       </span>
-      <span className="bt-intent-label">{known ? intent.label : "意图不明"}</span>
+      <span className="bt-intent-copy">
+        <small>他的下一步</small>
+        <span className="bt-intent-label">{known ? intent.label : "看不透"}</span>
+      </span>
     </div>
   );
 }
 
 function StatusPips({ status }) {
   const list = Array.isArray(status) ? status : [];
-  if (list.length === 0) return <span className="bt-status is-empty">无防护</span>;
+  if (list.length === 0) return null;
   return (
     <ul className="bt-status" aria-label="你的防护">
       {list.map((s) => (
@@ -263,7 +272,9 @@ function SpellCard({ spell, selected, disabled, onSelect, onCast, refCb }) {
         onClick={(e) => (selected ? onCast(spell, e.currentTarget) : onSelect(spell))}
       >
         <Art id={spell.id} />
-        <span className="bt-spell-count" aria-hidden="true">×{spell.count}</span>
+        {spell.count !== 1 && (
+          <span className="bt-spell-count" aria-hidden="true">{spell.count > 0 ? `×${spell.count}` : "用完"}</span>
+        )}
         <span className="bt-spell-name">
           <SpellGroupGlyph group={group} size={12} />
           {spell.name}
@@ -284,12 +295,14 @@ function OutcomeCard({ outcome, onClose }) {
   const cards = Array.isArray(outcome?.cards) ? outcome.cards : [];
   const lost = Math.max(0, Number(outcome?.walletLost) || 0);
   const nothing = coins <= 0 && cards.length === 0;
+  /* Escaping empty-handed: the stock line says "带着战利品脱身", say it straight. */
+  const text = nothing && outcome?.result === "escaped" ? "你成功脱身了。" : cleanText(outcome?.text || meta.sub);
   return (
     <div className="bt-outcome-veil" role="dialog" aria-modal="true" aria-label={`对决结束：${meta.title}`}>
       <div className={"bt-outcome gi-paper is-" + meta.tone}>
         <span className="bt-outcome-stamp">{meta.title}</span>
         <p className="bt-outcome-text">
-          <CoinText text={outcome?.text || meta.sub} />
+          <CoinText text={text} />
         </p>
         <div className="bt-outcome-gains">
           {coins > 0 && (
@@ -303,7 +316,7 @@ function OutcomeCard({ outcome, onClose }) {
               {c.variant === "alt" && <i className="bt-gain-alt">全幅</i>}
             </span>
           ))}
-          {nothing && <span className="bt-gain-none">这一场空手而归</span>}
+          {nothing && <span className="bt-gain-none">这一场没带走战利品</span>}
         </div>
         {lost > 0 && (
           <p className="bt-outcome-lost">
@@ -311,7 +324,7 @@ function OutcomeCard({ outcome, onClose }) {
           </p>
         )}
         <button ref={btnRef} type="button" className="gi-btn gi-btn--lg bt-outcome-btn" onClick={() => { playClick(); onClose?.(); }}>
-          收下
+          {nothing ? "离开" : "收下"}
         </button>
       </div>
     </div>
@@ -390,7 +403,12 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
     for (const s of now.values()) seen.set(s.id, s);
     return [...seen.values()]
       .map((s) => ({ ...s, count: now.get(s.id)?.count ?? 0 }))
-      .sort((a, b) => (GROUP_ORDER[a.group] ?? 9) - (GROUP_ORDER[b.group] ?? 9) || String(a.id).localeCompare(String(b.id)));
+      .sort(
+        (a, b) =>
+          (a.count > 0 ? 0 : 1) - (b.count > 0 ? 0 : 1) ||
+          (GROUP_ORDER[a.group] ?? 9) - (GROUP_ORDER[b.group] ?? 9) ||
+          String(a.id).localeCompare(String(b.id)),
+      );
   }, [view?.spells]);
 
   const selected = hand.find((s) => s.id === selectedId && s.count > 0) || null;
@@ -654,7 +672,12 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
   } else if (view.canPass) {
     boxText = "还能再打 1 张咒语，或结束本回合。";
   } else {
-    boxText = lastLine && lastLine.who === "npc" ? lastLine.text : "轮到你了：打出一张咒语，或者逃跑。";
+    boxText =
+      lastLine && lastLine.who === "npc"
+        ? lastLine.text
+        : turn <= 1
+          ? "轮到你了：点一张咒语看效果，再点一次施放。打空他的气势就赢。"
+          : "轮到你了：打出一张咒语，或者带着战利品逃跑。";
     boxWho = lastLine && lastLine.who === "npc" ? "npc" : "sys";
   }
 
@@ -696,7 +719,7 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
               playClick();
               onClose?.();
             }}
-            aria-label={phase === "ended" ? "离开对决" : "暂离对决（可在「咒语与旅途」继续）"}
+            aria-label={phase === "ended" ? "离开对决" : "暂离对决（可在商店旅途条继续）"}
           >
             <X size={16} aria-hidden="true" />
             <span>{phase === "ended" ? "离开" : "暂离"}</span>
@@ -713,6 +736,7 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
               <small className="bt-foe-title">{view.title}</small>
             </div>
             <ResolveBar value={resolveShown} max={view.maxResolve} />
+            <p className="bt-goal">打空他的气势，钱袋和最好的一张卡就归你</p>
             <div className="bt-foe-flags">
               {view.npcStatus?.wall && (
                 <span className="bt-flag is-wall">
@@ -776,7 +800,7 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
                     <i className="bt-mini-rank">{rankKey(c.rank)}</i>
                   </li>
                 ))}
-                {lootCards.length === 0 && lootCoins <= 0 && <li className="bt-loot-empty">战利品袋还空着</li>}
+                {lootCards.length === 0 && lootCoins <= 0 && <li className="bt-loot-empty">偷到的东西会装进这里</li>}
               </ul>
             </div>
             {Number(view.walletLost) > 0 && (
@@ -849,7 +873,7 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
             onClick={() => selected && castSpell(selected)}
           >
             <SpellGroupGlyph group={selected?.group || "steal"} size={20} />
-            {selected ? `施放「${selected.name}」` : "选一张咒语"}
+            {selected ? `施放「${selected.name}」` : "先选一张咒语"}
           </button>
           <div className="bt-actions-row">
             {Number(view.player?.bowArrows) > 0 && (
@@ -873,7 +897,7 @@ export default function BattleStage({ battle, byId, coins = null, onAction, onCl
               </button>
             )}
           </div>
-          {selected && <small className="bt-group-tag">{GROUP_LABEL[selected.group] || "咒语"} · 再点一次卡牌也能施放</small>}
+          {selected && <small className="bt-group-tag">{GROUP_LABEL[selected.group] || "咒语"}咒语 · 再点一次卡牌也能施放</small>}
         </div>
       </footer>
 

@@ -1,8 +1,12 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import WidgetWorkbench from "./WidgetWorkbench.tsx";
 import WidgetHalfCard from "./WidgetHalfCard.tsx";
 import WidgetDrawerModal from "./WidgetDrawerModal.tsx";
 import EggHatchOverlay, { type EggHatchEvent } from "../components/EggHatchOverlay.tsx";
+import LuckPassbookSheet from "./LuckPassbookSheet.tsx";
+import { presentTile } from "./widget-presentation.ts";
+import { CoinText } from "../components/CoinText.jsx";
 import {
   evaluateActiveBuffs,
   evaluateWidgetViews,
@@ -72,7 +76,19 @@ export default function LiveWorkbench({
   const [levelUpCardId, setLevelUpCardId] = useState<string | null>(null);
   const [hatchEvent, setHatchEvent] = useState<EggHatchEvent | null>(null);
   const [springBursting, setSpringBursting] = useState(false);
-  const [feedbackBanner, setFeedbackBanner] = useState<string>("");
+  const [toast, setToast] = useState<{ text: string; tone: "ok" | "warn"; key: number } | null>(null);
+  const [passbookOpen, setPassbookOpen] = useState(false);
+
+  function showToast(text: string, tone: "ok" | "warn" = "ok") {
+    if (!text) return;
+    setToast({ text, tone, key: Date.now() });
+  }
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), toast.tone === "warn" ? 3600 : 2800);
+    return () => window.clearTimeout(t);
+  }, [toast]);
 
   const safeBook: WidgetEngineBookState = bookState || { deck: [] };
   const deck = Array.isArray(safeBook.deck) ? safeBook.deck.map(String) : [];
@@ -165,7 +181,7 @@ export default function LiveWorkbench({
       const w = res?.widget;
       if (w) {
         playWidgetCue(w.soundCue);
-        if (w.statusText) setFeedbackBanner(w.statusText);
+        if (w.statusText) showToast(w.statusText, "ok");
         if (w.coinsDelta > 0) {
           void celebrateCoins({ amount: w.coinsDelta, from: source });
         }
@@ -195,13 +211,18 @@ export default function LiveWorkbench({
         setActiveDrawerCardId(null);
       }
     } catch (err) {
-      if (err instanceof Error && err.message) setFeedbackBanner(err.message);
+      showToast(friendlyError(err), "warn");
     } finally {
       setBusyCardId(null);
     }
   }
 
   function handleTilePrimary(view: WidgetRuntimeView, source: HTMLElement | null) {
+    // 013 Luck Passbook is read-only: open the bankbook page, never call the server.
+    if (view.cardId === "013") {
+      setPassbookOpen(true);
+      return;
+    }
     // 025 Risky Dice directly enters the full-screen 3D Dorias casino stage (no invented quick-roll!)
     if (view.cardId === "025") {
       onOpenDiceStage?.();
@@ -215,6 +236,13 @@ export default function LiveWorkbench({
   }
   void tutorialStep;
 
+  const canOpenStage = Boolean(onOpenDiceStage);
+  const attentionCount = useMemo(
+    () => views.filter((v) => presentTile(v, { luck, canOpenStage }).attention).length,
+    [canOpenStage, luck, views],
+  );
+  const passbookView = views.find((v) => v.cardId === "013") ?? null;
+
   function handleBuffClick(buff: ActiveBuffBadge) {
     onInspectCard?.(buff.cardId);
   }
@@ -227,6 +255,8 @@ export default function LiveWorkbench({
         deckCount={deck.length}
         deckCapacity={deckCapacity}
         cooldownRemainingMs={0}
+        attentionCount={attentionCount}
+        now={now}
         onSelectBuff={handleBuffClick}
         onOpenBook={onOpenBook}
         onOpenSpells={onOpenSpells}
@@ -235,6 +265,9 @@ export default function LiveWorkbench({
         {views.map((view) => (
           <WidgetHalfCard
             key={view.cardId}
+            view={view}
+            luck={luck}
+            canOpenStage={canOpenStage}
             cardId={view.cardId}
             title={view.manifest.shortTitle}
             statusLine={view.statusLine}
@@ -257,22 +290,27 @@ export default function LiveWorkbench({
         ))}
       </WidgetWorkbench>
 
-      {feedbackBanner && (
-        <div
-          role="status"
-          style={{
-            marginTop: 8,
-            padding: "7px 12px",
-            borderRadius: "var(--r-pill)",
-            background: "var(--panel)",
-            border: "var(--line-thin) solid var(--sun)",
-            color: "var(--sun-hi)",
-            fontSize: 12,
-            textAlign: "center",
-          }}
-        >
-          {feedbackBanner}
-        </div>
+      {typeof document !== "undefined" &&
+        createPortal(
+          <div className="gi-wtoast-layer" aria-live="polite">
+            {toast && (
+              <div key={toast.key} role="status" className={"gi-wtoast is-" + toast.tone} onClick={() => setToast(null)}>
+                <i className="gi-sparkle" aria-hidden="true" />
+                <span><CoinText text={toast.text} /></span>
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
+
+      {passbookOpen && (
+        <LuckPassbookSheet
+          luck={luck}
+          floor={buffEval.passbookFloor}
+          level={passbookView?.level ?? 1}
+          maxLevel={passbookView?.maxLevel ?? 5}
+          onClose={() => setPassbookOpen(false)}
+        />
       )}
 
       <WidgetDrawerModal
@@ -291,4 +329,15 @@ export default function LiveWorkbench({
       <EggHatchOverlay event={hatchEvent} onClose={() => setHatchEvent(null)} />
     </>
   );
+}
+
+/** Turn engine / network errors into short player-facing words. */
+function friendlyError(err: unknown): string {
+  const e = err as { code?: string; message?: string } | null;
+  const code = e?.code || "";
+  if (code === "WIDGET_ON_COOLDOWN" || code === "SANCTUARY_NOT_READY" || code === "NO_CHARGES") return "还没准备好，等计时走完再来。";
+  if (code === "NOT_ENOUGH_COINS") return "金币不够。";
+  if (code === "WIDGET_NOT_IN_DECK") return "这张卡已不在 Book! 里。";
+  const msg = String(e?.message || "").replace(/组件/g, "卡牌");
+  return msg || "没能完成，请稍后再试。";
 }

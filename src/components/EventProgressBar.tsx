@@ -1,35 +1,48 @@
 import React from "react";
 import type { EventGauge } from "../domain/types.ts";
-import { JourneyCompassGlyph } from "./IslandGlyphs.jsx";
+import { JourneyCompassGlyph, SpellGroupGlyph } from "./IslandGlyphs.jsx";
 import { MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
 import { playClick } from "../utils/sound.js";
+
+export interface ActiveTrip {
+  kind: "battle" | "event";
+  title?: string;
+}
 
 export interface EventProgressBarProps {
   gauge: EventGauge | null | undefined;
   firstSpellPackOpened?: boolean;
   firstSpellDuelCompleted?: boolean;
   busy?: boolean;
+  /** A duel / event already in progress: the strip becomes a "continue" call. */
+  activeTrip?: ActiveTrip | null;
   onTrigger?: (source: HTMLElement | null) => void;
+  onResume?: () => void;
 }
 
-const LOCKED_LABELS = {
-  fortune: "已锁定 · 福缘奇遇",
-  duel: "已锁定 · 猎人交锋",
-  story: "已锁定 · 稀有剧情",
+const LOCKED_NEXT = {
+  fortune: "下一站 · 福缘奇遇",
+  duel: "下一站 · 猎人交锋",
+  story: "下一站 · 主线剧情",
 };
 
 /**
- * 顶层大一统「岛屿旅途进度条」
- * - 拆包 / 秘宝互动 / 升级破壳 / 移动咒语统一推进；
- * - 满格后呼吸高亮，玩家主动点击触发事件（绝不强弹窗打断拆包）；
- * - 首包咒语开启后自动蓄满并亮起聚光灯指引，直入《河滩上的傲慢集卡客》教学交锋。
+ * 岛屿旅途 · journey strip under the shop hero.
+ * - idle: quiet night strip with a gauge and a one-line "how it fills" hint;
+ * - ready: turns into a sun sticker with a pulsing halo and a coral call to
+ *   action (出发 / 迎战), so a triggerable event can never be missed;
+ * - a duel / event in progress: coral "继续" call (resume the stage).
+ * Engine details (overflow counters, lock flags) are translated into plain
+ * player language: stored charges show as "可出发 N 次".
  */
 export default function EventProgressBar({
   gauge,
   firstSpellPackOpened = false,
   firstSpellDuelCompleted = false,
   busy = false,
+  activeTrip = null,
   onTrigger,
+  onResume,
 }: EventProgressBarProps) {
   const safe: EventGauge = gauge ?? {
     current: 0,
@@ -44,63 +57,95 @@ export default function EventProgressBar({
   };
 
   const ratio = Math.max(0, Math.min(1, safe.current / Math.max(1, safe.max)));
-  const isTutorialSpotlight = Boolean(
-    safe.ready && (safe.spotlightActive || (firstSpellPackOpened && !firstSpellDuelCompleted)),
+  const charges = (safe.current >= safe.max ? 1 : 0) + Math.max(0, safe.overflowStored || 0);
+  const ready = Boolean(safe.ready) && !activeTrip;
+  const isTutorial = Boolean(
+    ready && (safe.spotlightActive || (firstSpellPackOpened && !firstSpellDuelCompleted)),
   );
   const nextStory = safe.nextMainStoryId
     ? MAIN_STORY_EVENTS.find((m) => m.id === safe.nextMainStoryId) ?? null
     : null;
 
-  let title = "岛屿旅途进度";
-  if (isTutorialSpotlight) {
-    title = "河滩上的傲慢集卡客 · 首场咒语交锋就绪";
-  } else if (safe.ready && nextStory) {
-    title = `主线奇遇就绪 · ${nextStory.title}`;
+  let tone = "idle";
+  let eyebrow = "岛屿旅途";
+  let title = "拆包、照料秘宝都会推进旅途";
+  let cta = "";
+  let glyph: React.ReactNode = <JourneyCompassGlyph size={22} />;
+
+  if (activeTrip) {
+    tone = "resume";
+    eyebrow = activeTrip.kind === "battle" ? "对决进行中" : "奇遇进行中";
+    title = activeTrip.title || (activeTrip.kind === "battle" ? "对手还在等你" : "未知之地");
+    cta = "继续";
+    glyph = <SpellGroupGlyph group={activeTrip.kind === "battle" ? "start" : "voyage"} size={22} />;
+  } else if (isTutorial) {
+    tone = "ready";
+    eyebrow = "可迎战";
+    title = "河滩上的傲慢集卡客";
+    cta = "迎战";
+    glyph = <SpellGroupGlyph group="start" size={22} />;
+  } else if (ready && nextStory) {
+    tone = "ready";
+    eyebrow = "主线奇遇 · 可出发";
+    title = nextStory.title;
+    cta = "出发";
+  } else if (ready) {
+    tone = "ready";
+    eyebrow = charges > 1 ? `旅途满格 · 可出发 ${charges} 次` : "旅途满格 · 可出发";
+    title = safe.lockedNextType ? LOCKED_NEXT[safe.lockedNextType] : "前方有奇遇在等你";
+    cta = "出发";
   } else if (safe.lockedNextType) {
-    title = `岛屿旅途 · ${LOCKED_LABELS[safe.lockedNextType]}`;
-  } else if (safe.ready) {
-    title = "旅途奇遇已蓄满 · 点击出发";
+    title = LOCKED_NEXT[safe.lockedNextType];
   }
+
+  const live = tone !== "idle";
+  const label = live ? `${eyebrow}：${title}，${cta}` : `岛屿旅途 ${safe.current}/${safe.max}，满格后可出发`;
 
   return (
     <button
       type="button"
-      className={[
-        "gi-event-bar",
-        safe.ready ? "is-ready" : "",
-        isTutorialSpotlight ? "is-spotlight" : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
+      className={["gi-trail", "is-" + tone, isTutorial ? "is-tutorial" : ""].filter(Boolean).join(" ")}
       data-event-target=""
-      disabled={busy || !safe.ready}
+      disabled={busy || !live}
       onClick={(e) => {
-        if (!safe.ready || busy) return;
+        if (busy) return;
+        if (activeTrip) {
+          onResume?.();
+          return;
+        }
+        if (!ready) return;
         playClick();
         onTrigger?.(e.currentTarget);
       }}
-      aria-label={`${title} ${safe.current}/${safe.max}`}
+      aria-label={label}
     >
-      <span className="gi-event-bar-icon" aria-hidden="true">
-        <JourneyCompassGlyph size={18} />
+      <span className="gi-trail-icon" aria-hidden="true">
+        {live && <span className="gi-trail-rays" />}
+        <span className="gi-trail-medal">{glyph}</span>
       </span>
 
-      <span className="gi-event-bar-body">
-        <span className="gi-event-bar-top">
-          <span className="gi-event-bar-title">{title}</span>
-          <span className="gi-event-bar-num">
-            {safe.current}/{safe.max}
-            {safe.overflowStored > 0 ? ` (+${safe.overflowStored})` : ""}
+      <span className="gi-trail-body">
+        <span className="gi-trail-eyebrow">{eyebrow}</span>
+        <span className="gi-trail-title">{title}</span>
+        {tone === "idle" && (
+          <span className="gi-trail-meter" aria-hidden="true">
+            <span className="gi-trail-track">
+              <span className="gi-trail-fill" style={{ transform: `scaleX(${ratio.toFixed(3)})` }} />
+            </span>
+            <span className="gi-trail-num">
+              {safe.current}
+              <small>/{safe.max}</small>
+            </span>
           </span>
-        </span>
-        <span className="gi-event-bar-track" aria-hidden="true">
-          <span className="gi-event-bar-fill" style={{ width: `${Math.round(ratio * 100)}%` }} />
-        </span>
+        )}
       </span>
 
-      {safe.ready && (
-        <span className="gi-event-bar-cta">
-          {busy ? "出发中…" : isTutorialSpotlight ? "迎战" : "触发奇遇"}
+      {live && (
+        <span className="gi-trail-cta" aria-hidden="true">
+          {busy ? "出发中…" : cta}
+          <svg viewBox="0 0 12 12" width="12" height="12" focusable="false">
+            <path d="M4 2.2 8 6l-4 3.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </span>
       )}
     </button>

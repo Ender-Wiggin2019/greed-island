@@ -1779,7 +1779,7 @@ export default function Opening({
 
   // One sticker per Book! card that reacted (thumbnail bounce, bar growth,
   // gold burst + badge on level-up), or a compact chip for an instant event.
-  const renderChip = (chip, i) => {
+  const renderChip = (chip, i, recap = false) => {
     const t = chip.type === "trigger" ? chip.trigger : null;
     const progress = t ? t.progress : chip.progress;
     const deltaText = t ? t.deltaText : chip.deltaText;
@@ -1870,7 +1870,7 @@ export default function Opening({
           {chip.rewards.length > 0 && (
             <span className="ob-chip-rewards">
               {chip.rewards.map((r, k) =>
-                renderReward(r, k, chip.key === coinAnchorKey && r.type === "coins" && r.amount > 0),
+                renderReward(r, k, !recap && chip.key === coinAnchorKey && r.type === "coins" && r.amount > 0),
               )}
             </span>
           )}
@@ -2330,6 +2330,8 @@ export default function Opening({
           <b>{opening.consumedMaxLuck ? "大吉降临" : opening.hitJackpot ? "鸿运已至" : "奇运积蓄"}</b>
           {jackpot ? (
             <small>{opening.consumedMaxLuck ? "奇运积蓄已兑现归零" : "奇运积蓄重归起点"}</small>
+          ) : !luckShown ? (
+            <small>把 013 幸运存折放进 Book! 才能看清</small>
           ) : (
             <span className="cast-meter" style={{ "--from": clamp01(((Number(opening.luck) || 0) - (Number(opening.luckDelta) || 0)) / 100), "--to": clamp01((Number(opening.luck) || 0) / 100) }}>
               <i />
@@ -2466,6 +2468,126 @@ export default function Opening({
               </div>
             </div>
           );
+
+  /* ---------- Final haul sheet (本包收获): everything the broadcast showed,
+     kept on screen once it ends — each card's affixes, Book! links and the
+     collection / luck rows. Tapping a card row opens its close-up. ---------- */
+  const haulCards = finalDock
+    ? resolvedCards.map((item, i) => {
+        const primary = isGameDeckCard(item.card)
+          ? getPrimaryAffixView(item.card, { hasAltArt: item.isAlt })
+          : null;
+        const effect = primary ? null : getSpecialCardEffect(item.card.id);
+        return {
+          i,
+          item,
+          primary,
+          effect,
+          sub: item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix) : null,
+          dupGain: Number(item.entry?.dupExpGain) || 0,
+          leveledUp: Boolean(item.entry?.leveledUp),
+          newLevel: Number(item.entry?.newLevel) || 1,
+          refund: Number(item.entry?.overflowRefund) || 0,
+          isNew: Boolean(newFlags[i]),
+        };
+      })
+    : [];
+  const haulNewCount = haulCards.filter((h) => h.isNew).length;
+  const haulAltCount = haulCards.filter((h) => h.item.isAlt).length;
+  const haulPanel = finalDock && haulCards.length > 0 ? (
+    <section className="ob-haul" aria-label="本包收获">
+      <header className="ob-haul-head">
+        <h3>本包收获</h3>
+        <span className="ob-haul-tally">
+          <b>{haulCards.length}</b> 张
+          {haulNewCount > 0 && <em className="is-new">新 {haulNewCount}</em>}
+          {haulAltCount > 0 && <em className="is-alt">异画 {haulAltCount}</em>}
+        </span>
+      </header>
+      <ol className="ob-haul-cards">
+        {haulCards.map((h, k) => {
+          const { item } = h;
+          const rank = item.card.rank && item.card.rank !== "—" ? item.card.rank : "?";
+          return (
+            <li key={h.i} style={{ "--haul-i": k }}>
+              <button
+                type="button"
+                className={`ob-haul-card reveal-${item.tier.id}` + (item.isAlt ? " is-alt" : "")}
+                onClick={() => {
+                  playClick();
+                  onInspect?.(item.card, item.entry.variant);
+                }}
+                aria-label={`查看 ${item.card.name}`}
+              >
+                <span className="ob-haul-thumb" aria-hidden="true">
+                  <img src={thumbURL(item.card.id, item.entry.variant)} alt="" width="44" height="62" loading="lazy" decoding="async" />
+                  <span className={`cast-rank reveal-${item.tier.id}${item.isAlt ? " is-alt" : ""}`}>{rank}</span>
+                </span>
+                <span className="ob-haul-body">
+                  <span className="ob-haul-name">
+                    <b>{item.card.name}</b>
+                    {h.isNew && <span className="cast-new" aria-label="首次收录">新</span>}
+                    {item.isAlt && <span className="cast-alt">全幅异画</span>}
+                    {item.spillTag && <span className={`ob-haul-spill is-${item.spillTag.tone}`}>{item.spillTag.label}</span>}
+                  </span>
+                  {h.primary ? (
+                    <span className="ob-haul-affix">
+                      <i>{h.primary.name && h.primary.name !== item.card.name ? h.primary.name : "效果"}</i>
+                      <span>{h.primary.effectLine}</span>
+                    </span>
+                  ) : h.effect ? (
+                    <span className="ob-haul-affix is-effect">
+                      <i>{h.effect.kindLabel}</i>
+                      <span>{h.effect.title}</span>
+                    </span>
+                  ) : (
+                    <span className="ob-haul-affix is-quiet">
+                      <span>收入图鉴 · 推进系列收藏</span>
+                    </span>
+                  )}
+                  {(h.sub || h.dupGain > 0 || h.refund > 0) && (
+                    <span className="ob-haul-tags">
+                      {h.sub && (
+                        <span className={`ob-haul-tag is-sub rank-${h.sub.rank}`} title={h.sub.detail}>
+                          <b>{h.sub.short}</b>
+                          {h.sub.text}
+                        </span>
+                      )}
+                      {h.dupGain > 0 && (
+                        <span className={"ob-haul-tag is-grow" + (h.leveledUp ? " is-level" : "")}>
+                          {h.leveledUp ? `升到 Lv.${h.newLevel}` : `同名 +${h.dupGain}`}
+                        </span>
+                      )}
+                      {h.refund > 0 && (
+                        <span className="ob-haul-tag is-coins">
+                          <Coin size="xs" />+{fmt(h.refund)}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+      {bookChips.length > 0 && (
+        <div className="ob-haul-section">
+          <h4>{hasBookTrigger ? "Book! 联动" : "即时收获"}</h4>
+          <ol className="cast-chips ob-haul-chips">{bookChips.map((chip, k) => renderChip(chip, k, true))}</ol>
+        </div>
+      )}
+      {(collectItems.length > 0 || hasLuckRow) && (
+        <div className="ob-haul-section">
+          <h4>收藏进度</h4>
+          <div className="cast-rows">
+            {collectItems.map(renderCollectRow)}
+            {hasLuckRow && renderLuckRow()}
+          </div>
+        </div>
+      )}
+    </section>
+  ) : null;
 
   const castPanel = castBody ? (
     <section
@@ -2693,6 +2815,7 @@ export default function Opening({
               </div>
             )}
             {castPanel}
+            {haulPanel}
           </div>
         )}
       </div>

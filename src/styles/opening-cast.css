@@ -824,6 +824,19 @@
   justify-content: center;
 }
 
+/* Guided starter: the CTA (with its hint) leads; 稍后再放 is a quiet link under it. */
+.dock-final.is-guided { flex-direction: column; align-items: center; gap: 4px; }
+.dock-final.is-guided > .ob-place { order: 1; }
+.dock-final.is-guided > .dock-later {
+  order: 2;
+  min-height: 36px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--on-night-3);
+  font-size: 14px;
+}
+
 .dock-hint {
   margin: 0;
   color: var(--on-night-2);
@@ -865,6 +878,276 @@
   .dock-final .dock-actions > .dock-done { flex: 0 0 auto; padding: 0 18px; }
   .dock-final .dock-actions > .dock-again { flex: 1 1 auto; gap: 6px; padding: 0 12px; white-space: nowrap; }
   .dock-again .dock-cost { padding-left: 7px; font-size: 16px; }
+}
+
+/* ---------- Final haul sheet (本包收获) ----------
+   Once the broadcast ends the fan steps back and this sticker sheet keeps
+   every card's affixes, the Book! links and the collection rows on screen. */
+
+.reveal-arena:has(.ob-haul) {
+  padding: 2px 0 8px;
+  gap: 12px;
+}
+
+.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-1 {
+  width: min(200px, 42vw, max(120px, calc((100dvh - 560px) * 0.66)));
+}
+
+.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-2 {
+  width: min(380px, 70vw, max(230px, calc((100dvh - 560px) * 1.36)));
+}
+
+.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-3,
+.reveal-arena:has(.ob-haul) .balatro-fan {
+  width: min(560px, 94vw, max(290px, calc((100dvh - 560px) * 2.05)));
+}
+
+/* The sheet lists these chips, so the fan keeps only the salvage button. */
+.reveal-arena:has(.ob-haul) .fan-under > .gi-buff-chip { display: none; }
+.reveal-arena:has(.ob-haul) .fan-under:not(:has(> :not(.gi-buff-chip))) { display: none; }
+
+.ob-haul {
+  position: relative;
+  z-index: 9;
+  width: min(100%, 560px);
+  display: grid;
+  gap: 12px;
+  padding: 12px 12px 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+  animation: castPanelIn 0.38s var(--ease-pop) both;
+}
+
+.ob-haul-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 4px;
+}
+
+.ob-haul-head h3 {
+  margin: 0;
+  font: 400 20px/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--sun);
+}
+
+.ob-haul-tally {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--on-night-2);
+  font-size: 13px;
+}
+
+.ob-haul-tally > b {
+  font: 400 18px/1 var(--font-num);
+  color: var(--cream, var(--on-night));
+}
+
+.ob-haul-tally em {
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  color: var(--ink-900);
+  font: 400 12px/1 var(--font-display);
+  font-style: normal;
+}
+
+.ob-haul-tally em.is-new { background: var(--coral); color: var(--paper); }
+.ob-haul-tally em.is-alt {
+  background: linear-gradient(100deg, var(--pink) 0 25%, var(--sun) 25% 50%, var(--leaf) 50% 75%, var(--sky) 75%);
+}
+
+.ob-haul-cards {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-haul-cards > li {
+  animation: obChipIn 0.42s var(--ease-pop) both;
+  animation-delay: calc(var(--haul-i, 0) * 70ms);
+}
+
+.ob-haul-card {
+  --c: var(--rar-d);
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px 7px 7px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background:
+    linear-gradient(90deg, var(--c) 0 5px, transparent 5px),
+    var(--paper);
+  color: var(--ink-900);
+  text-align: left;
+  font: inherit;
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ob-haul-card:active { transform: translateY(2px); box-shadow: none; }
+.ob-haul-card:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+.ob-haul-card.reveal-satin { --c: var(--rar-b); }
+.ob-haul-card.reveal-holo { --c: var(--rar-a); }
+.ob-haul-card.reveal-cosmos { --c: var(--rar-s); }
+.ob-haul-card.reveal-mythic { --c: var(--rar-ss); }
+.ob-haul-card.reveal-gm { --c: var(--sea); }
+.ob-haul-card.is-alt {
+  background:
+    linear-gradient(90deg, var(--pink) 0 5px, transparent 5px),
+    linear-gradient(100deg, rgba(255, 122, 198, 0.16), rgba(255, 210, 63, 0.16) 35%, rgba(107, 211, 90, 0.14) 65%, rgba(74, 179, 255, 0.16)),
+    var(--paper);
+}
+
+.ob-haul-thumb {
+  position: relative;
+  width: 44px;
+  height: 62px;
+  margin-left: 2px;
+}
+
+.ob-haul-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 5px;
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--paper-3);
+}
+
+.ob-haul-thumb .cast-rank {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.ob-haul-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ob-haul-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ob-haul-name b {
+  font: 400 17px/1.15 var(--font-display);
+  letter-spacing: 0.03em;
+}
+
+.ob-haul-name .cast-new { width: 20px; height: 20px; font-size: 11px; }
+.ob-haul-name .cast-alt { padding: 2px 6px; font-size: 11px; }
+
+.ob-haul-spill {
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sea-hi);
+  font: 400 11px/1 var(--font-display);
+}
+
+.ob-haul-affix {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-700);
+}
+
+.ob-haul-affix i {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--r-xs);
+  background: var(--ink-900);
+  color: var(--sun-hi);
+  font: 400 12px/1.4 var(--font-display);
+  font-style: normal;
+}
+
+.ob-haul-affix.is-effect i { background: var(--violet-deep); color: var(--paper); }
+.ob-haul-affix.is-quiet { color: var(--ink-soft); }
+
+.ob-haul-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ob-haul-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--paper-2);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.ob-haul-tag b { font: 400 12px/1 var(--font-display); }
+.ob-haul-tag.is-sub { background: var(--sun-hi); }
+.ob-haul-tag.is-sub.rank-S,
+.ob-haul-tag.is-sub.rank-SS { background: var(--sun); }
+.ob-haul-tag.is-grow { background: var(--leaf-hi); }
+.ob-haul-tag.is-grow.is-level { background: var(--leaf); font-weight: 700; }
+.ob-haul-tag.is-coins { background: var(--sun-hi); font-family: var(--font-num); }
+
+.ob-haul-section {
+  display: grid;
+  gap: 8px;
+}
+
+.ob-haul-section h4 {
+  margin: 2px 4px 0;
+  font: 400 15px/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--on-night-2);
+}
+
+.ob-haul-chips {
+  padding: 0;
+  justify-content: flex-start;
+}
+
+.ob-haul .cast-row { animation: none; }
+.ob-haul .cast-stamp { animation-delay: 0.2s; }
+
+@media (max-width: 560px) {
+  .ob-haul { padding: 10px 8px 12px; gap: 10px; }
+  .ob-haul .ob-chip { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-haul,
+  .ob-haul-cards > li { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

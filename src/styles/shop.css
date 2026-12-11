@@ -1229,34 +1229,55 @@
 
   .inventory { margin-top: 14px; }
 
+  /* Compact vertical stickers (pack + 2-char name) so ~6 fit on a phone;
+     the rail bleeds to the screen edge and fades out to show it scrolls. */
   .pack-rail {
-    gap: 7px;
-    margin: 0 -14px;
-    padding: 8px 14px 12px;
+    gap: 6px;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 12px var(--gutter) 12px;
     overflow-x: auto;
+    overflow-y: hidden;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
-    scroll-padding-inline: 14px;
+    scroll-padding-inline: var(--gutter);
     scrollbar-width: none;
+    -webkit-mask: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 34px), transparent 100%);
+    mask: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 34px), transparent 100%);
   }
   .pack-rail::-webkit-scrollbar { display: none; }
   .pack-choice {
-    flex: 0 0 auto;
-    min-height: 44px;
-    gap: 5px;
-    padding: 3px 12px 3px 5px;
+    flex: 0 0 56px;
+    max-width: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    min-height: 70px;
+    padding: 6px 2px 5px;
+    text-align: center;
     scroll-snap-align: start;
   }
-  .pack-choice-thumb, .pack-lock-art { width: 24px; height: 34px; }
-  .pack-choice b { font-size: 15px; }
+  .pack-choice[aria-pressed="true"] { transform: translateY(-3px) rotate(-2deg); }
+  .pack-choice-text { width: 100%; justify-items: center; gap: 2px; }
+  .pack-choice-thumb, .pack-lock-art { width: 26px; height: 36px; }
+  .pack-choice b { font-size: 14px; }
   .pack-choice small { display: none; }
-  .pack-choice small.pack-free-dot { display: block; font-size: 10px; padding: 1px 5px; }
+  .pack-choice small.pack-free-dot {
+    position: absolute;
+    top: -9px;
+    right: -5px;
+    display: block;
+    padding: 2px 5px 1px;
+    font: 400 11px/1.1 var(--font-display);
+    box-shadow: var(--pop-1);
+    transform: rotate(6deg);
+  }
+  .pack-choice.has-free .pack-free-dot { animation-name: pack-free-bob-m; }
   .pack-lock-art .gi-padlock-glyph { width: 18px; height: 18px; }
   .pack-lock-band { height: 6px; }
-  .pack-lock-meter { min-width: 34px; height: 5px; }
-  .pack-lock-more { top: -7px; right: -4px; font-size: 10px; padding: 2px 5px 1px; }
+  .pack-lock-meter { width: 70%; min-width: 0; height: 5px; margin-top: 1px; }
   .pack-new-sticker { top: -8px; right: -4px; font-size: 10px; padding: 3px 5px 1px; }
   .pack-choice.is-premium::before { left: 8px; right: 8px; height: 3px; }
+  .pack-rail .counter-guide-btn { flex: 0 0 auto; width: 36px; height: 36px; margin-left: 2px; }
 
   /* lock popover becomes a bottom sheet above the tab bar */
   .pack-lock-pop {
@@ -1304,9 +1325,17 @@
   .pack-counter.is-premium .pack-offer::before,
   .pack-counter.is-premium .pack-offer::after { height: 7px; }
   .pack-en { display: none; }
-  .pack-tag-chip { font-size: 11px; padding: 2px 7px; }
-  .pack-offer h3 { margin: 6px 0 6px; font-size: 21px; }
-  .pack-description { display: none; }
+  .pack-idline { display: none; }
+  .pack-offer h3 { margin: 0 0 4px; font-size: 22px; }
+  .pack-description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    margin: 0 0 8px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
   .pack-facts { gap: 4px; }
   .pack-facts span { min-height: 22px; padding: 0 7px; font-size: 11px; gap: 3px; }
   .pack-facts svg { width: 12px; height: 12px; }
@@ -1363,3 +1392,228 @@
   .sh-cloud.c4 { transform: translateX(80cqw); }
   .pack-choice, .counter-pack .packet-sleeve, .sh-book-link, .ledger-chip { transition: none; }
 }
+
+/* ==========================================================================
+   岛屿旅途 · journey strip (EventProgressBar) — the shop's "what's next" row.
+   Idle = quiet night strip; ready = sun sticker with a pulsing halo and a
+   coral call to action; resume = coral strip ("继续"). Never ambiguous.
+   ========================================================================== */
+.gi-journey-strip { margin: 14px 0 4px; }
+.gi-trail {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 8px 12px 8px 10px;
+  border-radius: var(--r-lg);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+  color: var(--on-night);
+  text-align: left;
+  cursor: default;
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out);
+}
+.gi-trail:disabled { opacity: 1; }
+.gi-trail-icon { position: relative; display: grid; place-items: center; width: 44px; height: 44px; }
+.gi-trail-medal {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--night-900);
+  color: var(--on-night-3);
+  box-shadow: 0 3px 0 rgba(10, 6, 34, 0.5);
+}
+.gi-trail-body { display: grid; gap: 3px; min-width: 0; }
+.gi-trail-eyebrow {
+  font: 400 12.5px/1.1 var(--font-display);
+  letter-spacing: 0.06em;
+  color: var(--sun);
+}
+.gi-trail-title {
+  font: 400 15px/1.2 var(--font-display);
+  color: var(--on-night-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.gi-trail-meter { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
+.gi-trail-track {
+  flex: 1;
+  height: 9px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--night-950);
+}
+.gi-trail-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: repeating-linear-gradient(135deg, var(--sun-hi) 0 6px, var(--sun) 6px 12px);
+  transform-origin: left center;
+  transition: transform 420ms var(--ease-out);
+}
+.gi-trail-num { font: 400 15px/1 var(--font-num); color: var(--cream); white-space: nowrap; }
+.gi-trail-num small { font-size: 12px; color: var(--on-night-3); }
+
+/* ---- ready / resume: impossible to miss ---- */
+.gi-trail.is-ready,
+.gi-trail.is-resume {
+  cursor: pointer;
+  border: var(--line) solid var(--ink-900);
+  box-shadow: var(--pop-2);
+}
+.gi-trail.is-ready {
+  background:
+    repeating-conic-gradient(from 0deg at 34px 50%, rgba(255, 255, 255, 0.28) 0 10deg, transparent 10deg 26deg),
+    linear-gradient(180deg, var(--sun-hi) 0 48%, var(--sun) 48%);
+  color: var(--ink-900);
+}
+.gi-trail.is-resume {
+  background: linear-gradient(180deg, var(--coral-hi) 0 48%, var(--coral) 48%);
+  color: var(--cream);
+}
+.gi-trail.is-ready:hover:not(:disabled),
+.gi-trail.is-resume:hover:not(:disabled) { transform: translateY(-2px); }
+.gi-trail.is-ready:active:not(:disabled),
+.gi-trail.is-resume:active:not(:disabled) { transform: translateY(3px); box-shadow: var(--pop-1); }
+.gi-trail.is-ready:focus-visible,
+.gi-trail.is-resume:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+/* pulsing halo (decorative) */
+.gi-trail.is-ready::after,
+.gi-trail.is-resume::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -1;
+  border-radius: calc(var(--r-lg) + 3px);
+  border: 3px solid var(--sun-hi);
+  pointer-events: none;
+  animation: gi-trail-halo 1.8s var(--ease-out) infinite;
+}
+.gi-trail.is-resume::after { border-color: var(--coral-hi); }
+@keyframes gi-trail-halo {
+  0% { transform: scale(1); opacity: 0.95; }
+  100% { transform: scale(1.012, 1.16); opacity: 0; }
+}
+.gi-trail.is-ready .gi-trail-medal {
+  width: 44px;
+  height: 44px;
+  border: var(--line) solid var(--ink-900);
+  background: var(--coral);
+  color: var(--cream);
+  box-shadow: var(--pop-1);
+  animation: gi-trail-medal 2.4s var(--ease-pop) infinite;
+}
+.gi-trail.is-resume .gi-trail-medal {
+  width: 44px;
+  height: 44px;
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--coral-deep);
+  box-shadow: var(--pop-1);
+}
+@keyframes gi-trail-medal {
+  0%, 62%, 100% { transform: rotate(0) scale(1); }
+  70% { transform: rotate(-12deg) scale(1.12); }
+  80% { transform: rotate(9deg) scale(1.06); }
+  90% { transform: rotate(-4deg) scale(1.02); }
+}
+.gi-trail-rays {
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, 0.85) 0 9deg, transparent 9deg 30deg);
+  -webkit-mask: radial-gradient(closest-side, #000 50%, transparent 100%);
+  mask: radial-gradient(closest-side, #000 50%, transparent 100%);
+  animation: sh-spin 14s linear infinite;
+}
+.gi-trail.is-resume .gi-trail-rays { opacity: 0.5; }
+.gi-trail.is-ready .gi-trail-eyebrow { color: var(--coral-deep); font-size: 13px; }
+.gi-trail.is-resume .gi-trail-eyebrow { color: var(--sun-hi); font-size: 13px; }
+.gi-trail.is-ready .gi-trail-title,
+.gi-trail.is-resume .gi-trail-title { font-size: 19px; line-height: 1.12; color: inherit; }
+.gi-trail.is-resume .gi-trail-title { text-shadow: 0 2px 0 var(--ink-900); }
+.gi-trail-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 42px;
+  padding: 0 12px 0 16px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--coral-hi) 0 45%, var(--coral) 45%);
+  color: var(--cream);
+  font: 400 19px/1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 0 var(--ink-900);
+  box-shadow: var(--pop-2);
+  white-space: nowrap;
+  animation: gi-trail-cta 1.8s ease-in-out infinite;
+}
+.gi-trail-cta svg { filter: drop-shadow(0 1.5px 0 var(--ink-900)); }
+.gi-trail.is-resume .gi-trail-cta {
+  background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%);
+  color: var(--ink-900);
+  text-shadow: none;
+}
+.gi-trail.is-resume .gi-trail-cta svg { filter: none; }
+@keyframes gi-trail-cta {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(3px); }
+}
+
+@media (min-width: 761px) {
+  .gi-trail { min-height: 66px; padding: 9px 12px 9px 12px; }
+  .gi-trail.is-idle .gi-trail-body {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 40%);
+    column-gap: 24px;
+    align-items: center;
+  }
+  .gi-trail.is-idle .gi-trail-meter { grid-column: 2; grid-row: 1 / span 2; margin: 0 6px 0 0; }
+  .gi-trail.is-ready .gi-trail-title,
+  .gi-trail.is-resume .gi-trail-title { font-size: 22px; }
+  .gi-trail-cta { min-height: 46px; padding: 0 16px 0 22px; font-size: 21px; }
+}
+
+/* ---- "new arrivals" nudge on the pack rail: free-pack tiles glow ---- */
+.pack-choice.has-free:not([aria-pressed="true"]) {
+  border: var(--line) solid var(--leaf);
+  color: var(--cream);
+  box-shadow: 0 4px 0 rgba(10, 6, 34, 0.5), 0 0 0 3px rgba(107, 211, 90, 0.25);
+}
+.pack-choice.has-free .pack-free-dot { animation: pack-free-bob 1.6s ease-in-out infinite; }
+@keyframes pack-free-bob { 50% { transform: translateY(-2px) rotate(-3deg); } }
+@keyframes pack-free-bob-m { 0%, 100% { transform: rotate(6deg); } 50% { transform: translateY(-2px) rotate(-2deg); } }
+
+@media (max-width: 760px) {
+  .gi-journey-strip { margin: 12px 0 2px; }
+  .gi-trail { gap: 10px; min-height: 58px; padding: 7px 8px 7px 8px; }
+  .gi-trail-icon { width: 40px; height: 40px; }
+  .gi-trail-medal { width: 36px; height: 36px; }
+  .gi-trail.is-ready .gi-trail-medal,
+  .gi-trail.is-resume .gi-trail-medal { width: 40px; height: 40px; }
+  .gi-trail-title { font-size: 14px; }
+  .gi-trail.is-ready .gi-trail-title,
+  .gi-trail.is-resume .gi-trail-title { font-size: 17px; }
+  .gi-trail-cta { min-height: 40px; padding: 0 9px 0 12px; font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gi-trail::after, .gi-trail-rays, .gi-trail-medal, .gi-trail-cta, .pack-choice.has-free .pack-free-dot { animation: none !important; }
+  .gi-trail.is-ready::after, .gi-trail.is-resume::after { opacity: 0.8; transform: none; }
+  .gi-trail-fill { transition: none; }
+}
+/* Free voucher: the price chip only shows the struck-through usual price. */
+.counter-buy.gi-btn--leaf .pack-cost-strike { font-size: 0.92em; margin: 0; text-decoration-thickness: 2px; }

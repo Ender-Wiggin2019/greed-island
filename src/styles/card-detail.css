@@ -161,11 +161,12 @@
   text-shadow: 0 0.08em 0 var(--ink-900);
 }
 
-.foreign-name {
-  margin-top: 4px;
-  font: 400 15px/1.2 var(--font-shout);
+.card-notes .series-label .foreign-name {
+  margin: 0;
+  font: 400 12px/1.2 var(--font-shout);
   letter-spacing: 0.08em;
   color: var(--on-night-3);
+  text-transform: none;
 }
 
 /* Finish plaque: a paper sticker with a rarity-coloured swatch. */
@@ -474,22 +475,287 @@
   font-size: 15px;
 }
 
-/* ---------- Card language picker inside the detail ---------- */
-.card-notes .card-language-picker {
-  margin-top: 16px;
+
+@media (prefers-reduced-motion: reduce) {
+  .detail-spotlight::after { animation: none !important; }
 }
 
+/* ==========================================================================
+   2026-12 pass — copies live in the stage switcher, the Book! panel says
+   what the card does (effect · level · what it takes to grow · sub-affixes),
+   rule tables and archive notes are gone.
+   ========================================================================== */
+
+.detail-controls {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.detail-stage .detail-switcher {
+  margin: 0;
+  border-color: var(--ink-900);
+  background: rgba(18, 12, 51, 0.7);
+}
+.detail-stage .detail-switcher button { padding: 6px 11px; }
+.detail-stage .detail-switcher button[aria-pressed="true"] .sw-count.has { background: var(--ink-900); color: var(--sun); }
+
+/* Finish chip (was the big plaque): swatch + 箔面 name. */
+.card-notes .pills .pill-finish {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 5px;
+  border-color: var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-family: var(--font-display);
+  box-shadow: var(--pop-1);
+}
+.pill-finish .finish-swatch {
+  width: 16px;
+  height: 16px;
+  border-width: 1.5px;
+}
+.pill-finish.tier-satin .finish-swatch { background-color: var(--rar-b); }
+.pill-finish.tier-holo .finish-swatch { background-color: var(--rar-a); }
+.pill-finish.tier-cosmos .finish-swatch { background-color: var(--rar-s); }
+.pill-finish.tier-mythic .finish-swatch { background-color: var(--rar-ss); }
+.pill-finish.tier-gm .finish-swatch { background-color: var(--sky); }
+.pill-finish.is-alt .finish-swatch { background: conic-gradient(var(--pink), var(--sun), var(--leaf), var(--sea), var(--violet), var(--pink)); }
+
+.card-notes > .pills { margin-top: 10px; }
+.card-notes > .detail-desc { margin-top: 12px; }
+
+/* ---------- Book! panel ---------- */
+.detail-affix-panel { gap: 12px; }
+.detail-affix-panel.is-in-book {
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi), inset 0 0 0 2px var(--leaf);
+}
+.dap-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 400 13px/1 var(--font-display);
+  color: var(--on-night-3);
+  letter-spacing: 0.04em;
+}
+.dap-primary {
+  display: grid;
+  gap: 6px;
+  padding: 12px 12px 12px 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.dap-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-900);
+}
+.dap-title strong { font: 400 18px/1.15 var(--font-display); }
+.dap-level {
+  flex: none;
+  padding: 3px 8px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  font: 400 14px/1 var(--font-num);
+}
+.dap-effect {
+  margin: 0;
+  font: 500 14px/1.5 var(--font-body);
+  color: var(--ink-700);
+}
+.dap-growth { display: grid; gap: 5px; }
+.dap-track {
+  height: 8px;
+  overflow: hidden;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-2);
+}
+.dap-track i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(135deg, var(--sun) 0 6px, var(--sun-deep) 6px 9px);
+}
+.dap-growth small,
+.dap-alt-boost {
+  font: 500 12.5px/1.3 var(--font-body);
+  color: var(--ink-soft);
+}
+.dap-alt-boost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pink-deep);
+}
+
+.dap-subs { display: grid; gap: 6px; }
+.dap-subs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dap-subs-head span { font: 400 15px/1 var(--font-display); color: var(--cream); }
+.dap-subs-head small { font: 500 12px/1 var(--font-body); color: var(--on-night-3); }
+.dap-sub {
+  --sub-accent: var(--rar-a);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: var(--line-thin) dashed var(--on-night-line-2);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--on-night-2);
+  text-align: left;
+}
+.dap-sub.is-toggle { cursor: pointer; }
+.dap-sub.is-toggle:hover:not(:disabled) { background: var(--panel-hi); color: var(--cream); }
+.dap-sub.is-on {
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.dap-sub:disabled { cursor: default; }
+.dap-sub-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 14px/1 var(--font-display);
+}
+.dap-sub-name i {
+  padding: 2px 4px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-xs);
+  background: var(--sub-accent);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-num);
+  font-style: normal;
+}
+.dap-sub-text { font: 500 13px/1.35 var(--font-body); }
+.dap-sub-state { font: 400 12px/1 var(--font-display); opacity: 0.8; }
+.dap-empty {
+  padding: 8px 10px;
+  border: var(--line-thin) dashed var(--on-night-line-2);
+  border-radius: var(--r-sm);
+  font: 500 12.5px/1.4 var(--font-body);
+  color: var(--on-night-3);
+}
+.detail-affix-panel .dap-deck-btn { justify-self: start; }
+
+.card-notes .source-link {
+  display: inline-block;
+  margin-top: 16px;
+  font-size: 12.5px;
+}
+
+/* ---------- Phones / narrow dialogs ---------- */
 @media (max-width: 880px) {
   .card-detail {
-    grid-template-columns: 1fr;
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
   .detail-stage {
     position: relative;
     top: auto;
+    gap: 12px;
+    padding: 16px 10px 12px;
+    border-radius: var(--r-lg);
   }
+  .large-card { width: min(230px, 62vw); }
+  .card-notes h3 { font-size: 30px; }
+  .detail-affix-panel { padding: 12px; border-radius: var(--r-md); }
+}
+@media (max-width: 380px) {
+  .detail-stage .detail-switcher button { padding: 6px 8px; font-size: 13px; }
+  .detail-ctrl-btn { padding: 0 10px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .detail-spotlight::after { animation: none !important; }
+/* ---------- № 013 幸运存折 · 奇运积蓄 readout (CardEasterEgg) ---------- */
+.passbook-readout {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 12px 14px 12px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background:
+    repeating-linear-gradient(180deg, transparent 0 21px, rgba(22, 19, 46, 0.07) 21px 22px),
+    var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2), inset 6px 0 0 var(--sea);
+}
+.passbook-readout.is-full { box-shadow: var(--pop-2), inset 6px 0 0 var(--sun), 0 0 0 3px var(--sun); }
+.passbook-readout.is-hidden {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  border-style: dashed;
+  border-color: var(--on-night-line-2);
+  background: transparent;
+  color: var(--on-night-2);
+  box-shadow: none;
+}
+.passbook-readout.is-hidden p { margin: 0; font: 500 13px/1.45 var(--font-body); }
+.passbook-readout-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.passbook-readout-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--sea);
+  color: var(--ink-900);
+}
+.passbook-readout.is-hidden .passbook-readout-icon { border-color: var(--on-night-line-2); background: transparent; color: var(--on-night-3); }
+.passbook-readout-title { display: grid; gap: 2px; }
+.passbook-readout-title small { font: 400 12px/1 var(--font-display); color: var(--ink-soft); }
+.passbook-readout-title b { font: 400 19px/1.1 var(--font-display); }
+.passbook-readout-num {
+  font: 400 15px/1 var(--font-num);
+  color: var(--ink-soft);
+}
+.passbook-readout-num b { font-weight: 400; font-size: 30px; color: var(--ink-900); }
+.passbook-readout-track {
+  position: relative;
+  height: 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-2);
+  overflow: hidden;
+}
+.passbook-readout-track i {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(135deg, var(--sea) 0 7px, var(--sea-deep) 7px 10px);
+}
+.passbook-readout.is-full .passbook-readout-track i { background: repeating-linear-gradient(135deg, var(--sun) 0 7px, var(--sun-deep) 7px 10px); }
+.passbook-readout-track em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink-900);
+  opacity: 0.35;
+}
+.passbook-readout-note {
+  margin: 0;
+  font: 500 12.5px/1.45 var(--font-body);
+  color: var(--ink-700);
 }

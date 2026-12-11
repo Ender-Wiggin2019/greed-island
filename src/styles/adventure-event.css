@@ -794,3 +794,47 @@
   .ev-choice-key,
   .ev-steps li { transition: none; }
 }
+
+/* ==========================================================================
+   2026-12 pass — self-explaining chips, one-screen fit on phones.
+   ========================================================================== */
+.ev-steps.is-single { visibility: hidden; }
+.ev-chance .ev-chance-label {
+  margin-right: 4px;
+  font: 400 11px/1 var(--font-display);
+  opacity: 0.7;
+}
+.ev-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 2px;
+  padding: 6px 9px;
+  border-radius: var(--r-sm);
+  background: var(--paper-2);
+  color: var(--ink-700);
+  font: 500 12.5px/1.45 var(--font-body);
+  text-align: left;
+}
+.ev-note svg { flex: none; margin-top: 2px; color: var(--ev-accent-deep); }
+
+@media (max-width: 760px) {
+  /* No card art: a slim patterned banner instead of a 16:9 placeholder. */
+  .ev-art.is-pattern { margin-bottom: 4px; }
+  .ev-art.is-pattern .ev-art-glyph { aspect-ratio: auto; height: 76px; }
+  .ev-art.is-pattern .ev-art-glyph svg { width: 54px; padding: 9px; }
+  .ev-art img { max-height: 26vh; }
+  .ev-steps.is-single { display: none; }
+}
+@media (max-width: 760px) and (max-height: 760px) {
+  .ev-stage { gap: 10px; }
+  .ev-layout { gap: 10px; }
+  .ev-art img { max-height: 20vh; }
+  .ev-art.is-pattern .ev-art-glyph { height: 60px; }
+  .ev-art.is-pattern .ev-art-glyph svg { width: 44px; padding: 7px; }
+  .ev-title { font-size: 23px; }
+  .ev-narration { font-size: 14px; line-height: 1.55; }
+  .ev-choices { gap: 9px; }
+  .ev-choice { padding: 9px 11px 10px; }
+  .ev-choice-label { font-size: 16px; }
+}

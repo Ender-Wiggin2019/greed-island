@@ -100,7 +100,7 @@ export default function CardInspector({
           <small>
             № {card.number} · {typeName[card.type] || ""}
             {item.hasAlt ? " · 异画" : ""}
-            {stock ? ` · 余 ${stock.remaining}/${stock.max} 次` : item.depleted ? " · 已耗尽（图鉴保留）" : item.copies > 0 ? ` · ×${item.copies}` : ""}
+            {stock ? ` · 剩 ${stock.remaining}/${stock.max} 次` : item.depleted ? " · 已用完" : item.copies > 1 ? ` · 持有 ${item.copies} 张` : ""}
           </small>
           {tags.length > 0 && (
             <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
@@ -122,14 +122,17 @@ export default function CardInspector({
           <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
               <strong style={{ fontSize: 13, color: "var(--cream)" }}>
-                {primary.name} · Lv.{primary.level}
+                {inDeck ? (slot?.overflow ? "页数不够 · 未生效" : "生效中") : "放入后"} · Lv.{primary.level}
               </strong>
-              <small style={{ color: "var(--sun)", fontFamily: "var(--font-num)" }}>
+              <small style={{ color: "var(--sun)" }}>
                 {primary.maxed
                   ? "已满级"
-                  : primary.stepNeed != null
-                    ? `${primary.stepCopies}/${primary.stepNeed} 张`
-                    : `${primary.exp}/${primary.nextExp} 张`}
+                  : `再收 ${Math.max(
+                      1,
+                      primary.stepNeed != null
+                        ? primary.stepNeed - primary.stepCopies
+                        : (Number(primary.nextExp) || 0) - (Number(primary.exp) || 0),
+                    )} 张同名卡升级`}
               </small>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
@@ -138,6 +141,9 @@ export default function CardInspector({
             <div className="gi-wtile-track" aria-hidden="true">
               <div className="gi-wtile-fill" style={{ width: `${Math.round(primary.progress * 100)}%` }} />
             </div>
+            {primary.isWidget && (
+              <small style={{ color: "var(--on-night-3)", fontSize: 11 }}>放入后，商店桌面会多出它的小组件</small>
+            )}
             {primary.altBoostLabel && (
               <small style={{ color: "var(--sun-hi)", fontSize: 11 }}>{primary.altBoostLabel}</small>
             )}
@@ -207,24 +213,22 @@ export default function CardInspector({
               })}
               {v5Unlocked.length > 1 && (
                 <small className="gb-insp-note">
-                  点击切换装备 · 最多可装 {maxSlots} 条{item.hasAlt ? "" : "（异画可装 2 条）"}
+                  点词条装上或卸下 · 最多 {maxSlots} 条{item.hasAlt || maxSlots > 1 ? "" : " · 异画可装 2 条"}
                 </small>
               )}
             </div>
           ) : (
-            <small className="gb-insp-note">
-              暂无副词条（拆包 28% 概率或异画觉醒 A/S/SS 辅助副词条）
-            </small>
+            <small className="gb-insp-note">还没有词条 · 再开到这张卡时可能带上词条</small>
           )}
         </div>
       ) : (
         <p className="gb-insp-desc">
           {item.isGM
-            ? "GM 暗域隐藏彩蛋卡，享有专属玩具特权。"
+            ? "GM 暗域的隐藏彩蛋卡。"
             : item.depleted
-              ? "此消耗品次数已归零消失，图鉴与异画记录已永久保留，再次抽到即可补满使用。"
+              ? "次数用完了。图鉴记录还在，再开到就能补满。"
               : card.type === "spell"
-                ? "咒语卡在商店「咒语与旅途」里施放。"
+                ? "咒语卡不用放进出战页，在商店的咒语袋里施放。"
                 : card.description}
         </p>
       )}

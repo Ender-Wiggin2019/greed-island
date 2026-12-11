@@ -165,6 +165,57 @@ main {
   text-align: center;
 }
 
+/* "Something to do here" marker on a tab (journey ready, free pack, a card
+   waiting for Book!). A sun sticker with a "!" — never a meaningless count. */
+.nav-alert {
+  position: absolute;
+  top: -5px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: var(--coral);
+  box-shadow: 0 2px 0 var(--ink-900);
+  pointer-events: none;
+}
+.nav-alert::before {
+  content: "!";
+  color: var(--cream);
+  font: 400 12px/1 var(--font-num);
+  transform: translateY(0.5px);
+}
+.nav-alert::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid var(--coral-hi);
+  animation: nav-alert-ping 1.6s var(--ease-out) infinite;
+}
+@keyframes nav-alert-ping {
+  0% { transform: scale(0.7); opacity: 1; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* Unread announcements: a tiny "新" sticker instead of an unexplained dot. */
+.gi-help-btn .gi-unread-tag {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  padding: 2px 4px 1px;
+  border-radius: var(--r-xs);
+  border: 1.5px solid var(--ink-900);
+  background: var(--coral);
+  color: var(--cream);
+  font: 400 10.5px/1.1 var(--font-display);
+  box-shadow: 0 1.5px 0 var(--ink-900);
+  transform: rotate(8deg);
+  pointer-events: none;
+}
+
 .user-actions {
   margin-left: auto;
   display: flex;
@@ -295,9 +346,23 @@ main {
 
 .island-ui-icon { display: inline-block; object-fit: contain; flex: none; }
 
-/* ---------- Footer links ---------- */
+/* ---------- Footer links: quiet text links, not competing pills ---------- */
 .gi-site-links a { color: var(--on-night-3); }
 .gi-site-links a:hover { color: var(--sun); }
+.shell main .gi-site-links { gap: 6px; margin: 26px auto 6px; }
+.shell main .gi-site-links a {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--on-night-3);
+  font: 400 14px/1 var(--font-display);
+  text-decoration: underline;
+  text-decoration-color: var(--on-night-line-2);
+  text-underline-offset: 4px;
+}
+.shell main .gi-site-links a:hover { color: var(--sun); background: none; text-decoration-color: currentColor; }
+
 
 /* ---------- Compact Desktop (1081–1380px): ensure nav tabs like 「通行证」 never collide with coin pill ---------- */
 @media (max-width: 1380px) and (min-width: 761px) {
@@ -420,6 +485,7 @@ main {
   .topbar nav a[aria-current] .island-ui-icon { transform: translateY(-1px) scale(1.08); }
   .topbar nav a.nav-book-call span { font-size: 14px; }
   .nav-badge { position: absolute; top: 3px; right: 10%; font-size: 10px; min-width: 18px; padding: 2px 4px 1px; }
+  .topbar nav a .nav-alert { top: 3px; right: calc(50% - 26px); }
 
   main { padding-bottom: calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom, 0px)); }
 }
@@ -428,4 +494,8 @@ main {
   .wordmark .island-wordmark { width: 92px; }
   .access { display: none; }
   .hud-icon-btn { width: 32px; height: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-alert::after { animation: none; opacity: 0; }
 }

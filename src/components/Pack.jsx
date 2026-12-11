@@ -333,9 +333,7 @@ function PackPrice({ cost, discountedCost, freeCount }) {
     <span className="gi-coins counter-price">
       <Coin size="sm" />
       {freeCount > 0 ? (
-        <>
-          <em className="pack-cost-strike">{cost}</em>0
-        </>
+        <em className="pack-cost-strike">{cost}</em>
       ) : discountedCost < cost ? (
         <>
           <em className="pack-cost-strike">{cost}</em>
@@ -568,13 +566,12 @@ export default function PackCounter({
   }, [safePacks, openIds]);
 
   // Next 1–2 locked packs in ladder order (only packs this catalogue sells).
-  const { lockSlots, moreLocked } = useMemo(() => {
+  const { lockSlots } = useMemo(() => {
     const offered = new Set(safePacks.map((entry) => entry.id));
     const liveById = new Map((ladderList || []).filter(Boolean).map((entry) => [String(entry.id), entry]));
     const locked = PACK_LADDER.filter((def) => offered.has(def.id) && !openIds.has(def.id));
     return {
       lockSlots: locked.slice(0, MAX_LOCK_SLOTS).map((def) => lockEntryFor(def, liveById.get(def.id))),
-      moreLocked: Math.max(0, locked.length - MAX_LOCK_SLOTS),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safePacks, openIds, ladderKey]);
@@ -613,6 +610,22 @@ export default function PackCounter({
     const timer = window.setTimeout(() => setToastId(null), 4200);
     return () => window.clearTimeout(timer);
   }, [toastId]);
+
+  // Keep the chosen tile fully visible inside the (phone) scrolling rail
+  // without scrolling the page itself.
+  const railRef = useRef(null);
+  const selectedKey = visiblePacks.find(({ id }) => id === selectedId)?.id || visiblePacks[0]?.id;
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail || rail.scrollWidth <= rail.clientWidth + 2) return;
+    const tile = rail.querySelector('[aria-pressed="true"]');
+    if (!tile) return;
+    const left = tile.offsetLeft - rail.offsetLeft;
+    const right = left + tile.offsetWidth;
+    const pad = 28;
+    if (left < rail.scrollLeft + pad) rail.scrollTo({ left: Math.max(0, left - pad), behavior: "smooth" });
+    else if (right > rail.scrollLeft + rail.clientWidth - pad) rail.scrollTo({ left: right - rail.clientWidth + pad + 12, behavior: "smooth" });
+  }, [selectedKey]);
 
   // A lock that just opened closes its popover.
   useEffect(() => {
@@ -664,14 +677,14 @@ export default function PackCounter({
     pendingId === pack.id
       ? "正在取包…"
       : freeCount > 0
-        ? `免费拆封 ×${freeCount}`
+        ? freeCount > 1 ? `免费拆封 ×${freeCount}` : "免费拆封"
         : affordable
           ? "购买拆封"
           : "金币不足";
 
   return (
     <div ref={rootRef} className={`pack-counter pk-${pack.id}${fullArt ? " is-premium" : ""}`} data-series={pack.id}>
-      <div className={"pack-rail" + (dense ? " is-dense" : "")} role="group" aria-label="选择卡包">
+      <div ref={railRef} className={"pack-rail" + (dense ? " is-dense" : "")} role="group" aria-label="选择卡包">
         {visiblePacks.map((entry) => {
           const entryTitle = packTitle(entry.id, entry.name);
           const entryFree = Number(freePacks?.[entry.id] || 0);
@@ -681,8 +694,8 @@ export default function PackCounter({
               key={entry.id}
               type="button"
               aria-pressed={entry.id === pack.id}
-              aria-label={"选择" + entryTitle + (fresh ? "（新解锁）" : "")}
-              className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}${isFullArtPack(entry) ? " is-premium" : ""}`}
+              aria-label={"选择" + entryTitle + (entryFree > 0 ? `（免费 ${entryFree} 包）` : "") + (fresh ? "（新解锁）" : "")}
+              className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}${entryFree > 0 ? " has-free" : ""}${isFullArtPack(entry) ? " is-premium" : ""}`}
               disabled={busy}
               onPointerEnter={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
               onFocus={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
@@ -704,10 +717,9 @@ export default function PackCounter({
             </button>
           );
         })}
-        {lockSlots.map((slot, idx) => {
+        {lockSlots.map((slot) => {
           const slotTitle = packTitle(slot.id, slot.name);
           const open = slot.id === lockOpenId;
-          const last = idx === lockSlots.length - 1;
           return (
             <button
               key={slot.id}
@@ -735,12 +747,9 @@ export default function PackCounter({
                     <i style={{ transform: `scaleX(${Math.max(0.04, slot.best).toFixed(3)})` }} />
                   </span>
                 ) : (
-                  <small>待解锁</small>
+                  <small>未解锁</small>
                 )}
               </span>
-              {last && moreLocked > 0 && (
-                <span className="pack-lock-more" aria-label={`还有 ${moreLocked} 款待解锁`}>+{moreLocked}</span>
-              )}
             </button>
           );
         })}
@@ -769,12 +778,8 @@ export default function PackCounter({
           <i className="cs-bubble b3" />
         </div>
 
-        {toastId && freshIds.has(toastId) && (
-          <button type="button" className="counter-unlock-toast" onClick={() => select(toastId)}>
-            <span className="gi-eyebrow">NEW PACK</span>
-            <b>新卡包到货 · {packTitle(toastId)}</b>
-          </button>
-        )}
+        {/* Newly unlocked packs are celebrated once by PackUnlockBanner; here
+            they only carry the NEW sticker on their rail tile. */}
 
         <div className="counter-well">
           <span className="cs-mat" aria-hidden="true" />
@@ -783,7 +788,7 @@ export default function PackCounter({
             className={"counter-pack" + (isFresh ? " is-fresh" : "") + (hasSkullXray ? " is-skull-xray" : "")}
             key={pack.id}
             disabled={busy || !affordable}
-            aria-label={`购买并拆封${meta.title}，${chargeCost} 金币`}
+            aria-label={freeCount > 0 ? `免费拆封${meta.title}` : `购买并拆封${meta.title}，${chargeCost} 金币`}
             onClick={purchase}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
           >

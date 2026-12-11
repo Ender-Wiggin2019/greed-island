@@ -1780,3 +1780,117 @@ export function WidgetGlyph({ name = "pouch", size = 18, className = "" }) {
     </GlyphSvg>
   );
 }
+
+/* ---------- Book! battle page (出战页) — slot, boost and filter marks ---------- */
+
+/** Empty card pocket: a die-cut card outline with a plus stamped in the middle. */
+export function PocketSlotGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M7 3.2h10l2.6 2.6v13.2c0 1-.8 1.8-1.8 1.8H6.2c-1 0-1.8-.8-1.8-1.8V5.8L7 3.2Z" strokeDasharray="2.4 2.2" strokeWidth="1.4" />
+      <path d="M12 8.6v6.8M8.6 12h6.8" strokeWidth="2" />
+    </GlyphSvg>
+  );
+}
+
+/** Upward chevron stack: this card is boosted by the cards to its left. */
+export function BoostChevronGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M5.5 12.5L12 6l6.5 6.5" strokeWidth="2.2" />
+      <path d="M7.5 18.5L12 14l4.5 4.5" strokeWidth="1.8" opacity="0.7" />
+    </GlyphSvg>
+  );
+}
+
+/** Sieve fan for the collection filters. */
+export function SieveFanGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M4 5.2h16l-6.2 7.4v5.6l-3.6 2v-7.6L4 5.2Z" fill="currentColor" fillOpacity="0.16" />
+      <path d="M8.2 8.4h7.6" strokeWidth="1.2" />
+    </GlyphSvg>
+  );
+}
+
+/* ---------- 猎人通行证 · milestone medals & journal marks ---------- */
+
+const MILESTONE_GLYPH_PATHS = {
+  /* 初次拆封: a booster with its crimped top torn open. */
+  first: (
+    <>
+      <path d="M7 6.4l1.6-1.6 1.6 1.6 1.8-1.6 1.8 1.6 1.6-1.6L17 6.4v12.2c0 .8-.6 1.4-1.4 1.4H8.4c-.8 0-1.4-.6-1.4-1.4V6.4Z" fill="currentColor" fillOpacity="0.2" />
+      <path d="M9.4 12.4l2.6 2.6 2.6-2.6M12 9.2v5.6" strokeWidth="1.5" />
+    </>
+  ),
+  /* 异画收藏者: a faceted prism card. */
+  alt: (
+    <>
+      <path d="M12 3.4l6.6 4.2v8.8L12 20.6l-6.6-4.2V7.6L12 3.4Z" fill="currentColor" fillOpacity="0.2" />
+      <path d="M12 3.4v17.2M5.4 7.6l13.2 8.8M18.6 7.6L5.4 16.4" strokeWidth="1.1" opacity="0.8" />
+    </>
+  ),
+  /* 岛上常客: a stack of three fanned cards. */
+  regular: (
+    <>
+      <path d="M5.2 8.6l7-3.2 6.6 3.2" strokeWidth="1.3" opacity="0.7" />
+      <rect x="6.2" y="8.6" width="11.6" height="11" rx="1.6" fill="currentColor" fillOpacity="0.2" />
+      <path d="M9.4 12.6h5.2M9.4 15.6h3.4" strokeWidth="1.4" />
+    </>
+  ),
+  /* 咒语精通: an open spell scroll with a rune star. */
+  spell: (
+    <>
+      <path d="M6.4 5h10.2c1 0 1.8.8 1.8 1.8V19H8.2c-1 0-1.8-.8-1.8-1.8V5Z" fill="currentColor" fillOpacity="0.2" />
+      <path d="M4.6 6.8c0-1 .8-1.8 1.8-1.8s1.8.8 1.8 1.8v1.6H4.6V6.8Z" />
+      <path d="M13.2 9.2l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9.9-2Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 指定口袋完成: a 3x3 pocket grid, every slot filled. */
+  pocket: (
+    <>
+      <rect x="4.6" y="4.6" width="14.8" height="14.8" rx="2" fill="currentColor" fillOpacity="0.16" />
+      <path d="M9.6 4.6v14.8M14.4 4.6v14.8M4.6 9.6h14.8M4.6 14.4h14.8" strokeWidth="1.1" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 贪婪之岛典藏家: a crown over the ring. */
+  master: (
+    <>
+      <path d="M5 9.6l3.4 2.4L12 6.4l3.6 5.6L19 9.6l-1.6 7.6H6.6L5 9.6Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M6.6 19.6h10.8" strokeWidth="1.8" />
+      <circle cx="12" cy="6.2" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+};
+
+/** Milestone medal face for the 猎人通行证 trophy shelf. */
+export function MilestoneGlyph({ kind = "first", size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      {MILESTONE_GLYPH_PATHS[kind] || MILESTONE_GLYPH_PATHS.first}
+    </GlyphSvg>
+  );
+}
+
+/** Trophy cup with a four-point star: a story set is complete. */
+export function TrophyCupGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M7.2 4.4h9.6v4.4c0 2.7-2.1 4.8-4.8 4.8s-4.8-2.1-4.8-4.8V4.4Z" fill="currentColor" fillOpacity="0.24" />
+      <path d="M7.2 6.2H4.6v1.4c0 1.6 1.2 2.8 2.8 2.8M16.8 6.2h2.6v1.4c0 1.6-1.2 2.8-2.8 2.8" strokeWidth="1.4" />
+      <path d="M12 13.6v3.2M8.4 19.6h7.2l-1-2.8H9.4l-1 2.8Z" />
+      <path d="M12 6.4l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6.6-1.4Z" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** "New find" burst used on the 开包手札 card plates. */
+export function NewFindGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M12 2.8l2 4.4 4.6-1.6-1.6 4.6 4.4 2-4.4 2 1.6 4.6-4.6-1.6-2 4.4-2-4.4-4.6 1.6 1.6-4.6-4.4-2 4.4-2-1.6-4.6 4.6 1.6 2-4.4Z" fill="currentColor" fillOpacity="0.24" />
+      <circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}

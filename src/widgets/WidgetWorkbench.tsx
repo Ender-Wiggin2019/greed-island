@@ -5,10 +5,15 @@ import { BookDeckGlyph } from "../components/IslandGlyphs.jsx";
 
 export interface WidgetWorkbenchProps {
   buffs: ActiveBuffBadge[];
+  /** @deprecated kept for older callers; no longer shown. */
   presetName?: string;
   deckCount: number;
   deckCapacity: number;
+  /** @deprecated kept for older callers; no longer shown. */
   cooldownRemainingMs?: number;
+  /** How many tiles can be collected / fired right now. */
+  attentionCount?: number;
+  now?: number;
   onSelectBuff?: (buff: ActiveBuffBadge) => void;
   onOpenBook?: () => void;
   onOpenSpells?: () => void;
@@ -17,18 +22,17 @@ export interface WidgetWorkbenchProps {
 }
 
 /**
- * BOOK 秘宝工作台主舞台容器：
- *  - 顶栏工作台头（当前预设 + 页数 + 换组 CD）
- *  - 顶部生效中的 Buff 徽章条
- *  - 移动端 2 列 × 1/2 屏宽 Bento 互动组件网格
+ * BOOK 秘宝工作台：
+ *  - 标题 + 「N 件可领取」提醒（点按跳到第一张亮起的卡）
+ *  - 正在生效（限时效果 + 可展开的常驻加成）
+ *  - 卡牌小装置网格（手机单列、平板两列、桌面三列）
  *  - 底部快捷入口（召唤 Book! + 咒语袋）
  */
 export default function WidgetWorkbench({
   buffs,
-  presetName = "配置 1",
   deckCount,
-  deckCapacity,
-  cooldownRemainingMs = 0,
+  attentionCount = 0,
+  now,
   onSelectBuff,
   onOpenBook,
   onOpenSpells,
@@ -37,37 +41,37 @@ export default function WidgetWorkbench({
 }: WidgetWorkbenchProps) {
   const hasChildren = React.Children.count(children) > 0;
 
+  function jumpToReady(event: React.MouseEvent<HTMLButtonElement>) {
+    const root = event.currentTarget.closest(".gi-workbench");
+    const first = root?.querySelector<HTMLElement>('[data-attention="true"]');
+    first?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   return (
-    <section
-      className="gi-workbench"
-      data-workbench-target=""
-      aria-label="BOOK 秘宝工作台"
-    >
+    <section className="gi-workbench" data-workbench-target="" aria-label="BOOK 秘宝工作台">
       <header className="gi-workbench-head">
         <div className="gi-workbench-title">
-          <BookDeckGlyph size={18} />
+          <BookDeckGlyph size={20} />
           <h2>BOOK 秘宝工作台</h2>
-          <span className="gi-workbench-preset">{presetName}</span>
         </div>
-        <div className="gi-workbench-stats">
-          <span className="gi-workbench-cap">
-            {deckCount}/{deckCapacity} 页
-          </span>
-          {cooldownRemainingMs > 0 && (
-            <span className="gi-workbench-cd">
-              换组 CD {Math.ceil(cooldownRemainingMs / 1000)}s
-            </span>
-          )}
-        </div>
+        {attentionCount > 0 ? (
+          <button type="button" className="gi-workbench-ready" onClick={jumpToReady}>
+            <i className="gi-workbench-ready-dot" aria-hidden="true" />
+            <b>{attentionCount}</b>
+            <span>件可领取 / 发动</span>
+          </button>
+        ) : (
+          hasChildren && <span className="gi-workbench-idle">{deckCount} 张卡在工作</span>
+        )}
       </header>
 
-      <ActiveBuffBar buffs={buffs} onSelectBuff={onSelectBuff} />
+      <ActiveBuffBar buffs={buffs} onSelectBuff={onSelectBuff} now={now} />
 
       {hasChildren ? (
         <div className="gi-workbench-grid">{children}</div>
       ) : (
         <div className="gi-workbench-empty">
-          <p>工作台空空如也，召唤 Book! 放入奇兽或秘宝卡吧。</p>
+          <p>工作台还空着。把能动手玩的卡放进 Book!，它们就会出现在这里。</p>
           {onOpenBook && (
             <button type="button" className="gi-btn" onClick={onOpenBook}>
               召唤 Book!
@@ -76,15 +80,17 @@ export default function WidgetWorkbench({
         </div>
       )}
 
-      {(onOpenBook || onOpenSpells) && (
+      {/* Quick links: the empty state already carries 召唤 Book!, and 咒语袋 only
+          points somewhere once the player owns spells. */}
+      {((hasChildren && onOpenBook) || (onOpenSpells && spellCount > 0)) && (
         <div className="gi-workbench-dock">
-          {onOpenBook && (
+          {hasChildren && onOpenBook && (
             <button type="button" className="gi-btn gi-workbench-dock-btn" onClick={onOpenBook}>
               <BookDeckGlyph size={16} />
               <span>召唤 Book!</span>
             </button>
           )}
-          {onOpenSpells && (
+          {onOpenSpells && spellCount > 0 && (
             <button
               type="button"
               className="gi-btn gi-btn--sea gi-workbench-dock-btn"
@@ -92,7 +98,7 @@ export default function WidgetWorkbench({
               onClick={onOpenSpells}
             >
               <span>咒语袋</span>
-              {spellCount > 0 && <b className="gi-workbench-badge">{spellCount}</b>}
+              <b className="gi-workbench-badge">{spellCount}</b>
             </button>
           )}
         </div>

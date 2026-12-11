@@ -1,79 +1,191 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Lock,
-  Sparkles,
-  Trophy,
-} from "lucide-react";
+import { Check, ChevronDown, Lock } from "lucide-react";
 import HunterLicense from "./HunterLicense";
 import StoryIcon from "./StoryIcon";
+import { MilestoneGlyph, TrophyCupGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { getRarityTier } from "../utils/rarity";
 import { getStoryTheme } from "../utils/story-themes";
 import { playAffixSelect, playClick } from "../utils/sound";
 
-function StoryCollectionLedger({
-  storyCollections,
-  ownedCardIds,
-  ownedVariantById,
-  cardCatalog,
-  completed,
-  onInspect,
-}) {
-  const [filter, setFilter] = useState("all");
-  const linkedSeries = typeof location !== "undefined" ? location.hash.split("/series/")[1] : "";
+/* ============================================================================
+ * 猎人通行证 · trophy page
+ *   pass card (+ 存为图片) → 3 trophy counters → 6 milestone medals →
+ *   story sets (系列收藏): collapsed rows with a member strip, near-complete
+ *   and complete sets float to the top; expand a row for the member roll.
+ * ========================================================================== */
 
-  const catalogById = useMemo(
-    () => new Map(cardCatalog.map((card) => [card.id, card])),
-    [cardCatalog],
+const FIRST_ROWS = 8;
+/** "差一点": a set missing at most this many cards (and at least half done). */
+const NEAR_GAP = 2;
+
+function storyState(story) {
+  if (story.total > 0 && story.owned >= story.total) return "complete";
+  const missing = story.total - story.owned;
+  if (story.owned > 0 && missing <= NEAR_GAP && story.owned * 2 >= story.total) return "near";
+  return story.owned > 0 ? "partial" : "empty";
+}
+
+const STATE_ORDER = { complete: 0, near: 1, partial: 2, empty: 3 };
+
+function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariantById, linked, onInspect }) {
+  const pct = story.total > 0 ? Math.min(100, Math.round((story.owned / story.total) * 100)) : 0;
+  const missing = Math.max(0, story.total - story.owned);
+  const members = Object.entries(story.members);
+  return (
+    <details
+      id={"series-" + story.id}
+      className={"lp-set is-" + state + (theme.category === "canon" ? " is-canon" : "") + (linked ? " is-linked" : "")}
+      style={{ "--set-accent": theme.accent, "--set-accent-2": theme.accent2, "--set-pct": `${pct}%` }}
+      open={linked || undefined}
+    >
+      <summary className="lp-set-head">
+        <span className="lp-set-emblem" aria-hidden="true">
+          {state === "complete" ? <TrophyCupGlyph size={22} /> : <StoryIcon name={theme.icon} size={19} />}
+        </span>
+        <span className="lp-set-main">
+          <span className="lp-set-title">
+            <b>{story.name}</b>
+            {theme.category === "canon" && <i className="lp-set-canon">主线</i>}
+          </span>
+          <span className="lp-set-strip" aria-hidden="true">
+            {members.map(([id]) => {
+              const found = ownedCardIds.has(id);
+              const card = catalogById.get(id);
+              const tier = card ? getRarityTier(card) : null;
+              const variant = ownedVariantById.get(id) || "normal";
+              return found && card ? (
+                <img
+                  key={id}
+                  className={"lp-pip is-owned " + (tier?.key || "") + (variant === "alt" ? " is-alt" : "")}
+                  src={thumbURL(card.id, variant)}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              ) : (
+                <i key={id} className="lp-pip is-missing" />
+              );
+            })}
+          </span>
+        </span>
+        <span className="lp-set-side">
+          <span className="lp-set-count">
+            <b>{story.owned}</b>/{story.total}
+          </span>
+          {state === "complete" ? (
+            <span className="lp-set-flag is-complete">已集齐</span>
+          ) : state === "near" ? (
+            <span className="lp-set-flag is-near">差 {missing} 张</span>
+          ) : null}
+        </span>
+        <span className="lp-set-toggle" aria-hidden="true">
+          <ChevronDown size={16} />
+        </span>
+        <span className="lp-set-meter" aria-hidden="true"><i /></span>
+      </summary>
+
+      <div className="lp-set-body">
+        <p className="lp-set-desc">{story.description}</p>
+        <ul className="lp-members">
+          {members.map(([id, scene]) => {
+            const card = catalogById.get(id);
+            const found = ownedCardIds.has(id);
+            const variant = ownedVariantById.get(id) || "normal";
+            const tier = card ? getRarityTier(card) : null;
+            const canInspect = Boolean(found && card && onInspect);
+            const body = (
+              <>
+                <span className={"lp-member-thumb " + (found ? tier?.key || "" : "is-locked") + (found && variant === "alt" ? " is-alt" : "")}>
+                  {found && card ? (
+                    <img src={thumbURL(card.id, variant)} alt="" loading="lazy" decoding="async" />
+                  ) : (
+                    <Lock size={13} aria-hidden="true" />
+                  )}
+                </span>
+                <span className="lp-member-copy">
+                  <span className="lp-member-name">
+                    <small>№ {card?.number ?? id}</small>
+                    <b>{found ? card?.name ?? id : "尚未收录"}</b>
+                    {found && variant === "alt" && <em className="lp-member-alt">异画</em>}
+                  </span>
+                  {found && scene && <span className="lp-member-scene">{scene}</span>}
+                </span>
+              </>
+            );
+            return (
+              <li key={id} className={"lp-member" + (found ? " is-owned" : " is-missing")}>
+                {canInspect ? (
+                  <button
+                    type="button"
+                    className="lp-member-btn"
+                    aria-label={`查看 ${card.name}`}
+                    onClick={() => {
+                      playClick();
+                      onInspect(card, variant);
+                    }}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="lp-member-btn is-static">{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </details>
+  );
+}
+
+function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantById, cardCatalog, onInspect }) {
+  const [filter, setFilter] = useState("all");
+  const [showAll, setShowAll] = useState(false);
+  const linkedSeries = typeof location !== "undefined" ? location.hash.split("/series/")[1] || "" : "";
+
+  const catalogById = useMemo(() => new Map(cardCatalog.map((card) => [card.id, card])), [cardCatalog]);
+
+  const enriched = useMemo(
+    () =>
+      storyCollections
+        .map((story, index) => ({
+          story,
+          index,
+          theme: getStoryTheme(story.id),
+          state: storyState(story),
+          ratio: story.total > 0 ? story.owned / story.total : 0,
+        }))
+        .sort(
+          (a, b) =>
+            STATE_ORDER[a.state] - STATE_ORDER[b.state] ||
+            b.ratio - a.ratio ||
+            (a.theme.category === b.theme.category ? 0 : a.theme.category === "canon" ? -1 : 1) ||
+            a.index - b.index,
+        ),
+    [storyCollections],
   );
 
-  const enriched = useMemo(() => {
-    return [...storyCollections]
-      .map((story, index) => {
-        const theme = getStoryTheme(story.id);
-        const ratio = story.total > 0 ? story.owned / story.total : 0;
-        const state = story.total > 0 && story.owned >= story.total ? "complete" : story.owned > 0 ? "partial" : "empty";
-        return { story, theme, ratio, state, index };
-      })
-      .sort((a, b) => {
-        if (b.ratio !== a.ratio) return b.ratio - a.ratio;
-        if (a.theme.category !== b.theme.category) return a.theme.category === "canon" ? -1 : 1;
-        return a.index - b.index;
-      });
-  }, [storyCollections]);
-
-  const stats = useMemo(() => {
-    let totalEntries = 0;
-    let unlockedEntries = 0;
-    let canonCount = 0;
-    let loreCount = 0;
-    let partialCount = 0;
-    for (const item of enriched) {
-      totalEntries += item.story.total;
-      unlockedEntries += item.story.owned;
-      if (item.theme.category === "canon") canonCount += 1;
-      else loreCount += 1;
-      if (item.state === "partial") partialCount += 1;
-    }
-    const pct = totalEntries > 0 ? Math.round((unlockedEntries / totalEntries) * 100) : 0;
-    return { totalEntries, unlockedEntries, canonCount, loreCount, partialCount, pct };
+  const counts = useMemo(() => {
+    const c = { complete: 0, near: 0 };
+    for (const item of enriched) if (item.state in c) c[item.state] += 1;
+    return c;
   }, [enriched]);
 
   const visible = useMemo(() => {
-    if (filter === "canon") return enriched.filter((x) => x.theme.category === "canon");
-    if (filter === "lore") return enriched.filter((x) => x.theme.category === "lore");
-    if (filter === "partial") return enriched.filter((x) => x.state === "partial");
+    if (filter === "near") return enriched.filter((x) => x.state === "near");
     if (filter === "complete") return enriched.filter((x) => x.state === "complete");
     return enriched;
   }, [enriched, filter]);
 
+  const linkedVisible = linkedSeries && enriched.some((x) => x.story.id === linkedSeries);
+  const expanded = showAll || filter !== "all" || linkedVisible;
+  const rows = expanded ? visible : visible.slice(0, FIRST_ROWS);
+
   useEffect(() => {
-    if (!linkedSeries) return;
+    if (!linkedSeries) return undefined;
     setFilter("all");
-    const timer = requestAnimationFrame(() => {
+    const raf = requestAnimationFrame(() => {
       const group = document.getElementById("series-" + linkedSeries);
       if (group) {
         group.open = true;
@@ -81,284 +193,170 @@ function StoryCollectionLedger({
         group.querySelector("summary")?.focus({ preventScroll: true });
       }
     });
-    return () => cancelAnimationFrame(timer);
+    return () => cancelAnimationFrame(raf);
   }, [linkedSeries]);
 
   const tabs = [
-    { id: "all", label: "全部系列", count: enriched.length },
-    { id: "canon", label: "主角羁绊", count: stats.canonCount },
-    { id: "lore", label: "岛屿奇闻", count: stats.loreCount },
-    { id: "partial", label: "收集中", count: stats.partialCount },
-    { id: "complete", label: "已集齐", count: completed },
+    { id: "all", label: "全部", count: enriched.length },
+    { id: "near", label: "差一点", count: counts.near },
+    { id: "complete", label: "已集齐", count: counts.complete },
   ];
 
   return (
-    <section className="hunter-license-ledger-section hunter-license-story-section">
-      <div className="hunter-license-story-hero">
-        <div className="hunter-license-story-heading">
-          <div className="story-codex-title-wrap">
-            <span className="story-codex-eyebrow">
-              <Sparkles size={12} aria-hidden="true" />
-              NEN STORY CODEX · 词条图鉴
-            </span>
-            <h3>系列收藏成就</h3>
-          </div>
+    <section className="lp-section lp-sets" aria-labelledby="lp-sets-title">
+      <header className="lp-section-head">
+        <h2 id="lp-sets-title">系列收藏</h2>
+        <span className="lp-section-note">集齐一组卡，点亮一枚系列奖杯</span>
+      </header>
 
-          <div className="story-codex-kpi-row">
-            <span className="story-codex-pill is-gold">
-              <Trophy size={12} aria-hidden="true" />
-              <span>已集齐</span>
-              <b>
-                {completed} / {enriched.length}
-              </b>
-            </span>
-            <span className="story-codex-pill is-jade">
-              <Sparkles size={12} aria-hidden="true" />
-              <span>已点亮词条</span>
-              <b>
-                {stats.unlockedEntries} / {stats.totalEntries}
-              </b>
-            </span>
-          </div>
-        </div>
-
-        <div className="story-codex-progress-bar" aria-label={`词条总收集进度 ${stats.pct}%`}>
-          <div className="story-codex-progress-track">
-            <i style={{ width: `${stats.pct}%` }} />
-          </div>
-          <span className="story-codex-progress-pct">{stats.pct}%</span>
-        </div>
-
-        <div className="story-codex-filters" role="tablist" aria-label="筛选词条系列">
-          {tabs.map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                className={"story-codex-filter" + (active ? " is-active" : "")}
-                onClick={() => {
-                  if (filter !== tab.id) {
-                    playAffixSelect(tab.id === "complete");
-                    setFilter(tab.id);
-                  }
-                }}
-              >
-                <span>{tab.label}</span>
-                <small>{tab.count}</small>
-              </button>
-            );
-          })}
-        </div>
+      <div className="lp-tabs" role="group" aria-label="筛选系列">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            className="gi-chip lp-tab"
+            aria-pressed={filter === tab.id}
+            onClick={() => {
+              if (filter === tab.id) return;
+              playAffixSelect(tab.id === "complete");
+              setFilter(tab.id);
+            }}
+          >
+            {tab.label}
+            <small>{tab.count}</small>
+          </button>
+        ))}
       </div>
 
       {visible.length === 0 ? (
-        <div className="story-codex-empty">
-          <Sparkles size={18} aria-hidden="true" />
-          <p>
-            {filter === "complete"
-              ? "尚未集齐完整系列——拆封卡包点亮每组词条，即可铸就曜金徽章！"
-              : "该分类下暂无进行中的词条系列。"}
-          </p>
-        </div>
+        <p className="lp-empty">
+          {filter === "complete" ? "还没有集齐的系列。点开下面任意一组，看看还差哪几张。" : "暂时没有只差一两张的系列，继续拆包吧。"}
+        </p>
       ) : (
-        <div className="hunter-license-story-grid">
-          {visible.map(({ story, theme, state }) => {
-            const pct = story.total > 0 ? Math.min(100, Math.round((story.owned / story.total) * 100)) : 0;
-            const isLinked = linkedSeries === story.id;
-            return (
-              <details
-                id={"series-" + story.id}
-                className={[
-                  "hunter-license-story-collection",
-                  `is-${state}`,
-                  `is-${theme.category}`,
-                  isLinked ? "is-linked" : "",
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-                style={{
-                  "--story-accent": theme.accent,
-                  "--story-accent-2": theme.accent2,
-                  "--story-pct": `${pct}%`,
-                }}
-                key={story.id}
-              >
-                <summary className="hunter-license-story-collection-head">
-                  <div className="story-codex-head-main">
-                    <span className="story-codex-emblem" aria-hidden="true">
-                      <StoryIcon name={theme.icon} size={18} />
-                      {state === "complete" && (
-                        <i className="story-codex-complete-pip">
-                          <Check size={9} strokeWidth={3.2} />
-                        </i>
-                      )}
-                    </span>
-
-                    <div className="hunter-license-story-title-block">
-                      <div className="story-codex-kicker-row">
-                        <span className={`story-codex-kind is-${theme.category}`}>
-                          {theme.category === "canon" ? (<><i className="gi-sparkle" aria-hidden="true" />主线羁绊</>) : "岛屿奇闻"}
-                        </span>
-                        <span className="story-codex-badge-note">{theme.badge}</span>
-                      </div>
-                      <h4>{story.name}</h4>
-                      <p>{story.description}</p>
-                    </div>
-
-                    <div className="story-codex-head-right">
-                      <strong className="hunter-license-story-progress">
-                        <span>
-                          {story.owned} / {story.total}
-                        </span>
-                        <small className={`is-${state}`}>
-                          {state === "complete" ? "已集齐" : state === "partial" ? "收集中" : "待发现"}
-                        </small>
-                      </strong>
-                      <span className="story-codex-toggle" aria-hidden="true">
-                        <ChevronDown size={14} />
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="story-codex-card-meter" aria-hidden="true">
-                    <i />
-                  </div>
-                </summary>
-
-                <ul className="hunter-license-story-members">
-                  {Object.entries(story.members).map(([id, scene]) => {
-                    const card = catalogById.get(id);
-                    const found = ownedCardIds.has(id);
-                    const variant = ownedVariantById.get(id) || "normal";
-                    const tier = card ? getRarityTier(card) : null;
-                    const canInspect = Boolean(found && card && onInspect);
-
-                    return (
-                      <li
-                        className={`hunter-license-story-member ${found ? "is-owned" : "is-missing"}${canInspect ? " is-clickable" : ""}`}
-                        key={id}
-                      >
-                        {found && card ? (
-                          <div
-                            className={`story-member-thumb ${tier ? tier.key : ""}${variant === "alt" ? " is-alt" : ""}`}
-                          >
-                            <img
-                              src={thumbURL(card.id, variant)}
-                              alt={card.name}
-                              loading="lazy"
-                              decoding="async"
-                            />
-                          </div>
-                        ) : (
-                          <div className="story-member-thumb is-locked" aria-hidden="true">
-                            <Lock size={13} />
-                          </div>
-                        )}
-
-                        <div className="hunter-license-story-member-copy">
-                          <div className="story-member-title-row">
-                            <span className="story-member-num">№ {card?.number ?? id}</span>
-                            <strong>{found ? card?.name ?? id : "待收录"}</strong>
-                            {found && card?.rank && card.rank !== "—" && (
-                              <span className={`story-member-rank ${tier ? tier.key : ""}`}>
-                                {card.rank}
-                              </span>
-                            )}
-                            {found && variant === "alt" && (
-                              <span className="story-member-alt">全幅</span>
-                            )}
-                            {found && (
-                              <span className="story-member-check" aria-hidden="true">
-                                <Check size={11} strokeWidth={3} />
-                              </span>
-                            )}
-                          </div>
-
-                          {found ? (
-                            <small>{scene}</small>
-                          ) : (
-                            <small className="is-locked-hint">开出该卡牌后解锁专属纪事词条</small>
-                          )}
-
-                          {canInspect && (
-                            <button
-                              type="button"
-                              className="story-member-inspect-btn"
-                              onClick={() => {
-                                playClick();
-                                onInspect(card, variant);
-                              }}
-                            >
-                              <span>鉴赏卡面</span>
-                              <ChevronRight size={11} aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </details>
-            );
-          })}
+        <div className="lp-set-list">
+          {rows.map(({ story, theme, state }) => (
+            <StoryRow
+              key={story.id}
+              story={story}
+              theme={theme}
+              state={state}
+              catalogById={catalogById}
+              ownedCardIds={ownedCardIds}
+              ownedVariantById={ownedVariantById}
+              linked={linkedSeries === story.id}
+              onInspect={onInspect}
+            />
+          ))}
         </div>
+      )}
+
+      {!expanded && visible.length > FIRST_ROWS && (
+        <button
+          type="button"
+          className="gi-btn gi-btn--night lp-more"
+          onClick={() => {
+            playClick();
+            setShowAll(true);
+          }}
+        >
+          展开其余 {visible.length - FIRST_ROWS} 个系列
+          <ChevronDown size={16} aria-hidden="true" />
+        </button>
       )}
     </section>
   );
 }
 
-export default function PlayerLicense({
-  user,
-  cards,
-  collection,
-  storyProgress,
-  ownedCardIds,
-  onInspect = null,
-}) {
+function Milestones({ milestones }) {
+  const earned = milestones.filter((m) => m.earned).length;
+  return (
+    <section className="lp-section" aria-labelledby="lp-medal-title">
+      <header className="lp-section-head">
+        <h2 id="lp-medal-title">成就徽章</h2>
+        <span className="lp-section-count">
+          <b>{earned}</b>/{milestones.length}
+        </span>
+      </header>
+      <ul className="lp-medals">
+        {milestones.map((m) => {
+          const pct = m.goal > 0 ? Math.min(100, Math.round((m.value / m.goal) * 100)) : 0;
+          return (
+            <li key={m.kind} className={"lp-medal is-" + m.kind + (m.earned ? " is-earned" : " is-locked")}>
+              <span className="lp-medal-face" aria-hidden="true">
+                <MilestoneGlyph kind={m.kind} size={26} />
+                {m.earned && (
+                  <i className="lp-medal-tick">
+                    <Check size={10} strokeWidth={3.4} />
+                  </i>
+                )}
+              </span>
+              <span className="lp-medal-copy">
+                <b>{m.label}</b>
+                <small>{m.detail}</small>
+                {!m.earned && m.goal > 1 && (
+                  <span className="lp-medal-meter" role="meter" aria-valuemin={0} aria-valuemax={m.goal} aria-valuenow={m.value} aria-label={`${m.label} ${m.value}/${m.goal}`}>
+                    <span className="lp-medal-track"><i style={{ width: `${pct}%` }} /></span>
+                    <em>
+                      {m.value}/{m.goal}
+                    </em>
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export default function PlayerLicense({ user, cards, collection, storyProgress, ownedCardIds, onInspect = null }) {
   const collectible = cards.filter((card) => card.type !== "gm");
-  const alt = new Set(
-    collection
-      .filter((entry) => entry.variant === "alt")
-      .map(({ card }) => String(card.id)),
-  );
-  const normal = new Set(
-    collection
-      .filter((entry) => entry.variant === "normal")
-      .map(({ card }) => String(card.id)),
-  );
+  const alt = new Set(collection.filter((entry) => entry.variant === "alt").map(({ card }) => String(card.id)));
+  const normal = new Set(collection.filter((entry) => entry.variant === "normal").map(({ card }) => String(card.id)));
   const ownedVariantById = useMemo(() => {
     const map = new Map();
     for (const entry of collection) {
       const cid = String(entry.card.id);
-      if (entry.variant === "alt" || !map.has(cid)) {
-        map.set(cid, entry.variant);
-      }
+      if (entry.variant === "alt" || !map.has(cid)) map.set(cid, entry.variant);
     }
     return map;
   }, [collection]);
   const copies = collection.reduce((sum, entry) => sum + entry.copies, 0);
   const spells = collectible.filter((card) => card.type === "spell");
   const slots = collectible.filter((card) => card.type === "slot");
+  const ownedOf = (list) => list.filter((card) => ownedCardIds.has(card.id)).length;
+  const spellsOwned = ownedOf(spells);
+  const slotsOwned = ownedOf(slots);
   const milestones = [
-    { earned: copies > 0, label: "初次拆封", detail: "在玛莎多拉买下第一包卡牌" },
-    { earned: alt.size > 0, label: "异画收藏者", detail: "收藏第一张全幅异画" },
-    { earned: ownedCardIds.size >= 50, label: "岛上常客", detail: "收集 50 种不同卡牌" },
-    { earned: spells.length > 0 && spells.every((card) => ownedCardIds.has(card.id)), label: "咒语精通", detail: "集齐 40 种咒语卡" },
-    { earned: slots.length > 0 && slots.every((card) => ownedCardIds.has(card.id)), label: "指定口袋完成", detail: "集齐指定口袋 000 至 099" },
-    { earned: ownedCardIds.size === collectible.length, label: "贪婪之岛典藏家", detail: "集齐全部可抽取卡种" },
+    { kind: "first", earned: copies > 0, label: "初次拆封", detail: "在玛莎多拉拆开第一包", value: copies > 0 ? 1 : 0, goal: 1 },
+    { kind: "alt", earned: alt.size > 0, label: "异画收藏者", detail: "收下第一张全幅异画", value: alt.size > 0 ? 1 : 0, goal: 1 },
+    { kind: "regular", earned: ownedCardIds.size >= 50, label: "岛上常客", detail: "收录 50 种卡", value: Math.min(50, ownedCardIds.size), goal: 50 },
+    { kind: "spell", earned: spells.length > 0 && spellsOwned === spells.length, label: "咒语精通", detail: `集齐 ${spells.length} 种咒语卡`, value: spellsOwned, goal: spells.length },
+    { kind: "pocket", earned: slots.length > 0 && slotsOwned === slots.length, label: "指定口袋完成", detail: "集齐指定口袋 000–099", value: slotsOwned, goal: slots.length },
+    { kind: "master", earned: ownedCardIds.size === collectible.length, label: "贪婪之岛典藏家", detail: "集齐全部卡种", value: ownedCardIds.size, goal: collectible.length },
   ];
-  const earnedMilestones = milestones.filter((achievement) => achievement.earned);
-  const completedStoryCollections = storyProgress.filter(
-    (story) => story.total > 0 && story.owned >= story.total,
-  ).length;
+  const earnedMilestones = milestones.filter((m) => m.earned);
+  const completedStoryCollections = storyProgress.filter((story) => story.total > 0 && story.owned >= story.total).length;
   const number = String(user.id).replaceAll("-", "").slice(0, 12).toUpperCase().match(/.{1,4}/g)?.join("-") || "0000";
+  const bookPct = collectible.length ? Math.round((ownedCardIds.size / collectible.length) * 100) : 0;
+
+  const trophies = [
+    { id: "book", label: "图鉴收录", value: ownedCardIds.size, total: collectible.length, tone: "sun" },
+    { id: "alt", label: "全幅异画", value: alt.size, total: collectible.length, tone: "pink" },
+    { id: "sets", label: "系列集齐", value: completedStoryCollections, total: storyProgress.length, tone: "leaf" },
+  ];
+
   return (
     <section className="inner-page license-page">
-      <h1>猎人通行证</h1>
-      <HunterLicense playerName={user.username || "见习收藏家"} playerNumber={"GI-" + number}
+      <header className="lp-hero">
+        <span className="gi-eyebrow">HUNTER LICENSE</span>
+        <h1 className="gi-title">猎人通行证</h1>
+      </header>
+
+      <HunterLicense
+        playerName={user.username || "见习收藏家"}
+        playerNumber={"GI-" + number}
         rank={ownedCardIds.size === collectible.length ? "典藏家" : ownedCardIds.size >= 50 ? "资深收藏家" : "岛上探索者"}
         collection={{ current: ownedCardIds.size, total: collectible.length }}
         alt={{ current: alt.size, total: collectible.length }}
@@ -367,14 +365,42 @@ export default function PlayerLicense({
           current: earnedMilestones.length + completedStoryCollections,
           total: milestones.length + storyProgress.length,
         }}
-        stats={{ cardsDrawn: copies, normalCards: { current: normal.size, total: collectible.length }, altCards: { current: alt.size, total: collectible.length } }}
-        fileName={"greed-island-" + number + ".png"} />
+        stats={{
+          cardsDrawn: copies,
+          normalCards: { current: normal.size, total: collectible.length },
+          altCards: { current: alt.size, total: collectible.length },
+        }}
+        fileName={"greed-island-" + number + ".png"}
+      />
+
+      <section className="lp-trophies" aria-label="收藏总览">
+        {trophies.map((t) => {
+          const pct = t.total > 0 ? Math.min(100, Math.round((t.value / t.total) * 100)) : 0;
+          return (
+            <div key={t.id} className={"lp-trophy is-" + t.tone}>
+              <span className="lp-trophy-label">{t.label}</span>
+              <span className="lp-trophy-num">
+                <b>{t.value}</b>
+                <small>/{t.total}</small>
+              </span>
+              <span className="lp-trophy-meter" aria-hidden="true">
+                <i style={{ width: `${pct}%` }} />
+              </span>
+            </div>
+          );
+        })}
+        <p className="lp-trophy-foot">
+          累计开出 <b>{copies.toLocaleString("zh-CN")}</b> 张卡 · 图鉴完成 <b>{bookPct}%</b>
+        </p>
+      </section>
+
+      <Milestones milestones={milestones} />
+
       <StoryCollectionLedger
         storyCollections={storyProgress}
         ownedCardIds={ownedCardIds}
         ownedVariantById={ownedVariantById}
         cardCatalog={cards}
-        completed={completedStoryCollections}
         onInspect={onInspect}
       />
     </section>

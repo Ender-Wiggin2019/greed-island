@@ -36,7 +36,7 @@ export function BookPresetBar({
   }
 
   return (
-    <div className="gi-preset-strip" role="tablist" aria-label="Book! 预设方案">
+    <div className="gb-presets" role="tablist" aria-label="出战配置">
       {BOOK_PRESET_IDS.map((id) => {
         const preset = presets[id];
         const isDraftSelected = draftPresetId === id;
@@ -46,72 +46,56 @@ export function BookPresetBar({
           return (
             <form
               key={id}
-              className="gi-preset-rename-form"
+              className="gb-preset-rename"
               onSubmit={(e) => {
                 e.preventDefault();
                 commitRename(id);
               }}
-              style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
             >
               <input
                 type="text"
                 value={nameInput}
                 maxLength={12}
                 autoFocus
-                aria-label="自定义预设名称"
+                aria-label="配置名称"
                 onChange={(e) => setNameInput(e.target.value)}
                 onBlur={() => commitRename(id)}
-                style={{
-                  width: 96,
-                  padding: "4px 8px",
-                  borderRadius: "var(--r-pill)",
-                  border: "var(--line-thin) solid var(--sun)",
-                  background: "var(--night-900)",
-                  color: "var(--cream)",
-                  fontSize: 12,
-                }}
               />
-              <button type="submit" className="gi-btn gi-btn--sm" aria-label="保存名称" style={{ padding: "4px 6px" }}>
-                <Check size={13} />
+              <button type="submit" className="gb-preset-ok" aria-label="保存名称">
+                <Check size={14} />
               </button>
             </form>
           );
         }
         return (
-          <div key={id} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+          <div key={id} className={"gb-preset" + (isDraftSelected ? " is-on" : "")}>
             <button
               type="button"
               role="tab"
               aria-selected={isDraftSelected}
-              className={"gi-preset-tab" + (isDraftSelected ? " is-active" : "")}
+              className="gb-preset-tab"
+              title={isLiveActive ? "正在使用" : "切换到这套配置"}
               onClick={() => {
+                if (isDraftSelected) return;
                 playDialClick();
                 onSelectPreset(id);
               }}
             >
+              {isLiveActive && <i className="gb-preset-live" aria-label="正在使用" />}
               <span>{preset.name}</span>
-              {isLiveActive && <small style={{ marginLeft: 4, opacity: 0.8 }}>· 生效</small>}
             </button>
             {onRenamePreset && isDraftSelected && (
               <button
                 type="button"
-                className="gi-preset-edit-btn"
-                title="重命名此预设"
-                aria-label={`重命名 ${preset.name}`}
+                className="gb-preset-edit"
+                title="改名"
+                aria-label={`给 ${preset.name} 改名`}
                 onClick={() => {
                   setNameInput(preset.name);
                   setEditingId(id);
                 }}
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  color: "var(--on-night-2)",
-                  padding: 4,
-                  cursor: "pointer",
-                  display: "inline-flex",
-                }}
               >
-                <Pencil size={13} />
+                <Pencil size={12} />
               </button>
             )}
           </div>
@@ -126,33 +110,30 @@ export interface BookDraftConfirmBarProps {
   diff: BookDraftDiff;
   cooldownRemainingMs?: number;
   saving: boolean;
+  deckCount?: number;
   onConfirm: () => void;
   onDiscard: () => void;
 }
 
-/** Bottom sticky confirmation bar while draft has unsaved changes (ZERO global swap cooldown!) */
+/** "Changes not live yet" bar. Phone: floats above the tab bar so it is never scrolled away. */
 export function BookDraftConfirmBar({
   isDirty,
   diff,
   saving,
+  deckCount,
   onConfirm,
   onDiscard,
 }: BookDraftConfirmBarProps) {
   if (!isDirty) return null;
+  const restarts = diff.resetItems.map((item) => item.cardName).filter(Boolean);
 
   return (
-    <div className="gi-draft-bar" role="status" aria-live="polite">
-      <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-        <span className="gi-draft-note">
-          调整顺序即时生效不重置；长周期工坊与奇蛋撤下自动暂停保进度
-        </span>
-        {diff.resetItems.length > 0 && (
-          <small style={{ color: "var(--on-night-2)", fontSize: 11 }}>
-            短周期产出重计：{diff.resetItems.map((item) => item.cardName).join("、")}
-          </small>
-        )}
+    <div className="gb-draft" role="status" aria-live="polite">
+      <div className="gb-draft-text">
+        <b>出战页改动还没生效{typeof deckCount === "number" ? ` · ${deckCount} 张` : ""}</b>
+        {restarts.length > 0 && <small>重新计时：{restarts.join("、")}</small>}
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+      <div className="gb-draft-actions">
         <button
           type="button"
           className="gi-btn gi-btn--ghost gi-btn--sm"
@@ -162,7 +143,7 @@ export function BookDraftConfirmBar({
             onDiscard();
           }}
         >
-          还原草稿
+          撤销
         </button>
         <button
           type="button"
@@ -173,7 +154,7 @@ export function BookDraftConfirmBar({
             onConfirm();
           }}
         >
-          {saving ? "保存中…" : "确认配置"}
+          {saving ? "保存中…" : "确认生效"}
         </button>
       </div>
     </div>
@@ -198,10 +179,10 @@ export function BookUnclaimedConfirmModal({
   if (!open) return null;
   const lostItems = diff.resetItems.filter((item) => item.hasUnclaimedOutput);
   return (
-    <Dialog title="确认撤下未领产出的卡牌？" onClose={saving ? undefined : onCancel}>
+    <Dialog title="有金币还没领" onClose={saving ? undefined : onCancel}>
       <div className="gi-wmodal-body">
         <p className="gi-wmodal-desc">
-          以下短周期产宝卡仍有未领取收益，确认撤下将清零当轮产出（长周期工坊与奇蛋会自动暂停保进度）：
+          这些卡攒的东西还没领，现在取出会清零（蛋和长期养成会暂停保留）：
         </p>
         <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6, fontSize: 13 }}>
           {lostItems.map((item) => (
@@ -216,7 +197,7 @@ export function BookUnclaimedConfirmModal({
             继续调整
           </button>
           <button type="button" className="gi-btn gi-btn--coral gi-btn--sm" disabled={saving} onClick={onConfirm}>
-            {saving ? "保存中…" : "确认配置"}
+            {saving ? "保存中…" : "仍然生效"}
           </button>
         </div>
       </div>
@@ -244,21 +225,21 @@ export function BookLeaveInterceptModal({
 }: BookLeaveInterceptModalProps) {
   if (!open) return null;
   return (
-    <Dialog title="草稿尚未确认生效" onClose={saving ? undefined : onKeepEditing}>
+    <Dialog title="出战页改动还没生效" onClose={saving ? undefined : onKeepEditing}>
       <div className="gi-wmodal-body">
         <p className="gi-wmodal-desc">
-          你调整了 Book! 配置但尚未点击【确认配置】。是否立即保存生效？
+          离开前要让这些改动生效吗？
         </p>
         {diff.hasUnclaimedLoss && (
           <p className="gi-wmodal-desc" style={{ color: "var(--coral-hi)" }}>
-            注意：撤下{" "}
+            取出{" "}
             <b>
               {diff.resetItems
                 .filter((i) => i.hasUnclaimedOutput)
                 .map((i) => i.cardName)
                 .join("、")}
             </b>{" "}
-            将清空其未领短周期产出。
+            会清零它们还没领的金币。
           </p>
         )}
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>

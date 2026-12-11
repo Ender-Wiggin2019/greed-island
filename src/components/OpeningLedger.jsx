@@ -1,18 +1,25 @@
 import React, { useMemo, useState } from "react";
-import { ChevronRight, Crown } from "lucide-react";
-import { series } from "../game";
+import { series, thumbURL } from "../game";
 import { packArtId } from "../game-rules";
 import { getPackImageUrl } from "../utils/opening-assets";
 import { getRarityTier } from "../utils/rarity";
-import { playClick } from "../utils/sound";
+import { playAffixSelect, playClick } from "../utils/sound";
 import { Coin } from "./Coin";
-import "../styles/shop.css";
+import { NewFindGlyph } from "./IslandGlyphs";
+import "../styles/journal.css";
 
-/* 开包手札 — every opening as a pack-coloured ticket, grouped by day. */
+/* ============================================================================
+ * 开包手札 — opening journal.
+ *   header: 4 counters + 高光 shelf (best pulls: alt art, SS/S, first finds)
+ *   list:   by day → back-to-back openings of the same pack fold into one
+ *           ticket ("指定包 ×5"), every card a small plate (thumb + name).
+ *   filter: 全部 / 只看高光 (alt art, rank A and up). 新 = first-ever find.
+ * ========================================================================== */
 
-const PAGE = 30;
+const PAGE = 24; // openings per page
 const pad = (n) => String(n).padStart(2, "0");
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const TOP_TIERS = new Set(["mythic", "cosmos", "gm"]);
 
 function dayLabel(date, now) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -24,152 +31,279 @@ function dayLabel(date, now) {
   return date.getFullYear() === now.getFullYear() ? md : `${date.getFullYear()}年${md}`;
 }
 
+function toCard(byId, c) {
+  return (
+    byId.get(c.id) || { ...c, name: c.name || "未收录卡牌", number: c.number || c.id, rank: c.rank || "—", type: c.type || "item" }
+  );
+}
+
+function CardPlate({ card, variant, isNew, onInspect, size = "sm" }) {
+  const tier = getRarityTier(card);
+  const alt = variant === "alt";
+  const top = TOP_TIERS.has(tier.id);
+  return (
+    <button
+      type="button"
+      className={"jr-plate is-" + size + " " + tier.key + (alt ? " is-alt" : "") + (top ? " is-top" : "") + (isNew ? " is-new" : "")}
+      onClick={() => {
+        playClick();
+        onInspect(card, variant);
+      }}
+      aria-label={`${card.name}${alt ? " 全幅异画" : ""}${isNew ? "，首次开出" : ""}`}
+    >
+      <span className="jr-plate-art">
+        <img src={thumbURL(card.id, variant)} alt="" loading="lazy" decoding="async" draggable="false" />
+        {card.rank && card.rank !== "—" && <i className="jr-plate-rank">{card.rank}</i>}
+        {isNew && (
+          <i className="jr-plate-new" aria-hidden="true">
+            <NewFindGlyph size={size === "lg" ? 15 : 12} />
+            新
+          </i>
+        )}
+      </span>
+      <span className="jr-plate-name">{card.name}</span>
+      {alt && <em className="jr-plate-alt">异画</em>}
+    </button>
+  );
+}
+
 export default function OpeningLedger({ history, byId, onInspect }) {
   const [shown, setShown] = useState(PAGE);
+  const [filter, setFilter] = useState("all");
+
+  /* First-ever finds: walk oldest → newest, the first time an id shows up. */
+  const firstFinds = useMemo(() => {
+    const seen = new Set();
+    const keys = new Set();
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      const o = history[i];
+      (o.cards || []).forEach((c, k) => {
+        const id = String(c.id);
+        if (!seen.has(id)) {
+          seen.add(id);
+          keys.add(`${o.openingId ?? i}:${k}`);
+        }
+      });
+    }
+    return keys;
+  }, [history]);
 
   const stats = useMemo(() => {
     let alts = 0;
     let spent = 0;
+    let cards = 0;
     for (const o of history) {
       spent += Number(o.cost) || 0;
-      for (const c of o.cards || []) if (c.variant === "alt") alts += 1;
+      for (const c of o.cards || []) {
+        cards += 1;
+        if (c.variant === "alt") alts += 1;
+      }
     }
-    return { alts, spent };
+    return { alts, spent, cards };
   }, [history]);
+
+  /* 高光 = full art, or rank A and up (holo / S / SS / GM). */
+  const isHighlight = (card, variant) => variant === "alt" || getRarityTier(card).order >= 4;
+
+  /* 高光 shelf: alt arts and S/SS first, then other first finds of rank A. */
+  const shelf = useMemo(() => {
+    const picks = [];
+    history.forEach((o, i) => {
+      (o.cards || []).forEach((c, k) => {
+        const card = toCard(byId, c);
+        const tier = getRarityTier(card);
+        const alt = c.variant === "alt";
+        const score = (alt ? 100 : 0) + tier.order * 10;
+        if (alt || TOP_TIERS.has(tier.id)) picks.push({ card, variant: c.variant, score, key: `${o.openingId ?? i}:${k}`, at: i });
+      });
+    });
+    picks.sort((a, b) => b.score - a.score || a.at - b.at);
+    const seen = new Set();
+    return picks.filter((p) => {
+      const id = `${p.card.id}-${p.variant}`;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    }).slice(0, 8);
+  }, [history, byId]);
 
   const days = useMemo(() => {
     const now = new Date();
     const groups = [];
-    for (const o of history.slice(0, shown)) {
+    history.slice(0, shown).forEach((o, i) => {
       const date = new Date(o.createdAt);
       const valid = !Number.isNaN(date.getTime());
       const key = valid ? dayKey(date) : "unknown";
-      let group = groups[groups.length - 1];
-      if (!group || group.key !== key) {
-        group = { key, label: valid ? dayLabel(date, now) : "更早", items: [] };
-        groups.push(group);
+      let day = groups[groups.length - 1];
+      if (!day || day.key !== key) {
+        day = { key, label: valid ? dayLabel(date, now) : "更早", runs: [], count: 0 };
+        groups.push(day);
       }
-      group.items.push({ o, time: valid ? `${pad(date.getHours())}:${pad(date.getMinutes())}` : "" });
-    }
+      day.count += 1;
+      const packId = o.pack?.id || "relic";
+      const time = valid ? `${pad(date.getHours())}:${pad(date.getMinutes())}` : "";
+      const okey = o.openingId ?? i;
+      const cards = (o.cards || []).map((c, k) => {
+        const card = toCard(byId, c);
+        const isNew = firstFinds.has(`${okey}:${k}`);
+        return { card, variant: c.variant, isNew, key: `${okey}:${k}`, hi: isHighlight(card, c.variant) };
+      });
+      let run = day.runs[day.runs.length - 1];
+      if (!run || run.packId !== packId || packId === "starter") {
+        run = { packId, packName: series[packId]?.title || o.pack?.name || "卡包", key: `${key}-${okey}`, n: 0, cost: 0, from: time, to: time, cards: [], welcome: 0 };
+        day.runs.push(run);
+      }
+      run.n += 1;
+      run.cost += Number(o.cost) || 0;
+      run.from = time; // list is newest first: the last one folded in is the earliest
+      run.cards.push(...cards);
+      if (packId === "starter" && o.welcomeReward > 0) run.welcome += o.welcomeReward;
+    });
     return groups;
-  }, [history, shown]);
+  }, [history, shown, byId, firstFinds]);
+
+  const onlyHi = filter === "hi";
 
   return (
-    <section className="inner-page ledger-page">
-      <div className="ledger-hero">
-        <div>
-          <span className="gi-eyebrow">OPENING LEDGER</span>
+    <section className="inner-page jr-page">
+      <header className="jr-hero">
+        <div className="jr-hero-title">
+          <span className="gi-eyebrow">OPENING JOURNAL</span>
           <h1 className="gi-title">开包手札</h1>
         </div>
-        <div className="ledger-stats" aria-label="开包统计">
-          <div className="ledger-stat">
-            <span>拆封次数</span>
-            <b>{history.length}</b>
-          </div>
-          <div className="ledger-stat">
-            <span>全幅异画</span>
-            <b>{stats.alts}</b>
-          </div>
-          <div className="ledger-stat">
-            <span>累计花费</span>
-            <b className="gi-coins">
-              <Coin size="sm" />
-              {stats.spent.toLocaleString("zh-CN")}
-            </b>
-          </div>
-        </div>
-      </div>
+        {history.length > 0 && (
+          <dl className="jr-stats" aria-label="开包统计">
+            <div className="jr-stat">
+              <dt>拆包</dt>
+              <dd>{history.length}</dd>
+            </div>
+            <div className="jr-stat">
+              <dt>开出</dt>
+              <dd>{stats.cards}</dd>
+            </div>
+            <div className="jr-stat is-pink">
+              <dt>全幅异画</dt>
+              <dd>{stats.alts}</dd>
+            </div>
+            <div className="jr-stat is-sun">
+              <dt>花费</dt>
+              <dd className="gi-coins">
+                <Coin size="xs" />
+                {stats.spent.toLocaleString("zh-CN")}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </header>
 
       {history.length === 0 ? (
-        <div className="ledger-empty">
-          <span className="ledger-empty-pack" aria-hidden="true">?</span>
+        <div className="jr-empty gi-paper">
+          <span className="jr-empty-pack" aria-hidden="true">?</span>
           <h3>手札还是空白的</h3>
-          <p>在魔法商店撕开第一包卡牌后，每一次收获都会记在这里。</p>
+          <p>在魔法商店撕开第一包卡牌，每一次收获都会记在这里。</p>
           <a className="gi-btn" href="#shop" onClick={() => playClick()}>
             前往魔法商店
           </a>
         </div>
       ) : (
         <>
-          {days.map((day) => (
-            <div key={day.key} className="ledger-day">
-              <h2 className="ledger-day-head">
-                {day.label} <small>{day.items.length} 包</small>
-              </h2>
-              <div className="history-list">
-                {day.items.map(({ o, time }, i) => {
-                  const packId = o.pack?.id || "relic";
-                  return (
-                    <article key={o.openingId ?? `${day.key}-${i}`} className={`ledger-row pk-${packId}`}>
-                      <div className="ledger-spine" aria-hidden="true">
-                        <img
-                          src={getPackImageUrl(packArtId(packId), 128)}
-                          alt=""
-                          width="40"
-                          height="56"
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      </div>
-                      <div className="ledger-body">
-                        <div className="history-head">
-                          <b>{series[packId]?.title || o.pack?.name || "卡包"}</b>
-                          <small>
-                            {Number(o.cost) > 0 && (
-                              <span className="ledger-paid">
+          {shelf.length > 0 && (
+            <section className="jr-shelf" aria-labelledby="jr-shelf-title">
+              <h2 id="jr-shelf-title" className="jr-shelf-title">高光时刻</h2>
+              <div className="jr-shelf-row">
+                {shelf.map((p) => (
+                  <CardPlate key={p.key} card={p.card} variant={p.variant} isNew={false} onInspect={onInspect} size="lg" />
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className="jr-filter" role="group" aria-label="筛选">
+            <button
+              type="button"
+              className="gi-chip"
+              aria-pressed={!onlyHi}
+              onClick={() => {
+                if (!onlyHi) return;
+                playAffixSelect(false);
+                setFilter("all");
+              }}
+            >
+              全部记录
+            </button>
+            <button
+              type="button"
+              className="gi-chip"
+              aria-pressed={onlyHi}
+              onClick={() => {
+                if (onlyHi) return;
+                playAffixSelect(true);
+                setFilter("hi");
+              }}
+            >
+              只看高光
+            </button>
+            <span className="jr-legend" aria-hidden="true">
+              <i className="jr-legend-new">
+                <NewFindGlyph size={11} />新
+              </i>
+              首次开出
+            </span>
+          </div>
+
+          {days.map((day) => {
+            const runs = onlyHi
+              ? day.runs.map((r) => ({ ...r, cards: r.cards.filter((c) => c.hi) })).filter((r) => r.cards.length > 0)
+              : day.runs;
+            if (runs.length === 0) return null;
+            return (
+              <section key={day.key} className="jr-day" aria-label={day.label}>
+                <h2 className="jr-day-head">
+                  {day.label}
+                  <small>{day.count} 包</small>
+                </h2>
+                <div className="jr-list">
+                  {runs.map((run) => (
+                    <article key={run.key} className={"jr-run pk-" + run.packId}>
+                      <span className="jr-run-pack" aria-hidden="true">
+                        <img src={getPackImageUrl(packArtId(run.packId), 128)} alt="" width="34" height="48" loading="lazy" decoding="async" />
+                        {run.n > 1 && <b className="jr-run-n">×{run.n}</b>}
+                      </span>
+                      <div className="jr-run-body">
+                        <div className="jr-run-head">
+                          <b>{run.packName}</b>
+                          <span className="jr-run-meta">
+                            {run.cost > 0 ? (
+                              <span className="jr-run-cost">
                                 <Coin size="xs" />
-                                {o.cost}
+                                {run.cost.toLocaleString("zh-CN")}
                               </span>
+                            ) : (
+                              <span className="jr-run-free">免费</span>
                             )}
-                            {time}
-                          </small>
+                            <time>{run.from === run.to ? run.to : `${run.from}–${run.to}`}</time>
+                          </span>
                         </div>
-                        {packId === "starter" && o.welcomeReward > 0 && (
-                          <p className="ledger-welcome">A-22 初遇 · 脱拉A梦赠送 {o.welcomeReward} 金币</p>
+                        {run.welcome > 0 && (
+                          <p className="jr-run-note">
+                            脱拉A梦送上见面礼 <Coin size="xs" /> {run.welcome}
+                          </p>
                         )}
-                        <div className="history-cards">
-                          {(o.cards || []).map((c, k) => {
-                            const cardObj = byId.get(c.id) || {
-                              ...c,
-                              name: "未收录卡牌",
-                              number: c.id,
-                              rank: "—",
-                              type: "item",
-                            };
-                            const tier = getRarityTier(cardObj);
-                            const alt = c.variant === "alt";
-                            return (
-                              <button
-                                key={k}
-                                type="button"
-                                className={"ledger-chip " + tier.key + (alt ? " is-alt" : "")}
-                                onClick={() => {
-                                  playClick();
-                                  onInspect(cardObj, c.variant);
-                                }}
-                              >
-                                <span className="lc-rank">{cardObj.rank}</span>
-                                {alt ? (
-                                  <img className="island-ui-icon" src="/art/icons/gem.webp" alt="" width="18" height="18" />
-                                ) : tier.id === "mythic" ? (
-                                  <Crown className="lc-crown" size={13} strokeWidth={2.4} />
-                                ) : null}
-                                <span>{cardObj.name}</span>
-                                {alt && <em>异画</em>}
-                                <ChevronRight size={13} strokeWidth={2.4} />
-                              </button>
-                            );
-                          })}
+                        <div className="jr-run-cards">
+                          {run.cards.map((c) => (
+                            <CardPlate key={c.key} card={c.card} variant={c.variant} isNew={c.isNew} onInspect={onInspect} />
+                          ))}
                         </div>
                       </div>
                     </article>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+
           {history.length > shown && (
-            <div className="ledger-more">
+            <div className="jr-more">
               <button
                 type="button"
                 className="gi-btn gi-btn--paper"
@@ -178,7 +312,7 @@ export default function OpeningLedger({ history, byId, onInspect }) {
                   setShown((n) => n + PAGE);
                 }}
               >
-                再翻 {Math.min(PAGE, history.length - shown)} 条
+                再翻 {Math.min(PAGE, history.length - shown)} 包
               </button>
             </div>
           )}

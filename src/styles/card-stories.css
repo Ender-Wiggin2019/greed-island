@@ -443,3 +443,6 @@ button.story-tag:focus-visible {
     animation: none !important;
   }
 }
+
+/* Detail context: the chronicle head names the series itself. */
+.card-story-notes.is-detail .story-chronicle-kind { padding: 4px 10px; font-size: 14px; }

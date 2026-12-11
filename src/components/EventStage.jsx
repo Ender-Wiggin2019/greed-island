@@ -34,14 +34,14 @@ import "../styles/adventure-event.css";
  * 【继续】 to the next scene or 【离开】 → onClose().
  * ========================================================================== */
 
-const KIND_LABEL = { reserved: "原作剧情", daily: "日常", gamble: "博弈", ambush: "伏击" };
+const KIND_LABEL = { reserved: "原作剧情", daily: "岛上见闻", gamble: "赌一把", ambush: "伏击" };
 const KIND_GLYPH = {
   reserved: (s) => <GreedRingGlyph size={s} />,
   daily: (s) => <SpellGroupGlyph group="voyage" size={s} />,
   gamble: (s) => <IcosahedronGlyph size={s} />,
   ambush: (s) => <IntentGlyph kind="break" size={s} />,
 };
-const MODE_LABEL = { accompany: "同行", drift: "漂流", revisit: "再来" };
+const MODE_LABEL = { accompany: "同行抵达", drift: "漂流抵达", revisit: "旧地重游" };
 
 function packTitle(packId) {
   return series[packId]?.title || "卡包";
@@ -136,7 +136,7 @@ function TagChip({ tag, side, byId }) {
       return (
         <span className={cls}>
           <AdvClueGlyph size={13} />
-          保留卡线索
+          限定卡线索
         </span>
       );
     case "extraCard":
@@ -182,6 +182,7 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
           <b className="ev-choice-label">{choice.label}</b>
           {chance != null && chance < 100 && (
             <span className="ev-chance" aria-label={`成功率 ${chance}%`}>
+              <small className="ev-chance-label">成功率</small>
               {chance}
               <small>%</small>
             </span>
@@ -197,6 +198,14 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
             ))}
           </span>
         )}
+        {rewards
+          .filter((t) => t.kind === "relic" && RELICS[t.relicId]?.text)
+          .map((t) => (
+            <span key={t.relicId} className="ev-note">
+              <RelicGlyph id={t.relicId} size={13} />
+              <span><CoinText text={RELICS[t.relicId].text} /></span>
+            </span>
+          ))}
         {choice.continues && enabled && <span className="ev-continues">→ 下一幕</span>}
         {!enabled && choice.reason && (
           <span className="ev-reason" id={`ev-reason-${choice.id}`}>
@@ -387,13 +396,13 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
 
       <header className="ev-top">
         <div className="ev-top-left">
-          <span className="gi-eyebrow">VOYAGE{view.mode && MODE_LABEL[view.mode] ? ` · ${MODE_LABEL[view.mode]}` : ""}</span>
+          <span className="gi-eyebrow">{(view.mode && MODE_LABEL[view.mode]) || "奇遇"}</span>
           <span className="ev-kind">
             {(KIND_GLYPH[kind] || KIND_GLYPH.daily)(14)}
             {KIND_LABEL[kind] || "奇遇"}
           </span>
         </div>
-        <ol className="ev-steps" aria-label={`第 ${step} / ${steps} 幕`}>
+        <ol className={"ev-steps" + (steps <= 1 ? " is-single" : "")} aria-label={`第 ${step} / ${steps} 幕`}>
           {Array.from({ length: steps }, (_, i) => (
             <li key={i} className={i < step - 1 ? "is-past" : i === step - 1 ? "is-now" : ""} />
           ))}
@@ -412,7 +421,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
               playClick();
               onClose?.();
             }}
-            aria-label={result?.ended ? "离开" : "暂离（可在「咒语与旅途」继续）"}
+            aria-label={result?.ended ? "离开" : "暂离（可在商店旅途条继续）"}
           >
             <X size={16} aria-hidden="true" />
             <span>{result?.ended ? "离开" : "暂离"}</span>

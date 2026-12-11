@@ -181,6 +181,35 @@
   padding: 2px 2px 5px;
 }
 .gb-toolbar::-webkit-scrollbar { display: none; }
+.gb-toolrow { display: contents; }
+.gb-chipset-label { display: none; }
+.gb-more-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: var(--panel);
+  color: var(--on-night);
+  font: 400 14px/1 var(--font-display);
+  cursor: pointer;
+}
+.gb-more-btn[aria-expanded="true"] { background: var(--panel-2); border-color: var(--sun); }
+.gb-more-btn b {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-num);
+}
+.gb-binder-head { display: none; }
 
 .gb-tool-sep {
   flex: none;
@@ -410,13 +439,15 @@
   pointer-events: none;
 }
 
-/* ---------- P.01 · battle page ---------- */
+/* ---------- P.01 · battle page ----------
+   Paper page → ink rail of preset plates → a framed felt tray (the stage the
+   cards are played on, after the Dorias dice table) → what it pays + 生效中. */
 
 .gb-battle {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 18px 26px 16px 22px;
+  padding: 14px 26px 12px 22px;
   border: var(--line) solid var(--ink-900);
   border-radius: 14px 4px 4px 14px;
   background:
@@ -428,13 +459,14 @@
 
 .gb-battle-head {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 10px;
 }
 
-.gb-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.gb-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .gb-title small {
+  display: none;
   font: 400 11px/1 var(--font-shout);
   letter-spacing: 0.16em;
   color: var(--coral-deep);
@@ -449,34 +481,44 @@
   text-shadow: 0 3px 0 var(--ink-900);
   letter-spacing: 0.02em;
 }
+.gb-battle-sub {
+  margin: 2px 0 0;
+  font: 400 13px/1.2 var(--font-display);
+  color: var(--ink-soft);
+}
 
+/* Page meter: 页数 · beads (half pages fill halfway) · used/cap */
 .gb-meter {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 5px 6px 5px 10px;
+  gap: 7px;
+  padding: 4px 4px 4px 10px;
   border-radius: var(--r-pill);
   background: var(--paper-2);
   border: var(--line-thin) solid var(--ink-900);
+  box-shadow: var(--pop-1);
 }
-.gb-beads { display: flex; align-items: center; gap: 4px; }
+.gb-meter-label { font: 400 12px/1 var(--font-display); color: var(--ink-soft); }
+.gb-beads { display: flex; align-items: center; gap: 3px; }
 .gb-bead {
-  width: 12px;
-  height: 16px;
+  width: 10px;
+  height: 15px;
   border-radius: 3px;
   border: 1.5px solid var(--ink-900);
   background: var(--paper);
 }
 .gb-bead.is-used { background: var(--sun); box-shadow: inset 0 -4px 0 var(--sun-deep); }
+.gb-bead.is-half { background: linear-gradient(0deg, var(--sun) 50%, var(--paper) 50%); }
 .gb-bead.is-bonus { border-style: dashed; }
 .gb-bead.is-bonus.is-used { background: var(--leaf); box-shadow: inset 0 -4px 0 var(--leaf-deep); border-style: solid; }
 .gb-bead.is-locked {
   display: grid;
   place-items: center;
-  width: 20px;
+  width: 18px;
   padding: 0;
   background: var(--paper-3);
-  color: var(--sun);
+  color: var(--ink-900);
   cursor: pointer;
 }
 .gb-meter-count {
@@ -487,63 +529,132 @@
   font: 400 16px/1 var(--font-num);
   white-space: nowrap;
 }
-.gb-meter-count small { font: 400 11px/1 var(--font-display); color: var(--on-night-2); }
+.gb-meter-count small { font: 400 12px/1 var(--font-num); color: var(--on-night-2); }
+.gb-meter.is-over { background: color-mix(in srgb, var(--coral) 22%, var(--paper)); }
+.gb-meter.is-over .gb-meter-count { background: var(--coral-deep); color: var(--cream); }
+.gb-meter.is-over .gb-meter-count small { color: var(--cream); }
 
-/* 加 → 乘: harvest runs left to right — adds first, multipliers after. */
-.gb-flow {
+/* Presets: three cream plates on an ink rail (like the header of a G.I. card) */
+.gb-presets {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 2px -2px;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ink-900);
+  box-shadow: 0 3px 0 rgba(22, 19, 46, 0.3);
 }
-.gb-flow-chip {
-  flex: none;
+.gb-preset {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  border-radius: 8px;
+  background: var(--night-700);
+  transition: background var(--dur-2);
+}
+.gb-preset.is-on { background: linear-gradient(180deg, var(--sun-hi) 0 45%, var(--sun) 45%); box-shadow: inset 0 -2px 0 var(--sun-deep); }
+.gb-preset-tab {
+  flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 2px 8px 2px 6px;
-  border-radius: var(--r-pill);
-  border: 1.5px solid var(--ink-900);
-  font: 400 12px/1 var(--font-display);
-  white-space: nowrap;
-  box-shadow: 0 1.5px 0 var(--ink-900);
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--on-night-2);
+  font: 400 15px/1 var(--font-display);
+  cursor: pointer;
 }
-.gb-flow-chip b { font: 400 13px/1 var(--font-num); }
-.gb-flow-chip.is-add {
-  background: var(--sea);
+.gb-preset-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-preset.is-on .gb-preset-tab { color: var(--ink-900); cursor: default; }
+.gb-preset-live {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--leaf);
+  box-shadow: 0 0 0 1.5px var(--ink-900);
+}
+.gb-preset-edit {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  border: 0;
+  border-left: 1.5px solid rgba(22, 19, 46, 0.25);
+  background: transparent;
   color: var(--ink-900);
-  box-shadow: inset 0 0 0 1.5px var(--sun-hi), 0 1.5px 0 var(--ink-900);
+  cursor: pointer;
 }
-.gb-flow-chip.is-mult {
-  background: linear-gradient(180deg, var(--coral-hi) 0 45%, var(--coral) 45%);
-  color: var(--cream);
-  text-shadow: 0 1px 0 var(--ink-900);
+.gb-preset-rename {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--paper);
 }
-.gb-flow-line {
-  position: relative;
+.gb-preset-rename input {
   flex: 1;
-  height: 2px;
-  background: repeating-linear-gradient(90deg, var(--ink-soft) 0 6px, transparent 6px 11px);
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--ink-900);
+  font: 500 16px/1 var(--font-body);
+  user-select: text;
+  -webkit-user-select: text;
 }
-.gb-flow-line::after {
-  content: "";
-  position: absolute;
-  right: -2px;
-  top: -4px;
-  border: 5px solid transparent;
-  border-left: 7px solid var(--ink-soft);
+.gb-preset-ok {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: 6px;
+  background: var(--sun);
+  color: var(--ink-900);
+  cursor: pointer;
 }
 
-/* Pockets: 5 × 2, every cell is a size container so the card fits both ways */
+/* The tray: an ink-framed felt stage the cards are played on */
+.gb-tray {
+  --tray-felt: var(--night-800);
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: 12px 10px 6px;
+  border-radius: var(--r-lg);
+  border: var(--line) solid var(--ink-900);
+  background:
+    radial-gradient(circle at 10px 10px, var(--sun-deep) 0 2.6px, var(--ink-900) 3.2px, transparent 3.8px) 0 0 / 100% 100% no-repeat,
+    radial-gradient(circle at calc(100% - 10px) 10px, var(--sun-deep) 0 2.6px, var(--ink-900) 3.2px, transparent 3.8px) 0 0 / 100% 100% no-repeat,
+    radial-gradient(circle at 10px calc(100% - 10px), var(--sun-deep) 0 2.6px, var(--ink-900) 3.2px, transparent 3.8px) 0 0 / 100% 100% no-repeat,
+    radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), var(--sun-deep) 0 2.6px, var(--ink-900) 3.2px, transparent 3.8px) 0 0 / 100% 100% no-repeat,
+    repeating-linear-gradient(45deg, rgba(255, 246, 224, 0.035) 0 2px, transparent 2px 9px),
+    radial-gradient(120% 90% at 50% 0%, var(--night-600), var(--tray-felt) 70%);
+  box-shadow: inset 0 0 0 3px var(--night-900), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 4px 0 rgba(22, 19, 46, 0.35);
+  transition: box-shadow var(--dur-2);
+}
+.gb-tray.is-armed { box-shadow: inset 0 0 0 3px var(--sun-deep), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 4px 0 rgba(22, 19, 46, 0.35); }
+.gb-tray.is-target { box-shadow: inset 0 0 0 3px var(--sun), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 0 0 3px var(--sun), 0 4px 0 rgba(22, 19, 46, 0.35); }
+
+/* Pockets: 4 × 3 (12 cards max); every cell is a size container */
 .gb-pockets {
-  flex: 0 1 auto;
-  height: calc(((var(--pw) - 96px) / 5 / 0.695 + 18px) * 2 + 18px);
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 8px 10px;
-  padding: 4px 2px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
+  gap: 10px 12px;
 }
 .gb-pockets.is-shake { animation: gb-shake 0.36s var(--ease-out); }
 
@@ -555,11 +666,11 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .gb-pocket {
-  --card-w: min(100cqw, (100cqh - 16px) * 0.695);
+  --card-w: min(100cqw, (100cqh - 20px) * 0.695);
   position: relative;
   width: var(--card-w);
   aspect-ratio: 2048 / 2947;
@@ -574,7 +685,7 @@
 .gb-pocket.is-filled {
   cursor: grab;
   background: var(--ink-900);
-  box-shadow: 0 4px 0 rgba(22, 19, 46, 0.35);
+  box-shadow: 0 4px 0 rgba(10, 6, 34, 0.7);
   transition: transform var(--dur-2) var(--ease-pop);
 }
 .gb-pocket.is-filled:hover { transform: translateY(-3px) rotate(-1deg); }
@@ -587,45 +698,47 @@
 .gb-pno {
   position: absolute;
   z-index: 14;
-  top: -7px;
-  left: -7px;
+  top: -8px;
+  left: -8px;
   display: grid;
   place-items: center;
   min-width: 20px;
   height: 20px;
   padding: 0 4px;
   border-radius: var(--r-pill);
-  background: var(--ink-900);
-  color: var(--sun);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
   font: 400 12px/1 var(--font-num);
+  box-shadow: 0 2px 0 var(--ink-900);
   pointer-events: none;
 }
 
 .gb-pocket.is-empty {
   display: grid;
   place-items: center;
-  border-style: dashed;
-  border-color: rgba(22, 19, 46, 0.4);
-  background:
-    repeating-linear-gradient(-45deg, rgba(22, 19, 46, 0.045) 0 6px, transparent 6px 12px),
-    var(--paper);
-  transition: background var(--dur-2), transform var(--dur-2) var(--ease-pop);
+  border: 2px dashed rgba(255, 246, 224, 0.34);
+  background: rgba(255, 246, 224, 0.05);
+  cursor: pointer;
+  transition: background var(--dur-2), border-color var(--dur-2), transform var(--dur-2) var(--ease-pop);
 }
-.gb-pocket.is-empty .gb-pno { background: var(--paper-3); color: var(--ink-900); }
+.gb-pocket.is-empty:hover { background: rgba(255, 246, 224, 0.1); border-color: rgba(255, 246, 224, 0.55); }
+.gb-pocket.is-empty .gb-pno { background: var(--night-600); color: var(--on-night-2); border-color: var(--night-900); box-shadow: none; }
 .gb-empty-plate {
   display: grid;
   justify-items: center;
-  gap: 4px;
-  color: rgba(22, 19, 46, 0.35);
-  font: 400 12px/1 var(--font-display);
+  gap: 5px;
+  color: rgba(255, 246, 224, 0.62);
+  font: 400 13px/1 var(--font-display);
 }
-.gb-pockets.is-target .gb-pocket.is-empty { border-color: var(--ink-900); }
+.gb-pockets.is-target .gb-pocket.is-empty { border-color: var(--sun-hi); }
 .gb-pocket.is-empty.is-hover {
-  background: var(--sun-hi);
-  border-style: solid;
-  transform: scale(1.05);
+  background: var(--sun);
+  border: 2px solid var(--ink-900);
+  transform: scale(1.06);
 }
-.gb-pocket.is-empty.is-hover .gb-empty-plate { color: var(--ink-900); }
+.gb-pocket.is-empty.is-hover .gb-empty-plate,
+.gb-pocket.is-empty.is-hover .gb-pno { color: var(--ink-900); }
 
 .gb-pocket.is-locked {
   display: grid;
@@ -633,36 +746,52 @@
   justify-items: center;
   gap: 4px;
   padding: 6px 4px;
-  background: var(--paper-3);
-  border-style: solid;
+  background: repeating-linear-gradient(-45deg, rgba(255, 246, 224, 0.06) 0 5px, transparent 5px 10px), var(--night-900);
+  border: 2px solid var(--night-500);
+  color: var(--on-night-2);
   cursor: pointer;
 }
-.gb-pocket.is-locked b { font: 400 13px/1 var(--font-display); }
-.gb-pocket.is-locked small { font: 500 10px/1.1 var(--font-body); color: var(--ink-soft); text-align: center; }
+.gb-pocket.is-locked .gi-glyph, .gb-pocket.is-locked svg { color: var(--sun); }
+.gb-pocket.is-locked b { font: 400 15px/1 var(--font-num); color: var(--sun); }
+.gb-pocket.is-locked small { font: 400 11px/1.1 var(--font-display); color: var(--on-night-2); text-align: center; white-space: nowrap; }
+.gb-pocket.is-locked small i { font: 400 12px/1 var(--font-num); font-style: normal; color: var(--cream); }
 .gb-lock-bar {
   width: 70%;
   height: 5px;
   border-radius: 3px;
-  background: var(--paper);
+  background: var(--night-700);
   border: 1px solid var(--ink-900);
   overflow: hidden;
 }
 .gb-lock-bar i { display: block; height: 100%; background: var(--leaf); transform-origin: left; }
 
 .gb-pocket.is-sealed {
-  border-style: dashed;
-  border-color: rgba(22, 19, 46, 0.16);
+  border: 2px dashed rgba(255, 246, 224, 0.1);
   background: transparent;
 }
 .gb-pcell.is-sealed { opacity: 0.8; }
 
+/* Name plate under each card */
 .gb-pfoot {
-  height: 11px;
+  flex: none;
+  width: var(--card-w, 100%);
+  max-width: 100%;
+  height: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.gb-pfoot .affix-gems .ag { box-shadow: 0 0 0 1px var(--ink-900); }
+.gb-pcell .gb-pfoot { width: min(100cqw, (100cqh - 20px) * 0.695); }
+.gb-pfoot em {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 12px/14px var(--font-display);
+  font-style: normal;
+  color: var(--on-night);
+}
+.gb-pcell.is-overflow .gb-pfoot em { color: var(--coral-hi); }
 
 /* Card in a pocket */
 .gb-pcard {
@@ -684,31 +813,49 @@
 }
 .gb-pcard.is-lifted { opacity: 0.22; filter: grayscale(1); }
 .gb-pcard.is-incoming { opacity: 0.75; animation: gb-incoming 0.9s ease-in-out infinite alternate; }
-.gb-pcard.is-overflow .gi-card-root { filter: grayscale(0.9) brightness(0.5); }
-.gb-pcard.is-overflow .gb-sleeve-card { box-shadow: inset 0 0 0 2px var(--coral); }
+.gb-pcard.is-overflow .gi-card-root { filter: grayscale(0.9) brightness(0.45); }
+
+/* Corner tags: boost from the left, page cost */
+.gb-tags {
+  position: absolute;
+  z-index: 13;
+  top: 4px;
+  right: -5px;
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  pointer-events: none;
+}
+.gb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px 5px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  font: 400 11px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+}
+.gb-tag.is-boost { background: var(--leaf); color: var(--ink-900); font-family: var(--font-num); }
+.gb-tag.is-free { background: var(--paper); color: var(--ink-900); }
+.gb-tag.is-heavy { background: var(--violet); color: var(--ink-900); }
 
 .gb-stamp {
   position: absolute;
   z-index: 12;
   left: 50%;
-  bottom: 9%;
-  transform: translateX(-50%) rotate(-6deg);
-  padding: 3px 6px;
+  top: 46%;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  padding: 4px 7px;
   border-radius: 4px;
   border: 1.5px solid var(--ink-900);
   white-space: nowrap;
-  font: 400 11px/1 var(--font-display);
+  font: 400 13px/1 var(--font-display);
   box-shadow: var(--pop-1);
 }
-.gb-stamp.is-free { background: var(--paper); color: var(--ink-900); }
-.gb-stamp.is-heavy { background: var(--violet); color: var(--ink-900); }
-.gb-stamp.is-overflow {
-  top: 50%;
-  bottom: auto;
-  transform: translate(-50%, -50%) rotate(-8deg);
-  background: var(--coral);
-  color: var(--cream);
-}
+.gb-stamp.is-overflow { background: var(--coral); color: var(--cream); }
+
 /* Growth + vault read-outs inside the card (bottom). Numbers hide on narrow pockets. */
 .gb-dock {
   position: absolute;
@@ -774,6 +921,7 @@
   white-space: nowrap;
 }
 .gb-vault .gi-glyph { flex: none; color: var(--on-night-3); }
+.gb-vault.is-ready { background: color-mix(in srgb, var(--ink-900) 70%, var(--sun-deep)); }
 .gb-vault.is-ready .gi-glyph { color: var(--sun); }
 .gb-vault-pips { flex: 1; display: flex; gap: 2px; min-width: 0; }
 .gb-vault-pips i {
@@ -788,50 +936,18 @@
   .gb-grow-n { display: none; }
 }
 
-/* Harvest role under each pocket: blue-gold +N (加) · flame ×N (乘) */
-.gb-pfoot.has-role { position: relative; overflow: visible; }
-.gb-role {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  max-width: 100%;
+/* First-run guide: hint above the tray pointing down at the glowing pocket */
+.gb-guide-row {
+  display: flex;
+  justify-content: flex-start;
+  padding: 0 0 16px 4px;
+  margin-bottom: -10px;
+  z-index: 6;
 }
-.gb-role-chip {
-  padding: 1px 5px;
-  border-radius: var(--r-pill);
-  border: 1.5px solid var(--ink-900);
-  font: 400 11px/1.1 var(--font-num);
-  white-space: nowrap;
-}
-.gb-role-chip.is-add {
-  background: var(--sea);
-  color: var(--ink-900);
-  box-shadow: inset 0 0 0 1px var(--sun-hi);
-}
-.gb-role-chip.is-mult {
-  background: linear-gradient(180deg, var(--coral-hi) 0 45%, var(--coral) 45%);
-  color: var(--cream);
-  text-shadow: 0 1px 0 var(--ink-900);
-}
-.gb-role-chip.is-minus { background: var(--night-900); color: var(--coral-hi); }
-.gb-role-hits {
-  font: 400 9.5px/1 var(--font-display);
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-
-/* First-run guide: hint beside the first empty pocket */
+.gb-guide-row .gi-guide-hint[data-arrow="down"] .gi-guide-arrow { left: 36px; }
 .gb-pcell.has-guide { position: relative; z-index: 5; }
-.gb-pocket.is-empty.gi-guide-glow { --guide-radius: 8px; cursor: pointer; }
-.gb-guide-anchor {
-  position: absolute;
-  z-index: 20;
-  top: 50%;
-  left: calc(100% + 34px);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-.gb-guide-anchor.is-left { left: auto; right: calc(100% + 34px); }
+.gb-pocket.is-empty.gi-guide-glow { --guide-radius: 8px; border-color: var(--sun); background: rgba(255, 210, 63, 0.16); }
+.gb-pocket.is-empty.gi-guide-glow .gb-empty-plate { color: var(--sun-hi); }
 
 /* Vinyl sleeve shine: hard-edged flat bands */
 .gb-sleeve-shine {
@@ -844,41 +960,118 @@
   border-radius: inherit;
 }
 
-/* ---------- Score plate (ledger restyled for paper) ---------- */
-
-.gb-score {
-  margin-top: auto;
-  display: flex;
-  align-items: stretch;
-  gap: 10px;
+/* Over capacity: one plain line under the tray */
+.gb-over-note {
+  margin: 0;
+  padding: 5px 12px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid var(--ink-900);
+  background: var(--coral);
+  color: var(--cream);
+  font: 400 13px/1.3 var(--font-display);
+  box-shadow: var(--pop-1);
 }
-.gb-score .hv-board { flex: 1; min-width: 0; justify-items: stretch; }
-.gb-score .hv-cells { min-width: 0; }
-.gb-score .hv-cell.is-total { flex: 1; min-width: 0; }
 
-.gb-chips {
+/* 030 愿望软垫 binding row */
+.gb-cushion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gb-cushion > small { font: 400 13px/1 var(--font-display); color: var(--ink-soft); }
+.gb-cushion-hint { font: 400 12px/1.2 var(--font-display); color: var(--ink-soft); }
+
+/* ---------- What the page pays + what is live ---------- */
+
+.gb-yield-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  min-height: 24px;
-  max-height: 24px;
-  overflow: hidden;
+  align-items: center;
+  gap: 8px 12px;
 }
-.gb-stage .bks-chip {
-  height: 24px;
-  padding: 0 10px;
+.gb-yield {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: linear-gradient(180deg, var(--sun-hi) 0 50%, var(--sun) 50%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+}
+.gb-yield.is-wait,
+.gb-yield.is-none { background: var(--paper-2); }
+.gb-yield.is-preview { outline: 2px dashed var(--ink-900); outline-offset: 3px; }
+.gb-yield-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--ink-900);
+  color: var(--sun);
+}
+.gb-yield.is-none .gb-yield-icon { color: var(--on-night-3); }
+.gb-yield-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gb-yield-text small { font: 400 12px/1.15 var(--font-display); color: var(--ink-soft); }
+.gb-yield-text b { font: 400 15px/1.1 var(--font-display); }
+.gb-yield-text b.gi-coins { font: 400 22px/1 var(--font-num); }
+.gb-yield.is-ready .gb-yield-text small { color: var(--ink-700); }
+
+.gb-effects {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.gb-effects-label {
+  font: 400 11px/1 var(--font-shout);
+  letter-spacing: 0.12em;
+  color: var(--leaf-deep);
+  margin-right: 2px;
+}
+.gb-effect {
+  --fx: var(--paper-2);
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
   border-radius: var(--r-pill);
   border: 1.5px solid var(--ink-900);
-  background: var(--paper-2);
+  background: linear-gradient(90deg, var(--fx) 0 6px, var(--paper) 6px);
   color: var(--ink-900);
   font: 400 12.5px/1 var(--font-display);
+  white-space: nowrap;
 }
-.gb-stage .bks-chip.is-hint {
-  border-style: dashed;
-  border-color: rgba(22, 19, 46, 0.4);
-  background: transparent;
-  color: var(--ink-soft);
+button.gb-effect { cursor: pointer; background: var(--paper); }
+.gb-effect.is-on { background: var(--sun); box-shadow: var(--pop-1); }
+.gb-effect.tone-leaf { --fx: var(--leaf); }
+.gb-effect.tone-sun { --fx: var(--sun); }
+.gb-effect.tone-pink { --fx: var(--pink); }
+.gb-effect.tone-sea { --fx: var(--sea); }
+.gb-effect.tone-violet { --fx: var(--violet); }
+.gb-effect.tone-coral { --fx: var(--coral); }
+
+/* Unsaved changes: a sun-edged ink bar (floats above the tab bar on phones) */
+.gb-draft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 8px 14px;
+  border-radius: var(--r-md);
+  border: var(--line) solid var(--ink-900);
+  background: var(--ink-900);
+  box-shadow: inset 0 0 0 2px var(--sun), var(--pop-2);
+  color: var(--cream);
+  animation: gb-pop-in 0.22s var(--ease-pop) both;
 }
+.gb-draft-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.gb-draft-text b { font: 400 15px/1.15 var(--font-display); color: var(--sun-hi); }
+.gb-draft-text small { font-size: 11.5px; color: var(--on-night-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-draft-actions { flex: none; display: flex; gap: 6px; }
 
 /* ---------- P.02… · collection binder ---------- */
 
@@ -1319,7 +1512,8 @@
   padding: 0 2px;
 }
 .gb-foot b { font: 400 11px/1 var(--font-num); color: var(--ink-900); white-space: nowrap; }
-.gb-foot em { font: 400 10px/1 var(--font-display); font-style: normal; color: var(--ink-soft); white-space: nowrap; }
+.gb-foot em { font: 400 10px/1 var(--font-display); font-style: normal; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gb-foot em.is-affix { padding: 2px 5px; border-radius: var(--r-pill); background: var(--ink-900); color: var(--sun); }
 .gb-foot .affix-gems .ag { box-shadow: 0 0 0 1px var(--ink-900); }
 
 /* Page bar: prev · dots · next (sits on the page edge, never turns) */
@@ -1501,19 +1695,20 @@
 .gb-toast.is-warn { background: var(--coral); color: var(--cream); }
 .gb-toast.is-low { top: calc(var(--header-h) + 76px); }
 
-/* Step 3 of the guide: "go back to the shop" toast pinned under the header */
+/* Step 3 of the guide: "go back to the shop" toast — top-right on desktop
+   (over the search box, never over the pages), above the tab bar on phones */
 .gb-guide-toast {
   position: fixed;
   z-index: 42;
-  left: 0;
-  right: 0;
-  top: calc(var(--header-h) + 12px);
+  right: var(--gutter);
+  top: calc(var(--header-h) + 8px);
+  width: min(460px, 40vw);
   display: flex;
   justify-content: center;
-  padding: 0 16px;
   pointer-events: none;
 }
 .gb-guide-toast > * { pointer-events: auto; }
+.gb-guide-toast .gi-guide-toast { width: 100%; font-size: 16px; box-shadow: var(--pop-float); }
 
 /* ---------- Summon choreography ---------- */
 
@@ -1659,81 +1854,61 @@
   .gb-stat small { font-size: 11px; }
   .gb-stat b { font-size: 16px; }
   .gb-stat-bar { left: 9px; right: 9px; bottom: 3px; }
-  .gb-stat.is-alt small { display: none; }
 
-  /* Deck panel — sticky: --gb-stick (set by BookStage) is minus the height of
-     everything above the pockets, so title / score / tips scroll away and the
-     pockets stay pinned at the top while the binder scrolls under them. */
+  /* Battle page: a plain card in the page flow — the whole Book! scrolls as
+     one sheet (no pinned panel, no inner scroller). A card held near the top
+     edge during a drag scrolls the page back up to the tray. */
   .gb-battle {
     order: 2;
     flex: none;
-    position: sticky;
-    top: var(--gb-stick, 0px);
-    z-index: 8;
-    gap: 6px;
-    padding: 10px 10px 12px;
+    z-index: 2;
+    gap: 10px;
+    padding: 12px 10px 12px;
     border-radius: var(--r-lg);
     background: var(--paper);
-    box-shadow: 0 5px 0 rgba(10, 6, 34, 0.55), 0 14px 22px -8px rgba(10, 6, 34, 0.5);
+    box-shadow: 0 5px 0 rgba(10, 6, 34, 0.55);
   }
-  /* Read-outs first, pockets last (the part that stays pinned). */
-  .gb-battle > .gb-battle-head { order: 0; }
-  .gb-battle > .gb-score { order: 1; margin-top: 0; }
-  .gb-battle > .gb-chips { order: 2; }
-  .gb-battle > .sv-board { order: 3; }
-  .gb-battle > .gb-flow { order: 4; }
-  .gb-battle > .gb-pockets { order: 5; }
   .gb-battle .gb-page-decor { display: none; }
-  .gb-battle-head { gap: 6px; }
+  .gb-battle-head { gap: 8px; padding: 0 2px; }
   .gb-title small { display: none; }
-  .gb-title h2 { font-size: 21px; }
-  .gb-meter { padding: 3px 4px 3px 7px; gap: 5px; margin-left: auto; }
+  .gb-title h2 { font-size: 24px; }
+  .gb-battle-sub { font-size: 12px; }
+  .gb-meter { padding: 3px 3px 3px 8px; gap: 5px; }
+  .gb-meter-label { font-size: 11px; }
   .gb-beads { gap: 2px; }
-  .gb-bead { width: 8px; height: 12px; border-radius: 2px; border-width: 1.2px; }
+  .gb-bead { width: 8px; height: 13px; border-radius: 2px; border-width: 1.2px; }
   .gb-bead.is-locked { width: 16px; }
-  .gb-meter-count { font-size: 13px; padding: 3px 7px; }
-  /* 4 per row, rows grow with the unlocked pages (sealed spares are hidden).
-     Card width fills the column, capped so three rows still leave the binder
-     room on short phones. */
+  .gb-meter-count { font-size: 14px; padding: 3px 7px; }
+  .gb-preset-tab { min-height: 38px; font-size: 15px; }
+
+  .gb-tray { flex: none; padding: 14px 8px 6px; }
+  /* 4 per row, rows follow the unlocked pages (sealed spares are hidden) */
   .gb-pockets {
     flex: none;
-    height: auto;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: none;
     grid-auto-rows: auto;
-    gap: 8px 10px;
-    padding: 8px 4px 0;
+    gap: 10px 8px;
   }
-  .gb-pcell { container-type: inline-size; }
+  .gb-pcell { container-type: inline-size; gap: 3px; }
   .gb-pcell.is-sealed { display: none; }
   .gb-pocket {
-    --card-w: min(100cqw, max(58px, (100dvh - 400px) / 3 * 0.695));
+    --card-w: 100cqw;
     border-radius: 7px;
     border-width: 1.5px;
   }
-  /* Empty pockets let a vertical swipe scroll the stage; filled ones are drag handles. */
+  .gb-pcell .gb-pfoot { width: 100%; height: 14px; }
+  .gb-pfoot em { font-size: 11px; }
+  /* Empty / locked pockets let a vertical swipe scroll the page; filled ones are drag handles. */
   .gb-pocket:not(.is-filled) { touch-action: pan-y; }
-  .gb-pno { top: -6px; left: -6px; min-width: 18px; height: 18px; font-size: 11px; }
-  .gb-pfoot { height: 6px; }
-  .gb-pfoot .affix-gems { display: none; }
-  .gb-pocket.is-locked b { font-size: 10px; }
-  .gb-stamp { font-size: 9px; padding: 2px 3px; }
-  .gb-score { gap: 6px; }
-  .gb-flow { margin: 0; gap: 6px; }
-  .gb-flow-chip { font-size: 11px; padding: 1px 6px 1px 5px; }
-  .gb-flow-chip b { font-size: 12px; }
-  /* role chip rides on the card's bottom edge (the phone pfoot is a sliver) */
-  .gb-pfoot.has-role .gb-role {
-    position: absolute;
-    left: 50%;
-    bottom: 1px;
-    transform: translateX(-50%);
-  }
-  .gb-role-chip { font-size: 9px; padding: 1px 3px; border-width: 1.2px; }
-  .gb-role-chip.is-second,
-  .gb-role-hits { display: none; }
+  .gb-pno { top: -7px; left: -6px; min-width: 18px; height: 18px; font-size: 11px; }
+  .gb-empty-plate { font-size: 12px; }
+  .gb-pocket.is-locked { padding: 4px 2px; gap: 3px; }
+  .gb-pocket.is-locked b { font-size: 13px; }
+  .gb-pocket.is-locked small { font-size: 10px; }
+  .gb-tag { font-size: 9.5px; padding: 1px 4px; border-width: 1.2px; }
+  .gb-tags { top: 3px; right: -4px; gap: 2px; }
+  .gb-stamp { font-size: 11px; padding: 3px 5px; }
   .gb-dock { left: 2px; right: 2px; bottom: 2px; gap: 1px; }
-  .gb-pcell:has(.gb-pfoot.has-role) .gb-dock { bottom: 9px; }
   .gb-grow,
   .gb-vault { padding: 1px 2px; gap: 2px; border-radius: 3px; }
   .gb-grow-lv { font-size: 7.5px; padding: 1px 2px; }
@@ -1742,33 +1917,81 @@
   .gb-vault-bar,
   .gb-vault-pips i { height: 3px; }
   .gb-vault .gi-glyph { width: 8px; height: 8px; }
-  .gb-guide-anchor { left: calc(100% + 30px); }
-  .gb-guide-anchor.is-left { right: calc(100% + 30px); }
-  .gb-guide-anchor .gi-guide-hint { padding: 6px 10px; font-size: 14px; gap: 6px; }
-  .gb-chips { max-height: none; }
+  .gb-guide-row { padding-left: 0; }
+  .gb-guide-row .gi-guide-hint { font-size: 15px; padding: 7px 12px; }
   .gb-sleeve-lv { font-size: 8px; padding: 1px 3px; left: 2px; bottom: 2px; }
   .gb-sever-mark { width: 16px; height: 16px; }
   .gb-sever-mark .gi-glyph { width: 9px; height: 9px; }
   .gb-sleeve .gb-event-chip { font-size: 8.5px; padding: 1px 4px; }
-  .gb-stage .bks-chip { height: 22px; font-size: 11.5px; padding: 0 8px; }
-  .gb-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    max-height: none;
-    min-height: 0;
-  }
-  .gb-chips:empty { display: none; }
-  .gb-chips > * { flex: none; }
 
-  .gb-toolbar { order: 3; flex: none; padding: 2px 0 4px; margin: 0 -12px; padding-inline: 12px; }
+  .gb-yield-row { gap: 8px; }
+  .gb-yield { flex: 1 1 100%; }
+  .gb-effects { flex-basis: 100%; }
+  .gb-effect { height: 24px; font-size: 12px; padding: 0 8px; }
+
+  /* Unsaved changes float above the tab bar, wherever the page is scrolled */
+  .gb-draft,
+  .gb-battle > .gb-draft {
+    position: fixed;
+    z-index: 28;
+    left: 10px;
+    right: 10px;
+    bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 8px 8px 12px;
+    box-shadow: inset 0 0 0 2px var(--sun), 0 6px 0 rgba(10, 6, 34, 0.6), 0 14px 30px rgba(10, 6, 34, 0.5);
+    animation: gb-sheet-in 0.26s var(--ease-out) both;
+  }
+  .gb-draft-text b { font-size: 14px; }
+  .gb-stage:has(.gb-draft) { padding-bottom: calc(var(--tabbar-h) + 96px + env(safe-area-inset-bottom, 0px)); }
+
+  .gb-binder-head {
+    order: 3;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 10px 2px -2px;
+  }
+  .gb-binder-head h3 {
+    margin: 0;
+    font: 400 22px/1 var(--font-display);
+    color: var(--cream);
+    paint-order: stroke fill;
+    -webkit-text-stroke: 0.14em var(--ink-900);
+    text-shadow: 0 2px 0 var(--ink-900);
+  }
+  .gb-binder-head small { font: 400 12px/1.2 var(--font-display); color: var(--on-night-2); }
+
+  .gb-toolbar {
+    order: 3;
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    overflow: visible;
+    padding: 2px 0 4px;
+  }
+  .gb-toolrow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .gb-toolrow.is-extra {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px;
+    border-radius: var(--r-md);
+    background: rgba(10, 6, 34, 0.35);
+    border: var(--line-thin) solid var(--on-night-line);
+  }
+  .gb-toolrow.is-extra .gb-tool-sep { display: none; }
+  .gb-toolrow.is-extra .gb-chipset { flex-wrap: wrap; align-items: center; }
+  .gb-chipset-label { display: inline-block; width: 100%; font: 400 12px/1 var(--font-display); color: var(--on-night-3); margin-bottom: 1px; }
+  .gb-toolrow.is-extra .gb-reset { align-self: flex-start; }
+  .gb-toolrow > .gb-seg { flex: 1 1 auto; min-width: 0; justify-content: space-between; }
   .gb-search { width: 38px; height: 32px; padding: 0 9px; flex: none; transition: width var(--dur-2) var(--ease-out); }
-  .gb-search.is-open { width: 170px; }
+  .gb-search.is-open { width: 150px; }
   .gb-search:not(.is-open) input { flex: 0; width: 0; }
   .gb-search svg { flex: none; width: 17px; height: 17px; }
   .gb-search input { font-size: 16px; }
-  .gb-seg button { height: 26px; padding: 0 10px; font-size: 13px; }
-  .gb-chip { height: 30px; padding: 0 10px; font-size: 13px; }
+  .gb-seg button { height: 28px; padding: 0 8px; font-size: 14px; flex: 1 1 auto; }
+  .gb-chip { height: 32px; padding: 0 11px; font-size: 13px; }
   .gb-sort { height: 30px; }
 
   /* Binder: bookmark tabs on top of the page, one page at a time */
@@ -1891,6 +2114,8 @@
 
   .gb-ghost { width: 70px; }
   .gb-toast { top: calc(var(--header-h) + 8px); font-size: 14px; }
+  .gb-guide-toast { top: auto; left: 12px; right: 12px; width: auto; bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px)); }
+  .gb-stage:has(.gb-guide-toast) { padding-bottom: calc(var(--tabbar-h) + 110px + env(safe-area-inset-bottom, 0px)); }
 
   .gb-cover { width: min(240px, 60vw); margin-left: calc(min(240px, 60vw) / -2); margin-top: calc(min(240px, 60vw) * 440 / 340 / -2); }
   .gb-stage.phase-summon .gb-battle,
