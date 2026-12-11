@@ -30,6 +30,7 @@ import {
   buildBookSession,
   collectionSets,
   isRuleError,
+  noteRiskDiceRoll,
   prepareBookState,
   resolvePackOpen,
   settleOpenedPack,
@@ -1609,14 +1610,34 @@ export function createRuntime(options) {
             serverTime: isoTime(timestamp),
           });
         }
+        const finalLuck = clampLuck(result.user?.luck ?? result.roll.nextLuck);
+        const finalCoins = Number(result.user?.coins ?? auth.user.coins);
+        let updatedEventGauge = null;
+        try {
+          await mutateUserBook(auth.user.id, result.user ?? auth.user, cards, (mctx) => {
+            noteRiskDiceRoll(mctx.bookState, {
+              owned: mctx.owned,
+              alts: mctx.alts,
+              coins: finalCoins,
+              luck: finalLuck,
+              paidPacksCount: mctx.paidPacksCount,
+              now: timestamp,
+            });
+            updatedEventGauge = mctx.bookState?.eventGauge || null;
+            return {};
+          });
+        } catch {
+          // Best-effort eventGauge/EXP sync; never fail a completed dice roll
+        }
         return jsonResponse({
           event: 'risk_dice',
           ...result.roll,
           ownsDice,
           ownsPaladin,
-          luck: clampLuck(result.user?.luck ?? result.roll.nextLuck),
-          coins: Number(result.user?.coins ?? auth.user.coins),
+          luck: finalLuck,
+          coins: finalCoins,
           dice: { ...result.dice, activeInBook: true, ownsCard: true },
+          eventGauge: updatedEventGauge,
           serverTime: isoTime(timestamp),
         });
       }

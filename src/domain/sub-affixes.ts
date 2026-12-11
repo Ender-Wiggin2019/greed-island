@@ -334,6 +334,26 @@ export function mergeRolledSubAffixV5(
   };
 }
 
+/** Toggles one unlocked v5 sub-affix on/off respecting the 1-slot (normal) / 2-slot (full-art) cap. */
+export function toggleEquippedSubAffixV5(
+  raw: Partial<CardAffixStateV5> | null | undefined,
+  affixId: SubAffixId | string,
+  hasAltArt = false,
+): SubAffixId[] | null {
+  if (!isSubAffixId(String(affixId))) return null;
+  const id = affixId as SubAffixId;
+  const state = normalizeCardAffixStateV5(raw, hasAltArt);
+  if (!state.unlocked.some((a) => a.id === id)) return null;
+  const slots = maxSubAffixSlots(hasAltArt);
+  if (state.equipped.includes(id)) {
+    return state.equipped.filter((x) => x !== id);
+  }
+  if (state.equipped.length < slots) {
+    return [...state.equipped, id];
+  }
+  return [...state.equipped.slice(1), id];
+}
+
 /** Computes aggregate modifiers contributed by equipped v5 sub-affixes on a card. */
 export function evaluateCardSubAffixMods(
   entry: Partial<CardAffixStateV5> | null | undefined,

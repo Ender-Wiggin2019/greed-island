@@ -54,8 +54,6 @@ import CardFace, { CardBack } from "./CardFace";
 import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
 import { Coin, PackArt } from "./Pack";
-import { AffixChips } from "./AffixLine";
-import AffixSlotReveal from "./AffixSlotReveal";
 import StoryIcon from "./StoryIcon";
 import { GuideHint, guideClass } from "./GuideSpotlight";
 import {
@@ -70,8 +68,9 @@ import {
 import { BurstCanvas } from "./AmbientField";
 import { series, thumbURL } from "../game";
 import { getSpecialCardEffect, packArtId } from "../game-rules";
-import { getPullAffixLines, isGameDeckCard, VAULT_DEFS } from "../book-engine";
+import { isGameDeckCard, VAULT_DEFS } from "../book-engine";
 import { describeSubAffix } from "../domain/sub-affixes.ts";
+import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
 import { RELICS } from "../spell-engine";
 import { getPackImageUrl } from "../utils/opening-assets";
 import { renderOpeningSharePng } from "../utils/opening-export";
@@ -1074,14 +1073,14 @@ export default function Opening({
     setCastSkip(false);
     setCastIdx(index);
     setCastKey((k) => k + 1);
-    // Cards without rolled lines (story / relic cards) hold their effect
-    // banner for a beat; deck cards end through AffixSlotReveal.onDone.
+    // V5 clean reveal: no noisy slot-reel spam; celebrate scarce A/S/SS sub-affix or level-up briefly, keep 72% blank draws crisp.
     const token = ++castTokenRef.current;
-    if (!item || !isGameDeckCard(item.card) || getPullAffixLines(item.card, item.entry).length === 0) {
-      queueTimer(() => {
-        if (castTokenRef.current === token) endCast();
-      }, getSpecialCardEffect(item?.card?.id) ? 1500 : 650);
-    }
+    const hasSubAffix = Boolean(item?.entry?.v5SubAffix);
+    const hasUpgrade = Boolean(item?.entry?.leveledUp);
+    const holdMs = hasSubAffix || hasUpgrade ? 1250 : getSpecialCardEffect(item?.card?.id) ? 1050 : 580;
+    queueTimer(() => {
+      if (castTokenRef.current === token) endCast();
+    }, Math.max(260, Math.round(holdMs / (rateRef.current || 1))));
   }, [endCast, queueTimer, resolvedCards]);
 
   // Idempotently settle a flipping card into "revealed" on the exact animationEnd frame!
@@ -1522,11 +1521,15 @@ export default function Opening({
   const waitingCount = queued.filter((i) => (cardPhases[i] || "sealed") === "sealed").length;
   const done = resolvedCards.length > 0 && revealedCount === resolvedCards.length;
   const castItem = castIdx != null && cardPhases[castIdx] === "revealed" ? resolvedCards[castIdx] : null;
-  const castLines = useMemo(
-    () => (castItem ? getPullAffixLines(castItem.card, castItem.entry) : []),
+  const castPrimary = useMemo(
+    () => (castItem && isGameDeckCard(castItem.card) ? getPrimaryAffixView(castItem.card, { hasAltArt: castItem.isAlt }) : null),
     [castItem],
   );
-  const castEffect = castItem && castLines.length === 0 ? getSpecialCardEffect(castItem.card.id) : null;
+  const castSubAffix = useMemo(
+    () => (castItem?.entry?.v5SubAffix ? describeSubAffix(castItem.entry.v5SubAffix) : null),
+    [castItem],
+  );
+  const castEffect = castItem && !castPrimary ? getSpecialCardEffect(castItem.card.id) : null;
 
   /* ---------- Book! links (v4 growth chips) ---------- */
   const bookChips = useMemo(() => buildBookChips(opening, byId), [opening, byId]);
@@ -1647,13 +1650,13 @@ export default function Opening({
     if (beat === "cards") {
       if (!castLiveRef.current) return;
       setCastSkip(true);
-      if (castLines.length === 0) endCast();
+      endCast();
       return;
     }
     setBeatSkipped(true);
     if (beat === "links") setLinkShown(bookChips.length);
     if (beat === "collect") setCollectShown(collectRows);
-  }, [beat, bookChips.length, castLines.length, collectRows, endCast]);
+  }, [beat, bookChips.length, collectRows, endCast]);
 
   // Instant coins (held in main.jsx under "instant:" + openingId) burst out of
   // the coin chip exactly once, right after that chip lands.
@@ -1980,9 +1983,9 @@ export default function Opening({
   const finalDock = step === "cards" && done && beat === "final";
   const tutorialActive = finalDock && hasToraemon && (tutorialStep === "open" || tutorialStep === "place");
   const milestoneHint = isMilestonePassbook
-    ? "放进 Book!，奇运积蓄的刻度就会显形"
+    ? "放进 Book!，在工作台查看并提取奇运存折"
     : isMilestoneDice
-      ? "放进 Book!，每次开库都会自动掷一次二十面骰"
+      ? "放进 Book!，在工作台直接进入 3D 风险骰子赌台"
       : "";
   const placeInBook = () => {
     // Settle the opening (clears its recovery record, credits held coins),
@@ -2110,7 +2113,10 @@ export default function Opening({
         onInspect?.(item.card, item.entry.variant);
       }
     };
-    const pullLines = isRevealed && isGameDeckCard(item.card) ? getPullAffixLines(item.card, item.entry) : [];
+    const v5Sub = isRevealed && item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix) : null;
+    const dupGain = isRevealed ? Number(item.entry?.dupExpGain) || 0 : 0;
+    const leveledUp = isRevealed && Boolean(item.entry?.leveledUp);
+    const newLevel = Number(item.entry?.newLevel) || 1;
 
     return (
       <div
@@ -2250,22 +2256,18 @@ export default function Opening({
         {isRevealed && newFlags[i] && (
           <span className="ob-new-tag" aria-label="首次收录">新</span>
         )}
-        {isRevealed && !layout.spill && (pullLines.length > 0 || item.dupExpGain > 0 || item.v5SubAffix || renderSalvage(i)) && (
+        {isRevealed && !layout.spill && (dupGain > 0 || v5Sub || renderSalvage(i)) && (
           <div className="fan-under">
-            {item.dupExpGain > 0 && (
+            {dupGain > 0 && (
               <span className="gi-buff-chip is-leaf" style={{ minHeight: 24, fontSize: 11 }}>
-                {item.leveledUp ? `Lv.${item.newLevel} 升级!` : `成长经验 +${item.dupExpGain}`}
+                {leveledUp ? `Lv.${newLevel} 升级!` : `成长经验 +${dupGain}`}
               </span>
             )}
-            {item.v5SubAffix && (() => {
-              const sub = describeSubAffix(item.v5SubAffix);
-              return sub ? (
-                <span className="gi-buff-chip is-sun" style={{ minHeight: 24, fontSize: 11 }} title={sub.detail}>
-                  {sub.short} · {sub.text}
-                </span>
-              ) : null;
-            })()}
-            <AffixChips affixes={pullLines} max={3} size={13} />
+            {v5Sub && (
+              <span className="gi-buff-chip is-sun" style={{ minHeight: 24, fontSize: 11 }} title={v5Sub.detail}>
+                {v5Sub.short} · {v5Sub.text}
+              </span>
+            )}
             {renderSalvage(i)}
           </div>
         )}
@@ -2389,15 +2391,27 @@ export default function Opening({
               {newFlags[castIdx] && <span className="cast-new">新</span>}
               {castItem.isAlt && <span className="cast-alt"><Sparkles size={11} aria-hidden="true" />全幅异画</span>}
             </header>
-            {castLines.length > 0 ? (
-              <AffixSlotReveal
-                lines={castLines}
-                rate={rate}
-                skip={castSkip}
-                playKey={`${opening.openingId}-${castIdx}-${castKey}`}
-                onLand={onAffixLand}
-                onDone={endCast}
-              />
+            {castPrimary ? (
+              <div style={{ display: "grid", gap: 6 }}>
+                <p className="cast-quiet" style={{ margin: 0 }}>
+                  <b>{castPrimary.name}</b>：{castPrimary.effectLine}
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+                  {Number(castItem.entry?.dupExpGain) > 0 && (
+                    <span className="gi-buff-chip is-leaf">
+                      {castItem.entry?.leveledUp
+                        ? `Lv.${castItem.entry?.newLevel || 2} 成长升级!`
+                        : `同名融合 · 成长经验 +${castItem.entry.dupExpGain}`}
+                    </span>
+                  )}
+                  {castSubAffix && (
+                    <span className="gi-buff-chip is-sun" title={castSubAffix.detail}>
+                      <b>{castSubAffix.short}</b>
+                      <span>{castSubAffix.text}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
             ) : castEffect ? (
               <div className={`reveal-ability-banner is-${castEffect.kind} tone-${castEffect.tone}`}>
                 <div className="rab-head">

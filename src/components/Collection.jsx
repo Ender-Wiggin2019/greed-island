@@ -30,25 +30,16 @@ import {
   RainbowPrismGlyph,
   SilverHoundGlyph,
 } from "./IslandGlyphs";
-import { AffixLine } from "./AffixLine";
 import { ToraemonPocketCardPanel } from "./ToraemonPocket";
-import {
-  cardMaxAffixSlots,
-  describeExclusiveAffix,
-  describeUniversalAffix,
-  isGameDeckCard,
-  normalizeCardAffixEntry,
-  toggleEquippedAffix,
-} from "../book-engine";
-import {
-  buildPrimaryAffixSummary,
-  computeCardLevelFromExp,
-  resolveCardDisplayDescription,
-} from "../domain/cards-catalog.ts";
+import { isGameDeckCard } from "../book-engine";
+import { resolveCardDisplayDescription } from "../domain/cards-catalog.ts";
 import {
   describeSubAffix,
+  maxSubAffixSlots,
   normalizeCardAffixStateV5,
+  toggleEquippedSubAffixV5,
 } from "../domain/sub-affixes.ts";
+import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
 import {
   ANGEL_BREATH_CARD_ID,
   BLUE_PLANET_CARD_ID,
@@ -158,22 +149,17 @@ export function CardDetail({
   const tier = getRarityTier(card);
   const finishLabel = getFinishLabel(card, variant);
   const specialEffect = getSpecialCardEffect(card.id);
-  const exclusiveAffix = describeExclusiveAffix(card);
   const ownsCard = totalCopies > 0;
   const inBook = Array.isArray(book?.deck) && book.deck.includes(String(card.id));
   const isDeckEligible = isGameDeckCard(card);
-  const maxAffixSlots = cardMaxAffixSlots(canViewAlt);
-  const affixEntry = normalizeCardAffixEntry(book?.cardAffixes?.[card.id], canViewAlt);
+  const maxAffixSlots = maxSubAffixSlots(canViewAlt);
   const v5AffixState = normalizeCardAffixStateV5(book?.v5Affixes?.[card.id], canViewAlt);
   const v5SubAffixes = v5AffixState.unlocked
     .map((a) => describeSubAffix(a))
     .filter(Boolean);
-  const cardGrowth = computeCardLevelFromExp(book?.cardExp?.[card.id] || 0, 5);
-  const primarySummary = buildPrimaryAffixSummary(card, {
-    level: cardGrowth.level,
-    maxLevel: cardGrowth.maxLevel,
+  const primarySummary = getPrimaryAffixView(card, {
+    exp: book?.cardExp?.[card.id] || 0,
     hasAltArt: canViewAlt,
-    effectLine: exclusiveAffix?.text || exclusiveAffix?.summary,
   });
   const displayDesc = resolveCardDisplayDescription(card);
   const provenanceDesc = card?.provenance?.description || "official";
@@ -184,14 +170,14 @@ export function CardDetail({
   async function handleToggleAffix(affixId) {
     if (!onUpdateCardAffix || affixBusy || !ownsCard) return;
     setAffixError("");
-    const next = toggleEquippedAffix(affixEntry, affixId, maxAffixSlots);
+    const next = toggleEquippedSubAffixV5(v5AffixState, affixId, canViewAlt);
     if (!next) return;
     setAffixBusy(true);
     try {
       playClick();
       await onUpdateCardAffix(card.id, next);
     } catch (e) {
-      setAffixError(e?.message || "切换词条失败，请检查 Book! 容量上限。");
+      setAffixError(e?.message || "切换副词条失败，请检查 Book! 容量上限。");
     } finally {
       setAffixBusy(false);
     }
@@ -277,82 +263,72 @@ export function CardDetail({
           )}
         </p>
 
-        {/* V5 Real-Time Card Growth Progress & Same-Name Primary Affix */}
-        {isDeckEligible && ownsCard && (
-          <section className="detail-affix-panel" aria-label="成长进度与副词条">
+        {/* Unified V5 Same-Name Primary Affix, Growth Progress & Scarce A/S/SS Sub-Affixes */}
+        {isDeckEligible && primarySummary && (
+          <section className="detail-affix-panel" aria-label="同名主词条与副词条">
             <div className="dap-head">
               <div className="dap-title">
                 <BookDeckGlyph size={15} />
-                <strong>{primarySummary.name} · Lv.{cardGrowth.level}</strong>
-              </div>
-              <span className="dap-status">
-                {cardGrowth.maxed
-                  ? "已满级"
-                  : `经验 ${cardGrowth.exp}/${cardGrowth.nextExp}`}
-              </span>
-            </div>
-            <div className="gi-wtile-track" style={{ marginBottom: 6 }} aria-hidden="true">
-              <div className="gi-wtile-fill" style={{ width: `${Math.round(cardGrowth.progress * 100)}%` }} />
-            </div>
-            <small style={{ display: "block", color: "var(--on-night-2)", marginBottom: 6 }}>
-              重复抽到同名卡自动转化成长经验（普通 +3 / 异画 +8）
-              {primarySummary.altBoostLabel ? ` · ${primarySummary.altBoostLabel}` : ""}
-            </small>
-            {v5SubAffixes.length > 0 && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                {v5SubAffixes.map((sub) => (
-                  <span
-                    key={sub.id}
-                    className="gi-buff-chip is-sun"
-                    title={sub.detail}
-                  >
-                    <b>{sub.short}</b>
-                    <span>{sub.text}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Book! Exclusive + Switchable Universal Affixes Panel */}
-        {isDeckEligible && (
-          <section className="detail-affix-panel" aria-label="Book! 专属与通用词条">
-            <div className="dap-head">
-              <div className="dap-title">
-                <AffixPrismGlyph size={16} />
-                <strong>词条</strong>
+                <strong>{primarySummary.name}{ownsCard ? ` · Lv.${primarySummary.level}` : ""}</strong>
               </div>
               <span className={"dap-status" + (inBook ? " is-in-book" : "")}>
-                {inBook ? "在 Book! 中 · 生效" : ownsCard ? "放入 Book! 后生效" : "未收藏"}
+                {inBook ? "在 Book! 中 · 生效" : ownsCard ? (primarySummary.maxed ? "已满级" : `经验 ${primarySummary.exp}/${primarySummary.nextExp}`) : "未收藏"}
               </span>
             </div>
 
-            <div className="dap-lines">
-              {exclusiveAffix && <AffixLine affix={exclusiveAffix} detail={{ cardName: card.name }} />}
-              {affixEntry.unlocked.map((aff) => {
-                const info = describeUniversalAffix(aff);
-                if (!info) return null;
-                const isEquipped = affixEntry.equipped.includes(aff.id);
-                const canToggle = ownsCard && onUpdateCardAffix && (affixEntry.unlocked.length > 1 || !isEquipped);
+            <p style={{ margin: "0 0 8px", fontSize: 13.5, lineHeight: 1.45, color: "var(--cream)" }}>
+              {primarySummary.effectLine}
+            </p>
+
+            {ownsCard && (
+              <>
+                <div className="gi-wtile-track" style={{ marginBottom: 6 }} aria-hidden="true">
+                  <div className="gi-wtile-fill" style={{ width: `${Math.round(primarySummary.progress * 100)}%` }} />
+                </div>
+                <small style={{ display: "block", color: "var(--on-night-2)", marginBottom: 8 }}>
+                  重复抽到同名卡自动转化成长经验（普通 +3 / 异画 +8）
+                  {primarySummary.altBoostLabel ? ` · ${primarySummary.altBoostLabel}` : ""}
+                </small>
+              </>
+            )}
+
+            <div className="dap-lines" style={{ display: "grid", gap: 6 }}>
+              {v5SubAffixes.map((sub) => {
+                const isEquipped = v5AffixState.equipped.includes(sub.id);
+                const canToggle = ownsCard && onUpdateCardAffix && (v5SubAffixes.length > 1 || !isEquipped);
                 return (
-                  <AffixLine
-                    key={aff.id}
-                    affix={info}
-                    active={isEquipped}
-                    onToggle={canToggle ? () => handleToggleAffix(aff.id) : null}
-                    toggleHint={`可装 ${maxAffixSlots} 条`}
-                    detail={{ cardName: card.name, growthStacks: book?.growth?.[card.id] || 0 }}
-                  />
+                  <button
+                    key={sub.id}
+                    type="button"
+                    className={"gi-buff-chip " + (isEquipped ? "is-sun" : "is-night")}
+                    style={{
+                      justifyContent: "space-between",
+                      width: "100%",
+                      minHeight: 36,
+                      cursor: canToggle ? "pointer" : "default",
+                      opacity: isEquipped ? 1 : 0.72,
+                    }}
+                    disabled={affixBusy || !canToggle}
+                    onClick={() => canToggle && handleToggleAffix(sub.id)}
+                    title={sub.detail}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <b>{sub.short}</b>
+                      <span>{sub.text}</span>
+                    </span>
+                    <small>{isEquipped ? "已装备" : "点击装备"}</small>
+                  </button>
                 );
               })}
-              {affixEntry.unlocked.length === 0 && (
-                <span className="muted dap-empty">{ownsCard ? "再抽到这张卡，会长出随机词条。" : "收藏后才会显露词条。"}</span>
+              {v5SubAffixes.length === 0 && (
+                <span className="muted dap-empty">
+                  {ownsCard ? "暂无副词条（拆包 28% 概率或异画觉醒 A/S/SS 辅助副词条）" : "收藏后可查看并配置副词条。"}
+                </span>
               )}
             </div>
-            {affixEntry.unlocked.length > 1 && (
+            {v5SubAffixes.length > 1 && (
               <small className="dap-hint">
-                点词条看详情 · 右侧切换装备 · 可装 {maxAffixSlots} 条{canViewAlt ? "" : "（异画可装 2 条）"}
+                点击切换装备 · 可装 {maxAffixSlots} 条{canViewAlt ? "" : "（异画可装 2 条）"}
               </small>
             )}
 

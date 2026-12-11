@@ -74,7 +74,11 @@ test("fresh profile tutorial: open → place → harvest → done, placing 022 p
   assert.deepEqual(settled.collectionDelta, [{ cardId: "022", variant: "normal", delta: 1 }]);
   assert.equal(settled.nextLuck, 0);
   assert.equal(settled.luckMeta, null);
-  assert.equal(settled.draws[0].rolledAffixes.length, 1, "the starter card still rolls its affix");
+  assert.equal(settled.draws[0].rolledAffixes.length, 0, "v5 never rolls legacy D/C/B/A universal affixes");
+  assert.ok(
+    settled.draws[0].v5SubAffix === null || ["A", "S", "SS"].includes(settled.draws[0].v5SubAffix?.rank),
+    "v5 sub-affix is either clean blank or A/S/SS",
+  );
   const collection = applyCollectionDelta({}, settled.collectionDelta);
 
   let session = buildBookSession({ bookState, collection, catalogById, coins: 100, now: NOW });

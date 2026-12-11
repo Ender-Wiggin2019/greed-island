@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 import CardFace from "./CardFace";
-import { AffixGems } from "./AffixLine";
 import { HarvestLedger } from "./BookCascade";
 import { GuideHint, GuideToast, guideClass } from "./GuideSpotlight";
 import SeverBoard from "./SeverBoard";
@@ -9,7 +8,7 @@ import { AffixGlyphV4, BookClaspGlyph, CloseBookGlyph, GreedRingGlyph, KeywordGl
 import { BookCoverArt, GreedEmblem, LockMark, PageDecor, SleeveShine, SleeveSilhouette, SpineRings, sparkPath } from "./book/BookArt";
 import BinderPager from "./book/BinderPager";
 import CardInspector from "./book/CardInspector";
-import { GrowthTag, RoleChip, VaultTag, fmtNum, roleParts } from "./book/SlotBadges";
+import { GrowthTag, VaultTag, fmtNum } from "./book/SlotBadges";
 import {
   AFFIX_FILTERS,
   BINDER_TABS,
@@ -26,11 +25,10 @@ import {
 import {
   MAX_BOOK_CARDS,
   MAX_BOOK_SLOTS,
-  cardMaxAffixSlots,
   evaluateBookDeck,
-  simulateVaultHarvest,
-  toggleEquippedAffix,
 } from "../book-engine";
+import { describeSubAffix, normalizeCardAffixStateV5, toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
+import { getWidgetManifest } from "../domain/widgets-engine.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { STARTER_CARD_ID } from "../game-rules";
 import { thumbURL } from "../game";
@@ -104,36 +102,6 @@ function unknownHint(id, number) {
 function isSeverable(entry) {
   return Boolean(
     entry && entry.discovered && entry.owned && !entry.isGM && entry.card?.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(entry.id),
-  );
-}
-
-/** Per-slot harvest role from preview steps: { base, multAdd, x, hits }. */
-function harvestRolesOf(steps = []) {
-  const roles = new Map();
-  for (const st of steps) {
-    if (st == null || !(st.slotIndex >= 0) || st.source === "vault" || st.source === "consumed") continue;
-    const r = roles.get(st.slotIndex) || { base: 0, multAdd: 0, x: 1, hits: 0 };
-    r.base += Number(st.baseDelta) || 0;
-    r.multAdd += Number(st.multDelta) || 0;
-    if (st.xmult) r.x *= Number(st.xmult) || 1;
-    if (st.source !== "crystal") r.hits += 1;
-    roles.set(st.slotIndex, r);
-  }
-  return roles;
-}
-
-/** 开库 runs left → right: first the adds, then the multipliers. */
-function FlowCue() {
-  return (
-    <div className="gb-flow" role="img" aria-label="开库从左到右：先加底金，再乘倍率">
-      <span className="gb-flow-chip is-add" aria-hidden="true">
-        <b>+</b>加
-      </span>
-      <i className="gb-flow-line" aria-hidden="true" />
-      <span className="gb-flow-chip is-mult" aria-hidden="true">
-        <b>×</b>乘
-      </span>
-    </div>
   );
 }
 
@@ -374,7 +342,11 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
       <span className="gb-foot" aria-hidden="true">
         <b>№ {card.number}</b>
         {item.deckCard ? (
-          <AffixGems affixes={[item.exclusive, ...item.equipped].filter(Boolean)} max={3} />
+          item.v5Equipped?.length > 0 ? (
+            <em style={{ color: "var(--sun)" }}>{item.v5Equipped.map((a) => a.short).join(" · ")}</em>
+          ) : (
+            <em>{item.widgetManifest ? "组件" : "特权"}</em>
+          )
         ) : item.isGM ? (
           <em>GM</em>
         ) : (
@@ -537,27 +509,6 @@ export default function BookStage({
     [deckEval],
   );
 
-  /* ---------- Harvest read-outs: what each card adds / multiplies, vault fill, growth ---------- */
-  const harvestRoles = useMemo(() => {
-    const claims = (deckEval.vaults || [])
-      .filter((v) => v.active && v.amount > 0)
-      .map((v) => ({ cardId: v.cardId, name: v.name, amount: v.amount, units: v.units, maxUnits: v.maxUnits }));
-    try {
-      const sim = simulateVaultHarvest({
-        bookState,
-        slots: deckEval.slots,
-        capacity: deckEval.maxCapacity,
-        vaultClaims: claims,
-        ownedCardIds,
-        catalogById: byId,
-        walletCoins: coins,
-        previewOnly: true,
-      });
-      return harvestRolesOf(sim?.steps);
-    } catch {
-      return new Map();
-    }
-  }, [bookState, byId, coins, deckEval, ownedCardIds]);
   const vaultById = useMemo(() => new Map((deckEval.vaults || []).map((v) => [v.cardId, v])), [deckEval.vaults]);
   // Server growth views (session.adventure.growth) back up the local ones when the session has no cardExp.
   const advGrowth = useMemo(
@@ -603,6 +554,7 @@ export default function BookStage({
   }, [adventure?.spells]);
 
   /* ---------- Binder (collection pages) ---------- */
+  const v5Affixes = useMemo(() => book?.v5Affixes || {}, [book?.v5Affixes]);
   const entries = useMemo(
     () =>
       buildBinderEntries({
@@ -610,10 +562,11 @@ export default function BookStage({
         owned,
         deck,
         cardAffixes,
+        v5Affixes,
         cardExp: bookState?.cardExp || {},
         affixStacks: bookState?.affixStacks || {},
       }),
-    [bookState?.affixStacks, bookState?.cardExp, cardAffixes, cards, deck, owned],
+    [bookState?.affixStacks, bookState?.cardExp, cardAffixes, cards, deck, owned, v5Affixes],
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const tabStats = useMemo(() => binderTabStats(entries), [entries]);
@@ -897,7 +850,7 @@ export default function BookStage({
   const toggleAffix = useCallback(
     async (item, affixId) => {
       if (!onUpdateCardAffix || affixBusy) return;
-      const next = toggleEquippedAffix(item.entry, affixId, cardMaxAffixSlots(item.hasAlt));
+      const next = toggleEquippedSubAffixV5(item.v5Entry, affixId, item.hasAlt);
       if (!next) return;
       setAffixBusy(true);
       playClick();
@@ -1566,22 +1519,25 @@ export default function BookStage({
               onDiscard={discardDraft}
             />
 
-            <FlowCue />
-
             <div
               ref={pocketsRef}
               key={`shake-${shake}`}
               className={"gb-pockets" + (shake ? " is-shake" : "") + (hover?.zone === "pocket" ? " is-target" : "")}
               role="list"
-              aria-label="出战顺序"
+              aria-label="出战槽位"
             >
               {cells.map((cell, i) => {
                 if (cell.type === "card") {
                   const { slot } = cell;
                   const isLifted = drag?.cardId === slot.cardId;
                   const incoming = draggingBinderIncoming && drag.cardId === slot.cardId;
-                  const role = slot.overflow ? null : harvestRoles.get(slot.index) || null;
-                  const roleText = roleParts(role).map((p) => p.text).join(" ");
+                  const slotV5 = normalizeCardAffixStateV5(v5Affixes?.[slot.cardId], slot.isAlt);
+                  const slotV5Badges = slotV5.equipped
+                    .map((aid) => slotV5.unlocked.find((a) => a.id === aid))
+                    .filter(Boolean)
+                    .map((a) => describeSubAffix(a))
+                    .filter(Boolean);
+                  const isWidgetCard = Boolean(getWidgetManifest(slot.cardId));
                   return (
                     <div key={slot.cardId} className="gb-pcell" data-cell={i} role="listitem">
                       <button
@@ -1601,7 +1557,7 @@ export default function BookStage({
                             selectCard(slot.cardId, e.currentTarget);
                           }
                         }}
-                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}${roleText ? ` · 开库 ${roleText}` : ""}。拖动换位，拖回收藏页移出`}
+                        aria-label={`第 ${i + 1} 位 · ${slot.card?.name || slot.cardId}。拖动换位，拖回收藏页移出`}
                       >
                         <PocketCard
                           slot={slot}
@@ -1612,11 +1568,15 @@ export default function BookStage({
                         />
                         <span className="gb-pno" aria-hidden="true">{i + 1}</span>
                       </button>
-                      <span className={"gb-pfoot" + (role ? " has-role" : "")} aria-hidden="true">
-                        {role ? (
-                          <RoleChip role={role} />
+                      <span className="gb-pfoot" aria-hidden="true">
+                        {slotV5Badges.length > 0 ? (
+                          <em style={{ color: "var(--sun)", fontSize: 11, fontStyle: "normal" }}>
+                            {slotV5Badges.map((b) => b.short).join(" · ")}
+                          </em>
                         ) : (
-                          <AffixGems affixes={[slot.exclusiveAffix, ...slot.activeAffixes].filter(Boolean)} max={3} />
+                          <em style={{ opacity: 0.72, fontSize: 11, fontStyle: "normal" }}>
+                            {isWidgetCard ? "桌面组件" : "常驻特权"}
+                          </em>
                         )}
                       </span>
                     </div>

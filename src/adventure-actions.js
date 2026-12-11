@@ -59,7 +59,10 @@ import {
   duplicateExpForVariant,
 } from "./domain/cards-catalog.ts";
 import {
+  isSubAffixId,
+  maxSubAffixSlots,
   mergeRolledSubAffixV5,
+  normalizeCardAffixStateV5,
   rollSubAffixV5,
 } from "./domain/sub-affixes.ts";
 import {
@@ -462,7 +465,8 @@ export function settleOpenedPack({
   const byId = catalogMap(catalogById, catalog);
   const { owned, alts } = collectionSets(collection, byId);
   const evaluation = ev || evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
-  const enriched = rollDrawAffixes(bookState, draws, { alts, catalogById: byId, random, table: pack?.affixTable || null });
+  // V5 simplified affix system: never roll legacy D/C/B/A universal affixes on pulls!
+  const enriched = (draws || []).map((d) => ({ ...d, rolledAffixes: [], affixOutcomes: [] }));
 
   // V5 duplicate-copy growth EXP (+3 normal / +8 alt) + scarce A/S/SS sub-affix roll (72% clean / 28% A+, 100% alt)
   if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
@@ -481,43 +485,46 @@ export function settleOpenedPack({
     else bookState.activeTempBuffs.splice(powderBuffIdx, 1);
   }
   const seenBeforeDraw = new Set(owned);
-  for (const draw of enriched) {
-    const cid = String(draw.id);
-    const card = byId.get(cid);
-    if (!card || !isGameDeckCard(card)) continue;
-    const isDuplicate = seenBeforeDraw.has(cid);
-    seenBeforeDraw.add(cid);
-    if (isDuplicate) {
-      const gain = duplicateExpForVariant(draw.variant);
-      const prevExp = Math.max(0, Math.floor(Number(bookState.cardExp[cid]) || 0));
-      const beforeLv = computeCardLevelFromExp(prevExp, 5).level;
-      const nextExp = prevExp + gain;
-      const afterLv = computeCardLevelFromExp(nextExp, 5).level;
-      bookState.cardExp[cid] = nextExp;
-      draw.dupExpGain = gain;
-      draw.leveledUp = afterLv > beforeLv;
-      draw.newLevel = afterLv;
+  const applyV5PullRewards = (list) => {
+    for (const draw of list) {
+      const cid = String(draw.id);
+      const card = byId.get(cid);
+      if (!card || !isGameDeckCard(card)) continue;
+      const isDuplicate = seenBeforeDraw.has(cid);
+      seenBeforeDraw.add(cid);
+      if (isDuplicate) {
+        const gain = duplicateExpForVariant(draw.variant);
+        const prevExp = Math.max(0, Math.floor(Number(bookState.cardExp[cid]) || 0));
+        const beforeLv = computeCardLevelFromExp(prevExp, 5).level;
+        const nextExp = prevExp + gain;
+        const afterLv = computeCardLevelFromExp(nextExp, 5).level;
+        bookState.cardExp[cid] = nextExp;
+        draw.dupExpGain = gain;
+        draw.leveledUp = afterLv > beforeLv;
+        draw.newLevel = afterLv;
+      }
+      const useGuaranteed = guaranteedHighTierRemaining > 0;
+      if (useGuaranteed) guaranteedHighTierRemaining -= 1;
+      const rolledV5 = rollSubAffixV5({
+        variant: draw.variant === "alt" ? "alt" : "normal",
+        random,
+        awakenRateMult: butterflyAwakenMult,
+        guaranteed: useGuaranteed,
+        highTierOnly: useGuaranteed,
+      });
+      const hasAltAfter = draw.variant === "alt" || alts.has(cid);
+      if (rolledV5) {
+        const mergedV5 = mergeRolledSubAffixV5(bookState.v5Affixes[cid], rolledV5, hasAltAfter);
+        bookState.v5Affixes[cid] = mergedV5.entry;
+        draw.v5SubAffix = rolledV5;
+        draw.v5SubAffixOutcome = mergedV5.outcome;
+      } else {
+        draw.v5SubAffix = null;
+        draw.v5SubAffixOutcome = "none";
+      }
     }
-    const useGuaranteed = guaranteedHighTierRemaining > 0;
-    if (useGuaranteed) guaranteedHighTierRemaining -= 1;
-    const rolledV5 = rollSubAffixV5({
-      variant: draw.variant === "alt" ? "alt" : "normal",
-      random,
-      awakenRateMult: butterflyAwakenMult,
-      guaranteed: useGuaranteed,
-      highTierOnly: useGuaranteed,
-    });
-    const hasAltAfter = draw.variant === "alt" || alts.has(cid);
-    if (rolledV5) {
-      const mergedV5 = mergeRolledSubAffixV5(bookState.v5Affixes[cid], rolledV5, hasAltAfter);
-      bookState.v5Affixes[cid] = mergedV5.entry;
-      draw.v5SubAffix = rolledV5;
-      draw.v5SubAffixOutcome = mergedV5.outcome;
-    } else {
-      draw.v5SubAffix = null;
-      draw.v5SubAffixOutcome = "none";
-    }
-  }
+  };
+  applyV5PullRewards(enriched);
 
   // Gift packs outside the shop ladder (starter / milestones) proc 连封 etc. as the basic pack,
   // so a voucher is never minted for a pack id the shop cannot open.
@@ -537,11 +544,14 @@ export function settleOpenedPack({
     random,
     now,
   });
-  const bonus = rollDrawAffixes(
-    bookState,
-    (book.bonusDraws || []).map((d) => ({ id: d.id, variant: d.variant || "normal", rolledAffixes: d.rolledAffixes, bonusFrom: d.from })),
-    { alts, catalogById: byId, random },
-  );
+  const bonus = (book.bonusDraws || []).map((d) => ({
+    id: d.id,
+    variant: d.variant || "normal",
+    rolledAffixes: [],
+    affixOutcomes: [],
+    bonusFrom: d.from,
+  }));
+  applyV5PullRewards(bonus);
 
   const collectionDelta = [];
   for (const d of enriched) addChange(collectionDelta, d.id, d.variant, 1);
@@ -887,6 +897,9 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           wBuffMods,
         );
       }
+      if (String(input.cardId || "") === "022" && bookState.tutorial?.step === "harvest") {
+        bookState.tutorial = { step: "done" };
+      }
       response = {
         widget: wRes,
         eventGauge: normalizeEventGauge(bookState.eventGauge),
@@ -1062,16 +1075,46 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
   return res;
 }
 
-/** Validates and applies an equipped-affix change for one card. Throws AFFIX_NOT_UNLOCKED / BOOK_OVER_CAPACITY. */
+/** Validates and applies an equipped-affix change for one card (v5 A/S/SS sub-affixes first, legacy fallback). */
 export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collection = {}, catalog, catalogById, now = Date.now() } = {}) {
   const byId = catalogMap(catalogById, catalog);
   const { owned, alts } = collectionSets(collection, byId);
   const cid = String(cardId || "");
   if (!owned.has(cid) || !Array.isArray(equipped)) throw ruleError("AFFIX_NOT_UNLOCKED", "这条词条还没有解锁", 400);
   const hasAlt = alts.has(cid);
+  const deduped = Array.from(new Set(equipped.map(String)));
+
+  const prevV5 = normalizeCardAffixStateV5(bookState.v5Affixes?.[cid], hasAlt);
+  const unlockedV5 = new Set(prevV5.unlocked.map((a) => a.id));
+  const useV5 =
+    prevV5.unlocked.length > 0 &&
+    deduped.every((id) => isSubAffixId(id) && unlockedV5.has(id));
+
+  if (useV5) {
+    if (deduped.length > maxSubAffixSlots(hasAlt)) {
+      throw ruleError("AFFIX_NOT_UNLOCKED", "超过可装备副词条槽上限", 400);
+    }
+    const nextV5Map = {
+      ...(bookState.v5Affixes || {}),
+      [cid]: normalizeCardAffixStateV5({ unlocked: prevV5.unlocked, equipped: deduped }, hasAlt),
+    };
+    const next = evaluateBookDeck({
+      bookState: { ...bookState, v5Affixes: nextV5Map },
+      ownedCardIds: owned,
+      altCardIds: alts,
+      catalogById: byId,
+      now,
+    });
+    if (next.overCapacity) {
+      throw ruleError("BOOK_OVER_CAPACITY", "Book! 页数不够", 409, { used: bookState.deck.length, maxCapacity: next.maxCapacity });
+    }
+    bookState.v5Affixes = nextV5Map;
+    bookState.rev = int(bookState.rev) + 1;
+    return { ok: true };
+  }
+
   const prev = normalizeCardAffixEntry(bookState.cardAffixes[cid], hasAlt);
   const unlocked = new Set(prev.unlocked.map((a) => a.id));
-  const deduped = Array.from(new Set(equipped.map(String)));
   if (deduped.length > cardMaxAffixSlots(hasAlt) || deduped.some((id) => !unlocked.has(id))) {
     throw ruleError("AFFIX_NOT_UNLOCKED", "这条词条还没有解锁", 400);
   }
@@ -1080,13 +1123,29 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
   if (next.overCapacity) {
     throw ruleError("BOOK_OVER_CAPACITY", "Book! 页数不够", 409, { used: bookState.deck.length, maxCapacity: next.maxCapacity });
   }
-  // Vaults accrue under the old layout before the page cost changes.
   applyDeckChange(bookState, bookState.deck, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, now });
   bookState.cardAffixes = nextAffixes;
-  // ...then re-anchor / freeze them under the new layout (no time has passed).
   applyDeckChange(bookState, bookState.deck, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, now });
   bookState.rev = int(bookState.rev) + 1;
   return { ok: true };
+}
+
+/** Hooks real 3D Risky Dice rolls (POST /api/luck/event) into card growth + EventProgressBar. */
+export function noteRiskDiceRoll(bookState, { owned, alts, coins = 0, luck = 0, paidPacksCount = 0, now = Date.now() } = {}) {
+  if (!bookState || typeof bookState !== "object") return;
+  if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
+  bookState.cardExp["025"] = Math.max(0, int(bookState.cardExp["025"])) + 1;
+  const buffMods = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck });
+  advanceEventProgress(
+    bookState,
+    "widget_interact",
+    {
+      amount: 8,
+      facts: { uniqueOwned: owned instanceof Set ? owned.size : 0, paidPacksCount: int(paidPacksCount), ownedCardIds: owned },
+    },
+    buffMods,
+  );
+  bookState.rev = int(bookState.rev) + 1;
 }
 
 export { MAX_BOOK_CARDS };

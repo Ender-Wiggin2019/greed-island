@@ -39,6 +39,7 @@ import {
   buildBookSession,
   collectionSets,
   isRuleError,
+  noteRiskDiceRoll,
   prepareBookState,
   resolvePackOpen,
   settleOpenedPack,
@@ -1592,6 +1593,15 @@ export function createLocalGameApi({
           current.luck = roll.nextLuck;
           current.coins += roll.coinBonus;
           current.diceAccrualAt = consume.nextAccrualAt;
+          const { alts: altIds } = collectionSets(current.collection, catalogById);
+          noteRiskDiceRoll(current.bookState, {
+            owned: ownedIds,
+            alts: altIds,
+            coins: current.coins,
+            luck: current.luck,
+            paidPacksCount: profileMilestoneMeta(current).paidPacksCount,
+            now: timestamp,
+          });
           current.updatedAt = timestamp;
           return {
             state,
@@ -1603,6 +1613,7 @@ export function createLocalGameApi({
               luck: current.luck,
               coins: current.coins,
               dice: { ...consume.state, activeInBook: true, ownsCard: true },
+              eventGauge: current.bookState?.eventGauge || null,
               serverTime: isoTime(timestamp),
             },
           };

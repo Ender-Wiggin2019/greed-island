@@ -545,6 +545,7 @@ export default function SpellDock({
   const spells = Array.isArray(adventure?.spells) ? adventure.spells.filter((s) => s && Number(s.count) > 0) : [];
   const relics = Array.isArray(adventure?.relics) ? adventure.relics.filter(Boolean).slice(0, MAX_RELIC_SLOTS) : [];
   const wishes = Math.max(0, Number(adventure?.genie?.wishes) || 0);
+  const genieInWorkbench = Array.isArray(book?.deck) && book.deck.includes("015");
   const battle = adventure?.battle || null;
   const event = adventure?.event || null;
   const activeTrip = Boolean(battle || event);
@@ -583,7 +584,7 @@ export default function SpellDock({
           <span className="gi-eyebrow">SPELLS · JOURNEY</span>
           <h2 className="gi-title">咒语与旅途</h2>
         </div>
-        {wishes > 0 && (
+        {wishes > 0 && !genieInWorkbench && (
           <button
             type="button"
             className="sd-lamp"

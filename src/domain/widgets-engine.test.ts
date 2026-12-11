@@ -186,10 +186,14 @@ test("Batch 4.4 fortune/fate & core treasury widgets + pack hook work end-to-end
     },
   };
 
-  // 025 rolls 20 (curse) but 084 paladin deflects it with 0 coin loss
-  const deflected = interactWithWidget(state, { cardId: "025", action: "primary" }, { now, random: () => 0.99, walletCoins: 100 });
-  assert.equal(deflected.meta?.outcome, "deflected");
-  assert.equal(deflected.coinsDelta, 0);
+  // 025 Risky Dice opens the dedicated 3D Dorias stage (no invented off-stage quick-roll!) and mirrors real session.dice
+  const diceStageRedirect = interactWithWidget(state, { cardId: "025", action: "primary" }, { now, random: () => 0.99, walletCoins: 100 });
+  assert.equal(diceStageRedirect.meta?.openDiceStage, true);
+  assert.equal(diceStageRedirect.coinsDelta, 0);
+  const diceViews = evaluateWidgetViews(state, { now, dice: { ownsDice: true, charges: 3, maxCharges: 5, nextInMs: 45_000 } });
+  const diceTile = diceViews.find((v) => v.cardId === "025");
+  assert.equal(diceTile?.actionLabel, "进入赌台");
+  assert.equal(diceTile?.progressLabel, "3/5");
 
   // 024 locks next event gauge channel to "story"
   interactWithWidget(state, { cardId: "024", action: "primary", channel: 3 }, { now });

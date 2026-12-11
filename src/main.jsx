@@ -28,8 +28,6 @@ import Dialog from "./components/Dialog";
 import Auth from "./components/Auth";
 import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
-import LuckDock from "./components/LuckDock";
-import BookDeckDock from "./components/BookDeckDock";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
 import { HelpSealGlyph } from "./components/IslandGlyphs";
@@ -52,7 +50,6 @@ import { copyTextToClipboard } from "./utils/share-export";
 import ShopHero from "./components/ShopHero";
 import EventProgressBar from "./components/EventProgressBar.tsx";
 import LiveWorkbench from "./widgets/LiveWorkbench.tsx";
-import VaultDock from "./components/VaultDock";
 import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
@@ -891,7 +888,7 @@ function Game() {
     setModal(null);
     setDiceStageOpen(true);
   }, [ownsRiskDice]);
-  const handleLuckUpdated = useCallback(({ luck, coins, dice, serverTime, coinGain = 0, from = null }) => {
+  const handleLuckUpdated = useCallback(({ luck, coins, dice, eventGauge, serverTime, coinGain = 0, from = null }) => {
     if (serverTime) offset.current = stamp(serverTime) - Date.now();
     setNow(Date.now() + offset.current);
     if (coins != null && coinGain > 0) celebrateCoins({ amount: coinGain, from });
@@ -902,6 +899,7 @@ function Game() {
             luck: luck ?? s.luck ?? 0,
             coins: coins ?? s.coins,
             dice: dice ?? s.dice,
+            adventure: eventGauge && s.adventure ? { ...s.adventure, eventGauge } : s.adventure,
           }
         : s,
     );
@@ -1359,52 +1357,27 @@ function Game() {
             </nav>
 
             <div className="user-actions">
-              {session && liveHarvest.ready && (
-                <button
-                  type="button"
-                  className="hud-claim-pill"
-                  disabled={claimingPocket}
-                  title="Book! 里的金库攒好了，点击开库领取"
-                  onClick={(event) => {
-                    void claimHarvest(event.currentTarget);
-                  }}
-                >
-                  <Coin size="sm" />
-                  <span>
-                    {claimingPocket ? "开库中" : liveHarvest.expected > 0 ? `开库 +${fmt(liveHarvest.expected)}` : "开库"}
-                  </span>
-                </button>
-              )}
-
               <button
                 type="button"
-                className={"balance" + (liveHarvest.ready ? " has-claim" : "")}
+                className="balance"
                 data-coin-target=""
                 title={
                   session
-                    ? liveHarvest.ready
-                      ? `金币余额 · 金库攒好了（预计 +${fmt(liveHarvest.expected)}）`
-                      : session.starterClaimed
-                        ? "金币余额 · 金库卡放进 Book! 才会攒钱"
-                        : "金币钱包 · 拆开登岛首包开启冒险"
-                    : "金币收入"
+                    ? session.starterClaimed
+                      ? "金币钱包 · 点击定位到秘宝工作台"
+                      : "金币钱包 · 拆开登岛首包开启冒险"
+                    : "金币余额"
                 }
                 onClick={() => {
                   playClick();
-                  // In the shop the vault dock IS the wallet: bring it into view.
-                  const dock = page === "shop" && session?.starterClaimed ? document.querySelector(".vault-dock") : null;
-                  if (dock) dock.scrollIntoView({ behavior: "smooth", block: "center" });
+                  const wb = page === "shop" && session?.starterClaimed ? document.querySelector(".gi-wb") : null;
+                  if (wb) wb.scrollIntoView({ behavior: "smooth", block: "center" });
                   else setModal({ type: "wallet" });
                 }}
                 disabled={!session}
               >
                 <Coin size="md" />
                 <strong>{session ? fmt(displayedCoins) : "—"}</strong>
-                {session && liveHarvest.ready && liveHarvest.expected > 0 && (
-                  <span className="balance-claim-dot" aria-label={`可开库约 ${liveHarvest.expected} 金币`}>
-                    +{fmt(liveHarvest.expected)}
-                  </span>
-                )}
                 {session && (
                   <span className="balance-tick" aria-hidden="true">
                     <svg viewBox="0 0 20 20">
@@ -1607,7 +1580,7 @@ function Game() {
 
           {init === "ready" && page === "shop" && (
             <>
-              {session?.starterClaimed && (
+              {session?.starterClaimed ? (
                 <section style={{ marginBottom: 14 }} aria-label="BOOK 秘宝工作台">
                   <LiveWorkbench
                     bookState={session?.bookState || session?.book}
@@ -1621,6 +1594,8 @@ function Game() {
                     cardsById={byId}
                     unlockedPacks={packs.filter((p) => (session?.book?.unlockedPacks || []).includes(p.id))}
                     spellCount={(adventure?.spells || []).reduce((sum, s) => sum + (Number(s.count) || 0), 0)}
+                    dice={liveDice}
+                    tutorialStep={tutorialStep}
                     onInteract={interactWidget}
                     onOpenBook={openBookPage}
                     onOpenSpells={() => {
@@ -1632,22 +1607,6 @@ function Game() {
                     onInspectCard={visitCardById}
                   />
                 </section>
-              )}
-              {session?.starterClaimed ? (
-                <VaultDock
-                  session={session}
-                  adventure={adventure}
-                  bookState={session?.bookState}
-                  byId={byId}
-                  ownedCardIds={ownedCardIds}
-                  altCardIds={altCardIds}
-                  now={now}
-                  claiming={claimingPocket}
-                  tutorialStep={tutorialStep}
-                  onClaim={claimHarvest}
-                  onOpenBook={openBookPage}
-                  onInspectCard={showDetail}
-                />
               ) : (
                 <ToraemonPocketBar
                   pocket={livePocket}
@@ -1659,28 +1618,6 @@ function Game() {
                   onOpenStarter={openStarter}
                 />
               )}
-              <BookDeckDock
-                session={session}
-                cards={cards}
-                owned={owned}
-                ownedCardIds={ownedCardIds}
-                recentHarvest={!opening ? recentHarvest : null}
-                onHarvestDone={consumeHarvest}
-                onSaveDeck={saveBookDeck}
-                onInspectCard={showDetail}
-                highlightEmpty={Boolean(session?.starterClaimed && (session?.book?.deck?.length || 0) === 0)}
-              />
-              <LuckDock
-                luck={session?.luck ?? 0}
-                luckVisible={luckVisible}
-                dice={liveDice}
-                ownedCardIds={ownedCardIds}
-                book={session?.book}
-                recentFloorEvent={!opening ? recentFloorEvent : null}
-                onFloorEventConsumed={consumeFloorEvent}
-                onVisitCard={visitCardById}
-                onOpenDice={openDiceStage}
-              />
               {session?.starterClaimed && (
                 <SpellDock
                   adventure={adventure}
@@ -1944,36 +1881,36 @@ function Game() {
               <article>
                 <Crown />
                 <div>
-                  <h3>秘宝金库 · 开库</h3>
+                  <h3>BOOK 秘宝工作台</h3>
                   <p>
-                    四次元腹袋等 <b>7 张金库卡</b>只有放进 <b>Book!</b> 才会攒钱。点【领取】开库：金库底金<b>从左到右</b>经过每张出战卡——先加底金、再乘倍率，<b>没有上限</b>。顺序很重要。
+                    把卡牌放入 <b>Book!</b> 并点击【确认配置】后，桌面工作台就会长出对应的半屏互动组件（如奇兽姿态 Buff、温养孵蛋、幸运存折、进入 3D 风险骰子赌台、脱拉A梦领金币等）。
                   </p>
                 </div>
               </article>
               <article>
                 <BookOpen />
                 <div>
-                  <h3>Book! · 成长</h3>
+                  <h3>三预设单激活 · 卡牌成长</h3>
                   <p>
-                    放在 Book! 里的卡会随开包、开库、对决积累<b>经验</b>升级；奇兽蛋会<b>破壳</b>。收录更多种类会开新页，最多 12 页。
+                    Book! 支持 <b>日常产出 / 孵化成长 / 事件对战</b> 3 套预设，同时仅 1 套生效。重复抽到同名卡自动转化为本卡成长经验（普通 +3 / 异画 +8），稳步升级。
                   </p>
                 </div>
               </article>
               <article>
                 <Sparkles />
                 <div>
-                  <h3>词条</h3>
+                  <h3>极简词条（同名主词条 + 稀缺 A+ 副词条）</h3>
                   <p>
-                    每张卡一条<b>专属效果</b>，另有 1–2 条随机<b>通用词条</b>（D / B / A / S / SS）。重复抽到会长出新词条或升阶，全幅异画能带两条。
+                    每张卡只有 <b>1 条与卡同名的主词条</b>；普通拆包 72% 干净留白、28% 概率觉醒 1 条高阶辅助副词条（仅 <b>A / S / SS</b>：扩容、增幅、迅捷、丰饶、悟性、旅运、吉兆），全幅异画必带副词条且享主效果 +20% 与双槽位。
                   </p>
                 </div>
               </article>
               <article>
                 <CircleHelp />
                 <div>
-                  <h3>咒语与旅途</h3>
+                  <h3>岛屿旅途进度条与咒语交锋</h3>
                   <p>
-                    咒语卡<b>用一次就消耗</b>，不影响收录。「磁力」等开战咒语会遇到对手，抢下他的口袋；「同行」「漂流」会遇到奇遇。
+                    拆包、工作台互动、升级与移动咒语统一推进顶部<b>岛屿旅途进度条</b>，满格后由你主动点击触发主线解锁、奇遇或猎人交锋（手头无对决咒语时绝不强制进入战斗）。
                   </p>
                 </div>
               </article>

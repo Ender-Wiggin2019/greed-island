@@ -1412,16 +1412,17 @@ test('book/card-affix and book/deck validate through the rule layer and persist 
   t.after(() => client.close());
   await client.request('/api/auth/guest', { method: 'POST' });
   const starter = await openStarter(client);
-  const entry = starter.body.session.bookState.cardAffixes['022'];
+  const entry = starter.body.session.bookState.v5Affixes['022'];
   assert.ok(entry && entry.unlocked.length > 0);
+  assert.equal(starter.body.session.bookState.cardAffixes?.['022'], undefined, 'no legacy D/B/A affixes rolled on new draws');
   const revBefore = starter.body.session.bookState.rev;
 
   const only = entry.unlocked[entry.unlocked.length - 1].id;
   const single = await post(client, 'book/card-affix', { cardId: '022', equipped: [only] });
   assert.equal(single.response.status, 200);
-  assert.deepEqual(single.body.bookState.cardAffixes['022'].equipped, [only]);
+  assert.deepEqual(single.body.bookState.v5Affixes['022'].equipped, [only]);
   assert.equal(single.body.bookState.rev, revBefore + 1);
-  assert.deepEqual(storedBook(client, single.body.user.id).cardAffixes['022'].equipped, [only]);
+  assert.deepEqual(storedBook(client, single.body.user.id).v5Affixes['022'].equipped, [only]);
 
   const locked = await post(client, 'book/card-affix', { cardId: '022', equipped: ['no-such-affix'] });
   assert.equal(locked.response.status, 400);

@@ -1,9 +1,9 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { AffixLine, GrowthMeter } from "../AffixLine";
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { guideClass } from "../GuideSpotlight";
 import { BookDeckGlyph } from "../IslandGlyphs";
-import { cardMaxAffixSlots, describeUniversalAffix } from "../../book-engine";
+import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
+import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
 import { typeName } from "../../game";
 import { playClick } from "../../utils/sound";
 
@@ -69,12 +69,10 @@ export default function CardInspector({
   if (!item) return null;
   const { card } = item;
   const inDeck = deckIndex >= 0;
-  const maxSlots = cardMaxAffixSlots(item.hasAlt);
-  const exclusive = slot?.exclusiveAffix || item.exclusive;
-  const growth = slot?.growth || item.growth || null;
-  const questStacks = slot?.questStacks ?? item.questStacks ?? 0;
-  const unlocked = item.entry?.unlocked || [];
-  const equipped = item.entry?.equipped || [];
+  const maxSlots = maxSubAffixSlots(item.hasAlt);
+  const primary = item.primary || getPrimaryAffixView(card, { hasAltArt: item.hasAlt });
+  const v5Unlocked = item.v5Unlocked || [];
+  const v5EquippedIds = item.v5Entry?.equipped || [];
 
   return (
     <div
@@ -101,32 +99,66 @@ export default function CardInspector({
         </button>
       </header>
 
-      {item.deckCard ? (
-        <div className="gb-insp-lines">
-          <AffixLine affix={exclusive} compact detail={{ cardName: card.name, cardId: item.id, growth }} />
-          {growth && <GrowthMeter growth={growth} compact />}
-          {unlocked.map((a) => {
-            const info = describeUniversalAffix(a);
-            if (!info) return null;
-            const isOn = equipped.includes(a.id);
-            const live = slot?.activeAffixes?.find((x) => x.id === a.id);
-            return (
-              <AffixLine
-                key={a.id}
-                affix={live && isOn ? live : info}
-                compact
-                active={isOn}
-                stacks={a.id === "quest" ? questStacks : null}
-                onToggle={unlocked.length > 1 || !isOn ? () => onToggleAffix?.(item, a.id) : null}
-                toggleHint={`可装 ${maxSlots} 条`}
-                detail={{ cardName: card.name, questStacks }}
-              />
-            );
-          })}
-          {unlocked.length === 0 && <small className="gb-insp-note">再抽到这张卡，会长出随机词条。</small>}
-          {unlocked.length > 1 && (
+      {item.deckCard && primary ? (
+        <div className="gb-insp-lines" style={{ display: "grid", gap: 8 }}>
+          <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+              <strong style={{ fontSize: 13, color: "var(--cream)" }}>
+                {primary.name} · Lv.{primary.level}
+              </strong>
+              <small style={{ color: "var(--sun)", fontFamily: "var(--font-num)" }}>
+                {primary.maxed ? "已满级" : `${primary.exp}/${primary.nextExp} 经验`}
+              </small>
+            </div>
+            <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
+              {primary.effectLine}
+            </p>
+            <div className="gi-wtile-track" aria-hidden="true">
+              <div className="gi-wtile-fill" style={{ width: `${Math.round(primary.progress * 100)}%` }} />
+            </div>
+            {primary.altBoostLabel && (
+              <small style={{ color: "var(--sun-hi)", fontSize: 11 }}>{primary.altBoostLabel}</small>
+            )}
+          </div>
+
+          {v5Unlocked.length > 0 ? (
+            <div style={{ display: "grid", gap: 6 }}>
+              {v5Unlocked.map((sub) => {
+                const isOn = v5EquippedIds.includes(sub.id);
+                const canToggle = Boolean(onToggleAffix) && (v5Unlocked.length > 1 || !isOn);
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    disabled={busy || !canToggle}
+                    onClick={() => canToggle && onToggleAffix?.(item, sub.id)}
+                    className={"gi-buff-chip " + (isOn ? "is-sun" : "is-night")}
+                    style={{
+                      justifyContent: "space-between",
+                      width: "100%",
+                      minHeight: 34,
+                      cursor: canToggle ? "pointer" : "default",
+                      opacity: isOn ? 1 : 0.72,
+                    }}
+                    title={sub.detail}
+                  >
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <b>{sub.short}</b>
+                      <span>{sub.text}</span>
+                    </span>
+                    {isOn && <Check size={14} aria-hidden="true" />}
+                  </button>
+                );
+              })}
+              {v5Unlocked.length > 1 && (
+                <small className="gb-insp-note">
+                  点击切换装备 · 最多可装 {maxSlots} 条{item.hasAlt ? "" : "（异画可装 2 条）"}
+                </small>
+              )}
+            </div>
+          ) : (
             <small className="gb-insp-note">
-              右侧切换装备 · 可装 {maxSlots} 条{item.hasAlt ? "" : "（异画可装 2 条）"}
+              暂无副词条（拆包 28% 概率或异画觉醒 A/S/SS 辅助副词条）
             </small>
           )}
         </div>

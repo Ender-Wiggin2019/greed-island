@@ -127,8 +127,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     badge: "光环",
     shortChip: "079 彩虹钻石",
     title: "彩虹折射",
-    summary: "Book! 里的稀有度越杂，开库乘算越高。",
-    unlockNotice: "放进 Book!：稀有度越杂，开库乘算越高。",
+    summary: "常驻全幅异画爆率提升与奇运底线守护。",
+    unlockNotice: "放进 Book!：常驻异画爆率提升，并强化奇运回涌。",
     tone: "prismatic",
   }),
   [SILVER_HOUND_CARD_ID]: Object.freeze({
@@ -151,8 +151,8 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     badge: "光环",
     shortChip: "081 蓝色行星",
     title: "星蓝辉光",
-    summary: "Book! 出战卡越多，开库倍率越高。",
-    unlockNotice: "放进 Book!：出战卡越多，开库倍率越高。",
+    summary: "Book! 出战伙伴越多，全队工作台产出与成长加速越高。",
+    unlockNotice: "放进 Book!：出战伙伴越多，全队工作台加速越高。",
     tone: "cosmos",
   }),
   [ANGEL_BREATH_CARD_ID]: Object.freeze({

@@ -1452,6 +1452,7 @@ export function normalizeBookState(raw, {
 export function resolveDeckSlots({
   deck = [],
   cardAffixes = {},
+  v5Affixes = {},
   altCardIds = new Set(),
   catalogById = new Map(),
   ownedCardIds = new Set(),
@@ -1496,7 +1497,18 @@ export function resolveDeckSlots({
         const info = describeUniversalAffix({ id: a.id, rank: effectiveRank });
         return { ...info, baseRank: a.rank, boosted: info.rank !== a.rank };
       });
-    const expand = activeAffixes.find((a) => a.id === "expand");
+    const legacyExpand = activeAffixes.find((a) => a.id === "expand");
+    let expand = legacyExpand;
+    const v5Entry = v5Affixes?.[id];
+    if (v5Entry && Array.isArray(v5Entry.equipped) && v5Entry.equipped.includes("expand")) {
+      const v5Item = Array.isArray(v5Entry.unlocked) ? v5Entry.unlocked.find((a) => a?.id === "expand") : null;
+      const r = String(v5Item?.rank || "A").toUpperCase();
+      const v5Cost = r === "A" ? 0.5 : 0;
+      const v5Pages = r === "SS" ? 1 : 0;
+      if (!expand || v5Cost < (expand.value?.cost ?? 1) || v5Pages > (expand.value?.pages ?? 0)) {
+        expand = { id: "expand", rank: r, value: { cost: v5Cost, pages: v5Pages } };
+      }
+    }
     if (spec?.pages) bonusPages += spec.pages;
     if (expand?.value?.pages) bonusPages += expand.value.pages;
     return { id, card, exp, level, spec, entry, activeAffixes, expand, leftId, rightId };
@@ -1559,6 +1571,7 @@ function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById } = {}) {
   return resolveDeckSlots({
     deck: s.deck,
     cardAffixes: s.cardAffixes,
+    v5Affixes: s.v5Affixes,
     cardExp: s.cardExp,
     affixStacks: s.affixStacks,
     ownedCardIds,

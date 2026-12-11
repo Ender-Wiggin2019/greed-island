@@ -239,7 +239,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
 
   /* ---------- Batch 4.4a: 10 Fortune & Fate Manipulation ---------- */
   "013": manifest({ cardId: "013", title: "幸运存折", shortTitle: "幸运存折", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "passbook", isTimedOutput: false, cooldownMs: 0, actionLabel: "提取大吉", effectLine: "记录奇运，满百提取必出高罕并提高底运" }),
-  "025": manifest({ cardId: "025", title: "风险骰子", shortTitle: "风险骰子", category: "fortune_fate", mode: "stage", maxLevel: 5, accent: "coral", icon: "dice", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "投掷风险骰", effectLine: "19面大吉赢奇运彩金，084挡大凶" }),
+  "025": manifest({ cardId: "025", title: "风险骰子", shortTitle: "风险骰子", category: "fortune_fate", mode: "stage", maxLevel: 5, accent: "coral", icon: "dice", isTimedOutput: false, cooldownMs: 0, actionLabel: "进入赌台", effectLine: "进入 3D 赌台投掷二十面风险骰" }),
   "015": manifest({ cardId: "015", title: "任性魔神", shortTitle: "任性魔神", category: "fortune_fate", mode: "stage", maxLevel: 1, accent: "violet", icon: "lamp", isTimedOutput: true, cooldownMs: 12 * MIN_MS, actionLabel: "摩擦神灯", effectLine: "蓄满愿力召唤魔神，三选一强力心愿奖励" }),
   "024": manifest({ cardId: "024", title: "如果电视", shortTitle: "如果电视", category: "fortune_fate", mode: "stage", maxLevel: 3, accent: "sky", icon: "tv", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "调台锁定", effectLine: "调 3 预告频道，钦定下次事件类型" }),
   "011": manifest({ cardId: "011", title: "黄金天秤", shortTitle: "黄金天秤", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "sun", icon: "scale", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "权衡机缘", effectLine: "二选一获益，并在事件高亮最优项" }),
@@ -283,6 +283,129 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
 });
 
 export const WIDGET_CARD_IDS: readonly string[] = Object.freeze(Object.keys(WIDGET_MANIFESTS));
+
+/**
+ * Concise 1-line primary affix descriptions for all non-widget deckable cards.
+ * Rules: name is ALWAYS 100% identical to card.name; zero Balatro arithmetic jargon.
+ */
+export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.freeze({
+  "000": "全书在岗卡牌主效果与副词条同步升阶",
+  "001": "奇兽伙伴成长加速，并在迷雾事件中庇护",
+  "002": "Book! 容量额外 +2 页，并提升旅途收获",
+  "005": "放入不占书页，并让紧邻卡牌同样不占页",
+  "010": "旅途事件触发稀有奇遇与主线线索概率翻倍",
+  "016": "强化在岗伙伴的被动增益与成长效率",
+  "017": "常驻全幅异画增幅，并大幅提升奇运回涌",
+  "018": "连续购买同款卡包时逐次叠加额外折扣",
+  "019": "免疫岛屿事件中的所有负面惩罚与扣币",
+  "021": "猎人对决开局直接看穿对手下一步意图",
+  "023": "每次触发旅途事件额外附赠随机实用好礼",
+  "028": "切换 Book! 预设或调整姿态时额外送奇运",
+  "030": "遭遇风险骰子大凶或波折时减免一半损失",
+  "031": "强化在岗组件互动收益，额外推进旅途",
+  "032": "领取产出或奇运时额外附带一份共鸣回礼",
+  "033": "放宽 Book! 编排限制，辅助邻位伙伴成长",
+  "047": "在岗定时产出与充能组件冷却速度 ×1.6",
+  "048": "在岗期间为相邻卡牌提升副词条生效档位",
+  "052": "每次抽到本卡时立刻献上 25 金币珍珠礼金",
+  "053": "提升生态包奇兽出现率与奇兽伙伴亲密成长",
+  "055": "遭遇对手抢夺后积蓄战意，下场对决收益翻倍",
+  "057": "Book! 容量额外 +2 页，稳固在岗组件状态",
+  "058": "在岗期间有概率让组件互动连续生效两次",
+  "059": "提升打工产出类组件的金币收益与成长速度",
+  "064": "高额放大商店奇运积累与全幅异画出现率",
+  "065": "在岗卡牌每次触发互动额外多得 +1 成长经验",
+  "066": "Book! 保留空页时，提升全场组件冷却速度",
+  "067": "放入 Book! 后稳步提高旅途事件奖励档位",
+  "068": "显著强化在岗组件连续触发与成长上限",
+  "070": "强化打工类与探索类组件的保底金币产出",
+  "071": "提升拆包多开 1 张卡与返还卡包券的概率",
+  "073": "高风险高回报，显著放大全幅异画与珍品率",
+  "074": "在岗伙伴越多，全队打工与奇运加成越高",
+  "075": "大幅提升极品奇遇权重，奇遇波动更刺激",
+  "076": "拆包与事件互动后加速推进岛屿旅途进度",
+  "077": "常驻全幅异画出现率 ×1.5",
+  "078": "Book! 留出空页时大幅提升高罕卡与异画率",
+  "079": "常驻全幅异画增幅，并强化奇运底线回涌",
+  "080": "放入不占书页，且让右侧卡牌仅占半页",
+  "081": "常驻奇运底线回涌，并加速工作台产出节奏",
+  "082": "猎人对决被对手偷袭时自动反击夺回 1 张卡",
+  "083": "猎人对决施放进攻咒语时无视对手防壁与暗幕",
+  "084": "挡下风险骰子大凶，且对决防壁升级为反射",
+  "085": "猎人对决开局自动获得 1 层免伤念甲护盾",
+  "086": "猎人对决逃跑必成功，并顺手震落对手战利品",
+  "087": "免疫大凶厄运与传送类咒语，守护已得战利品",
+  "088": "大幅增强对决压制力，更快击溃对手气势",
+  "090": "交手过的对手再次相遇时直接全明牌展示底牌",
+  "091": "猎人对决每回合允许连续施放 2 张对决咒语",
+  "092": "在岗时协助复制首格伙伴的常驻增益效果",
+  "094": "猎人对决偷窃时优先锁定对手最稀有的卡牌",
+  "095": "面对拦路事件可从容脱身并保留全部战利品",
+  "100": "每解锁一款卡包，提升全岛旅途探索效率",
+  "101": "每解锁一款卡包，提升稀有奇遇与旅途奖励",
+  "102": "商店卡包降价 8%，并提升拆包返券概率",
+  "110": "全店卡包降价 10%，且全幅异画出现率 ×1.3",
+  "163": "虚弱的村民，期待救治后蜕变为健康村民",
+  "263": "精神抖擞的村民，在岗时定期送上旅途谢礼",
+  "266": "玛莎多拉商路通行，常驻全店卡包降价 5%",
+  "572": "沉稳巨躯，在岗大幅提升打工产出与对决气势",
+  "598": "与奇兽伙伴同行时，提升旅途进度与成长速度",
+  "607": "每次抽到本卡时立刻兑付 10 金币现钞",
+  "673": "微光绿藻，在岗提供温和的奇运与成长辅助",
+  "697": "常驻全幅异画出现率小幅提升（×1.08）",
+  "711": "灵巧巡游，在岗微幅加速组件充能与旅途进度",
+  "1217": "岛屿鲜鱼，在岗为水栖奇兽与池塘提供加成",
+  "7018": "深水珍稀奇鱼，在岗提升水栖伙伴成长与奇运",
+  "14170": "特种燃油，辅助机械类与锻造类组件提速",
+  "21449": "朴实垫石，在岗提供稳健的旅途与基础守护",
+  "25008": "厚重岩石，在岗稳固对决防线与打工节拍",
+  "unnumbered-antique-clock": "黄铜座钟，令在岗组件运转与冷却略微加快",
+  "unnumbered-cursed-statue-of-lady-luck": "极端际遇，放大拆包高罕波动与奇遇惊喜",
+  "unnumbered-gold-dust-girl-guard": "沉默铁卫，守护金粉秘宝并略微提升奇运",
+  "unnumbered-holy-golden-flag": "庄严战旗，在猎人对决正面交锋中增强气势",
+  "unnumbered-non-beckoning-cat": "偏爱异色珍品，常驻全幅异画出现率 ×1.5",
+  "unnumbered-someones-colored-paper": "资深猎人签名，按图鉴收录推进旅途收获",
+  "unnumbered-white-spear-of-glory": "骑士长枪，猎人对决中强化穿透与压制力",
+});
+
+export function getPrimaryAffixView(
+  card: { id: string; name: string; type?: string } | null | undefined,
+  opts: { exp?: number; hasAltArt?: boolean } = {},
+): {
+  cardId: string;
+  name: string;
+  effectLine: string;
+  isWidget: boolean;
+  level: number;
+  maxLevel: number;
+  exp: number;
+  nextExp: number | null;
+  progress: number;
+  maxed: boolean;
+  hasAltArt: boolean;
+  altBoostLabel: string | null;
+} | null {
+  if (!card) return null;
+  const cid = String(card.id);
+  const m = WIDGET_MANIFESTS[cid] ?? null;
+  const isEgg = EGG_SET.has(cid);
+  const lv = computeCardLevelFromExp(opts.exp ?? 0, m?.maxLevel ?? 5, isEgg);
+  const hasAltArt = Boolean(opts.hasAltArt);
+  return {
+    cardId: cid,
+    name: card.name,
+    effectLine: m?.effectLine ?? PASSIVE_PRIMARY_EFFECTS[cid] ?? `${card.name}专属特权生效`,
+    isWidget: Boolean(m),
+    level: lv.level,
+    maxLevel: lv.maxLevel,
+    exp: lv.exp,
+    nextExp: lv.nextExp,
+    progress: lv.progress,
+    maxed: lv.maxed,
+    hasAltArt,
+    altBoostLabel: hasAltArt ? "全幅异画 · 主效果 +20% · 双副词条槽" : null,
+  };
+}
 
 export function getWidgetManifest(cardId: string): WidgetManifest | null {
   return WIDGET_MANIFESTS[String(cardId)] ?? null;
@@ -331,6 +454,13 @@ export interface WidgetEngineContext {
   altCardIds?: Set<string> | string[];
   collection?: Record<string, number>;
   unlockedPacks?: string[];
+  /** Live Risky Dice state from session.dice (single source of truth for 025) */
+  dice?: {
+    ownsDice?: boolean;
+    charges?: number;
+    maxCharges?: number;
+    nextInMs?: number;
+  } | null;
 }
 
 function ensureWidgetEntry(bookState: WidgetEngineBookState, cardId: string, now: number): WidgetStateEntry {
@@ -677,7 +807,7 @@ export function evaluateWidgetViews(
 
     const effectiveSpeed = buffEval.widgetSpeedMult * subMods.hasteMult;
     const rawCdMs = Math.max(0, (Number(entry.cooldownUntil) || 0) - now);
-    const cooldownRemainingMs = Math.round(rawCdMs);
+    let cooldownRemainingMs = Math.round(rawCdMs);
     const stance = entry.stance ?? manifestItem.stances?.[0]?.id ?? null;
     const stanceSpec = manifestItem.stances?.find((s) => s.id === stance) ?? null;
 
@@ -867,6 +997,19 @@ export function evaluateWidgetViews(
         status = "ready";
         statusLine = "勾选卡包盖章";
       }
+    } else if (cardId === "025") {
+      const realMax = Math.max(1, Math.floor(Number(ctx.dice?.maxCharges) || 5));
+      const realCharges = Math.max(0, Math.min(realMax, Math.floor(Number(ctx.dice?.charges ?? realMax))));
+      const realNextMs = Math.max(0, Math.floor(Number(ctx.dice?.nextInMs) || 0));
+      charges = realCharges;
+      maxCharges = realMax;
+      cooldownRemainingMs = realCharges > 0 ? 0 : realNextMs;
+      progressRatio = realCharges / realMax;
+      progressLabel = `${realCharges}/${realMax}`;
+      ready = realCharges > 0;
+      status = ready ? "ready" : "cooldown";
+      statusLine = ready ? `可掷 ${realCharges}/${realMax} 次` : "骰子充能中";
+      actionLabel = "进入赌台";
     } else if (cardId === "026" || cardId === "062" || cardId === "035" || cardId === "014" || cardId === "020") {
       progressRatio = 1;
       ready = true;
@@ -1489,34 +1632,11 @@ export function interactWithWidget(
     }
 
     case "025": {
-      const roll = Math.floor(random() * 20) + 1;
-      const isCurse = roll === 20;
-      const hasPaladin = deck.includes("084");
-      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-      if (isCurse && hasPaladin) {
-        result.soundCue = "buff";
-        result.statusText = "掷出大凶！084 圣骑士首饰圣光弹开厄运！";
-        result.meta = { roll, outcome: "deflected" };
-      } else if (isCurse) {
-        const penalty = Math.min(Math.max(0, Number(ctx.walletCoins) || 0), 15);
-        entry.custom = { ...(entry.custom || {}), streak: 0 };
-        result.coinsDelta = -penalty;
-        result.soundCue = "shears";
-        result.statusText = `掷出 20 面大凶，损失 ${penalty} 金币`;
-        result.meta = { roll, outcome: "curse" };
-      } else {
-        const streak = Math.min(8, (Math.floor(Number(entry.custom?.streak) || 0)) + 1);
-        entry.custom = { ...(entry.custom || {}), streak };
-        const luckGain = Math.round((8 + streak * 2) * effMult);
-        const coinGain = Math.round((6 + streak * 3) * effMult);
-        result.luckDelta += luckGain;
-        result.coinsDelta += coinGain;
-        result.soundCue = "coin";
-        result.statusText = `大吉连胜 ×${streak}！奇运 +${luckGain}，彩金 +${coinGain}`;
-        result.rewards.push({ kind: "luck", amount: luckGain, label: `奇运 +${luckGain}` });
-        result.rewards.push({ kind: "coins", amount: coinGain, label: `+${coinGain}` });
-        result.meta = { roll, outcome: "lucky", streak };
-      }
+      // 025 Risky Dice opens the dedicated 3D Dorias Risky Dice full-screen stage (POST /api/luck/event).
+      // Never roll a duplicate off-stage dice here.
+      result.soundCue = "dial";
+      result.statusText = "请进入 3D 多利亚斯赌台投掷二十面风险骰";
+      result.meta = { openDiceStage: true };
       break;
     }
 

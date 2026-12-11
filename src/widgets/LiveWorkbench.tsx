@@ -31,6 +31,13 @@ export interface LiveWorkbenchProps {
   cardsById?: Map<string, { id: string; name: string; type?: string }>;
   unlockedPacks?: Array<{ id: string; name: string }>;
   spellCount?: number;
+  dice?: {
+    ownsDice?: boolean;
+    charges?: number;
+    maxCharges?: number;
+    nextInMs?: number;
+  } | null;
+  tutorialStep?: string;
   onInteract: (payload: WidgetInteractionPayload, source?: HTMLElement | null) => Promise<{ widget?: WidgetInteractionResult } | null>;
   onOpenBook?: () => void;
   onOpenSpells?: () => void;
@@ -50,6 +57,8 @@ export default function LiveWorkbench({
   cardsById,
   unlockedPacks,
   spellCount = 0,
+  dice = null,
+  tutorialStep = "done",
   onInteract,
   onOpenBook,
   onOpenSpells,
@@ -77,8 +86,8 @@ export default function LiveWorkbench({
   }, [deck, now, safeBook]);
 
   const evalCtx = useMemo(
-    () => ({ now, luck, walletCoins, ownedCardIds, altCardIds }),
-    [altCardIds, luck, now, ownedCardIds, walletCoins],
+    () => ({ now, luck, walletCoins, ownedCardIds, altCardIds, dice }),
+    [altCardIds, dice, luck, now, ownedCardIds, walletCoins],
   );
 
   const buffEval = useMemo(() => evaluateActiveBuffs(safeBook, evalCtx), [evalCtx, safeBook]);
@@ -146,12 +155,18 @@ export default function LiveWorkbench({
   }
 
   function handleTilePrimary(view: WidgetRuntimeView, source: HTMLElement | null) {
+    // 025 Risky Dice directly enters the full-screen 3D Dorias casino stage (no invented quick-roll!)
+    if (view.cardId === "025") {
+      onOpenDiceStage?.();
+      return;
+    }
     if (view.manifest.mode === "drawer" || view.manifest.mode === "stage") {
       setActiveDrawerCardId(view.cardId);
       return;
     }
     void dispatchInteract({ cardId: view.cardId, action: "primary" }, source);
   }
+  void tutorialStep;
 
   function handleBuffClick(buff: ActiveBuffBadge) {
     onInspectCard?.(buff.cardId);
@@ -232,7 +247,6 @@ export default function LiveWorkbench({
         unlockedPacks={unlockedPacks}
         busy={Boolean(busyCardId)}
         onSubmit={dispatchInteract}
-        onOpenDiceStage={onOpenDiceStage}
         onClose={() => setActiveDrawerCardId(null)}
       />
     </>

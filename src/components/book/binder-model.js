@@ -5,14 +5,13 @@
  * ============================================================================ */
 
 import {
-  describeExclusiveAffix,
-  describeUniversalAffix,
   getExclusiveSpec,
   growthView,
   isGameDeckCard,
-  normalizeCardAffixEntry,
 } from "../../book-engine.js";
 import { getRarityTier } from "../../utils/rarity.js";
+import { describeSubAffix, normalizeCardAffixStateV5 } from "../../domain/sub-affixes.ts";
+import { getPrimaryAffixView, getWidgetManifest } from "../../domain/widgets-engine.ts";
 
 export const PER_PAGE = 12; // 4 × 3 sleeves per binder page (desktop and phone)
 
@@ -39,14 +38,13 @@ export const RANK_FILTERS = [
   { id: "matte", label: "D–H", tone: "d" },
 ];
 
-/** Exclusive-effect categories (v4). `glyph` is a KeywordGlyph kind, or "growth". */
+/** Card-function filter categories (v5: widget roles + Book! space + growth + pack). */
 export const AFFIX_FILTERS = [
   { id: "base", label: "产出", glyph: "base" },
-  { id: "mult", label: "倍率", glyph: "mult" },
+  { id: "mult", label: "奇兽与Buff", glyph: "chain" },
   { id: "page", label: "页数", glyph: "page" },
-  { id: "chain", label: "联动", glyph: "chain" },
-  { id: "growth", label: "成长", glyph: "growth" },
-  { id: "luck", label: "开包", glyph: "luck" },
+  { id: "growth", label: "成长与孵蛋", glyph: "growth" },
+  { id: "luck", label: "奇运与商店", glyph: "luck" },
 ];
 
 export const SORTS = [
@@ -97,7 +95,8 @@ export function specMatches(spec, filter, expand = false) {
  * affix shelf, level-resolved exclusive effect, growth view (cardExp; 093 uses
  * the unique collection size) and 历练 stacks.
  */
-export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes = {}, cardExp = {}, affixStacks = {}, uniqueOwned = null }) {
+export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes = {}, v5Affixes = {}, cardExp = {}, affixStacks = {}, uniqueOwned = null }) {
+  void cardAffixes;
   const deckSet = new Set(deck.map(String));
   const list = [];
   let collected = uniqueOwned;
@@ -115,22 +114,27 @@ export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes =
     const discovered = isGM || normal + alt > 0;
     const deckCard = discovered && !isGM && isGameDeckCard(card);
     const hasAlt = alt > 0;
-    let entry = null;
-    let equipped = [];
+    let v5Entry = null;
+    let v5Unlocked = [];
+    let v5Equipped = [];
     let expand = false;
     let growth = null;
+    let primary = null;
     let exp = 0;
     if (deckCard) {
-      entry = normalizeCardAffixEntry(cardAffixes?.[card.id], hasAlt);
-      equipped = entry.equipped
-        .map((aid) => entry.unlocked.find((a) => a.id === aid))
-        .filter(Boolean)
-        .map(describeUniversalAffix)
-        .filter(Boolean);
-      expand = entry.equipped.includes("expand");
       exp = id === "093" ? collected : Math.max(0, Number(cardExp?.[id]) || 0);
+      v5Entry = normalizeCardAffixStateV5(v5Affixes?.[card.id], hasAlt);
+      v5Unlocked = v5Entry.unlocked.map((a) => describeSubAffix(a)).filter(Boolean);
+      v5Equipped = v5Entry.equipped
+        .map((aid) => v5Entry.unlocked.find((a) => a.id === aid))
+        .filter(Boolean)
+        .map((a) => describeSubAffix(a))
+        .filter(Boolean);
+      expand = v5Entry.equipped.includes("expand");
       growth = growthView(id, exp);
+      primary = getPrimaryAffixView(card, { exp, hasAltArt: hasAlt });
     }
+    const widgetManifest = deckCard ? getWidgetManifest(id) : null;
     list.push({
       key: id,
       id,
@@ -147,12 +151,19 @@ export function buildBinderEntries({ cards = [], owned, deck = [], cardAffixes =
       variant: hasAlt ? "alt" : "normal",
       deckCard,
       inDeck: deckSet.has(id),
-      entry,
-      equipped,
+      entry: v5Entry,
+      v5Entry,
+      v5Unlocked,
+      v5Equipped,
+      equipped: v5Equipped,
       expand,
       growth,
+      primary,
+      widgetManifest,
       questStacks: deckCard ? Math.max(0, Math.floor(Number(affixStacks?.[id]) || 0)) : 0,
-      exclusive: deckCard ? describeExclusiveAffix(card, { exp }) : null,
+      exclusive: primary
+        ? { id: `primary_${id}`, kind: "exclusive", name: primary.name, text: primary.effectLine, rank: card.rank || "A", level: primary.level }
+        : null,
       spec: deckCard ? getExclusiveSpec(card, { exp }) : null,
       tier: getRarityTier(card),
     });

@@ -13,7 +13,6 @@ export interface WidgetDrawerModalProps {
   unlockedPacks?: Array<{ id: string; name: string }>;
   busy?: boolean;
   onSubmit: (payload: WidgetInteractionPayload, source: HTMLElement | null) => Promise<void> | void;
-  onOpenDiceStage?: () => void;
   onClose: () => void;
 }
 
@@ -39,7 +38,6 @@ export default function WidgetDrawerModal({
   ],
   busy = false,
   onSubmit,
-  onOpenDiceStage,
   onClose,
 }: WidgetDrawerModalProps) {
   const [selectedTarget, setSelectedTarget] = useState<string>("");
@@ -521,36 +519,6 @@ export default function WidgetDrawerModal({
             >
               享用秘制大餐
             </button>
-          </div>
-        )}
-
-        {/* 025 风险骰子: Quick roll or open 3D Dorias Casino Stage */}
-        {cardId === "025" && (
-          <div className="gi-wmodal-stage-pad">
-            <span className="gi-eyebrow">多利亚斯赌台 · 二十面风险骰</span>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button
-                type="button"
-                className="gi-btn"
-                disabled={busy}
-                onClick={(e) => submit({ cardId, action: "primary" }, e.currentTarget)}
-              >
-                桌面快掷一骰
-              </button>
-              {onOpenDiceStage && (
-                <button
-                  type="button"
-                  className="gi-btn gi-btn--coral"
-                  onClick={() => {
-                    playClick();
-                    onClose();
-                    onOpenDiceStage();
-                  }}
-                >
-                  进入 3D 赌台
-                </button>
-              )}
-            </div>
           </div>
         )}
 
