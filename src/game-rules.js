@@ -628,6 +628,19 @@ export const RARE_PACK_RANK_SHARES = Object.freeze({
   A: 71,
 });
 
+// Dedicated bucket shares for consumable Spell Packs (prevents lone ranks from distorting
+// ammo rates and gives players exciting S/SS heist trump pulls ~32% per 3-card pack).
+export const SPELL_PACK_RANK_SHARES = Object.freeze({
+  SS: 2,
+  S: 10,
+  A: 22,
+  B: 26,
+  C: 18,
+  D: 10,
+  E: 7,
+  F: 5,
+});
+
 function canonicalRankKey(card) {
   const r = String(card?.rank ?? "").trim().toUpperCase();
   if (!r || r === "-") return "—";
@@ -655,12 +668,15 @@ export function cardDropWeights(pool, pack, luck = 0) {
     counts[r] = (counts[r] || 0) + 1;
   }
   const isRare = pack?.filter === "rare" || pack?.id === "rare";
+  const isSpell = pack?.filter === "spell" || pack?.id === "spell";
   return pool.map((card) => {
     const r = canonicalRankKey(card);
     const n = counts[r] || 1;
     const base = isRare
       ? (RARE_PACK_RANK_SHARES[r] ?? 10) / n
-      : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.45);
+      : isSpell
+        ? (SPELL_PACK_RANK_SHARES[r] ?? 5) / n
+        : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.45);
     return base * luckWeightMultiplier(r, luck);
   });
 }
@@ -959,7 +975,10 @@ export function computeNextLuck({
   for (const draw of drawList) {
     const card = catalogById instanceof Map ? catalogById.get(String(draw.id)) : null;
     const rank = canonicalRankKey(card);
-    if (draw.variant === "alt" || rank === "SS" || rank === "S") {
+    const isSpell = card?.type === "spell";
+    // Consumable normal S-rank spells should NOT wipe Luck saved for slot/rare packs;
+    // Full-Art Alt pulls, SS Mythics, and 100/100 max-luck redemptions still trigger reset.
+    if (draw.variant === "alt" || rank === "SS" || (rank === "S" && !isSpell)) {
       hitJackpot = true;
     }
     const baseGain = LUCK_GAIN_BY_RANK[rank] ?? 12;

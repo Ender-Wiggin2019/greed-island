@@ -1812,33 +1812,34 @@ export default function BookStage({
               <div
                 className={
                   "gb-yield" +
-                  (!hasVaultInBook ? " is-none" : harvestPreview.ready ? " is-ready" : " is-wait") +
+                  (deck.length === 0 ? " is-none" : " is-ready") +
                   (drag ? " is-preview" : "")
                 }
                 role="status"
                 aria-live="polite"
               >
                 <span className="gb-yield-icon" aria-hidden="true">
-                  {hasVaultInBook && !harvestPreview.ready ? <HourglassGlyph size={20} /> : <VaultPouchGlyph size={22} />}
+                  <VaultPouchGlyph size={22} />
                 </span>
                 <span className="gb-yield-text">
-                  {!hasVaultInBook ? (
+                  {deck.length === 0 ? (
                     <>
-                      <b>还没有会攒金币的卡</b>
-                      <small>放入带金库的卡，它会自己攒金币</small>
-                    </>
-                  ) : harvestPreview.ready ? (
-                    <>
-                      <small>{drag ? "放下后，回商店开库约得" : "回商店开库，约得"}</small>
-                      <b className="gi-coins">
-                        <Coin size="sm" />
-                        {Number(harvestPreview.expectedCoins || 0).toLocaleString("zh-CN")}
-                      </b>
+                      <b>Book! 当前空置</b>
+                      <small>拖入产金卡、奇蛋或对决武装，在商店与对决中实时生效</small>
                     </>
                   ) : (
                     <>
-                      <b>金库正在攒金币</b>
-                      <small>攒好后回商店开库领取</small>
+                      <b>
+                        已装备 {deck.length} 张出战卡
+                        {deck.some((cid) => hasCardTag(String(cid), "armory"))
+                          ? `（含 ${deck.filter((cid) => hasCardTag(String(cid), "armory")).length} 张对决武装）`
+                          : ""}
+                      </b>
+                      <small>
+                        {drag
+                          ? "松手即生效 · 切换预设无冷却且保留满额充能"
+                          : "回到商店工作台实时生效 · 遭遇猎人前可一键切换预设"}
+                      </small>
                     </>
                   )}
                 </span>

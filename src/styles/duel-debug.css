@@ -1,0 +1,262 @@
+/* ==========================================================================
+   DUEL SANDBOX (#admin/duel) — In-memory testing workbench for BattleStage
+   ========================================================================== */
+
+.dd-page {
+  min-height: 100dvh;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px clamp(14px, 3vw, 28px) 64px;
+  color: var(--on-night);
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+
+.dd-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.dd-header-left {
+  display: grid;
+  gap: 5px;
+}
+.dd-back {
+  color: var(--sun);
+  font: 600 13.5px/1.2 var(--font-body);
+  text-decoration: none;
+}
+.dd-back:hover { text-decoration: underline; }
+.dd-sub {
+  margin: 0;
+  font: 500 13.5px/1.45 var(--font-body);
+  color: var(--on-night-2);
+}
+
+.dd-banner {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  color: var(--ink-900);
+  font: 600 13.5px/1.4 var(--font-body);
+  box-shadow: var(--pop-1), inset 5px 0 0 var(--sun);
+}
+
+.dd-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.dd-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+}
+.dd-card--wide {
+  grid-column: 1 / -1;
+}
+.dd-section-title {
+  margin: 0;
+  font: 400 18px/1.2 var(--font-display);
+  color: var(--cream);
+}
+
+.dd-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dd-pill {
+  min-height: 34px;
+  padding: 0 12px;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-pill);
+  background: var(--night-800);
+  color: var(--on-night-2);
+  font: 600 12.5px/1 var(--font-body);
+  cursor: pointer;
+}
+.dd-pill.is-on {
+  border-color: var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.dd-npc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.dd-preset-list {
+  display: grid;
+  gap: 8px;
+}
+.dd-choice {
+  display: grid;
+  gap: 3px;
+  padding: 9px 11px;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-sm);
+  background: var(--night-800);
+  color: var(--on-night);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.dd-choice:hover { transform: translateY(-1px); border-color: var(--sun); }
+.dd-choice.is-on {
+  border-color: var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+}
+.dd-choice b { font: 400 14.5px/1.2 var(--font-display); }
+.dd-choice small { font: 500 11.5px/1.3 var(--font-body); opacity: 0.78; }
+
+.dd-quick-tips {
+  padding: 10px 12px;
+  border: 1.5px dashed var(--on-night-line-2);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--night-950) 45%, transparent);
+  font: 500 12.5px/1.5 var(--font-body);
+  color: var(--on-night-2);
+}
+.dd-quick-tips strong { color: var(--sun); }
+.dd-quick-tips ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+.dd-armory-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dd-armory-btns {
+  display: flex;
+  gap: 8px;
+}
+.dd-mini-btn {
+  min-height: 30px;
+  padding: 0 11px;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-pill);
+  background: var(--night-800);
+  color: var(--on-night);
+  font: 600 12px/1 var(--font-body);
+  cursor: pointer;
+}
+.dd-mini-btn:hover { border-color: var(--sun); color: var(--sun); }
+
+.dd-armory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 8px;
+}
+.dd-armory-opt {
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-sm);
+  background: var(--night-800);
+  color: var(--on-night);
+  text-align: left;
+  cursor: pointer;
+}
+.dd-armory-opt.is-on {
+  border-color: var(--ink-900);
+  background: color-mix(in srgb, var(--sky) 34%, var(--paper));
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.dd-armory-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dd-armory-top b { font: 400 14px/1.15 var(--font-display); }
+.dd-armory-top i {
+  padding: 1px 5px;
+  border: 1px solid var(--ink-900);
+  border-radius: 4px;
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-num);
+  font-style: normal;
+}
+.dd-armory-opt small { font: 500 11.5px/1.3 var(--font-body); opacity: 0.85; }
+
+.dd-launch-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1.5px dashed var(--on-night-line);
+  font: 600 13px/1.3 var(--font-body);
+  color: var(--on-night-2);
+}
+
+/* Floating live mutator bar above BattleStage in sandbox mode only */
+.dd-live-bar {
+  position: fixed;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  z-index: 140;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--night-950) 92%, transparent);
+  box-shadow: var(--pop-2);
+  max-width: calc(100vw - 20px);
+}
+.dd-live-tag {
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 11.5px/1 var(--font-display);
+}
+.dd-live-bar button {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1.25px solid var(--on-night-line-2);
+  border-radius: var(--r-pill);
+  background: var(--night-700);
+  color: var(--on-night);
+  font: 600 11.5px/1 var(--font-body);
+  cursor: pointer;
+}
+.dd-live-bar button:hover { border-color: var(--sun); color: var(--sun); }
+.dd-live-bar button.is-reset {
+  background: var(--coral);
+  border-color: var(--ink-900);
+  color: var(--ink-900);
+}
+
+@media (max-width: 760px) {
+  .dd-grid { grid-template-columns: minmax(0, 1fr); }
+  .dd-npc-grid { grid-template-columns: minmax(0, 1fr); }
+  .dd-live-bar {
+    top: auto;
+    bottom: 6px;
+    border-radius: var(--r-md);
+  }
+}

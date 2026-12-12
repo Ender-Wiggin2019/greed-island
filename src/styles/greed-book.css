@@ -173,11 +173,10 @@
 
 .gb-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
   padding: 2px 2px 5px;
 }
 .gb-toolbar::-webkit-scrollbar { display: none; }
@@ -251,14 +250,14 @@
 .gb-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 30px;
-  padding: 0 11px;
+  padding: 0 9px;
   border-radius: var(--r-pill);
   border: var(--line-thin) solid var(--on-night-line-2);
   background: var(--panel);
   color: var(--on-night-2);
-  font: 400 14px/1 var(--font-display);
+  font: 400 13.5px/1 var(--font-display);
   white-space: nowrap;
   cursor: pointer;
   transition: transform var(--dur-1) var(--ease-out);

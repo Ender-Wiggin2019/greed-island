@@ -365,9 +365,9 @@ test("v6 E2E (Local): simplified widgets, zero-CD preset rename/swap, consumable
   const candy = await api("consumables/use", post({ cardId: "032", targetCardId: "049" }));
   assert.equal(candy.widget.meta.remaining, 4);
 
-  // 4. First Spell Pack deterministically opens 1015 念视 + 1021 强夺 + 1003 防壁 and spotlights EventProgressBar
+  // 4. First Spell Pack deterministically opens 1015 念视 + 1021 强夺 + 1039 同行 and spotlights EventProgressBar
   const sp = await api("packs/spell/open", { method: "POST", headers: { "Idempotency-Key": "v6-first-spell" }, body: {} });
-  assert.deepEqual(sp.cards.map((c) => c.id), ["1015", "1021", "1003"]);
+  assert.deepEqual(sp.cards.map((c) => c.id), ["1015", "1021", "1039"]);
   assert.equal(sp.session.adventure.firstSpellPackOpened, true);
   assert.equal(sp.session.adventure.eventGauge.ready, true);
   assert.equal(sp.session.adventure.eventGauge.spotlightActive, true);
@@ -379,12 +379,15 @@ test("v6 E2E (Local): simplified widgets, zero-CD preset rename/swap, consumable
   assert.equal(trig.battle.pouch.cards.length, 3);
   assert.equal(trig.session.adventure.firstSpellDuelCompleted, true);
 
-  // 6. Play scripted 1015 念视 -> 1021 强夺 and steal unowned A-rank partner 050!
+  // 6. Play scripted 1015 念视 -> 1021 强夺 (target index 0) -> 1039 同行 guaranteed escape keeping 050!
   const peek = await api("battle/action", post({ kind: "spell", spellId: "1015" }));
   assert.equal(peek.ended, false);
   assert.equal(peek.battle.pouch.cards[0].id, "050");
-  const rob = await api("battle/action", post({ kind: "spell", spellId: "1021" }));
-  assert.equal(rob.ended, true);
-  assert.equal(rob.outcome.result, "win");
-  assert.ok(rob.outcome.cards.some((c) => c.id === "050"), "stole unowned A-rank partner 050!");
+  const rob = await api("battle/action", post({ kind: "spell", spellId: "1021", targetPouchIndex: 0 }));
+  assert.equal(rob.ended, false);
+  const esc = await api("battle/action", post({ kind: "spell", spellId: "1039" }));
+  assert.equal(esc.ended, true);
+  assert.equal(esc.outcome.result, "escaped");
+  assert.ok(esc.outcome.cards.some((c) => c.id === "050"), "stole & escaped with unowned A-rank partner 050!");
+  assert.ok(esc.eventGauge.current >= 50, "1039 同行 escape advances EventGauge +50!");
 });

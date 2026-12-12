@@ -16,13 +16,13 @@
  *               disable with "手头无可用对决咒语" while keeping safe branches open.
  * ============================================================================ */
 
-import { DEFAULT_BATTLE_MODS, SPELLS } from "../spell-engine.js";
+import { DEFAULT_BATTLE_MODS, SPELLS, isBattleSpellDef } from "../spell-engine.js";
 import { getCatalogCard } from "./cards-catalog.ts";
 
 export const FIRST_SPELL_PACK_COMBO: readonly string[] = Object.freeze([
-  "1015", // 念视 — see all pouch cards & enemy intent
-  "1021", // 强夺 — steal rarest card
-  "1003", // 防壁 — block counterattack
+  "1015", // 念视 (A) — see all pouch cards & enemy intent (click to zoom!)
+  "1021", // 强夺 (S) — pierce wall & steal rarest card
+  "1039", // 同行 (A) — guaranteed escape keeping all loot + advance journey!
 ]);
 
 /** Candidate A-rank creature partner cards placed in the tutorial opponent's pouch */
@@ -37,7 +37,7 @@ export const TUTORIAL_DUEL_PARTNER_POOL: readonly string[] = Object.freeze([
 
 const BATTLE_SPELL_IDS: ReadonlySet<string> = new Set(
   Object.values(SPELLS)
-    .filter((s) => s.phase === "battle")
+    .filter((s) => isBattleSpellDef(s))
     .map((s) => String(s.id)),
 );
 
@@ -136,11 +136,14 @@ export function createFirstSpellTutorialDuel(opts: {
     mode: "clash",
     tier: 1,
     turn: 1,
-    maxTurns: 8,
+    maxTurns: 6,
     startedAt: now,
     npc: {
-      resolve: 4,
-      maxResolve: 4,
+      resolve: 5,
+      maxResolve: 5,
+      alert: 0,
+      maxAlert: 3,
+      pinned: 0,
       stunned: 0,
       wall: 0,
       charged: false,
@@ -192,6 +195,10 @@ export function createFirstSpellTutorialDuel(opts: {
       fleeFails: 0,
       castsThisTurn: 0,
       trackedIntentTurn: 0,
+      stealthNextSteal: false,
+      fakeArmorTriggered: false,
+      fakeDecoyUsed: false,
+      stoneDecoyUsed: false,
     },
     walletLost: 0,
     tally: { steals: 0, blocks: 0, deflects: 0, robbed: 0 },
@@ -204,7 +211,7 @@ export function createFirstSpellTutorialDuel(opts: {
       },
       {
         who: "sys",
-        text: "提示：先施放「1015 念视」看穿底牌，再施放「1021 强夺」直接将未收录奇兽收入囊中！",
+        text: "提示：先打「念视」看穿并点开放大对手卡页，再用「强夺」偷走未收录奇兽，最后用「同行」带赃物安全脱身！",
       },
     ],
   };

@@ -464,7 +464,7 @@ test('v5 E2E (Cloudflare D1): full HTTP flow for widgets/interact, preset swap, 
 
   const sp = await req('/api/packs/spell/open', { method: 'POST', headers: { 'Idempotency-Key': 'd1-sp1' }, body: {} });
   assert.equal(sp.status, 200);
-  assert.deepEqual(sp.body.cards.map((c) => c.id), ['1015', '1021', '1003']);
+  assert.deepEqual(sp.body.cards.map((c) => c.id), ['1015', '1021', '1039']);
   assert.equal(sp.body.session.adventure.eventGauge.spotlightActive, true);
 
   const trig = await req('/api/events/trigger', { method: 'POST', body: {} });
@@ -475,8 +475,12 @@ test('v5 E2E (Cloudflare D1): full HTTP flow for widgets/interact, preset swap, 
 
   const peek = await req('/api/battle/action', { method: 'POST', body: { kind: 'spell', spellId: '1015' } });
   assert.equal(peek.status, 200);
-  const rob = await req('/api/battle/action', { method: 'POST', body: { kind: 'spell', spellId: '1021' } });
+  const rob = await req('/api/battle/action', { method: 'POST', body: { kind: 'spell', spellId: '1021', targetPouchIndex: 0 } });
   assert.equal(rob.status, 200);
-  assert.equal(rob.body.ended, true);
-  assert.equal(rob.body.outcome.result, 'win');
+  assert.equal(rob.body.ended, false);
+  const esc = await req('/api/battle/action', { method: 'POST', body: { kind: 'spell', spellId: '1039' } });
+  assert.equal(esc.status, 200);
+  assert.equal(esc.body.ended, true);
+  assert.equal(esc.body.outcome.result, 'escaped');
+  assert.ok(esc.body.outcome.cards.length >= 1);
 });

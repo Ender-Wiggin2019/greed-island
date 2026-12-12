@@ -21,6 +21,7 @@ import {
   type DuelGateCheck,
 } from "./duel-engine.ts";
 import { CARD_CATALOG } from "./cards-catalog.ts";
+import { NPCS, RESERVED_CARD_IDS, startBattle } from "../spell-engine.js";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
@@ -82,7 +83,7 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     unlockPackId: "spell",
     triggerDescription: "完成第 1 章且收录满 7 种卡牌",
     narration: "拐角处的老魔导士掀开绒布，亮出闪烁念光的咒语卡匣：「想要在岛上抢占先机，先拆开你的第一包咒语卡吧！」",
-    rewardText: "解锁「咒语包」并获赠咒语包券 ×1（首包必含念视+强夺+防壁）",
+    rewardText: "解锁「咒语包」并获赠咒语包券 ×1（首包必含念视+强夺+同行）",
     rewardFreePack: "spell",
     qualifies: (f) => f.uniqueOwned >= 7,
   },
@@ -372,7 +373,7 @@ export interface TriggerJourneyResult {
   unlockedPackId?: string | null;
   unlockPages?: number | null;
   storyId?: string | null;
-  battle?: ReturnType<typeof createFirstSpellTutorialDuel> | null;
+  battle?: ReturnType<typeof createFirstSpellTutorialDuel> | Record<string, unknown> | null;
   preview?: PendingEventPreview | null;
   gate: DuelGateCheck;
   gauge: EventGauge;
@@ -476,6 +477,8 @@ export function triggerJourneyEvent(
     mods?: JourneyEventMods;
     /** Optional TV action: "auto" | "confirm" | "reroll" */
     tvAction?: "auto" | "confirm" | "reroll";
+    /** Optional spell-engine context for spawning unified canon NPC battles with full Book! armory mods */
+    battleCtx?: Record<string, unknown>;
     now?: number;
     random?: () => number;
   },
@@ -551,7 +554,7 @@ export function triggerJourneyEvent(
       title: battle.npcName,
       subtitle: "首场咒语教学交锋",
       narration: battle.log[0]?.text || "河滩上的傲慢集卡客挡住了去路！",
-      rewardText: "先用「念视」看穿底牌，再用「强夺」偷走未收录 A 级奇兽伙伴！",
+      rewardText: "先用「念视」看穿并点开放大卡页，再用「强夺」偷走未收录奇兽，最后「同行」跑路！",
       coinsDelta: 0,
       luckDelta: 0,
       freePacks: {},
@@ -634,7 +637,8 @@ export function triggerJourneyEvent(
     if (!gate.allowed) {
       const granted = [
         { id: "1002", variant: "normal" as const },
-        { id: "1003", variant: "normal" as const },
+        { id: "1006", variant: "normal" as const },
+        { id: "1009", variant: "normal" as const },
       ];
       gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
       bookState.eventGauge = gauge;
@@ -643,8 +647,8 @@ export function triggerJourneyEvent(
         nature: "fortune",
         title: "路遇友善的咒语行商",
         subtitle: "咒语补给奇遇",
-        narration: "行商注意到你手头暂缺对决咒语，贴心赠上两张基础防御与侦查咒语以备不时之需。",
-        rewardText: "获得咒语卡「透视」×1、「防壁」×1、+12 金币",
+        narration: "行商注意到你手头暂缺对决咒语，慷慨赠上一套侦查、顺手与脱身咒语以备不时之需。",
+        rewardText: "获得咒语卡「透视」×1、「扒手」×1、「再来」×1、+12 金币",
         coinsDelta: Math.round(12 * rewardMult),
         luckDelta: 0,
         freePacks: {},
@@ -656,32 +660,64 @@ export function triggerJourneyEvent(
       return supplyRes;
     }
 
-    const battle = createFirstSpellTutorialDuel({ ownedCardIds: opts.facts.ownedCardIds, now });
-    battle.tutorial = false;
-    battle.npcId = "wandering_hunter";
-    battle.npcName = "荒野巡游的集卡猎人";
-    battle.npcTitle = "正在清点口袋的对手";
-    battle.tier = 2;
-    battle.npc.resolve = 5;
-    battle.npc.maxResolve = 5;
-    battle.log = [{ who: "npc", text: "荒野巡游的集卡猎人迎面走来，主动亮出了对决架势！" }];
+    const excluded = new Set(mods.gmExcludedIds || []);
+    const uniqueOwned = Math.max(0, Number(opts.facts?.uniqueOwned) || 0);
+    const duelMode = uniqueOwned >= 45 ? "clash" : "magnet";
+    const eligibleTier = uniqueOwned < 14 ? [1] : uniqueOwned < 35 ? [1, 2] : [1, 2, 3];
+    type NpcEntry = { id: string; name: string; title: string; tier: number; greet: string; tutorialOnly?: boolean };
+    const allNpcs = Object.values(NPCS) as readonly NpcEntry[];
+    const npcPool = allNpcs.filter(
+      (n) => !n.tutorialOnly && n.id !== "wandering_hunter" && eligibleTier.includes(n.tier) && !excluded.has(n.id),
+    );
+    const fallbackPool = allNpcs.filter((n) => !n.tutorialOnly && !excluded.has(n.id));
+    const pickPool = npcPool.length > 0 ? npcPool : fallbackPool;
+    const chosenNpc: NpcEntry = pickPool.length > 0 ? pickPool[Math.floor(random() * pickPool.length)] : (NPCS.pickpocket as NpcEntry);
+    const fallbackCatalogById = new Map(CARD_CATALOG.map((c) => [String(c.id), c]));
+    const fallbackRegular = CARD_CATALOG.filter(
+      (c) => (c.type === "slot" || c.type === "item") && !RESERVED_CARD_IDS.has(String(c.id)),
+    );
+    const resolvedCtx = opts.battleCtx
+      ? { ...opts.battleCtx, random, now }
+      : {
+          random,
+          now,
+          collection: opts.collection || {},
+          owned: opts.facts?.ownedCardIds || new Set<string>(),
+          catalogById: fallbackCatalogById,
+          regularCards: fallbackRegular,
+          bookState,
+        };
     if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
-    bookState.adventure.battle = battle;
+    // Avoid blocking if an old stale battle existed in test fixtures
+    if (bookState.adventure.battle) bookState.adventure.battle = null;
+    const rawBattle = (startBattle as unknown as (
+      bs: unknown,
+      o: { mode: string; npcId: string },
+      c: unknown,
+    ) => { npcId: string; log: Array<{ who: string; text: string }> } & Record<string, unknown>)(
+      bookState,
+      { mode: duelMode, npcId: chosenNpc.id },
+      resolvedCtx,
+    );
+    const npcById = NPCS as unknown as Record<string, NpcEntry>;
+    const npcDef = npcById[rawBattle.npcId] || chosenNpc;
     gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
     bookState.eventGauge = gauge;
     const bonusGift = mods.hasSignatureBoard ? 18 : 0;
     const duelRes: TriggerJourneyResult = {
       kind: "duel",
       nature: "duel",
-      title: battle.npcName,
-      subtitle: "猎人交锋",
-      narration: battle.log[0].text,
-      rewardText: bonusGift > 0 ? `签名板套近乎先得 +${bonusGift} 见面礼，迎战夺卡！` : "使用手头对决咒语抢夺对手口袋中的珍稀卡牌！",
+      title: npcDef.name,
+      subtitle: npcDef.title || "猎人交锋",
+      narration: rawBattle.log?.[0]?.text || npcDef.greet,
+      rewardText: bonusGift > 0
+        ? `签名板套近乎先得 +${bonusGift} 见面礼，看准对方卡页亮牌夺卡！`
+        : "看穿对手卡页、顺走未收录稀卡，再用同行/再来带走全部战利品！",
       coinsDelta: bonusGift,
       luckDelta: 0,
       freePacks: {},
       grantedCards: [],
-      battle,
+      battle: rawBattle,
       gate,
       gauge,
     };

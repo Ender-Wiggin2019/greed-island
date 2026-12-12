@@ -10,13 +10,15 @@ import {
   sanitizeEventChoicesForSpells,
 } from "./duel-engine.ts";
 
-test("first spell pack deterministically draws 1015 念视 + 1021 强夺 + 1003 防壁", () => {
-  assert.deepEqual(FIRST_SPELL_PACK_COMBO, ["1015", "1021", "1003"]);
+test("first spell pack deterministically draws 1015 念视 + 1021 强夺 + 1039 同行", () => {
+  assert.deepEqual(FIRST_SPELL_PACK_COMBO, ["1015", "1021", "1039"]);
   const draws = buildFirstSpellPackDraws();
   assert.deepEqual(
     draws.map((d) => d.id),
-    ["1015", "1021", "1003"],
+    ["1015", "1021", "1039"],
   );
+  // Dual-use 1039 同行 counts as a castable battle spell in duel gate!
+  assert.equal(countBattleSpells({ "1039|normal": 1 }, {}), 1);
 });
 
 test("first tutorial duel 《河滩上的傲慢集卡客》 carries an unowned A-rank creature partner", () => {

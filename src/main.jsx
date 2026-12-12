@@ -829,12 +829,15 @@ function Game() {
   }, [acceptSession, refresh]);
 
   const [adventureStage, setAdventureStage] = useState(null);
+  const [duelBriefing, setDuelBriefing] = useState(null);
+  const [switchingPreset, setSwitchingPreset] = useState(false);
   const [journeyNotice, setJourneyNotice] = useState(null);
   const [tvPreview, setTvPreview] = useState(null);
   const [triggeringJourney, setTriggeringJourney] = useState(false);
   const sessionRef = useRef(null);
   sessionRef.current = session;
   const openAdventureStage = useCallback((adv) => {
+    setDuelBriefing(null);
     if (adv?.battle) setAdventureStage({ type: "battle", view: adv.battle, key: "b" + Date.now() });
     else if (adv?.event) setAdventureStage({ type: "event", view: adv.event, key: "e" + Date.now() });
     else setAdventureStage(null);
@@ -848,7 +851,7 @@ function Game() {
     [adventureCall],
   );
   const bindCushion = useCallback(
-    (creatureId) => adventureCall("book/bind-cushion", { creatureId }),
+    (creatureId) => adventureCall("book/bind-cushion", { targetCardId: creatureId, creatureId }),
     [adventureCall],
   );
   const triggerGmToy = useCallback(
@@ -876,7 +879,11 @@ function Game() {
         setJourneyNotice(null);
       } else if (res?.battle) {
         setTvPreview(null);
-        openAdventureStage({ battle: res.battle });
+        if (res.battle.tutorial) {
+          openAdventureStage({ battle: res.battle });
+        } else {
+          setDuelBriefing({ battle: res.battle, journey: res.journey || null });
+        }
       } else if (res?.journey) {
         setTvPreview(null);
         setJourneyNotice(res.journey);
@@ -1787,13 +1794,14 @@ function Game() {
           />
         )}
 
-        {/* Pokemon-style duel / Slay-the-Spire-style event (spells, contract §7) */}
+        {/* Heist Duel / Slay-the-Spire-style event */}
         {adventureStage?.type === "battle" && !opening && (
           <BattleStage
             key={adventureStage.key}
             battle={adventure?.battle || adventureStage.view}
             byId={byId}
             coins={displayedCoins}
+            bookState={session?.bookState || session?.book || null}
             onAction={battleAction}
             onClose={closeAdventureStage}
           />
@@ -1853,6 +1861,113 @@ function Game() {
               }}
             />
           </Dialog>
+        ) : duelBriefing ? (
+          (() => {
+            const liveBattle = adventure?.battle || duelBriefing.battle;
+            const presetsObj = session?.book?.presets || {};
+            const activePid = session?.book?.activePresetId || "preset_1";
+            const presetList = ["preset_1", "preset_2", "preset_3"].map((pid, idx) => ({
+              id: pid,
+              name: presetsObj[pid]?.name || `配置 ${idx + 1}`,
+              deck: Array.isArray(presetsObj[pid]?.deck) ? presetsObj[pid].deck : [],
+            }));
+            const activeArmoryCount = (liveBattle?.activeArmory || []).length;
+            const hasAccompany = (liveBattle?.spells || []).some((s) => s.id === "1039" && s.count > 0);
+            const hasCloak = (session?.book?.deck || []).includes("095");
+            return (
+              <Dialog
+                title="遭遇情报 · 猎人现身"
+                onClose={() => {
+                  playClick();
+                  setDuelBriefing(null);
+                }}
+              >
+                <div className="gi-brief-box">
+                  <div className="gi-brief-foe">
+                    <span className="gi-eyebrow">{liveBattle?.title || "猎人交锋"}</span>
+                    <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 22, color: "var(--cream)" }}>
+                      {liveBattle?.name || "未知猎人"}
+                    </h3>
+                    <p className="gi-wmodal-desc" style={{ margin: 0 }}>
+                      {duelBriefing.journey?.narration || "对手亮出了集卡册，趁他松懈顺走稀卡！"}
+                    </p>
+                    <div className="gi-brief-badges">
+                      <span className="gi-brief-badge">
+                        卡页 {(liveBattle?.pouch?.cards || []).length} 张
+                      </span>
+                      {liveBattle?.pouch?.hasNew && (
+                        <span className="gi-brief-badge is-new">含未收录新卡</span>
+                      )}
+                      <span className="gi-brief-badge is-armory">
+                        当前 Book! 武装 {activeArmoryCount} 张
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="gi-brief-presets">
+                    <div className="gi-brief-presets-head">
+                      <span>战前一键切换 Book! 预设</span>
+                      <small>零冷却 · 保留已攒满充能</small>
+                    </div>
+                    <div className="gi-brief-preset-row">
+                      {presetList.map((pr) => {
+                        const isOn = pr.id === activePid;
+                        return (
+                          <button
+                            key={pr.id}
+                            type="button"
+                            className={"gi-brief-preset-btn" + (isOn ? " is-active" : "")}
+                            disabled={switchingPreset}
+                            onClick={async () => {
+                              if (isOn || switchingPreset) return;
+                              playClick();
+                              setSwitchingPreset(true);
+                              try {
+                                await saveBookDeck(pr.deck, { presetId: pr.id, presetName: pr.name });
+                              } finally {
+                                setSwitchingPreset(false);
+                              }
+                            }}
+                          >
+                            <b>{pr.name}</b>
+                            <small>{pr.deck.length} 张卡</small>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="gi-brief-actions">
+                    {(hasAccompany || hasCloak) && (
+                      <button
+                        type="button"
+                        className="gi-btn gi-btn--night"
+                        disabled={switchingPreset}
+                        onClick={async () => {
+                          playClick();
+                          setDuelBriefing(null);
+                          await battleAction(hasCloak ? { kind: "flee" } : { kind: "spell", spellId: "1039" });
+                        }}
+                      >
+                        {hasCloak ? "秘密斗篷隐身绕开" : "用 1 张同行直接绕开"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="gi-btn"
+                      disabled={switchingPreset}
+                      onClick={() => {
+                        playClick();
+                        openAdventureStage({ battle: liveBattle });
+                      }}
+                    >
+                      亮牌迎战
+                    </button>
+                  </div>
+                </div>
+              </Dialog>
+            );
+          })()
         ) : tvPreview ? (
           <Dialog
             title="024 如果电视 · 频道预告"
@@ -2062,10 +2177,13 @@ function Game() {
 }
 
 const FrameDebug = React.lazy(() => import("./components/FrameDebug"));
+const DuelDebug = React.lazy(() => import("./components/DuelDebug"));
 
-function isFrameDebug() {
+function debugRouteKind() {
   const route = (window.location.hash.slice(1) || window.location.pathname).replace(/^\/+|\/+$/g, "");
-  return route === "admin/debug" || route === "debug";
+  if (route === "admin/debug" || route === "debug") return "frame";
+  if (route === "admin/duel" || route === "duel-debug") return "duel";
+  return null;
 }
 
 function subscribeRoute(listener) {
@@ -2078,13 +2196,17 @@ function subscribeRoute(listener) {
 }
 
 function AppEntry() {
-  const debug = React.useSyncExternalStore(subscribeRoute, isFrameDebug);
+  const debugKind = React.useSyncExternalStore(subscribeRoute, debugRouteKind);
   const scope = React.useSyncExternalStore(subscribeConfig, getStorageScope);
   return (
     <CardFrameProvider>
-      {debug ? (
+      {debugKind === "frame" ? (
         <React.Suspense fallback={<main className="loading" role="status">正在打开边框调试…</main>}>
           <FrameDebug />
+        </React.Suspense>
+      ) : debugKind === "duel" ? (
+        <React.Suspense fallback={<main className="loading" role="status">正在打开对决沙盒…</main>}>
+          <DuelDebug />
         </React.Suspense>
       ) : (
         <Game key={scope} />

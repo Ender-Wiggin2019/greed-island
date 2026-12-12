@@ -177,14 +177,13 @@ function inspectUnclaimed(
   if (PAUSE_PRESERVE_CARD_IDS.has(cardId)) {
     return { hasUnclaimed: false };
   }
-  const vault = ctx.vaults?.[cardId];
-  if (vault && (Number(vault.stored) > 0 || Number(vault.charges) > 0)) {
-    const val = Math.max(Number(vault.stored) || 0, Number(vault.charges) || 0);
-    return { hasUnclaimed: true, label: `有未领产出 (${val})` };
-  }
-  const w = ctx.widgets?.[cardId];
-  if (w && (Number(w.charges) > 0 || Number(w.progress) >= 1)) {
-    return { hasUnclaimed: true, label: "有已就绪产出未领取" };
+  // Full earned charges/vault coins are preserved across preset switches;
+  // only warn for 069 长老的生发药 whose continuous growth streak resets to 0 on removal.
+  if (cardId === "069") {
+    const hairStacks = Number(ctx.widgets?.["069"]?.custom?.hairStacks) || 0;
+    if (hairStacks > 0) {
+      return { hasUnclaimed: true, label: `撤下将清空连涨层数 (${hairStacks})` };
+    }
   }
   return { hasUnclaimed: false };
 }
@@ -318,19 +317,21 @@ export function commitBookPresetDraft(
     bookState.widgets = {};
   }
 
-  // 1. Short-cycle timed cards: reset added & removed
+  // 1. Short-cycle timed cards: preserve already-earned full charges across preset swaps,
+  //    only pause/reset the partial in-flight cycle progress & re-anchor timer.
   for (const item of diff.resetItems) {
     const prev = bookState.widgets[item.cardId];
+    const preservedCharges = Math.max(0, Math.floor(Number(prev?.charges) || 0));
     bookState.widgets[item.cardId] = {
       cardId: item.cardId,
       stance: prev?.stance,
       targetCardId: prev?.targetCardId ?? null,
       hatched: prev?.hatched ?? false,
       progress: 0,
-      charges: 0,
+      charges: preservedCharges,
       accrualAt: now,
       cooldownUntil: 0,
-      lastTriggeredAt: 0,
+      lastTriggeredAt: prev?.lastTriggeredAt ?? 0,
       custom: prev?.custom ? { ...prev.custom } : {},
     };
   }

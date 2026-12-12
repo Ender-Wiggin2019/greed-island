@@ -10,7 +10,7 @@ import {
   SpellGroupGlyph,
 } from "./IslandGlyphs";
 import { series, thumbURL } from "../game";
-import { RESERVED_CARD_IDS, SPELLS } from "../spell-engine";
+import { RESERVED_CARD_IDS, SPELLS, isBattleSpellDef } from "../spell-engine";
 import { UNIVERSAL_AFFIXES, upgradeAffixRank } from "../book-engine";
 import { playClick, playGainMaterialize, playLockedTap } from "../utils/sound";
 import "../styles/adventure.css";
@@ -101,19 +101,31 @@ function MiniCardArt({ id, variant = "normal", alt = "" }) {
   );
 }
 
+function dualUseTagOf(spell) {
+  const def = spellDef(spell?.id);
+  if (!def?.battleGroup) return null;
+  if (def.battleGroup === "escape") return "战内必逃";
+  if (def.battleGroup === "steal") return "战内锁敌";
+  return "战内可用";
+}
+
 function SpellTile({ spell, disabled, onPick, tileRef }) {
   const group = spellGlyphGroup(spell);
+  const rank = String(spell.rank || spellDef(spell.id)?.rank || "").toUpperCase();
+  const dualTag = dualUseTagOf(spell);
   return (
     <button
       ref={tileRef}
       type="button"
-      className={"sd-spell is-" + group}
+      className={"sd-spell is-" + group + (dualTag ? " is-dual" : "")}
       disabled={disabled}
       onClick={(e) => onPick(spell, e.currentTarget)}
-      aria-label={`${spell.name} ×${spell.count}：${spell.text || ""}`}
+      aria-label={`${spell.name}（${rank} 级）×${spell.count}：${spell.text || ""}`}
     >
       <MiniCardArt id={spell.id} />
+      {rank && <span className="sd-spell-rank" data-rank={rank} aria-hidden="true">{rank}</span>}
       <span className="sd-spell-count" aria-hidden="true">×{spell.count}</span>
+      {dualTag && <span className="sd-spell-dual">{dualTag}</span>}
       <span className="sd-spell-name">
         <SpellGroupGlyph group={group} size={13} />
         <b>{spell.name}</b>
@@ -336,6 +348,12 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
             <i>{spell.id}</i>
           </span>
           <p className="sd-sheet-text">{spell.text || def?.text}</p>
+          {def?.battleText && (
+            <p className="sd-sheet-dual">
+              <b>对决内用途：</b>
+              {def.battleText}
+            </p>
+          )}
         </div>
       </div>
       {needs && (
@@ -552,7 +570,7 @@ export default function SpellDock({
 
   const tools = spells.filter((s) => phaseOf(s) === "tool");
   const starts = spells.filter((s) => phaseOf(s) === "start");
-  const battleHand = spells.filter((s) => phaseOf(s) === "battle");
+  const battleHand = spells.filter((s) => isBattleSpellDef(spellDef(s.id) || s));
   const battleCount = battleHand.reduce((sum, s) => sum + (Number(s.count) || 0), 0);
 
   const [sheet, setSheet] = useState(null); // { kind: "spell", spell } | { kind: "genie" }
@@ -660,8 +678,8 @@ export default function SpellDock({
                       ))}
                     </span>
                     <span className="sd-hand-copy">
-                      <b>对决手牌 {battleCount} 张</b>
-                      <small>对决开始后从手牌里打出</small>
+                      <b>对决可用 {battleCount} 张</b>
+                      <small>含偷窃 / 看牌 / 反射及同行等脱身咒语，对决内单击即放</small>
                     </span>
                   </div>
                 </div>

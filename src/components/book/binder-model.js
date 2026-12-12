@@ -12,8 +12,13 @@ import {
 import { getRarityTier } from "../../utils/rarity.js";
 import { describeSubAffix, normalizeCardAffixStateV5 } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView, getWidgetManifest } from "../../domain/widgets-engine.ts";
-import { getCardTagDescriptors } from "../../domain/card-tags.ts";
+import { ARMORY_TAG_IDS, getCardTagDescriptors } from "../../domain/card-tags.ts";
 import { isConsumableCard } from "../../domain/consumables.ts";
+
+const ARMORY_FILTER_IDS = new Set([
+  ...ARMORY_TAG_IDS,
+  "019", "021", "055", "057", "073", "598", "711", "21449", "25008",
+]);
 
 export const PER_PAGE = 12; // 4 × 3 sleeves per binder page (desktop and phone)
 
@@ -44,6 +49,7 @@ export const RANK_FILTERS = [
 export const AFFIX_FILTERS = [
   { id: "base", label: "产出", glyph: "base" },
   { id: "mult", label: "奇兽与增幅", glyph: "chain" },
+  { id: "armory", label: "对决武装", glyph: "armory" },
   { id: "page", label: "页数", glyph: "page" },
   { id: "growth", label: "成长与孵蛋", glyph: "growth" },
   { id: "luck", label: "奇运与商店", glyph: "luck" },
@@ -216,7 +222,11 @@ export function filterBinderEntries(entries, filters = DEFAULT_FILTERS) {
     if (status === "alt" && !e.hasAlt) return false;
     // Rarity and affix category never match an undiscovered card (no spoilers).
     if (rank && (!e.discovered || e.tier.id !== rank)) return false;
-    if (affix && (!e.deckCard || !specMatches(e.spec, affix, e.expand))) return false;
+    if (affix === "armory") {
+      if (!e.deckCard || !ARMORY_FILTER_IDS.has(String(e.id))) return false;
+    } else if (affix && (!e.deckCard || !specMatches(e.spec, affix, e.expand))) {
+      return false;
+    }
     if (q) {
       const hay = e.discovered
         ? [e.card.searchNames, e.card.name, e.card.en, e.card.number, e.exclusive?.name, e.exclusive?.text].filter(Boolean).join(" ")

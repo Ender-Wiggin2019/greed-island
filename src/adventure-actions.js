@@ -69,7 +69,9 @@ import {
   rollSubAffixV5,
 } from "./domain/sub-affixes.ts";
 import {
+  PASSIVE_PRIMARY_EFFECTS,
   evaluateActiveBuffs,
+  getPrimaryAffixView,
   interactWithWidget,
   onPackOpenedWidgetsHook,
   touchSleepClockAction,
@@ -94,7 +96,12 @@ import {
 } from "./domain/consumables.ts";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { checkGmEasterEggUnlocks } from "./domain/gm-eggs.ts";
-import { hasCardTag } from "./domain/card-tags.ts";
+import { ARMORY_TAG_IDS, hasCardTag } from "./domain/card-tags.ts";
+
+const DUEL_VISIBLE_CARD_IDS = new Set([
+  ...ARMORY_TAG_IDS,
+  "019", "021", "055", "057", "073", "598", "711", "21449", "25008",
+]);
 
 const MAX_FREE_PACKS = 99;
 const ANGEL_BREATH_ID = "017";
@@ -220,11 +227,16 @@ function spellContext({ bookState, collection, catalog, catalogById, coins, owne
   const buffEval = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, walletCoins: Math.max(0, int(coins)), basePages: ev?.baseSlots || 3 });
   const mergedBattleMods = {
     ...(ev?.battleMods || {}),
+    ...(buffEval.seeIntent ? { seeIntent: true } : {}),
+    ...(buffEval.revealCards > 0 ? { revealCards: Math.max(Number(ev?.battleMods?.revealCards) || 0, buffEval.revealCards) } : {}),
     ...(buffEval.ignoreWall ? { ignoreWall: true } : {}),
     ...(buffEval.startStun ? { startStun: true } : {}),
     ...(buffEval.alwaysFlee ? { alwaysFlee: true } : {}),
+    ...(buffEval.hideStart ? { hideStart: true } : {}),
     ...(buffEval.firstTurnRandomEnemy ? { firstTurnRandomEnemy: true } : {}),
     ...(buffEval.stealChooseCard ? { stealChooseCard: true } : {}),
+    ...(buffEval.stealPriorityRare ? { stealPriorityRare: true } : {}),
+    ...(buffEval.stealCount > 1 ? { stealCount: Math.max(Number(ev?.battleMods?.stealCount) || 1, buffEval.stealCount) } : {}),
     ...(buffEval.hasStoneDecoy ? { stoneDecoy: true } : {}),
     ...(buffEval.hasDarkJade ? { curseTransfer: true } : {}),
     ...(buffEval.hasPaladin ? { wallToReflect: true } : {}),
@@ -232,10 +244,30 @@ function spellContext({ bookState, collection, catalog, catalogById, coins, owne
     ...(buffEval.rememberOpponents ? { rememberNpc: true } : {}),
     ...(buffEval.muscleDuelBoost ? { muscleDuelBoost: true } : {}),
     ...(buffEval.firstStrikePierce ? { firstStrikePierce: true } : {}),
+    ...(buffEval.firstStrikeIgnoreWall ? { firstStrikeIgnoreWall: true } : {}),
+    ...(buffEval.walletProtect ? { walletProtect: true } : {}),
+    ...(buffEval.fortressStart ? { fortressStart: true } : {}),
+    ...(buffEval.fakeArmorDecoy ? { fakeArmorDecoy: true } : {}),
+    ...(buffEval.counterOnSteal ? { counterOnSteal: true } : {}),
+    ...(buffEval.counterStunOnSteal ? { counterStunOnSteal: true } : {}),
+    ...(buffEval.immuneTeleport ? { immuneTeleport: true } : {}),
     ...(buffEval.startWolfWeaken > 0 ? { startWolfWeaken: buffEval.startWolfWeaken } : {}),
     ...(buffEval.duelCoinMult > 1 ? { duelCoinMult: buffEval.duelCoinMult } : {}),
     shields: Math.max(Number(ev?.battleMods?.shields) || 0, buffEval.startShields || 0),
   };
+  const activeArmory = (buffEval.pipeline?.slots || [])
+    .filter((s) => s.active && DUEL_VISIBLE_CARD_IDS.has(String(s.cardId)))
+    .map((s) => {
+      const card = catalogById instanceof Map ? catalogById.get(String(s.cardId)) : null;
+      const pv = card ? getPrimaryAffixView(card, { exp: bookState?.cardExp?.[s.cardId] || 0 }) : null;
+      return {
+        id: String(s.cardId),
+        name: card?.name || String(s.cardId),
+        rank: card?.rank || "B",
+        level: s.effectiveLevel || 1,
+        effectLine: pv?.effectLine || PASSIVE_PRIMARY_EFFECTS[String(s.cardId)] || "对决武装生效中",
+      };
+    });
   const mergedEventMods = {
     ...(ev?.eventMods || {}),
     ...(buffEval.markBestEventChoice ? { markBest: true } : {}),
@@ -251,8 +283,10 @@ function spellContext({ bookState, collection, catalog, catalogById, coins, owne
     regularCards,
     battleMods: mergedBattleMods,
     eventMods: mergedEventMods,
+    activeArmory,
     bookState,
     helpers: {
+      usesV5Affixes: true,
       rollAffixesForPull: (card, variant, r) => {
         const sub = rollSubAffixV5({ variant: variant === "alt" ? "alt" : "normal", guaranteed: true, random: r });
         return sub ? [sub] : [];
@@ -995,7 +1029,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     }
 
     case "book/bind-cushion": {
-      const targetId = input.targetCardId ? String(input.targetCardId) : null;
+      const rawTarget = input.targetCardId ?? input.creatureId ?? null;
+      const targetId = rawTarget ? String(rawTarget) : null;
       if (targetId && (!owned.has(targetId) || !hasCardTag(targetId, "creature"))) {
         throw ruleError("INVALID_CUSHION_TARGET", "愿望软垫只能垫在已收录的【生物】卡牌下方", 400);
       }
@@ -1094,6 +1129,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           gmExcludedIds: bookState.gmExcludedIds || [],
         },
         tvAction: input.tvAction || "auto",
+        battleCtx: sctx,
         now,
         random,
       });
@@ -1145,9 +1181,32 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         targetPouchIndex: typeof input.targetPouchIndex === "number" ? input.targetPouchIndex : null,
       }, sctx);
       mergeInto(total, res.delta);
+      if (res.delta?.accompanyBonus > 0) {
+        const bBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
+        advanceEventProgress(
+          bookState,
+          "custom",
+          {
+            amount: int(res.delta.accompanyBonus),
+            facts: { uniqueOwned: owned.size, altOwned: alts.size, paidPacksCount: int(ctx.paidPacksCount), storyPackCounter: int(bookState.storyPackCounter), ownedCardIds: owned },
+          },
+          bBuffs,
+        );
+      }
       if (res.outcome?.result === "win") mergeInto(total, relicsOnBattleWin(bookState, sctx));
       if (res.outcome?.revengeUsed) consumeRevenge(bookState);
-      response = { battle: res.battle, log: res.log, ended: res.ended, outcome: res.outcome || null };
+      if (res.ended && Array.isArray(bookState.activeOverlays) && bookState.activeOverlays.length > 0) {
+        bookState.activeOverlays = bookState.activeOverlays
+          .map((ov) => (ov.kind === "muscle_duel_boost" ? { ...ov, chargesLeft: (Number(ov.chargesLeft) || 1) - 1 } : ov))
+          .filter((ov) => ov.chargesLeft === undefined || ov.chargesLeft > 0);
+      }
+      response = {
+        battle: res.battle,
+        log: res.log,
+        ended: res.ended,
+        outcome: res.outcome || null,
+        eventGauge: normalizeEventGauge(bookState.eventGauge),
+      };
       break;
     }
 
@@ -1279,6 +1338,41 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
     },
     { catalogById: byId, widgets: bookState.widgets, vaults: bookState.vaults },
   );
+  // If a non-tutorial duel is paused at Turn 1 before the first action (e.g. preset swap on the Encounter Briefing card),
+  // refresh opening Book! armory mods so newly equipped shields/stun/veil/fortress/reveals apply immediately.
+  const pendingBattle = bookState.adventure?.battle;
+  if (
+    pendingBattle &&
+    !pendingBattle.tutorial &&
+    pendingBattle.turn === 1 &&
+    (pendingBattle.flags?.castsThisTurn || 0) === 0
+  ) {
+    const freshEv = evaluate({ bookState, owned, alts, catalogById: byId, coins: 0, now });
+    const freshCtx = spellContext({ bookState, collection, catalog, catalogById: byId, coins: 0, owned, ev: freshEv, random: Math.random, now });
+    const m = freshCtx.battleMods || {};
+    pendingBattle.mods = { ...m };
+    if (pendingBattle.player) {
+      pendingBattle.player.shields = Math.max(0, Math.floor(Number(m.shields) || 0));
+      pendingBattle.player.veil = m.hideStart ? Math.max(2, Number(pendingBattle.player.veil) || 0) : 0;
+      pendingBattle.player.fortress = Boolean(m.fortressStart);
+    }
+    if (pendingBattle.npc) {
+      pendingBattle.npc.stunned = m.startStun ? Math.max(1, Number(pendingBattle.npc.stunned) || 0) : 0;
+    }
+    if (m.rememberNpc && (bookState.adventure?.met || []).includes(pendingBattle.npcId)) {
+      for (const c of pendingBattle.pouch?.cards || []) c.revealed = true;
+      if (pendingBattle.pouch) pendingBattle.pouch.coinsRevealed = true;
+    } else if ((Number(m.revealCards) || 0) > 0 && Array.isArray(pendingBattle.pouch?.cards)) {
+      let need = Math.floor(Number(m.revealCards) || 0) - pendingBattle.pouch.cards.filter((c) => c.revealed).length;
+      for (const c of pendingBattle.pouch.cards) {
+        if (need <= 0) break;
+        if (!c.revealed) {
+          c.revealed = true;
+          need -= 1;
+        }
+      }
+    }
+  }
   // Check hidden GM -001 unlock when player assembles >=3 left-to-right aura links!
   checkGmEasterEggUnlocks(bookState, {
     slotOwnedCount: [...owned].filter((id) => /^0\d\d$/.test(id)).length,

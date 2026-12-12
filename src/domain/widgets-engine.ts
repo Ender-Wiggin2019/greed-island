@@ -264,9 +264,9 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "084": "反弹风险骰大凶、防壁升反射、可治愈生病的村民",
   "085": "对决开局自带 2 层免伤替身念甲，免事件盗窃",
   "087": "对决免疫传送驱逐，战利品袋全程坚牢绝不掉落",
-  "088": "对决每回合开局自动砸出不可抵挡的免费冲击",
-  "090": "占 1.5 页，开局全明牌对手且永久记住宿敌偷双倍",
-  "094": "对决进攻命中额外附带 1 次优先锁定最稀有的偷窃",
+  "088": "对决开局震晕对手 1 回合，首回合进攻无视防壁",
+  "090": "占 1.5 页，开局透视 2 张底牌且记住宿敌下次全明牌",
+  "094": "对决偷牌优先锁定最稀有卡（Lv.3 起单次偷 2 张）",
   "095": "对决常驻暗幕，旅途可隐身绕开不想打的拦截",
   "101": "旅途事件进度条满格门槛降低 20%（80 即满）",
   "110": "全店永久额外 88 折，解锁利梅罗城堡问答奇遇池",
@@ -588,7 +588,19 @@ export interface EvaluatedBuffModifiers {
   startWolfWeaken: number;
   duelCoinMult: number;
   firstStrikePierce: boolean;
+  firstStrikeIgnoreWall: boolean;
   muscleDuelBoost: boolean;
+  walletProtect: boolean;
+  fortressStart: boolean;
+  fakeArmorDecoy: boolean;
+  counterOnSteal: boolean;
+  counterStunOnSteal: boolean;
+  immuneTeleport: boolean;
+  stealCount: number;
+  stealPriorityRare: boolean;
+  hideStart: boolean;
+  revealCards: number;
+  seeIntent: boolean;
   growthExpMult: number;
 }
 
@@ -675,7 +687,19 @@ export function evaluateActiveBuffs(
   let startWolfWeaken = 0;
   let duelCoinMult = 1;
   let firstStrikePierce = false;
+  let firstStrikeIgnoreWall = false;
   let muscleDuelBoost = false;
+  let walletProtect = false;
+  let fortressStart = false;
+  let fakeArmorDecoy = false;
+  let counterOnSteal = false;
+  let counterStunOnSteal = false;
+  let immuneTeleport = false;
+  let stealCount = 1;
+  let stealPriorityRare = false;
+  let hideStart = false;
+  let revealCards = 0;
+  let seeIntent = false;
   let growthExpMult = 1;
 
   // Count active creatures & unmaxed cards for synergy cards (053/598/016)
@@ -753,6 +777,7 @@ export function evaluateActiveBuffs(
         break;
       case "021":
         hasSkullXray = true;
+        seeIntent = true;
         badges.push({ id: `buff-${cardId}`, cardId, label: "骷髅眼镜 · 透视包与意图", detail: "对决看穿意图，拆包前透视卡包最高稀有度光晕", accent: "violet", icon: "camera" });
         break;
       case "024":
@@ -810,6 +835,10 @@ export function evaluateActiveBuffs(
         badges.push({ id: `buff-${cardId}`, cardId, label: `凤蝶 · 副词条 +${pct}%`, detail: `千年凤蝶：抽卡觉醒 A/S/SS 副词条率 +${pct}%`, accent: "pink", icon: "butterfly" });
         break;
       }
+      case "057":
+        walletProtect = true;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "藏身处 · 扩容+2 / 护钱包", detail: "Book! 容量额外 +2 页，对决保护钱袋不被顺走金币", accent: "sun", icon: "pouch" });
+        break;
       case "073":
         hasDarkJade = true;
         badges.push({ id: `buff-${cardId}`, cardId, label: "黑暗翡翠 · 灾祸转横财", detail: "遭遇负面惩罚/大凶/受损时反赚横财", accent: "leaf", icon: "pouch" });
@@ -830,9 +859,17 @@ export function evaluateActiveBuffs(
         badges.push({ id: `buff-${cardId}`, cardId, label: `蓝色行星 · 宝石 ×${Number((1 + mult).toFixed(2))}`, detail: `右侧【宝石】效果翻倍，图鉴加成产金 +${Math.round(dexBlocks * 10 * mult)}%`, accent: "sky", icon: "pond" });
         break;
       }
+      case "082":
+        counterOnSteal = true;
+        counterStunOnSteal = true;
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "天罚之杖 · 被偷反抢眩晕", detail: "对决被对手偷袭时反抢 1 张最稀有卡并震晕对手，旅途推进 +10%", accent: "coral", icon: "scale" });
+        break;
       case "083":
         ignoreWall = true;
         hasTrueSword = true;
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "真实之剑 · 无视防壁", detail: "对决进攻无视对手防壁，事件中自动识破假货，旅途推进 +10%", accent: "sky", icon: "scale" });
         break;
       case "084":
         hasPaladin = true;
@@ -841,12 +878,40 @@ export function evaluateActiveBuffs(
       case "085":
         startShields += 2;
         immuneEventNegative = true;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "替身之铠 · 开局 2 盾", detail: "对决开局自带 2 层免伤念甲防盾，免疫事件盗窃", accent: "sky", icon: "scale" });
+        break;
+      case "087":
+        immuneTeleport = true;
+        fortressStart = true;
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "信念之盾 · 坚牢护赃", detail: "对决免疫左迁且战利品袋全程坚牢不掉，旅途推进 +10%", accent: "sun", icon: "scale" });
+        break;
+      case "088":
+        startStun = true;
+        firstStrikeIgnoreWall = true;
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "大金槌 · 开局震晕", detail: "对决开局震晕对手 1 回合且首回合破壁，旅途推进 +10%", accent: "coral", icon: "scale" });
         break;
       case "090":
         rememberOpponents = true;
+        revealCards = Math.max(revealCards, 2);
+        badges.push({ id: `buff-${cardId}`, cardId, label: "记忆之盔 · 透视底牌", detail: "对决开局透视 2 张底牌，遭遇宿敌全明牌", accent: "violet", icon: "camera" });
         break;
       case "091":
         doubleCastDuel = true;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "模型王 · 单回合双施法", detail: "对决中每回合可连打 2 张咒语卡", accent: "coral", icon: "forge" });
+        break;
+      case "094":
+        stealPriorityRare = true;
+        stealCount = Math.max(stealCount, lv >= 3 ? 2 : 1);
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: lv >= 3 ? "盗贼之剑 · 稀有双偷" : "盗贼之剑 · 偷牌锁稀有", detail: lv >= 3 ? "偷牌直取最稀有且单次偷 2 张，旅途推进 +10%" : "偷牌直取对手最稀有卡（Lv.3 起偷 2 张），旅途推进 +10%", accent: "coral", icon: "scale" });
+        break;
+      case "095":
+        hideStart = true;
+        alwaysFlee = true;
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "秘密斗篷 · 暗幕 / 必逃", detail: "对决开局展开 2 回合暗幕且 100% 撤离，旅途推进 +10%", accent: "violet", icon: "bubble" });
         break;
       case "099":
         storageCapBonus += 2;
@@ -871,6 +936,10 @@ export function evaluateActiveBuffs(
       case "598":
         startWolfWeaken = Math.min(3, Math.max(0, creatureCount - 1));
         break;
+      case "711":
+        fakeArmorDecoy = true;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "遥控鼠 · 替挡 / 逃跑+40%", detail: "对决首次遭偷由假铠甲替挡，随后徒步逃跑率 +40%", accent: "leaf", icon: "bubble" });
+        break;
       case "21449":
         hasStoneDecoy = true;
         break;
@@ -892,9 +961,13 @@ export function evaluateActiveBuffs(
         break;
       case "unnumbered-holy-golden-flag":
         duelCoinMult += 0.25 * mult;
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "神圣金旗 · 胜战金币+25%", detail: "对决获胜金币加成 +25%，旅途推进 +10%", accent: "sun", icon: "stamp" });
         break;
       case "unnumbered-white-spear-of-glory":
         firstStrikePierce = true;
+        eventProgressMult += 0.1;
+        badges.push({ id: `buff-${cardId}`, cardId, label: "荣耀白枪 · 首击破壁", detail: "对决首回合第一击必破防壁并气势伤害 +1，旅途推进 +10%", accent: "sky", icon: "scale" });
         break;
       default: {
         // Hatched Master Eggs (037–045): clean single-dimension master buffs!
@@ -1024,7 +1097,19 @@ export function evaluateActiveBuffs(
     startWolfWeaken,
     duelCoinMult: Number(duelCoinMult.toFixed(3)),
     firstStrikePierce,
+    firstStrikeIgnoreWall,
     muscleDuelBoost,
+    walletProtect,
+    fortressStart,
+    fakeArmorDecoy,
+    counterOnSteal,
+    counterStunOnSteal,
+    immuneTeleport,
+    stealCount,
+    stealPriorityRare,
+    hideStart,
+    revealCards,
+    seeIntent,
     growthExpMult: Number(growthExpMult.toFixed(3)),
   };
 }

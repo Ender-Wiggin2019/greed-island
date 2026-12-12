@@ -146,6 +146,28 @@ test("luck always accrues in the background (013 no longer gates it) and resets 
   assert.equal(rCustom.consumedMaxLuck, true);
   assert.equal(rCustom.nextLuck, 26);
   assert.deepEqual(rCustom.floorContributors.map((c) => c.id), [PALADIN_CARD_ID]);
+
+  // Consumable S-rank battle spell (e.g. 1021 强夺) does NOT reset accumulated Luck, while SS spell (1036 神眼) DOES!
+  const rSpellS = computeNextLuck({
+    currentLuck: 60,
+    draws: [{ id: "1021", variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID]),
+    hasPassbook: true,
+  });
+  assert.equal(rSpellS.hitJackpot, false);
+  assert.equal(rSpellS.luckReset, false);
+  assert.ok(rSpellS.nextLuck >= 60);
+
+  const rSpellSS = computeNextLuck({
+    currentLuck: 60,
+    draws: [{ id: "1036", variant: "normal" }],
+    catalogById: byId,
+    ownedCardIdsBefore: new Set([LUCK_PASSBOOK_CARD_ID]),
+    hasPassbook: true,
+  });
+  assert.equal(rSpellSS.hitJackpot, true);
+  assert.equal(rSpellSS.luckReset, true);
 });
 
 test("025 Risk Dice yields 19/20 Lucky luck boost, 1/20 Unlucky drop, and 084 Paladin curse deflection", () => {

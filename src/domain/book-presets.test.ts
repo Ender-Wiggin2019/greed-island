@@ -40,12 +40,13 @@ test("default presets use neutral names (配置 1/2/3), migrate old prescriptive
   assert.equal(state.presets.preset_1.name, "挂机暴富组");
 });
 
-test("zero global swap CD; short-cycle output resets on removal while long-cycle sanctuaries/eggs PAUSE cleanly", () => {
+test("zero global swap CD; preset switches preserve earned full short-cycle charges & pause long-cycle sanctuaries", () => {
   assert.equal(DECK_SWAP_COOLDOWN_MS, 0);
   const now = 10_000_000;
   const widgets: Record<string, WidgetStateEntry> = {
     "022": { cardId: "022", progress: 0.8, charges: 2, accrualAt: now - 120_000 },
     "009": { cardId: "009", progress: 0.9, charges: 3, accrualAt: now - 180_000 },
+    "069": { cardId: "069", progress: 0.4, charges: 0, accrualAt: now - 60_000, custom: { hairStacks: 4 } },
     "017": { cardId: "017", progress: 0.2, charges: 0, accrualAt: now - 3_600_000, custom: { pausedElapsedMs: 0 } },
   };
   const bookState = {
@@ -56,17 +57,20 @@ test("zero global swap CD; short-cycle output resets on removal while long-cycle
     widgets,
   };
 
-  // Diff flags short-cycle 009 unclaimed output, does NOT flag long-cycle 017!
+  // Switching away from 009 preserves earned full charges (zero coin-loss warning!), while 069 warns about hairStacks!
   const diff = diffDeckResetImpact(["022", "009", "017"], ["022"], { widgets });
-  assert.equal(diff.hasUnclaimedLoss, true);
+  assert.equal(diff.hasUnclaimedLoss, false);
   assert.equal(diff.resetItems.some((i) => i.cardId === "009"), true);
   assert.equal(diff.resetItems.some((i) => i.cardId === "017"), false);
+  const hairDiff = diffDeckResetImpact(["022", "069"], ["022"], { widgets });
+  assert.equal(hairDiff.hasUnclaimedLoss, true);
 
-  // Commit removing 009 & 017 -> 009 resets, 017 snapshots 1h pausedElapsedMs, cooldown is 0!
+  // Commit removing 009 & 017 -> 009 preserves its 3 full charges (only partial progress resets), 017 pauses 1h elapsed!
   const commit1 = commitBookPresetDraft(bookState, { presetId: "preset_2", deck: ["022"], now });
   assert.equal(commit1.ok, true);
   assert.equal(commit1.deckSwitchCooldownUntil, 0);
-  assert.equal(bookState.widgets["009"].charges, 0);
+  assert.equal(bookState.widgets["009"].charges, 3);
+  assert.equal(bookState.widgets["009"].progress, 0);
   assert.equal(bookState.widgets["017"].custom?.pausedElapsedMs, 3_600_000);
   assert.equal(bookState.widgets["017"].custom?.isPaused, true);
 

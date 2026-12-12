@@ -414,17 +414,19 @@ test("escape: alwaysFlee succeeds, keeps loot and 086 knocks a pouch card loose"
   assert.equal(book.adventure.lastNpc, "forger");
 });
 
-test("flee chance: base 50, keen bonus, failed attempts, tier-3 penalty", () => {
+test("flee chance: base 35, keen/veil/stun/fail bonuses, tier-3 penalty", () => {
   const book = makeBook();
   const ctx = makeCtx({ battleMods: { fleeBonus: 20 } });
   startBattle(book, { npcId: "rookie" }, ctx);
-  assert.equal(battleView(book.adventure.battle, ctx).fleeChance, 70);
-  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 50);
+  assert.equal(battleView(book.adventure.battle, ctx).fleeChance, 55);
+  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 35);
   book.adventure.battle.flags.fleeFails = 2;
-  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 70);
+  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 65);
+  book.adventure.battle.player.veil = 1;
+  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 90);
   const b3 = makeBook();
   startBattle(b3, { npcId: "genthru" }, makeCtx());
-  assert.equal(battleView(b3.adventure.battle, makeCtx()).fleeChance, 40);
+  assert.equal(battleView(b3.adventure.battle, makeCtx()).fleeChance, 25);
   // a failed flee lets the NPC grab something
   const b4 = makeBook();
   const ctx4 = makeCtx({ random: () => 0.99, wallet: 1000 });
@@ -435,15 +437,15 @@ test("flee chance: base 50, keen bonus, failed attempts, tier-3 penalty", () => 
   assert.equal(r.delta.coins, -30);
 });
 
-test("8-turn limit: the NPC leaves and the player keeps the loot", () => {
+test("6-turn limit: the NPC leaves and the player keeps the loot", () => {
   const collection = { "1003|normal": 10 };
   const book = makeBook();
   const ctx = makeCtx({ collection, seed: 9, battleMods: { immuneTeleport: true } });
   startBattle(book, { npcId: "rookie" }, ctx);
   const { res, deltas } = fight(book, ctx, () => ({ kind: "spell", spellId: "1003" }));
   assert.equal(res.outcome.result, "left");
-  assert.equal(deltas.length, 8);
-  assert.equal(book.spellsUsed["1003"], 8);
+  assert.equal(deltas.length, 6);
+  assert.equal(book.spellsUsed["1003"], 6);
   assert.equal(book.adventure.battle, null);
 });
 
@@ -548,7 +550,7 @@ test("battle mods: doubleCast/pass, stun, probe, rememberNpc, stealCount+revenge
   sc.adventure.battle.intent = { kind: "wall" };
   const steal = battleAction(sc, { kind: "spell", spellId: "1007" }, scctx);
   assert.equal(eventKinds(steal.delta).steal, Math.min(4, pouchN));
-  assert.equal(sc.adventure.battle.flags.revengeUsed, true);
+  assert.equal(steal.outcome?.revengeUsed ?? sc.adventure.battle?.flags?.revengeUsed, true);
 
   // 082 counterOnSteal, 073 curseTransfer, 001 allies, 096 peekSpellAfter
   const cs = makeBook();
@@ -629,8 +631,8 @@ test("battleView hides unrevealed pouch cards and unknown intents", () => {
   assert.equal(v.pouch.cards.filter((c) => !c.hidden).length, 1);
   assert.ok(v.pouch.cards.some((c) => c.hidden === true));
   assert.equal(v.turn, 1);
-  assert.equal(v.maxTurns, 8);
-  assert.deepEqual(v.spells.map((s) => [s.id, s.count]), [["1002", 1], ["1015", 1]]);
+  assert.equal(v.maxTurns, 6);
+  assert.deepEqual(v.spells.map((s) => [s.id, s.count]), [["1015", 1], ["1002", 1]]);
   assert.equal("tier" in v, false);
   const r = battleAction(book, { kind: "spell", spellId: "1015" }, ctx);
   if (!r.ended) {
@@ -639,6 +641,69 @@ test("battleView hides unrevealed pouch cards and unknown intents", () => {
     assert.ok(Number.isFinite(v.pouch.coins));
     assert.ok(v.pouch.cards.every((c) => !c.hidden));
   }
+});
+
+test("heist duel mechanics: dual-use 1039/1009/1016 escapes, 1005 pin, free strike, revealed targeting, alert-3 reflect counter-kill & armory mods", () => {
+  // 1. Revealed target selection with 1007 窃盗 + 1039 同行 guaranteed escape
+  const book = makeBook();
+  const ctx = makeCtx({ collection: { "1002|normal": 1, "1007|normal": 1, "1039|normal": 1 }, wallet: 200 });
+  startBattle(book, { npcId: "gang_boss" }, ctx);
+  book.adventure.battle.pouch.cards = [
+    { id: "163", variant: "normal", rank: "F", type: "item", revealed: false },
+    { id: "081", variant: "normal", rank: "SS", type: "slot", revealed: false },
+    { id: "263", variant: "normal", rank: "C", type: "item", revealed: false },
+  ];
+  book.adventure.battle.intent = { kind: "idle" };
+  const peeked = battleAction(book, { kind: "spell", spellId: "1002" }, ctx);
+  assert.ok(peeked.battle.pouch.cards.every((c) => !c.hidden));
+  assert.equal(peeked.battle.pouch.cards[1].isNew, true);
+
+  book.adventure.battle.intent = { kind: "idle" };
+  const stole = battleAction(book, { kind: "spell", spellId: "1007", targetPouchIndex: 1 }, ctx);
+  assert.equal(stole.ended, false);
+  assert.equal(stole.battle.loot.cards[0].id, "081");
+  assert.equal(stole.battle.alert, 1);
+
+  const escaped = battleAction(book, { kind: "spell", spellId: "1039" }, ctx);
+  assert.equal(escaped.ended, true);
+  assert.equal(escaped.outcome.result, "escaped");
+  assert.equal(escaped.delta.accompanyBonus, 50);
+  assert.ok(escaped.outcome.cards.some((c) => c.id === "081"));
+
+  // 2. Free 物理奇袭 breaks wall & stuns, and knocks coins when no wall
+  const b2 = makeBook();
+  const ctx2 = makeCtx({ collection: {}, wallet: 200 });
+  startBattle(b2, { npcId: "bara" }, ctx2);
+  b2.adventure.battle.npc.wall = 1;
+  b2.adventure.battle.intent = { kind: "steal" };
+  const st1 = battleAction(b2, { kind: "strike" }, ctx2);
+  assert.equal(st1.ended, false);
+  assert.equal(st1.battle.npcStatus.wall, false);
+  assert.equal(st1.delta.coins, 0, "wall break stunned NPC so it could not steal");
+
+  // 3. Alert 3 + 1004 反射 triggers instant counter-kill!
+  const b3 = makeBook();
+  const ctx3 = makeCtx({ collection: { "1004|normal": 1 }, wallet: 200 });
+  startBattle(b3, { npcId: "genthru" }, ctx3);
+  b3.adventure.battle.npc.alert = 3;
+  b3.adventure.battle.intent = { kind: "rob" };
+  const counterKill = battleAction(b3, { kind: "spell", spellId: "1004" }, ctx3);
+  assert.equal(counterKill.ended, true);
+  assert.equal(counterKill.outcome.result, "win");
+
+  // 4. 057 walletProtect + 711 fakeArmorDecoy (+40% flee) + 1005 pin
+  const b4 = makeBook();
+  const ctx4 = makeCtx({
+    collection: { "1005|normal": 1, "1001|normal": 2 },
+    wallet: 500,
+    battleMods: { walletProtect: true, fakeArmorDecoy: true },
+  });
+  startBattle(b4, { npcId: "pickpocket" }, ctx4);
+  b4.adventure.battle.intent = { kind: "steal" };
+  const pin = battleAction(b4, { kind: "spell", spellId: "1005" }, ctx4);
+  assert.equal(pin.ended, false);
+  assert.equal(pin.battle.npcStatus.pinned, true);
+  assert.ok(pin.battle.fleeChance >= 75, "711 decoy boosted flee chance by +40%");
 });
 
 /* ---------- events ---------- */

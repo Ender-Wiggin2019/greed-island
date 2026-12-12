@@ -717,6 +717,12 @@ export function KeywordGlyph({ kind = "all", size = 14, className = "" }) {
         <circle cx="12" cy="11.8" r="1.6" fill={INK} />
       </>
     ),
+    armory: (
+      <>
+        <path d="M12 2.4 19.2 5.2v6.1c0 4.5-3 8.1-7.2 9.9-4.2-1.8-7.2-5.4-7.2-9.9V5.2Z" {...BODY} />
+        <path d="M12 6.8v9.4M8.4 11.4h7.2" stroke={INK} strokeWidth="1.9" />
+      </>
+    ),
   };
   return (
     <GlyphSvg size={size} className={className}>
@@ -792,6 +798,15 @@ const SPELL_GROUP_PATHS = {
       <circle cx="12" cy="12" r="8.8" strokeDasharray="2.6 2.2" strokeWidth="1.3" />
       <polygon points="12,4.4 13.6,10.4 19.6,12 13.6,13.6 12,19.6 10.4,13.6 4.4,12 10.4,10.4" fill="currentColor" fillOpacity="0.2" strokeWidth="1.35" />
       <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 脱身 — warp portal arc with outward flash arrow */
+  escape: (
+    <>
+      <path d="M5 17.5a7.5 7.5 0 0 1 7-12.5c2.2 0 4.2.9 5.6 2.4" strokeDasharray="2.2 1.8" strokeWidth="1.4" />
+      <path d="M6.4 17.6 18.8 5.2" strokeWidth="1.9" />
+      <polyline points="13.2,5.2 18.8,5.2 18.8,10.8" strokeWidth="1.7" />
+      <polygon points={ADV_STAR(8.4, 15.6, 2.2)} fill="currentColor" stroke="none" />
     </>
   ),
   /* 工具 — a card under an appraiser's loupe */

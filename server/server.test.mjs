@@ -1495,7 +1495,7 @@ test('v5 E2E (Node SQLite): widgets/interact, first spell pack scripted combo, s
     body: '{}',
   });
   assert.equal(spellOpen.response.status, 200);
-  assert.deepEqual(spellOpen.body.cards.map((c) => c.id), ['1015', '1021', '1003']);
+  assert.deepEqual(spellOpen.body.cards.map((c) => c.id), ['1015', '1021', '1039']);
   assert.equal(spellOpen.body.session.adventure.eventGauge.spotlightActive, true);
 
   const triggered = await post(client, 'events/trigger', {});
@@ -1507,8 +1507,12 @@ test('v5 E2E (Node SQLite): widgets/interact, first spell pack scripted combo, s
   const peek = await post(client, 'battle/action', { kind: 'spell', spellId: '1015' });
   assert.equal(peek.response.status, 200);
   assert.equal(peek.body.ended, false);
-  const rob = await post(client, 'battle/action', { kind: 'spell', spellId: '1021' });
+  const rob = await post(client, 'battle/action', { kind: 'spell', spellId: '1021', targetPouchIndex: 0 });
   assert.equal(rob.response.status, 200);
-  assert.equal(rob.body.ended, true);
-  assert.equal(rob.body.outcome.result, 'win');
+  assert.equal(rob.body.ended, false);
+  const esc = await post(client, 'battle/action', { kind: 'spell', spellId: '1039' });
+  assert.equal(esc.response.status, 200);
+  assert.equal(esc.body.ended, true);
+  assert.equal(esc.body.outcome.result, 'escaped');
+  assert.ok(esc.body.outcome.cards.length >= 1);
 });

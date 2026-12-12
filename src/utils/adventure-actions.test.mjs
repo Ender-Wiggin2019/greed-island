@@ -353,3 +353,80 @@ test("an old save without 022 in Book! starts no vault from the legacy anchor", 
   assert.equal(session.pocket.unlocked, false);
   assert.throws(() => applyAdventureAction("vaults/claim", {}, ctxFor(bookState, collection)), (err) => err.code === "POCKET_LOCKED");
 });
+
+test("heist overhaul integration: 1024 writes v5Affixes, armory buffs flow to activeArmory & muscle_duel_boost decrements after duel", () => {
+  const collection = {
+    "022|normal": 1,
+    "057|normal": 1,
+    "082|normal": 1,
+    "087|normal": 1,
+    "088|normal": 1,
+    "094|normal": 1,
+    "095|normal": 1,
+    "711|normal": 1,
+    "1024|normal": 1,
+    "1039|normal": 1,
+    "1015|normal": 1,
+  };
+  const { bookState } = prepareBookState(
+    {
+      deck: ["057", "082", "087", "088", "095"],
+      activeOverlays: [
+        {
+          id: "ov-muscle",
+          cardId: "070",
+          kind: "muscle_duel_boost",
+          label: "肌肉增强",
+          detail: "下场对决伤害翻倍",
+          accent: "coral",
+          chargesLeft: 1,
+          expiresAt: null,
+        },
+      ],
+      firstSpellPackOpened: true,
+      firstSpellDuelCompleted: true,
+    },
+    { collection, catalogById, now: NOW },
+  );
+  bookState.firstSpellPackOpened = true;
+  bookState.firstSpellDuelCompleted = true;
+  bookState.eventGauge = {
+    current: 100,
+    max: 100,
+    overflowStored: 0,
+    maxOverflow: 2,
+    ready: true,
+    lockedNextType: null,
+    nextMainStoryId: null,
+    spotlightActive: false,
+    completedMainStoryIds: [
+      "story_02_wilds_forest", "story_03_spell_shop", "story_04_dorias_dice", "story_05_binder_page_4",
+      "story_06_specified_vault", "story_07_dorias_rare", "story_09_specified_trio", "story_10_grand_master",
+    ],
+  };
+
+  // 1. 1024 看破 writes directly to bookState.v5Affixes
+  const kRes = applyAdventureAction("spells/cast", { spellId: "1024", cardId: "022" }, ctxFor(bookState, collection));
+  assert.ok(kRes.response.cast?.affix);
+  assert.ok((bookState.v5Affixes?.["022"]?.unlocked || []).length >= 1, "1024 writes rolled sub-affix to v5Affixes");
+
+  // 2. book/bind-cushion accepts legacy creatureId payload as well as targetCardId
+  const cRes = applyAdventureAction("book/bind-cushion", { creatureId: "022" }, ctxFor(bookState, collection));
+  assert.equal(cRes.response.cushionTargetId, "022");
+
+  // 3. Dynamic duel from events/trigger spawns a canon NPC (never hardcoded wandering_hunter) with full armory mods + activeArmory
+  const trig = applyAdventureAction("events/trigger", {}, { ...ctxFor(bookState, collection), random: () => 0.95 });
+  assert.equal(trig.response.journey.kind, "duel");
+  assert.notEqual(trig.response.battle.npcId, "wandering_hunter");
+  assert.ok(trig.response.battle.activeArmory.length >= 4, "activeArmory exposes equipped Book! armory cards");
+  assert.equal(trig.response.battle.npcStatus.stunned, true, "088 不死的大金槌 stuns on Turn 1");
+  assert.equal(trig.response.battle.player.fortress, true, "087 信念之盾 opens with fortress");
+  assert.equal(trig.response.battle.fleeChance, 100, "095 秘密斗篷 grants 100% flee");
+
+  // 4. Escaping with 1039 ends duel, advances EventGauge +50, and consumes 070 muscle_duel_boost!
+  const esc = applyAdventureAction("battle/action", { kind: "spell", spellId: "1039" }, ctxFor(bookState, collection));
+  assert.equal(esc.response.ended, true);
+  assert.equal(esc.response.outcome.result, "escaped");
+  assert.ok(esc.response.eventGauge.current >= 50);
+  assert.equal((bookState.activeOverlays || []).some((o) => o.kind === "muscle_duel_boost"), false, "muscle_duel_boost consumed after duel");
+});

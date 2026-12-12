@@ -251,6 +251,123 @@
   text-align: center;
   box-shadow: var(--pop-1);
 }
+.sd-spell-rank {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  padding: 1px 4px;
+  border: 1px solid var(--ink-900);
+  border-radius: 3px;
+  background: var(--rank, var(--rar-d));
+  color: var(--ink-900);
+  font: 400 10px/1 var(--font-num);
+  box-shadow: var(--pop-1);
+}
+.sd-spell-dual {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%) rotate(-4deg);
+  padding: 2px 5px;
+  border: 1.25px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 10px/1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  pointer-events: none;
+}
+.sd-sheet-dual {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border: 1.5px dashed var(--ink-900);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--sun-hi) 38%, var(--paper));
+  color: var(--ink-900);
+  font: 600 12.5px/1.4 var(--font-body);
+}
+
+/* Pre-battle Encounter Briefing card (main.jsx) */
+.gi-brief-box {
+  display: grid;
+  gap: 12px;
+}
+.gi-brief-foe {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, var(--night-700), var(--night-800));
+  color: var(--on-night);
+}
+.gi-brief-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gi-brief-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 600 12px/1 var(--font-body);
+}
+.gi-brief-badge.is-new { background: var(--sun); }
+.gi-brief-badge.is-armory { background: var(--sky); }
+.gi-brief-presets {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--on-night-line-2);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--night-900) 70%, transparent);
+}
+.gi-brief-presets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 12.5px/1.2 var(--font-body);
+  color: var(--on-night-2);
+}
+.gi-brief-preset-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.gi-brief-preset-btn {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  padding: 8px 6px;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-sm);
+  background: var(--night-800);
+  color: var(--on-night);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.gi-brief-preset-btn:hover:not(:disabled) { transform: translateY(-1px); border-color: var(--sun); }
+.gi-brief-preset-btn.is-active {
+  border-color: var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.gi-brief-preset-btn b { font: 400 13.5px/1.1 var(--font-display); }
+.gi-brief-preset-btn small { font: 500 11px/1.1 var(--font-body); opacity: 0.85; }
+.gi-brief-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .sd-spell-name {
   display: flex;
   align-items: center;
