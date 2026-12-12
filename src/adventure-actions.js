@@ -35,7 +35,7 @@ import {
   rollAffixesForPull,
   upgradeAffixRank,
 } from "./book-engine.js";
-import { PACK_LADDER_IDS, isRegularCard, packLadderView, refreshPackUnlocks } from "./pack-ladder.js";
+import { PACK_LADDER_IDS, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
 import {
   battleAction,
   battleView,
@@ -78,6 +78,7 @@ import {
 } from "./domain/widgets-engine.ts";
 import {
   advanceEventProgress,
+  findNextMainStory,
   incrementStoryPackCounter,
   normalizeEventGauge,
   primeEventSpotlight,
@@ -160,18 +161,22 @@ function catalogList(catalog, catalogById) {
   return catalogById instanceof Map ? Array.from(catalogById.values()) : [];
 }
 
-/** { owned:Set, alts:Set } from a "<id>|<variant>" → copies record (gm cards excluded). */
+/** { owned:Set, collectible:Set, alts:Set } from a "<id>|<variant>" → copies record (gm excluded; collectible excludes spells). */
 export function collectionSets(collection = {}, catalogById = null) {
   const owned = new Set();
+  const collectible = new Set();
   const alts = new Set();
   for (const [key, copies] of Object.entries(collection || {})) {
     if (!(Number(copies) > 0)) continue;
     const [cid, variant] = String(key).split("|");
-    if (catalogById instanceof Map && catalogById.get(cid)?.type === "gm") continue;
+    const card = catalogById instanceof Map ? catalogById.get(cid) : null;
+    if (card?.type === "gm") continue;
     owned.add(cid);
+    const isSpell = card ? card.type === "spell" : /^10\d\d$/.test(cid);
+    if (!isSpell && !cid.startsWith("-")) collectible.add(cid);
     if (variant === "alt") alts.add(cid);
   }
-  return { owned, alts };
+  return { owned, collectible, alts };
 }
 
 /** Applies [{cardId, variant, delta}] to a copy of the record. Throws if any copy count would go negative. */
@@ -196,12 +201,35 @@ function addChange(list, cardId, variant, delta) {
 }
 
 function ladderFacts({ owned, catalogById, paidPacksCount, bookState }) {
+  const stats = bookState?.stats || {};
   return {
     ownedCardIds: owned,
     catalogById,
     paidPacksCount: int(paidPacksCount),
-    harvestCoinsTotal: int(bookState?.stats?.harvestCoinsTotal),
-    bestHarvest: int(bookState?.stats?.bestHarvest),
+    packCoinsSpent: int(stats.packCoinsSpent),
+    widgetActions: Math.max(int(stats.widgetActions), int(stats.harvests)),
+    widgetCoinsTotal: Math.max(int(stats.widgetCoinsTotal), int(stats.harvestCoinsTotal)),
+    eventsDone: int(stats.eventsDone),
+    harvests: int(stats.harvests),
+    harvestCoinsTotal: int(stats.harvestCoinsTotal),
+    bestHarvest: int(stats.bestHarvest),
+  };
+}
+
+function storyFacts({ owned, collectible, alts, paidPacksCount, bookState }) {
+  const stats = bookState?.stats || {};
+  const uniqueOwned = collectible instanceof Set ? collectible.size : owned instanceof Set ? owned.size : 0;
+  return {
+    uniqueOwned,
+    altOwned: alts instanceof Set ? alts.size : 0,
+    paidPacksCount: int(paidPacksCount),
+    packCoinsSpent: int(stats.packCoinsSpent),
+    widgetActions: Math.max(int(stats.widgetActions), int(stats.harvests)),
+    widgetCoinsTotal: Math.max(int(stats.widgetCoinsTotal), int(stats.harvestCoinsTotal)),
+    eventsDone: int(stats.eventsDone),
+    storyPackCounter: int(bookState?.storyPackCounter),
+    firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
+    ownedCardIds: owned,
   };
 }
 
@@ -311,7 +339,7 @@ function spellContext({ bookState, collection, catalog, catalogById, coins, owne
 
 export function prepareBookState(raw, { collection = {}, catalogById, catalog, paidPacksCount = 0, legacy = {}, now = Date.now() } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts } = collectionSets(collection, byId);
   const bookState = normalizeBookState(raw, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, legacy, now });
   const presetNorm = normalizeBookPresets(raw?.presets ?? bookState.presets, raw?.activePresetId ?? bookState.activePresetId, bookState.deck);
   bookState.activePresetId = presetNorm.activePresetId;
@@ -390,7 +418,7 @@ export function emptyBookState() {
  */
 export function buildBookSession({ bookState, collection = {}, catalog, catalogById, coins = 0, paidPacksCount = 0, now = Date.now() } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts } = collectionSets(collection, byId);
   const ev = evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   const buffEval = evaluateActiveBuffs(bookState, { now, altCardIds: alts, ownedCardIds: owned, walletCoins: coins, basePages: ev.baseSlots });
   const mergedDiscountRate = Math.min(0.8, Math.max(ev.discountRate, (buffEval.shopDiscountPct || 0) / 100));
@@ -512,8 +540,9 @@ export function rollDrawAffixes(bookState, draws, { alts, catalogById, random = 
 function drawShopPack({ bookState, pack, catalog, catalogById, collection, coins, luck, paidPacksCount = 0, priorPaidDraws, random, now, altArtProbability }) {
   const { owned, alts } = collectionSets(collection, catalogById);
   if (!(bookState.unlockedPacks || []).includes(pack.id)) {
-    const hint = packLadderView(bookState, ladderFacts({ owned, catalogById, paidPacksCount, bookState }))
-      .find((p) => p.id === pack.id)?.conditions?.map((c) => c.label).join(" 或 ") || "";
+    const entry = packLadderView(bookState, ladderFacts({ owned, catalogById, paidPacksCount, bookState }))
+      .find((p) => p.id === pack.id);
+    const hint = entry?.conditions?.map((c) => c.label).join(entry?.matchAll ? " 且 " : " 或 ") || "";
     throw ruleError("PACK_LOCKED", "这款卡包还没有解锁", 409, { packId: pack.id, unlockHint: hint });
   }
   const ev = evaluate({ bookState, owned, alts, catalogById, coins, now });
@@ -546,10 +575,12 @@ function drawShopPack({ bookState, pack, catalog, catalogById, collection, coins
   const signpost = lovePotionOv
     ? { cardId: String(lovePotionOv.targetCardId), packsLeft: 1 }
     : effects.signpost && int(effects.signpost.packsLeft) > 0 ? effects.signpost : null;
+  void priorPaidDraws;
   const draws = drawPack(catalog, pack, random, altArtProbability, {
     luck: clampLuck(luck),
     ownedCardIds: owned,
-    priorPaidDraws,
+    priorPaidOpenings: int(paidPacksCount),
+    isPaidPack: !freeVoucher,
     hasAngelBreath: activeSlots(ev).some((s) => s.cardId === ANGEL_BREATH_ID),
     altMult: Number((Math.max(ev.altMult, buffEval.altMult) * buffEval.altBurstMult).toFixed(3)),
     severed: ev.sever?.active ? ev.sever.cards : [],
@@ -579,13 +610,14 @@ export function settleOpenedPack({
   paidPacksCountAfter = 0,
   chargeCost = 0,
   isPaid = false,
+  isFreeVoucher = false,
   updateLuck = false,
   ev = null,
   random = Math.random,
   now = Date.now(),
 } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts } = collectionSets(collection, byId);
   const evaluation = ev || evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   // V5 simplified affix system: never roll legacy D/C/B/A universal affixes on pulls!
   const enriched = (draws || []).map((d) => ({ ...d, rolledAffixes: [], affixOutcomes: [] }));
@@ -606,6 +638,15 @@ export function settleOpenedPack({
     if (left > 0) b.chargesLeft = left;
     else bookState.activeTempBuffs.splice(powderBuffIdx, 1);
   }
+  // Gift packs outside the shop ladder (starter / milestones) proc 连封 etc. as the basic pack,
+  // so a voucher is never minted for a pack id the shop cannot open.
+  const ladderPack = pack && typeof pack === "object" && !PACK_LADDER_IDS.includes(String(pack.id))
+    ? { ...pack, id: "relic" }
+    : pack;
+  const packMeta = packProgressMeta(pack || ladderPack);
+  const perCardCostRef = Math.max(10, Number(pack?.cost) || 10) / Math.max(1, Number(pack?.cardsPerPack) || 1);
+  // Cap maxed-card overflow refund below 45% of per-card pack cost so cheap 10-coin packs cannot self-fund infinitely.
+  const maxOverflowRefundNormal = Math.max(2, Math.floor(perCardCostRef * 0.45));
   const seenBeforeDraw = new Set(owned);
   let overflowCoinsTotal = 0;
   const applyV5PullRewards = (list) => {
@@ -626,12 +667,15 @@ export function settleOpenedPack({
         onConsumableCardDrawn(bookState, cid, { variant: draw.variant });
       }
       if (isDuplicate || draw.variant === "alt") {
-        const gain = isDuplicate ? duplicateExpForVariant(draw.variant) : (draw.variant === "alt" ? duplicateExpForVariant("alt") : 0);
+        const baseGain = isDuplicate ? duplicateExpForVariant(draw.variant) : (draw.variant === "alt" ? duplicateExpForVariant("alt") : 0);
+        const gain = draw.variant === "alt" ? baseGain : baseGain * (packMeta.dupExpMult || 1);
         if (gain > 0) {
           const prevExp = Math.max(0, Math.floor(Number(bookState.cardExp[cid]) || 0));
           const beforeInfo = computeCardLevelFromExp(prevExp, 5, hasCardTag(cid, "egg"));
           if (beforeInfo.maxed) {
-            const refund = overflowCoinRefundByRank(card.rank, draw.variant === "alt" ? "alt" : "normal");
+            const rawRefund = overflowCoinRefundByRank(card.rank, draw.variant === "alt" ? "alt" : "normal");
+            const cap = draw.variant === "alt" ? maxOverflowRefundNormal * 3 : maxOverflowRefundNormal;
+            const refund = Math.min(rawRefund, cap);
             overflowCoinsTotal += refund;
             draw.overflowRefundCoins = refund;
           } else {
@@ -667,11 +711,6 @@ export function settleOpenedPack({
   };
   applyV5PullRewards(enriched);
 
-  // Gift packs outside the shop ladder (starter / milestones) proc 连封 etc. as the basic pack,
-  // so a voucher is never minted for a pack id the shop cannot open.
-  const ladderPack = pack && typeof pack === "object" && !PACK_LADDER_IDS.includes(String(pack.id))
-    ? { ...pack, id: "relic" }
-    : pack;
   const book = performPackOpenBookEffects({
     bookState,
     draws: enriched,
@@ -682,6 +721,8 @@ export function settleOpenedPack({
     pack: ladderPack,
     chargeCost,
     isPaid,
+    isFreeVoucher: Boolean(isFreeVoucher),
+    packWeight: packMeta.packWeight,
     random,
     now,
   });
@@ -702,14 +743,25 @@ export function settleOpenedPack({
   const relic = relicsOnPackOpen(bookState, { wallet: walletAfterBook, now });
 
   const buffModsPre = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: walletAfterBook, luck });
-  const hookOut = onPackOpenedWidgetsHook(bookState, { draws: enriched, ownedBefore: owned, chargeCost, now, random });
+  const hookOut = onPackOpenedWidgetsHook(bookState, {
+    draws: enriched,
+    ownedBefore: owned,
+    chargeCost,
+    isPaid,
+    packWeight: packMeta.packWeight,
+    altMeterGain: packMeta.altMeterGain,
+    now,
+    random,
+  });
   for (const [pid, cnt] of Object.entries(hookOut.bonusFreePacks || {})) {
     bookState.freePacks[pid] = Math.min(MAX_FREE_PACKS, int(bookState.freePacks[pid]) + int(cnt));
     book.freePacksGranted[pid] = (book.freePacksGranted[pid] || 0) + int(cnt);
   }
   if (isPaid) {
+    if (!bookState.stats || typeof bookState.stats !== "object") bookState.stats = {};
+    bookState.stats.packCoinsSpent = int(bookState.stats.packCoinsSpent) + Math.max(0, int(chargeCost));
     touchSleepClockAction(bookState, now);
-    incrementStoryPackCounter(bookState);
+    incrementStoryPackCounter(bookState, packMeta.packWeight);
   }
 
   let luckMeta = null;
@@ -724,6 +776,7 @@ export function settleOpenedPack({
       hasPassbook: evaluation.luckVisible || buffModsPre.passbookVisible,
       hasSilverHound: active.some((s) => s.cardId === SILVER_HOUND_ID),
       strictPassbook: true,
+      luckScale: packMeta.luckScale,
       bonusLuck: int(evaluation.luckPerPack) + int(hookOut.bonusLuck),
       customFloor: Math.max(evaluation.luckFloor, buffModsPre.passbookFloor),
       customFloorContributors: evaluation.floorContributors,
@@ -741,21 +794,30 @@ export function settleOpenedPack({
     ladderFacts({ owned: after.owned, catalogById: byId, paidPacksCount: paidPacksCountAfter, bookState }),
   );
   const buffModsAfter = evaluateActiveBuffs(bookState, { now, ownedCardIds: after.owned, altCardIds: after.alts, walletCoins: Math.max(0, walletAfterBook + int(hookOut.bonusCoins)), luck: nextLuck });
-  advanceEventProgress(
+  const nextStoryFacts = storyFacts({
+    owned: after.owned,
+    collectible: after.collectible,
+    alts: after.alts,
+    paidPacksCount: paidPacksCountAfter,
     bookState,
-    "pack_open",
-    {
-      cardsCount: enriched.length,
-      facts: {
-        uniqueOwned: after.owned.size,
-        altOwned: after.alts.size,
-        paidPacksCount: paidPacksCountAfter,
-        storyPackCounter: int(bookState.storyPackCounter),
-        ownedCardIds: after.owned,
+  });
+  // Only PAID packs advance the Journey gauge (free vouchers / starter / milestones never snowball the bar).
+  if (isPaid) {
+    advanceEventProgress(
+      bookState,
+      "pack_open",
+      {
+        cardsCount: enriched.length,
+        eventGaugeGain: packMeta.eventGaugeGain,
+        facts: nextStoryFacts,
       },
-    },
-    buffModsAfter,
-  );
+      buffModsAfter,
+    );
+  } else {
+    const gauge = normalizeEventGauge(bookState.eventGauge);
+    gauge.nextMainStoryId = findNextMainStory(gauge, nextStoryFacts)?.id ?? null;
+    bookState.eventGauge = gauge;
+  }
   // Check hidden GM Easter Egg unlocks cleanly on collection progress!
   checkGmEasterEggUnlocks(bookState, {
     slotOwnedCount: [...after.owned].filter((id) => /^0\d\d$/.test(id)).length,
@@ -858,9 +920,10 @@ export function resolvePackOpen({
     catalogById: byId,
     coins,
     luck,
-    paidPacksCountAfter: int(paidPacksCount) + 1,
+    paidPacksCountAfter: freeVoucher ? int(paidPacksCount) : int(paidPacksCount) + 1,
     chargeCost,
-    isPaid: true,
+    isPaid: !freeVoucher,
+    isFreeVoucher: Boolean(freeVoucher),
     updateLuck: true,
     ev,
     random,
@@ -931,7 +994,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
   const collection = ctx.collection || {};
   const coins = Math.max(0, int(ctx.coins));
   const luck = clampLuck(ctx.luck ?? 0);
-  const { owned, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts } = collectionSets(collection, byId);
   const ev = evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   const sctx = spellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, ev, random, now });
   const total = blankDelta();
@@ -955,6 +1018,11 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         break;
       }
       total.coins += int(earned);
+      bookState.stats = {
+        ...(bookState.stats || {}),
+        widgetActions: Math.max(int(bookState.stats?.widgetActions) + 1, int(bookState.stats?.harvests)),
+        widgetCoinsTotal: Math.max(int(bookState.stats?.widgetCoinsTotal) + Math.max(0, int(earned)), int(bookState.stats?.harvestCoinsTotal)),
+      };
       for (const d of harvest.bonusDraws || []) {
         addChange(total.collection, d.id, d.variant || "normal", 1);
         total.cards.push({ id: String(d.id), variant: d.variant || "normal" });
@@ -998,7 +1066,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       // Moving spells (1039 同行 / 1016 漂流 / 1005 磁力) fill the unified EventProgressBar
       if (["1039", "1016", "1005"].includes(String(input.spellId))) {
         advanceEventProgress(bookState, "move_spell", {
-          facts: { uniqueOwned: owned.size, paidPacksCount: int(ctx.paidPacksCount), ownedCardIds: owned },
+          facts: storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState }),
         });
       }
       response = {
@@ -1063,15 +1131,23 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       if (["005", "012", "072"].includes(String(input.cardId || ""))) {
         bookState.stats = { ...(bookState.stats || {}), cardReforges: int(bookState.stats?.cardReforges) + 1 };
       }
+      if (wRes.eventProgressDelta > 0 || int(wRes.coinsDelta) > 0) {
+        bookState.stats = {
+          ...(bookState.stats || {}),
+          widgetActions: Math.max(int(bookState.stats?.widgetActions), int(bookState.stats?.harvests)) + 1,
+          widgetCoinsTotal: Math.max(int(bookState.stats?.widgetCoinsTotal), int(bookState.stats?.harvestCoinsTotal)) + Math.max(0, int(wRes.coinsDelta)),
+        };
+      }
       const wBuffMods = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
       const leveled = (wRes.expAwards || []).some((e) => e.leveledUp);
+      const wStoryFacts = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
       if (wRes.eventProgressDelta > 0) {
         advanceEventProgress(
           bookState,
           "widget_interact",
           {
             amount: wRes.eventProgressDelta,
-            facts: { uniqueOwned: owned.size, altOwned: alts.size, paidPacksCount: int(ctx.paidPacksCount), storyPackCounter: int(bookState.storyPackCounter), ownedCardIds: owned },
+            facts: wStoryFacts,
           },
           wBuffMods,
         );
@@ -1080,7 +1156,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         advanceEventProgress(
           bookState,
           "card_level_up",
-          { facts: { uniqueOwned: owned.size, altOwned: alts.size, paidPacksCount: int(ctx.paidPacksCount), storyPackCounter: int(bookState.storyPackCounter), ownedCardIds: owned } },
+          { facts: wStoryFacts },
           wBuffMods,
         );
       }
@@ -1103,14 +1179,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     case "events/trigger": {
       const eBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
       const jRes = triggerJourneyEvent(bookState, {
-        facts: {
-          uniqueOwned: owned.size,
-          altOwned: alts.size,
-          paidPacksCount: int(ctx.paidPacksCount),
-          storyPackCounter: int(bookState.storyPackCounter),
-          firstSpellDuelCompleted: Boolean(bookState.firstSpellDuelCompleted),
-          ownedCardIds: owned,
-        },
+        facts: storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState }),
         collection,
         spellsUsed: bookState.spellsUsed,
         mods: {
@@ -1133,6 +1202,12 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         now,
         random,
       });
+      if (jRes.kind !== "tv_preview") {
+        bookState.stats = {
+          ...(bookState.stats || {}),
+          eventsDone: int(bookState.stats?.eventsDone) + 1,
+        };
+      }
       // Prevent negative event penalties from pushing wallet below 0 (anti-softlock!)
       const safeCoinsDelta = jRes.coinsDelta < 0 ? -Math.min(coins, -jRes.coinsDelta) : jRes.coinsDelta;
       total.coins += int(safeCoinsDelta);
@@ -1145,11 +1220,25 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         total.cards.push(g);
         if (isConsumableCard(g.id)) onConsumableCardDrawn(bookState, g.id);
       }
+      if (jRes.kind !== "tv_preview" && bookState.eventGauge) {
+        const afterEventCol = applyCollectionDelta(collection, total.collection);
+        const afterEvSets = collectionSets(afterEventCol, byId);
+        bookState.eventGauge.nextMainStoryId = findNextMainStory(
+          normalizeEventGauge(bookState.eventGauge),
+          storyFacts({
+            owned: afterEvSets.owned,
+            collectible: afterEvSets.collectible,
+            alts: afterEvSets.alts,
+            paidPacksCount: ctx.paidPacksCount,
+            bookState,
+          }),
+        )?.id ?? null;
+      }
       if (jRes.rewardText) total.text = jRes.rewardText;
       response = {
         journey: jRes,
         battle: jRes.battle && bookState.adventure?.battle ? battleView(bookState.adventure.battle, sctx) : null,
-        eventGauge: jRes.gauge,
+        eventGauge: normalizeEventGauge(bookState.eventGauge),
       };
       break;
     }
@@ -1188,7 +1277,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           "custom",
           {
             amount: int(res.delta.accompanyBonus),
-            facts: { uniqueOwned: owned.size, altOwned: alts.size, paidPacksCount: int(ctx.paidPacksCount), storyPackCounter: int(bookState.storyPackCounter), ownedCardIds: owned },
+            facts: storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState }),
           },
           bBuffs,
         );
@@ -1294,7 +1383,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
  */
 export function applyDeckSave(bookState, requested, { collection = {}, catalog, catalogById, now = Date.now(), presetId = null, presetName = null, enforceCooldown = false } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts } = collectionSets(collection, byId);
   const rawDeck = Array.isArray(requested) ? requested : Array.isArray(requested?.deck) ? requested.deck : null;
   if (!Array.isArray(rawDeck)) throw ruleError("BOOK_INVALID_CARD", "Invalid deck payload", 400);
   const targetPresetId = presetId ?? (typeof requested?.presetId === "string" ? requested.presetId : null);
@@ -1386,7 +1475,7 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
 /** Validates and applies an equipped-affix change for one card (v5 A/S/SS sub-affixes first, legacy fallback). */
 export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collection = {}, catalog, catalogById, now = Date.now() } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts } = collectionSets(collection, byId);
   const cid = String(cardId || "");
   if (!owned.has(cid) || !Array.isArray(equipped)) throw ruleError("AFFIX_NOT_UNLOCKED", "这条词条还没有解锁", 400);
   const hasAlt = alts.has(cid);
@@ -1443,13 +1532,19 @@ export function noteRiskDiceRoll(bookState, { owned, alts, coins = 0, luck = 0, 
   if (!bookState || typeof bookState !== "object") return;
   if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
   bookState.cardExp["025"] = Math.max(0, int(bookState.cardExp["025"])) + 1;
-  const buffMods = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck });
+  bookState.stats = {
+    ...(bookState.stats || {}),
+    widgetActions: Math.max(int(bookState.stats?.widgetActions), int(bookState.stats?.harvests)) + 1,
+  };
+  const ownedSet = owned instanceof Set ? owned : new Set(owned || []);
+  const collectible = new Set([...ownedSet].filter((id) => !/^10\d\d$/.test(String(id)) && !String(id).startsWith("-")));
+  const buffMods = evaluateActiveBuffs(bookState, { now, ownedCardIds: ownedSet, altCardIds: alts, walletCoins: coins, luck });
   advanceEventProgress(
     bookState,
     "widget_interact",
     {
       amount: 8,
-      facts: { uniqueOwned: owned instanceof Set ? owned.size : 0, paidPacksCount: int(paidPacksCount), ownedCardIds: owned },
+      facts: storyFacts({ owned: ownedSet, collectible, alts, paidPacksCount, bookState }),
     },
     buffMods,
   );

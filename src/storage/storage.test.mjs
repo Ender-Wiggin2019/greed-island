@@ -87,21 +87,21 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(firstPocket.pocket.charges, 1);
   assert.equal(firstPocket.pocket.claimableCoins, 10);
 
-  // Buy an adventure pack (35)
-  const open = await api("packs/adventure/open", {
+  // Buy a basic pack (10)
+  const open = await api("packs/relic/open", {
     method: "POST",
     headers: { "Idempotency-Key": "local-open-1" },
     body: { expectedUserId: guest.user.id },
   });
-  assert.equal(open.cards.length, 3);
+  assert.equal(open.cards.length, 1);
   assert.equal(open.cards.every((card) => card.type !== "gm"), true);
-  assert.equal(open.pack.cost, 35);
-  assert.equal(open.coinDelta, -35);
-  assert.equal(open.coins, 75);
-  assert.equal(open.session.coins, 75);
+  assert.equal(open.pack.cost, 10);
+  assert.equal(open.coinDelta, -10);
+  assert.equal(open.coins, 100);
+  assert.equal(open.session.coins, 100);
   const afterOpenCoins = open.coins;
 
-  const replay = await api("packs/adventure/open", {
+  const replay = await api("packs/relic/open", {
     method: "POST",
     headers: { "Idempotency-Key": "local-open-1" },
     body: { expectedUserId: guest.user.id },
@@ -109,7 +109,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
   assert.equal(replay.replayed, true);
   assert.equal(replay.openingId, open.openingId);
   assert.equal(replay.coins, afterOpenCoins);
-  assert.equal(replay.coinDelta, -35);
+  assert.equal(replay.coinDelta, -10);
   assert.deepEqual(replay.cards.map((card) => card.id), open.cards.map((card) => card.id));
 
   // Advance 25 minutes -> no silent uncapped accrual, pocket caps strictly at 3 charges (+30 coins)
@@ -129,7 +129,7 @@ test("local game API persists profiles, A-22 starter + Toraemon 3-cap pocket cla
 
   assert.equal((await api("history")).openings.length, 2);
   assert.equal((await api("history")).openings.find((opening) => opening.pack.id === "starter").welcomeReward, 100);
-  assert.equal((await api("collection")).totalCopies, 4);
+  assert.equal((await api("collection")).totalCopies, 2);
 
   const registered = await api("auth/register", {
     method: "POST",
@@ -448,13 +448,13 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
   });
 
   const packs = await api("packs");
-  assert.deepEqual(packs.defaultOrder, ["relic", "adventure", "wilds", "dorias", "spell", "pure_slot", "rare", "slot_trio", "full_art"]);
+  assert.deepEqual(packs.defaultOrder, ["relic", "wilds", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art"]);
   assert.deepEqual(packs.packs.find((pack) => pack.id === "relic"), {
-    id: "relic", name: "基础包", cost: 10, cardsPerPack: 1, filter: "slot_item", altChance: 0.04,
+    id: "relic", name: "基础包", cost: 10, cardsPerPack: 1, filter: "slot_item", altChance: 0.015,
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "rare"), {
     id: "rare", name: "稀有包", cost: 90, cardsPerPack: 1, filter: "rare",
-    altChance: 0.04, cardType: "slot", ranks: ["SS", "S", "A"],
+    altChance: 0.22, cardType: "slot", ranks: ["SS", "S", "A"],
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "full_art"), {
     id: "full_art", name: "全幅包", cost: 480, cardsPerPack: 1, filter: "slot",
@@ -488,7 +488,7 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
         starterClaimed: true,
         starterWelcomeGranted: true,
         collection: { "022|normal": 1 },
-        bookState: { bookVersion: 2, rulesVersion: 4, deck: [], cardAffixes: {}, freePacks: {}, unlockedPacks: ["relic", "adventure"] },
+        bookState: { bookVersion: 2, rulesVersion: 4, deck: [], cardAffixes: {}, freePacks: {}, unlockedPacks: ["relic"] },
         openings: [],
         idempotency: {},
         createdAt: 1_000_000,
@@ -499,13 +499,13 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
   const locked = createLocalGameApi({ store: lockedStore, random: () => 0.5, cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }] });
   await assert.rejects(
     () => locked("packs/rare/open", { method: "POST" }),
-    (error) => error.code === "PACK_LOCKED" && error.status === 409 && error.details?.packId === "rare" && /收录满 15 种/u.test(error.details?.unlockHint),
+    (error) => error.code === "PACK_LOCKED" && error.status === 409 && error.details?.packId === "rare" && /收录 35 种/.test(error.details?.unlockHint) && /480/.test(error.details?.unlockHint),
   );
   const ladder = (await locked("auth/me")).adventure.packLadder;
   assert.deepEqual(ladder.map((p) => p.id), packs.defaultOrder);
   const rareRung = ladder.find((p) => p.id === "rare");
   assert.equal(rareRung.unlocked, false);
-  assert.deepEqual(rareRung.conditions.map((c) => [c.kind, c.value, c.target]), [["bestHarvest", 0, 100], ["collected", 1, 15]]);
+  assert.deepEqual(rareRung.conditions.map((c) => [c.kind, c.value, c.target]), [["collected", 1, 35], ["widgetCoins", 0, 480]]);
   assert.equal((await locked("auth/me")).coins, 500);
 });
 
@@ -518,13 +518,13 @@ test("weighted gacha odds keep rarer ranks substantially harder to pull", () => 
     ...Array.from({ length: 10 }, (_, i) => ({ id: `c-${i}`, type: "spell", rank: "C" })),
     ...Array.from({ length: 20 }, (_, i) => ({ id: `f-${i}`, type: "spell", rank: "F" })),
   ];
-  const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
+  const relic = PACK_CONFIG.find((p) => p.id === "relic");
   const rare = PACK_CONFIG.find((p) => p.id === "rare");
 
-  const advOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, adventure).map((o) => [o.id, o.prob]));
-  assert.ok(advOdds.mythic < 0.03, `expected SS < 3%, got ${advOdds.mythic}`);
-  assert.ok(advOdds.cosmos < 0.08, `expected S < 8%, got ${advOdds.cosmos}`);
-  assert.ok(advOdds.mythic < advOdds.cosmos && advOdds.cosmos < advOdds.holo);
+  const relicOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, relic).map((o) => [o.id, o.prob]));
+  assert.ok(relicOdds.mythic < 0.03, `expected SS < 3%, got ${relicOdds.mythic}`);
+  assert.ok(relicOdds.cosmos < 0.08, `expected S < 8%, got ${relicOdds.cosmos}`);
+  assert.ok(relicOdds.mythic < relicOdds.cosmos && relicOdds.cosmos < relicOdds.holo);
 
   const rareOdds = Object.fromEntries(summarizePackOdds(sampleCatalog, rare).map((o) => [o.id, o.prob]));
   assert.ok(rareOdds.mythic < 0.10 && rareOdds.cosmos < 0.30 && rareOdds.holo > 0.60);

@@ -529,8 +529,8 @@ export function packArtId(packId) {
   return PACK_ART_IDS.includes(id) ? id : "relic";
 }
 
-// v4 pack ladder (src/pack-ladder.js is the source of truth): relic + adventure
-// open from the start; the other 7 unlock via collection / harvest milestones.
+// v4 pack ladder (src/pack-ladder.js is the source of truth): relic opens from
+// the start; the other 7 packs unlock via progression & spend milestones.
 function packConfigFromLadder(entry) {
   const config = {
     id: entry.id,
@@ -538,12 +538,30 @@ function packConfigFromLadder(entry) {
     cost: entry.cost,
     cardsPerPack: entry.cardsPerPack,
     filter: entry.filter,
+    packWeight: entry.packWeight,
+    eventGaugeGain: entry.eventGaugeGain,
+    altMeterGain: entry.altMeterGain,
+    altChance: entry.altChance,
+    luckScale: entry.luckScale,
+    dupExpMult: entry.dupExpMult,
   };
   if (entry.cardType) config.cardType = entry.cardType;
   if (Array.isArray(entry.ranks)) config.ranks = entry.ranks;
   config.forceAlt = Boolean(entry.forceAlt);
   if (entry.affixTable) config.affixTable = entry.affixTable;
   return Object.freeze(config);
+}
+
+export function resolvePackAltChance(pack, altArtProbability = DEFAULT_ALT_ART_PROBABILITY) {
+  if (pack?.forceAlt) return 1;
+  const base = Number.isFinite(Number(altArtProbability)) ? Number(altArtProbability) : DEFAULT_ALT_ART_PROBABILITY;
+  if (base <= 0) return 0;
+  if (base >= 1) return 1;
+  if (typeof pack?.altChance === "number" && Number.isFinite(pack.altChance)) {
+    const scale = base / DEFAULT_ALT_ART_PROBABILITY;
+    return Math.max(0, Math.min(1, Number((pack.altChance * scale).toFixed(4))));
+  }
+  return Math.max(0, Math.min(1, base));
 }
 
 export const PACK_CONFIG = Object.freeze(PACK_LADDER.map(packConfigFromLadder));
@@ -569,7 +587,7 @@ export function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, override
       ? overrideCardsPerPack
       : pack.cardsPerPack,
     filter: pack.filter,
-    altChance: pack.forceAlt ? 1 : altChance,
+    altChance: resolvePackAltChance(pack, altChance),
   };
   if (pack.cardType) view.cardType = pack.cardType;
   if (Array.isArray(pack.ranks)) view.ranks = [...pack.ranks];
@@ -669,14 +687,21 @@ export function cardDropWeights(pool, pack, luck = 0) {
   }
   const isRare = pack?.filter === "rare" || pack?.id === "rare";
   const isSpell = pack?.filter === "spell" || pack?.id === "spell";
+  const isBasicRelic = pack?.id === "relic" || pack?.filter === "slot_item";
   return pool.map((card) => {
     const r = canonicalRankKey(card);
     const n = counts[r] || 1;
-    const base = isRare
+    let base = isRare
       ? (RARE_PACK_RANK_SHARES[r] ?? 10) / n
       : isSpell
         ? (SPELL_PACK_RANK_SHARES[r] ?? 5) / n
         : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.45);
+    // Basic 10-coin pack keeps specified slots & A/S/SS treasures scarcer so
+    // upgrading to themed / specified / rare packs genuinely improves card value per coin.
+    if (isBasicRelic) {
+      if (card?.type === "slot") base *= 0.5;
+      if (r === "SS" || r === "S" || r === "A") base *= 0.55;
+    }
     return base * luckWeightMultiplier(r, luck);
   });
 }
@@ -718,7 +743,7 @@ function pickWeighted(pool, weights, random) {
 }
 
 const PASSBOOK_DISCOVERY_CURVE = Object.freeze([
-  0.06, 0.08, 0.10, 0.13, 0.17, 0.22, 0.28, 0.36, 0.50,
+  0.02, 0.03, 0.05, 0.08, 0.12, 0.17, 0.24, 0.34, 0.50,
 ]);
 
 const DICE_DISCOVERY_TAIL = Object.freeze([
@@ -763,7 +788,8 @@ export function drawPack(
     luck = 0,
     ownedCardIds = null,
     priorPaidDraws = undefined,
-    priorPaidOpenings = 0,
+    priorPaidOpenings = undefined,
+    isPaidPack = true,
     hasAngelBreath = false,
     altMult = 1,
     severed = [],
@@ -799,7 +825,8 @@ export function drawPack(
   const baseWeights = boostWeights(pool, cardDropWeights(pool, pack, safeLuck));
   const forceAlt = Boolean(pack.forceAlt);
   const effectiveAngelBreath = Boolean(hasAngelBreath);
-  const effectiveAlt = computeEffectiveAltChance(altArtProbability, safeLuck, {
+  const packBaseAlt = resolvePackAltChance(pack, altArtProbability);
+  const effectiveAlt = computeEffectiveAltChance(packBaseAlt, safeLuck, {
     hasAngelBreath: effectiveAngelBreath,
     altMult,
   });
@@ -807,17 +834,18 @@ export function drawPack(
 
   // Internal hidden progression rules (NEVER exposed in summarizePackOdds):
   //  1. 013 Luck Passbook ALWAYS drops before 025 Risky Dice (when both exist in catalog).
-  //  2. 013 Luck Passbook is guaranteed within the first 10 paid draws (with organic earlier chance).
-  //  3. 025 Risky Dice unlocks into the draw pool once 013 is owned, guaranteed within the first 20 paid draws.
+  //  2. 013 Luck Passbook is guaranteed within the first 10 PAID packs (checked once per paid pack, never on free vouchers).
+  //  3. 025 Risky Dice unlocks into the draw pool once 013 is owned, guaranteed within the first 20 PAID packs.
   const catalogHasPassbook = catalog.some((c) => String(c?.id) === LUCK_PASSBOOK_CARD_ID)
     && !severedSet.has(LUCK_PASSBOOK_CARD_ID);
   const passbookPoolIndex = pool.findIndex((c) => String(c.id) === LUCK_PASSBOOK_CARD_ID);
   const dicePoolIndex = pool.findIndex((c) => String(c.id) === RISK_DICE_CARD_ID);
   const ownedOrDrawn = ownedSet ? new Set(ownedSet) : null;
-  const priorDraws = Math.max(
+  const priorPacks = Math.max(
     0,
-    Math.floor(Number(priorPaidDraws !== undefined ? priorPaidDraws : priorPaidOpenings) || 0),
+    Math.floor(Number(priorPaidOpenings !== undefined ? priorPaidOpenings : priorPaidDraws) || 0),
   );
+  const packNumber = priorPacks + 1;
   const baseCount = Math.max(0, Math.floor(Number(pack.cardsPerPack) || 0));
   const extraCount = Math.max(0, Math.min(MAX_EXTRA_CARDS, Math.floor(Number(extraCards) || 0)));
 
@@ -825,23 +853,23 @@ export function drawPack(
   const pitySlotIndexes = new Set();
 
   for (let index = 0; index < baseCount + extraCount; index += 1) {
-    const drawNumber = priorDraws + index + 1;
     let picked = null;
 
-    if (ownedOrDrawn) {
+    // Evaluate internal 013/025 pity at most once per paid pack (multi-card packs count as 1 pack, not 3 draws!).
+    if (isPaidPack && index === 0 && ownedOrDrawn) {
       const ownsPassbook = ownedOrDrawn.has(LUCK_PASSBOOK_CARD_ID);
       const ownsDice = ownedOrDrawn.has(RISK_DICE_CARD_ID);
 
-      // Stage 1: Internal soft boost + 10-draw hard pity for 013 Luck Passbook
+      // Stage 1: Internal soft boost + 10-paid-pack hard pity for 013 Luck Passbook
       if (!ownsPassbook && passbookPoolIndex >= 0) {
-        const chance = passbookInternalChance(drawNumber);
+        const chance = passbookInternalChance(packNumber);
         if (chance >= 1 || normalizedRandom(random) < chance) {
           picked = pool[passbookPoolIndex];
           pitySlotIndexes.add(index);
         }
       } else if ((!catalogHasPassbook || ownsPassbook) && !ownsDice && dicePoolIndex >= 0) {
-        // Stage 2: Only after owning 013 — soft boost + 20-draw hard pity for 025 Risky Dice
-        const chance = diceInternalChance(drawNumber);
+        // Stage 2: Only after owning 013 — soft boost + 20-paid-pack hard pity for 025 Risky Dice
+        const chance = diceInternalChance(packNumber);
         if (chance >= 1 || normalizedRandom(random) < chance) {
           picked = pool[dicePoolIndex];
           pitySlotIndexes.add(index);
@@ -898,10 +926,13 @@ export function drawPack(
         if (rarePool.length > 0) {
           const rareWeights = boostWeights(rarePool, cardDropWeights(rarePool, { ...pack, filter: "rare" }, safeLuck));
           const boosted = pickWeighted(rarePool, rareWeights, random);
+          // Scale max-luck alt-art bonus to the pack's own tier (3x base, capped at 35%)
+          // so saving 100/100 luck for higher packs is meaningfully rewarded over cheap 10-coin spam.
+          const maxLuckAltChance = Math.max(Math.min(0.35, packBaseAlt * 3), effectiveAlt);
           draws[replaceIdx] = {
             ...draws[replaceIdx],
             id: boosted.id,
-            variant: rollVariant(Math.max(0.25, effectiveAlt)),
+            variant: rollVariant(maxLuckAltChance),
           };
         } else {
           draws[replaceIdx] = { ...draws[replaceIdx], variant: "alt" };
@@ -946,6 +977,7 @@ export function computeNextLuck({
   hasSilverHound = false,
   strictPassbook = false,
   luckGainPct = 0,
+  luckScale = 1,
   bonusLuck = 0,
   customFloor = null,
   customFloorContributors = null,
@@ -1004,9 +1036,10 @@ export function computeNextLuck({
     };
   }
 
-  const multiplier = 1.35 * (1 + Math.max(0, Number(luckGainPct) || 0) / 100);
+  const scale = Number.isFinite(Number(luckScale)) && Number(luckScale) > 0 ? Number(luckScale) : 1;
+  const multiplier = 1.35 * scale * (1 + Math.max(0, Number(luckGainPct) || 0) / 100);
   const extraLuck = Math.max(0, Math.round(Number(bonusLuck) || 0));
-  const finalGain = Math.max(4, Math.round(gained * multiplier)) + extraLuck;
+  const finalGain = Math.max(3, Math.round(gained * multiplier)) + extraLuck;
   const nextLuck = clampLuck(before + finalGain);
 
   return {

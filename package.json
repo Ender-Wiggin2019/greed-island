@@ -22,6 +22,7 @@
     "start": "node server/index.mjs",
     "test": "node --test server/*.test.mjs src/storage/*.test.mjs src/utils/*.test.mjs src/domain/*.test.ts shared/**/*.test.mjs editions/v1/src/storage/*.test.mjs editions/v1/src/utils/*.test.mjs tools/*.test.mjs",
     "test:storage": "node --test src/storage/*.test.mjs",
+    "benchmark": "node tools/benchmark-sim.mjs",
     "art:check": "node tools/verify-art.mjs"
   },
   "dependencies": {

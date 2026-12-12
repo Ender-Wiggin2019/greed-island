@@ -259,7 +259,7 @@ const STARTER_PACK_IDS = PACK_LADDER.filter((pack) => pack.starterUnlocked).map(
 const MAX_LOCK_SLOTS = 2;
 /* Rail tiles switch to compact vertical stickers above this count (desktop). */
 const DENSE_RAIL_AT = 7;
-const COIN_CONDITION_KINDS = new Set(["harvestTotal", "bestHarvest"]);
+const COIN_CONDITION_KINDS = new Set(["harvestTotal", "bestHarvest", "widgetCoins", "packSpend"]);
 const NO_PACKS = [];
 
 export function packTitle(id, fallback = "") {
@@ -286,7 +286,7 @@ function ladderIndex(id) {
  * the front of the rail. Mostly the ladder reversed, except the 稀有包
  * (SS/S/A only) outranks the three-card 指定三连. Packs outside the ladder
  * (milestone wrappers) go last. */
-const RAIL_RARITY_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "wilds", "adventure", "relic"];
+const RAIL_RARITY_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "wilds", "relic"];
 const RAIL_RANK = new Map(RAIL_RARITY_ORDER.map((id, idx) => [id, idx]));
 function railRank(id) {
   if (RAIL_RANK.has(id)) return RAIL_RANK.get(id);
@@ -305,6 +305,7 @@ function lockEntryFor(def, live) {
       id: def.id,
       name: live.name || def.name,
       gifted: live.gifted ?? def.gift,
+      matchAll: Boolean(live.matchAll ?? def.matchAll),
       conditions,
       best: Number.isFinite(best) ? Math.max(0, Math.min(1, best)) : null,
     };
@@ -313,6 +314,7 @@ function lockEntryFor(def, live) {
     id: def.id,
     name: def.name,
     gifted: def.gift,
+    matchAll: Boolean(def.matchAll),
     conditions: def.unlock.map((c) => ({ kind: c.kind, label: c.label, target: c.target, value: null, done: false })),
     best: null,
   };
@@ -500,7 +502,7 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
           <Fragment key={(condition.kind || "c") + idx}>
             {idx > 0 && (
               <li className="plp-or">
-                <span>或</span>
+                <span>{entry.matchAll ? "且" : "或"}</span>
               </li>
             )}
             <ConditionRow condition={condition} />

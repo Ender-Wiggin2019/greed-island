@@ -42,15 +42,14 @@ function mulberry32(seed) {
 
 const slotIds = (n, from = 0) => Array.from({ length: n }, (_, i) => String(from + i).padStart(3, "0"));
 
-test("ladder lists the 9 packs in contract order with short names, costs and card counts", () => {
+test("ladder lists the 8 packs in contract order with short names, costs, card counts and pack coefficients", () => {
   assert.deepEqual(
     PACK_LADDER.map((p) => [p.id, p.name, p.cost, p.cardsPerPack]),
     [
       ["relic", "基础包", 10, 1],
-      ["adventure", "冒险包", 35, 3],
       ["wilds", "生态包", 28, 2],
-      ["dorias", "奇运包", 36, 2],
       ["spell", "咒语包", 45, 3],
+      ["dorias", "奇运包", 36, 2],
       ["pure_slot", "指定包", 40, 1],
       ["rare", "稀有包", 90, 1],
       ["slot_trio", "指定三连", 110, 3],
@@ -58,13 +57,16 @@ test("ladder lists the 9 packs in contract order with short names, costs and car
     ],
   );
   assert.deepEqual(PACK_LADDER.filter((p) => p.gift).map((p) => p.id),
-    ["wilds", "dorias", "spell", "pure_slot", "rare", "slot_trio", "full_art"]);
+    ["wilds", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art"]);
+  assert.ok(PACK_LADDER.filter((p) => !p.starterUnlocked).every((p) => p.matchAll));
   const fullArt = PACK_LADDER.find((p) => p.id === "full_art");
   assert.equal(fullArt.forceAlt, true);
   assert.equal(fullArt.affixTable, "fullArt");
 
-  // game-rules derives its pack configs from the ladder (shape kept + forceAlt/affixTable)
+  // game-rules derives its pack configs from the ladder (shape kept + forceAlt/affixTable + coefficients)
   assert.deepEqual(PACK_CONFIG.map((p) => p.id), PACK_LADDER.map((p) => p.id));
+  assert.ok(packById("rare").packWeight > packById("pure_slot").packWeight && packById("pure_slot").packWeight > packById("relic").packWeight);
+  assert.ok(packById("rare").altChance > packById("pure_slot").altChance && packById("pure_slot").altChance > packById("relic").altChance);
   assert.deepEqual(packById("rare").ranks, ["SS", "S", "A"]);
   assert.equal(packById("rare").cardType, "slot");
   assert.equal(packById("full_art").forceAlt, true);
@@ -72,12 +74,15 @@ test("ladder lists the 9 packs in contract order with short names, costs and car
   assert.equal(packById("relic").forceAlt, false);
   assert.equal(packConfigs({ full_art: 300 }).find((p) => p.id === "full_art").cost, 300);
 
-  // old PACK_UNLOCK_RULES shape is still there
+  // old PACK_UNLOCK_RULES shape is still there; legacy adventure artwork id stays preserved
   assert.equal(PACK_UNLOCK_RULES.relic.starterUnlocked, true);
-  assert.equal(PACK_UNLOCK_RULES.adventure.unlockHint, "初始开放");
+  assert.equal(PACK_UNLOCK_RULES.relic.unlockHint, "初始开放");
+  assert.equal(PACK_UNLOCK_RULES.adventure, undefined);
+  assert.equal(packArtId("adventure"), "adventure");
   assert.equal(PACK_UNLOCK_RULES.wilds.starterUnlocked, false);
+  assert.equal(PACK_UNLOCK_RULES.wilds.matchAll, true);
   assert.equal(PACK_UNLOCK_RULES.wilds.unlockTitle, "生态包");
-  assert.match(PACK_UNLOCK_RULES.wilds.unlockHint, /奇兽.*或.*4 种/);
+  assert.match(PACK_UNLOCK_RULES.wilds.unlockHint, /10 种.*且.*照料秘宝 3 次/);
   assert.equal(PACK_UNLOCK_RULES.full_art.conditions.length, 2);
 
   assert.equal(RESERVED_EVENT_CARD_IDS.size, 15);
@@ -219,12 +224,12 @@ test("full_art always returns the full-art variant; rare only A/S/SS regular slo
 });
 
 test("extraCards appends draws flagged extra; signpost and unownedBoost reweight the pool", () => {
-  const adventure = packById("adventure");
-  const draws = drawPack(cards, adventure, mulberry32(3), 0.04, { extraCards: 2 });
+  const trio = packById("slot_trio");
+  const draws = drawPack(cards, trio, mulberry32(3), 0.04, { extraCards: 2 });
   assert.equal(draws.length, 5);
   assert.deepEqual(draws.map((d) => Boolean(d.extra)), [false, false, false, true, true]);
-  assert.equal(drawPack(cards, adventure, mulberry32(3), 0.04, { extraCards: 99 }).length, 3 + 5);
-  assert.equal(drawPack(cards, adventure, mulberry32(3), 0.04, { extraCards: -1 }).length, 3);
+  assert.equal(drawPack(cards, trio, mulberry32(3), 0.04, { extraCards: 99 }).length, 3 + 5);
+  assert.equal(drawPack(cards, trio, mulberry32(3), 0.04, { extraCards: -1 }).length, 3);
 
   const pureSlot = packById("pure_slot");
   const target = "011"; // a plain B slot
@@ -247,84 +252,105 @@ test("extraCards appends draws flagged extra; signpost and unownedBoost reweight
   assert.ok(boosted > unboosted * 1.5, `unownedBoost expected ~x2 (${unboosted} -> ${boosted})`);
 });
 
-test("wilds unlock: 022 never counts as a creature encounter; any other creature or 4 kinds does", () => {
+test("wilds unlock requires BOTH 10 non-spell cards AND 3 widget caretaking actions; spells never pad collected", () => {
   const starterOnly = packUnlockProgress("wilds", { ownedCardIds: new Set(["022"]) });
   assert.equal(starterOnly.unlocked, false);
   assert.deepEqual(starterOnly.conditions.map((c) => [c.label, c.value, c.target, c.done]), [
-    ["邂逅 1 只奇兽", 0, 1, false],
-    ["收录满 4 种", 1, 4, false],
+    ["收录 10 种非咒语卡", 1, 10, false],
+    ["照料秘宝 3 次", 0, 3, false],
   ]);
-  assert.equal(starterOnly.best, 0.25);
+  assert.equal(starterOnly.best, 0.05);
 
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: new Set(["022", "049"]) }).unlocked, true);
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: ["022", "011", "012"] }).unlocked, false);
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: ["022", "011", "012", "018"] }).unlocked, true);
+  // Spells do NOT count toward non-spell collection!
+  const withSpells = [...slotIds(7), "1001", "1002", "1003", "1004"];
+  assert.equal(packUnlockProgress("wilds", { ownedCardIds: withSpells, widgetActions: 3, catalogById: byId }).unlocked, false);
+  assert.equal(packUnlockProgress("wilds", { ownedCardIds: withSpells, widgetActions: 3 }).unlocked, false);
+
+  // 10 collectible cards alone (<3 caretaking) does NOT unlock wilds
+  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), widgetActions: 0 }).unlocked, false);
+  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), widgetActions: 2 }).unlocked, false);
+  // 3 caretaking actions alone (<10 cards) does NOT unlock wilds
+  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(9), widgetActions: 3 }).unlocked, false);
+  // BOTH met -> unlocks!
+  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), widgetActions: 3 }).unlocked, true);
+  // Legacy harvests stat seamlessly counts as widgetActions
+  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), harvests: 3 }).unlocked, true);
   assert.equal(packUnlockProgress("relic", {}).unlocked, true);
   assert.deepEqual(packUnlockProgress("nope", {}), { unlocked: false, conditions: [], best: 0 });
 });
 
-test("unlock conditions for dorias / spell / pure_slot / rare / slot_trio / full_art", () => {
+test("unlock conditions for spell / dorias / pure_slot / rare / slot_trio / full_art require ALL criteria (matchAll)", () => {
+  // spell: 17 non-spell cards AND 3 completed journeys
+  assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(17), eventsDone: 2 }).unlocked, false);
+  assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(16), eventsDone: 3 }).unlocked, false);
+  assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(17), eventsDone: 3 }).unlocked, true);
+
+  // dorias: 280 coins spent on packs (or legacy 28 paid packs) AND 180 widget coins
   const dorias = (facts) => packUnlockProgress("dorias", facts).unlocked;
-  assert.equal(dorias({ ownedCardIds: ["022"], harvestCoinsTotal: 59 }), false);
-  assert.equal(dorias({ ownedCardIds: ["022"], harvestCoinsTotal: 60 }), true);
-  assert.equal(dorias({ ownedCardIds: ["022", "013"] }), true);
-  assert.equal(dorias({ ownedCardIds: ["022", "025"] }), true);
-  const doriasProgress = packUnlockProgress("dorias", { ownedCardIds: ["022"], harvestCoinsTotal: 30 });
-  assert.deepEqual(doriasProgress.conditions[0], { kind: "harvestTotal", label: "开库累计 60 金币", value: 30, target: 60, done: false });
+  assert.equal(dorias({ ownedCardIds: ["022", "013", "025"], packCoinsSpent: 270, widgetCoinsTotal: 180 }), false);
+  assert.equal(dorias({ ownedCardIds: ["022"], packCoinsSpent: 280, widgetCoinsTotal: 179 }), false);
+  assert.equal(dorias({ ownedCardIds: ["022"], packCoinsSpent: 280, widgetCoinsTotal: 180 }), true);
+  assert.equal(dorias({ ownedCardIds: ["022"], paidPacksCount: 28, harvestCoinsTotal: 180 }), true);
+  const doriasProgress = packUnlockProgress("dorias", { ownedCardIds: ["022"], packCoinsSpent: 140, widgetCoinsTotal: 90 });
+  assert.deepEqual(doriasProgress.conditions[1], { kind: "widgetCoins", label: "秘宝产出 180 金币", value: 90, target: 180, done: false });
   assert.equal(doriasProgress.best, 0.5);
 
-  assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(5) }).unlocked, false);
-  assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(6) }).unlocked, true);
+  // pure_slot: 18 slot cards (items/spells excluded) AND 7 journeys
+  const itemsAndSeventeen = ["100", "101", "1001", "1002", ...slotIds(17)];
+  assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: itemsAndSeventeen, eventsDone: 7, catalogById: byId }).unlocked, false);
+  assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: [...itemsAndSeventeen, "050"], eventsDone: 6 }).unlocked, false);
+  assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: [...itemsAndSeventeen, "050"], eventsDone: 7 }).unlocked, true);
+  assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: [], slotOwnedCount: 18, eventsDone: 7 }).unlocked, true);
 
-  // pure_slot counts type-slot cards only (catalogue if given, else the 000–099 range)
-  const itemsAndFour = ["100", "101", "1001", "1002", ...slotIds(4)];
-  assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: itemsAndFour, catalogById: byId }).unlocked, false);
-  assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: [...itemsAndFour, "050"] }).unlocked, true);
-  assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: [], slotOwnedCount: 5 }).unlocked, true);
+  // rare: 35 collectible cards AND 480 widget coins
+  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(34), widgetCoinsTotal: 480 }).unlocked, false);
+  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(35), widgetCoinsTotal: 479 }).unlocked, false);
+  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(35), widgetCoinsTotal: 480 }).unlocked, true);
 
-  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(14), bestHarvest: 99 }).unlocked, false);
-  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(14), bestHarvest: 100 }).unlocked, true);
-  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(15) }).unlocked, true);
+  // slot_trio: 1300 pack spend AND 32 slot cards
+  assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(32), packCoinsSpent: 1290 }).unlocked, false);
+  assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(31), packCoinsSpent: 1300 }).unlocked, false);
+  assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(32), packCoinsSpent: 1300 }).unlocked, true);
 
-  assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(11), paidPacksCount: 14 }).unlocked, false);
-  assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(11), paidPacksCount: 15 }).unlocked, true);
-  assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(12) }).unlocked, true);
-
-  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(24), bestHarvest: 299 }).unlocked, false);
-  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(24), bestHarvest: 300 }).unlocked, true);
-  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(25) }).unlocked, true);
+  // full_art: 50 collectible cards AND 1200 widget coins
+  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(49), widgetCoinsTotal: 1200 }).unlocked, false);
+  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(50), widgetCoinsTotal: 1199 }).unlocked, false);
+  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(50), widgetCoinsTotal: 1200 }).unlocked, true);
   // value is clamped to target for progress bars
-  const over = packUnlockProgress("full_art", { ownedCardIds: slotIds(40), bestHarvest: 900 });
+  const over = packUnlockProgress("full_art", { ownedCardIds: slotIds(60), widgetCoinsTotal: 1500 });
   assert.ok(over.conditions.every((c) => c.value === c.target && c.done));
   assert.equal(over.best, 1);
 });
 
 test("computeUnlockedPackIds keeps the old signature and never drops explicit unlocks", () => {
-  assert.deepEqual(computeUnlockedPackIds({ ownedCardIds: new Set(["022"]), paidPacksCount: 0 }), ["relic", "adventure"]);
-  assert.deepEqual(computeUnlockedPackIds(), ["relic", "adventure"]);
+  assert.deepEqual(computeUnlockedPackIds({ ownedCardIds: new Set(["022"]), paidPacksCount: 0 }), ["relic"]);
+  assert.deepEqual(computeUnlockedPackIds(), ["relic"]);
   assert.deepEqual(
     computeUnlockedPackIds({ ownedCardIds: new Set(["022"]), explicitUnlocked: ["rare", "bogus", "wilds"] }),
-    ["relic", "adventure", "wilds", "rare"],
+    ["relic", "wilds", "rare"],
   );
   assert.deepEqual(
-    computeUnlockedPackIds({ ownedCardIds: new Set(["022", "049", "013"]), paidPacksCount: 15 }),
-    ["relic", "adventure", "wilds", "dorias", "slot_trio"],
+    computeUnlockedPackIds({
+      ownedCardIds: new Set(slotIds(32)),
+      facts: { packCoinsSpent: 1300, widgetActions: 3, widgetCoinsTotal: 180 },
+    }),
+    ["relic", "wilds", "dorias", "slot_trio"],
   );
-  // optional facts carry harvest stats
+  // optional facts carry widget stats
   assert.ok(computeUnlockedPackIds({
-    ownedCardIds: new Set(["022"]),
-    facts: { bestHarvest: 300 },
+    ownedCardIds: new Set(slotIds(50)),
+    facts: { widgetCoinsTotal: 1200 },
   }).includes("full_art"));
 });
 
 test("refreshPackUnlocks gifts one free pack exactly once and queues the unlock banner", () => {
-  const book = { unlockedPacks: ["relic", "adventure"], freePacks: {}, pendingUnlocks: [] };
+  const book = { unlockedPacks: ["relic"], freePacks: {}, pendingUnlocks: [] };
   assert.deepEqual(refreshPackUnlocks(book, { ownedCardIds: new Set(["022"]) }), []);
   assert.deepEqual(book.freePacks, {});
 
-  const facts = { ownedCardIds: new Set(["022", "049"]) };
+  const facts = { ownedCardIds: new Set(slotIds(10)), widgetActions: 3 };
   assert.deepEqual(refreshPackUnlocks(book, facts), ["wilds"]);
-  assert.deepEqual(book.unlockedPacks, ["relic", "adventure", "wilds"]);
+  assert.deepEqual(book.unlockedPacks, ["relic", "wilds"]);
   assert.equal(book.freePacks.wilds, 1);
   assert.deepEqual(book.pendingUnlocks, ["wilds"]);
 
@@ -335,9 +361,12 @@ test("refreshPackUnlocks gifts one free pack exactly once and queues the unlock 
   assert.equal(book.freePacks.wilds, 0);
   assert.deepEqual(book.pendingUnlocks, []);
 
-  // harvest stats fall back to bookState.stats
-  book.stats = { harvestCoinsTotal: 75, bestHarvest: 120 };
-  assert.deepEqual(refreshPackUnlocks(book, facts), ["dorias", "rare"]);
+  // widget / spend stats fall back to bookState.stats
+  book.stats = { widgetCoinsTotal: 480, widgetActions: 5, packCoinsSpent: 280, eventsDone: 0 };
+  assert.deepEqual(
+    refreshPackUnlocks(book, { ownedCardIds: new Set(slotIds(35)) }),
+    ["dorias", "rare"],
+  );
   assert.equal(book.freePacks.dorias, 1);
   assert.equal(book.freePacks.rare, 1);
   assert.deepEqual(book.pendingUnlocks, ["dorias", "rare"]);
@@ -345,45 +374,45 @@ test("refreshPackUnlocks gifts one free pack exactly once and queues the unlock 
   // missing fields / starter packs are repaired silently
   const blank = {};
   assert.deepEqual(refreshPackUnlocks(blank, { ownedCardIds: ["022"] }), []);
-  assert.deepEqual(blank.unlockedPacks, ["relic", "adventure"]);
+  assert.deepEqual(blank.unlockedPacks, ["relic"]);
   assert.deepEqual(blank.freePacks, {});
   assert.deepEqual(blank.pendingUnlocks, []);
   assert.deepEqual(refreshPackUnlocks(null, {}), []);
 });
 
 test("old saves keep previously unlocked packs without back-pay; newly qualifying new packs are gifted", () => {
-  const owned = new Set([...slotIds(26), "100", "1001", "1002", "1003"]); // 30 kinds, 26 specified slots
+  const owned = new Set([...slotIds(50), "100", "1001", "1002", "1003"]);
   const oldSave = {
-    unlockedPacks: ["relic", "adventure", "wilds", "dorias", "rare", "spell"],
-    freePacks: { adventure: 2 },
+    unlockedPacks: ["relic", "wilds", "spell", "dorias", "rare"],
+    freePacks: { wilds: 2 },
     pendingUnlocks: [],
-    stats: { harvestCoinsTotal: 0, bestHarvest: 0 },
+    stats: { widgetActions: 10, widgetCoinsTotal: 1250, packCoinsSpent: 1400, eventsDone: 8 },
   };
-  const newly = refreshPackUnlocks(oldSave, { ownedCardIds: owned, paidPacksCount: 3, catalogById: byId });
+  const newly = refreshPackUnlocks(oldSave, { ownedCardIds: owned, catalogById: byId });
   assert.deepEqual(newly, ["pure_slot", "slot_trio", "full_art"]);
-  assert.deepEqual(oldSave.freePacks, { adventure: 2, pure_slot: 1, slot_trio: 1, full_art: 1 });
+  assert.deepEqual(oldSave.freePacks, { wilds: 2, pure_slot: 1, slot_trio: 1, full_art: 1 });
   assert.deepEqual(oldSave.pendingUnlocks, ["pure_slot", "slot_trio", "full_art"]);
-  for (const id of ["wilds", "dorias", "rare", "spell"]) assert.equal(oldSave.freePacks[id], undefined, id);
+  for (const id of ["dorias", "rare", "spell"]) assert.equal(oldSave.freePacks[id], undefined, id);
   assert.deepEqual(
     oldSave.unlockedPacks,
-    ["relic", "adventure", "wilds", "dorias", "rare", "spell", "pure_slot", "slot_trio", "full_art"],
+    ["relic", "wilds", "spell", "dorias", "rare", "pure_slot", "slot_trio", "full_art"],
   );
 
   // An old save that unlocked under old rules but would not qualify now keeps the pack
-  const legacy = { unlockedPacks: ["relic", "adventure", "rare"], freePacks: {} };
+  const legacy = { unlockedPacks: ["relic", "rare"], freePacks: {} };
   assert.deepEqual(refreshPackUnlocks(legacy, { ownedCardIds: ["022"] }), []);
   assert.ok(legacy.unlockedPacks.includes("rare"));
   assert.deepEqual(legacy.freePacks, {});
 });
 
 test("packLadderView exposes per-pack progress for the session payload", () => {
-  const book = { unlockedPacks: ["relic", "adventure", "dorias"], stats: { harvestCoinsTotal: 10, bestHarvest: 40 } };
-  const view = packLadderView(book, { ownedCardIds: new Set(["022", "011", "012"]), paidPacksCount: 6 });
+  const book = { unlockedPacks: ["relic", "dorias"], stats: { widgetActions: 1, widgetCoinsTotal: 200, packCoinsSpent: 140, eventsDone: 1 } };
+  const view = packLadderView(book, { ownedCardIds: new Set(slotIds(5)), paidPacksCount: 6 });
   assert.deepEqual(view.map((v) => v.id), PACK_LADDER.map((p) => p.id));
   for (const entry of view) {
     assert.deepEqual(
       Object.keys(entry).sort(),
-      ["best", "cardsPerPack", "conditions", "cost", "gifted", "id", "name", "unlocked"],
+      ["best", "cardsPerPack", "conditions", "cost", "gifted", "id", "matchAll", "name", "unlocked"],
     );
     for (const c of entry.conditions) {
       assert.equal(typeof c.label, "string");
@@ -399,9 +428,10 @@ test("packLadderView exposes per-pack progress for the session payload", () => {
   assert.equal(at("dorias").best, 1);
   assert.equal(at("wilds").unlocked, false);
   assert.equal(at("wilds").gifted, true);
-  assert.equal(at("wilds").best, 0.75); // 收录 3/4 种
-  assert.equal(at("rare").conditions[0].value, 40); // 单次开库 40/100
-  assert.equal(at("slot_trio").conditions[0].value, 6); // 累计拆 6/15 包
+  assert.equal(at("wilds").matchAll, true);
+  assert.equal(Number(at("wilds").best.toFixed(4)), Number(((5 / 10 + 1 / 3) / 2).toFixed(4)));
+  assert.equal(at("rare").conditions[1].value, 200); // 秘宝产出 200/480
+  assert.equal(at("slot_trio").conditions[0].value, 140); // 累计购包 140/1300 金币
   assert.equal(at("full_art").cost, 480);
   assert.equal(at("full_art").name, "全幅包");
 });

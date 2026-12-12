@@ -1784,3 +1784,33 @@ export function NewFindGlyph({ size = 18, className = "" }) {
     </GlyphSvg>
   );
 }
+
+/** Comic alert marks for the 5-beat Heist Duel portrait & alert track (1: !, 2: manga vein, 3: !! burst). */
+export function AlertComicGlyph({ level = 1, size = 16, className = "" }) {
+  if (level >= 3) {
+    return (
+      <GlyphSvg size={size} className={className}>
+        <path d="M8.4 3.4l1.1 10.2H7.3L8.4 3.4Z" fill="currentColor" strokeWidth="1.4" />
+        <circle cx="8.4" cy="18.2" r="1.6" fill="currentColor" stroke="none" />
+        <path d="M15.6 3.4l1.1 10.2h-2.2l1.1-10.2Z" fill="currentColor" strokeWidth="1.4" />
+        <circle cx="15.6" cy="18.2" r="1.6" fill="currentColor" stroke="none" />
+      </GlyphSvg>
+    );
+  }
+  if (level === 2) {
+    return (
+      <GlyphSvg size={size} className={className}>
+        <path d="M4.2 9.4Q9.4 9.4 9.4 4.2" strokeWidth="2.4" />
+        <path d="M19.8 9.4Q14.6 9.4 14.6 4.2" strokeWidth="2.4" />
+        <path d="M4.2 14.6Q9.4 14.6 9.4 19.8" strokeWidth="2.4" />
+        <path d="M19.8 14.6Q14.6 14.6 14.6 19.8" strokeWidth="2.4" />
+      </GlyphSvg>
+    );
+  }
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M12 3.6l1.6 10.6h-3.2L12 3.6Z" fill="currentColor" strokeWidth="1.4" />
+      <circle cx="12" cy="18.6" r="1.9" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}

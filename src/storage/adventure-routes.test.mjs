@@ -260,16 +260,22 @@ test("adventure/ack clears the unlock banner but keeps the pack and its gift", a
 });
 
 test("loading a save gifts newly reachable packs once and persists it", async () => {
-  // 6 slot kinds owned (incl. 025): 生态包 (4 kinds), 奇运包 (025), 咒语包 (6 kinds), 指定包 (5 slots).
+  // 18 slot cards + 3 widget actions + 7 journeys + 120 widget coins: wilds, spell, pure_slot (dorias still waits for 280 spend / 180 widget coins!).
+  const col = Object.fromEntries(
+    ["003", "004", "006", "009", "011", "012", "018", "020", "021", "024", "025", "026", "027", "028", "029", "030", "032", "033"]
+      .map((id) => [`${id}|normal`, 1]),
+  );
   const { api, store } = hunter({
-    collection: { "003|normal": 1, "006|normal": 1, "011|normal": 1, "021|normal": 1, "025|normal": 1 },
+    collection: col,
+    book: { stats: { widgetActions: 3, widgetCoinsTotal: 120, eventsDone: 7 } },
   });
   const me = await api("auth/me");
-  assert.deepEqual(me.adventure.pendingUnlocks, ["wilds", "dorias", "spell", "pure_slot"]);
+  assert.deepEqual(me.adventure.pendingUnlocks, ["wilds", "spell", "pure_slot"]);
   assert.equal(me.adventure.freePacks.wilds, 1);
+  assert.equal(me.adventure.packLadder.find((p) => p.id === "dorias").unlocked, false);
   assert.equal(me.adventure.packLadder.find((p) => p.id === "rare").unlocked, false);
   const saved = (await store.get()).profiles.hunter.bookState;
-  assert.deepEqual(saved.pendingUnlocks, ["wilds", "dorias", "spell", "pure_slot"]);
+  assert.deepEqual(saved.pendingUnlocks, ["wilds", "spell", "pure_slot"]);
   const again = await api("auth/me");
   assert.equal(again.adventure.freePacks.wilds, 1, "no second gift");
 });
@@ -277,7 +283,11 @@ test("loading a save gifts newly reachable packs once and persists it", async ()
 test("shop packs: 叠张 extras are flagged, replays keep the v4 shape, vouchers open for free", async () => {
   const { api } = hunter({
     coins: 100,
-    book: { effects: { signpost: null, nextPack: { extraCards: 2, unownedBoost: false }, clue: null }, freePacks: { adventure: 1 } },
+    book: {
+      unlockedPacks: ["relic", "wilds"],
+      effects: { signpost: null, nextPack: { extraCards: 2, unownedBoost: false }, clue: null },
+      freePacks: { wilds: 1 },
+    },
   });
   const open = await api("packs/relic/open", { method: "POST", headers: { "Idempotency-Key": "extra-1" }, body: { count: 1 } });
   assert.equal(open.cards.length, 3);
@@ -303,11 +313,11 @@ test("shop packs: 叠张 extras are flagged, replays keep the v4 shape, vouchers
     (err) => err.code === "FIXED_PACK_SIZE",
   );
 
-  const free = await api("packs/adventure/open", { method: "POST", headers: { "Idempotency-Key": "voucher-1" } });
+  const free = await api("packs/wilds/open", { method: "POST", headers: { "Idempotency-Key": "voucher-1" } });
   assert.equal(free.freePackUsed, true);
   assert.equal(free.pack.cost, 0);
   assert.ok(free.coinDelta >= 0);
-  assert.equal(free.session.adventure.freePacks.adventure, undefined);
+  assert.equal(free.session.adventure.freePacks.wilds, undefined);
   const history = (await api("history")).openings;
   assert.equal(history.length, 2);
   assert.deepEqual(history.find((o) => o.pack.id === "relic").cards.map((c) => Boolean(c.extra)), [false, true, true]);

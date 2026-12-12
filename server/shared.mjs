@@ -1425,14 +1425,7 @@ export function createRuntime(options) {
       for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt += 1) {
         const ctx = await loadUserBookContext(auth.user.id, user, cards);
         user = null;
-        // Pity draws (013 / 025) count every earlier paid draw, extras included.
-        let priorPaidDraws = 0;
-        if ((!ctx.owned.has(LUCK_PASSBOOK_CARD_ID) || !ctx.owned.has(RISK_DICE_CARD_ID)) && typeof db.getOpenings === 'function') {
-          for (const row of await db.getOpenings(auth.user.id)) {
-            if (!isPaidOpeningPackId(row.pack_id)) continue;
-            priorPaidDraws += openingCards(row).filter((draw) => !draw?.bonusFrom).length;
-          }
-        }
+        // Pity (013 / 025) counts paid packs opened (excluding free vouchers), never card count.
         let result;
         try {
           result = resolvePackOpen({
@@ -1444,7 +1437,6 @@ export function createRuntime(options) {
             coins: Number(ctx.user.coins),
             luck: clampLuck(ctx.user.luck ?? 0),
             paidPacksCount: ctx.paidPacksCount,
-            priorPaidDraws,
             random,
             now: ctx.serverNow,
             altArtProbability: config.altArtProbability,
@@ -1775,7 +1767,7 @@ export function createRuntime(options) {
           cards: recCards,
           idempotencyKey: String(rec.idempotencyKey || `imp-${oid}`),
           welcomeReward: Math.max(0, Math.floor(Number(rec.welcomeReward) || 0)),
-          metaJson: null,
+          metaJson: rec.freePackUsed ? JSON.stringify({ freePackUsed: true }) : null,
           createdAt: Number(rec.createdAt) || timestamp,
         });
       }
@@ -1793,7 +1785,7 @@ export function createRuntime(options) {
           cards: [{ id: STARTER_CARD_ID, variant: starterVar }],
           idempotencyKey: `imp-starter-${timestamp}`,
           welcomeReward: 0,
-          metaJson: null,
+          metaJson: rec.freePackUsed ? JSON.stringify({ freePackUsed: true }) : null,
           createdAt: Number(profile.createdAt) || timestamp,
         });
       }
@@ -1807,7 +1799,9 @@ export function createRuntime(options) {
           : JSON.stringify(buildSettledImportBookState({
               profileId: auth.user.id,
               collection: Object.fromEntries(collectionEntries.map((e) => [`${e.cardId}|${e.variant}`, e.copies])),
-              paidPacksCount: mergedOpenings.filter((o) => isPaidOpeningPackId(o.packId)).length,
+              paidPacksCount: mergedOpenings.filter(
+                (o) => isPaidOpeningPackId(o.packId) && !String(o.metaJson || '').includes('"freePackUsed":true'),
+              ).length,
               catalogById: new Map(cards.map((c) => [c.id, c])),
               now: timestamp,
             }));

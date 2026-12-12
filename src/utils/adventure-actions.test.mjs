@@ -37,7 +37,7 @@ function owns(...ids) {
 
 function v4State(overrides = {}) {
   return prepareBookState(
-    { bookVersion: 2, rulesVersion: 4, deck: [], cardAffixes: {}, unlockedPacks: ["relic", "adventure"], freePacks: {}, tutorial: { step: "done" }, ...overrides },
+    { bookVersion: 2, rulesVersion: 4, deck: [], cardAffixes: {}, unlockedPacks: ["relic"], freePacks: {}, tutorial: { step: "done" }, ...overrides },
     { collection: overrides.collection || {}, catalogById, now: NOW },
   ).bookState;
 }
@@ -62,7 +62,7 @@ test("fresh profile tutorial: open → place → harvest → done, placing 022 p
   assert.equal(bookState.rulesVersion, 4);
   assert.equal(bookState.tutorial.step, "open");
   assert.deepEqual(newlyUnlocked, []);
-  assert.deepEqual(bookState.unlockedPacks, ["relic", "adventure"]);
+  assert.deepEqual(bookState.unlockedPacks, ["relic"]);
 
   // Starter (a gift): settles the pack, never places 022 and never moves luck.
   const settled = settleOpenedPack({
@@ -132,9 +132,17 @@ test("fresh profile tutorial: open → place → harvest → done, placing 022 p
 /* ---------- pack ladder ---------- */
 
 test("ladder unlocks gift exactly once and queue the banner; adventure/ack clears it", () => {
-  const collection = owns("022", "003", "011", "021"); // 4 kinds → 生态包
+  const collection = owns("022", "003", "004", "006", "009", "011", "012", "018", "020", "021"); // 10 non-spell kinds
   const first = prepareBookState(
-    { bookVersion: 2, rulesVersion: 4, deck: [], unlockedPacks: ["relic", "adventure"], freePacks: {}, tutorial: { step: "done" } },
+    {
+      bookVersion: 2,
+      rulesVersion: 4,
+      deck: [],
+      unlockedPacks: ["relic"],
+      freePacks: {},
+      stats: { widgetActions: 3 },
+      tutorial: { step: "done" },
+    },
     { collection, catalogById, now: NOW },
   );
   assert.deepEqual(first.newlyUnlocked, ["wilds"]);
@@ -165,7 +173,7 @@ test("ladder unlocks gift exactly once and queue the banner; adventure/ack clear
 
   // Old saves that already had a pack unlocked keep it without back-pay.
   const old = prepareBookState(
-    { bookVersion: 2, rulesVersion: 3, deck: [], unlockedPacks: ["relic", "adventure", "wilds"], freePacks: {} },
+    { bookVersion: 2, rulesVersion: 3, deck: [], unlockedPacks: ["relic", "wilds"], freePacks: {} },
     { collection, catalogById, legacy: { hasProgress: true }, now: NOW },
   );
   assert.deepEqual(old.newlyUnlocked, []);
@@ -182,7 +190,7 @@ test("shop packs: lock / price checks throw before touching the state; the gift 
     bookState, catalog: CATALOG, catalogById, collection, coins: 0, luck: 0, random: seeded(3), now: NOW, ...overrides,
   });
   assert.throws(() => shop({ pack: pack("rare"), coins: 999 }), (err) => err.code === "PACK_LOCKED" && err.details.packId === "rare");
-  assert.throws(() => shop({ pack: pack("adventure"), coins: 34 }), (err) => err.code === "INSUFFICIENT_COINS" && err.details.required === 35);
+  assert.throws(() => shop({ pack: pack("relic"), coins: 9 }), (err) => err.code === "INSUFFICIENT_COINS" && err.details.required === 10);
   assert.equal(JSON.stringify(bookState), before, "a refused open mutates nothing");
 
   bookState.freePacks.relic = 1;
@@ -317,8 +325,10 @@ test("an old v3 save with 022 in Book! keeps the pocket coins it accrued (coinAc
   assert.equal(bookState.tutorial.step, "done");
   assert.deepEqual(bookState.deck, ["022", "003"]);
   assert.deepEqual(newlyUnlocked, []);
-  assert.deepEqual(bookState.unlockedPacks.slice(0, 6), ["relic", "adventure", "wilds", "dorias", "rare", "spell"]);
-  assert.equal(bookState.freePacks.adventure, 2);
+  // Retired "adventure" is cleanly removed from unlockedPacks, and its 2 legacy vouchers convert losslessly to 6 basic vouchers!
+  assert.deepEqual(bookState.unlockedPacks.slice(0, 5), ["relic", "wilds", "dorias", "rare", "spell"]);
+  assert.equal(bookState.freePacks.adventure, undefined);
+  assert.equal(bookState.freePacks.relic, 6);
   assert.deepEqual(bookState.cardAffixes["022"].equipped, ["gilt"], "gild → gilt");
   assert.equal(Math.round(bookState.vaults["022"].banked * 10) / 10, 2.4);
 
@@ -429,4 +439,75 @@ test("heist overhaul integration: 1024 writes v5Affixes, armory buffs flow to ac
   assert.equal(esc.response.outcome.result, "escaped");
   assert.ok(esc.response.eventGauge.current >= 50);
   assert.equal((bookState.activeOverlays || []).some((o) => o.kind === "muscle_duel_boost"), false, "muscle_duel_boost consumed after duel");
+});
+
+test("v2 early-game pacing: spending 100 starter coins without Book! caretaking causes zero unlock-gift snowball, and free vouchers never advance paid counters or EventGauge", () => {
+  const packs = packConfigs();
+  const relic = packs.find((p) => p.id === "relic");
+  const wilds = packs.find((p) => p.id === "wilds");
+  {
+    let coins = 100;
+    let luck = 0;
+    let paidPacksCount = 0;
+    let collection = owns("022");
+    const rng = seeded(2026);
+    const { bookState } = prepareBookState(null, { collection, catalogById, now: NOW });
+    for (let i = 0; i < 10; i += 1) {
+      const res = resolvePackOpen({
+        bookState,
+        pack: relic,
+        catalog: CATALOG,
+        catalogById,
+        collection,
+        coins,
+        luck,
+        paidPacksCount,
+        now: NOW,
+        random: rng,
+      });
+      coins = Math.max(0, coins + res.coinDelta);
+      luck = res.nextLuck;
+      collection = applyCollectionDelta(collection, res.collectionDelta);
+      if (!res.freePackUsed) paidPacksCount += 1;
+      assert.deepEqual(res.newlyUnlockedPacks, [], "relic must not snowball-unlock without Book! caretaking");
+    }
+    assert.deepEqual(bookState.unlockedPacks, ["relic"]);
+    assert.deepEqual(bookState.freePacks, {});
+    assert.equal(bookState.stats.packCoinsSpent, 100);
+    assert.equal(bookState.eventGauge.current, 80, "10 basic packs (weight 8 each) stay below 100/100 at minute 0");
+    assert.equal(bookState.eventGauge.ready, false);
+  }
+
+  // Opening a free voucher pack must NOT advance eventGauge, storyPackCounter, packCoinsSpent, or paid pity!
+  const collection = owns("022");
+  const { bookState } = prepareBookState(
+    {
+      bookVersion: 2,
+      rulesVersion: 4,
+      deck: [],
+      unlockedPacks: ["relic", "wilds"],
+      freePacks: { wilds: 1 },
+      eventGauge: { current: 20, max: 100, overflowStored: 0, maxOverflow: 2, ready: false, completedMainStoryIds: ["story_02_wilds_forest", "story_03_spell_shop", "story_04_dorias_dice", "story_05_binder_page_4", "story_06_specified_vault", "story_07_rare_auction"] },
+      storyPackCounter: 3,
+      tutorial: { step: "done" },
+    },
+    { collection, catalogById, now: NOW },
+  );
+  const freeOpen = resolvePackOpen({
+    bookState,
+    pack: wilds,
+    catalog: CATALOG,
+    catalogById,
+    collection,
+    coins: 0,
+    luck: 0,
+    paidPacksCount: 9, // would hit 10-pack 013 hard pity if free vouchers counted!
+    now: NOW,
+    random: () => 0.999,
+  });
+  assert.equal(freeOpen.freePackUsed, true);
+  assert.equal(bookState.eventGauge.current, 20, "free voucher must not advance eventGauge");
+  assert.equal(bookState.storyPackCounter, 3, "free voucher must not increment storyPackCounter");
+  assert.equal(bookState.stats.packCoinsSpent, 0, "free voucher must not inflate packCoinsSpent");
+  assert.ok(!freeOpen.draws.some((d) => d.id === "013"), "free voucher must not trigger 10-pack 013 hard pity");
 });

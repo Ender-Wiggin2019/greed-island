@@ -9,7 +9,7 @@
  *  - 066 魔女的瘦身药 (5) : 24h target card occupies 0 Book! pages
  *  - 067 长老的增高药 (5) : 24h target card gains temporary Level +1 (even beyond Lv.5 -> Lv.6!)
  *  - 068 长老的精力增强药 (5): 10min manual desktop widget interactions trigger twice
- *  - 070 疯狂博士的肌肉增强剂 (5): Next Hunter Duel attack spells deal ×2 resolve dmg & pierce 1 wall
+ *  - 070 疯狂博士的肌肉增强剂 (5): Next Hunter Duel pierces walls & first steal grabs +1 extra card
  *  - 071 疯狂博士的费洛蒙剂 (5): Next 3 packs each draw +1 extra card guaranteed
  *  - 086 挫折之弓 (10 支箭): In Duel, spend 1 arrow to cast free 离开 (instant win keeping loot)
  *  - 092 影武者套票 (10 张): Instantly ready any short widget OR advance long sanctuary/egg +30%
@@ -127,7 +127,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "瓶",
     baseMax: 5,
     needsTarget: "none",
-    effectLine: "消耗 5 瓶：下场对决进攻伤害翻倍破壁",
+    effectLine: "消耗 5 瓶：下场对决无视防壁且首偷多抢 +1 张",
     actionLabel: "饮下增强",
     maxRepairMs: 3 * HOUR_MS,
   }),
@@ -493,13 +493,13 @@ export function useConsumableCard(
         id: "muscle-duel-boost",
         cardId: "070",
         kind: "muscle_duel_boost",
-        label: "肌肉增强 · 对决 ×2",
-        detail: "下一场猎人对决进攻气势伤害翻倍并无视 1 次防壁",
+        label: "肌肉增强 · 破壁多偷",
+        detail: "下一场猎人对决无视防壁，首次偷牌多抢 +1 张（奇袭撞双倍金币并震晕）",
         accent: "coral",
         chargesLeft: 1,
         value: 2,
       });
-      statusText = "饮下肌肉增强剂：下一场猎人对决进攻翻倍且破壁！";
+      statusText = "饮下肌肉增强剂：下一场猎人对决无视防壁且首偷多抢 +1 张！";
       break;
     }
     case "071": {

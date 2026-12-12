@@ -39,6 +39,10 @@ export interface MainStoryFacts {
   slotOwned?: number;
   altOwned?: number;
   paidPacksCount: number;
+  packCoinsSpent?: number;
+  widgetActions?: number;
+  widgetCoinsTotal?: number;
+  eventsDone?: number;
   storyPackCounter?: number;
   firstSpellDuelCompleted?: boolean;
   ownedCardIds?: Set<string>;
@@ -46,7 +50,15 @@ export interface MainStoryFacts {
 
 interface MainStoryDefinition extends MainStoryEventSpec {
   prereqId: string | null;
+  alreadyUnlockedCoins?: number;
+  packShortName?: string;
   qualifies: (facts: MainStoryFacts) => boolean;
+}
+
+function packSpendOf(facts: MainStoryFacts): number {
+  const explicit = Math.max(0, Math.floor(Number(facts.packCoinsSpent) || 0));
+  const fallback = Math.max(0, Math.floor(Number(facts.paidPacksCount) || 0)) * 10;
+  return Math.max(explicit, fallback);
 }
 
 function countSlotOwned(facts: MainStoryFacts): number {
@@ -59,7 +71,9 @@ function countSlotOwned(facts: MainStoryFacts): number {
   return n;
 }
 
-/** 8 strictly progressive Main Story Chapters (ZERO stray luck rewards, ZERO condition inversions). */
+export const STORY_CH7_PACK_WEIGHT_TARGET = 30;
+
+/** 8 strictly progressive Main Story Chapters (aligned with pack-ladder.js; ZERO double free-pack gifts). */
 export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   {
     id: "story_02_wilds_forest",
@@ -68,11 +82,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "荒野林间的奇兽足迹",
     subtitle: "旅途第一章 · 解锁生态包",
     unlockPackId: "wilds",
-    triggerDescription: "收录满 4 种卡牌触发",
+    packShortName: "生态包",
+    triggerDescription: "收录 10 种非咒语卡且照料秘宝 3 次触发",
     narration: "沿着溪边湿润的足印前行，你偶遇在灌木间嬉戏的掌上奇兽群。林间向导为你开启了玛莎多拉【生态包】专柜！",
     rewardText: "解锁「生态包」并获赠生态包券 ×1",
     rewardFreePack: "wilds",
-    qualifies: (f) => f.uniqueOwned >= 4,
+    alreadyUnlockedCoins: 25,
+    qualifies: (f) => f.uniqueOwned >= 10 && (Number(f.widgetActions) || 0) >= 3,
   },
   {
     id: "story_03_spell_shop",
@@ -81,11 +97,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "玛莎多拉咒语书摊",
     subtitle: "旅途第二章 · 解锁咒语包",
     unlockPackId: "spell",
-    triggerDescription: "完成第 1 章且收录满 7 种卡牌",
+    packShortName: "咒语包",
+    triggerDescription: "完成第 1 章，收录 17 种非咒语卡且完成 3 次岛屿旅途",
     narration: "拐角处的老魔导士掀开绒布，亮出闪烁念光的咒语卡匣：「想要在岛上抢占先机，先拆开你的第一包咒语卡吧！」",
     rewardText: "解锁「咒语包」并获赠咒语包券 ×1（首包必含念视+强夺+同行）",
     rewardFreePack: "spell",
-    qualifies: (f) => f.uniqueOwned >= 7,
+    alreadyUnlockedCoins: 30,
+    qualifies: (f) => f.uniqueOwned >= 17 && (Number(f.eventsDone) || 0) >= 3,
   },
   {
     id: "story_04_dorias_dice",
@@ -94,12 +112,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "多利亚斯的奇运酒馆",
     subtitle: "旅途第三章 · 解锁奇运包",
     unlockPackId: "dorias",
-    triggerDescription: "完成首场交锋，且收录满 10 种或拥有 013/025",
+    packShortName: "奇运包",
+    triggerDescription: "完成第 2 章，累计购包 280 金币且秘宝产出 180 金币",
     narration: "悬赏都市多利亚斯的霓虹亮起，桌上的黑曜石二十面骰叮当作响。掌柜向你开放了汇集命运秘宝的【奇运包】！",
     rewardText: "解锁「奇运包」并获赠奇运包券 ×1",
     rewardFreePack: "dorias",
-    qualifies: (f) =>
-      f.uniqueOwned >= 10 || Boolean(f.ownedCardIds?.has("013") || f.ownedCardIds?.has("025")),
+    alreadyUnlockedCoins: 35,
+    qualifies: (f) => packSpendOf(f) >= 280 && (Number(f.widgetCoinsTotal) || 0) >= 180,
   },
   {
     id: "story_05_binder_page_4",
@@ -109,11 +128,11 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "旅途第四章 · Book! 扩至 4 页",
     unlockPackId: null,
     unlockPages: 4,
-    triggerDescription: "完成第 3 章且收录满 14 种卡牌",
+    triggerDescription: "完成第 3 章且收录 24 种非咒语卡",
     narration: "随着藏卡日渐丰盈，手中的集卡书发出清脆金鸣，全新的第 4 页出战卡槽在光芒中展开！",
     rewardText: "Book! 扩至 4 页，获赠 +40 金币",
     rewardCoins: 40,
-    qualifies: (f) => f.uniqueOwned >= 14,
+    qualifies: (f) => f.uniqueOwned >= 24,
   },
   {
     id: "story_06_specified_vault",
@@ -122,11 +141,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "指定口袋密室线索",
     subtitle: "旅途第五章 · 解锁指定包",
     unlockPackId: "pure_slot",
-    triggerDescription: "完成第 4 章且拥有 10 种指定口袋卡",
+    packShortName: "指定包",
+    triggerDescription: "完成第 4 章，拥有 18 种指定卡且完成 7 次岛屿旅途",
     narration: "你在旧石碑背面拓下了指定口袋秘宝的分布图。玛莎多拉柜台随之为你解锁了纯净的【指定包】货架！",
     rewardText: "解锁「指定包」并获赠指定包券 ×1",
     rewardFreePack: "pure_slot",
-    qualifies: (f) => countSlotOwned(f) >= 10 || f.uniqueOwned >= 18,
+    alreadyUnlockedCoins: 40,
+    qualifies: (f) => countSlotOwned(f) >= 18 && (Number(f.eventsDone) || 0) >= 7,
   },
   {
     id: "story_07_rare_auction",
@@ -135,11 +156,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "寿富拉比的珍品展",
     subtitle: "旅途第六章 · 解锁稀有包",
     unlockPackId: "rare",
-    triggerDescription: "完成第 5 章且收录满 22 种卡牌",
+    packShortName: "稀有包",
+    triggerDescription: "完成第 5 章，收录 35 种非咒语卡且秘宝产出 480 金币",
     narration: "海风吹拂港城寿富拉比，你在海滨鉴宝会上赢得席位，受邀踏入只陈列 A/S/SS 珍品的【稀有包】贵宾区！",
     rewardText: "解锁「稀有包」并获赠稀有包券 ×1",
     rewardFreePack: "rare",
-    qualifies: (f) => f.uniqueOwned >= 22,
+    alreadyUnlockedCoins: 55,
+    qualifies: (f) => f.uniqueOwned >= 35 && (Number(f.widgetCoinsTotal) || 0) >= 480,
   },
   {
     id: "story_09_specified_trio",
@@ -148,12 +171,14 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "老猎人的三连秘契",
     subtitle: "旅途第七章 · Book! 扩至 5 页 & 解锁指定三连",
     unlockPackId: "slot_trio",
+    packShortName: "指定三连",
     unlockPages: 5,
-    triggerDescription: "完成第 6 章后，再累计拆封 15 个卡包",
+    triggerDescription: "完成第 6 章后，再累计拆包进度满 30 点",
     narration: "资深猎人将编组手记与金封【指定三连】特许令一并相赠——Book! 扩至第 5 页，并可一次连开三张指定卡！",
     rewardText: "Book! 扩至 5 页，解锁「指定三连」并获赠指定三连券 ×1",
     rewardFreePack: "slot_trio",
-    qualifies: (f) => (Number(f.storyPackCounter) || 0) >= 15,
+    alreadyUnlockedCoins: 70,
+    qualifies: (f) => (Number(f.storyPackCounter) || 0) >= STORY_CH7_PACK_WEIGHT_TARGET,
   },
   {
     id: "story_10_full_art_sanctuary",
@@ -162,12 +187,15 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "全幅星辉殿堂",
     subtitle: "旅途终章 · Book! 扩至 6 页 & 解锁全幅包",
     unlockPackId: "full_art",
+    packShortName: "全幅包",
     unlockPages: 6,
-    triggerDescription: "完成第 7 章且收录满 40 种卡牌（或拥有 3 张全幅异画）",
+    triggerDescription: "完成第 7 章，收录 50 种非咒语卡且秘宝产出 1200 金币（或拥有 5 张全幅异画）",
     narration: "岛屿中央的星辉高塔为你敞开大门，珍稀的全幅异画在穹顶下流光溢彩——Book! 扩至第 6 页，【全幅包】正式开放！",
     rewardText: "Book! 扩至 6 页，解锁「全幅包」并获赠全幅包券 ×1",
     rewardFreePack: "full_art",
-    qualifies: (f) => f.uniqueOwned >= 40 || (Number(f.altOwned) || 0) >= 3,
+    alreadyUnlockedCoins: 120,
+    qualifies: (f) =>
+      (f.uniqueOwned >= 50 && (Number(f.widgetCoinsTotal) || 0) >= 1200) || (Number(f.altOwned) || 0) >= 5,
   },
 ]);
 
@@ -229,16 +257,23 @@ export function findNextMainStory(
 }
 
 /** Advances the independent Chapter 7 counter ONLY after Chapter 6 (`story_07_rare_auction`) is complete. */
-export function incrementStoryPackCounter(bookState: {
-  eventGauge?: Partial<EventGauge> | null;
-  storyPackCounter?: number;
-}): number {
+export function incrementStoryPackCounter(
+  bookState: {
+    eventGauge?: Partial<EventGauge> | null;
+    storyPackCounter?: number;
+  },
+  weight = 1,
+): number {
   const gauge = normalizeEventGauge(bookState.eventGauge);
+  const delta = Math.max(1, Math.floor(Number(weight) || 1));
   if (
     gauge.completedMainStoryIds.includes("story_07_rare_auction") &&
     !gauge.completedMainStoryIds.includes("story_09_specified_trio")
   ) {
-    bookState.storyPackCounter = Math.min(15, (Math.floor(Number(bookState.storyPackCounter) || 0)) + 1);
+    bookState.storyPackCounter = Math.min(
+      STORY_CH7_PACK_WEIGHT_TARGET,
+      (Math.floor(Number(bookState.storyPackCounter) || 0)) + delta,
+    );
   }
   return Number(bookState.storyPackCounter) || 0;
 }
@@ -249,7 +284,7 @@ export function incrementStoryPackCounter(bookState: {
 export function advanceEventProgress(
   bookState: { eventGauge?: Partial<EventGauge> | null },
   action: EventProgressAction,
-  ctx: { cardsCount?: number; amount?: number; facts?: MainStoryFacts } = {},
+  ctx: { cardsCount?: number; amount?: number; eventGaugeGain?: number; facts?: MainStoryFacts } = {},
   bookMods: { eventProgressMult?: number; eventGaugeThresholdMult?: number } = {},
 ): { gauge: EventGauge; delta: number; becameReady: boolean } {
   const gauge = normalizeEventGauge(bookState.eventGauge);
@@ -261,9 +296,14 @@ export function advanceEventProgress(
   let rawGain = 0;
   switch (action) {
     case "pack_open": {
-      const n = Math.max(1, Math.floor(Number(ctx.cardsCount) || 1));
-      const base = n >= 3 ? 28 : n === 2 ? 22 : 16;
-      rawGain = Math.round(base * mult);
+      const explicitGain = Number(ctx.eventGaugeGain ?? ctx.amount);
+      if (Number.isFinite(explicitGain) && explicitGain > 0) {
+        rawGain = Math.round(explicitGain * mult);
+      } else {
+        const n = Math.max(1, Math.floor(Number(ctx.cardsCount) || 1));
+        const base = n >= 3 ? 20 : n === 2 ? 16 : 12;
+        rawGain = Math.round(base * mult);
+      }
       break;
     }
     case "widget_interact": {
@@ -323,7 +363,7 @@ export function primeEventSpotlight(bookState: { eventGauge?: Partial<EventGauge
 
 const POSITIVE_FORTUNES = Object.freeze([
   { id: "fort_merchant", title: "玛莎多拉流动货郎", narration: "路边热心的货郎见你是认真集卡的猎人，慷慨送上旅途盘缠与补给。", coins: 28, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
-  { id: "fort_courier", title: "迷路的商会信使", narration: "你替商会信使指明了前往寿富拉比的近路，他递来一张冒险包券致谢。", coins: 12, freePack: "adventure", spells: [] as string[], consumable: null as string | null },
+  { id: "fort_courier", title: "迷路的商会信使", narration: "你替商会信使指明了前往寿富拉比的近路，他递来一张基础包券致谢。", coins: 10, freePack: "relic", spells: [] as string[], consumable: null as string | null },
   { id: "fort_spell_chest", title: "遗落的咒语皮囊", narration: "你在溪滩礁石缝中捡到一只无主皮囊，里面完好收着两张实用咒语卡！", coins: 10, freePack: null as string | null, spells: ["1002", "1003"], consumable: null as string | null },
   { id: "fort_apothecary", title: "林间药师的赠礼", narration: "偶遇摆摊的岛屿药师，她见你行囊轻盈，笑吟吟送上一份便携消耗珍品。", coins: 10, freePack: null as string | null, spells: [] as string[], consumable: "032" },
   { id: "fort_auction_tip", title: "港城鉴宝红利", narration: "你在寿富拉比集市一眼挑中蒙尘古匣，转手便赚得一笔可观金币。", coins: 36, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
@@ -570,13 +610,28 @@ export function triggerJourneyEvent(
   if (mainStory) {
     gauge.completedMainStoryIds = [...gauge.completedMainStoryIds, mainStory.id];
     const freePacks: Record<string, number> = {};
+    let alreadyUnlocked = false;
     if (mainStory.unlockPackId) {
-      if (!Array.isArray(bookState.unlockedPacks)) bookState.unlockedPacks = ["relic", "adventure"];
-      if (!bookState.unlockedPacks.includes(mainStory.unlockPackId)) {
+      if (!Array.isArray(bookState.unlockedPacks)) bookState.unlockedPacks = ["relic"];
+      alreadyUnlocked = bookState.unlockedPacks.includes(mainStory.unlockPackId);
+      if (!alreadyUnlocked) {
         bookState.unlockedPacks.push(mainStory.unlockPackId);
       }
     }
-    if (mainStory.rewardFreePack) freePacks[mainStory.rewardFreePack] = 1;
+    let coinsDelta = mainStory.rewardCoins || 0;
+    let rewardText = mainStory.rewardText;
+    // Never double-gift a pack that the shop ladder already unlocked & gifted!
+    if (mainStory.rewardFreePack) {
+      if (alreadyUnlocked) {
+        const bonus = mainStory.alreadyUnlockedCoins || 25;
+        coinsDelta += bonus;
+        const pagePrefix = mainStory.unlockPages ? `Book! 扩至 ${mainStory.unlockPages} 页，` : "";
+        const packLabel = mainStory.packShortName || "卡包";
+        rewardText = `${pagePrefix}「${packLabel}」已解锁 · 旅途赏金 +${bonus} 金币`;
+      } else {
+        freePacks[mainStory.rewardFreePack] = 1;
+      }
+    }
     gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
     bookState.eventGauge = gauge;
     const storyRes: TriggerJourneyResult = {
@@ -586,8 +641,8 @@ export function triggerJourneyEvent(
       title: mainStory.title,
       subtitle: mainStory.subtitle,
       narration: mainStory.narration,
-      rewardText: mainStory.rewardText,
-      coinsDelta: mainStory.rewardCoins || 0,
+      rewardText,
+      coinsDelta,
       luckDelta: 0, // Zero stray luck rewards!
       freePacks,
       grantedCards: [],

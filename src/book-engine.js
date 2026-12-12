@@ -21,7 +21,7 @@
  *    pays a Book! coin return any more.
  * ============================================================================ */
 
-import { computeUnlockedPackIds } from "./pack-ladder.js";
+import { computeUnlockedPackIds, packProgressMeta } from "./pack-ladder.js";
 
 // NOTE: BOOK_GAMEPLAY_VERSION gates the one-time v1 -> v2 beta migration in both
 // runtimes. Rules v3 / v4 are data-compatible upgrades handled inside
@@ -446,7 +446,7 @@ export const VAULT_DEFS = Object.freeze({
   "046": Object.freeze({ kind: "charges", name: "沐浴金池", intervalMs: 480000, perChargeByLevel: Object.freeze([20, 27, 34, 41, 48]), maxChargesByLevel: Object.freeze([2, 2, 2, 3, 3]), waterBoost: 1.5 }),
   "008": Object.freeze({ kind: "pond", name: "等差养鱼池", intervalMs: 240000, packStep: 1, step: 5, capByLevel: Object.freeze([120, 180, 240, 300, 360]) }),
   "006": Object.freeze({ kind: "wine", name: "陈酿酒坛", intervalMs: 360000, packStep: 1, ladder: Object.freeze([0, 10, 25, 45, 75, 115, 170]), topByLevel: Object.freeze([170, 200, 235, 265, 300]) }),
-  "009": Object.freeze({ kind: "tree", name: "四季果树", intervalMs: 360000, packsPerUnit: 2, perUnit: 15, maxUnits: 6, fullBonusPack: "adventure" }),
+  "009": Object.freeze({ kind: "tree", name: "四季果树", intervalMs: 360000, packsPerUnit: 2, perUnit: 15, maxUnits: 6, fullBonusPack: "wilds" }),
   "098": Object.freeze({ kind: "pile", name: "吞金银盆", onDupByLevel: Object.freeze([10, 14, 18, 21, 24]), capByLevel: Object.freeze([160, 185, 210, 235, 260]) }),
   "089": Object.freeze({ kind: "pile", name: "贪婪国库", taxPct: 25, onWin: 25, capByLevel: Object.freeze([200, 230, 260, 290, 320]) }),
 });
@@ -609,7 +609,7 @@ const EX = {
   "036": { name: "回收", text: (s) => `每 ${s.repairEvery} 包修复晶脆`, repairEvery: 8, growth: true, lv: { repairEvery: [8, 7, 6, 5, 4] } },
   // 037–045 · 九颗大师之蛋 (text = hatch task; awakeText once awakened)
   "037": { name: "运动员", text: "孵化：重触发 12 次", growth: true, awakeText: "首尾格各再触发 1 次", awake: { retrigger: "edges" } },
-  "038": { name: "艺术家", text: "孵化：开出 6 张珍卡", growth: true, awakeText: "异画 ×1.8，10 包送券", awake: { altMult: 1.8, rareEvery: 10 } },
+  "038": { name: "艺术家", text: "孵化：开出 6 张珍卡", growth: true, awakeText: "异画 ×1.8，拆包进度满 30 送稀有券", awake: { altMult: 1.8, rareEvery: 30 } },
   "039": { name: "政治家", text: "孵化：胜战或事件", growth: true, awakeText: "开库 ×1.5", awake: { xmult: 1.5 } },
   "040": { name: "音乐家", text: "孵化：携行拆 10 包", growth: true, awakeText: "每连跳 3 步再放大", awake: { cascade: { every: 3, step: 0.15, max: 2 } } },
   "041": { name: "飞行员", text: "孵化：移动咒语 5 次", growth: true, awakeText: "开包 +28% 多开 1 张", awake: { extraDraw: 28 } },
@@ -624,7 +624,7 @@ const EX = {
   "049": { name: "人鱼", text: "邻水每包奇运 +3", luckPerPack: 3, needWaterAdj: true },
   "050": { name: "进化", text: (s) => `每只奇兽底金 +${s.per.base}`, per: { by: "creature", base: 6 }, growth: true, lv: { "per.base": [6, 10, 14, 18, 22] } },
   "051": { name: "龙息", text: (s) => `开库 ×${fmtNum(s.xmult)}`, xmult: 1.3, growth: true, lv: { xmult: [1.3, 1.5, 1.7, 1.95, 2.2] }, awake: { battle: { shieldBreak: true } } },
-  "052": { name: "献珠", text: "抽到立得 25 金币", instant: { coins: 25 }, pearl: { every: 8, coins: 60 } },
+  "052": { name: "献珠", text: "抽到立得 25 金币", instant: { coins: 25 }, pearl: { every: 24, coins: 48 } },
   "053": { name: "虫王", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 }, instant: { voucher: "wilds" } },
   "054": { name: "羽化", text: (s) => `开库 ×${fmtNum(s.xmult)}`, xmult: 1.2, growth: true, lv: { xmult: [1.2, 1.35, 1.5, 1.65, 1.8] } },
   // 055–063 · 商店街
@@ -1151,7 +1151,7 @@ export function getPullAffixLines(card, pull = {}) {
 /* ---------- Book! State (contract §2) ---------- */
 
 const TUTORIAL_STEPS = new Set(["open", "place", "harvest", "done"]);
-const STAT_KEYS = ["harvests", "harvestCoinsTotal", "bestHarvest", "lastHarvest", "battlesWon", "eventsDone", "spellsCast", "newCards"];
+const STAT_KEYS = ["harvests", "harvestCoinsTotal", "bestHarvest", "lastHarvest", "widgetActions", "widgetCoinsTotal", "packCoinsSpent", "battlesWon", "eventsDone", "spellsCast", "newCards"];
 
 function emptyStats() {
   return Object.fromEntries(STAT_KEYS.map((k) => [k, 0]));
@@ -1180,7 +1180,7 @@ export function createEmptyBookState() {
     spellsUsed: {},
     wishesUsed: 0,
     freePacks: {},
-    unlockedPacks: ["relic", "adventure"],
+    unlockedPacks: ["relic"],
     pendingUnlocks: [],
     diceStreak: 0,
     settledPacks: 0,
@@ -1330,8 +1330,19 @@ export function normalizeBookState(raw, {
     keep: (id) => !hasCatalog || catalogById.get(id)?.type === "spell",
   });
   const freePacks = cleanCountMap(raw.freePacks, { max: MAX_FREE_PACKS });
-  const unlockedPacks = cleanIdList(["relic", "adventure", ...(Array.isArray(raw.unlockedPacks) ? raw.unlockedPacks : [])], { max: 32 });
-  const pendingUnlocks = cleanIdList(raw.pendingUnlocks, { max: 32 });
+  if (freePacks.adventure > 0) {
+    // Lossless retirement of legacy "adventure" vouchers: 1 adventure pack (3 cards) -> 3 basic pack vouchers.
+    freePacks.relic = Math.min(MAX_FREE_PACKS, (freePacks.relic || 0) + freePacks.adventure * 3);
+    delete freePacks.adventure;
+  }
+  const unlockedPacks = cleanIdList(["relic", ...(Array.isArray(raw.unlockedPacks) ? raw.unlockedPacks : [])], {
+    max: 32,
+    keep: (id) => id !== "adventure",
+  });
+  const pendingUnlocks = cleanIdList(raw.pendingUnlocks, {
+    max: 32,
+    keep: (id) => id !== "adventure",
+  });
 
   const lastPackRaw = isObj(raw.lastPack) ? raw.lastPack : {};
   const lastPack = {
@@ -1365,6 +1376,8 @@ export function normalizeBookState(raw, {
 
   const stats = emptyStats();
   if (isObj(raw.stats)) for (const k of STAT_KEYS) stats[k] = clampInt(raw.stats[k], 0, 1e12);
+  stats.widgetActions = Math.max(stats.widgetActions, stats.harvests);
+  stats.widgetCoinsTotal = Math.max(stats.widgetCoinsTotal, stats.harvestCoinsTotal);
 
   const step = isObj(raw.tutorial) && TUTORIAL_STEPS.has(raw.tutorial.step)
     ? raw.tutorial.step
@@ -1885,7 +1898,7 @@ export function simulateVaultHarvest({
     emptyPage: Math.max(0, Math.floor(cap - pagesUsed + 1e-9)),
     rarityKind: new Set(active.map((s) => cardAffixRank(s.card ?? { rank: "B" }))).size,
     owned10: Math.floor(owned.size / 10),
-    unlockedPack: Math.max(2, (state.unlockedPacks || []).length),
+    unlockedPack: Math.max(1, (state.unlockedPacks || []).length),
   };
 
   // --- Effective specs: 033 flips neighbour directions; copies resolve to their target ---
@@ -2431,6 +2444,8 @@ export function applyPackOpenToBook({
   pack = null,
   chargeCost = 0,
   isPaid = false,
+  isFreeVoucher = false,
+  packWeight = undefined,
   random = Math.random,
   now = Date.now(),
 } = {}) {
@@ -2441,6 +2456,9 @@ export function applyPackOpenToBook({
   const roll = () => safeRandom(random);
   const rawPackId = typeof pack === "string" ? pack : pack?.id || "relic";
   const packId = rawPackId === "starter" ? "relic" : rawPackId;
+  const effectiveWeight = Number.isFinite(Number(packWeight)) && Number(packWeight) > 0
+    ? Math.floor(Number(packWeight))
+    : packProgressMeta(pack || packId).packWeight;
   const chanceMult = Math.max(1, ...active.map((s) => s.exclusiveSpec?.chanceMult || 1));
   const a = analyzePackDraws(draws, ownedBefore, catalogById);
   const nameOf = (id) => (catalogById instanceof Map ? catalogById.get(id)?.name : null) || id;
@@ -2574,7 +2592,7 @@ export function applyPackOpenToBook({
   // --- 3. Universal affixes on packs: 连封 / 彩印 (叠张 already happened while drawing) ---
   for (const s of active) {
     for (const aff of s.activeAffixes || []) {
-      if (aff.id === "encore") {
+      if (aff.id === "encore" && !isFreeVoucher) {
         const r = roll() * 100;
         const fa = Math.min(100, aff.value.fullArt * chanceMult);
         const pct = Math.min(100, aff.value.pct * chanceMult);
@@ -2598,7 +2616,7 @@ export function applyPackOpenToBook({
       }
     }
     const ex = s.exclusiveSpec || {};
-    if (ex.encore && roll() * 100 < Math.min(100, ex.encore * chanceMult)) {
+    if (ex.encore && !isFreeVoucher && roll() * 100 < Math.min(100, ex.encore * chanceMult)) {
       grant(packId);
       instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `${nameOf(s.cardId)} · ${packName(packId)}券` });
       trig(s.cardId, "instant", { deltaText: "赠同款券" });
@@ -2609,15 +2627,16 @@ export function applyPackOpenToBook({
   for (const s of active) {
     const ex = s.exclusiveSpec || {};
     const id = s.cardId;
-    if (ex.rareEvery) {
-      state.counters[id] = (Number(state.counters[id]) || 0) + 1;
+    if (ex.rareEvery && !isFreeVoucher) {
+      state.counters[id] = (Number(state.counters[id]) || 0) + effectiveWeight;
       if (state.counters[id] >= ex.rareEvery) {
-        state.counters[id] = 0;
-        grant("rare");
+        const procs = Math.floor(state.counters[id] / ex.rareEvery);
+        state.counters[id] %= ex.rareEvery;
+        grant("rare", procs);
         instantEvents.push({ type: "free_pack", cardId: id, packId: "rare", label: `${nameOf(id)} · 稀有包券` });
-        trig(id, "instant", { deltaText: "稀有包券 +1", badge: "艺术家的馈赠" });
+        trig(id, "instant", { deltaText: `稀有包券 +${procs}`, badge: "艺术家的馈赠" });
       } else {
-        trig(id, "instant", { deltaText: "灵感 +1", progress: { value: state.counters[id], max: ex.rareEvery, text: `${state.counters[id]}/${ex.rareEvery} 包` } });
+        trig(id, "instant", { deltaText: `灵感 +${effectiveWeight}`, progress: { value: state.counters[id], max: ex.rareEvery, text: `${state.counters[id]}/${ex.rareEvery}` } });
       }
     }
     if (ex.altVoucher && a.altCount > 0) {
@@ -2629,8 +2648,8 @@ export function applyPackOpenToBook({
         trig(id, "instant", { deltaText: `${packName(pid)}券 +1` });
       }
     }
-    if (ex.repairEvery) {
-      state.counters[id] = Math.min(ex.repairEvery, (Number(state.counters[id]) || 0) + 1);
+    if (ex.repairEvery && !isFreeVoucher) {
+      state.counters[id] = Math.min(ex.repairEvery, (Number(state.counters[id]) || 0) + effectiveWeight);
       if (state.counters[id] >= ex.repairEvery && state.shatteredLog.length > 0) {
         const fixed = repairShattered(state, { altCardIds });
         if (fixed) {
@@ -2639,19 +2658,25 @@ export function applyPackOpenToBook({
         }
       }
     }
-    if (ex.pearl) {
-      state.counters[id] = (Number(state.counters[id]) || 0) + 1;
+    if (ex.pearl && !isFreeVoucher) {
+      state.counters[id] = (Number(state.counters[id]) || 0) + effectiveWeight;
       if (state.counters[id] >= ex.pearl.every) {
-        state.counters[id] = 0;
-        coins(id, ex.pearl.coins, `${nameOf(id)} · 珍珠金币`);
-        trig(id, "instant", { deltaText: `珍珠 +${ex.pearl.coins}` });
+        const procs = Math.floor(state.counters[id] / ex.pearl.every);
+        state.counters[id] %= ex.pearl.every;
+        const payout = ex.pearl.coins * procs;
+        coins(id, payout, `${nameOf(id)} · 珍珠金币`);
+        trig(id, "instant", { deltaText: `珍珠 +${payout}` });
       } else {
-        trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: ex.pearl.every, text: `${state.counters[id]}/${ex.pearl.every} 包` } });
+        trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: ex.pearl.every, text: `${state.counters[id]}/${ex.pearl.every}` } });
       }
     }
-    if (ex.consolation && a.allItems) {
-      coins(id, ex.consolation, `${nameOf(id)} · 安慰金币`);
-      trig(id, "instant", { deltaText: `安慰 +${ex.consolation}` });
+    if (ex.consolation && !isFreeVoucher && a.allItems) {
+      // Cap consolation strictly below paid pack cost (40% rebate max) so cheap packs can never turn an infinite profit.
+      const refund = chargeCost > 0
+        ? Math.min(ex.consolation, Math.max(2, Math.floor(chargeCost * 0.4)))
+        : ex.consolation;
+      coins(id, refund, `${nameOf(id)} · 安慰金币`);
+      trig(id, "instant", { deltaText: `安慰 +${refund}` });
     }
   }
 
@@ -2709,13 +2734,15 @@ export function performPackOpenBookEffects({
   pack = null,
   chargeCost = 0,
   isPaid = false,
+  isFreeVoucher = false,
+  packWeight = undefined,
   random = Math.random,
   now = Date.now(),
 } = {}) {
   const state = ensureShape(bookState);
   // The Book! that "saw" this pack is the one laid out before its cards arrived.
   const layout = layoutFor(state, { ownedCardIds: toSet(ownedBefore).size > 0 ? ownedBefore : ownedCardIds, altCardIds, catalogById });
-  return applyPackOpenToBook({ bookState: state, slots: layout.slots, draws, ownedBefore, altCardIds, catalogById, pack, chargeCost, isPaid, random, now });
+  return applyPackOpenToBook({ bookState: state, slots: layout.slots, draws, ownedBefore, altCardIds, catalogById, pack, chargeCost, isPaid, isFreeVoucher, packWeight, random, now });
 }
 
 /** Restores the most recent shattered affix (036 回收屋 / 1034 净化). Returns the log entry or null. */

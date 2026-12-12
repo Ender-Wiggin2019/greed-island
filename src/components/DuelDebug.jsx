@@ -37,22 +37,22 @@ const SANDBOX_NPCS = [
   { id: "bara", label: "巴拉", sub: "2 阶 · 凶弹毁战利品" },
   { id: "sub", label: "萨布", sub: "2 阶 · 透视盯梢" },
   { id: "gang_boss", label: "猎卡团首领", sub: "3 阶 · 口袋肥厚（含 S/SS 卡）" },
-  { id: "tsezguerra", label: "绝兹绝拉", sub: "3 阶 · 高气势职业猎人" },
+  { id: "tsezguerra", label: "绝兹绝拉", sub: "3 阶 · 精明防壁的职业猎人" },
   { id: "genthru", label: "根斯（炸弹魔）", sub: "3 阶 · 蓄力解放连抢" },
 ];
 
 const HAND_PRESETS = [
   { id: "all", label: "全套满配（28 种战内咒语各 ×3）", sub: "测试看牌放大、偷窃、反射、同行/再来/漂流/磁力" },
   { id: "starter", label: "首包 3 卡（念视 + 强夺 + 同行）", sub: "完整复刻第一包咒语的黄金偷跑循环" },
-  { id: "reflect", label: "暴怒反杀流（念视 + 反射×3 + 强夺 + 同行）", sub: "配合警戒拉满测试反射瞬间反杀" },
-  { id: "empty", label: "空手牌保底（0 咒语）", sub: "测试免咒语「物理奇袭」与「徒步逃跑」" },
+  { id: "reflect", label: "暴怒反杀流（念视 + 反射×3 + 强夺 + 同行）", sub: "用敲钱挑衅或调试条拉满 3/3 破绽，体验反射瞬间反杀" },
+  { id: "empty", label: "空手牌保底（0 咒语）", sub: "测试免咒语「破壁奇袭 / 敲钱挑衅」与「徒步逃跑」" },
 ];
 
 const ARMORY_OPTIONS = [
   { id: "085", note: "开局 2 层念甲防盾" },
   { id: "088", note: "开局震晕对手 1 拍 + 首击破壁" },
   { id: "084", note: "防壁 / 城门升级为反射" },
-  { id: "082", note: "被偷反抢最稀有卡并震晕" },
+  { id: "082", note: "被偷反抢最稀有卡并震晕（破绽反杀）" },
   { id: "087", note: "战利品全程坚牢 + 免疫左迁" },
   { id: "094", note: "偷牌锁定最稀有卡" },
   { id: "095", note: "开局暗幕 + 100% 逃跑" },
@@ -62,9 +62,9 @@ const ARMORY_OPTIONS = [
   { id: "021", note: "开局看穿对手意图" },
   { id: "057", note: "保护钱袋不被顺走金币" },
   { id: "711", note: "假铠甲首挡偷窃 + 逃跑 +40%" },
-  { id: "086", note: "挫折之弓（10 支必胜箭）" },
-  { id: "21449", note: "石头假卡钓鱼挡刀" },
-  { id: "070", note: "肌肉增强剂（气势伤害 ×2）" },
+  { id: "086", note: "挫折之弓（10 支放逐直胜箭）" },
+  { id: "21449", note: "石头假卡钓鱼挡刀并震晕 1 拍" },
+  { id: "070", note: "肌肉增强剂（无视防壁 + 首偷多抢 1 卡）" },
 ];
 
 function buildCollectionForPreset(presetId, armoryIds) {
@@ -195,7 +195,7 @@ export default function DuelDebug() {
               cardId: "070",
               kind: "muscle_duel_boost",
               label: "肌肉增强",
-              detail: "本场对决气势伤害 ×2",
+              detail: "本场无视防壁，首次偷牌多抢 +1 张",
               accent: "coral",
               chargesLeft: 1,
               expiresAt: null,
@@ -329,9 +329,9 @@ export default function DuelDebug() {
             <div className="dd-quick-tips">
               <strong>推荐测法：</strong>
               <ul>
-                <li>进入后先点「念视 / 透视」翻开对手卡页，再点击卡牌体验放大灯箱、左右翻页、直接锁定/偷走与点击/Esc 缩小。</li>
-                <li>偷到卡后手牌里的「同行 / 再来 / 漂流」会亮起「带赃跑」，点击即 100% 脱身带走战利品。</li>
-                <li>进入战斗后可用底部悬浮的「沙盒快捷条」一键把警戒拉满 3/3，直接测试「反射」暴怒反杀！</li>
+                <li>点选偷牌咒语时，警戒条会实时预演「警戒 +1 / 无声 +0 / 消怒 -2 / →破绽!」，并自动预锁最稀有的明牌。</li>
+                <li>偷到卡后「同行 / 再来 / 漂流」会亮起「带赃跑」；把卡页偷剩 1 张时偷牌卡会亮起「洗劫完胜」。</li>
+                <li>把警戒撩到 3/3 破绽（或点沙盒调试一键拉满），对手杀招自动曝光、反射卡发光「反杀！」，直接一击翻盘！</li>
               </ul>
             </div>
           </section>
@@ -434,18 +434,41 @@ export default function DuelDebug() {
                       b.npc.alert = 3;
                       b.npc.stunned = 0;
                       b.intent = { kind: "rob", charged: false };
-                      b.flags.seeIntent = true;
-                    }, "警戒拉满 3/3 + 下回合强夺（适合测反射反杀）")
+                    }, "警戒拉满 3/3 破绽（杀招自动曝光，适合测反射反杀）")
                   }
                 >
-                  警戒拉满 3/3
+                  警戒 3/3 破绽
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    mutateLive((_bs, b) => {
+                      b.npc.charged = true;
+                      b.npc.stunned = 0;
+                      b.intent = { kind: "rob", charged: true };
+                    }, "对手进入蓄力爆发态（适合测反射反杀）")
+                  }
+                >
+                  对手蓄力
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    mutateLive((_bs, b) => {
+                      if (b.pouch.cards.length > 1) b.pouch.cards = [b.pouch.cards[0]];
+                      if (b.pouch.cards[0]) b.pouch.cards[0].revealed = true;
+                      b.pouch.coinsRevealed = true;
+                    }, "卡页压到仅剩 1 张明牌（适合测洗劫一空完胜）")
+                  }
+                >
+                  偷剩 1 张
                 </button>
                 <button
                   type="button"
                   onClick={() =>
                     mutateLive((_bs, b) => {
                       b.npc.wall = 1;
-                    }, "对手竖起防壁")
+                    }, "对手竖起防壁（适合测免费「破壁奇袭」）")
                   }
                 >
                   对手加防壁

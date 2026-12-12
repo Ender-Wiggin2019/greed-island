@@ -393,7 +393,7 @@ function profileMilestoneMeta(profile) {
   for (const record of openings) {
     const pid = String(record?.packId || "");
     if (isPaidOpeningPackId(pid)) {
-      paidPacksCount += 1;
+      if (!record?.freePackUsed) paidPacksCount += 1;
     } else if (findMilestonePack(pid)) {
       claimedMilestones.add(pid);
     }
@@ -1393,11 +1393,6 @@ export function createLocalGameApi({
           throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
         }
         const { ctx, meta } = ruleContext(current, timestamp);
-        let priorPaidDraws = 0;
-        for (const o of current.openings || []) {
-          if (!isPaidOpeningPackId(o.packId)) continue;
-          priorPaidDraws += Array.isArray(o.cards) ? o.cards.length : 0;
-        }
         // Lock / price / voucher / draw (叠张, 路标, 名单, 014 sever) / Book! / relics / luck / unlocks.
         // Throws PACK_LOCKED / INSUFFICIENT_COINS / PACK_UNAVAILABLE before anything is written.
         const settled = resolvePackOpen({
@@ -1409,7 +1404,6 @@ export function createLocalGameApi({
           coins: ctx.coins,
           luck: ctx.luck,
           paidPacksCount: meta.paidPacksCount,
-          priorPaidDraws,
           random,
           now: timestamp,
           altArtProbability,

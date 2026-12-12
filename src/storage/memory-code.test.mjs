@@ -224,7 +224,7 @@ test("Local game API exports, imports with pre-restore rollback, and supports 1-
   const api = createLocalGameApi({
     store: createMemorySnapshotStore(),
     now: () => clock,
-    random: () => 0.5,
+    random: () => 0.3,
   });
 
   await api("auth/guest", { method: "POST" });

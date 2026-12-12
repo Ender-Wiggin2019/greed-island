@@ -42,7 +42,6 @@ export default function WidgetDrawerModal({
   severableCards = [],
   unlockedPacks = [
     { id: "relic", name: "基础包" },
-    { id: "adventure", name: "冒险包" },
     { id: "wilds", name: "生态包" },
     { id: "dorias", name: "奇运包" },
   ],

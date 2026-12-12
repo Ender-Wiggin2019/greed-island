@@ -285,7 +285,7 @@ export class NodeDatabase {
 
   async getMilestoneProgress(userId) {
     const paidRow = this.db
-      .prepare("SELECT COUNT(*) AS cnt FROM pack_openings WHERE user_id = ? AND pack_id NOT IN ('starter', 'milestone-passbook', 'milestone-dice')")
+      .prepare("SELECT COUNT(*) AS cnt FROM pack_openings WHERE user_id = ? AND pack_id NOT IN ('starter', 'milestone-passbook', 'milestone-dice') AND (meta_json IS NULL OR meta_json NOT LIKE '%\"freePackUsed\":true%')")
       .get(userId);
     const claimedRows = this.db
       .prepare("SELECT DISTINCT pack_id FROM pack_openings WHERE user_id = ? AND pack_id IN ('milestone-passbook', 'milestone-dice')")

@@ -29,9 +29,9 @@ import {
 } from "../game-rules.js";
 
 test("higher luck visibly increases SS/S/A odds while alt-art chance is cleanly decoupled via altMult & 004 hot-spring burst", () => {
-  const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
-  const odds0 = summarizePackOdds(cards, adventure, 0);
-  const odds100 = summarizePackOdds(cards, adventure, 100);
+  const pureSlot = PACK_CONFIG.find((p) => p.id === "pure_slot");
+  const odds0 = summarizePackOdds(cards, pureSlot, 0);
+  const odds100 = summarizePackOdds(cards, pureSlot, 100);
 
   const ss0 = odds0.find((t) => t.id === "mythic").prob;
   const ss100 = odds100.find((t) => t.id === "mythic").prob;
@@ -40,6 +40,11 @@ test("higher luck visibly increases SS/S/A odds while alt-art chance is cleanly 
 
   assert.ok(ss100 > ss0 * 3, `expected SS odds to grow >3x at 100 luck (${ss0} -> ${ss100})`);
   assert.ok(matte100 < matte0 * 0.65, `expected matte odds to shrink significantly (${matte0} -> ${matte100})`);
+  const relic = PACK_CONFIG.find((p) => p.id === "relic");
+  const relic0 = summarizePackOdds(cards, relic, 0);
+  const relic100 = summarizePackOdds(cards, relic, 100);
+  assert.ok(relic100.find((t) => t.id === "mythic").prob > relic0.find((t) => t.id === "mythic").prob * 3);
+  assert.ok(relic100.find((t) => t.id === "matte").prob < relic0.find((t) => t.id === "matte").prob * 0.72);
   // Dual-track: luck alone does NOT inflate alt-art chance; dedicated altMult & 004 burst window do!
   assert.equal(Number(computeEffectiveAltChance(0.04, 0).toFixed(2)), 0.04);
   assert.equal(Number(computeEffectiveAltChance(0.04, 100).toFixed(2)), 0.04);
@@ -281,13 +286,13 @@ test("internal progression always drops 013 before 025, guaranteeing 013 within 
   const d2 = drawPack(cards, relic, () => 0.01, 0.04, { luck: 0, ownedCardIds: ownedLucky, priorPaidDraws: 1 });
   assert.equal(d2[0].id, RISK_DICE_CARD_ID);
 
-  // Strict ordering check across a 3-card adventure pack even when probing all 100 uniform RNG quantiles without 013
-  const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
+  // Strict ordering check across a 3-card slot_trio pack even when probing all 100 uniform RNG quantiles without 013
+  const trio = PACK_CONFIG.find((p) => p.id === "slot_trio");
   for (let q = 0; q < 100; q += 1) {
     let seq = 0;
     const rng = () => ((q + 0.5) / 100 + seq++ * 0.001) % 0.999;
     const ownedProbe = new Set(["022"]);
-    const d = drawPack(cards, adventure, rng, 0.04, { luck: 0, ownedCardIds: ownedProbe, priorPaidDraws: 0 });
+    const d = drawPack(cards, trio, rng, 0.04, { luck: 0, ownedCardIds: ownedProbe, priorPaidDraws: 0 });
     let seen013 = false;
     for (const item of d) {
       if (item.id === LUCK_PASSBOOK_CARD_ID) seen013 = true;
@@ -296,6 +301,30 @@ test("internal progression always drops 013 before 025, guaranteeing 013 within 
       }
     }
   }
+
+  // Multi-card packs count as 1 paid pack toward 013/025 pity (not 3 draws), and free vouchers skip pity
+  const trioBeforePity = drawPack(cards, trio, () => 0.999, 0.04, {
+    luck: 0,
+    ownedCardIds: new Set(["022"]),
+    priorPaidOpenings: PASSBOOK_PITY_DRAWS - 2, // 9th paid pack -> still below 10-pack hard pity even with 3 cards!
+  });
+  assert.ok(!trioBeforePity.some((d) => d.id === LUCK_PASSBOOK_CARD_ID), "3-card pack at paid pack #9 must not prematurely hit 10-pack pity");
+
+  const trioFreeAtPity = drawPack(cards, trio, () => 0.999, 0.04, {
+    luck: 0,
+    ownedCardIds: new Set(["022"]),
+    priorPaidOpenings: PASSBOOK_PITY_DRAWS - 1,
+    isPaidPack: false,
+  });
+  assert.ok(!trioFreeAtPity.some((d) => d.id === LUCK_PASSBOOK_CARD_ID), "free voucher pack must not trigger paid pity");
+
+  const trioPaidAtPity = drawPack(cards, trio, () => 0.999, 0.04, {
+    luck: 0,
+    ownedCardIds: new Set(["022"]),
+    priorPaidOpenings: PASSBOOK_PITY_DRAWS - 1,
+    isPaidPack: true,
+  });
+  assert.equal(trioPaidAtPity[0].id, LUCK_PASSBOOK_CARD_ID, "10th paid pack guarantees 013");
 });
 
 test("lucky floor relics (013/017/020/084) raise reset starting luck and list bounce contributors", () => {

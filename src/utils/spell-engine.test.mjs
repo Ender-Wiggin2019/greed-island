@@ -338,7 +338,8 @@ test("start spells open battles/events and moving spells emit moveSpell", () => 
     const dc = castSpell(b, { spellId: "1017" }, makeCtx({ collection, seed }));
     assert.ok(NPCS[b.adventure.battle.npcId].tier >= 2, "clash picks a stronger NPC");
     assert.deepEqual(dc.adventureEvents, []);
-    assert.ok(b.adventure.battle.npc.maxResolve > NPCS[b.adventure.battle.npcId].maxResolve);
+    assert.equal(b.adventure.battle.npc.alert, 1, "clash starts at alert 1 (wary)");
+    assert.equal("resolve" in b.adventure.battle.npc, false, "no legacy resolve field");
   }
 
   const tracked = makeBook();
@@ -414,10 +415,15 @@ test("escape: alwaysFlee succeeds, keeps loot and 086 knocks a pouch card loose"
   assert.equal(book.adventure.lastNpc, "forger");
 });
 
-test("flee chance: base 35, keen/veil/stun/fail bonuses, tier-3 penalty", () => {
+test("flee chance: base 35, calm alert-0 +15, keen/veil/stun/fail bonuses, tier-3 penalty", () => {
   const book = makeBook();
   const ctx = makeCtx({ battleMods: { fleeBonus: 20 } });
   startBattle(book, { npcId: "rookie" }, ctx);
+  // Alert 0 (松懈) adds +15% escape safety: 35 + 15 + 20 = 70; without bonus: 50
+  assert.equal(battleView(book.adventure.battle, ctx).fleeChance, 70);
+  assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 50);
+  // Once alert >= 1, calm bonus disappears -> base 35
+  book.adventure.battle.npc.alert = 1;
   assert.equal(battleView(book.adventure.battle, ctx).fleeChance, 55);
   assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 35);
   book.adventure.battle.flags.fleeFails = 2;
@@ -426,6 +432,7 @@ test("flee chance: base 35, keen/veil/stun/fail bonuses, tier-3 penalty", () => 
   assert.equal(battleView(book.adventure.battle, makeCtx()).fleeChance, 90);
   const b3 = makeBook();
   startBattle(b3, { npcId: "genthru" }, makeCtx());
+  b3.adventure.battle.npc.alert = 1;
   assert.equal(battleView(b3.adventure.battle, makeCtx()).fleeChance, 25);
   // a failed flee lets the NPC grab something
   const b4 = makeBook();
@@ -437,15 +444,15 @@ test("flee chance: base 35, keen/veil/stun/fail bonuses, tier-3 penalty", () => 
   assert.equal(r.delta.coins, -30);
 });
 
-test("6-turn limit: the NPC leaves and the player keeps the loot", () => {
+test("5-beat limit: the NPC leaves and the player keeps the loot", () => {
   const collection = { "1003|normal": 10 };
   const book = makeBook();
   const ctx = makeCtx({ collection, seed: 9, battleMods: { immuneTeleport: true } });
   startBattle(book, { npcId: "rookie" }, ctx);
   const { res, deltas } = fight(book, ctx, () => ({ kind: "spell", spellId: "1003" }));
   assert.equal(res.outcome.result, "left");
-  assert.equal(deltas.length, 6);
-  assert.equal(book.spellsUsed["1003"], 6);
+  assert.equal(deltas.length, 5);
+  assert.equal(book.spellsUsed["1003"], 5);
   assert.equal(book.adventure.battle, null);
 });
 
@@ -555,7 +562,7 @@ test("battle mods: doubleCast/pass, stun, probe, rememberNpc, stealCount+revenge
   // 082 counterOnSteal, 073 curseTransfer, 001 allies, 096 peekSpellAfter
   const cs = makeBook();
   const csctx = makeCtx({ collection, wallet: 500, random: () => 0.05,
-    battleMods: { counterOnSteal: true, curseTransfer: true, allies: 3, peekSpellAfter: true, alwaysFlee: true } });
+    battleMods: { counterOnSteal: true, curseTransfer: true, allies: 1, peekSpellAfter: true, alwaysFlee: true } });
   startBattle(cs, { npcId: "bara" }, csctx);
   const b = cs.adventure.battle;
   b.intent = { kind: "steal" };
@@ -564,15 +571,18 @@ test("battle mods: doubleCast/pass, stun, probe, rememberNpc, stealCount+revenge
   assert.ok(b.loot.cards.length >= 1, "allies / counter brought cards into the loot");
   assert.ok(b.pouch.cards.length < before);
   b.intent = { kind: "break" };
-  const resolveBefore = b.npc.resolve;
   const lootBefore = b.loot.cards.length;
   battleAction(cs, { kind: "spell", spellId: "1003" }, { ...csctx, battleMods: { ...csctx.battleMods, allies: 0 } });
-  // 1003 blocks the break; remove the wall and try again to see the curse transfer
+  // 1003 blocks the break; remove the wall and try again to see the curse transfer stun + knock coins
   b.intent = { kind: "break" };
   b.player.wall = 0;
-  const r = battleAction(cs, { kind: "spell", spellId: "1006" }, { ...csctx, battleMods: { ...csctx.battleMods, allies: 0 } });
+  b.npc.wall = 1;
+  const lootCoinsBefore = b.loot.coins;
+  const r = battleAction(cs, { kind: "spell", spellId: "1001" }, { ...csctx, battleMods: { ...csctx.battleMods, allies: 0 } });
   assert.equal(r.ended, false);
-  assert.ok(b.npc.resolve < resolveBefore);
+  assert.equal(b.npc.stunned, 1, "073 curse transfer stuns opponent");
+  assert.equal(b.npc.wall, 0, "073 curse transfer breaks opponent wall");
+  assert.ok(b.loot.coins > lootCoinsBefore, "073 curse transfer knocks coins into loot");
   assert.ok(b.loot.cards.length >= lootBefore, "curse transferred, no loot destroyed");
   const fled = battleAction(cs, { kind: "flee" }, csctx);
   assert.equal(fled.ended, true);
@@ -631,7 +641,9 @@ test("battleView hides unrevealed pouch cards and unknown intents", () => {
   assert.equal(v.pouch.cards.filter((c) => !c.hidden).length, 1);
   assert.ok(v.pouch.cards.some((c) => c.hidden === true));
   assert.equal(v.turn, 1);
-  assert.equal(v.maxTurns, 6);
+  assert.equal(v.maxTurns, 5);
+  assert.equal("resolve" in v, false, "resolve removed from battleView");
+  assert.equal("maxResolve" in v, false, "maxResolve removed from battleView");
   assert.deepEqual(v.spells.map((s) => [s.id, s.count]), [["1015", 1], ["1002", 1]]);
   assert.equal("tier" in v, false);
   const r = battleAction(book, { kind: "spell", spellId: "1015" }, ctx);
@@ -704,6 +716,86 @@ test("heist duel mechanics: dual-use 1039/1009/1016 escapes, 1005 pin, free stri
   assert.equal(pin.ended, false);
   assert.equal(pin.battle.npcStatus.pinned, true);
   assert.ok(pin.battle.fleeChance >= 75, "711 decoy boosted flee chance by +40%");
+});
+
+test("pure 5-beat heist duel: zero resolve/heal, alert-3 auto-expose + bait-to-reflect kill, redesigned armory & legacy save compat", () => {
+  // 1. No NPC has maxResolve or heal intent
+  for (const npc of Object.values(NPCS)) {
+    assert.equal("maxResolve" in npc, false, `${npc.id} has no maxResolve`);
+    assert.equal("heal" in npc.intents, false, `${npc.id} has no heal intent`);
+  }
+
+  // 2. Bait alert 2 -> 3 with free 敲钱挑衅: intent auto-exposes and is guaranteed hostile, then 1004 反射 counter-kills!
+  const bBait = makeBook();
+  const ctxBait = makeCtx({ collection: { "1004|normal": 1 }, wallet: 200, seed: 13 });
+  startBattle(bBait, { npcId: "rookie" }, ctxBait);
+  bBait.adventure.battle.npc.alert = 2;
+  bBait.adventure.battle.intent = { kind: "idle" };
+  const provoked = battleAction(bBait, { kind: "strike" }, ctxBait);
+  assert.equal(provoked.ended, false);
+  assert.equal(provoked.battle.alert, 3);
+  assert.equal(provoked.battle.alertExposed, true);
+  assert.ok(provoked.battle.intent && ["steal", "rob", "break", "teleport"].includes(provoked.battle.intent.kind), "alert 3 auto-exposes a hostile intent");
+  const killed = battleAction(bBait, { kind: "spell", spellId: "1004" }, ctxBait);
+  assert.equal(killed.ended, true);
+  assert.equal(killed.outcome.result, "win");
+
+  // 3. 1022 堕落 drops alert by -2 and stuns; 1028 投石 reveals a hidden card when no wall
+  const bCool = makeBook();
+  const ctxCool = makeCtx({ collection: { "1022|normal": 1, "1028|normal": 1 }, wallet: 200, seed: 3 });
+  startBattle(bCool, { npcId: "gang_boss" }, ctxCool);
+  bCool.adventure.battle.npc.alert = 2;
+  bCool.adventure.battle.intent = { kind: "steal" };
+  const cooled = battleAction(bCool, { kind: "spell", spellId: "1022" }, ctxCool);
+  assert.equal(cooled.battle.alert, 0, "1022 drops alert by 2");
+  const rock = battleAction(bCool, { kind: "spell", spellId: "1028" }, ctxCool);
+  assert.ok(rock.battle.pouch.cards.some((c) => !c.hidden), "1028 reveals 1 hidden card when no wall");
+  assert.equal(rock.battle.alert, 1);
+
+  // 4. Redesigned armory: 070 muscleDuelBoost pierces wall + steals +1 extra card; 598 wolf pins + knocks coins + reveals; white spear silent first steal
+  const bArm = makeBook();
+  const ctxArm = makeCtx({
+    collection: { "1006|normal": 2 },
+    wallet: 200,
+    seed: 19,
+    battleMods: { muscleDuelBoost: true, startWolfWeaken: 2, firstStrikePierce: true },
+  });
+  startBattle(bArm, { npcId: "gang_boss" }, ctxArm);
+  assert.equal(bArm.adventure.battle.npc.pinned, 2, "598 wolf pins opponent for 2 beats");
+  assert.ok(bArm.adventure.battle.loot.coins >= 20, "598 wolf knocks 10*N coins into loot");
+  assert.ok(bArm.adventure.battle.pouch.cards.some((c) => c.revealed), "598 wolf (>=2) reveals 1 card");
+  bArm.adventure.battle.npc.wall = 1;
+  bArm.adventure.battle.intent = { kind: "idle" };
+  const rArm = battleAction(bArm, { kind: "spell", spellId: "1006" }, ctxArm);
+  assert.equal(rArm.ended, false);
+  assert.equal(rArm.battle.loot.cards.length, 2, "070 muscleDuelBoost adds +1 extra card on first steal & pierces wall");
+  assert.equal(rArm.battle.alert, 0, "荣耀白枪 grants silent first steal (alert +0)");
+
+  // 5. Legacy save backward-compat: old battle with npc.resolve & intent="heal" works without crashing
+  const bLegacy = makeBook();
+  bLegacy.adventure.battle = {
+    id: "legacy-b1",
+    npcId: "rookie",
+    mode: "magnet",
+    tier: 1,
+    turn: 2,
+    maxTurns: 6,
+    startedAt: 1000,
+    npc: { resolve: 2, maxResolve: 3, stunned: 0, wall: 0, charged: false, aimed: false },
+    pouch: { coins: 20, coinsRevealed: false, cards: [{ id: "022", variant: "normal", rank: "A", type: "slot", revealed: false }] },
+    loot: { coins: 0, cards: [] },
+    player: { shields: 0, wall: 0, reflect: 0, holyWater: 0, veil: 0, fortress: false },
+    flags: { seeIntent: true, lockBest: false, probe: false, freeRolled: false, robImmuneUsed: false, revengeUsed: false, fleeFails: 0, castsThisTurn: 0, trackedIntentTurn: 0 },
+    walletLost: 0,
+    tally: { steals: 0, blocks: 0, deflects: 0, robbed: 0 },
+    mods: {},
+    intent: { kind: "heal" },
+    log: [],
+  };
+  const vLeg = battleView(bLegacy.adventure.battle, makeCtx({ collection: { "1001|normal": 1 } }));
+  assert.equal(vLeg.intent.kind, "wall", "legacy heal intent gracefully normalizes to wall");
+  const rLeg = battleAction(bLegacy, { kind: "spell", spellId: "1001" }, makeCtx({ collection: { "1001|normal": 1 } }));
+  assert.equal(rLeg.ended, false);
 });
 
 /* ---------- events ---------- */

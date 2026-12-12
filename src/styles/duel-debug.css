@@ -254,8 +254,11 @@
   .dd-grid { grid-template-columns: minmax(0, 1fr); }
   .dd-npc-grid { grid-template-columns: minmax(0, 1fr); }
   .dd-live-bar {
+    left: auto;
+    right: 10px;
+    top: calc(52px + env(safe-area-inset-top, 0px));
     border-radius: var(--r-md);
-    max-width: 220px;
+    max-width: 240px;
   }
 }
 

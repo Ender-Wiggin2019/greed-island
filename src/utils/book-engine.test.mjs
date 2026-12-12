@@ -404,8 +404,8 @@ test("vault 006 wine ladder 10→25→45→75→115→170 (top grows with level)
   const { state, owned } = book(["009"]);
   const full = performHarvest({ bookState: state, ownedCardIds: owned, catalogById, now: 999 * MIN, random: () => 0.5 });
   assert.equal(full.coins, 90);
-  assert.deepEqual(full.harvest.freePacksGranted, { adventure: 1 });
-  assert.equal(state.freePacks.adventure, 1);
+  assert.deepEqual(full.harvest.freePacksGranted, { wilds: 1 });
+  assert.equal(state.freePacks.wilds, 1);
   assert.equal(state.vaults["009"].banked, 0);
   // two packs ripen one fruit
   const t = book(["009"]);
@@ -607,12 +607,13 @@ test("pack open: encore / foil vouchers, 012 new-card vault advance, 018 streak 
   const ev = evaluateBookDeck({ bookState: imp.state, ownedCardIds: imp.owned, catalogById, now: 0 });
   assert.deepEqual(ev.streakDiscount, { packId: "rare", streak: 3, pct: 15 });
 
+  // 052 pearl scales by packWeight (target 24 pts -> +48 coins): 6 pure_slot packs (weight 4) = 24 pts
   const pearl = book(["052"]);
   let coins = 0;
-  for (let i = 0; i < 8; i += 1) {
-    coins += performPackOpenBookEffects({ bookState: pearl.state, draws: [{ id: "063", variant: "normal" }], ownedBefore: pearl.owned, ownedCardIds: pearl.owned, catalogById, pack: "relic", now: 0 }).instantCoins;
+  for (let i = 0; i < 6; i += 1) {
+    coins += performPackOpenBookEffects({ bookState: pearl.state, draws: [{ id: "063", variant: "normal" }], ownedBefore: pearl.owned, ownedCardIds: pearl.owned, catalogById, pack: "pure_slot", now: 0 }).instantCoins;
   }
-  assert.equal(coins, 60);
+  assert.equal(coins, 48);
 });
 
 /* ---------- Evaluation / adventure interface ---------- */

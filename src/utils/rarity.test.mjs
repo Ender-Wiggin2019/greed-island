@@ -20,7 +20,7 @@ test("rarity tier boundaries keep A exclusive to Epic (holo) and place B/C in Fi
 
 test("rebalanced pack odds keep Epic (A) genuinely scarce instead of dominating standard packs", () => {
   const relic = PACK_CONFIG.find((p) => p.id === "relic");
-  const adventure = PACK_CONFIG.find((p) => p.id === "adventure");
+  const wilds = PACK_CONFIG.find((p) => p.id === "wilds");
   const pureSlot = PACK_CONFIG.find((p) => p.id === "pure_slot");
   const rare = PACK_CONFIG.find((p) => p.id === "rare");
 
@@ -30,15 +30,15 @@ test("rebalanced pack odds keep Epic (A) genuinely scarce instead of dominating 
   assert.ok(slotOdds.satin > 0.50, `expected pure_slot B/C Fine > 50%, got ${(slotOdds.satin * 100).toFixed(2)}%`);
   assert.ok(slotOdds.mythic < slotOdds.cosmos && slotOdds.cosmos < slotOdds.holo);
 
-  // 基础包: mixed with item junk, so plain D–H pulls outweigh any single rare tier.
+  // 基础包: mixed with item junk and stricter high-rank scarcity so upgrading packs is rewarding.
   const relicOdds = Object.fromEntries(summarizePackOdds(cards, relic, 0).map((o) => [o.id, o.prob]));
   assert.ok(relicOdds.holo < 0.08, `expected relic A Epic < 8%, got ${(relicOdds.holo * 100).toFixed(2)}%`);
   assert.ok(relicOdds.matte > relicOdds.satin, "expected relic junk (D–H) to outweigh B/C");
   assert.ok(relicOdds.mythic < relicOdds.cosmos && relicOdds.cosmos < relicOdds.holo);
 
-  const advOdds = Object.fromEntries(summarizePackOdds(cards, adventure, 0).map((o) => [o.id, o.prob]));
-  assert.ok(advOdds.holo < 0.08, `expected adventure A Epic < 8%, got ${(advOdds.holo * 100).toFixed(2)}%`);
-  assert.ok(advOdds.mythic < advOdds.cosmos && advOdds.cosmos < advOdds.holo && advOdds.holo < advOdds.satin);
+  const wildsOdds = Object.fromEntries(summarizePackOdds(cards, wilds, 0).map((o) => [o.id, o.prob]));
+  assert.ok(wildsOdds.holo < 0.08, `expected wilds A Epic < 8%, got ${(wildsOdds.holo * 100).toFixed(2)}%`);
+  assert.ok(wildsOdds.mythic < wildsOdds.cosmos && wildsOdds.cosmos < wildsOdds.holo && wildsOdds.holo < wildsOdds.satin);
 
   // 稀有包 keeps its explicit SS 7 / S 22 / A 71 shares.
   const rareOdds = Object.fromEntries(summarizePackOdds(cards, rare, 0).map((o) => [o.id, o.prob]));

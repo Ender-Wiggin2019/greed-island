@@ -14,13 +14,13 @@ test("advanceEventProgress accumulates packs/widgets/level-ups/hatches/move_spel
   const state = { eventGauge: createEmptyEventGauge() };
 
   advanceEventProgress(state, "pack_open", { cardsCount: 3 });
-  assert.equal(state.eventGauge.current, 28);
+  assert.equal(state.eventGauge.current, 20);
   assert.equal(state.eventGauge.ready, false);
 
   advanceEventProgress(state, "widget_interact");
   advanceEventProgress(state, "card_level_up");
   advanceEventProgress(state, "egg_hatch");
-  assert.equal(state.eventGauge.current, 83);
+  assert.equal(state.eventGauge.current, 75);
 
   // 101 详细岛屿地图 lowers gauge threshold by 20% (80 -> already ready!)
   const mapState = { eventGauge: createEmptyEventGauge() };
@@ -37,19 +37,19 @@ test("advanceEventProgress accumulates packs/widgets/level-ups/hatches/move_spel
   assert.equal(state.eventGauge.current, 100);
 });
 
-test("8 strictly sequential Main Story Chapters fire in exact order with ZERO stray luck rewards & independent Ch.7 15-pack counter", () => {
+test("8 strictly sequential Main Story Chapters fire in exact order with ZERO stray luck rewards & weighted Ch.7 counter", () => {
   assert.equal(MAIN_STORY_EVENTS.length, 8);
   const state = {
     eventGauge: { ...createEmptyEventGauge(), current: 100, ready: true },
-    unlockedPacks: ["relic", "adventure"],
+    unlockedPacks: ["relic"],
     firstSpellPackOpened: false,
     firstSpellDuelCompleted: false,
     storyPackCounter: 0,
   };
 
-  // Chapter 1: 4 unique cards unlocks wilds (no redundant old Masadora Gate, 0 luck!)
+  // Chapter 1: 10 non-spell cards AND 3 widget actions unlocks wilds (0 luck!)
   const ch1 = triggerJourneyEvent(state, {
-    facts: { uniqueOwned: 4, paidPacksCount: 2 },
+    facts: { uniqueOwned: 10, paidPacksCount: 5, widgetActions: 3 },
     collection: {},
     spellsUsed: {},
     random: () => 0.5,
@@ -57,17 +57,33 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
   assert.equal(ch1.kind, "main_story");
   assert.equal(ch1.storyId, "story_02_wilds_forest");
   assert.equal(ch1.luckDelta, 0);
+  assert.deepEqual(ch1.freePacks, { wilds: 1 });
+
+  // Deduplication guard: if pack ladder already unlocked & gifted spell, Ch.2 rewards coins instead of a 2nd free pack!
+  state.unlockedPacks.push("spell");
+  state.eventGauge.current = 100;
+  state.eventGauge.ready = true;
+  const ch2 = triggerJourneyEvent(state, {
+    facts: { uniqueOwned: 17, paidPacksCount: 8, widgetActions: 3, eventsDone: 3 },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.5,
+  });
+  assert.equal(ch2.kind, "main_story");
+  assert.equal(ch2.storyId, "story_03_spell_shop");
+  assert.deepEqual(ch2.freePacks, {});
+  assert.equal(ch2.coinsDelta, 30);
 
   // Before Chapter 6 completes, opening packs NEVER prematurely increments Ch.7 counter
-  incrementStoryPackCounter(state);
+  incrementStoryPackCounter(state, 4);
   assert.equal(state.storyPackCounter, 0);
 
-  // Once Chapters 1..6 are done, Ch.7 requires 15 NEW packs AFTER Ch.6!
+  // Once Chapters 1..6 are done, Ch.7 requires 30 weighted pack points AFTER Ch.6 (e.g., 3x rare weight 9 + 3)!
   state.eventGauge.completedMainStoryIds = MAIN_STORY_EVENTS.slice(0, 6).map((m) => m.id);
   state.eventGauge.current = 100;
   state.eventGauge.ready = true;
-  for (let i = 0; i < 14; i += 1) incrementStoryPackCounter(state);
-  assert.equal(state.storyPackCounter, 14);
+  for (let i = 0; i < 3; i += 1) incrementStoryPackCounter(state, 9);
+  assert.equal(state.storyPackCounter, 27);
   const notYet = triggerJourneyEvent(state, {
     facts: { uniqueOwned: 50, paidPacksCount: 99, storyPackCounter: state.storyPackCounter },
     collection: {},
@@ -76,8 +92,8 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
   });
   assert.notEqual(notYet.storyId, "story_09_specified_trio");
 
-  incrementStoryPackCounter(state);
-  assert.equal(state.storyPackCounter, 15);
+  incrementStoryPackCounter(state, 4);
+  assert.equal(state.storyPackCounter, 30);
   state.eventGauge.current = 100;
   state.eventGauge.ready = true;
   const ch7 = triggerJourneyEvent(state, {
@@ -156,7 +172,7 @@ test("first spell pack spotlight triggers 《河滩上的傲慢集卡客》 tuto
     eventGauge: createEmptyEventGauge(),
     firstSpellPackOpened: true,
     firstSpellDuelCompleted: false,
-    unlockedPacks: ["relic", "adventure", "spell"],
+    unlockedPacks: ["relic", "spell"],
   };
   primeEventSpotlight(state1);
   assert.equal(state1.eventGauge.spotlightActive, true);

@@ -354,13 +354,13 @@ export const SPELLS = Object.freeze({
   1011: spell("1011", "复制", "S", "battle", "steal", "复制 1 张口袋卡收入战利品，不增加对手警戒", { canTargetPouch: true }),
   1008: spell("1008", "交换", "A", "battle", "steal", "用最差战利品或诱饵换走对手最稀有/指定的 1 张卡", { canTargetPouch: true }),
   1018: spell("1018", "征收", "S", "battle", "steal", "抄走对手一半钱袋并偷取 1 张口袋卡", { canTargetPouch: true }),
-  1028: spell("1028", "投石", "C", "battle", "steal", "击碎对手防壁，砸落 15 金币进入战利品"),
-  1029: spell("1029", "凶弹", "B", "battle", "steal", "击碎防壁并砸落 15 金币，震晕对手 1 拍"),
-  1022: spell("1022", "堕落", "B", "battle", "steal", "令对手堕落停手 1 拍，且警戒值 -1"),
+  1028: spell("1028", "投石", "C", "battle", "steal", "击碎防壁并砸落 15 金币；无壁时震翻 1 张暗牌"),
+  1029: spell("1029", "凶弹", "B", "battle", "steal", "击穿防壁、震晕 1 拍并砸落 20 金币"),
+  1022: spell("1022", "堕落", "B", "battle", "steal", "令对手震晕 1 拍，警戒直降 2 格"),
   // battle · guard (6)
   1003: spell("1003", "防壁", "D", "battle", "guard", "挡下对手下一次反抢或攻击"),
   1019: spell("1019", "城门", "C", "battle", "guard", "挡下对手接下来 2 次反抢或攻击"),
-  1004: spell("1004", "反射", "A", "battle", "guard", "反弹对手下一次攻击，反手夺取最稀有卡并震晕 1 拍"),
+  1004: spell("1004", "反射", "A", "battle", "guard", "反弹下次攻击夺最稀有卡；破绽/蓄力时一击反杀"),
   1025: spell("1025", "暗幕", "D", "battle", "guard", "2 拍内窥探失效、反抢半数落空、徒步逃跑 +25%"),
   1026: spell("1026", "圣水", "A", "battle", "guard", "本场常驻护罩，自动挡下 3 次攻击"),
   1035: spell("1035", "坚牢", "S", "battle", "guard", "本场锁死战利品袋不被抢毁，且免疫左迁驱逐"),
@@ -631,7 +631,7 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
 }
 
 /* ====================================================================== */
-/* 2. Battles (Pokemon-style duels)                                        */
+/* 2. Battles (Pure 5-beat Hunter Heist Duels — no HP/resolve bar)        */
 /* ====================================================================== */
 
 export const DEFAULT_BATTLE_MODS = Object.freeze({
@@ -647,57 +647,57 @@ export const DEFAULT_BATTLE_MODS = Object.freeze({
   firstStrikeIgnoreWall: false,
 });
 
-const BATTLE_MAX_TURNS = 6;
+const BATTLE_MAX_TURNS = 5;
 const MAX_ALERT = 3;
 const WALLET_STEAL_PCT = 0.1;
 const WALLET_STEAL_CAP = 30;
 
-/** 9 NPCs; tier is hidden from the UI. intents = weights per action kind. */
+/** 11 NPCs; tier is hidden from the UI. intents = weights per action kind. */
 export const NPCS = Object.freeze({
   pickpocket: Object.freeze({
-    id: "pickpocket", name: "河滩扒手", title: "专挑新手的扒手", tier: 1, maxResolve: 4, personality: "greedy",
+    id: "pickpocket", name: "河滩扒手", title: "专挑新手的扒手", tier: 1, personality: "greedy",
     portraitKey: "npc-pickpocket", greet: "哟，新来的？口袋挺鼓啊。",
-    intents: { steal: 5, peek: 1, wall: 1, heal: 1 }, leaveBelow: 1, leaveChance: 0.4,
+    intents: { steal: 5, peek: 2, wall: 1 }, leaveAtCards: 1, leaveChance: 0.35,
   }),
   rookie: Object.freeze({
-    id: "rookie", name: "落单的新手玩家", title: "刚登岛的新手", tier: 1, maxResolve: 3, personality: "timid",
+    id: "rookie", name: "落单的新手玩家", title: "刚登岛的新手", tier: 1, personality: "timid",
     portraitKey: "npc-rookie", greet: "别、别过来！我也是有咒语的！",
-    intents: { wall: 3, steal: 2, heal: 2 }, leaveBelow: 2, leaveChance: 0.5,
+    intents: { wall: 4, steal: 2, peek: 1 }, leaveAtCards: 1, leaveChance: 0.5,
   }),
   forger: Object.freeze({
-    id: "forger", name: "夜市赝品师", title: "以假乱真的摊主", tier: 1, maxResolve: 4, personality: "tricky",
+    id: "forger", name: "夜市赝品师", title: "以假乱真的摊主", tier: 1, personality: "tricky",
     portraitKey: "npc-forger", greet: "看看我的货？真的假的，你分得清吗。",
-    intents: { wall: 3, steal: 2, peek: 2, break: 1 }, leaveBelow: 1, leaveChance: 0.3,
+    intents: { wall: 3, steal: 2, peek: 2, break: 1 }, leaveAtCards: 1, leaveChance: 0.3,
   }),
   bounty_hunter: Object.freeze({
-    id: "bounty_hunter", name: "磁力赏金猎人", title: "受雇抢卡的猎人", tier: 2, maxResolve: 6, personality: "hunter",
+    id: "bounty_hunter", name: "磁力赏金猎人", title: "受雇抢卡的猎人", tier: 2, personality: "hunter",
     portraitKey: "npc-bounty-hunter", greet: "有人出钱买你的卡，抱歉了。",
-    intents: { steal: 4, rob: 2, peek: 2, wall: 1, teleport: 0.5 }, leaveBelow: 0, leaveChance: 0,
+    intents: { steal: 4, rob: 2, peek: 2, wall: 1, teleport: 0.5 }, leaveAtCards: 0, leaveChance: 0,
   }),
   bara: Object.freeze({
-    id: "bara", name: "巴拉", title: "炸弹魔的同伙", tier: 2, maxResolve: 7, personality: "brute",
+    id: "bara", name: "巴拉", title: "炸弹魔的同伙", tier: 2, personality: "brute",
     portraitKey: "npc-bara", greet: "根斯说了，见到落单的就动手。",
-    intents: { break: 4, rob: 2, heal: 2, wall: 1 }, leaveBelow: 0, leaveChance: 0,
+    intents: { break: 4, rob: 3, wall: 2 }, leaveAtCards: 0, leaveChance: 0,
   }),
   sub: Object.freeze({
-    id: "sub", name: "萨布", title: "炸弹魔的同伙", tier: 2, maxResolve: 6, personality: "schemer",
+    id: "sub", name: "萨布", title: "炸弹魔的同伙", tier: 2, personality: "schemer",
     portraitKey: "npc-sub", greet: "别紧张，只是想跟你交换点情报。",
-    intents: { peek: 3, steal: 3, wall: 2, teleport: 1 }, leaveBelow: 1, leaveChance: 0.3,
+    intents: { peek: 3, steal: 3, wall: 2, teleport: 1 }, leaveAtCards: 1, leaveChance: 0.25,
   }),
   gang_boss: Object.freeze({
-    id: "gang_boss", name: "猎卡团首领", title: "盘踞城外的玩家团", tier: 3, maxResolve: 8, personality: "boss",
+    id: "gang_boss", name: "猎卡团首领", title: "盘踞城外的玩家团", tier: 3, personality: "boss",
     portraitKey: "npc-gang-boss", greet: "这片地盘上的卡，都得先过我的手。",
-    intents: { rob: 3, steal: 3, wall: 2, heal: 1, teleport: 1 }, leaveBelow: 0, leaveChance: 0,
+    intents: { rob: 3, steal: 3, wall: 2, teleport: 1 }, leaveAtCards: 0, leaveChance: 0,
   }),
   tsezguerra: Object.freeze({
-    id: "tsezguerra", name: "绝兹绝拉", title: "受雇入岛的职业猎人", tier: 3, maxResolve: 9, personality: "rival",
+    id: "tsezguerra", name: "绝兹绝拉", title: "受雇入岛的职业猎人", tier: 3, personality: "rival",
     portraitKey: "npc-tsezguerra", greet: "交易谈不拢，那就按岛上的规矩来。",
-    intents: { wall: 3, steal: 3, peek: 2, heal: 2 }, leaveBelow: 2, leaveChance: 0.35,
+    intents: { wall: 3, steal: 3, peek: 3, rob: 1 }, leaveAtCards: 1, leaveChance: 0.3,
   }),
   genthru: Object.freeze({
-    id: "genthru", name: "根斯", title: "炸弹魔", tier: 3, maxResolve: 8, personality: "bomber",
+    id: "genthru", name: "根斯", title: "炸弹魔", tier: 3, personality: "bomber",
     portraitKey: "npc-genthru", greet: "来，握个手吧。",
-    intents: { charge: 3, rob: 2, steal: 2, break: 2, teleport: 1 }, leaveBelow: 0, leaveChance: 0,
+    intents: { charge: 3, rob: 2, steal: 2, break: 2, teleport: 1 }, leaveAtCards: 0, leaveChance: 0,
     intentLabels: { charge: "伸出手要和你握手，掌心的念正在凝聚" },
   }),
   arrogant_riverbank_collector: Object.freeze({
@@ -705,12 +705,11 @@ export const NPCS = Object.freeze({
     name: "河滩上的傲慢集卡客",
     title: "带着稀有奇兽卡炫耀的同行",
     tier: 1,
-    maxResolve: 4,
     personality: "greedy",
     portraitKey: "npc-collector",
     greet: "河滩上的傲慢集卡客晃了晃卡册：「刚入手的 A 级奇兽伙伴，你连念视都没有吧？」",
-    intents: { steal: 4, wall: 2, peek: 2, heal: 1 },
-    leaveBelow: 0,
+    intents: { steal: 4, wall: 2, peek: 2 },
+    leaveAtCards: 0,
     leaveChance: 0,
     tutorialOnly: true,
   }),
@@ -719,12 +718,11 @@ export const NPCS = Object.freeze({
     name: "荒野巡游的集卡猎人",
     title: "正在清点口袋的对手",
     tier: 2,
-    maxResolve: 5,
     personality: "hunter",
     portraitKey: "npc-wanderer",
     greet: "荒野巡游的集卡猎人迎面走来，主动亮出了对决架势！",
-    intents: { steal: 3, wall: 2, peek: 2, rob: 2, heal: 1 },
-    leaveBelow: 0,
+    intents: { steal: 3, wall: 2, peek: 2, rob: 2 },
+    leaveAtCards: 0,
     leaveChance: 0,
   }),
 });
@@ -753,7 +751,6 @@ const INTENT_LABELS = Object.freeze({
   wall: "要竖起「防壁」",
   peek: "施放「透视」盯上你的战利品",
   charge: "掌心的念正在凝聚",
-  heal: "调整呼吸，重振气势",
   teleport: "准备施放「左迁」",
   leave: "四处张望，想要开溜",
   idle: "按兵不动",
@@ -769,6 +766,10 @@ function ensureBattleFields(state) {
   if (!Number.isFinite(Number(state.npc.maxAlert))) state.npc.maxAlert = MAX_ALERT;
   if (!Number.isFinite(Number(state.npc.pinned))) state.npc.pinned = 0;
   if (!state.flags || typeof state.flags !== "object") state.flags = {};
+  // Backward compatibility: legacy saves created before resolve removal may hold a "heal" intent.
+  if (state.intent?.kind === "heal") {
+    state.intent = { kind: state.npc.wall > 0 ? "idle" : "wall" };
+  }
 }
 
 function battleModsOf(state, ctx) {
@@ -804,42 +805,66 @@ function rollIntent(state, mods, random) {
   ensureBattleFields(state);
   const npc = NPCS[state.npcId];
   const alert = Math.max(0, Math.min(MAX_ALERT, Math.floor(Number(state.npc.alert) || 0)));
+  const hasLoot = (state.loot?.cards?.length || 0) > 0 || (Number(state.loot?.coins) || 0) > 0;
   if (state.npc.charged) return { kind: mods.npcWontSteal ? "break" : "rob", charged: true };
   if (
+    alert < MAX_ALERT &&
     state.npc.pinned <= 0 &&
-    npc.leaveBelow > 0 &&
-    state.npc.resolve <= npc.leaveBelow &&
+    (state.tally?.steals || 0) > 0 &&
+    npc.leaveAtCards > 0 &&
+    state.pouch.cards.length <= npc.leaveAtCards &&
     random() < npc.leaveChance
   ) {
     return { kind: "leave" };
   }
   const w = { ...npc.intents };
+  delete w.heal;
   if (alert === 0) {
-    if (w.peek) w.peek *= 1.4;
-    if (w.wall) w.wall *= 1.3;
-    if (w.rob) w.rob *= 0.4;
+    // 0 松懈: cautious/probing, never launches heavy rob/break/teleport
+    if (w.peek) w.peek *= 1.5;
+    if (w.wall) w.wall *= 1.4;
+    w.rob = 0;
+    w.break = 0;
+    w.teleport = 0;
+  } else if (alert === 1) {
     w.teleport = 0;
   } else if (alert === 2) {
     if (w.rob) w.rob *= 1.5;
     if (w.break) w.break *= 1.4;
     if (w.charge) w.charge *= 1.4;
-  } else if (alert >= 3) {
-    if (w.rob) w.rob *= 2.2;
-    if (w.break) w.break *= 1.8;
-    if (w.charge) w.charge *= 1.8;
-    if (w.heal) w.heal *= 0.4;
+  } else if (alert >= MAX_ALERT) {
+    // 3 破绽!: overextended — guaranteed hostile attack so Reflect counter-kill is deterministic and readable!
+    const hostilePool = {};
+    if (!mods.npcWontSteal) {
+      hostilePool.rob = (w.rob || 1.5) * 2.4;
+      hostilePool.steal = (w.steal || 1) * 1.4;
+    }
+    if (hasLoot) {
+      if (w.break) hostilePool.break = w.break * 1.8;
+      if (w.teleport && state.turn > 1) hostilePool.teleport = w.teleport * 1.2;
+    }
+    const kind = pickWeighted(Object.entries(hostilePool), random);
+    return { kind: kind || (mods.npcWontSteal ? "break" : "rob") };
   }
   if (mods.npcWontSteal) { w.steal = 0; w.rob = 0; }
   if (state.turn <= 1) w.teleport = 0;
-  if (state.loot.cards.length === 0 && state.loot.coins <= 0) w.break = 0;
-  if (state.npc.resolve >= state.npc.maxResolve) w.heal = 0;
+  if (!hasLoot) {
+    w.break = 0;
+    w.teleport = 0;
+  }
   if (state.npc.wall > 0) w.wall = 0;
   const kind = pickWeighted(Object.entries(w), random);
   return { kind: kind || "idle" };
 }
 
 function intentKnown(state, mods) {
-  return !!(mods.seeIntent || state.flags.seeIntent || state.flags.trackedIntentTurn === state.turn);
+  return !!(
+    mods.seeIntent ||
+    state.flags.seeIntent ||
+    state.flags.trackedIntentTurn === state.turn ||
+    (state.npc?.alert || 0) >= MAX_ALERT ||
+    state.npc?.charged
+  );
 }
 
 function intentLabel(state, intent) {
@@ -951,9 +976,9 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     coins = Math.round(coins * 1.5);
     count = Math.min(4, count + 1);
   }
-  const maxResolve = npc.maxResolve + (clash ? 1 : 0);
-  const wolfWeaken = Math.max(0, Math.min(3, Math.floor(Number(mods.startWolfWeaken) || 0)));
-  const startResolve = Math.max(1, maxResolve - wolfWeaken);
+  const wolfCount = Math.max(0, Math.min(3, Math.floor(Number(mods.startWolfWeaken) || 0)));
+  const wolfSnatch = wolfCount > 0 ? Math.min(coins, wolfCount * 10) : 0;
+  coins -= wolfSnatch;
   const now = nowOf(ctx);
   const state = {
     id: `battle-${now.toString(36)}-${Math.floor(random() * 1e6).toString(36)}`,
@@ -964,18 +989,16 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     maxTurns: BATTLE_MAX_TURNS,
     startedAt: now,
     npc: {
-      resolve: startResolve,
-      maxResolve,
-      alert: 0,
+      alert: clash ? 1 : 0,
       maxAlert: MAX_ALERT,
-      pinned: 0,
+      pinned: wolfCount,
       stunned: mods.startStun ? 1 : 0,
       wall: 0,
       charged: false,
       aimed: false,
     },
     pouch: { coins, coinsRevealed: false, cards: rollPouchCards(ctx, npc.tier, count, random) },
-    loot: { coins: 0, cards: [] },
+    loot: { coins: wolfSnatch, cards: [] },
     player: {
       shields: Math.max(0, Math.floor(Number(mods.shields) || 0)),
       wall: 0, reflect: 0, holyWater: 0, veil: mods.hideStart ? 2 : 0, fortress: !!mods.fortressStart,
@@ -984,6 +1007,7 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
       seeIntent: false, lockBest: false, probe: !!mods.probe, freeRolled: false, robImmuneUsed: false,
       revengeUsed: false, fleeFails: 0, castsThisTurn: 0, trackedIntentTurn: tracked ? 1 : 0,
       stealthNextSteal: false, fakeArmorTriggered: false, fakeDecoyUsed: false, stoneDecoyUsed: false,
+      muscleExtraStealUsed: false, firstStrikeSilentUsed: false,
     },
     walletLost: 0,
     tally: { steals: 0, blocks: 0, deflects: 0, robbed: 0 },
@@ -993,6 +1017,7 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
   };
   if (mods.rememberNpc && adv.met.includes(id)) revealAll(state);
   else if (mods.revealCards > 0) revealPouch(state, Math.floor(mods.revealCards), random);
+  if (wolfCount >= 2) revealPouch(state, 1, random);
   state.intent = rollIntent(state, mods, random);
   const say = makeSay(state, []);
   say("npc", npc.greet);
@@ -1000,7 +1025,12 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
   if (mods.startStun) say("sys", "不死的大金槌当头一震，对手开局陷入眩晕。");
   if (mods.hideStart) say("sys", "秘密斗篷展开暗幕，撤退通道已打开。");
   if (mods.fortressStart) say("sys", "信念之盾在身前张开坚牢，战利品已受守护。");
-  if (wolfWeaken > 0) say("sys", `狼群低吼压迫，对手开局气势 -${wolfWeaken}。`);
+  if (wolfCount > 0) {
+    say(
+      "sys",
+      `狼群围猎压迫：锁足对手 ${wolfCount} 拍${wolfSnatch > 0 ? `，震落 ${wolfSnatch} 金币` : ""}${wolfCount >= 2 ? "并逼露 1 张暗牌" : ""}。`,
+    );
+  }
   adv.battle = state;
   return state;
 }
@@ -1010,11 +1040,15 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
   ensureBattleFields(state);
   const def = SPELLS[spellId];
   const npc = NPCS[state.npcId];
-  const dmgMult = mods.muscleDuelBoost ? 2 : 1;
-  const firstStrikeExtra = mods.firstStrikePierce && state.turn === 1 && state.flags.castsThisTurn === 0 ? 1 : 0;
-  const hit = (n) => { state.npc.resolve = Math.max(0, state.npc.resolve - (n * dmgMult + firstStrikeExtra)); };
   const revenge = mods.revengeReady ? 2 : 1;
-  const stealN = Math.max(1, Math.floor(Number(mods.stealCount) || 1)) * revenge;
+  const baseStealN = Math.max(1, Math.floor(Number(mods.stealCount) || 1)) * revenge;
+  const muscleBonusAvailable = Boolean(mods.muscleDuelBoost && !state.flags.muscleExtraStealUsed);
+  const takeStealCount = () => {
+    if (!muscleBonusAvailable) return baseStealN;
+    state.flags.muscleExtraStealUsed = true;
+    say("sys", "肌肉增强爆发：顺手多抢 1 张卡！");
+    return baseStealN + 1;
+  };
   const best = !!(mods.stealPriorityRare || state.flags.lockBest);
   const rawIdx = typeof opts.targetPouchIndex === "number" && Number.isInteger(opts.targetPouchIndex)
     ? opts.targetPouchIndex
@@ -1028,6 +1062,11 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
     if (state.flags.stealthNextSteal) {
       state.flags.stealthNextSteal = false;
       say("sys", "神眼暗影掩护：这次顺手未惊动对手（警戒 +0）。");
+      return;
+    }
+    if (mods.firstStrikePierce && state.turn === 1 && !state.flags.firstStrikeSilentUsed) {
+      state.flags.firstStrikeSilentUsed = true;
+      say("sys", "荣耀白枪静音首击：未惊动对手（警戒 +0）。");
       return;
     }
     state.npc.alert = Math.min(state.npc.maxAlert || MAX_ALERT, (state.npc.alert || 0) + n);
@@ -1070,25 +1109,21 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
     case "1001":
       revealPouch(state, 2, random);
       state.pouch.coinsRevealed = true;
-      hit(1);
       say("you", "偷窥得手：看清了他的钱袋和 2 张卡页藏牌，点击卡牌可放大端详。");
       break;
     case "1002":
       for (const c of state.pouch.cards) c.revealed = true;
-      hit(1);
       say("you", "透视之下，他的整页口袋卡一览无余。");
       break;
     case "1015":
       revealAll(state);
       state.flags.seeIntent = true;
-      hit(1);
       say("you", "念视看穿了他的整页藏牌与下一步意图！");
       break;
     case "1033":
       revealAll(state);
       state.flags.seeIntent = true;
       state.flags.lockBest = true;
-      hit(2);
       say("you", "紧贴锁定了他的卡页，之后偷窃直取最稀有卡，也可点卡指定目标。");
       break;
     case "1036":
@@ -1097,29 +1132,26 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       state.flags.lockBest = true;
       state.flags.stealthNextSteal = true;
       state.npc.stunned = Math.max(state.npc.stunned, 1);
-      hit(3);
       say("you", "神眼洞悉全局，他当场失神，你下次偷牌将零警戒得手！");
       break;
     case "1006": {
-      const res = takeFromPouch(state, stealN, { best, chosenIndex }, random);
+      const res = takeFromPouch(state, takeStealCount(), { best, chosenIndex }, random);
       if (res.cards.length || res.coins) {
         didStealPouch = true;
-        hit(2); stole(res); bonus(); raiseAlert(1);
+        stole(res); bonus(); raiseAlert(1);
         say("you", res.cards.length ? `扒手得手，摸走了${lootNames(res, nameOf)}。` : `扒手摸走了 ${res.coins} 金币。`);
       } else {
-        hit(1);
         say("you", "他的口袋空空，扒手扑了个空。");
       }
       break;
     }
     case "1007": {
-      const res = takeFromPouch(state, stealN, { best, slotFirst: true, chosenIndex }, random);
+      const res = takeFromPouch(state, takeStealCount(), { best, slotFirst: true, chosenIndex }, random);
       if (res.cards.length || res.coins) {
         didStealPouch = true;
-        hit(2); stole(res); bonus(); raiseAlert(1);
+        stole(res); bonus(); raiseAlert(1);
         say("you", res.cards.length ? `窃盗精准得手，偷走了${lootNames(res, nameOf)}！` : `窃盗偷走了 ${res.coins} 金币。`);
       } else {
-        hit(1);
         say("you", "他的口袋空空，窃盗扑了个空。");
       }
       break;
@@ -1129,8 +1161,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
         state.npc.wall = 0;
         say("sys", "S 级强夺硬生生撕碎了对手的防壁！");
       }
-      const res = takeFromPouch(state, stealN, { best: true, chosenIndex }, random);
-      hit(3);
+      const res = takeFromPouch(state, takeStealCount(), { best: true, chosenIndex }, random);
       if (state.tutorial && res.cards.length) {
         state.npc.stunned = Math.max(state.npc.stunned, 1);
       }
@@ -1151,7 +1182,6 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       const src = chosenIndex !== null && state.pouch.cards[chosenIndex]
         ? state.pouch.cards[chosenIndex]
         : best ? state.pouch.cards[bestIndex(state.pouch.cards)] : pickOne(state.pouch.cards, random);
-      hit(1);
       if (src) {
         src.revealed = true;
         state.loot.cards.push({ id: src.id, variant: "normal", rank: src.rank, type: src.type });
@@ -1166,7 +1196,6 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
     }
     case "1008": {
       const res = takeFromPouch(state, 1, { best: best || !!mods.swapBest, chosenIndex }, random);
-      hit(1);
       if (res.cards.length) {
         didStealPouch = true;
         const taken = res.cards[0];
@@ -1192,53 +1221,70 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       const half = Math.floor(state.pouch.coins / 2);
       state.pouch.coins -= half;
       state.loot.coins += half;
-      const res = takeFromPouch(state, stealN, { best, chosenIndex }, random);
+      const res = takeFromPouch(state, takeStealCount(), { best, chosenIndex }, random);
       didStealPouch = res.cards.length > 0;
-      hit(2); stole(res); bonus(); raiseAlert(1);
+      stole(res); bonus(); raiseAlert(1);
       say("you", `征收了 ${half + res.coins} 金币${res.cards.length ? `和${lootNames(res, nameOf)}` : ""}！`);
       break;
     }
     case "1028": {
-      if (state.npc.wall > 0) {
+      const hadWall = state.npc.wall > 0;
+      if (hadWall) {
         state.npc.wall = 0;
         say("you", "投石砸碎了他的防壁！");
       }
+      const hiddenBefore = state.pouch.cards.filter((c) => !c.revealed).length;
+      if (!hadWall && hiddenBefore > 0) revealPouch(state, 1, random);
+      const revealedOne = !hadWall && hiddenBefore > state.pouch.cards.filter((c) => !c.revealed).length;
       const amt = Math.min(15, state.pouch.coins);
       state.pouch.coins -= amt;
       state.loot.coins += amt;
-      hit(3); bonus();
-      say("you", amt > 0 ? `投石正中，砸落了 ${amt} 金币。` : "投石正中，他晃了晃。");
+      bonus(); raiseAlert(1);
+      say(
+        "you",
+        amt > 0
+          ? `投石正中，砸落 ${amt} 金币${revealedOne ? "并震翻 1 张暗牌" : ""}！`
+          : revealedOne ? "投石震得他手一抖，翻开了 1 张暗牌！" : "投石正中，挑动了对手的神经。",
+      );
       break;
     }
     case "1029": {
-      if (state.npc.wall > 0) say("you", "凶弹击穿了他的防壁！");
+      const hadWall = state.npc.wall > 0;
+      if (hadWall) say("you", "凶弹击穿了他的防壁！");
       state.npc.wall = 0;
-      const amt = Math.min(15, state.pouch.coins);
+      const hiddenBefore = state.pouch.cards.filter((c) => !c.revealed).length;
+      if (!hadWall && hiddenBefore > 0) revealPouch(state, 1, random);
+      const revealedOne = !hadWall && hiddenBefore > state.pouch.cards.filter((c) => !c.revealed).length;
+      const amt = Math.min(20, state.pouch.coins);
       state.pouch.coins -= amt;
       state.loot.coins += amt;
       state.npc.stunned = Math.max(state.npc.stunned, 1);
-      hit(3); bonus();
-      say("you", amt > 0 ? `凶弹命中，震晕对手并震落 ${amt} 金币！` : "凶弹命中，对手被震晕在原地！");
+      bonus();
+      say(
+        "you",
+        amt > 0
+          ? `凶弹命中！震晕对手并砸落 ${amt} 金币${revealedOne ? "、震翻 1 张暗牌" : ""}！`
+          : `凶弹命中！对手被震晕在原地${revealedOne ? "，还震翻了 1 张暗牌" : ""}！`,
+      );
       break;
     }
     case "1022":
       state.npc.stunned = Math.max(state.npc.stunned, 1);
-      state.npc.alert = Math.max(0, (state.npc.alert || 0) - 1);
-      hit(2); bonus();
-      say("you", "堕落缠上了他，下回合动弹不得，警戒也随之降低。");
+      state.npc.alert = Math.max(0, (state.npc.alert || 0) - 2);
+      bonus();
+      say("you", "堕落缠上了他：下拍动弹不得，警戒也直降 2 格。");
       break;
     case "1005": {
       state.npc.pinned = Math.max(state.npc.pinned || 0, 2);
       const res = takeFromPouch(state, 1, { best, chosenIndex }, random);
-      hit(2);
       if (res.cards.length || res.coins) {
         didStealPouch = res.cards.length > 0;
         stole(res); bonus(); raiseAlert(1);
         say("you", res.cards.length
-          ? `磁力锁死对手退路（2 回合禁逃），顺势吸走${lootNames(res, nameOf)}！`
+          ? `磁力锁死对手退路（2 拍禁逃），顺势吸走${lootNames(res, nameOf)}！`
           : `磁力锁死对手退路，吸来 ${res.coins} 金币！`);
       } else {
-        say("you", "磁力死死牵制住对手，2 回合内无法撤退！");
+        say("you", "磁力死死牵制住对手，2 拍内无法撤退！");
       }
       break;
     }
@@ -1259,7 +1305,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       break;
     case "1025":
       state.player.veil = Math.max(state.player.veil, 2);
-      say("you", "暗幕笼罩了你（2 回合闪避与逃跑 +25%）。");
+      say("you", "暗幕笼罩了你（2 拍闪避与逃跑 +25%）。");
       break;
     case "1026":
       state.player.holyWater = Math.max(state.player.holyWater, 3);
@@ -1270,7 +1316,6 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       say("you", "坚牢封住了你的战利品袋，无人可夺。");
       break;
     case "1014":
-      state.npc.resolve = 0;
       say("you", `「离开」生效，${npc.name}被逐出了岛屿。`);
       return "win";
     case "1012":
@@ -1296,11 +1341,10 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       break;
   }
   if (didStealPouch && state.pouch.cards.length === 0 && state.tally.steals > 0) {
-    state.npc.resolve = 0;
-    say("sys", "对手口袋已被洗劫一空，心防彻底崩溃！");
+    say("sys", "对手卡页已被洗劫一空，只能丢下钱袋认栽！");
     return "win";
   }
-  return state.npc.resolve <= 0 ? "win" : null;
+  return null;
 }
 
 /** NPC took something back; loot first, then a little wallet coin (unless 057 walletProtect). */
@@ -1339,7 +1383,7 @@ function npcTake(state, mods, ctx, delta, random, say, budget) {
   return true;
 }
 
-function deflect(state, kind, count, delta, random, say) {
+function deflect(state, kind, count, delta, random, say, { wasCharged = false } = {}) {
   ensureBattleFields(state);
   const nameOf = say.nameOf;
   state.tally.deflects += 1;
@@ -1349,22 +1393,45 @@ function deflect(state, kind, count, delta, random, say) {
     return "left";
   }
   state.npc.stunned = Math.max(state.npc.stunned, 1);
+  let tookCard = false;
   if (kind === "break") {
-    state.npc.resolve = Math.max(0, state.npc.resolve - 3);
-    say("sys", "凶弹被反射回去，正中他自己并震晕对手！");
+    state.npc.wall = 0;
+    const amt = Math.min(20, state.pouch.coins);
+    if (amt > 0) {
+      state.pouch.coins -= amt;
+      state.loot.coins += amt;
+    }
+    const res = takeFromPouch(state, 1, { best: true }, random);
+    tookCard = res.cards.length > 0;
+    if (tookCard) {
+      state.tally.steals += res.cards.length;
+      addEvent(delta, "steal", res.cards.length);
+    }
+    say("sys", tookCard
+      ? `反射！凶弹反劈回去，顺势抢来${res.cards.map((c) => `「${nameOf(c.id)}」`).join("")}并震晕对手！`
+      : amt > 0
+        ? `反射！凶弹反劈回去，震落 ${amt} 金币并震晕对手！`
+        : "凶弹被反射回去，正中他自己并震晕对手！");
   } else {
     const res = takeFromPouch(state, count, { best: true }, random);
-    state.npc.resolve = Math.max(0, state.npc.resolve - 2);
+    tookCard = res.cards.length > 0;
+    if (tookCard) {
+      state.tally.steals += res.cards.length;
+      addEvent(delta, "steal", res.cards.length);
+    }
     say("sys", res.cards.length
       ? `反射！你反手抢来了${res.cards.map((c) => `「${nameOf(c.id)}」`).join("")}并震晕对手！`
       : `反射！你反手抢来了 ${res.coins} 金币并震晕对手！`);
   }
-  if ((state.npc.alert || 0) >= MAX_ALERT) {
-    state.npc.resolve = 0;
-    say("sys", "暴怒反杀！完美反射当场击溃对手心防！");
+  if ((state.npc.alert || 0) >= MAX_ALERT || wasCharged) {
+    say("sys", "暴怒反杀！完美反射直接击溃对手防线，卡页与钱袋全归你！");
     return "win";
   }
-  return state.npc.resolve <= 0 ? "win" : null;
+  if (tookCard && state.pouch.cards.length === 0) {
+    say("sys", "对手卡页已被洗劫一空，只能丢下钱袋认栽！");
+    return "win";
+  }
+  return null;
 }
 
 function npcHostile(state, kind, mods, ctx, delta, random, say) {
@@ -1379,13 +1446,13 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
   }
   if (p.reflect > 0) {
     p.reflect -= 1;
-    return deflect(state, kind, count, delta, random, say);
+    return deflect(state, kind, count, delta, random, say, { wasCharged: charged });
   }
   const block = (what) => {
     state.tally.blocks += 1;
     addEvent(delta, "block", 1);
     say("sys", `${what}挡下了这一击。`);
-    if (mods.reflectOnBlock) return deflect(state, kind, count, delta, random, say);
+    if (mods.reflectOnBlock) return deflect(state, kind, count, delta, random, say, { wasCharged: charged });
     return null;
   };
   if (p.wall > 0) { p.wall -= 1; return block("防壁"); }
@@ -1408,9 +1475,17 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
   }
   if (kind === "break") {
     if (mods.curseTransfer) {
-      state.npc.resolve = Math.max(0, state.npc.resolve - 2);
-      say("sys", "黑暗翡翠把灾祸转嫁回他身上。");
-      return state.npc.resolve <= 0 ? "win" : null;
+      state.npc.wall = 0;
+      state.npc.stunned = Math.max(state.npc.stunned, 1);
+      const amt = Math.min(15, state.pouch.coins);
+      if (amt > 0) {
+        state.pouch.coins -= amt;
+        state.loot.coins += amt;
+      }
+      say("sys", amt > 0
+        ? `黑暗翡翠把凶弹转嫁回去：震晕对手并震落 ${amt} 金币！`
+        : "黑暗翡翠把凶弹转嫁回他身上，对手当场震晕！");
+      return null;
     }
     for (let i = 0; i < count; i += 1) {
       if (state.loot.cards.length > 0) {
@@ -1436,9 +1511,9 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
   }
   if (mods.stoneDecoy && !state.flags.stoneDecoyUsed) {
     state.flags.stoneDecoyUsed = true;
-    state.npc.resolve = Math.max(0, state.npc.resolve - 1);
-    say("sys", "钓鱼成功！对手兴冲冲偷走的竟然是一块「21449 石头」，气急败坏气势 -1！");
-    return state.npc.resolve <= 0 ? "win" : null;
+    state.npc.stunned = Math.max(state.npc.stunned, 1);
+    say("sys", "钓鱼成功！对手兴冲冲偷走的竟然是一块「21449 石头」，气急败坏愣住 1 拍！");
+    return null;
   }
   if (!state.flags.fakeDecoyUsed && ctx.bookState && spellCount(ctx.bookState, ctx, "1020") > 0 && random() < 0.45) {
     state.flags.fakeDecoyUsed = true;
@@ -1463,17 +1538,29 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
     state.tally.robbed += robbed;
     addEvent(delta, "robbed", robbed);
     if (mods.counterOnSteal) {
+      const wasExposed = (state.npc.alert || 0) >= MAX_ALERT;
       const res = takeFromPouch(state, 1, { best: true }, random);
+      if (res.cards.length) {
+        state.tally.steals += res.cards.length;
+        addEvent(delta, "steal", res.cards.length);
+      }
       if (mods.counterStunOnSteal) {
         state.npc.stunned = Math.max(state.npc.stunned, 1);
-        state.npc.resolve = Math.max(0, state.npc.resolve - 2);
       }
+      state.npc.alert = Math.min(state.npc.maxAlert || MAX_ALERT, (state.npc.alert || 0) + 1);
       if (res.cards.length || res.coins) {
         say("sys", res.cards.length
           ? `天罚之杖反劈，你反抢「${say.nameOf(res.cards[0].id)}」${mods.counterStunOnSteal ? "并震晕对手" : ""}！`
           : `天罚之杖反劈，你夺来 ${res.coins} 金币${mods.counterStunOnSteal ? "并震晕对手" : ""}！`);
       }
-      if (state.npc.resolve <= 0) return "win";
+      if (wasExposed && mods.counterStunOnSteal) {
+        say("sys", "破绽天罚！对手被一杖反杀，丢下钱袋认栽！");
+        return "win";
+      }
+      if (res.cards.length && state.pouch.cards.length === 0) {
+        say("sys", "对手卡页已被洗劫一空，只能丢下钱袋认栽！");
+        return "win";
+      }
     }
   }
   return null;
@@ -1485,12 +1572,12 @@ function npcTurn(state, mods, ctx, delta, random, say, { fleeFailed = false } = 
   let result = null;
   if (state.npc.stunned > 0) {
     state.npc.stunned -= 1;
-    say("npc", `${npc.name}被震住了，这回合动弹不得。`);
+    say("npc", `${npc.name}被震住了，这拍动弹不得。`);
   } else {
     if (state.turn === 1 && mods.firstTurnRandomEnemy && !fleeFailed) {
-      const randomIntents = ["idle", "wall", "heal", "peek", "steal"];
+      const randomIntents = ["idle", "wall", "peek", "steal"];
       intent = { kind: pickOne(randomIntents, random) || "idle", charged: false };
-      say("sys", "见异思迁遥控器扰乱了对手心绪，第一回合胡乱出牌！");
+      say("sys", "见异思迁遥控器扰乱了对手心绪，第一拍胡乱出牌！");
     }
     if (fleeFailed && !HOSTILE.has(intent.kind) && !mods.npcWontSteal) {
       intent = { kind: "steal" };
@@ -1501,12 +1588,6 @@ function npcTurn(state, mods, ctx, delta, random, say, { fleeFailed = false } = 
         state.npc.wall = 1;
         say("npc", `${npc.name}竖起了「防壁」。`);
         break;
-      case "heal": {
-        const before = state.npc.resolve;
-        state.npc.resolve = Math.min(state.npc.maxResolve, state.npc.resolve + 2);
-        say("npc", `${npc.name}调整呼吸，气势回升了 ${state.npc.resolve - before} 点。`);
-        break;
-      }
       case "peek":
         if (state.player.veil > 0) {
           say("sys", "暗幕挡住了他的「透视」。");
@@ -1517,7 +1598,7 @@ function npcTurn(state, mods, ctx, delta, random, say, { fleeFailed = false } = 
         break;
       case "charge":
         state.npc.charged = true;
-        say("npc", npc.id === "genthru" ? "根斯掌心的念越聚越浓。" : `${npc.name}正在蓄力。`);
+        say("npc", npc.id === "genthru" ? "根斯掌心的念越聚越浓。" : `${npc.name}正在蓄力，露出了破绽。`);
         break;
       case "leave":
         say("npc", `${npc.name}见势不妙，转身溜走了。`);
@@ -1542,7 +1623,9 @@ function npcTurn(state, mods, ctx, delta, random, say, { fleeFailed = false } = 
 
 function fleeChancePct(state, mods) {
   if (mods.alwaysFlee) return 100;
+  const calmBonus = (Number(state.npc?.alert) || 0) === 0 ? 15 : 0;
   const p = 35
+    + calmBonus
     + (Number(mods.fleeBonus) || 0)
     + (state.player?.veil > 0 ? 25 : 0)
     + (state.flags?.fakeArmorTriggered ? 40 : 0)
@@ -1553,7 +1636,7 @@ function fleeChancePct(state, mods) {
 }
 
 const RESULT_TEXT = {
-  win: (npc) => `${npc.name}气势全失，丢下钱袋撤走了。`,
+  win: (npc) => `${npc.name}彻底栽了，丢下钱袋撤走了。`,
   escaped: () => "你带着战利品脱身了。",
   left: (npc) => `${npc.name}离开了，战利品归你。`,
   truce: () => "双方握手言和，各自离去。",
@@ -1649,32 +1732,32 @@ export function battleAction(bookState, action = {}, ctx = {}) {
       return { log: lines, ended: false, delta, battle: battleView(state, actCtx) };
     }
   } else if (kind === "strike") {
-    const dmgMult = mods.muscleDuelBoost ? 2 : 1;
+    const coinMult = mods.muscleDuelBoost ? 2 : 1;
     if (state.npc.wall > 0) {
       state.npc.wall = 0;
       state.npc.stunned = Math.max(state.npc.stunned, 1);
-      state.npc.resolve = Math.max(0, state.npc.resolve - 2 * dmgMult);
-      say("you", "物理奇袭！一记重拳砸碎了对手的「防壁」，对手当场失衡！");
+      say("you", "破壁奇袭！一记重拳砸碎了对手的「防壁」，对手当场失衡震晕！");
     } else {
-      const amt = Math.min(state.pouch.coins, randInt(6, 10, random));
+      const amt = Math.min(state.pouch.coins, randInt(8, 12, random) * coinMult);
       if (amt > 0) {
         state.pouch.coins -= amt;
         state.loot.coins += amt;
       }
-      state.npc.resolve = Math.max(0, state.npc.resolve - 1 * dmgMult);
+      if (mods.muscleDuelBoost) {
+        state.npc.stunned = Math.max(state.npc.stunned, 1);
+      }
       state.npc.alert = Math.min(state.npc.maxAlert || MAX_ALERT, (state.npc.alert || 0) + 1);
+      const exposedNow = state.npc.alert >= MAX_ALERT;
       say("you", amt > 0
-        ? `物理奇袭！趁隙撞落对手 ${amt} 金币，对手警戒上升。`
-        : "物理奇袭！你贴身压迫，动摇了对手的气势。");
+        ? `敲钱挑衅！趁隙撞落 ${amt} 金币${mods.muscleDuelBoost ? "并震晕对手" : ""}，对手警戒上升${exposedNow ? "，破绽彻底露出！" : "。"}`
+        : `贴身挑衅！你逼近施压，对手警戒上升${exposedNow ? "，破绽彻底露出！" : "。"}`);
     }
-    if (state.npc.resolve <= 0) ended = "win";
   } else if (kind === "bow_arrow") {
     const bowStock = bookState.consumables?.["086"];
     if (!bowStock || bowStock.remaining <= 0 || bowStock.lockedByRepair) {
       throw fail("BOW_NO_ARROWS", "挫折之弓没有可用箭矢", 409);
     }
     bowStock.remaining -= 1;
-    state.npc.resolve = 0;
     bookState.stats.opponentsBanished = (Number(bookState.stats.opponentsBanished) || 0) + 1;
     say("you", `拉满挫折之弓射出「离开」之箭（余 ${bowStock.remaining} 支），对手被逐出岛屿！`);
     ended = "win";
@@ -1704,12 +1787,19 @@ export function battleAction(bookState, action = {}, ctx = {}) {
     for (let i = 0; i < n; i += 1) {
       if (random() < 0.1) {
         const res = takeFromPouch(state, 1, {}, random);
-        if (res.cards.length) say("sys", `奇兽助战，叼来了「${say.nameOf(res.cards[0].id)}」。`);
-        else if (res.coins) say("sys", `奇兽助战，叼来了 ${res.coins} 金币。`);
+        if (res.cards.length) {
+          state.tally.steals += res.cards.length;
+          addEvent(delta, "steal", res.cards.length);
+          say("sys", `奇兽助战，叼来了「${say.nameOf(res.cards[0].id)}」。`);
+          if (state.pouch.cards.length === 0) {
+            say("sys", "对手卡页已被洗劫一空，只能丢下钱袋认栽！");
+            ended = "win";
+            break;
+          }
+        } else if (res.coins) say("sys", `奇兽助战，叼来了 ${res.coins} 金币。`);
       }
     }
   }
-  if (!ended && state.npc.resolve <= 0) ended = "win";
   if (!ended) ended = npcTurn(state, mods, actCtx, delta, random, say, { fleeFailed });
   if (!ended) {
     state.turn += 1;
@@ -1792,10 +1882,9 @@ export function battleView(battle, ctx = {}) {
     title: npc.title,
     portraitKey: npc.portraitKey,
     mode: battle.mode,
-    resolve: battle.npc.resolve,
-    maxResolve: battle.npc.maxResolve,
     alert: battle.npc.alert || 0,
     maxAlert: battle.npc.maxAlert || MAX_ALERT,
+    alertExposed: Boolean((battle.npc.alert || 0) >= MAX_ALERT || battle.npc.charged),
     pinned: battle.npc.pinned || 0,
     npcStatus: { wall: battle.npc.wall > 0, stunned: battle.npc.stunned > 0, pinned: (battle.npc.pinned || 0) > 0 },
     pouch: {
@@ -1816,6 +1905,10 @@ export function battleView(battle, ctx = {}) {
       veil: p.veil, fortress: !!p.fortress, status,
       stealChooseCard: !!mods.stealChooseCard,
       canChooseRevealed: true,
+      wallToReflect: !!mods.wallToReflect,
+      stealthNextSteal: !!battle.flags?.stealthNextSteal,
+      firstStrikeSilent: Boolean(mods.firstStrikePierce && battle.turn === 1 && !battle.flags?.firstStrikeSilentUsed),
+      muscleExtraReady: Boolean(mods.muscleDuelBoost && !battle.flags?.muscleExtraStealUsed),
       hasFakeDecoy: !battle.flags?.fakeDecoyUsed && !!bookState && spellCount(bookState, ctx, "1020") > 0,
       bowArrows: Math.max(0, Number(bookState?.consumables?.["086"]?.remaining) || 0),
     },
@@ -2679,7 +2772,7 @@ export function relicsOnBattleWin(bookState) {
       delta.relicEvents.push({ id: bounty.id, kind: "progress", value: bounty.value });
     }
   }
-  defuseCountdown(bookState, delta, "胜利的气势震散了念弹，生命之音解除。");
+  defuseCountdown(bookState, delta, "完胜的念压震散了念弹，生命之音解除。");
   return delta;
 }
 

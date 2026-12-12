@@ -303,7 +303,7 @@ export class D1Database {
   async getMilestoneProgress(userId) {
     const [paidRow, claimedRes, keyCardsRes] = await Promise.all([
       this.db
-        .prepare("SELECT COUNT(*) AS cnt FROM pack_openings WHERE user_id = ? AND pack_id NOT IN ('starter', 'milestone-passbook', 'milestone-dice')")
+        .prepare("SELECT COUNT(*) AS cnt FROM pack_openings WHERE user_id = ? AND pack_id NOT IN ('starter', 'milestone-passbook', 'milestone-dice') AND (meta_json IS NULL OR meta_json NOT LIKE '%\"freePackUsed\":true%')")
         .bind(userId)
         .first(),
       this.db

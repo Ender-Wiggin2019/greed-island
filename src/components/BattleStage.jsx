@@ -4,7 +4,7 @@ import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
 import CardFace, { CardBack } from "./CardFace";
 import FoePortrait, { foeAccent } from "./duel/FoePortrait";
-import { AdvLootBagGlyph, BattleStatusGlyph, IntentGlyph, SpellGroupGlyph } from "./IslandGlyphs";
+import { AdvLootBagGlyph, AlertComicGlyph, BattleStatusGlyph, IntentGlyph, SpellGroupGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
@@ -23,35 +23,39 @@ import "../styles/adventure.css";
 import "../styles/adventure-battle.css";
 
 /* ============================================================================
- * 猎人咒语对决 · BattleStage
+ * 猎人偷卡博弈 · BattleStage (5 拍纯偷卡对决，无气势血条)
  *
- * One opponent, one screen:
- *  - The foe owns the top of the stage: an illustrated portrait that acts out
- *    every beat (hurt / stunned / smug / charging), 气势 and 警戒 meters, the
- *    telegraphed intent, and the binder page you are trying to rob.
+ * One opponent, one heist:
+ *  - The foe owns the top of the stage: an illustrated portrait reacting beat
+ *    by beat with comic alert badges, the 3-stage 警戒 tactical track (with live
+ *    move preview!), telegraphed intent, and the binder page you are robbing.
  *  - The feed narrates each beat as speech (foe), call-outs (you) or reports.
  *  - You have no avatar — your side is the loot tray and the spell dock.
- *    Tap a spell to read it, tap again (or 施放) to cast. Targetable steals
- *    turn the foe's revealed cards into targets.
+ *    Tap a spell to read it (auto-locking the rarest revealed card for steals),
+ *    tap again (or 施放) to cast.
  * ========================================================================== */
 
-const BEAT_MS_FAST = 460;
-const BEAT_MS_NORMAL = 640;
-const BEAT_MS_IMPACT = 820;
+const BEAT_MS_FAST = 280;
+const BEAT_MS_NORMAL = 400;
+const BEAT_MS_IMPACT = 540;
 
 const GROUP_LABEL = { peek: "看", steal: "抢", guard: "反", escape: "跑" };
 const GROUP_FULL_LABEL = { peek: "窥探看牌", steal: "偷牌干扰", guard: "防御反制", escape: "必成脱身" };
 const GROUP_ORDER = { peek: 0, steal: 1, guard: 2, escape: 3 };
 const GROUP_KEYS = ["peek", "steal", "guard", "escape"];
 const TARGETABLE_STEAL_IDS = new Set(["1007", "1021", "1011", "1008", "1018"]);
+const POUCH_SWEEP_STEAL_IDS = new Set(["1006", "1007", "1021", "1008", "1018", "1005"]);
+const ALERT_RAISE_SPELL_IDS = new Set(["1006", "1007", "1021", "1008", "1018", "1028", "1005"]);
 const WARP_ESCAPE_IDS = new Set(["1039", "1009", "1016", "1012", "1013", "1014"]);
+const RANK_PRIORITY = { SS: 100, S: 85, A: 70, B: 55, C: 40, D: 30, E: 22, F: 15, G: 10, H: 5 };
 
 const ALERT_STAGES = [
-  { label: "松懈", tone: "calm" },
-  { label: "警觉", tone: "warn" },
-  { label: "暴怒", tone: "hot" },
-  { label: "破绽", tone: "max" },
+  { label: "松懈", tone: "calm", rule: "逃跑 +15% · 无重招" },
+  { label: "警觉", tone: "warn", rule: "对手开始反抢" },
+  { label: "暴怒", tone: "hot", rule: "攻势变凶 · 再 +1 出破绽" },
+  { label: "破绽！", tone: "max", rule: "杀招已明 · 反射一击反杀" },
 ];
+const ALERT_STEP_NAMES = ["警觉", "暴怒", "破绽"];
 
 const INTENT_TONE = {
   steal: "hostile",
@@ -60,7 +64,6 @@ const INTENT_TONE = {
   teleport: "hostile",
   charge: "danger",
   wall: "guard",
-  heal: "guard",
   peek: "watch",
   leave: "calm",
   idle: "calm",
@@ -68,7 +71,7 @@ const INTENT_TONE = {
 };
 
 const OUTCOMES = {
-  win: { title: "完胜收网", tone: "win", sub: "对手彻底失势，卡页与钱袋全部归你", mood: "defeated" },
+  win: { title: "完胜收网", tone: "win", sub: "对手防线彻底溃败，卡页与钱袋全部归你", mood: "defeated" },
   escaped: { title: "满载脱身", tone: "escape", sub: "你拎着全部战利品成功脱身", mood: "angry" },
   left: { title: "对手撤退", tone: "left", sub: "对手退场，已抢到的战利品归你", mood: "scared" },
   truce: { title: "握手言和", tone: "truce", sub: "双方收手，平分对手半数钱袋", mood: "idle" },
@@ -87,18 +90,18 @@ function castSound(spellId, group) {
 const RE = {
   npcHit: /抢回|顺走|毁掉|打散|送走了|揪住/,
   npcWall: /竖起了「防壁」/,
-  npcHeal: /调整呼吸|气势回升/,
   npcPeek: /盯上/,
   npcCharge: /凝聚|蓄力|越聚越浓|解放/,
   npcStun: /震住|动弹不得|失神|愣住|失衡/,
   npcBlocked: /挡下了你的/,
-  youHit: /得手|摸走|偷走|夺走|命中|砸落|征收|复制出|换走|换来|看穿|一览无余|锁定|缠上|晃了晃|连退|被逐出|掉下|奇袭|吸走|吸来|洗劫/,
+  youHit: /得手|摸走|偷走|夺走|命中|砸落|征收|复制出|换走|换来|看穿|一览无余|锁定|缠上|晃了晃|连退|被逐出|掉下|奇袭|挑衅|吸走|吸来|洗劫/,
   youGuard: /防壁|城门|反射之光|暗幕|圣水|坚牢|化作/,
   youFlee: /转身就跑|甩开|送到了岛上|闪跃|传回|随机脱身|同行|再来|漂流/,
   youFail: /被他拦住|扑了个空|没有可|空空/,
   sysBlock: /挡下|护住|扑了个空|失效|替你|挡住|掉包|替挡/,
   sysReflect: /反射|反劈|反手|反杀/,
-  sysHit: /破甲|无视|破盾|破壁|碎了|震住|一锤|转嫁|叼来|射落|翻倍|撕碎|震晕/,
+  sysHit: /破甲|无视|破盾|破壁|碎了|震住|一锤|转嫁|叼来|射落|翻倍|撕碎|震晕|多抢/,
+  silent: /无声复制|零警戒|静音首击|未惊动对手/,
 };
 
 function lineTone(line) {
@@ -115,7 +118,6 @@ function lineTone(line) {
     if (RE.npcBlocked.test(t)) return "foeBlock";
     if (RE.npcHit.test(t)) return "hitMe";
     if (RE.npcWall.test(t)) return "foeGuard";
-    if (RE.npcHeal.test(t)) return "foeHeal";
     if (RE.npcCharge.test(t)) return "foeCharge";
     if (RE.npcStun.test(t)) return "foeStun";
     if (RE.npcPeek.test(t)) return "foePeek";
@@ -163,6 +165,78 @@ function isTargetableSpell(spell, view) {
   );
 }
 
+function isReflectSpell(spell, view) {
+  if (!spell || spell.count <= 0) return false;
+  const id = String(spell.id);
+  return id === "1004" || (Boolean(view?.player?.wallToReflect) && (id === "1003" || id === "1019"));
+}
+
+/** Picks the highest-value revealed card index (prioritizing uncollected NEW cards) for auto-prelock. */
+function bestRevealedPouchIndex(pouchCards) {
+  if (!Array.isArray(pouchCards)) return null;
+  let bestIdx = null;
+  let bestScore = -1;
+  pouchCards.forEach((c, idx) => {
+    if (!c || c.hidden) return;
+    const score = (c.isNew ? 500 : 0) + (c.variant === "alt" ? 120 : 0) + (RANK_PRIORITY[rankKey(c.rank)] || 10);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = idx;
+    }
+  });
+  return bestIdx;
+}
+
+/** Computes a live Alert preview pill & segment highlight for the hovered/selected move. */
+function computeAlertPreview({ spell, hoverAction, view, maxAlert, exposed, stunned }) {
+  const alert = Math.max(0, Math.min(maxAlert, Number(view?.alert) || 0));
+  if (hoverAction === "strike") {
+    if (view?.npcStatus?.wall) return { kind: "neutral", delta: 0, pill: "破壁震晕 · 警戒 +0" };
+    if (alert < maxAlert) {
+      const next = Math.min(maxAlert, alert + 1);
+      return {
+        kind: next >= maxAlert ? "expose" : "up",
+        delta: 1,
+        nextAlert: next,
+        pill: next >= maxAlert ? "敲钱挑衅 → 逼出破绽！" : "敲钱挑衅 · 警戒 +1",
+      };
+    }
+    return { kind: "atmax", delta: 0, nextAlert: alert, pill: "已在破绽态" };
+  }
+  if (!spell || spell.count <= 0) return null;
+  const id = String(spell.id);
+  if (isReflectSpell(spell, view) && exposed && !stunned) {
+    return { kind: "kill", delta: 0, nextAlert: alert, pill: "完美反杀 · 完胜收网！" };
+  }
+  if (id === "1011") {
+    return { kind: "silent", delta: 0, nextAlert: alert, pill: "无声复制 · 警戒 +0" };
+  }
+  if (id === "1022") {
+    const next = Math.max(0, alert - 2);
+    return {
+      kind: alert > 0 ? "down" : "neutral",
+      delta: next - alert,
+      nextAlert: next,
+      pill: alert > 0 ? `震晕消怒 · 警戒 ${next - alert}` : "震晕 1 拍",
+    };
+  }
+  if (ALERT_RAISE_SPELL_IDS.has(id)) {
+    if (view?.player?.stealthNextSteal) return { kind: "silent", delta: 0, nextAlert: alert, pill: "神眼隐匿 · 警戒 +0" };
+    if (view?.player?.firstStrikeSilent) return { kind: "silent", delta: 0, nextAlert: alert, pill: "白枪静音 · 警戒 +0" };
+    if (alert < maxAlert) {
+      const next = Math.min(maxAlert, alert + 1);
+      return {
+        kind: next >= maxAlert ? "expose" : "up",
+        delta: 1,
+        nextAlert: next,
+        pill: next >= maxAlert ? "警戒 +1 → 逼出破绽！" : "警戒 +1",
+      };
+    }
+    return { kind: "atmax", delta: 0, nextAlert: alert, pill: "对手已处破绽态" };
+  }
+  return null;
+}
+
 /* ---------------------------------------------------------------------------
  * Small pieces
  * ------------------------------------------------------------------------- */
@@ -179,66 +253,82 @@ function Art({ id, variant = "normal" }) {
   );
 }
 
-function ResolveMeter({ value, max, hitKey }) {
-  const safeMax = Math.max(1, Number(max) || 1);
-  const v = Math.max(0, Math.min(safeMax, Number(value) || 0));
-  const pct = (v / safeMax) * 100;
-  return (
-    <div
-      className={"ds-resolve" + (v <= Math.max(1, Math.floor(safeMax / 4)) ? " is-low" : "")}
-      role="meter"
-      aria-label={`对手气势 ${v} / ${safeMax}`}
-      aria-valuemin={0}
-      aria-valuemax={safeMax}
-      aria-valuenow={v}
-      title="打空对手气势，或洗劫空卡页即可完胜"
-    >
-      <span className="ds-meter-tag">气势</span>
-      <span className="ds-resolve-track" style={{ "--seg": safeMax }}>
-        <span className="ds-resolve-ghost" key={hitKey} style={{ width: `${pct}%` }} />
-        <span className="ds-resolve-fill" style={{ width: `${pct}%` }} />
-        <span className="ds-resolve-ticks" aria-hidden="true" />
-      </span>
-      <b className="ds-resolve-num">
-        {v}
-        <small>/{safeMax}</small>
-      </b>
-    </div>
-  );
-}
-
-function AlertMeter({ value, max }) {
+/** 3-stage Heist Alert tactical track with live spell/action preview. */
+function AlertTrack({ value, max, exposed, preview }) {
   const safeMax = Math.max(1, Number(max) || 3);
   const a = Math.max(0, Math.min(safeMax, Number(value) || 0));
   const stage = ALERT_STAGES[Math.min(ALERT_STAGES.length - 1, a)] || ALERT_STAGES[0];
+  const tone = exposed ? "max" : stage.tone;
+  const previewKind = preview?.kind || null;
+  const nextAlert = preview?.nextAlert ?? a;
+
   return (
     <div
-      className={"ds-alert is-" + stage.tone}
+      className={
+        "ds-alert-card is-" +
+        tone +
+        (exposed ? " is-exposed" : "") +
+        (previewKind ? " has-preview is-prev-" + previewKind : "")
+      }
       role="meter"
-      aria-label={`对手警戒 ${a} / ${safeMax}（${stage.label}）`}
+      aria-label={`对手警戒 ${a} / ${safeMax}（${stage.label}，${stage.rule}）`}
       aria-valuemin={0}
       aria-valuemax={safeMax}
       aria-valuenow={a}
-      title="警戒越高，对手越凶；拉满时露出破绽，反射可一击反杀"
     >
-      <span className="ds-meter-tag">警戒</span>
-      <span className="ds-alert-pips" aria-hidden="true">
-        {Array.from({ length: safeMax }, (_, i) => (
-          <i key={i} className={i < a ? "is-on" : ""} />
-        ))}
-      </span>
-      <b className="ds-alert-state">{stage.label}</b>
+      <div className="ds-alert-head">
+        <span className="ds-meter-tag">警戒</span>
+        <b className="ds-alert-state">
+          {a > 0 && <AlertComicGlyph level={a} size={13} />}
+          <span>{exposed && a < safeMax ? "蓄力破绽！" : stage.label}</span>
+        </b>
+        {preview?.pill ? (
+          <span className={"ds-alert-preview is-" + previewKind}>{preview.pill}</span>
+        ) : (
+          <span className="ds-alert-rule">{stage.rule}</span>
+        )}
+      </div>
+      <div className="ds-alert-track" aria-hidden="true">
+        {Array.from({ length: safeMax }, (_, i) => {
+          const step = i + 1;
+          const on = step <= a;
+          const prevUp = (previewKind === "up" || previewKind === "expose") && step > a && step <= nextAlert;
+          const prevDown = previewKind === "down" && step <= a && step > nextAlert;
+          const prevKill = previewKind === "kill";
+          return (
+            <span
+              key={i}
+              className={
+                "ds-alert-seg" +
+                (on ? " is-on" : "") +
+                (step === safeMax ? " is-cap" : "") +
+                (prevUp ? " is-prev-up" : "") +
+                (prevUp && step === safeMax ? " is-prev-expose" : "") +
+                (prevDown ? " is-prev-down" : "") +
+                (prevKill ? " is-prev-kill" : "")
+              }
+            >
+              <em>{ALERT_STEP_NAMES[i] || step}</em>
+            </span>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
-function IntentRow({ intent, charging }) {
+function IntentRow({ intent, charging, exposed }) {
   const known = Boolean(intent);
   const kind = intent?.kind || "unknown";
   const tone = known ? INTENT_TONE[kind] || "calm" : "unknown";
   return (
     <div
-      className={"ds-intent is-" + tone + (intent?.charged || charging ? " is-charged" : "")}
+      className={
+        "ds-intent is-" +
+        tone +
+        (intent?.charged || charging ? " is-charged" : "") +
+        (exposed && known && kind !== "stunned" ? " is-exposed" : "")
+      }
       role="status"
       aria-label={known ? `对手下一步：${intent.label}` : "对手下一步：看不透"}
     >
@@ -246,8 +336,8 @@ function IntentRow({ intent, charging }) {
         {known ? <IntentGlyph kind={kind} size={16} /> : <b>？</b>}
       </span>
       <span className="ds-intent-copy">
-        <small>下一步</small>
-        <span>{known ? intent.label : "看不透 · 窥探类咒语可看穿"}</span>
+        <small>{exposed && known && kind !== "stunned" ? "破绽杀招 · 已暴露" : "下一步"}</small>
+        <span>{known ? intent.label : "看不透 · 窥探类咒语或满警戒可看穿"}</span>
       </span>
     </div>
   );
@@ -258,13 +348,13 @@ function FoeFlags({ npcStatus }) {
   return (
     <ul className="ds-flags" aria-label="对手状态">
       {npcStatus.wall && (
-        <li className="ds-flag is-wall" title="对手竖着防壁：大多数偷牌会被挡下">
+        <li className="ds-flag is-wall" title="对手竖着防壁：大多数偷牌会被挡下，免费破壁奇袭可一拳砸碎">
           <BattleStatusGlyph kind="wall" size={13} />
           防壁
         </li>
       )}
       {npcStatus.stunned && (
-        <li className="ds-flag is-stun" title="对手被震住，下回合无法行动">
+        <li className="ds-flag is-stun" title="对手被震住，下拍无法行动">
           <IntentGlyph kind="stunned" size={13} />
           震晕
         </li>
@@ -279,11 +369,16 @@ function FoeFlags({ npcStatus }) {
   );
 }
 
-function PortraitStage({ portraitKey, name, mood, fx, fxKey, stunned, walled, charging, floaters }) {
+function PortraitStage({ portraitKey, name, mood, fx, fxKey, alert, exposed, stunned, walled, charging, floaters }) {
+  const alertLv = Math.max(0, Math.min(3, Number(alert) || 0));
+  const badgeLv = exposed ? 3 : alertLv;
+  const badgeText = badgeLv >= 3 ? "破绽!" : badgeLv === 2 ? "暴怒" : "警觉";
   return (
     <div
       className={
-        "ds-portrait" +
+        "ds-portrait is-alert-" +
+        alertLv +
+        (exposed ? " is-exposed" : "") +
         (fx ? " fx-" + fx : "") +
         (stunned ? " is-stunned" : "") +
         (walled ? " is-walled" : "") +
@@ -294,6 +389,16 @@ function PortraitStage({ portraitKey, name, mood, fx, fxKey, stunned, walled, ch
         <FoePortrait portraitKey={portraitKey} mood={mood} title={`${name}的头像`} />
         <span className="ds-portrait-flash" aria-hidden="true" />
       </div>
+      {badgeLv >= 1 && !stunned && (
+        <span
+          className={"ds-portrait-alert is-lv" + badgeLv}
+          key={`al-${badgeLv}`}
+          aria-hidden="true"
+        >
+          <AlertComicGlyph level={badgeLv} size={14} />
+          <b>{badgeText}</b>
+        </span>
+      )}
       {walled && <span className="ds-portrait-wall" aria-hidden="true" />}
       {stunned && (
         <span className="ds-stun-orbit" aria-hidden="true">
@@ -381,7 +486,7 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
         </span>
       </header>
 
-      {targeting && <p className="ds-target-hint">点选一张已翻开的卡作为偷取目标 · 不选则随机</p>}
+      {targeting && <p className="ds-target-hint">已自动锁定目标 · 点任意明牌可切换偷取对象</p>}
 
       <ul className="ds-page-cards">
         {cards.map((c, i) => {
@@ -426,6 +531,7 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
                   {rankKey(c.rank)}
                 </span>
                 {c.isNew && <span className="ds-new">NEW</span>}
+                {c.variant === "alt" && <span className="ds-alt">全幅</span>}
                 <span className="ds-pcard-name">{c.name || c.id}</span>
                 {targeting && (
                   <span className="ds-reticle" aria-hidden="true">
@@ -548,21 +654,24 @@ function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, a
   );
 }
 
-function SpellCard({ spell, selected, disabled, hasLoot, onHover, onTap }) {
+function SpellCard({ spell, selected, disabled, callout, onHover, onTap }) {
   const group = spell.group || "steal";
   const empty = spell.count <= 0;
-  const escapeReady = group === "escape" && hasLoot && !empty;
   return (
     <li className="ds-hand-slot">
       <button
         type="button"
         className={
-          "ds-spell is-" + group + (selected ? " is-selected" : "") + (empty ? " is-empty" : "") + (escapeReady ? " is-escape-ready" : "")
+          "ds-spell is-" +
+          group +
+          (selected ? " is-selected" : "") +
+          (empty ? " is-empty" : "") +
+          (callout ? " is-callout is-callout-" + callout.tone : "")
         }
         data-rank={rankKey(spell.rank)}
         aria-pressed={selected}
         disabled={disabled}
-        aria-label={`${spell.name}（${rankKey(spell.rank)} 级 · ${GROUP_FULL_LABEL[group] || "咒语"}）×${spell.count}${selected ? "，再点一次施放" : ""}`}
+        aria-label={`${spell.name}（${rankKey(spell.rank)} 级 · ${GROUP_FULL_LABEL[group] || "咒语"}）×${spell.count}${callout ? `，${callout.label}` : ""}${selected ? "，再点一次施放" : ""}`}
         onMouseEnter={() => onHover(spell.id)}
         onMouseLeave={() => onHover(null)}
         onClick={() => onTap(spell)}
@@ -574,7 +683,7 @@ function SpellCard({ spell, selected, disabled, hasLoot, onHover, onTap }) {
         </span>
         <span className="ds-spell-name">{spell.name}</span>
         <span className="ds-spell-count">{empty ? "用完" : `×${spell.count}`}</span>
-        {escapeReady && <span className="ds-spell-flag">带赃跑</span>}
+        {callout && !selected && <span className={"ds-spell-flag is-" + callout.tone}>{callout.label}</span>}
         {selected && !empty && <span className="ds-spell-again">再点施放</span>}
       </button>
     </li>
@@ -828,6 +937,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const [index, setIndex] = useState(0);
   const [selectedId, setSelectedId] = useState(null);
   const [hoverId, setHoverId] = useState(null);
+  const [hoverAction, setHoverAction] = useState(null);
   const [filter, setFilter] = useState("all");
   const [chosenPouchIndex, setChosenPouchIndex] = useState(null);
   const [zoomState, setZoomState] = useState(null);
@@ -835,7 +945,6 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const [error, setError] = useState("");
   const [nudge, setNudge] = useState("");
   const [fx, setFx] = useState({ foe: null, me: null, key: 0 });
-  const [resolveOverride, setResolveOverride] = useState(null);
   const [lootPulseKey, setLootPulseKey] = useState(0);
   const [lastLine, setLastLine] = useState(null);
   const [floaters, setFloaters] = useState([]);
@@ -846,14 +955,13 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const indexRef = useRef(0);
   const phaseRef = useRef("idle");
   const prevLootRef = useRef({ cards: battle?.loot?.cards?.length || 0, coins: Number(battle?.loot?.coins) || 0 });
-  const prevResolveRef = useRef(null);
+  const prevAlertRef = useRef(battle?.alert ?? null);
   const floaterSeq = useRef(0);
   const lootRef = useRef(null);
   const bagRef = useRef(null);
   const pageRef = useRef(null);
   const closeRef = useRef(null);
   const handRef = useRef(null);
-  const seenSpellsRef = useRef(new Map());
   const reduced = useMemo(() => prefersReducedMotion(), []);
   phaseRef.current = phase;
 
@@ -936,16 +1044,12 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* Hand: every spell seen this duel, castable first, then 看·抢·反·跑. */
+  /* Hand: castable spells only (spent 0-count spells exit cleanly), ordered 看·抢·反·跑. */
   const hand = useMemo(() => {
-    const seen = seenSpellsRef.current;
-    const now = new Map((view?.spells || []).map((s) => [s.id, s]));
-    for (const s of now.values()) seen.set(s.id, s);
-    return [...seen.values()]
-      .map((s) => ({ ...s, count: now.get(s.id)?.count ?? 0 }))
+    return (view?.spells || [])
+      .filter((s) => s && s.count > 0)
       .sort(
         (a, b) =>
-          (a.count > 0 ? 0 : 1) - (b.count > 0 ? 0 : 1) ||
           (GROUP_ORDER[a.group] ?? 9) - (GROUP_ORDER[b.group] ?? 9) ||
           String(a.id).localeCompare(String(b.id)),
       );
@@ -954,12 +1058,15 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const groupCounts = useMemo(() => {
     const out = { all: 0, peek: 0, steal: 0, guard: 0, escape: 0 };
     for (const s of hand) {
-      if (s.count <= 0) continue;
       out.all += 1;
       if (out[s.group] != null) out[s.group] += 1;
     }
     return out;
   }, [hand]);
+
+  useEffect(() => {
+    if (filter !== "all" && (groupCounts[filter] || 0) === 0) setFilter("all");
+  }, [filter, groupCounts]);
 
   const shownHand = filter === "all" ? hand : hand.filter((s) => s.group === filter);
   const castsLeft = Number(view?.castsLeft ?? 1);
@@ -968,6 +1075,15 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const previewSpell = (hoverId && hand.find((s) => s.id === hoverId)) || selected;
   const revealedCount = (view?.pouch?.cards || []).filter((c) => c && !c.hidden).length;
   const targeting = canAct && castsLeft > 0 && isTargetableSpell(selected, view) && revealedCount > 0;
+
+  /* Auto-prelock the best/NEW revealed card when entering target mode so the player saves a click. */
+  useEffect(() => {
+    if (!targeting) return;
+    if (chosenPouchIndex === null) {
+      const autoIdx = bestRevealedPouchIndex(view?.pouch?.cards);
+      if (autoIdx !== null) setChosenPouchIndex(autoIdx);
+    }
+  }, [targeting, chosenPouchIndex, view?.pouch?.cards]);
 
   const targetableSpells = useMemo(() => hand.filter((s) => isTargetableSpell(s, view)), [hand, view]);
 
@@ -982,7 +1098,6 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     const pending = pendingRef.current;
     pendingRef.current = null;
     actingRef.current = false;
-    setResolveOverride(null);
     setFx((f) => ({ foe: null, me: null, key: f.key + 1 }));
     if (!pending) {
       setPhase("idle");
@@ -1071,9 +1186,6 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
         foe = "guard";
         playSpellCast("block", 0.4);
         break;
-      case "foeHeal":
-        foe = "heal";
-        break;
       case "foeCharge":
         foe = "charge";
         playBomberTick(1);
@@ -1101,24 +1213,25 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       default:
         break;
     }
-    if (foe === "hit" || foe === "heal") {
-      const nextResolve = pending?.battle ? pending.battle.resolve : pending?.ended && pending?.outcome?.result === "win" ? 0 : null;
-      if (nextResolve != null) setResolveOverride(nextResolve);
+    if (RE.silent.test(line.text || "")) {
+      pushFloater("无声 +0", "silent");
     }
     if (foe || me) setFx((f) => ({ foe, me, key: f.key + 1 }));
-  }, [phase, index, lines]);
+  }, [phase, index, lines, pushFloater]);
 
-  const resolveShown = resolveOverride ?? view?.resolve;
-
-  /* 气势 floaters on the portrait. */
+  /* Alert floaters on the portrait (replaces legacy 气势 floaters). */
   useEffect(() => {
-    if (resolveShown == null) return;
-    const prev = prevResolveRef.current;
-    prevResolveRef.current = resolveShown;
-    if (prev == null || prev === resolveShown) return;
-    const d = resolveShown - prev;
-    pushFloater(d < 0 ? `气势 ${d}` : `气势 +${d}`, d < 0 ? "hit" : "heal");
-  }, [resolveShown, pushFloater]);
+    if (view?.alert == null) return;
+    const cur = Number(view.alert) || 0;
+    const prev = prevAlertRef.current;
+    prevAlertRef.current = cur;
+    if (prev == null || prev === cur) return;
+    const d = cur - prev;
+    const cap = Math.max(1, Number(view.maxAlert) || 3);
+    if (d > 0 && cur >= cap) pushFloater("破绽露出！", "exposed");
+    else if (d > 0) pushFloater(`警戒 +${d}`, "alert-up");
+    else pushFloater(`警戒 ${d}`, "alert-down");
+  }, [view?.alert, view?.maxAlert, pushFloater]);
 
   /* Keyboard: zoom first, then selection, then the stage. */
   useEffect(() => {
@@ -1171,6 +1284,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       const pending = { battle: res?.battle || null, ended: Boolean(res?.ended), outcome: res?.outcome || null, spell };
       setSelectedId(null);
       setHoverId(null);
+      setHoverAction(null);
       startPlayback(nextLines, pending);
     } catch (err) {
       actingRef.current = false;
@@ -1204,7 +1318,11 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     playClick();
     setNudge("");
     setSelectedId(spell.id);
-    if (!isTargetableSpell(spell, view)) setChosenPouchIndex(null);
+    if (isTargetableSpell(spell, view)) {
+      setChosenPouchIndex((cur) => (cur !== null ? cur : bestRevealedPouchIndex(view?.pouch?.cards)));
+    } else {
+      setChosenPouchIndex(null);
+    }
   }
 
   function simple(kind) {
@@ -1252,46 +1370,71 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const playing = phase === "playing";
   const line = playing ? lines[index] : lastLine;
   const lootCards = Array.isArray(view.loot?.cards) ? view.loot.cards : [];
+  const pouchCards = Array.isArray(view.pouch?.cards) ? view.pouch.cards : [];
   const hasLoot = lootCards.length > 0 || (Number(view.loot?.coins) || 0) > 0;
   const turn = Math.max(1, Number(view.turn) || 1);
-  const maxTurns = Math.max(turn, Number(view.maxTurns) || 6);
+  const maxTurns = Math.max(turn, Number(view.maxTurns) || 5);
   const fleePct = Math.max(0, Math.min(100, Number(view.fleeChance) || 0));
-  const lockedCard = chosenPouchIndex !== null ? view.pouch?.cards?.[chosenPouchIndex] : null;
+  const lockedCard = chosenPouchIndex !== null ? pouchCards[chosenPouchIndex] : null;
   const activeLogText = (playing ? lines[index]?.text : lastLine?.text) || "";
   const charging = Boolean(view.intent?.charged) || fx.foe === "charge";
   const stunned = Boolean(view.npcStatus?.stunned) || fx.foe === "stun";
   const maxAlert = Math.max(1, Number(view.maxAlert) || 3);
-  const hiddenLeft = (view.pouch?.cards || []).some((c) => c?.hidden);
+  const alertVal = Math.max(0, Math.min(maxAlert, Number(view.alert) || 0));
+  const exposed = Boolean(view.alertExposed || alertVal >= maxAlert || charging);
+  const hiddenLeft = pouchCards.some((c) => c?.hidden);
   const hasPeek = hand.some((s) => s.group === "peek" && s.count > 0);
   const hasEscape = hand.some((s) => s.group === "escape" && s.count > 0);
+  const hasReflectReady = exposed && !stunned && hand.some((s) => isReflectSpell(s, view));
+  const lastCardLeft = pouchCards.length === 1;
+
+  const alertPreview = canAct
+    ? computeAlertPreview({ spell: previewSpell, hoverAction, view, maxAlert, exposed, stunned })
+    : null;
 
   let foeMood = "idle";
   if (fx.foe === "hit") foeMood = "hurt";
   else if (stunned) foeMood = "stun";
   else if (fx.foe === "charge") foeMood = "angry";
-  else if (fx.foe === "heal" || fx.me === "hit") foeMood = "smug";
+  else if (fx.me === "hit") foeMood = "smug";
   else if (fx.foe === "guard" || fx.foe === "peek") foeMood = "focus";
   else if (fx.me === "block" || fx.me === "guard" || fx.me === "flee") foeMood = "angry";
   else if (fx.me === "miss") foeMood = "smug";
-  else if ((Number(resolveShown) || 0) <= 1) foeMood = "scared";
-  else if ((Number(view.alert) || 0) >= maxAlert || charging) foeMood = "angry";
+  else if (pouchCards.length <= 1 && !view.npcStatus?.wall) foeMood = "scared";
+  else if (exposed || alertVal >= 2) foeMood = "angry";
 
   let hint = "";
   if (nudge) hint = nudge;
-  else if (view.canPass) hint = "模型王加持：还能再打 1 张咒语，或结束本回合。";
-  else if (hasLoot && hasEscape) hint = "战利品已到手！打出「跑」类咒语可 100% 带赃脱身。";
+  else if (view.canPass) hint = "模型王加持：还能再打 1 张咒语，或结束本拍。";
+  else if (hasReflectReady) hint = "破绽已露！打出「反射」即可一击反杀完胜收网！";
+  else if (lastCardLeft) hint = "对手卡页仅剩最后 1 张：偷空即可完胜并收光钱袋！";
+  else if (hasLoot && hasEscape) hint = "战利品已到手！继续贪空卡页，或打「跑」类咒语 100% 带赃脱身。";
   else if (hiddenLeft && hasPeek && revealedCount === 0) hint = "先用「看」类咒语翻开对手卡页，再挑稀卡下手。";
-  else if (hand.length === 0) hint = "手头没有对决咒语：用「物理奇袭」破盾敲钱，或「徒步逃跑」脱身。";
-  else hint = "点选咒语查看效果 · 再点一次施放";
+  else if (hand.length === 0) hint = "手头没有对决咒语：用「破壁/敲钱挑衅」控场，或「徒步逃跑」脱身。";
+  else hint = "点选咒语预览警戒变化 · 再点一次施放";
 
   const castLabel = !selected
     ? "选择咒语"
     : selected.count <= 0
       ? "已用完"
-      : targeting && lockedCard && !lockedCard.hidden
-        ? `偷走「${lockedCard.name}」`
-        : `施放「${selected.name}」`;
+      : isReflectSpell(selected, view) && exposed && !stunned
+        ? `反杀「${selected.name}」`
+        : targeting && lockedCard && !lockedCard.hidden
+          ? `偷走「${lockedCard.name}」`
+          : `施放「${selected.name}」`;
   const castDisabled = !canAct || !selected || selected.count <= 0 || castsLeft <= 0;
+
+  const strikeIsBreak = Boolean(view.npcStatus?.wall);
+  const strikeWillExpose = !strikeIsBreak && alertVal === maxAlert - 1;
+  const strikeLabel = strikeIsBreak ? "破壁奇袭" : "敲钱挑衅";
+  const strikeSub = strikeIsBreak ? "碎壁+震晕" : strikeWillExpose ? "→ 逼出破绽!" : "撞钱+警戒";
+
+  function spellCallout(s) {
+    if (exposed && !stunned && isReflectSpell(s, view)) return { label: "反杀！", tone: "kill" };
+    if (lastCardLeft && POUCH_SWEEP_STEAL_IDS.has(String(s.id))) return { label: "洗劫完胜", tone: "sweep" };
+    if (s.group === "escape" && hasLoot) return { label: "带赃跑", tone: "escape" };
+    return null;
+  }
 
   return (
     <div
@@ -1328,7 +1471,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           <span>{phase === "ended" ? "离开" : "暂离"}</span>
         </button>
         <div className="ds-turn" aria-label={`第 ${turn} / ${maxTurns} 拍`}>
-          <span className="ds-turn-title">猎人咒语对决</span>
+          <span className="ds-turn-title">猎人偷卡博弈</span>
           <span className="ds-turn-track">
             <span className="ds-turn-pips" aria-hidden="true">
               {Array.from({ length: maxTurns }, (_, i) => (
@@ -1355,6 +1498,8 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             mood={foeMood}
             fx={fx.foe}
             fxKey={fx.key}
+            alert={alertVal}
+            exposed={exposed}
             stunned={stunned}
             walled={Boolean(view.npcStatus?.wall)}
             charging={charging}
@@ -1365,9 +1510,8 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
               <b className="ds-foe-name">{view.name}</b>
               <small className="ds-foe-title">{view.title}</small>
             </div>
-            <ResolveMeter value={resolveShown} max={view.maxResolve} hitKey={fx.foe === "hit" ? fx.key : "s"} />
-            <AlertMeter value={view.alert} max={maxAlert} />
-            <IntentRow intent={view.intent} charging={charging} />
+            <AlertTrack value={alertVal} max={maxAlert} exposed={exposed} preview={alertPreview} />
+            <IntentRow intent={view.intent} charging={charging} exposed={exposed} />
             <FoeFlags npcStatus={view.npcStatus} />
           </div>
         </section>
@@ -1433,24 +1577,26 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           </button>
         </div>
 
-        {hand.length > 6 && (
+        {hand.length > 8 && (
           <div className="ds-filter" role="tablist" aria-label="按用途筛选咒语">
-            {["all", ...GROUP_KEYS].map((g) => (
-              <button
-                key={g}
-                type="button"
-                role="tab"
-                aria-selected={filter === g}
-                className={"ds-filter-chip is-" + g + (filter === g ? " is-on" : "")}
-                onClick={() => {
-                  playClick();
-                  setFilter(g);
-                }}
-              >
-                {g === "all" ? "全部" : GROUP_LABEL[g]}
-                <b>{groupCounts[g]}</b>
-              </button>
-            ))}
+            {["all", ...GROUP_KEYS]
+              .filter((g) => g === "all" || (groupCounts[g] || 0) > 0)
+              .map((g) => (
+                <button
+                  key={g}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === g}
+                  className={"ds-filter-chip is-" + g + (filter === g ? " is-on" : "")}
+                  onClick={() => {
+                    playClick();
+                    setFilter(g);
+                  }}
+                >
+                  {g === "all" ? "全部" : GROUP_LABEL[g]}
+                  <b>{groupCounts[g]}</b>
+                </button>
+              ))}
             {castsLeft > 1 && <span className="ds-casts">本拍可打 {castsLeft} 张</span>}
           </div>
         )}
@@ -1462,37 +1608,44 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
                 key={s.id}
                 spell={s}
                 selected={selectedId === s.id}
-                hasLoot={hasLoot}
+                callout={spellCallout(s)}
                 disabled={!canAct}
                 onHover={setHoverId}
                 onTap={tapSpell}
               />
             ))}
-            {shownHand.length === 0 && <li className="ds-hand-empty">这一类咒语暂时没有</li>}
           </ul>
         ) : null}
 
         <div className="ds-actions">
           <button
             type="button"
-            className="gi-btn gi-btn--coral ds-act ds-strike"
+            className={"gi-btn gi-btn--coral ds-act ds-strike" + (strikeWillExpose ? " is-bait" : "")}
             disabled={!canAct}
+            onMouseEnter={() => setHoverAction("strike")}
+            onMouseLeave={() => setHoverAction(null)}
+            onFocus={() => setHoverAction("strike")}
+            onBlur={() => setHoverAction(null)}
             onClick={() => simple("strike")}
-            title="免费基础动作：砸碎对手防壁并震晕，或贴身敲落 6–10 金币"
+            title={
+              strikeIsBreak
+                ? "免费基础动作：一拳砸碎对手防壁并震晕 1 拍"
+                : "免费基础动作：敲落 8–12 金币并挑衅对手（警戒 +1，可用于逼出 3/3 破绽）"
+            }
           >
             <Swords size={17} aria-hidden="true" />
-            <span>物理奇袭</span>
-            <small>免咒语</small>
+            <span>{strikeLabel}</span>
+            <small>{strikeSub}</small>
           </button>
           <button
             type="button"
             className={"gi-btn gi-btn--paper ds-act ds-flee" + (fleePct >= 100 ? " is-sure" : "")}
             disabled={!canAct}
             onClick={() => simple("flee")}
-            title="徒步脱身保留全部战利品；失败会被对手反抢（「跑」类咒语 100% 必成）"
+            title="徒步脱身保留全部战利品（0 警戒松懈时 +15%）；失败会被对手反抢（「跑」类咒语 100% 必成）"
           >
             <IntentGlyph kind="leave" size={17} />
-            <span>徒步逃跑</span>
+            <span>{fleePct >= 100 ? "安全脱身" : "徒步逃跑"}</span>
             <b>{fleePct}%</b>
           </button>
           {Number(view.player?.bowArrows) > 0 && (
@@ -1501,7 +1654,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
               className="gi-btn gi-btn--sea ds-act ds-bow"
               disabled={!canAct}
               onClick={() => simple("bow_arrow")}
-              title="消耗 1 支挫折之弓箭矢，击碎对手气势直接完胜"
+              title="消耗 1 支挫折之弓箭矢，放逐对手直接完胜收光钱袋"
             >
               <span>挫折之箭</span>
               <b>×{view.player.bowArrows}</b>
@@ -1509,7 +1662,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           )}
           {view.canPass && (
             <button type="button" className="gi-btn gi-btn--ghost ds-act ds-pass" disabled={!canAct} onClick={() => simple("pass")}>
-              结束本回合
+              结束本拍
             </button>
           )}
         </div>

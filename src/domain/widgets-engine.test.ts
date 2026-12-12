@@ -175,14 +175,33 @@ test("078 孤独的蓝宝石 solo ×3 speed & double gold, 022 fixed 3-cap, 014 
   const severState: WidgetEngineBookState = { deck: ["014"], cardExp: { "014": 3 } };
   assert.equal(evaluateActiveBuffs(severState, { now }).severCap, 6);
 
-  // Pack open hook advances 004 altMeter, 054 powder, 089 tax, and triggers 077 rare voucher on alt pull
-  const packState: WidgetEngineBookState = { deck: ["004", "054", "089", "077"] };
+  // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, 037 egg, and 089 tax proportionally with packWeight
+  const packState: WidgetEngineBookState = { deck: ["004", "054", "027", "089", "077", "037"] };
   const hook = onPackOpenedWidgetsHook(packState, {
     draws: [{ id: "049", variant: "alt" }],
     ownedBefore: new Set(["022"]),
     chargeCost: 40,
+    isPaid: true,
+    packWeight: 4,
+    altMeterGain: 24,
     now,
   });
-  assert.equal(packState.altMeter?.value, 16);
+  assert.equal(packState.altMeter?.value, 24);
+  assert.equal(packState.widgets!["054"].custom?.powder, 4);
+  assert.equal(packState.widgets!["027"].custom?.stamps, 4);
+  assert.equal(packState.widgets!["037"].progress, 2);
   assert.equal(hook.bonusFreePacks.rare, 1);
+
+  // Free vouchers do not farm 004 / 027 / 054 / egg progress
+  onPackOpenedWidgetsHook(packState, {
+    draws: [{ id: "049", variant: "normal" }],
+    ownedBefore: new Set(["022"]),
+    chargeCost: 0,
+    isPaid: false,
+    packWeight: 9,
+    altMeterGain: 50,
+    now,
+  });
+  assert.equal(packState.altMeter?.value, 24);
+  assert.equal(packState.widgets!["027"].custom?.stamps, 4);
 });

@@ -89,7 +89,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(catalog.body.cards.find((card) => card.id === 'spell-0').limitText, '∞');
 
   const packs = await client.request('/api/packs');
-  assert.deepEqual(packs.body.defaultOrder, ['relic', 'adventure', 'wilds', 'dorias', 'spell', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
+  assert.deepEqual(packs.body.defaultOrder, ['relic', 'wilds', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'relic'), {
     id: 'relic', name: '基础包', cost: 10, cardsPerPack: 1, filter: 'slot_item', altChance: 1,
   });
@@ -105,13 +105,13 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
 
   await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
-  const changed = await client.request('/api/packs/adventure/open', {
+  const changed = await client.request('/api/packs/relic/open', {
     method: 'POST', body: JSON.stringify({ expectedUserId: 'previous-guest' }),
   });
   assert.equal(changed.body.error.code, 'SESSION_CHANGED');
-  const open = await client.request('/api/packs/adventure/open', { method: 'POST', headers: { 'Idempotency-Key': 'catalog-test' }, body: '{}' });
+  const open = await client.request('/api/packs/relic/open', { method: 'POST', headers: { 'Idempotency-Key': 'catalog-test' }, body: '{}' });
   assert.equal(open.response.status, 200);
-  assert.equal(open.body.cards.length, 3);
+  assert.equal(open.body.cards.length, 1);
   assert.equal(open.body.cards.every((card) => card.type !== 'gm'), true);
   assert.equal(open.body.cards.every((card) => card.variant === 'alt' && card.isAltArt), true);
 
@@ -123,12 +123,12 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(typeof open.body.relicText, 'string');
   assert.deepEqual(open.body.freePacksGranted, {});
   assert.equal(open.body.freePackUsed, false);
-  assert.equal(open.body.coinDelta, -35 + open.body.instantCoins);
+  assert.equal(open.body.coinDelta, -10 + open.body.instantCoins);
   assert.equal(open.body.coins, 100 + open.body.coinDelta);
   assert.equal(open.body.session.coins, open.body.coins);
   assert.equal(typeof open.body.luckDelta, 'number');
 
-  const replay = await client.request('/api/packs/adventure/open', { method: 'POST', headers: { 'Idempotency-Key': 'catalog-test' }, body: '{}' });
+  const replay = await client.request('/api/packs/relic/open', { method: 'POST', headers: { 'Idempotency-Key': 'catalog-test' }, body: '{}' });
   assert.equal(replay.response.status, 200);
   assert.equal(replay.body.replayed, true);
   assert.equal(replay.body.openingId, open.body.openingId);
@@ -210,17 +210,22 @@ test('rare pack unlocks by ladder conditions, gifts one free pack, then charges 
   assert.equal(lockedRare.response.status, 409);
   assert.equal(lockedRare.body.error.code, 'PACK_LOCKED');
   assert.equal(lockedRare.body.error.details.packId, 'rare');
-  assert.match(lockedRare.body.error.details.unlockHint, /100/);
+  assert.match(lockedRare.body.error.details.unlockHint, /480/);
   const ladder = (await client.request('/api/auth/me')).body.adventure.packLadder;
-  assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'adventure', 'wilds', 'dorias', 'spell', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
+  assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'wilds', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
   assert.equal(ladder.find((entry) => entry.id === 'rare').unlocked, false);
 
-  // A single 100-coin harvest meets the rare-pack condition: the next load
-  // unlocks it once, gifts one free rare pack and queues the unlock banner.
+  // 35 non-spell collected cards AND 480 widget/harvest coins meet the rare-pack condition:
+  // the next load unlocks it once, gifts one free rare pack and queues the unlock banner.
   const book = JSON.parse(client.app.db.db.prepare('SELECT book_json FROM users WHERE id = ?').get(userId).book_json);
-  book.stats.bestHarvest = 100;
-  book.stats.harvestCoinsTotal = 100;
+  book.stats.widgetCoinsTotal = 480;
   client.app.db.db.prepare('UPDATE users SET book_json = ?, coins = 200 WHERE id = ?').run(JSON.stringify(book), userId);
+  const insertCard = client.app.db.db.prepare(
+    'INSERT OR IGNORE INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
+  );
+  for (let i = 1; i <= 35; i += 1) {
+    insertCard.run(userId, String(i).padStart(3, '0'), 'normal', clock, clock);
+  }
   const unlocked = await client.request('/api/auth/me');
   assert.ok(unlocked.body.bookState.unlockedPacks.includes('rare'));
   assert.equal(unlocked.body.bookState.freePacks.rare, 1);
@@ -235,12 +240,14 @@ test('rare pack unlocks by ladder conditions, gifts one free pack, then charges 
   const gift = await client.request('/api/packs/rare/open', { method: 'POST', headers: { 'Idempotency-Key': 'rare-gift' }, body: '{}' });
   assert.equal(gift.response.status, 200);
   assert.equal(gift.body.freePackUsed, true);
+  assert.equal(gift.body.paidPacksCount, 0, 'free gift vouchers must not advance paidPacksCount');
   assert.equal(gift.body.coins, 200 + gift.body.instantCoins);
   assert.equal(gift.body.session.bookState.freePacks.rare, undefined);
 
   const paid = await client.request('/api/packs/rare/open', { method: 'POST', headers: { 'Idempotency-Key': 'rare-paid' }, body: '{}' });
   assert.equal(paid.response.status, 200);
   assert.equal(paid.body.freePackUsed, false);
+  assert.equal(paid.body.paidPacksCount, 1);
   assert.equal(paid.body.pack.cardsPerPack, 1);
   assert.equal(paid.body.pack.cost, 90);
   assert.equal(paid.body.cards.length, 1);
@@ -256,7 +263,7 @@ test('guest data is inherited by account registration and persistent login', asy
   const guest = await client.request('/api/auth/guest', { method: 'POST' });
   const guestId = guest.body.user.id;
   await openStarter(client);
-  await client.request('/api/packs/adventure/open', { method: 'POST', headers: { 'Idempotency-Key': 'inherit-test' }, body: '{}' });
+  await client.request('/api/packs/relic/open', { method: 'POST', headers: { 'Idempotency-Key': 'inherit-test' }, body: '{}' });
   const before = await client.request('/api/history');
   assert.equal(before.body.openings.length, 2);
 
@@ -274,16 +281,16 @@ test('guest data is inherited by account registration and persistent login', asy
 });
 
 test('atomic charge prevents concurrent overspending', async (t) => {
-  const client = await makeClient({ cards: starterCardsFixture(), packCosts: { adventure: 100 } });
+  const client = await makeClient({ cards: starterCardsFixture(), packCosts: { relic: 100 } });
   t.after(() => client.close());
   await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
   // Clear deck so no discount reduces pack price below 100
   await client.request('/api/book/deck', { method: 'POST', body: JSON.stringify({ deck: [] }) });
-  const results = await Promise.all(['race-a', 'race-b'].map((key) => client.request('/api/packs/adventure/open', { method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}' })));
+  const results = await Promise.all(['race-a', 'race-b'].map((key) => client.request('/api/packs/relic/open', { method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}' })));
   assert.deepEqual(results.map((result) => result.response.status).sort(), [200, 409]);
   const openings = (await client.request('/api/history')).body.openings;
-  assert.equal(openings.filter((opening) => opening.pack.id === 'adventure').length, 1);
+  assert.equal(openings.filter((opening) => opening.pack.id === 'relic').length, 1);
 });
 
 test('legacy passive coin config cannot add wallet balance', async (t) => {
@@ -379,7 +386,7 @@ test('expired guest saves are reclaimed while registered saves remain', async (t
   await client.request('/api/auth/logout', { method: 'POST' });
   const temporary = await client.request('/api/auth/guest', { method: 'POST' });
   await openStarter(client);
-  await client.request('/api/packs/adventure/open', { method: 'POST' });
+  await client.request('/api/packs/relic/open', { method: 'POST' });
   assert.equal((await client.app.db.getOpenings(temporary.body.user.id)).length, 2);
   timestamp += 60_001;
   const next = await client.request('/api/auth/guest', { method: 'POST' });
@@ -408,11 +415,11 @@ test('admin analytics endpoint is restricted to Ender admin account by default',
   assert.equal(ender.body.user.isAdmin, true);
 
   await openStarter(client);
-  await client.request('/api/packs/adventure/open', { method: 'POST' });
+  await client.request('/api/packs/relic/open', { method: 'POST' });
   const adminStats = await client.request('/api/admin/stats');
   assert.equal(adminStats.response.status, 200);
   assert.equal(adminStats.body.overview.totalOpenings, 2);
-  assert.equal(adminStats.body.overview.totalCardsDrawn, 4);
+  assert.equal(adminStats.body.overview.totalCardsDrawn, 2);
   assert.ok(Array.isArray(adminStats.body.packBreakdown));
   assert.ok(Array.isArray(adminStats.body.rarityDistribution));
   assert.ok(adminStats.body.players.some((p) => p.username === 'Ender' && p.isAdmin));

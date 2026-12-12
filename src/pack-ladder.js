@@ -1,6 +1,6 @@
-/* v4 pack ladder (docs/gameplay-v4.md §3): the 9 booster packs, their pools,
- * the 15 event-reserved cards, unlock conditions + live progress, and the
- * one-time "unlock gift" free pack.
+/* v4 pack ladder (docs/gameplay-v4.md §3): the 8 booster packs, their pools,
+ * pack progress coefficients, the 15 event-reserved cards, unlock conditions
+ * + live progress, and the one-time "unlock gift" free pack.
  *
  * Pure data + pure functions. This module imports NO other rule module:
  * game-rules.js and book-engine.js build on top of it, never the reverse. */
@@ -47,64 +47,91 @@ const cond = (kind, target, label, extra = {}) => Object.freeze({ kind, target, 
 const LADDER_SOURCE = [
   {
     id: "relic", name: "基础包", en: "BASIC PACK", cost: 10, cardsPerPack: 1,
-    filter: "slot_item", starterUnlocked: true, unlock: [], gift: false,
+    packWeight: 1, eventGaugeGain: 8, altMeterGain: 4, altChance: 0.015, luckScale: 0.35, dupExpMult: 1,
+    filter: "slot_item", starterUnlocked: true, matchAll: false, unlock: [], gift: false,
   },
   {
-    id: "adventure", name: "冒险包", en: "ADVENTURE PACK", cost: 35, cardsPerPack: 3,
-    filter: "slot_item", starterUnlocked: true, unlock: [], gift: false,
-  },
-  {
-    id: "wilds", name: "生态包", en: "WILDS PACK", cost: 28, cardsPerPack: 2, filter: "themed",
-    unlock: [cond("creature", 1, "邂逅 1 只奇兽"), cond("collected", 4, "收录满 4 种")],
+    id: "wilds", name: "生态包", en: "WILDS PACK", cost: 28, cardsPerPack: 2,
+    packWeight: 3, eventGaugeGain: 22, altMeterGain: 14, altChance: 0.035, luckScale: 0.65, dupExpMult: 1,
+    filter: "themed",
+    matchAll: true,
+    unlock: [cond("collected", 10, "收录 10 种非咒语卡"), cond("widgetActions", 3, "照料秘宝 3 次")],
     gift: true,
   },
   {
-    id: "dorias", name: "奇运包", en: "FORTUNE PACK", cost: 36, cardsPerPack: 2, filter: "themed",
-    unlock: [
-      cond("harvestTotal", 60, "开库累计 60 金币"),
-      cond("ownsAny", 1, "拥有 013 或 025", { cards: Object.freeze(["013", "025"]) }),
-    ],
+    id: "spell", name: "咒语包", en: "SPELL PACK", cost: 45, cardsPerPack: 3,
+    packWeight: 4, eventGaugeGain: 30, altMeterGain: 16, altChance: 0.035, luckScale: 0.6, dupExpMult: 1,
+    filter: "spell",
+    matchAll: true,
+    unlock: [cond("collected", 17, "收录 17 种非咒语卡"), cond("eventsDone", 3, "完成 3 次岛屿旅途")],
     gift: true,
   },
   {
-    id: "spell", name: "咒语包", en: "SPELL PACK", cost: 45, cardsPerPack: 3, filter: "spell",
-    unlock: [cond("collected", 6, "收录满 6 种")],
+    id: "dorias", name: "奇运包", en: "FORTUNE PACK", cost: 36, cardsPerPack: 2,
+    packWeight: 4, eventGaugeGain: 28, altMeterGain: 18, altChance: 0.05, luckScale: 0.85, dupExpMult: 1,
+    filter: "themed",
+    matchAll: true,
+    unlock: [cond("packSpend", 280, "累计购包 280 金币"), cond("widgetCoins", 180, "秘宝产出 180 金币")],
     gift: true,
   },
   {
-    id: "pure_slot", name: "指定包", en: "SPECIFIED PACK", cost: 40, cardsPerPack: 1, filter: "slot",
-    unlock: [cond("slotOwned", 5, "拥有 5 种指定卡")],
+    id: "pure_slot", name: "指定包", en: "SPECIFIED PACK", cost: 40, cardsPerPack: 1,
+    packWeight: 4, eventGaugeGain: 32, altMeterGain: 24, altChance: 0.10, luckScale: 1.25, dupExpMult: 2,
+    filter: "slot",
+    matchAll: true,
+    unlock: [cond("slotOwned", 18, "拥有 18 种指定卡"), cond("eventsDone", 7, "完成 7 次岛屿旅途")],
     gift: true,
   },
   {
-    id: "rare", name: "稀有包", en: "RARE PACK", cost: 90, cardsPerPack: 1, filter: "rare",
+    id: "rare", name: "稀有包", en: "RARE PACK", cost: 90, cardsPerPack: 1,
+    packWeight: 9, eventGaugeGain: 68, altMeterGain: 50, altChance: 0.22, luckScale: 1.8, dupExpMult: 3,
+    filter: "rare",
     cardType: "slot", ranks: RARE_PACK_RANKS,
-    unlock: [cond("bestHarvest", 100, "单次开库 100 金币"), cond("collected", 15, "收录满 15 种")],
+    matchAll: true,
+    unlock: [cond("collected", 35, "收录 35 种非咒语卡"), cond("widgetCoins", 480, "秘宝产出 480 金币")],
     gift: true,
   },
   {
-    id: "slot_trio", name: "指定三连", en: "SPECIFIED TRIO", cost: 110, cardsPerPack: 3, filter: "slot",
-    unlock: [cond("paidPacks", 15, "累计拆 15 包"), cond("slotOwned", 12, "拥有 12 种指定卡")],
+    id: "slot_trio", name: "指定三连", en: "SPECIFIED TRIO", cost: 110, cardsPerPack: 3,
+    packWeight: 11, eventGaugeGain: 82, altMeterGain: 60, altChance: 0.10, luckScale: 1.15, dupExpMult: 2,
+    filter: "slot",
+    matchAll: true,
+    unlock: [cond("packSpend", 1300, "累计购包 1300 金币"), cond("slotOwned", 32, "拥有 32 种指定卡")],
     gift: true,
   },
   {
-    id: "full_art", name: "全幅包", en: "FULL ART PACK", cost: 480, cardsPerPack: 1, filter: "slot",
+    id: "full_art", name: "全幅包", en: "FULL ART PACK", cost: 480, cardsPerPack: 1,
+    packWeight: 24, eventGaugeGain: 100, altMeterGain: 100, altChance: 1, luckScale: 1, dupExpMult: 2,
+    filter: "slot",
     forceAlt: true, affixTable: "fullArt", affixFloor: "A",
-    unlock: [cond("bestHarvest", 300, "单次开库 300 金币"), cond("collected", 25, "收录满 25 种")],
+    matchAll: true,
+    unlock: [cond("collected", 50, "收录 50 种非咒语卡"), cond("widgetCoins", 1200, "秘宝产出 1200 金币")],
     gift: true,
   },
 ];
 
+const LEGACY_PACK_META = Object.freeze({
+  adventure: Object.freeze({ packWeight: 3, eventGaugeGain: 24, altMeterGain: 15, altChance: 0.035, luckScale: 0.65, dupExpMult: 1 }),
+});
+
 /**
  * PACK_LADDER entry:
- * { id, name (short name), en, cost, cardsPerPack, filter, cardType?, ranks?,
- *   forceAlt, affixTable?, affixFloor?, starterUnlocked, unlock: [{kind, target, cards?, label}], gift }
+ * { id, name (short name), en, cost, cardsPerPack, packWeight, eventGaugeGain, altMeterGain, altChance,
+ *   luckScale, dupExpMult, filter, cardType?, ranks?, forceAlt, affixTable?, affixFloor?, starterUnlocked,
+ *   matchAll, unlock: [{kind, target, cards?, label}], gift }
  * filter ∈ slot_item (regular slot + item) | themed (THEMED table) | spell | slot | rare (cardType + ranks)
  */
 export const PACK_LADDER = Object.freeze(LADDER_SOURCE.map((pack) => Object.freeze({
   ...pack,
+  packWeight: Math.max(1, Math.floor(Number(pack.packWeight) || 1)),
+  eventGaugeGain: Math.max(1, Math.floor(Number(pack.eventGaugeGain) || 8)),
+  altMeterGain: Math.max(1, Math.floor(Number(pack.altMeterGain) || 4)),
+  altChance: Number.isFinite(Number(pack.altChance)) ? Math.max(0, Math.min(1, Number(pack.altChance))) : 0.04,
+  luckScale: Number.isFinite(Number(pack.luckScale)) && Number(pack.luckScale) > 0 ? Number(pack.luckScale) : 1,
+  dupExpMult: Math.max(1, Math.floor(Number(pack.dupExpMult) || 1)),
   forceAlt: Boolean(pack.forceAlt),
   starterUnlocked: Boolean(pack.starterUnlocked),
+  matchAll: Boolean(pack.matchAll),
   unlock: Object.freeze([...pack.unlock]),
   gift: Boolean(pack.gift),
 })));
@@ -117,9 +144,47 @@ export function findLadderPack(packId) {
   return LADDER_BY_ID.get(String(packId ?? "")) ?? null;
 }
 
+/**
+ * Returns normalized pack progression coefficients for any ladder pack (or legacy/custom pack object).
+ * Keeps task-card progress, Journey gauge gain, 004 altMeter, luck gain, and dup EXP proportional to pack tier.
+ */
+export function packProgressMeta(packOrId) {
+  const rawId = typeof packOrId === "string" ? packOrId : String(packOrId?.id ?? "");
+  const entry = findLadderPack(rawId);
+  const legacy = LEGACY_PACK_META[rawId] || null;
+  const obj = packOrId && typeof packOrId === "object" ? packOrId : null;
+  const pickInt = (key, fallback) => {
+    if (Number.isFinite(Number(obj?.[key])) && Number(obj[key]) > 0) return Math.floor(Number(obj[key]));
+    if (entry && Number.isFinite(Number(entry[key]))) return entry[key];
+    if (legacy && Number.isFinite(Number(legacy[key]))) return legacy[key];
+    return fallback;
+  };
+  const pickFloat = (key, fallback) => {
+    if (Number.isFinite(Number(obj?.[key])) && Number(obj[key]) > 0) return Number(obj[key]);
+    if (entry && Number.isFinite(Number(entry[key]))) return entry[key];
+    if (legacy && Number.isFinite(Number(legacy[key]))) return legacy[key];
+    return fallback;
+  };
+  const altChance = Number.isFinite(Number(obj?.altChance))
+    ? Math.max(0, Math.min(1, Number(obj.altChance)))
+    : entry
+      ? entry.altChance
+      : legacy
+        ? legacy.altChance
+        : 0.04;
+  return {
+    packWeight: pickInt("packWeight", 1),
+    eventGaugeGain: pickInt("eventGaugeGain", 8),
+    altMeterGain: pickInt("altMeterGain", 4),
+    altChance,
+    luckScale: pickFloat("luckScale", 1),
+    dupExpMult: pickInt("dupExpMult", 1),
+  };
+}
+
 function unlockHintFor(pack) {
   if (pack.starterUnlocked) return "初始开放";
-  return pack.unlock.map((c) => c.label).join(" 或 ");
+  return pack.unlock.map((c) => c.label).join(pack.matchAll ? " 且 " : " 或 ");
 }
 
 /** Old-shape rules kept for callers that read starterUnlocked / unlockHint / unlockTitle. */
@@ -128,6 +193,7 @@ export const PACK_UNLOCK_RULES = Object.freeze(Object.fromEntries(PACK_LADDER.ma
   Object.freeze({
     id: pack.id,
     starterUnlocked: pack.starterUnlocked,
+    matchAll: pack.matchAll,
     unlockHint: unlockHintFor(pack),
     unlockTitle: pack.name,
     conditions: pack.unlock,
@@ -223,18 +289,34 @@ function countOwnedSlots(owned, catalogById) {
   return total;
 }
 
+/** Counts collectible non-spell, non-gm cards (slot + item); disposable spells never pad unlock counts. */
+function countCollectibleCards(owned, catalogById) {
+  let total = 0;
+  for (const id of owned) {
+    const card = catalogGet(catalogById, id);
+    if (card) {
+      if (card.type === "slot" || card.type === "item") total += 1;
+    } else if (!/^10\d\d$/.test(id) && !id.startsWith("-")) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
 const NORMALIZED = Symbol("normalizedPackFacts");
 
 /**
- * facts = { ownedCardIds: Set|array, slotOwnedCount?, paidPacksCount, harvestCoinsTotal,
- *           bestHarvest, catalogById? }
- * slotOwnedCount is derived from ownedCardIds (+ catalogById, else the 000–099 id
- * range) when not supplied.
+ * facts = { ownedCardIds: Set|array, slotOwnedCount?, paidPacksCount,
+ *           widgetActions?, widgetCoinsTotal?, eventsDone?,
+ *           harvests?, harvestCoinsTotal?, bestHarvest?, catalogById? }
+ * `collected` counts collectible non-spell cards (slot + item); `slotOwnedCount`
+ * is derived from ownedCardIds (+ catalogById, else the 000–099 id range).
  */
 function normalizeFacts(facts = {}) {
   if (facts && facts[NORMALIZED]) return facts;
   const source = facts && typeof facts === "object" ? facts : {};
   const owned = toIdSet(source.ownedCardIds);
+  const collected = countCollectibleCards(owned, source.catalogById);
   const slotOwned = Number.isFinite(Number(source.slotOwnedCount)) && source.slotOwnedCount !== null
     ? count(source.slotOwnedCount)
     : countOwnedSlots(owned, source.catalogById);
@@ -242,14 +324,23 @@ function normalizeFacts(facts = {}) {
   for (const id of owned) {
     if (id !== STARTER_CREATURE_ID && CREATURE_CARD_IDS.has(id)) creatures += 1;
   }
+  const harvestTotal = count(source.harvestCoinsTotal);
+  const widgetCoins = Math.max(count(source.widgetCoinsTotal), harvestTotal);
+  const widgetActions = Math.max(count(source.widgetActions), count(source.harvests));
+  const paidPacks = count(source.paidPacksCount);
+  const packSpend = Math.max(count(source.packCoinsSpent), paidPacks * 10);
   return {
     [NORMALIZED]: true,
     owned,
-    collected: owned.size,
+    collected,
     creatures,
     slotOwned,
-    paidPacks: count(source.paidPacksCount),
-    harvestTotal: count(source.harvestCoinsTotal),
+    paidPacks,
+    packSpend,
+    widgetActions,
+    widgetCoins,
+    eventsDone: count(source.eventsDone),
+    harvestTotal,
     bestHarvest: count(source.bestHarvest),
   };
 }
@@ -258,11 +349,15 @@ function conditionRaw(condition, nf) {
   switch (condition.kind) {
     case "creature": return nf.creatures;
     case "collected": return nf.collected;
-    case "harvestTotal": return nf.harvestTotal;
+    case "harvestTotal": return Math.max(nf.harvestTotal, nf.widgetCoins);
     case "ownsAny": return (condition.cards || []).some((id) => nf.owned.has(String(id))) ? 1 : 0;
     case "slotOwned": return nf.slotOwned;
     case "bestHarvest": return nf.bestHarvest;
     case "paidPacks": return nf.paidPacks;
+    case "packSpend": return nf.packSpend;
+    case "widgetActions": return nf.widgetActions;
+    case "widgetCoins": return nf.widgetCoins;
+    case "eventsDone": return nf.eventsDone;
     default: return 0;
   }
 }
@@ -280,11 +375,25 @@ function progressFor(pack, nf) {
       done: raw >= target,
     };
   });
-  const best = conditions.reduce((max, c) => Math.max(max, c.target > 0 ? c.value / c.target : 0), 0);
+  const unlocked = pack.matchAll
+    ? conditions.length > 0 && conditions.every((c) => c.done)
+    : conditions.some((c) => c.done);
+  let best = 0;
+  if (unlocked) {
+    best = 1;
+  } else if (pack.matchAll && conditions.length > 0) {
+    const sum = conditions.reduce((acc, c) => acc + (c.target > 0 ? Math.min(1, c.value / c.target) : 0), 0);
+    best = Math.min(0.99, sum / conditions.length);
+  } else {
+    best = Math.min(
+      1,
+      conditions.reduce((max, c) => Math.max(max, c.target > 0 ? c.value / c.target : 0), 0),
+    );
+  }
   return {
-    unlocked: conditions.some((c) => c.done),
+    unlocked,
     conditions,
-    best: Math.min(1, best),
+    best,
   };
 }
 
@@ -330,6 +439,11 @@ function factsWithBook(bookState, facts) {
   const stats = bookState && typeof bookState.stats === "object" && bookState.stats ? bookState.stats : {};
   return normalizeFacts({
     ...source,
+    packCoinsSpent: source.packCoinsSpent ?? stats.packCoinsSpent,
+    widgetActions: source.widgetActions ?? stats.widgetActions,
+    widgetCoinsTotal: source.widgetCoinsTotal ?? stats.widgetCoinsTotal,
+    eventsDone: source.eventsDone ?? stats.eventsDone,
+    harvests: source.harvests ?? stats.harvests,
     harvestCoinsTotal: source.harvestCoinsTotal ?? stats.harvestCoinsTotal,
     bestHarvest: source.bestHarvest ?? stats.bestHarvest,
   });
@@ -399,6 +513,7 @@ export function packLadderView(bookState, facts = {}) {
       cardsPerPack: pack.cardsPerPack,
       unlocked,
       gifted: pack.gift,
+      matchAll: pack.matchAll,
       conditions: progress.conditions,
       best: unlocked ? 1 : progress.best,
     };
