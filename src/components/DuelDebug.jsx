@@ -15,6 +15,7 @@ import { ARMORY_TAG_IDS } from "../domain/card-tags.ts";
 import { readCardLanguage, writeCardLanguage } from "../card-language";
 import { CardLanguageContext } from "./CardLanguagePicker";
 import BattleStage from "./BattleStage";
+import FoePortrait, { FOE_PORTRAIT_KEYS, PORTRAIT_MOODS } from "./duel/FoePortrait";
 import { playClick } from "../utils/sound";
 import "../styles/duel-debug.css";
 
@@ -378,6 +379,25 @@ export default function DuelDebug() {
           </section>
         </div>
 
+        <section className="dd-card gi-panel dd-portraits" aria-label="对手头像图鉴">
+          <h2 className="dd-section-title">对手头像 · 表情图鉴</h2>
+          <div className="dd-portrait-grid">
+            {FOE_PORTRAIT_KEYS.map((key) => (
+              <div key={key} className="dd-portrait-row">
+                <b>{key.replace(/^npc-/, "")}</b>
+                <div className="dd-portrait-moods">
+                  {PORTRAIT_MOODS.map((m) => (
+                    <figure key={m}>
+                      <FoePortrait portraitKey={key} mood={m} size={88} />
+                      <figcaption>{m}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {sandbox && (
           <>
             <BattleStage
@@ -393,8 +413,8 @@ export default function DuelDebug() {
               }}
             />
             {sandbox.bookState.adventure?.battle && (
-              <div className="dd-live-bar" role="toolbar" aria-label="对决沙盒快捷调试条">
-                <span className="dd-live-tag">沙盒调试</span>
+              <details className="dd-live-bar" aria-label="对决沙盒快捷调试条">
+                <summary className="dd-live-tag">沙盒调试</summary>
                 <button
                   type="button"
                   onClick={() =>
@@ -450,7 +470,7 @@ export default function DuelDebug() {
                 >
                   换配置
                 </button>
-              </div>
+              </details>
             )}
           </>
         )}

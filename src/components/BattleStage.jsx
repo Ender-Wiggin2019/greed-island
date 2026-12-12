@@ -1,26 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Crosshair,
-  Shield,
-  Sparkles,
-  Swords,
-  X,
-  ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Crosshair, Shield, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
 import CardFace, { CardBack } from "./CardFace";
-import {
-  AdvLootBagGlyph,
-  BattleStatusGlyph,
-  HunterBustGlyph,
-  IntentGlyph,
-  NpcPortraitGlyph,
-  SpellGroupGlyph,
-} from "./IslandGlyphs";
+import FoePortrait, { foeAccent } from "./duel/FoePortrait";
+import { AdvLootBagGlyph, BattleStatusGlyph, IntentGlyph, SpellGroupGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
@@ -39,25 +23,26 @@ import "../styles/adventure.css";
 import "../styles/adventure-battle.css";
 
 /* ============================================================================
- * 猎人咒语对决 · BattleStage (Heist Duel Redesign)
+ * 猎人咒语对决 · BattleStage
  *
- * Core loop:
- *  - Read opponent's binder page (subtle rarity aura + NEW star even face-down)
- *  - Cast Peek spells -> cards flip open -> CLICK any revealed card to ZOOM IN
- *    for full HD CardFace inspection, Book! effect preview, prev/next browsing,
- *    and direct 1-click "Lock / Steal Now" action (click/Esc to zoom out)
- *  - 4-verb 1-click console: 看(peek) · 抢(steal) · 反(guard) · 跑(escape)
- *  - Free base action「物理奇袭」(strike) + risky「徒步逃跑 xx%」
- *  - Active Book! Armory cards displayed & highlighted inline without a new slot
+ * One opponent, one screen:
+ *  - The foe owns the top of the stage: an illustrated portrait that acts out
+ *    every beat (hurt / stunned / smug / charging), 气势 and 警戒 meters, the
+ *    telegraphed intent, and the binder page you are trying to rob.
+ *  - The feed narrates each beat as speech (foe), call-outs (you) or reports.
+ *  - You have no avatar — your side is the loot tray and the spell dock.
+ *    Tap a spell to read it, tap again (or 施放) to cast. Targetable steals
+ *    turn the foe's revealed cards into targets.
  * ========================================================================== */
 
-const BEAT_MS_FAST = 440;
-const BEAT_MS_NORMAL = 600;
-const BEAT_MS_IMPACT = 760;
+const BEAT_MS_FAST = 460;
+const BEAT_MS_NORMAL = 640;
+const BEAT_MS_IMPACT = 820;
 
 const GROUP_LABEL = { peek: "看", steal: "抢", guard: "反", escape: "跑" };
 const GROUP_FULL_LABEL = { peek: "窥探看牌", steal: "偷牌干扰", guard: "防御反制", escape: "必成脱身" };
 const GROUP_ORDER = { peek: 0, steal: 1, guard: 2, escape: 3 };
+const GROUP_KEYS = ["peek", "steal", "guard", "escape"];
 const TARGETABLE_STEAL_IDS = new Set(["1007", "1021", "1011", "1008", "1018"]);
 const WARP_ESCAPE_IDS = new Set(["1039", "1009", "1016", "1012", "1013", "1014"]);
 
@@ -68,12 +53,26 @@ const ALERT_STAGES = [
   { label: "破绽", tone: "max" },
 ];
 
+const INTENT_TONE = {
+  steal: "hostile",
+  rob: "hostile",
+  break: "hostile",
+  teleport: "hostile",
+  charge: "danger",
+  wall: "guard",
+  heal: "guard",
+  peek: "watch",
+  leave: "calm",
+  idle: "calm",
+  stunned: "stun",
+};
+
 const OUTCOMES = {
-  win: { title: "完胜收网", tone: "win", sub: "对手彻底失势，卡页与钱袋全部归你" },
-  escaped: { title: "满载脱身", tone: "escape", sub: "你拎着全部战利品成功脱身" },
-  left: { title: "对手撤退", tone: "left", sub: "对手退场，已抢到的战利品归你" },
-  truce: { title: "握手言和", tone: "truce", sub: "双方收手，平分对手半数钱袋" },
-  lost_loot: { title: "战利品散落", tone: "lost", sub: "被左迁送走，本场战利品未能带走" },
+  win: { title: "完胜收网", tone: "win", sub: "对手彻底失势，卡页与钱袋全部归你", mood: "defeated" },
+  escaped: { title: "满载脱身", tone: "escape", sub: "你拎着全部战利品成功脱身", mood: "angry" },
+  left: { title: "对手撤退", tone: "left", sub: "对手退场，已抢到的战利品归你", mood: "scared" },
+  truce: { title: "握手言和", tone: "truce", sub: "双方收手，平分对手半数钱袋", mood: "idle" },
+  lost_loot: { title: "战利品散落", tone: "lost", sub: "被左迁送走，本场战利品未能带走", mood: "smug" },
 };
 
 function castSound(spellId, group) {
@@ -139,12 +138,8 @@ function normalizeLog(log) {
     .filter(Boolean)
     .map((l) => ({ ...l, text: cleanText(l.text) }))
     .map((l) => ({ ...l, tone: lineTone(l) }));
-  // Drop redundant "你施放了「X」" lead-in line when the very next line already narrates the exact result,
-  // keeping each action crisp (1–2 punchy beats instead of 4 slow lines).
-  return raw.filter((line, idx) => {
-    if (line.tone === "cast" && raw[idx + 1] && raw[idx + 1].who === "you") return false;
-    return true;
-  });
+  // Drop the "你施放了「X」" lead-in when the next line already narrates the result.
+  return raw.filter((line, idx) => !(line.tone === "cast" && raw[idx + 1] && raw[idx + 1].who === "you"));
 }
 
 function rankKey(rank) {
@@ -159,13 +154,24 @@ function resolveFullCard(byId, id, fallback = null) {
   return getCatalogCard(sid) || fallback;
 }
 
+function isTargetableSpell(spell, view) {
+  if (!spell || spell.count <= 0) return false;
+  return Boolean(
+    spell.canTargetPouch ||
+      TARGETABLE_STEAL_IDS.has(String(spell.id)) ||
+      (view?.player?.stealChooseCard && String(spell.id) === "1006"),
+  );
+}
+
 /* ---------------------------------------------------------------------------
- * Subcomponents
+ * Small pieces
  * ------------------------------------------------------------------------- */
 
 function Art({ id, variant = "normal" }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => { setFailed(false); }, [id, variant]);
+  useEffect(() => {
+    setFailed(false);
+  }, [id, variant]);
   return (
     <span className="adv-art">
       {!failed && <img src={thumbURL(id, variant)} alt="" loading="lazy" draggable="false" onError={() => setFailed(true)} />}
@@ -173,191 +179,414 @@ function Art({ id, variant = "normal" }) {
   );
 }
 
-function AlertAndResolveBar({ alert = 0, maxAlert = 3, resolve = 4, maxResolve = 4 }) {
-  const safeAlertMax = Math.max(1, Number(maxAlert) || 3);
-  const a = Math.max(0, Math.min(safeAlertMax, Number(alert) || 0));
-  const stage = ALERT_STAGES[Math.min(ALERT_STAGES.length - 1, a)] || ALERT_STAGES[0];
-  const safeResMax = Math.max(1, Number(maxResolve) || 1);
-  const r = Math.max(0, Math.min(safeResMax, Number(resolve) || 0));
-
+function ResolveMeter({ value, max, hitKey }) {
+  const safeMax = Math.max(1, Number(max) || 1);
+  const v = Math.max(0, Math.min(safeMax, Number(value) || 0));
+  const pct = (v / safeMax) * 100;
   return (
-    <div className="bt-meters">
-      <div
-        className={"bt-alert is-" + stage.tone}
-        role="meter"
-        aria-label={`对手警戒 ${a} / ${safeAlertMax}（${stage.label}）`}
-        aria-valuemin={0}
-        aria-valuemax={safeAlertMax}
-        aria-valuenow={a}
-      >
-        <span className="bt-alert-tag">警戒</span>
-        <span className="bt-alert-pips" aria-hidden="true">
-          {Array.from({ length: safeAlertMax }, (_, i) => (
-            <i key={i} className={i < a ? "is-on" : ""} />
-          ))}
-        </span>
-        <b className="bt-alert-state">{stage.label}</b>
-      </div>
-
-      <div
-        className={"bt-resolve-mini" + (r <= 1 ? " is-low" : "")}
-        role="meter"
-        aria-label={`对手气势 ${r} / ${safeResMax}`}
-        aria-valuemin={0}
-        aria-valuemax={safeResMax}
-        aria-valuenow={r}
-        title="打空对手气势或洗劫空卡页即可完胜"
-      >
-        <span className="bt-resolve-mini-label">气势</span>
-        <span className="bt-resolve-mini-track" style={{ "--seg": safeResMax }}>
-          {Array.from({ length: safeResMax }, (_, i) => (
-            <i key={i} className={i < r ? "is-on" : ""} />
-          ))}
-        </span>
-        <b>{r}/{safeResMax}</b>
-      </div>
+    <div
+      className={"ds-resolve" + (v <= Math.max(1, Math.floor(safeMax / 4)) ? " is-low" : "")}
+      role="meter"
+      aria-label={`对手气势 ${v} / ${safeMax}`}
+      aria-valuemin={0}
+      aria-valuemax={safeMax}
+      aria-valuenow={v}
+      title="打空对手气势，或洗劫空卡页即可完胜"
+    >
+      <span className="ds-meter-tag">气势</span>
+      <span className="ds-resolve-track" style={{ "--seg": safeMax }}>
+        <span className="ds-resolve-ghost" key={hitKey} style={{ width: `${pct}%` }} />
+        <span className="ds-resolve-fill" style={{ width: `${pct}%` }} />
+        <span className="ds-resolve-ticks" aria-hidden="true" />
+      </span>
+      <b className="ds-resolve-num">
+        {v}
+        <small>/{safeMax}</small>
+      </b>
     </div>
   );
 }
 
-function PouchPageStrip({
-  pouch,
-  canAct,
-  canLockTarget,
-  chosenIndex,
-  onChoose,
-  onZoomPouch,
-  onHiddenTap,
-}) {
-  const cards = Array.isArray(pouch?.cards) ? pouch.cards : [];
-  const coins = pouch?.coins;
-  const hasVisibleCard = cards.some((c) => c && !c.hidden);
-
+function AlertMeter({ value, max }) {
+  const safeMax = Math.max(1, Number(max) || 3);
+  const a = Math.max(0, Math.min(safeMax, Number(value) || 0));
+  const stage = ALERT_STAGES[Math.min(ALERT_STAGES.length - 1, a)] || ALERT_STAGES[0];
   return (
-    <div className="bt-pouch-page" aria-label="对手卡页">
-      <div className="bt-pouch-head">
-        <span className="bt-pouch-label">对手卡页</span>
-        <span className={"bt-pouch-coins" + (coins == null ? " is-hidden" : "")}>
-          <Coin size="xs" />
-          <b>{coins == null ? "？" : Number(coins).toLocaleString("zh-CN")}</b>
+    <div
+      className={"ds-alert is-" + stage.tone}
+      role="meter"
+      aria-label={`对手警戒 ${a} / ${safeMax}（${stage.label}）`}
+      aria-valuemin={0}
+      aria-valuemax={safeMax}
+      aria-valuenow={a}
+      title="警戒越高，对手越凶；拉满时露出破绽，反射可一击反杀"
+    >
+      <span className="ds-meter-tag">警戒</span>
+      <span className="ds-alert-pips" aria-hidden="true">
+        {Array.from({ length: safeMax }, (_, i) => (
+          <i key={i} className={i < a ? "is-on" : ""} />
+        ))}
+      </span>
+      <b className="ds-alert-state">{stage.label}</b>
+    </div>
+  );
+}
+
+function IntentRow({ intent, charging }) {
+  const known = Boolean(intent);
+  const kind = intent?.kind || "unknown";
+  const tone = known ? INTENT_TONE[kind] || "calm" : "unknown";
+  return (
+    <div
+      className={"ds-intent is-" + tone + (intent?.charged || charging ? " is-charged" : "")}
+      role="status"
+      aria-label={known ? `对手下一步：${intent.label}` : "对手下一步：看不透"}
+    >
+      <span className="ds-intent-icon" aria-hidden="true">
+        {known ? <IntentGlyph kind={kind} size={16} /> : <b>？</b>}
+      </span>
+      <span className="ds-intent-copy">
+        <small>下一步</small>
+        <span>{known ? intent.label : "看不透 · 窥探类咒语可看穿"}</span>
+      </span>
+    </div>
+  );
+}
+
+function FoeFlags({ npcStatus }) {
+  if (!npcStatus?.wall && !npcStatus?.stunned && !npcStatus?.pinned) return null;
+  return (
+    <ul className="ds-flags" aria-label="对手状态">
+      {npcStatus.wall && (
+        <li className="ds-flag is-wall" title="对手竖着防壁：大多数偷牌会被挡下">
+          <BattleStatusGlyph kind="wall" size={13} />
+          防壁
+        </li>
+      )}
+      {npcStatus.stunned && (
+        <li className="ds-flag is-stun" title="对手被震住，下回合无法行动">
+          <IntentGlyph kind="stunned" size={13} />
+          震晕
+        </li>
+      )}
+      {npcStatus.pinned && (
+        <li className="ds-flag is-pinned" title="磁力锁足：对手无法开溜">
+          <Crosshair size={12} aria-hidden="true" />
+          锁足
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function PortraitStage({ portraitKey, name, mood, fx, fxKey, stunned, walled, charging, floaters }) {
+  return (
+    <div
+      className={
+        "ds-portrait" +
+        (fx ? " fx-" + fx : "") +
+        (stunned ? " is-stunned" : "") +
+        (walled ? " is-walled" : "") +
+        (charging ? " is-charging" : "")
+      }
+    >
+      <div className="ds-portrait-frame" key={fx ? `fx-${fxKey}` : "still"}>
+        <FoePortrait portraitKey={portraitKey} mood={mood} title={`${name}的头像`} />
+        <span className="ds-portrait-flash" aria-hidden="true" />
+      </div>
+      {walled && <span className="ds-portrait-wall" aria-hidden="true" />}
+      {stunned && (
+        <span className="ds-stun-orbit" aria-hidden="true">
+          <i />
+          <i />
+          <i />
         </span>
-        {pouch?.topRank && (
-          <span className="bt-pouch-top" data-rank={rankKey(pouch.topRank)}>
-            最高 {rankKey(pouch.topRank)}
-          </span>
-        )}
-        {pouch?.hasNew && (
-          <span className="bt-pouch-new-hint">
-            <Sparkles size={11} aria-hidden="true" />
-            藏有未收录新卡
-          </span>
+      )}
+      <span className="ds-portrait-burst" key={fx === "hit" ? `b-${fxKey}` : "b"} aria-hidden="true" />
+      <span className="ds-floaters" aria-hidden="true">
+        {floaters.map((f) => (
+          <b key={f.id} className={"ds-floater is-" + f.tone}>
+            {f.text}
+          </b>
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function FeedLine({ line, pending, foeName, playing, error, onAdvance, onSkip }) {
+  const who = pending ? "pending" : line?.who || "sys";
+  const speaker = who === "npc" ? foeName : who === "you" ? "你" : who === "pending" ? "" : "战报";
+  const text = pending ? "念力涌动中……" : line?.text || "";
+  return (
+    <div
+      className={"ds-feed is-" + who + (line?.tone ? " tone-" + line.tone : "") + (playing ? " is-live" : "")}
+      onClick={playing ? onAdvance : undefined}
+      role="log"
+      aria-live="polite"
+    >
+      <div className="ds-feed-bubble" key={`${who}-${text}`}>
+        {speaker && <span className="ds-feed-speaker">{speaker}</span>}
+        <p className="ds-feed-text">
+          <CoinText text={text} />
+        </p>
+        {playing && (
+          <button
+            type="button"
+            className="ds-skip"
+            onClick={(e) => {
+              e.stopPropagation();
+              playClick();
+              onSkip();
+            }}
+          >
+            跳过
+          </button>
         )}
       </div>
-
-      <ul className="bt-pouch-grid">
-        {cards.map((c, i) => {
-          if (c?.hidden) {
-            const auraTier = getRarityTier({ rank: c.auraRank || "C" });
-            return (
-              <li key={`h-${i}`} className="bt-pouch-item">
-                <button
-                  type="button"
-                  className={"bt-pocket-card is-back" + (c.isAlt ? " is-alt-aura" : "")}
-                  data-rank={rankKey(c.auraRank)}
-                  aria-label={`未翻开的口袋卡（隐约透出 ${rankKey(c.auraRank)} 级光晕）`}
-                  title="先打出看牌咒语（偷窥/透视/念视）即可翻开并放大查看"
-                  onClick={() => {
-                    playLockedTap();
-                    onHiddenTap?.();
-                  }}
-                >
-                  <CardBack auraTier={auraTier} isAlt={Boolean(c.isAlt)} compact />
-                  {c.isNew && <span className="bt-new-pill">NEW</span>}
-                  <span className="bt-back-rank-dot" data-rank={rankKey(c.auraRank)} aria-hidden="true" />
-                </button>
-              </li>
-            );
-          }
-
-          const locked = chosenIndex === i;
-          return (
-            <li key={`${c.id}-${i}`} className="bt-pouch-item">
-              <div className={"bt-pocket-wrap" + (locked ? " is-locked" : "")}>
-                <button
-                  type="button"
-                  className={"bt-pocket-card is-revealed" + (locked ? " is-chosen-target" : "")}
-                  data-rank={rankKey(c.rank)}
-                  aria-label={`点击放大查看：${c.name || c.id}（${rankKey(c.rank)} 级${c.isNew ? "，图鉴未收录" : ""}）`}
-                  onClick={() => {
-                    playClick();
-                    onZoomPouch?.(i);
-                  }}
-                >
-                  <Art id={c.id} variant={c.variant} />
-                  {c.isNew && <span className="bt-new-pill">NEW</span>}
-                  <span className="bt-zoom-chip" aria-hidden="true">
-                    <ZoomIn size={11} />
-                  </span>
-                  <span className="bt-pocket-foot">
-                    <b className="bt-pocket-name">{c.name || c.id}</b>
-                    <i className="bt-pocket-rank" data-rank={rankKey(c.rank)}>
-                      {rankKey(c.rank)}
-                    </i>
-                  </span>
-                </button>
-                {canAct && canLockTarget && (
-                  <button
-                    type="button"
-                    className={"bt-lock-pin" + (locked ? " is-on" : "")}
-                    aria-pressed={locked}
-                    aria-label={locked ? `取消锁定 ${c.name}` : `锁定 ${c.name} 为偷窃目标`}
-                    title={locked ? "已锁定为下次偷窃目标（点击取消）" : "锁定为下次偷窃目标"}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      playClick();
-                      onChoose?.(locked ? null : i);
-                    }}
-                  >
-                    <Crosshair size={12} aria-hidden="true" />
-                    <span>{locked ? "已锁" : "锁定"}</span>
-                  </button>
-                )}
-              </div>
-            </li>
-          );
-        })}
-        {cards.length === 0 && <li className="bt-pouch-empty">对手卡页已洗劫一空</li>}
-      </ul>
-
-      {hasVisibleCard && (
-        <p className="bt-pouch-tip">
-          <ZoomIn size={12} aria-hidden="true" />
-          点击已翻开卡牌放大端详 · 放大页可直接偷走或锁定目标
+      {error && !playing && (
+        <p className="ds-error" role="alert">
+          {error}
         </p>
       )}
     </div>
   );
 }
 
-/**
- * Click-to-zoom lightbox for opponent's revealed card page, player's loot bag,
- * or active Book! armory cards. Click the card, backdrop, 「缩小」 button, or Esc to zoom out.
- */
-function OpponentPageZoom({
-  zoomState,
-  byId,
-  bookState,
-  canAct,
-  castsLeft,
-  chosenPouchIndex,
-  targetableSpells,
-  onNavigate,
-  onToggleLock,
-  onQuickSteal,
-  onClose,
-}) {
-  const closeBtnRef = useRef(null);
+function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenTap, pageRef }) {
+  const cards = Array.isArray(pouch?.cards) ? pouch.cards : [];
+  const coins = pouch?.coins;
+  const hidden = cards.filter((c) => c?.hidden).length;
+  return (
+    <section className={"ds-page" + (targeting ? " is-targeting" : "")} aria-label="对手卡页" ref={pageRef}>
+      <header className="ds-page-head">
+        <span className="ds-page-title">对手卡页</span>
+        <span className={"ds-page-coins" + (coins == null ? " is-hidden" : "")} title={coins == null ? "钱袋未看穿" : "对手钱袋"}>
+          <Coin size="xs" />
+          <b>{coins == null ? "？" : Number(coins).toLocaleString("zh-CN")}</b>
+        </span>
+        {pouch?.topRank && (
+          <span className="ds-page-top" data-rank={rankKey(pouch.topRank)}>
+            最高 {rankKey(pouch.topRank)}
+          </span>
+        )}
+        {pouch?.hasNew && (
+          <span className="ds-page-new">
+            <Sparkles size={11} aria-hidden="true" />
+            藏有新卡
+          </span>
+        )}
+        <span className="ds-page-count">
+          {cards.length - hidden}/{cards.length} 已翻开
+        </span>
+      </header>
 
+      {targeting && <p className="ds-target-hint">点选一张已翻开的卡作为偷取目标 · 不选则随机</p>}
+
+      <ul className="ds-page-cards">
+        {cards.map((c, i) => {
+          if (c?.hidden) {
+            const auraTier = getRarityTier({ rank: c.auraRank || "C" });
+            return (
+              <li key={`h-${i}`} className="ds-slot">
+                <button
+                  type="button"
+                  className={"ds-pcard is-back" + (c.isAlt ? " is-alt" : "")}
+                  data-rank={rankKey(c.auraRank)}
+                  aria-label={`未翻开的卡（隐约透出 ${rankKey(c.auraRank)} 级光晕）`}
+                  onClick={() => {
+                    playLockedTap();
+                    onHiddenTap?.();
+                  }}
+                >
+                  <CardBack auraTier={auraTier} isAlt={Boolean(c.isAlt)} compact />
+                  <span className="ds-aura" data-rank={rankKey(c.auraRank)} aria-hidden="true" />
+                  {c.isNew && <span className="ds-new">NEW</span>}
+                </button>
+              </li>
+            );
+          }
+          const chosen = chosenIndex === i;
+          return (
+            <li key={`${c.id}-${i}`} className="ds-slot">
+              <button
+                type="button"
+                className={"ds-pcard is-face" + (chosen ? " is-chosen" : "") + (targeting ? " is-target" : "")}
+                data-rank={rankKey(c.rank)}
+                aria-pressed={targeting ? chosen : undefined}
+                aria-label={
+                  targeting
+                    ? `${chosen ? "取消目标" : "设为偷取目标"}：${c.name || c.id}（${rankKey(c.rank)} 级）`
+                    : `放大查看：${c.name || c.id}（${rankKey(c.rank)} 级${c.isNew ? "，图鉴未收录" : ""}）`
+                }
+                onClick={() => onCardTap(i)}
+              >
+                <Art id={c.id} variant={c.variant} />
+                <span className="ds-pcard-rank" data-rank={rankKey(c.rank)}>
+                  {rankKey(c.rank)}
+                </span>
+                {c.isNew && <span className="ds-new">NEW</span>}
+                <span className="ds-pcard-name">{c.name || c.id}</span>
+                {targeting && (
+                  <span className="ds-reticle" aria-hidden="true">
+                    <Crosshair size={22} />
+                  </span>
+                )}
+                {chosen && <span className="ds-chosen-tag">目标</span>}
+              </button>
+              {targeting && (
+                <button
+                  type="button"
+                  className="ds-pcard-zoom"
+                  aria-label={`放大查看 ${c.name || c.id}`}
+                  onClick={() => {
+                    playClick();
+                    onZoom(i);
+                  }}
+                >
+                  <ZoomIn size={12} aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+        {cards.length === 0 && <li className="ds-page-empty">卡页已被洗劫一空</li>}
+      </ul>
+    </section>
+  );
+}
+
+function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, activeLogText, meHit }) {
+  const lootCards = Array.isArray(view.loot?.cards) ? view.loot.cards : [];
+  const lootCoins = Math.max(0, Number(view.loot?.coins) || 0);
+  const status = Array.isArray(view.player?.status) ? view.player.status : [];
+  const armory = Array.isArray(view.activeArmory) ? view.activeArmory : [];
+  const hasDecoy = Boolean(view.player?.hasFakeDecoy);
+  const empty = lootCards.length === 0 && lootCoins <= 0;
+  return (
+    <section className={"ds-tray" + (meHit ? " is-hit" : "")} aria-label="你的战利品与防护" ref={lootRef}>
+      <div className="ds-loot" key={`loot-${pulseKey}`}>
+        <span className="ds-loot-bag" ref={bagRef} aria-hidden="true">
+          <AdvLootBagGlyph size={22} />
+        </span>
+        <span className="ds-loot-coins">
+          <Coins value={lootCoins} size="sm" />
+        </span>
+        <ul className="ds-loot-cards" aria-label="本场战利品">
+          {lootCards.map((c, i) => (
+            <li key={`${c.id}-${i}`}>
+              <button
+                type="button"
+                className="ds-mini"
+                data-rank={rankKey(c.rank)}
+                title={`${c.name || c.id} · ${rankKey(c.rank)}`}
+                aria-label={`放大查看战利品：${c.name || c.id}`}
+                onClick={() => {
+                  playClick();
+                  onZoomLoot(i);
+                }}
+              >
+                <Art id={c.id} variant={c.variant} />
+                <i>{rankKey(c.rank)}</i>
+              </button>
+            </li>
+          ))}
+          {empty && <li className="ds-loot-empty">偷到的卡与金币装进这里</li>}
+        </ul>
+        {Number(view.walletLost) > 0 && (
+          <span className="ds-lost" title="被对手顺走的金币">
+            −<Coins value={view.walletLost} size="xs" />
+          </span>
+        )}
+      </div>
+
+      {(status.length > 0 || hasDecoy || armory.length > 0) && (
+        <div className="ds-guard-row">
+          {status.length > 0 || hasDecoy ? (
+            <ul className="ds-status" aria-label="你的防护">
+              {status.map((s) => (
+                <li key={s.kind} className={"ds-pip is-" + s.kind} title={s.label}>
+                  <BattleStatusGlyph kind={s.kind} size={13} />
+                  <span>{s.label}</span>
+                  {s.kind !== "fortress" && <b>{s.count}</b>}
+                </li>
+              ))}
+              {hasDecoy && (
+                <li className="ds-pip is-decoy" title="手头持有「赝品」：被偷时有概率暗中掉包并震晕对手">
+                  <Shield size={12} aria-hidden="true" />
+                  <span>赝品诱饵</span>
+                </li>
+              )}
+            </ul>
+          ) : null}
+          {armory.length > 0 && (
+            <ul className="ds-armory" aria-label="Book! 出战武装">
+              {armory.map((a, idx) => {
+                const triggered = Boolean(activeLogText && a.name && activeLogText.includes(a.name));
+                return (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      className={"ds-arm" + (triggered ? " is-triggered" : "")}
+                      title={`${a.name}：${a.effectLine}`}
+                      aria-label={`Book! 武装 ${a.name}：${a.effectLine}（点击放大）`}
+                      onClick={() => {
+                        playClick();
+                        onZoomArmory(idx);
+                      }}
+                    >
+                      <Art id={a.id} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SpellCard({ spell, selected, disabled, hasLoot, onHover, onTap }) {
+  const group = spell.group || "steal";
+  const empty = spell.count <= 0;
+  const escapeReady = group === "escape" && hasLoot && !empty;
+  return (
+    <li className="ds-hand-slot">
+      <button
+        type="button"
+        className={
+          "ds-spell is-" + group + (selected ? " is-selected" : "") + (empty ? " is-empty" : "") + (escapeReady ? " is-escape-ready" : "")
+        }
+        data-rank={rankKey(spell.rank)}
+        aria-pressed={selected}
+        disabled={disabled}
+        aria-label={`${spell.name}（${rankKey(spell.rank)} 级 · ${GROUP_FULL_LABEL[group] || "咒语"}）×${spell.count}${selected ? "，再点一次施放" : ""}`}
+        onMouseEnter={() => onHover(spell.id)}
+        onMouseLeave={() => onHover(null)}
+        onClick={() => onTap(spell)}
+      >
+        <Art id={spell.id} />
+        <span className="ds-spell-verb">{GROUP_LABEL[group] || "咒"}</span>
+        <span className="ds-spell-rank" data-rank={rankKey(spell.rank)}>
+          {rankKey(spell.rank)}
+        </span>
+        <span className="ds-spell-name">{spell.name}</span>
+        <span className="ds-spell-count">{empty ? "用完" : `×${spell.count}`}</span>
+        {escapeReady && <span className="ds-spell-flag">带赃跑</span>}
+        {selected && !empty && <span className="ds-spell-again">再点施放</span>}
+      </button>
+    </li>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Zoom lightbox (foe page / loot / armory)
+ * ------------------------------------------------------------------------- */
+
+function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIndex, targetableSpells, onNavigate, onToggleLock, onQuickSteal, onClose }) {
+  const closeBtnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => closeBtnRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(raf);
@@ -383,14 +612,16 @@ function OpponentPageZoom({
   const isPouch = source === "pouch";
   const pouchIndex = entry.pouchIndex;
   const isLocked = isPouch && chosenPouchIndex === pouchIndex;
-  const hasMultiple = items.length > 1;
-
-  const sourceTag =
-    source === "pouch" ? "对手卡页 · 放大端详" : source === "loot" ? "战利品袋 · 放大端详" : "Book! 出战武装 · 放大端详";
+  const many = items.length > 1;
+  const sourceTag = source === "pouch" ? "对手卡页" : source === "loot" ? "本场战利品" : "Book! 出战武装";
+  const go = (d) => {
+    playClick();
+    onNavigate((safeIdx + d + items.length) % items.length);
+  };
 
   return (
     <div
-      className="bt-zoom-veil"
+      className="ds-zoom-veil"
       role="dialog"
       aria-modal="true"
       aria-label={`放大查看卡牌：${fullCard.name}`}
@@ -401,157 +632,115 @@ function OpponentPageZoom({
         }
       }}
     >
-      <div className="bt-zoom-shell">
-        <div className="bt-zoom-bar">
-          <span className="bt-zoom-eyebrow">{sourceTag}</span>
-          {hasMultiple && (
-            <span className="bt-zoom-counter">
+      <div className="ds-zoom">
+        <header className="ds-zoom-bar">
+          <span className="ds-zoom-src">{sourceTag}</span>
+          {many && (
+            <span className="ds-zoom-count">
               {safeIdx + 1} / {items.length}
             </span>
           )}
           <button
             ref={closeBtnRef}
             type="button"
-            className="bt-zoom-close"
+            className="ds-zoom-close"
             onClick={() => {
               playClick();
               onClose();
             }}
           >
-            <ZoomOut size={16} aria-hidden="true" />
-            <span>缩小返回</span>
+            <ZoomOut size={15} aria-hidden="true" />
+            <span>返回对决</span>
           </button>
-        </div>
+        </header>
 
-        <div className="bt-zoom-stage">
-          {hasMultiple && (
-            <button
-              type="button"
-              className="bt-zoom-nav is-prev"
-              aria-label="上一张卡"
+        <div className="ds-zoom-body">
+          <div className="ds-zoom-card">
+            {many && (
+              <button type="button" className="ds-zoom-nav is-prev" aria-label="上一张" onClick={() => go(-1)}>
+                <ChevronLeft size={22} aria-hidden="true" />
+              </button>
+            )}
+            <div
+              className="ds-zoom-face"
+              role="button"
+              tabIndex={0}
+              aria-label="点击卡牌返回对决"
               onClick={() => {
-                playClick();
-                onNavigate((safeIdx - 1 + items.length) % items.length);
-              }}
-            >
-              <ChevronLeft size={22} aria-hidden="true" />
-            </button>
-          )}
-
-          <div
-            className="bt-zoom-card-frame"
-            role="button"
-            tabIndex={0}
-            aria-label="点击卡牌缩小返回对决"
-            title="点击卡牌缩小返回对决"
-            onClick={() => {
-              playClick();
-              onClose();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
                 playClick();
                 onClose();
-              }
-            }}
-          >
-            <CardFace card={fullCard} variant={variant} tilt showcase />
-            <span className="bt-zoom-click-hint">
-              <ZoomOut size={12} aria-hidden="true" />
-              点击卡牌缩小
-            </span>
-          </div>
-
-          {hasMultiple && (
-            <button
-              type="button"
-              className="bt-zoom-nav is-next"
-              aria-label="下一张卡"
-              onClick={() => {
-                playClick();
-                onNavigate((safeIdx + 1) % items.length);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  playClick();
+                  onClose();
+                }
               }}
             >
-              <ChevronRight size={22} aria-hidden="true" />
-            </button>
-          )}
+              <CardFace card={fullCard} variant={variant} tilt showcase />
+            </div>
+            {many && (
+              <button type="button" className="ds-zoom-nav is-next" aria-label="下一张" onClick={() => go(1)}>
+                <ChevronRight size={22} aria-hidden="true" />
+              </button>
+            )}
+          </div>
 
-          <aside className="bt-zoom-info gi-paper">
-            <div className="bt-zoom-head">
-              <span className="bt-zoom-num">№ {fullCard.number || fullCard.id}</span>
-              <span className="bt-zoom-rank" data-rank={rankKey(fullCard.rank || entry.rank)}>
+          <aside className="ds-zoom-info gi-paper">
+            <div className="ds-zoom-head">
+              <span className="ds-zoom-num">№ {fullCard.number || fullCard.id}</span>
+              <span className="ds-zoom-rank" data-rank={rankKey(fullCard.rank || entry.rank)}>
                 {rankKey(fullCard.rank || entry.rank)} 级
               </span>
-              {variant === "alt" && <span className="bt-zoom-alt-pill">全幅异画</span>}
+              {variant === "alt" && <span className="ds-zoom-alt">全幅异画</span>}
             </div>
-
-            <h3 className="bt-zoom-name">{fullCard.name}</h3>
-
+            <h3 className="ds-zoom-name">{fullCard.name}</h3>
             {isPouch && (
-              <div className={"bt-zoom-dex " + (entry.isNew ? "is-new" : "is-owned")}>
-                {entry.isNew
-                  ? "图鉴未收录 · 抢到手立即解锁新图鉴"
-                  : `图鉴已收录 · 当前持有 ×${Math.max(1, Number(entry.ownedCopies) || 1)}（再得可推进突破）`}
-              </div>
+              <p className={"ds-zoom-dex " + (entry.isNew ? "is-new" : "is-owned")}>
+                {entry.isNew ? "图鉴未收录 · 抢到即解锁" : `图鉴已收录 · 持有 ×${Math.max(1, Number(entry.ownedCopies) || 1)}`}
+              </p>
             )}
-
             {primary?.effectLine && (
-              <div className="bt-zoom-effect">
+              <div className="ds-zoom-effect">
                 <small>Book! 出战效果</small>
                 <p>{primary.effectLine}</p>
               </div>
             )}
-
-            {isPouch && canAct && castsLeft > 0 && (
-              <div className="bt-zoom-actions">
+            {isPouch && canAct && castsLeft > 0 && targetableSpells.length > 0 && (
+              <div className="ds-zoom-actions">
                 <button
                   type="button"
-                  className={"gi-btn gi-btn--paper bt-zoom-lock-btn" + (isLocked ? " is-locked" : "")}
+                  className={"gi-btn gi-btn--paper gi-btn--sm ds-zoom-lock" + (isLocked ? " is-locked" : "")}
                   onClick={() => {
                     playClick();
                     onToggleLock(pouchIndex);
                   }}
                 >
-                  <Crosshair size={16} aria-hidden="true" />
-                  <span>{isLocked ? "已锁定目标（点此取消）" : "锁定为偷窃目标"}</span>
+                  <Crosshair size={15} aria-hidden="true" />
+                  {isLocked ? "已设为目标（取消）" : "设为偷取目标"}
                 </button>
-
-                {targetableSpells.length > 0 && (
-                  <div className="bt-zoom-steals">
-                    <small>立即指定偷取这张卡</small>
-                    <div className="bt-zoom-steal-row">
-                      {targetableSpells.map((sp) => (
-                        <button
-                          key={sp.id}
-                          type="button"
-                          className="gi-btn bt-zoom-steal-btn"
-                          onClick={() => onQuickSteal(sp, pouchIndex)}
-                        >
-                          <SpellGroupGlyph group="steal" size={15} />
-                          <span>用「{sp.name}」偷走</span>
-                          <em>×{sp.count}</em>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                {targetableSpells.map((sp) => (
+                  <button key={sp.id} type="button" className="gi-btn gi-btn--coral ds-zoom-steal" onClick={() => onQuickSteal(sp, pouchIndex)}>
+                    <SpellGroupGlyph group="steal" size={15} />
+                    <span>用「{sp.name}」偷走</span>
+                    <em>×{sp.count}</em>
+                  </button>
+                ))}
               </div>
             )}
-
-            <p className="bt-zoom-footnote">点击卡牌、空白处或按 Esc 缩小返回</p>
           </aside>
         </div>
 
-        {hasMultiple && (
-          <div className="bt-zoom-dots" role="tablist" aria-label="切换查看本页其他卡牌">
+        {many && (
+          <div className="ds-zoom-dots" role="tablist" aria-label="切换卡牌">
             {items.map((it, idx) => (
               <button
                 key={`${it.id}-${idx}`}
                 type="button"
                 role="tab"
                 aria-selected={idx === safeIdx}
-                className={"bt-zoom-dot" + (idx === safeIdx ? " is-now" : "")}
+                className={"ds-zoom-dot" + (idx === safeIdx ? " is-now" : "")}
                 onClick={() => {
                   playClick();
                   onNavigate(idx);
@@ -566,129 +755,11 @@ function OpponentPageZoom({
   );
 }
 
-function IntentBubble({ intent, fx }) {
-  const known = Boolean(intent);
-  const kind = intent?.kind || "unknown";
-  return (
-    <div
-      className={
-        "bt-intent" +
-        (known ? " is-" + kind : " is-unknown") +
-        (intent?.charged ? " is-charged" : "") +
-        (fx === "foeCharge" ? " is-flare" : "")
-      }
-      role="status"
-      aria-label={known ? `对手下一步：${intent.label}` : "对手下一步：看不透"}
-    >
-      <span className="bt-intent-icon" aria-hidden="true">
-        {known ? <IntentGlyph kind={kind} size={18} /> : <b>？</b>}
-      </span>
-      <span className="bt-intent-copy">
-        <small>对手预告</small>
-        <span className="bt-intent-label">{known ? intent.label : "未知意图"}</span>
-      </span>
-    </div>
-  );
-}
+/* ---------------------------------------------------------------------------
+ * Outcome
+ * ------------------------------------------------------------------------- */
 
-function StatusPips({ status, hasFakeDecoy }) {
-  const list = Array.isArray(status) ? status : [];
-  if (list.length === 0 && !hasFakeDecoy) return null;
-  return (
-    <ul className="bt-status" aria-label="你的防护">
-      {list.map((s) => (
-        <li key={s.kind} className={"bt-pip is-" + s.kind} title={s.label}>
-          <BattleStatusGlyph kind={s.kind} size={14} />
-          <span className="bt-pip-label">{s.label}</span>
-          {s.kind !== "fortress" && <b>{s.count}</b>}
-        </li>
-      ))}
-      {hasFakeDecoy && (
-        <li className="bt-pip is-decoy" title="手头持有「1020 赝品」，遭对手偷窃时有概率暗中掉包并震晕对手">
-          <Shield size={13} aria-hidden="true" />
-          <span className="bt-pip-label">赝品诱饵</span>
-        </li>
-      )}
-    </ul>
-  );
-}
-
-function ArmoryStrip({ items, activeLogText, onZoomArmory }) {
-  if (!Array.isArray(items) || items.length === 0) return null;
-  return (
-    <div className="bt-armory-strip" aria-label="Book! 出战武装生效中">
-      <span className="bt-armory-head">
-        <Shield size={12} aria-hidden="true" />
-        Book! 武装
-      </span>
-      <ul className="bt-armory-list">
-        {items.map((a, idx) => {
-          const triggered = Boolean(activeLogText && a.name && activeLogText.includes(a.name));
-          return (
-            <li key={a.id}>
-              <button
-                type="button"
-                className={"bt-armory-chip" + (triggered ? " is-triggered" : "")}
-                title={`${a.name}（${a.effectLine}）· 点击放大查看`}
-                onClick={() => {
-                  playClick();
-                  onZoomArmory?.(idx);
-                }}
-              >
-                <Art id={a.id} />
-                <span className="bt-armory-name">{a.name}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
-
-function SpellCard({ spell, disabled, hasLoot, onHover, onCast }) {
-  const group = spell.group || "steal";
-  const highlightEscape = group === "escape" && hasLoot && spell.count > 0;
-  return (
-    <li>
-      <button
-        type="button"
-        className={
-          "bt-spell is-" +
-          group +
-          (spell.count <= 0 ? " is-empty" : "") +
-          (highlightEscape ? " is-escape-ready" : "")
-        }
-        data-rank={rankKey(spell.rank)}
-        disabled={disabled}
-        aria-label={`${spell.name}（${rankKey(spell.rank)} 级 · ${GROUP_FULL_LABEL[group] || "咒语"}）×${spell.count}：${spell.text || ""}`}
-        onMouseEnter={() => onHover?.(spell)}
-        onFocus={() => onHover?.(spell)}
-        onMouseLeave={() => onHover?.(null)}
-        onBlur={() => onHover?.(null)}
-        onClick={() => onCast(spell)}
-      >
-        <Art id={spell.id} />
-        <span className="bt-spell-verb">{GROUP_LABEL[group] || "咒"}</span>
-        <span className="bt-spell-rank" data-rank={rankKey(spell.rank)}>
-          {rankKey(spell.rank)}
-        </span>
-        {spell.count !== 1 && (
-          <span className="bt-spell-count" aria-hidden="true">
-            {spell.count > 0 ? `×${spell.count}` : "用完"}
-          </span>
-        )}
-        {highlightEscape && <span className="bt-escape-tag">带赃跑</span>}
-        <span className="bt-spell-name">
-          <SpellGroupGlyph group={group} size={11} />
-          {spell.name}
-        </span>
-      </button>
-    </li>
-  );
-}
-
-function OutcomeCard({ outcome, onClose }) {
+function OutcomeCard({ outcome, portraitKey, foeName, onClose }) {
   const btnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
@@ -702,35 +773,38 @@ function OutcomeCard({ outcome, onClose }) {
   const text = nothing && outcome?.result === "escaped" ? "你成功脱身了。" : cleanText(outcome?.text || meta.sub);
 
   return (
-    <div className="bt-outcome-veil" role="dialog" aria-modal="true" aria-label={`对决结束：${meta.title}`}>
-      <div className={"bt-outcome gi-paper is-" + meta.tone}>
-        <span className="bt-outcome-stamp">{meta.title}</span>
-        <p className="bt-outcome-text">
+    <div className="ds-outcome-veil" role="dialog" aria-modal="true" aria-label={`对决结束：${meta.title}`}>
+      <div className={"ds-outcome gi-paper is-" + meta.tone}>
+        <div className="ds-outcome-portrait">
+          <FoePortrait portraitKey={portraitKey} mood={meta.mood} title={`${foeName}的头像`} />
+        </div>
+        <span className="ds-outcome-stamp">{meta.title}</span>
+        <p className="ds-outcome-text">
           <CoinText text={text} />
         </p>
-        <div className="bt-outcome-gains">
+        <div className="ds-outcome-gains">
           {coins > 0 && (
-            <span className="bt-gain-coins">
+            <span className="ds-gain-coins">
               <Coins value={coins} sign="+" size="md" />
             </span>
           )}
           {cards.map((c, i) => (
-            <span key={`${c.id}-${i}`} className="bt-gain-card" style={{ "--i": i }}>
+            <span key={`${c.id}-${i}`} className="ds-gain-card" style={{ "--i": i }} data-rank={rankKey(c.rank)}>
               <Art id={c.id} variant={c.variant} />
-              {c.variant === "alt" && <i className="bt-gain-alt">全幅</i>}
+              {c.variant === "alt" && <i>全幅</i>}
             </span>
           ))}
-          {nothing && <span className="bt-gain-none">这一场没带走战利品</span>}
+          {nothing && <span className="ds-gain-none">这一场没带走战利品</span>}
         </div>
         {lost > 0 && (
-          <p className="bt-outcome-lost">
+          <p className="ds-outcome-lost">
             途中被顺走 <Coins value={lost} size="xs" />
           </p>
         )}
         <button
           ref={btnRef}
           type="button"
-          className="gi-btn gi-btn--lg bt-outcome-btn"
+          className="gi-btn gi-btn--lg ds-outcome-btn"
           onClick={() => {
             playClick();
             onClose?.();
@@ -744,7 +818,7 @@ function OutcomeCard({ outcome, onClose }) {
 }
 
 /* ---------------------------------------------------------------------------
- * Main Stage
+ * Stage
  * ------------------------------------------------------------------------- */
 
 export default function BattleStage({ battle, byId, coins = null, bookState = null, onAction, onClose }) {
@@ -752,9 +826,11 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const [phase, setPhase] = useState("idle"); // idle | pending | playing | ended
   const [lines, setLines] = useState([]);
   const [index, setIndex] = useState(0);
-  const [hoveredSpell, setHoveredSpell] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [hoverId, setHoverId] = useState(null);
+  const [filter, setFilter] = useState("all");
   const [chosenPouchIndex, setChosenPouchIndex] = useState(null);
-  const [zoomState, setZoomState] = useState(null); // { source: "pouch"|"loot"|"armory", items, cursor }
+  const [zoomState, setZoomState] = useState(null);
   const [outcome, setOutcome] = useState(null);
   const [error, setError] = useState("");
   const [nudge, setNudge] = useState("");
@@ -762,14 +838,19 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const [resolveOverride, setResolveOverride] = useState(null);
   const [lootPulseKey, setLootPulseKey] = useState(0);
   const [lastLine, setLastLine] = useState(null);
+  const [floaters, setFloaters] = useState([]);
 
   const pendingRef = useRef(null);
   const actingRef = useRef(false);
   const linesRef = useRef([]);
   const indexRef = useRef(0);
   const phaseRef = useRef("idle");
-  const prevLootCountRef = useRef(0);
+  const prevLootRef = useRef({ cards: battle?.loot?.cards?.length || 0, coins: Number(battle?.loot?.coins) || 0 });
+  const prevResolveRef = useRef(null);
+  const floaterSeq = useRef(0);
   const lootRef = useRef(null);
+  const bagRef = useRef(null);
+  const pageRef = useRef(null);
   const closeRef = useRef(null);
   const handRef = useRef(null);
   const seenSpellsRef = useRef(new Map());
@@ -784,22 +865,54 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     });
   }, [battle]);
 
-  // Clear stale chosenPouchIndex whenever opponent pouch shrinks or resets
   useEffect(() => {
     const cards = view?.pouch?.cards || [];
-    if (chosenPouchIndex !== null && (!cards[chosenPouchIndex] || cards[chosenPouchIndex].hidden)) {
-      setChosenPouchIndex(null);
-    }
+    if (chosenPouchIndex !== null && (!cards[chosenPouchIndex] || cards[chosenPouchIndex].hidden)) setChosenPouchIndex(null);
   }, [view?.pouch?.cards, chosenPouchIndex]);
 
-  // Pulse loot bag whenever a new card or coin arrives!
+  const pushFloater = useCallback(
+    (text, tone) => {
+      const id = ++floaterSeq.current;
+      setFloaters((list) => [...list.slice(-3), { id, text, tone }]);
+      setTimeout(() => setFloaters((list) => list.filter((f) => f.id !== id)), reduced ? 900 : 1300);
+    },
+    [reduced],
+  );
+
+  /* Loot arrivals: pulse the bag and fly the newest card from the foe page into it. */
   useEffect(() => {
-    const count = (view?.loot?.cards?.length || 0) + (view?.loot?.coins > 0 ? 1 : 0);
-    if (count > prevLootCountRef.current) {
-      setLootPulseKey((k) => k + 1);
+    const cardsNow = view?.loot?.cards?.length || 0;
+    const coinsNow = Number(view?.loot?.coins) || 0;
+    const prev = prevLootRef.current;
+    if (cardsNow > prev.cards || coinsNow > prev.coins) setLootPulseKey((k) => k + 1);
+    if (coinsNow > prev.coins) pushFloater(`+${coinsNow - prev.coins}`, "coin");
+    if (cardsNow > prev.cards && !reduced) {
+      const card = view.loot.cards[cardsNow - 1];
+      const from = pageRef.current?.getBoundingClientRect();
+      const to = bagRef.current?.getBoundingClientRect();
+      if (card && from && to && typeof document !== "undefined") {
+        const ghost = document.createElement("div");
+        ghost.className = "ds-fly-card";
+        ghost.innerHTML = `<img src="${thumbURL(card.id, card.variant)}" alt="" />`;
+        document.body.appendChild(ghost);
+        const sx = from.left + from.width / 2 - 34;
+        const sy = from.top + from.height / 2 - 47;
+        const ex = to.left + to.width / 2 - 34;
+        const ey = to.top + to.height / 2 - 47;
+        const anim = ghost.animate(
+          [
+            { transform: `translate(${sx}px, ${sy}px) scale(1.15) rotate(-6deg)`, opacity: 1 },
+            { transform: `translate(${(sx + ex) / 2}px, ${Math.min(sy, ey) - 60}px) scale(1) rotate(8deg)`, opacity: 1, offset: 0.5 },
+            { transform: `translate(${ex}px, ${ey}px) scale(0.3) rotate(0deg)`, opacity: 0.2 },
+          ],
+          { duration: 720, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+        anim.onfinish = () => ghost.remove();
+        anim.oncancel = () => ghost.remove();
+      }
     }
-    prevLootCountRef.current = count;
-  }, [view?.loot?.cards?.length, view?.loot?.coins]);
+    prevLootRef.current = { cards: cardsNow, coins: coinsNow };
+  }, [view?.loot?.cards, view?.loot?.coins, reduced, pushFloater]);
 
   /* Scroll lock, focus in, focus back out. */
   useEffect(() => {
@@ -813,20 +926,17 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     return () => {
       cancelAnimationFrame(raf);
       document.body.style.overflow = prev;
-      if (prevFocus instanceof HTMLElement && prevFocus !== document.body && prevFocus.isConnected) {
-        prevFocus.focus({ preventScroll: true });
-      }
+      if (prevFocus instanceof HTMLElement && prevFocus !== document.body && prevFocus.isConnected) prevFocus.focus({ preventScroll: true });
     };
   }, []);
 
-  /* Intro greeting: show immediately without blocking input! */
   useEffect(() => {
     const intro = normalizeLog(battle?.log);
     if (intro.length) setLastLine(intro[intro.length - 1]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* Battle hand: keep spells seen this duel, sorted into 4 crisp verb groups (看·抢·反·跑). */
+  /* Hand: every spell seen this duel, castable first, then 看·抢·反·跑. */
   const hand = useMemo(() => {
     const seen = seenSpellsRef.current;
     const now = new Map((view?.spells || []).map((s) => [s.id, s]));
@@ -841,17 +951,31 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       );
   }, [view?.spells]);
 
+  const groupCounts = useMemo(() => {
+    const out = { all: 0, peek: 0, steal: 0, guard: 0, escape: 0 };
+    for (const s of hand) {
+      if (s.count <= 0) continue;
+      out.all += 1;
+      if (out[s.group] != null) out[s.group] += 1;
+    }
+    return out;
+  }, [hand]);
+
+  const shownHand = filter === "all" ? hand : hand.filter((s) => s.group === filter);
   const castsLeft = Number(view?.castsLeft ?? 1);
   const canAct = phase === "idle" && Boolean(view) && !outcome;
+  const selected = selectedId ? hand.find((s) => s.id === selectedId) || null : null;
+  const previewSpell = (hoverId && hand.find((s) => s.id === hoverId)) || selected;
+  const revealedCount = (view?.pouch?.cards || []).filter((c) => c && !c.hidden).length;
+  const targeting = canAct && castsLeft > 0 && isTargetableSpell(selected, view) && revealedCount > 0;
 
-  const targetableSpells = useMemo(() => {
-    const allowAllSteals = Boolean(view?.player?.stealChooseCard);
-    return hand.filter(
-      (s) =>
-        s.count > 0 &&
-        (s.canTargetPouch || TARGETABLE_STEAL_IDS.has(String(s.id)) || (allowAllSteals && String(s.id) === "1006")),
-    );
-  }, [hand, view?.player?.stealChooseCard]);
+  const targetableSpells = useMemo(() => hand.filter((s) => isTargetableSpell(s, view)), [hand, view]);
+
+  /* Entering target mode on a short screen: bring the foe page into view. */
+  useEffect(() => {
+    if (!targeting) return;
+    pageRef.current?.scrollIntoView?.({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }, [targeting, reduced]);
 
   const finishPlayback = useCallback(() => {
     if (phaseRef.current === "ended") return;
@@ -901,38 +1025,29 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     setIndex(next);
   }, [finishPlayback]);
 
-  /* Fast beat auto-advance (no sluggish per-character typing!). */
   useEffect(() => {
     if (phase !== "playing") return undefined;
     const line = lines[index];
     if (!line) return undefined;
     const isImpact = ["reflect", "hitFoe", "hitMe", "flee"].includes(line.tone);
-    const delay = reduced
-      ? 360
-      : isImpact
-        ? BEAT_MS_IMPACT
-        : line.who === "sys"
-          ? BEAT_MS_FAST
-          : BEAT_MS_NORMAL;
+    const delay = reduced ? 380 : isImpact ? BEAT_MS_IMPACT : line.who === "sys" ? BEAT_MS_FAST : BEAT_MS_NORMAL;
     const t = setTimeout(advance, delay);
     return () => clearTimeout(t);
   }, [phase, lines, index, advance, reduced]);
 
-  /* Line entry: instant visual FX + sound. */
+  /* Beat entry: portrait reaction, stage FX and sound. */
   useEffect(() => {
     if (phase !== "playing") return;
     const line = lines[index];
     if (!line) return;
     setLastLine(line);
     const pending = pendingRef.current;
-    const tone = line.tone;
     let foe = null;
     let me = null;
-    switch (tone) {
+    switch (line.tone) {
       case "cast": {
         me = "cast";
-        const spell = pending?.spell;
-        playSpellCast(castSound(spell?.id, spell?.group), -0.3);
+        playSpellCast(castSound(pending?.spell?.id, pending?.spell?.group), -0.3);
         break;
       }
       case "hitFoe":
@@ -987,15 +1102,25 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
         break;
     }
     if (foe === "hit" || foe === "heal") {
-      const nextResolve = pending?.battle
-        ? pending.battle.resolve
-        : pending?.ended && pending?.outcome?.result === "win" ? 0 : null;
+      const nextResolve = pending?.battle ? pending.battle.resolve : pending?.ended && pending?.outcome?.result === "win" ? 0 : null;
       if (nextResolve != null) setResolveOverride(nextResolve);
     }
     if (foe || me) setFx((f) => ({ foe, me, key: f.key + 1 }));
   }, [phase, index, lines]);
 
-  /* Keyboard handling: Zoom modal takes priority (Esc closes zoom, Left/Right browses page). */
+  const resolveShown = resolveOverride ?? view?.resolve;
+
+  /* 气势 floaters on the portrait. */
+  useEffect(() => {
+    if (resolveShown == null) return;
+    const prev = prevResolveRef.current;
+    prevResolveRef.current = resolveShown;
+    if (prev == null || prev === resolveShown) return;
+    const d = resolveShown - prev;
+    pushFloater(d < 0 ? `气势 ${d}` : `气势 +${d}`, d < 0 ? "hit" : "heal");
+  }, [resolveShown, pushFloater]);
+
+  /* Keyboard: zoom first, then selection, then the stage. */
   useEffect(() => {
     const onKey = (e) => {
       if (zoomState) {
@@ -1005,11 +1130,9 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           setZoomState(null);
         } else if (e.key === "ArrowLeft" && zoomState.items.length > 1) {
           e.preventDefault();
-          playClick();
           setZoomState((z) => (z ? { ...z, cursor: (z.cursor - 1 + z.items.length) % z.items.length } : null));
         } else if (e.key === "ArrowRight" && zoomState.items.length > 1) {
           e.preventDefault();
-          playClick();
           setZoomState((z) => (z ? { ...z, cursor: (z.cursor + 1) % z.items.length } : null));
         }
         return;
@@ -1018,6 +1141,11 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
         if (phase === "playing" || phase === "pending") return;
         e.preventDefault();
         playClick();
+        if (selectedId) {
+          setSelectedId(null);
+          setChosenPouchIndex(null);
+          return;
+        }
         onClose?.();
         return;
       }
@@ -1028,7 +1156,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [zoomState, phase, onClose, advance]);
+  }, [zoomState, phase, onClose, advance, selectedId]);
 
   async function act(payload, spell) {
     if (!canAct || !onAction || actingRef.current) return;
@@ -1040,8 +1168,9 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     try {
       const res = await onAction(payload, lootRef.current);
       const nextLines = normalizeLog(res?.log);
-      const ended = Boolean(res?.ended);
-      const pending = { battle: res?.battle || null, ended, outcome: res?.outcome || null, spell };
+      const pending = { battle: res?.battle || null, ended: Boolean(res?.ended), outcome: res?.outcome || null, spell };
+      setSelectedId(null);
+      setHoverId(null);
       startPlayback(nextLines, pending);
     } catch (err) {
       actingRef.current = false;
@@ -1052,386 +1181,334 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   }
 
   function castSpell(spell, explicitPouchIndex = null) {
-    if (!canAct || spell.count <= 0 || castsLeft <= 0) return;
+    if (!canAct || !spell || spell.count <= 0 || castsLeft <= 0) return;
     playClick();
     const payload = { kind: "spell", spellId: spell.id };
-    const idxToUse = explicitPouchIndex !== null ? explicitPouchIndex : chosenPouchIndex;
-    const isTargetable =
-      spell.canTargetPouch ||
-      TARGETABLE_STEAL_IDS.has(String(spell.id)) ||
-      (view?.player?.stealChooseCard && String(spell.id) === "1006");
-    if (isTargetable && typeof idxToUse === "number") {
-      payload.targetPouchIndex = idxToUse;
-      setChosenPouchIndex(null);
-    }
+    const idx = explicitPouchIndex !== null ? explicitPouchIndex : chosenPouchIndex;
+    if (isTargetableSpell(spell, view) && typeof idx === "number") payload.targetPouchIndex = idx;
+    setChosenPouchIndex(null);
     act(payload, spell);
   }
 
-  function doStrike() {
+  function tapSpell(spell) {
     if (!canAct) return;
+    if (spell.count <= 0 || castsLeft <= 0) {
+      playLockedTap();
+      setSelectedId(spell.id);
+      return;
+    }
+    if (selectedId === spell.id) {
+      castSpell(spell);
+      return;
+    }
     playClick();
-    act({ kind: "strike" }, null);
+    setNudge("");
+    setSelectedId(spell.id);
+    if (!isTargetableSpell(spell, view)) setChosenPouchIndex(null);
   }
 
-  function shootBowArrow() {
-    if (!canAct || (Number(view?.player?.bowArrows) || 0) <= 0) return;
-    playClick();
-    act({ kind: "bow_arrow" }, null);
-  }
-
-  function tryFlee() {
+  function simple(kind) {
     if (!canAct) return;
+    if (kind === "bow_arrow" && (Number(view?.player?.bowArrows) || 0) <= 0) return;
+    if (kind === "pass" && !view?.canPass) return;
     playClick();
-    act({ kind: "flee" }, null);
-  }
-
-  function pass() {
-    if (!canAct || !view?.canPass) return;
-    playClick();
-    act({ kind: "pass" }, null);
+    act({ kind }, null);
   }
 
   function openPouchZoom(pouchIndex) {
     const cards = Array.isArray(view?.pouch?.cards) ? view.pouch.cards : [];
-    const revealedItems = cards
-      .map((c, idx) => (c && !c.hidden ? { ...c, pouchIndex: idx } : null))
-      .filter(Boolean);
-    const cursor = revealedItems.findIndex((it) => it.pouchIndex === pouchIndex);
-    if (cursor < 0) return;
-    setZoomState({ source: "pouch", items: revealedItems, cursor });
+    const items = cards.map((c, idx) => (c && !c.hidden ? { ...c, pouchIndex: idx } : null)).filter(Boolean);
+    const cursor = items.findIndex((it) => it.pouchIndex === pouchIndex);
+    if (cursor >= 0) setZoomState({ source: "pouch", items, cursor });
   }
 
-  function openLootZoom(lootIdx) {
+  function onPageCardTap(i) {
+    if (targeting) {
+      playClick();
+      setChosenPouchIndex((prev) => (prev === i ? null : i));
+      return;
+    }
+    playClick();
+    openPouchZoom(i);
+  }
+
+  function openLootZoom(i) {
     const cards = Array.isArray(view?.loot?.cards) ? view.loot.cards : [];
-    if (!cards[lootIdx]) return;
-    setZoomState({ source: "loot", items: cards, cursor: lootIdx });
+    if (cards[i]) setZoomState({ source: "loot", items: cards, cursor: i });
   }
 
-  function openArmoryZoom(armoryIdx) {
+  function openArmoryZoom(i) {
     const items = Array.isArray(view?.activeArmory) ? view.activeArmory : [];
-    if (!items[armoryIdx]) return;
-    setZoomState({ source: "armory", items, cursor: armoryIdx });
+    if (items[i]) setZoomState({ source: "armory", items, cursor: i });
+  }
+
+  function onHandWheel(e) {
+    const el = e.currentTarget;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY;
   }
 
   if (!view) return null;
 
-  const resolveShown = resolveOverride ?? view.resolve;
   const playing = phase === "playing";
-  const line = playing ? lines[index] : null;
+  const line = playing ? lines[index] : lastLine;
   const lootCards = Array.isArray(view.loot?.cards) ? view.loot.cards : [];
-  const lootCoins = Math.max(0, Number(view.loot?.coins) || 0);
-  const hasLoot = lootCards.length > 0 || lootCoins > 0;
+  const hasLoot = lootCards.length > 0 || (Number(view.loot?.coins) || 0) > 0;
   const turn = Math.max(1, Number(view.turn) || 1);
   const maxTurns = Math.max(turn, Number(view.maxTurns) || 6);
   const fleePct = Math.max(0, Math.min(100, Number(view.fleeChance) || 0));
   const lockedCard = chosenPouchIndex !== null ? view.pouch?.cards?.[chosenPouchIndex] : null;
-  const activeLogText = line?.text || lastLine?.text || "";
+  const activeLogText = (playing ? lines[index]?.text : lastLine?.text) || "";
+  const charging = Boolean(view.intent?.charged) || fx.foe === "charge";
+  const stunned = Boolean(view.npcStatus?.stunned) || fx.foe === "stun";
+  const maxAlert = Math.max(1, Number(view.maxAlert) || 3);
+  const hiddenLeft = (view.pouch?.cards || []).some((c) => c?.hidden);
+  const hasPeek = hand.some((s) => s.group === "peek" && s.count > 0);
+  const hasEscape = hand.some((s) => s.group === "escape" && s.count > 0);
 
-  let boxText = "";
-  let boxWho = "sys";
-  if (line) {
-    boxText = line.text;
-    boxWho = line.who;
-  } else if (phase === "pending") {
-    boxText = "念力涌动中……";
-  } else if (hoveredSpell) {
-    boxText = `「${hoveredSpell.name} · ${rankKey(hoveredSpell.rank)}」${hoveredSpell.text || ""}`;
-    boxWho = "hint";
-  } else if (nudge) {
-    boxText = nudge;
-    boxWho = "hint";
-  } else if (lockedCard && !lockedCard.hidden) {
-    boxText = `已锁定目标「${lockedCard.name}」：点击任意偷窃咒语直接将其顺走！`;
-    boxWho = "hint";
-  } else if (view.canPass) {
-    boxText = "模型王加持：还能再打 1 张咒语，或结束本回合。";
-    boxWho = "hint";
-  } else if (hasLoot && hand.some((s) => s.group === "escape" && s.count > 0)) {
-    boxText = "战利品已到手！继续加码偷牌，或打出「同行 / 再来 / 漂流」100% 带卡脱身！";
-    boxWho = "sys";
-  } else {
-    boxText =
-      lastLine?.text ||
-      "先看穿对手卡页（可点击放大），顺走稀卡，再用同行 / 再来安全带走战利品！";
-    boxWho = lastLine?.who === "npc" ? "npc" : "sys";
-  }
+  let foeMood = "idle";
+  if (fx.foe === "hit") foeMood = "hurt";
+  else if (stunned) foeMood = "stun";
+  else if (fx.foe === "charge") foeMood = "angry";
+  else if (fx.foe === "heal" || fx.me === "hit") foeMood = "smug";
+  else if (fx.foe === "guard" || fx.foe === "peek") foeMood = "focus";
+  else if (fx.me === "block" || fx.me === "guard" || fx.me === "flee") foeMood = "angry";
+  else if (fx.me === "miss") foeMood = "smug";
+  else if ((Number(resolveShown) || 0) <= 1) foeMood = "scared";
+  else if ((Number(view.alert) || 0) >= maxAlert || charging) foeMood = "angry";
+
+  let hint = "";
+  if (nudge) hint = nudge;
+  else if (view.canPass) hint = "模型王加持：还能再打 1 张咒语，或结束本回合。";
+  else if (hasLoot && hasEscape) hint = "战利品已到手！打出「跑」类咒语可 100% 带赃脱身。";
+  else if (hiddenLeft && hasPeek && revealedCount === 0) hint = "先用「看」类咒语翻开对手卡页，再挑稀卡下手。";
+  else if (hand.length === 0) hint = "手头没有对决咒语：用「物理奇袭」破盾敲钱，或「徒步逃跑」脱身。";
+  else hint = "点选咒语查看效果 · 再点一次施放";
+
+  const castLabel = !selected
+    ? "选择咒语"
+    : selected.count <= 0
+      ? "已用完"
+      : targeting && lockedCard && !lockedCard.hidden
+        ? `偷走「${lockedCard.name}」`
+        : `施放「${selected.name}」`;
+  const castDisabled = !canAct || !selected || selected.count <= 0 || castsLeft <= 0;
 
   return (
     <div
       className={
-        "bt-stage" +
+        "ds-stage" +
         (phase === "ended" ? " is-ended" : "") +
         (playing ? " is-playing" : "") +
-        (fx.me === "flee" ? " is-warp-flash" : "")
+        (phase === "pending" ? " is-pending" : "") +
+        (fx.me === "flee" ? " is-warp" : "") +
+        (fx.me === "hit" ? " is-hurt" : "") +
+        (fx.me === "reflect" ? " is-reflect" : "")
       }
+      style={{ "--foe-accent": foeAccent(view.portraitKey) }}
       role="dialog"
       aria-modal="true"
       aria-label={`猎人咒语对决 · ${view.name}`}
     >
-      <div className="bt-backdrop" aria-hidden="true" />
+      <div className="ds-backdrop" aria-hidden="true" />
+      <div className="ds-vignette" key={`v-${fx.me === "hit" || fx.me === "reflect" ? fx.key : "s"}`} aria-hidden="true" />
 
-      <header className="bt-top">
-        <div className="bt-title">
-          <span className="gi-eyebrow">GREED ISLAND HEIST DUEL</span>
-          <b className="gi-title">猎人咒语对决</b>
-        </div>
-        <div className="bt-turn" aria-label={`第 ${turn} / ${maxTurns} 回合`}>
-          <span className="bt-turn-text">
-            第 <b>{turn}</b> / {maxTurns} 拍
+      <header className="ds-top">
+        <button
+          ref={closeRef}
+          type="button"
+          className="ds-close"
+          disabled={phase === "pending" || playing}
+          onClick={() => {
+            playClick();
+            onClose?.();
+          }}
+          aria-label={phase === "ended" ? "离开对决" : "暂离对决（可在商店旅途条继续）"}
+        >
+          <X size={16} aria-hidden="true" />
+          <span>{phase === "ended" ? "离开" : "暂离"}</span>
+        </button>
+        <div className="ds-turn" aria-label={`第 ${turn} / ${maxTurns} 拍`}>
+          <span className="ds-turn-title">猎人咒语对决</span>
+          <span className="ds-turn-track">
+            <span className="ds-turn-pips" aria-hidden="true">
+              {Array.from({ length: maxTurns }, (_, i) => (
+                <i key={i} className={i < turn - 1 ? "is-past" : i === turn - 1 ? "is-now" : ""} />
+              ))}
+            </span>
+            <b>
+              {turn}
+              <small>/{maxTurns} 拍</small>
+            </b>
           </span>
-          <span className="bt-turn-pips" aria-hidden="true">
-            {Array.from({ length: maxTurns }, (_, i) => (
-              <i key={i} className={i < turn - 1 ? "is-past" : i === turn - 1 ? "is-now" : ""} />
-            ))}
-          </span>
         </div>
-        <div className="bt-top-right">
-          <span className="adv-purse" data-coin-target="pulse" aria-label={coins == null ? "钱包" : `当前金币 ${coins}`}>
-            <Coin size="sm" />
-            {coins != null && <b>{Number(coins).toLocaleString("zh-CN")}</b>}
-          </span>
-          <button
-            ref={closeRef}
-            type="button"
-            className="adv-close"
-            disabled={phase === "pending" || playing}
-            onClick={() => {
-              playClick();
-              onClose?.();
-            }}
-            aria-label={phase === "ended" ? "离开对决" : "暂离对决（可在商店旅途条继续）"}
-          >
-            <X size={16} aria-hidden="true" />
-            <span>{phase === "ended" ? "离开" : "暂离"}</span>
-          </button>
-        </div>
+        <span className="adv-purse ds-purse" data-coin-target="pulse" aria-label={coins == null ? "钱包" : `当前金币 ${coins}`}>
+          <Coin size="sm" />
+          {coins != null && <b>{Number(coins).toLocaleString("zh-CN")}</b>}
+        </span>
       </header>
 
-      <div className="bt-arena">
-        {/* Foe row: Binder Page card + Bust & Intent */}
-        <section className="bt-foe" aria-label={`对手 ${view.name}`}>
-          <div className={"bt-foe-card gi-paper" + (fx.foe === "hit" ? " is-hit" : "")} key={`fc-${fx.foe === "hit" ? fx.key : "s"}`}>
-            <div className="bt-nameplate">
-              <b className="bt-foe-name">{view.name}</b>
-              <small className="bt-foe-title">{view.title}</small>
+      <main className="ds-board">
+        <section className="ds-foe" aria-label={`对手 ${view.name}`}>
+          <PortraitStage
+            portraitKey={view.portraitKey}
+            name={view.name}
+            mood={foeMood}
+            fx={fx.foe}
+            fxKey={fx.key}
+            stunned={stunned}
+            walled={Boolean(view.npcStatus?.wall)}
+            charging={charging}
+            floaters={floaters}
+          />
+          <div className="ds-foe-info">
+            <div className="ds-nameplate">
+              <b className="ds-foe-name">{view.name}</b>
+              <small className="ds-foe-title">{view.title}</small>
             </div>
+            <ResolveMeter value={resolveShown} max={view.maxResolve} hitKey={fx.foe === "hit" ? fx.key : "s"} />
+            <AlertMeter value={view.alert} max={maxAlert} />
+            <IntentRow intent={view.intent} charging={charging} />
+            <FoeFlags npcStatus={view.npcStatus} />
+          </div>
+        </section>
 
-            <AlertAndResolveBar
-              alert={view.alert}
-              maxAlert={view.maxAlert}
-              resolve={resolveShown}
-              maxResolve={view.maxResolve}
-            />
+        <FeedLine
+          line={line}
+          pending={phase === "pending"}
+          foeName={view.name}
+          playing={playing}
+          error={error}
+          onAdvance={advance}
+          onSkip={finishPlayback}
+        />
 
-            <div className="bt-foe-flags">
-              {view.npcStatus?.wall && (
-                <span className="bt-flag is-wall">
-                  <BattleStatusGlyph kind="wall" size={13} />
-                  防壁
+        <PouchPage
+          pouch={view.pouch}
+          targeting={targeting}
+          chosenIndex={chosenPouchIndex}
+          onCardTap={onPageCardTap}
+          onZoom={openPouchZoom}
+          onHiddenTap={() => setNudge("这张卡还没翻开：先打出「看」类咒语（偷窥 / 透视 / 念视）翻开卡页。")}
+          pageRef={pageRef}
+        />
+
+        <LootTray
+          view={view}
+          lootRef={lootRef}
+          bagRef={bagRef}
+          pulseKey={lootPulseKey}
+          onZoomLoot={openLootZoom}
+          onZoomArmory={openArmoryZoom}
+          activeLogText={activeLogText}
+          meHit={fx.me === "hit"}
+        />
+      </main>
+
+      <footer className="ds-dock" aria-label="你的行动">
+        <div className={"ds-info" + (previewSpell ? " is-" + (previewSpell.group || "steal") : " is-hint")}>
+          {previewSpell ? (
+            <div className="ds-info-copy">
+              <div className="ds-info-head">
+                <span className="ds-info-verb">{GROUP_LABEL[previewSpell.group] || "咒"}</span>
+                <b className="ds-info-name">{previewSpell.name}</b>
+                <span className="ds-info-rank" data-rank={rankKey(previewSpell.rank)}>
+                  {rankKey(previewSpell.rank)}
                 </span>
-              )}
-              {view.npcStatus?.stunned && (
-                <span className="bt-flag is-stun">
-                  <IntentGlyph kind="stunned" size={13} />
-                  震晕
-                </span>
-              )}
-              {view.npcStatus?.pinned && (
-                <span className="bt-flag is-pinned">
+                <span className="ds-info-count">{previewSpell.count > 0 ? `×${previewSpell.count}` : "已用完"}</span>
+              </div>
+              <p className="ds-info-text">{previewSpell.text || GROUP_FULL_LABEL[previewSpell.group]}</p>
+              {previewSpell === selected && targeting && (
+                <p className="ds-info-target">
                   <Crosshair size={12} aria-hidden="true" />
-                  磁力锁足
-                </span>
+                  {lockedCard && !lockedCard.hidden ? `目标：${lockedCard.name}` : "可在上方卡页点选目标"}
+                </p>
               )}
             </div>
-
-            <PouchPageStrip
-              pouch={view.pouch}
-              canAct={canAct && castsLeft > 0}
-              canLockTarget={targetableSpells.length > 0}
-              chosenIndex={chosenPouchIndex}
-              onChoose={setChosenPouchIndex}
-              onZoomPouch={openPouchZoom}
-              onHiddenTap={() =>
-                setNudge("这是未翻开的口袋卡：先施放「偷窥 / 透视 / 念视」翻开卡页，即可点击放大查看并指定偷走！")
-              }
-            />
-          </div>
-
-          <div className={"bt-figure is-foe" + (fx.foe ? " fx-" + fx.foe : "")} key={`ff-${fx.foe ? fx.key : "s"}`}>
-            <IntentBubble intent={view.intent} fx={fx.foe === "charge" ? "foeCharge" : null} />
-            <span className="bt-platform" aria-hidden="true" />
-            <span className={"bt-bust is-npc is-" + (view.portraitKey || "npc")} aria-hidden="true">
-              <NpcPortraitGlyph portraitKey={view.portraitKey} size={112} />
-            </span>
-            <span className="bt-shield-ring" aria-hidden="true" />
-            <span className="bt-burst" aria-hidden="true" />
-          </div>
-        </section>
-
-        {/* Player row: Bust + Status, Book! Armory & Clickable Loot Bag */}
-        <section className="bt-me" aria-label="你">
-          <div className={"bt-figure is-me" + (fx.me ? " fx-" + fx.me : "")} key={`mf-${fx.me ? fx.key : "s"}`}>
-            <span className="bt-platform" aria-hidden="true" />
-            <span className="bt-bust is-player" aria-hidden="true">
-              <HunterBustGlyph size={104} />
-            </span>
-            <span className="bt-shield-ring" aria-hidden="true" />
-            <span className="bt-burst" aria-hidden="true" />
-          </div>
-
-          <div className={"bt-me-card gi-paper" + (fx.me === "hit" ? " is-hit" : "")} key={`mc-${fx.me === "hit" ? fx.key : "s"}`}>
-            <div className="bt-nameplate">
-              <b className="bt-me-name">你的战利品袋</b>
-              <StatusPips status={view.player?.status} hasFakeDecoy={Boolean(view.player?.hasFakeDecoy)} />
-            </div>
-
-            <ArmoryStrip items={view.activeArmory} activeLogText={activeLogText} onZoomArmory={openArmoryZoom} />
-
-            <div
-              className={"bt-loot" + (hasLoot ? " has-loot" : "")}
-              ref={lootRef}
-              key={`loot-${lootPulseKey}`}
-              aria-label="本场战利品"
-            >
-              <span className="bt-loot-bag" aria-hidden="true">
-                <AdvLootBagGlyph size={24} />
-              </span>
-              <span className="bt-loot-coins">
-                <Coins value={lootCoins} size="sm" />
-              </span>
-              <ul className="bt-loot-cards">
-                {lootCards.map((c, i) => (
-                  <li key={`${c.id}-${i}`}>
-                    <button
-                      type="button"
-                      className="bt-mini is-clickable"
-                      data-rank={rankKey(c.rank)}
-                      title={`点击放大查看战利品：${c.name || c.id} · ${rankKey(c.rank)}`}
-                      onClick={() => {
-                        playClick();
-                        openLootZoom(i);
-                      }}
-                    >
-                      <Art id={c.id} variant={c.variant} />
-                      <i className="bt-mini-rank">{rankKey(c.rank)}</i>
-                    </button>
-                  </li>
-                ))}
-                {lootCards.length === 0 && lootCoins <= 0 && <li className="bt-loot-empty">偷到的卡与金币会装进这里</li>}
-              </ul>
-            </div>
-
-            {Number(view.walletLost) > 0 && (
-              <p className="bt-wallet-lost">
-                被顺走 <Coins value={view.walletLost} size="xs" />
-              </p>
-            )}
-          </div>
-        </section>
-      </div>
-
-      {/* Crisp single-beat status ticker */}
-      <div
-        className={"bt-textbox gi-paper is-" + boxWho + (playing ? " is-live" : "")}
-        onClick={playing ? advance : undefined}
-        role="log"
-        aria-live="polite"
-      >
-        <p className="bt-text">
-          {line && <span className="bt-speaker">{line.who === "you" ? "你" : line.who === "npc" ? view.name : "战报"}</span>}
-          <span className="bt-text-body">{boxText}</span>
-        </p>
-        {error && !playing && <p className="bt-error" role="alert">{error}</p>}
-        {playing && (
-          <span className="bt-text-ctrl">
-            <i className="bt-next" aria-hidden="true" />
-            <button
-              type="button"
-              className="bt-skip"
-              onClick={(e) => {
-                e.stopPropagation();
-                playClick();
-                finishPlayback();
-              }}
-            >
-              跳过
-            </button>
-          </span>
-        )}
-      </div>
-
-      {/* 4-Verb Direct-Cast Command Console */}
-      <footer className="bt-command">
-        <div className="bt-hand-wrap">
-          <div className="bt-hand-head">
-            <span className="bt-hand-label">
-              对决手牌 · 单击即施放
-              {castsLeft > 1 && <em>本拍可打 {castsLeft} 张</em>}
-            </span>
-            <span className="bt-verb-legend" aria-hidden="true">
-              <i className="is-peek">看</i>
-              <i className="is-steal">抢</i>
-              <i className="is-guard">反</i>
-              <i className="is-escape">跑</i>
-            </span>
-          </div>
-          {hand.length === 0 ? (
-            <p className="bt-hand-empty">手头暂无对决咒语，可用右侧「物理奇袭」破盾敲钱，或「徒步逃跑」脱身。</p>
           ) : (
-            <ul className="bt-hand" ref={handRef} aria-label="对决手牌：单击直接施放">
-              {hand.map((s) => (
-                <SpellCard
-                  key={s.id}
-                  spell={s}
-                  hasLoot={hasLoot}
-                  disabled={!canAct || s.count <= 0 || castsLeft <= 0}
-                  onHover={setHoveredSpell}
-                  onCast={(sp) => castSpell(sp)}
-                />
-              ))}
-            </ul>
+            <p className="ds-info-hint">{hint}</p>
           )}
+          <button type="button" className="gi-btn ds-cast" disabled={castDisabled} onClick={() => castSpell(selected)}>
+            {selected ? <SpellGroupGlyph group={selected.group || "steal"} size={17} /> : null}
+            <span>{castLabel}</span>
+          </button>
         </div>
 
-        <div className="bt-actions">
+        {hand.length > 6 && (
+          <div className="ds-filter" role="tablist" aria-label="按用途筛选咒语">
+            {["all", ...GROUP_KEYS].map((g) => (
+              <button
+                key={g}
+                type="button"
+                role="tab"
+                aria-selected={filter === g}
+                className={"ds-filter-chip is-" + g + (filter === g ? " is-on" : "")}
+                onClick={() => {
+                  playClick();
+                  setFilter(g);
+                }}
+              >
+                {g === "all" ? "全部" : GROUP_LABEL[g]}
+                <b>{groupCounts[g]}</b>
+              </button>
+            ))}
+            {castsLeft > 1 && <span className="ds-casts">本拍可打 {castsLeft} 张</span>}
+          </div>
+        )}
+
+        {hand.length > 0 ? (
+          <ul className="ds-hand" ref={handRef} onWheel={onHandWheel} aria-label="对决手牌">
+            {shownHand.map((s) => (
+              <SpellCard
+                key={s.id}
+                spell={s}
+                selected={selectedId === s.id}
+                hasLoot={hasLoot}
+                disabled={!canAct}
+                onHover={setHoverId}
+                onTap={tapSpell}
+              />
+            ))}
+            {shownHand.length === 0 && <li className="ds-hand-empty">这一类咒语暂时没有</li>}
+          </ul>
+        ) : null}
+
+        <div className="ds-actions">
           <button
             type="button"
-            className="gi-btn bt-strike-btn"
+            className="gi-btn gi-btn--coral ds-act ds-strike"
             disabled={!canAct}
-            onClick={doStrike}
-            title="免费基础动作（不消耗咒语）：砸碎对手防壁并震晕，或贴身敲落 6–10 金币"
+            onClick={() => simple("strike")}
+            title="免费基础动作：砸碎对手防壁并震晕，或贴身敲落 6–10 金币"
           >
-            <Swords size={18} aria-hidden="true" />
+            <Swords size={17} aria-hidden="true" />
             <span>物理奇袭</span>
             <small>免咒语</small>
           </button>
-
           <button
             type="button"
-            className={"gi-btn gi-btn--paper bt-flee-btn" + (fleePct >= 100 ? " is-sure" : "")}
+            className={"gi-btn gi-btn--paper ds-act ds-flee" + (fleePct >= 100 ? " is-sure" : "")}
             disabled={!canAct}
-            onClick={tryFlee}
-            title="徒步脱身保留全部战利品；失败会被对手反抢（打出同行 / 再来 / 漂流可 100% 必成）"
+            onClick={() => simple("flee")}
+            title="徒步脱身保留全部战利品；失败会被对手反抢（「跑」类咒语 100% 必成）"
           >
-            <IntentGlyph kind="leave" size={18} />
+            <IntentGlyph kind="leave" size={17} />
             <span>徒步逃跑</span>
-            <b>{fleePct >= 100 ? "100%" : `${fleePct}%`}</b>
+            <b>{fleePct}%</b>
           </button>
-
           {Number(view.player?.bowArrows) > 0 && (
             <button
               type="button"
-              className="gi-btn gi-btn--sm bt-bow-btn"
+              className="gi-btn gi-btn--sea ds-act ds-bow"
               disabled={!canAct}
-              onClick={shootBowArrow}
+              onClick={() => simple("bow_arrow")}
               title="消耗 1 支挫折之弓箭矢，击碎对手气势直接完胜"
             >
-              挫折之箭（余 {view.player.bowArrows}）
+              <span>挫折之箭</span>
+              <b>×{view.player.bowArrows}</b>
             </button>
           )}
-
           {view.canPass && (
-            <button type="button" className="gi-btn gi-btn--ghost bt-pass-btn" disabled={!canAct} onClick={pass}>
+            <button type="button" className="gi-btn gi-btn--ghost ds-act ds-pass" disabled={!canAct} onClick={() => simple("pass")}>
               结束本回合
             </button>
           )}
@@ -1439,7 +1516,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       </footer>
 
       {zoomState && (
-        <OpponentPageZoom
+        <CardZoom
           zoomState={zoomState}
           byId={byId}
           bookState={bookState}
@@ -1447,14 +1524,16 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           castsLeft={castsLeft}
           chosenPouchIndex={chosenPouchIndex}
           targetableSpells={targetableSpells}
-          onNavigate={(nextCursor) => setZoomState((z) => (z ? { ...z, cursor: nextCursor } : null))}
-          onToggleLock={(pouchIdx) => setChosenPouchIndex((prev) => (prev === pouchIdx ? null : pouchIdx))}
-          onQuickSteal={(sp, pouchIdx) => castSpell(sp, pouchIdx)}
+          onNavigate={(c) => setZoomState((z) => (z ? { ...z, cursor: c } : null))}
+          onToggleLock={(i) => setChosenPouchIndex((prev) => (prev === i ? null : i))}
+          onQuickSteal={(sp, i) => castSpell(sp, i)}
           onClose={() => setZoomState(null)}
         />
       )}
 
-      {phase === "ended" && outcome && <OutcomeCard outcome={outcome} onClose={onClose} />}
+      {phase === "ended" && outcome && (
+        <OutcomeCard outcome={outcome} portraitKey={view.portraitKey} foeName={view.name} onClose={onClose} />
+      )}
     </div>
   );
 }
