@@ -282,6 +282,17 @@ function ladderIndex(id) {
   return LADDER_ORDER.has(id) ? LADDER_ORDER.get(id) : Number.MAX_SAFE_INTEGER;
 }
 
+/* Rail order for unlocked packs: rarest first, so every new unlock lands at
+ * the front of the rail. Mostly the ladder reversed, except the 稀有包
+ * (SS/S/A only) outranks the three-card 指定三连. Packs outside the ladder
+ * (milestone wrappers) go last. */
+const RAIL_RARITY_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "wilds", "adventure", "relic"];
+const RAIL_RANK = new Map(RAIL_RARITY_ORDER.map((id, idx) => [id, idx]));
+function railRank(id) {
+  if (RAIL_RANK.has(id)) return RAIL_RANK.get(id);
+  return LADDER_ORDER.has(id) ? -1 : Number.MAX_SAFE_INTEGER;
+}
+
 /* Lock-slot view model: live ladder entry when the session has one, else the
  * static ladder labels without progress numbers. */
 function lockEntryFor(def, live) {
@@ -529,7 +540,8 @@ export default function PackCounter({
 }) {
   const rootRef = useRef(null);
   const lockRefs = useRef(new Map());
-  const [selectedId, setSelectedId] = useState("relic");
+  // null = the player hasn't picked yet: default to the rarest pack they can open now.
+  const [selectedId, setSelectedId] = useState(null);
   const [freshIds, setFreshIds] = useState(() => new Set());
   const [toastId, setToastId] = useState(null);
   const [lockOpenId, setLockOpenId] = useState(null);
@@ -561,7 +573,7 @@ export default function PackCounter({
     const list = safePacks.filter((entry) => !LADDER_ORDER.has(entry.id) || openIds.has(entry.id));
     return list
       .map((entry, idx) => ({ entry, idx }))
-      .sort((a, b) => ladderIndex(a.entry.id) - ladderIndex(b.entry.id) || a.idx - b.idx)
+      .sort((a, b) => railRank(a.entry.id) - railRank(b.entry.id) || a.idx - b.idx)
       .map(({ entry }) => entry);
   }, [safePacks, openIds]);
 
@@ -576,7 +588,15 @@ export default function PackCounter({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safePacks, openIds, ladderKey]);
 
-  const pack = visiblePacks.find(({ id }) => id === selectedId) || visiblePacks[0];
+  const defaultId = useMemo(() => {
+    const canOpen = (entry) =>
+      Number(freePacks?.[entry.id] || 0) > 0 || coins >= effectivePackCost(entry.cost, discountRate);
+    return (visiblePacks.find(canOpen) || visiblePacks[visiblePacks.length - 1])?.id ?? null;
+  }, [visiblePacks, freePacks, coins, discountRate]);
+  const pack =
+    visiblePacks.find(({ id }) => id === selectedId) ||
+    visiblePacks.find(({ id }) => id === defaultId) ||
+    visiblePacks[0];
   const openLock = lockSlots.find((slot) => slot.id === lockOpenId) || null;
   const dense = visiblePacks.length + lockSlots.length >= DENSE_RAIL_AT;
 
@@ -614,7 +634,7 @@ export default function PackCounter({
   // Keep the chosen tile fully visible inside the (phone) scrolling rail
   // without scrolling the page itself.
   const railRef = useRef(null);
-  const selectedKey = visiblePacks.find(({ id }) => id === selectedId)?.id || visiblePacks[0]?.id;
+  const selectedKey = pack?.id;
   useEffect(() => {
     const rail = railRef.current;
     if (!rail || rail.scrollWidth <= rail.clientWidth + 2) return;
@@ -659,6 +679,7 @@ export default function PackCounter({
   const purchase = () => {
     if (busy || !affordable) return;
     playClick();
+    setSelectedId(pack.id); // keep this pack selected once coins / vouchers change
     buy(pack);
   };
 

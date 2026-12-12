@@ -225,10 +225,10 @@ export function BookLeaveInterceptModal({
 }: BookLeaveInterceptModalProps) {
   if (!open) return null;
   return (
-    <Dialog title="出战页改动还没生效" onClose={saving ? undefined : onKeepEditing}>
+    <Dialog title="Book! 改动还没保存" onClose={saving ? undefined : onKeepEditing}>
       <div className="gi-wmodal-body">
         <p className="gi-wmodal-desc">
-          离开前要让这些改动生效吗？
+          出战页的改动还没保存，离开前要保存吗？不保存的话，这次的调整会被丢弃。
         </p>
         {diff.hasUnclaimedLoss && (
           <p className="gi-wmodal-desc" style={{ color: "var(--coral-hi)" }}>
@@ -247,10 +247,10 @@ export function BookLeaveInterceptModal({
             继续调整
           </button>
           <button type="button" className="gi-btn gi-btn--night gi-btn--sm" disabled={saving} onClick={onDiscardAndLeave}>
-            放弃修改
+            不保存，离开
           </button>
           <button type="button" className="gi-btn gi-btn--sm" disabled={saving} onClick={onConfirmAndLeave}>
-            {saving ? "保存中…" : "确认生效并离开"}
+            {saving ? "保存中…" : "保存并离开"}
           </button>
         </div>
       </div>

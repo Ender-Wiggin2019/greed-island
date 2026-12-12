@@ -72,6 +72,7 @@ import {
   playTearCrackle,
   preloadBookVoice,
 } from "../utils/sound";
+import { setLeaveGuard } from "../utils/leave-guard";
 import "../styles/affix.css";
 import "../styles/book-stage.css";
 import "../styles/greed-book.css";
@@ -417,6 +418,10 @@ export default function BookStage({
   const [savingDraft, setSavingDraft] = useState(false);
   const [unclaimedModalOpen, setUnclaimedModalOpen] = useState(false);
   const [leaveInterceptOpen, setLeaveInterceptOpen] = useState(false);
+  // Where to go once the leave dialog is settled: a "#page" hash when the
+  // player tried to switch pages, null for Book!'s own close button.
+  const leaveTargetRef = useRef(null);
+  const dirtyRef = useRef(false);
   const [selected, setSelected] = useState(null); // { id, anchor }
   const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, tab: focus === "collection" ? "slot" : "all" }));
   const [searchOpen, setSearchOpen] = useState(false);
@@ -471,6 +476,32 @@ export default function BookStage({
   const isDraftDirty = Boolean(
     draftDiff.changed || (draftPresetId !== null && draftPresetId !== activePresetId),
   );
+  dirtyRef.current = isDraftDirty;
+
+  // Switching to another page with unsaved changes asks first (main.jsx
+  // consults this guard on every hashchange that would leave Book!).
+  useEffect(
+    () =>
+      setLeaveGuard((targetHash) => {
+        if (!dirtyRef.current) return false;
+        leaveTargetRef.current = targetHash || "#shop";
+        setSelected(null);
+        setLeaveInterceptOpen(true);
+        return true;
+      }),
+    [],
+  );
+
+  // Refresh / closing the tab with unsaved changes: the browser's own prompt.
+  useEffect(() => {
+    if (!isDraftDirty) return undefined;
+    const warn = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDraftDirty]);
 
   // Vaults fill with time: re-read the pockets every few seconds.
   useEffect(() => {
@@ -720,17 +751,24 @@ export default function BookStage({
     phaseTimers.current.forEach(clearTimeout);
     playBookClose();
     setSelected(null);
+    const target = leaveTargetRef.current;
+    leaveTargetRef.current = null;
+    const leave = () => {
+      if (target) window.location.hash = target;
+      else onClose?.();
+    };
     if (reduced) {
-      onClose?.();
+      leave();
       return;
     }
     setPhase("closing");
-    phaseTimers.current = [setTimeout(() => onClose?.(), 560)];
+    phaseTimers.current = [setTimeout(leave, 560)];
   }, [onClose, phase, reduced]);
 
   const close = useCallback(() => {
     if (phase === "closing") return;
     if (isDraftDirty) {
+      leaveTargetRef.current = null;
       setLeaveInterceptOpen(true);
       return;
     }
@@ -814,6 +852,7 @@ export default function BookStage({
           presetName: presets[currentDraftPresetId]?.name,
           enforceCooldown: false,
         });
+        dirtyRef.current = false; // saved: the navigation that follows must pass the guard
         setDraftDeck(null);
         setDraftPresetId(null);
         setUnclaimedModalOpen(false);
@@ -841,6 +880,7 @@ export default function BookStage({
   }, [draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty]);
 
   const discardDraft = useCallback(() => {
+    dirtyRef.current = false;
     setDraftDeck(null);
     setDraftPresetId(null);
     setUnclaimedModalOpen(false);
@@ -2022,7 +2062,10 @@ export default function BookStage({
           discardDraft();
           performClose();
         }}
-        onKeepEditing={() => setLeaveInterceptOpen(false)}
+        onKeepEditing={() => {
+          leaveTargetRef.current = null;
+          setLeaveInterceptOpen(false);
+        }}
       />
     </div>
   );

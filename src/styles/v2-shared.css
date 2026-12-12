@@ -82,6 +82,30 @@
   font-size: 14px;
 }
 
+/* v2 help page: HelpPage (shared, untouched) + the v2 shop guide in ONE grid.
+ * The shared section and its card grid dissolve into the wrapper grid so the
+ * guide card can sit after the small cards and before the announcements. */
+.shell .gi-help-v2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+  margin: 22px 0 40px;
+}
+.shell .gi-help-v2 > .gi-help,
+.shell .gi-help-v2 > .gi-help > .gi-help-grid { display: contents; }
+.shell .gi-help-v2 .gi-help-hero { grid-column: 1 / -1; margin-bottom: 6px; }
+.shell .gi-help-v2 > .gi-help-guide { grid-column: 1 / -1; order: 1; }
+.shell .gi-help-v2 .gi-help-card:has(#gi-help-notices) { order: 2; }
+
+/* 玛莎多拉商店指南 (moved here from the pack rail): tiles on wide screens. */
+.shell .gi-help-guide .guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 14px 22px;
+}
+.shell .gi-help-guide .guide article { margin: 0; }
+.shell .gi-help-guide .guide p { margin: 0; font-size: 14px; line-height: 1.65; }
+
 .shell .gi-contact {
   border-radius: var(--r-md);
   border: var(--line-thin) solid var(--on-night-line);

@@ -9,12 +9,8 @@ import React, {
 import { createRoot } from "react-dom/client";
 import {
   BarChart3,
-  BookOpen,
-  CircleHelp,
   Crown,
   Music,
-  Sparkles,
-  Store,
   UserRound,
   Volume2,
   VolumeX,
@@ -30,8 +26,10 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
-import { HelpSealGlyph, JourneyCompassGlyph, SpellGroupGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
+import ShopGuide from "./components/ShopGuide";
+import { shouldBlockLeave } from "./utils/leave-guard";
 import UpdateToast from "../shared/ui/UpdateToast.jsx";
 import { AnnouncementDialog } from "../shared/ui/Announcements.jsx";
 import { StorageAlert, VolatileBanner } from "../shared/ui/StorageNotices.jsx";
@@ -178,6 +176,8 @@ function Wordmark() {
 function Game() {
   const { frame } = useCardFrame();
   const [page, setPage] = useState(parsePage);
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const lastNonBookPage = useRef(["book", "album"].includes(parsePage()) ? "shop" : parsePage());
   const [rawCards, setCards] = useState([]);
   const [language, setLanguage] = useState(readCardLanguage);
@@ -986,13 +986,22 @@ function Game() {
   // idempotent opening if the refresh was interrupted.
   useEffect(() => {
     const onRouteChange = () => {
+      const target = parsePage();
+      const fromPage = pageRef.current;
+      const inBook = (p) => p === "book" || p === "album";
+      // Book! with unsaved changes: stay on the page and let BookStage ask
+      // whether to save; it navigates to the target itself afterwards.
+      if (inBook(fromPage) && !inBook(target) && shouldBlockLeave(window.location.hash || "#shop")) {
+        window.history.replaceState(window.history.state, "", "#" + fromPage);
+        return;
+      }
       if (opening) {
         cancelOpeningPreload();
         setOpening(null);
       }
       // Leaving the page drops every burst source: credit held coins now.
       releaseCoins();
-      const nextPage = parsePage();
+      const nextPage = target;
       if (nextPage !== "book" && nextPage !== "album") lastNonBookPage.current = nextPage;
       setPage(nextPage);
       setModal(null);
@@ -1596,20 +1605,6 @@ function Game() {
                     discountRate={session?.book?.discountRate || 0}
                     hasSkullXray={Boolean(session?.book?.hasSkullXray || (session?.book?.deck || []).includes("021"))}
                     revealReady={!opening}
-                    railExtra={
-                      <button
-                        type="button"
-                        className="gi-icon-btn counter-guide-btn"
-                        aria-label="卡包说明"
-                        title="卡包说明"
-                        onClick={() => {
-                          playClick();
-                          setModal({ type: "guide" });
-                        }}
-                      >
-                        <CircleHelp size={18} />
-                      </button>
-                    }
                   />
                 )}
               </section>
@@ -1753,12 +1748,23 @@ function Game() {
           )}
 
           {page === "help" && (
-            <HelpPage
-              announcements={SORTED_ANNOUNCEMENTS}
-              copyText={copyTextToClipboard}
-              onOpenMemoryCard={() => setModal({ type: "settings" })}
-              sounds={{ click: playClick }}
-            />
+            // v2 wrapper: the shared HelpPage stays byte-identical for v1; its
+            // cards and the v2 shop guide share one grid (see v2-shared.css).
+            <div className="gi-help-v2">
+              <HelpPage
+                announcements={SORTED_ANNOUNCEMENTS}
+                copyText={copyTextToClipboard}
+                onOpenMemoryCard={() => setModal({ type: "settings" })}
+                sounds={{ click: playClick }}
+              />
+              <section className="gi-help-card is-wide gi-help-guide" aria-labelledby="gi-help-guide">
+                <h2 id="gi-help-guide">
+                  <HelpSealGlyph size={18} />
+                  玛莎多拉商店指南
+                </h2>
+                <ShopGuide />
+              </section>
+            </div>
           )}
 
           {(page === "shop" || page === "help") && (
@@ -2103,46 +2109,6 @@ function Game() {
             onOpenStarter={openStarter}
             onClose={close}
           />
-        ) : !opening && modal?.type === "guide" ? (
-          <Dialog title="玛莎多拉商店指南" onClose={close}>
-            <div className="guide">
-              <article>
-                <Store />
-                <div>
-                  <h3>开包</h3>
-                  <p>选一款卡包，点卡包或「购买拆封」。挂着<b>锁</b>的卡包点一下能看解锁条件，解锁时<b>送 1 包</b>。</p>
-                </div>
-              </article>
-              <article>
-                <BookOpen />
-                <div>
-                  <h3>Book! 与工作台</h3>
-                  <p>把卡放进 <b>Book!</b>，商店里的工作台就会出现它的小机关：收金币、孵蛋、掷骰子……</p>
-                </div>
-              </article>
-              <article>
-                <Sparkles />
-                <div>
-                  <h3>重复与异画</h3>
-                  <p>同一张卡抽到越多张，它就越强。<b>全幅异画</b>更稀有，效果也更好。</p>
-                </div>
-              </article>
-              <article>
-                <JourneyCompassGlyph size={24} />
-                <div>
-                  <h3>岛屿旅途</h3>
-                  <p>拆包和照料秘宝会推进<b>旅途</b>。满格时旅途条会<b>亮起</b>，点它出发：奇遇、主线或猎人对决。</p>
-                </div>
-              </article>
-              <article>
-                <SpellGroupGlyph group="tool" size={24} />
-                <div>
-                  <h3>咒语卡</h3>
-                  <p>从咒语包获得，用一次就消失。有的随时可用，有的只能在对决中打出。</p>
-                </div>
-              </article>
-            </div>
-          </Dialog>
         ) : showNotices ? (
           <AnnouncementDialog
             items={unreadNotices}

@@ -1567,7 +1567,8 @@ export default function Opening({
     (luckKnown && (Boolean(opening.luckReset) || Boolean(opening.consumedMaxLuck) || Boolean(opening.hitJackpot) || Number(opening.luckDelta) > 0))
   );
   const hasFloorBounce = Boolean(opening.luckReset) && Array.isArray(opening.floorContributors) && opening.floorContributors.length > 0;
-  const hasLuckRow = luckSurfaced && (
+  // No luck row at all while 013 isn't in Book!: a veiled「？？」row only adds noise.
+  const hasLuckRow = luckSurfaced && luckShown && (
     hasFloorBounce ||
     Boolean(opening.consumedMaxLuck) ||
     (!opening.luckReset && Number(opening.luckDelta) > 0) ||
