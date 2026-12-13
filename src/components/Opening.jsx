@@ -53,7 +53,11 @@ import {
 import CardFace, { CardBack } from "./CardFace";
 import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
-import { Coin, PackArt } from "./Pack";
+import { Coin, PackArt, effectiveRateForPack } from "./Pack";
+import { CoinText } from "./CoinText";
+import { SubAffixChip } from "./SubAffixUI.tsx";
+import { effectivePackCost } from "../book-engine";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import StoryIcon from "./StoryIcon";
 import { GuideHint, guideClass } from "./GuideSpotlight";
 import {
@@ -426,6 +430,10 @@ export default function Opening({
   onSalvage = null,
   owned = null,
   luckVisible,
+  freePacks = null,
+  discountRate = 0,
+  streakDiscount = null,
+  activeTempBuffs = null,
 }) {
   const id = opening.pack.id;
   const isStarter = id === "starter";
@@ -575,9 +583,8 @@ export default function Opening({
   }, []);
 
   useEffect(() => {
-    const prev = document.body.style.overflow;
     const prevFocus = document.activeElement;
-    document.body.style.overflow = "hidden";
+    const release = acquireScrollLock();
 
     const focusFrame = requestAnimationFrame(() => {
       closeButtonRef.current?.focus({ preventScroll: true });
@@ -585,7 +592,7 @@ export default function Opening({
 
     return () => {
       cancelAnimationFrame(focusFrame);
-      document.body.style.overflow = prev;
+      release();
       if (
         prevFocus instanceof HTMLElement &&
         prevFocus !== document.body &&
@@ -1078,9 +1085,10 @@ export default function Opening({
     const hasSubAffix = Boolean(item?.entry?.v5SubAffix);
     const hasUpgrade = Boolean(item?.entry?.leveledUp);
     const holdMs = hasSubAffix || hasUpgrade ? 1250 : getSpecialCardEffect(item?.card?.id) ? 1050 : 580;
+    // queueTimer already divides by rateRef.current — pass raw holdMs directly (avoid double division!).
     queueTimer(() => {
       if (castTokenRef.current === token) endCast();
-    }, Math.max(260, Math.round(holdMs / (rateRef.current || 1))));
+    }, holdMs);
   }, [endCast, queueTimer, resolvedCards]);
 
   // Idempotently settle a flipping card into "revealed" on the exact animationEnd frame!
@@ -1984,7 +1992,7 @@ export default function Opening({
   const finalDock = step === "cards" && done && beat === "final";
   const tutorialActive = finalDock && hasToraemon && (tutorialStep === "open" || tutorialStep === "place");
   const milestoneHint = isMilestonePassbook
-    ? "放进 Book!，在工作台查看并提取奇运存折"
+    ? "放进 Book!，在工作台随时翻看奇运积蓄与底运"
     : isMilestoneDice
       ? "放进 Book!，在工作台直接进入 3D 风险骰子赌台"
       : "";
@@ -2057,8 +2065,17 @@ export default function Opening({
       timers.forEach(clearTimeout);
     };
   }, [isStarter, luckRowShown, opening.floorContributors, opening.floorTotal, opening.luck, opening.luckReset, opening.openingId]);
+  const buyAgainFreeCount = packConfig ? Math.max(0, Number(freePacks?.[packConfig.id] || 0)) : 0;
+  const buyAgainRate = packConfig
+    ? effectiveRateForPack(packConfig.id, discountRate, streakDiscount, activeTempBuffs)
+    : 0;
+  const buyAgainCost = packConfig
+    ? buyAgainFreeCount > 0
+      ? 0
+      : effectivePackCost(packConfig.cost, buyAgainRate, { maxRate: 0.8 })
+    : Infinity;
   const canBuyAgain =
-    Boolean(onBuyAgain && packConfig) && coins >= (packConfig?.cost ?? Infinity) && !busy;
+    Boolean(onBuyAgain && packConfig) && (buyAgainFreeCount > 0 || coins >= buyAgainCost) && !busy;
 
   // Base row = the pack's own cards; the spill pile = 叠张 / 诞生 / 附赠.
   const allSpill = resolvedCards.length > 0 && resolvedCards.every((x) => x.spill);
@@ -2257,27 +2274,23 @@ export default function Opening({
         {isRevealed && newFlags[i] && (
           <span className="ob-new-tag" aria-label="首次收录">新</span>
         )}
-        {isRevealed && !layout.spill && (dupGain > 0 || v5Sub || renderSalvage(i)) && (
+        {isRevealed && !layout.spill && (dupGain > 0 || Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) > 0 || v5Sub || renderSalvage(i)) && (
           <div className="fan-under">
             {dupGain > 0 && (
               <span className="gi-buff-chip is-leaf" style={{ minHeight: 24, fontSize: 11 }}>
                 {leveledUp
                   ? `Lv.${newLevel} 升阶!`
                   : item.isAlt && dupGain >= 6
-                    ? `全幅突破 · +${dupGain} 张`
-                    : `同名张数 +${dupGain}`}
+                    ? `全幅异画 · EXP +${dupGain}`
+                    : `重复卡 · EXP +${dupGain}`}
               </span>
             )}
-            {Number(item.entry?.overflowRefund) > 0 && (
+            {Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) > 0 && (
               <span className="gi-buff-chip is-sun" style={{ minHeight: 24, fontSize: 11 }}>
-                满级返还 +{item.entry.overflowRefund} 金币
+                <Coin size="xs" /> 满级返还 +{Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund)}
               </span>
             )}
-            {v5Sub && (
-              <span className="gi-buff-chip is-sun" style={{ minHeight: 24, fontSize: 11 }} title={v5Sub.detail}>
-                {v5Sub.short} · {v5Sub.text}
-              </span>
-            )}
+            {v5Sub && <SubAffixChip affix={v5Sub} size="sm" showText />}
             {renderSalvage(i)}
           </div>
         )}
@@ -2406,7 +2419,7 @@ export default function Opening({
             {castPrimary ? (
               <div style={{ display: "grid", gap: 6 }}>
                 <p className="cast-quiet" style={{ margin: 0 }}>
-                  <b>{castPrimary.name}</b>：{castPrimary.effectLine}
+                  <b>{castPrimary.name}</b>：<CoinText text={castPrimary.effectLine} />
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                   {Number(castItem.entry?.dupExpGain) > 0 && (
@@ -2414,21 +2427,16 @@ export default function Opening({
                       {castItem.entry?.leveledUp
                         ? `Lv.${castItem.entry?.newLevel || 2} 升阶达成!`
                         : castItem.isAlt && Number(castItem.entry.dupExpGain) >= 6
-                          ? `全幅突破 · +${castItem.entry.dupExpGain} 张`
-                          : `同名融合 · 张数 +${castItem.entry.dupExpGain}`}
+                          ? `全幅异画 · EXP +${castItem.entry.dupExpGain}`
+                          : `重复卡 · EXP +${castItem.entry.dupExpGain}`}
                     </span>
                   )}
-                  {Number(castItem.entry?.overflowRefund) > 0 && (
+                  {Number(castItem.entry?.overflowRefundCoins ?? castItem.entry?.overflowRefund) > 0 && (
                     <span className="gi-buff-chip is-sun">
-                      满级溢出返还 +{castItem.entry.overflowRefund} 金币
+                      <Coin size="xs" /> 满级返还 +{Number(castItem.entry?.overflowRefundCoins ?? castItem.entry?.overflowRefund)}
                     </span>
                   )}
-                  {castSubAffix && (
-                    <span className="gi-buff-chip is-sun" title={castSubAffix.detail}>
-                      <b>{castSubAffix.short}</b>
-                      <span>{castSubAffix.text}</span>
-                    </span>
-                  )}
+                  {castSubAffix && <SubAffixChip affix={castSubAffix} size="md" showText />}
                 </div>
               </div>
             ) : castEffect ? (
@@ -2488,7 +2496,7 @@ export default function Opening({
           dupGain: Number(item.entry?.dupExpGain) || 0,
           leveledUp: Boolean(item.entry?.leveledUp),
           newLevel: Number(item.entry?.newLevel) || 1,
-          refund: Number(item.entry?.overflowRefund) || 0,
+          refund: Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) || 0,
           isNew: Boolean(newFlags[i]),
         };
       })
@@ -2534,7 +2542,7 @@ export default function Opening({
                   {h.primary ? (
                     <span className="ob-haul-affix">
                       <i>{h.primary.name && h.primary.name !== item.card.name ? h.primary.name : "效果"}</i>
-                      <span>{h.primary.effectLine}</span>
+                      <span><CoinText text={h.primary.effectLine} /></span>
                     </span>
                   ) : h.effect ? (
                     <span className="ob-haul-affix is-effect">
@@ -2548,15 +2556,10 @@ export default function Opening({
                   )}
                   {(h.sub || h.dupGain > 0 || h.refund > 0) && (
                     <span className="ob-haul-tags">
-                      {h.sub && (
-                        <span className={`ob-haul-tag is-sub rank-${h.sub.rank}`} title={h.sub.detail}>
-                          <b>{h.sub.short}</b>
-                          {h.sub.text}
-                        </span>
-                      )}
+                      {h.sub && <SubAffixChip affix={h.sub} size="sm" showText />}
                       {h.dupGain > 0 && (
                         <span className={"ob-haul-tag is-grow" + (h.leveledUp ? " is-level" : "")}>
-                          {h.leveledUp ? `升到 Lv.${h.newLevel}` : `同名 +${h.dupGain}`}
+                          {h.leveledUp ? `升到 Lv.${h.newLevel}` : `EXP +${h.dupGain}`}
                         </span>
                       )}
                       {h.refund > 0 && (
@@ -2903,7 +2906,7 @@ export default function Opening({
                   </button>
                   <button
                     type="button"
-                    className="gi-btn gi-btn--lg dock-cta dock-again"
+                    className={"gi-btn gi-btn--lg dock-cta dock-again" + (buyAgainFreeCount > 0 ? " gi-btn--leaf" : "")}
                     disabled={!canBuyAgain}
                     onClick={() => {
                       playClick();
@@ -2911,11 +2914,14 @@ export default function Opening({
                     }}
                   >
                     <RotateCcw size={16} />
-                    <span>{busy ? "取包中…" : "再来一包"}</span>
-                    <span className="dock-cost">
-                      <Coin size="sm" />
-                      {packConfig.cost}
-                    </span>
+                    <span>{busy ? "取包中…" : buyAgainFreeCount > 0 ? `免费再开 ×${buyAgainFreeCount}` : "再来一包"}</span>
+                    {buyAgainFreeCount <= 0 && (
+                      <span className="dock-cost">
+                        <Coin size="sm" />
+                        {buyAgainCost < packConfig.cost && <s className="pack-cost-strike">{packConfig.cost}</s>}
+                        {buyAgainCost}
+                      </span>
+                    )}
                   </button>
                 </>
               )}

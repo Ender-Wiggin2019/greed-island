@@ -873,11 +873,20 @@
   .reveal-arena:not(:has(.ob-cast)) .balatro-fan.fan-count-2 {
     width: min(92vw, max(260px, calc((100dvh - 320px) * 1.38)));
   }
-  .dock-final .dock-actions { flex-wrap: nowrap; }
-  .dock-final .dock-actions > .dock-share { flex: none; width: 46px; height: 46px; }
-  .dock-final .dock-actions > .dock-done { flex: 0 0 auto; padding: 0 18px; }
-  .dock-final .dock-actions > .dock-again { flex: 1 1 auto; gap: 6px; padding: 0 12px; white-space: nowrap; }
-  .dock-again .dock-cost { padding-left: 7px; font-size: 16px; }
+  .dock-final .dock-actions { flex-wrap: wrap; justify-content: center; }
+  .dock-final .dock-actions > .dock-share { flex: none; width: 44px; height: 44px; }
+  .dock-final .dock-actions > .dock-done { flex: 0 0 auto; padding: 0 16px; min-height: 44px; }
+  .dock-final .dock-actions > .dock-again {
+    flex: 1 1 180px;
+    min-width: 0;
+    min-height: 44px;
+    height: auto;
+    gap: 5px;
+    padding: 6px 12px;
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+  .dock-again .dock-cost { padding-left: 6px; font-size: 15px; white-space: nowrap; }
 }
 
 /* ---------- Final haul sheet (本包收获) ----------

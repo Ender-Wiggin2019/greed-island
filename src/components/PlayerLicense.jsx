@@ -142,7 +142,15 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
 function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantById, cardCatalog, onInspect }) {
   const [filter, setFilter] = useState("all");
   const [showAll, setShowAll] = useState(false);
-  const linkedSeries = typeof location !== "undefined" ? location.hash.split("/series/")[1] || "" : "";
+  const [linkedSeries, setLinkedSeries] = useState(() =>
+    typeof location !== "undefined" ? location.hash.split("/series/")[1] || "" : "",
+  );
+
+  useEffect(() => {
+    const onHash = () => setLinkedSeries(location.hash.split("/series/")[1] || "");
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const catalogById = useMemo(() => new Map(cardCatalog.map((card) => [card.id, card])), [cardCatalog]);
 

@@ -212,6 +212,9 @@
 /* (Footer .gi-site-links are styled with the shop page in book-deck.css.) */
 
 .shell .gi-update-toast {
+  z-index: var(--z-toast-update, 65);
+  bottom: calc(var(--tabbar-h, 0px) + 18px + env(safe-area-inset-bottom, 0px));
+  flex-wrap: wrap;
   border: var(--line) solid var(--ink-900);
   background: var(--paper);
   color: var(--ink-900);
@@ -958,9 +961,11 @@
 .spell-dock .sd-group-label i { font: 400 12px/1 var(--font-display); }
 
 @media (max-width: 760px) {
+  .shell .rc-diff-grid { grid-template-columns: minmax(0, 1fr); }
+  .shell .mc-action-grid { grid-template-columns: minmax(0, 1fr); }
   .spell-dock .sd-row {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px 8px;
     margin: 0;
     padding: 8px 0 4px;
@@ -970,4 +975,7 @@
   .spell-dock .sd-spell-count { top: -7px; right: -5px; min-width: 26px; font-size: 12.5px; padding: 3px 5px; }
   .spell-dock .sd-spell-name b { font-size: 14px; }
   .spell-dock .sd-relic-list { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}
+@media (max-width: 380px) {
+  .shell .mcx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

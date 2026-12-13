@@ -66,7 +66,8 @@ import {
   isLockedByRepairShop,
   useConsumableCard,
 } from "./consumables.ts";
-import { passbookFloorForLevel, riskDiceMaxChargesForLevel } from "../game-rules.js";
+import { purgeCardFromAllPresets } from "./book-presets.ts";
+import { RISK_DICE_CHARGE, passbookFloorForLevel } from "../game-rules.js";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 
 const MIN_MS = 60 * 1000;
@@ -115,7 +116,7 @@ const EGG_HAZY_OMENS: Readonly<Record<string, [string, string, string]>> = Objec
 export const EGG_AWAKE_BUFFS: Readonly<
   Record<string, { label: string; detail: string; accent: ActiveBuffAccent }>
 > = Object.freeze({
-  "037": { label: "极限体魄 · 冷却 -25%", detail: "破壳觉醒：全场所有组件冷却时间缩短 25%", accent: "coral" },
+  "037": { label: "极限体魄 · 冷却 -25%", detail: "破壳觉醒：全场所有卡片冷却时间缩短 25%", accent: "coral" },
   "038": { label: "灵感之眼 · 异画 +35%", detail: "破壳觉醒：拥有全幅异画的卡牌主效果加成提升至 +35%", accent: "pink" },
   "039": { label: "议会特权 · 容量 +2 页", detail: "破壳觉醒：Book! 容量额外 +2 页", accent: "sun" },
   "040": { label: "共鸣乐章 · 右邻 +35%", detail: "破壳觉醒：从左往右，右侧紧邻 1 张卡牌数值效果 +35%", accent: "violet" },
@@ -152,7 +153,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "012": manifest({ cardId: "012", title: "黄金辞典", shortTitle: "黄金辞典", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * HOUR_MS, actionLabel: "传承", effectLine: "蓄满后把一张卡的副词条转给另一张" }),
   "017": manifest({ cardId: "017", title: "大天使的气息", shortTitle: "大天使", category: "shop_forge", mode: "drawer", maxLevel: 1, accent: "pink", icon: "spring", isTimedOutput: true, cooldownMs: 24 * HOUR_MS, actionLabel: "点化", effectLine: "蓄满后把任意 1 张卡点化成全幅异画" }),
   "029": manifest({ cardId: "029", title: "强制预约券", shortTitle: "强制预约券", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sun", icon: "stamp", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "预约", effectLine: "预约 1 张 S 级以下的卡，到点必得" }),
-  "031": manifest({ cardId: "031", title: "往返明信片", shortTitle: "往返明信片", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 30 * MIN_MS, actionLabel: "寄卡", effectLine: "寄出多余的重复卡，换回成长点" }),
+  "031": manifest({ cardId: "031", title: "往返明信片", shortTitle: "往返明信片", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 30 * MIN_MS, actionLabel: "寄卡", effectLine: "寄出多余的重复卡，换回经验喂给其他卡" }),
   "036": manifest({ cardId: "036", title: "回收屋", shortTitle: "回收屋", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "repair", isTimedOutput: true, cooldownMs: HOUR_MS, actionLabel: "修补", effectLine: "把用过的消耗卡修满；中途偷看会作废" }),
 
   /* ---------- Core Creatures (simplified, zero stance clutter!) ---------- */
@@ -160,7 +161,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "035": manifest({ cardId: "035", title: "变色龙猫", shortTitle: "变色龙猫", category: "creature", mode: "drawer", maxLevel: 3, accent: "violet", icon: "chameleon", isTimedOutput: false, cooldownMs: 0, actionLabel: "选目标", effectLine: "多给 1 页，并模仿一位伙伴的能力" }),
   "054": manifest({ cardId: "054", title: "千年凤蝶", shortTitle: "千年凤蝶", category: "creature", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "butterfly", isTimedOutput: false, cooldownMs: 0, actionLabel: "撒鳞粉", effectLine: "更易出副词条；攒满鳞粉下一包必出 S 级以上" }),
   "096": manifest({ cardId: "096", title: "千里眼之蛇", shortTitle: "千里眼蛇", category: "creature", mode: "drawer", maxLevel: 5, accent: "leaf", icon: "snake", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "喂蛇", effectLine: "喂多余的重复卡，吐出咒语卡" }),
-  "098": manifest({ cardId: "098", title: "银犬", shortTitle: "炼银银犬", category: "creature", mode: "drawer", maxLevel: 5, accent: "sky", icon: "silver_bowl", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "重复卡炼成白银，换半价券或成长点" }),
+  "098": manifest({ cardId: "098", title: "银犬", shortTitle: "炼银银犬", category: "creature", mode: "drawer", maxLevel: 5, accent: "sky", icon: "silver_bowl", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "重复卡炼成白银，换半价券或经验" }),
   "099": manifest({ cardId: "099", title: "佣人熊猫", shortTitle: "佣人熊猫", category: "creature", mode: "half_tile", maxLevel: 3, accent: "sun", icon: "bell", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "代领", effectLine: "帮你代领产出，存量上限 +2，还会照看奇蛋" }),
   "585": manifest({ cardId: "585", title: "泡泡马", shortTitle: "泡泡马", category: "creature", mode: "drawer", maxLevel: 3, accent: "coral", icon: "bubble", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "戳泡泡", effectLine: "按顺序戳破 4 个念泡，赢小奖励" }),
   "697": manifest({ cardId: "697", title: "黑色素蜥蜴", shortTitle: "黑蜥蜴", category: "creature", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "喂卡", effectLine: "喂多余的低阶重复卡，吐出金币" }),
@@ -178,7 +179,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "055": manifest({ cardId: "055", title: "复仇商店", shortTitle: "复仇商店", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "stamp", isTimedOutput: false, cooldownMs: 0, actionLabel: "投币蓄怨", effectLine: "投币蓄怨气，下场对决首次偷牌翻倍" }),
   "059": manifest({ cardId: "059", title: "速成外语学校", shortTitle: "外语学校", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "开课", effectLine: "攒学时开课，上课期间买包 9 折" }),
   "060": manifest({ cardId: "060", title: "失物速递", shortTitle: "失物速递", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "签收", effectLine: "定期找回没收集到的卡或消耗品" }),
-  "061": manifest({ cardId: "061", title: "投币式体检", shortTitle: "投币体检", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "checkup", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "体检", effectLine: "投 10 金币体检，可能掉药水或成长点" }),
+  "061": manifest({ cardId: "061", title: "投币式体检", shortTitle: "投币体检", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "checkup", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "体检", effectLine: "投 10 金币体检，可能掉药水或经验" }),
   "063": manifest({ cardId: "063", title: "虚拟餐厅", shortTitle: "虚拟餐厅", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "coral", icon: "chef", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "点餐", effectLine: "免费点 1 份营养餐，获得增益" }),
   "072": manifest({ cardId: "072", title: "疯狂博士整形机", shortTitle: "博士整形机", category: "shop_forge", mode: "stage", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "手术", effectLine: "重洗一张卡的副词条（小概率失败）" }),
   "091": manifest({ cardId: "091", title: "模型王", shortTitle: "模型王", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "forge", isTimedOutput: false, cooldownMs: 0, actionLabel: "加汽油", effectLine: "对决每回合放两次咒语；加汽油冲旅途" }),
@@ -250,7 +251,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "052": "抽到立得 25 金币；在岗累计拆包进度满 24 爆出 48 珍珠金币",
   "053": "提升生物出率，累计拆包进度满 12 按在岗生物数吸引林间金币",
   "057": "Book! 容量额外 +2 页，对决保护钱包不被偷",
-  "058": "从左往右，右侧紧邻主动组件 30%～65% 概率重播 1 次",
+  "058": "从左往右，右侧紧邻主动卡片 30%～65% 概率重播 1 次",
   "062": "占 2 页，令右侧紧邻 1 张卡的时间流速 ×3",
   "073": "触发负面惩罚、大凶或受损时将灾祸转嫁为横财",
   "074": "左侧每有 1 张卡，使右侧紧邻 1 张卡效果 +15%～+30%",
@@ -281,7 +282,7 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "7018": "池塘繁殖 +50%，让右侧所有【生物】双倍概率 +10%",
   "21449": "对决中对手偷牌时优先塞石头挡刀并令其当场震晕 1 拍",
   "25008": "免疫全书卡牌负面副作用，且对决开局自带 1 层石盾",
-  "unnumbered-antique-clock": "从左往右，令右侧紧邻 1 张计时组件加速 +20%～+40%",
+  "unnumbered-antique-clock": "从左往右，令右侧紧邻 1 张计时卡片加速 +20%～+40%",
   "unnumbered-cursed-statue-of-lady-luck": "拆包 50% 幸运 -5、50% 暴涨 +25（配 084 稳赚！）",
   "unnumbered-gold-dust-girl-guard": "防事件小偷；紧邻 046 金粉少女摆放时令其产金 +40%",
   "unnumbered-holy-golden-flag": "对决正面交锋不逃跑时，每回合战利品金币 +25%",
@@ -508,25 +509,48 @@ export function evaluateSleepClockStatus(
   const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
   const sevenAm = midnight + 7 * HOUR_MS;
   const lastAct = Number(clock?.lastActionAt) || 0;
-  // Eligible if player recorded at least one prior session before midnight AND did NOT touch anything during 00:00..07:00!
-  const sleptThrough = lastAct > 0 && lastAct < midnight && now >= sevenAm;
+  if (clock?.violatedMidnightDay === today || (lastAct >= midnight && lastAct < sevenAm)) {
+    return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "凌晨打开过游戏，明早再来" };
+  }
+  // Eligible if latched earlier today OR prior session occurred before midnight with zero 00:00..07:00 activity!
+  const sleptThrough = (clock?.eligibleDay === today || (lastAct > 0 && lastAct < midnight)) && now >= sevenAm;
   if (sleptThrough) {
     return { eligible: true, alreadyClaimedToday: false, coins, statusLine: "昨夜睡得好，可领安眠金" };
-  }
-  if (lastAct >= midnight && lastAct < sevenAm) {
-    return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "凌晨打开过游戏，明早再来" };
   }
   return { eligible: false, alreadyClaimedToday: false, coins, statusLine: "今晚 0–7 点别打开游戏" };
 }
 
-/** Records player activity timestamp for 020 心度计 sleep detection (clamp clock skew safely). */
+/** Records player activity timestamp for 020 心度计 sleep detection (preserves morning eligibility!). */
 export function touchSleepClockAction(bookState: WidgetEngineBookState, now: number): void {
   const safeNow = Number.isFinite(now) ? now : Date.now();
+  const d = new Date(safeNow);
+  const today = localDateKey(safeNow);
+  const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+  const sevenAm = midnight + 7 * HOUR_MS;
   if (!bookState.sleepClock || typeof bookState.sleepClock !== "object") {
-    bookState.sleepClock = { lastActionAt: safeNow, lastClaimDay: null, claimableCoins: 0 };
+    bookState.sleepClock = {
+      lastActionAt: safeNow,
+      lastClaimDay: null,
+      claimableCoins: 0,
+      violatedMidnightDay: safeNow >= midnight && safeNow < sevenAm ? today : null,
+      eligibleDay: null,
+    };
     return;
   }
-  if (safeNow > bookState.sleepClock.lastActionAt) {
+  const prevLastAct = Number(bookState.sleepClock.lastActionAt) || 0;
+  if (safeNow >= midnight && safeNow < sevenAm) {
+    bookState.sleepClock.violatedMidnightDay = today;
+    if (bookState.sleepClock.eligibleDay === today) bookState.sleepClock.eligibleDay = null;
+  } else if (
+    safeNow >= sevenAm &&
+    prevLastAct > 0 &&
+    prevLastAct < midnight &&
+    bookState.sleepClock.violatedMidnightDay !== today &&
+    bookState.sleepClock.lastClaimDay !== today
+  ) {
+    bookState.sleepClock.eligibleDay = today;
+  }
+  if (safeNow > prevLastAct) {
     bookState.sleepClock.lastActionAt = safeNow;
   }
 }
@@ -642,7 +666,7 @@ export function evaluateActiveBuffs(
   let luckGainMult = 1;
   let passbookVisible = false;
   let passbookFloor = 0;
-  let riskDiceMaxCharges = 1;
+  let riskDiceMaxCharges: number = RISK_DICE_CHARGE.ownedMaxCharges;
   let eventProgressMult = 1;
   let eventGaugeThresholdMult = 1;
   let eventPositiveBias = 0;
@@ -786,7 +810,10 @@ export function evaluateActiveBuffs(
         badges.push({ id: `buff-${cardId}`, cardId, label: "如果电视 · 预览换台", detail: "开启事件前预览性质（正面/负面/战斗）并可换台 1 次", accent: "sky", icon: "tv" });
         break;
       case "025":
-        riskDiceMaxCharges = Math.max(riskDiceMaxCharges, riskDiceMaxChargesForLevel(lv, slot.subMods.capacityBonus));
+        riskDiceMaxCharges = Math.max(
+          riskDiceMaxCharges,
+          RISK_DICE_CHARGE.ownedMaxCharges + Math.max(0, Math.floor(Number(slot.subMods.capacityBonus) || 0)),
+        );
         break;
       case "026":
         widgetSpeedMult += 0.15 * mult;
@@ -1033,7 +1060,10 @@ export function evaluateActiveBuffs(
       icon: getWidgetManifest(tb.cardId)?.icon || "pouch",
       expiresAt: tb.expiresAt ?? null,
     });
-    if (tb.kind === "half_price_pack") shopDiscountPct = Math.max(shopDiscountPct, 50);
+    if (tb.kind === "half_price_pack") {
+      const pct = Math.max(1, Math.min(80, Number(tb.value) || 50));
+      shopDiscountPct = Math.max(shopDiscountPct, pct);
+    }
     if (tb.kind === "growth_boost") growthExpMult += Number(tb.value) || 0.4;
     if (tb.kind === "speed_boost") widgetSpeedMult += Number(tb.value) || 0.4;
   }
@@ -1230,10 +1260,10 @@ export function evaluateWidgetViews(
         progressRatio = Math.max(0.05, 1 - (repairUntil - now) / repairDuration);
         cooldownRemainingMs = repairUntil - now;
         progressLabel = "修理中";
-        ready = true;
+        ready = false;
         status = "running";
         statusLine = "关门修理中，别偷看";
-        actionLabel = "看看门";
+        actionLabel = "查看进度";
       } else if (repairTargetId && repairUntil <= now) {
         progressRatio = 1;
         progressLabel = "完工";
@@ -1303,7 +1333,7 @@ export function evaluateWidgetViews(
       status = luck >= 100 ? "ready" : "running";
       statusLine = `奇运积蓄 · ${luck >= 100 ? "大吉降临" : luck >= 60 ? "鸿运将至" : luck >= 30 ? "气运渐盛" : "微运初聚"}`;
     } else if (cardId === "025") {
-      const realMax = buffEval.riskDiceMaxCharges;
+      const realMax = Math.max(1, Math.floor(Number(ctx.dice?.maxCharges) || buffEval.riskDiceMaxCharges));
       const realCharges = Math.max(0, Math.min(realMax, Math.floor(Number(ctx.dice?.charges ?? realMax))));
       const realNextMs = Math.max(0, Math.floor(Number(ctx.dice?.nextInMs) || 0));
       charges = realCharges;
@@ -1559,7 +1589,7 @@ export function interactWithWidget(
   const action = String(payload.action || "primary");
   const manifestItem = getWidgetManifest(cardId);
   if (!manifestItem) {
-    throw Object.assign(new Error("未知的桌面组件"), { code: "WIDGET_NOT_FOUND", status: 404 });
+    throw Object.assign(new Error("未知的集卡册卡片"), { code: "WIDGET_NOT_FOUND", status: 404 });
   }
 
   // Record non-sleep action for 020 clock (except claiming 020 itself!)
@@ -1652,7 +1682,7 @@ export function interactWithWidget(
   const isSanctuary = Boolean(SANCTUARY_BASE_MS[cardId] || cardId === "029" || cardId === "036");
   if (!isSanctuary && manifestItem.cooldownMs > 0 && !bypassCd.has(action) && (entry.cooldownUntil || 0) > now) {
     const remainSec = Math.ceil(((entry.cooldownUntil || 0) - now) / 1000);
-    throw Object.assign(new Error(`组件冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
+    throw Object.assign(new Error(`卡片冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
   }
 
   /* ---------- 1. Simplified 007 Pregnancy Stone (12h loop -> random A/S slot card) ---------- */
@@ -1773,6 +1803,9 @@ export function interactWithWidget(
     if (!sourceId || !targetId || sourceId === targetId) {
       throw Object.assign(new Error("请选择一张源卡牌与一张不同的目标卡牌。"), { code: "INVALID_TARGET", status: 400 });
     }
+    if (sourceId === "012") {
+      throw Object.assign(new Error("不能销毁「黄金辞典」自身作为源卡牌。"), { code: "INDESTRUCTIBLE_CARD", status: 409 });
+    }
     if (INDESTRUCTIBLE_CARD_IDS.has(sourceId)) {
       throw Object.assign(new Error("「脱拉A梦」是岛屿启程伙伴，不能被销毁！"), { code: "INDESTRUCTIBLE_CARD", status: 409 });
     }
@@ -1794,6 +1827,9 @@ export function interactWithWidget(
     // Destroy 1 copy of source card (prefer normal) and transfer affix cleanly
     if (normCopies > 0) result.collectionDelta.push({ cardId: sourceId, variant: "normal", delta: -1 });
     else if (altCopies > 0) result.collectionDelta.push({ cardId: sourceId, variant: "alt", delta: -1 });
+    if (normCopies + altCopies <= 1) {
+      purgeCardFromAllPresets(bookState, sourceId);
+    }
     if (!bookState.v5Affixes) bookState.v5Affixes = {};
     bookState.v5Affixes[targetId] = mergeRolledSubAffixV5(bookState.v5Affixes[targetId], pickedAffix, altSet.has(targetId)).entry;
     // Remove transferred affix from source card
@@ -1859,9 +1895,12 @@ export function interactWithWidget(
       result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
       return result;
     }
+    if (reservedCardId && arriveAt > now) {
+      throw Object.assign(new Error("当前已有预约正在派送中，请等待签收后再预约下一张。"), { code: "RESERVATION_PENDING", status: 409 });
+    }
     const targetId = String(payload.targetCardId || "");
     const cat = getCatalogCard(targetId);
-    if (!cat || cat.type === "gm" || cat.type === "spell" || cat.rank === "S" || cat.rank === "SS") {
+    if (!cat || cat.type === "gm" || cat.type === "spell" || cat.rank === "S" || cat.rank === "SS" || RESERVED_EVENT_CARD_IDS.has(cat.id)) {
       throw Object.assign(new Error("强制预约券只能预约常规非 S / SS 卡牌。"), { code: "INVALID_RESERVE_TARGET", status: 400 });
     }
     const rawDuration = reservationDurationByRank(cat.rank);
@@ -1898,12 +1937,13 @@ export function interactWithWidget(
     const basePoints = mailRank === "SS" ? 4 : mailRank === "S" ? 3 : mailRank === "A" ? 2 : 1;
     const gain = Math.max(1, Math.round(basePoints * effMult * procMult));
     const recipient = feedTargetId && ownedSet.has(feedTargetId) ? feedTargetId : cardId;
+    const recipientMaxLv = getWidgetManifest(recipient)?.maxLevel ?? 5;
     result.collectionDelta.push({ cardId: mailCardId, variant: "normal", delta: -1 });
-    result.expAwards.push(addCopies(bookState, recipient, gain, 5, false));
+    result.expAwards.push(addCopies(bookState, recipient, gain, recipientMaxLv, EGG_SET.has(recipient)));
     entry.accrualAt = now;
     entry.custom = { ...(entry.custom || {}), pausedElapsedMs: 0 };
     result.soundCue = "stamp";
-    result.statusText = `寄出「${getCatalogCard(mailCardId)?.name}」收到回函，「${getCatalogCard(recipient)?.name}」突破进度 +${gain} 张！`;
+    result.statusText = `寄出「${getCatalogCard(mailCardId)?.name}」收到回函，「${getCatalogCard(recipient)?.name}」经验 +${gain}！`;
     result.rewards.push({ kind: "exp", amount: gain, label: `回函成长 +${gain}` });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
@@ -2043,29 +2083,41 @@ export function interactWithWidget(
   }
 
   if (cardId === "051") {
-    // Simplified 掌上飞龙: single button refresh 1 short widget CD (2 when doubled by 001!)
+    // Simplified 掌上飞龙: single button refresh 1 short card cooldown / accrual cycle (2 when doubled by 001!)
     const refreshCount = effMult >= 1.8 ? 2 : 1;
-    const cooled = deck.filter((cid) => cid !== "051" && !PAUSE_PRESERVE_CARD_IDS.has(cid) && ((bookState.widgets?.[cid]?.cooldownUntil || 0) > now));
+    const shortAccrualSet = new Set(["022", "046", "009", "069", "078", "093", "572", "006", "008", "003", "023", "059", "004"]);
+    const candidates = deck.filter((cid) => {
+      if (cid === "051" || PAUSE_PRESERVE_CARD_IDS.has(cid)) return false;
+      const w = bookState.widgets?.[cid];
+      if ((w?.cooldownUntil || 0) > now) return true;
+      return shortAccrualSet.has(cid);
+    });
     const pickedTargets: string[] = [];
-    if (payload.targetCardId && cooled.includes(String(payload.targetCardId))) {
+    if (payload.targetCardId && candidates.includes(String(payload.targetCardId))) {
       pickedTargets.push(String(payload.targetCardId));
     }
-    for (const cid of cooled) {
+    for (const cid of candidates) {
       if (pickedTargets.length >= refreshCount) break;
       if (!pickedTargets.includes(cid)) pickedTargets.push(cid);
     }
     for (const tid of pickedTargets) {
       const tw = ensureWidgetEntry(bookState, tid, now);
       tw.cooldownUntil = 0;
-      tw.accrualAt = now - 10 * MIN_MS;
+      const tm = getWidgetManifest(tid);
+      if (tid === "004") {
+        const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
+        bookState.altMeter = { ...meter, value: Math.min(meter.max, Math.floor(meter.value) + 35), lastAccrualAt: meter.lastAccrualAt || now };
+      } else if (tm && tm.cooldownMs > 0) {
+        tw.accrualAt = Math.min(Number(tw.accrualAt) || now, now) - tm.cooldownMs;
+      }
     }
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
     result.soundCue = "buff";
     result.statusText =
       pickedTargets.length > 0
         ? `掌上飞龙喷吐龙息，立刻刷新 ${pickedTargets.map((t) => `「${getCatalogCard(t)?.name}」`).join("、")} 冷却！`
-        : "掌上飞龙巡空振翅，当前暂无冷却中的短周期组件。";
-    result.rewards.push({ kind: "buff", amount: pickedTargets.length || 1, label: `刷新 ${pickedTargets.length || 1} 组件` });
+        : "掌上飞龙巡空振翅，当前暂无冷却中的短周期卡片。";
+    result.rewards.push({ kind: "buff", amount: pickedTargets.length || 1, label: `刷新 ${pickedTargets.length || 1} 张卡` });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }
@@ -2110,25 +2162,40 @@ export function interactWithWidget(
   }
 
   if (cardId === "003") {
-    // 涌水之壶: halve all active short widget cooldowns
+    // 涌水之壶: halve all active short card cooldowns & advance accrual timers by half a cycle
     const interval = Math.max(30_000, Math.round(manifestItem.cooldownMs / Math.max(0.5, effectiveSpeed)));
     if (now - (Number(entry.accrualAt) || now) < interval) {
       throw Object.assign(new Error("涌水之壶尚未蓄满 1440L。"), { code: "WIDGET_ON_COOLDOWN", status: 409 });
     }
+    const shortAccrualSet = new Set(["022", "046", "009", "069", "078", "093", "572", "006", "008", "023", "059", "004"]);
     let affected = 0;
     for (const cid of deck) {
       if (cid === "003" || PAUSE_PRESERVE_CARD_IDS.has(cid)) continue;
-      const w = bookState.widgets?.[cid];
-      if (!w) continue;
+      const w = ensureWidgetEntry(bookState, cid, now);
+      let touched = false;
       if ((w.cooldownUntil || 0) > now) {
         w.cooldownUntil = now + Math.round((w.cooldownUntil! - now) * 0.5);
-        affected += 1;
+        touched = true;
       }
+      if (cid === "004") {
+        const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
+        if (meter.value < meter.max) {
+          bookState.altMeter = { ...meter, value: Math.min(meter.max, Math.floor(meter.value) + 20), lastAccrualAt: meter.lastAccrualAt || now };
+          touched = true;
+        }
+      } else if (shortAccrualSet.has(cid)) {
+        const cm = getWidgetManifest(cid);
+        if (cm && cm.cooldownMs > 0) {
+          w.accrualAt = Math.min(Number(w.accrualAt) || now, now) - Math.round(cm.cooldownMs * 0.5);
+          touched = true;
+        }
+      }
+      if (touched) affected += 1;
     }
     entry.accrualAt = now;
     result.soundCue = "bubble";
-    result.statusText = `倾倒 1440L 清泉，全场 ${affected} 个组件冷却时间立刻减半！`;
-    result.rewards.push({ kind: "buff", amount: affected || 1, label: "全场 CD 缩半!" });
+    result.statusText = `倾倒 1440L 清泉，全场 ${affected} 张卡片冷却缩短一半！`;
+    result.rewards.push({ kind: "buff", amount: affected || 1, label: "全场冷却缩半!" });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }
@@ -2165,14 +2232,15 @@ export function interactWithWidget(
       id: "ticket-60-off",
       cardId: "027",
       label: "回数券 · 下包 6 折",
-      detail: "下一次购买卡包额外享 6 折特权",
+      detail: "下一次购买卡包享 6 折特权",
       accent: "leaf",
       chargesLeft: 1,
       kind: "half_price_pack",
+      value: 40,
     });
     result.soundCue = "stamp";
-    result.statusText = "撕下万用通行回数券：下一次买包直接享受巨幅特惠！";
-    result.rewards.push({ kind: "buff", amount: 1, label: "下包特惠!" });
+    result.statusText = "撕下万用通行回数券：下一次买包直接享受 6 折特惠！";
+    result.rewards.push({ kind: "buff", amount: 1, label: "下包 6 折!" });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }
@@ -2241,18 +2309,27 @@ export function interactWithWidget(
 
   if (cardId === "102") {
     // 兑换券: accelerate 017 +50% if owned, OR exchange 3 copies for 017!
-    const copies = Math.floor(Number(ctx.collection?.["102|normal"]) || 0) + Math.floor(Number(ctx.collection?.["102|alt"]) || 0);
+    const normCopies = Math.max(0, Math.floor(Number(ctx.collection?.["102|normal"]) || 0));
+    const altCopies = Math.max(0, Math.floor(Number(ctx.collection?.["102|alt"]) || 0));
+    const copies = normCopies + altCopies;
+    const spendCopies = (need: number) => {
+      const useNorm = Math.min(normCopies, need);
+      const useAlt = Math.min(altCopies, need - useNorm);
+      if (useNorm > 0) result.collectionDelta.push({ cardId: "102", variant: "normal", delta: -useNorm });
+      if (useAlt > 0) result.collectionDelta.push({ cardId: "102", variant: "alt", delta: -useAlt });
+      if (copies - need <= 0) purgeCardFromAllPresets(bookState, "102");
+    };
     if (ownedSet.has("017")) {
       if (copies < 1) throw Object.assign(new Error("没有可用的兑换券。"), { code: "NOT_OWNED", status: 409 });
       const w017 = ensureWidgetEntry(bookState, "017", now);
       w017.custom = { ...(w017.custom || {}), pausedElapsedMs: (Number(w017.custom?.pausedElapsedMs) || 0) + 12 * HOUR_MS };
-      result.collectionDelta.push({ cardId: "102", variant: "normal", delta: -1 });
+      spendCopies(1);
       result.soundCue = "egg";
       result.statusText = "消耗 1 张兑换券，大天使的气息点化蓄力瞬间推进 +50%！";
       result.rewards.push({ kind: "buff", amount: 50, label: "大天使 +50%" });
     } else {
       if (copies < 3) throw Object.assign(new Error(`集齐 3 张兑换券即可直接兑换「017 大天使的气息」（当前 ${copies}/3）。`), { code: "NEED_3_VOUCHERS", status: 409 });
-      result.collectionDelta.push({ cardId: "102", variant: "normal", delta: -3 });
+      spendCopies(3);
       result.grantedCards.push({ id: "017", variant: "normal" });
       result.collectionDelta.push({ cardId: "017", variant: "normal", delta: 1 });
       result.soundCue = "egg";
@@ -2345,11 +2422,12 @@ export function interactWithWidget(
       throw Object.assign(new Error(`银盆白银不足（${silver}/100）。`), { code: "NOT_ENOUGH_SILVER", status: 409 });
     }
     entry.custom = { ...(entry.custom || {}), silver: silver - 100 };
-    if (payload.choice === "growth_bottle") {
+    if (payload.choice === "growth_bottle" || payload.choice === "exp") {
       const target = String(payload.targetCardId || deck[0] || "022");
       const pts = Math.max(1, Math.round(2 * effMult));
-      result.expAwards.push(addCopies(bookState, target, pts, 5, false));
-      result.statusText = `银犬炼银换得万能成长瓶，「${getCatalogCard(target)?.name}」+${pts} 张进度！`;
+      const tMax = getWidgetManifest(target)?.maxLevel ?? 5;
+      result.expAwards.push(addCopies(bookState, target, pts, tMax, EGG_SET.has(target)));
+      result.statusText = `银犬炼银换得万能成长瓶，「${getCatalogCard(target)?.name}」经验 +${pts}！`;
       result.rewards.push({ kind: "exp", amount: pts, label: `成长 +${pts}` });
     } else {
       pushTempBuff(bookState, {
@@ -2360,6 +2438,7 @@ export function interactWithWidget(
         accent: "sky",
         chargesLeft: 1,
         kind: "half_price_pack",
+        value: 50,
       });
       result.statusText = "银犬摇尾炼出纯银印记：下一包直接半价 5 折！";
       result.rewards.push({ kind: "buff", amount: 1, label: "下包半价!" });
@@ -2430,22 +2509,30 @@ export function interactWithWidget(
   }
 
   if (cardId === "060") {
-    // 失物速递: recover unowned low/mid card or consumable/spell
+    // 失物速递: player chooses parcel type (card / spell / coins)
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
+    const choice = String(payload.choice || "card");
     const missingLow = CARD_CATALOG.filter(
       (c) => (c.type === "slot" || c.type === "item") && !ownedSet.has(c.id) && ["H", "G", "F", "E", "D", "C", "B"].includes(c.rank) && !RESERVED_EVENT_CARD_IDS.has(c.id),
     );
-    if (missingLow.length > 0 && random() < 0.7) {
+    const spellPool = CARD_CATALOG.filter((c) => c.type === "spell" && ["H", "G", "F", "E", "D", "C"].includes(c.rank));
+    if (choice === "spell" && spellPool.length > 0) {
+      const sp = spellPool[Math.floor(random() * spellPool.length)];
+      result.grantedCards.push({ id: sp.id, variant: "normal" });
+      result.collectionDelta.push({ cardId: sp.id, variant: "normal", delta: 1 });
+      result.statusText = `失物速递签收咒语包裹：拾回「${sp.name}」！`;
+      result.rewards.push({ kind: "spell", amount: 1, label: sp.name, cardId: sp.id });
+    } else if (choice === "coins" || missingLow.length === 0 || (choice !== "card" && random() >= 0.7)) {
+      const coins = Math.round(28 * effMult * procMult);
+      result.coinsDelta = coins;
+      result.statusText = `失物速递签收失物钱袋，拆出 +${coins} 金币！`;
+      result.rewards.push({ kind: "coins", amount: coins, label: `+${coins} 金币` });
+    } else {
       const found = missingLow[Math.floor(random() * missingLow.length)];
       result.grantedCards.push({ id: found.id, variant: "normal" });
       result.collectionDelta.push({ cardId: found.id, variant: "normal", delta: 1 });
       result.statusText = `失物速递签收成功：找回遗失的未收录卡「${found.name}」！`;
       result.rewards.push({ kind: "pack", amount: 1, label: found.name, cardId: found.id });
-    } else {
-      const coins = Math.round(28 * effMult * procMult);
-      result.coinsDelta = coins;
-      result.statusText = `失物速递签收包裹，拆出失落金币 +${coins}！`;
-      result.rewards.push({ kind: "coins", amount: coins, label: `+${coins} 金币` });
     }
     result.soundCue = "stamp";
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
@@ -2482,9 +2569,10 @@ export function interactWithWidget(
   if (cardId === "063") {
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
     const choice = String(payload.choice || "speed");
-    if (choice === "growth") {
+    if (choice === "growth" || choice === "exp") {
       const target = String(payload.targetCardId || deck[0] || "022");
-      result.expAwards.push(addCopies(bookState, target, 1, 5, false));
+      const tMax = getWidgetManifest(target)?.maxLevel ?? 5;
+      result.expAwards.push(addCopies(bookState, target, 1, tMax, EGG_SET.has(target)));
       result.statusText = `虚拟餐厅享完大餐，营养剂令「${getCatalogCard(target)?.name}」+1 张成长进度！`;
       result.rewards.push({ kind: "exp", amount: 1, label: "营养成长 +1" });
     } else if (choice === "journey") {
@@ -2496,7 +2584,7 @@ export function interactWithWidget(
         id: "restaurant-speed",
         cardId: "063",
         label: "营养加速 · 产速 +40%",
-        detail: "15 分钟内全场组件速度 +40%",
+        detail: "15 分钟内全场卡片产速 +40%",
         accent: "coral",
         expiresAt: now + 15 * MIN_MS,
         kind: "speed_boost",
@@ -2525,7 +2613,7 @@ export function interactWithWidget(
     // 3D 相机: copy-trigger 1 short output widget ignoring CD
     const targetId = String(payload.targetCardId || deck.find((d) => d !== "097" && !PAUSE_PRESERVE_CARD_IDS.has(d) && Boolean(getWidgetManifest(d))) || "");
     if (!targetId || targetId === "097" || PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
-      throw Object.assign(new Error("请选择 Book! 中一张短周期产宝/互动组件进行立体拍摄。"), { code: "INVALID_CAMERA_TARGET", status: 400 });
+      throw Object.assign(new Error("请选择 Book! 中一张短周期产宝或互动卡片进行立体拍摄。"), { code: "INVALID_CAMERA_TARGET", status: 400 });
     }
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
     const coins = Math.round(lerpLevel(28, 65, effectiveLevel, 5) * effMult * buffEval.treasuryCoinMult * procMult);
@@ -2547,6 +2635,12 @@ export function interactWithWidget(
         try {
           const sub = interactWithWidget(bookState, { cardId: cid, action: "primary" }, ctx);
           totalCoins += sub.coinsDelta;
+          for (const [pid, cnt] of Object.entries(sub.freePacks || {})) {
+            if (cnt > 0) {
+              result.freePacks[pid] = (result.freePacks[pid] || 0) + cnt;
+              result.rewards.push({ kind: "pack", amount: cnt, label: `代领包券 ×${cnt}` });
+            }
+          }
           claimedCount += 1;
         } catch {
           // Skip not-yet-ready widgets cleanly
@@ -2575,7 +2669,13 @@ export function interactWithWidget(
     entry.accrualAt = now;
     result.coinsDelta = coins;
     result.soundCue = "cork";
-    result.statusText = `第 ${stage} 阶美酒开坛飘香，拍出 +${coins} 金币！`;
+    if (stage >= stages) {
+      result.eventProgressDelta = 25 + subMods.wanderProgress;
+      result.statusText = `满阶陈酿开坛飘香，拍出 +${coins} 金币并推进 +25 旅途！`;
+      result.rewards.push({ kind: "progress", amount: 25, label: "满阶旅途 +25" });
+    } else {
+      result.statusText = `第 ${stage} 阶美酒开坛飘香，拍出 +${coins} 金币！`;
+    }
     result.rewards.push({ kind: "coins", amount: coins, label: `+${coins} 金币` });
     bookState.stats = { ...(bookState.stats || {}), lastBigCoinGain: coins };
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
@@ -2584,7 +2684,19 @@ export function interactWithWidget(
 
   if (cardId === "008") {
     const fishCount = Math.max(0, Math.floor(Number(entry.custom?.fishCount) || 0));
-    if (action === "pond_stock" || fishCount === 0) {
+    if (action === "pond_stock") {
+      if (fishCount > 0) {
+        throw Object.assign(new Error("鱼塘里已有鱼群，请先捕捞后再投放新鱼苗。"), { code: "POND_ALREADY_STOCKED", status: 409 });
+      }
+      entry.custom = { ...(entry.custom || {}), fishCount: 2 };
+      entry.accrualAt = now;
+      result.soundCue = "bubble";
+      result.statusText = "已向不可思议之池投放首批鱼苗（2 尾），静待成倍繁殖！";
+      result.rewards.push({ kind: "buff", amount: 2, label: "投放 2 尾鱼苗" });
+      result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
+      return result;
+    }
+    if (fishCount === 0) {
       entry.custom = { ...(entry.custom || {}), fishCount: 2 };
       entry.accrualAt = now;
       result.soundCue = "bubble";
@@ -2684,6 +2796,22 @@ export function interactWithWidget(
   return result;
 }
 
+export function creditTaxGauntlet(
+  bookState: WidgetEngineBookState,
+  amount: number,
+  now = Date.now(),
+): number {
+  const deck = Array.isArray(bookState.deck) ? bookState.deck.map(String) : [];
+  if (!deck.includes("089") || amount <= 0) return 0;
+  const entry = ensureWidgetEntry(bookState, "089", now);
+  const lv = cardLevelOf(bookState, "089").level;
+  const cap = 200 + (lv - 1) * 30;
+  const prev = Math.floor(Number(entry.custom?.taxCoins) || 0);
+  const next = Math.min(cap, prev + Math.max(1, Math.floor(amount)));
+  entry.custom = { ...(entry.custom || {}), taxCoins: next };
+  return Math.max(0, next - prev);
+}
+
 /**
  * Feeds pack-driven desktop widgets & passive pack triggers whenever the player opens a pack.
  */
@@ -2694,8 +2822,10 @@ export function onPackOpenedWidgetsHook(
     ownedBefore: Set<string>;
     chargeCost: number;
     isPaid?: boolean;
+    isShopPack?: boolean;
     packWeight?: number;
     altMeterGain?: number;
+    speedMult?: number;
     now?: number;
     random?: () => number;
   },
@@ -2732,8 +2862,8 @@ export function onPackOpenedWidgetsHook(
   const hasPaladin = deck.includes("084");
   const hasBigRock = deck.includes("25008");
 
-  // Decrement charge-based overlays (064 love potion, 071 pheromone)
-  if (Array.isArray(bookState.activeOverlays)) {
+  // Decrement charge-based overlays (064 love potion, 071 pheromone) ONLY on real shop packs
+  if (Array.isArray(bookState.activeOverlays) && opts.isShopPack !== false) {
     for (const ov of bookState.activeOverlays) {
       if ((ov.kind === "pheromone_extra_draw" || ov.kind === "love_potion_wishlist") && ov.chargesLeft && ov.chargesLeft > 0) {
         ov.chargesLeft -= 1;
@@ -2760,18 +2890,22 @@ export function onPackOpenedWidgetsHook(
       entry.custom = { ...(entry.custom || {}), stamps: Math.min(48, prev + packWeight) };
     }
     if (cardId === "004" && isPaid && altMeterGain > 0) {
-      // 004 美肌温泉 accumulates alt-art meter proportionally to pack tier!
+      // 004 美肌温泉: bank elapsed passive accrual BEFORE adding pack-tier gain so opening never erases idle progress!
       const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
+      const speed = Math.max(0.5, Number(opts.speedMult) || 1);
+      const elapsedMin = meter.lastAccrualAt > 0 ? Math.max(0, (now - meter.lastAccrualAt) / MIN_MS) : 0;
+      const passiveGain = Math.floor(elapsedMin * 2 * speed);
       bookState.altMeter = {
-        value: Math.min(meter.max, Math.floor(meter.value + altMeterGain)),
+        value: Math.min(meter.max, Math.floor(meter.value + passiveGain + altMeterGain)),
         max: meter.max,
         lastAccrualAt: now,
       };
     }
     if (cardId === "089" && isPaid && opts.chargeCost > 0) {
       const prev = Math.floor(Number(entry.custom?.taxCoins) || 0);
+      const cap = 200 + (cardLevelOf(bookState, "089").level - 1) * 30;
       const refund = Math.max(2, Math.round(opts.chargeCost * 0.25));
-      entry.custom = { ...(entry.custom || {}), taxCoins: Math.min(320, prev + refund) };
+      entry.custom = { ...(entry.custom || {}), taxCoins: Math.min(cap, prev + refund) };
     }
     // 052 珍珠蝗虫 pearl payout is owned by book-engine.js (packWeight-scaled, zero double payout).
     if (cardId === "053" && isPaid) {

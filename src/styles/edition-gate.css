@@ -137,6 +137,13 @@
   color: var(--on-night-3);
 }
 
+.eg-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 @media (max-width: 640px) {
   .eg-choices {
     grid-template-columns: minmax(0, 1fr);
@@ -146,7 +153,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .eg-card.is-v2 {
+    transform: none;
+  }
+
   .eg-card .gi-memcard-art {
     display: none;
+  }
+
+  .eg-cta-row > button,
+  .eg-card-body > a {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+    padding: 8px 14px;
+    line-height: 1.25;
   }
 }

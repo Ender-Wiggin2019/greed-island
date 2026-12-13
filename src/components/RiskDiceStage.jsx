@@ -22,6 +22,7 @@ import {
   computeLuckSummary,
 } from "../game-rules";
 import { CHARGE_FULL_SECONDS, createRiskyDiceScene } from "../utils/riskyDice3D";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   playClick,
   playDiceBounce,
@@ -51,17 +52,21 @@ export function getLiveDice(session, now, ownsDiceFallback = false) {
   const base = session?.dice;
   const ownsDice = base ? Boolean(base.ownsDice) : Boolean(ownsDiceFallback);
   const anchor = base?.diceAccrualAt ? Date.parse(base.diceAccrualAt) : null;
-  return computeDiceState({
-    diceAccrualAt: Number.isFinite(anchor) ? anchor : null,
-    now,
-    ownsDice,
-    intervalMs:
-      base?.intervalMs ??
-      (ownsDice ? RISK_DICE_CHARGE.ownedIntervalMs : RISK_DICE_CHARGE.intervalMs),
-    maxCharges:
-      base?.maxCharges ??
-      (ownsDice ? RISK_DICE_CHARGE.ownedMaxCharges : RISK_DICE_CHARGE.maxCharges),
-  });
+  return {
+    ...computeDiceState({
+      diceAccrualAt: Number.isFinite(anchor) ? anchor : null,
+      now,
+      ownsDice,
+      intervalMs:
+        base?.intervalMs ??
+        (ownsDice ? RISK_DICE_CHARGE.ownedIntervalMs : RISK_DICE_CHARGE.intervalMs),
+      maxCharges:
+        base?.maxCharges ??
+        (ownsDice ? RISK_DICE_CHARGE.ownedMaxCharges : RISK_DICE_CHARGE.maxCharges),
+    }),
+    activeInBook: Boolean(base?.activeInBook ?? ownsDice),
+    ownsCard: Boolean(base?.ownsCard ?? ownsDice),
+  };
 }
 
 export function DiceChargePips({ dice, compact = false }) {
@@ -236,7 +241,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
         } else {
           setStreak(0);
           flashImpact(380);
-          if (response.shieldedByPaladin) {
+          if (response.shieldedByPaladin || response.darkJadeDeflected) {
             playGainMaterialize();
             vibrate([20, 40, 20]);
             emitBurst(["#c9f59b", "#6bd35a", "#ffd23f", "#ffffff"], 48, Math.PI * 2, 320);
@@ -311,13 +316,13 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
 
     // Spend the charge right away; luck & coins wait for the die to settle
     if (response.dice) {
-      onLuckUpdated?.({ dice: response.dice, serverTime: response.serverTime });
+      onLuckUpdated?.({ dice: response.dice, eventGauge: response.eventGauge, serverTime: response.serverTime });
     }
 
     if (sceneRef.current) {
       sceneRef.current.startRoll({
         isLucky: Boolean(response.isLucky),
-        shieldedByPaladin: Boolean(response.shieldedByPaladin),
+        shieldedByPaladin: Boolean(response.shieldedByPaladin || response.darkJadeDeflected),
         payload: response,
         power,
         direction,
@@ -494,10 +499,10 @@ function OddsTag() {
 }
 
 /* The verdict lands like a hanko seal slammed onto the felt */
-function VerdictStamp({ result, streak = 0, compact = false }) {
-  const kind = resultKind(result);
+function VerdictStamp({ result, streak = 0, compact = false, luckVisible = true }) {
+  const kind = result?.darkJadeDeflected ? "shield" : resultKind(result);
   if (!kind) return null;
-  const seal = kind === "lucky" ? "大吉" : kind === "shield" ? "御厄" : "大凶";
+  const seal = kind === "lucky" ? "大吉" : result?.darkJadeDeflected ? "转财" : kind === "shield" ? "御厄" : "大凶";
   return (
     <div className={"dice3d-stamp is-" + kind + (compact ? " is-compact" : "")} role="status">
       <span className="dice3d-seal" aria-hidden="true">
@@ -509,17 +514,30 @@ function VerdictStamp({ result, streak = 0, compact = false }) {
           <>
             <strong>{streak > 1 ? `连吉 ×${streak}` : "大吉降临"}</strong>
             <span className="dice3d-gains">
-              {result.luckDelta > 0 ? <em>奇运 +{result.luckDelta}</em> : <em>奇运已满格</em>}
+              {luckVisible ? (
+                result.luckDelta > 0 ? <em>奇运 +{result.luckDelta}</em> : <em>奇运已满格</em>
+              ) : (
+                <em>奇运蓄能</em>
+              )}
               {result.coinBonus > 0 && <Coins value={result.coinBonus} sign="+" />}
             </span>
           </>
         )}
-        {kind === "shield" && (
+        {kind === "shield" && result?.darkJadeDeflected && (
+          <>
+            <strong>灾祸转横财</strong>
+            <span className="dice3d-gains">
+              <em>073 黑暗翡翠化厄为财</em>
+              {result.coinBonus > 0 && <Coins value={result.coinBonus} sign="+" />}
+            </span>
+          </>
+        )}
+        {kind === "shield" && !result?.darkJadeDeflected && (
           <>
             <strong>圣光御厄</strong>
             <span className="dice3d-gains">
               <em>084 圣骑士的首饰挡下大凶</em>
-              <em>奇运 +{Math.max(0, result.luckDelta || 10)}</em>
+              {luckVisible && <em>奇运 +{Math.max(0, result.luckDelta || 10)}</em>}
             </span>
           </>
         )}
@@ -528,7 +546,7 @@ function VerdictStamp({ result, streak = 0, compact = false }) {
             <strong>厄运降临</strong>
             <span className="dice3d-gains">
               <em>积蓄的奇运消散</em>
-              <em>余 {result.luck}</em>
+              {luckVisible && <em>余 {result.luck}</em>}
             </span>
           </>
         )}
@@ -570,11 +588,13 @@ export function RiskDiceToy({
   luck = 0,
   dice = null,
   ownedCardIds,
+  paladinActive = undefined,
+  luckVisible = true,
   onLuckUpdated,
   compact = true,
 }) {
-  const ownsDice = ownedCardIds?.has(RISK_DICE_CARD_ID);
-  const ownsPaladin = ownedCardIds?.has(PALADIN_CARD_ID);
+  const ownsDice = Boolean(dice?.activeInBook ?? ownedCardIds?.has(RISK_DICE_CARD_ID));
+  const ownsPaladin = typeof paladinActive === "boolean" ? paladinActive : Boolean(ownedCardIds?.has(PALADIN_CARD_ID));
   const safeDice = dice || computeDiceState({ diceAccrualAt: null, ownsDice });
   const summary = computeLuckSummary(luck);
   const pct = Math.max(0, Math.min(100, Math.round((summary.luck / MAX_LUCK) * 100)));
@@ -604,7 +624,7 @@ export function RiskDiceToy({
           )}
         </div>
 
-        {!ctrl.rolling && <VerdictStamp result={ctrl.lastResult} streak={ctrl.streak} compact />}
+        {!ctrl.rolling && <VerdictStamp result={ctrl.lastResult} streak={ctrl.streak} compact luckVisible={luckVisible} />}
 
         {!ctrl.rolling && !ctrl.charging && !ctrl.lastResult && (
           <div className="dice3d-gesture-hint" aria-hidden="true">
@@ -633,7 +653,7 @@ export function RiskDiceToy({
           <div className="dice3d-luck-label">
             <GreedRingGlyph size={14} />
             <span>
-              奇运 <b>{summary.luck}</b> / {MAX_LUCK}
+              奇运 <b>{luckVisible ? summary.luck : "？？"}</b>{luckVisible ? ` / ${MAX_LUCK}` : ""}
             </span>
             {ownsPaladin && (
               <em className="gi-seal-chip is-emerald">
@@ -642,14 +662,14 @@ export function RiskDiceToy({
             )}
           </div>
           <div className="fortune-gauge is-compact" aria-hidden="true">
-            <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
+            <div className="fortune-gauge-fill" style={{ width: `${luckVisible ? pct : 0}%` }} />
             <div className="fortune-gauge-ticks" />
           </div>
         </div>
 
         <button
           type="button"
-          className={"gold-btn dice3d-throw-btn" + (ctrl.charging ? " is-charging" : "") + (ctrl.chargeFull ? " is-full" : "")}
+          className={"gi-btn dice3d-throw-btn" + (ctrl.charging ? " is-charging" : "") + (ctrl.chargeFull ? " is-full" : "")}
           disabled={!ctrl.canRoll}
           onPointerDown={ctrl.onThrowButtonPointerDown}
           onPointerUp={ctrl.onThrowButtonPointerUp}
@@ -686,11 +706,15 @@ export default function RiskDiceStage({
   coins = 0,
   dice = null,
   ownedCardIds,
+  paladinActive = undefined,
+  darkJadeActive = false,
+  luckVisible = true,
   onLuckUpdated,
   onClose,
 }) {
-  const ownsDice = ownedCardIds?.has(RISK_DICE_CARD_ID);
-  const ownsPaladin = ownedCardIds?.has(PALADIN_CARD_ID);
+  const ownsDice = Boolean(dice?.activeInBook ?? ownedCardIds?.has(RISK_DICE_CARD_ID));
+  const ownsPaladin = typeof paladinActive === "boolean" ? paladinActive : Boolean(ownedCardIds?.has(PALADIN_CARD_ID));
+  const ownsPaladinCard = Boolean(ownedCardIds?.has(PALADIN_CARD_ID));
   const safeDice = dice || computeDiceState({ diceAccrualAt: null, ownsDice });
   const summary = computeLuckSummary(luck);
   const pct = Math.max(0, Math.min(100, Math.round((summary.luck / MAX_LUCK) * 100)));
@@ -700,15 +724,14 @@ export default function RiskDiceStage({
   const closeBtnRef = useRef(null);
   const ctrl = useRiskDiceController({ dice: safeDice, onLuckUpdated });
 
-  // Lock page scroll while the casino stage is open
+  // Lock page scroll while the casino stage is open (ref-counted!)
   useEffect(() => {
-    const prev = document.body.style.overflow;
     const prevFocus = document.activeElement;
-    document.body.style.overflow = "hidden";
+    const release = acquireScrollLock();
     const raf = requestAnimationFrame(() => closeBtnRef.current?.focus({ preventScroll: true }));
     return () => {
       cancelAnimationFrame(raf);
-      document.body.style.overflow = prev;
+      release();
       if (prevFocus instanceof HTMLElement && prevFocus !== document.body && prevFocus.isConnected) {
         prevFocus.focus({ preventScroll: true });
       }
@@ -792,16 +815,16 @@ export default function RiskDiceStage({
         </div>
 
         <div className="dorias-top-metrics">
-          <div className={"dorias-fortune-pill" + (summary.isMaxLuck ? " is-max" : "")}>
+          <div className={"dorias-fortune-pill" + (luckVisible && summary.isMaxLuck ? " is-max" : "")}>
             <GreedRingGlyph size={15} />
             <div className="dorias-fp-body">
               <div className="dorias-fp-row">
                 <span>奇运积蓄</span>
-                <b>{summary.luck}</b>
-                <em>/ {MAX_LUCK}</em>
+                <b>{luckVisible ? summary.luck : "？？"}</b>
+                {luckVisible && <em>/ {MAX_LUCK}</em>}
               </div>
               <div className="fortune-gauge is-mini" aria-hidden="true">
-                <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
+                <div className="fortune-gauge-fill" style={{ width: `${luckVisible ? pct : 0}%` }} />
                 <div className="fortune-gauge-ticks" />
               </div>
             </div>
@@ -864,7 +887,7 @@ export default function RiskDiceStage({
 
             <HistoryChips history={ctrl.history} />
 
-            {!ctrl.rolling && <VerdictStamp result={ctrl.lastResult} streak={ctrl.streak} />}
+            {!ctrl.rolling && <VerdictStamp result={ctrl.lastResult} streak={ctrl.streak} luckVisible={luckVisible} />}
 
             {!ctrl.rolling && !ctrl.charging && ctrl.history.length === 0 && (
               <div className="dice3d-gesture-hint" aria-hidden="true">
@@ -946,7 +969,15 @@ export default function RiskDiceStage({
             <div>
               <span className="dorias-relic-no">No.084</span>
               <strong>圣骑士的首饰</strong>
-              <span>{ownsPaladin ? "生效中 · 大凶自动反弹" : "未收录 · 持有后可挡下大凶"}</span>
+              <span>
+                {ownsPaladin
+                  ? "生效中 · 大凶自动反弹"
+                  : ownsPaladinCard
+                    ? "未放入 Book! · 放入后挡大凶"
+                    : darkJadeActive
+                      ? "未收录 · 073 黑暗翡翠转财护航中"
+                      : "未收录 · 放入 Book! 可挡大凶"}
+              </span>
             </div>
           </div>
         </div>

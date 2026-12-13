@@ -242,18 +242,23 @@ export function sanitizeEventChoicesForSpells<T extends EventChoiceView>(
       Boolean(ch.startsBattle) ||
       /迎战|对决|亮牌|交锋|开战/.test(`${ch.label || ""} ${ch.sub || ""}`);
     if (!isDuelChoice) return ch;
+    const reason = gate.reason || NO_BATTLE_SPELLS_REASON;
     return {
       ...ch,
+      enabled: false,
+      reason,
       disabled: true,
-      disabledReason: gate.reason || NO_BATTLE_SPELLS_REASON,
+      disabledReason: reason,
     };
   });
-  const hasEnabled = mapped.some((c) => !c.disabled);
+  const hasEnabled = mapped.some((c) => !c.disabled && c.enabled !== false);
   if (!hasEnabled && mapped.length > 0) {
     mapped.push({
       id: "safe_bypass",
       label: "稳妥绕行",
       sub: "免咒语安全分支 · 稳妥撤离并略有所得",
+      enabled: true,
+      reason: null,
       disabled: false,
       disabledReason: null,
     } as unknown as T);

@@ -25,6 +25,7 @@
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none; /* long-press lifts a card; no OS image / link menu */
   -webkit-tap-highlight-color: transparent;
   background:
     repeating-conic-gradient(from -3deg at 50% 58%, rgba(255, 246, 224, 0.035) 0deg 6deg, transparent 6deg 15deg),
@@ -208,7 +209,7 @@
   color: var(--ink-900);
   font: 400 11px/1 var(--font-num);
 }
-.gb-binder-head { display: none; }
+.gb-mdock { display: none; } /* phone only (see the ≤760px block) */
 
 .gb-tool-sep {
   flex: none;
@@ -1053,17 +1054,23 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 .gb-effect.tone-violet { --fx: var(--violet); }
 .gb-effect.tone-coral { --fx: var(--coral); }
 
-/* Unsaved changes: a sun-edged ink bar (floats above the tab bar on phones) */
+/* Unsaved changes: floating sun-edged ink bar (direct child of .gb-stage so it always sits above .gb-binder) */
 .gb-draft {
+  position: fixed;
+  z-index: 28;
+  inset-inline: 0;
+  bottom: 16px;
+  width: min(560px, calc(100vw - 32px));
+  margin-inline: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 8px 8px 14px;
+  padding: 8px 10px 8px 14px;
   border-radius: var(--r-md);
   border: var(--line) solid var(--ink-900);
   background: var(--ink-900);
-  box-shadow: inset 0 0 0 2px var(--sun), var(--pop-2);
+  box-shadow: inset 0 0 0 2px var(--sun), 0 6px 0 rgba(10, 6, 34, 0.55), 0 14px 32px rgba(10, 6, 34, 0.5);
   color: var(--cream);
   animation: gb-pop-in 0.22s var(--ease-pop) both;
 }
@@ -1646,11 +1653,12 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 
 /* ---------- Ghost & toast ---------- */
 
+/* Portaled to <body>: floats over the HUD and the phone tab bar while lifted */
 .gb-ghost {
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 40;
+  z-index: 60;
   width: 92px;
   pointer-events: none;
   border-radius: 6px;
@@ -1659,6 +1667,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   will-change: transform;
 }
 .gb-ghost-tag.is-restore { background: var(--leaf); color: var(--ink-900); }
+.gb-ghost-tag.is-place { background: var(--sun); color: var(--ink-900); }
 .gb-ghost-tag {
   position: absolute;
   left: 50%;
@@ -1837,6 +1846,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     padding: 8px 12px calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     overscroll-behavior: contain;
+    --mdock-h: 54px;
   }
   .gb-desk,
   .gb-spread { display: contents; }
@@ -1928,29 +1938,63 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   .gb-effects { flex-basis: 100%; }
   .gb-effect { height: 24px; font-size: 12px; padding: 0 8px; }
 
-  /* Unsaved changes float above the tab bar, wherever the page is scrolled */
+  /* Unsaved changes float cleanly above .gb-binder and the bottom tab bar */
   .gb-draft,
-  .gb-battle > .gb-draft {
+  .gb-stage > .gb-draft {
     position: fixed;
     z-index: 28;
     left: 10px;
     right: 10px;
+    width: auto;
+    margin-inline: 0;
     bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px));
     padding: 8px 8px 8px 12px;
+    flex-wrap: wrap;
     box-shadow: inset 0 0 0 2px var(--sun), 0 6px 0 rgba(10, 6, 34, 0.6), 0 14px 30px rgba(10, 6, 34, 0.5);
     animation: gb-sheet-in 0.26s var(--ease-out) both;
   }
   .gb-draft-text b { font-size: 14px; }
-  .gb-stage:has(.gb-draft) { padding-bottom: calc(var(--tabbar-h) + 96px + env(safe-area-inset-bottom, 0px)); }
+  .gb-draft-actions { margin-left: auto; }
+  .gb-stage:has(.gb-draft) { padding-bottom: calc(var(--tabbar-h) + 104px + env(safe-area-inset-bottom, 0px)); }
 
-  .gb-binder-head {
+  /* 出战 dock: the binder's heading, sticky at the top of the stage (the
+     stage is the phone's scroll container — fixed under the HUD — so it
+     pins right below the HUD, safe-area included via --header-h). Once the battle page has scrolled away it
+     turns into a live mini battle page (tap = back up), and while a card is
+     lifted it is the drop target. One fixed height in every state: no jump. */
+  .gb-mdock {
+    position: sticky;
+    top: -8px; /* sticky insets from the stage's 8px padding-top: this pins it flush under the HUD */
+    z-index: 6;
     order: 3;
+    flex: none;
+    display: grid;
+    grid-template-areas: "dock";
+    align-items: center;
+    height: var(--mdock-h);
+    margin: 2px -12px -6px;
+    padding: 0 12px;
+    border-bottom: var(--line) solid transparent;
+    transition: background-color var(--dur-2), border-color var(--dur-2), box-shadow var(--dur-2);
+  }
+  .gb-mdock > * {
+    grid-area: dock;
+    min-width: 0;
+    transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+  }
+  .gb-mdock.is-stuck {
+    background: var(--night-800);
+    border-bottom-color: var(--ink-900);
+    box-shadow: 0 4px 0 rgba(10, 6, 34, 0.35);
+  }
+
+  .gb-mdock-head {
     display: flex;
     align-items: baseline;
     gap: 10px;
-    margin: 10px 2px -2px;
+    padding: 0 2px;
   }
-  .gb-binder-head h3 {
+  .gb-mdock-head h3 {
     margin: 0;
     font: 400 22px/1 var(--font-display);
     color: var(--cream);
@@ -1958,7 +2002,118 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     -webkit-text-stroke: 0.14em var(--ink-900);
     text-shadow: 0 2px 0 var(--ink-900);
   }
-  .gb-binder-head small { font: 400 12px/1.2 var(--font-display); color: var(--on-night-2); }
+  .gb-mdock-head small { font: 400 12px/1.2 var(--font-display); color: var(--on-night-2); }
+
+  .gb-mdock-deck {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 42px;
+    padding: 0 5px 0 10px;
+    border-radius: var(--r-pill);
+    border: var(--line) solid var(--ink-900);
+    background: var(--paper);
+    color: var(--ink-900);
+    box-shadow: var(--pop-1);
+    font: inherit;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+  }
+  .gb-mdock.is-stuck .gb-mdock-deck:active { transform: translateY(2px); box-shadow: none; }
+  .gb-mdock-label {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--coral-deep);
+  }
+  .gb-mdock-label b { font: 400 16px/1 var(--font-display); color: var(--ink-900); }
+  .gb-mdock-thumbs {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent);
+  }
+  .gb-mdock-thumb {
+    flex: none;
+    width: 21px;
+    height: 29px;
+    border-radius: 4px;
+    border: 1.5px solid var(--ink-900);
+    background: var(--ink-900);
+    overflow: hidden;
+    animation: gb-mdock-pop 0.32s var(--ease-pop) both;
+  }
+  .gb-mdock-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .gb-mdock-thumb.is-empty { border: 1.5px dashed rgba(22, 19, 46, 0.32); background: rgba(22, 19, 46, 0.05); animation: none; }
+  .gb-mdock-thumb.is-incoming { outline: 2px solid var(--sun); outline-offset: 1px; }
+  .gb-mdock-thumb.is-overflow img { filter: grayscale(1) brightness(0.55); }
+  .gb-mdock-count {
+    flex: none;
+    font: 400 17px/1 var(--font-num);
+    color: var(--ink-900);
+  }
+  .gb-mdock-count small { font-size: 12px; color: var(--ink-soft); }
+  .gb-mdock-count.is-over { color: var(--coral-deep); }
+  .gb-mdock-up {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1.5px solid var(--ink-900);
+    background: var(--sun);
+    color: var(--ink-900);
+  }
+
+  .gb-mdock-drop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    border-radius: var(--r-pill);
+    border: 2.5px dashed var(--sun);
+    background: var(--night-900);
+    color: var(--sun);
+    font: 400 16px/1 var(--font-display);
+    white-space: nowrap;
+    opacity: 0;
+    transform: scale(0.94);
+    pointer-events: none;
+  }
+
+  .gb-mdock.is-stuck .gb-mdock-head { opacity: 0; transform: translateY(6px); pointer-events: none; }
+  .gb-mdock.is-stuck .gb-mdock-deck { opacity: 1; transform: none; pointer-events: auto; }
+  /* A battle-ready card is lifted: the whole dock becomes one big drop plate */
+  .gb-mdock.is-armed .gb-mdock-head,
+  .gb-mdock.is-armed .gb-mdock-deck { opacity: 0; pointer-events: none; }
+  .gb-mdock.is-armed .gb-mdock-drop { opacity: 1; transform: none; animation: gb-mdock-armed 0.9s ease-in-out infinite alternate; }
+  .gb-mdock.is-target .gb-mdock-drop {
+    border: var(--line) solid var(--ink-900);
+    background: var(--sun);
+    color: var(--ink-900);
+    box-shadow: var(--pop-2);
+    transform: scale(1.03);
+    animation: none;
+  }
+  .gb-mdock.is-refuse .gb-mdock-drop { background: var(--coral); color: var(--cream); }
+
+  /* "Go to the binder" lands below the pinned dock + bookmark tabs */
+  .gb-binder { scroll-margin-top: 100px; }
+
+  /* Hold-to-lift cue on phones: the sleeve sinks while the long-press runs */
+  .gb-sleeve.is-owned.is-pressing {
+    transform: scale(0.93);
+    transition: transform 0.22s ease-out;
+  }
 
   .gb-toolbar {
     order: 3;
@@ -2005,6 +2160,9 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     box-shadow: none;
     background: transparent;
     margin-top: 40px;
+    /* Always leave a full screen of scroll below the 出战 dock, or a short
+       binder page could never scroll it up to its pinned spot. */
+    min-height: calc(100dvh - var(--header-h) - var(--mdock-h) - 88px - var(--tabbar-h) - 18px - env(safe-area-inset-bottom, 0px));
   }
   .gb-bookmarks {
     position: absolute;
@@ -2041,7 +2199,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     position: relative;
     inset: auto;
     z-index: 1;
-    flex: 1 0 auto;
+    flex: 0 0 auto;
     /* tall enough for ~72px-wide cards in a 4 × 3 page; the stage scrolls if needed */
     min-height: calc(((100vw - 80px) / 4 * 0.94 / 0.695 + 17px) * 3 + 70px);
     perspective: 1500px;
@@ -2113,6 +2271,8 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 
   .gb-ghost { width: 70px; }
   .gb-toast { top: calc(var(--header-h) + 8px); font-size: 14px; }
+  /* never cover the pinned 出战 dock (it is where the "placed" feedback lands) */
+  .gb-stage:has(.gb-mdock.is-stuck) .gb-toast { top: calc(var(--header-h) + var(--mdock-h) + 10px); }
   .gb-guide-toast { top: auto; left: 12px; right: 12px; width: auto; bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px)); }
   .gb-stage:has(.gb-guide-toast) { padding-bottom: calc(var(--tabbar-h) + 110px + env(safe-area-inset-bottom, 0px)); }
 
@@ -2127,6 +2287,9 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   .phase-closing .gb-battle,
   .phase-closing .gb-binder { animation: gb-desk-out 0.36s ease-in both; }
 }
+
+@keyframes gb-mdock-pop { from { transform: scale(0.4); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes gb-mdock-armed { from { border-color: var(--sun); } to { border-color: var(--sun-deep); } }
 
 @keyframes gb-sheet-in { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 

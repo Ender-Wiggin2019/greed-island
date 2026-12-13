@@ -187,6 +187,7 @@ function cardForResponse(card, variant, fallbackId, extra = undefined) {
   if (extra?.dupExpGain) base.dupExpGain = extra.dupExpGain;
   if (extra?.leveledUp) base.leveledUp = true;
   if (extra?.newLevel) base.newLevel = extra.newLevel;
+  if (extra?.overflowRefundCoins) base.overflowRefundCoins = extra.overflowRefundCoins;
   // 叠张 extra pulls and Book!-born bonus cards keep their markers for the opening stage.
   if (extra?.extra) base.extra = true;
   if (extra?.bonusFrom) base.bonusFrom = extra.bonusFrom;
@@ -468,24 +469,28 @@ function bookSessionFor(profile, catalogById, timestamp) {
   return { bookState, milestoneMeta, ...view };
 }
 
-function effectiveDiceConfig(baseDiceConfig, bookEval, active) {
+function effectiveDiceConfig(baseDiceConfig, book, active) {
   const base = diceConfigFor(baseDiceConfig, active);
-  const speed = Math.max(1, Number(bookEval?.vaultSpeed) || 1);
+  const speed = Math.max(1, Number(book?.vaultSpeed) || 1);
+  const extraCap = Math.max(
+    0,
+    (Number(book?.riskDiceMaxCharges) || RISK_DICE_CHARGE.ownedMaxCharges) - RISK_DICE_CHARGE.ownedMaxCharges,
+  );
   return {
     intervalMs: Math.max(20_000, Math.round(base.intervalMs / speed)),
-    maxCharges: base.maxCharges,
+    maxCharges: active ? base.maxCharges + extraCap : base.maxCharges,
   };
 }
 
 /** Risky Dice table (025): charges only while 025 sits in Book!; cooldown via profile.diceAccrualAt. */
-function diceViewFor(profile, bookEval, diceConfig, timestamp, owned) {
-  const active = Boolean(bookEval?.hasDice);
+function diceViewFor(profile, book, diceConfig, timestamp, owned) {
+  const active = Boolean(book?.hasDice);
   return {
     ...computeDiceState({
       diceAccrualAt: profile.diceAccrualAt ?? null,
       now: timestamp,
       ownsDice: active,
-      ...effectiveDiceConfig(diceConfig, bookEval, active),
+      ...effectiveDiceConfig(diceConfig, book, active),
     }),
     activeInBook: active,
     ownsCard: owned.has(RISK_DICE_CARD_ID),
@@ -523,7 +528,7 @@ function sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogByI
     starterClaimed: starterUnlocked,
     toraemonVariant: toraemonVariantOf(profile),
     pocket,
-    dice: diceViewFor(profile, bookEval, diceConfig, timestamp, owned),
+    dice: diceViewFor(profile, book, diceConfig, timestamp, owned),
     bookState,
     book,
     adventure,
@@ -1550,13 +1555,14 @@ export function createLocalGameApi({
         const current = requireActive(state);
         const timestamp = nowMs(now);
         const currentLuck = clampLuck(current.luck ?? 0);
-        const { bookEval } = bookSessionFor(current, catalogById, timestamp);
+        const { book } = bookSessionFor(current, catalogById, timestamp);
         const { owned: ownedIds } = collectionSets(current.collection, catalogById);
 
         if (event === "risk_dice") {
-          const ownsDice = bookEval.hasDice;
-          const ownsPaladin = bookEval.hasPaladin;
-          const effDice = effectiveDiceConfig(diceConfig, bookEval, ownsDice);
+          const ownsDice = Boolean(book.hasDice);
+          const ownsPaladin = Boolean(book.hasPaladin);
+          const hasDarkJade = Boolean(book.hasDarkJade);
+          const effDice = effectiveDiceConfig(diceConfig, book, ownsDice);
           const consume = computeDiceConsume({
             diceAccrualAt: current.diceAccrualAt ?? null,
             now: timestamp,
@@ -1581,6 +1587,7 @@ export function createLocalGameApi({
             currentLuck,
             ownsDice,
             ownsPaladin,
+            hasDarkJade,
             random,
           });
           // v4: luck always accrues; 013 in Book! only makes the meter visible.

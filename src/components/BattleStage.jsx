@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Crosshair, Shield, Sparkles, Swords, X, ZoomIn, ZoomOut } from "lucide-react";
 import { Coin, Coins } from "./Coin";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import { CoinText } from "./CoinText";
 import CardFace, { CardBack } from "./CardFace";
 import FoePortrait, { foeAccent } from "./duel/FoePortrait";
@@ -158,10 +159,11 @@ function resolveFullCard(byId, id, fallback = null) {
 
 function isTargetableSpell(spell, view) {
   if (!spell || spell.count <= 0) return false;
+  const sid = String(spell.id);
   return Boolean(
     spell.canTargetPouch ||
-      TARGETABLE_STEAL_IDS.has(String(spell.id)) ||
-      (view?.player?.stealChooseCard && String(spell.id) === "1006"),
+      TARGETABLE_STEAL_IDS.has(sid) ||
+      ((view?.player?.stealChooseCard || view?.player?.lockBest) && (sid === "1006" || sid === "1005")),
   );
 }
 
@@ -205,8 +207,19 @@ function computeAlertPreview({ spell, hoverAction, view, maxAlert, exposed, stun
   }
   if (!spell || spell.count <= 0) return null;
   const id = String(spell.id);
-  if (isReflectSpell(spell, view) && exposed && !stunned) {
+  const foeWall = Boolean(view?.npcStatus?.wall);
+  const ignoresWall = Boolean(
+    id === "1021" ||
+      id === "1028" ||
+      view?.player?.ignoreWall ||
+      view?.player?.firstStrikePierce ||
+      view?.player?.muscleDuelBoost,
+  );
+  if (isReflectSpell(spell, view) && exposed && !stunned && view?.intent?.kind !== "teleport") {
     return { kind: "kill", delta: 0, nextAlert: alert, pill: "完美反杀 · 完胜收网！" };
+  }
+  if (foeWall && !ignoresWall && ["1006", "1007", "1011", "1008", "1018", "1022"].includes(id)) {
+    return { kind: "neutral", delta: 0, nextAlert: alert, pill: "会被防壁挡下 · 先奇袭破壁" };
   }
   if (id === "1011") {
     return { kind: "silent", delta: 0, nextAlert: alert, pill: "无声复制 · 警戒 +0" };
@@ -813,7 +826,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
             {primary?.effectLine && (
               <div className="ds-zoom-effect">
                 <small>Book! 出战效果</small>
-                <p>{primary.effectLine}</p>
+                <p><CoinText text={primary.effectLine} /></p>
               </div>
             )}
             {isPouch && canAct && castsLeft > 0 && targetableSpells.length > 0 && (
@@ -1022,18 +1035,17 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     prevLootRef.current = { cards: cardsNow, coins: coinsNow };
   }, [view?.loot?.cards, view?.loot?.coins, reduced, pushFloater]);
 
-  /* Scroll lock, focus in, focus back out. */
+  /* Scroll lock, focus in, focus back out (ref-counted!). */
   useEffect(() => {
-    const prev = document.body.style.overflow;
     const prevFocus = document.activeElement;
-    document.body.style.overflow = "hidden";
+    const release = acquireScrollLock();
     const raf = requestAnimationFrame(() => {
       const first = handRef.current?.querySelector("button:not(:disabled)");
       (first || closeRef.current)?.focus({ preventScroll: true });
     });
     return () => {
       cancelAnimationFrame(raf);
-      document.body.style.overflow = prev;
+      release();
       if (prevFocus instanceof HTMLElement && prevFocus !== document.body && prevFocus.isConnected) prevFocus.focus({ preventScroll: true });
     };
   }, []);
@@ -1560,7 +1572,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
                 </span>
                 <span className="ds-info-count">{previewSpell.count > 0 ? `×${previewSpell.count}` : "已用完"}</span>
               </div>
-              <p className="ds-info-text">{previewSpell.text || GROUP_FULL_LABEL[previewSpell.group]}</p>
+              <p className="ds-info-text"><CoinText text={previewSpell.text || GROUP_FULL_LABEL[previewSpell.group] || ""} /></p>
               {previewSpell === selected && targeting && (
                 <p className="ds-info-target">
                   <Crosshair size={12} aria-hidden="true" />
@@ -1577,26 +1589,27 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           </button>
         </div>
 
-        {hand.length > 8 && (
+        {(hand.length > 8 || castsLeft > 1) && (
           <div className="ds-filter" role="tablist" aria-label="按用途筛选咒语">
-            {["all", ...GROUP_KEYS]
-              .filter((g) => g === "all" || (groupCounts[g] || 0) > 0)
-              .map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === g}
-                  className={"ds-filter-chip is-" + g + (filter === g ? " is-on" : "")}
-                  onClick={() => {
-                    playClick();
-                    setFilter(g);
-                  }}
-                >
-                  {g === "all" ? "全部" : GROUP_LABEL[g]}
-                  <b>{groupCounts[g]}</b>
-                </button>
-              ))}
+            {hand.length > 8 &&
+              ["all", ...GROUP_KEYS]
+                .filter((g) => g === "all" || (groupCounts[g] || 0) > 0)
+                .map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === g}
+                    className={"ds-filter-chip is-" + g + (filter === g ? " is-on" : "")}
+                    onClick={() => {
+                      playClick();
+                      setFilter(g);
+                    }}
+                  >
+                    {g === "all" ? "全部" : GROUP_LABEL[g]}
+                    <b>{groupCounts[g]}</b>
+                  </button>
+                ))}
             {castsLeft > 1 && <span className="ds-casts">本拍可打 {castsLeft} 张</span>}
           </div>
         )}

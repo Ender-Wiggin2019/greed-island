@@ -50,9 +50,9 @@ const VAULT_IDS = new Set(["022", "046", "009", "069", "093", "078", "572"]);
 const EGG_IDS = new Set(["037", "038", "039", "040", "041", "042", "043", "044", "045", "007"]);
 const SANCTUARY_IDS = new Set(["005", "012", "017", "031"]);
 const CELL_GOALS: Record<string, { max: number; unit: string }> = {
-  "027": { max: 4, unit: "章" },
+  "027": { max: 16, unit: "章" },
   "055": { max: 5, unit: "层" },
-  "054": { max: 5, unit: "份" },
+  "054": { max: 16, unit: "份" },
   "100": { max: 8, unit: "格" },
   "102": { max: 3, unit: "张" },
 };
@@ -130,6 +130,7 @@ export function presentTile(
   if (id === "013") ctaEnabled = true;
   else if (id === "025") ctaEnabled = opts.canOpenStage !== false;
   else if (hatchedEgg) ctaEnabled = false;
+  else if (isConsumableCard(id) && CONSUMABLE_SPECS[id]?.needsTarget === "duel_only") ctaEnabled = false;
   else if (opensSheet) ctaEnabled = true;
   else ctaEnabled = Boolean(view.ready) && !(view.status === "cooldown" && cdLeft > 0);
 
@@ -220,7 +221,8 @@ export function presentTile(
   }
 
   let ctaLabel = view.actionLabel;
-  if (instrument === "vault" && view.charges > 0) ctaLabel = `${view.actionLabel} ${view.charges} 份`;
+  if (isConsumableCard(id) && CONSUMABLE_SPECS[id]?.needsTarget === "duel_only") ctaLabel = "对决中用";
+  else if (instrument === "vault" && view.charges > 0) ctaLabel = `${view.actionLabel} ${view.charges} 份`;
 
   return {
     instrument,

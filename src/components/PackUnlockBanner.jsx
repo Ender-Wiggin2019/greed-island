@@ -4,6 +4,7 @@ import { PackArt, packTitle } from "./Pack";
 import { BrokenPadlockGlyph } from "./IslandGlyphs";
 import { packArtId } from "../game-rules";
 import { getPackImageUrl, preloadPackArt } from "../utils/opening-assets";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   playClick,
   playExtractFanfare,
@@ -158,11 +159,10 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
   // Own the viewport while mounted; give focus back afterwards.
   useEffect(() => {
     const previous = document.activeElement;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseLock = acquireScrollLock();
     rootRef.current?.focus({ preventScroll: true });
     return () => {
-      document.body.style.overflow = overflow;
+      releaseLock();
       if (previous && previous.isConnected) previous.focus?.({ preventScroll: true });
     };
   }, []);
@@ -193,13 +193,13 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
     [onOpenNow, onLater, settled],
   );
 
-  // Esc = 稍后再拆; Tab stays inside the ceremony.
+  // Esc = 稍后再拆 (only after lock-break reveal); Tab stays inside the ceremony.
   useEffect(() => {
     const onKey = (event) => {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        void run("later");
+        if (revealed) void run("later");
         return;
       }
       if (event.key !== "Tab" || !rootRef.current) return;
@@ -221,7 +221,7 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [run]);
+  }, [revealed, run]);
 
   return createPortal(
     <div

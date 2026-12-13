@@ -765,14 +765,14 @@ button.lp-member-btn:active { transform: translateY(1px); box-shadow: none; }
   .license-page { gap: 14px; }
   .hunter-license-card-wrap { padding: 8px; border-radius: var(--r-lg); }
   .hunter-license-card { border-radius: var(--r-md); box-shadow: var(--pop-2); }
-  .lp-trophies { gap: 8px; }
-  .lp-trophy { padding: 10px 10px 10px; border-radius: var(--r-md); }
+  .lp-trophies { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .lp-trophy { padding: 10px 12px; border-radius: var(--r-md); transform: none !important; }
   .lp-trophy-label { font-size: 13px; }
   .lp-trophy-num b { font-size: 26px; }
   .lp-trophy-num small { font-size: 13px; }
   .lp-section { padding: 14px 12px; border-radius: var(--r-lg); }
   .lp-section-head h2 { font-size: 21px; }
-  .lp-medals { gap: 8px; }
+  .lp-medals { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .lp-medal {
     grid-template-columns: 38px minmax(0, 1fr);
     gap: 8px;

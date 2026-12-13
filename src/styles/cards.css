@@ -950,45 +950,23 @@
   position: absolute;
   z-index: 6;
   inset: auto 0 0;
-  padding: 9cqi 7% 6.4%;
+  padding: 10cqi 8% 7.2%;
   color: #fcf4de;
   text-align: start;
-  background: linear-gradient(to bottom, transparent 0, #0c1721bd 7cqi, #0c1722ee 52%, #0b1925fa 100%);
+  /* Short local wash just behind the name plate — the illustration owns the card. */
+  background: linear-gradient(to bottom, transparent 0, #0c172170 5cqi, #0b1925d9 100%);
   text-shadow: 0 1px 3px #08121b;
 }
-.gi-full-imprint {
-  display: flex;
-  align-items: center;
-  gap: 2cqi;
-  font: 650 2.8cqi/1.2 var(--sans);
-  color: #fff2cc;
-  letter-spacing: .04em;
-}
-.gi-full-imprint::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: linear-gradient(90deg,#dabb7da6,transparent);
-}
-.gi-full-edition { display: inline-flex; align-items: center; gap: 2cqi; color: #ebce93; }
-.gi-full-edition::before { content: ""; width: 1cqi; height: 1cqi; transform: rotate(45deg); background: currentColor; }
 .gi-full-name {
   display: block;
-  margin-top: 1.2cqi;
-  font: 700 clamp(4.7cqi, calc(var(--card-name-size) * 1.56), 7.9cqi)/1.1 var(--serif);
+  min-width: 0;
+  font: 700 clamp(4.4cqi, calc(var(--card-name-size) * 1.4), 7cqi)/1.1 var(--serif);
   color: #fff6df;
   overflow-wrap: anywhere;
 }
-.gi-full-effect {
-  margin: 1.8cqi 0 0;
-  font: 500 clamp(2.65cqi, var(--effect-size), 3.35cqi)/1.35 var(--sans);
-  color: #f2ebd9;
-  overflow-wrap: anywhere;
-}
 @container (max-width: 145px) {
-  .gi-full-footer { padding-bottom: 8%; }
-  .gi-full-imprint { font-size: 4cqi; }
-  .gi-full-effect { display: none; }}
+  .gi-full-footer { padding-bottom: 8.5%; }
+}
 
 /* ==========================================================================
    PHYSICAL MULTI-LAYER COLLECTOR FOIL STACK (SETI V2 × GREED ISLAND 100x)

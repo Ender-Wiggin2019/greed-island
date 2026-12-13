@@ -1,7 +1,10 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { guideClass } from "../GuideSpotlight";
 import { BookDeckGlyph } from "../IslandGlyphs";
+import { GrowthRules } from "../GrowthReport";
+import { CoinText } from "../CoinText";
+import { SubAffixRow } from "../SubAffixUI.tsx";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
 import { getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
@@ -49,6 +52,7 @@ export default function CardInspector({
 }) {
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   useLayoutEffect(() => {
     if (sheet || !anchor || !ref.current) {
@@ -126,23 +130,51 @@ export default function CardInspector({
               </strong>
               <small style={{ color: "var(--sun)" }}>
                 {primary.maxed
-                  ? "已满级"
-                  : `再收 ${Math.max(
+                  ? "已满级 · 重复卡换金币"
+                  : `还差 ${Math.max(
                       1,
                       primary.stepNeed != null
                         ? primary.stepNeed - primary.stepCopies
                         : (Number(primary.nextExp) || 0) - (Number(primary.exp) || 0),
-                    )} 张同名卡升级`}
+                    )} 经验升级`}
               </small>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
-              {primary.effectLine}
+              <CoinText text={primary.effectLine} />
             </p>
-            <div className="gi-wtile-track" aria-hidden="true">
-              <div className="gi-wtile-fill" style={{ width: `${Math.round(primary.progress * 100)}%` }} />
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div className="gi-wtile-track" aria-hidden="true" style={{ flex: 1 }}>
+                <div className="gi-wtile-fill" style={{ width: `${Math.round(primary.progress * 100)}%` }} />
+              </div>
+              <small style={{ color: "var(--on-night-3)", fontSize: 11, fontFamily: "var(--font-num)" }}>
+                {primary.maxed ? "MAX" : `EXP ${primary.stepCopies}/${primary.stepNeed ?? "-"}`}
+              </small>
             </div>
+            <button
+              type="button"
+              className="gi-insp-rules-toggle"
+              aria-expanded={rulesOpen}
+              onClick={() => {
+                playClick();
+                setRulesOpen((v) => !v);
+              }}
+              style={{
+                justifySelf: "start",
+                padding: 0,
+                border: 0,
+                background: "none",
+                color: "var(--sky-hi)",
+                fontSize: 11.5,
+                textDecoration: "underline",
+                textUnderlineOffset: 3,
+                cursor: "pointer",
+              }}
+            >
+              {rulesOpen ? "收起成长规则" : "怎么获得经验？"}
+            </button>
+            {rulesOpen && <GrowthRules compact />}
             {primary.isWidget && (
-              <small style={{ color: "var(--on-night-3)", fontSize: 11 }}>放入后，商店桌面会多出它的小组件</small>
+              <small style={{ color: "var(--on-night-3)", fontSize: 11 }}>放入后，商店工作台会出现它的快捷卡位</small>
             )}
             {primary.altBoostLabel && (
               <small style={{ color: "var(--sun-hi)", fontSize: 11 }}>{primary.altBoostLabel}</small>
@@ -154,7 +186,7 @@ export default function CardInspector({
               <span className="gi-eyebrow">愿望软垫 · 垫于哪张【生物】卡下？</span>
               {deckCreatures.length === 0 ? (
                 <small style={{ color: "var(--on-night-2)" }}>
-                  先在出战页放入至少 1 张【生物】卡即可绑定翻倍。
+                  先在出战页放入至少 1 张【生物】卡，即可垫入增强 +25%～+45%。
                 </small>
               ) : (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -188,37 +220,27 @@ export default function CardInspector({
                 const isOn = v5EquippedIds.includes(sub.id);
                 const canToggle = Boolean(onToggleAffix) && (v5Unlocked.length > 1 || !isOn);
                 return (
-                  <button
+                  <SubAffixRow
                     key={sub.id}
-                    type="button"
-                    disabled={busy || !canToggle}
-                    onClick={() => canToggle && onToggleAffix?.(item, sub.id)}
-                    className={"gi-buff-chip " + (isOn ? "is-sun" : "is-night")}
-                    style={{
-                      justifyContent: "space-between",
-                      width: "100%",
-                      minHeight: 34,
-                      cursor: canToggle ? "pointer" : "default",
-                      opacity: isOn ? 1 : 0.72,
-                    }}
-                    title={sub.detail}
-                  >
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <b>{sub.short}</b>
-                      <span>{sub.text}</span>
-                    </span>
-                    {isOn && <Check size={14} aria-hidden="true" />}
-                  </button>
+                    affix={sub}
+                    mode="equip"
+                    compact
+                    equipped={isOn}
+                    canToggle={canToggle}
+                    disabled={busy}
+                    cardName={card.name}
+                    onToggle={() => onToggleAffix?.(item, sub.id)}
+                  />
                 );
               })}
               {v5Unlocked.length > 1 && (
                 <small className="gb-insp-note">
-                  点词条装上或卸下 · 最多 {maxSlots} 条{item.hasAlt || maxSlots > 1 ? "" : " · 异画可装 2 条"}
+                  点右侧按钮装上或卸下 · 最多 {maxSlots} 条{item.hasAlt || maxSlots > 1 ? "" : " · 异画可装 2 条"}
                 </small>
               )}
             </div>
           ) : (
-            <small className="gb-insp-note">还没有词条 · 再开到这张卡时可能带上词条</small>
+            <small className="gb-insp-note">还没有副词条 · 再开到这张卡时有机会觉醒</small>
           )}
         </div>
       ) : (

@@ -3,6 +3,8 @@ import { Search } from "lucide-react";
 import Dialog from "./Dialog";
 import { Coins } from "./Coin";
 import { CoinText } from "./CoinText";
+import { SubAffixRow } from "./SubAffixUI.tsx";
+import { describeSubAffix, isSubAffixId, upgradeSubAffixRank } from "../domain/sub-affixes.ts";
 import {
   AdvTicketGlyph,
   GenieLampGlyph,
@@ -86,6 +88,9 @@ function packTitle(packId) {
 
 function MiniCardArt({ id, variant = "normal", alt = "" }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [id, variant]);
   return (
     <span className="adv-art">
       {!failed && (
@@ -179,7 +184,7 @@ function RelicSlot({ relic, open, onToggle }) {
           <small className="sd-relic-num">{unit(value, max)}</small>
         </span>
       </button>
-      {open && relic.text && <p className="sd-relic-text">{relic.text}</p>}
+      {open && relic.text && <p className="sd-relic-text"><CoinText text={relic.text} /></p>}
     </li>
   );
 }
@@ -347,11 +352,11 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
             {phase === "start" ? (def?.starts === "event" ? "奇遇" : "开战") : "日常工具"}
             <i>{spell.id}</i>
           </span>
-          <p className="sd-sheet-text">{spell.text || def?.text}</p>
+          <p className="sd-sheet-text"><CoinText text={spell.text || def?.text || ""} /></p>
           {def?.battleText && (
             <p className="sd-sheet-dual">
               <b>对决内用途：</b>
-              {def.battleText}
+              <CoinText text={def.battleText} />
             </p>
           )}
         </div>
@@ -389,19 +394,34 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
 
   const affixCards = useMemo(() => {
     const out = [];
+    const seen = new Set();
+    for (const [id, entry] of Object.entries(book?.v5Affixes || {})) {
+      const equipped = Array.isArray(entry?.equipped) ? entry.equipped : [];
+      const unlocked = Array.isArray(entry?.unlocked) ? entry.unlocked : [];
+      const lines = equipped
+        .map((aid) => unlocked.find((a) => a?.id === aid))
+        .filter((a) => a && isSubAffixId(a.id) && String(a.rank || "A").toUpperCase() !== "SS")
+        .map((a) => ({ id: a.id, rank: String(a.rank || "A").toUpperCase(), isV5: true }));
+      const card = byId?.get?.(String(id));
+      if (lines.length && card && copiesOf(owned, id) > 0) {
+        out.push({ id: String(id), card, lines });
+        seen.add(String(id));
+      }
+    }
     for (const [id, entry] of Object.entries(book?.cardAffixes || {})) {
+      if (seen.has(String(id))) continue;
       const equipped = Array.isArray(entry?.equipped) ? entry.equipped : [];
       const unlocked = Array.isArray(entry?.unlocked) ? entry.unlocked : [];
       const lines = equipped
         .map((aid) => unlocked.find((a) => a?.id === aid))
         .filter((a) => a && String(a.rank || "D").toUpperCase() !== "SS")
-        .map((a) => ({ id: a.id, rank: String(a.rank || "D").toUpperCase() }));
+        .map((a) => ({ id: a.id, rank: String(a.rank || "D").toUpperCase(), isV5: false }));
       const card = byId?.get?.(String(id));
       if (lines.length && card && copiesOf(owned, id) > 0) out.push({ id: String(id), card, lines });
     }
     out.sort((a, b) => cardNumber(a.card) - cardNumber(b.card));
     return out;
-  }, [book?.cardAffixes, byId, owned]);
+  }, [book?.cardAffixes, book?.v5Affixes, byId, owned]);
 
   const picked = affixCards.find((c) => c.id === cardId) || null;
   const ready = choice === "coins" || choice === "pack" || (choice === "affix" && picked && affixId);
@@ -503,6 +523,24 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
           {picked && (
             <div className="sd-affix-lines" role="radiogroup" aria-label="选择词条">
               {picked.lines.map((line) => {
+                if (line.isV5) {
+                  const next = upgradeSubAffixRank(line.rank, 1);
+                  const desc = describeSubAffix({ id: line.id, rank: line.rank });
+                  return (
+                    <SubAffixRow
+                      key={line.id}
+                      affix={desc || { id: line.id, rank: line.rank }}
+                      mode="select"
+                      compact
+                      selected={affixId === line.id}
+                      status="upgraded"
+                      previousRank={line.rank}
+                      cardName={picked.card?.name}
+                      onSelect={() => setAffixId(line.id)}
+                      className={`genie-next-${next}`}
+                    />
+                  );
+                }
                 const next = upgradeAffixRank(line.rank, 1);
                 return (
                   <button
@@ -679,7 +717,7 @@ export default function SpellDock({
                     </span>
                     <span className="sd-hand-copy">
                       <b>对决可用 {battleCount} 张</b>
-                      <small>含偷窃 / 看牌 / 反射及同行等脱身咒语，对决内单击即放</small>
+                      <small>含偷窃 / 看牌 / 反射及同行等脱身咒语，对决内点选后确认施放</small>
                     </span>
                   </div>
                 </div>

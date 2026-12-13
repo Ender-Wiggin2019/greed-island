@@ -480,13 +480,20 @@
   border: var(--line-thin) solid var(--ink-900);
 }
 
-/* Recovery-code console. Layout lives in book-deck.css; colours here, scoped
-   under .admin-page so they win regardless of stylesheet order. */
+/* Recovery-code console layout + Island Pop palette (restored from orphaned book-deck.css). */
+.admin-recovery-panel { margin-bottom: 18px; }
+.admin-page .arc-tier-strip { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .admin-page .arc-tier-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 12px;
   border-radius: var(--r-md);
   background: rgba(18, 12, 51, 0.5);
   border: var(--line-thin) solid var(--on-night-line-2);
   color: var(--on-night);
+  cursor: pointer;
 }
 .admin-page .arc-tier-pill:hover { background: var(--panel-2); }
 .admin-page .arc-tier-pill.is-active {
@@ -500,17 +507,26 @@
 .admin-page .arc-tier-pill.is-active small { color: var(--ink-700); }
 
 .admin-page .arc-issue-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 12px;
   border-radius: var(--r-md);
   background: rgba(18, 12, 51, 0.5);
   border: var(--line-thin) solid var(--on-night-line);
 }
+.admin-page .arc-presets { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .admin-page .arc-preset-btn {
   min-height: 30px;
+  padding: 4px 10px;
   border-radius: var(--r-pill);
   background: transparent;
   border: var(--line-thin) solid var(--on-night-line-2);
   color: var(--on-night-2);
   font: 400 13px/1 var(--font-num);
+  cursor: pointer;
 }
 .admin-page .arc-preset-btn.is-active {
   background: var(--sun);
@@ -518,10 +534,12 @@
   color: var(--ink-900);
   box-shadow: var(--pop-1);
 }
-.admin-page .arc-field { color: var(--on-night-2); font-size: 12.5px; }
+.admin-page .arc-field { display: flex; flex-direction: column; gap: 4px; color: var(--on-night-2); font-size: 12.5px; }
+.admin-page .arc-note-field { flex: 1; min-width: 180px; }
 .admin-page .arc-field input,
 .admin-page .arc-field select {
   min-height: 38px;
+  padding: 6px 10px;
   border-radius: var(--r-sm);
   background: var(--night-950);
   border: var(--line-thin) solid var(--on-night-line-2);
@@ -534,25 +552,48 @@
   outline-offset: 2px;
 }
 .admin-page .arc-issued-vault {
+  margin: 12px 0;
+  padding: 13px;
   border-radius: var(--r-lg);
   background: var(--paper);
   border: var(--line) solid var(--ink-900);
   color: var(--ink-900);
   box-shadow: var(--pop-2);
 }
-.admin-page .arc-vault-head { color: var(--ink-900); font-weight: 700; }
+.admin-page .arc-vault-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--ink-900);
+  font-weight: 700;
+}
+.admin-page .arc-issued-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
 .admin-page .arc-issued-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: var(--r-sm);
   background: var(--paper-2);
   border: var(--line-thin) solid var(--paper-line);
 }
-.admin-page .arc-issued-list code { color: var(--ink-900); font-weight: 700; }
+.admin-page .arc-issued-list code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-900); font-weight: 700; }
 .admin-page .arc-issued-tier {
+  padding: 1px 6px;
   border-radius: var(--r-xs);
   background: var(--sun);
   border: var(--line-thin) solid var(--ink-900);
   color: var(--ink-900);
+  font-size: 11.5px;
+  font-weight: 700;
 }
+.admin-page .arc-issued-actions { margin-left: auto; display: flex; gap: 6px; }
+.admin-page .admin-xs-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 3px 9px; font-size: 12px; }
+.admin-page .arc-table-wrap { margin-top: 10px; }
 
 @media (max-width: 960px) {
   .admin-kpi-grid {

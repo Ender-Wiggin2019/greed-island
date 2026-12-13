@@ -162,9 +162,10 @@ export default function CardEasterEgg({
     }
   }
 
-  // 1. 025 风险骰子: Embedded 3D black 20-sided die + jump to full Dorias casino theater (requires owning 025)
+  // 1. 025 风险骰子: Embedded 3D black 20-sided die + jump to full Dorias casino theater (requires active in Book!)
   if (cardId === "025") {
     if (!ownsThis) return null;
+    const diceActiveInBook = Boolean(dice?.activeInBook);
     return (
       <div className="card-egg-panel">
         <div className="card-egg-head">
@@ -172,7 +173,7 @@ export default function CardEasterEgg({
             <IcosahedronGlyph size={16} />
             <span>主动秘宝 · 亲手掷出风险骰子</span>
           </h4>
-          {onOpenDice ? (
+          {diceActiveInBook && onOpenDice ? (
             <button
               type="button"
               className="egg-expand-link"
@@ -187,13 +188,18 @@ export default function CardEasterEgg({
             <small>19 大吉 / 1 大凶</small>
           )}
         </div>
-        <RiskDiceToy
-          luck={luck}
-          dice={dice}
-          ownedCardIds={ownedCardIds}
-          onLuckUpdated={onLuckUpdated}
-          compact
-        />
+        {diceActiveInBook ? (
+          <RiskDiceToy
+            luck={luck}
+            dice={dice}
+            ownedCardIds={ownedCardIds}
+            luckVisible={luckVisible}
+            onLuckUpdated={onLuckUpdated}
+            compact
+          />
+        ) : (
+          <p className="egg-feedback">先将「025 风险骰子」放入 Book! 生效，即可在此或工作台进入多利亚斯赌台掷骰。</p>
+        )}
       </div>
     );
   }

@@ -796,6 +796,7 @@ export function drawPack(
     extraCards = 0,
     signpost = null,
     unownedBoost = false,
+    unownedWeightMult = 1,
   } = {},
 ) {
   if (!pack) return null;
@@ -812,13 +813,18 @@ export function drawPack(
   const signpostId = signpost && signpost.cardId !== undefined && signpost.cardId !== null
     ? String(signpost.cardId)
     : null;
+  const effectiveUnownedMult = Number(unownedWeightMult) > 1
+    ? Number(unownedWeightMult)
+    : unownedBoost
+      ? UNOWNED_WEIGHT_MULT
+      : 1;
   const boostWeights = (list, weights) => {
-    if (!signpostId && !unownedBoost) return weights;
+    if (!signpostId && effectiveUnownedMult <= 1) return weights;
     return weights.map((weight, i) => {
       const id = String(list[i].id);
       let mult = 1;
       if (signpostId && id === signpostId) mult *= SIGNPOST_WEIGHT_MULT;
-      if (unownedBoost && !(ownedSet && ownedSet.has(id))) mult *= UNOWNED_WEIGHT_MULT;
+      if (effectiveUnownedMult > 1 && !(ownedSet && ownedSet.has(id))) mult *= effectiveUnownedMult;
       return weight * mult;
     });
   };
@@ -1076,6 +1082,7 @@ export function applyRiskDiceRoll({
   currentLuck = 0,
   ownsDice = false,
   ownsPaladin = false,
+  hasDarkJade = false,
   random = Math.random,
 } = {}) {
   const before = clampLuck(currentLuck);
@@ -1090,6 +1097,7 @@ export function applyRiskDiceRoll({
       face,
       isLucky: true,
       shieldedByPaladin: false,
+      darkJadeDeflected: false,
       luckBefore: before,
       nextLuck,
       luckDelta: nextLuck - before,
@@ -1104,10 +1112,25 @@ export function applyRiskDiceRoll({
       face,
       isLucky: false,
       shieldedByPaladin: true,
+      darkJadeDeflected: false,
       luckBefore: before,
       nextLuck,
       luckDelta: nextLuck - before,
       coinBonus: 0,
+    };
+  }
+
+  // 073 黑暗翡翠: turns disaster/Unlucky into a windfall!
+  if (hasDarkJade) {
+    return {
+      face,
+      isLucky: false,
+      shieldedByPaladin: false,
+      darkJadeDeflected: true,
+      luckBefore: before,
+      nextLuck: before,
+      luckDelta: 0,
+      coinBonus: 18,
     };
   }
 
@@ -1116,6 +1139,7 @@ export function applyRiskDiceRoll({
     face,
     isLucky: false,
     shieldedByPaladin: false,
+    darkJadeDeflected: false,
     luckBefore: before,
     nextLuck,
     luckDelta: nextLuck - before,

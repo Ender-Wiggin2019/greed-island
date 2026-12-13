@@ -500,7 +500,7 @@
 /* ---------- Lock popover: unlock conditions with live bars ---------- */
 .pack-lock-pop {
   position: fixed;
-  z-index: 35;
+  z-index: var(--z-popover, 60);
   left: var(--pop-left, 0px);
   top: var(--pop-top, 0px);
   width: min(318px, calc(100vw - 24px));
@@ -864,23 +864,60 @@
   font-weight: 600;
 }
 .pack-facts svg { color: var(--pk-deep); }
-.counter-buy { width: 100%; margin-top: 16px; justify-content: space-between; padding: 0 10px 0 22px; }
-.counter-buy-label { flex: none; }
+.counter-buy {
+  width: 100%;
+  min-height: 54px;
+  height: auto;
+  margin-top: 16px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  column-gap: 10px;
+  padding: 6px 10px 6px 18px;
+  white-space: normal;
+  line-height: 1.2;
+}
+.counter-buy-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .counter-price {
+  flex: 0 0 auto;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   padding: 6px 12px 5px 8px;
   border-radius: var(--r-pill);
   background: var(--ink-900);
   color: var(--sun-hi);
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1;
+  white-space: nowrap;
 }
-.counter-price .coin { width: 20px; height: 20px; }
+.counter-price .coin { width: 19px; height: 19px; flex: none; }
 .pack-cost-strike {
   font-style: normal;
   font-size: 0.72em;
   color: var(--on-night-3);
   text-decoration: line-through;
-  margin-right: 2px;
+  margin-right: 1px;
+}
+@media (max-width: 960px) and (min-width: 761px) {
+  .counter-buy.is-discounted,
+  .counter-buy.is-free-multi {
+    padding: 7px 10px 7px 14px;
+    gap: 6px;
+    font-size: 16px;
+  }
+  .counter-buy.is-discounted .counter-price,
+  .counter-buy.is-free-multi .counter-price {
+    padding: 5px 9px 4px 7px;
+    font-size: 15px;
+  }
 }
 .counter-pool {
   display: inline-flex;
@@ -1342,13 +1379,35 @@
   .counter-buy {
     margin-top: 10px;
     min-height: 46px;
-    padding: 0 5px 0 10px;
-    gap: 6px;
-    font-size: 17px;
+    height: auto;
+    padding: 6px 8px 6px 10px;
+    gap: 4px 6px;
+    font-size: 15.5px;
     border-radius: var(--r-md);
+    flex-wrap: wrap;
+    justify-content: space-between;
   }
-  .counter-price { padding: 5px 8px 4px 5px; font-size: 16px; }
-  .counter-price .coin { width: 16px; height: 16px; }
+  .counter-buy.is-discounted,
+  .counter-buy.is-free-multi {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 7px 8px;
+    gap: 4px;
+    font-size: 14.5px;
+  }
+  .counter-buy.is-discounted .counter-buy-label,
+  .counter-buy.is-free-multi .counter-buy-label {
+    width: 100%;
+    text-align: center;
+  }
+  .counter-price {
+    padding: 4px 8px 4px 6px;
+    font-size: 14.5px;
+    gap: 3px;
+  }
+  .counter-price .coin { width: 15px; height: 15px; }
   .counter-pool { margin-top: 8px; font-size: 13px; padding: 2px; }
 
   .ledger-hero { margin-bottom: 14px; }
@@ -1366,7 +1425,23 @@
   .counter-stage { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr); }
   .counter-pack .pack-stage { height: 216px; }
   .pack-offer h3 { font-size: 19px; }
-  .counter-buy { font-size: 15px; }
+  .counter-buy {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 7px 6px;
+    gap: 4px;
+    font-size: 14px;
+  }
+  .counter-buy-label {
+    width: 100%;
+    text-align: center;
+  }
+  .counter-price {
+    font-size: 13.5px;
+    padding: 4px 7px 3px 5px;
+  }
 }
 
 /* Short phones: keep pack + buy within thumb reach */

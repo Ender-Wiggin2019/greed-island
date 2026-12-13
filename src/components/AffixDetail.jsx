@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
 import { AffixGlyphV4, GrowthSproutGlyph } from "./IslandGlyphs";
 import { CoinText } from "./CoinText";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   AFFIX_RARITIES,
   GROWTH_DEFS,
@@ -98,40 +98,37 @@ export function RichEffect({ text, className = "" }) {
 
 /* ---------- Shared popup shell ---------- */
 
-function useEscapeCapture(onClose) {
-  const ref = useRef(onClose);
-  ref.current = onClose;
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      ref.current?.();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
-}
-
 function CodexShell({ rank = "D", onClose, children, label }) {
-  useEscapeCapture(onClose);
-  const cardRef = useRef(null);
+  const dialogRef = useRef(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   useEffect(() => {
-    const prev = document.activeElement;
-    cardRef.current?.focus({ preventScroll: true });
-    return () => prev?.focus?.({ preventScroll: true });
+    const el = dialogRef.current;
+    if (el && !el.open) el.showModal();
+    const release = acquireScrollLock();
+    return () => {
+      if (el?.open) el.close();
+      release();
+    };
   }, []);
-  const stop = (e) => e.stopPropagation();
-  return createPortal(
-    <div
-      className="axd-layer"
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="axd-dialog"
+      aria-label={label}
+      onCancel={(e) => {
+        e.preventDefault();
+        closeRef.current?.();
+      }}
       onPointerDown={(e) => {
         e.stopPropagation();
-        if (e.target === e.currentTarget) onClose?.();
+        if (e.target === dialogRef.current) closeRef.current?.();
       }}
-      onClick={stop}
+      onClick={(e) => e.stopPropagation()}
     >
-      <div ref={cardRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className={`axd-card rank-${rank}`}>
+      <div className={`axd-card rank-${rank}`}>
         <button type="button" className="axd-close" onClick={onClose} aria-label="关闭">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 6 18 18M18 6 6 18" />
@@ -139,8 +136,7 @@ function CodexShell({ rank = "D", onClose, children, label }) {
         </button>
         {children}
       </div>
-    </div>,
-    document.body,
+    </dialog>
   );
 }
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronLeft, ChevronRight, ChevronUp, Search, X } from "lucide-react";
 import CardFace from "./CardFace";
 import { Coin } from "./Coin";
 import { GuideHint, GuideToast, guideClass } from "./GuideSpotlight";
@@ -7,6 +8,7 @@ import SeverBoard from "./SeverBoard";
 import {
   AffixGlyphV4,
   BookClaspGlyph,
+  BookDeckGlyph,
   BoostChevronGlyph,
   CloseBookGlyph,
   HourglassGlyph,
@@ -73,6 +75,7 @@ import {
   preloadBookVoice,
 } from "../utils/sound";
 import { setLeaveGuard } from "../utils/leave-guard";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import "../styles/affix.css";
 import "../styles/book-stage.css";
 import "../styles/greed-book.css";
@@ -97,6 +100,31 @@ import "../styles/greed-book.css";
 
 const GRID_CELLS = MAX_BOOK_CARDS; // 5 × 2 pockets are always drawn: room to grow is visible
 const MOBILE_QUERY = "(max-width: 760px)";
+// Phone: how long a finger rests on a binder sleeve before it lifts (shorter
+// than the OS long-press menu, long enough that a scroll swipe never grabs).
+const TOUCH_LIFT_MS = 220;
+// Ghost card size (matches .gb-ghost width: 92px desktop / 70px phone).
+const GHOST_W = { desktop: 92, mobile: 70 };
+const CARD_RATIO = 2947 / 2048;
+
+/** Drop-target rects are cached per drag; anything that moves the page drops them. */
+function forgetDropBoxes(d) {
+  d.cellRects = null;
+  d.pocketBox = null;
+  d.binderBox = null;
+  d.severBox = null;
+  d.severRects = null;
+  d.dockBox = null;
+}
+
+/** Stable key for a drop target, so hover state only updates when it changes. */
+function hitKey(hit) {
+  if (!hit) return "";
+  if (hit.dock) return "dock";
+  if (hit.zone === "pocket") return `p${hit.index}`;
+  if (hit.zone === "sever") return `s${hit.index}`;
+  return hit.zone;
+}
 const NOW_TICK_MS = 10000; // vault fill on the pockets refreshes this often
 
 const pad2 = (n) => String(n).padStart(2, "0");
@@ -443,6 +471,8 @@ export default function BookStage({
   const pagerRef = useRef(null);
   const stageRef = useRef(null);
   const battleRef = useRef(null);
+  const dockRef = useRef(null); // phone: sticky 出战 dock (drop target while browsing the binder)
+  const [dockStuck, setDockStuck] = useState(false);
   const saveChain = useRef(Promise.resolve());
   const saveSeq = useRef(0);
   const toastTimer = useRef(null);
@@ -564,6 +594,8 @@ export default function BookStage({
       return deck;
     }
     if (drag.source === "binder" && hover.zone === "pocket") {
+      // The phone dock only appends: a card already on the battle page stays put.
+      if (hover.dock && deck.includes(drag.cardId)) return deck;
       if (deck.includes(drag.cardId)) return moveItem(deck, deck.indexOf(drag.cardId), Math.min(hover.index, deck.length - 1));
       const next = [...deck];
       next.splice(Math.min(hover.index, next.length), 0, drag.cardId);
@@ -578,12 +610,12 @@ export default function BookStage({
     () => (previewDeck === deck ? committedEval : evalDeck(previewDeck)),
     [committedEval, deck, evalDeck, previewDeck],
   );
-  // Strict Left-to-Right (One-Pass DAG) pipeline for live synergy visualization!
-  const pipeline = useMemo(
-    () =>
+  // Strict Left-to-Right (One-Pass DAG) pipeline — canonical v6 page cost, capacity & synergy source of truth.
+  const evalPipeline = useCallback(
+    (d, baseSlotsOverride = null) =>
       evaluateBookPipeline({
-        deck: previewDeck,
-        basePages: deckEval.baseSlots,
+        deck: d,
+        basePages: baseSlotsOverride ?? evalDeck(d).baseSlots,
         cardExp: bookState?.cardExp || {},
         v5Affixes: book?.v5Affixes || {},
         widgets: bookState?.widgets || {},
@@ -592,7 +624,11 @@ export default function BookStage({
         cushionTargetId: bookState?.cushionTargetId || null,
         now,
       }),
-    [altCardIds, book?.v5Affixes, bookState?.activeOverlays, bookState?.cardExp, bookState?.cushionTargetId, bookState?.widgets, deckEval.baseSlots, now, previewDeck],
+    [altCardIds, book?.v5Affixes, bookState?.activeOverlays, bookState?.cardExp, bookState?.cushionTargetId, bookState?.widgets, evalDeck, now],
+  );
+  const pipeline = useMemo(
+    () => evalPipeline(previewDeck, deckEval.baseSlots),
+    [deckEval.baseSlots, evalPipeline, previewDeck],
   );
   const deckCreatures = useMemo(
     () =>
@@ -603,11 +639,11 @@ export default function BookStage({
   );
   const pageLayout = useMemo(
     () => ({
-      capacity: Math.max(deckEval.maxCapacity, pipeline.totalCapacity),
+      capacity: pipeline.totalCapacity,
       basePages: deckEval.baseSlots,
       pagesUsed: pipeline.usedPages,
     }),
-    [deckEval.baseSlots, deckEval.maxCapacity, pipeline.totalCapacity, pipeline.usedPages],
+    [deckEval.baseSlots, pipeline.totalCapacity, pipeline.usedPages],
   );
 
   const vaultById = useMemo(() => new Map((deckEval.vaults || []).map((v) => [v.cardId, v])), [deckEval.vaults]);
@@ -786,16 +822,18 @@ export default function BookStage({
   useEffect(() => {
     const onKey = (e) => {
       if (inspecting) return;
+      if (document.querySelector("dialog[open]")) return;
+      const activeEl = document.activeElement;
       if (e.key === "Escape") {
         if (dragRef.current) return;
+        if (activeEl?.closest?.("input, textarea, select")) return;
         if (phase !== "open") skipSummon();
         else if (selected) setSelected(null);
         else close();
       } else if (phase !== "open" && (e.key === " " || e.key === "Enter")) {
         skipSummon();
       } else if (phase === "open" && (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "PageDown" || e.key === "PageUp")) {
-        const el = document.activeElement;
-        if (el?.closest?.("input, textarea, select, [data-flip], .gb-inspector")) return;
+        if (activeEl?.closest?.("input, textarea, select, [data-flip], .gb-inspector")) return;
         e.preventDefault();
         turnPage(e.key === "ArrowRight" || e.key === "PageDown" ? 1 : -1);
       }
@@ -804,13 +842,7 @@ export default function BookStage({
     return () => window.removeEventListener("keydown", onKey);
   }, [close, inspecting, phase, selected, skipSummon, turnPage]);
 
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
+  useEffect(() => acquireScrollLock(), []);
 
   useEffect(() => () => {
     clearTimeout(toastTimer.current);
@@ -903,8 +935,9 @@ export default function BookStage({
         reject(`出战页最多放 ${MAX_BOOK_CARDS} 张卡`);
         return false;
       }
-      const check = evalDeck(next);
-      if (check.overCapacity && !(evalDeck(deck).overCapacity && next.length <= deck.length)) {
+      const nextPipe = evalPipeline(next);
+      const curPipe = evalPipeline(deck, committedEval.baseSlots);
+      if (nextPipe.overCapacity && !(curPipe.overCapacity && next.length <= deck.length)) {
         reject("页数不够：先取出一张卡");
         return false;
       }
@@ -930,11 +963,23 @@ export default function BookStage({
         return true;
       }
 
-      // Normal Book! editing stays in local draft until player clicks 【确认配置】
+      // Normal Book! editing stays in local draft until player clicks 【确认生效】
       setDraftDeck(next);
       return true;
     },
-    [currentDraftPresetId, deck, evalDeck, onSaveDeck, reject, say, serverDeck.length, tutorialStep],
+    [committedEval.baseSlots, currentDraftPresetId, deck, evalPipeline, onSaveDeck, reject, say, serverDeck.length, tutorialStep],
+  );
+
+  const handleBindCushion = useCallback(
+    (targetId) => {
+      if (typeof onBindCushion !== "function") return;
+      if (isDraftDirty && (!serverDeck.includes("030") || (targetId && !serverDeck.includes(targetId)))) {
+        say("请先点击底部「确认生效」保存出战页，再绑定愿望软垫", "warn");
+        return;
+      }
+      onBindCushion(targetId);
+    },
+    [isDraftDirty, onBindCushion, say, serverDeck],
   );
 
   const addCard = useCallback(
@@ -1092,6 +1137,15 @@ export default function BookStage({
         if (best >= 0) return { zone: "pocket", index: best };
       }
     }
+    // Phone: the sticky 出战 dock takes a binder card from anywhere on the page
+    // (appended to the next free pocket) — no need to scroll back to the tray.
+    const dockEl = dockRef.current;
+    if (dockEl && d?.source === "binder" && d.deckCard) {
+      const db = d.dockBox || (d.dockBox = dockEl.getBoundingClientRect());
+      if (db.height > 0 && x >= db.left && x <= db.right && y >= db.top - 12 && y <= db.bottom + 16) {
+        return { zone: "pocket", index: Number.MAX_SAFE_INTEGER, dock: true };
+      }
+    }
     const binderEl = binderRef.current;
     if (binderEl) {
       const b = d?.binderBox || binderEl.getBoundingClientRect();
@@ -1108,18 +1162,18 @@ export default function BookStage({
     const vx = x - (d.lastX ?? x);
     d.lastX = x;
     d.tilt = Math.max(-16, Math.min(16, (d.tilt || 0) * 0.7 + vx * 0.9));
-    el.style.transform = `translate3d(${x - d.offX}px, ${y - d.offY}px, 0) rotate(${d.tilt.toFixed(2)}deg) scale(1.08)`;
+    // Touch: the card floats above the finger (never hidden under it), but
+    // never off the top of the screen.
+    const top = d.touch ? Math.max(6, y - d.offY) : y - d.offY;
+    el.style.transform = `translate3d(${x - d.offX}px, ${top}px, 0) rotate(${d.tilt.toFixed(2)}deg) scale(1.08)`;
   }, []);
 
   const startDrag = useCallback(() => {
     const d = dragRef.current;
     if (!d || d.started) return;
     d.started = true;
-    d.cellRects = null;
-    d.pocketBox = null;
-    d.binderBox = null;
-    d.severBox = null;
-    d.severRects = null;
+    d.el?.classList.remove("is-pressing");
+    forgetDropBoxes(d);
     playCardPickup();
     setSelected(null);
     setDrag({ cardId: d.cardId, source: d.source, fromIndex: d.fromIndex, severable: Boolean(d.severable) });
@@ -1131,12 +1185,16 @@ export default function BookStage({
     requestAnimationFrame(() => moveGhost(d.x, d.y));
     // Phone: the page scrolls as one sheet, so a card held near the top or
     // bottom edge carries the page along (the battle page may be off screen).
+    // Resting on the sticky 出战 dock never scrolls: that is a drop target.
     const tick = () => {
       if (dragRef.current !== d) return;
       const stage = stageRef.current;
-      if (stage && stage.scrollHeight > stage.clientHeight + 2) {
+      if (stage && stage.scrollHeight > stage.clientHeight + 2 && !d.lastHit?.dock) {
         const r = stage.getBoundingClientRect();
-        const top = r.top + 84;
+        let top = r.top + 84;
+        const dock = d.source === "binder" ? dockRef.current?.getBoundingClientRect() : null;
+        // With the dock pinned at the top, only a finger lifted above it (over the HUD) scrolls up.
+        if (dock && dock.height > 0 && dock.top < top && dock.bottom > r.top) top = Math.min(top, dock.top);
         const bottom = Math.min(r.bottom, window.innerHeight) - 120;
         let v = 0;
         if (d.y < top) v = -Math.min(22, Math.ceil((top - d.y) / 4) + 2);
@@ -1145,13 +1203,9 @@ export default function BookStage({
           const before = stage.scrollTop;
           stage.scrollTop = before + v;
           if (stage.scrollTop !== before) {
-            d.cellRects = null;
-            d.pocketBox = null;
-            d.binderBox = null;
-            d.severBox = null;
-            d.severRects = null;
+            forgetDropBoxes(d);
             const hit = hitTest(d.x, d.y);
-            const key = hit ? (hit.zone === "pocket" ? `p${hit.index}` : hit.zone === "sever" ? `s${hit.index}` : hit.zone) : "";
+            const key = hitKey(hit);
             d.lastHit = hit;
             if (key !== d.hoverKey) {
               d.hoverKey = key;
@@ -1176,6 +1230,7 @@ export default function BookStage({
       clearTimeout(d?.pressTimer);
       if (d?.raf) cancelAnimationFrame(d.raf);
       if (!d) return;
+      d.el?.classList.remove("is-pressing");
       if (!d.started) {
         if (commit && d.source !== "sever") {
           // A tap: open the index card for this sleeve
@@ -1207,7 +1262,10 @@ export default function BookStage({
           else playCardDrop(to);
         }
       } else if (d.source === "binder" && target.zone === "pocket") {
-        if (deck.includes(d.cardId)) {
+        if (target.dock && deck.includes(d.cardId)) {
+          playCardDrop(deck.indexOf(d.cardId));
+          say(`${byId.get(d.cardId)?.name || d.cardId} 已在出战页第 ${deck.indexOf(d.cardId) + 1} 格`);
+        } else if (deck.includes(d.cardId)) {
           const to = Math.min(target.index, deck.length - 1);
           commitDeck(moveItem(deck, deck.indexOf(d.cardId), to), { slot: to });
         } else {
@@ -1228,6 +1286,9 @@ export default function BookStage({
       const el = e.currentTarget;
       const rect = el.getBoundingClientRect();
       const draggable = opts.draggable !== false;
+      const touch = e.pointerType !== "mouse";
+      // Touch: the ghost rides above the finger so the drop target stays visible.
+      const ghostW = mobile ? GHOST_W.mobile : GHOST_W.desktop;
       const d = {
         cardId,
         source,
@@ -1236,14 +1297,15 @@ export default function BookStage({
         unknown: Boolean(opts.unknown),
         number: opts.number,
         severable: Boolean(opts.severable),
+        deckCard: opts.deckCard !== false,
         startX: e.clientX,
         startY: e.clientY,
         x: e.clientX,
         y: e.clientY,
-        offX: Math.min(rect.width, 92) / 2,
-        offY: Math.min(rect.height, 128) / 2,
+        offX: touch ? ghostW / 2 : Math.min(rect.width, 92) / 2,
+        offY: touch ? ghostW * CARD_RATIO * 0.86 : Math.min(rect.height, 128) / 2,
         started: false,
-        touch: e.pointerType !== "mouse",
+        touch,
         lastHit: null,
       };
       dragRef.current = d;
@@ -1262,7 +1324,7 @@ export default function BookStage({
         ev.preventDefault?.();
         moveGhost(ev.clientX, ev.clientY);
         const hit = hitTest(ev.clientX, ev.clientY);
-        const key = hit ? (hit.zone === "pocket" ? `p${hit.index}` : hit.zone === "sever" ? `s${hit.index}` : hit.zone) : "";
+        const key = hitKey(hit);
         d.lastHit = hit;
         if (key !== d.hoverKey) {
           d.hoverKey = key;
@@ -1280,16 +1342,18 @@ export default function BookStage({
         if (d.started && ev.cancelable) ev.preventDefault();
       };
       if (draggable && d.touch && source === "binder") {
+        // Visible "hold to lift" cue: the sleeve sinks while the timer runs.
+        el.classList.add("is-pressing");
         d.pressTimer = setTimeout(() => {
           if (dragRef.current === d && !d.started) startDrag();
-        }, 300);
+        }, TOUCH_LIFT_MS);
       }
       window.addEventListener("pointermove", d.onMove, { passive: false });
       window.addEventListener("pointerup", d.onUp);
       window.addEventListener("pointercancel", d.onCancel);
       if (d.touch) window.addEventListener("touchmove", d.onTouchMove, { passive: false });
     },
-    [endDrag, hitTest, moveGhost, phase, startDrag],
+    [endDrag, hitTest, mobile, moveGhost, phase, startDrag],
   );
 
   useEffect(() => () => {
@@ -1309,7 +1373,7 @@ export default function BookStage({
       if (!item.discovered) beginPointer(e, item.id, "binder", -1, { draggable: false, unknown: true, number: item.card.number });
       else {
         const severable = severOn && Boolean(onSever) && isSeverable(item) && !severedSet.has(item.id);
-        beginPointer(e, item.id, "binder", -1, { draggable: item.deckCard || severable, severable });
+        beginPointer(e, item.id, "binder", -1, { draggable: item.deckCard || severable, severable, deckCard: Boolean(item.deckCard) });
       }
     },
     [beginPointer, onSever, severOn, severedSet],
@@ -1333,14 +1397,30 @@ export default function BookStage({
     [addCard, removeCard],
   );
 
-  /* ---------- Pocket cells ---------- */
-  const slots = deckEval.slots;
+  /* ---------- Pocket cells (v6 pipeline-backed capacity & overflow) ---------- */
+  const slots = useMemo(
+    () =>
+      deckEval.slots.map((slot) => {
+        const ps = pipeline.byCardId.get(slot.cardId);
+        if (!ps) return slot;
+        return {
+          ...slot,
+          overflow: Boolean(ps.overflow),
+          pageCost: ps.pageCost,
+          free: ps.pageCost === 0,
+        };
+      }),
+    [deckEval.slots, pipeline],
+  );
   const nextUnlock = deckEval.nextUnlock;
   const cells = [];
   slots.forEach((slot) => cells.push({ type: "card", slot }));
-  const emptyCount = Math.max(0, Math.min(GRID_CELLS - cells.length, deckEval.maxCapacity - deckEval.usedSlots));
+  const emptyCount = Math.max(
+    0,
+    Math.min(GRID_CELLS - cells.length, Math.floor(pipeline.totalCapacity - pipeline.usedPages + 1e-6)),
+  );
   for (let i = 0; i < emptyCount; i += 1) cells.push({ type: "empty" });
-  if (nextUnlock && deckEval.maxCapacity < MAX_BOOK_SLOTS && cells.length < GRID_CELLS) cells.push({ type: "locked" });
+  if (nextUnlock && pipeline.totalCapacity < MAX_BOOK_SLOTS && cells.length < GRID_CELLS) cells.push({ type: "locked" });
   // Desktop draws whole rows (2 or 3 × 4) so room to grow stays visible; phone hides sealed spares.
   const pocketRows = Math.min(3, Math.max(2, Math.ceil(cells.length / 4)));
   while (cells.length < pocketRows * 4) cells.push({ type: "sealed" });
@@ -1354,8 +1434,15 @@ export default function BookStage({
   const ghostCard = drag ? byId.get(drag.cardId) : null;
   const ghostAlt = drag ? altCardIds.has(drag.cardId) : false;
   const draggingBinderIncoming = drag?.source === "binder" && hover?.zone === "pocket" && !deck.includes(drag.cardId);
+  // Phone dock: armed while a battle-ready binder card is lifted, hot under the finger.
+  const dockArmed = mobile && drag?.source === "binder" && Boolean(entryById.get(drag.cardId)?.deckCard);
+  const dockHot = dockArmed && Boolean(hover?.dock);
+  const dockHasCard = dockHot && deck.includes(drag.cardId);
+  const dockOver = dockHot && !dockHasCard && slots.some((s) => s.cardId === drag.cardId && s.overflow);
   const ghostTag =
-    hover?.zone === "binder" && drag?.source === "pocket"
+    dockHot && !dockHasCard && !dockOver
+      ? "放入出战"
+      : hover?.zone === "binder" && drag?.source === "pocket"
       ? "取出"
       : hover?.zone === "sever" && drag?.source === "binder"
         ? "剪掉"
@@ -1394,6 +1481,26 @@ export default function BookStage({
     if (mobile && el) el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     say(mobile ? "点下面收藏册里的卡，再点「放入出战页」" : "点右边收藏册里的卡，或直接拖进来");
   }, [mobile, reduced, say]);
+  /* ---------- Phone: sticky 出战 dock ---------- */
+  // "Stuck" = pinned under the HUD (the battle page has scrolled away): the dock
+  // swaps the 收藏册 heading for a live mini battle page.
+  const syncDockStuck = useCallback(() => {
+    const stage = stageRef.current;
+    const dock = dockRef.current;
+    if (!stage || !dock) return;
+    // Pinned = sitting at the top of the scrollport (its natural spot is far lower).
+    const stuck = stage.scrollTop > 0 && dock.getBoundingClientRect().top - stage.getBoundingClientRect().top < 10;
+    setDockStuck((cur) => (cur === stuck ? cur : stuck));
+  }, []);
+  useLayoutEffect(() => {
+    if (!mobile) setDockStuck(false);
+    else syncDockStuck();
+  }, [mobile, syncDockStuck]);
+  const scrollToBattle = useCallback(() => {
+    playClick();
+    stageRef.current?.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+  }, [reduced]);
+
   const placeStarter = useCallback(() => {
     playClick();
     addCard(STARTER_CARD_ID);
@@ -1514,12 +1621,13 @@ export default function BookStage({
       onScroll={() => {
         const d = dragRef.current;
         if (d) {
-          d.cellRects = null;
-          d.pocketBox = null;
-          d.binderBox = null;
-          d.severBox = null;
-          d.severRects = null;
+          forgetDropBoxes(d);
         }
+        if (mobile) syncDockStuck();
+      }}
+      onContextMenu={(e) => {
+        // Long-press lifts a card on phones; never let the OS menu interrupt it.
+        if (dragRef.current) e.preventDefault();
       }}
       className={`gb-stage phase-${phase}${drag ? " is-dragging" : ""}${mobile ? " is-mobile" : ""}`}
       role="region"
@@ -1578,10 +1686,71 @@ export default function BookStage({
         {!mobile && <div className="gb-chrome-search">{searchInput}</div>}
       </header>
 
+      {/* ======== Phone: sticky 出战 dock (heading of the binder; pins under the HUD) ======== */}
       {mobile && (
-        <div className="gb-binder-head">
-          <h3>收藏册</h3>
-          <small>点卡查看 · 长按拖进出战页</small>
+        <div
+          ref={dockRef}
+          className={
+            "gb-mdock" +
+            (dockStuck ? " is-stuck" : "") +
+            (dockArmed ? " is-armed" : "") +
+            (dockHot ? " is-target" : "") +
+            (dockHot && (dockHasCard || dockOver) ? " is-refuse" : "")
+          }
+        >
+          <div className="gb-mdock-head" aria-hidden={dockStuck || undefined}>
+            <h3>收藏册</h3>
+            <small>点卡查看 · 长按拖进出战页</small>
+          </div>
+          <button
+            type="button"
+            className="gb-mdock-deck"
+            onClick={scrollToBattle}
+            tabIndex={dockStuck ? 0 : -1}
+            aria-hidden={!dockStuck || undefined}
+            aria-label={`出战页 ${deck.length} 张，页数 ${fmtNum(pageLayout.pagesUsed)} / ${pageLayout.capacity}。回到出战页`}
+          >
+            <span className="gb-mdock-label">
+              <BookDeckGlyph size={15} />
+              <b>出战</b>
+            </span>
+            <span className="gb-mdock-thumbs" aria-hidden="true">
+              {slots.map((slot) => (
+                <i
+                  key={slot.cardId}
+                  className={
+                    "gb-mdock-thumb" +
+                    (draggingBinderIncoming && drag.cardId === slot.cardId ? " is-incoming" : "") +
+                    (slot.overflow ? " is-overflow" : "")
+                  }
+                >
+                  <img src={thumbURL(slot.cardId, slot.isAlt ? "alt" : "normal")} alt="" draggable={false} loading="lazy" decoding="async" />
+                </i>
+              ))}
+              {Array.from({ length: emptyCount }, (_, i) => (
+                <i key={`e${i}`} className="gb-mdock-thumb is-empty" />
+              ))}
+            </span>
+            <span className={"gb-mdock-count" + (overflowCount > 0 ? " is-over" : "")}>
+              {fmtNum(pageLayout.pagesUsed)}
+              <small>/{pageLayout.capacity}</small>
+            </span>
+            <span className="gb-mdock-up" aria-hidden="true">
+              <ChevronUp size={16} strokeWidth={2.6} />
+            </span>
+          </button>
+          <div className="gb-mdock-drop" aria-hidden="true">
+            <PocketSlotGlyph size={18} />
+            <b>
+              {!dockHot
+                ? "拖到这里 · 放入出战页"
+                : dockHasCard
+                  ? "已在出战页"
+                  : dockOver
+                    ? "页数不够 · 先取出一张"
+                    : `松手 · 放入第 ${deck.length + 1} 格`}
+            </b>
+          </div>
         </div>
       )}
 
@@ -1819,7 +1988,7 @@ export default function BookStage({
                         aria-pressed={bound}
                         onClick={() => {
                           playClick();
-                          onBindCushion(bound ? null : cr.id);
+                          handleBindCushion(bound ? null : cr.id);
                         }}
                       >
                         {cr.name}
@@ -1877,7 +2046,7 @@ export default function BookStage({
                       </b>
                       <small>
                         {drag
-                          ? "松手即生效 · 切换预设无冷却且保留满额充能"
+                          ? "松手暂存草稿 · 点击底部「确认生效」应用到工作台"
                           : "回到商店工作台实时生效 · 遭遇猎人前可一键切换预设"}
                       </small>
                     </>
@@ -1895,15 +2064,6 @@ export default function BookStage({
                 </div>
               )}
             </div>
-
-            <BookDraftConfirmBar
-              isDirty={isDraftDirty}
-              diff={draftDiff}
-              saving={savingDraft}
-              deckCount={deck.length}
-              onConfirm={requestConfirmDraft}
-              onDiscard={discardDraft}
-            />
           </section>
 
           <div className="gb-spine" aria-hidden="true">
@@ -1989,6 +2149,15 @@ export default function BookStage({
         </div>
       </div>
 
+      <BookDraftConfirmBar
+        isDirty={isDraftDirty}
+        diff={draftDiff}
+        saving={savingDraft}
+        deckCount={deck.length}
+        onConfirm={requestConfirmDraft}
+        onDiscard={discardDraft}
+      />
+
       {selectedItem && !drag && phase === "open" && (
         <>
           {/* closes on pointerdown: the tap that opened the sheet still fires a click here */}
@@ -2016,18 +2185,31 @@ export default function BookStage({
             onClose={() => setSelected(null)}
             deckCreatures={deckCreatures}
             cushionTargetId={bookState?.cushionTargetId || null}
-            onBindCushion={onBindCushion}
+            onBindCushion={typeof onBindCushion === "function" ? handleBindCushion : undefined}
             onTriggerGmToy={onTriggerGmToy}
           />
         </>
       )}
 
-      {drag && ghostCard && (
-        <div ref={ghostRef} className={`gb-ghost ${getRarityTier(ghostCard).key}`} aria-hidden="true">
-          <CardFace card={ghostCard} variant={ghostAlt ? "alt" : "normal"} lite compact thumbnail />
-          {ghostTag && <span className={"gb-ghost-tag" + (ghostTag === "剪掉" ? " is-cut" : ghostTag === "复原" ? " is-restore" : "")}>{ghostTag}</span>}
-        </div>
-      )}
+      {/* Portaled so the lifted card floats over the HUD too (the stage is its own z-index layer). */}
+      {drag &&
+        ghostCard &&
+        createPortal(
+          <div ref={ghostRef} className={`gb-ghost ${getRarityTier(ghostCard).key}`} aria-hidden="true">
+            <CardFace card={ghostCard} variant={ghostAlt ? "alt" : "normal"} lite compact thumbnail />
+            {ghostTag && (
+              <span
+                className={
+                  "gb-ghost-tag" +
+                  (ghostTag === "剪掉" ? " is-cut" : ghostTag === "复原" ? " is-restore" : ghostTag === "放入出战" ? " is-place" : "")
+                }
+              >
+                {ghostTag}
+              </span>
+            )}
+          </div>,
+          document.body,
+        )}
 
       {tutorialHarvest && phase === "open" && !selectedItem && !drag && !isDraftDirty && (
         <div className="gb-guide-toast">

@@ -1357,6 +1357,49 @@ const V4_AFFIX_PATHS = {
       <path d="M12 2v2.6M5.4 3.8l1.4 2M18.6 3.8l-1.4 2" strokeWidth="1.4" />
     </>
   ),
+  // v6 Scarce A/S/SS Sub-Affix bespoke glyphs (expand already defined above)
+  amplify: (
+    <>
+      <polygon points="12,3.2 18.6,10.6 14.8,10.6 14.8,15.6 9.2,15.6 9.2,10.6 5.4,10.6" fill="currentColor" fillOpacity="0.22" />
+      <polyline points="7,18.2 12,14.2 17,18.2" strokeWidth="1.7" />
+      <line x1="7.5" y1="20.6" x2="16.5" y2="20.6" strokeWidth="1.6" />
+    </>
+  ),
+  haste: (
+    <>
+      <polygon points="13.6,2.8 5.2,13.4 11.4,13.4 9.8,21.2 18.8,10.2 12.6,10.2" fill="currentColor" fillOpacity="0.24" />
+      <path d="M3.2 8.2h4M2.4 11.4h3" strokeWidth="1.4" />
+    </>
+  ),
+  capacity: (
+    <>
+      <rect x="4.2" y="13.2" width="15.6" height="6.8" rx="1.6" fill="currentColor" fillOpacity="0.22" />
+      <rect x="6.4" y="8" width="11.2" height="5.2" rx="1.4" fill="currentColor" fillOpacity="0.14" />
+      <path d="M12 3.2v3.6M10.2 5h3.6" strokeWidth="1.7" />
+    </>
+  ),
+  insight: (
+    <>
+      <path d="M3.4 18.4V6.8c2.8-1.4 5.8-1.4 8.6.4 2.8-1.8 5.8-1.8 8.6-.4v11.6c-2.8-1.3-5.8-1.3-8.6.4-2.8-1.7-5.8-1.7-8.6-.4Z" fill="currentColor" fillOpacity="0.18" />
+      <line x1="12" y1="7.2" x2="12" y2="18.8" strokeWidth="1.4" />
+      <polygon points={AX_STAR(12, 3.8, 2.4)} fill="currentColor" stroke="none" />
+    </>
+  ),
+  wander: (
+    <>
+      <circle cx="12" cy="12" r="8.2" fill="currentColor" fillOpacity="0.16" />
+      <polygon points="12,5.6 14.3,12 12,18.4 9.7,12" fill="currentColor" fillOpacity="0.34" />
+      <polygon points="12,5.6 13.5,12 12,12 10.5,12" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="5.2" r="1.3" fill="currentColor" stroke="none" />
+    </>
+  ),
+  fortune: (
+    <>
+      <polygon points={AX_STAR(10.6, 12.2, 7.6)} fill="currentColor" fillOpacity="0.24" />
+      <polygon points={AX_STAR(17.8, 6.2, 3.1)} fill="currentColor" stroke="none" />
+      <circle cx="17.8" cy="17.6" r="1.4" fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 /** Glyph for any affix id: the 12 v4 universal affixes, else the legacy AffixGlyph ("exclusive", old ids). */

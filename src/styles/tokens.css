@@ -77,10 +77,13 @@
   --leaf-hi: #c9f59b;
   --leaf-deep: #2f9a4a;
   --pink: #ff7ac6;
+  --pink-hi: #ffc2e6;
   --pink-deep: #c2309a;
   --sky: #4ab3ff;
+  --sky-hi: #b9e2ff;
   --sky-deep: #2373d6;
   --violet: #a77bff;
+  --violet-hi: #d9c6ff;
   --violet-deep: #6b3fd6;
 
   /* ---- Rarity (shared with card frames) ---- */
@@ -150,6 +153,17 @@
   --page-max: 1240px;
   --gutter: clamp(16px, 3.2vw, 32px);
   --topbar-h: 64px;
+
+  /* ---- Layering (z-index scale; native <dialog> & [popover] live in Top Layer) ---- */
+  --z-book: 5;
+  --z-topbar: 40;
+  --z-tabbar: 45;
+  --z-popover: 60;
+  --z-toast-update: 65;
+  --z-stage: 80;
+  --z-duel: 100;
+  --z-unlock: 110;
+  --z-opening: 120;
 }
 
 /* ==========================================================================

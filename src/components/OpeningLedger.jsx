@@ -251,19 +251,47 @@ export default function OpeningLedger({ history, byId, onInspect }) {
             </span>
           </div>
 
-          {days.map((day) => {
-            const runs = onlyHi
-              ? day.runs.map((r) => ({ ...r, cards: r.cards.filter((c) => c.hi) })).filter((r) => r.cards.length > 0)
-              : day.runs;
-            if (runs.length === 0) return null;
-            return (
+          {(() => {
+            const visibleDays = days
+              .map((day) => {
+                const runs = onlyHi
+                  ? day.runs.map((r) => ({ ...r, cards: r.cards.filter((c) => c.hi) })).filter((r) => r.cards.length > 0)
+                  : day.runs;
+                const hiCards = runs.reduce((sum, r) => sum + r.cards.length, 0);
+                return { ...day, runs, hiCards };
+              })
+              .filter((day) => day.runs.length > 0);
+            if (visibleDays.length === 0) {
+              return (
+                <div className="jr-empty">
+                  <BookOpen size={30} strokeWidth={2} aria-hidden="true" />
+                  <strong>已翻开的记录里还没有高光卡</strong>
+                  <p>
+                    {history.length > shown
+                      ? "可以点击下方继续翻看更早的开包记录，或切换回全部记录。"
+                      : "再撕几包卡，S/SS 稀有卡与全幅异画会自动收录在这里。"}
+                  </p>
+                  <button
+                    type="button"
+                    className="gi-btn gi-btn--sm gi-btn--paper"
+                    onClick={() => {
+                      playAffixSelect(false);
+                      setFilter("all");
+                    }}
+                  >
+                    查看全部记录
+                  </button>
+                </div>
+              );
+            }
+            return visibleDays.map((day) => (
               <section key={day.key} className="jr-day" aria-label={day.label}>
                 <h2 className="jr-day-head">
                   {day.label}
-                  <small>{day.count} 包</small>
+                  <small>{onlyHi ? `${day.hiCards} 张高光` : `${day.count} 包`}</small>
                 </h2>
                 <div className="jr-list">
-                  {runs.map((run) => (
+                  {day.runs.map((run) => (
                     <article key={run.key} className={"jr-run pk-" + run.packId}>
                       <span className="jr-run-pack" aria-hidden="true">
                         <img src={getPackImageUrl(packArtId(run.packId), 128)} alt="" width="34" height="48" loading="lazy" decoding="async" />
@@ -299,8 +327,8 @@ export default function OpeningLedger({ history, byId, onInspect }) {
                   ))}
                 </div>
               </section>
-            );
-          })}
+            ));
+          })()}
 
           {history.length > shown && (
             <div className="jr-more">

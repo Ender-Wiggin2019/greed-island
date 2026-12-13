@@ -55,6 +55,8 @@ export interface SleepClockState {
   lastActionAt: number;
   lastClaimDay: string | null;
   claimableCoins: number;
+  violatedMidnightDay?: string | null;
+  eligibleDay?: string | null;
 }
 
 export interface PendingEventPreview {

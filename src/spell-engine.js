@@ -757,8 +757,8 @@ const INTENT_LABELS = Object.freeze({
 });
 
 const HOSTILE = new Set(["steal", "rob", "break", "teleport"]);
-/** Player spells an NPC wall stops (unless ignoreWall / shieldBreak; S-rank 1021 强夺 pierces walls natively). */
-const WALLED_SPELLS = new Set(["1006", "1007", "1011", "1008", "1018", "1028", "1022"]);
+/** Player spells an NPC wall stops (1021 强夺 pierces walls; 1028 投石 breaks walls directly!). */
+const WALLED_SPELLS = new Set(["1006", "1007", "1011", "1008", "1018", "1022"]);
 
 function ensureBattleFields(state) {
   if (!state || !state.npc) return;
@@ -1316,9 +1316,15 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       say("you", "坚牢封住了你的战利品袋，无人可夺。");
       break;
     case "1014":
+      if (ctx?.bookState?.stats) {
+        ctx.bookState.stats.opponentsBanished = (Number(ctx.bookState.stats.opponentsBanished) || 0) + 1;
+      }
       say("you", `「离开」生效，${npc.name}被逐出了岛屿。`);
       return "win";
     case "1012":
+      if (ctx?.bookState?.stats) {
+        ctx.bookState.stats.opponentsBanished = (Number(ctx.bookState.stats.opponentsBanished) || 0) + 1;
+      }
       say("you", `「左迁」生效，${npc.name}被送到了岛上某处。`);
       return "escaped";
     case "1039":
@@ -1759,7 +1765,28 @@ export function battleAction(bookState, action = {}, ctx = {}) {
     }
     bowStock.remaining -= 1;
     bookState.stats.opponentsBanished = (Number(bookState.stats.opponentsBanished) || 0) + 1;
-    say("you", `拉满挫折之弓射出「离开」之箭（余 ${bowStock.remaining} 支），对手被逐出岛屿！`);
+    if (bowStock.remaining <= 0) {
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes("086")) bookState.catalogUnlocked.push("086");
+      const col = ctx?.collection || {};
+      const norm = Math.max(0, Math.floor(Number(col["086|normal"]) || 0));
+      const alt = Math.max(0, Math.floor(Number(col["086|alt"]) || 0));
+      if (alt > 0) {
+        if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+        if (!bookState.catalogAltUnlocked.includes("086")) bookState.catalogAltUnlocked.push("086");
+        addCollection(delta, "086", "alt", -alt);
+      }
+      if (norm > 0) addCollection(delta, "086", "normal", -norm);
+      if (Array.isArray(bookState.deck)) bookState.deck = bookState.deck.filter((id) => String(id) !== "086");
+      if (bookState.presets && typeof bookState.presets === "object") {
+        for (const p of Object.values(bookState.presets)) {
+          if (p && Array.isArray(p.deck)) p.deck = p.deck.filter((id) => String(id) !== "086");
+        }
+      }
+      say("you", "拉满挫折之弓射出最后一支「离开」之箭，对手被逐出岛屿！（「挫折之弓」已用尽消失，图鉴永久保留）");
+    } else {
+      say("you", `拉满挫折之弓射出「离开」之箭（余 ${bowStock.remaining} 支），对手被逐出岛屿！`);
+    }
     ended = "win";
   } else if (kind === "flee") {
     const pct = fleeChancePct(state, mods);
@@ -2593,6 +2620,18 @@ export function chooseEvent(bookState, { choiceId } = {}, ctx = {}) {
     throw fail("NO_EVENT", "这个事件已经消失了", 409);
   }
   const node = nodeOf(ev, state.node) || ev.nodes[0];
+  if (choiceId === "safe_bypass") {
+    const delta = emptyDelta();
+    delta.coins += 8;
+    appendText(delta, "你见好就收、稳妥绕开正面冲突，顺路拾得 8 金币。");
+    finishEvent(bookState, delta);
+    return {
+      outcome: { text: delta.text, delta, won: true },
+      ended: true,
+      event: null,
+      battle: null,
+    };
+  }
   const choice = node.choices.find((c) => c.id === choiceId);
   if (!choice) throw fail("CHOICE_INVALID", "没有这个选项", 400);
   const avail = choiceAvailability(bookState, choice, ctx, state);
@@ -2845,17 +2884,22 @@ export function genieWish(bookState, { choice, cardId = null, affixId = null } =
     appendText(delta, packId === "full_art" ? "魔神变出一张全幅包券。" : "魔神变出一张稀有包券。");
   } else if (choice === "affix") {
     if (!cardId || !affixId) throw fail("GENIE_TARGET_REQUIRED", "请选择一张卡和一条已装备的词条", 400);
-    const entry = bookState.cardAffixes?.[cardId];
+    const v5Entry = bookState.v5Affixes?.[cardId];
+    const v5Hit = Array.isArray(v5Entry?.unlocked) ? v5Entry.unlocked.find((a) => a.id === affixId) : null;
+    const useV5 = Boolean(v5Hit && Array.isArray(v5Entry?.equipped) && v5Entry.equipped.includes(affixId));
+    const entry = useV5 ? v5Entry : bookState.cardAffixes?.[cardId];
     const equipped = Array.isArray(entry?.equipped) ? entry.equipped : [];
     const unlocked = Array.isArray(entry?.unlocked) ? entry.unlocked : [];
     const hit = unlocked.find((a) => a.id === affixId);
     if (!hit || !equipped.includes(affixId)) throw fail("AFFIX_NOT_EQUIPPED", "这条词条没有装备在这张卡上", 400);
-    const prev = String(hit.rank || "D").toUpperCase();
+    const prev = String(hit.rank || (useV5 ? "A" : "D")).toUpperCase();
     if (prev === "SS") throw fail("AFFIX_MAXED", "这条词条已是最高阶", 400);
     const h = ctx.helpers;
-    const next = h && typeof h.upgradeAffixRank === "function"
-      ? h.upgradeAffixRank(prev, 1)
-      : AFFIX_RANKS[Math.min(AFFIX_RANKS.length - 1, Math.max(0, AFFIX_RANKS.indexOf(prev)) + 1)];
+    const next = useV5
+      ? (prev === "A" ? "S" : "SS")
+      : h && typeof h.upgradeAffixRank === "function"
+        ? h.upgradeAffixRank(prev, 1)
+        : AFFIX_RANKS[Math.min(AFFIX_RANKS.length - 1, Math.max(0, AFFIX_RANKS.indexOf(prev)) + 1)];
     entry.unlocked = unlocked.map((a) => (a.id === affixId ? { ...a, rank: next } : a));
     wish = { choice, affix: { cardId: String(cardId), id: affixId, rank: next, previousRank: prev } };
     appendText(delta, `「${cardName(ctx, cardId)}」的「${AFFIX_NAMES[affixId] || affixId}」升到了 ${next} 阶。`);

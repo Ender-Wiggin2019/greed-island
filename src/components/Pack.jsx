@@ -525,6 +525,17 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
 
 /* ---------- Counter ---------- */
 
+/** Exact per-pack discount rate matching backend `drawShopPack` (base + 018 streak + reserved_discount, max 80%). */
+export function effectiveRateForPack(packId, discountRate = 0, streakDiscount = null, activeTempBuffs = null) {
+  const base = Math.max(0, Number(discountRate) || 0);
+  const streak = streakDiscount && streakDiscount.packId === packId ? Math.max(0, Number(streakDiscount.pct) || 0) / 100 : 0;
+  const reserved = Array.isArray(activeTempBuffs)
+    ? activeTempBuffs.find((b) => b?.kind === "reserved_discount" && b.packId === packId && (b.chargesLeft ?? 1) > 0)
+    : null;
+  const reservedRate = reserved ? Math.max(0, Number(reserved.value) || 0) / 100 : 0;
+  return Math.min(0.8, Math.max(base, streak, reservedRate, Math.min(0.3, base + streak)));
+}
+
 export default function PackCounter({
   packs,
   ladder = null,
@@ -536,8 +547,11 @@ export default function PackCounter({
   unlockedPacks = null,
   freePacks = null,
   discountRate = 0,
+  streakDiscount = null,
+  activeTempBuffs = null,
   hasSkullXray = false,
   revealReady = true,
+  stageOpen = false,
   railExtra = null,
 }) {
   const rootRef = useRef(null);
@@ -591,10 +605,12 @@ export default function PackCounter({
   }, [safePacks, openIds, ladderKey]);
 
   const defaultId = useMemo(() => {
-    const canOpen = (entry) =>
-      Number(freePacks?.[entry.id] || 0) > 0 || coins >= effectivePackCost(entry.cost, discountRate);
+    const canOpen = (entry) => {
+      const rate = effectiveRateForPack(entry.id, discountRate, streakDiscount, activeTempBuffs);
+      return Number(freePacks?.[entry.id] || 0) > 0 || coins >= effectivePackCost(entry.cost, rate, { maxRate: 0.8 });
+    };
     return (visiblePacks.find(canOpen) || visiblePacks[visiblePacks.length - 1])?.id ?? null;
-  }, [visiblePacks, freePacks, coins, discountRate]);
+  }, [visiblePacks, freePacks, coins, discountRate, streakDiscount, activeTempBuffs]);
   const pack =
     visiblePacks.find(({ id }) => id === selectedId) ||
     visiblePacks.find(({ id }) => id === defaultId) ||
@@ -649,15 +665,16 @@ export default function PackCounter({
     else if (right > rail.scrollLeft + rail.clientWidth - pad) rail.scrollTo({ left: right - rail.clientWidth + pad + 12, behavior: "smooth" });
   }, [selectedKey]);
 
-  // A lock that just opened closes its popover.
+  // A lock that just opened, or any modal/stage opening, closes its popover.
   useEffect(() => {
-    if (lockOpenId && !openLock) setLockOpenId(null);
-  }, [lockOpenId, openLock]);
+    if (lockOpenId && (!openLock || stageOpen)) setLockOpenId(null);
+  }, [lockOpenId, openLock, stageOpen]);
 
   if (!pack) return null;
   const meta = series[pack.id] || { title: pack.name, tag: pack.name, desc: "" };
   const freeCount = Number(freePacks?.[pack.id] || 0);
-  const discountedCost = effectivePackCost(pack.cost, discountRate);
+  const packDiscountRate = effectiveRateForPack(pack.id, discountRate, streakDiscount, activeTempBuffs);
+  const discountedCost = effectivePackCost(pack.cost, packDiscountRate, { maxRate: 0.8 });
   const chargeCost = freeCount > 0 ? 0 : discountedCost;
   const affordable = freeCount > 0 || coins >= chargeCost;
   const isFresh = freshIds.has(pack.id);
@@ -847,7 +864,12 @@ export default function PackCounter({
 
           <button
             type="button"
-            className={"gi-btn gi-btn--lg counter-buy" + (freeCount > 0 ? " gi-btn--leaf" : "")}
+            className={
+              "gi-btn gi-btn--lg counter-buy" +
+              (freeCount > 0 ? " gi-btn--leaf" : "") +
+              (freeCount === 0 && discountedCost < pack.cost ? " is-discounted" : "") +
+              (freeCount > 1 ? " is-free-multi" : "")
+            }
             onClick={purchase}
             disabled={busy || !affordable}
           >

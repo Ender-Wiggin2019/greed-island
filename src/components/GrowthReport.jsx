@@ -1,0 +1,434 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import CardFace from "./CardFace";
+import CardImage from "./CardImage";
+import { Coin } from "./Coin";
+import { GrowthSproutGlyph } from "./IslandGlyphs";
+import { GROWTH_RULES } from "../domain/card-growth.ts";
+import { playClick, playGainMaterialize, playHoverTick } from "../utils/sound";
+import "../styles/growth-report.css";
+
+/* ============================================================================
+ * 成长播报 — card EXP / level-up popup (Book! edition).
+ *
+ *   <GrowthReport entries={GrowthEntry[]} byId guide onClose />
+ *     pages: [guide (first growth ever)] → [summary (≥2 cards)] →
+ *            [one spotlight per level-up, or the single card]
+ *   <GrowthToast entries byId onDone />  quiet gains (no level-up, not a pack)
+ *   <GrowthRules compact />               the rules card (guide + inspector)
+ *
+ * Entries come from src/domain/card-growth.ts (segments per level crossed,
+ * effect numbers at old vs new level). Bars animate segment by segment: fill
+ * → burst + level tick → restart from 0 → settle.
+ * ========================================================================== */
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+function Sparkle({ className = "", style }) {
+  return (
+    <svg className={"gr-spark " + className} style={style} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 0 14.6 9.4 24 12 14.6 14.6 12 24 9.4 14.6 0 12 9.4 9.4Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Plays `segments` one by one; returns the bar width, shown level and a pop counter. */
+function useGrowthBar(entry, { delay = 0, onLevelUp, onDone } = {}) {
+  const segs = entry?.segments?.length ? entry.segments : [{ level: 1, from: 0, to: 0, levelUp: false }];
+  const [state, setState] = useState(() => ({
+    level: segs[0].level,
+    width: segs[0]?.from ?? 0,
+    animate: false,
+    pops: 0,
+    done: false,
+  }));
+  const cb = useRef({ onLevelUp, onDone });
+  cb.current = { onLevelUp, onDone };
+
+  useEffect(() => {
+    const timers = [];
+    const later = (fn, ms) => timers.push(window.setTimeout(fn, ms));
+    if (prefersReducedMotion()) {
+      const last = segs[segs.length - 1];
+      setState({ level: last.level, width: last.to, animate: false, pops: entry ? entry.toLevel - entry.fromLevel : 0, done: true });
+      if (entry?.leveledUp) cb.current.onLevelUp?.(entry.toLevel);
+      cb.current.onDone?.();
+      return () => {};
+    }
+    let t = delay;
+    segs.forEach((seg, i) => {
+      const dur = Math.round(420 + 620 * Math.max(0.08, seg.to - seg.from));
+      later(() => setState((s) => ({ ...s, level: seg.level, width: seg.from, animate: false })), t);
+      later(() => {
+        setState((s) => ({ ...s, width: seg.to, animate: true }));
+        playHoverTick();
+      }, t + 40);
+      t += 40 + dur;
+      if (seg.levelUp) {
+        const nextLevel = seg.level + 1;
+        later(() => {
+          setState((s) => ({ ...s, level: nextLevel, pops: s.pops + 1 }));
+          playGainMaterialize();
+          cb.current.onLevelUp?.(nextLevel);
+        }, t);
+        t += 520;
+      }
+      if (i === segs.length - 1) {
+        later(() => {
+          setState((s) => ({ ...s, done: true }));
+          cb.current.onDone?.();
+        }, t);
+      }
+    });
+    return () => timers.forEach((id) => window.clearTimeout(id));
+    // The entry object is stable for the life of a page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry]);
+
+  return state;
+}
+
+function LevelPips({ level, max, popKey }) {
+  return (
+    <span className="gr-pips" aria-label={`Lv.${level} / ${max}`}>
+      {Array.from({ length: max }, (_, i) => (
+        <i key={i} className={i < level ? "is-on" + (i === level - 1 && popKey ? " is-new" : "") : ""} />
+      ))}
+    </span>
+  );
+}
+
+function ExpBar({ entry, bar, big = false }) {
+  const last = entry.segments[entry.segments.length - 1];
+  const showMax = bar.done && entry.maxed;
+  const counter = showMax
+    ? "MAX"
+    : bar.done && entry.stepNeed
+      ? `${entry.stepCopies}/${entry.stepNeed}`
+      : "";
+  return (
+    <div className={"gr-bar" + (big ? " is-big" : "") + (showMax ? " is-max" : "")}>
+      <span key={bar.pops} className={"gr-bar-lv" + (bar.pops ? " is-pop" : "")}>
+        Lv.<b>{bar.level}</b>
+      </span>
+      <span className="gr-bar-track">
+        <span
+          className={"gr-bar-fill" + (bar.animate ? " is-anim" : "")}
+          style={{ width: `${Math.round((bar.width ?? last.to) * 100)}%` }}
+        />
+        <span className="gr-bar-shine" aria-hidden="true" />
+        {bar.pops > 0 && <span key={"f" + bar.pops} className="gr-bar-flash" aria-hidden="true" />}
+      </span>
+      <span className="gr-bar-count">{counter}</span>
+    </div>
+  );
+}
+
+function StatChange({ stat }) {
+  if (!stat) return null;
+  const val = (v) =>
+    stat.unit === "coin" ? (
+      <>
+        <Coin size="xs" />
+        {v}
+      </>
+    ) : (
+      v
+    );
+  return (
+    <div className="gr-stat">
+      <span className="gr-stat-label">{stat.label}</span>
+      <span className="gr-stat-from">{val(stat.from)}</span>
+      <svg className="gr-stat-arrow" viewBox="0 0 24 12" aria-hidden="true">
+        <path d="M1 6h18M15 1.5 21 6l-6 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span className="gr-stat-to">{val(stat.to)}</span>
+    </div>
+  );
+}
+
+/* ----------------------------- rules card ------------------------------ */
+
+const RULE_TONES = { sun: "var(--sun)", pink: "var(--pink)", sea: "var(--sea)" };
+
+function RuleIcon({ kind }) {
+  if (kind === "dup") {
+    return (
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="4" y="7" width="15" height="20" rx="2.5" fill="var(--paper)" stroke="var(--ink-900)" strokeWidth="2" transform="rotate(-8 11 17)" />
+        <rect x="12" y="5" width="15" height="20" rx="2.5" fill="var(--sun)" stroke="var(--ink-900)" strokeWidth="2" transform="rotate(7 19 15)" />
+        <path d="M19.5 11v8M15.5 15h8" stroke="var(--ink-900)" strokeWidth="2.4" strokeLinecap="round" transform="rotate(7 19 15)" />
+      </svg>
+    );
+  }
+  if (kind === "alt") {
+    return (
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="8" y="4" width="17" height="24" rx="2.5" fill="var(--pink)" stroke="var(--ink-900)" strokeWidth="2" />
+        <path d="M16.5 9 18 14.5 23.5 16 18 17.5 16.5 23 15 17.5 9.5 16 15 14.5Z" fill="var(--paper)" stroke="var(--ink-900)" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <rect x="5" y="7" width="22" height="18" rx="3" fill="var(--sea)" stroke="var(--ink-900)" strokeWidth="2" />
+      <path d="M5.5 9.5 16 17l10.5-7.5" fill="none" stroke="var(--ink-900)" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx="25" cy="8" r="5" fill="var(--sun)" stroke="var(--ink-900)" strokeWidth="1.8" />
+      <path d="M25 5.6v4.8M22.6 8h4.8" stroke="var(--ink-900)" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const LADDER = [
+  { from: 1, need: 1 },
+  { from: 2, need: 2 },
+  { from: 3, need: 4 },
+  { from: 4, need: 8 },
+];
+
+export function GrowthRules({ compact = false }) {
+  return (
+    <div className={"gr-rules" + (compact ? " is-compact" : "")}>
+      <ol className="gr-rule-steps">
+        {GROWTH_RULES.steps.map((s, i) => (
+          <li key={s.key} style={{ "--tone": RULE_TONES[s.tone], "--i": i }}>
+            <span className="gr-rule-icon">
+              <RuleIcon kind={s.key} />
+            </span>
+            <span className="gr-rule-text">
+              <b>{s.title}</b>
+              <small>{s.detail}</small>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="gr-ladder" aria-label={GROWTH_RULES.ladder}>
+        {LADDER.map((step, i) => (
+          <React.Fragment key={step.from}>
+            <span className="gr-ladder-lv">Lv.{step.from}</span>
+            <span className="gr-ladder-need" style={{ "--i": i }}>
+              <i>{step.need}</i>
+              <small>经验</small>
+            </span>
+          </React.Fragment>
+        ))}
+        <span className="gr-ladder-lv is-top">Lv.5</span>
+      </div>
+      <p className="gr-rule-note">
+        <GrowthSproutGlyph size={14} /> {GROWTH_RULES.payoff}
+      </p>
+      <p className="gr-rule-note is-quiet">
+        <Coin size="xs" /> {GROWTH_RULES.overflow}
+      </p>
+    </div>
+  );
+}
+
+/* ------------------------------ pages ---------------------------------- */
+
+function GuidePage({ onNext, entry, byId }) {
+  const card = entry ? byId?.get(entry.cardId) : null;
+  return (
+    <div className="gr-page gr-guide">
+      <div className="gr-guide-hero" aria-hidden="true">
+        <span className="gr-guide-card is-a">{card ? <CardImage card={card} variant="normal" thumbnail className="gr-guide-art" /> : null}</span>
+        <span className="gr-guide-card is-b">{card ? <CardImage card={card} variant="normal" thumbnail className="gr-guide-art" /> : null}</span>
+        <span className="gr-guide-plus">EXP +1</span>
+        <Sparkle className="s1" />
+        <Sparkle className="s2" />
+      </div>
+      <p className="gr-eyebrow">新机制 · 卡牌成长</p>
+      <h2 className="gr-title">第一次获得经验！</h2>
+      <p className="gr-lede">卡牌会靠经验升级，等级越高主效果越强。经验从这些地方来：</p>
+      <GrowthRules />
+      <button type="button" className="gr-btn is-sun" onClick={onNext} autoFocus>
+        明白了，看看成长
+      </button>
+    </div>
+  );
+}
+
+function SummaryRow({ entry, byId, index }) {
+  const card = byId?.get(entry.cardId);
+  const bar = useGrowthBar(entry, { delay: 260 + index * 380 });
+  return (
+    <li className={"gr-row" + (entry.leveledUp ? " is-level" : "") + (bar.pops ? " has-popped" : "")} style={{ "--i": index }}>
+      <span className="gr-row-thumb">
+        {card && <CardImage card={card} variant="normal" thumbnail className="gr-row-art" />}
+        {bar.pops > 0 && <span key={bar.pops} className="gr-row-burst" aria-hidden="true" />}
+      </span>
+      <span className="gr-row-main">
+        <span className="gr-row-head">
+          <b className="gr-row-name">{entry.name}</b>
+          <span className="gr-exp-chip">EXP +{entry.gain}</span>
+          {entry.source && <small className="gr-row-src">{entry.source}</small>}
+        </span>
+        <ExpBar entry={entry} bar={bar} />
+      </span>
+      {entry.leveledUp && bar.pops > 0 && <span className="gr-row-up">升级!</span>}
+    </li>
+  );
+}
+
+function SummaryPage({ entries, byId, onNext, nextLabel }) {
+  const ups = entries.filter((e) => e.leveledUp).length;
+  return (
+    <div className="gr-page gr-summary">
+      <p className="gr-eyebrow">
+        <GrowthSproutGlyph size={14} /> 成长播报
+      </p>
+      <h2 className="gr-title">{ups > 0 ? `${ups} 张卡牌升级了！` : `${entries.length} 张卡牌获得经验`}</h2>
+      <ul className="gr-rows">
+        {entries.map((e, i) => (
+          <SummaryRow key={e.cardId} entry={e} byId={byId} index={i} />
+        ))}
+      </ul>
+      <button type="button" className="gr-btn is-sun" onClick={onNext}>
+        {nextLabel}
+      </button>
+    </div>
+  );
+}
+
+function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
+  const card = byId?.get(entry.cardId);
+  const [lit, setLit] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const bar = useGrowthBar(entry, {
+    delay: 520,
+    onLevelUp: () => setLit(true),
+    onDone: () => setSettled(true),
+  });
+  const celebrate = entry.leveledUp && lit;
+  return (
+    <div className={"gr-page gr-spot" + (celebrate ? " is-lit" : "") + (settled ? " is-settled" : "")}>
+      {position && <span className="gr-spot-pos">{position}</span>}
+      <div className="gr-spot-stage">
+        <span className="gr-rays" aria-hidden="true" />
+        <span className="gr-ring" aria-hidden="true" key={"r" + bar.pops} />
+        {celebrate &&
+          Array.from({ length: 10 }, (_, i) => (
+            <Sparkle key={"c" + bar.pops + "-" + i} className="gr-confetti" style={{ "--a": `${i * 36 + 8}deg`, "--d": `${70 + (i % 3) * 22}px`, "--t": `${i * 30}ms` }} />
+          ))}
+        <div className="gr-spot-card" key={"k" + bar.pops}>
+          {card && <CardFace card={card} variant="normal" lite compact thumbnail />}
+        </div>
+        {celebrate && <span className="gr-shout" key={"s" + bar.pops}>LEVEL UP!</span>}
+      </div>
+
+      <h2 className="gr-spot-name">{entry.name}</h2>
+      <div className="gr-spot-level">
+        <span className="gr-lv-roll" key={bar.level}>
+          Lv.<b>{bar.level}</b>
+        </span>
+        <LevelPips level={bar.level} max={entry.maxLevel} popKey={bar.pops} />
+        <span className="gr-exp-chip is-big">EXP +{entry.gain}</span>
+      </div>
+      <ExpBar entry={entry} bar={bar} big />
+      {entry.source && <p className="gr-spot-src">来自 {entry.source}</p>}
+
+      <div className={"gr-effect" + (settled ? " is-in" : "")}>
+        {entry.leveledUp ? (
+          <>
+            <p className="gr-effect-title">
+              <Sparkle className="gr-effect-spark" /> 主效果提升 · Lv.{entry.fromLevel} → Lv.{entry.toLevel}
+            </p>
+            <StatChange stat={entry.stat} />
+            <p className="gr-effect-line">{entry.effectAfter}</p>
+            {!entry.stat && <p className="gr-effect-hint">产出、概率与加成数值随等级一起变强</p>}
+          </>
+        ) : (
+          <>
+            <p className="gr-effect-title">离下一级还差 {entry.toNext ?? 0} 点经验</p>
+            <p className="gr-effect-line">{entry.effectAfter}</p>
+          </>
+        )}
+        {entry.maxed && <p className="gr-effect-max">已满级 · 之后再抽到同名卡会自动换成金币</p>}
+      </div>
+
+      <button type="button" className="gr-btn is-sun" onClick={onNext}>
+        {nextLabel}
+      </button>
+    </div>
+  );
+}
+
+/* ----------------------------- overlay --------------------------------- */
+
+export default function GrowthReport({ entries = [], byId, guide = false, onGuideSeen, onClose }) {
+  const pages = useMemo(() => {
+    const list = [];
+    if (guide) list.push({ kind: "guide" });
+    if (entries.length >= 2) list.push({ kind: "summary" });
+    const spots = entries.length === 1 ? entries : entries.filter((e) => e.leveledUp);
+    spots.forEach((e, i) => list.push({ kind: "spot", entry: e, position: spots.length > 1 ? `${i + 1}/${spots.length}` : "" }));
+    return list;
+  }, [entries, guide]);
+  const [index, setIndex] = useState(0);
+  const page = pages[index];
+
+  const next = useCallback(() => {
+    playClick();
+    if (pages[index]?.kind === "guide") onGuideSeen?.();
+    if (index + 1 < pages.length) setIndex(index + 1);
+    else onClose?.();
+  }, [index, onClose, onGuideSeen, pages]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        if (pages.some((p) => p.kind === "guide")) onGuideSeen?.();
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, onGuideSeen, pages]);
+
+  if (!page) return null;
+  const isLast = index === pages.length - 1;
+  const upsLeft = pages.slice(index + 1).filter((p) => p.kind === "spot").length;
+  const nextLabel = isLast ? "收下" : upsLeft > 0 ? `看升级效果（${upsLeft}）` : "下一张";
+
+  return (
+    <div className="gr-scrim" role="presentation">
+      <section className={"gr-sheet is-" + page.kind} role="dialog" aria-modal="true" aria-label="成长播报" key={index}>
+        <span className="gr-sheet-pattern" aria-hidden="true" />
+        {page.kind === "guide" && <GuidePage onNext={next} entry={entries[0]} byId={byId} />}
+        {page.kind === "summary" && <SummaryPage entries={entries} byId={byId} onNext={next} nextLabel={nextLabel} />}
+        {page.kind === "spot" && (
+          <SpotlightPage entry={page.entry} byId={byId} onNext={next} nextLabel={nextLabel} position={page.position} />
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Quiet gain: a top sticker with a live bar, auto-dismisses. */
+export function GrowthToast({ entries = [], byId, onDone }) {
+  const entry = entries[0];
+  const card = entry ? byId?.get(entry.cardId) : null;
+  const bar = useGrowthBar(entry, { delay: 180 });
+  useEffect(() => {
+    const id = window.setTimeout(() => onDone?.(), 3200);
+    return () => window.clearTimeout(id);
+  }, [onDone]);
+  if (!entry) return null;
+  return (
+    <div className="gr-toast" role="status" onClick={onDone}>
+      <span className="gr-row-thumb is-sm">{card && <CardImage card={card} variant="normal" thumbnail className="gr-row-art" />}</span>
+      <span className="gr-row-main">
+        <span className="gr-row-head">
+          <b className="gr-row-name">{entry.name}</b>
+          <span className="gr-exp-chip">EXP +{entry.gain}</span>
+          {entries.length > 1 ? (
+            <small className="gr-row-src">等 {entries.length} 张</small>
+          ) : (
+            entry.source && <small className="gr-row-src">{entry.source}</small>
+          )}
+        </span>
+        <ExpBar entry={entry} bar={bar} />
+      </span>
+    </div>
+  );
+}

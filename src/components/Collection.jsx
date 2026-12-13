@@ -29,7 +29,8 @@ import {
   RainbowPrismGlyph,
   SilverHoundGlyph,
 } from "./IslandGlyphs";
-import { ToraemonPocketCardPanel } from "./ToraemonPocket";
+import { CoinText } from "./CoinText";
+import { SubAffixRow } from "./SubAffixUI.tsx";
 import { isGameDeckCard } from "../book-engine";
 import { resolveCardDisplayDescription } from "../domain/cards-catalog.ts";
 import {
@@ -323,7 +324,7 @@ export function CardDetail({
                 <strong>{primarySummary.name}</strong>
                 {ownsCard && <b className="dap-level">Lv.{primarySummary.level}</b>}
               </div>
-              <p className="dap-effect">{primarySummary.effectLine}</p>
+              <p className="dap-effect"><CoinText text={primarySummary.effectLine} /></p>
               {ownsCard && (
                 <div className="dap-growth">
                   <div className="dap-track" aria-hidden="true">
@@ -349,20 +350,16 @@ export function CardDetail({
                 const isEquipped = v5AffixState.equipped.includes(sub.id);
                 const canToggle = ownsCard && onUpdateCardAffix && (v5SubAffixes.length > 1 || !isEquipped);
                 return (
-                  <button
+                  <SubAffixRow
                     key={sub.id}
-                    type="button"
-                    className={"dap-sub" + (isEquipped ? " is-on" : "") + (canToggle ? " is-toggle" : "")}
-                    style={{ "--sub-accent": sub.accent }}
-                    disabled={affixBusy || !canToggle}
-                    aria-pressed={isEquipped}
-                    onClick={() => canToggle && handleToggleAffix(sub.id)}
-                    title={sub.detail}
-                  >
-                    <b className="dap-sub-name">{sub.name}<i>{sub.rank}</i></b>
-                    <span className="dap-sub-text">{sub.text}</span>
-                    <small className="dap-sub-state">{isEquipped ? "已装备" : canToggle ? "装备" : ""}</small>
-                  </button>
+                    affix={sub}
+                    mode="equip"
+                    equipped={isEquipped}
+                    canToggle={Boolean(canToggle)}
+                    disabled={affixBusy}
+                    cardName={card.name}
+                    onToggle={() => handleToggleAffix(sub.id)}
+                  />
                 );
               })}
               {v5SubAffixes.length === 0 && (
@@ -403,7 +400,7 @@ export function CardDetail({
               </div>
               <span className="cap-status">{ownsCard ? "已解锁" : specialEffect.modeLabel}</span>
             </div>
-            <p className="cap-desc">{specialEffect.summary}</p>
+            <p className="cap-desc"><CoinText text={specialEffect.summary} /></p>
           </section>
         )}
 
@@ -430,10 +427,7 @@ export function CardDetail({
           </div>
         )}
 
-        {/* A-22 Toraemon belly-pocket claim panel */}
-        {String(card.id) === STARTER_CARD_ID && pocket?.unlocked && (
-          <ToraemonPocketCardPanel pocket={pocket} claiming={claimingPocket} onClaim={onClaimPocket} />
-        )}
+        {/* 022 脱拉A梦 coins are claimed exclusively via Book! Workbench (v6) to prevent legacy double-dip */}
 
         <CardEasterEgg
           card={card}
@@ -653,7 +647,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                 </button>
                 <button
                   type="button"
-                  className="gold-btn bfs-apply"
+                  className="gi-btn gi-btn--sm bfs-apply"
                   onClick={() => {
                     playClick();
                     setFilterModalOpen(false);
@@ -681,7 +675,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
             {(q || rankFilter !== "all") && (
               <button
                 type="button"
-                className="secondary"
+                className="gi-btn gi-btn--paper gi-btn--sm"
                 onClick={() => {
                   playClick();
                   setQ("");
@@ -758,7 +752,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
             {entries.length > limit && (
               <button
                 type="button"
-                className="secondary load-more"
+                className="gi-btn gi-btn--paper gi-btn--sm load-more"
                 onClick={() => {
                   playClick();
                   setLimit((n) => n + 36);

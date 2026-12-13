@@ -372,13 +372,19 @@
   .jr-shelf-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; }
   .jr-run { grid-template-columns: 44px minmax(0, 1fr); }
   .jr-run-pack img { width: 30px; height: 42px; }
-  .jr-run-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 5px; }
+  .jr-run-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 6px; }
   .jr-run-body { padding: 8px 8px 10px; }
   .jr-run-cards .jr-plate-name { font-size: 11px; -webkit-line-clamp: 1; }
   .jr-run-cards .jr-plate-rank { font-size: 10px; min-width: 17px; padding: 2px 3px; left: -4px; top: -5px; }
   .jr-run-cards .jr-plate-new { right: -4px; bottom: -5px; padding: 1px 3px 1px 2px; font-size: 10px; }
   .jr-run-cards .jr-plate-new svg { width: 10px; height: 10px; }
   .jr-run-cards .jr-plate-alt { font-size: 9.5px; padding: 1px 3px; }
+}
+
+@media (max-width: 480px) {
+  .jr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .jr-shelf-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jr-run-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

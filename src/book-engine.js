@@ -38,7 +38,7 @@ export const MAX_TRIGGERS_PER_CARD = 4;
 export const BASE_PER_FULL_RETURN = 32;
 
 const MAX_DICE_STREAK = 12;
-const MAX_SEVER_SLOTS = 5;
+const MAX_SEVER_SLOTS = 12;
 const SHATTER_LOG_SIZE = 5;
 const MAX_FREE_PACKS = 99;
 
@@ -666,7 +666,7 @@ const EX = {
   "083": { name: "真实", text: "进攻无视防壁暗幕", battle: { ignoreWall: true } },
   "084": { name: "圣骑", text: "防壁变反射，负面反转", paladin: true, luckFloor: 5, growth: true, lv: { luckFloor: [5, 8, 10, 13, 16] }, battle: { wallToReflect: true } },
   "085": { name: "替身", text: (s) => `对决自动挡 ${s.autoBlock} 击`, autoBlock: 1, glassSafe: true, growth: true, lv: { autoBlock: [1, 1, 2, 2, 2] } },
-  "086": { name: "挫折", text: "必逃并震落战利品", battle: { alwaysFlee: true, dropLootOnFlee: true } },
+  "086": { name: "挫折", text: "对决射出「离开」之箭" },
   "087": { name: "信念", text: "免大凶与传送", diceShield: "void", battle: { immuneTeleport: true } },
   "088": { name: "重锤", text: "已累计底金 ×1.45", xbase: 1.45, battle: { startStun: true } },
   "089": { name: "征税", text: (s) => `买包/胜战存税，封顶 ${byLevel(VAULT_DEFS["089"].capByLevel, s.level)}`, vault: true, growth: true },
@@ -691,7 +691,7 @@ const EX = {
   "572": { name: "巨躯", text: "占 2 页，底金 +40", pageCost: 2, base: 40 },
   "585": { name: "泡泡", text: "开库底金 +5", base: 5 },
   "598": { name: "狼群", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 } },
-  "607": { name: "现钞", text: "抽到立得 10 金币", instant: { coins: 10 } },
+  "607": { name: "现钞", text: "抽到立得 15 金币", instant: { coins: 15 } },
   "673": { name: "绿藻", text: "开库底金 +4", base: 4 },
   "697": { name: "蜕色", text: "异画率 ×1.08", altMult: 1.08 },
   "711": { name: "遥控", text: "底金 +4，收后左换", base: 4, wander: "swapLeft" },
@@ -954,6 +954,7 @@ export function exclusiveDetail(ex) {
   if (ex.genie) parts.push("消耗 1 份副本许愿：巨款 / 稀世卡包券 / 词条升阶 三选一");
   for (const [k, v] of Object.entries(ex.battle || {})) if (BATTLE_LABEL[k] && v) parts.push(BATTLE_LABEL[k](v));
   for (const [k, v] of Object.entries(ex.event || {})) if (EVENT_LABEL[k] && v) parts.push(EVENT_LABEL[k](v));
+  if (parts.length === 0 && ex.text) parts.push(ex.text);
   return parts.filter(Boolean).join("；");
 }
 
@@ -1972,7 +1973,8 @@ export function simulateVaultHarvest({
   let bestCardBase = 0;
   let cardSteps = 0;
   let revengeConsumed = false;
-  const revengeReady = (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
+  const v6GrudgeReady = (Number(state.widgets?.["055"]?.custom?.grudge) || 0) >= 3;
+  const revengeReady = v6GrudgeReady || (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
 
   const pflip = (v) => (paladin && v < 0 ? -v : v);
   const D = () => ({ base: 0, mult: 0, xmult: 1 });
@@ -2302,7 +2304,7 @@ export function applyHarvestToBookState(bookState, harvest) {
     const info = addExp(state, cid, d);
     if (info.leveledUp) levelUps.push({ cardId: cid, level: info.level, badge: levelBadge(cid, info.level) });
   }
-  if (harvest.revengeConsumed) delete state.cardExp["055"];
+  if (harvest.revengeConsumed) consumeRevenge(state);
   for (const { cardId, affixId, rank } of harvest.shattered || []) {
     const entry = state.cardAffixes[cardId];
     if (entry) {
@@ -2506,7 +2508,8 @@ export function applyPackOpenToBook({
     text: view.nextExp == null ? "满级" : `${view.exp}/${view.nextExp}`,
   });
 
-  // --- 1. Growth exp from pack tracks ---
+  // --- 1. Legacy v4 growth exp & 007 births (v6 uses copy-based cardExp & 12h sanctuary 007) ---
+  const isV6State = Number(state.schemaVersion || 0) >= 6;
   const mods = expModsFor(active);
   const PACK_TRACKS = {
     dupPull: a.dupCount,
@@ -2519,29 +2522,31 @@ export function applyPackOpenToBook({
     taxed: isPaid && chargeCost > 0 ? 1 : 0,
   };
   const severedBase = has("014") ? state.severed : [];
-  for (const s of active) {
-    const def = GROWTH_BASE[s.cardId];
-    if (!def) continue;
-    let gain = 0;
-    for (const track of def.tracks) gain += expAmount(s.cardId, track, PACK_TRACKS[track] || 0, mods);
-    if (gain <= 0) continue;
-    const info = addExp(state, s.cardId, gain);
-    trig(s.cardId, "exp", {
-      deltaText: `${def.label} +${info.delta}`,
-      progress: expProgress(info.view),
-      leveledUp: info.leveledUp,
-      newLevel: info.leveledUp ? info.level : null,
-      badge: info.leveledUp ? levelBadge(s.cardId, info.level) : null,
-    });
-    // 007 · every full 10 exp gives birth to a regular high-rank card with 2 affixes
-    if (s.exclusiveSpec?.births) {
-      const births = Math.floor(info.after / s.exclusiveSpec.births) - Math.floor(info.before / s.exclusiveSpec.births);
-      const pool = regularHighCards(catalogById, severedBase);
-      for (let b = 0; b < births && pool.length > 0; b += 1) {
-        const card = pool[Math.floor(roll() * pool.length)];
-        bonusDraws.push({ id: String(card.id), variant: "normal", from: s.cardId, rolledAffixes: rollAffixesForPull(card, "normal", random, { table: "fullArt" }) });
-        instantEvents.push({ type: "card", cardId: s.cardId, label: `${nameOf(s.cardId)} · 诞下 ${card.name}` });
-        trig(s.cardId, "exp", { badge: "诞生新卡！" });
+  if (!isV6State) {
+    for (const s of active) {
+      const def = GROWTH_BASE[s.cardId];
+      if (!def) continue;
+      let gain = 0;
+      for (const track of def.tracks) gain += expAmount(s.cardId, track, PACK_TRACKS[track] || 0, mods);
+      if (gain <= 0) continue;
+      const info = addExp(state, s.cardId, gain);
+      trig(s.cardId, "exp", {
+        deltaText: `${def.label} +${info.delta}`,
+        progress: expProgress(info.view),
+        leveledUp: info.leveledUp,
+        newLevel: info.leveledUp ? info.level : null,
+        badge: info.leveledUp ? levelBadge(s.cardId, info.level) : null,
+      });
+      // 007 · every full 10 exp gives birth to a regular high-rank card with 2 affixes
+      if (s.exclusiveSpec?.births) {
+        const births = Math.floor(info.after / s.exclusiveSpec.births) - Math.floor(info.before / s.exclusiveSpec.births);
+        const pool = regularHighCards(catalogById, severedBase);
+        for (let b = 0; b < births && pool.length > 0; b += 1) {
+          const card = pool[Math.floor(roll() * pool.length)];
+          bonusDraws.push({ id: String(card.id), variant: "normal", from: s.cardId, rolledAffixes: rollAffixesForPull(card, "normal", random, { table: "fullArt" }) });
+          instantEvents.push({ type: "card", cardId: s.cardId, label: `${nameOf(s.cardId)} · 诞下 ${card.name}` });
+          trig(s.cardId, "exp", { badge: "诞生新卡！" });
+        }
       }
     }
   }
@@ -2639,7 +2644,7 @@ export function applyPackOpenToBook({
         trig(id, "instant", { deltaText: `灵感 +${effectiveWeight}`, progress: { value: state.counters[id], max: ex.rareEvery, text: `${state.counters[id]}/${ex.rareEvery}` } });
       }
     }
-    if (ex.altVoucher && a.altCount > 0) {
+    if (ex.altVoucher && a.altCount > 0 && !isV6State) {
       for (let k = 0; k < a.altCount; k += 1) {
         const full = roll() * 100 < (ex.fullArtPct || 0);
         const pid = full ? "full_art" : "rare";
@@ -2826,9 +2831,14 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
   return out;
 }
 
-/** 055 revenge spent in a battle (the API writes it back after a doubled steal). */
+/** 055 revenge spent in a battle (prefers v6 grudge meter so cardExp level is preserved!). */
 export function consumeRevenge(bookState) {
   const state = ensureShape(bookState);
+  const w055 = state.widgets?.["055"];
+  if (w055 && Number(w055.custom?.grudge) >= 3) {
+    w055.custom = { ...(w055.custom || {}), grudge: 0 };
+    return true;
+  }
   const ready = (Number(state.cardExp["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
   if (ready) delete state.cardExp["055"];
   return ready;
@@ -2863,7 +2873,7 @@ export function applyDeckChange(bookState, nextDeck, { ownedCardIds = new Set(),
  * Puts a regular card on / off the 014 sever board (in place).
  * Returns { ok, severed, reason? } — reason ∈ "inactive" | "full" | "not_regular".
  */
-export function applySever(bookState, { cardId, on = true, slots = null, ownedCardIds, altCardIds, catalogById } = {}) {
+export function applySever(bookState, { cardId, on = true, slots = null, maxSlots = null, ownedCardIds, altCardIds, catalogById } = {}) {
   const state = ensureShape(bookState);
   const id = String(cardId || "");
   if (!on) {
@@ -2878,7 +2888,10 @@ export function applySever(bookState, { cardId, on = true, slots = null, ownedCa
     return { ok: false, severed: [...state.severed], reason: "not_regular" };
   }
   if (state.severed.includes(id)) return { ok: true, severed: [...state.severed] };
-  if (state.severed.length >= (shears.exclusiveSpec.severSlots || 1)) return { ok: false, severed: [...state.severed], reason: "full" };
+  const limit = Number.isFinite(Number(maxSlots)) && Number(maxSlots) > 0
+    ? Math.floor(Number(maxSlots))
+    : (shears.exclusiveSpec.severSlots || 1);
+  if (state.severed.length >= limit) return { ok: false, severed: [...state.severed], reason: "full" };
   state.severed = [...state.severed, id];
   return { ok: true, severed: [...state.severed] };
 }
@@ -2939,7 +2952,10 @@ function computeBattleMods(active, state) {
     }
     if (ex.stealCount) m.stealCount = Math.max(m.stealCount, ex.stealCount);
   });
-  m.revengeReady = active.some((s) => s.cardId === "055") && (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
+  m.revengeReady = active.some((s) => s.cardId === "055") && (
+    (Number(state.widgets?.["055"]?.custom?.grudge) || 0) >= 3 ||
+    (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1]
+  );
   return m;
 }
 
@@ -3122,10 +3138,11 @@ export function deckFitsBook(args = {}) {
   return !layout.slots.some((s) => s.overflow) && layout.slots.length <= MAX_BOOK_CARDS;
 }
 
-export function effectivePackCost(baseCost, discountRate = 0) {
+export function effectivePackCost(baseCost, discountRate = 0, { maxRate = MAX_DISCOUNT_RATE } = {}) {
   const safeCost = Math.max(0, Math.floor(Number(baseCost) || 0));
   if (safeCost === 0) return 0;
-  const rate = Math.min(MAX_DISCOUNT_RATE, Math.max(0, Number(discountRate) || 0));
+  const cap = Number.isFinite(Number(maxRate)) ? Math.min(0.9, Math.max(0, Number(maxRate))) : MAX_DISCOUNT_RATE;
+  const rate = Math.min(cap, Math.max(0, Number(discountRate) || 0));
   return Math.max(1, Math.round(safeCost * (1 - rate)));
 }
 

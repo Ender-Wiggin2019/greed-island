@@ -1,11 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { acquireScrollLock } from "../utils/scroll-lock.js";
 import { playClick } from "../utils/sound.js";
 
 export interface WidgetSheetProps {
   /** Card number shown on the plate (e.g. "013"). */
   number?: string;
   title: React.ReactNode;
+  /** Accessible name when `title` is JSX. */
+  ariaLabel?: string;
   /** Short line under the title. */
   subtitle?: React.ReactNode;
   accent?: string;
@@ -21,7 +24,7 @@ export interface WidgetSheetProps {
  * (the body), a sticky plate header and an optional sticky footer, so long
  * pick-lists never nest scroll areas and the main button stays reachable.
  */
-export default function WidgetSheet({ number, title, subtitle, accent = "sun", onClose, children, footer, className = "" }: WidgetSheetProps) {
+export default function WidgetSheet({ number, title, ariaLabel, subtitle, accent = "sun", onClose, children, footer, className = "" }: WidgetSheetProps) {
   const ref = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -29,11 +32,10 @@ export default function WidgetSheet({ number, title, subtitle, accent = "sun", o
   useEffect(() => {
     const el = ref.current;
     if (el && !el.open) el.showModal();
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const release = acquireScrollLock();
     return () => {
       if (el?.open) el.close();
-      document.body.style.overflow = previous;
+      release();
     };
   }, []);
 
@@ -46,7 +48,7 @@ export default function WidgetSheet({ number, title, subtitle, accent = "sun", o
     <dialog
       ref={ref}
       className={`gi-wsheet accent-${accent}` + (className ? " " + className : "")}
-      aria-label={typeof title === "string" ? title : undefined}
+      aria-label={ariaLabel || (typeof title === "string" ? title : undefined)}
       onCancel={(event) => {
         event.preventDefault();
         closeRef.current?.();

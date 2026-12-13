@@ -231,13 +231,10 @@ export default React.memo(function CardFace({
                 <span className="gi-full-rank">{rankLimit}</span>
               </header>
 
+              {/* Full-art stays art-first: name plate only — the effect text lives in the
+                  inspector / detail sheet, never printed over the illustration. */}
               <footer className="gi-full-footer">
-                <div className="gi-full-imprint">
-                  <span>{labels[card.type]}</span>
-                  <span className="gi-full-edition">{labels.alt}</span>
-                </div>
                 <strong className="gi-full-name">{card.name}</strong>
-                <p className="gi-full-effect">{card.description}</p>
               </footer>
             </>
           ) : (

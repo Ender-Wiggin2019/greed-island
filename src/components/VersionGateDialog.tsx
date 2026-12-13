@@ -56,11 +56,13 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }: VersionGa
     }
   }, [pastedCode]);
 
-  const activeSource = pasteMode && pastedPreview ? pastedPreview : legacy;
-  if (!activeSource) return null;
+  const activeSource = pasteMode ? pastedPreview : legacy;
+  const displaySource = activeSource || legacy;
+  if (!displaySource) return null;
 
-  const report = activeSource.grant;
+  const report = displaySource.grant;
   const bd = report.breakdown;
+  const pastePending = pasteMode && !pastedPreview;
 
   async function handleJoin(event: React.MouseEvent<HTMLButtonElement>) {
     if (joining) return;
@@ -68,11 +70,11 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }: VersionGa
     if (pasteMode) {
       const trimmed = pastedCode.trim();
       if (!trimmed) {
-        setError("请先粘贴第一版记忆卡码或存档 JSON。");
+        setError("请先粘贴经典版记忆卡码或备份文本。");
         return;
       }
       if (!pastedPreview) {
-        setError("未能识别为有效的第一版记忆卡码，请核对是否完整复制。");
+        setError("未能识别为有效的经典版记忆卡码，请核对是否完整复制。");
         return;
       }
     }
@@ -82,86 +84,87 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }: VersionGa
     try {
       await onJoin?.(sourceEl, pasteMode ? pastedCode.trim() : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "核销失败，请稍后重试。");
+      setError(err instanceof Error ? err.message : "领取失败，请稍后重试。");
+    } finally {
       setJoining(false);
     }
   }
 
   return (
-    <Dialog title="双记忆卡隔离 · 启程估值核销" wide onClose={joining ? undefined : onLater}>
+    <Dialog title="双记忆卡独立存档 · 老玩家启程礼" wide onClose={joining ? undefined : onLater}>
       <div className="edition-gate">
         <p className="eg-lead">
           <EditionPairGlyph size={18} />
           <span>
-            新版「Book!」与原版采用<b>双记忆卡完全隔离存档</b>。你在原版的集卡进度与余额原样保留在 <code>/</code>，随时可一键返回继续游玩。
+            新版「Book!」与经典版采用<b>双记忆卡独立存档</b>。你在经典版的集卡进度与余额会原样保留，随时可一键返回继续游玩。
           </span>
         </p>
 
         <div className="eg-choices">
           <article className="eg-card is-v1">
-            <MemoryCardArt used={[true, false, false, false]} edition="经典 v1" />
+            <MemoryCardArt used={[true, false, false, false]} edition="经典版" />
             <div className="eg-card-body">
-              <h3>保留经典版（v1）</h3>
+              <h3>保留经典版</h3>
               <ul>
-                <li><span>已收录图鉴</span><b>{activeSource.uniqueCards} / {activeSource.collectibleTotal}</b></li>
-                <li><span>全幅异画</span><b>{activeSource.altCards}</b></li>
-                <li><span>累计藏卡</span><b>{activeSource.totalCopies} 张</b></li>
-                <li><span>v1 余额</span><b className="gi-coins"><Coin size="xs" />{fmt(activeSource.coins)}</b></li>
+                <li><span>已收录图鉴</span><b>{displaySource.uniqueCards} / {displaySource.collectibleTotal}</b></li>
+                <li><span>全幅异画</span><b>{displaySource.altCards}</b></li>
+                <li><span>累计藏卡</span><b>{displaySource.totalCopies} 张</b></li>
+                <li><span>经典版余额</span><b className="gi-coins"><Coin size="xs" />{fmt(displaySource.coins)}</b></li>
               </ul>
-              <p>原版商店、玩法与存档零改动，绝不迁移或覆盖任何旧卡。</p>
+              <p>经典版商店、玩法与存档零改动，绝不迁移或覆盖任何旧卡。</p>
               <a className="secondary" href={LEGACY_V1_PATH} onClick={() => playClick()}>
-                一键返回 v1 经典版
+                一键返回经典版
               </a>
             </div>
           </article>
 
           <article className="eg-card is-v2">
-            <MemoryCardArt used={[false, false, false, false]} edition="Book! v2" />
+            <MemoryCardArt used={[false, false, false, false]} edition="Book! 新版" />
             <div className="eg-card-body">
               <h3>
-                <BookDeckGlyph size={16} /> 集卡总价值折算
+                <BookDeckGlyph size={16} /> 集卡价值折算启程礼
               </h3>
               <ul className="eg-grant">
                 <li>
                   <span>启程基础礼金</span>
-                  <b>+{fmt(bd.baseGrant)}</b>
+                  <b className="gi-coins"><Coin size="xs" />+{fmt(bd.baseGrant)}</b>
                 </li>
                 <li>
                   <span>
                     图鉴稀有度计价（SS:{bd.catalogRarityCounts.SS} S:{bd.catalogRarityCounts.S} A:{bd.catalogRarityCounts.A}）
                   </span>
-                  <b>+{fmt(bd.catalogRarityPart)}</b>
+                  <b className="gi-coins"><Coin size="xs" />+{fmt(bd.catalogRarityPart)}</b>
                 </li>
                 <li>
                   <span>
-                    全幅异画珍藏（{activeSource.altCards} 种）
+                    全幅异画珍藏（{displaySource.altCards} 种）
                   </span>
-                  <b>+{fmt(bd.altArtPart)}</b>
+                  <b className="gi-coins"><Coin size="xs" />+{fmt(bd.altArtPart)}</b>
                 </li>
                 <li>
                   <span>
                     多余重复副本{bd.duplicateCapped ? `（封顶 ${LEGACY_GRANT_RULES.duplicateCap}）` : ""}
                   </span>
-                  <b>+{fmt(bd.duplicatePart)}</b>
+                  <b className="gi-coins"><Coin size="xs" />+{fmt(bd.duplicatePart)}</b>
                 </li>
                 <li>
                   <span>
-                    v1 余额 20% 折算{bd.walletCapped ? `（封顶 ${LEGACY_GRANT_RULES.walletCap}）` : ""}
+                    经典版余额 20% 折算{bd.walletCapped ? `（封顶 ${LEGACY_GRANT_RULES.walletCap}）` : ""}
                   </span>
-                  <b>+{fmt(bd.walletPart)}</b>
+                  <b className="gi-coins"><Coin size="xs" />+{fmt(bd.walletPart)}</b>
                 </li>
                 <li className="eg-total">
                   <span>
-                    核销总额
+                    启程礼总额
                     {report.floored ? `（保底 ${report.minFloor}）` : report.capped ? `（封顶 ${fmt(report.maxCap)}）` : ""}
                   </span>
                   <b><Coin size="sm" /> {fmt(report.total)}</b>
                 </li>
               </ul>
 
-              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
-                <button type="button" className="gold-btn" disabled={joining} onClick={handleJoin}>
-                  {joining ? "正在核销…" : `启程 v2 · 领取 ${fmt(report.total)} 金币`}
+              <div className="eg-cta-row">
+                <button type="button" className="gold-btn" disabled={joining || pastePending} onClick={handleJoin}>
+                  {joining ? "正在发放…" : pastePending ? "请先粘贴有效记忆卡码" : (<>启程 Book! · 领 <Coin size="xs" /> {fmt(report.total)}</>)}
                 </button>
                 <button
                   type="button"
@@ -173,7 +176,7 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }: VersionGa
                     setError("");
                   }}
                 >
-                  {pasteMode ? "使用本机自动识别" : "跨设备粘贴 v1 记忆卡码"}
+                  {pasteMode ? "使用本机自动识别" : "跨设备粘贴记忆卡码"}
                 </button>
               </div>
             </div>
@@ -183,7 +186,7 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }: VersionGa
         {pasteMode && (
           <div className="gi-wmodal-stage-pad">
             <label style={{ display: "grid", gap: "6px", fontSize: "13px" }}>
-              <span>粘贴跨设备 v1 记忆卡码（GI1-...）或导出的 v1 存档 JSON：</span>
+              <span>粘贴跨设备经典版记忆卡码（GI1-...）或导出的备份文本：</span>
               <textarea
                 rows={3}
                 value={pastedCode}
@@ -207,7 +210,7 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }: VersionGa
             </label>
             {pastedCode.trim() && !pastedPreview && (
               <p className="eg-error" role="alert">
-                未检测到有效的 v1 存档进度（仅支持第一版记忆卡码，不支持 v2 存档）。
+                未检测到有效的经典版记忆卡进度（仅支持经典版记忆卡码，不支持新版存档）。
               </p>
             )}
           </div>
@@ -216,7 +219,7 @@ export default function VersionGateDialog({ legacy, onJoin, onLater }: VersionGa
         {error && <p className="eg-error" role="alert">{error}</p>}
 
         <div className="eg-foot">
-          <span>凭 v1 存档指纹一次性核销（保底 100 ～ 封顶 1,200 金币）。之后可在「游戏设置 · 记忆卡」随时回经典版。</span>
+          <span>每份经典版记忆卡可领取一次启程礼（保底 <Coin size="xs" />100 ～ 封顶 <Coin size="xs" />1,200）。之后可在「游戏设置 · 记忆卡」随时回经典版。</span>
           <button type="button" className="secondary" disabled={joining} onClick={() => { playClick(); onLater?.(); }}>
             稍后决定
           </button>

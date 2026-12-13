@@ -179,10 +179,10 @@ export function BookUnclaimedConfirmModal({
   if (!open) return null;
   const lostItems = diff.resetItems.filter((item) => item.hasUnclaimedOutput);
   return (
-    <Dialog title="有金币还没领" onClose={saving ? undefined : onCancel}>
+    <Dialog title="取出后会重置连击进度" onClose={saving ? undefined : onCancel}>
       <div className="gi-wmodal-body">
         <p className="gi-wmodal-desc">
-          这些卡攒的东西还没领，现在取出会清零（蛋和长期养成会暂停保留）：
+          取出以下卡牌会重置其连击进度（已攒满的金币充能与长期养成的蛋/圣地会自动保留）：
         </p>
         <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6, fontSize: 13 }}>
           {lostItems.map((item) => (

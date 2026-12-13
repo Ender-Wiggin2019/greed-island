@@ -317,11 +317,38 @@ export function commitBookPresetDraft(
     bookState.widgets = {};
   }
 
-  // 1. Short-cycle timed cards: preserve already-earned full charges across preset swaps,
-  //    only pause/reset the partial in-flight cycle progress & re-anchor timer.
+  // 1. Short-cycle timed cards: bank any already-earned full charges up to `now` before re-anchoring,
+  //    so swapping presets never wipes idle-accrued charges (only partial in-flight progress resets).
+  const SHORT_ACCRUAL_INTERVAL_MS: Record<string, number> = {
+    "022": 5 * 60_000,
+    "046": 6 * 60_000,
+    "009": 5 * 60_000,
+    "069": 5 * 60_000,
+    "078": 5 * 60_000,
+    "093": 6 * 60_000,
+    "572": 5 * 60_000,
+    "006": 4 * 60_000,
+    "008": 4 * 60_000,
+  };
   for (const item of diff.resetItems) {
     const prev = bookState.widgets[item.cardId];
-    const preservedCharges = Math.max(0, Math.floor(Number(prev?.charges) || 0));
+    const interval = SHORT_ACCRUAL_INTERVAL_MS[item.cardId];
+    const prevAnchor = Number(prev?.accrualAt);
+    const elapsed = Number.isFinite(prevAnchor) && prevAnchor > 0 ? Math.max(0, now - prevAnchor) : 0;
+    const baseCharges = Math.max(0, Math.floor(Number(prev?.charges) || 0));
+    const nextCustom = prev?.custom ? { ...prev.custom } : {};
+    let preservedCharges = baseCharges;
+    if (item.cardId === "008") {
+      const fishCount = Math.max(0, Math.floor(Number(nextCustom.fishCount) || 0));
+      if (fishCount > 0 && interval) {
+        const grown = Math.min(24, fishCount + Math.floor(elapsed / interval) * 2);
+        nextCustom.fishCount = grown;
+      }
+    } else if (interval && item.reason === "removed") {
+      const maxBank = item.cardId === "006" ? 6 : item.cardId === "009" ? 12 : 10;
+      const earned = Math.floor(elapsed / interval);
+      preservedCharges = Math.min(maxBank, baseCharges + earned);
+    }
     bookState.widgets[item.cardId] = {
       cardId: item.cardId,
       stance: prev?.stance,
@@ -332,7 +359,7 @@ export function commitBookPresetDraft(
       accrualAt: now,
       cooldownUntil: 0,
       lastTriggeredAt: prev?.lastTriggeredAt ?? 0,
-      custom: prev?.custom ? { ...prev.custom } : {},
+      custom: nextCustom,
     };
   }
 

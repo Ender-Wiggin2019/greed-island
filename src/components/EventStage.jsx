@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   AdvCardBackGlyph,
   AdvClueGlyph,
@@ -53,6 +54,9 @@ function cardName(byId, id) {
 
 function Thumb({ id, variant = "normal" }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [id, variant]);
   return (
     <span className="adv-art">
       {!failed && <img src={thumbURL(id, variant)} alt="" loading="lazy" draggable="false" onError={() => setFailed(true)} />}
@@ -161,7 +165,8 @@ function TagChip({ tag, side, byId }) {
 function ChoiceCard({ choice, index, byId, disabled, onPick }) {
   const costs = Array.isArray(choice.costs) ? choice.costs : [];
   const rewards = Array.isArray(choice.rewards) ? choice.rewards : [];
-  const enabled = choice.enabled !== false;
+  const enabled = choice.enabled !== false && !choice.disabled;
+  const reason = choice.reason || choice.disabledReason || null;
   const chance = choice.chance;
   return (
     <li className="ev-choice-item" style={{ "--i": index }}>
@@ -175,11 +180,11 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
         }
         disabled={disabled || !enabled}
         onClick={(e) => onPick(choice, e.currentTarget)}
-        aria-describedby={!enabled && choice.reason ? `ev-reason-${choice.id}` : undefined}
+        aria-describedby={!enabled && reason ? `ev-reason-${choice.id}` : undefined}
       >
         <span className="ev-choice-head">
           <span className="ev-choice-key" aria-hidden="true">{index + 1}</span>
-          <b className="ev-choice-label">{choice.label}</b>
+          <b className="ev-choice-label"><CoinText text={choice.label || ""} /></b>
           {chance != null && chance < 100 && (
             <span className="ev-chance" aria-label={`成功率 ${chance}%`}>
               <small className="ev-chance-label">成功率</small>
@@ -207,16 +212,16 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
             </span>
           ))}
         {choice.continues && enabled && <span className="ev-continues">→ 下一幕</span>}
-        {!enabled && choice.reason && (
+        {!enabled && reason && (
           <span className="ev-reason" id={`ev-reason-${choice.id}`}>
             <PackSealGlyph size={13} />
-            {choice.reason}
+            <CoinText text={reason} />
           </span>
         )}
         {choice.recommended && (
-          <span className="ev-fairy" title="016 妖精王：最佳选择">
+          <span className="ev-fairy" title="011 黄金天秤：最优抉择">
             <FairyCrownGlyph size={14} />
-            妖精王
+            黄金天秤
           </span>
         )}
       </button>
@@ -315,16 +320,15 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
   }, [view?.cardId]);
 
   useEffect(() => {
-    const prev = document.body.style.overflow;
     const prevFocus = document.activeElement;
-    document.body.style.overflow = "hidden";
+    const release = acquireScrollLock();
     const raf = requestAnimationFrame(() => {
       const first = listRef.current?.querySelector("button:not(:disabled)");
       (first || closeRef.current)?.focus({ preventScroll: true });
     });
     return () => {
       cancelAnimationFrame(raf);
-      document.body.style.overflow = prev;
+      release();
       if (prevFocus instanceof HTMLElement && prevFocus !== document.body && prevFocus.isConnected) {
         prevFocus.focus({ preventScroll: true });
       }
@@ -446,7 +450,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
 
         <section className="ev-story" key={`${view.id}-${step}`}>
           <h2 className="gi-title ev-title">{view.title}</h2>
-          <p className="ev-narration">{view.narration}</p>
+          <p className="ev-narration"><CoinText text={view.narration || ""} /></p>
 
           {phase === "outcome" && result ? (
             <OutcomePanel result={result} byId={byId} onNext={next} />

@@ -15,6 +15,22 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+dialog.axd-layer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  backdrop-filter: none;
+  box-sizing: border-box;
+}
+dialog.axd-layer::backdrop {
+  background: rgba(18, 12, 51, 0.74);
+  backdrop-filter: blur(4px);
+}
+
 .axd-card {
   --acc: var(--rar-d);
   --acc-ink: var(--ink-900);

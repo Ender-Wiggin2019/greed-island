@@ -514,8 +514,9 @@
 
 .ledger-welcome {
   margin: 0.5rem 0;
-  color: var(--sun-hi);
+  color: var(--ink-900);
   font-size: 0.85rem;
+  font-weight: 600;
 }
 
 /* ---------- Phone ---------- */

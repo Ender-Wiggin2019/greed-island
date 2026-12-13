@@ -150,6 +150,7 @@ const BinderPager = forwardRef(function BinderPager(
   useEffect(() => () => {
     cancelAnimationFrame(anim.current?.raf || 0);
     clearTimeout(anim.current?.safety || 0);
+    gesture.current?.stop?.();
   }, []);
 
   /* ---------- Finger / mouse drag ---------- */
@@ -223,8 +224,9 @@ const BinderPager = forwardRef(function BinderPager(
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
-      gesture.current = null;
+      if (gesture.current === g) gesture.current = null;
     };
+    g.stop = stop;
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);

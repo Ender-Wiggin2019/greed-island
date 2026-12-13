@@ -12,7 +12,7 @@ import {
 import { getRarityTier } from "../../utils/rarity.js";
 import { describeSubAffix, normalizeCardAffixStateV5 } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView, getWidgetManifest } from "../../domain/widgets-engine.ts";
-import { ARMORY_TAG_IDS, getCardTagDescriptors } from "../../domain/card-tags.ts";
+import { ARMORY_TAG_IDS, getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
 import { isConsumableCard } from "../../domain/consumables.ts";
 
 const ARMORY_FILTER_IDS = new Set([
@@ -71,8 +71,9 @@ export const DEFAULT_FILTERS = Object.freeze({
 });
 
 /** Does an exclusive spec belong to a filter category? `expand` = the card wears the 扩容 affix. */
-export function specMatches(spec, filter, expand = false) {
+export function specMatches(spec, filter, expand = false, cardId = null) {
   if (!filter || filter === "all") return true;
+  if (filter === "mult" && cardId && hasCardTag(String(cardId), "creature")) return true;
   if (!spec) return filter === "page" && expand;
   const has = (o, k) => Boolean(o && o[k]);
   switch (filter) {
@@ -156,7 +157,7 @@ export function buildBinderEntries({
     let primary = null;
     let exp = 0;
     if (deckCard || (discovered && !isGM && isGameDeckCard(card))) {
-      exp = id === "093" ? collected : Math.max(0, Number(cardExp?.[id]) || 0);
+      exp = Math.max(0, Number(cardExp?.[id]) || 0);
       v5Entry = normalizeCardAffixStateV5(v5Affixes?.[card.id], hasAlt);
       v5Unlocked = v5Entry.unlocked.map((a) => describeSubAffix(a)).filter(Boolean);
       v5Equipped = v5Entry.equipped
@@ -224,12 +225,20 @@ export function filterBinderEntries(entries, filters = DEFAULT_FILTERS) {
     if (rank && (!e.discovered || e.tier.id !== rank)) return false;
     if (affix === "armory") {
       if (!e.deckCard || !ARMORY_FILTER_IDS.has(String(e.id))) return false;
-    } else if (affix && (!e.deckCard || !specMatches(e.spec, affix, e.expand))) {
+    } else if (affix && (!e.deckCard || !specMatches(e.spec, affix, e.expand, e.id))) {
       return false;
     }
     if (q) {
       const hay = e.discovered
-        ? [e.card.searchNames, e.card.name, e.card.en, e.card.number, e.exclusive?.name, e.exclusive?.text].filter(Boolean).join(" ")
+        ? [
+            e.card.searchNames,
+            e.card.name,
+            e.card.en,
+            e.card.number,
+            e.exclusive?.name,
+            e.exclusive?.text,
+            ...(Array.isArray(e.v5Unlocked) ? e.v5Unlocked.flatMap((a) => [a.name, a.text]) : []),
+          ].filter(Boolean).join(" ")
         : String(e.card.number);
       if (!lower(hay).includes(q)) return false;
     }
@@ -256,7 +265,7 @@ export function binderTabStats(entries) {
       const s = stats[id];
       if (!s) continue;
       s.total += 1;
-      if (e.owned) s.owned += 1;
+      if (e.discovered) s.owned += 1;
     }
   }
   return stats;

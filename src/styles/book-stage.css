@@ -281,13 +281,7 @@
 
 
 /* SHOP RAIL (.book-rail / .br-*) moved to book-deck.css — Island Pop shop dock. */
-
-/* Nav: the Book! call link gets a subtle ring */
-.nav-book-call span {
-  font-family: Georgia, serif;
-  font-style: italic;
-  font-weight: 800;
-}
+/* Nav .nav-book-call styling lives in shell.css using --font-shout. */
 
 /* ==========================================================================
    OPENING · affix reveal block & Book! ledger in the dock

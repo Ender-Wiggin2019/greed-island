@@ -1201,15 +1201,27 @@
 
 .ds-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .ds-act {
-  flex: 1 1 0;
+  flex: 1 1 110px;
   min-width: 0;
   min-height: 46px;
   padding: 0 10px;
   gap: 6px;
   font-size: 16px;
+}
+@media (max-width: 520px) {
+  .ds-actions { gap: 6px; }
+  .ds-act {
+    flex: 1 1 calc(50% - 6px);
+    min-height: 42px;
+    padding: 0 8px;
+    font-size: 14.5px;
+    gap: 4px;
+  }
+  .ds-pass { flex: 1 1 auto; }
 }
 .ds-act small {
   padding: 2px 5px;

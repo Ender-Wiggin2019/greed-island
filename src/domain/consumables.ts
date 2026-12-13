@@ -30,7 +30,7 @@ import type {
   ConsumableStockEntry,
   WidgetStateEntry,
 } from "./types.ts";
-import { PAUSE_PRESERVE_CARD_IDS } from "./card-tags.ts";
+import { PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
 import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods } from "./sub-affixes.ts";
 import { purgeCardFromAllPresets } from "./book-presets.ts";
@@ -57,7 +57,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "颗",
     baseMax: 5,
     needsTarget: "growth_card",
-    effectLine: "消耗 5 颗：喂给成长卡 +1 张突破进度",
+    effectLine: "消耗 5 颗：喂给一张卡 经验 +1",
     actionLabel: "喂食糖果",
     maxRepairMs: 3 * HOUR_MS,
   }),
@@ -67,7 +67,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "块",
     baseMax: 10,
     needsTarget: "owned_card",
-    effectLine: "消耗 10 块：24h 内 1 张卡全词条升至满阶",
+    effectLine: "消耗 10 块：24 小时内 1 张卡全词条升至满阶",
     actionLabel: "服下饼干",
     maxRepairMs: 5 * HOUR_MS,
   }),
@@ -87,7 +87,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 3,
     needsTarget: "none",
-    effectLine: "消耗 3 粒：一键清空全场组件 CD",
+    effectLine: "消耗 3 粒：一键清空全场卡片冷却并推进产出",
     actionLabel: "时光回春",
     maxRepairMs: 4 * HOUR_MS,
   }),
@@ -97,7 +97,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "owned_card",
-    effectLine: "消耗 5 粒：24h 内 1 张在岗卡占 0 页",
+    effectLine: "消耗 5 粒：24 小时内 1 张在岗卡占 0 页",
     actionLabel: "瘦身减页",
     maxRepairMs: 3 * HOUR_MS,
   }),
@@ -107,7 +107,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "owned_card",
-    effectLine: "消耗 5 粒：24h 内 1 张卡临时等级 +1",
+    effectLine: "消耗 5 粒：24 小时内 1 张卡临时等级 +1",
     actionLabel: "增高升阶",
     maxRepairMs: 3 * HOUR_MS,
   }),
@@ -157,7 +157,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "张",
     baseMax: 10,
     needsTarget: "widget_card",
-    effectLine: "消耗 10 张：组件立刻就绪或长工坊 +30%",
+    effectLine: "消耗 10 张：短周期卡片立刻就绪或长蓄力推进 30%",
     actionLabel: "撕票代班",
     maxRepairMs: 6 * HOUR_MS,
   }),
@@ -167,7 +167,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "瓶",
     baseMax: 3,
     needsTarget: "widget_card",
-    effectLine: "消耗 3 瓶：组件 1h ×2 速，喂模型王连满 2 层旅途",
+    effectLine: "消耗 3 瓶：卡片 1 小时 ×2 速，喂模型王连满 2 层旅途",
     actionLabel: "加注燃料",
     maxRepairMs: 2 * HOUR_MS,
   }),
@@ -191,6 +191,7 @@ export interface ConsumableBookState {
   cardExp?: Record<string, number>;
   v5Affixes?: Record<string, { unlocked: Array<{ id: string; rank: string }>; equipped: string[] }>;
   widgets?: Record<string, WidgetStateEntry>;
+  altMeter?: { value: number; max: number; lastAccrualAt: number };
   consumables?: Record<string, ConsumableStockEntry>;
   activeOverlays?: ActiveOverlayBuff[];
   catalogUnlocked?: string[];
@@ -378,13 +379,15 @@ export function useConsumableCard(
       const gain = Math.max(1, Math.round(1 * targetSub.growthMult * (Number(ctx.growthMult) || 1)));
       if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
       const prev = Math.max(0, Math.floor(Number(bookState.cardExp[targetId]) || 0));
-      const beforeLv = computeCardLevelFromExp(prev, 5, false).level;
+      const targetIsEgg = hasCardTag(targetId, "egg");
+      const targetMaxLv = targetIsEgg ? (targetId === "007" ? 1 : 2) : 5;
+      const beforeLv = computeCardLevelFromExp(prev, targetMaxLv, targetIsEgg).level;
       const next = prev + gain;
-      const afterLv = computeCardLevelFromExp(next, 5, false).level;
+      const afterLv = computeCardLevelFromExp(next, targetMaxLv, targetIsEgg).level;
       bookState.cardExp[targetId] = next;
       expAwards.push({ cardId: targetId, amount: gain, leveledUp: afterLv > beforeLv, newLevel: afterLv });
       const tName = getCatalogCard(targetId)?.name || targetId;
-      statusText = `喂食黄莺糖，「${tName}」突破进度 +${gain} 张${afterLv > beforeLv ? `，升至 Lv.${afterLv}！` : ""}`;
+      statusText = `喂食黄莺糖，「${tName}」经验 +${gain}${afterLv > beforeLv ? `，升至 Lv.${afterLv}！` : ""}`;
       break;
     }
     case "033": {
@@ -428,15 +431,52 @@ export function useConsumableCard(
       break;
     }
     case "065": {
-      if (bookState.widgets) {
-        for (const [wid, entry] of Object.entries(bookState.widgets)) {
-          if (!PAUSE_PRESERVE_CARD_IDS.has(wid)) {
-            entry.cooldownUntil = 0;
-            entry.charges = Math.max(1, Number(entry.charges) || 0);
-          }
+      if (!bookState.widgets || typeof bookState.widgets !== "object") bookState.widgets = {};
+      const shortAccrualBoostMs: Record<string, number> = {
+        "022": 5 * MIN_MS,
+        "046": 6 * MIN_MS,
+        "009": 5 * MIN_MS,
+        "069": 5 * MIN_MS,
+        "078": 5 * MIN_MS,
+        "093": 6 * MIN_MS,
+        "572": 5 * MIN_MS,
+        "006": 4 * MIN_MS,
+        "008": 4 * MIN_MS,
+        "003": 6 * MIN_MS,
+        "023": 8 * MIN_MS,
+        "059": 10 * MIN_MS,
+      };
+      const ids = new Set<string>([
+        ...Object.keys(bookState.widgets),
+        ...(Array.isArray(bookState.deck) ? bookState.deck.map(String) : []),
+      ]);
+      for (const wid of ids) {
+        if (PAUSE_PRESERVE_CARD_IDS.has(wid) || wid === "065") continue;
+        const entry = bookState.widgets[wid] || {
+          cardId: wid,
+          progress: 0,
+          charges: 0,
+          accrualAt: now,
+          cooldownUntil: 0,
+          custom: {},
+        };
+        bookState.widgets[wid] = entry;
+        entry.cooldownUntil = 0;
+        const stepMs = shortAccrualBoostMs[wid];
+        if (stepMs) {
+          const anchor = Number(entry.accrualAt) || now;
+          entry.accrualAt = Math.min(anchor, now) - stepMs;
+        }
+        if (wid === "004") {
+          const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
+          bookState.altMeter = {
+            ...meter,
+            value: Math.min(meter.max, Math.floor(meter.value) + 25),
+            lastAccrualAt: meter.lastAccrualAt || now,
+          };
         }
       }
-      statusText = "服下魔女的回春药：全场短周期组件冷却清空并立刻就绪！";
+      statusText = "服下魔女的回春药：全场短周期卡片冷却清空并立刻推进一轮！";
       break;
     }
     case "066": {
@@ -485,7 +525,7 @@ export function useConsumableCard(
         accent: "coral",
         expiresAt: now + 10 * MIN_MS,
       });
-      statusText = "服下精力增强药：10 分钟内所有手动桌面组件触发双倍！";
+      statusText = "服下精力增强药：10 分钟内所有手动集卡册互动触发双倍！";
       break;
     }
     case "070": {
@@ -523,7 +563,7 @@ export function useConsumableCard(
     }
     case "092": {
       if (!targetId) {
-        throw Object.assign(new Error("请选择一张正在蓄力或冷却的组件卡"), {
+        throw Object.assign(new Error("请选择一张正在蓄力或冷却的集卡册卡片"), {
           code: "INVALID_TARGET",
           status: 400,
         });
@@ -538,19 +578,46 @@ export function useConsumableCard(
         custom: {},
       };
       bookState.widgets[targetId] = w;
-      if (PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
+      if (targetId === "029" && w.custom?.reservedCardId && Number(w.custom?.arriveAt) > now) {
+        const remain = Number(w.custom.arriveAt) - now;
+        const shaved = Math.max(MIN_MS, Math.round(remain * 0.3));
+        w.custom = { ...w.custom, arriveAt: Math.max(now, Number(w.custom.arriveAt) - shaved) };
+        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」到货倒计时缩短 30%！`;
+      } else if (targetId === "036" && w.custom?.repairTargetId && Number(w.custom?.repairUntil) > now) {
+        const remain = Number(w.custom.repairUntil) - now;
+        const shaved = Math.max(MIN_MS, Math.round(remain * 0.3));
+        w.custom = { ...w.custom, repairUntil: Math.max(now, Number(w.custom.repairUntil) - shaved) };
+        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」修补倒计时缩短 30%！`;
+      } else if (targetId === "004") {
+        const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
+        bookState.altMeter = {
+          ...meter,
+          value: Math.min(meter.max, Math.floor(meter.value) + 50),
+          lastAccrualAt: meter.lastAccrualAt || now,
+        };
+        statusText = "撕下影武者套票，「美肌温泉」热气蓄满 +50！";
+      } else if (PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
         const custom = { ...(w.custom || {}) };
-        // Advance long sanctuary/egg by 30% (exact duration resolved per card, min 2h equivalent)
-        const boostMs = targetId === "017" ? 7.2 * HOUR_MS : targetId === "007" ? 3.6 * HOUR_MS : 2.4 * HOUR_MS;
+        // Advance long sanctuary/egg by 30% (exact duration resolved per card)
+        const boostMs = targetId === "017" ? 7.2 * HOUR_MS : targetId === "007" ? 3.6 * HOUR_MS : targetId === "012" ? 2.4 * HOUR_MS : 1.8 * HOUR_MS;
         custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
         if (targetId >= "037" && targetId <= "045") {
           w.progress = Math.min(12, (Number(w.progress) || 0) + 4);
         }
         w.custom = custom;
-        statusText = `撕下影武者套票代班 24 小时，「${getCatalogCard(targetId)?.name || targetId}」进度大幅快进 +30%！`;
+        statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」蓄力进度快进 +30%！`;
       } else {
         w.cooldownUntil = 0;
-        w.charges = Math.max(1, (Number(w.charges) || 0) + 1);
+        const shortCycleMs: Record<string, number> = {
+          "022": 5 * MIN_MS, "046": 6 * MIN_MS, "009": 5 * MIN_MS, "069": 5 * MIN_MS,
+          "078": 5 * MIN_MS, "093": 6 * MIN_MS, "572": 5 * MIN_MS, "006": 4 * MIN_MS,
+          "008": 4 * MIN_MS, "003": 6 * MIN_MS, "023": 8 * MIN_MS, "059": 10 * MIN_MS,
+        };
+        if (shortCycleMs[targetId]) {
+          w.accrualAt = Math.min(Number(w.accrualAt) || now, now) - shortCycleMs[targetId];
+        } else {
+          w.charges = Math.max(1, (Number(w.charges) || 0) + 1);
+        }
         statusText = `撕下影武者套票，「${getCatalogCard(targetId)?.name || targetId}」立刻蓄满就绪！`;
       }
       break;
@@ -561,7 +628,7 @@ export function useConsumableCard(
         eventProgressDelta = 200;
         statusText = "给「模型王」加满汽油全速飙车！瞬间连满 2 层岛屿旅途事件条！";
       } else {
-        const tName = targetId ? getCatalogCard(targetId)?.name || targetId : "全场组件";
+        const tName = targetId ? getCatalogCard(targetId)?.name || targetId : "全场卡片";
         pushOverlay(bookState, {
           id: `gasoline-${targetId || "all"}`,
           cardId: "14170",

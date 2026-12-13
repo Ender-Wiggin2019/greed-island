@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import PackCounter, { Coin } from "./components/Pack";
 import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
+import GrowthReport, { GrowthToast } from "./components/GrowthReport";
+import { diffCardGrowth, mergeGrowthEntries } from "./domain/card-growth.ts";
 import FlyFxLayer from "./components/FlyFxLayer.tsx";
 import { CoinText } from "./components/CoinText";
 import { celebrateCoins, holdCoins, releaseCoins } from "./utils/coin-fx";
@@ -113,9 +115,9 @@ import {
 import "./style.css";
 import "./styles/island-identity.css";
 import "./styles/shell.css";
+import "../shared/ui/memory-card.css";
 import "./styles/dialogs.css";
 import "./styles/card-detail.css";
-import "../shared/ui/memory-card.css";
 import "./styles/edition-gate.css";
 import "./styles/v2-shared.css";
 import "./styles/widgets.css";
@@ -719,10 +721,7 @@ function Game() {
     }
   }, [refresh, recordConfirmedOpening, session?.user?.id, startOpeningPreload]);
 
-  // Harvest every ready vault in Book! (`from`: the button that produced the
-  // coins). On the shop page the Book! dock replays the left-to-right cascade
-  // and bursts the held total from its scoreboard; anywhere else the coins
-  // burst straight from the button.
+  // Legacy harvest route (retained for starter / wallet fallback without dead harvest hold).
   const claimHarvest = useCallback(async (from = null) => {
     if (claimLock.current || !session?.user?.id) return null;
     claimLock.current = true;
@@ -732,8 +731,6 @@ function Game() {
       const res = await api("vaults/claim", { method: "POST" });
       const harvest = res?.harvest || null;
       const gain = Math.max(0, Number(res?.coinDelta ?? harvest?.totalCoins) || 0);
-      const replay = Boolean(harvest?.id) && gain > 0 && parsePage() === "shop";
-      if (replay) holdCoins(gain, { key: "harvest:" + harvest.id });
       if (res?.session) acceptSession(res.session);
       else {
         if (res?.serverTime) offset.current = stamp(res.serverTime) - Date.now();
@@ -742,8 +739,7 @@ function Game() {
       }
       if (gain > 0) {
         setLastClaim({ earnedCoins: gain, ts: Date.now() });
-        if (replay) setRecentHarvest({ ...harvest, id: harvest.id });
-        else celebrateCoins({ amount: gain, from: coinSource(from) });
+        celebrateCoins({ amount: gain, from: coinSource(from) });
       }
       return res;
     } catch (e) {
@@ -834,6 +830,95 @@ function Game() {
   const [journeyNotice, setJourneyNotice] = useState(null);
   const [tvPreview, setTvPreview] = useState(null);
   const [triggeringJourney, setTriggeringJourney] = useState(false);
+
+  // ---- 成长播报: every cardExp increase (pack duplicates, full-art pulls,
+  // feeding widgets, dice rolls…) is diffed from the session and announced.
+  // Gains that land while a full-screen stage is up (opening, dice, duel,
+  // event) wait until it closes so the popup never covers a reveal.
+  const [growthShow, setGrowthShow] = useState(null); // { entries, mode: "modal"|"toast", guide }
+  const [growthTick, setGrowthTick] = useState(0);
+  const growthPrev = useRef({ uid: null, map: null });
+  const growthPending = useRef({ entries: [], fromPack: false });
+  const growthCtx = useRef({ opening: null, dice: false, stage: null });
+  growthCtx.current = { opening, dice: diceStageOpen, stage: adventureStage };
+  const growthGuideKey = "gi:v2:growth-guide-seen:" + (session?.user?.id || "guest");
+  const growthGuideSeen = () => {
+    try {
+      return window.localStorage.getItem(growthGuideKey) === "1";
+    } catch {
+      return false;
+    }
+  };
+  const markGrowthGuideSeen = useCallback(() => {
+    try {
+      window.localStorage.setItem(growthGuideKey, "1");
+    } catch {
+      /* private mode: the guide may show again, harmless */
+    }
+  }, [growthGuideKey]);
+
+  const growthExp = session?.bookState?.cardExp;
+  const growthUid = session?.user?.id || null;
+  useEffect(() => {
+    if (!growthExp || typeof growthExp !== "object") return;
+    const prev = growthPrev.current;
+    if (prev.uid !== growthUid || !prev.map) {
+      growthPrev.current = { uid: growthUid, map: { ...growthExp } };
+      growthPending.current = { entries: [], fromPack: false };
+      return;
+    }
+    const ctx = growthCtx.current;
+    const packCards = Array.isArray(ctx.opening?.cards) ? ctx.opening.cards : null;
+    const sourceOf = (cid) => {
+      if (packCards) {
+        const mine = packCards.filter((c) => String(c?.id) === cid);
+        const alts = mine.filter((c) => c?.variant === "alt").length;
+        const dups = mine.length - alts;
+        const parts = [];
+        if (dups > 0) parts.push(`重复卡 ×${dups}`);
+        if (alts > 0) parts.push(`全幅异画 ×${alts}`);
+        return parts.join(" · ") || "开包";
+      }
+      if (ctx.dice) return "风险骰子";
+      if (ctx.stage?.battle) return "对决";
+      if (ctx.stage?.event) return "旅途事件";
+      return undefined;
+    };
+    const entries = diffCardGrowth(prev.map, growthExp, sourceOf);
+    growthPrev.current = { uid: growthUid, map: { ...growthExp } };
+    if (!entries.length) return;
+    growthPending.current = {
+      entries: mergeGrowthEntries(growthPending.current.entries, entries),
+      fromPack: growthPending.current.fromPack || Boolean(packCards),
+    };
+    setGrowthTick((t) => t + 1);
+  }, [growthExp, growthUid]);
+
+  useEffect(() => {
+    if (growthShow || opening || diceStageOpen || adventureStage) return;
+    const { entries, fromPack } = growthPending.current;
+    if (!entries.length) return;
+    growthPending.current = { entries: [], fromPack: false };
+    const guide = !growthGuideSeen();
+    const loud = guide || fromPack || entries.some((e) => e.leveledUp);
+    // A beat after the stage closes so the page settles first.
+    let shown = false;
+    const id = window.setTimeout(() => {
+      shown = true;
+      setGrowthShow({ entries, mode: loud ? "modal" : "toast", guide });
+    }, loud ? 380 : 120);
+    return () => {
+      window.clearTimeout(id);
+      if (shown) return;
+      // Not shown yet (a stage reopened): put the batch back.
+      growthPending.current = {
+        entries: mergeGrowthEntries(entries, growthPending.current.entries),
+        fromPack: fromPack || growthPending.current.fromPack,
+      };
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [growthTick, growthShow, opening, diceStageOpen, adventureStage]);
+  const closeGrowth = useCallback(() => setGrowthShow(null), []);
   const sessionRef = useRef(null);
   sessionRef.current = session;
   const openAdventureStage = useCallback((adv) => {
@@ -901,7 +986,10 @@ function Game() {
   const genieWish = useCallback((payload, from) => adventureCall("genie/wish", payload, from), [adventureCall]);
   const battleAction = useCallback((payload, from) => adventureCall("battle/action", payload, from), [adventureCall]);
   const chooseEvent = useCallback((choiceId, from) => adventureCall("event/choose", { choiceId }, from), [adventureCall]);
-  const closeAdventureStage = useCallback(() => {
+  const dismissBattleStage = useCallback(() => {
+    setAdventureStage(null);
+  }, []);
+  const closeEventStage = useCallback(() => {
     // An event can end by starting a duel: continue straight into it.
     const adv = sessionRef.current?.adventure;
     if (adv?.battle) openAdventureStage({ battle: adv.battle });
@@ -909,7 +997,19 @@ function Game() {
   }, [openAdventureStage]);
   const resumeAdventure = useCallback(() => {
     playClick();
-    openAdventureStage(sessionRef.current?.adventure);
+    const adv = sessionRef.current?.adventure;
+    if (adv?.pendingEventPreview && !adv?.battle && !adv?.event) {
+      const p = adv.pendingEventPreview;
+      setTvPreview({
+        kind: "tv_preview",
+        title: p.title,
+        narration: p.hint || "如果电视为你提前截获了即将到来的岛屿频道信号。",
+        nature: p.kind,
+        preview: p,
+      });
+      return;
+    }
+    openAdventureStage(adv);
   }, [openAdventureStage]);
   const severCard = useCallback((cardId, on) => adventureCall("book/sever", { cardId, on }), [adventureCall]);
   const salvageDuplicates = useCallback((payload, from) => adventureCall("relics/salvage", payload, from), [adventureCall]);
@@ -1008,6 +1108,9 @@ function Game() {
       setDetail(null);
       setDiceStageOpen(false);
       setAdventureStage(null);
+      setDuelBriefing(null);
+      setTvPreview(null);
+      setJourneyNotice(null);
       // Preserve an initial API error across route changes so the new page
       // still exposes the retry action instead of appearing empty.
       if (init !== "error") setError("");
@@ -1235,6 +1338,10 @@ function Game() {
     !detail &&
     !modal &&
     !diceStageOpen &&
+    !adventureStage &&
+    !duelBriefing &&
+    !tvPreview &&
+    !journeyNotice &&
     page !== "help" &&
     page !== "recover";
   const closeNotices = useCallback(() => {
@@ -1329,7 +1436,9 @@ function Game() {
     ? { kind: "battle", title: adventure.battle.name || adventure.battle.npcName || "" }
     : adventure?.event
       ? { kind: "event", title: adventure.event.title || "" }
-      : null;
+      : adventure?.pendingEventPreview
+        ? { kind: "event", title: `如果电视 · ${adventure.pendingEventPreview.title || "频道预告"}` }
+        : null;
   const journeyReady = Boolean(adventure?.eventGauge?.ready) && !activeTrip;
   const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
     (sum, [id, n]) => sum + (packsById.has(id) ? Math.max(0, Number(n) || 0) : 0),
@@ -1445,7 +1554,7 @@ function Game() {
                 }
                 onClick={() => {
                   playClick();
-                  const wb = page === "shop" && session?.starterClaimed ? document.querySelector(".gi-wb") : null;
+                  const wb = page === "shop" && session?.starterClaimed ? document.querySelector(".gi-workbench") : null;
                   if (wb) wb.scrollIntoView({ behavior: "smooth", block: "center" });
                   else setModal({ type: "wallet" });
                 }}
@@ -1555,7 +1664,7 @@ function Game() {
                   <div className="cmb-actions">
                     <button
                       type="button"
-                      className="gold-btn"
+                      className="gi-btn gi-btn--sm"
                       disabled={syncingLocalSave}
                       onClick={syncLocalSaveToCloud}
                     >
@@ -1563,7 +1672,7 @@ function Game() {
                     </button>
                     <button
                       type="button"
-                      className="secondary"
+                      className="gi-btn gi-btn--paper gi-btn--sm"
                       disabled={syncingLocalSave}
                       onClick={() => {
                         playClick();
@@ -1603,8 +1712,11 @@ function Game() {
                     unlockedPacks={session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     discountRate={session?.book?.discountRate || 0}
+                    streakDiscount={session?.book?.streakDiscount || null}
+                    activeTempBuffs={session?.bookState?.activeTempBuffs || session?.book?.activeTempBuffs || null}
                     hasSkullXray={Boolean(session?.book?.hasSkullXray || (session?.book?.deck || []).includes("021"))}
                     revealReady={!opening}
+                    stageOpen={Boolean(opening || adventureStage || diceStageOpen || modal || detail)}
                   />
                 )}
               </section>
@@ -1647,6 +1759,7 @@ function Game() {
                   <LiveWorkbench
                     bookState={session?.bookState || session?.book}
                     deckCapacity={session?.book?.maxCapacity || 3}
+                    basePages={session?.book?.baseSlots}
                     now={now}
                     luck={session?.luck ?? 0}
                     walletCoins={displayedCoins}
@@ -1695,31 +1808,6 @@ function Game() {
                 />
               )}
             </>
-          )}
-
-          {init === "ready" && (page === "book" || page === "album") && session && (
-            <BookStage
-              session={session}
-              cards={cards}
-              owned={owned}
-              ownedCardIds={ownedCardIds}
-              coins={displayedCoins}
-              inspecting={Boolean(detail)}
-              focus={page === "album" ? "collection" : "battle"}
-              onSaveDeck={saveBookDeck}
-              onRenamePreset={renamePreset}
-              onBindCushion={bindCushion}
-              onTriggerGmToy={triggerGmToy}
-              onUpdateCardAffix={updateCardAffix}
-              onInspectCard={showDetail}
-              adventure={adventure}
-              tutorialStep={tutorialStep}
-              onSever={severCard}
-              onTutorialBack={backToShop}
-              onClose={() => {
-                window.location.hash = "#" + (lastNonBookPage.current || "shop");
-              }}
-            />
           )}
 
           {init === "ready" && page === "license" && (
@@ -1775,6 +1863,32 @@ function Game() {
           )}
         </main>
 
+        {/* Full-screen Book! Binder Stage rendered outside <main>'s z-index: 1 trap */}
+        {init === "ready" && (page === "book" || page === "album") && session && (
+          <BookStage
+            session={session}
+            cards={cards}
+            owned={owned}
+            ownedCardIds={ownedCardIds}
+            coins={displayedCoins}
+            inspecting={Boolean(detail)}
+            focus={page === "album" ? "collection" : "battle"}
+            onSaveDeck={saveBookDeck}
+            onRenamePreset={renamePreset}
+            onBindCushion={bindCushion}
+            onTriggerGmToy={triggerGmToy}
+            onUpdateCardAffix={updateCardAffix}
+            onInspectCard={showDetail}
+            adventure={adventure}
+            tutorialStep={tutorialStep}
+            onSever={severCard}
+            onTutorialBack={backToShop}
+            onClose={() => {
+              window.location.hash = "#" + (lastNonBookPage.current || "shop");
+            }}
+          />
+        )}
+
         {/* Full-Screen Booster Opening Stage */}
         {opening && (
           <Opening
@@ -1797,6 +1911,10 @@ function Game() {
             onSalvage={salvageDuplicates}
             luckVisible={luckVisible}
             owned={owned}
+            freePacks={session?.book?.freePacks}
+            discountRate={session?.book?.discountRate || 0}
+            streakDiscount={session?.book?.streakDiscount || null}
+            activeTempBuffs={session?.bookState?.activeTempBuffs || session?.book?.activeTempBuffs || null}
           />
         )}
 
@@ -1809,7 +1927,7 @@ function Game() {
             coins={displayedCoins}
             bookState={session?.bookState || session?.book || null}
             onAction={battleAction}
-            onClose={closeAdventureStage}
+            onClose={dismissBattleStage}
           />
         )}
         {adventureStage?.type === "event" && !opening && (
@@ -1819,7 +1937,7 @@ function Game() {
             byId={byId}
             coins={displayedCoins}
             onChoose={chooseEvent}
-            onClose={closeAdventureStage}
+            onClose={closeEventStage}
           />
         )}
 
@@ -1835,6 +1953,9 @@ function Game() {
             coins={displayedCoins}
             dice={liveDice}
             ownedCardIds={ownedCardIds}
+            paladinActive={Boolean(session?.paladinActive || session?.book?.hasPaladin)}
+            darkJadeActive={Boolean(session?.book?.hasDarkJade)}
+            luckVisible={Boolean(luckVisible)}
             onLuckUpdated={handleLuckUpdated}
             onClose={() => setDiceStageOpen(false)}
           />
@@ -2048,7 +2169,7 @@ function Game() {
               <p className="gi-wmodal-desc">{journeyNotice.narration}</p>
               <div className="gi-wmodal-stage-pad">
                 <span className="gi-eyebrow">奇遇收获</span>
-                <strong style={{ color: "var(--cream)", fontSize: 15 }}>{journeyNotice.rewardText}</strong>
+                <strong style={{ color: "var(--cream)", fontSize: 15 }}><CoinText text={journeyNotice.rewardText || ""} /></strong>
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button
@@ -2096,6 +2217,7 @@ function Game() {
             onLuckUpdated={handleLuckUpdated}
             onOpenDice={ownsRiskDice ? openDiceStage : null}
             spells={adventure?.spells}
+            severed={adventure?.sever?.active ? adventure.sever.cards : []}
             onClose={close}
           />
         ) : !opening && modal?.type === "wallet" && session ? (
@@ -2121,7 +2243,7 @@ function Game() {
           />
         ) : null}
 
-        {updateReady && !updateDismissed && !opening && !busy && (
+        {updateReady && !updateDismissed && !opening && !busy && !adventureStage && !diceStageOpen && (
           <UpdateToast
             onReload={() => {
               playClick();
@@ -2135,6 +2257,16 @@ function Game() {
         )}
 
         {/* Every coin gain bursts & flies into the purse here (utils/coin-fx.js). */}
+        {growthShow?.mode === "modal" && (
+          <GrowthReport
+            entries={growthShow.entries}
+            byId={byId}
+            guide={growthShow.guide}
+            onGuideSeen={markGrowthGuideSeen}
+            onClose={closeGrowth}
+          />
+        )}
+        {growthShow?.mode === "toast" && <GrowthToast entries={growthShow.entries} byId={byId} onDone={closeGrowth} />}
         <CoinFxLayer />
         <FlyFxLayer />
       </div>

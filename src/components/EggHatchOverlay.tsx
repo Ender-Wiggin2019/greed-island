@@ -1,6 +1,7 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import CardImage from "./CardImage.jsx";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
+import { acquireScrollLock } from "../utils/scroll-lock.js";
 
 export interface EggHatchEvent {
   cardId: string;
@@ -17,17 +18,24 @@ export interface EggHatchOverlayProps {
 
 /**
  * Unified incubation crack & golden reveal animation shared by all 9 Master Eggs (037–045)
- * and 007 怀孕之石. Supports click-outside & Escape close (never traps the user).
+ * and 007 怀孕之石. Uses native Top-Layer `<dialog>.showModal()` so it never gets trapped
+ * inside `<main>` behind `.topbar` or `.tabbar`.
  */
 export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps) {
+  const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
   useEffect(() => {
     if (!event) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+    const el = dialogRef.current;
+    if (el && !el.open) el.showModal();
+    const release = acquireScrollLock();
+    return () => {
+      if (el?.open) el.close();
+      release();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [event, onClose]);
+  }, [event]);
 
   if (!event) return null;
 
@@ -35,13 +43,16 @@ export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps
   const card = getCatalogCard(displayCardId) ?? { id: displayCardId, name: displayCardId };
 
   return (
-    <div
-      className="gi-hatch-backdrop"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
+      className="gi-hatch-dialog"
       aria-label="破壳觉醒演出"
+      onCancel={(e) => {
+        e.preventDefault();
+        closeRef.current?.();
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === dialogRef.current) onClose();
       }}
     >
       <div className="gi-hatch-stage">
@@ -65,6 +76,6 @@ export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps
           收入囊中
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

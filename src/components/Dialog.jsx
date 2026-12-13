@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { acquireScrollLock } from "../utils/scroll-lock";
 import { playClick } from "../utils/sound";
 
 /**
@@ -19,45 +20,54 @@ export default function Dialog({
 }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
+  const pointerDownOnBackdrop = useRef(false);
+  const titleId = useId();
   closeRef.current = onClose;
 
   useEffect(() => {
     const el = ref.current;
-    if (!el.open) el.showModal();
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    if (el && !el.open) el.showModal();
+    const release = acquireScrollLock();
     return () => {
-      if (el.open) el.close();
-      document.body.style.overflow = previous;
+      if (el?.open) el.close();
+      release();
     };
   }, []);
+
+  const isOutsideRect = (event) => {
+    if (event.target !== ref.current || !ref.current) return false;
+    const r = ref.current.getBoundingClientRect();
+    return (
+      event.clientX < r.left ||
+      event.clientX > r.right ||
+      event.clientY < r.top ||
+      event.clientY > r.bottom
+    );
+  };
 
   return (
     <dialog
       ref={ref}
       className={"dialog" + (wide ? " wide" : "")}
-      aria-label={title}
+      aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
         closeRef.current?.();
       }}
+      onPointerDown={(event) => {
+        pointerDownOnBackdrop.current = isOutsideRect(event);
+      }}
       onClick={(event) => {
-        if (event.target === ref.current) {
-          const r = ref.current.getBoundingClientRect();
-          if (
-            event.clientX < r.left ||
-            event.clientX > r.right ||
-            event.clientY < r.top ||
-            event.clientY > r.bottom
-          ) {
-            playClick();
-            onClose?.();
-          }
+        if (pointerDownOnBackdrop.current && isOutsideRect(event)) {
+          pointerDownOnBackdrop.current = false;
+          playClick();
+          onClose?.();
         }
+        pointerDownOnBackdrop.current = false;
       }}
     >
       <header className="dialog-head">
-        <h2>{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button
           type="button"
           className="icon-btn"

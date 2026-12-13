@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { subscribeFlyFx, type FlyRewardEvent } from "../utils/fly-fx.ts";
 
 interface ActiveFlight extends FlyRewardEvent {
@@ -9,6 +9,7 @@ const FLIGHT_DURATION_MS = 760;
 
 export default function FlyFxLayer() {
   const [flights, setFlights] = useState<ActiveFlight[]>([]);
+  const layerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     return subscribeFlyFx((ev) => {
@@ -20,10 +21,22 @@ export default function FlyFxLayer() {
     });
   }, []);
 
-  if (flights.length === 0) return null;
+  useEffect(() => {
+    const el = layerRef.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el) return;
+    try {
+      if (flights.length > 0) {
+        if (el.showPopover && !el.matches(":popover-open")) el.showPopover();
+      } else if (el.matches?.(":popover-open")) {
+        el.hidePopover?.();
+      }
+    } catch {
+      // Fallback to high z-index in browsers without Popover API
+    }
+  }, [flights.length]);
 
   return (
-    <div className="gi-fly-fx-layer" aria-hidden="true">
+    <div ref={layerRef} popover="manual" className="gi-fly-fx-layer" aria-hidden="true">
       {flights.map((f) => {
         const dx = f.to.x - f.from.x;
         const dy = f.to.y - f.from.y;

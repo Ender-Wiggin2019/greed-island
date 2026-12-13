@@ -1,8 +1,8 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import WidgetWorkbench from "./WidgetWorkbench.tsx";
 import WidgetHalfCard from "./WidgetHalfCard.tsx";
-import WidgetDrawerModal from "./WidgetDrawerModal.tsx";
+import WidgetDrawerModal, { type DrawerOwnedCard } from "./WidgetDrawerModal.tsx";
 import EggHatchOverlay, { type EggHatchEvent } from "../components/EggHatchOverlay.tsx";
 import LuckPassbookSheet from "./LuckPassbookSheet.tsx";
 import { presentTile } from "./widget-presentation.ts";
@@ -12,7 +12,7 @@ import {
   evaluateWidgetViews,
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
-import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
+import { CONSUMABLE_SPECS, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
 import type {
   ActiveBuffBadge,
@@ -20,7 +20,6 @@ import type {
   WidgetInteractionResult,
   WidgetRuntimeView,
 } from "../domain/types.ts";
-import { celebrateCoins } from "../utils/coin-fx.js";
 import { flyReward } from "../utils/fly-fx.ts";
 import { playWidgetCue } from "../utils/sound.js";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
@@ -28,13 +27,14 @@ import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 export interface LiveWorkbenchProps {
   bookState: WidgetEngineBookState | null;
   deckCapacity: number;
+  basePages?: number;
   now: number;
   luck: number;
   walletCoins: number;
   ownedCardIds: Set<string>;
   altCardIds: Set<string>;
   owned?: Map<string, number>;
-  cardsById?: Map<string, { id: string; name: string; type?: string }>;
+  cardsById?: Map<string, { id: string; name: string; type?: string; rank?: string; number?: string }>;
   unlockedPacks?: Array<{ id: string; name: string }>;
   spellCount?: number;
   dice?: {
@@ -54,6 +54,7 @@ export interface LiveWorkbenchProps {
 export default function LiveWorkbench({
   bookState,
   deckCapacity,
+  basePages,
   now,
   luck,
   walletCoins,
@@ -78,6 +79,7 @@ export default function LiveWorkbench({
   const [springBursting, setSpringBursting] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: "ok" | "warn"; key: number } | null>(null);
   const [passbookOpen, setPassbookOpen] = useState(false);
+  const toastLayerRef = useRef<HTMLDivElement | null>(null);
 
   function showToast(text: string, tone: "ok" | "warn" = "ok") {
     if (!text) return;
@@ -85,13 +87,48 @@ export default function LiveWorkbench({
   }
 
   useEffect(() => {
-    if (!toast) return;
+    const el = toastLayerRef.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!toast) {
+      try {
+        if (el?.matches?.(":popover-open")) el.hidePopover?.();
+      } catch {
+        // Ignore browsers without Popover API
+      }
+      return;
+    }
+    try {
+      if (el?.showPopover && !el.matches(":popover-open")) el.showPopover();
+    } catch {
+      // Fallback to high z-index
+    }
     const t = window.setTimeout(() => setToast(null), toast.tone === "warn" ? 3600 : 2800);
     return () => window.clearTimeout(t);
   }, [toast]);
 
   const safeBook: WidgetEngineBookState = bookState || { deck: [] };
   const deck = Array.isArray(safeBook.deck) ? safeBook.deck.map(String) : [];
+
+  const collectionMap = useMemo(() => {
+    const out: Record<string, number> = {};
+    if (!owned) return out;
+    for (const [key, copies] of owned.entries()) {
+      const idx = key.lastIndexOf("-");
+      if (idx > 0 && copies > 0) {
+        const cid = key.slice(0, idx);
+        const variant = key.slice(idx + 1);
+        out[`${cid}|${variant}`] = copies;
+      }
+    }
+    return out;
+  }, [owned]);
+
+  const resolvedBasePages = useMemo(() => {
+    if (typeof basePages === "number" && basePages > 0) return basePages;
+    const rawBase = Number((safeBook as { baseSlots?: number }).baseSlots);
+    if (Number.isFinite(rawBase) && rawBase > 0) return rawBase;
+    const collectible = [...ownedCardIds].filter((id) => !/^10\d\d$/.test(id) && !id.startsWith("-")).length;
+    return collectible >= 60 ? 6 : collectible >= 30 ? 5 : collectible >= 12 ? 4 : 3;
+  }, [basePages, ownedCardIds, safeBook]);
 
   const presetInfo = useMemo(() => {
     const raw = safeBook as unknown as {
@@ -106,67 +143,97 @@ export default function LiveWorkbench({
   }, [deck, now, safeBook]);
 
   const evalCtx = useMemo(
-    () => ({ now, luck, walletCoins, ownedCardIds, altCardIds, dice }),
-    [altCardIds, dice, luck, now, ownedCardIds, walletCoins],
+    () => ({
+      now,
+      luck,
+      walletCoins,
+      basePages: resolvedBasePages,
+      ownedCardIds,
+      altCardIds,
+      collection: collectionMap,
+      dice,
+    }),
+    [altCardIds, collectionMap, dice, luck, now, ownedCardIds, resolvedBasePages, walletCoins],
   );
 
   const buffEval = useMemo(() => evaluateActiveBuffs(safeBook, evalCtx), [evalCtx, safeBook]);
   const views = useMemo(() => evaluateWidgetViews(safeBook, evalCtx), [evalCtx, safeBook]);
 
   const ownedDuplicates = useMemo(() => {
-    const list: Array<{ cardId: string; name: string; copies: number; rank?: string }> = [];
+    const list: Array<{ cardId: string; name: string; copies: number; rank?: string; number?: string; hasAltArt?: boolean }> = [];
     if (!owned) return list;
     for (const [key, copies] of owned.entries()) {
       if (!key.endsWith("-normal") || copies < 2) continue;
       const cid = key.slice(0, -7);
-      const card = cardsById?.get(cid) as ({ id: string; name: string; type?: string; rank?: string } | undefined);
+      const card = cardsById?.get(cid);
       if (card && (card.type === "slot" || card.type === "item")) {
-        list.push({ cardId: cid, name: card.name, copies, rank: card.rank });
+        list.push({ cardId: cid, name: card.name, copies, rank: card.rank, number: card.number, hasAltArt: altCardIds.has(cid) });
       }
     }
     return list;
-  }, [cardsById, owned]);
+  }, [altCardIds, cardsById, owned]);
 
   const ownedCardsList = useMemo(() => {
-    const list: Array<{ cardId: string; name: string; rank?: string; hasAltArt?: boolean; subAffixes?: any[] }> = [];
+    const list: DrawerOwnedCard[] = [];
     for (const cid of ownedCardIds) {
-      const card = cardsById?.get(cid) as ({ id: string; name: string; type?: string; rank?: string } | undefined);
+      const card = cardsById?.get(cid);
       if (!card || (card.type !== "slot" && card.type !== "item")) continue;
+      const copies = (collectionMap[`${cid}|normal`] || 0) + (collectionMap[`${cid}|alt`] || 0);
       list.push({
         cardId: cid,
         name: card.name,
         rank: card.rank,
+        number: card.number,
+        copies: Math.max(1, copies),
         hasAltArt: altCardIds.has(cid),
         subAffixes: safeBook.v5Affixes?.[cid]?.unlocked || [],
+        lockedByRepair: isLockedByRepairShop(safeBook, cid),
       });
     }
     return list;
-  }, [altCardIds, cardsById, ownedCardIds, safeBook.v5Affixes]);
+  }, [altCardIds, cardsById, collectionMap, ownedCardIds, safeBook]);
 
   const damagedConsumables = useMemo(() => {
-    const list: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string }> = [];
+    const list: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string; rank?: string; number?: string; hasAltArt?: boolean }> = [];
     for (const cid of ownedCardIds) {
       if (!isConsumableCard(cid)) continue;
       const stock = safeBook.consumables?.[cid];
       const spec = CONSUMABLE_SPECS[cid];
+      const card = cardsById?.get(cid);
       if (!stock || !spec || stock.lockedByRepair) continue;
       if (stock.remaining > 0 && stock.remaining < stock.max) {
-        list.push({ cardId: cid, name: spec.name, remaining: stock.remaining, max: stock.max, unitLabel: spec.unitLabel });
+        list.push({
+          cardId: cid,
+          name: spec.name,
+          remaining: stock.remaining,
+          max: stock.max,
+          unitLabel: spec.unitLabel,
+          rank: card?.rank,
+          number: card?.number,
+          hasAltArt: altCardIds.has(cid),
+        });
       }
     }
     return list;
-  }, [ownedCardIds, safeBook.consumables]);
+  }, [altCardIds, cardsById, ownedCardIds, safeBook.consumables]);
 
   const severableCards = useMemo(() => {
     const severedSet = new Set(Array.isArray(safeBook.severed) ? safeBook.severed : []);
-    const list: Array<{ cardId: string; name: string; severed: boolean }> = [];
+    const list: Array<{ cardId: string; name: string; severed: boolean; rank?: string; number?: string; hasAltArt?: boolean }> = [];
     for (const cid of ownedCardIds) {
       const card = cardsById?.get(cid);
       if (!card || card.type !== "slot" || RESERVED_EVENT_CARD_IDS.has(cid)) continue;
-      list.push({ cardId: cid, name: card.name, severed: severedSet.has(cid) });
+      list.push({
+        cardId: cid,
+        name: card.name,
+        severed: severedSet.has(cid),
+        rank: card.rank,
+        number: card.number,
+        hasAltArt: altCardIds.has(cid),
+      });
     }
     return list;
-  }, [cardsById, ownedCardIds, safeBook.severed]);
+  }, [altCardIds, cardsById, ownedCardIds, safeBook.severed]);
 
   const activeDrawerView = useMemo(
     () => (activeDrawerCardId ? views.find((v) => v.cardId === activeDrawerCardId) ?? null : null),
@@ -182,9 +249,7 @@ export default function LiveWorkbench({
       if (w) {
         playWidgetCue(w.soundCue);
         if (w.statusText) showToast(w.statusText, "ok");
-        if (w.coinsDelta > 0) {
-          void celebrateCoins({ amount: w.coinsDelta, from: source });
-        }
+        // Note: coin fly celebration is fired once by `adventureCall` in main.jsx (never double-hold HUD!).
         for (const r of w.rewards || []) {
           if (r.kind === "coins") continue;
           flyReward({ kind: r.kind, amount: r.amount, label: r.label, from: source });
@@ -292,7 +357,7 @@ export default function LiveWorkbench({
 
       {typeof document !== "undefined" &&
         createPortal(
-          <div className="gi-wtoast-layer" aria-live="polite">
+          <div ref={toastLayerRef} popover="manual" className="gi-wtoast-layer" aria-live="polite">
             {toast && (
               <div key={toast.key} role="status" className={"gi-wtoast is-" + toast.tone} onClick={() => setToast(null)}>
                 <i className="gi-sparkle" aria-hidden="true" />
@@ -313,18 +378,22 @@ export default function LiveWorkbench({
         />
       )}
 
-      <WidgetDrawerModal
-        view={activeDrawerView}
-        deckViews={views}
-        ownedDuplicates={ownedDuplicates}
-        ownedCards={ownedCardsList}
-        damagedConsumables={damagedConsumables}
-        severableCards={severableCards}
-        unlockedPacks={unlockedPacks}
-        busy={Boolean(busyCardId)}
-        onSubmit={dispatchInteract}
-        onClose={() => setActiveDrawerCardId(null)}
-      />
+      {activeDrawerView && (
+        <WidgetDrawerModal
+          key={activeDrawerView.cardId}
+          view={activeDrawerView}
+          deckViews={views}
+          ownedDuplicates={ownedDuplicates}
+          ownedCards={ownedCardsList}
+          damagedConsumables={damagedConsumables}
+          severableCards={severableCards}
+          unlockedPacks={unlockedPacks}
+          walletCoins={walletCoins}
+          busy={Boolean(busyCardId)}
+          onSubmit={dispatchInteract}
+          onClose={() => setActiveDrawerCardId(null)}
+        />
+      )}
 
       <EggHatchOverlay event={hatchEvent} onClose={() => setHatchEvent(null)} />
     </>

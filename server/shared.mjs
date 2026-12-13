@@ -247,6 +247,7 @@ export function cardForResponse(card, variant, fallbackId = undefined, extra = u
   if (extra?.dupExpGain) value.dupExpGain = extra.dupExpGain;
   if (extra?.leveledUp) value.leveledUp = true;
   if (extra?.newLevel) value.newLevel = extra.newLevel;
+  if (extra?.overflowRefundCoins) value.overflowRefundCoins = extra.overflowRefundCoins;
   if (extra?.extra) value.extra = true;
   if (extra?.bonusFrom) value.bonusFrom = String(extra.bonusFrom);
   return value;
@@ -412,6 +413,12 @@ function compactDraw(draw, bonusFrom = undefined) {
   if (from) out.bonusFrom = String(from);
   if (draw.rolledAffixes !== undefined) out.rolledAffixes = draw.rolledAffixes;
   if (draw.affixOutcomes !== undefined) out.affixOutcomes = draw.affixOutcomes;
+  if (draw.v5SubAffix !== undefined) out.v5SubAffix = draw.v5SubAffix;
+  if (draw.v5SubAffixOutcome) out.v5SubAffixOutcome = draw.v5SubAffixOutcome;
+  if (draw.dupExpGain) out.dupExpGain = draw.dupExpGain;
+  if (draw.leveledUp) out.leveledUp = true;
+  if (draw.newLevel) out.newLevel = draw.newLevel;
+  if (draw.overflowRefundCoins) out.overflowRefundCoins = draw.overflowRefundCoins;
   return out;
 }
 
@@ -519,12 +526,16 @@ function diceConfigFor(config, ownsDice) {
   };
 }
 
-function effectiveServerDiceConfig(config, bookEval, active) {
+function effectiveServerDiceConfig(config, book, active) {
   const base = diceConfigFor(config, active);
-  const speed = Math.max(1, Number(bookEval?.pocketSpeedMult) || 1);
+  const speed = Math.max(1, Number(book?.vaultSpeed ?? book?.pocketSpeedMult) || 1);
+  const extraCap = Math.max(
+    0,
+    (Number(book?.riskDiceMaxCharges) || RISK_DICE_CHARGE.ownedMaxCharges) - RISK_DICE_CHARGE.ownedMaxCharges,
+  );
   return {
     intervalMs: Math.max(20_000, Math.round(base.intervalMs / speed)),
-    maxCharges: base.maxCharges,
+    maxCharges: active ? base.maxCharges + extraCap : base.maxCharges,
   };
 }
 
@@ -559,8 +570,8 @@ function accountPayload(ctx, config, adminSet = new Set(['ender'])) {
   });
   const bookEval = view.bookEval;
   const starterUnlocked = Boolean(toraemon?.unlocked);
-  const diceActive = bookEval.hasDice;
-  const effDice = effectiveServerDiceConfig(config, bookEval, diceActive);
+  const diceActive = Boolean(view.book.hasDice);
+  const effDice = effectiveServerDiceConfig(config, view.book, diceActive);
   const pocket = {
     ...view.pocket,
     starterUnlocked,
@@ -574,7 +585,7 @@ function accountPayload(ctx, config, adminSet = new Set(['ender'])) {
       ownsDice: diceActive,
       ...effDice,
     }),
-    activeInBook: bookEval.hasDice,
+    activeInBook: diceActive,
     ownsCard: owned.has(RISK_DICE_CARD_ID),
   };
   return {
@@ -583,7 +594,7 @@ function accountPayload(ctx, config, adminSet = new Set(['ender'])) {
     coins: Number(user.coins),
     luck: clampLuck(user.luck ?? 0),
     passbookActive: Boolean(view.book.hasPassbook),
-    paladinActive: bookEval.hasPaladin,
+    paladinActive: Boolean(view.book.hasPaladin),
     starterClaimed: starterUnlocked,
     toraemonVariant: toraemon?.variant ?? null,
     pocket,
@@ -1564,13 +1575,22 @@ export function createRuntime(options) {
       const event = String(body.event || '');
       const currentLuck = clampLuck(auth.user.luck ?? 0);
       const ctx = await loadUserBookContext(auth.user.id, auth.user);
-      const bookEval = bookEvalOf(ctx);
+      const bookView = buildBookSession({
+        bookState: ctx.bookState,
+        collection: ctx.collection,
+        catalog: ctx.cards,
+        catalogById: ctx.catalogById,
+        coins: Number(auth.user.coins),
+        paidPacksCount: ctx.paidPacksCount,
+        now: ctx.serverNow,
+      });
 
       if (event === 'risk_dice') {
-        const ownsDice = bookEval.hasDice;
-        const ownsPaladin = bookEval.hasPaladin;
+        const ownsDice = Boolean(bookView.book.hasDice);
+        const ownsPaladin = Boolean(bookView.book.hasPaladin);
+        const hasDarkJade = Boolean(bookView.book.hasDarkJade);
         const timestamp = now();
-        const diceConfig = effectiveServerDiceConfig(config, bookEval, ownsDice);
+        const diceConfig = effectiveServerDiceConfig(config, bookView.book, ownsDice);
         if (!ownsDice) {
           throw new HttpError(409, 'DICE_LOCKED', 'Place card 025 Risky Dice in Book! first to roll', {
             dice: { ...computeDiceState({ diceAccrualAt: null, now: timestamp, ownsDice: false, ...diceConfig }), activeInBook: false, ownsCard: ctx.owned.has(RISK_DICE_CARD_ID) },
@@ -1587,6 +1607,7 @@ export function createRuntime(options) {
             currentLuck: luck,
             ownsDice,
             ownsPaladin,
+            hasDarkJade,
             random,
           }),
         });
@@ -1606,7 +1627,7 @@ export function createRuntime(options) {
         const finalCoins = Number(result.user?.coins ?? auth.user.coins);
         let updatedEventGauge = null;
         try {
-          await mutateUserBook(auth.user.id, result.user ?? auth.user, cards, (mctx) => {
+          await mutateUserBook(auth.user.id, result.user ?? auth.user, ctx.cards, (mctx) => {
             noteRiskDiceRoll(mctx.bookState, {
               owned: mctx.owned,
               alts: mctx.alts,
@@ -1785,24 +1806,33 @@ export function createRuntime(options) {
           cards: [{ id: STARTER_CARD_ID, variant: starterVar }],
           idempotencyKey: `imp-starter-${timestamp}`,
           welcomeReward: 0,
-          metaJson: rec.freePackUsed ? JSON.stringify({ freePackUsed: true }) : null,
+          metaJson: null,
           createdAt: Number(profile.createdAt) || timestamp,
         });
       }
 
-      // Only Book!-edition saves reach this point. Keep their Book! state; when
-      // the payload carries none (memory codes / server snapshots), settle one
-      // here so loadUserBookContext never pays the first-beta grant again.
+      // Only Book!-edition saves reach this point. Keep their full v6 Book! state via prepareBookState;
+      // when the payload carries none (memory codes / server snapshots), settle one cleanly.
+      const importCollectionMap = Object.fromEntries(collectionEntries.map((e) => [`${e.cardId}|${e.variant}`, e.copies]));
+      const importPaidCount = mergedOpenings.filter(
+        (o) => isPaidOpeningPackId(o.packId) && !String(o.metaJson || '').includes('"freePackUsed":true'),
+      ).length;
+      const importCatalogById = new Map(cards.map((c) => [c.id, c]));
       const incomingBookJson =
         profile.bookState && profile.bookState.bookVersion === BOOK_GAMEPLAY_VERSION
-          ? JSON.stringify(normalizeBookState(profile.bookState))
+          ? JSON.stringify(
+              prepareBookState(profile.bookState, {
+                collection: importCollectionMap,
+                catalogById: importCatalogById,
+                paidPacksCount: importPaidCount,
+                now: timestamp,
+              }).bookState,
+            )
           : JSON.stringify(buildSettledImportBookState({
               profileId: auth.user.id,
-              collection: Object.fromEntries(collectionEntries.map((e) => [`${e.cardId}|${e.variant}`, e.copies])),
-              paidPacksCount: mergedOpenings.filter(
-                (o) => isPaidOpeningPackId(o.packId) && !String(o.metaJson || '').includes('"freePackUsed":true'),
-              ).length,
-              catalogById: new Map(cards.map((c) => [c.id, c])),
+              collection: importCollectionMap,
+              paidPacksCount: importPaidCount,
+              catalogById: importCatalogById,
               now: timestamp,
             }));
       const economyVersion = profile.starterWelcomeGranted === false ? ECONOMY_VERSION : ECONOMY_VERSION + 1;
