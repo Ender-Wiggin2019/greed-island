@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>初次登岛 · 第一声 Book!</title>
+<link rel="stylesheet" href="../../../src/styles/tokens.css">
+<link rel="stylesheet" href="plates.css">
+<link rel="stylesheet" href="motion/motion.css">
+</head>
+<body>
+<main class="cinema">
+  <section class="aperture" aria-label="序章短片">
+    <div class="projection">
+      <article id="welcome" aria-label="戒指接通" hidden>
+        <img class="roomPlate" src="motion/layers/room.png" alt="">
+        <img class="operator" src="motion/layers/attendant.png" alt="接待员扶着耳机，和控制台一起轻轻悬浮">
+        <div class="ringInset"><img src="originals/01-ring.png" alt="身份戒指接入终端"></div>
+        <div class="sfx ping">叮<span>！</span></div>
+        <div class="box hello"><em>接待员</em><h1>欢迎来到贪婪之岛！</h1><p>第一次来吧？我来帮你登记。</p></div>
+        <button type="button" class="cta">登记身份<i></i></button>
+      </article>
+      <article id="registration" aria-label="登记身份" hidden>
+        <div class="scanInset"><img src="originals/03-scan.png" alt="接待员点亮感应屏"><b class="contactWave"></b></div>
+        <div class="profile">
+          <div class="caption"><span>选一张证件照</span></div>
+          <div class="choices" role="radiogroup" aria-label="选择证件照">
+            <label><input type="radio" name="portrait" aria-label="小杰" ><img src="../characters/portraits/gon-v2.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="奇犽" checked><img src="../characters/portraits/killua.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="比斯吉" ><img src="../characters/portraits/bisky-v2.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="酷拉皮卡" ><img src="../characters/portraits/kurapika.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="雷欧力" ><img src="../characters/portraits/leorio.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="库洛洛" ><img src="../characters/portraits/chrollo.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="西索" ><img src="../characters/portraits/hisoka.png" alt=""><i></i></label>
+          </div>
+          <label class="caption" for="player"><span>你在岛上叫什么？</span></label>
+          <input id="player" class="namefield" type="text" placeholder="输入你的名字" autocomplete="off" spellcheck="false" dir="auto" enterkeyhint="done">
+          <p id="nameHint" role="status">这个名字会印在通行证上。</p>
+        </div>
+        <button type="button" class="cta">确认登记<i></i></button>
+      </article>
+      <article id="issued" aria-label="通行证签发" hidden>
+        <div class="issueInset"><img src="originals/04-issue.png" alt="感应终端正在签发通行证"></div>
+        <h1 class="big">你的通行证</h1>
+        <div class="issued-pass">
+           <img class="paper" src="../license/photo-pass.png" alt="猎人通行证">
+           <img class="idPhoto" src="../characters/portraits/killua.png" alt="证件照">
+           <span class="sh" style="left:57.5032%;top:23.8911%;font-size:1.5132cqi">HUNTER ASSOCIATION</span>
+<span class="sh teal" style="right:17.1501%;top:23.8911%;font-size:1.5132cqi">GREED ISLAND</span>
+<span class="printed-name" dir="auto" style="left:57.3140%;top:33.9718%;font-size:5.3594cqi">南风</span>
+<span class="sh" style="left:57.5032%;top:45.1613%;font-size:1.0719cqi">PERSONAL · NON-TRANSFERABLE</span>
+<span class="num" style="right:6.6204%;top:44.6573%;font-size:1.9546cqi">GI-0682-1207-0405</span>
+<span class="light" style="left:42.3077%;top:58.8710%;font-size:2.1438cqi">猎人等级</span>
+<span class="" style="right:36.3808%;top:58.8710%;font-size:2.4590cqi">岛上探索者</span>
+<span class="light" style="left:73.9596%;top:58.8710%;font-size:2.1438cqi">图鉴收录</span>
+<span class="num" style="right:4.9180%;top:58.8710%;font-size:2.9004cqi">0 / 166</span>
+<span class="light" style="left:38.7137%;top:71.2702%;font-size:1.8916cqi">异画</span>
+<span class="num red" style="right:48.8020%;top:71.2702%;font-size:2.3329cqi">0 / 166</span>
+<span class="light" style="left:60.9079%;top:71.2702%;font-size:1.8916cqi">卡牌</span>
+<span class="num" style="right:26.6078%;top:71.2702%;font-size:2.3329cqi">0</span>
+<span class="light" style="left:83.0391%;top:71.2702%;font-size:1.8916cqi">徽章</span>
+<span class="num" style="right:4.4767%;top:71.2702%;font-size:2.3329cqi">0 / 28</span>
+        </div>
+        <div class="farewell"><b><span>南风</span>，</b>准备好了吗？<br>下一站，魔法都市玛莎多拉！</div>
+        <button type="button" class="cta">前往玛莎多拉<i></i></button>
+      </article>
+      <article id="island" aria-label="魔法都市玛莎多拉" hidden>
+        <img class="cityArt" src="originals/05-masadora.png" alt="彩纹高塔和悬球下的玛莎多拉街市">
+        <img class="mist leading" src="motion/layers/cloud.png" alt="">
+        <img class="mist trailing" src="motion/layers/cloud.png" alt="">
+        <div class="placeName"><strong>贪婪之岛</strong><span>魔法都市 · 玛莎多拉</span></div>
+      </article>
+      <article id="starter" aria-label="魔法商店" hidden>
+        <img class="shop" src="originals/06-shop.png" alt="玛莎多拉的魔法商店">
+        <img class="hiddenCard" src="../../../public/art/book/card-back.webp" alt="柜台边的罗盘卡背">
+        <div class="ribbon">登岛礼物</div><h1 class="big">你的第一包！</h1>
+        <img class="pack" src="../../../public/art/shop-v3/starter-1024.webp" alt="登岛初遇卡包">
+        <div class="seam"><i></i><u></u><i></i></div>
+        <button type="button" class="instruction"><div class="arrows flip"><i></i><i></i></div>轻点或横向撕开<div class="arrows"><i></i><i></i></div></button>
+      </article>
+      <article id="book" aria-label="第一位伙伴" hidden>
+        <img class="shopBackdrop" src="originals/06-shop.png" alt="">
+        <div class="ribbon">初次相遇</div>
+        <h1 class="big">第一位伙伴！</h1>
+        <div class="card">
+          <img class="cardMat" src="../../../public/art/templates/slot.webp" alt="">
+          <div class="cardHeader"><b>022</b><strong>脱拉A梦</strong><b>A-22</b></div>
+          <img class="cat" src="../../../public/art/island-display/022-normal.webp" alt="脱拉A梦">
+          <div class="effect"><div><b>指定口袋</b><em>TORAEMON</em></div>这种濒危猛兽习惯把东西塞进腹袋，袋中常能找到不止一件稀有道具。</div>
+        </div>
+        <div class="bookTip">把它放进 <em>Book!</em>，<br>它就会帮你攒金币。</div>
+        <button type="button" class="cta">再看一次<i></i></button>
+      </article>
+      <div class="lightPass" aria-hidden="true"></div>
+    </div>
+    <p class="loading" role="status">正在接入贪婪之岛…</p>
+    <noscript>请启用 JavaScript 播放短片。</noscript>
+  </section>
+  <aside class="player" aria-label="放映控制">
+    <header>
+      <div class="kicker">贪婪之岛 <span></span> 序章</div>
+      <h1>第一声 <em>Book!</em></h1>
+    </header>
+    <nav class="chapters" aria-label="跳到分镜">
+      <button type="button" data-index="0" aria-label="从接待室开始播放"><b>01</b><span>接待室</span></button>
+      <button type="button" data-index="1" aria-label="从登记身份开始播放"><b>02</b><span>登记身份</span></button>
+      <button type="button" data-index="2" aria-label="从通行证开始播放"><b>03</b><span>通行证</span></button>
+      <button type="button" data-index="3" aria-label="从魔法都市开始播放"><b>04</b><span>魔法都市</span></button>
+      <button type="button" data-index="4" aria-label="从首包开始播放"><b>05</b><span>首包</span></button>
+      <button type="button" data-index="5" aria-label="从伙伴开始播放"><b>06</b><span>伙伴</span></button>
+    </nav>
+    <div class="transport">
+      <div class="seek"><input type="range" min="0" max="30000" value="0" step="10" aria-label="播放进度"></div>
+      <div class="tools">
+        <button type="button" id="play">播放</button>
+        <button type="button" id="again">重播本幕</button>
+        <output id="time">00:00 / 00:29</output>
+      </div>
+    </div>
+  </aside>
+</main>
+<script src="motion/player.js"></script>
+</body></html>

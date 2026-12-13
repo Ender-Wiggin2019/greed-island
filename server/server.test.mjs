@@ -68,6 +68,26 @@ async function openStarter(client) {
   return starter;
 }
 
+test('new server saves store their pass independently from login credentials', async (t) => {
+  const client = await makeClient({ cards: starterCardsFixture() });
+  t.after(() => client.close());
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
+  assert.equal(guest.body.bookState.islandPass, null);
+  const pass = { name: '北风', portrait: 'leorio' };
+  const issue = (data) => client.request('/api/intro/register', { method: 'POST', body: JSON.stringify(data) });
+  assert.equal((await issue({ ...pass, expectedUserId: 'old-guest' })).response.status, 409);
+  assert.equal((await issue({ ...pass, portrait: 'fake' })).response.status, 400);
+  const issued = await issue({ ...pass, expectedUserId: guest.body.user.id });
+  assert.deepEqual(issued.body.session.bookState.islandPass, pass);
+  assert.equal(issued.body.session.user.username, null);
+  assert.equal(issued.body.session.starterClaimed, false);
+  assert.equal((await issue({ ...pass, name: 'other' })).response.status, 409);
+  await openStarter(client);
+  const back = (await client.request('/api/auth/me')).body;
+  assert.deepEqual(back.bookState.islandPass, pass);
+  assert.equal(back.adventure.tutorial.step, 'place');
+});
+
 test('same-origin browser requests can create a guest without a CORS allowlist', async (t) => {
   const client = await makeClient();
   t.after(() => client.close());

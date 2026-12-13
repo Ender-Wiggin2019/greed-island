@@ -411,6 +411,7 @@ function buildBookChips(opening, byId) {
 
 export default function Opening({
   opening,
+  firstArrival = false,
   packConfig,
   coins = 0,
   busy = false,
@@ -2639,7 +2640,13 @@ export default function Opening({
       aria-label={meta.title + " · 拆包舞台"}
     >
       {/* Island Pop stage ground: violet night, spotlight disc, sparkles, flat sunburst */}
-      <div className="opening-bg-swirl" aria-hidden="true" />
+      {isStarter && firstArrival ? (
+        <div className="gi-first-shop" aria-hidden="true">
+          <div className="gi-first-shop-window">
+            <img src="/art/book/card-back.webp" alt="" />
+          </div>
+        </div>
+      ) : <div className="opening-bg-swirl" aria-hidden="true" />}
       <div className="opening-spotlight-scrim" aria-hidden="true" />
       <div className="opening-eclipse-scrim" aria-hidden="true" />
       <div className="opening-flash-layer" aria-hidden="true" />

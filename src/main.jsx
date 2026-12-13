@@ -61,6 +61,8 @@ import { preloadBookArt } from "./components/BookCover";
 import { AmbientField } from "./components/AmbientField";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
+import FirstArrival from "./components/FirstArrival";
+import { needsArrival } from "./island-pass";
 import {
   getLivePocket,
   ToraemonPocketBar,
@@ -810,6 +812,8 @@ function Game() {
     }
     const delta = Math.round(Number(res?.coinDelta) || 0);
     if (res?.session) {
+      // A background auth/me started before issuance must not restore the blank form.
+      if (route === "intro/register") syncSeq.current++;
       acceptSession(res.session);
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from) });
     } else {
@@ -1375,16 +1379,18 @@ function Game() {
     await refresh();
   }, [refresh, session?.user?.id]);
 
+  const firstArrival = needsArrival(session);
+  const readyForStarter = init === "ready" && session?.user?.id && !opening &&
+    localSaveChecked && !localSaveCandidate && legacyGate.userId === session.user.id &&
+    legacyGate.status !== "checking" && legacyGate.status !== "pending";
+
   // Offer the starter on the shop landing screen; deep links open their requested page.
   useEffect(() => {
-    if (init !== "ready" || !session?.user?.id || opening || page !== "shop") return;
-    if (!localSaveChecked || localSaveCandidate) return;
-    if (legacyGate.userId !== session.user.id || legacyGate.status === "checking" || legacyGate.status === "pending") return;
-    if (session.starterClaimed) return;
+    if (!readyForStarter || page !== "shop" || firstArrival || session.starterClaimed) return;
     if (starterTriggeredRef.current[session.user.id]) return;
     starterTriggeredRef.current[session.user.id] = true;
     openStarter();
-  }, [init, legacyGate.status, legacyGate.userId, localSaveCandidate, localSaveChecked, openStarter, opening, page, session?.starterClaimed, session?.user?.id]);
+  }, [firstArrival, readyForStarter, openStarter, page, session?.starterClaimed, session?.user?.id]);
 
   // Retroactive & cumulative 10/20-pack milestone reward packs:
   // Any logged-in / active player with >= 10 paid packs (without 013) or >= 20 paid packs (with 013, without 025)
@@ -1510,6 +1516,33 @@ function Game() {
     }
     return items;
   }, [session?.user?.isAdmin]);
+
+  // Keep the existing save chooser, v1 migration prompt and recovery pages reachable.
+  if (init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
+      !["recover", "help", "admin"].includes(page) && legacyGate.status !== "pending") {
+    if (!readyForStarter) return <main className="loading" role="status">正在读取记忆卡…</main>;
+    return (
+      <FirstArrival
+        key={session.user.id}
+        pass={session.bookState.islandPass}
+        user={session.user}
+        cardCount={cards.filter((card) => card.type !== "gm").length}
+        badgeCount={storyProgress.length + 6}
+        onRegister={(identity) => adventureCall("intro/register", {
+          ...identity, expectedUserId: session.user.id,
+        }, null, { quiet: true })}
+        onArrive={() => {
+          if (parsePage() !== "shop") window.location.hash = "shop";
+          return openStarter();
+        }}
+        onRestore={() => setModal({ type: "settings" })}
+        onLogin={session.user.kind === "guest" ? () => setModal({ type: "auth" }) : null}
+        error={error}
+        busy={Boolean(busy)}
+        volatile={volatileStorage}
+      />
+    );
+  }
 
   return (
     <CardLanguageContext.Provider value={{ language, selectLanguage }}>
@@ -1811,7 +1844,7 @@ function Game() {
           )}
 
           {init === "ready" && page === "license" && (
-          <PlayerLicense user={session.user} cards={cards} collection={collection}
+          <PlayerLicense user={session.user} pass={session.bookState?.islandPass} cards={cards} collection={collection}
             storyProgress={storyProgress} ownedCardIds={ownedCardIds} onInspect={showDetail} />
         )}
 
@@ -1897,6 +1930,7 @@ function Game() {
             inspecting={Boolean(detail)}
             opening={opening}
             packConfig={packsById.get(opening.pack.id)}
+            firstArrival={Boolean(session?.bookState?.islandPass)}
             coins={displayedCoins}
             busy={Boolean(busy)}
             byId={byId}

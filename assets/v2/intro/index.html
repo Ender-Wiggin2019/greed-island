@@ -1,0 +1,116 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一声 Book! · 贪婪之岛 V2 开场分镜</title>
+<style>
+:root{color-scheme:dark;--paper:#fff6df;--night:#120c33;--sun:#ffd23f;--ice:#8ff5e8;--sub:#d6cff6;--line:#4b4080}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);font:16px/1.6 "PingFang SC","Microsoft YaHei",sans-serif;color:var(--paper)}
+main{max-width:1220px;margin:auto;padding:28px 36px 32px}
+header,footer,.actions,figcaption h2,.paging,.footlinks{display:flex;align-items:center;gap:14px}
+header,footer,.paging{justify-content:space-between}
+header{padding:0 0 22px;border-bottom:1px solid var(--line)}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(28px,4.5vw,46px);line-height:1.1;letter-spacing:-1px}
+h1 i{display:inline-block;margin-left:3px;font:italic 1000 1.09em/.9 "Arial Black",sans-serif;letter-spacing:-.055em;color:var(--sun);transform:rotate(-5deg)}
+small{font-size:13px;letter-spacing:.15em;color:var(--ice);font-weight:700}
+header small{display:block;margin-bottom:8px}
+a{color:inherit;text-underline-offset:5px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--ice);outline-offset:4px}
+.actions a,button{display:inline-block;background:var(--sun);color:var(--night);border:2px solid #090725;box-shadow:0 3px #090725;border-radius:10px;padding:9px 17px;text-decoration:none;font:700 15px/1.4 "PingFang SC",sans-serif;white-space:nowrap;cursor:pointer}
+.actions a:first-child{background:transparent;color:var(--paper);box-shadow:none;border-color:var(--line)}
+.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 26px;padding:25px 0 32px}
+.cover{grid-column:1/-1;display:grid;grid-template-columns:2.1fr 1fr;gap:26px;align-items:center;padding-bottom:24px;border-bottom:1px solid var(--line)}
+.look{display:block;cursor:zoom-in;box-shadow:0 0 0 1px var(--line);border-radius:9px;overflow:hidden}
+.look:hover{outline:3px solid var(--sun);outline-offset:2px}
+.look img{display:block;width:100%;height:auto}
+figcaption{padding:17px 3px 0}
+figcaption h2{font-size:23px;line-height:1.22}
+h2 b{font:900 italic 1.04em/1 "Arial Black",sans-serif;letter-spacing:-.04em;color:var(--sun)}
+figcaption p,aside p,footer{color:var(--sub)}
+figcaption p{font-size:15px;margin-top:10px}
+.cover figcaption{padding:8px 12px}
+.cover figcaption h2{font-size:28px}
+.cover figcaption::before{content:'开场全景  /  16 ∶ 9';font-size:13px;font-weight:700;letter-spacing:2px;display:block;color:var(--ice);margin-bottom:12px}
+.cover figcaption p{font-size:17px;max-width:18em}
+footer{border-top:1px solid var(--line);padding-top:20px;font-size:14px}
+.footlinks{flex-wrap:wrap}
+dialog{background:var(--night);color:var(--paper);border:0;max-width:100%;max-height:100%;padding:0;width:100%;height:100%;margin:0}
+dialog::backdrop{background:var(--night)}
+body:has(dialog[open]){overflow:hidden}
+.detail{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) minmax(250px,310px);max-width:1520px;margin:auto;height:100%;gap:36px;padding:30px}
+.view{display:block;width:100%;height:calc(100dvh - 60px);min-height:0;object-fit:contain}
+aside{padding-right:12px}
+aside h2{margin:12px 0;font-size:28px}aside p{margin:14px 0}aside .line{font-weight:600;font-size:18px;color:var(--paper)}aside>a{display:inline-block;color:var(--ice);font-size:14px;margin:8px 0 22px}
+.paging{gap:10px;justify-content:flex-start}.paging button{flex:1;padding:9px}button:disabled{opacity:.4;cursor:default}
+#close{position:absolute;right:22px;top:18px;z-index:2;padding:6px 12px;font-size:14px}
+@media(max-width:900px){main{padding:20px}.gallery{gap:24px 16px}.cover{gap:16px;grid-template-columns:1.6fr 1fr}.cover figcaption{padding:0}.cover figcaption h2,figcaption h2{font-size:20px}.cover figcaption p,figcaption p{font-size:14px}}
+@media(max-width:740px){header,footer{align-items:flex-start;flex-direction:column}h1{font-size:34px}.actions{gap:10px}.actions a{font-size:13px;padding:7px 14px}.gallery{grid-template-columns:1fr;gap:30px}.cover{display:block}.cover figcaption,figcaption{padding:14px 2px 0}.cover figcaption::before{display:none}.look{max-width:400px;margin:auto}.cover .look{max-width:none}.cover figcaption p,figcaption p{max-width:none;margin:7px 0 0;font-size:15px}figcaption{max-width:400px;margin:auto}.cover figcaption{max-width:none}.detail{display:flex;flex-direction:column;padding:12px 15px;justify-content:center;gap:8px;height:100dvh}.view{height:0;flex:1;min-height:0;margin-top:30px}aside{width:100%;padding:0;display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}aside small,aside p.line{display:none}aside p{grid-column:1/-1;grid-row:2;margin:0;font-size:13px;line-height:1.45}aside h2{font-size:18px;margin:0}aside>a{margin:0;font-size:13px}.paging{grid-column:1/-1}.paging button{font-size:14px;padding:7px}#close{right:12px;top:6px;font-size:12px}}
+@media(max-height:550px) and (orientation:landscape){.detail{display:grid;grid-template-columns:1fr 235px;padding:12px 24px;gap:20px}.view{height:calc(100dvh - 32px);margin:0}.line{display:none}aside{padding:12px 0 0}aside p{font-size:13px}aside h2{font-size:19px}#close{top:5px;right:6px}}
+.actions { flex-wrap:wrap }
+.actions a:nth-child(2){background:var(--ice)}
+@media(max-width:400px){.actions{gap:6px}.actions a{padding:7px 9px}}
+.actions a.watch { background:var(--sun); }
+.actions #review { background:transparent; border-color:var(--line); box-shadow:none; color:var(--paper); }
+@media(max-width:890px) { header { flex-wrap:wrap; gap:20px; } }
+@media(max-width:365px) { .actions { width:100%; display:grid; grid-template-columns:1fr 1fr; text-align:center; } }
+</style></head><body><main>
+<header><div><small>贪婪之岛　/　V2 开场分镜　第二稿</small><h1>第一声 <i>Book!</i></h1></div>
+<div class="actions"><a href="storyboard.png">六屏总览</a><a href="registration.html">试填名字</a><a class="watch" href="motion.html">播放动效</a><a id="review" href="originals/00-hall.png">逐镜审阅</a></div></header>
+<div class="gallery">
+    <figure class="cover">
+      <a class="look" href="originals/00-hall.png" data-index="0" aria-label="放大查看接待室全景"><img src="originals/00-hall.png" alt="接待室全景" width="1672" height="941"></a>
+      <figcaption><h2><b>00</b>接待室全景</h2><p>接待室外就是玛莎多拉。门边先露出一小片彩色的塔楼，在第四幕展开。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="look" href="frames/01-welcome.png" data-index="1" aria-label="放大查看戒指接通"><img src="frames/01-welcome.png" alt="戒指接通" width="1170" height="2280"></a>
+      <figcaption><h2><b>01</b>戒指接通</h2><p>从亮起的戒指切到接待员。她从终端前抬起头，等你选择「登记身份」。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="look" href="frames/02-registration.png" data-index="2" aria-label="放大查看登记身份"><img src="frames/02-registration.png" alt="登记身份" width="1170" height="2280"></a>
+      <figcaption><h2><b>02</b>登记身份</h2><p>接待员点亮感应屏。七张照片不标角色名，玩家自己输入名字，证面只显示玩家所填的名字。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="look" href="frames/03-issued.png" data-index="3" aria-label="放大查看通行证签发"><img src="frames/03-issued.png" alt="通行证签发" width="1170" height="2280"></a>
+      <figcaption><h2><b>03</b>通行证签发</h2><p>终端识别完成，证件照和玩家名出现在通行证上。这里用「南风」示范已登记的效果。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="look" href="frames/04-island.png" data-index="4" aria-label="放大查看魔法都市玛莎多拉"><img src="frames/04-island.png" alt="魔法都市玛莎多拉" width="1170" height="2280"></a>
+      <figcaption><h2><b>04</b>魔法都市玛莎多拉</h2><p>从接待室直接切到魔法都市。悬球塔下的石板路拐了个弯，街边挂着一块绿色的书形招牌。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="look" href="frames/05-starter.png" data-index="5" aria-label="放大查看魔法商店"><img src="frames/05-starter.png" alt="魔法商店" width="1170" height="2280"></a>
+      <figcaption><h2><b>05</b>魔法商店</h2><p>沿着封口轻点或横向撕开「登岛初遇卡包」。柜台一角藏着一张罗盘卡背。</p></figcaption>
+    </figure>
+    <figure>
+      <a class="look" href="frames/06-book.png" data-index="6" aria-label="放大查看第一位伙伴"><img src="frames/06-book.png" alt="第一位伙伴" width="1170" height="2280"></a>
+      <figcaption><h2><b>06</b>第一位伙伴</h2><p>按「放入 Book!」接回现有新手引导。先把卡放到空白页，再引导玩家领取金币。</p></figcaption>
+    </figure>
+</div>
+<footer><span>点图放大，用左右方向键翻页。</span><span class="footlinks"><a href="originals/02-host.png">接待员原稿</a><a href="originals/03-scan.png">感应屏原稿</a><a href="originals/05-masadora.png">玛莎多拉原稿</a></span></footer>
+</main>
+<dialog aria-labelledby="label"><button id="close" type="button">关闭</button><div class="detail">
+<img class="view" alt=""><aside aria-live="polite"><small id="number"></small><h2 id="label"></h2><p class="line"></p><p id="notes"></p><a id="source" href="" target="_blank" rel="noopener">高清原图</a>
+<div class="paging"><button id="prev" type="button">上一镜</button><button id="next" type="button">下一镜</button></div></aside></div></dialog>
+<script>
+const shots=[["00","接待室全景","originals/00-hall.png","悬浮终端传来一声轻响。接待员侧过脸，看向刚到的你。","接待室外就是玛莎多拉。门边先露出一小片彩色的塔楼，在第四幕展开。"],["01","戒指接通","frames/01-welcome.png","“欢迎来到贪婪之岛！第一次来吧？我来帮你登记。”","从亮起的戒指切到接待员。她从终端前抬起头，等你选择「登记身份」。"],["02","登记身份","frames/02-registration.png","“挑张照片吧。你想在岛上叫什么？”","接待员点亮感应屏。七张照片不标角色名，玩家自己输入名字，证面只显示玩家所填的名字。"],["03","通行证签发","frames/03-issued.png","“南风，准备好了吗？下一站，魔法都市玛莎多拉！”","终端识别完成，证件照和玩家名出现在通行证上。这里用「南风」示范已登记的效果。"],["04","魔法都市玛莎多拉","frames/04-island.png","传送的光一收，脚下已是玛莎多拉的石板路。","从接待室直接切到魔法都市。悬球塔下的石板路拐了个弯，街边挂着一块绿色的书形招牌。"],["05","魔法商店","frames/05-starter.png","在玛莎多拉的魔法商店，柜台上为你留着一份登岛礼物。","沿着封口轻点或横向撕开「登岛初遇卡包」。柜台一角藏着一张罗盘卡背。"],["06","第一位伙伴","frames/06-book.png","第一张卡是 022「脱拉A梦」。把它放进 Book!，它就会帮你攒金币。","按「放入 Book!」接回现有新手引导。先把卡放到空白页，再引导玩家领取金币。"]];
+const dialog=document.querySelector("dialog"),el=id=>document.getElementById(id);
+let current=0;
+function show(n){
+ if(n<0||n>=shots.length)return;
+ current=n;
+ const [number,title,file,dialogue,notes]=shots[n],image=dialog.querySelector(".view");
+ image.alt=title;image.src=file;
+ el("label").textContent=number+"　"+title;
+ el("number").textContent=n===0?"场景设定":"分镜　"+number+" / 06";
+ dialog.querySelector(".line").textContent=dialogue;el("notes").textContent=notes;
+ el("source").href=file;
+ el("prev").disabled=n===0;el("next").textContent=n===shots.length-1?"回到总览":"下一镜";
+ if(!dialog.open)dialog.showModal();
+}
+function advance(){if(current===shots.length-1)dialog.close();else show(current+1)}
+if(dialog.showModal)document.querySelectorAll(".look,#review").forEach(a=>a.onclick=e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();show(Number(a.dataset.index||0))});
+el("close").onclick=()=>dialog.close();
+el("prev").onclick=()=>show(current-1);el("next").onclick=advance;
+dialog.onkeydown=e=>{if(e.key==="ArrowRight")advance();if(e.key==="ArrowLeft")show(current-1)};
+</script></body></html>

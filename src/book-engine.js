@@ -21,6 +21,7 @@
  *    pays a Book! coin return any more.
  * ============================================================================ */
 
+import { islandPass } from "./island-pass.js";
 import { computeUnlockedPackIds, packProgressMeta } from "./pack-ladder.js";
 
 // NOTE: BOOK_GAMEPLAY_VERSION gates the one-time v1 -> v2 beta migration in both
@@ -1166,6 +1167,11 @@ function emptyEffects() {
   return { signpost: null, nextPack: { extraCards: 0, unownedBoost: false }, clue: null };
 }
 
+// Only account creation opts in. Empty books used for migration must stay unmarked.
+export function createNewPlayerBookState() {
+  return { ...createEmptyBookState(), islandPass: null };
+}
+
 export function createEmptyBookState() {
   return {
     bookVersion: BOOK_GAMEPLAY_VERSION,
@@ -1409,6 +1415,7 @@ export function normalizeBookState(raw, {
     bookVersion: Number(raw.bookVersion) >= BOOK_GAMEPLAY_VERSION ? Number(raw.bookVersion) : BOOK_GAMEPLAY_VERSION,
     rulesVersion: BOOK_RULES_VERSION,
     rev: clampInt(raw.rev, 0, Number.MAX_SAFE_INTEGER),
+    ...(raw.islandPass !== undefined ? { islandPass: islandPass(raw.islandPass) } : {}),
     deck,
     cardAffixes,
     growth,

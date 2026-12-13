@@ -1,0 +1,152 @@
+import React, { useEffect, useRef, useState } from "react";
+import { islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS } from "../island-pass";
+import { playClick } from "../utils/sound";
+import HunterLicense, { licenseNumberFor } from "./HunterLicense";
+import { portraits } from "./island-portraits";
+import "../styles/first-arrival.css";
+
+function Registration({ onRegister }) {
+  const [portrait, choose] = useState("killua");
+  const [name, setName] = useState("");
+  const [sending, setSending] = useState(false);
+  const [warning, warn] = useState("");
+  const field = useRef(null);
+  async function issue(event) {
+    event.preventDefault();
+    if (sending) return;
+    const pass = islandPass({ name, portrait });
+    if (!pass) {
+      warn("请填写 1 至 " + MAX_ISLAND_NAME + " 个字的玩家名。");
+      field.current?.focus();
+      return;
+    }
+    setSending(true);
+    playClick();
+    try {
+      await onRegister(pass);
+    } catch (err) {
+      warn(err.message || "登记失败，请重试。");
+      setSending(false);
+    }
+  }
+  return (
+    <form className="gi-arrival-form" onSubmit={issue}>
+      <div className="gi-arrival-panel is-scan">
+        <img src="/art/intro/scan.webp" alt="接待员点亮感应屏" />
+        <i />
+      </div>
+      <fieldset disabled={sending}>
+        <legend>选一张证件照</legend>
+        <div className="gi-arrival-portraits">
+          {PORTRAIT_IDS.map((id) => (
+            <label key={id}>
+              <input type="radio" name="portrait" value={id} aria-label={portraits[id].label}
+                checked={id === portrait} onChange={() => { playClick(); choose(id); }} />
+              <img src={portraits[id].src} alt="" draggable="false" />
+              <i />
+            </label>
+          ))}
+        </div>
+        <label htmlFor="arrival-player">你在岛上叫什么？</label>
+        <input id="arrival-player" ref={field} value={name} autoComplete="off" spellCheck={false}
+          dir="auto" placeholder="输入你的名字" enterKeyHint="done" aria-describedby="arrival-hint"
+          onChange={(event) => { setName(event.target.value); warn(""); }} />
+        <p id="arrival-hint" role="status" className={warning ? "is-error" : ""}>
+          {warning || "这个名字会印在通行证上。"}
+        </p>
+      </fieldset>
+      <button type="submit" className="gi-btn gi-arrival-action" disabled={sending}>
+        {sending ? "正在签发…" : "确认登记"}
+      </button>
+    </form>
+  );
+}
+
+function Masadora({ onArrive, error, busy }) {
+  const [ready, setReady] = useState(false);
+  const reached = useRef(false);
+  const art = useRef(null);
+  const onReady = useRef(null);
+  const arrive = () => {
+    if (busy || reached.current) return;
+    reached.current = true;
+    onArrive().finally(() => { reached.current = false; });
+  };
+  useEffect(() => { onReady.current = arrive; });
+  useEffect(() => {
+    if (!ready) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => onReady.current(), reduced ? 2300 : 8100);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
+  useEffect(() => {
+    // Cached artwork can already be complete before the load listener mounts.
+    if (art.current?.complete) setReady(true);
+  }, []);
+  return (
+    <div className={"gi-arrival-city" + (ready ? " is-ready" : "")}>
+      <img className="gi-arrival-street" src="/art/intro/masadora.webp" ref={art}
+        onLoad={() => setReady(true)} onError={() => setReady(true)}
+        alt="玛莎多拉的彩纹高塔与街市" />
+      <img className="gi-arrival-cloud is-near" src="/art/intro/cloud.webp" alt="" />
+      <img className="gi-arrival-cloud is-far" src="/art/intro/cloud.webp" alt="" />
+      <h1><strong>贪婪之岛</strong><span>魔法都市 · 玛莎多拉</span></h1>
+      <button type="button" className="gi-arrival-continue" onClick={arrive}
+        disabled={busy}>
+        {busy ? "正在领取首包…" : error ? "重新领取首包" : "进入魔法商店"}
+      </button>
+      {error && <p className="gi-arrival-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+export default function FirstArrival({
+  pass, user, cardCount, badgeCount, onRegister, onRestore, onLogin, onArrive, busy, error, volatile,
+}) {
+  const [step, setStep] = useState("welcome");
+  const scene = step === "city" ? "city" : pass ? "issued" : step;
+  const title = useRef(null);
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, [scene]);
+  return (
+    <main className="gi-arrival" data-scene={scene} ref={title} tabIndex={-1} aria-label="初次登岛">
+      <section className="gi-arrival-frame">
+        {scene === "welcome" && <>
+          <img className="gi-arrival-room" src="/art/intro/room.webp" alt="" />
+          <img className="gi-arrival-host" src="/art/intro/attendant.webp" alt="接待员扶着耳机向你问好" />
+          <div className="gi-arrival-panel is-ring"><img src="/art/intro/ring.webp" alt="身份戒指亮起" /></div>
+          <div className="gi-arrival-ping" aria-hidden="true">叮！</div>
+          <div className="gi-arrival-greeting">
+            <em>接待员</em><h1>欢迎来到贪婪之岛！</h1>
+            <p>第一次来吧？我来帮你登记。</p>
+          </div>
+          <button type="button" className="gi-btn gi-arrival-action" onClick={() => { playClick(); setStep("register"); }}>
+            登记身份
+          </button>
+          <div className="gi-arrival-return">
+            <button type="button" onClick={onRestore}>读取存档</button>
+            {onLogin && <button type="button" onClick={onLogin}>账号登录</button>}
+          </div>
+        </>}
+        {scene === "register" && <Registration onRegister={onRegister} />}
+        {scene === "issued" && <>
+          <div className="gi-arrival-panel is-printer"><img src="/art/intro/issue.webp" alt="终端签发通行证" /></div>
+          <h1 className="gi-arrival-stamp">你的通行证</h1>
+          <div className="gi-arrival-pass">
+            <HunterLicense faceOnly playerName={pass.name} portraitSrc={portraits[pass.portrait].src}
+              playerNumber={"GI-" + licenseNumberFor(user.id)} rank="岛上探索者"
+              collection={{ current: 0, total: cardCount }} alt={{ current: 0, total: cardCount }}
+              badges={{ current: 0, total: badgeCount }} />
+          </div>
+          <p className="gi-arrival-farewell"><b>{pass.name}，</b>准备好了吗？<br />下一站，魔法都市玛莎多拉！</p>
+          <button className="gi-btn gi-arrival-action" type="button"
+            onClick={() => { playClick(); setStep("city"); }}>前往玛莎多拉</button>
+          <link rel="preload" as="image" href="/art/intro/masadora.webp" />
+        </>}
+        {scene === "city" && <Masadora onArrive={onArrive} error={error} busy={busy} />}
+      </section>
+      {volatile && <p className="gi-arrival-storage" role="alert">当前浏览器无法保存进度，请开启本机存储。</p>}
+    </main>
+  );
+}

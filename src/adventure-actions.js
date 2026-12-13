@@ -97,6 +97,7 @@ import {
   isConsumableCard,
   onConsumableCardDrawn,
 } from "./domain/consumables.ts";
+import { islandPass } from "./island-pass.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { checkGmEasterEggUnlocks } from "./domain/gm-eggs.ts";
 import { ARMORY_TAG_IDS, hasCardTag } from "./domain/card-tags.ts";
@@ -111,6 +112,7 @@ const ANGEL_BREATH_ID = "017";
 const SILVER_HOUND_ID = "098";
 
 export const ADVENTURE_ROUTES = Object.freeze([
+  "intro/register",
   "vaults/claim",
   "pocket/claim",
   "book/sever",
@@ -1090,6 +1092,23 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
   let changed = true;
 
   switch (r) {
+    case "intro/register": {
+      const pass = islandPass(input);
+      if (!pass) throw ruleError("INVALID_PASS", "请选择照片并填写 1 至 8 个字的玩家名。");
+      const previous = bookState.islandPass;
+      if (bookState.tutorial?.step !== "open" || owned.size > 0 || previous === undefined) {
+        throw ruleError("PASS_CLOSED", "这份存档已经登岛。", 409);
+      }
+      if (previous) {
+        if (pass.name !== previous.name || pass.portrait !== previous.portrait) {
+          throw ruleError("PASS_ISSUED", "通行证已签发，请核对证件。", 409);
+        }
+        changed = false;
+      } else {
+        bookState.islandPass = pass;
+      }
+      break;
+    }
     case "vaults/claim":
     case "pocket/claim": {
       const vaultsActive = ev.vaults.some((v) => v.active);

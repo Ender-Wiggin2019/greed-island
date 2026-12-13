@@ -19,6 +19,7 @@ import {
   PLAY_GUIDE_STEPS,
   buildMigratedBetaBookState,
   buildSettledImportBookState,
+  createNewPlayerBookState,
   evaluateBookDeck,
   normalizeBookState,
 } from '../src/book-engine.js';
@@ -1114,6 +1115,7 @@ export function createRuntime(options) {
       const timestamp = now();
       const user = {
         id: randomId(), username: null, usernameNorm: null, passwordHash: null,
+        bookJson: JSON.stringify(createNewPlayerBookState()),
         isGuest: true, coins: 0, economyVersion: ECONOMY_VERSION, coinAccrualAt: timestamp,
         createdAt: timestamp, updatedAt: timestamp,
       };
@@ -1154,6 +1156,7 @@ export function createRuntime(options) {
         try {
           await db.createUser({
             id: userId, username, usernameNorm: normalized, passwordHash, isGuest: false,
+            bookJson: JSON.stringify(createNewPlayerBookState()),
             coins: 0, economyVersion: ECONOMY_VERSION, coinAccrualAt: timestamp, createdAt: timestamp, updatedAt: timestamp,
           });
         } catch (error) {
@@ -1368,6 +1371,9 @@ export function createRuntime(options) {
       const auth = await requireAuth(request);
       const route = path.slice('/api/'.length);
       const body = await readJson(request, config.maxBodyBytes);
+      if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) {
+        throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before this action');
+      }
       const cards = normalizeCards(await getCards());
       const { plan } = await mutateUserBook(auth.user.id, auth.user, cards, (ctx) => {
         const result = applyAdventureAction(route, body, {
@@ -1828,13 +1834,16 @@ export function createRuntime(options) {
                 now: timestamp,
               }).bookState,
             )
-          : JSON.stringify(buildSettledImportBookState({
-              profileId: auth.user.id,
-              collection: importCollectionMap,
-              paidPacksCount: importPaidCount,
-              catalogById: importCatalogById,
-              now: timestamp,
-            }));
+          : JSON.stringify({
+              ...buildSettledImportBookState({
+                profileId: auth.user.id,
+                collection: importCollectionMap,
+                paidPacksCount: importPaidCount,
+                catalogById: importCatalogById,
+                now: timestamp,
+              }),
+              ...(parsed.progress?.islandPass ? { islandPass: parsed.progress.islandPass } : {}),
+            });
       const economyVersion = profile.starterWelcomeGranted === false ? ECONOMY_VERSION : ECONOMY_VERSION + 1;
 
       await db.importVerifiedSave({

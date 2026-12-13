@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>试填通行证 · 贪婪之岛</title>
+<link rel="stylesheet" href="../../../src/styles/tokens.css">
+<link rel="stylesheet" href="plates.css">
+<style>
+body { width:100%; min-height:100dvh }
+main { width:min(1030px,100%); margin:auto; padding:clamp(14px,3.5vw,40px) }
+header,header a,.controls,.result { display:flex; align-items:center }
+header { justify-content:space-between; padding-bottom:22px; border-bottom:1px solid var(--night-500); gap:12px }
+h1,h2 { font:400 clamp(23px,4.2vw,36px)/1.15 var(--font-display) }
+h1 b,h2 b { font:400 1em var(--font-num); color:var(--sun); margin-right:10px }
+a { color:var(--sea-hi); text-decoration:none; font-weight:bold }
+header a { justify-content:center; font-size:14px; min-height:44px; white-space:nowrap; padding-inline:14px; border:1.5px solid var(--night-400); border-radius:11px }
+a:focus-visible { outline:3px solid var(--sun); outline-offset:3px }
+.work { display:grid; grid-template-columns:minmax(310px,392px) minmax(0,1fr); gap:clamp(25px,5vw,60px); padding:29px 0 }
+.controls,.result { flex-direction:column; justify-content:center; min-width:0; font-family:var(--font-display) }
+.controls { background:var(--night-800); border-radius:18px; border:1px solid var(--night-500) }
+.terminal { width:100%; border-radius:17px 17px 0 0; clip-path:polygon(0 0,100% 0,100% 100%,0 87%) }
+.profile { padding:15px clamp(14px,2.5vw,22px) 22px }
+.caption { font-size:22px }
+.choices { gap:14px 3%; margin:14px 0 22px }
+.choices label { width:22.75% }
+.choices img { width:100%; height:auto; aspect-ratio:1 }
+.namefield { display:block; height:52px }
+.result { align-items:stretch }
+.result h2 { font-size:clamp(24px,3vw,30px); margin-bottom:23px }
+.issued-pass { position:relative; top:auto; left:auto; width:100%; aspect-ratio:1586/992; height:auto; transform:none; box-shadow:0 6px var(--ink-900),0 0 0 2px var(--cream) }
+.printed-name { transform-origin:left center; unicode-bidi:isolate; max-width:none }
+.result p { margin-top:25px; font:500 15px/1.65 var(--font-body); color:var(--on-night-2) }
+@media(max-width:760px) {
+  main { max-width:470px }
+  header { padding-bottom:13px }
+  header a { font-size:13px; padding:0 10px; min-height:39px }
+  .work { display:flex; flex-direction:column; gap:19px; padding-top:16px }
+  .terminal { display:none }
+  .profile { padding:12px 17px 14px }
+  .profile p { margin-top:9px;font-size:13px }
+  .choices { margin:9px 0 15px }
+  .caption { font-size:20px; height:30px }
+  .namefield { margin-top:5px;height:47px }
+  .result h2 { font-size:22px; margin-bottom:14px }
+  .result p { margin-top:16px; font-size:14px }
+}
+</style></head>
+<body><main>
+<header><h1><b>02</b>登记身份</h1><a href="index.html">返回分镜</a></header>
+<div class="work">
+  <section class="controls" aria-label="选择照片并输入玩家名">
+    <img class="terminal" src="originals/03-scan.png" alt="接待员点亮感应屏">
+    <div class="profile">
+          <div class="caption"><span>选一张证件照</span></div>
+          <div class="choices" role="radiogroup" aria-label="选择证件照">
+            <label><input type="radio" name="portrait" aria-label="小杰" ><img src="../characters/portraits/gon-v2.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="奇犽" checked><img src="../characters/portraits/killua.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="比斯吉" ><img src="../characters/portraits/bisky-v2.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="酷拉皮卡" ><img src="../characters/portraits/kurapika.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="雷欧力" ><img src="../characters/portraits/leorio.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="库洛洛" ><img src="../characters/portraits/chrollo.png" alt=""><i></i></label>
+            <label><input type="radio" name="portrait" aria-label="西索" ><img src="../characters/portraits/hisoka.png" alt=""><i></i></label>
+          </div>
+          <label class="caption" for="player"><span>你在岛上叫什么？</span></label>
+          <input id="player" class="namefield" type="text" placeholder="输入你的名字" autocomplete="off" spellcheck="false" dir="auto">
+          <p>试填内容仅用于本页预览。</p>
+        </div>
+  </section>
+  <section class="result" aria-label="证面预览">
+    <h2><b>03</b>你的通行证</h2>
+    <div class="issued-pass">
+           <img class="paper" src="../license/photo-pass.png" alt="猎人通行证">
+           <img class="idPhoto" src="../characters/portraits/killua.png" alt="证件照">
+           <span class="sh" style="left:57.5032%;top:23.8911%;font-size:1.5132cqi">HUNTER ASSOCIATION</span>
+<span class="sh teal" style="right:17.1501%;top:23.8911%;font-size:1.5132cqi">GREED ISLAND</span>
+<span class="printed-name" style="left:57.3140%;top:33.9718%;font-size:5.3594cqi" dir="auto"></span>
+<span class="sh" style="left:57.5032%;top:45.1613%;font-size:1.0719cqi">PERSONAL · NON-TRANSFERABLE</span>
+<span class="num" style="right:6.6204%;top:44.6573%;font-size:1.9546cqi">GI-0682-1207-0405</span>
+<span class="light" style="left:42.3077%;top:58.8710%;font-size:2.1438cqi">猎人等级</span>
+<span class="" style="right:36.3808%;top:58.8710%;font-size:2.4590cqi">岛上探索者</span>
+<span class="light" style="left:73.9596%;top:58.8710%;font-size:2.1438cqi">图鉴收录</span>
+<span class="num" style="right:4.9180%;top:58.8710%;font-size:2.9004cqi">0 / 166</span>
+<span class="light" style="left:38.7137%;top:71.2702%;font-size:1.8916cqi">异画</span>
+<span class="num red" style="right:48.8020%;top:71.2702%;font-size:2.3329cqi">0 / 166</span>
+<span class="light" style="left:60.9079%;top:71.2702%;font-size:1.8916cqi">卡牌</span>
+<span class="num" style="right:26.6078%;top:71.2702%;font-size:2.3329cqi">0</span>
+<span class="light" style="left:83.0391%;top:71.2702%;font-size:1.8916cqi">徽章</span>
+<span class="num" style="right:4.4767%;top:71.2702%;font-size:2.3329cqi">0 / 28</span>
+        </div>
+    <p>换照片时，你填的名字会保留。</p>
+  </section>
+</div>
+</main><script>
+const root=document.querySelector("main");
+const nameInput=root.querySelector("#player");
+const passName=root.querySelector(".printed-name");
+const pass=root.querySelector(".issued-pass");
+const photo=root.querySelector(".idPhoto");
+function setPhoto(){
+  photo.src=root.querySelector("input:checked + img").src;
+}
+function setName(){
+  passName.textContent=nameInput.value.trim();
+  const space=pass.clientWidth*0.37;
+  const scale=Math.min(1,space/Math.max(passName.scrollWidth,1));
+  passName.style.transform="translateY(-50%) scale("+scale+")";
+}
+root.querySelector(".choices").addEventListener("change",setPhoto);
+nameInput.addEventListener("input",setName);
+new ResizeObserver(setName).observe(pass);
+document.fonts.ready.then(setName);
+window.addEventListener("pageshow",()=>{setPhoto();setName()});
+</script></body></html>

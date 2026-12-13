@@ -1,10 +1,7 @@
 /* ============================================================================
    HUNTER ASSOCIATION PLAYER PASS — Island Pop chrome
-   The pass art (public/art/license/license-blank.webp, 1586x992) is flat
-   red/cyan and stays as-is; the overlay text is pixel-aligned to its cream
-   panels with container-query units (cqi). Everything around the card uses
-   the tokens + primitives in tokens.css (night panels, ink keylines, hard
-   shadows, Smiley Sans / Lilita One / Luckiest Guy).
+   The square aperture and printed fields share the 1586 × 992 coordinates
+   used by HunterLicense for PNG export.
    ============================================================================ */
 
 .license-page {
@@ -23,8 +20,6 @@
 }
 
 .hunter-license-panel {
-  --license-ink: #24223d; /* printed ink on the pass art */
-  --license-red: #df3f5b; /* pass art red, used for the FULL ART value */
   display: grid;
   gap: 12px;
   width: min(100%, 960px);
@@ -92,196 +87,33 @@
   overflow: hidden;
   container-type: inline-size;
   aspect-ratio: 1586 / 992;
-  border: var(--line) solid var(--ink-900);
-  border-radius: var(--r-lg);
-  background: var(--license-ink);
+  border-radius: 6.5% / 10.4%;
+  background: var(--cream);
   box-shadow: var(--pop-3);
 }
 
-.hunter-license-art,
-.hunter-license-gloss,
-.hunter-license-overlay {
-  position: absolute;
-  inset: 0;
-}
-
 .hunter-license-art {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: fill;
-  display: block;
 }
 
-/* Flat sticker shine: two hard-edged white bands instead of a soft glare. */
-.hunter-license-gloss {
-  pointer-events: none;
-  background: linear-gradient(116deg, transparent 0 8%, rgba(255, 255, 255, 0.16) 8% 13%, transparent 13% 15%, rgba(255, 255, 255, 0.1) 15% 17%, transparent 17%);
-}
-
-.hunter-license-overlay {
-  color: var(--license-ink);
-  font-family: var(--font-body);
-  pointer-events: none;
-}
-
-/* Top cream panel (x: 35.8%..96.2%, y: 19.1%..49.8%; 3 green stripes occupy top-right x: 84%..95%) */
-.hunter-license-association {
+.hunter-license-photo,
+.hunter-license-print {
   position: absolute;
-  left: 39.5%;
-  top: 21.2%;
-  width: 43%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.4cqi;
-  color: #524b66;
-  font: 400 1.3cqi/1 var(--font-shout);
-  letter-spacing: 0.12em;
-  white-space: nowrap;
 }
 
-.hunter-license-association span:last-child {
-  color: #3f6e69;
-  letter-spacing: 0.08em;
+.hunter-license-photo {
+  object-fit: cover;
 }
 
-.hunter-license-name {
-  position: absolute;
-  left: 39.5%;
-  top: 30%;
-  width: 53%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 400 4cqi/1.15 var(--font-display);
-  letter-spacing: 0.02em;
-  color: var(--license-ink);
-}
-
-.hunter-license-name.is-long {
-  font-size: 2.9cqi;
-  letter-spacing: 0.01em;
-}
-
-.hunter-license-name.is-very-long {
-  width: 54%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: 2.15cqi;
-  line-height: 1.08;
-  letter-spacing: 0;
-}
-
-.hunter-license-disclaimer {
-  position: absolute;
-  left: 39.5%;
-  top: 44%;
-  font: 400 0.95cqi/1 var(--font-shout);
-  letter-spacing: 0.08em;
-  color: #6b6683;
-  white-space: nowrap;
-}
-
-.hunter-license-number {
-  position: absolute;
-  right: 5.5%;
-  top: 43.6%;
-  font: 400 1.55cqi/1 var(--font-num);
-  letter-spacing: 0.08em;
-  color: #3d3a54;
-  white-space: nowrap;
-}
-
-/* Shared field cell styling locked cleanly inside cream pill interiors */
-.hunter-license-rank,
-.hunter-license-progress,
-.hunter-license-alt,
-.hunter-license-cards,
-.hunter-license-badges {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.45cqi;
-  min-width: 0;
-  color: var(--license-ink);
-  box-sizing: border-box;
-}
-
-/* Row 1: Yellow-tabbed cream pills (y: 54.64%..63.00%) */
-.hunter-license-rank {
-  left: 42.2%;
-  top: 54.9%;
-  width: 21.4%;
-  height: 7.9%;
-}
-
-.hunter-license-progress {
-  left: 73.7%;
-  top: 54.9%;
-  width: 21.4%;
-  height: 7.9%;
-}
-
-/* Row 2: Three green-tabbed cream pills (y: 67.84%..74.50%) */
-.hunter-license-alt {
-  left: 39.2%;
-  top: 67.9%;
-  width: 12.2%;
-  height: 6.4%;
-}
-
-.hunter-license-cards {
-  left: 61.3%;
-  top: 67.9%;
-  width: 12.2%;
-  height: 6.4%;
-}
-
-.hunter-license-badges {
-  left: 83.4%;
-  top: 67.9%;
-  width: 12.2%;
-  height: 6.4%;
-}
-
-.hunter-license-field-label {
-  font: 400 0.9cqi/1 var(--font-shout);
-  letter-spacing: 0.09em;
-  color: #5d6577;
-  text-transform: uppercase;
+.hunter-license-print {
+  transform: translateY(-50%);
+  font-weight: 400;
+  line-height: 1.15;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.hunter-license-field-value {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 400 1.8cqi/1.05 var(--font-num);
-  letter-spacing: 0.02em;
-  color: var(--license-ink);
-}
-
-.hunter-license-rank .hunter-license-field-value {
-  font-family: var(--font-display);
-}
-
-.hunter-license-alt .hunter-license-field-label,
-.hunter-license-cards .hunter-license-field-label,
-.hunter-license-badges .hunter-license-field-label {
-  font-size: 0.8cqi;
-}
-
-.hunter-license-alt .hunter-license-field-value,
-.hunter-license-cards .hunter-license-field-value,
-.hunter-license-badges .hunter-license-field-value {
-  font-size: 1.6cqi;
-}
-
-.hunter-license-alt .hunter-license-field-value {
-  color: var(--license-red);
 }
 
 /* ==========================================================================
@@ -764,7 +596,7 @@ button.lp-member-btn:active { transform: translateY(1px); box-shadow: none; }
 @media (max-width: 480px) {
   .license-page { gap: 14px; }
   .hunter-license-card-wrap { padding: 8px; border-radius: var(--r-lg); }
-  .hunter-license-card { border-radius: var(--r-md); box-shadow: var(--pop-2); }
+  .hunter-license-card { box-shadow: var(--pop-2); }
   .lp-trophies { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .lp-trophy { padding: 10px 12px; border-radius: var(--r-md); transform: none !important; }
   .lp-trophy-label { font-size: 13px; }

@@ -29,6 +29,7 @@ import {
   buildMigratedBetaBookState,
   buildSettledImportBookState,
   createEmptyBookState,
+  createNewPlayerBookState,
 } from "../book-engine.js";
 import {
   ADVENTURE_ROUTES,
@@ -272,7 +273,7 @@ function createProfile({ id = `local-${randomId()}`, kind = "guest", username = 
     starterClaimed: false,
     starterWelcomeGranted: false,
     collection: {},
-    bookState: createEmptyBookState(),
+    bookState: createNewPlayerBookState(),
     openings: [],
     idempotency: {},
     createdAt: timestamp,
@@ -1751,6 +1752,9 @@ export function createLocalGameApi({
             catalogById,
             now: timestamp,
           });
+          if (parsed.kind === "memory-code" && parsed.progress.islandPass) {
+            profile.bookState.islandPass = parsed.progress.islandPass;
+          }
         }
       }
       nextState.legacyClaims = { ...(nextState.legacyClaims ?? {}), ...(existingState?.legacyClaims ?? {}) };

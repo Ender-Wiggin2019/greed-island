@@ -1,10 +1,11 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import ImageShareModal from "./ImageShareModal";
 import { canvasToPngResult } from "../utils/share-export";
 import "../styles/license.css";
 
-const LICENSE_ART = "/art/license/license-blank.webp";
+const LICENSE_ART = "/art/license/photo-pass.webp";
+const DEFAULT_PORTRAIT = "/art/license/explorer.webp";
 const CJK_SANS = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif';
 // Island Pop display/numeral faces (loaded by src/styles/tokens.css).
 const CJK_SERIF = '"GI Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
@@ -125,28 +126,105 @@ function drawExportText(ctx, text, x, y, options = {}) {
   ctx.restore();
 }
 
-function drawFittedExportText(ctx, text, x, y, maxWidth, options = {}) {
-  const {
-    size = 24,
-    minSize = 14,
-    weight = 700,
-    color = "#24223d",
-    align = "left",
-    family = "Arial, sans-serif",
-  } = options;
-  const value = String(text ?? "");
-  let fittedSize = size;
-  ctx.save();
-  while (fittedSize > minSize) {
-    ctx.font = `${weight} ${fittedSize}px ${family}`;
-    if (ctx.measureText(value).width <= maxWidth) break;
-    fittedSize -= 1;
-  }
-  ctx.restore();
-  drawExportText(ctx, value, x, y, {
-    ...options,
-    size: fittedSize,
+async function loadPrintFonts() {
+  try {
+    await Promise.all([
+      document.fonts?.load?.('32px "GI Shout"', "HUNTER LICENSE"),
+      document.fonts?.load?.('32px "GI Display"', "猎人协会贪婪之岛成就"),
+      document.fonts?.load?.('32px "GI Numeral"', "0123456789/"),
+    ]);
+  } catch { /* Measure with the system fallback if a typeface is unavailable. */ }
+}
+
+function fittedSize(ctx, { text, size, width, family }) {
+  if (!ctx) return size;
+  ctx.font = `400 ${size}px ${family}`;
+  const measured = ctx.measureText(String(text ?? "")).width;
+  return measured > width - 4 ? size * (width - 4) / measured : size;
+}
+
+// Measurements in the source art's coordinate system. The web card and
+// the PNG export use the same photo aperture and typeset fields.
+const PRINT_WIDTH = 1586;
+const PRINT_HEIGHT = 992;
+const PHOTO = { x: 632, y: 228, size: 224 };
+const SHOUT = '"GI Shout", "Arial Black", sans-serif';
+const INK = "#24223d";
+const MUTED = "#59556d";
+
+function printFields({ playerName, licenseNumber, hunterRank, collection, alt, badgeProgress, stats }) {
+  const fields = [
+    { text: "HUNTER ASSOCIATION", x: 912, y: 237, width: 248, size: 26, family: SHOUT, color: MUTED },
+    { text: "GREED ISLAND", x: 1314, y: 237, width: 148, size: 24, family: SHOUT, align: "right", color: "#226e66" },
+    { text: playerName, x: 909, y: 337, width: 569, size: 85, family: CJK_SERIF },
+    { text: "PERSONAL · NON-TRANSFERABLE", x: 912, y: 448, width: 242, size: 18, family: SHOUT, color: MUTED },
+    { text: licenseNumber, x: 1481, y: 443, width: 309, size: 33, family: NUMERAL, align: "right" },
+  ];
+
+  // Two gold tabs followed by the three smaller mint tabs.
+  const slots = [
+    ["猎人等级", hunterRank, 671, 584, 1009, 156, CJK_SERIF],
+    ["图鉴收录", progressText(collection), 1173, 584, 1508, 156, NUMERAL],
+    ["异画", progressText(alt), 614, 707, 812, 66, NUMERAL],
+    ["卡牌", numberText(stats?.cardsDrawn ?? collection.current), 966, 707, 1164, 66, NUMERAL],
+    ["徽章", progressText(badgeProgress), 1317, 707, 1515, 66, NUMERAL],
+  ];
+  slots.forEach(([label, value, left, y, right, labelWidth, family], index) => {
+    const primary = index < 2;
+    fields.push(
+      { text: label, x: left, y, width: labelWidth, size: primary ? 34 : 30, family: CJK_SERIF, color: MUTED },
+      { text: value, x: right, y, width: right - left - labelWidth - 5, size: primary ? 46 : 37,
+        family, align: "right", color: index === 2 ? "#c82946" : INK },
+    );
   });
+  return fields;
+}
+
+const across = (n) => `${(n / PRINT_WIDTH) * 100}%`;
+const down = (n) => `${(n / PRINT_HEIGHT) * 100}%`;
+
+function LicenseFace({ portraitSrc, fields }) {
+  const [broken, setBroken] = useState(null);
+  const [measure, setMeasure] = useState(null);
+  useEffect(() => {
+    let active = true;
+    loadPrintFonts().then(() => {
+      if (active) setMeasure(document.createElement("canvas").getContext("2d"));
+    });
+    return () => { active = false; };
+  }, []);
+  const photo = portraitSrc && portraitSrc !== broken ? portraitSrc : DEFAULT_PORTRAIT;
+  return (
+    <div className="hunter-license-card" aria-label="猎人通行证">
+      <img className="hunter-license-art" src={LICENSE_ART} alt="" draggable="false" />
+      <img className="hunter-license-photo" src={photo} alt="猎人证件照" draggable="false"
+        onError={() => setBroken(photo)}
+        style={{ left: across(PHOTO.x), top: down(PHOTO.y), width: across(PHOTO.size), height: down(PHOTO.size) }} />
+      {fields.map((field) => {
+        const { text, x, y, width, family, color, align } = field;
+        const left = align === "right" ? x - width : align === "center" ? x - width / 2 : x;
+        const fitted = fittedSize(measure, field);
+        return (
+          <span className="hunter-license-print" key={`${x}-${y}`} style={{
+            left: across(left), top: down(y), width: across(width), color: color || INK,
+            fontFamily: family, fontSize: `${fitted / PRINT_WIDTH * 100}cqi`, textAlign: align || "left",
+          }}>{text}</span>
+        );
+      })}
+    </div>
+  );
+}
+
+function drawFace(ctx, image, portrait, fields) {
+  ctx.drawImage(image, 0, 0, PRINT_WIDTH, PRINT_HEIGHT);
+  const side = Math.min(portrait.naturalWidth, portrait.naturalHeight);
+  ctx.drawImage(portrait, (portrait.naturalWidth - side) / 2, (portrait.naturalHeight - side) / 2,
+    side, side, PHOTO.x, PHOTO.y, PHOTO.size, PHOTO.size);
+  for (const field of fields) {
+    const { text, x, y, family, color, align } = field;
+    const options = { size: fittedSize(ctx, field), family, weight: 400, align };
+    drawExportText(ctx, text, x, y, { ...options, color: color || INK });
+  }
 }
 
 /**
@@ -155,6 +233,7 @@ function drawFittedExportText(ctx, text, x, y, maxWidth, options = {}) {
  */
 export async function renderHunterLicensePngResult({
   playerName = "MASADORA PLAYER",
+  portraitSrc = DEFAULT_PORTRAIT,
   licenseNumber = "GI-0000-0000",
   hunterRank = "LICENSED HUNTER",
   collection = { current: 0, total: 0 },
@@ -163,20 +242,16 @@ export async function renderHunterLicensePngResult({
   badges,
   stats = {},
 }) {
-  const image = await loadImage(LICENSE_ART);
-  try {
-    await Promise.all([
-      document.fonts?.load?.('32px "GI Display"', "猎人协会贪婪之岛成就"),
-      document.fonts?.load?.('32px "GI Numeral"', "0123456789/"),
-    ]);
-  } catch { /* fall back to system faces */ }
+  const [image, portrait] = await Promise.all([
+    loadImage(LICENSE_ART),
+    portraitSrc && portraitSrc !== DEFAULT_PORTRAIT
+      ? loadImage(portraitSrc).catch(() => loadImage(DEFAULT_PORTRAIT))
+      : loadImage(DEFAULT_PORTRAIT),
+    loadPrintFonts(),
+  ]);
   const canvas = document.createElement("canvas");
-  const naturalW = image.naturalWidth || 1600;
-  const naturalH = image.naturalHeight || 1000;
-  // Cap canvas width at 1600px so mobile WebKit never hits canvas memory limits!
-  const scale = naturalW > 1600 ? 1600 / naturalW : 1;
-  canvas.width = Math.round(naturalW * scale);
-  const cardHeight = Math.round(naturalH * scale);
+  canvas.width = PRINT_WIDTH;
+  const cardHeight = PRINT_HEIGHT;
   const achievementList = normalizeAchievements(achievements);
   const badgeProgress = normalizeBadges(badges, achievements);
   const statList = normalizeStats(stats, progress(collection), progress(alt));
@@ -186,97 +261,9 @@ export async function renderHunterLicensePngResult({
   if (!ctx) throw new Error("Canvas export is unavailable");
 
   const width = canvas.width;
-  const height = cardHeight;
-  ctx.drawImage(image, 0, 0, width, cardHeight);
-
-  const totalDrawn = Number(stats?.cardsDrawn ?? 0);
-  drawExportText(ctx, "HUNTER ASSOCIATION", width * 0.395, height * 0.222, {
-    size: width * 0.0125,
-    color: "#524b66",
-    family: CJK_SERIF,
-  });
-  drawExportText(ctx, "GREED ISLAND", width * 0.822, height * 0.222, {
-    size: width * 0.012,
-    color: "#577874",
-    align: "right",
-    family: CJK_SERIF,
-  });
-  drawFittedExportText(ctx, playerName, width * 0.395, height * 0.34, width * 0.52, {
-    size: width * 0.036,
-    minSize: width * 0.015,
-    weight: 800,
-    family: CJK_SERIF,
-  });
-  drawExportText(ctx, "PERSONAL · NON-TRANSFERABLE", width * 0.395, height * 0.452, {
-    size: width * 0.0092,
-    color: "#777289",
-    family: CJK_SERIF,
-  });
-  drawExportText(ctx, licenseNumber, width * 0.945, height * 0.45, {
-    size: width * 0.0145,
-    color: "#3d3a54",
-    align: "right",
-    family: NUMERAL,
-  });
-
-  // Row 1 yellow-tabbed cream pills (y: 54.64%..63.00%)
-  drawExportText(ctx, "HUNTER RANK", width * 0.422, height * 0.568, {
-    size: width * 0.0088,
-    color: "#646f80",
-    family: CJK_SERIF,
-  });
-  drawFittedExportText(ctx, hunterRank, width * 0.422, height * 0.602, width * 0.21, {
-    size: width * 0.017,
-    minSize: width * 0.011,
-    weight: 800,
-    family: CJK_SANS,
-  });
-
-  drawExportText(ctx, "BOOK COMPLETION", width * 0.737, height * 0.568, {
-    size: width * 0.0088,
-    color: "#646f80",
-    family: CJK_SERIF,
-  });
-  drawExportText(ctx, progressText(collection), width * 0.737, height * 0.602, {
-    size: width * 0.017,
-    weight: 800,
-    family: NUMERAL,
-  });
-
-  // Row 2 green-tabbed cream pills (y: 67.84%..74.50%)
-  drawExportText(ctx, "FULL ART", width * 0.392, height * 0.696, {
-    size: width * 0.0078,
-    color: "#646f80",
-    family: CJK_SERIF,
-  });
-  drawExportText(ctx, progressText(alt), width * 0.392, height * 0.724, {
-    size: width * 0.015,
-    weight: 800,
-    color: "#df3f5b",
-    family: NUMERAL,
-  });
-
-  drawExportText(ctx, "CARDS", width * 0.613, height * 0.696, {
-    size: width * 0.0078,
-    color: "#646f80",
-    family: CJK_SERIF,
-  });
-  drawExportText(ctx, numberText(totalDrawn), width * 0.613, height * 0.724, {
-    size: width * 0.015,
-    weight: 800,
-    family: NUMERAL,
-  });
-
-  drawExportText(ctx, "BADGES", width * 0.834, height * 0.696, {
-    size: width * 0.0078,
-    color: "#646f80",
-    family: CJK_SERIF,
-  });
-  drawExportText(ctx, `${numberText(badgeProgress.current)} / ${numberText(badgeProgress.total)}`, width * 0.834, height * 0.724, {
-    size: width * 0.015,
-    weight: 800,
-    family: NUMERAL,
-  });
+  drawFace(ctx, image, portrait, printFields({
+    playerName, licenseNumber, hunterRank, collection: progress(collection), alt: progress(alt), badgeProgress, stats,
+  }));
 
   // Detachable lower field record ledger
   const ledgerTop = cardHeight;
@@ -345,8 +332,14 @@ export async function renderHunterLicensePng(options) {
   return blob;
 }
 
+export function licenseNumberFor(userId) {
+  return String(userId).replaceAll("-", "").slice(0, 12).toUpperCase().match(/.{1,4}/g)?.join("-") || "0000";
+}
+
 export default function HunterLicense({
+  faceOnly = false,
   playerName = "MASADORA PLAYER",
+  portraitSrc = DEFAULT_PORTRAIT,
   licenseNumber = "GI-0000-0000",
   playerNumber,
   hunterRank = "LICENSED HUNTER",
@@ -360,7 +353,6 @@ export default function HunterLicense({
   onExport,
   className = "",
 }) {
-  const cardRef = useRef(null);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const [exportedImage, setExportedImage] = useState(null);
@@ -385,6 +377,7 @@ export default function HunterLicense({
     try {
       const { blob, dataUrl } = await renderHunterLicensePngResult({
         playerName,
+        portraitSrc,
         licenseNumber: displayNumber,
         hunterRank: displayRank,
         collection: collectionProgress,
@@ -403,12 +396,15 @@ export default function HunterLicense({
     }
   };
 
-  const playerNameLength = Array.from(String(playerName ?? "")).length;
-  const playerNameClass =
-    playerNameLength > 22 ? "is-very-long" : playerNameLength > 14 ? "is-long" : "";
+  const fields = printFields({
+    playerName, licenseNumber: displayNumber, hunterRank: displayRank,
+    collection: collectionProgress, alt: altProgress, badgeProgress, stats,
+  });
+
+  if (faceOnly) return <LicenseFace fields={fields} portraitSrc={portraitSrc} />;
 
   return (
-    <article className={`hunter-license-panel ${className}`.trim()} ref={cardRef}>
+    <article className={`hunter-license-panel ${className}`.trim()}>
       {exportError && (
         <p className="hunter-license-error" role="alert">
           导出失败：{exportError}
@@ -416,47 +412,7 @@ export default function HunterLicense({
       )}
 
       <div className="hunter-license-card-wrap">
-        <div className="hunter-license-card" aria-label="猎人通行证">
-          <img className="hunter-license-art" src={LICENSE_ART} alt="" draggable="false" />
-          <div className="hunter-license-overlay">
-            <div className="hunter-license-association">
-              <span>HUNTER ASSOCIATION</span>
-              <span>GREED ISLAND</span>
-            </div>
-            <strong className={`hunter-license-name ${playerNameClass}`.trim()}>{playerName}</strong>
-            <span className="hunter-license-disclaimer">PERSONAL · NON-TRANSFERABLE</span>
-            <span className="hunter-license-number">{displayNumber}</span>
-            <div className="hunter-license-rank">
-              <span className="hunter-license-field-label">Hunter Rank</span>
-              <strong className="hunter-license-field-value">{displayRank}</strong>
-            </div>
-            <div className="hunter-license-progress">
-              <span className="hunter-license-field-label">Book Completion</span>
-              <strong className="hunter-license-field-value">
-                {progressText(collectionProgress)}
-              </strong>
-            </div>
-            <div className="hunter-license-alt">
-              <span className="hunter-license-field-label">Full Art</span>
-              <strong className="hunter-license-field-value">
-                {progressText(altProgress)}
-              </strong>
-            </div>
-            <div className="hunter-license-cards">
-              <span className="hunter-license-field-label">Cards</span>
-              <strong className="hunter-license-field-value">
-                {numberText(stats?.cardsDrawn ?? collectionProgress.current)}
-              </strong>
-            </div>
-            <div className="hunter-license-badges">
-              <span className="hunter-license-field-label">Badges</span>
-              <strong className="hunter-license-field-value">
-                {`${numberText(badgeProgress.current)} / ${numberText(badgeProgress.total)}`}
-              </strong>
-            </div>
-          </div>
-          <div className="hunter-license-gloss" aria-hidden="true" />
-        </div>
+        <LicenseFace fields={fields} portraitSrc={portraitSrc} />
       </div>
 
       <div className="hunter-license-toolbar">

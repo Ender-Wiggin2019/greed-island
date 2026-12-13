@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Lock } from "lucide-react";
-import HunterLicense from "./HunterLicense";
+import HunterLicense, { licenseNumberFor } from "./HunterLicense";
+import { portraits } from "./island-portraits";
 import StoryIcon from "./StoryIcon";
 import { MilestoneGlyph, TrophyCupGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
@@ -318,7 +319,7 @@ function Milestones({ milestones }) {
   );
 }
 
-export default function PlayerLicense({ user, cards, collection, storyProgress, ownedCardIds, onInspect = null }) {
+export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, onInspect = null }) {
   const collectible = cards.filter((card) => card.type !== "gm");
   const alt = new Set(collection.filter((entry) => entry.variant === "alt").map(({ card }) => String(card.id)));
   const normal = new Set(collection.filter((entry) => entry.variant === "normal").map(({ card }) => String(card.id)));
@@ -346,7 +347,7 @@ export default function PlayerLicense({ user, cards, collection, storyProgress, 
   ];
   const earnedMilestones = milestones.filter((m) => m.earned);
   const completedStoryCollections = storyProgress.filter((story) => story.total > 0 && story.owned >= story.total).length;
-  const number = String(user.id).replaceAll("-", "").slice(0, 12).toUpperCase().match(/.{1,4}/g)?.join("-") || "0000";
+  const number = licenseNumberFor(user.id);
   const bookPct = collectible.length ? Math.round((ownedCardIds.size / collectible.length) * 100) : 0;
 
   const trophies = [
@@ -363,7 +364,8 @@ export default function PlayerLicense({ user, cards, collection, storyProgress, 
       </header>
 
       <HunterLicense
-        playerName={user.username || "见习收藏家"}
+        playerName={pass?.name || user.username || "见习收藏家"}
+        portraitSrc={portraits[pass?.portrait]?.src}
         playerNumber={"GI-" + number}
         rank={ownedCardIds.size === collectible.length ? "典藏家" : ownedCardIds.size >= 50 ? "资深收藏家" : "岛上探索者"}
         collection={{ current: ownedCardIds.size, total: collectible.length }}

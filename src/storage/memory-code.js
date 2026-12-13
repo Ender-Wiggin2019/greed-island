@@ -6,6 +6,7 @@
  *
  * Bounded length: ~27 chars (new player) -> ~85 chars (25 cards) -> <= 305 chars (166/166 max). */
 
+import { PORTRAIT_IDS, islandPass } from "../island-pass.js";
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import { clampLuck, MAX_LUCK, RISK_DICE_CHARGE, TORAEMON_POCKET } from "../game-rules.js";
 import {
@@ -276,6 +277,7 @@ export function encodeMemoryCode(
     pocketCharges = 0,
     diceCharges = RISK_DICE_CHARGE.maxCharges,
     username = null,
+    pass = null,
     collection = {},
   } = {},
   { salt = null, edition = 1 } = {},
@@ -287,9 +289,13 @@ export function encodeMemoryCode(
   const safePocket = Math.max(0, Math.min(TORAEMON_POCKET.maxCharges, Math.floor(Number(pocketCharges) || 0)));
   const safeDice = Math.max(0, Math.min(RISK_DICE_CHARGE.ownedMaxCharges, Math.floor(Number(diceCharges) || 0)));
 
+  // The compact code restores a guest, never account credentials.
+  const identity = Number(edition) === 2 ? islandPass(pass) : null;
+  const displayName = identity?.name ?? username;
+  const portraitIndex = identity ? PORTRAIT_IDS.indexOf(identity.portrait) + 1 : 0;
   let nameBytes = new Uint8Array(0);
-  if (typeof username === "string" && username.trim()) {
-    const encoded = utf8ToBytes(username.trim());
+  if (typeof displayName === "string" && displayName.trim()) {
+    const encoded = utf8ToBytes(displayName.trim());
     if (encoded.length <= MAX_USERNAME_BYTES) {
       nameBytes = encoded;
     }
@@ -315,7 +321,7 @@ export function encodeMemoryCode(
   body.push(header0, header1);
 
   writeVarint(body, safeCoins);
-  body.push(((safePocket & 0x03) << 6) | ((safeDice & 0x07) << 3));
+  body.push(((safePocket & 0x03) << 6) | ((safeDice & 0x07) << 3) | portraitIndex);
 
   if (hasUsername) {
     body.push(nameBytes.length);
@@ -471,6 +477,8 @@ export function decodeMemoryCode(rawInput) {
   }
 
   const collection = countsMapToCollectionRecord(countsMap);
+  const portrait = edition === 2 ? PORTRAIT_IDS[(chargesByte & 7) - 1] : null;
+  const pass = islandPass({ name: username, portrait });
   const progress = {
     version,
     edition,
@@ -482,6 +490,7 @@ export function decodeMemoryCode(rawInput) {
     pocketCharges,
     diceCharges,
     username,
+    ...(pass ? { islandPass: pass } : {}),
     collection,
   };
   return {

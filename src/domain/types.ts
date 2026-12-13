@@ -385,6 +385,7 @@ export interface MainStoryEventSpec {
 /* ---------- BookStateV5 ---------- */
 
 export interface BookStateV5 {
+  islandPass?: { name: string; portrait: string } | null;
   bookVersion: number;
   rulesVersion: number;
   activePresetId: BookPresetId;
