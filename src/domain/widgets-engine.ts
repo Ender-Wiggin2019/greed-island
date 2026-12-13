@@ -1227,6 +1227,7 @@ export function evaluateWidgetViews(
       if (hatched) {
         status = "ready";
         ready = false;
+        cooldownRemainingMs = 0;
         statusLine = "已破壳，祝福常驻生效";
         actionLabel = "已觉醒";
         progressRatio = 1;
@@ -1234,6 +1235,7 @@ export function evaluateWidgetViews(
       } else if (curProgress >= eggTarget) {
         status = "ready";
         ready = true;
+        cooldownRemainingMs = 0;
         statusLine = "蛋壳裂开了，可以破壳！";
         actionLabel = "破壳";
       } else {
@@ -1680,7 +1682,8 @@ export function interactWithWidget(
     "pond_stock", "pond_harvest", "feed_gasoline", "exchange",
   ]);
   const isSanctuary = Boolean(SANCTUARY_BASE_MS[cardId] || cardId === "029" || cardId === "036");
-  if (!isSanctuary && manifestItem.cooldownMs > 0 && !bypassCd.has(action) && (entry.cooldownUntil || 0) > now) {
+  const isMasterEgg = EGG_SET.has(cardId) && cardId !== "007";
+  if (!isSanctuary && !isMasterEgg && manifestItem.cooldownMs > 0 && !bypassCd.has(action) && (entry.cooldownUntil || 0) > now) {
     const remainSec = Math.ceil(((entry.cooldownUntil || 0) - now) / 1000);
     throw Object.assign(new Error(`卡片冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
   }
@@ -1726,6 +1729,7 @@ export function interactWithWidget(
     if (curProg >= eggTarget) {
       entry.hatched = true;
       entry.progress = eggTarget;
+      entry.cooldownUntil = 0;
       const expAward = addCopies(bookState, cardId, eggTarget, 2, true);
       result.expAwards.push(expAward);
       result.soundCue = "egg";
@@ -1740,13 +1744,21 @@ export function interactWithWidget(
         awakeDetail: awake?.detail,
       };
     } else {
-      const gain = Math.max(1, Math.round(2 * subMods.growthMult * buffEval.growthExpMult * procMult));
+      if ((entry.cooldownUntil || 0) > now) {
+        const remainSec = Math.ceil(((entry.cooldownUntil || 0) - now) / 1000);
+        throw Object.assign(new Error(`卡片冷却中，剩余 ${remainSec} 秒。`), { code: "WIDGET_ON_COOLDOWN", status: 409 });
+      }
+      const gain = Math.max(1, Math.round(1 * subMods.growthMult * buffEval.growthExpMult * procMult));
       entry.progress = Math.min(eggTarget, Math.floor(Number(entry.progress) || 0) + gain);
-      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
+      const nextProg = entry.progress + passiveSteps;
+      entry.cooldownUntil = nextProg >= eggTarget ? 0 : nextCooldown(manifestItem.cooldownMs);
       result.soundCue = "egg";
       const omens = EGG_HAZY_OMENS[cardId] || ["壳内温热"];
-      const ratio = (entry.progress + passiveSteps) / eggTarget;
-      result.statusText = `掌心温养 +${gain} · ${ratio >= 0.65 ? omens[2] : ratio >= 0.3 ? omens[1] : omens[0]}`;
+      const ratio = Math.min(1, nextProg / eggTarget);
+      result.statusText =
+        nextProg >= eggTarget
+          ? `掌心温养 +${gain} · 蛋壳裂开了，可以破壳！`
+          : `掌心温养 +${gain} · ${ratio >= 0.65 ? omens[2] : ratio >= 0.3 ? omens[1] : omens[0]}`;
       result.rewards.push({ kind: "progress", amount: result.eventProgressDelta, label: `旅途 +${result.eventProgressDelta}` });
     }
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
@@ -2944,6 +2956,7 @@ export function onPackOpenedWidgetsHook(
       entry.custom = { ...(entry.custom || {}), eggPackPts: totalPts % 2 };
       if (stepGain > 0) {
         entry.progress = Math.min(12, Math.floor(Number(entry.progress) || 0) + stepGain);
+        if (entry.progress >= 12) entry.cooldownUntil = 0;
       }
     }
   }

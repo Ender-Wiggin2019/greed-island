@@ -52,9 +52,17 @@ test("unified egg hatching (037–045) keeps secrets pre-hatch, reveals diff on 
   // Pre-hatch 037 does NOT emit buff badge yet
   assert.equal(evaluateActiveBuffs(state, { now }).badges.some((b) => b.cardId === "037"), false);
 
-  // Warm 037 to 12/12 -> crack!
-  interactWithWidget(state, { cardId: "037", action: "primary" }, { now });
-  const crack = interactWithWidget(state, { cardId: "037", action: "primary" }, { now: now + 300_000 });
+  // Warm 037 to 12/12 -> immediately crackable without waiting for warm cooldown!
+  const warmToFull = interactWithWidget(state, { cardId: "037", action: "primary" }, { now });
+  assert.equal(state.widgets!["037"].progress, 12);
+  assert.equal(state.widgets!["037"].cooldownUntil, 0);
+  assert.ok(warmToFull.statusText.includes("+1"));
+  const [readyView] = evaluateWidgetViews(state, { now: now + 1_000, cardIds: ["037"] });
+  assert.equal(readyView.actionLabel, "破壳");
+  assert.equal(readyView.ready, true);
+  assert.equal(readyView.cooldownRemainingMs, 0);
+
+  const crack = interactWithWidget(state, { cardId: "037", action: "primary" }, { now: now + 1_000 });
   assert.equal(crack.meta?.unifiedHatchAnimation, true);
   assert.equal(crack.meta?.hatchedKind, "master_egg");
   assert.equal(evaluateActiveBuffs(state, { now }).badges.some((b) => b.cardId === "037"), true);
@@ -68,6 +76,69 @@ test("unified egg hatching (037–045) keeps secrets pre-hatch, reveals diff on 
     () => interactWithWidget(state, { cardId: "007", action: "primary" }, { now: now + 1000 }),
     /孕育蓄力中/,
   );
+});
+
+test("master egg takes 12 base warms (+1 each), enforces warm CD below 12, and cracks immediately when passive timer hits 12/12 during warm CD", () => {
+  const start = 20_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["038"],
+    widgets: {
+      "038": { cardId: "038", progress: 0, accrualAt: start, cooldownUntil: 0, hatched: false, custom: {} },
+    },
+    cardExp: { "038": 0 },
+  };
+
+  // First warm advances by exactly 1 step (0 -> 1) and enters 3-minute warm cooldown
+  const first = interactWithWidget(state, { cardId: "038", action: "primary" }, { now: start, random: () => 0.99 });
+  assert.equal(state.widgets!["038"].progress, 1);
+  assert.ok(first.statusText.includes("+1"));
+  assert.ok((state.widgets!["038"].cooldownUntil || 0) > start);
+
+  // Warming again while < 12 and in cooldown is still blocked by WIDGET_ON_COOLDOWN
+  assert.throws(
+    () => interactWithWidget(state, { cardId: "038", action: "primary" }, { now: start + 10_000 }),
+    (err: { code?: string }) => err?.code === "WIDGET_ON_COOLDOWN",
+  );
+
+  // Remaining 11 base warms (with passive anchor reset so only manual warms count) reach 12/12 in 12 total warms
+  let t = start;
+  for (let step = 2; step <= 12; step += 1) {
+    t += 3 * 60_000;
+    state.widgets!["038"].accrualAt = t;
+    interactWithWidget(state, { cardId: "038", action: "primary" }, { now: t, random: () => 0.99 });
+    assert.equal(state.widgets!["038"].progress, step);
+  }
+  assert.equal(state.widgets!["038"].cooldownUntil, 0);
+  const crackedAfter12 = interactWithWidget(state, { cardId: "038", action: "primary" }, { now: t + 1_000 });
+  assert.equal(crackedAfter12.meta?.unifiedHatchAnimation, true);
+  assert.equal(state.widgets!["038"].hatched, true);
+
+  // Warm 10 -> 11 right before a 20m passive tick, then passive timer pushes it to 12/12 during the 3m warm CD
+  const passiveState: WidgetEngineBookState = {
+    deck: ["039"],
+    widgets: {
+      "039": { cardId: "039", progress: 10, accrualAt: start - 19.5 * 60_000, cooldownUntil: 0, hatched: false, custom: {} },
+    },
+    cardExp: { "039": 0 },
+  };
+  interactWithWidget(passiveState, { cardId: "039", action: "primary" }, { now: start, random: () => 0.99 });
+  assert.equal(passiveState.widgets!["039"].progress, 11);
+  assert.ok((passiveState.widgets!["039"].cooldownUntil || 0) > start + 60_000);
+
+  // 31 seconds later: 20m passive step ticks -> curProgress = 11 + 1 = 12/12 while warm CD still has ~149s left
+  const tReady = start + 31_000;
+  const [view] = evaluateWidgetViews(passiveState, { now: tReady });
+  assert.equal(view.progressLabel, "12/12");
+  assert.equal(view.actionLabel, "破壳");
+  assert.equal(view.ready, true);
+  assert.equal(view.cooldownRemainingMs, 0);
+
+  // Clicking 破壳 right away succeeds instead of throwing WIDGET_ON_COOLDOWN
+  const hatched = interactWithWidget(passiveState, { cardId: "039", action: "primary" }, { now: tReady });
+  assert.equal(hatched.meta?.unifiedHatchAnimation, true);
+  assert.equal(hatched.meta?.hatchedKind, "master_egg");
+  assert.equal(passiveState.widgets!["039"].hatched, true);
+  assert.equal(passiveState.widgets!["039"].cooldownUntil, 0);
 });
 
 test("004 美肌温泉 accumulates alt-art meter and triggers player-chosen 10-min Alt-Art burst window", () => {

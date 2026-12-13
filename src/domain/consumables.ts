@@ -603,6 +603,7 @@ export function useConsumableCard(
         custom.pausedElapsedMs = (Number(custom.pausedElapsedMs) || 0) + boostMs;
         if (targetId >= "037" && targetId <= "045") {
           w.progress = Math.min(12, (Number(w.progress) || 0) + 4);
+          if (w.progress >= 12) w.cooldownUntil = 0;
         }
         w.custom = custom;
         statusText = `撕下影武者套票代班，「${getCatalogCard(targetId)?.name || targetId}」蓄力进度快进 +30%！`;
