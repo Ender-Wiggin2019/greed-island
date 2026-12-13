@@ -145,7 +145,6 @@
   box-shadow: var(--pop-2);
 }
 .jr-run.pk-adventure { --pk: var(--sea); }
-.jr-run.pk-wilds { --pk: var(--leaf); }
 .jr-run.pk-dorias { --pk: var(--coral); }
 .jr-run.pk-spell { --pk: var(--violet); }
 .jr-run.pk-pure_slot,

@@ -35,7 +35,7 @@ import {
   rollAffixesForPull,
   upgradeAffixRank,
 } from "./book-engine.js";
-import { PACK_LADDER_IDS, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
+import { PACK_LADDER_IDS, addPackVouchers, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
 import {
   battleAction,
   battleView,
@@ -107,7 +107,6 @@ const DUEL_VISIBLE_CARD_IDS = new Set([
   "019", "021", "055", "057", "073", "598", "711", "21449", "25008",
 ]);
 
-const MAX_FREE_PACKS = 99;
 const ANGEL_BREATH_ID = "017";
 const SILVER_HOUND_ID = "098";
 
@@ -815,7 +814,7 @@ export function settleOpenedPack({
     random,
   });
   for (const [pid, cnt] of Object.entries(hookOut.bonusFreePacks || {})) {
-    bookState.freePacks[pid] = Math.min(MAX_FREE_PACKS, int(bookState.freePacks[pid]) + int(cnt));
+    addPackVouchers(bookState.freePacks, pid, cnt);
     book.freePacksGranted[pid] = (book.freePacksGranted[pid] || 0) + int(cnt);
   }
   if (isPaid) {
@@ -927,7 +926,7 @@ export function settleOpenedPack({
       if (tb?.kind === "bubble_phantom") {
         const pct = Number(tb.value) || 35;
         if (random() * 100 < pct && pack?.id && PACK_LADDER_IDS.includes(String(pack.id))) {
-          bookState.freePacks[pack.id] = Math.min(MAX_FREE_PACKS, int(bookState.freePacks[pack.id]) + 1);
+          addPackVouchers(bookState.freePacks, pack.id, 1);
           book.freePacksGranted[pack.id] = (book.freePacksGranted[pack.id] || 0) + 1;
         }
         const left = (Number(tb.chargesLeft) || 1) - 1;
@@ -1034,7 +1033,7 @@ const BOOK_EVENT_KINDS = new Set(["battleWin", "eventDone", "moveSpell", "steal"
 function absorbDelta(bookState, delta, { owned, alts, catalogById, now }) {
   for (const [pid, n] of Object.entries(delta?.freePacks || {})) {
     if (!(n > 0)) continue;
-    bookState.freePacks[pid] = Math.min(MAX_FREE_PACKS, int(bookState.freePacks[pid]) + int(n));
+    addPackVouchers(bookState.freePacks, pid, n);
   }
   const triggers = [];
   // spell-engine already counts battlesWon / eventsDone; onAdventureEvent must not double them.

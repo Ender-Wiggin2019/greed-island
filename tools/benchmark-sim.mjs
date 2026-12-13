@@ -56,7 +56,7 @@ import { isGameDeckCard } from "../src/book-engine.js";
 const CATALOG = rawCatalog.map((c) => ({ ...c, id: String(c.id) }));
 const CATALOG_BY_ID = new Map(CATALOG.map((c) => [c.id, c]));
 const MIN_MS = 60_000;
-const RAIL_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "wilds", "relic"];
+const RAIL_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "relic"];
 const STARTER_PACK_COUNT = PACK_LADDER.filter((p) => p.starterUnlocked).length;
 const TOTAL_PACK_COUNT = PACK_LADDER.length;
 const UNLOCKABLE_PACK_IDS = PACK_LADDER.filter((p) => !p.starterUnlocked).map((p) => p.id);
@@ -299,7 +299,7 @@ function choosePaidPack({ policy, unlockedSet, packById, coins, battleSpellCount
 
   if (policy === "multi_card") {
     // Buy relic only until the first multi-card pack unlocks, then save/buy 2–3 card packs exclusively.
-    const multiOrder = ["slot_trio", "dorias", "wilds"];
+    const multiOrder = ["slot_trio", "dorias"];
     if (unlockedSet.has("spell") && battleSpellCount < 2 && canAfford("spell")) return "spell";
     const anyMultiUnlocked = multiOrder.some((id) => unlockedSet.has(id));
     if (!anyMultiUnlocked) {
@@ -316,7 +316,7 @@ function choosePaidPack({ policy, unlockedSet, packById, coins, battleSpellCount
     // If full_art is unlocked and we're close/rich, save for full_art occasionally
     if (unlockedSet.has("full_art") && coins >= packById.get("full_art").cost) return "full_art";
     // Save for rare / slot_trio / pure_slot once unlocked instead of draining on relic
-    const preferred = ["rare", "slot_trio", "pure_slot", "dorias", "wilds", "relic"];
+    const preferred = ["rare", "slot_trio", "pure_slot", "dorias", "relic"];
     const topUnlockedGoal = preferred.find((id) => unlockedSet.has(id) && id !== "relic");
     if (topUnlockedGoal && coins < packById.get(topUnlockedGoal).cost && topUnlockedGoal !== "rare") {
       // Save up unless already far below goal and starter phase

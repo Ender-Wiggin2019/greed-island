@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { series, thumbURL } from "../game";
 import { packArtId } from "../game-rules";
+import { isRetiredPack } from "../pack-ladder";
 import { getPackImageUrl } from "../utils/opening-assets";
 import { getRarityTier } from "../utils/rarity";
 import { playAffixSelect, playClick } from "../utils/sound";
@@ -150,7 +151,8 @@ export default function OpeningLedger({ history, byId, onInspect }) {
       });
       let run = day.runs[day.runs.length - 1];
       if (!run || run.packId !== packId || packId === "starter") {
-        run = { packId, packName: series[packId]?.title || o.pack?.name || "卡包", key: `${key}-${okey}`, n: 0, cost: 0, from: time, to: time, cards: [], welcome: 0 };
+        const packName = series[packId]?.title || (isRetiredPack(packId) ? "旧版卡包" : o.pack?.name) || "卡包";
+        run = { packId, packName, key: `${key}-${okey}`, n: 0, cost: 0, from: time, to: time, cards: [], welcome: 0 };
         day.runs.push(run);
       }
       run.n += 1;

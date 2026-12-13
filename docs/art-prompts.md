@@ -59,7 +59,13 @@ photorealistic interior, oil painting, painterly brushwork, excessive wood grain
 
 ### 0.5 字体与印刷字效（代码排版 + 烘焙成图）
 
-生图 AI 只出**无字底稿**；卡包与字标上的文字由 `tools/pack-print/` 用 SVG 排版，再用无头 Chromium 烘焙成 PNG / WebP（字体文件内嵌自 `tools/pack-print/fonts/`，不依赖外网）。2026-12 起 Book! 版界面本身也使用同一套字体（`src/assets/fonts/` 子集）。
+v2 的 10 款现行卡包各有[独立插画和印刷母版](../assets/v2/packs/README.md)。包顶采用小号 [GREED ISLAND 罗盘字标](../assets/v2/brand/README.md)，下方以定制中文大字标明包名。卡池和张数用得意黑。封边、插画细节和全部文字参与镭射，字面虹彩随倾角变化，并有一道独立的扫光。用 `node tools/pack-print/bake.mjs` 重建全部包装和游戏顶栏。
+
+#### 历史印刷稿
+
+以下记录旧版卡包的制版方式。现用说明以 v2 原稿目录为准。
+
+生图 AI 只出**无字底稿**，卡包与字标上的文字由 `tools/pack-print/` 用 SVG 排版，再用无头 Chromium 烘焙成 PNG / WebP（字体文件内嵌自 `tools/pack-print/fonts/`，不依赖外网）。2026-12 起 Book! 版界面本身也使用同一套字体（`src/assets/fonts/` 子集）。
 
 | 用途 | 字体 | 授权 | 选择理由 |
 | --- | --- | --- | --- |
@@ -75,13 +81,11 @@ photorealistic interior, oil painting, painterly brushwork, excessive wood grain
 4. 每包专属分段金属渐变（亮顶 → 主色 → 中线暗带 → 反光 → 深色底；基础金、冒险青、生态绿、奇运焰红、咒语紫、指定天蓝、稀有玫红、三连金钴、全幅虹金、初遇橙、十包糖粉、二十包血红），叠 `feSpecularLighting` 左上光源的立体倒角
 5. 斜向白色高光带
 
-卡包标题为单行直立大字（≤4 字 168px，更长自动缩放适配 780px 宽），标题上方是深靛胶囊里的英文系列名（BASIC BOOSTER、DORIAS FORTUNE…）。全幅包额外在标题四周加四芒星，并把主画宝石区域计入烫印遮罩。品牌组合是逐字隆起的 GREED ISLAND 加红缎带「贪婪 ⊕ 之岛」，居中是与 App 图标同源的矢量罗盘（`tools/app-icon/mark.mjs`）。页眉横版字标 `public/art/brand/greed-island-*.webp`（800×200）同样换成矢量罗盘。卡包按 2× 渲染再缩到 1024×1536，字边更干净。
+卡包标题为单行直立大字（≤4 字 168px，更长自动缩放适配 780px 宽），标题上方是深靛胶囊里的英文系列名（BASIC BOOSTER、DORIAS FORTUNE…）。全幅包额外在标题四周加四芒星，并把主画宝石区域计入烫印遮罩。品牌组合是逐字隆起的 GREED ISLAND 加红缎带「贪婪 ⊕ 之岛」，居中是与 App 图标同源的矢量罗盘（`tools/app-icon/mark.mjs`）。卡包按 2× 渲染再缩到 1024×1536，字边更干净。
 
 烘焙同时导出 `<id>-foil.webp` 烫印遮罩（字标与标题的金属字面、上下锯齿封口、侧褶）。游戏里镭射虹彩和金属闪粉只出现在这些区域，对应实体卡包的局部烫印。
 
-重新烘焙：`PW_CORE=<playwright-core 路径>/index.mjs node tools/pack-print/bake.mjs [--only <id>|logo] [--preview]`。打印母版输出到 `美术原稿/shop-v3/卡池选览版-字体重制/`。替换 `public/` 后运行 `node tools/freeze-v1-assets.mjs` 保住第一版字节。
-
-`pure_slot` / `slot_trio` / `full_art` 的无字底稿由 `python3 tools/pack-print/derive-art.py` 从 `relic` / `adventure` / `rare` 按色相区间重配色得到（平涂明暗结构不变，银色封口不动）；若日后补画独立主画，直接覆盖 `无字底稿/<id>.png` 与 SVG 里的 `illustration` 即可。
+该版印刷稿保存在 `美术原稿/shop-v3/卡池选览版-字体重制/`。旧版 `pure_slot`、`slot_trio` 和 `full_art` 利用 `derive-art.py` 调整其他底稿的配色。三款现均有各自的原画。
 
 ---
 
@@ -93,8 +97,8 @@ photorealistic interior, oil painting, painterly brushwork, excessive wood grain
 | 书封 / 书内页 / 卡背 | `public/art/book/*` | 一致（描边略重，可接受），保持 |
 | 导航图标 | `public/art/icons/*.webp` | 一致，保持 |
 | 猎人证 | `public/art/license/*` | 一致，保持 |
-| **卡包 ×4** | `public/art/shop-v3/{relic,adventure,spell,rare}.webp` | 真实镭射薄膜 + 平涂印刷图案，弃用旧圆章 / 缎带模板 |
-| **补充卡包 ×4** | wilds / dorias / milestone-passbook / milestone-dice | 与 starter 一样各自使用独立 wrapper，不复用 relic |
+| **商店卡包 ×7** | `public/art/shop-v3/{relic,spell,dorias,pure_slot,rare,slot_trio,full_art}.webp` | 锯齿银封、平涂印刷图案和局部镭射 |
+| **里程碑礼 ×2** | milestone-passbook / milestone-dice | 幸运存折与风险骰子各用一幅独立插画 |
 | **首次登岛包 ×1** | `public/art/shop-v3/starter.webp` | 首次赠礼专用，不得复用 relic 的产品名或主画面 |
 | **商店场景** | `public/art/shop-v3/masadora-desktop.webp` / `-mobile` | 简洁有体积，厚胡桃木边、墨绿短绒、左上日光与窗边建筑暗示 |
 | **柜台桌面** | `public/art/shop-v3/counter-table*.webp` | 简洁有体积，中心留空（拆包舞台也用它） |
@@ -102,37 +106,13 @@ photorealistic interior, oil painting, painterly brushwork, excessive wood grain
 
 ---
 
-## 2. 卡包（优先级：最高，共 12 张）
+## 2. 卡包（共 10 款）
 
-十二款正式包 = 九款付费阶梯包、两款里程碑礼包、一款首次登岛包 `starter`。统一规格：竖版 **1024×1536**，透明 PNG 无字皮版，包身高度约占画布 90%。
-**新稿原则**：包材是薄而真实的镭射薄膜，有实物商品光感、宽幅受控的虹彩反射和可读的薄膜边缘；只有印刷图案使用卡面同款几何平涂、深靛描边和孔版颗粒。各款使用大面积主题构图（三款重配色派生包与母包共用构图），**不再套用旧的大圆章 + 横向缎带主版式**，不做浮雕金属。
+七款商店包、两款里程碑礼和登岛首包沿用银色锯齿封边和折角。基础包取景于玛莎多拉魔法商店正门，保留条纹雨棚、书形招牌、药水橱窗和台阶上的黑猫。首包采用从街道远眺店铺的视角。每款的构图和镭射选区见[包面原稿目录](../assets/v2/packs/README.md)，生图用的参考与提示词见[生成记录](../assets/v2/packs/prompts.md)。
 
 ### 2.1 包装层级与张数栏
 
-沿用上一版的镭射袋型、锯齿银封、深色品牌区、多层主题插画和大字包名。顶部复用项目红绿罗盘与 GREED ISLAND 字标；主画里的卡背只在指定口袋包出现一次，作为后排口袋里露出的一角。其余包装使用卡牌本身的道具、生物或环境。两款里程碑礼和稀有典藏包保留上一版核心插画。
-
-无字包材由 ImageGen 出图。品牌、正式中文包名和张数栏在 SVG 中单独排印。**包装不剧透内容**（2026-12-09 起）：不再印「卡池选览」/「固定收录」的卡图、编号或卡名，底部只有一枚张数铭牌「每包含 N 张卡牌」，N 取自 `src/pack-ladder.js` 的 `cardsPerPack`（赠礼包取源 SVG 的张数）；三款赠礼包（starter、两款里程碑礼）在铭牌左侧加红色「非卖品」标。想看卡池与概率的玩家走商店里的「卡池与概率」弹窗。源 SVG 里遗留的卡池选览图层烘焙时直接忽略。
-
-```
-Retouch the previous wordless foil wrapper for this exact product. Preserve its closed silver ribbed seals, shallow side folds, controlled rainbow glints, dark header and footer, and the depth and detail of the printed illustration. Replace the repeated card back in the indicated part of the artwork with the specified object or environment. Keep the collector's binder and translucent pocket lips on the designated-pocket design. Leave lettering and the contents legend to the separate typesetting layer. Output one finished wordless wrapper on transparency.
-```
-
-| 卡包 | 主画与局部改绘 | 包装选图 |
-| --- | --- | --- |
-| 基础包 `relic` | 靛蓝包身、金色地图和翻开的铜环集卡册。红色环形涌水之壶置于透明口袋前排，蓝色水流沿书页淌出，后排露出一角卡背。 | № 003 涌水之壶、№ 21449 石头（劣质杂卡） |
-| 冒险包 `adventure` | 青绿浪峰围住海岛，珊瑚红指针斜穿近景。右下的浪花接回海岸线。 | № 101 详细岛屿地图、№ 010 黄金旅游书 |
-| 生态包 `wilds` | 橙翼飞龙掠过浓绿树冠，放大的前爪形成近景，右下蕨丛藏着一窝斑点蛋。 | № 051 掌上飞龙、№ 049 掌上人鱼 |
-| 奇运包 `dorias` | 红绒赌台上，黑色风险骰子从黄金天秤前翻过，弧形金线与硬币呼应。 | № 025 风险骰子、№ 011 黄金天秤 |
-| 咒语包 `spell` | 「偷窥」原画的金色眼睛悬在紫色峡谷中，洋红轨迹绕过瞳孔。 | № 1001 偷窥、№ 1027 追踪 |
-| 指定包 `pure_slot` | 由 `relic` 重配色：藏青包身，集卡册与地图改为冰蓝银色，红色涌水之壶与红色绑带保留。 | № 009 丰收之树、№ 006 产酒之泉 |
-| 稀有包 `rare` | 深梅紫首饰匣托起一颗玫红切面宝石。 | № 081 蓝色行星、№ 012 黄金辞典 |
-| 指定三连 `slot_trio` | 由 `adventure` 重配色：钴蓝浪峰、金色晨空，指针改为浅金。 | № 080 浮游石、№ 087 信念之盾 |
-| 全幅包 `full_art` | 由 `rare` 重配色：黑曜石首饰匣与金边，宝石改为金—珊瑚—玫红—紫—青的虹金棱面。 | № 001 一坪的密林、№ 016 妖精王的忠告（全幅异画图样） |
-| 登岛初遇卡包 `starter` | 日落码头上的棕色旅行袋、折叠岛图和贝壳。袋边挂虎纹脱拉A梦小吊饰。 | № 022 脱拉A梦 |
-| 十包里程碑礼 `milestone-passbook` | 薄荷绿色爱心存折配奶油色双翼，金色钱币落在玫红云层前。 | № 013 幸运存折 |
-| 二十包里程碑礼 `milestone-dice` | 深色二十面骰与一块红面悬在冷紫色裂谷上。 | № 025 风险骰子 |
-
-成品主图为 `public/art/shop-v3/<id>.webp`，另有 128、384、640、1024 像素宽的规格。`美术原稿/shop-v3/卡池选览版/` 下的 `无字底稿/`、`SVG/`、`PNG/` 分别保存插画、排版源文件、透明成品。
+包顶使用小号 GREED ISLAND，中文包名是主标题。印刷层单独排入卡池说明、每包张数和赠礼包的「非卖品」标识。包面不列出固定卡号，玩家可在商店查看卡池与概率。
 
 卡池与内容必须按 `src/pack-ladder.js`（契约见 `docs/gameplay-v4.md` §3）复现，不由生图模型猜测。「常规」= 非 gm、非事件限定保留卡：
 
@@ -140,8 +120,6 @@ Retouch the previous wordless foil wrapper for this exact product. Preserve its 
 | --- | --- | --- | --- | ---: | --- |
 | `starter` | 登岛初遇卡包 | 首次赠礼，免费 | 首次登岛固定内容 | 1 | **022** |
 | `relic` | 基础包 | 10 金币 | 常规 slot + 全部 item（含劣质杂卡） | 1 | — |
-| `adventure` | 冒险包 | 35 金币 | 常规 slot + item | 3 | — |
-| `wilds` | 生态包 | 28 金币 | 生态主题表 − 保留卡 | 2 | — |
 | `dorias` | 奇运包 | 36 金币 | 奇运主题表 − 保留卡 | 2 | — |
 | `spell` | 咒语包 | 45 金币 | 全部 spell | 3 | — |
 | `pure_slot` | 指定包 | 40 金币 | 常规 slot（无杂卡） | 1 | — |
@@ -151,7 +129,7 @@ Retouch the previous wordless foil wrapper for this exact product. Preserve its 
 | `milestone-passbook` | 十包里程碑礼 | 累计付费 10 包后免费 | 固定内容：013 幸运存折 | 1 | **013** |
 | `milestone-dice` | 二十包里程碑礼 | 累计付费 20 包后免费 | 固定内容：025 风险骰子 | 1 | **025** |
 
-`wilds` 精确池：`001, 008, 009, 022, 035, 037, 038, 039, 040, 041, 042, 043, 044, 045, 049, 050, 051, 052, 053, 054, 096, 098, 099, 100, 101, 572, 585, 598, 673, 697, 711, 1217, 7018`。`dorias` 精确池：`011, 012, 013, 015, 018, 020, 024, 025, 027, 029, 043, 045, 046, 057, 060, 062, 073, 074, 075, 076, 077, 078, 079, 084, 089, 097, 607, unnumbered-non-beckoning-cat, unnumbered-cursed-statue-of-lady-luck`。
+`dorias` 精确池：`011, 012, 013, 015, 018, 020, 024, 025, 027, 029, 043, 045, 046, 057, 060, 062, 073, 074, 075, 076, 077, 078, 079, 084, 089, 097, 607, unnumbered-non-beckoning-cat, unnumbered-cursed-statue-of-lady-luck`。
 
 ---
 
@@ -240,8 +218,8 @@ Same walnut counter and emerald felt, near-overhead in early evening. Warm lampl
 
 ## 6. 交付检查清单
 
-1. 十二款卡包放在任意一张卡面原画旁边看：中部印刷图案像同一套卡的周边，顶部品牌预留能对应 `greed-island-768.webp` / `card-back.webp`，包材能读出真实镭射薄膜，但不是金属浮雕。
-2. 十二款袋体都具备同款银色上下热封横纹、侧褶、折角和两条局部露膜；中部艺术主体占画面中部，深色顶部 / 底部可供独立排版层加入正式名称、卡池、固定 ID 与张数。
-3. 卡包输出 128 / 384 / 640 / 1024 WebP；无字 PNG 与排版 SVG / PNG 源稿分别留在 `美术原稿/shop-v3/卡池选览版/`，starter 使用自己的「登岛初遇卡包」层级，不复用 relic 产品名。
+1. 十款卡包放在任意一张卡面原画旁边看：中部印刷图案像同一套卡的周边，顶部品牌预留能对应 `greed-island-768.webp` / `card-back.webp`，包材能读出真实镭射薄膜，但不是金属浮雕。
+2. 十款袋体都具备同款银色上下热封横纹、侧褶、折角和两条局部露膜；中部艺术主体占画面中部，深色顶部 / 底部可供独立排版层加入正式名称、卡池和张数。
+3. 卡包输出 128 / 384 / 640 / 1024 WebP；无字插画与印刷母版分别存放在 `assets/v2/packs/originals/` 和 `assets/v2/packs/prints/`，starter 使用自己的「登岛初遇卡包」层级，不复用 relic 产品名。
 4. 静态店面底图无浮物；`masadora-float-{near,mid,far}.webp` 为透明分层。店面必须在可见窗外安排建筑暗示，俯视柜台 / Book! 桌面只有在构图露出窗外时才加入；桌边只保留少量卡或卡盒。
 5. 星芒、召唤阵、锁扣、水印等平涂资产仍无渐变光影、金属反射、文字、数字、Logo、人脸；翻卡星芒只在原特效层出现，暗部用偏紫深色，不用纯黑。

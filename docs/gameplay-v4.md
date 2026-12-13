@@ -23,7 +23,7 @@
 | 模块 | 文件 | 职责 |
 | --- | --- | --- |
 | Book! 规则核心 | `src/book-engine.js` | 通用词条 v4、专属效果表（100 张 + 道具卡）、页数、卡牌成长经验、金库模型、**开库结算 `simulateVaultHarvest`**、开包触发 `applyPackOpenToBook`、Book! 评估 `evaluateBookDeck`、bookState 归一化/迁移 |
-| 卡包阶梯 | `src/pack-ladder.js`（新） | 9 款卡包定义、卡池构成、事件限定保留卡、解锁条件与进度、解锁立赠 |
+| 卡包阶梯 | `src/pack-ladder.js`（新） | 7 款卡包定义、卡池构成、事件限定保留卡、解锁条件与进度、解锁立赠 |
 | 抽卡与奇运 | `src/game-rules.js` | `drawPack`（排除/强制异画/叠张/路标权重）、奇运（始终积蓄，013 只负责「可见」与回涌）、骰子、旧兼容导出 |
 | 咒语与冒险 | `src/spell-engine.js`（新） | 40 张咒语、9 名 NPC 对决、27 个事件、5 种延后信物 |
 | 动作分发 | `src/adventure-actions.js`（新） | `applyAdventureAction()` 纯函数分发 + `buildAdventureView()` 会话视图；双端唯一入口 |
@@ -93,23 +93,23 @@
 
 「常规卡」= 非 gm、非保留卡、且（014 断缘在 Book! 生效时）不在 `severed` 上。
 
-| 顺位 | id | 短名 | 价格 | 张数 | 卡池 | 解锁条件（任一满足） | 解锁立赠 |
+| 顺位 | id | 短名 | 价格 | 张数 | 卡池 | 解锁条件 | 解锁立赠 |
 | :-: | --- | --- | --: | :-: | --- | --- | --- |
-| 1 | `relic` | 基础包 | 10 | 1 | 常规 slot + 全部 item（含劣质杂卡） | 初始开放 | — |
-| 2 | `adventure` | 冒险包 | 35 | 3 | 常规 slot + item | 初始开放 | — |
-| 3 | `wilds` | 生态包 | 28 | 2 | 生态主题表 − 保留卡 | 邂逅任意 1 只奇兽（不含 022）/ 收录满 4 种 | 生态包 ×1 |
-| 4 | `dorias` | 奇运包 | 36 | 2 | 奇运主题表 − 保留卡 | 开库累计 60 金币 / 拥有 013 或 025 | 奇运包 ×1 |
-| 5 | `spell` | 咒语包 | 45 | 3 | 全部 spell | 收录满 6 种 | 咒语包 ×1 |
-| 6 | `pure_slot` | 指定包 | 40 | 1 | 常规 slot（无杂卡） | 拥有 5 种指定口袋卡（type slot） | 指定包 ×1 |
-| 7 | `rare` | 稀有包 | 90 | 1 | 常规 slot 的 A/S/SS（稀有份额） | 单次开库 ≥100 / 收录满 15 种 | 稀有包 ×1 |
-| 8 | `slot_trio` | 指定三连 | 110 | 3 | 常规 slot | 累计拆 15 包（付费）/ 拥有 12 种指定卡 | 指定三连 ×1 |
-| 9 | `full_art` | 全幅包 | 480 | 1 | 常规 slot，**强制全幅异画**，2 条词条阶位 ≥A（A 50 / S 35 / SS 15） | 单次开库 ≥300 / 收录满 25 种 | 全幅包 ×1 |
+| 1 | `relic` | 基础包 | 10 | 1 | 常规指定卡和道具卡（含劣质杂卡） | 初始开放 | — |
+| 2 | `spell` | 咒语包 | 45 | 3 | 全部咒语卡 | 收录 17 种非咒语卡 且 完成 3 次岛屿旅途 | 咒语包 ×1 |
+| 3 | `dorias` | 奇运包 | 36 | 2 | 奇运主题表剔除保留卡 | 累计购包 280 金币 且 秘宝产出 180 金币 | 奇运包 ×1 |
+| 4 | `pure_slot` | 指定包 | 40 | 1 | 常规指定卡 | 拥有 18 种指定卡 且 完成 7 次岛屿旅途 | 指定包 ×1 |
+| 5 | `rare` | 稀有包 | 90 | 1 | A、S、SS 级常规指定卡 | 收录 35 种非咒语卡 且 秘宝产出 480 金币 | 稀有包 ×1 |
+| 6 | `slot_trio` | 指定三连 | 110 | 3 | 常规指定卡 | 累计购包 1300 金币 且 拥有 32 种指定卡 | 指定三连 ×1 |
+| 7 | `full_art` | 全幅包 | 480 | 1 | 常规指定卡，全幅异画，词条至少 A 级 | 收录 50 种非咒语卡 且 秘宝产出 1200 金币 | 全幅包 ×1 |
+
+旧存档加载时，未用的生态包券每张换两张基础包券，冒险包券每张换三张基础包券。转换后去掉旧券与退役包的解锁记录。已完成的剧情和过去的拆包记录保留。
 
 导出：
 ```js
 export const PACK_LADDER;                // 上表，含 { id, name(短名), cost, cardsPerPack, filter, ranks?, forceAlt?, affixFloor?, unlock: [{kind, target, cards?, label}] , gift: true|false }
 export const RESERVED_EVENT_CARD_IDS;    // Set
-export const THEMED_PACK_CARD_IDS;       // { wilds: Set, dorias: Set }（沿用旧表）
+export const THEMED_PACK_CARD_IDS;       // { dorias: Set }
 export const PACK_UNLOCK_RULES;          // { [id]: { id, starterUnlocked, unlockHint, unlockTitle, conditions } } 旧形状兼容
 export function isRegularCard(card, { severed = [] } = {});
 export function packPool(cards, pack, { severed = [] } = {});           // 数组

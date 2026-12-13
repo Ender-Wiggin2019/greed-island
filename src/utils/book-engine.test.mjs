@@ -404,8 +404,8 @@ test("vault 006 wine ladder 10→25→45→75→115→170 (top grows with level)
   const { state, owned } = book(["009"]);
   const full = performHarvest({ bookState: state, ownedCardIds: owned, catalogById, now: 999 * MIN, random: () => 0.5 });
   assert.equal(full.coins, 90);
-  assert.deepEqual(full.harvest.freePacksGranted, { wilds: 1 });
-  assert.equal(state.freePacks.wilds, 1);
+  assert.deepEqual(full.harvest.freePacksGranted, { relic: 1 });
+  assert.equal(state.freePacks.relic, 1);
   assert.equal(state.vaults["009"].banked, 0);
   // two packs ripen one fruit
   const t = book(["009"]);
@@ -566,7 +566,7 @@ test("pack open: BookTrigger shape, instant pulls (052 / 060 / 029 / 053 / 099),
     if (t.progress) assert.deepEqual(Object.keys(t.progress).sort(), ["max", "text", "value"]);
   }
   assert.equal(res.instantCoins, 25);
-  assert.deepEqual(res.freePacksGranted, { pure_slot: 1, wilds: 1, spell: 1 });
+  assert.deepEqual(res.freePacksGranted, { pure_slot: 1, relic: 1, spell: 1 });
   assert.equal(state.freePacks.pure_slot, 1, "already applied to bookState");
   const spells = res.bonusDraws.filter((d) => d.from === "060");
   assert.equal(spells.length, 2);
@@ -729,7 +729,7 @@ test("normalizeBookState: v4 defaults, clamps, unknown ids dropped, rev kept", (
   assert.equal(s.tutorial.step, "done");
   for (const key of ["affixStacks", "effects", "adventure", "lastPack", "pendingUnlocks", "shatteredLog", "wishesUsed"]) assert.ok(key in s, key);
   assert.deepEqual(s.effects, { signpost: null, nextPack: { extraCards: 0, unownedBoost: false }, clue: null });
-  assert.equal(THEMED_PACK_CARD_IDS.wilds.has("022"), true, "game-rules still imports the themed tables");
+  assert.equal(THEMED_PACK_CARD_IDS.dorias.has("013"), true, "game-rules still imports the themed tables");
 });
 
 test("beta migration builder stays deterministic and lands on the tutorial-done path", () => {

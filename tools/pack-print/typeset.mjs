@@ -1,5 +1,4 @@
-/* Greed Island print typography — shared by the pack wrappers and the brand
- * wordmark. Everything here returns plain SVG strings; bake.mjs renders them
+/* Greed Island print typography — for the legacy pack wrappers. Everything here returns plain SVG strings; bake.mjs renders them
  * in headless Chromium with the fonts embedded and saves flat images, so the
  * game never pays for live text effects.
  *
@@ -254,20 +253,6 @@ export function packFooter({ count, cx, cy, accent = "#ffd23f", promo = false, p
       <text data-flow data-gap="6" y="${cy + 11}" font-family="${HAN}" font-size="31" letter-spacing="2" fill="${CREAM}">张卡牌</text>
     </g>
   </g>`;
-}
-
-/** Horizontal header lockup: compass emblem + swelling wordmark, fits w×h. */
-export function inlineLogo({ metrics, width = 800, height = 200 }) {
-  const size = 124;
-  const markW = 176;
-  const cx = markW + (width - markW) / 2 + 2;
-  const word = swellWord({ text: "GREED ISLAND", cx, baseline: height / 2 + size * 0.42, size, metrics, swell: 0.36, arch: 0.09, extrude: 7 });
-  const s = Math.min(1, (width - markW - 36) / word.width);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
-    <g transform="translate(${cx} ${height / 2}) scale(${f2(s)}) translate(${-cx} ${-height / 2})">${word.svg}</g>
-    ${compassMark(markW / 2 + 4, height / 2 - 4, markW / 2 - 4)}
-    ${sparkle(width - 26, 30, 18, "#ffe14a", 10)}${sparkle(markW + 6, 28, 12)}
-  </svg>`;
 }
 
 /** In-page script: auto-fit [data-fit] groups, size subtitle pills, lay out footer plates. */

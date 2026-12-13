@@ -7,6 +7,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { isRetiredPack } from "./pack-ladder.js";
 import {
   BarChart3,
   Crown,
@@ -297,7 +298,7 @@ function Game() {
       .then(([c, p]) => {
         if (!dead) {
           setCards(c.cards);
-          setPacks(p.packs);
+          setPacks(p.packs.filter(pack => !isRetiredPack(pack.id)));
           setInit("ready");
         }
       })

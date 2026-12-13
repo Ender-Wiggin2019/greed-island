@@ -26,7 +26,6 @@ test("formal pack IDs resolve to their own responsive wrapper artwork", () => {
     "starter",
     "relic",
     "adventure",
-    "wilds",
     "dorias",
     "rare",
     "spell",

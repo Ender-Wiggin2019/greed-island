@@ -47,7 +47,7 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
     storyPackCounter: 0,
   };
 
-  // Chapter 1: 10 non-spell cards AND 3 widget actions unlocks wilds (0 luck!)
+  // Chapter 1: 10 non-spell cards AND 3 widget actions award two basic vouchers without re-unlocking a pack
   const ch1 = triggerJourneyEvent(state, {
     facts: { uniqueOwned: 10, paidPacksCount: 5, widgetActions: 3 },
     collection: {},
@@ -57,7 +57,9 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
   assert.equal(ch1.kind, "main_story");
   assert.equal(ch1.storyId, "story_02_wilds_forest");
   assert.equal(ch1.luckDelta, 0);
-  assert.deepEqual(ch1.freePacks, { wilds: 1 });
+  assert.deepEqual(ch1.freePacks, { relic: 2 });
+  assert.equal(ch1.unlockedPackId, null);
+  assert.deepEqual(state.unlockedPacks, ["relic"]);
 
   // Deduplication guard: if pack ladder already unlocked & gifted spell, Ch.2 rewards coins instead of a 2nd free pack!
   state.unlockedPacks.push("spell");

@@ -22,7 +22,7 @@
  * ============================================================================ */
 
 import { islandPass } from "./island-pass.js";
-import { computeUnlockedPackIds, packProgressMeta } from "./pack-ladder.js";
+import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
 
 // NOTE: BOOK_GAMEPLAY_VERSION gates the one-time v1 -> v2 beta migration in both
 // runtimes. Rules v3 / v4 are data-compatible upgrades handled inside
@@ -41,7 +41,6 @@ export const BASE_PER_FULL_RETURN = 32;
 const MAX_DICE_STREAK = 12;
 const MAX_SEVER_SLOTS = 12;
 const SHATTER_LOG_SIZE = 5;
-const MAX_FREE_PACKS = 99;
 
 /* ---------- Pages ---------- */
 
@@ -117,7 +116,7 @@ function safeRandom(random) {
 }
 
 const PACK_SHORT_NAMES = Object.freeze({
-  relic: "基础包", adventure: "冒险包", wilds: "生态包", dorias: "奇运包", spell: "咒语包",
+  relic: "基础包", adventure: "冒险包", dorias: "奇运包", spell: "咒语包",
   pure_slot: "指定包", rare: "稀有包", slot_trio: "指定三连", full_art: "全幅包", starter: "基础包",
 });
 const packName = (id) => PACK_SHORT_NAMES[id] || "卡包";
@@ -447,7 +446,7 @@ export const VAULT_DEFS = Object.freeze({
   "046": Object.freeze({ kind: "charges", name: "沐浴金池", intervalMs: 480000, perChargeByLevel: Object.freeze([20, 27, 34, 41, 48]), maxChargesByLevel: Object.freeze([2, 2, 2, 3, 3]), waterBoost: 1.5 }),
   "008": Object.freeze({ kind: "pond", name: "等差养鱼池", intervalMs: 240000, packStep: 1, step: 5, capByLevel: Object.freeze([120, 180, 240, 300, 360]) }),
   "006": Object.freeze({ kind: "wine", name: "陈酿酒坛", intervalMs: 360000, packStep: 1, ladder: Object.freeze([0, 10, 25, 45, 75, 115, 170]), topByLevel: Object.freeze([170, 200, 235, 265, 300]) }),
-  "009": Object.freeze({ kind: "tree", name: "四季果树", intervalMs: 360000, packsPerUnit: 2, perUnit: 15, maxUnits: 6, fullBonusPack: "wilds" }),
+  "009": Object.freeze({ kind: "tree", name: "四季果树", intervalMs: 360000, packsPerUnit: 2, perUnit: 15, maxUnits: 6, fullBonusPack: "relic" }),
   "098": Object.freeze({ kind: "pile", name: "吞金银盆", onDupByLevel: Object.freeze([10, 14, 18, 21, 24]), capByLevel: Object.freeze([160, 185, 210, 235, 260]) }),
   "089": Object.freeze({ kind: "pile", name: "贪婪国库", taxPct: 25, onWin: 25, capByLevel: Object.freeze([200, 230, 260, 290, 320]) }),
 });
@@ -626,7 +625,7 @@ const EX = {
   "050": { name: "进化", text: (s) => `每只奇兽底金 +${s.per.base}`, per: { by: "creature", base: 6 }, growth: true, lv: { "per.base": [6, 10, 14, 18, 22] } },
   "051": { name: "龙息", text: (s) => `开库 ×${fmtNum(s.xmult)}`, xmult: 1.3, growth: true, lv: { xmult: [1.3, 1.5, 1.7, 1.95, 2.2] }, awake: { battle: { shieldBreak: true } } },
   "052": { name: "献珠", text: "抽到立得 25 金币", instant: { coins: 25 }, pearl: { every: 24, coins: 48 } },
-  "053": { name: "虫王", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 }, instant: { voucher: "wilds" } },
+  "053": { name: "虫王", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 }, instant: { voucher: "relic" } },
   "054": { name: "羽化", text: (s) => `开库 ×${fmtNum(s.xmult)}`, xmult: 1.2, growth: true, lv: { xmult: [1.2, 1.35, 1.5, 1.65, 1.8] } },
   // 055–063 · 商店街
   "055": { name: "复仇", text: "记仇满 3，开库 ×2", revenge: 2, growth: true },
@@ -1337,18 +1336,19 @@ export function normalizeBookState(raw, {
     keep: (id) => !hasCatalog || catalogById.get(id)?.type === "spell",
   });
   const freePacks = cleanCountMap(raw.freePacks, { max: MAX_FREE_PACKS });
-  if (freePacks.adventure > 0) {
-    // Lossless retirement of legacy "adventure" vouchers: 1 adventure pack (3 cards) -> 3 basic pack vouchers.
-    freePacks.relic = Math.min(MAX_FREE_PACKS, (freePacks.relic || 0) + freePacks.adventure * 3);
-    delete freePacks.adventure;
+  // The old per-pack limit applied to each inventory separately.
+  if (freePacks.relic === MAX_FREE_PACKS) {
+    const stacks = 1 + Object.values(RETIRED_PACK_SIZES).reduce((sum, size) => sum + size, 0);
+    freePacks.relic = clampInt(raw.freePacks.relic, 0, MAX_FREE_PACKS * stacks);
   }
+  convertRetiredVouchers(freePacks);
   const unlockedPacks = cleanIdList(["relic", ...(Array.isArray(raw.unlockedPacks) ? raw.unlockedPacks : [])], {
     max: 32,
-    keep: (id) => id !== "adventure",
+    keep: (id) => !isRetiredPack(id),
   });
   const pendingUnlocks = cleanIdList(raw.pendingUnlocks, {
     max: 32,
-    keep: (id) => id !== "adventure",
+    keep: (id) => !isRetiredPack(id),
   });
 
   const lastPackRaw = isObj(raw.lastPack) ? raw.lastPack : {};
@@ -2322,7 +2322,7 @@ export function applyHarvestToBookState(bookState, harvest) {
   }
   if (Array.isArray(harvest.nextDeck) && harvest.nextDeck.length === state.deck.length) state.deck = harvest.nextDeck.map(String);
   for (const [pid, count] of Object.entries(harvest.freePacksGranted || {})) {
-    state.freePacks[pid] = Math.min(MAX_FREE_PACKS, (Number(state.freePacks[pid]) || 0) + Number(count));
+    addPackVouchers(state.freePacks, pid, count);
   }
   if (harvest.nextDiceStreak != null) state.diceStreak = clampInt(harvest.nextDiceStreak, 0, MAX_DICE_STREAK);
   if (Array.isArray(harvest.roamSeen)) state.roam = { seen: harvest.roamSeen };
@@ -2722,7 +2722,7 @@ export function applyPackOpenToBook({
 
   // --- 7. Bookkeeping ---
   for (const [pid, k] of Object.entries(freePacksGranted)) {
-    state.freePacks[pid] = Math.min(MAX_FREE_PACKS, (Number(state.freePacks[pid]) || 0) + k);
+    addPackVouchers(state.freePacks, pid, k);
   }
   state.stats.newCards += a.newCount;
   state.settledPacks += 1;

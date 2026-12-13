@@ -109,7 +109,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(catalog.body.cards.find((card) => card.id === 'spell-0').limitText, '∞');
 
   const packs = await client.request('/api/packs');
-  assert.deepEqual(packs.body.defaultOrder, ['relic', 'wilds', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
+  assert.deepEqual(packs.body.defaultOrder, ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'relic'), {
     id: 'relic', name: '基础包', cost: 10, cardsPerPack: 1, filter: 'slot_item', altChance: 1,
   });
@@ -232,7 +232,7 @@ test('rare pack unlocks by ladder conditions, gifts one free pack, then charges 
   assert.equal(lockedRare.body.error.details.packId, 'rare');
   assert.match(lockedRare.body.error.details.unlockHint, /480/);
   const ladder = (await client.request('/api/auth/me')).body.adventure.packLadder;
-  assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'wilds', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
+  assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
   assert.equal(ladder.find((entry) => entry.id === 'rare').unlocked, false);
 
   // 35 non-spell collected cards AND 480 widget/harvest coins meet the rare-pack condition:
@@ -1214,11 +1214,19 @@ test('adventure/ack clears a pending unlock banner and rejects unknown acknowled
   const { client, userId } = await adventureClient(t);
   await client.request('/api/auth/me');
   const book = storedBook(client, userId);
-  book.pendingUnlocks = ['wilds'];
+  book.pendingUnlocks = ['wilds', 'spell'];
+  book.unlockedPacks = ['relic', 'wilds', 'spell'];
+  book.freePacks = { relic: 1, wilds: 2 };
   writeBook(client, userId, book);
-  assert.deepEqual((await client.request('/api/auth/me')).body.adventure.pendingUnlocks, ['wilds']);
+  const migrated = (await client.request('/api/auth/me')).body.adventure;
+  assert.deepEqual(migrated.pendingUnlocks, ['spell']);
+  assert.deepEqual(migrated.freePacks, { relic: 5 });
+  assert.equal(migrated.packLadder.some(p => p.id === 'wilds'), false);
+  const retired = await post(client, 'packs/wilds/open', {});
+  assert.equal(retired.response.status, 404);
+  assert.equal(retired.body.error.code, 'PACK_NOT_FOUND');
 
-  const ack = await post(client, 'adventure/ack', { kind: 'unlock', packId: 'wilds' });
+  const ack = await post(client, 'adventure/ack', { kind: 'unlock', packId: 'spell' });
   assert.equal(ack.response.status, 200);
   assertAdventureEnvelope(ack.body);
   assert.equal(ack.body.coinDelta, 0);

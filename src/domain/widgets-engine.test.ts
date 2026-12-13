@@ -14,6 +14,23 @@ import {
 import { commitBookPresetDraft } from "./book-presets.ts";
 import { applyRiskDiceRoll } from "../game-rules.js";
 
+test("a full tree and completed map award usable vouchers even with a stale pack list", () => {
+  const now = 2_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["009", "100"],
+    unlockedPacks: ["relic", "wilds"],
+    widgets: { "009": { cardId: "009", charges: 6, accrualAt: now } },
+    blankMapProgress: 8,
+  };
+
+  const claim = (cardId: string) => interactWithWidget(state, { cardId, action: "primary" }, { now });
+  assert.deepEqual(claim("009").freePacks, { relic: 1 });
+  assert.deepEqual(claim("100").freePacks, { relic: 1 });
+  state.unlockedPacks = ["relic", "pure_slot"];
+  state.blankMapProgress = 8;
+  assert.deepEqual(claim("100").freePacks, { pure_slot: 1 });
+});
+
 test("simplified pocket creatures (049/050/051) have zero stance clutter and scale with 001 一坪的密林", () => {
   const now = 2_000_000;
   // 001 on the LEFT of 049/050/051 doubles all 3 creatures!

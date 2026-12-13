@@ -2307,10 +2307,8 @@ export function interactWithWidget(
     const unlocked = Array.isArray(bookState.unlockedPacks) ? bookState.unlockedPacks : null;
     const rewardPackId = !unlocked || unlocked.includes("pure_slot")
       ? "pure_slot"
-      : unlocked.includes("wilds")
-        ? "wilds"
-        : "relic";
-    const rewardPackLabel = rewardPackId === "pure_slot" ? "指定包券" : rewardPackId === "wilds" ? "生态包券" : "基础包券";
+      : "relic";
+    const rewardPackLabel = rewardPackId === "pure_slot" ? "指定包券" : "基础包券";
     result.freePacks[rewardPackId] = 1;
     result.soundCue = "stamp";
     result.statusText = `空白地图绘满全岛！获赠「101 详细岛屿地图」与${rewardPackLabel} ×1！`;
@@ -2796,12 +2794,9 @@ export function interactWithWidget(
   result.statusText = `领取「${manifestItem.title}」${accrued} 份产出，入账 +${coins} 金币${doubleProc ? "（双倍触发！）" : ""}！`;
   result.rewards.push({ kind: "coins", amount: coins, label: `+${coins} 金币` });
   if (cardId === "009" && accrued >= 6) {
-    const unlocked = Array.isArray(bookState.unlockedPacks) ? bookState.unlockedPacks : null;
-    const bonusPackId = !unlocked || unlocked.includes("wilds") ? "wilds" : "relic";
-    const bonusPackLabel = bonusPackId === "wilds" ? "生态包券" : "基础包券";
-    result.freePacks[bonusPackId] = 1;
-    result.statusText += ` 满树金果额外掉落${bonusPackLabel} ×1！`;
-    result.rewards.push({ kind: "pack", amount: 1, label: `${bonusPackLabel} ×1` });
+    result.freePacks.relic = 1;
+    result.statusText += ` 满树金果额外掉落基础包券 ×1！`;
+    result.rewards.push({ kind: "pack", amount: 1, label: "基础包券 ×1" });
   }
   bookState.stats = { ...(bookState.stats || {}), lastBigCoinGain: Math.max(coins, Number(bookState.stats?.lastBigCoinGain) || 0) };
   result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;

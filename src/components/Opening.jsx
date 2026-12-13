@@ -106,7 +106,6 @@ const PACK_PALETTE = {
   spell: ["#9df8cb", "#ffe494", "#55cf9e", "#ffffff"],
   relic: ["#f2a8ff", "#ffe596", "#c678ff", "#ffffff"],
   adventure: ["#ffd982", "#ff9e5e", "#fff4c7", "#8be8ff"],
-  wilds: ["#8ff5c6", "#ffe494", "#58c2ff", "#ffffff"],
   dorias: ["#ffd83d", "#c973ff", "#ff9124", "#ffffff"],
   rare: ["#fff4b0", "#d8ad55", "#8cf0ce", "#ffffff"],
 };

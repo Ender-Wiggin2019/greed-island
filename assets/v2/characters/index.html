@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>贪婪之岛 Book! · 人物原画集</title>
+  <style>
+    :root { color-scheme:dark; --ink:#180f39; --paper:#fff8e6; --sun:#ffe150; --mint:#6ef0cc; }
+    * { box-sizing:border-box }
+    body { margin:0; color:var(--paper); background:#352069; font:16px/1.4 "PingFang SC","Microsoft YaHei",sans-serif }
+    main { max-width:1300px; margin:auto; padding:0 4.3% 32px }
+    header, hgroup, .grid span, footer { display:flex; align-items:center; justify-content:space-between; gap:8px }
+    header { padding:30px 0 21px; border-bottom:2px solid #ffffff36 }
+    h1,h2,p { margin:0 }
+    h1 { display:flex; align-items:center; gap:17px; font-size:clamp(24px,3.2vw,40px); letter-spacing:1px; line-height:1.25 }
+    .wordmark { display:inline-block; background:var(--sun); color:var(--ink); padding:1px 12px 3px 8px; font:italic 1000 1.04em/1.15 "Arial Black",Arial,sans-serif; letter-spacing:-.065em; border:3px solid var(--ink); box-shadow:3px 4px 0 var(--ink); transform:rotate(-4deg); border-radius:8px }
+    .edition { text-align:right; font-weight:650; font-size:15px; letter-spacing:1px }
+    .edition small { display:block; color:var(--mint); font:800 12px/1.7 Arial,sans-serif; letter-spacing:1.7px }
+    section { padding:24px 0 14px }
+    #portraits { padding:0 0 30px }
+    hgroup { margin:0 0 16px }
+    #portraits hgroup { margin-top:22px }
+    h2 { display:flex; gap:12px; align-items:center; font-size:23px; line-height:1.2; letter-spacing:.04em }
+    h2 i { font:bold italic 22px/1 Arial,sans-serif; color:var(--sun); letter-spacing:-.03em }
+    hgroup p { font-size:14px; font-weight:600; color:#e5dbff; font-variant-numeric:tabular-nums }
+    .grid { display:grid; gap:20px 16px; grid-template-columns:repeat(5,minmax(0,1fr)) }
+    #groups .grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    #sheets .grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+    .grid a { display:block; background:var(--paper); color:var(--ink); border:3px solid var(--ink); border-radius:15px; overflow:hidden; text-decoration:none; box-shadow:3px 5px var(--ink); transition:transform .12s ease }
+    .grid a:hover,.grid a:focus-visible { transform:translateY(-3px); outline:3px solid var(--sun) }
+    img { display:block; width:100%; height:auto; border-bottom:2px solid var(--ink) }
+    .grid span { padding:10px 12px; flex-wrap:wrap; line-height:1.15 }
+    .grid b { font-size:17px; font-weight:850 }
+    .grid small { color:#655385; font:700 11px/1.25 Arial,sans-serif; letter-spacing:.04em; text-transform:uppercase }
+    footer { margin-top:28px; padding-top:16px; border-top:2px solid #ffffff36; color:#e5dbff; font-size:14px; flex-wrap:wrap }
+    footer a { color:var(--mint); text-underline-offset:4px; margin-right:16px }
+    @media (max-width:960px) {
+      .grid { gap:14px 10px }
+      .grid span { padding:8px; gap:3px }
+      .grid b { font-size:15px }
+      .grid small { font-size:10px }
+      #portraits .grid small { display:block; width:100% }
+    }
+    @media (max-width:720px) {
+      main { padding:0 16px 20px }
+      .grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+      #groups .grid,#sheets .grid { grid-template-columns:1fr }
+      h1 { gap:10px; font-size:clamp(19px,5.3vw,28px) }
+      header { padding:20px 0 16px }
+      .wordmark { padding-inline:6px 8px }
+      .edition { font-size:12px; letter-spacing:0 }
+      .edition small { font-size:9px; letter-spacing:.5px }
+      h2,h2 i { font-size:18px }
+      hgroup p { font-size:11px }
+      #sheets hgroup { flex-wrap:wrap }
+      section { padding-top:16px }
+      #portraits { padding-bottom:14px }
+    }
+    @media (prefers-reduced-motion:reduce) { .grid a { transition:none } }
+    #proof { padding:0 0 24px; border-bottom:2px solid #ffffff36 }
+    #proof hgroup { margin:23px 0 20px; flex-wrap:wrap }
+    .spread { display:grid; grid-template-columns:1.5fr 1fr; align-items:center; gap:3.2% }
+    .sample { width:100%; position:relative; container-type:inline-size; aspect-ratio:1586/992; border-radius:6.5% / 10.4%; overflow:hidden; box-shadow:4px 6px 0 var(--ink) }
+    .sample img { border:0 }
+    .versions { display:flex; gap:9px; flex-wrap:wrap; align-items:center }
+    .versions label { position:relative; cursor:pointer }
+    .versions input { position:absolute; opacity:0; inset:0; margin:0; width:100%; height:100%; cursor:pointer }
+    .versions span { display:block; background:#58418d; color:var(--paper); border:2px solid var(--ink); box-shadow:2px 3px 0 var(--ink); border-radius:10px; padding:7px 13px; font-size:14px; font-weight:700 }
+    .versions input:checked + span { background:var(--sun); color:var(--ink) }
+    .versions input:focus-visible + span { outline:3px solid var(--mint); outline-offset:2px }
+    #photo { position:absolute; top:calc(228 / 992 * 100%); left:calc(632 / 1586 * 100%); width:calc(224 / 1586 * 100%); height:calc(224 / 992 * 100%); object-fit:cover }
+    #person { position:absolute; left:calc(909 / 1586 * 100%); top:calc(337 / 992 * 100%); transform:translateY(-50%); font:bold 4.75cqi/1.15 "PingFang SC","Microsoft YaHei",sans-serif; color:#24223d; letter-spacing:.02em }
+    .sample[data-view="B"] { aspect-ratio:1585/992 }
+    .sample[data-view="B"] #person { left:calc(617 / 1585 * 100%) }
+    .sample[data-view="B"] #photo { top:calc(317 / 992 * 100%); left:calc(135 / 1585 * 100%); width:calc(315 / 1585 * 100%); height:calc(315 / 992 * 100%) }
+    /* Keep the printed gold seal in front of the lower corner of the photo. */
+    .sample[data-view="B"]::after {
+      content:""; position:absolute; inset:0; pointer-events:none;
+      background:url("../license/typeset-sample-b.png") center / 100% 100% no-repeat;
+      clip-path:circle(calc(77 / 1585 * 100cqi) at calc(435 / 1585 * 100%) calc(644 / 992 * 100%));
+    }
+    .picker { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:13px 11px; align-items:start }
+    .picker button,.blank { font:650 13px/1.25 "PingFang SC","Microsoft YaHei",sans-serif; background:none; padding:0; margin:0; color:var(--paper); border:0; cursor:pointer; text-align:center }
+    .picker button img,.blank i { display:block; margin:0 0 7px; border:2px solid var(--ink); width:100%; aspect-ratio:1; border-radius:12px; box-shadow:2px 3px var(--ink) }
+    .picker button[aria-pressed="true"] { color:var(--sun) }
+    .picker button[aria-pressed="true"] img { outline:3px solid var(--sun); outline-offset:1px }
+    .picker button:focus-visible,.picker a:focus-visible { outline:2px solid var(--mint); outline-offset:3px }
+    .picker button:hover img,.blank:hover i { border-color:var(--mint) }
+    .blank { text-decoration:none }
+    .blank i { display:flex; align-items:center; background:#503b83; padding:5px }
+    .blank img { width:100%; height:auto; border:0; border-radius:5px }
+    .links { display:flex; margin-top:18px; flex-wrap:wrap; gap:9px 18px; align-items:center; color:#d4c9eb; font-size:14px }
+    .links a { color:var(--mint); text-underline-offset:4px; font-weight:650 }
+    #portraits .grid { display:flex; justify-content:center; flex-wrap:wrap }
+    #portraits .grid a { width:calc((100% - 64px) / 5) }
+    details { margin-top:24px; padding-top:18px; border-top:2px solid #ffffff36 }
+    summary { cursor:pointer; color:var(--paper); font-size:17px; font-weight:650 }
+    details .grid { margin-top:20px }
+    @media (max-width:960px) {
+      #portraits .grid a { width:calc((100% - 40px) / 5) }
+      .picker { gap:10px 7px }
+      .picker button,.blank { font-size:12px }
+    }
+    @media (max-width:830px) {
+      .spread { grid-template-columns:1fr; gap:20px }
+      .picker { gap:12px 10px }
+      .picker button img,.blank i { margin-bottom:5px; border-radius:9px }
+      #proof hgroup { margin:16px 0 }
+      .versions span { font-size:12px; padding:6px 9px }
+      .links { font-size:13px }
+    }
+    @media (max-width:720px) {
+      #portraits .grid a { width:calc((100% - 10px) / 2) }
+      #portraits hgroup { flex-wrap:wrap }
+      .picker button,.blank { font-size:clamp(10px,3vw,13px) }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section id="proof" aria-labelledby="proof-label">
+      <header>
+        <h1><span class="wordmark" lang="en">Book!</span>人物原画集</h1>
+        <div class="edition">贪婪之岛 · V2<small lang="en">ART ARCHIVE</small></div>
+      </header>
+      <hgroup>
+        <h2 id="proof-label"><i>01</i> 通行证试排</h2>
+        <div class="versions" role="radiogroup" aria-label="选择证面">
+          <label><input type="radio" name="pass" value="A" checked><span>A · 大徽章</span></label>
+          <label><input type="radio" name="pass" value="B"><span>B · 大照片</span></label>
+        </div>
+      </hgroup>
+      <div class="spread">
+        <div>
+          <div class="sample" data-view="A">
+            <img id="print" src="../license/typeset-sample.png" width="1586" height="992" alt="猎人通行证排版示例">
+            <img id="photo" src="portraits/gon-v2.png" width="1254" height="1254" alt="">
+            <span id="person" aria-live="polite">小杰</span>
+          </div>
+          <div class="links">
+            <a id="individual" href="portraits/gon-v2.png" target="_blank" rel="noopener">查看小杰原图</a>
+            <a id="blank-link" href="../license/photo-pass.png" target="_blank" rel="noopener">空白证面 PNG</a>
+            <span>编号与记录均为示例</span>
+          </div>
+        </div>
+        <div class="picker" role="group" aria-label="选择试排肖像">
+          <button type="button" aria-pressed="true" data-name="小杰"><img width="1254" height="1254" src="portraits/gon-v2.png" alt="">小杰</button>
+          <button type="button" aria-pressed="false" data-name="奇犽"><img width="1254" height="1254" src="portraits/killua.png" alt="">奇犽</button>
+          <button type="button" aria-pressed="false" data-name="比司吉"><img width="1254" height="1254" src="portraits/bisky-v2.png" alt="">比司吉</button>
+          <button type="button" aria-pressed="false" data-name="酷拉皮卡"><img width="1254" height="1254" src="portraits/kurapika.png" alt="">酷拉皮卡</button>
+          <button type="button" aria-pressed="false" data-name="雷欧力"><img width="1254" height="1254" src="portraits/leorio.png" alt="">雷欧力</button>
+          <button type="button" aria-pressed="false" data-name="库洛洛"><img width="1254" height="1254" src="portraits/chrollo.png" alt="">库洛洛</button>
+          <button type="button" aria-pressed="false" data-name="西索"><img width="1254" height="1254" src="portraits/hisoka.png" alt="">西索</button>
+          <button type="button" aria-pressed="false" data-name="果列奴"><img width="1254" height="1254" src="portraits/goreinu.png" alt="">果列奴</button>
+          <button type="button" aria-pressed="false" data-name="磊札"><img width="1254" height="1254" src="portraits/razor.png" alt="">磊札</button>
+          <button type="button" aria-pressed="false" data-name="甘舒"><img width="1254" height="1254" src="portraits/genthru.png" alt="">甘舒</button>
+          <button type="button" aria-pressed="false" data-name="巴拉"><img width="1254" height="1254" src="portraits/bara.png" alt="">巴拉</button>
+          <button type="button" aria-pressed="false" data-name="萨布"><img width="1254" height="1254" src="portraits/sub.png" alt="">萨布</button>
+          <button type="button" aria-pressed="false" data-name="绝兹绝拉"><img width="1254" height="1254" src="portraits/tsezguerra.png" alt="">绝兹绝拉</button>
+          <button type="button" aria-pressed="false" data-name="探索者"><img width="1254" height="1254" src="../license/explorer.png" alt="">探索者</button>
+          <a class="blank" href="../license/photo-pass.png" target="_blank" rel="noopener"><i><img src="../license/photo-pass.png" width="1586" height="992" alt=""></i>空白底图</a>
+        </div>
+      </div>
+    </section>
+    <section id="portraits" aria-labelledby="portraits-label">
+      <hgroup>
+        <h2 id="portraits-label"><i>02</i> 方形半身像</h2>
+        <p>13 张　·　1254 × 1254 PNG</p>
+      </hgroup>
+      <div class="grid">
+        <a href="portraits/gon-v2.png" target="_blank" rel="noopener"><img src="portraits/gon-v2.png" width="1254" height="1254" alt="小杰方形半身像"><span><b>小杰</b><small>Gon</small></span></a>
+        <a href="portraits/killua.png" target="_blank" rel="noopener"><img src="portraits/killua.png" width="1254" height="1254" alt="奇犽方形半身像"><span><b>奇犽</b><small>Killua</small></span></a>
+        <a href="portraits/bisky-v2.png" target="_blank" rel="noopener"><img src="portraits/bisky-v2.png" width="1254" height="1254" alt="比司吉方形半身像"><span><b>比司吉</b><small>Bisky</small></span></a>
+        <a href="portraits/kurapika.png" target="_blank" rel="noopener"><img src="portraits/kurapika.png" width="1254" height="1254" alt="酷拉皮卡方形半身像"><span><b>酷拉皮卡</b><small>Kurapika</small></span></a>
+        <a href="portraits/leorio.png" target="_blank" rel="noopener"><img src="portraits/leorio.png" width="1254" height="1254" alt="雷欧力方形半身像"><span><b>雷欧力</b><small>Leorio</small></span></a>
+        <a href="portraits/chrollo.png" target="_blank" rel="noopener"><img src="portraits/chrollo.png" width="1254" height="1254" alt="库洛洛方形半身像"><span><b>库洛洛</b><small>Chrollo</small></span></a>
+        <a href="portraits/hisoka.png" target="_blank" rel="noopener"><img src="portraits/hisoka.png" width="1254" height="1254" alt="西索方形半身像"><span><b>西索</b><small>Hisoka</small></span></a>
+        <a href="portraits/goreinu.png" target="_blank" rel="noopener"><img src="portraits/goreinu.png" width="1254" height="1254" alt="果列奴方形半身像"><span><b>果列奴</b><small>Goreinu</small></span></a>
+        <a href="portraits/razor.png" target="_blank" rel="noopener"><img src="portraits/razor.png" width="1254" height="1254" alt="磊札方形半身像"><span><b>磊札</b><small>Razor</small></span></a>
+        <a href="portraits/genthru.png" target="_blank" rel="noopener"><img src="portraits/genthru.png" width="1254" height="1254" alt="甘舒方形半身像"><span><b>甘舒</b><small>Genthru</small></span></a>
+        <a href="portraits/bara.png" target="_blank" rel="noopener"><img src="portraits/bara.png" width="1254" height="1254" alt="巴拉方形半身像"><span><b>巴拉</b><small>Bara</small></span></a>
+        <a href="portraits/sub.png" target="_blank" rel="noopener"><img src="portraits/sub.png" width="1254" height="1254" alt="萨布方形半身像"><span><b>萨布</b><small>Sub</small></span></a>
+        <a href="portraits/tsezguerra.png" target="_blank" rel="noopener"><img src="portraits/tsezguerra.png" width="1254" height="1254" alt="绝兹绝拉方形半身像"><span><b>绝兹绝拉</b><small>Tsezguerra</small></span></a>
+      </div>
+    </section>
+    <section id="groups" aria-labelledby="groups-label">
+      <hgroup>
+        <h2 id="groups-label"><i>03</i> 群像</h2>
+        <p>3 张　·　原图宽 1672 px</p>
+      </hgroup>
+      <div class="grid">
+        <a href="groups/02-trio.png" target="_blank" rel="noopener">
+          <img src="groups/02-trio.png" width="1672" height="940" alt="小杰、奇犽与比司吉群像">
+          <span><b>小杰、奇犽与比司吉</b><small>1672 × 940</small></span>
+        </a>
+        <a href="groups/03-dodgeball.png" target="_blank" rel="noopener">
+          <img src="groups/03-dodgeball.png" width="1672" height="940" alt="躲避球对决群像">
+          <span><b>躲避球对决</b><small>1672 × 940</small></span>
+        </a>
+        <a href="groups/01-genthru.png" target="_blank" rel="noopener">
+          <img src="groups/01-genthru.png" width="1672" height="941" alt="甘舒、巴拉、萨布与绝兹绝拉群像">
+          <span><b>甘舒、巴拉、萨布与绝兹绝拉</b><small>1672 × 941</small></span>
+        </a>
+      </div>
+    </section>
+    <section id="sheets" aria-labelledby="sheets-label">
+      <hgroup>
+        <h2 id="sheets-label"><i>04</i> NPC 表情图集</h2>
+        <p>7 张　·　每人 8 种表情　·　1774 × 887 PNG</p>
+      </hgroup>
+      <div class="grid">
+        <a href="npc-sheets/collector.png" target="_blank" rel="noopener">
+          <img src="npc-sheets/collector.png" width="1774" height="887" alt="河滩上的傲慢集卡客表情图集">
+          <span><b>河滩上的傲慢集卡客</b><small>collector</small></span>
+        </a>
+        <a href="npc-sheets/forger.png" target="_blank" rel="noopener">
+          <img src="npc-sheets/forger.png" width="1774" height="887" alt="夜市赝品师表情图集">
+          <span><b>夜市赝品师</b><small>forger</small></span>
+        </a>
+        <a href="npc-sheets/pickpocket.png" target="_blank" rel="noopener">
+          <img src="npc-sheets/pickpocket.png" width="1774" height="887" alt="河滩扒手表情图集">
+          <span><b>河滩扒手</b><small>pickpocket</small></span>
+        </a>
+        <a href="npc-sheets/rookie.png" target="_blank" rel="noopener">
+          <img src="npc-sheets/rookie.png" width="1774" height="887" alt="落单的新手玩家表情图集">
+          <span><b>落单的新手玩家</b><small>rookie</small></span>
+        </a>
+        <a href="npc-sheets/bounty-hunter.png" target="_blank" rel="noopener">
+          <img src="npc-sheets/bounty-hunter.png" width="1774" height="887" alt="磁力赏金猎人表情图集">
+          <span><b>磁力赏金猎人</b><small>bounty hunter</small></span>
+        </a>
+        <a href="npc-sheets/gang-boss.png" target="_blank" rel="noopener">
+          <img src="npc-sheets/gang-boss.png" width="1774" height="887" alt="猎卡团首领表情图集">
+          <span><b>猎卡团首领</b><small>gang boss</small></span>
+        </a>
+        <a href="npc-sheets/wanderer.png" target="_blank" rel="noopener">
+          <img src="npc-sheets/wanderer.png" width="1774" height="887" alt="荒野巡游的集卡猎人表情图集">
+          <span><b>荒野巡游的集卡猎人</b><small>wanderer</small></span>
+        </a>
+      </div>
+    </section>
+    <details>
+      <summary>早期稿 · 小杰与比司吉的原表情、13 张贴纸头像</summary>
+      <div class="grid">
+        <a href="portraits/gon.png" target="_blank" rel="noopener"><img src="portraits/gon.png" width="1254" height="1254" alt="小杰初稿"><span><b>小杰</b><small>初稿</small></span></a>
+        <a href="portraits/bisky.png" target="_blank" rel="noopener"><img src="portraits/bisky.png" width="1254" height="1254" alt="比司吉初稿"><span><b>比司吉</b><small>初稿</small></span></a>
+        <a href="avatars/gon.png" target="_blank" rel="noopener"><img src="avatars/gon.png" width="1254" height="1254" alt="小杰贴纸版"><span><b>小杰</b><small>贴纸版</small></span></a>
+        <a href="avatars/killua.png" target="_blank" rel="noopener"><img src="avatars/killua.png" width="1254" height="1254" alt="奇犽贴纸版"><span><b>奇犽</b><small>贴纸版</small></span></a>
+        <a href="avatars/bisky.png" target="_blank" rel="noopener"><img src="avatars/bisky.png" width="1254" height="1254" alt="比司吉贴纸版"><span><b>比司吉</b><small>贴纸版</small></span></a>
+        <a href="avatars/kurapika.png" target="_blank" rel="noopener"><img src="avatars/kurapika.png" width="1254" height="1254" alt="酷拉皮卡贴纸版"><span><b>酷拉皮卡</b><small>贴纸版</small></span></a>
+        <a href="avatars/leorio.png" target="_blank" rel="noopener"><img src="avatars/leorio.png" width="1254" height="1254" alt="雷欧力贴纸版"><span><b>雷欧力</b><small>贴纸版</small></span></a>
+        <a href="avatars/chrollo.png" target="_blank" rel="noopener"><img src="avatars/chrollo.png" width="1254" height="1254" alt="库洛洛贴纸版"><span><b>库洛洛</b><small>贴纸版</small></span></a>
+        <a href="avatars/hisoka.png" target="_blank" rel="noopener"><img src="avatars/hisoka.png" width="1254" height="1254" alt="西索贴纸版"><span><b>西索</b><small>贴纸版</small></span></a>
+        <a href="avatars/goreinu.png" target="_blank" rel="noopener"><img src="avatars/goreinu.png" width="1254" height="1254" alt="果列奴贴纸版"><span><b>果列奴</b><small>贴纸版</small></span></a>
+        <a href="avatars/razor.png" target="_blank" rel="noopener"><img src="avatars/razor.png" width="1254" height="1254" alt="磊札贴纸版"><span><b>磊札</b><small>贴纸版</small></span></a>
+        <a href="avatars/genthru.png" target="_blank" rel="noopener"><img src="avatars/genthru.png" width="1254" height="1254" alt="甘舒贴纸版"><span><b>甘舒</b><small>贴纸版</small></span></a>
+        <a href="avatars/bara.png" target="_blank" rel="noopener"><img src="avatars/bara.png" width="1254" height="1254" alt="巴拉贴纸版"><span><b>巴拉</b><small>贴纸版</small></span></a>
+        <a href="avatars/sub.png" target="_blank" rel="noopener"><img src="avatars/sub.png" width="1254" height="1254" alt="萨布贴纸版"><span><b>萨布</b><small>贴纸版</small></span></a>
+        <a href="avatars/tsezguerra.png" target="_blank" rel="noopener"><img src="avatars/tsezguerra.png" width="1254" height="1254" alt="绝兹绝拉贴纸版"><span><b>绝兹绝拉</b><small>贴纸版</small></span></a>
+      </div>
+    </details>
+    <footer>
+      <p>点击原画，在新窗口查看原尺寸 PNG。</p>
+      <div><a href="prompts.md">绘制记录</a><a href="SHA256SUMS">文件校验值</a></div>
+    </footer>
+  </main>
+  <script>
+    const sample = document.querySelector('.sample');
+    const templateImage = document.getElementById('print');
+    const blank = document.querySelector('.picker .blank');
+
+    function selectPass(version) {
+      const suffix = version === 'B' ? '-b' : '';
+      sample.dataset.view = version;
+      templateImage.width = version === 'B' ? 1585 : 1586;
+      templateImage.src = '../license/typeset-sample' + suffix + '.png';
+      blank.href = '../license/photo-pass' + suffix + '.png';
+      blank.querySelector('img').src = blank.href;
+      document.getElementById('blank-link').href = blank.href;
+    }
+    document.querySelector('.versions').addEventListener('change', (event) => selectPass(event.target.value));
+    selectPass(document.querySelector('.versions input:checked').value);
+
+    const picker = document.querySelector('.picker');
+    const photo = document.getElementById('photo');
+    const person = document.getElementById('person');
+    const individual = document.getElementById('individual');
+    picker.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      picker.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-pressed', 'true');
+      photo.src = button.querySelector('img').src;
+      person.textContent = button.dataset.name;
+      individual.href = photo.src;
+      individual.textContent = '查看' + person.textContent + '原图';
+    });
+  </script>
+</body>
+</html>

@@ -513,7 +513,6 @@ export const PACK_ART_IDS = Object.freeze([
   "starter",
   "relic",
   "adventure",
-  "wilds",
   "dorias",
   "rare",
   "spell",
@@ -530,7 +529,7 @@ export function packArtId(packId) {
 }
 
 // v4 pack ladder (src/pack-ladder.js is the source of truth): relic opens from
-// the start; the other 7 packs unlock via progression & spend milestones.
+// the start; the other 6 packs unlock via progression & spend milestones.
 function packConfigFromLadder(entry) {
   const config = {
     id: entry.id,

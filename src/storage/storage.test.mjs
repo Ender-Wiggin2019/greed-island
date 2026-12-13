@@ -448,7 +448,7 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
   });
 
   const packs = await api("packs");
-  assert.deepEqual(packs.defaultOrder, ["relic", "wilds", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art"]);
+  assert.deepEqual(packs.defaultOrder, ["relic", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art"]);
   assert.deepEqual(packs.packs.find((pack) => pack.id === "relic"), {
     id: "relic", name: "基础包", cost: 10, cardsPerPack: 1, filter: "slot_item", altChance: 0.015,
   });

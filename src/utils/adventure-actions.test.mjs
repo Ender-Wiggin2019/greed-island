@@ -132,7 +132,7 @@ test("fresh profile tutorial: open → place → harvest → done, placing 022 p
 /* ---------- pack ladder ---------- */
 
 test("ladder unlocks gift exactly once and queue the banner; adventure/ack clears it", () => {
-  const collection = owns("022", "003", "004", "006", "009", "011", "012", "018", "020", "021"); // 10 non-spell kinds
+  const collection = owns("022", "003", "004", "006", "009", "011", "012", "018", "020", "021", "023", "024", "025", "026", "027", "028", "029"); // 17 non-spell kinds
   const first = prepareBookState(
     {
       bookVersion: 2,
@@ -140,30 +140,30 @@ test("ladder unlocks gift exactly once and queue the banner; adventure/ack clear
       deck: [],
       unlockedPacks: ["relic"],
       freePacks: {},
-      stats: { widgetActions: 3 },
+      stats: { eventsDone: 3 },
       tutorial: { step: "done" },
     },
     { collection, catalogById, now: NOW },
   );
-  assert.deepEqual(first.newlyUnlocked, ["wilds"]);
-  assert.ok(first.bookState.unlockedPacks.includes("wilds"));
-  assert.equal(first.bookState.freePacks.wilds, 1);
-  assert.deepEqual(first.bookState.pendingUnlocks, ["wilds"]);
+  assert.deepEqual(first.newlyUnlocked, ["spell"]);
+  assert.ok(first.bookState.unlockedPacks.includes("spell"));
+  assert.equal(first.bookState.freePacks.spell, 1);
+  assert.deepEqual(first.bookState.pendingUnlocks, ["spell"]);
 
   // Reloading the saved state never gifts again.
   const again = prepareBookState(JSON.parse(JSON.stringify(first.bookState)), { collection, catalogById, now: NOW + MIN });
   assert.deepEqual(again.newlyUnlocked, []);
-  assert.equal(again.bookState.freePacks.wilds, 1);
-  assert.deepEqual(again.bookState.pendingUnlocks, ["wilds"]);
+  assert.equal(again.bookState.freePacks.spell, 1);
+  assert.deepEqual(again.bookState.pendingUnlocks, ["spell"]);
 
-  const ack = applyAdventureAction("adventure/ack", { kind: "unlock", packId: "wilds" }, ctxFor(again.bookState, collection));
+  const ack = applyAdventureAction("adventure/ack", { kind: "unlock", packId: "spell" }, ctxFor(again.bookState, collection));
   assert.equal(ack.coinDelta, 0);
   assert.deepEqual(ack.collectionDelta, []);
   assert.deepEqual(again.bookState.pendingUnlocks, []);
-  assert.ok(again.bookState.unlockedPacks.includes("wilds"));
-  assert.equal(again.bookState.freePacks.wilds, 1, "acknowledging the banner keeps the gift voucher");
+  assert.ok(again.bookState.unlockedPacks.includes("spell"));
+  assert.equal(again.bookState.freePacks.spell, 1, "acknowledging the banner keeps the gift voucher");
   const ladder = buildBookSession({ bookState: again.bookState, collection, catalogById, now: NOW }).adventure.packLadder;
-  assert.equal(ladder.find((p) => p.id === "wilds").unlocked, true);
+  assert.equal(ladder.find((p) => p.id === "spell").unlocked, true);
   assert.equal(ladder.find((p) => p.id === "rare").unlocked, false);
 
   assert.throws(
@@ -173,11 +173,11 @@ test("ladder unlocks gift exactly once and queue the banner; adventure/ack clear
 
   // Old saves that already had a pack unlocked keep it without back-pay.
   const old = prepareBookState(
-    { bookVersion: 2, rulesVersion: 3, deck: [], unlockedPacks: ["relic", "wilds"], freePacks: {} },
+    { bookVersion: 2, rulesVersion: 3, deck: [], unlockedPacks: ["relic", "spell"], freePacks: {} },
     { collection, catalogById, legacy: { hasProgress: true }, now: NOW },
   );
   assert.deepEqual(old.newlyUnlocked, []);
-  assert.equal(old.bookState.freePacks.wilds, undefined);
+  assert.equal(old.bookState.freePacks.spell, undefined);
   assert.deepEqual(old.bookState.pendingUnlocks, []);
 });
 
@@ -313,7 +313,8 @@ test("an old v3 save with 022 in Book! keeps the pocket coins it accrued (coinAc
     deck: ["022", "003"],
     cardAffixes: { "022": { unlocked: [{ id: "gild", rank: "B" }], equipped: ["gild"] } },
     unlockedPacks: ["relic", "adventure", "wilds", "dorias", "rare", "spell"],
-    freePacks: { adventure: 2 },
+    freePacks: { adventure: 2, wilds: 2, relic: 1 },
+    pendingUnlocks: ["wilds"],
     growth: { "003": 2 },
     diceStreak: 0,
     settledPacks: 40,
@@ -325,10 +326,12 @@ test("an old v3 save with 022 in Book! keeps the pocket coins it accrued (coinAc
   assert.equal(bookState.tutorial.step, "done");
   assert.deepEqual(bookState.deck, ["022", "003"]);
   assert.deepEqual(newlyUnlocked, []);
-  // Retired "adventure" is cleanly removed from unlockedPacks, and its 2 legacy vouchers convert losslessly to 6 basic vouchers!
-  assert.deepEqual(bookState.unlockedPacks.slice(0, 5), ["relic", "wilds", "dorias", "rare", "spell"]);
+  // Old tickets retain their card counts, but neither pack can be unlocked again.
+  assert.deepEqual(bookState.unlockedPacks, ["relic", "dorias", "rare", "spell"]);
+  assert.deepEqual(bookState.pendingUnlocks, []);
+  assert.equal(bookState.freePacks.wilds, undefined);
   assert.equal(bookState.freePacks.adventure, undefined);
-  assert.equal(bookState.freePacks.relic, 6);
+  assert.equal(bookState.freePacks.relic, 11);
   assert.deepEqual(bookState.cardAffixes["022"].equipped, ["gilt"], "gild → gilt");
   assert.equal(Math.round(bookState.vaults["022"].banked * 10) / 10, 2.4);
 
@@ -444,7 +447,6 @@ test("heist overhaul integration: 1024 writes v5Affixes, armory buffs flow to ac
 test("v2 early-game pacing: spending 100 starter coins without Book! caretaking causes zero unlock-gift snowball, and free vouchers never advance paid counters or EventGauge", () => {
   const packs = packConfigs();
   const relic = packs.find((p) => p.id === "relic");
-  const wilds = packs.find((p) => p.id === "wilds");
   {
     let coins = 100;
     let luck = 0;
@@ -495,7 +497,7 @@ test("v2 early-game pacing: spending 100 starter coins without Book! caretaking 
   );
   const freeOpen = resolvePackOpen({
     bookState,
-    pack: wilds,
+    pack: relic,
     catalog: CATALOG,
     catalogById,
     collection,

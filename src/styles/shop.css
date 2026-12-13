@@ -7,7 +7,6 @@
 /* ---------- Per-pack accent (one saturated ground per selected pack) ---------- */
 .pk-relic { --pk: var(--sun); --pk-deep: var(--sun-deep); }
 .pk-adventure { --pk: var(--sea); --pk-deep: var(--sea-deep); }
-.pk-wilds { --pk: var(--leaf); --pk-deep: var(--leaf-deep); }
 .pk-dorias { --pk: var(--coral); --pk-deep: var(--coral-deep); }
 .pk-rare { --pk: var(--pink); --pk-deep: var(--pink-deep); }
 .pk-spell { --pk: var(--violet); --pk-deep: var(--violet-deep); }

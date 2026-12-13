@@ -51,7 +51,6 @@ const PACK_PHASE = {
   spell: 0.2,
   relic: 2.1,
   adventure: 4.0,
-  wilds: 3.1,
   dorias: 1.7,
   rare: 1.2,
   pure_slot: 2.6,
@@ -196,6 +195,7 @@ export function PackArt({
             <span aria-hidden="true" className="packet-pillow" />
             <span aria-hidden="true" className="packet-holo" />
             <span aria-hidden="true" className="packet-glitter" />
+            <span aria-hidden="true" className="packet-lettering" />
             <span aria-hidden="true" className="packet-foil-sheen" />
             <span aria-hidden="true" className="packet-foil-prism" />
             <span aria-hidden="true" className="packet-foil-glare" />
@@ -245,7 +245,6 @@ export function PackArt({
 const railLabels = {
   relic: "基础",
   adventure: "冒险",
-  wilds: "生态",
   dorias: "奇运",
   spell: "咒语",
   pure_slot: "指定",
@@ -286,7 +285,7 @@ function ladderIndex(id) {
  * the front of the rail. Mostly the ladder reversed, except the 稀有包
  * (SS/S/A only) outranks the three-card 指定三连. Packs outside the ladder
  * (milestone wrappers) go last. */
-const RAIL_RARITY_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "wilds", "relic"];
+const RAIL_RARITY_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "relic"];
 const RAIL_RANK = new Map(RAIL_RARITY_ORDER.map((id, idx) => [id, idx]));
 function railRank(id) {
   if (RAIL_RANK.has(id)) return RAIL_RANK.get(id);

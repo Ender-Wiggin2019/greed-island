@@ -21,7 +21,7 @@ export function getPackImageUrl(artId, size = 640) {
   return assetUrl(`/art/shop-v3/${safeId}-${safeSize}.webp`);
 }
 
-/** Alpha mask of the foil-stamped areas (logo, title, crimps) — see tools/pack-print. */
+/** Per-wrapper stamp mask for the foil seals, lettering and selected artwork. */
 export function getPackFoilUrl(artId) {
   return assetUrl(`/art/shop-v3/${packArtId(artId)}-foil.webp`);
 }

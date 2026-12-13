@@ -1,4 +1,4 @@
-/* v4 pack ladder (docs/gameplay-v4.md §3): the 8 booster packs, their pools,
+/* v4 pack ladder (docs/gameplay-v4.md §3): the 7 booster packs, their pools,
  * pack progress coefficients, the 15 event-reserved cards, unlock conditions
  * + live progress, and the one-time "unlock gift" free pack.
  *
@@ -16,11 +16,6 @@ export const RESERVED_EVENT_CARD_IDS = new Set([
 /** Themed pack tables (moved verbatim from book-engine; reserved cards are
  *  removed at pool time, not here, so the tables stay the canon lists). */
 export const THEMED_PACK_CARD_IDS = Object.freeze({
-  wilds: new Set([
-    "001", "008", "009", "022", "035", "037", "038", "039", "040", "041", "042", "043", "044", "045",
-    "049", "050", "051", "052", "053", "054", "096", "098", "099",
-    "100", "101", "572", "585", "598", "673", "697", "711", "1217", "7018",
-  ]),
   dorias: new Set([
     "011", "012", "013", "015", "018", "020", "024", "025", "027", "029", "043", "045", "046",
     "057", "060", "062", "073", "074", "075", "076", "077", "078", "079", "084", "089", "097",
@@ -35,7 +30,7 @@ export const CREATURE_CARD_IDS = new Set([
 ]);
 
 /** Every new player gets 022 from the starter pack, so it never counts as
- *  "encountering" a creature for the wilds unlock. */
+ *  "encountering" a creature in progression facts. */
 const STARTER_CREATURE_ID = "022";
 
 export const RARE_PACK_RANKS = Object.freeze(["SS", "S", "A"]);
@@ -49,14 +44,6 @@ const LADDER_SOURCE = [
     id: "relic", name: "基础包", en: "BASIC PACK", cost: 10, cardsPerPack: 1,
     packWeight: 1, eventGaugeGain: 8, altMeterGain: 4, altChance: 0.015, luckScale: 0.35, dupExpMult: 1,
     filter: "slot_item", starterUnlocked: true, matchAll: false, unlock: [], gift: false,
-  },
-  {
-    id: "wilds", name: "生态包", en: "WILDS PACK", cost: 28, cardsPerPack: 2,
-    packWeight: 3, eventGaugeGain: 22, altMeterGain: 14, altChance: 0.035, luckScale: 0.65, dupExpMult: 1,
-    filter: "themed",
-    matchAll: true,
-    unlock: [cond("collected", 10, "收录 10 种非咒语卡"), cond("widgetActions", 3, "照料秘宝 3 次")],
-    gift: true,
   },
   {
     id: "spell", name: "咒语包", en: "SPELL PACK", cost: 45, cardsPerPack: 3,
@@ -111,6 +98,7 @@ const LADDER_SOURCE = [
 ];
 
 const LEGACY_PACK_META = Object.freeze({
+  wilds: Object.freeze({ packWeight: 3, eventGaugeGain: 22, altMeterGain: 14, altChance: 0.035, luckScale: 0.65, dupExpMult: 1 }),
   adventure: Object.freeze({ packWeight: 3, eventGaugeGain: 24, altMeterGain: 15, altChance: 0.035, luckScale: 0.65, dupExpMult: 1 }),
 });
 
@@ -137,6 +125,25 @@ export const PACK_LADDER = Object.freeze(LADDER_SOURCE.map((pack) => Object.free
 })));
 
 const LADDER_BY_ID = new Map(PACK_LADDER.map((pack) => [pack.id, pack]));
+
+export const RETIRED_PACK_SIZES = Object.freeze({ adventure: 3, wilds: 2 });
+export const isRetiredPack = id => Object.hasOwn(RETIRED_PACK_SIZES, id);
+export const MAX_FREE_PACKS = 99;
+
+// Repeated loads must neither mint vouchers nor erase balances above the
+// ordinary cap when several old stacks are combined into one basic stack.
+export function convertRetiredVouchers(freePacks) {
+  for (const [id, cards] of Object.entries(RETIRED_PACK_SIZES)) {
+    const qty = Math.min(MAX_FREE_PACKS, count(freePacks[id]));
+    if (qty) freePacks.relic = count(freePacks.relic) + qty * cards;
+    delete freePacks[id];
+  }
+}
+
+export function addPackVouchers(freePacks, id, qty) {
+  const existing = count(freePacks[id]);
+  freePacks[id] = Math.min(Math.max(existing, MAX_FREE_PACKS), existing + count(qty));
+}
 
 export const PACK_LADDER_IDS = Object.freeze(PACK_LADDER.map((pack) => pack.id));
 
@@ -465,12 +472,13 @@ export function refreshPackUnlocks(bookState, facts = {}) {
   const unlocked = [];
   for (const id of Array.isArray(bookState.unlockedPacks) ? bookState.unlockedPacks : []) {
     const key = String(id);
-    if (!unlocked.includes(key)) unlocked.push(key);
+    if (!isRetiredPack(key) && !unlocked.includes(key)) unlocked.push(key);
   }
   const freePacks = bookState.freePacks && typeof bookState.freePacks === "object" && !Array.isArray(bookState.freePacks)
     ? bookState.freePacks
     : {};
-  const pending = Array.isArray(bookState.pendingUnlocks) ? bookState.pendingUnlocks : [];
+  convertRetiredVouchers(freePacks);
+  const pending = Array.isArray(bookState.pendingUnlocks) ? bookState.pendingUnlocks.filter(id => !isRetiredPack(id)) : [];
   const nf = factsWithBook(bookState, facts);
   const newly = [];
   for (const pack of PACK_LADDER) {

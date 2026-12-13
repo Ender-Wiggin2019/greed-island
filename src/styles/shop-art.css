@@ -1,29 +1,28 @@
-/* Printed booster wrappers: per-pack stage colours + foil material layers.
-   Shared by the shop counter (shop.css) and the opening stage (opening.css). */
-.pack-stage.shop-art-v3 { --stage: #34463e; --stage-dark: #142725; --sig: #e6c77f; --tear-glow: #ffd485; --pack-prism-a: #d3b37757; --pack-prism-b: #9ccabb4a; }
-.pack-stage.shop-art-v3.relic { --stage: #343848; --stage-dark: #171f2a; --sig: #d7bf80; }
-.pack-stage.shop-art-v3.wilds { --stage: #1f4736; --stage-dark: #10241b; --sig: #9fe0a6; --tear-glow: #92f0b0; --pack-prism-a: #6ed9a659; --pack-prism-b: #d8c87a4a; }
-.pack-stage.shop-art-v3.dorias { --stage: #522923; --stage-dark: #251314; --sig: #f5b971; --tear-glow: #ffbe6b; --pack-prism-a: #f0884a6b; --pack-prism-b: #ffd86b4a; }
-.pack-stage.shop-art-v3.spell { --stage: #194749; --stage-dark: #122829; --sig: #a2dfd5; --tear-glow: #9ee5d0; }
-.pack-stage.shop-art-v3.rare { --stage: #492a43; --stage-dark: #231723; --sig: #e4a7df; --tear-glow: #f2b8ec; --pack-prism-a: #b196cb6b; }
-.pack-stage.shop-art-v3.starter { --stage: #4e3b1b; --stage-dark: #161f1a; --sig: #f5d47e; --tear-glow: #ffe48a; --pack-prism-a: #f0cc7578; --pack-prism-b: #82e8c052; }
-/* v4 ladder wrappers (指定包 / 指定三连 / 全幅包): Island Pop tokens only. */
-.pack-stage.shop-art-v3.pure_slot {
-  --stage: var(--night-600); --stage-dark: var(--night-950); --sig: var(--sky); --tear-glow: var(--sea-hi);
-  --pack-prism-a: color-mix(in srgb, var(--sky) 38%, transparent);
-  --pack-prism-b: color-mix(in srgb, var(--sun-hi) 30%, transparent);
+/* One colour pair per print, shared by the shop counter and the tear stage. */
+.pack-stage.shop-art-v3 {
+  --stage: var(--night-600);
+  --stage-dark: var(--night-950);
+  --sig: var(--sun);
+  --tear-glow: var(--sea-hi);
+  --pack-prism-a: color-mix(in srgb, var(--sig) 44%, transparent);
+  --pack-prism-b: color-mix(in srgb, var(--tear-glow) 38%, transparent);
 }
-.pack-stage.shop-art-v3.slot_trio {
-  --stage: var(--night-600); --stage-dark: var(--night-950); --sig: var(--sun); --tear-glow: var(--sun-hi);
-  --pack-prism-a: color-mix(in srgb, var(--sun) 40%, transparent);
-  --pack-prism-b: color-mix(in srgb, var(--sky) 32%, transparent);
-}
+.pack-stage.shop-art-v3.starter { --stage: var(--sea-deep); }
+.pack-stage.shop-art-v3.relic { --tear-glow: var(--sun-hi); --pack-prism-b: color-mix(in srgb, var(--sea-hi) 38%, transparent); }
+.pack-stage.shop-art-v3.dorias { --sig: var(--coral); --tear-glow: var(--sun-hi); }
+.pack-stage.shop-art-v3.spell { --sig: var(--violet); --tear-glow: var(--violet-hi); }
+.pack-stage.shop-art-v3.rare { --sig: var(--rar-ss); --tear-glow: var(--pink-hi); }
+.pack-stage.shop-art-v3.pure_slot { --sig: var(--sky); --tear-glow: var(--sun-hi); }
+.pack-stage.shop-art-v3.slot_trio { --sig: var(--sky-hi); --tear-glow: var(--violet-hi); }
+.pack-stage.shop-art-v3.milestone-passbook { --sig: var(--pink); --tear-glow: var(--sea-hi); }
+.pack-stage.shop-art-v3.milestone-dice { --sig: var(--sea); --tear-glow: var(--sun-hi); }
 .pack-stage.shop-art-v3.full_art {
-  --stage: var(--night-500); --stage-dark: var(--night-950); --sig: var(--sun-hi); --tear-glow: var(--pink);
-  --pack-prism-a: color-mix(in srgb, var(--pink) 44%, transparent);
-  --pack-prism-b: color-mix(in srgb, var(--sea) 40%, transparent);
+  --stage: var(--night-500);
+  --sig: var(--pink);
+  --tear-glow: var(--sea-hi);
+  --pack-prism-a: color-mix(in srgb, var(--pink) 48%, transparent);
 }
-/* 全幅包: the diamond foil reads stronger than any other wrapper */
+/* The ray breaking through the card gets a stronger iridescent finish. */
 .pack-stage.shop-art-v3.full_art .packet-holo { opacity: calc(.5 + var(--card-opacity, .4) * .5); filter: saturate(1.6); }
 .pack-stage.shop-art-v3.full_art .packet-foil-prism { opacity: calc(.14 + var(--card-opacity) * .3); }
 
@@ -50,7 +49,7 @@
   inset: 0;
   pointer-events: none;
 }
-.pack-stage.shop-art-v3[data-printed=false] :is(.packet-pillow, .packet-holo, .packet-glitter) { visibility: hidden; }
+.pack-stage.shop-art-v3[data-printed=false] :is(.packet-pillow, .packet-holo, .packet-glitter, .packet-lettering) { visibility: hidden; }
 
 .pack-stage.shop-art-v3 .packet-pillow {
   background:
@@ -88,6 +87,39 @@
   -webkit-mask: var(--foil-mask) center / 100% 100% no-repeat;
 }
 .pack-stage.shop-art-v3.large .packet-glitter { background-size: 180px 180px; }
+
+/* The stamp and the tilting print share one alpha sheet. Limit the second
+   diffraction pass to the two type bands, clear of the spot art and seals. */
+.pack-stage.shop-art-v3 .packet-lettering {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mask: var(--foil-mask) center / 100% 100% no-repeat;
+  -webkit-mask: var(--foil-mask) center / 100% 100% no-repeat;
+  clip-path: polygon(15% 12%, 85% 12%, 85% 18%, 15% 18%,
+                     15% 65.4%, 85% 65.4%, 85% 88%, 15% 88%);
+  background: repeating-linear-gradient(116deg,
+    var(--sun-hi), var(--paper) 2.6%, var(--sea-hi) 6%, var(--sky-hi) 9%,
+    var(--violet-hi) 12%, var(--pink) 15%, var(--cream) 19%, var(--sun-hi) 22%);
+  background-size: 147% 126%;
+  background-position: var(--pointer-x, 50%) var(--pointer-y, 50%);
+  opacity: calc(.71 + var(--card-opacity, .4) * .28);
+}
+.pack-stage.shop-art-v3 .packet-lettering::after {
+  content: "";
+  position: absolute;
+  inset: 0 -20%;
+  background: linear-gradient(110deg, transparent 39%, var(--paper) 46%,
+    transparent 47%, var(--cream) 49%, white 51%, transparent 59%);
+  animation: packet-type-flash 5.8s ease-in-out infinite;
+}
+@keyframes packet-type-flash {
+  0%, 15% { transform: translateX(-74%); }
+  58%, 100% { transform: translateX(74%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pack-stage.shop-art-v3 .packet-lettering::after { animation: none; opacity: 0; }
+}
 
 /* film sheen sits on the whole pouch (plastic laminate), not just foil */
 .pack-stage.shop-art-v3 .packet-foil-sheen { opacity: calc(.18 + var(--card-opacity) * .5); }

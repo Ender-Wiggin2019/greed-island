@@ -34,12 +34,6 @@ export const series = {
     tag: "三连混抽",
     desc: "常规指定卡与道具卡混抽，一次三张。",
   },
-  wilds: {
-    title: "生态包",
-    en: "WILDS PACK",
-    tag: "奇兽伙伴",
-    desc: "奇兽、掌上伙伴与成长之蛋。",
-  },
   dorias: {
     title: "奇运包",
     en: "FORTUNE PACK",

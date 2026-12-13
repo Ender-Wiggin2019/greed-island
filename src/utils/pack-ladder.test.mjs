@@ -42,12 +42,11 @@ function mulberry32(seed) {
 
 const slotIds = (n, from = 0) => Array.from({ length: n }, (_, i) => String(from + i).padStart(3, "0"));
 
-test("ladder lists the 8 packs in contract order with short names, costs, card counts and pack coefficients", () => {
+test("ladder lists the 7 packs in contract order with short names, costs, card counts and pack coefficients", () => {
   assert.deepEqual(
     PACK_LADDER.map((p) => [p.id, p.name, p.cost, p.cardsPerPack]),
     [
       ["relic", "基础包", 10, 1],
-      ["wilds", "生态包", 28, 2],
       ["spell", "咒语包", 45, 3],
       ["dorias", "奇运包", 36, 2],
       ["pure_slot", "指定包", 40, 1],
@@ -57,7 +56,7 @@ test("ladder lists the 8 packs in contract order with short names, costs, card c
     ],
   );
   assert.deepEqual(PACK_LADDER.filter((p) => p.gift).map((p) => p.id),
-    ["wilds", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art"]);
+    ["spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art"]);
   assert.ok(PACK_LADDER.filter((p) => !p.starterUnlocked).every((p) => p.matchAll));
   const fullArt = PACK_LADDER.find((p) => p.id === "full_art");
   assert.equal(fullArt.forceAlt, true);
@@ -79,14 +78,12 @@ test("ladder lists the 8 packs in contract order with short names, costs, card c
   assert.equal(PACK_UNLOCK_RULES.relic.unlockHint, "初始开放");
   assert.equal(PACK_UNLOCK_RULES.adventure, undefined);
   assert.equal(packArtId("adventure"), "adventure");
-  assert.equal(PACK_UNLOCK_RULES.wilds.starterUnlocked, false);
-  assert.equal(PACK_UNLOCK_RULES.wilds.matchAll, true);
-  assert.equal(PACK_UNLOCK_RULES.wilds.unlockTitle, "生态包");
-  assert.match(PACK_UNLOCK_RULES.wilds.unlockHint, /10 种.*且.*照料秘宝 3 次/);
+  assert.equal(PACK_UNLOCK_RULES.wilds, undefined);
+  assert.equal(packArtId("wilds"), "relic");
   assert.equal(PACK_UNLOCK_RULES.full_art.conditions.length, 2);
 
   assert.equal(RESERVED_EVENT_CARD_IDS.size, 15);
-  assert.ok(THEMED_PACK_CARD_IDS.wilds.has("022") && THEMED_PACK_CARD_IDS.dorias.has("013"));
+  assert.ok(THEMED_PACK_CARD_IDS.dorias.has("013"));
 });
 
 test("pack-ladder.js imports no other rule module", () => {
@@ -135,8 +132,7 @@ test("pools: reserved and gm cards are never regular; relic has items, pure_slot
   assert.ok(rare.every((c) => c.type === "slot" && ["SS", "S", "A"].includes(c.rank)));
   assert.ok(!rare.some((c) => c.id === "000" || c.id === "017"), "reserved SS stay out of the rare pack");
 
-  const wilds = packPool(cards, packById("wilds")).map((c) => c.id);
-  assert.ok(wilds.includes("049") && !wilds.includes("053") && !wilds.includes("008"));
+  assert.equal(THEMED_PACK_CARD_IDS.wilds, undefined);
   const dorias = packPool(cards, packById("dorias")).map((c) => c.id);
   assert.ok(dorias.includes("025") && !dorias.includes("079") && !dorias.includes("015"));
 });
@@ -168,22 +164,22 @@ test("reserved event cards never drop from any regular pack across many seeded d
 
 test("severed cards are excluded from draws, odds and pools", () => {
   const severed = ["022", "049", "050", "096"];
-  const wilds = packById("wilds");
+  const pure_slot = packById("pure_slot");
   const random = mulberry32(7);
   for (let i = 0; i < 400; i += 1) {
-    const draws = drawPack(cards, wilds, random, 0.04, {
+    const draws = drawPack(cards, pure_slot, random, 0.04, {
       severed,
       signpost: { cardId: "022" },
       luck: i % 2 ? MAX_LUCK : 0,
     });
     for (const d of draws) assert.ok(!severed.includes(String(d.id)), `drew severed ${d.id}`);
   }
-  assert.ok(!eligibleCards(cards, wilds, { severed }).some((c) => severed.includes(c.id)));
+  assert.ok(!eligibleCards(cards, pure_slot, { severed }).some((c) => severed.includes(c.id)));
   assert.equal(
-    eligibleCards(cards, wilds, { severed }).length,
-    eligibleCards(cards, wilds).length - severed.length,
+    eligibleCards(cards, pure_slot, { severed }).length,
+    eligibleCards(cards, pure_slot).length - severed.length,
   );
-  assert.ok(summarizePackOdds(cards, wilds, 0, { severed }).length > 0);
+  assert.ok(summarizePackOdds(cards, pure_slot, 0, { severed }).length > 0);
 
   // Severed 013 disables its pity instead of forcing it
   const relic = packById("relic");
@@ -252,29 +248,13 @@ test("extraCards appends draws flagged extra; signpost and unownedBoost reweight
   assert.ok(boosted > unboosted * 1.5, `unownedBoost expected ~x2 (${unboosted} -> ${boosted})`);
 });
 
-test("wilds unlock requires BOTH 10 non-spell cards AND 3 widget caretaking actions; spells never pad collected", () => {
-  const starterOnly = packUnlockProgress("wilds", { ownedCardIds: new Set(["022"]) });
-  assert.equal(starterOnly.unlocked, false);
-  assert.deepEqual(starterOnly.conditions.map((c) => [c.label, c.value, c.target, c.done]), [
-    ["收录 10 种非咒语卡", 1, 10, false],
-    ["照料秘宝 3 次", 0, 3, false],
-  ]);
-  assert.equal(starterOnly.best, 0.05);
-
-  // Spells do NOT count toward non-spell collection!
-  const withSpells = [...slotIds(7), "1001", "1002", "1003", "1004"];
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: withSpells, widgetActions: 3, catalogById: byId }).unlocked, false);
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: withSpells, widgetActions: 3 }).unlocked, false);
-
-  // 10 collectible cards alone (<3 caretaking) does NOT unlock wilds
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), widgetActions: 0 }).unlocked, false);
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), widgetActions: 2 }).unlocked, false);
-  // 3 caretaking actions alone (<10 cards) does NOT unlock wilds
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(9), widgetActions: 3 }).unlocked, false);
-  // BOTH met -> unlocks!
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), widgetActions: 3 }).unlocked, true);
-  // Legacy harvests stat seamlessly counts as widgetActions
-  assert.equal(packUnlockProgress("wilds", { ownedCardIds: slotIds(10), harvests: 3 }).unlocked, true);
+test("retired wilds cannot unlock, and disposable spells never pad the spell shop count", () => {
+  const progress = packUnlockProgress("wilds", { ownedCardIds: slotIds(10), widgetActions: 3 });
+  assert.deepEqual(progress, { unlocked: false, conditions: [], best: 0 });
+  const withSpells = [...slotIds(16), "1001", "1002", "1003", "1004"];
+  for (const catalogById of [byId, undefined]) {
+    assert.equal(packUnlockProgress("spell", { ownedCardIds: withSpells, eventsDone: 3, catalogById }).unlocked, false);
+  }
   assert.equal(packUnlockProgress("relic", {}).unlocked, true);
   assert.deepEqual(packUnlockProgress("nope", {}), { unlocked: false, conditions: [], best: 0 });
 });
@@ -327,14 +307,14 @@ test("computeUnlockedPackIds keeps the old signature and never drops explicit un
   assert.deepEqual(computeUnlockedPackIds(), ["relic"]);
   assert.deepEqual(
     computeUnlockedPackIds({ ownedCardIds: new Set(["022"]), explicitUnlocked: ["rare", "bogus", "wilds"] }),
-    ["relic", "wilds", "rare"],
+    ["relic", "rare"],
   );
   assert.deepEqual(
     computeUnlockedPackIds({
       ownedCardIds: new Set(slotIds(32)),
       facts: { packCoinsSpent: 1300, widgetActions: 3, widgetCoinsTotal: 180 },
     }),
-    ["relic", "wilds", "dorias", "slot_trio"],
+    ["relic", "dorias", "slot_trio"],
   );
   // optional facts carry widget stats
   assert.ok(computeUnlockedPackIds({
@@ -348,17 +328,17 @@ test("refreshPackUnlocks gifts one free pack exactly once and queues the unlock 
   assert.deepEqual(refreshPackUnlocks(book, { ownedCardIds: new Set(["022"]) }), []);
   assert.deepEqual(book.freePacks, {});
 
-  const facts = { ownedCardIds: new Set(slotIds(10)), widgetActions: 3 };
-  assert.deepEqual(refreshPackUnlocks(book, facts), ["wilds"]);
-  assert.deepEqual(book.unlockedPacks, ["relic", "wilds"]);
-  assert.equal(book.freePacks.wilds, 1);
-  assert.deepEqual(book.pendingUnlocks, ["wilds"]);
+  const facts = { ownedCardIds: new Set(slotIds(17)), eventsDone: 3 };
+  assert.deepEqual(refreshPackUnlocks(book, facts), ["spell"]);
+  assert.deepEqual(book.unlockedPacks, ["relic", "spell"]);
+  assert.equal(book.freePacks.spell, 1);
+  assert.deepEqual(book.pendingUnlocks, ["spell"]);
 
   // Same facts again: nothing new, no re-gift — even after the player spends the voucher and acks the banner
-  book.freePacks.wilds = 0;
+  book.freePacks.spell = 0;
   book.pendingUnlocks = [];
   assert.deepEqual(refreshPackUnlocks(book, facts), []);
-  assert.equal(book.freePacks.wilds, 0);
+  assert.equal(book.freePacks.spell, 0);
   assert.deepEqual(book.pendingUnlocks, []);
 
   // widget / spend stats fall back to bookState.stats
@@ -390,12 +370,12 @@ test("old saves keep previously unlocked packs without back-pay; newly qualifyin
   };
   const newly = refreshPackUnlocks(oldSave, { ownedCardIds: owned, catalogById: byId });
   assert.deepEqual(newly, ["pure_slot", "slot_trio", "full_art"]);
-  assert.deepEqual(oldSave.freePacks, { wilds: 2, pure_slot: 1, slot_trio: 1, full_art: 1 });
+  assert.deepEqual(oldSave.freePacks, { relic: 4, pure_slot: 1, slot_trio: 1, full_art: 1 });
   assert.deepEqual(oldSave.pendingUnlocks, ["pure_slot", "slot_trio", "full_art"]);
   for (const id of ["dorias", "rare", "spell"]) assert.equal(oldSave.freePacks[id], undefined, id);
   assert.deepEqual(
     oldSave.unlockedPacks,
-    ["relic", "wilds", "spell", "dorias", "rare", "pure_slot", "slot_trio", "full_art"],
+    ["relic", "spell", "dorias", "rare", "pure_slot", "slot_trio", "full_art"],
   );
 
   // An old save that unlocked under old rules but would not qualify now keeps the pack
@@ -426,10 +406,11 @@ test("packLadderView exposes per-pack progress for the session payload", () => {
   assert.equal(at("relic").best, 1);
   assert.equal(at("dorias").unlocked, true);
   assert.equal(at("dorias").best, 1);
-  assert.equal(at("wilds").unlocked, false);
-  assert.equal(at("wilds").gifted, true);
-  assert.equal(at("wilds").matchAll, true);
-  assert.equal(Number(at("wilds").best.toFixed(4)), Number(((5 / 10 + 1 / 3) / 2).toFixed(4)));
+  assert.equal(at("wilds"), undefined);
+  assert.equal(at("spell").unlocked, false);
+  assert.equal(at("spell").gifted, true);
+  assert.equal(at("spell").matchAll, true);
+  assert.equal(Number(at("spell").best.toFixed(4)), Number(((5 / 17 + 1 / 3) / 2).toFixed(4)));
   assert.equal(at("rare").conditions[1].value, 200); // 秘宝产出 200/480
   assert.equal(at("slot_trio").conditions[0].value, 140); // 累计购包 140/1300 金币
   assert.equal(at("full_art").cost, 480);

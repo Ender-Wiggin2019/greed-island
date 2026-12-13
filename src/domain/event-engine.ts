@@ -51,6 +51,7 @@ export interface MainStoryFacts {
 interface MainStoryDefinition extends MainStoryEventSpec {
   prereqId: string | null;
   alreadyUnlockedCoins?: number;
+  rewardVoucherCount?: number;
   packShortName?: string;
   qualifies: (facts: MainStoryFacts) => boolean;
 }
@@ -76,18 +77,18 @@ export const STORY_CH7_PACK_WEIGHT_TARGET = 30;
 /** 8 strictly progressive Main Story Chapters (aligned with pack-ladder.js; ZERO double free-pack gifts). */
 export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   {
+    // Stable story ID: existing players keep chapter completion and prerequisites.
     id: "story_02_wilds_forest",
     order: 1,
     prereqId: null,
     title: "荒野林间的奇兽足迹",
-    subtitle: "旅途第一章 · 解锁生态包",
-    unlockPackId: "wilds",
-    packShortName: "生态包",
+    subtitle: "旅途第一章 · 林间相遇",
+    unlockPackId: null,
     triggerDescription: "收录 10 种非咒语卡且照料秘宝 3 次触发",
-    narration: "沿着溪边湿润的足印前行，你偶遇在灌木间嬉戏的掌上奇兽群。林间向导为你开启了玛莎多拉【生态包】专柜！",
-    rewardText: "解锁「生态包」并获赠生态包券 ×1",
-    rewardFreePack: "wilds",
-    alreadyUnlockedCoins: 25,
+    narration: "沿着溪边湿润的足印前行，你偶遇在灌木间嬉戏的掌上奇兽群。林间向导送你两张基础包券，叮嘱你回玛莎多拉的魔法商店看看。",
+    rewardText: "获赠基础包券 ×2",
+    rewardFreePack: "relic",
+    rewardVoucherCount: 2,
     qualifies: (f) => f.uniqueOwned >= 10 && (Number(f.widgetActions) || 0) >= 3,
   },
   {
@@ -629,7 +630,7 @@ export function triggerJourneyEvent(
         const packLabel = mainStory.packShortName || "卡包";
         rewardText = `${pagePrefix}「${packLabel}」已解锁 · 旅途赏金 +${bonus} 金币`;
       } else {
-        freePacks[mainStory.rewardFreePack] = 1;
+        freePacks[mainStory.rewardFreePack] = mainStory.rewardVoucherCount ?? 1;
       }
     }
     gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
