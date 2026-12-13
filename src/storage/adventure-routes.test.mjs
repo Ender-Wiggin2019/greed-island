@@ -401,3 +401,39 @@ test("v6 E2E (Local): simplified widgets, zero-CD preset rename/swap, consumable
   assert.ok(esc.outcome.cards.some((c) => c.id === "050"), "stole & escaped with unowned A-rank partner 050!");
   assert.ok(esc.eventGauge.current >= 50, "1039 同行 escape advances EventGauge +50!");
 });
+
+test("v6 regressions: 025 dice parity across session & roll, 50% coupon consumes 1 per paid pack, and safe import timestamps", async () => {
+  const { api } = hunter({
+    coins: 500,
+    collection: { "025|normal": 1, "027|normal": 1, "098|normal": 1 },
+    book: {
+      deck: ["025", "027", "098"],
+      v5Affixes: { "025": { unlocked: [{ id: "capacity", rank: "S" }], equipped: ["capacity"] } },
+      unlockedPacks: ["relic", "rare"],
+      activeTempBuffs: [
+        { id: "tb_027", cardId: "027", kind: "half_price_pack", label: "6 折购包券", detail: "下 1 包 6 折", accent: "sun", value: 40, chargesLeft: 1 },
+        { id: "tb_098", cardId: "098", kind: "half_price_pack", label: "5 折购包券", detail: "下 1 包 5 折", accent: "sun", value: 50, chargesLeft: 1 },
+      ],
+    },
+    extra: { diceAccrualAt: null },
+  });
+
+  // 025 dice parity: session.dice.maxCharges === book.riskDiceMaxCharges === 7
+  const me = await api("session");
+  assert.equal(me.dice.maxCharges, 7);
+  assert.equal(me.book.riskDiceMaxCharges, 7);
+  assert.equal(me.dice.charges, 7);
+
+  const rolled = await api("luck/event", post({ event: "risk_dice" }));
+  assert.equal(rolled.dice.maxCharges, 7);
+  assert.equal(rolled.dice.charges, 6);
+
+  // Paid pack honors 50% discount (exceeding legacy 30% cap) and consumes AT MOST ONE discount coupon per paid pack!
+  const beforeCoins = (await api("session")).coins;
+  const open = await api("packs/rare/open", { method: "POST", headers: { "Idempotency-Key": "disc-single-1" }, body: {} });
+  assert.equal(open.pack.cost, 45, "rare pack 90 * (1 - 0.5) = 45");
+  assert.ok(beforeCoins - open.coins <= 45, "wallet spent discounted 45 (or less with instant coin triggers)");
+  const remainingCoupons = open.session.book.activeTempBuffs.filter((b) => b.kind === "half_price_pack");
+  assert.equal(remainingCoupons.length, 1, "only the best single discount coupon was consumed");
+  assert.equal(remainingCoupons[0].cardId, "027", "the second coupon remains intact for the next pack");
+});

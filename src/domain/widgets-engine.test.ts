@@ -11,6 +11,8 @@ import {
   touchSleepClockAction,
   type WidgetEngineBookState,
 } from "./widgets-engine.ts";
+import { commitBookPresetDraft } from "./book-presets.ts";
+import { applyRiskDiceRoll } from "../game-rules.js";
 
 test("simplified pocket creatures (049/050/051) have zero stance clutter and scale with 001 一坪的密林", () => {
   const now = 2_000_000;
@@ -275,4 +277,132 @@ test("078 孤独的蓝宝石 solo ×3 speed & double gold, 022 fixed 3-cap, 014 
   });
   assert.equal(packState.altMeter?.value, 24);
   assert.equal(packState.widgets!["027"].custom?.stamps, 4);
+});
+
+test("025 Risky Dice chip parity (base 5 + capacity sub-affix) and 073 Dark Jade curse deflection", () => {
+  const now = 60_000_000;
+  const baseState: WidgetEngineBookState = { deck: ["025"] };
+  assert.equal(evaluateActiveBuffs(baseState, { now, basePages: 5 }).riskDiceMaxCharges, 5);
+  const baseViews = evaluateWidgetViews(baseState, { now, basePages: 5, dice: { charges: 5, maxCharges: 5 } });
+  assert.equal(baseViews[0].progressLabel, "5/5");
+
+  const capState: WidgetEngineBookState = {
+    deck: ["025"],
+    v5Affixes: { "025": { unlocked: [{ id: "capacity", rank: "S" }], equipped: ["capacity"] } },
+  };
+  assert.equal(evaluateActiveBuffs(capState, { now, basePages: 5 }).riskDiceMaxCharges, 7);
+  const capViews = evaluateWidgetViews(capState, { now, basePages: 5, dice: { charges: 6, maxCharges: 7 } });
+  assert.equal(capViews[0].progressLabel, "6/7");
+
+  // 073 Dark Jade deflects Unlucky face 20 into +18 coins windfall without curse drop
+  const deflected = applyRiskDiceRoll({ currentLuck: 50, ownsDice: true, hasDarkJade: true, random: () => 0.99 });
+  assert.equal(deflected.face, 20);
+  assert.equal(deflected.darkJadeDeflected, true);
+  assert.equal(deflected.coinBonus, 18);
+  assert.equal(deflected.luckDelta, 0);
+  assert.equal(deflected.isLucky, false);
+});
+
+test("012 Golden Dictionary blocks self-transfer and purges depleted source from presets; 027/098 discounts & 004 accrual", () => {
+  const now = 70_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["012", "001", "002"],
+    presets: {
+      preset_1: { id: "preset_1", name: "一", deck: ["012", "001", "002"] },
+      preset_2: { id: "preset_2", name: "二", deck: ["001", "002"] },
+      preset_3: { id: "preset_3", name: "三", deck: [] },
+    },
+    v5Affixes: {
+      "012": { unlocked: [{ id: "insight", rank: "A" }], equipped: ["insight"] },
+      "001": { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] },
+    },
+    widgets: { "012": { cardId: "012", accrualAt: now - 8 * 3_600_000 } },
+  };
+  const collection = { "012|normal": 1, "001|normal": 1, "002|normal": 2 };
+  const owned = new Set(["012", "001", "002"]);
+
+  // Cannot transfer from 012 itself
+  assert.throws(
+    () =>
+      interactWithWidget(
+        state,
+        { cardId: "012", action: "transfer_affix", cardIds: ["012"], targetCardId: "002", choice: "insight" },
+        { now, basePages: 6, ownedCardIds: owned, collection },
+      ),
+    /不能销毁.*黄金辞典/,
+  );
+
+  // Transferring last copy of 001 purges 001 from deck and all presets
+  const okRes = interactWithWidget(
+    state,
+    { cardId: "012", action: "transfer_affix", cardIds: ["001"], targetCardId: "002", choice: "amplify" },
+    { now, basePages: 6, ownedCardIds: owned, collection },
+  );
+  assert.equal(okRes.ok, true);
+  assert.equal((state.deck || []).includes("001"), false);
+  assert.equal(state.presets!.preset_2.deck.includes("001"), false);
+  assert.ok(state.v5Affixes!["002"].unlocked.some((a) => a.id === "amplify" && a.rank === "SS"));
+
+  // 027 gives 6折 (40%), 098 gives 5折 (50%)
+  const dState: WidgetEngineBookState = {
+    deck: ["027", "098"],
+    widgets: {
+      "027": { cardId: "027", custom: { stamps: 16 } },
+      "098": { cardId: "098", custom: { silver: 100 } },
+    },
+  };
+  const r027 = interactWithWidget(dState, { cardId: "027", action: "primary" }, { now, basePages: 6 });
+  assert.equal(r027.ok, true);
+  assert.equal(dState.activeTempBuffs!.find((b) => b.cardId === "027")?.value, 40);
+  const r098 = interactWithWidget(dState, { cardId: "098", action: "primary", choice: "half_price" }, { now, basePages: 6 });
+  assert.equal(r098.ok, true);
+  assert.equal(dState.activeTempBuffs!.find((b) => b.cardId === "098")?.value, 50);
+  assert.equal(evaluateActiveBuffs(dState, { now, basePages: 6 }).shopDiscountPct, 50);
+
+  // 004 banks passive accrual before adding pack altMeterGain
+  const spaState: WidgetEngineBookState = {
+    deck: ["004"],
+    altMeter: { value: 10, max: 100, lastAccrualAt: now - 36 * 60_000 }, // 36m = +3 passive
+  };
+  onPackOpenedWidgetsHook(spaState, {
+    draws: [{ id: "022", variant: "normal" }],
+    ownedBefore: new Set(["022"]),
+    chargeCost: 10,
+    isPaid: true,
+    packWeight: 1,
+    altMeterGain: 15,
+    now,
+  });
+  assert.ok((spaState.altMeter?.value || 0) >= 28, "passive accrual banked before pack gain");
+});
+
+test("book-presets banks idle widget charges on preset swap and 020 sleep clock latches morning eligibility", () => {
+  const now = 80_000_000;
+  // 022 generates 1 charge every 5 minutes; after 12 minutes, swapping 022 out banks 2 charges
+  const state: any = {
+    deck: ["022"],
+    activePresetId: "preset_1",
+    presets: {
+      preset_1: { id: "preset_1", name: "一", deck: ["022"] },
+      preset_2: { id: "preset_2", name: "二", deck: ["013"] },
+      preset_3: { id: "preset_3", name: "三", deck: [] },
+    },
+    widgets: {
+      "022": { cardId: "022", accrualAt: now - 12 * 60_000, charges: 0 },
+    },
+  };
+  commitBookPresetDraft(state, { deck: ["013"], presetId: "preset_2", now });
+  assert.equal(state.widgets["022"].charges, 2, "2 full charges banked on preset swap");
+  assert.equal(state.widgets["022"].accrualAt, now);
+
+  // 020 Sleep Clock: yesterday evening action + quiet night + 08:00 action latches eligibleDay through 09:00 action
+  const sleepState: WidgetEngineBookState = { deck: ["020"] };
+  const tYesterday = new Date(2026, 5, 9, 21, 30, 0).getTime();
+  const tMorning1 = new Date(2026, 5, 10, 8, 0, 0).getTime();
+  const tMorning2 = new Date(2026, 5, 10, 9, 0, 0).getTime();
+  touchSleepClockAction(sleepState, tYesterday);
+  touchSleepClockAction(sleepState, tMorning1);
+  assert.equal(evaluateSleepClockStatus(sleepState, tMorning1).eligible, true);
+  touchSleepClockAction(sleepState, tMorning2);
+  assert.equal(evaluateSleepClockStatus(sleepState, tMorning2).eligible, true);
 });

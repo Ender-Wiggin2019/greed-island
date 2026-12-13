@@ -83,8 +83,14 @@ function nowMs(now) {
   return Number.isFinite(Number(value)) ? Number(value) : Date.now();
 }
 
-function isoTime(value) {
-  return new Date(Number(value)).toISOString();
+function isoTime(value, fallback = Date.now()) {
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return new Date(parsed).toISOString();
+  }
+  const num = Number(value);
+  if (Number.isFinite(num) && num > 0) return new Date(num).toISOString();
+  return new Date(Number.isFinite(Number(fallback)) ? Number(fallback) : Date.now()).toISOString();
 }
 
 function randomId() {
@@ -617,7 +623,8 @@ function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) 
     for (const rec of pOpenings) {
       totalOpenings += 1;
       totalCoinsSpent += Number(rec.cost || 0);
-      const dayKey = new Date(Number(rec.createdAt || timestamp)).toISOString().slice(0, 10);
+      const rawTs = typeof rec.createdAt === "string" ? Date.parse(rec.createdAt) : Number(rec.createdAt);
+      const dayKey = new Date(Number.isFinite(rawTs) ? rawTs : timestamp).toISOString().slice(0, 10);
       const dayBucket = dailyMap.get(dayKey);
       if (dayBucket) {
         dayBucket.openings += 1;

@@ -1054,14 +1054,15 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 .gb-effect.tone-violet { --fx: var(--violet); }
 .gb-effect.tone-coral { --fx: var(--coral); }
 
-/* Unsaved changes: floating sun-edged ink bar (direct child of .gb-stage so it always sits above .gb-binder) */
+/* Unsaved changes: floating sun-edged ink bar anchored under P.01 on desktop (never overlaps right-page .gb-pagebar) and above tabbar on mobile */
 .gb-draft {
   position: fixed;
   z-index: 28;
-  inset-inline: 0;
+  left: var(--gutter);
+  right: auto;
   bottom: 16px;
-  width: min(560px, calc(100vw - 32px));
-  margin-inline: auto;
+  width: min(460px, calc(50vw - var(--gutter) - 20px));
+  margin-inline: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1703,14 +1704,16 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 .gb-toast.is-warn { background: var(--coral); color: var(--cream); }
 .gb-toast.is-low { top: calc(var(--header-h) + 76px); }
 
-/* Step 3 of the guide: "go back to the shop" toast — top-right on desktop
-   (over the search box, never over the pages), above the tab bar on phones */
+/* Step 3 of the guide: "go back to the shop" toast — bottom-left under P.01 on desktop
+   (never covers the top-right searchbox or right-page pagination), above the tab bar on phones */
 .gb-guide-toast {
   position: fixed;
   z-index: 42;
-  right: var(--gutter);
-  top: calc(var(--header-h) + 8px);
-  width: min(460px, 40vw);
+  left: var(--gutter);
+  right: auto;
+  top: auto;
+  bottom: 16px;
+  width: min(440px, calc(50vw - var(--gutter) - 20px));
   display: flex;
   justify-content: center;
   pointer-events: none;
