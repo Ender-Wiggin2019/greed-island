@@ -47,9 +47,9 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
     storyPackCounter: 0,
   };
 
-  // Chapter 1: 10 non-spell cards AND 3 widget actions award two basic vouchers without re-unlocking a pack
+  // Chapter 1: 7 non-spell cards AND 1 widget action award +25 coins without re-unlocking a pack
   const ch1 = triggerJourneyEvent(state, {
-    facts: { uniqueOwned: 10, paidPacksCount: 5, widgetActions: 3 },
+    facts: { uniqueOwned: 7, paidPacksCount: 5, widgetActions: 1 },
     collection: {},
     spellsUsed: {},
     random: () => 0.5,
@@ -57,7 +57,8 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
   assert.equal(ch1.kind, "main_story");
   assert.equal(ch1.storyId, "story_02_wilds_forest");
   assert.equal(ch1.luckDelta, 0);
-  assert.deepEqual(ch1.freePacks, { relic: 2 });
+  assert.deepEqual(ch1.freePacks, {});
+  assert.equal(ch1.coinsDelta, 25);
   assert.equal(ch1.unlockedPackId, null);
   assert.deepEqual(state.unlockedPacks, ["relic"]);
 
@@ -66,7 +67,7 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
   state.eventGauge.current = 100;
   state.eventGauge.ready = true;
   const ch2 = triggerJourneyEvent(state, {
-    facts: { uniqueOwned: 17, paidPacksCount: 8, widgetActions: 3, eventsDone: 3 },
+    facts: { uniqueOwned: 10, paidPacksCount: 8, widgetActions: 2, eventsDone: 1 },
     collection: {},
     spellsUsed: {},
     random: () => 0.5,
@@ -209,4 +210,51 @@ test("first spell pack spotlight triggers 《河滩上的傲慢集卡客》 tuto
   assert.equal(supply.kind, "spell_supply");
   assert.equal(supply.battle, undefined);
   assert.ok(supply.grantedCards.length >= 2);
+});
+
+test("hidden E-H journey easter eggs: 163 sick villager cures with 084/017 in deck, and 100 blank map completes in 8 journeys", () => {
+  // 163 生病的村民 + 084 圣骑士的首饰 in Book! -> secretly transforms into 263 健康的村民 + 25 coins
+  const villagerState = {
+    deck: ["084"],
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+    },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+  };
+  const cured = triggerJourneyEvent(villagerState, {
+    facts: { uniqueOwned: 20, paidPacksCount: 15, ownedCardIds: new Set(["084", "163"]) },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.1,
+  });
+  assert.ok(cured.grantedCards.some((g) => g.id === "263"), "163 should cure into 263 when 084 is in deck");
+  assert.equal((villagerState as { villagerHealed?: boolean }).villagerHealed, true);
+
+  // 100 空白岛屿地图 owned (not in deck!) silently advances 1..8 -> grants 101 详细岛屿地图 + usable voucher
+  const mapState = {
+    deck: ["022"],
+    unlockedPacks: ["relic", "pure_slot"],
+    blankMapProgress: 7,
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+    },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+  };
+  const mapped = triggerJourneyEvent(mapState, {
+    facts: { uniqueOwned: 20, paidPacksCount: 15, ownedCardIds: new Set(["022", "100"]) },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.1,
+  });
+  assert.ok(mapped.grantedCards.some((g) => g.id === "101"), "100 should transform into 101 at 8 journeys");
+  assert.equal(mapped.freePacks.pure_slot, 1);
+  assert.equal((mapState as { blankMapCompleted?: boolean }).blankMapCompleted, true);
 });

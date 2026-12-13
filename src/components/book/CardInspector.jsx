@@ -8,6 +8,7 @@ import { SubAffixRow } from "../SubAffixUI.tsx";
 import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
 import { getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
+import { getSpecialCardEffect } from "../../game-rules.js";
 import { typeName } from "../../game";
 import { playClick } from "../../utils/sound";
 
@@ -80,6 +81,7 @@ export default function CardInspector({
   const inDeck = deckIndex >= 0;
   const maxSlots = maxSubAffixSlots(item.hasAlt);
   const primary = item.primary || getPrimaryAffixView(card, { hasAltArt: item.hasAlt });
+  const specialEffect = !item.deckCard ? getSpecialCardEffect(card.id) : null;
   const v5Unlocked = item.v5Unlocked || [];
   const v5EquippedIds = item.v5Entry?.equipped || [];
   const tags = Array.isArray(item.tags) && item.tags.length > 0 ? item.tags : getCardTagDescriptors(card.id);
@@ -244,15 +246,25 @@ export default function CardInspector({
           )}
         </div>
       ) : (
-        <p className="gb-insp-desc">
-          {item.isGM
-            ? "GM 暗域的隐藏彩蛋卡。"
-            : item.depleted
-              ? "次数用完了。图鉴记录还在，再开到就能补满。"
-              : card.type === "spell"
-                ? "咒语卡不用放进出战页，在商店的咒语袋里施放。"
-                : card.description}
-        </p>
+        <div className="gb-insp-lines" style={{ display: "grid", gap: 6 }}>
+          {specialEffect && (
+            <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 4 }}>
+              <strong style={{ fontSize: 12.5, color: "var(--sun-hi)" }}>{specialEffect.title}</strong>
+              <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
+                <CoinText text={specialEffect.summary} />
+              </p>
+            </div>
+          )}
+          <p className="gb-insp-desc">
+            {item.isGM
+              ? "GM 暗域的隐藏彩蛋卡。"
+              : item.depleted
+                ? "次数用完了。图鉴记录还在，再开到就能补满。"
+                : card.type === "spell"
+                  ? "咒语卡不用放进出战页，在商店的咒语袋里施放。"
+                  : card.description}
+          </p>
+        </div>
       )}
 
       <footer className="gb-insp-actions">

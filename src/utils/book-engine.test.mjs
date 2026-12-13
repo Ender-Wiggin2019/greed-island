@@ -25,6 +25,7 @@ import {
   exclusiveDetail,
   getExclusiveSpec,
   growthView,
+  isGameDeckCard,
   mergeRolledAffixes,
   normalizeBookState,
   normalizeCardAffixEntry,
@@ -204,13 +205,23 @@ test("synergies and resonances are gone", () => {
 
 /* ---------- Exclusive effects ---------- */
 
-test("every card 000–099 has one short exclusive line and an exact detail; items stay simple", () => {
-  for (const card of catalog.filter((c) => c.type === "slot" || c.type === "item")) {
+test("every SS-D Book! card has one short exclusive line and an exact detail; E-H cards carry no Book! affixes", () => {
+  const regular = catalog.filter((c) => c.type === "slot" || c.type === "item");
+  const deckable = regular.filter((c) => isGameDeckCard(c));
+  const plainLow = regular.filter((c) => !isGameDeckCard(c));
+  assert.equal(deckable.length, 114);
+  assert.equal(plainLow.length, 12);
+
+  for (const card of deckable) {
     const ex = describeExclusiveAffix(card);
     assert.ok(ex && ex.text, card.id);
     assert.ok(ex.text.length <= 16, `${card.id}: ${ex.text} (${ex.text.length})`);
     assert.ok(ex.detail.length > 0, `${card.id} detail`);
     assert.doesNotMatch(ex.text + ex.detail, /\d\s?J(?![A-Za-z])/);
+  }
+  for (const card of plainLow) {
+    assert.equal(describeExclusiveAffix(card), null, `${card.id} (${card.rank}) should have no Book! exclusive affix`);
+    assert.equal(getExclusiveSpec(card), null, `${card.id} (${card.rank}) should have no Book! exclusive spec`);
   }
   // Level-aware text
   assert.equal(describeExclusiveAffix(catalogById.get("051"), { level: 1 }).text, "开库 ×1.3");

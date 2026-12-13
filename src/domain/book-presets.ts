@@ -69,7 +69,6 @@ export const TIMED_OUTPUT_CARD_IDS: ReadonlySet<string> = new Set([
   "023",
   "060",
   "063",
-  "572",
   "585",
 ]);
 
@@ -326,7 +325,6 @@ export function commitBookPresetDraft(
     "069": 5 * 60_000,
     "078": 5 * 60_000,
     "093": 6 * 60_000,
-    "572": 5 * 60_000,
     "006": 4 * 60_000,
     "008": 4 * 60_000,
   };

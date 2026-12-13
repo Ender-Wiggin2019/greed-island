@@ -84,12 +84,11 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     title: "荒野林间的奇兽足迹",
     subtitle: "旅途第一章 · 林间相遇",
     unlockPackId: null,
-    triggerDescription: "收录 10 种非咒语卡且照料秘宝 3 次触发",
-    narration: "沿着溪边湿润的足印前行，你偶遇在灌木间嬉戏的掌上奇兽群。林间向导送你两张基础包券，叮嘱你回玛莎多拉的魔法商店看看。",
-    rewardText: "获赠基础包券 ×2",
-    rewardFreePack: "relic",
-    rewardVoucherCount: 2,
-    qualifies: (f) => f.uniqueOwned >= 10 && (Number(f.widgetActions) || 0) >= 3,
+    triggerDescription: "收录 7 种非咒语卡且照料秘宝 1 次触发",
+    narration: "沿着溪边湿润的足印前行，你偶遇在灌木间嬉戏的掌上奇兽群。林间向导送你一袋旅途盘缠，叮嘱你回玛莎多拉的魔法商店挑些新包。",
+    rewardText: "获赠 +25 金币",
+    rewardCoins: 25,
+    qualifies: (f) => f.uniqueOwned >= 7 && (Number(f.widgetActions) || 0) >= 1,
   },
   {
     id: "story_03_spell_shop",
@@ -99,12 +98,12 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "旅途第二章 · 解锁咒语包",
     unlockPackId: "spell",
     packShortName: "咒语包",
-    triggerDescription: "完成第 1 章，收录 17 种非咒语卡且完成 3 次岛屿旅途",
+    triggerDescription: "完成第 1 章，收录 10 种非咒语卡且照料秘宝 2 次",
     narration: "拐角处的老魔导士掀开绒布，亮出闪烁念光的咒语卡匣：「想要在岛上抢占先机，先拆开你的第一包咒语卡吧！」",
     rewardText: "解锁「咒语包」并获赠咒语包券 ×1（首包必含念视+强夺+同行）",
     rewardFreePack: "spell",
     alreadyUnlockedCoins: 30,
-    qualifies: (f) => f.uniqueOwned >= 17 && (Number(f.eventsDone) || 0) >= 3,
+    qualifies: (f) => f.uniqueOwned >= 10 && (Number(f.widgetActions) || 0) >= 2,
   },
   {
     id: "story_04_dorias_dice",
@@ -114,12 +113,12 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "旅途第三章 · 解锁奇运包",
     unlockPackId: "dorias",
     packShortName: "奇运包",
-    triggerDescription: "完成第 2 章，累计购包 280 金币且秘宝产出 180 金币",
+    triggerDescription: "完成第 2 章，累计购包 180 金币且秘宝产出 90 金币",
     narration: "悬赏都市多利亚斯的霓虹亮起，桌上的黑曜石二十面骰叮当作响。掌柜向你开放了汇集命运秘宝的【奇运包】！",
     rewardText: "解锁「奇运包」并获赠奇运包券 ×1",
     rewardFreePack: "dorias",
     alreadyUnlockedCoins: 35,
-    qualifies: (f) => packSpendOf(f) >= 280 && (Number(f.widgetCoinsTotal) || 0) >= 180,
+    qualifies: (f) => packSpendOf(f) >= 180 && (Number(f.widgetCoinsTotal) || 0) >= 90,
   },
   {
     id: "story_05_binder_page_4",
@@ -129,11 +128,11 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "旅途第四章 · Book! 扩至 4 页",
     unlockPackId: null,
     unlockPages: 4,
-    triggerDescription: "完成第 3 章且收录 24 种非咒语卡",
+    triggerDescription: "完成第 3 章且收录 22 种非咒语卡",
     narration: "随着藏卡日渐丰盈，手中的集卡书发出清脆金鸣，全新的第 4 页出战卡槽在光芒中展开！",
     rewardText: "Book! 扩至 4 页，获赠 +40 金币",
     rewardCoins: 40,
-    qualifies: (f) => f.uniqueOwned >= 24,
+    qualifies: (f) => f.uniqueOwned >= 22,
   },
   {
     id: "story_06_specified_vault",
@@ -143,12 +142,12 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "旅途第五章 · 解锁指定包",
     unlockPackId: "pure_slot",
     packShortName: "指定包",
-    triggerDescription: "完成第 4 章，拥有 18 种指定卡且完成 7 次岛屿旅途",
+    triggerDescription: "完成第 4 章，拥有 20 种指定卡且完成 10 次岛屿旅途",
     narration: "你在旧石碑背面拓下了指定口袋秘宝的分布图。玛莎多拉柜台随之为你解锁了纯净的【指定包】货架！",
     rewardText: "解锁「指定包」并获赠指定包券 ×1",
     rewardFreePack: "pure_slot",
     alreadyUnlockedCoins: 40,
-    qualifies: (f) => countSlotOwned(f) >= 18 && (Number(f.eventsDone) || 0) >= 7,
+    qualifies: (f) => countSlotOwned(f) >= 20 && (Number(f.eventsDone) || 0) >= 10,
   },
   {
     id: "story_07_rare_auction",
@@ -158,12 +157,12 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "旅途第六章 · 解锁稀有包",
     unlockPackId: "rare",
     packShortName: "稀有包",
-    triggerDescription: "完成第 5 章，收录 35 种非咒语卡且秘宝产出 480 金币",
+    triggerDescription: "完成第 5 章，收录 38 种非咒语卡且秘宝产出 480 金币",
     narration: "海风吹拂港城寿富拉比，你在海滨鉴宝会上赢得席位，受邀踏入只陈列 A/S/SS 珍品的【稀有包】贵宾区！",
     rewardText: "解锁「稀有包」并获赠稀有包券 ×1",
     rewardFreePack: "rare",
     alreadyUnlockedCoins: 55,
-    qualifies: (f) => f.uniqueOwned >= 35 && (Number(f.widgetCoinsTotal) || 0) >= 480,
+    qualifies: (f) => f.uniqueOwned >= 38 && (Number(f.widgetCoinsTotal) || 0) >= 480,
   },
   {
     id: "story_09_specified_trio",
@@ -190,13 +189,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     unlockPackId: "full_art",
     packShortName: "全幅包",
     unlockPages: 6,
-    triggerDescription: "完成第 7 章，收录 50 种非咒语卡且秘宝产出 1200 金币（或拥有 5 张全幅异画）",
+    triggerDescription: "完成第 7 章，收录 54 种非咒语卡且秘宝产出 1200 金币（或拥有 5 张全幅异画）",
     narration: "岛屿中央的星辉高塔为你敞开大门，珍稀的全幅异画在穹顶下流光溢彩——Book! 扩至第 6 页，【全幅包】正式开放！",
     rewardText: "Book! 扩至 6 页，解锁「全幅包」并获赠全幅包券 ×1",
     rewardFreePack: "full_art",
     alreadyUnlockedCoins: 120,
     qualifies: (f) =>
-      (f.uniqueOwned >= 50 && (Number(f.widgetCoinsTotal) || 0) >= 1200) || (Number(f.altOwned) || 0) >= 5,
+      (f.uniqueOwned >= 54 && (Number(f.widgetCoinsTotal) || 0) >= 1200) || (Number(f.altOwned) || 0) >= 5,
   },
 ]);
 
@@ -453,20 +452,53 @@ function makePreview(kind: "fortune" | "negative" | "duel", rerolled: boolean, r
   return { id: `tv-${seed}`, kind, title: "频道 · 福缘奇遇（正面）", hint: "暖金色信号！前方是一场稳赚不赔的岛屿好礼奇遇。", rerolled, seed };
 }
 
-/** Applies post-event passive side effects: 100 空白地图填绘, 263 健康村民谢礼, 076 流浪红宝石 */
+/** Applies post-event passive side effects & unspoiled canon hidden easter eggs (163 sick villagers, 100 blank map, 263 healthy villagers, 076 wandering ruby). */
 function applyPostEventPassives(
   bookState: {
     deck?: string[];
+    unlockedPacks?: string[];
     blankMapProgress?: number;
+    blankMapCompleted?: boolean;
+    villagerHealed?: boolean;
     widgets?: Record<string, { cardId: string; custom?: Record<string, unknown> }>;
   },
   res: TriggerJourneyResult,
   mods: JourneyEventMods,
+  ownedCardIds?: Set<string>,
 ): void {
   const deck = Array.isArray(bookState.deck) ? bookState.deck.map(String) : [];
-  if (mods.hasBlankMap || deck.includes("100")) {
-    bookState.blankMapProgress = Math.min(8, (Math.floor(Number(bookState.blankMapProgress) || 0)) + 1);
+  const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set<string>();
+
+  // Unspoiled hidden easter egg: 100 空白岛屿地图 silently fills over 8 journeys once owned -> 101 详细岛屿地图 + voucher!
+  const ownsBlankMap = owned.has("100") || mods.hasBlankMap || deck.includes("100");
+  if (ownsBlankMap && !owned.has("101") && !bookState.blankMapCompleted) {
+    const nextProg = Math.min(8, (Math.floor(Number(bookState.blankMapProgress) || 0)) + 1);
+    if (nextProg >= 8) {
+      bookState.blankMapProgress = 0;
+      bookState.blankMapCompleted = true;
+      res.grantedCards.push({ id: "101", variant: "normal" });
+      const unlocked = Array.isArray(bookState.unlockedPacks) ? bookState.unlockedPacks : null;
+      const rewardPackId = !unlocked || unlocked.includes("pure_slot") ? "pure_slot" : "relic";
+      const rewardPackLabel = rewardPackId === "pure_slot" ? "指定包券" : "基础包券";
+      res.freePacks[rewardPackId] = (res.freePacks[rewardPackId] || 0) + 1;
+      res.narration += `\n\n【隐藏彩蛋】随身携带的「100 空白岛屿地图」在八次岛屿旅途中悄然绘满全岛航线，蜕变为「101 详细岛屿地图」，并附赠 1 张${rewardPackLabel}！`;
+      res.rewardText += ` · 隐藏彩蛋：空白地图绘满蜕变为「详细岛屿地图」+${rewardPackLabel} ×1`;
+    } else {
+      bookState.blankMapProgress = nextProg;
+    }
   }
+
+  // Unspoiled hidden easter egg: 163 生病的村民 secretly cured into 263 健康的村民 when traveling with 084 圣骑士的首饰 or 017 大天使的气息!
+  const hasHealer = deck.includes("084") || deck.includes("017");
+  if (hasHealer && owned.has("163") && !owned.has("263") && !bookState.villagerHealed) {
+    bookState.villagerHealed = true;
+    res.grantedCards.push({ id: "263", variant: "normal" });
+    res.coinsDelta += 25;
+    const healerName = deck.includes("017") ? "大天使的气息" : "圣骑士的首饰";
+    res.narration += `\n\n【隐藏彩蛋】Book! 中的「${healerName}」悄然泛起微光，驱散了「163 生病的村民」身上的怪疾！康复的村民化作「263 健康的村民」，满怀感激地送上 25 金币谢礼！`;
+    res.rewardText += " · 隐藏彩蛋：「生病的村民」痊愈为「健康的村民」+25 金币";
+  }
+
   if (mods.hasHealthyVillagers || deck.includes("263")) {
     res.coinsDelta += 18;
     res.rewardText += " · 村民感恩 +18 金币";
@@ -508,6 +540,8 @@ export function triggerJourneyEvent(
     unlockedPacks?: string[];
     freePacks?: Record<string, number>;
     blankMapProgress?: number;
+    blankMapCompleted?: boolean;
+    villagerHealed?: boolean;
     widgets?: Record<string, { cardId: string; custom?: Record<string, unknown> }>;
     adventure?: { battle?: unknown; event?: unknown };
   },
@@ -652,7 +686,7 @@ export function triggerJourneyEvent(
       gate,
       gauge,
     };
-    applyPostEventPassives(bookState, storyRes, mods);
+    applyPostEventPassives(bookState, storyRes, mods, opts.facts?.ownedCardIds);
     return storyRes;
   }
 
@@ -712,7 +746,7 @@ export function triggerJourneyEvent(
         gate,
         gauge,
       };
-      applyPostEventPassives(bookState, supplyRes, mods);
+      applyPostEventPassives(bookState, supplyRes, mods, opts.facts?.ownedCardIds);
       return supplyRes;
     }
 
@@ -777,7 +811,7 @@ export function triggerJourneyEvent(
       gate,
       gauge,
     };
-    applyPostEventPassives(bookState, duelRes, mods);
+    applyPostEventPassives(bookState, duelRes, mods, opts.facts?.ownedCardIds);
     return duelRes;
   }
 
@@ -803,7 +837,7 @@ export function triggerJourneyEvent(
         gate,
         gauge,
       };
-      applyPostEventPassives(bookState, res, mods);
+      applyPostEventPassives(bookState, res, mods, opts.facts?.ownedCardIds);
       return res;
     }
 
@@ -824,7 +858,7 @@ export function triggerJourneyEvent(
         gate,
         gauge,
       };
-      applyPostEventPassives(bookState, res, mods);
+      applyPostEventPassives(bookState, res, mods, opts.facts?.ownedCardIds);
       return res;
     }
 
@@ -842,7 +876,7 @@ export function triggerJourneyEvent(
       gate,
       gauge,
     };
-    applyPostEventPassives(bookState, res, mods);
+    applyPostEventPassives(bookState, res, mods, opts.facts?.ownedCardIds);
     return res;
   }
 
@@ -865,7 +899,7 @@ export function triggerJourneyEvent(
       gate,
       gauge,
     };
-    applyPostEventPassives(bookState, res, mods);
+    applyPostEventPassives(bookState, res, mods, opts.facts?.ownedCardIds);
     return res;
   }
 
@@ -891,7 +925,7 @@ export function triggerJourneyEvent(
       gate,
       gauge,
     };
-    applyPostEventPassives(bookState, res, mods);
+    applyPostEventPassives(bookState, res, mods, opts.facts?.ownedCardIds);
     return res;
   }
 
@@ -918,6 +952,6 @@ export function triggerJourneyEvent(
     gate,
     gauge,
   };
-  applyPostEventPassives(bookState, res, mods);
+  applyPostEventPassives(bookState, res, mods, opts.facts?.ownedCardIds);
   return res;
 }

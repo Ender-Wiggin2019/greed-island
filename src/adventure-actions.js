@@ -104,7 +104,7 @@ import { ARMORY_TAG_IDS, hasCardTag } from "./domain/card-tags.ts";
 
 const DUEL_VISIBLE_CARD_IDS = new Set([
   ...ARMORY_TAG_IDS,
-  "019", "021", "055", "057", "073", "598", "711", "21449", "25008",
+  "019", "021", "055", "057", "073", "598",
 ]);
 
 const ANGEL_BREATH_ID = "017";
@@ -357,6 +357,11 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   const { owned, collectible, alts } = collectionSets(collection, byId);
   const bookState = normalizeBookState(raw, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, legacy, now });
   const presetNorm = normalizeBookPresets(raw?.presets ?? bookState.presets, raw?.activePresetId ?? bookState.activePresetId, bookState.deck);
+  for (const pid of BOOK_PRESET_IDS) {
+    if (presetNorm.presets[pid]?.deck && byId.size > 0) {
+      presetNorm.presets[pid].deck = presetNorm.presets[pid].deck.filter((cid) => isGameDeckCard(byId.get(String(cid))));
+    }
+  }
   bookState.activePresetId = presetNorm.activePresetId;
   bookState.presets = presetNorm.presets;
   bookState.deckSwitchCooldownUntil = 0; // v6: zero global swap cooldown!
@@ -393,6 +398,8 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.pendingEventPreview = raw?.pendingEventPreview ?? bookState.pendingEventPreview ?? null;
   bookState.storyPackCounter = Math.max(0, int(raw?.storyPackCounter ?? bookState.storyPackCounter));
   bookState.blankMapProgress = Math.max(0, int(raw?.blankMapProgress ?? bookState.blankMapProgress));
+  bookState.blankMapCompleted = Boolean(raw?.blankMapCompleted ?? bookState.blankMapCompleted);
+  bookState.villagerHealed = Boolean(raw?.villagerHealed ?? bookState.villagerHealed);
   bookState.knownOpponents = Array.isArray(raw?.knownOpponents) ? [...raw.knownOpponents] : (bookState.knownOpponents ?? []);
   bookState.gmUnlocked = Array.isArray(raw?.gmUnlocked) ? [...raw.gmUnlocked] : (bookState.gmUnlocked ?? []);
   bookState.gmExcludedIds = Array.isArray(raw?.gmExcludedIds) ? [...raw.gmExcludedIds] : (bookState.gmExcludedIds ?? []);
@@ -702,16 +709,17 @@ export function settleOpenedPack({
     for (const draw of list) {
       const cid = String(draw.id);
       const card = byId.get(cid);
-      if (!card || !isGameDeckCard(card)) continue;
-      const isDuplicate = seenBeforeDraw.has(cid);
-      seenBeforeDraw.add(cid);
-      // Permanent dex tracking + consumable stock refill on pull!
+      if (!card || card.type === "gm") continue;
+      // Permanent dex tracking applies to every regular card (including E–H plain cards & spells).
       if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
       if (!bookState.catalogUnlocked.includes(cid)) bookState.catalogUnlocked.push(cid);
       if (draw.variant === "alt") {
         if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
         if (!bookState.catalogAltUnlocked.includes(cid)) bookState.catalogAltUnlocked.push(cid);
       }
+      if (!isGameDeckCard(card)) continue;
+      const isDuplicate = seenBeforeDraw.has(cid);
+      seenBeforeDraw.add(cid);
       if (isConsumableCard(cid)) {
         onConsumableCardDrawn(bookState, cid, { variant: draw.variant });
       }
@@ -1308,7 +1316,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           immuneEventNegative: eBuffs.immuneEventNegative,
           hasSignatureBoard: eBuffs.hasSignatureBoard,
           hasHealthyVillagers: (bookState.deck || []).includes("263"),
-          hasBlankMap: (bookState.deck || []).includes("100"),
+          hasBlankMap: owned.has("100"),
           hasWanderingRuby: (bookState.deck || []).includes("076"),
           gmExcludedIds: bookState.gmExcludedIds || [],
         },
@@ -1333,7 +1341,10 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       for (const g of jRes.grantedCards || []) {
         addChange(total.collection, g.id, g.variant, 1);
         total.cards.push(g);
-        if (isConsumableCard(g.id)) onConsumableCardDrawn(bookState, g.id);
+        const gid = String(g.id);
+        if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+        if (!bookState.catalogUnlocked.includes(gid)) bookState.catalogUnlocked.push(gid);
+        if (isConsumableCard(gid)) onConsumableCardDrawn(bookState, gid);
       }
       if (jRes.kind !== "tv_preview" && bookState.eventGauge) {
         const afterEventCol = applyCollectionDelta(collection, total.collection);
@@ -1692,7 +1703,7 @@ export function noteRiskDiceRoll(bookState, { owned, alts, coins = 0, luck = 0, 
     bookState,
     "widget_interact",
     {
-      amount: 8,
+      amount: 12,
       facts: storyFacts({ owned: ownedSet, collectible, alts, paidPacksCount, bookState }),
     },
     buffMods,

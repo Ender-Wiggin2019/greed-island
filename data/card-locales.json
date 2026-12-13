@@ -82,20 +82,20 @@
   "163": {
     "zh": {
       "name": "生病的村民",
-      "description": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。若能设法驱散病气，或许会收获他们真挚的谢礼。",
-      "gameDescription": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。若能设法驱散病气，或许会收获他们真挚的谢礼。",
+      "description": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。",
+      "gameDescription": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。",
       "officialDescription": "这些村民病得很重。"
     },
     "ja": {
       "name": "病気の村人",
-      "description": "奇病に倒れ床に伏せる島の村人たち。病魔を払って救うことができれば、心のこもった礼を受け取れるかもしれない。",
-      "gameDescription": "奇病に倒れ床に伏せる島の村人たち。病魔を払って救うことができれば、心のこもった礼を受け取れるかもしれない。",
+      "description": "奇病に倒れ床に伏せる島の村人たち。弱り切った様子で助けを待っている。",
+      "gameDescription": "奇病に倒れ床に伏せる島の村人たち。弱り切った様子で助けを待っている。",
       "officialDescription": "この村人たちはとても重い病気にかかっている。"
     },
     "en": {
       "name": "Sick Villagers",
-      "description": "Island villagers bedridden with a strange ailment, waiting weakly for aid. Those who lift their sickness may earn a heartfelt gift in return.",
-      "gameDescription": "Island villagers bedridden with a strange ailment, waiting weakly for aid. Those who lift their sickness may earn a heartfelt gift in return.",
+      "description": "Island villagers bedridden with a strange ailment, waiting weakly for aid.",
+      "gameDescription": "Island villagers bedridden with a strange ailment, waiting weakly for aid.",
       "officialDescription": "These villagers are very sick."
     }
   },

@@ -23,6 +23,7 @@ import type {
 import { flyReward } from "../utils/fly-fx.ts";
 import { playWidgetCue } from "../utils/sound.js";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
+import { isGameDeckCard } from "../book-engine.js";
 
 export interface LiveWorkbenchProps {
   bookState: WidgetEngineBookState | null;
@@ -44,8 +45,12 @@ export interface LiveWorkbenchProps {
     nextInMs?: number;
   } | null;
   tutorialStep?: string;
+  newBookCards?: Array<{ id: string; name: string }>;
+  bookHasEmptySpace?: boolean;
   onInteract: (payload: WidgetInteractionPayload, source?: HTMLElement | null) => Promise<{ widget?: WidgetInteractionResult } | null>;
   onOpenBook?: () => void;
+  onOpenBookCard?: (cardId: string) => void;
+  onDismissNewBookGuide?: () => void;
   onOpenSpells?: () => void;
   onOpenDiceStage?: () => void;
   onInspectCard?: (cardId: string) => void;
@@ -66,8 +71,12 @@ export default function LiveWorkbench({
   spellCount = 0,
   dice = null,
   tutorialStep = "done",
+  newBookCards = [],
+  bookHasEmptySpace = false,
   onInteract,
   onOpenBook,
+  onOpenBookCard,
+  onDismissNewBookGuide,
   onOpenSpells,
   onOpenDiceStage,
   onInspectCard,
@@ -188,6 +197,7 @@ export default function LiveWorkbench({
         hasAltArt: altCardIds.has(cid),
         subAffixes: safeBook.v5Affixes?.[cid]?.unlocked || [],
         lockedByRepair: isLockedByRepairShop(safeBook, cid),
+        isDeckCard: isGameDeckCard(card),
       });
     }
     return list;
@@ -321,9 +331,13 @@ export default function LiveWorkbench({
         deckCapacity={deckCapacity}
         cooldownRemainingMs={0}
         attentionCount={attentionCount}
+        newBookCards={newBookCards}
+        bookHasEmptySpace={bookHasEmptySpace}
         now={now}
         onSelectBuff={handleBuffClick}
         onOpenBook={onOpenBook}
+        onOpenBookCard={onOpenBookCard}
+        onDismissNewBookGuide={onDismissNewBookGuide}
         onOpenSpells={onOpenSpells}
         spellCount={spellCount}
       >

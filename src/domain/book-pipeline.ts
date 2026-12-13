@@ -125,7 +125,6 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
   const hasRulerBlessing = deck.includes("000");
   const hasArtistEggAwake =
     deck.includes("038") && Boolean(input.widgets?.["038"]?.hatched || (Number(input.cardExp?.["038"]) || 0) >= 12);
-  const hasBigRock = deck.includes("25008");
   const altBoostAmount = hasArtistEggAwake ? 0.35 : FULL_ART_PRIMARY_BOOST;
 
   // Cushion 030 attachment: if 030 is in deck and bound to a creature in deck, it sits under that creature (0 page)
@@ -169,9 +168,6 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
     )
       ? 1
       : 0;
-    const gasolineActive = overlays.some(
-      (o) => o.kind === "gasoline_speed" && (!o.targetCardId || o.targetCardId === cardId),
-    );
 
     const effectiveLevel = lvInfo.level + tallBonus + (hasRulerBlessing && cardId !== "000" ? 1 : 0);
     const subMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
@@ -200,28 +196,12 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       });
     }
 
-    // Special sibling bond: 406 金粉少女护卫 adjacent to 046 金粉少女 (+40% to 046)
-    if (cardId === "046") {
-      const guardLeft = i > 0 && deck[i - 1] === "unnumbered-gold-dust-girl-guard";
-      const guardRight = i + 1 < n && deck[i + 1] === "unnumbered-gold-dust-girl-guard";
-      if (guardLeft || guardRight) {
-        effectiveMult *= 1.4;
-        auraLinks.push({
-          fromCardId: "unnumbered-gold-dust-girl-guard",
-          toCardId: "046",
-          label: "护卫守护 +40%",
-          accent: "sun",
-        });
-      }
-    }
-
     effectiveMult = clampMult(effectiveMult);
 
     // Local speed multiplier
     let localSpeedMult =
       safePositive(subMods.hasteMult, 1) *
-      safePositive(incomingSpeed[i], 1) *
-      (gasolineActive ? 2 : 1);
+      safePositive(incomingSpeed[i], 1);
     localSpeedMult = Number(Math.min(12, Math.max(0.25, localSpeedMult)).toFixed(3));
 
     // Page cost & bonus pages
@@ -235,7 +215,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       bonusPages += 1; // 变色龙猫: fixed +1 expansion & 0 page
     } else if (cardId === "030" || cardId === "080" || cardId === "673") {
       pageCost = 0;
-    } else if (cardId === "572" || cardId === "062") {
+    } else if (cardId === "062") {
       pageCost = 2;
     } else if (cardId === "090") {
       pageCost = 1.5;
@@ -407,20 +387,6 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
         }
         break;
       }
-      case "1217": {
-        // 加路加打: immediate right 【生物】 card speed +25%..+45%
-        if (i + 1 < n && hasCardTag(deck[i + 1], "creature")) {
-          const spd = lerp(0.25, 0.45, effectiveLevel, 5) * effectiveMult;
-          incomingSpeed[i + 1] *= 1 + spd;
-          auraLinks.push({
-            fromCardId: cardId,
-            toCardId: deck[i + 1],
-            label: `鲜鱼口粮 +${Math.round(spd * 100)}%`,
-            accent: "sea",
-          });
-        }
-        break;
-      }
       case "7018": {
         // 奇顿: all 【生物】 cards to the right get +10%..+20% double-proc chance
         const dbl = Math.min(0.45, lerp(0.1, 0.2, effectiveLevel, 5) * effectiveMult);
@@ -482,7 +448,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
     totalCapacity,
     usedPages,
     emptyPages,
-    hasNegativeImmunity: hasBigRock,
+    hasNegativeImmunity: false,
     auraLinks,
   };
 }

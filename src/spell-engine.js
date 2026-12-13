@@ -18,6 +18,7 @@
 /* ====================================================================== */
 
 const RANK_ORDER = ["SS", "S", "A", "B", "C", "D", "E", "F", "G", "H"];
+const NON_AFFIX_RANKS = new Set(["E", "F", "G", "H"]);
 const AFFIX_RANKS = ["D", "B", "A", "S", "SS"];
 const DECK_TYPES = ["slot", "item"];
 
@@ -249,7 +250,7 @@ function mergeAffixes(bookState, ctx, cardId, rolled, variant = "normal") {
 function rollAffixes(ctx, card, variant, random) {
   const h = ctx?.helpers;
   if (!h || typeof h.rollAffixesForPull !== "function") return [];
-  if (!DECK_TYPES.includes(card?.type)) return [];
+  if (!DECK_TYPES.includes(card?.type) || NON_AFFIX_RANKS.has(rankKey(card))) return [];
   const rolled = h.rollAffixesForPull(card, variant, random);
   return Array.isArray(rolled) ? rolled.filter((a) => a && a.id) : [];
 }
@@ -317,7 +318,7 @@ export const SPELLS = Object.freeze({
   1032: spell("1032", "宝签", "F", "tool", "tool", "随机变出一张常规卡"),
   1010: spell("1010", "拟态", "SS", "tool", "tool", "复制一张已有的常规非 SS 卡（推进 +1 张突破）", { needsTarget: "ownedCard" }),
   1020: spell("1020", "赝品", "B", "tool", "tool", "换指定包券与 25 金币；随身携带替挡一次偷窃"),
-  1034: spell("1034", "净化", "D", "tool", "tool", "治愈生病的村民、修复整形机故障或净化负面获 25 金币"),
+  1034: spell("1034", "净化", "D", "tool", "tool", "净化岛上异常、修复故障或化解负面获 25 金币"),
   1030: spell("1030", "路标", "D", "tool", "tool", "接下来 3 包，指定那张卡更容易出现", { needsTarget: "regularCard" }),
   1031: spell("1031", "解析", "E", "tool", "tool", "得到一条保留卡事件线索，下一包多开 1 张"),
   1038: spell("1038", "名单", "F", "tool", "tool", "下一包未收录卡出现率翻倍，并得到一条线索"),
@@ -467,6 +468,9 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
   switch (id) {
     case "1024": {
       const card = requireTarget(ctx, cardId, def);
+      if (NON_AFFIX_RANKS.has(rankKey(card))) {
+        throw fail("SPELL_TARGET_INVALID", "E 级及以下卡牌不带词条，无法使用「看破」", 400);
+      }
       consume();
       const v5Unlocked = bookState.v5Affixes?.[card.id]?.unlocked || [];
       const legacyUnlocked = bookState.cardAffixes?.[card.id]?.unlocked || [];

@@ -13,7 +13,7 @@ import {
 } from "./IslandGlyphs";
 import { series, thumbURL } from "../game";
 import { RESERVED_CARD_IDS, SPELLS, isBattleSpellDef } from "../spell-engine";
-import { UNIVERSAL_AFFIXES, upgradeAffixRank } from "../book-engine";
+import { UNIVERSAL_AFFIXES, isGameDeckCard, upgradeAffixRank } from "../book-engine";
 import { playClick, playGainMaterialize, playLockedTap } from "../utils/sound";
 import "../styles/adventure.css";
 
@@ -200,6 +200,7 @@ function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChang
     const list = [];
     for (const card of cardsOf(byId)) {
       if (!card || !DECK_TYPES.has(card.type)) continue;
+      if (spellId === "1024" && !isGameDeckCard(card)) continue;
       const id = String(card.id);
       if (noReserved && RESERVED_CARD_IDS.has(id)) continue;
       const have = ownedCardIds?.has?.(id) || copiesOf(owned, id) > 0;

@@ -82,7 +82,7 @@ function Chips({ p, view }: InstrumentProps) {
 /* ---------- Stamp / ember / map cells ---------- */
 function Cells({ p, view }: InstrumentProps) {
   const cells = Array.from({ length: p.max }, (_, i) => i);
-  const shape = view.cardId === "027" ? "stamp" : view.cardId === "100" ? "map" : view.cardId === "102" ? "ticket" : "ember";
+  const shape = view.cardId === "027" ? "stamp" : view.cardId === "102" ? "ticket" : "ember";
   return (
     <div className={"gi-inst gi-inst--cells is-" + shape} role="img" aria-label={`${p.value}/${p.max} ${p.unit}`}>
       <div className="gi-inst-well">

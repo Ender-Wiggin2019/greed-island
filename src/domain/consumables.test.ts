@@ -10,8 +10,8 @@ import {
 import { interactWithWidget } from "./widgets-engine.ts";
 import type { WidgetEngineBookState } from "./widgets-engine.ts";
 
-test("all 12 consumable cards initialize stock, decrement on use, vanish cleanly at 0 while keeping dex forever", () => {
-  assert.equal(CONSUMABLE_CARD_IDS.length, 12);
+test("all 11 consumable cards initialize stock, decrement on use, vanish cleanly at 0 while keeping dex forever", () => {
+  assert.equal(CONSUMABLE_CARD_IDS.length, 11);
   const now = 10_000_000;
   const bookState: WidgetEngineBookState = {
     deck: ["022", "032", "049"],
@@ -93,17 +93,34 @@ test("036 回收屋 locks damaged consumable against external use/destruction, p
   assert.equal(isLockedByRepairShop(bookState, "033"), false);
 });
 
-test("14170 汽油 fueling 091 模型王 triggers canon Easter Egg (+200 journey progress)", () => {
+test("14170 汽油 fueling 091 模型王 triggers hidden canon Easter Egg (+200 journey progress & consumes 1 copy while keeping dex)", () => {
   const now = 30_000_000;
   const bookState: WidgetEngineBookState = {
     deck: ["091"],
-    consumables: { "14170": { remaining: 3, max: 3, lockedByRepair: false } },
   };
+  assert.throws(
+    () => interactWithWidget(bookState, { cardId: "091", action: "primary" }, { now, ownedCardIds: new Set(["091"]), collection: {} }),
+    /缺少合适燃料/,
+  );
+
   const res = interactWithWidget(
     bookState,
     { cardId: "091", action: "primary" },
-    { now, ownedCardIds: new Set(["091", "14170"]), collection: { "14170|normal": 1 } },
+    { now, ownedCardIds: new Set(["091", "14170"]), collection: { "14170|normal": 2 } },
   );
   assert.equal(res.eventProgressDelta, 200);
-  assert.equal(bookState.consumables!["14170"].remaining, 2);
+  assert.deepEqual(res.collectionDelta, [{ cardId: "14170", variant: "normal", delta: -1 }]);
+  assert.ok(bookState.catalogUnlocked?.includes("14170"));
+});
+
+test("growth/affix consumables (032/033/066/067) reject E-H plain cards", () => {
+  const now = 40_000_000;
+  const bookState: WidgetEngineBookState = { deck: ["032", "033", "066", "067"] };
+  const owned = new Set(["032", "033", "066", "067", "163", "21449"]);
+  for (const cid of ["032", "033", "066", "067"]) {
+    assert.throws(
+      () => useConsumableCard(bookState, { cardId: cid, targetCardId: "163" }, { now, ownedCardIds: owned }),
+      (err: { code?: string }) => err.code === "INVALID_TARGET",
+    );
+  }
 });

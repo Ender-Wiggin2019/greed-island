@@ -8,6 +8,7 @@
  * at the old vs new level. Pure — no React, no state.
  * ========================================================================== */
 
+import { isGameDeckCard } from "../book-engine.js";
 import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { EGG_WIDGET_IDS, getPrimaryAffixView, getWidgetManifest } from "./widgets-engine.ts";
 
@@ -19,7 +20,8 @@ export function isGrowthTracked(cardId: string): boolean {
   if (EGG_SET.has(id)) return false;
   // 055 复仇商店 stores its grudge meter in cardExp and spends it — not growth.
   if (id === "055") return false;
-  return Boolean(getCatalogCard(id));
+  const card = getCatalogCard(id);
+  return Boolean(card && isGameDeckCard(card));
 }
 
 export interface GrowthSegment {
@@ -87,7 +89,6 @@ const LEVEL_STATS: Readonly<Record<string, { label: string; min: number; max: nu
     "069": { label: "基础产金", min: 15, max: 32, unit: "coin" },
     "078": { label: "基础产金", min: 22, max: 48, unit: "coin" },
     "093": { label: "稿酬倍率", min: 1, max: 1.6, unit: "mult" },
-    "572": { label: "每份产金", min: 30, max: 62, unit: "coin" },
     "008": { label: "鱼价", min: 7, max: 14, unit: "coin" },
     "056": { label: "复刻比例", min: 50, max: 90, unit: "pct" },
     "006": { label: "酒价倍率", min: 1, max: 1.8, unit: "mult" },

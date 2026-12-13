@@ -4,15 +4,26 @@ import { CARD_CATALOG, REGULAR_DEX_CARDS, GM_CARD_IDS } from "./cards-catalog.ts
 import {
   BOOK_CARD_IMPLEMENTATION_MAP,
   EGG_WIDGET_IDS,
+  HIDDEN_EASTER_EGG_CARD_IDS,
   PASSIVE_PRIMARY_EFFECTS,
+  SPECIAL_MONEY_LOW_RANK_IDS,
   WIDGET_MANIFESTS,
+  evaluateWidgetViews,
   getPrimaryAffixView,
 } from "./widgets-engine.ts";
 import { SUB_AFFIX_IDS, describeSubAffix } from "./sub-affixes.ts";
+import { isGameDeckCard } from "../book-engine.js";
+import { getSpecialCardEffect } from "../game-rules.js";
+import { SPELLS } from "../spell-engine.js";
 
-test("Layer-1 Integrity Gate: ALL 126 deckable cards (100 slot + 26 item) are implemented with ZERO orphans", () => {
-  const deckable = CARD_CATALOG.filter((c) => c.type === "slot" || c.type === "item");
-  assert.equal(deckable.length, 126);
+test("Layer-1 Integrity Gate: ALL 114 SS-D deckable cards have affixes and ALL 12 E-H cards have ZERO Book! affixes", () => {
+  const regular = CARD_CATALOG.filter((c) => c.type === "slot" || c.type === "item");
+  assert.equal(regular.length, 126);
+
+  const deckable = regular.filter((c) => isGameDeckCard(c));
+  const lowRankPlain = regular.filter((c) => !isGameDeckCard(c));
+  assert.equal(deckable.length, 114);
+  assert.equal(lowRankPlain.length, 12);
 
   const unimplemented: string[] = [];
   for (const card of deckable) {
@@ -25,6 +36,48 @@ test("Layer-1 Integrity Gate: ALL 126 deckable cards (100 slot + 26 item) are im
     assert.ok(view.effectLine.length > 0, `missing effectLine for ${card.id}`);
   }
   assert.deepEqual(unimplemented, [], `Found unimplemented cards: ${unimplemented.join(", ")}`);
+
+  for (const card of lowRankPlain) {
+    assert.ok(["E", "F", "G", "H"].includes(card.rank), `Unexpected non-deck card rank ${card.id}: ${card.rank}`);
+    assert.equal(getPrimaryAffixView(card, { exp: 0, hasAltArt: false }), null, `E-H card ${card.id} must not expose Book! primary affix`);
+    const impl = BOOK_CARD_IMPLEMENTATION_MAP[card.id];
+    assert.ok(
+      impl === "plain_collectible" || impl === "hidden_easter_egg" || impl === "special_instant_money",
+      `E-H card ${card.id} has unexpected classification: ${impl}`,
+    );
+    if (SPECIAL_MONEY_LOW_RANK_IDS.has(card.id)) {
+      assert.ok(getSpecialCardEffect(card.id), `Special money card ${card.id} must expose card-face money effect`);
+    } else {
+      assert.equal(getSpecialCardEffect(card.id), null, `Plain/easter-egg E-H card ${card.id} must not expose special effect plaque`);
+    }
+  }
+  assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("163"));
+  assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("100"));
+  assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("14170"));
+});
+
+test("Layer-1 Hidden Easter Egg Zero-Spoiler Gate: secret triggers are NEVER spoiled in descriptions or pre-trigger copy", () => {
+  const villager = CARD_CATALOG.find((c) => c.id === "163")!;
+  assert.doesNotMatch(villager.description, /净化|圣骑士|大天使|263|健康的村民|驱散病气|谢礼/);
+  assert.doesNotMatch(SPELLS["1034"].text, /生病的村民|163|263/);
+
+  const paladin = PASSIVE_PRIMARY_EFFECTS["084"] || "";
+  assert.doesNotMatch(paladin, /163|生病的村民|263/);
+
+  const modelKing = WIDGET_MANIFESTS["091"]!;
+  assert.doesNotMatch(modelKing.effectLine, /汽油|14170|200/);
+  const [viewWithoutGas] = evaluateWidgetViews({ deck: ["091"] }, { now: 1_000_000, ownedCardIds: new Set(["091"]) });
+  assert.doesNotMatch(viewWithoutGas.statusLine, /汽油|14170|彩蛋/);
+  assert.equal(viewWithoutGas.ready, false);
+
+  const blankMap = CARD_CATALOG.find((c) => c.id === "100")!;
+  assert.doesNotMatch(blankMap.description, /8 次|旅途|详细岛屿地图|101/);
+
+  const pond = WIDGET_MANIFESTS["008"]!;
+  assert.doesNotMatch(pond.effectLine, /加路加打|1217/);
+
+  const goldGirl = WIDGET_MANIFESTS["046"]!;
+  assert.doesNotMatch(goldGirl.effectLine, /护卫|406/);
 });
 
 test("Layer-1 Copy Gate: ZERO banned legacy terms (晶脆/开库底金/开库倍率/3分钟换组/戒尼) across all v6 specs", () => {

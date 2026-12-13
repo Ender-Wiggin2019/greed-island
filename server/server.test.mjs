@@ -235,7 +235,7 @@ test('rare pack unlocks by ladder conditions, gifts one free pack, then charges 
   assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
   assert.equal(ladder.find((entry) => entry.id === 'rare').unlocked, false);
 
-  // 35 non-spell collected cards AND 480 widget/harvest coins meet the rare-pack condition:
+  // 38 non-spell collected cards AND 480 widget/harvest coins meet the rare-pack condition:
   // the next load unlocks it once, gifts one free rare pack and queues the unlock banner.
   const book = JSON.parse(client.app.db.db.prepare('SELECT book_json FROM users WHERE id = ?').get(userId).book_json);
   book.stats.widgetCoinsTotal = 480;
@@ -243,7 +243,7 @@ test('rare pack unlocks by ladder conditions, gifts one free pack, then charges 
   const insertCard = client.app.db.db.prepare(
     'INSERT OR IGNORE INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
   );
-  for (let i = 1; i <= 35; i += 1) {
+  for (let i = 1; i <= 38; i += 1) {
     insertCard.run(userId, String(i).padStart(3, '0'), 'normal', clock, clock);
   }
   const unlocked = await client.request('/api/auth/me');

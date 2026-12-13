@@ -22,6 +22,10 @@ export interface BookStageProps {
   onClose?: () => void;
   adventure?: Record<string, unknown> | null;
   tutorialStep?: string;
+  guideNewCardIds?: string[];
+  focusCardId?: string | null;
+  onConsumeFocusCard?: () => void;
+  onDismissNewBookGuide?: () => void;
   onSever?: (cardId: string, on: boolean) => Promise<unknown> | void;
   onTutorialBack?: () => void;
 }

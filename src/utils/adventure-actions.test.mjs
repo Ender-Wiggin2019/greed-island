@@ -132,7 +132,7 @@ test("fresh profile tutorial: open → place → harvest → done, placing 022 p
 /* ---------- pack ladder ---------- */
 
 test("ladder unlocks gift exactly once and queue the banner; adventure/ack clears it", () => {
-  const collection = owns("022", "003", "004", "006", "009", "011", "012", "018", "020", "021", "023", "024", "025", "026", "027", "028", "029"); // 17 non-spell kinds
+  const collection = owns("022", "003", "004", "006", "009", "011", "012", "018", "020", "021"); // 10 non-spell kinds
   const first = prepareBookState(
     {
       bookVersion: 2,
@@ -140,7 +140,7 @@ test("ladder unlocks gift exactly once and queue the banner; adventure/ack clear
       deck: [],
       unlockedPacks: ["relic"],
       freePacks: {},
-      stats: { eventsDone: 3 },
+      stats: { widgetActions: 2 },
       tutorial: { step: "done" },
     },
     { collection, catalogById, now: NOW },
@@ -476,8 +476,9 @@ test("v2 early-game pacing: spending 100 starter coins without Book! caretaking 
     assert.deepEqual(bookState.unlockedPacks, ["relic"]);
     assert.deepEqual(bookState.freePacks, {});
     assert.equal(bookState.stats.packCoinsSpent, 100);
-    assert.equal(bookState.eventGauge.current, 80, "10 basic packs (weight 8 each) stay below 100/100 at minute 0");
-    assert.equal(bookState.eventGauge.ready, false);
+    assert.equal(bookState.eventGauge.ready, true, "10 basic packs (15 progress each) prime early island journey right away");
+    assert.equal(bookState.eventGauge.overflowStored, 1);
+    assert.equal(bookState.eventGauge.current, 50);
   }
 
   // Opening a free voucher pack must NOT advance eventGauge, storyPackCounter, packCoinsSpent, or paid pity!
@@ -512,4 +513,50 @@ test("v2 early-game pacing: spending 100 starter coins without Book! caretaking 
   assert.equal(bookState.storyPackCounter, 3, "free voucher must not increment storyPackCounter");
   assert.equal(bookState.stats.packCoinsSpent, 0, "free voucher must not inflate packCoinsSpent");
   assert.ok(!freeOpen.draws.some((d) => d.id === "013"), "free voucher must not trigger 10-pack 013 hard pity");
+});
+
+test("E-H cards strip cleanly from legacy decks/presets, never roll sub-affixes, and 607 still pays +15 coins on draw", () => {
+  const collection = owns("022", "163", "572", "607", "21449");
+  const { bookState } = prepareBookState(
+    {
+      bookVersion: 2,
+      rulesVersion: 4,
+      deck: ["022", "572", "163"],
+      presets: {
+        preset_1: { id: "preset_1", name: "配置 1", deck: ["022", "572", "163"] },
+        preset_2: { id: "preset_2", name: "配置 2", deck: ["21449", "022"] },
+        preset_3: { id: "preset_3", name: "配置 3", deck: ["607"] },
+      },
+      tutorial: { step: "done" },
+    },
+    { collection, catalogById, now: NOW },
+  );
+  assert.deepEqual(bookState.deck, ["022"]);
+  assert.deepEqual(bookState.presets.preset_1.deck, ["022"]);
+  assert.deepEqual(bookState.presets.preset_2.deck, ["022"]);
+  assert.deepEqual(bookState.presets.preset_3.deck, []);
+
+  // Pulling 163 (plain E-H) records catalogUnlocked without rolling v5Affixes or cardExp;
+  // pulling 607 pays its explicit card-face +15 coins without rolling Book! affixes.
+  const settled = settleOpenedPack({
+    bookState,
+    pack: { id: "relic", cost: 10 },
+    draws: [
+      { id: "163", variant: "normal" },
+      { id: "607", variant: "normal" },
+    ],
+    catalogById,
+    collection: owns("022"),
+    luckBefore: 0,
+    luckAfter: 10,
+    chargeCost: 10,
+    freePackUsed: false,
+    now: NOW,
+    random: () => 0.01,
+  });
+  assert.ok(bookState.catalogUnlocked.includes("163"));
+  assert.ok(bookState.catalogUnlocked.includes("607"));
+  assert.equal(bookState.v5Affixes?.["163"], undefined);
+  assert.equal(bookState.v5Affixes?.["607"], undefined);
+  assert.equal(settled.instantCoins, 15);
 });

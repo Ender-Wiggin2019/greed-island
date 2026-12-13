@@ -47,6 +47,7 @@ import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { STARTER_CARD_ID } from "../game-rules";
 import { thumbURL } from "../game";
 import { warmCardPreview } from "../utils/card-previews";
+import { resolveBookGuideCardId } from "../utils/book-guide";
 import { getRarityTier } from "../utils/rarity";
 import {
   BookDraftConfirmBar,
@@ -311,7 +312,7 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
 }
 
 /** One sleeve on a collection page. `spellLeft` = remaining one-shot casts (null = unknown). */
-const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, guide, spellLeft = null, severed, onPointerDown, onKeySelect, onDouble }) {
+const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, guide, isNewGuide = false, spellLeft = null, severed, onPointerDown, onKeySelect, onDouble }) {
   if (!item) {
     return (
       <div className="gb-cell" aria-hidden="true">
@@ -379,7 +380,11 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
           {item.deckCard && <EditionLayers affixes={item.equipped} />}
         </span>
         <SleeveShine />
-        {item.inDeck && <span className="gb-ribbon">出战</span>}
+        {item.inDeck ? (
+          <span className="gb-ribbon">出战</span>
+        ) : isNewGuide ? (
+          <span className="gb-ribbon is-new-guide">新 · 拖入</span>
+        ) : null}
         {severed && (
           <span className="gb-sever-mark" aria-hidden="true">
             <SeverShearsGlyph size={11} />
@@ -432,6 +437,10 @@ export default function BookStage({
   onClose,
   adventure = null,
   tutorialStep = "done",
+  guideNewCardIds = [],
+  focusCardId = null,
+  onConsumeFocusCard,
+  onDismissNewBookGuide,
   onSever,
   onTutorialBack,
 }) {
@@ -1450,10 +1459,24 @@ export default function BookStage({
           ? "复原"
           : null;
 
-  /* ---------- First-run guide (step 2: place 022 → step 3: back to the shop) ---------- */
+  /* ---------- First-run guide (step 2: place 022 → step 3: back to the shop) + newly pulled card guide ---------- */
   const ownsStarter = Boolean(ownedCardIds?.has?.(STARTER_CARD_ID) || entryById.get(STARTER_CARD_ID)?.owned);
   const tutorialPlace = tutorialStep === "place" && ownsStarter && !deck.includes(STARTER_CARD_ID);
   const tutorialHarvest = tutorialStep === "harvest";
+  const activeNewGuideId = useMemo(
+    () =>
+      tutorialPlace
+        ? null
+        : resolveBookGuideCardId({
+            focusCardId,
+            guideNewCardIds,
+            deckIds: deck,
+            entryById,
+          }),
+    [deck, entryById, focusCardId, guideNewCardIds, tutorialPlace],
+  );
+  const newCardGuide = Boolean(activeNewGuideId);
+  const activeNewGuideCard = activeNewGuideId ? byId.get(activeNewGuideId) || null : null;
   const guideSettled = useRef(false);
   const guideUnfiltered = useRef(false);
   useEffect(() => {
@@ -1475,6 +1498,55 @@ export default function BookStage({
     guideSettled.current = true;
     if (at !== safePage) setPageIdx(at);
   }, [pages, phase, safePage, tutorialPlace]);
+
+  // Auto-surface a newly acquired Book!-eligible card in the binder so players immediately see it and can drag it in.
+  const newGuideSettledFor = useRef(null);
+  const newGuideSwitchedFor = useRef(null);
+  useEffect(() => {
+    if (!activeNewGuideId) {
+      newGuideSettledFor.current = null;
+      newGuideSwitchedFor.current = null;
+      return;
+    }
+    if (phase !== "open" || newGuideSettledFor.current === activeNewGuideId) return;
+    const isUnfilteredAll =
+      filters.tab === "all" &&
+      filters.status === "all" &&
+      !filters.rank &&
+      !filters.affix &&
+      !filters.query.trim();
+    if (isUnfilteredAll && newGuideSwitchedFor.current !== activeNewGuideId) {
+      newGuideSwitchedFor.current = activeNewGuideId;
+      setFilters((f) => ({ ...f, status: "owned" }));
+      return;
+    }
+    const at = pages.findIndex((list) => list.some((e) => e.id === activeNewGuideId));
+    if (at < 0) {
+      if (newGuideSwitchedFor.current !== activeNewGuideId) {
+        newGuideSwitchedFor.current = activeNewGuideId;
+        setFilters({ ...DEFAULT_FILTERS, tab: "all", status: "owned" });
+      }
+      return;
+    }
+    newGuideSettledFor.current = activeNewGuideId;
+    if (at !== safePage) setPageIdx(at);
+  }, [activeNewGuideId, filters.affix, filters.query, filters.rank, filters.status, filters.tab, pages, phase, safePage]);
+
+  useEffect(() => {
+    if (focusCardId && deck.includes(String(focusCardId))) {
+      onConsumeFocusCard?.();
+    }
+  }, [deck, focusCardId, onConsumeFocusCard]);
+
+  const placeGuidedCard = useCallback(() => {
+    playClick();
+    if (tutorialPlace) {
+      addCard(STARTER_CARD_ID);
+    } else if (activeNewGuideId) {
+      addCard(activeNewGuideId);
+      onConsumeFocusCard?.();
+    }
+  }, [activeNewGuideId, addCard, onConsumeFocusCard, tutorialPlace]);
   const pointToBinder = useCallback(() => {
     playClick();
     const el = binderRef.current;
@@ -1546,7 +1618,12 @@ export default function BookStage({
           item={item}
           selected={Boolean(item && selected?.id === item.id)}
           lifted={Boolean(item && drag?.cardId === item.id)}
-          guide={Boolean(item && tutorialPlace && item.id === STARTER_CARD_ID)}
+          guide={Boolean(
+            item &&
+              ((tutorialPlace && item.id === STARTER_CARD_ID) ||
+                (newCardGuide && item.id === activeNewGuideId)),
+          )}
+          isNewGuide={Boolean(item && newCardGuide && item.id === activeNewGuideId)}
           spellLeft={item && item.card.type === "spell" && item.owned && spellLeft ? spellLeft.get(item.id) ?? 0 : null}
           severed={Boolean(item && severedSet.has(item.id))}
           onPointerDown={onSleevePointerDown}
@@ -1858,8 +1935,54 @@ export default function BookStage({
 
             {tutorialPlace && phase === "open" && firstEmptyCell >= 0 && (
               <div className="gb-guide-row">
-                <GuideHint text="点亮起的格子，放入脱拉A梦" arrow="down" />
+                <GuideHint
+                  text={
+                    mobile
+                      ? "长按下方亮起的「脱拉A梦」拖入出战栏，或点空格放入"
+                      : "把右侧亮起的「脱拉A梦」拖入第 1 格（也可点击放入）"
+                  }
+                  arrow="down"
+                />
               </div>
+            )}
+
+            {newCardGuide && activeNewGuideCard && phase === "open" && (
+              firstEmptyCell >= 0 ? (
+                <div className="gb-guide-row">
+                  <GuideHint
+                    text={
+                      mobile
+                        ? `长按下方新卡「${activeNewGuideCard.name}」拖入出战栏，或点空格放入`
+                        : `把右侧亮起的新卡「${activeNewGuideCard.name}」拖入空出战格`
+                    }
+                    arrow="down"
+                  />
+                </div>
+              ) : (
+                <div className="gb-guide-row is-full">
+                  <GuideHint
+                    text={
+                      mobile
+                        ? `新卡「${activeNewGuideCard.name}」已亮起，先取出 1 张再拖入替换`
+                        : `右侧亮起的新卡「${activeNewGuideCard.name}」可拖来替换，或先取出 1 张`
+                    }
+                    arrow="right"
+                  />
+                  {onDismissNewBookGuide && (
+                    <button
+                      type="button"
+                      className="gb-guide-dismiss"
+                      aria-label="收起新卡提示"
+                      onClick={() => {
+                        playClick();
+                        onDismissNewBookGuide();
+                      }}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+              )
             )}
 
             <div className={"gb-tray" + (hover?.zone === "pocket" ? " is-target" : "") + (drag?.source === "binder" ? " is-armed" : "")}>
@@ -1915,20 +2038,26 @@ export default function BookStage({
                     );
                   }
                   if (cell.type === "empty") {
-                    const guideHere = tutorialPlace && i === firstEmptyCell && phase === "open";
+                    const guideHere = (tutorialPlace || newCardGuide) && i === firstEmptyCell && phase === "open";
                     const isHover = hover?.zone === "pocket" && hover.index === i;
                     return (
                       <div key={`empty-${i}`} className={"gb-pcell" + (guideHere ? " has-guide" : "")} data-cell={i} role="listitem">
                         <button
                           type="button"
                           className={guideClass(guideHere, "gb-pocket is-empty" + (isHover ? " is-hover" : ""))}
-                          onClick={tutorialPlace ? placeStarter : pointToBinder}
-                          aria-label={tutorialPlace ? `把脱拉A梦放入第 ${i + 1} 格` : `第 ${i + 1} 格空着 · 从收藏册选一张卡放进来`}
+                          onClick={tutorialPlace || newCardGuide ? placeGuidedCard : pointToBinder}
+                          aria-label={
+                            tutorialPlace
+                              ? `把脱拉A梦放入第 ${i + 1} 格`
+                              : newCardGuide && activeNewGuideCard
+                                ? `把新卡「${activeNewGuideCard.name}」放入第 ${i + 1} 格`
+                                : `第 ${i + 1} 格空着 · 从收藏册选一张卡放进来`
+                          }
                         >
                           <span className="gb-pno" aria-hidden="true">{i + 1}</span>
                           <span className="gb-empty-plate">
                             <PocketSlotGlyph size={mobile ? 22 : 26} />
-                            <small>{isHover ? "放这里" : "放卡"}</small>
+                            <small>{isHover ? "放这里" : guideHere ? "拖入这里" : "放卡"}</small>
                           </span>
                         </button>
                         <span className="gb-pfoot" aria-hidden="true" />
@@ -2170,7 +2299,10 @@ export default function BookStage({
             anchor={selected.anchor}
             sheet={mobile}
             busy={affixBusy}
-            guide={tutorialPlace && selectedItem.id === STARTER_CARD_ID}
+            guide={Boolean(
+              (tutorialPlace && selectedItem.id === STARTER_CARD_ID) ||
+                (newCardGuide && selectedItem.id === activeNewGuideId),
+            )}
             onAdd={(id) => {
               addCard(id);
               if (mobile) setSelected(null);

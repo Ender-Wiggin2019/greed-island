@@ -19,7 +19,7 @@ export const CARD_TAG_META: Readonly<Record<CardTagId, CardTagDescriptor>> = Obj
   armory: Object.freeze({ id: "armory", label: "武装", accent: "violet" }),
 });
 
-/** 19 Creature cards (eat 001 一坪的密林 ×2 & 030 愿望软垫 +25%) */
+/** 15 Creature cards (eat 001 一坪的密林 ×2 & 030 愿望软垫 +25%; E–H wild cards stay plain collectibles) */
 export const CREATURE_TAG_IDS: ReadonlySet<string> = new Set([
   "022", // 脱拉A梦
   "035", // 变色龙猫
@@ -32,17 +32,13 @@ export const CREATURE_TAG_IDS: ReadonlySet<string> = new Set([
   "096", // 千里眼之蛇
   "098", // 银犬
   "099", // 佣人熊猫
-  "572", // 独眼巨人
   "585", // 泡泡马
   "598", // 群狼之首
   "673", // 绿球藻
-  "697", // 黑色素蜥蜴
-  "711", // 遥控鼠
-  "1217", // 加路加打
   "7018", // 奇顿
 ]);
 
-/** 12 finite-charge Consumable cards (use -> -1, 0 -> vanish from stock, repairable in 036) */
+/** 11 finite-charge Consumable cards (use -> -1, 0 -> vanish from stock, repairable in 036) */
 export const CONSUMABLE_TAG_IDS: ReadonlySet<string> = new Set([
   "032", // 黄莺糖 (5)
   "033", // 荷尔蒙饼干 (10)
@@ -55,7 +51,6 @@ export const CONSUMABLE_TAG_IDS: ReadonlySet<string> = new Set([
   "071", // 疯狂博士的费洛蒙剂 (5)
   "086", // 挫折之弓 (10 支箭)
   "092", // 影武者套票 (10 张)
-  "14170", // 汽油 (3 瓶)
 ]);
 
 /** 9 Gem cards (eat 081 蓝色行星 ×2) */

@@ -25,7 +25,7 @@ const REGULAR_CARDS = catalog.filter(
 );
 const DUEL_VISIBLE_CARD_IDS = new Set([
   ...ARMORY_TAG_IDS,
-  "019", "021", "055", "057", "073", "598", "711", "21449", "25008",
+  "019", "021", "055", "057", "073", "598",
 ]);
 
 const SANDBOX_NPCS = [
@@ -61,9 +61,7 @@ const ARMORY_OPTIONS = [
   { id: "034", note: "任意偷牌可自选目标" },
   { id: "021", note: "开局看穿对手意图" },
   { id: "057", note: "保护钱袋不被顺走金币" },
-  { id: "711", note: "假铠甲首挡偷窃 + 逃跑 +40%" },
   { id: "086", note: "挫折之弓（10 支放逐直胜箭）" },
-  { id: "21449", note: "石头假卡钓鱼挡刀并震晕 1 拍" },
   { id: "070", note: "肌肉增强剂（无视防壁 + 首偷多抢 1 卡）" },
 ];
 

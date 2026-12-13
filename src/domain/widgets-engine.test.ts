@@ -14,21 +14,39 @@ import {
 import { commitBookPresetDraft } from "./book-presets.ts";
 import { applyRiskDiceRoll } from "../game-rules.js";
 
-test("a full tree and completed map award usable vouchers even with a stale pack list", () => {
+test("a full tree awards usable vouchers even with a stale pack list, and hidden E-H companions boost 008/046 silently", () => {
   const now = 2_000_000;
   const state: WidgetEngineBookState = {
-    deck: ["009", "100"],
+    deck: ["009", "008", "046"],
     unlockedPacks: ["relic", "wilds"],
-    widgets: { "009": { cardId: "009", charges: 6, accrualAt: now } },
-    blankMapProgress: 8,
+    widgets: {
+      "009": { cardId: "009", charges: 6, accrualAt: now },
+      "008": { cardId: "008", charges: 0, accrualAt: now, custom: { fishCount: 10 } },
+      "046": { cardId: "046", charges: 2, accrualAt: now },
+    },
   };
 
-  const claim = (cardId: string) => interactWithWidget(state, { cardId, action: "primary" }, { now });
-  assert.deepEqual(claim("009").freePacks, { relic: 1 });
-  assert.deepEqual(claim("100").freePacks, { relic: 1 });
-  state.unlockedPacks = ["relic", "pure_slot"];
-  state.blankMapProgress = 8;
-  assert.deepEqual(claim("100").freePacks, { pure_slot: 1 });
+  assert.deepEqual(interactWithWidget(state, { cardId: "009", action: "primary" }, { now }).freePacks, { relic: 1 });
+
+  // 008 pond + hidden 1217 加路加打 gives ×1.25 fish coins
+  const basePondState: WidgetEngineBookState = {
+    deck: ["008"],
+    widgets: { "008": { cardId: "008", charges: 0, accrualAt: now, custom: { fishCount: 10 } } },
+  };
+  const basePond = interactWithWidget(basePondState, { cardId: "008", action: "pond_harvest" }, { now, ownedCardIds: new Set(["008"]) });
+  const eggPond = interactWithWidget(state, { cardId: "008", action: "pond_harvest" }, { now, ownedCardIds: new Set(["008", "1217"]) });
+  assert.ok(eggPond.coinsDelta > basePond.coinsDelta);
+  assert.match(eggPond.statusText, /加路加打/);
+
+  // 046 gold dust girl + hidden 406 guard gives ×1.2 coins
+  const baseGirlState: WidgetEngineBookState = {
+    deck: ["046"],
+    widgets: { "046": { cardId: "046", charges: 2, accrualAt: now } },
+  };
+  const baseGirl = interactWithWidget(baseGirlState, { cardId: "046", action: "primary" }, { now, ownedCardIds: new Set(["046"]) });
+  const eggGirl = interactWithWidget(state, { cardId: "046", action: "primary" }, { now, ownedCardIds: new Set(["046", "unnumbered-gold-dust-girl-guard"]) });
+  assert.ok(eggGirl.coinsDelta > baseGirl.coinsDelta);
+  assert.match(eggGirl.statusText, /护卫/);
 });
 
 test("simplified pocket creatures (049/050/051) have zero stance clutter and scale with 001 一坪的密林", () => {

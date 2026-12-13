@@ -26,6 +26,7 @@ export interface DrawerOwnedCard {
   hasAltArt?: boolean;
   subAffixes?: SubAffix[];
   lockedByRepair?: boolean;
+  isDeckCard?: boolean;
 }
 
 export interface WidgetDrawerModalProps {
@@ -116,12 +117,12 @@ export default function WidgetDrawerModal({
   const tile = presentTile(view);
   const otherDeck = deckViews.filter((v) => v.cardId !== cardId);
   const cameraTargets = otherDeck.filter((v) => !PAUSE_PRESERVE_CARD_IDS.has(v.cardId));
+  const deckOwnedCards = ownedCards.filter((c) => c.isDeckCard !== false);
   const nonAltOwned = ownedCards.filter((c) => !c.hasAltArt);
-  const cardsWithSubAffix = ownedCards.filter(
+  const cardsWithSubAffix = deckOwnedCards.filter(
     (c) => c.cardId !== "022" && c.cardId !== "012" && !c.lockedByRepair && (c.subAffixes?.length || 0) > 0,
   );
   const mailDuplicates = ownedDuplicates.filter((d) => d.cardId !== "022" && !ownedById.get(d.cardId)?.lockedByRepair);
-  const lowDuplicates = mailDuplicates.filter((d) => ["H", "G", "F"].includes(d.rank || ""));
 
   const toPickerItem = (c: DrawerOwnedCard, extra: Partial<CardPickerItem> = {}): CardPickerItem => ({
     cardId: c.cardId,
@@ -156,7 +157,7 @@ export default function WidgetDrawerModal({
         ? selectedAffixId
         : sourceAffixes[0]?.id || "";
     const pickedAffix = sourceAffixes.find((a) => a.id === effectiveAffixId) || null;
-    const targetCandidates = ownedCards.filter((c) => c.cardId !== effectiveSourceId);
+    const targetCandidates = deckOwnedCards.filter((c) => c.cardId !== effectiveSourceId);
     const effectiveTargetId =
       targetCandidates.some((c) => c.cardId === selectedTarget) ? selectedTarget : "";
     const targetCard = targetCandidates.find((c) => c.cardId === effectiveTargetId) || null;
@@ -315,9 +316,9 @@ export default function WidgetDrawerModal({
     );
   } else if (cardId === "005") {
     /* ===== 005 神隐之洞 ===== */
-    const effTarget = ownedCards.some((c) => c.cardId === selectedTarget) ? selectedTarget : ownedCards[0]?.cardId || "";
+    const effTarget = deckOwnedCards.some((c) => c.cardId === selectedTarget) ? selectedTarget : deckOwnedCards[0]?.cardId || "";
     const targetObj = ownedById.get(effTarget);
-    const items = ownedCards.map((c) =>
+    const items = deckOwnedCards.map((c) =>
       toPickerItem(c, {
         meta: c.subAffixes?.length ? `${c.subAffixes.length} 条副词条` : "暂无 · 必觉醒 A+",
       }),
@@ -462,9 +463,9 @@ export default function WidgetDrawerModal({
   } else if (cardId === "031") {
     /* ===== 031 往返明信片: 2-step source duplicate + recipient growth target ===== */
     const effSource = mailDuplicates.some((d) => d.cardId === selectedSource) ? selectedSource : mailDuplicates[0]?.cardId || "";
-    const effTarget = ownedCards.some((c) => c.cardId === selectedTarget)
+    const effTarget = deckOwnedCards.some((c) => c.cardId === selectedTarget)
       ? selectedTarget
-      : otherDeck[0]?.cardId || ownedCards[0]?.cardId || cardId;
+      : otherDeck[0]?.cardId || deckOwnedCards[0]?.cardId || cardId;
     const srcObj = mailDuplicates.find((d) => d.cardId === effSource);
     const dstObj = ownedById.get(effTarget);
     const srcItems: CardPickerItem[] = mailDuplicates.map((d) => ({
@@ -476,7 +477,7 @@ export default function WidgetDrawerModal({
       badge: `×${d.copies}`,
       meta: d.rank === "SS" ? "回函 +4 张进度" : d.rank === "S" ? "回函 +3 张进度" : d.rank === "A" ? "回函 +2 张进度" : "回函 +1 张进度",
     }));
-    const dstItems: CardPickerItem[] = ownedCards.map((c) => toPickerItem(c, { meta: "接收成长进度" }));
+    const dstItems: CardPickerItem[] = deckOwnedCards.map((c) => toPickerItem(c, { meta: "接收成长进度" }));
 
     bodyContent =
       mailDuplicates.length === 0 ? (
@@ -635,11 +636,11 @@ export default function WidgetDrawerModal({
   } else if (cardId === "072") {
     /* ===== 072 疯狂博士整形机 ===== */
     const isBroken = Boolean(view.custom?.broken);
-    const effTarget = ownedCards.some((c) => c.cardId === selectedTarget)
+    const effTarget = deckOwnedCards.some((c) => c.cardId === selectedTarget)
       ? selectedTarget
-      : deckViews[0]?.cardId || ownedCards[0]?.cardId || "";
+      : deckViews[0]?.cardId || deckOwnedCards[0]?.cardId || "";
     const targetObj = ownedById.get(effTarget);
-    const items = ownedCards.map((c) =>
+    const items = deckOwnedCards.map((c) =>
       toPickerItem(c, {
         meta: c.subAffixes?.length ? `当前 ${c.subAffixes.length} 条副词条` : "暂无副词条",
       }),
@@ -713,41 +714,6 @@ export default function WidgetDrawerModal({
         onClick={(e) => submit({ cardId, action: "primary", targetCardId: effTarget }, e.currentTarget)}
       >
         {!view.ready ? "冷却中" : picked ? `投喂「${picked.name}」炼咒` : "投喂炼咒"}
-      </button>
-    );
-  } else if (cardId === "697") {
-    /* ===== 697 黑色素蜥蜴 ===== */
-    const effTarget = lowDuplicates.some((d) => d.cardId === selectedTarget) ? selectedTarget : lowDuplicates[0]?.cardId || "";
-    const picked = lowDuplicates.find((d) => d.cardId === effTarget);
-    const items: CardPickerItem[] = lowDuplicates.map((d) => ({
-      cardId: d.cardId,
-      name: d.name,
-      rank: d.rank,
-      number: d.number,
-      hasAltArt: d.hasAltArt,
-      badge: `×${d.copies}`,
-      meta: `${d.rank} 级 · 消耗 1 张换金币`,
-    }));
-    bodyContent = (
-      <div className="gi-wmodal-stage-pad">
-        <span className="gi-eyebrow">喂一张多余的低阶重复卡（H / G / F 级）换金币</span>
-        <CardPickerGrid
-          items={items}
-          selectedId={effTarget}
-          selectTone="sun"
-          emptyText="当前没有多余的 H / G / F 级低阶重复卡。"
-          onSelect={(cid) => setSelectedTarget(cid)}
-        />
-      </div>
-    );
-    footerContent = (
-      <button
-        type="button"
-        className="gi-btn"
-        disabled={busy || !effTarget}
-        onClick={(e) => submit({ cardId, action: "primary", targetCardId: effTarget }, e.currentTarget)}
-      >
-        {picked ? `投喂「${picked.name}」换金币` : "投喂换金币"}
       </button>
     );
   } else if (cardId === "097") {
@@ -1177,7 +1143,7 @@ export default function WidgetDrawerModal({
       </div>
     );
   } else if (isConsumableCard(cardId)) {
-    /* ===== 12 Finite-Charge Consumables ===== */
+    /* ===== 11 Finite-Charge Consumables ===== */
     const spec = CONSUMABLE_SPECS[cardId];
     if (spec.needsTarget === "duel_only") {
       bodyContent = (
@@ -1229,9 +1195,9 @@ export default function WidgetDrawerModal({
                 hasAltArt: d.hasAltArt,
                 subAffixes: d.subAffixes,
               })),
-              ...ownedCards.filter((c) => c.cardId !== cardId && !otherDeck.some((d) => d.cardId === c.cardId)),
+              ...deckOwnedCards.filter((c) => c.cardId !== cardId && !otherDeck.some((d) => d.cardId === c.cardId)),
             ]
-          : ownedCards.filter((c) => c.cardId !== cardId);
+          : deckOwnedCards.filter((c) => c.cardId !== cardId);
       const effTarget = candidates.some((c) => c.cardId === selectedTarget) ? selectedTarget : candidates[0]?.cardId || "";
       const picked = candidates.find((c) => c.cardId === effTarget);
       const items: CardPickerItem[] = candidates.map((c) => ({
@@ -1241,16 +1207,12 @@ export default function WidgetDrawerModal({
         number: c.number,
         hasAltArt: c.hasAltArt,
         subAffixes: cardId === "033" ? c.subAffixes : undefined,
-        badge: c.cardId === "091" && cardId === "14170" ? "彩蛋" : undefined,
-        badgeTone: c.cardId === "091" && cardId === "14170" ? "coral" : undefined,
         meta:
-          c.cardId === "091" && cardId === "14170"
-            ? "连满 2 层旅途！"
-            : cardId === "033"
-              ? c.subAffixes?.length
-                ? "24 小时全词条升 SS"
-                : "暂无副词条"
-              : "设为目标",
+          cardId === "033"
+            ? c.subAffixes?.length
+              ? "24 小时全词条升 SS"
+              : "暂无副词条"
+            : "设为目标",
       }));
       bodyContent = (
         <div className="gi-wmodal-stage-pad">

@@ -408,17 +408,28 @@ export function universalAffixOdds(affixId, rank, tableKey = "mid") {
   return { p, oneIn: p > 0 ? Math.round(1 / p) : null, share };
 }
 
+/** Ranks E–H non-spell cards have no Book! affixes (only special explicit-money / unspoiled hidden easter eggs). */
+export const NON_AFFIX_RANKS = Object.freeze(new Set(["E", "F", "G", "H"]));
+
+export function isLowRankPlainCard(card) {
+  if (!card || typeof card !== "object") return false;
+  if (card.type !== "slot" && card.type !== "item") return false;
+  const rank = String(card.rank ?? card.gameRank ?? "").trim().toUpperCase();
+  return NON_AFFIX_RANKS.has(rank);
+}
+
 export function isGameDeckCard(card) {
   if (!card) return false;
-  return card.type === "slot" || card.type === "item";
+  if (card.type !== "slot" && card.type !== "item") return false;
+  return !isLowRankPlainCard(card);
 }
 
 /* ---------- Card tags ---------- */
 
-const WATER_CARDS = new Set(["003", "004", "006", "008", "049", "1217", "7018"]);
+const WATER_CARDS = new Set(["003", "004", "006", "008", "049", "7018"]);
 const CREATURE_CARDS = new Set([
   "001", "008", "022", "035", "049", "050", "051", "052", "053", "054", "096", "098", "099",
-  "572", "585", "598", "673", "697", "711", "1217", "7018",
+  "585", "598", "673", "7018",
 ]);
 const JEWEL_CARDS = new Set(["073", "074", "075", "076", "077", "078", "079"]);
 const EGG_CARDS = new Set(["037", "038", "039", "040", "041", "042", "043", "044", "045"]);
@@ -680,32 +691,21 @@ const EX = {
   "097": { name: "复刻", text: "借右邻词条 +1 阶", mirror: "right", mirrorBoost: 1 },
   "098": { name: "银盆", text: (s) => `重复卡存银 +${byLevel(VAULT_DEFS["098"].onDupByLevel, s.level)}`, vault: true, growth: true },
   "099": { name: "打理", text: "金库 ×1.2，孵蛋加速", vaultSpeed: 1.2, eggBoost: 1, instant: { voucher: "spell" } },
-  // 100+ · 道具卡（简单加法 / 倍率 / 负面）
-  "100": { name: "拓图", text: "每种已解锁包底金 +2", per: { by: "unlockedPack", base: 2 } },
+  // 100+ · 道具卡（E–H 级无 Book! 词条；仅 607 保留卡面现钞即时兑付）
   "101": { name: "详图", text: "每种已解锁包底金 +4", per: { by: "unlockedPack", base: 4 } },
   "102": { name: "兑换", text: "赠券率 +10%，降价 8%", encore: 10, discount: 8 },
   "110": { name: "邀请", text: "降价 10%，异画 ×1.3", discount: 10, altMult: 1.3 },
-  "163": { name: "病弱", text: "倍率 -0.3", mult: -0.3 },
   "263": { name: "康复", text: "开库底金 +8", base: 8 },
   "266": { name: "通行", text: "卡包降价 5%", discount: 5 },
-  "572": { name: "巨躯", text: "占 2 页，底金 +40", pageCost: 2, base: 40 },
   "585": { name: "泡泡", text: "开库底金 +5", base: 5 },
   "598": { name: "狼群", text: "每只奇兽底金 +5", per: { by: "creature", base: 5 } },
   "607": { name: "现钞", text: "抽到立得 15 金币", instant: { coins: 15 } },
   "673": { name: "绿藻", text: "开库底金 +4", base: 4 },
-  "697": { name: "蜕色", text: "异画率 ×1.08", altMult: 1.08 },
-  "711": { name: "遥控", text: "底金 +4，收后左换", base: 4, wander: "swapLeft" },
-  "1217": { name: "鲜鱼", text: "开库底金 +5", base: 5 },
   "7018": { name: "奇鱼", text: "开库底金 +6", base: 6 },
-  "14170": { name: "燃油", text: "点燃旁边的模型王", base: 2 },
-  "21449": { name: "垫石", text: "开库底金 +3", base: 3 },
-  "25008": { name: "压阵", text: "开库底金 +5", base: 5 },
   "unnumbered-antique-clock": { name: "古钟", text: "开库底金 +6", base: 6 },
   "unnumbered-cursed-statue-of-lady-luck": { name: "诅咒", text: "开库 ×1.6，底金 -20", xmult: 1.6, base: -20 },
-  "unnumbered-gold-dust-girl-guard": { name: "护卫", text: "开库底金 +6", base: 6 },
   "unnumbered-holy-golden-flag": { name: "金旗", text: "首格倍率 +0.5", when: { if: "first", mult: 0.5 } },
   "unnumbered-non-beckoning-cat": { name: "不招", text: "异画 ×1.5，底金 -10", altMult: 1.5, base: -10 },
-  "unnumbered-someones-colored-paper": { name: "签名", text: "每 10 种收录底金 +2", per: { by: "owned10", base: 2 } },
   "unnumbered-white-spear-of-glory": { name: "白枪", text: "倍率 +0.3", mult: 0.3 },
 };
 
@@ -765,10 +765,10 @@ export const GROWTH_DEFS = Object.freeze(Object.fromEntries(Object.entries(GROWT
 /** Engine-level exclusive spec, resolved at a growth level (default Lv.1). Null for spells / GM cards. */
 export function getExclusiveSpec(card, { level = null, exp = null } = {}) {
   if (!card) return null;
+  if (typeof card === "object" && !isGameDeckCard(card)) return null;
   const id = String(card.id ?? card);
   const lvl = level != null ? level : exp != null ? cardLevel(id, exp) : 1;
   if (EXCLUSIVE_CARD_EFFECTS[id]) return resolveSpec(EXCLUSIVE_CARD_EFFECTS[id], lvl);
-  if (typeof card === "object" && !isGameDeckCard(card)) return null;
   return resolveSpec({ ...FALLBACK_BY_RANK[cardAffixRank(card)], id }, 1);
 }
 

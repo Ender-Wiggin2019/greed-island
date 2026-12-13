@@ -280,14 +280,14 @@ test("adventure/ack clears the unlock banner but keeps the pack and its gift", a
 });
 
 test("loading a save gifts newly reachable packs once and persists it", async () => {
-  // 18 slot cards + 3 widget actions + 7 journeys + 120 widget coins: spell, pure_slot (dorias still waits for 280 spend / 180 widget coins!).
+  // 20 slot cards + 3 widget actions + 10 journeys + 80 widget coins: spell, pure_slot (dorias still waits for 180 spend / 90 widget coins!).
   const col = Object.fromEntries(
-    ["003", "004", "006", "009", "011", "012", "018", "020", "021", "024", "025", "026", "027", "028", "029", "030", "032", "033"]
+    ["003", "004", "006", "009", "011", "012", "018", "020", "021", "024", "025", "026", "027", "028", "029", "030", "032", "033", "034", "035"]
       .map((id) => [`${id}|normal`, 1]),
   );
   const { api, store } = hunter({
     collection: col,
-    book: { stats: { widgetActions: 3, widgetCoinsTotal: 120, eventsDone: 7 } },
+    book: { stats: { widgetActions: 3, widgetCoinsTotal: 80, eventsDone: 10 } },
   });
   const me = await api("auth/me");
   assert.deepEqual(me.adventure.pendingUnlocks, ["spell", "pure_slot"]);

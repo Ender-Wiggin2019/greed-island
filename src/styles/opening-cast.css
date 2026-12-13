@@ -858,6 +858,11 @@
   padding: 0 22px;
 }
 
+.dock-book {
+  gap: 7px;
+  padding: 0 18px;
+}
+
 .dock-again {
   gap: 8px;
 }
@@ -876,6 +881,7 @@
   .dock-final .dock-actions { flex-wrap: wrap; justify-content: center; }
   .dock-final .dock-actions > .dock-share { flex: none; width: 44px; height: 44px; }
   .dock-final .dock-actions > .dock-done { flex: 0 0 auto; padding: 0 16px; min-height: 44px; }
+  .dock-final .dock-actions > .dock-book { flex: 0 0 auto; padding: 0 14px; min-height: 44px; }
   .dock-final .dock-actions > .dock-again {
     flex: 1 1 180px;
     min-width: 0;
@@ -1078,6 +1084,18 @@
   border: var(--line-thin) solid var(--ink-900);
   background: var(--sea-hi);
   font: 400 11px/1 var(--font-display);
+}
+
+.ob-haul-book-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  font: 700 11px/1.1 var(--font-body);
 }
 
 .ob-haul-affix {

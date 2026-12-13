@@ -102,6 +102,11 @@ import {
 } from "./utils/opening-assets";
 import { getStoryProgress } from "./utils/story-collections";
 import { includeOpeningInCollection } from "./utils/collection";
+import {
+  findNewlyAddedBookCards,
+  mergeNewBookGuideIds,
+  pruneBookGuideIds,
+} from "./utils/book-guide";
 import { installGestureGuards } from "./utils/gestures";
 import {
   isMusicMuted,
@@ -202,6 +207,9 @@ function Game() {
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
+  const [recentBookCardIds, setRecentBookCardIds] = useState([]);
+  const [bookFocusCardId, setBookFocusCardId] = useState(null);
+  const prevOwnedBookRef = useRef({ userId: null, ids: null });
   const [recentFloorEvent, setRecentFloorEvent] = useState(null);
   const [recentHarvest, setRecentHarvest] = useState(null);
   const [diceStageOpen, setDiceStageOpen] = useState(false);
@@ -1018,13 +1026,85 @@ function Game() {
   }, [openAdventureStage]);
   const severCard = useCallback((cardId, on) => adventureCall("book/sever", { cardId, on }), [adventureCall]);
   const salvageDuplicates = useCallback((payload, from) => adventureCall("relics/salvage", payload, from), [adventureCall]);
-  const openBookPage = useCallback(() => {
+  const actualOwnedCardIds = useMemo(() => {
+    const s = new Set();
+    for (const entry of collection) {
+      if (entry?.card && entry.card.type !== "gm" && (Number(entry.copies) || 0) > 0) {
+        s.add(String(entry.card.id));
+      }
+    }
+    return s;
+  }, [collection]);
+  const bookDeckIds = useMemo(
+    () => (Array.isArray(session?.book?.deck) ? session.book.deck.map(String) : []),
+    [session?.book?.deck],
+  );
+  const bookDeckCapacity = Math.max(1, Number(session?.book?.maxCapacity ?? session?.book?.baseSlots ?? 3));
+  const bookHasEmptySpace = bookDeckIds.length < bookDeckCapacity;
+
+  // Track newly acquired Book!-eligible cards (from packs, milestones, events, duels, easter eggs)
+  // so Opening, Workbench, and Book! all guide the player to drag them into Book!.
+  useEffect(() => {
+    const userId = session?.user?.id || null;
+    if (init !== "ready" || !userId || byId.size === 0) return;
+    const storageKey = `gi:new-book-cards:${getStorageScope()}:${userId}`;
+    if (prevOwnedBookRef.current.userId !== userId) {
+      prevOwnedBookRef.current = { userId, ids: new Set(actualOwnedCardIds) };
+      const saved = safeSessionStorage((s) => {
+        const raw = s.getItem(storageKey);
+        return raw ? JSON.parse(raw) : [];
+      });
+      const pruned = pruneBookGuideIds(Array.isArray(saved) ? saved : [], {
+        ownedCardIds: actualOwnedCardIds,
+        deckIds: bookDeckIds,
+        byId,
+      });
+      setRecentBookCardIds(pruned);
+      return;
+    }
+    const added = findNewlyAddedBookCards({
+      prevOwnedIds: prevOwnedBookRef.current.ids,
+      nextOwnedIds: actualOwnedCardIds,
+      deckIds: bookDeckIds,
+      byId,
+    });
+    prevOwnedBookRef.current.ids = new Set(actualOwnedCardIds);
+    setRecentBookCardIds((prev) => {
+      const merged = added.length > 0 ? mergeNewBookGuideIds(prev, added) : prev;
+      const pruned = pruneBookGuideIds(merged, {
+        ownedCardIds: actualOwnedCardIds,
+        deckIds: bookDeckIds,
+        byId,
+      });
+      if (pruned.length === prev.length && pruned.every((id, idx) => id === prev[idx])) return prev;
+      safeSessionStorage((s) => s.setItem(storageKey, JSON.stringify(pruned)));
+      return pruned;
+    });
+  }, [actualOwnedCardIds, bookDeckIds, byId, init, session?.user?.id]);
+
+  const dismissNewBookGuide = useCallback(() => {
+    const userId = session?.user?.id;
+    setRecentBookCardIds([]);
+    setBookFocusCardId(null);
+    if (userId) {
+      const storageKey = `gi:new-book-cards:${getStorageScope()}:${userId}`;
+      safeSessionStorage((s) => s.removeItem(storageKey));
+    }
+  }, [session?.user?.id]);
+
+  const openBookPage = useCallback((focusCardId = null) => {
     playClick();
+    if (typeof focusCardId === "string" && focusCardId) {
+      setBookFocusCardId(focusCardId);
+    }
     window.location.hash = "#book";
   }, []);
   const ackUnlock = useCallback((packId) => adventureCall("adventure/ack", { kind: "unlock", packId }), [adventureCall]);
-  const placeStarterInBook = useCallback(() => {
+  const placeStarterInBook = useCallback((focusCardId = null) => {
     playClick();
+    if (typeof focusCardId === "string" && focusCardId) {
+      setBookFocusCardId(focusCardId);
+    }
     window.location.hash = "#book";
   }, []);
   const backToShop = useCallback(() => {
@@ -1452,7 +1532,27 @@ function Game() {
     0,
   );
   const shopAlert = Boolean(session?.starterClaimed) && Boolean(activeTrip || journeyReady || freePackTotal > 0);
-  const bookAlert = tutorialStep === "open" || tutorialStep === "place";
+  const activeNewBookCardIds = useMemo(
+    () =>
+      tutorialStep === "open" || tutorialStep === "place"
+        ? []
+        : recentBookCardIds,
+    [recentBookCardIds, tutorialStep],
+  );
+  const newBookCardItems = useMemo(
+    () =>
+      activeNewBookCardIds
+        .map((id) => {
+          const card = byId.get(id);
+          return card ? { id, name: card.name } : null;
+        })
+        .filter(Boolean),
+    [activeNewBookCardIds, byId],
+  );
+  const bookAlert =
+    tutorialStep === "open" ||
+    tutorialStep === "place" ||
+    (activeNewBookCardIds.length > 0 && bookHasEmptySpace);
   const livePocket = useMemo(() => getLivePocket(session, now), [session, now]);
   const liveDice = useMemo(
     () => getLiveDice(session, now, Boolean(session?.book?.hasDice)),
@@ -1805,8 +1905,12 @@ function Game() {
                     spellCount={(adventure?.spells || []).reduce((sum, s) => sum + (Number(s.count) || 0), 0)}
                     dice={liveDice}
                     tutorialStep={tutorialStep}
+                    newBookCards={newBookCardItems}
+                    bookHasEmptySpace={bookHasEmptySpace}
                     onInteract={interactWidget}
-                    onOpenBook={openBookPage}
+                    onOpenBook={() => openBookPage(null)}
+                    onOpenBookCard={(cardId) => openBookPage(cardId)}
+                    onDismissNewBookGuide={dismissNewBookGuide}
                     onOpenSpells={() => {
                       playClick();
                       const el = document.querySelector(".spell-dock");
@@ -1915,6 +2019,10 @@ function Game() {
             onInspectCard={showDetail}
             adventure={adventure}
             tutorialStep={tutorialStep}
+            guideNewCardIds={activeNewBookCardIds}
+            focusCardId={bookFocusCardId}
+            onConsumeFocusCard={() => setBookFocusCardId(null)}
+            onDismissNewBookGuide={dismissNewBookGuide}
             onSever={severCard}
             onTutorialBack={backToShop}
             onClose={() => {
@@ -1942,6 +2050,8 @@ function Game() {
             onClose={closeOpening}
             tutorialStep={tutorialStep}
             onPlaceInBook={placeStarterInBook}
+            bookDeck={bookDeckIds}
+            bookHasEmptySpace={bookHasEmptySpace}
             goldDustRelic={goldDustRelic}
             onSalvage={salvageDuplicates}
             luckVisible={luckVisible}

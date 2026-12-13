@@ -193,6 +193,18 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     unlockNotice: "已开启「脱拉A梦的腹袋」：可定期向脱拉A梦领取腹袋金币。",
     tone: "gold",
   }),
+  "607": Object.freeze({
+    id: "607",
+    kind: "instant",
+    kindLabel: "即时兑付",
+    modeLabel: "抽到立得金币",
+    badge: "现钞",
+    shortChip: "607 万金礼券",
+    title: "万金礼券 · 现钞兑付",
+    summary: "玛莎多拉商会发行的通用定额钱票，每次抽到时立刻兑付 15 金币现钞。",
+    unlockNotice: "已立刻兑付 15 金币现钞。",
+    tone: "gold",
+  }),
 });
 
 export function getSpecialCardEffect(cardId) {

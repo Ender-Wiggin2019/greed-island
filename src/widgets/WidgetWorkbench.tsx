@@ -1,7 +1,9 @@
 import React from "react";
+import { X } from "lucide-react";
 import type { ActiveBuffBadge } from "../domain/types.ts";
 import ActiveBuffBar from "./ActiveBuffBar.tsx";
 import { BookDeckGlyph } from "../components/IslandGlyphs.jsx";
+import { guideClass } from "../components/GuideSpotlight.jsx";
 
 export interface WidgetWorkbenchProps {
   buffs: ActiveBuffBadge[];
@@ -13,9 +15,15 @@ export interface WidgetWorkbenchProps {
   cooldownRemainingMs?: number;
   /** How many tiles can be collected / fired right now. */
   attentionCount?: number;
+  /** Newly pulled Book!-usable cards not yet placed in the deck. */
+  newBookCards?: Array<{ id: string; name: string }>;
+  /** True when Book! still has free pages to drag a card into. */
+  bookHasEmptySpace?: boolean;
   now?: number;
   onSelectBuff?: (buff: ActiveBuffBadge) => void;
   onOpenBook?: () => void;
+  onOpenBookCard?: (cardId: string) => void;
+  onDismissNewBookGuide?: () => void;
   onOpenSpells?: () => void;
   spellCount?: number;
   children: React.ReactNode;
@@ -32,14 +40,23 @@ export default function WidgetWorkbench({
   buffs,
   deckCount,
   attentionCount = 0,
+  newBookCards = [],
+  bookHasEmptySpace = false,
   now,
   onSelectBuff,
   onOpenBook,
+  onOpenBookCard,
+  onDismissNewBookGuide,
   onOpenSpells,
   spellCount = 0,
   children,
 }: WidgetWorkbenchProps) {
   const hasChildren = React.Children.count(children) > 0;
+  const leadNewCard = newBookCards[0] || null;
+  const openNewCardInBook = () => {
+    if (leadNewCard && onOpenBookCard) onOpenBookCard(leadNewCard.id);
+    else onOpenBook?.();
+  };
 
   function jumpToReady(event: React.MouseEvent<HTMLButtonElement>) {
     const root = event.currentTarget.closest(".gi-workbench");
@@ -66,6 +83,39 @@ export default function WidgetWorkbench({
       </header>
 
       <ActiveBuffBar buffs={buffs} onSelectBuff={onSelectBuff} now={now} />
+
+      {leadNewCard && (onOpenBookCard || onOpenBook) && (
+        <div className={"gi-workbench-newguide" + (bookHasEmptySpace ? " is-room" : "")} role="status">
+          <div className="gi-workbench-newguide-copy">
+            <span className="gi-workbench-newguide-tag">新秘宝</span>
+            <span>
+              获得了「<b>{leadNewCard.name}</b>」
+              {newBookCards.length > 1 ? `等 ${newBookCards.length} 张卡` : ""}，
+              {bookHasEmptySpace ? "去 Book! 拖入空出战格就会生效" : "可去 Book! 拖入替换出战卡"}
+            </span>
+          </div>
+          <div className="gi-workbench-newguide-actions">
+            <button
+              type="button"
+              className={guideClass(bookHasEmptySpace, "gi-btn gi-btn--sm gi-workbench-newguide-cta")}
+              onClick={openNewCardInBook}
+            >
+              <BookDeckGlyph size={14} />
+              <span>{bookHasEmptySpace ? "拖入 Book!" : "去 Book!"}</span>
+            </button>
+            {onDismissNewBookGuide && (
+              <button
+                type="button"
+                className="gi-workbench-newguide-close"
+                aria-label="暂不提示"
+                onClick={onDismissNewBookGuide}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {hasChildren ? (
         <div className="gi-workbench-grid">{children}</div>

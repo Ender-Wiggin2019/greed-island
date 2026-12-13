@@ -46,14 +46,13 @@ export interface TilePresentation {
   dormant: boolean;
 }
 
-const VAULT_IDS = new Set(["022", "046", "009", "069", "093", "078", "572"]);
+const VAULT_IDS = new Set(["022", "046", "009", "069", "093", "078"]);
 const EGG_IDS = new Set(["037", "038", "039", "040", "041", "042", "043", "044", "045", "007"]);
 const SANCTUARY_IDS = new Set(["005", "012", "017", "031"]);
 const CELL_GOALS: Record<string, { max: number; unit: string }> = {
   "027": { max: 16, unit: "章" },
   "055": { max: 5, unit: "层" },
   "054": { max: 16, unit: "份" },
-  "100": { max: 8, unit: "格" },
   "102": { max: 3, unit: "张" },
 };
 const GAUGE_UNITS: Record<string, { max: number; unit: string }> = {
@@ -67,7 +66,7 @@ const GAUGE_UNITS: Record<string, { max: number; unit: string }> = {
   "008": { max: 24, unit: "尾" },
   "076": { max: 0, unit: "" },
 };
-const TOOL_IDS = new Set(["035", "014", "697", "091"]);
+const TOOL_IDS = new Set(["035", "014", "091"]);
 
 function num(label: string): number {
   const m = String(label || "").match(/-?\d+/);
@@ -95,7 +94,7 @@ function intentFor(view: WidgetRuntimeView, instrument: InstrumentKind): TileInt
   if (isConsumableCard(id) || TOOL_IDS.has(id) || id === "055") return "tool";
   if (id === "029") return view.custom?.reservedCardId ? "claim" : "tool";
   if (id === "036") return view.custom?.repairTargetId ? "claim" : "tool";
-  if (instrument === "vault" || ["020", "089", "076", "006", "008", "100", "007", "060"].includes(id)) return "claim";
+  if (instrument === "vault" || ["020", "089", "076", "006", "008", "007", "060"].includes(id)) return "claim";
   return "trigger";
 }
 

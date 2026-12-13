@@ -17,7 +17,7 @@ import { isConsumableCard } from "../../domain/consumables.ts";
 
 const ARMORY_FILTER_IDS = new Set([
   ...ARMORY_TAG_IDS,
-  "019", "021", "055", "057", "073", "598", "711", "21449", "25008",
+  "019", "021", "055", "057", "073", "598",
 ]);
 
 export const PER_PAGE = 12; // 4 × 3 sleeves per binder page (desktop and phone)

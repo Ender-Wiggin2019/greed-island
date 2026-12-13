@@ -939,10 +939,29 @@
 /* First-run guide: hint above the tray pointing down at the glowing pocket */
 .gb-guide-row {
   display: flex;
+  align-items: center;
+  gap: 8px;
   justify-content: flex-start;
   padding: 0 0 16px 4px;
   margin-bottom: -10px;
   z-index: 6;
+}
+.gb-guide-row.is-full {
+  padding-bottom: 10px;
+  margin-bottom: -2px;
+}
+.gb-guide-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  cursor: pointer;
+  flex: none;
 }
 .gb-guide-row .gi-guide-hint[data-arrow="down"] .gi-guide-arrow { left: 36px; }
 .gb-pcell.has-guide { position: relative; z-index: 5; }
@@ -1398,6 +1417,11 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   color: var(--cream);
   font: 400 12px/1 var(--font-display);
   box-shadow: var(--pop-1);
+}
+.gb-ribbon.is-new-guide {
+  background: var(--sun);
+  color: var(--ink-900);
+  font-weight: 700;
 }
 .gb-copies {
   position: absolute;

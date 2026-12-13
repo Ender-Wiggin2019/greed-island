@@ -3613,9 +3613,9 @@
     "gameRank": "F",
     "limit": 150,
     "officialLimit": 150,
-    "description": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。若能设法驱散病气，或许会收获他们真挚的谢礼。",
+    "description": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。",
     "officialDescription": "这些村民病得很重。",
-    "gameDescription": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。若能设法驱散病气，或许会收获他们真挚的谢礼。",
+    "gameDescription": "染上怪疾而卧床不起的岛上村民，正虚弱地等待救治。",
     "provenance": {
       "number": "official",
       "rankLimit": "official",

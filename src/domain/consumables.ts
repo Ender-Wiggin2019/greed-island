@@ -1,7 +1,7 @@
 /* ============================================================================
  * GREED ISLAND v2 — Consumables × 036 Repair Shop Closed-Loop Engine (v6)
  *
- * 12 finite-charge Consumable cards:
+ * 11 finite-charge Consumable cards:
  *  - 032 黄莺糖 (5)       : Feed 1 growth card +1 copy progress (multiplied by 悟性!)
  *  - 033 荷尔蒙饼干 (10)  : 24h all affixes on 1 card temporarily upgraded to SS max rank
  *  - 064 魔女的媚药 (5)   : Next pack boosts chosen non-SS regular wishlist card weight ×8
@@ -13,7 +13,6 @@
  *  - 071 疯狂博士的费洛蒙剂 (5): Next 3 packs each draw +1 extra card guaranteed
  *  - 086 挫折之弓 (10 支箭): In Duel, spend 1 arrow to cast free 离开 (instant win keeping loot)
  *  - 092 影武者套票 (10 张): Instantly ready any short widget OR advance long sanctuary/egg +30%
- *  - 14170 汽油 (3 瓶)    : 1h target widget speed ×2; OR fuel 091 模型王 -> +200 journey progress!
  *
  * Rules:
  *  - Remaining drops to 0 -> card vanishes from active stock & all presets (ZERO ghost cards),
@@ -34,6 +33,7 @@ import { PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
 import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods } from "./sub-affixes.ts";
 import { purgeCardFromAllPresets } from "./book-presets.ts";
+import { isGameDeckCard } from "../book-engine.js";
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -160,16 +160,6 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     effectLine: "消耗 10 张：短周期卡片立刻就绪或长蓄力推进 30%",
     actionLabel: "撕票代班",
     maxRepairMs: 6 * HOUR_MS,
-  }),
-  "14170": Object.freeze({
-    cardId: "14170",
-    name: "汽油",
-    unitLabel: "瓶",
-    baseMax: 3,
-    needsTarget: "widget_card",
-    effectLine: "消耗 3 瓶：卡片 1 小时 ×2 速，喂模型王连满 2 层旅途",
-    actionLabel: "加注燃料",
-    maxRepairMs: 2 * HOUR_MS,
   }),
 });
 
@@ -369,7 +359,8 @@ export function useConsumableCard(
 
   switch (cardId) {
     case "032": {
-      if (!targetId || !ownedSet.has(targetId) || targetId === "032") {
+      const targetCard = targetId ? getCatalogCard(targetId) : null;
+      if (!targetId || !ownedSet.has(targetId) || targetId === "032" || !isGameDeckCard(targetCard)) {
         throw Object.assign(new Error("请选择一张已收录的成长卡牌喂食黄莺糖"), {
           code: "INVALID_TARGET",
           status: 400,
@@ -391,8 +382,9 @@ export function useConsumableCard(
       break;
     }
     case "033": {
-      if (!targetId || !ownedSet.has(targetId)) {
-        throw Object.assign(new Error("请选择一张卡牌服下荷尔蒙饼干"), { code: "INVALID_TARGET", status: 400 });
+      const targetCard = targetId ? getCatalogCard(targetId) : null;
+      if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
+        throw Object.assign(new Error("请选择一张可入册卡牌服下荷尔蒙饼干"), { code: "INVALID_TARGET", status: 400 });
       }
       const tName = getCatalogCard(targetId)?.name || targetId;
       pushOverlay(bookState, {
@@ -439,7 +431,6 @@ export function useConsumableCard(
         "069": 5 * MIN_MS,
         "078": 5 * MIN_MS,
         "093": 6 * MIN_MS,
-        "572": 5 * MIN_MS,
         "006": 4 * MIN_MS,
         "008": 4 * MIN_MS,
         "003": 6 * MIN_MS,
@@ -480,8 +471,9 @@ export function useConsumableCard(
       break;
     }
     case "066": {
-      if (!targetId || !ownedSet.has(targetId)) {
-        throw Object.assign(new Error("请选择一张卡牌服下瘦身药"), { code: "INVALID_TARGET", status: 400 });
+      const targetCard = targetId ? getCatalogCard(targetId) : null;
+      if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
+        throw Object.assign(new Error("请选择一张可入册卡牌服下瘦身药"), { code: "INVALID_TARGET", status: 400 });
       }
       const tName = getCatalogCard(targetId)?.name || targetId;
       pushOverlay(bookState, {
@@ -498,8 +490,9 @@ export function useConsumableCard(
       break;
     }
     case "067": {
-      if (!targetId || !ownedSet.has(targetId)) {
-        throw Object.assign(new Error("请选择一张卡牌服下增高药"), { code: "INVALID_TARGET", status: 400 });
+      const targetCard = targetId ? getCatalogCard(targetId) : null;
+      if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
+        throw Object.assign(new Error("请选择一张可入册卡牌服下增高药"), { code: "INVALID_TARGET", status: 400 });
       }
       const tName = getCatalogCard(targetId)?.name || targetId;
       pushOverlay(bookState, {
@@ -611,7 +604,7 @@ export function useConsumableCard(
         w.cooldownUntil = 0;
         const shortCycleMs: Record<string, number> = {
           "022": 5 * MIN_MS, "046": 6 * MIN_MS, "009": 5 * MIN_MS, "069": 5 * MIN_MS,
-          "078": 5 * MIN_MS, "093": 6 * MIN_MS, "572": 5 * MIN_MS, "006": 4 * MIN_MS,
+          "078": 5 * MIN_MS, "093": 6 * MIN_MS, "006": 4 * MIN_MS,
           "008": 4 * MIN_MS, "003": 6 * MIN_MS, "023": 8 * MIN_MS, "059": 10 * MIN_MS,
         };
         if (shortCycleMs[targetId]) {
@@ -620,27 +613,6 @@ export function useConsumableCard(
           w.charges = Math.max(1, (Number(w.charges) || 0) + 1);
         }
         statusText = `撕下影武者套票，「${getCatalogCard(targetId)?.name || targetId}」立刻蓄满就绪！`;
-      }
-      break;
-    }
-    case "14170": {
-      if (targetId === "091") {
-        // Canon Easter Egg: 091 模型王 ("燃料另购") fueled by 14170 汽油!
-        eventProgressDelta = 200;
-        statusText = "给「模型王」加满汽油全速飙车！瞬间连满 2 层岛屿旅途事件条！";
-      } else {
-        const tName = targetId ? getCatalogCard(targetId)?.name || targetId : "全场卡片";
-        pushOverlay(bookState, {
-          id: `gasoline-${targetId || "all"}`,
-          cardId: "14170",
-          kind: "gasoline_speed",
-          label: `汽油提速 ×2 · ${tName}`,
-          detail: `1 小时内「${tName}」运转速度 ×2`,
-          accent: "coral",
-          targetCardId: targetId,
-          expiresAt: now + HOUR_MS,
-        });
-        statusText = `注入汽油点火！「${tName}」接下来 1 小时速度 ×2！`;
       }
       break;
     }

@@ -426,6 +426,8 @@ export default function Opening({
   onClose,
   tutorialStep = null,
   onPlaceInBook = null,
+  bookDeck = [],
+  bookHasEmptySpace = false,
   goldDustRelic = false,
   onSalvage = null,
   owned = null,
@@ -1928,7 +1930,7 @@ export default function Opening({
 
   const renderSalvage = (index, className = "") => {
     const item = resolvedCards[index];
-    if (!canSalvage || !item || !isGameDeckCard(item.card)) return null;
+    if (!canSalvage || !item || !(item.card?.type === "slot" || item.card?.type === "item")) return null;
     const record = salvageStates[index] || null;
     const extra = className ? " " + className : "";
     if (record?.state === "done") {
@@ -1996,24 +1998,24 @@ export default function Opening({
     : isMilestoneDice
       ? "放进 Book!，在工作台直接进入 3D 风险骰子赌台"
       : "";
-  const placeInBook = () => {
+  const placeInBook = (cardId = null) => {
     // Settle the opening (clears its recovery record, credits held coins),
-    // then let main.jsx open Book!.
+    // then let main.jsx open Book! focused on the new card when supplied.
     if (!onPlaceInBook) {
       playClick();
       onClose?.();
       return;
     }
     onClose?.();
-    onPlaceInBook();
+    onPlaceInBook(cardId ? String(cardId) : null);
   };
   const placeBlock = tutorialActive ? (
     <div className="ob-place">
-      <GuideHint text="把它放进 Book!，它会为你攒金币" arrow="down" className="ob-place-hint" />
+      <GuideHint text="把它拖进 Book!，它会为你攒金币" arrow="down" className="ob-place-hint" />
       <button
         type="button"
         className={guideClass(true, "gi-btn gi-btn--lg ob-place-cta")}
-        onClick={placeInBook}
+        onClick={() => placeInBook(STARTER_CARD_ID)}
       >
         <BookDeckGlyph size={20} />
         <span>放入 Book!</span>
@@ -2481,12 +2483,15 @@ export default function Opening({
   /* ---------- Final haul sheet (本包收获): everything the broadcast showed,
      kept on screen once it ends — each card's affixes, Book! links and the
      collection / luck rows. Tapping a card row opens its close-up. ---------- */
+  const bookDeckSet = useMemo(() => new Set((Array.isArray(bookDeck) ? bookDeck : []).map(String)), [bookDeck]);
   const haulCards = finalDock
     ? resolvedCards.map((item, i) => {
         const primary = isGameDeckCard(item.card)
           ? getPrimaryAffixView(item.card, { hasAltArt: item.isAlt })
           : null;
         const effect = primary ? null : getSpecialCardEffect(item.card.id);
+        const isNew = Boolean(newFlags[i]);
+        const canDragIntoBook = Boolean(primary && !bookDeckSet.has(String(item.card.id)) && (isNew || isMilestone));
         return {
           i,
           item,
@@ -2497,10 +2502,23 @@ export default function Opening({
           leveledUp: Boolean(item.entry?.leveledUp),
           newLevel: Number(item.entry?.newLevel) || 1,
           refund: Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) || 0,
-          isNew: Boolean(newFlags[i]),
+          isNew,
+          canDragIntoBook,
         };
       })
     : [];
+  const newBookHaulCards = haulCards.filter((h) => h.canDragIntoBook);
+  const leadNewBookCard = newBookHaulCards[0]?.item?.card || null;
+  const newBookHint =
+    !milestoneHint && leadNewBookCard && onPlaceInBook
+      ? newBookHaulCards.length > 1
+        ? bookHasEmptySpace
+          ? `获得 ${newBookHaulCards.length} 张新秘宝 · 去 Book! 拖入出战格生效`
+          : `获得 ${newBookHaulCards.length} 张新秘宝 · 可去 Book! 拖入替换出战卡`
+        : bookHasEmptySpace
+          ? `获得新秘宝「${leadNewBookCard.name}」· 去 Book! 拖入出战格生效`
+          : `获得新秘宝「${leadNewBookCard.name}」· 可去 Book! 拖入替换出战卡`
+      : "";
   const haulNewCount = haulCards.filter((h) => h.isNew).length;
   const haulAltCount = haulCards.filter((h) => h.item.isAlt).length;
   const haulPanel = finalDock && haulCards.length > 0 ? (
@@ -2537,6 +2555,12 @@ export default function Opening({
                     <b>{item.card.name}</b>
                     {h.isNew && <span className="cast-new" aria-label="首次收录">新</span>}
                     {item.isAlt && <span className="cast-alt">全幅异画</span>}
+                    {h.canDragIntoBook && (
+                      <span className="ob-haul-book-pill">
+                        <BookDeckGlyph size={11} />
+                        可拖入 Book!
+                      </span>
+                    )}
                     {item.spillTag && <span className={`ob-haul-spill is-${item.spillTag.tone}`}>{item.spillTag.label}</span>}
                   </span>
                   {h.primary ? (
@@ -2870,9 +2894,9 @@ export default function Opening({
           </div>
         ) : (
           <div className="dock-final">
-            {(milestoneHint || shareImageError) && (
+            {(milestoneHint || newBookHint || shareImageError) && (
               <p className="dock-hint" role={shareImageError ? "alert" : undefined}>
-                {shareImageError ? "图片生成失败，请重试" : milestoneHint}
+                {shareImageError ? "图片生成失败，请重试" : milestoneHint || newBookHint}
               </p>
             )}
             <div className="dock-actions">
@@ -2886,6 +2910,16 @@ export default function Opening({
               >
                 <Share2 size={18} />
               </button>
+              {leadNewBookCard && onPlaceInBook && (
+                <button
+                  type="button"
+                  className={guideClass(bookHasEmptySpace || isMilestone, "gi-btn gi-btn--sea gi-btn--lg dock-book")}
+                  onClick={() => placeInBook(leadNewBookCard.id)}
+                >
+                  <BookDeckGlyph size={17} />
+                  <span>{bookHasEmptySpace || isMilestone ? "拖入 Book!" : "去 Book! 换上"}</span>
+                </button>
+              )}
               {isStarter || isMilestone || !packConfig || !onBuyAgain ? (
                 <button
                   type="button"
