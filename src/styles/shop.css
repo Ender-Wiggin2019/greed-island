@@ -864,7 +864,7 @@
   font-weight: 600;
 }
 .pack-facts svg { color: var(--pk-deep); }
-.counter-buy {
+.gi-btn.counter-buy {
   width: 100%;
   min-height: 54px;
   height: auto;
@@ -907,14 +907,14 @@
   margin-right: 1px;
 }
 @media (max-width: 960px) and (min-width: 761px) {
-  .counter-buy.is-discounted,
-  .counter-buy.is-free-multi {
+  .gi-btn.counter-buy.is-discounted,
+  .gi-btn.counter-buy.is-free-multi {
     padding: 7px 10px 7px 14px;
     gap: 6px;
     font-size: 16px;
   }
-  .counter-buy.is-discounted .counter-price,
-  .counter-buy.is-free-multi .counter-price {
+  .gi-btn.counter-buy.is-discounted .counter-price,
+  .gi-btn.counter-buy.is-free-multi .counter-price {
     padding: 5px 9px 4px 7px;
     font-size: 15px;
   }
@@ -1376,7 +1376,7 @@
   .pack-facts { gap: 4px; }
   .pack-facts span { min-height: 22px; padding: 0 7px; font-size: 11px; gap: 3px; }
   .pack-facts svg { width: 12px; height: 12px; }
-  .counter-buy {
+  .gi-btn.counter-buy {
     margin-top: 10px;
     min-height: 46px;
     height: auto;
@@ -1387,8 +1387,8 @@
     flex-wrap: wrap;
     justify-content: space-between;
   }
-  .counter-buy.is-discounted,
-  .counter-buy.is-free-multi {
+  .gi-btn.counter-buy.is-discounted,
+  .gi-btn.counter-buy.is-free-multi {
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -1397,8 +1397,8 @@
     gap: 4px;
     font-size: 14.5px;
   }
-  .counter-buy.is-discounted .counter-buy-label,
-  .counter-buy.is-free-multi .counter-buy-label {
+  .gi-btn.counter-buy.is-discounted .counter-buy-label,
+  .gi-btn.counter-buy.is-free-multi .counter-buy-label {
     width: 100%;
     text-align: center;
   }
@@ -1425,7 +1425,7 @@
   .counter-stage { grid-template-columns: minmax(0, 0.82fr) minmax(0, 1fr); }
   .counter-pack .pack-stage { height: 216px; }
   .pack-offer h3 { font-size: 19px; }
-  .counter-buy {
+  .gi-btn.counter-buy {
     flex-direction: column;
     align-items: center;
     justify-content: center;
@@ -1531,79 +1531,144 @@
 .gi-trail-num small { font-size: 13px; color: var(--on-night-3); }
 
 /* ---- the sky route ---- */
-.gi-trail-map { display: block; width: 100%; height: 66px; overflow: visible; }
+.gi-trail {
+  --gt-hill-far: rgba(106, 82, 214, 0.32);
+  --gt-hill-near: rgba(77, 56, 179, 0.5);
+  --gt-sea: rgba(36, 200, 192, 0.22);
+  --gt-cloud: rgba(255, 246, 224, 0.2);
+  --gt-cloud-shade: rgba(18, 12, 51, 0.35);
+  --gt-under: rgba(18, 12, 51, 0.55);
+  --gt-wp-disc: var(--night-950);
+  --gt-px: 14px;
+  --gt-pb: 4px;
+}
+/* The map bleeds to the panel's inner edges; only the hills are clipped to the corners. */
+.gi-trail-map {
+  display: block;
+  width: calc(100% + 2 * var(--gt-px));
+  height: 86px;
+  margin: 0 calc(-1 * var(--gt-px)) calc(-1 * var(--gt-pb));
+  overflow: visible;
+}
+
+/* distant scenery (flat, low-contrast so the route reads first) */
+.gt-hill-far { fill: var(--gt-hill-far); }
+.gt-hill-near { fill: var(--gt-hill-near); }
+.gt-sea { fill: var(--gt-sea); }
+.gt-cloud-body { fill: var(--gt-cloud); }
+.gt-cloud-shade { fill: var(--gt-cloud-shade); }
+.gt-cloud-drift { animation: gt-drift 14s ease-in-out infinite alternate; }
+.gt-cloud.c2 .gt-cloud-drift { animation-duration: 18s; animation-delay: -6s; }
+.gt-cloud.c3 .gt-cloud-drift { animation-duration: 16s; animation-delay: -3s; }
+@keyframes gt-drift { from { transform: translateX(-10px); } to { transform: translateX(12px); } }
+
+/* route: dark groove + cream rope dots ahead; travelled = inked sun ribbon with a flowing glint */
+.gt-route-under { fill: none; stroke: var(--gt-under); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
 .gt-route-ahead {
   fill: none;
   stroke: var(--gt-ahead);
-  stroke-width: 2;
+  stroke-width: 3;
   stroke-linecap: round;
-  stroke-dasharray: 1 7;
+  stroke-dasharray: 0.1 8;
+  opacity: 0.9;
+}
+.gt-route-done-ink { fill: none; stroke: var(--ink-900); stroke-width: 8.4; stroke-linecap: round; stroke-linejoin: round; }
+.gt-route-done { fill: none; stroke: var(--gt-done); stroke-width: 4.6; stroke-linecap: round; stroke-linejoin: round; }
+.gt-route-flow {
+  fill: none;
+  stroke: var(--cream);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 5 17;
   opacity: 0.85;
+  animation: gt-flow 1.6s linear infinite;
 }
-.gt-route-done-ink { fill: none; stroke: var(--ink-900); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
-.gt-route-done { fill: none; stroke: var(--gt-done); stroke-width: 3.6; stroke-linecap: round; stroke-linejoin: round; }
-.gt-waypoint {
-  fill: var(--gt-wp-off);
-  stroke: none;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.gt-waypoint.is-lit {
-  fill: var(--sun-hi);
-  stroke: var(--ink-900);
-  stroke-width: 1.4;
-  stroke-linejoin: round;
-  transform: scale(1.25);
-  animation: gt-wp-pop 620ms var(--ease-pop) both;
-}
-@keyframes gt-wp-pop {
-  0% { transform: scale(0.4) rotate(-45deg); }
-  100% { transform: scale(1.25) rotate(0); }
-}
-.gt-twinkles path { fill: var(--cream); opacity: 0.45; transform-box: fill-box; transform-origin: center; animation: gt-twinkle 3.2s ease-in-out infinite; }
+@keyframes gt-flow { to { stroke-dashoffset: -22; } }
+
+/* waypoint medallions */
+.gt-wp-disc { fill: var(--gt-wp-disc); stroke: var(--gt-wp-off); stroke-width: 1.4; }
+.gt-waypoint { fill: var(--gt-wp-off); stroke: none; }
+.gt-wp.is-lit .gt-wp-disc { fill: var(--sun); stroke: var(--ink-900); stroke-width: 1.8; }
+.gt-wp.is-lit .gt-waypoint { fill: var(--ink-900); }
+.gt-wp.is-lit > :not(.gt-wp-burst) { transform-box: fill-box; transform-origin: center; animation: gt-wp-pop 620ms var(--ease-pop) both; }
+.gt-wp-burst { fill: none; stroke: var(--sun-hi); stroke-width: 2; transform-box: fill-box; transform-origin: center; animation: gt-wp-ring 2.4s ease-out infinite; }
+@keyframes gt-wp-pop { 0% { transform: scale(0.3) rotate(-60deg); } 100% { transform: none; } }
+@keyframes gt-wp-ring { 0% { transform: scale(0.8); opacity: 0.8; } 60%, 100% { transform: scale(1.8); opacity: 0; } }
+
+.gt-twinkles path { fill: var(--cream); opacity: 0.5; transform-box: fill-box; transform-origin: center; animation: gt-twinkle 3.2s ease-in-out infinite; }
 .gt-twinkles path:nth-child(2) { animation-delay: -0.8s; }
 .gt-twinkles path:nth-child(3) { animation-delay: -1.7s; }
 .gt-twinkles path:nth-child(4) { animation-delay: -2.4s; }
-@keyframes gt-twinkle { 50% { opacity: 0.1; } }
+@keyframes gt-twinkle { 50% { opacity: 0.1; transform: scale(0.6); } }
 
-/* departure: Masadora tower on a cloud */
-.gt-port-cloud { fill: var(--cream); stroke: var(--ink-900); stroke-width: 1.4; stroke-linejoin: round; }
-.gt-port-body { fill: var(--paper-2); stroke: var(--ink-900); stroke-width: 1.4; }
-.gt-port-dome { fill: var(--coral); stroke: var(--ink-900); stroke-width: 1.4; stroke-linejoin: round; }
-.gt-port-window { fill: var(--sea); }
-.gt-port-pole { fill: none; stroke: var(--ink-900); stroke-width: 1.4; stroke-linecap: round; }
-.gt-port-flag { fill: var(--sun); stroke: var(--ink-900); stroke-width: 1; stroke-linejoin: round; }
+/* departure: Masadora tower on a cloud (lit face + shaded facet) */
+.gt-port :is(path, rect) { stroke-linejoin: round; }
+.gt-port-cloud { fill: var(--cream); stroke: var(--ink-900); stroke-width: 1.5; }
+.gt-port-cloud-shade { fill: var(--paper-3); stroke: var(--ink-900); stroke-width: 1.5; }
+.gt-port-body { fill: var(--paper); stroke: var(--ink-900); stroke-width: 1.5; }
+.gt-port-facet { fill: var(--paper-3); }
+.gt-port-band { stroke: var(--ink-900); stroke-width: 1.2; }
+.gt-port-roof { fill: var(--sea); stroke: var(--ink-900); stroke-width: 1.5; }
+.gt-port-dome { fill: var(--coral); stroke: var(--ink-900); stroke-width: 1.5; }
+.gt-port-dome-hi { fill: var(--coral-hi); }
+.gt-port-door { fill: var(--night-700); stroke: var(--ink-900); stroke-width: 1.2; }
+.gt-port-window { fill: var(--sun); stroke: var(--ink-900); stroke-width: 1; animation: gt-window 3.6s ease-in-out infinite; }
+.gt-port-window.is-small { animation-delay: -1.8s; }
+@keyframes gt-window { 50% { fill: var(--sun-hi); } }
+.gt-port-pole { fill: none; stroke: var(--ink-900); stroke-width: 1.5; stroke-linecap: round; }
+.gt-port-flag { fill: var(--sun); stroke: var(--ink-900); stroke-width: 1.1; transform-box: fill-box; transform-origin: left center; animation: gt-flag-wave 1.8s ease-in-out infinite; }
 
-/* destination: floating island; flag colour = what waits there */
+/* destination: faceted floating island; badge colour = what waits there */
 .gt-isle { --isle-flag: var(--pink); }
 .gt-isle.is-fortune { --isle-flag: var(--leaf); }
 .gt-isle.is-duel { --isle-flag: var(--coral); }
 .gt-isle.is-story { --isle-flag: var(--sea); }
-.gt-isle-rock { fill: var(--paper-3); stroke: var(--ink-900); stroke-width: 1.4; stroke-linejoin: round; }
-.gt-isle-grass { fill: var(--leaf); stroke: var(--ink-900); stroke-width: 1.4; stroke-linejoin: round; }
-.gt-isle-trunk { fill: none; stroke: var(--ink-900); stroke-width: 2.2; stroke-linecap: round; }
-.gt-isle-leaf { fill: var(--leaf-deep); stroke: var(--ink-900); stroke-width: 1; stroke-linejoin: round; }
-.gt-isle-flag { fill: var(--isle-flag); stroke: var(--ink-900); stroke-width: 1; stroke-linejoin: round; transform-box: fill-box; transform-origin: left center; }
-.gt-isle:not(.is-reached) .gt-isle-rock,
-.gt-isle:not(.is-reached) .gt-isle-grass,
-.gt-isle:not(.is-reached) .gt-isle-leaf { filter: saturate(0.55) brightness(0.85); }
-.gt-isle.is-reached .gt-isle-flag { animation: gt-flag-wave 1.4s ease-in-out infinite; }
+.gt-isle :is(path, rect, circle) { stroke-linejoin: round; }
+.gt-isle-float { animation: gt-isle-float 4.2s ease-in-out infinite; }
+@keyframes gt-isle-float { 50% { transform: translateY(-2.5px); } }
+.gt-isle-rock { fill: #e6c28e; stroke: var(--ink-900); stroke-width: 1.5; }
+.gt-isle-rock-mid { fill: #c9955f; }
+.gt-isle-rock-dark { fill: #9c6a45; }
+.gt-isle-crack { fill: none; stroke: var(--ink-900); stroke-width: 1; stroke-linecap: round; opacity: 0.6; }
+.gt-isle-crumb { fill: #c9955f; stroke: var(--ink-900); stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: gt-crumb 3s ease-in-out infinite; }
+.gt-isle-crumb.c2 { animation-delay: -1.4s; }
+@keyframes gt-crumb { 50% { transform: translateY(2px) rotate(8deg); } }
+.gt-isle-grass { fill: var(--leaf); stroke: var(--ink-900); stroke-width: 1.5; }
+.gt-isle-grass-hi { fill: var(--leaf-hi); }
+.gt-isle-trunk { fill: none; stroke: var(--ink-900); stroke-width: 2.4; stroke-linecap: round; }
+.gt-isle-leaf { fill: var(--leaf-deep); stroke: var(--ink-900); stroke-width: 1.1; }
+.gt-isle-nut { fill: var(--sun-deep); stroke: var(--ink-900); stroke-width: 0.9; }
+.gt-isle-hut { fill: var(--paper); stroke: var(--ink-900); stroke-width: 1.3; }
+.gt-isle-hut-roof { fill: var(--sun); stroke: var(--ink-900); stroke-width: 1.3; }
+.gt-isle-hut-door { fill: var(--night-700); }
+.gt-emblem { animation: gt-emblem-bob 2.6s ease-in-out infinite; }
+@keyframes gt-emblem-bob { 50% { transform: translate(0, 13px); } }
+.gt-emblem-pin { stroke: var(--ink-900); stroke-width: 1.5; stroke-linecap: round; }
+.gt-emblem-disc { fill: var(--isle-flag); stroke: var(--ink-900); stroke-width: 1.8; }
+.gt-emblem-ring { fill: none; stroke: var(--cream); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0.8; }
+.gt-emblem-glyph { fill: none; stroke: var(--ink-900); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.gt-emblem-glyph.is-fill circle, .gt-emblem-glyph .is-dot { fill: var(--ink-900); stroke: none; }
+.gt-emblem-glyph.is-fill circle { fill: var(--cream); stroke: var(--ink-900); stroke-width: 1.2; }
+.gt-isle:not(.is-reached) .gt-isle-float,
+.gt-isle:not(.is-reached) .gt-emblem-disc { filter: saturate(0.6) brightness(0.88); }
 @keyframes gt-flag-wave { 50% { transform: scaleX(0.82) skewY(-6deg); } }
-.gt-isle-halo { fill: var(--cream); opacity: 0.55; }
+.gt-isle-halo { fill: var(--cream); opacity: 0.5; }
 .gt-isle-rays path { fill: var(--cream); opacity: 0.9; }
-.gt-isle-rays { transform-box: view-box; animation: gt-spin 9s linear infinite; }
+.gt-isle-rays { animation: gt-spin 9s linear infinite; }
 @keyframes gt-spin { to { transform: rotate(360deg); } }
 .gt-isle-sparks path { fill: var(--cream); stroke: var(--ink-900); stroke-width: 1.6; stroke-linejoin: round; transform-box: fill-box; transform-origin: center; animation: gt-spark 1.6s ease-in-out infinite; }
 .gt-isle-sparks path:nth-child(2) { animation-delay: -0.5s; }
 .gt-isle-sparks path:nth-child(3) { animation-delay: -1.1s; }
-@keyframes gt-spark { 50% { opacity: 0.25; } }
+@keyframes gt-spark { 50% { opacity: 0.25; transform: scale(0.6) rotate(30deg); } }
 
-/* the balloon */
+/* the balloon + its wake */
 .gt-balloon { transition: transform 1100ms var(--ease-out); }
 .gt-balloon-bob { animation: gt-bob 3.4s ease-in-out infinite; }
 @keyframes gt-bob { 50% { transform: translateY(-3px); } }
 .gt-balloon-shadow { fill: rgba(10, 6, 34, 0.32); }
 .gt-balloon image { filter: drop-shadow(0 2px 0 rgba(22, 19, 46, 0.55)); }
+.gt-wake circle { fill: var(--cream); opacity: 0.55; transform-box: fill-box; transform-origin: center; animation: gt-wake 1.2s ease-in-out infinite alternate; }
+@keyframes gt-wake { to { opacity: 0.2; transform: scale(0.7); } }
 
 /* ---- ready / resume: impossible to miss ---- */
 .gi-trail.is-ready,
@@ -1625,6 +1690,24 @@
   color: var(--cream);
 }
 .gi-trail.is-ready .gt-twinkles path { fill: var(--paper); opacity: 0.9; }
+.gi-trail.is-ready {
+  --gt-hill-far: rgba(255, 171, 31, 0.35);
+  --gt-hill-near: rgba(255, 171, 31, 0.55);
+  --gt-sea: rgba(255, 255, 255, 0.35);
+  --gt-cloud: rgba(255, 255, 255, 0.7);
+  --gt-cloud-shade: rgba(214, 120, 20, 0.35);
+  --gt-under: rgba(22, 19, 46, 0.18);
+  --gt-ahead: var(--ink-700);
+  --gt-wp-disc: var(--sun-hi);
+}
+.gi-trail.is-resume {
+  --gt-hill-far: rgba(214, 58, 74, 0.45);
+  --gt-hill-near: rgba(214, 58, 74, 0.7);
+  --gt-sea: rgba(255, 246, 224, 0.25);
+  --gt-cloud: rgba(255, 246, 224, 0.45);
+  --gt-cloud-shade: rgba(120, 20, 40, 0.35);
+  --gt-wp-disc: var(--coral-deep);
+}
 .gi-trail.is-resume .gt-isle-halo { opacity: 0.3; }
 .gi-trail.is-ready:hover:not(:disabled),
 .gi-trail.is-resume:hover:not(:disabled) { transform: translateY(-2px); }
@@ -1711,7 +1794,7 @@
 }
 
 @media (min-width: 761px) {
-  .gi-trail { padding: 12px 18px 6px; }
+  .gi-trail { padding: 12px 18px 6px; --gt-px: 18px; --gt-pb: 6px; }
   .gi-trail-title { font-size: 17px; }
   .gi-trail.is-ready .gi-trail-title,
   .gi-trail.is-resume .gi-trail-title { font-size: 22px; }
@@ -1730,7 +1813,7 @@
 
 @media (max-width: 760px) {
   .gi-journey-strip { margin: 12px 0 2px; }
-  .gi-trail { padding: 9px 10px 3px; }
+  .gi-trail { padding: 9px 10px 3px; --gt-px: 10px; --gt-pb: 3px; }
   .gi-trail-head { gap: 10px; }
   .gi-trail-title { font-size: 14.5px; }
   .gi-trail.is-ready .gi-trail-title,
@@ -1746,4 +1829,4 @@
   .gt-balloon { transition: none; }
 }
 /* Free voucher: the price chip only shows the struck-through usual price. */
-.counter-buy.gi-btn--leaf .pack-cost-strike { font-size: 0.92em; margin: 0; text-decoration-thickness: 2px; }
+.gi-btn.counter-buy.gi-btn--leaf .pack-cost-strike { font-size: 0.92em; margin: 0; text-decoration-thickness: 2px; }

@@ -27,11 +27,11 @@ const LOCKED_NEXT = {
 
 /* ---------- Sky route geometry (pixel space, height fixed) ---------- */
 
-const MAP_H = 66;
-const ROUTE_Y = 38;
-const ROUTE_AMP = 8;
-const START_PAD = 46; // leaves room for the Masadora tower on the left
-const END_PAD = 50; // and the destination island on the right
+const MAP_H = 86;
+const ROUTE_Y = 44;
+const ROUTE_AMP = 9;
+const START_PAD = 64; // leaves room for the Masadora tower on the left
+const END_PAD = 70; // and the destination island on the right
 const BALLOON_SRC = "/art/shop-v3/masadora-float-far.webp";
 const BALLOON_H = 46;
 const BALLOON_W = Math.round((BALLOON_H * 480) / 606);
@@ -74,45 +74,152 @@ function useWidth<T extends Element>(fallback: number) {
   return [ref, width] as const;
 }
 
-/** Masadora departure tower on its cloud (left end of the route). */
-function PortTower() {
+/** Distant flat scenery: two cel-shaded hill bands over a scalloped sea. */
+function Horizon({ width, clipId }: { width: number; clipId: string }) {
+  const w = Math.max(1, width);
+  const hills = (base: number, amp: number, period: number, phase: number) => {
+    let d = `M0 ${MAP_H}L0 ${base}`;
+    const steps = Math.max(12, Math.round(w / 18));
+    for (let i = 0; i <= steps; i += 1) {
+      const x = (w * i) / steps;
+      // Angular peaks (|sin|) read as the reference art's faceted mountains.
+      const y = base - amp * Math.abs(Math.sin((x / period) * Math.PI + phase));
+      d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
+    }
+    return d + `L${w} ${MAP_H}Z`;
+  };
+  let waves = `M0 ${MAP_H}L0 80`;
+  for (let x = 0; x <= w + 12; x += 12) waves += `Q${(x + 6).toFixed(1)} 77 ${(x + 12).toFixed(1)} 80`;
+  waves += `L${w + 12} ${MAP_H}Z`;
   return (
-    <g className="gt-port" transform="translate(22 0)">
-      <path className="gt-port-cloud" d="M-19 55H19A6 6 0 0 0 15 45A9 9 0 0 0 -1 41A10 10 0 0 0 -14 46A5 5 0 0 0 -19 55Z" />
-      <path className="gt-port-pole" d="M0 13V4" />
-      <path className="gt-port-flag" d="M0 4.4l8 2.6-8 2.6z" />
-      <rect className="gt-port-body" x="-7" y="27" width="14" height="19" rx="1.5" />
-      <path className="gt-port-dome" d="M-8.5 28C-8.5 20 0 18.5 0 12.5C0 18.5 8.5 20 8.5 28Z" />
-      <rect className="gt-port-window" x="-2" y="33" width="4" height="7" rx="2" />
+    <g className="gt-horizon" clipPath={`url(#${clipId})`}>
+      <path className="gt-hill-far" d={hills(74, 13, 140, 0.6)} />
+      <path className="gt-hill-near" d={hills(80, 8, 90, 1.9)} />
+      <path className="gt-sea" d={waves} />
     </g>
   );
 }
 
-/** Destination island (right end). Rays + sparkles show only once reached. */
+/** Flat cloud puff with a hard shadow sliver underneath. */
+function Cloud({ x, y, s = 1, cls = "" }: { x: number; y: number; s?: number; cls?: string }) {
+  return (
+    <g className={"gt-cloud " + cls} transform={`translate(${x.toFixed(1)} ${y}) scale(${s})`}>
+      <g className="gt-cloud-drift">
+        <path className="gt-cloud-shade" d="M-17 3H17A5 5 0 0 1 13 7H-13A5 5 0 0 1 -17 3Z" />
+        <path className="gt-cloud-body" d="M-18 4H18A6 6 0 0 0 13 -4A8 8 0 0 0 0 -8A9 9 0 0 0 -11 -3A6 6 0 0 0 -18 4Z" />
+      </g>
+    </g>
+  );
+}
+
+/** Masadora departure tower on its cloud (left end of the route). */
+function PortTower() {
+  return (
+    <g className="gt-port" transform="translate(34 0)">
+      {/* cloud base: body + flat shade */}
+      <path className="gt-port-cloud-shade" d="M-21 62H21A6 6 0 0 1 16 67H-16A6 6 0 0 1 -21 62Z" />
+      <path className="gt-port-cloud" d="M-22 63H22A7 7 0 0 0 17 51A10 10 0 0 0 0 46A11 11 0 0 0 -15 52A6 6 0 0 0 -22 63Z" />
+      {/* side turret */}
+      <rect className="gt-port-body" x="7" y="35" width="9" height="17" />
+      <path className="gt-port-roof" d="M6 36L11.5 26L17 36Z" />
+      <rect className="gt-port-window is-small" x="10" y="40" width="3" height="5" rx="1.5" />
+      {/* main tower: lit face + shaded facet */}
+      <rect className="gt-port-body" x="-10" y="26" width="18" height="27" />
+      <rect className="gt-port-facet" x="2" y="27" width="5" height="25" />
+      <path className="gt-port-band" d="M-10 33H8" />
+      <path className="gt-port-dome" d="M-12 27C-12 17 -1 15 -1 7C-1 15 10 17 10 27Z" />
+      <path className="gt-port-dome-hi" d="M-8 25C-8 19 -3 16 -1 10C-2 16 -4 20 -4 25Z" />
+      <path className="gt-port-pole" d="M-1 8V-1" />
+      <path className="gt-port-flag" d="M-1 -0.6L10 2.6L-1 5.8Z" />
+      <path className="gt-port-door" d="M-5 53V45A3 3 0 0 1 1 45V53Z" />
+      <rect className="gt-port-window" x="-6" y="36" width="4" height="6" rx="2" />
+          </g>
+  );
+}
+
+/** Kind emblem shown on the destination badge. */
+function IsleEmblem({ kind }: { kind: string }) {
+  if (kind === "duel") {
+    return (
+      <g className="gt-emblem-glyph">
+        <path d="M-4.5 -4.5L4 4M4.5 -4.5L-4 4" />
+        <path d="M2.2 5.8L5.8 2.2M-2.2 5.8L-5.8 2.2" />
+      </g>
+    );
+  }
+  if (kind === "fortune") {
+    return (
+      <g className="gt-emblem-glyph is-fill">
+        <circle cx="-2.4" cy="-2.4" r="2.6" />
+        <circle cx="2.4" cy="-2.4" r="2.6" />
+        <circle cx="-2.4" cy="2.4" r="2.6" />
+        <circle cx="2.4" cy="2.4" r="2.6" />
+      </g>
+    );
+  }
+  if (kind === "story") {
+    return (
+      <g className="gt-emblem-glyph">
+        <path d="M0 -3.6C-2 -5 -4.4 -5 -6 -4.2V4.4C-4.4 3.6 -2 3.6 0 5C2 3.6 4.4 3.6 6 4.4V-4.2C4.4 -5 2 -5 0 -3.6Z" />
+        <path d="M0 -3.6V5" />
+      </g>
+    );
+  }
+  return (
+    <g className="gt-emblem-glyph">
+      <path d="M-2.6 -2.4A2.8 2.8 0 1 1 1 0.4C0 1 0 1.6 0 2.6" />
+      <circle className="is-dot" cx="0" cy="5.4" r="0.9" />
+    </g>
+  );
+}
+
+/** Destination: a faceted floating island + emblem badge. Lights up once reached. */
 function DestinationIsle({ x, reached, kind }: { x: number; reached: boolean; kind: string }) {
   return (
     <g className={"gt-isle is-" + kind + (reached ? " is-reached" : "")} transform={`translate(${x.toFixed(1)} 0)`}>
       {reached && (
-        <g className="gt-isle-glow" transform="translate(0 34)">
-          <circle className="gt-isle-halo" r="26" />
+        <g className="gt-isle-glow" transform="translate(0 15)">
+          <circle className="gt-isle-halo" r="22" />
           <g className="gt-isle-rays">
             {Array.from({ length: 12 }, (_, i) => (
-              <path key={i} d="M-3 -16L0 -33L3 -16Z" transform={`rotate(${i * 30})`} />
+              <path key={i} d="M-3 -14L0 -30L3 -14Z" transform={`rotate(${i * 30})`} />
             ))}
           </g>
         </g>
       )}
-      <path className="gt-isle-rock" d="M-20 39H20L10 49L3 58L-3 51L-12 47Z" />
-      <path className="gt-isle-grass" d="M-21 39.5C-20 33 20 33 21 39.5Z" />
-      <path className="gt-isle-trunk" d="M7 37C8 31 6 26 9 21" />
-      <path className="gt-isle-leaf" d="M9 21C5 18 1 19 -1 22C3 21 6 21 9 21ZM9 21C12 17 16 17 18 19C14 19 12 20 9 21ZM9 21C10 16 8 13 5 12C7 15 8 18 9 21Z" />
-      <path className="gt-port-pole" d="M-9 37V18" />
-      <path className="gt-isle-flag" d="M-9 18.4l11 3.8-11 3.8z" />
+      <g className="gt-isle-float">
+        {/* dangling rocks */}
+        <path className="gt-isle-crumb c1" d="M-11 66L-7 65L-8 70Z" />
+        <path className="gt-isle-crumb c2" d="M6 69L10 68L8.5 73Z" />
+        {/* rock body: light face, mid facet, dark facet */}
+        <path className="gt-isle-rock" d="M-23 49H23L15 57L6 66L0 62L-7 64L-15 56Z" />
+        <path className="gt-isle-rock-mid" d="M2 49H23L15 57L6 66L3 58Z" />
+        <path className="gt-isle-rock-dark" d="M10 49H23L15 57Z" />
+        <path className="gt-isle-crack" d="M-11 52L-7 57L-9 60" />
+        {/* grass cap with highlight */}
+        <path className="gt-isle-grass" d="M-24 49.5C-23 42 23 42 24 49.5L18 51L12 49.5L6 51.5L0 49.5L-6 51.5L-12 49.5L-18 51Z" />
+        <path className="gt-isle-grass-hi" d="M-18 45.6C-12 43.4 -4 43 2 43.4C-5 44.4 -11 45 -15 46.6Z" />
+        {/* palm */}
+        <path className="gt-isle-trunk" d="M9 46C10 40 8 35 11 30" />
+        <path className="gt-isle-leaf" d="M11 30C6 27 1 28 -1 32C3 30 7 30 11 30ZM11 30C15 25 20 26 22 29C17 28.4 14 29 11 30ZM11 30C12 25 10 21 6 20C9 23 10 27 11 30ZM11 30C15 31 18 34 18 38C16 35 13 32 11 30Z" />
+        <circle className="gt-isle-nut" cx="10.6" cy="31.4" r="1.4" />
+        {/* hut */}
+        <rect className="gt-isle-hut" x="-14" y="38" width="10" height="8" />
+        <path className="gt-isle-hut-roof" d="M-16 39L-9 32.5L-2 39Z" />
+        <rect className="gt-isle-hut-door" x="-10.4" y="41" width="3" height="5" />
+      </g>
+      {/* emblem badge (what waits there) */}
+      <g className="gt-emblem" transform="translate(0 15)">
+        <path className="gt-emblem-pin" d="M0 9V16" />
+        <circle className="gt-emblem-disc" r="9" />
+        <circle className="gt-emblem-ring" r="6.6" />
+        <IsleEmblem kind={kind} />
+      </g>
       {reached && (
         <g className="gt-isle-sparks">
-          <path d={STAR} transform="translate(-24 14) scale(0.7)" />
-          <path d={STAR} transform="translate(23 8) scale(0.55)" />
-          <path d={STAR} transform="translate(26 50) scale(0.45)" />
+          <path d={STAR} transform="translate(-26 18) scale(0.7)" />
+          <path d={STAR} transform="translate(25 10) scale(0.55)" />
+          <path d={STAR} transform="translate(28 42) scale(0.45)" />
         </g>
       )}
     </g>
@@ -277,34 +384,56 @@ export default function EventProgressBar({
           <clipPath id={clipId}>
             <rect x="0" y="0" width={balloon.x.toFixed(1)} height={MAP_H} />
           </clipPath>
+          <clipPath id={clipId + "-hz"}>
+            <rect x="0" y="-40" width={width} height={MAP_H + 40} rx="17" />
+          </clipPath>
         </defs>
 
+        <Horizon width={width} clipId={clipId + "-hz"} />
+
         <g className="gt-twinkles">
-          <path d={STAR} transform={`translate(${(width * 0.2).toFixed(1)} 11) scale(0.4)`} />
-          <path d={STAR} transform={`translate(${(width * 0.44).toFixed(1)} 59) scale(0.32)`} />
-          <path d={STAR} transform={`translate(${(width * 0.64).toFixed(1)} 9) scale(0.36)`} />
-          <path d={STAR} transform={`translate(${(width * 0.82).toFixed(1)} 60) scale(0.3)`} />
+          <path d={STAR} transform={`translate(${(width * 0.2).toFixed(1)} 10) scale(0.4)`} />
+          <path d={STAR} transform={`translate(${(width * 0.47).toFixed(1)} 64) scale(0.3)`} />
+          <path d={STAR} transform={`translate(${(width * 0.66).toFixed(1)} 8) scale(0.36)`} />
+          <path d={STAR} transform={`translate(${(width * 0.86).toFixed(1)} 66) scale(0.28)`} />
         </g>
+
+        <Cloud x={width * 0.3} y={16} s={0.8} cls="c1" />
+        <Cloud x={width * 0.62} y={66} s={0.62} cls="c2" />
+        {width > 520 && <Cloud x={width * 0.8} y={14} s={0.7} cls="c3" />}
 
         <PortTower />
 
+        <path className="gt-route-under" d={geo.d} />
         <path className="gt-route-ahead" d={geo.d} />
         <g clipPath={`url(#${clipId})`}>
           <path className="gt-route-done-ink" d={geo.d} />
           <path className="gt-route-done" d={geo.d} />
+          <path className="gt-route-flow" d={geo.d} />
         </g>
 
         {WAYPOINTS.map((t) => {
           const p = geo.point(t);
           const lit = ratio >= t;
           return (
-            <g key={t} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
-              <path className={"gt-waypoint" + (lit ? " is-lit" : "")} d={STAR} />
+            <g key={t} className={"gt-wp" + (lit ? " is-lit" : "")} transform={`translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`}>
+              {lit && <circle className="gt-wp-burst" r="9" />}
+              <circle className="gt-wp-disc" r="7.2" />
+              <path className="gt-waypoint" d={STAR} transform="scale(0.78)" />
             </g>
           );
         })}
 
-        <DestinationIsle x={width - 24} reached={reached} kind={isleKind} />
+        <DestinationIsle x={width - 32} reached={reached} kind={isleKind} />
+
+        {ratio > 0.06 && ratio < 1 && (
+          <g className="gt-wake">
+            {[0.035, 0.07, 0.105].map((d, i) => {
+              const p = geo.point(Math.max(0, ratio - d));
+              return <circle key={d} cx={p.x.toFixed(1)} cy={(p.y + 4).toFixed(1)} r={(3.2 - i * 0.8).toFixed(1)} style={{ animationDelay: `${-i * 0.4}s` }} />;
+            })}
+          </g>
+        )}
 
         <g
           className="gt-balloon"
