@@ -188,6 +188,20 @@
   height: 100%;
 }
 .fp-svg { display: block; width: 100%; height: 100%; }
+.fp-sheet {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.fp-sheet > img {
+  /* Four columns, two rows. Inset each frame by 1% to prevent edge bleed. */
+  max-width: none;
+  width: 400%;
+  height: 200%;
+  transform-origin: 12.5% 25%;
+  scale: 1.02;
+}
 .ds-portrait-flash {
   position: absolute;
   inset: 0;

@@ -1,9 +1,9 @@
-import React, { useId } from "react";
+import React, { useId, useState } from "react";
 
 /* ============================================================================
  * FoePortrait — illustrated duel opponents (Book! edition)
  *
- * Flat cel-shaded busts in the 卡牌艺术风格参考 style: one saturated ground
+ * Vector fallback: flat cel-shaded busts in the 卡牌艺术风格参考 style: one saturated ground
  * with a patterned fill (rays, bubbles, flames, lattice), four-point sparkles,
  * a thin ink keyline on the subject only, one hard diagonal shadow split and a
  * light risograph grain. Every opponent shares one face rig, so all of them can
@@ -11,8 +11,7 @@ import React, { useId } from "react";
  *
  *   idle · angry · hurt · stun · smug · scared · focus · defeated
  *
- * The signature prop of each opponent carries `.fp-prop`, which the stage
- * pulses while the foe is charging (根斯's palm, the forger's card, ...).
+ * The vector portraits can also pulse individual props while charging.
  * ========================================================================== */
 
 const INK = "#16132e";
@@ -957,6 +956,19 @@ const FOES = {
   },
 };
 
+// One 4 × 2 sheet per rival. Only the active rival needs to be downloaded.
+// Explicit frame numbers keep the artwork independent of the debug gallery order.
+const FRAMES = { idle: 0, angry: 1, hurt: 2, stun: 3, smug: 4, scared: 5, focus: 6, defeated: 7 };
+const SHEETS = {
+  "npc-collector": "/art/duel/collector.webp",
+  "npc-pickpocket": "/art/duel/pickpocket.webp",
+  "npc-rookie": "/art/duel/rookie.webp",
+  "npc-forger": "/art/duel/forger.webp",
+  "npc-bounty-hunter": "/art/duel/bounty-hunter.webp",
+  "npc-gang-boss": "/art/duel/gang-boss.webp",
+  "npc-wanderer": "/art/duel/wanderer.webp",
+};
+
 const FALLBACK_KEY = "npc-pickpocket";
 
 export const FOE_PORTRAIT_KEYS = Object.keys(FOES);
@@ -976,13 +988,10 @@ function resolveMood(foe, mood) {
  * @param {{ portraitKey?: string, mood?: string, size?: number|string, className?: string, title?: string }} props
  */
 export default function FoePortrait({ portraitKey, mood = "idle", size, className = "", title }) {
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const key = FOES[portraitKey] ? portraitKey : FALLBACK_KEY;
-  const foe = FOES[key];
-  const face = resolveMood(foe, mood);
-  const clipId = `fp-clip-${uid}`;
-  const grainId = `fp-grain-${uid}`;
-  const shaded = foe.shapes.filter((s) => s.shade !== false);
+  const key = Object.hasOwn(FOES, portraitKey) ? portraitKey : FALLBACK_KEY;
+  const [failedSheet, setFailedSheet] = useState(null);
+  const sheet = SHEETS[key];
+  const frame = Object.hasOwn(FRAMES, mood) ? FRAMES[mood] : FRAMES.idle;
   const style = size != null ? { width: size, height: size } : undefined;
 
   return (
@@ -993,35 +1002,59 @@ export default function FoePortrait({ portraitKey, mood = "idle", size, classNam
       aria-label={title || undefined}
       aria-hidden={title ? undefined : "true"}
     >
-      <svg className="fp-svg" viewBox="0 0 120 120" preserveAspectRatio="xMidYMid slice" focusable="false">
-        <defs>
-          <clipPath id={clipId}>
-            {shaded.map((s, i) => (
-              <path key={i} d={s.d} />
-            ))}
-          </clipPath>
-          <filter id={grainId} x="0" y="0" width="100%" height="100%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.95" numOctaves="2" seed="7" result="n" />
-            <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.09  0 0 0 0 0.07  0 0 0 0 0.18  0 0 0 0.55 -0.18" />
-          </filter>
-        </defs>
-
-        <rect className="fp-ground" x="-2" y="-2" width="124" height="124" fill={foe.ground} />
-        <g className="fp-bg">{foe.bg}</g>
-
-        <g className="fp-figure">
-          {foe.shapes.map((s, i) => (
-            <path key={i} d={s.d} fill={s.fill} {...(s.line === false ? {} : LINE)} />
-          ))}
-          <path d={SHADE_SPLIT} fill={INK} opacity="0.2" clipPath={`url(#${clipId})`} />
-          {foe.details}
-          <Face rig={foe.rig} mood={face} />
-          {foe.front}
-          {foe.prop}
-        </g>
-
-        <rect x="0" y="0" width="120" height="120" filter={`url(#${grainId})`} opacity="0.55" pointerEvents="none" />
-      </svg>
+      {sheet && failedSheet !== sheet ? (
+        <span className="fp-sheet">
+          <img
+            key={sheet}
+            src={sheet}
+            alt=""
+            draggable={false}
+            style={{ transform: `translate(${-(frame % 4) * 25}%, ${-Math.floor(frame / 4) * 50}%)` }}
+            onError={() => setFailedSheet(sheet)}
+          />
+        </span>
+      ) : (
+        <VectorPortrait foe={FOES[key]} mood={mood} />
+      )}
     </span>
+  );
+}
+
+function VectorPortrait({ foe, mood }) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const face = resolveMood(foe, mood);
+  const clipId = `fp-clip-${uid}`;
+  const grainId = `fp-grain-${uid}`;
+  const shaded = foe.shapes.filter((s) => s.shade !== false);
+  return (
+    <svg className="fp-svg" viewBox="0 0 120 120" preserveAspectRatio="xMidYMid slice" focusable="false">
+      <defs>
+        <clipPath id={clipId}>
+          {shaded.map((s, i) => (
+            <path key={i} d={s.d} />
+          ))}
+        </clipPath>
+        <filter id={grainId} x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.95" numOctaves="2" seed="7" result="n" />
+          <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.09  0 0 0 0 0.07  0 0 0 0 0.18  0 0 0 0.55 -0.18" />
+        </filter>
+      </defs>
+
+      <rect className="fp-ground" x="-2" y="-2" width="124" height="124" fill={foe.ground} />
+      <g className="fp-bg">{foe.bg}</g>
+
+      <g className="fp-figure">
+        {foe.shapes.map((s, i) => (
+          <path key={i} d={s.d} fill={s.fill} {...(s.line === false ? {} : LINE)} />
+        ))}
+        <path d={SHADE_SPLIT} fill={INK} opacity="0.2" clipPath={`url(#${clipId})`} />
+        {foe.details}
+        <Face rig={foe.rig} mood={face} />
+        {foe.front}
+        {foe.prop}
+      </g>
+
+      <rect x="0" y="0" width="120" height="120" filter={`url(#${grainId})`} opacity="0.55" pointerEvents="none" />
+    </svg>
   );
 }
