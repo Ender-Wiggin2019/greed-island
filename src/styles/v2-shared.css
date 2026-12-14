@@ -214,7 +214,9 @@
 .shell .gi-update-toast {
   z-index: var(--z-toast-update, 65);
   bottom: calc(var(--tabbar-h, 0px) + 18px + env(safe-area-inset-bottom, 0px));
-  flex-wrap: wrap;
+  /* With left: 50%, auto width only measures the right half of the screen. */
+  width: max-content;
+  gap: clamp(6px, 2.25vw, 10px);
   border: var(--line) solid var(--ink-900);
   background: var(--paper);
   color: var(--ink-900);
@@ -224,6 +226,17 @@
 
 .shell .gi-update-toast > svg {
   color: var(--sun-deep);
+}
+
+.shell .gi-update-toast > span {
+  white-space: normal;
+  text-wrap: balance;
+}
+
+@media (max-width: 760px) {
+  .shell .gi-update-toast button {
+    min-height: 38px;
+  }
 }
 
 .shell .gi-help-btn .gi-unread-dot {
