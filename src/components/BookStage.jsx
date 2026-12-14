@@ -607,8 +607,9 @@ export default function BookStage({
       return deck;
     }
     if (drag.source === "binder" && hover.zone === "pocket") {
-      // The phone dock only appends: a card already on the battle page stays put.
-      if (hover.dock && deck.includes(drag.cardId)) return deck;
+      // Appending can add a row or overflow warning above the phone dock.
+      // Keep its position stable and show the append verdict on the dock itself.
+      if (hover.dock) return deck;
       if (deck.includes(drag.cardId)) return moveItem(deck, deck.indexOf(drag.cardId), Math.min(hover.index, deck.length - 1));
       const next = [...deck];
       next.splice(Math.min(hover.index, next.length), 0, drag.cardId);
@@ -1471,13 +1472,13 @@ export default function BookStage({
     return !evalPipeline([...deck, incomingCardId]).overCapacity;
   }, [deck, evalPipeline, incomingCardId]);
   useLayoutEffect(() => {
-    if (dragRef.current && incomingCardId) forgetDropBoxes(dragRef.current);
-  }, [incomingCardId]);
+    if (!mobile && dragRef.current && incomingCardId) forgetDropBoxes(dragRef.current);
+  }, [incomingCardId, mobile]);
   const emptyCount = countEmptyBookPockets({
     occupiedCount: cells.length,
     emptyPages: pipeline.emptyPages,
     overCapacity: pipeline.overCapacity,
-    offerDrop: canAppend && previewDeck === deck,
+    offerDrop: !mobile && canAppend && previewDeck === deck,
     maxPockets: GRID_CELLS,
   });
   for (let i = 0; i < emptyCount; i += 1) cells.push({ type: "empty" });
@@ -1502,8 +1503,9 @@ export default function BookStage({
   const dockHasCard = dockHot && deck.includes(drag.cardId);
   // Inserting an expensive card can displace a later card. Test the whole
   // preview in exactly the same way as commitDeck, including the card cap.
+  const pageOverflow = dockHot ? !canAppend : pipeline.overCapacity;
   const dropRefusal = draggingBinderIncoming && (
-    previewDeck.length > MAX_BOOK_CARDS ? "卡数已满" : pipeline.overCapacity ? "页数不够" : null
+    deck.length >= MAX_BOOK_CARDS ? "卡数已满" : pageOverflow ? "页数不够" : null
   );
   const dockOver = dockHot && Boolean(dropRefusal);
   const ghostTag = dropRefusal || (
