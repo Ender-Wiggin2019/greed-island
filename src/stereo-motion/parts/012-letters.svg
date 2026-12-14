@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1474" viewBox="0 0 1024 1474">
+<defs>
+
+<radialGradient id="blaze">
+<stop stop-color="#fff"/>
+<stop offset=".22" stop-color="#fff89c" stop-opacity=".93"/>
+<stop offset="1" stop-color="#ffbb32" stop-opacity="0"/>
+</radialGradient>
+
+
+
+
+
+
+
+</defs>
+<g transform="rotate(-10 510 768)">
+<circle cx="530" cy="817" r="178" fill="url(#blaze)"/>
+<g transform="translate(530 817) scale(1.48)" opacity="1">
+<path d="M0-61 Q4-6 44 0 Q4 5 0 61 Q-5 5-44 0 Q-5-6 0-61" fill="#fffbe2" />
+</g>
+<g transform="translate(565 742) scale(0.44)" opacity="1">
+<path d="M0-61 Q4-6 44 0 Q4 5 0 61 Q-5 5-44 0 Q-5-6 0-61" fill="#fffbe2" />
+</g>
+<g transform="translate(146 638) scale(0.54)" opacity="1">
+<path d="M0-61 Q4-6 44 0 Q4 5 0 61 Q-5 5-44 0 Q-5-6 0-61" fill="#fffbe2" />
+</g>
+<g transform="translate(841 553) scale(0.58)" opacity="1">
+<path d="M0-61 Q4-6 44 0 Q4 5 0 61 Q-5 5-44 0 Q-5-6 0-61" fill="#fffbe2" />
+</g>
+</g>
+</svg>

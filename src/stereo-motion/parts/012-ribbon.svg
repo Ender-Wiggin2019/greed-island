@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1474" viewBox="0 0 1024 1474">
+<defs>
+
+
+<linearGradient id="metal" x1=".06" y1=".22" x2=".95" y2=".88">
+<stop offset="0" stop-color="#fff198"/>
+<stop offset="0.2" stop-color="#ffa914"/>
+<stop offset="0.4" stop-color="#ffec58"/>
+<stop offset="0.6" stop-color="#fffedb"/>
+<stop offset="0.8" stop-color="#ffc11b"/>
+<stop offset="1" stop-color="#ce4e0b"/>
+</linearGradient>
+
+
+
+<linearGradient id="ribbon" x1=".08" y1="0" x2=".9" y2=".3">
+<stop offset="0" stop-color="#ffe7ac"/>
+<stop offset="0.25" stop-color="#f24639"/>
+<stop offset="0.5" stop-color="#bb082f"/>
+<stop offset="0.75" stop-color="#74032a"/>
+<stop offset="1" stop-color="#ed3855"/>
+</linearGradient>
+
+<linearGradient id="band" x1="0" y1=".3" x2="1" y2=".52">
+<stop offset="0" stop-color="#ef4c25"/>
+<stop offset="0.25" stop-color="#ffbe14"/>
+<stop offset="0.5" stop-color="#fff491"/>
+<stop offset="0.75" stop-color="#ffe250"/>
+<stop offset="1" stop-color="#d8650b"/>
+</linearGradient>
+</defs>
+<path d="M-30 1060 Q159 1176 505 1185 Q152 1227 -30 1111Z" fill="url(#metal)" />
+<path d="M-44 1138 Q212 1304 573 1180 Q237 1357 -40 1191Z" fill="url(#ribbon)" />
+<path d="M765 1133 Q951 1063 1052 827 L1054 1000 Q911 1130 765 1133Z" fill="url(#metal)" />
+<path d="M775 1165 Q932 1126 1060 970" fill="none" stroke="#ffe65b" stroke-width="7" stroke-linecap="round" opacity="1"/>
+<path d="M-70 170 Q96 239 183 493 Q151 258 -8 130Z" fill="url(#band)" />
+<path d="M742 -28 Q972 56 1063 260 L1043 328 Q968 133 742 -28Z" fill="url(#metal)" />
+</svg>

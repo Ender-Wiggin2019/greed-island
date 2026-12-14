@@ -268,3 +268,12 @@
   text-align: center;
   white-space: nowrap;
 }
+
+.stereo-action-hint {
+  margin: 6px 0 0;
+  color: var(--sea);
+  font: 400 15px/1.4 var(--font-display);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stereo-action-hint { display: none; }
+}

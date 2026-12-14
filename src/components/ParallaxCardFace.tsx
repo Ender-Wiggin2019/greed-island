@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef } from "react";
+import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
+import { playStereoMotion } from "../stereo-motion/player.js";
 import { stereoImageUrls } from "../utils/stereo-images.js";
 import type { CardCatalogEntry } from "../domain/types.ts";
 import { formatRankLimit } from "../utils/rarity.js";
@@ -205,6 +207,8 @@ export interface ParallaxCardFaceProps {
   revealMode?: ParallaxRevealMode;
   /** Show depth layer tags while planes are separated during reveal */
   showRevealLayerTags?: boolean;
+  /** Only animate the current foreground card during an opening. */
+  motionEnabled?: boolean;
   /** Initial animation phase offset for staggered galleries */
   phase?: number;
   className?: string;
@@ -225,6 +229,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   revealProgress = null,
   revealMode = "materialize",
   showRevealLayerTags = false,
+  motionEnabled = true,
   phase = 0,
   className = "",
 }) {
@@ -232,6 +237,8 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   const raritySpec = getParallaxRaritySpec(asset.rarity);
   const isSovereign = asset.rarity === "sovereign-parallax";
   const rankLimit = formatRankLimit(card);
+  const motion = stereoAction(asset.cardId);
+  const badge = stereoBadge(asset.cardId, raritySpec);
   const isAssembling = revealProgress !== null && revealProgress !== undefined && revealProgress < 0.998;
 
   const revealFrame = isAssembling
@@ -245,6 +252,14 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   const showLayerTags = exploded || (showRevealLayerTags && isAssemblingOpen);
 
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const animate = Boolean(motion && motionEnabled && !isAssembling && !flipped && !exploded && !forceTilt);
+  const interactive = animate && revealProgress == null;
+  const [artReady, setArtReady] = React.useState(false);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !animate) return;
+    return playStereoMotion(root, asset.cardId, interactive, undefined, setArtReady);
+  }, [animate, asset.cardId, interactive]);
   const rotatorRef = useRef<HTMLDivElement | null>(null);
   const cageRef = useRef<HTMLDivElement | null>(null);
   const impactFlashRef = useRef<HTMLDivElement | null>(null);
@@ -690,6 +705,9 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
     <div
       ref={rootRef}
       className={classes}
+      role={interactive && artReady ? "button" : undefined}
+      tabIndex={interactive && artReady ? 0 : undefined}
+      aria-label={interactive && artReady ? `${card.name} · ${badge}，轻点${motion}` : undefined}
       data-card-id={card.id}
       data-parallax-rarity={asset.rarity}
       data-reveal-beat={revealFrame?.beat.id}
@@ -711,7 +729,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         <div className="gip-slab-thickness" aria-hidden="true" />
 
         {/* FRONT FACE */}
-        <article className="gip-card-face gip-card-front" aria-label={`${card.name} · ${raritySpec.badgeText}`}>
+        <article className="gip-card-face gip-card-front" aria-label={`${card.name} · ${badge}`}>
           <div className="gip-viewport">
             {/* Blueprint 3D Coordinate Cage (visible during early layer materialization) */}
             <div ref={cageRef} className="gip-blueprint-cage" style={{ opacity: 0 }} aria-hidden="true">
@@ -727,6 +745,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
                 alt=""
                 draggable={false}
               />
+              {animate && <canvas className="gip-art-motion" width={0} height={0} aria-hidden="true" />}
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "14%" } as React.CSSProperties}>
                   1 · z-far 远景背幕
@@ -770,6 +789,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
                 alt={card.name}
                 draggable={false}
               />
+              {animate && <canvas className="gip-art-motion" width={0} height={0} aria-hidden="true" />}
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "42%" } as React.CSSProperties}>
                   3 · z-mid 透明主体 RGBA
@@ -791,6 +811,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
                 alt=""
                 draggable={false}
               />
+              {animate && <canvas className="gip-art-motion" width={0} height={0} aria-hidden="true" />}
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "56%" } as React.CSSProperties}>
                   4 · z-near 透明前景 RGBA
@@ -808,7 +829,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
                 </span>
                 <span className="gip-pill-rarity">
                   <ParallaxRarityCrest isSovereign={isSovereign} />
-                  <span>{raritySpec.badgeText}</span>
+                  <span>{badge}</span>
                 </span>
               </header>
               <footer className="gip-footer">

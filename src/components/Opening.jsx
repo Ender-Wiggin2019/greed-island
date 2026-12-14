@@ -53,6 +53,7 @@ import {
   X,
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
+import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
 import ParallaxCardFace from "./ParallaxCardFace.tsx";
 import StereoThumbnail from "./StereoThumbnail";
 import { celebrateCoins } from "../utils/coin-fx";
@@ -137,13 +138,14 @@ function revealForEntry(card, entry, stereoAsset) {
   const base = getRevealSpec(card, entry.variant);
   if (!stereoAsset) return base;
   const rarity = getParallaxRaritySpec(stereoAsset.rarity);
+  const badge = stereoBadge(stereoAsset.cardId, rarity);
   const splash = {
-    ...base.splash, code: rarity.code, title: "立 体 全 幅", sub: rarity.titleEn,
+    ...base.splash, code: rarity.code, title: stereoAction(stereoAsset.cardId) ? "立体动画全幅" : "立 体 全 幅", sub: rarity.titleEn,
   };
   return {
-    ...base, splash, label: rarity.badgeText, accent: rarity.accent, secondary: rarity.secondary,
+    ...base, splash, label: badge, accent: rarity.accent, secondary: rarity.secondary,
     steps: base.steps?.map(step => step.splash ? { ...step, splash } : step),
-    callout: { ...base.callout, title: `${rarity.badgeText} · ${card.name}`, sub: rarity.titleZh },
+    callout: { ...base.callout, title: `${badge} · ${card.name}`, sub: rarity.titleZh },
   };
 }
 
@@ -2679,6 +2681,7 @@ export default function Opening({
                       asset={item.stereoAsset}
                       revealProgress={stereoRevealProgress[i] ?? 0}
                       revealMode="materialize"
+                      motionEnabled={!inspecting && isRevealed && beat === "cards"}
                       showcase={!inspecting && isRevealed && beat === "cards" && castIdx === i}
                       depthIntensity={1.05}
                       foilIntensity={1.0}

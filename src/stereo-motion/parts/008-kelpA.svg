@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 250 360" width="1024" height="1474" preserveAspectRatio="none">
+<g transform="translate(7 367) rotate(7) scale(1.23)" opacity="1">
+<path d="M0 0C-30 -54 22 -70 -2 -123C43 -73 -12 -67 17 -2Z" fill="#c44282" stroke="#692364" stroke-width="1.2" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M6 0Q-9 -45 10 -80Q5 -11 15 0Z" fill="#692364" stroke="none" stroke-width="1" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M4 -17Q-1 -40 11 -74" fill="none" stroke="#fdbcc2" stroke-width="0.9" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(54 368) rotate(-8) scale(0.88)" opacity="1">
+<path d="M0 0C-30 -54 22 -70 -2 -123C43 -73 -12 -67 17 -2Z" fill="#f58087" stroke="#a22b7d" stroke-width="1.2" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M6 0Q-9 -45 10 -80Q5 -11 15 0Z" fill="#a22b7d" stroke="none" stroke-width="1" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M4 -17Q-1 -40 11 -74" fill="none" stroke="#fdbcc2" stroke-width="0.9" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+</svg>

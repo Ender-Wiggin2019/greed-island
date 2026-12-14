@@ -14,6 +14,7 @@ import {
 } from "../utils/stereo-collection.js";
 import { getStoryTheme } from "../utils/story-themes";
 import { playAffixSelect, playClick } from "../utils/sound";
+import { stereoFinishName } from "../utils/stereo-motion.js";
 import StereoThumbnail from "./StereoThumbnail";
 import "../styles/stereo-collection.css";
 
@@ -343,14 +344,14 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
         </span>
       </header>
       <p className="stereo-register-note">
-        立体全幅包独有。点开已收录的卡牌，轻轻转动卡面就能看到三层景深。
+        立体全幅包独有。部分卡牌自带动画，轻点卡面可触发专属动作。每张卡只需收录一次。
       </p>
       <div className="stereo-register-grid">
         {REGISTERED_STEREO_CARD_IDS.map((id) => {
           const card = catalogById.get(id);
           const found = unlocked.has(id) && Boolean(card);
           const asset = getParallaxCardAsset(id);
-          const label = found ? `查看 ${card.name} 的立体全幅` : "未收录的立体全幅";
+          const label = found ? `查看 ${card.name} 的${stereoFinishName(id)}` : "未收录的立体全幅";
           return (
             <button
               key={id}
@@ -375,7 +376,7 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
                 {found ? (
                   <>
                     <b>{card.name}</b>
-                    <small>№ {card.number} · {asset?.rarity === "sovereign-parallax" ? "SS★" : "S★"} 立体全幅</small>
+                    <small>№ {card.number} · {asset?.rarity === "sovereign-parallax" ? "SS★" : "S★"} {stereoFinishName(id)}</small>
                   </>
                 ) : (
                   <>

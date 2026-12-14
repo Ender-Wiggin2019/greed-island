@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1474" viewBox="0 0 1024 1474">
+<defs>
+
+
+
+
+
+
+
+<linearGradient id="curl" x1=".25" y1="0" x2=".91" y2=".55">
+<stop offset="0" stop-color="#ffec72"/>
+<stop offset="0.25" stop-color="#fffbd2"/>
+<stop offset="0.5" stop-color="#fff6bf"/>
+<stop offset="0.75" stop-color="#ffc835"/>
+<stop offset="1" stop-color="#ef7411"/>
+</linearGradient>
+<linearGradient id="band" x1="0" y1=".3" x2="1" y2=".52">
+<stop offset="0" stop-color="#ef4c25"/>
+<stop offset="0.25" stop-color="#ffbe14"/>
+<stop offset="0.5" stop-color="#fff491"/>
+<stop offset="0.75" stop-color="#ffe250"/>
+<stop offset="1" stop-color="#d8650b"/>
+</linearGradient>
+</defs>
+<g transform="rotate(-10 510 768)">
+<path d="M519 952 Q561 723 477 597 Q350 425 474 281 Q610 117 839 261 Q737 248 652 424 Q608 535 660 638 Q525 770 519 952Z" fill="url(#curl)" stroke="#ffe580" stroke-width="4"/>
+<path d="M502 641 Q493 541 581 396 Q668 246 839 261 Q755 229 681 272 Q529 338 491 486 Q472 559 502 641Z" fill="#fffdeb" />
+<path d="M519 952 Q569 732 661 639 Q599 537 655 413 Q569 563 548 650 Q518 735 519 952Z" fill="#f2a525" />
+<path d="M656 411 Q732 222 839 261 Q887 306 814 394 Q826 330 753 357 Q684 383 656 411Z" fill="url(#band)" />
+<path d="M626 257Q686 215 793 247Q612 165 491 297Q534 266 565 267Z" fill="#fffbd1" />
+<path d="M411 529 Q380 419 480 295 Q383 363 391 437Z" fill="#f5a21f" />
+</g>
+</svg>

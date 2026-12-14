@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import CardFace, { UnknownCardSlot } from "./CardFace";
+import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
 import StereoDetailFace from "./StereoDetailFace";
 import CardStoryNotes from "./CardStoryNotes";
 import CardEasterEgg from "./CardEasterEgg";
@@ -170,7 +171,7 @@ export function CardDetail({
 
   const tier = getRarityTier(card);
   const finishLabel = variant === "stereo"
-    ? stereoSpec?.badgeText || "立体全幅"
+    ? (stereoSpec ? stereoBadge(card.id, stereoSpec) : "立体全幅")
     : getFinishLabel(card, variant);
   const specialEffect = getSpecialCardEffect(card.id);
   const ownsCard = totalCopies > 0;
@@ -264,7 +265,7 @@ export function CardDetail({
     const isStereo = which === "stereo";
     const canView = isStereo ? canViewStereo : isAlt ? canViewAlt : canViewNormal;
     const count = isAlt ? altCopies : normalCopies;
-    const label = isStereo ? "立体全幅" : isAlt ? "全幅异画" : "通常版";
+    const label = isStereo ? (canViewStereo && stereoAction(card.id) ? "可动全幅" : "立体全幅") : isAlt ? "全幅异画" : "通常版";
     return (
       <button
         type="button"
@@ -359,6 +360,9 @@ export function CardDetail({
           {eventOnly && <em className="gb-event-chip">事件限定</em>}
         </div>
 
+        {variant === "stereo" && !flipped && stereoAction(card.id) && (
+          <p className="stereo-action-hint">轻点卡面{stereoAction(card.id)}，拖动查看景深。</p>
+        )}
         <p className="detail-desc">{displayDesc}</p>
 
         {/* What this card does in Book!: primary affix, growth, sub-affixes, deck toggle */}
