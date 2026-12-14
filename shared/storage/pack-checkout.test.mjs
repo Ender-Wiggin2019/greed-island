@@ -7,9 +7,10 @@ import { createLocalGameApi as classicApi } from "../../editions/v1/src/storage/
 import { createLocalGameApi as bookApi } from "../../src/storage/local-game-api.js";
 
 const post = { method: "POST" };
-async function setup(factory) {
+// Use a draw with no instant coin reward for exact price assertions.
+async function setup(factory, random = () => 0.25) {
   const store = createMemorySnapshotStore();
-  const api = factory({ store, legacyStore: createMemorySnapshotStore() });
+  const api = factory({ store, legacyStore: createMemorySnapshotStore(), random });
   const { user } = await api("auth/guest", post);
   await api("starter/open", post);
   const tab = createFakeLocalStorage();
@@ -78,6 +79,24 @@ test("V2's last voucher is only consumed on tear and an outdated free quote cann
   await assert.rejects(settleTornPack(stale, env), { code: "PACK_PRICE_CHANGED" });
   assert.deepEqual(await store.get(), after);
   assert.equal((await api("history")).openings.length, 2);
+});
+
+test("V2 voucher draws grant the instant coins from card 607 exactly once on replay", async () => {
+  const { api, env, pack, store, user } = await setup(bookApi, () => 0.5);
+  const profile = await store.get();
+  profile.profiles[user.id].bookState.freePacks = { relic: 1 };
+  await store.put(profile);
+  const draft = previewPack(pack, 0, user.id, "gift-607");
+  const opened = await settleTornPack(draft, env);
+  assert.equal(opened.cards[0].id, "607");
+  assert.equal(opened.freePackUsed, true);
+  assert.equal(opened.pack.cost, 0);
+  assert.equal(opened.instantCoins, 15);
+  assert.equal(opened.coins, 115);
+  const replay = await settleTornPack(draft, env);
+  assert.equal(replay.openingId, opened.openingId);
+  assert.equal(replay.replayed, true);
+  assert.equal((await api("auth/me")).coins, 115);
 });
 
 test("a reserved V2 discount applies to the torn pack only and cannot silently expire into a larger charge", async () => {
