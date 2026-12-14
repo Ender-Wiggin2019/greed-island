@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 250 360" width="1024" height="1474" preserveAspectRatio="none">
+<defs>
+<linearGradient id="paletteGold" x1="0" y1=".2" x2=".42" y2="1">
+<stop offset="0" stop-color="#fff8ce" stop-opacity="1"/>
+<stop offset="0.25" stop-color="#ffc63a" stop-opacity="1"/>
+<stop offset="0.5" stop-color="#fff6a4" stop-opacity="1"/>
+<stop offset="0.75" stop-color="#f49525" stop-opacity="1"/>
+<stop offset="1" stop-color="#c75314" stop-opacity="1"/>
+</linearGradient>
+</defs>
+<g transform="translate(125 189) rotate(-26) scale(1.06)" opacity="1">
+<path d="M-151 -14C-89 -72 115 -53 144 -8C112 -46 -75 -61 -151 -14ZM-150 -3C-112 59 88 67 151 5C105 52 -107 42 -150 -3Z" fill="url(#paletteGold)" stroke="none" stroke-width="1" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-137 -4C-90 66 120 46 143 8" fill="none" stroke="url(#paletteGold)" stroke-width="0.85" opacity="0.75" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(125 181) rotate(-29) scale(1.11)" opacity="1">
+<path d="M-151 -14C-89 -72 115 -53 144 -8C112 -46 -75 -61 -151 -14ZM-150 -3C-112 59 88 67 151 5C105 52 -107 42 -150 -3Z" fill="#fff6bd" stroke="none" stroke-width="1" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-137 -4C-90 66 120 46 143 8" fill="none" stroke="#fff6bd" stroke-width="0.85" opacity="0.75" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+</svg>

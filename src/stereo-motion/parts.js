@@ -15,7 +15,20 @@ import kelpA from "./parts/008-kelpA.svg?raw";
 import kelpB from "./parts/008-kelpB.svg?raw";
 import bubble from "./parts/008-bubble.svg?raw";
 
+import chip from "./parts/033-chip.svg?raw";
+import machine from "./parts/1011-machine.svg?raw";
+import apple from "./parts/1011-apple.svg?raw";
+import sash from "./parts/102-sash.svg?raw";
+import bands from "./parts/110-bands.svg?raw";
+import stream from "./parts/110-stream.svg?raw";
+import feather from "./parts/110-feather.svg?raw";
+
 export const parts = {
+  "033": { chip },
+  "065": { bubble },
+  1011: { apple, machine, bubble },
+  102: { sash },
+  110: { bands, stream, feather },
   "012": { binding, leftLeaf, rightLeaf, letters, ribbon, slip },
   "036": { dial, rings, gear, pearl },
   1036: { triangle },

@@ -2,9 +2,19 @@ import { clock, eye } from "./devices.js";
 import { planet, pond, dictionary, crystal } from "./scenes.js";
 import { coast, postcard, emerald } from "./vignettes.js";
 import { dragon } from "./dragon.js";
+import { trails } from "./trails.js";
+import { wild } from "./wild.js";
+import { curios } from "./curios.js";
+import { relics } from "./relics.js";
+import { spells } from "./spells.js";
 import { parts } from "./parts.js";
 
 export const scenes = {
+  ...trails,
+  ...wild,
+  ...curios,
+  ...relics,
+  ...spells,
   "002": coast,
   "008": pond,
   "012": dictionary,

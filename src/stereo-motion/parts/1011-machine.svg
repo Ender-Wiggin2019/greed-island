@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-62 -18 124 94" width="496" height="376" preserveAspectRatio="none">
+<defs>
+<linearGradient id="paletteGold" x1="0" y1=".2" x2=".42" y2="1">
+<stop offset="0" stop-color="#fff8ce" stop-opacity="1"/>
+<stop offset="0.25" stop-color="#ffc63a" stop-opacity="1"/>
+<stop offset="0.5" stop-color="#fff6a4" stop-opacity="1"/>
+<stop offset="0.75" stop-color="#f49525" stop-opacity="1"/>
+<stop offset="1" stop-color="#c75314" stop-opacity="1"/>
+</linearGradient>
+</defs>
+<g transform="translate(0 0)" opacity="1">
+<path d="M-59 0H59V50Q59 66 0 68Q-59 67 -59 50Z" fill="#214cbd" stroke="#101b50" stroke-width="2.6"/>
+<path d="M-59 22Q0 46 59 22V43Q0 72 -59 43Z" fill="url(#paletteGold)" stroke="#25174b" stroke-width="1.6"/>
+<path d="M-53 24v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-40 27.801884151231615v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-27 31.032794192004104v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-14 33.20750597736136v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-1 33.99941720229966v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M12 33.28959715003869v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M25 31.184647930691263v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M38 28.000694775924195v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M51 24.21590975726096v20" fill="none" stroke="#5e3019" stroke-width="1.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<ellipse cx="0" cy="0" rx="59" ry="16" fill="#193a96" stroke="#101b50" stroke-width="2"/>
+<ellipse cx="0" cy="0" rx="51" ry="12" fill="url(#paletteGold)" stroke="#161743" stroke-width="1.6"/>
+<ellipse cx="0" cy="0" rx="38" ry="8" fill="#ffb820" stroke="#7b3b24" stroke-width="1.2"/>
+<circle cx="-51" cy="11" r="2.2" fill="#8eeefa" stroke="#0b1449" stroke-width="1"/>
+<circle cx="-34" cy="17.45944179196858" r="2.2" fill="#8eeefa" stroke="#0b1449" stroke-width="1"/>
+<circle cx="-17" cy="22.2112549541634" r="2.2" fill="#8eeefa" stroke="#0b1449" stroke-width="1"/>
+<circle cx="0" cy="23.999242362989563" r="2.2" fill="#8eeefa" stroke="#0b1449" stroke-width="1"/>
+<circle cx="17" cy="22.350728733597713" r="2.2" fill="#8eeefa" stroke="#0b1449" stroke-width="1"/>
+<circle cx="34" cy="17.701517833679034" r="2.2" fill="#8eeefa" stroke="#0b1449" stroke-width="1"/>
+<circle cx="51" cy="11.280682684439247" r="2.2" fill="#8eeefa" stroke="#0b1449" stroke-width="1"/>
+<path d="M-5 42V62" fill="none" stroke="#173155" stroke-width="23" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-5 46V65" fill="none" stroke="#74f1dd" stroke-width="15" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+</svg>

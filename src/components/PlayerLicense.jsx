@@ -344,7 +344,7 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
         </span>
       </header>
       <p className="stereo-register-note">
-        立体全幅包独有。部分卡牌自带动画，轻点卡面可触发专属动作。每张卡只需收录一次。
+        立体全幅包独有。每张卡都有专属动画，轻点卡面即可触发。每张卡只需收录一次。
       </p>
       <div className="stereo-register-grid">
         {REGISTERED_STEREO_CARD_IDS.map((id) => {

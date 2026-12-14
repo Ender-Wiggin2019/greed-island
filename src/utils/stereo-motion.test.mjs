@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { build } from "esbuild";
 import { setImmediate as settle } from "node:timers/promises";
 import { playStereoMotion } from "../stereo-motion/player.js";
 import { getParallaxCardAsset, getParallaxRaritySpec } from "./parallax-cards.ts";
@@ -8,7 +11,7 @@ import { STEREO_ACTIONS, stereoAction, stereoBadge, stereoFinishName } from "./s
 
 test("animated finishes share their existing stereo ID, tier and progress", () => {
   const ids = Object.keys(STEREO_ACTIONS);
-  assert.ok(ids.length && ids.length < REGISTERED_STEREO_CARD_IDS.length);
+  assert.deepEqual(ids.sort(), [...REGISTERED_STEREO_CARD_IDS].sort());
   for (const id of ids) {
     const asset = getParallaxCardAsset(id);
     assert.ok(asset && hasStereoUnlock([id], id));
@@ -18,9 +21,24 @@ test("animated finishes share their existing stereo ID, tier and progress", () =
     assert.equal(stereoProgress([id, id]).current, 1);
   }
   assert.equal(stereoProgress([...REGISTERED_STEREO_CARD_IDS, ...ids]).total, REGISTERED_STEREO_CARD_IDS.length);
-  const plain = REGISTERED_STEREO_CARD_IDS.find(id => !stereoAction(id));
-  assert.equal(stereoFinishName(plain), "立体全幅");
+  assert.equal(stereoFinishName("unregistered"), "立体全幅");
   assert.equal(stereoAction("toString"), null);
+});
+
+test("every stereo card has its own scene in the lazy-loaded art bundle", async () => {
+  const bundle = await build({
+    entryPoints: [fileURLToPath(new URL("../stereo-motion/paint.js", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    loader: { ".svg": "text" },
+    format: "iife",
+    globalName: "motion",
+    write: false,
+  });
+  const scenes = runInNewContext(bundle.outputFiles[0].text + "\nmotion.scenes;", { Path2D: class {} });
+  assert.deepEqual(Object.keys(scenes).sort(), [...REGISTERED_STEREO_CARD_IDS].sort());
+  assert.equal(new Set(Object.values(scenes)).size, REGISTERED_STEREO_CARD_IDS.length);
+  for (const scene of Object.values(scenes)) assert.equal(typeof scene, "function");
 });
 
 function stage(t) {
