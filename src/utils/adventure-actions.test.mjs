@@ -560,3 +560,57 @@ test("E-H cards strip cleanly from legacy decks/presets, never roll sub-affixes,
   assert.equal(bookState.v5Affixes?.["607"], undefined);
   assert.equal(settled.instantCoins, 15);
 });
+
+test("extra-card draws carry the triggering effect name in extraSource and reset nextPack cleanly", () => {
+  const packs = packConfigs();
+  const relic = packs.find((p) => p.id === "relic");
+  const collection = owns("022", "044", "1031");
+  const { bookState } = prepareBookState(
+    {
+      bookVersion: 2,
+      rulesVersion: 4,
+      deck: ["044"],
+      cardExp: { "044": 12 },
+      unlockedPacks: ["relic"],
+      tutorial: { step: "done" },
+      activeOverlays: [
+        {
+          id: "pheromone-extra-draw",
+          cardId: "071",
+          kind: "pheromone_extra_draw",
+          label: "费洛蒙 · 多开 (2包)",
+          detail: "接下来 2 个卡包必定额外多开 +1 张卡",
+          accent: "pink",
+          chargesLeft: 2,
+        },
+      ],
+    },
+    { collection, catalogById, now: NOW },
+  );
+
+  // Cast 1031 解析 to queue +1 extra card with its spell source recorded.
+  applyAdventureAction("spells/cast", { spellId: "1031" }, ctxFor(bookState, collection));
+  assert.equal(bookState.effects.nextPack.extraCards, 1);
+  assert.deepEqual(bookState.effects.nextPack.extraSources, ["咒语「解析」"]);
+
+  // random = 0.01 triggers awakened 044 (+1), pheromone overlay (+1), and 1031 nextPack (+1).
+  const opened = resolvePackOpen({
+    bookState,
+    pack: relic,
+    catalog: CATALOG,
+    catalogById,
+    collection,
+    coins: 200,
+    luck: 0,
+    paidPacksCount: 1,
+    random: () => 0.01,
+    now: NOW,
+  });
+
+  const extras = opened.draws.filter((d) => d.extra);
+  assert.equal(extras.length, 3);
+  assert.match(extras[0].extraSource, /千面奇才/);
+  assert.equal(extras[1].extraSource, catalogById.get("071")?.name || "费洛蒙剂");
+  assert.equal(extras[2].extraSource, "咒语「解析」");
+  assert.deepEqual(bookState.effects.nextPack, { extraCards: 0, unownedBoost: false });
+});

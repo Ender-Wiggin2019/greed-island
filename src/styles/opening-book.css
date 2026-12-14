@@ -12,74 +12,34 @@
      lands 0–480 · thumb bounce 240 · bar grows 280–1040 · level-up 980.
    ========================================================================== */
 
-/* ---------- 1. Spill pile (叠张 / 诞生 / 附赠) ---------- */
+/* ---------- 1. Side-by-side extra cards (叠张 / 诞生 / 附赠) & trigger broadcast ---------- */
 
 .reveal-arena.has-spill {
-  max-width: 1180px;
+  max-width: 1140px;
 }
 
-.ob-fan-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(18px, 3vw, 40px);
-  width: 100%;
-  min-width: 0;
+/* Extra/bonus card slides out side-by-side at full size with zero index delay. */
+.fan-slot.is-extra-card {
+  animation: giExtraCardIn 0.56s cubic-bezier(0.18, 1, 0.32, 1) backwards;
+  animation-delay: 0ms;
 }
 
-@media (min-width: 901px) {
-  /* Base row shrinks a little so the pile fits beside it. */
-  .reveal-arena.has-spill .ob-fan-wrap > .balatro-fan.fan-count-3 {
-    width: min(620px, 58vw, max(420px, calc((100dvh - 472px) * 2.08)));
+@keyframes giExtraCardIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-40px, 16px, 0) scale(0.8) rotate(-7deg);
   }
-  .reveal-arena.has-spill .ob-fan-wrap > .balatro-fan.fan-count-2 {
-    width: min(420px, 40vw, max(290px, calc((100dvh - 472px) * 1.4)));
+  62% {
+    opacity: 1;
+    transform: translate3d(4px, calc(var(--fan-y, 0px) - 6px), 0) scale(1.04) rotate(calc(var(--fan-rot, 0deg) + 2deg));
   }
-  .reveal-arena.has-spill .ob-fan-wrap > .balatro-fan.fan-count-1 {
-    width: min(240px, 26vw, max(160px, calc((100dvh - 440px) * 0.65)));
+  100% {
+    opacity: 1;
+    transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
   }
 }
 
-.ob-spill {
-  --spill-w: clamp(96px, 10.5vw, 148px);
-  --spill-overlap: -0.56;
-  display: flex;
-  align-items: flex-start;
-  flex: none;
-  min-width: 0;
-  padding: 20px 4px 4px;
-  isolation: isolate;
-}
-
-.ob-spill:has(> .fan-slot:nth-child(4)) {
-  --spill-overlap: -0.66;
-}
-
-.ob-spill:has(> .fan-slot:nth-child(6)) {
-  --spill-overlap: -0.74;
-}
-
-.ob-spill > .fan-slot {
-  flex: none;
-  width: var(--spill-w);
-}
-
-.ob-spill > .fan-slot + .fan-slot {
-  margin-left: calc(var(--spill-w) * var(--spill-overlap));
-}
-
-.ob-spill > .fan-slot:hover,
-.ob-spill > .fan-slot:focus-within {
-  z-index: 13;
-}
-
-/* The selected pile card steps forward (its plaque shows below). */
-.ob-spill > .fan-slot.is-spill.is-noted {
-  z-index: 12;
-  transform: translateY(-14px) rotate(0deg);
-}
-
-/* Sticker on each extra card; sits on the visible left edge of the pile. */
+/* Die-cut sticker on each extra/bonus card's top-left corner (opposite the top-right "新" badge). */
 .ob-spill-tag {
   position: absolute;
   z-index: 6;
@@ -87,8 +47,8 @@
   left: 4px;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px 8px 2px 6px;
+  gap: 4px;
+  padding: 3px 9px 2px 7px;
   border: var(--line-thin) solid var(--ink-900);
   border-radius: var(--r-pill);
   background: var(--paper);
@@ -98,10 +58,19 @@
   box-shadow: var(--pop-1);
   transform: rotate(-5deg);
   pointer-events: none;
+  animation: obSpillTagPop 0.44s var(--ease-pop) 0.14s backwards;
 }
 
 .ob-spill-tag.is-extra {
   background: var(--sun);
+}
+
+.ob-spill-tag.is-born {
+  background: var(--pink-hi);
+}
+
+.ob-spill-tag.is-gift {
+  background: var(--sea-hi);
 }
 
 .ob-spill-tag .gi-sparkle {
@@ -112,38 +81,119 @@
   flex: none;
 }
 
-/* Same tag inside the lore plaque header. */
+@keyframes obSpillTagPop {
+  0% { opacity: 0; transform: scale(0.35) rotate(-18deg); }
+  70% { opacity: 1; transform: scale(1.14) rotate(-2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-5deg); }
+}
 
-/* Dock summary pill「多开 N 张」. */
+/* Trigger broadcast banner: announces which effect granted the extra card(s). */
+.ob-extra-banner {
+  --extra-accent: var(--sun);
+  position: relative;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: min(100%, 490px);
+  padding: 10px 14px 10px 11px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  color: var(--on-night);
+  box-shadow: var(--pop-panel), inset 0 1px 0 var(--panel-hi);
+  cursor: pointer;
+  overflow: hidden;
+  animation: obExtraBannerIn 0.42s var(--ease-pop) both;
+}
 
-@media (max-width: 900px) {
-  .ob-fan-wrap {
-    flex-direction: column;
-    gap: 6px;
-  }
+.ob-extra-banner.is-born {
+  --extra-accent: var(--pink);
+}
 
-  .ob-spill {
-    --spill-w: clamp(70px, 20vw, 112px);
-    --spill-overlap: -0.42;
-    max-width: 100%;
-    padding-top: 16px;
-  }
+.ob-extra-banner.is-gift {
+  --extra-accent: var(--sea);
+}
 
-  .ob-spill:has(> .fan-slot:nth-child(6)) {
-    --spill-overlap: -0.56;
-  }
+.ob-extra-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 28%, rgba(255, 255, 255, 0.24) 45%, transparent 62%) -120% 0 / 240% 100% no-repeat;
+  pointer-events: none;
+  animation: obExtraSheen 0.85s var(--ease-out) 0.14s both;
+}
+
+.ob-extra-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--extra-accent);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.ob-extra-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ob-extra-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px 1px;
+  border-radius: var(--r-pill);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--extra-accent);
+  color: var(--ink-900);
+  font: 400 11px/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.ob-extra-text {
+  font: 400 15px/1.35 var(--font-display);
+  letter-spacing: 0.02em;
+  color: var(--cream);
+}
+
+@keyframes obExtraBannerIn {
+  0% { opacity: 0; transform: translateY(14px) scale(0.92); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.02); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes obExtraSheen {
+  from { background-position: 130% 0; }
+  to { background-position: -130% 0; }
 }
 
 @media (max-width: 560px) {
-  /* Narrow pile: the tag keeps to its word so neighbours never collide. */
   .ob-spill-tag {
-    padding: 2px 6px 1px;
+    top: -10px;
+    left: 4px;
+    padding: 2px 7px 1px 5px;
     font-size: 11px;
   }
 
-  .ob-spill-tag .gi-glyph,
-  .ob-spill-tag .gi-sparkle {
-    display: none;
+  .ob-extra-banner {
+    gap: 9px;
+    padding: 9px 12px 9px 10px;
+  }
+
+  .ob-extra-icon {
+    width: 30px;
+    height: 30px;
+  }
+
+  .ob-extra-text {
+    font-size: 13.5px;
   }
 }
 
@@ -916,6 +966,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .fan-slot.is-extra-card,
+  .ob-spill-tag,
+  .ob-extra-banner,
+  .ob-extra-banner::after,
   .ob-strip,
   .ob-chip,
   .ob-chip::before,

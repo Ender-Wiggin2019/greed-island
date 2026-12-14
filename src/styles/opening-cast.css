@@ -14,30 +14,79 @@
   gap: clamp(10px, 1.8vh, 16px);
 }
 
-.balatro-fan {
-  transition: width 0.45s var(--ease-out);
+/* Smoothly step down only when the broadcast/haul panel mounts — never while
+   extra cards are joining the row (where WAAPI FLIP handles smooth motion). */
+.reveal-arena:has(.ob-cast, .ob-haul) .balatro-fan {
+  transition: width 0.36s var(--ease-out);
 }
 
-.reveal-arena.is-single:has(.ob-cast) .balatro-fan.fan-count-1 {
-  width: min(262px, 44vw, max(156px, calc((100dvh - 500px) * 0.64)));
+/* Strictly monotonic sizing across every card count: sealed >= cast >= haul.
+   Never use a bare .balatro-fan catch-all that could hijack fan-count-1 or -2. */
+.reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 {
+  width: min(252px, 42vw, max(156px, calc((100dvh - 500px) * 0.64)));
 }
 
-@media (min-width: 901px) {
-  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
-    width: min(760px, 90vw, max(480px, calc((100dvh - 500px) * 2.05)));
+.reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 {
+  width: min(500px, 74vw, max(310px, calc((100dvh - 500px) * 1.34)));
+}
+
+.reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+  width: min(740px, 88vw, max(450px, calc((100dvh - 500px) * 2.02)));
+}
+
+.reveal-arena:has(.ob-cast) .balatro-fan.fan-count-4 {
+  width: min(880px, 92vw, max(520px, calc((100dvh - 500px) * 2.62)));
+}
+
+.reveal-arena:has(.ob-cast) .balatro-fan.fan-count-5 {
+  width: min(980px, 93vw, max(600px, calc((100dvh - 500px) * 3.20)));
+}
+
+.reveal-arena:has(.ob-cast) .balatro-fan.fan-count-many {
+  width: min(820px, 92vw);
+}
+
+@media (max-width: 900px) {
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 {
+    width: min(226px, 44vw, max(150px, calc((100dvh - 460px) * 0.62)));
   }
   .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 {
-    width: min(540px, 76vw, max(330px, calc((100dvh - 500px) * 1.38)));
+    width: min(420px, 80vw, max(280px, calc((100dvh - 460px) * 1.32)));
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+    width: min(660px, 92vw, max(390px, calc((100dvh - 460px) * 1.98)));
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-4 {
+    width: min(700px, 93vw);
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-5,
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-many {
+    width: min(680px, 93vw);
   }
 }
 
 @media (max-width: 760px) {
-  .reveal-arena:has(.ob-cast) .balatro-fan,
-  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
-    width: min(100%, 94vw, max(300px, calc((100dvh - 430px) * 2.05)));
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 {
+    width: min(190px, 50vw, max(132px, calc((100dvh - 450px) * 0.62)));
   }
-  .reveal-arena.is-single:has(.ob-cast) .balatro-fan.fan-count-1 {
-    width: min(190px, max(132px, calc((100dvh - 430px) * 0.66)));
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 {
+    width: min(336px, 88vw, max(230px, calc((100dvh - 450px) * 1.30)));
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 {
+    width: min(430px, 93vw, max(284px, calc((100dvh - 450px) * 1.98)));
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-4 {
+    width: min(600px, 93vw);
+  }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-5,
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-many {
+    width: min(430px, 93vw);
+  }
+}
+
+@media (max-width: 560px) {
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-4 {
+    width: min(296px, 84vw);
   }
 }
 
@@ -51,7 +100,9 @@
     gap: 20px;
   }
   .reveal-arena:has(.ob-cast) .balatro-fan { max-width: 100%; }
-  .reveal-arena:has(.ob-cast) .fan-count-1 { width: min(170px, 35dvh); }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-1 { width: min(170px, 35dvh); }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-2 { width: min(340px, 68dvh); }
+  .reveal-arena:has(.ob-cast) .balatro-fan.fan-count-3 { width: min(440px, 100%); }
 }
 
 /* ---------- Fan: revealed cards stop being their own stacking context so
@@ -74,17 +125,18 @@
 /* Lifts move the card's own layers, never the slot: a transformed slot would
    become a stacking context and paint its burst over the neighbouring cards. */
 .balatro-fan > .fan-slot.is-revealed .hs-fx-backdrop,
-.balatro-fan > .fan-slot.is-revealed .ob-new-tag {
+.balatro-fan > .fan-slot.is-revealed .ob-new-tag,
+.balatro-fan > .fan-slot.is-revealed .ob-spill-tag {
   transition: translate 0.3s var(--ease-out);
 }
 
 /* The card on air lifts; the other revealed cards step back a little. */
-.balatro-fan > .fan-slot.is-revealed.is-on-air :is(.hs-card-frame, .hs-fx-backdrop, .ob-new-tag) {
+.balatro-fan > .fan-slot.is-revealed.is-on-air :is(.hs-card-frame, .hs-fx-backdrop, .ob-new-tag, .ob-spill-tag) {
   translate: 0 -8px;
 }
 
 @media (hover: hover) {
-  .balatro-fan > .fan-slot.is-revealed:hover :is(.hs-card-frame, .hs-fx-backdrop, .ob-new-tag) {
+  .balatro-fan > .fan-slot.is-revealed:hover :is(.hs-card-frame, .hs-fx-backdrop, .ob-new-tag, .ob-spill-tag) {
     translate: 0 -12px;
   }
 }
@@ -875,9 +927,6 @@
 @media (max-width: 560px) {
   .ob-cast { padding: 10px 10px 12px; min-height: 120px; }
   .cast-head h3 { font-size: 18px; }
-  .reveal-arena:not(:has(.ob-cast)) .balatro-fan.fan-count-2 {
-    width: min(92vw, max(260px, calc((100dvh - 320px) * 1.38)));
-  }
   .dock-final .dock-actions { flex-wrap: wrap; justify-content: center; }
   .dock-final .dock-actions > .dock-share { flex: none; width: 44px; height: 44px; }
   .dock-final .dock-actions > .dock-done { flex: 0 0 auto; padding: 0 16px; min-height: 44px; }
@@ -905,16 +954,52 @@
 }
 
 .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-1 {
-  width: min(200px, 42vw, max(120px, calc((100dvh - 560px) * 0.66)));
+  width: min(190px, 38vw, max(120px, calc((100dvh - 560px) * 0.62)));
 }
 
 .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-2 {
-  width: min(380px, 70vw, max(230px, calc((100dvh - 560px) * 1.36)));
+  width: min(380px, 68vw, max(230px, calc((100dvh - 560px) * 1.30)));
 }
 
-.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-3,
-.reveal-arena:has(.ob-haul) .balatro-fan {
-  width: min(560px, 94vw, max(290px, calc((100dvh - 560px) * 2.05)));
+.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-3 {
+  width: min(560px, 84vw, max(320px, calc((100dvh - 560px) * 1.96)));
+}
+
+.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-4 {
+  width: min(680px, 88vw, max(380px, calc((100dvh - 560px) * 2.52)));
+}
+
+.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-5 {
+  width: min(780px, 90vw, max(460px, calc((100dvh - 560px) * 3.05)));
+}
+
+.reveal-arena:has(.ob-haul) .balatro-fan.fan-count-many {
+  width: min(680px, 88vw);
+}
+
+@media (max-width: 760px) {
+  .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-1 {
+    width: min(172px, 44vw, max(118px, calc((100dvh - 520px) * 0.58)));
+  }
+  .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-2 {
+    width: min(310px, 82vw, max(210px, calc((100dvh - 520px) * 1.24)));
+  }
+  .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-3 {
+    width: min(400px, 90vw, max(268px, calc((100dvh - 520px) * 1.90)));
+  }
+  .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-4 {
+    width: min(560px, 90vw);
+  }
+  .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-5,
+  .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-many {
+    width: min(400px, 90vw);
+  }
+}
+
+@media (max-width: 560px) {
+  .reveal-arena:has(.ob-haul) .balatro-fan.fan-count-4 {
+    width: min(272px, 78vw);
+  }
 }
 
 /* The sheet lists these chips, so the fan keeps only the salvage button. */

@@ -1502,37 +1502,44 @@
 }
 
 .balatro-fan {
-  width: min(860px, 92vw);
+  width: min(820px, 92vw);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(16px, 2.8vw, 38px);
+  gap: clamp(14px, 2.4vw, 32px);
   align-items: start;
 }
 
 .balatro-fan.fan-count-1 {
-  width: min(296px, 48vw, max(175px, calc((100dvh - 420px) * 0.65)));
+  width: min(280px, 46vw, max(175px, calc((100dvh - 420px) * 0.65)));
   grid-template-columns: minmax(0, 1fr);
 }
 
-.reveal-arena.is-single:has(.reveal-ability-banner, .reveal-affixes) .balatro-fan.fan-count-1 {
-  width: min(268px, 44vw, max(158px, calc((100dvh - 520px) * 0.62)));
-}
-
 .balatro-fan.fan-count-2 {
-  width: min(580px, 76vw);
+  width: min(560px, 78vw, max(340px, calc((100dvh - 420px) * 1.38)));
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .balatro-fan.fan-count-3 {
-  width: min(860px, 92vw);
+  width: min(820px, 92vw, max(480px, calc((100dvh - 420px) * 2.08)));
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-@media (min-width: 901px) {
+.balatro-fan.fan-count-4 {
+  width: min(980px, 94vw, max(560px, calc((100dvh - 420px) * 2.72)));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 24px);
+}
 
-  .reveal-arena:has(.reveal-ability-banner, .reveal-affixes) .balatro-fan.fan-count-3 {
-    width: min(760px, 90vw, max(490px, calc((100dvh - 530px) * 2.04)));
-  }
+.balatro-fan.fan-count-5 {
+  width: min(1080px, 95vw, max(640px, calc((100dvh - 420px) * 3.35)));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(10px, 1.5vw, 18px);
+}
+
+.balatro-fan.fan-count-many {
+  width: min(900px, 94vw);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(10px, 1.6vw, 18px);
 }
 
 .fan-slot {
@@ -1563,9 +1570,11 @@
   transform: scale(1.04);
 }
 
-.fan-slot.is-sealed:hover {
-  transform: translateY(calc(var(--fan-y, 0px) - 14px)) rotate(0deg) scale(1.05);
-  z-index: 12;
+@media (hover: hover) {
+  .fan-slot.is-sealed:hover {
+    transform: translateY(calc(var(--fan-y, 0px) - 14px)) rotate(0deg) scale(1.04);
+    z-index: 12;
+  }
 }
 
 /* Spotlight focus during high-rarity charge/flip */
@@ -1581,11 +1590,6 @@
 
 .fan-slot.is-revealed {
   transform: translateY(0px) rotate(0deg);
-}
-
-.fan-slot.is-revealed:hover {
-  transform: translateY(-12px) rotate(0deg) scale(1.055);
-  z-index: 16;
 }
 
 @keyframes giCardDealIn {
@@ -3140,30 +3144,65 @@
    the stage-specific Island Pop skin so the ritual reads as one system). */
 
 @media (max-width: 900px) {
-  .balatro-fan,
-  .balatro-fan.fan-count-3 {
-    width: min(720px, 94vw);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 14px;
-  }
   .balatro-fan.fan-count-1 {
-    width: min(260px, 48vw, max(170px, calc((100dvh - 400px) * 0.65)));
+    width: min(260px, 48vw, max(168px, calc((100dvh - 410px) * 0.65)));
     grid-template-columns: minmax(0, 1fr);
   }
   .balatro-fan.fan-count-2 {
-    width: min(460px, 78vw);
+    width: min(460px, 84vw, max(300px, calc((100dvh - 410px) * 1.38)));
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .balatro-fan.fan-count-3 {
+    width: min(720px, 94vw, max(420px, calc((100dvh - 410px) * 2.05)));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .balatro-fan.fan-count-4 {
+    width: min(760px, 95vw);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .balatro-fan.fan-count-5,
+  .balatro-fan.fan-count-many {
+    width: min(740px, 95vw);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
   }
   .fan-slot.is-sealed,
   .fan-slot.is-revealed {
     transform: none;
   }
-  .fan-slot.is-sealed:hover,
-  .fan-slot.is-revealed:hover {
-    transform: translateY(-6px) scale(1.03);
-  }
   .opening-center {
     overflow-y: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .balatro-fan.fan-count-1 {
+    width: min(230px, 60vw, max(150px, calc((100dvh - 410px) * 0.65)));
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .balatro-fan.fan-count-2 {
+    width: min(360px, 92vw, max(250px, calc((100dvh - 400px) * 1.36)));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .balatro-fan.fan-count-3 {
+    width: min(460px, 95vw, max(300px, calc((100dvh - 400px) * 2.05)));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .balatro-fan.fan-count-4 {
+    width: min(640px, 95vw);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .balatro-fan.fan-count-5,
+  .balatro-fan.fan-count-many {
+    width: min(460px, 95vw);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 }
 
@@ -3213,27 +3252,35 @@
     padding: 8px 0;
   }
 
-  /* Keep 3 cards cleanly side-by-side in ONE horizontal row even on 390px phones! */
-  .balatro-fan,
-  .balatro-fan.fan-count-3 {
-    width: min(100%, 96vw);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-
+  /* Keep 2-3 cards cleanly side-by-side in ONE horizontal row on phones; 4 cards use 2x2 so none become tiny. */
   .balatro-fan.fan-count-1 {
-    width: min(230px, 62vw, max(150px, calc((100dvh - 410px) * 0.65)));
+    width: min(230px, 60vw, max(150px, calc((100dvh - 410px) * 0.65)));
     grid-template-columns: minmax(0, 1fr);
   }
 
   .balatro-fan.fan-count-2 {
-    width: min(280px, 78vw);
+    width: min(360px, 92vw, max(250px, calc((100dvh - 400px) * 1.36)));
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
 
-  .fan-slot.is-sealed:hover,
-  .fan-slot.is-revealed:hover {
-    transform: translateY(-4px) scale(1.015);
+  .balatro-fan.fan-count-3 {
+    width: min(460px, 95vw, max(300px, calc((100dvh - 400px) * 2.05)));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .balatro-fan.fan-count-4 {
+    width: min(320px, 88vw);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .balatro-fan.fan-count-5,
+  .balatro-fan.fan-count-many {
+    width: min(460px, 95vw);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .opening-callout {
@@ -3297,15 +3344,34 @@
     padding: 4px 0;
   }
 
-  .balatro-fan,
+  .balatro-fan.fan-count-1 {
+    width: min(210px, max(160px, calc((100dvh - 120px) * 0.68)));
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .balatro-fan.fan-count-2 {
+    width: min(420px, 72vw);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
   .balatro-fan.fan-count-3 {
-    width: min(640px, 82vw);
+    width: min(620px, 82vw);
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
   }
 
-  .balatro-fan.fan-count-1 {
-    width: min(210px, max(175px, calc((100dvh - 120px) * 0.68)));
+  .balatro-fan.fan-count-4 {
+    width: min(760px, 90vw);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .balatro-fan.fan-count-5,
+  .balatro-fan.fan-count-many {
+    width: min(820px, 92vw);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .opening-dock {

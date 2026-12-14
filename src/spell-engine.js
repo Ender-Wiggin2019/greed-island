@@ -577,7 +577,16 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
       consume();
       const clue = pickClue(bookState, ctx, random);
       if (clue) bookState.effects.clue = clue;
-      bookState.effects.nextPack.extraCards = Math.min(3, (Number(bookState.effects.nextPack.extraCards) || 0) + 1);
+      const prevExtra = Number(bookState.effects.nextPack.extraCards) || 0;
+      const nextExtra = Math.min(3, prevExtra + 1);
+      bookState.effects.nextPack.extraCards = nextExtra;
+      if (nextExtra > prevExtra) {
+        const sources = Array.isArray(bookState.effects.nextPack.extraSources)
+          ? [...bookState.effects.nextPack.extraSources]
+          : [];
+        sources.push("咒语「解析」");
+        bookState.effects.nextPack.extraSources = sources.slice(-5);
+      }
       extra.clue = clue;
       appendText(delta, clue ? `解析出线索：${EVENTS[clue].title}。` : "保留卡的传闻都已查明。");
       appendText(delta, "下一包多开 1 张。");
@@ -2603,7 +2612,18 @@ function applyEventEffects(bookState, ev, eff, ctx, delta, state, random) {
     }
   }
   if (eff.extraCards) {
-    bookState.effects.nextPack.extraCards = Math.min(3, (Number(bookState.effects.nextPack.extraCards) || 0) + eff.extraCards);
+    const prevExtra = Number(bookState.effects.nextPack.extraCards) || 0;
+    const nextExtra = Math.min(3, prevExtra + eff.extraCards);
+    bookState.effects.nextPack.extraCards = nextExtra;
+    const added = nextExtra - prevExtra;
+    if (added > 0) {
+      const sources = Array.isArray(bookState.effects.nextPack.extraSources)
+        ? [...bookState.effects.nextPack.extraSources]
+        : [];
+      const srcLabel = ev?.title ? `岛屿奇遇「${ev.title}」` : "岛屿奇遇";
+      for (let i = 0; i < added; i += 1) sources.push(srcLabel);
+      bookState.effects.nextPack.extraSources = sources.slice(-5);
+    }
   }
   if (eff.flag && state && !state.flags.includes(eff.flag)) state.flags.push(eff.flag);
   if (eff.battle) out.battle = eff.battle;

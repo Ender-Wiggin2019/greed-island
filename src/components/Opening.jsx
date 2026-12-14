@@ -39,7 +39,7 @@
  * (celebrateCoins requireHold). Styles: opening.css, opening-cast.css (via
  * style.css, after opening.css) + opening-book.css.
  * ========================================================================== */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronsRight,
@@ -229,6 +229,54 @@ function spillTagFor(entry) {
       : { label: "附赠", tone: "gift" };
   }
   return { label: "叠张", tone: "extra" };
+}
+
+/** Human-readable effect name that granted an extra or bonus card. */
+function extraSourceFor(entry, byId) {
+  if (typeof entry?.extraSource === "string" && entry.extraSource.trim()) {
+    return entry.extraSource.trim();
+  }
+  if (entry?.bonusFrom) {
+    const srcId = String(entry.bonusFrom);
+    const card = byId?.get(srcId);
+    if (card?.name) return card.name;
+    if (srcId === "007") return "怀孕之石";
+    if (srcId === "060") return "速递";
+    return "Book! 联动";
+  }
+  return "叠张";
+}
+
+function formatEffectSource(source) {
+  const text = String(source || "叠张").trim();
+  if (!text) return "「叠张」";
+  if (text.includes("「") && text.includes("」")) return text;
+  return `「${text}」`;
+}
+
+/** Group consecutive extra/bonus cards sharing the same effect into reveal waves. */
+function buildExtraWaves(resolvedCards, spillIndices, byId) {
+  const waves = [];
+  for (const idx of spillIndices) {
+    const item = resolvedCards[idx];
+    const tag = item?.spillTag || { label: "叠张", tone: "extra" };
+    const source = extraSourceFor(item?.entry, byId);
+    const verb = tag.tone === "born" ? "诞生" : "获得";
+    const prev = waves[waves.length - 1];
+    if (prev && prev.tone === tag.tone && prev.source === source) {
+      prev.indices.push(idx);
+    } else {
+      waves.push({
+        key: `w-${idx}-${tag.tone}-${source}`,
+        indices: [idx],
+        tone: tag.tone,
+        tagLabel: tag.label,
+        source,
+        verb,
+      });
+    }
+  }
+  return waves;
 }
 
 const clamp01 = (n) => Math.max(0, Math.min(1, Number(n) || 0));
@@ -483,6 +531,16 @@ export default function Opening({
   const [linkShown, setLinkShown] = useState(0);
   const [collectShown, setCollectShown] = useState(0);
   const [beatSkipped, setBeatSkipped] = useState(false);
+  // Staged extra-card entrance: base card backs deal first, then each extra wave
+  // broadcasts what effect triggered and slides its card back(s) in side-by-side.
+  const [revealedExtraCount, setRevealedExtraCount] = useState(0);
+  const [extraNotice, setExtraNotice] = useState(null);
+  const revealedExtraCountRef = useRef(0);
+  revealedExtraCountRef.current = revealedExtraCount;
+  const extraTimersRef = useRef([]);
+  const extraSparkTimersRef = useRef([]);
+  const flipSnapshotRef = useRef(null);
+  const extraSeqStartedRef = useRef(false);
   const castBusyRef = useRef(false);
   const castLiveRef = useRef(false); // a card's lines are actually on air (not just queued to start)
   const castTokenRef = useRef(0); // stale end-of-beat timers check this
@@ -529,16 +587,27 @@ export default function Opening({
     slotStepTimersRef.current.clear();
   }, []);
 
+  const clearExtraTimers = useCallback(() => {
+    extraTimersRef.current.forEach(clearTimeout);
+    extraTimersRef.current = [];
+    extraSparkTimersRef.current.forEach(cancelAnimationFrame);
+    extraSparkTimersRef.current = [];
+  }, []);
+
   // Reset cleanly if user hits "Buy Again" and openingId changes
   useEffect(() => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
+    clearExtraTimers();
     clearAllSlotTimers();
     cascadeQueueRef.current = [];
     cancelAnimationFrame(autoRipRaf.current);
     burstRef.current?.clear();
     rippingRef.current = false;
     burstStartedRef.current = false;
+    extraSeqStartedRef.current = false;
+    flipSnapshotRef.current = null;
+    revealedExtraCountRef.current = 0;
     phasesRef.current = {};
     slotRefs.current = [];
     welcomeFiredRef.current = false;
@@ -575,7 +644,9 @@ export default function Opening({
     setLinkShown(0);
     setCollectShown(0);
     setBeatSkipped(false);
-  }, [clearAllSlotTimers, opening.openingId]);
+    setRevealedExtraCount(0);
+    setExtraNotice(null);
+  }, [clearAllSlotTimers, clearExtraTimers, opening.openingId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -603,12 +674,13 @@ export default function Opening({
         prevFocus.focus({ preventScroll: true });
       }
       timersRef.current.forEach(clearTimeout);
+      clearExtraTimers();
       clearAllSlotTimers();
       cascadeQueueRef.current = [];
       cancelAnimationFrame(autoRipRaf.current);
       burstRef.current?.clear();
     };
-  }, [clearAllSlotTimers]);
+  }, [clearAllSlotTimers, clearExtraTimers]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -696,6 +768,92 @@ export default function Opening({
       };
     });
   }, [opening.cards, opening.extraDraws, byId, packConfig?.cardsPerPack]);
+
+  // Base cards (pack's nominal cards) deal first; extra/bonus cards (叠张 / 诞生 / 附赠)
+  // announce their triggering effect and slide in side-by-side at full size.
+  const { baseIndices, spillIndices, extraWaves } = useMemo(() => {
+    const allSpill = resolvedCards.length > 0 && resolvedCards.every((x) => x.spill);
+    const base = resolvedCards.map((_, i) => i).filter((i) => allSpill || !resolvedCards[i].spill);
+    const spill = allSpill ? [] : resolvedCards.map((_, i) => i).filter((i) => resolvedCards[i].spill);
+    return {
+      baseIndices: base,
+      spillIndices: spill,
+      extraWaves: buildExtraWaves(resolvedCards, spill, byId),
+    };
+  }, [byId, resolvedCards]);
+
+  const visibleIndices = useMemo(
+    () => (spillIndices.length > 0 ? [...baseIndices, ...spillIndices.slice(0, revealedExtraCount)] : baseIndices),
+    [baseIndices, revealedExtraCount, spillIndices],
+  );
+  const visibleIndicesRef = useRef(visibleIndices);
+  visibleIndicesRef.current = visibleIndices;
+
+  const snapshotSlotRects = useCallback(() => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      flipSnapshotRef.current = null;
+      return;
+    }
+    const snap = new Map();
+    for (const idx of visibleIndicesRef.current) {
+      const el = slotRefs.current[idx];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        snap.set(idx, { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width });
+      }
+    }
+    flipSnapshotRef.current = snap.size > 0 ? snap : null;
+  }, []);
+
+  // Smooth FLIP glide for already-dealt cards whenever extra card(s) join the row.
+  useLayoutEffect(() => {
+    const snap = flipSnapshotRef.current;
+    flipSnapshotRef.current = null;
+    if (!snap || step !== "cards") return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) return;
+    const duration = Math.max(120, Math.round(420 / rateRef.current));
+    snap.forEach((prev, idx) => {
+      const el = slotRefs.current[idx];
+      if (!el || typeof el.animate !== "function") return;
+      const next = el.getBoundingClientRect();
+      if (!next.width || !next.height) return;
+      const dx = prev.cx - (next.left + next.width / 2);
+      const dy = prev.cy - (next.top + next.height / 2);
+      const scale = prev.w / next.width;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(scale - 1) < 0.01) return;
+      const computed = window.getComputedStyle(el).transform;
+      const end = computed && computed !== "none" ? computed : "none";
+      const delta = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+      const start = end === "none" ? delta : `${delta} ${end}`;
+      el.animate([{ transform: start }, { transform: end }], {
+        duration,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      });
+    });
+  }, [revealedExtraCount, step]);
+
+  // Fast-forward any remaining extra-card entrance waves (when player taps early or clicks flip-all).
+  const flushExtraCards = useCallback(() => {
+    if (spillIndices.length === 0 || revealedExtraCountRef.current >= spillIndices.length) return;
+    clearExtraTimers();
+    snapshotSlotRects();
+    revealedExtraCountRef.current = spillIndices.length;
+    setRevealedExtraCount(spillIndices.length);
+    const lastWave = extraWaves[extraWaves.length - 1];
+    if (lastWave) {
+      setExtraNotice((cur) => cur || {
+        key: lastWave.key,
+        tone: lastWave.tone,
+        tagLabel: lastWave.tagLabel,
+        source: lastWave.source,
+        count: lastWave.indices.length,
+        verb: lastWave.verb,
+      });
+    }
+  }, [clearExtraTimers, extraWaves, snapshotSlotRects, spillIndices.length]);
 
   // Duplicates (金粉袋子 salvage targets). Kept out of `resolvedCards` so a
   // collection refresh never rebuilds the reveal model mid-animation.
@@ -896,13 +1054,120 @@ export default function Opening({
     queueTimer(() => {
       setStep("cards");
       if (!reduced) {
-        // Soft tactile velvety deal sounds matching the staggered card entrance!
-        opening.cards.forEach((_, idx) => {
-          queueTimer(() => playCardDeal(idx), 90 + idx * 165);
+        // Soft tactile velvety deal sounds matching the base cards' staggered entrance;
+        // extra/bonus cards play their own entrance chime & deal sound as they slide in.
+        baseIndices.forEach((_, pos) => {
+          queueTimer(() => playCardDeal(pos), 90 + pos * 165);
         });
       }
     }, reduced ? 30 : 680);
-  }, [assetsReady, chargeReady, emitCenter, id, opening.cards, queueTimer, step]);
+  }, [assetsReady, baseIndices, chargeReady, emitCenter, id, queueTimer, step]);
+
+  const extraPlanRef = useRef({ baseIndices, spillIndices, extraWaves, getSlotCenter });
+  extraPlanRef.current = { baseIndices, spillIndices, extraWaves, getSlotCenter };
+
+  // Staged extra-card entrance: once base card backs land on the table, announce each
+  // triggering effect ("触发了xxx效果，获得额外1张卡牌") and slide the extra card back(s) in side-by-side.
+  useEffect(() => {
+    const {
+      baseIndices: baseList,
+      spillIndices: spillList,
+      extraWaves: waves,
+    } = extraPlanRef.current;
+    if (step !== "cards" || spillList.length === 0 || extraSeqStartedRef.current) return undefined;
+    extraSeqStartedRef.current = true;
+
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      revealedExtraCountRef.current = spillList.length;
+      setRevealedExtraCount(spillList.length);
+      const last = waves[waves.length - 1];
+      if (last) {
+        setExtraNotice({
+          key: last.key,
+          tone: last.tone,
+          tagLabel: last.tagLabel,
+          source: last.source,
+          count: last.indices.length,
+          verb: last.verb,
+        });
+      }
+      return undefined;
+    }
+
+    const scheduleExtra = (fn, ms) => {
+      const t = setTimeout(fn, ms / rateRef.current);
+      extraTimersRef.current.push(t);
+      return t;
+    };
+
+    const emitExtraBurst = (slotIndex) => {
+      const raf = requestAnimationFrame(() => {
+        if (!mountedRef.current || !burstRef.current) return;
+        const c = extraPlanRef.current.getSlotCenter(slotIndex);
+        burstRef.current.emit(c.x, c.y, {
+          count: 28,
+          colors: ["#ffe694", "#ffd23f", "#ffffff", "#8ff5c6"],
+          speed: 260,
+          spread: Math.PI * 2,
+          size: 3.6,
+          gravity: 120,
+          life: 0.9,
+          glow: true,
+          shapes: ["star", "spark", "foil"],
+        });
+        burstRef.current.emitRing(c.x, c.y, {
+          startRadius: 16,
+          endRadius: 148,
+          life: 0.55,
+          lineWidth: 2.6,
+          alpha: 0.82,
+          color: "#ffd23f",
+        });
+      });
+      extraSparkTimersRef.current.push(raf);
+    };
+
+    let cursor = 540 + Math.max(0, baseList.length - 1) * 165;
+    let shown = 0;
+    for (const wave of waves) {
+      const announceAt = cursor;
+      scheduleExtra(() => {
+        if (!mountedRef.current) return;
+        setExtraNotice({
+          key: wave.key,
+          tone: wave.tone,
+          tagLabel: wave.tagLabel,
+          source: wave.source,
+          count: wave.indices.length,
+          verb: wave.verb,
+        });
+        playGainMaterialize();
+      }, announceAt);
+
+      wave.indices.forEach((slotIndex, k) => {
+        const nextCount = shown + k + 1;
+        const dealAt = announceAt + 280 + k * 170;
+        scheduleExtra(() => {
+          if (!mountedRef.current) return;
+          if (revealedExtraCountRef.current >= nextCount) return;
+          snapshotSlotRects();
+          revealedExtraCountRef.current = nextCount;
+          setRevealedExtraCount(nextCount);
+          playCardDeal(baseList.length + nextCount - 1);
+          emitExtraBurst(slotIndex);
+        }, dealAt);
+      });
+
+      shown += wave.indices.length;
+      cursor = announceAt + 280 + wave.indices.length * 170 + 760;
+    }
+
+    return () => {
+      extraSeqStartedRef.current = false;
+      clearExtraTimers();
+    };
+  }, [clearExtraTimers, opening.openingId, snapshotSlotRects, step]);
 
   const handleShareImage = useCallback(async () => {
     if (sharingImage || !stageRef.current || !fanRef.current) return;
@@ -1500,6 +1765,7 @@ export default function Opening({
   // Tap on a card back: flip now, or wait in line behind the card on air.
   const requestReveal = useCallback((index) => {
     if ((phasesRef.current[index] || "sealed") !== "sealed" || pendingRevealRef.current === index) return;
+    flushExtraCards();
     if (stageBusy()) {
       if (!cascadeQueueRef.current.includes(index)) {
         cascadeQueueRef.current = [...cascadeQueueRef.current, index];
@@ -1508,10 +1774,11 @@ export default function Opening({
       return;
     }
     triggerReveal(index);
-  }, [stageBusy, syncQueued, triggerReveal]);
+  }, [flushExtraCards, stageBusy, syncQueued, triggerReveal]);
 
   // 依次全部翻开: every sealed card joins the line, left to right.
   const revealAllCascade = useCallback(() => {
+    flushExtraCards();
     const remaining = resolvedCards
       .map((_, i) => i)
       .filter((i) =>
@@ -1523,7 +1790,7 @@ export default function Opening({
     cascadeQueueRef.current = [...cascadeQueueRef.current, ...remaining];
     syncQueued();
     if (!stageBusy()) advanceQueue();
-  }, [advanceQueue, resolvedCards, stageBusy, syncQueued]);
+  }, [advanceQueue, flushExtraCards, resolvedCards, stageBusy, syncQueued]);
 
   const revealedCount = resolvedCards.filter((_, i) => cardPhases[i] === "revealed").length;
   const single = resolvedCards.length === 1;
@@ -2015,7 +2282,7 @@ export default function Opening({
       <button
         type="button"
         className={guideClass(true, "gi-btn gi-btn--lg ob-place-cta")}
-        onClick={() => placeInBook(STARTER_CARD_ID)}
+        onClick={() => placeInBook(TORAEMON_CARD_ID)}
       >
         <BookDeckGlyph size={20} />
         <span>放入 Book!</span>
@@ -2079,13 +2346,8 @@ export default function Opening({
   const canBuyAgain =
     Boolean(onBuyAgain && packConfig) && (buyAgainFreeCount > 0 || coins >= buyAgainCost) && !busy;
 
-  // Base row = the pack's own cards; the spill pile = 叠张 / 诞生 / 附赠.
-  const allSpill = resolvedCards.length > 0 && resolvedCards.every((x) => x.spill);
-  const baseIndices = resolvedCards.map((_, i) => i).filter((i) => allSpill || !resolvedCards[i].spill);
-  const spillIndices = allSpill ? [] : resolvedCards.map((_, i) => i).filter((i) => resolvedCards[i].spill);
-
-  // One card slot of the reveal table. `layout`: { spill, pos, count } — the
-  // base row fans like before; cards past the pack size overlap in the pile.
+  // Every visible card (base + arrived 叠张 / 诞生 / 附赠) sits full-size side-by-side in one fan.
+  const fanCountClass = visibleIndices.length <= 5 ? `fan-count-${visibleIndices.length}` : "fan-count-many";
   const renderSlot = (i, layout) => {
     const item = resolvedCards[i];
     const phase = cardPhases[i] || "sealed";
@@ -2093,9 +2355,9 @@ export default function Opening({
     const isAnimating = phase === "charging" || phase === "flipping";
     const isSealed = phase === "sealed";
     const spec = item.reveal;
-    const centerOffset = layout.spill ? 0 : layout.pos - (layout.count - 1) / 2;
-    const fanRot = layout.spill ? (layout.pos % 2 ? 1 : -1) * (3 + (layout.pos % 3)) : centerOffset * 2.2;
-    const fanY = layout.spill ? 0 : Math.abs(centerOffset) * 4;
+    const centerOffset = layout.pos - (layout.count - 1) / 2;
+    const fanRot = layout.count <= 4 ? centerOffset * 2.0 : centerOffset * 1.1;
+    const fanY = layout.count <= 4 ? Math.abs(centerOffset) * 3.5 : Math.abs(centerOffset) * 2;
 
     // Live multi-stage rarity color progression (zero spoilers while sealed!)
     const displayKind = isSealed
@@ -2116,10 +2378,9 @@ export default function Opening({
       isRevealed ? "is-revealed" : "",
       isSealed ? "is-sealed" : "",
       spotlightIdx === i ? "is-spotlighted" : "",
-      layout.spill ? "is-spill" : "",
+      layout.spill ? "is-extra-card" : "",
       isSealed && queued.includes(i) ? "is-queued" : "",
       isRevealed && beat === "cards" && castIdx === i ? "is-on-air" : "",
-      layout.spill && isRevealed && castIdx === i ? "is-noted" : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -2146,7 +2407,7 @@ export default function Opening({
         }}
         className={slotClasses}
         style={{
-          "--slot-index": i,
+          "--slot-index": layout.pos,
           "--fan-rot": `${fanRot.toFixed(1)}deg`,
           "--fan-y": `${fanY.toFixed(1)}px`,
           "--charge-ms": `${spec.chargeMs}ms`,
@@ -2205,7 +2466,7 @@ export default function Opening({
             isRevealed
               ? `放大查看 ${item.card.name}`
               : layout.spill
-                ? `翻开${item.spillTag?.label || "叠张"}的第 ${layout.pos + 1} 张卡`
+                ? `翻开${item.spillTag?.label || "叠张"}卡牌`
                 : `翻开第 ${i + 1} 张卡`
           }
           onClick={handleCardActivate}
@@ -2276,7 +2537,7 @@ export default function Opening({
         {isRevealed && newFlags[i] && (
           <span className="ob-new-tag" aria-label="首次收录">新</span>
         )}
-        {isRevealed && !layout.spill && (dupGain > 0 || Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) > 0 || v5Sub || renderSalvage(i)) && (
+        {isRevealed && (dupGain > 0 || Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) > 0 || v5Sub || renderSalvage(i)) && (
           <div className="fan-under">
             {dupGain > 0 && (
               <span className="gi-buff-chip is-leaf" style={{ minHeight: 24, fontSize: 11 }}>
@@ -2295,10 +2556,6 @@ export default function Opening({
             {v5Sub && <SubAffixChip affix={v5Sub} size="sm" showText />}
             {renderSalvage(i)}
           </div>
-        )}
-        {/* The pile overlaps, so only its top (last on air) card carries the salvage button. */}
-        {isRevealed && layout.spill && castIdx === i && renderSalvage(i) && (
-          <div className="fan-under is-spill">{renderSalvage(i, "is-inline")}</div>
         )}
       </div>
     );
@@ -2830,22 +3087,28 @@ export default function Opening({
           </div>
         ) : (
           <div className={"reveal-arena" + (single ? " is-single" : "") + (spillIndices.length > 0 ? " has-spill" : "")}>
-            {spillIndices.length > 0 ? (
-              <div ref={fanRef} className="ob-fan-wrap">
-                <div className={`balatro-fan fan-count-${baseIndices.length}`}>
-                  {baseIndices.map((i, k) => renderSlot(i, { spill: false, pos: k, count: baseIndices.length }))}
-                </div>
-                <div
-                  className={`ob-spill spill-count-${spillIndices.length}`}
-                  role="group"
-                  aria-label={`叠张与诞生 ${spillIndices.length} 张`}
-                >
-                  {spillIndices.map((i, k) => renderSlot(i, { spill: true, pos: k, count: spillIndices.length }))}
-                </div>
-              </div>
-            ) : (
-              <div ref={fanRef} className={`balatro-fan fan-count-${baseIndices.length}`}>
-                {baseIndices.map((i, k) => renderSlot(i, { spill: false, pos: k, count: baseIndices.length }))}
+            <div ref={fanRef} className={`balatro-fan ${fanCountClass}`}>
+              {visibleIndices.map((i, k) =>
+                renderSlot(i, { spill: resolvedCards[i].spill && spillIndices.length > 0, pos: k, count: visibleIndices.length }),
+              )}
+            </div>
+            {extraNotice && !castPanel && !haulPanel && (
+              <div
+                key={extraNotice.key}
+                className={`ob-extra-banner is-${extraNotice.tone}`}
+                role="status"
+                aria-live="polite"
+                onClick={flushExtraCards}
+              >
+                <span className="ob-extra-icon" aria-hidden="true">
+                  {extraNotice.tone === "extra" ? <SpillGlyph size={17} /> : <i className="gi-sparkle" />}
+                </span>
+                <span className="ob-extra-copy">
+                  <span className="ob-extra-tag">{extraNotice.tagLabel}触发</span>
+                  <strong className="ob-extra-text">
+                    触发了{formatEffectSource(extraNotice.source)}效果，{extraNotice.verb}额外 {extraNotice.count} 张卡牌！
+                  </strong>
+                </span>
               </div>
             )}
             {castPanel}

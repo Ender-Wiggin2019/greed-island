@@ -250,6 +250,7 @@ export function cardForResponse(card, variant, fallbackId = undefined, extra = u
   if (extra?.newLevel) value.newLevel = extra.newLevel;
   if (extra?.overflowRefundCoins) value.overflowRefundCoins = extra.overflowRefundCoins;
   if (extra?.extra) value.extra = true;
+  if (extra?.extraSource) value.extraSource = String(extra.extraSource);
   if (extra?.bonusFrom) value.bonusFrom = String(extra.bonusFrom);
   return value;
 }
@@ -410,6 +411,7 @@ function responseCards(cards, catalog) {
 function compactDraw(draw, bonusFrom = undefined) {
   const out = { id: String(draw.id), variant: draw.variant === 'alt' ? 'alt' : 'normal' };
   if (draw.extra) out.extra = true;
+  if (draw.extraSource) out.extraSource = String(draw.extraSource);
   const from = bonusFrom ?? draw.bonusFrom;
   if (from) out.bonusFrom = String(from);
   if (draw.rolledAffixes !== undefined) out.rolledAffixes = draw.rolledAffixes;

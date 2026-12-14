@@ -197,6 +197,7 @@ function cardForResponse(card, variant, fallbackId, extra = undefined) {
   if (extra?.overflowRefundCoins) base.overflowRefundCoins = extra.overflowRefundCoins;
   // 叠张 extra pulls and Book!-born bonus cards keep their markers for the opening stage.
   if (extra?.extra) base.extra = true;
+  if (extra?.extraSource) base.extraSource = String(extra.extraSource);
   if (extra?.bonusFrom) base.bonusFrom = extra.bonusFrom;
   return base;
 }
@@ -1688,7 +1689,7 @@ export function createLocalGameApi({
               catalogById.get(String(draw.id)),
               draw.variant,
               String(draw.id),
-              { extra: draw.extra, bonusFrom: draw.bonusFrom },
+              { extra: draw.extra, extraSource: draw.extraSource, bonusFrom: draw.bonusFrom },
             )),
             createdAt: isoTime(record.createdAt),
           };

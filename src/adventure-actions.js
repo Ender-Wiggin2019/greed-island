@@ -609,9 +609,58 @@ function drawShopPack({ bookState, pack, catalog, catalogById, collection, coins
   }
   const effects = bookState.effects || {};
   const roll = Number(random());
-  const extraFromBook = roll < (ev.extraDraw?.chance2 || 0) ? 2 : roll < Math.max(ev.extraDraw?.chance1 || 0, buffEval.extraDrawChance) ? 1 : 0;
+  const bookChance1 = ev.extraDraw?.chance1 || 0;
+  const bookChance2 = ev.extraDraw?.chance2 || 0;
+  const widgetChance1 = buffEval.extraDrawChance || 0;
+  const extraFromBook = roll < bookChance2 ? 2 : roll < Math.max(bookChance1, widgetChance1) ? 1 : 0;
   const extraFromPheromone = buffEval.guaranteedExtraDraw ? 1 : 0;
-  const extraCards = Math.min(5, extraFromBook + extraFromPheromone + int(effects.nextPack?.extraCards));
+  const extraFromNextPack = int(effects.nextPack?.extraCards);
+  const extraCards = Math.min(5, extraFromBook + extraFromPheromone + extraFromNextPack);
+
+  const extraSourceQueue = [];
+  if (extraFromBook > 0) {
+    let bookSource = "叠张效果";
+    if (extraFromBook === 1 && widgetChance1 > bookChance1) {
+      const actorName = catalogById.get("044")?.name || "演员之蛋";
+      bookSource = `${actorName} · 千面奇才`;
+    } else {
+      let bestScore = -1;
+      for (const slot of activeSlots(ev)) {
+        const cardName = slot.card?.name || catalogById.get(String(slot.cardId))?.name || `№ ${slot.cardId}`;
+        if (extraFromBook === 2) {
+          for (const aff of slot.activeAffixes || []) {
+            if (aff.id === "extra_draw" && (aff.value?.p2 || 0) > bestScore) {
+              bestScore = aff.value.p2;
+              bookSource = `${cardName} · 叠张`;
+            }
+          }
+        } else {
+          if ((slot.exclusiveSpec?.extraDraw || 0) > bestScore) {
+            bestScore = slot.exclusiveSpec.extraDraw;
+            bookSource = cardName;
+          }
+          for (const aff of slot.activeAffixes || []) {
+            if (aff.id === "extra_draw" && (aff.value?.p1 || 0) > bestScore) {
+              bestScore = aff.value.p1;
+              bookSource = `${cardName} · 叠张`;
+            }
+          }
+        }
+      }
+    }
+    for (let i = 0; i < extraFromBook; i += 1) extraSourceQueue.push(bookSource);
+  }
+  if (extraFromPheromone > 0) {
+    const pheroName = catalogById.get("071")?.name || "费洛蒙剂";
+    extraSourceQueue.push(pheroName);
+  }
+  if (extraFromNextPack > 0) {
+    const savedSources = Array.isArray(effects.nextPack?.extraSources) ? effects.nextPack.extraSources : [];
+    for (let i = 0; i < extraFromNextPack; i += 1) {
+      extraSourceQueue.push(savedSources[i] || "额外开卡增益");
+    }
+  }
+
   const lovePotionOv = (bookState.activeOverlays || []).find((o) => o.kind === "love_potion_wishlist" && (o.chargesLeft ?? 0) > 0 && o.targetCardId);
   const usedLovePotion = Boolean(lovePotionOv);
   const signpost = lovePotionOv
@@ -642,6 +691,13 @@ function drawShopPack({ bookState, pack, catalog, catalogById, collection, coins
     unownedWeightMult,
   });
   if (!draws || draws.length === 0) throw ruleError("PACK_UNAVAILABLE", "这款卡包暂时无法打开", 409);
+  let extraIdx = 0;
+  for (const d of draws) {
+    if (d?.extra) {
+      d.extraSource = extraSourceQueue[extraIdx] || "叠张效果";
+      extraIdx += 1;
+    }
+  }
   return { chargeCost, freeVoucher, draws, ev, owned, alts, usedLovePotion, isScripted: false };
 }
 

@@ -1361,11 +1361,19 @@ export function normalizeBookState(raw, {
   const signpost = isObj(effRaw.signpost) && effRaw.signpost.cardId && clampInt(effRaw.signpost.packsLeft, 0, 10) > 0
     ? { cardId: String(effRaw.signpost.cardId), packsLeft: clampInt(effRaw.signpost.packsLeft, 0, 10) }
     : null;
+  const nextPackExtraCards = clampInt(effRaw.nextPack?.extraCards, 0, 5);
+  const nextPackExtraSources = nextPackExtraCards > 0 && Array.isArray(effRaw.nextPack?.extraSources)
+    ? effRaw.nextPack.extraSources
+        .map((s) => (typeof s === "string" ? s.trim() : ""))
+        .filter(Boolean)
+        .slice(0, 5)
+    : [];
   const effects = {
     signpost,
     nextPack: {
-      extraCards: clampInt(effRaw.nextPack?.extraCards, 0, 5),
+      extraCards: nextPackExtraCards,
       unownedBoost: Boolean(effRaw.nextPack?.unownedBoost),
+      ...(nextPackExtraSources.length > 0 ? { extraSources: nextPackExtraSources } : {}),
     },
     clue: effRaw.clue ? String(effRaw.clue) : null,
   };
