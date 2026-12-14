@@ -24,6 +24,12 @@ import type {
 import { hasCardTag } from "./card-tags.ts";
 import { computeCardLevelFromExp, FULL_ART_PRIMARY_BOOST } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods, normalizeCardAffixStateV5 } from "./sub-affixes.ts";
+import {
+  BOOK_MAX_CARDS,
+  BOOK_MAX_PAGES,
+  legacySlimmingTargets,
+  permanentSlimmingTargets,
+} from "./book-limits.ts";
 
 export interface BookPipelineSlotResult {
   index: number;
@@ -58,7 +64,9 @@ export interface BookPipelineResult {
   basePages: number;
   bonusPages: number;
   totalCapacity: number;
+  requiredPages: number;
   usedPages: number;
+  overCapacity: boolean;
   emptyPages: number;
   hasNegativeImmunity: boolean;
   auraLinks: BookAuraLink[];
@@ -113,27 +121,42 @@ export function isDaylightHour(now: number, explicitHour?: number): boolean {
  * Evaluates the ordered Book! deck strictly Left -> Right (One-Pass DAG).
  */
 export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResult {
-  const now = Number.isFinite(Number(input.now)) ? Number(input.now) : Date.now();
   const deck = Array.isArray(input.deck) ? Array.from(new Set(input.deck.map(String))) : [];
+  const inactive = new Set(deck.slice(BOOK_MAX_CARDS));
+  // Expiring page effects can put an existing deck over capacity. Resolve it
+  // again without the overflow cards' auras, since losing one can expose more.
+  while (true) {
+    const result = evaluateOrderedBook(input, deck, inactive);
+    const overflowing = result.slots.filter((slot) => !slot.active && !inactive.has(slot.cardId));
+    if (overflowing.length === 0) return result;
+    for (const slot of overflowing) inactive.add(slot.cardId);
+  }
+}
+
+function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive: Set<string>): BookPipelineResult {
+  const now = Number.isFinite(Number(input.now)) ? Number(input.now) : Date.now();
   const altSet = toSet(input.altCardIds);
   const overlays = (Array.isArray(input.activeOverlays) ? input.activeOverlays : []).filter(
     (o) => (!o.expiresAt || o.expiresAt > now) && (o.chargesLeft === undefined || o.chargesLeft > 0),
   );
+  const legacySlimmed = new Set(legacySlimmingTargets(overlays, now));
+  const permanentSlimmed = new Set(permanentSlimmingTargets(overlays));
   const daylight = isDaylightHour(now, input.localHour);
 
   // Non-recursive global structural checks (evaluated once before the single left->right pass)
-  const hasRulerBlessing = deck.includes("000");
+  const enabled = new Set(deck.filter((id) => !inactive.has(id)));
+  const hasRulerBlessing = enabled.has("000");
   const hasArtistEggAwake =
-    deck.includes("038") && Boolean(input.widgets?.["038"]?.hatched || (Number(input.cardExp?.["038"]) || 0) >= 12);
+    enabled.has("038") && Boolean(input.widgets?.["038"]?.hatched || (Number(input.cardExp?.["038"]) || 0) >= 12);
   const altBoostAmount = hasArtistEggAwake ? 0.35 : FULL_ART_PRIMARY_BOOST;
 
   // Cushion 030 attachment: if 030 is in deck and bound to a creature in deck, it sits under that creature (0 page)
-  const hasCushion = deck.includes("030");
+  const hasCushion = enabled.has("030");
   const cushionTarget =
-    hasCushion && input.cushionTargetId && deck.includes(input.cushionTargetId) && hasCardTag(input.cushionTargetId, "creature")
+    hasCushion && input.cushionTargetId && enabled.has(input.cushionTargetId) && hasCardTag(input.cushionTargetId, "creature")
       ? input.cushionTargetId
       : hasCushion
-        ? deck.find((id) => hasCardTag(id, "creature")) ?? null
+        ? deck.find((id) => enabled.has(id) && hasCardTag(id, "creature")) ?? null
         : null;
 
   // Upstream accumulators indexed by target slot j (ONLY ever written for j > i!)
@@ -148,9 +171,11 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
 
   // Resolved slots array (populated strictly 0 -> n-1)
   const slots: BookPipelineSlotResult[] = [];
+  let activeCardsToLeft = 0;
 
   for (let i = 0; i < n; i += 1) {
     const cardId = deck[i];
+    const canApply = enabled.has(cardId);
     const hasAlt = altSet.has(cardId);
     const isEgg = hasCardTag(cardId, "egg");
     const baseExp = Math.max(0, Math.floor(Number(input.cardExp?.[cardId]) || 0));
@@ -159,9 +184,6 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
     // Check active overlays targeting this card
     const cookieActive = overlays.some(
       (o) => o.kind === "cookie_max_affix" && (!o.targetCardId || o.targetCardId === cardId),
-    );
-    const slimActive = overlays.some(
-      (o) => o.kind === "slim_zero_page" && o.targetCardId === cardId,
     );
     const tallBonus = overlays.some(
       (o) => o.kind === "tall_plus_level" && o.targetCardId === cardId,
@@ -224,17 +246,19 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
     if (subMods.pageCostOverride !== null) {
       pageCost = Math.min(pageCost, subMods.pageCostOverride);
     }
-    if (incomingZeroPage[i] || slimActive) {
-      pageCost = 0;
-    }
+    if (incomingZeroPage[i]) pageCost = 0;
+    // Deployed 066 grants were timed and made the whole card free. Preserve
+    // that exact behavior/expiry; only new, permanent grants are -1 page.
+    if (legacySlimmed.has(cardId)) pageCost = 0;
+    else if (permanentSlimmed.has(cardId)) pageCost = Math.max(0, pageCost - 1);
 
     // Determine effective card behavior (035 变色龙猫 may copy another card's primary effect strictly forward!)
     let mimicCardId: string | null = null;
-    if (cardId === "035") {
+    if (canApply && cardId === "035") {
       const requested = input.widgets?.["035"]?.targetCardId;
-      if (requested && requested !== "035" && deck.includes(requested)) {
+      if (requested && requested !== "035" && enabled.has(requested)) {
         mimicCardId = requested;
-      } else if (i > 0 && deck[i - 1] !== "035") {
+      } else if (i > 0 && enabled.has(deck[i - 1])) {
         // Default intuitive fallback: mimics immediate left neighbor when unset
         mimicCardId = deck[i - 1];
       }
@@ -259,7 +283,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       const scaledBonus = Math.min(8, Math.max(0, bonusFactor * effectiveMult));
       if (scaledBonus <= 0) return;
       for (const j of targets) {
-        if (j <= i || j >= n) continue;
+        if (j <= i || j >= n || !enabled.has(deck[j])) continue;
         incomingMult[j] *= 1 + scaledBonus;
         auraLinks.push({
           fromCardId: cardId,
@@ -270,7 +294,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       }
     };
 
-    switch (behaviorId) {
+    switch (canApply ? behaviorId : null) {
       case "048": {
         // 香气少女: next 2 cards on the right get +50%..+100% numeric boost
         const baseBonus = lerp(0.5, 1.0, effectiveLevel, 5);
@@ -305,15 +329,15 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       }
       case "074": {
         // 贤者的海蓝宝石: each distinct card to the LEFT gives +15%..+30% to immediate RIGHT card
-        if (i > 0 && i + 1 < n) {
+        if (activeCardsToLeft > 0 && i + 1 < n) {
           const perLeft = lerp(0.15, 0.3, effectiveLevel, 5);
-          emitRightMult([i + 1], perLeft * i, "挚友共鸣", "sky");
+          emitRightMult([i + 1], perLeft * Math.min(activeCardsToLeft, 8), "挚友共鸣", "sky");
         }
         break;
       }
       case "079": {
         // 彩虹钻石: immediate right card inherits immediate left card's equipped sub-affixes (zero recursion)
-        if (i > 0 && i + 1 < n) {
+        if (i > 0 && i + 1 < n && enabled.has(deck[i - 1]) && enabled.has(deck[i + 1])) {
           const leftId = deck[i - 1];
           const leftNorm = normalizeCardAffixStateV5(input.v5Affixes?.[leftId], altSet.has(leftId));
           const leftEquipped: SubAffix[] = leftNorm.equipped
@@ -335,6 +359,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
         // 浮游石: floats immediate right 1 card (2 cards during daytime 07:00-18:59!)
         const floatCount = daylight ? 2 : 1;
         for (let step = 1; step <= floatCount && i + step < n; step += 1) {
+          if (!enabled.has(deck[i + step])) continue;
           incomingZeroPage[i + step] = true;
           auraLinks.push({
             fromCardId: cardId,
@@ -347,7 +372,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       }
       case "058": {
         // 秘密录像带出租店: immediate right card gets 30%..65% retrigger chance
-        if (i + 1 < n) {
+        if (i + 1 < n && enabled.has(deck[i + 1])) {
           const chance = Math.min(0.9, lerp(0.3, 0.65, effectiveLevel, 5) * effectiveMult);
           incomingRetrigger[i + 1] = Math.min(0.95, incomingRetrigger[i + 1] + chance);
           auraLinks.push({
@@ -361,7 +386,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       }
       case "062": {
         // 国王俱乐部: immediate right card time flows ×3!
-        if (i + 1 < n) {
+        if (i + 1 < n && enabled.has(deck[i + 1])) {
           const factor = Number(Math.min(5, 1 + 2 * effectiveMult).toFixed(2));
           incomingSpeed[i + 1] *= factor;
           auraLinks.push({
@@ -375,7 +400,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       }
       case "unnumbered-antique-clock": {
         // 412 古董钟: immediate right card speed +20%..+40%
-        if (i + 1 < n) {
+        if (i + 1 < n && enabled.has(deck[i + 1])) {
           const spd = lerp(0.2, 0.4, effectiveLevel, 5) * effectiveMult;
           incomingSpeed[i + 1] *= 1 + spd;
           auraLinks.push({
@@ -391,7 +416,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
         // 奇顿: all 【生物】 cards to the right get +10%..+20% double-proc chance
         const dbl = Math.min(0.45, lerp(0.1, 0.2, effectiveLevel, 5) * effectiveMult);
         for (let j = i + 1; j < n; j += 1) {
-          if (hasCardTag(deck[j], "creature")) {
+          if (enabled.has(deck[j]) && hasCardTag(deck[j], "creature")) {
             incomingDouble[j] = Math.min(0.85, incomingDouble[j] + dbl);
             auraLinks.push({
               fromCardId: cardId,
@@ -417,19 +442,21 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
       retriggerChance: Number(incomingRetrigger[i].toFixed(3)),
       extraDoubleChance: Number(incomingDouble[i].toFixed(3)),
       pageCost: Number(Math.max(0, pageCost).toFixed(2)),
-      bonusPages,
+      bonusPages: canApply ? bonusPages : 0,
       subMods,
-      active: true,
+      active: canApply,
       mimicCardId,
     });
+    if (canApply) activeCardsToLeft += 1;
   }
 
   const basePages = Math.max(3, Math.floor(Number(input.basePages) || 3));
   const totalBonusPages = slots.reduce((s, slot) => s + slot.bonusPages, 0);
-  const totalCapacity = Math.min(14, basePages + totalBonusPages);
+  const totalCapacity = Math.min(BOOK_MAX_PAGES, basePages + totalBonusPages);
 
   let usedPages = 0;
   for (const slot of slots) {
+    if (!slot.active) continue;
     if (usedPages + slot.pageCost <= totalCapacity + 1e-6) {
       usedPages = Number((usedPages + slot.pageCost).toFixed(2));
       slot.active = true;
@@ -439,6 +466,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
   }
   const emptyPages = Math.max(0, Number((totalCapacity - usedPages).toFixed(2)));
   const byCardId = new Map(slots.map((s) => [s.cardId, s]));
+  const requiredPages = Number(slots.reduce((sum, slot) => sum + slot.pageCost, 0).toFixed(2));
 
   return {
     slots,
@@ -446,7 +474,9 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
     basePages,
     bonusPages: totalBonusPages,
     totalCapacity,
+    requiredPages,
     usedPages,
+    overCapacity: slots.some((slot) => !slot.active),
     emptyPages,
     hasNegativeImmunity: false,
     auraLinks,

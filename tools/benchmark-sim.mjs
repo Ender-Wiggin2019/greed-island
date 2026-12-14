@@ -45,18 +45,18 @@ import {
   findMilestonePack,
   packConfigs,
 } from "../src/game-rules.js";
-import { PACK_LADDER, PACK_LADDER_IDS } from "../src/pack-ladder.js";
+import { PACK_LADDER, PACK_LADDER_IDS, packPool } from "../src/pack-ladder.js";
 import { evaluateBookPipeline } from "../src/domain/book-pipeline.ts";
 import { computeCardLevelFromExp } from "../src/domain/cards-catalog.ts";
 import { countBattleSpells } from "../src/domain/duel-engine.ts";
 import { MAIN_STORY_EVENTS } from "../src/domain/event-engine.ts";
 import { evaluateActiveBuffs, evaluateWidgetViews } from "../src/domain/widgets-engine.ts";
-import { isGameDeckCard } from "../src/book-engine.js";
+import { basePagesFor, MAX_BOOK_CARDS, isGameDeckCard } from "../src/book-engine.js";
 
 const CATALOG = rawCatalog.map((c) => ({ ...c, id: String(c.id) }));
 const CATALOG_BY_ID = new Map(CATALOG.map((c) => [c.id, c]));
 const MIN_MS = 60_000;
-const RAIL_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "relic"];
+const RAIL_ORDER = ["stereo_art", "full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "relic"];
 const STARTER_PACK_COUNT = PACK_LADDER.filter((p) => p.starterUnlocked).length;
 const TOTAL_PACK_COUNT = PACK_LADDER.length;
 const UNLOCKABLE_PACK_IDS = PACK_LADDER.filter((p) => !p.starterUnlocked).map((p) => p.id);
@@ -260,15 +260,11 @@ function buildRecommendedDeck({ bookState, owned, collectibleSize, alts, profile
       .sort((a, b) => (RANK_SCORE[CATALOG_BY_ID.get(b)?.rank] || 0) - (RANK_SCORE[CATALOG_BY_ID.get(a)?.rank] || 0)),
   ];
 
-  const basePages = collectibleSize >= 60 ? 6 : collectibleSize >= 30 ? 5 : collectibleSize >= 12 ? 4 : 3;
+  const basePages = basePagesFor(owned.size);
 
   const chosen = [];
-  let lastUsed = 0;
-  let lastCap = basePages;
   for (const cid of ordered) {
-    if (chosen.length >= 12) break;
-    // Once pages are full, only free-page or page-expanding cards can still fit
-    if (lastUsed >= lastCap - 0.01 && cid !== "022" && cid !== "080" && cid !== "002" && cid !== "057") continue;
+    if (chosen.length >= MAX_BOOK_CARDS) break;
     const candidate = [...chosen, cid];
     const pipe = evaluateBookPipeline({
       deck: candidate,
@@ -281,11 +277,7 @@ function buildRecommendedDeck({ bookState, owned, collectibleSize, alts, profile
       cushionTargetId: bookState.cushionTargetId,
       now,
     });
-    if (pipe.usedPages <= pipe.totalCapacity + 1e-6) {
-      chosen.push(cid);
-      lastUsed = pipe.usedPages;
-      lastCap = pipe.totalCapacity;
-    }
+    if (!(pipe.overCapacity ?? (pipe.usedPages > pipe.totalCapacity + 1e-6))) chosen.push(cid);
   }
   return chosen;
 }
@@ -465,6 +457,9 @@ export function simulatePlayer({
   let duelsWithLoot = 0;
   let diceRolls = 0;
   let softlockErrors = 0;
+  let timedIncome = 0;
+  let guardHits = 0;
+  const firstPaid = {};
 
   const checkpointSet = new Set(checkpoints.map((m) => Math.max(0, Math.floor(Number(m)))));
   const snapshots = {};
@@ -487,7 +482,7 @@ export function simulatePlayer({
     for (const pid of newly) {
       if (!unlockAt[pid]) {
         unlockAt[pid] = { minute, paidPacks: paidPacksCount, collectible: collectible.size };
-        log(minute, `解锁新卡包「${packById.get(pid)?.name || pid}」（立赠 1 包 · 收录 ${collectible.size} 种，付费 ${paidPacksCount} 包）`);
+        log(minute, `解锁新卡包「${packById.get(pid)?.name || pid}」（${PACK_LADDER.find(p => p.id === pid)?.gift ? "立赠 1 包 · " : ""}收录 ${collectible.size} 种，付费 ${paidPacksCount} 包）`);
       }
     }
   };
@@ -575,6 +570,7 @@ export function simulatePlayer({
       collectibleOwned: collectible.size,
       slotOwned,
       altOwned: alts.size,
+      stereoOwned: bookState.catalogStereoUnlocked?.length || 0,
       spellsOwned,
       unlockedPacks: (bookState.unlockedPacks || []).length,
       storiesCompleted: (bookState.eventGauge?.completedMainStoryIds || []).length,
@@ -587,6 +583,10 @@ export function simulatePlayer({
       avgDeckLevel,
       cardsLeveledUp,
       income: { ...income },
+      timedIncome,
+      basePages: basePagesFor(owned.size),
+      deckSize: bookState.deck.length,
+      guardHits,
     };
   };
 
@@ -605,6 +605,7 @@ export function simulatePlayer({
       if (persona.usesBook && (bookState.deck || []).length > 0) {
         const { owned, alts } = collectionSets(collection, CATALOG_BY_ID);
         const views = evaluateWidgetViews(bookState, {
+          basePages: basePagesFor(owned.size),
           now,
           luck,
           walletCoins: coins,
@@ -623,7 +624,10 @@ export function simulatePlayer({
               : { cardId: v.cardId, action: "primary" };
           try {
             const wRes = runAction("widgets/interact", payload);
-            if (wRes.coinDelta > 0) income.widget += wRes.coinDelta;
+            if (wRes.coinDelta > 0) {
+              income.widget += wRes.coinDelta;
+              if (!["076", "089"].includes(v.cardId)) timedIncome += wRes.coinDelta;
+            }
             if (wRes.newlyUnlockedPacks?.length) {
               unlocksThisMinute += wRes.newlyUnlockedPacks.length;
               recordUnlocks(m, wRes.newlyUnlockedPacks);
@@ -636,7 +640,7 @@ export function simulatePlayer({
 
         // Roll 025 Risky Dice when equipped in Book!
         if (persona.usesDice && (bookState.deck || []).includes(RISK_DICE_CARD_ID)) {
-          const buffEval = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck });
+          const buffEval = evaluateActiveBuffs(bookState, { now, basePages: basePagesFor(owned.size), ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck });
           for (let r = 0; r < 5; r += 1) {
             const cons = computeDiceConsume({
               diceAccrualAt,
@@ -716,6 +720,13 @@ export function simulatePlayer({
 
         // Open any free voucher immediately (same as player clicking glowing free pack)
         const unlockedSet = new Set(bookState.unlockedPacks || []);
+        // Keep the unlock milestone, but never try to buy a sold-out finish.
+        for (const id of ["full_art", "stereo_art"]) {
+          if (!unlockedSet.has(id)) continue;
+          const recorded = new Set((id === "stereo_art" ? bookState.catalogStereoUnlocked : bookState.catalogAltUnlocked) || []);
+          const pool = packPool(CATALOG, packById.get(id), { recordedCardIds: bookState.catalogUnlocked });
+          if (pool.every(card => recorded.has(String(card.id)))) unlockedSet.delete(id);
+        }
         const freeId = RAIL_ORDER.find((id) => unlockedSet.has(id) && (bookState.freePacks?.[id] || 0) > 0);
         if (freeId) {
           const pack = packById.get(freeId);
@@ -812,7 +823,11 @@ export function simulatePlayer({
         // Buy next paid pack according to persona policy
         const { owned } = collectionSets(collection, CATALOG_BY_ID);
         const battleSpells = countBattleSpells(collection, bookState.spellsUsed);
-        const buyId = choosePaidPack({
+        // A collecting player saves for a first paid copy. Gifts never satisfy this goal.
+        const goal = overrides.saveForArt && ["stereo_art", "full_art"].find(
+          id => unlockedSet.has(id) && firstPaid[id] === undefined,
+        );
+        const buyId = goal ? (coins >= packById.get(goal).cost ? goal : null) : choosePaidPack({
           policy: persona.buyPolicy,
           unlockedSet,
           packById,
@@ -840,12 +855,13 @@ export function simulatePlayer({
         coins = Math.max(0, coins + res.coinDelta);
         luck = res.nextLuck;
         collection = applyCollectionDelta(collection, res.collectionDelta);
-        if (res.instantCoins > 0) income.packInstant += res.instantCoins;
+        income.packInstant += Math.max(0, res.coinDelta + res.chargeCost);
         if (res.freePackUsed) {
           freePacksOpened += 1;
           freeOpenedThisMinute += 1;
         } else {
           paidPacksCount += 1;
+          firstPaid[buyId] ??= m;
         }
         totalCardsPulled += res.draws.length + (res.bonusDraws?.length || 0);
         log(m, `购买「${pack.name}」(-${res.chargeCost} 金币, ${res.draws.length}张) · 余额 ${coins}`);
@@ -856,6 +872,7 @@ export function simulatePlayer({
         }
         syncDeck(m);
       }
+      if (guard > 40) guardHits += 1;
     }
 
     if (unlocksThisMinute > maxSimultaneousUnlocks) maxSimultaneousUnlocks = unlocksThisMinute;
@@ -878,6 +895,8 @@ export function simulatePlayer({
     maxSimultaneousUnlocks,
     maxFreeBurstInMinute,
     softlockErrors,
+    firstPaid,
+    guardHits,
     trace,
   };
 }
@@ -903,8 +922,15 @@ function aggregateCheckpoint(runs, minute) {
     freeSharePct: round2(avgOf((s) => s.freeShare) * 100),
     collectible: avgOf((s) => s.collectibleOwned),
     collectibleP50: p50Of((s) => s.collectibleOwned),
+    timedIncome: avgOf((s) => s.timedIncome),
+    basePages: avgOf((s) => s.basePages),
+    deckSize: avgOf((s) => s.deckSize),
+    coinsP50: p50Of((s) => s.coins),
+    coinsP95: percentile(snaps.map(s => s.coins).sort((a, b) => a - b), 0.95),
+    guardHits: snaps.reduce((sum, s) => sum + s.guardHits, 0),
     slotOwned: avgOf((s) => s.slotOwned),
     altOwned: avgOf((s) => s.altOwned),
+    stereoOwned: avgOf((s) => s.stereoOwned),
     unlockedPacks: avgOf((s) => s.unlockedPacks),
     stories: avgOf((s) => s.storiesCompleted),
     eventsDone: avgOf((s) => s.eventsDone),
@@ -1178,12 +1204,12 @@ export function formatMarkdownReport(report, comparison = null) {
   // 2. Final Checkpoint Cross-Archetype Overview
   lines.push(`## 2. 各玩家画像表现总览（${finalMin} 分钟终态均值）`);
   lines.push(``);
-  lines.push(`| 玩家画像 | 付费包 | 免费包 (占比) | 非咒语收录 (指定) | 异画 | 已解锁包 | 主线章 | 照料秘宝 | 工作台金币占比 | 单分钟最大连破 |`);
+  lines.push(`| 玩家画像 | 付费包 | 免费包 (占比) | 非咒语收录 (指定) | 异画 (立体) | 已解锁包 | 主线章 | 照料秘宝 | 工作台金币占比 | 单分钟最大连破 |`);
   lines.push(`| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |`);
   for (const a of Object.values(archetypes)) {
     const s = a.checkpoints[finalMin];
     lines.push(
-      `| **${a.label}** (\`${a.id}\`) | ${s.paidPacks} | ${s.freePacks} (${s.freeSharePct}%) | ${s.collectible} (${s.slotOwned}) | ${s.altOwned} | ${s.unlockedPacks}/${TOTAL_PACK_COUNT} | ${s.stories}/8 | ${s.widgetActions} | ${s.widgetIncomeSharePct}% | ${a.maxSimultaneousUnlocks.p50} |`,
+      `| **${a.label}** (\`${a.id}\`) | ${s.paidPacks} | ${s.freePacks} (${s.freeSharePct}%) | ${s.collectible} (${s.slotOwned}) | ${s.altOwned} (${s.stereoOwned}) | ${s.unlockedPacks}/${TOTAL_PACK_COUNT} | ${s.stories}/8 | ${s.widgetActions} | ${s.widgetIncomeSharePct}% | ${a.maxSimultaneousUnlocks.p50} |`,
     );
   }
   lines.push(``);

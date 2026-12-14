@@ -1026,9 +1026,9 @@ test("gold dust bag: salvage duplicates by rarity, keep one copy, burst at 100 g
   assert.throws(() => salvageDuplicates(book, { cardId: "1001", variant: "normal", count: 1 }, makeCtx({ collection: { "1001|normal": 3 } })), (e) => e.code === "SALVAGE_INVALID");
   const s = salvageDuplicates(book, { cardId: "003", variant: "normal", count: 7 }, ctx);
   assert.equal(s.grams, 105);
-  assert.deepEqual(s.burst, { coins: 320, packId: "rare", times: 1 });
-  assert.equal(s.coins, 320);
-  assert.deepEqual(s.freePacks, { rare: 1 });
+  assert.deepEqual(s.burst, { coins: 0, packId: "pure_slot", times: 1 });
+  assert.equal(s.coins, 0);
+  assert.deepEqual(s.freePacks, { pure_slot: 1 });
   assert.equal(s.goldDust, 5);
   assert.equal(book.adventure.goldDust, 5);
   assert.deepEqual(s.collection, [{ cardId: "003", variant: "normal", delta: -7 }]);

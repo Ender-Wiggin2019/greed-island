@@ -4,6 +4,7 @@ import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
 import { GameApiError } from "./errors.js";
 import { decodeMemoryCode } from "./memory-code.js";
+import { createEmptyEventGauge, MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
 
 // v4 adventure routes on the browser backend (contract §8): every route reads
 // the profile, runs applyAdventureAction() and writes coins / luck / copies /
@@ -70,6 +71,133 @@ async function copies(api, cardId, variant = "normal") {
 }
 
 const post = (body = {}) => ({ method: "POST", body });
+
+test("card adjustment eligibility snapshots actual ownership and acknowledgement survives reload", async () => {
+  const { api } = hunter({
+    coins: 500_000,
+    collection: { "056|alt": 1, "084|normal": 1, "163|normal": 1 },
+    book: { deck: ["056"], catalogUnlocked: ["076"], stats: { lastBigCoinGain: 500_000 } },
+  });
+  const initial = await api("auth/me");
+  const [releaseId, eligibility] = Object.entries(initial.bookState.cardAdjustmentNotices).find(([, entry]) => entry.cardIds.length);
+  assert.deepEqual(eligibility.cardIds, ["056"]);
+  assert.equal(eligibility.seen, false);
+  assert.equal(initial.coins, 500_000);
+  assert.equal(initial.adventure.stats.lastBigCoinGain, 500_000);
+
+  const heal = await api("easter-egg/trigger", post({ eggId: "heal_villager", cureId: "084" }));
+  assert.deepEqual(heal.session.bookState.cardAdjustmentNotices[releaseId].cardIds, ["056"]);
+  assert.equal(await copies(api, "263"), 1);
+  assert.equal(heal.coinDelta, 25);
+
+  const photo = await api("widgets/interact", post({ cardId: "056" }));
+  assert.equal(photo.coinDelta, 90);
+  assert.equal(photo.session.adventure.stats.lastBigCoinGain, 500_000);
+
+  await api("adventure/ack", post({ kind: "card-adjustments", releaseIds: [releaseId], expectedUserId: "hunter" }));
+  const reloaded = await api("auth/me");
+  assert.equal(reloaded.bookState.cardAdjustmentNotices[releaseId].seen, true);
+  assert.equal(reloaded.coins, 500_115);
+  const other = hunter({ book: { catalogUnlocked: ["056", "076", "263"] } });
+  const otherSession = await other.api("auth/me");
+  assert.ok(Object.values(otherSession.bookState.cardAdjustmentNotices).every((entry) => entry.cardIds.length === 0));
+});
+
+test("late journey preserves old ready charges and ruby cash cannot refill the trip that earned it", async () => {
+  const { api } = hunter({
+    coins: 100,
+    collection: { "076|normal": 1, "101|normal": 1, "263|normal": 1 },
+    book: {
+      deck: ["076", "101", "263"],
+      stats: { eventsDone: 24 },
+      eventGauge: {
+        ...createEmptyEventGauge(),
+        current: 80,
+        max: 80,
+        overflowStored: 1,
+        ready: true,
+        completedMainStoryIds: MAIN_STORY_EVENTS.map((story) => story.id),
+      },
+    },
+  });
+  const before = await api("auth/me");
+  assert.equal(before.adventure.eventGauge.max, 104);
+  assert.equal(before.adventure.eventGauge.current, 104);
+  assert.equal(before.adventure.eventGauge.overflowStored, 1);
+
+  const trip = await api("events/trigger", post());
+  assert.match(trip.journey.rewardText, /村民感恩 \+6 金币/u);
+  assert.equal(trip.eventGauge.max, 136);
+  assert.equal(trip.eventGauge.current, 136);
+  assert.equal(trip.eventGauge.overflowStored, 0);
+
+  const cash = await api("widgets/interact", post({ cardId: "076" }));
+  assert.equal(cash.coinDelta + trip.coinDelta, 25, "the trip and the ruby draw on the same initial allowance across API requests");
+  assert.equal(cash.widget.coinsDelta, cash.coinDelta);
+  assert.equal(cash.widget.rewards.find(reward => reward.kind === "coins")?.amount, cash.coinDelta);
+  assert.equal(cash.widget.eventProgressDelta, 0);
+  assert.deepEqual(cash.session.adventure.eventGauge, trip.eventGauge);
+});
+
+test("Book! persists 24 cards within the page budget and rejects excess cards or pages", async () => {
+  const collection = Object.fromEntries(
+    Array.from({ length: 65 }, (_, i) => [`${String(i + 1).padStart(3, "0")}|normal`, 1]),
+  );
+  collection["080|normal"] = 1;
+  collection["673|normal"] = 1;
+  const deck = [...Array.from({ length: 20 }, (_, i) => String(i + 1).padStart(3, "0")), "035", "057", "080", "673"];
+  const v5Affixes = Object.fromEntries(deck.slice(2, 10).map((id) => [
+    id,
+    { unlocked: [{ id: "expand", rank: "S" }], equipped: ["expand"] },
+  ]));
+  const { api } = hunter({ collection, book: { schemaVersion: 6, v5Affixes } });
+
+  await api("book/deck", post({ deck }));
+  const session = await api("auth/me");
+  assert.deepEqual(session.book.deck, deck);
+  assert.equal(session.book.maxCards, 24);
+  assert.equal(session.book.maxCapacity, 13);
+  assert.equal(session.book.usedSlots, 13);
+  assert.equal(session.book.overCapacity, false);
+
+  await assert.rejects(
+    () => api("book/deck", post({ deck: [...deck, "030"] })),
+    (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.maxCards === 24,
+  );
+  await assert.rejects(
+    () => api("book/deck", post({ deck: ["011", "012", "013", "014", "015", "016", "017"] })),
+    (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.used === 7,
+  );
+  assert.deepEqual((await api("auth/me")).book.deck, deck);
+});
+
+test("066 consumes one bottle per permanent discount and records the three-use limit across requests", async () => {
+  const { api, store } = hunter({
+    collection: {
+      "066|normal": 2, "066|alt": 2, "036|normal": 1,
+      "006|normal": 1, "011|normal": 1, "014|normal": 1, "021|normal": 1,
+    },
+    book: { deck: ["066", "036"], consumables: { "066": { remaining: 5, max: 8 } } },
+  });
+  await assert.rejects(
+    () => api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "066" })),
+    (error) => error.code === "INVALID_REPAIR_TARGET",
+  );
+  for (const targetCardId of ["006", "011", "014"]) {
+    await api("consumables/use", post({ cardId: "066", targetCardId }));
+  }
+  assert.equal(await copies(api, "066", "normal"), 0);
+  assert.equal(await copies(api, "066", "alt"), 1);
+  await assert.rejects(
+    () => api("consumables/use", post({ cardId: "066", targetCardId: "021" })),
+    (error) => error.code === "SLIMMING_TARGET_LIMIT",
+  );
+  const { bookState } = (await store.get()).profiles.hunter;
+  const discounts = bookState.activeOverlays.filter((overlay) => overlay.kind === "slim_zero_page");
+  assert.deepEqual(discounts.map((overlay) => overlay.targetCardId), ["006", "011", "014"]);
+  assert.ok(discounts.every((overlay) => overlay.expiresAt == null));
+  assert.equal(await copies(api, "066", "alt"), 1);
+});
 
 test("vaults/claim harvests every ready vault, persists, and refuses with no vault in Book!", async () => {
   const { api, store } = hunter({

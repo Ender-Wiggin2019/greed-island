@@ -5,7 +5,8 @@ import { HarvestLedger, useHarvestCascade } from "./BookCascade";
 import { guideClass } from "./GuideSpotlight";
 import { BookClaspGlyph, CrackBurstGlyph, GreedRingGlyph, IcosahedronGlyph, VaultGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
-import { MAX_BOOK_SLOTS, computeVaultViews, describeUniversalAffix, evaluateBookDeck } from "../book-engine";
+import { computeVaultViews, describeUniversalAffix, evaluateBookDeck } from "../book-engine";
+import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
 import { getRarityTier } from "../utils/rarity";
 import { playClick, preloadBookVoice } from "../utils/sound";
 import "../styles/affix.css";
@@ -269,7 +270,7 @@ export default function BookDeckDock({
         {Array.from({ length: Math.min(empties, 10 - deckEval.slots.length) }, (_, i) => (
           <div key={`e${i}`} className="br-slot is-empty" aria-hidden="true" />
         ))}
-        {nextUnlock && deckEval.maxCapacity < MAX_BOOK_SLOTS && (
+        {nextUnlock && deckEval.maxCapacity < BOOK_MAX_PAGES && (
           <div className="br-slot is-locked" aria-label={`收录 ${nextUnlock.uniqueCards} 种卡牌解锁第 ${nextUnlock.pages} 页`}>
             <BookClaspGlyph size={15} />
             <small>{nextUnlock.remaining}</small>

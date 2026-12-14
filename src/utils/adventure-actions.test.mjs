@@ -219,6 +219,96 @@ test("gift packs outside the ladder (milestones) never mint vouchers for unknown
   }
 });
 
+test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus draw", () => {
+  const pack = { id: "relic", cost: 10, cardsPerPack: 5 };
+  const bookState = v4State();
+
+  const first = settleOpenedPack({
+    bookState,
+    pack,
+    draws: [{ id: "048", variant: "alt" }],
+    collection: {},
+    catalogById,
+    chargeCost: 10,
+    isPaid: true,
+    now: NOW,
+    random: () => 0.5,
+  });
+  assert.equal(first.draws[0].dupExpGain, 3);
+  assert.equal(bookState.cardExp["048"], 3);
+
+  const collection = applyCollectionDelta({}, first.collectionDelta);
+  const duplicate = settleOpenedPack({
+    bookState,
+    pack,
+    draws: [{ id: "048", variant: "alt" }],
+    collection,
+    catalogById,
+    chargeCost: 10,
+    isPaid: true,
+    now: NOW + 1,
+    random: () => 0.5,
+  });
+  assert.equal(duplicate.draws[0].dupExpGain, 3);
+  assert.equal(bookState.cardExp["048"], 6);
+
+  const bonus = settleOpenedPack({
+    bookState,
+    pack,
+    draws: [{ id: "049", variant: "alt", extra: true }],
+    collection,
+    catalogById,
+    chargeCost: 10,
+    isPaid: true,
+    now: NOW + 2,
+    random: () => 0.5,
+  });
+  assert.equal(bonus.draws[0].dupExpGain, 3);
+  assert.equal(bookState.cardExp["049"], 3);
+});
+
+test("multi-draw packs share one paid refund budget and free packs cannot chain 077 vouchers", () => {
+  const collection = owns("022", "026", "077");
+  const bookState = v4State({ collection, deck: ["077"] });
+  bookState.cardExp["026"] = 15;
+  const pack = packConfigs().find((entry) => entry.id === "relic");
+  const draws = Array.from({ length: 3 }, () => ({ id: "026", variant: "alt" }));
+  const settle = (isPaid) => settleOpenedPack({
+    bookState, pack, draws, collection, catalogById, coins: 100,
+    isPaid, isFreeVoucher: !isPaid, chargeCost: isPaid ? 8 : 0, random: () => 0.5, now: NOW,
+  });
+  const paid = settle(true);
+  assert.equal(paid.coinDelta, -5);
+  assert.equal(paid.freePacksGranted.rare, 1);
+  const free = settle(false);
+  assert.equal(free.coinDelta, 0);
+  assert.equal(free.freePacksGranted.rare, undefined);
+});
+
+test("a full 24-card legacy vault combo cannot multiply its own previous payout", () => {
+  const deck = [
+    "022", "025", "084", "017", "031", "024", "051", "054", "068", "067", "035", "056",
+    "002", "057", "039", "042", "043", "044", "064", "073", "076", "078", "079", "069",
+  ];
+  const collection = owns(...deck);
+  const v5Affixes = Object.fromEntries(deck.map((id) => [
+    id, { equipped: ["expand"], unlocked: [{ id: "expand", rank: "S" }] },
+  ]));
+  const cardExp = Object.fromEntries(deck.map((id) => [id, 56]));
+  const bookState = v4State({ collection, schemaVersion: 6, v5Affixes, cardExp });
+  applyDeckSave(bookState, deck, { collection, catalogById, now: NOW });
+  bookState.stats.lastHarvest = 1_000_000; // Existing wallet history predates the cap.
+
+  for (const t of [NOW + 5 * MIN, NOW + 10 * MIN]) {
+    const ctx = ctxFor(bookState, collection, { coins: 100, now: t, random: () => 0.5 });
+    const { coinDelta, response } = applyAdventureAction("vaults/claim", {}, ctx);
+    assert.equal(response.harvest.vaults[0].amount, 10);
+    assert.equal(coinDelta, 40);
+    assert.equal(bookState.stats.lastHarvest, 40);
+    assert.ok(response.harvest.base < 200, "the previous payout never becomes the next principal");
+  }
+});
+
 test("stereo pulls keep an independent permanent register and reject spoofed ordinary finishes", () => {
   const bookState = v4State({ catalogStereoUnlocked: [], catalogAltUnlocked: [] });
   const stereoPack = { id: "stereo_art", cost: 1680, cardsPerPack: 1 };
@@ -701,4 +791,58 @@ test("extra-card draws carry the triggering effect name in extraSource and reset
   assert.equal(extras[1].extraSource, catalogById.get("071")?.name || "费洛蒙剂");
   assert.equal(extras[2].extraSource, "咒语「解析」");
   assert.deepEqual(bookState.effects.nextPack, { extraCards: 0, unownedBoost: false });
+});
+
+test("v6 workbench and legacy claim routes share the same accrual in either order", () => {
+  for (const legacy of ["vaults/claim", "pocket/claim"]) {
+    for (const modernFirst of [true, false]) {
+      const collection = owns("022");
+      const bookState = v4State({ collection, schemaVersion: 6, deck: ["022"],
+        vaults: { "022": { banked: 2, anchor: NOW } },
+        widgets: { "022": { cardId: "022", charges: 2, accrualAt: NOW } },
+      });
+      const ctx = ctxFor(bookState, collection);
+      const modern = () => applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, ctx);
+      if (modernFirst) {
+        assert.equal(modern().coinDelta, 32);
+        assert.equal(applyAdventureAction(legacy, {}, ctx).coinDelta, 0);
+      } else {
+        assert.ok(applyAdventureAction(legacy, {}, ctx).coinDelta > 0);
+        assert.throws(modern, { code: "NO_CHARGES" });
+      }
+    }
+  }
+});
+
+test("zero allowance keeps ruby and tax intact, partial awards carry once without a second multiplier", () => {
+  for (const [id, custom, gross] of [["076", { roamCoins: 30 }, 30], ["089", { taxPaid: 100 }, 16]]) {
+    const collection = owns(id, "048");
+    const bookState = v4State({ collection, schemaVersion: 6, deck: [id],
+      economy: { availableCents: 0 }, widgets: { [id]: { cardId: id, custom: { ...custom } } },
+    });
+    const ctx = ctxFor(bookState, collection);
+    const claim = () => applyAdventureAction("widgets/interact", { cardId: id, action: "primary" }, ctx);
+    assert.equal(claim().coinDelta, 0);
+    assert.deepEqual(bookState.widgets[id].custom, custom);
+    bookState.economy.availableCents = 500;
+    assert.equal(claim().coinDelta, 5);
+    assert.equal(bookState.widgets[id].custom.pendingReturn, gross - 5);
+    applyDeckSave(bookState, ["048", id], ctx);
+    bookState.economy.availableCents = 5000;
+    assert.equal(claim().coinDelta, gross - 5);
+    assert.equal(bookState.widgets[id].custom.pendingReturn, 0);
+  }
+});
+
+test("099 auto-claim debits tax separately and holds unpaid tax for a later claim", () => {
+  const collection = owns("099", "089");
+  const bookState = v4State({ collection, schemaVersion: 6, deck: ["099", "089"],
+    economy: { availableCents: 300 }, widgets: { "089": { cardId: "089", custom: { taxPaid: 100 } } },
+  });
+  const ctx = ctxFor(bookState, collection);
+  const result = applyAdventureAction("widgets/interact", { cardId: "099", action: "primary" }, ctx);
+  assert.equal(result.coinDelta, 12 + 3);
+  assert.equal(bookState.economy.availableCents, 0);
+  assert.equal(bookState.widgets["089"].custom.pendingReturn, 13);
+  assert.equal(bookState.economy.recentOutput, 12);
 });

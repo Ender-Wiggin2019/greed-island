@@ -22,15 +22,21 @@ import {
 } from "./duel-engine.ts";
 import { CARD_CATALOG } from "./cards-catalog.ts";
 import { NPCS, RESERVED_CARD_IDS, startBattle } from "../spell-engine.js";
+import { ECONOMY } from "./economy-config.ts";
+import { FULL_ART_PACK_WIDGET_COINS, RARE_PACK_WIDGET_COINS } from "../pack-ladder.js";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
+export const VILLAGER_JOURNEY_COINS = 6;
+const RUBY_MOVED_COINS = ECONOMY.rubyMoved;
+const RUBY_STAYED_COINS = ECONOMY.rubyStayed;
 
 export type EventProgressAction =
   | "pack_open"
   | "widget_interact"
   | "card_level_up"
   | "egg_hatch"
+  | "bonus_journey"
   | "move_spell"
   | "custom";
 
@@ -157,12 +163,12 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "旅途第六章 · 解锁稀有包",
     unlockPackId: "rare",
     packShortName: "稀有包",
-    triggerDescription: "完成第 5 章，收录 38 种非咒语卡且秘宝产出 480 金币",
+    triggerDescription: `完成第 5 章，收录 38 种非咒语卡且秘宝产出 ${RARE_PACK_WIDGET_COINS} 金币`,
     narration: "海风吹拂港城寿富拉比，你在海滨鉴宝会上赢得席位，受邀踏入只陈列 A/S/SS 珍品的【稀有包】贵宾区！",
     rewardText: "解锁「稀有包」并获赠稀有包券 ×1",
     rewardFreePack: "rare",
     alreadyUnlockedCoins: 55,
-    qualifies: (f) => f.uniqueOwned >= 38 && (Number(f.widgetCoinsTotal) || 0) >= 480,
+    qualifies: (f) => f.uniqueOwned >= 38 && (Number(f.widgetCoinsTotal) || 0) >= RARE_PACK_WIDGET_COINS,
   },
   {
     id: "story_09_specified_trio",
@@ -189,13 +195,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     unlockPackId: "full_art",
     packShortName: "全幅包",
     unlockPages: 6,
-    triggerDescription: "完成第 7 章，收录 54 种非咒语卡且秘宝产出 1200 金币（或拥有 5 张全幅异画）",
+    triggerDescription: `完成第 7 章，收录 54 种非咒语卡且秘宝产出 ${FULL_ART_PACK_WIDGET_COINS} 金币（或拥有 5 张全幅异画）`,
     narration: "岛屿中央的星辉高塔为你敞开大门，珍稀的全幅异画在穹顶下流光溢彩——Book! 扩至第 6 页，【全幅包】正式开放！",
     rewardText: "Book! 扩至 6 页，解锁「全幅包」并获赠全幅包券 ×1",
     rewardFreePack: "full_art",
     alreadyUnlockedCoins: 120,
     qualifies: (f) =>
-      (f.uniqueOwned >= 54 && (Number(f.widgetCoinsTotal) || 0) >= 1200) || (Number(f.altOwned) || 0) >= 5,
+      (f.uniqueOwned >= 54 && (Number(f.widgetCoinsTotal) || 0) >= FULL_ART_PACK_WIDGET_COINS) || (Number(f.altOwned) || 0) >= 5,
   },
 ]);
 
@@ -242,6 +248,42 @@ export function normalizeEventGauge(raw?: Partial<EventGauge> | null): EventGaug
   };
 }
 
+export function journeyGaugeMax(eventsDone = 0, thresholdMult = 1): number {
+  let base = EVENT_GAUGE_MAX;
+  if (eventsDone >= 45) base = 220;
+  else if (eventsDone >= 25) base = 170;
+  else if (eventsDone >= 10) base = 130;
+  const modifier = Math.max(0.5, Math.min(1, Number(thresholdMult) || 1));
+  return Math.round(base * modifier);
+}
+
+function addJourneyProgress(gauge: EventGauge, gain: number): void {
+  let pool = gauge.current + gain;
+  while (pool >= gauge.max && gauge.overflowStored < gauge.maxOverflow) {
+    if (pool === gauge.max && gauge.overflowStored === 0) break;
+    pool -= gauge.max;
+    gauge.overflowStored += 1;
+  }
+  gauge.current = Math.min(pool, gauge.max);
+  gauge.ready = gauge.current >= gauge.max || gauge.overflowStored > 0;
+}
+
+export function journeyGaugeForPhase(
+  raw?: Partial<EventGauge> | null,
+  eventsDone = 0,
+  thresholdMult = 1,
+): EventGauge {
+  const gauge = normalizeEventGauge(raw);
+  const max = journeyGaugeMax(eventsDone, thresholdMult);
+  if (gauge.max === max) return gauge;
+  // A full bar is already a departure. Preserve it and any stored departures.
+  const wasFull = gauge.current === gauge.max;
+  gauge.max = max;
+  if (wasFull) gauge.current = max;
+  else if (gauge.current >= max) addJourneyProgress(gauge, 0);
+  return gauge;
+}
+
 /** Finds the next strictly sequential qualified Main Story Chapter (prereqId MUST be completed first!). */
 export function findNextMainStory(
   gauge: EventGauge,
@@ -282,14 +324,16 @@ export function incrementStoryPackCounter(
  * Unified pure progression function supporting 101 详细岛屿地图 (-20% max threshold).
  */
 export function advanceEventProgress(
-  bookState: { eventGauge?: Partial<EventGauge> | null },
+  bookState: { eventGauge?: Partial<EventGauge> | null; stats?: { eventsDone?: number } },
   action: EventProgressAction,
   ctx: { cardsCount?: number; amount?: number; eventGaugeGain?: number; facts?: MainStoryFacts } = {},
   bookMods: { eventProgressMult?: number; eventGaugeThresholdMult?: number } = {},
 ): { gauge: EventGauge; delta: number; becameReady: boolean } {
-  const gauge = normalizeEventGauge(bookState.eventGauge);
-  const thresholdMult = Math.max(0.5, Math.min(1, Number(bookMods.eventGaugeThresholdMult) || 1));
-  gauge.max = Math.max(50, Math.round(EVENT_GAUGE_MAX * thresholdMult));
+  const gauge = journeyGaugeForPhase(
+    bookState.eventGauge,
+    bookState.stats?.eventsDone ?? ctx.facts?.eventsDone,
+    bookMods.eventGaugeThresholdMult,
+  );
   const wasReady = gauge.ready;
   const mult = Math.max(0.5, Number(bookMods.eventProgressMult) || 1);
 
@@ -317,27 +361,18 @@ export function advanceEventProgress(
     case "egg_hatch":
       rawGain = Math.round(30 * mult);
       break;
+    case "bonus_journey":
+      rawGain = gauge.max;
+      break;
     case "move_spell":
-      rawGain = Math.max(gauge.max - gauge.current, gauge.current >= gauge.max ? gauge.max : gauge.max - gauge.current);
+      rawGain = gauge.current >= gauge.max ? gauge.max : gauge.max - gauge.current;
       break;
     case "custom":
       rawGain = Math.round(Math.max(0, Number(ctx.amount) || 0) * mult);
       break;
   }
 
-  let pool = gauge.current + rawGain;
-  let overflow = gauge.overflowStored;
-  while (pool >= gauge.max && overflow < gauge.maxOverflow) {
-    if (pool === gauge.max && overflow === 0) break;
-    pool -= gauge.max;
-    overflow += 1;
-  }
-  if (pool > gauge.max) pool = gauge.max;
-  if (overflow > gauge.maxOverflow) overflow = gauge.maxOverflow;
-
-  gauge.current = pool;
-  gauge.overflowStored = overflow;
-  gauge.ready = gauge.current >= gauge.max || gauge.overflowStored > 0;
+  addJourneyProgress(gauge, rawGain);
   if (ctx.facts) {
     gauge.nextMainStoryId = findNextMainStory(gauge, ctx.facts)?.id ?? null;
   }
@@ -386,6 +421,7 @@ const CASTLE_QUIZ_EVENT = Object.freeze({
 export interface JourneyEventMods {
   eventPositiveBias?: number;
   eventRewardMult?: number;
+  eventGaugeThresholdMult?: number;
   hasIfTvPreview?: boolean;
   hasDarkJade?: boolean;
   hasAlexandrite?: boolean;
@@ -396,10 +432,12 @@ export interface JourneyEventMods {
   hasHealthyVillagers?: boolean;
   hasBlankMap?: boolean;
   hasWanderingRuby?: boolean;
+  activeDeck?: string[];
   gmExcludedIds?: string[];
 }
 
 export interface TriggerJourneyResult {
+  rubyMoved?: boolean;
   kind: "tutorial_duel" | "main_story" | "fortune" | "spell_supply" | "twist" | "duel" | "tv_preview";
   nature?: "fortune" | "negative" | "duel" | "story";
   title: string;
@@ -466,7 +504,8 @@ function applyPostEventPassives(
   mods: JourneyEventMods,
   ownedCardIds?: Set<string>,
 ): void {
-  const deck = Array.isArray(bookState.deck) ? bookState.deck.map(String) : [];
+  const placed = Array.isArray(bookState.deck) ? bookState.deck.map(String) : [];
+  const deck = mods.activeDeck ?? placed;
   const owned = ownedCardIds instanceof Set ? ownedCardIds : new Set<string>();
 
   // Unspoiled hidden easter egg: 100 空白岛屿地图 silently fills over 8 journeys once owned -> 101 详细岛屿地图 + voucher!
@@ -500,8 +539,8 @@ function applyPostEventPassives(
   }
 
   if (mods.hasHealthyVillagers || deck.includes("263")) {
-    res.coinsDelta += 18;
-    res.rewardText += " · 村民感恩 +18 金币";
+    res.coinsDelta += VILLAGER_JOURNEY_COINS;
+    res.rewardText += ` · 村民感恩 +${VILLAGER_JOURNEY_COINS} 金币`;
   }
   if (mods.hasWanderingRuby || deck.includes("076")) {
     if (!bookState.widgets) bookState.widgets = {};
@@ -510,9 +549,10 @@ function applyPostEventPassives(
     const lastIdx = typeof w76.custom?.lastEventSlotIdx === "number" ? w76.custom.lastEventSlotIdx : -1;
     let stale = Math.floor(Number(w76.custom?.staleEvents) || 0);
     if (idx !== lastIdx) {
+      res.rubyMoved = true;
       stale = 0;
       const prevGold = Math.floor(Number(w76.custom?.roamCoins) || 0);
-      w76.custom = { ...(w76.custom || {}), lastEventSlotIdx: idx, staleEvents: 0, roamCoins: prevGold + 45 };
+      w76.custom = { ...(w76.custom || {}), lastEventSlotIdx: idx, staleEvents: 0, roamCoins: prevGold + RUBY_MOVED_COINS };
     } else {
       stale += 1;
       const prevGold = Math.floor(Number(w76.custom?.roamCoins) || 0);
@@ -520,7 +560,7 @@ function applyPostEventPassives(
         ...(w76.custom || {}),
         lastEventSlotIdx: idx,
         staleEvents: stale,
-        roamCoins: stale < 3 ? prevGold + 25 : prevGold,
+        roamCoins: stale < 3 ? prevGold + RUBY_STAYED_COINS : prevGold,
       };
     }
     bookState.widgets["076"] = w76;
@@ -547,6 +587,7 @@ export function triggerJourneyEvent(
   },
   opts: {
     facts: MainStoryFacts;
+    activeDeck?: string[];
     collection?: Record<string, number> | null;
     spellsUsed?: Record<string, number> | null;
     mods?: JourneyEventMods;
@@ -560,9 +601,9 @@ export function triggerJourneyEvent(
 ): TriggerJourneyResult {
   const now = Number.isFinite(Number(opts.now)) ? Number(opts.now) : Date.now();
   const random = typeof opts.random === "function" ? opts.random : Math.random;
-  const mods: JourneyEventMods = opts.mods || {};
+  const mods: JourneyEventMods = { ...opts.mods, activeDeck: opts.activeDeck };
   const tvAction = opts.tvAction || "auto";
-  const gauge = normalizeEventGauge(bookState.eventGauge);
+  const gauge = journeyGaugeForPhase(bookState.eventGauge, opts.facts.eventsDone, mods.eventGaugeThresholdMult);
 
   const gate = evaluateDuelGate({
     firstSpellPackOpened: bookState.firstSpellPackOpened,
@@ -691,7 +732,7 @@ export function triggerJourneyEvent(
   }
 
   // 3. 024 如果电视: when equipped and entering fresh dynamic encounter, return preview first!
-  const hasTv = Boolean(mods.hasIfTvPreview || bookState.deck?.includes("024"));
+  const hasTv = Boolean(mods.hasIfTvPreview || (mods.activeDeck ?? bookState.deck)?.includes("024"));
   if (hasTv && !confirmingPreview) {
     const rolledNature = rollDynamicNature(random, gate, mods);
     const preview = makePreview(rolledNature, false, random);

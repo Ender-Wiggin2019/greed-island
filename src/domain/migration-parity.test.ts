@@ -6,7 +6,7 @@ import {
   applyAdventureAction,
   prepareBookState,
 } from "../adventure-actions.js";
-import { computeCardLevelFromExp } from "./cards-catalog.ts";
+import { CARD_GROWTH_VERSION, computeCardLevelFromExp } from "./cards-catalog.ts";
 import { createLocalGameApi } from "../storage/local-game-api.js";
 import { createMemorySnapshotStore } from "../storage/index.js";
 
@@ -141,6 +141,38 @@ test("Layer-4 Save Migration: 5 historical save archetypes migrate losslessly to
   });
   assert.deepEqual(s5.gmUnlocked, ["-003", "-000"]);
   assert.equal(s5.cushionTargetId, "049");
+});
+
+test("copy-growth hotfix migrates schema-6 progress once and pre-v6 progress directly to the new scale", () => {
+  const now = 1_760_500_000_000;
+  const schema6 = {
+    schemaVersion: 6,
+    cardExp: { "022": 7, "013": 10, "048": 15 },
+    deck: ["022", "013", "048"],
+  };
+  const collection = { "022|normal": 1, "013|normal": 1, "048|normal": 1 };
+  const first = prepBook(schema6, { collection, catalog, catalogById, now }).bookState;
+
+  assert.equal(first.growthVersion, CARD_GROWTH_VERSION);
+  assert.deepEqual(first.cardExp, { "022": 8, "013": 12, "048": 18 });
+  assert.equal(computeCardLevelFromExp(first.cardExp["022"]).level, 4);
+  assert.equal(computeCardLevelFromExp(first.cardExp["013"]).level, 4);
+  assert.equal(computeCardLevelFromExp(first.cardExp["048"]).level, 5);
+
+  const reloaded = prepBook(JSON.parse(JSON.stringify(first)), { collection, catalog, catalogById, now }).bookState;
+  assert.deepEqual(reloaded, first, "the persisted growth marker makes the migration idempotent");
+
+  const legacy = prepBook({ schemaVersion: 5, cardExp: { "022": 32 } }, {
+    collection: { "022|normal": 1 }, catalog, catalogById, now,
+  }).bookState;
+  assert.equal(legacy.growthVersion, CARD_GROWTH_VERSION);
+  assert.equal(legacy.cardExp["022"], 8, "pre-v6 XP maps directly to current Lv.4 progress");
+
+  const future = prepBook({ schemaVersion: 6, growthVersion: 9, cardExp: { "022": 7 } }, {
+    collection: { "022|normal": 1 }, catalog, catalogById, now,
+  }).bookState;
+  assert.equal(future.growthVersion, 9, "a newer imported marker remains monotonic");
+  assert.equal(future.cardExp["022"], 7, "a future growth scale is not rewritten by this runtime");
 });
 
 test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 repair lock, and 024 TV reroll cannot double-fire", () => {

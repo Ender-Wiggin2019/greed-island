@@ -791,6 +791,8 @@ export const MAX_EXTRA_CARDS = 5;
  *   unownedBoost: true — weight ×2 for cards not in ownedCardIds (1038 名单)
  *   allowedCardIds: optional card-id allowlist applied after pool/sever filtering
  *   recordedCardIds: card IDs already discovered for event-gated stereo cards
+ *   uniqueWithinPack: when true, each main/extra draw removes its card from the
+ *     remaining pool; if the pool is short, only the remaining unique cards are returned
  * `pack.forceAlt` packs (full_art, stereo_art) always return variant "alt".
  */
 export function drawPack(
@@ -812,6 +814,7 @@ export function drawPack(
     unownedBoost = false,
     unownedWeightMult = 1,
     allowedCardIds = null,
+    uniqueWithinPack = false,
     recordedCardIds = ownedCardIds,
   } = {},
 ) {
@@ -854,6 +857,8 @@ export function drawPack(
       return weight * mult;
     });
   };
+  // Keep the ordinary-pack path byte-for-byte equivalent in its weighted
+  // choices: only no-repeat openings rebuild weights as cards leave the pool.
   const baseWeights = boostWeights(pool, cardDropWeights(pool, pack, safeLuck));
   const forceAlt = Boolean(pack.forceAlt);
   const effectiveAngelBreath = Boolean(hasAngelBreath);
@@ -870,8 +875,6 @@ export function drawPack(
   //  3. 025 Risky Dice unlocks into the draw pool once 013 is owned, guaranteed within the first 20 PAID packs.
   const catalogHasPassbook = catalog.some((c) => String(c?.id) === LUCK_PASSBOOK_CARD_ID)
     && !severedSet.has(LUCK_PASSBOOK_CARD_ID);
-  const passbookPoolIndex = pool.findIndex((c) => String(c.id) === LUCK_PASSBOOK_CARD_ID);
-  const dicePoolIndex = pool.findIndex((c) => String(c.id) === RISK_DICE_CARD_ID);
   const ownedOrDrawn = ownedSet ? new Set(ownedSet) : null;
   const priorPacks = Math.max(
     0,
@@ -883,8 +886,16 @@ export function drawPack(
 
   const draws = [];
   const pitySlotIndexes = new Set();
+  let remainingPool = pool;
 
   for (let index = 0; index < baseCount + extraCount; index += 1) {
+    if (remainingPool.length === 0) break;
+    const drawPool = uniqueWithinPack ? remainingPool : pool;
+    const drawWeights = uniqueWithinPack
+      ? boostWeights(drawPool, cardDropWeights(drawPool, pack, safeLuck))
+      : baseWeights;
+    const passbookPoolIndex = drawPool.findIndex((c) => String(c.id) === LUCK_PASSBOOK_CARD_ID);
+    const dicePoolIndex = drawPool.findIndex((c) => String(c.id) === RISK_DICE_CARD_ID);
     let picked = null;
 
     // Evaluate internal 013/025 pity at most once per paid pack (multi-card packs count as 1 pack, not 3 draws!).
@@ -896,33 +907,34 @@ export function drawPack(
       if (!ownsPassbook && passbookPoolIndex >= 0) {
         const chance = passbookInternalChance(packNumber);
         if (chance >= 1 || normalizedRandom(random) < chance) {
-          picked = pool[passbookPoolIndex];
+          picked = drawPool[passbookPoolIndex];
           pitySlotIndexes.add(index);
         }
       } else if ((!catalogHasPassbook || ownsPassbook) && !ownsDice && dicePoolIndex >= 0) {
         // Stage 2: Only after owning 013 — soft boost + 20-paid-pack hard pity for 025 Risky Dice
         const chance = diceInternalChance(packNumber);
         if (chance >= 1 || normalizedRandom(random) < chance) {
-          picked = pool[dicePoolIndex];
+          picked = drawPool[dicePoolIndex];
           pitySlotIndexes.add(index);
         }
       }
     }
 
     if (!picked) {
-      let weights = baseWeights;
+      let weights = drawWeights;
       // Strictly gate 025 behind owning 013 when both exist in the catalog (so 013 ALWAYS comes first!)
       if (
         ownedOrDrawn &&
         catalogHasPassbook &&
         !ownedOrDrawn.has(LUCK_PASSBOOK_CARD_ID) &&
+        (!uniqueWithinPack || passbookPoolIndex >= 0) &&
         dicePoolIndex >= 0 &&
-        pool.length > 1
+        drawPool.length > 1
       ) {
-        weights = baseWeights.slice();
+        weights = drawWeights.slice();
         weights[dicePoolIndex] = 0;
       }
-      picked = pickWeighted(pool, weights, random);
+      picked = pickWeighted(drawPool, weights, random);
     }
 
     if (ownedOrDrawn) {
@@ -931,6 +943,10 @@ export function drawPack(
     const draw = { id: picked.id, variant: rollVariant(effectiveAlt) };
     if (index >= baseCount) draw.extra = true;
     draws.push(draw);
+    if (uniqueWithinPack) {
+      const pickedId = String(picked.id);
+      remainingPool = remainingPool.filter((card) => String(card.id) !== pickedId);
+    }
   }
 
   // Max-Luck (100/100) Golden Guarantee: ensure at least 1 card is A/S/SS or Full-Art Alt!
@@ -951,9 +967,12 @@ export function drawPack(
         }
       }
       if (replaceIdx >= 0) {
+        const currentId = String(draws[replaceIdx]?.id ?? "");
+        const drawnIds = new Set(draws.map((draw) => String(draw.id)));
         const rarePool = pool.filter((c) => {
           const r = canonicalRankKey(c);
-          return r === "SS" || r === "S" || r === "A";
+          return (r === "SS" || r === "S" || r === "A")
+            && (!uniqueWithinPack || !drawnIds.has(String(c.id)) || String(c.id) === currentId);
         });
         if (rarePool.length > 0) {
           const rareWeights = boostWeights(rarePool, cardDropWeights(rarePool, { ...pack, filter: "rare" }, safeLuck));

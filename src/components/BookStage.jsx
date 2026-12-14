@@ -38,9 +38,9 @@ import {
 } from "./book/binder-model";
 import {
   MAX_BOOK_CARDS,
-  MAX_BOOK_SLOTS,
   evaluateBookDeck,
 } from "../book-engine";
+import { BOOK_MAX_PAGES } from "../domain/book-limits.ts";
 import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
 import { hasCardTag } from "../domain/card-tags.ts";
@@ -99,7 +99,7 @@ import "../styles/greed-book.css";
  * onSever(cardId, on) → Promise · onTutorialBack().
  * ============================================================================ */
 
-const GRID_CELLS = MAX_BOOK_CARDS; // 5 × 2 pockets are always drawn: room to grow is visible
+const GRID_CELLS = MAX_BOOK_CARDS; // 4 × 6 pockets at the 24-card cap; longer trays scroll on desktop
 const MOBILE_QUERY = "(max-width: 760px)";
 // Phone: how long a finger rests on a binder sleeve before it lifts (shorter
 // than the OS long-press menu, long enough that a scroll swipe never grabs).
@@ -217,7 +217,7 @@ function useFlip(rootRef, orderKey, enabled) {
 }
 
 function PageMeter({ layout, overflowCount = 0, nextUnlock, onLockedTap }) {
-  const { capacity, basePages, pagesUsed } = layout;
+  const { capacity, basePages, pagesUsed, requiredPages = pagesUsed, overCapacity = false } = layout;
   const beads = [];
   for (let i = 0; i < capacity; i += 1) {
     const fill = Math.max(0, Math.min(1, pagesUsed - i));
@@ -229,16 +229,17 @@ function PageMeter({ layout, overflowCount = 0, nextUnlock, onLockedTap }) {
       />,
     );
   }
-  const full = overflowCount > 0;
+  const full = overCapacity || overflowCount > 0;
+  const overBy = Math.max(0, Number(requiredPages) - Number(capacity));
   return (
     <div
       className={"gb-meter" + (full ? " is-over" : pagesUsed >= capacity ? " is-full" : "")}
-      aria-label={`页数 ${fmtNum(pagesUsed)} / ${capacity}${full ? `，${overflowCount} 张放不下` : ""}`}
+      aria-label={`页数 ${fmtNum(pagesUsed)} / ${capacity}${full ? `，需要 ${fmtNum(requiredPages)} 页${overflowCount ? `，${overflowCount} 张放不下` : ""}` : ""}`}
     >
       <small className="gb-meter-label">页数</small>
       <span className="gb-beads">
         {beads}
-        {nextUnlock && capacity < MAX_BOOK_SLOTS && (
+        {nextUnlock && capacity < BOOK_MAX_PAGES && (
           <button
             type="button"
             className="gb-bead is-locked"
@@ -253,6 +254,7 @@ function PageMeter({ layout, overflowCount = 0, nextUnlock, onLockedTap }) {
         {fmtNum(pagesUsed)}
         <small>/{capacity}</small>
       </b>
+      {overBy > 0 && <small className="gb-meter-over">+{fmtNum(overBy)}页</small>}
     </div>
   );
 }
@@ -652,8 +654,10 @@ export default function BookStage({
       capacity: pipeline.totalCapacity,
       basePages: deckEval.baseSlots,
       pagesUsed: pipeline.usedPages,
+      requiredPages: pipeline.requiredPages,
+      overCapacity: pipeline.overCapacity,
     }),
-    [deckEval.baseSlots, pipeline.totalCapacity, pipeline.usedPages],
+    [deckEval.baseSlots, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, pipeline.usedPages],
   );
 
   const vaultById = useMemo(() => new Map((deckEval.vaults || []).map((v) => [v.cardId, v])), [deckEval.vaults]);
@@ -891,6 +895,10 @@ export default function BookStage({
   const executeSaveDraft = useCallback(
     async ({ closeAfter = false } = {}) => {
       if (savingDraft) return false;
+      if (pipeline.overCapacity) {
+        reject(`页数不够：需要 ${fmtNum(pipeline.requiredPages)} 页，当前只有 ${fmtNum(pipeline.totalCapacity)} 页`);
+        return false;
+      }
       setSavingDraft(true);
       try {
         await onSaveDeck?.(deck, {
@@ -913,17 +921,21 @@ export default function BookStage({
         setSavingDraft(false);
       }
     },
-    [currentDraftPresetId, deck, onSaveDeck, performClose, presets, savingDraft, say],
+    [currentDraftPresetId, deck, onSaveDeck, performClose, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, presets, reject, savingDraft, say],
   );
 
   const requestConfirmDraft = useCallback(() => {
     if (!isDraftDirty) return;
+    if (pipeline.overCapacity) {
+      reject(`页数不够：需要 ${fmtNum(pipeline.requiredPages)} 页，当前只有 ${fmtNum(pipeline.totalCapacity)} 页`);
+      return;
+    }
     if (draftDiff.hasUnclaimedLoss) {
       setUnclaimedModalOpen(true);
       return;
     }
     void executeSaveDraft({ closeAfter: false });
-  }, [draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty]);
+  }, [draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, reject]);
 
   const discardDraft = useCallback(() => {
     dirtyRef.current = false;
@@ -1202,6 +1214,17 @@ export default function BookStage({
     // Resting on the sticky 出战 dock never scrolls: that is a drop target.
     const tick = () => {
       if (dragRef.current !== d) return;
+      const refreshHit = () => {
+        forgetDropBoxes(d);
+        const hit = hitTest(d.x, d.y);
+        const key = hitKey(hit);
+        d.lastHit = hit;
+        if (key !== d.hoverKey) {
+          d.hoverKey = key;
+          setHover(hit);
+        }
+      };
+      let scrolled = false;
       const stage = stageRef.current;
       if (stage && stage.scrollHeight > stage.clientHeight + 2 && !d.lastHit?.dock) {
         const r = stage.getBoundingClientRect();
@@ -1216,18 +1239,27 @@ export default function BookStage({
         if (v !== 0) {
           const before = stage.scrollTop;
           stage.scrollTop = before + v;
-          if (stage.scrollTop !== before) {
-            forgetDropBoxes(d);
-            const hit = hitTest(d.x, d.y);
-            const key = hitKey(hit);
-            d.lastHit = hit;
-            if (key !== d.hoverKey) {
-              d.hoverKey = key;
-              setHover(hit);
-            }
+          scrolled = stage.scrollTop !== before;
+        }
+      }
+      // Desktop keeps >3 rows in a bounded tray. Carrying a card near that
+      // tray's edge scrolls its own grid so the later pockets remain droppable.
+      const pockets = pocketsRef.current;
+      if (pockets && pockets.scrollHeight > pockets.clientHeight + 2 && !d.lastHit?.dock) {
+        const r = pockets.getBoundingClientRect();
+        if (d.y >= r.top && d.y <= r.bottom) {
+          const edge = Math.min(72, Math.max(32, r.height * 0.22));
+          let v = 0;
+          if (d.y < r.top + edge) v = -Math.min(18, Math.ceil((r.top + edge - d.y) / 4) + 1);
+          else if (d.y > r.bottom - edge) v = Math.min(18, Math.ceil((d.y - (r.bottom - edge)) / 4) + 1);
+          if (v !== 0) {
+            const before = pockets.scrollTop;
+            pockets.scrollTop = before + v;
+            scrolled = scrolled || pockets.scrollTop !== before;
           }
         }
       }
+      if (scrolled) refreshHit();
       d.raf = requestAnimationFrame(tick);
     };
     d.raf = requestAnimationFrame(tick);
@@ -1419,7 +1451,7 @@ export default function BookStage({
         if (!ps) return slot;
         return {
           ...slot,
-          overflow: Boolean(ps.overflow),
+          overflow: ps.active === false,
           pageCost: ps.pageCost,
           free: ps.pageCost === 0,
         };
@@ -1429,14 +1461,19 @@ export default function BookStage({
   const nextUnlock = deckEval.nextUnlock;
   const cells = [];
   slots.forEach((slot) => cells.push({ type: "card", slot }));
+  const freePageCells = Math.ceil(Math.max(0, Number(pipeline.emptyPages ?? pipeline.totalCapacity - pipeline.usedPages)) - 1e-6);
   const emptyCount = Math.max(
     0,
-    Math.min(GRID_CELLS - cells.length, Math.floor(pipeline.totalCapacity - pipeline.usedPages + 1e-6)),
+    Math.min(
+      GRID_CELLS - cells.length,
+      Math.max(freePageCells, cells.length < GRID_CELLS ? 1 : 0),
+    ),
   );
   for (let i = 0; i < emptyCount; i += 1) cells.push({ type: "empty" });
-  if (nextUnlock && pipeline.totalCapacity < MAX_BOOK_SLOTS && cells.length < GRID_CELLS) cells.push({ type: "locked" });
-  // Desktop draws whole rows (2 or 3 × 4) so room to grow stays visible; phone hides sealed spares.
-  const pocketRows = Math.min(3, Math.max(2, Math.ceil(cells.length / 4)));
+  if (nextUnlock && pipeline.totalCapacity < BOOK_MAX_PAGES && cells.length < GRID_CELLS) cells.push({ type: "locked" });
+  // Desktop keeps cards legible and gives the tray its own scroll after three rows;
+  // phone overrides this to let the Book! sheet remain the single scroll owner.
+  const pocketRows = Math.max(2, Math.ceil(cells.length / 4));
   while (cells.length < pocketRows * 4) cells.push({ type: "sealed" });
   const firstEmptyCell = cells.findIndex((c) => c.type === "empty");
 
@@ -1790,11 +1827,12 @@ export default function BookStage({
             onClick={scrollToBattle}
             tabIndex={dockStuck ? 0 : -1}
             aria-hidden={!dockStuck || undefined}
-            aria-label={`出战页 ${deck.length} 张，页数 ${fmtNum(pageLayout.pagesUsed)} / ${pageLayout.capacity}。回到出战页`}
+            aria-label={`出战页 ${deck.length} / ${MAX_BOOK_CARDS} 张，页数 ${fmtNum(pageLayout.pagesUsed)} / ${pageLayout.capacity}。回到出战页`}
           >
             <span className="gb-mdock-label">
               <BookDeckGlyph size={15} />
               <b>出战</b>
+              <small>{deck.length}/{MAX_BOOK_CARDS}</small>
             </span>
             <span className="gb-mdock-thumbs" aria-hidden="true">
               {slots.map((slot) => (
@@ -1925,7 +1963,7 @@ export default function BookStage({
                   BATTLE PAGE · <b>P.01</b>
                 </small>
                 <h2>出战页</h2>
-                <p className="gb-battle-sub">放进来的卡才会生效</p>
+                <p className="gb-battle-sub">放进来的卡才会生效 · 最多 {MAX_BOOK_CARDS} 张</p>
               </div>
               <PageMeter layout={pageLayout} overflowCount={overflowCount} nextUnlock={nextUnlock} onLockedTap={lockedTapSay} />
             </header>
@@ -1994,7 +2032,12 @@ export default function BookStage({
               <div
                 ref={pocketsRef}
                 key={`shake-${shake}`}
-                className={"gb-pockets" + (shake ? " is-shake" : "") + (hover?.zone === "pocket" ? " is-target" : "")}
+                className={
+                  "gb-pockets" +
+                  (shake ? " is-shake" : "") +
+                  (hover?.zone === "pocket" ? " is-target" : "") +
+                  (pocketRows > 3 ? " is-scrollable" : "")
+                }
                 style={{ "--rows": pocketRows }}
                 role="list"
                 aria-label="出战格"

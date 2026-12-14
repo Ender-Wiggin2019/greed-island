@@ -13,6 +13,7 @@ import {
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
 import { CONSUMABLE_SPECS, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
+import { SLIMMING_POTION_ID, slimmingTargets } from "../domain/book-limits.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
 import type {
   ActiveBuffBadge,
@@ -206,7 +207,7 @@ export default function LiveWorkbench({
   const damagedConsumables = useMemo(() => {
     const list: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string; rank?: string; number?: string; hasAltArt?: boolean }> = [];
     for (const cid of ownedCardIds) {
-      if (!isConsumableCard(cid)) continue;
+      if (cid === SLIMMING_POTION_ID || !isConsumableCard(cid)) continue;
       const stock = safeBook.consumables?.[cid];
       const spec = CONSUMABLE_SPECS[cid];
       const card = cardsById?.get(cid);
@@ -399,6 +400,7 @@ export default function LiveWorkbench({
           deckViews={views}
           ownedDuplicates={ownedDuplicates}
           ownedCards={ownedCardsList}
+          slimmedCardIds={activeDrawerView.cardId === SLIMMING_POTION_ID ? slimmingTargets(safeBook.activeOverlays, now) : undefined}
           damagedConsumables={damagedConsumables}
           severableCards={severableCards}
           unlockedPacks={unlockedPacks}

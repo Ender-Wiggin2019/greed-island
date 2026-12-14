@@ -13,6 +13,21 @@ import {
 } from "./widgets-engine.ts";
 import { commitBookPresetDraft } from "./book-presets.ts";
 import { applyRiskDiceRoll } from "../game-rules.js";
+import { ECONOMY } from "./economy-config.ts";
+
+test("photo payouts cap historical rewards and Blue Planet shares its treasury cap with mimicry", () => {
+  const photo: WidgetEngineBookState = { deck: ["056"], stats: { lastBigCoinGain: 2_000_000 } };
+  const photoResult = interactWithWidget(photo, { cardId: "056", action: "primary" }, { now: 2_000_000, random: () => 0 });
+  assert.equal(photoResult.coinsDelta, 90);
+  assert.equal(photo.stats?.lastBigCoinGain, 2_000_000);
+
+  const buffs = evaluateActiveBuffs({
+    deck: ["048", "081", "035", "076"],
+    widgets: { "035": { cardId: "035", targetCardId: "081" } },
+  }, { now: 2_000_000, basePages: 6, ownedCardIds: Array.from({ length: 140 }, (_, i) => String(i)) });
+  assert.equal(buffs.treasuryCoinMult, 2);
+  assert.ok((buffs.pipeline.byCardId.get("076")?.effectiveMult ?? 0) > 2, "gem aura still applies");
+});
 
 test("a full tree awards usable vouchers even with a stale pack list, and hidden E-H companions boost 008/046 silently", () => {
   const now = 2_000_000;
@@ -193,6 +208,36 @@ test("004 美肌温泉 accumulates alt-art meter and triggers player-chosen 10-m
   assert.equal(expired.altBurstMult, 1);
 });
 
+test("066 view blocks new grants at three active legacy slots and reopens after expiry", () => {
+  const now = 11_000_000;
+  const overlay = (id: string, expiresAt?: number) => ({
+    id: `slim-${id}-${expiresAt ?? "permanent"}`,
+    cardId: "066",
+    kind: "slim_zero_page" as const,
+    label: "瘦身",
+    detail: "瘦身",
+    accent: "leaf" as const,
+    targetCardId: id,
+    ...(expiresAt === undefined ? {} : { expiresAt }),
+  });
+  const state: WidgetEngineBookState = {
+    deck: ["066"],
+    consumables: { "066": { remaining: 5, max: 5, lockedByRepair: false } },
+    activeOverlays: [overlay("049", now + 100), overlay("050", now + 100), overlay("051", now + 100)],
+  };
+  const ctx = {
+    now,
+    collection: { "066|normal": 1, "066|alt": 0 },
+    ownedCardIds: new Set(["066"]),
+  };
+  const blocked = evaluateWidgetViews(state, ctx).find((view) => view.cardId === "066")!;
+  assert.equal(blocked.ready, false);
+  assert.match(blocked.statusLine, /旧版瘦身效果/);
+
+  const reopened = evaluateWidgetViews(state, { ...ctx, now: now + 101 });
+  assert.equal(reopened.find((view) => view.cardId === "066")?.ready, true);
+});
+
 test("020 心度计 deterministic clock test: midnight-to-7am zero actions awards sleep gold once per day, midnight action voids it", () => {
   // Day 1 at 23:30 local
   const day1Night = new Date(2026, 11, 10, 23, 30, 0).getTime();
@@ -268,22 +313,24 @@ test("long-cycle sanctuaries (005, 012, 017, 029) work end-to-end and 012 protec
   assert.equal(claimed.grantedCards[0].id, "263");
 });
 
-test("078 孤独的蓝宝石 solo ×3 speed & double gold, 022 fixed 3-cap, 014 sever cap 2/4/6/8/10, and pack hooks", () => {
+test("078 孤独的蓝宝石 caps empty-page bonus, removes solo speed/double price, and raises solo storage", () => {
   const now = 50_000_000;
   const soloState: WidgetEngineBookState = {
     deck: ["078"],
     widgets: { "078": { cardId: "078", accrualAt: now - 10 * 60_000 } },
   };
   const views = evaluateWidgetViews(soloState, { now, basePages: 5 });
-  assert.match(views[0].statusLine, /绝对孤独/);
+  assert.match(views[0].statusLine, /独自出战/);
+  assert.equal(views[0].maxCharges, ECONOMY.sapphireSoloCharges);
+  assert.equal(views[0].charges, 2, "solo sapphire keeps the normal 5-minute interval");
   const soloClaim = interactWithWidget(soloState, { cardId: "078", action: "primary" }, { now, basePages: 5 });
-  assert.ok(soloClaim.coinsDelta >= 200);
+  assert.equal(soloClaim.coinsDelta, 72, "level 1: 2 charges × 22 × (1 + 4 empty pages × 16%)");
 
   // 014 sever cap scales by card level (Lv.3 -> 6 slots)
   const severState: WidgetEngineBookState = { deck: ["014"], cardExp: { "014": 3 } };
   assert.equal(evaluateActiveBuffs(severState, { now }).severCap, 6);
 
-  // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, 037 egg, and 089 tax proportionally with packWeight
+  // Pack open hook scales 004 altMeter, 054 powder, 027 stamps, 037 egg, and 089 tax by actual paid spend
   const packState: WidgetEngineBookState = { deck: ["004", "054", "027", "089", "077", "037"] };
   const hook = onPackOpenedWidgetsHook(packState, {
     draws: [{ id: "049", variant: "alt" }],
@@ -312,6 +359,115 @@ test("078 孤独的蓝宝石 solo ×3 speed & double gold, 022 fixed 3-cap, 014 
   });
   assert.equal(packState.altMeter?.value, 24);
   assert.equal(packState.widgets!["027"].custom?.stamps, 4);
+});
+
+test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and feedback", () => {
+  const now = 55_000_000;
+
+  const pond: WidgetEngineBookState = { deck: ["008"], widgets: { "008": { cardId: "008" } } };
+  const stocked = interactWithWidget(pond, { cardId: "008", action: "pond_stock" }, { now, basePages: 3 });
+  assert.equal(stocked.eventProgressDelta, 0, "seeding a pond does not advance the journey");
+  const immature = evaluateWidgetViews(pond, { now, basePages: 3, cardIds: ["008"] })[0];
+  assert.equal(immature.ready, false);
+  assert.match(immature.statusLine, /尚未繁殖/);
+  assert.throws(
+    () => interactWithWidget(pond, { cardId: "008", action: "pond_harvest" }, { now, basePages: 3 }),
+    /尚未繁殖/,
+  );
+  const firstHarvest = interactWithWidget(
+    pond,
+    { cardId: "008", action: "pond_harvest" },
+    { now: now + 4 * 60_000, basePages: 3 },
+  );
+  assert.equal(firstHarvest.coinsDelta, 14, "level 1 single pond sells only the two fish beyond the seed");
+  assert.equal(firstHarvest.eventProgressDelta, 15);
+
+  const catalogState: WidgetEngineBookState = {
+    deck: ["093"],
+    widgets: { "093": { cardId: "093", charges: 1, accrualAt: now } },
+  };
+  const catalogPay = interactWithWidget(
+    catalogState,
+    { cardId: "093", action: "primary" },
+    { now, basePages: 3, ownedCardIds: new Set(Array.from({ length: 40 }, (_, i) => `owned-${i}`)) },
+  );
+  assert.equal(catalogPay.coinsDelta, 25, "12 + floor(30 × .40 + 10 × .15) at level 1");
+
+  const beetle: WidgetEngineBookState = { deck: ["053", "049"] };
+  const beetleOpts = {
+    draws: [{ id: "022" }],
+    ownedBefore: new Set<string>(),
+    chargeCost: 239,
+    isPaid: true,
+    packWeight: 1,
+    now,
+  };
+  const noBeetle = onPackOpenedWidgetsHook(beetle, beetleOpts);
+  assert.equal(noBeetle.bonusCoins, 0);
+  assert.equal(beetle.widgets!["053"].custom?.beetlePoints, 239);
+  const beetlePay = onPackOpenedWidgetsHook(beetle, { ...beetleOpts, chargeCost: 1 });
+  assert.equal(beetlePay.bonusCoins, ECONOMY.beetlePerCreature * 2, "053 and 049 are both active creatures");
+  assert.equal(beetle.widgets!["053"].custom?.beetlePoints, 0);
+
+  const ruby: WidgetEngineBookState = {
+    deck: ["048", "076"],
+    widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } }, "048": { cardId: "048" } },
+  };
+  const rubyPay = interactWithWidget(ruby, { cardId: "076", action: "primary" }, { now, basePages: 6 });
+  assert.equal(rubyPay.coinsDelta, 128, "ruby applies the 0.60 exponent to the effective 1.50 multiplier");
+  assert.equal(rubyPay.eventProgressDelta, 0, "claiming ruby never advances the journey");
+  const rubyPreview = evaluateWidgetViews(
+    {
+      deck: ["048", "076"],
+      economy: { availableCents: 5_000, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } }, "048": { cardId: "048" } },
+    },
+    { now, basePages: 6 },
+  )[0];
+  assert.equal(rubyPreview.progressLabel, "+50", "ruby preview uses the shared return allowance");
+  const rubyNoBudget = evaluateWidgetViews(
+    {
+      deck: ["076"],
+      economy: { availableCents: 0, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } } },
+    },
+    { now, basePages: 3 },
+  )[0];
+  assert.equal(rubyNoBudget.ready, false, "do not expose a zero-coin claim");
+  assert.equal(rubyNoBudget.progressLabel, "待返奖");
+
+  const tax: WidgetEngineBookState = {
+    deck: ["048", "089"],
+    widgets: { "048": { cardId: "048" }, "089": { cardId: "089", custom: { taxCoins: 10, taxPaid: 100 } } },
+  };
+  const taxPay = interactWithWidget(tax, { cardId: "089", action: "primary" }, { now, basePages: 6 });
+  assert.equal(taxPay.coinsDelta, 35, "legacy tax survives alongside 16% + 14% progressive paid-spend tax");
+  assert.equal(taxPay.eventProgressDelta, 0, "claiming tax never advances the journey");
+  assert.equal(tax.widgets!["089"].custom?.taxCoins, 0);
+  assert.equal(tax.widgets!["089"].custom?.taxPaid, 0);
+  assert.ok(Number(tax.widgets!["089"].custom?.taxRemainder) > 0);
+  const taxPreview = evaluateWidgetViews(
+    {
+      deck: ["048", "089"],
+      economy: { availableCents: 500, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      widgets: { "048": { cardId: "048" }, "089": { cardId: "089", custom: { taxCoins: 10, taxPaid: 100 } } },
+    },
+    { now, basePages: 6 },
+  )[0];
+  assert.equal(taxPreview.progressLabel, "5", "tax preview uses the shared return allowance");
+
+  const fractionalTax: WidgetEngineBookState = {
+    deck: ["089"],
+    widgets: { "089": { cardId: "089", custom: { taxPaid: 1, taxRemainder: 0 } } },
+  };
+  const fractionalView = evaluateWidgetViews(fractionalTax, { now, basePages: 3 })[0];
+  assert.equal(fractionalView.ready, false, "fractional-only tax must not expose a zero-coin claim CTA");
+  assert.match(fractionalView.statusLine, /小数已保留/);
+  assert.throws(
+    () => interactWithWidget(fractionalTax, { cardId: "089", action: "primary" }, { now, basePages: 3 }),
+    /整枚金币/,
+  );
+  assert.equal(fractionalTax.widgets!["089"].custom?.taxPaid, 1, "a zero-coin tax attempt keeps the ledger");
 });
 
 test("025 Risky Dice chip parity (base 5 + capacity sub-affix) and 073 Dark Jade curse deflection", () => {

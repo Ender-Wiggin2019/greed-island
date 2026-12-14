@@ -24,6 +24,8 @@ import FlyFxLayer from "./components/FlyFxLayer.tsx";
 import { CoinText } from "./components/CoinText";
 import { celebrateCoins, holdCoins, releaseCoins } from "./utils/coin-fx";
 import Dialog from "./components/Dialog";
+import { CardAdjustmentsPage, CardAdjustmentsDialog } from "./components/CardAdjustments.jsx";
+import { pendingCardAdjustmentReleases } from "./domain/card-adjustment-notices.js";
 import Auth from "./components/Auth";
 import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
@@ -139,7 +141,7 @@ const basePages = {
   license: { title: "通行证", art: "passport" },
 };
 
-const validPages = new Set([...Object.keys(basePages), "album", "admin", "recover", "help"]);
+const validPages = new Set([...Object.keys(basePages), "album", "admin", "recover", "help", "card-adjustments"]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
@@ -247,6 +249,7 @@ function Game({ fromTitle }) {
   const [legacyGate, setLegacyGate] = useState({ status: "idle", legacy: null, userId: null });
   const [now, setNow] = useState(Date.now);
   const [unreadNotices, setUnreadNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
+  const [dismissedAdjustments, setDismissedAdjustments] = useState({});
   const sawTutorialRef = useRef(false);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const updateReady = useSyncExternalStore(subscribeUpdateReady, isUpdateReady);
@@ -410,6 +413,9 @@ function Game({ fromTitle }) {
       new Map(collection.map((c) => [c.card.id + "-" + c.variant, c.copies])),
     [collection],
   );
+  const heldCardIds = useMemo(() => new Set(
+    collection.filter((entry) => Number(entry.copies) > 0).map(({ card }) => String(card.id)),
+  ), [collection]);
 
   const ownedCardIds = useMemo(() => {
     const s = new Set(collection.filter(({ card }) => card.type !== "gm").map(({ card }) => card.id));
@@ -426,6 +432,11 @@ function Game({ fromTitle }) {
     }
     return s;
   }, [collection, session?.book?.catalogAltUnlocked, session?.bookState?.catalogAltUnlocked]);
+  const fullArtRemaining = useMemo(() => {
+    const pack = packsById.get("full_art");
+    if (!pack || !session?.user?.id || cards.length === 0) return null;
+    return eligibleCards(cards, pack).filter((card) => !altCardIds.has(String(card.id))).length;
+  }, [altCardIds, cards, packsById, session?.user?.id]);
   const stereoUnlocked = useMemo(() => {
     const ids = new Set(session?.bookState?.catalogStereoUnlocked || session?.book?.catalogStereoUnlocked || []);
     // The receipt arrives before the collection refresh. Hide a sold-out
@@ -436,10 +447,10 @@ function Game({ fromTitle }) {
     return ids;
   }, [opening, session?.book?.catalogStereoUnlocked, session?.bookState?.catalogStereoUnlocked]);
   const stereoEligibleIds = useMemo(() => new Set(
-    eligibleCards(cards, packsById.get("stereo_art"), { recordedCardIds: ownedCardIds }).map((card) => String(card.id)),
+    eligibleCards(cards, packsById.get("stereo_art"), { recordedCardIds: ownedCardIds }).map(card => String(card.id)),
   ), [cards, ownedCardIds, packsById]);
   const stereoArtRemaining = !session?.user?.id || !cards.length ? null
-    : Array.from(stereoEligibleIds).filter((id) => !stereoUnlocked.has(id)).length;
+    : Array.from(stereoEligibleIds).filter(id => !stereoUnlocked.has(id)).length;
   const ownedTypes = ownedCardIds.size;
   const storyProgress = useMemo(() => getStoryProgress(ownedCardIds), [ownedCardIds]);
   const collectibleCount = useMemo(
@@ -582,6 +593,7 @@ function Game({ fromTitle }) {
 
   function buy(pack, expectedCost = pack.cost) {
     if (buyLock.current || !session?.user?.id || parsePage() !== "shop") return;
+    if (pack.id === "full_art" && fullArtRemaining === 0) return;
     if (pack.id === "stereo_art" && stereoArtRemaining === 0) return;
     // "Again" finishes the previous receipt, then presents a new sealed
     // wrapper. Closing that wrapper is free and cannot replay the last pack.
@@ -650,7 +662,7 @@ function Game({ fromTitle }) {
       // A failed refresh after an acknowledged purchase must not discard
       // the confirmed stage. Only remove the still-unpaid wrapper.
       setOpening((current) => current === opening ? null : current);
-      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.code === "STEREO_ART_EXHAUSTED" || e.status === 401) {
+      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.code === "STEREO_ART_EXHAUSTED" || e.code === "FULL_ART_EXHAUSTED" || e.status === 401) {
         await refresh().catch(() => {});
       }
       setError(e.message);
@@ -1434,12 +1446,20 @@ function Game({ fromTitle }) {
   // New players see the 3-step tutorial first; the changelog is news only to
   // returning players, so a save that walks the tutorial marks it read.
   const noticeTutorialStep = session?.adventure?.tutorial?.step ?? "done";
-  const showNotices =
+  const adjustmentNotices = useMemo(() => pendingCardAdjustmentReleases(
+    session?.bookState?.cardAdjustmentNotices ?? session?.book?.cardAdjustmentNotices,
+    heldCardIds,
+  ).filter(({ id }) => !dismissedAdjustments[session?.user?.id]?.includes(id)), [
+    session?.bookState?.cardAdjustmentNotices,
+    session?.book?.cardAdjustmentNotices,
+    session?.user?.id,
+    heldCardIds,
+    dismissedAdjustments,
+  ]);
+  const canShowNotice =
     init === "ready" &&
-    unreadNotices.length > 0 &&
     Boolean(session?.starterClaimed) &&
     noticeTutorialStep === "done" &&
-    !sawTutorialRef.current &&
     !opening &&
     !detail &&
     !modal &&
@@ -1447,9 +1467,26 @@ function Game({ fromTitle }) {
     !adventureStage &&
     !duelBriefing &&
     !tvPreview &&
-    !journeyNotice &&
-    page !== "help" &&
-    page !== "recover";
+    !journeyNotice;
+  const showAdjustmentNotices =
+    canShowNotice && page === "shop" && growthShow?.mode !== "modal" && adjustmentNotices.length > 0;
+  const showNotices =
+    canShowNotice && !sawTutorialRef.current && unreadNotices.length > 0 &&
+    !["help", "recover", "card-adjustments"].includes(page);
+  const closeAdjustmentNotices = useCallback(() => {
+    const userId = session?.user?.id;
+    const releaseIds = adjustmentNotices.map(({ id }) => id);
+    if (!userId || releaseIds.length === 0) return;
+    setDismissedAdjustments((previous) => ({
+      ...previous,
+      [userId]: [...new Set([...(previous[userId] || []), ...releaseIds])],
+    }));
+    // Only the acknowledgement changes. Do not replace wallet or collection
+    // state with a session that could race another action after dismissal.
+    void api("adventure/ack", {
+      method: "POST", body: { kind: "card-adjustments", releaseIds, expectedUserId: userId },
+    }).catch(() => {});
+  }, [adjustmentNotices, session?.user?.id]);
   const closeNotices = useCallback(() => {
     markAnnouncementsSeen(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY);
     setUnreadNotices([]);
@@ -1539,9 +1576,9 @@ function Game({ fromTitle }) {
   // Acknowledge the unlock, then show a sealed gift. Never convert this
   // action to a paid purchase if another tab already used the voucher.
   const openUnlockedPack = async () => {
-    const first = unlockEntries.find((entry) => entry.gifted !== false);
-    if (!first) return;
+    const first = unlockEntries.find((entry) => entry.gifted !== false && !(entry.id === "full_art" && fullArtRemaining === 0));
     await ackAllUnlocks();
+    if (!first) return;
     const pack = packsById.get(first.id);
     if (pack) buy(pack, 0);
   };
@@ -1555,7 +1592,7 @@ function Game({ fromTitle }) {
         : null;
   const journeyReady = Boolean(adventure?.eventGauge?.ready) && !activeTrip;
   const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
-    (sum, [id, n]) => sum + (packsById.has(id) ? Math.max(0, Number(n) || 0) : 0),
+    (sum, [id, n]) => sum + (packsById.has(id) && id !== "stereo_art" && !(id === "full_art" && fullArtRemaining === 0) ? Math.max(0, Number(n) || 0) : 0),
     0,
   );
   const shopAlert = Boolean(session?.starterClaimed) && Boolean(activeTrip || journeyReady || freePackTotal > 0);
@@ -1647,7 +1684,7 @@ function Game({ fromTitle }) {
 
   // Keep the existing save chooser, v1 migration prompt and recovery pages reachable.
   const showArrival = init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
-    !["recover", "help", "admin"].includes(page) && legacyGate.status !== "pending";
+    !["recover", "help", "admin", "card-adjustments"].includes(page) && legacyGate.status !== "pending";
   // Keep the title in place while we determine where this memory card starts.
   if (fromTitle && (init === "loading" || (showArrival && !readyForStarter))) return <SoundTitle loading />;
   if (showArrival) {
@@ -1760,13 +1797,13 @@ function Game({ fromTitle }) {
               <a
                 className="hud-icon-btn gi-help-btn"
                 href="#help"
-                aria-label={unreadNotices.length > 0 ? "帮助与公告（有新公告）" : "帮助与公告"}
-                title={unreadNotices.length > 0 ? "帮助与公告 · 有新公告" : "帮助与公告"}
+                aria-label={unreadNotices.length > 0 || adjustmentNotices.length > 0 ? "帮助与公告（有新公告）" : "帮助与公告"}
+                title={unreadNotices.length > 0 || adjustmentNotices.length > 0 ? "帮助与公告 · 有新公告" : "帮助与公告"}
                 aria-current={page === "help" ? "page" : undefined}
                 onClick={() => playClick()}
               >
                 <HelpSealGlyph size={18} />
-                {unreadNotices.length > 0 && <span className="gi-unread-tag" aria-hidden="true">新</span>}
+                {(unreadNotices.length > 0 || adjustmentNotices.length > 0) && <span className="gi-unread-tag" aria-hidden="true">新</span>}
               </a>
 
               <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置与记忆卡"
@@ -1868,6 +1905,7 @@ function Game({ fromTitle }) {
                     ladder={adventure?.packLadder}
                     unlockedPacks={session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
+                    fullArtRemaining={fullArtRemaining}
                     stereoArtRemaining={stereoArtRemaining}
                     stereoUnlocked={stereoUnlocked}
                     stereoEligibleIds={stereoEligibleIds}
@@ -1883,7 +1921,7 @@ function Game({ fromTitle }) {
             </>
           )}
 
-          {init === "loading" && (
+          {init === "loading" && page !== "card-adjustments" && (
             <div role="status" className="loading">
               正在点亮玛莎多拉魔法灯火…
             </div>
@@ -2019,9 +2057,20 @@ function Game({ fromTitle }) {
             </div>
           )}
 
+          {page === "card-adjustments" && (
+            <CardAdjustmentsPage
+              ownedCardIds={heldCardIds}
+              onBack={() => {
+                playClick();
+                window.location.hash = "help";
+              }}
+            />
+          )}
+
           {(page === "shop" || page === "help") && (
             <nav className="gi-site-links" aria-label="帮助">
               <a href="#help" onClick={() => playClick()}>帮助与公告</a>
+              <a href="#card-adjustments" onClick={() => playClick()}>卡牌调整</a>
               <a href="#recover" onClick={() => playClick()}>兑换码</a>
             </nav>
           )}
@@ -2065,6 +2114,7 @@ function Game({ fromTitle }) {
             inspecting={Boolean(detail)}
             opening={opening}
             packConfig={packsById.get(opening.pack.id)}
+            fullArtRemaining={fullArtRemaining}
             stereoArtRemaining={stereoArtRemaining}
             firstArrival={Boolean(session?.bookState?.islandPass)}
             coins={displayedCoins}
@@ -2394,6 +2444,7 @@ function Game({ fromTitle }) {
             spells={adventure?.spells}
             onTriggerEasterEgg={triggerEasterEgg}
             severed={adventure?.sever?.active ? adventure.sever.cards : []}
+            fullArtRemaining={fullArtRemaining}
             stereoArtRemaining={stereoArtRemaining}
             stereoUnlocked={stereoUnlocked}
             stereoEligibleIds={stereoEligibleIds}
@@ -2409,6 +2460,15 @@ function Game({ fromTitle }) {
             onVisitCard={visitToraemon}
             onOpenStarter={openStarter}
             onClose={close}
+          />
+        ) : showAdjustmentNotices ? (
+          <CardAdjustmentsDialog
+            releases={adjustmentNotices}
+            onClose={closeAdjustmentNotices}
+            onOpenPage={() => {
+              closeAdjustmentNotices();
+              window.location.hash = "card-adjustments";
+            }}
           />
         ) : showNotices ? (
           <AnnouncementDialog

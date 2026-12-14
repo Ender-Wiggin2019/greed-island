@@ -22,11 +22,11 @@ import "../styles/shop-stereo.css";
  *     adventure.sever.active ? adventure.sever.cards : []). When omitted it
  *     falls back to book.sever.cards if book.sever.active; those cards are
  *     skipped exactly like the draw does.
- *   + stereoUnlocked / stereoEligibleIds keep the dedicated premium pool
- *     independent in the preview.
+ *   + fullArtRemaining / stereoArtRemaining and stereoUnlocked /
+ *     stereoEligibleIds keep the two premium pools independent in the preview.
  *
  * The pool comes from game-rules `eligibleCards` (→ pack-ladder `packPool`), so
- * the 15 event-reserved cards are never listed; odds use `summarizePackOdds`
+ * event-reserved cards require prior discovery for stereo. Odds use `summarizePackOdds`
  * with the same pool. 全幅包 shows its guaranteed full-art line instead of a rate.
  * ========================================================================== */
 
@@ -67,6 +67,7 @@ export default function PoolDialog({
   onOpenDice = null,
   spells = null,
   onTriggerEasterEgg = null,
+  fullArtRemaining = null,
   stereoArtRemaining = null,
   stereoUnlocked = null,
   stereoEligibleIds = null,
@@ -98,6 +99,27 @@ export default function PoolDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cards, pack, severedKey, stereo, ownedCardIds, stereoEligibleSet, stereoUnlockedSet],
   );
+  const recordedAltIds = useMemo(() => {
+    const ids = new Set(
+      (Array.isArray(book?.catalogAltUnlocked) ? book.catalogAltUnlocked : []).map(String),
+    );
+    if (owned instanceof Map) {
+      for (const key of owned.keys()) {
+        const value = String(key);
+        if (value.endsWith("-alt")) ids.add(value.slice(0, -4));
+      }
+    } else if (owned && typeof owned === "object") {
+      for (const key of Object.keys(owned)) {
+        if (key.endsWith("-alt")) ids.add(key.slice(0, -4));
+      }
+    }
+    return ids;
+  }, [book?.catalogAltUnlocked, owned]);
+  const remainingFullArt = forceAlt
+    ? fullArtRemaining != null && Number.isFinite(Number(fullArtRemaining))
+      ? Math.max(0, Math.floor(Number(fullArtRemaining)))
+      : eligibleCards.filter((card) => !recordedAltIds.has(String(card.id))).length
+    : null;
   const stereoRecordedCount = stereo
     ? (stereoEligibleSet.size > 0
       ? Array.from(stereoEligibleSet).filter((id) => stereoUnlockedSet.has(id)).length
@@ -113,12 +135,17 @@ export default function PoolDialog({
     : null;
   const packOdds = useMemo(
     () => {
-      if (!stereo) return summarizePackOdds(cards, pack, 0, { severed: severedIds });
-      const options = { severed: severedIds, recordedCardIds: ownedCardIds };
-      return summarizePackOdds(eligibleCards, pack, luck, options);
+      const options = { severed: severedIds };
+      if (stereo) options.recordedCardIds = ownedCardIds;
+      const source = stereo
+        ? eligibleCards
+        : forceAlt
+          ? cards.filter((card) => !recordedAltIds.has(String(card.id)))
+          : cards;
+      return summarizePackOdds(source, pack, stereo ? luck : 0, options);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cards, pack, severedKey, stereo, ownedCardIds, eligibleCards, luck],
+    [cards, pack, severedKey, forceAlt, recordedAltIds, stereo, ownedCardIds, eligibleCards, luck],
   );
   // Reserved event cards are only ever pocket (slot) cards; spell pools never had them.
   const mayHoldReserved = pack?.filter !== "spell";
@@ -175,15 +202,18 @@ export default function PoolDialog({
         {forceAlt && (
           <p className="pool-guarantee pk-full_art">
             <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />
-            必出全幅异画 · 双词条槽 · A 阶起
+            必出未重复全幅异画 · 双词条槽 · A 阶起
             <AffixPrismGlyph size={15} />
+            <span className="pool-guarantee-count">
+              {remainingFullArt > 0 ? `剩余 ${remainingFullArt} 种` : "本卡池已收齐"}
+            </span>
           </p>
         )}
         <p className="pool-info">
           {stereo
             ? <>每包从未收录的 S★ 或 SS★ 立体全幅中抽取 <b>1</b> 张</>
             : <>每包按原作稀有度抽取 <b>{pack.cardsPerPack}</b> 张
-              {forceAlt ? "，张张都是全幅异画" : "，每张都有机会邂逅全幅异画"}</>}
+              {forceAlt ? "，每张从尚未记录的全幅异画中抽取" : "，每张都有机会邂逅全幅异画"}</>}
           {hasPassbook && luck > 0 && (
             <>
               （<GreedRingGlyph size={12} className="inline-glyph" /> 幸运存折正在积蓄好运）
@@ -226,7 +256,6 @@ export default function PoolDialog({
           storyProgress={storyProgress}
           card={selectedCard}
           initialVariant={selected.variant}
-          stereoUnlocked={stereoUnlocked}
           owned={owned}
           ownedCardIds={ownedCardIds}
           book={book}
@@ -238,6 +267,7 @@ export default function PoolDialog({
           onOpenDice={onOpenDice}
           spells={spells}
           onTriggerEasterEgg={onTriggerEasterEgg}
+          stereoUnlocked={stereoUnlocked}
           onVisitSeries={onClose}
         />
       )}

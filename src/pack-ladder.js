@@ -7,6 +7,7 @@
 
 // The asset manifest is data-only. Never include a card before its layered
 // edition is registered. Normal alt ownership does not unlock this finish.
+import { ECONOMY } from "./domain/economy-config.ts";
 import { PARALLAX_CARD_BY_ID, STEREO_FULL_ART_PACK_ID } from "./utils/parallax-cards.ts";
 
 /* ---------- Card-id sets this module owns ---------- */
@@ -38,7 +39,9 @@ export const CREATURE_CARD_IDS = new Set([
 const STARTER_CREATURE_ID = "022";
 
 export const RARE_PACK_RANKS = Object.freeze(["SS", "S", "A"]);
-export const STEREO_ART_PACK_WIDGET_COINS = 2000;
+export const RARE_PACK_WIDGET_COINS = ECONOMY.rareWidgetCoins;
+export const FULL_ART_PACK_WIDGET_COINS = ECONOMY.fullArtWidgetCoins;
+export const STEREO_ART_PACK_WIDGET_COINS = ECONOMY.stereoWidgetCoins;
 export const STEREO_ART_PACK_ID = STEREO_FULL_ART_PACK_ID;
 
 // Same-pack echo rewards may grant a standard full art, never another
@@ -87,7 +90,7 @@ const LADDER_SOURCE = [
     filter: "rare",
     cardType: "slot", ranks: RARE_PACK_RANKS,
     matchAll: true,
-    unlock: [cond("collected", 38, "收录 38 种非咒语卡"), cond("widgetCoins", 480, "秘宝产出 480 金币")],
+    unlock: [cond("collected", 38, "收录 38 种非咒语卡"), cond("widgetCoins", RARE_PACK_WIDGET_COINS, `秘宝产出 ${RARE_PACK_WIDGET_COINS} 金币`)],
     gift: true,
   },
   {
@@ -99,16 +102,16 @@ const LADDER_SOURCE = [
     gift: true,
   },
   {
-    id: "full_art", name: "全幅包", en: "FULL ART PACK", cost: 480, cardsPerPack: 1,
+    id: "full_art", name: "全幅包", en: "FULL ART PACK", cost: ECONOMY.fullArtCost, cardsPerPack: 1,
     packWeight: 24, eventGaugeGain: 100, altMeterGain: 100, altChance: 1, luckScale: 1, dupExpMult: 2,
     filter: "slot",
     forceAlt: true, affixTable: "fullArt", affixFloor: "A",
     matchAll: true,
-    unlock: [cond("collected", 54, "收录 54 种非咒语卡"), cond("widgetCoins", 1200, "秘宝产出 1200 金币")],
+    unlock: [cond("collected", 54, "收录 54 种非咒语卡"), cond("widgetCoins", FULL_ART_PACK_WIDGET_COINS, `秘宝产出 ${FULL_ART_PACK_WIDGET_COINS} 金币`)],
     gift: true,
   },
   {
-    id: STEREO_ART_PACK_ID, name: "立体全幅包", en: "STEREO FULL ART", cost: 1680, cardsPerPack: 1,
+    id: STEREO_ART_PACK_ID, name: "立体全幅包", en: "STEREO FULL ART", cost: ECONOMY.stereoArtCost, cardsPerPack: 1,
     packWeight: 24, eventGaugeGain: 100, altMeterGain: 100, altChance: 1, luckScale: 1, dupExpMult: 2,
     filter: "stereo", forceAlt: true, affixTable: "fullArt", affixFloor: "A",
     matchAll: true,

@@ -52,7 +52,7 @@ test("ladder lists the 8 packs in contract order with short names, costs, card c
       ["pure_slot", "指定包", 40, 1],
       ["rare", "稀有包", 90, 1],
       ["slot_trio", "指定三连", 110, 3],
-      ["full_art", "全幅包", 480, 1],
+      ["full_art", "全幅包", 420, 1],
       ["stereo_art", "立体全幅包", 1680, 1],
     ],
   );
@@ -93,8 +93,10 @@ test("ladder lists the 8 packs in contract order with short names, costs, card c
 
 test("pack-ladder.js imports no other rule module", () => {
   const source = readFileSync(new URL("../pack-ladder.js", import.meta.url), "utf8");
-  // Only the data-only manifest of finished layered prints is allowed.
-  assert.doesNotMatch(source.replace('import { PARALLAX_CARD_BY_ID, STEREO_FULL_ART_PACK_ID } from "./utils/parallax-cards.ts";', ""), /^\s*import\s/m);
+  // The manifest and the balance sheet are data-only. Neither may import a rule engine.
+  const config = readFileSync(new URL("../domain/economy-config.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(config, /^\s*import\s/m);
+  assert.doesNotMatch(source.replace('import { ECONOMY } from "./domain/economy-config.ts";', "").replace('import { PARALLAX_CARD_BY_ID, STEREO_FULL_ART_PACK_ID } from "./utils/parallax-cards.ts";', ""), /^\s*import\s/m);
   assert.doesNotMatch(source, /\brequire\(/);
 });
 
@@ -294,20 +296,20 @@ test("unlock conditions for spell / dorias / pure_slot / rare / slot_trio / full
   assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: [...itemsAndNineteen, "050"], eventsDone: 10 }).unlocked, true);
   assert.equal(packUnlockProgress("pure_slot", { ownedCardIds: [], slotOwnedCount: 20, eventsDone: 10 }).unlocked, true);
 
-  // rare: 38 collectible cards AND 480 widget coins
-  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(37), widgetCoinsTotal: 480 }).unlocked, false);
-  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(38), widgetCoinsTotal: 479 }).unlocked, false);
-  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(38), widgetCoinsTotal: 480 }).unlocked, true);
+  // rare: 38 collectible cards AND 350 widget coins
+  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(37), widgetCoinsTotal: 350 }).unlocked, false);
+  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(38), widgetCoinsTotal: 349 }).unlocked, false);
+  assert.equal(packUnlockProgress("rare", { ownedCardIds: slotIds(38), widgetCoinsTotal: 350 }).unlocked, true);
 
   // slot_trio: 1500 pack spend AND 38 slot cards
   assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(38), packCoinsSpent: 1490 }).unlocked, false);
   assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(37), packCoinsSpent: 1500 }).unlocked, false);
   assert.equal(packUnlockProgress("slot_trio", { ownedCardIds: slotIds(38), packCoinsSpent: 1500 }).unlocked, true);
 
-  // full_art: 54 collectible cards AND 1200 widget coins
-  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(53), widgetCoinsTotal: 1200 }).unlocked, false);
-  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(54), widgetCoinsTotal: 1199 }).unlocked, false);
-  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(54), widgetCoinsTotal: 1200 }).unlocked, true);
+  // full_art: 54 collectible cards AND 700 widget coins
+  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(53), widgetCoinsTotal: 700 }).unlocked, false);
+  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(54), widgetCoinsTotal: 699 }).unlocked, false);
+  assert.equal(packUnlockProgress("full_art", { ownedCardIds: slotIds(54), widgetCoinsTotal: 700 }).unlocked, true);
   // value is clamped to target for progress bars
   const over = packUnlockProgress("full_art", { ownedCardIds: slotIds(60), widgetCoinsTotal: 1500 });
   assert.ok(over.conditions.every((c) => c.value === c.target && c.done));
@@ -432,9 +434,9 @@ test("packLadderView exposes per-pack progress for the session payload", () => {
   assert.equal(at("spell").gifted, true);
   assert.equal(at("spell").matchAll, true);
   assert.equal(Number(at("spell").best.toFixed(4)), Number(((5 / 10 + 1 / 2) / 2).toFixed(4)));
-  assert.equal(at("rare").conditions[1].value, 200); // 秘宝产出 200/480
+  assert.equal(at("rare").conditions[1].value, 200); // 秘宝产出 200/350
   assert.equal(at("slot_trio").conditions[0].value, 140); // 累计购包 140/1500 金币
-  assert.equal(at("full_art").cost, 480);
+  assert.equal(at("full_art").cost, 420);
   assert.equal(at("stereo_art").gifted, false);
   assert.equal(at("full_art").name, "全幅包");
 });

@@ -17,7 +17,7 @@ test("effectLineAtLevel resolves ranges to the level value", () => {
 });
 
 test("buildGrowthEntry walks every level crossed as a bar segment", () => {
-  // 022: thresholds [0,1,3,7,15]; 0 → 4 exp = Lv.1 → Lv.3 (1/4 into Lv.3)
+  // 022: thresholds [0,1,3,8,18]; 0 → 4 exp = Lv.1 → Lv.3 (1/5 into Lv.3)
   const e = buildGrowthEntry("022", 0, 4);
   assert.ok(e);
   assert.equal(e.fromLevel, 1);
@@ -27,8 +27,8 @@ test("buildGrowthEntry walks every level crossed as a bar segment", () => {
     e.segments.map((s) => [s.level, s.levelUp]),
     [[1, true], [2, true], [3, false]],
   );
-  assert.equal(e.segments.at(-1)?.to, 0.25);
-  assert.equal(e.toNext, 3);
+  assert.equal(e.segments.at(-1)?.to, 0.2);
+  assert.equal(e.toNext, 4);
   assert.deepEqual(e.stat && [e.stat.from, e.stat.to, e.stat.unit], ["16", "29", "coin"]);
 });
 
@@ -38,7 +38,7 @@ test("a gain without level-up keeps one partial segment", () => {
   assert.equal(e.leveledUp, false);
   assert.equal(e.segments.length, 1);
   assert.equal(e.segments[0].from, 0);
-  assert.equal(e.segments[0].to, 0.25);
+  assert.equal(e.segments[0].to, 0.2);
 });
 
 test("maxing out ends on a full MAX bar", () => {

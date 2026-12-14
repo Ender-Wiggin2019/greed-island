@@ -40,7 +40,7 @@ export { Coin };
  *   preview(pack)  — open the pool dialog
  *   unlockedPacks  — session.book.unlockedPacks (fallback + union with the ladder)
  *   freePacks      — { [packId]: n } free vouchers
- *   stereoArtRemaining — live stereo collection count
+ *   fullArtRemaining / stereoArtRemaining — separate live collection counts
  *   stereoUnlocked / stereoEligibleIds — optional stereo progress fallback
  *   discountRate revealReady />
  *
@@ -557,6 +557,7 @@ export default function PackCounter({
   discountRate = 0,
   streakDiscount = null,
   activeTempBuffs = null,
+  fullArtRemaining = null,
   stereoArtRemaining = null,
   stereoUnlocked = null,
   stereoEligibleIds = null,
@@ -626,6 +627,7 @@ export default function PackCounter({
     if (!eligible) return null;
     return eligible.filter((id) => !unlocked.has(id)).length;
   }, [stereoEligibleIds, stereoUnlocked]);
+  const fullArtComplete = fullArtRemaining != null && Number.isFinite(Number(fullArtRemaining)) && Number(fullArtRemaining) <= 0;
   const stereoRemaining = stereoArtRemaining != null && Number.isFinite(Number(stereoArtRemaining))
     ? Math.max(0, Math.floor(Number(stereoArtRemaining)))
     : stereoRemainingFromSets;
@@ -635,9 +637,13 @@ export default function PackCounter({
       const rate = effectiveRateForPack(entry.id, discountRate, streakDiscount, activeTempBuffs);
       return coins >= effectivePackCost(entry.cost, rate, { maxRate: 0.8 });
     };
-    const candidates = visiblePacks.filter(({ id }) => id !== "stereo_art" || !stereoArtComplete);
+    const candidates = visiblePacks.filter(({ id }) => (
+      id !== "full_art" || !fullArtComplete
+    ) && (
+      id !== "stereo_art" || !stereoArtComplete
+    ));
     return (defaultShopPack(candidates, safeFreePacks, canOpen) ?? visiblePacks[0])?.id ?? null;
-  }, [visiblePacks, safeFreePacks, coins, discountRate, streakDiscount, activeTempBuffs, stereoArtComplete]);
+  }, [visiblePacks, safeFreePacks, coins, discountRate, streakDiscount, activeTempBuffs, fullArtComplete, stereoArtComplete]);
   const pack =
     visiblePacks.find(({ id }) => id === selectedId) ||
     visiblePacks.find(({ id }) => id === defaultId) ||
@@ -707,8 +713,9 @@ export default function PackCounter({
   const isFresh = freshIds.has(pack.id);
   const fullArt = isFullArtPack(pack);
   const stereo = isStereoPack(pack);
+  const fullArtSoldOut = fullArt && fullArtComplete;
   const stereoArtSoldOut = stereo && stereoArtComplete;
-  const soldOut = stereoArtSoldOut;
+  const soldOut = fullArtSoldOut || stereoArtSoldOut;
   const affordable = !soldOut && (freeCount > 0 || coins >= chargeCost);
   const stereoShortfall = stereo && !soldOut && freeCount === 0 && coins < chargeCost
     ? Math.max(0, chargeCost - coins)
@@ -750,6 +757,8 @@ export default function PackCounter({
   const buyLabel =
     pendingId === pack.id
       ? "正在取包…"
+      : fullArtSoldOut
+        ? "全幅异画已收齐"
       : stereoArtSoldOut
         ? "立体全幅已收齐"
       : freeCount > 0
@@ -895,12 +904,12 @@ export default function PackCounter({
               </>
             ) : fullArt ? (
               <>
-                <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> 必出全幅异画</span>
+                <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> 必出未重复全幅异画</span>
                 <span><AffixPrismGlyph size={14} /> 双词条槽 · A 阶起</span>
               </>
             ) : (
               Number.isFinite(altPct) && (
-                <span><Sparkles size={14} strokeWidth={2.2} /> 异画 {Number((altPct * 100).toFixed(1))}%</span>
+                <span><Sparkles size={14} strokeWidth={2.2} /> 单张基础异画 {Number((altPct * 100).toFixed(1))}%</span>
               )
             )}
           </div>
@@ -916,7 +925,7 @@ export default function PackCounter({
             onClick={purchase}
             disabled={busy || !affordable}
           >
-            <span className="counter-buy-label">{buyLabel}</span>
+            <span className="counter-buy-label"><CoinText text={buyLabel} /></span>
             <PackPrice cost={pack.cost} discountedCost={discountedCost} freeCount={freeCount} />
           </button>
 

@@ -12,6 +12,7 @@ import { thumbURL } from "../game.js";
 import type { WidgetInteractionPayload, WidgetRuntimeView, SubAffix } from "../domain/types.ts";
 import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
 import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
+import { SLIMMING_POTION_ID, canSlimCard } from "../domain/book-limits.ts";
 import { PAUSE_PRESERVE_CARD_IDS } from "../domain/card-tags.ts";
 import { describeSubAffix } from "../domain/sub-affixes.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
@@ -34,6 +35,7 @@ export interface WidgetDrawerModalProps {
   deckViews: WidgetRuntimeView[];
   ownedDuplicates?: Array<{ cardId: string; name: string; copies: number; rank?: string; number?: string; hasAltArt?: boolean; subAffixes?: SubAffix[] }>;
   ownedCards?: DrawerOwnedCard[];
+  slimmedCardIds?: string[];
   damagedConsumables?: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string; rank?: string; number?: string; hasAltArt?: boolean }>;
   severableCards?: Array<{ cardId: string; name: string; severed: boolean; rank?: string; number?: string; hasAltArt?: boolean }>;
   unlockedPacks?: Array<{ id: string; name: string }>;
@@ -66,6 +68,7 @@ export default function WidgetDrawerModal({
   deckViews,
   ownedDuplicates = [],
   ownedCards = [],
+  slimmedCardIds = [],
   damagedConsumables = [],
   severableCards = [],
   unlockedPacks,
@@ -1117,7 +1120,9 @@ export default function WidgetDrawerModal({
         <span className="gi-eyebrow">鱼塘 · {view.progressLabel}</span>
         <p className="gi-wmodal-desc">
           {hasFish
-            ? `池中已有 ${view.charges} 尾鱼正在持续繁殖（最多 24 尾），随时可整塘捕捞变现。`
+            ? view.ready
+              ? `池中已有 ${view.charges} 尾鱼正在持续繁殖（最多 24 尾），留下 2 尾鱼苗后可捕捞其余鱼群。`
+              : `池中已有 ${view.charges} 尾鱼正在持续繁殖；至少繁殖出第 3 尾后才能捕捞。`
             : "鱼塘空空如也，先投放首批 2 尾鱼苗，放着就会不断繁殖。"}
         </p>
       </div>
@@ -1135,10 +1140,10 @@ export default function WidgetDrawerModal({
         <button
           type="button"
           className="gi-btn"
-          disabled={busy || !hasFish}
+          disabled={busy || !hasFish || !view.ready}
           onClick={(e) => submit({ cardId, action: "pond_harvest" }, e.currentTarget)}
         >
-          捕捞换金币
+          {view.ready ? "捕捞换金币" : "鱼苗尚未繁殖"}
         </button>
       </div>
     );
@@ -1184,6 +1189,7 @@ export default function WidgetDrawerModal({
         </button>
       );
     } else {
+      const isSlimming = cardId === SLIMMING_POTION_ID;
       const candidates =
         spec.needsTarget === "widget_card"
           ? [
@@ -1197,7 +1203,9 @@ export default function WidgetDrawerModal({
               })),
               ...deckOwnedCards.filter((c) => c.cardId !== cardId && !otherDeck.some((d) => d.cardId === c.cardId)),
             ]
-          : deckOwnedCards.filter((c) => c.cardId !== cardId);
+          : deckOwnedCards.filter((c) => (
+            c.cardId !== cardId && (!isSlimming || (canSlimCard(c.cardId) && !slimmedCardIds.includes(c.cardId)))
+          ));
       const effTarget = candidates.some((c) => c.cardId === selectedTarget) ? selectedTarget : candidates[0]?.cardId || "";
       const picked = candidates.find((c) => c.cardId === effTarget);
       const items: CardPickerItem[] = candidates.map((c) => ({
@@ -1212,12 +1220,14 @@ export default function WidgetDrawerModal({
             ? c.subAffixes?.length
               ? "24 小时全词条升 SS"
               : "暂无副词条"
-            : "设为目标",
+            : isSlimming ? "永久少占 1 页" : "设为目标",
       }));
       bodyContent = (
         <div className="gi-wmodal-stage-pad">
-          <span className="gi-eyebrow">选择目标卡牌 · 还能用 {view.progressLabel}，耗尽后消失（图鉴保留）</span>
-          <CardPickerGrid items={items} selectedId={effTarget} selectTone="coral" onSelect={(cid) => setSelectedTarget(cid)} />
+          <span className="gi-eyebrow">{isSlimming ? `已减页 ${view.progressLabel}` : `选择目标卡牌 · 还能用 ${view.progressLabel}，耗尽后消失（图鉴保留）`}</span>
+          {isSlimming && !view.ready
+            ? <p className="gi-wmodal-desc">{view.statusLine}</p>
+            : <CardPickerGrid items={items} selectedId={effTarget} selectTone="coral" onSelect={(cid) => setSelectedTarget(cid)} />}
         </div>
       );
       footerContent = (
@@ -1227,7 +1237,7 @@ export default function WidgetDrawerModal({
           disabled={busy || !view.ready || !effTarget}
           onClick={(e) => submit({ cardId, action: "primary", targetCardId: effTarget }, e.currentTarget)}
         >
-          {spec.actionLabel}「{picked?.name || ""}」（余 {view.charges}）
+          {isSlimming ? (picked ? `用 1 瓶为「${picked.name}」减页` : "选择减页卡牌") : `${spec.actionLabel}「${picked?.name || ""}」（余 ${view.charges}）`}
         </button>
       );
     }

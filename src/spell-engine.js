@@ -1,6 +1,8 @@
+import { ECONOMY } from "./domain/economy-config.ts";
+
 /* v4 spells / battles / events / relics (docs/gameplay-v4.md §7).
  *
- * Pure JS, deterministic given ctx.random, no imports (contract §7.5). Every
+ * Deterministic given ctx.random and the shared balance sheet. Every
  * outside table or helper arrives through `ctx`:
  *   ctx = { random, now, wallet, collection, owned, catalogById, regularCards,
  *           battleMods, eventMods, bookState?,
@@ -2711,20 +2713,20 @@ function finishEvent(bookState, delta) {
 export const MAX_RELICS = 3;
 
 export const RELICS = Object.freeze({
-  gold_dust_bag: Object.freeze({ id: "gold_dust_bag", name: "金粉袋子", max: 100, start: 0,
-    text: "重复卡可分解成金粉，满 100 克换 320 金币与稀有包券" }),
+  gold_dust_bag: Object.freeze({ id: "gold_dust_bag", name: "金粉袋子", max: ECONOMY.dustPerVoucher, start: 0,
+    text: `重复卡可分解成金粉，每 ${ECONOMY.dustPerVoucher} 克换 1 张指定包券` }),
   bounty: Object.freeze({ id: "bounty", name: "绝兹绝拉悬赏令", max: 3, start: 0,
     text: "再赢 3 场对决，兑现 200 金币与稀有包券" }),
   bisky_notes: Object.freeze({ id: "bisky_notes", name: "比司吉修行笔记", max: 5, start: 0,
     text: "接下来 5 次照料秘宝，Book! 成长卡经验 +1" }),
   sealed_wine: Object.freeze({ id: "sealed_wine", name: "封坛生酒券", max: 8, start: 0,
-    text: "再拆 8 包后开封，卖得 260 金币" }),
+    text: "再拆 8 包后开封，按返奖额度最多获得 260 金币" }),
   countdown: Object.freeze({ id: "countdown", name: "生命之音倒计时", max: 4, start: 4,
     text: "4 包内赢 1 场对决或施放「净化」拆弹，否则爆炸" }),
 });
 
 const GOLD_DUST_GRAMS = Object.freeze({ SS: 30, S: 22, A: 15, B: 10, C: 8, D: 6, E: 5, F: 5, G: 4, H: 4 });
-const GOLD_DUST_BURST = 100;
+const GOLD_DUST_BURST = ECONOMY.dustPerVoucher;
 
 function addRelic(bookState, relicId, ctx) {
   const adv = bookState.adventure;
@@ -2772,9 +2774,10 @@ export function relicsOnPackOpen(bookState, ctx = {}) {
     if (relic.id === "sealed_wine") {
       relic.value = (Number(relic.value) || 0) + 1;
       if (relic.value >= RELICS.sealed_wine.max) {
-        delta.coins += 260;
+        const sale = ctx.awardCoins ? ctx.awardCoins(260) : 260;
+        delta.coins += sale;
         removeRelic(bookState, relic.id);
-        appendText(delta, "封坛生酒开封，卖得 260 金币。");
+        appendText(delta, `封坛生酒开封，卖得 ${sale} 金币。`);
         delta.relicEvents.push({ id: relic.id, kind: "complete" });
       } else {
         delta.relicEvents.push({ id: relic.id, kind: "progress", value: relic.value });
@@ -2871,10 +2874,9 @@ export function salvageDuplicates(bookState, { cardId, variant = "normal", count
   let burst = null;
   appendText(delta, `${n} 张「${card.name}」化作 ${grams} 克金粉。`);
   if (times > 0) {
-    delta.coins += 320 * times;
-    addPack(delta, "rare", times);
-    burst = { coins: 320 * times, packId: "rare", times };
-    appendText(delta, `金粉袋子装满了：${320 * times} 金币与稀有包券。`);
+    addPack(delta, "pure_slot", times);
+    burst = { coins: 0, packId: "pure_slot", times };
+    appendText(delta, `金粉袋子装满了，获得指定包券 ×${times}。`);
   }
   return Object.assign(delta, { grams, goldDust: dust, burst });
 }

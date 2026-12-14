@@ -485,6 +485,7 @@ export default function Opening({
   opening,
   firstArrival = false,
   packConfig,
+  fullArtRemaining = null,
   stereoArtRemaining = null,
   coins = 0,
   busy = false,
@@ -2497,9 +2498,10 @@ export default function Opening({
       ? 0
       : effectivePackCost(packConfig.cost, buyAgainRate, { maxRate: 0.8 })
     : Infinity;
+  const fullArtComplete = packConfig?.id === "full_art" && fullArtRemaining === 0;
   const stereoArtComplete = packConfig?.id === "stereo_art" && stereoArtRemaining === 0;
   const canBuyAgain =
-    Boolean(onBuyAgain && packConfig) && !stereoArtComplete && (buyAgainFreeCount > 0 || coins >= buyAgainCost) && !busy;
+    Boolean(onBuyAgain && packConfig) && !fullArtComplete && !stereoArtComplete && (buyAgainFreeCount > 0 || coins >= buyAgainCost) && !busy;
 
   // Every visible card (base + arrived 叠张 / 诞生 / 附赠) sits full-size side-by-side in one fan.
   const fanCountClass = visibleIndices.length <= 5 ? `fan-count-${visibleIndices.length}` : "fan-count-many";
@@ -2863,7 +2865,7 @@ export default function Opening({
                         ? `Lv.${castItem.entry?.newLevel || 2} 升阶达成!`
                         : castItem.isStereo
                           ? `立体全幅 · EXP +${castItem.entry.dupExpGain}`
-                          : castItem.isAlt && Number(castItem.entry.dupExpGain) >= 6
+                          : castItem.isAlt
                           ? `全幅异画 · EXP +${castItem.entry.dupExpGain}`
                           : `重复卡 · EXP +${castItem.entry.dupExpGain}`}
                     </span>
@@ -3435,8 +3437,8 @@ export default function Opening({
                     }}
                   >
                     <RotateCcw size={16} />
-                    <span>{stereoArtComplete ? "立体全幅已收齐" : busy ? "取包中…" : buyAgainFreeCount > 0 ? `免费再开 ×${buyAgainFreeCount}` : "再来一包"}</span>
-                    {!stereoArtComplete && buyAgainFreeCount <= 0 && (
+                    <span>{fullArtComplete ? "全幅已收齐" : stereoArtComplete ? "立体全幅已收齐" : busy ? "取包中…" : buyAgainFreeCount > 0 ? `免费再开 ×${buyAgainFreeCount}` : "再来一包"}</span>
+                    {!fullArtComplete && !stereoArtComplete && buyAgainFreeCount <= 0 && (
                       <span className="dock-cost">
                         <Coin size="sm" />
                         {buyAgainCost < packConfig.cost && <s className="pack-cost-strike">{packConfig.cost}</s>}

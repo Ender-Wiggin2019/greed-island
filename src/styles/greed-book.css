@@ -530,6 +530,11 @@
   white-space: nowrap;
 }
 .gb-meter-count small { font: 400 12px/1 var(--font-num); color: var(--on-night-2); }
+.gb-meter-over {
+  color: var(--coral-deep);
+  font: 400 11px/1 var(--font-num);
+  white-space: nowrap;
+}
 .gb-meter.is-over { background: color-mix(in srgb, var(--coral) 22%, var(--paper)); }
 .gb-meter.is-over .gb-meter-count { background: var(--coral-deep); color: var(--cream); }
 .gb-meter.is-over .gb-meter-count small { color: var(--cream); }
@@ -645,7 +650,8 @@
 .gb-tray.is-armed { box-shadow: inset 0 0 0 3px var(--sun-deep), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 4px 0 rgba(22, 19, 46, 0.35); }
 .gb-tray.is-target { box-shadow: inset 0 0 0 3px var(--sun), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 0 0 3px var(--sun), 0 4px 0 rgba(22, 19, 46, 0.35); }
 
-/* Pockets: 4 × 3 (12 cards max); every cell is a size container */
+/* Pockets: 4 columns, up to 24 cards. Once the deck grows past three rows,
+   the tray scrolls internally so each sleeve keeps a readable minimum size. */
 .gb-pockets {
   flex: 1;
   width: 100%;
@@ -655,6 +661,22 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
   gap: 10px 12px;
+}
+.gb-pockets.is-scrollable {
+  align-content: start;
+  grid-template-rows: repeat(var(--rows, 3), minmax(148px, 1fr));
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sun-deep) transparent;
+}
+.gb-pockets.is-scrollable::-webkit-scrollbar { width: 8px; }
+.gb-pockets.is-scrollable::-webkit-scrollbar-thumb {
+  border-radius: 8px;
+  background: var(--sun-deep);
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 .gb-pockets.is-shake { animation: gb-shake 0.36s var(--ease-out); }
 
@@ -1918,12 +1940,22 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   .gb-preset-tab { min-height: 38px; font-size: 15px; }
 
   .gb-tray { flex: none; padding: 14px 8px 6px; }
-  /* 4 per row, rows follow the unlocked pages (sealed spares are hidden) */
+  /* 4 per row; the phone sheet grows with the full deck and owns scrolling. */
   .gb-pockets {
     flex: none;
     grid-template-rows: none;
     grid-auto-rows: auto;
     gap: 10px 8px;
+    overflow: visible;
+    padding-right: 0;
+  }
+  .gb-pockets.is-scrollable {
+    align-content: normal;
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+    overflow: visible;
+    padding-right: 0;
+    scrollbar-width: auto;
   }
   .gb-pcell { container-type: inline-size; gap: 3px; }
   .gb-pcell.is-sealed { display: none; }
@@ -2057,6 +2089,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     color: var(--coral-deep);
   }
   .gb-mdock-label b { font: 400 16px/1 var(--font-display); color: var(--ink-900); }
+  .gb-mdock-label small { font: 400 11px/1 var(--font-num); color: var(--ink-soft); }
   .gb-mdock-thumbs {
     flex: 1 1 auto;
     min-width: 0;

@@ -98,6 +98,80 @@ test('same-origin browser requests can create a guest without a CORS allowlist',
   assert.equal(foreign.response.status, 403);
 });
 
+test('server card adjustment acknowledgement is scoped to the existing owner save', async (t) => {
+  const cards = [...starterCardsFixture(), { id: '263', name: '健康的村民', type: 'item', rank: 'C' }];
+  const client = await makeClient({ cards });
+  t.after(() => client.close());
+  const { body: guest } = await client.request('/api/auth/guest', { method: 'POST' });
+  const id = guest.user.id;
+  const sql = client.app.db.db;
+  const saved = JSON.parse(sql.prepare('SELECT book_json FROM users WHERE id = ?').get(id).book_json);
+  delete saved.cardAdjustmentNotices; // A pre-hotfix save.
+  sql.prepare('UPDATE users SET book_json = ? WHERE id = ?').run(JSON.stringify(saved), id);
+  sql.prepare(
+    'INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, 0, 0)',
+  ).run(id, '263', 'alt');
+
+  const { body: initial } = await client.request('/api/auth/me');
+  const [releaseId, eligible] = Object.entries(initial.bookState.cardAdjustmentNotices)
+    .find(([, entry]) => entry.cardIds.includes('263'));
+  assert.deepEqual(eligible, { cardIds: ['263'], seen: false });
+  const acknowledge = (expectedUserId) => client.request('/api/adventure/ack', {
+    method: 'POST',
+    body: JSON.stringify({ kind: 'card-adjustments', releaseIds: [releaseId], expectedUserId }),
+  });
+  assert.equal((await acknowledge('different-save')).response.status, 409);
+  const result = await acknowledge(id);
+  assert.equal(result.response.status, 200);
+  assert.equal(result.body.coinDelta, 0);
+  const { body: reloaded } = await client.request('/api/auth/me');
+  assert.equal(reloaded.bookState.cardAdjustmentNotices[releaseId].seen, true);
+  assert.equal(reloaded.coins, initial.coins);
+});
+
+test('full-art vouchers fill only missing art across concurrent openings, with safe replay after completion', async (t) => {
+  const client = await makeClient({ cards: starterCardsFixture(), random: () => 0.5 });
+  t.after(() => client.close());
+  const { body: guest } = await client.request('/api/auth/guest', { method: 'POST' });
+  await openStarter(client);
+  const id = guest.user.id;
+  const sql = client.app.db.db;
+  const saved = JSON.parse(sql.prepare('SELECT book_json FROM users WHERE id = ?').get(id).book_json);
+  saved.unlockedPacks.push('full_art');
+  saved.freePacks.full_art = 3;
+  saved.catalogAltUnlocked = ['022']; // Previously recorded, even with only a normal copy now.
+  sql.prepare('UPDATE users SET book_json = ?, coins = 600 WHERE id = ?').run(JSON.stringify(saved), id);
+  const insert = sql.prepare(
+    'INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, 0, 0)',
+  );
+  insert.run(id, 'slot-0', 'alt');
+  insert.run(id, 'slot-1', 'normal');
+
+  const open = (key) => client.request('/api/packs/full_art/open', {
+    method: 'POST', headers: { 'Idempotency-Key': key }, body: '{}',
+  });
+  const results = await Promise.all([open('art-first'), open('art-second')]);
+  assert.ok(results.every((result) => result.response.ok && result.body.freePackUsed));
+  assert.deepEqual(results.flatMap(({ body }) => body.cards).map(({ id }) => id).sort(), ['slot-1', 'slot-2']);
+  const replay = await open('art-first');
+  assert.equal(replay.response.status, 200);
+  assert.equal(replay.body.replayed, true);
+  assert.deepEqual(replay.body.cards, results[0].body.cards);
+
+  const exhausted = await open('art-third');
+  assert.equal(exhausted.response.status, 409);
+  sql.prepare(
+    'INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run('pre-hotfix-receipt', id, 'full_art', 480, JSON.stringify([{ id: 'slot-0', variant: 'alt', dupExpGain: 6 }]), 'art-pre-hotfix', '{}', 0);
+  const historical = await open('art-pre-hotfix');
+  assert.equal(historical.response.status, 200);
+  assert.equal(historical.body.replayed, true);
+  assert.equal(historical.body.cards[0].dupExpGain, 6);
+  const { body: session } = await client.request('/api/auth/me');
+  assert.equal(session.coins, 600);
+  assert.equal(session.bookState.freePacks.full_art, 1);
+});
+
 test('catalog, pack filters, alt-art metadata, and idempotent openings', async (t) => {
   const client = await makeClient({ cards: starterCardsFixture(), config: { initialCoins: 100, altArtProbability: 1 } });
   t.after(() => client.close());
@@ -118,7 +192,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
     altChance: 1, cardType: 'slot', ranks: ['SS', 'S', 'A'],
   });
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'full_art'), {
-    id: 'full_art', name: '全幅包', cost: 480, cardsPerPack: 1, filter: 'slot',
+    id: 'full_art', name: '全幅包', cost: 420, cardsPerPack: 1, filter: 'slot',
     altChance: 1, forceAlt: true, affixTable: 'fullArt',
   });
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'stereo_art'), {
@@ -234,15 +308,15 @@ test('rare pack unlocks by ladder conditions, gifts one free pack, then charges 
   assert.equal(lockedRare.response.status, 409);
   assert.equal(lockedRare.body.error.code, 'PACK_LOCKED');
   assert.equal(lockedRare.body.error.details.packId, 'rare');
-  assert.match(lockedRare.body.error.details.unlockHint, /480/);
+  assert.match(lockedRare.body.error.details.unlockHint, /350/);
   const ladder = (await client.request('/api/auth/me')).body.adventure.packLadder;
   assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art', 'stereo_art']);
   assert.equal(ladder.find((entry) => entry.id === 'rare').unlocked, false);
 
-  // 38 non-spell collected cards AND 480 widget/harvest coins meet the rare-pack condition:
+  // 38 non-spell collected cards AND 350 widget/harvest coins meet the rare-pack condition:
   // the next load unlocks it once, gifts one free rare pack and queues the unlock banner.
   const book = JSON.parse(client.app.db.db.prepare('SELECT book_json FROM users WHERE id = ?').get(userId).book_json);
-  book.stats.widgetCoinsTotal = 480;
+  book.stats.widgetCoinsTotal = 350;
   client.app.db.db.prepare('UPDATE users SET book_json = ?, coins = 200 WHERE id = ?').run(JSON.stringify(book), userId);
   const insertCard = client.app.db.db.prepare(
     'INSERT OR IGNORE INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',

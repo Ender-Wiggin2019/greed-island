@@ -80,7 +80,7 @@ function altSetOf(
   return s;
 }
 
-test("Layer-3 Anti-Softlock Playthrough Bot: 100 seeds complete all 8 Main Story chapters & unlock all 7 packs with ZERO softlocks", () => {
+test("Layer-3 Anti-Softlock Playthrough Bot: 100 seeds complete all 8 Main Story chapters & unlock all 8 packs with ZERO softlocks", () => {
   const SEEDS = 100;
   let totalEventsTriggered = 0;
   let totalDuelsResolved = 0;

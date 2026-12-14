@@ -6,6 +6,7 @@ import {
   advanceEventProgress,
   createEmptyEventGauge,
   incrementStoryPackCounter,
+  journeyGaugeForPhase,
   primeEventSpotlight,
   triggerJourneyEvent,
 } from "./event-engine.ts";
@@ -35,6 +36,26 @@ test("advanceEventProgress accumulates packs/widgets/level-ups/hatches/move_spel
   advanceEventProgress(state, "custom", { amount: 250 });
   assert.equal(state.eventGauge.overflowStored, 2);
   assert.equal(state.eventGauge.current, 100);
+});
+
+test("journey thresholds grow with completed trips and keep banked departures", () => {
+  const gauge = createEmptyEventGauge();
+  const phases = [0, 9, 10, 24, 25, 44, 45, 100];
+  assert.deepEqual(phases.map((count) => journeyGaugeForPhase(gauge, count).max), [100, 100, 130, 130, 170, 170, 220, 220]);
+  const old = { ...gauge, current: 100, overflowStored: 1, ready: true };
+  const upgraded = journeyGaugeForPhase(old, 45, 0.8);
+  assert.equal(upgraded.max, 176);
+  assert.equal(upgraded.current, 176);
+  assert.equal(upgraded.overflowStored, 1);
+  assert.equal(upgraded.ready, true);
+
+  const partial = { ...gauge, current: 80 };
+  assert.equal(journeyGaugeForPhase(partial, 0, 0.8).ready, true);
+  const state = { eventGauge: partial, stats: { eventsDone: 45 } };
+  const { delta } = advanceEventProgress(state, "bonus_journey", {}, { eventGaugeThresholdMult: 0.8, eventProgressMult: 1.4 });
+  assert.equal(delta, 176);
+  assert.equal(state.eventGauge.overflowStored, 1);
+  assert.equal(state.eventGauge.current, 80);
 });
 
 test("8 strictly sequential Main Story Chapters fire in exact order with ZERO stray luck rewards & weighted Ch.7 counter", () => {
@@ -257,4 +278,18 @@ test("hidden E-H journey easter eggs: 163 sick villager cures with 084/017 in de
   assert.ok(mapped.grantedCards.some((g) => g.id === "101"), "100 should transform into 101 at 8 journeys");
   assert.equal(mapped.freePacks.pure_slot, 1);
   assert.equal((mapState as { blankMapCompleted?: boolean }).blankMapCompleted, true);
+});
+
+test("an overflow card cannot create a false Ruby move", () => {
+  const state = {
+    deck: ["048", "076"], widgets: { "076": { cardId: "076", custom: { lastEventSlotIdx: 0, roamCoins: 0 } } },
+    eventGauge: { ...createEmptyEventGauge(), current: 100, ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.map(e => e.id) },
+    firstSpellDuelCompleted: true,
+  };
+  const result = triggerJourneyEvent(state, {
+    facts: { uniqueOwned: 60, paidPacksCount: 100 }, activeDeck: ["076"], random: () => .1,
+  });
+  assert.ok(!result.rubyMoved);
+  assert.equal(state.widgets["076"].custom.roamCoins, 18);
 });

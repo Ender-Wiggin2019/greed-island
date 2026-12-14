@@ -6,9 +6,8 @@
  *  - Every deckable card has 1 primary affix whose name is 100% identical to `card.name`.
  *  - Copy-based card growth (intuitive, zero abstract RPG XP):
  *      normal duplicate copy -> +1 copy
- *      full-art copy         -> +6 copies (and unlocks full-art appearance + 2nd sub-affix slot + +20% primary boost)
- *  - 5-tier cards (Lv.1 -> Lv.5): incremental copies needed = 1 / 2 / 4 / 8
- *      cumulative thresholds = [0, 1, 3, 7, 15]
+ *      full-art pack pull     -> +3 copies (and unlocks full-art appearance + 2nd sub-affix slot + +20% primary boost)
+ *  - 5-tier cards (Lv.1 -> Lv.5): cumulative thresholds = [0, 1, 3, 8, 18]
  *  - 3-tier cards (Lv.1 -> Lv.3): incremental copies needed = 1 / 3
  *      cumulative thresholds = [0, 1, 4]
  *  - Egg incubation cards (037–045): handled via unified hatch meter (maxLevel = 2)
@@ -17,9 +16,9 @@
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import type { CardCatalogEntry } from "./types.ts";
 
-/** Normal duplicate = +1 copy; Full-Art pull = +6 copies */
+/** Normal duplicate = +1 copy; Full-Art pack pull = +3 copies */
 export const DUPLICATE_NORMAL_COPIES = 1;
-export const DUPLICATE_ALT_COPIES = 6;
+export const DUPLICATE_ALT_COPIES = 3;
 
 /** Backward-compatible aliases so existing callers continue resolving cleanly */
 export const DUPLICATE_NORMAL_EXP = DUPLICATE_NORMAL_COPIES;
@@ -27,15 +26,20 @@ export const DUPLICATE_ALT_EXP = DUPLICATE_ALT_COPIES;
 
 export const FULL_ART_PRIMARY_BOOST = 0.2; // +20% primary effect (+35% with hatched 038)
 
-/** Incremental 1 / 2 / 4 / 8 -> cumulative [0, 1, 3, 7, 15] */
-export const DEFAULT_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 1, 3, 7, 15]);
+/** Cumulative 5-tier copy thresholds: [0, 1, 3, 8, 18]. */
+export const DEFAULT_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 1, 3, 8, 18]);
 /** Incremental 1 / 3 -> cumulative [0, 1, 4] */
 export const THREE_TIER_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 1, 4]);
 /** Unified egg hatch threshold (12 warm/time units, or 100% hatch bar) */
 export const EGG_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 12]);
 
-/** Legacy v5 thresholds used for lossless v5 -> v6 save migration */
+/** Persisted marker for the current copy-growth tuning. */
+export const CARD_GROWTH_VERSION = 2;
+
+/** Legacy v5 thresholds used for lossless pre-v6 save migration. */
 const LEGACY_V5_THRESHOLDS = [0, 6, 16, 32, 56];
+/** Schema-6 copy thresholds used by the one-time tuning migration. */
+const LEGACY_V6_THRESHOLDS = [0, 1, 3, 7, 15];
 
 export const CARD_CATALOG: readonly CardCatalogEntry[] = Object.freeze(
   bundledCards as CardCatalogEntry[],
@@ -75,9 +79,37 @@ export function expThresholdsForCard(maxLevel = 5, isEgg = false): readonly numb
   return DEFAULT_EXP_THRESHOLDS;
 }
 
+function mapExpBetweenThresholds(
+  exp: number,
+  oldThresholds: readonly number[],
+  newThresholds: readonly number[],
+  { preservePartialRatio = false } = {},
+): number {
+  const safe = Math.max(0, Math.floor(Number(exp) || 0));
+  if (safe === 0 || newThresholds.length <= 1) return 0;
+
+  let oldLevel = 1;
+  for (let i = 1; i < oldThresholds.length; i += 1) {
+    if (safe >= oldThresholds[i]) oldLevel = i + 1;
+  }
+  const targetIdx = Math.min(newThresholds.length - 1, oldLevel - 1);
+  if (targetIdx >= newThresholds.length - 1) return newThresholds[newThresholds.length - 1];
+
+  const oldFloor = oldThresholds[Math.min(targetIdx, oldThresholds.length - 1)] ?? 0;
+  const oldCeil = oldThresholds[Math.min(targetIdx + 1, oldThresholds.length - 1)] ?? oldFloor + 1;
+  const frac = Math.max(0, Math.min(0.99, (safe - oldFloor) / Math.max(1, oldCeil - oldFloor)));
+  const newFloor = newThresholds[targetIdx] ?? 0;
+  const newSpan = Math.max(1, (newThresholds[targetIdx + 1] ?? newFloor + 1) - newFloor);
+  // Ceil keeps a partially filled step from losing progress when integer copy
+  // meters have different widths. Exact level thresholds still map exactly.
+  const step = preservePartialRatio ? Math.ceil(frac * newSpan) : Math.floor(frac * newSpan);
+  return newFloor + Math.max(0, Math.min(newSpan - 1, step));
+}
+
 /**
- * Lossless migration helper from v5 abstract XP (0/6/16/32/56) into v6 copy progress
- * (0/1/3/7/15) so existing players NEVER drop a single card level on upgrade.
+ * Lossless migration helper from pre-v6 abstract XP (0/6/16/32/56) into the
+ * current copy scale. This intentionally targets the current thresholds in a
+ * single pass; it must not route through the old schema-6 scale.
  */
 export function migrateLegacyExpToCopies(legacyExp: number, maxLevel = 5, isEgg = false): number {
   const safe = Math.max(0, Math.floor(Number(legacyExp) || 0));
@@ -85,18 +117,20 @@ export function migrateLegacyExpToCopies(legacyExp: number, maxLevel = 5, isEgg 
   if (isEgg) return Math.min(12, safe);
   const newThresholds = expThresholdsForCard(maxLevel, false);
   const oldThresholds = maxLevel === 3 ? [0, 8, 22] : LEGACY_V5_THRESHOLDS;
-  let oldLv = 1;
-  for (let i = 1; i < oldThresholds.length; i += 1) {
-    if (safe >= oldThresholds[i]) oldLv = i + 1;
-  }
-  const targetIdx = Math.min(newThresholds.length - 1, oldLv - 1);
-  if (targetIdx >= newThresholds.length - 1) return newThresholds[newThresholds.length - 1];
-  const oldFloor = oldThresholds[targetIdx] ?? 0;
-  const oldCeil = oldThresholds[targetIdx + 1] ?? oldFloor + 1;
-  const frac = Math.max(0, Math.min(0.99, (safe - oldFloor) / Math.max(1, oldCeil - oldFloor)));
-  const newFloor = newThresholds[targetIdx];
-  const newSpan = newThresholds[targetIdx + 1] - newFloor;
-  return newFloor + Math.floor(frac * newSpan);
+  return mapExpBetweenThresholds(safe, oldThresholds, newThresholds);
+}
+
+/**
+ * One-time migration for schema-6 copy progress after the threshold rebalance.
+ * It preserves the existing level and rounds partial progress upward so the
+ * new integer meter never shows less progress than the old meter did.
+ */
+export function migrateV6CopiesToCurrent(exp: number, maxLevel = 5, isEgg = false): number {
+  const safe = Math.max(0, Math.floor(Number(exp) || 0));
+  if (safe === 0 || isEgg || maxLevel === 3) return safe;
+  return mapExpBetweenThresholds(safe, LEGACY_V6_THRESHOLDS, expThresholdsForCard(maxLevel, false), {
+    preservePartialRatio: true,
+  });
 }
 
 /** Coin refund paid when a player pulls copies of an already-maxed card */

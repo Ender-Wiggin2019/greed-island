@@ -1,7 +1,7 @@
 /* ============================================================================
  * Card growth report (presentation model for the 成长播报 popup).
  *
- * Every card grows by EXP: 1 duplicate copy = 1 EXP, a full-art copy = 6 EXP,
+ * Every card grows by EXP: 1 duplicate copy = 1 EXP, a full-art pack pull = 3 EXP,
  * and a few cards feed EXP to others (往返明信片, 银犬, 黄莺糖, 虚拟餐厅…).
  * This module turns a before/after `cardExp` snapshot into animation-ready
  * entries: bar segments per level crossed, and the primary effect's numbers
@@ -236,10 +236,10 @@ export function mergeGrowthEntries(pending: GrowthEntry[], incoming: GrowthEntry
 export const GROWTH_RULES = Object.freeze({
   steps: [
     { key: "dup", title: "重复抽到同名卡", detail: "每多 1 张 = 经验 +1", tone: "sun" },
-    { key: "alt", title: "抽到全幅异画", detail: "一次 = 经验 +6，还解锁全幅外观", tone: "pink" },
+    { key: "alt", title: "抽到全幅异画", detail: "一次 = 经验 +3，还解锁全幅外观", tone: "pink" },
     { key: "feed", title: "部分卡牌也能喂经验", detail: "往返明信片、银犬、黄莺糖、虚拟餐厅…", tone: "sea" },
   ],
-  ladder: "Lv.1→2 需 1 点，Lv.2→3 需 2 点，Lv.3→4 需 4 点，Lv.4→5 需 8 点",
+  ladder: "Lv.1→2 需 1 点，Lv.2→3 需 2 点，Lv.3→4 需 5 点，Lv.4→5 需 10 点",
   payoff: "升级后主效果数值变强（产金更多、概率更高、加成更大）",
   overflow: "满级后再抽到同名卡，会自动换成金币",
 });

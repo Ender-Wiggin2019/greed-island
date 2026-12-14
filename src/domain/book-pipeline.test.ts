@@ -3,6 +3,17 @@ import assert from "node:assert/strict";
 import { evaluateBookPipeline } from "./book-pipeline.ts";
 import { getCardTagIds, hasCardTag } from "./card-tags.ts";
 
+test("overflow cards do not emit auras or make an invalid layout appear within budget", () => {
+  const result = evaluateBookPipeline({ deck: ["003", "013", "011", "048", "673"], basePages: 3 });
+  assert.equal(result.requiredPages, 4);
+  assert.equal(result.usedPages, 3);
+  assert.equal(result.overCapacity, true);
+  assert.equal(result.byCardId.get("048")?.active, false);
+  assert.equal(result.byCardId.get("673")?.active, true);
+  assert.equal(result.byCardId.get("673")?.effectiveMult, 1);
+  assert.ok(result.auraLinks.every((link) => link.fromCardId !== "048"));
+});
+
 test("strict left-to-right chaining: 048 -> 001 -> 049 amplifies 001 first, then stacks onto 049 without recursion", () => {
   // Correct order: 048 (right 2 +50%) -> 001 (right creatures +100%) -> 049 (creature)
   const forward = evaluateBookPipeline({
@@ -29,6 +40,17 @@ test("strict left-to-right chaining: 048 -> 001 -> 049 amplifies 001 first, then
   assert.equal(reversed.byCardId.get("049")!.effectiveMult, 1);
   assert.equal(reversed.byCardId.get("001")!.effectiveMult, 1);
   assert.equal(reversed.byCardId.get("048")!.effectiveMult, 1);
+});
+
+test("074 counts at most eight active cards to its left in an expanded layout", () => {
+  const deck = ["002", "003", "004", "005", "006", "007", "008", "009", "010", "011", "012", "074", "022"];
+  const v5Affixes = Object.fromEntries(deck.slice(0, -2).map((id) => [
+    id,
+    { equipped: ["expand" as const], unlocked: [{ id: "expand" as const, rank: "S" as const }] },
+  ]));
+  const result = evaluateBookPipeline({ deck, basePages: 6, v5Affixes });
+  assert.equal(result.overCapacity, false);
+  assert.equal(result.byCardId.get("022")?.effectiveMult, 2.2);
 });
 
 test("035 变色龙猫 gives fixed +1 expansion, copies primary effect strictly forward, never recurses", () => {
@@ -64,6 +86,39 @@ test("080 浮游石 floats 2 cards in daytime (07:00-18:59) and 1 card at night"
   });
   assert.equal(night.byCardId.get("572")!.pageCost, 0);
   assert.equal(night.byCardId.get("062")!.pageCost, 2);
+});
+
+test("066 keeps legacy 062 zero-page expiry while permanent grants are only -1 page", () => {
+  const now = 80_000_000;
+  const legacy = {
+    id: "legacy-slim-062",
+    cardId: "066",
+    kind: "slim_zero_page" as const,
+    label: "瘦身 0 页 · 062",
+    detail: "旧版限时零页",
+    accent: "leaf" as const,
+    targetCardId: "062",
+    expiresAt: now + 1_000,
+  };
+  const permanent = {
+    ...legacy,
+    id: "slim-permanent-062",
+    label: "瘦身 -1 页 · 062",
+    detail: "永久少占 1 页",
+    expiresAt: undefined,
+  };
+
+  const activeLegacy = evaluateBookPipeline({ deck: ["062"], basePages: 3, activeOverlays: [legacy], now });
+  assert.equal(activeLegacy.byCardId.get("062")?.pageCost, 0);
+  assert.equal(activeLegacy.usedPages, 0);
+
+  const expiredLegacy = evaluateBookPipeline({ deck: ["062"], basePages: 3, activeOverlays: [legacy], now: now + 1_000 });
+  assert.equal(expiredLegacy.byCardId.get("062")?.pageCost, 2);
+  assert.equal(expiredLegacy.usedPages, 2);
+
+  const permanentGrant = evaluateBookPipeline({ deck: ["062"], basePages: 3, activeOverlays: [permanent], now });
+  assert.equal(permanentGrant.byCardId.get("062")?.pageCost, 1);
+  assert.equal(permanentGrant.usedPages, 1);
 });
 
 test("079 彩虹钻石 shares left neighbor sub-affixes to right neighbor without recursion", () => {

@@ -1,0 +1,95 @@
+{
+  "conservative": {
+    "parameters": {
+      "paidPct": 60,
+      "workThreshold": 145,
+      "workPerLink": 0,
+      "rubyExponent": 0.32
+    },
+    "fourNet": -823.97,
+    "sixNet": -708.2,
+    "track": {
+      "savingSeeds": 20,
+      "tailSeeds": 6,
+      "full": {
+        "paid": 20,
+        "p50": 100,
+        "p95": 135
+      },
+      "stereo": {
+        "paid": 20,
+        "p50": 260,
+        "p95": 320
+      },
+      "stereoUnlockP50": 160,
+      "timedPerHour": 878.36,
+      "timedP95": 898.5,
+      "walletP50": 5,
+      "walletP95": 7,
+      "guardHits": 0,
+      "errors": 0
+    }
+  },
+  "live": {
+    "parameters": {
+      "paidPct": 72,
+      "workThreshold": 165,
+      "workPerLink": 30,
+      "rubyExponent": 0.6
+    },
+    "fourNet": -808.3,
+    "sixNet": -508.53,
+    "track": {
+      "savingSeeds": 20,
+      "tailSeeds": 6,
+      "full": {
+        "paid": 20,
+        "p50": 100,
+        "p95": 135
+      },
+      "stereo": {
+        "paid": 20,
+        "p50": 255,
+        "p95": 335
+      },
+      "stereoUnlockP50": 170,
+      "timedPerHour": 1010.94,
+      "timedP95": 1100.33,
+      "walletP50": 6,
+      "walletP95": 9,
+      "guardHits": 0,
+      "errors": 0
+    }
+  },
+  "generous": {
+    "parameters": {
+      "paidPct": 86,
+      "workThreshold": 265,
+      "workPerLink": 0,
+      "rubyExponent": 0.9
+    },
+    "fourNet": -802.63,
+    "sixNet": -388.53,
+    "track": {
+      "savingSeeds": 20,
+      "tailSeeds": 6,
+      "full": {
+        "paid": 20,
+        "p50": 95,
+        "p95": 135
+      },
+      "stereo": {
+        "paid": 20,
+        "p50": 220,
+        "p95": 320
+      },
+      "stereoUnlockP50": 155,
+      "timedPerHour": 1596.47,
+      "timedP95": 1607,
+      "walletP50": 4,
+      "walletP95": 9,
+      "guardHits": 0,
+      "errors": 0
+    }
+  }
+}

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贪婪之岛 · 金鲸立体全幅与经济调校</title>
+<link rel="stylesheet" href="../../src/styles/tokens.css">
+<style>
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:26px}
+body{margin:0;background:#100e29;color:#fff9e9;font:16px/1.7 "PingFang SC","Microsoft YaHei",sans-serif;--mint:#74f0d0;--gold:#ffda68;--dim:#bebcd9;--line:#ffffff22;--panel2:#211e40}
+#review{max-width:1140px;padding:0 48px 45px;margin:auto}
+#review p{margin:0 0 12px}
+#review a{color:inherit;text-decoration:none}
+#review header,#review nav,.between,.tools,.stats,.chart-key{display:flex;align-items:center}
+#review header{justify-content:space-between;border-bottom:1px solid var(--line);padding:22px 0}
+.brand,.eyebrow,.num{font-family:"GI Display",sans-serif}
+.brand{font-size:21px;letter-spacing:1px;color:var(--gold)}
+#review nav{gap:24px;color:var(--dim);font-size:14px}
+#review nav a:hover{color:var(--gold)}
+.intro{display:grid;grid-template-columns:1.17fr 1fr;align-items:center;padding:42px 0 36px;gap:28px}
+.eyebrow,.secno{font-size:13px;color:var(--mint);letter-spacing:2px}
+#review h1,#review h2,#review h3{margin:0;font-family:"GI Display","PingFang SC",sans-serif;font-weight:500;line-height:1.23}
+#review h1{font-size:clamp(38px,5.2vw,66px);margin:15px 0 20px}
+#review h1 em{font-style:normal;color:var(--gold)}
+#review h2{font-size:clamp(26px,4vw,37px);margin:8px 0 16px}
+#review h3{font-size:22px;margin:0 0 12px}
+.dek{color:#dedaf1;max-width:500px;font-size:17px}
+.stats{margin:22px 0 12px;align-items:flex-start;gap:0}
+.stats>div{flex:1;padding:0 14px;border-left:1px solid var(--line)}
+.stats>div:first-child{padding-left:0;border:0}
+.stats small,.note,.figure-note,.subtle{font-size:13px;color:var(--dim)}
+.stats b{display:block;white-space:nowrap;font:400 clamp(26px,3vw,38px)/1.3 "GI Numeral","Arial",sans-serif;color:var(--mint);font-variant-numeric:tabular-nums}
+.stats>div:first-child b{color:#ffa58e}
+.stats small{display:block}
+.pack-display{position:relative;isolation:isolate;text-align:center}
+.pack-display:before{content:"";position:absolute;inset:0 -12% 2%;z-index:-1;background:radial-gradient(ellipse closest-side,#207aa890,#38358165 63%,transparent 100%);pointer-events:none}
+.window{overflow:hidden;position:relative;width:100%;height:clamp(350px,41vw,476px);display:grid;place-items:center;border-radius:22px}
+.print-view{width:min(100%,315px);aspect-ratio:2/3;position:relative;cursor:grab}
+.print-view>img{width:100%;display:block}
+#review .window.zoom .print-view{width:132%;max-width:none;position:absolute;left:-16%;top:50%;transform:translateY(-70.4%)}
+#review .window.zoom{height:clamp(220px,27vw,305px);background:#0b1028}
+#review .window.zoom .packet-3d{transform:none}
+.tools{justify-content:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+#review button{cursor:pointer;color:#ede9ff;padding:8px 14px;background:#262246;border:1px solid #59527b;border-radius:22px;font:inherit;font-size:14px;font-weight:600;line-height:1.3}
+#review button[aria-pressed=true],#review button:hover{background:var(--gold);color:#211b3c;border-color:var(--gold)}
+#review .figure-note{margin:8px auto 0}
+#review section.part{border-top:1px solid var(--line);padding:40px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.panel{background:var(--panel2);padding:24px;border-radius:19px;min-width:0;border:1px solid var(--line)}
+.panel b,.good{color:var(--mint)}
+.tablebox{overflow:auto;border:1px solid var(--line);border-radius:15px;background:#1a1735;margin:18px 0 13px}
+#review table{width:100%;border-collapse:collapse;text-align:right;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#review th,#review td{padding:13px 16px;border-bottom:1px solid var(--line);line-height:1.55}
+#review th{background:#ffffff06;font-weight:500;color:var(--dim);font-size:13px}
+#review tr:last-child td{border:0}
+#review th:first-child,#review td:first-child{text-align:left}
+#review tr.chosen{background:#154a4b;color:#91ffe2;font-weight:650}
+#review .note{margin-top:10px}
+.between{justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+#review .between h3{margin:0}
+.chart-key{gap:18px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.chart-key span:before{display:inline-block;content:"";width:16px;height:3px;margin:0 6px 3px 0;background:#9a91c6}
+.chart-key span+span:before{background:var(--mint)}
+#curve{display:block;width:100%;margin-top:15px;overflow:visible;font-family:inherit}
+.rows{display:grid;gap:13px;margin-top:16px}
+.bar-row{display:grid;grid-template-columns:116px 1fr 54px;align-items:center;gap:10px;font-size:14px}
+.bar-row>div{height:10px;background:#12112f;border-radius:10px}
+.bar-row i{display:block;height:100%;background:var(--mint);border-radius:10px}
+.bar-row b{text-align:right;font-variant-numeric:tabular-nums}
+.rows .bar-row:nth-child(3) i{background:var(--gold)}
+.rows .bar-row:nth-child(3) b{color:var(--gold)}
+#review details{border-bottom:1px solid var(--line);padding:15px 0}
+#review summary{cursor:pointer;color:var(--gold);font-size:18px;font-weight:600}
+#review dl{margin:0}
+#review dl>div{display:grid;grid-template-columns:185px 1fr;gap:18px;padding:13px 0;border-bottom:1px dashed var(--line)}
+#review dl>div:last-child{border:0;padding-bottom:0}
+#review dt{font-size:15px;font-weight:650}
+#review dd{margin:0;color:#d7d3ec;font-size:15px}
+#review code,#review pre{font:14px/1.85 ui-monospace,monospace}
+#review pre{background:#0c0b21;overflow:auto;border-radius:12px;padding:16px 20px;color:#9af2d7;white-space:pre-wrap}
+#review footer{border-top:1px solid var(--line);padding:18px 0;font-size:13px;color:var(--dim)}
+@media(max-width:780px){
+#review{padding:0 20px 26px}#review nav{gap:14px;font-size:13px}#review nav a:first-child{display:none}
+#review header{padding:16px 0}.brand{font-size:18px}
+.intro,.grid{grid-template-columns:1fr}.intro{padding:30px 0;gap:15px}.window{height:350px}.print-view{width:232px}
+.pack-display:before{inset:0}.stats>div{padding:0 10px}.stats small{font-size:12px}
+#review section.part{padding:28px 0}.panel{padding:17px}#review h3{font-size:20px}
+#review td,#review th{padding:11px 13px}#review dl>div{grid-template-columns:1fr;gap:3px}
+.dek{font-size:16px}.bar-row{grid-template-columns:105px 1fr 48px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body><main id="review">
+<header><a class="brand" href="#">贪婪之岛　Book!</a><nav><a href="#plan">方案对照</a><a href="#play">成长</a><a href="#changes">改动清单</a><a href="#test">复测</a></nav></header>
+<section class="intro">
+<div>
+<div class="eyebrow">V2　/　数值评审　·　2026.12.14</div>
+<h1>配合越好，拆得越多。<br><em>金币依然值得攒。</em></h1>
+<p class="dek">村民、红宝石、黄金天秤和小恶魔的媚眼一起出战，仍能比单带村民省下约 1,002 金币。只靠连拆和领赏，这套牌已无法自己赚回下一轮包钱。</p>
+<div class="stats">
+<div><small>旧版净金币</small><b>+1,482</b></div>
+<div><small>选定方案</small><b>−808</b></div>
+<div><small>新版盈利局</small><b>0 / 30</b></div>
+</div>
+<p class="note">每局实付 220 个基础包，另拆完可用赠券。固定同一时刻，排除挂机收入。下方可以查看六种卡组和摆位。</p>
+</div>
+<div class="pack-display">
+<div class="window" id="pack-window"><div class="print-view" id="realpack"><img src="../../public/art/shop-v3/stereo_art-640.webp" alt="金鲸立体全幅包，带虹彩浮雕标题"></div></div>
+<div class="tools"><button id="zoom" aria-pressed="false">放大字面</button></div>
+<p class="figure-note" id="foil-label">立体全幅包　·　金鲸四层视差与镭射字面</p>
+</div>
+</section>
+<section id="plan" class="part">
+<div class="secno">01　/　定案</div><h2>选 72% 返奖，给连携留出收益</h2>
+<p>保守版让六卡配合的回报偏低。高返版把后期每小时收入推到约 1,600 金币，接近一个立体包。选定版把额外收益留给排对顺序、主动换位的玩家。</p>
+<div class="tablebox"><table>
+<thead><tr><th>方案</th><th>实付补充</th><th>产金阈值</th><th>四卡净金币</th><th>六卡净金币</th><th>后期金币 / 时</th><th>首购立体包</th></tr></thead>
+<tbody>
+<tr><td>保守</td><td>60%</td><td>145</td><td>−824</td><td>−708</td><td>878</td><td>260 分</td></tr>
+<tr class="chosen"><td>连携 · 选定</td><td>72%</td><td>165–255</td><td>−808</td><td>−509</td><td>1,011</td><td>255 分</td></tr>
+<tr><td>高返</td><td>86%</td><td>265</td><td>−803</td><td id="high-net">−389</td><td>1,596</td><td>220 分</td></tr>
+</tbody></table></div>
+<p class="note">每档均用相同的 30 个连拆种子。后期收入取 6 个新档第 19–24 小时的工作台平均产金，剔除直接领取的红宝石和退税。首购时间取 20 个储蓄档的中位数。三个方案的红宝石倍率指数依次为 0.32、0.60、0.90。</p>
+</section>
+<section id="play" class="part">
+<div class="secno">02　/　成长节奏</div><h2>两小时还有新目标，四个多小时买到金鲸</h2>
+<div class="grid">
+<div class="panel"><div class="between"><h3>非咒语卡收录</h3><div class="chart-key"><span>提交版</span><span>选定版</span></div></div>
+<svg id="curve" viewBox="0 0 440 238" role="img" aria-label="120 分钟时，旧版平均收录 91.53 种，新版 66.77 种"></svg>
+<p class="note">标准活跃玩家的平均出战卡从开局 4.4 张增长至两小时 11.0 张，届时平均解锁 7.03 / 8 款包，完成 7.93 / 8 章。</p></div>
+<div class="panel"><h3>首次实付要等多久</h3>
+<div class="stats"><div><small>普通全幅包</small><b>100 分</b></div><div><small>立体全幅包</small><b>255 分</b></div></div>
+<p>储蓄玩家在解锁目标包后暂缓小额购买。立体包解锁中位数是 170 分钟，首购中位数是 255 分钟。20 个样本均在 6 小时内买到两档卡包。</p>
+<p class="note">提交版两个首购中位数为 60 和 115 分钟。新版第 95 百分位为 135 和 335 分钟。实际体验会受到在线频率和消费习惯影响。</p>
+</div></div>
+<div class="tablebox"><table><thead><tr><th>220 包压力测试</th><th>平均净金币</th><th>中位数</th><th>第 95 百分位</th><th>盈利局数</th></tr></thead><tbody id="loop-rows"></tbody></table></div>
+<p class="note">三卡为红宝石、黄金天秤、小恶魔的媚眼。四卡加村民。六卡正排为 081 → 048 → 263 ⇄ 076 → 011 → 018，错排把 081 和 048 移到末尾。正排换位比错排省 218 金币，比同牌不换位省 597 金币。</p>
+</section>
+<section class="part" id="synergy"><div class="secno">03　/　摆位实验</div><h2>把香气少女和密林摆在产金卡左侧</h2>
+<div class="grid">
+<div class="panel"><div class="between"><h3>第一小时金币</h3><div class="tools" id="levels"><button aria-pressed="true">Lv.1</button><button aria-pressed="false">Lv.3</button><button aria-pressed="false">Lv.5</button></div></div>
+<div id="bars" class="rows" aria-live="polite"></div><p id="steady" class="note"></p></div>
+<div class="panel"><h3>同四张卡，反过来摆</h3>
+<p>让香气少女强化一坪的密林，密林再强化右侧的生物。1 级时，正排每小时产 <b>1,080</b> 金币，反排只产 <b>228</b>。升到 5 级，正排首小时能冲到 <b>1,903</b>，第二小时回落至 <b>1,350</b>。</p>
+<p class="note">测试档均已收集 60 种卡，每 5 分钟只收一次 022。未开包、未跑旅途，专门验证摆位收益。三卡为 048 → 022 → 049。</p></div>
+</div></section>
+<section id="changes" class="part">
+<div class="secno">04　/　逐项核对</div><h2>这次具体改什么</h2>
+<details open><summary>金鲸包、普通全幅与商店</summary><dl>
+<div><dt>镭射工艺</dt><dd>沿用独立绘制的字形，加入青、紫、粉、金的金属渐变。虹彩只落在明亮字面，扫光随标题层移动，保留深色字边与浮雕。静态缩略图也有彩色金属底。</dd></div>
+<div><dt>普通全幅</dt><dd>标价 480 → 420。必出未收录的普通全幅异画，拥有原卡仍可抽。整包内去重，收齐后停售并保留金币、券。商店跳过售罄包。</dd></div>
+<div><dt>立体全幅</dt><dd>保留已提交的 1,680 定价、36 种 S / SS 立体全幅和 1 / 3 / 5 种成就。仅立体包产出，事件卡先收录原卡。立体包无首赠，普通全幅仍有首赠。未增加主题包。</dd></div>
+<div><dt>商店解锁</dt><dd>稀有包的秘宝产出门槛 480 → 350，普通全幅 1,200 → 700。对应非咒语收录门槛仍为 38 / 54。立体包仍需 70 种且产出 2,000。主线终章另保留拥有 5 张全幅的条件。</dd></div>
+</dl></details>
+<details open><summary>金币、旅途与工作台</summary><dl>
+<div><dt>共同返奖额度</dt><dd>新账本有 25 金币额度。每次付费购买最多带入旧额度 80，再加本次实付的 72%，总上限 480。赠券和额外抽卡不增加额度。重复退款、开包奖励、退税、红宝石和后期普通旅途共用额度。红宝石和退税在零额度时保留记录，部分到账后保留已计算过倍率的余款。钱包没有上限，也不会随时间缩水。</dd></div>
+<div><dt>旅途刻度</dt><dd>起步 100 点，完成 10 / 25 / 45 次后升为 130 / 170 / 220 点。保留前 10 次旅途的直接奖金、主线和教学奖励。详细地图继续降低 20% 门槛。</dd></div>
+<div><dt>连续收获</dt><dd>近期累计产量在 165 以内足额发放，超过后按对数递减。每段真正传到产金卡的增幅链再加 30，最多三段。近期记录按 10 分钟时间常数衰减。反复拆小笔领取不能额外获利。</dd></div>
+<div><dt>退款与开库</dt><dd>满级重复卡合计退款最多为实付的 45%，赠包不退。封坛生酒券也按额度结算，最多 260。旧金库开库上限为当次本金 4 倍，新旧领取入口共用结算。金粉满 100 克改给指定包券 1 张，移除 320 金币与稀有券循环。</dd></div>
+</dl></details>
+<details open><summary>卡牌配合与养成</summary><dl>
+<div><dt>263 村民 · 076 红宝石</dt><dd>村民旅途补给 18 → 6，首次治愈仍给 25。红宝石换位 / 原位赏金 45 / 25 → 30 / 18，领取不再推进旅途。指定包解锁后，换位旅途每次消耗 40 实付记录，给 1–4 枚印记，14 枚换指定包券。最多储存 120 实付记录。</dd></div>
+<div><dt>052 珍珠 · 053 甲虫</dt><dd>改按实付累积，余数保留。每 400 金币触发 48 珍珠奖金，每 240 金币按出战生物数触发 8–28 奖金，实际到账受返奖额度限制。</dd></div>
+<div><dt>074 · 077 · 081</dt><dd>海蓝宝石最多计入左侧 8 张生效卡。绿宝石只在付费开出全幅时赠一张稀有券，每包最多一张。蓝色行星的全书图鉴产金加成合计不超过 100%，保留对右侧宝石的强化。</dd></div>
+<div><dt>008 · 056 · 078 · 093</dt><dd>鱼塘留下 2 尾鱼苗，照相馆单次复刻上限 90。蓝宝石每空一页加 16%，最多 5 页，独自出战从三倍产速调整为常规产速、可存 6 份。人生图鉴前 30 种每种计 0.4，之后每种计 0.15。</dd></div>
+<div><dt>089 护手 · 099 代收</dt><dd>护手按实付退税，从 16% 起随倍率提高，趋近 30%，胜战另奖 20。代收时把退税和计时产金分开结算。</dd></div>
+<div><dt>出战与 066 瘦身药</dt><dd>最多出战 12 → 24 张，总容量封顶 14 页。基础页数从 3 页开始，持有 12 / 30 / 60 种卡时增至 4 / 5 / 6 页。一瓶让一张卡永久少占 1 页，每档最多 3 个不同目标，旧限时效果按原期限保留。</dd></div>
+<div><dt>经验与旧档</dt><dd>普通重复基础经验仍为 1，全幅 6 → 3。五级卡升至四、五级的累计门槛从 7 / 15 调整为 8 / 18。旧档按已有等级与进度换算一次。游戏内增加调整记录，持卡玩家会收到相关提示。</dd></div>
+</dl></details>
+</section>
+<section class="part" id="test"><div class="secno">05　/　回归验证</div><h2>以后怎么判断数值又涨过头了</h2>
+<p>标准节奏 6 项检查通过。6 种玩家各跑 30 局，另做 180 局冻结时间的连拆、4 组摆位与 3 档等级对照、20 局储蓄和 6 局 24 小时长线测试。所有模拟使用独立内存档。</p>
+<p>旧版活跃玩家最后 6 小时平均每小时产出 8,108，选定版为 1,011。持续消费策略下，24 小时钱包中位数从 15,110 降到 6。旧版长线与储蓄测试共触发 810 次单次巡检 40 步保护，新版为 0。旧版余额包含来不及花掉的金币，这组数据不能代表主动攒钱的玩家。</p>
+<p class="note">标准两小时测试中，专拆基础包的玩家仍有 2 次巡检用满 40 步，后续巡检继续处理。连拆压力测试另行结清赠券。提交到主分支的拉取请求会自动与基线比对。固定种子只能覆盖已测试的策略，无法证明所有卡组都没有套利空间。</p>
+<pre>npm run balance:check    # 重跑并与已提交基线逐项对比
+npm run balance:compare  # 用当前引擎复测三种参数
+npm run balance:record   # 通过硬性检查后更新基线</pre>
+<p class="note">参数在 src/domain/economy-config.ts，基线在 docs/balance/baseline.json。固化版本使用固定种子和纽约时区。HTML 记录本次评审，后续调整以实际复跑结果为准。</p>
+</section>
+<footer>GREED ISLAND　/　V2　　对照提交 6f66c78　·　2026 年 12 月 14 日</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const num=n=>n.toLocaleString('zh-CN');
+$('zoom').onclick=()=>{const zoom=$('pack-window').classList.toggle('zoom');$('zoom').setAttribute('aria-pressed',String(zoom));$('zoom').textContent=zoom?'查看整包':'放大字面'};
+const samples=[[0,12.8,12.23],[5,16.77,15.4],[10,22.07,18.13],[20,34.07,25.57],[30,45.07,32.7],[60,67.73,47.3],[120,91.53,66.77]];
+const x=m=>31+3*m,y=v=>202-1.82*v,svg=$('curve');
+let plot=[0,25,50,75,100].map(v=>'<path stroke="#ffffff1c" d="M31 '+y(v)+'H391"/><text x="23" text-anchor="end" y="'+(y(v)+5)+'">'+v+'</text>').join('');
+for(const m of [0,15,30,60,90,120])plot+='<text x="'+x(m)+'" y="225" text-anchor="middle">'+m+'分</text>';
+for(const [key,color] of [[1,'#aba2d2'],[2,'#74f0d0']]){
+  plot+='<polyline stroke-linejoin="round" stroke-width="3" fill="none" stroke="'+color+'" points="'+samples.map(r=>x(r[0])+','+y(r[key])).join(' ')+'"/>';
+  for(const r of samples)plot+='<circle r="3.6" fill="'+color+'" cx="'+x(r[0])+'" cy="'+y(r[key])+'"><title>'+r[0]+' 分钟 · '+r[key]+' 种</title></circle>';
+  plot+='<text x="398" y="'+(y(samples.at(-1)[key])+5)+'" fill="'+color+'" font-size="15">'+samples.at(-1)[key].toFixed(1)+'</text>'
+}
+svg.innerHTML='<g font-size="13" fill="#c1bddb">'+plot+'</g>';
+const loops=[["村民单卡",-1810,-1807,-1689],["红宝石三卡",-897,-909,-815],["四卡 · 带村民",-808,-819,-725],["六卡 · 正排换位",-509,-506,-493],["六卡 · 错排换位",-727,-732,-636],["六卡 · 正排不换位",-1106,-1087,-1030]];
+$('loop-rows').innerHTML=loops.map((row,i)=>'<tr class="'+(i===3?'chosen':'')+'">'+row.map(cell=>'<td>'+num(cell)+'</td>').join('')+'<td>0 / 30</td></tr>').join('');
+const levels=[[192,372,1080,228,1080],[348,982,1706,468,1354],[504,1386,1903,756,1350]];
+function render(i){
+  const values=levels[i];
+  $('bars').innerHTML=['单卡 022','三卡连携','048·001·022·049','049·022·001·048'].map((name,j)=>'<div class="bar-row"><span>'+name+'</span><div><i style="width:'+100*values[j]/2000+'%"></i></div><b>'+num(values[j])+'</b></div>').join('');
+  $('steady').textContent='正排第二小时仍可收获 '+num(values[4])+' 金币。';
+  [...$('levels').children].forEach((b,k)=>{b.setAttribute('aria-pressed',String(k===i));b.onclick=()=>render(k)})
+}
+render(0);
+</script>
+</body></html>

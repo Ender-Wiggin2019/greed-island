@@ -457,7 +457,7 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
     altChance: 0.22, cardType: "slot", ranks: ["SS", "S", "A"],
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "full_art"), {
-    id: "full_art", name: "全幅包", cost: 480, cardsPerPack: 1, filter: "slot",
+    id: "full_art", name: "全幅包", cost: 420, cardsPerPack: 1, filter: "slot",
     altChance: 1, forceAlt: true, affixTable: "fullArt",
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "stereo_art"), {
@@ -503,13 +503,13 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
   const locked = createLocalGameApi({ store: lockedStore, random: () => 0.5, cards: [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }] });
   await assert.rejects(
     () => locked("packs/rare/open", { method: "POST" }),
-    (error) => error.code === "PACK_LOCKED" && error.status === 409 && error.details?.packId === "rare" && /收录 38 种/.test(error.details?.unlockHint) && /480/.test(error.details?.unlockHint),
+    (error) => error.code === "PACK_LOCKED" && error.status === 409 && error.details?.packId === "rare" && /收录 38 种/.test(error.details?.unlockHint) && /350/.test(error.details?.unlockHint),
   );
   const ladder = (await locked("auth/me")).adventure.packLadder;
   assert.deepEqual(ladder.map((p) => p.id), packs.defaultOrder);
   const rareRung = ladder.find((p) => p.id === "rare");
   assert.equal(rareRung.unlocked, false);
-  assert.deepEqual(rareRung.conditions.map((c) => [c.kind, c.value, c.target]), [["collected", 1, 38], ["widgetCoins", 0, 480]]);
+  assert.deepEqual(rareRung.conditions.map((c) => [c.kind, c.value, c.target]), [["collected", 1, 38], ["widgetCoins", 0, 350]]);
   assert.equal((await locked("auth/me")).coins, 500);
 });
 

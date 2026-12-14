@@ -6,7 +6,7 @@
  *  - 033 荷尔蒙饼干 (10)  : 24h all affixes on 1 card temporarily upgraded to SS max rank
  *  - 064 魔女的媚药 (5)   : Next pack boosts chosen non-SS regular wishlist card weight ×8
  *  - 065 魔女的回春药 (3) : Instantly clears all active desktop widget CDs & refills 1 short output
- *  - 066 魔女的瘦身药 (5) : 24h target card occupies 0 Book! pages
+ *  - 066 魔女的瘦身药 (3 grants) : each bottle consumes 1 collection copy and permanently discounts 1 Book! page
  *  - 067 长老的增高药 (5) : 24h target card gains temporary Level +1 (even beyond Lv.5 -> Lv.6!)
  *  - 068 长老的精力增强药 (5): 10min manual desktop widget interactions trigger twice
  *  - 070 疯狂博士的肌肉增强剂 (5): Next Hunter Duel pierces walls & first steal grabs +1 extra card
@@ -34,6 +34,14 @@ import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods } from "./sub-affixes.ts";
 import { purgeCardFromAllPresets } from "./book-presets.ts";
 import { isGameDeckCard } from "../book-engine.js";
+import {
+  canSlimCard,
+  MAX_SLIMMING_USES,
+  permanentSlimmingTargets,
+  SLIMMING_POTION_ID,
+  slimmingActiveSlotCount,
+  slimmingTargets,
+} from "./book-limits.ts";
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -94,10 +102,10 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
   "066": Object.freeze({
     cardId: "066",
     name: "魔女的瘦身药",
-    unitLabel: "粒",
-    baseMax: 5,
+    unitLabel: "瓶",
+    baseMax: 1,
     needsTarget: "owned_card",
-    effectLine: "共 5 粒：24 小时内令 1 张出战卡不占页",
+    effectLine: `每次消耗 1 瓶收藏卡：永久令 1 张出战卡少占 1 页（最多 ${MAX_SLIMMING_USES} 张）`,
     actionLabel: "瘦身减页",
     maxRepairMs: 3 * HOUR_MS,
   }),
@@ -206,6 +214,7 @@ function recordPermanentCatalog(
 export function maxConsumableCharges(cardId: string, capacityBonus = 0): number {
   const spec = getConsumableSpec(cardId);
   if (!spec) return 0;
+  if (String(cardId) === SLIMMING_POTION_ID) return spec.baseMax;
   return spec.baseMax + Math.max(0, Math.floor(Number(capacityBonus) || 0));
 }
 
@@ -213,7 +222,7 @@ export function maxConsumableCharges(cardId: string, capacityBonus = 0): number 
 export function ensureConsumableStock(
   bookState: ConsumableBookState,
   cardId: string,
-  opts: { capacityBonus?: number; hasAltArt?: boolean } = {},
+  opts: { capacityBonus?: number; hasAltArt?: boolean; now?: number } = {},
 ): ConsumableStockEntry | null {
   const spec = getConsumableSpec(cardId);
   if (!spec) return null;
@@ -224,12 +233,24 @@ export function ensureConsumableStock(
   }
   const existing = bookState.consumables[id];
   if (existing && typeof existing === "object") {
+    // Keep imported balances intact. In particular, old 066 entries may have
+    // max 5/8 and a partially spent remaining value; the compatibility pass
+    // must not turn those into a fresh one-bottle balance.
     existing.max = Math.max(max, Math.floor(Number(existing.max) || max));
     existing.remaining = Math.max(0, Math.min(existing.max, Math.floor(Number(existing.remaining) || 0)));
+    if (id === SLIMMING_POTION_ID) {
+      // 066 no longer uses the generic charge balance, but stale repair locks
+      // are obsolete. Physical collection copies gate new uses below.
+      existing.lockedByRepair = false;
+    }
     recordPermanentCatalog(bookState, id, Boolean(opts.hasAltArt));
     return existing;
   }
-  const created: ConsumableStockEntry = { remaining: max, max, lockedByRepair: false };
+  const created: ConsumableStockEntry = {
+    remaining: max,
+    max,
+    lockedByRepair: false,
+  };
   bookState.consumables[id] = created;
   recordPermanentCatalog(bookState, id, Boolean(opts.hasAltArt));
   return created;
@@ -239,7 +260,7 @@ export function ensureConsumableStock(
 export function onConsumableCardDrawn(
   bookState: ConsumableBookState,
   cardId: string,
-  opts: { capacityBonus?: number; variant?: "normal" | "alt" | string } = {},
+  opts: { capacityBonus?: number; variant?: "normal" | "alt" | string; now?: number } = {},
 ): ConsumableStockEntry | null {
   const spec = getConsumableSpec(cardId);
   if (!spec) return null;
@@ -249,13 +270,27 @@ export function onConsumableCardDrawn(
     bookState.consumables = {};
   }
   const prev = bookState.consumables[id];
+  if (id === SLIMMING_POTION_ID && prev && typeof prev === "object") {
+    // A duplicate 066 draw adds a physical collection copy. Do not rewrite
+    // the imported generic balance while doing so; collection copies are the
+    // source consumed by the new permanent-grant rule.
+    prev.max = Math.max(max, Math.floor(Number(prev.max) || max));
+    prev.remaining = Math.max(0, Math.min(prev.max, Math.floor(Number(prev.remaining) || 0)));
+    prev.lockedByRepair = false;
+    recordPermanentCatalog(bookState, id, opts.variant === "alt");
+    return prev;
+  }
   // If currently locked in 036 Repair Shop, do not unlock prematurely; refill cleanly once claimed or immediately if unlocked
   if (prev?.lockedByRepair) {
     prev.max = max;
     recordPermanentCatalog(bookState, id, opts.variant === "alt");
     return prev;
   }
-  const entry: ConsumableStockEntry = { remaining: max, max, lockedByRepair: false };
+  const entry: ConsumableStockEntry = {
+    remaining: max,
+    max,
+    lockedByRepair: false,
+  };
   bookState.consumables[id] = entry;
   recordPermanentCatalog(bookState, id, opts.variant === "alt");
   return entry;
@@ -263,9 +298,26 @@ export function onConsumableCardDrawn(
 
 export function isLockedByRepairShop(bookState: ConsumableBookState, cardId: string): boolean {
   const id = String(cardId);
+  if (id === SLIMMING_POTION_ID) return false;
   if (bookState.consumables?.[id]?.lockedByRepair) return true;
   const shop = bookState.widgets?.["036"]?.custom;
   return Boolean(shop?.repairTargetId && String(shop.repairTargetId) === id);
+}
+
+/**
+ * Clears a stale pre-release 066 repair job while preserving every stock
+ * field. 066 is copy-backed now and is never a valid 036 repair target.
+ */
+export function clearObsoleteSlimmingRepair(bookState: ConsumableBookState): void {
+  const stock = bookState.consumables?.[SLIMMING_POTION_ID];
+  if (stock?.lockedByRepair) bookState.consumables![SLIMMING_POTION_ID] = { ...stock, lockedByRepair: false };
+  const shop = bookState.widgets?.["036"];
+  const custom = shop?.custom;
+  if (!shop || !custom || String(custom.repairTargetId || "") !== SLIMMING_POTION_ID) return;
+  bookState.widgets!["036"] = {
+    ...shop,
+    custom: { ...custom, repairTargetId: null, repairUntil: 0, repairDurationMs: 0 },
+  };
 }
 
 /** Computes 036 Repair Shop duration proportional to missing charges (1h minimum, up to spec.maxRepairMs). */
@@ -289,6 +341,15 @@ function pushOverlay(bookState: ConsumableBookState, overlay: ActiveOverlayBuff)
   if (!Array.isArray(bookState.activeOverlays)) bookState.activeOverlays = [];
   bookState.activeOverlays = bookState.activeOverlays.filter((o) => o.id !== overlay.id);
   bookState.activeOverlays.push(overlay);
+}
+
+function permanentSlimmingOverlayId(bookState: ConsumableBookState, targetId: string): string {
+  const existing = new Set((bookState.activeOverlays || []).map((overlay) => String(overlay?.id || "")));
+  const base = `slim-permanent-${targetId}`;
+  if (!existing.has(base)) return base;
+  let suffix = 2;
+  while (existing.has(`${base}-${suffix}`)) suffix += 1;
+  return `${base}-${suffix}`;
 }
 
 export interface UseConsumableResult {
@@ -325,6 +386,7 @@ export function useConsumableCard(
   if (!spec) {
     throw Object.assign(new Error("该卡牌不是消耗品"), { code: "NOT_CONSUMABLE", status: 400 });
   }
+  if (cardId === SLIMMING_POTION_ID) clearObsoleteSlimmingRepair(bookState);
   const ownedSet = ctx.ownedCardIds instanceof Set ? ctx.ownedCardIds : new Set(ctx.ownedCardIds || []);
   const altSet = ctx.altCardIds instanceof Set ? ctx.altCardIds : new Set(ctx.altCardIds || []);
   if (!ownedSet.has(cardId)) {
@@ -343,16 +405,67 @@ export function useConsumableCard(
     });
   }
 
+  const targetId = payload.targetCardId ? String(payload.targetCardId) : null;
+  let slimmingCollectionVariant: "normal" | "alt" | null = null;
+  let slimmingCopiesBeforeUse = 0;
+  if (cardId === SLIMMING_POTION_ID) {
+    const targetCard = targetId ? getCatalogCard(targetId) : null;
+    if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard) || !canSlimCard(targetId)) {
+      throw Object.assign(new Error("请选择一张已收录且尚未减页的可入册卡牌服下瘦身药"), {
+        code: "INVALID_TARGET",
+        status: 400,
+      });
+    }
+    const activeTargets = slimmingTargets(bookState.activeOverlays, now);
+    const permanentTargets = permanentSlimmingTargets(bookState.activeOverlays);
+    if (activeTargets.includes(targetId)) {
+      throw Object.assign(new Error(`「${getCatalogCard(targetId)?.name || targetId}」已经享受过瘦身药的永久减页，不能重复指定`), {
+        code: "SLIMMING_TARGET_DUPLICATE",
+        status: 409,
+      });
+    }
+    // Legacy timed overlays occupy the same three simultaneous slots, but
+    // they do not consume the lifetime quota once they expire. Permanent
+    // grants are the only records that count toward the three-use-per-save
+    // limit.
+    if (permanentTargets.length >= MAX_SLIMMING_USES || slimmingActiveSlotCount(bookState.activeOverlays, now) >= MAX_SLIMMING_USES) {
+      throw Object.assign(new Error(`瘦身药每个存档最多永久减免 ${MAX_SLIMMING_USES} 张卡的 1 页`), {
+        code: "SLIMMING_TARGET_LIMIT",
+        status: 409,
+      });
+    }
+  }
+
   const subMods = evaluateCardSubAffixMods(bookState.v5Affixes?.[cardId] as never, altSet.has(cardId));
   const stock = ensureConsumableStock(bookState, cardId, {
     capacityBonus: subMods.capacityBonus,
     hasAltArt: altSet.has(cardId),
+    now,
   })!;
-  if (stock.remaining <= 0) {
-    throw Object.assign(new Error(`「${spec.name}」已耗尽`), { code: "CONSUMABLE_DEPLETED", status: 409 });
+  if (cardId !== SLIMMING_POTION_ID && stock.remaining <= 0) {
+    throw Object.assign(new Error(
+      `「${spec.name}」已耗尽`,
+    ), {
+      code: "CONSUMABLE_DEPLETED",
+      status: 409,
+    });
   }
 
-  const targetId = payload.targetCardId ? String(payload.targetCardId) : null;
+  if (cardId === SLIMMING_POTION_ID) {
+    const collection = ctx.collection;
+    const normalCopies = Math.max(0, Math.floor(Number(collection?.[`${cardId}|normal`]) || 0));
+    const altCopies = Math.max(0, Math.floor(Number(collection?.[`${cardId}|alt`]) || 0));
+    if (normalCopies <= 0 && altCopies <= 0) {
+      throw Object.assign(new Error("使用瘦身药需要至少 1 张 066 收藏卡"), {
+        code: "SLIMMING_COPY_UNAVAILABLE",
+        status: 409,
+      });
+    }
+    // Consume normal copies before alt-art copies; all other copies remain.
+    slimmingCopiesBeforeUse = normalCopies + altCopies;
+    slimmingCollectionVariant = normalCopies > 0 ? "normal" : "alt";
+  }
+
   let statusText = "";
   let eventProgressDelta = 0;
   const expAwards: UseConsumableResult["expAwards"] = [];
@@ -471,22 +584,19 @@ export function useConsumableCard(
       break;
     }
     case "066": {
-      const targetCard = targetId ? getCatalogCard(targetId) : null;
-      if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard)) {
-        throw Object.assign(new Error("请选择一张可入册卡牌服下瘦身药"), { code: "INVALID_TARGET", status: 400 });
-      }
-      const tName = getCatalogCard(targetId)?.name || targetId;
+      const tName = targetId ? getCatalogCard(targetId)?.name || targetId : "目标卡";
       pushOverlay(bookState, {
-        id: `slim-${targetId}`,
+        // Keep a distinct id so a new permanent grant never replaces an
+        // older timed overlay for the same target before its expiry.
+        id: permanentSlimmingOverlayId(bookState, targetId || ""),
         cardId: "066",
         kind: "slim_zero_page",
-        label: `瘦身 0 页 · ${tName}`,
-        detail: `24 小时内「${tName}」不占 Book! 页数`,
+        label: `瘦身 -1 页 · ${tName}`,
+        detail: `永久令「${tName}」少占 1 页`,
         accent: "leaf",
         targetCardId: targetId,
-        expiresAt: now + 24 * HOUR_MS,
       });
-      statusText = `「${tName}」服下瘦身药，24 小时内不占 Book! 页数！`;
+      statusText = `「${tName}」服下瘦身药，永久少占 Book! 1 页！`;
       break;
     }
     case "067": {
@@ -620,20 +730,35 @@ export function useConsumableCard(
       break;
   }
 
-  // Consume 1 charge
-  stock.remaining = Math.max(0, stock.remaining - 1);
-  const depleted = stock.remaining <= 0;
+  // Generic consumables spend one internal charge. 066 is different: the
+  // physical collection copy is the bottle, so leave imported charge
+  // balances untouched and consume exactly one collection copy below.
+  if (cardId !== SLIMMING_POTION_ID) stock.remaining = Math.max(0, stock.remaining - 1);
+  const depleted = cardId === SLIMMING_POTION_ID
+    ? slimmingCopiesBeforeUse <= 1
+    : stock.remaining <= 0;
   const collectionDelta: UseConsumableResult["collectionDelta"] = [];
+
+  if (cardId === SLIMMING_POTION_ID && slimmingCollectionVariant) {
+    collectionDelta.push({ cardId, variant: slimmingCollectionVariant, delta: -1 });
+    if (permanentSlimmingTargets(bookState.activeOverlays).length >= MAX_SLIMMING_USES) {
+      statusText += `（本存档 ${MAX_SLIMMING_USES} 次永久减页额度已用尽）`;
+    }
+  }
 
   if (depleted) {
     // Permanently preserve dex completion & alt art record BEFORE removing active copies!
     recordPermanentCatalog(bookState, cardId, altSet.has(cardId));
-    // Remove all active copies from wallet collection so card vanishes until re-drawn
-    const col = ctx.collection || {};
-    const normCopies = Math.max(0, Math.floor(Number(col[`${cardId}|normal`]) || 0));
-    const altCopies = Math.max(0, Math.floor(Number(col[`${cardId}|alt`]) || 0));
-    if (normCopies > 0) collectionDelta.push({ cardId, variant: "normal", delta: -normCopies });
-    if (altCopies > 0) collectionDelta.push({ cardId, variant: "alt", delta: -altCopies });
+    // Remove all active copies from wallet collection so card vanishes until re-drawn.
+    // 066 already emitted its one physical-bottle delta above; on its final
+    // bottle there are no other copies to remove.
+    if (cardId !== SLIMMING_POTION_ID) {
+      const col = ctx.collection || {};
+      const normCopies = Math.max(0, Math.floor(Number(col[`${cardId}|normal`]) || 0));
+      const altCopies = Math.max(0, Math.floor(Number(col[`${cardId}|alt`]) || 0));
+      if (normCopies > 0) collectionDelta.push({ cardId, variant: "normal", delta: -normCopies });
+      if (altCopies > 0) collectionDelta.push({ cardId, variant: "alt", delta: -altCopies });
+    }
     // Scrub cleanly from deck and all 3 presets (zero ghost slots!)
     purgeCardFromAllPresets(bookState, cardId);
     statusText += `（「${spec.name}」已全部用尽消失，图鉴收录永久保留）`;

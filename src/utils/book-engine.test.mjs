@@ -69,10 +69,10 @@ const eq = (cid, affix) => ({ [cid]: { unlocked: [affix], equipped: [affix.id] }
 
 /* ---------- Pages ---------- */
 
-test("pages: 3 base → 4/5/6 at 12/30/60 unique; 12 pages / 12 cards max", () => {
+test("pages: 3 base → 4/5/6 at 12/30/60 unique; 12 legacy pages / 24 cards max", () => {
   assert.equal(BASE_BOOK_SLOTS, 3);
   assert.equal(MAX_BOOK_SLOTS, 12);
-  assert.equal(MAX_BOOK_CARDS, 12);
+  assert.equal(MAX_BOOK_CARDS, 24);
   const pagesWith = (n) => evaluateBookDeck({ deck: [], ownedCardIds: new Set(slotIds.slice(0, n)), catalogById, now: 0 }).maxCapacity;
   assert.equal(pagesWith(0), 3);
   assert.equal(pagesWith(11), 3);
@@ -618,13 +618,19 @@ test("pack open: encore / foil vouchers, 012 new-card vault advance, 018 streak 
   const ev = evaluateBookDeck({ bookState: imp.state, ownedCardIds: imp.owned, catalogById, now: 0 });
   assert.deepEqual(ev.streakDiscount, { packId: "rare", streak: 3, pct: 15 });
 
-  // 052 pearl scales by packWeight (target 24 pts -> +48 coins): 6 pure_slot packs (weight 4) = 24 pts
+  // 052 now uses actual spend. Even a large pack weight on a free draw adds nothing.
   const pearl = book(["052"]);
-  let coins = 0;
-  for (let i = 0; i < 6; i += 1) {
-    coins += performPackOpenBookEffects({ bookState: pearl.state, draws: [{ id: "063", variant: "normal" }], ownedBefore: pearl.owned, ownedCardIds: pearl.owned, catalogById, pack: "pure_slot", now: 0 }).instantCoins;
-  }
-  assert.equal(coins, 48);
+  pearl.state.economy.availableCents = 8000;
+  const open = (chargeCost) => performPackOpenBookEffects({
+    bookState: pearl.state, draws: [{ id: "063", variant: "normal" }],
+    ownedBefore: pearl.owned, ownedCardIds: pearl.owned, catalogById, pack: "pure_slot",
+    now: 0, isPaid: chargeCost > 0, chargeCost, packWeight: 24,
+  }).instantCoins;
+  for (let i = 0; i < 9; i++) assert.equal(open(40), 0);
+  assert.equal(open(0), 0);
+  assert.equal(open(39), 0);
+  assert.equal(open(10), 48);
+  assert.equal(pearl.state.counters["052"], 9);
 });
 
 test("stereo encore echoes into a normal full-art voucher", () => {
@@ -704,7 +710,7 @@ test("evaluateBookDeck: deterministic harvest preview, vault speed, growth list,
   assert.deepEqual(ev.harvestPreview, { base: 48, multiplier: 1.35, expectedCoins: 65, vaultBase: 30, ready: true });
   assert.equal(ev.hasPocket, true);
   assert.equal(ev.vaultSpeed, 1);
-  assert.equal(ev.maxCards, 12);
+  assert.equal(ev.maxCards, 24);
   const again = evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 15 * MIN });
   assert.deepEqual(again.harvestPreview, ev.harvestPreview);
   const idle = evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 0 });

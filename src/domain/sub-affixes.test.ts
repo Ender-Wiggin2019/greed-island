@@ -12,6 +12,7 @@ import {
 import {
   DUPLICATE_ALT_COPIES,
   DUPLICATE_NORMAL_COPIES,
+  CARD_GROWTH_VERSION,
   FULL_ART_PRIMARY_BOOST,
   REGULAR_DEX_CARDS,
   GM_CARD_IDS,
@@ -20,6 +21,7 @@ import {
   duplicateExpForVariant,
   getCatalogCard,
   migrateLegacyExpToCopies,
+  migrateV6CopiesToCurrent,
 } from "./cards-catalog.ts";
 
 test("exactly 7 scarce A/S/SS sub-affixes exist with finalized v6 values", () => {
@@ -74,36 +76,49 @@ test("normal pull stays blank 72% of the time; full-art pull always awakens an A
   assert.ok(altRoll && ["A", "S", "SS"].includes(altRoll.rank));
 });
 
-test("copy-based growth (1/2/4/8, full-art = 6 copies) & lossless legacy v5 XP migration", () => {
+test("copy-based growth (1/2/5/10, full-art = 3 copies) & lossless XP migrations", () => {
   assert.equal(maxSubAffixSlots(false), 1);
   assert.equal(maxSubAffixSlots(true), 2);
   assert.equal(duplicateExpForVariant("normal"), DUPLICATE_NORMAL_COPIES);
   assert.equal(duplicateExpForVariant("alt"), DUPLICATE_ALT_COPIES);
   assert.equal(DUPLICATE_NORMAL_COPIES, 1);
-  assert.equal(DUPLICATE_ALT_COPIES, 6);
+  assert.equal(DUPLICATE_ALT_COPIES, 3);
+  assert.equal(CARD_GROWTH_VERSION, 2);
   assert.equal(FULL_ART_PRIMARY_BOOST, 0.2);
 
   // Regular dex has 166 cards; 4 GM cards hidden separately
   assert.equal(REGULAR_DEX_CARDS.length, 166);
   assert.equal(GM_CARD_IDS.length, 4);
 
-  // 5-tier thresholds: 0 (Lv1) -> 1 (Lv2, +1) -> 3 (Lv3, +2) -> 7 (Lv4, +4) -> 15 (Lv5, +8)
+  // 5-tier thresholds: 0 (Lv1) -> 1 (Lv2, +1) -> 3 (Lv3, +2) -> 8 (Lv4, +5) -> 18 (Lv5, +10)
   assert.equal(computeCardLevelFromExp(0, 5).level, 1);
   assert.equal(computeCardLevelFromExp(0, 5).stepNeed, 1);
   assert.equal(computeCardLevelFromExp(1, 5).level, 2);
   assert.equal(computeCardLevelFromExp(1, 5).stepNeed, 2);
   assert.equal(computeCardLevelFromExp(3, 5).level, 3);
-  assert.equal(computeCardLevelFromExp(3, 5).stepNeed, 4);
-  assert.equal(computeCardLevelFromExp(7, 5).level, 4);
-  assert.equal(computeCardLevelFromExp(7, 5).stepNeed, 8);
-  assert.equal(computeCardLevelFromExp(15, 5).level, 5);
-  assert.equal(computeCardLevelFromExp(15, 5).maxed, true);
+  assert.equal(computeCardLevelFromExp(3, 5).stepNeed, 5);
+  assert.equal(computeCardLevelFromExp(8, 5).level, 4);
+  assert.equal(computeCardLevelFromExp(8, 5).stepNeed, 10);
+  assert.equal(computeCardLevelFromExp(18, 5).level, 5);
+  assert.equal(computeCardLevelFromExp(18, 5).maxed, true);
+  assert.equal(computeCardLevelFromExp(1, 3).level, 2);
+  assert.equal(computeCardLevelFromExp(4, 3).level, 3);
+  assert.equal(computeCardLevelFromExp(12, 2, true).level, 2);
+
+  // Schema-6 progress keeps its level and never loses its within-level ratio.
+  const before = computeCardLevelFromExp(10, 5);
+  const migrated = computeCardLevelFromExp(migrateV6CopiesToCurrent(10, 5), 5);
+  assert.equal(before.level, migrated.level);
+  assert.ok(migrated.progress >= before.progress);
+  assert.equal(migrateV6CopiesToCurrent(7, 5), 8, "Lv.4 start moves to the new Lv.4 start");
+  assert.equal(migrateV6CopiesToCurrent(15, 5), 18, "Lv.5 remains maxed");
 
   // Legacy migration never loses a card's level!
   assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(6, 5), 5).level, 2);
   assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(16, 5), 5).level, 3);
   assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(32, 5), 5).level, 4);
   assert.equal(computeCardLevelFromExp(migrateLegacyExpToCopies(56, 5), 5).level, 5);
+  assert.equal(migrateLegacyExpToCopies(32, 5), 8, "pre-v6 Lv.4 converts directly to current scale");
 
   const card = getCatalogCard("049");
   assert.ok(card);
