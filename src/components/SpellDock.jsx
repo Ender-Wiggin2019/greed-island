@@ -32,7 +32,7 @@ const DECK_TYPES = new Set(["slot", "item"]);
 const RELIC_UNITS = {
   gold_dust_bag: (v, m) => `${v}/${m} 克`,
   bounty: (v, m) => `${v}/${m} 胜`,
-  bisky_notes: (v, m) => `${v}/${m} 次开库`,
+  bisky_notes: (v, m) => `${v}/${m} 次照料`,
   sealed_wine: (v, m) => `${v}/${m} 包`,
   countdown: (v) => `剩 ${v} 包`,
 };
@@ -109,9 +109,9 @@ function MiniCardArt({ id, variant = "normal", alt = "" }) {
 function dualUseTagOf(spell) {
   const def = spellDef(spell?.id);
   if (!def?.battleGroup) return null;
-  if (def.battleGroup === "escape") return "战内必逃";
-  if (def.battleGroup === "steal") return "战内锁敌";
-  return "战内可用";
+  if (def.battleGroup === "escape") return "对决必逃";
+  if (def.battleGroup === "steal") return "对决牵制";
+  return "对决可用";
 }
 
 function SpellTile({ spell, disabled, onPick, tileRef }) {

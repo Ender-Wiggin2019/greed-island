@@ -117,15 +117,15 @@ const EGG_HAZY_OMENS: Readonly<Record<string, [string, string, string]>> = Objec
 export const EGG_AWAKE_BUFFS: Readonly<
   Record<string, { label: string; detail: string; accent: ActiveBuffAccent }>
 > = Object.freeze({
-  "037": { label: "极限体魄 · 冷却 -25%", detail: "破壳觉醒：全场所有卡片冷却时间缩短 25%", accent: "coral" },
-  "038": { label: "灵感之眼 · 异画 +35%", detail: "破壳觉醒：拥有全幅异画的卡牌主效果加成提升至 +35%", accent: "pink" },
-  "039": { label: "议会特权 · 容量 +2 页", detail: "破壳觉醒：Book! 容量额外 +2 页", accent: "sun" },
-  "040": { label: "共鸣乐章 · 右邻 +35%", detail: "破壳觉醒：从左往右，右侧紧邻 1 张卡牌数值效果 +35%", accent: "violet" },
-  "041": { label: "黄金航线 · 旅途 +40%", detail: "破壳觉醒：岛屿旅途事件进度推进 +40%", accent: "sky" },
-  "042": { label: "畅销连载 · 成长 +50%", detail: "破壳觉醒：全书成长与孵化效率 +50%", accent: "leaf" },
-  "043": { label: "天命豪赌 · 概率 ×1.5", detail: "破壳觉醒：全书概率类效果（吉兆/多开/返券）触发率 ×1.5", accent: "sun" },
-  "044": { label: "千面奇才 · 多开 +20%", detail: "破壳觉醒：拆包额外多开 1 张卡概率 +20%", accent: "pink" },
-  "045": { label: "商业帝国 · 9折 / 金+15%", detail: "破壳觉醒：全店卡包常驻 9 折，全书产金 +15%", accent: "sun" },
+  "037": { label: "极限体魄 · 冷却 -25%", detail: "破壳觉醒：全书出战卡冷却时间缩短 25%", accent: "coral" },
+  "038": { label: "灵感之眼 · 异画 +35%", detail: "破壳觉醒：全幅异画卡的主效果加成升至 +35%", accent: "pink" },
+  "039": { label: "议会特权 · 容量 +2 页", detail: "破壳觉醒：Book! 容量额外增加 2 页", accent: "sun" },
+  "040": { label: "共鸣乐章 · 右邻 +35%", detail: "破壳觉醒：右侧紧邻 1 张卡的数值效果提升 35%", accent: "violet" },
+  "041": { label: "黄金航线 · 旅途 +40%", detail: "破壳觉醒：岛屿旅途进度推进速度提升 40%", accent: "sky" },
+  "042": { label: "畅销连载 · 成长 +50%", detail: "破壳觉醒：全书成长与孵蛋效率提升 50%", accent: "leaf" },
+  "043": { label: "天命豪赌 · 概率 ×1.5", detail: "破壳觉醒：全书概率类效果（吉兆、多开、返券）触发率 ×1.5", accent: "sun" },
+  "044": { label: "千面奇才 · 多开 +20%", detail: "破壳觉醒：拆包时额外多开 1 张卡的几率 +20%", accent: "pink" },
+  "045": { label: "商业帝国 · 9折 / 金+15%", detail: "破壳觉醒：商店买包常驻 9 折，全书产金 +15%", accent: "sun" },
 });
 
 function manifest(m: WidgetManifest): WidgetManifest {
@@ -155,49 +155,49 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "017": manifest({ cardId: "017", title: "大天使的气息", shortTitle: "大天使", category: "shop_forge", mode: "drawer", maxLevel: 1, accent: "pink", icon: "spring", isTimedOutput: true, cooldownMs: 24 * HOUR_MS, actionLabel: "点化", effectLine: "蓄满后把任意 1 张卡点化成全幅异画" }),
   "029": manifest({ cardId: "029", title: "强制预约券", shortTitle: "强制预约券", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sun", icon: "stamp", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "预约", effectLine: "预约 1 张 S 级以下的卡，到点必得" }),
   "031": manifest({ cardId: "031", title: "往返明信片", shortTitle: "往返明信片", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 30 * MIN_MS, actionLabel: "寄卡", effectLine: "寄出多余的重复卡，换回经验喂给其他卡" }),
-  "036": manifest({ cardId: "036", title: "回收屋", shortTitle: "回收屋", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "repair", isTimedOutput: true, cooldownMs: HOUR_MS, actionLabel: "修补", effectLine: "把用过的消耗卡修满；中途偷看会作废" }),
+  "036": manifest({ cardId: "036", title: "回收屋", shortTitle: "回收屋", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "repair", isTimedOutput: true, cooldownMs: HOUR_MS, actionLabel: "修补", effectLine: "修补用过的消耗卡；修完前偷看会前功尽弃" }),
 
   /* ---------- Core Creatures (simplified, zero stance clutter!) ---------- */
   "051": manifest({ cardId: "051", title: "掌上飞龙", shortTitle: "掌上飞龙", category: "creature", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "dragon", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "刷新冷却", effectLine: "让一张卡立刻跳过冷却" }),
   "035": manifest({ cardId: "035", title: "变色龙猫", shortTitle: "变色龙猫", category: "creature", mode: "drawer", maxLevel: 3, accent: "violet", icon: "chameleon", isTimedOutput: false, cooldownMs: 0, actionLabel: "选目标", effectLine: "多给 1 页，并模仿一位伙伴的能力" }),
   "054": manifest({ cardId: "054", title: "千年凤蝶", shortTitle: "千年凤蝶", category: "creature", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "butterfly", isTimedOutput: false, cooldownMs: 0, actionLabel: "撒鳞粉", effectLine: "更易出副词条；攒满鳞粉下一包必出 S 级以上" }),
-  "096": manifest({ cardId: "096", title: "千里眼之蛇", shortTitle: "千里眼蛇", category: "creature", mode: "drawer", maxLevel: 5, accent: "leaf", icon: "snake", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "喂蛇", effectLine: "喂多余的重复卡，吐出咒语卡" }),
+  "096": manifest({ cardId: "096", title: "千里眼之蛇", shortTitle: "千里眼蛇", category: "creature", mode: "drawer", maxLevel: 5, accent: "leaf", icon: "snake", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "喂蛇", effectLine: "喂给它多余的重复卡，吐出实用咒语卡" }),
   "098": manifest({ cardId: "098", title: "银犬", shortTitle: "炼银银犬", category: "creature", mode: "drawer", maxLevel: 5, accent: "sky", icon: "silver_bowl", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "重复卡炼成白银，换半价券或经验" }),
   "099": manifest({ cardId: "099", title: "佣人熊猫", shortTitle: "佣人熊猫", category: "creature", mode: "half_tile", maxLevel: 3, accent: "sun", icon: "bell", isTimedOutput: true, cooldownMs: 3 * MIN_MS, actionLabel: "代领", effectLine: "帮你代领产出，存量上限 +2，还会照看奇蛋" }),
   "585": manifest({ cardId: "585", title: "泡泡马", shortTitle: "泡泡马", category: "creature", mode: "drawer", maxLevel: 3, accent: "coral", icon: "bubble", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "戳泡泡", effectLine: "按顺序戳破 4 个念泡，赢小奖励" }),
 
   /* ---------- Burst Windows, Real-Time Clock, Fate & Forge ---------- */
-  "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "装满后倾倒，所有卡的冷却缩短一半" }),
-  "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开温泉", effectLine: "蓄满开温泉，10 分钟内更易出全幅异画" }),
+  "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "蓄满后倾倒，全书秘宝冷却时间减半" }),
+  "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开温泉", effectLine: "蓄满后开启温泉，10 分钟内更易开出全幅异画" }),
   "013": manifest({ cardId: "013", title: "幸运存折", shortTitle: "幸运存折", category: "fortune_fate", mode: "drawer", maxLevel: 5, accent: "sun", icon: "passbook", isTimedOutput: false, cooldownMs: 0, actionLabel: "翻看存折", effectLine: "记录你的奇运积蓄；大吉兑现后保留底运" }),
   "014": manifest({ cardId: "014", title: "断缘之剪", shortTitle: "断缘之剪", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "coral", icon: "shears", isTimedOutput: false, cooldownMs: 0, actionLabel: "剪卡", effectLine: "把不想抽到的卡移出卡池" }),
   "015": manifest({ cardId: "015", title: "任性魔神", shortTitle: "任性魔神", category: "fortune_fate", mode: "stage", maxLevel: 1, accent: "violet", icon: "lamp", isTimedOutput: true, cooldownMs: 12 * MIN_MS, actionLabel: "许愿", effectLine: "蓄满召唤魔神，三选一强力心愿" }),
   "020": manifest({ cardId: "020", title: "心度计", shortTitle: "心度计", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领安眠金", effectLine: "夜里不打扰它，早上就能领一笔安眠金" }),
-  "023": manifest({ cardId: "023", title: "即兴书", shortTitle: "即兴书", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "翻开新章", effectLine: "写好新章时，直接触发 1 次旅途事件" }),
+  "023": manifest({ cardId: "023", title: "即兴书", shortTitle: "即兴书", category: "fortune_fate", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "dictionary", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "翻开新章", effectLine: "写满新章后翻开，直接触发 1 次岛屿奇遇" }),
   "025": manifest({ cardId: "025", title: "风险骰子", shortTitle: "风险骰子", category: "fortune_fate", mode: "stage", maxLevel: 5, accent: "coral", icon: "dice", isTimedOutput: false, cooldownMs: 0, actionLabel: "进入赌台", effectLine: "进多利亚斯赌台掷骰，赌一把奇运" }),
-  "027": manifest({ cardId: "027", title: "万用通行回数券", shortTitle: "通行回数券", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "撕 6 折券", effectLine: "常驻买包折扣；买包集满 16 印章撕一张 6 折券" }),
-  "055": manifest({ cardId: "055", title: "复仇商店", shortTitle: "复仇商店", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "stamp", isTimedOutput: false, cooldownMs: 0, actionLabel: "投币蓄怨", effectLine: "投币蓄怨气，下场对决首次偷牌翻倍" }),
+  "027": manifest({ cardId: "027", title: "万用通行回数券", shortTitle: "通行回数券", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "撕 6 折券", effectLine: "商店常驻买包折扣；集满 16 枚印章可撕 1 张 6 折券" }),
+  "055": manifest({ cardId: "055", title: "复仇商店", shortTitle: "复仇商店", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "stamp", isTimedOutput: false, cooldownMs: 0, actionLabel: "投币蓄怨", effectLine: "投币积攒怨气，下场对决首次偷牌数量翻倍" }),
   "059": manifest({ cardId: "059", title: "速成外语学校", shortTitle: "外语学校", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "watch", isTimedOutput: false, cooldownMs: 0, actionLabel: "开课", effectLine: "攒学时开课，上课期间买包 9 折" }),
   "060": manifest({ cardId: "060", title: "失物速递", shortTitle: "失物速递", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "sky", icon: "parcel", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "签收", effectLine: "定期找回没收集到的卡或消耗品" }),
   "061": manifest({ cardId: "061", title: "投币式体检", shortTitle: "投币体检", category: "fortune_fate", mode: "drawer", maxLevel: 3, accent: "leaf", icon: "checkup", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "体检", effectLine: "投 10 金币体检，可能掉药水或经验" }),
   "063": manifest({ cardId: "063", title: "虚拟餐厅", shortTitle: "虚拟餐厅", category: "shop_forge", mode: "drawer", maxLevel: 3, accent: "coral", icon: "chef", isTimedOutput: true, cooldownMs: 8 * MIN_MS, actionLabel: "点餐", effectLine: "免费点 1 份营养餐，获得增益" }),
-  "072": manifest({ cardId: "072", title: "疯狂博士整形机", shortTitle: "博士整形机", category: "shop_forge", mode: "stage", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "手术", effectLine: "重洗一张卡的副词条（小概率失败）" }),
+  "072": manifest({ cardId: "072", title: "疯狂博士整形机", shortTitle: "博士整形机", category: "shop_forge", mode: "stage", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "手术", effectLine: "为 1 张卡重洗副词条（偶尔会手术失手）" }),
   "091": manifest({ cardId: "091", title: "模型王", shortTitle: "模型王", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "forge", isTimedOutput: false, cooldownMs: 0, actionLabel: "对决生效", effectLine: "对决每回合可连施 2 张咒语" }),
-  "097": manifest({ cardId: "097", title: "3D相机", shortTitle: "3D 相机", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sea", icon: "camera", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "拍照", effectLine: "拍下一张卡，立刻免冷却发动 1 次" }),
+  "097": manifest({ cardId: "097", title: "3D相机", shortTitle: "3D 相机", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sea", icon: "camera", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "拍照", effectLine: "拍下 1 张短周期秘宝，立刻复现一笔金币收益" }),
   "102": manifest({ cardId: "102", title: "兑换券", shortTitle: "兑换券", category: "shop_forge", mode: "half_tile", maxLevel: 1, accent: "sun", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "全店 92 折；可为大天使加速，或 3 张换一张" }),
 
   /* ---------- Treasury & Work Output ---------- */
   "022": manifest({ cardId: "022", title: "脱拉A梦", shortTitle: "脱拉A梦", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "四次元口袋定时攒金币，最多存 3 份" }),
   "046": manifest({ cardId: "046", title: "金粉少女", shortTitle: "金粉少女", category: "treasury", mode: "drawer", maxLevel: 5, accent: "sun", icon: "gold_dust", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "擦金星", effectLine: "定时产金；亲手擦金星多拿 30%" }),
   "006": manifest({ cardId: "006", title: "产酒之泉", shortTitle: "产酒之泉", category: "treasury", mode: "drawer", maxLevel: 5, accent: "coral", icon: "wine", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "开坛", effectLine: "酒越陈越值钱，择机开坛卖酒" }),
-  "008": manifest({ cardId: "008", title: "不可思议之池", shortTitle: "奇异鱼塘", category: "treasury", mode: "stage", maxLevel: 5, accent: "sea", icon: "pond", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "捕捞", effectLine: "放鱼苗会繁殖，捕捞换金币" }),
-  "009": manifest({ cardId: "009", title: "丰收之树", shortTitle: "丰收之树", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "tree", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "摇金果", effectLine: "定时结金果，摇满 6 颗还掉包券" }),
-  "056": manifest({ cardId: "056", title: "回忆照相馆", shortTitle: "回忆照相", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "camera", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "复刻", effectLine: "复刻你最近一笔大额金币的一部分" }),
+  "008": manifest({ cardId: "008", title: "不可思议之池", shortTitle: "奇异鱼塘", category: "treasury", mode: "stage", maxLevel: 5, accent: "sea", icon: "pond", isTimedOutput: true, cooldownMs: 4 * MIN_MS, actionLabel: "捕捞", effectLine: "放入鱼苗后会慢慢繁殖，择机捕捞换取金币" }),
+  "009": manifest({ cardId: "009", title: "丰收之树", shortTitle: "丰收之树", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "tree", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "摇金果", effectLine: "定时结出金果，摇满 6 颗还能获赠卡包券" }),
+  "056": manifest({ cardId: "056", title: "回忆照相馆", shortTitle: "回忆照相", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "violet", icon: "camera", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "复刻", effectLine: "定格并复刻你最近一笔大额金币的部分收益" }),
   "069": manifest({ cardId: "069", title: "长老的生发药", shortTitle: "长老生发", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "leaf", icon: "jar", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "放得越久产金越多，撤下就清零" }),
   "076": manifest({ cardId: "076", title: "流浪的红宝石", shortTitle: "流浪红宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "pouch", isTimedOutput: false, cooldownMs: 0, actionLabel: "领取", effectLine: "常挪位置、跑旅途会掉巨款，久不动就罢工" }),
-  "078": manifest({ cardId: "078", title: "孤独的蓝宝石", shortTitle: "孤独蓝宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "Book! 越空产金越多，独自在岗产速 ×3" }),
+  "078": manifest({ cardId: "078", title: "孤独的蓝宝石", shortTitle: "孤独蓝宝石", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sky", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "Book! 空页越多产金越多，独自出战产速 ×3" }),
   "089": manifest({ cardId: "089", title: "税务长的护手", shortTitle: "税务护手", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "tax", isTimedOutput: false, cooldownMs: 0, actionLabel: "领退税", effectLine: "买包和对决会攒下退税，随时领" }),
-  "093": manifest({ cardId: "093", title: "人生图鉴", shortTitle: "人生图鉴", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "领稿酬", effectLine: "按图鉴收录数定期发稿酬" }),
+  "093": manifest({ cardId: "093", title: "人生图鉴", shortTitle: "人生图鉴", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "dictionary", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "领稿酬", effectLine: "按图鉴收录数量，定期为你发放稿酬" }),
 
   /* ---------- 12 Finite-Charge Consumable Cards ---------- */
   ...Object.fromEntries(
@@ -228,57 +228,57 @@ export const WIDGET_CARD_IDS: readonly string[] = Object.freeze(Object.keys(WIDG
  * Rules: name is ALWAYS 100% identical to card.name; zero legacy arithmetic or crystal jargon.
  */
 export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.freeze({
-  "000": "全书在岗卡牌主效果与副词条全部额外 +1 阶",
-  "001": "右侧所有【生物】系列卡牌效果翻倍",
-  "002": "Book! 容量额外 +4 页",
-  "010": "旅途出现稀有专属奇遇与保留卡线索概率翻倍",
-  "011": "提高正面福缘概率与事件奖励档位，高亮最优项",
-  "016": "按未满级卡数加速全书成长，右侧首卡满级再 +20%",
-  "018": "连续购买同款卡包逐次叠加额外折扣（最高 -20%）",
-  "019": "遇到战斗事件 100% 可灵魂脱身安全逃跑",
-  "021": "对决开局看穿意图，拆包前透视最高稀有度光晕",
-  "024": "开启旅途事件前先预览性质，可免费换台 1 次",
-  "026": "离线挂机期间全书定时与长蓄力速度 +50%",
-  "028": "战斗效果：装备后对手第一回合随机出牌",
-  "030": "不占页扩容，可垫在 1 张【生物】卡下令其效果 +25%",
-  "034": "战斗效果：偷牌类咒语可在对方页面中自选 1 张",
-  "047": "全书定时产出与长蓄力速度 ×1.5，离线储存翻倍",
-  "048": "从左往右，使右侧 2 张卡牌数值效果提高 50%",
-  "049": "歌声祝福：全书产宝金币收益提升 +20%～+50%",
-  "050": "极速进化：拆包未收录新卡权重提升 ×1.4～×2.0",
-  "052": "抽到立得 25 金币；在岗累计拆包进度满 24 爆出 48 珍珠金币",
-  "053": "提升生物出率，累计拆包进度满 12 按在岗生物数吸引林间金币",
-  "057": "Book! 容量额外 +2 页，对决保护钱包不被偷",
-  "058": "从左往右，右侧紧邻主动卡片 30%～65% 概率重播 1 次",
-  "062": "占 2 页，令右侧紧邻 1 张卡的时间流速 ×3",
-  "073": "触发负面惩罚、大凶或受损时将灾祸转嫁为横财",
-  "074": "左侧每有 1 张卡，使右侧紧邻 1 张卡效果 +15%～+30%",
-  "075": "岛屿事件全升级为高波动变色奇遇，爆券与珍品",
-  "077": "常驻全幅异画率 ×1.4～×2.0，出异画再赠稀有包券",
-  "079": "令右侧紧邻卡共享左侧紧邻卡已装副词条（零递归）",
-  "080": "不占页，托起右侧 1 卡不占页（白天 07-19 点托 2 张）",
-  "081": "右侧所有【宝石】卡牌效果翻倍，并按图鉴总数增金",
-  "082": "对决被偷袭时反抢最稀有 1 卡并震晕，对手破绽时直接反杀",
-  "083": "对决进攻无视防壁与暗幕，事件中自动识破假货",
-  "084": "反弹风险骰大凶，对决防壁升级为反射",
-  "085": "对决开局自带 2 层免伤替身念甲，免事件盗窃",
-  "087": "对决免疫传送驱逐，战利品袋全程坚牢绝不掉落",
+  "000": "全书出战卡的主效果与副词条同步提升 1 阶",
+  "001": "右侧所有【生物】系卡牌的主效果翻倍",
+  "002": "Book! 容量额外增加 4 页",
+  "010": "旅途中邂逅稀有奇遇与限定卡线索的概率翻倍",
+  "011": "提高正面福缘概率与事件奖励，并标出最优选项",
+  "016": "按出战未满级卡数加速全书成长，右侧首卡满级再 +20%",
+  "018": "连买同款卡包逐次叠加额外折扣（最高减 20%）",
+  "019": "遭遇战斗事件时，可 100% 灵魂脱身安全撤离",
+  "021": "对决开局看穿对手意图，拆包前透视最高稀有度灵光",
+  "024": "出发前预览事件吉凶，不满意可免费换台 1 次",
+  "026": "离线期间，全书定时产出与长蓄力速度提升 50%",
+  "028": "对决中，对手第 1 回合会神志恍惚、随机出牌",
+  "030": "不占页，可垫在 1 张【生物】卡下使其效果提升 25%",
+  "034": "对决中施放偷牌咒语时，可在对方口袋里自选 1 张",
+  "047": "全书定时产出与长蓄力速度 ×1.5，离线储存上限翻倍",
+  "048": "使右侧 2 张卡牌的数值效果提升 50%",
+  "049": "歌声祝福：全书秘宝的金币收益提升 +20%～+50%",
+  "050": "极速进化：拆包时未收录新卡的出现率提升 ×1.4～×2.0",
+  "052": "抽到立得 25 金币；出战累计拆满 24 包爆出 48 珍珠金币",
+  "053": "提升生物卡出率，出战累计拆满 12 包按出战生物数吸引金币",
+  "057": "Book! 容量额外 +2 页，对决时护住钱袋不被偷走",
+  "058": "使右侧紧邻的主动秘宝有 30%～65% 概率额外触发 1 次",
+  "062": "占 2 页，使右侧紧邻 1 张卡的时间流速变为 3 倍",
+  "073": "遭遇负面惩罚、大凶或受损时，将灾祸转嫁为横财",
+  "074": "左侧每多 1 张出战卡，右侧紧邻 1 张卡的效果 +15%～+30%",
+  "075": "岛屿事件全部升级为高回报变色奇遇，盛产包券与珍品",
+  "077": "常驻全幅异画概率 ×1.4～×2.0，每次开出异画再赠稀有包券",
+  "079": "让右侧紧邻的卡同时共享左侧紧邻卡的副词条",
+  "080": "不占页，托起右侧 1 张卡不占页（白天 07:00–19:00 托 2 张）",
+  "081": "右侧所有【宝石】卡牌效果翻倍，并按图鉴总数增产金币",
+  "082": "对决被偷袭时反抢最稀有 1 卡并震晕对手，破绽时直接反杀",
+  "083": "对决进攻无视防壁与暗幕，事件中自动识破赝品与陷阱",
+  "084": "反弹风险骰子大凶，对决中的防壁升级为反射",
+  "085": "对决开局自带 2 层替身念甲护盾，免疫事件盗窃",
+  "087": "对决免疫驱逐，战利品袋全程坚牢绝不掉落",
   "088": "对决开局震晕对手 1 回合，首回合进攻无视防壁",
-  "090": "占 1.5 页，开局透视 2 张底牌且记住宿敌下次全明牌",
+  "090": "占 1.5 页，开局透视 2 张底牌，再遇宿敌时对方全明牌",
   "094": "对决偷牌优先锁定最稀有卡（Lv.3 起单次偷 2 张）",
-  "095": "对决常驻暗幕，旅途可隐身绕开不想打的拦截",
-  "101": "旅途事件进度条满格门槛降低 20%（80 即满）",
-  "110": "全店永久额外 88 折，解锁利梅罗城堡问答奇遇池",
-  "263": "感恩村民：每次完成岛屿事件归来赠送土产金币",
-  "266": "玛莎多拉商路通行，常驻全店卡包 94 折",
-  "598": "按在岗其他【生物】数，开局锁足对手并震落金币（≥2 只翻开暗牌）",
-  "673": "自身固定不占页（0 页）的免费【生物】挂件并微产金",
-  "7018": "池塘繁殖 +50%，让右侧所有【生物】双倍概率 +10%",
-  "unnumbered-antique-clock": "从左往右，令右侧紧邻 1 张计时卡片加速 +20%～+40%",
-  "unnumbered-cursed-statue-of-lady-luck": "拆包 50% 幸运 -5、50% 暴涨 +25（配 084 稳赚！）",
-  "unnumbered-holy-golden-flag": "对决正面交锋不逃跑时，每回合战利品金币 +25%",
-  "unnumbered-non-beckoning-cat": "金币收益 -15%，换取常驻全幅异画率 ×1.45",
-  "unnumbered-white-spear-of-glory": "对决首拍进攻必贯穿防壁，且首次偷牌零警戒（警戒 +0）",
+  "095": "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截",
+  "101": "岛屿旅途进度条满格门槛降低 20%（满 80 即可出发）",
+  "110": "商店永久额外 88 折，解锁利梅罗城堡问答奇遇",
+  "263": "感恩村民：每次完成岛屿事件归来，都会赠送土产金币",
+  "266": "玛莎多拉商路通行证，常驻全店买包 94 折",
+  "598": "按出战其他【生物】数，开局控住对手并震落金币（≥2 只翻开暗牌）",
+  "673": "不占页（0 页）的免费【生物】伙伴，还会持续微产金币",
+  "7018": "池塘繁殖速度 +50%，并使右侧所有【生物】双倍概率 +10%",
+  "unnumbered-antique-clock": "使右侧紧邻 1 张计时秘宝加速 +20%～+40%",
+  "unnumbered-cursed-statue-of-lady-luck": "拆包时一半几率奇运 -5、一半几率暴涨 +25",
+  "unnumbered-holy-golden-flag": "对决正面交锋不逃跑时，胜战战利品金币 +25%",
+  "unnumbered-non-beckoning-cat": "金币收益减少 15%，换取常驻全幅异画概率 ×1.45",
+  "unnumbered-white-spear-of-glory": "对决首回合进攻必破防壁，且首次偷牌不增加警戒",
 });
 
 export const HIDDEN_EASTER_EGG_CARD_IDS: ReadonlySet<string> = new Set([
@@ -287,6 +287,7 @@ export const HIDDEN_EASTER_EGG_CARD_IDS: ReadonlySet<string> = new Set([
   "14170", // 汽油 (secret fuel for 091 模型王)
   "1217", // 加路加打 (secret pond bonus for 008 不可思议之池)
   "unnumbered-gold-dust-girl-guard", // 金粉少女护卫 (secret bonus for 046 金粉少女)
+  "21449", // 石头 (secret duel decoy with 1008 交换 & opponent steals)
 ]);
 
 export const SPECIAL_MONEY_LOW_RANK_IDS: ReadonlySet<string> = new Set([
@@ -703,7 +704,7 @@ export function evaluateActiveBuffs(
   let hasAlexandrite = false;
   let hasRulerInvite = false;
   const hasBigRock = pipeline.hasNegativeImmunity;
-  let hasStoneDecoy = false;
+  const hasStoneDecoy = ownedSet.has("21449");
   let hasSignatureBoard = false;
   let hasCursedStatue = false;
   let hasTrueSword = false;
@@ -767,7 +768,7 @@ export function evaluateActiveBuffs(
 
     switch (behaviorId) {
       case "000":
-        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者祝福 · 全书 +1 阶", detail: "全书在岗卡牌主效果与副词条同步 +1 阶", accent: "sun", icon: "stamp" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "支配者祝福 · 全书 +1 阶", detail: "全书出战卡主效果与副词条同步提升 1 阶", accent: "sun", icon: "stamp" });
         break;
       case "001":
         badges.push({ id: `buff-${cardId}`, cardId, label: `密林 · 生物 ×${Number((1 + mult).toFixed(2))}`, detail: "一坪的密林：右侧【生物】卡牌效果翻倍", accent: "leaf", icon: "tree" });
@@ -800,7 +801,7 @@ export function evaluateActiveBuffs(
       case "016": {
         if (unmaxedCount > 0) {
           growthExpMult += unmaxedCount * 0.25 * mult;
-          badges.push({ id: `buff-${cardId}`, cardId, label: `妖精王 · 成长 +${Math.round(unmaxedCount * 25 * mult)}%`, detail: "按在岗未满级卡数加速全书成长", accent: "leaf", icon: "bell" });
+          badges.push({ id: `buff-${cardId}`, cardId, label: `妖精王 · 成长 +${Math.round(unmaxedCount * 25 * mult)}%`, detail: "按出战未满级卡数加速全书成长", accent: "leaf", icon: "bell" });
         }
         break;
       }
@@ -858,7 +859,7 @@ export function evaluateActiveBuffs(
         // Simplified 掌上人鱼: pure passive treasury gold boost (+20%..+50%, doubled by 001!)
         const bonusPct = Math.round(lerpLevel(20, 50, lv, 5) * mult);
         treasuryCoinMult += bonusPct / 100;
-        badges.push({ id: `buff-${cardId}`, cardId, label: `人鱼歌声 · 产金 +${bonusPct}%`, detail: `掌上人鱼 Lv.${lv}：全书产宝金币收益 +${bonusPct}%`, accent: "sea", icon: "mermaid" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: `人鱼歌声 · 产金 +${bonusPct}%`, detail: `掌上人鱼 Lv.${lv}：全书秘宝金币收益 +${bonusPct}%`, accent: "sea", icon: "mermaid" });
         break;
       }
       case "050": {
@@ -991,7 +992,7 @@ export function evaluateActiveBuffs(
       case "unnumbered-white-spear-of-glory":
         firstStrikePierce = true;
         eventProgressMult += 0.1;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "荣耀白枪 · 静音破壁", detail: "对决首拍进攻必破防壁且首偷零警戒（警戒 +0），旅途推进 +10%", accent: "sky", icon: "scale" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "荣耀白枪 · 静音破壁", detail: "对决首回合进攻必破防壁且首偷不加警戒，旅途推进 +10%", accent: "sky", icon: "scale" });
         break;
       default: {
         // Hatched Master Eggs (037–045): clean single-dimension master buffs!
@@ -2136,7 +2137,7 @@ export function interactWithWidget(
     // 变色龙猫: choose mimic target
     const target = String(payload.targetCardId || "");
     if (!target || target === "035" || !deck.includes(target)) {
-      throw Object.assign(new Error("请选择 Book! 中另一张在岗卡牌作为拟态目标。"), { code: "INVALID_MIMIC_TARGET", status: 400 });
+      throw Object.assign(new Error("请选择 Book! 中另一张出战卡牌作为拟态目标。"), { code: "INVALID_MIMIC_TARGET", status: 400 });
     }
     entry.targetCardId = target;
     result.soundCue = "dial";
@@ -2583,7 +2584,7 @@ export function interactWithWidget(
     // 3D 相机: copy-trigger 1 short output widget ignoring CD
     const targetId = String(payload.targetCardId || deck.find((d) => d !== "097" && !PAUSE_PRESERVE_CARD_IDS.has(d) && Boolean(getWidgetManifest(d))) || "");
     if (!targetId || targetId === "097" || PAUSE_PRESERVE_CARD_IDS.has(targetId)) {
-      throw Object.assign(new Error("请选择 Book! 中一张短周期产宝或互动卡片进行立体拍摄。"), { code: "INVALID_CAMERA_TARGET", status: 400 });
+      throw Object.assign(new Error("请选择 Book! 中一张短周期秘宝卡进行立体拍摄。"), { code: "INVALID_CAMERA_TARGET", status: 400 });
     }
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
     const coins = Math.round(lerpLevel(28, 65, effectiveLevel, 5) * effMult * buffEval.treasuryCoinMult * procMult);

@@ -1551,3 +1551,26 @@ test('v5 E2E (Node SQLite): widgets/interact, first spell pack scripted combo, s
   assert.equal(esc.body.outcome.result, 'escaped');
   assert.ok(esc.body.outcome.cards.length >= 1);
 });
+
+test('POST /api/easter-egg/trigger persists hidden villager cure end-to-end in SQLite', async (t) => {
+  const client = await makeClient({ cards: REAL_CARDS, random: () => 0.25 });
+  t.after(() => client.close());
+  const guest = await client.request('/api/auth/guest', { method: 'POST' });
+  const userId = guest.body.user.id;
+  await openStarter(client);
+  grantCard(client, userId, '163', 1, 'normal');
+  grantCard(client, userId, '084', 1, 'normal');
+
+  const res = await post(client, 'easter-egg/trigger', { eggId: 'heal_villager', cureId: '084' });
+  assert.equal(res.response.status, 200);
+  assert.equal(res.body.coinDelta, 25);
+  assert.equal(res.body.egg.grantedCardId, '263');
+  assert.equal(res.body.session.bookState.villagerHealed, true);
+
+  const col = await client.request('/api/collection');
+  assert.ok(col.body.cards.some((c) => c.cardId === '263'));
+
+  const dup = await post(client, 'easter-egg/trigger', { eggId: 'heal_villager', cureId: '084' });
+  assert.equal(dup.response.status, 409);
+  assert.equal(dup.body.error.code, 'EASTER_EGG_ALREADY_TRIGGERED');
+});

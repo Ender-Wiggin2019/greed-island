@@ -57,6 +57,7 @@ export default function PoolDialog({
   onLuckUpdated,
   onOpenDice = null,
   spells = null,
+  onTriggerEasterEgg = null,
   onClose,
 }) {
   const [selected, select] = useState(null);
@@ -120,7 +121,7 @@ export default function PoolDialog({
         {forceAlt && (
           <p className="pool-guarantee pk-full_art">
             <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />
-            必出全幅异画 · 双词条 A 阶起
+            必出全幅异画 · 双词条槽 · A 阶起
             <AffixPrismGlyph size={15} />
           </p>
         )}
@@ -170,6 +171,7 @@ export default function PoolDialog({
           onLuckUpdated={onLuckUpdated}
           onOpenDice={onOpenDice}
           spells={spells}
+          onTriggerEasterEgg={onTriggerEasterEgg}
           onVisitSeries={onClose}
         />
       )}

@@ -124,6 +124,7 @@ export function CardDetail({
   onClaimPocket = null,
   onVisitSeries = null,
   spells = null,
+  onTriggerEasterEgg = null,
 }) {
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
@@ -433,10 +434,13 @@ export function CardDetail({
           card={card}
           owned={owned}
           ownedCardIds={ownedCardIds}
+          book={book}
+          spells={spells}
           luck={luck}
           dice={dice}
           onLuckUpdated={onLuckUpdated}
           onOpenDice={onOpenDice}
+          onTriggerEasterEgg={onTriggerEasterEgg}
           luckVisible={inBook}
         />
 

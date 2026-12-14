@@ -21,6 +21,7 @@ import {
 import { BookCoverArt, GreedEmblem, LockMark, PageDecor, SleeveShine, SleeveSilhouette, SpineRings, sparkPath } from "./book/BookArt";
 import BinderPager from "./book/BinderPager";
 import CardInspector from "./book/CardInspector";
+import { hasActionableHiddenEgg } from "./CardEasterEgg";
 import { GrowthTag, VaultTag, fmtNum } from "./book/SlotBadges";
 import {
   AFFIX_FILTERS,
@@ -2319,6 +2320,12 @@ export default function BookStage({
             cushionTargetId={bookState?.cushionTargetId || null}
             onBindCushion={typeof onBindCushion === "function" ? handleBindCushion : undefined}
             onTriggerGmToy={onTriggerGmToy}
+            hasHiddenEgg={hasActionableHiddenEgg(selectedItem.id, {
+              owned,
+              ownedCardIds,
+              book: bookState,
+              spells: adventure?.spells,
+            })}
           />
         </>
       )}

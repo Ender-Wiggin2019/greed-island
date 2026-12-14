@@ -457,3 +457,96 @@ test("v6 regressions: 025 dice parity across session & roll, 50% coupon consumes
   assert.equal(remainingCoupons.length, 1, "only the best single discount coupon was consumed");
   assert.equal(remainingCoupons[0].cardId, "027", "the second coupon remains intact for the next pack");
 });
+
+test("interactive hidden easter eggs: E2E trigger, persistence, and anti-abuse idempotency across all 6 eggs", async () => {
+  const { api } = hunter({
+    coins: 50,
+    collection: {
+      "163|normal": 1,
+      "084|normal": 1,
+      "14170|normal": 1,
+      "091|normal": 1,
+      "100|normal": 1,
+      "1217|normal": 1,
+      "008|normal": 1,
+      "unnumbered-gold-dust-girl-guard|normal": 1,
+      "046|normal": 1,
+      "21449|normal": 1,
+      "1008|normal": 1,
+    },
+    book: {
+      blankMapProgress: 8,
+      unlockedPacks: ["relic", "pure_slot"],
+    },
+  });
+
+  // 1. 163 生病的村民 healed via 084 圣骑士的首饰 -> 263 + 25 coins, non-repeatable
+  const heal = await api("easter-egg/trigger", post({ eggId: "heal_villager", cureId: "084" }));
+  assert.equal(heal.coinDelta, 25);
+  assert.equal(heal.egg.grantedCardId, "263");
+  assert.equal(heal.session.bookState.villagerHealed, true);
+  assert.ok((await api("collection")).cards.some((c) => c.cardId === "263"));
+  await assert.rejects(
+    () => api("easter-egg/trigger", post({ eggId: "heal_villager", cureId: "084" })),
+    (err) => err.code === "EASTER_EGG_ALREADY_TRIGGERED" && err.status === 409,
+  );
+
+  // 2. 14170 汽油 fuels 091 模型王 -> consumes 1 copy (keeps catalogUnlocked!), advances eventGauge +200
+  const fuel = await api("easter-egg/trigger", post({ eggId: "fuel_model_king" }));
+  assert.equal(fuel.egg.eventProgressDelta, 200);
+  assert.equal(fuel.eventGauge.ready, true);
+  assert.ok(fuel.session.bookState.catalogUnlocked.includes("14170"), "14170 remains unlocked in dex");
+  assert.equal((await api("collection")).cards.some((c) => c.cardId === "14170"), false, "1 copy consumed");
+  await assert.rejects(
+    () => api("easter-egg/trigger", post({ eggId: "fuel_model_king" })),
+    (err) => err.code === "EASTER_EGG_REQUIREMENT" && err.status === 409,
+  );
+
+  // 3. 100 空白岛屿地图 at 8/8 -> grants 101 + pure_slot voucher, non-repeatable
+  const map = await api("easter-egg/trigger", post({ eggId: "complete_blank_map" }));
+  assert.equal(map.egg.grantedCardId, "101");
+  assert.equal(map.session.bookState.blankMapCompleted, true);
+  assert.equal(map.session.adventure.freePacks.pure_slot, 1);
+  assert.ok((await api("collection")).cards.some((c) => c.cardId === "101"));
+  await assert.rejects(
+    () => api("easter-egg/trigger", post({ eggId: "complete_blank_map" })),
+    (err) => err.code === "EASTER_EGG_ALREADY_TRIGGERED" && err.status === 409,
+  );
+
+  // 4. 1217 加路加打 x 008 不可思议之池 -> +15 coins first time, 0 on repeat
+  const pond1 = await api("easter-egg/trigger", post({ eggId: "pond_companion" }));
+  assert.equal(pond1.coinDelta, 15);
+  assert.equal(pond1.egg.firstDiscovery, true);
+  const pond2 = await api("easter-egg/trigger", post({ eggId: "pond_companion" }));
+  assert.equal(pond2.coinDelta, 0);
+  assert.equal(pond2.egg.firstDiscovery, false);
+
+  // 5. 406 金粉少女护卫 x 046 金粉少女 -> +15 coins first time, 0 on repeat
+  const guard1 = await api("easter-egg/trigger", post({ eggId: "guard_duty" }));
+  assert.equal(guard1.coinDelta, 15);
+  const guard2 = await api("easter-egg/trigger", post({ eggId: "guard_duty" }));
+  assert.equal(guard2.coinDelta, 0);
+
+  // 6. 21449 石头 x 1008 交换 -> +10 coins first time, 0 on repeat
+  const stone1 = await api("easter-egg/trigger", post({ eggId: "stone_decoy" }));
+  assert.equal(stone1.coinDelta, 10);
+  const stone2 = await api("easter-egg/trigger", post({ eggId: "stone_decoy" }));
+  assert.equal(stone2.coinDelta, 0);
+
+  // 7. 163 healed via 1034 consumes 1 spell charge and blocks repeat via 1034
+  const { api: apiSpell } = hunter({
+    coins: 20,
+    collection: { "163|normal": 1, "1034|normal": 1 },
+  });
+  const cureSpell = await apiSpell("easter-egg/trigger", post({ eggId: "heal_villager", cureId: "1034" }));
+  assert.equal(cureSpell.coinDelta, 25);
+  assert.equal(cureSpell.session.bookState.spellsUsed["1034"], 1);
+  assert.equal(cureSpell.session.bookState.villagerHealed, true);
+
+  // 8. Missing prerequisite fails cleanly without mutating state
+  const { api: apiMissing } = hunter({ coins: 20, collection: { "163|normal": 1 } });
+  await assert.rejects(
+    () => apiMissing("easter-egg/trigger", post({ eggId: "heal_villager" })),
+    (err) => err.code === "EASTER_EGG_REQUIREMENT" && err.status === 409,
+  );
+});

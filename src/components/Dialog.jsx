@@ -10,6 +10,7 @@ import { playClick } from "../utils/sound";
  * @param {React.ReactNode} props.children
  * @param {React.ReactNode} [props.footer]
  * @param {boolean} [props.wide]
+ * @param {string} [props.className]
  */
 export default function Dialog({
   title,
@@ -17,6 +18,7 @@ export default function Dialog({
   children,
   footer = undefined,
   wide = false,
+  className = "",
 }) {
   const ref = useRef(null);
   const closeRef = useRef(onClose);
@@ -48,7 +50,7 @@ export default function Dialog({
   return (
     <dialog
       ref={ref}
-      className={"dialog" + (wide ? " wide" : "")}
+      className={"dialog" + (wide ? " wide" : "") + (className ? " " + className : "")}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

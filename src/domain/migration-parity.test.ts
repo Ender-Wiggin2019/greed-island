@@ -240,7 +240,7 @@ test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 rep
 });
 
 test("Layer-4 Local & Server Route Parity: all v6 adventure routes are registered and executable via Local API", async () => {
-  for (const r of ["presets/rename", "book/bind-cushion", "consumables/use", "gm/toy", "widgets/interact", "events/trigger"]) {
+  for (const r of ["presets/rename", "book/bind-cushion", "consumables/use", "gm/toy", "widgets/interact", "events/trigger", "easter-egg/trigger"]) {
     assert.ok(ADVENTURE_ROUTES.includes(r), `Missing shared route: ${r}`);
   }
 

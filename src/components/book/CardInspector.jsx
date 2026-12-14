@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Sparkles, X } from "lucide-react";
 import { guideClass } from "../GuideSpotlight";
 import { BookDeckGlyph } from "../IslandGlyphs";
 import { GrowthRules } from "../GrowthReport";
@@ -50,6 +50,7 @@ export default function CardInspector({
   cushionTargetId = null,
   onBindCushion,
   onTriggerGmToy,
+  hasHiddenEgg = false,
 }) {
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
@@ -301,13 +302,23 @@ export default function CardInspector({
         )}
         <button
           type="button"
-          className="gi-btn gi-btn--night gi-btn--sm gb-insp-more"
+          className={
+            hasHiddenEgg
+              ? "gi-btn gi-btn--sm gb-insp-more"
+              : "gi-btn gi-btn--night gi-btn--sm gb-insp-more"
+          }
           onClick={() => {
             playClick();
             onDetail?.(card, item.hasAlt ? "alt" : "normal");
           }}
         >
-          详情
+          {hasHiddenEgg ? (
+            <>
+              <Sparkles size={14} aria-hidden="true" /> 查看奇遇
+            </>
+          ) : (
+            "详情"
+          )}
         </button>
       </footer>
     </div>

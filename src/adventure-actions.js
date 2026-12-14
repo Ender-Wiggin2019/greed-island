@@ -126,6 +126,7 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "adventure/ack",
   "widgets/interact",
   "events/trigger",
+  "easter-egg/trigger",
   "gm/toy",
 ]);
 
@@ -400,6 +401,13 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.blankMapProgress = Math.max(0, int(raw?.blankMapProgress ?? bookState.blankMapProgress));
   bookState.blankMapCompleted = Boolean(raw?.blankMapCompleted ?? bookState.blankMapCompleted);
   bookState.villagerHealed = Boolean(raw?.villagerHealed ?? bookState.villagerHealed);
+  bookState.discoveredEggs = Array.from(
+    new Set(
+      (Array.isArray(raw?.discoveredEggs) ? raw.discoveredEggs : Array.isArray(bookState.discoveredEggs) ? bookState.discoveredEggs : [])
+        .map(String)
+        .filter(Boolean),
+    ),
+  );
   bookState.knownOpponents = Array.isArray(raw?.knownOpponents) ? [...raw.knownOpponents] : (bookState.knownOpponents ?? []);
   bookState.gmUnlocked = Array.isArray(raw?.gmUnlocked) ? [...raw.gmUnlocked] : (bookState.gmUnlocked ?? []);
   bookState.gmExcludedIds = Array.isArray(raw?.gmExcludedIds) ? [...raw.gmExcludedIds] : (bookState.gmExcludedIds ?? []);
@@ -1422,6 +1430,168 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         battle: jRes.battle && bookState.adventure?.battle ? battleView(bookState.adventure.battle, sctx) : null,
         eventGauge: normalizeEventGauge(bookState.eventGauge),
       };
+      break;
+    }
+
+    case "easter-egg/trigger": {
+      const eggId = String(input.eggId || "").trim();
+      if (!Array.isArray(bookState.discoveredEggs)) bookState.discoveredEggs = [];
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      const markDiscovered = (id) => {
+        if (!bookState.discoveredEggs.includes(id)) {
+          bookState.discoveredEggs.push(id);
+          return true;
+        }
+        return false;
+      };
+
+      if (eggId === "heal_villager") {
+        if (!owned.has("163")) {
+          throw ruleError("EASTER_EGG_LOCKED", "尚未拥有「163 生病的村民」", 409);
+        }
+        if (owned.has("263") || bookState.villagerHealed) {
+          throw ruleError("EASTER_EGG_ALREADY_TRIGGERED", "这位村民早已康复如初", 409);
+        }
+        const purifyCopies = int(collection["1034|normal"]) + int(collection["1034|alt"]);
+        const purifyUsed = Math.max(0, int(bookState.spellsUsed?.["1034"]));
+        const purifyLeft = Math.max(0, purifyCopies - purifyUsed);
+        const requestedCure = String(input.cureId || "").trim();
+        let cureId = requestedCure;
+        if (!cureId) {
+          if (owned.has("084")) cureId = "084";
+          else if (owned.has("017")) cureId = "017";
+          else if (purifyLeft > 0) cureId = "1034";
+        }
+        if (cureId === "017") {
+          if (!owned.has("017")) throw ruleError("EASTER_EGG_REQUIREMENT", "需要拥有「017 大天使的气息」", 409);
+        } else if (cureId === "084") {
+          if (!owned.has("084")) throw ruleError("EASTER_EGG_REQUIREMENT", "需要拥有「084 圣骑士的首饰」", 409);
+        } else if (cureId === "1034") {
+          if (purifyLeft <= 0) throw ruleError("EASTER_EGG_REQUIREMENT", "需要一张可用的「1034 净化」咒语卡", 409);
+          bookState.spellsUsed = { ...(bookState.spellsUsed || {}), "1034": purifyUsed + 1 };
+          bookState.stats = { ...(bookState.stats || {}), spellsCast: int(bookState.stats?.spellsCast) + 1 };
+        } else {
+          throw ruleError("EASTER_EGG_REQUIREMENT", "还缺少能够驱散怪疾的卡牌或咒语", 409);
+        }
+        bookState.villagerHealed = true;
+        markDiscovered("heal_villager");
+        addChange(total.collection, "263", "normal", 1);
+        total.cards.push({ id: "263", variant: "normal" });
+        if (!bookState.catalogUnlocked.includes("263")) bookState.catalogUnlocked.push("263");
+        total.coins += 25;
+        const cureName = cureId === "017" ? "大天使的气息" : cureId === "084" ? "圣骑士的首饰" : "净化";
+        total.text = `隐藏奇遇触发！你以「${cureName}」驱散了怪疾，「163 生病的村民」康复化作「263 健康的村民」，并感恩奉上 25 金币谢礼！`;
+        response = {
+          egg: {
+            eggId,
+            cureId,
+            grantedCardId: "263",
+            coins: 25,
+            firstDiscovery: true,
+          },
+        };
+      } else if (eggId === "fuel_model_king") {
+        if (!owned.has("091")) {
+          throw ruleError("EASTER_EGG_REQUIREMENT", "还找不到需要加注汽油的载具", 409);
+        }
+        const normGas = Math.max(0, int(collection["14170|normal"]));
+        const altGas = Math.max(0, int(collection["14170|alt"]));
+        if (normGas + altGas <= 0) {
+          throw ruleError("EASTER_EGG_REQUIREMENT", "背包里没有多余的「14170 汽油」", 409);
+        }
+        if (!bookState.catalogUnlocked.includes("14170")) bookState.catalogUnlocked.push("14170");
+        addChange(total.collection, "14170", normGas > 0 ? "normal" : "alt", -1);
+        const firstDiscovery = markDiscovered("fuel_model_king");
+        const fBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
+        advanceEventProgress(
+          bookState,
+          "custom",
+          {
+            amount: 200,
+            facts: storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState }),
+          },
+          fBuffs,
+        );
+        total.text = "隐藏奇遇触发！将「14170 汽油」注入「091 模型王」，一比一跑车引擎轰鸣全开，岛屿旅途进度直冲 +200！";
+        response = {
+          egg: {
+            eggId,
+            consumedCardId: "14170",
+            eventProgressDelta: 200,
+            firstDiscovery,
+          },
+          eventGauge: normalizeEventGauge(bookState.eventGauge),
+        };
+      } else if (eggId === "complete_blank_map") {
+        if (!owned.has("100")) {
+          throw ruleError("EASTER_EGG_LOCKED", "尚未拥有「100 空白岛屿地图」", 409);
+        }
+        if (owned.has("101") || bookState.blankMapCompleted) {
+          throw ruleError("EASTER_EGG_ALREADY_TRIGGERED", "这张地图早已绘制完成", 409);
+        }
+        if (int(bookState.blankMapProgress) < 8) {
+          throw ruleError("EASTER_EGG_REQUIREMENT", `羊皮纸上的墨迹尚未描满（${int(bookState.blankMapProgress)} / 8）`, 409);
+        }
+        bookState.blankMapProgress = 0;
+        bookState.blankMapCompleted = true;
+        markDiscovered("complete_blank_map");
+        addChange(total.collection, "101", "normal", 1);
+        total.cards.push({ id: "101", variant: "normal" });
+        if (!bookState.catalogUnlocked.includes("101")) bookState.catalogUnlocked.push("101");
+        const rewardPack = (bookState.unlockedPacks || []).includes("pure_slot") ? "pure_slot" : "relic";
+        total.freePacks[rewardPack] = (total.freePacks[rewardPack] || 0) + 1;
+        total.packs.push(rewardPack);
+        total.text = "隐藏奇遇完成！走遍八处岛屿后，空白羊皮纸终于绘成「101 详细岛屿地图」，并附赠 1 张免费卡包券！";
+        response = {
+          egg: {
+            eggId,
+            grantedCardId: "101",
+            rewardPack,
+            firstDiscovery: true,
+          },
+        };
+      } else if (eggId === "pond_companion") {
+        if (!owned.has("1217") || !owned.has("008")) {
+          throw ruleError("EASTER_EGG_REQUIREMENT", "需要同时拥有「1217 加路加打」与「008 不可思议之池」", 409);
+        }
+        const firstDiscovery = markDiscovered("pond_companion");
+        const bonusCoins = firstDiscovery ? 15 : 0;
+        if (bonusCoins > 0) total.coins += bonusCoins;
+        total.text = firstDiscovery
+          ? "隐藏奇遇触发！「1217 加路加打」跃入「008 不可思议之池」激起银色水花！以后每次捕捞永久享 ×1.25 金币加成，并获发现礼 +15 金币！"
+          : "「1217 加路加打」在「008 不可思议之池」里悠然游弋，每次捕捞持续享受 ×1.25 金币加成。";
+        response = {
+          egg: { eggId, coins: bonusCoins, firstDiscovery },
+        };
+      } else if (eggId === "guard_duty") {
+        if (!owned.has("unnumbered-gold-dust-girl-guard") || !owned.has("046")) {
+          throw ruleError("EASTER_EGG_REQUIREMENT", "需要同时拥有「金粉少女护卫」与「046 金粉少女」", 409);
+        }
+        const firstDiscovery = markDiscovered("guard_duty");
+        const bonusCoins = firstDiscovery ? 15 : 0;
+        if (bonusCoins > 0) total.coins += bonusCoins;
+        total.text = firstDiscovery
+          ? "隐藏奇遇触发！护卫已就位守护「046 金粉少女」，以后每次擦金星永久享 ×1.2 金币加成，并获发现礼 +15 金币！"
+          : "护卫正尽职守候在「046 金粉少女」身旁，每次擦金星持续享受 ×1.2 金币加成。";
+        response = {
+          egg: { eggId, coins: bonusCoins, firstDiscovery },
+        };
+      } else if (eggId === "stone_decoy") {
+        if (!owned.has("21449") || !owned.has("1008")) {
+          throw ruleError("EASTER_EGG_REQUIREMENT", "需要同时拥有「21449 石头」与「1008 交换」", 409);
+        }
+        const firstDiscovery = markDiscovered("stone_decoy");
+        const bonusCoins = firstDiscovery ? 10 : 0;
+        if (bonusCoins > 0) total.coins += bonusCoins;
+        total.text = firstDiscovery
+          ? "隐藏奇遇触发！你把「21449 石头」悄悄藏在口袋表层：对决施放「1008 交换」时优先充当诱饵，对手偷牌时还会顺走石头气得愣住 1 回合！（发现礼 +10 金币）"
+          : "「21449 石头」正稳稳躺在口袋最外层，随时准备在对决里给偷牌客一个惊喜。";
+        response = {
+          egg: { eggId, coins: bonusCoins, firstDiscovery },
+        };
+      } else {
+        throw ruleError("EASTER_EGG_INVALID", "未知的隐藏奇遇", 400);
+      }
       break;
     }
 

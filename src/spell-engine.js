@@ -324,21 +324,21 @@ export const SPELLS = Object.freeze({
   1038: spell("1038", "名单", "F", "tool", "tool", "下一包未收录卡出现率翻倍，并得到一条线索"),
   1040: spell("1040", "通讯", "C", "tool", "tool", "获赠一张未收录的 B/A 级指定卡"),
   // start (6 — 1005/1039/1016/1009 are dual-use inside duels!)
-  1005: spell("1005", "磁力", "B", "start", "start", "飞往猎人身边开战；战内可锁敌 2 拍并震落 1 卡", {
+  1005: spell("1005", "磁力", "B", "start", "start", "飞往猎人身边开战；对决中可控住对手 2 回合并震落 1 卡", {
     starts: "battle", mode: "magnet", battleGroup: "steal",
-    battleText: "磁力 ON！锁死对手 2 拍禁逃，并震落 1 张口袋卡",
+    battleText: "磁力 ON！控住对手 2 回合禁逃，并震落 1 张口袋卡",
   }),
   1017: spell("1017", "冲突", "C", "start", "start", "找上一名更强、口袋更鼓的对手", { starts: "battle", mode: "clash" }),
   1027: spell("1027", "追踪", "C", "start", "start", "再次找到上一次交手的对手，开局明牌", { starts: "battle", mode: "track" }),
-  1039: spell("1039", "同行", "A", "start", "start", "前往新地点遇事件；战内 100% 带赃物脱身", {
+  1039: spell("1039", "同行", "A", "start", "start", "前往新地点遇事件；对决中 100% 带走战利品脱身", {
     starts: "event", mode: "accompany", battleGroup: "escape",
     battleText: "同行 ON！100% 带走全部战利品瞬移脱身，旅途 +50",
   }),
-  1016: spell("1016", "漂流", "A", "start", "start", "漂往新地点寻保留卡；战内 100% 脱身获福缘", {
+  1016: spell("1016", "漂流", "A", "start", "start", "漂往新地点寻限定卡；对决中 100% 脱身获福缘", {
     starts: "event", mode: "drift", battleGroup: "escape",
     battleText: "漂流 ON！100% 带走全部战利品脱身，落地获随机福缘",
   }),
-  1009: spell("1009", "再来", "B", "start", "start", "飞回曾到过的地方；战内 100% 带卡传回商店", {
+  1009: spell("1009", "再来", "B", "start", "start", "飞回曾到过的地方；对决中 100% 带卡传回商店", {
     starts: "event", mode: "revisit", battleGroup: "escape",
     battleText: "再来 ON！100% 带走全部战利品传回玛莎多拉",
   }),
@@ -347,22 +347,22 @@ export const SPELLS = Object.freeze({
   1002: spell("1002", "透视", "C", "battle", "peek", "翻开对手整页口袋卡（全部可点击放大）"),
   1015: spell("1015", "念视", "A", "battle", "peek", "翻开全部卡页与钱袋，本场全程预知对手意图"),
   1033: spell("1033", "紧贴", "A", "battle", "peek", "看穿整页与意图，之后偷窃可精准指定或直取最稀有卡"),
-  1036: spell("1036", "神眼", "SS", "battle", "peek", "翻开一切并震晕 1 拍，下次偷窃必取最稀有且不加警戒"),
+  1036: spell("1036", "神眼", "SS", "battle", "peek", "翻开一切并震晕 1 回合，下次偷窃必取最稀有且不加警戒"),
   // battle · steal / disrupt (9)
-  1006: spell("1006", "扒手", "B", "battle", "steal", "亲民入门偷牌：随机偷走 1 张口袋卡"),
+  1006: spell("1006", "扒手", "B", "battle", "steal", "随机偷走对手 1 张口袋卡"),
   1007: spell("1007", "窃盗", "S", "battle", "steal", "精准偷取 1 张已翻开卡（暗牌优先偷指定卡）", { canTargetPouch: true }),
   1021: spell("1021", "强夺", "S", "battle", "steal", "无视防壁硬抢最稀有卡（已翻开时可指定目标）", { canTargetPouch: true }),
   1011: spell("1011", "复制", "S", "battle", "steal", "复制 1 张口袋卡收入战利品，不增加对手警戒", { canTargetPouch: true }),
   1008: spell("1008", "交换", "A", "battle", "steal", "用最差战利品或诱饵换走对手最稀有/指定的 1 张卡", { canTargetPouch: true }),
   1018: spell("1018", "征收", "S", "battle", "steal", "抄走对手一半钱袋并偷取 1 张口袋卡", { canTargetPouch: true }),
   1028: spell("1028", "投石", "C", "battle", "steal", "击碎防壁并砸落 15 金币；无壁时震翻 1 张暗牌"),
-  1029: spell("1029", "凶弹", "B", "battle", "steal", "击穿防壁、震晕 1 拍并砸落 20 金币"),
-  1022: spell("1022", "堕落", "B", "battle", "steal", "令对手震晕 1 拍，警戒直降 2 格"),
+  1029: spell("1029", "凶弹", "B", "battle", "steal", "击穿防壁、震晕 1 回合并砸落 20 金币"),
+  1022: spell("1022", "堕落", "B", "battle", "steal", "令对手震晕 1 回合，警戒直降 2 格"),
   // battle · guard (6)
   1003: spell("1003", "防壁", "D", "battle", "guard", "挡下对手下一次反抢或攻击"),
   1019: spell("1019", "城门", "C", "battle", "guard", "挡下对手接下来 2 次反抢或攻击"),
   1004: spell("1004", "反射", "A", "battle", "guard", "反弹下次攻击夺最稀有卡；破绽/蓄力时一击反杀"),
-  1025: spell("1025", "暗幕", "D", "battle", "guard", "2 拍内窥探失效、反抢半数落空、徒步逃跑 +25%"),
+  1025: spell("1025", "暗幕", "D", "battle", "guard", "2 回合内窥探失效、反抢半数落空、徒步逃跑 +25%"),
   1026: spell("1026", "圣水", "A", "battle", "guard", "本场常驻护罩，自动挡下 3 次攻击"),
   1035: spell("1035", "坚牢", "S", "battle", "guard", "本场锁死战利品袋不被抢毁，且免疫左迁驱逐"),
   // battle · escape / banish (4)
@@ -542,7 +542,8 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     case "1034": {
       consume();
       let didSpecial = false;
-      if ((cardId === "163" || !cardId) && ownsCard(ctx, "163")) {
+      if ((cardId === "163" || !cardId) && ownsCard(ctx, "163") && !ownsCard(ctx, "263") && !bookState.villagerHealed) {
+        bookState.villagerHealed = true;
         grantCard(bookState, ctx, delta, "263", "normal", random);
         delta.coins += 25;
         extra.healedVillager = true;
@@ -1041,7 +1042,7 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
   if (wolfCount > 0) {
     say(
       "sys",
-      `狼群围猎压迫：锁足对手 ${wolfCount} 拍${wolfSnatch > 0 ? `，震落 ${wolfSnatch} 金币` : ""}${wolfCount >= 2 ? "并逼露 1 张暗牌" : ""}。`,
+      `狼群围猎压迫：控住对手 ${wolfCount} 回合${wolfSnatch > 0 ? `，震落 ${wolfSnatch} 金币` : ""}${wolfCount >= 2 ? "并逼露 1 张暗牌" : ""}。`,
     );
   }
   adv.battle = state;
@@ -1294,10 +1295,10 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
         didStealPouch = res.cards.length > 0;
         stole(res); bonus(); raiseAlert(1);
         say("you", res.cards.length
-          ? `磁力锁死对手退路（2 拍禁逃），顺势吸走${lootNames(res, nameOf)}！`
-          : `磁力锁死对手退路，吸来 ${res.coins} 金币！`);
+          ? `磁力牵制住对手退路（2 回合禁逃），顺势吸走${lootNames(res, nameOf)}！`
+          : `磁力牵制住对手退路，吸来 ${res.coins} 金币！`);
       } else {
-        say("you", "磁力死死牵制住对手，2 拍内无法撤退！");
+        say("you", "磁力死死牵制住对手，2 回合内无法撤退！");
       }
       break;
     }
@@ -1318,7 +1319,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
       break;
     case "1025":
       state.player.veil = Math.max(state.player.veil, 2);
-      say("you", "暗幕笼罩了你（2 拍闪避与逃跑 +25%）。");
+      say("you", "暗幕笼罩了你（2 回合闪避与逃跑 +25%）。");
       break;
     case "1026":
       state.player.holyWater = Math.max(state.player.holyWater, 3);
@@ -1531,7 +1532,7 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
   if (mods.stoneDecoy && !state.flags.stoneDecoyUsed) {
     state.flags.stoneDecoyUsed = true;
     state.npc.stunned = Math.max(state.npc.stunned, 1);
-    say("sys", "钓鱼成功！对手兴冲冲偷走的竟然是一块「21449 石头」，气急败坏愣住 1 拍！");
+    say("sys", "钓鱼成功！对手兴冲冲偷走的竟然是一块「21449 石头」，气急败坏愣住 1 回合！");
     return null;
   }
   if (!state.flags.fakeDecoyUsed && ctx.bookState && spellCount(ctx.bookState, ctx, "1020") > 0 && random() < 0.45) {
@@ -2715,7 +2716,7 @@ export const RELICS = Object.freeze({
   bounty: Object.freeze({ id: "bounty", name: "绝兹绝拉悬赏令", max: 3, start: 0,
     text: "再赢 3 场对决，兑现 200 金币与稀有包券" }),
   bisky_notes: Object.freeze({ id: "bisky_notes", name: "比司吉修行笔记", max: 5, start: 0,
-    text: "接下来 5 次开库，Book! 成长卡经验 +1" }),
+    text: "接下来 5 次照料秘宝，Book! 成长卡经验 +1" }),
   sealed_wine: Object.freeze({ id: "sealed_wine", name: "封坛生酒券", max: 8, start: 0,
     text: "再拆 8 包后开封，卖得 260 金币" }),
   countdown: Object.freeze({ id: "countdown", name: "生命之音倒计时", max: 4, start: 4,

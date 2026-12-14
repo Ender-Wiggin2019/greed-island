@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Compass, Flame, HeartHandshake, ShieldCheck, Sparkles, Waves } from "lucide-react";
 import { RiskDiceToy } from "./RiskDiceStage";
 import {
   AccompanyGlyph,
@@ -110,14 +111,68 @@ function PassbookReadout({ luck = 0, visible = false }) {
   );
 }
 
+function purifyCopiesLeft(owned, book, spells) {
+  if (Array.isArray(spells)) {
+    return Math.max(0, Math.floor(Number(spells.find((s) => String(s?.id) === "1034")?.count) || 0));
+  }
+  const copies = (owned?.get?.("1034-normal") || 0) + (owned?.get?.("1034-alt") || 0);
+  const used = Math.max(0, Math.floor(Number(book?.spellsUsed?.["1034"]) || 0));
+  return Math.max(0, copies - used);
+}
+
+/**
+ * Pure check for whether a card currently has an actionable (unspoiled) hidden
+ * easter egg ready for the player. Returns false whenever prerequisites are not
+ * yet owned so nothing is ever spoiled prematurely.
+ */
+export function hasActionableHiddenEgg(cardId, { owned, ownedCardIds, book, spells } = {}) {
+  const cid = String(cardId || "");
+  const ownsThis = Boolean(
+    ownedCardIds?.has?.(cid) ||
+      (owned?.get?.(`${cid}-normal`) || 0) > 0 ||
+      (owned?.get?.(`${cid}-alt`) || 0) > 0,
+  );
+  if (!ownsThis) return false;
+  const discovered = new Set(Array.isArray(book?.discoveredEggs) ? book.discoveredEggs : []);
+  if (cid === "163") {
+    if (ownedCardIds?.has?.("263") || book?.villagerHealed) return false;
+    return Boolean(
+      ownedCardIds?.has?.("084") ||
+        ownedCardIds?.has?.("017") ||
+        purifyCopiesLeft(owned, book, spells) > 0,
+    );
+  }
+  if (cid === "14170") {
+    const copies = (owned?.get?.("14170-normal") || 0) + (owned?.get?.("14170-alt") || 0);
+    return Boolean(ownedCardIds?.has?.("091") && copies > 0);
+  }
+  if (cid === "100") {
+    if (ownedCardIds?.has?.("101") || book?.blankMapCompleted) return false;
+    return Math.floor(Number(book?.blankMapProgress) || 0) >= 8;
+  }
+  if (cid === "1217") {
+    return Boolean(ownedCardIds?.has?.("008") && !discovered.has("pond_companion"));
+  }
+  if (cid === "unnumbered-gold-dust-girl-guard") {
+    return Boolean(ownedCardIds?.has?.("046") && !discovered.has("guard_duty"));
+  }
+  if (cid === "21449") {
+    return Boolean(ownedCardIds?.has?.("1008") && !discovered.has("stone_decoy"));
+  }
+  return false;
+}
+
 export default function CardEasterEgg({
   card,
   owned,
   ownedCardIds,
+  book = null,
+  spells = null,
   luck = 0,
   dice = null,
   onLuckUpdated,
   onOpenDice = null,
+  onTriggerEasterEgg = null,
   luckVisible = false,
 }) {
   const cardId = String(card?.id || "");
@@ -457,6 +512,227 @@ export default function CardEasterEgg({
         >
           <GreedRingGlyph size={15} />
           <span>咏唱「同行 ON」</span>
+        </button>
+        {feedback && <div className="card-egg-feedback">{feedback}</div>}
+      </div>
+    );
+  }
+
+  async function triggerHiddenEgg(payload, event) {
+    if (!onTriggerEasterEgg || busy) return;
+    setBusy(true);
+    try {
+      const res = await onTriggerEasterEgg(payload, event?.currentTarget ?? null);
+      playGainMaterialize();
+      setFeedback(res?.text || "隐藏奇遇已响应。");
+    } catch (e) {
+      setFeedback(e?.message || "暂时无法触发这则奇遇。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // 14. Hidden E–H Easter Eggs (ZERO spoilers until trigger/companion cards are owned!)
+  const discoveredEggs = new Set(Array.isArray(book?.discoveredEggs) ? book.discoveredEggs : []);
+
+  if (cardId === "163") {
+    if (!ownsThis) return null;
+    const alreadyHealed = Boolean(ownedCardIds?.has("263") || book?.villagerHealed);
+    const hasPaladin = Boolean(ownedCardIds?.has("084"));
+    const hasAngel = Boolean(ownedCardIds?.has("017"));
+    const purifyLeft = Array.isArray(spells)
+      ? Math.max(0, Math.floor(Number(spells.find((s) => String(s?.id) === "1034")?.count) || 0))
+      : Math.max(
+          0,
+          ((owned?.get("1034-normal") || 0) + (owned?.get("1034-alt") || 0)) -
+            Math.max(0, Math.floor(Number(book?.spellsUsed?.["1034"]) || 0)),
+        );
+    const cureOptions = [
+      hasPaladin ? { id: "084", label: "用「084 圣骑士的首饰」驱散病气" } : null,
+      hasAngel ? { id: "017", label: "以「017 大天使的气息」治愈村民" } : null,
+      purifyLeft > 0 ? { id: "1034", label: `施放「1034 净化」驱散怪疾（剩 ×${purifyLeft}）` } : null,
+    ].filter(Boolean);
+
+    if (!alreadyHealed && cureOptions.length === 0) return null;
+    return (
+      <div className="card-egg-panel theme-angel" data-easter-egg="heal_villager">
+        <div className="card-egg-head">
+          <h4>
+            <HeartHandshake size={16} aria-hidden="true" />
+            <span>隐藏奇遇 · 伸出援手</span>
+          </h4>
+          <small>{alreadyHealed ? "已痊愈" : "发现契机"}</small>
+        </div>
+        {alreadyHealed ? (
+          <p className="egg-feedback">
+            {feedback || "这位村民已恢复健康，化作「263 健康的村民」常伴你的旅途。"}
+          </p>
+        ) : (
+          <>
+            <p className="egg-feedback">
+              你手头恰好带着能驱散怪疾的秘宝。要试着照料这位虚弱的村民吗？
+            </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {cureOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className="gold-btn egg-action-btn"
+                  disabled={busy}
+                  onClick={(e) => triggerHiddenEgg({ eggId: "heal_villager", cureId: opt.id }, e)}
+                >
+                  <Sparkles size={15} aria-hidden="true" />
+                  <span>{busy ? "治疗中…" : opt.label}</span>
+                </button>
+              ))}
+            </div>
+            {feedback && <div className="card-egg-feedback">{feedback}</div>}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  if (cardId === "14170") {
+    const gasCopies = (owned?.get("14170-normal") || 0) + (owned?.get("14170-alt") || 0);
+    if (!ownedCardIds?.has("091") || (gasCopies <= 0 && !feedback)) return null;
+    return (
+      <div className="card-egg-panel theme-water" data-easter-egg="fuel_model_king">
+        <div className="card-egg-head">
+          <h4>
+            <Flame size={16} aria-hidden="true" />
+            <span>隐藏奇遇 · 为「091 模型王」加注燃料</span>
+          </h4>
+          <small>{gasCopies > 0 ? `库存 ×${gasCopies}` : "已注入"}</small>
+        </div>
+        {gasCopies > 0 ? (
+          <button
+            type="button"
+            className="gold-btn egg-action-btn"
+            disabled={busy}
+            onClick={(e) => triggerHiddenEgg({ eggId: "fuel_model_king" }, e)}
+          >
+            <Flame size={15} aria-hidden="true" />
+            <span>{busy ? "加注中…" : "倒入 1 桶汽油发动引擎"}</span>
+          </button>
+        ) : null}
+        {feedback && <div className="card-egg-feedback">{feedback}</div>}
+      </div>
+    );
+  }
+
+  if (cardId === "100") {
+    if (!ownsThis) return null;
+    const mapProgress = Math.max(0, Math.floor(Number(book?.blankMapProgress) || 0));
+    const mapCompleted = Boolean(ownedCardIds?.has("101") || book?.blankMapCompleted);
+    if (!mapCompleted && mapProgress <= 0 && !feedback) return null;
+    return (
+      <div className="card-egg-panel theme-angel" data-easter-egg="complete_blank_map">
+        <div className="card-egg-head">
+          <h4>
+            <Compass size={16} aria-hidden="true" />
+            <span>隐藏奇遇 · 纸面浮现的墨迹</span>
+          </h4>
+          <small>{mapCompleted ? "已绘成" : `${Math.min(8, mapProgress)} / 8`}</small>
+        </div>
+        {mapCompleted ? (
+          <p className="egg-feedback">
+            {feedback || "随着足迹遍布岛屿，空白羊皮纸已绘成「101 详细岛屿地图」。"}
+          </p>
+        ) : mapProgress >= 8 ? (
+          <>
+            <button
+              type="button"
+              className="gold-btn egg-action-btn"
+              disabled={busy}
+              onClick={(e) => triggerHiddenEgg({ eggId: "complete_blank_map" }, e)}
+            >
+              <Compass size={15} aria-hidden="true" />
+              <span>{busy ? "展开中…" : "展开绘满墨迹的岛屿地图"}</span>
+            </button>
+            {feedback && <div className="card-egg-feedback">{feedback}</div>}
+          </>
+        ) : (
+          <p className="egg-feedback">
+            你在岛上踏过的每一处角落，都悄然在空白纸面上勾勒出了淡淡的地形线……
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (cardId === "1217") {
+    if (!ownsThis || !ownedCardIds?.has("008")) return null;
+    const found = discoveredEggs.has("pond_companion");
+    return (
+      <div className="card-egg-panel theme-water" data-easter-egg="pond_companion">
+        <div className="card-egg-head">
+          <h4>
+            <Waves size={16} aria-hidden="true" />
+            <span>隐藏奇遇 · 放入「008 不可思议之池」</span>
+          </h4>
+          <small>{found ? "已放养 · ×1.25" : "发现联动"}</small>
+        </div>
+        <button
+          type="button"
+          className="gold-btn egg-action-btn"
+          disabled={busy}
+          onClick={(e) => triggerHiddenEgg({ eggId: "pond_companion" }, e)}
+        >
+          <Waves size={15} aria-hidden="true" />
+          <span>{busy ? "放流中…" : found ? "向鱼塘里的加路加打打招呼" : "把加路加打放进不可思议之池"}</span>
+        </button>
+        {feedback && <div className="card-egg-feedback">{feedback}</div>}
+      </div>
+    );
+  }
+
+  if (cardId === "unnumbered-gold-dust-girl-guard") {
+    if (!ownsThis || !ownedCardIds?.has("046")) return null;
+    const found = discoveredEggs.has("guard_duty");
+    return (
+      <div className="card-egg-panel theme-angel" data-easter-egg="guard_duty">
+        <div className="card-egg-head">
+          <h4>
+            <ShieldCheck size={16} aria-hidden="true" />
+            <span>隐藏奇遇 · 护卫「046 金粉少女」</span>
+          </h4>
+          <small>{found ? "值守中 · ×1.2" : "发现联动"}</small>
+        </div>
+        <button
+          type="button"
+          className="gold-btn egg-action-btn"
+          disabled={busy}
+          onClick={(e) => triggerHiddenEgg({ eggId: "guard_duty" }, e)}
+        >
+          <ShieldCheck size={15} aria-hidden="true" />
+          <span>{busy ? "调遣中…" : found ? "慰问值守中的护卫" : "派往「046 金粉少女」身旁值守"}</span>
+        </button>
+        {feedback && <div className="card-egg-feedback">{feedback}</div>}
+      </div>
+    );
+  }
+
+  if (cardId === "21449") {
+    if (!ownsThis || !ownedCardIds?.has("1008")) return null;
+    const found = discoveredEggs.has("stone_decoy");
+    return (
+      <div className="card-egg-panel theme-water" data-easter-egg="stone_decoy">
+        <div className="card-egg-head">
+          <h4>
+            <Sparkles size={16} aria-hidden="true" />
+            <span>隐藏奇遇 · 口袋表层的诱饵</span>
+          </h4>
+          <small>{found ? "已就位" : "发现联动"}</small>
+        </div>
+        <button
+          type="button"
+          className="gold-btn egg-action-btn"
+          disabled={busy}
+          onClick={(e) => triggerHiddenEgg({ eggId: "stone_decoy" }, e)}
+        >
+          <Sparkles size={15} aria-hidden="true" />
+          <span>{busy ? "藏放中…" : found ? "检查口袋表层的石头诱饵" : "悄悄把石头藏在口袋表层"}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>

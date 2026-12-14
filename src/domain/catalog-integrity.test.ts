@@ -8,6 +8,7 @@ import {
   PASSIVE_PRIMARY_EFFECTS,
   SPECIAL_MONEY_LOW_RANK_IDS,
   WIDGET_MANIFESTS,
+  evaluateActiveBuffs,
   evaluateWidgetViews,
   getPrimaryAffixView,
 } from "./widgets-engine.ts";
@@ -54,6 +55,13 @@ test("Layer-1 Integrity Gate: ALL 114 SS-D deckable cards have affixes and ALL 1
   assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("163"));
   assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("100"));
   assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("14170"));
+  assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("1217"));
+  assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("unnumbered-gold-dust-girl-guard"));
+  assert.ok(HIDDEN_EASTER_EGG_CARD_IDS.has("21449"));
+
+  // Verify 21449 hidden duel decoy activates from ownership without needing a Book! slot
+  assert.equal(evaluateActiveBuffs({ deck: [] }, { ownedCardIds: new Set(["21449"]) }).hasStoneDecoy, true);
+  assert.equal(evaluateActiveBuffs({ deck: [] }, { ownedCardIds: new Set() }).hasStoneDecoy, false);
 });
 
 test("Layer-1 Hidden Easter Egg Zero-Spoiler Gate: secret triggers are NEVER spoiled in descriptions or pre-trigger copy", () => {
@@ -80,8 +88,8 @@ test("Layer-1 Hidden Easter Egg Zero-Spoiler Gate: secret triggers are NEVER spo
   assert.doesNotMatch(goldGirl.effectLine, /护卫|406/);
 });
 
-test("Layer-1 Copy Gate: ZERO banned legacy terms (晶脆/开库底金/开库倍率/3分钟换组/戒尼) across all v6 specs", () => {
-  const banned = /晶脆|开库底金|开库倍率|戒尼|3\s*分钟换组|当日猎人关键词/;
+test("Layer-1 Copy Gate: ZERO banned legacy or stiff terms across all v6 specs", () => {
+  const banned = /晶脆|开库底金|开库倍率|开库|戒尼|3\s*分钟换组|当日猎人关键词|在岗|产宝|零递归|掉包券|吃倍率|重播|锁足|首拍/;
   for (const [id, text] of Object.entries(PASSIVE_PRIMARY_EFFECTS)) {
     assert.doesNotMatch(text, banned, `Banned term found in PASSIVE_PRIMARY_EFFECTS[${id}]: ${text}`);
   }

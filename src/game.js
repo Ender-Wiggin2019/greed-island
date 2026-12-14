@@ -38,7 +38,7 @@ export const series = {
     title: "奇运包",
     en: "FORTUNE PACK",
     tag: "赌运宝石",
-    desc: "赌运、命运宝石与高乘算开库卡。",
+    desc: "赌运道具、命运宝石与高倍率增幅秘宝。",
   },
   spell: {
     title: "咒语包",
@@ -68,7 +68,7 @@ export const series = {
     title: "全幅包",
     en: "FULL ART PACK",
     tag: "必出全幅",
-    desc: "必出全幅异画指定卡，附两条 A 阶以上词条。",
+    desc: "必出全幅异画指定卡，解锁双副词条槽并必带 A 阶以上词条。",
   },
 };
 

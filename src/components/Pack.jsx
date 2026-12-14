@@ -852,7 +852,7 @@ export default function PackCounter({
             {fullArt ? (
               <>
                 <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> 必出全幅异画</span>
-                <span><AffixPrismGlyph size={14} /> 双词条 A 阶起</span>
+                <span><AffixPrismGlyph size={14} /> 双词条槽 · A 阶起</span>
               </>
             ) : (
               Number.isFinite(altPct) && (

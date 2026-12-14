@@ -230,7 +230,7 @@ function computeAlertPreview({ spell, hoverAction, view, maxAlert, exposed, stun
       kind: alert > 0 ? "down" : "neutral",
       delta: next - alert,
       nextAlert: next,
-      pill: alert > 0 ? `震晕消怒 · 警戒 ${next - alert}` : "震晕 1 拍",
+      pill: alert > 0 ? `震晕消怒 · 警戒 ${next - alert}` : "震晕 1 回合",
     };
   }
   if (ALERT_RAISE_SPELL_IDS.has(id)) {
@@ -367,15 +367,15 @@ function FoeFlags({ npcStatus }) {
         </li>
       )}
       {npcStatus.stunned && (
-        <li className="ds-flag is-stun" title="对手被震住，下拍无法行动">
+        <li className="ds-flag is-stun" title="对手被震住，下回合无法行动">
           <IntentGlyph kind="stunned" size={13} />
           震晕
         </li>
       )}
       {npcStatus.pinned && (
-        <li className="ds-flag is-pinned" title="磁力锁足：对手无法开溜">
+        <li className="ds-flag is-pinned" title="磁力牵制：对手无法逃跑">
           <Crosshair size={12} aria-hidden="true" />
-          锁足
+          牵制
         </li>
       )}
     </ul>
@@ -1642,7 +1642,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             onClick={() => simple("strike")}
             title={
               strikeIsBreak
-                ? "免费基础动作：一拳砸碎对手防壁并震晕 1 拍"
+                ? "免费基础动作：一拳砸碎对手防壁并震晕 1 回合"
                 : "免费基础动作：敲落 8–12 金币并挑衅对手（警戒 +1，可用于逼出 3/3 破绽）"
             }
           >

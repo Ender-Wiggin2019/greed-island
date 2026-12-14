@@ -532,7 +532,7 @@ export default function WidgetDrawerModal({
     }));
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
-        <span className="gi-eyebrow">选一位 Book! 中的在岗伙伴模仿其能力</span>
+        <span className="gi-eyebrow">选一位 Book! 中的出战伙伴模仿其能力</span>
         <CardPickerGrid
           items={items}
           selectedId={effTarget}
@@ -918,7 +918,7 @@ export default function WidgetDrawerModal({
           {[
             { id: "pack", title: "稀有包券 ×1", sub: "签收 1 张免费稀有卡包券" },
             { id: "card", title: "未收录指定卡", sub: "随机变出 1 张未收集的指定卡" },
-            { id: "coins", title: "财富金币礼金", sub: "立刻获得 75 金币（吃倍率加成）" },
+            { id: "coins", title: "财富金币礼金", sub: "立刻获得 75 金币（享出战卡收益加成）" },
           ].map((opt) => (
             <button
               key={opt.id}
@@ -956,7 +956,7 @@ export default function WidgetDrawerModal({
           {[
             { id: "card", title: "卡册遗失包裹", sub: "优先找回 1 张未收录低中阶卡" },
             { id: "spell", title: "蜡封咒语卷轴", sub: "拾回 1 张实用咒语卡" },
-            { id: "coins", title: "失落旅人钱袋", sub: "拆出金币酬谢（吃倍率加成）" },
+            { id: "coins", title: "失落旅人钱袋", sub: "拆出金币酬谢（享出战卡收益加成）" },
           ].map((p) => (
             <button
               key={p.id}

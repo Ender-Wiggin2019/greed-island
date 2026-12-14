@@ -21,6 +21,11 @@ export default function IslandSettings({
   const [checking, setChecking] = useState(false);
   const openingSpeed = useOpeningSpeed();
   const isLocalActive = initial.mode === "local";
+  const playerName = String(
+    session?.bookState?.islandPass?.name ||
+      session?.book?.islandPass?.name ||
+      "",
+  ).trim();
 
   async function apply(event) {
     event.preventDefault();
@@ -46,6 +51,7 @@ export default function IslandSettings({
     <Dialog
       title="游戏设置与记忆卡"
       wide
+      className="is-settings-reception"
       onClose={checking ? undefined : onClose}
       footer={
         <button
@@ -59,6 +65,27 @@ export default function IslandSettings({
       }
     >
       <div className="settings-stack">
+        <section className="settings-reception-hero" aria-label="登岛接待大厅">
+          <img
+            className="settings-reception-room"
+            src="/art/intro/room.webp"
+            alt=""
+            draggable="false"
+          />
+          <div className="settings-reception-scrim" aria-hidden="true" />
+          <img
+            className="settings-reception-host"
+            src="/art/intro/attendant.webp"
+            alt="登岛接待员在终端柜台前向你致意"
+            draggable="false"
+          />
+          <div className="settings-reception-plaque">
+            <em>接待员 · 登岛大厅</em>
+            <h3>{playerName ? `${playerName}，欢迎回到接待大厅！` : "欢迎回到登岛接待大厅！"}</h3>
+            <p>需要调整卡面语言、开包播报速度，或存取你的记忆卡吗？随时在这里为你办理。</p>
+          </div>
+        </section>
+
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
           <div className="settings-grid-top">

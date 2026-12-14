@@ -243,7 +243,7 @@ export function presentTile(
 /** Strip engine shorthand from effect copy that lives outside the workbench files. */
 export function plainEffect(text: string): string {
   return String(text || "")
-    .replace(/^消耗\s*\d+\s*\S{0,2}[：:]\s*/, "")
+    .replace(/^(?:消耗|共)\s*\d+\s*\S{0,2}[：:]\s*/, "")
     .replace(/组件/g, "卡")
     .replace(/\bCD\b/g, "冷却")
     .replace(/(\d+)h\b/g, "$1 小时")

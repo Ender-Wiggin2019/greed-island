@@ -944,6 +944,10 @@ function Game() {
     (payload, from) => adventureCall("widgets/interact", payload, from, { quiet: true }),
     [adventureCall],
   );
+  const triggerEasterEgg = useCallback(
+    (payload, from) => adventureCall("easter-egg/trigger", payload, from, { quiet: true }),
+    [adventureCall],
+  );
   const renamePreset = useCallback(
     (presetId, name) => adventureCall("presets/rename", { presetId, name }),
     [adventureCall],
@@ -2127,6 +2131,7 @@ function Game() {
               claimingPocket={claimingPocket}
               onClaimPocket={claimPocket}
               spells={adventure?.spells}
+              onTriggerEasterEgg={triggerEasterEgg}
               onVisitSeries={() => {
                 setDetail(null);
                 if (opening) closeOpening();
@@ -2362,6 +2367,7 @@ function Game() {
             onLuckUpdated={handleLuckUpdated}
             onOpenDice={ownsRiskDice ? openDiceStage : null}
             spells={adventure?.spells}
+            onTriggerEasterEgg={triggerEasterEgg}
             severed={adventure?.sever?.active ? adventure.sever.cards : []}
             onClose={close}
           />

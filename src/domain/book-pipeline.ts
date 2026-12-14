@@ -353,7 +353,7 @@ export function evaluateBookPipeline(input: BookPipelineInput): BookPipelineResu
           auraLinks.push({
             fromCardId: cardId,
             toCardId: deck[i + 1],
-            label: `重播 ${Math.round(chance * 100)}%`,
+            label: `再触发 ${Math.round(chance * 100)}%`,
             accent: "violet",
           });
         }
