@@ -309,6 +309,24 @@ test("a full 24-card legacy vault combo cannot multiply its own previous payout"
   }
 });
 
+test("Book! accepts page-free and capacity-expanding cards at a full page budget", () => {
+  const collection = owns("003", "011", "013", "014", "030", "035");
+  const bookState = v4State({ collection });
+  const full = ["003", "011", "013"];
+
+  applyDeckSave(bookState, full, { collection, catalogById, now: NOW });
+  assert.throws(
+    () => applyDeckSave(bookState, [...full, "014"], { collection, catalogById, now: NOW }),
+    (error) => error.code === "BOOK_OVER_CAPACITY",
+  );
+
+  applyDeckSave(bookState, [...full, "030"], { collection, catalogById, now: NOW });
+  assert.deepEqual(bookState.deck, [...full, "030"]);
+
+  applyDeckSave(bookState, [...full, "035"], { collection, catalogById, now: NOW });
+  assert.deepEqual(bookState.deck, [...full, "035"]);
+});
+
 test("stereo pulls keep an independent permanent register and reject spoofed ordinary finishes", () => {
   const bookState = v4State({ catalogStereoUnlocked: [], catalogAltUnlocked: [] });
   const stereoPack = { id: "stereo_art", cost: 1480, cardsPerPack: 1 };

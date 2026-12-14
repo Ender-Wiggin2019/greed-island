@@ -21,6 +21,7 @@ import {
 import { BookCoverArt, GreedEmblem, LockMark, PageDecor, SleeveShine, SleeveSilhouette, SpineRings, sparkPath } from "./book/BookArt";
 import BinderPager from "./book/BinderPager";
 import CardInspector from "./book/CardInspector";
+import { countEmptyBookPockets } from "./book/pocket-layout";
 import { hasActionableHiddenEgg } from "./CardEasterEgg";
 import { GrowthTag, VaultTag, fmtNum } from "./book/SlotBadges";
 import {
@@ -964,7 +965,7 @@ export default function BookStage({
       const nextPipe = evalPipeline(next);
       const curPipe = evalPipeline(deck, committedEval.baseSlots);
       if (nextPipe.overCapacity && !(curPipe.overCapacity && next.length <= deck.length)) {
-        reject("页数不够：先取出一张卡");
+        reject(`页数不够：需要 ${fmtNum(nextPipe.requiredPages)} 页，当前只有 ${fmtNum(nextPipe.totalCapacity)} 页`);
         return false;
       }
       if (note) say(note);
@@ -1461,14 +1462,24 @@ export default function BookStage({
   const nextUnlock = deckEval.nextUnlock;
   const cells = [];
   slots.forEach((slot) => cells.push({ type: "card", slot }));
-  const freePageCells = Math.ceil(Math.max(0, Number(pipeline.emptyPages ?? pipeline.totalCapacity - pipeline.usedPages)) - 1e-6);
-  const emptyCount = Math.max(
-    0,
-    Math.min(
-      GRID_CELLS - cells.length,
-      Math.max(freePageCells, cells.length < GRID_CELLS ? 1 : 0),
-    ),
-  );
+  // Offer a temporary target at zero/half a page only when this specific
+  // card can be appended. Insertion at other positions uses the live preview.
+  const incomingCardId = drag?.source === "binder" && !deck.includes(drag.cardId)
+    && entryById.get(drag.cardId)?.deckCard ? drag.cardId : null;
+  const canAppend = useMemo(() => {
+    if (!incomingCardId || deck.length >= GRID_CELLS) return false;
+    return !evalPipeline([...deck, incomingCardId]).overCapacity;
+  }, [deck, evalPipeline, incomingCardId]);
+  useLayoutEffect(() => {
+    if (dragRef.current && incomingCardId) forgetDropBoxes(dragRef.current);
+  }, [incomingCardId]);
+  const emptyCount = countEmptyBookPockets({
+    occupiedCount: cells.length,
+    emptyPages: pipeline.emptyPages,
+    overCapacity: pipeline.overCapacity,
+    offerDrop: canAppend && previewDeck === deck,
+    maxPockets: GRID_CELLS,
+  });
   for (let i = 0; i < emptyCount; i += 1) cells.push({ type: "empty" });
   if (nextUnlock && pipeline.totalCapacity < BOOK_MAX_PAGES && cells.length < GRID_CELLS) cells.push({ type: "locked" });
   // Desktop keeps cards legible and gives the tray its own scroll after three rows;
@@ -1489,9 +1500,14 @@ export default function BookStage({
   const dockArmed = mobile && drag?.source === "binder" && Boolean(entryById.get(drag.cardId)?.deckCard);
   const dockHot = dockArmed && Boolean(hover?.dock);
   const dockHasCard = dockHot && deck.includes(drag.cardId);
-  const dockOver = dockHot && !dockHasCard && slots.some((s) => s.cardId === drag.cardId && s.overflow);
-  const ghostTag =
-    dockHot && !dockHasCard && !dockOver
+  // Inserting an expensive card can displace a later card. Test the whole
+  // preview in exactly the same way as commitDeck, including the card cap.
+  const dropRefusal = draggingBinderIncoming && (
+    previewDeck.length > MAX_BOOK_CARDS ? "卡数已满" : pipeline.overCapacity ? "页数不够" : null
+  );
+  const dockOver = dockHot && Boolean(dropRefusal);
+  const ghostTag = dropRefusal || (
+    dockHot && !dockHasCard
       ? "放入出战"
       : hover?.zone === "binder" && drag?.source === "pocket"
       ? "取出"
@@ -1499,7 +1515,7 @@ export default function BookStage({
         ? "剪掉"
         : hover?.zone === "unsever"
           ? "复原"
-          : null;
+          : null);
 
   /* ---------- First-run guide (step 2: place 022 → step 3: back to the shop) + newly pulled card guide ---------- */
   const ownsStarter = Boolean(ownedCardIds?.has?.(STARTER_CARD_ID) || entryById.get(STARTER_CARD_ID)?.owned);
@@ -1867,7 +1883,7 @@ export default function BookStage({
                 : dockHasCard
                   ? "已在出战页"
                   : dockOver
-                    ? "页数不够 · 先取出一张"
+                    ? `${dropRefusal} · 先取出一张`
                     : `松手 · 放入第 ${deck.length + 1} 格`}
             </b>
           </div>
