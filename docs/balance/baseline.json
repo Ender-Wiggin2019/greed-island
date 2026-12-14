@@ -8,6 +8,9 @@
     "carry": 80,
     "maxReturn": 480,
     "protectedJourneys": 10,
+    "journeyCatchUpAfter": 25,
+    "journeyCatchUpMinutes": 15,
+    "chapter7Journeys": 6,
     "workThreshold": 165,
     "workPerLink": 30,
     "maxLinks": 3,
@@ -37,7 +40,7 @@
     "pondSeed": 2,
     "dustPerVoucher": 100,
     "fullArtCost": 420,
-    "stereoArtCost": 1680,
+    "stereoArtCost": 1480,
     "rareWidgetCoins": 350,
     "fullArtWidgetCoins": 700,
     "stereoWidgetCoins": 2000,
@@ -345,10 +348,34 @@
     },
     "stereo": {
       "paid": 20,
-      "p50": 255,
-      "p95": 335
+      "p50": 245,
+      "p95": 320
     },
     "stereoUnlockP50": 170,
+    "journeys": {
+      "active": {
+        "seeds": 20,
+        "at45": 20,
+        "lateP95": 15,
+        "lateWorst": 15,
+        "savingWorst": 15,
+        "savingP50": 80
+      },
+      "casual": {
+        "seeds": 12,
+        "at45": 12,
+        "lateP95": 20,
+        "lateWorst": 20,
+        "savingWorst": 20,
+        "savingP50": 100
+      },
+      "regular": {
+        "seeds": 6,
+        "at45": 6,
+        "lateP95": 5,
+        "lateWorst": 10
+      }
+    },
     "timedPerHour": 1010.94,
     "timedP95": 1100.33,
     "walletP50": 6,

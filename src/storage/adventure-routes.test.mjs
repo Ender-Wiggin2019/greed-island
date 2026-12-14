@@ -678,3 +678,54 @@ test("interactive hidden easter eggs: E2E trigger, persistence, and anti-abuse i
     (err) => err.code === "EASTER_EGG_REQUIREMENT" && err.status === 409,
   );
 });
+
+test("after 45 journeys a single 022 can reach and retrigger an event every 15 minutes without spending", async () => {
+  const { api, tick } = hunter({
+    book: {
+      schemaVersion: 6, growthVersion: 2, deck: ["022"], stats: { eventsDone: 45 },
+      widgets: { "022": { cardId: "022", charges: 0, accrualAt: NOW } },
+      eventGauge: { ...createEmptyEventGauge(), max: 220, waitingSince: NOW,
+        completedMainStoryIds: MAIN_STORY_EVENTS.map(s => s.id) },
+    },
+  });
+  for (let i = 1; i <= 6; i++) {
+    tick(5 * MIN);
+    const harvest = await api("widgets/interact", post({ cardId: "022", action: "primary" }));
+    assert.equal(harvest.eventGauge.ready, i % 3 === 0);
+    assert.equal(harvest.widget.eventProgressDelta, i % 3 === 0 ? 190 : 15);
+    const saved = await api("auth/me");
+    assert.equal(saved.adventure.eventGauge.ready, i % 3 === 0);
+    if (i % 3) continue;
+    const trip = await api("events/trigger", post());
+    assert.ok(trip.journey?.kind && trip.journey.kind !== "tv_preview");
+    assert.equal(trip.eventGauge.ready, false);
+    assert.equal(trip.eventGauge.waitingSince, NOW + i * 5 * MIN);
+    await assert.rejects(api("events/trigger", post()), { code: "EVENT_GAUGE_NOT_READY" });
+  }
+});
+
+test("saving after chapter 6 can reach chapter 7 without buying any packs", async () => {
+  const { api, tick } = hunter({
+    book: {
+      schemaVersion: 6, growthVersion: 2, deck: ["022"], stats: { eventsDone: 45 },
+      widgets: { "022": { cardId: "022", charges: 0, accrualAt: NOW } },
+      eventGauge: { ...createEmptyEventGauge(), max: 220, waitingSince: NOW,
+        completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 6).map(s => s.id) },
+    },
+  });
+  for (let i = 1; i <= 7; i++) {
+    tick(15 * MIN);
+    const harvest = await api("widgets/interact", post({ cardId: "022", action: "primary" }));
+    assert.equal(harvest.eventGauge.ready, true);
+    const trip = await api("events/trigger", post());
+    if (i <= 6) {
+      assert.notEqual(trip.journey.kind, "main_story");
+      assert.equal(trip.eventGauge.chapter7Journeys, i);
+      assert.equal(trip.eventGauge.nextMainStoryId, i === 6 ? "story_09_specified_trio" : null);
+    } else {
+      assert.equal(trip.journey.storyId, "story_09_specified_trio");
+      assert.equal(trip.journey.unlockPages, 5);
+      assert.equal(trip.eventGauge.chapter7Journeys, undefined);
+    }
+  }
+});

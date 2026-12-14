@@ -461,7 +461,7 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
     altChance: 1, forceAlt: true, affixTable: "fullArt",
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "stereo_art"), {
-    id: "stereo_art", name: "立体全幅包", cost: 1680, cardsPerPack: 1, filter: "stereo",
+    id: "stereo_art", name: "立体全幅包", cost: 1480, cardsPerPack: 1, filter: "stereo",
     altChance: 1, forceAlt: true, affixTable: "fullArt",
   });
 

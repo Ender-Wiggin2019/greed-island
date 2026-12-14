@@ -641,9 +641,9 @@ test("stereo encore echoes into a normal full-art voucher", () => {
     ownedBefore: state.owned,
     ownedCardIds: state.owned,
     catalogById,
-    pack: { id: "stereo_art", cost: 1680, cardsPerPack: 1 },
+    pack: { id: "stereo_art", cost: 1480, cardsPerPack: 1 },
     isPaid: true,
-    chargeCost: 1680,
+    chargeCost: 1480,
     now: 0,
     random: () => 0.1,
   });

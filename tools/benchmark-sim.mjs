@@ -460,6 +460,7 @@ export function simulatePlayer({
   let timedIncome = 0;
   let guardHits = 0;
   const firstPaid = {};
+  const journeyMinutes = []; // Only resolved events, excluding rerolls and TV previews.
 
   const checkpointSet = new Set(checkpoints.map((m) => Math.max(0, Math.floor(Number(m)))));
   const snapshots = {};
@@ -814,6 +815,7 @@ export function simulatePlayer({
           recordStoryCompletions(m);
           recordKeyCardAcquisition(m);
           if (journey) {
+            journeyMinutes.push(m);
             log(m, `岛屿旅途 [${journey.kind}] ${journey.title}（${journey.rewardText || ""}）`);
           }
           syncDeck(m);
@@ -896,6 +898,7 @@ export function simulatePlayer({
     maxFreeBurstInMinute,
     softlockErrors,
     firstPaid,
+    journeyMinutes,
     guardHits,
     trace,
   };

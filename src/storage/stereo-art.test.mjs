@@ -54,7 +54,7 @@ test("local stereo opening persists one stereo draw, replay, history, and archiv
     body: {},
   });
   assert.equal(open.pack.id, "stereo_art");
-  assert.equal(open.pack.cost, 1_680);
+  assert.equal(open.pack.cost, 1_480);
   assert.equal(open.cards.length, 1);
   assert.equal(open.cards[0].variant, "alt");
   assert.equal(open.cards[0].stereo, true);
@@ -69,7 +69,7 @@ test("local stereo opening persists one stereo draw, replay, history, and archiv
   assert.deepEqual(replay.cards, open.cards);
 
   const history = await api("history");
-  assert.equal(history.openings[0].cost, 1_680);
+  assert.equal(history.openings[0].cost, 1_480);
   assert.equal(history.openings[0].cards[0].stereo, true);
 
   const exported = await api.exportMemoryCard();

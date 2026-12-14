@@ -5,7 +5,7 @@ import { orderShopPacks, defaultShopPack } from "./pack-order.js";
 const packs = [
   { id: "spell", cost: 45 },
   { id: "full_art", cost: 420 },
-  { id: "stereo_art", cost: 1680 },
+  { id: "stereo_art", cost: 1480 },
   { id: "dorias", cost: 36 },
   { id: "relic", cost: 10 },
   { id: "pure_slot", cost: 40 },

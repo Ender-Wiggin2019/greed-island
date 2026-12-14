@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>立体全幅包降价与后期旅途 · 贪婪之岛</title>
+<link rel="stylesheet" href="../../src/styles/tokens.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#130f31;color:#fff8e8;--mint:#7df0cc;--dim:#c2bcde;--gold:#ffda65;--border:#ffffff26;--block:#241e48;font:16px/1.72 "PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:0 40px 35px}
+header,footer,.line,.choice,.money,.trail{display:flex;align-items:center;gap:16px}
+header,footer,.line{justify-content:space-between}
+header{padding:19px 0;color:var(--gold);font:23px "GI Display",sans-serif}
+a{color:var(--mint);text-underline-offset:4px;font:14px/1.5 "PingFang SC",sans-serif}
+.hero{display:grid;grid-template-columns:1fr 300px;align-items:center;padding:28px 0;gap:30px}
+section,footer{border-top:1px solid var(--border);padding:36px 0}
+h1,h2,h3{font-family:"GI Display","PingFang SC",sans-serif;font-weight:400;line-height:1.2;margin:0}
+h1{font-size:clamp(38px,5.4vw,62px);margin:10px 0}
+h2{font-size:clamp(27px,3.7vw,38px);margin:6px 0 14px}
+h3{font-size:23px;margin-bottom:10px}
+p{margin:6px 0 12px}b{color:var(--mint)}small,.note,footer{font-size:14px;color:var(--dim)}
+.kicker{color:var(--mint);font-size:13px;letter-spacing:2px;font-weight:650}
+.money{gap:12px;flex-wrap:wrap}
+.money img{width:40px;height:40px}.money strong{font:clamp(52px,7.5vw,84px)/1.15 "GI Numeral",sans-serif;color:var(--gold)}
+.money del{font:30px "GI Numeral",sans-serif;color:var(--dim)}
+.label{color:#211342;font-size:15px;font-weight:750;background:var(--mint);padding:2px 10px;border-radius:9px;transform:rotate(-3deg)}
+.art{position:relative;text-align:center;isolation:isolate;background:radial-gradient(ellipse,#364476 0%,transparent 70%)}
+.art img{width:230px;transform:rotate(8deg);display:inline-block;vertical-align:middle;filter:drop-shadow(6px 9px 0 #08062170)}
+.hero p{max-width:33em;font-size:17px}
+.choice{gap:6px}
+button{color:#ddd6ff;font:inherit;font-size:14px;line-height:1.45;background:#302958;border:1px solid #645d88;border-radius:25px;padding:8px 16px;white-space:nowrap;cursor:pointer}
+button[aria-pressed="true"]{background:var(--gold);color:#201638;border-color:var(--gold);font-weight:700}
+button:focus-visible,a:focus-visible{outline:3px solid var(--mint);outline-offset:4px}
+table{width:100%;border-spacing:0;overflow:hidden;border-radius:14px;background:#1e193e;border:1px solid var(--border);margin:14px 0}
+th,td{font-weight:400;text-align:right;padding:11px 16px;border-bottom:1px solid var(--border)}
+th{font-size:14px;background:#ffffff04;color:var(--dim)}
+tr:last-child td{border:none}td:first-child,th:first-child{text-align:left}
+.chosen{background:#19454c;color:#abffe3}.chosen td{font-weight:700}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:18px 0}
+.card{background:var(--block);padding:21px 24px;border-radius:18px;border:1px solid var(--border)}
+.card p:last-child,section>p:last-child{margin-bottom:0}
+.wait{display:grid;grid-template-columns:auto 1fr 75px;align-items:center;gap:8px 14px;font-size:14px}
+.wait i{height:13px;background:#37305d;border-radius:6px;overflow:hidden}
+.wait i:before{content:"";display:block;width:var(--w);background:#9488bb;height:100%;border-radius:inherit}
+.wait i.now:before{background:var(--mint)}
+.wait span{text-align:right}
+.trail{background:#fff4cd;border:2px solid #0c0925;color:#251f43;border-radius:16px;box-shadow:4px 5px #080521;padding:18px 24px;gap:22px;margin:18px 0}
+.trail img{width:65px}.trail strong{color:#156250}.trail p{margin:0}
+details{border-top:1px solid var(--border);padding:15px 0;font-size:14px;color:var(--dim)}
+summary{cursor:pointer;color:var(--mint);font-size:16px}
+code{display:block;overflow-wrap:anywhere;background:#0e0b22;padding:10px 14px;border-radius:7px;margin:8px 0}
+footer{padding:20px 0} [hidden]{display:none!important}
+@media(max-width:740px){
+main{padding:0 19px 20px}.hero{grid-template-columns:minmax(0,1fr) 100px;gap:6px;padding:24px 0}.hero>div:first-child{display:contents}.hero .kicker,.hero h1,.hero p{grid-column:1/-1}.hero h1{margin:0 0 4px}.hero p{font-size:16px}
+.art{grid-column:2;grid-row:3}.art img{width:88px}.money{max-width:210px;gap:7px}.money img{width:30px;height:30px}.money del{font-size:23px}.money strong{font-size:52px}.label{font-size:13px}
+header{font-size:19px}header a{font-size:12px}.cols{grid-template-columns:1fr;gap:12px}.line{align-items:flex-start;flex-direction:column;gap:0}
+section{padding:25px 0}.card{padding:17px}.trail{padding:15px;gap:12px}.trail img{width:43px}.trail p{font-size:15px}th,td{font-size:14px;padding:10px 6px}th{font-size:12px;line-height:1.4}.note,small,footer{font-size:13px}.choice{margin:3px 0 6px}
+}
+</style>
+</head>
+<body>
+<main>
+<header><span>贪婪之岛　Book!</span><a href="index.html">查看上轮经济与镭射评审</a></header>
+<section class="hero">
+<div>
+<div class="kicker">商店与岛屿旅途　／　2026.12.14</div>
+<h1>立体全幅包降价</h1>
+<div class="money"><img src="../../public/art/icons/coin.webp" alt="金币"><strong>1,480</strong><del>1,680</del><span class="label">省 200 金币</span></div>
+<p>普通全幅仍为 420 金币。立体全幅仍为专包独占，每包必得一张未收录的立体全幅，收集成就不变。拆包还会<b>至少增加一整格旅途进度</b>，已有进度保留至储存上限。</p>
+<p>攒钱期间也能出发。完成 25 次旅途后，若已等满 15 分钟，再收获一次 022 就能补满进度。</p>
+</div>
+<div class="art"><img src="../../public/art/shop-v3/stereo_art-384.webp" alt="金鲸立体全幅包"></div>
+</section>
+<section>
+<div class="kicker">01　／　定价对照</div>
+<div class="line"><h2>三档价格各要攒多久？</h2>
+<div class="choice" role="group" aria-label="模拟玩家">
+<button aria-pressed="true" data-mode="shop_default">活跃档</button>
+<button aria-pressed="false" data-mode="casual">休闲档</button>
+</div></div>
+<div aria-live="polite">
+<p id="profile"></p>
+<table aria-label="三种价格下的立体包首购时间，单位为分钟">
+<thead><tr><th>价格</th><th>买到的档数</th><th>攒钱中位数</th><th>首购中位数</th><th>首购 P95</th></tr></thead>
+<tbody id="prices"></tbody></table>
+<p id="insight"></p><p class="note">表内三档价格都采用新旅途规则，时间单位为分钟。攒钱时长从每档解锁算到首次实付，首购时间从新档开始算。只对买到的档计算分位数，赠券不算首购。</p>
+</div>
+</section>
+<section>
+<div class="kicker">02　／　事件频率</div>
+<h2>攒钱不开包，也能继续旅途</h2>
+<p>完成 25 次旅途后，若已满 15 分钟没有出发且手里没有待出发次数，下一次原本能推进旅途的秘宝互动、掷骰或付费拆包就能补满一格。凑满进度可以提前出发。</p>
+<div class="cols">
+<article class="card"><h3>活跃档 · 每 5 分钟回访</h3>
+<div class="wait"><span>上轮</span><i style="--w:50%"></i><span>20 分钟</span><span>本轮</span><i class="now" style="--w:37.5%"></i><span>15 分钟</span></div></article>
+<article class="card"><h3>休闲档 · 每 20 分钟回访</h3>
+<div class="wait"><span>上轮</span><i style="--w:100%"></i><span>40 分钟</span><span>本轮</span><i class="now" style="--w:50%"></i><span>20 分钟</span></div></article>
+</div>
+<p class="note">上图为第 45 次旅途后，模拟中两次出发之间的最长等待。攒钱阶段单独测量也得到相同结果。另有 6 个常规消费档连续运行 24 小时，第 45 次出发后的最长间隔为 10 分钟，95% 的间隔不超过 5 分钟。上轮使用 1,680 和原规则，本轮使用 1,480 和新规则。包含模拟结束前尚未等到下一次出发的时间。</p>
+<div class="trail"><img alt="" src="../../public/art/shop-v3/masadora-float-far.webp"><div>
+<h3>只带 022，连续两轮花费 0 金币</h3>
+<p>后期门槛为 220 点。第 5 分钟收获到 15 点，第 10 分钟到 30 点，第 15 分钟再收获就能<strong>补到 220 点出发</strong>。第 30 分钟再次出发。两轮都通过了存档读回和重复点击检查。</p>
+</div></div>
+<div class="cols">
+<article class="card"><h3>第七章有两种走法</h3>
+<p>完成第六章后，购包进度累计 <b>30 点</b>，或再经历 <b>6 次普通旅途</b>，下一次出发即可触发第七章，解锁第 5 页。电视预览和换台不重复计数。</p></article>
+<article class="card"><h3>离线只补一次</h3>
+<p>离线不会自动结算多次事件。旧档从首次有效操作开始计时。领取红宝石赏金、护手退税或拆赠包均不触发补满。原有门槛与返奖额度不变。</p></article>
+</div>
+</section>
+<section>
+<div class="kicker">03　／　经济回归</div>
+<h2>搭配能省钱，连拆仍要付出成本</h2>
+<p>冻结时间，6 种阵容各测 30 局，每局连买 220 个基础包，<b>180 局中没有一局净赚</b>。只带村民平均花费 1,810 金币，四卡组合花费 808 金币，六卡正排花费 509 金币。</p>
+<p>从旧版到本轮，活跃档首购中位时间从 255 分钟缩到 245 分钟，休闲档从 440 分钟缩到 420 分钟。休闲档中最慢一档从 540 分钟增加到 560 分钟。样本只有 12 档，个别玩家仍可能等得更久。</p>
+</section>
+<details><summary>复测方法与通过条件</summary>
+<p>使用真实规则和固定种子，档案仅存在内存。上轮版本为 547e198。活跃档 20 个，每个跑 6 小时。休闲档 12 个，每个跑 12 小时。两组均须在结束前完成 45 次旅途，后期和储蓄期最长间隔分别不超过 15 和 20 分钟。另有 6 个常规消费档运行 24 小时，后期间隔不得超过 15 分钟。</p>
+<code>TZ=America/New_York node tools/balance-track.mjs . 1680 1480 1380</code>
+<code>npm run balance:check</code>
+<p>参数见 src/domain/economy-config.ts，基线见 docs/balance/baseline.json。修改参数后需先检查模拟差异，再用 npm run balance:record 更新基线。</p></details>
+<footer><span>贪婪之岛 · 数值复核</span><a href="#">回到定价</a></footer>
+</main>
+<script>
+const rows=[
+  {
+    "price": 1680,
+    "archetype": "shop_default",
+    "paid": 19,
+    "seeds": 20,
+    "savingP50": 90,
+    "p50": 260,
+    "p95": 335
+  },
+  {
+    "price": 1680,
+    "archetype": "casual",
+    "paid": 12,
+    "seeds": 12,
+    "savingP50": 120,
+    "p50": 440,
+    "p95": 580
+  },
+  {
+    "price": 1480,
+    "archetype": "shop_default",
+    "paid": 20,
+    "seeds": 20,
+    "savingP50": 80,
+    "p50": 245,
+    "p95": 320
+  },
+  {
+    "price": 1480,
+    "archetype": "casual",
+    "paid": 12,
+    "seeds": 12,
+    "savingP50": 100,
+    "p50": 420,
+    "p95": 560
+  },
+  {
+    "price": 1380,
+    "archetype": "shop_default",
+    "paid": 20,
+    "seeds": 20,
+    "savingP50": 75,
+    "p50": 240,
+    "p95": 320
+  },
+  {
+    "price": 1380,
+    "archetype": "casual",
+    "paid": 12,
+    "seeds": 12,
+    "savingP50": 100,
+    "p50": 420,
+    "p95": 540
+  }
+];
+const profiles={
+shop_default:["20 个活跃档，每 5 分钟回访，模拟 6 小时。","从 1,680 降到 1,480，攒钱中位时间缩短 10 分钟。再降 100 金币只省 5 分钟，较慢玩家的首购时间没有进一步缩短。"],
+casual:["12 个休闲档，每 20 分钟回访，模拟 12 小时。","从 1,680 降到 1,480，攒钱中位时间缩短 20 分钟。降到 1,380 后，中位时间仍为 100 分钟，最慢一档再快一次回访。"]
+};
+const buttons=document.querySelectorAll("[data-mode]");
+function render(mode){
+  buttons.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mode===mode)));
+  document.querySelector("#profile").textContent=profiles[mode][0];
+  document.querySelector("#insight").textContent=profiles[mode][1];
+  document.querySelector("#prices").innerHTML=rows.filter(r=>r.archetype===mode).map(r=>
+    '<tr class="'+(r.price===1480?'chosen':'')+'"><td>'+r.price.toLocaleString("en-US")+'</td><td>'+r.paid+' / '+r.seeds+'</td><td>'+r.savingP50+'</td><td>'+r.p50+'</td><td>'+r.p95+'</td></tr>'
+  ).join("");
+}
+buttons.forEach(b=>b.addEventListener("click",()=>render(b.dataset.mode)));
+render("shop_default");
+</script>
+</body>
+</html>

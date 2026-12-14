@@ -26,7 +26,7 @@ test("the starting allowance is granted once and an exhausted book stays exhaust
 
 test("a premium purchase cannot subsidize hundreds of subsequent basic packs", () => {
   const book = { economy: normalizeEconomy() };
-  fundReturns(book, 1680);
+  fundReturns(book, 1480);
   assert.equal(book.economy.availableCents, 48000);
   fundReturns(book, 10);
   assert.equal(book.economy.availableCents, 8720);

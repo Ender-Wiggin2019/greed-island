@@ -73,6 +73,22 @@ function deepFreeze(value) {
  */
 export const CARD_ADJUSTMENT_RELEASES = Object.freeze([
   freezeRelease({
+    id: "2026-12-14-system-journey-catch-up",
+    date: "2026-12-14",
+    title: "立体全幅与后期旅途",
+    kind: "system",
+    cardIds: [],
+    before: "立体全幅包 1,680 金币，基础旅途进度 100 点",
+    after: "立体全幅包 1,480 金币，每包至少推进一整格旅途",
+    values: {
+      before: { stereoArtCost: 1680 },
+      after: { stereoArtCost: 1480, journeyCatchUpAfter: 25, journeyCatchUpMinutes: 15, chapter7Journeys: 6 },
+    },
+    note: "完成 25 次旅途后，若 15 分钟未出发，下一次付费拆包、能推进旅途的秘宝互动或掷骰可补满一格。离线不累计次数。第六章后，购包进度满 30 点或再经历 6 次旅途均可进入第七章。",
+    popupEligible: false,
+    tags: ["系统", "旅途", "卡包"],
+  }),
+  freezeRelease({
     id: "2026-12-14-card-263",
     date: "2026-12-14",
     title: "263 健康的村民",

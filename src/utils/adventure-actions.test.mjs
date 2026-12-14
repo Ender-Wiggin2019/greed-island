@@ -311,14 +311,14 @@ test("a full 24-card legacy vault combo cannot multiply its own previous payout"
 
 test("stereo pulls keep an independent permanent register and reject spoofed ordinary finishes", () => {
   const bookState = v4State({ catalogStereoUnlocked: [], catalogAltUnlocked: [] });
-  const stereoPack = { id: "stereo_art", cost: 1680, cardsPerPack: 1 };
+  const stereoPack = { id: "stereo_art", cost: 1480, cardsPerPack: 1 };
   const settled = settleOpenedPack({
     bookState,
     pack: stereoPack,
     draws: [{ id: "017", variant: "alt", stereo: true }],
     collection: {},
     catalogById,
-    chargeCost: 1680,
+    chargeCost: 1480,
     isPaid: true,
     now: NOW,
     random: () => 0.5,
@@ -350,7 +350,7 @@ test("stereo pulls keep an independent permanent register and reject spoofed ord
     draws: [{ id: "022", variant: "alt", stereo: true }],
     collection: {},
     catalogById,
-    chargeCost: 1680,
+    chargeCost: 1480,
     isPaid: true,
     now: NOW,
     random: () => 0.5,
@@ -376,17 +376,17 @@ test("stereo shop opening charges normally and preserves queued ordinary-pack ef
   });
   const result = resolvePackOpen({
     bookState,
-    pack: { id: "stereo_art", name: "立体全幅包", cost: 1680, cardsPerPack: 1, filter: "stereo", forceAlt: true },
-    expectedCost: 1680,
+    pack: { id: "stereo_art", name: "立体全幅包", cost: 1480, cardsPerPack: 1, filter: "stereo", forceAlt: true },
+    expectedCost: 1480,
     catalog: CATALOG,
     catalogById,
     collection: {},
-    coins: 1680,
+    coins: 1480,
     luck: 0,
     random: () => 0.4,
     now: NOW,
   });
-  assert.equal(result.chargeCost, 1680);
+  assert.equal(result.chargeCost, 1480);
   assert.equal(result.freePackUsed, false);
   assert.equal(result.draws.length, 1);
   assert.equal(result.draws[0].variant, "alt");

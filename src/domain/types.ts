@@ -356,6 +356,10 @@ export interface WidgetInteractionResult {
 /* ---------- Unified Event Progress Gauge & Main Story Chain ---------- */
 
 export interface EventGauge {
+  /** Start of the current late-game journey wait, persisted across sessions. */
+  waitingSince?: number;
+  /** Only counts resolved encounters between chapters 6 and 7. */
+  chapter7Journeys?: number;
   current: number;
   max: number;
   overflowStored: number;

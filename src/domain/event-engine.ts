@@ -5,8 +5,7 @@
  *  - Removed redundant old Chapter 1 ("初临玛莎多拉集市") and ALL stray "+luck" rewards!
  *    First-time players simply drag starter 022 脱拉A梦 into Book! via light onboarding.
  *  - Strictly sequential 8-chapter progression: Chapter k+1 NEVER qualifies until Chapter k
- *    is completed! Chapter 7 uses an independent `storyPackCounter` (0/15 packs AFTER Ch.6),
- *    eliminating out-of-order / instant double-trigger bugs permanently.
+ *    is completed! Chapter 7 tracks paid pack weight or resolved encounters after Chapter 6.
  *  - Three explicit encounter natures for 024 如果电视 preview & 1-time channel reroll:
  *      - "fortune"  (正面 · 福缘)
  *      - "negative" (负面 · 波折)
@@ -59,7 +58,7 @@ interface MainStoryDefinition extends MainStoryEventSpec {
   alreadyUnlockedCoins?: number;
   rewardVoucherCount?: number;
   packShortName?: string;
-  qualifies: (facts: MainStoryFacts) => boolean;
+  qualifies: (facts: MainStoryFacts, gauge: EventGauge) => boolean;
 }
 
 function packSpendOf(facts: MainStoryFacts): number {
@@ -79,6 +78,10 @@ function countSlotOwned(facts: MainStoryFacts): number {
 }
 
 export const STORY_CH7_PACK_WEIGHT_TARGET = 30;
+
+function awaitingChapter7(completed: string[]): boolean {
+  return completed.includes("story_07_rare_auction") && !completed.includes("story_09_specified_trio");
+}
 
 /** 8 strictly progressive Main Story Chapters (aligned with pack-ladder.js; ZERO double free-pack gifts). */
 export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
@@ -179,12 +182,13 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     unlockPackId: "slot_trio",
     packShortName: "指定三连",
     unlockPages: 5,
-    triggerDescription: "完成第 6 章后，再累计拆包进度满 30 点",
+    triggerDescription: `完成第 6 章后，累计购包进度 ${STORY_CH7_PACK_WEIGHT_TARGET} 点或再经历 ${ECONOMY.chapter7Journeys} 次旅途`,
     narration: "资深猎人将编组手记与金封【指定三连】特许令一并相赠——Book! 扩至第 5 页，并可一次连开三张指定卡！",
     rewardText: "Book! 扩至 5 页，解锁「指定三连」并获赠指定三连券 ×1",
     rewardFreePack: "slot_trio",
     alreadyUnlockedCoins: 70,
-    qualifies: (f) => (Number(f.storyPackCounter) || 0) >= STORY_CH7_PACK_WEIGHT_TARGET,
+    qualifies: (f, gauge) => (Number(f.storyPackCounter) || 0) >= STORY_CH7_PACK_WEIGHT_TARGET
+      || (gauge.chapter7Journeys ?? 0) >= ECONOMY.chapter7Journeys,
   },
   {
     id: "story_10_full_art_sanctuary",
@@ -236,6 +240,11 @@ export function normalizeEventGauge(raw?: Partial<EventGauge> | null): EventGaug
   const cleanedDone = Array.from(new Set(rawDone.filter((id) => validIds.has(id))));
 
   return {
+    ...(awaitingChapter7(cleanedDone) ? {
+      chapter7Journeys: Math.max(0, Math.min(ECONOMY.chapter7Journeys, Math.floor(Number(raw.chapter7Journeys) || 0))),
+    } : {}),
+    ...(typeof raw.waitingSince === "number" && Number.isFinite(raw.waitingSince) && raw.waitingSince >= 0
+      ? { waitingSince: raw.waitingSince } : {}),
     current,
     max,
     overflowStored,
@@ -293,7 +302,7 @@ export function findNextMainStory(
   for (const story of MAIN_STORY_EVENTS) {
     if (done.has(story.id)) continue;
     if (story.prereqId && !done.has(story.prereqId)) return null;
-    return story.qualifies(facts) ? story : null;
+    return story.qualifies(facts, gauge) ? story : null;
   }
   return null;
 }
@@ -308,10 +317,7 @@ export function incrementStoryPackCounter(
 ): number {
   const gauge = normalizeEventGauge(bookState.eventGauge);
   const delta = Math.max(1, Math.floor(Number(weight) || 1));
-  if (
-    gauge.completedMainStoryIds.includes("story_07_rare_auction") &&
-    !gauge.completedMainStoryIds.includes("story_09_specified_trio")
-  ) {
+  if (awaitingChapter7(gauge.completedMainStoryIds)) {
     bookState.storyPackCounter = Math.min(
       STORY_CH7_PACK_WEIGHT_TARGET,
       (Math.floor(Number(bookState.storyPackCounter) || 0)) + delta,
@@ -324,9 +330,9 @@ export function incrementStoryPackCounter(
  * Unified pure progression function supporting 101 详细岛屿地图 (-20% max threshold).
  */
 export function advanceEventProgress(
-  bookState: { eventGauge?: Partial<EventGauge> | null; stats?: { eventsDone?: number } },
+  bookState: { eventGauge?: Partial<EventGauge> | null; stats?: { eventsDone?: number }; pendingEventPreview?: unknown },
   action: EventProgressAction,
-  ctx: { cardsCount?: number; amount?: number; eventGaugeGain?: number; facts?: MainStoryFacts } = {},
+  ctx: { cardsCount?: number; amount?: number; eventGaugeGain?: number; facts?: MainStoryFacts; now?: number; fullJourney?: boolean } = {},
   bookMods: { eventProgressMult?: number; eventGaugeThresholdMult?: number } = {},
 ): { gauge: EventGauge; delta: number; becameReady: boolean } {
   const gauge = journeyGaugeForPhase(
@@ -348,6 +354,7 @@ export function advanceEventProgress(
         const base = n >= 3 ? 20 : n === 2 ? 16 : 12;
         rawGain = Math.round(base * mult);
       }
+      if (ctx.fullJourney) rawGain = Math.max(gauge.max, rawGain);
       break;
     }
     case "widget_interact": {
@@ -372,6 +379,17 @@ export function advanceEventProgress(
       break;
   }
 
+  // One catch-up per wait, only on a real action. Never mint a queue
+  // of offline trips or accelerate the zero-time pack/refund loop.
+  const eventsDone = bookState.stats?.eventsDone ?? ctx.facts?.eventsDone ?? 0;
+  if ((action === "pack_open" || action === "widget_interact") && rawGain > 0 &&
+      eventsDone >= ECONOMY.journeyCatchUpAfter && ctx.now != null && Number.isFinite(ctx.now)) {
+    // Existing saves start timing on their first eligible action.
+    gauge.waitingSince = Math.min(gauge.waitingSince ?? ctx.now, ctx.now);
+    if (!wasReady && !bookState.pendingEventPreview && ctx.now - gauge.waitingSince >= ECONOMY.journeyCatchUpMinutes * 60_000) {
+      rawGain = Math.max(rawGain, gauge.max - gauge.current);
+    }
+  }
   addJourneyProgress(gauge, rawGain);
   if (ctx.facts) {
     gauge.nextMainStoryId = findNextMainStory(gauge, ctx.facts)?.id ?? null;
@@ -761,6 +779,10 @@ export function triggerJourneyEvent(
     ? bookState.pendingEventPreview!.kind
     : rollDynamicNature(random, gate, mods);
   bookState.pendingEventPreview = null;
+  // A preview and its reroll are not encounters. Count only the final result.
+  if (awaitingChapter7(gauge.completedMainStoryIds)) {
+    gauge.chapter7Journeys = Math.min(ECONOMY.chapter7Journeys, (gauge.chapter7Journeys ?? 0) + 1);
+  }
 
   const rewardMult = Math.max(1, Number(mods.eventRewardMult) || 1);
 

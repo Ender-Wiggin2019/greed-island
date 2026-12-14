@@ -53,7 +53,7 @@ test("ladder lists the 8 packs in contract order with short names, costs, card c
       ["rare", "稀有包", 90, 1],
       ["slot_trio", "指定三连", 110, 3],
       ["full_art", "全幅包", 420, 1],
-      ["stereo_art", "立体全幅包", 1680, 1],
+      ["stereo_art", "立体全幅包", 1480, 1],
     ],
   );
   assert.deepEqual(PACK_LADDER.filter((p) => p.gift).map((p) => p.id),

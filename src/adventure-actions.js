@@ -1058,6 +1058,8 @@ export function settleOpenedPack({
       {
         cardsCount: enriched.length,
         eventGaugeGain: packMeta.eventGaugeGain,
+        fullJourney: pack.id === STEREO_ART_PACK_ID,
+        now,
         facts: nextStoryFacts,
       },
       buffModsAfter,
@@ -1475,15 +1477,17 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       const leveled = (wRes.expAwards || []).some((e) => e.leveledUp);
       const wStoryFacts = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
       if (wRes.eventProgressDelta > 0) {
-        advanceEventProgress(
+        const progress = advanceEventProgress(
           bookState,
           wRes.meta?.triggerBonusEvent ? "bonus_journey" : "widget_interact",
           {
             amount: wRes.eventProgressDelta,
+            now,
             facts: wStoryFacts,
           },
           wBuffMods,
         );
+        wRes.eventProgressDelta = progress.delta;
       }
       if (leveled) {
         advanceEventProgress(
@@ -1586,6 +1590,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         const gauge = journeyGaugeForPhase(
           bookState.eventGauge, bookState.stats.eventsDone, eBuffs.eventGaugeThresholdMult,
         );
+        if (bookState.stats.eventsDone >= ECONOMY.journeyCatchUpAfter) gauge.waitingSince = now;
         gauge.nextMainStoryId = findNextMainStory(
           gauge,
           storyFacts({
@@ -2113,6 +2118,7 @@ export function noteRiskDiceRoll(bookState, { owned, alts, coins = 0, luck = 0, 
     "widget_interact",
     {
       amount: 12,
+      now,
       facts: storyFacts({ owned: ownedSet, collectible, alts, paidPacksCount, bookState }),
     },
     buffMods,

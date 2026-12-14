@@ -16,3 +16,17 @@ test("refuse a profitable loop, a flattened formation, or unreachable premium pa
   changed.track.stereo.paid = 1;
   assert.equal(checkBalance(changed).length, 3);
 });
+
+test("avoid masking a long wait when a saver never triggers another journey", async () => {
+  const { journeyCadence } = await import("./balance-track.mjs");
+  const times = Array.from({ length: 45 }, (_, i) => i);
+  const late = journeyCadence([{
+    journeyMinutes: [...times, 44, 50], duration: 90, unlockAt: { stereo_art: { minute: 46 } }, firstPaid: {},
+  }]);
+  assert.equal(late.lateWorst, 40);
+  assert.equal(late.savingWorst, 40);
+  assert.equal(late.savingP50, null);
+  const changed = structuredClone(baseline);
+  changed.track.journeys.active = late;
+  assert.ok(checkBalance(changed).some(message => message.includes("旅途触发间隔")));
+});

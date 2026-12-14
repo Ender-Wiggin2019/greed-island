@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { ECONOMY } from "../domain/economy-config.ts";
 import type { EventGauge } from "../domain/types.ts";
 import { MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
 import { playClick } from "../utils/sound.js";
@@ -270,8 +271,12 @@ export default function EventProgressBar({
     : null;
 
   let tone = "idle";
-  let eyebrow = "岛屿旅途";
-  let title = "拆包、照料秘宝都会推进旅途";
+  let eyebrow = safe.chapter7Journeys != null && !safe.nextMainStoryId
+    ? `第七章 · 旅途 ${safe.chapter7Journeys}/${ECONOMY.chapter7Journeys}`
+    : "岛屿旅途";
+  let title = safe.waitingSince != null
+    ? `满 ${ECONOMY.journeyCatchUpMinutes} 分钟，收获秘宝可补满`
+    : "付费拆包、照料秘宝可推进旅途";
   let cta = "";
   let isleKind = safe.lockedNextType || "any";
 
@@ -307,7 +312,7 @@ export default function EventProgressBar({
   const ratio = live ? 1 : rawRatio;
   const label = live
     ? `${eyebrow}：${title}，${cta}`
-    : `岛屿旅途 ${safe.current}/${safe.max}，热气球抵达小岛后可出发`;
+    : `${eyebrow} ${safe.current}/${safe.max}，${title}，热气球抵达小岛后可出发`;
 
   // One-shot "arrival" flash when the strip turns ready while on screen.
   const [arriving, setArriving] = useState(false);

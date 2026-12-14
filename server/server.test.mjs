@@ -196,7 +196,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
     altChance: 1, forceAlt: true, affixTable: 'fullArt',
   });
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'stereo_art'), {
-    id: 'stereo_art', name: '立体全幅包', cost: 1680, cardsPerPack: 1, filter: 'stereo',
+    id: 'stereo_art', name: '立体全幅包', cost: 1480, cardsPerPack: 1, filter: 'stereo',
     altChance: 1, forceAlt: true, affixTable: 'fullArt',
   });
   assert.equal(packs.body.packs.every((pack) => pack.altChance === 1), true);
@@ -1668,7 +1668,7 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   saved.catalogAltUnlocked = ['012'];
   sql.prepare('UPDATE users SET book_json = ?, coins = 5000 WHERE id = ?').run(JSON.stringify(saved), id);
   const open = key => client.request('/api/packs/stereo_art/open', {
-    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ expectedCost: 1680 }),
+    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ expectedCost: 1480 }),
   });
   const keys = ['stereo-a', 'stereo-b'];
   const attempts = await Promise.all(keys.map(open));
@@ -1676,7 +1676,7 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   assert.notEqual(paid, -1);
   assert.equal(attempts[1 - paid].body.error.code, 'STEREO_ART_EXHAUSTED');
   const result = attempts[paid].body;
-  assert.equal(result.pack.cost, 1680);
+  assert.equal(result.pack.cost, 1480);
   assert.equal(result.cards.length, 1);
   assert.equal(result.cards[0].variant, 'alt');
   assert.equal(result.cards[0].stereo, true);
@@ -1687,6 +1687,6 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   const card = history.openings.find(row => row.pack.id === 'stereo_art').cards[0];
   assert.equal(card.stereo, true);
   const { body: session } = await client.request('/api/auth/me');
-  assert.equal(session.coins, 3320);
+  assert.equal(session.coins, 3520);
   assert.deepEqual(session.bookState.catalogStereoUnlocked, ['012']);
 });

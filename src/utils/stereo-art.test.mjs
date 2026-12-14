@@ -12,7 +12,7 @@ const pack = packConfigs().find(p => p.id === "stereo_art");
 const full = packConfigs().find(p => p.id === "full_art");
 const now = 1_800_000_000_000;
 const initial = { "022|normal": 1 };
-const base = { catalog, catalogById, now, collection: initial, coins: 1680, luck: 0, random: () => 0.4 };
+const base = { catalog, catalogById, now, collection: initial, coins: 1480, luck: 0, random: () => 0.4 };
 const stereoCatalogCards = catalog.filter(card => ["S", "SS"].includes(card.rank));
 const stereoCatalogIds = new Set(stereoCatalogCards.map(card => card.id));
 const reservedStereoIds = stereoCatalogCards
@@ -70,7 +70,7 @@ test("the final shop tier requires both achievements and awards no voucher", () 
   assert.throws(() => open(state), { code: "PACK_LOCKED" });
   assert.ok(refreshPackUnlocks(state, facts(70, 2000)).includes(pack.id));
   assert.equal(state.freePacks.stereo_art, undefined);
-  assert.equal(pack.cost, 1680);
+  assert.equal(pack.cost, 1480);
   assert.ok(pack.cost > full.cost);
 });
 
@@ -109,8 +109,8 @@ test("the complete stereo pool opens each card once, then requires event discove
   let state = prepare({ catalogAltUnlocked: [...ids] });
   const seen = new Set();
   for (let k = 0; k < ids.length; k++) {
-    const result = open(state, { collection, expectedCost: 1680 });
-    assert.equal(result.chargeCost, 1680);
+    const result = open(state, { collection, expectedCost: 1480 });
+    assert.equal(result.chargeCost, 1480);
     assert.equal(result.draws.length, 1);
     const [draw] = result.draws;
     assert.equal(draw.stereo, true);
@@ -156,7 +156,7 @@ test("stereo respects 014 and wallet checks, leaving all effects intact on refus
   assert.equal(state.freePacks.stereo_art, undefined);
   state.freePacks.stereo_art = 1;
   const before = structuredClone(state);
-  assert.throws(() => open(state, { coins: 1679 }), { code: "INSUFFICIENT_COINS" });
+  assert.throws(() => open(state, { coins: 1479 }), { code: "INSUFFICIENT_COINS" });
   assert.throws(() => open(state, { expectedCost: 0 }), { code: "PACK_PRICE_CHANGED" });
   assert.deepEqual(state, before);
 });
@@ -173,8 +173,8 @@ test("discounts work, echoes grant normal full-art, and one-shot draw boosts wai
       { kind: "bubble_phantom", value: 100, chargesLeft: 1 },
     ],
   });
-  const opened = open(state, { coins: 1344, expectedCost: 1344 });
-  assert.equal(opened.chargeCost, 1344);
+  const opened = open(state, { coins: 1184, expectedCost: 1184 });
+  assert.equal(opened.chargeCost, 1184);
   assert.equal(opened.draws.length, 1);
   assert.equal(opened.freePacksGranted.full_art, 1);
   assert.equal(state.freePacks.stereo_art, undefined);
@@ -192,4 +192,16 @@ test("the permanent register survives compact restores without a current copy an
   assert.deepEqual(restored.catalogStereoUnlocked, ["012"]);
   assert.ok(restored.catalogUnlocked.includes("012"));
   assert.ok(restored.catalogAltUnlocked.includes("012"));
+});
+
+test("a paid stereo pack grants one full late-game journey and preserves existing progress", () => {
+  const state = prepare({ stats: { eventsDone: 50 }, eventGauge: { current: 31, max: 220 } });
+  const before = structuredClone(state);
+  assert.throws(() => open(state, { expectedCost: 1680 }), { code: "PACK_PRICE_CHANGED" });
+  assert.deepEqual(state, before);
+  const opened = open(state, { coins: 1480, expectedCost: 1480 });
+  assert.equal(opened.chargeCost, 1480);
+  assert.equal(state.eventGauge.ready, true);
+  assert.equal(state.eventGauge.overflowStored, 1);
+  assert.equal(state.eventGauge.current, 31);
 });

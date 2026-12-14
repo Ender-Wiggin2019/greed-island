@@ -67,6 +67,13 @@ export function checkBalance(data) {
     && t.stereo.paid >= t.savingSeeds * .8, "储蓄策略六小时内应能获得两档付费包");
   guard(t.full.p50 >= 60 && t.full.p50 <= 160 && t.stereo.p50 >= 180 && t.stereo.p50 <= 330,
     "首次实付中位数应在全幅 60–160 分钟、立体 180–330 分钟之间");
+  for (const [name, limit] of [["active", 15], ["casual", 20], ["regular", 15]]) {
+    const cadence = t.journeys[name];
+    const waits = name === "regular" ? [cadence.lateWorst] : [cadence.lateWorst, cadence.savingWorst];
+    guard(cadence.seeds > 0 && cadence.at45 === cadence.seeds &&
+      waits.every(wait => Number.isFinite(wait) && wait <= limit),
+      name + " 旅途触发间隔过长，或未到达第 45 次旅途");
+  }
   guard(t.errors === 0 && t.guardHits === 0 && t.timedP95 <= 1700 && t.walletP95 < e.stereoArtCost,
     "长线样本不能出现异常、触发步数保护或囤积过多金币");
   return errors;
@@ -97,7 +104,7 @@ async function main() {
     console.error(changes.join("\n"));
     throw new Error("数值基线已改变。确认差异符合预期后运行 npm run balance:record 并审阅 diff。");
   }
-  console.log("PASS · 6 项健康度、6 种连拆、4 种摆位、首次付费和 24 小时曲线均符合基线");
+  console.log("PASS · 6 项健康度、6 种连拆、4 种摆位、首次付费、旅途间隔和 24 小时曲线均符合基线");
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(e => { console.error(e); process.exitCode = 1; });

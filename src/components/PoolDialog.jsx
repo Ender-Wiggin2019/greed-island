@@ -226,7 +226,7 @@ export default function PoolDialog({
         </p>
         {stereo && (
           <p className="pool-info">
-            可享受商店折扣。叠张和许愿保留至下次普通开包，同款赠券改送普通全幅包。
+            每包至少推进一整格旅途，已有进度保留至储存上限。可享受商店折扣。叠张和许愿保留至下次普通开包，同款赠券改送普通全幅包。
             {remainingStereo > 0 && eligibleCards.length === 0 && "014 断缘之剪已屏蔽剩余卡牌，请先复原一张。"}
           </p>
         )}

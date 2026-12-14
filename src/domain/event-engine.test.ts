@@ -293,3 +293,46 @@ test("an overflow card cannot create a false Ruby move", () => {
   assert.ok(!result.rubyMoved);
   assert.equal(state.widgets["076"].custom.roamCoins, 18);
 });
+
+test("late journey catch-up only tops up the next real action and never banks offline departures", () => {
+  const minute = 60_000;
+  const state = { eventGauge: { ...createEmptyEventGauge(), max: 220, waitingSince: 0 }, stats: { eventsDone: 45 } };
+  const step = (m: number, amount = 15) => advanceEventProgress(state, "widget_interact", { now: m * minute, amount });
+  assert.equal(step(5).gauge.current, 15);
+  assert.equal(step(14).gauge.current, 30);
+  assert.equal(step(15, 0).gauge.ready, false);
+  assert.equal(step(15).delta, 190);
+  assert.equal(state.eventGauge.ready, true);
+  assert.equal(state.eventGauge.overflowStored, 0);
+  assert.equal(step(1440).delta, 15);
+  assert.equal(state.eventGauge.overflowStored, 1);
+  assert.equal(state.eventGauge.current, 15);
+
+  const early = { eventGauge: { ...createEmptyEventGauge(), waitingSince: 0 }, stats: { eventsDone: 24 } };
+  assert.equal(advanceEventProgress(early, "pack_open", { now: 30 * minute, amount: 15 }).delta, 15);
+  const oldSave = { eventGauge: createEmptyEventGauge(), stats: { eventsDone: 50 } };
+  assert.equal(advanceEventProgress(oldSave, "pack_open", { now: 100 * minute, amount: 15 }).delta, 15);
+  assert.equal(advanceEventProgress(oldSave, "pack_open", { now: 115 * minute, amount: 15 }).gauge.ready, true);
+});
+
+test("a long break cannot erase normal overflow or stack several catch-ups", () => {
+  const state = { eventGauge: { ...createEmptyEventGauge(), current: 210, max: 220, waitingSince: 0 }, stats: { eventsDone: 200 } };
+  const { gauge } = advanceEventProgress(state, "pack_open", { now: 86_400_000, amount: 15 });
+  assert.equal(gauge.overflowStored, 1);
+  assert.equal(gauge.current, 5);
+});
+
+test("024 previews and rerolls cannot advance chapter 7 or grant a catch-up during a pending preview", () => {
+  const state = {
+    deck: ["024"], stats: { eventsDone: 45 }, pendingEventPreview: null,
+    eventGauge: { ...createEmptyEventGauge(), waitingSince: 0, max: 220, current: 220, ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 6).map(s => s.id), chapter7Journeys: 5 },
+  };
+  const options = { facts: { eventsDone: 45, uniqueOwned: 40, paidPacksCount: 30 }, random: () => 0.1 };
+  assert.equal(triggerJourneyEvent(state, options).kind, "tv_preview");
+  assert.equal(triggerJourneyEvent(state, { ...options, tvAction: "reroll" }).gauge.chapter7Journeys, 5);
+  assert.equal(advanceEventProgress(state, "widget_interact", { amount: 15, now: 900_000 }).delta, 15);
+  const confirmed = triggerJourneyEvent(state, { ...options, tvAction: "confirm" });
+  assert.equal(confirmed.gauge.chapter7Journeys, 6);
+  assert.equal(confirmed.gauge.nextMainStoryId, "story_09_specified_trio");
+});
