@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PARALLAX_CARD_ASSETS } from "./parallax-cards.ts";
+import { PACK_FACE, STEREO_PACK_PLANES } from "./stereo-pack.js";
 import { preferCompactPlanes, stereoImageUrls } from "./stereo-images.js";
 
 function checkWebp(url, width, height, alpha = false) {
@@ -33,9 +34,24 @@ test("stereo asset tiers use real WebP at the intended size and preserve cutout 
     assert.ok(bytes[0] < 512 * 1024 && bytes[1] < 220 * 1024, asset.cardId);
     assert.ok(checkWebp(`/art/parallax/previews/${asset.cardId}.webp`, 160, 230) < 32 * 1024);
   }
-  for (const plane of ["far", "mid", "near"]) {
-    checkWebp(`/art/shop-v3/stereo_art-${plane}.webp`, 528, 440, plane !== "far");
+});
+
+test("full-bleed pack keeps a moving title, transparent foreground and enough bleed at both tilt extremes", () => {
+  assert.deepEqual(STEREO_PACK_PLANES.map(p => p.name), ["far", "mid", "title", "near"]);
+  const [far, mid, title, near] = STEREO_PACK_PLANES;
+  for (const axis of ["travelX", "travelY"]) {
+    assert.ok(far[axis] < 0 && mid[axis] > 0 && mid[axis] < title[axis] && title[axis] < near[axis]);
   }
+  let bytes = 0;
+  for (const { name, width, height, travelX, travelY } of STEREO_PACK_PLANES) {
+    bytes += checkWebp(`/art/shop-v3/stereo_art-${name}.webp`, width, height, name !== "far");
+    assert.equal(width * 3, height * 2, name);
+    for (const [x, y] of PACK_FACE) {
+      assert.ok(Math.min(x, 1024 - x) > Math.abs(travelX), name + " side bleed");
+      assert.ok(Math.min(y, 1536 - y) > Math.abs(travelY), name + " crimp bleed");
+    }
+  }
+  assert.ok(bytes < 180 * 1024, "optional pack layers exceed 180 KiB");
 });
 
 test("small screens, data saver and slow connections choose the compact tier", () => {

@@ -102,42 +102,47 @@
   .pack-counter.is-stereo .pack-offer::after { animation: none; opacity: 0; }
 }
 
-/* Register the window to the print die (89,296 / 844×704 on 1024×1536).
-   The crimp, title, lettering and tear line remain on the outer wrapper.
-   useSpringTilt supplies both axes, with no second animation loop. */
+/* The art reaches both seals. The die stays still while the scene moves
+   beneath it. Switch all layers together to avoid doubling the letterforms. */
 .stereo-window {
   position: absolute;
-  left: 8.69140625%;
-  top: 19.27083333%;
-  width: 82.421875%;
-  height: 45.83333333%;
+  inset: 0;
   overflow: hidden;
   isolation: isolate;
   pointer-events: none;
-  opacity: 0;
-  transition: opacity 150ms var(--ease-out);
+  visibility: hidden;
   --view-x: clamp(-1, (var(--pointer-from-left, .5) - .5) * 2, 1);
   --view-y: clamp(-1, (var(--pointer-from-top, .5) - .5) * 2, 1);
 }
-.stereo-window[data-ready="true"] { opacity: 1; }
-.stereo-window img {
+.stereo-window[data-ready="true"] { visibility: visible; }
+.stereo-window img,
+.stereo-title-glint {
   display: block;
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   transform: translate3d(calc(var(--view-x) * var(--travel-x)),
-    calc(var(--view-y) * var(--travel-y)), 0) scale(var(--overscan, 1));
+    calc(var(--view-y) * var(--travel-y)), 0);
 }
-.stereo-window-far { --travel-x: -2.8%; --travel-y: -2.4%; --overscan: 1.08; }
-.stereo-window-mid { --travel-x: 3.4%; --travel-y: 3.1%; }
-.stereo-window-near { --travel-x: 6.6%; --travel-y: 5.3%; }
+/* Use the moving letters themselves as the foil mask. The common stamp
+   sheet contains just the silver crimp for this pack. */
+.pack-stage.stereo_art .packet-lettering { display: none; }
+.stereo-title-glint {
+  mask: var(--title-mask) center / 100% 100% no-repeat;
+  -webkit-mask: var(--title-mask) center / 100% 100% no-repeat;
+  background: linear-gradient(113deg, transparent 36%, #f7a2ff 44%, #fff7cb 48%,
+    white 50%, #7affef 53%, transparent 62%) var(--pointer-x, 50%) 50% / 245% 100%;
+  mix-blend-mode: screen;
+  opacity: calc(.14 + var(--card-opacity, .4) * .42);
+}
 .stereo-window::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, var(--night-950), transparent 2%, var(--on-night-line-2) 3%, transparent 6% 94%, var(--on-night-line-2) 97%, transparent 98%, var(--night-950));
-  opacity: .68;
+  background:
+    linear-gradient(90deg, #081133ba 8.6%, #08113322 9.75%, #fff3 11.2%, transparent 13% 86.8%, #fff3 88.4%, #08113322 90%, #081133ba 91.1%),
+    linear-gradient(180deg, #071537a6 11%, transparent 15% 85%, #071537a6 89.6%);
 }
 @media (prefers-reduced-motion: reduce) {
   .stereo-window { display: none; }

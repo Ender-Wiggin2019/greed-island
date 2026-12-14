@@ -1,38 +1,59 @@
-// Coordinates are local to the 844 × 704 illustration window on the die.
-// Only the moon scene needs overscan. The whale and spray have alpha margins.
-export const windowSize = { width: 844, height: 704 };
+// The whole pouch, including the bleed behind the folded corners. All four
+// plates share the print coordinates, so a static proof needs no second crop.
 const star = (x, y, size, fill) =>
   `<path fill="${fill}" transform="translate(${x} ${y}) scale(${size})" d="M0-1Q.08-.11.72 0Q.08.1 0 1Q-.08.11-.72 0Q-.08-.1 0-1Z"/>`;
 
-export function stereoDepth({ moon, whale }) {
+export function stereoDepth({ ocean, whale, title }) {
   const far = `
-    <image href="${moon}" width="844" height="704" preserveAspectRatio="xMidYMid slice"/>
-    <g transform="rotate(-9 422 350)" fill="none" stroke-linejoin="round">
-      <rect x="177" y="78" width="507" height="529" rx="24" stroke="#ff72a0" stroke-width="9"/>
-      <rect x="163" y="69" width="507" height="529" rx="24" stroke="#56ebdc" stroke-width="9"/>
-      <rect x="148" y="55" width="507" height="529" rx="24" stroke="#fff3ba" stroke-width="10"/>
-      <rect x="162" y="69" width="479" height="501" rx="14" stroke="#ffe89e" stroke-width="2"/>
-      <path d="M170 144V98L195 78H242M560 559H607L632 532V487" stroke="#ffda6e" stroke-width="5"/>
+    <defs>
+      <linearGradient id="sea-depth" x1="0" x2="0" y1="0" y2="1">
+        <stop stop-color="#080d33"/><stop offset=".195" stop-color="#091449" stop-opacity=".08"/>
+        <stop offset=".25" stop-color="#21267d" stop-opacity="0"/>
+        <stop offset=".59" stop-color="#132270" stop-opacity="0"/>
+        <stop offset=".76" stop-color="#0a164a" stop-opacity=".34"/>
+        <stop offset="1" stop-color="#081333" stop-opacity=".08"/>
+      </linearGradient>
+      <linearGradient id="dissolve" x1="0" x2="0" y1="0" y2="1">
+        <stop offset=".46" stop-color="white"/><stop offset=".81" stop-color="white" stop-opacity="0"/>
+      </linearGradient>
+      <mask id="trail"><rect x="218" y="280" width="620" height="570" fill="url(#dissolve)"/></mask>
+      <linearGradient id="arc" x1="0" x2="0" y1="0" y2="1">
+        <stop stop-color="#fff7c6"/><stop offset=".48" stop-color="#ffe698"/>
+        <stop offset=".94" stop-color="#ffbc83" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <rect width="1024" height="1536" fill="#070f52"/>
+    <image href="${ocean}" y="64" width="1024" height="1536"/>
+    <rect width="1024" height="1536" fill="url(#sea-depth)"/>
+    <g mask="url(#trail)" transform="translate(0 38) rotate(-9 504 568)" fill="none" stroke-linejoin="round">
+      <path d="M277 811V367Q277 342 302 342H758Q783 342 783 367V712" stroke="#ff81a6" stroke-width="8" opacity=".82"/>
+      <path d="M263 800V353Q263 328 288 328H744Q769 328 769 353V737" stroke="#6bfff0" stroke-width="7"/>
+      <path d="M249 841V339Q249 314 274 314H730Q755 314 755 339V813" stroke="url(#arc)" stroke-width="10"/>
     </g>`;
-  const mid = `<image href="${whale}" x="38" y="48" width="768" height="568" preserveAspectRatio="xMidYMid meet"/>`;
+
+  const mid = `
+    <image href="${whale}" x="109" y="316" width="806" height="582" preserveAspectRatio="xMidYMid meet"/>
+    ${star(342, 431, 19, "#fffde1")}${star(744, 514, 15, "#fff8b5")}`;
+
+  // Curves run out into the bleed, never ending in a straight edge in the
+  // visible print. The tips frame the title without crossing the glyphs.
   const near = `
-    <path d="M-68 657C126 522 282 747 463 588C524 536 589 536 641 563C564 546 540 592 600 599C534 630 511 584 540 571C441 599 458 675 197 683L-68 750Z" fill="#05397c"/>
-    <path d="M-54 636C110 522 210 697 412 602C478 572 521 494 600 534Q518 518 513 571Q528 556 571 563C476 579 490 652 297 652S72 569-54 670Z" fill="#57e6e7"/>
-    <path d="M-50 624C82 539 145 662 344 620C457 596 505 482 601 534Q566 521 541 540C553 490 434 633 341 637C152 653 88 567-50 658Z" fill="#fff6d1"/>
-    <path d="M904 600C790 517 765 687 533 657C739 641 801 507 904 562Z" fill="#59e0cd"/>
-    <path d="M936 568C746 492 759 663 474 654C736 647 756 470 936 541Z" fill="#fff1af"/>
-    <path d="M84 522C92 490 135 511 158 557C125 525 85 549 84 522ZM146 476Q173 478 170 518Q124 478 146 476ZM709 512Q710 471 744 461Q748 491 709 512Z" fill="#fff6dc"/>
-    <path d="M425 541Q423 501 466 490Q454 523 425 541ZM271 581Q225 538 216 567Q211 594 271 581Z" fill="#62fff3"/>
-    ${[[69,178,35],[365,65,24],[734,359,37],[378,520,18],[601,144,17],[218,452,24],[121,414,13],[663,494,17],[776,312,14],[302,573,21]].map(
+    <path fill="#0a5298" d="M-42 922C177 774 326 1033 565 901Q669 844 747 876C590 869 556 1010 285 955Q67 890-42 1000Z"/>
+    <path fill="#46dfdf" d="M-52 903C165 766 303 1032 572 888Q664 838 749 878C646 853 596 934 444 947C217 970 178 842-52 962Z"/>
+    <path fill="#fff6d1" d="M-35 903C155 785 305 1008 533 903C597 874 657 822 746 877C695 853 670 878 708 884C623 904 643 862 668 861C504 904 494 984 206 903Q87 858-35 922Z"/>
+    <path fill="#54ece5" d="M1050 785C841 731 856 973 582 959C804 991 885 782 1050 839Z"/>
+    <path fill="#fff2b7" d="M1050 775C843 719 834 955 581 959C865 955 836 762 1050 814Z"/>
+    <path fill="#fff8d6" d="M119 795C134 753 195 798 214 842C165 802 111 831 119 795ZM234 806Q182 736 213 745Q246 752 234 806ZM796 796Q802 736 844 731Q844 764 796 796Z"/>
+    <path fill="#70f9ee" d="M542 866Q536 807 590 795Q579 842 542 866ZM367 875Q306 826 301 858Q303 886 367 875Z"/>
+    <path fill="#0e87bb" d="M-45 1168C147 1117 215 1232 182 1288Q134 1362 3 1378C182 1276 130 1199-45 1244Z"/>
+    <path fill="#59e7db" d="M-45 1165C85 1123 152 1176 178 1214C122 1174 117 1235 151 1211C140 1260 81 1231 96 1192Q46 1161-45 1200Z"/>
+    <path fill="#fff0b5" d="M-33 1168Q122 1117 180 1215Q141 1179 120 1207C108 1223 130 1232 151 1211Q112 1262 96 1206Q106 1173 65 1166Q24 1159-33 1180Z"/>
+    <path fill="#199cc6" d="M1065 1165C850 1110 897 1323 614 1375C870 1366 890 1163 1065 1233Z"/>
+    <path fill="#66ecdc" d="M1060 1152C827 1114 884 1347 573 1377C862 1373 895 1160 1060 1204Z"/>
+    <path fill="#fff0bd" d="M1072 1148C824 1113 887 1334 561 1378C734 1373 835 1257 873 1214C840 1261 945 1225 892 1202Q971 1148 1072 1170Z"/>
+    <path fill="none" stroke="#ffdb8b" stroke-width="3" stroke-linecap="round" d="M-40 1243C139 1240 183 1376 466 1383M739 1376Q841 1333 920 1241"/>
+    ${[[146,431,31],[472,328,28],[825,618,31],[392,808,18],[665,373,16],[250,691,24],[165,665,13],[731,747,20],[890,527,16],[386,885,22],[820,969,22],[187,990,13],[229,1259,27],[801,1180,22],[757,1276,13],[336,1328,16]].map(
       ([x, y, size], i) => star(x, y, size, i % 3 ? "#fff6bf" : "#89fff1"),
     ).join("")}`;
-  return { far, mid, near };
-}
-
-export function stereoPlate({ far, mid, near }) {
-  // Match the resting CSS crop for the printed wrapper and static rail.
-  return `<svg x="89" y="296" width="844" height="704" overflow="hidden">
-    <g transform="translate(422 352) scale(1.08) translate(-422 -352)">${far}</g>
-    ${mid}${near}
-  </svg>`;
+  return { far, mid, title, near };
 }

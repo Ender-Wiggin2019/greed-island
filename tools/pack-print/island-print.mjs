@@ -2,6 +2,7 @@
  * The registration path in each entry is relative to its painting. */
 import { MILESTONE_PACKS, STARTER_PACK } from "../../src/game-rules.js";
 import { PACK_LADDER } from "../../src/pack-ladder.js";
+import { PACK_FACE } from "../../src/utils/stereo-pack.js";
 import { markArt, seriesName } from "./lettering.mjs";
 
 export const ISLAND_PRINTS = {
@@ -39,8 +40,8 @@ export const ISLAND_PRINTS = {
   },
   stereo_art: {
     ribbon: "S / SS · 立体全幅", accent: "#75f4e4",
-    // Film stays on the die and lettering, clear of the moving picture.
-    top: 296, spot: "M0 0Z",
+    // Only the crimp is fixed. The entire scene and its type move inside it.
+    top: 0, spot: "M0 0Z",
   },
   "milestone-passbook": {
     title: "十包礼", ribbon: "里程碑 · 幸运存折", accent: "#ffaaca",
@@ -64,7 +65,7 @@ const packs = new Map([STARTER_PACK, ...PACK_LADDER, ...MILESTONE_PACKS,
 const ink = "#161233";
 
 // Leave both serrations and the four pinched corners entirely unprinted.
-const face = "M88 303L145 222L168 169H853L886 226L933 300V1270L881 1312L850 1376H171L132 1314L88 1270Z";
+const face = "M" + PACK_FACE.map(point => point.join(" ")).join("L") + "Z";
 
 // A small top imprint frees the strongest contrast for the Chinese set name.
 function lockup() {
@@ -99,12 +100,39 @@ function lettering(spec, pack) {
   </g>`;
 }
 
+// A floating cast title, with a pair of fine curved wakes instead of a plaque.
+export function stereoLettering() {
+  const pack = packs.get("stereo_art");
+  const spec = ISLAND_PRINTS.stereo_art;
+  const wakes = [-1, 1].map(dir => `
+    <g transform="scale(${dir} 1)">
+      <path d="M24 1177Q177 1170 334 1142Q240 1171 24 1180Z" fill="#ffda84"/>
+      <path d="M210 1234L239 1231L269 1234L239 1237Z" fill="#ffeaad"/>
+    </g>`).join("");
+  return `
+    <g transform="translate(512 235)">${markArt(431)}</g>
+    <g transform="translate(512 0)">
+      <g transform="translate(0 993) scale(1 1.22)">${seriesName(pack.name, 663, true)}</g>
+      ${wakes}
+      <path d="M0 1159Q2 1175 16 1178Q2 1181 0 1197Q-2 1181-16 1178Q-2 1175 0 1159Z" fill="#fff5bc"/>
+      <g text-anchor="middle" font-family="GI Display" paint-order="stroke" stroke="#051442" stroke-width="8" stroke-linejoin="round">
+        <text y="1248" font-size="48" letter-spacing="6" fill="#a0fffa">${spec.ribbon}</text>
+        <text y="1314" font-size="39" letter-spacing="6" fill="#fff2c5">每包 ${pack.cardsPerPack} 张</text>
+      </g>
+    </g>`;
+}
+
 export function islandPrint({ id, wrapper, illustration, stereoPlate = "", foil = false }) {
   const spec = ISLAND_PRINTS[id];
   const pack = packs.get(id);
-  const base = `<image href="${wrapper}" width="1024" height="1536"/>`;
+  // The old printed pouch contains coloured bleed beyond its vertical edges.
+  // Keep just the two real crimps and folds when printing the full-bleed scene.
+  const paper = `<image href="${wrapper}" width="1024" height="1536"/>`;
+  const base = stereoPlate ? `
+    <defs><clipPath id="crimps"><path d="M0 0H1024V304H0Z M0 1268H1024V1536H0Z"/></clipPath></defs>
+    <g clip-path="url(#crimps)">${paper}</g>` : paper;
   const art = stereoPlate || `<image href="${illustration}" x="88" y="${spec.top}" width="845" height="1056" preserveAspectRatio="xMidYMid slice"/>`;
-  const mark = lockup();
+  const stamp = stereoPlate ? "" : lockup() + lettering(spec, pack);
 
   // The foil sheet reuses the exact letter outlines and text shaping.
   // Leave a clear gap so the print layer can add a separate type glint.
@@ -118,7 +146,7 @@ export function islandPrint({ id, wrapper, illustration, stereoPlate = "", foil 
     <clipPath id="spot"><path transform="translate(0 ${spec.top})" d="${spec.spot}"/></clipPath>
   </defs>
   <g clip-path="url(#seals)" filter="url(#metal)" opacity=".9">${base}</g>
-  <g filter="url(#metal)">${mark}${lettering(spec, pack)}</g>
+  <g filter="url(#metal)">${stamp}</g>
   <g clip-path="url(#art-window)">
     <g clip-path="url(#spot)" filter="url(#metal)" opacity="${spec.foil ?? .46}">${art}</g>
   </g>`;
@@ -144,11 +172,9 @@ export function islandPrint({ id, wrapper, illustration, stereoPlate = "", foil 
   ${base}
   <g clip-path="url(#face)">
     <path d="${face}" fill="#111331"/>
-    ${stereoPlate ? "" : art}
-    <path d="${face}" fill="url(#blend)"/>
-    ${stereoPlate}
+    ${art}
+    ${stereoPlate ? "" : `<path d="${face}" fill="url(#blend)"/>`}
     <path d="${face}" fill="url(#fold)"/>
   </g>
-  ${mark}
-  ${lettering(spec, pack)}`;
+  ${stamp}`;
 }

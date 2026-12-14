@@ -122,8 +122,11 @@ export function markArt(width, tall = false) {
 }
 
 // A single silhouette at each depth keeps the counters open on the smaller shop print.
-function cast(paths, finish) {
+function cast(paths, finish, raised) {
   return `<g stroke-linejoin="round">
+    ${raised ? `<g transform="translate(0 10)" stroke="#07123e" stroke-width="9" fill="#07123e">${paths}</g>
+      <g transform="translate(0 8)" stroke="#8c3f26" stroke-width="4" fill="#e49847">${paths}</g>
+      <g transform="translate(0 6)" stroke="#ffcc67" stroke-width="3" fill="#ffcc67">${paths}</g>` : ""}
     <g transform="translate(0 2)" stroke="#100d2d" stroke-width="6" fill="#100d2d">${paths}</g>
     <g transform="translate(0 3.6)" fill="#a85422">${paths}</g>
     <g transform="translate(0 -.9)" fill="#fff3c2">${paths}</g>
@@ -131,7 +134,7 @@ function cast(paths, finish) {
   </g>`;
 }
 
-export function seriesName(text, width) {
+export function seriesName(text, width, raised = false) {
   const advance = 113;
   const row = [...text].map((ch, i) => {
     if (!glyph[ch]) throw Error("Missing pack lettering for " + ch);
@@ -145,6 +148,6 @@ export function seriesName(text, width) {
       <stop offset=".49" stop-color="#ffdb91"/><stop offset=".62" stop-color="#ffebbc"/>
       <stop offset=".82" stop-color="#f5c582"/><stop offset="1" stop-color="#ffdf91"/>
     </linearGradient></defs>
-    ${cast(row, "ivory")}
+    ${cast(row, "ivory", raised)}
   </g>`;
 }

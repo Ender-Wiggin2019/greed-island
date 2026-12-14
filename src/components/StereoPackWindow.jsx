@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { assetUrl } from "../../shared/pwa/assets.js";
 import { STEREO_FULL_ART_PACK_ID } from "../utils/parallax-cards.ts";
-
-const planes = ["far", "mid", "near"];
+import { PACK_CLIP, STEREO_PACK_PLANES } from "../utils/stereo-pack.js";
 
 // The normal print is the complete scene at rest. Never put an optional
 // animation on the critical path for a purchase, or show a half-loaded whale.
@@ -33,12 +32,22 @@ export default function StereoPackWindow() {
 
   if (!enabled) return null;
   return (
-    <span ref={frame} className="stereo-window" data-ready={ready} aria-hidden="true">
-      {planes.map(plane => (
-        <img key={plane} className={`stereo-window-${plane}`}
-          src={assetUrl(`/art/shop-v3/${STEREO_FULL_ART_PACK_ID}-${plane}.webp`)}
-          alt="" width="528" height="440" decoding="async" fetchPriority="low" draggable={false} />
-      ))}
+    <span ref={frame} className="stereo-window" data-ready={ready}
+      style={{ clipPath: PACK_CLIP }} aria-hidden="true">
+      {STEREO_PACK_PLANES.map(({ name, width, height, travelX, travelY }) => {
+        const src = assetUrl(`/art/shop-v3/${STEREO_FULL_ART_PACK_ID}-${name}.webp`);
+        const travel = { "--travel-x": `${travelX / 1024 * 100}%`, "--travel-y": `${travelY / 1536 * 100}%` };
+        return (
+          <React.Fragment key={name}>
+            <img className={`stereo-window-${name}`} style={travel} src={src}
+              alt="" width={width} height={height} decoding="async" fetchPriority="low" draggable={false} />
+            {/* Wait for a decoded plate so a missing CSS mask cannot retry on every tilt. */}
+            {ready && name === "title" && (
+              <span className="stereo-title-glint" style={{ ...travel, "--title-mask": `url("${src}")` }} />
+            )}
+          </React.Fragment>
+        );
+      })}
     </span>
   );
 }

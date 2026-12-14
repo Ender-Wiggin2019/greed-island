@@ -10,8 +10,9 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PACK_ART_IDS } from "../../src/game-rules.js";
 import { markArt } from "./lettering.mjs";
-import { stereoDepth, stereoPlate, windowSize } from "./stereo-depth.mjs";
-import { islandPrint } from "./island-print.mjs";
+import { STEREO_PACK_PLANES } from "../../src/utils/stereo-pack.js";
+import { stereoDepth } from "./stereo-depth.mjs";
+import { islandPrint, stereoLettering } from "./island-print.mjs";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../../", import.meta.url));
@@ -88,18 +89,17 @@ async function packSheets(page, id, wrapper) {
   const data = { id, wrapper };
   if (id === "stereo_art") {
     const layers = stereoDepth({
-      moon: await image("originals/stereo-moon.png"),
+      ocean: await image("originals/stereo-ocean.png"),
+      title: stereoLettering(),
       whale: await image("originals/stereo-whale.png"),
     });
-    const { width, height } = windowSize;
-    await page.setViewportSize(windowSize);
-    for (const [plane, content] of Object.entries(layers)) {
-      const file = join(tmp, `stereo_art-${plane}.png`);
-      await render(page, svg(content, width, height), file);
-      if (!preview) await webp(file, join(out, `stereo_art-${plane}.webp`), 528, 440, 88);
+    for (const { name, width, height } of STEREO_PACK_PLANES) {
+      const file = join(tmp, `stereo_art-${name}.png`);
+      await render(page, svg(layers[name], 1024, 1536), file);
+      if (!preview) await webp(file, join(out, `stereo_art-${name}.webp`),
+        width, height, name === "far" ? 83 : 90);
     }
-    data.stereoPlate = stereoPlate(layers);
-    await page.setViewportSize({ width: 1024, height: 1536 });
+    data.stereoPlate = STEREO_PACK_PLANES.map(({ name }) => layers[name]).join("");
   } else {
     data.illustration = await image(`originals/${id}.png`);
   }
