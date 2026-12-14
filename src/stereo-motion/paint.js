@@ -1,11 +1,17 @@
 import { clock, eye } from "./devices.js";
 import { planet, pond, dictionary, crystal } from "./scenes.js";
+import { coast, postcard, emerald } from "./vignettes.js";
+import { dragon } from "./dragon.js";
 import { parts } from "./parts.js";
 
-const scenes = {
+export const scenes = {
+  "002": coast,
   "008": pond,
   "012": dictionary,
+  "031": postcard,
   "036": clock,
+  "051": dragon,
+  "077": emerald,
   "080": crystal,
   "081": planet,
   1036: eye,

@@ -19,5 +19,6 @@ export const parts = {
   "012": { binding, leftLeaf, rightLeaf, letters, ribbon, slip },
   "036": { dial, rings, gear, pearl },
   1036: { triangle },
+  "002": { bubble },
   "008": { cliffs, kelpA, kelpB, bubble },
 };

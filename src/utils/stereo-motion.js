@@ -1,8 +1,12 @@
 // An illustration property of an existing stereo unlock. Never roll or save it.
 export const STEREO_ACTIONS = Object.freeze({
+  "002": "掀起浪花",
   "008": "泛起涟漪",
   "012": "翻动金页",
+  "031": "让明信片起飞",
   "036": "让时间倒流",
+  "051": "让飞龙喷火",
+  "077": "点亮珍珠链",
   "080": "让碎石散开",
   "081": "召来流星雨",
   "1036": "让神眼眨眼",
