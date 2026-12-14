@@ -364,6 +364,9 @@
   .gi-contact {
     grid-template-columns: 36px minmax(0, 1fr) auto;
   }
+  .gi-contact .gi-contact-copy {
+    padding-inline: 8px;
+  }
 }
 
 @media (max-width: 380px) {
