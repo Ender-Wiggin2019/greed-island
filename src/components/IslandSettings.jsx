@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import Dialog from "./Dialog";
 import EditionChoice from "../../shared/ui/EditionChoice.jsx";
+import { ContactList } from "../../shared/ui/HelpPage.jsx";
+import { copyTextToClipboard } from "../utils/share-export";
+import { playClick } from "../utils/sound";
 import { Coin } from "./Coin";
 import { shouldBlockLeave } from "../utils/leave-guard";
 import CardLanguagePicker from "./CardLanguagePicker";
@@ -94,6 +97,7 @@ export default function IslandSettings({
           onClose();
           return false;
         }} />
+        <ContactList groupOnly copyText={copyTextToClipboard} playClick={playClick} />
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
           <div className="settings-grid-top">

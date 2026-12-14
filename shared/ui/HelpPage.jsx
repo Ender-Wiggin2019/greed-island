@@ -6,7 +6,10 @@ import { AnnouncementList } from "./Announcements.jsx";
 import { canPromptInstall, isStandaloneApp, promptInstall, subscribeInstallPrompt } from "../pwa/client.js";
 import "./help.css";
 
+const QQ_GROUP = { id: "qq-group", label: "QQ群", value: "629987285" };
+
 export const CONTACTS = [
+  QQ_GROUP,
   { id: "qq", label: "QQ", value: "209926937" },
   { id: "wechat", label: "微信", value: "spshuxue2015" },
 ];
@@ -50,6 +53,17 @@ function ContactRow({ contact, copyText, playClick }) {
   );
 }
 
+export function ContactList({ groupOnly = false, copyText, playClick }) {
+  const contacts = groupOnly ? [QQ_GROUP] : CONTACTS;
+  return (
+    <ul className="gi-contacts">
+      {contacts.map((contact) => (
+        <ContactRow key={contact.id} contact={contact} copyText={copyText} playClick={playClick} />
+      ))}
+    </ul>
+  );
+}
+
 /**
  * Help & contact page, shared by both editions. Edition-neutral wording;
  * the edition passes its own announcements and navigation callbacks.
@@ -76,14 +90,10 @@ export default function HelpPage({ announcements = [], copyText, onOpenMemoryCar
         <section className="gi-help-card" aria-labelledby="gi-help-contact">
           <h2 id="gi-help-contact">
             <ContactSealGlyph size={18} />
-            联系店主
+            玩家交流与反馈
           </h2>
-          <p className="gi-help-note">遇到存档、兑换或游玩上的问题，欢迎直接联系；有想法和建议也欢迎告诉我，也欢迎支持。</p>
-          <ul className="gi-contacts">
-            {CONTACTS.map((contact) => (
-              <ContactRow key={contact.id} contact={contact} copyText={copyText} playClick={playClick} />
-            ))}
-          </ul>
+          <p className="gi-help-note">欢迎加入 QQ 群交流集卡心得。如有存档、兑换或游玩问题，欢迎通过个人 QQ 或微信联系店主。</p>
+          <ContactList copyText={copyText} playClick={playClick} />
         </section>
 
         <section className="gi-help-card" aria-labelledby="gi-help-save">

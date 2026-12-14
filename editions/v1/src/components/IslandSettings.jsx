@@ -1,6 +1,9 @@
 import React, { useState } from "react";
 import Dialog from "./Dialog";
 import EditionChoice from "../../../../shared/ui/EditionChoice.jsx";
+import { ContactList } from "../../../../shared/ui/HelpPage.jsx";
+import { copyTextToClipboard } from "../utils/share-export";
+import { playClick } from "../utils/sound";
 import { Coin } from "./Pack";
 import CardLanguagePicker from "./CardLanguagePicker";
 import MemoryCardPanel from "./MemoryCardPanel";
@@ -60,6 +63,7 @@ export default function IslandSettings({
     >
       <div className="settings-stack">
         <EditionChoice Coin={Coin} revision={session} />
+        <ContactList groupOnly copyText={copyTextToClipboard} playClick={playClick} />
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
           <div className="settings-grid-top">

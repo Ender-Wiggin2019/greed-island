@@ -365,3 +365,15 @@
     grid-template-columns: 36px minmax(0, 1fr) auto;
   }
 }
+
+@media (max-width: 380px) {
+  .gi-contact {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+    padding-inline: 8px;
+  }
+  .gi-contact-copy {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
