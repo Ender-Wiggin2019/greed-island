@@ -15,7 +15,7 @@ import {
   V2_LOCAL_SCOPE,
   describeLegacyPayload,
   describeLegacyProfile,
-  pickLegacyProfile,
+  activeLegacyProfile,
   summarizeCollectionRecord,
 } from "./legacy-bridge.js";
 import {
@@ -846,7 +846,18 @@ export function createLocalGameApi({
 
   async function saveState(state, { force = false } = {}) {
     state.revision = (state.revision ?? 0) + 1;
-    await store.put(state, { force });
+    const write = await store.put(state, { force });
+    // A local opening mutates the in-memory object before the API builds its
+    // response. Do not report success when neither the IDB row nor the
+    // localStorage mirror confirmed the write; a refresh would otherwise roll
+    // the player back while the current tab appears to have paid/drawn.
+    if (!write || write.blocked || (write.idb !== true && write.mirror !== true)) {
+      throw new GameApiError("记忆卡写入失败：本次操作未能保存，请稍后重试。", {
+        status: 503,
+        code: "STORAGE_WRITE_FAILED",
+        details: write,
+      });
+    }
   }
 
   async function transaction(operation) {
@@ -858,14 +869,57 @@ export function createLocalGameApi({
     });
   }
 
-  async function currentSession({ create = false, acceptFreshCard = false } = {}) {
+  function collectionView(current) {
+    const entries = Object.entries(current.collection).map(([key, copies]) => {
+      const [id, variant] = key.split("|");
+      return { cardId: id, card: cardForResponse(catalogById.get(id), variant, id), variant, isAltArt: variant === "alt", copies: Number(copies) };
+    });
+    return { cards: entries, count: entries.length, totalCopies: entries.reduce((sum, entry) => sum + entry.copies, 0) };
+  }
+
+  function historyView(current) {
+    const openings = current.openings.slice().reverse().map((record) => {
+      const draws = Array.isArray(record.cards) ? record.cards : [];
+      const bonus = Array.isArray(record.bonusDraws) ? record.bonusDraws : [];
+      const baseCount = draws.filter((draw) => !draw?.extra).length;
+      const pack =
+        record.packId === STARTER_PACK.id
+          ? STARTER_PACK
+          : (findMilestonePack(record.packId) ?? findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: baseCount, filter: "all" });
+      const opening = {
+        openingId: record.openingId,
+        idempotencyKey: record.idempotencyKey,
+        pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: baseCount }),
+        cost: record.cost,
+        cards: [...draws, ...bonus].map((draw) => cardForResponse(
+          catalogById.get(String(draw.id)),
+          draw.variant,
+          String(draw.id),
+          { extra: draw.extra, extraSource: draw.extraSource, bonusFrom: draw.bonusFrom },
+        )),
+        createdAt: isoTime(record.createdAt),
+      };
+      if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
+      return opening;
+    });
+    return { openings };
+  }
+
+  // Read session, album and journal from the same revision. In particular,
+  // refreshing after a purchase should not read/verify the entire save three times.
+  function sessionView(profile, timestamp, withLibrary) {
+    const session = sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById);
+    return withLibrary ? { session, collection: collectionView(profile), history: historyView(profile) } : session;
+  }
+
+  async function currentSession({ create = false, acceptFreshCard = false, withLibrary = false } = {}) {
     return transaction(async (state, { wasMigrated }) => {
       const timestamp = nowMs(now);
       if (!state && create) {
         assertSafeToCreate({ acceptFreshCard });
         const fresh = emptyStoreState(timestamp);
         const profile = activeProfile(fresh);
-        return { state: fresh, value: sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById) };
+        return { state: fresh, value: sessionView(profile, timestamp, withLibrary) };
       }
       if (!state) {
         return {
@@ -907,7 +961,7 @@ export function createLocalGameApi({
       }
       // Normalization / migration / pack-unlock gifts changed the stored Book! state: persist it.
       if (ensureProfileBookState(profile, catalogById, timestamp).changed) dirty = true;
-      const payload = sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById);
+      const payload = sessionView(profile, timestamp, withLibrary);
       // Only write back to IndexedDB/localStorage if state was actually created or migrated!
       return dirty ? { state, value: payload } : { value: payload };
     });
@@ -1018,6 +1072,9 @@ export function createLocalGameApi({
     if (method === "GET" && (route === "auth/me" || route === "me" || route === "session" || route === "state")) {
       return currentSession();
     }
+    if (method === "POST" && route === "local/resume") {
+      return currentSession({ create: true, withLibrary: true });
+    }
     if (method === "POST" && route === "auth/guest") {
       const body = bodyObject(options.body);
       return currentSession({ create: true, acceptFreshCard: body.acceptFreshCard === true });
@@ -1033,14 +1090,25 @@ export function createLocalGameApi({
         }
         source = describeLegacyPayload(parsed);
       } else {
-        source = describeLegacyProfile(pickLegacyProfile(await legacyStore.get().catch(() => null)));
+        source = describeLegacyProfile(activeLegacyProfile(await legacyStore.get().catch(() => null)));
       }
       if (!source) {
         throw new GameApiError("没有找到第一版的收集进度。", { status: 404, code: "LEGACY_NOT_FOUND" });
       }
       return transaction(async (state) => {
-        const current = requireActive(state);
         const timestamp = nowMs(now);
+        if (body.firstArrival) {
+          // Re-read and value the active V1 save. The launcher supplies an
+          // expectation, never an amount to credit. Do not attach the grant
+          // to a V2 profile created in a different tab during the hand-off.
+          const expected = body.firstArrival;
+          if (state || body.payload || source.fingerprint !== expected.fingerprint || source.grant.total !== expected.total) {
+            throw new GameApiError("存档已变化，请回到经典版核对启程礼后再切换。", { status: 409, code: "LEGACY_PREVIEW_CHANGED" });
+          }
+          assertSafeToCreate();
+          state = emptyStoreState(timestamp);
+        }
+        const current = requireActive(state);
         if (current.legacyJoin) {
           throw new GameApiError("这份记忆卡已经领取过加入补给。", { status: 409, code: "LEGACY_ALREADY_JOINED" });
         }
@@ -1659,45 +1727,10 @@ export function createLocalGameApi({
     }
 
     if (method === "GET" && (route === "collection" || route === "cards/collection")) {
-      return transaction(async (state) => {
-        const current = requireActive(state);
-        const entries = Object.entries(current.collection).map(([key, copies]) => {
-          const [id, variant] = key.split("|");
-          return { cardId: id, card: cardForResponse(catalog.find((card) => card.id === id), variant, id), variant, isAltArt: variant === "alt", copies: Number(copies) };
-        });
-        return { value: { cards: entries, count: entries.length, totalCopies: entries.reduce((sum, entry) => sum + entry.copies, 0) } };
-      });
+      return transaction((state) => ({ value: collectionView(requireActive(state)) }));
     }
-
     if (method === "GET" && (route === "history" || route === "openings")) {
-      return transaction(async (state) => {
-        const current = requireActive(state);
-        const openings = current.openings.slice().reverse().map((record) => {
-          const draws = Array.isArray(record.cards) ? record.cards : [];
-          const bonus = Array.isArray(record.bonusDraws) ? record.bonusDraws : [];
-          const baseCount = draws.filter((draw) => !draw?.extra).length;
-          const pack =
-            record.packId === STARTER_PACK.id
-              ? STARTER_PACK
-              : (findMilestonePack(record.packId) ?? findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: baseCount, filter: "all" });
-          const opening = {
-            openingId: record.openingId,
-            idempotencyKey: record.idempotencyKey,
-            pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: baseCount }),
-            cost: record.cost,
-            cards: [...draws, ...bonus].map((draw) => cardForResponse(
-              catalogById.get(String(draw.id)),
-              draw.variant,
-              String(draw.id),
-              { extra: draw.extra, extraSource: draw.extraSource, bonusFrom: draw.bonusFrom },
-            )),
-            createdAt: isoTime(record.createdAt),
-          };
-          if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
-          return opening;
-        });
-        return { value: { openings } };
-      });
+      return transaction((state) => ({ value: historyView(requireActive(state)) }));
     }
 
     throw new GameApiError("API route not found", { status: 404, code: "NOT_FOUND" });
@@ -1706,6 +1739,7 @@ export function createLocalGameApi({
   call.exportMemoryCard = async () =>
     transaction(async (existingState) => {
       const timestamp = nowMs(now);
+      if (!existingState) assertSafeToCreate();
       const state = existingState ?? emptyStoreState(timestamp);
       const archive = createSaveArchiveFromLocalState(state, {
         exportedAt: isoTime(timestamp),
@@ -1845,7 +1879,7 @@ export function createLocalGameApi({
   /** Read-only look at the first edition's save on this origin. */
   call.peekLegacyV1 = async () => {
     const raw = await legacyStore.get().catch(() => null);
-    const legacy = describeLegacyProfile(pickLegacyProfile(raw));
+    const legacy = describeLegacyProfile(activeLegacyProfile(raw));
     if (!legacy) return null;
     let archive = null;
     try {

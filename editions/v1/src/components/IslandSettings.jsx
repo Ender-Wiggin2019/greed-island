@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import Dialog from "./Dialog";
+import EditionChoice from "../../../../shared/ui/EditionChoice.jsx";
+import { Coin } from "./Pack";
 import CardLanguagePicker from "./CardLanguagePicker";
 import MemoryCardPanel from "./MemoryCardPanel";
 import { configureGame, getConfig, quickValidate } from "../storage/game-api";
@@ -57,6 +59,7 @@ export default function IslandSettings({
       }
     >
       <div className="settings-stack">
+        <EditionChoice Coin={Coin} revision={session} />
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
           <div className="settings-grid-top">
@@ -121,20 +124,6 @@ export default function IslandSettings({
           }}
         />
 
-        {/* Controlled isolated preview invitation (never touches v1 storage or DB) */}
-        <section className="settings-mode-box" aria-label="新版玩法抢先体验">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
-            <div style={{ display: "grid", gap: "4px", maxWidth: "480px" }}>
-              <strong>新版玩法抢先体验</strong>
-              <span style={{ fontSize: "12.5px", opacity: 0.85, lineHeight: 1.5 }}>
-                体验全新奇兽互动工作台、岛屿旅途进度条与咒语交锋。独立存档空间，绝不影响当前进度，随时可返回继续游玩。
-              </span>
-            </div>
-            <a className="secondary" href="/v2/">
-              前往新版预览
-            </a>
-          </div>
-        </section>
       </div>
     </Dialog>
   );

@@ -7,14 +7,19 @@
  *   shell     [urls]               index.html + this edition's JS/CSS chunks + manifest
  *   art       { "art/x.webp": "/h/<hash>/x.webp" }   this edition's content-addressed assets
  *
+ * A release root worker can additionally provide:
+ *   unified       true              allow both edition asset prefixes
+ *   assetPrefixes ["/assets/", "/v2/assets/"]
+ *   pages         { "/": "/index.html", "/v2/": "/v2/index.html" }
+ *   artUrls       both editions’ hashed art URLs
+ *
  * Strategy
  *   navigations           network first (fresh deploys show up on the next load),
  *                         cached shell when offline or the network stalls
  *   /h/*, <base>assets/*   content-addressed: cache first, kept indefinitely
  *   /art/* (plain)        served from this edition's hashed copy
  *   /api/*                never touched
- * The first edition's worker (scope "/") never answers for /v2/ pages or their
- * requests, so the two editions stay apart even before /v2/ installs its own.
+ * The unified worker also serves the old preview bookmark bridge.
  *
  * Saves are NOT stored here; they live in IndexedDB / localStorage.
  */
@@ -23,15 +28,22 @@
 const PREFIX = `gi-${GI.edition}-`;
 const SHELL_CACHE = `${PREFIX}shell-${GI.buildId}`;
 const ASSET_CACHE = `${PREFIX}assets`;
-const ART_CACHE = `${PREFIX}art`;
+const ART_CACHE = GI.unified ? "gi-v1-art" : `${PREFIX}art`;
 const META_CACHE = `${PREFIX}meta`;
 const META_KEY = `${GI.base}__gi-sw-meta.json`;
 const NAV_TIMEOUT_MS = 4500;
 const INDEX_URL = `${GI.base}index.html`;
-const OTHER_EDITION_PREFIX = GI.edition === "v1" ? "/v2/" : null;
-const SHELL_PATHS = new Set([GI.base, INDEX_URL]);
+const OTHER_EDITION_PREFIX = GI.unified ? null : GI.edition === "v1" ? "/v2/" : null;
+const ASSET_PREFIXES = Array.isArray(GI.assetPrefixes) && GI.assetPrefixes.length
+  ? GI.assetPrefixes
+  : [`${GI.base}assets/`];
+const SHELL_PAGES = new Map(Object.entries(GI.pages ?? {}));
+const SHELL_PATHS = new Set([GI.base, INDEX_URL, ...SHELL_PAGES.keys()]);
 
-const artUrls = new Set(Object.values(GI.art));
+const artUrls = new Set([
+  ...Object.values(GI.art),
+  ...(Array.isArray(GI.artUrls) ? GI.artUrls : []),
+]);
 const shellUrls = new Set(GI.shell);
 
 /* Browsers refuse a redirected response for a navigation, and the host
@@ -49,6 +61,19 @@ self.addEventListener("install", (event) => {
       const page = await fetch(new Request(GI.base, { cache: "reload" }));
       if (!page.ok || !String(page.headers.get("Content-Type") || "").includes("text/html")) throw new Error("shell page unavailable");
       await cache.put(INDEX_URL, await unredirected(page));
+      // Unified releases also cache the redirect document kept at the old
+      // preview path. It is deliberately a separate shell entry so an
+      // offline bookmark can still leave /v2/ for the root entry point.
+      await Promise.allSettled(
+        [...SHELL_PAGES.entries()]
+          .filter(([pathname, source]) => pathname !== GI.base && source !== INDEX_URL)
+          .map(async ([pathname, source]) => {
+            const response = await fetch(new Request(pathname, { cache: "reload" }));
+            if (response.ok && String(response.headers.get("Content-Type") || "").includes("text/html")) {
+              await cache.put(source, await unredirected(response));
+            }
+          }),
+      );
       await Promise.allSettled(
         GI.shell.filter((u) => u !== INDEX_URL).map((u) => cache.add(new Request(u, { cache: "reload" }))),
       );
@@ -84,10 +109,17 @@ self.addEventListener("activate", (event) => {
       // that was replaced two deploys ago.
       const previous = await readMeta();
       const keepAssets = new Set([...GI.shell, ...(previous?.shell ?? [])]);
-      const keepArt = new Set([...artUrls, ...(previous?.art ?? [])]);
+      const keepArt = new Set([
+        ...artUrls,
+        ...(previous?.art ?? []),
+      ]);
       await pruneCache(ASSET_CACHE, keepAssets);
       await pruneCache(ART_CACHE, keepArt);
-      const meta = new Response(JSON.stringify({ buildId: GI.buildId, shell: GI.shell, art: [...artUrls] }), {
+      const meta = new Response(JSON.stringify({
+        buildId: GI.buildId,
+        shell: GI.shell,
+        art: [...artUrls],
+      }), {
         headers: { "Content-Type": "application/json" },
       });
       await (await caches.open(META_CACHE)).put(META_KEY, meta);
@@ -118,8 +150,14 @@ async function cacheFirst(cacheName, request) {
   return response;
 }
 
+function shellKeyFor(pathname) {
+  return SHELL_PAGES.get(pathname) ?? INDEX_URL;
+}
+
 async function navigate(request) {
   const shell = await caches.open(SHELL_CACHE);
+  const pathname = new URL(request.url).pathname;
+  const shellKey = shellKeyFor(pathname);
   const network = fetch(request).then(async (response) => {
     // Only this edition's own page becomes the offline shell: never a
     // redirect, another path's HTML, or anything under the other edition.
@@ -127,9 +165,9 @@ async function navigate(request) {
       response.ok &&
       response.type === "basic" &&
       !response.redirected &&
-      SHELL_PATHS.has(new URL(request.url).pathname) &&
+      SHELL_PATHS.has(pathname) &&
       String(response.headers.get("Content-Type") || "").includes("text/html");
-    if (fresh) await shell.put(INDEX_URL, response.clone()).catch(() => {});
+    if (fresh) await shell.put(shellKey, response.clone()).catch(() => {});
     else if (response.redirected) return unredirected(response);
     return response;
   });
@@ -137,9 +175,9 @@ async function navigate(request) {
   try {
     const first = await Promise.race([network, timeout]);
     if (first) return first;
-    return (await shell.match(INDEX_URL)) || (await network);
+    return (await shell.match(shellKey)) || (await shell.match(INDEX_URL)) || (await network);
   } catch {
-    const cached = await shell.match(INDEX_URL);
+    const cached = (await shell.match(shellKey)) || (await shell.match(INDEX_URL));
     if (cached) return cached;
     throw new Error("offline and no cached page");
   }
@@ -171,7 +209,7 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(cacheFirst(ART_CACHE, request));
     return;
   }
-  if (shellUrls.has(url.pathname) || url.pathname.startsWith(`${GI.base}assets/`)) {
+  if (shellUrls.has(url.pathname) || ASSET_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
     event.respondWith(
       caches.match(url.pathname, { cacheName: SHELL_CACHE }).then((hit) => hit || cacheFirst(ASSET_CACHE, request)),
     );

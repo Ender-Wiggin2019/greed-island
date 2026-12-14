@@ -57,6 +57,9 @@ function warmSharedUrl(url, priority = "low") {
  * Warm a single booster pack image at high priority (e.g. hovered/selected pack).
  */
 export function preloadPackArt(artId, priority = "high") {
+  // Cosmetic layers are best effort. A missing mask must never block a draw.
+  void warmSharedUrl(getPackFoilUrl(artId), "low");
+  void warmSharedUrl("/art/shop-v3/foil-glitter.webp", "low");
   return warmSharedUrl(getPackImageUrl(artId), priority);
 }
 
@@ -71,6 +74,7 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
   const allPackIds = includeStarter
     ? PACK_ART_IDS
     : PACK_ART_IDS.filter((id) => id !== "starter");
+  if (includeStarter) void preloadPackArt("starter");
   const highUrls = [
     getPackImageUrl("relic"),
     "/art/icons/coin.webp",
@@ -212,8 +216,8 @@ export function getOpeningAssetUrls(opening, { frame = "illustrated" } = {}) {
 // (large off-DOM images during a heavy reveal). Once the bytes have loaded the
 // image is renderable, so stop waiting for decode() after a short grace; and
 // never let one asset hang the opening: fail it as retryable instead.
-export const DECODE_GRACE_AFTER_LOAD_MS = 6000;
-export const IMAGE_LOAD_TIMEOUT_MS = 30000;
+export const DECODE_GRACE_AFTER_LOAD_MS = 1200;
+export const IMAGE_LOAD_TIMEOUT_MS = 15000;
 
 export function decodeOpeningImage(url, {
   imageFactory = defaultImageFactory,

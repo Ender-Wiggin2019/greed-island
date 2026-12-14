@@ -83,6 +83,7 @@ function LegacyImportNotice({ info, joined, busy, onCancel, onJoin }) {
 
 /** This browser also holds a first-edition save (read-only peek). */
 function LegacySection({ legacy, joined, canJoin, onJoin, playClick, Coin: CoinIcon }) {
+  if (window.giEditions && (joined || legacy.claimedOnDevice)) return null;
   return (
     <div className="mcx-legacy">
       <EditionPairGlyph size={20} />
@@ -93,7 +94,7 @@ function LegacySection({ legacy, joined, canJoin, onJoin, playClick, Coin: CoinI
         </span>
       </div>
       <div className="mcx-actions">
-        <a className="secondary" href={LEGACY_V1_PATH} onClick={() => playClick()}>前往第一版</a>
+        {!window.giEditions && <a className="secondary" href={LEGACY_V1_PATH} onClick={() => playClick()}>前往第一版</a>}
         {!joined && !legacy.claimedOnDevice && (
           <button type="button" className="gold-btn" disabled={!canJoin} onClick={onJoin}>
             {CoinIcon && <CoinIcon size="sm" />} 加入补给 +{fmt(legacy.grant.total)}

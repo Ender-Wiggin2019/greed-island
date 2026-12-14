@@ -897,6 +897,15 @@ export default function Opening({
     error: "",
   };
   const assetsReady = assets.status === "ready";
+  const [slowArt, setSlowArt] = useState(false);
+  useEffect(() => {
+    if (step !== "charging" || assets.status !== "loading") {
+      setSlowArt(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowArt(true), 1200);
+    return () => clearTimeout(timer);
+  }, [step, assets.status]);
   const assetProgress = assets.total > 0
     ? Math.max(0, Math.min(1, assets.loaded / assets.total))
     : assetsReady ? 1 : 0;
@@ -3074,7 +3083,13 @@ export default function Opening({
               </div>
             </div>
 
-            {/* Only surface a retry button if an actual network error happened — otherwise the shaking pack animation is the seamless loader! */}
+            {step === "charging" && slowArt && assets.status === "loading" && (
+              <div className="opening-asset-readiness" role="status">
+                <strong>已保存开包结果，正在载入卡面</strong>
+                <span>{assets.loaded} / {assets.total}</span>
+                <div className="readiness-progress"><i style={{ transform: `scaleX(${assetProgress})` }} /></div>
+              </div>
+            )}
             {step === "charging" && assets.status === "error" && (
               <div className="opening-asset-readiness state-error" role="alert" aria-live="polite">
                 <strong>卡面加载中断</strong>

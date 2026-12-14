@@ -1,7 +1,7 @@
 import { constantTimeStringEqual, deriveSealKey, hmacSha256Hex, integrityTag } from "./crypto-seal.js";
 
 const DB_NAME = "greed-island-browser";
-// NEVER bump this. The first edition (served from /v1/ on the same origin)
+// NEVER bump this. The original first edition on this origin
 // opens this database at version 2 without an onversionchange handler, so an
 // upgrade from v2 would block forever in one tab and VersionError the other.
 // New stores (e.g. memory-card slots) live in their own database instead.
@@ -34,27 +34,45 @@ function rollbackStorageKey(scope) {
 /** Trim overly long opening logs only inside the compact localStorage mirror so
  *  core progress (coins, luck, full 166-card collection, cooldowns) ALWAYS fits safely. */
 function compactForMirror(snapshot, { maxOpenings = 40, maxIdempotency = 30 } = {}) {
-  const copy = clone(snapshot);
+  // The mirror serializer only needs to replace two potentially large
+  // profile fields. A full structuredClone here was on the opening hot path
+  // and duplicated the whole Book! state for every quota retry.
+  const copy = snapshot && typeof snapshot === "object" ? { ...snapshot } : snapshot;
   if (!copy || typeof copy !== "object" || !copy.profiles || typeof copy.profiles !== "object") {
     return copy;
   }
-  for (const profile of Object.values(copy.profiles)) {
+  const profiles = { ...copy.profiles };
+  for (const [profileId, rawProfile] of Object.entries(copy.profiles)) {
+    let profile = rawProfile;
+    let changed = false;
     if (!profile || typeof profile !== "object") continue;
     if (Array.isArray(profile.openings) && profile.openings.length > maxOpenings) {
-      const pinned = profile.openings.filter((o) => o?.packId === "starter" || String(o?.packId || "").startsWith("milestone_"));
-      const tail = profile.openings.slice(-maxOpenings);
+      const pinned = profile.openings.filter((o) => {
+        const packId = String(o?.packId || "");
+        return packId === "starter" || packId.startsWith("milestone_") || packId.startsWith("milestone-");
+      });
+      // Array#slice(-0) means slice(0), i.e. the entire history. The last
+      // quota fallback intentionally keeps no tail (only pinned milestones).
+      const tail = maxOpenings > 0 ? profile.openings.slice(-maxOpenings) : [];
       const seen = new Set(tail.map((o) => o?.openingId));
+      profile = { ...profile };
       profile.openings = [...pinned.filter((o) => !seen.has(o?.openingId)), ...tail];
+      changed = true;
     }
     if (profile.idempotency && typeof profile.idempotency === "object") {
       const keys = Object.keys(profile.idempotency);
       if (keys.length > maxIdempotency) {
         const trimmed = {};
-        for (const k of keys.slice(-maxIdempotency)) trimmed[k] = profile.idempotency[k];
+        const tailKeys = maxIdempotency > 0 ? keys.slice(-maxIdempotency) : [];
+        for (const k of tailKeys) trimmed[k] = profile.idempotency[k];
+        if (!changed) profile = { ...profile };
         profile.idempotency = trimmed;
+        changed = true;
       }
     }
+    if (changed) profiles[profileId] = profile;
   }
+  copy.profiles = profiles;
   return copy;
 }
 
@@ -89,7 +107,11 @@ function wouldWipeRealProgress(incoming, existing) {
   const curHasProgress = cur.copies > 0 || cur.openings > 0 || cur.coins > 0;
   const incIsBlank = inc.copies === 0 && inc.openings === 0 && inc.coins === 0;
   if (curHasProgress && incIsBlank) return true;
-  if (cur.revision > inc.revision && curHasProgress) return true;
+  // Two tabs can read the same revision before either one writes. Treat an
+  // equal revision as stale too: accepting it would let the last tab silently
+  // replace the first tab's opening with its old snapshot. API writes always
+  // increment revision, so this only rejects racing/stale snapshots.
+  if (cur.revision >= inc.revision) return true;
   return false;
 }
 
@@ -98,16 +120,24 @@ function signMirrorRecord(scope, revision, serializedSnapshot) {
   return hmacSha256Hex(key, `${scope}|${revision}|${serializedSnapshot}`);
 }
 
-function writeLocalStorageMirror(storageKey, scope, snapshot) {
-  if (typeof globalThis.localStorage === "undefined") return false;
+function writeLocalStorageMirror(storageKey, scope, snapshot, { force = false, verifiedMirror } = {}) {
   try {
+    if (typeof globalThis.localStorage === "undefined") return false;
     if (!snapshot) {
       globalThis.localStorage.removeItem(storageKey);
       return true;
     }
+    // Keep the verified mirror monotonic as well as IndexedDB. This matters
+    // when one tab is delayed and IndexedDB is temporarily unavailable during
+    // a refresh: an older snapshot must not replace the current fallback.
+    if (!force) {
+      const existing = verifiedMirror === undefined ? readLocalStorageMirror(storageKey, scope) : verifiedMirror;
+      if (wouldWipeRealProgress(snapshot, existing)) return false;
+    }
     const attempts = [
       { maxOpenings: 40, maxIdempotency: 30 },
       { maxOpenings: 8, maxIdempotency: 8 },
+      { maxOpenings: 1, maxIdempotency: 1 },
       { maxOpenings: 0, maxIdempotency: 0 },
     ];
     for (const opts of attempts) {
@@ -132,8 +162,8 @@ function writeLocalStorageMirror(storageKey, scope, snapshot) {
 }
 
 function readLocalStorageMirror(storageKey, scope) {
-  if (typeof globalThis.localStorage === "undefined") return null;
   try {
+    if (typeof globalThis.localStorage === "undefined") return null;
     const raw = globalThis.localStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
@@ -171,18 +201,28 @@ function encodeRow(scope, snapshot, sealed) {
 }
 
 function decodeRow(scope, row, sealed) {
-  if (!row || typeof row !== "object") return { value: null, tampered: false };
-  if (!sealed) return { value: isValidSnapshotObject(row) ? row : null, tampered: false };
-  if (row.v !== 2 || typeof row.data !== "string" || typeof row.sig !== "string") {
-    return { value: null, tampered: isValidSnapshotObject(row) };
+  // A missing row is normal; an existing row that cannot be decoded is not.
+  // Keeping that distinction prevents a damaged save from being mistaken for
+  // a first visit and overwritten by a fresh guest profile.
+  if (row === null || row === undefined) return { value: null, tampered: false };
+  if (!sealed) {
+    const valid = isValidSnapshotObject(row);
+    return { value: valid ? row : null, tampered: !valid };
   }
-  const revision = Number.isSafeInteger(row.revision) ? row.revision : 0;
+  if (row.v !== 2 || typeof row.data !== "string" || typeof row.sig !== "string") {
+    return { value: null, tampered: true };
+  }
+  if (!Number.isSafeInteger(row.revision) || row.revision < 0) {
+    return { value: null, tampered: true };
+  }
+  const revision = row.revision;
   if (!constantTimeStringEqual(row.sig, integrityTag(scope, `${revision}|${row.data}`))) {
     return { value: null, tampered: true };
   }
   try {
     const parsed = JSON.parse(row.data);
-    return { value: isValidSnapshotObject(parsed) ? parsed : null, tampered: false };
+    const valid = isValidSnapshotObject(parsed) && String(parsed.scope ?? scope) === String(scope);
+    return { value: valid ? parsed : null, tampered: !valid };
   } catch {
     return { value: null, tampered: true };
   }
@@ -397,7 +437,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
   }
 
   async function writeIdbPrimary(database, value, { force = false, allowRetry = true } = {}) {
-    if (!database) return false;
+    if (!database) return { ok: false, blocked: false, current: null };
     try {
       const stores = database.objectStoreNames.contains(BACKUP_STORE)
         ? [SNAPSHOT_STORE, BACKUP_STORE]
@@ -408,7 +448,7 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
       const previous = decodeRow(key, previousRow, sealed).value;
       if (!force && wouldWipeRealProgress(value, previous)) {
         tx.abort();
-        return false;
+        return { ok: false, blocked: true, current: previous };
       }
       if (stores.includes(BACKUP_STORE) && isValidSnapshotObject(previous)) {
         const backupStore = tx.objectStore(BACKUP_STORE);
@@ -421,14 +461,14 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
       }
       primaryStore.put(encodeRow(key, value, sealed));
       await idbTxDone(tx);
-      return true;
+      return { ok: true, blocked: false, current: null };
     } catch (err) {
       if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError")) {
         resetOpenDatabase();
         const reopened = await openDatabase();
         if (reopened) return writeIdbPrimary(reopened, value, { force, allowRetry: false });
       }
-      return false;
+      return { ok: false, blocked: false, current: null };
     }
   }
 
@@ -447,15 +487,30 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
       const hasBackup = database.objectStoreNames.contains(BACKUP_STORE);
       const tx = database.transaction(hasBackup ? [SNAPSHOT_STORE, BACKUP_STORE] : [SNAPSHOT_STORE], "readonly");
       const primaryRow = await idbRequest(tx.objectStore(SNAPSHOT_STORE).get(key));
-      const backupRow = hasBackup
-        ? await idbRequest(tx.objectStore(BACKUP_STORE).get(key)).catch(() => null)
-        : null;
+      let backupRow = null;
+      let backupReadFailed = false;
+      if (hasBackup) {
+        try {
+          backupRow = await idbRequest(tx.objectStore(BACKUP_STORE).get(key));
+        } catch {
+          // A failed backup read is a storage read failure, not an empty
+          // backup. Preserve any valid primary, but surface the failure so a
+          // missing primary cannot be replaced with a blank save.
+          backupReadFailed = true;
+        }
+      }
       const primary = decodeRow(key, primaryRow, sealed);
       const backup = decodeRow(key, backupRow, sealed);
       const tampered = [];
       if (primary.tampered) tampered.push("idb-primary");
       if (backup.tampered) tampered.push("idb-backup");
-      return { database, idbPrimary: primary.value, idbBackup: backup.value, status: "ok", tampered };
+      return {
+        database,
+        idbPrimary: primary.value,
+        idbBackup: backup.value,
+        status: backupReadFailed ? "error" : "ok",
+        tampered,
+      };
     } catch (err) {
       if (allowRetry && (err?.name === "InvalidStateError" || err?.name === "TransactionInactiveError" || err?.name === "UnknownError")) {
         resetOpenDatabase();
@@ -501,35 +556,48 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
     const resolved = clone(winner.value);
     lastRead.winner = winner.source;
     if (readOnly) return resolved;
-    memorySnapshots.set(key, resolved);
+    // Every candidate object is engine-owned (IDB/localStorage requests are
+    // structured/parsing copies, and the memory candidate is already cached).
+    // Keep that object in the cache and return the separate clone above; this
+    // avoids a second deep clone while still isolating API mutations.
+    memorySnapshots.set(key, winner.value);
 
     // Self-heal IndexedDB if primary was wiped or behind the verified mirror/backup!
     if (database && winner.source !== "idb-primary") {
-      void writeIdbPrimary(database, { ...resolved, scope: key });
+      // This write is asynchronous. Never retain references to the caller's
+      // working profile, which may be mutated before the repair commits.
+      void writeIdbPrimary(database, { ...winner.value, scope: key });
     }
     // Self-heal localStorage mirror if missing or behind IDB!
     if (!lsMirror || snapshotRevision(lsMirror) < snapshotRevision(resolved)) {
       writeLocalStorageMirror(mirrorKey, key, resolved);
     }
 
+    // Both local APIs normalize and mutate the returned profile object before
+    // attempting put(); returning the cached reference would make a failed
+    // write look persisted in this tab and defeat rollback on the next get().
     return resolved;
   }
 
   async function put(snapshot, { force = false } = {}) {
     if (readOnly) throw new Error(`Snapshot store ${key} is read-only`);
     const value = { ...clone(snapshot), scope: key };
+    // The cache is isolated from get() callers, so retain a direct pointer for
+    // failure recovery instead of deep-cloning the whole snapshot per write.
+    const previousMemory = memorySnapshots.get(key) ?? null;
+    const existingMirror = readLocalStorageMirror(mirrorKey, key);
     if (!force) {
-      const existingMirror = readLocalStorageMirror(mirrorKey, key);
       if (wouldWipeRealProgress(value, existingMirror)) {
         // Protect real persisted progress from accidental blank-guest overwrite!
-        memorySnapshots.set(key, clone(existingMirror));
+        memorySnapshots.set(key, existingMirror);
+        lastWrite = { idb: false, mirror: false, at: Date.now(), blocked: true };
         return { idb: false, mirror: false, blocked: true };
       }
     }
     memorySnapshots.set(key, value);
 
     // Dual-write synchronously to verified localStorage mirror FIRST so sudden close cannot lose progress.
-    const mirrorOk = writeLocalStorageMirror(mirrorKey, key, value);
+    const mirrorOk = writeLocalStorageMirror(mirrorKey, key, value, { force, verifiedMirror: existingMirror });
 
     // Opportunistically request browser persistence lock once on real write.
     if (!persistRequested) {
@@ -537,7 +605,37 @@ export function createSnapshotStore(scope, { sealed = false, readOnly = false } 
     }
 
     const database = await openDatabase();
-    const idbOk = database ? await writeIdbPrimary(database, value, { force }) : false;
+    const idbResult = database
+      ? await writeIdbPrimary(database, value, { force })
+      : { ok: false, blocked: false, current: null };
+    const idbOk = idbResult.ok === true;
+    if (idbResult.blocked && !force) {
+      // The mirror is written first for pagehide safety, so restore the
+      // verified winner when the IndexedDB CAS notices a racing newer row.
+      const newestMirror = readLocalStorageMirror(mirrorKey, key);
+      const winner = [idbResult.current, newestMirror, previousMemory]
+        .filter(isValidSnapshotObject)
+        .sort((a, b) => snapshotRevision(b) - snapshotRevision(a))[0];
+      if (winner) {
+        memorySnapshots.set(key, winner);
+        writeLocalStorageMirror(mirrorKey, key, winner, { force: true });
+      } else {
+        memorySnapshots.delete(key);
+        writeLocalStorageMirror(mirrorKey, key, null, { force: true });
+      }
+      lastWrite = { idb: false, mirror: false, at: Date.now(), blocked: true };
+      return { idb: false, mirror: false, blocked: true };
+    }
+    if (!idbOk && !mirrorOk) {
+      // Do not retain a value that exists only in this tab's memory when both
+      // durable paths failed; a later refresh must see the old snapshot.
+      if (isValidSnapshotObject(previousMemory)) memorySnapshots.set(key, previousMemory);
+      else memorySnapshots.delete(key);
+      lastWrite = { idb: false, mirror: false, at: Date.now() };
+      // A failed write must not notify UI subscribers or other tabs as if an
+      // opening had committed.
+      return { idb: false, mirror: false, blocked: false };
+    }
     lastWrite = { idb: idbOk, mirror: mirrorOk, at: Date.now() };
 
     if (channel) {

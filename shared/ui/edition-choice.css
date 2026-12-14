@@ -1,0 +1,46 @@
+.ed-choice {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.ed-choice.ed-invite { border: 0; background: none; padding: 0; }
+.ed-choice p { margin: 0; font-size: 13px; color: var(--faint); }
+.ed-choice strong { color: var(--gold-bright); font-size: 16px; }
+.ed-choice .ed-saved { display: flex; gap: 4px 14px; justify-content: space-between; flex-wrap: wrap; align-items: center; }
+.ed-choice .ed-saved + .ed-saved { padding-top: 10px; border-top: 1px solid var(--border); }
+.ed-saved small { display: block; font-size: 12px; color: var(--faint); }
+.ed-feature { display: flex; align-items: center; gap: 14px; }
+.ed-feature img { object-fit: contain; }
+.ed-feature p { margin-top: 4px; color: var(--ink); }
+.ed-gift { border: 1px solid var(--border); background: var(--surface-elev); border-radius: 12px; padding: 10px 16px; }
+.ed-total, .ed-gift details div { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ed-total strong:last-child { font-size: 28px; display: flex; align-items: center; gap: 6px; }
+.ed-gift details { font-size: 13px; }
+.ed-gift details div { margin-top: 5px; }
+.ed-gift summary { cursor: pointer; color: var(--gold); }
+.ed-gift small { display: block; margin-top: 8px; color: var(--faint); }
+.ed-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.ed-actions button { min-height: 42px; flex: 1 1 auto; }
+.ed-choice [role="alert"] { color: var(--coral-hi, var(--gold-bright)); }
+[data-edition="v2"] .ed-choice {
+  --border: var(--on-night-line-2);
+  --faint: var(--on-night-2);
+  --gold-bright: var(--sun);
+  --surface: var(--panel);
+  border: var(--line-thin) solid var(--ink-900);
+  box-shadow: var(--shadow-sm);
+}
+[data-edition="v2"] .ed-choice strong { font-family: var(--font-display); font-size: 18px; }
+@media (max-width: 480px) {
+  .ed-choice { padding: 12px; gap: 10px; }
+  .ed-feature { gap: 10px; }
+  .ed-feature img { width: 44px; height: 44px; }
+  .ed-invite .ed-actions { flex-direction: column; }
+}

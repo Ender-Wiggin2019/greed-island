@@ -9,6 +9,7 @@ import {
   scanSaveFragments,
 } from "./index.js";
 import { createLocalGameApi } from "./local-game-api.js";
+import { createLocalGameApi as createV1LocalGameApi } from "../../editions/v1/src/storage/local-game-api.js";
 import {
   createSaveArchiveFromLocalState,
   sealLegacyArchivePayload,
@@ -274,5 +275,147 @@ test("memory card blocks hold sealed archives, refuse tampering, and list older 
     rows.set("1", { ...rec, archive: { ...rec.archive, card: rec.archive.card.slice(0, i) + (rec.archive.card[i] === "A" ? "B" : "A") + rec.archive.card.slice(i + 1) } });
     __resetSlotsForTests();
     await assert.rejects(readSlotArchive("1"), (e) => e.code === "SAVE_ARCHIVE_TAMPERED");
+  });
+});
+
+test("invalid IDB rows are reported as tampered instead of becoming a fresh save", async () => {
+  fresh();
+  await withFakeBrowserStorage(async ({ indexedDB, localStorage }) => {
+    const v1 = createSnapshotStore("bad-v1");
+    await v1.put(v1State({ revision: 3 }));
+    const snapshots = indexedDB.databases.get("greed-island-browser").stores.get("snapshots").rows;
+    snapshots.set("bad-v1", { scope: "bad-v1", legacy: "not-a-snapshot" });
+    localStorage.removeItem("greed-island:mirror:v1:bad-v1");
+    __resetStorageForTests();
+
+    const badV1 = createSnapshotStore("bad-v1");
+    assert.equal(await badV1.get(), null);
+    assert.equal(badV1.lastReadStatus().idb, "ok");
+    assert.ok(badV1.lastReadStatus().tampered.includes("idb-primary"));
+    const v1Api = createV1LocalGameApi({ store: badV1 });
+    await assert.rejects(v1Api("auth/guest", { method: "POST" }), (error) => error.code === "SAVE_TAMPERED");
+
+    const v2 = createSnapshotStore("bad-v2", { sealed: true });
+    await v2.put(v1State({ revision: 3 }));
+    const sealedRow = snapshots.get("bad-v2");
+    snapshots.set("bad-v2", { ...sealedRow, sig: undefined });
+    localStorage.removeItem("greed-island:mirror:v1:bad-v2");
+    __resetStorageForTests();
+
+    const badV2 = createSnapshotStore("bad-v2", { sealed: true });
+    assert.equal(await badV2.get(), null);
+    assert.ok(badV2.lastReadStatus().tampered.includes("idb-primary"));
+  });
+});
+
+test("engine write failure does not leak an unsaved mutation through its memory cache", async () => {
+  fresh();
+  await withFakeBrowserStorage(async ({ indexedDB, localStorage }) => {
+    const store = createSnapshotStore("write-failure");
+    await store.put(v1State({ revision: 1 }));
+    const db = indexedDB.databases.get("greed-island-browser");
+    db.failRequests.add("snapshots:put");
+    localStorage.setItem = () => { throw new Error("localStorage blocked"); };
+
+    const result = await store.put(v1State({ coins: 56, revision: 2 }));
+    assert.deepEqual(result, { idb: false, mirror: false, blocked: false });
+    __resetStorageForTests();
+    const reloaded = createSnapshotStore("write-failure");
+    const saved = await reloaded.get();
+    assert.equal(saved.profiles["local-v1hunter"].coins, 55);
+  });
+});
+
+test("engine get returns a caller-isolated snapshot", async () => {
+  fresh();
+  await withFakeBrowserStorage(async () => {
+    const store = createSnapshotStore("get-isolation");
+    await store.put(v1State({ revision: 1 }));
+    const read = await store.get();
+    read.profiles["local-v1hunter"].coins = 999;
+    const again = await store.get();
+    assert.equal(again.profiles["local-v1hunter"].coins, 55);
+  });
+});
+
+test("a backup read failure is surfaced even when the primary row is valid", async () => {
+  fresh();
+  await withFakeBrowserStorage(async ({ indexedDB }) => {
+    const store = createSnapshotStore("backup-read-failure");
+    await store.put(v1State({ revision: 1 }));
+    await store.put(v1State({ coins: 56, revision: 2 }));
+    indexedDB.databases.get("greed-island-browser").failRequests.add("snapshots_backup:get");
+    __resetStorageForTests();
+
+    const again = createSnapshotStore("backup-read-failure");
+    const loaded = await again.get();
+    assert.equal(loaded.profiles["local-v1hunter"].coins, 56);
+    assert.equal(again.lastReadStatus().idb, "error");
+  });
+});
+
+test("local opening responses wait for a confirmed durable write in both editions", async () => {
+  const cards = [{ id: "022", number: "022", name: "脱拉A梦", type: "slot", rank: "A" }];
+  const assertFailedStarter = async (makeApi) => {
+    let fail = false;
+    const base = createMemorySnapshotStore();
+    const store = {
+      ...base,
+      async put(next, options) {
+        if (fail) return { idb: false, mirror: false, blocked: false };
+        return base.put(next, options);
+      },
+    };
+    const api = makeApi(store);
+    await api("auth/guest", { method: "POST" });
+    fail = true;
+    await assert.rejects(api("starter/open", { method: "POST" }), (error) => error.code === "STORAGE_WRITE_FAILED");
+    const state = await base.get();
+    const profile = state.profiles[state.activeProfileId];
+    assert.equal(profile.starterClaimed, false);
+    assert.equal(profile.coins, 0);
+    assert.deepEqual(profile.collection, {});
+  };
+
+  await assertFailedStarter((store) => createV1LocalGameApi({ store, cards, random: () => 0.5 }));
+
+  // The Book! API uses the same durable-write contract.
+  await assertFailedStarter((store) => createLocalGameApi({ store, cards, random: () => 0.5 }));
+});
+
+test("repairing a missing primary never persists a caller's next uncommitted edit", async () => {
+  fresh();
+  await withFakeBrowserStorage(async ({ indexedDB }) => {
+    const store = createSnapshotStore("repair");
+    await store.put(v1State({ revision: 1 }));
+    const primary = indexedDB.databases.get("greed-island-browser").stores.get("snapshots").rows;
+    primary.delete("repair");
+    const working = await store.get();
+    working.profiles[working.activeProfileId].coins = 999;
+    // The repair transaction completes independently of the API's transaction.
+    for (let retry = 0; !primary.has("repair") && retry < 100; retry++) {
+      await new Promise((done) => setTimeout(done, 2));
+    }
+    assert.equal(primary.get("repair").profiles[working.activeProfileId].coins, 55);
+  });
+});
+
+test("neither a racing equal revision nor a stale tab can replace a committed opening", async () => {
+  fresh();
+  await withFakeBrowserStorage(async ({ localStorage }) => {
+    const store = createSnapshotStore("race");
+    const mirror = "greed-island:mirror:v1:race";
+    await store.put(v1State({ revision: 9, coins: 45 }));
+    const before = localStorage.getItem(mirror);
+    for (const revision of [8, 9]) {
+      assert.equal((await store.put(v1State({ revision, coins: 999 }))).blocked, true);
+      assert.equal(localStorage.getItem(mirror), before);
+    }
+    localStorage.removeItem(mirror); // repeat with only IDB available at read time
+    assert.equal((await store.put(v1State({ revision: 9, coins: 999 }))).blocked, true);
+    fresh();
+    const current = await createSnapshotStore("race").get();
+    assert.equal(current.profiles[current.activeProfileId].coins, 45);
+    assert.equal(JSON.parse(localStorage.getItem(mirror)).data, JSON.parse(before).data);
   });
 });

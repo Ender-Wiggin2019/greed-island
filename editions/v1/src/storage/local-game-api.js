@@ -600,6 +600,7 @@ export function createLocalGameApi({
   diceOwnedMaxCharges = RISK_DICE_CHARGE.ownedMaxCharges,
 } = {}) {
   const catalog = normalizeCards(cards);
+  const catalogById = new Map(catalog.map((c) => [c.id, c]));
   const packs = packConfigs(packCosts);
   const pocketConfig = {
     intervalMs: pocketIntervalMs,
@@ -629,6 +630,13 @@ export function createLocalGameApi({
   function assertSafeToCreate({ acceptFreshCard = false } = {}) {
     if (acceptFreshCard) return;
     const status = readStatus();
+    if (status.tampered?.length > 0) {
+      throw new GameApiError("记忆卡内容损坏：本机存档无法验证，已拒绝新建空存档。", {
+        status: 409,
+        code: "SAVE_TAMPERED",
+        details: status,
+      });
+    }
     if (status.idb === "error" && status.mirror !== "ok") {
       throw new GameApiError(ERROR_MESSAGES.STORAGE_UNREADABLE, {
         status: 503,
@@ -638,28 +646,79 @@ export function createLocalGameApi({
     }
   }
 
-  async function saveState(state) {
+  async function saveState(state, { force = false } = {}) {
     state.revision = (state.revision ?? 0) + 1;
-    await store.put(state);
+    const write = await store.put(state, { force });
+    // Do not return a successful opening when no durable copy confirmed the
+    // write. Otherwise the next refresh silently restores the old balance and
+    // collection while this tab has already shown the new cards.
+    if (!write || write.blocked || (write.idb !== true && write.mirror !== true)) {
+      throw new GameApiError("记忆卡写入失败：本次操作未能保存，请稍后重试。", {
+        status: 503,
+        code: "STORAGE_WRITE_FAILED",
+        details: write,
+      });
+    }
   }
 
   async function transaction(operation) {
     return withScopeLock(LOCAL_SCOPE, async () => {
-      const state = await loadState();
-      const result = await operation(state);
-      if (result?.state) await saveState(result.state);
+      const raw = await store.get();
+      const state = migrateState(raw);
+      // migrateState keeps current profiles by reference unless a historical
+      // starter marker was missing. Plain reads must never rotate the backup.
+      const wasMigrated = Boolean(state && (raw.version !== 2 ||
+        Object.keys(state.profiles).some((id) => state.profiles[id] !== raw.profiles[id])));
+      const result = await operation(state, { wasMigrated });
+      if (result?.state) await saveState(result.state, { force: Boolean(result.force) });
       return result?.value ?? result;
     });
   }
 
-  async function currentSession({ create = false, acceptFreshCard = false } = {}) {
-    return transaction(async (state) => {
+  function collectionView(current) {
+    const entries = Object.entries(current.collection).map(([key, copies]) => {
+      const [id, variant] = key.split("|");
+      return { cardId: id, card: cardForResponse(catalogById.get(id), variant, id), variant, isAltArt: variant === "alt", copies: Number(copies) };
+    });
+    return { cards: entries, count: entries.length, totalCopies: entries.reduce((sum, entry) => sum + entry.copies, 0) };
+  }
+
+  function historyView(current) {
+    const openings = current.openings.slice().reverse().map((record) => {
+      const draws = Array.isArray(record.cards) ? record.cards : [];
+      const pack =
+        record.packId === STARTER_PACK.id
+          ? STARTER_PACK
+          : (findMilestonePack(record.packId) ?? findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: draws.length, filter: "all" });
+      const opening = {
+        openingId: record.openingId,
+        idempotencyKey: record.idempotencyKey,
+        pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
+        cost: record.cost,
+        cards: draws.map((draw) => cardForResponse(catalogById.get(String(draw.id)), draw.variant, String(draw.id))),
+        createdAt: isoTime(record.createdAt),
+      };
+      if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
+      return opening;
+    });
+    return { openings };
+  }
+
+  // Read session, album and journal from the same revision. In particular,
+  // refreshing after a purchase should not read/verify the entire save three times.
+  function sessionView(profile, timestamp, withLibrary) {
+    const session = sessionPayload(profile, timestamp, pocketConfig, diceConfig);
+    return withLibrary ? { session, collection: collectionView(profile), history: historyView(profile) } : session;
+  }
+
+  async function currentSession({ create = false, acceptFreshCard = false, withLibrary = false } = {}) {
+    return transaction(async (state, { wasMigrated }) => {
       const timestamp = nowMs(now);
       if (!state && create) {
         assertSafeToCreate({ acceptFreshCard });
         const fresh = emptyStoreState(timestamp);
         const profile = activeProfile(fresh);
-        return { state: fresh, value: sessionPayload(profile, timestamp, pocketConfig, diceConfig) };
+        return { state: fresh, value: sessionView(profile, timestamp, withLibrary) };
       }
       if (!state) {
         return {
@@ -676,11 +735,13 @@ export function createLocalGameApi({
           },
         };
       }
+      let dirty = wasMigrated;
       let profile = activeProfile(state);
       if (!profile && create) {
         profile = createProfile({ timestamp });
         state.profiles[profile.id] = profile;
         state.activeProfileId = profile.id;
+        dirty = true;
       }
       if (!profile) {
         return {
@@ -697,7 +758,8 @@ export function createLocalGameApi({
           },
         };
       }
-      return { state, value: sessionPayload(profile, timestamp, pocketConfig, diceConfig) };
+      const value = sessionView(profile, timestamp, withLibrary);
+      return dirty ? { state, value } : { value };
     });
   }
 
@@ -724,7 +786,7 @@ export function createLocalGameApi({
       idempotencyKey: record.idempotencyKey,
       replayed,
       pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
-      cards: draws.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
+      cards: draws.map((draw) => cardForResponse(catalogById.get(String(draw.id)), draw.variant, String(draw.id))),
       coins: profile.coins,
       luck: clampLuck(profile.luck ?? 0),
       starterClaimed: unlocked,
@@ -754,6 +816,9 @@ export function createLocalGameApi({
 
     if (method === "GET" && (route === "auth/me" || route === "me" || route === "session" || route === "state")) {
       return currentSession();
+    }
+    if (method === "POST" && route === "local/resume") {
+      return currentSession({ create: true, withLibrary: true });
     }
     if (method === "POST" && route === "auth/guest") {
       return currentSession({ create: true, acceptFreshCard: bodyObject(options.body).acceptFreshCard === true });
@@ -1212,38 +1277,10 @@ export function createLocalGameApi({
     }
 
     if (method === "GET" && (route === "collection" || route === "cards/collection")) {
-      return transaction(async (state) => {
-        const current = requireActive(state);
-        const entries = Object.entries(current.collection).map(([key, copies]) => {
-          const [id, variant] = key.split("|");
-          return { cardId: id, card: cardForResponse(catalog.find((card) => card.id === id), variant, id), variant, isAltArt: variant === "alt", copies: Number(copies) };
-        });
-        return { state, value: { cards: entries, count: entries.length, totalCopies: entries.reduce((sum, entry) => sum + entry.copies, 0) } };
-      });
+      return transaction((state) => ({ value: collectionView(requireActive(state)) }));
     }
-
     if (method === "GET" && (route === "history" || route === "openings")) {
-      return transaction(async (state) => {
-        const current = requireActive(state);
-        const openings = current.openings.slice().reverse().map((record) => {
-          const draws = Array.isArray(record.cards) ? record.cards : [];
-          const pack =
-            record.packId === STARTER_PACK.id
-              ? STARTER_PACK
-              : (findMilestonePack(record.packId) ?? findPack(packs, record.packId) ?? { id: record.packId, name: record.packId, cost: record.cost, cardsPerPack: draws.length, filter: "all" });
-          const opening = {
-            openingId: record.openingId,
-            idempotencyKey: record.idempotencyKey,
-            pack: packView(pack, altArtProbability, { cost: record.cost, cardsPerPack: draws.length }),
-            cost: record.cost,
-            cards: draws.map((draw) => cardForResponse(catalog.find((card) => card.id === String(draw.id)), draw.variant, String(draw.id))),
-            createdAt: isoTime(record.createdAt),
-          };
-          if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
-          return opening;
-        });
-        return { state, value: { openings } };
-      });
+      return transaction((state) => ({ value: historyView(requireActive(state)) }));
     }
 
     throw new GameApiError("API route not found", { status: 404, code: "NOT_FOUND" });
@@ -1252,6 +1289,7 @@ export function createLocalGameApi({
   call.exportMemoryCard = async () =>
     transaction(async (existingState) => {
       const timestamp = nowMs(now);
+      if (!existingState) assertSafeToCreate();
       const state = existingState ?? emptyStoreState(timestamp);
       const archive = createSaveArchiveFromLocalState(state, {
         exportedAt: isoTime(timestamp),
@@ -1290,6 +1328,7 @@ export function createLocalGameApi({
       nextState.revision = Math.max(prevRev, Number(nextState.revision) || 0) + 1;
       return {
         state: nextState,
+        force: true,
         value: {
           kind: parsed.kind,
           summary: parsed.summary,
@@ -1317,6 +1356,7 @@ export function createLocalGameApi({
       }
       return {
         state: previous,
+        force: true,
         value: {
           restored: true,
           session: sessionPayload(activeProfile(previous), timestamp, pocketConfig, diceConfig),

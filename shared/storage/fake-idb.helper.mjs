@@ -28,27 +28,36 @@ class FakeTransaction {
     const staged = this.staged.get(name) ?? new Map();
     this.staged.set(name, staged);
     const read = (key) => (staged.has(key) ? staged.get(key) : data.rows.get(key));
-    const op = (fn) => {
+    const op = (fn, operation) => {
       if (tx.finished) throw Object.assign(new Error("tx finished"), { name: "TransactionInactiveError" });
       const req = new FakeRequest();
       tx.pending += 1;
       later(() => {
         tx.pending -= 1;
         if (tx.finished) return;
-        req.result = fn();
-        req.onsuccess?.();
+        try {
+          if (tx.db.failRequests?.has(`${name}:${operation}`)) {
+            throw Object.assign(new Error(`fake ${operation} failure for ${name}`), { name: "UnknownError" });
+          }
+          req.result = fn();
+          req.onsuccess?.();
+        } catch (error) {
+          req.error = error;
+          req.onerror?.();
+          tx.abort();
+        }
         later(() => tx.maybeCommit());
       });
       return req;
     };
     return {
-      get: (key) => op(() => structuredClone(read(key))),
+      get: (key) => op(() => structuredClone(read(key)), "get"),
       getAll: () => op(() => {
         const keys = new Set([...data.rows.keys(), ...staged.keys()]);
         return [...keys].map(read).filter((v) => v !== undefined).map((v) => structuredClone(v));
-      }),
-      put: (value) => op(() => { staged.set(value[data.keyPath], structuredClone(value)); return value[data.keyPath]; }),
-      delete: (key) => op(() => { staged.set(key, undefined); }),
+      }, "getAll"),
+      put: (value) => op(() => { staged.set(value[data.keyPath], structuredClone(value)); return value[data.keyPath]; }, "put"),
+      delete: (key) => op(() => { staged.set(key, undefined); }, "delete"),
     };
   }
   maybeCommit() {
@@ -73,6 +82,9 @@ class FakeTransaction {
 class FakeDatabase {
   constructor() {
     this.stores = new Map();
+    // Tests may add e.g. "snapshots_backup:get" or "snapshots:put" to model
+    // a browser-level read/write failure without replacing the whole fake.
+    this.failRequests = new Set();
     this.version = 0;
     this.onversionchange = null;
     this.onclose = null;

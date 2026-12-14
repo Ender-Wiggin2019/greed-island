@@ -196,8 +196,8 @@ export function getOpeningAssetUrls(opening, { frame = "illustrated" } = {}) {
 // (large off-DOM images during a heavy reveal). Once the bytes have loaded the
 // image is renderable, so stop waiting for decode() after a short grace; and
 // never let one asset hang the opening: fail it as retryable instead.
-export const DECODE_GRACE_AFTER_LOAD_MS = 6000;
-export const IMAGE_LOAD_TIMEOUT_MS = 30000;
+export const DECODE_GRACE_AFTER_LOAD_MS = 1200;
+export const IMAGE_LOAD_TIMEOUT_MS = 15000;
 
 export function decodeOpeningImage(url, {
   imageFactory = defaultImageFactory,

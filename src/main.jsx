@@ -6,6 +6,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { recoverOpening } from "../shared/storage/opening-recovery.js";
 import { createRoot } from "react-dom/client";
 import { isRetiredPack } from "./pack-ladder.js";
 import {
@@ -286,9 +287,14 @@ function Game({ fromTitle }) {
 
   const refresh = useCallback(async () => {
     const seq = ++syncSeq.current;
-    const state = await api("auth/me");
-    const s = state.user ? state : await api("auth/guest", { method: "POST" });
-    const [c, h] = await Promise.all([api("collection"), api("history")]);
+    let s, c, h;
+    if (getGameMode() === "local") {
+      ({ session: s, collection: c, history: h } = await api("local/resume", { method: "POST" }));
+    } else {
+      const state = await api("auth/me");
+      s = state.user ? state : await api("auth/guest", { method: "POST" });
+      [c, h] = await Promise.all([api("collection"), api("history")]);
+    }
     if (seq === syncSeq.current) {
       acceptSession(s);
       setCollection(c.cards);
@@ -305,6 +311,7 @@ function Game({ fromTitle }) {
         if (!dead) {
           setCards(c.cards);
           setPacks(p.packs.filter(pack => !isRetiredPack(pack.id)));
+          window.giEditions?.ready();
           setInit("ready");
         }
       })
@@ -571,9 +578,9 @@ function Game({ fromTitle }) {
         headers: { "Idempotency-Key": key },
         body: { expectedUserId: session.user.id },
       });
+      recordConfirmedOpening(result);
       safeSessionStorage((s) => s.removeItem(storage));
       playCoinSpend();
-      recordConfirmedOpening(result);
       if (
         Array.isArray(result?.cards) &&
         result.cards.some((c) => c?.variant === "alt" || c?.rank === "SS" || c?.rank === "S")
@@ -648,8 +655,8 @@ function Game({ fromTitle }) {
         headers: { "Idempotency-Key": key },
         body: { expectedUserId: session.user.id },
       });
-      safeSessionStorage((s) => s.removeItem(storage));
       recordConfirmedOpening(result);
+      safeSessionStorage((s) => s.removeItem(storage));
       if (parsePage() === "shop") {
         // Hold welcomeReward from displayed coins until A-22 Toraemon flips open & showers coins into the HUD!
         const reward = Number(result.welcomeReward) || 0;
@@ -694,8 +701,8 @@ function Game({ fromTitle }) {
         headers: { "Idempotency-Key": key },
         body: { expectedUserId: session.user.id },
       });
-      safeSessionStorage((s) => s.removeItem(storage));
       recordConfirmedOpening(result);
+      safeSessionStorage((s) => s.removeItem(storage));
       if (parsePage() === "shop") {
         setOpening(result);
         startOpeningPreload(result);
@@ -774,6 +781,7 @@ function Game({ fromTitle }) {
         ...(meta?.enforceCooldown ? { enforceCooldown: true } : {}),
       },
     });
+    ++syncSeq.current; // An older background refresh must not replace this saved edit.
     acceptSession(nextSession);
     return nextSession;
   }, [acceptSession]);
@@ -783,6 +791,7 @@ function Game({ fromTitle }) {
       method: "POST",
       body: { cardId, equipped },
     });
+    ++syncSeq.current; // An older background refresh must not replace this saved edit.
     acceptSession(nextSession);
     return nextSession;
   }, [acceptSession]);
@@ -1214,28 +1223,13 @@ function Game({ fromTitle }) {
     const scope = getStorageScope();
     const recoverableIds = ["starter", ...MILESTONE_PACKS.map((m) => m.id), ...packs.map((p) => p.id)];
     for (const packId of recoverableIds) {
-      const storage = pendingOpeningStorageKey(scope, session.user.id, packId);
-      const raw = safeSessionStorage((s) => s.getItem(storage));
-      if (!raw) continue;
-
-      let payload;
-      try {
-        payload = JSON.parse(raw);
-      } catch {
-        safeSessionStorage((s) => s.removeItem(storage));
-        continue;
-      }
-      const restored = payload?.opening;
-      if (
-        !restored?.openingId ||
-        restored.pack?.id !== packId ||
-        !Array.isArray(restored.cards)
-      ) {
-        safeSessionStorage((s) => s.removeItem(storage));
-        continue;
-      }
-
-      pendingOpeningStorageRef.current = storage;
+      const pending = safeSessionStorage((storage) => recoverOpening(storage, {
+        scope, userId: session.user.id, packId, local: getGameMode() === "local", history,
+        milestone: MILESTONE_PACKS.some((m) => m.id === packId),
+      }));
+      if (!pending) continue;
+      const restored = pending.opening;
+      pendingOpeningStorageRef.current = pending.key;
       if (packId === "starter" && Number(restored.welcomeReward) > 0) {
         holdCoins(Number(restored.welcomeReward), { key: "welcome" });
       }
@@ -1243,7 +1237,7 @@ function Game({ fromTitle }) {
       startOpeningPreload(restored);
       break;
     }
-  }, [init, opening, packs, page, session?.user?.id, startOpeningPreload]);
+  }, [history, init, opening, packs, page, session?.user?.id, startOpeningPreload]);
 
   // Detect legacy local browser save when running in D1 cloud mode on a fresh cloud profile,
   // offering a 1-click tamper-verified upload to cloud so returning players lose zero cards.
@@ -1303,6 +1297,12 @@ function Game({ fromTitle }) {
     const userId = session?.user?.id;
     if (init !== "ready" || !userId || legacyGateUserRef.current === userId) return;
     legacyGateUserRef.current = userId;
+    // Root visitors already chose their edition in V1. A second prompt
+    // here would interrupt registration and repeat on every browser visit.
+    if (window.giEditions) {
+      setLegacyGate({ status: "none", legacy: null, userId });
+      return;
+    }
     let cancelled = false;
     setLegacyGate({ status: "checking", legacy: null, userId });
     (async () => {
@@ -1463,6 +1463,12 @@ function Game({ fromTitle }) {
   }, [refresh, session?.user?.id]);
 
   const firstArrival = needsArrival(session);
+  useEffect(() => {
+    if (!arrivalGift || arrivalGift.user !== session?.user?.id || firstArrival || opening || !session?.starterClaimed) return;
+    const { amount } = arrivalGift;
+    arrivalGift = null;
+    celebrateCoins({ amount });
+  }, [firstArrival, opening, session?.starterClaimed, session?.user?.id]);
   const readyForStarter = init === "ready" && session?.user?.id && !opening &&
     localSaveChecked && !localSaveCandidate && legacyGate.userId === session.user.id &&
     legacyGate.status !== "checking" && legacyGate.status !== "pending";
@@ -1631,6 +1637,7 @@ function Game({ fromTitle }) {
       <FirstArrival
         key={session.user.id}
         pass={session.bookState.islandPass}
+        departureGift={session.legacyJoin?.grantCoins}
         user={session.user}
         cardCount={cards.filter((card) => card.type !== "gm").length}
         badgeCount={storyProgress.length + 6}
@@ -1744,7 +1751,7 @@ function Game({ fromTitle }) {
               </a>
 
               <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置与记忆卡"
-                title={showBackupDot ? "游戏设置与记忆卡（近期获得珍稀卡，建议备份）" : "游戏设置与记忆卡"}
+                title={showBackupDot ? "游戏设置与记忆卡（近期获得珍稀卡，建议备份）" : "游戏设置与记忆卡 · 切换版本"}
                 disabled={Boolean(busy)} onClick={() => setModal({ type: "settings" })}>
                 <img className="island-ui-icon" src="/art/icons/settings.webp" alt="" width="22" height="22" />
                 {showBackupDot && <span className="settings-backup-dot" aria-hidden="true" />}
@@ -2460,4 +2467,22 @@ function AppEntry() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<AppEntry />);
+// Commit the new profile and its one-time grant together before even the
+// sound title can be dismissed. Reloading on that screen cannot lose the gift.
+let arrivalGift = null;
+async function mount() {
+  const launcher = window.giEditions;
+  if (launcher?.pending) {
+    try {
+      if (getGameMode() !== "local") throw new Error("存档位置已变更，请回到经典版重试。");
+      const res = await api("legacy/join", { method: "POST", body: { firstArrival: launcher.pending } });
+      arrivalGift = { user: res.session.user.id, amount: res.grantCoins };
+      launcher.ready();
+    } catch (err) {
+      launcher.failed(err?.message || "启程礼暂时无法保存，请回到经典版重试。");
+      return;
+    }
+  }
+  createRoot(document.getElementById("root")).render(<AppEntry />);
+}
+void mount();

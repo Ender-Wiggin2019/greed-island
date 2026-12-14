@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS } from "../island-pass";
 import { playClick } from "../utils/sound";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
+import { Coins } from "./Coin";
 import { SoundToggle } from "./SoundControls";
 import { portraits } from "./island-portraits";
 import "../styles/first-arrival.css";
@@ -102,7 +103,7 @@ function Masadora({ onArrive, error, busy }) {
 }
 
 export default function FirstArrival({
-  pass, user, cardCount, badgeCount, onRegister, onRestore, onLogin, onArrive, busy, error, volatile,
+  pass, user, departureGift, cardCount, badgeCount, onRegister, onRestore, onLogin, onArrive, busy, error, volatile,
 }) {
   const [step, setStep] = useState("welcome");
   const scene = step === "city" ? "city" : pass ? "issued" : step;
@@ -120,7 +121,7 @@ export default function FirstArrival({
           <div className="gi-arrival-ping" aria-hidden="true">叮！</div>
           <div className="gi-arrival-greeting">
             <em>接待员</em><h1>欢迎来到贪婪之岛！</h1>
-            <p>第一次来吧？我来帮你登记。</p>
+            <p>{departureGift ? <>V2 启程礼 <Coins value={departureGift} /> 已到账，V1 存档保留。</> : "第一次来吧？我来帮你登记。"}</p>
           </div>
           <button type="button" className="gi-btn gi-arrival-action" onClick={() => { playClick(); setStep("register"); }}>
             登记身份

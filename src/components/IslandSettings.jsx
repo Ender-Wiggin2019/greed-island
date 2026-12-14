@@ -1,5 +1,8 @@
 import React, { useState } from "react";
 import Dialog from "./Dialog";
+import EditionChoice from "../../shared/ui/EditionChoice.jsx";
+import { Coin } from "./Coin";
+import { shouldBlockLeave } from "../utils/leave-guard";
 import CardLanguagePicker from "./CardLanguagePicker";
 import MemoryCardPanel from "./MemoryCardPanel";
 import { configureGame, getConfig, quickValidate } from "../storage/game-api";
@@ -86,6 +89,11 @@ export default function IslandSettings({
           </div>
         </section>
 
+        <EditionChoice Coin={Coin} revision={session} beforeChange={() => {
+          if (!shouldBlockLeave("#shop")) return true;
+          onClose();
+          return false;
+        }} />
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
           <div className="settings-grid-top">

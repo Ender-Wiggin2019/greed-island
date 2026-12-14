@@ -9,7 +9,9 @@
 /* global __GI_EDITION__ */
 
 const EDITION = typeof __GI_EDITION__ === "string" ? __GI_EDITION__ : "dev";
-export const ART_CACHE = `gi-${EDITION}-art`;
+// Reuse the original root art cache after the upgrade. Entries are keyed
+// by the content hash, including artwork that differs across editions.
+export const ART_CACHE = typeof window !== "undefined" && window.giEditions ? "gi-v1-art" : `gi-${EDITION}-art`;
 const SESSION_BUDGET_BYTES = 40 * 1024 * 1024;
 
 function swSupported() {
@@ -47,6 +49,13 @@ function flagUpdateReady() {
  */
 export function registerServiceWorker({ base = "/", enabled = true, onUpdateReady = null } = {}) {
   if (!enabled || !swSupported()) return () => {};
+  // The Book! bundle is still compiled with BASE_URL=/v2/ so its internal
+  // asset URLs stay isolated. In the unified release it is loaded by the
+  // root launcher, however, and must join the root worker rather than
+  // installing a second scoped worker. Direct /v2/ development keeps its
+  // original scoped worker until the legacy preview redirects to /.
+  const requestedBase = String(base || "/");
+  const serviceBase = requestedBase === "/v2/" && window.location.pathname === "/" ? "/" : requestedBase;
   let disposed = false;
   let registration = null;
   const hadController = Boolean(navigator.serviceWorker.controller);
@@ -68,7 +77,7 @@ export function registerServiceWorker({ base = "/", enabled = true, onUpdateRead
   document.addEventListener("visibilitychange", checkForUpdate);
 
   navigator.serviceWorker
-    .register(`${base}sw.js`, { scope: base, updateViaCache: "none" })
+    .register(`${serviceBase}sw.js`, { scope: serviceBase, updateViaCache: "none" })
     .then((reg) => {
       registration = reg;
     })

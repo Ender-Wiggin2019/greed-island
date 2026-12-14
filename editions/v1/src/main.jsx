@@ -6,6 +6,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { recoverOpening } from "../../../shared/storage/opening-recovery.js";
 import { createRoot } from "react-dom/client";
 import {
   BarChart3,
@@ -35,6 +36,7 @@ import { Catalog, CardDetail } from "./components/Collection";
 import { preloadBookArt } from "./components/BookCover";
 import { AmbientField } from "./components/AmbientField";
 import IslandSettings from "./components/IslandSettings";
+import EditionChoice from "../../../shared/ui/EditionChoice.jsx";
 import RecoveryPage from "./components/RecoveryPage";
 import { HelpSealGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../../../shared/ui/HelpPage.jsx";
@@ -187,6 +189,8 @@ function Game() {
   const [now, setNow] = useState(Date.now);
   const [storageBlock, setStorageBlock] = useState(null);
   const [volatileStorage, setVolatileStorage] = useState(false);
+  const [invite, setInvite] = useState(() => Boolean(window.giEditions?.invite));
+  const stayClassic = useCallback(() => { window.giEditions?.markInvited(); setInvite(false); }, []);
   const [unreadNotices, setUnreadNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const updateReady = useSyncExternalStore(subscribeUpdateReady, isUpdateReady);
@@ -229,9 +233,14 @@ function Game() {
 
   const refresh = useCallback(async () => {
     const seq = ++syncSeq.current;
-    const state = await api("auth/me");
-    const s = state.user ? state : await api("auth/guest", { method: "POST" });
-    const [c, h] = await Promise.all([api("collection"), api("history")]);
+    let s, c, h;
+    if (getGameMode() === "local") {
+      ({ session: s, collection: c, history: h } = await api("local/resume", { method: "POST" }));
+    } else {
+      const state = await api("auth/me");
+      s = state.user ? state : await api("auth/guest", { method: "POST" });
+      [c, h] = await Promise.all([api("collection"), api("history")]);
+    }
     if (seq === syncSeq.current) {
       acceptSession(s);
       setCollection(c.cards);
@@ -248,6 +257,7 @@ function Game() {
         if (!dead) {
           setCards(c.cards);
           setPacks(p.packs);
+          window.giEditions?.ready();
           setInit("ready");
         }
       })
@@ -513,9 +523,9 @@ function Game() {
         headers: { "Idempotency-Key": key },
         body: { expectedUserId: session.user.id },
       });
+      recordConfirmedOpening(result);
       safeSessionStorage((s) => s.removeItem(storage));
       playCoinSpend();
-      recordConfirmedOpening(result);
       if (
         Array.isArray(result?.cards) &&
         result.cards.some((c) => c?.variant === "alt" || c?.rank === "SS" || c?.rank === "S")
@@ -571,8 +581,8 @@ function Game() {
         headers: { "Idempotency-Key": key },
         body: { expectedUserId: session.user.id },
       });
-      safeSessionStorage((s) => s.removeItem(storage));
       recordConfirmedOpening(result);
+      safeSessionStorage((s) => s.removeItem(storage));
       if (parsePage() === "shop") {
         // Hold welcomeReward from displayed coins until A-22 Toraemon flips open & showers coins into the HUD!
         const reward = Number(result.welcomeReward) || 0;
@@ -617,8 +627,8 @@ function Game() {
         headers: { "Idempotency-Key": key },
         body: { expectedUserId: session.user.id },
       });
-      safeSessionStorage((s) => s.removeItem(storage));
       recordConfirmedOpening(result);
+      safeSessionStorage((s) => s.removeItem(storage));
       if (parsePage() === "shop") {
         setOpening(result);
         startOpeningPreload(result);
@@ -771,28 +781,13 @@ function Game() {
     const scope = getStorageScope();
     const recoverableIds = ["starter", ...MILESTONE_PACKS.map((m) => m.id), ...packs.map((p) => p.id)];
     for (const packId of recoverableIds) {
-      const storage = pendingOpeningStorageKey(scope, session.user.id, packId);
-      const raw = safeSessionStorage((s) => s.getItem(storage));
-      if (!raw) continue;
-
-      let payload;
-      try {
-        payload = JSON.parse(raw);
-      } catch {
-        safeSessionStorage((s) => s.removeItem(storage));
-        continue;
-      }
-      const restored = payload?.opening;
-      if (
-        !restored?.openingId ||
-        restored.pack?.id !== packId ||
-        !Array.isArray(restored.cards)
-      ) {
-        safeSessionStorage((s) => s.removeItem(storage));
-        continue;
-      }
-
-      pendingOpeningStorageRef.current = storage;
+      const pending = safeSessionStorage((storage) => recoverOpening(storage, {
+        scope, userId: session.user.id, packId, local: getGameMode() === "local", history,
+        milestone: MILESTONE_PACKS.some((m) => m.id === packId),
+      }));
+      if (!pending) continue;
+      const restored = pending.opening;
+      pendingOpeningStorageRef.current = pending.key;
       if (packId === "starter" && Number(restored.welcomeReward) > 0) {
         setHeldWelcomeCoins(Number(restored.welcomeReward));
       }
@@ -800,7 +795,7 @@ function Game() {
       startOpeningPreload(restored);
       break;
     }
-  }, [init, opening, packs, page, session?.user?.id, startOpeningPreload]);
+  }, [history, init, opening, packs, page, session?.user?.id, startOpeningPreload]);
 
   // Memory card block 0: refresh after openings (idle time, never during the
   // reveal) and when the tab is hidden. writeAutoSlot is throttled and
@@ -1085,7 +1080,7 @@ function Game() {
               </a>
 
               <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置与记忆卡"
-                title={showBackupDot ? "游戏设置与记忆卡（近期获得珍稀卡，建议备份）" : "游戏设置与记忆卡"}
+                title={showBackupDot ? "游戏设置与记忆卡（近期获得珍稀卡，建议备份）" : "游戏设置与记忆卡 · 切换版本"}
                 disabled={Boolean(busy)} onClick={() => setModal({ type: "settings" })}>
                 <img className="island-ui-icon" src="/art/icons/settings.webp" alt="" width="22" height="22" />
                 {showBackupDot && <span className="settings-backup-dot" aria-hidden="true" />}
@@ -1510,6 +1505,11 @@ function Game() {
                 </div>
               </article>
             </div>
+          </Dialog>
+        ) : invite && init === "ready" && session?.starterClaimed && !opening && !busy &&
+          !diceStageOpen && !modal && page === "shop" ? (
+          <Dialog title="加入新版冒险吗？" onClose={stayClassic}>
+            <EditionChoice Coin={Coin} onLater={stayClassic} />
           </Dialog>
         ) : showNotices ? (
           <AnnouncementDialog

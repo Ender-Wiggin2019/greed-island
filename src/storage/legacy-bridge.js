@@ -1,6 +1,6 @@
 /* First edition (v1) -> Book! edition (v2) bridge.
  *
- * The two editions keep fully separate saves: v1 keeps playing from / on
+ * The two editions keep fully separate saves: v1 keeps playing on
  * the same origin with its own IndexedDB scope ("local"), v2 writes to
  * "local:v2" (browser) or D1 (server). Joining v2 never copies v1 cards; it
  * reads v1 collection progress once and converts it into a tiered coin supply
@@ -18,7 +18,7 @@ import {
 
 export const LEGACY_V1_SCOPE = "local";
 export const V2_LOCAL_SCOPE = "local:v2";
-/** The first edition is served from the site root; the Book! edition from /v2/. */
+/** Fallback for standalone builds without the production launcher. */
 export const LEGACY_V1_PATH = "/";
 
 export { LEGACY_VALUATION_RULES };
@@ -128,6 +128,16 @@ export function summarizeCollectionRecord(collection) {
 
 function isV2Profile(profile) {
   return Boolean(profile?.bookState && typeof profile.bookState === "object" && profile.bookState.bookVersion != null);
+}
+
+/** Live, on-device invitations must never spend an inactive player's progress.
+ * A standalone archive can still use pickLegacyProfile to recover an older save. */
+export function activeLegacyProfile(state) {
+  const profile = state?.version === 2
+    ? state.profiles?.[state.activeProfileId]
+    : state?.profile && { ...state.profile, coins: state.coins ?? state.profile.coins,
+        collection: state.collection ?? state.profile.collection, openings: state.openings ?? state.profile.openings };
+  return profile && !isV2Profile(profile) ? profile : null;
 }
 
 /** Pick the v1 profile that represents the player: the active one when it has
