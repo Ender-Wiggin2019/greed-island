@@ -1869,3 +1869,67 @@ export function AlertComicGlyph({ level = 1, size = 16, className = "" }) {
     </GlyphSvg>
   );
 }
+
+/** Hand-drawn action keys and controls shared by the isolated Nen practice arena. */
+export function NenGlyph({ name, size = 24, className = "" }) {
+  const art = {
+    strike: (
+      <>
+        <path
+          d="M3 13 1.8 9.5l2-1.8 2.3.9L5.3 6l2.4-1.6 2.2 1.2L10 3.4l3-.9 2 2 .7-1.3 3 .4 2.9 6.1-1.7 6.1-7.4 4.9-6.1-2.9L3 13Z"
+          fill="currentColor"
+          fillOpacity=".12"
+        />
+        <path d="m3 13 3.9-1.9-.8-2.5m.8 2.5 3.1-1-.1-4.5m.1 4.5 3.9-.9L15 4.5m-1.1 4.7 2.7.3 1.3 2.2-5.6 1.6-2 3m-3.9 1.5-2 1.6m8.1 1.3-1.1 1.1" />
+      </>
+    ),
+    guard: (
+      <>
+        <path
+          d="m12 1.8 8.7 3.5v5.3c0 5.1-3.4 9.1-8.7 11.7-5.3-2.6-8.7-6.6-8.7-11.7V5.3Z"
+          fill="currentColor"
+          fillOpacity=".12"
+        />
+        <path
+          d="M12 5.4 13.7 10l3.8 1.4-3.8 1.5L12 18l-1.7-5.1-3.8-1.5 3.8-1.4Z"
+          fill="currentColor"
+          strokeWidth="1.1"
+        />
+      </>
+    ),
+    focus: (
+      <>
+        <path d="M1.2 12C7 3.4 17 3.4 22.8 12 17 20.6 7 20.6 1.2 12Z" fill="currentColor" fillOpacity=".1" />
+        <circle cx="12" cy="12" r="4.3" />
+        <path d="m12 9.2 2 2.8-2 2.8-2-2.8Z" fill="currentColor" stroke="none" />
+        <path d="M12 1.6V4m-7.1-.5L6.1 5m11.8 0 1.2-1.5M12 20v2.4" />
+      </>
+    ),
+    pause: <path d="M6 4.5h4v15H6zm8 0h4v15h-4z" strokeWidth="1.2" fill="currentColor" />,
+    play: <path d="M6 3.8 20.3 12 6 20.2Z" fill="currentColor" />,
+    help: (
+      <>
+        <circle cx="12" cy="12" r="9.2" />
+        <path d="M8.8 9.2c.2-4.3 7-4.3 6.7-.1-.1 2.1-3.5 2.1-3.5 4.6m0 3v.5" strokeWidth="2.1" />
+      </>
+    ),
+    close: <path d="m5 5 14 14M5 19 19 5" strokeWidth="2.3" />,
+    check: <path d="m4 12 5 5 11-11" strokeWidth="3" />,
+    next: <path d="m8 4 8 8-8 8" strokeWidth="3" />,
+    pointer: (
+      <>
+        <path
+          d="M7 20v-2l-3-6c-.7-1.6 1-3.3 2.4-2L9 12V3a2 2 0 0 1 4 0v6.3c1-1 2.6-.7 3.1.4 1.7-.4 2.2.2 2.6 1.1 1.7.1 2.1.9 1.9 2.7L19 20Z"
+          fill="currentColor"
+          fillOpacity=".13"
+        />
+        <path d="M7 22h12m-6-13v3m3-2.4v2.9m2.7-1.7v2.6" />
+      </>
+    ),
+  };
+  return (
+    <GlyphSvg size={size} className={className}>
+      {art[name]}
+    </GlyphSvg>
+  );
+}
