@@ -464,7 +464,11 @@ export function buildBookSession({ bookState, collection = {}, catalog, catalogB
     synergies: [],
     discountPct: Math.round(mergedDiscountRate * 100),
     discountRate: mergedDiscountRate,
-    streakDiscount: ev.streakDiscount,
+    // The streak stacks with deck discounts, never with a larger widget
+    // discount. Send its exact rate so the sealed wrapper quotes the same price.
+    streakDiscount: ev.streakDiscount && {
+      ...ev.streakDiscount, deckRate: discountRateForPack(ev, ev.streakDiscount.packId),
+    },
     luckFloor: Math.max(ev.luckFloor, buffEval.passbookFloor),
     floorContributors: ev.floorContributors,
     altMult: Math.max(ev.altMult, buffEval.altMult),
@@ -579,7 +583,7 @@ export function rollDrawAffixes(bookState, draws, { alts, catalogById, random = 
  * Price check + draw for a shop pack (does NOT mutate anything).
  * -> { chargeCost, freeVoucher, draws (raw), ev }
  */
-function drawShopPack({ bookState, pack, catalog, catalogById, collection, coins, luck, paidPacksCount = 0, priorPaidDraws, random, now, altArtProbability }) {
+function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, collection, coins, luck, paidPacksCount = 0, priorPaidDraws, random, now, altArtProbability }) {
   const { owned, alts } = collectionSets(collection, catalogById);
   if (!(bookState.unlockedPacks || []).includes(pack.id)) {
     const entry = packLadderView(bookState, ladderFacts({ owned, catalogById, paidPacksCount, bookState }))
@@ -604,6 +608,9 @@ function drawShopPack({ bookState, pack, catalog, catalogById, collection, coins
   const widgetDiscountRate = Math.max(buffEval.shopDiscountPct / 100, reservedBuff ? (Number(reservedBuff.value) || 0) / 100 : 0);
   const effectiveDiscountRate = Math.min(0.8, Math.max(baseDiscountRate, widgetDiscountRate));
   const chargeCost = freeVoucher ? 0 : effectivePackCost(pack.cost, effectiveDiscountRate, { maxRate: 0.8 });
+  if (expectedCost !== undefined && expectedCost !== chargeCost) {
+    throw ruleError("PACK_PRICE_CHANGED", "卡包价格或赠包数量已变化，请重新选包。", 409);
+  }
   if (int(coins) < chargeCost) {
     throw ruleError("INSUFFICIENT_COINS", "金币不够买这包", 409, { required: chargeCost });
   }
@@ -1038,6 +1045,7 @@ export function settleOpenedPack({
 export function resolvePackOpen({
   bookState,
   pack,
+  expectedCost,
   catalog,
   catalogById,
   collection = {},
@@ -1052,7 +1060,7 @@ export function resolvePackOpen({
   const byId = catalogMap(catalogById, catalog);
   const list = catalogList(catalog, byId);
   const { chargeCost, freeVoucher, draws, ev, usedLovePotion, isScripted } = drawShopPack({
-    bookState, pack, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability,
+    bookState, pack, expectedCost, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability,
   });
 
   // One-shot draw effects are spent by this pack (do not decrement 1030 signpost when 064 love potion took priority or on scripted pack!).

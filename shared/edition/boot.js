@@ -1,7 +1,6 @@
-import { chooseEdition, readCards } from "./routing.js";
+import { canInvite, chooseEdition, invitationKey, readCards } from "./routing.js";
 
 const LAST = "gi:edition:current";
-const INVITED = "gi:edition:invited";
 const NEXT = "gi:edition:switch";
 
 function read(key, session = false) {
@@ -104,9 +103,8 @@ export async function start(entries) {
   const grant = current === "v2" && pending?.grant?.fingerprint !== cards.v2.joinedFrom ? pending?.grant : null;
   window.giEditions = {
     current, inspect, pending: grant,
-    invite: current === "v1" && !pending && !read(INVITED) && !cards.v1.server &&
-      cards.v2.kind === "empty" && !cards.v2.server,
-    markInvited: () => remember(INVITED, "1"),
+    shouldInvite: (id) => Boolean(id && canInvite(cards, current, pending) && !read(invitationKey(id))),
+    dismissInvite: (id) => { if (id) remember(invitationKey(id), "1"); },
     ready() {
       clearRequest();
       remember(LAST, current);
@@ -122,14 +120,14 @@ export async function start(entries) {
       if (!target.server && !["saved", "empty"].includes(target.kind)) {
         throw new Error("暂时无法读取目标记忆卡，已暂停切换。请稍后重试。");
       }
-      if (target.kind !== shown[next].kind || target.id !== shown[next].id ||
+      if (target.kind !== shown[next].kind || target.id !== shown[next].id || target.unstarted !== shown[next].unstarted ||
           target.server !== shown[next].server || fresh[current].id !== shown[current].id ||
           (next === "v2" && (fresh.legacy?.fingerprint !== shown.legacy?.fingerprint ||
             fresh.legacy?.grant.total !== shown.legacy?.grant.total))) {
         throw new Error("存档刚刚发生了变化，请核对最新进度后再切换。");
       }
-      const grant = next === "v2" && target.kind === "empty" && fresh.legacy
-        ? { fingerprint: fresh.legacy.fingerprint, total: fresh.legacy.grant.total } : null;
+      const grant = next === "v2" && (target.kind === "empty" || target.unstarted) && fresh.legacy
+        ? { fingerprint: fresh.legacy.fingerprint, total: fresh.legacy.grant.total, guestId: target.id } : null;
       switchGame({ to: next, grant, savedId: target.id });
     },
   };

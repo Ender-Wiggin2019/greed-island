@@ -16,6 +16,7 @@ import {
   describeLegacyPayload,
   describeLegacyProfile,
   activeLegacyProfile,
+  isUnstartedBookGuest,
   summarizeCollectionRecord,
 } from "./legacy-bridge.js";
 import {
@@ -1102,11 +1103,17 @@ export function createLocalGameApi({
           // expectation, never an amount to credit. Do not attach the grant
           // to a V2 profile created in a different tab during the hand-off.
           const expected = body.firstArrival;
-          if (state || body.payload || source.fingerprint !== expected.fingerprint || source.grant.total !== expected.total) {
+          const guest = state && activeProfile(state);
+          const correctTarget = expected.guestId
+            ? guest?.id === expected.guestId && isUnstartedBookGuest(guest) && Object.keys(state.profiles).length === 1
+            : !state;
+          if (!correctTarget || body.payload || source.fingerprint !== expected.fingerprint || source.grant.total !== expected.total) {
             throw new GameApiError("存档已变化，请回到经典版核对启程礼后再切换。", { status: 409, code: "LEGACY_PREVIEW_CHANGED" });
           }
-          assertSafeToCreate();
-          state = emptyStoreState(timestamp);
+          if (!state) {
+            assertSafeToCreate();
+            state = emptyStoreState(timestamp);
+          }
         }
         const current = requireActive(state);
         if (current.legacyJoin) {
@@ -1478,6 +1485,7 @@ export function createLocalGameApi({
         // Lock / price / voucher / draw (叠张, 路标, 名单, 014 sever) / Book! / relics / luck / unlocks.
         // Throws PACK_LOCKED / INSUFFICIENT_COINS / PACK_UNAVAILABLE before anything is written.
         const settled = resolvePackOpen({
+          expectedCost: body.expectedCost,
           bookState: ctx.bookState,
           pack,
           catalog,

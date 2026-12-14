@@ -1,6 +1,6 @@
 import { createSnapshotStore } from "../storage/engine.js";
 import {
-  describeLegacyProfile, LEGACY_V1_SCOPE, V2_LOCAL_SCOPE, activeLegacyProfile, summarizeCollectionRecord,
+  describeLegacyProfile, LEGACY_V1_SCOPE, V2_LOCAL_SCOPE, activeLegacyProfile, isUnstartedBookGuest, summarizeCollectionRecord,
 } from "../../src/storage/legacy-bridge.js";
 
 // Never ask either game for auth/guest to discover its edition. That would
@@ -48,10 +48,23 @@ export function inspectCards(classic, book) {
     return { v1: { kind: "reserved" }, v2: v2.kind === "empty" ? v1 : v2, legacy: null };
   }
   const legacy = describeLegacyProfile(activeLegacyProfile(classic.state));
-  const join = book.state?.profiles?.[book.state?.activeProfileId]?.legacyJoin;
+  const profile = book.state?.profiles?.[book.state?.activeProfileId];
+  const join = profile?.legacyJoin;
+  if (isUnstartedBookGuest(profile) && Object.keys(book.state.profiles).length === 1) v2.unstarted = true;
   if (join) v2.joinedFrom = join.fingerprint;
   const claimed = join || book.state?.legacyClaims?.[legacy?.fingerprint];
   return { v1, v2, legacy: claimed ? null : legacy };
+}
+
+// The old global "invited" bit was set on mount, even on a background
+// render interrupted by a reload. Only a player decision counts now.
+export function invitationKey(userId) {
+  return `gi:edition:v2-dismissed:${userId}`;
+}
+
+export function canInvite(cards, current, switching) {
+  return current === "v1" && !switching && !cards.v1.server && !cards.v2.server &&
+    cards.v1.kind === "saved" && (cards.v2.kind === "empty" || cards.v2.unstarted === true);
 }
 
 export function chooseEdition(cards, { selected, preview = false, switchTo, savedId } = {}) {

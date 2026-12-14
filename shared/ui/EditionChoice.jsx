@@ -30,7 +30,7 @@ function GrantDetails({ legacy, Coin }) {
     <details>
       <summary>查看换算明细</summary>
       {parts.map(([label, amount]) => <div key={label}><span>{label}</span><b><Coin size="sm" /> +{fmt(amount)}</b></div>)}
-      <small>合计最低 <Coin size="sm" /> {fmt(grant.minFloor)}，最高 <Coin size="sm" /> {fmt(grant.maxCap)}。仅首次创建时发放，不扣除 V1 金币。</small>
+      <small>合计最低 <Coin size="sm" /> {fmt(grant.minFloor)}，最高 <Coin size="sm" /> {fmt(grant.maxCap)}。仅首次加入时发放，不扣除 V1 金币。</small>
     </details>
   </div>;
 }
@@ -50,7 +50,6 @@ export default function EditionChoice({ Coin, onLater, beforeChange, revision })
     editions.inspect().then((result) => {
       if (!active) return;
       setCards(result);
-      if (onLater) editions.markInvited();
     }, () => { if (active) setError("记忆卡读取失败，请重试。"); });
     return () => { active = false; };
   }, [editions, attempt, revision, onLater]);
@@ -61,7 +60,8 @@ export default function EditionChoice({ Coin, onLater, beforeChange, revision })
   if (target?.kind === "reserved") return null;
   const creating = target?.kind === "empty" && !target.server;
   const unavailable = !target || (target.kind === "unreadable" && !target.server);
-  const gift = classic && creating ? cards.legacy : null;
+  const joining = classic && (creating || target?.unstarted);
+  const gift = joining ? cards.legacy : null;
   const title = classic ? "V2 冒险版" : "V1 经典版";
 
   async function change() {
@@ -82,7 +82,7 @@ export default function EditionChoice({ Coin, onLater, beforeChange, revision })
         <strong>{classic ? "V1 经典版" : "V2 冒险版"} · 当前游玩</strong>
         <span><CardSummary card={cards[editions.current]} Coin={Coin} /></span>
       </div>}
-      {classic && creating ? <>
+      {joining ? <>
         <div className="ed-feature">
           <img src="/art/icons/book.webp" width="62" height="62" alt="" />
           <div><strong>V2 · 让藏卡加入冒险</strong>
@@ -94,7 +94,7 @@ export default function EditionChoice({ Coin, onLater, beforeChange, revision })
         <strong>{title}</strong>
         <span><CardSummary card={target} Coin={Coin} /></span>
       </div>}
-      <p>{creating
+      <p>{creating || joining
         ? (classic ? "V1 的藏卡和余额完整保留。V2 从新图鉴开始，两个版本独立保存。" : "将创建独立的经典版存档，V2 进度保留。")
         : "两版各自保存进度，切换不会覆盖存档或重复发放启程礼。"}</p>
       {onLater && <p>随时可从右上角「游戏设置与记忆卡」切换版本。</p>}
@@ -104,7 +104,7 @@ export default function EditionChoice({ Coin, onLater, beforeChange, revision })
       {unavailable && (target || error)
         ? <button type="button" className="secondary" onClick={() => { setError(""); retry((n) => n + 1); }}>重新读取</button>
         : cards && <button type="button" className={onLater ? "gold-btn" : "secondary"} onClick={change} disabled={busy}>
-          {busy ? "正在切换…" : creating ? (classic ? "创建 V2 存档" : "创建 V1 存档") : `切换至 ${title}`}
+          {busy ? "正在切换…" : joining && !creating ? "加入 V2 冒险版" : creating ? (classic ? "创建 V2 存档" : "创建 V1 存档") : `切换至 ${title}`}
         </button>}
       {onLater && <button type="button" className="secondary" onClick={onLater} disabled={busy}>继续游玩 V1</button>}
     </div>

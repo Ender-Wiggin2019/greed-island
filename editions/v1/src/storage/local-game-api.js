@@ -1151,6 +1151,9 @@ export function createLocalGameApi({
         if (body.count !== undefined && body.count !== pack.cardsPerPack) {
           throw new GameApiError(`A pack always contains ${pack.cardsPerPack} cards`, { status: 400, code: "FIXED_PACK_SIZE" });
         }
+        if (body.expectedCost !== undefined && body.expectedCost !== pack.cost) {
+          throw new GameApiError("卡包价格或赠包数量已变化，请重新选包。", { status: 409, code: "PACK_PRICE_CHANGED" });
+        }
         if (current.coins < pack.cost) {
           throw new GameApiError("Not enough coins for this pack", { status: 409, code: "INSUFFICIENT_COINS", details: { required: pack.cost } });
         }

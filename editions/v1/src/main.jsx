@@ -6,6 +6,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { previewPack, settleTornPack } from "../../../shared/storage/pack-checkout.js";
 import { recoverOpening } from "../../../shared/storage/opening-recovery.js";
 import { createRoot } from "react-dom/client";
 import {
@@ -189,8 +190,14 @@ function Game() {
   const [now, setNow] = useState(Date.now);
   const [storageBlock, setStorageBlock] = useState(null);
   const [volatileStorage, setVolatileStorage] = useState(false);
-  const [invite, setInvite] = useState(() => Boolean(window.giEditions?.invite));
-  const stayClassic = useCallback(() => { window.giEditions?.markInvited(); setInvite(false); }, []);
+  const [dismissedInvite, setDismissedInvite] = useState(null);
+  const playerId = session?.user?.id;
+  const invite = useMemo(() => playerId && playerId !== dismissedInvite &&
+    window.giEditions?.shouldInvite(playerId), [playerId, dismissedInvite]);
+  const stayClassic = useCallback(() => {
+    window.giEditions?.dismissInvite(playerId);
+    setDismissedInvite(playerId);
+  }, [playerId]);
   const [unreadNotices, setUnreadNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const updateReady = useSyncExternalStore(subscribeUpdateReady, isUpdateReady);
@@ -481,14 +488,14 @@ function Game() {
   }, []);
 
   const retryOpeningPreload = useCallback(() => {
-    if (!opening) return;
+    if (!opening || opening.preview) return;
     startOpeningPreload(opening);
   }, [opening, startOpeningPreload]);
 
   // A frame change from another tab must run the same opening through the
   // gate again; the selected frame's card-back/template assets are different.
   useEffect(() => {
-    if (!opening) return;
+    if (!opening || opening.preview) return;
     if (
       preloadState?.openingKey === openingKeyOf(opening) &&
       preloadState?.frame === frame
@@ -509,23 +516,25 @@ function Game() {
     };
   }, []);
 
-  async function buy(pack) {
-    if (buyLock.current || !session) return;
-    buyLock.current = true;
-    setBusy(pack.id);
+  function buy(pack, expectedCost = pack.cost) {
+    if (buyLock.current || !session?.user?.id || parsePage() !== "shop") return;
+    // "Again" finishes the previous receipt, then presents a new sealed
+    // wrapper. Closing that wrapper is free and cannot replay the last pack.
+    if (opening) closeOpening();
     setError("");
-    const storage = "gi:purchase:" + getStorageScope() + ":" + session.user.id + ":" + pack.id;
-    const key = safeSessionStorage((s) => s.getItem(storage)) || requestKey();
-    safeSessionStorage((s) => s.setItem(storage, key));
+    setOpening(previewPack(pack, expectedCost, session.user.id, requestKey()));
+  }
+
+  async function confirmTear() {
+    if (buyLock.current || !opening?.preview || parsePage() !== "shop") return;
+    buyLock.current = true;
+    setBusy(opening.pack.id);
+    setError("");
     try {
-      const result = await api("packs/" + pack.id + "/open", {
-        method: "POST",
-        headers: { "Idempotency-Key": key },
-        body: { expectedUserId: session.user.id },
+      const result = await settleTornPack(opening, {
+        api, scope: getStorageScope(), storage: safeSessionStorage, confirm: recordConfirmedOpening,
       });
-      recordConfirmedOpening(result);
-      safeSessionStorage((s) => s.removeItem(storage));
-      playCoinSpend();
+      if (Number(result.pack?.cost) > 0 && !result.replayed) playCoinSpend();
       if (
         Array.isArray(result?.cards) &&
         result.cards.some((c) => c?.variant === "alt" || c?.rank === "SS" || c?.rank === "S")
@@ -537,7 +546,7 @@ function Game() {
       // current route is the shop; returning there before the response lands
       // should still show this exact idempotent result.
       if (parsePage() === "shop") {
-        setOpening(result);
+        setOpening({ ...result, stageKey: opening.stageKey });
         startOpeningPreload(result);
       }
       if (result?.luckReset && Array.isArray(result.floorContributors) && result.floorContributors.length > 0) {
@@ -554,11 +563,11 @@ function Game() {
       }));
       await refresh();
     } catch (e) {
-      if (e.code === "SESSION_CHANGED" || e.status === 401) {
+      // A failed refresh after an acknowledged purchase must not discard
+      // the confirmed stage. Only remove the still-unpaid wrapper.
+      setOpening((current) => current === opening ? null : current);
+      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.status === 401) {
         await refresh().catch(() => {});
-      }
-      if (e.status && e.status < 500) {
-        safeSessionStorage((s) => s.removeItem(storage));
       }
       setError(e.message);
     } finally {
@@ -930,7 +939,7 @@ function Game() {
     collectibleCount > 0
       ? Math.round((ownedTypes / collectibleCount) * 100)
       : 0;
-  const activePreloadState = opening
+  const activePreloadState = opening && !opening.preview
     ? preloadState?.openingKey === openingKeyOf(opening) && preloadState?.frame === frame
       ? preloadState
       : {
@@ -1153,7 +1162,7 @@ function Game() {
                   </button>
                 </div>
                 {packs.length > 0 && (
-                  <PackCounter packs={packs} coins={displayedCoins} busy={Boolean(busy) || !session}
+                  <PackCounter packs={packs} coins={displayedCoins} busy={Boolean(busy || opening) || !session}
                     pendingId={busy} buy={buy} preview={(pack) => setModal({ type: "pool", pack })} />
                 )}
               </section>
@@ -1370,7 +1379,7 @@ function Game() {
         {/* Full-Screen Booster Opening Stage */}
         {opening && (
           <Opening
-            key={opening.openingId}
+            key={opening.stageKey ?? opening.openingId}
             storyProgress={storyProgress}
             inspecting={Boolean(detail)}
             opening={opening}
@@ -1381,6 +1390,7 @@ function Game() {
             preloadState={activePreloadState}
             onRetryPreload={retryOpeningPreload}
             onWelcomeCoinsProgress={handleWelcomeCoinsProgress}
+            onTear={confirmTear}
             onBuyAgain={buy}
             onInspect={showDetail}
             onClose={closeOpening}
@@ -1507,7 +1517,7 @@ function Game() {
             </div>
           </Dialog>
         ) : invite && init === "ready" && session?.starterClaimed && !opening && !busy &&
-          !diceStageOpen && !modal && page === "shop" ? (
+          !diceStageOpen && !detail && !modal && !["help", "recover", "admin"].includes(page) ? (
           <Dialog title="加入新版冒险吗？" onClose={stayClassic}>
             <EditionChoice Coin={Coin} onLater={stayClassic} />
           </Dialog>

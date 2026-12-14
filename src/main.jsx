@@ -6,6 +6,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { previewPack, settleTornPack } from "../shared/storage/pack-checkout.js";
 import { recoverOpening } from "../shared/storage/opening-recovery.js";
 import { createRoot } from "react-dom/client";
 import { isRetiredPack } from "./pack-ladder.js";
@@ -536,14 +537,14 @@ function Game({ fromTitle }) {
   }, []);
 
   const retryOpeningPreload = useCallback(() => {
-    if (!opening) return;
+    if (!opening || opening.preview) return;
     startOpeningPreload(opening);
   }, [opening, startOpeningPreload]);
 
   // A frame change from another tab must run the same opening through the
   // gate again; the selected frame's card-back/template assets are different.
   useEffect(() => {
-    if (!opening) return;
+    if (!opening || opening.preview) return;
     if (
       preloadState?.openingKey === openingKeyOf(opening) &&
       preloadState?.frame === frame
@@ -564,23 +565,25 @@ function Game({ fromTitle }) {
     };
   }, []);
 
-  async function buy(pack) {
-    if (buyLock.current || !session) return;
-    buyLock.current = true;
-    setBusy(pack.id);
+  function buy(pack, expectedCost = pack.cost) {
+    if (buyLock.current || !session?.user?.id || parsePage() !== "shop") return;
+    // "Again" finishes the previous receipt, then presents a new sealed
+    // wrapper. Closing that wrapper is free and cannot replay the last pack.
+    if (opening) closeOpening();
     setError("");
-    const storage = "gi:purchase:" + getStorageScope() + ":" + session.user.id + ":" + pack.id;
-    const key = safeSessionStorage((s) => s.getItem(storage)) || requestKey();
-    safeSessionStorage((s) => s.setItem(storage, key));
+    setOpening(previewPack(pack, expectedCost, session.user.id, requestKey()));
+  }
+
+  async function confirmTear() {
+    if (buyLock.current || !opening?.preview || parsePage() !== "shop") return;
+    buyLock.current = true;
+    setBusy(opening.pack.id);
+    setError("");
     try {
-      const result = await api("packs/" + pack.id + "/open", {
-        method: "POST",
-        headers: { "Idempotency-Key": key },
-        body: { expectedUserId: session.user.id },
+      const result = await settleTornPack(opening, {
+        api, scope: getStorageScope(), storage: safeSessionStorage, confirm: recordConfirmedOpening,
       });
-      recordConfirmedOpening(result);
-      safeSessionStorage((s) => s.removeItem(storage));
-      playCoinSpend();
+      if (Number(result.pack?.cost) > 0 && !result.replayed) playCoinSpend();
       if (
         Array.isArray(result?.cards) &&
         result.cards.some((c) => c?.variant === "alt" || c?.rank === "SS" || c?.rank === "S")
@@ -592,7 +595,7 @@ function Game({ fromTitle }) {
       // current route is the shop; returning there before the response lands
       // should still show this exact idempotent result.
       if (parsePage() === "shop") {
-        setOpening(result);
+        setOpening({ ...result, stageKey: opening.stageKey });
         startOpeningPreload(result);
       }
       if (result?.luckReset && Array.isArray(result.floorContributors) && result.floorContributors.length > 0) {
@@ -628,11 +631,11 @@ function Game({ fromTitle }) {
       }
       await refresh();
     } catch (e) {
-      if (e.code === "SESSION_CHANGED" || e.status === 401) {
+      // A failed refresh after an acknowledged purchase must not discard
+      // the confirmed stage. Only remove the still-unpaid wrapper.
+      setOpening((current) => current === opening ? null : current);
+      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.status === 401) {
         await refresh().catch(() => {});
-      }
-      if (e.status && e.status < 500) {
-        safeSessionStorage((s) => s.removeItem(storage));
       }
       setError(e.message);
     } finally {
@@ -1517,14 +1520,14 @@ function Game({ fromTitle }) {
     for (const id of pendingUnlockIds) await ackUnlock(id);
   };
   const dismissUnlock = ackAllUnlocks;
-  // 【立即拆开】: acknowledge all, then open the first gifted pack (the free
-  // voucher is spent automatically by the pack route).
+  // Acknowledge the unlock, then show a sealed gift. Never convert this
+  // action to a paid purchase if another tab already used the voucher.
   const openUnlockedPack = async () => {
-    const first = unlockEntries.find((entry) => entry.gifted !== false) || unlockEntries[0];
+    const first = unlockEntries.find((entry) => entry.gifted !== false);
     if (!first) return;
     await ackAllUnlocks();
     const pack = packsById.get(first.id);
-    if (pack) await buy(pack);
+    if (pack) buy(pack, 0);
   };
   // "Something to do here" signals for the tab bar / journey strip.
   const activeTrip = adventure?.battle
@@ -1599,7 +1602,7 @@ function Game({ fromTitle }) {
         ? Math.max(0, Math.min(1, 1 - livePocket.nextInMs / livePocket.intervalMs))
         : 0
     : 0;
-  const activePreloadState = opening
+  const activePreloadState = opening && !opening.preview
     ? preloadState?.openingKey === openingKeyOf(opening) && preloadState?.frame === frame
       ? preloadState
       : {
@@ -1842,7 +1845,7 @@ function Game({ fromTitle }) {
                   <PackCounter
                     packs={packs}
                     coins={displayedCoins}
-                    busy={Boolean(busy) || !session}
+                    busy={Boolean(busy || opening) || !session}
                     pendingId={busy}
                     buy={buy}
                     preview={(pack) => setModal({ type: "pool", pack })}
@@ -2038,7 +2041,7 @@ function Game({ fromTitle }) {
         {/* Full-Screen Booster Opening Stage */}
         {opening && (
           <Opening
-            key={opening.openingId}
+            key={opening.stageKey ?? opening.openingId}
             storyProgress={storyProgress}
             inspecting={Boolean(detail)}
             opening={opening}
@@ -2049,6 +2052,7 @@ function Game({ fromTitle }) {
             byId={byId}
             preloadState={activePreloadState}
             onRetryPreload={retryOpeningPreload}
+            onTear={confirmTear}
             onBuyAgain={buy}
             onInspect={showDetail}
             onClose={closeOpening}

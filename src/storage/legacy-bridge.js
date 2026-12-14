@@ -130,6 +130,15 @@ function isV2Profile(profile) {
   return Boolean(profile?.bookState && typeof profile.bookState === "object" && profile.bookState.bookVersion != null);
 }
 
+// Simply visiting the old preview could create an empty guest. Offer the
+// invitation for that guest too, but never replace it or another profile.
+export function isUnstartedBookGuest(profile) {
+  return Boolean(profile?.id && profile.kind === "guest" && !profile.username &&
+    !profile.starterClaimed && !profile.legacyJoin && !profile.bookState?.islandPass &&
+    profile.coins === 0 && Array.isArray(profile.openings) && profile.openings.length === 0 &&
+    profile.collection && Object.keys(profile.collection).length === 0);
+}
+
 /** Live, on-device invitations must never spend an inactive player's progress.
  * A standalone archive can still use pickLegacyProfile to recover an older save. */
 export function activeLegacyProfile(state) {

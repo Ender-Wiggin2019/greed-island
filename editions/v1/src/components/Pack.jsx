@@ -220,7 +220,7 @@ export default function PackCounter({ packs, coins, busy, pendingId, buy, previe
 
       <div className="counter-well">
         <button type="button" className="counter-pack" key={pack.id}
-          disabled={busy || !affordable} aria-label={`购买并拆封${meta.title}，${pack.cost} 金币`}
+          disabled={busy || !affordable} aria-label={`取出${meta.title}，撕开时支付 ${pack.cost} 金币`}
           onClick={purchase} onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}>
           <PackArt id={pack.id} />
         </button>
@@ -236,7 +236,7 @@ export default function PackCounter({ packs, coins, busy, pendingId, buy, previe
         </div>
         <button type="button" className="buy counter-buy" onClick={purchase} disabled={busy || !affordable}>
           <ShoppingBag size={16} />
-          <span>{pendingId === pack.id ? "正在取包…" : affordable ? "购买拆封" : "金币不足"}</span>
+          <span>{pendingId === pack.id ? "正在取包…" : affordable ? "取出卡包" : "金币不足"}</span>
           <span className="button-cost"><Coin size="sm" />{pack.cost}</span>
         </button>
         <button type="button" className="counter-pool" aria-label={"查看" + meta.title + "卡池"}

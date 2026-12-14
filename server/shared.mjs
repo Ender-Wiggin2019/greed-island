@@ -1448,6 +1448,7 @@ export function createRuntime(options) {
         let result;
         try {
           result = resolvePackOpen({
+            expectedCost: body.expectedCost,
             bookState: ctx.bookState,
             pack,
             catalog: cards,

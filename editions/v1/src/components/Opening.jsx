@@ -16,6 +16,8 @@ import CardFace, { CardBack } from "./CardFace";
 import CardStoryNotes from "./CardStoryNotes";
 import CoinShowerCanvas from "./CoinShowerCanvas";
 import ImageShareModal from "./ImageShareModal";
+import Dialog from "./Dialog";
+import { useOpeningExit } from "../../../../shared/ui/OpeningExit.jsx";
 import { Coin, PackArt } from "./Pack";
 import { GreedRingGlyph, RaritySealSvg } from "./IslandGlyphs";
 import { BurstCanvas } from "./AmbientField";
@@ -93,11 +95,13 @@ export default function Opening({
   onRetryPreload = null,
   onRetryOpeningAssets = null,
   onWelcomeCoinsProgress = null,
+  onTear,
   onBuyAgain,
   onInspect,
   onClose,
 }) {
   const id = opening.pack.id;
+  const stageKey = opening.stageKey ?? opening.openingId;
   const isStarter = id === "starter";
   const isMilestonePassbook = id === "milestone-passbook";
   const isMilestoneDice = id === "milestone-dice";
@@ -167,7 +171,8 @@ export default function Opening({
     slotStepTimersRef.current.clear();
   }, []);
 
-  // Reset cleanly if user hits "Buy Again" and openingId changes
+  // The sealed preview and its receipt share a stage key. Receiving the
+  // paid result must not reset the tear or remount the animation.
   useEffect(() => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
@@ -202,7 +207,7 @@ export default function Opening({
     setTextCopied(false);
     setSharingImage(false);
     setShareImageModal(null);
-  }, [clearAllSlotTimers, opening.openingId]);
+  }, [clearAllSlotTimers, stageKey]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -232,13 +237,6 @@ export default function Opening({
     };
   }, [clearAllSlotTimers]);
 
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const queueTimer = useCallback((fn, ms) => {
     const t = setTimeout(fn, ms);
@@ -280,7 +278,7 @@ export default function Opening({
     total: 0,
     error: "",
   };
-  const assetsReady = assets.status === "ready";
+  const assetsReady = !opening.preview && assets.status === "ready";
   const [slowArt, setSlowArt] = useState(false);
   useEffect(() => {
     if (step !== "charging" || assets.status !== "loading") {
@@ -382,6 +380,10 @@ export default function Opening({
   const completeRip = useCallback(() => {
     if (rippingRef.current) return;
     rippingRef.current = true;
+    cancelAnimationFrame(autoRipRaf.current);
+    autoRipRaf.current = 0;
+    dragRef.current.active = false;
+    if (opening.preview) void onTear();
     burstStartedRef.current = false;
     setTearProgress(1);
     setStep("charging");
@@ -398,7 +400,13 @@ export default function Opening({
     queueTimer(() => {
       setChargeReady(true);
     }, reduced ? 20 : 780);
-  }, [queueTimer]);
+  }, [queueTimer, opening.preview, onTear]);
+
+  // A recovered purchase was already torn and charged. Resume at the
+  // charge animation without another gesture or another purchase call.
+  useEffect(() => {
+    if (!opening.preview && !isStarter && !isMilestone && !rippingRef.current) completeRip();
+  }, [opening.preview, isStarter, isMilestone, completeRip]);
 
   // Continuous live energy sparks leaking from the shaking pack seam while charging!
   useEffect(() => {
@@ -518,7 +526,7 @@ export default function Opening({
   }, [id, sharingImage]);
 
   const triggerAutoRip = useCallback(() => {
-    if (step !== "sealed" || rippingRef.current) return;
+    if (step !== "sealed" || rippingRef.current || autoRipRaf.current) return;
     playClick();
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
@@ -562,11 +570,11 @@ export default function Opening({
   }, [completeRip, id, step]);
 
   function onTearPointerDown(e) {
-    if (step !== "sealed" || rippingRef.current || !e.isPrimary || e.button !== 0) return;
+    if (step !== "sealed" || rippingRef.current || autoRipRaf.current || !e.isPrimary || e.button !== 0 || e.target.closest("button")) return;
     const box = e.currentTarget.getBoundingClientRect();
     dragRef.current = {
       active: true,
-      tapEligible: Boolean(e.target.closest(".tear-pack-wrap")),
+      tapEligible: !opening.preview && Boolean(e.target.closest(".tear-pack-wrap")),
       startX: e.clientX,
       startY: e.clientY,
       width: Math.max(120, Math.min(240, box.width * 0.42)),
@@ -623,7 +631,7 @@ export default function Opening({
   function onTearPointerCancel() {
     dragRef.current.active = false;
     dragRef.current.tapEligible = false;
-    if (step === "sealed" && !rippingRef.current) {
+    if (step === "sealed" && !rippingRef.current && !autoRipRaf.current) {
       dragRef.current.progress = 0;
       setTearProgress(0);
     }
@@ -1133,6 +1141,12 @@ export default function Opening({
   const canBuyAgain =
     Boolean(onBuyAgain && packConfig) && coins >= (packConfig?.cost ?? Infinity) && !busy;
 
+  const settling = (step === "charging" && (opening.preview || (!slowArt && assets.status !== "error"))) ||
+    step === "burst";
+  const { requestClose, exitDialog } = useOpeningExit({
+    preview: opening.preview, done, settling, onClose, Dialog, classic: true,
+  });
+
   return (
     <div
       ref={stageRef}
@@ -1191,9 +1205,10 @@ export default function Opening({
             type="button"
             className="opening-close-btn"
             ref={closeButtonRef}
+            disabled={settling}
             onClick={() => {
               playClick();
-              onClose?.();
+              requestClose();
             }}
             aria-label="关闭开包舞台"
           >
@@ -1201,6 +1216,7 @@ export default function Opening({
           </button>
         </div>
       </header>
+      {exitDialog}
 
       {/* Rarity Celebration Callout Toast */}
       {callout && (!single || !noted) && (
@@ -1306,7 +1322,7 @@ export default function Opening({
                       ? "累计拆包满 10 包达成！轻点或滑动撕开十包里程碑礼"
                       : isMilestoneDice
                         ? "累计拆包满 20 包达成！轻点或滑动撕开二十包里程碑礼"
-                        : "轻点卡包，或沿封口横向撕开"}
+                        : "横向撕开才扣费，关闭可取消"}
                 </span>
                 <ChevronsRight size={15} className="tear-chevron-anim" />
               </div>
@@ -1317,8 +1333,8 @@ export default function Opening({
 
             {step === "charging" && slowArt && assets.status === "loading" && (
               <div className="opening-asset-readiness" role="status">
-                <strong>已保存开包结果，正在载入卡面</strong>
-                <span>{assets.loaded} / {assets.total}</span>
+                <strong>{opening.preview ? "正在确认开包…" : "已保存开包结果，正在载入卡面"}</strong>
+                {!opening.preview && <span>{assets.loaded} / {assets.total}</span>}
                 <div className="readiness-progress"><i style={{ transform: `scaleX(${assetProgress})` }} /></div>
               </div>
             )}
@@ -1619,7 +1635,7 @@ export default function Opening({
                     ? "一键撕开十包里程碑礼"
                     : isMilestoneDice
                       ? "一键撕开二十包里程碑礼"
-                      : "一键撕开封口"}
+                      : <>撕开并支付 <Coin size="sm" /> {opening.expectedCost}</>}
               </span>
               <ChevronsRight size={16} />
             </button>

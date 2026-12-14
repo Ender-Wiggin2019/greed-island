@@ -15,6 +15,7 @@ import {
 import useSpringTilt from "../utils/useSpringTilt";
 import { ILLUSTRATED_CARD_BACK_URL } from "../card-frames";
 import { playClick, playHoverTick, playLockedTap } from "../utils/sound";
+import { defaultShopPack, orderShopPacks } from "../utils/pack-order";
 import { AffixPrismGlyph, BrassPadlockGlyph } from "./IslandGlyphs";
 import { CoinText } from "./CoinText";
 import "../styles/shop-art.css";
@@ -32,7 +33,8 @@ export { Coin };
  *                    gifted, conditions: [{ kind?, label, value, target, done }], best }]
  *                    Optional: old sessions fall back to `unlockedPacks` + static ladder labels.
  *   coins busy pendingId
- *   buy(pack)      — purchase / open the selected pack
+ *   buy(pack, chargeCost) — hand the selected pack to the opening stage; the
+ *                           charge is settled when the tear is completed
  *   preview(pack)  — open the pool dialog
  *   unlockedPacks  — session.book.unlockedPacks (fallback + union with the ladder)
  *   freePacks      — { [packId]: n } free vouchers
@@ -281,17 +283,6 @@ function ladderIndex(id) {
   return LADDER_ORDER.has(id) ? LADDER_ORDER.get(id) : Number.MAX_SAFE_INTEGER;
 }
 
-/* Rail order for unlocked packs: rarest first, so every new unlock lands at
- * the front of the rail. Mostly the ladder reversed, except the 稀有包
- * (SS/S/A only) outranks the three-card 指定三连. Packs outside the ladder
- * (milestone wrappers) go last. */
-const RAIL_RARITY_ORDER = ["full_art", "rare", "slot_trio", "pure_slot", "spell", "dorias", "relic"];
-const RAIL_RANK = new Map(RAIL_RARITY_ORDER.map((id, idx) => [id, idx]));
-function railRank(id) {
-  if (RAIL_RANK.has(id)) return RAIL_RANK.get(id);
-  return LADDER_ORDER.has(id) ? -1 : Number.MAX_SAFE_INTEGER;
-}
-
 /* Lock-slot view model: live ladder entry when the session has one, else the
  * static ladder labels without progress numbers. */
 function lockEntryFor(def, live) {
@@ -532,7 +523,10 @@ export function effectiveRateForPack(packId, discountRate = 0, streakDiscount = 
     ? activeTempBuffs.find((b) => b?.kind === "reserved_discount" && b.packId === packId && (b.chargesLeft ?? 1) > 0)
     : null;
   const reservedRate = reserved ? Math.max(0, Number(reserved.value) || 0) / 100 : 0;
-  return Math.min(0.8, Math.max(base, streak, reservedRate, Math.min(0.3, base + streak)));
+  const deckRate = streakDiscount?.packId === packId
+    ? streakDiscount.deckRate ?? Math.min(0.3, base + streak)
+    : 0;
+  return Math.min(0.8, Math.max(base, reservedRate, deckRate));
 }
 
 export default function PackCounter({
@@ -586,10 +580,7 @@ export default function PackCounter({
 
   const visiblePacks = useMemo(() => {
     const list = safePacks.filter((entry) => !LADDER_ORDER.has(entry.id) || openIds.has(entry.id));
-    return list
-      .map((entry, idx) => ({ entry, idx }))
-      .sort((a, b) => railRank(a.entry.id) - railRank(b.entry.id) || a.idx - b.idx)
-      .map(({ entry }) => entry);
+    return orderShopPacks(list);
   }, [safePacks, openIds]);
 
   // Next 1–2 locked packs in ladder order (only packs this catalogue sells).
@@ -606,9 +597,9 @@ export default function PackCounter({
   const defaultId = useMemo(() => {
     const canOpen = (entry) => {
       const rate = effectiveRateForPack(entry.id, discountRate, streakDiscount, activeTempBuffs);
-      return Number(freePacks?.[entry.id] || 0) > 0 || coins >= effectivePackCost(entry.cost, rate, { maxRate: 0.8 });
+      return coins >= effectivePackCost(entry.cost, rate, { maxRate: 0.8 });
     };
-    return (visiblePacks.find(canOpen) || visiblePacks[visiblePacks.length - 1])?.id ?? null;
+    return defaultShopPack(visiblePacks, freePacks, canOpen)?.id ?? null;
   }, [visiblePacks, freePacks, coins, discountRate, streakDiscount, activeTempBuffs]);
   const pack =
     visiblePacks.find(({ id }) => id === selectedId) ||
@@ -698,7 +689,7 @@ export default function PackCounter({
     if (busy || !affordable) return;
     playClick();
     setSelectedId(pack.id); // keep this pack selected once coins / vouchers change
-    buy(pack);
+    buy(pack, chargeCost);
   };
 
   const toggleLock = (id) => {
@@ -716,9 +707,9 @@ export default function PackCounter({
     pendingId === pack.id
       ? "正在取包…"
       : freeCount > 0
-        ? freeCount > 1 ? `免费拆封 ×${freeCount}` : "免费拆封"
+        ? freeCount > 1 ? `取出免费卡包 ×${freeCount}` : "取出免费卡包"
         : affordable
-          ? "购买拆封"
+          ? "取出卡包"
           : "金币不足";
 
   return (
@@ -827,7 +818,7 @@ export default function PackCounter({
             className={"counter-pack" + (isFresh ? " is-fresh" : "") + (hasSkullXray ? " is-skull-xray" : "")}
             key={pack.id}
             disabled={busy || !affordable}
-            aria-label={freeCount > 0 ? `免费拆封${meta.title}` : `购买并拆封${meta.title}，${chargeCost} 金币`}
+            aria-label={freeCount > 0 ? `取出免费${meta.title}` : `取出${meta.title}，撕开时支付 ${chargeCost} 金币`}
             onClick={purchase}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
           >

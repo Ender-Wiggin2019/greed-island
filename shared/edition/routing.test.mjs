@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chooseEdition, inspectCards, readCards } from "./routing.js";
+import { canInvite, chooseEdition, inspectCards, invitationKey, readCards } from "./routing.js";
 import { __resetStorageForTests, createMemorySnapshotStore } from "../storage/engine.js";
 import { withFakeBrowserStorage } from "../storage/fake-idb.helper.mjs";
 import { createLocalGameApi as classicApi } from "../../editions/v1/src/storage/local-game-api.js";
@@ -123,3 +123,59 @@ for (const [edition, factory] of [["v1", classicApi], ["v2", bookApi]]) {
     assert.equal(writes,0);
   });
 }
+
+test("V1 invitations are scoped to a profile, never suppressed by mount-time legacy markers", () => {
+  const cards = inspectCards(old, empty);
+  assert.ok(canInvite(cards, "v1", null));
+  assert.notEqual(invitationKey("original"), "gi:edition:invited");
+  assert.notEqual(invitationKey("original"), invitationKey("second"));
+  assert.equal(canInvite(cards, "v1", { to: "v1" }), false);
+  assert.equal(canInvite(cards, "v2", null), false);
+  assert.equal(canInvite(inspectCards(old, broken), "v1", null), false);
+  assert.equal(canInvite(inspectCards(old, book), "v1", null), false);
+});
+
+test("visiting the old preview without playing does not hide the V1 invitation or replace the preview profile", async () => {
+  __resetStorageForTests();
+  await withFakeBrowserStorage(async ({ indexedDB }) => {
+    const classic = classicApi();
+    await classic("auth/guest", post());
+    await classic("starter/open", post());
+    const read = readCards();
+    const v2 = bookApi();
+    const { user } = await v2("auth/guest", post());
+    const rows = indexedDB.databases.get("greed-island-browser").stores.get("snapshots").rows;
+    const before = structuredClone(rows.get("local"));
+    const cards = await read();
+    assert.equal(cards.v2.unstarted, true);
+    assert.equal(canInvite(cards, "v1", null), true);
+    const firstArrival = { guestId: user.id, fingerprint: cards.legacy.fingerprint, total: cards.legacy.grant.total };
+    await assert.rejects(v2("legacy/join", post({ firstArrival: { ...firstArrival, guestId: "other" } })),
+      { code: "LEGACY_PREVIEW_CHANGED" });
+    const joined = await v2("legacy/join", post({ firstArrival }));
+    assert.equal(joined.session.user.id, user.id);
+    assert.equal(joined.session.coins, firstArrival.total);
+    assert.equal(canInvite(await read(), "v1", null), false);
+    await assert.rejects(v2("legacy/join", post({ firstArrival })), { code: "LEGACY_PREVIEW_CHANGED" });
+    assert.deepEqual(rows.get("local"), before);
+  });
+});
+
+test("a preview guest who registered in another tab cannot receive a stale automatic grant", async () => {
+  __resetStorageForTests();
+  await withFakeBrowserStorage(async () => {
+    const classic = classicApi();
+    await classic("auth/guest", post());
+    await classic("starter/open", post());
+    const v2 = bookApi();
+    const { user } = await v2("auth/guest", post());
+    const read = readCards();
+    const { legacy } = await read();
+    await v2("intro/register", post({ name: "旅人", portrait: "kurapika", expectedUserId: user.id }));
+    assert.equal(canInvite(await read(), "v1", null), false);
+    await assert.rejects(v2("legacy/join", post({ firstArrival: {
+      guestId: user.id, fingerprint: legacy.fingerprint, total: legacy.grant.total,
+    } })), { code: "LEGACY_PREVIEW_CHANGED" });
+    assert.equal((await v2("auth/me")).coins, 0);
+  });
+});
