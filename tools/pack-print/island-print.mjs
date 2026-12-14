@@ -112,7 +112,7 @@ export function stereoLettering() {
   return `
     <g transform="translate(512 235)">${markArt(431)}</g>
     <g transform="translate(512 0)">
-      <g transform="translate(0 993) scale(1 1.22)">${seriesName(pack.name, 663, true)}</g>
+      <g transform="translate(0 993) scale(1 1.22)">${seriesName(pack.name, 663, true, "stereo")}</g>
       ${wakes}
       <path d="M0 1159Q2 1175 16 1178Q2 1181 0 1197Q-2 1181-16 1178Q-2 1175 0 1159Z" fill="#fff5bc"/>
       <g text-anchor="middle" font-family="GI Display" paint-order="stroke" stroke="#051442" stroke-width="8" stroke-linejoin="round">

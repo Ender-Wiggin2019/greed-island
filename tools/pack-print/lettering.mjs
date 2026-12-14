@@ -134,20 +134,34 @@ function cast(paths, finish, raised) {
   </g>`;
 }
 
-export function seriesName(text, width, raised = false) {
+export function seriesName(text, width, raised = false, finish = "ivory") {
   const advance = 113;
   const row = [...text].map((ch, i) => {
     if (!glyph[ch]) throw Error("Missing pack lettering for " + ch);
     return `<path d="${glyph[ch]}" transform="translate(${advance*i} 0)"/>`;
   }).join("");
   const units = (text.length-1)*advance+100;
-  return `<g transform="scale(${width/units}) translate(${-units/2} 0)" aria-label="${text}">
-    <defs><linearGradient id="ivory" x1="0" y1="0" x2=".16" y2="1">
+  const gradient = finish === "stereo" ? `
+    <linearGradient id="stereo-foil" x1="0" y1="0" x2=".92" y2="1">
+      <stop stop-color="#fff3bd"/>
+      <stop offset=".12" stop-color="#70f5e7"/>
+      <stop offset=".25" stop-color="#9aa8ff"/>
+      <stop offset=".39" stop-color="#f39ae9"/>
+      <stop offset=".5" stop-color="#fff5ca"/>
+      <stop offset=".62" stop-color="#ffc16d"/>
+      <stop offset=".76" stop-color="#69e9dc"/>
+      <stop offset=".9" stop-color="#b28cff"/>
+      <stop offset="1" stop-color="#ffe493"/>
+    </linearGradient>` : `
+    <linearGradient id="ivory" x1="0" y1="0" x2=".16" y2="1">
       <stop stop-color="#ffda72"/><stop offset=".18" stop-color="#fff2c0"/>
       <stop offset=".39" stop-color="#efffff"/><stop offset=".45" stop-color="#fff9d9"/>
       <stop offset=".49" stop-color="#ffdb91"/><stop offset=".62" stop-color="#ffebbc"/>
       <stop offset=".82" stop-color="#f5c582"/><stop offset="1" stop-color="#ffdf91"/>
-    </linearGradient></defs>
-    ${cast(row, "ivory", raised)}
+    </linearGradient>`;
+  const gradientId = finish === "stereo" ? "stereo-foil" : "ivory";
+  return `<g transform="scale(${width/units}) translate(${-units/2} 0)" aria-label="${text}">
+    <defs>${gradient}</defs>
+    ${cast(row, gradientId, raised)}
   </g>`;
 }

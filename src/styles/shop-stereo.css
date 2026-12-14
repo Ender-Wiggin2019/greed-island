@@ -125,16 +125,34 @@
   transform: translate3d(calc(var(--view-x) * var(--travel-x)),
     calc(var(--view-y) * var(--travel-y)), 0);
 }
-/* Use the moving letters themselves as the foil mask. The common stamp
-   sheet contains just the silver crimp for this pack. */
+/* Use the moving title plate itself as the foil mask. The common stamp sheet
+   contains just the silver crimp for this pack, so a fixed lettering pass
+   would double the title while the four plates are in flight. */
 .pack-stage.stereo_art .packet-lettering { display: none; }
 .stereo-title-glint {
   mask: var(--title-mask) center / 100% 100% no-repeat;
   -webkit-mask: var(--title-mask) center / 100% 100% no-repeat;
-  background: linear-gradient(113deg, transparent 36%, #f7a2ff 44%, #fff7cb 48%,
-    white 50%, #7affef 53%, transparent 62%) var(--pointer-x, 50%) 50% / 245% 100%;
-  mix-blend-mode: screen;
-  opacity: calc(.14 + var(--card-opacity, .4) * .42);
+  /* The title plate includes its cast shadow. Luminance masking keeps the
+     rainbow ink on the bright face instead of painting a halo over the keyline. */
+  mask-mode: luminance;
+  -webkit-mask-mode: luminance;
+  clip-path: polygon(10% 63%, 90% 63%, 90% 79%, 10% 79%);
+  background: repeating-linear-gradient(116deg,
+    var(--sun-hi), var(--paper) 2.6%, var(--sea-hi) 6%, var(--sky-hi) 9%,
+    var(--violet-hi) 12%, var(--pink) 15%, var(--cream) 19%, var(--sun-hi) 22%);
+  background-size: 147% 126%;
+  background-position: calc(var(--pointer-x, 50%) * 1.05) var(--pointer-y, 50%);
+  mix-blend-mode: color-dodge;
+  opacity: calc(.38 + var(--card-opacity, .4) * .48);
+  overflow: hidden;
+}
+.stereo-title-glint::after {
+  content: "";
+  position: absolute;
+  inset: 0 -20%;
+  background: linear-gradient(110deg, transparent 39%, var(--paper) 46%,
+    transparent 47%, var(--cream) 49%, white 51%, transparent 59%);
+  animation: packet-type-flash 5.8s ease-in-out infinite;
 }
 .stereo-window::after {
   content: "";
@@ -146,4 +164,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .stereo-window { display: none; }
+  .stereo-title-glint::after { animation: none; opacity: 0; }
 }
