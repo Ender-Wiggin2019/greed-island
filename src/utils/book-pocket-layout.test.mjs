@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { countEmptyBookPockets } from "../components/book/pocket-layout.js";
+import { bookEdgeScroll, countEmptyBookPockets } from "../components/book/pocket-layout.js";
 import { evaluateBookPipeline } from "../domain/book-pipeline.ts";
 
 test("Book! only renders whole-page empty pockets", () => {
@@ -55,4 +55,14 @@ test("a two-page card can push another card out even when it fits in its own pos
   assert.equal(preview.byCardId.get("062").active, true);
   assert.equal(preview.byCardId.get("011").active, false);
   assert.equal(preview.overCapacity, true);
+});
+
+test("a long press in the scroll band keeps the dock still until the user drags toward an edge", () => {
+  const scroll = y => bookEdgeScroll({ source: "binder", startY: 735, y }, 140, 724);
+  assert.equal(scroll(735), 0);
+  assert.equal(scroll(742), 0);
+  assert.equal(scroll(728), 0);
+  assert.equal(scroll(520), 0);
+  assert.ok(scroll(767) > 0);
+  assert.ok(scroll(90) < 0);
 });

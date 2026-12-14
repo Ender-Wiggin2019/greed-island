@@ -21,7 +21,7 @@ import {
 import { BookCoverArt, GreedEmblem, LockMark, PageDecor, SleeveShine, SleeveSilhouette, SpineRings, sparkPath } from "./book/BookArt";
 import BinderPager from "./book/BinderPager";
 import CardInspector from "./book/CardInspector";
-import { countEmptyBookPockets } from "./book/pocket-layout";
+import { bookEdgeScroll, countEmptyBookPockets } from "./book/pocket-layout";
 import { hasActionableHiddenEgg } from "./CardEasterEgg";
 import { GrowthTag, VaultTag, fmtNum } from "./book/SlotBadges";
 import {
@@ -1235,9 +1235,7 @@ export default function BookStage({
         // With the dock pinned at the top, only a finger lifted above it (over the HUD) scrolls up.
         if (dock && dock.height > 0 && dock.top < top && dock.bottom > r.top) top = Math.min(top, dock.top);
         const bottom = Math.min(r.bottom, window.innerHeight) - 120;
-        let v = 0;
-        if (d.y < top) v = -Math.min(22, Math.ceil((top - d.y) / 4) + 2);
-        else if (d.y > bottom) v = Math.min(22, Math.ceil((d.y - bottom) / 4) + 2);
+        const v = bookEdgeScroll(d, top, bottom);
         if (v !== 0) {
           const before = stage.scrollTop;
           stage.scrollTop = before + v;
@@ -1474,6 +1472,7 @@ export default function BookStage({
   useLayoutEffect(() => {
     if (!mobile && dragRef.current && incomingCardId) forgetDropBoxes(dragRef.current);
   }, [incomingCardId, mobile]);
+  const appendBlocked = incomingCardId && previewDeck === deck && !canAppend;
   const emptyCount = countEmptyBookPockets({
     occupiedCount: cells.length,
     emptyPages: pipeline.emptyPages,
@@ -2111,9 +2110,10 @@ export default function BookStage({
                         <button
                           type="button"
                           className={guideClass(guideHere, "gb-pocket is-empty" + (isHover ? " is-hover" : ""))}
+                          aria-disabled={appendBlocked || undefined}
                           onClick={tutorialPlace || newCardGuide ? placeGuidedCard : pointToBinder}
                           aria-label={
-                            tutorialPlace
+                            appendBlocked ? "这张卡需要更多页数" : tutorialPlace
                               ? `把脱拉A梦放入第 ${i + 1} 格`
                               : newCardGuide && activeNewGuideCard
                                 ? `把新卡「${activeNewGuideCard.name}」放入第 ${i + 1} 格`
@@ -2123,7 +2123,7 @@ export default function BookStage({
                           <span className="gb-pno" aria-hidden="true">{i + 1}</span>
                           <span className="gb-empty-plate">
                             <PocketSlotGlyph size={mobile ? 22 : 26} />
-                            <small>{isHover ? "放这里" : guideHere ? "拖入这里" : "放卡"}</small>
+                            <small>{appendBlocked ? "页数不够" : isHover ? "放这里" : guideHere ? "拖入这里" : "放卡"}</small>
                           </span>
                         </button>
                         <span className="gb-pfoot" aria-hidden="true" />
