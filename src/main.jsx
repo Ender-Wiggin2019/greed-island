@@ -13,8 +13,6 @@ import {
   Crown,
   Music,
   UserRound,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 import PackCounter, { Coin } from "./components/Pack";
 import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
@@ -63,6 +61,7 @@ import { AmbientField } from "./components/AmbientField";
 import IslandSettings from "./components/IslandSettings";
 import PlayerLicense from "./components/PlayerLicense";
 import FirstArrival from "./components/FirstArrival";
+import { SoundTitle, SoundToggle } from "./components/SoundControls";
 import { needsArrival } from "./island-pass";
 import {
   getLivePocket,
@@ -109,6 +108,7 @@ import {
 } from "./utils/book-guide";
 import { installGestureGuards } from "./utils/gestures";
 import {
+  hasSoundChoice,
   isMusicMuted,
   isSoundMuted,
   playClick,
@@ -118,7 +118,6 @@ import {
   subscribeMusic,
   subscribeSound,
   toggleMusicMuted,
-  toggleSoundMuted,
 } from "./utils/sound";
 import "./style.css";
 import "./styles/island-identity.css";
@@ -183,7 +182,7 @@ function Wordmark() {
   );
 }
 
-function Game() {
+function Game({ fromTitle }) {
   const { frame } = useCardFrame();
   const [page, setPage] = useState(parsePage);
   const pageRef = useRef(page);
@@ -231,7 +230,7 @@ function Game() {
   const [error, setError] = useState("");
   const [init, setInit] = useState("loading");
   const [attempt, setAttempt] = useState(0);
-  const [muted, setMuted] = useState(isSoundMuted);
+  const muted = useSyncExternalStore(subscribeSound, isSoundMuted);
   const [musicMuted, setMusicMutedState] = useState(isMusicMuted);
   const [backupMeta, setBackupMeta] = useState(readBackupMeta);
   const [localSaveCandidate, setLocalSaveCandidate] = useState(null);
@@ -263,7 +262,6 @@ function Game() {
   const pendingOpeningStorageRef = useRef(null);
 
   useEffect(() => installGestureGuards(), []);
-  useEffect(() => subscribeSound(setMuted), []);
   useEffect(() => subscribeMusic(setMusicMutedState), []);
 
   useEffect(() => {
@@ -1623,8 +1621,11 @@ function Game() {
   }, [session?.user?.isAdmin]);
 
   // Keep the existing save chooser, v1 migration prompt and recovery pages reachable.
-  if (init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
-      !["recover", "help", "admin"].includes(page) && legacyGate.status !== "pending") {
+  const showArrival = init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
+    !["recover", "help", "admin"].includes(page) && legacyGate.status !== "pending";
+  // Keep the title in place while we determine where this memory card starts.
+  if (fromTitle && (init === "loading" || (showArrival && !readyForStarter))) return <SoundTitle loading />;
+  if (showArrival) {
     if (!readyForStarter) return <main className="loading" role="status">正在读取记忆卡…</main>;
     return (
       <FirstArrival
@@ -1728,15 +1729,7 @@ function Game() {
                 <Music size={15} />
               </button>
 
-              <button
-                type="button"
-                className="hud-icon-btn"
-                title={muted ? "开启游戏音效" : "静音游戏音效"}
-                aria-label={muted ? "开启游戏音效" : "静音游戏音效"}
-                onClick={() => toggleSoundMuted()}
-              >
-                {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-              </button>
+              <SoundToggle />
 
               <a
                 className="hud-icon-btn gi-help-btn"
@@ -2447,6 +2440,9 @@ function subscribeRoute(listener) {
 function AppEntry() {
   const debugKind = React.useSyncExternalStore(subscribeRoute, debugRouteKind);
   const scope = React.useSyncExternalStore(subscribeConfig, getStorageScope);
+  const soundChosen = useSyncExternalStore(subscribeSound, hasSoundChoice);
+  const fromTitle = useRef(!soundChosen).current;
+  if (!debugKind && !soundChosen) return <SoundTitle />;
   return (
     <CardFrameProvider>
       {debugKind === "frame" ? (
@@ -2458,7 +2454,7 @@ function AppEntry() {
           <DuelDebug />
         </React.Suspense>
       ) : (
-        <Game key={scope} />
+        <Game key={scope} fromTitle={fromTitle} />
       )}
     </CardFrameProvider>
   );

@@ -29,6 +29,18 @@ function GlyphSvg({ size = 18, className = "", children, ...rest }) {
   );
 }
 
+export function SoundGlyph({ muted = false, size = 22 }) {
+  return (
+    <GlyphSvg size={size}>
+      <path d="M2.5 9h4L12 4v16l-5.5-5h-4z" fill="currentColor" fillOpacity=".15" />
+      <path d="M6.5 9v6" strokeWidth="1.15" />
+      {muted ? <path d="m16 9 5.5 6M21.5 9 16 15" /> : (
+        <path d="M15.5 8.5a5 5 0 0 1 0 7M18.4 5.6a9 9 0 0 1 0 12.8" />
+      )}
+    </GlyphSvg>
+  );
+}
+
 /** Iconic Greed Island four-point ring emblem (logo & collector book motif) */
 export function GreedRingGlyph({ size = 18, className = "" }) {
   return (

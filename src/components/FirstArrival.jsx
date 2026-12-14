@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS } from "../island-pass";
 import { playClick } from "../utils/sound";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
+import { SoundToggle } from "./SoundControls";
 import { portraits } from "./island-portraits";
 import "../styles/first-arrival.css";
 
@@ -145,6 +146,7 @@ export default function FirstArrival({
           <link rel="preload" as="image" href="/art/intro/masadora.webp" />
         </>}
         {scene === "city" && <Masadora onArrive={onArrive} error={error} busy={busy} />}
+        <SoundToggle />
       </section>
       {volatile && <p className="gi-arrival-storage" role="alert">当前浏览器无法保存进度，请开启本机存储。</p>}
     </main>

@@ -19,6 +19,10 @@
   background:radial-gradient(circle,var(--panel-hi) 1px,transparent 1.5px) center / 6px 6px,var(--night-800);
 }
 .gi-arrival-frame img { display:block; pointer-events:none; }
+.gi-arrival-frame .gi-sound-toggle {
+  position:absolute; z-index:3; top:3cqi; right:3cqi; width:42px; height:42px;
+  color:var(--cream); border:var(--line) solid var(--ink-900); box-shadow:var(--pop-1);
+}
 .gi-arrival h1, .gi-arrival p, .gi-arrival fieldset { margin:0; }
 .gi-arrival button:focus-visible, .gi-arrival input:focus-visible {
   outline:3px solid var(--sea-hi); outline-offset:3px;

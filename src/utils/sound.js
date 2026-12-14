@@ -12,35 +12,46 @@
 
 const STORAGE_KEY = "gi:v2:sound:muted";
 const MUSIC_STORAGE_KEY = "gi:v2:music:muted";
+const MASTER_LEVEL = 0.95;
 
 let audioCtx = null;
 let noiseBuffer = null;
 let bus = null;
-let muted = false;
+// Only an explicit choice (including the existing HUD switch) permits audio.
+let soundChosen = false;
+let muted = true;
 let musicMuted = false;
 
 try {
-  muted = localStorage.getItem(STORAGE_KEY) === "1";
+  const saved = localStorage.getItem(STORAGE_KEY);
+  soundChosen = saved === "1" || saved === "0";
+  muted = saved !== "0";
   musicMuted = localStorage.getItem(MUSIC_STORAGE_KEY) === "1";
 } catch {
-  muted = false;
-  musicMuted = false;
+  // Private browsing: keep the choice in memory for this page.
 }
 
 const listeners = new Set();
 const musicListeners = new Set();
+
+export function hasSoundChoice() {
+  return soundChosen;
+}
 
 export function isSoundMuted() {
   return muted;
 }
 
 export function setSoundMuted(next) {
+  soundChosen = true;
   muted = Boolean(next);
   try {
     localStorage.setItem(STORAGE_KEY, muted ? "1" : "0");
   } catch {
     /* ignore */
   }
+  // Silence already scheduled notes, voice and reverb tails as well as new SFX.
+  if (bus) bus.masterGain.gain.setTargetAtTime(muted ? 0 : MASTER_LEVEL, bus.ctx.currentTime, 0.003);
   syncBgmState();
   for (const fn of listeners) fn(muted);
 }
@@ -125,9 +136,9 @@ function initMasterBus(ctx) {
   const masterGain = ctx.createGain();
 
   dryGain.gain.value = 0.9;
-  wetGain.gain.value = 0.24;
+  wetGain.gain.value = 0.2;
   bgmDuck.gain.value = 1;
-  masterGain.gain.value = 0.95;
+  masterGain.gain.value = MASTER_LEVEL;
 
   const shaper = ctx.createWaveShaper();
   shaper.curve = createWarmCurve();
@@ -168,10 +179,10 @@ function initMasterBus(ctx) {
   bgmDuck.connect(shaper);
   if (convolver) {
     const bgmWet = ctx.createGain();
-    bgmWet.gain.value = 0.18;
-    bgmDuck.connect(convolver);
-    convolver.connect(bgmWet);
-    bgmWet.connect(shaper);
+    // One shared return. Attenuate the music send without doubling the SFX tail.
+    bgmWet.gain.value = 0.35;
+    bgmDuck.connect(bgmWet);
+    bgmWet.connect(convolver);
   }
 
   shaper.connect(compressor);
@@ -182,14 +193,15 @@ function initMasterBus(ctx) {
   return bus;
 }
 
-function getCtx({ allowWhenSoundMuted = false } = {}) {
-  if (muted && !allowWhenSoundMuted) return null;
+function getCtx() {
+  if (muted) return null;
   if (typeof window === "undefined") return null;
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return null;
   if (!audioCtx) {
     try {
       audioCtx = new Ctx();
+      audioCtx.onstatechange = syncBgmState;
     } catch {
       return null;
     }
@@ -232,15 +244,15 @@ function connectToSfx(ctx, node, pan = 0) {
 }
 
 /* 120ms Audio Vacuum: drops BGM instantaneously right before massive reveals/impacts */
-export function triggerAudioVacuum(durationMs = 135) {
+export function triggerAudioVacuum(durationMs = 135, level = 0.02) {
   if (!audioCtx || !bus) return;
   const t0 = audioCtx.currentTime;
   const dur = Math.max(0.06, durationMs / 1000);
   try {
     bus.bgmDuck.gain.cancelScheduledValues(t0);
     bus.bgmDuck.gain.setValueAtTime(Math.max(0.05, bus.bgmDuck.gain.value), t0);
-    bus.bgmDuck.gain.exponentialRampToValueAtTime(0.02, t0 + 0.025);
-    bus.bgmDuck.gain.setValueAtTime(0.02, t0 + dur);
+    bus.bgmDuck.gain.exponentialRampToValueAtTime(level, t0 + 0.025);
+    bus.bgmDuck.gain.setValueAtTime(level, t0 + dur);
     bus.bgmDuck.gain.linearRampToValueAtTime(1.0, t0 + dur + 0.45);
   } catch {
     /* ignore */
@@ -337,7 +349,7 @@ function playFilteredNoise(ctx, {
  * ============================================================================ */
 
 const BGM_URL = "/audio/lantern-lit-card-shop-loop.mp3";
-const BGM_LEVEL = 0.3;
+const BGM_LEVEL = 0.21;
 const BGM_FADE_IN = 1.4;
 const BGM_FADE_OUT = 0.35;
 
@@ -490,11 +502,22 @@ export function setMusicScene(scene = "shop", { heat = 0, streak = 0 } = {}) {
  * EXISTING CORE UI & PACK OPENING SFX (upgraded through Master Bus + Reverb!)
  * ============================================================================ */
 
+/** A soft two-note reply to the player's explicit sound-on gesture. */
+export function playArrivalChime() {
+  const ctx = getCtx();
+  if (!ctx) return;
+  syncBgmState();
+  playTone(ctx, { freq: 587.33, duration: 0.42, gain: 0.05, attack: 0.012, pan: -0.12 });
+  playTone(ctx, { freq: 880, start: 0.11, duration: 0.65, gain: 0.038, attack: 0.015, pan: 0.12 });
+  playTone(ctx, { freq: 1760, start: 0.11, duration: 0.3, gain: 0.009, attack: 0.01 });
+}
+
 export function playClick() {
   const ctx = getCtx();
   if (!ctx) return;
   syncBgmState();
-  playTone(ctx, { freq: 620, endFreq: 420, type: "triangle", duration: 0.045, gain: 0.045, attack: 0.003 });
+  playTone(ctx, { freq: 470, endFreq: 305, duration: 0.068, gain: 0.045, attack: 0.002 });
+  playFilteredNoise(ctx, { freq: 2100, endFreq: 900, duration: 0.042, gain: 0.032, attack: 0.002, q: 0.8 });
 }
 
 export function playHoverTick() {
@@ -936,11 +959,13 @@ export function playCardFlip(soundTier = 0, isAlt = false, altPrestige = null) {
   }
 }
 
-export function playPageTurn() {
+export function playPageTurn(direction = 1) {
   const ctx = getCtx();
   if (!ctx) return;
-  playFilteredNoise(ctx, { start: 0, duration: 0.14, gain: 0.05, freq: 1650, q: 0.9, type: "bandpass" });
-  playTone(ctx, { freq: 240, endFreq: 160, type: "sine", start: 0.02, duration: 0.1, gain: 0.025 });
+  const pan = direction * 0.32;
+  playFilteredNoise(ctx, { duration: 0.12, gain: 0.066, freq: 1250, endFreq: 3600, q: 0.8, pan });
+  playFilteredNoise(ctx, { start: 0.03, duration: 0.26, attack: 0.065, gain: 0.105, freq: 3050, endFreq: 650, q: 0.7, pan: -pan });
+  playTone(ctx, { freq: 220, endFreq: 136, start: 0.17, duration: 0.09, gain: 0.035, attack: 0.003, pan: -pan });
 }
 
 export function playAffixSelect(isComplete = false) {
@@ -959,19 +984,6 @@ export function playAffixSelect(isComplete = false) {
 /* ============================================================================
  * NEW 100x GREED ISLAND RITUAL & EXPEDITION EXTRACTION HEIST SFX
  * ============================================================================ */
-
-/* Iconic "BOOK!" emerald Nen ring snap + leather tome catch */
-export function playBookSummon() {
-  const ctx = getCtx();
-  if (!ctx) return;
-  syncBgmState();
-  playTone(ctx, { freq: 1174.66, endFreq: 1760, type: "sine", start: 0, duration: 0.16, gain: 0.055, attack: 0.004 });
-  playFilteredNoise(ctx, { start: 0.02, duration: 0.26, gain: 0.055, freq: 900, endFreq: 3200, q: 1.8, type: "bandpass" });
-  [587.33, 880, 1174.66, 1396.91].forEach((f, idx) => {
-    playTone(ctx, { freq: f, type: "triangle", start: 0.04 + idx * 0.03, duration: 0.36, gain: 0.032 });
-  });
-  playTone(ctx, { freq: 145, endFreq: 68, type: "sine", start: 0.19, duration: 0.15, gain: 0.095, attack: 0.004 });
-}
 
 /* Iconic "GAIN!" 5-note Nen crystal materialization signature */
 export function playGainMaterialize() {
@@ -1340,7 +1352,7 @@ let bookVoicePromise = null;
 
 export function preloadBookVoice() {
   if (bookVoiceBuffer || bookVoicePromise || typeof fetch !== "function") return bookVoicePromise;
-  const ctx = getCtx({ allowWhenSoundMuted: true });
+  const ctx = getCtx();
   if (!ctx) return null;
   bookVoicePromise = fetch(BOOK_VOICE_URL)
     .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("voice"))))
@@ -1356,91 +1368,71 @@ export function preloadBookVoice() {
   return bookVoicePromise;
 }
 
-function speakBookFallback() {
-  try {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    const u = new SpeechSynthesisUtterance("ブック！");
-    u.lang = "ja-JP";
-    u.rate = 1.25;
-    u.pitch = 1.35;
-    u.volume = 0.9;
-    synth.cancel();
-    synth.speak(u);
-  } catch {
-    /* voice is decorative */
-  }
-}
-
-/** The signature "ブック！" call. Returns true if the recorded clip played. */
-export function playBookVoice() {
+/** Play the ring immediately. Skip late recordings and keep all audio on the master bus. */
+export function playBookSummon() {
   const ctx = getCtx();
-  if (!ctx) return false;
-  if (!bookVoiceBuffer) {
-    const pending = preloadBookVoice();
-    if (pending) {
-      // Short grace period: if the clip decodes almost immediately, still use it.
-      let fired = false;
-      const timer = setTimeout(() => {
-        if (!fired) {
-          fired = true;
-          speakBookFallback();
-        }
-      }, 140);
-      pending.then((buf) => {
-        if (fired || !buf) return;
-        fired = true;
-        clearTimeout(timer);
-        playBookVoice();
-      });
-    } else {
-      speakBookFallback();
-    }
-    return false;
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = bookVoiceBuffer;
-  const g = ctx.createGain();
-  g.gain.value = 0.95;
-  src.connect(g);
-  connectToSfx(ctx, g);
-  triggerAudioVacuum(260);
-  src.start(ctx.currentTime + 0.01);
-  return true;
+  if (!ctx) return;
+  syncBgmState();
+  triggerAudioVacuum(420, 0.36);
+  playTone(ctx, { freq: 587.33, duration: 0.36, gain: 0.037, attack: 0.004, pan: -0.17 });
+  playTone(ctx, { freq: 1174.66, start: 0.036, duration: 0.4, gain: 0.021, pan: 0.17 });
+  playFilteredNoise(ctx, { duration: 0.42, gain: 0.046, freq: 380, endFreq: 2200, q: 0.9, attack: 0.26 });
+
+  const started = performance.now();
+  const voice = ctx.createGain();
+  voice.gain.value = 0.5;
+  connectToSfx(ctx, voice);
+  let cancelled = false;
+  const speak = (clip) => {
+    if (!clip || cancelled || muted || document.hidden || performance.now() - started > 150) return;
+    const source = ctx.createBufferSource();
+    source.buffer = clip;
+    source.connect(voice);
+    source.start(ctx.currentTime + 0.01);
+  };
+  if (bookVoiceBuffer) speak(bookVoiceBuffer);
+  else preloadBookVoice()?.then(speak);
+  return () => {
+    cancelled = true;
+    voice.gain.setTargetAtTime(0, ctx.currentTime, 0.006);
+  };
 }
 
-/* Nen gathering -> tome materialises in a flash */
+/* Start with the flash. The cover reaches full size on the first overshoot. */
 export function playBookMaterialize() {
   const ctx = getCtx();
   if (!ctx) return;
-  playFilteredNoise(ctx, { start: 0, duration: 0.5, gain: 0.05, freq: 500, endFreq: 5200, q: 1.2, type: "bandpass", attack: 0.3 });
-  [392, 587.33, 783.99, 1174.66].forEach((f, i) => {
-    playTone(ctx, { freq: f, type: "sine", start: 0.18 + i * 0.045, duration: 0.7, gain: 0.03, attack: 0.02, pan: (i - 1.5) * 0.25 });
+  playFilteredNoise(ctx, { duration: 0.32, gain: 0.075, freq: 3300, endFreq: 420, q: 0.85, attack: 0.045 });
+  [587.33, 880, 1174.66].forEach((freq, i) => {
+    playTone(ctx, { freq, start: i * 0.065, duration: 0.62, gain: 0.038 - i * 0.007, pan: (i - 1) * 0.24 });
   });
-  playTone(ctx, { freq: 110, endFreq: 52, type: "sine", start: 0.46, duration: 0.42, gain: 0.12, attack: 0.004 });
-  playFilteredNoise(ctx, { start: 0.46, duration: 0.18, gain: 0.07, freq: 2600, q: 0.8, type: "highpass" });
+  playTone(ctx, { freq: 156, endFreq: 72, start: 0.23, duration: 0.28, gain: 0.115, attack: 0.005 });
+  playFilteredNoise(ctx, { start: 0.23, duration: 0.14, gain: 0.1, freq: 1050, endFreq: 340, q: 0.65, attack: 0.003 });
 }
 
-/* Heavy cover swings open, pages flutter */
+/* The cover swings left. Thin sheets lift in a rush, then settle separately. */
 export function playBookOpen() {
   const ctx = getCtx();
   if (!ctx) return;
-  playTone(ctx, { freq: 180, endFreq: 120, type: "triangle", start: 0, duration: 0.22, gain: 0.05, filterFreq: 900 });
-  for (let i = 0; i < 6; i++) {
-    playFilteredNoise(ctx, { start: 0.08 + i * 0.045, duration: 0.07, gain: 0.035 - i * 0.004, freq: 1800 + i * 260, q: 1.1, type: "bandpass", pan: (i % 2 ? 0.3 : -0.3) });
-  }
-  playTone(ctx, { freq: 92, endFreq: 70, type: "sine", start: 0.34, duration: 0.18, gain: 0.08 });
+  playFilteredNoise(ctx, { duration: 0.34, gain: 0.12, freq: 480, endFreq: 1750, q: 0.7, attack: 0.055 });
+  playTone(ctx, { freq: 176, endFreq: 105, type: "triangle", duration: 0.21, gain: 0.061, filterFreq: 800 });
+  [0.055, 0.088, 0.133, 0.195, 0.28, 0.395].forEach((start, i) => {
+    playFilteredNoise(ctx, { start, duration: 0.125, gain: 0.097 - i * 0.006,
+      freq: 2400 + (i % 3) * 480, endFreq: 900, q: 0.85, pan: 0.3 - i * 0.13 });
+  });
+  playTone(ctx, { freq: 138, endFreq: 84, start: 0.46, duration: 0.19, gain: 0.085, attack: 0.004, pan: -0.25 });
+  playFilteredNoise(ctx, { start: 0.46, duration: 0.105, gain: 0.085, freq: 1150, endFreq: 500, q: 0.7, pan: -0.25 });
 }
 
-/* Book snaps shut and dissolves */
+/* Paper sweep, padded cover impact, then the clasp clicks home. */
 export function playBookClose() {
   const ctx = getCtx();
   if (!ctx) return;
-  playFilteredNoise(ctx, { start: 0, duration: 0.12, gain: 0.05, freq: 1400, endFreq: 500, q: 1, type: "bandpass" });
-  playTone(ctx, { freq: 130, endFreq: 60, type: "sine", start: 0.06, duration: 0.2, gain: 0.11, attack: 0.003 });
-  [1174.66, 880, 587.33].forEach((f, i) => {
-    playTone(ctx, { freq: f, type: "sine", start: 0.12 + i * 0.05, duration: 0.3, gain: 0.018 });
-  });
+  playFilteredNoise(ctx, { duration: 0.28, gain: 0.085, freq: 2200, endFreq: 600, q: 0.7, attack: 0.12, pan: -0.2 });
+  playTone(ctx, { freq: 162, endFreq: 68, start: 0.21, duration: 0.23, gain: 0.105, attack: 0.003 });
+  playFilteredNoise(ctx, { start: 0.21, duration: 0.135, gain: 0.12, freq: 1500, endFreq: 380, q: 0.6, attack: 0.002 });
+  playTone(ctx, { freq: 880, start: 0.265, duration: 0.19, gain: 0.023, attack: 0.002, pan: 0.2 });
+  playTone(ctx, { freq: 587.33, start: 0.32, duration: 0.3, gain: 0.025, attack: 0.004, pan: 0.22 });
 }
 
 export function playCardPickup() {

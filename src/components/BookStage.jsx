@@ -64,7 +64,7 @@ import {
   playBookClose,
   playBookMaterialize,
   playBookOpen,
-  playBookVoice,
+  playBookSummon,
   playCardDrop,
   playCardHoverSlot,
   playCardPickup,
@@ -74,7 +74,6 @@ import {
   playLockedTap,
   playPageTurn,
   playTearCrackle,
-  preloadBookVoice,
 } from "../utils/sound";
 import { setLeaveGuard } from "../utils/leave-guard";
 import { acquireScrollLock } from "../utils/scroll-lock";
@@ -449,6 +448,7 @@ export default function BookStage({
   const mobile = useMedia(MOBILE_QUERY);
   const [phase, setPhase] = useState(reduced ? "open" : "summon");
   const phaseTimers = useRef([]);
+  const stopSummon = useRef(null);
 
   const [optimisticDeck, setOptimisticDeck] = useState(null);
   const [draftDeck, setDraftDeck] = useState(null);
@@ -765,12 +765,13 @@ export default function BookStage({
 
   /* ---------- Summon choreography ---------- */
   useEffect(() => {
-    preloadBookVoice();
-    playBookVoice();
-    if (reduced) return undefined;
-    playBookMaterialize();
+    stopSummon.current = playBookSummon();
+    if (reduced) return stopSummon.current;
     const T = phaseTimers.current;
-    T.push(setTimeout(() => setPhase("materialize"), 420));
+    T.push(setTimeout(() => {
+      setPhase("materialize");
+      playBookMaterialize();
+    }, 420));
     T.push(
       setTimeout(() => {
         setPhase("opening");
@@ -779,6 +780,7 @@ export default function BookStage({
     );
     T.push(setTimeout(() => setPhase("open"), 1820));
     return () => {
+      stopSummon.current?.();
       T.forEach(clearTimeout);
       phaseTimers.current = [];
     };
@@ -786,6 +788,7 @@ export default function BookStage({
 
   const skipSummon = useCallback(() => {
     if (phase === "open" || phase === "closing") return;
+    stopSummon.current?.();
     phaseTimers.current.forEach(clearTimeout);
     phaseTimers.current = [];
     if (phase === "summon" || phase === "materialize") playBookOpen();
@@ -794,6 +797,7 @@ export default function BookStage({
 
   const performClose = useCallback(() => {
     if (phase === "closing") return;
+    stopSummon.current?.();
     phaseTimers.current.forEach(clearTimeout);
     playBookClose();
     setSelected(null);
@@ -2241,8 +2245,8 @@ export default function BookStage({
               onIndexChange={(i) => {
                 setPageIdx(i);
               }}
-              onTurnStart={() => {
-                playPageTurn();
+              onTurnStart={(direction) => {
+                playPageTurn(direction);
                 setSelected(null);
               }}
               canSwipe={() => !dragRef.current?.started}
