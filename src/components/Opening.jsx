@@ -19,6 +19,7 @@
  *                      consumedMaxLuck, hitJackpot).
  *   packConfig, coins, busy, byId, storyProgress, inspecting, preloadState,
  *   openingAssets, onRetryPreload, onRetryOpeningAssets, onBuyAgain, onInspect,
+ *   stereoArtRemaining,
  *   onClose            unchanged.
  *   tutorialStep     session.adventure.tutorial.step. "open" / "place" + an
  *                      opened 022 replaces the result dock with one line and
@@ -52,6 +53,8 @@ import {
   X,
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
+import ParallaxCardFace from "./ParallaxCardFace.tsx";
+import StereoThumbnail from "./StereoThumbnail";
 import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
 import Dialog from "./Dialog";
@@ -69,6 +72,7 @@ import {
   GreedRingGlyph,
   GrowthSproutGlyph,
   RaritySealSvg,
+  RainbowPrismGlyph,
   RelicGlyph,
   VaultGlyph,
 } from "./IslandGlyphs";
@@ -85,6 +89,9 @@ import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import { formatOpeningShareText } from "../utils/share-export";
 import { getStoryTheme } from "../utils/story-themes";
 import { openingRateOf, useOpeningSpeed } from "../utils/opening-speed";
+import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
+import { evaluateParallaxReveal } from "../utils/parallax-reveal-timeline.ts";
+import { playParallaxRevealCue } from "../utils/parallaxRevealSfx.js";
 import {
   playAffixSelect,
   playCardCharge,
@@ -101,6 +108,7 @@ import {
   playTearCrackle,
 } from "../utils/sound";
 import "../styles/opening-book.css";
+import "../styles/opening-stereo.css";
 
 const PACK_PALETTE = {
   starter: ["#ffe694", "#8ff5c6", "#f4b942", "#ffffff"],
@@ -124,6 +132,20 @@ const STAGE_COLORS = {
 };
 
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
+
+function revealForEntry(card, entry, stereoAsset) {
+  const base = getRevealSpec(card, entry.variant);
+  if (!stereoAsset) return base;
+  const rarity = getParallaxRaritySpec(stereoAsset.rarity);
+  const splash = {
+    ...base.splash, code: rarity.code, title: "立 体 全 幅", sub: rarity.titleEn,
+  };
+  return {
+    ...base, splash, label: rarity.badgeText, accent: rarity.accent, secondary: rarity.secondary,
+    steps: base.steps?.map(step => step.splash ? { ...step, splash } : step),
+    callout: { ...base.callout, title: `${rarity.badgeText} · ${card.name}`, sub: rarity.titleZh },
+  };
+}
 
 function normalizeAssetReadiness(value) {
   if (!value) return null;
@@ -463,6 +485,7 @@ export default function Opening({
   opening,
   firstArrival = false,
   packConfig,
+  stereoArtRemaining = null,
   coins = 0,
   busy = false,
   byId,
@@ -526,6 +549,11 @@ export default function Opening({
   const [bouncingRelicId, setBouncingRelicId] = useState(null);
   const [bouncedRelicMap, setBouncedRelicMap] = useState({});
   const [salvageStates, setSalvageStates] = useState({}); // index -> "pending" | "done" | "error"
+  // 立体全幅 uses the existing layer-assembly engine only for draw entries
+  // explicitly marked `stereo`; normal and standard alt cards never enter
+  // this map or pay the per-frame reveal cost.
+  const [stereoRevealProgress, setStereoRevealProgress] = useState({});
+  const [stereoHighlight, setStereoHighlight] = useState(null);
   // Broadcast: whose affixes are on air, which beat, how far each beat got.
   const [castIdx, setCastIdx] = useState(null);
   const [castKey, setCastKey] = useState(0);
@@ -552,6 +580,8 @@ export default function Opening({
   const pendingRevealRef = useRef(null); // queued card picked, flip starts in a moment
   const floorAnimPlayedRef = useRef(null);
   const coinsChipRef = useRef(null);
+  const stereoRafRef = useRef(new Map());
+  const stereoCueBeatRef = useRef(new Map());
   const castPanelRef = useRef(null);
   const instantFiredRef = useRef(null);
   const speedId = useOpeningSpeed();
@@ -599,12 +629,19 @@ export default function Opening({
     extraSparkTimersRef.current = [];
   }, []);
 
+  const clearStereoAnimations = useCallback(() => {
+    stereoRafRef.current.forEach((raf) => cancelAnimationFrame(raf));
+    stereoRafRef.current.clear();
+    stereoCueBeatRef.current.clear();
+  }, []);
+
   // The sealed preview and its receipt share a stage key. Receiving the
   // paid result must not reset the tear or remount the animation.
   useEffect(() => {
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
     clearExtraTimers();
+    clearStereoAnimations();
     clearAllSlotTimers();
     cascadeQueueRef.current = [];
     cancelAnimationFrame(autoRipRaf.current);
@@ -638,6 +675,8 @@ export default function Opening({
     setSharingImage(false);
     setShareImageModal(null);
     setSalvageStates({});
+    setStereoRevealProgress({});
+    setStereoHighlight(null);
     salvageRef.current = {};
     castBusyRef.current = false;
     castLiveRef.current = false;
@@ -652,7 +691,7 @@ export default function Opening({
     setBeatSkipped(false);
     setRevealedExtraCount(0);
     setExtraNotice(null);
-  }, [clearAllSlotTimers, clearExtraTimers, stageKey]);
+  }, [clearAllSlotTimers, clearExtraTimers, clearStereoAnimations, stageKey]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -681,12 +720,13 @@ export default function Opening({
       }
       timersRef.current.forEach(clearTimeout);
       clearExtraTimers();
+      clearStereoAnimations();
       clearAllSlotTimers();
       cascadeQueueRef.current = [];
       cancelAnimationFrame(autoRipRaf.current);
       burstRef.current?.clear();
     };
-  }, [clearAllSlotTimers, clearExtraTimers]);
+  }, [clearAllSlotTimers, clearExtraTimers, clearStereoAnimations]);
 
   // Every choreography timer runs at the chosen 开包播报 speed.
   const queueTimer = useCallback((fn, ms) => {
@@ -753,7 +793,10 @@ export default function Opening({
         type: "item",
       };
       const tier = getRarityTier(card);
-      const reveal = getRevealSpec(card, entry.variant);
+      const stereoAsset = opening.pack?.id === "stereo_art" && entry?.stereo === true
+        ? getParallaxCardAsset(String(entry.id)) : null;
+      const isStereo = Boolean(stereoAsset);
+      const reveal = revealForEntry(card, entry, stereoAsset);
       const spill = flagged ? Boolean(entry.extra || entry.bonusFrom) : index >= fallbackBase;
       return {
         entry,
@@ -761,11 +804,87 @@ export default function Opening({
         tier,
         reveal,
         isAlt: entry.variant === "alt",
+        isStereo,
+        stereoAsset,
         spill,
         spillTag: spill ? spillTagFor(entry) : null,
       };
     });
-  }, [opening.cards, opening.extraDraws, byId, packConfig?.cardsPerPack]);
+  }, [opening.cards, opening.pack?.id, opening.extraDraws, byId, packConfig?.cardsPerPack]);
+
+  const stopStereoAnimation = useCallback((index) => {
+    const raf = stereoRafRef.current.get(index);
+    if (raf != null) cancelAnimationFrame(raf);
+    stereoRafRef.current.delete(index);
+  }, []);
+
+  /**
+   * Run the existing ParallaxCardFace layer choreography inside the real
+   * opening card slot. This is deliberately keyed by entry.stereo and never
+   * called for ordinary pulls, including standard alt cards of the same IDs.
+   */
+  const startStereoAssembly = useCallback((index) => {
+    const item = resolvedCards[index];
+    if (!item?.isStereo || !item.stereoAsset) return;
+
+    stopStereoAnimation(index);
+    stereoCueBeatRef.current.set(index, null);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const isSovereign = item.stereoAsset.rarity === "sovereign-parallax";
+
+    if (reduced) {
+      setStereoRevealProgress((prev) => ({ ...prev, [index]: 1 }));
+      stereoCueBeatRef.current.set(index, "settled");
+      return;
+    }
+
+    setStereoRevealProgress((prev) => ({ ...prev, [index]: 0 }));
+    playParallaxRevealCue("dimension-rift", isSovereign);
+
+    const scales = {
+      far: item.stereoAsset.tuning.far.scale,
+      mid: item.stereoAsset.tuning.mid.scale,
+      near: item.stereoAsset.tuning.near.scale,
+    };
+    // Keep the existing card flip and the three-layer assembly in one beat;
+    // rateRef mirrors the opening's CSS/JS choreography speed.
+    const duration = Math.max(1200, (Number(item.reveal?.flipMs) || 1760) + 240) / Math.max(0.1, rateRef.current);
+    const startedAt = performance.now();
+    const tick = (now) => {
+      if (!mountedRef.current) return;
+      const progress = Math.min(1, Math.max(0, (now - startedAt) / duration));
+      setStereoRevealProgress((prev) => ({ ...prev, [index]: progress }));
+
+      const frame = evaluateParallaxReveal(progress, "materialize", scales);
+      const lastCue = stereoCueBeatRef.current.get(index);
+      if (frame.beat.id !== "settled" && frame.beat.id !== lastCue) {
+        stereoCueBeatRef.current.set(index, frame.beat.id);
+        playParallaxRevealCue(frame.beat.id, isSovereign);
+      }
+
+      if (progress >= 1) {
+        stereoRafRef.current.delete(index);
+        stereoCueBeatRef.current.set(index, "settled");
+        return;
+      }
+      const raf = requestAnimationFrame(tick);
+      stereoRafRef.current.set(index, raf);
+    };
+    const raf = requestAnimationFrame(tick);
+    stereoRafRef.current.set(index, raf);
+  }, [resolvedCards, stopStereoAnimation]);
+
+  const settleStereoAssembly = useCallback((index) => {
+    const item = resolvedCards[index];
+    if (!item?.isStereo || !item.stereoAsset) return;
+    stopStereoAnimation(index);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!reduced && stereoCueBeatRef.current.get(index) !== "settled") {
+      playParallaxRevealCue("lock", item.stereoAsset.rarity === "sovereign-parallax");
+    }
+    stereoCueBeatRef.current.set(index, "settled");
+    setStereoRevealProgress((prev) => ({ ...prev, [index]: 1 }));
+  }, [resolvedCards, stopStereoAnimation]);
 
   // Base cards (pack's nominal cards) deal first; extra/bonus cards (叠张 / 诞生 / 附赠)
   // announce their triggering effect and slide in side-by-side at full size.
@@ -1382,6 +1501,7 @@ export default function Opening({
     const spec = item?.reveal;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+    settleStereoAssembly(index);
     setSlotPhase(index, "revealed");
     setSpotlightIdx((cur) => (cur === index ? -1 : cur));
     setRaritySplash((cur) => (cur?.index === index ? null : cur));
@@ -1397,7 +1517,7 @@ export default function Opening({
     if (isStarter && welcomeReward > 0) {
       queueTimer(() => triggerWelcomeCoinShower(index), 140);
     }
-  }, [isStarter, queueTimer, resolvedCards, setSlotPhase, startCast, triggerWelcomeCoinShower, welcomeReward]);
+  }, [isStarter, queueTimer, resolvedCards, settleStereoAssembly, setSlotPhase, startCast, triggerWelcomeCoinShower, welcomeReward]);
 
   // Execute Beat 2 (the 3D spin-flip climax), callable on timer OR immediately if user taps the rarity splash!
   const executeFlip = useCallback((index) => {
@@ -1415,6 +1535,22 @@ export default function Opening({
     setSlotDisplayKinds((prev) => ({ ...prev, [index]: spec.kind }));
     setSlotPhase(index, "flipping");
     playCardFlip(spec.soundTier, spec.isAlt, spec.altPrestige);
+
+    if (item.isStereo && item.stereoAsset) {
+      const stereoSpec = getParallaxRaritySpec(item.stereoAsset.rarity);
+      setStereoHighlight({
+        index,
+        code: stereoSpec.code,
+        title: stereoSpec.titleZh,
+        sub: stereoSpec.tierLine,
+        accent: stereoSpec.accent,
+        secondary: stereoSpec.secondary,
+      });
+      startStereoAssembly(index);
+      queueTimer(() => {
+        setStereoHighlight((current) => (current?.index === index ? null : current));
+      }, Math.max(Number(spec.flipMs) || 0, 1800) + 1400);
+    }
 
     const flipOrigin = getSlotCenter(index);
 
@@ -1561,7 +1697,7 @@ export default function Opening({
 
     // Safety fallback in case CSS animationend doesn't fire (e.g. background tab)
     queueTimer(() => finishFlip(index), spec.flipMs + 180);
-  }, [clearSlotTimers, finishFlip, getSlotCenter, queueTimer, resolvedCards, setSlotPhase]);
+  }, [clearSlotTimers, finishFlip, getSlotCenter, queueTimer, resolvedCards, setSlotPhase, startStereoAssembly]);
 
   /* ==========================================================================
    * CEREMONIAL MULTI-STAGE REVEAL CHOREOGRAPHY (GREED ISLAND 100x)
@@ -1587,6 +1723,7 @@ export default function Opening({
       if (reduced) {
         setSlotDisplayKinds((prev) => ({ ...prev, [index]: spec.kind }));
         setSlotPhase(index, "revealed");
+        settleStereoAssembly(index);
         startCast(index);
         playCardFlip(spec.soundTier, spec.isAlt, spec.altPrestige);
         if (spec.callout) {
@@ -1774,7 +1911,7 @@ export default function Opening({
         executeFlip(index);
       }, spec.chargeMs);
     },
-    [clearSlotTimers, executeFlip, getSlotCenter, queueTimer, resolvedCards, setSlotPhase, startCast],
+    [clearSlotTimers, executeFlip, getSlotCenter, queueTimer, resolvedCards, setSlotPhase, settleStereoAssembly, startCast],
   );
 
   triggerRevealRef.current = triggerReveal;
@@ -2351,7 +2488,7 @@ export default function Opening({
       timers.forEach(clearTimeout);
     };
   }, [isStarter, luckRowShown, opening.floorContributors, opening.floorTotal, opening.luck, opening.luckReset, opening.openingId]);
-  const buyAgainFreeCount = packConfig ? Math.max(0, Number(freePacks?.[packConfig.id] || 0)) : 0;
+  const buyAgainFreeCount = packConfig && packConfig.id !== "stereo_art" ? Math.max(0, Number(freePacks?.[packConfig.id] || 0)) : 0;
   const buyAgainRate = packConfig
     ? effectiveRateForPack(packConfig.id, discountRate, streakDiscount, activeTempBuffs)
     : 0;
@@ -2360,8 +2497,9 @@ export default function Opening({
       ? 0
       : effectivePackCost(packConfig.cost, buyAgainRate, { maxRate: 0.8 })
     : Infinity;
+  const stereoArtComplete = packConfig?.id === "stereo_art" && stereoArtRemaining === 0;
   const canBuyAgain =
-    Boolean(onBuyAgain && packConfig) && (buyAgainFreeCount > 0 || coins >= buyAgainCost) && !busy;
+    Boolean(onBuyAgain && packConfig) && !stereoArtComplete && (buyAgainFreeCount > 0 || coins >= buyAgainCost) && !busy;
 
   // Every visible card (base + arrived 叠张 / 诞生 / 附赠) sits full-size side-by-side in one fan.
   const fanCountClass = visibleIndices.length <= 5 ? `fan-count-${visibleIndices.length}` : "fan-count-many";
@@ -2372,6 +2510,7 @@ export default function Opening({
     const isAnimating = phase === "charging" || phase === "flipping";
     const isSealed = phase === "sealed";
     const spec = item.reveal;
+    const isStereo = item.isStereo && item.stereoAsset;
     const centerOffset = layout.pos - (layout.count - 1) / 2;
     const fanRot = layout.count <= 4 ? centerOffset * 2.0 : centerOffset * 1.1;
     const fanY = layout.count <= 4 ? Math.abs(centerOffset) * 3.5 : Math.abs(centerOffset) * 2;
@@ -2398,6 +2537,7 @@ export default function Opening({
       layout.spill ? "is-extra-card" : "",
       isSealed && queued.includes(i) ? "is-queued" : "",
       isRevealed && beat === "cards" && castIdx === i ? "is-on-air" : "",
+      isStereo ? "is-stereo-card" : "",
     ]
       .filter(Boolean)
       .join(" ");
@@ -2408,7 +2548,7 @@ export default function Opening({
         requestReveal(i);
       } else if (isRevealed) {
         playClick();
-        onInspect?.(item.card, item.entry.variant);
+        onInspect?.(item.card, item.isStereo ? "stereo" : item.entry.variant);
       }
     };
     const v5Sub = isRevealed && item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix) : null;
@@ -2531,15 +2671,28 @@ export default function Opening({
               {/* Persistent Front Face (mounts on click, NEVER unmounts after reveal!) */}
               <div className="hs-face hs-face-front" aria-hidden={isSealed}>
                 {!isSealed && (
-                  <CardFace
-                    card={item.card}
-                    variant={item.entry.variant}
-                    tilt={isRevealed}
-                    autoShimmer={false}
-                    idleWobble={false}
-                    compact
-                    phase={i * 1.15}
-                  />
+                  isStereo ? (
+                    <ParallaxCardFace
+                      card={item.card}
+                      asset={item.stereoAsset}
+                      revealProgress={stereoRevealProgress[i] ?? 0}
+                      revealMode="materialize"
+                      showcase={!inspecting && isRevealed && beat === "cards" && castIdx === i}
+                      depthIntensity={1.05}
+                      foilIntensity={1.0}
+                      className="opening-stereo-face"
+                    />
+                  ) : (
+                    <CardFace
+                      card={item.card}
+                      variant={item.entry.variant}
+                      tilt={isRevealed}
+                      autoShimmer={false}
+                      idleWobble={false}
+                      compact
+                      phase={i * 1.15}
+                    />
+                  )
                 )}
               </div>
             </div>
@@ -2560,6 +2713,8 @@ export default function Opening({
               <span className="gi-buff-chip is-leaf" style={{ minHeight: 24, fontSize: 11 }}>
                 {leveledUp
                   ? `Lv.${newLevel} 升阶!`
+                  : item.isStereo
+                    ? `立体全幅 · EXP +${dupGain}`
                   : item.isAlt && dupGain >= 6
                     ? `全幅异画 · EXP +${dupGain}`
                     : `重复卡 · EXP +${dupGain}`}
@@ -2690,7 +2845,11 @@ export default function Opening({
               </span>
               <h3>{castItem.card.name}</h3>
               {newFlags[castIdx] && <span className="cast-new">新</span>}
-              {castItem.isAlt && <span className="cast-alt"><Sparkles size={11} aria-hidden="true" />全幅异画</span>}
+              {castItem.isStereo ? (
+                <span className="cast-stereo"><RainbowPrismGlyph size={11} />立体全幅</span>
+              ) : castItem.isAlt && (
+                <span className="cast-alt"><Sparkles size={11} aria-hidden="true" />全幅异画</span>
+              )}
             </header>
             {castPrimary ? (
               <div style={{ display: "grid", gap: 6 }}>
@@ -2702,7 +2861,9 @@ export default function Opening({
                     <span className="gi-buff-chip is-leaf">
                       {castItem.entry?.leveledUp
                         ? `Lv.${castItem.entry?.newLevel || 2} 升阶达成!`
-                        : castItem.isAlt && Number(castItem.entry.dupExpGain) >= 6
+                        : castItem.isStereo
+                          ? `立体全幅 · EXP +${castItem.entry.dupExpGain}`
+                          : castItem.isAlt && Number(castItem.entry.dupExpGain) >= 6
                           ? `全幅异画 · EXP +${castItem.entry.dupExpGain}`
                           : `重复卡 · EXP +${castItem.entry.dupExpGain}`}
                     </span>
@@ -2769,6 +2930,7 @@ export default function Opening({
         return {
           i,
           item,
+          isStereo: item.isStereo,
           primary,
           effect,
           sub: item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix) : null,
@@ -2794,7 +2956,8 @@ export default function Opening({
           : `获得新秘宝「${leadNewBookCard.name}」· 可去 Book! 拖入替换出战卡`
       : "";
   const haulNewCount = haulCards.filter((h) => h.isNew).length;
-  const haulAltCount = haulCards.filter((h) => h.item.isAlt).length;
+  const haulStereoCount = haulCards.filter((h) => h.isStereo).length;
+  const haulAltCount = haulCards.filter((h) => h.item.isAlt && !h.isStereo).length;
   const haulPanel = finalDock && haulCards.length > 0 ? (
     <section className="ob-haul" aria-label="本包收获">
       <header className="ob-haul-head">
@@ -2803,6 +2966,7 @@ export default function Opening({
           <b>{haulCards.length}</b> 张
           {haulNewCount > 0 && <em className="is-new">新 {haulNewCount}</em>}
           {haulAltCount > 0 && <em className="is-alt">异画 {haulAltCount}</em>}
+          {haulStereoCount > 0 && <em className="is-stereo">立体全幅 {haulStereoCount}</em>}
         </span>
       </header>
       <ol className="ob-haul-cards">
@@ -2813,22 +2977,26 @@ export default function Opening({
             <li key={h.i} style={{ "--haul-i": k }}>
               <button
                 type="button"
-                className={`ob-haul-card reveal-${item.tier.id}` + (item.isAlt ? " is-alt" : "")}
+                className={`ob-haul-card reveal-${item.tier.id}` + (item.isAlt ? " is-alt" : "") + (h.isStereo ? " is-stereo" : "")}
                 onClick={() => {
                   playClick();
-                  onInspect?.(item.card, item.entry.variant);
+                  onInspect?.(item.card, item.isStereo ? "stereo" : item.entry.variant);
                 }}
                 aria-label={`查看 ${item.card.name}`}
               >
-                <span className="ob-haul-thumb" aria-hidden="true">
-                  <img src={thumbURL(item.card.id, item.entry.variant)} alt="" width="44" height="62" loading="lazy" decoding="async" />
+                <span className={"ob-haul-thumb" + (h.isStereo ? " is-stereo" : "")} aria-hidden="true">
+                  {h.isStereo ? (
+                    <StereoThumbnail cardId={item.card.id} />
+                  ) : (
+                    <img src={thumbURL(item.card.id, item.entry.variant)} alt="" width="44" height="62" loading="lazy" decoding="async" />
+                  )}
                   <span className={`cast-rank reveal-${item.tier.id}${item.isAlt ? " is-alt" : ""}`}>{rank}</span>
                 </span>
                 <span className="ob-haul-body">
                   <span className="ob-haul-name">
                     <b>{item.card.name}</b>
                     {h.isNew && <span className="cast-new" aria-label="首次收录">新</span>}
-                    {item.isAlt && <span className="cast-alt">全幅异画</span>}
+                    {h.isStereo ? <span className="cast-stereo">立体全幅</span> : item.isAlt && <span className="cast-alt">全幅异画</span>}
                     {h.canDragIntoBook && (
                       <span className="ob-haul-book-pill">
                         <BookDeckGlyph size={11} />
@@ -2999,6 +3167,19 @@ export default function Opening({
         <div className={"opening-callout kind-" + callout.kind} role="status">
           <strong>{callout.title}</strong>
           <span>{callout.sub}</span>
+        </div>
+      )}
+
+      {stereoHighlight && (
+        <div
+          className="opening-stereo-highlight"
+          role="status"
+          aria-live="polite"
+          style={{ "--stereo-accent": stereoHighlight.accent, "--stereo-secondary": stereoHighlight.secondary }}
+        >
+          <span className="opening-stereo-highlight-code">{stereoHighlight.code}</span>
+          <strong>{stereoHighlight.title}</strong>
+          <small>{stereoHighlight.sub}</small>
         </div>
       )}
 
@@ -3254,8 +3435,8 @@ export default function Opening({
                     }}
                   >
                     <RotateCcw size={16} />
-                    <span>{busy ? "取包中…" : buyAgainFreeCount > 0 ? `免费再开 ×${buyAgainFreeCount}` : "再来一包"}</span>
-                    {buyAgainFreeCount <= 0 && (
+                    <span>{stereoArtComplete ? "立体全幅已收齐" : busy ? "取包中…" : buyAgainFreeCount > 0 ? `免费再开 ×${buyAgainFreeCount}` : "再来一包"}</span>
+                    {!stereoArtComplete && buyAgainFreeCount <= 0 && (
                       <span className="dock-cost">
                         <Coin size="sm" />
                         {buyAgainCost < packConfig.cost && <s className="pack-cost-strike">{packConfig.cost}</s>}

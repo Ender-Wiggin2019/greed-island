@@ -3,11 +3,19 @@ import { Check, ChevronDown, Lock } from "lucide-react";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
 import { portraits } from "./island-portraits";
 import StoryIcon from "./StoryIcon";
-import { MilestoneGlyph, TrophyCupGlyph } from "./IslandGlyphs";
+import { AffixPrismGlyph, BrassPadlockGlyph, MilestoneGlyph, TrophyCupGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { getRarityTier } from "../utils/rarity";
+import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
+import {
+  REGISTERED_STEREO_CARD_IDS,
+  normalizeStereoUnlocked,
+  stereoProgress,
+} from "../utils/stereo-collection.js";
 import { getStoryTheme } from "../utils/story-themes";
 import { playAffixSelect, playClick } from "../utils/sound";
+import StereoThumbnail from "./StereoThumbnail";
+import "../styles/stereo-collection.css";
 
 /* ============================================================================
  * 猎人通行证 · trophy page
@@ -292,7 +300,7 @@ function Milestones({ milestones }) {
           return (
             <li key={m.kind} className={"lp-medal is-" + m.kind + (m.earned ? " is-earned" : " is-locked")}>
               <span className="lp-medal-face" aria-hidden="true">
-                <MilestoneGlyph kind={m.kind} size={26} />
+                {m.kind.startsWith("stereo-") ? <AffixPrismGlyph size={26} /> : <MilestoneGlyph kind={m.kind} size={26} />}
                 {m.earned && (
                   <i className="lp-medal-tick">
                     <Check size={10} strokeWidth={3.4} />
@@ -319,8 +327,77 @@ function Milestones({ milestones }) {
   );
 }
 
-export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, onInspect = null }) {
+function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
+  const unlocked = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
+  const catalogById = useMemo(() => new Map(cards.map((card) => [String(card.id), card])), [cards]);
+  const progress = stereoProgress(unlocked);
+  return (
+    <section className="lp-section stereo-register" aria-labelledby="stereo-register-title">
+      <header className="lp-section-head stereo-register-head">
+        <div>
+          <span className="gi-eyebrow">STEREO REGISTER</span>
+          <h2 id="stereo-register-title">立体全幅图鉴</h2>
+        </div>
+        <span className="lp-section-count stereo-register-count">
+          <b>{progress.current}</b>/{progress.total}
+        </span>
+      </header>
+      <p className="stereo-register-note">
+        立体全幅包独有。点开已收录的卡牌，轻轻转动卡面就能看到三层景深。
+      </p>
+      <div className="stereo-register-grid">
+        {REGISTERED_STEREO_CARD_IDS.map((id) => {
+          const card = catalogById.get(id);
+          const found = unlocked.has(id) && Boolean(card);
+          const asset = getParallaxCardAsset(id);
+          const label = found ? `查看 ${card.name} 的立体全幅` : "未收录的立体全幅";
+          return (
+            <button
+              key={id}
+              type="button"
+              className={"stereo-register-card" + (found ? " is-found" : " is-locked")}
+              disabled={!found || !onInspect}
+              aria-label={label}
+              onClick={() => {
+                if (!found || !onInspect) return;
+                playClick();
+                onInspect(card, "stereo");
+              }}
+            >
+              <span className="stereo-register-art" aria-hidden="true">
+                {found ? (
+                  <StereoThumbnail cardId={card.id} />
+                ) : (
+                  <BrassPadlockGlyph size={17} />
+                )}
+              </span>
+              <span className="stereo-register-copy">
+                {found ? (
+                  <>
+                    <b>{card.name}</b>
+                    <small>№ {card.number} · {asset?.rarity === "sovereign-parallax" ? "SS★" : "S★"} 立体全幅</small>
+                  </>
+                ) : (
+                  <>
+                    <b>立体全幅卡位</b>
+                    <small>尚未收录</small>
+                  </>
+                )}
+              </span>
+              {found && <AffixPrismGlyph size={15} className="stereo-register-mark" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, onInspect = null, stereoUnlocked = null }) {
   const collectible = cards.filter((card) => card.type !== "gm");
+  const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
+  const stereoStats = useMemo(() => stereoProgress(stereoIds), [stereoIds]);
+  const stereoCount = stereoStats.current;
   const alt = new Set(collection.filter((entry) => entry.variant === "alt").map(({ card }) => String(card.id)));
   const normal = new Set(collection.filter((entry) => entry.variant === "normal").map(({ card }) => String(card.id)));
   const ownedVariantById = useMemo(() => {
@@ -343,6 +420,9 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
     { kind: "regular", earned: ownedCardIds.size >= 50, label: "岛上常客", detail: "收录 50 种卡", value: Math.min(50, ownedCardIds.size), goal: 50 },
     { kind: "spell", earned: spells.length > 0 && spellsOwned === spells.length, label: "咒语精通", detail: `集齐 ${spells.length} 种咒语卡`, value: spellsOwned, goal: spells.length },
     { kind: "pocket", earned: slots.length > 0 && slotsOwned === slots.length, label: "指定口袋完成", detail: "集齐指定口袋 000–099", value: slotsOwned, goal: slots.length },
+    { kind: "stereo-first", earned: stereoCount > 0, label: "立体初醒", detail: "收下第一张立体全幅", value: stereoCount > 0 ? 1 : 0, goal: 1 },
+    { kind: "stereo-triad", earned: stereoStats.total >= 3 && stereoCount >= 3, label: "立体三重奏", detail: "收录 3 种立体全幅", value: Math.min(3, stereoCount), goal: 3 },
+    { kind: "stereo-master", earned: stereoCount >= 5, label: "立体全幅典藏家", detail: "收录 5 种立体全幅", value: Math.min(5, stereoCount), goal: 5 },
     { kind: "master", earned: ownedCardIds.size === collectible.length, label: "贪婪之岛典藏家", detail: "集齐全部卡种", value: ownedCardIds.size, goal: collectible.length },
   ];
   const earnedMilestones = milestones.filter((m) => m.earned);
@@ -353,6 +433,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
   const trophies = [
     { id: "book", label: "图鉴收录", value: ownedCardIds.size, total: collectible.length, tone: "sun" },
     { id: "alt", label: "全幅异画", value: alt.size, total: collectible.length, tone: "pink" },
+    { id: "stereo", label: "立体全幅", value: stereoCount, total: stereoStats.total, tone: "stereo" },
     { id: "sets", label: "系列集齐", value: completedStoryCollections, total: storyProgress.length, tone: "leaf" },
   ];
 
@@ -367,7 +448,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
         playerName={pass?.name || user.username || "见习收藏家"}
         portraitSrc={portraits[pass?.portrait]?.src}
         playerNumber={"GI-" + number}
-        rank={ownedCardIds.size === collectible.length ? "典藏家" : ownedCardIds.size >= 50 ? "资深收藏家" : "岛上探索者"}
+        rank={stereoCount >= 5 ? "立体典藏家" : ownedCardIds.size === collectible.length ? "典藏家" : ownedCardIds.size >= 50 ? "资深收藏家" : "岛上探索者"}
         collection={{ current: ownedCardIds.size, total: collectible.length }}
         alt={{ current: alt.size, total: collectible.length }}
         achievements={earnedMilestones}
@@ -379,6 +460,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
           cardsDrawn: copies,
           normalCards: { current: normal.size, total: collectible.length },
           altCards: { current: alt.size, total: collectible.length },
+          stereoCards: stereoStats,
         }}
         fileName={"greed-island-" + number + ".png"}
       />
@@ -405,6 +487,8 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
       </section>
 
       <Milestones milestones={milestones} />
+
+      <StereoCollectionLedger cards={cards} stereoUnlocked={stereoIds} onInspect={onInspect} />
 
       <StoryCollectionLedger
         storyCollections={storyProgress}

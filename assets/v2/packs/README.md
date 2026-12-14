@@ -1,6 +1,6 @@
 # 魔法商店 · v2 全系列卡包
 
-七款在售卡包、登岛首包和两款里程碑礼共十款。另保留冒险包供旧记录显示。包顶的小号英文罗盘标志、下方的中文包名、卡池说明和张数都使用局部镭射。插画只选取下表中的细节反光，银色封口和折角沿用原袋型。
+八款在售卡包、登岛首包和两款里程碑礼共十一款。另保留冒险包供旧记录显示。包顶的小号英文罗盘标志、下方的中文包名、卡池说明和张数都使用局部镭射。插画只选取下表中的细节反光，银色封口和折角沿用原袋型。
 
 | 包名 | 无字插画 | 印刷母版 | 镭射细节 |
 | --- | --- | --- | --- |
@@ -12,6 +12,7 @@
 | 稀有包 | [王冠上的红宝石](originals/rare.png) | [rare](prints/rare.png) | 宝石切面 |
 | 指定三连 | [三张风景卡](originals/slot_trio.png) | [slot_trio](prints/slot_trio.png) | 三张卡的浅色边缘 |
 | 全幅包 | [飞出卡框的彩鳐](originals/full_art.png) | [full_art](prints/full_art.png) | 彩鳐的翼面 |
+| 立体全幅包 | [月夜海岛](originals/stereo-moon.png)与[跃出卡框的金鲸](originals/stereo-whale.png) | [stereo_art](prints/stereo_art.png) | 固定的银封与字标，中央插画独立移动 |
 | 十包礼 | [幸运存折](originals/milestone-passbook.png) | [milestone-passbook](prints/milestone-passbook.png) | 爱心翅膀与金币 |
 | 二十包礼 | [风险骰子](originals/milestone-dice.png) | [milestone-dice](prints/milestone-dice.png) | 骰面上的光点 |
 | 冒险包 | [海湾上空的热气球](originals/adventure.png) | [adventure](prints/adventure.png) | 气球的亮色布面 |
@@ -20,11 +21,23 @@
 
 [旧基础包画稿](archive/relic-book.png)、[已下架的生态包画稿](archive/wilds.png)和[生态包印刷稿](archive/wilds-print.png)仅作备份，不随游戏发布。
 
-- `originals/` 保存内置 imagegen 生成的 1122 × 1402 PNG。[提示词记录](prompts.md)列出了各张图的参考素材。
+- `originals/` 保存内置 imagegen 生成的 PNG。[提示词记录](prompts.md)列出了各张图的参考素材。
 - `wrapper.png` 取自原「卡池选览版 / 无字底稿 / starter.png」，只露出封口、折角和两侧。
-- [island-print.mjs](../../../tools/pack-print/island-print.mjs) 定义插画位置、局部镭射与说明行。七款在售包和三款赠礼的张数来自游戏规则。退役的冒险包沿用三张规格。
-- [英文标志和中文包名](../../../tools/pack-print/lettering.mjs) 使用矢量轮廓。卡池说明和张数使用得意黑。登岛初遇、十包礼和二十包礼采用包装短名，游戏里的完整名称保持不变。
+- [island-print.mjs](../../../tools/pack-print/island-print.mjs) 定义插画位置、局部镭射与说明行。八款在售包和三款赠礼的张数来自游戏规则。退役的冒险包沿用三张规格。
+- [英文标志和中文包名](../../../tools/pack-print/lettering.mjs) 使用矢量轮廓。五字标题「立体全幅包」单独调整字宽与字高，保留左右金线的间隙。卡池说明和张数使用得意黑。登岛初遇、十包礼和二十包礼采用包装短名，游戏里的完整名称保持不变。
 - `prints/` 是 2048 × 3072 PNG 印刷母版。游戏加载 `public/art/shop-v3/` 下各自的 128、384、640 和 1024 像素宽 WebP、无宽度后缀的 1024 兼容版本和 640 × 960 的独立镭射遮罩。源稿和提示词不进入游戏包。
+
+## 镭射字面
+
+印刷母版保留象牙金底色。验收成品时用 [PackArt](../../../src/components/Pack.jsx) 查看。它把 `<id>-foil.webp` 对准包面，再由 [packet-lettering](../../../src/styles/shop-art.css) 单独裁出顶部字标和下方的包名、说明及张数。指针位置控制字面虹彩，白色扫光每 5.8 秒经过一次。系统开启减弱动态效果后保留静态虹彩。
+
+商店选包栏和开包记录使用 128 像素静态小图。制版脚本将同一层镭射字面在正视角合进缩略图。大图仍由游戏实时叠加字效，保留倾斜时的色彩变化。立体全幅包的缩略图已按这个流程更新。
+
+## 立体全幅包的视差窗口
+
+[制版脚本](../../../tools/pack-print/stereo-depth.mjs)把月夜海岛、金鲸和浪花分别输出成 528 × 440 的 WebP，后两层保留透明度。三层与静态印刷稿使用同一个 844 × 704 插画窗口。三层全都可用后，窗口才覆盖静态印刷稿。远景放大 8% 留出位移余量。银封、标题、镭射和撕开线保持原位。
+
+游戏在选中卡包时才挂载视差窗口。省流量、2G、减弱动态效果或任一图层加载失败时沿用完整印刷稿。卡面和包面的分层文件各自独立，选包不会提前下载卡池里的卡面。
 
 ## 重建
 
@@ -34,7 +47,8 @@
 node tools/pack-print/bake.mjs --preview
 node tools/pack-print/bake.mjs
 node tools/pack-print/bake.mjs --only spell
+node tools/pack-print/bake.mjs --only stereo_art
 node tools/pack-print/bake.mjs --only logo
 ```
 
-预览模式只在 `/tmp/gi-pack-print/` 生成印刷稿与镭射遮罩。更换插画时，先核对 `top` 的纵向位置和 `spot` 的局部烫印范围，再检查商店缩略图和拆包画面。
+预览模式只在 `/tmp/gi-pack-print/` 生成文件。用 `<id>-lettering.png` 检查正视角镭射字面，`<id>.png` 检查印刷底稿，`<id>-type.png` 检查烫印范围。更换插画时，先核对 `top` 的纵向位置和 `spot` 的局部烫印范围，再检查商店缩略图和拆包画面。

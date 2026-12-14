@@ -1,0 +1,270 @@
+/* ==========================================================================
+   立体全幅 collection chrome
+   Shared by the card inspector, Hunter License register, and opening journal.
+   ========================================================================== */
+
+/* Card inspector --------------------------------------------------------- */
+.card-detail.detail-stereo {
+  --stage: var(--night-500);
+  --stage-hi: var(--sea);
+  --accent: var(--sea);
+}
+.card-detail.detail-stereo .detail-spotlight::after {
+  opacity: 0.68;
+  background: repeating-conic-gradient(
+    from 12deg,
+    transparent 0deg 8deg,
+    color-mix(in srgb, var(--sea) 86%, var(--paper)) 8deg 12deg,
+    transparent 12deg 21deg,
+    color-mix(in srgb, var(--violet) 75%, var(--paper)) 21deg 24deg,
+    transparent 24deg 36deg
+  );
+}
+.large-card.is-stereo-card {
+  width: min(300px, 100%);
+}
+.large-card.is-stereo-card .gip-card-root {
+  width: 100%;
+}
+.detail-stereo .detail-switcher button[aria-pressed="true"] {
+  background: var(--sea);
+  color: var(--ink-900);
+}
+.detail-stereo .detail-switcher button[aria-pressed="true"] .sw-count.stereo-state {
+  background: var(--ink-900);
+  color: var(--sea);
+}
+.sw-count.stereo-state {
+  border: var(--line-thin) solid color-mix(in srgb, var(--sea) 64%, transparent);
+}
+.pill-finish.is-stereo .finish-swatch {
+  background: conic-gradient(var(--sea), var(--sun), var(--pink), var(--violet), var(--sea));
+}
+.gallery-card-btn.has-stereo {
+  border-color: var(--sea);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sea) 58%, transparent), var(--pop-1);
+}
+
+/* Hunter License register ----------------------------------------------- */
+.stereo-register {
+  --stereo-accent: var(--sea);
+}
+.stereo-register-head {
+  align-items: end;
+}
+.stereo-register-head > div {
+  display: grid;
+  gap: 4px;
+}
+.stereo-register-head .gi-eyebrow {
+  color: var(--stereo-accent);
+}
+.stereo-register-head h2 {
+  color: var(--cream);
+}
+.stereo-register-count b {
+  color: var(--stereo-accent);
+}
+.stereo-register-note {
+  margin: -3px 0 0;
+  color: var(--on-night-3);
+  font: 500 13px/1.5 var(--font-body);
+}
+.stereo-register-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 9px;
+}
+.stereo-register-card {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--night-700) 88%, var(--stereo-accent));
+  color: var(--on-night-2);
+  text-align: left;
+}
+.stereo-register-card.is-found {
+  border: var(--line) solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+}
+.stereo-register-card.is-found:hover {
+  transform: translateY(-2px) rotate(-0.4deg);
+}
+.stereo-register-card:disabled {
+  cursor: not-allowed;
+}
+.stereo-register-art {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 64px;
+  overflow: hidden;
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--night-800) 82%, var(--stereo-accent));
+  color: var(--on-night-3);
+}
+.stereo-register-card.is-found .stereo-register-art {
+  border-color: var(--ink-900);
+  background: var(--paper-3);
+  box-shadow: 0 0 0 2px var(--stereo-accent);
+}
+.stereo-register-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.stereo-register-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.stereo-register-copy b {
+  overflow: hidden;
+  font: 400 15px/1.15 var(--font-display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.stereo-register-copy small {
+  color: var(--on-night-3);
+  font: 500 11px/1.3 var(--font-body);
+}
+.stereo-register-card.is-found .stereo-register-copy small {
+  color: var(--ink-soft);
+}
+.stereo-register-mark {
+  flex: none;
+  color: var(--stereo-accent);
+}
+.lp-trophy.is-stereo {
+  --tone: var(--sea);
+}
+.lp-medal.is-stereo-first.is-earned .lp-medal-face,
+.lp-medal.is-stereo-triad.is-earned .lp-medal-face,
+.lp-medal.is-stereo-master.is-earned .lp-medal-face {
+  background-color: var(--sea);
+}
+.lp-medal.is-stereo-first .lp-medal-track i,
+.lp-medal.is-stereo-triad .lp-medal-track i,
+.lp-medal.is-stereo-master .lp-medal-track i {
+  background: var(--sea);
+}
+
+/* Opening Journal -------------------------------------------------------- */
+.jr-stats {
+  grid-template-columns: repeat(5, auto);
+}
+.jr-stat.is-stereo {
+  background: var(--sea);
+}
+.jr-stat.is-stereo dt {
+  color: var(--ink-700);
+}
+.jr-plate.is-stereo .jr-plate-art {
+  border-color: var(--sea);
+  box-shadow: 0 0 0 2px var(--sea), var(--pop-1);
+}
+.jr-plate-stereo {
+  position: absolute;
+  right: -5px;
+  bottom: -6px;
+  padding: 2px 5px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--sea);
+  color: var(--ink-900);
+  font: 400 11px/1 var(--font-display);
+  font-style: normal;
+}
+.jr-run.pk-stereo_art {
+  --pk: var(--sea);
+}
+
+@media (max-width: 760px) {
+  .jr-stats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .jr-stat {
+    min-width: 0;
+    padding-inline: 6px;
+  }
+  .jr-stat dt {
+    font-size: 11px;
+  }
+  .jr-stat dd {
+    font-size: 17px;
+  }
+  .jr-stat dd.gi-coins {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 480px) {
+  .jr-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stereo-register-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stereo-register-card.is-found:hover {
+    transform: none;
+  }
+}
+
+.stereo-thumbnail {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.stereo-thumbnail img {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stereo-still {
+  display: grid;
+  aspect-ratio: 1024 / 1474;
+  border-radius: 4.8% / 3.3%;
+  overflow: hidden;
+  background: var(--night-950);
+}
+.stereo-still > * { grid-area: 1 / 1; }
+.stereo-still button { place-self: center; }
+.detail-stage .detail-switcher.has-stereo {
+  display: grid;
+  width: min(100%, 348px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: var(--r-md);
+}
+.detail-stage .detail-switcher.has-stereo button {
+  display: flex;
+  justify-content: center;
+  align-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 5px 2px;
+  gap: 3px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+}
+.detail-stage .detail-switcher.has-stereo .sw-count {
+  flex-basis: 70%;
+  text-align: center;
+  white-space: nowrap;
+}

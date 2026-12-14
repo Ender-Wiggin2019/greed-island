@@ -1,0 +1,139 @@
+/*
+ * Opening-stage bridge for the dedicated 立体全幅 finish.
+ * The normal CardFace path stays untouched; these rules only opt in when a
+ * draw entry carries stereo=true and ParallaxCardFace is mounted.
+ */
+
+.opening-stereo-highlight {
+  --stereo-accent: var(--sun);
+  --stereo-secondary: var(--sky);
+  position: fixed;
+  top: clamp(128px, 17vh, 176px);
+  left: 50%;
+  z-index: 31;
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  align-items: center;
+  column-gap: 9px;
+  row-gap: 2px;
+  max-width: min(680px, calc(100vw - 28px));
+  padding: 8px 14px 8px 9px;
+  border: 1.5px solid color-mix(in srgb, var(--stereo-accent) 76%, var(--paper));
+  border-radius: var(--r-pill);
+  background:
+    linear-gradient(115deg, color-mix(in srgb, var(--stereo-accent) 22%, var(--panel-2)), var(--panel-2)),
+    var(--panel-2);
+  color: var(--on-night);
+  box-shadow:
+    0 10px 28px color-mix(in srgb, var(--night-950) 72%, transparent),
+    0 0 32px color-mix(in srgb, var(--stereo-accent) 38%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--paper) 34%, transparent);
+  transform: translateX(-50%);
+  animation: openingStereoHighlightIn 0.42s var(--ease-pop) both;
+  pointer-events: none;
+}
+
+.opening-stereo-highlight-code {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 30px;
+  padding: 0 9px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: linear-gradient(135deg, var(--paper), var(--stereo-accent));
+  color: var(--ink-900);
+  font: 400 15px/1 var(--font-num);
+  box-shadow: var(--pop-1);
+}
+
+.opening-stereo-highlight strong {
+  min-width: 0;
+  color: var(--on-night);
+  font: 400 16px/1.2 var(--font-display);
+  letter-spacing: 0.04em;
+}
+
+.opening-stereo-highlight small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--on-night-2);
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes openingStereoHighlightIn {
+  from { opacity: 0; transform: translate(-50%, 12px) scale(0.94); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.fan-slot.is-stereo-card {
+  z-index: 28;
+}
+
+.fan-slot.is-stereo-card .hs-face-front {
+  overflow: visible;
+}
+
+.fan-slot.is-stereo-card .opening-stereo-face {
+  width: 100%;
+}
+
+.fan-slot.is-stereo-card .gip-card-root {
+  border-radius: 5% / 3.4%;
+}
+
+.fan-slot.is-stereo-card.is-on-air .gip-card-root {
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--stereo-accent, var(--sun)) 52%, transparent));
+}
+
+.ob-haul-card.is-stereo {
+  --c: var(--sun);
+  background:
+    linear-gradient(90deg, var(--sun) 0 5px, transparent 5px),
+    linear-gradient(100deg, color-mix(in srgb, var(--sun) 20%, transparent), color-mix(in srgb, var(--sky) 17%, transparent)),
+    var(--paper);
+}
+
+.ob-haul-tally em.is-stereo,
+.cast-stereo {
+  background: linear-gradient(100deg, var(--sun), var(--sky));
+  color: var(--ink-900);
+}
+
+.cast-stereo {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border: var(--line-thin) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.ob-haul-thumb.is-stereo {
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-stereo-highlight {
+    animation: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .opening-stereo-highlight {
+    top: 112px;
+    grid-template-columns: auto minmax(0, 1fr);
+    max-width: calc(100vw - 20px);
+    padding-right: 10px;
+  }
+
+  .opening-stereo-highlight strong {
+    font-size: 14px;
+  }
+}

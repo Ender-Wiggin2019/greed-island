@@ -71,6 +71,9 @@ const DYNAMIC_ART_PREFIXES = [
   "/art/island/",
   "/art/island-display/",
   "/art/island-thumbs/",
+  "/art/parallax/${",
+  "/art/parallax/previews/${",
+  "/art/parallax/compact/${",
   "/art/icons/",
   "/art/shop-v3/${",
   "/art/opening/rarity-burst-${",
@@ -323,6 +326,13 @@ if (!rootHtml.includes('href="/manifest.webmanifest"')) fail.push("root shell is
 const redirect = readFileSync(v2Index, "utf8");
 if (!redirect.includes('sessionStorage.setItem("gi:from-preview", "1")')) fail.push("/v2/ bookmark bridge does not preserve the preview source");
 if (!redirect.includes('location.replace("/" + location.search + location.hash)')) fail.push("/v2/ bookmark bridge does not preserve query and hash");
+
+// Only explicit inspection or a confirmed receipt may request a depth plane.
+const backgroundArt = new Set(JSON.parse(readFileSync(path.join(V2_OUT, "gi-prefetch.json"), "utf8")).assets.map(([url]) => url));
+for (const [file, asset] of v2) {
+  if (!file.startsWith("art/parallax/") && !file.startsWith("art/shop-v3/stereo_art")) continue;
+  if (backgroundArt.has(asset.url)) fail.push(`${file} is being prefetched on startup`);
+}
 
 // Every /h/ reference resolves to a file whose bytes carry that hash.
 const hashedRef = /\/h\/([0-9a-f]{10})\/([A-Za-z0-9_.%-]+)/g;

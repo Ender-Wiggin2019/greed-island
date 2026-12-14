@@ -627,6 +627,25 @@ test("pack open: encore / foil vouchers, 012 new-card vault advance, 018 streak 
   assert.equal(coins, 48);
 });
 
+test("stereo encore echoes into a normal full-art voucher", () => {
+  const state = book(["063"], { cardAffixes: eq("063", { id: "encore", rank: "SS" }) });
+  const result = performPackOpenBookEffects({
+    bookState: state.state,
+    draws: [{ id: "024", variant: "alt" }],
+    ownedBefore: state.owned,
+    ownedCardIds: state.owned,
+    catalogById,
+    pack: { id: "stereo_art", cost: 1680, cardsPerPack: 1 },
+    isPaid: true,
+    chargeCost: 1680,
+    now: 0,
+    random: () => 0.1,
+  });
+  assert.deepEqual(result.freePacksGranted, { full_art: 1 });
+  assert.equal(state.state.freePacks.stereo_art, undefined);
+  assert.equal(state.state.freePacks.full_art, 1);
+});
+
 /* ---------- Evaluation / adventure interface ---------- */
 
 test("evaluateBookDeck: battleMods / eventMods keys exactly as contract §7.5, plus the shop numbers", () => {

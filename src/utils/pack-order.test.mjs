@@ -5,6 +5,7 @@ import { orderShopPacks, defaultShopPack } from "./pack-order.js";
 const packs = [
   { id: "spell", cost: 45 },
   { id: "full_art", cost: 480 },
+  { id: "stereo_art", cost: 1680 },
   { id: "dorias", cost: 36 },
   { id: "relic", cost: 10 },
   { id: "pure_slot", cost: 40 },
@@ -15,14 +16,14 @@ const packs = [
 test("V2 shop orders packs by ascending price", () => {
   assert.deepEqual(
     orderShopPacks(packs.filter((pack) => pack.id !== "pure_slot")).map((pack) => pack.id),
-    ["relic", "dorias", "spell", "rare", "slot_trio", "full_art"],
+    ["relic", "dorias", "spell", "rare", "slot_trio", "full_art", "stereo_art"],
   );
 });
 
 test("the unlocked 指定包 stays first after its voucher is spent", () => {
   assert.deepEqual(
     orderShopPacks(packs).map((pack) => pack.id),
-    ["pure_slot", "relic", "dorias", "spell", "rare", "slot_trio", "full_art"],
+    ["pure_slot", "relic", "dorias", "spell", "rare", "slot_trio", "full_art", "stereo_art"],
   );
 });
 

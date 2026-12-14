@@ -4,6 +4,7 @@ import {
   getPackImageUrl,
   getOpeningAssetUrls,
   getOpeningAssetKey,
+  isOpeningAssetWarm,
   decodeOpeningImage,
   openingAssetAbortCode,
   openingAssetErrorCode,
@@ -32,6 +33,7 @@ test("formal pack IDs resolve to their own responsive wrapper artwork", () => {
     "pure_slot",
     "slot_trio",
     "full_art",
+    "stereo_art",
     "milestone-passbook",
     "milestone-dice",
   ]) {
@@ -212,4 +214,34 @@ test("an image that never loads fails as a retryable preload error instead of ha
     decodeOpeningImage("/art/island/never-normal.webp", { imageFactory: () => image, decodeGraceMs: 20, loadTimeoutMs: 40 }),
     (err) => err.code === openingAssetErrorCode && /超时/u.test(err.message),
   );
+});
+
+test("only a marked draw from the stereo pack preloads all three depth planes", () => {
+  const layers = (packId, stereo) => getOpeningAssetUrls({
+    pack: { id: packId }, cards: [{ id: "012", type: "slot", variant: "alt", stereo }],
+  }).filter(url => url.includes("/art/parallax/"));
+  assert.deepEqual(layers("full_art", true), []);
+  assert.deepEqual(layers("stereo_art", false), []);
+  assert.deepEqual(layers("stereo_art", true).sort(), ["far", "mid", "near"].map(z => `/art/parallax/012-${z}.webp`));
+});
+
+test("stereo decode skips the flat print and frame, retries just one missing plane and releases all refs", async () => {
+  const product = { openingId: "stereo-retry", pack: { id: "stereo_art" },
+    cards: [{ id: "085", type: "slot", variant: "alt", stereo: true }] };
+  const urls = getOpeningAssetUrls(product);
+  assert.equal(urls.length, 5);
+  assert.equal(urls.filter(url => url.includes("/parallax/")).length, 3);
+  assert.ok(!urls.some(url => url.includes("/templates/") || url.includes("/island-display/")));
+  const mid = urls.find(url => url.endsWith("-mid.webp"));
+  const failures = new Set([mid]);
+  const fake = fakeImageFactory({ failures });
+  await assert.rejects(preloadOpeningAssets(product, { imageFactory: fake.factory }),
+    error => error.failedUrls.length === 1 && error.failedUrls[0] === mid);
+  failures.clear();
+  fake.images.length = 0;
+  await preloadOpeningAssets(product, { imageFactory: fake.factory });
+  assert.deepEqual(fake.images.map(img => img.src), [mid]);
+  assert.ok(urls.every(isOpeningAssetWarm));
+  releaseOpeningAssetRefs(product);
+  assert.ok(urls.every(url => !isOpeningAssetWarm(url)));
 });

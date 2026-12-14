@@ -1,0 +1,144 @@
+/* Dedicated 立体全幅 shop treatment.  The highest-rarity pack keeps its own
+   blue crystal / gold-rim language so ordinary full-art remains legible as a
+   separate collection. */
+.pk-stereo_art {
+  --pk: var(--violet);
+  --pk-deep: var(--night-950);
+  --prism: linear-gradient(112deg, var(--sky) 0%, var(--sea) 27%, var(--violet) 54%, var(--sun) 77%, var(--pink) 100%);
+  --prism-soft: linear-gradient(112deg,
+    color-mix(in srgb, var(--sky) 36%, var(--paper)),
+    color-mix(in srgb, var(--violet) 34%, var(--paper)),
+    color-mix(in srgb, var(--sun) 48%, var(--paper)));
+}
+
+.pk-stereo_art .pack-tag-chip {
+  background: var(--night-950);
+  color: var(--sky-hi);
+}
+
+.pack-counter.is-stereo .cs-rays {
+  background: repeating-conic-gradient(from 12deg,
+    color-mix(in srgb, var(--sky-hi) 30%, transparent) 0deg 4deg,
+    transparent 4deg 14deg);
+}
+
+.pack-counter.is-stereo .cs-floor {
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--sky-hi) 54%, transparent) 0 2px, transparent 2.5px) 0 6px / 20px 20px,
+    var(--night-950);
+}
+
+.pack-counter.is-stereo .cs-mat {
+  background: repeating-conic-gradient(from 0deg,
+    var(--sky) 0 10deg, var(--violet) 10deg 20deg,
+    var(--sea) 20deg 30deg, var(--sun) 30deg 40deg);
+  box-shadow: 0 10px 0 -1px var(--night-700), 0 12px 0 0 var(--ink-900);
+}
+
+.pack-counter.is-stereo .cs-spark { color: var(--sky-hi); }
+.pack-counter.is-stereo .cs-spark.s2 { color: var(--sun-hi); }
+.pack-counter.is-stereo .cs-spark.s3 { color: var(--violet-hi); }
+.pack-counter.is-stereo .cs-bubble {
+  border-color: color-mix(in srgb, var(--sky-hi) 62%, transparent);
+  background: color-mix(in srgb, var(--violet) 18%, transparent);
+}
+
+.pack-counter.is-stereo .pack-offer {
+  overflow: hidden;
+  padding-top: calc(clamp(16px, 1.8vw, 24px) + 10px);
+}
+.pack-counter.is-stereo .pack-offer::before,
+.pack-counter.is-stereo .pack-offer::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 10px;
+  pointer-events: none;
+}
+.pack-counter.is-stereo .pack-offer::before {
+  right: 0;
+  background: var(--prism);
+  border-bottom: var(--line-thin) solid var(--ink-900);
+}
+.pack-counter.is-stereo .pack-offer::after {
+  width: 34%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.86), transparent);
+  transform: translateX(-120%);
+  animation: stereo-prism-glint 3.2s var(--ease-out) 0.6s infinite;
+}
+@keyframes stereo-prism-glint {
+  0% { transform: translateX(-120%); }
+  44%, 100% { transform: translateX(320%); }
+}
+
+.pack-stage.shop-art-v3.stereo_art {
+  --stage: var(--night-950);
+  --stage-dark: var(--night-950);
+  --sig: var(--sky-hi);
+  --tear-glow: var(--violet-hi);
+  --pack-prism-a: color-mix(in srgb, var(--sky-hi) 54%, transparent);
+  --pack-prism-b: color-mix(in srgb, var(--violet-hi) 46%, transparent);
+}
+.pack-stage.shop-art-v3.stereo_art .packet-holo {
+  opacity: calc(.58 + var(--card-opacity, .4) * .42);
+  filter: saturate(1.9) hue-rotate(8deg);
+}
+.pack-stage.shop-art-v3.stereo_art .packet-foil-prism {
+  opacity: calc(.2 + var(--card-opacity, .4) * .36);
+}
+
+.pool-guarantee.pk-stereo_art {
+  background: var(--prism-soft);
+}
+.pk-stereo_art .pack-facts span.is-prism {
+  background: var(--prism-soft);
+  border-color: var(--ink-900);
+  color: var(--ink-900);
+}
+.pk-stereo_art .pack-facts svg { color: var(--violet-deep); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pack-counter.is-stereo .pack-offer::after { animation: none; opacity: 0; }
+}
+
+/* Register the window to the print die (89,296 / 844×704 on 1024×1536).
+   The crimp, title, lettering and tear line remain on the outer wrapper.
+   useSpringTilt supplies both axes, with no second animation loop. */
+.stereo-window {
+  position: absolute;
+  left: 8.69140625%;
+  top: 19.27083333%;
+  width: 82.421875%;
+  height: 45.83333333%;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+  --view-x: clamp(-1, (var(--pointer-from-left, .5) - .5) * 2, 1);
+  --view-y: clamp(-1, (var(--pointer-from-top, .5) - .5) * 2, 1);
+}
+.stereo-window[data-ready="true"] { opacity: 1; }
+.stereo-window img {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: translate3d(calc(var(--view-x) * var(--travel-x)),
+    calc(var(--view-y) * var(--travel-y)), 0) scale(var(--overscan, 1));
+}
+.stereo-window-far { --travel-x: -2.8%; --travel-y: -2.4%; --overscan: 1.08; }
+.stereo-window-mid { --travel-x: 3.4%; --travel-y: 3.1%; }
+.stereo-window-near { --travel-x: 6.6%; --travel-y: 5.3%; }
+.stereo-window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--night-950), transparent 2%, var(--on-night-line-2) 3%, transparent 6% 94%, var(--on-night-line-2) 97%, transparent 98%, var(--night-950));
+  opacity: .68;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stereo-window { display: none; }
+}

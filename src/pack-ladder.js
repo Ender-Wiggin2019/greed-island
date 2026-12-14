@@ -1,9 +1,13 @@
-/* v4 pack ladder (docs/gameplay-v4.md §3): the 7 booster packs, their pools,
+/* v4 pack ladder (docs/gameplay-v4.md §3): the 8 booster packs, their pools,
  * pack progress coefficients, the 15 event-reserved cards, unlock conditions
  * + live progress, and the one-time "unlock gift" free pack.
  *
  * Pure data + pure functions. This module imports NO other rule module:
  * game-rules.js and book-engine.js build on top of it, never the reverse. */
+
+// The asset manifest is data-only. Never include a card before its layered
+// edition is registered. Normal alt ownership does not unlock this finish.
+import { PARALLAX_CARD_BY_ID, STEREO_FULL_ART_PACK_ID } from "./utils/parallax-cards.ts";
 
 /* ---------- Card-id sets this module owns ---------- */
 
@@ -34,6 +38,14 @@ export const CREATURE_CARD_IDS = new Set([
 const STARTER_CREATURE_ID = "022";
 
 export const RARE_PACK_RANKS = Object.freeze(["SS", "S", "A"]);
+export const STEREO_ART_PACK_WIDGET_COINS = 2000;
+export const STEREO_ART_PACK_ID = STEREO_FULL_ART_PACK_ID;
+
+// Same-pack echo rewards may grant a standard full art, never another
+// premium finish. A stack of ordinary vouchers cannot buy the stereo pack.
+export function echoVoucherId(packId) {
+  return packId === STEREO_ART_PACK_ID ? "full_art" : packId;
+}
 
 /* ---------- The ladder ---------- */
 
@@ -95,6 +107,14 @@ const LADDER_SOURCE = [
     unlock: [cond("collected", 54, "收录 54 种非咒语卡"), cond("widgetCoins", 1200, "秘宝产出 1200 金币")],
     gift: true,
   },
+  {
+    id: STEREO_ART_PACK_ID, name: "立体全幅包", en: "STEREO FULL ART", cost: 1680, cardsPerPack: 1,
+    packWeight: 24, eventGaugeGain: 100, altMeterGain: 100, altChance: 1, luckScale: 1, dupExpMult: 2,
+    filter: "stereo", forceAlt: true, affixTable: "fullArt", affixFloor: "A",
+    matchAll: true,
+    unlock: [cond("collected", 70, "收录 70 种非咒语卡"), cond("widgetCoins", STEREO_ART_PACK_WIDGET_COINS, `秘宝产出 ${STEREO_ART_PACK_WIDGET_COINS} 金币`)],
+    gift: false,
+  },
 ];
 
 const LEGACY_PACK_META = Object.freeze({
@@ -141,6 +161,7 @@ export function convertRetiredVouchers(freePacks) {
 }
 
 export function addPackVouchers(freePacks, id, qty) {
+  if (id === STEREO_ART_PACK_ID) return;
   const existing = count(freePacks[id]);
   freePacks[id] = Math.min(Math.max(existing, MAX_FREE_PACKS), existing + count(qty));
 }
@@ -236,7 +257,15 @@ function packRanks(pack) {
 }
 
 /** Whether `card` can drop from `pack` (a ladder entry or any {id, filter, cardType?, ranks?} config). */
-export function cardInPackPool(card, pack, { severed = [] } = {}) {
+export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] } = {}) {
+  if (pack?.id === STEREO_ART_PACK_ID) {
+    if (!["slot", "spell", "item"].includes(card?.type) || !["S", "SS"].includes(card?.rank)) return false;
+    const id = String(card.id);
+    // An event card's alternate finish may be collected only after its
+    // original has been discovered. Never bypass the event itself.
+    return PARALLAX_CARD_BY_ID.has(id) && !toIdSet(severed).has(id) &&
+      (!RESERVED_EVENT_CARD_IDS.has(id) || toIdSet(recordedCardIds).has(id));
+  }
   if (!pack || !isRegularCard(card, { severed })) return false;
   const id = String(card.id);
   const type = card.type;
@@ -267,10 +296,11 @@ export function cardInPackPool(card, pack, { severed = [] } = {}) {
 }
 
 /** Cards that can drop from `pack` (array, catalogue order). */
-export function packPool(cards, pack, { severed = [] } = {}) {
+export function packPool(cards, pack, { severed = [], recordedCardIds = [] } = {}) {
   if (!Array.isArray(cards) || !pack) return [];
   const severedSet = toIdSet(severed);
-  return cards.filter((card) => cardInPackPool(card, pack, { severed: severedSet }));
+  const options = { severed: severedSet, recordedCardIds };
+  return cards.filter((card) => cardInPackPool(card, pack, options));
 }
 
 /* ---------- Unlock facts & progress ---------- */

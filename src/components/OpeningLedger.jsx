@@ -4,10 +4,13 @@ import { packArtId } from "../game-rules";
 import { isRetiredPack } from "../pack-ladder";
 import { getPackImageUrl } from "../utils/opening-assets";
 import { getRarityTier } from "../utils/rarity";
+import { normalizeStereoUnlocked } from "../utils/stereo-collection.js";
 import { playAffixSelect, playClick } from "../utils/sound";
 import { Coin } from "./Coin";
 import { NewFindGlyph } from "./IslandGlyphs";
 import "../styles/journal.css";
+import StereoThumbnail from "./StereoThumbnail";
+import "../styles/stereo-collection.css";
 
 /* ============================================================================
  * 开包手札 — opening journal.
@@ -21,6 +24,7 @@ const PAGE = 24; // openings per page
 const pad = (n) => String(n).padStart(2, "0");
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const TOP_TIERS = new Set(["mythic", "cosmos", "gm"]);
+const PACK_LABELS = Object.freeze({ stereo_art: "立体全幅包" });
 
 function dayLabel(date, now) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -38,22 +42,26 @@ function toCard(byId, c) {
   );
 }
 
-function CardPlate({ card, variant, isNew, onInspect, size = "sm" }) {
+function CardPlate({ card, variant, stereo = false, isNew, onInspect, size = "sm" }) {
   const tier = getRarityTier(card);
-  const alt = variant === "alt";
+  const isStereo = stereo || variant === "stereo";
+  const displayVariant = isStereo ? "alt" : variant;
+  const alt = displayVariant === "alt";
   const top = TOP_TIERS.has(tier.id);
   return (
     <button
       type="button"
-      className={"jr-plate is-" + size + " " + tier.key + (alt ? " is-alt" : "") + (top ? " is-top" : "") + (isNew ? " is-new" : "")}
+      className={"jr-plate is-" + size + " " + tier.key + (alt ? " is-alt" : "") + (isStereo ? " is-stereo" : "") + (top ? " is-top" : "") + (isNew ? " is-new" : "")}
       onClick={() => {
         playClick();
-        onInspect(card, variant);
+        onInspect?.(card, isStereo ? "stereo" : displayVariant);
       }}
-      aria-label={`${card.name}${alt ? " 全幅异画" : ""}${isNew ? "，首次开出" : ""}`}
+      aria-label={`${card.name}${isStereo ? " 立体全幅" : alt ? " 全幅异画" : ""}${isNew ? "，首次开出" : ""}`}
     >
       <span className="jr-plate-art">
-        <img src={thumbURL(card.id, variant)} alt="" loading="lazy" decoding="async" draggable="false" />
+        {isStereo
+          ? <StereoThumbnail cardId={card.id} />
+          : <img src={thumbURL(card.id, displayVariant)} alt="" loading="lazy" decoding="async" draggable="false" />}
         {card.rank && card.rank !== "—" && <i className="jr-plate-rank">{card.rank}</i>}
         {isNew && (
           <i className="jr-plate-new" aria-hidden="true">
@@ -63,14 +71,19 @@ function CardPlate({ card, variant, isNew, onInspect, size = "sm" }) {
         )}
       </span>
       <span className="jr-plate-name">{card.name}</span>
-      {alt && <em className="jr-plate-alt">异画</em>}
+      {isStereo ? <em className="jr-plate-stereo">立体</em> : alt && <em className="jr-plate-alt">异画</em>}
     </button>
   );
 }
 
-export default function OpeningLedger({ history, byId, onInspect }) {
+export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked = null }) {
   const [shown, setShown] = useState(PAGE);
   const [filter, setFilter] = useState("all");
+  const stereoIds = useMemo(
+    () => (stereoUnlocked == null ? null : normalizeStereoUnlocked(stereoUnlocked)),
+    [stereoUnlocked],
+  );
+  const isStereoEarned = (draw) => Boolean(draw?.stereo) && (stereoIds === null || stereoIds.has(String(draw.id)));
 
   /* First-ever finds: walk oldest → newest, the first time an id shows up. */
   const firstFinds = useMemo(() => {
@@ -91,6 +104,8 @@ export default function OpeningLedger({ history, byId, onInspect }) {
 
   const stats = useMemo(() => {
     let alts = 0;
+    let stereos = 0;
+    const stereoKinds = new Set();
     let spent = 0;
     let cards = 0;
     for (const o of history) {
@@ -98,13 +113,17 @@ export default function OpeningLedger({ history, byId, onInspect }) {
       for (const c of o.cards || []) {
         cards += 1;
         if (c.variant === "alt") alts += 1;
+        if (isStereoEarned(c)) {
+          stereos += 1;
+          stereoKinds.add(String(c.id));
+        }
       }
     }
-    return { alts, spent, cards };
-  }, [history]);
+    return { alts, stereos, stereoKinds: stereoKinds.size, spent, cards };
+  }, [history, stereoIds]);
 
   /* 高光 = full art, or rank A and up (holo / S / SS / GM). */
-  const isHighlight = (card, variant) => variant === "alt" || getRarityTier(card).order >= 4;
+  const isHighlight = (card, variant, stereo = false) => stereo || variant === "alt" || getRarityTier(card).order >= 4;
 
   /* 高光 shelf: alt arts and S/SS first, then other first finds of rank A. */
   const shelf = useMemo(() => {
@@ -113,20 +132,21 @@ export default function OpeningLedger({ history, byId, onInspect }) {
       (o.cards || []).forEach((c, k) => {
         const card = toCard(byId, c);
         const tier = getRarityTier(card);
+        const stereo = isStereoEarned(c);
         const alt = c.variant === "alt";
-        const score = (alt ? 100 : 0) + tier.order * 10;
-        if (alt || TOP_TIERS.has(tier.id)) picks.push({ card, variant: c.variant, score, key: `${o.openingId ?? i}:${k}`, at: i });
+        const score = (stereo ? 150 : alt ? 100 : 0) + tier.order * 10;
+        if (stereo || alt || TOP_TIERS.has(tier.id)) picks.push({ card, variant: c.variant, stereo, score, key: `${o.openingId ?? i}:${k}`, at: i });
       });
     });
     picks.sort((a, b) => b.score - a.score || a.at - b.at);
     const seen = new Set();
     return picks.filter((p) => {
-      const id = `${p.card.id}-${p.variant}`;
+      const id = `${p.card.id}-${p.stereo ? "stereo" : p.variant}`;
       if (seen.has(id)) return false;
       seen.add(id);
       return true;
     }).slice(0, 8);
-  }, [history, byId]);
+  }, [history, byId, stereoIds]);
 
   const days = useMemo(() => {
     const now = new Date();
@@ -147,11 +167,12 @@ export default function OpeningLedger({ history, byId, onInspect }) {
       const cards = (o.cards || []).map((c, k) => {
         const card = toCard(byId, c);
         const isNew = firstFinds.has(`${okey}:${k}`);
-        return { card, variant: c.variant, isNew, key: `${okey}:${k}`, hi: isHighlight(card, c.variant) };
+        const stereo = isStereoEarned(c);
+        return { card, variant: c.variant, stereo, isNew, key: `${okey}:${k}`, hi: isHighlight(card, c.variant, stereo) };
       });
       let run = day.runs[day.runs.length - 1];
       if (!run || run.packId !== packId || packId === "starter") {
-        const packName = series[packId]?.title || (isRetiredPack(packId) ? "旧版卡包" : o.pack?.name) || "卡包";
+        const packName = PACK_LABELS[packId] || series[packId]?.title || (isRetiredPack(packId) ? "旧版卡包" : o.pack?.name) || "卡包";
         run = { packId, packName, key: `${key}-${okey}`, n: 0, cost: 0, from: time, to: time, cards: [], welcome: 0 };
         day.runs.push(run);
       }
@@ -162,7 +183,7 @@ export default function OpeningLedger({ history, byId, onInspect }) {
       if (packId === "starter" && o.welcomeReward > 0) run.welcome += o.welcomeReward;
     });
     return groups;
-  }, [history, shown, byId, firstFinds]);
+  }, [history, shown, byId, firstFinds, stereoIds]);
 
   const onlyHi = filter === "hi";
 
@@ -186,6 +207,10 @@ export default function OpeningLedger({ history, byId, onInspect }) {
             <div className="jr-stat is-pink">
               <dt>全幅异画</dt>
               <dd>{stats.alts}</dd>
+            </div>
+            <div className="jr-stat is-stereo">
+              <dt>立体全幅</dt>
+              <dd>{stats.stereoKinds}</dd>
             </div>
             <div className="jr-stat is-sun">
               <dt>花费</dt>
@@ -214,7 +239,7 @@ export default function OpeningLedger({ history, byId, onInspect }) {
               <h2 id="jr-shelf-title" className="jr-shelf-title">高光时刻</h2>
               <div className="jr-shelf-row">
                 {shelf.map((p) => (
-                  <CardPlate key={p.key} card={p.card} variant={p.variant} isNew={false} onInspect={onInspect} size="lg" />
+                  <CardPlate key={p.key} card={p.card} variant={p.variant} stereo={p.stereo} isNew={false} onInspect={onInspect} size="lg" />
                 ))}
               </div>
             </section>
@@ -321,7 +346,7 @@ export default function OpeningLedger({ history, byId, onInspect }) {
                         )}
                         <div className="jr-run-cards">
                           {run.cards.map((c) => (
-                            <CardPlate key={c.key} card={c.card} variant={c.variant} isNew={c.isNew} onInspect={onInspect} />
+                            <CardPlate key={c.key} card={c.card} variant={c.variant} stereo={c.stereo} isNew={c.isNew} onInspect={onInspect} />
                           ))}
                         </div>
                       </div>

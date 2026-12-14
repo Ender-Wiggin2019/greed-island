@@ -219,6 +219,94 @@ test("gift packs outside the ladder (milestones) never mint vouchers for unknown
   }
 });
 
+test("stereo pulls keep an independent permanent register and reject spoofed ordinary finishes", () => {
+  const bookState = v4State({ catalogStereoUnlocked: [], catalogAltUnlocked: [] });
+  const stereoPack = { id: "stereo_art", cost: 1680, cardsPerPack: 1 };
+  const settled = settleOpenedPack({
+    bookState,
+    pack: stereoPack,
+    draws: [{ id: "017", variant: "alt", stereo: true }],
+    collection: {},
+    catalogById,
+    chargeCost: 1680,
+    isPaid: true,
+    now: NOW,
+    random: () => 0.5,
+  });
+  assert.equal(settled.draws[0].stereo, true);
+  assert.deepEqual(bookState.catalogStereoUnlocked, ["017"]);
+  assert.ok(bookState.catalogUnlocked.includes("017"));
+  assert.ok(bookState.catalogAltUnlocked.includes("017"));
+
+  const ordinary = v4State({ catalogStereoUnlocked: [] });
+  const ordinaryResult = settleOpenedPack({
+    bookState: ordinary,
+    pack: { id: "full_art", cost: 480, cardsPerPack: 1 },
+    draws: [{ id: "017", variant: "alt", stereo: true }],
+    collection: {},
+    catalogById,
+    chargeCost: 480,
+    isPaid: true,
+    now: NOW,
+    random: () => 0.5,
+  });
+  assert.equal(ordinaryResult.draws[0].stereo, undefined);
+  assert.deepEqual(ordinary.catalogStereoUnlocked, []);
+
+  const unregistered = v4State({ catalogStereoUnlocked: [] });
+  settleOpenedPack({
+    bookState: unregistered,
+    pack: stereoPack,
+    draws: [{ id: "022", variant: "alt", stereo: true }],
+    collection: {},
+    catalogById,
+    chargeCost: 1680,
+    isPaid: true,
+    now: NOW,
+    random: () => 0.5,
+  });
+  assert.deepEqual(unregistered.catalogStereoUnlocked, []);
+});
+
+test("stereo register restores base catalogue records and drops unknown IDs", () => {
+  const { bookState } = prepareBookState(
+    { catalogStereoUnlocked: ["017", "017", "bogus"], catalogUnlocked: [], catalogAltUnlocked: [] },
+    { catalog: CATALOG, catalogById, collection: {}, now: NOW },
+  );
+  assert.deepEqual(bookState.catalogStereoUnlocked, ["017"]);
+  assert.ok(bookState.catalogUnlocked.includes("017"));
+  assert.ok(bookState.catalogAltUnlocked.includes("017"));
+});
+
+test("stereo shop opening charges normally and preserves queued ordinary-pack effects", () => {
+  const bookState = v4State({
+    unlockedPacks: ["relic", "stereo_art"],
+    catalogUnlocked: ["017"],
+    effects: { nextPack: { extraCards: 2, unownedBoost: true }, signpost: { cardId: "012", packsLeft: 1 } },
+  });
+  const result = resolvePackOpen({
+    bookState,
+    pack: { id: "stereo_art", name: "立体全幅包", cost: 1680, cardsPerPack: 1, filter: "stereo", forceAlt: true },
+    expectedCost: 1680,
+    catalog: CATALOG,
+    catalogById,
+    collection: {},
+    coins: 1680,
+    luck: 0,
+    random: () => 0.4,
+    now: NOW,
+  });
+  assert.equal(result.chargeCost, 1680);
+  assert.equal(result.freePackUsed, false);
+  assert.equal(result.draws.length, 1);
+  assert.equal(result.draws[0].variant, "alt");
+  assert.equal(result.draws[0].stereo, true);
+  assert.ok(bookState.catalogStereoUnlocked.includes(result.draws[0].id));
+  assert.equal(bookState.effects.nextPack.extraCards, 2);
+  assert.equal(bookState.effects.signpost.packsLeft, 1);
+  assert.equal(bookState.freePacks.stereo_art, undefined);
+});
+
 /* ---------- spells, battles, sever ---------- */
 
 test("casting a spell consumes spellsUsed, never the collection copy", () => {

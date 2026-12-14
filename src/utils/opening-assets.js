@@ -1,3 +1,5 @@
+import { stereoImageUrls } from "./stereo-images.js";
+import { getParallaxCardAsset } from "./parallax-cards.ts";
 import { cardArtURL } from "../game.js";
 import { assetUrl } from "../../shared/pwa/assets.js";
 import { PACK_ART_IDS, packArtId } from "../game-rules.js";
@@ -64,7 +66,7 @@ export function preloadPackArt(artId, priority = "high") {
 }
 
 /**
- * Upfront warm of every formal booster wrapper, the opening counter backdrop,
+ * Upfront warm of the common booster wrappers, the opening counter backdrop,
  * coin sprite, card back, and illustrated card templates so opening a pack
  * never stalls on a late image request. Shop-only banner art is intentionally
  * left to its visible `<picture>` / `<img>` elements and is not preloaded here.
@@ -81,7 +83,7 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
     frame === "illustrated" ? ILLUSTRATED_CARD_BACK_URL : UI_CARD_BACK_URL,
   ];
   const lowUrls = [
-    ...allPackIds.filter((id) => id !== "relic").map((id) => getPackImageUrl(id)),
+    ...allPackIds.filter((id) => id !== "relic" && id !== "stereo_art").map((id) => getPackImageUrl(id)),
     ...(frame === "illustrated"
       ? [
           normalFrameURL("slot"),
@@ -193,6 +195,15 @@ export function getOpeningAssetUrls(opening, { frame = "illustrated" } = {}) {
 
   for (const draw of Array.isArray(opening?.cards) ? opening.cards : []) {
     if (draw?.id == null || String(draw.id) === "") continue;
+    if (opening.pack?.id === "stereo_art" && draw.stereo === true) {
+      const asset = getParallaxCardAsset(String(draw.id));
+      if (asset) {
+        for (const layer of Object.values(stereoImageUrls(asset))) urls.add(layer);
+        // The stereo face supplies its own frame. Never fetch a second
+        // flat full-art portrait or block the reveal waiting for it.
+        continue;
+      }
+    }
     // CardImage uses the same display URL for opening/detail cards. Keeping
     // this explicit avoids preloading a master that the reveal never mounts.
     urls.add(cardArtURL(String(draw.id), draw.variant === "alt" ? "alt" : "normal", "display"));

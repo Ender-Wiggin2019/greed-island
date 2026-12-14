@@ -80,6 +80,9 @@ function memB64ToBytes(str) {
 
 export const MEMORY_CODE_PREFIX = "GI1";
 export const MEMORY_CODE_VERSION = 1;
+// v2 adds a compact permanent stereo-art catalogue list. Keep v1 readable so
+// existing cards remain importable; plain exports stay v1 byte-compatible.
+const MEMORY_CODE_STEREO_VERSION = 2;
 const MAC_LENGTH = 8; // 64-bit keyed HMAC-SHA256 tag
 const SALT_LENGTH = 2; // 16-bit per-export salt
 const MAX_COINS = 10_000_000;
@@ -279,6 +282,7 @@ export function encodeMemoryCode(
     username = null,
     pass = null,
     collection = {},
+    catalogStereoUnlocked = [],
   } = {},
   { salt = null, edition = 1 } = {},
 ) {
@@ -303,6 +307,13 @@ export function encodeMemoryCode(
   const hasUsername = nameBytes.length > 0;
 
   const countsMap = normalizeCollectionCounts(collection);
+  const stereoIds = [...new Set(
+    (Array.isArray(catalogStereoUnlocked) ? catalogStereoUnlocked : [])
+      .map(String)
+      .filter((id) => INDEX_BY_CARD_ID.has(id)),
+  )]
+    .sort((a, b) => INDEX_BY_CARD_ID.get(a) - INDEX_BY_CARD_ID.get(b));
+  const wireVersion = stereoIds.length > 0 ? MEMORY_CODE_STEREO_VERSION : MEMORY_CODE_VERSION;
   const sparsePayload = buildCardsPayload(countsMap, 0);
   const densePayload = buildCardsPayload(countsMap, 1);
   const mode = densePayload.length < sparsePayload.length ? 1 : 0;
@@ -310,7 +321,7 @@ export function encodeMemoryCode(
 
   const body = [];
   const header0 =
-    ((MEMORY_CODE_VERSION & 0x0f) << 4) |
+    ((wireVersion & 0x0f) << 4) |
     ((mode & 0x01) << 3) |
     ((claimed ? 1 : 0) << 2) |
     ((welcomeGranted ? 1 : 0) << 1) |
@@ -328,6 +339,10 @@ export function encodeMemoryCode(
     for (const b of nameBytes) body.push(b);
   }
   for (const b of cardsPayload) body.push(b);
+  if (wireVersion >= MEMORY_CODE_STEREO_VERSION) {
+    writeVarint(body, stereoIds.length);
+    for (const id of stereoIds) writeVarint(body, INDEX_BY_CARD_ID.get(id));
+  }
 
   const plainBody = new Uint8Array(body);
   const usedSalt = salt instanceof Uint8Array && salt.length === SALT_LENGTH ? salt : randomBytes(SALT_LENGTH);
@@ -380,7 +395,7 @@ export function decodeMemoryCode(rawInput) {
   const header0 = plain[state.offset++];
   const header1 = plain[state.offset++];
   const version = (header0 >>> 4) & 0x0f;
-  if (version !== MEMORY_CODE_VERSION) {
+  if (version !== MEMORY_CODE_VERSION && version !== MEMORY_CODE_STEREO_VERSION) {
     throw new MemoryCodeError("MEMORY_CODE_VERSION", `不支持的记忆码版本（v${version}）。`);
   }
   const mode = (header0 >>> 3) & 0x01;
@@ -472,11 +487,26 @@ export function decodeMemoryCode(rawInput) {
     }
   }
 
+  const collection = countsMapToCollectionRecord(countsMap);
+  const catalogStereoUnlocked = [];
+  if (version >= MEMORY_CODE_STEREO_VERSION) {
+    const stereoCount = readVarint(plain, state);
+    if (stereoCount > COLLECTIBLE_IDS.length) {
+      throw new MemoryCodeError("MEMORY_CODE_OUT_OF_BOUNDS", "记忆码立体全幅图鉴数量超出上限。");
+    }
+    let lastStereoIdx = -1;
+    for (let i = 0; i < stereoCount; i += 1) {
+      const idx = readVarint(plain, state);
+      if (idx >= COLLECTIBLE_IDS.length || idx <= lastStereoIdx) {
+        throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码立体全幅索引异常，已拒绝载入。");
+      }
+      lastStereoIdx = idx;
+      catalogStereoUnlocked.push(COLLECTIBLE_IDS[idx]);
+    }
+  }
   if (state.offset !== plain.length) {
     throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码包含多余尾部字节，已拒绝载入。");
   }
-
-  const collection = countsMapToCollectionRecord(countsMap);
   const portrait = edition === 2 ? PORTRAIT_IDS[(chargesByte & 7) - 1] : null;
   const pass = islandPass({ name: username, portrait });
   const progress = {
@@ -492,6 +522,7 @@ export function decodeMemoryCode(rawInput) {
     username,
     ...(pass ? { islandPass: pass } : {}),
     collection,
+    ...(catalogStereoUnlocked.length > 0 ? { catalogStereoUnlocked } : {}),
   };
   return {
     kind: "memory-code",

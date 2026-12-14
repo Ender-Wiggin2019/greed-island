@@ -1,0 +1,873 @@
+import React, { useCallback, useEffect, useRef } from "react";
+import { stereoImageUrls } from "../utils/stereo-images.js";
+import type { CardCatalogEntry } from "../domain/types.ts";
+import { formatRankLimit } from "../utils/rarity.js";
+import {
+  getParallaxRaritySpec,
+  type ParallaxCardAsset,
+  type ParallaxLayerTuning,
+} from "../utils/parallax-cards.ts";
+import {
+  getParallaxFoilCanvasSize,
+  renderParallaxFoilToCanvas,
+} from "../utils/parallaxFoilShader.js";
+import {
+  evaluateParallaxReveal,
+  type ParallaxRevealMode,
+  type RevealPlanePose,
+} from "../utils/parallax-reveal-timeline.ts";
+import "../styles/parallax-card.css";
+
+const FOIL_SIZE = getParallaxFoilCanvasSize();
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+function clampEdgeSafe(
+  offsetPx: number,
+  axis: "x" | "y",
+  tuning: ParallaxLayerTuning,
+  cardSpanPx: number,
+): number {
+  const edges = tuning.anchoredEdges;
+  if (!edges || edges.length === 0) return offsetPx;
+  const maxInward = Math.max(2, ((tuning.scale - 1) * 0.5) * cardSpanPx - 1.5);
+  let clamped = offsetPx;
+  if (axis === "x") {
+    if (edges.includes("left")) clamped = Math.min(clamped, maxInward);
+    if (edges.includes("right")) clamped = Math.max(clamped, -maxInward);
+  } else {
+    if (edges.includes("top")) clamped = Math.min(clamped, maxInward);
+    if (edges.includes("bottom")) clamped = Math.max(clamped, -maxInward);
+  }
+  return clamped;
+}
+
+/** Custom Greed Island vector crest SVG (zero Unicode emojis per UI guidelines) */
+function ParallaxRarityCrest({
+  isSovereign,
+  className = "gip-crest-icon",
+}: {
+  isSovereign: boolean;
+  className?: string;
+}) {
+  if (isSovereign) {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M12 2L14.8 8.2L21.5 9.2L16.4 13.7L17.8 20.4L12 17L6.2 20.4L7.6 13.7L2.5 9.2L9.2 8.2L12 2Z"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="miter"
+          fill="rgba(255,244,180,0.28)"
+        />
+        <path
+          d="M12 6.2L13.6 10.4L17.8 12L13.6 13.6L12 17.8L10.4 13.6L6.2 12L10.4 10.4L12 6.2Z"
+          fill="currentColor"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M12 2.5L15 9L21.5 12L15 15L12 21.5L9 15L2.5 12L9 9L12 2.5Z"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinejoin="miter"
+        fill="rgba(255,214,120,0.28)"
+      />
+      <polygon points="12,8 14.5,12 12,16 9.5,12" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Custom SVG inner collector filigree frame (sandwiched behind z-near!) */
+function CollectorInnerFrameSvg({ isSovereign }: { isSovereign: boolean }) {
+  const strokePrimary = isSovereign ? "#fff0b2" : "#ffcf7c";
+  const strokeAccent = isSovereign ? "#64f0ff" : "#ff6c8c";
+  return (
+    <svg
+      className="gip-inner-frame-svg"
+      viewBox="0 0 2048 2947"
+      preserveAspectRatio="none"
+      fill="none"
+      aria-hidden="true"
+    >
+      {/* Crisp double chamfered inner hairline */}
+      <path
+        d="M112 64 H1936 L1984 112 V2835 L1936 2883 H112 L64 2835 V112 Z"
+        stroke={strokePrimary}
+        strokeOpacity="0.62"
+        strokeWidth="7"
+      />
+      <path
+        d="M138 92 H1910 L1956 138 V2809 L1910 2855 H138 L92 2809 V138 Z"
+        stroke={strokeAccent}
+        strokeOpacity="0.34"
+        strokeWidth="3.5"
+      />
+      {/* Corner Greed Island geometric diamond clasps */}
+      <polygon
+        points="112,48 134,70 112,92 90,70"
+        fill={strokePrimary}
+        fillOpacity="0.86"
+      />
+      <polygon
+        points="1936,48 1958,70 1936,92 1914,70"
+        fill={strokePrimary}
+        fillOpacity="0.86"
+      />
+      <polygon
+        points="112,2855 134,2877 112,2899 90,2877"
+        fill={strokePrimary}
+        fillOpacity="0.86"
+      />
+      <polygon
+        points="1936,2855 1958,2877 1936,2899 1914,2877"
+        fill={strokePrimary}
+        fillOpacity="0.86"
+      />
+      {/* Mid-edge cardinal ticks */}
+      <polygon points="1024,46 1044,64 1024,82 1004,64" fill={strokeAccent} fillOpacity="0.9" />
+      <polygon points="1024,2865 1044,2883 1024,2901 1004,2883" fill={strokeAccent} fillOpacity="0.9" />
+      <polygon points="64,1452 82,1474 64,1496 46,1474" fill={strokePrimary} fillOpacity="0.85" />
+      <polygon points="1984,1452 2002,1474 1984,1496 1966,1474" fill={strokePrimary} fillOpacity="0.85" />
+    </svg>
+  );
+}
+
+/** Custom SVG 3D Blueprint Coordinate Cage shown during early layer-by-layer reveal */
+function BlueprintCageSvg({ accent }: { accent: string }) {
+  return (
+    <svg viewBox="0 0 2048 2947" preserveAspectRatio="none" fill="none" aria-hidden="true">
+      <rect
+        x="36"
+        y="36"
+        width="1976"
+        height="2875"
+        rx="92"
+        stroke={accent}
+        strokeOpacity="0.88"
+        strokeWidth="8"
+        strokeDasharray="36 22"
+      />
+      <rect
+        x="110"
+        y="110"
+        width="1828"
+        height="2727"
+        rx="56"
+        stroke="#fff6e0"
+        strokeOpacity="0.34"
+        strokeWidth="4"
+      />
+      {/* Central Nen diamond reticle */}
+      <polygon
+        points="1024,1080 1320,1474 1024,1868 728,1474"
+        stroke={accent}
+        strokeOpacity="0.65"
+        strokeWidth="6"
+      />
+      <line x1="1024" y1="220" x2="1024" y2="2727" stroke={accent} strokeOpacity="0.22" strokeWidth="3" strokeDasharray="16 24" />
+      <line x1="180" y1="1474" x2="1868" y2="1474" stroke={accent} strokeOpacity="0.22" strokeWidth="3" strokeDasharray="16 24" />
+      {/* Corner calibration crosshairs */}
+      <path d="M120 260 V120 H260 M1928 260 V120 H1788 M120 2687 V2827 H260 M1928 2687 V2827 H1788" stroke="#fff9d6" strokeWidth="10" strokeLinecap="square" />
+    </svg>
+  );
+}
+
+export interface ParallaxCardFaceProps {
+  card: CardCatalogEntry;
+  asset: ParallaxCardAsset;
+  /** Multiplier for parallax depth travel (default 1, range 0..1.8) */
+  depthIntensity?: number;
+  /** Multiplier for WebGL holographic foil intensity (default 1, range 0..1.4) */
+  foilIntensity?: number;
+  /** Maximum 3D tilt angle in degrees (default 18) */
+  maxTilt?: number;
+  /** Smooth automatic Lissajous showcase sweep when idle */
+  showcase?: boolean;
+  /** 3D X-Ray Explode inspection mode separating all 6 physical planes */
+  exploded?: boolean;
+  /** Flip to show the Parallax collector card back */
+  flipped?: boolean;
+  /** Subtle selective depth-of-field blur on far backdrop at extreme tilt */
+  opticalDof?: boolean;
+  /** Show Z-sandwiched monumental English watermark between z-far and z-mid */
+  showSandwichedWatermark?: boolean;
+  /** Optional locked tilt coordinates (-1..1) for deterministic Storybook/QA inspection */
+  forceTilt?: { nx: number; ny: number } | null;
+  /** Optional layer-by-layer reveal assembly progress (0..1); null/undefined = normal interactive mode */
+  revealProgress?: number | null;
+  /** Choreography mode when revealProgress is active */
+  revealMode?: ParallaxRevealMode;
+  /** Show depth layer tags while planes are separated during reveal */
+  showRevealLayerTags?: boolean;
+  /** Initial animation phase offset for staggered galleries */
+  phase?: number;
+  className?: string;
+}
+
+export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(function ParallaxCardFace({
+  card,
+  asset,
+  depthIntensity = 1,
+  foilIntensity = 1,
+  maxTilt = 18,
+  showcase = false,
+  exploded = false,
+  flipped = false,
+  opticalDof = true,
+  showSandwichedWatermark = true,
+  forceTilt = null,
+  revealProgress = null,
+  revealMode = "materialize",
+  showRevealLayerTags = false,
+  phase = 0,
+  className = "",
+}) {
+  const images = React.useMemo(() => stereoImageUrls(asset), [asset]);
+  const raritySpec = getParallaxRaritySpec(asset.rarity);
+  const isSovereign = asset.rarity === "sovereign-parallax";
+  const rankLimit = formatRankLimit(card);
+  const isAssembling = revealProgress !== null && revealProgress !== undefined && revealProgress < 0.998;
+
+  const revealFrame = isAssembling
+    ? evaluateParallaxReveal(revealProgress, revealMode, {
+        far: asset.tuning.far.scale,
+        mid: asset.tuning.mid.scale,
+        near: asset.tuning.near.scale,
+      })
+    : null;
+  const isAssemblingOpen = Boolean(revealFrame?.isExplodedSpace);
+  const showLayerTags = exploded || (showRevealLayerTags && isAssemblingOpen);
+
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const rotatorRef = useRef<HTMLDivElement | null>(null);
+  const cageRef = useRef<HTMLDivElement | null>(null);
+  const impactFlashRef = useRef<HTMLDivElement | null>(null);
+  const farRef = useRef<HTMLDivElement | null>(null);
+  const auraRef = useRef<HTMLDivElement | null>(null);
+  const midRef = useRef<HTMLDivElement | null>(null);
+  const markRef = useRef<HTMLDivElement | null>(null);
+  const innerFrameRef = useRef<HTMLDivElement | null>(null);
+  const nearRef = useRef<HTMLDivElement | null>(null);
+  const chromeRef = useRef<HTMLDivElement | null>(null);
+  const foilPlaneRef = useRef<HTMLDivElement | null>(null);
+  const foilCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Layout size is stable during 3D transforms. Keep layout reads out of the
+  // animation loop and use the same scale for the reveal and the pointer tilt.
+  const sizeRef = useRef({ width: 320, height: 460 });
+  React.useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => {
+      sizeRef.current = { width: root.clientWidth || 320, height: root.clientHeight || 460 };
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
+  const stateRef = useRef({
+    px: 50,
+    py: 50,
+    tx: 50,
+    ty: 50,
+    vx: 0,
+    vy: 0,
+    op: 0.72,
+    top: 0.72,
+    hovering: false,
+    raf: 0,
+    lastPaintMs: 0,
+  });
+
+  const applyFrame = useCallback(
+    (px: number, py: number, op: number, nowMs: number, forceFoil = false) => {
+      const root = rootRef.current;
+      if (!root) return;
+
+      const { width: cardW, height: cardH } = sizeRef.current;
+      const sizeScale = cardW / 320;
+      const dMul = depthIntensity * sizeScale;
+
+      const nx = (px - 50) / 50; // -1..1
+      const ny = (py - 50) / 50; // -1..1
+      const dist = Math.min(1, Math.hypot(nx, ny));
+      const rx = -ny * maxTilt;
+      const ry = nx * maxTilt;
+      const rimDeg = (px / 100) * 340 + (py / 100) * 140;
+
+      root.style.setProperty("--px", `${px.toFixed(2)}%`);
+      root.style.setProperty("--py", `${py.toFixed(2)}%`);
+      root.style.setProperty("--nx", nx.toFixed(4));
+      root.style.setProperty("--ny", ny.toFixed(4));
+      root.style.setProperty("--p-dist", dist.toFixed(4));
+      root.style.setProperty("--rx", `${rx.toFixed(2)}deg`);
+      root.style.setProperty("--ry", `${ry.toFixed(2)}deg`);
+      root.style.setProperty("--card-opacity", (op * foilIntensity).toFixed(3));
+      root.style.setProperty("--rim-angle", `${rimDeg.toFixed(1)}deg`);
+      root.style.setProperty("--shadow-x", `${(-ry * 0.95).toFixed(1)}px`);
+      root.style.setProperty("--shadow-y", `${(rx * 0.7 + 16).toFixed(1)}px`);
+
+      const { far, mid, near } = asset.tuning;
+
+      if (exploded) {
+        // Dramatic isometric fan-out: combines true Z separation + lateral staircase spread
+        // so all 6 physical layers are unmistakably legible with zero overlapping callout chips!
+        const stepX = 16 * sizeScale;
+        const stepY = -6 * sizeScale;
+        if (farRef.current) {
+          farRef.current.style.transform = `translate3d(${(-2.2 * stepX + nx * -6 * dMul).toFixed(2)}px, ${(-2.2 * stepY + ny * -6 * dMul).toFixed(2)}px, ${far.explodeZPx}px) scale(1)`;
+          farRef.current.style.filter = "none";
+        }
+        if (auraRef.current) {
+          auraRef.current.style.transform = `translate3d(${(-1.1 * stepX).toFixed(2)}px, ${(-1.1 * stepY).toFixed(2)}px, ${Math.round((far.explodeZPx + mid.explodeZPx) * 0.5)}px)`;
+        }
+        if (markRef.current) {
+          markRef.current.style.transform = `translate3d(${(-0.5 * stepX).toFixed(2)}px, ${(-0.5 * stepY).toFixed(2)}px, ${Math.round(far.explodeZPx * 0.2)}px)`;
+        }
+        if (midRef.current) {
+          midRef.current.style.transform = `translate3d(${(0 * stepX + nx * 4 * dMul).toFixed(2)}px, ${(0 * stepY + ny * 4 * dMul).toFixed(2)}px, ${mid.explodeZPx}px) scale(1)`;
+          midRef.current.style.filter = "none";
+        }
+        if (innerFrameRef.current) {
+          innerFrameRef.current.style.transform = `translate3d(${(0.55 * stepX).toFixed(2)}px, ${(0.55 * stepY).toFixed(2)}px, ${Math.round(near.explodeZPx * 0.52)}px)`;
+        }
+        if (nearRef.current) {
+          nearRef.current.style.transform = `translate3d(${(1.15 * stepX + nx * 8 * dMul).toFixed(2)}px, ${(1.15 * stepY + ny * 8 * dMul).toFixed(2)}px, ${near.explodeZPx}px) scale(1)`;
+          nearRef.current.style.filter = "none";
+        }
+        if (chromeRef.current) {
+          chromeRef.current.style.transform = `translate3d(${(2.0 * stepX).toFixed(2)}px, ${(2.0 * stepY).toFixed(2)}px, ${near.explodeZPx + 54}px)`;
+        }
+        if (foilPlaneRef.current) {
+          foilPlaneRef.current.style.transform = `translate3d(${(2.85 * stepX).toFixed(2)}px, ${(2.85 * stepY).toFixed(2)}px, ${near.explodeZPx + 104}px)`;
+        }
+      } else {
+        // Sealed Shadowbox Mode: exact perspective-projected differential parallax + edge clamping
+        const farTx = clampEdgeSafe(nx * far.shiftPx * dMul, "x", far, cardW);
+        const farTy = clampEdgeSafe(ny * far.shiftPx * dMul, "y", far, cardH);
+
+        const midTx = clampEdgeSafe(nx * mid.shiftPx * dMul, "x", mid, cardW);
+        const midTy = clampEdgeSafe(ny * mid.shiftPx * dMul, "y", mid, cardH);
+
+        const nearTx = clampEdgeSafe(nx * near.shiftPx * dMul, "x", near, cardW);
+        const nearTy = clampEdgeSafe(ny * near.shiftPx * dMul, "y", near, cardH);
+
+        if (farRef.current) {
+          farRef.current.style.transform = `translate3d(${farTx.toFixed(2)}px, ${farTy.toFixed(2)}px, 0px) scale(${far.scale})`;
+          // Selective optical depth-of-field on far background at deep tilt (resets to "none" at rest)
+          const blurPx = opticalDof && dist > 0.42 ? (dist - 0.42) * 1.9 * Math.min(1.2, depthIntensity) : 0;
+          farRef.current.style.filter = blurPx > 0.08 ? `blur(${blurPx.toFixed(2)}px)` : "none";
+        }
+
+        if (auraRef.current) {
+          const auraTx = nx * -6 * dMul;
+          const auraTy = ny * -6 * dMul;
+          auraRef.current.style.transform = `translate3d(${auraTx.toFixed(2)}px, ${auraTy.toFixed(2)}px, 0px) scale(1.08)`;
+        }
+
+        if (midRef.current) {
+          midRef.current.style.transform = `translate3d(${midTx.toFixed(2)}px, ${midTy.toFixed(2)}px, 0px) scale(${mid.scale})`;
+          if (mid.dropShadow && depthIntensity > 0.05) {
+            const sx = (-nx * 10 * dMul).toFixed(1);
+            const sy = (-ny * 10 * dMul + 5 * sizeScale).toFixed(1);
+            const blur = (12 * sizeScale).toFixed(1);
+            midRef.current.style.filter = `drop-shadow(${sx}px ${sy}px ${blur}px ${mid.dropShadow})`;
+          } else {
+            midRef.current.style.filter = "none";
+          }
+        }
+
+        if (markRef.current) {
+          const markTx = nx * 11 * dMul;
+          const markTy = ny * 11 * dMul;
+          markRef.current.style.transform = `translate3d(${markTx.toFixed(2)}px, ${markTy.toFixed(2)}px, 0px)`;
+        }
+
+        if (innerFrameRef.current) {
+          const frameTx = nx * 3.5 * dMul;
+          const frameTy = ny * 3.5 * dMul;
+          innerFrameRef.current.style.transform = `translate3d(${frameTx.toFixed(2)}px, ${frameTy.toFixed(2)}px, 0px)`;
+        }
+
+        if (nearRef.current) {
+          nearRef.current.style.transform = `translate3d(${nearTx.toFixed(2)}px, ${nearTy.toFixed(2)}px, 0px) scale(${near.scale})`;
+          if (near.dropShadow && depthIntensity > 0.05) {
+            const sx = (-nx * 12 * dMul).toFixed(1);
+            const sy = (-ny * 12 * dMul + 6 * sizeScale).toFixed(1);
+            const blur = (10 * sizeScale).toFixed(1);
+            nearRef.current.style.filter = `drop-shadow(${sx}px ${sy}px ${blur}px ${near.dropShadow})`;
+          } else {
+            nearRef.current.style.filter = "none";
+          }
+        }
+
+        if (chromeRef.current) {
+          chromeRef.current.style.transform = `translate3d(${(nx * 5.5 * dMul).toFixed(2)}px, ${(ny * 5.5 * dMul).toFixed(2)}px, 0px)`;
+        }
+
+        if (foilPlaneRef.current) {
+          foilPlaneRef.current.style.transform = "translate3d(0px, 0px, 0px)";
+        }
+      }
+
+      // Render WebGL collector foil shader (60fps when hovering, ~26fps when idle showcase)
+      const canvas = foilCanvasRef.current;
+      if (canvas) {
+        const s = stateRef.current;
+        const interval = s.hovering ? 16 : 36;
+        if (forceFoil || nowMs === 0 || nowMs - s.lastPaintMs >= interval) {
+          s.lastPaintMs = nowMs;
+          renderParallaxFoilToCanvas(canvas, {
+            px: px / 100,
+            py: py / 100,
+            intensity: Math.min(1.2, op * foilIntensity),
+            tierId: asset.rarity,
+            time: nowMs * 0.001 + phase,
+            accentHex: asset.themeAccent,
+          });
+        }
+      }
+    },
+    [asset, depthIntensity, exploded, foilIntensity, maxTilt, opticalDof, phase],
+  );
+
+  const startLoop = useCallback(() => {
+    const s = stateRef.current;
+    if (s.raf || prefersReducedMotion()) return;
+
+    const stiffness = 0.13;
+    const damping = 0.76;
+
+    const step = (now: number) => {
+      const root = rootRef.current;
+      if (!root) {
+        s.raf = 0;
+        return;
+      }
+      if (document.hidden) {
+        s.raf = requestAnimationFrame(step);
+        return;
+      }
+
+      if (forceTilt) {
+        s.tx = 50 + forceTilt.nx * 50;
+        s.ty = 50 + forceTilt.ny * 50;
+        s.top = 0.96;
+      } else if (showcase && !s.hovering) {
+        const t = now * 0.00115 + phase;
+        s.tx = 50 + Math.cos(t) * 38;
+        s.ty = 50 + Math.sin(t * 1.42) * 30;
+        s.top = 0.86 + Math.sin(t * 1.8) * 0.12;
+      }
+
+      s.vx = (s.vx + (s.tx - s.px) * stiffness) * damping;
+      s.vy = (s.vy + (s.ty - s.py) * stiffness) * damping;
+      s.px += s.vx;
+      s.py += s.vy;
+      s.op += (s.top - s.op) * 0.14;
+
+      applyFrame(s.px, s.py, s.op, now);
+
+      const continuous = showcase && !forceTilt;
+      const settled =
+        !continuous &&
+        Math.abs(s.tx - s.px) < 0.06 &&
+        Math.abs(s.ty - s.py) < 0.06 &&
+        Math.abs(s.vx) < 0.04 &&
+        Math.abs(s.vy) < 0.04 &&
+        Math.abs(s.top - s.op) < 0.008;
+
+      if (settled) {
+        s.px = s.tx;
+        s.py = s.ty;
+        s.op = s.top;
+        applyFrame(s.px, s.py, s.op, now, true);
+        root.classList.remove("is-live");
+        s.raf = 0;
+        return;
+      }
+
+      s.raf = requestAnimationFrame(step);
+    };
+
+    rootRef.current?.classList.add("is-live");
+    s.raf = requestAnimationFrame(step);
+  }, [applyFrame, forceTilt, phase, showcase]);
+
+  // Drive layer-by-layer assembly choreography directly when revealProgress is active
+  useEffect(() => {
+    const root = rootRef.current;
+    const rotator = rotatorRef.current;
+    if (!root || !rotator) return;
+
+    if (!revealFrame) {
+      // Restore normal interactive styles cleanly when exiting reveal
+      rotator.style.transform = "";
+      if (cageRef.current) cageRef.current.style.opacity = "0";
+      if (impactFlashRef.current) impactFlashRef.current.style.opacity = "0";
+      for (const el of [
+        farRef.current,
+        auraRef.current,
+        markRef.current,
+        midRef.current,
+        innerFrameRef.current,
+        nearRef.current,
+        chromeRef.current,
+        foilPlaneRef.current,
+      ]) {
+        if (!el) continue;
+        // Reveal choreography writes inline opacity on every plane. Restore the
+        // watermark's print setting when returning to the normal card view.
+        el.style.opacity = el === markRef.current && asset.sandwichedMark
+          ? String(exploded ? 0.82 : asset.sandwichedMark.opacity)
+          : "";
+        el.style.boxShadow = "";
+      }
+      return;
+    }
+
+    const sizeScale = sizeRef.current.width / 320;
+    const cam = revealFrame.camera;
+
+    root.style.setProperty("--px", `${(revealFrame.lightPx * 100).toFixed(2)}%`);
+    root.style.setProperty("--py", `${(revealFrame.lightPy * 100).toFixed(2)}%`);
+    root.style.setProperty("--rim-angle", `${(revealFrame.lightPx * 360 + revealFrame.progress * 180).toFixed(1)}deg`);
+    root.style.setProperty("--card-opacity", Math.min(1.4, (0.76 + revealFrame.foilOverdrive) * foilIntensity).toFixed(3));
+    root.style.setProperty("--shadow-x", `${(-cam.rotateY * 0.9).toFixed(1)}px`);
+    root.style.setProperty("--shadow-y", `${(cam.rotateX * 0.7 + 18).toFixed(1)}px`);
+
+    rotator.style.transform = `translate3d(${(cam.recoilX * sizeScale).toFixed(2)}px, ${(cam.recoilY * sizeScale).toFixed(2)}px, 0px) rotateX(${cam.rotateX.toFixed(2)}deg) rotateY(${cam.rotateY.toFixed(2)}deg) scale(${cam.scale.toFixed(4)})`;
+
+    if (cageRef.current) {
+      cageRef.current.style.opacity = revealFrame.cageOpacity.toFixed(3);
+    }
+    if (impactFlashRef.current) {
+      impactFlashRef.current.style.opacity = revealFrame.impactFlash.toFixed(3);
+    }
+
+    const applyPose = (
+      el: HTMLDivElement | null,
+      pose: RevealPlanePose,
+      opacityMul = 1,
+      skipEdgeGlow = false,
+    ) => {
+      if (!el) return;
+      el.style.transform = `translate3d(${(pose.tx * sizeScale).toFixed(2)}px, ${(pose.ty * sizeScale).toFixed(2)}px, ${(pose.tz * sizeScale).toFixed(2)}px) scale(${pose.scale.toFixed(4)})`;
+      el.style.opacity = (pose.opacity * opacityMul).toFixed(3);
+      el.style.filter = pose.blurPx > 0.12 ? `blur(${pose.blurPx.toFixed(2)}px)` : "none";
+      if (revealFrame.isExplodedSpace && !skipEdgeGlow) {
+        const glowAlpha = 0.34 + pose.edgeGlow * 0.62;
+        const glowRadius = 10 + pose.edgeGlow * 22;
+        el.style.boxShadow = `0 0 0 1.6px rgba(255, 246, 224, ${glowAlpha.toFixed(2)}), 0 0 ${glowRadius.toFixed(0)}px ${asset.ambientGlow}, -12px 18px 28px rgba(6, 4, 24, 0.44)`;
+      } else {
+        el.style.boxShadow = "";
+      }
+    };
+
+    applyPose(farRef.current, revealFrame.planes.far);
+    applyPose(auraRef.current, revealFrame.planes.aura);
+    const markTargetOpacity = asset.sandwichedMark ? (revealFrame.isExplodedSpace ? 0.8 : asset.sandwichedMark.opacity) : 0;
+    applyPose(markRef.current, revealFrame.planes.watermark, markTargetOpacity, true);
+    applyPose(midRef.current, revealFrame.planes.mid);
+    applyPose(innerFrameRef.current, revealFrame.planes.innerFrame, 1, true);
+    applyPose(nearRef.current, revealFrame.planes.near);
+    applyPose(chromeRef.current, revealFrame.planes.chrome);
+    applyPose(foilPlaneRef.current, revealFrame.planes.foil);
+
+    const canvas = foilCanvasRef.current;
+    if (canvas) {
+      renderParallaxFoilToCanvas(canvas, {
+        px: revealFrame.lightPx,
+        py: revealFrame.lightPy,
+        intensity: Math.min(1.45, (0.72 + revealFrame.foilOverdrive) * foilIntensity),
+        tierId: asset.rarity,
+        time: revealFrame.progress * 3.8 + phase,
+        accentHex: asset.themeAccent,
+      });
+    }
+  }, [asset, exploded, foilIntensity, phase, revealFrame]);
+
+  useEffect(() => {
+    const s = stateRef.current;
+    if (isAssembling) {
+      if (s.raf) {
+        cancelAnimationFrame(s.raf);
+        s.raf = 0;
+      }
+      return;
+    }
+    if (forceTilt) {
+      s.px = 50 + forceTilt.nx * 50;
+      s.py = 50 + forceTilt.ny * 50;
+      s.tx = s.px;
+      s.ty = s.py;
+      s.op = 0.96;
+      s.top = 0.96;
+      applyFrame(s.px, s.py, s.op, 0, true);
+      return;
+    }
+
+    if (prefersReducedMotion()) {
+      applyFrame(50, 50, 0.72, 0, true);
+      return;
+    }
+
+    if (showcase) {
+      startLoop();
+    } else {
+      applyFrame(s.px, s.py, s.op, 0, true);
+    }
+
+    return () => {
+      if (s.raf) {
+        cancelAnimationFrame(s.raf);
+        s.raf = 0;
+      }
+    };
+  }, [applyFrame, exploded, forceTilt, isAssembling, showcase, startLoop]);
+
+  const updatePointer = useCallback(
+    (clientX: number, clientY: number) => {
+      if (isAssembling || forceTilt || prefersReducedMotion()) return;
+      const el = rootRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
+      const y = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
+      const s = stateRef.current;
+      s.hovering = true;
+      s.tx = x;
+      s.ty = y;
+      s.top = 1;
+      startLoop();
+    },
+    [forceTilt, startLoop],
+  );
+
+  const handlePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      updatePointer(e.clientX, e.clientY);
+    },
+    [updatePointer],
+  );
+
+  const handlePointerLeave = useCallback(() => {
+    if (forceTilt || isAssembling) return;
+    const s = stateRef.current;
+    s.hovering = false;
+    s.tx = 50;
+    s.ty = 50;
+    s.top = 0.72;
+    startLoop();
+  }, [forceTilt, isAssembling, startLoop]);
+
+  const classes = [
+    "gip-card-root",
+    `gip-tier-${asset.rarity}`,
+    exploded && !isAssembling ? "is-exploded" : "",
+    isAssembling ? "is-assembling" : "",
+    isAssemblingOpen ? "is-assembling-open" : "",
+    flipped && !isAssembling ? "is-flipped" : "",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div
+      ref={rootRef}
+      className={classes}
+      data-card-id={card.id}
+      data-parallax-rarity={asset.rarity}
+      data-reveal-beat={revealFrame?.beat.id}
+      style={
+        {
+          "--accent": asset.themeAccent,
+          "--ambient-glow": asset.ambientGlow,
+          "--footer-wash": asset.footerWash,
+        } as React.CSSProperties
+      }
+      onPointerMove={handlePointerMove}
+      onPointerDown={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+    >
+      <div className="gip-ambient-halo" aria-hidden="true" />
+
+      <div ref={rotatorRef} className="gip-card-rotator">
+        {/* Metallic physical slab depth edge */}
+        <div className="gip-slab-thickness" aria-hidden="true" />
+
+        {/* FRONT FACE */}
+        <article className="gip-card-face gip-card-front" aria-label={`${card.name} · ${raritySpec.badgeText}`}>
+          <div className="gip-viewport">
+            {/* Blueprint 3D Coordinate Cage (visible during early layer materialization) */}
+            <div ref={cageRef} className="gip-blueprint-cage" style={{ opacity: 0 }} aria-hidden="true">
+              <BlueprintCageSvg accent={asset.themeAccent} />
+            </div>
+
+            {/* Plane 1: z-far (opaque world backdrop with overscan) */}
+            <div ref={farRef} className="gip-plane gip-plane-far">
+              <img
+                className="gip-plane-img"
+                src={images.far}
+                decoding="async"
+                alt=""
+                draggable={false}
+              />
+              {showLayerTags && (
+                <span className="gip-explode-tag" style={{ "--tag-y": "14%" } as React.CSSProperties}>
+                  1 · z-far 远景背幕
+                </span>
+              )}
+            </div>
+
+            {/* Plane 2: Volumetric holographic aura BETWEEN z-far and z-mid */}
+            <div ref={auraRef} className="gip-plane gip-plane-depth-aura" aria-hidden="true">
+              <div className="gip-depth-aura-inner" />
+              {showLayerTags && (
+                <span className="gip-explode-tag" style={{ "--tag-y": "28%" } as React.CSSProperties}>
+                  2 · 中层念光场
+                </span>
+              )}
+            </div>
+
+            {/* Plane 3: Z-Sandwiched Monumental Watermark (BEHIND z-mid hero!) */}
+            {showSandwichedWatermark && asset.sandwichedMark && (
+              <div
+                ref={markRef}
+                className="gip-plane gip-plane-watermark"
+                aria-hidden="true"
+                style={{
+                  paddingTop: `${asset.sandwichedMark.topPct * (2947 / 2048)}cqi`,
+                  opacity: exploded ? 0.82 : asset.sandwichedMark.opacity,
+                }}
+              >
+                <span className="gip-watermark-text" style={{
+                  fontSize: `min(32px, ${Math.min(7.6, 115 / asset.sandwichedMark.text.length)}cqi)`,
+                }}>{asset.sandwichedMark.text}</span>
+              </div>
+            )}
+
+            {/* Plane 4: z-mid (native RGBA hero plane) */}
+            <div ref={midRef} className="gip-plane gip-plane-mid">
+              <img
+                className="gip-plane-img"
+                src={images.mid}
+                decoding="async"
+                alt={card.name}
+                draggable={false}
+              />
+              {showLayerTags && (
+                <span className="gip-explode-tag" style={{ "--tag-y": "42%" } as React.CSSProperties}>
+                  3 · z-mid 透明主体 RGBA
+                </span>
+              )}
+            </div>
+
+            {/* Plane 5: Bespoke Greed Island Inner Filigree Frame (behind z-near so foreground pops across!) */}
+            <div ref={innerFrameRef} className="gip-plane gip-plane-inner-frame" aria-hidden="true">
+              <CollectorInnerFrameSvg isSovereign={isSovereign} />
+            </div>
+
+            {/* Plane 6: z-near (native RGBA foreground aperture / framing elements) */}
+            <div ref={nearRef} className="gip-plane gip-plane-near">
+              <img
+                className="gip-plane-img"
+                src={images.near}
+                decoding="async"
+                alt=""
+                draggable={false}
+              />
+              {showLayerTags && (
+                <span className="gip-explode-tag" style={{ "--tag-y": "56%" } as React.CSSProperties}>
+                  4 · z-near 透明前景 RGBA
+                </span>
+              )}
+            </div>
+
+            {/* Plane 7: Crisp Collector Typography & Rarity Badges */}
+            <div ref={chromeRef} className="gip-plane gip-plane-chrome">
+              <div className="gip-chrome-wash" aria-hidden="true" />
+              <header className="gip-header">
+                <span className="gip-pill-num">
+                  <small>№</small>
+                  {card.number}
+                </span>
+                <span className="gip-pill-rarity">
+                  <ParallaxRarityCrest isSovereign={isSovereign} />
+                  <span>{raritySpec.badgeText}</span>
+                </span>
+              </header>
+              <footer className="gip-footer">
+                <div className="gip-title-stack">
+                  <span className="gip-tier-eyebrow">{raritySpec.titleEn}</span>
+                  <strong className="gip-card-name">{card.name}</strong>
+                </div>
+                <div className="gip-rank-seal">
+                  <strong>{rankLimit}</strong>
+                  <span>立体全幅</span>
+                </div>
+              </footer>
+              {showLayerTags && (
+                <span className="gip-explode-tag" style={{ "--tag-y": "70%" } as React.CSSProperties}>
+                  5 · 铭牌与星徽层
+                </span>
+              )}
+            </div>
+
+            {/* Plane 8: WebGL GLSL Crystal Foil Coat + Specular Glare + Conic Prism Rim */}
+            <div ref={foilPlaneRef} className="gip-plane gip-plane-foil" aria-hidden="true">
+              <canvas
+                ref={foilCanvasRef}
+                width={FOIL_SIZE.width}
+                height={FOIL_SIZE.height}
+                className="gip-foil-canvas"
+              />
+              <div className="gip-specular-glare" />
+              <div className="gip-outer-rim" />
+              {showLayerTags && (
+                <span className="gip-explode-tag" style={{ "--tag-y": "84%" } as React.CSSProperties}>
+                  6 · GLSL 欧泊全息镀膜
+                </span>
+              )}
+            </div>
+
+            {/* Incandescent Specular Lock-In Impact Flash */}
+            <div ref={impactFlashRef} className="gip-impact-flash" aria-hidden="true" />
+          </div>
+        </article>
+
+        {/* BACK FACE (for 3D Flip inspection) */}
+        <div className="gip-card-face gip-card-back-side" aria-hidden={!flipped}>
+          <div className="gip-parallax-back">
+            <div className="gip-back-pattern" aria-hidden="true" />
+            <div className="gip-back-medallion">
+              <ParallaxRarityCrest isSovereign={isSovereign} className="gip-crest-icon" />
+            </div>
+            <strong className="gip-back-code">{raritySpec.code} 立体全幅</strong>
+            <p className="gip-back-desc">
+              {raritySpec.titleZh}
+              <br />
+              {asset.mechanismZh}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+export default ParallaxCardFace;

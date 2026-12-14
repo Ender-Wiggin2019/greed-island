@@ -74,6 +74,7 @@ import {
   MILESTONE_PACKS,
   RISK_DICE_CARD_ID,
   STARTER_CARD_ID,
+  eligibleCards,
 } from "./game-rules";
 import { evaluateBookDeck } from "./book-engine";
 import { getStorageScope, subscribeConfig } from "./storage/config";
@@ -425,6 +426,20 @@ function Game({ fromTitle }) {
     }
     return s;
   }, [collection, session?.book?.catalogAltUnlocked, session?.bookState?.catalogAltUnlocked]);
+  const stereoUnlocked = useMemo(() => {
+    const ids = new Set(session?.bookState?.catalogStereoUnlocked || session?.book?.catalogStereoUnlocked || []);
+    // The receipt arrives before the collection refresh. Hide a sold-out
+    // "again" button and allow inspection immediately, even on slow sync.
+    if (opening?.pack?.id === "stereo_art" && !opening.preview) {
+      for (const draw of opening.cards || []) if (draw.stereo) ids.add(String(draw.id));
+    }
+    return ids;
+  }, [opening, session?.book?.catalogStereoUnlocked, session?.bookState?.catalogStereoUnlocked]);
+  const stereoEligibleIds = useMemo(() => new Set(
+    eligibleCards(cards, packsById.get("stereo_art"), { recordedCardIds: ownedCardIds }).map((card) => String(card.id)),
+  ), [cards, ownedCardIds, packsById]);
+  const stereoArtRemaining = !session?.user?.id || !cards.length ? null
+    : Array.from(stereoEligibleIds).filter((id) => !stereoUnlocked.has(id)).length;
   const ownedTypes = ownedCardIds.size;
   const storyProgress = useMemo(() => getStoryProgress(ownedCardIds), [ownedCardIds]);
   const collectibleCount = useMemo(
@@ -567,6 +582,7 @@ function Game({ fromTitle }) {
 
   function buy(pack, expectedCost = pack.cost) {
     if (buyLock.current || !session?.user?.id || parsePage() !== "shop") return;
+    if (pack.id === "stereo_art" && stereoArtRemaining === 0) return;
     // "Again" finishes the previous receipt, then presents a new sealed
     // wrapper. Closing that wrapper is free and cannot replay the last pack.
     if (opening) closeOpening();
@@ -634,7 +650,7 @@ function Game({ fromTitle }) {
       // A failed refresh after an acknowledged purchase must not discard
       // the confirmed stage. Only remove the still-unpaid wrapper.
       setOpening((current) => current === opening ? null : current);
-      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.status === 401) {
+      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.code === "STEREO_ART_EXHAUSTED" || e.status === 401) {
         await refresh().catch(() => {});
       }
       setError(e.message);
@@ -1852,6 +1868,9 @@ function Game({ fromTitle }) {
                     ladder={adventure?.packLadder}
                     unlockedPacks={session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
+                    stereoArtRemaining={stereoArtRemaining}
+                    stereoUnlocked={stereoUnlocked}
+                    stereoEligibleIds={stereoEligibleIds}
                     discountRate={session?.book?.discountRate || 0}
                     streakDiscount={session?.book?.streakDiscount || null}
                     activeTempBuffs={session?.bookState?.activeTempBuffs || session?.book?.activeTempBuffs || null}
@@ -1956,12 +1975,12 @@ function Game({ fromTitle }) {
           )}
 
           {init === "ready" && page === "license" && (
-          <PlayerLicense user={session.user} pass={session.bookState?.islandPass} cards={cards} collection={collection}
+          <PlayerLicense stereoUnlocked={stereoUnlocked} user={session.user} pass={session.bookState?.islandPass} cards={cards} collection={collection}
             storyProgress={storyProgress} ownedCardIds={ownedCardIds} onInspect={showDetail} />
         )}
 
         {init === "ready" && page === "history" && (
-            <OpeningLedger history={history} byId={byId} onInspect={showDetail} />
+            <OpeningLedger stereoUnlocked={stereoUnlocked} history={history} byId={byId} onInspect={showDetail} />
           )}
 
           {init === "ready" && page === "admin" && (
@@ -2046,6 +2065,7 @@ function Game({ fromTitle }) {
             inspecting={Boolean(detail)}
             opening={opening}
             packConfig={packsById.get(opening.pack.id)}
+            stereoArtRemaining={stereoArtRemaining}
             firstArrival={Boolean(session?.bookState?.islandPass)}
             coins={displayedCoins}
             busy={Boolean(busy)}
@@ -2121,6 +2141,7 @@ function Game({ fromTitle }) {
               key={detail.card.id + "-" + detail.variant}
               card={byId.get(detail.card.id) || detail.card}
               initialVariant={detail.variant}
+              stereoUnlocked={stereoUnlocked}
               storyProgress={storyProgress}
               owned={owned}
               ownedCardIds={ownedCardIds}
@@ -2373,6 +2394,9 @@ function Game({ fromTitle }) {
             spells={adventure?.spells}
             onTriggerEasterEgg={triggerEasterEgg}
             severed={adventure?.sever?.active ? adventure.sever.cards : []}
+            stereoArtRemaining={stereoArtRemaining}
+            stereoUnlocked={stereoUnlocked}
+            stereoEligibleIds={stereoEligibleIds}
             onClose={close}
           />
         ) : !opening && modal?.type === "wallet" && session ? (

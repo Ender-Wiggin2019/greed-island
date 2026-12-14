@@ -16,6 +16,7 @@ const STAT_LABELS = {
   cardsDrawn: "获得卡牌",
   normalCards: "通常版",
   altCards: "全幅异画",
+  stereoCards: "立体全幅",
   designated: "指定口袋",
   spells: "咒语口袋",
   items: "自由口袋",

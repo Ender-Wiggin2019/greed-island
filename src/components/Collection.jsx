@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import CardFace, { UnknownCardSlot } from "./CardFace";
+import StereoDetailFace from "./StereoDetailFace";
 import CardStoryNotes from "./CardStoryNotes";
 import CardEasterEgg from "./CardEasterEgg";
 import Dialog from "./Dialog";
@@ -20,6 +21,7 @@ import {
   AffixPrismGlyph,
   AngelWingGlyph,
   BluePlanetGlyph,
+  BrassPadlockGlyph,
   BookDeckGlyph,
   GreedRingGlyph,
   IcosahedronGlyph,
@@ -58,8 +60,12 @@ import { displayURL, thumbURL, typeName } from "../game";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { warmCardPreview } from "../utils/card-previews";
 import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity";
+import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
+import { isRegisteredStereoCard, normalizeStereoUnlocked } from "../utils/stereo-collection.js";
 import { playClick } from "../utils/sound";
 import "../styles/greed-book.css"; // .gb-event-chip
+import StereoThumbnail from "./StereoThumbnail";
+import "../styles/stereo-collection.css";
 
 /* ==========================================================================
    3D COLLECTOR CARD INSPECTOR (CardDetail)
@@ -70,6 +76,7 @@ import "../styles/greed-book.css"; // .gb-event-chip
    ========================================================================== */
 
 function warmDetail(card, variant) {
+  if (variant === "stereo") return;
   void warmCardPreview(displayURL(card.id, variant)).catch(() => {});
 }
 
@@ -125,6 +132,7 @@ export function CardDetail({
   onVisitSeries = null,
   spells = null,
   onTriggerEasterEgg = null,
+  stereoUnlocked = null,
 }) {
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
@@ -134,19 +142,26 @@ export function CardDetail({
   const catalogAltUnlocked = Array.isArray(book?.catalogAltUnlocked) && book.catalogAltUnlocked.includes(String(card.id));
   const consumableStock = isConsumableCard(String(card.id)) ? book?.consumables?.[card.id] || null : null;
   const cardTags = getCardTagDescriptors(String(card.id));
+  const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
+  const stereoAsset = getParallaxCardAsset(String(card.id));
+  const stereoSpec = stereoAsset ? getParallaxRaritySpec(stereoAsset.rarity) : null;
 
   const canViewNormal = isGM || normalCopies > 0 || catalogUnlocked;
   const canViewAlt = altCopies > 0 || catalogAltUnlocked;
+  const canViewStereo = Boolean(stereoAsset && stereoIds.has(String(card.id)));
+  const hasAltAppearance = canViewAlt || canViewStereo;
 
   // Ensure initial variant is strictly an unlocked variant
   const safeInitial =
-    initialVariant === "alt" && canViewAlt
+    initialVariant === "stereo" && canViewStereo
+      ? "stereo"
+      : initialVariant === "alt" && canViewAlt
       ? "alt"
       : canViewNormal
         ? "normal"
         : canViewAlt
           ? "alt"
-          : "normal";
+          : canViewStereo ? "stereo" : "normal";
 
   const [variant, setVariant] = useState(safeInitial);
   const [flipped, setFlipped] = useState(false);
@@ -154,19 +169,21 @@ export function CardDetail({
   const [affixError, setAffixError] = useState("");
 
   const tier = getRarityTier(card);
-  const finishLabel = getFinishLabel(card, variant);
+  const finishLabel = variant === "stereo"
+    ? stereoSpec?.badgeText || "立体全幅"
+    : getFinishLabel(card, variant);
   const specialEffect = getSpecialCardEffect(card.id);
   const ownsCard = totalCopies > 0;
   const inBook = Array.isArray(book?.deck) && book.deck.includes(String(card.id));
   const isDeckEligible = isGameDeckCard(card);
-  const maxAffixSlots = maxSubAffixSlots(canViewAlt);
-  const v5AffixState = normalizeCardAffixStateV5(book?.v5Affixes?.[card.id], canViewAlt);
+  const maxAffixSlots = maxSubAffixSlots(hasAltAppearance);
+  const v5AffixState = normalizeCardAffixStateV5(book?.v5Affixes?.[card.id], hasAltAppearance);
   const v5SubAffixes = v5AffixState.unlocked
     .map((a) => describeSubAffix(a))
     .filter(Boolean);
   const primarySummary = getPrimaryAffixView(card, {
     exp: book?.cardExp?.[card.id] || 0,
-    hasAltArt: canViewAlt,
+    hasAltArt: hasAltAppearance,
   });
   const displayDesc = resolveCardDisplayDescription(card);
   const isSpell = card.type === "spell";
@@ -176,7 +193,7 @@ export function CardDetail({
   async function handleToggleAffix(affixId) {
     if (!onUpdateCardAffix || affixBusy || !ownsCard) return;
     setAffixError("");
-    const next = toggleEquippedSubAffixV5(v5AffixState, affixId, canViewAlt);
+    const next = toggleEquippedSubAffixV5(v5AffixState, affixId, hasAltAppearance);
     if (!next) return;
     setAffixBusy(true);
     try {
@@ -221,19 +238,48 @@ export function CardDetail({
     }
   }
 
+  // A stale history marker or a direct deep link must never turn a locked
+  // stereo request into a normal-card spoiler.  Keep the number-only pocket
+  // until one of the durable normal, alt, or stereo unlocks is present.
+  if (!canViewNormal && !canViewAlt && !canViewStereo) {
+    return (
+      <div className={"card-detail detail-" + tier.id + " detail-locked"}>
+        <div className="detail-stage">
+          <div className="detail-spotlight" aria-hidden="true" />
+          <div className="large-card">
+            <UnknownCardSlot number={card.number} label={eventOnly ? "事件限定" : "尚未解锁"} />
+          </div>
+        </div>
+        <div className="card-notes">
+          <div className="series-label"><i /> № {card.number}</div>
+          <h3>尚未收录</h3>
+          <p className="detail-desc">获得对应版本后，就能在这里查看卡面。</p>
+        </div>
+      </div>
+    );
+  }
+
   const variantButton = (which) => {
     const isAlt = which === "alt";
-    const canView = isAlt ? canViewAlt : canViewNormal;
+    const isStereo = which === "stereo";
+    const canView = isStereo ? canViewStereo : isAlt ? canViewAlt : canViewNormal;
     const count = isAlt ? altCopies : normalCopies;
+    const label = isStereo ? "立体全幅" : isAlt ? "全幅异画" : "通常版";
     return (
       <button
         type="button"
         aria-pressed={variant === which}
-        onFocus={() => warmDetail(card, which)}
-        onPointerEnter={() => canView && warmDetail(card, which)}
-        onPointerDown={() => canView && warmDetail(card, which)}
+        onFocus={() => !isStereo && warmDetail(card, which)}
+        onPointerEnter={() => canView && !isStereo && warmDetail(card, which)}
+        onPointerDown={() => canView && !isStereo && warmDetail(card, which)}
         disabled={!canView}
-        title={canView ? (isAlt ? "查看全幅异画" : "查看通常版") : isAlt ? "抽到全幅异画后解锁" : "尚未获得通常版"}
+        title={canView
+          ? `查看${label}`
+          : isStereo
+            ? "从立体全幅包抽到此卡后解锁"
+            : isAlt
+              ? "抽到全幅异画后解锁"
+              : "尚未获得通常版"}
         onClick={() => {
           if (!canView) return;
           playClick();
@@ -241,28 +287,34 @@ export function CardDetail({
           setVariant(which);
         }}
       >
-        {!canView ? <Lock size={12} /> : isAlt ? <Sparkles size={13} /> : null}
-        <span>{isAlt ? "全幅异画" : "通常版"}</span>
-        {!isGM && (
+        {!canView ? <BrassPadlockGlyph size={12} /> : isStereo ? <AffixPrismGlyph size={13} /> : isAlt ? <Sparkles size={13} /> : null}
+        <span>{label}</span>
+        {!isGM && !isStereo && (
           <em className={"sw-count" + (count > 0 ? " has" : "")}>{count > 0 ? `×${count}` : "未获得"}</em>
         )}
+        {isStereo && <em className={"sw-count stereo-state" + (canView ? " has" : "")}>{canView ? "已解锁" : "未解锁"}</em>}
       </button>
     );
   };
 
   return (
-    <div className={"card-detail detail-" + tier.id + (variant === "alt" ? " detail-alt" : "")}>
+    <div className={"card-detail detail-" + tier.id + (variant === "stereo" ? " detail-stereo" : variant === "alt" ? " detail-alt" : "")}>
       <div className="detail-stage">
         <div className="detail-spotlight" aria-hidden="true" />
-        <div className="large-card">
-          <CardFace card={card} variant={variant} tilt={!flipped} flipped={flipped} />
+        <div className={"large-card" + (variant === "stereo" ? " is-stereo-card" : "")}>
+          {variant === "stereo" && stereoAsset ? (
+            <StereoDetailFace key={card.id} card={card} asset={stereoAsset} flipped={flipped} />
+          ) : (
+            <CardFace card={card} variant={variant === "stereo" ? "alt" : variant} tilt={!flipped} flipped={flipped} />
+          )}
         </div>
 
         {/* Version switcher (owned copies live here) + flip */}
         <div className="detail-controls">
-          <div className="switcher detail-switcher" aria-label="卡图版本">
+          <div className={"switcher detail-switcher" + (stereoAsset ? " has-stereo" : "")} aria-label="卡图版本">
             {variantButton("normal")}
             {variantButton("alt")}
+            {stereoAsset && variantButton("stereo")}
           </div>
           <button
             type="button"
@@ -291,7 +343,7 @@ export function CardDetail({
             {tier.id === "mythic" && <Crown size={12} />}
             {formatRankLimit(card)}
           </span>
-          <span className={"pill-finish " + tier.key + (variant === "alt" ? " is-alt" : "")}>
+          <span className={"pill-finish " + tier.key + (variant === "alt" ? " is-alt" : variant === "stereo" ? " is-stereo" : "")}>
             <i className="finish-swatch" aria-hidden="true" />
             {finishLabel}
           </span>
@@ -476,7 +528,7 @@ const RANK_FILTERS = [
 
 const normalize = (x) => String(x ?? "").toLowerCase();
 
-export function Catalog({ cards, owned, initialType = "all", onDetail, spells = null }) {
+export function Catalog({ cards, owned, initialType = "all", onDetail, spells = null, stereoUnlocked = null }) {
   const type = initialType;
   const [q, setQ] = useState("");
   const [rankFilter, setRankFilter] = useState("all");
@@ -485,6 +537,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
   const [limit, setLimit] = useState(36);
   const [filterModalOpen, setFilterModalOpen] = useState(false);
   const toastTimerRef = useRef(0);
+  const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
 
   useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
@@ -507,7 +560,8 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
       if (type !== "all" && card.type !== type) continue;
       const nNorm = owned.get(card.id + "-normal") || 0;
       const nAlt = owned.get(card.id + "-alt") || 0;
-      const discovered = nNorm > 0 || nAlt > 0;
+      const stereo = isRegisteredStereoCard(card.id) && stereoIds.has(String(card.id));
+      const discovered = nNorm > 0 || nAlt > 0 || stereo;
       if (rankFilter !== "all") {
         if (!discovered) continue;
         if (getRarityTier(card).id !== rankFilter) continue;
@@ -523,10 +577,11 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
       } else {
         if (nNorm > 0) list.push({ key: `${card.id}-normal`, card, discovered: true, variant: "normal", copies: nNorm });
         if (nAlt > 0) list.push({ key: `${card.id}-alt`, card, discovered: true, variant: "alt", copies: nAlt });
+        if (stereo) list.push({ key: `${card.id}-stereo`, card, discovered: true, variant: "stereo", copies: 0 });
       }
     }
     return list;
-  }, [cards, owned, q, rankFilter, type]);
+  }, [cards, owned, q, rankFilter, type, stereoIds]);
 
   useEffect(() => {
     setLimit(36);
@@ -546,7 +601,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
     if (navigator.connection?.saveData) return undefined;
     const timer = setTimeout(() => {
       for (const entry of entries.slice(limit, limit + 12)) {
-        if (entry.discovered) void warmCardPreview(thumbURL(entry.card.id, entry.variant), "low").catch(() => {});
+        if (entry.discovered && entry.variant !== "stereo") void warmCardPreview(thumbURL(entry.card.id, entry.variant), "low").catch(() => {});
       }
     }, 240);
     return () => clearTimeout(timer);
@@ -712,13 +767,14 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                   );
                 }
                 const isActive = hoveredKey === entry.key;
+                const isStereo = entry.variant === "stereo";
                 const specialEffect = getSpecialCardEffect(entry.card.id);
                 const spellLeft = entry.card.type === "spell" ? spellsLeftOf(entry.card.id, spells, entry.copies, null) : null;
                 return (
                   <button
                     key={entry.key}
                     type="button"
-                    className={"gallery-card-btn is-owned" + (entry.variant === "alt" ? " has-alt" : "")}
+                    className={"gallery-card-btn is-owned" + (entry.variant === "alt" ? " has-alt" : "") + (isStereo ? " has-stereo" : "")}
                     onPointerDown={() => warmDetail(entry.card, entry.variant)}
                     onFocus={() => warmDetail(entry.card, entry.variant)}
                     onMouseEnter={() => setHoveredKey(entry.key)}
@@ -731,7 +787,9 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                     }}
                   >
                     <div className="gallery-card-wrap">
-                      <CardFace card={entry.card} variant={entry.variant} lite={!isActive} compact thumbnail />
+                      {isStereo
+                        ? <StereoThumbnail cardId={entry.card.id} />
+                        : <CardFace card={entry.card} variant={entry.variant} lite={!isActive} compact thumbnail />}
                     </div>
                     <div className="gallery-card-meta">
                       <strong>
@@ -745,7 +803,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                       </strong>
                       <small>
                         № {entry.card.number} · {entry.card.rank}
-                        {entry.variant === "alt" ? " · 异画" : ""}
+                        {isStereo ? " · 立体全幅" : entry.variant === "alt" ? " · 异画" : ""}
                       </small>
                     </div>
                   </button>

@@ -59,7 +59,7 @@ photorealistic interior, oil painting, painterly brushwork, excessive wood grain
 
 ### 0.5 字体与印刷字效（代码排版 + 烘焙成图）
 
-v2 的 10 款现行卡包各有[独立插画和印刷母版](../assets/v2/packs/README.md)。包顶采用小号 [GREED ISLAND 罗盘字标](../assets/v2/brand/README.md)，下方以定制中文大字标明包名。卡池和张数用得意黑。封边、插画细节和全部文字参与镭射，字面虹彩随倾角变化，并有一道独立的扫光。用 `node tools/pack-print/bake.mjs` 重建全部包装和游戏顶栏。
+v2 的 11 款现行卡包各有[独立插画和印刷母版](../assets/v2/packs/README.md)。包顶采用小号 [GREED ISLAND 罗盘字标](../assets/v2/brand/README.md)，下方以定制中文大字标明包名。卡池和张数用得意黑。封边、插画细节和全部文字参与镭射，字面虹彩随倾角变化，并有一道独立的扫光。用 `node tools/pack-print/bake.mjs` 重建全部包装和游戏顶栏。
 
 #### 历史印刷稿
 
@@ -97,7 +97,7 @@ v2 的 10 款现行卡包各有[独立插画和印刷母版](../assets/v2/packs/
 | 书封 / 书内页 / 卡背 | `public/art/book/*` | 一致（描边略重，可接受），保持 |
 | 导航图标 | `public/art/icons/*.webp` | 一致，保持 |
 | 猎人证 | `public/art/license/*` | 一致，保持 |
-| **商店卡包 ×7** | `public/art/shop-v3/{relic,spell,dorias,pure_slot,rare,slot_trio,full_art}.webp` | 锯齿银封、平涂印刷图案和局部镭射 |
+| **商店卡包 ×8** | `public/art/shop-v3/{relic,spell,dorias,pure_slot,rare,slot_trio,full_art,stereo_art}.webp` | 锯齿银封、平涂印刷图案和局部镭射 |
 | **里程碑礼 ×2** | milestone-passbook / milestone-dice | 幸运存折与风险骰子各用一幅独立插画 |
 | **首次登岛包 ×1** | `public/art/shop-v3/starter.webp` | 首次赠礼专用，不得复用 relic 的产品名或主画面 |
 | **商店场景** | `public/art/shop-v3/masadora-desktop.webp` / `-mobile` | 简洁有体积，厚胡桃木边、墨绿短绒、左上日光与窗边建筑暗示 |
@@ -106,9 +106,9 @@ v2 的 10 款现行卡包各有[独立插画和印刷母版](../assets/v2/packs/
 
 ---
 
-## 2. 卡包（共 10 款）
+## 2. 卡包（共 11 款）
 
-七款商店包、两款里程碑礼和登岛首包沿用银色锯齿封边和折角。基础包取景于玛莎多拉魔法商店正门，保留条纹雨棚、书形招牌、药水橱窗和台阶上的黑猫。首包采用从街道远眺店铺的视角。每款的构图和镭射选区见[包面原稿目录](../assets/v2/packs/README.md)，生图用的参考与提示词见[生成记录](../assets/v2/packs/prompts.md)。
+八款商店包、两款里程碑礼和登岛首包沿用银色锯齿封边和折角。基础包取景于玛莎多拉魔法商店正门，保留条纹雨棚、书形招牌、药水橱窗和台阶上的黑猫。首包采用从街道远眺店铺的视角。每款的构图和镭射选区见[包面原稿目录](../assets/v2/packs/README.md)，生图用的参考与提示词见[生成记录](../assets/v2/packs/prompts.md)。
 
 ### 2.1 包装层级与张数栏
 
@@ -126,6 +126,7 @@ v2 的 10 款现行卡包各有[独立插画和印刷母版](../assets/v2/packs/
 | `rare` | 稀有包 | 90 金币 | 常规 slot 的 SS / S / A | 1 | — |
 | `slot_trio` | 指定三连 | 110 金币 | 常规 slot | 3 | — |
 | `full_art` | 全幅包 | 480 金币 | 常规 slot，必为全幅异画 | 1 | — |
+| `stereo_art` | 立体全幅包 | 1680 金币 | 全部 S / SS 指定卡、咒语卡和道具卡，必出未收录的立体全幅。事件卡须先收录原卡 | 1 | — |
 | `milestone-passbook` | 十包里程碑礼 | 累计付费 10 包后免费 | 固定内容：013 幸运存折 | 1 | **013** |
 | `milestone-dice` | 二十包里程碑礼 | 累计付费 20 包后免费 | 固定内容：025 风险骰子 | 1 | **025** |
 
@@ -218,8 +219,8 @@ Same walnut counter and emerald felt, near-overhead in early evening. Warm lampl
 
 ## 6. 交付检查清单
 
-1. 十款卡包放在任意一张卡面原画旁边看：中部印刷图案像同一套卡的周边，顶部品牌预留能对应 `greed-island-768.webp` / `card-back.webp`，包材能读出真实镭射薄膜，但不是金属浮雕。
-2. 十款袋体都具备同款银色上下热封横纹、侧褶、折角和两条局部露膜；中部艺术主体占画面中部，深色顶部 / 底部可供独立排版层加入正式名称、卡池和张数。
+1. 十一款卡包放在任意一张卡面原画旁边看：中部印刷图案像同一套卡的周边，顶部品牌预留能对应 `greed-island-768.webp` / `card-back.webp`，包材能读出真实镭射薄膜，但不是金属浮雕。
+2. 十一款袋体都具备同款银色上下热封横纹、侧褶、折角和两条局部露膜；中部艺术主体占画面中部，深色顶部 / 底部可供独立排版层加入正式名称、卡池和张数。
 3. 卡包输出 128 / 384 / 640 / 1024 WebP；无字插画与印刷母版分别存放在 `assets/v2/packs/originals/` 和 `assets/v2/packs/prints/`，starter 使用自己的「登岛初遇卡包」层级，不复用 relic 产品名。
 4. 静态店面底图无浮物；`masadora-float-{near,mid,far}.webp` 为透明分层。店面必须在可见窗外安排建筑暗示，俯视柜台 / Book! 桌面只有在构图露出窗外时才加入；桌边只保留少量卡或卡盒。
 5. 星芒、召唤阵、锁扣、水印等平涂资产仍无渐变光影、金属反射、文字、数字、Logo、人脸；翻卡星芒只在原特效层出现，暗部用偏紫深色，不用纯黑。

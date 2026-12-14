@@ -35,7 +35,8 @@ import {
   rollAffixesForPull,
   upgradeAffixRank,
 } from "./book-engine.js";
-import { PACK_LADDER_IDS, addPackVouchers, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
+import { PARALLAX_CARD_BY_ID } from "./utils/parallax-cards.ts";
+import { PACK_LADDER_IDS, STEREO_ART_PACK_ID, addPackVouchers, echoVoucherId, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
 import {
   battleAction,
   battleView,
@@ -48,7 +49,7 @@ import {
   relicsOnPackOpen,
   salvageDuplicates,
 } from "./spell-engine.js";
-import { MAX_LUCK, clampLuck, computeNextLuck, drawPack } from "./game-rules.js";
+import { MAX_LUCK, clampLuck, computeNextLuck, drawPack, eligibleCards } from "./game-rules.js";
 import {
   BOOK_PRESET_IDS,
   commitBookPresetDraft,
@@ -414,6 +415,18 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.consumables = raw?.consumables && typeof raw.consumables === "object" ? { ...raw.consumables } : (bookState.consumables ?? {});
   bookState.catalogUnlocked = Array.from(new Set([...(Array.isArray(raw?.catalogUnlocked) ? raw.catalogUnlocked : []), ...owned]));
   bookState.catalogAltUnlocked = Array.from(new Set([...(Array.isArray(raw?.catalogAltUnlocked) ? raw.catalogAltUnlocked : []), ...alts]));
+  // Stereo finishes are a separate permanent register. Ordinary full-art
+  // ownership never implies this finish, and unknown IDs must not enter it.
+  bookState.catalogStereoUnlocked = Array.from(new Set(
+    (Array.isArray(raw?.catalogStereoUnlocked) ? raw.catalogStereoUnlocked : [])
+      .map(String).filter((id) => PARALLAX_CARD_BY_ID.has(id) && byId.has(id)),
+  ));
+  // Preserve the normal and full-art catalogue records for a stereo pull even
+  // when the physical copy is later spent or compact-restored.
+  for (const id of bookState.catalogStereoUnlocked) {
+    if (!bookState.catalogUnlocked.includes(id)) bookState.catalogUnlocked.push(id);
+    if (!bookState.catalogAltUnlocked.includes(id)) bookState.catalogAltUnlocked.push(id);
+  }
 
   // One-time lossless v5 -> v6 upgrade: convert legacy abstract XP (0/6/16/32/56) -> copy progress (0/1/3/7/15)
   const prevSchema = int(raw?.schemaVersion ?? bookState.schemaVersion);
@@ -600,7 +613,32 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
     luck,
     basePages: ev.baseSlots,
   });
-  const freeVoucher = int(bookState.freePacks?.[pack.id]) > 0;
+  const isStereoPack = pack.id === STEREO_ART_PACK_ID;
+  const stereoSeverActive = Boolean(
+    buffEval.pipeline?.slots?.some((s) => s.active && (s.mimicCardId ?? s.cardId) === "014") || ev.sever?.active,
+  );
+  const stereoSeveredIds = stereoSeverActive
+    ? (Array.isArray(bookState?.severed) ? bookState.severed.slice(0, Math.max(ev.sever?.slots || 0, buffEval.severCap)) : [])
+    : [];
+  const recordedCardIds = isStereoPack ? new Set([...(bookState.catalogUnlocked || []), ...owned]) : owned;
+  let stereoAllowedCardIds = null;
+  if (isStereoPack) {
+    const recordedStereo = new Set(bookState.catalogStereoUnlocked || []);
+    const remaining = eligibleCards(catalog, pack, { recordedCardIds })
+      .filter((card) => !recordedStereo.has(String(card.id)));
+    if (remaining.length === 0) {
+      throw ruleError("STEREO_ART_EXHAUSTED", "已集齐当前可获得的立体全幅。", 409);
+    }
+    const available = eligibleCards(catalog, pack, { recordedCardIds, severed: stereoSeveredIds })
+      .filter((card) => !recordedStereo.has(String(card.id)));
+    if (available.length === 0) {
+      throw ruleError("STEREO_ART_SEVERED", "014 断缘之剪挡住了剩余的立体全幅，请先复原一张卡。", 409);
+    }
+    stereoAllowedCardIds = new Set(available.map((card) => String(card.id)));
+  }
+  // The premium finish is never voucher-funded, even if an old save contains
+  // a stale stereo_art voucher key.
+  const freeVoucher = !isStereoPack && int(bookState.freePacks?.[pack.id]) > 0;
   const reservedBuff = Array.isArray(bookState.activeTempBuffs)
     ? bookState.activeTempBuffs.find((b) => b?.kind === "reserved_discount" && b.packId === pack.id && (b.chargesLeft ?? 1) > 0)
     : null;
@@ -613,6 +651,15 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
   }
   if (int(coins) < chargeCost) {
     throw ruleError("INSUFFICIENT_COINS", "金币不够买这包", 409, { required: chargeCost });
+  }
+  if (isStereoPack) {
+    const draws = drawPack(catalog, pack, random, altArtProbability, {
+      luck: clampLuck(luck), ownedCardIds: owned, recordedCardIds,
+      allowedCardIds: stereoAllowedCardIds, severed: stereoSeveredIds,
+    });
+    if (!draws?.length) throw ruleError("PACK_UNAVAILABLE", "暂无可获得的立体全幅。", 409);
+    // Keep queued extra draws, signposts and wishes for the next normal pack.
+    return { chargeCost, freeVoucher, draws, ev, owned, alts, usedLovePotion: false, isScripted: true };
   }
   // Scripted First Spell Pack: 100% 1015 念视 + 1021 强夺 + 1003 防壁 when catalog has them
   const isScriptedFirstSpellPack =
@@ -745,7 +792,13 @@ export function settleOpenedPack({
   const { owned, collectible, alts } = collectionSets(collection, byId);
   const evaluation = ev || evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   // V5 simplified affix system: never roll legacy D/C/B/A universal affixes on pulls!
-  const enriched = (draws || []).map((d) => ({ ...d, rolledAffixes: [], affixOutcomes: [] }));
+  const enriched = (draws || []).map((d) => {
+    const entry = { ...d, rolledAffixes: [], affixOutcomes: [] };
+    // `stereo` is a dedicated-pack proof, never a caller-controlled upgrade
+    // flag on ordinary full-art or regular pulls.
+    if (pack?.id !== STEREO_ART_PACK_ID) delete entry.stereo;
+    return entry;
+  });
 
   // V6 duplicate-copy growth (+1 normal / +6 alt) + scarce A/S/SS sub-affix roll (72% clean / 28% A+, 100% alt)
   if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
@@ -787,6 +840,10 @@ export function settleOpenedPack({
       if (draw.variant === "alt") {
         if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
         if (!bookState.catalogAltUnlocked.includes(cid)) bookState.catalogAltUnlocked.push(cid);
+        if (pack?.id === STEREO_ART_PACK_ID && draw.stereo === true && PARALLAX_CARD_BY_ID.has(cid)) {
+          const stereo = bookState.catalogStereoUnlocked ??= [];
+          if (!stereo.includes(cid)) stereo.push(cid);
+        }
       }
       if (!isGameDeckCard(card)) continue;
       const isDuplicate = seenBeforeDraw.has(cid);
@@ -1005,8 +1062,9 @@ export function settleOpenedPack({
       if (tb?.kind === "bubble_phantom") {
         const pct = Number(tb.value) || 35;
         if (random() * 100 < pct && pack?.id && PACK_LADDER_IDS.includes(String(pack.id))) {
-          addPackVouchers(bookState.freePacks, pack.id, 1);
-          book.freePacksGranted[pack.id] = (book.freePacksGranted[pack.id] || 0) + 1;
+          const rewardId = echoVoucherId(pack.id);
+          addPackVouchers(bookState.freePacks, rewardId, 1);
+          book.freePacksGranted[rewardId] = (book.freePacksGranted[rewardId] || 0) + 1;
         }
         const left = (Number(tb.chargesLeft) || 1) - 1;
         if (left > 0) keptBuffs.push({ ...tb, chargesLeft: left });

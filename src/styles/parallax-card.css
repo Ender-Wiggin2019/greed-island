@@ -1,0 +1,684 @@
+/* ==========================================================================
+ * GREED ISLAND · HIGHER-RARITY 2.5D PARALLAX COLLECTOR CARD ENGINE
+ * Tiers above Full-Art Alt (全幅异画):
+ *   - S★  炽焰具现 · 视差秘藏 (legend-parallax)
+ *   - SS★ 神域具现 · 视差至宝 (sovereign-parallax)
+ * ========================================================================== */
+
+.gip-card-root {
+  --rx: 0deg;
+  --ry: 0deg;
+  --px: 50%;
+  --py: 50%;
+  --nx: 0;
+  --ny: 0;
+  --p-dist: 0;
+  --card-opacity: 0.72;
+  --rim-angle: 135deg;
+  --shadow-x: 0px;
+  --shadow-y: 16px;
+  --card-radius: 4.8% / 3.3%;
+  --accent: #ffd83d;
+  --ambient-glow: rgba(255, 214, 64, 0.55);
+  --footer-wash: rgba(12, 20, 42, 0.88);
+  --explode-rx: 14deg;
+  --explode-ry: -34deg;
+
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  perspective: 1120px;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  container-type: inline-size;
+}
+
+.gip-card-root.is-exploded,
+.gip-card-root.is-assembling {
+  perspective: 1480px;
+}
+
+/* Soft ambient halo hovering behind the floating slab */
+.gip-ambient-halo {
+  position: absolute;
+  inset: -6%;
+  border-radius: 14%;
+  background: radial-gradient(
+    circle at var(--px) var(--py),
+    var(--ambient-glow) 0%,
+    transparent 64%
+  );
+  filter: blur(26px);
+  opacity: calc(0.42 + var(--card-opacity) * 0.44);
+  pointer-events: none;
+  transform: translate3d(calc(var(--nx) * -10px), calc(var(--ny) * -10px), -40px);
+  transition: opacity 0.3s ease;
+}
+
+.gip-card-rotator {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--card-radius);
+  will-change: transform;
+}
+
+.gip-card-root.is-live .gip-card-rotator {
+  transition: none;
+}
+
+.gip-card-root.is-flipped .gip-card-rotator {
+  transform: rotateX(var(--rx)) rotateY(calc(180deg + var(--ry)));
+  transition: transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gip-card-root.is-exploded .gip-card-rotator {
+  transform: rotateX(calc(var(--explode-rx) + var(--rx) * 0.35))
+    rotateY(calc(var(--explode-ry) + var(--ry) * 0.55))
+    scale(0.8);
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gip-card-root.is-exploded.is-live .gip-card-rotator {
+  transition: none;
+}
+
+/* Subtle metallic slab thickness edge plates behind the front face */
+.gip-slab-thickness {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  pointer-events: none;
+  transform: translateZ(-5px);
+  background: linear-gradient(145deg, #271b48 0%, #120c2c 52%, #201540 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 224, 122, 0.48),
+    var(--shadow-x) var(--shadow-y) 34px rgba(4, 2, 18, 0.82);
+}
+
+.gip-tier-sovereign-parallax .gip-slab-thickness {
+  background: linear-gradient(135deg, #fff4bd 0%, #e8a422 30%, #ff5ed4 65%, #48e8ff 100%);
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 40px rgba(4, 2, 18, 0.88),
+    0 0 32px rgba(255, 214, 66, calc(0.32 + var(--card-opacity) * 0.34)),
+    0 0 64px rgba(84, 232, 255, calc(0.18 + var(--card-opacity) * 0.24));
+}
+
+.gip-tier-legend-parallax .gip-slab-thickness {
+  background: linear-gradient(135deg, #ffe29a 0%, #f07b1a 38%, #ff4778 72%, #ffc94d 100%);
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 36px rgba(4, 2, 18, 0.84),
+    0 0 28px rgba(255, 138, 32, calc(0.34 + var(--card-opacity) * 0.32)),
+    0 0 54px rgba(255, 86, 126, calc(0.16 + var(--card-opacity) * 0.22));
+}
+
+.gip-card-root.is-exploded .gip-slab-thickness,
+.gip-card-root.is-assembling-open .gip-slab-thickness {
+  opacity: 0;
+}
+
+/* Front & Back card faces */
+.gip-card-face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background: #0d1224;
+  transform-style: preserve-3d;
+}
+
+.gip-card-root.is-exploded .gip-card-front,
+.gip-card-root.is-assembling-open .gip-card-front {
+  background: transparent;
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+}
+
+.gip-card-root.is-exploded .gip-card-back-side {
+  display: none;
+}
+
+.gip-card-root.is-assembling-open .gip-card-back-side {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.gip-card-back-side {
+  transform: rotateY(180deg) translateZ(6px);
+  overflow: hidden;
+}
+
+/* Clipped diorama viewport in sealed mode; 3D preserve-3d exploded showcase in X-Ray mode */
+.gip-viewport {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  isolation: isolate;
+  background: #0b1020;
+  box-shadow:
+    inset 0 0 0 2px rgba(12, 8, 28, 0.82),
+    inset 0 0 22px rgba(6, 10, 24, 0.56);
+}
+
+.gip-card-root.is-exploded .gip-viewport,
+.gip-card-root.is-assembling-open .gip-viewport {
+  overflow: visible;
+  isolation: auto;
+  transform-style: preserve-3d;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Individual depth planes */
+.gip-plane {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease, box-shadow 0.4s ease;
+}
+
+.gip-card-root.is-live .gip-plane,
+.gip-card-root.is-assembling .gip-plane,
+.gip-card-root.is-assembling .gip-card-rotator {
+  transition: none;
+}
+
+.gip-card-root.is-exploded .gip-plane,
+.gip-card-root.is-assembling-open .gip-plane {
+  border-radius: var(--card-radius);
+  box-shadow:
+    0 0 0 1.5px rgba(255, 246, 224, 0.42),
+    -12px 18px 28px rgba(6, 4, 24, 0.46);
+}
+
+.gip-card-root.is-exploded .gip-plane {
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.4s ease;
+}
+
+.gip-card-root.is-exploded .gip-plane-img,
+.gip-card-root.is-assembling-open .gip-plane-img {
+  border-radius: inherit;
+}
+
+.gip-card-root.is-exploded .gip-plane-far,
+.gip-card-root.is-assembling-open .gip-plane-far {
+  background: #0d1328;
+}
+
+.gip-card-root.is-exploded .gip-plane-depth-aura,
+.gip-card-root.is-assembling-open .gip-plane-depth-aura {
+  mix-blend-mode: normal;
+  background: rgba(18, 12, 51, 0.14);
+}
+
+.gip-card-root.is-exploded .gip-plane-mid,
+.gip-card-root.is-exploded .gip-plane-near,
+.gip-card-root.is-exploded .gip-plane-chrome,
+.gip-card-root.is-exploded .gip-plane-foil,
+.gip-card-root.is-assembling-open .gip-plane-mid,
+.gip-card-root.is-assembling-open .gip-plane-near,
+.gip-card-root.is-assembling-open .gip-plane-chrome,
+.gip-card-root.is-assembling-open .gip-plane-foil {
+  background: rgba(18, 12, 51, 0.06);
+}
+
+/* Blueprint 3D Coordinate Cage (visible during early layer-by-layer materialization) */
+.gip-blueprint-cage {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  pointer-events: none;
+  z-index: 0;
+  transform: translateZ(0px);
+}
+
+.gip-blueprint-cage svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Incandescent specular impact flash right on magnetic lock-in */
+.gip-impact-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 15;
+  opacity: 0;
+  mix-blend-mode: screen;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 254, 240, 0.96) 0%, rgba(255, 232, 134, 0.52) 42%, transparent 74%),
+    linear-gradient(128deg, transparent 22%, rgba(255, 255, 255, 0.92) 48%, rgba(124, 244, 255, 0.56) 56%, transparent 78%);
+}
+
+.gip-plane-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Z-order stacking inside the diorama: watermark sits BEHIND z-mid hero! */
+.gip-plane-far {
+  z-index: 1;
+}
+
+.gip-plane-depth-aura {
+  z-index: 2;
+  mix-blend-mode: screen;
+}
+
+.gip-plane-watermark {
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: hidden;
+}
+
+.gip-plane-mid {
+  z-index: 4;
+}
+
+.gip-plane-inner-frame {
+  z-index: 5;
+}
+
+.gip-plane-near {
+  z-index: 6;
+}
+
+.gip-plane-chrome {
+  z-index: 7;
+}
+
+.gip-plane-foil {
+  z-index: 8;
+}
+
+/* Volumetric holographic aura sitting BETWEEN z-far and z-mid! */
+.gip-depth-aura-inner {
+  position: absolute;
+  inset: -12%;
+  opacity: calc(0.32 + var(--card-opacity) * 0.46);
+  background:
+    radial-gradient(
+      ellipse 68% 58% at var(--px) var(--py),
+      var(--ambient-glow) 0%,
+      transparent 66%
+    ),
+    conic-gradient(
+      from var(--rim-angle) at 50% 45%,
+      transparent 0deg,
+      rgba(255, 240, 168, 0.24) 48deg,
+      transparent 108deg,
+      rgba(90, 234, 255, 0.22) 190deg,
+      transparent 260deg,
+      rgba(255, 118, 224, 0.20) 320deg,
+      transparent 360deg
+    );
+  filter: blur(10px);
+}
+
+.gip-tier-legend-parallax .gip-depth-aura-inner {
+  background:
+    radial-gradient(
+      ellipse 68% 58% at var(--px) var(--py),
+      var(--ambient-glow) 0%,
+      transparent 66%
+    ),
+    conic-gradient(
+      from var(--rim-angle) at 50% 45%,
+      transparent 0deg,
+      rgba(255, 206, 98, 0.28) 54deg,
+      transparent 120deg,
+      rgba(255, 102, 42, 0.24) 210deg,
+      transparent 285deg,
+      rgba(255, 96, 152, 0.20) 332deg,
+      transparent 360deg
+    );
+}
+
+/* Monumental Z-Sandwiched English Title Watermark (between z-far and z-mid!) */
+.gip-watermark-text {
+  font-family: var(--font-shout);
+  font-size: clamp(13px, 7.6cqi, 32px);
+  line-height: 0.96;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  color: rgba(255, 248, 226, 0.92);
+  padding-inline: 5%;
+  text-shadow: 0 2px 14px rgba(6, 10, 28, 0.55);
+  white-space: nowrap;
+}
+
+/* Bespoke SVG Inner Filigree Frame (sandwiched behind z-near so foreground pops across it!) */
+.gip-inner-frame-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Top & Bottom Collector Card Chrome (Header Pills + Nameplate) */
+.gip-chrome-wash {
+  position: absolute;
+  inset: auto 0 0;
+  height: 27%;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(10, 14, 30, 0.28) 38%,
+    var(--footer-wash) 100%
+  );
+  border-radius: 0 0 inherit inherit;
+}
+
+.gip-header {
+  position: absolute;
+  inset: 4.4% 5% auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3cqi;
+}
+
+.gip-pill-num,
+.gip-pill-rarity {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.6cqi;
+  padding: 1.45cqi 3cqi;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 236, 174, 0.78);
+  background: linear-gradient(135deg, rgba(16, 12, 42, 0.92), rgba(28, 22, 68, 0.86));
+  box-shadow:
+    0 2px 0 rgba(10, 6, 30, 0.88),
+    inset 0 1px 0 rgba(255, 252, 234, 0.24);
+  color: #fff6de;
+  font-family: var(--font-num);
+  font-size: 4.3cqi;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.gip-pill-num small {
+  font-size: 0.68em;
+  color: var(--sun);
+  opacity: 0.9;
+}
+
+.gip-tier-sovereign-parallax .gip-pill-rarity {
+  border-color: #fff3b0;
+  background: linear-gradient(125deg, #2b1854 0%, #5b2880 44%, #1f3c66 100%);
+  color: #fff7c2;
+  box-shadow:
+    0 2px 0 rgba(10, 6, 30, 0.92),
+    0 0 14px rgba(255, 218, 72, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
+.gip-tier-legend-parallax .gip-pill-rarity {
+  border-color: #ffd484;
+  background: linear-gradient(125deg, #3c1718 0%, #7d2c16 48%, #471c3a 100%);
+  color: #ffe9a8;
+  box-shadow:
+    0 2px 0 rgba(10, 6, 30, 0.92),
+    0 0 14px rgba(255, 140, 36, 0.44),
+    inset 0 1px 0 rgba(255, 245, 200, 0.32);
+}
+
+.gip-crest-icon {
+  width: 3.8cqi;
+  height: 3.8cqi;
+  flex: none;
+}
+
+/* Bottom Nameplate */
+.gip-footer {
+  position: absolute;
+  inset: auto 5.5% 4.8%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 3cqi;
+}
+
+.gip-title-stack {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8cqi;
+}
+
+.gip-tier-eyebrow {
+  font-family: var(--font-shout);
+  font-size: 2.75cqi;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  color: var(--sun);
+  text-shadow: 0 1.5px 0 rgba(10, 6, 30, 0.94);
+}
+
+.gip-tier-legend-parallax .gip-tier-eyebrow {
+  color: #ffc56c;
+}
+
+.gip-card-name {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(14px, 7.6cqi, 32px);
+  line-height: 1.04;
+  color: #fff9ea;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.13em #14102a;
+  text-shadow: 0 0.08em 0 #14102a, 0 4px 12px rgba(6, 4, 24, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gip-rank-seal {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 14.5cqi;
+  padding: 1.5cqi 2.2cqi;
+  border-radius: 2.4cqi;
+  border: 1.5px solid rgba(255, 240, 178, 0.88);
+  background: linear-gradient(160deg, rgba(255, 232, 118, 0.24), rgba(16, 12, 42, 0.92));
+  box-shadow: 0 2px 0 rgba(10, 6, 30, 0.9);
+  line-height: 1;
+}
+
+.gip-rank-seal strong {
+  font-family: var(--font-num);
+  font-size: 4.7cqi;
+  color: #fff6c2;
+  letter-spacing: 0.02em;
+}
+
+.gip-rank-seal span {
+  margin-top: 0.6cqi;
+  font-family: var(--font-body);
+  font-size: 2.2cqi;
+  font-weight: 700;
+  color: var(--sun-hi);
+  letter-spacing: 0.08em;
+}
+
+/* WebGL Foil + Specular Glare + Angle-Reactive Bezel Rim */
+.gip-foil-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  mix-blend-mode: screen;
+  opacity: 0.92;
+}
+
+.gip-specular-glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: calc(0.14 + var(--card-opacity) * 0.44);
+  background: radial-gradient(
+    farthest-corner circle at var(--px) var(--py),
+    rgba(255, 253, 244, 0.46) 0%,
+    rgba(255, 238, 190, 0.14) 26%,
+    rgba(8, 12, 28, 0.18) 86%
+  );
+  mix-blend-mode: soft-light;
+}
+
+.gip-outer-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 3.4px;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: calc(0.82 + var(--card-opacity) * 0.18);
+}
+
+.gip-tier-sovereign-parallax .gip-outer-rim {
+  background: conic-gradient(
+    from var(--rim-angle),
+    #fff8c4,
+    #ff56da,
+    #ffd942,
+    #4effb2,
+    #3ae8ff,
+    #fff4b0,
+    #b16eff,
+    #fff8c4
+  );
+}
+
+.gip-tier-legend-parallax .gip-outer-rim {
+  padding: 3px;
+  background: conic-gradient(
+    from var(--rim-angle),
+    #ffe69a,
+    #ff7a1f,
+    #ff4f86,
+    #fff2bf,
+    #ff9c24,
+    #ffe69a
+  );
+}
+
+/* Explode-mode staggered plane callout chips (non-overlapping vertical staircase!) */
+.gip-explode-tag {
+  position: absolute;
+  top: var(--tag-y, 14%);
+  right: -8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 12, 42, 0.95);
+  border: 1.5px solid var(--sun);
+  color: var(--cream);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 2px 0 #14102a, 0 6px 14px rgba(4, 2, 18, 0.65);
+  white-space: nowrap;
+  z-index: 12;
+}
+
+/* Custom Parallax Card Back (for 3D Flip inspection) */
+.gip-parallax-back {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 42%, #2c1e6e 0%, #160f3c 64%, #0c0824 100%);
+  border: 3px solid var(--sun);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4.2cqi;
+  padding: 8cqi;
+  color: var(--cream);
+  box-shadow: inset 0 0 0 2px rgba(255, 240, 180, 0.28);
+}
+
+.gip-back-pattern {
+  position: absolute;
+  inset: 4.5%;
+  border-radius: 3% / 2%;
+  border: 1.5px solid rgba(255, 224, 122, 0.56);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 11px, rgba(255, 232, 148, 0.05) 11px 12px),
+    repeating-linear-gradient(-45deg, transparent 0 11px, rgba(94, 242, 255, 0.04) 11px 12px);
+  pointer-events: none;
+}
+
+.gip-back-medallion {
+  position: relative;
+  z-index: 2;
+  width: 44cqi;
+  height: 44cqi;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--sun);
+  background: radial-gradient(circle, rgba(255, 218, 84, 0.22), rgba(14, 10, 38, 0.85));
+  box-shadow: 0 0 28px var(--ambient-glow);
+}
+
+.gip-back-code {
+  position: relative;
+  z-index: 2;
+  font-family: var(--font-shout);
+  font-size: 7cqi;
+  letter-spacing: 0.14em;
+  color: var(--sun);
+  text-shadow: 0 2px 0 #120c2c;
+}
+
+.gip-back-desc {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: 3.7cqi;
+  line-height: 1.5;
+  color: var(--on-night-2);
+  max-width: 82%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gip-card-rotator,
+  .gip-plane {
+    transition: none !important;
+  }
+}

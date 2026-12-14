@@ -531,6 +531,7 @@ export const PACK_ART_IDS = Object.freeze([
   "pure_slot",
   "slot_trio",
   "full_art",
+  "stereo_art",
   MILESTONE_PASSBOOK_PACK.id,
   MILESTONE_DICE_PACK.id,
 ]);
@@ -541,7 +542,7 @@ export function packArtId(packId) {
 }
 
 // v4 pack ladder (src/pack-ladder.js is the source of truth): relic opens from
-// the start; the other 6 packs unlock via progression & spend milestones.
+// the start; the other 7 packs unlock via progression & spend milestones.
 function packConfigFromLadder(entry) {
   const config = {
     id: entry.id,
@@ -613,13 +614,13 @@ export function findPack(packs, id) {
 
 /** Pool membership: event-reserved cards never drop from a regular pack, and
  *  cards on the 014 sever board are skipped when `severed` is passed. */
-export function cardMatchesPack(card, pack, { severed = [] } = {}) {
-  return cardInPackPool(card, pack, { severed });
+export function cardMatchesPack(card, pack, options = {}) {
+  return cardInPackPool(card, pack, options);
 }
 
-export function eligibleCards(cards, pack, { severed = [] } = {}) {
+export function eligibleCards(cards, pack, { severed = [], recordedCardIds = [] } = {}) {
   const list = Array.isArray(cards) ? cards : [];
-  const matched = packPool(list, pack, { severed });
+  const matched = packPool(list, pack, { severed, recordedCardIds });
   if (matched.length === 0 && pack?.filter === "themed") {
     // Incomplete/legacy catalogues: fall back to every regular non-spell card.
     return list.filter((card) => isRegularCard(card, { severed }) && card.type !== "spell");
@@ -717,8 +718,8 @@ export function cardDropWeights(pool, pack, luck = 0) {
   });
 }
 
-export function summarizePackOdds(cards, pack, luck = 0, { severed = [] } = {}) {
-  const pool = eligibleCards(cards, pack, { severed });
+export function summarizePackOdds(cards, pack, luck = 0, options = {}) {
+  const pool = eligibleCards(cards, pack, options);
   if (pool.length === 0) return [];
   const weights = cardDropWeights(pool, pack, luck);
   const total = weights.reduce((sum, w) => sum + w, 0) || 1;
@@ -788,7 +789,9 @@ export const MAX_EXTRA_CARDS = 5;
  *   extraCards: int, appended draws flagged `extra: true` (叠张 / 名单), max MAX_EXTRA_CARDS
  *   signpost: { cardId } — that card's weight ×8 when it is in the pool (1030 路标)
  *   unownedBoost: true — weight ×2 for cards not in ownedCardIds (1038 名单)
- * `pack.forceAlt` packs (full_art) always return variant "alt".
+ *   allowedCardIds: optional card-id allowlist applied after pool/sever filtering
+ *   recordedCardIds: card IDs already discovered for event-gated stereo cards
+ * `pack.forceAlt` packs (full_art, stereo_art) always return variant "alt".
  */
 export function drawPack(
   cards,
@@ -808,14 +811,26 @@ export function drawPack(
     signpost = null,
     unownedBoost = false,
     unownedWeightMult = 1,
+    allowedCardIds = null,
+    recordedCardIds = ownedCardIds,
   } = {},
 ) {
   if (!pack) return null;
   const catalog = Array.isArray(cards) ? cards : [];
   const severedSet = new Set((severed instanceof Set ? Array.from(severed) : Array.isArray(severed) ? severed : []).map(String));
-  const pool = eligibleCards(catalog, pack, { severed: severedSet });
+  const allowedSet = allowedCardIds == null
+    ? null
+    : new Set((allowedCardIds instanceof Set ? Array.from(allowedCardIds) : Array.isArray(allowedCardIds) ? allowedCardIds : []).map(String));
+  const pool = eligibleCards(catalog, pack, { severed: severedSet, recordedCardIds })
+    .filter((card) => !allowedSet || allowedSet.has(String(card.id)));
   if (pool.length === 0) return null;
   const safeLuck = clampLuck(luck);
+  // A premium opening has exactly one layered card. It shares alt growth
+  // rules, yet only this dedicated pack can mint the stereo finish.
+  if (pack.id === "stereo_art") {
+    const picked = pickWeighted(pool, cardDropWeights(pool, pack, safeLuck), random);
+    return [{ id: String(picked.id), variant: "alt", stereo: true }];
+  }
   const ownedSet = ownedCardIds instanceof Set
     ? ownedCardIds
     : ownedCardIds

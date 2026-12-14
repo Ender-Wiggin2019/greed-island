@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PackArt, packTitle } from "./Pack";
+import { Coins } from "./Coin";
 import { BrokenPadlockGlyph } from "./IslandGlyphs";
 import { packArtId } from "../game-rules";
 import { getPackImageUrl, preloadPackArt } from "../utils/opening-assets";
@@ -298,6 +299,9 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
           )}
         </div>
         {giftCount > 0 && <p className="pub-note">赠送的卡包已放进柜台，随时可拆</p>}
+        {entry.id === "stereo_art" && (
+          <p className="pub-note">标价 <Coins value={entry.cost} /> · 每包必得一张未收录的立体全幅</p>
+        )}
 
         {failed && (
           <p className="pub-error" role="alert">

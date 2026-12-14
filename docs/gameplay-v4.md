@@ -102,6 +102,11 @@
 | 5 | `rare` | 稀有包 | 90 | 1 | A、S、SS 级常规指定卡 | 收录 35 种非咒语卡 且 秘宝产出 480 金币 | 稀有包 ×1 |
 | 6 | `slot_trio` | 指定三连 | 110 | 3 | 常规指定卡 | 累计购包 1300 金币 且 拥有 32 种指定卡 | 指定三连 ×1 |
 | 7 | `full_art` | 全幅包 | 480 | 1 | 常规指定卡，全幅异画，词条至少 A 级 | 收录 50 种非咒语卡 且 秘宝产出 1200 金币 | 全幅包 ×1 |
+| 8 | `stereo_art` | 立体全幅包 | 1680 | 1 | 资源登记表中全部未收录的 S★ 或 SS★ 立体全幅（指定口袋、咒语、道具） | 收录 70 种非咒语卡 且 秘宝产出 2000 金币 | — |
+
+立体全幅只从立体全幅包获得。卡池读取 `src/utils/parallax-cards.ts` 的三层资源登记表，登记表覆盖卡库中全部 S/SS 卡（不固定为少数示例，也包括咒语与道具）。事件卡须先收录原卡，014 断缘仍有效。全部可获得的立体版收齐后停售，新卡入池后自动恢复。立体包享受商店折扣，不使用赠券。同款返券改送普通全幅包，额外抽取、路标和许愿保留至下个适用卡包。
+
+每张立体全幅按一张异画结算成长和词条，保留 `variant: "alt"` 与独立的 `stereo: true`。永久图鉴 `catalogStereoUnlocked` 仅由专包或带此记录的存档恢复。普通异画不会自动升级。通行证按收录 1、3、5 种发放成就，扩池后保留已达成的成就。
 
 旧存档加载时，未用的生态包券每张换两张基础包券，冒险包券每张换三张基础包券。转换后去掉旧券与退役包的解锁记录。已完成的剧情和过去的拆包记录保留。
 
@@ -112,7 +117,7 @@ export const RESERVED_EVENT_CARD_IDS;    // Set
 export const THEMED_PACK_CARD_IDS;       // { dorias: Set }
 export const PACK_UNLOCK_RULES;          // { [id]: { id, starterUnlocked, unlockHint, unlockTitle, conditions } } 旧形状兼容
 export function isRegularCard(card, { severed = [] } = {});
-export function packPool(cards, pack, { severed = [] } = {});           // 数组
+export function packPool(cards, pack, { severed = [], recordedCardIds = [] } = {});           // 数组
 export function packUnlockProgress(packId, facts) -> { unlocked, conditions: [{ label, value, target, done }] , best: 0..1 }
 export function computeUnlockedPackIds({ ownedCardIds, paidPacksCount, explicitUnlocked, facts? }) -> string[]   // 旧签名兼容
 export function refreshPackUnlocks(bookState, facts) -> string[] // 变更 bookState：加入 unlockedPacks、freePacks[id]+1、pendingUnlocks；返回新解锁 id

@@ -109,7 +109,7 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   assert.equal(catalog.body.cards.find((card) => card.id === 'spell-0').limitText, '∞');
 
   const packs = await client.request('/api/packs');
-  assert.deepEqual(packs.body.defaultOrder, ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
+  assert.deepEqual(packs.body.defaultOrder, ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art', 'stereo_art']);
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'relic'), {
     id: 'relic', name: '基础包', cost: 10, cardsPerPack: 1, filter: 'slot_item', altChance: 1,
   });
@@ -119,6 +119,10 @@ test('catalog, pack filters, alt-art metadata, and idempotent openings', async (
   });
   assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'full_art'), {
     id: 'full_art', name: '全幅包', cost: 480, cardsPerPack: 1, filter: 'slot',
+    altChance: 1, forceAlt: true, affixTable: 'fullArt',
+  });
+  assert.deepEqual(packs.body.packs.find((pack) => pack.id === 'stereo_art'), {
+    id: 'stereo_art', name: '立体全幅包', cost: 1680, cardsPerPack: 1, filter: 'stereo',
     altChance: 1, forceAlt: true, affixTable: 'fullArt',
   });
   assert.equal(packs.body.packs.every((pack) => pack.altChance === 1), true);
@@ -232,7 +236,7 @@ test('rare pack unlocks by ladder conditions, gifts one free pack, then charges 
   assert.equal(lockedRare.body.error.details.packId, 'rare');
   assert.match(lockedRare.body.error.details.unlockHint, /480/);
   const ladder = (await client.request('/api/auth/me')).body.adventure.packLadder;
-  assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art']);
+  assert.deepEqual(ladder.map((entry) => entry.id), ['relic', 'spell', 'dorias', 'pure_slot', 'rare', 'slot_trio', 'full_art', 'stereo_art']);
   assert.equal(ladder.find((entry) => entry.id === 'rare').unlocked, false);
 
   // 38 non-spell collected cards AND 480 widget/harvest coins meet the rare-pack condition:
@@ -1573,4 +1577,42 @@ test('POST /api/easter-egg/trigger persists hidden villager cure end-to-end in S
   const dup = await post(client, 'easter-egg/trigger', { eggId: 'heal_villager', cureId: '084' });
   assert.equal(dup.response.status, 409);
   assert.equal(dup.body.error.code, 'EASTER_EGG_ALREADY_TRIGGERED');
+});
+
+test('the final stereo card can be purchased once, with the finish preserved on replay and in history', async (t) => {
+  const client = await makeClient({
+    cards: [...starterCardsFixture(), { id: '012', number: '012', type: 'slot', rank: 'S', name: '黄金辞典' }],
+    random: () => 0.4,
+  });
+  t.after(() => client.close());
+  const { body: guest } = await client.request('/api/auth/guest', { method: 'POST' });
+  await openStarter(client);
+  const id = guest.user.id;
+  const sql = client.app.db.db;
+  const saved = JSON.parse(sql.prepare('SELECT book_json FROM users WHERE id = ?').get(id).book_json);
+  saved.unlockedPacks.push('full_art', 'stereo_art');
+  saved.catalogAltUnlocked = ['012'];
+  sql.prepare('UPDATE users SET book_json = ?, coins = 5000 WHERE id = ?').run(JSON.stringify(saved), id);
+  const open = key => client.request('/api/packs/stereo_art/open', {
+    method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ expectedCost: 1680 }),
+  });
+  const keys = ['stereo-a', 'stereo-b'];
+  const attempts = await Promise.all(keys.map(open));
+  const paid = attempts.findIndex(result => result.response.ok);
+  assert.notEqual(paid, -1);
+  assert.equal(attempts[1 - paid].body.error.code, 'STEREO_ART_EXHAUSTED');
+  const result = attempts[paid].body;
+  assert.equal(result.pack.cost, 1680);
+  assert.equal(result.cards.length, 1);
+  assert.equal(result.cards[0].variant, 'alt');
+  assert.equal(result.cards[0].stereo, true);
+  const { body: replay } = await open(keys[paid]);
+  assert.equal(replay.replayed, true);
+  assert.deepEqual(replay.cards, result.cards);
+  const { body: history } = await client.request('/api/history');
+  const card = history.openings.find(row => row.pack.id === 'stereo_art').cards[0];
+  assert.equal(card.stereo, true);
+  const { body: session } = await client.request('/api/auth/me');
+  assert.equal(session.coins, 3320);
+  assert.deepEqual(session.bookState.catalogStereoUnlocked, ['012']);
 });

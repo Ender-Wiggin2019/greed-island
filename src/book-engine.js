@@ -22,7 +22,7 @@
  * ============================================================================ */
 
 import { islandPass } from "./island-pass.js";
-import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
+import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, STEREO_ART_PACK_ID, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, echoVoucherId, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
 
 // NOTE: BOOK_GAMEPLAY_VERSION gates the one-time v1 -> v2 beta migration in both
 // runtimes. Rules v3 / v4 are data-compatible upgrades handled inside
@@ -117,7 +117,7 @@ function safeRandom(random) {
 
 const PACK_SHORT_NAMES = Object.freeze({
   relic: "基础包", adventure: "冒险包", dorias: "奇运包", spell: "咒语包",
-  pure_slot: "指定包", rare: "稀有包", slot_trio: "指定三连", full_art: "全幅包", starter: "基础包",
+  pure_slot: "指定包", rare: "稀有包", slot_trio: "指定三连", full_art: "全幅包", stereo_art: "立体全幅包", starter: "基础包",
 });
 const packName = (id) => PACK_SHORT_NAMES[id] || "卡包";
 
@@ -188,7 +188,7 @@ export const UNIVERSAL_AFFIXES = Object.freeze({
       SS: Object.freeze({ pct: 22, fullArt: 5 }),
     }),
     text: (v) => `开包 ${v.pct}% 赠同款券`,
-    detail: (v) => `每次开包 ${v.pct}% 概率获赠同款免费卡包券${v.fullArt ? `；其中 ${v.fullArt}% 改赠全幅包券` : ""}`,
+    detail: (v) => `每次开包 ${v.pct}% 概率获赠同款免费卡包券${v.fullArt ? `，其中 ${v.fullArt}% 改赠全幅包券` : ""}。立体全幅包只返普通全幅包券。`,
   }),
   foil: Object.freeze({
     id: "foil", name: "彩印", category: "luck", timing: "pack", weight: 8,
@@ -926,7 +926,7 @@ export function exclusiveDetail(ex) {
   if (ex.altMult) parts.push(`全幅异画概率 ×${fmtNum(ex.altMult)}`);
   if (ex.altVoucher) parts.push(`开出异画时赠稀有包券${ex.fullArtPct ? `（${ex.fullArtPct}% 改赠全幅包券）` : ""}`);
   if (ex.rareEvery) parts.push(`携行每拆 ${ex.rareEvery} 包赠 1 张稀有包券`);
-  if (ex.encore) parts.push(`每次开包额外 ${ex.encore}% 概率获赠同款卡包券`);
+  if (ex.encore) parts.push(`每次开包额外 ${ex.encore}% 概率获赠同款卡包券，立体全幅包改赠普通全幅包券`);
   if (ex.extraDraw) parts.push(`每次开包额外 ${ex.extraDraw}% 概率多开 1 张`);
   if (ex.consolation) parts.push(`整包全是杂卡（道具卡）时补偿 ${ex.consolation} 金币`);
   if (ex.pearl) parts.push(`携行每拆 ${ex.pearl.every} 包爆出 ${ex.pearl.coins} 珍珠金币`);
@@ -1342,6 +1342,9 @@ export function normalizeBookState(raw, {
     freePacks.relic = clampInt(raw.freePacks.relic, 0, MAX_FREE_PACKS * stacks);
   }
   convertRetiredVouchers(freePacks);
+  // Stereo is a premium finish, never a free-pack currency. Drop stale keys
+  // from imported/old saves while preserving every ordinary voucher balance.
+  delete freePacks[STEREO_ART_PACK_ID];
   const unlockedPacks = cleanIdList(["relic", ...(Array.isArray(raw.unlockedPacks) ? raw.unlockedPacks : [])], {
     max: 32,
     keep: (id) => !isRetiredPack(id),
@@ -2472,7 +2475,7 @@ export function applyPackOpenToBook({
   const specOf = (id) => active.find((s) => s.cardId === id)?.exclusiveSpec || null;
   const roll = () => safeRandom(random);
   const rawPackId = typeof pack === "string" ? pack : pack?.id || "relic";
-  const packId = rawPackId === "starter" ? "relic" : rawPackId;
+  const packId = echoVoucherId(rawPackId === "starter" ? "relic" : rawPackId);
   const effectiveWeight = Number.isFinite(Number(packWeight)) && Number(packWeight) > 0
     ? Math.floor(Number(packWeight))
     : packProgressMeta(pack || packId).packWeight;
@@ -2639,7 +2642,7 @@ export function applyPackOpenToBook({
     if (ex.encore && !isFreeVoucher && roll() * 100 < Math.min(100, ex.encore * chanceMult)) {
       grant(packId);
       instantEvents.push({ type: "free_pack", cardId: s.cardId, packId, label: `${nameOf(s.cardId)} · ${packName(packId)}券` });
-      trig(s.cardId, "instant", { deltaText: "赠同款券" });
+      trig(s.cardId, "instant", { deltaText: rawPackId === packId ? "赠同款券" : "赠全幅包券" });
     }
   }
 

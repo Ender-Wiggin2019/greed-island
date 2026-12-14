@@ -241,6 +241,10 @@ export function cardForResponse(card, variant, fallbackId = undefined, extra = u
   const value = card ? { ...card } : { id: fallbackId };
   value.variant = variant;
   value.isAltArt = variant === 'alt';
+  // Stereo art is draw metadata, not a third persisted collection variant.
+  // Preserve it when rebuilding an opening response, replay, history row, or
+  // admin ledger from cards_json.
+  if (extra?.stereo === true) value.stereo = true;
   if (extra?.rolledAffixes) value.rolledAffixes = extra.rolledAffixes;
   if (extra?.affixOutcomes) value.affixOutcomes = extra.affixOutcomes;
   if (extra?.v5SubAffix !== undefined) value.v5SubAffix = extra.v5SubAffix;
@@ -410,6 +414,7 @@ function responseCards(cards, catalog) {
 
 function compactDraw(draw, bonusFrom = undefined) {
   const out = { id: String(draw.id), variant: draw.variant === 'alt' ? 'alt' : 'normal' };
+  if (draw.stereo === true) out.stereo = true;
   if (draw.extra) out.extra = true;
   if (draw.extraSource) out.extraSource = String(draw.extraSource);
   const from = bonusFrom ?? draw.bonusFrom;
@@ -738,6 +743,7 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
         name: cardMeta?.name || cid,
         rank: cardMeta?.rank || '—',
         variant: draw.variant,
+        ...(draw?.stereo === true ? { stereo: true } : {}),
       });
     }
     packStats.set(row.pack_id, ps);
@@ -1722,7 +1728,12 @@ export function createRuntime(options) {
           pack: openingPackView(pack, row, draws, config.altArtProbability),
           cost: Number(row.cost),
           ...(row.pack_id === STARTER_PACK.id ? { welcomeReward: Number(row.welcome_reward ?? 0) } : {}),
-          cards: draws.map((draw) => cardForResponse(catalog.get(String(draw.id)), draw.variant, String(draw.id), { extra: draw.extra, bonusFrom: draw.bonusFrom })),
+          cards: draws.map((draw) => cardForResponse(
+            catalog.get(String(draw.id)),
+            draw.variant,
+            String(draw.id),
+            { stereo: draw.stereo, extra: draw.extra, bonusFrom: draw.bonusFrom },
+          )),
           createdAt: isoTime(row.created_at),
         };
       });
@@ -1787,7 +1798,11 @@ export function createRuntime(options) {
         seenOpeningIds.add(oid);
         const recCards = Array.isArray(rec.cards)
           ? rec.cards
-              .map((c) => ({ id: String(c?.id || ''), variant: c?.variant === 'alt' ? 'alt' : 'normal' }))
+              .map((c) => ({
+                id: String(c?.id || ''),
+                variant: c?.variant === 'alt' ? 'alt' : 'normal',
+                ...(c?.stereo === true ? { stereo: true } : {}),
+              }))
               .filter((c) => validIds.has(c.id))
           : [];
         mergedOpenings.push({
@@ -1845,6 +1860,9 @@ export function createRuntime(options) {
                 catalogById: importCatalogById,
                 now: timestamp,
               }),
+              ...(Array.isArray(profile.bookState?.catalogStereoUnlocked) && profile.bookState.catalogStereoUnlocked.length > 0
+                ? { catalogStereoUnlocked: [...new Set(profile.bookState.catalogStereoUnlocked.map(String))] }
+                : {}),
               ...(parsed.progress?.islandPass ? { islandPass: parsed.progress.islandPass } : {}),
             });
       const economyVersion = profile.starterWelcomeGranted === false ? ECONOMY_VERSION : ECONOMY_VERSION + 1;

@@ -422,6 +422,8 @@ export interface BookStateV5 {
   /** Permanent collection memory so depleted consumables never lose dex completion */
   catalogUnlocked?: string[];
   catalogAltUnlocked?: string[];
+  /** Permanent layered finishes earned exclusively via stereo_art. */
+  catalogStereoUnlocked?: string[];
   /** 030 愿望软垫 -> attached creature cardId */
   cushionTargetId?: string | null;
   /** 004 美肌温泉 accumulated alt-art meter */

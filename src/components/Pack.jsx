@@ -12,14 +12,16 @@ import {
   getWarmPackUrl,
   preloadPackArt,
 } from "../utils/opening-assets";
+import StereoPackWindow from "./StereoPackWindow";
 import useSpringTilt from "../utils/useSpringTilt";
 import { ILLUSTRATED_CARD_BACK_URL } from "../card-frames";
 import { playClick, playHoverTick, playLockedTap } from "../utils/sound";
 import { defaultShopPack, orderShopPacks } from "../utils/pack-order";
-import { AffixPrismGlyph, BrassPadlockGlyph } from "./IslandGlyphs";
+import { AffixPrismGlyph, BrassPadlockGlyph, RainbowPrismGlyph } from "./IslandGlyphs";
 import { CoinText } from "./CoinText";
 import "../styles/shop-art.css";
 import "../styles/shop.css";
+import "../styles/shop-stereo.css";
 
 import { Coin } from "./Coin";
 export { Coin };
@@ -38,6 +40,8 @@ export { Coin };
  *   preview(pack)  — open the pool dialog
  *   unlockedPacks  — session.book.unlockedPacks (fallback + union with the ladder)
  *   freePacks      — { [packId]: n } free vouchers
+ *   stereoArtRemaining — live stereo collection count
+ *   stereoUnlocked / stereoEligibleIds — optional stereo progress fallback
  *   discountRate revealReady />
  *
  * The rail lists every unlocked pack in ladder order, then up to two brass
@@ -58,6 +62,7 @@ const PACK_PHASE = {
   pure_slot: 2.6,
   slot_trio: 3.6,
   full_art: 0.9,
+  stereo_art: 5.2,
 };
 
 /* Seam just under the printed top seal (the new wrappers' crimp ends at ~11%).
@@ -194,6 +199,7 @@ export function PackArt({
               draggable="false"
               decoding="async"
             />
+            {artId === "stereo_art" && <StereoPackWindow />}
             <span aria-hidden="true" className="packet-pillow" />
             <span aria-hidden="true" className="packet-holo" />
             <span aria-hidden="true" className="packet-glitter" />
@@ -253,6 +259,7 @@ const railLabels = {
   rare: "稀有",
   slot_trio: "三连",
   full_art: "全幅",
+  stereo_art: "立体",
 };
 
 const LADDER_ORDER = new Map(PACK_LADDER_IDS.map((id, idx) => [id, idx]));
@@ -269,8 +276,14 @@ export function packTitle(id, fallback = "") {
 
 export function isFullArtPack(pack) {
   if (!pack) return false;
+  if (isStereoPack(pack)) return false;
   if (pack.forceAlt || pack.id === "full_art") return true;
   return Number(pack.altChance) >= 1;
+}
+
+/** The dedicated highest-rarity pool is separate from ordinary full-art. */
+export function isStereoPack(pack) {
+  return pack?.id === "stereo_art";
 }
 
 function toIdList(value) {
@@ -294,6 +307,7 @@ function lockEntryFor(def, live) {
     return {
       id: def.id,
       name: live.name || def.name,
+      cost: live.cost ?? def.cost,
       gifted: live.gifted ?? def.gift,
       matchAll: Boolean(live.matchAll ?? def.matchAll),
       conditions,
@@ -303,6 +317,7 @@ function lockEntryFor(def, live) {
   return {
     id: def.id,
     name: def.name,
+    cost: def.cost,
     gifted: def.gift,
     matchAll: Boolean(def.matchAll),
     conditions: def.unlock.map((c) => ({ kind: c.kind, label: c.label, target: c.target, value: null, done: false })),
@@ -480,7 +495,7 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
           <BrassPadlockGlyph solid size={22} />
         </span>
         <span className="plp-title">
-          <small>解锁条件</small>
+          <small>解锁条件{isStereoPack(entry) && <> · 标价 <CoinText text={`${entry.cost} 金币`} /></>}</small>
           <b>{title}</b>
         </span>
         <button type="button" className="plp-close" aria-label="关闭" onClick={() => onClose(true)}>
@@ -542,6 +557,9 @@ export default function PackCounter({
   discountRate = 0,
   streakDiscount = null,
   activeTempBuffs = null,
+  stereoArtRemaining = null,
+  stereoUnlocked = null,
+  stereoEligibleIds = null,
   hasSkullXray = false,
   revealReady = true,
   stageOpen = false,
@@ -565,6 +583,14 @@ export default function PackCounter({
     : "";
   const unlockedList = toIdList(unlockedPacks);
   const unlockedKey = unlockedList ? [...unlockedList].sort().join(",") : "";
+  // Stereo vouchers are never issued by the ladder. Ignore stale/forged
+  // entries at the presentation boundary so they cannot make this pack free.
+  const safeFreePacks = useMemo(() => {
+    if (!freePacks || typeof freePacks !== "object") return freePacks;
+    const next = { ...freePacks };
+    if (Object.hasOwn(next, "stereo_art")) next.stereo_art = 0;
+    return next;
+  }, [freePacks]);
 
   // Unlocked = ladder says so OR the book lists it (union never hides a
   // purchasable pack); old sessions without either see the starter packs.
@@ -594,13 +620,24 @@ export default function PackCounter({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [safePacks, openIds, ladderKey]);
 
+  const stereoRemainingFromSets = useMemo(() => {
+    const eligible = toIdList(stereoEligibleIds);
+    const unlocked = new Set(toIdList(stereoUnlocked) || []);
+    if (!eligible) return null;
+    return eligible.filter((id) => !unlocked.has(id)).length;
+  }, [stereoEligibleIds, stereoUnlocked]);
+  const stereoRemaining = stereoArtRemaining != null && Number.isFinite(Number(stereoArtRemaining))
+    ? Math.max(0, Math.floor(Number(stereoArtRemaining)))
+    : stereoRemainingFromSets;
+  const stereoArtComplete = stereoRemaining != null && stereoRemaining <= 0;
   const defaultId = useMemo(() => {
     const canOpen = (entry) => {
       const rate = effectiveRateForPack(entry.id, discountRate, streakDiscount, activeTempBuffs);
       return coins >= effectivePackCost(entry.cost, rate, { maxRate: 0.8 });
     };
-    return defaultShopPack(visiblePacks, freePacks, canOpen)?.id ?? null;
-  }, [visiblePacks, freePacks, coins, discountRate, streakDiscount, activeTempBuffs]);
+    const candidates = visiblePacks.filter(({ id }) => id !== "stereo_art" || !stereoArtComplete);
+    return (defaultShopPack(candidates, safeFreePacks, canOpen) ?? visiblePacks[0])?.id ?? null;
+  }, [visiblePacks, safeFreePacks, coins, discountRate, streakDiscount, activeTempBuffs, stereoArtComplete]);
   const pack =
     visiblePacks.find(({ id }) => id === selectedId) ||
     visiblePacks.find(({ id }) => id === defaultId) ||
@@ -611,6 +648,7 @@ export default function PackCounter({
   // Eagerly warm the wrappers the player can actually buy.
   useEffect(() => {
     visiblePacks.forEach((entry, idx) => {
+      if (isStereoPack(entry)) return; // Warm this premium wrapper only on intent.
       void preloadPackArt(packArtId(entry.id), idx === 0 ? "high" : "low");
     });
   }, [visiblePacks]);
@@ -662,13 +700,19 @@ export default function PackCounter({
 
   if (!pack) return null;
   const meta = series[pack.id] || { title: pack.name, tag: pack.name, desc: "" };
-  const freeCount = Number(freePacks?.[pack.id] || 0);
+  const freeCount = Number(safeFreePacks?.[pack.id] || 0);
   const packDiscountRate = effectiveRateForPack(pack.id, discountRate, streakDiscount, activeTempBuffs);
   const discountedCost = effectivePackCost(pack.cost, packDiscountRate, { maxRate: 0.8 });
   const chargeCost = freeCount > 0 ? 0 : discountedCost;
-  const affordable = freeCount > 0 || coins >= chargeCost;
   const isFresh = freshIds.has(pack.id);
   const fullArt = isFullArtPack(pack);
+  const stereo = isStereoPack(pack);
+  const stereoArtSoldOut = stereo && stereoArtComplete;
+  const soldOut = stereoArtSoldOut;
+  const affordable = !soldOut && (freeCount > 0 || coins >= chargeCost);
+  const stereoShortfall = stereo && !soldOut && freeCount === 0 && coins < chargeCost
+    ? Math.max(0, chargeCost - coins)
+    : 0;
   const altPct = Number(pack.altChance);
 
   const select = (id) => {
@@ -706,18 +750,22 @@ export default function PackCounter({
   const buyLabel =
     pendingId === pack.id
       ? "正在取包…"
+      : stereoArtSoldOut
+        ? "立体全幅已收齐"
       : freeCount > 0
         ? freeCount > 1 ? `取出免费卡包 ×${freeCount}` : "取出免费卡包"
         : affordable
           ? "取出卡包"
-          : "金币不足";
+          : stereoShortfall > 0
+            ? `还差 ${stereoShortfall} 金币`
+            : "金币不足";
 
   return (
-    <div ref={rootRef} className={`pack-counter pk-${pack.id}${fullArt ? " is-premium" : ""}`} data-series={pack.id}>
+    <div ref={rootRef} className={`pack-counter pk-${pack.id}${fullArt || stereo ? " is-premium" : ""}${stereo ? " is-stereo" : ""}`} data-series={pack.id}>
       <div ref={railRef} className={"pack-rail" + (dense ? " is-dense" : "")} role="group" aria-label="选择卡包">
         {visiblePacks.map((entry) => {
           const entryTitle = packTitle(entry.id, entry.name);
-          const entryFree = Number(freePacks?.[entry.id] || 0);
+          const entryFree = Number(safeFreePacks?.[entry.id] || 0);
           const fresh = freshIds.has(entry.id);
           return (
             <button
@@ -725,7 +773,7 @@ export default function PackCounter({
               type="button"
               aria-pressed={entry.id === pack.id}
               aria-label={"选择" + entryTitle + (entryFree > 0 ? `（免费 ${entryFree} 包）` : "") + (fresh ? "（新解锁）" : "")}
-              className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}${entryFree > 0 ? " has-free" : ""}${isFullArtPack(entry) ? " is-premium" : ""}`}
+              className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}${entryFree > 0 ? " has-free" : ""}${isFullArtPack(entry) || isStereoPack(entry) ? " is-premium" : ""}`}
               disabled={busy}
               onPointerEnter={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
               onFocus={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
@@ -790,7 +838,7 @@ export default function PackCounter({
         <LockPopover
           entry={openLock}
           anchor={lockRefs.current.get(openLock.id) || null}
-          freeCount={Number(freePacks?.[openLock.id] || 0)}
+          freeCount={Number(safeFreePacks?.[openLock.id] || 0)}
           onClose={closeLock}
         />
       )}
@@ -818,7 +866,7 @@ export default function PackCounter({
             className={"counter-pack" + (isFresh ? " is-fresh" : "") + (hasSkullXray ? " is-skull-xray" : "")}
             key={pack.id}
             disabled={busy || !affordable}
-            aria-label={freeCount > 0 ? `取出免费${meta.title}` : `取出${meta.title}，撕开时支付 ${chargeCost} 金币`}
+            aria-label={soldOut ? `${meta.title}已收齐` : freeCount > 0 ? `取出免费${meta.title}` : `取出${meta.title}，撕开时支付 ${chargeCost} 金币`}
             onClick={purchase}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
           >
@@ -840,7 +888,12 @@ export default function PackCounter({
                 <Eye size={14} strokeWidth={2.2} /> 骷髅眼镜透视中
               </span>
             )}
-            {fullArt ? (
+            {stereo ? (
+              <>
+                <span className="is-prism"><RainbowPrismGlyph size={14} /> 必出 S★ 或 SS★</span>
+                <span><AffixPrismGlyph size={14} /> {stereoRemaining === null ? "立体全幅不重复" : stereoRemaining === 0 ? "当前卡池已集齐" : `不重复 · 还剩 ${stereoRemaining} 种`}</span>
+              </>
+            ) : fullArt ? (
               <>
                 <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> 必出全幅异画</span>
                 <span><AffixPrismGlyph size={14} /> 双词条槽 · A 阶起</span>

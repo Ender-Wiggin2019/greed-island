@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Print all v2 wrappers plus the header mark, or --only <pack id>|logo.
- * --preview writes the 2x masters and stamp sheets to /tmp/gi-pack-print only.
+ * --preview writes the masters, stamp sheets and lettered proofs to /tmp/gi-pack-print only.
  * Needs Chromium, playwright-core (PW_CHROME / PW_CORE) and cwebp.
  */
 import { execFile } from "node:child_process";
@@ -10,6 +10,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PACK_ART_IDS } from "../../src/game-rules.js";
 import { markArt } from "./lettering.mjs";
+import { stereoDepth, stereoPlate, windowSize } from "./stereo-depth.mjs";
 import { islandPrint } from "./island-print.mjs";
 
 const run = promisify(execFile);
@@ -53,16 +54,65 @@ async function webp(src, dst, width, height, quality = 90) {
   await copyFile(staging, dst);
 }
 
+// The shop rail and opening ledger display a small <img> without PackArt.
+// Capture the actual lettering pass at rest. Leave the large prints untouched
+// so the live foil mask and moving flash are applied exactly once.
+async function proofLettering(page, foil, file) {
+  for (const sheet of ["tokens.css", "shop-art.css"]) {
+    await page.addStyleTag({ path: join(repo, "src/styles", sheet) });
+  }
+  const mask = "data:image/png;base64," + await readFile(foil, "base64");
+  await page.evaluate(async url => {
+    const stamp = new Image();
+    stamp.src = url;
+    await stamp.decode();
+    document.body.className = "pack-stage shop-art-v3";
+    document.body.style.setProperty("--foil-mask", 'url("' + url + '")');
+    const type = document.createElement("span");
+    type.className = "packet-lettering";
+    document.body.append(type);
+    const style = getComputedStyle(type);
+    if (style.maskImage === "none" || style.backgroundImage === "none") {
+      throw new Error("Missing pack lettering mask or iridescent ink");
+    }
+    // Hold the animated white glint outside the lettering for an even proof.
+    for (const animation of type.getAnimations({ subtree: true })) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+  }, mask);
+  await page.screenshot({ path: file, omitBackground: true, timeout: 90000 });
+}
+
 async function packSheets(page, id, wrapper) {
-  const data = { id, wrapper, illustration: await image(`originals/${id}.png`) };
+  const data = { id, wrapper };
+  if (id === "stereo_art") {
+    const layers = stereoDepth({
+      moon: await image("originals/stereo-moon.png"),
+      whale: await image("originals/stereo-whale.png"),
+    });
+    const { width, height } = windowSize;
+    await page.setViewportSize(windowSize);
+    for (const [plane, content] of Object.entries(layers)) {
+      const file = join(tmp, `stereo_art-${plane}.png`);
+      await render(page, svg(content, width, height), file);
+      if (!preview) await webp(file, join(out, `stereo_art-${plane}.webp`), 528, 440, 88);
+    }
+    data.stereoPlate = stereoPlate(layers);
+    await page.setViewportSize({ width: 1024, height: 1536 });
+  } else {
+    data.illustration = await image(`originals/${id}.png`);
+  }
   const print = join(tmp, id + ".png");
   const foil = join(tmp, id + "-type.png");
-  await render(page, svg(islandPrint(data), 1024, 1536), print);
+  const proof = join(tmp, id + "-lettering.png");
   await render(page, svg(islandPrint({ ...data, foil: true }), 1024, 1536), foil);
+  await render(page, svg(islandPrint(data), 1024, 1536), print);
+  await proofLettering(page, foil, proof);
   if (!preview) {
     await copyFile(print, join(originals, "prints", id + ".png"));
     for (const [width, q] of [[1024, 90], [640, 90], [384, 88], [128, 86]]) {
-      await webp(print, join(out, `${id}-${width}.webp`), width, width * 1.5, q);
+      await webp(width === 128 ? proof : print, join(out, `${id}-${width}.webp`), width, width * 1.5, q);
     }
     await copyFile(join(out, id + "-1024.webp"), join(out, id + ".webp"));
     await webp(foil, join(out, id + "-foil.webp"), 640, 960, 80);

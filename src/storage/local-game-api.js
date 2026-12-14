@@ -188,6 +188,10 @@ function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, overrides = und
 
 function cardForResponse(card, variant, fallbackId, extra = undefined) {
   const base = { ...(card ?? { id: fallbackId }), variant, isAltArt: variant === "alt" };
+  // A stereo finish is a property of the draw, not a third persisted
+  // collection variant. Keep the marker on every API surface that rehydrates
+  // a draw (opening response, replay, history, and admin ledger).
+  if (extra?.stereo === true) base.stereo = true;
   if (extra?.rolledAffixes) base.rolledAffixes = extra.rolledAffixes;
   if (extra?.affixOutcomes) base.affixOutcomes = extra.affixOutcomes;
   if (extra?.v5SubAffix !== undefined) base.v5SubAffix = extra.v5SubAffix;
@@ -690,6 +694,7 @@ function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) 
           name: cardMeta?.name || cid,
           rank: cardMeta?.rank || "—",
           variant: draw.variant,
+          ...(draw?.stereo === true ? { stereo: true } : {}),
         });
       }
       packStats.set(rec.packId, ps);
@@ -896,7 +901,7 @@ export function createLocalGameApi({
           catalogById.get(String(draw.id)),
           draw.variant,
           String(draw.id),
-          { extra: draw.extra, extraSource: draw.extraSource, bonusFrom: draw.bonusFrom },
+          { stereo: draw.stereo, extra: draw.extra, extraSource: draw.extraSource, bonusFrom: draw.bonusFrom },
         )),
         createdAt: isoTime(record.createdAt),
       };
@@ -1788,6 +1793,9 @@ export function createLocalGameApi({
       for (const profile of Object.values(nextState.profiles ?? {})) {
         if (!profile || typeof profile !== "object") continue;
         if (!profile.bookState || profile.bookState.bookVersion == null) {
+          const importedStereo = Array.isArray(profile.bookState?.catalogStereoUnlocked)
+            ? profile.bookState.catalogStereoUnlocked.map(String)
+            : [];
           profile.bookState = buildSettledImportBookState({
             profileId: profile.id,
             collection: profile.collection,
@@ -1795,6 +1803,9 @@ export function createLocalGameApi({
             catalogById,
             now: timestamp,
           });
+          if (importedStereo.length > 0) {
+            profile.bookState.catalogStereoUnlocked = [...new Set(importedStereo)];
+          }
           if (parsed.kind === "memory-code" && parsed.progress.islandPass) {
             profile.bookState.islandPass = parsed.progress.islandPass;
           }

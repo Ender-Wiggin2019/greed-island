@@ -193,7 +193,7 @@ function initMasterBus(ctx) {
   return bus;
 }
 
-function getCtx() {
+export function getCtx() {
   if (muted) return null;
   if (typeof window === "undefined") return null;
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -231,7 +231,7 @@ function getNoiseBuffer(ctx) {
   return buf;
 }
 
-function connectToSfx(ctx, node, pan = 0) {
+export function connectToSfx(ctx, node, pan = 0) {
   const target = bus?.sfxIn || ctx.destination;
   if (pan && typeof ctx.createStereoPanner === "function") {
     const panner = ctx.createStereoPanner();

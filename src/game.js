@@ -70,6 +70,12 @@ export const series = {
     tag: "必出全幅",
     desc: "必出全幅异画指定卡，解锁双副词条槽并必带 A 阶以上词条。",
   },
+  stereo_art: {
+    title: "立体全幅包",
+    en: "STEREO FULL ART",
+    tag: "三层景深",
+    desc: "最高稀有度的全幅卡。转动卡面，前景与远景会随之移动。",
+  },
 };
 
 export const typeName = {

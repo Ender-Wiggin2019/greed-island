@@ -42,7 +42,7 @@ function mulberry32(seed) {
 
 const slotIds = (n, from = 0) => Array.from({ length: n }, (_, i) => String(from + i).padStart(3, "0"));
 
-test("ladder lists the 7 packs in contract order with short names, costs, card counts and pack coefficients", () => {
+test("ladder lists the 8 packs in contract order with short names, costs, card counts and pack coefficients", () => {
   assert.deepEqual(
     PACK_LADDER.map((p) => [p.id, p.name, p.cost, p.cardsPerPack]),
     [
@@ -53,6 +53,7 @@ test("ladder lists the 7 packs in contract order with short names, costs, card c
       ["rare", "稀有包", 90, 1],
       ["slot_trio", "指定三连", 110, 3],
       ["full_art", "全幅包", 480, 1],
+      ["stereo_art", "立体全幅包", 1680, 1],
     ],
   );
   assert.deepEqual(PACK_LADDER.filter((p) => p.gift).map((p) => p.id),
@@ -61,6 +62,10 @@ test("ladder lists the 7 packs in contract order with short names, costs, card c
   const fullArt = PACK_LADDER.find((p) => p.id === "full_art");
   assert.equal(fullArt.forceAlt, true);
   assert.equal(fullArt.affixTable, "fullArt");
+  const stereoArt = PACK_LADDER.find((p) => p.id === "stereo_art");
+  assert.equal(stereoArt.forceAlt, true);
+  assert.equal(stereoArt.filter, "stereo");
+  assert.equal(stereoArt.gift, false);
 
   // game-rules derives its pack configs from the ladder (shape kept + forceAlt/affixTable + coefficients)
   assert.deepEqual(PACK_CONFIG.map((p) => p.id), PACK_LADDER.map((p) => p.id));
@@ -88,12 +93,13 @@ test("ladder lists the 7 packs in contract order with short names, costs, card c
 
 test("pack-ladder.js imports no other rule module", () => {
   const source = readFileSync(new URL("../pack-ladder.js", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /^\s*import\s/m);
+  // Only the data-only manifest of finished layered prints is allowed.
+  assert.doesNotMatch(source.replace('import { PARALLAX_CARD_BY_ID, STEREO_FULL_ART_PACK_ID } from "./utils/parallax-cards.ts";', ""), /^\s*import\s/m);
   assert.doesNotMatch(source, /\brequire\(/);
 });
 
-test("pack art ids include the three new packs; unknown ids still fall back to relic", () => {
-  for (const id of ["pure_slot", "slot_trio", "full_art"]) {
+test("pack art ids include the new packs; unknown ids still fall back to relic", () => {
+  for (const id of ["pure_slot", "slot_trio", "full_art", "stereo_art"]) {
     assert.ok(PACK_ART_IDS.includes(id));
     assert.equal(packArtId(id), id);
   }
@@ -131,6 +137,12 @@ test("pools: reserved and gm cards are never regular; relic has items, pure_slot
   const rare = packPool(cards, packById("rare"));
   assert.ok(rare.every((c) => c.type === "slot" && ["SS", "S", "A"].includes(c.rank)));
   assert.ok(!rare.some((c) => c.id === "000" || c.id === "017"), "reserved SS stay out of the rare pack");
+
+  const stereo = packPool(cards, packById("stereo_art"));
+  assert.ok(stereo.length > 0);
+  assert.ok(stereo.every((c) => ["slot", "spell", "item"].includes(c.type)));
+  assert.ok(stereo.every((c) => ["SS", "S"].includes(c.rank)));
+  assert.ok(stereo.every((c) => !RESERVED_EVENT_CARD_IDS.has(c.id)));
 
   assert.equal(THEMED_PACK_CARD_IDS.wilds, undefined);
   const dorias = packPool(cards, packById("dorias")).map((c) => c.id);
@@ -259,7 +271,7 @@ test("retired wilds cannot unlock, and disposable spells never pad the spell sho
   assert.deepEqual(packUnlockProgress("nope", {}), { unlocked: false, conditions: [], best: 0 });
 });
 
-test("unlock conditions for spell / dorias / pure_slot / rare / slot_trio / full_art require ALL criteria (matchAll)", () => {
+test("unlock conditions for spell / dorias / pure_slot / rare / slot_trio / full_art / stereo_art require ALL criteria (matchAll)", () => {
   // spell: 10 non-spell cards AND 2 widget care actions
   assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(10), widgetActions: 1 }).unlocked, false);
   assert.equal(packUnlockProgress("spell", { ownedCardIds: slotIds(9), widgetActions: 2 }).unlocked, false);
@@ -300,6 +312,11 @@ test("unlock conditions for spell / dorias / pure_slot / rare / slot_trio / full
   const over = packUnlockProgress("full_art", { ownedCardIds: slotIds(60), widgetCoinsTotal: 1500 });
   assert.ok(over.conditions.every((c) => c.value === c.target && c.done));
   assert.equal(over.best, 1);
+
+  // stereo_art: 70 collectible cards AND 2000 widget coins
+  assert.equal(packUnlockProgress("stereo_art", { ownedCardIds: slotIds(69), widgetCoinsTotal: 2000 }).unlocked, false);
+  assert.equal(packUnlockProgress("stereo_art", { ownedCardIds: slotIds(70), widgetCoinsTotal: 1999 }).unlocked, false);
+  assert.equal(packUnlockProgress("stereo_art", { ownedCardIds: slotIds(70), widgetCoinsTotal: 2000 }).unlocked, true);
 });
 
 test("computeUnlockedPackIds keeps the old signature and never drops explicit unlocks", () => {
@@ -321,6 +338,10 @@ test("computeUnlockedPackIds keeps the old signature and never drops explicit un
     ownedCardIds: new Set(slotIds(54)),
     facts: { widgetCoinsTotal: 1200 },
   }).includes("full_art"));
+  assert.ok(computeUnlockedPackIds({
+    ownedCardIds: new Set(slotIds(70)),
+    facts: { widgetCoinsTotal: 2000 },
+  }).includes("stereo_art"));
 });
 
 test("refreshPackUnlocks gifts one free pack exactly once and queues the unlock banner", () => {
@@ -414,5 +435,6 @@ test("packLadderView exposes per-pack progress for the session payload", () => {
   assert.equal(at("rare").conditions[1].value, 200); // 秘宝产出 200/480
   assert.equal(at("slot_trio").conditions[0].value, 140); // 累计购包 140/1500 金币
   assert.equal(at("full_art").cost, 480);
+  assert.equal(at("stereo_art").gifted, false);
   assert.equal(at("full_art").name, "全幅包");
 });

@@ -93,7 +93,11 @@ function sanitizeOpeningRecord(raw) {
         .map((c) => {
           const id = String(c?.id ?? "");
           if (!COLLECTIBLE_SET.has(id)) return null;
-          return { id, variant: c?.variant === "alt" ? "alt" : "normal" };
+          return {
+            id,
+            variant: c?.variant === "alt" ? "alt" : "normal",
+            ...(c?.stereo === true ? { stereo: true } : {}),
+          };
         })
         .filter(Boolean)
     : [];
@@ -289,6 +293,7 @@ export function buildMemoryCodeFromLocalState(state, now = Date.now(), options =
       diceCharges: dice.charges,
       username: profile.username ?? null,
       pass: profile.bookState?.islandPass,
+      catalogStereoUnlocked: profile.bookState?.catalogStereoUnlocked,
       collection: profile.collection ?? {},
     },
     { edition: CURRENT_SAVE_EDITION, ...(options ?? {}) },
@@ -309,6 +314,7 @@ export function buildMemoryCodeFromServerSnapshot({ session, collection = [] }, 
       diceCharges: session.dice?.charges ?? RISK_DICE_CHARGE.maxCharges,
       username: session.user.username ?? null,
       pass: session.bookState?.islandPass,
+      catalogStereoUnlocked: session.bookState?.catalogStereoUnlocked,
       collection,
     },
     { edition: CURRENT_SAVE_EDITION, ...(options ?? {}) },
@@ -503,6 +509,9 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
     starterClaimed: Boolean(p.starterClaimed),
     starterWelcomeGranted: Boolean(p.starterWelcomeGranted),
     collection: { ...p.collection },
+    ...(Array.isArray(p.catalogStereoUnlocked) && p.catalogStereoUnlocked.length > 0
+      ? { bookState: { catalogStereoUnlocked: [...new Set(p.catalogStereoUnlocked.map(String))] } }
+      : {}),
     openings: starterOpenings,
     idempotency: {},
     createdAt: now,

@@ -37,6 +37,11 @@ export const ISLAND_PRINTS = {
     ribbon: "指定卡 · 全幅异画", accent: "#ff9ed7",
     top: 257, spot: "M88 424Q244 278 385 310Q565 213 745 159L935 9V296L733 337L463 566L104 722Z", foil: .85,
   },
+  stereo_art: {
+    ribbon: "S / SS · 立体全幅", accent: "#75f4e4",
+    // Film stays on the die and lettering, clear of the moving picture.
+    top: 296, spot: "M0 0Z",
+  },
   "milestone-passbook": {
     title: "十包礼", ribbon: "里程碑 · 幸运存折", accent: "#ffaaca",
     top: 220, spot: "M210 501Q259 450 362 487Q344 403 433 404Q508 298 605 438Q695 294 722 335Q748 472 569 544Q506 683 384 589Q295 664 210 501Z M108 336L309 232L391 326L156 440Z",
@@ -72,6 +77,10 @@ function lockup() {
 
 function lettering(spec, pack) {
   const title = spec.title ?? pack.name;
+  // Five glyphs share the same 684-unit space between the two foil rules.
+  // Condense the row horizontally, retaining the height of four-glyph titles.
+  const titleWidth = title.length === 5 ? 652 : title.length === 4 ? 625 : 482;
+  const titleScale = title.length === 5 ? " scale(1 1.22)" : "";
   const count = pack.cost === 0 ? `非卖品 · ${pack.cardsPerPack} 张` : `每包 ${pack.cardsPerPack} 张`;
   const rules = [-1, 1].map(dir => `
     <g transform="scale(${dir} 1)">
@@ -82,7 +91,7 @@ function lettering(spec, pack) {
   return `<g transform="translate(512 0)">
     ${rules}
     <path d="M0 1187L13 1202L0 1217L-13 1202Z" fill="${spec.accent}"/>
-    <g transform="translate(0 1021)">${seriesName(title, title.length === 4 ? 625 : 482)}</g>
+    <g transform="translate(0 1021)${titleScale}">${seriesName(title, titleWidth)}</g>
     <g text-anchor="middle" font-family="GI Display">
       <text y="1265" font-size="45" letter-spacing="6" fill="${spec.accent}">${spec.ribbon}</text>
       <text y="1330" font-size="37" letter-spacing="6" fill="#fff7df">${count}</text>
@@ -90,11 +99,11 @@ function lettering(spec, pack) {
   </g>`;
 }
 
-export function islandPrint({ id, wrapper, illustration, foil = false }) {
+export function islandPrint({ id, wrapper, illustration, stereoPlate = "", foil = false }) {
   const spec = ISLAND_PRINTS[id];
   const pack = packs.get(id);
   const base = `<image href="${wrapper}" width="1024" height="1536"/>`;
-  const art = `<image href="${illustration}" x="88" y="${spec.top}" width="845" height="1056" preserveAspectRatio="xMidYMid slice"/>`;
+  const art = stereoPlate || `<image href="${illustration}" x="88" y="${spec.top}" width="845" height="1056" preserveAspectRatio="xMidYMid slice"/>`;
   const mark = lockup();
 
   // The foil sheet reuses the exact letter outlines and text shaping.
@@ -135,8 +144,9 @@ export function islandPrint({ id, wrapper, illustration, foil = false }) {
   ${base}
   <g clip-path="url(#face)">
     <path d="${face}" fill="#111331"/>
-    ${art}
+    ${stereoPlate ? "" : art}
     <path d="${face}" fill="url(#blend)"/>
+    ${stereoPlate}
     <path d="${face}" fill="url(#fold)"/>
   </g>
   ${mark}
