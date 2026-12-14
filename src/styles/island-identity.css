@@ -133,10 +133,10 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  min-height: 168px;
+  min-height: 204px;
   display: flex;
   align-items: flex-end;
-  padding: 22px 24px 18px;
+  padding: 24px 24px 18px;
   border: var(--line) solid var(--ink-900);
   border-radius: var(--r-lg);
   background: var(--night-800);
@@ -149,7 +149,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 42%;
+  object-position: center 34%;
   z-index: -2;
   pointer-events: none;
 }
@@ -159,18 +159,18 @@
   inset: 0;
   z-index: -1;
   background:
-    linear-gradient(96deg, rgba(16, 13, 46, 0.74) 0%, rgba(16, 13, 46, 0.34) 52%, rgba(16, 13, 46, 0.08) 100%),
-    linear-gradient(180deg, rgba(16, 13, 46, 0.08) 0%, rgba(16, 13, 46, 0.48) 100%);
+    linear-gradient(96deg, rgba(16, 13, 46, 0.62) 0%, rgba(16, 13, 46, 0.24) 54%, rgba(16, 13, 46, 0.04) 100%),
+    linear-gradient(180deg, rgba(16, 13, 46, 0.04) 0%, rgba(16, 13, 46, 0.42) 100%);
   pointer-events: none;
 }
 
 .settings-reception-host {
   position: absolute;
-  right: 12px;
-  bottom: -14px;
-  height: 126%;
+  right: 26px;
+  bottom: -4px;
+  height: 98%;
   width: auto;
-  max-width: 52%;
+  max-width: 44%;
   object-fit: contain;
   object-position: right bottom;
   z-index: 1;
@@ -237,15 +237,15 @@
     grid-template-columns: 1fr;
   }
   .settings-reception-hero {
-    min-height: 196px;
-    padding: 76px 14px 14px;
+    min-height: 214px;
+    padding: 88px 14px 14px;
     align-items: flex-end;
   }
   .settings-reception-host {
-    right: -8px;
-    bottom: 18px;
-    height: 108%;
-    max-width: 66%;
+    right: 4px;
+    bottom: 24px;
+    height: 86%;
+    max-width: 60%;
   }
   .settings-reception-plaque {
     max-width: 100%;
