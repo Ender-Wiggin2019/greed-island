@@ -73,6 +73,18 @@ function deepFreeze(value) {
  */
 export const CARD_ADJUSTMENT_RELEASES = Object.freeze([
   freezeRelease({
+    id: "2026-12-15-system-card-growth",
+    date: "2026-12-15",
+    title: "卡牌经验与风险骰子",
+    kind: "system",
+    cardIds: [],
+    before: "掷骰、开库和对决等操作会给部分卡牌额外经验",
+    after: "卡牌通过重复卡、全幅异画和明确标注的成长奖励获得经验",
+    note: "保留已有经验和等级。重新装备风险骰子会保留剩余次数和冷却进度。",
+    popupEligible: false,
+    tags: ["系统", "成长"],
+  }),
+  freezeRelease({
     id: "2026-12-14-system-journey-catch-up",
     date: "2026-12-14",
     title: "立体全幅与后期旅途",

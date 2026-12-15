@@ -1505,7 +1505,6 @@ export function createRuntime(options) {
       const body = await readJson(request, config.maxBodyBytes);
       const cards = normalizeCards(await getCards());
       await mutateUserBook(auth.user.id, auth.user, cards, (ctx) => {
-        const hadDice = ctx.bookState.deck.includes(RISK_DICE_CARD_ID);
         applyDeckSave(ctx.bookState, body.deck, {
           collection: ctx.collection,
           catalog: ctx.cards,
@@ -1515,9 +1514,6 @@ export function createRuntime(options) {
           presetName: body.presetName ?? null,
           enforceCooldown: Boolean(body.enforceCooldown),
         });
-        const hasDice = ctx.bookState.deck.includes(RISK_DICE_CARD_ID);
-        // Equipping 025 starts the Risky Dice with full charges.
-        return { diceAccrualAt: !hadDice && hasDice ? null : undefined };
       });
       return jsonResponse(await settledPayload(auth.user.id, cards));
     }
@@ -1655,7 +1651,7 @@ export function createRuntime(options) {
             return {};
           });
         } catch {
-          // Best-effort eventGauge/EXP sync; never fail a completed dice roll
+          // Best-effort journey sync; never fail a completed dice roll.
         }
         return jsonResponse({
           event: 'risk_dice',

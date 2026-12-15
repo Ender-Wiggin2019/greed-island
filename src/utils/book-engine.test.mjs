@@ -19,6 +19,7 @@ import {
   computeActiveSynergies,
   computeAffixResonances,
   computeVaultViews,
+  consumeRevenge,
   createEmptyBookState,
   describeExclusiveAffix,
   evaluateBookDeck,
@@ -736,6 +737,25 @@ test("onAdventureEvent: 039 egg (+5 per win), quest stacks, 094 steal levels to 
   onAdventureEvent(state, { slots, kind: "robbed", amount: 5 });
   assert.equal(state.cardExp["055"], 3, "grudge caps at 3");
   assert.equal(evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 0 }).battleMods.revengeReady, true);
+});
+
+test("v6 keeps 055 grudge separate from permanent copies and ignores legacy activity EXP", () => {
+  const { state, owned } = book(["055", "039", "094"]);
+  state.schemaVersion = 6;
+  state.cardExp["055"] = 4;
+  const context = { ownedCardIds: owned, catalogById, now: 0 };
+  const ready = () => evaluateBookDeck({ bookState: state, ...context }).battleMods.revengeReady;
+  assert.equal(ready(), false);
+  for (const kind of ["steal", "eventDone", "robbed"]) {
+    onAdventureEvent(state, { ...context, kind, amount: 3 });
+  }
+  assert.equal(state.stats.eventsDone, 3);
+  assert.equal(state.widgets["055"].custom.grudge, 3);
+  assert.equal(ready(), true);
+  assert.equal(consumeRevenge(state), true);
+  assert.equal(ready(), false);
+  assert.equal(consumeRevenge(state), false);
+  assert.deepEqual(state.cardExp, { "055": 4 });
 });
 
 /* ---------- State & compatibility ---------- */

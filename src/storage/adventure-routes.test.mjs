@@ -558,6 +558,45 @@ test("luck always accrues: risk dice and card eggs move luck without 013 in Book
   assert.equal((await api("auth/me")).luck, egg.luck);
 });
 
+test("025 rolls advance the journey without leveling the die, even across a full leveling curve", async () => {
+  const { api, tick } = hunter({
+    collection: { "025|normal": 1, "032|normal": 1 },
+    book: { deck: ["025", "032"] },
+    random: () => 0.5,
+  });
+  const start = await api("auth/me");
+  for (let i = 0; i < 18; i += 1) {
+    if (i >= start.dice.charges) tick(start.dice.intervalMs);
+    const roll = await api("luck/event", post({ event: "risk_dice" }));
+    if (i === 0) assert.equal(roll.eventGauge.current, 12);
+  }
+  const after = await api("auth/me");
+  assert.equal(after.bookState.stats.widgetActions, 18);
+  assert.deepEqual(after.bookState.cardExp, start.bookState.cardExp);
+  assert.equal(await copies(api, "025"), 1);
+
+  // Explicit growth rewards still work, and the next roll must keep them intact.
+  await api("consumables/use", post({ cardId: "032", targetCardId: "025" }));
+  assert.equal((await api("auth/me")).bookState.cardExp["025"], 1);
+  tick(start.dice.intervalMs);
+  await api("luck/event", post({ event: "risk_dice" }));
+  assert.equal((await api("auth/me")).bookState.cardExp["025"], 1);
+});
+
+test("025 preserves spent charges and partial recovery when removed and re-equipped", async () => {
+  const { api, tick } = hunter({ collection: { "025|normal": 1 }, book: { deck: ["025"] }, random: () => 0.99 });
+  const roll = await api("luck/event", post({ event: "risk_dice" }));
+  assert.equal(roll.isLucky, false);
+  await api("book/deck", post({ deck: ["022"] }));
+  tick(MIN);
+  const back = await api("book/deck", post({ deck: ["025"] }));
+  assert.equal(back.dice.charges, roll.dice.charges);
+  assert.equal(back.dice.nextInMs, MIN);
+  assert.equal(back.bookState.cardExp["025"] ?? 0, 0);
+  tick(MIN);
+  assert.equal((await api("auth/me")).dice.charges, roll.dice.maxCharges);
+});
+
 test("memory codes export the 022 vault's real charges", async () => {
   const { api } = hunter({
     book: { deck: ["022"], vaults: { "022": { anchor: NOW - 7 * MIN, banked: 0 } } },

@@ -219,6 +219,19 @@ test("gift packs outside the ladder (milestones) never mint vouchers for unknown
   }
 });
 
+test("a duplicate 025 still grants the last point toward level 5", () => {
+  const collection = owns("025");
+  const bookState = v4State({ collection, deck: ["025"] });
+  bookState.cardExp["025"] = 17;
+  const opened = settleOpenedPack({
+    bookState, collection, catalogById, pack: { id: "relic", cost: 10, cardsPerPack: 1 },
+    draws: [{ id: "025", variant: "normal" }], isPaid: true, chargeCost: 10, now: NOW, random: () => 0.5,
+  });
+  assert.equal(opened.draws[0].dupExpGain, 1);
+  assert.equal(opened.draws[0].newLevel, 5);
+  assert.equal(bookState.cardExp["025"], 18);
+});
+
 test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus draw", () => {
   const pack = { id: "relic", cost: 10, cardsPerPack: 5 };
   const bookState = v4State();
@@ -283,6 +296,36 @@ test("multi-draw packs share one paid refund budget and free packs cannot chain 
   const free = settle(false);
   assert.equal(free.coinDelta, 0);
   assert.equal(free.freePacksGranted.rare, undefined);
+});
+
+test("v6 harvests grant coins without converting the payout or triggers into card copies", () => {
+  const deck = ["022", "045", "051"];
+  const collection = owns(...deck);
+  const bookState = v4State({ collection, deck });
+  bookState.cardExp["051"] = 17;
+  const claim = (now) => applyAdventureAction("vaults/claim", {}, ctxFor(bookState, collection, { now }));
+  const first = claim(NOW + 15 * MIN);
+  assert.ok(first.coinDelta >= 12);
+  assert.deepEqual(first.response.harvest.expDelta, {});
+  assert.deepEqual(bookState.cardExp, { "051": 17 });
+
+  bookState.adventure.relics = [{ id: "bisky_notes", value: 0 }];
+  claim(NOW + 20 * MIN);
+  assert.deepEqual(bookState.cardExp, { "051": 18 }, "training notes still award their explicit +1");
+});
+
+test("v6 spell and duel outcomes keep win rewards separate from card growth", () => {
+  const deck = ["039", "050", "089"];
+  const collection = owns(...deck, "1005", "1014");
+  const bookState = v4State({ collection, deck });
+  const ctx = ctxFor(bookState, collection);
+  applyAdventureAction("spells/cast", { spellId: "1005" }, ctx);
+  const win = applyAdventureAction("battle/action", { kind: "spell", spellId: "1014" }, ctx);
+  assert.equal(win.response.outcome.result, "win");
+  assert.equal(bookState.stats.battlesWon, 1);
+  assert.ok(win.coinDelta > 0);
+  assert.deepEqual(bookState.cardExp, {});
+  assert.deepEqual(win.bookTriggers, []);
 });
 
 test("a full 24-card legacy vault combo cannot multiply its own previous payout", () => {

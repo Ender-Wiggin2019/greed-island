@@ -751,12 +751,24 @@ test('server gates Risky Dice behind placing 025 in Book! and enforces 5-charge 
   assert.equal(blocked.body.error.code, 'DICE_COOLDOWN');
   assert.equal(blocked.body.error.details.dice.charges, 0);
 
+  for (const deck of [['013'], ['013', '025']]) {
+    const swapped = await client.request('/api/book/deck', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deck }),
+    });
+    assert.equal(swapped.response.status, 200);
+    assert.equal(swapped.body.dice.charges, 0, 're-equipping must not refill the die');
+  }
+
   // Advance 2 minutes -> 1 charge recovered and rolling succeeds again
   clock += 2 * 60_000;
   const me = await client.request('/api/auth/me');
   assert.equal(me.body.luck, Math.min(100, startLuck + 90));
   assert.equal(me.body.coins, startCoins + 15);
   assert.equal(me.body.dice.charges, 1);
+  assert.equal(me.body.bookState.stats.widgetActions, 5);
+  assert.deepEqual(me.body.bookState.cardExp, equipped.body.bookState.cardExp);
 
   const recovered = await client.request('/api/luck/event', {
     method: 'POST',

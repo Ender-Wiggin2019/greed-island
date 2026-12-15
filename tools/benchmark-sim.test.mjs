@@ -21,6 +21,13 @@ test("simulatePlayer is deterministic for the same seed and completes with zero 
   assert.equal(a.checkpoints[0].freePacks, 0, "minute-0 opens zero free packs for shop_default");
 });
 
+test("shop_default can roll 025 past the max-level threshold without maxing it", () => {
+  const run = simulatePlayer({ archetype: "shop_default", seed: 1, duration: 60, checkpoints: [60] });
+  const hour = run.checkpoints[60];
+  assert.ok(hour.diceRolls >= 18);
+  assert.ok(hour.diceExp < 18);
+});
+
 test("runBenchmark covers all 6 archetypes, produces health scorecard, markdown, and baseline comparisons", () => {
   assert.equal(ARCHETYPE_IDS.length, 6);
   assert.ok(SCENARIOS.burst && SCENARIOS.early && SCENARIOS.standard && SCENARIOS.endgame);

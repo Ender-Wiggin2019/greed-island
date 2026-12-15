@@ -49,10 +49,11 @@ test("maxing out ends on a full MAX bar", () => {
   assert.equal(e.segments.at(-1)?.to, 1);
 });
 
-test("diffCardGrowth ignores eggs, meters, and drops", () => {
+test("diffCardGrowth reports 055 copies and ignores eggs and drops", () => {
   assert.equal(isGrowthTracked("037"), false);
   assert.equal(isGrowthTracked("007"), false);
-  assert.equal(isGrowthTracked("055"), false);
+  assert.equal(isGrowthTracked("055"), true);
+  assert.equal(diffCardGrowth({}, { "055": 1 })[0].toLevel, 2);
   const list = diffCardGrowth({ "022": 1, "037": 0, "009": 5 }, { "022": 3, "037": 6, "009": 2, "049": 1 });
   assert.deepEqual(list.map((e) => e.cardId), ["022", "049"]);
   assert.equal(diffCardGrowth(null, { "022": 3 }).length, 0);

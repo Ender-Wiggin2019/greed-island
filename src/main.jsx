@@ -883,15 +883,15 @@ function Game({ fromTitle }) {
   const [triggeringJourney, setTriggeringJourney] = useState(false);
 
   // ---- 成长播报: every cardExp increase (pack duplicates, full-art pulls,
-  // feeding widgets, dice rolls…) is diffed from the session and announced.
+  // feeding widgets…) is diffed from the session and announced.
   // Gains that land while a full-screen stage is up (opening, dice, duel,
   // event) wait until it closes so the popup never covers a reveal.
   const [growthShow, setGrowthShow] = useState(null); // { entries, mode: "modal"|"toast", guide }
   const [growthTick, setGrowthTick] = useState(0);
   const growthPrev = useRef({ uid: null, map: null });
   const growthPending = useRef({ entries: [], fromPack: false });
-  const growthCtx = useRef({ opening: null, dice: false, stage: null });
-  growthCtx.current = { opening, dice: diceStageOpen, stage: adventureStage };
+  const growthCtx = useRef({ opening: null, stage: null });
+  growthCtx.current = { opening, stage: adventureStage };
   const growthGuideKey = "gi:v2:growth-guide-seen:" + (session?.user?.id || "guest");
   const growthGuideSeen = () => {
     try {
@@ -930,7 +930,6 @@ function Game({ fromTitle }) {
         if (alts > 0) parts.push(`全幅异画 ×${alts}`);
         return parts.join(" · ") || "开包";
       }
-      if (ctx.dice) return "风险骰子";
       if (ctx.stage?.battle) return "对决";
       if (ctx.stage?.event) return "旅途事件";
       return undefined;

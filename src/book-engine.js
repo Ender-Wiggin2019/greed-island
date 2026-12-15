@@ -2032,8 +2032,7 @@ export function simulateVaultHarvest({
   let bestCardBase = 0;
   let cardSteps = 0;
   let revengeConsumed = false;
-  const v6GrudgeReady = (Number(state.widgets?.["055"]?.custom?.grudge) || 0) >= 3;
-  const revengeReady = v6GrudgeReady || (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
+  const revengeReady = hasRevengeCharge(state);
 
   const pflip = (v) => (paladin && v < 0 ? -v : v);
   const D = () => ({ base: 0, mult: 0, xmult: 1 });
@@ -2277,10 +2276,12 @@ export function simulateVaultHarvest({
   if (!previewOnly) {
     for (const s of active) if ((s.activeAffixes || []).some((a) => a.id === "quest")) quest[s.cardId] = 1;
 
-    const mods = expModsFor(active);
+    const mods = isV6 ? null : expModsFor(active);
     const claimOf = (id) => (vaultClaims || []).find((c) => c.cardId === id);
     const seen = Array.isArray(state.roam?.seen) ? state.roam.seen : [];
-    active.forEach((s, i) => {
+    // Only legacy saves use harvest counters (including coins) as EXP.
+    const harvestGrowthSlots = isV6 ? [] : active;
+    harvestGrowthSlots.forEach((s, i) => {
       const def = GROWTH_BASE[s.cardId];
       if (!def) return;
       let gain = 0;
@@ -2873,16 +2874,29 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
   const times = Math.max(0, Math.floor(Number(amount) || 0));
   const out = [];
   if (!times) return out;
-  const mods = expModsFor(active);
+  const isV6 = Number(state.schemaVersion) >= 6;
+  const mods = isV6 ? null : expModsFor(active);
   const nameOf = (s) => s.card?.name || s.cardId;
   const push = (s, patch) => out.push({ cardId: s.cardId, cardName: nameOf(s), kind: "exp", progress: null, leveledUp: false, newLevel: null, badge: null, deltaText: "", ...patch });
 
-  for (const s of active) {
+  // Copy-based saves keep battle counters separate from permanent growth.
+  if (isV6 && kind === "robbed" && active.some((s) => s.cardId === "055")) {
+    state.widgets ??= {};
+    const shop = state.widgets["055"] ??= { cardId: "055" };
+    shop.custom ??= {};
+    shop.custom.grudge = Math.min(5, (Number(shop.custom.grudge) || 0) + times);
+  }
+  const growthSlots = !isV6 || kind === "growthBonus" ? active : [];
+  for (const s of growthSlots) {
     const def = GROWTH_BASE[s.cardId];
     if (!def || def.auto) continue;
     let gain = 0;
-    if (kind === "growthBonus") gain = def.coinExp || def.consumable ? 0 : expAmount(s.cardId, def.track, times, mods);
-    else if (def.tracks.includes(ADVENTURE_TRACKS[kind])) gain = expAmount(s.cardId, ADVENTURE_TRACKS[kind], times, mods);
+    if (kind === "growthBonus") {
+      if (def.coinExp || def.consumable) continue;
+      gain = isV6 ? times : expAmount(s.cardId, def.track, times, mods);
+    } else if (def.tracks.includes(ADVENTURE_TRACKS[kind])) {
+      gain = expAmount(s.cardId, ADVENTURE_TRACKS[kind], times, mods);
+    }
     if (s.cardId === "089" && kind === "battleWin") gain += expAmount("089", "taxed", times, mods);
     if (gain <= 0) continue;
     const info = addExp(state, s.cardId, gain);
@@ -2905,7 +2919,7 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
   if (kind === "battleWin") {
     state.stats.battlesWon += times;
     const tax = active.find((s) => s.cardId === "089");
-    if (tax && !(state.schemaVersion >= 6)) {
+    if (tax && !isV6) {
       const rt = vaultRuntime(state, "089", active, now);
       const st = normalizeVaultState(state.vaults["089"]);
       const stored = Math.min(rt.params.maxAmount, st.stored + VAULT_DEFS["089"].onWin * times);
@@ -2917,17 +2931,18 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
   return out;
 }
 
-/** 055 revenge spent in a battle (prefers v6 grudge meter so cardExp level is preserved!). */
+function hasRevengeCharge(state) {
+  if (Number(state.schemaVersion) >= 6) return Number(state.widgets?.["055"]?.custom?.grudge) >= 3;
+  return Number(state.cardExp?.["055"]) >= GROWTH_BASE["055"].levels[1];
+}
+
+/** Only pre-v6 saves store spendable grudge in cardExp. */
 export function consumeRevenge(bookState) {
   const state = ensureShape(bookState);
-  const w055 = state.widgets?.["055"];
-  if (w055 && Number(w055.custom?.grudge) >= 3) {
-    w055.custom = { ...(w055.custom || {}), grudge: 0 };
-    return true;
-  }
-  const ready = (Number(state.cardExp["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
-  if (ready) delete state.cardExp["055"];
-  return ready;
+  if (!hasRevengeCharge(state)) return false;
+  if (Number(state.schemaVersion) >= 6) state.widgets["055"].custom.grudge = 0;
+  else delete state.cardExp["055"];
+  return true;
 }
 
 /* ---------- Deck changes & sever board ---------- */
@@ -3038,10 +3053,7 @@ function computeBattleMods(active, state) {
     }
     if (ex.stealCount) m.stealCount = Math.max(m.stealCount, ex.stealCount);
   });
-  m.revengeReady = active.some((s) => s.cardId === "055") && (
-    (Number(state.widgets?.["055"]?.custom?.grudge) || 0) >= 3 ||
-    (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1]
-  );
+  m.revengeReady = active.some((s) => s.cardId === "055") && hasRevengeCharge(state);
   return m;
 }
 

@@ -495,7 +495,7 @@ function effectiveDiceConfig(baseDiceConfig, book, active) {
   };
 }
 
-/** Risky Dice table (025): charges only while 025 sits in Book!; cooldown via profile.diceAccrualAt. */
+/** Book! gates rolling. The profile's recharge clock survives deck changes. */
 function diceViewFor(profile, book, diceConfig, timestamp, owned) {
   const active = Boolean(book?.hasDice);
   return {
@@ -1531,7 +1531,6 @@ export function createLocalGameApi({
         const current = requireActive(state);
         const timestamp = nowMs(now);
         const { ctx, bookState } = ruleContext(current, timestamp);
-        const hadDiceBefore = bookState.deck.includes(RISK_DICE_CARD_ID);
         // Validates (owned game cards, no duplicates, page capacity), rebases every
         // vault under the old layout, freezes / re-anchors them under the new one
         // and primes 022 (+10 at once) on tutorial step "place".
@@ -1541,9 +1540,6 @@ export function createLocalGameApi({
           presetName: body.presetName ?? null,
           enforceCooldown: Boolean(body.enforceCooldown),
         });
-        if (!hadDiceBefore && bookState.deck.includes(RISK_DICE_CARD_ID)) {
-          current.diceAccrualAt = null;
-        }
         current.bookState = bookState;
         current.updatedAt = timestamp;
         return { state, value: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById) };

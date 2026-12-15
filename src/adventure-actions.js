@@ -2134,11 +2134,9 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
   return { ok: true };
 }
 
-/** Hooks real 3D Risky Dice rolls (POST /api/luck/event) into card growth + EventProgressBar. */
+/** A roll is a workbench interaction for journey progress, not a duplicate 025. */
 export function noteRiskDiceRoll(bookState, { owned, alts, coins = 0, luck = 0, paidPacksCount = 0, now = Date.now() } = {}) {
   if (!bookState || typeof bookState !== "object") return;
-  if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
-  bookState.cardExp["025"] = Math.max(0, int(bookState.cardExp["025"])) + 1;
   bookState.stats = {
     ...(bookState.stats || {}),
     widgetActions: Math.max(int(bookState.stats?.widgetActions), int(bookState.stats?.harvests)) + 1,
