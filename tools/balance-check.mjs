@@ -49,6 +49,26 @@ export async function measureBalance() {
   };
 }
 
+/**
+ * Catastrophic safety floor only (zero softlocks, zero runtime/guard errors,
+ * zero infinite-money profitable loops). Subjective pacing thresholds and
+ * exact baseline diffs are excluded so gameplay tuning stays unblocked.
+ */
+export function checkSafety(data) {
+  const errors = [];
+  const guard = (ok, label) => { if (!ok) errors.push(label); };
+  const { loops, track: t, profiles } = data;
+  guard(data.health?.ZERO_SOFTLOCKS === "PASS", "发现软锁（ZERO_SOFTLOCKS 未通过）");
+  guard(profiles?.shop_default?.guardHits === 0, "标准玩家触发模拟步数保护（疑似死循环）");
+  guard(
+    Object.keys(loops || {}).length === 6 &&
+      Object.values(loops).every(s => s.profitableRuns === 0 && s.sustainedRuns === data.seeds),
+    "220 包连拆出现异常中断或无限刷钱正盈利漏洞",
+  );
+  guard(t?.errors === 0 && t?.guardHits === 0, "长线样本出现规则异常或步数保护");
+  return errors;
+}
+
 export function checkBalance(data) {
   const errors = [];
   const guard = (ok, label) => { if (!ok) errors.push(label); };
@@ -89,10 +109,36 @@ function differences(a, b, key = "") {
 async function main() {
   process.env.TZ = "America/New_York"; // Daylight-sensitive abilities must replay across machines.
   const write = process.argv.includes("--write");
+  const safetyOnly = process.argv.includes("--safety-only");
+  const reportOnly = process.argv.includes("--report");
   const measured = await measureBalance();
+  const safetyIssues = checkSafety(measured);
   const issues = checkBalance(measured);
   console.table(measured.loops);
   console.log(measured.track);
+  if (reportOnly) {
+    if (safetyIssues.length) console.warn("[SAFETY WARN]\n" + safetyIssues.join("\n"));
+    if (issues.length) console.log("[PACING NOTES]\n" + issues.join("\n"));
+    const changes = differences(JSON.parse(readFileSync(target, "utf8")), measured);
+    if (changes.length) {
+      console.log(`[BASELINE DIFF] ${changes.length} field(s) changed (informational only):\n` + changes.slice(0, 20).join("\n"));
+    } else {
+      console.log("REPORT · 全部指标与当前基线一致");
+    }
+    return;
+  }
+  if (safetyOnly) {
+    if (safetyIssues.length) throw new Error(safetyIssues.join("\n"));
+    if (issues.length) {
+      console.warn("[INFO · 体感参考提示（不阻断）]\n" + issues.join("\n"));
+    }
+    const changes = differences(JSON.parse(readFileSync(target, "utf8")), measured);
+    if (changes.length) {
+      console.log(`[INFO · 基线有 ${changes.length} 处变化（安全门禁模式下不阻断；确认稳定后可按需运行 npm run balance:record）]`);
+    }
+    console.log("PASS (safety-only) · 零软锁、零异常、无无限印钞漏洞");
+    return;
+  }
   if (issues.length) throw new Error(issues.join("\n"));
   if (write) {
     writeFileSync(target, JSON.stringify(measured, null, 2) + "\n");

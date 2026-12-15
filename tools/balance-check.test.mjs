@@ -1,13 +1,26 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkBalance } from "./balance-check.mjs";
+import { checkBalance, checkSafety } from "./balance-check.mjs";
 import { ECONOMY } from "../src/domain/economy-config.ts";
 
 const baseline = JSON.parse(readFileSync(new URL("../docs/balance/baseline.json", import.meta.url)));
 test("balance baseline matches the live economy sheet and passes the guardrails", () => {
   assert.deepEqual(checkBalance(baseline), []);
+  assert.deepEqual(checkSafety(baseline), []);
   for (const [key, value] of Object.entries(ECONOMY)) assert.equal(baseline.parameters[key], value, key);
+});
+
+test("safety-only guard catches softlocks and profitable loops while ignoring subjective pacing tweaks", () => {
+  const pacingOnly = structuredClone(baseline);
+  pacingOnly.track.full.p50 = 30; // subjective pacing change — should NOT fail checkSafety
+  pacingOnly.formations.forward.lv1.hour1 = pacingOnly.formations.reverse.lv1.hour1;
+  assert.deepEqual(checkSafety(pacingOnly), []);
+
+  const exploit = structuredClone(baseline);
+  exploit.loops.combo_villager.profitableRuns = 1;
+  exploit.health.ZERO_SOFTLOCKS = "FAIL";
+  assert.equal(checkSafety(exploit).length, 2);
 });
 test("refuse a profitable loop, a flattened formation, or unreachable premium packs", () => {
   const changed = structuredClone(baseline);

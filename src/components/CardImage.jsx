@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ImageOff } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import { cardArtURL } from "../game";
 import { isOpeningAssetWarm } from "../utils/opening-assets";
 import {
@@ -16,6 +17,7 @@ export default function CardImage({
   asset = "display",
   className = "",
 }) {
+  const { t } = useI18n();
   const [failed, setFailed] = useState("");
   const [displayReady, setDisplayReady] = useState(false);
   const urls = useMemo(() => ({
@@ -80,7 +82,7 @@ export default function CardImage({
     return (
       <span className={className + " art-unavailable"}>
         <ImageOff size={17} />
-        插画暂不可用
+        {t("插画暂不可用")}
       </span>
     );
 
@@ -88,7 +90,7 @@ export default function CardImage({
     <img
       className={className}
       src={src}
-      alt={card.name + (variant === "alt" ? " · 全幅异画" : " · 通常版")}
+      alt={card.name + (variant === "alt" ? t(" · 全幅异画") : t(" · 通常版"))}
       loading={thumbnail ? "lazy" : "eager"}
       decoding="async"
       fetchPriority={thumbnail || showThumbPlaceholder ? "low" : "high"}

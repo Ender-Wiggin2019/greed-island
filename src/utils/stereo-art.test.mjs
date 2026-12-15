@@ -33,14 +33,18 @@ function open(bookState, options = {}) {
   return resolvePackOpen({ ...base, pack, bookState, ...options });
 }
 
-test("the stereo registry and pool cover every S/SS catalog card, including spell and item cards", () => {
-  assert.deepEqual(
-    new Set(PARALLAX_CARD_BY_ID.keys()),
-    stereoCatalogIds,
-    "the parallax registry must cover exactly the catalog's S/SS cards",
+test("the stereo pack registry and pool cover every S/SS catalog card while keeping map-exclusive stereo cards out of packs", () => {
+  const packStereoIds = new Set(
+    [...PARALLAX_CARD_BY_ID.values()].filter(asset => !asset.mapExclusive).map(asset => asset.cardId),
   );
-  const eligible = eligibleCards(catalog, pack, { recordedCardIds: reservedStereoIds });
+  assert.deepEqual(
+    packStereoIds,
+    stereoCatalogIds,
+    "the pack parallax registry must cover exactly the catalog's S/SS cards",
+  );
+  const eligible = eligibleCards(catalog, pack, { recordedCardIds: [...reservedStereoIds, "083"] });
   assert.deepEqual(new Set(eligible.map(card => card.id)), stereoCatalogIds);
+  assert.equal(eligible.some(card => card.id === "083"), false, "map-exclusive 083 never appears in stereo_art pack");
   assert.ok(eligible.every(card => allowedStereoTypes.has(card.type)));
 });
 

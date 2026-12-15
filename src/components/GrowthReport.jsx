@@ -5,6 +5,8 @@ import { Coin } from "./Coin";
 import { GrowthSproutGlyph } from "./IslandGlyphs";
 import { GROWTH_RULES } from "../domain/card-growth.ts";
 import { playClick, playGainMaterialize, playHoverTick } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/growth-report.css";
 
 /* ============================================================================
@@ -125,6 +127,7 @@ function ExpBar({ entry, bar, big = false }) {
 }
 
 function StatChange({ stat }) {
+  const { tx } = useI18n();
   if (!stat) return null;
   const val = (v) =>
     stat.unit === "coin" ? (
@@ -137,7 +140,7 @@ function StatChange({ stat }) {
     );
   return (
     <div className="gr-stat">
-      <span className="gr-stat-label">{stat.label}</span>
+      <span className="gr-stat-label">{tx(stat.label)}</span>
       <span className="gr-stat-from">{val(stat.from)}</span>
       <svg className="gr-stat-arrow" viewBox="0 0 24 12" aria-hidden="true">
         <path d="M1 6h18M15 1.5 21 6l-6 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -187,6 +190,7 @@ const LADDER = [
 ];
 
 export function GrowthRules({ compact = false }) {
+  const { t, tx } = useI18n();
   return (
     <div className={"gr-rules" + (compact ? " is-compact" : "")}>
       <ol className="gr-rule-steps">
@@ -196,29 +200,29 @@ export function GrowthRules({ compact = false }) {
               <RuleIcon kind={s.key} />
             </span>
             <span className="gr-rule-text">
-              <b>{s.title}</b>
-              <small>{s.detail}</small>
+              <b>{tx(s.title)}</b>
+              <small>{tx(s.detail)}</small>
             </span>
           </li>
         ))}
       </ol>
-      <div className="gr-ladder" aria-label={GROWTH_RULES.ladder}>
+      <div className="gr-ladder" aria-label={tx(GROWTH_RULES.ladder)}>
         {LADDER.map((step, i) => (
           <React.Fragment key={step.from}>
             <span className="gr-ladder-lv">Lv.{step.from}</span>
             <span className="gr-ladder-need" style={{ "--i": i }}>
               <i>{step.need}</i>
-              <small>经验</small>
+              <small>{t("经验")}</small>
             </span>
           </React.Fragment>
         ))}
         <span className="gr-ladder-lv is-top">Lv.5</span>
       </div>
       <p className="gr-rule-note">
-        <GrowthSproutGlyph size={14} /> {GROWTH_RULES.payoff}
+        <GrowthSproutGlyph size={14} /> {tx(GROWTH_RULES.payoff)}
       </p>
       <p className="gr-rule-note is-quiet">
-        <Coin size="xs" /> {GROWTH_RULES.overflow}
+        <Coin size="xs" /> {tx(GROWTH_RULES.overflow)}
       </p>
     </div>
   );
@@ -227,6 +231,7 @@ export function GrowthRules({ compact = false }) {
 /* ------------------------------ pages ---------------------------------- */
 
 function GuidePage({ onNext, entry, byId }) {
+  const { t } = useI18n();
   const card = entry ? byId?.get(entry.cardId) : null;
   return (
     <div className="gr-page gr-guide">
@@ -237,19 +242,21 @@ function GuidePage({ onNext, entry, byId }) {
         <Sparkle className="s1" />
         <Sparkle className="s2" />
       </div>
-      <p className="gr-eyebrow">新机制 · 卡牌成长</p>
-      <h2 className="gr-title">第一次获得经验！</h2>
-      <p className="gr-lede">卡牌会靠经验升级，等级越高主效果越强。经验从这些地方来：</p>
+      <p className="gr-eyebrow">{t("新机制 · 卡牌成长")}</p>
+      <h2 className="gr-title">{t("第一次获得经验！")}</h2>
+      <p className="gr-lede">{t("卡牌会靠经验升级，等级越高主效果越强。经验从这些地方来：")}</p>
       <GrowthRules />
       <button type="button" className="gr-btn is-sun" onClick={onNext} autoFocus>
-        明白了，看看成长
+        {t("明白了，看看成长")}
       </button>
     </div>
   );
 }
 
 function SummaryRow({ entry, byId, index }) {
+  const { t, tx, cardNameById } = useI18n();
   const card = byId?.get(entry.cardId);
+  const displayName = card?.name || cardNameById(entry.cardId, entry.name);
   const bar = useGrowthBar(entry, { delay: 260 + index * 380 });
   return (
     <li className={"gr-row" + (entry.leveledUp ? " is-level" : "") + (bar.pops ? " has-popped" : "")} style={{ "--i": index }}>
@@ -259,25 +266,26 @@ function SummaryRow({ entry, byId, index }) {
       </span>
       <span className="gr-row-main">
         <span className="gr-row-head">
-          <b className="gr-row-name">{entry.name}</b>
+          <b className="gr-row-name">{displayName}</b>
           <span className="gr-exp-chip">EXP +{entry.gain}</span>
-          {entry.source && <small className="gr-row-src">{entry.source}</small>}
+          {entry.source && <small className="gr-row-src">{tx(entry.source)}</small>}
         </span>
         <ExpBar entry={entry} bar={bar} />
       </span>
-      {entry.leveledUp && bar.pops > 0 && <span className="gr-row-up">升级!</span>}
+      {entry.leveledUp && bar.pops > 0 && <span className="gr-row-up">{t("升级!")}</span>}
     </li>
   );
 }
 
 function SummaryPage({ entries, byId, onNext, nextLabel }) {
+  const { t } = useI18n();
   const ups = entries.filter((e) => e.leveledUp).length;
   return (
     <div className="gr-page gr-summary">
       <p className="gr-eyebrow">
-        <GrowthSproutGlyph size={14} /> 成长播报
+        <GrowthSproutGlyph size={14} /> {t("成长播报")}
       </p>
-      <h2 className="gr-title">{ups > 0 ? `${ups} 张卡牌升级了！` : `${entries.length} 张卡牌获得经验`}</h2>
+      <h2 className="gr-title">{ups > 0 ? t("{n} 张卡牌升级了！", { n: ups }) : t("{n} 张卡牌获得经验", { n: entries.length })}</h2>
       <ul className="gr-rows">
         {entries.map((e, i) => (
           <SummaryRow key={e.cardId} entry={e} byId={byId} index={i} />
@@ -291,7 +299,9 @@ function SummaryPage({ entries, byId, onNext, nextLabel }) {
 }
 
 function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
+  const { t, tx, cardNameById } = useI18n();
   const card = byId?.get(entry.cardId);
+  const displayName = card?.name || cardNameById(entry.cardId, entry.name);
   const [lit, setLit] = useState(false);
   const [settled, setSettled] = useState(false);
   const bar = useGrowthBar(entry, {
@@ -316,7 +326,7 @@ function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
         {celebrate && <span className="gr-shout" key={"s" + bar.pops}>LEVEL UP!</span>}
       </div>
 
-      <h2 className="gr-spot-name">{entry.name}</h2>
+      <h2 className="gr-spot-name">{displayName}</h2>
       <div className="gr-spot-level">
         <span className="gr-lv-roll" key={bar.level}>
           Lv.<b>{bar.level}</b>
@@ -325,25 +335,25 @@ function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
         <span className="gr-exp-chip is-big">EXP +{entry.gain}</span>
       </div>
       <ExpBar entry={entry} bar={bar} big />
-      {entry.source && <p className="gr-spot-src">来自 {entry.source}</p>}
+      {entry.source && <p className="gr-spot-src">{t("来自 {source}", { source: tx(entry.source) })}</p>}
 
       <div className={"gr-effect" + (settled ? " is-in" : "")}>
         {entry.leveledUp ? (
           <>
             <p className="gr-effect-title">
-              <Sparkle className="gr-effect-spark" /> 主效果提升 · Lv.{entry.fromLevel} → Lv.{entry.toLevel}
+              <Sparkle className="gr-effect-spark" /> {t("主效果提升 · Lv.{from} → Lv.{to}", { from: entry.fromLevel, to: entry.toLevel })}
             </p>
             <StatChange stat={entry.stat} />
-            <p className="gr-effect-line">{entry.effectAfter}</p>
-            {!entry.stat && <p className="gr-effect-hint">产出、概率与加成数值随等级一起变强</p>}
+            <p className="gr-effect-line">{tx(entry.effectAfter)}</p>
+            {!entry.stat && <p className="gr-effect-hint">{t("产出、概率与加成数值随等级一起变强")}</p>}
           </>
         ) : (
           <>
-            <p className="gr-effect-title">离下一级还差 {entry.toNext ?? 0} 点经验</p>
-            <p className="gr-effect-line">{entry.effectAfter}</p>
+            <p className="gr-effect-title">{t("离下一级还差 {n} 点经验", { n: entry.toNext ?? 0 })}</p>
+            <p className="gr-effect-line">{tx(entry.effectAfter)}</p>
           </>
         )}
-        {entry.maxed && <p className="gr-effect-max">已满级 · 之后再抽到同名卡会自动换成金币</p>}
+        {entry.maxed && <p className="gr-effect-max">{t("已满级 · 之后再抽到同名卡会自动换成金币")}</p>}
       </div>
 
       <button type="button" className="gr-btn is-sun" onClick={onNext}>
@@ -356,6 +366,7 @@ function SpotlightPage({ entry, byId, onNext, nextLabel, position }) {
 /* ----------------------------- overlay --------------------------------- */
 
 export default function GrowthReport({ entries = [], byId, guide = false, onGuideSeen, onClose }) {
+  const { t } = useI18n();
   const pages = useMemo(() => {
     const list = [];
     if (guide) list.push({ kind: "guide" });
@@ -388,11 +399,11 @@ export default function GrowthReport({ entries = [], byId, guide = false, onGuid
   if (!page) return null;
   const isLast = index === pages.length - 1;
   const upsLeft = pages.slice(index + 1).filter((p) => p.kind === "spot").length;
-  const nextLabel = isLast ? "收下" : upsLeft > 0 ? `看升级效果（${upsLeft}）` : "下一张";
+  const nextLabel = isLast ? t("收下") : upsLeft > 0 ? t("看升级效果（{n}）", { n: upsLeft }) : t("下一张");
 
   return (
     <div className="gr-scrim" role="presentation">
-      <section className={"gr-sheet is-" + page.kind} role="dialog" aria-modal="true" aria-label="成长播报" key={index}>
+      <section className={"gr-sheet is-" + page.kind} role="dialog" aria-modal="true" aria-label={t("成长播报")} key={index}>
         <span className="gr-sheet-pattern" aria-hidden="true" />
         {page.kind === "guide" && <GuidePage onNext={next} entry={entries[0]} byId={byId} />}
         {page.kind === "summary" && <SummaryPage entries={entries} byId={byId} onNext={next} nextLabel={nextLabel} />}
@@ -406,6 +417,7 @@ export default function GrowthReport({ entries = [], byId, guide = false, onGuid
 
 /** Quiet gain: a top sticker with a live bar, auto-dismisses. */
 export function GrowthToast({ entries = [], byId, onDone }) {
+  const { t, tx, cardNameById } = useI18n();
   const entry = entries[0];
   const card = entry ? byId?.get(entry.cardId) : null;
   const bar = useGrowthBar(entry, { delay: 180 });
@@ -414,17 +426,18 @@ export function GrowthToast({ entries = [], byId, onDone }) {
     return () => window.clearTimeout(id);
   }, [onDone]);
   if (!entry) return null;
+  const displayName = card?.name || cardNameById(entry.cardId, entry.name);
   return (
     <div className="gr-toast" role="status" onClick={onDone}>
       <span className="gr-row-thumb is-sm">{card && <CardImage card={card} variant="normal" thumbnail className="gr-row-art" />}</span>
       <span className="gr-row-main">
         <span className="gr-row-head">
-          <b className="gr-row-name">{entry.name}</b>
+          <b className="gr-row-name">{displayName}</b>
           <span className="gr-exp-chip">EXP +{entry.gain}</span>
           {entries.length > 1 ? (
-            <small className="gr-row-src">等 {entries.length} 张</small>
+            <small className="gr-row-src">{t("等 {n} 张", { n: entries.length })}</small>
           ) : (
-            entry.source && <small className="gr-row-src">{entry.source}</small>
+            entry.source && <small className="gr-row-src">{tx(entry.source)}</small>
           )}
         </span>
         <ExpBar entry={entry} bar={bar} />

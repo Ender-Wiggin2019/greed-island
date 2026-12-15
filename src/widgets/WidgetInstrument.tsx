@@ -3,6 +3,8 @@ import type { WidgetRuntimeView } from "../domain/types.ts";
 import { Coin, Coins } from "../components/Coin.jsx";
 import { WidgetGlyph } from "../components/IslandGlyphs.jsx";
 import { LUCK_TIERS, luckTierIndex, type TilePresentation } from "./widget-presentation.ts";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 
 /**
  * Physical "instrument" faces for the Book! workbench tiles. Each kind reads
@@ -24,20 +26,23 @@ function Readout({ children, hot = false }: { children: React.ReactNode; hot?: b
 }
 
 function Count({ value, max, unit }: { value: number; max: number; unit: string }) {
+  const { tx } = useI18n();
+  const unitText = unit ? tx(unit) : "";
   return (
     <>
       <b>{value}</b>
       {max > 0 && <small>/{max}</small>}
-      {unit && <em>{unit}</em>}
+      {unitText && <em>{unitText}</em>}
     </>
   );
 }
 
 /* ---------- Coin sockets (treasury producers) ---------- */
 function Vault({ p }: InstrumentProps) {
+  const { t } = useI18n();
   const sockets = Array.from({ length: Math.min(8, p.max) }, (_, i) => i);
   return (
-    <div className="gi-inst gi-inst--vault" role="img" aria-label={`已攒 ${p.value} 份，最多 ${p.max} 份`}>
+    <div className="gi-inst gi-inst--vault" role="img" aria-label={t("已攒 {val} 份，最多 {max} 份", { val: p.value, max: p.max })}>
       <div className="gi-inst-well">
         {sockets.map((i) => {
           const full = i < p.value;
@@ -62,9 +67,10 @@ function Vault({ p }: InstrumentProps) {
 
 /* ---------- Casino chips / consumable stock ---------- */
 function Chips({ p, view }: InstrumentProps) {
+  const { t, tx } = useI18n();
   const chips = Array.from({ length: Math.min(10, p.max) }, (_, i) => i);
   return (
-    <div className="gi-inst gi-inst--chips" role="img" aria-label={`剩余 ${p.value}/${p.max} ${p.unit}`}>
+    <div className="gi-inst gi-inst--chips" role="img" aria-label={t("剩余 {val}/{max} {unit}", { val: p.value, max: p.max, unit: tx(p.unit) })}>
       <div className="gi-inst-well">
         {chips.map((i) => (
           <span key={i} className={"gi-chiptoken" + (i < p.value ? " is-full" : "") + (view.cardId === "025" ? " is-dice" : "")}>
@@ -81,10 +87,12 @@ function Chips({ p, view }: InstrumentProps) {
 
 /* ---------- Stamp / ember / map cells ---------- */
 function Cells({ p, view }: InstrumentProps) {
+  const { tx } = useI18n();
   const cells = Array.from({ length: p.max }, (_, i) => i);
   const shape = view.cardId === "027" ? "stamp" : view.cardId === "102" ? "ticket" : "ember";
+  const unitText = p.unit ? tx(p.unit) : "";
   return (
-    <div className={"gi-inst gi-inst--cells is-" + shape} role="img" aria-label={`${p.value}/${p.max} ${p.unit}`}>
+    <div className={"gi-inst gi-inst--cells is-" + shape} role="img" aria-label={unitText ? `${p.value}/${p.max} ${unitText}` : `${p.value}/${p.max}`}>
       <div className="gi-inst-well">
         {cells.map((i) => (
           <span key={i} className={"gi-cell" + (i < p.value ? " is-full" : "")}>
@@ -101,10 +109,12 @@ function Cells({ p, view }: InstrumentProps) {
 
 /* ---------- Glass tube gauge ---------- */
 function Gauge({ p, view }: InstrumentProps) {
+  const { tx } = useI18n();
   const ratio = Math.max(0, Math.min(1, view.progressRatio));
   const coinValue = view.cardId === "076" || view.cardId === "089";
+  const progressText = view.progressLabel ? tx(view.progressLabel) : "";
   return (
-    <div className="gi-inst gi-inst--gauge" role="img" aria-label={view.progressLabel}>
+    <div className="gi-inst gi-inst--gauge" role="img" aria-label={progressText}>
       <div className="gi-inst-well gi-tube">
         <span className="gi-tube-fill" style={{ width: `${Math.round(ratio * 100)}%` }}>
           {view.cardId === "004" && ratio > 0.12 && <span className="gi-tube-bubbles" aria-hidden="true"><i /><i /><i /></span>}
@@ -113,7 +123,7 @@ function Gauge({ p, view }: InstrumentProps) {
       </div>
       <Readout hot={ratio >= 1}>
         {coinValue ? (
-          p.value > 0 ? <Coins value={p.value} sign="+" /> : <small>{view.progressLabel || "—"}</small>
+          p.value > 0 ? <Coins value={p.value} sign="+" /> : <small>{progressText || "—"}</small>
         ) : (
           <Count value={p.value} max={p.max} unit={p.unit} />
         )}
@@ -124,10 +134,11 @@ function Gauge({ p, view }: InstrumentProps) {
 
 /* ---------- Clock face (cooldown / long charge) ---------- */
 function Dial({ p, view }: InstrumentProps) {
+  const { t } = useI18n();
   const ratio = Math.max(0, Math.min(1, view.progressRatio));
   const ready = p.attention;
   return (
-    <div className="gi-inst gi-inst--dial" role="img" aria-label={ready ? "已就绪" : `进度 ${Math.round(ratio * 100)}%`}>
+    <div className="gi-inst gi-inst--dial" role="img" aria-label={ready ? t("已就绪") : t("进度 {pct}%", { pct: Math.round(ratio * 100) })}>
       <span className={"gi-clock" + (ready ? " is-ready" : "")} style={{ "--p": `${Math.round(ratio * 360)}deg` } as React.CSSProperties}>
         <i className="gi-clock-hand" style={{ transform: `rotate(${Math.round(ratio * 360)}deg)` }} />
         <b className="gi-clock-hub" />
@@ -135,7 +146,7 @@ function Dial({ p, view }: InstrumentProps) {
       <div className="gi-inst-well gi-tube is-thin">
         <span className="gi-tube-fill" style={{ width: `${Math.round(ratio * 100)}%` }} />
       </div>
-      <Readout hot={ready}>{ready ? <b>就绪</b> : <><b>{Math.round(ratio * 100)}</b><em>%</em></>}</Readout>
+      <Readout hot={ready}>{ready ? <b>{t("就绪")}</b> : <><b>{Math.round(ratio * 100)}</b><em>%</em></>}</Readout>
     </div>
   );
 }
@@ -165,12 +176,13 @@ function EggFace({ ratio, hatched, ready }: { ratio: number; hatched: boolean; r
 }
 
 function Egg({ p, view }: InstrumentProps) {
+  const { t } = useI18n();
   const ratio = p.max > 0 ? p.value / p.max : 0;
   const isStone = view.cardId === "007";
   const ticks = Array.from({ length: isStone ? 6 : 12 }, (_, i) => i);
   const lit = Math.round(ratio * ticks.length);
   return (
-    <div className="gi-inst gi-inst--egg" role="img" aria-label={p.dormant ? "已破壳" : `孵化 ${p.value}/${p.max}`}>
+    <div className="gi-inst gi-inst--egg" role="img" aria-label={p.dormant ? t("已破壳") : t("孵化 {val}/{max}", { val: p.value, max: p.max })}>
       <EggFace ratio={ratio} hatched={p.dormant} ready={p.attention && ratio >= 1} />
       <div className="gi-inst-well gi-egg-ticks">
         {ticks.map((i) => (
@@ -178,7 +190,7 @@ function Egg({ p, view }: InstrumentProps) {
         ))}
       </div>
       <Readout hot={ratio >= 1}>
-        {p.dormant ? <b>觉醒</b> : isStone ? <><b>{p.value}</b><em>%</em></> : <Count value={p.value} max={p.max} unit="" />}
+        {p.dormant ? <b>{t("觉醒")}</b> : isStone ? <><b>{p.value}</b><em>%</em></> : <Count value={p.value} max={p.max} unit="" />}
       </Readout>
     </div>
   );
@@ -186,11 +198,12 @@ function Egg({ p, view }: InstrumentProps) {
 
 /* ---------- 020 night dial: 0–7 o'clock window ---------- */
 function Sleep({ view, hour = new Date().getHours() }: InstrumentProps) {
+  const { t } = useI18n();
   const angle = (hour / 24) * 360;
   const eligible = view.ready;
   const claimed = view.progressLabel === "已领";
   return (
-    <div className="gi-inst gi-inst--sleep" role="img" aria-label="凌晨 0 到 7 点的安眠时段">
+    <div className="gi-inst gi-inst--sleep" role="img" aria-label={t("凌晨 0 到 7 点的安眠时段")}>
       <span className="gi-night-dial">
         <svg viewBox="0 0 40 40" aria-hidden="true">
           <circle cx="20" cy="20" r="17" className="gi-night-face" />
@@ -202,11 +215,11 @@ function Sleep({ view, hour = new Date().getHours() }: InstrumentProps) {
         </svg>
       </span>
       <div className="gi-night-legend">
-        <span><i className="is-night" />安眠时段 0–7 点</span>
-        <span><i className="is-now" />现在 {String(hour).padStart(2, "0")}:00</span>
+        <span><i className="is-night" />{t("安眠时段 0–7 点")}</span>
+        <span><i className="is-now" />{t("现在 {hour}:00", { hour: String(hour).padStart(2, "0") })}</span>
       </div>
       <Readout hot={eligible}>
-        {eligible ? <Coins value={Number(view.progressLabel.replace(/\D/g, "")) || 0} sign="+" /> : <b>{claimed ? "已领" : "今晚"}</b>}
+        {eligible ? <Coins value={Number(view.progressLabel.replace(/\D/g, "")) || 0} sign="+" /> : <b>{claimed ? t("已领") : t("今晚")}</b>}
       </Readout>
     </div>
   );
@@ -214,21 +227,22 @@ function Sleep({ view, hour = new Date().getHours() }: InstrumentProps) {
 
 /* ---------- 013 luck bankbook ---------- */
 export function PassbookMeter({ luck, size = "tile" }: { luck: number; size?: "tile" | "sheet" }) {
+  const { t, tx } = useI18n();
   const v = Math.max(0, Math.min(100, Math.floor(Number(luck) || 0)));
   const tier = luckTierIndex(v);
   return (
-    <div className={"gi-pbmeter is-" + size + " is-tier-" + tier} role="img" aria-label={`奇运积蓄 ${v}/100 · ${LUCK_TIERS[tier].name}`}>
+    <div className={"gi-pbmeter is-" + size + " is-tier-" + tier} role="img" aria-label={t("奇运积蓄 {val}/100 · {tier}", { val: v, tier: tx(LUCK_TIERS[tier].name) })}>
       <div className="gi-pbmeter-track">
         <span className="gi-pbmeter-fill" style={{ width: `${v}%` }} />
-        {LUCK_TIERS.map((t, i) => (
-          <span key={t.at} className={"gi-pbmeter-stop" + (v >= t.at ? " is-on" : "") + (i === tier ? " is-here" : "")} style={{ left: `${t.at}%` }} />
+        {LUCK_TIERS.map((tierStop, i) => (
+          <span key={tierStop.at} className={"gi-pbmeter-stop" + (v >= tierStop.at ? " is-on" : "") + (i === tier ? " is-here" : "")} style={{ left: `${tierStop.at}%` }} />
         ))}
       </div>
       {size === "sheet" && (
         <div className="gi-pbmeter-labels" aria-hidden="true">
-          {LUCK_TIERS.map((t, i) => (
-            <em key={t.at} className={i === tier ? "is-here" : ""} style={{ left: `${t.at}%` }}>
-              {t.name}
+          {LUCK_TIERS.map((tierStop, i) => (
+            <em key={tierStop.at} className={i === tier ? "is-here" : ""} style={{ left: `${tierStop.at}%` }}>
+              {tx(tierStop.name)}
             </em>
           ))}
         </div>
@@ -251,12 +265,13 @@ function Passbook({ p }: InstrumentProps) {
 
 /* ---------- Always-available workshop ---------- */
 function Tool({ view }: InstrumentProps) {
+  const { t, tx } = useI18n();
   return (
     <div className="gi-inst gi-inst--tool">
       <span className="gi-tool-badge" aria-hidden="true">
         <WidgetGlyph name={view.manifest.icon} size={18} />
       </span>
-      <span className="gi-tool-note">{view.progressLabel || "随时可用"}</span>
+      <span className="gi-tool-note">{view.progressLabel ? tx(view.progressLabel) : t("随时可用")}</span>
     </div>
   );
 }

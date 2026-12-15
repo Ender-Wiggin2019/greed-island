@@ -1,3 +1,6 @@
+import type { IslandMapState } from "./island-map.ts";
+export type { IslandMapState };
+
 /* ============================================================================
  * GREED ISLAND v2 (Book! Edition) — Domain Type Contract (BookStateV5)
  * Single source of truth for card provenance, legacy valuation, sub-affixes,
@@ -303,6 +306,14 @@ export interface WidgetRuntimeView {
   custom: Record<string, unknown>;
   /** Presentation only: ms until the next unit / stage / charge is ready (0 = unknown or ready). */
   etaMs?: number;
+  /** Live expected settled coin payout (reflects current aura, vigor double-proc & production taper). */
+  previewCoins?: number;
+  /** Uncompressed raw expected coin payout before continuous-harvest tapering. */
+  rawPreviewCoins?: number;
+  /** True when continuous-harvest tapering currently reduces the settled coin payout below rawPreviewCoins. */
+  throttled?: boolean;
+  /** True when 068 vigor double-trigger is active and doubles the preview payout. */
+  vigorDoubledPreview?: boolean;
 }
 
 export interface WidgetInteractionPayload {
@@ -446,5 +457,7 @@ export interface BookStateV5 {
   gmExcludedIds?: string[];
   /** 100 空白岛屿地图 mapping progress (0..8) */
   blankMapProgress?: number;
+  /** Greed Island permanent world map, Antokiba RPS tournament & map achievements */
+  islandMap?: IslandMapState;
   rev: number;
 }

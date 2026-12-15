@@ -2,13 +2,16 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import ImageShareModal from "./ImageShareModal";
 import { canvasToPngResult } from "../utils/share-export";
+import { getLanguage, t as translate, tx as translateRuntime } from "../i18n/index.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/license.css";
 
 const LICENSE_ART = "/art/license/photo-pass.webp";
 const DEFAULT_PORTRAIT = "/art/license/explorer.webp";
-const CJK_SANS = '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif';
+const CJK_SANS = '"PingFang SC", "Hiragino Sans GB", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans SC", "Microsoft YaHei", Arial, sans-serif';
 // Island Pop display/numeral faces (loaded by src/styles/tokens.css).
-const CJK_SERIF = '"GI Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+const CJK_SERIF = '"GI Display", "PingFang SC", "Hiragino Sans GB", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Microsoft YaHei", sans-serif';
 const NUMERAL = '"GI Numeral", "GI Display", ui-rounded, sans-serif';
 
 const STAT_LABELS = {
@@ -26,8 +29,10 @@ const STAT_LABELS = {
   lastVisit: "最近访问",
 };
 
-const numberText = (value) =>
-  typeof value === "number" ? value.toLocaleString("zh-CN") : String(value ?? "—");
+const localeFor = (lang) => (lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN");
+
+const numberText = (value, lang = getLanguage()) =>
+  typeof value === "number" ? value.toLocaleString(localeFor(lang)) : String(value ?? "—");
 
 const progress = (value, fallbackTotal = 0) => {
   if (typeof value === "number") return { current: value, total: fallbackTotal };
@@ -40,49 +45,51 @@ const progress = (value, fallbackTotal = 0) => {
   };
 };
 
-const progressText = (value) => `${numberText(value.current)} / ${numberText(value.total)}`;
+const progressText = (value, lang = getLanguage()) => `${numberText(value.current, lang)} / ${numberText(value.total, lang)}`;
 
-function normalizeStats(stats, collection, alt) {
+function normalizeStats(stats, collection, alt, lang = getLanguage()) {
   const input = stats && typeof stats === "object" ? stats : {};
   const entries = Array.isArray(input)
     ? input
         .filter(Boolean)
         .map((item) => ({
-          label: item.label ?? item.name ?? "统计",
+          label: item.label ?? item.name ?? translate("统计", undefined, lang),
           value: item.value ?? item.count ?? "—",
         }))
     : Object.entries(input).map(([key, value]) => ({
-        label: STAT_LABELS[key] ?? key,
+        label: STAT_LABELS[key] ? translate(STAT_LABELS[key], undefined, lang) : key,
         value,
       }));
 
   const normalized = entries.map(({ label, value }) => ({
-    label,
+    label: translateRuntime(label, lang),
     value:
       value && typeof value === "object" && ("current" in value || "owned" in value)
-        ? progressText(progress(value))
-        : numberText(value),
+        ? progressText(progress(value), lang)
+        : numberText(value, lang),
   }));
 
-  if (!normalized.some((item) => item.label === STAT_LABELS.normalCards)) {
-    normalized.unshift({ label: STAT_LABELS.normalCards, value: progressText(collection) });
+  const normalLabel = translate(STAT_LABELS.normalCards, undefined, lang);
+  const altLabel = translate(STAT_LABELS.altCards, undefined, lang);
+  if (!normalized.some((item) => item.label === normalLabel)) {
+    normalized.unshift({ label: normalLabel, value: progressText(collection, lang) });
   }
-  if (!normalized.some((item) => item.label === STAT_LABELS.altCards)) {
-    normalized.splice(1, 0, { label: STAT_LABELS.altCards, value: progressText(alt) });
+  if (!normalized.some((item) => item.label === altLabel)) {
+    normalized.splice(1, 0, { label: altLabel, value: progressText(alt, lang) });
   }
   return normalized.slice(0, 6);
 }
 
-function normalizeAchievements(achievements) {
+function normalizeAchievements(achievements, lang = getLanguage()) {
   if (!Array.isArray(achievements) || achievements.length === 0) {
-    return [{ label: "尚未记录成就", detail: "在岛上继续冒险以解锁" }];
+    return [{ label: translate("尚未记录成就", undefined, lang), detail: translate("在岛上继续冒险以解锁", undefined, lang) }];
   }
   return achievements.slice(0, 8).map((item) =>
     typeof item === "string"
-      ? { label: item, detail: "已记录" }
+      ? { label: translateRuntime(item, lang), detail: translate("已记录", undefined, lang) }
       : {
-          label: item.label ?? item.name ?? "未命名成就",
-          detail: item.detail ?? item.description ?? item.date ?? "已记录",
+          label: translateRuntime(item.label ?? item.name ?? translate("未命名成就", undefined, lang), lang),
+          detail: translateRuntime(item.detail ?? item.description ?? item.date ?? translate("已记录", undefined, lang), lang),
         },
   );
 }
@@ -131,7 +138,7 @@ async function loadPrintFonts() {
   try {
     await Promise.all([
       document.fonts?.load?.('32px "GI Shout"', "HUNTER LICENSE"),
-      document.fonts?.load?.('32px "GI Display"', "猎人协会贪婪之岛成就"),
+      document.fonts?.load?.('32px "GI Display"', "猎人协会贪婪之岛成就ハンター階級図鑑収録フルアートカードバッジ"),
       document.fonts?.load?.('32px "GI Numeral"', "0123456789/"),
     ]);
   } catch { /* Measure with the system fallback if a typeface is unavailable. */ }
@@ -153,7 +160,12 @@ const SHOUT = '"GI Shout", "Arial Black", sans-serif';
 const INK = "#24223d";
 const MUTED = "#59556d";
 
-function printFields({ playerName, licenseNumber, hunterRank, collection, alt, badgeProgress, stats }) {
+function slotLabel(zh, lang) {
+  const out = translate(zh, undefined, lang);
+  return lang === "en" ? out.toUpperCase() : out;
+}
+
+function printFields({ playerName, licenseNumber, hunterRank, collection, alt, badgeProgress, stats, lang = getLanguage() }) {
   const fields = [
     { text: "HUNTER ASSOCIATION", x: 912, y: 237, width: 248, size: 26, family: SHOUT, color: MUTED },
     { text: "GREED ISLAND", x: 1314, y: 237, width: 148, size: 24, family: SHOUT, align: "right", color: "#226e66" },
@@ -163,17 +175,19 @@ function printFields({ playerName, licenseNumber, hunterRank, collection, alt, b
   ];
 
   // Two gold tabs followed by the three smaller mint tabs.
+  const narrowW = lang === "zh" ? 66 : 78;
+  const labelFamily = lang === "en" ? SHOUT : CJK_SERIF;
   const slots = [
-    ["猎人等级", hunterRank, 671, 584, 1009, 156, CJK_SERIF],
-    ["图鉴收录", progressText(collection), 1173, 584, 1508, 156, NUMERAL],
-    ["异画", progressText(alt), 614, 707, 812, 66, NUMERAL],
-    ["卡牌", numberText(stats?.cardsDrawn ?? collection.current), 966, 707, 1164, 66, NUMERAL],
-    ["徽章", progressText(badgeProgress), 1317, 707, 1515, 66, NUMERAL],
+    [slotLabel("猎人等级", lang), translateRuntime(hunterRank, lang), 671, 584, 1009, 156, CJK_SERIF],
+    [slotLabel("图鉴收录", lang), progressText(collection, lang), 1173, 584, 1508, 156, NUMERAL],
+    [slotLabel("异画", lang), progressText(alt, lang), 614, 707, 812, narrowW, NUMERAL],
+    [slotLabel("卡牌", lang), numberText(stats?.cardsDrawn ?? collection.current, lang), 966, 707, 1164, narrowW, NUMERAL],
+    [slotLabel("徽章", lang), progressText(badgeProgress, lang), 1317, 707, 1515, narrowW, NUMERAL],
   ];
   slots.forEach(([label, value, left, y, right, labelWidth, family], index) => {
     const primary = index < 2;
     fields.push(
-      { text: label, x: left, y, width: labelWidth, size: primary ? 34 : 30, family: CJK_SERIF, color: MUTED },
+      { text: label, x: left, y, width: labelWidth, size: primary ? (lang === "en" ? 26 : 34) : (lang === "en" ? 22 : 30), family: labelFamily, color: MUTED },
       { text: value, x: right, y, width: right - left - labelWidth - 5, size: primary ? 46 : 37,
         family, align: "right", color: index === 2 ? "#c82946" : INK },
     );
@@ -185,6 +199,7 @@ const across = (n) => `${(n / PRINT_WIDTH) * 100}%`;
 const down = (n) => `${(n / PRINT_HEIGHT) * 100}%`;
 
 function LicenseFace({ portraitSrc, fields }) {
+  const { t } = useI18n();
   const [broken, setBroken] = useState(null);
   const [measure, setMeasure] = useState(null);
   useEffect(() => {
@@ -196,9 +211,9 @@ function LicenseFace({ portraitSrc, fields }) {
   }, []);
   const photo = portraitSrc && portraitSrc !== broken ? portraitSrc : DEFAULT_PORTRAIT;
   return (
-    <div className="hunter-license-card" aria-label="猎人通行证">
+    <div className="hunter-license-card" aria-label={t("猎人通行证")}>
       <img className="hunter-license-art" src={LICENSE_ART} alt="" draggable="false" />
-      <img className="hunter-license-photo" src={photo} alt="猎人证件照" draggable="false"
+      <img className="hunter-license-photo" src={photo} alt={t("猎人证件照")} draggable="false"
         onError={() => setBroken(photo)}
         style={{ left: across(PHOTO.x), top: down(PHOTO.y), width: across(PHOTO.size), height: down(PHOTO.size) }} />
       {fields.map((field) => {
@@ -242,6 +257,7 @@ export async function renderHunterLicensePngResult({
   achievements = [],
   badges,
   stats = {},
+  lang = getLanguage(),
 }) {
   const [image, portrait] = await Promise.all([
     loadImage(LICENSE_ART),
@@ -253,9 +269,9 @@ export async function renderHunterLicensePngResult({
   const canvas = document.createElement("canvas");
   canvas.width = PRINT_WIDTH;
   const cardHeight = PRINT_HEIGHT;
-  const achievementList = normalizeAchievements(achievements);
+  const achievementList = normalizeAchievements(achievements, lang);
   const badgeProgress = normalizeBadges(badges, achievements);
-  const statList = normalizeStats(stats, progress(collection), progress(alt));
+  const statList = normalizeStats(stats, progress(collection), progress(alt), lang);
   const ledgerHeight = Math.max(330, 86 + Math.max(achievementList.length, 3) * 42);
   canvas.height = cardHeight + ledgerHeight;
   const ctx = canvas.getContext("2d");
@@ -263,7 +279,7 @@ export async function renderHunterLicensePngResult({
 
   const width = canvas.width;
   drawFace(ctx, image, portrait, printFields({
-    playerName, licenseNumber, hunterRank, collection: progress(collection), alt: progress(alt), badgeProgress, stats,
+    playerName, licenseNumber, hunterRank, collection: progress(collection), alt: progress(alt), badgeProgress, stats, lang,
   }));
 
   // Detachable lower field record ledger
@@ -354,6 +370,7 @@ export default function HunterLicense({
   onExport,
   className = "",
 }) {
+  const { t, tx, lang } = useI18n();
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
   const [exportedImage, setExportedImage] = useState(null);
@@ -361,10 +378,10 @@ export default function HunterLicense({
   const collectionProgress = useMemo(() => progress(collection), [collection]);
   const altProgress = useMemo(() => progress(alt), [alt]);
   const displayNumber = playerNumber || licenseNumber;
-  const displayRank = rank || hunterRank;
+  const displayRank = tx(rank || hunterRank);
   const achievementList = useMemo(
-    () => normalizeAchievements(achievements),
-    [achievements],
+    () => normalizeAchievements(achievements, lang),
+    [achievements, lang],
   );
   const badgeProgress = useMemo(
     () => normalizeBadges(badges, achievements),
@@ -386,12 +403,13 @@ export default function HunterLicense({
         achievements: achievementList,
         badges: badgeProgress,
         stats,
+        lang,
       });
       const outputName = fileName.endsWith(".png") ? fileName : `${fileName}.png`;
       onExport?.(blob, outputName);
       setExportedImage({ blob, dataUrl, fileName: outputName });
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : "无法生成 PNG");
+      setExportError(error instanceof Error ? tx(error.message) : t("无法生成 PNG"));
     } finally {
       setExporting(false);
     }
@@ -399,7 +417,7 @@ export default function HunterLicense({
 
   const fields = printFields({
     playerName, licenseNumber: displayNumber, hunterRank: displayRank,
-    collection: collectionProgress, alt: altProgress, badgeProgress, stats,
+    collection: collectionProgress, alt: altProgress, badgeProgress, stats, lang,
   });
 
   if (faceOnly) return <LicenseFace fields={fields} portraitSrc={portraitSrc} />;
@@ -408,7 +426,7 @@ export default function HunterLicense({
     <article className={`hunter-license-panel ${className}`.trim()}>
       {exportError && (
         <p className="hunter-license-error" role="alert">
-          导出失败：{exportError}
+          {t("导出失败：{error}", { error: exportError })}
         </p>
       )}
 
@@ -417,22 +435,25 @@ export default function HunterLicense({
       </div>
 
       <div className="hunter-license-toolbar">
-        <span className="hunter-license-kicker">晒出你的集卡进度</span>
+        <span className="hunter-license-kicker">{t("晒出你的集卡进度")}</span>
         <button
           type="button"
           className="hunter-license-export gi-btn gi-btn--sm gi-btn--paper"
           onClick={exportPng}
           disabled={exporting}
         >
-          <Download size={15} aria-hidden="true" /> {exporting ? "正在生成…" : "存为图片"}
+          <Download size={15} aria-hidden="true" /> {exporting ? t("正在生成…") : t("存为图片")}
         </button>
       </div>
       {exportedImage && (
         <ImageShareModal
-          title="保存与分享 · 猎人通行证"
+          title={t("保存与分享 · 猎人通行证")}
           fileName={exportedImage.fileName}
-          shareTitle={`贪婪之岛猎人通行证 · ${playerName}`}
-          shareText={`我的贪婪之岛集卡进度：${progressText(collectionProgress)}，全幅异画 ${progressText(altProgress)}`}
+          shareTitle={t("贪婪之岛猎人通行证 · {name}", { name: playerName })}
+          shareText={t("我的贪婪之岛集卡进度：{col}，全幅异画 {alt}", {
+            col: progressText(collectionProgress, lang),
+            alt: progressText(altProgress, lang),
+          })}
           blob={exportedImage.blob}
           dataUrl={exportedImage.dataUrl}
           onClose={() => setExportedImage(null)}

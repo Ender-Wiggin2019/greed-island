@@ -457,7 +457,88 @@ function paintFortress(im, s, plane) {
   });
 }
 
+function paintTruthSword(im, s, plane) {
+  const { t } = s;
+  const cx = 125 + hoverX(s, 0.7);
+  const sealY = 276 + hoverY(s, 0.45);
+  const shardGlints = [
+    [22, 160],
+    [18, 212],
+    [40, 246],
+    [66, 318],
+    [194, 296],
+    [206, 268],
+    [236, 152],
+  ];
+  const runeNodes = [
+    [138, 156],
+    [126, 182],
+    [114, 208],
+    [102, 234],
+    [88, 262],
+  ];
+
+  plane("far", (g) => {
+    draw(g, im.far);
+    const pulse = 0.5 + 0.5 * sin(t * 1.45);
+    glow(g, cx, sealY, 82, "#56d8ff", 0.12 + pulse * 0.09);
+    runeRing(g, cx, sealY, 86, 34, t * 0.24, "#9ef2ff", 0.36, 12);
+    sweep(g, cx, sealY, 96, 38, -t * 0.42, "#ffe680", 0.28, 1.15);
+    burstRing(g, s, "#78f0ff", 78, 34, 1.65);
+  });
+
+  plane("mid", (g) => {
+    const e = burst(s, 1.45);
+    const bob = 2.4 * sin(t * 1.75);
+    const lungeX = -5.5 * e;
+    const lungeY = 7.5 * e;
+    g.save();
+    g.translate(0.45 * hoverX(s) + lungeX, 0.45 * hoverY(s) + bob + lungeY);
+    draw(g, im.mid);
+    // Shimmering blue runes cascading down the silver blade
+    runeNodes.forEach(([x, y], i) => {
+      const wave = 0.5 + 0.5 * sin(t * 3.1 - i * 0.85);
+      glow(g, x, y, 10 + wave * 6, "#5ec8ff", 0.14 + wave * 0.2 + e * 0.25);
+      glint(g, x, y, 1.8 + wave * 2.1 + e * 2.5, 0.35 + wave * 0.45, "#e6faff", t + i);
+    });
+    // Pommel golden sheen
+    glint(g, 184, 52, 2.2 + 1.4 * (0.5 + 0.5 * sin(t * 2.2)), 0.55, "#fff4ad", t * 0.7);
+    // Tap: blazing cyan-white diagonal Truth Slash along the blade!
+    if (e > 0.02) {
+      const p = 1 - e;
+      const sx0 = 166 - p * 40;
+      const sy0 = 112 + p * 66;
+      const sx1 = 64;
+      const sy1 = 304;
+      line(g, sx0, sy0, sx1, sy1, "#ffffff", 2.6 * e + 0.6, e * 0.92);
+      line(g, sx0 - 3, sy0 + 2, sx1 - 3, sy1 + 2, "#5ce6ff", 5.2 * e, e * 0.45);
+      glow(g, 76, 286, 36 + 24 * p, "#7ef4ff", e * 0.35);
+    }
+    g.restore();
+  });
+
+  plane("near", (g) => {
+    const e = burst(s, 1.55);
+    around(g, 125, 290, 0.02 * sin(t * 1.15), 1.02 + 0.1 * e);
+    draw(g, im.near);
+    shardGlints.forEach(([x, y], i) => {
+      const pulse = 0.5 + 0.5 * sin(t * 2.0 + i * 1.13);
+      glint(
+        g,
+        x + 1.1 * sin(t * 0.7 + i),
+        y + 1.0 * cos(t * 0.8 + i),
+        1.6 + pulse * 2.4 + e * 2.2,
+        0.25 + pulse * 0.5,
+        i % 2 === 0 ? "#fff3a6" : "#a8f7ff",
+        t + i,
+      );
+    });
+    tapShards(g, s, "#8ef4ff", 12, 102, 1.4);
+  });
+}
+
 const relics = {
+  "083": paintTruthSword,
   "085": paintArmor,
   "087": paintShield,
   "092": paintSwap,

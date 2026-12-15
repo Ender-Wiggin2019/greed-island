@@ -264,9 +264,10 @@ export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] 
   if (pack?.id === STEREO_ART_PACK_ID) {
     if (!["slot", "spell", "item"].includes(card?.type) || !["S", "SS"].includes(card?.rank)) return false;
     const id = String(card.id);
+    const asset = PARALLAX_CARD_BY_ID.get(id);
     // An event card's alternate finish may be collected only after its
-    // original has been discovered. Never bypass the event itself.
-    return PARALLAX_CARD_BY_ID.has(id) && !toIdSet(severed).has(id) &&
+    // original has been discovered. Map-exclusive stereo cards never drop in packs.
+    return Boolean(asset) && !asset.mapExclusive && !toIdSet(severed).has(id) &&
       (!RESERVED_EVENT_CARD_IDS.has(id) || toIdSet(recordedCardIds).has(id));
   }
   if (!pack || !isRegularCard(card, { severed })) return false;

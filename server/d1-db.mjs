@@ -530,7 +530,7 @@ export class D1Database {
     }
     const roll = rollFn(user.luck ?? 0);
     const safeLuck = Math.max(0, Math.min(100, Math.round(Number(roll.nextLuck) || 0)));
-    const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(roll.coinBonus) || 0)));
+    const safeBonus = Math.max(0, Math.min(50, Math.floor(Number(roll.coinBonus) || 0)));
     const expectedAnchor = user.dice_accrual_at ?? null;
     const update = expectedAnchor === null
       ? this.db
@@ -559,7 +559,7 @@ export class D1Database {
 
   async updateUserLuck({ userId, nextLuck, coinBonus = 0, now }) {
     const safeLuck = Math.max(0, Math.min(100, Math.round(Number(nextLuck) || 0)));
-    const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(coinBonus) || 0)));
+    const safeBonus = Math.max(0, Math.min(50, Math.floor(Number(coinBonus) || 0)));
     const update = this.db.prepare('UPDATE users SET luck = ?, coins = coins + ?, updated_at = ? WHERE id = ?')
       .bind(safeLuck, safeBonus, now, userId);
     const select = this.db.prepare('SELECT * FROM users WHERE id = ?').bind(userId);

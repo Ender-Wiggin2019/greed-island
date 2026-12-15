@@ -1,23 +1,34 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, X } from "lucide-react";
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   AdvCardBackGlyph,
-  AdvClueGlyph,
   AdvTicketGlyph,
+  AffixGlyphV4,
+  AffixPrismGlyph,
+  AngelWingGlyph,
   FairyCrownGlyph,
   GreedRingGlyph,
+  GrowthSproutGlyph,
+  HourglassGlyph,
   IcosahedronGlyph,
   IntentGlyph,
+  IslandMapGlyph,
+  JourneyCompassGlyph,
+  MasterEggGlyph,
   PackSealGlyph,
+  RainbowPrismGlyph,
   RelicGlyph,
   SpellGroupGlyph,
+  StreakFlameGlyph,
 } from "./IslandGlyphs";
 import { displayURL, series, thumbURL } from "../game";
-import { RELICS, SPELLS } from "../spell-engine";
+import { SPELLS } from "../spell-engine";
+import { prefersReducedMotion } from "../utils/coin-fx";
 import {
+  playAffixLine,
   playBubbleMistake,
   playClick,
   playGainMaterialize,
@@ -27,22 +38,50 @@ import {
 import "../styles/adventure.css";
 import "../styles/adventure-event.css";
 
+function anchorPointOf(el) {
+  if (!el || typeof el.getBoundingClientRect !== "function") return null;
+  const r = el.getBoundingClientRect();
+  if (!(r.width > 0 || r.height > 0)) return null;
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
 /* ============================================================================
- * 奇遇 · EventStage (contract §7.3 / §9.1) — Slay-the-Spire style event.
- * Illustration panel (the event's card art, else a patterned backdrop with a
- * glyph) · title sticker · 1–2 line narration · step dots · 2–3 choice cards
- * whose costs / rewards are icon chips. After a choice: outcome + gains, then
- * 【继续】 to the next scene or 【离开】 → onClose().
+ * 岛屿奇遇弹窗 · EventStage (v7 Progressive-Disclosure Story & Decisions)
+ *
+ * Centered Island Pop modal popup:
+ *   TOP    Reused card artwork banner (normal 4:3 or 3-layer parallax for
+ *          legendary shrines), mood-graded vignette, tier sticker, live purse,
+ *          scene card badge, atmospheric subtitle + title + concise story.
+ *   BOTTOM Pure in-world decision options (zero outcome spoilers, zero hidden-
+ *          option labels; shows only literal upfront costs or scanned Step-2
+ *          affixes) -> smooth in-modal Target Card Picker showing current card
+ *          state only -> dramatic Outcome Showcase that self-explains what
+ *          happened and unveils all rewards.
  * ========================================================================== */
 
-const KIND_LABEL = { reserved: "原作剧情", daily: "岛上见闻", gamble: "赌一把", ambush: "伏击" };
+const KIND_LABEL = {
+  reserved: "原作剧情",
+  daily: "岛屿奇遇",
+  gamble: "命运赌局",
+  ambush: "意外遭遇",
+  story: "主线篇章",
+};
+
+const TIER_GLYPH = {
+  legendary: (s) => <AngelWingGlyph size={s} />,
+  rare: (s) => <AffixPrismGlyph size={s} />,
+  twist: (s) => <IntentGlyph kind="break" size={s} />,
+  story: (s) => <GreedRingGlyph size={s} />,
+  common: (s) => <JourneyCompassGlyph size={s} />,
+};
+
 const KIND_GLYPH = {
   reserved: (s) => <GreedRingGlyph size={s} />,
-  daily: (s) => <SpellGroupGlyph group="voyage" size={s} />,
+  daily: (s) => <JourneyCompassGlyph size={s} />,
   gamble: (s) => <IcosahedronGlyph size={s} />,
   ambush: (s) => <IntentGlyph kind="break" size={s} />,
+  story: (s) => <GreedRingGlyph size={s} />,
 };
-const MODE_LABEL = { accompany: "同行抵达", drift: "漂流抵达", revisit: "旧地重游" };
 
 function packTitle(packId) {
   return series[packId]?.title || "卡包";
@@ -52,109 +91,171 @@ function cardName(byId, id) {
   return byId?.get?.(String(id))?.name || SPELLS[String(id)]?.name || String(id);
 }
 
-function Thumb({ id, variant = "normal" }) {
+function Thumb({ id, variant = "normal", className = "" }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
   }, [id, variant]);
   return (
-    <span className="adv-art">
-      {!failed && <img src={thumbURL(id, variant)} alt="" loading="lazy" draggable="false" onError={() => setFailed(true)} />}
+    <span className={"adv-art " + className}>
+      {!failed && (
+        <img
+          src={thumbURL(id, variant)}
+          alt=""
+          loading="lazy"
+          draggable="false"
+          onError={() => setFailed(true)}
+        />
+      )}
     </span>
   );
 }
 
-/* One cost / reward chip. `side` is "cost" | "reward". */
-function TagChip({ tag, side, byId }) {
-  const sign = side === "cost" ? "−" : "+";
-  const lose = side === "cost" && tag.penalty;
-  const cls = "ev-tag is-" + side + " k-" + tag.kind + (lose ? " is-penalty" : "");
+/* Top Hero Banner reusing existing crisp 4:3 card artwork (no parallax on events). */
+function HeroArtBanner({
+  cardId,
+  card,
+  mood,
+  tier,
+  tierLabel,
+  step,
+  steps,
+  coins,
+  purseDelta,
+  heroPulse,
+  phase,
+  ended,
+  closeRef,
+  onClose,
+}) {
+  const [artFailed, setArtFailed] = useState(false);
+
+  useEffect(() => {
+    setArtFailed(false);
+  }, [cardId]);
+
+  const showNormalArt = Boolean(cardId && !artFailed);
+  const TierIcon = TIER_GLYPH[tier] || KIND_GLYPH[tier] || TIER_GLYPH.common;
+  const lockedClose = phase === "committing" || phase === "resolving";
+
+  return (
+    <div
+      className={
+        "evm-hero is-mood-" +
+        (mood || "gold") +
+        (tier === "legendary" ? " is-legendary" : "") +
+        (heroPulse ? ` is-pulse-${heroPulse}` : "")
+      }
+    >
+      {showNormalArt ? (
+        <img
+          className="evm-hero-img"
+          src={displayURL(cardId, "normal")}
+          alt={card?.name || ""}
+          draggable="false"
+          onError={() => setArtFailed(true)}
+        />
+      ) : (
+        <div className="evm-hero-pattern" aria-hidden="true">
+          <span className="evm-hero-medallion">{TierIcon(52)}</span>
+        </div>
+      )}
+
+      <div className="evm-hero-scrim" aria-hidden="true" />
+      <div className="evm-hero-sunburst" aria-hidden="true" />
+      <div className="evm-hero-flash" aria-hidden="true" />
+
+      {/* Top HUD bar inside banner */}
+      <header className="evm-hud">
+        <div className="evm-hud-left">
+          <span className={"evm-tier-badge is-tier-" + (tier || "common")}>
+            {TierIcon(14)}
+            <span>{tierLabel}</span>
+          </span>
+          {step > 1 && steps > 1 && (
+            <ol className="evm-steps" aria-label={`第 ${step} / ${steps} 幕`}>
+              {Array.from({ length: steps }, (_, i) => (
+                <li
+                  key={i}
+                  className={i < step - 1 ? "is-past" : i === step - 1 ? "is-now" : ""}
+                />
+              ))}
+            </ol>
+          )}
+        </div>
+
+        <div className="evm-hud-right">
+          {coins != null && (
+            <span className="evm-purse-wrap">
+              <span className="evm-purse" data-coin-target="pulse" aria-label={`当前金币 ${coins}`}>
+                <Coin size="xs" />
+                <b>{Number(coins).toLocaleString("zh-CN")}</b>
+              </span>
+              {purseDelta && (
+                <span
+                  key={purseDelta.id}
+                  className={"evm-purse-pop" + (purseDelta.amount < 0 ? " is-minus" : "")}
+                  aria-hidden="true"
+                >
+                  {purseDelta.amount > 0 ? `+${purseDelta.amount}` : `−${Math.abs(purseDelta.amount)}`}
+                </span>
+              )}
+            </span>
+          )}
+          <button
+            ref={closeRef}
+            type="button"
+            className="evm-close"
+            disabled={lockedClose}
+            onClick={() => {
+              playClick();
+              onClose?.();
+            }}
+            aria-label={ended ? "关闭" : "暂离（可在旅途条继续）"}
+            title={ended ? "关闭" : "暂离（稍后可从旅途条继续）"}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      {/* Bottom scene card badge pinned onto the card art */}
+      <div className="evm-hero-foot">
+        {card && (
+          <span className="evm-scene-tag">
+            <i>№ {card.number || card.id}</i>
+            <span>{card.name}</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* Compact upfront-cost pill (ONLY literal costs paid right now: coins, spell, spare duplicates). */
+function UpfrontCostPill({ tag, byId }) {
   switch (tag.kind) {
     case "coins":
+      if (!(Number(tag.amount) > 0)) return null;
       return (
-        <span className={cls}>
-          {lose && <em>失手</em>}
+        <span className="evm-cost-pill">
           <Coin size="xs" />
-          <b>
-            {sign}
-            {Number(tag.amount || 0).toLocaleString("zh-CN")}
-          </b>
-          {tag.consolation && <em>已持有·改赠</em>}
-        </span>
-      );
-    case "luck":
-      return (
-        <span className={cls}>
-          {lose && <em>失手</em>}
-          <GreedRingGlyph size={13} />
-          奇运 <b>{sign}{tag.amount}</b>
-        </span>
-      );
-    case "card":
-      return (
-        <span className={cls + " has-thumb" + (tag.reserved ? " is-reserved" : "")}>
-          <Thumb id={tag.cardId} />
-          <span className="ev-tag-name">{cardName(byId, tag.cardId)}</span>
-          {tag.reserved && <em>限定</em>}
-        </span>
-      );
-    case "randomCard":
-      return (
-        <span className={cls}>
-          <AdvCardBackGlyph size={13} />
-          随机 <b>{(tag.ranks || []).join("/")}</b> 级卡
-        </span>
-      );
-    case "pack":
-      return (
-        <span className={cls}>
-          <AdvTicketGlyph size={13} />
-          {packTitle(tag.packId)}券
+          <b>−{Number(tag.amount).toLocaleString("zh-CN")}</b>
         </span>
       );
     case "spell":
-      if (!tag.spellId) {
-        return (
-          <span className={cls}>
-            <AdvCardBackGlyph size={13} />
-            随机咒语
-          </span>
-        );
-      }
+      if (!tag.spellId) return null;
       return (
-        <span className={cls + " has-thumb"}>
+        <span className="evm-cost-pill has-thumb">
           <Thumb id={tag.spellId} />
-          <span className="ev-tag-name">
-            {side === "cost" ? "消耗" : ""}「{SPELLS[tag.spellId]?.name || cardName(byId, tag.spellId)}」
-          </span>
+          <span>消耗「{SPELLS[tag.spellId]?.name || cardName(byId, tag.spellId)}」</span>
         </span>
       );
-    case "relic":
+    case "dupCost":
       return (
-        <span className={cls}>
-          <RelicGlyph id={tag.relicId} size={13} />
-          {RELICS[tag.relicId]?.name || "信物"}
-        </span>
-      );
-    case "clue":
-      return (
-        <span className={cls}>
-          <AdvClueGlyph size={13} />
-          限定卡线索
-        </span>
-      );
-    case "extraCard":
-      return (
-        <span className={cls}>
-          <AdvCardBackGlyph size={13} />
-          下一包 +{tag.amount} 张
-        </span>
-      );
-    case "battle":
-      return (
-        <span className={cls + " is-battle"}>
-          <SpellGroupGlyph group="start" size={13} />
-          开战
+        <span className="evm-cost-pill">
+          <AdvCardBackGlyph size={12} />
+          <span>{tag.label || `多余重复卡 ×${tag.amount || 1}`}</span>
         </span>
       );
     default:
@@ -162,66 +263,80 @@ function TagChip({ tag, side, byId }) {
   }
 }
 
-function ChoiceCard({ choice, index, byId, disabled, onPick }) {
-  const costs = Array.isArray(choice.costs) ? choice.costs : [];
-  const rewards = Array.isArray(choice.rewards) ? choice.rewards : [];
+function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick }) {
+  const upfrontCosts = (Array.isArray(choice.costs) ? choice.costs : []).filter(
+    (t) =>
+      t &&
+      !t.penalty &&
+      (t.kind === "coins" || t.kind === "spell" || t.kind === "dupCost") &&
+      (t.kind !== "coins" || Number(t.amount) > 0),
+  );
   const enabled = choice.enabled !== false && !choice.disabled;
   const reason = choice.reason || choice.disabledReason || null;
-  const chance = choice.chance;
+  const disclosed = choice.disclosedAffix || null;
+
   return (
-    <li className="ev-choice-item" style={{ "--i": index }}>
+    <li className={"evm-choice-item" + (picked ? " is-picked" : "") + (receded ? " is-receded" : "")} style={{ "--i": index }}>
       <button
         type="button"
-        className={
-          "ev-choice" +
-          (!enabled ? " is-locked" : "") +
-          (choice.recommended ? " is-recommended" : "") +
-          (rewards.some((t) => t.kind === "battle") ? " is-battle" : "")
-        }
+        className={[
+          "evm-choice",
+          !enabled ? "is-locked" : "",
+          picked ? "is-picked" : "",
+          receded ? "is-receded" : "",
+          disclosed ? `is-disclosed rank-${disclosed.rank}` : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
         disabled={disabled || !enabled}
         onClick={(e) => onPick(choice, e.currentTarget)}
-        aria-describedby={!enabled && reason ? `ev-reason-${choice.id}` : undefined}
+        aria-describedby={!enabled && reason ? `evm-reason-${choice.id}` : undefined}
       >
-        <span className="ev-choice-head">
-          <span className="ev-choice-key" aria-hidden="true">{index + 1}</span>
-          <b className="ev-choice-label"><CoinText text={choice.label || ""} /></b>
-          {chance != null && chance < 100 && (
-            <span className="ev-chance" aria-label={`成功率 ${chance}%`}>
-              <small className="ev-chance-label">成功率</small>
-              {chance}
-              <small>%</small>
+        <span className="evm-choice-head">
+          <span className={"evm-choice-key" + (picked ? " is-picked" : "")} aria-hidden="true">
+            {picked ? <Check size={15} strokeWidth={3} /> : index + 1}
+          </span>
+          <span className="evm-choice-titles">
+            <b className="evm-choice-label">
+              {disclosed && (
+                <span className={"evm-disclosed-rank rank-" + disclosed.rank}>
+                  <AffixGlyphV4 id={disclosed.id} size={13} />
+                  <span>{disclosed.rank}</span>
+                </span>
+              )}
+              <CoinText text={choice.label || ""} />
+            </b>
+            {disclosed && choice.sublabel && (
+              <span className="evm-choice-sub">
+                <CoinText text={choice.sublabel} />
+              </span>
+            )}
+          </span>
+
+          {(upfrontCosts.length > 0 || choice.recommended) && (
+            <span className={"evm-choice-trail" + (upfrontCosts.length > 0 ? " has-costs" : "")}>
+              {upfrontCosts.map((t, i) => (
+                <UpfrontCostPill key={`c${i}`} tag={t} byId={byId} />
+              ))}
+              {choice.recommended && (
+                <span
+                  className="evm-scale-hint"
+                  title="黄金天秤微微倾斜"
+                  aria-label="黄金天秤微微倾斜"
+                >
+                  <FairyCrownGlyph size={14} />
+                </span>
+              )}
             </span>
           )}
         </span>
-        {(costs.length > 0 || rewards.length > 0) && (
-          <span className="ev-tags">
-            {costs.map((t, i) => (
-              <TagChip key={`c${i}`} tag={t} side="cost" byId={byId} />
-            ))}
-            {rewards.map((t, i) => (
-              <TagChip key={`r${i}`} tag={t} side="reward" byId={byId} />
-            ))}
-          </span>
-        )}
-        {rewards
-          .filter((t) => t.kind === "relic" && RELICS[t.relicId]?.text)
-          .map((t) => (
-            <span key={t.relicId} className="ev-note">
-              <RelicGlyph id={t.relicId} size={13} />
-              <span><CoinText text={RELICS[t.relicId].text} /></span>
-            </span>
-          ))}
-        {choice.continues && enabled && <span className="ev-continues">→ 下一幕</span>}
+
         {!enabled && reason && (
-          <span className="ev-reason" id={`ev-reason-${choice.id}`}>
-            <PackSealGlyph size={13} />
-            <CoinText text={reason} />
-          </span>
-        )}
-        {choice.recommended && (
-          <span className="ev-fairy" title="011 黄金天秤：最优抉择">
-            <FairyCrownGlyph size={14} />
-            黄金天秤
+          <span className="evm-choice-foot">
+            <span className="evm-reason" id={`evm-reason-${choice.id}`}>
+              <PackSealGlyph size={13} />
+              <CoinText text={reason} />
+            </span>
           </span>
         )}
       </button>
@@ -229,7 +344,97 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
   );
 }
 
-/* Gains from an outcome (API outcome = { text, delta, won } or a flat delta). */
+/* Smooth in-modal Target Card Picker for affix grant / upgrade / EXP / alt-art choices. */
+function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfirm }) {
+  const candidates = Array.isArray(choice?.targetCandidates) ? choice.targetCandidates : [];
+  const chosen = candidates.find((c) => c.cardId === selectedId) || candidates[0] || null;
+
+  return (
+    <div className="evm-picker">
+      <div className="evm-picker-head">
+        <button
+          type="button"
+          className="evm-picker-back"
+          disabled={busy}
+          onClick={() => {
+            playClick();
+            onBack();
+          }}
+        >
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>返回重选</span>
+        </button>
+        <div className="evm-picker-titles">
+          <span className="evm-picker-eyebrow">{choice.targetPrompt || "选择目标卡牌"}</span>
+          <b className="evm-picker-choice">{choice.label}</b>
+        </div>
+      </div>
+
+      <div className="evm-picker-grid" role="radiogroup" aria-label={choice.targetPrompt || "选择目标卡牌"}>
+        {candidates.map((c) => {
+          const isSelected = chosen?.cardId === c.cardId;
+          return (
+            <button
+              key={c.cardId}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              className={"evm-cand" + (isSelected ? " is-selected" : "") + (c.inDeck ? " is-deck" : "")}
+              disabled={busy}
+              onClick={() => {
+                playClick();
+                onSelect(c.cardId);
+              }}
+            >
+              <span className="evm-cand-top">
+                <Thumb id={c.cardId} variant={c.hasAlt ? "alt" : "normal"} className="evm-cand-thumb" />
+                <span className="evm-cand-badges">
+                  {c.inDeck && <em className="evm-cand-deck">出战</em>}
+                  {c.hasAlt && <em className="evm-cand-alt">全幅</em>}
+                  <em className={"evm-cand-rank r-" + String(c.rank || "D").toLowerCase()}>{c.rank}</em>
+                </span>
+              </span>
+              <b className="evm-cand-name">{c.name}</b>
+              <span className="evm-cand-hint">{c.hint}</span>
+              {c.affixes?.length > 0 && (
+                <span className="evm-cand-affixes">
+                  {c.affixes.slice(0, 2).map((a) => (
+                    <span key={a.id} className={"evm-mini-ax rank-" + a.rank}>
+                      <AffixGlyphV4 id={a.id} size={11} />
+                      <span>{a.name} {a.rank}</span>
+                    </span>
+                  ))}
+                </span>
+              )}
+              {isSelected && (
+                <span className="evm-cand-check" aria-hidden="true">
+                  <Check size={13} strokeWidth={3} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="evm-picker-foot">
+        <button
+          type="button"
+          className="gi-btn gi-btn--lg evm-confirm-btn"
+          disabled={busy || !chosen}
+          onClick={(e) => {
+            if (!chosen) return;
+            onConfirm(choice, chosen.cardId, e.currentTarget);
+          }}
+        >
+          <JourneyCompassGlyph size={18} />
+          <span>{busy ? "结算中…" : chosen ? `确认选择「${chosen.name}」` : "请先选一张卡"}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* Gains from an outcome (works for both v4 spell-engine & v7 journey-story-events). */
 function outcomeGains(outcome) {
   const d = outcome?.delta || outcome || {};
   const coins = Number(d.coins) || 0;
@@ -237,76 +442,249 @@ function outcomeGains(outcome) {
   const cards = Array.isArray(d.cards) ? d.cards : [];
   let packs = Array.isArray(d.packs) ? d.packs : [];
   if (!packs.length && d.freePacks && typeof d.freePacks === "object") {
-    packs = Object.entries(d.freePacks).flatMap(([id, n]) => Array.from({ length: Math.max(0, Number(n) || 0) }, () => id));
+    packs = Object.entries(d.freePacks).flatMap(([id, n]) =>
+      Array.from({ length: Math.max(0, Number(n) || 0) }, () => id),
+    );
   }
-  return { coins, luck, cards, packs };
+  const affixChanges = Array.isArray(outcome?.affixChanges)
+    ? outcome.affixChanges
+    : Array.isArray(d.affixChanges)
+      ? d.affixChanges
+      : [];
+  const highlights = Array.isArray(outcome?.highlights)
+    ? outcome.highlights
+    : Array.isArray(d.highlights)
+      ? d.highlights
+      : [];
+  return { coins, luck, cards, packs, affixChanges, highlights };
 }
 
-function OutcomePanel({ result, byId, onNext }) {
+function OutcomePanel({ result, byId, onNext, onOpenMap }) {
   const btnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(raf);
   }, []);
+
   const { outcome, ended, battle } = result;
   const won = outcome?.won;
   const g = outcomeGains(outcome);
-  const hasGain = g.coins !== 0 || g.luck !== 0 || g.cards.length || g.packs.length;
-  const label = !ended ? "继续" : battle ? "迎战" : "离开";
+  const stampText = outcome?.stamp || (won === true ? "大有收获" : won === false ? "略有波折" : "抉择落定");
+  const nonAffixHighlights = g.highlights.filter((h) => h.kind !== "affix");
+  const altHighlightedIds = new Set(
+    nonAffixHighlights.filter((h) => h.kind === "altArt" && h.cardId).map((h) => String(h.cardId)),
+  );
+  const displayCards = g.cards.filter((c) => !(c.variant === "alt" && altHighlightedIds.has(String(c.id))));
+  const hasGain =
+    g.coins !== 0 ||
+    g.luck !== 0 ||
+    displayCards.length > 0 ||
+    g.packs.length > 0 ||
+    g.affixChanges.length > 0 ||
+    nonAffixHighlights.length > 0;
+  const label = !ended ? "继续前行" : battle ? "亮牌迎战" : "收下启程";
+
   return (
-    <div className={"ev-outcome gi-paper" + (won === true ? " is-won" : won === false ? " is-lost" : "")} role="status">
-      {won != null && <span className="ev-outcome-stamp">{won ? "成功" : "失手"}</span>}
-      <p className="ev-outcome-text">
-        <CoinText text={outcome?.text || "什么也没有发生。"} />
+    <div
+      className={"evm-outcome gi-paper" + (won === true ? " is-won" : won === false ? " is-lost" : "")}
+      role="status"
+    >
+      <span className="evm-outcome-stamp">{stampText}</span>
+      <p className="evm-outcome-text">
+        <CoinText text={outcome?.text || "你完成了这次抉择。"} />
       </p>
-      {hasGain ? (
-        <div className="ev-gains">
+
+      {/* Spotlight banner for newly granted / upgraded sub-affixes */}
+      {g.affixChanges.length > 0 && (
+        <div className="evm-affix-showcase">
+          {g.affixChanges.map((item, idx) => {
+            const rank = item.affix?.rank || "A";
+            const upgraded = item.action === "upgraded" && item.previousRank;
+            return (
+              <div key={`${item.cardId}-${item.affix?.id}-${idx}`} className={"evm-ax-card rank-" + rank}>
+                <Thumb id={item.cardId} className="evm-ax-thumb" />
+                <div className="evm-ax-body">
+                  <div className="evm-ax-top">
+                    <span className="evm-ax-cardname">{item.cardName || cardName(byId, item.cardId)}</span>
+                    <span className={"evm-ax-badge rank-" + rank}>
+                      {upgraded ? `${item.previousRank} → ${rank}` : `新觉醒 · ${rank}`}
+                    </span>
+                  </div>
+                  <div className="evm-ax-line">
+                    <AffixGlyphV4 id={item.affix?.id} size={16} />
+                    <b>{item.affix?.name}</b>
+                    <span>{item.affix?.text}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Rich reward chips: alt-art, EXP, eggs, sanctuaries, buffs, coins, vouchers, cards */}
+      {hasGain && (
+        <div className="evm-gains">
+          {nonAffixHighlights.map((h, i) => (
+            <span
+              key={`h${i}`}
+              className={"evm-gain is-hi is-hi-" + (h.kind || "buff")}
+              style={{ "--i": i }}
+            >
+              {h.cardId ? (
+                <Thumb id={h.cardId} variant={h.kind === "altArt" ? "alt" : "normal"} className="evm-gain-thumb" />
+              ) : h.kind === "altArt" ? (
+                <RainbowPrismGlyph size={15} />
+              ) : h.kind === "exp" ? (
+                <GrowthSproutGlyph size={15} />
+              ) : h.kind === "egg" ? (
+                <MasterEggGlyph size={15} />
+              ) : h.kind === "sanctuary" ? (
+                <HourglassGlyph size={15} />
+              ) : h.kind === "relic" ? (
+                <RelicGlyph id="countdown" size={15} />
+              ) : (
+                <StreakFlameGlyph size={15} />
+              )}
+              <span className="evm-gain-copy">
+                <b>{h.label}</b>
+                {h.detail && <small>{h.detail}</small>}
+              </span>
+            </span>
+          ))}
           {g.coins !== 0 && (
-            <span className={"ev-gain is-coins" + (g.coins < 0 ? " is-minus" : "")}>
+            <span
+              className={"evm-gain is-coins" + (g.coins < 0 ? " is-minus" : " is-coin-gain")}
+              style={{ "--i": nonAffixHighlights.length }}
+            >
               <Coins value={Math.abs(g.coins)} sign={g.coins > 0 ? "+" : "−"} size="sm" />
             </span>
           )}
           {g.luck !== 0 && (
-            <span className={"ev-gain" + (g.luck < 0 ? " is-minus" : "")}>
+            <span
+              className={"evm-gain" + (g.luck < 0 ? " is-minus" : "")}
+              style={{ "--i": nonAffixHighlights.length + (g.coins !== 0 ? 1 : 0) }}
+            >
               <GreedRingGlyph size={15} />
-              奇运 {g.luck > 0 ? "+" : "−"}
-              {Math.abs(g.luck)}
+              <span>奇运 {g.luck > 0 ? "+" : "−"}{Math.abs(g.luck)}</span>
             </span>
           )}
           {g.packs.map((p, i) => (
-            <span key={`p${i}`} className="ev-gain">
+            <span
+              key={`p${i}`}
+              className="evm-gain is-pack"
+              style={{ "--i": nonAffixHighlights.length + i + 1 }}
+            >
               <AdvTicketGlyph size={15} />
-              {packTitle(p)}券
+              <b>{packTitle(p)}券 ×1</b>
             </span>
           ))}
-          {g.cards.map((c, i) => (
-            <span key={`c${i}`} className="ev-gain is-card" style={{ "--i": i }}>
-              <Thumb id={c.id} variant={c.variant} />
-              <small>{cardName(byId, c.id)}</small>
+          {displayCards.map((c, i) => (
+            <span
+              key={`c${i}`}
+              className={"evm-gain is-card" + (c.variant === "alt" ? " is-alt-card" : "")}
+              style={{ "--i": nonAffixHighlights.length + g.packs.length + i + 1 }}
+            >
+              <Thumb id={c.id} variant={c.variant} className="evm-gain-thumb" />
+              <span className="evm-gain-copy">
+                <b>{cardName(byId, c.id)}</b>
+                {c.variant === "alt" && <small>全幅异画</small>}
+              </span>
             </span>
           ))}
         </div>
-      ) : null}
-      <button ref={btnRef} type="button" className={"gi-btn gi-btn--lg ev-next-btn" + (battle ? " gi-btn--coral" : "")} onClick={onNext}>
-        {battle && <SpellGroupGlyph group="start" size={20} />}
-        {label}
-      </button>
+      )}
+
+      {ended && outcome?.unlocksMap && onOpenMap ? (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+          <button
+            ref={btnRef}
+            type="button"
+            className="gi-btn gi-btn--lg evm-next-btn"
+            style={{ flex: "1 1 220px" }}
+            onClick={() => {
+              playClick();
+              onOpenMap(outcome.unlockedSiteId || null);
+            }}
+          >
+            <IslandMapGlyph size={18} />
+            <span>
+              {outcome.unlockedSiteName
+                ? `前往「地图」挑战：${outcome.unlockedSiteName}`
+                : "前往「地图」探索常驻小游戏"}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="gi-btn gi-btn--night gi-btn--lg"
+            onClick={onNext}
+          >
+            <span>稍后再去</span>
+          </button>
+        </div>
+      ) : (
+        <button
+          ref={btnRef}
+          type="button"
+          className={
+            "gi-btn gi-btn--lg evm-next-btn" +
+            (battle ? " gi-btn--coral" : !ended ? " gi-btn--sea" : "")
+          }
+          onClick={onNext}
+        >
+          {battle && <SpellGroupGlyph group="start" size={20} />}
+          <span>{label}</span>
+          {!ended && <ChevronRight size={19} aria-hidden="true" />}
+        </button>
+      )}
     </div>
   );
 }
 
-export default function EventStage({ event, byId, coins = null, onChoose, onClose }) {
+/**
+ * @param {{
+ *   event: any,
+ *   byId: ReadonlyMap<string, any> | null,
+ *   coins?: number | null,
+ *   onChoose?: (choiceId: string, el: HTMLElement | null, targetCardId?: string | null) => Promise<any>,
+ *   onClose?: () => void,
+ *   onOpenMap?: () => void,
+ * }} props
+ */
+export default function EventStage({ event, byId, coins = null, onChoose, onClose, onOpenMap = null }) {
   const [view, setView] = useState(event || null);
-  const [phase, setPhase] = useState("choose"); // choose | pending | outcome
+  const [phase, setPhase] = useState("choose"); // choose | committing | resolving | outcome
+  const [committingChoiceId, setCommittingChoiceId] = useState(null);
+  const [pickingChoice, setPickingChoice] = useState(null);
+  const [selectedTargetId, setSelectedTargetId] = useState(null);
   const [result, setResult] = useState(null);
+  const [purseDelta, setPurseDelta] = useState(null);
+  const [heroPulse, setHeroPulse] = useState(null);
   const [error, setError] = useState("");
-  const [artFailed, setArtFailed] = useState(false);
   const phaseRef = useRef("choose");
   const closeRef = useRef(null);
   const listRef = useRef(null);
+  const modalRef = useRef(null);
+  const timersRef = useRef([]);
+  const mountedRef = useRef(true);
   phaseRef.current = phase;
 
-  /* Adopt a new prop only while choosing (an ended event keeps its view). */
+  const scheduleTimer = (fn, ms) => {
+    const id = setTimeout(fn, ms);
+    timersRef.current.push(id);
+    return id;
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      for (const id of timersRef.current) clearTimeout(id);
+      timersRef.current = [];
+    };
+  }, []);
+
+  /* Adopt a new prop only while choosing (an ended event keeps its outcome view). */
   useEffect(() => {
     if (!event) return;
     setView((cur) => {
@@ -314,10 +692,6 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
       return phaseRef.current === "choose" ? event : cur;
     });
   }, [event]);
-
-  useEffect(() => {
-    setArtFailed(false);
-  }, [view?.cardId]);
 
   useEffect(() => {
     const prevFocus = document.activeElement;
@@ -337,14 +711,29 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== "Escape" || phaseRef.current === "pending") return;
-      e.preventDefault();
-      playClick();
-      onClose?.();
+      if (e.key === "Escape") {
+        if (phaseRef.current === "committing" || phaseRef.current === "resolving") return;
+        e.preventDefault();
+        playClick();
+        if (pickingChoice) {
+          setPickingChoice(null);
+          return;
+        }
+        onClose?.();
+        return;
+      }
+      if (phaseRef.current === "choose" && !pickingChoice && /^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        const buttons = listRef.current?.querySelectorAll("button.evm-choice:not(:disabled)");
+        if (buttons && buttons[idx]) {
+          e.preventDefault();
+          buttons[idx].click();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, pickingChoice]);
 
   const steps = Math.max(1, Number(view?.steps) || 1);
   const step = Math.max(1, Math.min(steps, Number(view?.step) || 1));
@@ -352,27 +741,85 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
 
   if (!view) return null;
 
-  async function pick(choice, el) {
+  async function executeChoice(choice, targetCardId, el) {
     if (phase !== "choose" || choice.enabled === false || !onChoose) return;
+    const origin = anchorPointOf(el);
+    const reduced = prefersReducedMotion();
     playClick();
     setError("");
-    setPhase("pending");
+    setCommittingChoiceId(choice.id);
+    setHeroPulse("commit");
+    setPhase("committing");
+
+    // Tactile lock-in beat so the player feels their decision stamp before outcome unfolds
+    if (!reduced) {
+      await new Promise((resolve) => scheduleTimer(resolve, 240));
+      if (!mountedRef.current) return;
+    }
+
+    setPhase("resolving");
     try {
-      const res = await onChoose(choice.id, el);
+      const res = await onChoose(choice.id, origin, targetCardId || null);
+      if (!mountedRef.current) return;
       const outcome = res?.outcome || null;
       const ended = Boolean(res?.ended);
-      const battle = res?.battle || (ended && (choice.rewards || []).some((t) => t.kind === "battle")) || null;
+      const battle = res?.battle || (ended && (choice.startsBattle || (choice.rewards || []).some((t) => t.kind === "battle"))) || null;
+      setPickingChoice(null);
+      setSelectedTargetId(null);
+      setCommittingChoiceId(null);
       setResult({ outcome, ended, next: res?.event || null, battle, choiceId: choice.id });
       setPhase("outcome");
+
       const g = outcomeGains(outcome);
-      if (outcome?.won === false || g.coins < 0) playBubbleMistake();
-      else if (g.coins > 0 || g.cards.length || g.packs.length || g.luck > 0) playGainMaterialize();
-      else playPageTurn();
+      if (g.coins !== 0) {
+        setPurseDelta({ amount: g.coins, id: Date.now() });
+        scheduleTimer(() => {
+          if (mountedRef.current) setPurseDelta(null);
+        }, 1250);
+      }
+
+      const nextPulse = outcome?.won === false || g.coins < 0 ? "lost" : "won";
+      setHeroPulse(nextPulse);
+      scheduleTimer(() => {
+        if (mountedRef.current) setHeroPulse(null);
+      }, 650);
+
+      if (g.affixChanges.length > 0) {
+        const topRank = g.affixChanges.some((a) => a.affix?.rank === "SS")
+          ? "SS"
+          : g.affixChanges.some((a) => a.affix?.rank === "S")
+            ? "S"
+            : "A";
+        playAffixLine(topRank, { exclusive: topRank === "SS", index: 0 });
+      } else if (outcome?.won === false || g.coins < 0) {
+        playBubbleMistake();
+      } else if (g.coins > 0 || g.cards.length || g.packs.length || g.highlights.length) {
+        playGainMaterialize();
+      } else {
+        playPageTurn();
+      }
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(err?.message || "这条路走不通，请稍后再试。");
       playLockedTap();
+      setCommittingChoiceId(null);
+      setHeroPulse(null);
       setPhase("choose");
     }
+  }
+
+  function handleChoiceTap(choice, el) {
+    if (phase !== "choose" || choice.enabled === false) return;
+    const cands = Array.isArray(choice.targetCandidates) ? choice.targetCandidates : [];
+    if (choice.targetMode && cands.length > 0) {
+      playClick();
+      setError("");
+      setPickingChoice(choice);
+      setSelectedTargetId(cands[0].cardId);
+      modalRef.current?.scrollTo?.({ top: 180, behavior: "smooth" });
+      return;
+    }
+    void executeChoice(choice, null, el);
   }
 
   function next() {
@@ -384,88 +831,100 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
     const nextView = result.next || event;
     if (nextView) setView(nextView);
     setResult(null);
+    setPickingChoice(null);
+    setSelectedTargetId(null);
     setPhase("choose");
     playPageTurn();
+    modalRef.current?.scrollTo?.({ top: 0, behavior: "smooth" });
     requestAnimationFrame(() => listRef.current?.querySelector("button:not(:disabled)")?.focus({ preventScroll: true }));
   }
 
   const kind = view.kind || "daily";
-  const glyph = (KIND_GLYPH[kind] || KIND_GLYPH.daily)(64);
-  const hasArt = Boolean(view.cardId) && !artFailed;
+  const tier = view.tier || (kind === "ambush" ? "twist" : kind === "reserved" ? "rare" : "common");
+  const tierLabel = view.tierLabel || KIND_LABEL[kind] || "岛屿奇遇";
+  const mood = view.mood || (kind === "ambush" ? "danger" : kind === "gamble" ? "casino" : kind === "reserved" ? "mystic" : "gold");
   const card = view.cardId ? byId?.get?.(String(view.cardId)) : null;
+  const hasDisclosedChoices = choices.some((c) => Boolean(c.disclosedAffix));
 
   return (
-    <div className={"ev-stage is-" + kind} role="dialog" aria-modal="true" aria-label={`奇遇 · ${view.title}`}>
-      <div className="ev-backdrop" aria-hidden="true" />
+    <div
+      className={"evm-overlay is-mood-" + mood + " is-tier-" + tier}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`岛屿奇遇 · ${view.title}`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && phase !== "committing" && phase !== "resolving") {
+          playClick();
+          onClose?.();
+        }
+      }}
+    >
+      <article className="evm-modal" ref={modalRef}>
+        {/* TOP HALF: Illustrated Card Art Banner + Story */}
+        <HeroArtBanner
+          cardId={view.cardId}
+          card={card}
+          mood={mood}
+          tier={tier}
+          tierLabel={tierLabel}
+          step={step}
+          steps={steps}
+          coins={coins}
+          purseDelta={purseDelta}
+          heroPulse={heroPulse}
+          phase={phase}
+          ended={Boolean(result?.ended)}
+          closeRef={closeRef}
+          onClose={onClose}
+        />
 
-      <header className="ev-top">
-        <div className="ev-top-left">
-          <span className="gi-eyebrow">{(view.mode && MODE_LABEL[view.mode]) || "奇遇"}</span>
-          <span className="ev-kind">
-            {(KIND_GLYPH[kind] || KIND_GLYPH.daily)(14)}
-            {KIND_LABEL[kind] || "奇遇"}
-          </span>
+        <div className="evm-content" key={`${view.id}-${step}`}>
+          <section className="evm-story-head">
+            {view.subtitle && <span className="evm-subtitle">{view.subtitle}</span>}
+            <h2 className="gi-title evm-title">{view.title}</h2>
+            <p className="evm-narration">
+              <CoinText text={view.narration || ""} />
+            </p>
+          </section>
+
+          {/* BOTTOM HALF: Pure Decisions / Target Card Picker / Outcome */}
+          <section className="evm-decision-zone">
+            {phase === "outcome" && result ? (
+              <OutcomePanel result={result} byId={byId} onNext={next} onOpenMap={onOpenMap} />
+            ) : pickingChoice ? (
+              <TargetPickerPanel
+                choice={pickingChoice}
+                selectedId={selectedTargetId}
+                busy={phase === "committing" || phase === "resolving"}
+                onSelect={setSelectedTargetId}
+                onBack={() => setPickingChoice(null)}
+                onConfirm={(c, tid, el) => executeChoice(c, tid, el)}
+              />
+            ) : (
+              <>
+                <div className="evm-decision-head">
+                  <span className="gi-eyebrow">{hasDisclosedChoices ? "择一铭刻" : "做出你的抉择"}</span>
+                </div>
+                <ol className="evm-choices" ref={listRef} aria-label="你的选择">
+                  {choices.map((c, i) => (
+                    <ChoiceCard
+                      key={c.id}
+                      choice={c}
+                      index={i}
+                      byId={byId}
+                      disabled={phase !== "choose"}
+                      picked={committingChoiceId === c.id}
+                      receded={Boolean(committingChoiceId && committingChoiceId !== c.id)}
+                      onPick={handleChoiceTap}
+                    />
+                  ))}
+                </ol>
+                {error && <p className="evm-error" role="alert">{error}</p>}
+              </>
+            )}
+          </section>
         </div>
-        <ol className={"ev-steps" + (steps <= 1 ? " is-single" : "")} aria-label={`第 ${step} / ${steps} 幕`}>
-          {Array.from({ length: steps }, (_, i) => (
-            <li key={i} className={i < step - 1 ? "is-past" : i === step - 1 ? "is-now" : ""} />
-          ))}
-        </ol>
-        <div className="ev-top-right">
-          <span className="adv-purse" data-coin-target="pulse" aria-label={coins == null ? "钱包" : `当前金币 ${coins}`}>
-            <Coin size="sm" />
-            {coins != null && <b>{Number(coins).toLocaleString("zh-CN")}</b>}
-          </span>
-          <button
-            ref={closeRef}
-            type="button"
-            className="adv-close"
-            disabled={phase === "pending"}
-            onClick={() => {
-              playClick();
-              onClose?.();
-            }}
-            aria-label={result?.ended ? "离开" : "暂离（可在商店旅途条继续）"}
-          >
-            <X size={16} aria-hidden="true" />
-            <span>{result?.ended ? "离开" : "暂离"}</span>
-          </button>
-        </div>
-      </header>
-
-      <div className="ev-layout">
-        <figure className={"ev-art" + (hasArt ? " has-art" : " is-pattern")}>
-          {hasArt ? (
-            <img src={displayURL(view.cardId, "normal")} alt={card?.name || ""} draggable="false" onError={() => setArtFailed(true)} />
-          ) : (
-            <span className="ev-art-glyph" aria-hidden="true">{glyph}</span>
-          )}
-          {card && (
-            <figcaption className="ev-art-tag">
-              <i>№ {card.number || card.id}</i>
-              {card.name}
-            </figcaption>
-          )}
-        </figure>
-
-        <section className="ev-story" key={`${view.id}-${step}`}>
-          <h2 className="gi-title ev-title">{view.title}</h2>
-          <p className="ev-narration"><CoinText text={view.narration || ""} /></p>
-
-          {phase === "outcome" && result ? (
-            <OutcomePanel result={result} byId={byId} onNext={next} />
-          ) : (
-            <>
-              <ol className="ev-choices" ref={listRef} aria-label="你的选择">
-                {choices.map((c, i) => (
-                  <ChoiceCard key={c.id} choice={c} index={i} byId={byId} disabled={phase !== "choose"} onPick={pick} />
-                ))}
-              </ol>
-              {error && <p className="ev-error" role="alert">{error}</p>}
-            </>
-          )}
-        </section>
-      </div>
+      </article>
     </div>
   );
 }

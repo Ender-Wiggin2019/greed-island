@@ -3,6 +3,8 @@ import { Check, ChevronRight, Sparkles } from "lucide-react";
 import StoryIcon from "./StoryIcon";
 import { getStoryTheme } from "../utils/story-themes";
 import { playAffixSelect, playClick } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/card-stories.css";
 
 export default function CardStoryNotes({
@@ -12,6 +14,7 @@ export default function CardStoryNotes({
   onVisitSeries,
   context = "detail",
 }) {
+  const { t, tx } = useI18n();
   const groups = (progress || []).filter((group) => Object.hasOwn(group.members, cardId));
   const [selectedId, setSelectedId] = useState(null);
   const selected = groups.find((group) => group.id === selectedId) || groups[0];
@@ -19,7 +22,7 @@ export default function CardStoryNotes({
   if (!selected) {
     return fallback ? (
       <div className={`card-story-fallback is-${context}`}>
-        <p className="card-story-caption">{fallback}</p>
+        <p className="card-story-caption">{tx(fallback)}</p>
       </div>
     ) : null;
   }
@@ -40,14 +43,14 @@ export default function CardStoryNotes({
         <div className="card-story-eyebrow">
           <span className="card-story-eyebrow-title">
             <Sparkles size={12} aria-hidden="true" />
-            所属系列
+            {t("所属系列")}
           </span>
-          {groups.length > 1 && <span className="card-story-eyebrow-hint">共 {groups.length} 组 · 点选切换</span>}
+          {groups.length > 1 && <span className="card-story-eyebrow-hint">{t("共 {n} 组 · 点选切换", { n: groups.length })}</span>}
         </div>
       )}
 
       {groups.length > 1 && (
-      <div className="card-story-tags" role="group" aria-label="所属收藏系列">
+      <div className="card-story-tags" role="group" aria-label={t("所属收藏系列")}>
         {groups.map((group) => {
           const theme = getStoryTheme(group.id);
           const complete = group.total > 0 && group.owned >= group.total;
@@ -72,9 +75,9 @@ export default function CardStoryNotes({
               </span>
               <span className="story-tag-name">
                 {isCanon && <i className="story-tag-diamond" aria-hidden="true" />}
-                {group.name}
+                {tx(group.name)}
               </span>
-              <small className="story-tag-count" aria-label={complete ? "已集齐" : undefined}>
+              <small className="story-tag-count" aria-label={complete ? t("已集齐") : undefined}>
                 {group.owned}/{group.total}
               </small>
               <span className="story-tag-meter" aria-hidden="true">
@@ -120,12 +123,12 @@ export default function CardStoryNotes({
           <div className="card-story-chronicle-meta">
             <span className="story-chronicle-kind">
               <StoryIcon name={activeTheme.icon} size={12} />
-              {selected.name}
+              {tx(selected.name)}
             </span>
             {activeComplete ? (
               <span className="story-chronicle-status is-complete">
                 <Check size={11} strokeWidth={3} aria-hidden="true" />
-                系列已集齐
+                {t("系列已集齐")}
               </span>
             ) : (
               <span className="story-chronicle-progress">
@@ -148,14 +151,14 @@ export default function CardStoryNotes({
                 onVisitSeries?.();
               }}
             >
-              <span>查看系列</span>
+              <span>{t("查看系列")}</span>
               <ChevronRight size={12} aria-hidden="true" />
             </a>
           )}
         </div>
 
         <p className="card-story-caption" aria-live="polite">
-          {selected.members[cardId]}
+          {tx(selected.members[cardId])}
         </p>
       </div>
     </div>

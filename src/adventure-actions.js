@@ -82,6 +82,7 @@ import {
 } from "./domain/widgets-engine.ts";
 import {
   advanceEventProgress,
+  applyPostEventPassives,
   findNextMainStory,
   incrementStoryPackCounter,
   journeyGaugeForPhase,
@@ -89,6 +90,12 @@ import {
   primeEventSpotlight,
   triggerJourneyEvent,
 } from "./domain/event-engine.ts";
+import {
+  buildJourneyEventView,
+  isJourneyEventState,
+  resolveJourneyEventChoice,
+  startJourneyStoryEvent,
+} from "./domain/journey-story-events.ts";
 import {
   FIRST_SPELL_PACK_COMBO,
   buildFirstSpellPackDraws,
@@ -109,6 +116,17 @@ import { islandPass } from "./island-pass.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { checkGmEasterEggUnlocks } from "./domain/gm-eggs.ts";
 import { ARMORY_TAG_IDS, hasCardTag } from "./domain/card-tags.ts";
+import {
+  buildIslandMapView,
+  getMapSiteSpec,
+  isGenericMinigameSiteId,
+  normalizeIslandMapState,
+  playAntokibaRpsRound,
+  playMapMinigameStep,
+  startAntokibaRpsMatch,
+  startMapMinigameMatch,
+  unlockIslandMapState,
+} from "./domain/island-map.ts";
 
 const DUEL_VISIBLE_CARD_IDS = new Set([
   ...ARMORY_TAG_IDS,
@@ -136,6 +154,10 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "events/trigger",
   "easter-egg/trigger",
   "gm/toy",
+  "map/rps-start",
+  "map/rps-play",
+  "map/minigame-start",
+  "map/minigame-play",
 ]);
 
 /* ---------- small helpers ---------- */
@@ -406,6 +428,10 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.storyPackCounter = Math.max(0, int(raw?.storyPackCounter ?? bookState.storyPackCounter));
   bookState.blankMapProgress = Math.max(0, int(raw?.blankMapProgress ?? bookState.blankMapProgress));
   bookState.blankMapCompleted = Boolean(raw?.blankMapCompleted ?? bookState.blankMapCompleted);
+  bookState.islandMap = normalizeIslandMapState(raw?.islandMap ?? bookState.islandMap);
+  if (owned.has("101") && !bookState.islandMap.unlocked) {
+    bookState.islandMap = unlockIslandMapState(bookState.islandMap, now, "all");
+  }
   bookState.villagerHealed = Boolean(raw?.villagerHealed ?? bookState.villagerHealed);
   bookState.discoveredEggs = Array.from(
     new Set(
@@ -534,9 +560,6 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     collection,
     spellsUsed: bookState?.spellsUsed,
   });
-  const sanitizedEvent = panel.event && Array.isArray(panel.event.choices)
-    ? { ...panel.event, choices: sanitizeEventChoicesForSpells(panel.event.choices, duelGate) }
-    : panel.event;
   const buffEval = evaluateActiveBuffs(bookState, {
     now,
     altCardIds: sets.alts,
@@ -544,6 +567,36 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     walletCoins: coins,
     basePages: evaluation.baseSlots,
   });
+  const activeDeckIds = buffEval.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+  const rawEvent = isJourneyEventState(bookState?.adventure?.event)
+    ? buildJourneyEventView(bookState.adventure.event, {
+        bookState,
+        collection,
+        owned: sets.owned,
+        alts: sets.alts,
+        activeDeck: activeDeckIds,
+        coins: Math.max(0, int(coins)),
+        mods: {
+          eventPositiveBias: buffEval.eventPositiveBias,
+          eventRewardMult: buffEval.eventRewardMult,
+          eventGaugeThresholdMult: buffEval.eventGaugeThresholdMult,
+          hasIfTvPreview: buffEval.hasIfTvPreview,
+          hasDarkJade: buffEval.hasDarkJade,
+          hasAlexandrite: buffEval.hasAlexandrite,
+          hasRulerInvite: buffEval.hasRulerInvite,
+          hasTrueSword: buffEval.hasTrueSword,
+          immuneEventNegative: buffEval.immuneEventNegative,
+          hasSignatureBoard: buffEval.hasSignatureBoard,
+          hasBlankMap: sets.owned.has("100"),
+          gmExcludedIds: bookState?.gmExcludedIds || [],
+        },
+        now,
+        random: () => 0,
+      })
+    : panel.event;
+  const sanitizedEvent = rawEvent && Array.isArray(rawEvent.choices)
+    ? { ...rawEvent, choices: sanitizeEventChoicesForSpells(rawEvent.choices, duelGate) }
+    : rawEvent;
   const severActiveV6 = Boolean(
     buffEval.pipeline?.slots?.some((s) => s.active && (s.mimicCardId ?? s.cardId) === "014") || evaluation.sever?.active,
   );
@@ -553,6 +606,22 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     cards: severActiveV6 ? (Array.isArray(bookState?.severed) ? bookState.severed.slice(0, Math.max(evaluation.sever?.slots || 0, buffEval.severCap)) : []) : [],
   };
   const t = Number(now);
+  const liveSets = sets.collectible ? sets : collectionSets(collection, byId);
+  const liveEventGauge = journeyGaugeForPhase(
+    bookState?.eventGauge,
+    bookState?.stats?.eventsDone,
+    buffEval.eventGaugeThresholdMult,
+  );
+  liveEventGauge.nextMainStoryId = findNextMainStory(
+    liveEventGauge,
+    storyFacts({
+      owned: liveSets.owned,
+      collectible: liveSets.collectible,
+      alts: liveSets.alts,
+      paidPacksCount,
+      bookState,
+    }),
+  )?.id ?? null;
   return {
     vaults: evaluation.vaults.map((v) => ({
       ...v,
@@ -576,11 +645,12 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     luckFloor: evaluation.luckFloor,
     stats: { ...(bookState?.stats || {}) },
     goldDust: panel.goldDust,
-    eventGauge: journeyGaugeForPhase(bookState?.eventGauge, bookState?.stats?.eventsDone, buffEval.eventGaugeThresholdMult),
+    eventGauge: liveEventGauge,
     activeBuffs: buffEval.badges,
     firstSpellPackOpened: Boolean(bookState?.firstSpellPackOpened),
     firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
     duelGate,
+    islandMap: buildIslandMapView(bookState?.islandMap, { ownedCardIds: sets.owned }),
     effects: {
       signpost: bookState?.effects?.signpost ? { ...bookState.effects.signpost } : null,
       nextPack: { ...(bookState?.effects?.nextPack || { extraCards: 0, unownedBoost: false }) },
@@ -1272,6 +1342,54 @@ function blankDelta() {
   return { coins: 0, luck: 0, collection: [], freePacks: {}, adventureEvents: [], cards: [], packs: [], text: "", relicEvents: [] };
 }
 
+function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
+  if (!reward) return;
+  if (reward.firstTimeChampion) {
+    if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+    if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+    if (!Array.isArray(bookState.catalogStereoUnlocked)) bookState.catalogStereoUnlocked = [];
+
+    const grantedIds = new Set();
+    const stereoId = reward.stereoCardId ? String(reward.stereoCardId) : null;
+    const canonId = reward.canonCardId ? String(reward.canonCardId) : null;
+
+    if (stereoId && byId.has(stereoId)) {
+      const hasParallax = PARALLAX_CARD_BY_ID.has(stereoId);
+      addChange(total.collection, stereoId, "alt", 1);
+      total.cards.push({ id: stereoId, variant: "alt", stereo: hasParallax });
+      if (!bookState.catalogUnlocked.includes(stereoId)) bookState.catalogUnlocked.push(stereoId);
+      if (!bookState.catalogAltUnlocked.includes(stereoId)) bookState.catalogAltUnlocked.push(stereoId);
+      if (hasParallax && !bookState.catalogStereoUnlocked.includes(stereoId)) {
+        bookState.catalogStereoUnlocked.push(stereoId);
+      }
+      grantedIds.add(stereoId);
+    }
+
+    if (canonId && !grantedIds.has(canonId) && byId.has(canonId)) {
+      addChange(total.collection, canonId, "alt", 1);
+      total.cards.push({ id: canonId, variant: "alt" });
+      if (!bookState.catalogUnlocked.includes(canonId)) bookState.catalogUnlocked.push(canonId);
+      if (!bookState.catalogAltUnlocked.includes(canonId)) bookState.catalogAltUnlocked.push(canonId);
+    }
+
+    if (int(reward.coins) > 0) {
+      total.coins += int(reward.coins);
+    }
+
+    const siteTitle = siteSpec ? `${siteSpec.name} · ${siteSpec.badgeLabel}` : "地图常驻小游戏";
+    const achLabel = siteSpec?.achievementLabel || "岛屿限定成就";
+    const cardName = (stereoId || canonId) ? (byId.get(stereoId || canonId)?.name || stereoId || canonId) : "";
+    const finishText = stereoId && PARALLAX_CARD_BY_ID.has(stereoId)
+      ? (siteSpec?.rewardMapExclusive ? "（唯一地图限定立体动画全幅）" : "（立体动画全幅）")
+      : "（全幅异画）";
+    total.text = `通关「${siteTitle}」！解锁专属成就「${achLabel}」，并赢得原著奖品「${cardName}」${finishText}${int(reward.coins) > 0 ? ` 与额外赏金 +${int(reward.coins)} 金币` : ""}！`;
+  } else if (int(reward.coins) > 0) {
+    total.coins += int(reward.coins);
+    const siteTitle = siteSpec ? siteSpec.name : "地图赛场";
+    total.text = `再次制霸「${siteTitle}」！赢得卫冕奖金 +${int(reward.coins)} 金币！`;
+  }
+}
+
 /**
  * The single dispatcher for the adventure routes (contract §8).
  * ctx = { bookState (normalized, mutated), collection, catalog, catalogById, coins, luck, paidPacksCount, now, random }
@@ -1443,7 +1561,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       const gross = int(wRes.coinsDelta);
       if (gross > 0) {
         const tax = cardId === "099" ? Math.min(gross, Math.max(0, int(wRes.meta?.taxClaim))) : 0;
-        const direct = settleWidgetCoins(bookState, cardId, gross - tax, now, wBuffMods.pipeline);
+        const honorDouble = cardId === "099" ? Boolean(wRes.meta?.vigorDoubled) : Boolean(wRes.meta?.doubleProc);
+        const direct = settleWidgetCoins(bookState, cardId, gross - tax, now, wBuffMods.pipeline, { doubleProc: honorDouble });
         const paidTax = payReturn(bookState, tax);
         const paid = direct + paidTax;
         // Lock in a partially paid bounty once. Never apply a new aura to
@@ -1456,8 +1575,18 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         }
         if (paid !== gross) {
           wRes.coinsDelta = paid;
-          const label = rebate || outstanding ? "本轮返奖，余款已保留" : "近期连续收获";
-          wRes.statusText = `${label}，实际入账 ${paid} 金币`;
+          const label = rebate || outstanding
+            ? "本轮返奖，余款已保留"
+            : wRes.meta?.vigorDoubled
+              ? "精力双倍已生效 · 近期连续收获平滑"
+              : wRes.meta?.doubleProc
+                ? "双倍触发已生效 · 近期连续收获平滑"
+                : "近期连续收获";
+          const extraNote = Object.entries(wRes.freePacks || {})
+            .filter(([, n]) => int(n) > 0)
+            .map(([pid, n]) => `，另获${findLadderPack(pid)?.name ?? "卡包"}券 ×${int(n)}`)
+            .join("");
+          wRes.statusText = `${label}，实际入账 ${paid} 金币${extraNote}`;
           wRes.rewards = wRes.rewards.filter(r => r.kind !== "coins");
           if (paid) wRes.rewards.push({ kind: "coins", amount: paid, label: `+${paid} 金币` });
           if (bookState.stats?.lastBigCoinGain === gross) bookState.stats.lastBigCoinGain = Math.max(priorPeak, paid);
@@ -1538,30 +1667,75 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
 
     case "events/trigger": {
       const eBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
+      const activeDeck = eBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+      const journeyMods = {
+        eventPositiveBias: eBuffs.eventPositiveBias,
+        eventRewardMult: eBuffs.eventRewardMult,
+        eventGaugeThresholdMult: eBuffs.eventGaugeThresholdMult,
+        hasIfTvPreview: eBuffs.hasIfTvPreview,
+        hasDarkJade: eBuffs.hasDarkJade,
+        hasAlexandrite: eBuffs.hasAlexandrite,
+        hasRulerInvite: eBuffs.hasRulerInvite,
+        hasTrueSword: eBuffs.hasTrueSword,
+        immuneEventNegative: eBuffs.immuneEventNegative,
+        hasSignatureBoard: eBuffs.hasSignatureBoard,
+        villagerCount: eBuffs.villagerCount,
+        hasBlankMap: owned.has("100"),
+        gmExcludedIds: bookState.gmExcludedIds || [],
+      };
+      const factsNow = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
+      const journeyCtx = {
+        bookState,
+        collection,
+        owned,
+        alts,
+        activeDeck,
+        coins: Math.max(0, int(coins)),
+        mods: journeyMods,
+        now,
+        random,
+        facts: factsNow,
+        battleCtx: sctx,
+      };
+      if (input.interactive && isJourneyEventState(bookState.adventure?.event)) {
+        const existingView = buildJourneyEventView(bookState.adventure.event, journeyCtx);
+        response = {
+          journey: { kind: "interactive_event", nature: bookState.adventure.event.nature, title: existingView?.title || "岛屿奇遇" },
+          event: existingView,
+          battle: null,
+          eventGauge: normalizeEventGauge(bookState.eventGauge),
+        };
+        break;
+      }
       const jRes = triggerJourneyEvent(bookState, {
-        facts: storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState }),
-        activeDeck: eBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId),
+        facts: factsNow,
+        activeDeck,
         collection,
         spellsUsed: bookState.spellsUsed,
-        mods: {
-          eventPositiveBias: eBuffs.eventPositiveBias,
-          eventRewardMult: eBuffs.eventRewardMult,
-          eventGaugeThresholdMult: eBuffs.eventGaugeThresholdMult,
-          hasIfTvPreview: eBuffs.hasIfTvPreview,
-          hasDarkJade: eBuffs.hasDarkJade,
-          hasAlexandrite: eBuffs.hasAlexandrite,
-          hasRulerInvite: eBuffs.hasRulerInvite,
-          hasTrueSword: eBuffs.hasTrueSword,
-          immuneEventNegative: eBuffs.immuneEventNegative,
-          hasSignatureBoard: eBuffs.hasSignatureBoard,
-          hasBlankMap: owned.has("100"),
-          gmExcludedIds: bookState.gmExcludedIds || [],
-        },
+        mods: journeyMods,
         tvAction: input.tvAction || "auto",
+        interactive: Boolean(input.interactive),
         battleCtx: sctx,
         now,
         random,
       });
+      if (jRes.kind === "interactive_event" || jRes.interactiveStory) {
+        const started = startJourneyStoryEvent(bookState, {
+          nature: jRes.interactiveStory ? "story" : (jRes.nature === "negative" ? "negative" : "fortune"),
+          eventId: typeof input.eventId === "string" && input.eventId ? input.eventId : null,
+          storyId: jRes.storyId || null,
+          storyCoreReward: jRes.storyCoreReward || null,
+          ctx: journeyCtx,
+        });
+        const evView = buildJourneyEventView(started, journeyCtx);
+        response = {
+          journey: jRes,
+          event: evView,
+          battle: null,
+          eventGauge: normalizeEventGauge(bookState.eventGauge),
+        };
+        break;
+      }
       if (!["tv_preview", "main_story", "tutorial_duel"].includes(jRes.kind)) {
         if (int(bookState.stats?.eventsDone) >= ECONOMY.protectedJourneys && jRes.coinsDelta > 0) {
           const healing = jRes.grantedCards.some(c => c.id === "263") ? Math.min(25, jRes.coinsDelta) : 0;
@@ -1612,6 +1786,12 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       // Prevent negative event penalties from pushing wallet below 0 (anti-softlock!)
       const safeCoinsDelta = jRes.coinsDelta < 0 ? -Math.min(coins, -jRes.coinsDelta) : jRes.coinsDelta;
       jRes.coinsDelta = safeCoinsDelta;
+      if (int(safeCoinsDelta) > 0) {
+        bookState.stats = {
+          ...(bookState.stats || {}),
+          lastBigCoinGain: Math.max(int(safeCoinsDelta), int(bookState.stats?.lastBigCoinGain)),
+        };
+      }
       total.coins += int(safeCoinsDelta);
       total.luck += int(jRes.luckDelta);
       for (const [pid, n] of Object.entries(jRes.freePacks || {})) {
@@ -1880,6 +2060,12 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           total.text += ` 护手胜利奖励 +${ECONOMY.taxWin} 金币`;
         }
       }
+      if (int(total.coins) > 0) {
+        bookState.stats = {
+          ...(bookState.stats || {}),
+          lastBigCoinGain: Math.max(int(total.coins), int(bookState.stats?.lastBigCoinGain)),
+        };
+      }
       if (res.outcome?.revengeUsed) consumeRevenge(bookState);
       if (res.ended && Array.isArray(bookState.activeOverlays) && bookState.activeOverlays.length > 0) {
         bookState.activeOverlays = bookState.activeOverlays
@@ -1897,8 +2083,162 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     }
 
     case "event/choose": {
+      if (isJourneyEventState(bookState.adventure?.event)) {
+        const evNature = bookState.adventure.event.nature;
+        const cBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
+        const activeDeck = cBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+        const cMods = {
+          eventPositiveBias: cBuffs.eventPositiveBias,
+          eventRewardMult: cBuffs.eventRewardMult,
+          eventGaugeThresholdMult: cBuffs.eventGaugeThresholdMult,
+          hasIfTvPreview: cBuffs.hasIfTvPreview,
+          hasDarkJade: cBuffs.hasDarkJade,
+          hasAlexandrite: cBuffs.hasAlexandrite,
+          hasRulerInvite: cBuffs.hasRulerInvite,
+          hasTrueSword: cBuffs.hasTrueSword,
+          immuneEventNegative: cBuffs.immuneEventNegative,
+          hasSignatureBoard: cBuffs.hasSignatureBoard,
+          villagerCount: cBuffs.villagerCount,
+          hasBlankMap: owned.has("100"),
+          gmExcludedIds: bookState.gmExcludedIds || [],
+        };
+        const factsNow = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
+        const res = resolveJourneyEventChoice(
+          bookState,
+          { choiceId: input.choiceId, targetCardId: input.targetCardId ?? null },
+          {
+            bookState,
+            collection,
+            owned,
+            alts,
+            activeDeck,
+            coins: Math.max(0, int(coins)),
+            mods: cMods,
+            now,
+            random,
+            facts: factsNow,
+            battleCtx: sctx,
+          },
+        );
+        const d = res.outcome.delta;
+        if (evNature !== "story" && int(bookState.stats?.eventsDone) >= ECONOMY.protectedJourneys && d.coins > 0) {
+          d.coins = payReturn(bookState, d.coins);
+        }
+        if (res.ended) {
+          const passiveRes = {
+            kind: "fortune",
+            title: "",
+            narration: "",
+            rewardText: "",
+            coinsDelta: 0,
+            luckDelta: 0,
+            freePacks: {},
+            grantedCards: [],
+            gate: { allowed: true, tierBlocked: 0, battleSpellsCount: 0, reason: null },
+            gauge: normalizeEventGauge(bookState.eventGauge),
+          };
+          applyPostEventPassives(bookState, passiveRes, { ...cMods, activeDeck }, owned);
+          if (passiveRes.coinsDelta > 0) {
+            const healing = passiveRes.grantedCards.some((c) => c.id === "263") ? Math.min(25, passiveRes.coinsDelta) : 0;
+            const paidPassive = evNature !== "story" && int(bookState.stats?.eventsDone) >= ECONOMY.protectedJourneys
+              ? healing + payReturn(bookState, passiveRes.coinsDelta - healing)
+              : passiveRes.coinsDelta;
+            d.coins += paidPassive;
+            if (paidPassive > 0) {
+              res.outcome.highlights.push({
+                kind: "buff",
+                cardId: passiveRes.grantedCards.some((c) => c.id === "263") ? "263" : activeDeck.includes("263") ? "263" : undefined,
+                label: healing > 0 ? `隐藏彩蛋：生病的村民痊愈 +${paidPassive} 金币` : `村民感恩 +${paidPassive} 金币`,
+                accent: "leaf",
+              });
+            }
+          }
+          for (const g of passiveRes.grantedCards) {
+            d.collection.push({ cardId: g.id, variant: g.variant, delta: 1 });
+            d.cards.push(g);
+            if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+            if (!bookState.catalogUnlocked.includes(g.id)) bookState.catalogUnlocked.push(g.id);
+            if (g.id === "101") {
+              res.outcome.highlights.push({
+                kind: "unlock",
+                cardId: "101",
+                label: "隐藏彩蛋：空白地图绘满蜕变为「详细岛屿地图」",
+                accent: "sun",
+              });
+            }
+          }
+          for (const [pid, n] of Object.entries(passiveRes.freePacks)) {
+            if (n > 0) {
+              d.freePacks[pid] = (d.freePacks[pid] || 0) + int(n);
+              for (let i = 0; i < int(n); i += 1) d.packs.push(pid);
+            }
+          }
+          const ruby = cBuffs.pipeline.byCardId.get("076");
+          if (evNature !== "story" && passiveRes.rubyMoved && ruby?.active && (bookState.unlockedPacks || []).includes("pure_slot")) {
+            const award = stampRuby(bookState, ruby.effectiveMult);
+            if (award) {
+              if (award.voucher) {
+                d.freePacks.pure_slot = (d.freePacks.pure_slot || 0) + 1;
+                d.packs.push("pure_slot");
+              }
+              res.outcome.highlights.push({
+                kind: "buff",
+                cardId: "076",
+                label: award.voucher
+                  ? `红宝石印记满格 · 赠指定包券 ×1`
+                  : `红宝石印记 +${award.added}（${award.stamps}/${ECONOMY.stampsPerVoucher}）`,
+                accent: "coral",
+              });
+            }
+          }
+          bookState.stats = {
+            ...(bookState.stats || {}),
+            eventsDone: int(bookState.stats?.eventsDone) + 1,
+          };
+          const afterCol = applyCollectionDelta(collection, d.collection);
+          const afterSets = collectionSets(afterCol, byId);
+          const gauge = journeyGaugeForPhase(
+            bookState.eventGauge,
+            bookState.stats.eventsDone,
+            cBuffs.eventGaugeThresholdMult,
+          );
+          if (bookState.stats.eventsDone >= ECONOMY.journeyCatchUpAfter) gauge.waitingSince = now;
+          gauge.nextMainStoryId = findNextMainStory(
+            gauge,
+            storyFacts({
+              owned: afterSets.owned,
+              collectible: afterSets.collectible,
+              alts: afterSets.alts,
+              paidPacksCount: ctx.paidPacksCount,
+              bookState,
+            }),
+          )?.id ?? null;
+          bookState.eventGauge = gauge;
+        }
+        mergeInto(total, d);
+        if (int(d.coins) > 0) {
+          bookState.stats = {
+            ...(bookState.stats || {}),
+            lastBigCoinGain: Math.max(int(d.coins), int(bookState.stats?.lastBigCoinGain)),
+          };
+        }
+        response = {
+          event: res.event,
+          battle: res.battle && bookState.adventure?.battle ? battleView(bookState.adventure.battle, sctx) : null,
+          outcome: res.outcome,
+          ended: res.ended,
+          eventGauge: normalizeEventGauge(bookState.eventGauge),
+        };
+        break;
+      }
       const res = chooseEvent(bookState, { choiceId: input.choiceId }, sctx);
       mergeInto(total, res.outcome?.delta);
+      if (int(res.outcome?.delta?.coins) > 0) {
+        bookState.stats = {
+          ...(bookState.stats || {}),
+          lastBigCoinGain: Math.max(int(res.outcome.delta.coins), int(bookState.stats?.lastBigCoinGain)),
+        };
+      }
       response = {
         event: res.event,
         battle: res.battle || null,
@@ -1931,6 +2271,111 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         throw ruleError("ACK_INVALID", "Unknown acknowledgement", 400);
       }
       response = {};
+      break;
+    }
+
+    case "map/rps-start": {
+      const started = startAntokibaRpsMatch(bookState.islandMap, now);
+      bookState.islandMap = started.state;
+      response = {
+        match: started.match,
+        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+      };
+      break;
+    }
+
+    case "map/rps-play": {
+      const hand = String(input.hand || "");
+      if (hand !== "rock" && hand !== "scissors" && hand !== "paper") {
+        throw ruleError("RPS_INVALID_HAND", "请选择石头、剪刀或布", 400);
+      }
+      const played = playAntokibaRpsRound(bookState.islandMap, hand, { now, random });
+      bookState.islandMap = played.state;
+      if (played.reward) {
+        applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec("antokiba_rps"));
+      }
+      response = {
+        match: played.match,
+        roundResult: played.roundResult,
+        tournamentEnded: played.tournamentEnded,
+        wonTournament: played.wonTournament,
+        reward: played.reward,
+        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+      };
+      break;
+    }
+
+    case "map/minigame-start": {
+      const siteId = String(input.siteId || "");
+      if (siteId === "antokiba_rps") {
+        const started = startAntokibaRpsMatch(bookState.islandMap, now);
+        bookState.islandMap = started.state;
+        response = {
+          siteId,
+          match: started.match,
+          islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+        };
+        break;
+      }
+      if (!isGenericMinigameSiteId(siteId)) {
+        throw ruleError("MAP_SITE_INVALID", "未找到该常驻小游戏地点", 400);
+      }
+      const started = startMapMinigameMatch(bookState.islandMap, siteId, { now, random });
+      bookState.islandMap = started.state;
+      response = {
+        siteId,
+        match: started.match,
+        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+      };
+      break;
+    }
+
+    case "map/minigame-play": {
+      const siteId = String(input.siteId || "");
+      const choice = String(input.choice || "");
+      if (siteId === "antokiba_rps") {
+        if (choice !== "rock" && choice !== "scissors" && choice !== "paper") {
+          throw ruleError("RPS_INVALID_HAND", "请选择石头、剪刀或布", 400);
+        }
+        const played = playAntokibaRpsRound(bookState.islandMap, choice, { now, random });
+        bookState.islandMap = played.state;
+        if (played.reward) {
+          applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec("antokiba_rps"));
+        }
+        response = {
+          siteId,
+          match: played.match,
+          roundResult: played.roundResult,
+          ended: played.tournamentEnded,
+          won: played.wonTournament,
+          reward: played.reward,
+          islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+        };
+        break;
+      }
+      if (!isGenericMinigameSiteId(siteId)) {
+        throw ruleError("MAP_SITE_INVALID", "未找到该常驻小游戏地点", 400);
+      }
+      const altIdsNow = new Set([...alts, ...(Array.isArray(bookState.catalogAltUnlocked) ? bookState.catalogAltUnlocked.map(String) : [])]);
+      let played;
+      try {
+        played = playMapMinigameStep(bookState.islandMap, siteId, choice, { now, random, ownedAltIds: altIdsNow });
+      } catch (err) {
+        throw ruleError("MAP_CHOICE_INVALID", err?.message || "无效的选择", 400);
+      }
+      bookState.islandMap = played.state;
+      if (played.reward) {
+        applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec(siteId));
+      }
+      response = {
+        siteId,
+        match: played.match,
+        roundLog: played.roundLog,
+        ended: played.ended,
+        won: played.won,
+        reward: played.reward,
+        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+      };
       break;
     }
 
@@ -2080,7 +2525,14 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
   const { owned, collectible, alts } = collectionSets(collection, byId);
   const cid = String(cardId || "");
   if (!owned.has(cid) || !Array.isArray(equipped)) throw ruleError("AFFIX_NOT_UNLOCKED", "这条词条还没有解锁", 400);
-  const hasAlt = alts.has(cid);
+  const altUnlocked = new Set(alts);
+  if (Array.isArray(bookState.catalogAltUnlocked)) {
+    for (const id of bookState.catalogAltUnlocked) altUnlocked.add(String(id));
+  }
+  if (Array.isArray(bookState.catalogStereoUnlocked)) {
+    for (const id of bookState.catalogStereoUnlocked) altUnlocked.add(String(id));
+  }
+  const hasAlt = altUnlocked.has(cid);
   const deduped = Array.from(new Set(equipped.map(String)));
 
   const prevV5 = normalizeCardAffixStateV5(bookState.v5Affixes?.[cid], hasAlt);
@@ -2097,19 +2549,33 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
       ...(bookState.v5Affixes || {}),
       [cid]: normalizeCardAffixStateV5({ unlocked: prevV5.unlocked, equipped: deduped }, hasAlt),
     };
+    const deck = Array.isArray(bookState.deck) ? bookState.deck : [];
     const baseEval = evaluateBookDeck({ bookState, ownedCardIds: owned, altCardIds: alts, catalogById: byId, now });
+    const prevPipe = evaluateBookPipeline({
+      deck,
+      basePages: baseEval.baseSlots,
+      cardExp: bookState.cardExp,
+      v5Affixes: bookState.v5Affixes,
+      widgets: bookState.widgets,
+      activeOverlays: bookState.activeOverlays,
+      altCardIds: altUnlocked,
+      cushionTargetId: bookState.cushionTargetId,
+      now,
+    });
     const v6Pipe = evaluateBookPipeline({
-      deck: Array.isArray(bookState.deck) ? bookState.deck : [],
+      deck,
       basePages: baseEval.baseSlots,
       cardExp: bookState.cardExp,
       v5Affixes: nextV5Map,
       widgets: bookState.widgets,
       activeOverlays: bookState.activeOverlays,
-      altCardIds: alts,
+      altCardIds: altUnlocked,
       cushionTargetId: bookState.cushionTargetId,
       now,
     });
-    if (v6Pipe.overCapacity) {
+    const prevDeficit = Math.max(0, Number((prevPipe.requiredPages - prevPipe.totalCapacity).toFixed(2)));
+    const nextDeficit = Math.max(0, Number((v6Pipe.requiredPages - v6Pipe.totalCapacity).toFixed(2)));
+    if (v6Pipe.overCapacity && (!prevPipe.overCapacity || nextDeficit > prevDeficit + 1e-6)) {
       throw ruleError("BOOK_OVER_CAPACITY", "Book! 页数不够", 409, { used: v6Pipe.requiredPages, maxCapacity: v6Pipe.totalCapacity });
     }
     bookState.v5Affixes = nextV5Map;

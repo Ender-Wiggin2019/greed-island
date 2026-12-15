@@ -185,6 +185,18 @@ test('D1 Risky Dice locks before owning 025, enforces charge cooldown, and recov
   assert.equal(recovered.status, 'rolled');
   assert.equal(recovered.user.luck, 100);
   assert.equal(recovered.user.coins, 18);
+
+  // Dark Jade (073) 大凶 windfall (+18 coins) must not be truncated to 5 coins on server!
+  now += 120_000;
+  const darkJadeRoll = await db.consumeRiskDice({
+    userId: 'dice-u1',
+    ownsDice: true,
+    now,
+    diceConfig,
+    rollFn: () => ({ nextLuck: 100, coinBonus: 18, isLucky: false }),
+  });
+  assert.equal(darkJadeRoll.status, 'rolled');
+  assert.equal(darkJadeRoll.user.coins, 36);
 });
 
 test('D1 milestone pack claim is atomic under concurrent retries and excludes free packs from paid count', async () => {

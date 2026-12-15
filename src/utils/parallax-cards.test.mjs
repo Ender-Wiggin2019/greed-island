@@ -8,11 +8,13 @@ import {
   PARALLAX_CARD_ASSETS,
   PARALLAX_RARITY_SPECS,
   STEREO_FULL_ART_ACCESS_LABEL,
+  STEREO_MAP_EXCLUSIVE_ACCESS_LABEL,
   STEREO_FULL_ART_PACK_ID,
   STEREO_FULL_ART_CATEGORY_ZH,
   getParallaxCardAsset,
   getParallaxRaritySpec,
 } from "./parallax-cards.ts";
+import { cardInPackPool, findLadderPack } from "../pack-ladder.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const PUBLIC_ROOT = path.join(REPO_ROOT, "public");
@@ -22,19 +24,24 @@ const STEREO_CATALOG_IDS = new Set(
   CARDS.filter((card) => ["S", "SS"].includes(card.rank)).map((card) => String(card.id)),
 );
 
-test("every parallax card asset maps to an authentic SS or S catalog card and ships all 3 WebP layers", () => {
+test("every parallax card asset maps to an authentic catalog card (36 S/SS pack cards + map-exclusive cards) and ships all 3 WebP layers", () => {
   const assetIds = PARALLAX_CARD_ASSETS.map((asset) => String(asset.cardId));
+  const packAssetIds = PARALLAX_CARD_ASSETS.filter((asset) => !asset.mapExclusive).map((asset) => String(asset.cardId));
+  const mapExclusiveAssets = PARALLAX_CARD_ASSETS.filter((asset) => asset.mapExclusive);
+  const stereoPack = findLadderPack(STEREO_FULL_ART_PACK_ID);
+
   assert.equal(new Set(assetIds).size, assetIds.length, "parallax card IDs must be unique");
   assert.equal(
-    assetIds.length,
+    packAssetIds.length,
     STEREO_CATALOG_IDS.size,
-    "every S/SS catalog card needs exactly one parallax asset",
+    "every S/SS catalog card needs exactly one pack parallax asset",
   );
   assert.deepEqual(
-    new Set(assetIds),
+    new Set(packAssetIds),
     STEREO_CATALOG_IDS,
-    "the parallax registry must cover exactly the catalog's S/SS cards",
+    "the pack parallax registry must cover exactly the catalog's S/SS cards",
   );
+  assert.ok(mapExclusiveAssets.some((a) => a.cardId === "083"), "083 Sword of Truth is registered as a map-exclusive stereo card");
 
   for (const asset of PARALLAX_CARD_ASSETS) {
     const card = CARDS_BY_ID.get(String(asset.cardId));
@@ -49,7 +56,16 @@ test("every parallax card asset maps to an authentic SS or S catalog card and sh
     assert.equal(STEREO_FULL_ART_PACK_ID, "stereo_art");
     assert.equal(STEREO_FULL_ART_ACCESS_LABEL, "仅限立体全幅包");
     assert.equal(STEREO_FULL_ART_CATEGORY_ZH, "立体全幅");
-    assert.ok(spec.tierLine.includes(STEREO_FULL_ART_ACCESS_LABEL), `${asset.cardId} tier should name its dedicated pack`);
+    if (asset.mapExclusive) {
+      assert.ok(spec.tierLine.includes(STEREO_MAP_EXCLUSIVE_ACCESS_LABEL), `${asset.cardId} tier should mark map-exclusive access`);
+      assert.equal(
+        cardInPackPool(card, stereoPack, { recordedCardIds: new Set([card.id]) }),
+        false,
+        `map-exclusive stereo card ${asset.cardId} must never drop from stereo_art pack`,
+      );
+    } else {
+      assert.ok(spec.tierLine.includes(STEREO_FULL_ART_ACCESS_LABEL), `${asset.cardId} tier should name its dedicated pack`);
+    }
     assert.ok(!spec.tierLine.includes("1/10"), `${asset.cardId} tier should not imply an upgrade roll`);
     assert.ok(spec.badgeText.includes("立体全幅"), `${asset.cardId} badge should include 立体全幅`);
     assert.ok(!spec.badgeText.includes("视差"), `${asset.cardId} badge should use player-facing copy`);

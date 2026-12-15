@@ -18,6 +18,7 @@ import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import { commitBookPresetDraft } from "./book-presets.ts";
 import { applyRiskDiceRoll } from "../game-rules.js";
 import { ECONOMY } from "./economy-config.ts";
+import { applyPostEventPassives, normalizeEventGauge, VILLAGER_JOURNEY_COINS } from "./event-engine.ts";
 
 test("photo payouts cap historical rewards and Blue Planet shares its treasury cap with mimicry", () => {
   const photo: WidgetEngineBookState = { deck: ["056"], stats: { lastBigCoinGain: 2_000_000 } };
@@ -243,10 +244,10 @@ test("066 view blocks new grants at three active legacy slots and reopens after 
 });
 
 test("020 心度计 deterministic clock test: midnight-to-7am zero actions awards sleep gold once per day, midnight action voids it", () => {
-  // Day 1 at 23:30 local
-  const day1Night = new Date(2026, 11, 10, 23, 30, 0).getTime();
-  // Day 2 at 08:00 local (slept through 00:00..07:00!)
-  const day2Morning = new Date(2026, 11, 11, 8, 0, 0).getTime();
+  // Day 1 at 23:30 UTC+8 (15:30 UTC)
+  const day1Night = Date.UTC(2026, 11, 10, 15, 30, 0);
+  // Day 2 at 08:00 UTC+8 (00:00 UTC — slept through UTC+8 00:00..07:00!)
+  const day2Morning = Date.UTC(2026, 11, 11, 0, 0, 0);
   const state: WidgetEngineBookState = { deck: ["020"] };
   touchSleepClockAction(state, day1Night);
 
@@ -262,9 +263,9 @@ test("020 心度计 deterministic clock test: midnight-to-7am zero actions award
     /今日安眠金已领/,
   );
 
-  // Staying up at 02:30 cancels next morning's reward!
+  // Staying up at 02:30 UTC+8 (Dec 10 18:30 UTC) cancels next morning's reward!
   const stateNightOwl: WidgetEngineBookState = { deck: ["020"] };
-  touchSleepClockAction(stateNightOwl, new Date(2026, 11, 11, 2, 30, 0).getTime());
+  touchSleepClockAction(stateNightOwl, Date.UTC(2026, 11, 10, 18, 30, 0));
   assert.equal(evaluateSleepClockStatus(stateNightOwl, day2Morning, 8).eligible, false);
 });
 
@@ -510,11 +511,12 @@ test("012 Golden Dictionary blocks self-transfer and purges depleted source from
     v5Affixes: {
       "012": { unlocked: [{ id: "insight", rank: "A" }], equipped: ["insight"] },
       "001": { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] },
+      "003": { unlocked: [{ id: "haste", rank: "S" }, { id: "wander", rank: "A" }], equipped: ["haste"] },
     },
     widgets: { "012": { cardId: "012", accrualAt: now - 8 * 3_600_000 } },
   };
-  const collection = { "012|normal": 1, "001|normal": 1, "002|normal": 2 };
-  const owned = new Set(["012", "001", "002"]);
+  const collection = { "012|normal": 1, "001|normal": 1, "002|normal": 2, "003|normal": 2 };
+  const owned = new Set(["012", "001", "002", "003"]);
 
   // Cannot transfer from 012 itself
   assert.throws(
@@ -537,6 +539,16 @@ test("012 Golden Dictionary blocks self-transfer and purges depleted source from
   assert.equal((state.deck || []).includes("001"), false);
   assert.equal(state.presets!.preset_2.deck.includes("001"), false);
   assert.ok(state.v5Affixes!["002"].unlocked.some((a) => a.id === "amplify" && a.rank === "SS"));
+
+  // Transferring the only equipped affix off 003 auto-equips its remaining unlocked affix
+  state.widgets!["012"]!.accrualAt = now - 8 * 3_600_000;
+  const okRes2 = interactWithWidget(
+    state,
+    { cardId: "012", action: "transfer_affix", cardIds: ["003"], targetCardId: "002", choice: "haste" },
+    { now, basePages: 6, ownedCardIds: owned, collection },
+  );
+  assert.equal(okRes2.ok, true);
+  assert.deepEqual(state.v5Affixes!["003"].equipped, ["wander"]);
 
   // 027 gives 6折 (40%), 098 gives 5折 (50%)
   const dState: WidgetEngineBookState = {
@@ -590,11 +602,11 @@ test("book-presets banks idle widget charges on preset swap and 020 sleep clock 
   assert.equal(state.widgets["022"].charges, 2, "2 full charges banked on preset swap");
   assert.equal(state.widgets["022"].accrualAt, now);
 
-  // 020 Sleep Clock: yesterday evening action + quiet night + 08:00 action latches eligibleDay through 09:00 action
+  // 020 Sleep Clock: yesterday evening action + quiet night + 08:00 UTC+8 action latches eligibleDay through 09:00 UTC+8 action
   const sleepState: WidgetEngineBookState = { deck: ["020"] };
-  const tYesterday = new Date(2026, 5, 9, 21, 30, 0).getTime();
-  const tMorning1 = new Date(2026, 5, 10, 8, 0, 0).getTime();
-  const tMorning2 = new Date(2026, 5, 10, 9, 0, 0).getTime();
+  const tYesterday = Date.UTC(2026, 5, 9, 13, 30, 0); // 21:30 UTC+8
+  const tMorning1 = Date.UTC(2026, 5, 10, 0, 0, 0); // 08:00 UTC+8
+  const tMorning2 = Date.UTC(2026, 5, 10, 1, 0, 0); // 09:00 UTC+8
   touchSleepClockAction(sleepState, tYesterday);
   touchSleepClockAction(sleepState, tMorning1);
   assert.equal(evaluateSleepClockStatus(sleepState, tMorning1).eligible, true);
@@ -717,4 +729,125 @@ test("003 Water Jar & 051 Dragon clearly document short-cycle scope and 003 skip
   assert.match(res.statusText, /长蓄力圣殿与奇蛋不受影响/u);
   const v012 = evaluateWidgetViews(state, { now, ownedCardIds: new Set(["003", "012"]), basePages: 6 }).find((v) => v.cardId === "012");
   assert.equal(v012?.cooldownRemainingMs, 8 * 3_600_000, "012 long sanctuary stays unaffected by 003");
+});
+
+test("035 变色龙猫 accepts passive targets like 002, rejects workbench widgets, and triggers passive hooks cleanly", () => {
+  const now = 96_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["022", "002", "035", "053", "077", "263"],
+  };
+  const ctx = { now, ownedCardIds: new Set(state.deck), basePages: 6 };
+
+  // Workbench card 022 is explicitly rejected with clear explanation
+  assert.throws(
+    () => interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "022" }, ctx),
+    (err: { code?: string; message?: string }) =>
+      err.code === "INVALID_MIMIC_TARGET" && /工作台/u.test(String(err.message || "")),
+  );
+
+  // Passive card 002 一坪的海岸线 is accepted, adds +4 extra pages, and produces no duplicate buff-035 badge keys
+  const pickShore = interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "002" }, ctx);
+  assert.equal(pickShore.ok, true);
+  assert.equal(state.widgets?.["035"]?.targetCardId, "002");
+  const shoreBuffs = evaluateActiveBuffs(state, ctx);
+  assert.equal(shoreBuffs.pipeline.byCardId.get("035")?.mimicCardId, "002");
+  assert.equal(shoreBuffs.pipeline.totalCapacity, 14); // 6 base + 4 (002) + 1 (035) + 4 (copied 002) capped at 14
+  const badgeIds = shoreBuffs.badges.map((b) => b.id);
+  assert.equal(new Set(badgeIds).size, badgeIds.length, "active buff badge IDs must stay unique");
+
+  // Mimicking 053 国王白大甲虫 doubles beetle spend payouts on paid pack opens
+  interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "053" }, ctx);
+  const packOut = onPackOpenedWidgetsHook(state, {
+    draws: [{ id: "022", variant: "normal" }],
+    ownedBefore: new Set(state.deck),
+    activeDeck: state.deck,
+    chargeCost: ECONOMY.beetleSpend,
+    isPaid: true,
+    now,
+    random: () => 0.1,
+  });
+  const creatures = 3; // 022, 035, 053
+  const expectedSingle = Math.min(ECONOMY.beetleMax, Math.max(ECONOMY.beetleMin, creatures * ECONOMY.beetlePerCreature));
+  assert.equal(packOut.bonusCoins, expectedSingle * 2);
+
+  // Mimicking 077 召唤美的绿宝石 awards 2 rare vouchers on paid alt pull
+  interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "077" }, ctx);
+  const altPackOut = onPackOpenedWidgetsHook(state, {
+    draws: [{ id: "022", variant: "alt" }],
+    ownedBefore: new Set(state.deck),
+    activeDeck: state.deck,
+    chargeCost: 100,
+    isPaid: true,
+    now,
+  });
+  assert.equal(altPackOut.bonusFreePacks.rare, 2);
+
+  // Mimicking 263 健康的村民 doubles post-event villager coins
+  interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "263" }, ctx);
+  const villagerBuffs = evaluateActiveBuffs(state, ctx);
+  assert.equal(villagerBuffs.villagerCount, 2);
+  const eventRes = {
+    kind: "fortune" as const,
+    title: "",
+    narration: "",
+    rewardText: "",
+    coinsDelta: 0,
+    luckDelta: 0,
+    freePacks: {},
+    grantedCards: [],
+    gate: { allowed: true, tierBlocked: 0 as const, battleSpellCount: 0, reason: null },
+    gauge: normalizeEventGauge(null),
+  };
+  applyPostEventPassives(state, eventRes, { activeDeck: state.deck, villagerCount: villagerBuffs.villagerCount }, ctx.ownedCardIds);
+  assert.equal(eventRes.coinsDelta, VILLAGER_JOURNEY_COINS * 2);
+});
+
+test("056 photo studio honors vigor 2x past 90 cap, 015 coin wish scales fairly with preview, 060 can deliver travel spells, and 022 previews tapered payouts", () => {
+  const now = 200_000_000;
+  const vigorOverlay = {
+    id: "vigor-test",
+    cardId: "068",
+    kind: "vigor_double_trigger" as const,
+    label: "精力爆发",
+    detail: "双倍触发",
+    accent: "coral" as const,
+    expiresAt: now + 600_000,
+    value: 1,
+  };
+
+  // 056 with lastBigCoinGain=200 and vigor active doubles the 90 single-proc cap to 180
+  const photoState: WidgetEngineBookState = {
+    deck: ["056"],
+    stats: { lastBigCoinGain: 200 },
+    activeOverlays: [vigorOverlay],
+  };
+  const photoViews = evaluateWidgetViews(photoState, { now });
+  assert.equal(photoViews[0]?.previewCoins, 180);
+  assert.equal(photoViews[0]?.vigorDoubledPreview, true);
+  const photoRes = interactWithWidget(photoState, { cardId: "056", action: "primary" }, { now, random: () => 0.5 });
+  assert.equal(photoRes.coinsDelta, 180);
+  assert.match(photoRes.statusText, /双倍触发/);
+
+  // 015 coin wish pays >= 110 base and scales with auras, exposed in evaluateWidgetViews
+  const genieState: WidgetEngineBookState = { deck: ["048", "015"] };
+  const genieView = evaluateWidgetViews(genieState, { now }).find((v) => v.cardId === "015");
+  assert.ok((genieView?.previewCoins ?? 0) >= 150, `expected boosted 015 preview >= 150, got ${genieView?.previewCoins}`);
+  const genieRes = interactWithWidget(genieState, { cardId: "015", action: "primary", choice: "coins" }, { now, random: () => 0.5 });
+  assert.equal(genieRes.coinsDelta, genieView?.previewCoins);
+
+  // 060 spell parcel can deliver travel spells (1039/1016/1009)
+  const parcelState: WidgetEngineBookState = { deck: ["060"] };
+  const parcelRes = interactWithWidget(parcelState, { cardId: "060", action: "primary", choice: "spell" }, { now, random: () => 0.01 });
+  assert.ok(["1039", "1016", "1009"].includes(parcelRes.grantedCards[0]?.id ?? ""), `expected travel spell, got ${parcelRes.grantedCards[0]?.id}`);
+
+  // 022 exposes live previewCoins and throttled=true when recentOutput is high
+  const hotTora: WidgetEngineBookState = {
+    deck: ["081", "074", "022"],
+    widgets: { "022": { cardId: "022", charges: 3, accrualAt: now } },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 2000, lastOutputAt: now },
+  };
+  const toraView = evaluateWidgetViews(hotTora, { now }).find((v) => v.cardId === "022");
+  assert.equal(toraView?.throttled, true);
+  assert.ok((toraView?.previewCoins ?? 0) > 0 && (toraView?.previewCoins ?? 0) < (toraView?.rawPreviewCoins ?? 0));
+  assert.match(toraView?.statusLine ?? "", /连续收获减缓中/);
 });

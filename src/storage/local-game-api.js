@@ -188,9 +188,9 @@ function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, overrides = und
 
 function cardForResponse(card, variant, fallbackId, extra = undefined) {
   const base = { ...(card ?? { id: fallbackId }), variant, isAltArt: variant === "alt" };
-  // A stereo finish is a property of the draw, not a third persisted
-  // collection variant. Keep the marker on every API surface that rehydrates
-  // a draw (opening response, replay, history, and admin ledger).
+  // A stereo finish is a property of the draw, not a third collection
+  // variant. Keep the marker on every API surface that rehydrates a draw
+  // (opening response, replay, history, and admin ledger).
   if (extra?.stereo === true) base.stereo = true;
   if (extra?.rolledAffixes) base.rolledAffixes = extra.rolledAffixes;
   if (extra?.affixOutcomes) base.affixOutcomes = extra.affixOutcomes;

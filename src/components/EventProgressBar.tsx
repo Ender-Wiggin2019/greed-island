@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "reac
 import { ECONOMY } from "../domain/economy-config.ts";
 import type { EventGauge } from "../domain/types.ts";
 import { MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
+import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound.js";
 
 export interface ActiveTrip {
@@ -248,6 +249,7 @@ export default function EventProgressBar({
   onTrigger,
   onResume,
 }: EventProgressBarProps) {
+  const { t, tx } = useI18n();
   const safe: EventGauge = gauge ?? {
     current: 0,
     max: 100,
@@ -272,47 +274,54 @@ export default function EventProgressBar({
 
   let tone = "idle";
   let eyebrow = safe.chapter7Journeys != null && !safe.nextMainStoryId
-    ? `第七章 · 旅途 ${safe.chapter7Journeys}/${ECONOMY.chapter7Journeys}`
-    : "岛屿旅途";
+    ? t("第七章 · 旅途 {cur}/{max}", { cur: safe.chapter7Journeys, max: ECONOMY.chapter7Journeys })
+    : t("岛屿旅途");
   let title = safe.waitingSince != null
-    ? `满 ${ECONOMY.journeyCatchUpMinutes} 分钟，收获秘宝可补满`
-    : "付费拆包、照料秘宝可推进旅途";
+    ? t("满 {mins} 分钟，收获秘宝可补满", { mins: ECONOMY.journeyCatchUpMinutes })
+    : t("付费拆包、照料秘宝可推进旅途");
   let cta = "";
   let isleKind = safe.lockedNextType || "any";
 
   if (activeTrip) {
     tone = "resume";
-    eyebrow = activeTrip.kind === "battle" ? "对决进行中" : "奇遇进行中";
-    title = activeTrip.title || (activeTrip.kind === "battle" ? "对手还在等你" : "未知之地");
-    cta = "继续";
+    eyebrow = activeTrip.kind === "battle" ? t("对决进行中") : t("奇遇进行中");
+    title = activeTrip.title
+      ? tx(activeTrip.title)
+      : t(activeTrip.kind === "battle" ? "对手还在等你" : "未知之地");
+    cta = t("继续");
     isleKind = activeTrip.kind === "battle" ? "duel" : "fortune";
   } else if (isTutorial) {
     tone = "ready";
-    eyebrow = "抵达 · 可迎战";
-    title = "河滩上的傲慢集卡客";
-    cta = "迎战";
+    eyebrow = t("抵达 · 可迎战");
+    title = t("河滩上的傲慢集卡客");
+    cta = t("迎战");
     isleKind = "duel";
   } else if (ready && nextStory) {
     tone = "ready";
-    eyebrow = "抵达 · 主线奇遇";
-    title = nextStory.title;
-    cta = "出发";
+    eyebrow = t("抵达 · 主线奇遇");
+    title = tx(nextStory.title);
+    cta = t("出发");
     isleKind = "story";
   } else if (ready) {
     tone = "ready";
-    eyebrow = charges > 1 ? `抵达小岛 · 可出发 ${charges} 次` : "抵达小岛 · 可出发";
-    title = safe.lockedNextType ? LOCKED_NEXT[safe.lockedNextType] : "前方有奇遇在等你";
-    cta = "出发";
+    eyebrow = charges > 1 ? t("抵达小岛 · 可出发 {charges} 次", { charges }) : t("抵达小岛 · 可出发");
+    title = safe.lockedNextType ? t(LOCKED_NEXT[safe.lockedNextType]) : t("前方有奇遇在等你");
+    cta = t("出发");
   } else if (safe.lockedNextType) {
-    title = LOCKED_NEXT[safe.lockedNextType];
+    title = t(LOCKED_NEXT[safe.lockedNextType]);
   }
 
   const live = tone !== "idle";
   const reached = live || rawRatio >= 1;
   const ratio = live ? 1 : rawRatio;
   const label = live
-    ? `${eyebrow}：${title}，${cta}`
-    : `${eyebrow} ${safe.current}/${safe.max}，${title}，热气球抵达小岛后可出发`;
+    ? t("{eyebrow}：{title}，{cta}", { eyebrow, title, cta })
+    : t("{eyebrow} {current}/{max}，{title}，热气球抵达小岛后可出发", {
+        eyebrow,
+        current: safe.current,
+        max: safe.max,
+        title,
+      });
 
   // One-shot "arrival" flash when the strip turns ready while on screen.
   const [arriving, setArriving] = useState(false);
@@ -363,7 +372,7 @@ export default function EventProgressBar({
         </span>
         {live ? (
           <span className="gi-trail-cta" aria-hidden="true">
-            {busy ? "出发中…" : cta}
+            {busy ? t("出发中…") : cta}
             <svg viewBox="0 0 12 12" width="12" height="12" focusable="false">
               <path d="M4 2.2 8 6l-4 3.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>

@@ -7,6 +7,7 @@ import { AffixPrismGlyph, BrassPadlockGlyph, MilestoneGlyph, TrophyCupGlyph } fr
 import { thumbURL } from "../game";
 import { getRarityTier } from "../utils/rarity";
 import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
+import { ISLAND_MAP_ACHIEVEMENTS } from "../domain/island-map.ts";
 import {
   REGISTERED_STEREO_CARD_IDS,
   normalizeStereoUnlocked,
@@ -16,6 +17,8 @@ import { getStoryTheme } from "../utils/story-themes";
 import { playAffixSelect, playClick } from "../utils/sound";
 import { stereoFinishName } from "../utils/stereo-motion.js";
 import StereoThumbnail from "./StereoThumbnail";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/stereo-collection.css";
 
 /* ============================================================================
@@ -39,6 +42,7 @@ function storyState(story) {
 const STATE_ORDER = { complete: 0, near: 1, partial: 2, empty: 3 };
 
 function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariantById, linked, onInspect }) {
+  const { t, tx } = useI18n();
   const pct = story.total > 0 ? Math.min(100, Math.round((story.owned / story.total) * 100)) : 0;
   const missing = Math.max(0, story.total - story.owned);
   const members = Object.entries(story.members);
@@ -55,8 +59,8 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
         </span>
         <span className="lp-set-main">
           <span className="lp-set-title">
-            <b>{story.name}</b>
-            {theme.category === "canon" && <i className="lp-set-canon">主线</i>}
+            <b>{tx(story.name)}</b>
+            {theme.category === "canon" && <i className="lp-set-canon">{t("主线")}</i>}
           </span>
           <span className="lp-set-strip" aria-hidden="true">
             {members.map(([id]) => {
@@ -84,9 +88,9 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
             <b>{story.owned}</b>/{story.total}
           </span>
           {state === "complete" ? (
-            <span className="lp-set-flag is-complete">已集齐</span>
+            <span className="lp-set-flag is-complete">{t("已集齐")}</span>
           ) : state === "near" ? (
-            <span className="lp-set-flag is-near">差 {missing} 张</span>
+            <span className="lp-set-flag is-near">{t("差 {n} 张", { n: missing })}</span>
           ) : null}
         </span>
         <span className="lp-set-toggle" aria-hidden="true">
@@ -96,7 +100,7 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
       </summary>
 
       <div className="lp-set-body">
-        <p className="lp-set-desc">{story.description}</p>
+        <p className="lp-set-desc">{tx(story.description)}</p>
         <ul className="lp-members">
           {members.map(([id, scene]) => {
             const card = catalogById.get(id);
@@ -116,10 +120,10 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
                 <span className="lp-member-copy">
                   <span className="lp-member-name">
                     <small>№ {card?.number ?? id}</small>
-                    <b>{found ? card?.name ?? id : "尚未收录"}</b>
-                    {found && variant === "alt" && <em className="lp-member-alt">异画</em>}
+                    <b>{found ? card?.name ?? id : t("尚未收录")}</b>
+                    {found && variant === "alt" && <em className="lp-member-alt">{t("异画")}</em>}
                   </span>
-                  {found && scene && <span className="lp-member-scene">{scene}</span>}
+                  {found && scene && <span className="lp-member-scene">{tx(scene)}</span>}
                 </span>
               </>
             );
@@ -129,7 +133,7 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
                   <button
                     type="button"
                     className="lp-member-btn"
-                    aria-label={`查看 ${card.name}`}
+                    aria-label={t("查看 {name}", { name: card.name })}
                     onClick={() => {
                       playClick();
                       onInspect(card, variant);
@@ -150,6 +154,7 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
 }
 
 function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantById, cardCatalog, onInspect }) {
+  const { t } = useI18n();
   const [filter, setFilter] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const [linkedSeries, setLinkedSeries] = useState(() =>
@@ -215,19 +220,19 @@ function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantByI
   }, [linkedSeries]);
 
   const tabs = [
-    { id: "all", label: "全部", count: enriched.length },
-    { id: "near", label: "差一点", count: counts.near },
-    { id: "complete", label: "已集齐", count: counts.complete },
+    { id: "all", label: t("全部"), count: enriched.length },
+    { id: "near", label: t("差一点"), count: counts.near },
+    { id: "complete", label: t("已集齐"), count: counts.complete },
   ];
 
   return (
     <section className="lp-section lp-sets" aria-labelledby="lp-sets-title">
       <header className="lp-section-head">
-        <h2 id="lp-sets-title">系列收藏</h2>
-        <span className="lp-section-note">集齐一组卡，点亮一枚系列奖杯</span>
+        <h2 id="lp-sets-title">{t("系列收藏")}</h2>
+        <span className="lp-section-note">{t("集齐一组卡，点亮一枚系列奖杯")}</span>
       </header>
 
-      <div className="lp-tabs" role="group" aria-label="筛选系列">
+      <div className="lp-tabs" role="group" aria-label={t("筛选系列")}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -248,7 +253,7 @@ function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantByI
 
       {visible.length === 0 ? (
         <p className="lp-empty">
-          {filter === "complete" ? "还没有集齐的系列。点开下面任意一组，看看还差哪几张。" : "暂时没有只差一两张的系列，继续拆包吧。"}
+          {filter === "complete" ? t("还没有集齐的系列。点开下面任意一组，看看还差哪几张。") : t("暂时没有只差一两张的系列，继续拆包吧。")}
         </p>
       ) : (
         <div className="lp-set-list">
@@ -277,7 +282,7 @@ function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantByI
             setShowAll(true);
           }}
         >
-          展开其余 {visible.length - FIRST_ROWS} 个系列
+          {t("展开其余 {n} 个系列", { n: visible.length - FIRST_ROWS })}
           <ChevronDown size={16} aria-hidden="true" />
         </button>
       )}
@@ -286,11 +291,12 @@ function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantByI
 }
 
 function Milestones({ milestones }) {
+  const { t } = useI18n();
   const earned = milestones.filter((m) => m.earned).length;
   return (
     <section className="lp-section" aria-labelledby="lp-medal-title">
       <header className="lp-section-head">
-        <h2 id="lp-medal-title">成就徽章</h2>
+        <h2 id="lp-medal-title">{t("成就徽章")}</h2>
         <span className="lp-section-count">
           <b>{earned}</b>/{milestones.length}
         </span>
@@ -329,6 +335,7 @@ function Milestones({ milestones }) {
 }
 
 function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
+  const { t, tx } = useI18n();
   const unlocked = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
   const catalogById = useMemo(() => new Map(cards.map((card) => [String(card.id), card])), [cards]);
   const progress = stereoProgress(unlocked);
@@ -337,21 +344,23 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
       <header className="lp-section-head stereo-register-head">
         <div>
           <span className="gi-eyebrow">STEREO REGISTER</span>
-          <h2 id="stereo-register-title">立体全幅图鉴</h2>
+          <h2 id="stereo-register-title">{t("立体全幅图鉴")}</h2>
         </div>
         <span className="lp-section-count stereo-register-count">
           <b>{progress.current}</b>/{progress.total}
         </span>
       </header>
       <p className="stereo-register-note">
-        立体全幅包独有。每张卡都有专属动画，轻点卡面即可触发。每张卡只需收录一次。
+        {t("来自立体全幅包与地图常驻挑战限定奖励。每张卡都有专属动画，轻点卡面即可触发。每张卡只需收录一次。")}
       </p>
       <div className="stereo-register-grid">
         {REGISTERED_STEREO_CARD_IDS.map((id) => {
           const card = catalogById.get(id);
           const found = unlocked.has(id) && Boolean(card);
           const asset = getParallaxCardAsset(id);
-          const label = found ? `查看 ${card.name} 的${stereoFinishName(id)}` : "未收录的立体全幅";
+          const finish = tx(stereoFinishName(id));
+          const rankCode = asset?.rarity === "sovereign-parallax" ? "SS★" : asset?.rarity === "event-parallax" ? "限定★" : "S★";
+          const label = found ? t("查看 {name} 的{finish}", { name: card.name, finish }) : asset?.mapExclusive ? t("地图限定立体全幅（无法抽包获得）") : t("未收录的立体全幅");
           return (
             <button
               key={id}
@@ -376,12 +385,12 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
                 {found ? (
                   <>
                     <b>{card.name}</b>
-                    <small>№ {card.number} · {asset?.rarity === "sovereign-parallax" ? "SS★" : "S★"} {stereoFinishName(id)}</small>
+                    <small>№ {card.number} · {rankCode} {finish}</small>
                   </>
                 ) : (
                   <>
-                    <b>立体全幅卡位</b>
-                    <small>尚未收录</small>
+                    <b>{asset?.mapExclusive ? t("地图限定立体卡位") : t("立体全幅卡位")}</b>
+                    <small>{asset?.mapExclusive ? t("地图小游戏专属") : t("尚未收录")}</small>
                   </>
                 )}
               </span>
@@ -394,7 +403,9 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
   );
 }
 
-export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, onInspect = null, stereoUnlocked = null }) {
+export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, onInspect = null, stereoUnlocked = null, mapAchievements = [] }) {
+  const { t, lang } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const collectible = cards.filter((card) => card.type !== "gm");
   const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
   const stereoStats = useMemo(() => stereoProgress(stereoIds), [stereoIds]);
@@ -415,16 +426,26 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
   const ownedOf = (list) => list.filter((card) => ownedCardIds.has(card.id)).length;
   const spellsOwned = ownedOf(spells);
   const slotsOwned = ownedOf(slots);
+  const mapAchSet = new Set(Array.isArray(mapAchievements) ? mapAchievements.map(String) : []);
+  const mapMilestones = ISLAND_MAP_ACHIEVEMENTS.map((ach) => ({
+    kind: ach.glyphKind,
+    earned: mapAchSet.has(ach.id),
+    label: t(ach.label),
+    detail: t(ach.detail),
+    value: mapAchSet.has(ach.id) ? 1 : 0,
+    goal: 1,
+  }));
   const milestones = [
-    { kind: "first", earned: copies > 0, label: "初次拆封", detail: "在玛莎多拉拆开第一包", value: copies > 0 ? 1 : 0, goal: 1 },
-    { kind: "alt", earned: alt.size > 0, label: "异画收藏者", detail: "收下第一张全幅异画", value: alt.size > 0 ? 1 : 0, goal: 1 },
-    { kind: "regular", earned: ownedCardIds.size >= 50, label: "岛上常客", detail: "收录 50 种卡", value: Math.min(50, ownedCardIds.size), goal: 50 },
-    { kind: "spell", earned: spells.length > 0 && spellsOwned === spells.length, label: "咒语精通", detail: `集齐 ${spells.length} 种咒语卡`, value: spellsOwned, goal: spells.length },
-    { kind: "pocket", earned: slots.length > 0 && slotsOwned === slots.length, label: "指定口袋完成", detail: "集齐指定口袋 000–099", value: slotsOwned, goal: slots.length },
-    { kind: "stereo-first", earned: stereoCount > 0, label: "立体初醒", detail: "收下第一张立体全幅", value: stereoCount > 0 ? 1 : 0, goal: 1 },
-    { kind: "stereo-triad", earned: stereoStats.total >= 3 && stereoCount >= 3, label: "立体三重奏", detail: "收录 3 种立体全幅", value: Math.min(3, stereoCount), goal: 3 },
-    { kind: "stereo-master", earned: stereoCount >= 5, label: "立体全幅典藏家", detail: "收录 5 种立体全幅", value: Math.min(5, stereoCount), goal: 5 },
-    { kind: "master", earned: ownedCardIds.size === collectible.length, label: "贪婪之岛典藏家", detail: "集齐全部卡种", value: ownedCardIds.size, goal: collectible.length },
+    { kind: "first", earned: copies > 0, label: t("初次拆封"), detail: t("在玛莎多拉拆开第一包"), value: copies > 0 ? 1 : 0, goal: 1 },
+    { kind: "alt", earned: alt.size > 0, label: t("异画收藏者"), detail: t("收下第一张全幅异画"), value: alt.size > 0 ? 1 : 0, goal: 1 },
+    ...mapMilestones,
+    { kind: "regular", earned: ownedCardIds.size >= 50, label: t("岛上常客"), detail: t("收录 50 种卡"), value: Math.min(50, ownedCardIds.size), goal: 50 },
+    { kind: "spell", earned: spells.length > 0 && spellsOwned === spells.length, label: t("咒语精通"), detail: t("集齐 {n} 种咒语卡", { n: spells.length }), value: spellsOwned, goal: spells.length },
+    { kind: "pocket", earned: slots.length > 0 && slotsOwned === slots.length, label: t("指定口袋完成"), detail: t("集齐指定口袋 000–099"), value: slotsOwned, goal: slots.length },
+    { kind: "stereo-first", earned: stereoCount > 0, label: t("立体初醒"), detail: t("收下第一张立体全幅"), value: stereoCount > 0 ? 1 : 0, goal: 1 },
+    { kind: "stereo-triad", earned: stereoStats.total >= 3 && stereoCount >= 3, label: t("立体三重奏"), detail: t("收录 3 种立体全幅"), value: Math.min(3, stereoCount), goal: 3 },
+    { kind: "stereo-master", earned: stereoCount >= 5, label: t("立体全幅典藏家"), detail: t("收录 5 种立体全幅"), value: Math.min(5, stereoCount), goal: 5 },
+    { kind: "master", earned: ownedCardIds.size === collectible.length, label: t("贪婪之岛典藏家"), detail: t("集齐全部卡种"), value: ownedCardIds.size, goal: collectible.length },
   ];
   const earnedMilestones = milestones.filter((m) => m.earned);
   const completedStoryCollections = storyProgress.filter((story) => story.total > 0 && story.owned >= story.total).length;
@@ -432,24 +453,24 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
   const bookPct = collectible.length ? Math.round((ownedCardIds.size / collectible.length) * 100) : 0;
 
   const trophies = [
-    { id: "book", label: "图鉴收录", value: ownedCardIds.size, total: collectible.length, tone: "sun" },
-    { id: "alt", label: "全幅异画", value: alt.size, total: collectible.length, tone: "pink" },
-    { id: "stereo", label: "立体全幅", value: stereoCount, total: stereoStats.total, tone: "stereo" },
-    { id: "sets", label: "系列集齐", value: completedStoryCollections, total: storyProgress.length, tone: "leaf" },
+    { id: "book", label: t("图鉴收录"), value: ownedCardIds.size, total: collectible.length, tone: "sun" },
+    { id: "alt", label: t("全幅异画"), value: alt.size, total: collectible.length, tone: "pink" },
+    { id: "stereo", label: t("立体全幅"), value: stereoCount, total: stereoStats.total, tone: "stereo" },
+    { id: "sets", label: t("系列集齐"), value: completedStoryCollections, total: storyProgress.length, tone: "leaf" },
   ];
 
   return (
     <section className="inner-page license-page">
       <header className="lp-hero">
         <span className="gi-eyebrow">HUNTER LICENSE</span>
-        <h1 className="gi-title">猎人通行证</h1>
+        <h1 className="gi-title">{t("猎人通行证")}</h1>
       </header>
 
       <HunterLicense
-        playerName={pass?.name || user.username || "见习收藏家"}
+        playerName={pass?.name || user.username || t("见习收藏家")}
         portraitSrc={portraits[pass?.portrait]?.src}
         playerNumber={"GI-" + number}
-        rank={stereoCount >= 5 ? "立体典藏家" : ownedCardIds.size === collectible.length ? "典藏家" : ownedCardIds.size >= 50 ? "资深收藏家" : "岛上探索者"}
+        rank={stereoCount >= 5 ? t("立体典藏家") : ownedCardIds.size === collectible.length ? t("典藏家") : ownedCardIds.size >= 50 ? t("资深收藏家") : t("岛上探索者")}
         collection={{ current: ownedCardIds.size, total: collectible.length }}
         alt={{ current: alt.size, total: collectible.length }}
         achievements={earnedMilestones}
@@ -466,15 +487,15 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
         fileName={"greed-island-" + number + ".png"}
       />
 
-      <section className="lp-trophies" aria-label="收藏总览">
-        {trophies.map((t) => {
-          const pct = t.total > 0 ? Math.min(100, Math.round((t.value / t.total) * 100)) : 0;
+      <section className="lp-trophies" aria-label={t("收藏总览")}>
+        {trophies.map((trophy) => {
+          const pct = trophy.total > 0 ? Math.min(100, Math.round((trophy.value / trophy.total) * 100)) : 0;
           return (
-            <div key={t.id} className={"lp-trophy is-" + t.tone}>
-              <span className="lp-trophy-label">{t.label}</span>
+            <div key={trophy.id} className={"lp-trophy is-" + trophy.tone}>
+              <span className="lp-trophy-label">{trophy.label}</span>
               <span className="lp-trophy-num">
-                <b>{t.value}</b>
-                <small>/{t.total}</small>
+                <b>{trophy.value}</b>
+                <small>/{trophy.total}</small>
               </span>
               <span className="lp-trophy-meter" aria-hidden="true">
                 <i style={{ width: `${pct}%` }} />
@@ -483,7 +504,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
           );
         })}
         <p className="lp-trophy-foot">
-          累计开出 <b>{copies.toLocaleString("zh-CN")}</b> 张卡 · 图鉴完成 <b>{bookPct}%</b>
+          {t("累计开出")} <b>{copies.toLocaleString(locale)}</b> {t("张卡 · 图鉴完成")} <b>{bookPct}%</b>
         </p>
       </section>
 

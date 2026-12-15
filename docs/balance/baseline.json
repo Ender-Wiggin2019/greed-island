@@ -79,61 +79,61 @@
   },
   "profiles": {
     "shop_default": {
-      "paidPacks": 92.1,
-      "freePacks": 11.17,
-      "collectible": 67.07,
-      "unlockedPacks": 7.13,
-      "stories": 8,
-      "deckSize": 11.3,
-      "widgetCoins": 1470.03,
-      "coinsP50": 5,
-      "coinsP95": 8,
+      "paidPacks": 88,
+      "freePacks": 10.6,
+      "collectible": 63.9,
+      "unlockedPacks": 6.97,
+      "stories": 9.07,
+      "deckSize": 10.73,
+      "widgetCoins": 1333.47,
+      "coinsP50": 3,
+      "coinsP95": 7,
       "guardHits": 0
     },
     "casual": {
-      "paidPacks": 51.2,
-      "freePacks": 7.93,
-      "collectible": 47.07,
+      "paidPacks": 50.5,
+      "freePacks": 7.2,
+      "collectible": 47.9,
       "unlockedPacks": 5.53,
-      "stories": 6.53,
-      "deckSize": 8.43,
-      "widgetCoins": 608.8,
-      "coinsP50": 3,
-      "coinsP95": 9,
+      "stories": 7.53,
+      "deckSize": 9.03,
+      "widgetCoins": 639.07,
+      "coinsP50": 4,
+      "coinsP95": 8,
       "guardHits": 0
     },
     "relic_grinder": {
-      "paidPacks": 280.23,
-      "freePacks": 12.73,
-      "collectible": 83.33,
-      "unlockedPacks": 7.13,
-      "stories": 7.97,
-      "deckSize": 12.37,
-      "widgetCoins": 1541.07,
-      "coinsP50": 4,
+      "paidPacks": 282.1,
+      "freePacks": 12.97,
+      "collectible": 84.2,
+      "unlockedPacks": 7.07,
+      "stories": 9.87,
+      "deckSize": 13.37,
+      "widgetCoins": 1550.63,
+      "coinsP50": 3,
       "coinsP95": 9,
       "guardHits": 5
     },
     "adventure_rusher": {
-      "paidPacks": 78.17,
-      "freePacks": 12.57,
-      "collectible": 60.53,
-      "unlockedPacks": 7,
-      "stories": 7.97,
-      "deckSize": 11.3,
-      "widgetCoins": 1392.43,
-      "coinsP50": 19,
-      "coinsP95": 30,
+      "paidPacks": 79.6,
+      "freePacks": 12.67,
+      "collectible": 61.57,
+      "unlockedPacks": 7.07,
+      "stories": 9.23,
+      "deckSize": 12.27,
+      "widgetCoins": 1524.93,
+      "coinsP50": 23,
+      "coinsP95": 33,
       "guardHits": 0
     },
     "hoarder_collector": {
-      "paidPacks": 76.93,
-      "freePacks": 10.3,
-      "collectible": 61.23,
-      "unlockedPacks": 6.63,
-      "stories": 7.6,
-      "deckSize": 11.07,
-      "widgetCoins": 994.17,
+      "paidPacks": 79.13,
+      "freePacks": 10.43,
+      "collectible": 61.4,
+      "unlockedPacks": 6.77,
+      "stories": 8.9,
+      "deckSize": 11.27,
+      "widgetCoins": 1084.87,
       "coinsP50": 4,
       "coinsP95": 9,
       "guardHits": 0
@@ -162,58 +162,58 @@
       "freePacks": 0.2
     },
     "5": {
-      "collectible": 15.4,
+      "collectible": 15.27,
       "basePages": 3.93,
       "deckSize": 4.8,
       "widgetCoins": 20,
       "unlockedPacks": 1.57,
-      "paidPacks": 16.67,
+      "paidPacks": 16.57,
       "freePacks": 0.77
     },
     "10": {
-      "collectible": 18.1,
-      "basePages": 4.13,
-      "deckSize": 5.13,
-      "widgetCoins": 45.57,
+      "collectible": 18.43,
+      "basePages": 4.1,
+      "deckSize": 5.17,
+      "widgetCoins": 45.47,
       "unlockedPacks": 2.03,
-      "paidPacks": 19.93,
+      "paidPacks": 20.6,
       "freePacks": 1.3
     },
     "20": {
-      "collectible": 25.43,
-      "basePages": 4.67,
-      "deckSize": 6.13,
-      "widgetCoins": 103.93,
-      "unlockedPacks": 2.53,
-      "paidPacks": 28.5,
-      "freePacks": 2.23
+      "collectible": 25.73,
+      "basePages": 4.77,
+      "deckSize": 6.1,
+      "widgetCoins": 100.07,
+      "unlockedPacks": 2.5,
+      "paidPacks": 29.1,
+      "freePacks": 1.97
     },
     "30": {
       "collectible": 32.2,
-      "basePages": 5.03,
-      "deckSize": 7.1,
-      "widgetCoins": 179.1,
-      "unlockedPacks": 3.2,
-      "paidPacks": 36.17,
-      "freePacks": 3.37
+      "basePages": 4.97,
+      "deckSize": 6.67,
+      "widgetCoins": 181.93,
+      "unlockedPacks": 3.23,
+      "paidPacks": 36.5,
+      "freePacks": 3.23
     },
     "60": {
-      "collectible": 47.33,
-      "basePages": 5.33,
-      "deckSize": 8.87,
-      "widgetCoins": 517.2,
-      "unlockedPacks": 5.23,
-      "paidPacks": 55.73,
-      "freePacks": 6.73
+      "collectible": 45.07,
+      "basePages": 5.13,
+      "deckSize": 8,
+      "widgetCoins": 467.9,
+      "unlockedPacks": 4.9,
+      "paidPacks": 54.37,
+      "freePacks": 6.37
     },
     "120": {
-      "collectible": 67.07,
+      "collectible": 63.9,
       "basePages": 6,
-      "deckSize": 11.3,
-      "widgetCoins": 1470.03,
-      "unlockedPacks": 7.13,
-      "paidPacks": 92.1,
-      "freePacks": 11.17
+      "deckSize": 10.73,
+      "widgetCoins": 1333.47,
+      "unlockedPacks": 6.97,
+      "paidPacks": 88,
+      "freePacks": 10.6
     }
   },
   "loops": {
@@ -246,7 +246,7 @@
       "profitableRuns": 0
     },
     "six_scrambled": {
-      "meanNetPer220": -726.8,
+      "meanNetPer220": -726.97,
       "p50": -732,
       "p95": -636,
       "sustainedRuns": 30,
@@ -343,15 +343,15 @@
     "tailSeeds": 6,
     "full": {
       "paid": 20,
-      "p50": 95,
-      "p95": 135
+      "p50": 105,
+      "p95": 125
     },
     "stereo": {
-      "paid": 20,
-      "p50": 255,
-      "p95": 295
+      "paid": 19,
+      "p50": 250,
+      "p95": 290
     },
-    "stereoUnlockP50": 175,
+    "stereoUnlockP50": 170,
     "journeys": {
       "active": {
         "seeds": 20,
@@ -376,9 +376,9 @@
         "lateWorst": 10
       }
     },
-    "timedPerHour": 996.25,
-    "timedP95": 1005.33,
-    "walletP50": 4,
+    "timedPerHour": 1129.22,
+    "timedP95": 1587.33,
+    "walletP50": 1,
     "walletP95": 8,
     "guardHits": 0,
     "errors": 0

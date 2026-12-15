@@ -823,7 +823,7 @@ test("saving after chapter 6 can reach chapter 7 without buying any packs", asyn
       schemaVersion: 6, growthVersion: 2, deck: ["022"], stats: { eventsDone: 45 },
       widgets: { "022": { cardId: "022", charges: 0, accrualAt: NOW } },
       eventGauge: { ...createEmptyEventGauge(), max: 220, waitingSince: NOW,
-        completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 6).map(s => s.id) },
+        completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 7).map(s => s.id) },
     },
   });
   for (let i = 1; i <= 7; i++) {

@@ -58,8 +58,8 @@ test("journey thresholds grow with completed trips and keep banked departures", 
   assert.equal(state.eventGauge.current, 80);
 });
 
-test("8 strictly sequential Main Story Chapters fire in exact order with ZERO stray luck rewards & weighted Ch.7 counter", () => {
-  assert.equal(MAIN_STORY_EVENTS.length, 8);
+test("10 Main Story Chapters fire in progression order (incl. early-mid RPS & endgame Dodgeball) with ZERO stray luck & weighted Ch.7 counter", () => {
+  assert.equal(MAIN_STORY_EVENTS.length, 10);
   const state = {
     eventGauge: { ...createEmptyEventGauge(), current: 100, ready: true },
     unlockedPacks: ["relic"],
@@ -102,8 +102,8 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
   incrementStoryPackCounter(state, 4);
   assert.equal(state.storyPackCounter, 0);
 
-  // Once Chapters 1..6 are done, Ch.7 requires 30 weighted pack points AFTER Ch.6 (e.g., 3x rare weight 9 + 3)!
-  state.eventGauge.completedMainStoryIds = MAIN_STORY_EVENTS.slice(0, 6).map((m) => m.id);
+  // Once Chapters 1..6 + early-mid Antokiba RPS are done, Ch.7 requires 30 weighted pack points AFTER Ch.6 (e.g., 3x rare weight 9 + 3)!
+  state.eventGauge.completedMainStoryIds = MAIN_STORY_EVENTS.slice(0, 7).map((m) => m.id);
   state.eventGauge.current = 100;
   state.eventGauge.ready = true;
   for (let i = 0; i < 3; i += 1) incrementStoryPackCounter(state, 9);
@@ -326,7 +326,7 @@ test("024 previews and rerolls cannot advance chapter 7 or grant a catch-up duri
   const state = {
     deck: ["024"], stats: { eventsDone: 45 }, pendingEventPreview: null,
     eventGauge: { ...createEmptyEventGauge(), waitingSince: 0, max: 220, current: 220, ready: true,
-      completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 6).map(s => s.id), chapter7Journeys: 5 },
+      completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 7).map(s => s.id), chapter7Journeys: 5 },
   };
   const options = { facts: { eventsDone: 45, uniqueOwned: 40, paidPacksCount: 30 }, random: () => 0.1 };
   assert.equal(triggerJourneyEvent(state, options).kind, "tv_preview");
@@ -335,4 +335,75 @@ test("024 previews and rerolls cannot advance chapter 7 or grant a catch-up duri
   const confirmed = triggerJourneyEvent(state, { ...options, tvAction: "confirm" });
   assert.equal(confirmed.gauge.chapter7Journeys, 6);
   assert.equal(confirmed.gauge.nextMainStoryId, "story_09_specified_trio");
+});
+
+test("Veteran save compatibility: old chapters never replay while key early-mid RPS and endgame Dodgeball main stories always trigger", () => {
+  const OLD_8_CHAPTERS = [
+    "story_02_wilds_forest",
+    "story_03_spell_shop",
+    "story_04_dorias_dice",
+    "story_05_binder_page_4",
+    "story_06_specified_vault",
+    "story_07_rare_auction",
+    "story_09_specified_trio",
+    "story_10_full_art_sanctuary",
+  ];
+
+  // 1. Mid-game veteran (completed old Ch.1..5, uniqueOwned=30): gets RPS immediately, NOT endgame Dodgeball yet
+  const midSave = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: OLD_8_CHAPTERS.slice(0, 5),
+    },
+    unlockedPacks: ["relic", "spell", "dorias", "pure_slot"],
+  };
+  const midRes = triggerJourneyEvent(midSave, {
+    facts: { uniqueOwned: 30, paidPacksCount: 25, eventsDone: 12 },
+    collection: {},
+    spellsUsed: {},
+    interactive: true,
+    random: () => 0.2,
+  });
+  assert.equal(midRes.kind, "main_story");
+  assert.equal(midRes.storyId, "story_antokiba_rps");
+  assert.equal(midRes.interactiveStory, true);
+  assert.equal(midRes.gauge.nextMainStoryId, null, "endgame Dodgeball stays gated until late game");
+
+  // 2. Endgame veteran (completed all old 8 chapters, uniqueOwned=72): zero old replays, triggers RPS then Dodgeball!
+  const vetSave = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: [...OLD_8_CHAPTERS],
+    },
+    unlockedPacks: ["relic", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art", "stereo_art"],
+    islandMap: undefined as unknown,
+  };
+  const trip1 = triggerJourneyEvent(vetSave, {
+    facts: { uniqueOwned: 72, altOwned: 12, paidPacksCount: 180, eventsDone: 50 },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.2,
+  });
+  assert.equal(trip1.kind, "main_story");
+  assert.equal(trip1.storyId, "story_antokiba_rps");
+  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("antokiba_rps"), true);
+  assert.equal(trip1.gauge.nextMainStoryId, "story_soufrabi_dodgeball");
+
+  vetSave.eventGauge.current = vetSave.eventGauge.max;
+  vetSave.eventGauge.ready = true;
+  const trip2 = triggerJourneyEvent(vetSave, {
+    facts: { uniqueOwned: 72, altOwned: 12, paidPacksCount: 180, eventsDone: 51 },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.2,
+  });
+  assert.equal(trip2.kind, "main_story");
+  assert.equal(trip2.storyId, "story_soufrabi_dodgeball");
+  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("soufrabi_dodgeball"), true);
+  assert.equal(trip2.gauge.nextMainStoryId, null, "all 10 main stories complete; no old chapters replay");
+  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 10);
 });

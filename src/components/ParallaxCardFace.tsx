@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef } from "react";
+import { useI18n } from "../i18n/react.jsx";
 import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
 import { playStereoMotion } from "../stereo-motion/player.js";
 import { stereoImageUrls } from "../utils/stereo-images.js";
@@ -243,12 +244,14 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   phase = 0,
   className = "",
 }) {
+  const { lang, t, tx } = useI18n();
   const images = React.useMemo(() => stereoImageUrls(asset), [asset]);
   const raritySpec = getParallaxRaritySpec(asset.rarity);
   const isSovereign = asset.rarity === "sovereign-parallax";
   const rankLimit = formatRankLimit(card);
   const motion = stereoAction(asset.cardId);
-  const badge = stereoBadge(asset.cardId, raritySpec);
+  const motionLabel = motion ? tx(motion) : "";
+  const badge = tx(stereoBadge(asset.cardId, raritySpec));
   const isAssembling = revealProgress !== null && revealProgress !== undefined && revealProgress < 0.998;
 
   const revealFrame = isAssembling
@@ -766,7 +769,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
       className={classes}
       role={interactive && artReady ? "button" : undefined}
       tabIndex={interactive && artReady ? 0 : undefined}
-      aria-label={interactive && artReady ? `${card.name} · ${badge}，轻点${motion}` : undefined}
+      aria-label={interactive && artReady ? t("{name} · {badge}，轻点{motion}", { name: card.name, badge, motion: motionLabel }) : undefined}
       data-card-id={card.id}
       data-parallax-rarity={asset.rarity}
       data-reveal-beat={revealFrame?.beat.id}
@@ -809,7 +812,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
               {animate && <canvas className="gip-art-motion" width={0} height={0} aria-hidden="true" />}
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "14%" } as React.CSSProperties}>
-                  1 · z-far 远景背幕
+                  {t("1 · z-far 远景背幕")}
                 </span>
               )}
             </div>
@@ -819,7 +822,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
               <div className="gip-depth-aura-inner" />
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "28%" } as React.CSSProperties}>
-                  2 · 中层念光场
+                  {t("2 · 中层念光场")}
                 </span>
               )}
             </div>
@@ -853,7 +856,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
               {animate && <canvas className="gip-art-motion" width={0} height={0} aria-hidden="true" />}
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "42%" } as React.CSSProperties}>
-                  3 · z-mid 透明主体 RGBA
+                  {t("3 · z-mid 透明主体 RGBA")}
                 </span>
               )}
             </div>
@@ -875,7 +878,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
               {animate && <canvas className="gip-art-motion" width={0} height={0} aria-hidden="true" />}
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "56%" } as React.CSSProperties}>
-                  4 · z-near 透明前景 RGBA
+                  {t("4 · z-near 透明前景 RGBA")}
                 </span>
               )}
             </div>
@@ -900,12 +903,12 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
                 </div>
                 <div className="gip-rank-seal">
                   <strong>{rankLimit}</strong>
-                  <span>立体全幅</span>
+                  <span>{t("立体全幅")}</span>
                 </div>
               </footer>
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "70%" } as React.CSSProperties}>
-                  5 · 铭牌与星徽层
+                  {t("5 · 铭牌与星徽层")}
                 </span>
               )}
             </div>
@@ -922,7 +925,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
               <div className="gip-outer-rim" />
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "84%" } as React.CSSProperties}>
-                  6 · GLSL 欧泊全息镀膜
+                  {t("6 · GLSL 欧泊全息镀膜")}
                 </span>
               )}
             </div>
@@ -939,11 +942,11 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
             <div className="gip-back-medallion">
               <ParallaxRarityCrest isSovereign={isSovereign} className="gip-crest-icon" />
             </div>
-            <strong className="gip-back-code">{raritySpec.code} 立体全幅</strong>
+            <strong className="gip-back-code">{raritySpec.code} {t("立体全幅")}</strong>
             <p className="gip-back-desc">
-              {raritySpec.titleZh}
+              {lang === "en" ? raritySpec.titleEn : tx(raritySpec.titleZh)}
               <br />
-              {asset.mechanismZh}
+              {lang === "en" ? asset.mechanismEn : tx(asset.mechanismZh)}
             </p>
           </div>
         </div>

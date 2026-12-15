@@ -11,6 +11,7 @@ import Dialog from "./Dialog";
 import { Coin } from "./Pack";
 import { computePocketState, STARTER_CARD_ID, TORAEMON_POCKET } from "../game-rules";
 import { thumbURL } from "../game";
+import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound";
 import "../styles/pocket.css";
 
@@ -46,6 +47,7 @@ export function getLivePocket(session, now) {
 }
 
 function PocketSlots({ pocket, compact = false }) {
+  const { t } = useI18n();
   const max = pocket.maxCharges || 3;
   const elapsedInCycle = pocket.isFull
     ? pocket.intervalMs
@@ -57,7 +59,7 @@ function PocketSlots({ pocket, compact = false }) {
   return (
     <div
       className={"pocket-slots" + (compact ? " is-compact" : "") + (pocket.isFull ? " is-full" : "")}
-      aria-label={`脱拉A梦腹袋已储存 ${pocket.charges} / ${max} 次`}
+      aria-label={t("脱拉A梦腹袋已储存 {charges} / {max} 次", { charges: pocket.charges, max })}
     >
       {Array.from({ length: max }, (_, idx) => {
         const filled = idx < pocket.charges;
@@ -71,10 +73,10 @@ function PocketSlots({ pocket, compact = false }) {
             }
             title={
               filled
-                ? `第 ${idx + 1} 份 · 已存 +${pocket.coinsPerCharge} 金币`
+                ? t("第 {idx} 份 · 已存 +{coins} 金币", { idx: idx + 1, coins: pocket.coinsPerCharge })
                 : charging
-                  ? `积蓄中 · 剩余 ${formatPocketTime(pocket.nextInMs)}`
-                  : "空腹袋位"
+                  ? t("积蓄中 · 剩余 {time}", { time: formatPocketTime(pocket.nextInMs) })
+                  : t("空腹袋位")
             }
           >
             {charging && (
@@ -104,13 +106,14 @@ export function ToraemonPocketBar({
   onVisitCard,
   onOpenStarter,
 }) {
+  const { t, lang } = useI18n();
   const [pulse, setPulse] = useState(false);
 
   useEffect(() => {
     if (!lastClaim?.ts) return;
     setPulse(true);
-    const t = setTimeout(() => setPulse(false), 1800);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setPulse(false), 1800);
+    return () => clearTimeout(timer);
   }, [lastClaim?.ts]);
 
   if (!pocket?.unlocked) {
@@ -118,14 +121,14 @@ export function ToraemonPocketBar({
       return null;
     }
     return (
-      <section className="toraemon-dock is-locked" aria-label="登岛首包引导">
+      <section className="toraemon-dock is-locked" aria-label={t("登岛首包引导")}>
         <div className="td-left">
           <div className="td-badge-icon">
             <Gift size={20} />
           </div>
           <div className="td-copy">
-            <strong>尚未拆开登岛初遇卡包</strong>
-            <span>免费拆开你的第一包贪婪之岛卡牌，领取开局金币并开启定期金币补给。</span>
+            <strong>{t("尚未拆开登岛初遇卡包")}</strong>
+            <span>{t("免费拆开你的第一包贪婪之岛卡牌，领取开局金币并开启定期金币补给。")}</span>
           </div>
         </div>
         <button
@@ -137,7 +140,7 @@ export function ToraemonPocketBar({
           }}
         >
           <Sparkles size={15} />
-          <span>立即拆开首包</span>
+          <span>{t("立即拆开首包")}</span>
         </button>
       </section>
     );
@@ -163,13 +166,13 @@ export function ToraemonPocketBar({
       ]
         .filter(Boolean)
         .join(" ")}
-      aria-label="脱拉A梦的腹袋金库"
+      aria-label={t("脱拉A梦的腹袋金库")}
     >
       <div className="td-left">
         <button
           type="button"
           className={"td-avatar" + (variant === "alt" ? " is-alt" : "")}
-          title="查看 022 脱拉A梦卡牌档案"
+          title={t("查看 022 脱拉A梦卡牌档案")}
           onClick={() => {
             playClick();
             onVisitCard?.(variant);
@@ -177,7 +180,7 @@ export function ToraemonPocketBar({
         >
           <img
             src={thumbURL(STARTER_CARD_ID, variant)}
-            alt="022 脱拉A梦"
+            alt={t("022 脱拉A梦")}
             width="54"
             height="72"
             loading="eager"
@@ -187,14 +190,14 @@ export function ToraemonPocketBar({
 
         <div className="td-copy">
           <div className="td-title-row">
-            <strong>脱拉A梦的腹袋</strong>
+            <strong>{t("脱拉A梦的腹袋")}</strong>
             {variant === "alt" && (
               <em className="td-alt-chip">
-                <Sparkles size={10} /> 异画
+                <Sparkles size={10} /> {t("异画")}
               </em>
             )}
             <span className="td-rule-pill">
-              每 {minsPerCharge} 分钟 +{pocket.coinsPerCharge} 金币 · 上限 {pocket.maxCharges} 次
+              {t("每 {mins} 分钟 +{coins} 金币 · 上限 {max} 次", { mins: minsPerCharge, coins: pocket.coinsPerCharge, max: pocket.maxCharges })}
             </span>
           </div>
 
@@ -203,12 +206,32 @@ export function ToraemonPocketBar({
             <span className="td-status-text">
               {pocket.isFull ? (
                 <b className="td-full-warn">
-                  腹袋已存满（{pocket.claimableCoins} 金币）· 领取后继续产出
+                  {t("腹袋已存满（{coins} 金币）· 领取后继续产出", { coins: pocket.claimableCoins })}
                 </b>
               ) : hasCoins ? (
+                lang === "en" ? (
+                  <>
+                    Stored <b>{pocket.claimableCoins}</b> coins · +{pocket.coinsPerCharge} in{" "}
+                    <time>{formatPocketTime(pocket.nextInMs)}</time>
+                  </>
+                ) : lang === "ja" ? (
+                  <>
+                    貯蓄 <b>{pocket.claimableCoins}</b> コイン ·{" "}
+                    <time>{formatPocketTime(pocket.nextInMs)}</time> 後に +{pocket.coinsPerCharge}
+                  </>
+                ) : (
+                  <>
+                    已存 <b>{pocket.claimableCoins}</b> 金币 ·{" "}
+                    <time>{formatPocketTime(pocket.nextInMs)}</time> 后再 +{pocket.coinsPerCharge}
+                  </>
+                )
+              ) : lang === "en" ? (
                 <>
-                  已存 <b>{pocket.claimableCoins}</b> 金币 ·{" "}
-                  <time>{formatPocketTime(pocket.nextInMs)}</time> 后再 +{pocket.coinsPerCharge}
+                  Accruing · +{pocket.coinsPerCharge} coins in <time>{formatPocketTime(pocket.nextInMs)}</time>
+                </>
+              ) : lang === "ja" ? (
+                <>
+                  貯蓄中 · <time>{formatPocketTime(pocket.nextInMs)}</time> 後に +{pocket.coinsPerCharge} コイン受取可
                 </>
               ) : (
                 <>
@@ -224,7 +247,7 @@ export function ToraemonPocketBar({
       <div className="td-actions">
         {pulse && lastClaim?.earnedCoins > 0 && (
           <span className="td-claim-toast" role="status">
-            <CheckCircle2 size={14} /> 已领取 +{lastClaim.earnedCoins} 金币！
+            <CheckCircle2 size={14} /> {t("已领取 +{coins} 金币！", { coins: lastClaim.earnedCoins })}
           </span>
         )}
 
@@ -238,8 +261,8 @@ export function ToraemonPocketBar({
             <Coin size="sm" />
             <span>
               {claiming
-                ? "正在取出…"
-                : `找脱拉A梦领取 +${pocket.claimableCoins}`}
+                ? t("正在取出…")
+                : t("找脱拉A梦领取 +{coins}", { coins: pocket.claimableCoins })}
             </span>
           </button>
         ) : (
@@ -256,7 +279,7 @@ export function ToraemonPocketBar({
                 onVisitCard?.(variant);
               }}
             >
-              拜访脱拉A梦
+              {t("拜访脱拉A梦")}
             </button>
           </div>
         )}
@@ -271,7 +294,8 @@ export function ToraemonPocketCardPanel({
   claiming = false,
   onClaim,
 }) {
-  const [claimedMsg, setClaimedMsg] = useState("");
+  const { t } = useI18n();
+  const [claimedCoins, setClaimedCoins] = useState(null);
 
   if (!pocket?.unlocked) return null;
 
@@ -282,7 +306,7 @@ export function ToraemonPocketCardPanel({
     if (claiming || !hasCoins) return;
     const res = await onClaim?.(event?.currentTarget ?? null);
     if (res?.claimed) {
-      setClaimedMsg(`✦ 从脱拉A梦的四次元腹袋取出了 +${res.earnedCoins} 金币！`);
+      setClaimedCoins(res.earnedCoins);
     }
   }
 
@@ -290,17 +314,23 @@ export function ToraemonPocketCardPanel({
     <div className={"toraemon-card-panel" + (hasCoins ? " has-coins" : "")}>
       <div className="tcp-head">
         <span className="tcp-tag">
-          <Coins size={13} /> 四次元腹袋 · 财富伙伴
+          <Coins size={13} /> {t("四次元腹袋 · 财富伙伴")}
         </span>
         <span className="tcp-cap">
-          {pocket.charges} / {pocket.maxCharges} 次
-          {pocket.isFull ? " · 已满" : ""}
+          {t("{charges} / {max} 次", { charges: pocket.charges, max: pocket.maxCharges })}
+          {pocket.isFull ? t(" · 已满") : ""}
         </span>
       </div>
 
       <p className="tcp-note">
-        {claimedMsg ||
-          `脱拉A梦每隔 ${minsPerCharge} 分钟会在腹袋里为你攒下 ${pocket.coinsPerCharge} 金币，最多储存 ${pocket.maxCharges} 次（上限 ${pocket.maxCoins} 金币）。记得常回来找它领取！`}
+        {claimedCoins != null
+          ? t("✦ 从脱拉A梦的四次元腹袋取出了 +{coins} 金币！", { coins: claimedCoins })
+          : t("脱拉A梦每隔 {mins} 分钟会在腹袋里为你攒下 {per} 金币，最多储存 {max} 次（上限 {maxCoins} 金币）。记得常回来找它领取！", {
+              mins: minsPerCharge,
+              per: pocket.coinsPerCharge,
+              max: pocket.maxCharges,
+              maxCoins: pocket.maxCoins,
+            })}
       </p>
 
       <div className="tcp-foot">
@@ -313,11 +343,11 @@ export function ToraemonPocketCardPanel({
             onClick={handleClaim}
           >
             <Coin size="sm" />
-            <span>{claiming ? "领取中…" : `从腹袋领取 +${pocket.claimableCoins} 金币`}</span>
+            <span>{claiming ? t("领取中…") : t("从腹袋领取 +{coins} 金币", { coins: pocket.claimableCoins })}</span>
           </button>
         ) : (
           <span className="tcp-countdown">
-            <Clock3 size={13} /> 下次产出还有 <time>{formatPocketTime(pocket.nextInMs)}</time>
+            <Clock3 size={13} /> {t("下次产出还有")} <time>{formatPocketTime(pocket.nextInMs)}</time>
           </span>
         )}
       </div>
@@ -336,6 +366,8 @@ export function ToraemonWalletDialog({
   onOpenStarter,
   onClose,
 }) {
+  const { t, lang } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const variant = toraemonVariant === "alt" ? "alt" : "normal";
   const hasCoins = Boolean(pocket?.unlocked && pocket.charges > 0);
   const minsPerCharge = Math.max(1, Math.round((pocket?.intervalMs || 300_000) / 60000));
@@ -346,10 +378,10 @@ export function ToraemonWalletDialog({
   }
 
   return (
-    <Dialog title={pocket?.unlocked ? "金币钱包 · 脱拉A梦腹袋" : "金币钱包"} onClose={onClose}>
+    <Dialog title={pocket?.unlocked ? t("金币钱包 · 脱拉A梦腹袋") : t("金币钱包")} onClose={onClose}>
       <div className="wallet-value" data-coin-target="pulse">
         <Coin size="lg" />
-        {Number(coins || 0).toLocaleString("zh-CN")}
+        {Number(coins || 0).toLocaleString(locale)}
       </div>
 
       {pocket?.unlocked ? (
@@ -357,15 +389,19 @@ export function ToraemonWalletDialog({
           <div className="wtb-head">
             <img
               src={thumbURL(STARTER_CARD_ID, variant)}
-              alt="022 脱拉A梦"
+              alt={t("022 脱拉A梦")}
               width="48"
               height="64"
             />
             <div>
-              <strong>A-22 脱拉A梦 · 四次元腹袋</strong>
+              <strong>{t("A-22 脱拉A梦 · 四次元腹袋")}</strong>
               <p>
-                每 {minsPerCharge} 分钟为你攒下 {pocket.coinsPerCharge} 金币，腹袋最多存{" "}
-                {pocket.maxCharges} 次（上限 {pocket.maxCoins} 金币），需亲自找它领取。
+                {t("每 {mins} 分钟为你攒下 {per} 金币，腹袋最多存 {max} 次（上限 {maxCoins} 金币），需亲自找它领取。", {
+                  mins: minsPerCharge,
+                  per: pocket.coinsPerCharge,
+                  max: pocket.maxCharges,
+                  maxCoins: pocket.maxCoins,
+                })}
               </p>
             </div>
           </div>
@@ -374,8 +410,8 @@ export function ToraemonWalletDialog({
             <PocketSlots pocket={pocket} />
             <small>
               {pocket.isFull
-                ? `已存满 ${pocket.maxCharges}/${pocket.maxCharges} 次（暂停累积）`
-                : `下次产出倒计时 ${formatPocketTime(pocket.nextInMs)}`}
+                ? t("已存满 {charges}/{max} 次（暂停累积）", { charges: pocket.maxCharges, max: pocket.maxCharges })
+                : t("下次产出倒计时 {time}", { time: formatPocketTime(pocket.nextInMs) })}
             </small>
           </div>
 
@@ -390,9 +426,9 @@ export function ToraemonWalletDialog({
               <span>
                 {hasCoins
                   ? claiming
-                    ? "正在领取…"
-                    : `立即领取 +${pocket.claimableCoins} 金币`
-                  : `积蓄中（${formatPocketTime(pocket.nextInMs)}）`}
+                    ? t("正在领取…")
+                    : t("立即领取 +{coins} 金币", { coins: pocket.claimableCoins })
+                  : t("积蓄中（{time}）", { time: formatPocketTime(pocket.nextInMs) })}
               </span>
             </button>
             <button
@@ -404,7 +440,7 @@ export function ToraemonWalletDialog({
                 onVisitCard?.(variant);
               }}
             >
-              去查看 022 脱拉A梦
+              {t("去查看 022 脱拉A梦")}
             </button>
           </div>
         </div>
@@ -413,14 +449,16 @@ export function ToraemonWalletDialog({
           <div className="wtb-head">
             <img
               src={thumbURL(STARTER_CARD_ID, variant)}
-              alt="022 脱拉A梦"
+              alt={t("022 脱拉A梦")}
               width="48"
               height="64"
             />
             <div>
-              <strong>A-22 脱拉A梦 · 当前未在 Book! 出战</strong>
+              <strong>{t("A-22 脱拉A梦 · 当前未在 Book! 出战")}</strong>
               <p>
-                022 脱拉A梦不在 Book! 里，腹袋定期产出已暂停。将其放回 Book! 即可恢复每 {minsPerCharge} 分钟积蓄金币（你也可以用其他更强产币/乘算卡替代它）。
+                {t("022 脱拉A梦不在 Book! 里，腹袋定期产出已暂停。将其放回 Book! 即可恢复每 {mins} 分钟积蓄金币（你也可以用其他更强产币/乘算卡替代它）。", {
+                  mins: minsPerCharge,
+                })}
               </p>
             </div>
           </div>
@@ -434,14 +472,14 @@ export function ToraemonWalletDialog({
                 onVisitCard?.(variant);
               }}
             >
-              前往 022 脱拉A梦详情
+              {t("前往 022 脱拉A梦详情")}
             </button>
           </div>
         </div>
       ) : (
         <div className="wallet-toraemon-box">
           <p>
-            拆开免费登岛首包后，即可领取开局金币并解锁持续的岛上金币补给。
+            {t("拆开免费登岛首包后，即可领取开局金币并解锁持续的岛上金币补给。")}
           </p>
           <button
             type="button"
@@ -452,7 +490,7 @@ export function ToraemonWalletDialog({
               onOpenStarter?.();
             }}
           >
-            <Gift size={15} /> 拆开登岛首包
+            <Gift size={15} /> {t("拆开登岛首包")}
           </button>
         </div>
       )}

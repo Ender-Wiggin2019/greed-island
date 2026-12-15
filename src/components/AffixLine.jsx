@@ -3,6 +3,9 @@ import { playAffixLine, playAffixOmen } from "../utils/sound";
 import { AffixGlyphV4, MasterEggGlyph } from "./IslandGlyphs";
 import AffixDetail from "./AffixDetail";
 import { GROWTH_DEFS } from "../book-engine";
+import { t as translate } from "../i18n/index.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/affix.css";
 
 /* ============================================================================
@@ -32,7 +35,8 @@ function RankBlock({ rank }) {
 }
 
 function StatusTag({ status, previousRank, rank }) {
-  if (status === "new") return <em className="al-tag is-new">新</em>;
+  const { t } = useI18n();
+  if (status === "new") return <em className="al-tag is-new">{t("新")}</em>;
   if (status === "upgraded") {
     return (
       <em className="al-tag is-up">
@@ -42,7 +46,7 @@ function StatusTag({ status, previousRank, rank }) {
       </em>
     );
   }
-  if (status === "duplicate") return <em className="al-tag is-dup">已有</em>;
+  if (status === "duplicate") return <em className="al-tag is-dup">{t("已有")}</em>;
   return null;
 }
 
@@ -67,11 +71,14 @@ export function AffixLine({
   className = "",
   style = undefined,
 }) {
+  const { t, tx } = useI18n();
   const [open, setOpen] = useState(false);
   if (!affix) return null;
   const toggle = onToggle || onClick;
   const exclusive = affix.kind === "exclusive";
   const layers = Number(stacks ?? (typeof growth === "number" ? growth : 0)) || 0;
+  const affixName = tx(affix.name);
+  const affixText = tx(affix.text);
   const cls = [
     "affix-line",
     `rank-${affix.rank}`,
@@ -103,7 +110,11 @@ export function AffixLine({
         role={inert ? undefined : "button"}
         tabIndex={inert ? undefined : 0}
         aria-haspopup={inert ? undefined : "dialog"}
-        aria-label={`${exclusive ? "专属" : "通用"}词条 ${affix.name} ${affix.rank}：${affix.text}`}
+        aria-label={
+          exclusive
+            ? t("专属词条 {name} {rank}：{text}", { name: affixName, rank: affix.rank, text: affixText })
+            : t("通用词条 {name} {rank}：{text}", { name: affixName, rank: affix.rank, text: affixText })
+        }
         onPointerDown={(e) => e.stopPropagation()}
         onClick={openDetail}
         onKeyDown={(e) => {
@@ -120,9 +131,9 @@ export function AffixLine({
             <AffixGlyphV4 id={affix.id} size={compact ? 15 : 18} />
           </span>
         )}
-        {exclusive && <span className="al-seal" aria-hidden="true">专</span>}
-        <span className="al-name">{affix.name}</span>
-        <span className="al-text">{affix.text}</span>
+        {exclusive && <span className="al-seal" aria-hidden="true">{t("专")}</span>}
+        <span className="al-name">{affixName}</span>
+        <span className="al-text">{affixText}</span>
         {layers > 0 && <span className="al-growth">+{layers}</span>}
         {status && status !== "exclusive" && (
           <StatusTag status={status} previousRank={affix.previousRank} rank={affix.rank} />
@@ -132,7 +143,7 @@ export function AffixLine({
             type="button"
             className={"al-socket" + (active ? " is-on" : "")}
             aria-pressed={active}
-            aria-label={active ? `卸下 ${affix.name}` : `装备 ${affix.name}`}
+            aria-label={active ? t("卸下 {name}", { name: affixName }) : t("装备 {name}", { name: affixName })}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
@@ -140,7 +151,7 @@ export function AffixLine({
             }}
           >
             <i aria-hidden="true" />
-            <span>{active ? "装备中" : "装备"}</span>
+            <span>{active ? t("装备中") : t("装备")}</span>
           </button>
         ) : (
           !inert && (
@@ -182,12 +193,13 @@ export function AffixGems({ affixes = [], max = 4 }) {
 
 /** Universal affixes as die-cut glyph chips in their rank colour (exclusive lines are skipped). */
 export function AffixChips({ affixes = [], max = 2, size = 12, className = "" }) {
+  const { tx } = useI18n();
   const list = affixes.filter((a) => a && a.kind !== "exclusive").slice(0, max);
   if (list.length === 0) return null;
   return (
     <span className={("affix-chips " + className).trim()} aria-hidden="true">
       {list.map((a, i) => (
-        <i key={a.id + i} className={`ax-chip rank-${a.rank}${a.boosted ? " is-boosted" : ""}`} title={`${a.name} ${a.rank} · ${a.text}`}>
+        <i key={a.id + i} className={`ax-chip rank-${a.rank}${a.boosted ? " is-boosted" : ""}`} title={`${tx(a.name)} ${a.rank} · ${tx(a.text)}`}>
           <AffixGlyphV4 id={a.id} size={size} />
         </i>
       ))}
@@ -200,11 +212,12 @@ export function AffixChips({ affixes = [], max = 2, size = 12, className = "" })
 /** Short badge text for a growthView: "Lv.N", eggs "蛋" until they hatch ("破壳"). */
 export function growthBadgeText(growth) {
   if (!growth) return "";
-  if (growth.egg) return growth.awakened ? "破壳" : "蛋";
+  if (growth.egg) return growth.awakened ? translate("破壳") : translate("蛋");
   return `Lv.${growth.level}`;
 }
 
 export function GrowthBadge({ growth, className = "" }) {
+  const { t } = useI18n();
   if (!growth) return null;
   const cls = [
     "gx-badge",
@@ -215,9 +228,12 @@ export function GrowthBadge({ growth, className = "" }) {
     .filter(Boolean)
     .join(" ");
   return (
-    <span className={cls} aria-label={growth.egg ? (growth.awakened ? "已破壳觉醒" : "孵化中") : `等级 ${growth.level}/${growth.maxLevel}`}>
+    <span
+      className={cls}
+      aria-label={growth.egg ? (growth.awakened ? t("已破壳觉醒") : t("孵化中")) : t("等级 {level}/{max}", { level: growth.level, max: growth.maxLevel })}
+    >
       {growth.egg && <MasterEggGlyph size={11} hatched={growth.awakened} />}
-      <b>{growthBadgeText(growth)}</b>
+      <b>{growth.egg ? (growth.awakened ? t("破壳") : t("蛋")) : `Lv.${growth.level}`}</b>
     </span>
   );
 }
@@ -233,26 +249,32 @@ export function GrowthBar({ growth, className = "" }) {
 }
 
 /** One line for the next step: next level's effect, the hatch reward, or the awakened effect. */
-function growthNextLine(growth) {
+function growthNextLine(growth, { t, tx }) {
   const def = GROWTH_DEFS[growth.cardId];
   if (!def) return "";
-  if (growth.awakened) return def.awakenText || def.perLevel?.[def.perLevel.length - 1] || "";
-  if (growth.egg) return def.awakenText ? `破壳后：${def.awakenText}` : "";
+  if (growth.awakened) return tx(def.awakenText || def.perLevel?.[def.perLevel.length - 1] || "");
+  if (growth.egg) return def.awakenText ? t("破壳后：{text}", { text: tx(def.awakenText) }) : "";
   const next = def.perLevel?.[growth.level];
-  return next ? `Lv.${growth.level + 1}：${next}` : "";
+  return next ? `Lv.${growth.level + 1}: ${tx(next)}` : "";
 }
 
 /** Badge + label + exp / next + bar + one next-step line. */
 export function GrowthMeter({ growth, compact = false, className = "" }) {
+  const { t, tx } = useI18n();
   if (!growth) return null;
-  const line = growthNextLine(growth);
+  const line = growthNextLine(growth, { t, tx });
   const count = growth.nextExp == null ? `${growth.exp}` : `${growth.exp}/${growth.nextExp}`;
+  const label = tx(growth.label);
   return (
     <div className={["gx-meter", growth.egg ? "is-egg" : "", growth.awakened ? "is-awake" : "", compact ? "is-compact" : "", className].filter(Boolean).join(" ")}>
       <div className="gx-row">
         <GrowthBadge growth={growth} />
-        <span className="gx-label">{growth.egg ? (growth.awakened ? "已觉醒" : `孵化 · ${growth.label}`) : `${growth.label} · ${growth.level}/${growth.maxLevel} 级`}</span>
-        <b className="gx-count">{growth.awakened && growth.egg ? "满" : count}</b>
+        <span className="gx-label">
+          {growth.egg
+            ? (growth.awakened ? t("已觉醒") : t("孵化 · {label}", { label }))
+            : t("{label} · {level}/{max} 级", { label, level: growth.level, max: growth.maxLevel })}
+        </span>
+        <b className="gx-count">{growth.awakened && growth.egg ? t("满") : count}</b>
       </div>
       <GrowthBar growth={growth} />
       {line && <small className="gx-next">{line}</small>}

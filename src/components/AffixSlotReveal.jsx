@@ -20,6 +20,8 @@ import { AffixLine } from "./AffixLine";
 import { AffixGlyphV4 } from "./IslandGlyphs";
 import { AFFIX_RANK_ORDER, UNIVERSAL_AFFIX_LIST } from "../book-engine";
 import { playAffixLine, playAffixOmen, playDiceRollTick } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 
 const SPIN_MS = { D: 560, B: 760, A: 1020, S: 1560, SS: 2200 };
 const AFTER_MS = { D: 200, B: 260, A: 380, S: 560, SS: 760 };
@@ -48,6 +50,7 @@ function tickPlan(total) {
 }
 
 export default function AffixSlotReveal({ lines = [], rate = 1, skip = false, playKey = "", onLand, onDone }) {
+  const { tx } = useI18n();
   const [landed, setLanded] = useState(0);
   const [spin, setSpin] = useState(null); // { index, face, tick, omen }
   const rowRefs = useRef([]);
@@ -154,7 +157,7 @@ export default function AffixSlotReveal({ lines = [], rate = 1, skip = false, pl
                 </span>
               )}
               <span className="as-reel-name">
-                {face ? <span key={"n" + spin.tick}>{face.name}</span> : null}
+                {face ? <span key={"n" + spin.tick}>{tx(face.name)}</span> : null}
               </span>
             </span>
           </div>

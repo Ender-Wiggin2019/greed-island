@@ -2,6 +2,8 @@ import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { acquireScrollLock } from "../utils/scroll-lock.js";
 import { playClick } from "../utils/sound.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 
 export interface WidgetSheetProps {
   /** Card number shown on the plate (e.g. "013"). */
@@ -25,6 +27,7 @@ export interface WidgetSheetProps {
  * pick-lists never nest scroll areas and the main button stays reachable.
  */
 export default function WidgetSheet({ number, title, ariaLabel, subtitle, accent = "sun", onClose, children, footer, className = "" }: WidgetSheetProps) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -64,7 +67,7 @@ export default function WidgetSheet({ number, title, ariaLabel, subtitle, accent
             {number && <span className="gi-dev-no">{number}</span>}
             <h2 className="gi-wsheet-title">{title}</h2>
           </div>
-          <button type="button" className="gi-wsheet-close" aria-label="关闭" onClick={close} disabled={!onClose}>
+          <button type="button" className="gi-wsheet-close" aria-label={t("关闭")} onClick={close} disabled={!onClose}>
             <X size={20} />
           </button>
         </header>

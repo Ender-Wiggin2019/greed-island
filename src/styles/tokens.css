@@ -128,6 +128,20 @@
   --font-num: "GI Numeral", "GI Display", ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   --font-shout: "GI Shout", "GI Numeral", system-ui, sans-serif;
   --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Native typography per locale: authentic Japanese kana/kanji & crisp English Island Pop display */
+:root[lang="ja"] {
+  --font-display: "Hiragino Kaku Gothic StdN", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "GI Display", sans-serif;
+  --font-body: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+:root[lang="en"] {
+  --font-display: "GI Numeral", "GI Display", ui-rounded, "SF Pro Rounded", "Segoe UI", system-ui, sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+}
+
+:root {
 
   /* Legacy aliases — older rules keep working while they migrate. */
   --bg: var(--night-800);
@@ -306,4 +320,48 @@
 
 @media (prefers-reduced-motion: reduce) {
   :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
+}
+
+/* Trilingual die-cut sticker language switcher pill (中文 / 日本語 / EN) */
+.gi-lang-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  border: var(--line) solid var(--ink-900);
+  background: var(--night-900);
+  box-shadow: var(--pop-1);
+}
+.gi-lang-pill-btn {
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-pill);
+  min-height: 30px;
+  padding: 0 11px;
+  background: transparent;
+  color: var(--on-night-2);
+  font: 700 13px/1 var(--font-body);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), transform var(--dur-1);
+}
+.gi-lang-pill.is-compact .gi-lang-pill-btn {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.gi-lang-pill-btn:hover:not(.is-active) {
+  color: var(--cream);
+  background: var(--panel-hi);
+}
+.gi-lang-pill-btn.is-active {
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: inset 0 2px var(--sun-hi);
+}
+.gi-lang-pill-btn:focus-visible {
+  outline: 2px solid var(--sea-hi);
+  outline-offset: 2px;
 }

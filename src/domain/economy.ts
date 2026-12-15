@@ -57,16 +57,24 @@ export function stampRuby(book: Book, multiplier: number) {
 
 // Only links that reach a producing card raise the threshold. Walk left to
 // right, so a cycle, a disabled slot or an isolated amplifier adds nothing.
-const amplifiers = new Set(["048","001","081","074","040","062","058","7018","unnumbered-antique-clock"]);
-const producers = new Set(["006","008","009","022","046","056","069","078","093","099","097","585","015","060","020"]);
+const amplifiers = new Set(["048","001","081","074","040","062","058","7018","unnumbered-antique-clock","030"]);
+const producers = new Set(["006","008","009","022","046","069","078","093","099","097","585"]);
+export function isProductionThrottledWidget(id: string) {
+  return producers.has(id);
+}
 export function productionDepth(pipe: BookPipelineResult) {
   const depths = new Map<string, number>();
+  const effectiveRole = new Map<string, string>();
+  for (const slot of pipe.slots) {
+    effectiveRole.set(slot.cardId, slot.mimicCardId ?? slot.cardId);
+  }
   let best = 0;
   for (const slot of pipe.slots) {
     if (!slot.active) continue;
     let depth = 0;
     for (const edge of pipe.auraLinks) {
-      if (edge.toCardId !== slot.cardId || !amplifiers.has(edge.fromCardId)) continue;
+      const role = effectiveRole.get(edge.fromCardId) ?? edge.fromCardId;
+      if (edge.toCardId !== slot.cardId || !amplifiers.has(role)) continue;
       const previous = depths.get(edge.fromCardId);
       if (previous !== undefined) depth = Math.max(depth, previous + 1);
     }
@@ -90,11 +98,33 @@ export function payProduction(book: Book, amount: number, now: number, pipe: Boo
   return curve(state.recentOutput) - curve(old);
 }
 
-export function settleWidgetCoins(book: Book, id: string, amount: number, now: number, pipe: BookPipelineResult) {
+export function settleWidgetCoins(
+  book: Book,
+  id: string,
+  amount: number,
+  now: number,
+  pipe: BookPipelineResult,
+  opts?: { doubleProc?: boolean },
+) {
   if (id === "076" || id === "089") return payReturn(book, amount);
-  return producers.has(id) ? payProduction(book, amount, now, pipe) : amount;
+  if (!producers.has(id)) return amount;
+  // Double-proc (e.g. 068 vigor potion, fortune sub-affix, 058 retrigger) settles
+  // the single base harvest through the curve and pays a true 2x so the curve
+  // never silently swallows the player's consumable burst.
+  if (opts?.doubleProc && amount >= 2) {
+    const base = Math.round(amount / 2);
+    return payProduction(book, base, now, pipe) * 2;
+  }
+  return payProduction(book, amount, now, pipe);
 }
 
-export function previewWidgetCoins(book: Book, id: string, amount: number, now: number, pipe: BookPipelineResult) {
-  return settleWidgetCoins({ economy: normalizeEconomy(book.economy) }, id, amount, now, pipe);
+export function previewWidgetCoins(
+  book: Book,
+  id: string,
+  amount: number,
+  now: number,
+  pipe: BookPipelineResult,
+  opts?: { doubleProc?: boolean },
+) {
+  return settleWidgetCoins({ economy: normalizeEconomy(book.economy) }, id, amount, now, pipe, opts);
 }

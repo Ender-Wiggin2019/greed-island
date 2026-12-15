@@ -6,6 +6,10 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import "./i18n/init.js";
+import { t as tStatic, tx as txStatic } from "./i18n/index.js";
+import { useI18n } from "./i18n/react.jsx";
+import { getCommunityItems } from "./i18n/community-links.js";
 import { previewPack, settleTornPack } from "../shared/storage/pack-checkout.js";
 import { recoverOpening } from "../shared/storage/opening-recovery.js";
 import { createRoot } from "react-dom/client";
@@ -20,6 +24,7 @@ import PackCounter, { Coin } from "./components/Pack";
 import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
 import GrowthReport, { GrowthToast } from "./components/GrowthReport";
 import { diffCardGrowth, mergeGrowthEntries } from "./domain/card-growth.ts";
+import { tvPreviewVisualForNature } from "./domain/journey-story-events.ts";
 import FlyFxLayer from "./components/FlyFxLayer.tsx";
 import { CoinText } from "./components/CoinText";
 import { celebrateCoins, holdCoins, releaseCoins } from "./utils/coin-fx";
@@ -31,7 +36,7 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
-import { HelpSealGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph, IslandMapGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import ShopGuide from "./components/ShopGuide";
 import { shouldBlockLeave } from "./utils/leave-guard";
@@ -56,6 +61,7 @@ import LiveWorkbench from "./widgets/LiveWorkbench.tsx";
 import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
+import IslandMap from "./components/IslandMap";
 import PackUnlockBanner from "./components/PackUnlockBanner";
 import OpeningLedger from "./components/OpeningLedger";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
@@ -141,7 +147,7 @@ const basePages = {
   license: { title: "通行证", art: "passport" },
 };
 
-const validPages = new Set([...Object.keys(basePages), "album", "admin", "recover", "help", "card-adjustments"]);
+const validPages = new Set([...Object.keys(basePages), "map", "album", "admin", "recover", "help", "card-adjustments"]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
@@ -173,11 +179,12 @@ const pendingOpeningStorageKey = (scope, userId, packId) =>
 const openingKeyOf = getOpeningAssetKey;
 
 function Wordmark() {
+  const { t } = useI18n();
   return (
     <a
       className="wordmark"
       href="#shop"
-      aria-label="贪婪之岛魔法商店"
+      aria-label={t("贪婪之岛魔法商店")}
       onClick={() => playClick()}
     >
       <img className="island-wordmark" src="/art/brand/greed-island-256.webp"
@@ -188,20 +195,39 @@ function Wordmark() {
 }
 
 function Game({ fromTitle }) {
+  const { lang, t, tx } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
+  const fmtNum = (n) => Number(n || 0).toLocaleString(locale);
   const { frame } = useCardFrame();
   const [page, setPage] = useState(parsePage);
   const pageRef = useRef(page);
   pageRef.current = page;
   const lastNonBookPage = useRef(["book", "album"].includes(parsePage()) ? "shop" : parsePage());
   const [rawCards, setCards] = useState([]);
-  const [language, setLanguage] = useState(readCardLanguage);
+  const [language, setCardLanguage] = useState(() => {
+    try {
+      const stored = localStorage.getItem("greed-island:v2:card-language");
+      if (stored) return readCardLanguage();
+    } catch {
+      /* ignore */
+    }
+    return lang;
+  });
+  const prevAppLangRef = useRef(lang);
+  useEffect(() => {
+    if (prevAppLangRef.current !== lang) {
+      prevAppLangRef.current = lang;
+      writeCardLanguage(lang);
+      setCardLanguage(lang);
+    }
+  }, [lang]);
   const cards = useMemo(
     () => rawCards.map((card) => localizeCard(card, language)),
     [rawCards, language],
   );
   const selectLanguage = useCallback((value) => {
     writeCardLanguage(value);
-    setLanguage(value);
+    setCardLanguage(value);
   }, []);
 
   const [packs, setPacks] = useState([]);
@@ -876,6 +902,7 @@ function Game({ fromTitle }) {
   }, [acceptSession, refresh]);
 
   const [adventureStage, setAdventureStage] = useState(null);
+  const [mapFocusSiteId, setMapFocusSiteId] = useState(null);
   const [duelBriefing, setDuelBriefing] = useState(null);
   const [switchingPreset, setSwitchingPreset] = useState(false);
   const [journeyNotice, setJourneyNotice] = useState(null);
@@ -926,12 +953,12 @@ function Game({ fromTitle }) {
         const alts = mine.filter((c) => c?.variant === "alt").length;
         const dups = mine.length - alts;
         const parts = [];
-        if (dups > 0) parts.push(`重复卡 ×${dups}`);
-        if (alts > 0) parts.push(`全幅异画 ×${alts}`);
-        return parts.join(" · ") || "开包";
+        if (dups > 0) parts.push(t("重复卡 ×{count}", { count: dups }));
+        if (alts > 0) parts.push(t("全幅异画 ×{count}", { count: alts }));
+        return parts.join(" · ") || t("开包");
       }
-      if (ctx.stage?.battle) return "对决";
-      if (ctx.stage?.event) return "旅途事件";
+      if (ctx.stage?.type === "battle" || ctx.stage?.battle) return t("对决");
+      if (ctx.stage?.type === "event" || ctx.stage?.event) return t("旅途事件");
       return undefined;
     };
     const entries = diffCardGrowth(prev.map, growthExp, sourceOf);
@@ -1012,10 +1039,18 @@ function Game({ fromTitle }) {
     if (triggeringJourney) return;
     setTriggeringJourney(true);
     try {
-      const res = await adventureCall("events/trigger", tvAction && tvAction !== "auto" ? { tvAction } : {}, from);
+      const payload = {
+        interactive: true,
+        ...(tvAction && tvAction !== "auto" ? { tvAction } : {}),
+      };
+      const res = await adventureCall("events/trigger", payload, from);
       if (res?.journey?.kind === "tv_preview") {
         setTvPreview(res.journey);
         setJourneyNotice(null);
+      } else if (res?.event) {
+        setTvPreview(null);
+        setJourneyNotice(null);
+        openAdventureStage({ event: res.event });
       } else if (res?.battle) {
         setTvPreview(null);
         if (res.battle.tutorial) {
@@ -1039,7 +1074,32 @@ function Game({ fromTitle }) {
   }, [adventureCall, openAdventureStage]);
   const genieWish = useCallback((payload, from) => adventureCall("genie/wish", payload, from), [adventureCall]);
   const battleAction = useCallback((payload, from) => adventureCall("battle/action", payload, from), [adventureCall]);
-  const chooseEvent = useCallback((choiceId, from) => adventureCall("event/choose", { choiceId }, from), [adventureCall]);
+  const chooseEvent = useCallback(
+    (choiceId, from, targetCardId = null) =>
+      adventureCall("event/choose", { choiceId, ...(targetCardId ? { targetCardId } : {}) }, from),
+    [adventureCall],
+  );
+  const startRpsMatch = useCallback(
+    () => adventureCall("map/rps-start", {}, null, { quiet: true }),
+    [adventureCall],
+  );
+  const playRpsRound = useCallback(
+    (hand, from) => adventureCall("map/rps-play", { hand }, from, { quiet: true }),
+    [adventureCall],
+  );
+  const startMapMinigame = useCallback(
+    (siteId) => adventureCall("map/minigame-start", { siteId }, null, { quiet: true }),
+    [adventureCall],
+  );
+  const playMapMinigame = useCallback(
+    (siteId, choice, from) => adventureCall("map/minigame-play", { siteId, choice }, from, { quiet: true }),
+    [adventureCall],
+  );
+  const openMapPage = useCallback((siteId = null) => {
+    setAdventureStage(null);
+    if (typeof siteId === "string" && siteId) setMapFocusSiteId(siteId);
+    window.location.hash = "#map";
+  }, []);
   const dismissBattleStage = useCallback(() => {
     setAdventureStage(null);
   }, []);
@@ -1583,11 +1643,11 @@ function Game({ fromTitle }) {
   };
   // "Something to do here" signals for the tab bar / journey strip.
   const activeTrip = adventure?.battle
-    ? { kind: "battle", title: adventure.battle.name || adventure.battle.npcName || "" }
+    ? { kind: "battle", title: tx(adventure.battle.name || adventure.battle.npcName || "") }
     : adventure?.event
-      ? { kind: "event", title: adventure.event.title || "" }
+      ? { kind: "event", title: tx(adventure.event.title || "") }
       : adventure?.pendingEventPreview
-        ? { kind: "event", title: `如果电视 · ${adventure.pendingEventPreview.title || "频道预告"}` }
+        ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
         : null;
   const journeyReady = Boolean(adventure?.eventGauge?.ready) && !activeTrip;
   const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
@@ -1673,13 +1733,23 @@ function Game({ fromTitle }) {
     backupMeta?.rarePullsSinceBackup > 0 &&
     (!backupMeta.lastBackupAt || Date.now() - Date.parse(backupMeta.lastBackupAt) > 24 * 60 * 60 * 1000),
   );
+  const mapUnlocked = Boolean(adventure?.islandMap?.unlocked || session?.bookState?.islandMap?.unlocked);
+  const mapHasUnbeaten = Boolean(
+    Array.isArray(adventure?.islandMap?.sites)
+      ? adventure.islandMap.sites.some((s) => s.status === "minigame" && s.discovered && !s.completed)
+      : !adventure?.islandMap?.rps?.championEarned,
+  );
+  const mapAlert = mapUnlocked && mapHasUnbeaten;
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
+    if (mapUnlocked) {
+      items.splice(2, 0, ["map", { title: "地图", icon: IslandMapGlyph }]);
+    }
     if (session?.user?.isAdmin) {
       items.push(["admin", { title: "管理看板", icon: BarChart3 }]);
     }
     return items;
-  }, [session?.user?.isAdmin]);
+  }, [mapUnlocked, session?.user?.isAdmin]);
 
   // Keep the existing save chooser, v1 migration prompt and recovery pages reachable.
   const showArrival = init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
@@ -1687,7 +1757,7 @@ function Game({ fromTitle }) {
   // Keep the title in place while we determine where this memory card starts.
   if (fromTitle && (init === "loading" || (showArrival && !readyForStarter))) return <SoundTitle loading />;
   if (showArrival) {
-    if (!readyForStarter) return <main className="loading" role="status">正在读取记忆卡…</main>;
+    if (!readyForStarter) return <main className="loading" role="status">{t("正在读取记忆卡…")}</main>;
     return (
       <FirstArrival
         key={session.user.id}
@@ -1720,7 +1790,7 @@ function Game({ fromTitle }) {
         <header className="topbar">
           <div className="topbar-in">
             <Wordmark />
-            <nav aria-label="主导航">
+            <nav aria-label={t("主导航")}>
               {navItems.map(([id, { title, art, icon: Icon }]) => (
                 <a
                   key={id}
@@ -1733,9 +1803,9 @@ function Game({ fromTitle }) {
                   onClick={() => (id === "book" ? undefined : playClick())}
                 >
                   {art ? <img className="island-ui-icon" width="22" height="22" src={assetUrl("/art/icons/" + art + ".webp")} alt="" /> : <Icon size={15} />}
-                  <span>{title}</span>
-                  {page !== id && ((id === "shop" && shopAlert) || (id === "book" && bookAlert)) && (
-                    <em className="nav-alert" aria-label={id === "shop" ? "有可出发的旅途或免费卡包" : "有卡等你放进 Book!"} />
+                  <span>{t(title)}</span>
+                  {page !== id && ((id === "shop" && shopAlert) || (id === "book" && bookAlert) || (id === "map" && mapAlert)) && (
+                    <em className="nav-alert" aria-label={id === "shop" ? t("有可出发的旅途或免费卡包") : id === "map" ? t("安多奇拔猜拳大会正在举行") : t("有卡等你放进 Book!")} />
                   )}
                 </a>
               ))}
@@ -1749,9 +1819,9 @@ function Game({ fromTitle }) {
                 title={
                   session
                     ? session.starterClaimed
-                      ? "金币钱包 · 点击定位到秘宝工作台"
-                      : "金币钱包 · 拆开登岛首包开启冒险"
-                    : "金币余额"
+                      ? t("金币钱包 · 点击定位到秘宝工作台")
+                      : t("金币钱包 · 拆开登岛首包开启冒险")
+                    : t("金币余额")
                 }
                 onClick={() => {
                   playClick();
@@ -1762,7 +1832,7 @@ function Game({ fromTitle }) {
                 disabled={!session}
               >
                 <Coin size="md" />
-                <strong>{session ? fmt(displayedCoins) : "—"}</strong>
+                <strong>{session ? fmtNum(displayedCoins) : "—"}</strong>
                 {session && (
                   <span className="balance-tick" aria-hidden="true">
                     <svg viewBox="0 0 20 20">
@@ -1783,8 +1853,8 @@ function Game({ fromTitle }) {
               <button
                 type="button"
                 className="hud-icon-btn hud-music-btn"
-                title={musicMuted ? "开启玛莎多拉背景音乐" : "静音背景音乐（保留音效）"}
-                aria-label={musicMuted ? "开启背景音乐" : "静音背景音乐"}
+                title={musicMuted ? t("开启玛莎多拉背景音乐") : t("静音背景音乐（保留音效）")}
+                aria-label={musicMuted ? t("开启背景音乐") : t("静音背景音乐")}
                 style={{ opacity: musicMuted || muted ? 0.52 : 1 }}
                 onClick={() => toggleMusicMuted()}
               >
@@ -1796,17 +1866,17 @@ function Game({ fromTitle }) {
               <a
                 className="hud-icon-btn gi-help-btn"
                 href="#help"
-                aria-label={unreadNotices.length > 0 || adjustmentNotices.length > 0 ? "帮助与公告（有新公告）" : "帮助与公告"}
-                title={unreadNotices.length > 0 || adjustmentNotices.length > 0 ? "帮助与公告 · 有新公告" : "帮助与公告"}
+                aria-label={unreadNotices.length > 0 || adjustmentNotices.length > 0 ? t("帮助与公告（有新公告）") : t("帮助与公告")}
+                title={unreadNotices.length > 0 || adjustmentNotices.length > 0 ? t("帮助与公告 · 有新公告") : t("帮助与公告")}
                 aria-current={page === "help" ? "page" : undefined}
                 onClick={() => playClick()}
               >
                 <HelpSealGlyph size={18} />
-                {(unreadNotices.length > 0 || adjustmentNotices.length > 0) && <span className="gi-unread-tag" aria-hidden="true">新</span>}
+                {(unreadNotices.length > 0 || adjustmentNotices.length > 0) && <span className="gi-unread-tag" aria-hidden="true">{t("新")}</span>}
               </a>
 
-              <button className="hud-icon-btn island-settings-btn" type="button" aria-label="游戏设置与记忆卡"
-                title={showBackupDot ? "游戏设置与记忆卡（近期获得珍稀卡，建议备份）" : "游戏设置与记忆卡 · 切换版本"}
+              <button className="hud-icon-btn island-settings-btn" type="button" aria-label={t("游戏设置与记忆卡")}
+                title={showBackupDot ? t("游戏设置与记忆卡（近期获得珍稀卡，建议备份）") : t("游戏设置与记忆卡 · 切换版本")}
                 disabled={Boolean(busy)} onClick={() => setModal({ type: "settings" })}>
                 <img className="island-ui-icon" src="/art/icons/settings.webp" alt="" width="22" height="22" />
                 {showBackupDot && <span className="settings-backup-dot" aria-hidden="true" />}
@@ -1816,7 +1886,7 @@ function Game({ fromTitle }) {
                 <button
                   type="button"
                   className={"access" + (session?.user?.isAdmin ? " is-admin" : "")}
-                  aria-label={session?.user?.kind === "account" ? `账号 · ${session.user.username}` : "游客登录"}
+                  aria-label={session?.user?.kind === "account" ? t("账号 · {name}", { name: session.user.username }) : t("游客登录")}
                   disabled={!session || Boolean(busy)}
                   onClick={() => {
                     playClick();
@@ -1827,7 +1897,7 @@ function Game({ fromTitle }) {
                   <span>
                     {session?.user?.kind === "account"
                       ? session.user.username
-                      : "游客登录"}
+                      : t("游客登录")}
                   </span>
                 </button>
               )}
@@ -1846,13 +1916,17 @@ function Game({ fromTitle }) {
                 onBookIntent={preloadBookArt}
               />
 
-              {init === "ready" && volatileStorage && <VolatileBanner />}
+              {init === "ready" && volatileStorage && <VolatileBanner lang={lang} />}
 
               {init === "ready" && localSaveCandidate && (
-                <section className="cloud-migrate-banner" role="region" aria-label="发现本机旧存档可同步上云">
+                <section className="cloud-migrate-banner" role="region" aria-label={t("发现本机旧存档可同步上云")}>
                   <div className="cmb-copy">
-                    <strong>发现这台设备上的旧存档（收录 {localSaveCandidate.uniqueCards} 张 · <CoinText text={`${localSaveCandidate.coins} 金币`} />）</strong>
-                    <span>同步到云端后，清理缓存或换设备都不会丢。</span>
+                    <strong>
+                      {t("发现这台设备上的旧存档（收录 {count} 张 ·", { count: localSaveCandidate.uniqueCards })}{" "}
+                      <CoinText text={`${localSaveCandidate.coins} 金币`} />
+                      {t("）")}
+                    </strong>
+                    <span>{t("同步到云端后，清理缓存或换设备都不会丢。")}</span>
                   </div>
                   <div className="cmb-actions">
                     <button
@@ -1861,7 +1935,7 @@ function Game({ fromTitle }) {
                       disabled={syncingLocalSave}
                       onClick={syncLocalSaveToCloud}
                     >
-                      {syncingLocalSave ? "正在同步…" : "同步旧存档"}
+                      {syncingLocalSave ? t("正在同步…") : t("同步旧存档")}
                     </button>
                     <button
                       type="button"
@@ -1872,14 +1946,14 @@ function Game({ fromTitle }) {
                         setLocalSaveCandidate(null);
                       }}
                     >
-                      从新存档开始
+                      {t("从新存档开始")}
                     </button>
                   </div>
                 </section>
               )}
 
               {init === "ready" && session?.starterClaimed && (
-                <section className="gi-journey-strip" aria-label="岛屿旅途">
+                <section className="gi-journey-strip" aria-label={t("岛屿旅途")}>
                   <EventProgressBar
                     gauge={adventure?.eventGauge}
                     firstSpellPackOpened={Boolean(adventure?.firstSpellPackOpened)}
@@ -1892,7 +1966,7 @@ function Game({ fromTitle }) {
                 </section>
               )}
 
-              <section className="inventory" data-counter-target="" aria-label="卡包">
+              <section className="inventory" data-counter-target="" aria-label={t("卡包")}>
                 {packs.length > 0 && (
                   <PackCounter
                     packs={packs}
@@ -1922,12 +1996,13 @@ function Game({ fromTitle }) {
 
           {init === "loading" && page !== "card-adjustments" && (
             <div role="status" className="loading">
-              正在点亮玛莎多拉魔法灯火…
+              {t("正在点亮玛莎多拉魔法灯火…")}
             </div>
           )}
 
           {storageBlock && init === "error" && (
             <StorageAlert
+              lang={lang}
               block={storageBlock}
               onRetry={() => { playClick(); setAttempt((n) => n + 1); }}
               onOpenCard={() => { playClick(); setModal({ type: "settings" }); }}
@@ -1937,14 +2012,14 @@ function Game({ fromTitle }) {
 
           {error && !storageBlock && (
             <div className="error-strip" role="alert">
-              <span>{error}</span>
+              <span>{tx(error)}</span>
               <button
                 type="button"
                 onClick={() =>
                   init === "error" ? setAttempt((n) => n + 1) : setError("")
                 }
               >
-                {init === "error" ? "重新连接" : "关闭"}
+                {init === "error" ? t("重新连接") : t("关闭")}
               </button>
             </div>
           )}
@@ -1952,7 +2027,7 @@ function Game({ fromTitle }) {
           {init === "ready" && page === "shop" && (
             <>
               {session?.starterClaimed ? (
-                <section style={{ marginBottom: 14 }} aria-label="BOOK 秘宝工作台">
+                <section style={{ marginBottom: 14 }} aria-label={t("BOOK 秘宝工作台")}>
                   <LiveWorkbench
                     bookState={session?.bookState || session?.book}
                     deckCapacity={session?.book?.maxCapacity || 3}
@@ -2011,9 +2086,25 @@ function Game({ fromTitle }) {
             </>
           )}
 
+          {init === "ready" && page === "map" && (
+            <IslandMap
+              islandMap={adventure?.islandMap}
+              byId={byId}
+              coins={displayedCoins}
+              initialSiteId={mapFocusSiteId}
+              onStartRps={startRpsMatch}
+              onPlayRps={playRpsRound}
+              onStartMinigame={startMapMinigame}
+              onPlayMinigame={playMapMinigame}
+              onOpenShop={backToShop}
+              onInspectCard={showDetail}
+            />
+          )}
+
           {init === "ready" && page === "license" && (
           <PlayerLicense stereoUnlocked={stereoUnlocked} user={session.user} pass={session.bookState?.islandPass} cards={cards} collection={collection}
-            storyProgress={storyProgress} ownedCardIds={ownedCardIds} onInspect={showDetail} />
+            storyProgress={storyProgress} ownedCardIds={ownedCardIds} onInspect={showDetail}
+            mapAchievements={adventure?.islandMap?.achievements || session.bookState?.islandMap?.achievements || []} />
         )}
 
         {init === "ready" && page === "history" && (
@@ -2041,6 +2132,9 @@ function Game({ fromTitle }) {
             // cards and the v2 shop guide share one grid (see v2-shared.css).
             <div className="gi-help-v2">
               <HelpPage
+                lang={lang}
+                contacts={getCommunityItems(lang)}
+                translateText={tx}
                 announcements={SORTED_ANNOUNCEMENTS}
                 copyText={copyTextToClipboard}
                 onOpenMemoryCard={() => setModal({ type: "settings" })}
@@ -2049,7 +2143,7 @@ function Game({ fromTitle }) {
               <section className="gi-help-card is-wide gi-help-guide" aria-labelledby="gi-help-guide">
                 <h2 id="gi-help-guide">
                   <HelpSealGlyph size={18} />
-                  玛莎多拉商店指南
+                  {t("玛莎多拉商店指南")}
                 </h2>
                 <ShopGuide />
               </section>
@@ -2067,10 +2161,10 @@ function Game({ fromTitle }) {
           )}
 
           {(page === "shop" || page === "help") && (
-            <nav className="gi-site-links" aria-label="帮助">
-              <a href="#help" onClick={() => playClick()}>帮助与公告</a>
-              <a href="#card-adjustments" onClick={() => playClick()}>卡牌调整</a>
-              <a href="#recover" onClick={() => playClick()}>兑换码</a>
+            <nav className="gi-site-links" aria-label={t("帮助")}>
+              <a href="#help" onClick={() => playClick()}>{t("帮助与公告")}</a>
+              <a href="#card-adjustments" onClick={() => playClick()}>{t("卡牌调整")}</a>
+              <a href="#recover" onClick={() => playClick()}>{t("兑换码")}</a>
             </nav>
           )}
         </main>
@@ -2160,6 +2254,7 @@ function Game({ fromTitle }) {
             coins={displayedCoins}
             onChoose={chooseEvent}
             onClose={closeEventStage}
+            onOpenMap={openMapPage}
           />
         )}
 
@@ -2176,6 +2271,7 @@ function Game({ fromTitle }) {
             dice={liveDice}
             ownedCardIds={ownedCardIds}
             paladinActive={Boolean(session?.paladinActive || session?.book?.hasPaladin)}
+            paladinInDeck={Boolean(Array.isArray(session?.book?.deck) && session.book.deck.map(String).includes("084"))}
             darkJadeActive={Boolean(session?.book?.hasDarkJade)}
             luckVisible={Boolean(luckVisible)}
             onLuckUpdated={handleLuckUpdated}
@@ -2185,7 +2281,7 @@ function Game({ fromTitle }) {
 
         {/* Top-Layer Native <dialog> Modals */}
         {detail ? (
-          <Dialog title="卡牌鉴赏档案" wide onClose={() => setDetail(null)}>
+          <Dialog title={t("卡牌鉴赏档案")} wide onClose={() => setDetail(null)}>
             <CardDetail
               key={detail.card.id + "-" + detail.variant}
               card={byId.get(detail.card.id) || detail.card}
@@ -2219,7 +2315,7 @@ function Game({ fromTitle }) {
             const activePid = session?.book?.activePresetId || "preset_1";
             const presetList = ["preset_1", "preset_2", "preset_3"].map((pid, idx) => ({
               id: pid,
-              name: presetsObj[pid]?.name || `配置 ${idx + 1}`,
+              name: presetsObj[pid]?.name || t("配置 {n}", { n: idx + 1 }),
               deck: Array.isArray(presetsObj[pid]?.deck) ? presetsObj[pid].deck : [],
             }));
             const activeArmoryCount = (liveBattle?.activeArmory || []).length;
@@ -2227,7 +2323,7 @@ function Game({ fromTitle }) {
             const hasCloak = (session?.book?.deck || []).includes("095");
             return (
               <Dialog
-                title="遭遇情报 · 猎人现身"
+                title={t("遭遇情报 · 猎人现身")}
                 onClose={() => {
                   playClick();
                   setDuelBriefing(null);
@@ -2235,30 +2331,30 @@ function Game({ fromTitle }) {
               >
                 <div className="gi-brief-box">
                   <div className="gi-brief-foe">
-                    <span className="gi-eyebrow">{liveBattle?.title || "猎人交锋"}</span>
+                    <span className="gi-eyebrow">{liveBattle?.title ? tx(liveBattle.title) : t("猎人交锋")}</span>
                     <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 22, color: "var(--cream)" }}>
-                      {liveBattle?.name || "未知猎人"}
+                      {liveBattle?.name ? tx(liveBattle.name) : t("未知猎人")}
                     </h3>
                     <p className="gi-wmodal-desc" style={{ margin: 0 }}>
-                      {duelBriefing.journey?.narration || "对手亮出了集卡册，趁他松懈顺走稀卡！"}
+                      {duelBriefing.journey?.narration ? tx(duelBriefing.journey.narration) : t("对手亮出了集卡册，趁他松懈顺走稀卡！")}
                     </p>
                     <div className="gi-brief-badges">
                       <span className="gi-brief-badge">
-                        卡页 {(liveBattle?.pouch?.cards || []).length} 张
+                        {t("卡页 {count} 张", { count: (liveBattle?.pouch?.cards || []).length })}
                       </span>
                       {liveBattle?.pouch?.hasNew && (
-                        <span className="gi-brief-badge is-new">含未收录新卡</span>
+                        <span className="gi-brief-badge is-new">{t("含未收录新卡")}</span>
                       )}
                       <span className="gi-brief-badge is-armory">
-                        当前 Book! 武装 {activeArmoryCount} 张
+                        {t("当前 Book! 武装 {count} 张", { count: activeArmoryCount })}
                       </span>
                     </div>
                   </div>
 
                   <div className="gi-brief-presets">
                     <div className="gi-brief-presets-head">
-                      <span>战前一键切换 Book! 预设</span>
-                      <small>零冷却 · 保留已攒满充能</small>
+                      <span>{t("战前一键切换 Book! 预设")}</span>
+                      <small>{t("零冷却 · 保留已攒满充能")}</small>
                     </div>
                     <div className="gi-brief-preset-row">
                       {presetList.map((pr) => {
@@ -2281,7 +2377,7 @@ function Game({ fromTitle }) {
                             }}
                           >
                             <b>{pr.name}</b>
-                            <small>{pr.deck.length} 张卡</small>
+                            <small>{t("{count} 张卡", { count: pr.deck.length })}</small>
                           </button>
                         );
                       })}
@@ -2300,7 +2396,7 @@ function Game({ fromTitle }) {
                           await battleAction(hasCloak ? { kind: "flee" } : { kind: "spell", spellId: "1039" });
                         }}
                       >
-                        {hasCloak ? "秘密斗篷隐身绕开" : "用 1 张同行直接绕开"}
+                        {hasCloak ? t("秘密斗篷隐身绕开") : t("用 1 张同行直接绕开")}
                       </button>
                     )}
                     <button
@@ -2312,7 +2408,7 @@ function Game({ fromTitle }) {
                         openAdventureStage({ battle: liveBattle });
                       }}
                     >
-                      亮牌迎战
+                      {t("亮牌迎战")}
                     </button>
                   </div>
                 </div>
@@ -2320,67 +2416,72 @@ function Game({ fromTitle }) {
             );
           })()
         ) : tvPreview ? (
-          <Dialog
-            title="024 如果电视 · 频道预告"
-            onClose={() => {
-              playClick();
-              setTvPreview(null);
-            }}
-          >
-            <div className="gi-wmodal-body">
-              <div className="gi-tv-screen">
-                <span
-                  className={
-                    "gi-tv-badge " +
-                    (tvPreview.nature === "duel"
-                      ? "is-duel"
-                      : tvPreview.nature === "negative"
-                        ? "is-negative"
-                        : "is-fortune")
-                  }
-                >
-                  {tvPreview.nature === "duel"
-                    ? "战斗 · 猎人交锋"
-                    : tvPreview.nature === "negative"
-                      ? "负面 · 岛屿波折"
-                      : "正面 · 福缘奇遇"}
-                </span>
-                <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 19, color: "var(--cream)" }}>
-                  {tvPreview.title}
-                </h3>
-                <p className="gi-wmodal-desc" style={{ margin: 0 }}>
-                  {tvPreview.narration}
-                </p>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="gi-btn gi-btn--night"
-                  disabled={triggeringJourney || Boolean(tvPreview.preview?.rerolled)}
-                  onClick={(e) => {
-                    playClick();
-                    void triggerJourney(e.currentTarget, "reroll");
-                  }}
-                >
-                  {tvPreview.preview?.rerolled ? "本轮已换台" : "按遥控器换台（限 1 次）"}
-                </button>
-                <button
-                  type="button"
-                  className="gi-btn"
-                  disabled={triggeringJourney}
-                  onClick={(e) => {
-                    playClick();
-                    void triggerJourney(e.currentTarget, "confirm");
-                  }}
-                >
-                  {triggeringJourney ? "切入信号…" : "进入此频道"}
-                </button>
-              </div>
-            </div>
-          </Dialog>
+          (() => {
+            const tvVis = tvPreviewVisualForNature(tvPreview.nature || "fortune");
+            return (
+              <Dialog
+                title={t("024 如果电视 · 频道预告")}
+                onClose={() => {
+                  playClick();
+                  setTvPreview(null);
+                }}
+              >
+                <div className="gi-wmodal-body">
+                  <div className="evm-tv-banner">
+                    <img src={displayURL(tvVis.cardId, "normal")} alt="" draggable="false" />
+                    <div className="evm-tv-banner-scrim" aria-hidden="true" />
+                  </div>
+                  <div className="gi-tv-screen">
+                    <span
+                      className={
+                        "gi-tv-badge " +
+                        (tvPreview.nature === "duel"
+                          ? "is-duel"
+                          : tvPreview.nature === "negative"
+                            ? "is-negative"
+                            : "is-fortune")
+                      }
+                    >
+                      {t(tvVis.badge)}
+                    </span>
+                    <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 19, color: "var(--cream)" }}>
+                      {tx(tvPreview.title)}
+                    </h3>
+                    <p className="gi-wmodal-desc" style={{ margin: 0 }}>
+                      {tx(tvVis.hint)}
+                    </p>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="gi-btn gi-btn--night"
+                      disabled={triggeringJourney || Boolean(tvPreview.preview?.rerolled)}
+                      onClick={(e) => {
+                        playClick();
+                        void triggerJourney(e.currentTarget, "reroll");
+                      }}
+                    >
+                      {tvPreview.preview?.rerolled ? t("本轮已换台") : t("按遥控器换台（限 1 次）")}
+                    </button>
+                    <button
+                      type="button"
+                      className="gi-btn"
+                      disabled={triggeringJourney}
+                      onClick={(e) => {
+                        playClick();
+                        void triggerJourney(e.currentTarget, "confirm");
+                      }}
+                    >
+                      {triggeringJourney ? t("切入信号…") : t("进入此频道")}
+                    </button>
+                  </div>
+                </div>
+              </Dialog>
+            );
+          })()
         ) : journeyNotice ? (
           <Dialog
-            title={journeyNotice.subtitle || journeyNotice.title}
+            title={tx(journeyNotice.subtitle || journeyNotice.title)}
             onClose={() => {
               playClick();
               setJourneyNotice(null);
@@ -2388,11 +2489,11 @@ function Game({ fromTitle }) {
           >
             <div className="gi-wmodal-body">
               <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 20, color: "var(--sun)" }}>
-                {journeyNotice.title}
+                {tx(journeyNotice.title)}
               </h3>
-              <p className="gi-wmodal-desc">{journeyNotice.narration}</p>
+              <p className="gi-wmodal-desc">{tx(journeyNotice.narration)}</p>
               <div className="gi-wmodal-stage-pad">
-                <span className="gi-eyebrow">奇遇收获</span>
+                <span className="gi-eyebrow">{t("奇遇收获")}</span>
                 <strong style={{ color: "var(--cream)", fontSize: 15 }}><CoinText text={journeyNotice.rewardText || ""} /></strong>
               </div>
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
@@ -2404,7 +2505,7 @@ function Game({ fromTitle }) {
                     setJourneyNotice(null);
                   }}
                 >
-                  收下启程
+                  {t("收下启程")}
                 </button>
               </div>
             </div>
@@ -2420,6 +2521,8 @@ function Game({ fromTitle }) {
             session={session}
             collection={collection}
             history={history}
+            lang={lang}
+            contacts={getCommunityItems(lang, { groupOnly: true })}
             onSaveChanged={init === "ready" ? refresh : async () => setAttempt((n) => n + 1)}
             onBackupUpdated={setBackupMeta}
             onClose={close}
@@ -2471,6 +2574,8 @@ function Game({ fromTitle }) {
           />
         ) : showNotices ? (
           <AnnouncementDialog
+            lang={lang}
+            translateText={tx}
             items={unreadNotices}
             Dialog={Dialog}
             onClose={closeNotices}
@@ -2483,6 +2588,7 @@ function Game({ fromTitle }) {
 
         {updateReady && !updateDismissed && !opening && !busy && !adventureStage && !diceStageOpen && (
           <UpdateToast
+            lang={lang}
             onReload={() => {
               playClick();
               window.location.reload();
@@ -2532,6 +2638,7 @@ function subscribeRoute(listener) {
 }
 
 function AppEntry() {
+  const { t } = useI18n();
   const debugKind = React.useSyncExternalStore(subscribeRoute, debugRouteKind);
   const scope = React.useSyncExternalStore(subscribeConfig, getStorageScope);
   const soundChosen = useSyncExternalStore(subscribeSound, hasSoundChoice);
@@ -2540,11 +2647,11 @@ function AppEntry() {
   return (
     <CardFrameProvider>
       {debugKind === "frame" ? (
-        <React.Suspense fallback={<main className="loading" role="status">正在打开边框调试…</main>}>
+        <React.Suspense fallback={<main className="loading" role="status">{t("正在打开边框调试…")}</main>}>
           <FrameDebug />
         </React.Suspense>
       ) : debugKind === "duel" ? (
-        <React.Suspense fallback={<main className="loading" role="status">正在打开对决沙盒…</main>}>
+        <React.Suspense fallback={<main className="loading" role="status">{t("正在打开对决沙盒…")}</main>}>
           <DuelDebug />
         </React.Suspense>
       ) : (
@@ -2561,12 +2668,12 @@ async function mount() {
   const launcher = window.giEditions;
   if (launcher?.pending) {
     try {
-      if (getGameMode() !== "local") throw new Error("存档位置已变更，请回到经典版重试。");
+      if (getGameMode() !== "local") throw new Error(tStatic("存档位置已变更，请回到经典版重试。"));
       const res = await api("legacy/join", { method: "POST", body: { firstArrival: launcher.pending } });
       arrivalGift = { user: res.session.user.id, amount: res.grantCoins };
       launcher.ready();
     } catch (err) {
-      launcher.failed(err?.message || "启程礼暂时无法保存，请回到经典版重试。");
+      launcher.failed(err?.message ? txStatic(err.message) : tStatic("启程礼暂时无法保存，请回到经典版重试。"));
       return;
     }
   }

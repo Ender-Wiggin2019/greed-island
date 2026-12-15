@@ -7,7 +7,9 @@ import {
   evaluateCardSubAffixMods,
   maxSubAffixSlots,
   mergeRolledSubAffixV5,
+  normalizeCardAffixStateV5,
   rollSubAffixV5,
+  toggleEquippedSubAffixV5,
 } from "./sub-affixes.ts";
 import {
   DUPLICATE_ALT_COPIES,
@@ -138,4 +140,46 @@ test("merge and aggregate modifiers for expand/amplify/haste/capacity/insight/wa
   assert.equal(mods.pageCostOverride, 0);
   assert.equal(mods.bonusPages, 1);
   assert.equal(mods.wanderProgress, 10);
+});
+
+test("explicit empty equipped stays empty on unequip, omitted/stale equipped auto-fills, and 2-slot swaps preserve expand", () => {
+  const twoUnlocked = [
+    { id: "haste" as const, rank: "S" as const },
+    { id: "wander" as const, rank: "A" as const },
+  ];
+
+  // Explicit empty equipped (player unequipped all affixes) must not snap back to full 2/2.
+  const emptyExplicit = normalizeCardAffixStateV5({ unlocked: twoUnlocked, equipped: [] }, true);
+  assert.deepEqual(emptyExplicit.equipped, []);
+
+  // Omitted equipped or stale-only equipped still auto-fills up to slots.
+  const omitted = normalizeCardAffixStateV5({ unlocked: twoUnlocked }, true);
+  assert.deepEqual(omitted.equipped, ["haste", "wander"]);
+  const staleOnly = normalizeCardAffixStateV5({ unlocked: twoUnlocked, equipped: ["legacy_removed" as never] }, true);
+  assert.deepEqual(staleOnly.equipped, ["haste", "wander"]);
+
+  // Unequipping down to 0 on a 2-slot alt card keeps [] after normalization.
+  const afterDropFirst = toggleEquippedSubAffixV5({ unlocked: twoUnlocked, equipped: ["haste", "wander"] }, "haste", true);
+  assert.deepEqual(afterDropFirst, ["wander"]);
+  const afterDropLast = toggleEquippedSubAffixV5({ unlocked: twoUnlocked, equipped: afterDropFirst! }, "wander", true);
+  assert.deepEqual(afterDropLast, []);
+  assert.deepEqual(normalizeCardAffixStateV5({ unlocked: twoUnlocked, equipped: afterDropLast! }, true).equipped, []);
+
+  // 2-slot card with expand at equipped[0]: clicking a 3rd affix swaps out the non-expand slot instead of dropping expand.
+  const withExpand = {
+    unlocked: [
+      { id: "expand" as const, rank: "S" as const },
+      { id: "haste" as const, rank: "S" as const },
+      { id: "wander" as const, rank: "A" as const },
+    ],
+    equipped: ["expand" as const, "haste" as const],
+  };
+  assert.deepEqual(toggleEquippedSubAffixV5(withExpand, "wander", true), ["expand", "wander"]);
+  // Explicitly clicking expand itself still unequips expand.
+  assert.deepEqual(toggleEquippedSubAffixV5(withExpand, "expand", true), ["haste"]);
+  // 1-slot card still replaces expand directly.
+  assert.deepEqual(
+    toggleEquippedSubAffixV5({ unlocked: withExpand.unlocked, equipped: ["expand"] }, "wander", false),
+    ["wander"],
+  );
 });

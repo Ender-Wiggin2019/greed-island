@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import { Catalog, CardDetail } from "./Collection";
 import Dialog from "./Dialog";
 import { AffixPrismGlyph, GreedRingGlyph, RainbowPrismGlyph } from "./IslandGlyphs";
@@ -73,6 +74,7 @@ export default function PoolDialog({
   stereoEligibleIds = null,
   onClose,
 }) {
+  const { lang, t, tx } = useI18n();
   const [selected, select] = useState(null);
   const selectedCard = selected && (cards.find((card) => card.id === selected.card.id) || selected.card);
   const list = useRef(null);
@@ -175,13 +177,13 @@ export default function PoolDialog({
 
   return (
     <Dialog
-      title={selected ? selectedCard.name : (series[pack.id]?.title || pack.name) + " · 卡池档案"}
+      title={selected ? selectedCard.name : t("{title} · 卡池档案", { title: tx(series[pack.id]?.title || pack.name) })}
       wide
       onClose={onClose}
       footer={
         selected && (
           <button type="button" className="secondary" onClick={() => select(null)}>
-            返回卡池
+            {t("返回卡池")}
           </button>
         )
       }
@@ -190,51 +192,60 @@ export default function PoolDialog({
         {stereo && (
           <p className="pool-guarantee pk-stereo_art">
             <RainbowPrismGlyph size={15} />
-            必出立体全幅 · 不重复
+            {t("必出立体全幅 · 不重复")}
             <AffixPrismGlyph size={15} />
             <span className="pool-guarantee-count">
               {remainingStereo > 0
-                ? `未收录 ${remainingStereo} / ${stereoTotalEligible || remainingStereo} 种`
-                : "本卡池已收齐"}
+                ? t("未收录 {rem} / {total} 种", { rem: remainingStereo, total: stereoTotalEligible || remainingStereo })
+                : t("本卡池已收齐")}
             </span>
           </p>
         )}
         {forceAlt && (
           <p className="pool-guarantee pk-full_art">
             <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />
-            必出未重复全幅异画 · 双词条槽 · A 阶起
+            {t("必出未重复全幅异画 · 双词条槽 · A 阶起")}
             <AffixPrismGlyph size={15} />
             <span className="pool-guarantee-count">
-              {remainingFullArt > 0 ? `剩余 ${remainingFullArt} 种` : "本卡池已收齐"}
+              {remainingFullArt > 0 ? t("剩余 {count} 种", { count: remainingFullArt }) : t("本卡池已收齐")}
             </span>
           </p>
         )}
         <p className="pool-info">
           {stereo
-            ? <>每包从未收录的 S★ 或 SS★ 立体全幅中抽取 <b>1</b> 张</>
-            : <>每包按原作稀有度抽取 <b>{pack.cardsPerPack}</b> 张
-              {forceAlt ? "，每张从尚未记录的全幅异画中抽取" : "，每张都有机会邂逅全幅异画"}</>}
+            ? t("每包从未收录的 S★ 或 SS★ 立体全幅中抽取 {count} 张", { count: 1 })
+            : forceAlt
+              ? t("每包按原作稀有度抽取 {count} 张，每张从尚未记录的全幅异画中抽取", { count: pack.cardsPerPack })
+              : t("每包按原作稀有度抽取 {count} 张，每张都有机会邂逅全幅异画", { count: pack.cardsPerPack })}
           {hasPassbook && luck > 0 && (
             <>
-              （<GreedRingGlyph size={12} className="inline-glyph" /> 幸运存折正在积蓄好运）
+              {lang === "en" ? " (" : "（"}
+              <GreedRingGlyph size={12} className="inline-glyph" /> {t("幸运存折正在积蓄好运")}
+              {lang === "en" ? ")" : "）"}
             </>
           )}
-          。本卡池收录 <b>{stereo ? stereoTotalEligible : eligibleCards.length}</b> 种，已发掘 <b>{discoveredCount}</b> 种。
+          {lang === "en" ? ". " : "。"}
+          {t("本卡池收录 {total} 种，已发掘 {found} 种。", {
+            total: stereo ? stereoTotalEligible : eligibleCards.length,
+            found: discoveredCount,
+          })}
           {stereo
-            ? <span className="pool-reserved-note">事件限定卡须先通过事件收录原卡，对应立体版才会加入卡池。</span>
-            : mayHoldReserved && <span className="pool-reserved-note">事件限定卡不入卡包</span>}
+            ? <span className="pool-reserved-note">{t("事件限定卡须先通过事件收录原卡，对应立体版才会加入卡池。")}</span>
+            : mayHoldReserved && <span className="pool-reserved-note">{t("事件限定卡不入卡包")}</span>}
         </p>
         {stereo && (
           <p className="pool-info">
-            每包至少推进一整格旅途，已有进度保留至储存上限。可享受商店折扣。071 费洛蒙剂生效（剩余 2 种及以上时多开 1 张不重复立体全幅并消耗 1 次），其余叠张和许愿保留至下次普通开包；同款赠券改送普通全幅包。
-            {remainingStereo > 0 && eligibleCards.length === 0 && "014 断缘之剪已屏蔽剩余卡牌，请先复原一张。"}
+            {t("每包至少推进一整格旅途，已有进度保留至储存上限。可享受商店折扣。071 费洛蒙剂生效（剩余 2 种及以上时多开 1 张不重复立体全幅并消耗 1 次），其余叠张和许愿保留至下次普通开包；同款赠券改送普通全幅包。")}
+            {remainingStereo > 0 && eligibleCards.length === 0 && (
+              <>{" "}{t("014 断缘之剪已屏蔽剩余卡牌，请先复原一张。")}</>
+            )}
           </p>
         )}
         {packOdds.length > 0 && (
-          <div className="pool-odds-strip" aria-label="稀有度出现概率">
+          <div className="pool-odds-strip" aria-label={t("稀有度出现概率")}>
             {packOdds.map((o) => (
               <span key={o.id} className={"pool-odd-pill tier-" + o.id}>
-                <b>{o.label}</b>
+                <b>{tx(o.label)}</b>
                 <em>{(o.prob * 100).toFixed(1)}%</em>
               </span>
             ))}

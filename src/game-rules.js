@@ -98,38 +98,38 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
     id: RISK_DICE_CARD_ID,
     kind: "active",
     kindLabel: "主动秘宝",
-    modeLabel: "解锁商店赌台",
+    modeLabel: "放进 Book! 生效",
     badge: "玩法",
     shortChip: "025 风险骰子",
     title: "多利亚斯风险骰子",
-    summary: "二十面骰有十九面大吉、一面大凶。获得本卡后解锁商店「风险骰子」赌台，可凭手气为幸运存折快速积攒吉运并偶得金币；若掷出大凶，积存的好运也会随之消散。",
-    unlockNotice: "已解锁商店「风险骰子」赌台：十九面大吉可助幸运存折快速蓄运，一面大凶则伴随风险。",
+    summary: "二十面骰有十九面大吉、一面大凶。放入 Book! 出战后解锁商店「风险骰子」赌台，可凭手气为幸运存折快速积攒吉运并偶得金币；若掷出大凶，积存的好运也会随之消散。",
+    unlockNotice: "放进 Book! 解锁商店「风险骰子」赌台：十九面大吉可助幸运存折快速蓄运，一面大凶则伴随风险。",
     tone: "obsidian",
   }),
   [PALADIN_CARD_ID]: Object.freeze({
     id: PALADIN_CARD_ID,
     kind: "aura",
-    kindLabel: "持有光环",
-    modeLabel: "自动生效 · 无需点击",
+    kindLabel: "出战光环",
+    modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "084 圣骑士的首饰",
     floorBonus: 5,
     title: "圣骑士的守护光环",
-    summary: "佩戴者可反弹诅咒。持有即自动生效：投掷风险骰子遭遇「大凶」时将自动反弹厄运并化险为夷；此外，幸运存折清空重置时会自动为你留存一份初始幸运（+5%）。",
-    unlockNotice: "已激活光环：自动护佑风险骰子免受大凶反噬，且存折清空重置后自动回涌 +5% 初始幸运。",
+    summary: "佩戴者可反弹诅咒。放入 Book! 出战生效：投掷风险骰子遭遇「大凶」时将自动反弹厄运并化险为夷；对决中的防壁也会升级为反射，幸运存折重置时留存初始幸运。",
+    unlockNotice: "放进 Book! 激活光环：护佑风险骰子免受大凶反噬，并将对决防壁升级为反射。",
     tone: "emerald",
   }),
   [MOOD_CLOCK_CARD_ID]: Object.freeze({
     id: MOOD_CLOCK_CARD_ID,
     kind: "aura",
-    kindLabel: "持有光环",
-    modeLabel: "自动生效 · 无需点击",
+    kindLabel: "出战秘宝",
+    modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "020 心度计",
     floorBonus: 5,
     title: "澄心定运光环",
-    summary: "可令心绪归回十二点平静的奇异怀表。持有即自动生效：每次幸运存折清空重置后，表盘轻颤归静，自动为你留存一份初始幸运（+5%）。",
-    unlockNotice: "已激活光环：每次幸运存折清空重置后，自动稳住心绪并回涌 +5% 初始幸运。",
+    summary: "可令心绪归回十二点平静的奇异怀表。放入 Book! 出战生效：夜间 00:00–07:00 安眠未打扰它，次日早间可领一笔安眠金，并在存折重置后稳住底运。",
+    unlockNotice: "放进 Book! 激活：夜间安眠后次早可领安眠金，并稳住奇运底线。",
     tone: "gold",
   }),
   [RAINBOW_DIAMOND_CARD_ID]: Object.freeze({
@@ -171,14 +171,14 @@ export const SPECIAL_CARD_EFFECTS = Object.freeze({
   [ANGEL_BREATH_CARD_ID]: Object.freeze({
     id: ANGEL_BREATH_CARD_ID,
     kind: "aura",
-    kindLabel: "持有光环",
-    modeLabel: "自动生效 · 无需点击",
+    kindLabel: "出战秘宝",
+    modeLabel: "放进 Book! 生效",
     badge: "光环",
     shortChip: "017 大天使的气息",
     floorBonus: 10,
     title: "大天使的圣息光环",
-    summary: "如圣息般抚平厄运的至高庇佑。持有即自动生效：每次幸运存折清空重置后，大天使会自动注回丰厚的初始幸运（+10%），并令启封时隐约更易邂逅全幅异画。",
-    unlockNotice: "已激活光环：存折清空重置后自动回涌 +10% 初始幸运，并常驻赐予全幅异画祝福。",
+    summary: "如圣息般抚平厄运的至高庇佑。放入 Book! 出战生效：蓄满后可将任意 1 张卡点化成全幅异画，并常驻提升奇运底线与异画祝福。",
+    unlockNotice: "放进 Book! 激活：蓄满可点化全幅异画，并常驻赐予异画与底运祝福。",
     tone: "angel",
   }),
   [STARTER_CARD_ID]: Object.freeze({
@@ -708,6 +708,15 @@ export function cardDropWeights(pool, pack, luck = 0) {
       : isSpell
         ? (SPELL_PACK_RANK_SHARES[r] ?? 5) / n
         : (STANDARD_RANK_WEIGHTS[r] ?? 95) / Math.pow(n, 0.45);
+    // Travel/exploration spells (1039 同行 / 1016 漂流 / 1009 再来) unlock rare events
+    // and the 15 event-exclusive cards, and 1039 is also spent escaping duels — boost
+    // their share inside Spell Packs so players never run dry hunting reserved cards.
+    if (isSpell) {
+      const cid = String(card?.id ?? "");
+      if (cid === "1039") base *= 2.8;
+      else if (cid === "1016") base *= 2.0;
+      else if (cid === "1009") base *= 1.5;
+    }
     // Basic 10-coin pack keeps specified slots & A/S/SS treasures scarcer so
     // upgrading to themed / specified / rare packs genuinely improves card value per coin.
     if (isBasicRelic) {

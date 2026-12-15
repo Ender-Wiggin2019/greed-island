@@ -116,6 +116,14 @@
     0 0 54px rgba(255, 86, 126, calc(0.16 + var(--card-opacity) * 0.22));
 }
 
+.gip-tier-event-parallax .gip-slab-thickness {
+  background: linear-gradient(135deg, #fff3b0 0%, #42d4ff 42%, #ff6359 76%, #7df5c4 100%);
+  box-shadow:
+    var(--shadow-x) var(--shadow-y) 38px rgba(4, 2, 18, 0.86),
+    0 0 28px rgba(86, 224, 255, calc(0.36 + var(--card-opacity) * 0.32)),
+    0 0 56px rgba(255, 99, 89, calc(0.16 + var(--card-opacity) * 0.22));
+}
+
 .gip-card-root.is-exploded .gip-slab-thickness,
 .gip-card-root.is-assembling-open .gip-slab-thickness {
   opacity: 0;
@@ -456,6 +464,16 @@
     inset 0 1px 0 rgba(255, 245, 200, 0.32);
 }
 
+.gip-tier-event-parallax .gip-pill-rarity {
+  border-color: #9bf2ff;
+  background: linear-gradient(125deg, #162652 0%, #244b8a 48%, #5e2236 100%);
+  color: #e6fbff;
+  box-shadow:
+    0 2px 0 rgba(10, 6, 30, 0.92),
+    0 0 14px rgba(86, 224, 255, 0.44),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+}
+
 .gip-crest-icon {
   width: 3.8cqi;
   height: 3.8cqi;
@@ -490,6 +508,10 @@
 
 .gip-tier-legend-parallax .gip-tier-eyebrow {
   color: #ffc56c;
+}
+
+.gip-tier-event-parallax .gip-tier-eyebrow {
+  color: #8cf2ff;
 }
 
 .gip-card-name {
@@ -602,6 +624,19 @@
     #fff2bf,
     #ff9c24,
     #ffe69a
+  );
+}
+
+.gip-tier-event-parallax .gip-outer-rim {
+  padding: 3px;
+  background: conic-gradient(
+    from var(--rim-angle),
+    #fff5b8,
+    #4be3ff,
+    #ff625c,
+    #8ef7c0,
+    #5b8cff,
+    #fff5b8
   );
 }
 

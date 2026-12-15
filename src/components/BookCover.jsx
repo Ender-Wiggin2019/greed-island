@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { BookCoverArt } from "./book/BookArt";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import { preloadBookVoice } from "../utils/sound";
 import "../styles/book-art.css";
 
@@ -24,6 +26,7 @@ export default function BookCover({
   label = "翻开 Book!",
   onOpen,
 }) {
+  const { t, tx } = useI18n();
   const [requested, requestOpen] = useState(false);
   const opening = requested && ready;
   const openBook = useRef(onOpen);
@@ -32,19 +35,19 @@ export default function BookCover({
   useEffect(() => {
     if (!opening) return undefined;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const t = setTimeout(() => openBook.current?.(), reduced ? 0 : BOOK_OPEN_DURATION_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => openBook.current?.(), reduced ? 0 : BOOK_OPEN_DURATION_MS);
+    return () => clearTimeout(timer);
   }, [opening]);
 
   return (
-    <section className={"gb-closed" + (opening ? " is-opening" : "")} aria-label="贪婪之岛 Book! 封面">
+    <section className={"gb-closed" + (opening ? " is-opening" : "")} aria-label={t("贪婪之岛 Book! 封面")}>
       <div className="gb-closed-tome">
         <span className="gb-closed-pages" aria-hidden="true" />
         <button
           type="button"
           className="gb-closed-board"
           onClick={() => requestOpen(true)}
-          aria-label="打开贪婪之岛 Book!"
+          aria-label={t("打开贪婪之岛 Book!")}
           aria-busy={requested}
         >
           <BookCoverArt />
@@ -52,10 +55,10 @@ export default function BookCover({
       </div>
       <div className="gb-closed-caption">
         <span>
-          收录 <b>{ready ? collected : "—"}</b>/{ready ? total : "—"} · 全幅异画 <b>{ready ? alt : "—"}</b>
+          {t("收录")} <b>{ready ? collected : "—"}</b>/{ready ? total : "—"} · {t("全幅异画")} <b>{ready ? alt : "—"}</b>
         </span>
         <button type="button" className="gi-btn gi-btn--lg" onClick={() => requestOpen(true)} disabled={requested}>
-          {requested && !ready ? "正在读取收藏…" : label}
+          {requested && !ready ? t("正在读取收藏…") : tx(label)}
           <ChevronRight size={18} />
         </button>
       </div>

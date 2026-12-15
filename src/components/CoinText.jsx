@@ -1,10 +1,12 @@
 import React from "react";
+import { useI18n } from "../i18n/react.jsx";
 import { Coins } from "./Coin";
 
 /* Engine / server strings carry coin amounts as plain text ("钱包每 20 金币",
- * "+10 金币", legacy "150 J"). <CoinText> renders every amount as coin + number
- * so the player only ever sees the one currency glyph. */
-export const COIN_AMOUNT_RE = /([+＋]?)(\d[\d,]*)\s?(?:金币|J(?![A-Za-z]))/g;
+ * "+10 金币", localized "20 コイン" / "20 Coins", or legacy "150 J"). <CoinText>
+ * translates runtime text and renders every amount as coin + number so the
+ * player only ever sees the one currency glyph. */
+export const COIN_AMOUNT_RE = /([+＋]?)(\d[\d,]*)\s?(?:金币|コイン|[Cc]oins?(?![A-Za-z])|J(?![A-Za-z]))/g;
 
 /** Split `text` into plain strings and { sign, value } coin amounts. */
 export function splitCoinText(text) {
@@ -23,7 +25,8 @@ export function splitCoinText(text) {
 }
 
 export function CoinText({ text, size = "xs", className = "" }) {
-  const parts = splitCoinText(text);
+  const { tx } = useI18n();
+  const parts = splitCoinText(tx(text));
   const nodes = parts.map((p, i) =>
     typeof p === "string" ? p : <Coins key={i} value={p.value} sign={p.sign} size={size} />,
   );
