@@ -218,6 +218,28 @@ function finiteInt(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** Hydrates stored series-completion reward entries with full card objects. */
+function hydrateSeriesCompletionRewards(list, catalogById) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  return list
+    .filter((item) => item && item.seriesId && item.cardId)
+    .map((item) => {
+      const cardId = String(item.cardId);
+      const variant = item.variant === "alt" ? "alt" : "normal";
+      return {
+        seriesId: String(item.seriesId),
+        seriesName: String(item.seriesName || item.seriesId),
+        seriesDescription: typeof item.seriesDescription === "string" ? item.seriesDescription : "",
+        total: finiteInt(item.total, Array.isArray(item.memberIds) ? item.memberIds.length : 0),
+        memberIds: Array.isArray(item.memberIds) ? item.memberIds.map(String) : [],
+        cardId,
+        variant,
+        isNewAlt: Boolean(item.isNewAlt),
+        card: cardForResponse(catalogById.get(cardId), variant, cardId),
+      };
+    });
+}
+
 /** Opening-record fields an idempotent replay needs to rebuild the v4 response. */
 function settledOpeningFields(settled) {
   return {
@@ -228,6 +250,7 @@ function settledOpeningFields(settled) {
     relicEvents: Array.isArray(settled?.relicEvents) ? settled.relicEvents : [],
     relicText: typeof settled?.relicText === "string" ? settled.relicText : "",
     newlyUnlockedPacks: Array.isArray(settled?.newlyUnlockedPacks) ? settled.newlyUnlockedPacks : [],
+    seriesCompletionRewards: Array.isArray(settled?.seriesCompletionRewards) ? settled.seriesCompletionRewards : [],
   };
 }
 
@@ -905,6 +928,8 @@ export function createLocalGameApi({
         )),
         createdAt: isoTime(record.createdAt),
       };
+      const seriesRewards = hydrateSeriesCompletionRewards(record.seriesCompletionRewards, catalogById);
+      if (seriesRewards.length > 0) opening.seriesCompletionRewards = seriesRewards;
       if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
       return opening;
     });
@@ -979,6 +1004,7 @@ export function createLocalGameApi({
     const baseCount = draws.filter((draw) => !draw?.extra).length;
     const sess = sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById);
     const extras = settledOpeningFields(record);
+    extras.seriesCompletionRewards = hydrateSeriesCompletionRewards(extras.seriesCompletionRewards, catalogById);
     const response = {
       openingId: record.openingId,
       idempotencyKey: record.idempotencyKey,

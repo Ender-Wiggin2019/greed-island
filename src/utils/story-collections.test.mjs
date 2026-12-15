@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import cards from "../../data/cards.json" with { type: "json" };
-import { getStoryProgress, storyCollections } from "./story-collections.js";
+import {
+  getStoryProgress,
+  normalizeSeriesRewardsClaimed,
+  resolveSeriesCompletionRewards,
+  storyCollections,
+} from "./story-collections.js";
 import { STORY_THEMES, getStoryTheme } from "./story-themes.js";
 
 const catalogIds = new Set(cards.map((card) => card.id));
@@ -89,4 +94,111 @@ test("every story collection has an explicit bespoke visual theme", () => {
     assert.ok(theme.icon && theme.accent && theme.accent2 && theme.badge);
     assert.ok(theme.category === "canon" || theme.category === "lore");
   }
+});
+
+test("series completion reward grants one full-art card from the completed series and prefers unowned full-art", () => {
+  const catalogById = new Map(cards.map((c) => [c.id, c]));
+  const jewels = storyCollections.find((c) => c.id === "fateful-jewels");
+  const memberIds = Object.keys(jewels.members);
+  assert.equal(memberIds.length, 7);
+
+  // Incomplete (6/7): no reward.
+  const incomplete = resolveSeriesCompletionRewards({
+    drawnCardIds: ["078"],
+    collectedCardIds: new Set(memberIds.slice(0, 6)),
+    unlockedAltCardIds: new Set(),
+    claimedSeriesIds: [],
+    catalogById,
+    random: () => 0.1,
+  });
+  assert.deepEqual(incomplete.rewards, []);
+  assert.deepEqual(incomplete.nextClaimed, []);
+
+  // Completing the 7th card when 6 of 7 already have full-art picks the sole missing full-art ("079").
+  const completed = resolveSeriesCompletionRewards({
+    drawnCardIds: ["079"],
+    collectedCardIds: new Set(memberIds),
+    unlockedAltCardIds: new Set(memberIds.slice(0, 6)),
+    claimedSeriesIds: [],
+    catalogById,
+    random: () => 0.5,
+  });
+  assert.equal(completed.rewards.length, 1);
+  assert.equal(completed.rewards[0].seriesId, "fateful-jewels");
+  assert.equal(completed.rewards[0].cardId, "079");
+  assert.equal(completed.rewards[0].variant, "alt");
+  assert.equal(completed.rewards[0].isNewAlt, true);
+  assert.equal(completed.rewards[0].total, 7);
+  assert.deepEqual(completed.nextClaimed, ["fateful-jewels"]);
+
+  // Drawing another card from the same series after claiming never awards again.
+  const afterClaim = resolveSeriesCompletionRewards({
+    drawnCardIds: ["073"],
+    collectedCardIds: new Set(memberIds),
+    unlockedAltCardIds: new Set(memberIds),
+    claimedSeriesIds: completed.nextClaimed,
+    catalogById,
+    random: () => 0.2,
+  });
+  assert.deepEqual(afterClaim.rewards, []);
+  assert.deepEqual(afterClaim.nextClaimed, ["fateful-jewels"]);
+});
+
+test("series completion compatibility: pre-existing completed set only rewards when a later draw touches that series", () => {
+  const catalogById = new Map(cards.map((c) => [c.id, c]));
+  const jewels = storyCollections.find((c) => c.id === "fateful-jewels");
+  const memberIds = Object.keys(jewels.members);
+
+  // Unrelated draw does NOT trigger an already-completed unclaimed series.
+  const unrelated = resolveSeriesCompletionRewards({
+    drawnCardIds: ["001"],
+    collectedCardIds: new Set([...memberIds, "001"]),
+    unlockedAltCardIds: new Set(),
+    claimedSeriesIds: [],
+    catalogById,
+    random: () => 0,
+  });
+  assert.deepEqual(unrelated.rewards, []);
+  assert.deepEqual(unrelated.nextClaimed, []);
+
+  // Next draw touching any member of the completed series triggers the reward once.
+  const matched = resolveSeriesCompletionRewards({
+    drawnCardIds: ["074"],
+    collectedCardIds: new Set([...memberIds, "001"]),
+    unlockedAltCardIds: new Set(memberIds), // all alts already owned -> falls back to series pool with isNewAlt: false
+    claimedSeriesIds: [],
+    catalogById,
+    random: () => 0,
+  });
+  assert.equal(matched.rewards.length, 1);
+  assert.equal(matched.rewards[0].seriesId, "fateful-jewels");
+  assert.ok(memberIds.includes(matched.rewards[0].cardId));
+  assert.equal(matched.rewards[0].variant, "alt");
+  assert.equal(matched.rewards[0].isNewAlt, false);
+  assert.deepEqual(matched.nextClaimed, ["fateful-jewels"]);
+});
+
+test("one draw touching multiple completed unclaimed series awards one distinct full-art per series and normalizes flags", () => {
+  const catalogById = new Map(cards.map((c) => [c.id, c]));
+  // 1039 belongs to both protagonist-mainline (6) and finale-cards (3)
+  const collected = new Set(["022", "081", "002", "084", "017", "1039"]);
+  const res = resolveSeriesCompletionRewards({
+    drawnCardIds: ["1039"],
+    collectedCardIds: collected,
+    unlockedAltCardIds: new Set(["022", "002", "017", "084"]),
+    claimedSeriesIds: ["bogus-id"],
+    catalogById,
+    random: () => 0,
+  });
+  assert.equal(res.rewards.length, 2);
+  assert.deepEqual(
+    res.rewards.map((r) => r.seriesId),
+    ["protagonist-mainline", "finale-cards"],
+  );
+  // Two unowned alts remain ("081" and "1039"): each series picks a distinct unowned alt.
+  assert.equal(new Set(res.rewards.map((r) => r.cardId)).size, 2);
+  assert.deepEqual(normalizeSeriesRewardsClaimed(["finale-cards", "finale-cards", "unknown", "biscuit-wish"]), [
+    "finale-cards",
+    "biscuit-wish",
+  ]);
 });

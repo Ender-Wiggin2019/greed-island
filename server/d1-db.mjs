@@ -94,7 +94,7 @@ export class D1Database {
    * users.book_json. The user UPDATE gates everything after it.
    * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
    */
-  async chargeAndRecordOpening({ id, userId, packId, cost, coinGain = 0, coinDelta = undefined, cards, idempotencyKey, now, nextLuck = undefined, bookJson = undefined, metaJson = undefined, expectedBookJson = undefined }) {
+  async chargeAndRecordOpening({ id, userId, packId, cost, coinGain = 0, coinDelta = undefined, cards, rewardCards = [], idempotencyKey, now, nextLuck = undefined, bookJson = undefined, metaJson = undefined, expectedBookJson = undefined }) {
     const safeLuck = safeLuckValue(nextLuck);
     const safeGain = Math.max(0, Math.floor(Number(coinGain) || 0));
     const netDelta = coinDelta !== undefined && coinDelta !== null && Number.isFinite(Number(coinDelta))
@@ -127,7 +127,7 @@ export class D1Database {
       INSERT INTO pack_openings (id, user_id, pack_id, cost, cards_json, idempotency_key, meta_json, created_at)
       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
     `).bind(id, userId, packId, cost, JSON.stringify(cards), idempotencyKey, metaJson ?? null, now);
-    const collection = cards.map((card) => this.db.prepare(`
+    const collection = [...cards, ...(Array.isArray(rewardCards) ? rewardCards : [])].map((card) => this.db.prepare(`
       INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
       SELECT ?, ?, ?, 1, ?, ?
       WHERE EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ? AND idempotency_key = ?)
@@ -183,7 +183,7 @@ export class D1Database {
    * cards only follow when it changed exactly one row.
    * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
    */
-  async openStarterPack({ id, userId, card, cards = undefined, idempotencyKey, now, pocketStartAt, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
+  async openStarterPack({ id, userId, card, cards = undefined, rewardCards = [], idempotencyKey, now, pocketStartAt, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
     const granted = Array.isArray(cards) && cards.length > 0 ? cards : [card];
     const winner = () => this.db.prepare("SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").bind(userId).first();
     const existingStarter = await winner();
@@ -231,7 +231,7 @@ export class D1Database {
       SELECT ?, ?, 'starter', 0, ?, ?, ?, ?, ? WHERE changes() = 1
     `).bind(id, userId, JSON.stringify(granted), idempotencyKey, welcomeReward, metaJson ?? null, now);
 
-    const upserts = granted.map((entry) => this.db.prepare(`
+    const upserts = [...granted, ...(Array.isArray(rewardCards) ? rewardCards : [])].map((entry) => this.db.prepare(`
       INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
       SELECT ?, ?, ?, 1, ?, ?
       WHERE EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)
@@ -352,7 +352,7 @@ export class D1Database {
    * openStarterPack; optional v4 cards, coinDelta, nextLuck, expectedBookJson).
    * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
    */
-  async openMilestonePack({ id, userId, packId, card, cards = undefined, idempotencyKey, now, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
+  async openMilestonePack({ id, userId, packId, card, cards = undefined, rewardCards = [], idempotencyKey, now, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
     const granted = Array.isArray(cards) && cards.length > 0 ? cards : [card];
     const winner = () => this.db
       .prepare('SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = ? LIMIT 1')
@@ -401,7 +401,7 @@ export class D1Database {
       SELECT ?, ?, ?, 0, ?, ?, 0, ?, ? WHERE changes() = 1
     `).bind(id, userId, packId, JSON.stringify(granted), idempotencyKey, metaJson ?? null, now);
 
-    const upserts = granted.map((entry) => this.db.prepare(`
+    const upserts = [...granted, ...(Array.isArray(rewardCards) ? rewardCards : [])].map((entry) => this.db.prepare(`
       INSERT INTO card_collection (user_id, card_id, variant, copies, created_at, updated_at)
       SELECT ?, ?, ?, 1, ?, ?
       WHERE EXISTS (SELECT 1 FROM pack_openings WHERE id = ? AND user_id = ?)

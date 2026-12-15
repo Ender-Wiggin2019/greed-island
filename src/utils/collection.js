@@ -3,7 +3,12 @@
 export function includeOpeningInCollection(collection, opening) {
   const entries = new Map(collection.map((row) => [row.card.id + "-" + row.variant, row]));
   const received = new Map();
-  for (const card of opening.cards) {
+  const rewardCards = Array.isArray(opening?.seriesCompletionRewards)
+    ? opening.seriesCompletionRewards
+        .map((r) => (r?.card ? { ...r.card, variant: r.variant === "alt" ? "alt" : "normal" } : null))
+        .filter(Boolean)
+    : [];
+  for (const card of [...(opening?.cards || []), ...rewardCards]) {
     const key = card.id + "-" + card.variant;
     const copies = (received.get(key) || 0) + 1;
     received.set(key, copies);

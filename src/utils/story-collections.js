@@ -81,6 +81,98 @@ const protagonistCollections = [
 // emotional set independently. Group/member uniqueness is asserted in tests.
 export const storyCollections = [...protagonistCollections, ...islandCollections];
 
+export const STORY_COLLECTION_BY_ID = new Map(
+  storyCollections.map((collection) => [collection.id, collection]),
+);
+export const STORY_COLLECTION_IDS = new Set(STORY_COLLECTION_BY_ID.keys());
+
+export function normalizeSeriesRewardsClaimed(raw) {
+  const out = [];
+  const seen = new Set();
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const id = String(item ?? "");
+    if (!id || seen.has(id) || !STORY_COLLECTION_IDS.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * Resolves first-time series completion full-art rewards triggered by a draw.
+ * Compatibility rule: existing completed sets are NOT granted retroactively on
+ * load. Instead, whenever a draw pulls any member of a series that is now
+ * complete and whose ID is not yet in `claimedSeriesIds`, one full-art (`alt`)
+ * card belonging to that series is awarded (preferring a series member whose
+ * full-art is not yet unlocked) and the series ID is recorded as claimed.
+ */
+export function resolveSeriesCompletionRewards({
+  drawnCardIds = [],
+  collectedCardIds = new Set(),
+  unlockedAltCardIds = new Set(),
+  claimedSeriesIds = [],
+  catalogById = null,
+  random = Math.random,
+} = {}) {
+  const drawn = new Set(Array.from(drawnCardIds ?? [], String).filter(Boolean));
+  const claimed = normalizeSeriesRewardsClaimed(claimedSeriesIds);
+  if (drawn.size === 0) {
+    return { rewards: [], nextClaimed: claimed };
+  }
+
+  const collected = collectedCardIds instanceof Set
+    ? collectedCardIds
+    : new Set(Array.from(collectedCardIds ?? [], String));
+  const alts = new Set(
+    unlockedAltCardIds instanceof Set
+      ? unlockedAltCardIds
+      : Array.from(unlockedAltCardIds ?? [], String),
+  );
+  const claimedSet = new Set(claimed);
+  const hasCatalog = catalogById instanceof Map && catalogById.size > 0;
+  const rewards = [];
+
+  for (const collection of storyCollections) {
+    if (claimedSet.has(collection.id)) continue;
+    const memberIds = Object.keys(collection.members);
+    if (memberIds.length === 0) continue;
+    if (!memberIds.some((id) => drawn.has(id))) continue;
+    if (!memberIds.every((id) => collected.has(id))) continue;
+
+    const candidates = hasCatalog
+      ? memberIds.filter((id) => {
+          const card = catalogById.get(id);
+          return Boolean(card) && card.type !== "gm";
+        })
+      : memberIds;
+    if (candidates.length === 0) continue;
+
+    const unownedAlts = candidates.filter((id) => !alts.has(id));
+    const pool = unownedAlts.length > 0 ? unownedAlts : candidates;
+    const roll = typeof random === "function" ? Number(random()) : Math.random();
+    const safeRoll = Number.isFinite(roll) && roll >= 0 && roll < 1 ? roll : Math.random();
+    const pickedId = pool[Math.floor(safeRoll * pool.length)];
+    const isNewAlt = !alts.has(pickedId);
+
+    alts.add(pickedId);
+    claimedSet.add(collection.id);
+    claimed.push(collection.id);
+
+    rewards.push({
+      seriesId: collection.id,
+      seriesName: collection.name,
+      seriesDescription: collection.description,
+      total: memberIds.length,
+      memberIds,
+      cardId: pickedId,
+      variant: "alt",
+      isNewAlt,
+    });
+  }
+
+  return { rewards, nextClaimed: claimed };
+}
+
 export function getStoryProgress(ownedIds) {
   const owned = ownedIds instanceof Set ? ownedIds : new Set(ownedIds ?? []);
 

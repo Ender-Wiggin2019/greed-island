@@ -454,6 +454,31 @@
 }
 .lp-set-flag.is-near { background: var(--sun); color: var(--ink-900); }
 .lp-set-flag.is-complete { background: var(--ink-900); color: var(--sun); }
+.lp-set-flag.is-complete.is-rewarded { background: var(--sun); color: var(--ink-900); }
+.lp-set-reward-note {
+  margin: 0;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  background: rgba(18, 12, 51, 0.38);
+  color: var(--sun-hi);
+  font: 500 12.5px/1.45 var(--font-body);
+}
+.lp-set-reward-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+.lp-set.is-complete .lp-set-reward-note {
+  border-color: var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-900);
+}
+.lp-set.is-complete .lp-set-reward-note.is-ready {
+  background: var(--sun-hi);
+}
 .lp-set-toggle {
   display: grid;
   place-items: center;

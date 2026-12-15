@@ -36,6 +36,7 @@ import {
   upgradeAffixRank,
 } from "./book-engine.js";
 import { PARALLAX_CARD_BY_ID } from "./utils/parallax-cards.ts";
+import { normalizeSeriesRewardsClaimed, resolveSeriesCompletionRewards } from "./utils/story-collections.js";
 import { PACK_LADDER_IDS, STEREO_ART_PACK_ID, addPackVouchers, echoVoucherId, findLadderPack, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
 import {
   battleAction,
@@ -433,6 +434,11 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
     if (!bookState.catalogUnlocked.includes(id)) bookState.catalogUnlocked.push(id);
     if (!bookState.catalogAltUnlocked.includes(id)) bookState.catalogAltUnlocked.push(id);
   }
+  // Never grant or backfill series completion rewards on load: existing saves
+  // keep an empty list until a future draw touches a completed series.
+  bookState.seriesRewardsClaimed = normalizeSeriesRewardsClaimed(
+    raw?.seriesRewardsClaimed ?? bookState.seriesRewardsClaimed,
+  );
   bookState.cardAdjustmentNotices = prepareCardAdjustmentNotices(raw?.cardAdjustmentNotices, owned);
 
   // One-time copy-growth migration. Pre-v6 saves go directly to the current
@@ -1043,8 +1049,45 @@ export function settleOpenedPack({
 
   hookOut.bonusCoins = payReturn(bookState, hookOut.bonusCoins);
   const coinDelta = -int(chargeCost) + int(book.instantCoins) + int(relic.coins) + int(hookOut.bonusCoins) + int(overflowCoinsTotal);
-  const collectionAfter = applyCollectionDelta(collection, collectionDelta);
-  const after = collectionSets(collectionAfter, byId);
+  let collectionAfter = applyCollectionDelta(collection, collectionDelta);
+  let after = collectionSets(collectionAfter, byId);
+
+  // First-time series completion reward: when any drawn card belongs to a
+  // complete series not yet recorded in `seriesRewardsClaimed`, award one
+  // full-art (`alt`) card from that series and set the claimed flag.
+  const drawnCardIds = [...enriched, ...bonus].map((d) => String(d.id));
+  const collectedAfter = new Set([
+    ...(Array.isArray(bookState.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []),
+    ...after.owned,
+  ]);
+  const unlockedAltsAfter = new Set([
+    ...(Array.isArray(bookState.catalogAltUnlocked) ? bookState.catalogAltUnlocked.map(String) : []),
+    ...after.alts,
+  ]);
+  const seriesOutcome = resolveSeriesCompletionRewards({
+    drawnCardIds,
+    collectedCardIds: collectedAfter,
+    unlockedAltCardIds: unlockedAltsAfter,
+    claimedSeriesIds: bookState.seriesRewardsClaimed,
+    catalogById: byId,
+    random,
+  });
+  bookState.seriesRewardsClaimed = seriesOutcome.nextClaimed;
+  const seriesCompletionRewards = seriesOutcome.rewards;
+  if (seriesCompletionRewards.length > 0) {
+    for (const reward of seriesCompletionRewards) {
+      const rid = String(reward.cardId);
+      addChange(collectionDelta, rid, "alt", 1);
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes(rid)) bookState.catalogUnlocked.push(rid);
+      if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+      if (!bookState.catalogAltUnlocked.includes(rid)) bookState.catalogAltUnlocked.push(rid);
+      if (isConsumableCard(rid)) onConsumableCardDrawn(bookState, rid, { variant: "alt" });
+    }
+    collectionAfter = applyCollectionDelta(collection, collectionDelta);
+    after = collectionSets(collectionAfter, byId);
+  }
+
   const newlyUnlockedPacks = refreshPackUnlocks(
     bookState,
     ladderFacts({ owned: after.owned, catalogById: byId, paidPacksCount: paidPacksCountAfter, bookState }),
@@ -1154,6 +1197,7 @@ export function settleOpenedPack({
     relicText: relic.text || "",
     relicCoins: int(relic.coins),
     newlyUnlockedPacks,
+    seriesCompletionRewards,
   };
 }
 

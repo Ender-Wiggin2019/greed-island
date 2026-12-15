@@ -440,6 +440,36 @@ function storedOpeningCards(settled) {
 
 const LUCK_META_KEYS = ['luckBefore', 'luckDelta', 'luckUnlocked', 'luckReset', 'hitJackpot', 'consumedMaxLuck', 'passbookBonus', 'floorTotal', 'floorContributors'];
 
+function rewardCollectionCards(settled) {
+  return (Array.isArray(settled?.seriesCompletionRewards) ? settled.seriesCompletionRewards : [])
+    .filter((reward) => reward && reward.cardId)
+    .map((reward) => ({
+      id: String(reward.cardId),
+      variant: reward.variant === 'alt' ? 'alt' : 'normal',
+    }));
+}
+
+function hydrateSeriesCompletionRewards(list, catalog) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  return list
+    .filter((item) => item && item.seriesId && item.cardId)
+    .map((item) => {
+      const cardId = String(item.cardId);
+      const variant = item.variant === 'alt' ? 'alt' : 'normal';
+      return {
+        seriesId: String(item.seriesId),
+        seriesName: String(item.seriesName || item.seriesId),
+        seriesDescription: typeof item.seriesDescription === 'string' ? item.seriesDescription : '',
+        total: intOr(item.total, Array.isArray(item.memberIds) ? item.memberIds.length : 0),
+        memberIds: Array.isArray(item.memberIds) ? item.memberIds.map(String) : [],
+        cardId,
+        variant,
+        isNewAlt: Boolean(item.isNewAlt),
+        card: cardForResponse(catalog?.get(cardId), variant, cardId),
+      };
+    });
+}
+
 /** Everything a replay needs to answer with the same shape (stored in pack_openings.meta_json). */
 function openingMetaFrom(settled) {
   const meta = {
@@ -454,13 +484,14 @@ function openingMetaFrom(settled) {
     newlyUnlockedPacks: Array.isArray(settled.newlyUnlockedPacks) ? settled.newlyUnlockedPacks : [],
     relicEvents: Array.isArray(settled.relicEvents) ? settled.relicEvents : [],
     relicText: typeof settled.relicText === 'string' ? settled.relicText : '',
+    seriesCompletionRewards: Array.isArray(settled.seriesCompletionRewards) ? settled.seriesCompletionRewards : [],
   };
   if (settled.luckMeta) meta.luck = Object.fromEntries(LUCK_META_KEYS.map((key) => [key, settled.luckMeta[key]]));
   return meta;
 }
 
 /** v4 opening fields (contract §8 「开包响应」); legacy rows answer with neutral defaults. */
-function openingV4Fields(meta, fallbackCoinDelta = 0) {
+function openingV4Fields(meta, fallbackCoinDelta = 0, catalog = null) {
   return {
     bookTriggers: Array.isArray(meta?.bookTriggers) ? meta.bookTriggers : [],
     instantEvents: Array.isArray(meta?.instantEvents) ? meta.instantEvents : [],
@@ -470,6 +501,7 @@ function openingV4Fields(meta, fallbackCoinDelta = 0) {
     newlyUnlockedPacks: Array.isArray(meta?.newlyUnlockedPacks) ? meta.newlyUnlockedPacks : [],
     relicEvents: Array.isArray(meta?.relicEvents) ? meta.relicEvents : [],
     relicText: typeof meta?.relicText === 'string' ? meta.relicText : '',
+    seriesCompletionRewards: hydrateSeriesCompletionRewards(meta?.seriesCompletionRewards, catalog),
     coinDelta: meta && Number.isFinite(Number(meta.coinDelta)) ? intOr(meta.coinDelta) : fallbackCoinDelta,
     freePackUsed: Boolean(meta?.freePackUsed),
   };
@@ -501,7 +533,7 @@ function paidOpeningResponse({ opening, pack, catalog, session, replayed, altCha
     pack: openingPackView(pack, opening, cards, altChance),
     cards: responseCards(cards, catalog),
     ...sessionEcho(session),
-    ...openingV4Fields(meta, -Number(opening.cost || 0)),
+    ...openingV4Fields(meta, -Number(opening.cost || 0), catalog),
     ...(meta?.luck && typeof meta.luck === 'object' ? meta.luck : {}),
     session,
   };
@@ -510,7 +542,7 @@ function paidOpeningResponse({ opening, pack, catalog, session, replayed, altCha
 function giftOpeningResponse({ opening, pack, catalog, session, replayed, altChance, welcomeReward = 0, extra = {} }) {
   const meta = openingMeta(opening);
   const cards = openingCards(opening);
-  const fields = openingV4Fields(meta, 0);
+  const fields = openingV4Fields(meta, 0, catalog);
   return {
     openingId: opening.id,
     idempotencyKey: opening.idempotency_key,
@@ -1254,6 +1286,7 @@ export function createRuntime(options) {
           userId: auth.user.id,
           card: stored[0],
           cards: stored,
+          rewardCards: rewardCollectionCards(settled),
           idempotencyKey,
           now: ctx.serverNow,
           pocketStartAt: ctx.serverNow,
@@ -1349,6 +1382,7 @@ export function createRuntime(options) {
           packId: milestonePack.id,
           card: stored[0],
           cards: stored,
+          rewardCards: rewardCollectionCards(settled),
           idempotencyKey,
           now: ctx.serverNow,
           bookJson: JSON.stringify(ctx.bookState),
@@ -1477,6 +1511,7 @@ export function createRuntime(options) {
           cost: result.chargeCost,
           coinDelta: result.coinDelta,
           cards: storedOpeningCards(result),
+          rewardCards: rewardCollectionCards(result),
           idempotencyKey,
           now: ctx.serverNow,
           nextLuck: result.nextLuck,
@@ -1715,6 +1750,8 @@ export function createRuntime(options) {
       const rows = await db.getOpenings(auth.user.id);
       const openings = rows.map((row) => {
         const draws = openingCards(row);
+        const meta = openingMeta(row);
+        const seriesRewards = hydrateSeriesCompletionRewards(meta?.seriesCompletionRewards, catalog);
         const pack = row.pack_id === STARTER_PACK.id
           ? STARTER_PACK
           : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' });
@@ -1724,6 +1761,7 @@ export function createRuntime(options) {
           pack: openingPackView(pack, row, draws, config.altArtProbability),
           cost: Number(row.cost),
           ...(row.pack_id === STARTER_PACK.id ? { welcomeReward: Number(row.welcome_reward ?? 0) } : {}),
+          ...(seriesRewards.length > 0 ? { seriesCompletionRewards: seriesRewards } : {}),
           cards: draws.map((draw) => cardForResponse(
             catalog.get(String(draw.id)),
             draw.variant,

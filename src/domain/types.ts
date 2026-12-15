@@ -428,6 +428,8 @@ export interface BookStateV5 {
   catalogAltUnlocked?: string[];
   /** Permanent layered finishes earned exclusively via stereo_art. */
   catalogStereoUnlocked?: string[];
+  /** Story/series collection IDs whose first-completion full-art reward has been granted. */
+  seriesRewardsClaimed?: string[];
   /** 030 愿望软垫 -> attached creature cardId */
   cushionTargetId?: string | null;
   /** 004 美肌温泉 accumulated alt-art meter */

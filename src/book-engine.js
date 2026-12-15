@@ -1205,6 +1205,7 @@ export function createEmptyBookState() {
     counters: {},
     roam: { seen: [] },
     guideClaimedSteps: [],
+    seriesRewardsClaimed: [],
     betaMigration: null,
   };
 }
@@ -1216,7 +1217,7 @@ function ensureShape(state) {
   for (const key of ["cardAffixes", "growth", "affixStacks", "cardExp", "vaults", "spellsUsed", "freePacks", "counters"]) {
     if (!isObj(state[key])) state[key] = {};
   }
-  for (const key of ["deck", "severed", "unlockedPacks", "pendingUnlocks", "shatteredLog", "guideClaimedSteps"]) {
+  for (const key of ["deck", "severed", "unlockedPacks", "pendingUnlocks", "shatteredLog", "guideClaimedSteps", "seriesRewardsClaimed"]) {
     if (!Array.isArray(state[key])) state[key] = [...blank[key]];
   }
   if (!isObj(state.stats)) state.stats = emptyStats();
@@ -1458,6 +1459,7 @@ export function normalizeBookState(raw, {
     counters,
     roam,
     guideClaimedSteps: cleanIdList(raw.guideClaimedSteps, { max: 32 }),
+    seriesRewardsClaimed: cleanIdList(raw.seriesRewardsClaimed, { max: 64 }),
     betaMigration,
   };
 

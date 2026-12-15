@@ -130,7 +130,7 @@ export class NodeDatabase {
    *    a mismatch writes nothing and returns { status: 'stale' }.
    * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
    */
-  async chargeAndRecordOpening({ id, userId, packId, cost, coinGain = 0, coinDelta = undefined, cards, idempotencyKey, now, nextLuck = undefined, bookJson = undefined, metaJson = undefined, expectedBookJson = undefined }) {
+  async chargeAndRecordOpening({ id, userId, packId, cost, coinGain = 0, coinDelta = undefined, cards, rewardCards = [], idempotencyKey, now, nextLuck = undefined, bookJson = undefined, metaJson = undefined, expectedBookJson = undefined }) {
     return transaction(this.db, () => {
       const existing = this.db.prepare('SELECT * FROM pack_openings WHERE user_id = ? AND idempotency_key = ?').get(userId, idempotencyKey);
       if (existing) return existing.pack_id === packId
@@ -178,6 +178,9 @@ export class NodeDatabase {
         ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
       `);
       for (const card of cards) upsert.run(userId, String(card.id), card.variant, now, now);
+      for (const card of Array.isArray(rewardCards) ? rewardCards : []) {
+        upsert.run(userId, String(card.id), card.variant === 'alt' ? 'alt' : 'normal', now, now);
+      }
       return { status: 'created', opening: this.db.prepare('SELECT * FROM pack_openings WHERE id = ?').get(id) };
     });
   }
@@ -201,7 +204,7 @@ export class NodeDatabase {
    *  expectedBookJson: CAS on users.book_json; a mismatch writes nothing -> 'stale'.
    * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
    */
-  async openStarterPack({ id, userId, card, cards = undefined, idempotencyKey, now, pocketStartAt, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
+  async openStarterPack({ id, userId, card, cards = undefined, rewardCards = [], idempotencyKey, now, pocketStartAt, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
     const granted = Array.isArray(cards) && cards.length > 0 ? cards : [card];
     return transaction(this.db, () => {
       const existingStarter = this.db.prepare("SELECT * FROM pack_openings WHERE user_id = ? AND pack_id = 'starter' LIMIT 1").get(userId);
@@ -232,6 +235,9 @@ export class NodeDatabase {
         ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
       `);
       for (const entry of granted) upsert.run(userId, String(entry.id), entry.variant === 'alt' ? 'alt' : 'normal', now, now);
+      for (const entry of Array.isArray(rewardCards) ? rewardCards : []) {
+        upsert.run(userId, String(entry.id), entry.variant === 'alt' ? 'alt' : 'normal', now, now);
+      }
 
       const sets = ['coins = coins + ?', 'coin_accrual_at = ?', 'economy_version = CASE WHEN ? > 0 THEN ? ELSE economy_version END', 'updated_at = ?'];
       const params = [netDelta, pocketStartAt, welcomeReward, ECONOMY_VERSION + 1, now];
@@ -330,7 +336,7 @@ export class NodeDatabase {
    * openStarterPack (cards, coinDelta, nextLuck, metaJson, expectedBookJson).
    * -> { status: 'created'|'replay'|'conflict'|'insufficient'|'stale', opening? }
    */
-  async openMilestonePack({ id, userId, packId, card, cards = undefined, idempotencyKey, now, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
+  async openMilestonePack({ id, userId, packId, card, cards = undefined, rewardCards = [], idempotencyKey, now, bookJson = undefined, metaJson = undefined, coinDelta = 0, nextLuck = undefined, expectedBookJson = undefined }) {
     const granted = Array.isArray(cards) && cards.length > 0 ? cards : [card];
     return transaction(this.db, () => {
       const existingPack = this.db
@@ -364,6 +370,9 @@ export class NodeDatabase {
         ON CONFLICT(user_id, card_id, variant) DO UPDATE SET copies = copies + 1, updated_at = excluded.updated_at
       `);
       for (const entry of granted) upsert.run(userId, String(entry.id), entry.variant === 'alt' ? 'alt' : 'normal', now, now);
+      for (const entry of Array.isArray(rewardCards) ? rewardCards : []) {
+        upsert.run(userId, String(entry.id), entry.variant === 'alt' ? 'alt' : 'normal', now, now);
+      }
 
       const sets = ['coins = coins + ?', 'updated_at = ?'];
       const params = [netDelta, now];

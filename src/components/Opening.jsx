@@ -58,6 +58,7 @@ import ParallaxCardFace from "./ParallaxCardFace.tsx";
 import StereoThumbnail from "./StereoThumbnail";
 import { celebrateCoins } from "../utils/coin-fx";
 import ImageShareModal from "./ImageShareModal";
+import SeriesCompletionRewardStage from "./SeriesCompletionRewardStage";
 import Dialog from "./Dialog";
 import { useOpeningExit } from "../../shared/ui/OpeningExit.jsx";
 import { Coin, PackArt, effectiveRateForPack } from "./Pack";
@@ -69,16 +70,19 @@ import StoryIcon from "./StoryIcon";
 import { GuideHint, guideClass } from "./GuideSpotlight";
 import {
   AffixGlyphV4,
+  AffixPrismGlyph,
   BookDeckGlyph,
   GreedRingGlyph,
   GrowthSproutGlyph,
   RaritySealSvg,
   RainbowPrismGlyph,
   RelicGlyph,
+  TrophyCupGlyph,
   VaultGlyph,
 } from "./IslandGlyphs";
 import { BurstCanvas } from "./AmbientField";
-import { series, thumbURL } from "../game";
+import { cardArtURL, series, thumbURL } from "../game";
+import { warmCardPreview } from "../utils/card-previews";
 import { getSpecialCardEffect, packArtId } from "../game-rules";
 import { isGameDeckCard, VAULT_DEFS } from "../book-engine";
 import { describeSubAffix } from "../domain/sub-affixes.ts";
@@ -199,16 +203,24 @@ function collectBeatMs(item) {
   return 1300;
 }
 
-/** Series (收藏系列) that this pack advanced, plus newly unlocked packs. */
-function buildCollectItems({ storyProgress, newIds, unlockedPacks }) {
+/** Series (收藏系列) that this pack advanced or rewarded, plus newly unlocked packs. */
+function buildCollectItems({ storyProgress, newIds, unlockedPacks, seriesRewards }) {
   const items = [];
-  if (newIds.size > 0 && Array.isArray(storyProgress)) {
+  const rewardedIds = new Set(
+    (Array.isArray(seriesRewards) ? seriesRewards : [])
+      .map((r) => String(r?.seriesId || ""))
+      .filter(Boolean),
+  );
+  const seenSeries = new Set();
+  if ((newIds.size > 0 || rewardedIds.size > 0) && Array.isArray(storyProgress)) {
     for (const group of storyProgress) {
       const members = Object.keys(group?.members || {});
       const gained = members.filter((id) => newIds.has(id)).length;
-      if (gained <= 0) continue;
+      const rewarded = rewardedIds.has(group.id);
+      if (gained <= 0 && !rewarded) continue;
+      seenSeries.add(group.id);
       const total = Number(group.total) || members.length;
-      const after = Math.min(total, Number(group.owned) || 0);
+      const after = rewarded ? total : Math.min(total, Number(group.owned) || 0);
       const before = Math.max(0, after - gained);
       items.push({
         type: "series",
@@ -218,12 +230,33 @@ function buildCollectItems({ storyProgress, newIds, unlockedPacks }) {
         before,
         after,
         total,
-        complete: total > 0 && after >= total,
+        complete: rewarded || (total > 0 && after >= total),
+        rewarded,
       });
     }
-    // Completed sets lead; then the closest to completion.
-    items.sort((a, b) => Number(b.complete) - Number(a.complete) || b.after / b.total - a.after / a.total);
   }
+  for (const reward of Array.isArray(seriesRewards) ? seriesRewards : []) {
+    if (!reward?.seriesId || seenSeries.has(reward.seriesId)) continue;
+    const total = Number(reward.total) || (Array.isArray(reward.memberIds) ? reward.memberIds.length : 1);
+    items.push({
+      type: "series",
+      key: "s-" + reward.seriesId,
+      id: reward.seriesId,
+      name: reward.seriesName || reward.seriesId,
+      before: total,
+      after: total,
+      total,
+      complete: true,
+      rewarded: true,
+    });
+  }
+  // Rewarded sets lead, then other completed sets, then closest to completion.
+  items.sort(
+    (a, b) =>
+      Number(Boolean(b.rewarded)) - Number(Boolean(a.rewarded)) ||
+      Number(Boolean(b.complete)) - Number(Boolean(a.complete)) ||
+      b.after / b.total - a.after / a.total,
+  );
   for (const packId of Array.isArray(unlockedPacks) ? unlockedPacks : []) {
     items.push({ type: "unlock", key: "u-" + packId, packId: String(packId) });
   }
@@ -514,6 +547,7 @@ export default function Opening({
   discountRate = 0,
   streakDiscount = null,
   activeTempBuffs = null,
+  onSeriesRewardAcknowledged = null,
 }) {
   const id = opening.pack.id;
   const stageKey = opening.stageKey ?? opening.openingId;
@@ -548,6 +582,8 @@ export default function Opening({
   const [sharingImage, setSharingImage] = useState(false);
   const [shareImageError, setShareImageError] = useState(false);
   const [shareImageModal, setShareImageModal] = useState(null);
+  const [seriesRewardDismissed, setSeriesRewardDismissed] = useState(false);
+  const [seriesRewardReplay, setSeriesRewardReplay] = useState(false);
   const [floorAnimPct, setFloorAnimPct] = useState(null);
   const [bouncingRelicId, setBouncingRelicId] = useState(null);
   const [bouncedRelicMap, setBouncedRelicMap] = useState({});
@@ -677,6 +713,8 @@ export default function Opening({
     setCoinCollecting(false);
     setSharingImage(false);
     setShareImageModal(null);
+    setSeriesRewardDismissed(false);
+    setSeriesRewardReplay(false);
     setSalvageStates({});
     setStereoRevealProgress({});
     setStereoHighlight(null);
@@ -1979,6 +2017,19 @@ export default function Opening({
   const coinAnchorKey = coinAnchorIndex >= 0 ? bookChips[coinAnchorIndex].key : null;
   const coinChipVisible = beat !== "cards" && coinAnchorIndex >= 0 && linkShown > coinAnchorIndex;
 
+  const seriesRewards = useMemo(
+    () =>
+      Array.isArray(opening?.seriesCompletionRewards)
+        ? opening.seriesCompletionRewards.filter((r) => r && r.seriesId && r.cardId)
+        : [],
+    [opening?.seriesCompletionRewards],
+  );
+  useEffect(() => {
+    for (const reward of seriesRewards) {
+      warmCardPreview(cardArtURL(String(reward.cardId), "alt", "display"));
+    }
+  }, [seriesRewards]);
+
   /* ---------- Collection beat ---------- */
   const newIds = useMemo(() => {
     const ids = new Set();
@@ -1988,8 +2039,8 @@ export default function Opening({
     return ids;
   }, [newFlags, resolvedCards]);
   const collectItems = useMemo(
-    () => buildCollectItems({ storyProgress, newIds, unlockedPacks: opening.newlyUnlockedPacks }),
-    [newIds, opening.newlyUnlockedPacks, storyProgress],
+    () => buildCollectItems({ storyProgress, newIds, unlockedPacks: opening.newlyUnlockedPacks, seriesRewards }),
+    [newIds, opening.newlyUnlockedPacks, seriesRewards, storyProgress],
   );
 
   /* ---------- Luck (奇运积蓄): numbers stay hidden until 013 is in Book! ---------- */
@@ -2817,7 +2868,11 @@ export default function Opening({
           <strong className="cast-row-num">
             {row.after}<small>/{row.total}</small>
           </strong>
-          {row.complete && <span className="cast-stamp">集齐</span>}
+          {row.rewarded ? (
+            <span className="cast-stamp is-sun">获赠全幅</span>
+          ) : row.complete ? (
+            <span className="cast-stamp">集齐</span>
+          ) : null}
         </div>
       );
     }
@@ -3046,6 +3101,63 @@ export default function Opening({
           );
         })}
       </ol>
+      {seriesRewards.length > 0 && (
+        <div className="ob-haul-section ob-haul-series-rewards">
+          <div className="ob-haul-sr-head">
+            <h4>
+              <TrophyCupGlyph size={15} />
+              系列集齐奖励 · 获赠全幅异画
+            </h4>
+            <button
+              type="button"
+              className="gi-btn gi-btn--sm gi-btn--paper"
+              onClick={() => {
+                playClick();
+                setSeriesRewardReplay(true);
+              }}
+            >
+              查看奖励页
+            </button>
+          </div>
+          <ul className="ob-haul-sr-list">
+            {seriesRewards.map((reward) => {
+              const rCard = reward.card || byId?.get(String(reward.cardId)) || { id: String(reward.cardId), name: String(reward.cardId), rank: "A" };
+              const rTier = getRarityTier(rCard);
+              return (
+                <li key={`${reward.seriesId}:${reward.cardId}`}>
+                  <button
+                    type="button"
+                    className={`ob-haul-card is-alt is-series-bonus reveal-${rTier.id}`}
+                    onClick={() => {
+                      playClick();
+                      onInspect?.(rCard, "alt");
+                    }}
+                    aria-label={`查看系列集齐奖励 ${rCard.name} 全幅异画`}
+                  >
+                    <span className="ob-haul-thumb" aria-hidden="true">
+                      <img src={thumbURL(rCard.id, "alt")} alt="" width="44" height="62" loading="lazy" decoding="async" />
+                      {rCard.rank && rCard.rank !== "—" && (
+                        <span className={`cast-rank reveal-${rTier.id} is-alt`}>{rCard.rank}</span>
+                      )}
+                    </span>
+                    <span className="ob-haul-body">
+                      <span className="ob-haul-name">
+                        <b>{rCard.name}</b>
+                        <span className="cast-alt"><AffixPrismGlyph size={11} />全幅异画</span>
+                        <span className="ob-haul-sr-badge">{reward.seriesName}</span>
+                      </span>
+                      <span className="ob-haul-affix is-effect">
+                        <i>系列集齐</i>
+                        <span>{reward.isNewAlt ? "首次集齐获赠 · 解锁本系列全幅异画" : "首次集齐获赠 · 本系列全幅异画 +1"}</span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       {bookChips.length > 0 && (
         <div className="ob-haul-section">
           <h4>{hasBookTrigger ? "Book! 联动" : "即时收获"}</h4>
@@ -3465,6 +3577,20 @@ export default function Opening({
           blob={shareImageModal.blob}
           dataUrl={shareImageModal.dataUrl}
           onClose={() => setShareImageModal(null)}
+        />
+      )}
+
+      {((finalDock && seriesRewards.length > 0 && !seriesRewardDismissed) || seriesRewardReplay) && (
+        <SeriesCompletionRewardStage
+          rewards={seriesRewards}
+          byId={byId}
+          inspecting={inspecting}
+          onInspect={onInspect}
+          onClose={() => {
+            setSeriesRewardDismissed(true);
+            setSeriesRewardReplay(false);
+            if (opening?.openingId) onSeriesRewardAcknowledged?.(opening.openingId);
+          }}
         />
       )}
     </div>

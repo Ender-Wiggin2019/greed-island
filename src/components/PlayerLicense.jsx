@@ -38,7 +38,7 @@ function storyState(story) {
 
 const STATE_ORDER = { complete: 0, near: 1, partial: 2, empty: 3 };
 
-function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariantById, linked, onInspect }) {
+function StoryRow({ story, theme, state, rewardClaimed, catalogById, ownedCardIds, ownedVariantById, linked, onInspect }) {
   const pct = story.total > 0 ? Math.min(100, Math.round((story.owned / story.total) * 100)) : 0;
   const missing = Math.max(0, story.total - story.owned);
   const members = Object.entries(story.members);
@@ -84,7 +84,9 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
             <b>{story.owned}</b>/{story.total}
           </span>
           {state === "complete" ? (
-            <span className="lp-set-flag is-complete">已集齐</span>
+            <span className={"lp-set-flag is-complete" + (rewardClaimed ? " is-rewarded" : " is-pending-reward")}>
+              {rewardClaimed ? "已领全幅" : "已集齐"}
+            </span>
           ) : state === "near" ? (
             <span className="lp-set-flag is-near">差 {missing} 张</span>
           ) : null}
@@ -97,6 +99,16 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
 
       <div className="lp-set-body">
         <p className="lp-set-desc">{story.description}</p>
+        <p className={"lp-set-reward-note" + (state === "complete" ? (rewardClaimed ? " is-claimed" : " is-ready") : "")}>
+          <AffixPrismGlyph size={14} aria-hidden="true" />
+          <span>
+            {state === "complete"
+              ? rewardClaimed
+                ? "首次集齐奖励已领取：已获赠 1 张本系列全幅异画。"
+                : "本系列已集齐且尚未领取全幅奖励：下次抽卡抽到本系列任意卡牌即可获赠 1 张本系列全幅异画。"
+              : `首次集齐全部 ${story.total} 张卡牌，即获赠 1 张本系列全幅异画。`}
+          </span>
+        </p>
         <ul className="lp-members">
           {members.map(([id, scene]) => {
             const card = catalogById.get(id);
@@ -149,7 +161,7 @@ function StoryRow({ story, theme, state, catalogById, ownedCardIds, ownedVariant
   );
 }
 
-function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantById, cardCatalog, onInspect }) {
+function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantById, seriesRewardsClaimedSet, cardCatalog, onInspect }) {
   const [filter, setFilter] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const [linkedSeries, setLinkedSeries] = useState(() =>
@@ -224,7 +236,7 @@ function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantByI
     <section className="lp-section lp-sets" aria-labelledby="lp-sets-title">
       <header className="lp-section-head">
         <h2 id="lp-sets-title">系列收藏</h2>
-        <span className="lp-section-note">集齐一组卡，点亮一枚系列奖杯</span>
+        <span className="lp-section-note">首次集齐任意系列，即获赠 1 张本系列全幅异画</span>
       </header>
 
       <div className="lp-tabs" role="group" aria-label="筛选系列">
@@ -258,6 +270,7 @@ function StoryCollectionLedger({ storyCollections, ownedCardIds, ownedVariantByI
               story={story}
               theme={theme}
               state={state}
+              rewardClaimed={seriesRewardsClaimedSet.has(story.id)}
               catalogById={catalogById}
               ownedCardIds={ownedCardIds}
               ownedVariantById={ownedVariantById}
@@ -394,7 +407,11 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
   );
 }
 
-export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, onInspect = null, stereoUnlocked = null }) {
+export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, seriesRewardsClaimed = [], onInspect = null, stereoUnlocked = null }) {
+  const seriesRewardsClaimedSet = useMemo(
+    () => new Set((Array.isArray(seriesRewardsClaimed) ? seriesRewardsClaimed : []).map(String)),
+    [seriesRewardsClaimed],
+  );
   const collectible = cards.filter((card) => card.type !== "gm");
   const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
   const stereoStats = useMemo(() => stereoProgress(stereoIds), [stereoIds]);
@@ -495,6 +512,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
         storyCollections={storyProgress}
         ownedCardIds={ownedCardIds}
         ownedVariantById={ownedVariantById}
+        seriesRewardsClaimedSet={seriesRewardsClaimedSet}
         cardCatalog={cards}
         onInspect={onInspect}
       />

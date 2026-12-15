@@ -57,6 +57,7 @@ import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
 import PackUnlockBanner from "./components/PackUnlockBanner";
+import SeriesCompletionRewardStage from "./components/SeriesCompletionRewardStage";
 import OpeningLedger from "./components/OpeningLedger";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { CardDetail } from "./components/Collection";
@@ -211,6 +212,10 @@ function Game({ fromTitle }) {
   const [modal, setModal] = useState(null);
   const [detail, setDetail] = useState(null);
   const [opening, setOpening] = useState(null);
+  const openingRef = useRef(null);
+  openingRef.current = opening;
+  const acknowledgedSeriesOpeningsRef = useRef(new Set());
+  const [pendingSeriesRewards, setPendingSeriesRewards] = useState(null);
   const [recentBookCardIds, setRecentBookCardIds] = useState([]);
   const [bookFocusCardId, setBookFocusCardId] = useState(null);
   const prevOwnedBookRef = useRef({ userId: null, ids: null });
@@ -1195,7 +1200,24 @@ function Game({ fromTitle }) {
     [byId, session?.toraemonVariant, showDetail],
   );
   const close = useCallback(() => setModal(null), []);
+  const acknowledgeSeriesReward = useCallback((openingId) => {
+    if (openingId) acknowledgedSeriesOpeningsRef.current.add(String(openingId));
+  }, []);
   const closeOpening = useCallback(() => {
+    const closing = openingRef.current;
+    if (
+      closing &&
+      !closing.preview &&
+      Array.isArray(closing.seriesCompletionRewards) &&
+      closing.seriesCompletionRewards.length > 0 &&
+      (!closing.openingId || !acknowledgedSeriesOpeningsRef.current.has(String(closing.openingId)))
+    ) {
+      if (closing.openingId) acknowledgedSeriesOpeningsRef.current.add(String(closing.openingId));
+      setPendingSeriesRewards({
+        openingId: closing.openingId || "series-reward",
+        rewards: closing.seriesCompletionRewards,
+      });
+    }
     clearPendingOpening();
     cancelOpeningPreload();
     // A welcome / growth-strip burst that never started is credited now.
@@ -2012,8 +2034,17 @@ function Game({ fromTitle }) {
           )}
 
           {init === "ready" && page === "license" && (
-          <PlayerLicense stereoUnlocked={stereoUnlocked} user={session.user} pass={session.bookState?.islandPass} cards={cards} collection={collection}
-            storyProgress={storyProgress} ownedCardIds={ownedCardIds} onInspect={showDetail} />
+          <PlayerLicense
+            stereoUnlocked={stereoUnlocked}
+            user={session.user}
+            pass={session.bookState?.islandPass}
+            cards={cards}
+            collection={collection}
+            storyProgress={storyProgress}
+            ownedCardIds={ownedCardIds}
+            seriesRewardsClaimed={session?.bookState?.seriesRewardsClaimed || session?.book?.seriesRewardsClaimed || []}
+            onInspect={showDetail}
+          />
         )}
 
         {init === "ready" && page === "history" && (
@@ -2137,6 +2168,7 @@ function Game({ fromTitle }) {
             discountRate={session?.book?.discountRate || 0}
             streakDiscount={session?.book?.streakDiscount || null}
             activeTempBuffs={session?.bookState?.activeTempBuffs || session?.book?.activeTempBuffs || null}
+            onSeriesRewardAcknowledged={acknowledgeSeriesReward}
           />
         )}
 
@@ -2163,8 +2195,20 @@ function Game({ fromTitle }) {
           />
         )}
 
+        {/* Series completion reward page (fallback when player skips Opening early) */}
+        {pendingSeriesRewards && !opening && (
+          <SeriesCompletionRewardStage
+            key={pendingSeriesRewards.openingId}
+            rewards={pendingSeriesRewards.rewards}
+            byId={byId}
+            inspecting={Boolean(detail)}
+            onInspect={showDetail}
+            onClose={() => setPendingSeriesRewards(null)}
+          />
+        )}
+
         {/* Pack ladder: a lock just broke → ceremony + the gifted free pack */}
-        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !opening && !adventureStage && !diceStageOpen && (
+        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !opening && !pendingSeriesRewards && !adventureStage && !diceStageOpen && (
           <PackUnlockBanner entries={unlockEntries} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
         )}
 
