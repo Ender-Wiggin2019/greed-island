@@ -2124,7 +2124,14 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
   const { owned, collectible, alts } = collectionSets(collection, byId);
   const cid = String(cardId || "");
   if (!owned.has(cid) || !Array.isArray(equipped)) throw ruleError("AFFIX_NOT_UNLOCKED", "这条词条还没有解锁", 400);
-  const hasAlt = alts.has(cid);
+  const altUnlocked = new Set(alts);
+  if (Array.isArray(bookState.catalogAltUnlocked)) {
+    for (const id of bookState.catalogAltUnlocked) altUnlocked.add(String(id));
+  }
+  if (Array.isArray(bookState.catalogStereoUnlocked)) {
+    for (const id of bookState.catalogStereoUnlocked) altUnlocked.add(String(id));
+  }
+  const hasAlt = altUnlocked.has(cid);
   const deduped = Array.from(new Set(equipped.map(String)));
 
   const prevV5 = normalizeCardAffixStateV5(bookState.v5Affixes?.[cid], hasAlt);
@@ -2141,19 +2148,33 @@ export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collecti
       ...(bookState.v5Affixes || {}),
       [cid]: normalizeCardAffixStateV5({ unlocked: prevV5.unlocked, equipped: deduped }, hasAlt),
     };
+    const deck = Array.isArray(bookState.deck) ? bookState.deck : [];
     const baseEval = evaluateBookDeck({ bookState, ownedCardIds: owned, altCardIds: alts, catalogById: byId, now });
+    const prevPipe = evaluateBookPipeline({
+      deck,
+      basePages: baseEval.baseSlots,
+      cardExp: bookState.cardExp,
+      v5Affixes: bookState.v5Affixes,
+      widgets: bookState.widgets,
+      activeOverlays: bookState.activeOverlays,
+      altCardIds: altUnlocked,
+      cushionTargetId: bookState.cushionTargetId,
+      now,
+    });
     const v6Pipe = evaluateBookPipeline({
-      deck: Array.isArray(bookState.deck) ? bookState.deck : [],
+      deck,
       basePages: baseEval.baseSlots,
       cardExp: bookState.cardExp,
       v5Affixes: nextV5Map,
       widgets: bookState.widgets,
       activeOverlays: bookState.activeOverlays,
-      altCardIds: alts,
+      altCardIds: altUnlocked,
       cushionTargetId: bookState.cushionTargetId,
       now,
     });
-    if (v6Pipe.overCapacity) {
+    const prevDeficit = Math.max(0, Number((prevPipe.requiredPages - prevPipe.totalCapacity).toFixed(2)));
+    const nextDeficit = Math.max(0, Number((v6Pipe.requiredPages - v6Pipe.totalCapacity).toFixed(2)));
+    if (v6Pipe.overCapacity && (!prevPipe.overCapacity || nextDeficit > prevDeficit + 1e-6)) {
       throw ruleError("BOOK_OVER_CAPACITY", "Book! 页数不够", 409, { used: v6Pipe.requiredPages, maxCapacity: v6Pipe.totalCapacity });
     }
     bookState.v5Affixes = nextV5Map;

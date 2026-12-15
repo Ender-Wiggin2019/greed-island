@@ -273,15 +273,20 @@ export function normalizeCardAffixStateV5(
     .sort((a, b) => subAffixRankOrder(b.rank) - subAffixRankOrder(a.rank) || a.id.localeCompare(b.id));
 
   const slots = maxSubAffixSlots(hasAltArt);
+  const hasExplicitEquipped = Array.isArray(raw?.equipped);
+  const hadRawEquipped = hasExplicitEquipped && raw!.equipped!.length > 0;
   const equipped: SubAffixId[] = [];
-  if (Array.isArray(raw?.equipped)) {
-    for (const id of raw.equipped) {
+  if (hasExplicitEquipped) {
+    for (const id of raw!.equipped!) {
       if (isSubAffixId(String(id)) && map.has(id as SubAffixId) && !equipped.includes(id as SubAffixId) && equipped.length < slots) {
         equipped.push(id as SubAffixId);
       }
     }
   }
-  if (equipped.length === 0) {
+  // Auto-equip up to `slots` only when `equipped` was omitted (legacy/partial state)
+  // or when every previously equipped ID became invalid/removed. Preserve an explicit
+  // empty `equipped: []` so unequipping the last affix never snaps everything back on.
+  if (equipped.length === 0 && (!hasExplicitEquipped || hadRawEquipped)) {
     for (const item of unlocked) {
       if (equipped.length >= slots) break;
       equipped.push(item.id);
@@ -337,6 +342,15 @@ export function toggleEquippedSubAffixV5(
   }
   if (state.equipped.length < slots) {
     return [...state.equipped, id];
+  }
+  // When swapping on a multi-slot (2-slot) card, avoid evicting "expand" if a
+  // non-expand slot is available; otherwise swapping a secondary affix on a full
+  // Book! deck drops page capacity and trips BOOK_OVER_CAPACITY.
+  if (slots > 1 && state.equipped[0] === "expand") {
+    const dropIdx = state.equipped.findIndex((x) => x !== "expand");
+    if (dropIdx >= 0) {
+      return [...state.equipped.filter((_, idx) => idx !== dropIdx), id];
+    }
   }
   return [...state.equipped.slice(1), id];
 }

@@ -510,11 +510,12 @@ test("012 Golden Dictionary blocks self-transfer and purges depleted source from
     v5Affixes: {
       "012": { unlocked: [{ id: "insight", rank: "A" }], equipped: ["insight"] },
       "001": { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] },
+      "003": { unlocked: [{ id: "haste", rank: "S" }, { id: "wander", rank: "A" }], equipped: ["haste"] },
     },
     widgets: { "012": { cardId: "012", accrualAt: now - 8 * 3_600_000 } },
   };
-  const collection = { "012|normal": 1, "001|normal": 1, "002|normal": 2 };
-  const owned = new Set(["012", "001", "002"]);
+  const collection = { "012|normal": 1, "001|normal": 1, "002|normal": 2, "003|normal": 2 };
+  const owned = new Set(["012", "001", "002", "003"]);
 
   // Cannot transfer from 012 itself
   assert.throws(
@@ -537,6 +538,16 @@ test("012 Golden Dictionary blocks self-transfer and purges depleted source from
   assert.equal((state.deck || []).includes("001"), false);
   assert.equal(state.presets!.preset_2.deck.includes("001"), false);
   assert.ok(state.v5Affixes!["002"].unlocked.some((a) => a.id === "amplify" && a.rank === "SS"));
+
+  // Transferring the only equipped affix off 003 auto-equips its remaining unlocked affix
+  state.widgets!["012"]!.accrualAt = now - 8 * 3_600_000;
+  const okRes2 = interactWithWidget(
+    state,
+    { cardId: "012", action: "transfer_affix", cardIds: ["003"], targetCardId: "002", choice: "haste" },
+    { now, basePages: 6, ownedCardIds: owned, collection },
+  );
+  assert.equal(okRes2.ok, true);
+  assert.deepEqual(state.v5Affixes!["003"].equipped, ["wander"]);
 
   // 027 gives 6折 (40%), 098 gives 5折 (50%)
   const dState: WidgetEngineBookState = {

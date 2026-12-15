@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import {
   applyAdventureAction,
+  applyAffixEquip,
   applyCollectionDelta,
   applyDeckSave,
   buildBookSession,
@@ -11,6 +12,7 @@ import {
   resolvePackOpen,
   settleOpenedPack,
 } from "../adventure-actions.js";
+import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { STARTER_PACK, findMilestonePack, packConfigs } from "../game-rules.js";
 
 /* ---------- fixtures ---------- */
@@ -906,4 +908,138 @@ test("099 auto-claim debits tax separately and holds unpaid tax for a later clai
   assert.equal(bookState.economy.availableCents, 0);
   assert.equal(bookState.widgets["089"].custom.pendingReturn, 13);
   assert.equal(bookState.economy.recentOutput, 12);
+});
+
+test("applyAffixEquip allows unequipping down to empty, preserves expand on 2-slot swap, tolerates pre-existing overCapacity, and honors permanent catalogAltUnlocked", () => {
+  // 1. Alt-art 023 with 2 unlocked affixes: unequipping both stays empty instead of snapping back to 2/2.
+  {
+    const collection = { "022|normal": 1, "023|normal": 7, "023|alt": 2 };
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      deck: ["022", "023"],
+      v5Affixes: {
+        "023": {
+          unlocked: [{ id: "haste", rank: "S" }, { id: "wander", rank: "A" }],
+          equipped: ["haste", "wander"],
+        },
+      },
+    });
+    const ctx = ctxFor(bookState, collection);
+    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander"] }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander"]);
+    applyAffixEquip(bookState, { cardId: "023", equipped: [] }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, []);
+  }
+
+  // 2. Full Book! with 023 holding [expand, haste] + unlocked wander: clicking wander preserves expand and succeeds.
+  {
+    const collection = {
+      ...owns("022", "046", "003", "013"),
+      "023|normal": 2,
+      "023|alt": 1,
+    };
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      // basePages = 3; 022(1) + 046(1) + 003(1) + 023(0 via expand S) = 3/3 full
+      deck: ["022", "046", "003", "023"],
+      v5Affixes: {
+        "023": {
+          unlocked: [
+            { id: "expand", rank: "S" },
+            { id: "haste", rank: "S" },
+            { id: "wander", rank: "A" },
+          ],
+          equipped: ["expand", "haste"],
+        },
+      },
+    });
+    const ctx = ctxFor(bookState, collection);
+    const next = toggleEquippedSubAffixV5(bookState.v5Affixes["023"], "wander", true);
+    assert.deepEqual(next, ["expand", "wander"]);
+    applyAffixEquip(bookState, { cardId: "023", equipped: next }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["expand", "wander"]);
+    // Explicitly dropping expand on a full deck still rejects with BOOK_OVER_CAPACITY.
+    assert.throws(
+      () => applyAffixEquip(bookState, { cardId: "023", equipped: ["wander"] }, ctx),
+      { code: "BOOK_OVER_CAPACITY" },
+    );
+  }
+
+  // 3. Nighttime 080 overCapacity (deck built in daytime floats 2 -> night floats 1, 4/3 overCapacity)
+  //    must NOT block switching affixes on a card that does not worsen page deficit.
+  {
+    const collection = {
+      ...owns("080", "022", "046", "003", "013", "004"),
+      "023|normal": 2,
+      "023|alt": 1,
+    };
+    const dayNow = new Date(2026, 11, 15, 12, 0, 0).getTime();
+    const nightNow = new Date(2026, 11, 15, 22, 0, 0).getTime();
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      deck: ["080", "022", "046", "003", "013", "004"], // 5 paged - 2 floated in day = 3/3; at night 5 - 1 = 4/3 overCapacity
+      v5Affixes: {
+        "023": {
+          unlocked: [
+            { id: "haste", rank: "S" },
+            { id: "wander", rank: "A" },
+            { id: "fortune", rank: "A" },
+          ],
+          equipped: ["haste", "wander"],
+        },
+        "004": {
+          unlocked: [
+            { id: "expand", rank: "S" },
+            { id: "haste", rank: "A" },
+          ],
+          equipped: ["expand"],
+        },
+      },
+    });
+    // Sanity check: valid in daytime, overCapacity at night
+    assert.equal(buildBookSession({ bookState, collection, catalogById, now: dayNow }).book.overCapacity, false);
+    // Switching off-deck 023 affixes at night succeeds even while deck is overCapacity
+    const nightCtx = ctxFor(bookState, collection, { now: nightNow });
+    // Put 004 without expand so night deck is actually 4/3 overCapacity
+    bookState.v5Affixes["004"].equipped = ["haste"];
+    assert.equal(buildBookSession({ bookState, collection, catalogById, now: nightNow }).book.overCapacity, true);
+    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander", "fortune"] }, nightCtx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander", "fortune"]);
+    // Equipping expand on in-deck 004 reduces overflow (fixes it!) and succeeds
+    applyAffixEquip(bookState, { cardId: "004", equipped: ["expand"] }, nightCtx);
+    assert.deepEqual(bookState.v5Affixes["004"].equipped, ["expand"]);
+    // Dropping expand back off on an already-full/overCapacity deck still rejects if it worsens overflow
+    bookState.deck.push("023"); // now 004(0) + 4 paged - 1 floated + 023(1) = 4/3 overCapacity
+    assert.throws(
+      () => applyAffixEquip(bookState, { cardId: "004", equipped: ["haste"] }, nightCtx),
+      { code: "BOOK_OVER_CAPACITY" },
+    );
+  }
+
+  // 4. Permanent catalogAltUnlocked (physical alt copy = 0) still honors 2 sub-affix slots in applyAffixEquip.
+  {
+    const collection = { "022|normal": 1, "023|normal": 2 };
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      deck: ["022"],
+      catalogAltUnlocked: ["023"],
+      v5Affixes: {
+        "023": {
+          unlocked: [
+            { id: "haste", rank: "S" },
+            { id: "wander", rank: "A" },
+            { id: "fortune", rank: "A" },
+          ],
+          equipped: ["haste", "wander"],
+        },
+      },
+    });
+    const ctx = ctxFor(bookState, collection);
+    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander", "fortune"] }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander", "fortune"]);
+  }
 });

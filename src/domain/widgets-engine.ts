@@ -2047,12 +2047,17 @@ export function interactWithWidget(
     }
     if (!bookState.v5Affixes) bookState.v5Affixes = {};
     bookState.v5Affixes[targetId] = mergeRolledSubAffixV5(bookState.v5Affixes[targetId], pickedAffix, altSet.has(targetId)).entry;
-    // Remove transferred affix from source card
+    // Remove transferred affix from source card; if that emptied equipped while
+    // another unlocked affix remains, let normalize auto-equip a remaining one.
     const remUnlocked = srcAffixes.unlocked.filter((a) => a.id !== pickedAffix.id);
-    bookState.v5Affixes[sourceId] = {
-      unlocked: remUnlocked,
-      equipped: srcAffixes.equipped.filter((id) => id !== pickedAffix.id),
-    };
+    const remEquipped = srcAffixes.equipped.filter((id) => id !== pickedAffix.id);
+    bookState.v5Affixes[sourceId] = normalizeCardAffixStateV5(
+      {
+        unlocked: remUnlocked,
+        equipped: remEquipped.length > 0 ? remEquipped : undefined,
+      },
+      altSet.has(sourceId),
+    );
     entry.accrualAt = now;
     entry.custom = { ...(entry.custom || {}), pausedElapsedMs: 0 };
     result.soundCue = "stamp";
