@@ -586,7 +586,7 @@ export default function Opening({
 
   // Stage phases: "sealed" -> "charging" (continuous shake until assets ready!) -> "burst" -> "cards"
   const [step, setStep] = useState("sealed");
-  const [tearProgress, setTearProgress] = useState(0);
+  const [tearing, setTearing] = useState(false);
   const [tearDir, setTearDir] = useState(1);
   // Per-card Hearthstone phases: "sealed" | "charging" | "flipping" | "revealed"
   const [cardPhases, setCardPhases] = useState({});
@@ -657,6 +657,10 @@ export default function Opening({
   const mountedRef = useRef(true);
 
   const stageRef = useRef(null);
+  const packStageRef = useRef(null);
+  const tearMeterFillRef = useRef(null);
+  const tearingRef = useRef(false);
+  const tearDirRef = useRef(1);
   const fanRef = useRef(null);
   const slotRefs = useRef([]);
   const coinPillRef = useRef(null);
@@ -700,6 +704,23 @@ export default function Opening({
     stereoCueBeatRef.current.clear();
   }, []);
 
+  const writeTearProgress = useCallback((value, { active = true } = {}) => {
+    const v = Math.max(0, Math.min(1, Number(value) || 0));
+    const packEl = packStageRef.current;
+    if (packEl) {
+      packEl.style.setProperty("--tear-progress", v.toFixed(4));
+      packEl.style.setProperty("--tear-pct", `${(v * 100).toFixed(1)}%`);
+    }
+    if (tearMeterFillRef.current) {
+      tearMeterFillRef.current.style.transform = `scaleX(${v.toFixed(4)})`;
+    }
+    const nextTearing = active && v > 0.02;
+    if (nextTearing !== tearingRef.current) {
+      tearingRef.current = nextTearing;
+      setTearing(nextTearing);
+    }
+  }, []);
+
   // The sealed preview and its receipt share a stage key. Receiving the
   // paid result must not reset the tear or remount the animation.
   useEffect(() => {
@@ -720,7 +741,8 @@ export default function Opening({
     slotRefs.current = [];
     welcomeFiredRef.current = false;
     setStep("sealed");
-    setTearProgress(0);
+    writeTearProgress(0, { active: false });
+    tearDirRef.current = 1;
     setTearDir(1);
     setCardPhases({});
     setSlotDisplayKinds({});
@@ -758,7 +780,7 @@ export default function Opening({
     setBeatSkipped(false);
     setRevealedExtraCount(0);
     setExtraNotice(null);
-  }, [clearAllSlotTimers, clearExtraTimers, clearStereoAnimations, stageKey]);
+  }, [clearAllSlotTimers, clearExtraTimers, clearStereoAnimations, stageKey, writeTearProgress]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -811,6 +833,7 @@ export default function Opening({
     const sweep = () => {
       raf = 0;
       for (const anim of el.getAnimations({ subtree: true })) {
+        if ("transitionProperty" in anim) continue;
         if (anim.playbackRate !== rate) anim.playbackRate = rate;
       }
     };
@@ -820,7 +843,7 @@ export default function Opening({
     sweep();
     if (rate === 1) return () => cancelAnimationFrame(raf);
     const observer = new MutationObserver(schedule);
-    observer.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style"] });
+    observer.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     el.addEventListener("animationstart", schedule, true);
     return () => {
       observer.disconnect();
@@ -1156,7 +1179,7 @@ export default function Opening({
     dragRef.current.active = false;
     if (opening.preview) void onTear();
     burstStartedRef.current = false;
-    setTearProgress(1);
+    writeTearProgress(1, { active: false });
     setStep("charging");
     setChargeReady(false);
     setPackCompressing(false);
@@ -1171,7 +1194,7 @@ export default function Opening({
     queueTimer(() => {
       setChargeReady(true);
     }, reduced ? 20 : 780);
-  }, [queueTimer, opening.preview, onTear]);
+  }, [queueTimer, opening.preview, onTear, writeTearProgress]);
 
   // A recovered purchase was already torn and charged. Resume at the
   // charge animation without another gesture or another purchase call.
@@ -1399,6 +1422,7 @@ export default function Opening({
       completeRip();
       return;
     }
+    tearDirRef.current = 1;
     setTearDir(1);
     const startTime = performance.now();
     const duration = 680;
@@ -1409,7 +1433,7 @@ export default function Opening({
       const p = Math.min(1, (now - startTime) / duration);
       // Physical tactile foil resistance: slightly firmer start, smooth snap through the cut!
       const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      setTearProgress(eased);
+      writeTearProgress(eased);
       if (Math.random() < 0.55) playTearCrackle(eased);
 
       if (rect && burstRef.current && Math.random() < 0.65) {
@@ -1433,16 +1457,19 @@ export default function Opening({
       }
     };
     autoRipRaf.current = requestAnimationFrame(animate);
-  }, [completeRip, id, step]);
+  }, [completeRip, id, step, writeTearProgress]);
 
   function onTearPointerDown(e) {
     if (step !== "sealed" || rippingRef.current || autoRipRaf.current || !e.isPrimary || e.button !== 0 || e.target.closest("button")) return;
     const box = e.currentTarget.getBoundingClientRect();
+    const sr = stageRef.current?.getBoundingClientRect();
     dragRef.current = {
       active: true,
       tapEligible: !opening.preview && Boolean(e.target.closest(".tear-pack-wrap")),
       startX: e.clientX,
       startY: e.clientY,
+      stageLeft: sr?.left || 0,
+      stageTop: sr?.top || 0,
       width: Math.max(120, Math.min(240, box.width * 0.42)),
       progress: 0,
     };
@@ -1455,14 +1482,19 @@ export default function Opening({
     const progress = Math.min(1, Math.abs(dx) / dragRef.current.width);
     dragRef.current.progress = progress;
     if (Math.hypot(dx, e.clientY - dragRef.current.startY) > 8) dragRef.current.tapEligible = false;
-    if (Math.abs(dx) > 4) setTearDir(dx >= 0 ? 1 : -1);
-    setTearProgress(progress);
+    if (Math.abs(dx) > 4) {
+      const nextDir = dx >= 0 ? 1 : -1;
+      if (nextDir !== tearDirRef.current) {
+        tearDirRef.current = nextDir;
+        setTearDir(nextDir);
+      }
+    }
+    writeTearProgress(progress);
 
     if (progress > 0.06) {
       playTearCrackle(progress);
-      if (burstRef.current && stageRef.current) {
-        const sr = stageRef.current.getBoundingClientRect();
-        burstRef.current.emit(e.clientX - sr.left, e.clientY - sr.top, {
+      if (burstRef.current) {
+        burstRef.current.emit(e.clientX - dragRef.current.stageLeft, e.clientY - dragRef.current.stageTop, {
           count: progress > 0.6 ? 5 : 2,
           colors: PACK_PALETTE[id] || PACK_PALETTE.spell,
           speed: 140 + progress * 180,
@@ -1490,7 +1522,7 @@ export default function Opening({
       triggerAutoRip();
     } else {
       dragRef.current.progress = 0;
-      setTearProgress(0);
+      writeTearProgress(0, { active: false });
     }
   }
 
@@ -1499,7 +1531,7 @@ export default function Opening({
     dragRef.current.tapEligible = false;
     if (step === "sealed" && !rippingRef.current && !autoRipRaf.current) {
       dragRef.current.progress = 0;
-      setTearProgress(0);
+      writeTearProgress(0, { active: false });
     }
   }
 
@@ -3403,11 +3435,13 @@ export default function Opening({
               <PackArt
                 id={id}
                 large
+                stageRef={packStageRef}
                 charging={step === "charging"}
                 compressing={packCompressing}
                 torn={step === "burst"}
-                tearProgress={tearProgress}
+                tearing={tearing}
                 tearDir={tearDir}
+                interactive={step === "sealed" && !tearing}
               />
             </div>
 
@@ -3423,7 +3457,7 @@ export default function Opening({
                 <ChevronsRight size={15} className="tear-chevron-anim" />
               </div>
               <div className="tear-meter" aria-hidden="true">
-                <i style={{ transform: `scaleX(${tearProgress})` }} />
+                <i ref={tearMeterFillRef} style={{ transform: "scaleX(0)" }} />
               </div>
             </div>
 

@@ -736,6 +736,16 @@
   animation-play-state: paused;
 }
 
+/* Full-screen stage/modal open above the shop: freeze all hidden background loops
+   (hero, counter, grand-tour SVG map, topbar, workbench) so the mobile GPU only
+   composites the active stage and skips ~180 hidden SVG layout/paint ticks per opening. */
+.shell.is-stage-open > :is(.topbar, main),
+.shell.is-stage-open > :is(.topbar, main) *,
+.shell.is-stage-open > :is(.topbar, main) *::before,
+.shell.is-stage-open > :is(.topbar, main) *::after {
+  animation-play-state: paused !important;
+}
+
 .counter-well {
   position: relative;
   min-width: 0;

@@ -1758,10 +1758,13 @@ function Game({ fromTitle }) {
     );
   }
 
+  const stageOverlayOpen = Boolean(opening || adventureStage || diceStageOpen || modal || detail);
+  const ambientPaused = Boolean(stageOverlayOpen || page === "book" || page === "album");
+
   return (
     <CardLanguageContext.Provider value={{ language, selectLanguage }}>
-      <div className="shell">
-        <AmbientField paused={Boolean(opening || detail || modal || diceStageOpen || page === "book" || page === "album")} />
+      <div className={"shell" + (stageOverlayOpen ? " is-stage-open" : "")}>
+        <AmbientField paused={ambientPaused} />
 
         <header className="topbar">
           <div className="topbar-in">
@@ -1888,6 +1891,7 @@ function Game({ fromTitle }) {
                 ready={init === "ready"}
                 ownedTypes={ownedTypes}
                 collectibleCount={collectibleCount}
+                paused={stageOverlayOpen}
                 onBookClick={() => playClick()}
                 onBookIntent={preloadBookArt}
               />
@@ -1963,7 +1967,7 @@ function Game({ fromTitle }) {
                     activeTempBuffs={session?.bookState?.activeTempBuffs || session?.book?.activeTempBuffs || null}
                     hasSkullXray={Boolean(session?.book?.hasSkullXray || (session?.book?.deck || []).includes("021"))}
                     revealReady={!opening}
-                    stageOpen={Boolean(opening || adventureStage || diceStageOpen || modal || detail)}
+                    stageOpen={stageOverlayOpen}
                   />
                 )}
               </section>

@@ -1,4 +1,4 @@
-import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, Layers3, Sparkles, X } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
@@ -15,7 +15,6 @@ import {
 } from "../utils/opening-assets";
 import StereoPackWindow from "./StereoPackWindow";
 import useSpringTilt from "../utils/useSpringTilt";
-import { ILLUSTRATED_CARD_BACK_URL } from "../card-frames";
 import { playClick, playHoverTick, playLockedTap } from "../utils/sound";
 import { defaultShopPack, orderShopPacks } from "../utils/pack-order";
 import { AffixPrismGlyph, BrassPadlockGlyph, RainbowPrismGlyph } from "./IslandGlyphs";
@@ -95,18 +94,31 @@ export function PackArt({
   charging = false,
   compressing = false,
   torn = false,
-  tearProgress = 0,
+  tearProgress = null,
+  tearing = false,
   tearDir = 1,
   interactive = true,
+  stageRef = null,
 }) {
   const { t, tx } = useI18n();
+  const controlledTear = tearProgress != null;
+  const tension = controlledTear ? Math.max(0, Math.min(1, tearProgress)) : 0;
+  const activeTear = controlledTear ? tension > 0.02 : Boolean(tearing);
+  const hasStartedTear = controlledTear ? tension > 0 : Boolean(tearing);
+  const hideCutHint = controlledTear ? tension >= 0.04 : Boolean(tearing);
+
   const { ref, handlers } = useSpringTilt({
-    enabled: interactive && !torn && !charging,
+    enabled: interactive && !torn && !charging && !activeTear,
     maxTilt: large ? 16 : 14,
-    idleWobble: !torn && !charging && tearProgress === 0,
+    idleWobble: interactive && !torn && !charging && !hasStartedTear,
     baseOpacity: large ? 0.52 : 0.36,
     phase: PACK_PHASE[id] ?? 0,
   });
+
+  const setStageEl = useCallback((node) => {
+    ref.current = node;
+    if (stageRef) stageRef.current = node;
+  }, [ref, stageRef]);
 
   const artId = packArtId(id);
   const packUrl = getPackImageUrl(artId);
@@ -135,12 +147,11 @@ export function PackArt({
   }, [artId, packUrl]);
 
   const mask = print?.id === artId ? print.url : null;
-  const tension = Math.max(0, Math.min(1, tearProgress));
   const splitPct = `${(tension * 100).toFixed(1)}%`;
 
   return (
     <div
-      ref={ref}
+      ref={setStageEl}
       {...handlers}
       data-printed={Boolean(mask)}
       className={[
@@ -151,7 +162,7 @@ export function PackArt({
         charging ? "is-pack-charging" : "",
         compressing ? "is-pack-compressing" : "",
         torn ? "torn" : "",
-        tension > 0.02 && !charging ? "is-tearing" : "",
+        activeTear && !charging && !torn ? "is-tearing" : "",
         tearDir < 0 ? "dir-rtl" : "dir-ltr",
       ]
         .filter(Boolean)
@@ -159,8 +170,7 @@ export function PackArt({
       style={{
         "--wrapper-mask": mask ? `url("${mask}")` : undefined,
         "--foil-mask": `url("${getPackFoilUrl(artId)}")`,
-        "--tear-progress": tension.toFixed(4),
-        "--tear-pct": splitPct,
+        ...(controlledTear ? { "--tear-progress": tension.toFixed(4), "--tear-pct": splitPct } : null),
         ...(large ? { "--tear-body-clip": tearEdge(artId).body, "--tear-strip-clip": tearEdge(artId).strip } : null),
       }}
     >
@@ -182,13 +192,6 @@ export function PackArt({
       {/* 3D Floating Foil Packet Assembly */}
       <div className="packet-3d">
         <div className="packet-sleeve">
-          {/* Card stack inside the pouch: hidden behind the print, peeks over the
-              torn lip while charging and rises out on burst (backs only — no spoilers). */}
-          {large && (
-            <div className="packet-cards" aria-hidden="true" style={{ "--card-back": `url("${ILLUSTRATED_CARD_BACK_URL}")` }}>
-              <i /><i /><i />
-            </div>
-          )}
           {/* Lower / Main Body of Foil Pack */}
           <div className="packet-body-layer">
             <img
@@ -234,7 +237,7 @@ export function PackArt({
             <>
               <div className="tear-slit-glow" aria-hidden="true" />
               <div className="tear-perforation" aria-hidden="true">
-                {!torn && !charging && tension < 0.04 && (
+                {!torn && !charging && !hideCutHint && (
                   <span className="pack-cut-hint">
                     <i className="pack-cut-tail" />
                     <i className="pack-cut-orb" />
@@ -887,7 +890,7 @@ export default function PackCounter({
             onClick={purchase}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
           >
-            <PackArt id={pack.id} />
+            <PackArt id={pack.id} interactive={!stageOpen} />
           </button>
         </div>
 

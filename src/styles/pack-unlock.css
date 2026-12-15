@@ -114,7 +114,7 @@
   background: transparent;
 }
 .pub-pack .pack-stage.shop-art-v3.large .packet-3d { height: 86%; }
-.pub-pack :is(.orbit, .pack-backdrop-aura, .pack-mouth-fan, .tear-slit-glow, .tear-perforation, .packet-cards, .wrapper-shadow) {
+.pub-pack :is(.orbit, .pack-backdrop-aura, .pack-mouth-fan, .tear-slit-glow, .tear-perforation, .wrapper-shadow) {
   display: none;
 }
 .pub-pack .pack-stage.shop-art-v3 .packet-sleeve {
