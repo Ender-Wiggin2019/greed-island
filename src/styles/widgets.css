@@ -401,7 +401,13 @@
   text-align: left;
   transition: transform var(--dur-1) var(--ease-out), border-color var(--dur-1);
 }
-.gi-wmodal-choice:active { transform: translateY(2px); }
+.gi-wmodal-choice:active:not(:disabled) { transform: translateY(2px); }
+.gi-wmodal-choice:disabled,
+.gi-wmodal-choice.is-disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  box-shadow: none;
+}
 .gi-wmodal-choice.is-selected {
   background: var(--sun);
   color: var(--ink-900);

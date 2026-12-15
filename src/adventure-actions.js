@@ -694,13 +694,27 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
     throw ruleError("INSUFFICIENT_COINS", "金币不够买这包", 409, { required: chargeCost });
   }
   if (isStereoPack) {
+    const stereoExtra = buffEval.guaranteedExtraDraw ? 1 : 0;
     const draws = drawPack(catalog, pack, random, altArtProbability, {
-      luck: clampLuck(luck), ownedCardIds: owned, recordedCardIds,
-      allowedCardIds: fullArtAllowedCardIds, severed: severedIds,
+      luck: clampLuck(luck),
+      ownedCardIds: owned,
+      recordedCardIds,
+      allowedCardIds: fullArtAllowedCardIds,
+      severed: severedIds,
+      extraCards: stereoExtra,
     });
     if (!draws?.length) throw ruleError("PACK_UNAVAILABLE", "暂无可获得的立体全幅。", 409);
-    // Leave 叠张, signpost, pheromone and wishes intact for the next normal draw.
-    return { chargeCost, freeVoucher, draws, ev, owned, alts, usedLovePotion: false, isScripted: true };
+    const usedPheromone = stereoExtra > 0 && draws.length > 1;
+    if (usedPheromone) {
+      const pheroName = catalogById.get("071")?.name || "费洛蒙剂";
+      for (let i = 1; i < draws.length; i += 1) {
+        draws[i].extra = true;
+        draws[i].extraSource = pheroName;
+      }
+    }
+    // Leave 叠张, signpost, and love potion wishes intact for the next normal draw;
+    // 071 pheromone is spent only when it actually yielded an extra stereo card.
+    return { chargeCost, freeVoucher, draws, ev, owned, alts, usedLovePotion: false, usedPheromone, isScripted: true };
   }
   // Scripted First Spell Pack: 100% 1015 念视 + 1021 强夺 + 1003 防壁 when catalog has them
   const isScriptedFirstSpellPack =
@@ -1165,7 +1179,7 @@ export function resolvePackOpen({
 } = {}) {
   const byId = catalogMap(catalogById, catalog);
   const list = catalogList(catalog, byId);
-  const { chargeCost, freeVoucher, draws, ev, usedLovePotion, isScripted } = drawShopPack({
+  const { chargeCost, freeVoucher, draws, ev, usedLovePotion, usedPheromone = false, isScripted } = drawShopPack({
     bookState, pack, expectedCost, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability,
   });
 
@@ -1177,6 +1191,15 @@ export function resolvePackOpen({
       effects.signpost = left > 0 ? { ...effects.signpost, packsLeft: left } : null;
     }
     if (effects?.nextPack) effects.nextPack = { extraCards: 0, unownedBoost: false };
+  } else if (usedPheromone && Array.isArray(bookState.activeOverlays)) {
+    for (const ov of bookState.activeOverlays) {
+      if (ov.kind === "pheromone_extra_draw" && ov.chargesLeft && ov.chargesLeft > 0) {
+        ov.chargesLeft -= 1;
+      }
+    }
+    bookState.activeOverlays = bookState.activeOverlays.filter(
+      (o) => (o.chargesLeft === undefined || o.chargesLeft > 0) && (!o.expiresAt || o.expiresAt > now),
+    );
   }
   if (freeVoucher) {
     const left = int(bookState.freePacks[pack.id]) - 1;
@@ -1544,11 +1567,29 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           const healing = jRes.grantedCards.some(c => c.id === "263") ? Math.min(25, jRes.coinsDelta) : 0;
           const actual = healing + payReturn(bookState, jRes.coinsDelta - healing);
           if (actual !== jRes.coinsDelta) {
-            const extras = Object.entries(jRes.freePacks).map(([id, n]) =>
-              `${findLadderPack(id)?.name ?? "卡包"}券 ×${n}`);
-            if (jRes.grantedCards.length) extras.push(`卡牌 ×${jRes.grantedCards.length}`);
-            if (jRes.luckDelta) extras.push(`奇运积蓄 +${jRes.luckDelta}`);
-            jRes.rewardText = [`本轮返奖实收 ${actual} 金币`, ...extras].join(" · ");
+            const hasVillager = eBuffs.pipeline.slots.some((slot) => slot.active && slot.cardId === "263");
+            const coinNote = actual === 0
+              ? `本轮返奖额度已用完，奇遇金币${hasVillager ? "（含健康村民感恩）" : ""}实收 0 金币（下次付费买包后补充）`
+              : `本轮返奖实收 ${actual} 金币（返奖额度已用完${hasVillager ? "，含健康村民感恩" : ""}，下次付费买包后补充）`;
+            if (jRes.kind === "duel") {
+              const baseDuelText = String(jRes.rewardText || "")
+                .replace(/\s*·\s*村民感恩 \+\d+ 金币/u, "")
+                .replace(/\s*·\s*隐藏彩蛋：「生病的村民」痊愈为「健康的村民」\+25 金币/u, "")
+                .replace(/^签名板套近乎先得 \+\d+ 见面礼，/u, "")
+                .trim();
+              const parts = [];
+              if (baseDuelText) parts.push(baseDuelText);
+              if (healing > 0) parts.push("隐藏彩蛋：「生病的村民」痊愈为「健康的村民」+25 金币");
+              parts.push(coinNote);
+              jRes.rewardText = parts.join(" · ");
+            } else {
+              const extras = Object.entries(jRes.freePacks).map(([id, n]) =>
+                `${findLadderPack(id)?.name ?? "卡包"}券 ×${n}`);
+              if (healing > 0) extras.push("隐藏彩蛋：「生病的村民」痊愈为「健康的村民」+25 金币");
+              if (jRes.grantedCards.length) extras.push(`卡牌 ×${jRes.grantedCards.length}`);
+              if (jRes.luckDelta) extras.push(`奇运积蓄 +${jRes.luckDelta}`);
+              jRes.rewardText = [coinNote, ...extras].join(" · ");
+            }
             jRes.coinsDelta = actual;
           }
         }
@@ -1967,7 +2008,7 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
     now,
   });
   if (deck.length > MAX_BOOK_CARDS) {
-    throw ruleError("BOOK_OVER_CAPACITY", `出战页最多放 ${MAX_BOOK_CARDS} 张卡`, 409, { cardCount: deck.length, maxCards: MAX_BOOK_CARDS });
+    throw ruleError("BOOK_OVER_CAPACITY", `出战页已达 ${MAX_BOOK_CARDS} 张上限，请先取出其他卡牌`, 409, { cardCount: deck.length, maxCards: MAX_BOOK_CARDS });
   }
   if (v6Pipe.overCapacity) {
     throw ruleError("BOOK_OVER_CAPACITY", "Book! 页数不够", 409, { used: v6Pipe.requiredPages, maxCapacity: v6Pipe.totalCapacity });

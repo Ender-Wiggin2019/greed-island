@@ -486,6 +486,16 @@
   font: 400 13px/1.2 var(--font-display);
   color: var(--ink-soft);
 }
+.gb-cap-notice {
+  margin: 0 2px;
+  padding: 6px 12px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  font: 400 13px/1.3 var(--font-display);
+  box-shadow: var(--pop-1);
+}
 
 /* Page meter: 页数 · beads (half pages fill halfway) · used/cap */
 .gb-meter {
@@ -650,7 +660,7 @@
 .gb-tray.is-armed { box-shadow: inset 0 0 0 3px var(--sun-deep), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 4px 0 rgba(22, 19, 46, 0.35); }
 .gb-tray.is-target { box-shadow: inset 0 0 0 3px var(--sun), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 0 0 3px var(--sun), 0 4px 0 rgba(22, 19, 46, 0.35); }
 
-/* Pockets: 4 columns, up to 24 cards. Once the deck grows past three rows,
+/* Pockets: 4 columns, up to 48 cards. Once the deck grows past three rows,
    the tray scrolls internally so each sleeve keeps a readable minimum size. */
 .gb-pockets {
   flex: 1;

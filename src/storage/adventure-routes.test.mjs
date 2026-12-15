@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
-import { GameApiError } from "./errors.js";
+import { GameApiError, errorForResponse } from "./errors.js";
 import { decodeMemoryCode } from "./memory-code.js";
 import { createEmptyEventGauge, MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
 
@@ -24,7 +24,7 @@ function seeded(seed = 1) {
   };
 }
 
-function hunter({ coins = 0, luck = 0, collection = {}, book = {}, extra = {} } = {}) {
+function hunter({ coins = 0, luck = 0, collection = {}, book = {}, extra = {}, random = seeded(11) } = {}) {
   const store = createMemorySnapshotStore({
     version: 2,
     activeProfileId: "hunter",
@@ -61,7 +61,7 @@ function hunter({ coins = 0, luck = 0, collection = {}, book = {}, extra = {} } 
     },
   });
   let clock = NOW;
-  const api = createLocalGameApi({ store, now: () => clock, random: seeded(11) });
+  const api = createLocalGameApi({ store, now: () => clock, random });
   return { api, store, tick: (ms) => { clock += ms; } };
 }
 
@@ -139,14 +139,12 @@ test("late journey preserves old ready charges and ruby cash cannot refill the t
   assert.deepEqual(cash.session.adventure.eventGauge, trip.eventGauge);
 });
 
-test("Book! persists 24 cards within the page budget and rejects excess cards or pages", async () => {
+test("Book! persists 48 cards within the page budget and rejects excess cards or pages", async () => {
   const collection = Object.fromEntries(
     Array.from({ length: 65 }, (_, i) => [`${String(i + 1).padStart(3, "0")}|normal`, 1]),
   );
-  collection["080|normal"] = 1;
-  collection["673|normal"] = 1;
-  const deck = [...Array.from({ length: 20 }, (_, i) => String(i + 1).padStart(3, "0")), "035", "057", "080", "673"];
-  const v5Affixes = Object.fromEntries(deck.slice(2, 10).map((id) => [
+  const deck = Array.from({ length: 48 }, (_, i) => String(i + 1).padStart(3, "0"));
+  const v5Affixes = Object.fromEntries(deck.slice(0, 38).map((id) => [
     id,
     { unlocked: [{ id: "expand", rank: "S" }], equipped: ["expand"] },
   ]));
@@ -155,39 +153,104 @@ test("Book! persists 24 cards within the page budget and rejects excess cards or
   await api("book/deck", post({ deck }));
   const session = await api("auth/me");
   assert.deepEqual(session.book.deck, deck);
-  assert.equal(session.book.maxCards, 24);
-  assert.equal(session.book.maxCapacity, 13);
-  assert.equal(session.book.usedSlots, 13);
+  assert.equal(session.book.maxCards, 48);
+  assert.equal(session.book.maxCapacity, 11);
+  assert.equal(session.book.usedSlots, 10);
   assert.equal(session.book.overCapacity, false);
 
   await assert.rejects(
-    () => api("book/deck", post({ deck: [...deck, "030"] })),
-    (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.maxCards === 24,
+    () => api("book/deck", post({ deck: [...deck, "049"] })),
+    (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.maxCards === 48 && /48 张上限/u.test(error.message),
   );
+  const mappedCardCap = errorForResponse(
+    { error: { code: "BOOK_OVER_CAPACITY", message: "出战页已达 48 张上限，请先取出其他卡牌", details: { cardCount: 49, maxCards: 48 } } },
+    409,
+  );
+  assert.match(mappedCardCap.message, /48 张上限/u);
   await assert.rejects(
-    () => api("book/deck", post({ deck: ["011", "012", "013", "014", "015", "016", "017"] })),
+    () => api("book/deck", post({ deck: ["050", "051", "052", "053", "054", "055", "056"] })),
     (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.used === 7,
   );
   assert.deepEqual((await api("auth/me")).book.deck, deck);
 });
 
-test("066 consumes one bottle per permanent discount and records the three-use limit across requests", async () => {
-  const { api, store } = hunter({
+test("zero return allowance explains 0-coin journey & 263 villager settlement without clobbering duel copy", async () => {
+  const { api } = hunter({
+    collection: { "263|normal": 1, "1015|normal": 2, "1021|normal": 2, "1003|normal": 2 },
+    book: {
+      deck: ["263"],
+      firstSpellPackOpened: true,
+      firstSpellDuelCompleted: true,
+      stats: { eventsDone: 12 },
+      economy: { availableCents: 0, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      eventGauge: {
+        ...createEmptyEventGauge(),
+        current: 220,
+        max: 130,
+        ready: true,
+        overflowStored: 2,
+        completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+      },
+    },
+    random: () => 0.1,
+  });
+
+  // Fortune journey (random 0.1 -> fortune) with 0 availableCents and active 263
+  const fortune = await api("events/trigger", post());
+  assert.equal(fortune.coinDelta, 0);
+  assert.match(fortune.journey.rewardText, /返奖额度已用完/u);
+  assert.match(fortune.journey.rewardText, /健康村民/u);
+  assert.match(fortune.journey.rewardText, /付费买包后补充/u);
+
+  // Duel journey with 0 availableCents and active 263 preserves duel guidance text
+  const { api: duelApi } = hunter({
+    collection: { "263|normal": 1, "1015|normal": 2, "1021|normal": 2, "1003|normal": 2 },
+    book: {
+      deck: ["263"],
+      firstSpellPackOpened: true,
+      firstSpellDuelCompleted: true,
+      stats: { eventsDone: 12 },
+      economy: { availableCents: 0, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      eventGauge: {
+        ...createEmptyEventGauge(),
+        current: 220,
+        max: 130,
+        ready: true,
+        completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+      },
+    },
+    random: () => 0.85,
+  });
+  const duel = await duelApi("events/trigger", post());
+  assert.equal(duel.journey.kind, "duel");
+  assert.equal(duel.coinDelta, 0);
+  assert.match(duel.journey.rewardText, /看穿对手卡页/u);
+  assert.match(duel.journey.rewardText, /返奖额度已用完/u);
+});
+
+test("066 & 071 single-bottle potions stay in deck at 0/1, recover via 036 with power-scaled durations, and 066 enforces 3-use cap", async () => {
+  const { api, store, tick } = hunter({
     collection: {
-      "066|normal": 2, "066|alt": 2, "036|normal": 1,
+      "066|normal": 1, "071|normal": 1, "036|normal": 1,
       "006|normal": 1, "011|normal": 1, "014|normal": 1, "021|normal": 1,
     },
-    book: { deck: ["066", "036"], consumables: { "066": { remaining: 5, max: 8 } } },
+    book: { deck: ["066", "071", "036"], consumables: { "066": { remaining: 5, max: 8 } } },
   });
+
+  // 066 uses 1/1 -> 0/1, keeps card intact, recovers via 036 in 16h, up to 3 permanent targets
+  for (const [idx, targetCardId] of ["006", "011", "014"].entries()) {
+    await api("consumables/use", post({ cardId: "066", targetCardId }));
+    assert.equal(await copies(api, "066", "normal"), 1, "066 card is never deleted on depletion");
+    if (idx < 2) {
+      await api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "066" }));
+      tick(16 * 60 * MIN + 1000);
+      await api("widgets/interact", post({ cardId: "036", action: "repair_claim" }));
+    }
+  }
   await assert.rejects(
     () => api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "066" })),
-    (error) => error.code === "INVALID_REPAIR_TARGET",
+    (error) => error.code === "SLIMMING_TARGET_LIMIT",
   );
-  for (const targetCardId of ["006", "011", "014"]) {
-    await api("consumables/use", post({ cardId: "066", targetCardId }));
-  }
-  assert.equal(await copies(api, "066", "normal"), 0);
-  assert.equal(await copies(api, "066", "alt"), 1);
   await assert.rejects(
     () => api("consumables/use", post({ cardId: "066", targetCardId: "021" })),
     (error) => error.code === "SLIMMING_TARGET_LIMIT",
@@ -196,7 +259,16 @@ test("066 consumes one bottle per permanent discount and records the three-use l
   const discounts = bookState.activeOverlays.filter((overlay) => overlay.kind === "slim_zero_page");
   assert.deepEqual(discounts.map((overlay) => overlay.targetCardId), ["006", "011", "014"]);
   assert.ok(discounts.every((overlay) => overlay.expiresAt == null));
-  assert.equal(await copies(api, "066", "alt"), 1);
+
+  // 071 uses 1/1 -> 0/1, keeps card intact, recovers via 036 in 24h
+  await api("consumables/use", post({ cardId: "071" }));
+  assert.equal(await copies(api, "071", "normal"), 1);
+  await api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "071" }));
+  tick(24 * 60 * MIN + 1000);
+  await api("widgets/interact", post({ cardId: "036", action: "repair_claim" }));
+  await api("consumables/use", post({ cardId: "071" }));
+  const after071 = (await store.get()).profiles.hunter.bookState;
+  assert.equal(after071.activeOverlays.find((o) => o.kind === "pheromone_extra_draw")?.chargesLeft, 2);
 });
 
 test("vaults/claim harvests every ready vault, persists, and refuses with no vault in Book!", async () => {

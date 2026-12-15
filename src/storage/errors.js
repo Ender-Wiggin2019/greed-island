@@ -43,8 +43,13 @@ export const ERROR_MESSAGES = Object.freeze({
 
 export function errorForResponse(data, status = 0) {
   const code = data?.error?.code ?? "UNKNOWN";
+  const details = data?.error?.details;
+  const message =
+    code === "BOOK_OVER_CAPACITY" && details?.maxCards
+      ? (data?.error?.message ?? `出战页已达 ${details.maxCards} 张上限，请先取出其他卡牌。`)
+      : (ERROR_MESSAGES[code] ?? data?.error?.message ?? "无法连接商店，请重试。");
   return new GameApiError(
-    ERROR_MESSAGES[code] ?? data?.error?.message ?? "无法连接商店，请重试。",
-    { status, code, details: data?.error?.details },
+    message,
+    { status, code, details },
   );
 }

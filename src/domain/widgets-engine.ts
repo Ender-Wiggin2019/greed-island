@@ -60,7 +60,6 @@ import {
 } from "./book-pipeline.ts";
 import {
   CONSUMABLE_SPECS,
-  clearObsoleteSlimmingRepair,
   computeRepairDurationMs,
   ensureConsumableStock,
   isConsumableCard,
@@ -72,6 +71,8 @@ import { VILLAGER_JOURNEY_COINS, journeyGaugeMax } from "./event-engine.ts";
 import {
   MAX_SLIMMING_USES,
   permanentSlimmingTargets,
+  PHEROMONE_CARD_ID,
+  PHEROMONE_PACKS_PER_BOTTLE,
   SLIMMING_POTION_ID,
   slimmingActiveSlotCount,
 } from "./book-limits.ts";
@@ -170,7 +171,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "036": manifest({ cardId: "036", title: "回收屋", shortTitle: "回收屋", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sky", icon: "repair", isTimedOutput: true, cooldownMs: HOUR_MS, actionLabel: "修补", effectLine: "修补用过的消耗卡；修完前偷看会前功尽弃" }),
 
   /* ---------- Core Creatures (simplified, zero stance clutter!) ---------- */
-  "051": manifest({ cardId: "051", title: "掌上飞龙", shortTitle: "掌上飞龙", category: "creature", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "dragon", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "刷新冷却", effectLine: "让一张卡立刻跳过冷却" }),
+  "051": manifest({ cardId: "051", title: "掌上飞龙", shortTitle: "掌上飞龙", category: "creature", mode: "half_tile", maxLevel: 5, accent: "coral", icon: "dragon", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "刷新冷却", effectLine: "让一张短周期秘宝立刻跳过冷却" }),
   "035": manifest({ cardId: "035", title: "变色龙猫", shortTitle: "变色龙猫", category: "creature", mode: "drawer", maxLevel: 3, accent: "violet", icon: "chameleon", isTimedOutput: false, cooldownMs: 0, actionLabel: "选目标", effectLine: "多给 1 页，并模仿一位伙伴的能力" }),
   "054": manifest({ cardId: "054", title: "千年凤蝶", shortTitle: "千年凤蝶", category: "creature", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "butterfly", isTimedOutput: false, cooldownMs: 0, actionLabel: "撒鳞粉", effectLine: "更易出副词条；攒满鳞粉下一包必出 S 级以上" }),
   "096": manifest({ cardId: "096", title: "千里眼之蛇", shortTitle: "千里眼蛇", category: "creature", mode: "drawer", maxLevel: 5, accent: "leaf", icon: "snake", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "喂蛇", effectLine: "喂给它多余的重复卡，吐出实用咒语卡" }),
@@ -179,7 +180,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "585": manifest({ cardId: "585", title: "泡泡马", shortTitle: "泡泡马", category: "creature", mode: "drawer", maxLevel: 3, accent: "coral", icon: "bubble", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "戳泡泡", effectLine: "按顺序戳破 4 个念泡，赢小奖励" }),
 
   /* ---------- Burst Windows, Real-Time Clock, Fate & Forge ---------- */
-  "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "蓄满后倾倒，全书秘宝冷却时间减半" }),
+  "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "蓄满后倾倒，全书短周期秘宝冷却时间减半" }),
   "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开温泉", effectLine: "蓄满后开启温泉，10 分钟内更易开出全幅异画" }),
   "013": manifest({ cardId: "013", title: "幸运存折", shortTitle: "幸运存折", category: "fortune_fate", mode: "drawer", maxLevel: 5, accent: "sun", icon: "passbook", isTimedOutput: false, cooldownMs: 0, actionLabel: "翻看存折", effectLine: "记录你的奇运积蓄；大吉兑现后保留底运" }),
   "014": manifest({ cardId: "014", title: "断缘之剪", shortTitle: "断缘之剪", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "coral", icon: "shears", isTimedOutput: false, cooldownMs: 0, actionLabel: "剪卡", effectLine: "把不想抽到的卡移出卡池" }),
@@ -1217,30 +1218,55 @@ export function evaluateWidgetViews(
       const locked = isLockedByRepairShop(bookState, cardId);
       ready = !locked && charges > 0 && spec.needsTarget !== "duel_only";
       status = locked ? "cooldown" : ready ? "ready" : "running";
-      statusLine = locked ? "在回收屋修理中" : spec.needsTarget === "duel_only" ? "对决中才能使用" : charges > 0 ? `还能用 ${charges} ${spec.unitLabel}` : "已经用完了";
-      actionLabel = locked ? "修复中" : spec.actionLabel;
+      statusLine = locked
+        ? "在回收屋恢复中"
+        : spec.needsTarget === "duel_only"
+          ? charges > 0
+            ? "对决中才能使用"
+            : "已用空，可放回收屋恢复"
+          : charges > 0
+            ? `还能用 ${charges} ${spec.unitLabel}`
+            : "已用空，可放回收屋恢复";
+      actionLabel = locked ? "恢复中" : charges <= 0 ? "待恢复" : spec.actionLabel;
       if (cardId === SLIMMING_POTION_ID) {
         const permanent = permanentSlimmingTargets(bookState.activeOverlays);
-        const copies =
-          Math.max(0, Math.floor(Number(ctx.collection?.[`${cardId}|normal`]) || 0)) +
-          Math.max(0, Math.floor(Number(ctx.collection?.[`${cardId}|alt`]) || 0));
         const grantSlotsAvailable =
           permanent.length < MAX_SLIMMING_USES && slimmingActiveSlotCount(bookState.activeOverlays, now) < MAX_SLIMMING_USES;
-        charges = copies;
-        maxCharges = Math.max(1, copies);
-        progressRatio = permanent.length / MAX_SLIMMING_USES;
-        progressLabel = `${permanent.length}/${MAX_SLIMMING_USES} 次`;
-        ready = !locked && copies > 0 && grantSlotsAvailable;
+        progressRatio = maxCharges > 0 ? charges / maxCharges : 0;
+        progressLabel =
+          permanent.length >= MAX_SLIMMING_USES
+            ? `${MAX_SLIMMING_USES}/${MAX_SLIMMING_USES} 已满`
+            : `${charges}/${maxCharges}${spec.unitLabel} · ${permanent.length}/${MAX_SLIMMING_USES} 次`;
+        ready = !locked && charges > 0 && grantSlotsAvailable;
         status = locked ? "cooldown" : ready ? "ready" : "running";
         statusLine = locked
-          ? "在回收屋修理中"
+          ? "在回收屋恢复中"
           : permanent.length >= MAX_SLIMMING_USES
             ? "本档永久减页次数已用完"
             : slimmingActiveSlotCount(bookState.activeOverlays, now) >= MAX_SLIMMING_USES
               ? "旧版瘦身效果仍在生效，等待失效"
-              : copies <= 0
-                ? "没有可用的 066 收藏卡"
+              : charges <= 0
+                ? `空瓶（0/1），可放回收屋恢复（余 ${MAX_SLIMMING_USES - permanent.length} 次额度）`
                 : `还能永久减页 ${MAX_SLIMMING_USES - permanent.length} 次`;
+        actionLabel = locked ? "恢复中" : permanent.length >= MAX_SLIMMING_USES ? "已用完" : charges <= 0 ? "待恢复" : spec.actionLabel;
+      } else if (cardId === PHEROMONE_CARD_ID) {
+        const activePacks =
+          bookState.activeOverlays
+            ?.filter((o) => o.kind === "pheromone_extra_draw" && (o.chargesLeft ?? 0) > 0)
+            .reduce((sum, o) => sum + Math.floor(Number(o.chargesLeft) || 0), 0) || 0;
+        progressRatio = maxCharges > 0 ? charges / maxCharges : 0;
+        progressLabel = `${charges}/${maxCharges}${spec.unitLabel}`;
+        ready = !locked && charges > 0;
+        status = locked ? "cooldown" : ready ? "ready" : "running";
+        statusLine = locked
+          ? "在回收屋恢复中"
+          : charges <= 0
+            ? activePacks > 0
+              ? `生效中（余 ${activePacks} 包）· 空瓶可放回收屋恢复`
+              : "空瓶（0/1），可放回收屋缓慢恢复"
+            : activePacks > 0
+              ? `生效中（余 ${activePacks} 包）· 可再喷洒 1 瓶`
+              : `满瓶就绪，下 ${PHEROMONE_PACKS_PER_BOTTLE} 包必多开 1 张`;
       }
     } else if (cardId === "007") {
       // Simplified 007 Pregnancy Stone: 12h cycle -> random A/S slot card -> reset
@@ -1677,6 +1703,10 @@ export function interactWithWidget(
   }
 
   const ownedSet = toSet(ctx.ownedCardIds);
+  const recordedSet = new Set<string>([
+    ...ownedSet,
+    ...(Array.isArray(bookState.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []),
+  ]);
   const altSet = toSet(ctx.altCardIds);
   const placed = Array.isArray(bookState.deck) ? bookState.deck.map(String) : [];
 
@@ -1707,7 +1737,13 @@ export function interactWithWidget(
       freePacks: {},
       grantedCards: [],
       collectionDelta: useRes.collectionDelta,
-      rewards: [{ kind: "buff", amount: 1, label: useRes.depleted ? "已耗尽消失" : `剩余 ${useRes.remaining}/${useRes.max}` }],
+      rewards: [
+        {
+          kind: "buff",
+          amount: 1,
+          label: useRes.depleted ? "已用空·可送回收屋" : `剩余 ${useRes.remaining}/${useRes.max}`,
+        },
+      ],
       activeBuffs: evaluateActiveBuffs(bookState, ctx).badges,
       meta: { remaining: useRes.remaining, max: useRes.max, depleted: useRes.depleted },
     };
@@ -1781,7 +1817,7 @@ export function interactWithWidget(
     const candidates = CARD_CATALOG.filter(
       (c) => c.type === "slot" && (c.rank === "A" || c.rank === "S") && !RESERVED_EVENT_CARD_IDS.has(c.id),
     );
-    const unowned = candidates.filter((c) => !ownedSet.has(c.id));
+    const unowned = candidates.filter((c) => !recordedSet.has(c.id));
     const pool = unowned.length > 0 ? unowned : candidates;
     const picked = pool[Math.floor(random() * pool.length)] || candidates[0];
     result.grantedCards.push({ id: picked.id, variant: "normal" });
@@ -2049,19 +2085,9 @@ export function interactWithWidget(
   }
 
   if (cardId === "036") {
-    // 回收屋: lock damaged consumable (>=1 and <max) -> repair over proportional time -> restore full max!
+    // 回收屋: lock any damaged or empty consumable (0 <= remaining < max) -> power-scaled recovery -> restore full max!
     const repairTargetId = entry.custom?.repairTargetId ? String(entry.custom.repairTargetId) : null;
     const repairUntil = Number(entry.custom?.repairUntil) || 0;
-
-    if (repairTargetId === SLIMMING_POTION_ID) {
-      // 066 was never meant to be repaired under the copy-backed rule. Clear
-      // an imported stale job without restoring or deleting its stock.
-      clearObsoleteSlimmingRepair(bookState);
-      result.soundCue = "stamp";
-      result.statusText = "旧版瘦身药修理记录已清除，原有收藏与余额保留。";
-      result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
-      return result;
-    }
 
     if (action === "repair_peek" && repairTargetId && repairUntil > now) {
       // Canon rule: peeking before done ruins the repair and returns the card untouched!
@@ -2085,26 +2111,31 @@ export function interactWithWidget(
       stock.lockedByRepair = false;
       entry.custom = { ...(entry.custom || {}), repairTargetId: null, repairUntil: 0, repairDurationMs: 0 };
       result.soundCue = "stamp";
-      result.statusText = `回收屋开门验收：「${CONSUMABLE_SPECS[repairTargetId]?.name || repairTargetId}」已完好修满 ${stock.max}/${stock.max}！`;
-      result.rewards.push({ kind: "buff", amount: stock.max, label: "耗材满血复活!" });
+      result.statusText = `回收屋开门验收：「${CONSUMABLE_SPECS[repairTargetId]?.name || repairTargetId}」已完好恢复至 ${stock.max}/${stock.max}！`;
+      result.rewards.push({ kind: "buff", amount: stock.max, label: "耗材恢复完成!" });
       result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
       return result;
     }
 
-    // Start new repair job
+    // Start new repair job (supports 0/max empty bottles & single-bottle potions!)
     const targetId = String(payload.targetCardId || payload.cardIds?.[0] || "");
-    if (targetId === SLIMMING_POTION_ID || !isConsumableCard(targetId) || !ownedSet.has(targetId)) {
-      throw Object.assign(new Error("请放入一张已持有且有损耗的【消耗】类卡牌。"), { code: "INVALID_REPAIR_TARGET", status: 400 });
+    if (!isConsumableCard(targetId) || !ownedSet.has(targetId)) {
+      throw Object.assign(new Error("请放入一张已持有且有损耗或已用空的【消耗】类卡牌。"), { code: "INVALID_REPAIR_TARGET", status: 400 });
+    }
+    if (targetId === SLIMMING_POTION_ID && permanentSlimmingTargets(bookState.activeOverlays).length >= MAX_SLIMMING_USES) {
+      throw Object.assign(new Error(`「魔女的瘦身药」本档 ${MAX_SLIMMING_USES} 次永久减页额度已用完，无需再恢复。`), {
+        code: "SLIMMING_TARGET_LIMIT",
+        status: 409,
+      });
     }
     const targetSub = evaluateCardSubAffixMods(bookState.v5Affixes?.[targetId] as never, altSet.has(targetId));
     const stock = ensureConsumableStock(bookState, targetId, { capacityBonus: targetSub.capacityBonus })!;
-    if (stock.remaining <= 0) {
-      throw Object.assign(new Error("该消耗卡已耗尽消失，无法修复。"), { code: "CONSUMABLE_DEPLETED", status: 409 });
-    }
     if (stock.remaining >= stock.max) {
-      throw Object.assign(new Error("该消耗卡当前完好无损，无需修复。"), { code: "CONSUMABLE_FULL", status: 409 });
+      throw Object.assign(new Error("该消耗卡当前完好无损，无需恢复。"), { code: "CONSUMABLE_FULL", status: 409 });
     }
     const duration = computeRepairDurationMs(targetId, stock.remaining, stock.max, effectiveSpeed);
+    const totalMin = Math.max(1, Math.ceil(duration / MIN_MS));
+    const etaLabel = totalMin >= 60 ? `${Number((totalMin / 60).toFixed(1))} 小时` : `${totalMin} 分钟`;
     stock.lockedByRepair = true;
     entry.custom = {
       ...(entry.custom || {}),
@@ -2113,8 +2144,8 @@ export function interactWithWidget(
       repairDurationMs: duration,
     };
     result.soundCue = "dial";
-    result.statusText = `已将「${CONSUMABLE_SPECS[targetId].name}」锁入回收屋，预计 ${Math.ceil(duration / MIN_MS)} 分钟修满（中途勿开门）！`;
-    result.rewards.push({ kind: "buff", amount: 1, label: "闭门修复中" });
+    result.statusText = `已将「${CONSUMABLE_SPECS[targetId].name}」锁入回收屋，预计 ${etaLabel} 恢复（中途勿开门）！`;
+    result.rewards.push({ kind: "buff", amount: 1, label: "闭门恢复中" });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }
@@ -2303,8 +2334,11 @@ export function interactWithWidget(
     }
     entry.accrualAt = now;
     result.soundCue = "bubble";
-    result.statusText = `倾倒 1440L 清泉，全场 ${affected} 张卡片冷却缩短一半！`;
-    result.rewards.push({ kind: "buff", amount: affected || 1, label: "全场冷却缩半!" });
+    result.statusText =
+      affected > 0
+        ? `倾倒 1440L 清泉，全场 ${affected} 张短周期秘宝冷却缩短一半！`
+        : "倾倒 1440L 清泉，当前暂无可加速的短周期秘宝（长蓄力圣殿与奇蛋不受影响）。";
+    result.rewards.push({ kind: "buff", amount: affected || 1, label: "短周期冷却缩半!" });
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;
   }
@@ -2563,19 +2597,29 @@ export function interactWithWidget(
   if (cardId === "015") {
     // 任性魔神: 3 wishes
     const choice = String(payload.choice || "coins");
-    entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
     if (choice === "pack") {
+      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
       result.freePacks.rare = 1;
       result.statusText = "任性魔神打了个响指，赐下 1 张稀有包券！";
       result.rewards.push({ kind: "pack", amount: 1, label: "稀有包券 ×1" });
     } else if (choice === "card") {
-      const pool = CARD_CATALOG.filter((c) => c.type === "slot" && !ownedSet.has(c.id) && !RESERVED_EVENT_CARD_IDS.has(c.id));
-      const picked = pool[Math.floor(random() * pool.length)] || getCatalogCard("049")!;
+      const pool = CARD_CATALOG.filter(
+        (c) => c.type === "slot" && !recordedSet.has(c.id) && !RESERVED_EVENT_CARD_IDS.has(c.id),
+      );
+      if (pool.length === 0) {
+        throw Object.assign(
+          new Error("常规指定卡已全部收录（剩余限定卡需通过岛屿奇遇获取），请改选稀有包券或财富金币。"),
+          { code: "GENIE_NO_UNOWNED_SLOT", status: 409 },
+        );
+      }
+      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
+      const picked = pool[Math.floor(random() * pool.length)];
       result.grantedCards.push({ id: picked.id, variant: "normal" });
       result.collectionDelta.push({ cardId: picked.id, variant: "normal", delta: 1 });
       result.statusText = `任性魔神变出一张未收录指定卡「${picked.name}」！`;
       result.rewards.push({ kind: "pack", amount: 1, label: picked.name, cardId: picked.id });
     } else {
+      entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
       const coins = Math.round(75 * effMult * procMult);
       result.coinsDelta = coins;
       result.statusText = `任性魔神满足了财富心愿，赐下 +${coins} 金币！`;
@@ -2591,7 +2635,7 @@ export function interactWithWidget(
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
     const choice = String(payload.choice || "card");
     const missingLow = CARD_CATALOG.filter(
-      (c) => (c.type === "slot" || c.type === "item") && !ownedSet.has(c.id) && ["H", "G", "F", "E", "D", "C", "B"].includes(c.rank) && !RESERVED_EVENT_CARD_IDS.has(c.id),
+      (c) => (c.type === "slot" || c.type === "item") && !recordedSet.has(c.id) && ["H", "G", "F", "E", "D", "C", "B"].includes(c.rank) && !RESERVED_EVENT_CARD_IDS.has(c.id),
     );
     const spellPool = CARD_CATALOG.filter((c) => c.type === "spell" && ["H", "G", "F", "E", "D", "C"].includes(c.rank));
     if (choice === "spell" && spellPool.length > 0) {

@@ -6,20 +6,21 @@
  *  - 033 荷尔蒙饼干 (10)  : 24h all affixes on 1 card temporarily upgraded to SS max rank
  *  - 064 魔女的媚药 (5)   : Next pack boosts chosen non-SS regular wishlist card weight ×8
  *  - 065 魔女的回春药 (3) : Instantly clears all active desktop widget CDs & refills 1 short output
- *  - 066 魔女的瘦身药 (3 grants) : each bottle consumes 1 collection copy and permanently discounts 1 Book! page
+ *  - 066 魔女的瘦身药 (1 瓶 / 每档限 3 次) : permanently discounts 1 Book! page; empty bottle recovers in 036 (16h)
  *  - 067 长老的增高药 (5) : 24h target card gains temporary Level +1 (even beyond Lv.5 -> Lv.6!)
  *  - 068 长老的精力增强药 (5): 10min manual desktop widget interactions trigger twice
  *  - 070 疯狂博士的肌肉增强剂 (5): Next Hunter Duel pierces walls & first steal grabs +1 extra card
- *  - 071 疯狂博士的费洛蒙剂 (5): Next 3 packs each draw +1 extra card guaranteed
+ *  - 071 疯狂博士的费洛蒙剂 (1 瓶): Next 1 pack draws +1 extra card guaranteed (including stereo_art); empty bottle recovers in 036 (24h)
  *  - 086 挫折之弓 (10 支箭): In Duel, spend 1 arrow to cast free 离开 (instant win keeping loot)
  *  - 092 影武者套票 (10 张): Instantly ready any short widget OR advance long sanctuary/egg +30%
  *
  * Rules:
- *  - Remaining drops to 0 -> card vanishes from active stock & all presets (ZERO ghost cards),
- *    while permanent dex completion (`catalogUnlocked` / `catalogAltUnlocked`) is NEVER lost!
- *  - Remaining >= 1 and < max -> can be locked into 036 回收屋 for repair (longer when missing more).
+ *  - Remaining drops to 0 -> card stays in collection & Book! as an empty bottle (0/max) rather than vanishing,
+ *    while permanent dex completion (`catalogUnlocked` / `catalogAltUnlocked`) is preserved.
+ *  - Any damaged or empty consumable (0 <= remaining < max) can be locked into 036 回收屋 for repair.
+ *    Repair duration scales by card power and missing ratio (single-bottle high-impact potions take 16h–24h!).
  *    While locked inside 036, the card CANNOT be used, destroyed, or fed elsewhere.
- *  - Pulling a duplicate copy of a consumable refills remaining to full max!
+ *  - Pulling a duplicate copy of a consumable refills remaining to full max (unless locked in 036)!
  * ============================================================================ */
 
 import type {
@@ -32,12 +33,14 @@ import type {
 import { PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./card-tags.ts";
 import { computeCardLevelFromExp, getCatalogCard } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods } from "./sub-affixes.ts";
-import { purgeCardFromAllPresets } from "./book-presets.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import {
   canSlimCard,
+  isSingleBottleConsumable,
   MAX_SLIMMING_USES,
   permanentSlimmingTargets,
+  PHEROMONE_CARD_ID,
+  PHEROMONE_PACKS_PER_BOTTLE,
   SLIMMING_POTION_ID,
   slimmingActiveSlotCount,
   slimmingTargets,
@@ -54,7 +57,7 @@ export interface ConsumableSpec {
   needsTarget: "growth_card" | "owned_card" | "wishlist_card" | "widget_card" | "none" | "duel_only";
   effectLine: string;
   actionLabel: string;
-  /** Repair time when missing all but 1 charge (1h .. 6h scaling smoothly by missing ratio) */
+  /** Repair time when completely empty (0/max), scaled by ability power (5h .. 24h). */
   maxRepairMs: number;
 }
 
@@ -65,9 +68,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "颗",
     baseMax: 5,
     needsTarget: "growth_card",
-    effectLine: "共 5 颗：喂给 1 张卡，经验 +1",
+    effectLine: "共 5 颗：喂给 1 张卡，经验 +1（用空可在回收屋恢复）",
     actionLabel: "喂食糖果",
-    maxRepairMs: 3 * HOUR_MS,
+    maxRepairMs: 5 * HOUR_MS,
   }),
   "033": Object.freeze({
     cardId: "033",
@@ -75,9 +78,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "块",
     baseMax: 10,
     needsTarget: "owned_card",
-    effectLine: "共 10 块：24 小时内令 1 张卡全词条升至满阶",
+    effectLine: "共 10 块：24 小时内令 1 张卡全词条升至满阶（用空可在回收屋恢复）",
     actionLabel: "服下饼干",
-    maxRepairMs: 5 * HOUR_MS,
+    maxRepairMs: 10 * HOUR_MS,
   }),
   "064": Object.freeze({
     cardId: "064",
@@ -85,9 +88,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "wishlist_card",
-    effectLine: "共 5 粒：下一包大幅提升心愿卡（非 SS）出现率",
+    effectLine: "共 5 粒：下一包大幅提升心愿卡（非 SS）出现率（用空可在回收屋恢复）",
     actionLabel: "亲吻药片",
-    maxRepairMs: 3 * HOUR_MS,
+    maxRepairMs: 7 * HOUR_MS,
   }),
   "065": Object.freeze({
     cardId: "065",
@@ -95,9 +98,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 3,
     needsTarget: "none",
-    effectLine: "共 3 粒：清空全场短周期秘宝冷却并立刻推进产出",
+    effectLine: "共 3 粒：清空全场短周期秘宝冷却并立刻推进产出（用空可在回收屋恢复）",
     actionLabel: "时光回春",
-    maxRepairMs: 4 * HOUR_MS,
+    maxRepairMs: 12 * HOUR_MS,
   }),
   "066": Object.freeze({
     cardId: "066",
@@ -105,9 +108,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "瓶",
     baseMax: 1,
     needsTarget: "owned_card",
-    effectLine: `每次消耗 1 瓶收藏卡：永久令 1 张出战卡少占 1 页（最多 ${MAX_SLIMMING_USES} 张）`,
+    effectLine: `共 1 瓶：永久令 1 张出战卡少占 1 页（每档最多 ${MAX_SLIMMING_USES} 张，空瓶可在回收屋恢复）`,
     actionLabel: "瘦身减页",
-    maxRepairMs: 3 * HOUR_MS,
+    maxRepairMs: 16 * HOUR_MS,
   }),
   "067": Object.freeze({
     cardId: "067",
@@ -115,9 +118,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "owned_card",
-    effectLine: "共 5 粒：24 小时内令 1 张卡临时等级 +1",
+    effectLine: "共 5 粒：24 小时内令 1 张卡临时等级 +1（用空可在回收屋恢复）",
     actionLabel: "增高升阶",
-    maxRepairMs: 3 * HOUR_MS,
+    maxRepairMs: 7 * HOUR_MS,
   }),
   "068": Object.freeze({
     cardId: "068",
@@ -125,9 +128,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "粒",
     baseMax: 5,
     needsTarget: "none",
-    effectLine: "共 5 粒：10 分钟内手动照料秘宝触发双倍",
+    effectLine: "共 5 粒：10 分钟内手动照料秘宝触发双倍（用空可在回收屋恢复）",
     actionLabel: "精力爆发",
-    maxRepairMs: 3 * HOUR_MS,
+    maxRepairMs: 8 * HOUR_MS,
   }),
   "070": Object.freeze({
     cardId: "070",
@@ -135,19 +138,19 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "瓶",
     baseMax: 5,
     needsTarget: "none",
-    effectLine: "共 5 瓶：下场对决无视防壁，首次偷牌多抢 1 张",
+    effectLine: "共 5 瓶：下场对决无视防壁，首次偷牌多抢 1 张（用空可在回收屋恢复）",
     actionLabel: "饮下增强",
-    maxRepairMs: 3 * HOUR_MS,
+    maxRepairMs: 6 * HOUR_MS,
   }),
   "071": Object.freeze({
     cardId: "071",
     name: "疯狂博士的费洛蒙剂",
     unitLabel: "瓶",
-    baseMax: 5,
+    baseMax: 1,
     needsTarget: "none",
-    effectLine: "共 5 瓶：接下来 3 包每包必多开 1 张卡",
+    effectLine: `共 1 瓶：下 ${PHEROMONE_PACKS_PER_BOTTLE} 包必多开 1 张卡（含立体全幅包，空瓶可在回收屋恢复）`,
     actionLabel: "喷洒吸引",
-    maxRepairMs: 4 * HOUR_MS,
+    maxRepairMs: 24 * HOUR_MS,
   }),
   "086": Object.freeze({
     cardId: "086",
@@ -155,9 +158,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "支箭",
     baseMax: 10,
     needsTarget: "duel_only",
-    effectLine: "共 10 箭：对决中免费施放「离开」直接获胜",
+    effectLine: "共 10 箭：对决中免费施放「离开」直接获胜（用空可在回收屋恢复）",
     actionLabel: "拉弓射箭",
-    maxRepairMs: 5 * HOUR_MS,
+    maxRepairMs: 8 * HOUR_MS,
   }),
   "092": Object.freeze({
     cardId: "092",
@@ -165,9 +168,9 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "张",
     baseMax: 10,
     needsTarget: "widget_card",
-    effectLine: "共 10 张：令短周期卡立刻就绪，或让长蓄力卡快进 30%",
+    effectLine: "共 10 张：令短周期卡立刻就绪，或让长蓄力卡快进 30%（用空可在回收屋恢复）",
     actionLabel: "撕票代班",
-    maxRepairMs: 6 * HOUR_MS,
+    maxRepairMs: 14 * HOUR_MS,
   }),
 });
 
@@ -214,7 +217,7 @@ function recordPermanentCatalog(
 export function maxConsumableCharges(cardId: string, capacityBonus = 0): number {
   const spec = getConsumableSpec(cardId);
   if (!spec) return 0;
-  if (String(cardId) === SLIMMING_POTION_ID) return spec.baseMax;
+  if (isSingleBottleConsumable(cardId)) return spec.baseMax;
   return spec.baseMax + Math.max(0, Math.floor(Number(capacityBonus) || 0));
 }
 
@@ -233,15 +236,14 @@ export function ensureConsumableStock(
   }
   const existing = bookState.consumables[id];
   if (existing && typeof existing === "object") {
-    // Keep imported balances intact. In particular, old 066 entries may have
-    // max 5/8 and a partially spent remaining value; the compatibility pass
-    // must not turn those into a fresh one-bottle balance.
-    existing.max = Math.max(max, Math.floor(Number(existing.max) || max));
-    existing.remaining = Math.max(0, Math.min(existing.max, Math.floor(Number(existing.remaining) || 0)));
-    if (id === SLIMMING_POTION_ID) {
-      // 066 no longer uses the generic charge balance, but stale repair locks
-      // are obsolete. Physical collection copies gate new uses below.
-      existing.lockedByRepair = false;
+    if (isSingleBottleConsumable(id)) {
+      // Single-bottle high-impact potions (066/071) are capped at 1/1;
+      // any positive legacy balance normalizes cleanly to 1/1, 0 stays empty (0/1).
+      existing.max = max;
+      existing.remaining = Math.max(0, Math.min(max, Math.floor(Number(existing.remaining) || 0)));
+    } else {
+      existing.max = Math.max(max, Math.floor(Number(existing.max) || max));
+      existing.remaining = Math.max(0, Math.min(existing.max, Math.floor(Number(existing.remaining) || 0)));
     }
     recordPermanentCatalog(bookState, id, Boolean(opts.hasAltArt));
     return existing;
@@ -270,19 +272,9 @@ export function onConsumableCardDrawn(
     bookState.consumables = {};
   }
   const prev = bookState.consumables[id];
-  if (id === SLIMMING_POTION_ID && prev && typeof prev === "object") {
-    // A duplicate 066 draw adds a physical collection copy. Do not rewrite
-    // the imported generic balance while doing so; collection copies are the
-    // source consumed by the new permanent-grant rule.
-    prev.max = Math.max(max, Math.floor(Number(prev.max) || max));
-    prev.remaining = Math.max(0, Math.min(prev.max, Math.floor(Number(prev.remaining) || 0)));
-    prev.lockedByRepair = false;
-    recordPermanentCatalog(bookState, id, opts.variant === "alt");
-    return prev;
-  }
   // If currently locked in 036 Repair Shop, do not unlock prematurely; refill cleanly once claimed or immediately if unlocked
   if (prev?.lockedByRepair) {
-    prev.max = max;
+    prev.max = isSingleBottleConsumable(id) ? max : Math.max(max, Math.floor(Number(prev.max) || max));
     recordPermanentCatalog(bookState, id, opts.variant === "alt");
     return prev;
   }
@@ -298,29 +290,26 @@ export function onConsumableCardDrawn(
 
 export function isLockedByRepairShop(bookState: ConsumableBookState, cardId: string): boolean {
   const id = String(cardId);
-  if (id === SLIMMING_POTION_ID) return false;
   if (bookState.consumables?.[id]?.lockedByRepair) return true;
   const shop = bookState.widgets?.["036"]?.custom;
   return Boolean(shop?.repairTargetId && String(shop.repairTargetId) === id);
 }
 
 /**
- * Clears a stale pre-release 066 repair job while preserving every stock
- * field. 066 is copy-backed now and is never a valid 036 repair target.
+ * Kept as a no-op export for compatibility: single-bottle potions (066/071)
+ * are now legitimately recoverable inside 036 Repair Shop.
  */
-export function clearObsoleteSlimmingRepair(bookState: ConsumableBookState): void {
-  const stock = bookState.consumables?.[SLIMMING_POTION_ID];
-  if (stock?.lockedByRepair) bookState.consumables![SLIMMING_POTION_ID] = { ...stock, lockedByRepair: false };
-  const shop = bookState.widgets?.["036"];
-  const custom = shop?.custom;
-  if (!shop || !custom || String(custom.repairTargetId || "") !== SLIMMING_POTION_ID) return;
-  bookState.widgets!["036"] = {
-    ...shop,
-    custom: { ...custom, repairTargetId: null, repairUntil: 0, repairDurationMs: 0 },
-  };
+export function clearObsoleteSlimmingRepair(_bookState: ConsumableBookState): void {
+  // Intentionally empty: 066 and 071 repair jobs are valid.
 }
 
-/** Computes 036 Repair Shop duration proportional to missing charges (1h minimum, up to spec.maxRepairMs). */
+/**
+ * Computes 036 Repair Shop duration based on ability power (spec.maxRepairMs) and missing ratio.
+ * - Single-bottle potions (max === 1) always require the full power-tiered duration (e.g. 16h / 24h).
+ * - Multi-charge consumables scale from a non-trivial floor (max 2h or 35% of maxRepairMs) up to
+ *   100% of maxRepairMs when completely empty (0/max).
+ * - Speed acceleration is bounded so high-power potions remain meaningful investments.
+ */
 export function computeRepairDurationMs(
   cardId: string,
   remaining: number,
@@ -328,13 +317,20 @@ export function computeRepairDurationMs(
   speedMult = 1,
 ): number {
   const spec = getConsumableSpec(cardId);
-  if (!spec) return 2 * HOUR_MS;
-  const safeMax = Math.max(2, Math.floor(max));
-  const missing = Math.max(1, safeMax - Math.max(1, Math.floor(remaining)));
-  const ratio = Math.min(1, missing / Math.max(1, safeMax - 1));
-  const rawMs = HOUR_MS + Math.round(ratio * Math.max(0, spec.maxRepairMs - HOUR_MS));
-  const factor = Math.max(0.25, 1 / Math.max(0.5, Number(speedMult) || 1));
-  return Math.max(15 * MIN_MS, Math.round(rawMs * factor));
+  if (!spec) return 4 * HOUR_MS;
+  const safeMax = Math.max(1, Math.floor(max));
+  const safeRem = Math.max(0, Math.min(safeMax, Math.floor(remaining)));
+  const missing = Math.max(1, safeMax - safeRem);
+  let rawMs: number;
+  if (safeMax === 1) {
+    rawMs = spec.maxRepairMs;
+  } else {
+    const floorMs = Math.min(spec.maxRepairMs, Math.max(2 * HOUR_MS, Math.round(spec.maxRepairMs * 0.35)));
+    const stepRatio = Math.min(1, (missing - 1) / Math.max(1, safeMax - 1));
+    rawMs = Math.round(floorMs + stepRatio * Math.max(0, spec.maxRepairMs - floorMs));
+  }
+  const factor = Math.max(0.4, 1 / Math.max(0.5, Number(speedMult) || 1));
+  return Math.max(30 * MIN_MS, Math.round(rawMs * factor));
 }
 
 function pushOverlay(bookState: ConsumableBookState, overlay: ActiveOverlayBuff): void {
@@ -386,7 +382,6 @@ export function useConsumableCard(
   if (!spec) {
     throw Object.assign(new Error("该卡牌不是消耗品"), { code: "NOT_CONSUMABLE", status: 400 });
   }
-  if (cardId === SLIMMING_POTION_ID) clearObsoleteSlimmingRepair(bookState);
   const ownedSet = ctx.ownedCardIds instanceof Set ? ctx.ownedCardIds : new Set(ctx.ownedCardIds || []);
   const altSet = ctx.altCardIds instanceof Set ? ctx.altCardIds : new Set(ctx.altCardIds || []);
   if (!ownedSet.has(cardId)) {
@@ -404,10 +399,7 @@ export function useConsumableCard(
       status: 409,
     });
   }
-
   const targetId = payload.targetCardId ? String(payload.targetCardId) : null;
-  let slimmingCollectionVariant: "normal" | "alt" | null = null;
-  let slimmingCopiesBeforeUse = 0;
   if (cardId === SLIMMING_POTION_ID) {
     const targetCard = targetId ? getCatalogCard(targetId) : null;
     if (!targetId || !ownedSet.has(targetId) || !isGameDeckCard(targetCard) || !canSlimCard(targetId)) {
@@ -442,28 +434,14 @@ export function useConsumableCard(
     hasAltArt: altSet.has(cardId),
     now,
   })!;
-  if (cardId !== SLIMMING_POTION_ID && stock.remaining <= 0) {
-    throw Object.assign(new Error(
-      `「${spec.name}」已耗尽`,
-    ), {
-      code: "CONSUMABLE_DEPLETED",
-      status: 409,
-    });
-  }
-
-  if (cardId === SLIMMING_POTION_ID) {
-    const collection = ctx.collection;
-    const normalCopies = Math.max(0, Math.floor(Number(collection?.[`${cardId}|normal`]) || 0));
-    const altCopies = Math.max(0, Math.floor(Number(collection?.[`${cardId}|alt`]) || 0));
-    if (normalCopies <= 0 && altCopies <= 0) {
-      throw Object.assign(new Error("使用瘦身药需要至少 1 张 066 收藏卡"), {
-        code: "SLIMMING_COPY_UNAVAILABLE",
+  if (stock.remaining <= 0) {
+    throw Object.assign(
+      new Error(`「${spec.name}」当前为空（0/${stock.max}），可放入「036 回收屋」缓慢恢复，或再抽到同类卡直接补满`),
+      {
+        code: "CONSUMABLE_DEPLETED",
         status: 409,
-      });
-    }
-    // Consume normal copies before alt-art copies; all other copies remain.
-    slimmingCopiesBeforeUse = normalCopies + altCopies;
-    slimmingCollectionVariant = normalCopies > 0 ? "normal" : "alt";
+      },
+    );
   }
 
   let statusText = "";
@@ -647,17 +625,20 @@ export function useConsumableCard(
     }
     case "071": {
       const existing = bookState.activeOverlays?.find((o) => o.kind === "pheromone_extra_draw");
-      const nextCharges = (existing?.chargesLeft || 0) + 3;
+      const nextCharges = (existing?.chargesLeft || 0) + PHEROMONE_PACKS_PER_BOTTLE;
       pushOverlay(bookState, {
         id: "pheromone-extra-draw",
         cardId: "071",
         kind: "pheromone_extra_draw",
         label: `费洛蒙 · 多开 (${nextCharges}包)`,
-        detail: `接下来 ${nextCharges} 个卡包必定额外多开 +1 张卡`,
+        detail: `接下来 ${nextCharges} 个卡包必定额外多开 +1 张卡（含立体全幅包）`,
         accent: "pink",
         chargesLeft: nextCharges,
       });
-      statusText = "喷洒费洛蒙剂：接下来 3 个卡包每包必多开 +1 张卡！";
+      statusText =
+        nextCharges > PHEROMONE_PACKS_PER_BOTTLE
+          ? `喷洒 1 瓶费洛蒙剂：多开效果已叠加至接下来 ${nextCharges} 个卡包（含立体全幅包）！`
+          : `喷洒 1 瓶费洛蒙剂：下 ${PHEROMONE_PACKS_PER_BOTTLE} 个卡包必定额外多开 +1 张卡（含立体全幅包）！`;
       break;
     }
     case "086": {
@@ -730,38 +711,17 @@ export function useConsumableCard(
       break;
   }
 
-  // Generic consumables spend one internal charge. 066 is different: the
-  // physical collection copy is the bottle, so leave imported charge
-  // balances untouched and consume exactly one collection copy below.
-  if (cardId !== SLIMMING_POTION_ID) stock.remaining = Math.max(0, stock.remaining - 1);
-  const depleted = cardId === SLIMMING_POTION_ID
-    ? slimmingCopiesBeforeUse <= 1
-    : stock.remaining <= 0;
+  // Spend one charge. Depleted consumables stay in collection & Book! at 0/max
+  // so players can recover them in 036 Repair Shop (or refill on duplicate pull).
+  stock.remaining = Math.max(0, stock.remaining - 1);
+  const depleted = stock.remaining <= 0;
   const collectionDelta: UseConsumableResult["collectionDelta"] = [];
+  recordPermanentCatalog(bookState, cardId, altSet.has(cardId));
 
-  if (cardId === SLIMMING_POTION_ID && slimmingCollectionVariant) {
-    collectionDelta.push({ cardId, variant: slimmingCollectionVariant, delta: -1 });
-    if (permanentSlimmingTargets(bookState.activeOverlays).length >= MAX_SLIMMING_USES) {
-      statusText += `（本存档 ${MAX_SLIMMING_USES} 次永久减页额度已用尽）`;
-    }
-  }
-
-  if (depleted) {
-    // Permanently preserve dex completion & alt art record BEFORE removing active copies!
-    recordPermanentCatalog(bookState, cardId, altSet.has(cardId));
-    // Remove all active copies from wallet collection so card vanishes until re-drawn.
-    // 066 already emitted its one physical-bottle delta above; on its final
-    // bottle there are no other copies to remove.
-    if (cardId !== SLIMMING_POTION_ID) {
-      const col = ctx.collection || {};
-      const normCopies = Math.max(0, Math.floor(Number(col[`${cardId}|normal`]) || 0));
-      const altCopies = Math.max(0, Math.floor(Number(col[`${cardId}|alt`]) || 0));
-      if (normCopies > 0) collectionDelta.push({ cardId, variant: "normal", delta: -normCopies });
-      if (altCopies > 0) collectionDelta.push({ cardId, variant: "alt", delta: -altCopies });
-    }
-    // Scrub cleanly from deck and all 3 presets (zero ghost slots!)
-    purgeCardFromAllPresets(bookState, cardId);
-    statusText += `（「${spec.name}」已全部用尽消失，图鉴收录永久保留）`;
+  if (cardId === SLIMMING_POTION_ID && permanentSlimmingTargets(bookState.activeOverlays).length >= MAX_SLIMMING_USES) {
+    statusText += `（本存档 ${MAX_SLIMMING_USES} 次永久减页额度已全部用完）`;
+  } else if (depleted) {
+    statusText += `（「${spec.name}」已用空，卡牌保留，可放入「036 回收屋」缓慢恢复或再抽到同卡补满）`;
   }
 
   return {

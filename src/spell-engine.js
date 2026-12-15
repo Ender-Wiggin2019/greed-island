@@ -608,7 +608,8 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     case "1040": {
       consume();
       const pool = regularPool(ctx, ["slot"]).filter((c) => ["A", "B"].includes(rankKey(c)));
-      const unowned = pool.filter((c) => !ownsCard(ctx, c.id));
+      const unlockedSet = new Set(Array.isArray(bookState?.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []);
+      const unowned = pool.filter((c) => !ownsCard(ctx, c.id) && !unlockedSet.has(String(c.id)));
       const card = pickOne(unowned.length ? unowned : pool, random);
       if (card && grantCard(bookState, ctx, delta, card.id, "normal", random)) {
         appendText(delta, `通讯那头的猎人寄来了「${card.name}」。`);

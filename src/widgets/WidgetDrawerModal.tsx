@@ -36,7 +36,7 @@ export interface WidgetDrawerModalProps {
   ownedDuplicates?: Array<{ cardId: string; name: string; copies: number; rank?: string; number?: string; hasAltArt?: boolean; subAffixes?: SubAffix[] }>;
   ownedCards?: DrawerOwnedCard[];
   slimmedCardIds?: string[];
-  damagedConsumables?: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string; rank?: string; number?: string; hasAltArt?: boolean }>;
+  damagedConsumables?: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string; repairDurationMs?: number; rank?: string; number?: string; hasAltArt?: boolean }>;
   severableCards?: Array<{ cardId: string; name: string; severed: boolean; rank?: string; number?: string; hasAltArt?: boolean }>;
   unlockedPacks?: Array<{ id: string; name: string }>;
   walletCoins?: number;
@@ -53,6 +53,14 @@ const STAR_COORDS = [
   { id: 4, left: "82%", top: "18%" },
   { id: 5, left: "20%", top: "64%" },
 ];
+
+function formatRepairEta(ms?: number): string {
+  if (!ms || !Number.isFinite(ms)) return "可恢复";
+  const totalMin = Math.max(1, Math.ceil(ms / 60_000));
+  if (totalMin < 60) return `预计 ${totalMin} 分钟`;
+  const hours = Number((totalMin / 60).toFixed(1));
+  return `预计 ${hours} 小时`;
+}
 
 function reserveEtaLabel(rank?: string): string {
   const r = String(rank || "C").toUpperCase();
@@ -609,18 +617,21 @@ export default function WidgetDrawerModal({
         rank: c.rank,
         number: c.number,
         hasAltArt: c.hasAltArt,
-        badge: `${c.remaining}/${c.max}${c.unitLabel}`,
+        badge: c.remaining === 0 ? `空 0/${c.max}${c.unitLabel}` : `${c.remaining}/${c.max}${c.unitLabel}`,
         badgeTone: "coral",
-        meta: `缺 ${c.max - c.remaining} ${c.unitLabel} · 可修满`,
+        meta:
+          c.remaining === 0
+            ? `已用空 · ${formatRepairEta(c.repairDurationMs)}`
+            : `缺 ${c.max - c.remaining} ${c.unitLabel} · ${formatRepairEta(c.repairDurationMs)}`,
       }));
       bodyContent = (
         <div className="gi-wmodal-stage-pad">
-          <span className="gi-eyebrow">选一张有损耗的消耗卡锁入回收屋修满</span>
+          <span className="gi-eyebrow">选一张有损耗或已用空的消耗卡锁入回收屋恢复（能力越强耗时越长）</span>
           <CardPickerGrid
             items={items}
             selectedId={effTarget}
             selectTone="sea"
-            emptyText="现在没有需要修补的消耗卡（用过但还没耗尽的消耗卡才能送修）。"
+            emptyText="现在没有需要恢复的消耗卡（用过或已用空的药水与消耗卡都能放入回收屋恢复）。"
             onSelect={(cid) => setSelectedTarget(cid)}
           />
         </div>
@@ -632,7 +643,7 @@ export default function WidgetDrawerModal({
           disabled={busy || !effTarget}
           onClick={(e) => submit({ cardId, action: "primary", targetCardId: effTarget }, e.currentTarget)}
         >
-          {picked ? `锁入「${picked.name}」开始修补` : "关门开始修补"}
+          {picked ? `锁入「${picked.name}」开始恢复（${formatRepairEta(picked.repairDurationMs)}）` : "关门开始恢复"}
         </button>
       );
     }
@@ -913,21 +924,38 @@ export default function WidgetDrawerModal({
     );
   } else if (cardId === "015") {
     /* ===== 015 任性魔神 ===== */
-    const activeChoice = selectedChoice || "pack";
+    const missingRegularSlotCount = CARD_CATALOG.filter(
+      (c) => c.type === "slot" && !ownedById.has(c.id) && !RESERVED_EVENT_CARD_IDS.has(c.id),
+    ).length;
+    const cardWishDisabled = missingRegularSlotCount === 0;
+    const activeChoice = selectedChoice && !(selectedChoice === "card" && cardWishDisabled) ? selectedChoice : "pack";
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <span className="gi-eyebrow">三选一心愿</span>
         <div className="gi-wmodal-grid">
           {[
-            { id: "pack", title: "稀有包券 ×1", sub: "签收 1 张免费稀有卡包券" },
-            { id: "card", title: "未收录指定卡", sub: "随机变出 1 张未收集的指定卡" },
-            { id: "coins", title: "财富金币礼金", sub: "立刻获得 75 金币（享出战卡收益加成）" },
+            { id: "pack", title: "稀有包券 ×1", sub: "签收 1 张免费稀有卡包券", disabled: false },
+            {
+              id: "card",
+              title: cardWishDisabled ? "常规指定卡已集齐" : "未收录指定卡",
+              sub: cardWishDisabled
+                ? "剩余限定卡需通过岛屿奇遇获取"
+                : `随机变出 1 张未收集的常规指定卡（还缺 ${missingRegularSlotCount} 张）`,
+              disabled: cardWishDisabled,
+            },
+            { id: "coins", title: "财富金币礼金", sub: "立刻获得 75 金币（享出战卡收益加成）", disabled: false },
           ].map((opt) => (
             <button
               key={opt.id}
               type="button"
-              className={"gi-wmodal-choice" + (activeChoice === opt.id ? " is-selected" : "")}
+              disabled={opt.disabled}
+              className={
+                "gi-wmodal-choice" +
+                (activeChoice === opt.id ? " is-selected" : "") +
+                (opt.disabled ? " is-disabled" : "")
+              }
               onClick={() => {
+                if (opt.disabled) return;
                 playDialClick();
                 setSelectedChoice(opt.id);
               }}
@@ -1174,7 +1202,7 @@ export default function WidgetDrawerModal({
       }));
       bodyContent = (
         <div className="gi-wmodal-stage-pad">
-          <span className="gi-eyebrow">选择心愿卡（含 S 级）· 还能用 {view.progressLabel}，耗尽后消失</span>
+          <span className="gi-eyebrow">选择心愿卡（含 S 级）· 剩余 {view.progressLabel}，用空可在回收屋恢复</span>
           <CardPickerGrid items={items} selectedId={effTarget} selectTone="coral" onSelect={(cid) => setSelectedTarget(cid)} />
         </div>
       );
@@ -1224,7 +1252,7 @@ export default function WidgetDrawerModal({
       }));
       bodyContent = (
         <div className="gi-wmodal-stage-pad">
-          <span className="gi-eyebrow">{isSlimming ? `已减页 ${view.progressLabel}` : `选择目标卡牌 · 还能用 ${view.progressLabel}，耗尽后消失（图鉴保留）`}</span>
+          <span className="gi-eyebrow">{isSlimming ? `1 瓶装 · ${view.progressLabel}（空瓶可在回收屋恢复）` : `选择目标卡牌 · 剩余 ${view.progressLabel}，用空可在回收屋恢复`}</span>
           {isSlimming && !view.ready
             ? <p className="gi-wmodal-desc">{view.statusLine}</p>
             : <CardPickerGrid items={items} selectedId={effTarget} selectTone="coral" onSelect={(cid) => setSelectedTarget(cid)} />}
@@ -1237,7 +1265,7 @@ export default function WidgetDrawerModal({
           disabled={busy || !view.ready || !effTarget}
           onClick={(e) => submit({ cardId, action: "primary", targetCardId: effTarget }, e.currentTarget)}
         >
-          {isSlimming ? (picked ? `用 1 瓶为「${picked.name}」减页` : "选择减页卡牌") : `${spec.actionLabel}「${picked?.name || ""}」（余 ${view.charges}）`}
+          {isSlimming ? (picked ? `为「${picked.name}」永久减页` : "选择减页卡牌") : `${spec.actionLabel}「${picked?.name || ""}」（余 ${view.charges}）`}
         </button>
       );
     }

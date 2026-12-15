@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   EGG_WIDGET_IDS,
   WIDGET_CARD_IDS,
+  WIDGET_MANIFESTS,
   evaluateActiveBuffs,
   evaluateSleepClockStatus,
   evaluateWidgetViews,
@@ -11,6 +12,8 @@ import {
   touchSleepClockAction,
   type WidgetEngineBookState,
 } from "./widgets-engine.ts";
+import { CARD_CATALOG } from "./cards-catalog.ts";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import { commitBookPresetDraft } from "./book-presets.ts";
 import { applyRiskDiceRoll } from "../game-rules.js";
 import { ECONOMY } from "./economy-config.ts";
@@ -596,4 +599,60 @@ test("book-presets banks idle widget charges on preset swap and 020 sleep clock 
   assert.equal(evaluateSleepClockStatus(sleepState, tMorning1).eligible, true);
   touchSleepClockAction(sleepState, tMorning2);
   assert.equal(evaluateSleepClockStatus(sleepState, tMorning2).eligible, true);
+});
+
+test("015 Genie respects permanent catalogUnlocked for depleted consumables and refuses without cooldown when all regular slots are recorded", () => {
+  const now = 90_000_000;
+  const regularSlotIds = CARD_CATALOG.filter((c) => c.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+
+  // Player owns 83 regular slots in bag, depleted 064 (only in catalogUnlocked), and truly misses 091.
+  const ownedWithout064And091 = new Set(regularSlotIds.filter((id) => id !== "064" && id !== "091"));
+  ownedWithout064And091.add("015");
+  const state1: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: [...ownedWithout064And091, "064"],
+  };
+  const wish1 = interactWithWidget(
+    state1,
+    { cardId: "015", action: "primary", choice: "card" },
+    { now, ownedCardIds: ownedWithout064And091, basePages: 6, random: () => 0 },
+  );
+  assert.equal(wish1.grantedCards[0]?.id, "091", "depleted 064 in catalogUnlocked must NOT be treated as unrecorded");
+
+  // Once all 85 regular slots are recorded (064 depleted in catalogUnlocked, reserved slots still missing),
+  // 015 rejects card wish cleanly WITHOUT putting 015 on cooldown and without falling back to duplicate 049.
+  const ownedWithout064 = new Set(regularSlotIds.filter((id) => id !== "064"));
+  ownedWithout064.add("015");
+  const state2: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: [...regularSlotIds, "015"],
+  };
+  assert.throws(
+    () =>
+      interactWithWidget(
+        state2,
+        { cardId: "015", action: "primary", choice: "card" },
+        { now, ownedCardIds: ownedWithout064, basePages: 6, random: () => 0 },
+      ),
+    (err: { code?: string }) => err.code === "GENIE_NO_UNOWNED_SLOT",
+  );
+  assert.equal(state2.widgets?.["015"]?.cooldownUntil ?? 0, 0, "rejected card wish must not consume 015 cooldown");
+});
+
+test("003 Water Jar & 051 Dragon clearly document short-cycle scope and 003 skips long-cycle 012 Golden Dictionary", () => {
+  assert.match(WIDGET_MANIFESTS["003"].effectLine, /短周期秘宝/u);
+  assert.match(WIDGET_MANIFESTS["051"].effectLine, /短周期秘宝/u);
+
+  const now = 95_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["003", "012"],
+    widgets: {
+      "003": { cardId: "003", accrualAt: now - 10 * 60_000 },
+      "012": { cardId: "012", accrualAt: now, custom: { pausedElapsedMs: 0 } },
+    },
+  };
+  const res = interactWithWidget(state, { cardId: "003", action: "primary" }, { now, ownedCardIds: new Set(["003", "012"]), basePages: 6 });
+  assert.match(res.statusText, /长蓄力圣殿与奇蛋不受影响/u);
+  const v012 = evaluateWidgetViews(state, { now, ownedCardIds: new Set(["003", "012"]), basePages: 6 }).find((v) => v.cardId === "012");
+  assert.equal(v012?.cooldownRemainingMs, 8 * 3_600_000, "012 long sanctuary stays unaffected by 003");
 });

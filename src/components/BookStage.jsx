@@ -100,7 +100,7 @@ import "../styles/greed-book.css";
  * onSever(cardId, on) → Promise · onTutorialBack().
  * ============================================================================ */
 
-const GRID_CELLS = MAX_BOOK_CARDS; // 4 × 6 pockets at the 24-card cap; longer trays scroll on desktop
+const GRID_CELLS = MAX_BOOK_CARDS; // 4 × 12 pockets at the 48-card cap; longer trays scroll on desktop
 const MOBILE_QUERY = "(max-width: 760px)";
 // Phone: how long a finger rests on a binder sleeve before it lifts (shorter
 // than the OS long-press menu, long enough that a scroll swipe never grabs).
@@ -960,7 +960,7 @@ export default function BookStage({
   const commitDeck = useCallback(
     (next, { sound = "drop", slot = 0, immediate = false, note = null } = {}) => {
       if (next.length > MAX_BOOK_CARDS) {
-        reject(`出战页最多放 ${MAX_BOOK_CARDS} 张卡`);
+        reject(`出战页已达 ${MAX_BOOK_CARDS} 张上限，请先取出其他卡牌`);
         return false;
       }
       const nextPipe = evalPipeline(next);
@@ -969,7 +969,12 @@ export default function BookStage({
         reject(`页数不够：需要 ${fmtNum(nextPipe.requiredPages)} 页，当前只有 ${fmtNum(nextPipe.totalCapacity)} 页`);
         return false;
       }
-      if (note) say(note);
+      const reachedCap = next.length === MAX_BOOK_CARDS && deck.length < MAX_BOOK_CARDS;
+      if (reachedCap) {
+        say(note ? `${note} · 出战卡数已达 ${MAX_BOOK_CARDS} 张上限` : `出战卡数已达 ${MAX_BOOK_CARDS} 张上限`, "warn");
+      } else if (note) {
+        say(note);
+      }
       if (sound === "drop") playCardDrop(slot);
       else if (sound === "remove") playCardRemove();
 
@@ -1504,7 +1509,7 @@ export default function BookStage({
   // preview in exactly the same way as commitDeck, including the card cap.
   const pageOverflow = dockHot ? !canAppend : pipeline.overCapacity;
   const dropRefusal = draggingBinderIncoming && (
-    deck.length >= MAX_BOOK_CARDS ? "卡数已满" : pageOverflow ? "页数不够" : null
+    deck.length >= MAX_BOOK_CARDS ? `已达 ${MAX_BOOK_CARDS} 张上限` : pageOverflow ? "页数不够" : null
   );
   const dockOver = dockHot && Boolean(dropRefusal);
   const ghostTag = dropRefusal || (
@@ -1980,7 +1985,12 @@ export default function BookStage({
                   BATTLE PAGE · <b>P.01</b>
                 </small>
                 <h2>出战页</h2>
-                <p className="gb-battle-sub">放进来的卡才会生效 · 最多 {MAX_BOOK_CARDS} 张</p>
+                <p className="gb-battle-sub">
+                  放进来的卡才会生效 ·{" "}
+                  {deck.length >= MAX_BOOK_CARDS
+                    ? `已达 ${MAX_BOOK_CARDS} 张上限`
+                    : `最多 ${MAX_BOOK_CARDS} 张`}
+                </p>
               </div>
               <PageMeter layout={pageLayout} overflowCount={overflowCount} nextUnlock={nextUnlock} onLockedTap={lockedTapSay} />
             </header>
@@ -1992,6 +2002,12 @@ export default function BookStage({
               onSelectPreset={selectPresetTab}
               onRenamePreset={onRenamePreset}
             />
+
+            {deck.length >= MAX_BOOK_CARDS && (
+              <div className="gb-cap-notice" role="status">
+                出战卡数已达 {MAX_BOOK_CARDS} 张上限，需取出已有卡牌才能继续放入
+              </div>
+            )}
 
             {tutorialPlace && phase === "open" && firstEmptyCell >= 0 && (
               <div className="gb-guide-row">
@@ -2362,6 +2378,7 @@ export default function BookStage({
             slot={selectedSlot}
             deckIndex={deck.indexOf(selectedItem.id)}
             deckLength={deck.length}
+            maxCards={MAX_BOOK_CARDS}
             anchor={selected.anchor}
             sheet={mobile}
             busy={affixBusy}

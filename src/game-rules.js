@@ -828,11 +828,21 @@ export function drawPack(
     .filter((card) => !allowedSet || allowedSet.has(String(card.id)));
   if (pool.length === 0) return null;
   const safeLuck = clampLuck(luck);
-  // A premium opening has exactly one layered card. It shares alt growth
-  // rules, yet only this dedicated pack can mint the stereo finish.
+  // A premium opening defaults to one layered card (or +extraCards distinct
+  // uncollected layered cards when 071 pheromone is active). It shares alt
+  // growth rules, yet only this dedicated pack can mint the stereo finish.
   if (pack.id === "stereo_art") {
-    const picked = pickWeighted(pool, cardDropWeights(pool, pack, safeLuck), random);
-    return [{ id: String(picked.id), variant: "alt", stereo: true }];
+    const totalCount = 1 + Math.max(0, Math.min(MAX_EXTRA_CARDS, Math.floor(Number(extraCards) || 0)));
+    const draws = [];
+    let remaining = pool;
+    for (let i = 0; i < totalCount && remaining.length > 0; i += 1) {
+      const picked = pickWeighted(remaining, cardDropWeights(remaining, pack, safeLuck), random);
+      const draw = { id: String(picked.id), variant: "alt", stereo: true };
+      if (i >= 1) draw.extra = true;
+      draws.push(draw);
+      remaining = remaining.filter((c) => String(c.id) !== String(picked.id));
+    }
+    return draws;
   }
   const ownedSet = ownedCardIds instanceof Set
     ? ownedCardIds

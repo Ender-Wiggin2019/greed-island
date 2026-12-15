@@ -247,10 +247,10 @@ export const CARD_ADJUSTMENT_RELEASES = Object.freeze([
     kind: "system",
     cardIds: [],
     before: "最多 12 张出战卡",
-    after: "24 张 / 最多 14 页",
+    after: "48 张 / 最多 14 页",
     values: {
       before: { deckMax: 12, pageMax: 14 },
-      after: { deckMax: 24, pageMax: 14 },
+      after: { deckMax: 48, pageMax: 14 },
     },
     popupEligible: false,
     tags: ["系统", "牌组"],

@@ -212,7 +212,7 @@ test("Layer-3 Anti-Softlock Playthrough Bot: 100 seeds complete all 8 Main Story
         assert.ok(!triggerRes.response.battle, `Seed ${seed}: Entered battle despite having 0 battle spells!`);
       }
 
-      // Adversarial Stress Test #3 (step 25): acquire & deplete 032 黄莺糖 to 0 via real API -> vanish + permanent dex unlock!
+      // Adversarial Stress Test #3 (step 25): acquire & deplete 032 黄莺糖 to 0 via real API -> stays in deck at 0/5 for 036 recovery + permanent dex unlock!
       if (step === 25) {
         addPulledCard("032", "normal");
         saveDeck(bookState, ["022", "032"], { collection, catalog, catalogById, now });
@@ -223,7 +223,7 @@ test("Layer-3 Anti-Softlock Playthrough Bot: 100 seeds complete all 8 Main Story
           }
         }
         assert.equal(bookState.consumables["032"].remaining, 0);
-        assert.ok(!bookState.deck.includes("032"), `Seed ${seed}: Depleted 032 stayed in deck`);
+        assert.ok(bookState.deck.includes("032"), `Seed ${seed}: Depleted 032 should stay in deck as empty bottle for 036 recovery`);
         assert.ok(bookState.catalogUnlocked.includes("032"), `Seed ${seed}: Depleted 032 lost permanent dex entry`);
       }
 

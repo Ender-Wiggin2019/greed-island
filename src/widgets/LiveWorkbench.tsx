@@ -12,8 +12,8 @@ import {
   evaluateWidgetViews,
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
-import { CONSUMABLE_SPECS, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
-import { SLIMMING_POTION_ID, slimmingTargets } from "../domain/book-limits.ts";
+import { CONSUMABLE_SPECS, computeRepairDurationMs, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
+import { MAX_SLIMMING_USES, permanentSlimmingTargets, SLIMMING_POTION_ID, slimmingTargets } from "../domain/book-limits.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
 import type {
   ActiveBuffBadge,
@@ -205,20 +205,37 @@ export default function LiveWorkbench({
   }, [altCardIds, cardsById, collectionMap, ownedCardIds, safeBook]);
 
   const damagedConsumables = useMemo(() => {
-    const list: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string; rank?: string; number?: string; hasAltArt?: boolean }> = [];
+    const list: Array<{
+      cardId: string;
+      name: string;
+      remaining: number;
+      max: number;
+      unitLabel: string;
+      repairDurationMs: number;
+      rank?: string;
+      number?: string;
+      hasAltArt?: boolean;
+    }> = [];
+    const shopSlot = buffEval.pipeline.byCardId.get("036");
+    const shopSpeed = buffEval.widgetSpeedMult * (shopSlot?.localSpeedMult ?? 1);
+    const slimmingFull = permanentSlimmingTargets(safeBook.activeOverlays).length >= MAX_SLIMMING_USES;
     for (const cid of ownedCardIds) {
-      if (cid === SLIMMING_POTION_ID || !isConsumableCard(cid)) continue;
+      if (!isConsumableCard(cid)) continue;
+      if (cid === SLIMMING_POTION_ID && slimmingFull) continue;
+      const copies = (collectionMap[`${cid}|normal`] || 0) + (collectionMap[`${cid}|alt`] || 0);
+      if (owned && copies <= 0) continue;
       const stock = safeBook.consumables?.[cid];
       const spec = CONSUMABLE_SPECS[cid];
       const card = cardsById?.get(cid);
       if (!stock || !spec || stock.lockedByRepair) continue;
-      if (stock.remaining > 0 && stock.remaining < stock.max) {
+      if (stock.remaining >= 0 && stock.remaining < stock.max) {
         list.push({
           cardId: cid,
           name: spec.name,
           remaining: stock.remaining,
           max: stock.max,
           unitLabel: spec.unitLabel,
+          repairDurationMs: computeRepairDurationMs(cid, stock.remaining, stock.max, shopSpeed),
           rank: card?.rank,
           number: card?.number,
           hasAltArt: altCardIds.has(cid),
@@ -226,7 +243,7 @@ export default function LiveWorkbench({
       }
     }
     return list;
-  }, [altCardIds, cardsById, ownedCardIds, safeBook.consumables]);
+  }, [altCardIds, buffEval.pipeline.byCardId, buffEval.widgetSpeedMult, cardsById, collectionMap, owned, ownedCardIds, safeBook.activeOverlays, safeBook.consumables]);
 
   const severableCards = useMemo(() => {
     const severedSet = new Set(Array.isArray(safeBook.severed) ? safeBook.severed : []);

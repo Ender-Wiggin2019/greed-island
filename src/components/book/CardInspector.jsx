@@ -9,6 +9,7 @@ import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
 import { getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
 import { getSpecialCardEffect } from "../../game-rules.js";
+import { BOOK_MAX_CARDS } from "../../domain/book-limits.ts";
 import { typeName } from "../../game";
 import { playClick } from "../../utils/sound";
 
@@ -36,6 +37,7 @@ export default function CardInspector({
   slot = null,
   deckIndex = -1,
   deckLength = 0,
+  maxCards = BOOK_MAX_CARDS,
   anchor = null,
   sheet = false,
   busy = false,
@@ -107,7 +109,7 @@ export default function CardInspector({
           <small>
             № {card.number} · {typeName[card.type] || ""}
             {item.hasAlt ? " · 异画" : ""}
-            {stock ? ` · 剩 ${stock.remaining}/${stock.max} 次` : item.depleted ? " · 已用完" : item.copies > 1 ? ` · 持有 ${item.copies} 张` : ""}
+            {stock ? (stock.remaining === 0 ? ` · 空瓶 0/${stock.max}（可送回收屋恢复）` : ` · 剩 ${stock.remaining}/${stock.max}`) : item.depleted ? " · 已用完" : item.copies > 1 ? ` · 持有 ${item.copies} 张` : ""}
           </small>
           {tags.length > 0 && (
             <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
@@ -283,8 +285,16 @@ export default function CardInspector({
               </button>
             </>
           ) : (
-            <button type="button" className={guideClass(guide, "gi-btn gi-btn--sm gb-insp-equip")} onClick={() => onAdd?.(item.id)} disabled={busy}>
-              <BookDeckGlyph size={15} /> 放入出战页
+            <button
+              type="button"
+              className={guideClass(
+                guide,
+                deckLength >= maxCards ? "gi-btn gi-btn--night gi-btn--sm gb-insp-equip" : "gi-btn gi-btn--sm gb-insp-equip",
+              )}
+              onClick={() => onAdd?.(item.id)}
+              disabled={busy}
+            >
+              <BookDeckGlyph size={15} /> {deckLength >= maxCards ? `已达 ${maxCards} 张上限` : "放入出战页"}
             </button>
           ))}
         {item.isGM && onTriggerGmToy && (

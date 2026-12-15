@@ -161,7 +161,7 @@ test("stereo respects 014 and wallet checks, leaving all effects intact on refus
   assert.deepEqual(state, before);
 });
 
-test("discounts work, echoes grant normal full-art, and one-shot draw boosts wait", () => {
+test("discounts work, echoes grant normal full-art, 071 pheromone draws an extra distinct stereo card, and other one-shot boosts wait", () => {
   const state = prepare({
     effects: { nextPack: { extraCards: 4, unownedBoost: true }, signpost: { cardId: "012", packsLeft: 1 } },
     activeOverlays: [
@@ -175,14 +175,37 @@ test("discounts work, echoes grant normal full-art, and one-shot draw boosts wai
   });
   const opened = open(state, { coins: 1184, expectedCost: 1184 });
   assert.equal(opened.chargeCost, 1184);
-  assert.equal(opened.draws.length, 1);
+  assert.equal(opened.draws.length, 2);
+  assert.equal(opened.extraDraws, 1);
+  assert.notEqual(opened.draws[0].id, opened.draws[1].id);
+  assert.equal(opened.draws[0].stereo, true);
+  assert.equal(opened.draws[1].stereo, true);
+  assert.equal(opened.draws[1].extra, true);
+  assert.ok(opened.draws[1].extraSource);
+  assert.equal(state.catalogStereoUnlocked.length, 2);
+  assert.ok(state.catalogStereoUnlocked.includes(opened.draws[0].id));
+  assert.ok(state.catalogStereoUnlocked.includes(opened.draws[1].id));
   assert.equal(opened.freePacksGranted.full_art, 1);
   assert.equal(state.freePacks.stereo_art, undefined);
   assert.equal(state.freePacks.full_art, 1);
   assert.equal(state.effects.nextPack.extraCards, 4);
   assert.equal(state.effects.signpost.packsLeft, 1);
-  assert.deepEqual(state.activeOverlays.map(o => o.chargesLeft), [1, 1]);
+  assert.deepEqual(state.activeOverlays.map(o => ({ kind: o.kind, chargesLeft: o.chargesLeft })), [
+    { kind: "love_potion_wishlist", chargesLeft: 1 },
+  ]);
   assert.equal(state.activeTempBuffs.length, 0);
+
+  // When only 1 uncollected stereo card remains, pheromone does NOT duplicate or waste its charge.
+  const lastOne = prepare({
+    catalogAltUnlocked: ids,
+    catalogStereoUnlocked: ids.filter(id => id !== "012"),
+    activeOverlays: [{ kind: "pheromone_extra_draw", chargesLeft: 1 }],
+  });
+  const lastOpen = open(lastOne);
+  assert.equal(lastOpen.draws.length, 1);
+  assert.equal(lastOpen.draws[0].id, "012");
+  assert.equal(lastOpen.extraDraws, 0);
+  assert.equal(lastOne.activeOverlays[0]?.chargesLeft, 1);
 });
 
 test("the permanent register survives compact restores without a current copy and ignores unknown IDs", () => {

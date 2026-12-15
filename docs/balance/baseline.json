@@ -66,7 +66,7 @@
         "uniqueCards": 60
       }
     ],
-    "maxCards": 24,
+    "maxCards": 48,
     "maxPages": 14
   },
   "health": {
@@ -376,9 +376,9 @@
         "lateWorst": 10
       }
     },
-    "timedPerHour": 1010.94,
+    "timedPerHour": 1013.89,
     "timedP95": 1100.33,
-    "walletP50": 6,
+    "walletP50": 7,
     "walletP95": 9,
     "guardHits": 0,
     "errors": 0
