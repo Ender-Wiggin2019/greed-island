@@ -151,6 +151,19 @@
 .gip-card-back-side {
   transform: rotateY(180deg) translateZ(6px);
   overflow: hidden;
+  visibility: hidden;
+}
+
+/* WebKit can paint the mirrored reverse over the animated planes in a
+   composited dialog. Switch faces as the flip passes edge-on. */
+.gip-card-root.is-flipped .gip-card-face {
+  transition: visibility 0s 100ms;
+}
+.gip-card-root.is-flipped .gip-card-front {
+  visibility: hidden;
+}
+.gip-card-root.is-flipped .gip-card-back-side {
+  visibility: visible;
 }
 
 /* Clipped diorama viewport in sealed mode; 3D preserve-3d exploded showcase in X-Ray mode */
@@ -678,6 +691,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .gip-card-rotator,
+  .gip-card-face,
   .gip-plane {
     transition: none !important;
   }

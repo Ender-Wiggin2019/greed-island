@@ -355,21 +355,21 @@ export function pond(im, s, plane) {
   });
   plane("mid", (g) => {
     const beat = t * 1.28;
-    const bx = -4 + 7 * sin(t * 0.82) - startle * 12,
-      by = 6 + 8 * cos(beat) - startle * 13;
-    const sx = 5 + 9 * cos(t * 0.96) - startle * 7,
-      sy = 5 + 10 * sin(t * 1.5 + 0.9) + startle * 11;
+    const bx = -4 + 4 * sin(t * 0.82) - startle * 12,
+      by = 6 + 5 * cos(beat) - startle * 13;
+    const sx = 5 + 5 * cos(t * 0.96) - startle * 7,
+      sy = 5 + 6 * sin(t * 1.5 + 0.9) + startle * 11;
     ripple(g, 117 + bx, 223 + by, fract(t * 0.49), 57, -0.19);
     ripple(g, 105 + sx, 240 + sy, fract(t * 0.63 + 0.41), 41, 0.15);
     g.save();
     g.translate(sx, sy);
-    around(g, 53, 202, 0.086 * sin(t * 3.45) + 0.19 * startle, 0.985);
+    around(g, 53, 202, 0.052 * sin(t * 3.45) + 0.19 * startle, 0.985);
     g.clip(fishLittle);
     draw(g, im.mid);
     g.restore();
     g.save();
     g.translate(bx, by);
-    around(g, 157, 117, 0.055 * sin(t * 2.22) + 0.13 * startle, 1);
+    around(g, 157, 117, 0.033 * sin(t * 2.22) + 0.13 * startle, 1);
     g.clip(fishBig);
     draw(g, im.mid);
     // The right pectoral fin pivots at its root; the base remains under the scales.
@@ -509,8 +509,8 @@ export function crystal(im, s, plane) {
     }
     rocks(false);
     g.save();
-    g.translate(1.8 * sin(t * 0.9), 8 * sin(t * 1.54) - 7 * pulse);
-    around(g, 124, 151, 0.045 * sin(t * 1.26 + 0.6) + 0.06 * pulse, 1);
+    g.translate(1.1 * sin(t * 0.9), 4.8 * sin(t * 1.54) - 7 * pulse);
+    around(g, 124, 151, 0.027 * sin(t * 1.26 + 0.6) + 0.06 * pulse, 1);
     g.save();
     g.clip(gemPath);
     draw(g, im.mid);

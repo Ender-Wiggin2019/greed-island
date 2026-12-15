@@ -53,8 +53,8 @@ export function postcard(im, s, plane) {
     glow(g, 170, 92, 62, "#ffb977", 0.07 + 0.11 * (0.5 + 0.5 * sin(1.46 * t)));
   });
   plane("mid", (g) => {
-    g.translate(3.2 * sin(t * 0.86) + s.x * 1.5, 6.5 * sin(t * 1.6) - 32 * flight);
-    around(g, 125, 177, 0.025 * sin(1.6 * t + 0.8) - 0.055 * flight, 1);
+    g.translate(1.9 * sin(t * 0.86) + s.x * 1.5, 4 * sin(t * 1.6) - 32 * flight);
+    around(g, 125, 177, 0.015 * sin(1.6 * t + 0.8) - 0.055 * flight, 1);
     for (const [i, wing] of wings.entries()) {
       g.save();
       const side = i ? 1 : -1;

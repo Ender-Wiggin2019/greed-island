@@ -1,8 +1,30 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import ParallaxCardFace from "./ParallaxCardFace.tsx";
 import StereoThumbnail from "./StereoThumbnail";
 import { decodeOpeningImage, isOpeningAssetWarm } from "../utils/opening-assets.js";
 import { stereoImageUrls } from "../utils/stereo-images.js";
+import { stereoAction } from "../utils/stereo-motion.js";
+
+// The inspector has already decoded this print. Both sides share its three
+// images and the live side supplies the camera for the reference print.
+export function StereoComparison({ card, asset }) {
+  const rig = useRef({});
+  return (
+    <>
+      <div className="stereo-comparison-grid">
+        <section>
+          <h3>仅视差</h3>
+          <ParallaxCardFace card={card} asset={asset} motionEnabled={false} comparison={rig} />
+        </section>
+        <section>
+          <h3>视差＋动效</h3>
+          <ParallaxCardFace card={card} asset={asset} showcase="detail" comparison={rig} />
+        </section>
+      </div>
+      <p>拖动任一卡面同步视角，轻点{stereoAction(card.id)}。</p>
+    </>
+  );
+}
 
 // A receipt already holds its three decoded images. For direct inspection,
 // leave the print in place until every plane of this one card is ready.
@@ -23,7 +45,7 @@ export default function StereoDetailFace({ card, asset, flipped }) {
     return () => controller.abort();
   }, [asset, status]);
 
-  if (status === "ready") return <ParallaxCardFace card={card} asset={asset} flipped={flipped} />;
+  if (status === "ready") return <ParallaxCardFace card={card} asset={asset} flipped={flipped} showcase="detail" />;
   return (
     <div className="stereo-still" aria-busy={status === "loading"}>
       <StereoThumbnail cardId={card.id} />

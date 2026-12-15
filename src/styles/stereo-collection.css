@@ -274,6 +274,49 @@
   color: var(--sea);
   font: 400 15px/1.4 var(--font-display);
 }
+.detail-stage:has(.stereo-still) .stereo-compare-button { display: none; }
+
+.stereo-comparison {
+  text-align: center;
+  isolation: isolate;
+}
+.stereo-comparison-grid {
+  display: flex;
+  justify-content: center;
+  gap: clamp(14px, 5vw, 60px);
+  padding-inline: 2%;
+}
+.stereo-comparison-grid section {
+  flex: 0 1 clamp(120px, calc((100dvh - 305px) * .694), 345px);
+  min-width: 0;
+}
+.stereo-comparison-grid h3 {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 20px;
+  color: var(--paper);
+  font: 400 clamp(15px, 3vw, 21px)/1.2 var(--font-display);
+}
+.stereo-comparison-grid section + section h3 { color: var(--sea); }
+.stereo-comparison p {
+  margin: 26px 0 14px;
+  color: var(--paper);
+  line-height: 1.55;
+  text-wrap: balance;
+}
+@media (max-width: 520px) and (min-height: 700px) {
+  .stereo-comparison-grid {
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+  }
+  .stereo-comparison-grid section {
+    flex: none;
+    width: min(100%, clamp(138px, calc((100dvh - 317px) * .347), 235px));
+  }
+  .stereo-comparison-grid h3 { margin-bottom: 10px; }
+  .stereo-comparison p { margin: 16px 0 10px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .stereo-action-hint { display: none; }
+  .stereo-action-hint, .stereo-compare-button, .stereo-comparison p { display: none; }
 }

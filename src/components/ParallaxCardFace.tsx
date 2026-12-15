@@ -180,6 +180,14 @@ function BlueprintCageSvg({ accent }: { accent: string }) {
   );
 }
 
+// A side-by-side comparison has one spring and one animation clock. The
+// reference print only projects the pose, and can steer the same camera.
+interface ComparisonRig {
+  reference?: HTMLDivElement;
+  project?: (x: number, y: number, opacity: number, time: number, hovering: boolean) => void;
+  aim?: (x: number, y: number, hovering: boolean) => void;
+}
+
 export interface ParallaxCardFaceProps {
   card: CardCatalogEntry;
   asset: ParallaxCardAsset;
@@ -190,7 +198,8 @@ export interface ParallaxCardFaceProps {
   /** Maximum 3D tilt angle in degrees (default 18) */
   maxTilt?: number;
   /** Smooth automatic Lissajous showcase sweep when idle */
-  showcase?: boolean;
+  showcase?: boolean | "detail";
+  comparison?: React.RefObject<ComparisonRig>;
   /** 3D X-Ray Explode inspection mode separating all 6 physical planes */
   exploded?: boolean;
   /** Flip to show the Parallax collector card back */
@@ -221,6 +230,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   foilIntensity = 1,
   maxTilt = 18,
   showcase = false,
+  comparison,
   exploded = false,
   flipped = false,
   opticalDof = true,
@@ -254,12 +264,13 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   const rootRef = useRef<HTMLDivElement | null>(null);
   const animate = Boolean(motion && motionEnabled && !isAssembling && !flipped && !exploded && !forceTilt);
   const interactive = animate && revealProgress == null;
+  const reference = Boolean(comparison && !motionEnabled);
   const [artReady, setArtReady] = React.useState(false);
   useEffect(() => {
     const root = rootRef.current;
     if (!root || !animate) return;
-    return playStereoMotion(root, asset.cardId, interactive, undefined, setArtReady);
-  }, [animate, asset.cardId, interactive]);
+    return playStereoMotion(root, asset.cardId, interactive, undefined, setArtReady, comparison?.current.reference);
+  }, [animate, asset.cardId, interactive, comparison]);
   const rotatorRef = useRef<HTMLDivElement | null>(null);
   const cageRef = useRef<HTMLDivElement | null>(null);
   const impactFlashRef = useRef<HTMLDivElement | null>(null);
@@ -454,13 +465,16 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
           });
         }
       }
+      if (comparison && !reference) {
+        comparison.current.project?.(px, py, op, nowMs, stateRef.current.hovering);
+      }
     },
-    [asset, depthIntensity, exploded, foilIntensity, maxTilt, opticalDof, phase],
+    [asset, depthIntensity, exploded, foilIntensity, maxTilt, opticalDof, phase, comparison, reference],
   );
 
   const startLoop = useCallback(() => {
     const s = stateRef.current;
-    if (s.raf || prefersReducedMotion()) return;
+    if (s.raf || reference || prefersReducedMotion()) return;
 
     const stiffness = 0.13;
     const damping = 0.76;
@@ -480,6 +494,12 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         s.tx = 50 + forceTilt.nx * 50;
         s.ty = 50 + forceTilt.ny * 50;
         s.top = 0.96;
+      } else if (showcase === "detail" && !s.hovering) {
+        // Leave room for the artwork's own motion. The pointer still gets
+        // the full original travel, including the per-edge safety clamps.
+        s.tx = 50 + Math.sin(now * 0.00084) * 21;
+        s.ty = 50 + Math.cos(now * 0.0007) * 15;
+        s.top = 0.72;
       } else if (showcase && !s.hovering) {
         const t = now * 0.00115 + phase;
         s.tx = 50 + Math.cos(t) * 38;
@@ -495,7 +515,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
       applyFrame(s.px, s.py, s.op, now);
 
-      const continuous = showcase && !forceTilt;
+      const continuous = showcase && !forceTilt && !s.hovering;
       const settled =
         !continuous &&
         Math.abs(s.tx - s.px) < 0.06 &&
@@ -519,7 +539,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
     rootRef.current?.classList.add("is-live");
     s.raf = requestAnimationFrame(step);
-  }, [applyFrame, forceTilt, phase, showcase]);
+  }, [applyFrame, forceTilt, phase, showcase, reference]);
 
   // Drive layer-by-layer assembly choreography directly when revealProgress is active
   useEffect(() => {
@@ -634,42 +654,85 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
       return;
     }
 
-    if (prefersReducedMotion()) {
-      applyFrame(50, 50, 0.72, 0, true);
-      return;
-    }
-
-    if (showcase) {
-      startLoop();
-    } else {
-      applyFrame(s.px, s.py, s.op, 0, true);
-    }
-
-    return () => {
-      if (s.raf) {
-        cancelAnimationFrame(s.raf);
-        s.raf = 0;
+    if (reference) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = true;
+    const stop = () => {
+      if (s.raf) cancelAnimationFrame(s.raf);
+      s.raf = 0;
+      rootRef.current?.classList.remove("is-live");
+    };
+    const resume = () => {
+      if (document.hidden || !visible || reduced.matches || flipped) {
+        stop();
+        s.hovering = false;
+        s.px = s.py = s.tx = s.ty = 50;
+        s.vx = s.vy = 0;
+        s.op = s.top = 0.72;
+        if (visible && !document.hidden) applyFrame(50, 50, 0.72, 0, true);
+      } else if (showcase) {
+        startLoop();
+      } else {
+        applyFrame(s.px, s.py, s.op, 0, true);
       }
     };
-  }, [applyFrame, exploded, forceTilt, isAssembling, showcase, startLoop]);
+    const root = rootRef.current;
+    const observer = root && showcase === "detail" && typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(entries => {
+          visible = entries[entries.length - 1].isIntersecting;
+          resume();
+        })
+      : null;
+    if (observer && root) observer.observe(root);
+    reduced.addEventListener("change", resume);
+    document.addEventListener("visibilitychange", resume);
+    resume();
+    return () => {
+      observer?.disconnect();
+      reduced.removeEventListener("change", resume);
+      document.removeEventListener("visibilitychange", resume);
+      stop();
+    };
+  }, [applyFrame, exploded, forceTilt, isAssembling, showcase, startLoop, reference, flipped]);
+
+  const aim = useCallback((x: number, y: number, hovering: boolean) => {
+    const s = stateRef.current;
+    s.hovering = hovering;
+    s.tx = x;
+    s.ty = y;
+    s.top = hovering ? 1 : 0.72;
+    startLoop();
+  }, [startLoop]);
+
+  React.useLayoutEffect(() => {
+    const rig = comparison?.current;
+    const root = rootRef.current;
+    if (!rig || !root) return;
+    if (reference) {
+      rig.reference = root;
+      rig.project = (x, y, opacity, time, hovering) => {
+        stateRef.current.hovering = hovering;
+        applyFrame(x, y, opacity, time);
+      };
+      return () => {
+        delete rig.reference;
+        delete rig.project;
+      };
+    }
+    rig.aim = aim;
+    return () => { delete rig.aim; };
+  }, [comparison, reference, aim, applyFrame]);
 
   const updatePointer = useCallback(
     (clientX: number, clientY: number) => {
-      if (isAssembling || forceTilt || prefersReducedMotion()) return;
-      const el = rootRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      if (flipped || isAssembling || forceTilt || prefersReducedMotion()) return;
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (!rect?.width || !rect.height) return;
       const x = Math.max(0, Math.min(100, ((clientX - rect.left) / rect.width) * 100));
       const y = Math.max(0, Math.min(100, ((clientY - rect.top) / rect.height) * 100));
-      const s = stateRef.current;
-      s.hovering = true;
-      s.tx = x;
-      s.ty = y;
-      s.top = 1;
-      startLoop();
+      (comparison?.current.aim ?? aim)(x, y, true);
     },
-    [forceTilt, startLoop],
+    [forceTilt, flipped, isAssembling, comparison, aim],
   );
 
   const handlePointerMove = useCallback(
@@ -680,14 +743,9 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   );
 
   const handlePointerLeave = useCallback(() => {
-    if (forceTilt || isAssembling) return;
-    const s = stateRef.current;
-    s.hovering = false;
-    s.tx = 50;
-    s.ty = 50;
-    s.top = 0.72;
-    startLoop();
-  }, [forceTilt, isAssembling, startLoop]);
+    if (flipped || forceTilt || isAssembling) return;
+    (comparison?.current.aim ?? aim)(50, 50, false);
+  }, [forceTilt, flipped, isAssembling, comparison, aim]);
 
   const classes = [
     "gip-card-root",
@@ -696,6 +754,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
     isAssembling ? "is-assembling" : "",
     isAssemblingOpen ? "is-assembling-open" : "",
     flipped && !isAssembling ? "is-flipped" : "",
+    reference && "is-live",
     className,
   ]
     .filter(Boolean)
@@ -721,6 +780,8 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerMove}
       onPointerLeave={handlePointerLeave}
+      onPointerCancel={handlePointerLeave}
+      onPointerUp={(e) => { if (e.pointerType !== "mouse") handlePointerLeave(); }}
     >
       <div className="gip-ambient-halo" aria-hidden="true" />
 

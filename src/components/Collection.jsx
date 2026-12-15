@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import CardFace, { UnknownCardSlot } from "./CardFace";
 import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
-import StereoDetailFace from "./StereoDetailFace";
+import StereoDetailFace, { StereoComparison } from "./StereoDetailFace";
 import CardStoryNotes from "./CardStoryNotes";
 import CardEasterEgg from "./CardEasterEgg";
 import Dialog from "./Dialog";
@@ -166,6 +166,14 @@ export function CardDetail({
 
   const [variant, setVariant] = useState(safeInitial);
   const [flipped, setFlipped] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const compareButton = useRef(null);
+  const canCompare = variant === "stereo" && canViewStereo && Boolean(stereoAction(card.id));
+  function toggleComparison() {
+    playClick();
+    setComparing(!comparing);
+    requestAnimationFrame(() => compareButton.current?.focus({ preventScroll: true }));
+  }
   const [affixBusy, setAffixBusy] = useState(false);
   const [affixError, setAffixError] = useState("");
 
@@ -260,6 +268,17 @@ export function CardDetail({
     );
   }
 
+  if (comparing && canCompare && !flipped) {
+    return (
+      <div className="stereo-comparison">
+        <StereoComparison card={card} asset={stereoAsset} />
+        <button type="button" ref={compareButton} className="gi-btn gi-btn--sea gi-btn--sm" onClick={toggleComparison}>
+          返回卡牌详情
+        </button>
+      </div>
+    );
+  }
+
   const variantButton = (which) => {
     const isAlt = which === "alt";
     const isStereo = which === "stereo";
@@ -303,7 +322,7 @@ export function CardDetail({
       <div className="detail-stage">
         <div className="detail-spotlight" aria-hidden="true" />
         <div className={"large-card" + (variant === "stereo" ? " is-stereo-card" : "")}>
-          {variant === "stereo" && stereoAsset ? (
+          {variant === "stereo" && canViewStereo ? (
             <StereoDetailFace key={card.id} card={card} asset={stereoAsset} flipped={flipped} />
           ) : (
             <CardFace card={card} variant={variant === "stereo" ? "alt" : variant} tilt={!flipped} flipped={flipped} />
@@ -329,6 +348,17 @@ export function CardDetail({
             <RotateCw size={14} />
             <span>{flipped ? "正面" : "卡背"}</span>
           </button>
+          {canCompare && (
+            <button
+              type="button"
+              ref={compareButton}
+              className="gi-btn gi-btn--sea gi-btn--sm stereo-compare-button"
+              disabled={flipped}
+              onClick={toggleComparison}
+            >
+              <AffixPrismGlyph size={15} />同屏对比
+            </button>
+          )}
         </div>
       </div>
 
