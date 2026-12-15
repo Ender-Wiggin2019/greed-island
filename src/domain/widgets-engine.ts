@@ -25,6 +25,7 @@ import type {
   BookAuraLink,
   BookPreset,
   BookPresetId,
+  CardCatalogEntry,
   ConsumableStockEntry,
   PendingEventPreview,
   SleepClockState,
@@ -388,6 +389,86 @@ export function getPrimaryAffixView(
 
 export function getWidgetManifest(cardId: string): WidgetManifest | null {
   return WIDGET_MANIFESTS[String(cardId)] ?? null;
+}
+
+export type GenieCardWishTier = "slot" | "non_slot" | "alt" | "exhausted";
+
+export interface GenieCardWishPlan {
+  tier: GenieCardWishTier;
+  pool: CardCatalogEntry[];
+  missingSlotCount: number;
+  missingNonSlotCount: number;
+  missingAltCount: number;
+}
+
+/**
+ * Resolves 015 Fickle Genie's card wish tier using permanent dex + live ownership:
+ *  1) Regular designated slot cards (`slot`, non-reserved) not yet recorded
+ *  2) Regular non-designated cards (`item` / `spell`, non-reserved) not yet recorded
+ *  3) Missing full-art (`alt`) for any recorded non-GM card (never leaking unowned reserved cards)
+ *  4) Exhausted when all regular cards and every recorded card's full-art are unlocked
+ */
+export function resolveGenieCardWishPlan(
+  bookState: Pick<WidgetEngineBookState, "catalogUnlocked" | "catalogAltUnlocked"> | null | undefined,
+  ownedCardIds?: Iterable<string> | null,
+  altCardIds?: Iterable<string> | null,
+): GenieCardWishPlan {
+  const recordedSet = new Set<string>([
+    ...(ownedCardIds ? Array.from(ownedCardIds, String) : []),
+    ...(Array.isArray(bookState?.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []),
+  ]);
+  const recordedAltSet = new Set<string>([
+    ...(altCardIds ? Array.from(altCardIds, String) : []),
+    ...(Array.isArray(bookState?.catalogAltUnlocked) ? bookState.catalogAltUnlocked.map(String) : []),
+  ]);
+
+  const missingSlot = CARD_CATALOG.filter(
+    (c) => c.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(c.id) && !recordedSet.has(c.id),
+  );
+  const missingNonSlot = CARD_CATALOG.filter(
+    (c) => (c.type === "item" || c.type === "spell") && !RESERVED_EVENT_CARD_IDS.has(c.id) && !recordedSet.has(c.id),
+  );
+  const missingAlt = CARD_CATALOG.filter(
+    (c) =>
+      c.type !== "gm" &&
+      (!RESERVED_EVENT_CARD_IDS.has(c.id) || recordedSet.has(c.id)) &&
+      !recordedAltSet.has(c.id),
+  );
+
+  if (missingSlot.length > 0) {
+    return {
+      tier: "slot",
+      pool: missingSlot,
+      missingSlotCount: missingSlot.length,
+      missingNonSlotCount: missingNonSlot.length,
+      missingAltCount: missingAlt.length,
+    };
+  }
+  if (missingNonSlot.length > 0) {
+    return {
+      tier: "non_slot",
+      pool: missingNonSlot,
+      missingSlotCount: 0,
+      missingNonSlotCount: missingNonSlot.length,
+      missingAltCount: missingAlt.length,
+    };
+  }
+  if (missingAlt.length > 0) {
+    return {
+      tier: "alt",
+      pool: missingAlt,
+      missingSlotCount: 0,
+      missingNonSlotCount: 0,
+      missingAltCount: missingAlt.length,
+    };
+  }
+  return {
+    tier: "exhausted",
+    pool: [],
+    missingSlotCount: 0,
+    missingNonSlotCount: 0,
+    missingAltCount: 0,
+  };
 }
 
 export interface WidgetEngineBookState {
@@ -2603,21 +2684,38 @@ export function interactWithWidget(
       result.statusText = "任性魔神打了个响指，赐下 1 张稀有包券！";
       result.rewards.push({ kind: "pack", amount: 1, label: "稀有包券 ×1" });
     } else if (choice === "card") {
-      const pool = CARD_CATALOG.filter(
-        (c) => c.type === "slot" && !recordedSet.has(c.id) && !RESERVED_EVENT_CARD_IDS.has(c.id),
-      );
-      if (pool.length === 0) {
+      const plan = resolveGenieCardWishPlan(bookState, ownedSet, altSet);
+      if (plan.tier === "exhausted" || plan.pool.length === 0) {
         throw Object.assign(
-          new Error("常规指定卡已全部收录（剩余限定卡需通过岛屿奇遇获取），请改选稀有包券或财富金币。"),
-          { code: "GENIE_NO_UNOWNED_SLOT", status: 409 },
+          new Error("常规图鉴与对应全幅异画均已集齐（剩余限定卡需通过岛屿奇遇获取），请改选稀有包券或财富金币。"),
+          { code: "GENIE_NO_UNOWNED_CARD", status: 409 },
         );
       }
       entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
-      const picked = pool[Math.floor(random() * pool.length)];
-      result.grantedCards.push({ id: picked.id, variant: "normal" });
-      result.collectionDelta.push({ cardId: picked.id, variant: "normal", delta: 1 });
-      result.statusText = `任性魔神变出一张未收录指定卡「${picked.name}」！`;
-      result.rewards.push({ kind: "pack", amount: 1, label: picked.name, cardId: picked.id });
+      const picked = plan.pool[Math.floor(random() * plan.pool.length)];
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes(picked.id)) bookState.catalogUnlocked.push(picked.id);
+      if (plan.tier === "alt") {
+        if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+        if (!bookState.catalogAltUnlocked.includes(picked.id)) bookState.catalogAltUnlocked.push(picked.id);
+        result.grantedCards.push({ id: picked.id, variant: "alt" });
+        result.collectionDelta.push({ cardId: picked.id, variant: "alt", delta: 1 });
+        result.statusText = `任性魔神变出一张未收录全幅异画「${picked.name}」！`;
+        result.rewards.push({ kind: "pack", amount: 1, label: `${picked.name} · 全幅异画`, cardId: picked.id });
+        result.meta = { genieWishTier: "alt", grantedCardId: picked.id, variant: "alt" };
+      } else {
+        result.grantedCards.push({ id: picked.id, variant: "normal" });
+        result.collectionDelta.push({ cardId: picked.id, variant: "normal", delta: 1 });
+        if (plan.tier === "slot") {
+          result.statusText = `任性魔神变出一张未收录指定卡「${picked.name}」！`;
+          result.rewards.push({ kind: "pack", amount: 1, label: picked.name, cardId: picked.id });
+          result.meta = { genieWishTier: "slot", grantedCardId: picked.id, variant: "normal" };
+        } else {
+          result.statusText = `任性魔神变出一张未收录非指定卡「${picked.name}」！`;
+          result.rewards.push({ kind: picked.type === "spell" ? "spell" : "pack", amount: 1, label: picked.name, cardId: picked.id });
+          result.meta = { genieWishTier: "non_slot", grantedCardId: picked.id, variant: "normal" };
+        }
+      }
     } else {
       entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
       const coins = Math.round(75 * effMult * procMult);

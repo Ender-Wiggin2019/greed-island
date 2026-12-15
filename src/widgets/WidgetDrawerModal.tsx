@@ -12,6 +12,7 @@ import { thumbURL } from "../game.js";
 import type { WidgetInteractionPayload, WidgetRuntimeView, SubAffix } from "../domain/types.ts";
 import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
 import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
+import { resolveGenieCardWishPlan, type GenieCardWishPlan } from "../domain/widgets-engine.ts";
 import { SLIMMING_POTION_ID, canSlimCard } from "../domain/book-limits.ts";
 import { PAUSE_PRESERVE_CARD_IDS } from "../domain/card-tags.ts";
 import { describeSubAffix } from "../domain/sub-affixes.ts";
@@ -38,6 +39,7 @@ export interface WidgetDrawerModalProps {
   slimmedCardIds?: string[];
   damagedConsumables?: Array<{ cardId: string; name: string; remaining: number; max: number; unitLabel: string; repairDurationMs?: number; rank?: string; number?: string; hasAltArt?: boolean }>;
   severableCards?: Array<{ cardId: string; name: string; severed: boolean; rank?: string; number?: string; hasAltArt?: boolean }>;
+  genieWishPlan?: GenieCardWishPlan;
   unlockedPacks?: Array<{ id: string; name: string }>;
   walletCoins?: number;
   busy?: boolean;
@@ -79,6 +81,7 @@ export default function WidgetDrawerModal({
   slimmedCardIds = [],
   damagedConsumables = [],
   severableCards = [],
+  genieWishPlan,
   unlockedPacks,
   walletCoins = 0,
   busy = false,
@@ -924,10 +927,42 @@ export default function WidgetDrawerModal({
     );
   } else if (cardId === "015") {
     /* ===== 015 任性魔神 ===== */
-    const missingRegularSlotCount = CARD_CATALOG.filter(
-      (c) => c.type === "slot" && !ownedById.has(c.id) && !RESERVED_EVENT_CARD_IDS.has(c.id),
-    ).length;
-    const cardWishDisabled = missingRegularSlotCount === 0;
+    const plan =
+      genieWishPlan ??
+      resolveGenieCardWishPlan(
+        null,
+        ownedCards.map((c) => c.cardId),
+        ownedCards.filter((c) => c.hasAltArt).map((c) => c.cardId),
+      );
+    const cardWishDisabled = plan.tier === "exhausted";
+    const cardWishOption =
+      plan.tier === "slot"
+        ? {
+            id: "card",
+            title: "未收录指定卡",
+            sub: `优先变出 1 张未收录指定卡（还缺 ${plan.missingSlotCount} 张；齐后改给非指定卡）`,
+            disabled: false,
+          }
+        : plan.tier === "non_slot"
+          ? {
+              id: "card",
+              title: "未收录非指定卡",
+              sub: `常规指定卡已齐，变出 1 张未收录非指定卡（还缺 ${plan.missingNonSlotCount} 张；齐后改给全幅异画）`,
+              disabled: false,
+            }
+          : plan.tier === "alt"
+            ? {
+                id: "card",
+                title: "未收录全幅异画",
+                sub: `常规卡牌已全齐，变出 1 张尚未拥有的全幅异画（还缺 ${plan.missingAltCount} 张）`,
+                disabled: false,
+              }
+            : {
+                id: "card",
+                title: "常规卡与全幅已全齐",
+                sub: "已收录常规卡与对应全幅异画均已集齐，请改选稀有包券或财富金币",
+                disabled: true,
+              };
     const activeChoice = selectedChoice && !(selectedChoice === "card" && cardWishDisabled) ? selectedChoice : "pack";
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
@@ -935,14 +970,7 @@ export default function WidgetDrawerModal({
         <div className="gi-wmodal-grid">
           {[
             { id: "pack", title: "稀有包券 ×1", sub: "签收 1 张免费稀有卡包券", disabled: false },
-            {
-              id: "card",
-              title: cardWishDisabled ? "常规指定卡已集齐" : "未收录指定卡",
-              sub: cardWishDisabled
-                ? "剩余限定卡需通过岛屿奇遇获取"
-                : `随机变出 1 张未收集的常规指定卡（还缺 ${missingRegularSlotCount} 张）`,
-              disabled: cardWishDisabled,
-            },
+            cardWishOption,
             { id: "coins", title: "财富金币礼金", sub: "立刻获得 75 金币（享出战卡收益加成）", disabled: false },
           ].map((opt) => (
             <button

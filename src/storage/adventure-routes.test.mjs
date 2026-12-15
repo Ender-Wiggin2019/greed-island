@@ -5,6 +5,8 @@ import { createMemorySnapshotStore } from "./index.js";
 import { GameApiError, errorForResponse } from "./errors.js";
 import { decodeMemoryCode } from "./memory-code.js";
 import { createEmptyEventGauge, MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
+import { CARD_CATALOG } from "../domain/cards-catalog.ts";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 
 // v4 adventure routes on the browser backend (contract §8): every route reads
 // the profile, runs applyAdventureAction() and writes coins / luck / copies /
@@ -800,4 +802,41 @@ test("saving after chapter 6 can reach chapter 7 without buying any packs", asyn
       assert.equal(trip.eventGauge.chapter7Journeys, undefined);
     }
   }
+});
+
+test("015 Genie route grants non-slot card once regular slots are complete, then grants missing full-art once all regular cards are collected", async () => {
+  const regularSlots = CARD_CATALOG.filter((c) => c.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const nonSlots = CARD_CATALOG.filter((c) => (c.type === "item" || c.type === "spell") && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const lastNonSlot = nonSlots[nonSlots.length - 1];
+  const baseIds = [...regularSlots, ...nonSlots.slice(0, -1), "015"];
+  const collection = Object.fromEntries(baseIds.map((id) => [`${id}|normal`, 1]));
+
+  const { api, tick } = hunter({
+    collection,
+    book: {
+      schemaVersion: 6,
+      growthVersion: 2,
+      deck: ["015"],
+      catalogUnlocked: [...baseIds],
+      catalogAltUnlocked: [...baseIds.filter((id) => id !== "022")],
+    },
+  });
+
+  // First wish: regular slots are all collected, only 1 non-slot card remains -> grants lastNonSlot (normal).
+  const first = await api("widgets/interact", post({ cardId: "015", action: "primary", choice: "card" }));
+  assert.equal(first.widget.grantedCards[0]?.id, lastNonSlot);
+  assert.equal(first.widget.grantedCards[0]?.variant, "normal");
+  assert.equal(first.widget.meta?.genieWishTier, "non_slot");
+  assert.ok(first.session.bookState.catalogUnlocked.includes(lastNonSlot));
+  assert.equal(await copies(api, lastNonSlot, "normal"), 1);
+
+  // Second wish (after cooldown): all 151 regular cards collected -> grants missing full-art (022 or lastNonSlot) as variant "alt".
+  tick(15 * MIN);
+  const second = await api("widgets/interact", post({ cardId: "015", action: "primary", choice: "card" }));
+  const altGrant = second.widget.grantedCards[0];
+  assert.equal(altGrant?.variant, "alt");
+  assert.ok(altGrant?.id === "022" || altGrant?.id === lastNonSlot);
+  assert.equal(second.widget.meta?.genieWishTier, "alt");
+  assert.ok(second.session.bookState.catalogAltUnlocked.includes(altGrant.id));
+  assert.equal(await copies(api, altGrant.id, "alt"), 1);
 });

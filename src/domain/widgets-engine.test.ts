@@ -9,6 +9,7 @@ import {
   evaluateWidgetViews,
   interactWithWidget,
   onPackOpenedWidgetsHook,
+  resolveGenieCardWishPlan,
   touchSleepClockAction,
   type WidgetEngineBookState,
 } from "./widgets-engine.ts";
@@ -601,42 +602,103 @@ test("book-presets banks idle widget charges on preset swap and 020 sleep clock 
   assert.equal(evaluateSleepClockStatus(sleepState, tMorning2).eligible, true);
 });
 
-test("015 Genie respects permanent catalogUnlocked for depleted consumables and refuses without cooldown when all regular slots are recorded", () => {
+test("015 Genie follows slot -> non-slot -> missing full-art priority, respects permanent catalogUnlocked/catalogAltUnlocked, and never leaks unowned reserved cards", () => {
   const now = 90_000_000;
   const regularSlotIds = CARD_CATALOG.filter((c) => c.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const nonSlotIds = CARD_CATALOG.filter((c) => (c.type === "item" || c.type === "spell") && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const allRegularIds = [...regularSlotIds, ...nonSlotIds];
 
-  // Player owns 83 regular slots in bag, depleted 064 (only in catalogUnlocked), and truly misses 091.
+  // Tier 1 (slot): player owns 83 regular slots in bag, depleted 064 (only in catalogUnlocked), and truly misses 091.
   const ownedWithout064And091 = new Set(regularSlotIds.filter((id) => id !== "064" && id !== "091"));
   ownedWithout064And091.add("015");
   const state1: WidgetEngineBookState = {
     deck: ["015"],
     catalogUnlocked: [...ownedWithout064And091, "064"],
   };
+  const plan1 = resolveGenieCardWishPlan(state1, ownedWithout064And091, []);
+  assert.equal(plan1.tier, "slot");
+  assert.equal(plan1.missingSlotCount, 1);
+  assert.equal(plan1.missingNonSlotCount, nonSlotIds.length);
   const wish1 = interactWithWidget(
     state1,
     { cardId: "015", action: "primary", choice: "card" },
     { now, ownedCardIds: ownedWithout064And091, basePages: 6, random: () => 0 },
   );
   assert.equal(wish1.grantedCards[0]?.id, "091", "depleted 064 in catalogUnlocked must NOT be treated as unrecorded");
+  assert.equal(wish1.grantedCards[0]?.variant, "normal");
+  assert.equal(wish1.meta?.genieWishTier, "slot");
 
-  // Once all 85 regular slots are recorded (064 depleted in catalogUnlocked, reserved slots still missing),
-  // 015 rejects card wish cleanly WITHOUT putting 015 on cooldown and without falling back to duplicate 049.
-  const ownedWithout064 = new Set(regularSlotIds.filter((id) => id !== "064"));
-  ownedWithout064.add("015");
+  // Tier 2 (non_slot): all 85 regular slots recorded (064 via catalogUnlocked), only missing 1 item (263) + 1 spell (1040).
+  const ownedAllSlotsMinusTwoNonSlots = new Set([
+    ...regularSlotIds.filter((id) => id !== "064"),
+    ...nonSlotIds.filter((id) => id !== "263" && id !== "1040"),
+    "015",
+  ]);
   const state2: WidgetEngineBookState = {
     deck: ["015"],
-    catalogUnlocked: [...regularSlotIds, "015"],
+    catalogUnlocked: [...regularSlotIds, ...nonSlotIds.filter((id) => id !== "263" && id !== "1040"), "015"],
   };
+  const plan2 = resolveGenieCardWishPlan(state2, ownedAllSlotsMinusTwoNonSlots, []);
+  assert.equal(plan2.tier, "non_slot");
+  assert.equal(plan2.missingSlotCount, 0);
+  assert.equal(plan2.missingNonSlotCount, 2);
+  const wish2 = interactWithWidget(
+    state2,
+    { cardId: "015", action: "primary", choice: "card" },
+    { now, ownedCardIds: ownedAllSlotsMinusTwoNonSlots, basePages: 6, random: () => 0 },
+  );
+  assert.ok(wish2.grantedCards[0]?.id === "263" || wish2.grantedCards[0]?.id === "1040");
+  assert.equal(wish2.grantedCards[0]?.variant, "normal");
+  assert.equal(wish2.meta?.genieWishTier, "non_slot");
+  assert.ok(!RESERVED_EVENT_CARD_IDS.has(wish2.grantedCards[0]?.id || ""), "must never grant unowned reserved event cards");
+
+  // Tier 3 (alt): all 151 regular cards recorded (+ owned reserved 015), only missing full-art on 015 and 1001.
+  const recordedAllRegularPlus015 = [...allRegularIds, "015"];
+  const unlockedAltsExceptTwo = recordedAllRegularPlus015.filter((id) => id !== "015" && id !== "1001");
+  const state3: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: recordedAllRegularPlus015,
+    catalogAltUnlocked: unlockedAltsExceptTwo,
+  };
+  const plan3 = resolveGenieCardWishPlan(state3, recordedAllRegularPlus015, []);
+  assert.equal(plan3.tier, "alt");
+  assert.equal(plan3.missingSlotCount, 0);
+  assert.equal(plan3.missingNonSlotCount, 0);
+  assert.equal(plan3.missingAltCount, 2);
+  assert.deepEqual(
+    plan3.pool.map((c) => c.id).sort(),
+    ["015", "1001"],
+    "alt fallback includes owned reserved cards (015) and non-slots (1001), never unowned reserved cards",
+  );
+  const wish3 = interactWithWidget(
+    state3,
+    { cardId: "015", action: "primary", choice: "card" },
+    { now, ownedCardIds: recordedAllRegularPlus015, altCardIds: [], basePages: 6, random: () => 0 },
+  );
+  assert.equal(wish3.grantedCards[0]?.variant, "alt");
+  assert.ok(wish3.grantedCards[0]?.id === "015" || wish3.grantedCards[0]?.id === "1001");
+  assert.equal(wish3.meta?.genieWishTier, "alt");
+  assert.ok(state3.catalogAltUnlocked?.includes(wish3.grantedCards[0]!.id));
+
+  // Tier 4 (exhausted): all 151 regular cards AND every recorded card's full-art are unlocked -> rejects cleanly without cooldown.
+  const state4: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: recordedAllRegularPlus015,
+    catalogAltUnlocked: recordedAllRegularPlus015,
+  };
+  const plan4 = resolveGenieCardWishPlan(state4, recordedAllRegularPlus015, recordedAllRegularPlus015);
+  assert.equal(plan4.tier, "exhausted");
+  assert.equal(plan4.missingAltCount, 0);
   assert.throws(
     () =>
       interactWithWidget(
-        state2,
+        state4,
         { cardId: "015", action: "primary", choice: "card" },
-        { now, ownedCardIds: ownedWithout064, basePages: 6, random: () => 0 },
+        { now, ownedCardIds: recordedAllRegularPlus015, altCardIds: recordedAllRegularPlus015, basePages: 6, random: () => 0 },
       ),
-    (err: { code?: string }) => err.code === "GENIE_NO_UNOWNED_SLOT",
+    (err: { code?: string }) => err.code === "GENIE_NO_UNOWNED_CARD",
   );
-  assert.equal(state2.widgets?.["015"]?.cooldownUntil ?? 0, 0, "rejected card wish must not consume 015 cooldown");
+  assert.equal(state4.widgets?.["015"]?.cooldownUntil ?? 0, 0, "rejected card wish must not consume 015 cooldown");
 });
 
 test("003 Water Jar & 051 Dragon clearly document short-cycle scope and 003 skips long-cycle 012 Golden Dictionary", () => {

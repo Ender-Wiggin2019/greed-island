@@ -10,6 +10,7 @@ import { CoinText } from "../components/CoinText.jsx";
 import {
   evaluateActiveBuffs,
   evaluateWidgetViews,
+  resolveGenieCardWishPlan,
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
 import { CONSUMABLE_SPECS, computeRepairDurationMs, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
@@ -267,6 +268,10 @@ export default function LiveWorkbench({
     () => (activeDrawerCardId ? views.find((v) => v.cardId === activeDrawerCardId) ?? null : null),
     [activeDrawerCardId, views],
   );
+  const genieWishPlan = useMemo(
+    () => resolveGenieCardWishPlan(safeBook, ownedCardIds, altCardIds),
+    [altCardIds, ownedCardIds, safeBook],
+  );
 
   async function dispatchInteract(payload: WidgetInteractionPayload, source: HTMLElement | null) {
     if (busyCardId) return;
@@ -420,6 +425,7 @@ export default function LiveWorkbench({
           slimmedCardIds={activeDrawerView.cardId === SLIMMING_POTION_ID ? slimmingTargets(safeBook.activeOverlays, now) : undefined}
           damagedConsumables={damagedConsumables}
           severableCards={severableCards}
+          genieWishPlan={activeDrawerView.cardId === "015" ? genieWishPlan : undefined}
           unlockedPacks={unlockedPacks}
           walletCoins={walletCoins}
           busy={Boolean(busyCardId)}
