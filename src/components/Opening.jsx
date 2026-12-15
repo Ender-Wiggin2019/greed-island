@@ -53,6 +53,7 @@ import {
   X,
 } from "lucide-react";
 import CardFace, { CardBack } from "./CardFace";
+import { useI18n } from "../i18n/react.jsx";
 import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
 import ParallaxCardFace from "./ParallaxCardFace.tsx";
 import StereoThumbnail from "./StereoThumbnail";
@@ -138,18 +139,35 @@ const STAGE_COLORS = {
 
 const fmt = (n) => Number(n || 0).toLocaleString("zh-CN");
 
-function revealForEntry(card, entry, stereoAsset) {
+function revealForEntry(card, entry, stereoAsset, lang, t, tx) {
   const base = getRevealSpec(card, entry.variant);
-  if (!stereoAsset) return base;
+  if (!stereoAsset) {
+    const splash = base.splash
+      ? { ...base.splash, code: tx(base.splash.code), title: tx(base.splash.title) }
+      : null;
+    const steps = base.steps?.map((step) => ({
+      ...step,
+      ...(step.splash ? { splash } : null),
+      ...(step.banner ? { banner: { ...step.banner, label: tx(step.banner.label) } } : null),
+    }));
+    const callout = base.callout
+      ? { ...base.callout, title: tx(base.callout.title), sub: tx(base.callout.sub) }
+      : null;
+    return { ...base, splash, steps, callout };
+  }
   const rarity = getParallaxRaritySpec(stereoAsset.rarity);
-  const badge = stereoBadge(stereoAsset.cardId, rarity);
+  const badge = tx(stereoBadge(stereoAsset.cardId, rarity));
   const splash = {
-    ...base.splash, code: rarity.code, title: stereoAction(stereoAsset.cardId) ? "立体动画全幅" : "立 体 全 幅", sub: rarity.titleEn,
+    ...base.splash, code: rarity.code, title: stereoAction(stereoAsset.cardId) ? t("立体动画全幅") : t("立 体 全 幅"), sub: rarity.titleEn,
   };
   return {
     ...base, splash, label: badge, accent: rarity.accent, secondary: rarity.secondary,
-    steps: base.steps?.map(step => step.splash ? { ...step, splash } : step),
-    callout: { ...base.callout, title: `${badge} · ${card.name}`, sub: rarity.titleZh },
+    steps: base.steps?.map((step) => ({
+      ...step,
+      ...(step.splash ? { splash } : null),
+      ...(step.banner ? { banner: { ...step.banner, label: tx(step.banner.label) } } : null),
+    })),
+    callout: { ...base.callout, title: `${badge} · ${card.name}`, sub: lang === "en" ? rarity.titleEn : tx(rarity.titleZh) },
   };
 }
 
@@ -292,35 +310,39 @@ function spillTagFor(entry) {
 }
 
 /** Human-readable effect name that granted an extra or bonus card. */
-function extraSourceFor(entry, byId) {
+function extraSourceFor(entry, byId, t, tx) {
   if (typeof entry?.extraSource === "string" && entry.extraSource.trim()) {
-    return entry.extraSource.trim();
+    return tx(entry.extraSource.trim());
   }
   if (entry?.bonusFrom) {
     const srcId = String(entry.bonusFrom);
     const card = byId?.get(srcId);
     if (card?.name) return card.name;
-    if (srcId === "007") return "怀孕之石";
-    if (srcId === "060") return "速递";
-    return "Book! 联动";
+    if (srcId === "007") return t("怀孕之石");
+    if (srcId === "060") return t("速递");
+    return t("Book! 联动");
   }
-  return "叠张";
+  return t("叠张");
 }
 
-function formatEffectSource(source) {
-  const text = String(source || "叠张").trim();
-  if (!text) return "「叠张」";
+function formatEffectSource(source, lang, t) {
+  const text = String(source || t("叠张")).trim();
+  if (!text) return lang === "en" ? `"${t("叠张")}"` : `「${t("叠张")}」`;
+  if (lang === "en") {
+    if (text.startsWith('"') && text.endsWith('"')) return text;
+    return `"${text}"`;
+  }
   if (text.includes("「") && text.includes("」")) return text;
   return `「${text}」`;
 }
 
 /** Group consecutive extra/bonus cards sharing the same effect into reveal waves. */
-function buildExtraWaves(resolvedCards, spillIndices, byId) {
+function buildExtraWaves(resolvedCards, spillIndices, byId, t, tx) {
   const waves = [];
   for (const idx of spillIndices) {
     const item = resolvedCards[idx];
     const tag = item?.spillTag || { label: "叠张", tone: "extra" };
-    const source = extraSourceFor(item?.entry, byId);
+    const source = extraSourceFor(item?.entry, byId, t, tx);
     const verb = tag.tone === "born" ? "诞生" : "获得";
     const prev = waves[waves.length - 1];
     if (prev && prev.tone === tag.tone && prev.source === source) {
@@ -358,7 +380,7 @@ function progressStart(progress, deltaText) {
 }
 
 /** Pack-open ticks of the travel relics (封坛生酒 / 生命之音 …) as strip chips. */
-function relicChips(opening) {
+function relicChips(opening, t, tx) {
   const events = Array.isArray(opening?.relicEvents)
     ? opening.relicEvents.filter((e) => e && RELICS[e.id])
     : [];
@@ -375,7 +397,7 @@ function relicChips(opening) {
       type: "relic",
       relicId: e.id,
       cardId: "",
-      name: def.name,
+      name: tx(def.name),
       deltaText: "",
       progress: null,
       from: 0,
@@ -383,22 +405,22 @@ function relicChips(opening) {
       rewards: [],
     };
     if (e.kind === "complete") {
-      chip.deltaText = e.id === "sealed_wine" ? "开封！" : "兑现！";
+      chip.deltaText = e.id === "sealed_wine" ? t("开封！") : t("兑现！");
       if (e.id === "sealed_wine" && gained > 0) chip.rewards.push({ type: "coins", amount: gained, label: "" });
     } else if (e.kind === "exploded") {
       chip.danger = true;
-      chip.deltaText = "引爆！";
+      chip.deltaText = t("引爆！");
       const loss = Math.max(0, Math.floor(Number(e.coins) || 0));
       if (loss > 0) chip.rewards.push({ type: "coins", amount: -loss, label: "" });
     } else if (e.kind === "defused") {
-      chip.deltaText = "已拆除";
+      chip.deltaText = t("已拆除");
     } else if (e.id === "countdown") {
       chip.danger = true;
-      chip.deltaText = `剩 ${value} 包`;
+      chip.deltaText = t("剩 {value} 包", { value });
       chip.progress = { value, max: def.max, text: `${value}/${def.max}` };
       chip.from = clamp01((value + 1) / def.max);
     } else {
-      chip.deltaText = e.id === "sealed_wine" ? "发酵 +1" : "进度 +1";
+      chip.deltaText = e.id === "sealed_wine" ? t("发酵 +1") : t("进度 +1");
       chip.progress = { value, max: def.max, text: `${value}/${def.max}` };
       chip.from = clamp01((value - 1) / def.max);
     }
@@ -423,8 +445,8 @@ function splitLabel(label) {
  * pill, the rest become their own chips. Chips carrying coins lead the strip
  * so the coin burst always starts from a visible chip.
  */
-function buildBookChips(opening, byId) {
-  const triggers = Array.isArray(opening?.bookTriggers) ? opening.bookTriggers.filter((t) => t && t.cardId != null) : [];
+function buildBookChips(opening, byId, t, tx) {
+  const triggers = Array.isArray(opening?.bookTriggers) ? opening.bookTriggers.filter((tr) => tr && tr.cardId != null) : [];
   const events = Array.isArray(opening?.instantEvents) ? opening.instantEvents.filter(Boolean) : [];
   const instantCoins = Math.max(0, Math.floor(Number(opening?.instantCoins) || 0));
   const nameOf = (id) => byId?.get(String(id))?.name || "";
@@ -440,14 +462,14 @@ function buildBookChips(opening, byId) {
 
   const chips = [];
   const hostByCard = new Map();
-  triggers.forEach((t, i) => {
-    const cardId = String(t.cardId);
+  triggers.forEach((tr, i) => {
+    const cardId = String(tr.cardId);
     const chip = {
       key: `t-${cardId}-${i}`,
       type: "trigger",
       cardId,
-      name: t.cardName || nameOf(cardId),
-      trigger: t,
+      name: nameOf(cardId) || tx(tr.cardName),
+      trigger: tr,
       rewards: [],
     };
     chips.push(chip);
@@ -497,7 +519,7 @@ function buildBookChips(opening, byId) {
       key: `e-${type}-${cardId}-${i}`,
       type: "instant",
       cardId,
-      name: head || nameOf(cardId),
+      name: nameOf(cardId) || tx(head),
       rewards: [reward],
     });
   });
@@ -509,10 +531,10 @@ function buildBookChips(opening, byId) {
       type: "instant",
       cardId: "",
       name: "",
-      rewards: [{ type: "coins", amount: instantCoins, label: "即时金币" }],
+      rewards: [{ type: "coins", amount: instantCoins, label: t("即时金币") }],
     });
   }
-  chips.push(...relicChips(opening));
+  chips.push(...relicChips(opening, t, tx));
   return [...chips.filter(hasCoins), ...chips.filter((c) => !hasCoins(c))];
 }
 
@@ -549,6 +571,9 @@ export default function Opening({
   activeTempBuffs = null,
   onSeriesRewardAcknowledged = null,
 }) {
+  const { lang, t, tx } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
+  const fmtNum = (n) => Number(n || 0).toLocaleString(locale);
   const id = opening.pack.id;
   const stageKey = opening.stageKey ?? opening.openingId;
   const isStarter = id === "starter";
@@ -557,6 +582,7 @@ export default function Opening({
   const isMilestone = isMilestonePassbook || isMilestoneDice;
   const welcomeReward = isStarter ? Number(opening.welcomeReward) || 0 : 0;
   const meta = series[id] || { title: opening.pack.name, en: "BOOSTER PACK" };
+  const metaTitle = tx(meta.title);
 
   // Stage phases: "sealed" -> "charging" (continuous shake until assets ready!) -> "burst" -> "cards"
   const [step, setStep] = useState("sealed");
@@ -828,7 +854,7 @@ export default function Opening({
     return cards.map((entry, index) => {
       const card = byId.get(entry.id) || {
         ...entry,
-        name: "未收录卡牌",
+        name: t("未收录卡牌"),
         number: entry.id,
         rank: "—",
         type: "item",
@@ -837,7 +863,7 @@ export default function Opening({
       const stereoAsset = opening.pack?.id === "stereo_art" && entry?.stereo === true
         ? getParallaxCardAsset(String(entry.id)) : null;
       const isStereo = Boolean(stereoAsset);
-      const reveal = revealForEntry(card, entry, stereoAsset);
+      const reveal = revealForEntry(card, entry, stereoAsset, lang, t, tx);
       const spill = flagged ? Boolean(entry.extra || entry.bonusFrom) : index >= fallbackBase;
       return {
         entry,
@@ -851,7 +877,7 @@ export default function Opening({
         spillTag: spill ? spillTagFor(entry) : null,
       };
     });
-  }, [opening.cards, opening.pack?.id, opening.extraDraws, byId, packConfig?.cardsPerPack]);
+  }, [opening.cards, opening.pack?.id, opening.extraDraws, byId, packConfig?.cardsPerPack, lang, t, tx]);
 
   const stopStereoAnimation = useCallback((index) => {
     const raf = stereoRafRef.current.get(index);
@@ -936,9 +962,9 @@ export default function Opening({
     return {
       baseIndices: base,
       spillIndices: spill,
-      extraWaves: buildExtraWaves(resolvedCards, spill, byId),
+      extraWaves: buildExtraWaves(resolvedCards, spill, byId, t, tx),
     };
-  }, [byId, resolvedCards]);
+  }, [byId, resolvedCards, t, tx]);
 
   const visibleIndices = useMemo(
     () => (spillIndices.length > 0 ? [...baseIndices, ...spillIndices.slice(0, revealedExtraCount)] : baseIndices),
@@ -1582,8 +1608,8 @@ export default function Opening({
       setStereoHighlight({
         index,
         code: stereoSpec.code,
-        title: stereoSpec.titleZh,
-        sub: stereoSpec.tierLine,
+        title: lang === "en" ? stereoSpec.titleEn : tx(stereoSpec.titleZh),
+        sub: tx(stereoSpec.tierLine),
         accent: stereoSpec.accent,
         secondary: stereoSpec.secondary,
       });
@@ -2004,7 +2030,7 @@ export default function Opening({
   const castEffect = castItem && !castPrimary ? getSpecialCardEffect(castItem.card.id) : null;
 
   /* ---------- Book! links (v4 growth chips) ---------- */
-  const bookChips = useMemo(() => buildBookChips(opening, byId), [opening, byId]);
+  const bookChips = useMemo(() => buildBookChips(opening, byId, t, tx), [opening, byId, t, tx]);
   const hasBookTrigger = bookChips.some((c) => c.type === "trigger");
   const instantCoins = Math.max(0, Math.floor(Number(opening.instantCoins) || 0));
   // main.jsx holds the instant coins (and a positive relic payout, when it
@@ -2220,7 +2246,7 @@ export default function Opening({
           <Coin size="xs" />
           <b>
             {loss ? "−" : "+"}
-            {fmt(Math.abs(reward.amount))}
+            {fmtNum(Math.abs(reward.amount))}
           </b>
         </span>
       );
@@ -2237,13 +2263,13 @@ export default function Opening({
             loading="lazy"
             decoding="async"
           />
-          <span>{tail || `${packTitle(reward.packId)}券`} +1</span>
+          <span>{tail ? tx(tail) : t("{pack}券", { pack: tx(packTitle(reward.packId)) })} +1</span>
         </span>
       );
     }
     const text = reward.type === "spell"
-      ? (tail ? `咒语「${tail}」` : "咒语 +1")
-      : (tail || "诞生新卡");
+      ? (tail ? t("咒语「{name}」", { name: tx(tail) }) : t("咒语 +1"))
+      : (tail ? tx(tail) : t("诞生新卡"));
     return (
       <span key={k} className={"ob-reward is-" + reward.type}>
         {reward.bornId ? (
@@ -2266,15 +2292,16 @@ export default function Opening({
   // One sticker per Book! card that reacted (thumbnail bounce, bar growth,
   // gold burst + badge on level-up), or a compact chip for an instant event.
   const renderChip = (chip, i, recap = false) => {
-    const t = chip.type === "trigger" ? chip.trigger : null;
-    const progress = t ? t.progress : chip.progress;
-    const deltaText = t ? t.deltaText : chip.deltaText;
+    const trig = chip.type === "trigger" ? chip.trigger : null;
+    const progress = trig ? trig.progress : chip.progress;
+    const rawDelta = trig ? trig.deltaText : chip.deltaText;
+    const deltaText = trig ? tx(rawDelta) : rawDelta;
     const to = progress ? progressFraction(progress) : 0;
-    const from = progress ? (t ? progressStart(progress, deltaText) : clamp01(chip.from)) : 0;
-    const leveledUp = Boolean(t?.leveledUp);
-    const newLevel = t?.newLevel != null ? t.newLevel : null;
-    const badge = t ? (t.badge || (leveledUp && newLevel != null ? `升至 Lv.${newLevel}` : "")) : "";
-    const kind = t ? t.kind : chip.type;
+    const from = progress ? (trig ? progressStart(progress, rawDelta) : clamp01(chip.from)) : 0;
+    const leveledUp = Boolean(trig?.leveledUp);
+    const newLevel = trig?.newLevel != null ? trig.newLevel : null;
+    const badge = trig ? (trig.badge ? tx(trig.badge) : leveledUp && newLevel != null ? t("升至 Lv.{level}", { level: newLevel }) : "") : "";
+    const kind = trig ? trig.kind : chip.type;
     const vaultKind = VAULT_DEFS[chip.cardId]?.kind;
     const className = [
       "ob-chip",
@@ -2318,7 +2345,7 @@ export default function Opening({
               <Coin size="md" />
             </span>
           )}
-          {t && (
+          {trig && (
             <span className={"ob-chip-kind is-" + kind}>
               {kind === "vault" ? (
                 <VaultGlyph kind={vaultKind} size={11} />
@@ -2332,7 +2359,7 @@ export default function Opening({
         </span>
         <span className="ob-chip-body">
           <span className="ob-chip-head">
-            <b className="ob-chip-name">{chip.name || (chip.cardId ? `№ ${chip.cardId}` : "即时金币")}</b>
+            <b className="ob-chip-name">{chip.name || (chip.cardId ? `№ ${chip.cardId}` : t("即时金币"))}</b>
             {leveledUp && newLevel != null && <span className="ob-chip-lv">Lv.{newLevel}</span>}
           </span>
           {deltaText && <em className="ob-chip-delta">{deltaText}</em>}
@@ -2344,13 +2371,13 @@ export default function Opening({
                 aria-valuemin={0}
                 aria-valuemax={Number(progress.max) || 0}
                 aria-valuenow={Number(progress.value) || 0}
-                aria-valuetext={progress.text || undefined}
-                aria-label={`${chip.name || "进度"} 进度`}
+                aria-valuetext={progress.text ? tx(progress.text) : undefined}
+                aria-label={t("{name} 进度", { name: chip.name || t("进度") })}
               >
                 <i className="ob-chip-fill" />
                 <i className="ob-chip-base" />
               </span>
-              {progress.text && <span className="ob-chip-progress">{progress.text}</span>}
+              {progress.text && <span className="ob-chip-progress">{tx(progress.text)}</span>}
             </span>
           )}
           {chip.rewards.length > 0 && (
@@ -2419,9 +2446,9 @@ export default function Opening({
           style={{ "--dust": fill.toFixed(3) }}
         >
           <DustGlyph size={13} />
-          <b className="ob-dust-gain">+{record.grams} 克</b>
+          <b className="ob-dust-gain">{t("+{grams} 克", { grams: record.grams })}</b>
           {record.burst ? (
-            <span className="ob-dust-total">满袋兑现！</span>
+            <span className="ob-dust-total">{t("满袋兑现！")}</span>
           ) : total != null ? (
             <span className="ob-dust-total">
               <span className="ob-dust-meter" aria-hidden="true">
@@ -2447,16 +2474,16 @@ export default function Opening({
         className={`ob-salvage-btn is-${state}${extra}`}
         disabled={state === "pending"}
         aria-busy={state === "pending" || undefined}
-        aria-label={`把这张重复的 ${item.card.name} 分解成金粉`}
+        aria-label={t("把这张重复的 {name} 分解成金粉", { name: item.card.name })}
         onClick={(e) => handleSalvage(index, e.currentTarget)}
       >
         <DustGlyph size={13} />
         <span>
           {state === "pending"
-            ? "分解中…"
+            ? t("分解中…")
             : state === "error"
-              ? "分解失败 · 重试"
-              : "分解成金粉"}
+              ? t("分解失败 · 重试")
+              : t("分解成金粉")}
         </span>
       </button>
     );
@@ -2469,9 +2496,9 @@ export default function Opening({
   const finalDock = step === "cards" && done && beat === "final";
   const tutorialActive = finalDock && hasToraemon && (tutorialStep === "open" || tutorialStep === "place");
   const milestoneHint = isMilestonePassbook
-    ? "放进 Book!，在工作台随时翻看奇运积蓄与底运"
+    ? t("放进 Book!，在工作台随时翻看奇运积蓄与底运")
     : isMilestoneDice
-      ? "放进 Book!，在工作台直接进入 3D 风险骰子赌台"
+      ? t("放进 Book!，在工作台直接进入 3D 风险骰子赌台")
       : "";
   const placeInBook = (cardId = null) => {
     // Settle the opening (clears its recovery record, credits held coins),
@@ -2486,14 +2513,14 @@ export default function Opening({
   };
   const placeBlock = tutorialActive ? (
     <div className="ob-place">
-      <GuideHint text="把它拖进 Book!，它会为你攒金币" arrow="down" className="ob-place-hint" />
+      <GuideHint text={t("把它拖进 Book!，它会为你攒金币")} arrow="down" className="ob-place-hint" />
       <button
         type="button"
         className={guideClass(true, "gi-btn gi-btn--lg ob-place-cta")}
         onClick={() => placeInBook(TORAEMON_CARD_ID)}
       >
         <BookDeckGlyph size={20} />
-        <span>放入 Book!</span>
+        <span>{t("放入 Book!")}</span>
       </button>
     </div>
   ) : null;
@@ -2676,10 +2703,10 @@ export default function Opening({
           aria-disabled={isAnimating}
           aria-label={
             isRevealed
-              ? `放大查看 ${item.card.name}`
+              ? t("放大查看 {name}", { name: item.card.name })
               : layout.spill
-                ? `翻开${item.spillTag?.label || "叠张"}卡牌`
-                : `翻开第 ${i + 1} 张卡`
+                ? t("翻开{tag}卡牌", { tag: t(item.spillTag?.label || "叠张") })
+                : t("翻开第 {n} 张卡", { n: i + 1 })
           }
           onClick={handleCardActivate}
           onPointerDown={(e) => !isAnimating && e.currentTarget.classList.add("is-pressed")}
@@ -2715,7 +2742,7 @@ export default function Opening({
               {/* Neutral Spoiler-Free Card Back (0deg; hidden once revealed) */}
               <div className="hs-face hs-face-back" aria-hidden={isRevealed}>
                 <CardBack
-                  hint={isSealed ? "点击翻开" : ""}
+                  hint={isSealed ? t("点击翻开") : ""}
                   compact
                 />
                 {phase === "charging" && (
@@ -2757,28 +2784,28 @@ export default function Opening({
         {layout.spill && item.spillTag && (
           <span className={`ob-spill-tag is-${item.spillTag.tone}`} aria-hidden="true">
             {item.spillTag.tone === "extra" ? <SpillGlyph size={12} /> : <i className="gi-sparkle" />}
-            {item.spillTag.label}
+            {t(item.spillTag.label)}
           </span>
         )}
         {isRevealed && newFlags[i] && (
-          <span className="ob-new-tag" aria-label="首次收录">新</span>
+          <span className="ob-new-tag" aria-label={t("首次收录")}>{t("新")}</span>
         )}
         {isRevealed && (dupGain > 0 || Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) > 0 || v5Sub || renderSalvage(i)) && (
           <div className="fan-under">
             {dupGain > 0 && (
               <span className="gi-buff-chip is-leaf" style={{ minHeight: 24, fontSize: 11 }}>
                 {leveledUp
-                  ? `Lv.${newLevel} 升阶!`
+                  ? t("Lv.{level} 升阶!", { level: newLevel })
                   : item.isStereo
-                    ? `立体全幅 · EXP +${dupGain}`
+                    ? t("立体全幅 · EXP +{exp}", { exp: dupGain })
                   : item.isAlt && dupGain >= 6
-                    ? `全幅异画 · EXP +${dupGain}`
-                    : `重复卡 · EXP +${dupGain}`}
+                    ? t("全幅异画 · EXP +{exp}", { exp: dupGain })
+                    : t("重复卡 · EXP +{exp}", { exp: dupGain })}
               </span>
             )}
             {Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) > 0 && (
               <span className="gi-buff-chip is-sun" style={{ minHeight: 24, fontSize: 11 }}>
-                <Coin size="xs" /> 满级返还 +{Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund)}
+                <Coin size="xs" /> {t("满级返还 +{coins}", { coins: Number(item.entry?.overflowRefundCoins ?? item.entry?.overflowRefund) })}
               </span>
             )}
             {v5Sub && <SubAffixChip affix={v5Sub} size="sm" showText />}
@@ -2796,10 +2823,11 @@ export default function Opening({
         <div className={"cast-row is-luck is-floor" + (luckShown ? "" : " is-veiled")}>
           <span className="cast-row-icon"><GreedRingGlyph size={20} /></span>
           <span className="cast-row-main">
-            <b>{opening.consumedMaxLuck ? "大吉兑现" : "奇运回涌"}</b>
+            <b>{opening.consumedMaxLuck ? t("大吉兑现") : t("奇运回涌")}</b>
             <span className="ofb-relics">
               {opening.floorContributors.map((relic) => {
                 const poppedBonus = bouncedRelicMap[relic.id];
+                const relicName = byId?.get(String(relic.id))?.name || tx(relic.name);
                 return (
                   <span
                     key={relic.id}
@@ -2808,9 +2836,9 @@ export default function Opening({
                       (bouncingRelicId === relic.id ? " is-bouncing" : "") +
                       (poppedBonus ? " has-bounced" : "")
                     }
-                    title={`${relic.name}：清空后奇运回涌 +${luckPct(relic.bonus)}`}
+                    title={t("{name}：清空后奇运回涌 +{pct}", { name: relicName, pct: luckPct(relic.bonus) })}
                   >
-                    <img src={thumbURL(relic.id, "normal")} alt={relic.name} width="20" height="28" />
+                    <img src={thumbURL(relic.id, "normal")} alt={relicName} width="20" height="28" />
                     <em>+{luckPct(relic.bonus)}</em>
                   </span>
                 );
@@ -2828,11 +2856,11 @@ export default function Opening({
       <div className={"cast-row is-luck" + (jackpot ? " is-jackpot" : "") + (luckShown ? "" : " is-veiled")}>
         <span className="cast-row-icon"><GreedRingGlyph size={20} /></span>
         <span className="cast-row-main">
-          <b>{opening.consumedMaxLuck ? "大吉降临" : opening.hitJackpot ? "鸿运已至" : "奇运积蓄"}</b>
+          <b>{opening.consumedMaxLuck ? t("大吉降临") : opening.hitJackpot ? t("鸿运已至") : t("奇运积蓄")}</b>
           {jackpot ? (
-            <small>{opening.consumedMaxLuck ? "奇运积蓄已兑现归零" : "奇运积蓄重归起点"}</small>
+            <small>{opening.consumedMaxLuck ? t("奇运积蓄已兑现归零") : t("奇运积蓄重归起点")}</small>
           ) : !luckShown ? (
-            <small>把 013 幸运存折放进 Book! 才能看清</small>
+            <small>{t("把 013 幸运存折放进 Book! 才能看清")}</small>
           ) : (
             <span className="cast-meter" style={{ "--from": clamp01(((Number(opening.luck) || 0) - (Number(opening.luckDelta) || 0)) / 100), "--to": clamp01((Number(opening.luck) || 0) / 100) }}>
               <i />
@@ -2862,16 +2890,16 @@ export default function Opening({
             {row.complete ? <Check size={18} strokeWidth={3} /> : <StoryIcon name={theme.icon} size={18} />}
           </span>
           <span className="cast-row-main">
-            <b>{row.name}</b>
+            <b>{tx(row.name)}</b>
             <span className="cast-meter"><i /></span>
           </span>
           <strong className="cast-row-num">
             {row.after}<small>/{row.total}</small>
           </strong>
           {row.rewarded ? (
-            <span className="cast-stamp is-sun">获赠全幅</span>
+            <span className="cast-stamp is-sun">{t("获赠全幅")}</span>
           ) : row.complete ? (
-            <span className="cast-stamp">集齐</span>
+            <span className="cast-stamp">{t("集齐")}</span>
           ) : null}
         </div>
       );
@@ -2883,10 +2911,10 @@ export default function Opening({
             <img src={getPackImageUrl(packArtId(row.packId), 128)} alt="" width="34" height="48" decoding="async" />
           </span>
           <span className="cast-row-main">
-            <b>{packTitle(row.packId)}</b>
-            <small>新卡包已上架</small>
+            <b>{tx(packTitle(row.packId))}</b>
+            <small>{t("新卡包已上架")}</small>
           </span>
-          <span className="cast-stamp is-sun">解锁</span>
+          <span className="cast-stamp is-sun">{t("解锁")}</span>
         </div>
       );
     }
@@ -2904,33 +2932,33 @@ export default function Opening({
                 {castItem.card.rank && castItem.card.rank !== "—" ? castItem.card.rank : "?"}
               </span>
               <h3>{castItem.card.name}</h3>
-              {newFlags[castIdx] && <span className="cast-new">新</span>}
+              {newFlags[castIdx] && <span className="cast-new">{t("新")}</span>}
               {castItem.isStereo ? (
-                <span className="cast-stereo"><RainbowPrismGlyph size={11} />立体全幅</span>
+                <span className="cast-stereo"><RainbowPrismGlyph size={11} />{t("立体全幅")}</span>
               ) : castItem.isAlt && (
-                <span className="cast-alt"><Sparkles size={11} aria-hidden="true" />全幅异画</span>
+                <span className="cast-alt"><Sparkles size={11} aria-hidden="true" />{t("全幅异画")}</span>
               )}
             </header>
             {castPrimary ? (
               <div style={{ display: "grid", gap: 6 }}>
                 <p className="cast-quiet" style={{ margin: 0 }}>
-                  <b>{castPrimary.name}</b>：<CoinText text={castPrimary.effectLine} />
+                  <b>{tx(castPrimary.name)}</b>{lang === "en" ? ": " : "："}<CoinText text={castPrimary.effectLine} />
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                   {Number(castItem.entry?.dupExpGain) > 0 && (
                     <span className="gi-buff-chip is-leaf">
                       {castItem.entry?.leveledUp
-                        ? `Lv.${castItem.entry?.newLevel || 2} 升阶达成!`
+                        ? t("Lv.{level} 升阶达成!", { level: castItem.entry?.newLevel || 2 })
                         : castItem.isStereo
-                          ? `立体全幅 · EXP +${castItem.entry.dupExpGain}`
+                          ? t("立体全幅 · EXP +{exp}", { exp: castItem.entry.dupExpGain })
                           : castItem.isAlt
-                          ? `全幅异画 · EXP +${castItem.entry.dupExpGain}`
-                          : `重复卡 · EXP +${castItem.entry.dupExpGain}`}
+                          ? t("全幅异画 · EXP +{exp}", { exp: castItem.entry.dupExpGain })
+                          : t("重复卡 · EXP +{exp}", { exp: castItem.entry.dupExpGain })}
                     </span>
                   )}
                   {Number(castItem.entry?.overflowRefundCoins ?? castItem.entry?.overflowRefund) > 0 && (
                     <span className="gi-buff-chip is-sun">
-                      <Coin size="xs" /> 满级返还 +{Number(castItem.entry?.overflowRefundCoins ?? castItem.entry?.overflowRefund)}
+                      <Coin size="xs" /> {t("满级返还 +{coins}", { coins: Number(castItem.entry?.overflowRefundCoins ?? castItem.entry?.overflowRefund) })}
                     </span>
                   )}
                   {castSubAffix && <SubAffixChip affix={castSubAffix} size="md" showText />}
@@ -2941,11 +2969,11 @@ export default function Opening({
                 <div className="rab-head">
                   <span className="rab-kind">
                     <Sparkles size={11} aria-hidden="true" />
-                    {castEffect.kindLabel}
+                    {tx(castEffect.kindLabel)}
                   </span>
-                  <strong>{castEffect.title}</strong>
+                  <strong>{tx(castEffect.title)}</strong>
                 </div>
-                <p>{castEffect.unlockNotice || castEffect.summary}</p>
+                <p><CoinText text={castEffect.unlockNotice || castEffect.summary} /></p>
               </div>
             ) : (
               <p className="cast-quiet">{castItem.card.description}</p>
@@ -2957,7 +2985,7 @@ export default function Opening({
             <div className="cast-page is-links" key="links">
               <header className="cast-head is-section">
                 {hasBookTrigger ? <BookDeckGlyph size={18} /> : <i className="gi-sparkle" aria-hidden="true" />}
-                <h3>{hasBookTrigger ? "Book! 联动" : "即时收获"}</h3>
+                <h3>{hasBookTrigger ? t("Book! 联动") : t("即时收获")}</h3>
               </header>
               <ol className="cast-chips">{bookChips.slice(0, linkShown).map(renderChip)}</ol>
             </div>
@@ -2966,7 +2994,7 @@ export default function Opening({
             <div className="cast-page is-collect" key="collect">
               <header className="cast-head is-section">
                 <i className="gi-sparkle" aria-hidden="true" />
-                <h3>收藏进度</h3>
+                <h3>{t("收藏进度")}</h3>
               </header>
               <div className="cast-rows">
                 {collectItems.slice(0, collectShown).map(renderCollectRow)}
@@ -3009,24 +3037,24 @@ export default function Opening({
     !milestoneHint && leadNewBookCard && onPlaceInBook
       ? newBookHaulCards.length > 1
         ? bookHasEmptySpace
-          ? `获得 ${newBookHaulCards.length} 张新秘宝 · 去 Book! 拖入出战格生效`
-          : `获得 ${newBookHaulCards.length} 张新秘宝 · 可去 Book! 拖入替换出战卡`
+          ? t("获得 {count} 张新秘宝 · 去 Book! 拖入出战格生效", { count: newBookHaulCards.length })
+          : t("获得 {count} 张新秘宝 · 可去 Book! 拖入替换出战卡", { count: newBookHaulCards.length })
         : bookHasEmptySpace
-          ? `获得新秘宝「${leadNewBookCard.name}」· 去 Book! 拖入出战格生效`
-          : `获得新秘宝「${leadNewBookCard.name}」· 可去 Book! 拖入替换出战卡`
+          ? t("获得新秘宝「{name}」· 去 Book! 拖入出战格生效", { name: leadNewBookCard.name })
+          : t("获得新秘宝「{name}」· 可去 Book! 拖入替换出战卡", { name: leadNewBookCard.name })
       : "";
   const haulNewCount = haulCards.filter((h) => h.isNew).length;
   const haulStereoCount = haulCards.filter((h) => h.isStereo).length;
   const haulAltCount = haulCards.filter((h) => h.item.isAlt && !h.isStereo).length;
   const haulPanel = finalDock && haulCards.length > 0 ? (
-    <section className="ob-haul" aria-label="本包收获">
+    <section className="ob-haul" aria-label={t("本包收获")}>
       <header className="ob-haul-head">
-        <h3>本包收获</h3>
+        <h3>{t("本包收获")}</h3>
         <span className="ob-haul-tally">
-          <b>{haulCards.length}</b> 张
-          {haulNewCount > 0 && <em className="is-new">新 {haulNewCount}</em>}
-          {haulAltCount > 0 && <em className="is-alt">异画 {haulAltCount}</em>}
-          {haulStereoCount > 0 && <em className="is-stereo">立体全幅 {haulStereoCount}</em>}
+          <b>{haulCards.length}</b> {t("张")}
+          {haulNewCount > 0 && <em className="is-new">{t("新 {count}", { count: haulNewCount })}</em>}
+          {haulAltCount > 0 && <em className="is-alt">{t("异画 {count}", { count: haulAltCount })}</em>}
+          {haulStereoCount > 0 && <em className="is-stereo">{t("立体全幅 {count}", { count: haulStereoCount })}</em>}
         </span>
       </header>
       <ol className="ob-haul-cards">
@@ -3042,7 +3070,7 @@ export default function Opening({
                   playClick();
                   onInspect?.(item.card, item.isStereo ? "stereo" : item.entry.variant);
                 }}
-                aria-label={`查看 ${item.card.name}`}
+                aria-label={t("查看 {name}", { name: item.card.name })}
               >
                 <span className={"ob-haul-thumb" + (h.isStereo ? " is-stereo" : "")} aria-hidden="true">
                   {h.isStereo ? (
@@ -3055,29 +3083,29 @@ export default function Opening({
                 <span className="ob-haul-body">
                   <span className="ob-haul-name">
                     <b>{item.card.name}</b>
-                    {h.isNew && <span className="cast-new" aria-label="首次收录">新</span>}
-                    {h.isStereo ? <span className="cast-stereo">立体全幅</span> : item.isAlt && <span className="cast-alt">全幅异画</span>}
+                    {h.isNew && <span className="cast-new" aria-label={t("首次收录")}>{t("新")}</span>}
+                    {h.isStereo ? <span className="cast-stereo">{t("立体全幅")}</span> : item.isAlt && <span className="cast-alt">{t("全幅异画")}</span>}
                     {h.canDragIntoBook && (
                       <span className="ob-haul-book-pill">
                         <BookDeckGlyph size={11} />
-                        可拖入 Book!
+                        {t("可拖入 Book!")}
                       </span>
                     )}
-                    {item.spillTag && <span className={`ob-haul-spill is-${item.spillTag.tone}`}>{item.spillTag.label}</span>}
+                    {item.spillTag && <span className={`ob-haul-spill is-${item.spillTag.tone}`}>{t(item.spillTag.label)}</span>}
                   </span>
                   {h.primary ? (
                     <span className="ob-haul-affix">
-                      <i>{h.primary.name && h.primary.name !== item.card.name ? h.primary.name : "效果"}</i>
+                      <i>{h.primary.name && h.primary.name !== item.card.name ? tx(h.primary.name) : t("效果")}</i>
                       <span><CoinText text={h.primary.effectLine} /></span>
                     </span>
                   ) : h.effect ? (
                     <span className="ob-haul-affix is-effect">
-                      <i>{h.effect.kindLabel}</i>
-                      <span>{h.effect.title}</span>
+                      <i>{tx(h.effect.kindLabel)}</i>
+                      <span>{tx(h.effect.title)}</span>
                     </span>
                   ) : (
                     <span className="ob-haul-affix is-quiet">
-                      <span>收入图鉴 · 推进系列收藏</span>
+                      <span>{t("收入图鉴 · 推进系列收藏")}</span>
                     </span>
                   )}
                   {(h.sub || h.dupGain > 0 || h.refund > 0) && (
@@ -3085,12 +3113,12 @@ export default function Opening({
                       {h.sub && <SubAffixChip affix={h.sub} size="sm" showText />}
                       {h.dupGain > 0 && (
                         <span className={"ob-haul-tag is-grow" + (h.leveledUp ? " is-level" : "")}>
-                          {h.leveledUp ? `升到 Lv.${h.newLevel}` : `EXP +${h.dupGain}`}
+                          {h.leveledUp ? t("升到 Lv.{level}", { level: h.newLevel }) : `EXP +${h.dupGain}`}
                         </span>
                       )}
                       {h.refund > 0 && (
                         <span className="ob-haul-tag is-coins">
-                          <Coin size="xs" />+{fmt(h.refund)}
+                          <Coin size="xs" />+{fmtNum(h.refund)}
                         </span>
                       )}
                     </span>
@@ -3106,7 +3134,7 @@ export default function Opening({
           <div className="ob-haul-sr-head">
             <h4>
               <TrophyCupGlyph size={15} />
-              系列集齐奖励 · 获赠全幅异画
+              {t("系列集齐奖励 · 获赠全幅异画")}
             </h4>
             <button
               type="button"
@@ -3116,7 +3144,7 @@ export default function Opening({
                 setSeriesRewardReplay(true);
               }}
             >
-              查看奖励页
+              {t("查看奖励页")}
             </button>
           </div>
           <ul className="ob-haul-sr-list">
@@ -3132,7 +3160,7 @@ export default function Opening({
                       playClick();
                       onInspect?.(rCard, "alt");
                     }}
-                    aria-label={`查看系列集齐奖励 ${rCard.name} 全幅异画`}
+                    aria-label={t("查看系列集齐奖励 {name} 全幅异画", { name: rCard.name })}
                   >
                     <span className="ob-haul-thumb" aria-hidden="true">
                       <img src={thumbURL(rCard.id, "alt")} alt="" width="44" height="62" loading="lazy" decoding="async" />
@@ -3143,12 +3171,12 @@ export default function Opening({
                     <span className="ob-haul-body">
                       <span className="ob-haul-name">
                         <b>{rCard.name}</b>
-                        <span className="cast-alt"><AffixPrismGlyph size={11} />全幅异画</span>
-                        <span className="ob-haul-sr-badge">{reward.seriesName}</span>
+                        <span className="cast-alt"><AffixPrismGlyph size={11} />{t("全幅异画")}</span>
+                        <span className="ob-haul-sr-badge">{tx(reward.seriesName)}</span>
                       </span>
                       <span className="ob-haul-affix is-effect">
-                        <i>系列集齐</i>
-                        <span>{reward.isNewAlt ? "首次集齐获赠 · 解锁本系列全幅异画" : "首次集齐获赠 · 本系列全幅异画 +1"}</span>
+                        <i>{t("系列集齐")}</i>
+                        <span>{reward.isNewAlt ? t("首次集齐获赠 · 解锁本系列全幅异画") : t("首次集齐获赠 · 本系列全幅异画 +1")}</span>
                       </span>
                     </span>
                   </button>
@@ -3160,13 +3188,13 @@ export default function Opening({
       )}
       {bookChips.length > 0 && (
         <div className="ob-haul-section">
-          <h4>{hasBookTrigger ? "Book! 联动" : "即时收获"}</h4>
+          <h4>{hasBookTrigger ? t("Book! 联动") : t("即时收获")}</h4>
           <ol className="cast-chips ob-haul-chips">{bookChips.map((chip, k) => renderChip(chip, k, true))}</ol>
         </div>
       )}
       {(collectItems.length > 0 || hasLuckRow) && (
         <div className="ob-haul-section">
-          <h4>收藏进度</h4>
+          <h4>{t("收藏进度")}</h4>
           <div className="cast-rows">
             {collectItems.map(renderCollectRow)}
             {hasLuckRow && renderLuckRow()}
@@ -3187,8 +3215,8 @@ export default function Opening({
       <button
         type="button"
         className="ob-cast-skip"
-        aria-label="跳过本段播报"
-        title="跳过"
+        aria-label={t("跳过本段播报")}
+        title={t("跳过")}
         onClick={(e) => {
           e.stopPropagation();
           playClick();
@@ -3203,7 +3231,7 @@ export default function Opening({
   const settling = (step === "charging" && (opening.preview || (!slowArt && assets.status !== "error"))) ||
     step === "burst";
   const { requestClose, exitDialog } = useOpeningExit({
-    preview: opening.preview, done: finalDock, settling, onClose, Dialog,
+    preview: opening.preview, done: finalDock, settling, onClose, Dialog, lang,
   });
 
   return (
@@ -3225,7 +3253,7 @@ export default function Opening({
       style={flashAt ? { "--flash-x": `${flashAt.x}px`, "--flash-y": `${flashAt.y}px` } : undefined}
       role="dialog"
       aria-modal="true"
-      aria-label={meta.title + " · 拆包舞台"}
+      aria-label={t("{title} · 拆包舞台", { title: metaTitle })}
     >
       {/* Island Pop stage ground: violet night, spotlight disc, sparkles, flat sunburst */}
       {isStarter && firstArrival ? (
@@ -3244,7 +3272,7 @@ export default function Opening({
       <header className="opening-hud">
         <div className="opening-brand">
           <span className="opening-series">{meta.en}</span>
-          <h2>{meta.title}</h2>
+          <h2>{metaTitle}</h2>
         </div>
 
         <div className="opening-hud-right">
@@ -3256,10 +3284,10 @@ export default function Opening({
               (coinPopSeq > 0 ? (coinPopSeq % 2 === 1 ? " is-pop-a" : " is-pop-b") : "") +
               (coinCollecting ? " is-collecting" : "")
             }
-            aria-label={`当前金币 ${coins}`}
+            aria-label={t("当前金币 {coins}", { coins })}
           >
             <Coin size="sm" />
-            <strong>{fmt(coins)}</strong>
+            <strong>{fmtNum(coins)}</strong>
           </div>
 
           <button
@@ -3271,7 +3299,7 @@ export default function Opening({
               playClick();
               requestClose();
             }}
-            aria-label="关闭开包舞台"
+            aria-label={t("关闭开包舞台")}
           >
             <X size={20} />
           </button>
@@ -3330,7 +3358,7 @@ export default function Opening({
             "--splash-accent-2": raritySplash.accent2,
             "--splash-ms": `${raritySplash.durationMs}ms`,
           }}
-          aria-label={`${raritySplash.code} ${raritySplash.title}，轻点直接翻面`}
+          aria-label={t("{code} {title}，轻点直接翻面", { code: raritySplash.code, title: raritySplash.title })}
           onClick={() => executeFlip(raritySplash.index)}
         >
           <span className="gi-splash-pillar" aria-hidden="true" />
@@ -3357,7 +3385,7 @@ export default function Opening({
             <strong className="gi-splash-code">{raritySplash.code}</strong>
             <span className="gi-splash-title">{raritySplash.title}</span>
           </span>
-          <span className="gi-splash-skip">轻点屏幕立即揭晓</span>
+          <span className="gi-splash-skip">{t("轻点屏幕立即揭晓")}</span>
         </button>
       )}
 
@@ -3390,8 +3418,8 @@ export default function Opening({
               <div className="tear-guide-track">
                 <Scissors size={14} className="tear-scissor-icon" />
                 <span>{opening.preview
-                  ? opening.expectedCost === 0 ? "横向撕开才使用赠包" : "横向撕开才扣费，关闭可取消"
-                  : "轻点或横向撕开"}</span>
+                  ? opening.expectedCost === 0 ? t("横向撕开才使用赠包") : t("横向撕开才扣费，关闭可取消")
+                  : t("轻点或横向撕开")}</span>
                 <ChevronsRight size={15} className="tear-chevron-anim" />
               </div>
               <div className="tear-meter" aria-hidden="true">
@@ -3401,17 +3429,17 @@ export default function Opening({
 
             {step === "charging" && slowArt && assets.status === "loading" && (
               <div className="opening-asset-readiness" role="status">
-                <strong>{opening.preview ? "正在确认开包…" : "已保存开包结果，正在载入卡面"}</strong>
+                <strong>{opening.preview ? t("正在确认开包…") : t("已保存开包结果，正在载入卡面")}</strong>
                 {!opening.preview && <span>{assets.loaded} / {assets.total}</span>}
                 <div className="readiness-progress"><i style={{ transform: `scaleX(${assetProgress})` }} /></div>
               </div>
             )}
             {step === "charging" && assets.status === "error" && (
               <div className="opening-asset-readiness state-error" role="alert" aria-live="polite">
-                <strong>卡面加载中断</strong>
-                <span>{assets.error || "请检查网络后重试"}</span>
+                <strong>{t("卡面加载中断")}</strong>
+                <span>{tx(assets.error) || t("请检查网络后重试")}</span>
                 <button type="button" className="gi-btn gi-btn--sm gi-btn--paper readiness-retry" onClick={retryOpeningAssets}>
-                  <RotateCcw size={14} /> 重新载入卡面
+                  <RotateCcw size={14} /> {t("重新载入卡面")}
                 </button>
               </div>
             )}
@@ -3435,9 +3463,17 @@ export default function Opening({
                   {extraNotice.tone === "extra" ? <SpillGlyph size={17} /> : <i className="gi-sparkle" />}
                 </span>
                 <span className="ob-extra-copy">
-                  <span className="ob-extra-tag">{extraNotice.tagLabel}触发</span>
+                  <span className="ob-extra-tag">{t("{tag}触发", { tag: t(extraNotice.tagLabel) })}</span>
                   <strong className="ob-extra-text">
-                    触发了{formatEffectSource(extraNotice.source)}效果，{extraNotice.verb}额外 {extraNotice.count} 张卡牌！
+                    {extraNotice.tone === "born"
+                      ? t("触发了{source}效果，诞生额外 {count} 张卡牌！", {
+                          source: formatEffectSource(extraNotice.source, lang, t),
+                          count: extraNotice.count,
+                        })
+                      : t("触发了{source}效果，获得额外 {count} 张卡牌！", {
+                          source: formatEffectSource(extraNotice.source, lang, t),
+                          count: extraNotice.count,
+                        })}
                   </strong>
                 </span>
               </div>
@@ -3453,12 +3489,12 @@ export default function Opening({
         {step !== "cards" ? (
           step === "sealed" && opening.preview ? (
             <button type="button" className="gi-btn gi-btn--lg dock-cta" onClick={triggerAutoRip}>
-              {opening.expectedCost === 0 ? "免费撕开" : <>撕开并支付 <Coin size="sm" /> {opening.expectedCost}</>}
+              {opening.expectedCost === 0 ? t("免费撕开") : <>{t("撕开并支付")} <Coin size="sm" /> {opening.expectedCost}</>}
             </button>
           ) : step === "charging" && assets.status === "error" ? (
             <div className="opening-dock-status" role="status" aria-live="polite">
               <button type="button" className="gi-btn gi-btn--sm gi-btn--paper readiness-retry" onClick={retryOpeningAssets}>
-                <RotateCcw size={14} /> 重新载入卡面
+                <RotateCcw size={14} /> {t("重新载入卡面")}
               </button>
             </div>
           ) : null
@@ -3473,7 +3509,7 @@ export default function Opening({
               }}
             >
               <Sparkles size={16} />
-              <span>依次全部翻开</span>
+              <span>{t("依次全部翻开")}</span>
             </button>
           ) : null
         ) : tutorialActive ? (
@@ -3486,7 +3522,7 @@ export default function Opening({
                 onClose?.();
               }}
             >
-              <span>稍后再放</span>
+              <span>{t("稍后再放")}</span>
             </button>
             {placeBlock}
           </div>
@@ -3494,15 +3530,15 @@ export default function Opening({
           <div className="dock-final">
             {(milestoneHint || newBookHint || shareImageError) && (
               <p className="dock-hint" role={shareImageError ? "alert" : undefined}>
-                {shareImageError ? "图片生成失败，请重试" : milestoneHint || newBookHint}
+                {shareImageError ? t("图片生成失败，请重试") : milestoneHint || newBookHint}
               </p>
             )}
             <div className="dock-actions">
               <button
                 type="button"
                 className="gi-icon-btn dock-share"
-                aria-label="分享开包图片"
-                title="分享"
+                aria-label={t("分享开包图片")}
+                title={t("分享")}
                 disabled={sharingImage}
                 onClick={handleShareImage}
               >
@@ -3515,7 +3551,7 @@ export default function Opening({
                   onClick={() => placeInBook(leadNewBookCard.id)}
                 >
                   <BookDeckGlyph size={17} />
-                  <span>{bookHasEmptySpace || isMilestone ? "拖入 Book!" : "去 Book! 换上"}</span>
+                  <span>{bookHasEmptySpace || isMilestone ? t("拖入 Book!") : t("去 Book! 换上")}</span>
                 </button>
               )}
               {isStarter || isMilestone || !packConfig || !onBuyAgain ? (
@@ -3528,7 +3564,7 @@ export default function Opening({
                   }}
                 >
                   <Check size={17} />
-                  <span>收下</span>
+                  <span>{t("收下")}</span>
                 </button>
               ) : (
                 <>
@@ -3540,7 +3576,7 @@ export default function Opening({
                       onClose?.();
                     }}
                   >
-                    <span>收下</span>
+                    <span>{t("收下")}</span>
                   </button>
                   <button
                     type="button"
@@ -3552,7 +3588,7 @@ export default function Opening({
                     }}
                   >
                     <RotateCcw size={16} />
-                    <span>{fullArtComplete ? "全幅已收齐" : stereoArtComplete ? "立体全幅已收齐" : busy ? "取包中…" : buyAgainFreeCount > 0 ? `免费再开 ×${buyAgainFreeCount}` : "再来一包"}</span>
+                    <span>{fullArtComplete ? t("全幅已收齐") : stereoArtComplete ? t("立体全幅已收齐") : busy ? t("取包中…") : buyAgainFreeCount > 0 ? t("免费再开 ×{count}", { count: buyAgainFreeCount }) : t("再来一包")}</span>
                     {!fullArtComplete && !stereoArtComplete && buyAgainFreeCount <= 0 && (
                       <span className="dock-cost">
                         <Coin size="sm" />
@@ -3570,9 +3606,9 @@ export default function Opening({
 
       {shareImageModal && (
         <ImageShareModal
-          title={`${meta.title} · 开卡图片`}
+          title={t("{title} · 开卡图片", { title: metaTitle })}
           fileName={shareImageModal.fileName}
-          shareTitle={`贪婪之岛 · ${meta.title} 开卡图片`}
+          shareTitle={t("贪婪之岛 · {title} 开卡图片", { title: metaTitle })}
           shareText={formatOpeningShareText({ opening, resolvedCards })}
           blob={shareImageModal.blob}
           dataUrl={shareImageModal.dataUrl}

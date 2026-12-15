@@ -1,4 +1,6 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useI18n } from "../../i18n/react.jsx";
+import "../../i18n/dict-ui-book.js";
 
 /* ============================================================================
  * BINDER PAGER — real page turning for the collection half of Book!.
@@ -33,6 +35,7 @@ const BinderPager = forwardRef(function BinderPager(
   },
   ref,
 ) {
+  const { t, tx } = useI18n();
   const rootRef = useRef(null);
   const leafRefs = useRef(new Map());
   const castRef = useRef(null);
@@ -288,8 +291,8 @@ const BinderPager = forwardRef(function BinderPager(
       onClickCapture={onClickCapture}
       onWheel={onWheel}
       role="region"
-      aria-roledescription="翻页书"
-      aria-label={`${label} · 第 ${index + 1} / ${count} 页`}
+      aria-roledescription={t("翻页书")}
+      aria-label={t("{label} · 第 {page} / {count} 页", { label: tx(label), page: index + 1, count })}
     >
       {roles.map(({ i, role, live, z }) => (
         <div

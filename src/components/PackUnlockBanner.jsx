@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useI18n } from "../i18n/react.jsx";
 import { PackArt, packTitle } from "./Pack";
 import { Coins } from "./Coin";
 import { BrokenPadlockGlyph } from "./IslandGlyphs";
@@ -110,6 +111,7 @@ export default function PackUnlockBanner({ entry = null, entries = null, onOpenN
 }
 
 function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
+  const { lang, t, tx } = useI18n();
   // Frozen at mount: the queue drains one ack at a time while the player's
   // choice is pending, and the ceremony must not re-run or re-title meanwhile.
   const [{ entry, all }] = useState(() => ({ entry: liveEntry, all: liveAll }));
@@ -123,7 +125,7 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
   const pendingRef = useRef(null);
   const mountedRef = useRef(true);
 
-  const title = packTitle(entry.id, entry.name);
+  const title = tx(packTitle(entry.id, entry.name));
   const artId = packArtId(entry.id);
   const gifted = entry.gifted !== false;
   const others = (all || []).filter((e) => e.id !== entry.id);
@@ -277,16 +279,16 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
             NEW PACK
           </span>
           <h2 id="pub-title" className="pub-title">
-            {others.length > 0 ? `${others.length + 1} 款新卡包上架` : "新卡包上架"}
+            {others.length > 0 ? t("{count} 款新卡包上架", { count: others.length + 1 }) : t("新卡包上架")}
             <i aria-hidden="true">·</i>
             <b>{title}</b>
           </h2>
           {others.length > 0 && (
-            <span className="pub-more" aria-label={"同时上架：" + others.map((e) => packTitle(e.id, e.name)).join("、")}>
+            <span className="pub-more" aria-label={t("同时上架：{list}", { list: others.map((e) => tx(packTitle(e.id, e.name))).join(lang === "en" ? ", " : "、") })}>
               {others.map((e) => (
                 <span key={e.id} className={`pub-more-chip pk-${e.id}`}>
                   <img src={getPackImageUrl(packArtId(e.id), 128)} alt="" width="16" height="23" decoding="async" />
-                  {packTitle(e.id, e.name)}
+                  {tx(packTitle(e.id, e.name))}
                 </span>
               ))}
             </span>
@@ -294,18 +296,18 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
           {giftCount > 0 && (
             <span className="pub-gift">
               <img src={getPackImageUrl(artId, 128)} alt="" width="22" height="32" decoding="async" />
-              <b>{giftCount > 1 ? `送 ${giftCount} 包` : "送 1 包"}</b>
+              <b>{giftCount > 1 ? t("送 {count} 包", { count: giftCount }) : t("送 1 包")}</b>
             </span>
           )}
         </div>
-        {giftCount > 0 && <p className="pub-note">赠送的卡包已放进柜台，随时可拆</p>}
+        {giftCount > 0 && <p className="pub-note">{t("赠送的卡包已放进柜台，随时可拆")}</p>}
         {entry.id === "stereo_art" && (
-          <p className="pub-note">标价 <Coins value={entry.cost} /> · 每包必得一张未收录的立体全幅</p>
+          <p className="pub-note">{t("标价")} <Coins value={entry.cost} /> {t("· 每包必得一张未收录的立体全幅")}</p>
         )}
 
         {failed && (
           <p className="pub-error" role="alert">
-            没能完成，再试一次
+            {t("没能完成，再试一次")}
           </p>
         )}
 
@@ -319,7 +321,7 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
                 disabled={locked}
                 onClick={() => void run("open")}
               >
-                {pending === "open" ? "正在开封…" : `现在拆开${title}`}
+                {pending === "open" ? t("正在开封…") : t("现在拆开{title}", { title })}
               </button>
               <button
                 type="button"
@@ -327,7 +329,7 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
                 disabled={locked}
                 onClick={() => void run("later")}
               >
-                {pending === "later" ? "收进柜台…" : "稍后再拆"}
+                {pending === "later" ? t("收进柜台…") : t("稍后再拆")}
               </button>
             </>
           ) : (
@@ -338,7 +340,7 @@ function UnlockStage({ entry: liveEntry, all: liveAll, onOpenNow, onLater }) {
               disabled={locked}
               onClick={() => void run("later")}
             >
-              {pending ? "收进柜台…" : "收下"}
+              {pending ? t("收进柜台…") : t("收下")}
             </button>
           )}
         </div>

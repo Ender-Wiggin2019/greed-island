@@ -78,6 +78,9 @@ import {
 } from "../utils/sound";
 import { setLeaveGuard } from "../utils/leave-guard";
 import { acquireScrollLock } from "../utils/scroll-lock";
+import { t as translate } from "../i18n/index.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/affix.css";
 import "../styles/book-stage.css";
 import "../styles/greed-book.css";
@@ -138,8 +141,8 @@ function fallbackCard(id) {
 /** Toast for a tap on an undiscovered sleeve: event-only cards never come from packs. */
 function unknownHint(id, number) {
   return RESERVED_EVENT_CARD_IDS.has(String(id))
-    ? `№ ${number} 事件限定 · 只在冒险事件里出现`
-    : `№ ${number} 尚未收录 · 去魔法商店撕开卡包吧`;
+    ? translate("№ {number} 事件限定 · 只在冒险事件里出现", { number })
+    : translate("№ {number} 尚未收录 · 去魔法商店撕开卡包吧", { number });
 }
 
 /** 014 can cut owned, regular (non-event) slot cards only. */
@@ -218,6 +221,7 @@ function useFlip(rootRef, orderKey, enabled) {
 }
 
 function PageMeter({ layout, overflowCount = 0, nextUnlock, onLockedTap }) {
+  const { t } = useI18n();
   const { capacity, basePages, pagesUsed, requiredPages = pagesUsed, overCapacity = false } = layout;
   const beads = [];
   for (let i = 0; i < capacity; i += 1) {
@@ -232,12 +236,17 @@ function PageMeter({ layout, overflowCount = 0, nextUnlock, onLockedTap }) {
   }
   const full = overCapacity || overflowCount > 0;
   const overBy = Math.max(0, Number(requiredPages) - Number(capacity));
+  const meterAria =
+    t("页数 {used} / {capacity}", { used: fmtNum(pagesUsed), capacity }) +
+    (full
+      ? t("，需要 {req} 页", { req: fmtNum(requiredPages) }) + (overflowCount ? t("，{n} 张放不下", { n: overflowCount }) : "")
+      : "");
   return (
     <div
       className={"gb-meter" + (full ? " is-over" : pagesUsed >= capacity ? " is-full" : "")}
-      aria-label={`页数 ${fmtNum(pagesUsed)} / ${capacity}${full ? `，需要 ${fmtNum(requiredPages)} 页${overflowCount ? `，${overflowCount} 张放不下` : ""}` : ""}`}
+      aria-label={meterAria}
     >
-      <small className="gb-meter-label">页数</small>
+      <small className="gb-meter-label">{t("页数")}</small>
       <span className="gb-beads">
         {beads}
         {nextUnlock && capacity < BOOK_MAX_PAGES && (
@@ -245,7 +254,7 @@ function PageMeter({ layout, overflowCount = 0, nextUnlock, onLockedTap }) {
             type="button"
             className="gb-bead is-locked"
             onClick={onLockedTap}
-            aria-label={`再收录 ${nextUnlock.remaining} 种卡牌，多 1 页`}
+            aria-label={t("再收录 {n} 种卡牌，多 1 页", { n: nextUnlock.remaining })}
           >
             <BookClaspGlyph size={10} />
           </button>
@@ -255,13 +264,14 @@ function PageMeter({ layout, overflowCount = 0, nextUnlock, onLockedTap }) {
         {fmtNum(pagesUsed)}
         <small>/{capacity}</small>
       </b>
-      {overBy > 0 && <small className="gb-meter-over">+{fmtNum(overBy)}页</small>}
+      {overBy > 0 && <small className="gb-meter-over">{t("+{n} 页", { n: fmtNum(overBy) })}</small>}
     </div>
   );
 }
 
 /** A card in a battle-page pocket: art, edition finish, page tags, boost, growth + vault read-outs. */
 function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted, incoming }) {
+  const { t } = useI18n();
   const card = slot.card || fallbackCard(slot.cardId);
   const tier = getRarityTier(card);
   const showDock = !slot.overflow && (growth || vault);
@@ -289,21 +299,21 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
       {!slot.overflow && (boostPct > 0 || slot.free || slot.pageCost !== 1) && (
         <span className="gb-tags" aria-hidden="true">
           {boostPct > 0 && (
-            <span className="gb-tag is-boost" title={`效果增强 +${boostPct}%（词条与左边的卡）`}>
+            <span className="gb-tag is-boost" title={t("效果增强 +{pct}%（词条与左边的卡）", { pct: boostPct })}>
               <BoostChevronGlyph size={9} />
               {boostPct}%
             </span>
           )}
           {slot.free ? (
-            <span className="gb-tag is-free">不占页</span>
+            <span className="gb-tag is-free">{t("不占页")}</span>
           ) : slot.pageCost > 1 ? (
-            <span className="gb-tag is-heavy">占{fmtNum(slot.pageCost)}页</span>
+            <span className="gb-tag is-heavy">{t("占 {n} 页", { n: fmtNum(slot.pageCost) })}</span>
           ) : slot.pageCost < 1 ? (
-            <span className="gb-tag is-free">半页</span>
+            <span className="gb-tag is-free">{t("半页")}</span>
           ) : null}
         </span>
       )}
-      {slot.overflow && <span className="gb-stamp is-overflow">未生效</span>}
+      {slot.overflow && <span className="gb-stamp is-overflow">{t("未生效")}</span>}
       {showDock && (
         <span className="gb-dock">
           {vault && <VaultTag vault={vault} />}
@@ -316,6 +326,7 @@ function PocketCard({ slot, growth = null, vault = null, pipeSlot = null, lifted
 
 /** One sleeve on a collection page. `spellLeft` = remaining one-shot casts (null = unknown). */
 const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, guide, isNewGuide = false, spellLeft = null, severed, onPointerDown, onKeySelect, onDouble }) {
+  const { t, tx } = useI18n();
   if (!item) {
     return (
       <div className="gb-cell" aria-hidden="true">
@@ -334,12 +345,12 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
           data-sel=""
           onPointerDown={(e) => onPointerDown(e, item)}
           onClick={(e) => e.detail === 0 && onKeySelect(e, item)}
-          aria-label={`编号 ${card.number} 尚未收录${eventOnly ? " · 事件限定" : ""}`}
+          aria-label={eventOnly ? t("编号 {num} 尚未收录 · 事件限定", { num: card.number }) : t("编号 {num} 尚未收录", { num: card.number })}
         >
           <SleeveSilhouette />
           <span className="gb-unknown-no">№ {card.number}</span>
           <LockMark size={20} className="gb-unknown-lock" />
-          {eventOnly && <span className="gb-event-chip">事件限定</span>}
+          {eventOnly && <span className="gb-event-chip">{t("事件限定")}</span>}
           <SleeveShine />
         </button>
         <span className="gb-foot" aria-hidden="true">
@@ -374,8 +385,8 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
         onPointerDown={(e) => onPointerDown(e, item)}
         onClick={(e) => e.detail === 0 && onKeySelect(e, item)}
         onDoubleClick={() => onDouble(item)}
-        aria-label={`${card.name} · № ${card.number}${item.inDeck ? " · 出战中" : ""}${severed ? " · 已剪掉" : ""}${
-          isSpell && spellLeft != null ? ` · 剩余 ${spellLeft} 次` : ""
+        aria-label={`${card.name} · № ${card.number}${item.inDeck ? ` · ${t("出战中")}` : ""}${severed ? ` · ${t("已剪掉")}` : ""}${
+          isSpell && spellLeft != null ? ` · ${t("剩余 {n} 次", { n: spellLeft })}` : ""
         }`}
       >
         <span className="gb-sleeve-art" data-ed={item.equipped.map((a) => a.id).join(" ")}>
@@ -384,9 +395,9 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
         </span>
         <SleeveShine />
         {item.inDeck ? (
-          <span className="gb-ribbon">出战</span>
+          <span className="gb-ribbon">{t("出战")}</span>
         ) : isNewGuide ? (
-          <span className="gb-ribbon is-new-guide">新 · 拖入</span>
+          <span className="gb-ribbon is-new-guide">{t("新 · 拖入")}</span>
         ) : null}
         {severed && (
           <span className="gb-sever-mark" aria-hidden="true">
@@ -395,11 +406,11 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
         )}
         {showLv && (
           <span className={"gb-sleeve-lv" + (g.awakened ? " is-awake" : "")} aria-hidden="true">
-            {g.egg ? "觉醒" : `Lv.${g.level}`}
+            {g.egg ? t("觉醒") : `Lv.${g.level}`}
           </span>
         )}
         {isSpell && spellLeft != null ? (
-          <span className={"gb-copies is-spell" + (spellLeft === 0 ? " is-spent" : "")} title={`剩余 ${spellLeft} 次`}>
+          <span className={"gb-copies is-spell" + (spellLeft === 0 ? " is-spent" : "")} title={t("剩余 {n} 次", { n: spellLeft })}>
             ×{spellLeft}
           </span>
         ) : (
@@ -414,9 +425,9 @@ const BinderSleeve = React.memo(function BinderSleeve({ item, selected, lifted, 
       <span className="gb-foot" aria-hidden="true">
         <b>№ {card.number}</b>
         {item.v5Equipped?.length > 0 ? (
-          <em className="is-affix">{item.v5Equipped[0].short}</em>
+          <em className="is-affix">{tx(item.v5Equipped[0].short)}</em>
         ) : isSpell ? (
-          <em>咒语</em>
+          <em>{t("咒语")}</em>
         ) : null}
       </span>
     </div>
@@ -447,6 +458,7 @@ export default function BookStage({
   onSever,
   onTutorialBack,
 }) {
+  const { t, tx } = useI18n();
   const reduced = useMemo(() => Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches), []);
   const mobile = useMedia(MOBILE_QUERY);
   const [phase, setPhase] = useState(reduced ? "open" : "summon");
@@ -727,7 +739,7 @@ export default function BookStage({
   );
   const entryById = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
   const tabStats = useMemo(() => binderTabStats(entries), [entries]);
-  const visible = useMemo(() => filterBinderEntries(entries, filters), [entries, filters]);
+  const visible = useMemo(() => filterBinderEntries(entries, filters, { translate: tx }), [entries, filters, tx]);
   const pages = useMemo(() => paginate(visible, PER_PAGE), [visible]);
   const pageCount = pages.length;
   const safePage = Math.min(pageIdx, pageCount - 1);
@@ -898,7 +910,7 @@ export default function BookStage({
     async ({ closeAfter = false } = {}) => {
       if (savingDraft) return false;
       if (pipeline.overCapacity) {
-        reject(`页数不够：需要 ${fmtNum(pipeline.requiredPages)} 页，当前只有 ${fmtNum(pipeline.totalCapacity)} 页`);
+        reject(t("页数不够：需要 {req} 页，当前只有 {cap} 页", { req: fmtNum(pipeline.requiredPages), cap: fmtNum(pipeline.totalCapacity) }));
         return false;
       }
       setSavingDraft(true);
@@ -913,23 +925,23 @@ export default function BookStage({
         setDraftPresetId(null);
         setUnclaimedModalOpen(false);
         setLeaveInterceptOpen(false);
-        say("出战页已生效", "info");
+        say(t("出战页已生效"), "info");
         if (closeAfter) performClose();
         return true;
       } catch (e) {
-        say(e?.message || "没保存成功，稍后再试。", "warn");
+        say(e?.message ? tx(e.message) : t("没保存成功，稍后再试。"), "warn");
         return false;
       } finally {
         setSavingDraft(false);
       }
     },
-    [currentDraftPresetId, deck, onSaveDeck, performClose, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, presets, reject, savingDraft, say],
+    [currentDraftPresetId, deck, onSaveDeck, performClose, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, presets, reject, savingDraft, say, t, tx],
   );
 
   const requestConfirmDraft = useCallback(() => {
     if (!isDraftDirty) return;
     if (pipeline.overCapacity) {
-      reject(`页数不够：需要 ${fmtNum(pipeline.requiredPages)} 页，当前只有 ${fmtNum(pipeline.totalCapacity)} 页`);
+      reject(t("页数不够：需要 {req} 页，当前只有 {cap} 页", { req: fmtNum(pipeline.requiredPages), cap: fmtNum(pipeline.totalCapacity) }));
       return;
     }
     if (draftDiff.hasUnclaimedLoss) {
@@ -937,7 +949,7 @@ export default function BookStage({
       return;
     }
     void executeSaveDraft({ closeAfter: false });
-  }, [draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, reject]);
+  }, [draftDiff.hasUnclaimedLoss, executeSaveDraft, isDraftDirty, pipeline.overCapacity, pipeline.requiredPages, pipeline.totalCapacity, reject, t]);
 
   const discardDraft = useCallback(() => {
     dirtyRef.current = false;
@@ -960,18 +972,23 @@ export default function BookStage({
   const commitDeck = useCallback(
     (next, { sound = "drop", slot = 0, immediate = false, note = null } = {}) => {
       if (next.length > MAX_BOOK_CARDS) {
-        reject(`出战页已达 ${MAX_BOOK_CARDS} 张上限，请先取出其他卡牌`);
+        reject(t("出战页已达 {max} 张上限，请先取出其他卡牌", { max: MAX_BOOK_CARDS }));
         return false;
       }
       const nextPipe = evalPipeline(next);
       const curPipe = evalPipeline(deck, committedEval.baseSlots);
       if (nextPipe.overCapacity && !(curPipe.overCapacity && next.length <= deck.length)) {
-        reject(`页数不够：需要 ${fmtNum(nextPipe.requiredPages)} 页，当前只有 ${fmtNum(nextPipe.totalCapacity)} 页`);
+        reject(t("页数不够：需要 {req} 页，当前只有 {cap} 页", { req: fmtNum(nextPipe.requiredPages), cap: fmtNum(nextPipe.totalCapacity) }));
         return false;
       }
       const reachedCap = next.length === MAX_BOOK_CARDS && deck.length < MAX_BOOK_CARDS;
       if (reachedCap) {
-        say(note ? `${note} · 出战卡数已达 ${MAX_BOOK_CARDS} 张上限` : `出战卡数已达 ${MAX_BOOK_CARDS} 张上限`, "warn");
+        say(
+          note
+            ? t("{note} · 出战卡数已达 {max} 张上限", { note, max: MAX_BOOK_CARDS })
+            : t("出战卡数已达 {max} 张上限", { max: MAX_BOOK_CARDS }),
+          "warn",
+        );
       } else if (note) {
         say(note);
       }
@@ -987,7 +1004,7 @@ export default function BookStage({
           .catch(() => {})
           .then(() => onSaveDeck?.(next, { presetId: currentDraftPresetId, enforceCooldown: false }))
           .catch((e) => {
-            say(e?.message || "保存失败，已恢复。", "warn");
+            say(e?.message ? tx(e.message) : t("保存失败，已恢复。"), "warn");
             if (seq === saveSeq.current) setOptimisticDeck(null);
           })
           .finally(() => {
@@ -1000,19 +1017,19 @@ export default function BookStage({
       setDraftDeck(next);
       return true;
     },
-    [committedEval.baseSlots, currentDraftPresetId, deck, evalPipeline, onSaveDeck, reject, say, serverDeck.length, tutorialStep],
+    [committedEval.baseSlots, currentDraftPresetId, deck, evalPipeline, onSaveDeck, reject, say, serverDeck.length, t, tutorialStep, tx],
   );
 
   const handleBindCushion = useCallback(
     (targetId) => {
       if (typeof onBindCushion !== "function") return;
       if (isDraftDirty && (!serverDeck.includes("030") || (targetId && !serverDeck.includes(targetId)))) {
-        say("请先点击底部「确认生效」保存出战页，再绑定愿望软垫", "warn");
+        say(t("请先点击底部「确认生效」保存出战页，再绑定愿望软垫"), "warn");
         return;
       }
       onBindCushion(targetId);
     },
-    [isDraftDirty, onBindCushion, say, serverDeck],
+    [isDraftDirty, onBindCushion, say, serverDeck, t],
   );
 
   const addCard = useCallback(
@@ -1020,20 +1037,23 @@ export default function BookStage({
       if (deck.includes(cardId)) return;
       const e = entryById.get(cardId);
       if (!e?.deckCard) {
-        reject("这张卡不能放入出战页");
+        reject(t("这张卡不能放入出战页"));
         return;
       }
-      commitDeck([...deck, cardId], { slot: deck.length, note: `${e.card?.name || cardId} 放入第 ${deck.length + 1} 格` });
+      commitDeck([...deck, cardId], {
+        slot: deck.length,
+        note: t("{name} 放入第 {slot} 格", { name: e.card?.name || cardId, slot: deck.length + 1 }),
+      });
     },
-    [commitDeck, deck, entryById, reject],
+    [commitDeck, deck, entryById, reject, t],
   );
   const removeCard = useCallback(
     (cardId) =>
       commitDeck(deck.filter((id) => id !== cardId), {
         sound: "remove",
-        note: `${byId.get(cardId)?.name || cardId} 已取出`,
+        note: t("{name} 已取出", { name: byId.get(cardId)?.name || cardId }),
       }),
-    [byId, commitDeck, deck],
+    [byId, commitDeck, deck, t],
   );
   const nudgeCard = useCallback(
     (cardId, dir) => {
@@ -1055,12 +1075,12 @@ export default function BookStage({
       try {
         await onUpdateCardAffix(item.id, next);
       } catch (e) {
-        reject(e?.message || "切换失败。");
+        reject(e?.message ? tx(e.message) : t("切换失败。"));
       } finally {
         setAffixBusy(false);
       }
     },
-    [affixBusy, onUpdateCardAffix, reject],
+    [affixBusy, onUpdateCardAffix, reject, t, tx],
   );
 
   /* ---------- 014: cut / restore (one request at a time, optimistic) ---------- */
@@ -1070,12 +1090,12 @@ export default function BookStage({
       const id = String(cardId);
       if (on) {
         if (!isSeverable(entryById.get(id))) {
-          reject("只有已收录的常规指定卡能剪。");
+          reject(t("只有已收录的常规指定卡能剪。"));
           return;
         }
         if (severCards.includes(id)) return;
         if (severCards.length >= severSlots) {
-          reject("剪位已满：先复原一张。");
+          reject(t("剪位已满：先复原一张。"));
           return;
         }
         playTearCrackle(0.8);
@@ -1092,10 +1112,10 @@ export default function BookStage({
         severTimer.current = setTimeout(() => setSeverPending(null), 1600);
       } catch (e) {
         setSeverPending(null);
-        reject(e?.message || (on ? "没剪成，稍后再试。" : "没复原成，稍后再试。"));
+        reject(e?.message ? tx(e.message) : t(on ? "没剪成，稍后再试。" : "没复原成，稍后再试。"));
       }
     },
-    [entryById, onSever, reject, severCards, severPending?.busy, severSlots],
+    [entryById, onSever, reject, severCards, severPending?.busy, severSlots, t, tx],
   );
 
   /* ---------- Selection ---------- */
@@ -1315,7 +1335,7 @@ export default function BookStage({
       } else if (d.source === "binder" && target.zone === "pocket") {
         if (target.dock && deck.includes(d.cardId)) {
           playCardDrop(deck.indexOf(d.cardId));
-          say(`${byId.get(d.cardId)?.name || d.cardId} 已在出战页第 ${deck.indexOf(d.cardId) + 1} 格`);
+          say(t("{name} 已在出战页第 {slot} 格", { name: byId.get(d.cardId)?.name || d.cardId, slot: deck.indexOf(d.cardId) + 1 }));
         } else if (deck.includes(d.cardId)) {
           const to = Math.min(target.index, deck.length - 1);
           commitDeck(moveItem(deck, deck.indexOf(d.cardId), to), { slot: to });
@@ -1323,11 +1343,14 @@ export default function BookStage({
           const next = [...deck];
           const at = Math.min(target.index, next.length);
           next.splice(at, 0, d.cardId);
-          commitDeck(next, { slot: at, note: `${byId.get(d.cardId)?.name || d.cardId} 放入第 ${at + 1} 格` });
+          commitDeck(next, {
+            slot: at,
+            note: t("{name} 放入第 {slot} 格", { name: byId.get(d.cardId)?.name || d.cardId, slot: at + 1 }),
+          });
         }
       }
     },
-    [byId, commitDeck, deck, removeCard, say, selectCard, toggleSever],
+    [byId, commitDeck, deck, removeCard, say, selectCard, t, toggleSever],
   );
 
   const beginPointer = useCallback(
@@ -1509,19 +1532,30 @@ export default function BookStage({
   // preview in exactly the same way as commitDeck, including the card cap.
   const pageOverflow = dockHot ? !canAppend : pipeline.overCapacity;
   const dropRefusal = draggingBinderIncoming && (
-    deck.length >= MAX_BOOK_CARDS ? `已达 ${MAX_BOOK_CARDS} 张上限` : pageOverflow ? "页数不够" : null
+    deck.length >= MAX_BOOK_CARDS ? t("已达 {max} 张上限", { max: MAX_BOOK_CARDS }) : pageOverflow ? t("页数不够") : null
   );
   const dockOver = dockHot && Boolean(dropRefusal);
-  const ghostTag = dropRefusal || (
-    dockHot && !dockHasCard
-      ? "放入出战"
+  const ghostTagKind = dropRefusal
+    ? "refuse"
+    : dockHot && !dockHasCard
+      ? "place"
       : hover?.zone === "binder" && drag?.source === "pocket"
-      ? "取出"
-      : hover?.zone === "sever" && drag?.source === "binder"
-        ? "剪掉"
-        : hover?.zone === "unsever"
-          ? "复原"
-          : null);
+        ? "remove"
+        : hover?.zone === "sever" && drag?.source === "binder"
+          ? "cut"
+          : hover?.zone === "unsever"
+            ? "restore"
+            : null;
+  const ghostTag = dropRefusal || (
+    ghostTagKind === "place"
+      ? t("放入出战")
+      : ghostTagKind === "remove"
+        ? t("取出")
+        : ghostTagKind === "cut"
+          ? t("剪掉")
+          : ghostTagKind === "restore"
+            ? t("复原")
+            : null);
 
   /* ---------- First-run guide (step 2: place 022 → step 3: back to the shop) + newly pulled card guide ---------- */
   const ownsStarter = Boolean(ownedCardIds?.has?.(STARTER_CARD_ID) || entryById.get(STARTER_CARD_ID)?.owned);
@@ -1615,8 +1649,8 @@ export default function BookStage({
     playClick();
     const el = binderRef.current;
     if (mobile && el) el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-    say(mobile ? "点下面收藏册里的卡，再点「放入出战页」" : "点右边收藏册里的卡，或直接拖进来");
-  }, [mobile, reduced, say]);
+    say(mobile ? t("点下面收藏册里的卡，再点「放入出战页」") : t("点右边收藏册里的卡，或直接拖进来"));
+  }, [mobile, reduced, say, t]);
   /* ---------- Phone: sticky 出战 dock ---------- */
   // "Stuck" = pinned under the HUD (the battle page has scrolled away): the dock
   // swaps the 收藏册 heading for a live mini battle page.
@@ -1644,13 +1678,13 @@ export default function BookStage({
 
   /* ---------- 生效中: what the placed cards give, in player words ---------- */
   const passives = [];
-  if (deckEval.discountPct > 0) passives.push({ id: "discount", tone: "leaf", text: `卡包降价 ${deckEval.discountPct}%` });
-  if (deckEval.vaultSpeed > 1) passives.push({ id: "speed", tone: "sun", text: `金库加速 ×${fmtNum(deckEval.vaultSpeed)}` });
-  if (deckEval.altMult > 1) passives.push({ id: "alt", tone: "pink", text: `异画率 ×${fmtNum(deckEval.altMult)}` });
-  if (deckEval.extraDrawChance > 0) passives.push({ id: "extra", tone: "sea", text: `${Math.round(deckEval.extraDrawChance * 100)}% 多开一张` });
-  if (deckEval.encoreChancePct > 0) passives.push({ id: "encore", tone: "sea", text: `${fmtNum(deckEval.encoreChancePct)}% 送卡包券` });
-  if (deckEval.luckVisible) passives.push({ id: "luck", tone: "violet", text: "看得见奇运" });
-  if (deckEval.hasDice) passives.push({ id: "dice", tone: "coral", text: book?.diceStreak > 0 ? `风险骰子 · ${book.diceStreak} 连吉` : "可掷风险骰子" });
+  if (deckEval.discountPct > 0) passives.push({ id: "discount", tone: "leaf", text: t("卡包降价 {pct}%", { pct: deckEval.discountPct }) });
+  if (deckEval.vaultSpeed > 1) passives.push({ id: "speed", tone: "sun", text: t("金库加速 ×{n}", { n: fmtNum(deckEval.vaultSpeed) }) });
+  if (deckEval.altMult > 1) passives.push({ id: "alt", tone: "pink", text: t("异画率 ×{n}", { n: fmtNum(deckEval.altMult) }) });
+  if (deckEval.extraDrawChance > 0) passives.push({ id: "extra", tone: "sea", text: t("{pct}% 多开一张", { pct: Math.round(deckEval.extraDrawChance * 100) }) });
+  if (deckEval.encoreChancePct > 0) passives.push({ id: "encore", tone: "sea", text: t("{pct}% 送卡包券", { pct: fmtNum(deckEval.encoreChancePct) }) });
+  if (deckEval.luckVisible) passives.push({ id: "luck", tone: "violet", text: t("看得见奇运") });
+  if (deckEval.hasDice) passives.push({ id: "dice", tone: "coral", text: book?.diceStreak > 0 ? t("风险骰子 · {n} 连吉", { n: book.diceStreak }) : t("可掷风险骰子") });
   const overflowCount = slots.filter((sl) => sl.overflow).length;
 
   /* ---------- 断缘剪影板 inputs ---------- */
@@ -1662,10 +1696,10 @@ export default function BookStage({
       .map((e) => ({ id: e.id, card: e.card, copies: e.copies, variant: e.variant }));
   }, [entries, severOn, severedSet]);
 
-  const activeTab = BINDER_TABS.find((t) => t.id === filters.tab) || BINDER_TABS[4];
+  const activeTab = BINDER_TABS.find((tab) => tab.id === filters.tab) || BINDER_TABS[4];
   const lockedTapSay = () => {
     playLockedTap();
-    if (nextUnlock) say(`再收录 ${nextUnlock.remaining} 种新卡，出战页多 1 页`);
+    if (nextUnlock) say(t("再收录 {n} 种新卡，出战页多 1 页", { n: nextUnlock.remaining }));
   };
 
   /* ---------- Collection page (one leaf) ---------- */
@@ -1702,23 +1736,23 @@ export default function BookStage({
         <header className="gb-cpage-head">
           <span className="gb-cpage-chapter">
             <i aria-hidden="true" />
-            {activeTab.label}
+            {t(activeTab.label)}
           </span>
           <span className="gb-cpage-range">{first ? (first === last ? `№ ${first}` : `№ ${first} – ${last}`) : ""}</span>
         </header>
         {list.length === 0 ? (
           <div className="gb-cpage-empty">
             <GreedEmblem size={74} />
-            <strong>{entries.length === 0 ? "书页还空着" : "这一页没有符合的卡"}</strong>
-            <p>{entries.length === 0 ? "去魔法商店撕开第一包卡牌吧" : "换个筛选条件试试"}</p>
+            <strong>{entries.length === 0 ? t("书页还空着") : t("这一页没有符合的卡")}</strong>
+            <p>{entries.length === 0 ? t("去魔法商店撕开第一包卡牌吧") : t("换个筛选条件试试")}</p>
             {filtersActive && (
               <button type="button" className="gi-btn gi-btn--sm" onClick={resetFilters}>
-                重置筛选
+                {t("重置筛选")}
               </button>
             )}
           </div>
         ) : (
-          <div className="gb-sleeves" role="list" aria-label={`第 ${i + 2} 页`}>
+          <div className="gb-sleeves" role="list" aria-label={t("第 {page} 页", { page: i + 2 })}>
             {cellsOnPage}
           </div>
         )}
@@ -1745,11 +1779,11 @@ export default function BookStage({
         onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
         onFocus={() => setSearchOpen(true)}
         onBlur={() => setSearchOpen(false)}
-        placeholder="卡名 / 编号 / 词条"
-        aria-label="搜索卡牌"
+        placeholder={t("卡名 / 编号 / 词条")}
+        aria-label={t("搜索卡牌")}
       />
       {filters.query && (
-        <button type="button" className="gb-search-x" onClick={() => setFilters((f) => ({ ...f, query: "" }))} aria-label="清空搜索">
+        <button type="button" className="gb-search-x" onClick={() => setFilters((f) => ({ ...f, query: "" }))} aria-label={t("清空搜索")}>
           <X size={13} />
         </button>
       )}
@@ -1799,15 +1833,15 @@ export default function BookStage({
       <header className="gb-chrome">
         <button type="button" className="gb-close" onClick={close}>
           <CloseBookGlyph size={17} />
-          <span>合上</span>
+          <span>{t("合上")}</span>
         </button>
         <div className="gb-brand" aria-hidden="true">
           <b>BOOK!</b>
           <small>GREED ISLAND</small>
         </div>
-        <div className="gb-stats" aria-label={`收录 ${albumStats.got} / ${albumStats.total}，全幅异画 ${albumStats.alt}`}>
+        <div className="gb-stats" aria-label={t("收录 {got} / {total}，全幅异画 {alt}", { got: albumStats.got, total: albumStats.total, alt: albumStats.alt })}>
           <span className="gb-stat">
-            <small>收录</small>
+            <small>{t("收录")}</small>
             <b>
               {albumStats.got}
               <i>/{albumStats.total}</i>
@@ -1820,7 +1854,7 @@ export default function BookStage({
             <svg viewBox="-10 -10 20 20" aria-hidden="true">
               <path d={sparkPath(0, 0, 9)} />
             </svg>
-            <small>异画</small>
+            <small>{t("异画")}</small>
             <b>{albumStats.alt}</b>
           </span>
         </div>
@@ -1840,8 +1874,8 @@ export default function BookStage({
           }
         >
           <div className="gb-mdock-head" aria-hidden={dockStuck || undefined}>
-            <h3>收藏册</h3>
-            <small>点卡查看 · 长按拖进出战页</small>
+            <h3>{t("收藏册")}</h3>
+            <small>{t("点卡查看 · 长按拖进出战页")}</small>
           </div>
           <button
             type="button"
@@ -1849,11 +1883,16 @@ export default function BookStage({
             onClick={scrollToBattle}
             tabIndex={dockStuck ? 0 : -1}
             aria-hidden={!dockStuck || undefined}
-            aria-label={`出战页 ${deck.length} / ${MAX_BOOK_CARDS} 张，页数 ${fmtNum(pageLayout.pagesUsed)} / ${pageLayout.capacity}。回到出战页`}
+            aria-label={t("出战页 {deck} / {max} 张，页数 {used} / {cap}。回到出战页", {
+              deck: deck.length,
+              max: MAX_BOOK_CARDS,
+              used: fmtNum(pageLayout.pagesUsed),
+              cap: pageLayout.capacity,
+            })}
           >
             <span className="gb-mdock-label">
               <BookDeckGlyph size={15} />
-              <b>出战</b>
+              <b>{t("出战")}</b>
               <small>{deck.length}/{MAX_BOOK_CARDS}</small>
             </span>
             <span className="gb-mdock-thumbs" aria-hidden="true">
@@ -1885,25 +1924,25 @@ export default function BookStage({
             <PocketSlotGlyph size={18} />
             <b>
               {!dockHot
-                ? "拖到这里 · 放入出战页"
+                ? t("拖到这里 · 放入出战页")
                 : dockHasCard
-                  ? "已在出战页"
+                  ? t("已在出战页")
                   : dockOver
-                    ? `${dropRefusal} · 先取出一张`
-                    : `松手 · 放入第 ${deck.length + 1} 格`}
+                    ? t("{reason} · 先取出一张", { reason: dropRefusal })
+                    : t("松手 · 放入第 {slot} 格", { slot: deck.length + 1 })}
             </b>
           </div>
         </div>
       )}
 
       {/* ======== Filter toolbar ======== */}
-      <div className={"gb-toolbar" + (moreFilters ? " is-more" : "")} role="toolbar" aria-label="收藏筛选">
+      <div className={"gb-toolbar" + (moreFilters ? " is-more" : "")} role="toolbar" aria-label={t("收藏筛选")}>
         <div className="gb-toolrow">
           {mobile && searchInput}
-          <div className="gb-seg" role="group" aria-label="收录状态">
+          <div className="gb-seg" role="group" aria-label={t("收录状态")}>
             {STATUS_FILTERS.map((s) => (
               <button key={s.id} type="button" aria-pressed={filters.status === s.id} onClick={() => setFilter("status", s.id)}>
-                {s.label}
+                {t(s.label)}
               </button>
             ))}
           </div>
@@ -1918,7 +1957,7 @@ export default function BookStage({
               }}
             >
               <SieveFanGlyph size={15} />
-              筛选
+              {t("筛选")}
               {extraFilterCount > 0 && <b>{extraFilterCount}</b>}
             </button>
           )}
@@ -1926,8 +1965,8 @@ export default function BookStage({
         {(!mobile || moreFilters) && (
           <div className="gb-toolrow is-extra">
             <span className="gb-tool-sep" aria-hidden="true" />
-            <div className="gb-chipset" role="group" aria-label="稀有度">
-              {mobile && <small className="gb-chipset-label">稀有度</small>}
+            <div className="gb-chipset" role="group" aria-label={t("稀有度")}>
+              {mobile && <small className="gb-chipset-label">{t("稀有度")}</small>}
               {RANK_FILTERS.map((r) => (
                 <button key={r.id} type="button" className={`gb-chip rank-${r.tone}`} aria-pressed={filters.rank === r.id} onClick={() => setFilter("rank", r.id)}>
                   <i aria-hidden="true" />
@@ -1936,18 +1975,18 @@ export default function BookStage({
               ))}
             </div>
             <span className="gb-tool-sep" aria-hidden="true" />
-            <div className="gb-chipset" role="group" aria-label="卡牌用途">
-              {mobile && <small className="gb-chipset-label">用途</small>}
+            <div className="gb-chipset" role="group" aria-label={t("卡牌用途")}>
+              {mobile && <small className="gb-chipset-label">{t("用途")}</small>}
               {AFFIX_FILTERS.map((f) => (
                 <button key={f.id} type="button" className="gb-chip" aria-pressed={filters.affix === f.id} onClick={() => setFilter("affix", f.id)}>
                   <KeywordGlyph kind={f.glyph} size={14} />
-                  {f.label}
+                  {t(f.label)}
                 </button>
               ))}
             </div>
             <span className="gb-tool-sep" aria-hidden="true" />
-            <div className="gb-chipset" role="group" aria-label="排序方式">
-              {mobile && <small className="gb-chipset-label">排序</small>}
+            <div className="gb-chipset" role="group" aria-label={t("排序方式")}>
+              {mobile && <small className="gb-chipset-label">{t("排序")}</small>}
               {SORTS.map((s) => (
                 <button
                   key={s.id}
@@ -1956,13 +1995,13 @@ export default function BookStage({
                   aria-pressed={filters.sort === s.id}
                   onClick={() => setFilter("sort", s.id)}
                 >
-                  {s.label}
+                  {t(s.label)}
                 </button>
               ))}
             </div>
             {filtersActive && (
               <button type="button" className="gb-reset" onClick={resetFilters}>
-                重置
+                {t("重置")}
               </button>
             )}
           </div>
@@ -1977,19 +2016,18 @@ export default function BookStage({
           </div>
 
           {/* ======== P.01 · 出战页 ======== */}
-          <section ref={battleRef} className="gb-page is-left gb-battle" aria-label="出战页">
+          <section ref={battleRef} className="gb-page is-left gb-battle" aria-label={t("出战页")}>
             <PageDecor side="left" tone="coral" />
             <header className="gb-battle-head">
               <div className="gb-title">
                 <small>
                   BATTLE PAGE · <b>P.01</b>
                 </small>
-                <h2>出战页</h2>
+                <h2>{t("出战页")}</h2>
                 <p className="gb-battle-sub">
-                  放进来的卡才会生效 ·{" "}
                   {deck.length >= MAX_BOOK_CARDS
-                    ? `已达 ${MAX_BOOK_CARDS} 张上限`
-                    : `最多 ${MAX_BOOK_CARDS} 张`}
+                    ? t("放进来的卡才会生效 · 已达 {max} 张上限", { max: MAX_BOOK_CARDS })
+                    : t("放进来的卡才会生效 · 最多 {max} 张", { max: MAX_BOOK_CARDS })}
                 </p>
               </div>
               <PageMeter layout={pageLayout} overflowCount={overflowCount} nextUnlock={nextUnlock} onLockedTap={lockedTapSay} />
@@ -2005,7 +2043,7 @@ export default function BookStage({
 
             {deck.length >= MAX_BOOK_CARDS && (
               <div className="gb-cap-notice" role="status">
-                出战卡数已达 {MAX_BOOK_CARDS} 张上限，需取出已有卡牌才能继续放入
+                {t("出战卡数已达 {max} 张上限，需取出已有卡牌才能继续放入", { max: MAX_BOOK_CARDS })}
               </div>
             )}
 
@@ -2014,8 +2052,8 @@ export default function BookStage({
                 <GuideHint
                   text={
                     mobile
-                      ? "长按下方亮起的「脱拉A梦」拖入出战栏，或点空格放入"
-                      : "把右侧亮起的「脱拉A梦」拖入第 1 格（也可点击放入）"
+                      ? t("长按下方亮起的「脱拉A梦」拖入出战栏，或点空格放入")
+                      : t("把右侧亮起的「脱拉A梦」拖入第 1 格（也可点击放入）")
                   }
                   arrow="down"
                 />
@@ -2028,8 +2066,8 @@ export default function BookStage({
                   <GuideHint
                     text={
                       mobile
-                        ? `长按下方新卡「${activeNewGuideCard.name}」拖入出战栏，或点空格放入`
-                        : `把右侧亮起的新卡「${activeNewGuideCard.name}」拖入空出战格`
+                        ? t("长按下方新卡「{name}」拖入出战栏，或点空格放入", { name: activeNewGuideCard.name })
+                        : t("把右侧亮起的新卡「{name}」拖入空出战格", { name: activeNewGuideCard.name })
                     }
                     arrow="down"
                   />
@@ -2039,8 +2077,8 @@ export default function BookStage({
                   <GuideHint
                     text={
                       mobile
-                        ? `新卡「${activeNewGuideCard.name}」已亮起，先取出 1 张再拖入替换`
-                        : `右侧亮起的新卡「${activeNewGuideCard.name}」可拖来替换，或先取出 1 张`
+                        ? t("新卡「{name}」已亮起，先取出 1 张再拖入替换", { name: activeNewGuideCard.name })
+                        : t("右侧亮起的新卡「{name}」可拖来替换，或先取出 1 张", { name: activeNewGuideCard.name })
                     }
                     arrow="right"
                   />
@@ -2048,7 +2086,7 @@ export default function BookStage({
                     <button
                       type="button"
                       className="gb-guide-dismiss"
-                      aria-label="收起新卡提示"
+                      aria-label={t("收起新卡提示")}
                       onClick={() => {
                         playClick();
                         onDismissNewBookGuide();
@@ -2073,7 +2111,7 @@ export default function BookStage({
                 }
                 style={{ "--rows": pocketRows }}
                 role="list"
-                aria-label="出战格"
+                aria-label={t("出战格")}
               >
                 {cells.map((cell, i) => {
                   if (cell.type === "card") {
@@ -2100,7 +2138,11 @@ export default function BookStage({
                               selectCard(slot.cardId, e.currentTarget);
                             }
                           }}
-                          aria-label={`第 ${i + 1} 格 · ${name}${slot.overflow ? " · 页数不够未生效" : ""}。点开查看，拖动换位`}
+                          aria-label={
+                            slot.overflow
+                              ? t("第 {slot} 格 · {name} · 页数不够未生效。点开查看，拖动换位", { slot: i + 1, name })
+                              : t("第 {slot} 格 · {name}。点开查看，拖动换位", { slot: i + 1, name })
+                          }
                         >
                           <PocketCard
                             slot={slot}
@@ -2129,17 +2171,19 @@ export default function BookStage({
                           aria-disabled={appendBlocked || undefined}
                           onClick={tutorialPlace || newCardGuide ? placeGuidedCard : pointToBinder}
                           aria-label={
-                            appendBlocked ? "这张卡需要更多页数" : tutorialPlace
-                              ? `把脱拉A梦放入第 ${i + 1} 格`
-                              : newCardGuide && activeNewGuideCard
-                                ? `把新卡「${activeNewGuideCard.name}」放入第 ${i + 1} 格`
-                                : `第 ${i + 1} 格空着 · 从收藏册选一张卡放进来`
+                            appendBlocked
+                              ? t("这张卡需要更多页数")
+                              : tutorialPlace
+                                ? t("把脱拉A梦放入第 {slot} 格", { slot: i + 1 })
+                                : newCardGuide && activeNewGuideCard
+                                  ? t("把新卡「{name}」放入第 {slot} 格", { name: activeNewGuideCard.name, slot: i + 1 })
+                                  : t("第 {slot} 格空着 · 从收藏册选一张卡放进来", { slot: i + 1 })
                           }
                         >
                           <span className="gb-pno" aria-hidden="true">{i + 1}</span>
                           <span className="gb-empty-plate">
                             <PocketSlotGlyph size={mobile ? 22 : 26} />
-                            <small>{appendBlocked ? "页数不够" : isHover ? "放这里" : guideHere ? "拖入这里" : "放卡"}</small>
+                            <small>{appendBlocked ? t("页数不够") : isHover ? t("放这里") : guideHere ? t("拖入这里") : t("放卡")}</small>
                           </span>
                         </button>
                         <span className="gb-pfoot" aria-hidden="true" />
@@ -2154,12 +2198,12 @@ export default function BookStage({
                           type="button"
                           className="gb-pocket is-locked"
                           onClick={lockedTapSay}
-                          aria-label={`再收录 ${nextUnlock.remaining} 种新卡，出战页多 1 页`}
+                          aria-label={t("再收录 {n} 种新卡，出战页多 1 页", { n: nextUnlock.remaining })}
                         >
                           <LockMark size={mobile ? 18 : 22} />
-                          <b>+1 页</b>
+                          <b>{t("+1 页")}</b>
                           <small>
-                            再收 <i>{nextUnlock.remaining}</i> 种
+                            {t("再收")} <i>{nextUnlock.remaining}</i> {t("种")}
                           </small>
                           <span className="gb-lock-bar"><i style={{ transform: `scaleX(${pct / 100})` }} /></span>
                         </button>
@@ -2179,15 +2223,15 @@ export default function BookStage({
 
             {overflowCount > 0 && (
               <p className="gb-over-note" role="status">
-                页数不够：后 {overflowCount} 张没生效，取出几张吧
+                {t("页数不够：后 {n} 张没生效，取出几张吧", { n: overflowCount })}
               </p>
             )}
 
             {deck.includes("030") && typeof onBindCushion === "function" && (
               <div className="gb-cushion">
-                <small>愿望软垫垫给</small>
+                <small>{t("愿望软垫垫给")}</small>
                 {deckCreatures.length === 0 ? (
-                  <span className="gb-cushion-hint">放入一张生物卡，就能垫给它翻倍</span>
+                  <span className="gb-cushion-hint">{t("放入一张生物卡，就能垫给它翻倍")}</span>
                 ) : (
                   deckCreatures.map((cr) => {
                     const bound = bookState?.cushionTargetId === cr.id;
@@ -2244,29 +2288,29 @@ export default function BookStage({
                 <span className="gb-yield-text">
                   {deck.length === 0 ? (
                     <>
-                      <b>Book! 当前空置</b>
-                      <small>拖入产金卡、奇蛋或对决武装，在商店与对决中实时生效</small>
+                      <b>{t("Book! 当前空置")}</b>
+                      <small>{t("拖入产金卡、奇蛋或对决武装，在商店与对决中实时生效")}</small>
                     </>
                   ) : (
                     <>
                       <b>
-                        已装备 {deck.length} 张出战卡
+                        {t("已装备 {n} 张出战卡", { n: deck.length })}
                         {deck.some((cid) => hasCardTag(String(cid), "armory"))
-                          ? `（含 ${deck.filter((cid) => hasCardTag(String(cid), "armory")).length} 张对决武装）`
+                          ? t("（含 {n} 张对决武装）", { n: deck.filter((cid) => hasCardTag(String(cid), "armory")).length })
                           : ""}
                       </b>
                       <small>
                         {drag
-                          ? "松手暂存草稿 · 点击底部「确认生效」应用到工作台"
-                          : "回到商店工作台实时生效 · 遭遇猎人前可一键切换预设"}
+                          ? t("松手暂存草稿 · 点击底部「确认生效」应用到工作台")
+                          : t("回到商店工作台实时生效 · 遭遇猎人前可一键切换预设")}
                       </small>
                     </>
                   )}
                 </span>
               </div>
               {passives.length > 0 && (
-                <div className="gb-effects" aria-label="生效中">
-                  <small className="gb-effects-label">生效中</small>
+                <div className="gb-effects" aria-label={t("生效中")}>
+                  <small className="gb-effects-label">{t("生效中")}</small>
                   {passives.map((p) => (
                     <span key={p.id} className={`gb-effect tone-${p.tone}`}>
                       {p.text}
@@ -2285,9 +2329,9 @@ export default function BookStage({
           <section
             ref={binderRef}
             className={"gb-page is-right gb-binder" + (hover?.zone === "binder" && drag?.source === "pocket" ? " is-drop-remove" : "")}
-            aria-label="收藏页"
+            aria-label={t("收藏页")}
           >
-            <nav className="gb-bookmarks" aria-label="收藏章节">
+            <nav className="gb-bookmarks" aria-label={t("收藏章节")}>
               {BINDER_TABS.map((tab) => {
                 const st = tabStats[tab.id] || { total: 0, owned: 0 };
                 if (tab.id !== "all" && st.total === 0) return null;
@@ -2298,14 +2342,14 @@ export default function BookStage({
                     type="button"
                     className={`gb-bookmark tone-${tab.tone}${on ? " is-on" : ""}`}
                     aria-pressed={on}
-                    title={tab.label}
+                    title={t(tab.label)}
                     onClick={() => {
                       if (on) return;
                       playPageTurn();
                       setFilters((f) => ({ ...f, tab: tab.id }));
                     }}
                   >
-                    <span className="gb-bm-label">{tab.short}</span>
+                    <span className="gb-bm-label">{t(tab.short)}</span>
                     <b className="gb-bm-count">
                       {tab.id === "gm" ? st.total : st.owned}
                       {tab.id !== "gm" && <small>/{st.total}</small>}
@@ -2330,11 +2374,11 @@ export default function BookStage({
               disabled={phase !== "open" || Boolean(drag)}
               renderPage={renderPage}
               renderBack={renderBack}
-              label={activeTab.label}
+              label={t(activeTab.label)}
             />
 
             <div className="gb-pagebar">
-              <button type="button" className="gb-turn" onClick={() => turnPage(-1)} disabled={safePage <= 0} aria-label="上一页">
+              <button type="button" className="gb-turn" onClick={() => turnPage(-1)} disabled={safePage <= 0} aria-label={t("上一页")}>
                 <ChevronLeft size={18} />
               </button>
               <div className="gb-pageinfo" aria-live="polite">
@@ -2349,9 +2393,9 @@ export default function BookStage({
                   {safePage + 1}
                   <small>/{pageCount}</small>
                 </b>
-                <small className="gb-count">{visible.length} 张</small>
+                <small className="gb-count">{t("{n} 张", { n: visible.length })}</small>
               </div>
-              <button type="button" className="gb-turn" onClick={() => turnPage(1)} disabled={safePage >= pageCount - 1} aria-label="下一页">
+              <button type="button" className="gb-turn" onClick={() => turnPage(1)} disabled={safePage >= pageCount - 1} aria-label={t("下一页")}>
                 <ChevronRight size={18} />
               </button>
             </div>
@@ -2422,7 +2466,7 @@ export default function BookStage({
               <span
                 className={
                   "gb-ghost-tag" +
-                  (ghostTag === "剪掉" ? " is-cut" : ghostTag === "复原" ? " is-restore" : ghostTag === "放入出战" ? " is-place" : "")
+                  (ghostTagKind === "cut" ? " is-cut" : ghostTagKind === "restore" ? " is-restore" : ghostTagKind === "place" ? " is-place" : "")
                 }
               >
                 {ghostTag}
@@ -2434,7 +2478,7 @@ export default function BookStage({
 
       {tutorialHarvest && phase === "open" && !selectedItem && !drag && !isDraftDirty && (
         <div className="gb-guide-toast">
-          <GuideToast text="已开始积蓄！回到商店领金币" actionLabel="回商店" onAction={() => onTutorialBack?.()} />
+          <GuideToast text={t("已开始积蓄！回到商店领金币")} actionLabel={t("回商店")} onAction={() => onTutorialBack?.()} />
         </div>
       )}
 

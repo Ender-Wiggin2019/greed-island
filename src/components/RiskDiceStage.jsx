@@ -22,6 +22,7 @@ import {
   computeLuckSummary,
 } from "../game-rules";
 import { CHARGE_FULL_SECONDS, createRiskyDiceScene } from "../utils/riskyDice3D";
+import { useI18n } from "../i18n/react.jsx";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   playClick,
@@ -70,6 +71,7 @@ export function getLiveDice(session, now, ownsDiceFallback = false) {
 }
 
 export function DiceChargePips({ dice, compact = false }) {
+  const { t } = useI18n();
   const safeDice = dice || computeDiceState({ diceAccrualAt: null, ownsDice: false });
   const max = safeDice.maxCharges || 3;
   const elapsedInCycle = safeDice.isFull
@@ -82,7 +84,7 @@ export function DiceChargePips({ dice, compact = false }) {
   return (
     <div
       className={"dice-charge-pips" + (compact ? " is-compact" : "") + (safeDice.isFull ? " is-full" : "")}
-      aria-label={`风险骰子可用投掷次数 ${safeDice.charges} / ${max}`}
+      aria-label={t("风险骰子可用投掷次数 {charges} / {max}", { charges: safeDice.charges, max })}
     >
       {Array.from({ length: max }, (_, idx) => {
         const ready = idx < safeDice.charges;
@@ -96,10 +98,10 @@ export function DiceChargePips({ dice, compact = false }) {
             }
             title={
               ready
-                ? `第 ${idx + 1} 次掷骰已就绪`
+                ? t("第 {idx} 次掷骰已就绪", { idx: idx + 1 })
                 : charging
-                  ? `冷却恢复中 · 剩余 ${formatDiceTime(safeDice.nextInMs)}`
-                  : "等待蓄力恢复"
+                  ? t("冷却恢复中 · 剩余 {time}", { time: formatDiceTime(safeDice.nextInMs) })
+                  : t("等待蓄力恢复")
             }
           >
             {charging && (
@@ -135,6 +137,7 @@ function resultKind(result) {
  * SHARED CONTROLLER (full Dorias stage + compact № 025 card-detail toy)
  * ============================================================================ */
 function useRiskDiceController({ dice, onLuckUpdated }) {
+  const { t, tx } = useI18n();
   const canvasRef = useRef(null);
   const trayRef = useRef(null);
   const burstRef = useRef(null);
@@ -286,7 +289,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
     stopChargeVisuals();
     if (rollingRef.current) return;
     if (charges <= 0) {
-      setError(`筹码回补中，下一枚还需 ${formatDiceTime(dice?.nextInMs || 0)}`);
+      setError(t("筹码回补中，下一枚还需 {time}", { time: formatDiceTime(dice?.nextInMs || 0) }));
       return;
     }
     rollingRef.current = true;
@@ -310,7 +313,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
       if (err?.details?.dice) {
         onLuckUpdated?.({ dice: err.details.dice, serverTime: err.details.serverTime });
       }
-      setError(err?.message || "骰子晃动受阻，请稍后再试");
+      setError(err?.message ? tx(err.message) : t("骰子晃动受阻，请稍后再试"));
       return;
     }
 
@@ -341,7 +344,7 @@ function useRiskDiceController({ dice, onLuckUpdated }) {
         from: trayRef.current,
       });
     }
-  }, [charges, dice?.nextInMs, onLuckUpdated, stopChargeVisuals]);
+  }, [charges, dice?.nextInMs, onLuckUpdated, stopChargeVisuals, t, tx]);
 
   const beginCharge = useCallback(() => {
     if (!canRoll || chargingRef.current) return;
@@ -490,19 +493,21 @@ function trayClassName(ctrl, extra = "") {
 
 /* Odds tag: 19 大吉 / 1 大凶 */
 function OddsTag() {
+  const { t } = useI18n();
   return (
-    <span className="dice3d-odds" aria-label="十九面大吉，一面大凶">
-      <em className="is-lucky">大吉 <b>19</b></em>
-      <em className="is-curse">大凶 <b>1</b></em>
+    <span className="dice3d-odds" aria-label={t("十九面大吉，一面大凶")}>
+      <em className="is-lucky">{t("大吉")} <b>19</b></em>
+      <em className="is-curse">{t("大凶")} <b>1</b></em>
     </span>
   );
 }
 
 /* The verdict lands like a hanko seal slammed onto the felt */
 function VerdictStamp({ result, streak = 0, compact = false, luckVisible = true }) {
+  const { t } = useI18n();
   const kind = result?.darkJadeDeflected ? "shield" : resultKind(result);
   if (!kind) return null;
-  const seal = kind === "lucky" ? "大吉" : result?.darkJadeDeflected ? "转财" : kind === "shield" ? "御厄" : "大凶";
+  const seal = kind === "lucky" ? t("大吉") : result?.darkJadeDeflected ? t("转财") : kind === "shield" ? t("御厄") : t("大凶");
   return (
     <div className={"dice3d-stamp is-" + kind + (compact ? " is-compact" : "")} role="status">
       <span className="dice3d-seal" aria-hidden="true">
@@ -512,12 +517,12 @@ function VerdictStamp({ result, streak = 0, compact = false, luckVisible = true 
       <span className="dice3d-verdict">
         {kind === "lucky" && (
           <>
-            <strong>{streak > 1 ? `连吉 ×${streak}` : "大吉降临"}</strong>
+            <strong>{streak > 1 ? t("连吉 ×{streak}", { streak }) : t("大吉降临")}</strong>
             <span className="dice3d-gains">
               {luckVisible ? (
-                result.luckDelta > 0 ? <em>奇运 +{result.luckDelta}</em> : <em>奇运已满格</em>
+                result.luckDelta > 0 ? <em>{t("奇运 +{delta}", { delta: result.luckDelta })}</em> : <em>{t("奇运已满格")}</em>
               ) : (
-                <em>奇运蓄能</em>
+                <em>{t("奇运蓄能")}</em>
               )}
               {result.coinBonus > 0 && <Coins value={result.coinBonus} sign="+" />}
             </span>
@@ -525,28 +530,28 @@ function VerdictStamp({ result, streak = 0, compact = false, luckVisible = true 
         )}
         {kind === "shield" && result?.darkJadeDeflected && (
           <>
-            <strong>灾祸转横财</strong>
+            <strong>{t("灾祸转横财")}</strong>
             <span className="dice3d-gains">
-              <em>073 黑暗翡翠化厄为财</em>
+              <em>{t("073 黑暗翡翠化厄为财")}</em>
               {result.coinBonus > 0 && <Coins value={result.coinBonus} sign="+" />}
             </span>
           </>
         )}
         {kind === "shield" && !result?.darkJadeDeflected && (
           <>
-            <strong>圣光御厄</strong>
+            <strong>{t("圣光御厄")}</strong>
             <span className="dice3d-gains">
-              <em>084 圣骑士的首饰挡下大凶</em>
-              {luckVisible && <em>奇运 +{Math.max(0, result.luckDelta || 10)}</em>}
+              <em>{t("084 圣骑士的首饰挡下大凶")}</em>
+              {luckVisible && <em>{t("奇运 +{delta}", { delta: Math.max(0, result.luckDelta || 10) })}</em>}
             </span>
           </>
         )}
         {kind === "curse" && (
           <>
-            <strong>厄运降临</strong>
+            <strong>{t("厄运降临")}</strong>
             <span className="dice3d-gains">
-              <em>积蓄的奇运消散</em>
-              {luckVisible && <em>余 {result.luck}</em>}
+              <em>{t("积蓄的奇运消散")}</em>
+              {luckVisible && <em>{t("余 {luck}", { luck: result.luck })}</em>}
             </span>
           </>
         )}
@@ -556,14 +561,15 @@ function VerdictStamp({ result, streak = 0, compact = false, luckVisible = true 
 }
 
 function HistoryChips({ history }) {
+  const { t } = useI18n();
   if (!history.length) return null;
   return (
-    <div className="dorias-history-rail" aria-label="本局掷骰记录">
-      <span className="dorias-history-label">本局</span>
+    <div className="dorias-history-rail" aria-label={t("本局掷骰记录")}>
+      <span className="dorias-history-label">{t("本局")}</span>
       <div className="dorias-history-chips">
         {history.map((item) => (
           <span key={item.id} className={"dorias-chip is-" + item.kind}>
-            <i>{item.label}</i>
+            <i>{t(item.label)}</i>
           </span>
         ))}
       </div>
@@ -572,11 +578,12 @@ function HistoryChips({ history }) {
 }
 
 function TrayCanvas({ ctrl }) {
+  const { t } = useI18n();
   return ctrl.webglReady ? (
-    <canvas ref={ctrl.canvasRef} className="dice3d-canvas" aria-label="№ 025 风险骰子 · 黑曜石二十面体" />
+    <canvas ref={ctrl.canvasRef} className="dice3d-canvas" aria-label={t("№ 025 风险骰子 · 黑曜石二十面体")} />
   ) : (
     <div className="dice3d-fallback">
-      <strong>{ctrl.lastResult ? (ctrl.lastResult.isLucky ? "大吉" : "大凶") : "大吉"}</strong>
+      <strong>{ctrl.lastResult ? (ctrl.lastResult.isLucky ? t("大吉") : t("大凶")) : t("大吉")}</strong>
     </div>
   );
 }
@@ -593,6 +600,7 @@ export function RiskDiceToy({
   onLuckUpdated,
   compact = true,
 }) {
+  const { t, lang } = useI18n();
   const ownsDice = Boolean(dice?.activeInBook ?? ownedCardIds?.has(RISK_DICE_CARD_ID));
   const ownsPaladin = typeof paladinActive === "boolean" ? paladinActive : Boolean(ownedCardIds?.has(PALADIN_CARD_ID));
   const safeDice = dice || computeDiceState({ diceAccrualAt: null, ownsDice });
@@ -619,7 +627,7 @@ export function RiskDiceToy({
           {ctrl.streak > 0 && (
             <span className={"dice3d-streak" + (ctrl.streak >= 3 ? " is-hot" : "")}>
               <StreakFlameGlyph size={13} />
-              <span>连吉 ×{ctrl.streak}</span>
+              <span>{t("连吉 ×{streak}", { streak: ctrl.streak })}</span>
             </span>
           )}
         </div>
@@ -629,7 +637,7 @@ export function RiskDiceToy({
         {!ctrl.rolling && !ctrl.charging && !ctrl.lastResult && (
           <div className="dice3d-gesture-hint" aria-hidden="true">
             <GestureOrbitGlyph size={13} />
-            <span>拖动赏玩 · 轻点或甩出掷骰</span>
+            <span>{t("拖动赏玩 · 轻点或甩出掷骰")}</span>
           </div>
         )}
       </div>
@@ -639,7 +647,7 @@ export function RiskDiceToy({
           <DiceChargePips dice={safeDice} compact />
           <span className="dice3d-cd-text">
             {safeDice.isFull ? (
-              `可掷 ${safeDice.charges}/${safeDice.maxCharges}`
+              t("可掷 {charges}/{max}", { charges: safeDice.charges, max: safeDice.maxCharges })
             ) : (
               <>
                 <HourglassGlyph size={12} />
@@ -653,11 +661,11 @@ export function RiskDiceToy({
           <div className="dice3d-luck-label">
             <GreedRingGlyph size={14} />
             <span>
-              奇运 <b>{luckVisible ? summary.luck : "？？"}</b>{luckVisible ? ` / ${MAX_LUCK}` : ""}
+              {t("奇运")} <b>{luckVisible ? summary.luck : (lang === "en" ? "??" : "？？")}</b>{luckVisible ? ` / ${MAX_LUCK}` : ""}
             </span>
             {ownsPaladin && (
               <em className="gi-seal-chip is-emerald">
-                <PaladinCrestGlyph size={11} /> 084 防大凶
+                <PaladinCrestGlyph size={11} /> {t("084 防大凶")}
               </em>
             )}
           </div>
@@ -679,12 +687,12 @@ export function RiskDiceToy({
           {safeDice.charges <= 0 ? <HourglassGlyph size={16} /> : <IcosahedronGlyph size={16} />}
           <span>
             {ctrl.rolling
-              ? "骰子翻滚中…"
+              ? t("骰子翻滚中…")
               : ctrl.charging
-                ? ctrl.chargeFull ? "念已满 · 松手掷出" : "练 · 蓄念中"
+                ? ctrl.chargeFull ? t("念已满 · 松手掷出") : t("练 · 蓄念中")
                 : safeDice.charges <= 0
-                  ? `筹码回补中 · ${formatDiceTime(safeDice.nextInMs)}`
-                  : "掷出风险骰子"}
+                  ? t("筹码回补中 · {time}", { time: formatDiceTime(safeDice.nextInMs) })
+                  : t("掷出风险骰子")}
           </span>
           <span className="dorias-ren-meter" aria-hidden="true"><i /></span>
         </button>
@@ -712,6 +720,10 @@ export default function RiskDiceStage({
   onLuckUpdated,
   onClose,
 }) {
+  const { t, lang, cardNameById } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
+  const plateName = cardNameById(RISK_DICE_CARD_ID, CARD_PLATE.name);
+  const plateSub = lang === "ja" ? "RISKY DICE" : CARD_PLATE.kana;
   const ownsDice = Boolean(dice?.activeInBook ?? ownedCardIds?.has(RISK_DICE_CARD_ID));
   const ownsPaladin = typeof paladinActive === "boolean" ? paladinActive : Boolean(ownedCardIds?.has(PALADIN_CARD_ID));
   const ownsPaladinCard = Boolean(ownedCardIds?.has(PALADIN_CARD_ID));
@@ -769,19 +781,19 @@ export default function RiskDiceStage({
   const theaterFocused = ctrl.rolling || ctrl.charging;
   const mood = !ctrl.rolling ? resultKind(ctrl.lastResult) : null;
 
-  let throwTitle = "掷出风险骰子";
-  let throwHint = "按住蓄念 · 松手掷出（空格键同效）";
+  let throwTitle = t("掷出风险骰子");
+  let throwHint = t("按住蓄念 · 松手掷出（空格键同效）");
   if (ctrl.rolling) {
-    throwTitle = ctrl.suspense ? "骰子在棱上摇晃…" : "骰子翻滚中…";
-    throwHint = "屏息等待定面";
+    throwTitle = ctrl.suspense ? t("骰子在棱上摇晃…") : t("骰子翻滚中…");
+    throwHint = t("屏息等待定面");
   } else if (ctrl.charging) {
-    throwTitle = ctrl.chargeFull ? "念已满 · 松手掷出" : "练 · 蓄念中";
-    throwHint = "蓄得越久，骰子飞得越高";
+    throwTitle = ctrl.chargeFull ? t("念已满 · 松手掷出") : t("练 · 蓄念中");
+    throwHint = t("蓄得越久，骰子飞得越高");
   } else if (outOfCharges) {
-    throwTitle = `筹码回补中 · ${formatDiceTime(safeDice.nextInMs)}`;
-    throwHint = `每 ${cooldownMins} 分钟回补 1 枚筹码`;
+    throwTitle = t("筹码回补中 · {time}", { time: formatDiceTime(safeDice.nextInMs) });
+    throwHint = t("每 {mins} 分钟回补 1 枚筹码", { mins: cooldownMins });
   } else if (summary.isMaxLuck) {
-    throwTitle = "大吉已满 · 仍可试运";
+    throwTitle = t("大吉已满 · 仍可试运");
   }
 
   return (
@@ -796,19 +808,19 @@ export default function RiskDiceStage({
         .join(" ")}
       role="dialog"
       aria-modal="true"
-      aria-label="多利亚斯赌台 · № 025 风险骰子"
+      aria-label={t("多利亚斯赌台 · № 025 风险骰子")}
     >
       <div className="dorias-backdrop" aria-hidden="true" />
       <div className="dorias-spotlight" aria-hidden="true" />
 
       <header className="dorias-topbar">
         <div className="dorias-title-block">
-          <span className="dorias-eyebrow">DORIAS CASINO · 多利亚斯赌台</span>
-          <h2 className="gi-plate-row" aria-label={`№ 025 ${CARD_PLATE.name} ${CARD_PLATE.kana} ${CARD_PLATE.rankLimit}`}>
+          <span className="dorias-eyebrow">{t("DORIAS CASINO · 多利亚斯赌台")}</span>
+          <h2 className="gi-plate-row" aria-label={`№ 025 ${plateName} ${plateSub} ${CARD_PLATE.rankLimit}`}>
             <span className="gi-plate is-num" aria-hidden="true">{CARD_PLATE.number}</span>
             <span className="gi-plate is-name" aria-hidden="true">
-              <b>{CARD_PLATE.name}</b>
-              <small>{CARD_PLATE.kana}</small>
+              <b>{plateName}</b>
+              <small>{plateSub}</small>
             </span>
             <span className="gi-plate is-rank" aria-hidden="true">{CARD_PLATE.rankLimit}</span>
           </h2>
@@ -819,8 +831,8 @@ export default function RiskDiceStage({
             <GreedRingGlyph size={15} />
             <div className="dorias-fp-body">
               <div className="dorias-fp-row">
-                <span>奇运积蓄</span>
-                <b>{luckVisible ? summary.luck : "？？"}</b>
+                <span>{t("奇运积蓄")}</span>
+                <b>{luckVisible ? summary.luck : (lang === "en" ? "??" : "？？")}</b>
                 {luckVisible && <em>/ {MAX_LUCK}</em>}
               </div>
               <div className="fortune-gauge is-mini" aria-hidden="true">
@@ -830,9 +842,9 @@ export default function RiskDiceStage({
             </div>
           </div>
 
-          <div className="dorias-coin-pill" data-coin-target="pulse" aria-label={`当前金币 ${coins}`}>
+          <div className="dorias-coin-pill" data-coin-target="pulse" aria-label={t("当前金币 {coins}", { coins })}>
             <Coin size="sm" />
-            <b>{Number(coins || 0).toLocaleString("zh-CN")}</b>
+            <b>{Number(coins || 0).toLocaleString(locale)}</b>
           </div>
 
           <button
@@ -845,7 +857,7 @@ export default function RiskDiceStage({
             }}
           >
             <X size={16} />
-            <span>离开赌台</span>
+            <span>{t("离开赌台")}</span>
           </button>
         </div>
       </header>
@@ -873,13 +885,13 @@ export default function RiskDiceStage({
               <div className="dorias-top-right-tags">
                 {ctrl.charging && (
                   <span className={"dorias-charge-tag" + (ctrl.chargeFull ? " is-full" : "")}>
-                    {ctrl.chargeFull ? "念 · 满" : "练"}
+                    {ctrl.chargeFull ? t("念 · 满") : t("练")}
                   </span>
                 )}
                 {ctrl.streak > 0 && (
                   <span className={"dice3d-streak" + (ctrl.streak >= 3 ? " is-hot" : "")}>
                     <StreakFlameGlyph size={13} />
-                    <span>连吉 ×{ctrl.streak}</span>
+                    <span>{t("连吉 ×{streak}", { streak: ctrl.streak })}</span>
                   </span>
                 )}
               </div>
@@ -892,7 +904,7 @@ export default function RiskDiceStage({
             {!ctrl.rolling && !ctrl.charging && ctrl.history.length === 0 && (
               <div className="dice3d-gesture-hint" aria-hidden="true">
                 <GestureOrbitGlyph size={14} />
-                <span>拖动赏玩 · 轻点台面掷出 · 朝任意方向甩出</span>
+                <span>{t("拖动赏玩 · 轻点台面掷出 · 朝任意方向甩出")}</span>
               </div>
             )}
           </div>
@@ -907,13 +919,13 @@ export default function RiskDiceStage({
       <footer className="dorias-console">
         <div className="dorias-charge-panel">
           <div className="dorias-cp-head">
-            <span className="dorias-cp-label">掷骰筹码</span>
+            <span className="dorias-cp-label">{t("掷骰筹码")}</span>
             <strong className="dorias-cp-ratio">
               {safeDice.charges}<small>/{safeDice.maxCharges}</small>
             </strong>
             <span className="dorias-cp-timer">
               {safeDice.isFull ? (
-                "已满"
+                t("已满")
               ) : (
                 <>
                   <HourglassGlyph size={12} />
@@ -924,7 +936,7 @@ export default function RiskDiceStage({
           </div>
           <DiceChargePips dice={safeDice} />
           <small className="dorias-cp-rule">
-            每 {cooldownMins} 分钟回补 1 枚 · 上限 {safeDice.maxCharges} 枚
+            {t("每 {mins} 分钟回补 1 枚 · 上限 {max} 枚", { mins: cooldownMins, max: safeDice.maxCharges })}
           </small>
         </div>
 
@@ -960,23 +972,23 @@ export default function RiskDiceStage({
             <img src={thumbURL(RISK_DICE_CARD_ID, "normal")} alt="" loading="lazy" draggable="false" />
             <div>
               <span className="dorias-relic-no">No.025</span>
-              <strong>风险骰子</strong>
-              <span>大吉蓄奇运并赠金币</span>
+              <strong>{cardNameById(RISK_DICE_CARD_ID, "风险骰子")}</strong>
+              <span>{t("大吉蓄奇运并赠金币")}</span>
             </div>
           </div>
           <div className={"dorias-relic-card" + (ownsPaladin ? " is-active is-leaf" : " is-missing")}>
             <img src={thumbURL(PALADIN_CARD_ID, "normal")} alt="" loading="lazy" draggable="false" />
             <div>
               <span className="dorias-relic-no">No.084</span>
-              <strong>圣骑士的首饰</strong>
+              <strong>{cardNameById(PALADIN_CARD_ID, "圣骑士的首饰")}</strong>
               <span>
                 {ownsPaladin
-                  ? "生效中 · 大凶自动反弹"
+                  ? t("生效中 · 大凶自动反弹")
                   : ownsPaladinCard
-                    ? "未放入 Book! · 放入后挡大凶"
+                    ? t("未放入 Book! · 放入后挡大凶")
                     : darkJadeActive
-                      ? "未收录 · 073 黑暗翡翠转财护航中"
-                      : "未收录 · 放入 Book! 可挡大凶"}
+                      ? t("未收录 · 073 黑暗翡翠转财护航中")
+                      : t("未收录 · 放入 Book! 可挡大凶")}
               </span>
             </div>
           </div>

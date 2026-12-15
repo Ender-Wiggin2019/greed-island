@@ -6,6 +6,18 @@ import { HourglassGlyph } from "../components/IslandGlyphs.jsx";
 import WidgetInstrument from "./WidgetInstrument.tsx";
 import { CoinText } from "../components/CoinText.jsx";
 import { formatCountdown, plainEffect, presentTile } from "./widget-presentation.ts";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
+
+function localizeEffect(raw: string, lang: string, tx: (s: string) => string): string {
+  const plain = plainEffect(raw);
+  if (lang === "zh") return plain;
+  const fromPlain = tx(plain);
+  if (fromPlain !== plain) return fromPlain;
+  const fromRaw = tx(raw);
+  if (fromRaw !== raw) return fromRaw;
+  return fromPlain;
+}
 
 export interface WidgetHalfCardProps {
   cardId: string;
@@ -81,10 +93,11 @@ function legacyView(props: WidgetHalfCardProps): WidgetRuntimeView {
 
 /** Level pips: one pip per level, lit up to the current level. */
 function LevelPips({ level, maxLevel }: { level: number; maxLevel: number }) {
+  const { t } = useI18n();
   if (maxLevel <= 1) return null;
   const pips = Array.from({ length: Math.min(6, maxLevel) }, (_, i) => i);
   return (
-    <span className="gi-dev-lv" aria-label={`等级 ${level}/${maxLevel}`}>
+    <span className="gi-dev-lv" aria-label={t("等级 {level}/{max}", { level, max: maxLevel })}>
       <small>Lv</small>
       <span className="gi-dev-pips" aria-hidden="true">
         {pips.map((i) => (
@@ -102,6 +115,7 @@ function LevelPips({ level, maxLevel }: { level: number; maxLevel: number }) {
  * clear action. Ready tiles light up (sun keyline, bulbs, ribbon, bouncing CTA).
  */
 export default function WidgetHalfCard(props: WidgetHalfCardProps) {
+  const { t, tx, lang, cardName, cardNameById } = useI18n();
   const {
     cardId,
     springBursting = false,
@@ -115,13 +129,15 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
   const view = props.view ?? legacyView(props);
   const [pressed, setPressed] = useState(false);
   const p = presentTile(view, { luck, canOpenStage });
-  const title = view.manifest.title || props.title;
+  const rawTitle = view.manifest.title || props.title;
+  const title = cardNameById(cardId, cardName(rawTitle));
   const accent = view.manifest.accent || props.accent || "sun";
   const tags = getCardTagDescriptors(cardId);
   const primaryTag = tags[0] ?? null;
   const isCooling = view.status === "cooldown" && view.cooldownRemainingMs > 0 && !p.attention;
   const isImpact = view.status === "impact";
-  const effect = plainEffect(p.dormant && view.activeBuff ? view.activeBuff.detail : view.manifest.effectLine);
+  const rawEffect = p.dormant && view.activeBuff ? view.activeBuff.detail : view.manifest.effectLine;
+  const effect = localizeEffect(rawEffect, lang, tx);
   const number = /^\d+$/.test(cardId) ? cardId : "";
 
   function press(event: React.MouseEvent<HTMLButtonElement>) {
@@ -167,7 +183,7 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
 
       <header className="gi-dev-plate">
         {number && <span className="gi-dev-no" aria-label={`№ ${number}`}>{number}</span>}
-        <button type="button" className="gi-dev-name" onClick={() => onInspect?.()} title={`查看 ${title} 卡面`}>
+        <button type="button" className="gi-dev-name" onClick={() => onInspect?.()} title={t("查看 {title} 卡面", { title })}>
           {title}
         </button>
         <LevelPips level={view.level} maxLevel={view.maxLevel} />
@@ -178,7 +194,7 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
           type="button"
           className="gi-dev-window"
           onClick={() => onInspect?.()}
-          aria-label={`查看 ${title} 卡面`}
+          aria-label={t("查看 {title} 卡面", { title })}
         >
           <span className="gi-dev-mat">
             {p.attention && <span className="gi-dev-rays" aria-hidden="true" />}
@@ -189,26 +205,26 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
               className="gi-dev-art"
             />
           </span>
-          {primaryTag && !p.attention && <span className={`gi-dev-tag is-${primaryTag.accent}`}>{primaryTag.label}</span>}
+          {primaryTag && !p.attention && <span className={`gi-dev-tag is-${primaryTag.accent}`}>{tx(primaryTag.label)}</span>}
           {p.attention && (
             <span className="gi-dev-ribbon">
               <i className="gi-sparkle" aria-hidden="true" />
-              {p.ribbon}
+              {tx(p.ribbon)}
             </span>
           )}
-          {p.dormant && <span className="gi-dev-stamp">已觉醒</span>}
+          {p.dormant && <span className="gi-dev-stamp">{t("已觉醒")}</span>}
         </button>
 
         <div className="gi-dev-panel">
           <WidgetInstrument view={view} p={p} />
 
           <p className="gi-dev-status" aria-live="polite">
-            <span className="gi-dev-status-text">{view.statusLine}</span>
+            <span className="gi-dev-status-text">{tx(view.statusLine)}</span>
             {p.countdownMs > 0 && p.ctaEnabled && (
               <span className="gi-dev-eta">
                 <HourglassGlyph size={12} />
-                <b>{formatCountdown(p.countdownMs)}</b>
-                <small>{p.countdownLabel}</small>
+                <b>{tx(formatCountdown(p.countdownMs))}</b>
+                <small>{tx(p.countdownLabel)}</small>
               </span>
             )}
           </p>
@@ -230,11 +246,11 @@ export default function WidgetHalfCard(props: WidgetHalfCardProps) {
                 {!p.ctaEnabled && p.countdownMs > 0 ? (
                   <>
                     <HourglassGlyph size={14} />
-                    <span className="gi-dev-cta-time">{formatCountdown(p.countdownMs)}</span>
-                    <small className="gi-dev-cta-sub">{p.countdownLabel}</small>
+                    <span className="gi-dev-cta-time">{tx(formatCountdown(p.countdownMs))}</span>
+                    <small className="gi-dev-cta-sub">{tx(p.countdownLabel)}</small>
                   </>
                 ) : (
-                  <span>{disabled ? "处理中…" : p.ctaLabel}</span>
+                  <span>{disabled ? t("处理中…") : tx(p.ctaLabel)}</span>
                 )}
               </button>
             )}

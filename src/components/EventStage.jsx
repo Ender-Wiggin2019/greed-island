@@ -24,6 +24,8 @@ import {
   playLockedTap,
   playPageTurn,
 } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-adventure.js";
 import "../styles/adventure.css";
 import "../styles/adventure-event.css";
 
@@ -44,12 +46,17 @@ const KIND_GLYPH = {
 };
 const MODE_LABEL = { accompany: "同行抵达", drift: "漂流抵达", revisit: "旧地重游" };
 
-function packTitle(packId) {
-  return series[packId]?.title || "卡包";
+function packTitle(packId, tx) {
+  const raw = series[packId]?.title || "卡包";
+  return tx ? tx(raw) : raw;
 }
 
-function cardName(byId, id) {
-  return byId?.get?.(String(id))?.name || SPELLS[String(id)]?.name || String(id);
+function cardName(byId, id, cardNameById, tx) {
+  const catalogName = byId?.get?.(String(id))?.name;
+  if (catalogName) return catalogName;
+  const fallback = SPELLS[String(id)]?.name || String(id);
+  if (cardNameById) return cardNameById(String(id), tx ? tx(fallback) : fallback);
+  return tx ? tx(fallback) : fallback;
 }
 
 function Thumb({ id, variant = "normal" }) {
@@ -66,6 +73,8 @@ function Thumb({ id, variant = "normal" }) {
 
 /* One cost / reward chip. `side` is "cost" | "reward". */
 function TagChip({ tag, side, byId }) {
+  const { t, tx, lang, cardNameById } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const sign = side === "cost" ? "−" : "+";
   const lose = side === "cost" && tag.penalty;
   const cls = "ev-tag is-" + side + " k-" + tag.kind + (lose ? " is-penalty" : "");
@@ -73,43 +82,43 @@ function TagChip({ tag, side, byId }) {
     case "coins":
       return (
         <span className={cls}>
-          {lose && <em>失手</em>}
+          {lose && <em>{t("失手")}</em>}
           <Coin size="xs" />
           <b>
             {sign}
-            {Number(tag.amount || 0).toLocaleString("zh-CN")}
+            {Number(tag.amount || 0).toLocaleString(locale)}
           </b>
-          {tag.consolation && <em>已持有·改赠</em>}
+          {tag.consolation && <em>{t("已持有·改赠")}</em>}
         </span>
       );
     case "luck":
       return (
         <span className={cls}>
-          {lose && <em>失手</em>}
+          {lose && <em>{t("失手")}</em>}
           <GreedRingGlyph size={13} />
-          奇运 <b>{sign}{tag.amount}</b>
+          {t("奇运")} <b>{sign}{tag.amount}</b>
         </span>
       );
     case "card":
       return (
         <span className={cls + " has-thumb" + (tag.reserved ? " is-reserved" : "")}>
           <Thumb id={tag.cardId} />
-          <span className="ev-tag-name">{cardName(byId, tag.cardId)}</span>
-          {tag.reserved && <em>限定</em>}
+          <span className="ev-tag-name">{cardName(byId, tag.cardId, cardNameById, tx)}</span>
+          {tag.reserved && <em>{t("限定")}</em>}
         </span>
       );
     case "randomCard":
       return (
         <span className={cls}>
           <AdvCardBackGlyph size={13} />
-          随机 <b>{(tag.ranks || []).join("/")}</b> 级卡
+          {t("随机 {ranks} 级卡", { ranks: (tag.ranks || []).join("/") })}
         </span>
       );
     case "pack":
       return (
         <span className={cls}>
           <AdvTicketGlyph size={13} />
-          {packTitle(tag.packId)}券
+          {t("{pack}券", { pack: packTitle(tag.packId, tx) })}
         </span>
       );
     case "spell":
@@ -117,44 +126,47 @@ function TagChip({ tag, side, byId }) {
         return (
           <span className={cls}>
             <AdvCardBackGlyph size={13} />
-            随机咒语
+            {t("随机咒语")}
           </span>
         );
       }
-      return (
-        <span className={cls + " has-thumb"}>
-          <Thumb id={tag.spellId} />
-          <span className="ev-tag-name">
-            {side === "cost" ? "消耗" : ""}「{SPELLS[tag.spellId]?.name || cardName(byId, tag.spellId)}」
+      {
+        const sName = cardName(byId, tag.spellId, cardNameById, tx);
+        return (
+          <span className={cls + " has-thumb"}>
+            <Thumb id={tag.spellId} />
+            <span className="ev-tag-name">
+              {side === "cost" ? t("消耗「{name}」", { name: sName }) : t("「{name}」", { name: sName })}
+            </span>
           </span>
-        </span>
-      );
+        );
+      }
     case "relic":
       return (
         <span className={cls}>
           <RelicGlyph id={tag.relicId} size={13} />
-          {RELICS[tag.relicId]?.name || "信物"}
+          {tx(RELICS[tag.relicId]?.name || "信物")}
         </span>
       );
     case "clue":
       return (
         <span className={cls}>
           <AdvClueGlyph size={13} />
-          限定卡线索
+          {t("限定卡线索")}
         </span>
       );
     case "extraCard":
       return (
         <span className={cls}>
           <AdvCardBackGlyph size={13} />
-          下一包 +{tag.amount} 张
+          {t("下一包 +{amount} 张", { amount: tag.amount })}
         </span>
       );
     case "battle":
       return (
         <span className={cls + " is-battle"}>
           <SpellGroupGlyph group="start" size={13} />
-          开战
+          {t("开战")}
         </span>
       );
     default:
@@ -163,6 +175,7 @@ function TagChip({ tag, side, byId }) {
 }
 
 function ChoiceCard({ choice, index, byId, disabled, onPick }) {
+  const { t, tx } = useI18n();
   const costs = Array.isArray(choice.costs) ? choice.costs : [];
   const rewards = Array.isArray(choice.rewards) ? choice.rewards : [];
   const enabled = choice.enabled !== false && !choice.disabled;
@@ -176,7 +189,7 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
           "ev-choice" +
           (!enabled ? " is-locked" : "") +
           (choice.recommended ? " is-recommended" : "") +
-          (rewards.some((t) => t.kind === "battle") ? " is-battle" : "")
+          (rewards.some((r) => r.kind === "battle") ? " is-battle" : "")
         }
         disabled={disabled || !enabled}
         onClick={(e) => onPick(choice, e.currentTarget)}
@@ -184,10 +197,10 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
       >
         <span className="ev-choice-head">
           <span className="ev-choice-key" aria-hidden="true">{index + 1}</span>
-          <b className="ev-choice-label"><CoinText text={choice.label || ""} /></b>
+          <b className="ev-choice-label"><CoinText text={tx(choice.label || "")} /></b>
           {chance != null && chance < 100 && (
-            <span className="ev-chance" aria-label={`成功率 ${chance}%`}>
-              <small className="ev-chance-label">成功率</small>
+            <span className="ev-chance" aria-label={t("成功率 {chance}%", { chance })}>
+              <small className="ev-chance-label">{t("成功率")}</small>
               {chance}
               <small>%</small>
             </span>
@@ -195,33 +208,33 @@ function ChoiceCard({ choice, index, byId, disabled, onPick }) {
         </span>
         {(costs.length > 0 || rewards.length > 0) && (
           <span className="ev-tags">
-            {costs.map((t, i) => (
-              <TagChip key={`c${i}`} tag={t} side="cost" byId={byId} />
+            {costs.map((tag, i) => (
+              <TagChip key={`c${i}`} tag={tag} side="cost" byId={byId} />
             ))}
-            {rewards.map((t, i) => (
-              <TagChip key={`r${i}`} tag={t} side="reward" byId={byId} />
+            {rewards.map((tag, i) => (
+              <TagChip key={`r${i}`} tag={tag} side="reward" byId={byId} />
             ))}
           </span>
         )}
         {rewards
-          .filter((t) => t.kind === "relic" && RELICS[t.relicId]?.text)
-          .map((t) => (
-            <span key={t.relicId} className="ev-note">
-              <RelicGlyph id={t.relicId} size={13} />
-              <span><CoinText text={RELICS[t.relicId].text} /></span>
+          .filter((tag) => tag.kind === "relic" && RELICS[tag.relicId]?.text)
+          .map((tag) => (
+            <span key={tag.relicId} className="ev-note">
+              <RelicGlyph id={tag.relicId} size={13} />
+              <span><CoinText text={tx(RELICS[tag.relicId].text)} /></span>
             </span>
           ))}
-        {choice.continues && enabled && <span className="ev-continues">→ 下一幕</span>}
+        {choice.continues && enabled && <span className="ev-continues">{t("→ 下一幕")}</span>}
         {!enabled && reason && (
           <span className="ev-reason" id={`ev-reason-${choice.id}`}>
             <PackSealGlyph size={13} />
-            <CoinText text={reason} />
+            <CoinText text={tx(reason)} />
           </span>
         )}
         {choice.recommended && (
-          <span className="ev-fairy" title="011 黄金天秤：最优抉择">
+          <span className="ev-fairy" title={t("011 黄金天秤：最优抉择")}>
             <FairyCrownGlyph size={14} />
-            黄金天秤
+            {t("黄金天秤")}
           </span>
         )}
       </button>
@@ -243,6 +256,7 @@ function outcomeGains(outcome) {
 }
 
 function OutcomePanel({ result, byId, onNext }) {
+  const { t, tx, cardNameById } = useI18n();
   const btnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
@@ -252,12 +266,12 @@ function OutcomePanel({ result, byId, onNext }) {
   const won = outcome?.won;
   const g = outcomeGains(outcome);
   const hasGain = g.coins !== 0 || g.luck !== 0 || g.cards.length || g.packs.length;
-  const label = !ended ? "继续" : battle ? "迎战" : "离开";
+  const label = !ended ? t("继续") : battle ? t("迎战") : t("离开");
   return (
     <div className={"ev-outcome gi-paper" + (won === true ? " is-won" : won === false ? " is-lost" : "")} role="status">
-      {won != null && <span className="ev-outcome-stamp">{won ? "成功" : "失手"}</span>}
+      {won != null && <span className="ev-outcome-stamp">{won ? t("成功") : t("失手")}</span>}
       <p className="ev-outcome-text">
-        <CoinText text={outcome?.text || "什么也没有发生。"} />
+        <CoinText text={tx(outcome?.text || t("什么也没有发生。"))} />
       </p>
       {hasGain ? (
         <div className="ev-gains">
@@ -269,20 +283,20 @@ function OutcomePanel({ result, byId, onNext }) {
           {g.luck !== 0 && (
             <span className={"ev-gain" + (g.luck < 0 ? " is-minus" : "")}>
               <GreedRingGlyph size={15} />
-              奇运 {g.luck > 0 ? "+" : "−"}
+              {t("奇运")} {g.luck > 0 ? "+" : "−"}
               {Math.abs(g.luck)}
             </span>
           )}
           {g.packs.map((p, i) => (
             <span key={`p${i}`} className="ev-gain">
               <AdvTicketGlyph size={15} />
-              {packTitle(p)}券
+              {t("{pack}券", { pack: packTitle(p, tx) })}
             </span>
           ))}
           {g.cards.map((c, i) => (
             <span key={`c${i}`} className="ev-gain is-card" style={{ "--i": i }}>
               <Thumb id={c.id} variant={c.variant} />
-              <small>{cardName(byId, c.id)}</small>
+              <small>{cardName(byId, c.id, cardNameById, tx)}</small>
             </span>
           ))}
         </div>
@@ -296,6 +310,8 @@ function OutcomePanel({ result, byId, onNext }) {
 }
 
 export default function EventStage({ event, byId, coins = null, onChoose, onClose }) {
+  const { t, tx, lang } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const [view, setView] = useState(event || null);
   const [phase, setPhase] = useState("choose"); // choose | pending | outcome
   const [result, setResult] = useState(null);
@@ -369,7 +385,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
       else if (g.coins > 0 || g.cards.length || g.packs.length || g.luck > 0) playGainMaterialize();
       else playPageTurn();
     } catch (err) {
-      setError(err?.message || "这条路走不通，请稍后再试。");
+      setError(tx(err?.message) || t("这条路走不通，请稍后再试。"));
       playLockedTap();
       setPhase("choose");
     }
@@ -394,27 +410,29 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
   const hasArt = Boolean(view.cardId) && !artFailed;
   const card = view.cardId ? byId?.get?.(String(view.cardId)) : null;
 
+  const viewTitle = tx(view.title || "");
+
   return (
-    <div className={"ev-stage is-" + kind} role="dialog" aria-modal="true" aria-label={`奇遇 · ${view.title}`}>
+    <div className={"ev-stage is-" + kind} role="dialog" aria-modal="true" aria-label={t("奇遇 · {title}", { title: viewTitle })}>
       <div className="ev-backdrop" aria-hidden="true" />
 
       <header className="ev-top">
         <div className="ev-top-left">
-          <span className="gi-eyebrow">{(view.mode && MODE_LABEL[view.mode]) || "奇遇"}</span>
+          <span className="gi-eyebrow">{t((view.mode && MODE_LABEL[view.mode]) || "奇遇")}</span>
           <span className="ev-kind">
             {(KIND_GLYPH[kind] || KIND_GLYPH.daily)(14)}
-            {KIND_LABEL[kind] || "奇遇"}
+            {t(KIND_LABEL[kind] || "奇遇")}
           </span>
         </div>
-        <ol className={"ev-steps" + (steps <= 1 ? " is-single" : "")} aria-label={`第 ${step} / ${steps} 幕`}>
+        <ol className={"ev-steps" + (steps <= 1 ? " is-single" : "")} aria-label={t("第 {step} / {steps} 幕", { step, steps })}>
           {Array.from({ length: steps }, (_, i) => (
             <li key={i} className={i < step - 1 ? "is-past" : i === step - 1 ? "is-now" : ""} />
           ))}
         </ol>
         <div className="ev-top-right">
-          <span className="adv-purse" data-coin-target="pulse" aria-label={coins == null ? "钱包" : `当前金币 ${coins}`}>
+          <span className="adv-purse" data-coin-target="pulse" aria-label={coins == null ? t("钱包") : t("当前金币 {coins}", { coins })}>
             <Coin size="sm" />
-            {coins != null && <b>{Number(coins).toLocaleString("zh-CN")}</b>}
+            {coins != null && <b>{Number(coins).toLocaleString(locale)}</b>}
           </span>
           <button
             ref={closeRef}
@@ -425,10 +443,10 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
               playClick();
               onClose?.();
             }}
-            aria-label={result?.ended ? "离开" : "暂离（可在商店旅途条继续）"}
+            aria-label={result?.ended ? t("离开") : t("暂离（可在商店旅途条继续）")}
           >
             <X size={16} aria-hidden="true" />
-            <span>{result?.ended ? "离开" : "暂离"}</span>
+            <span>{result?.ended ? t("离开") : t("暂离")}</span>
           </button>
         </div>
       </header>
@@ -449,14 +467,14 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
         </figure>
 
         <section className="ev-story" key={`${view.id}-${step}`}>
-          <h2 className="gi-title ev-title">{view.title}</h2>
-          <p className="ev-narration"><CoinText text={view.narration || ""} /></p>
+          <h2 className="gi-title ev-title">{viewTitle}</h2>
+          <p className="ev-narration"><CoinText text={tx(view.narration || "")} /></p>
 
           {phase === "outcome" && result ? (
             <OutcomePanel result={result} byId={byId} onNext={next} />
           ) : (
             <>
-              <ol className="ev-choices" ref={listRef} aria-label="你的选择">
+              <ol className="ev-choices" ref={listRef} aria-label={t("你的选择")}>
                 {choices.map((c, i) => (
                   <ChoiceCard key={c.id} choice={c} index={i} byId={byId} disabled={phase !== "choose"} onPick={pick} />
                 ))}

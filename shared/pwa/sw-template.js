@@ -150,13 +150,19 @@ async function cacheFirst(cacheName, request) {
   return response;
 }
 
+function normalizeShellPath(pathname) {
+  if (SHELL_PAGES.has(pathname)) return pathname;
+  if (!pathname.endsWith("/") && SHELL_PAGES.has(`${pathname}/`)) return `${pathname}/`;
+  return pathname;
+}
+
 function shellKeyFor(pathname) {
-  return SHELL_PAGES.get(pathname) ?? INDEX_URL;
+  return SHELL_PAGES.get(normalizeShellPath(pathname)) ?? INDEX_URL;
 }
 
 async function navigate(request) {
   const shell = await caches.open(SHELL_CACHE);
-  const pathname = new URL(request.url).pathname;
+  const pathname = normalizeShellPath(new URL(request.url).pathname);
   const shellKey = shellKeyFor(pathname);
   const network = fetch(request).then(async (response) => {
     // Only this edition's own page becomes the offline shell: never a

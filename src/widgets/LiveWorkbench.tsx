@@ -26,6 +26,8 @@ import { flyReward } from "../utils/fly-fx.ts";
 import { playWidgetCue } from "../utils/sound.js";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import { isGameDeckCard } from "../book-engine.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 
 export interface LiveWorkbenchProps {
   bookState: WidgetEngineBookState | null;
@@ -83,6 +85,7 @@ export default function LiveWorkbench({
   onOpenDiceStage,
   onInspectCard,
 }: LiveWorkbenchProps) {
+  const { t, tx } = useI18n();
   const [activeDrawerCardId, setActiveDrawerCardId] = useState<string | null>(null);
   const [busyCardId, setBusyCardId] = useState<string | null>(null);
   const [levelUpCardId, setLevelUpCardId] = useState<string | null>(null);
@@ -281,11 +284,11 @@ export default function LiveWorkbench({
       const w = res?.widget;
       if (w) {
         playWidgetCue(w.soundCue);
-        if (w.statusText) showToast(w.statusText, "ok");
+        if (w.statusText) showToast(tx(w.statusText), "ok");
         // Note: coin fly celebration is fired once by `adventureCall` in main.jsx (never double-hold HUD!).
         for (const r of w.rewards || []) {
           if (r.kind === "coins") continue;
-          flyReward({ kind: r.kind, amount: r.amount, label: r.label, from: source });
+          flyReward({ kind: r.kind, amount: r.amount, label: r.label ? tx(r.label) : r.label, from: source });
         }
         if (w.expAwards?.some((e) => e.leveledUp)) {
           setLevelUpCardId(payload.cardId);
@@ -295,8 +298,8 @@ export default function LiveWorkbench({
           setHatchEvent({
             cardId: payload.cardId,
             hatchedKind: w.meta.hatchedKind === "birth_card" ? "birth_card" : "master_egg",
-            awakeLabel: typeof w.meta.awakeLabel === "string" ? w.meta.awakeLabel : undefined,
-            awakeDetail: typeof w.meta.awakeDetail === "string" ? w.meta.awakeDetail : undefined,
+            awakeLabel: typeof w.meta.awakeLabel === "string" ? tx(w.meta.awakeLabel) : undefined,
+            awakeDetail: typeof w.meta.awakeDetail === "string" ? tx(w.meta.awakeDetail) : undefined,
             bornCardId: typeof w.meta.bornCardId === "string" ? w.meta.bornCardId : undefined,
           });
         }
@@ -309,7 +312,7 @@ export default function LiveWorkbench({
         setActiveDrawerCardId(null);
       }
     } catch (err) {
-      showToast(friendlyError(err), "warn");
+      showToast(friendlyError(err, t, tx), "warn");
     } finally {
       setBusyCardId(null);
     }
@@ -349,7 +352,7 @@ export default function LiveWorkbench({
     <>
       <WidgetWorkbench
         buffs={buffEval.badges}
-        presetName={presetInfo.presets[presetInfo.activePresetId]?.name || "配置 1"}
+        presetName={tx(presetInfo.presets[presetInfo.activePresetId]?.name || "配置 1")}
         deckCount={deck.length}
         deckCapacity={deckCapacity}
         cooldownRemainingMs={0}
@@ -440,12 +443,16 @@ export default function LiveWorkbench({
 }
 
 /** Turn engine / network errors into short player-facing words. */
-function friendlyError(err: unknown): string {
+function friendlyError(
+  err: unknown,
+  t: (zh: string, vars?: Record<string, string | number>) => string,
+  tx: (text: string) => string,
+): string {
   const e = err as { code?: string; message?: string } | null;
   const code = e?.code || "";
-  if (code === "WIDGET_ON_COOLDOWN" || code === "SANCTUARY_NOT_READY" || code === "NO_CHARGES") return "还没准备好，等计时走完再来。";
-  if (code === "NOT_ENOUGH_COINS") return "金币不够。";
-  if (code === "WIDGET_NOT_IN_DECK") return "这张卡已不在 Book! 里。";
+  if (code === "WIDGET_ON_COOLDOWN" || code === "SANCTUARY_NOT_READY" || code === "NO_CHARGES") return t("还没准备好，等计时走完再来。");
+  if (code === "NOT_ENOUGH_COINS") return t("金币不够。");
+  if (code === "WIDGET_NOT_IN_DECK") return t("这张卡已不在 Book! 里。");
   const msg = String(e?.message || "").replace(/组件/g, "卡牌");
-  return msg || "没能完成，请稍后再试。";
+  return msg ? tx(msg) : t("没能完成，请稍后再试。");
 }

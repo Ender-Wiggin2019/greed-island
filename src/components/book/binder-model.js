@@ -212,9 +212,10 @@ export function buildBinderEntries({
 
 const lower = (x) => String(x ?? "").toLowerCase();
 
-export function filterBinderEntries(entries, filters = DEFAULT_FILTERS) {
+export function filterBinderEntries(entries, filters = DEFAULT_FILTERS, { translate = null } = {}) {
   const { tab = "all", status = "all", rank = null, affix = null, query = "", sort = "number" } = filters;
   const q = lower(query).trim();
+  const tr = typeof translate === "function" ? translate : null;
   const out = entries.filter((e) => {
     // "全部" = every collectible; GM files live only in their own tab.
     if (tab === "all" ? e.card.type === "gm" : e.card.type !== tab) return false;
@@ -237,7 +238,11 @@ export function filterBinderEntries(entries, filters = DEFAULT_FILTERS) {
             e.card.number,
             e.exclusive?.name,
             e.exclusive?.text,
-            ...(Array.isArray(e.v5Unlocked) ? e.v5Unlocked.flatMap((a) => [a.name, a.text]) : []),
+            tr ? tr(e.exclusive?.name) : null,
+            tr ? tr(e.exclusive?.text) : null,
+            ...(Array.isArray(e.v5Unlocked)
+              ? e.v5Unlocked.flatMap((a) => (tr ? [a.name, a.text, tr(a.name), tr(a.text)] : [a.name, a.text]))
+              : []),
           ].filter(Boolean).join(" ")
         : String(e.card.number);
       if (!lower(hay).includes(q)) return false;

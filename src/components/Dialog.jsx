@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import { playClick } from "../utils/sound";
 
@@ -20,6 +21,7 @@ export default function Dialog({
   wide = false,
   className = "",
 }) {
+  const { t } = useI18n();
   const ref = useRef(null);
   const closeRef = useRef(onClose);
   const pointerDownOnBackdrop = useRef(false);
@@ -73,7 +75,7 @@ export default function Dialog({
         <button
           type="button"
           className="icon-btn"
-          aria-label="关闭"
+          aria-label={t("关闭")}
           onClick={() => {
             playClick();
             onClose?.();

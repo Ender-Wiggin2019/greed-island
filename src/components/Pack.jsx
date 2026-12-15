@@ -1,6 +1,7 @@
 import React, { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Eye, Layers3, Sparkles, X } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import { series } from "../game";
 import { packArtId } from "../game-rules";
 import { PACK_LADDER, PACK_LADDER_IDS } from "../pack-ladder";
@@ -98,6 +99,7 @@ export function PackArt({
   tearDir = 1,
   interactive = true,
 }) {
+  const { t, tx } = useI18n();
   const { ref, handlers } = useSpringTilt({
     enabled: interactive && !torn && !charging,
     maxTilt: large ? 16 : 14,
@@ -195,7 +197,7 @@ export function PackArt({
               src={packUrl}
               fetchPriority="high"
               onLoad={(event) => setPrint({ id: artId, url: event.currentTarget.currentSrc || packUrl })}
-              alt={(series[id]?.title || "卡包") + "包装正面"}
+              alt={t("{title}包装正面", { title: tx(series[id]?.title || "卡包") })}
               draggable="false"
               decoding="async"
             />
@@ -367,6 +369,7 @@ function PackPrice({ cost, discountedCost, freeCount }) {
 /* ---------- Lock popover: live unlock conditions ---------- */
 
 function ConditionRow({ condition }) {
+  const { t, tx } = useI18n();
   const target = Math.max(0, Number(condition.target) || 0);
   const rawValue = Number(condition.value);
   const hasValue = condition.value !== null && condition.value !== undefined && Number.isFinite(rawValue);
@@ -384,7 +387,7 @@ function ConditionRow({ condition }) {
       {hasValue && (
         <b className="plp-count">
           {binary ? (
-            done ? "已拥有" : "未拥有"
+            done ? t("已拥有") : t("未拥有")
           ) : (
             <span className="gi-coins">
               {coinKind && <Coin size="xs" />}
@@ -399,7 +402,7 @@ function ConditionRow({ condition }) {
         <span
           className="plp-bar"
           role="progressbar"
-          aria-label={condition.label}
+          aria-label={tx(condition.label)}
           aria-valuemin={0}
           aria-valuemax={target || 1}
           aria-valuenow={done ? target || 1 : value}
@@ -412,11 +415,12 @@ function ConditionRow({ condition }) {
 }
 
 function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
+  const { t, tx } = useI18n();
   const popRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const [place, setPlace] = useState(null);
-  const title = packTitle(entry.id, entry.name);
+  const title = tx(packTitle(entry.id, entry.name));
   const artId = packArtId(entry.id);
 
   useLayoutEffect(() => {
@@ -484,7 +488,7 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
       className={`pack-lock-pop gi-paper pk-${entry.id}${place ? " is-placed" : ""}`}
       data-side={place?.side || "bottom"}
       role="dialog"
-      aria-label={`${title}解锁条件`}
+      aria-label={t("{title}解锁条件", { title })}
       tabIndex={-1}
       style={place ? { "--pop-left": `${place.left}px`, "--pop-top": `${place.top}px`, "--pop-arrow": `${place.arrow}px` } : undefined}
     >
@@ -495,10 +499,10 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
           <BrassPadlockGlyph solid size={22} />
         </span>
         <span className="plp-title">
-          <small>解锁条件{isStereoPack(entry) && <> · 标价 <CoinText text={`${entry.cost} 金币`} /></>}</small>
+          <small>{t("解锁条件")}{isStereoPack(entry) && <> · {t("标价")} <CoinText text={`${entry.cost} 金币`} /></>}</small>
           <b>{title}</b>
         </span>
-        <button type="button" className="plp-close" aria-label="关闭" onClick={() => onClose(true)}>
+        <button type="button" className="plp-close" aria-label={t("关闭")} onClick={() => onClose(true)}>
           <X size={16} strokeWidth={2.6} />
         </button>
       </header>
@@ -507,7 +511,7 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
           <Fragment key={(condition.kind || "c") + idx}>
             {idx > 0 && (
               <li className="plp-or">
-                <span>{entry.matchAll ? "且" : "或"}</span>
+                <span>{entry.matchAll ? t("且") : t("或")}</span>
               </li>
             )}
             <ConditionRow condition={condition} />
@@ -519,8 +523,8 @@ function LockPopover({ entry, anchor, freeCount = 0, onClose }) {
           <span className="plp-gift-thumb" aria-hidden="true">
             <img src={getPackImageUrl(artId, 128)} alt="" width="26" height="38" decoding="async" />
           </span>
-          <b>{entry.gifted ? "解锁立赠 1 包" : `已有 ${freeCount} 张券`}</b>
-          {entry.gifted && freeCount > 0 && <small>另有券 ×{freeCount}</small>}
+          <b>{entry.gifted ? t("解锁立赠 1 包") : t("已有 {count} 张券", { count: freeCount })}</b>
+          {entry.gifted && freeCount > 0 && <small>{t("另有券 ×{count}", { count: freeCount })}</small>}
         </div>
       )}
     </div>,
@@ -566,6 +570,7 @@ export default function PackCounter({
   stageOpen = false,
   railExtra = null,
 }) {
+  const { t, tx } = useI18n();
   const rootRef = useRef(null);
   const lockRefs = useRef(new Map());
   // null = the player hasn't picked yet: default to the rarest pack they can open now.
@@ -706,6 +711,9 @@ export default function PackCounter({
 
   if (!pack) return null;
   const meta = series[pack.id] || { title: pack.name, tag: pack.name, desc: "" };
+  const metaTitle = tx(meta.title);
+  const metaTag = tx(meta.tag);
+  const metaDesc = tx(meta.desc);
   const freeCount = Number(safeFreePacks?.[pack.id] || 0);
   const packDiscountRate = effectiveRateForPack(pack.id, discountRate, streakDiscount, activeTempBuffs);
   const discountedCost = effectivePackCost(pack.cost, packDiscountRate, { maxRate: 0.8 });
@@ -756,24 +764,24 @@ export default function PackCounter({
 
   const buyLabel =
     pendingId === pack.id
-      ? "正在取包…"
+      ? t("正在取包…")
       : fullArtSoldOut
-        ? "全幅异画已收齐"
+        ? t("全幅异画已收齐")
       : stereoArtSoldOut
-        ? "立体全幅已收齐"
+        ? t("立体全幅已收齐")
       : freeCount > 0
-        ? freeCount > 1 ? `取出免费卡包 ×${freeCount}` : "取出免费卡包"
+        ? freeCount > 1 ? t("取出免费卡包 ×{count}", { count: freeCount }) : t("取出免费卡包")
         : affordable
-          ? "取出卡包"
+          ? t("取出卡包")
           : stereoShortfall > 0
-            ? `还差 ${stereoShortfall} 金币`
-            : "金币不足";
+            ? t("还差 {n} 金币", { n: stereoShortfall })
+            : t("金币不足");
 
   return (
     <div ref={rootRef} className={`pack-counter pk-${pack.id}${fullArt || stereo ? " is-premium" : ""}${stereo ? " is-stereo" : ""}`} data-series={pack.id}>
-      <div ref={railRef} className={"pack-rail" + (dense ? " is-dense" : "")} role="group" aria-label="选择卡包">
+      <div ref={railRef} className={"pack-rail" + (dense ? " is-dense" : "")} role="group" aria-label={t("选择卡包")}>
         {visiblePacks.map((entry) => {
-          const entryTitle = packTitle(entry.id, entry.name);
+          const entryTitle = tx(packTitle(entry.id, entry.name));
           const entryFree = Number(safeFreePacks?.[entry.id] || 0);
           const fresh = freshIds.has(entry.id);
           return (
@@ -781,7 +789,7 @@ export default function PackCounter({
               key={entry.id}
               type="button"
               aria-pressed={entry.id === pack.id}
-              aria-label={"选择" + entryTitle + (entryFree > 0 ? `（免费 ${entryFree} 包）` : "") + (fresh ? "（新解锁）" : "")}
+              aria-label={t("选择{title}", { title: entryTitle }) + (entryFree > 0 ? t("（免费 {count} 包）", { count: entryFree }) : "") + (fresh ? t("（新解锁）") : "")}
               className={`pack-choice pk-${entry.id}${fresh ? " is-fresh" : ""}${entryFree > 0 ? " has-free" : ""}${isFullArtPack(entry) || isStereoPack(entry) ? " is-premium" : ""}`}
               disabled={busy}
               onPointerEnter={() => { void preloadPackArt(packArtId(entry.id), "high"); }}
@@ -793,11 +801,11 @@ export default function PackCounter({
               </span>
               <span className="pack-choice-text">
                 <b className="pack-choice-long">{entryTitle}</b>
-                <b className="pack-choice-short">{railLabels[entry.id] || entryTitle}</b>
+                <b className="pack-choice-short">{railLabels[entry.id] ? t(railLabels[entry.id]) : entryTitle}</b>
                 {entryFree > 0 ? (
-                  <small className="pack-free-dot">免费 ×{entryFree}</small>
+                  <small className="pack-free-dot">{t("免费 ×{count}", { count: entryFree })}</small>
                 ) : (
-                  <small>{entry.cardsPerPack} 张 / 包</small>
+                  <small>{t("{count} 张 / 包", { count: entry.cardsPerPack })}</small>
                 )}
               </span>
               {fresh && <span className="pack-new-sticker" aria-hidden="true">NEW</span>}
@@ -805,7 +813,7 @@ export default function PackCounter({
           );
         })}
         {lockSlots.map((slot) => {
-          const slotTitle = packTitle(slot.id, slot.name);
+          const slotTitle = tx(packTitle(slot.id, slot.name));
           const open = slot.id === lockOpenId;
           return (
             <button
@@ -818,7 +826,7 @@ export default function PackCounter({
               className={`pack-choice pack-lock pk-${slot.id}${open ? " is-open" : ""}`}
               aria-haspopup="dialog"
               aria-expanded={open}
-              aria-label={`${slotTitle}未解锁，查看解锁条件`}
+              aria-label={t("{title}未解锁，查看解锁条件", { title: slotTitle })}
               onClick={() => toggleLock(slot.id)}
             >
               <span className="pack-lock-art" aria-hidden="true">
@@ -828,13 +836,13 @@ export default function PackCounter({
               </span>
               <span className="pack-choice-text">
                 <b className="pack-choice-long">{slotTitle}</b>
-                <b className="pack-choice-short">{railLabels[slot.id] || slotTitle}</b>
+                <b className="pack-choice-short">{railLabels[slot.id] ? t(railLabels[slot.id]) : slotTitle}</b>
                 {slot.best !== null ? (
                   <span className="pack-lock-meter" aria-hidden="true">
                     <i style={{ transform: `scaleX(${Math.max(0.04, slot.best).toFixed(3)})` }} />
                   </span>
                 ) : (
-                  <small>未解锁</small>
+                  <small>{t("未解锁")}</small>
                 )}
               </span>
             </button>
@@ -875,7 +883,7 @@ export default function PackCounter({
             className={"counter-pack" + (isFresh ? " is-fresh" : "") + (hasSkullXray ? " is-skull-xray" : "")}
             key={pack.id}
             disabled={busy || !affordable}
-            aria-label={soldOut ? `${meta.title}已收齐` : freeCount > 0 ? `取出免费${meta.title}` : `取出${meta.title}，撕开时支付 ${chargeCost} 金币`}
+            aria-label={soldOut ? t("{title}已收齐", { title: metaTitle }) : freeCount > 0 ? t("取出免费{title}", { title: metaTitle }) : t("取出{title}，撕开时支付 {cost} 金币", { title: metaTitle, cost: chargeCost })}
             onClick={purchase}
             onPointerEnter={(event) => { if (event.pointerType === "mouse") playHoverTick(); }}
           >
@@ -883,33 +891,33 @@ export default function PackCounter({
           </button>
         </div>
 
-        <section className="pack-offer gi-paper" aria-label={meta.title}>
+        <section className="pack-offer gi-paper" aria-label={metaTitle}>
           <div className="pack-idline">
             <span className="pack-en">{meta.en || "BOOSTER"}</span>
-            <span className="pack-tag-chip">{meta.tag}</span>
+            <span className="pack-tag-chip">{metaTag}</span>
           </div>
-          <h3>{meta.title}</h3>
-          <p className="pack-description">{meta.desc}</p>
+          <h3>{metaTitle}</h3>
+          <p className="pack-description">{metaDesc}</p>
           <div className="pack-facts">
-            <span><Layers3 size={14} strokeWidth={2.2} /> 每包 {pack.cardsPerPack} 张</span>
+            <span><Layers3 size={14} strokeWidth={2.2} /> {t("每包 {count} 张", { count: pack.cardsPerPack })}</span>
             {hasSkullXray && (
-              <span className="is-prism" title="021 骷髅眼镜正在透视当前卡包灵光">
-                <Eye size={14} strokeWidth={2.2} /> 骷髅眼镜透视中
+              <span className="is-prism" title={t("021 骷髅眼镜正在透视当前卡包灵光")}>
+                <Eye size={14} strokeWidth={2.2} /> {t("骷髅眼镜透视中")}
               </span>
             )}
             {stereo ? (
               <>
-                <span className="is-prism"><RainbowPrismGlyph size={14} /> 必出 S★ 或 SS★</span>
-                <span><AffixPrismGlyph size={14} /> {stereoRemaining === null ? "立体全幅不重复" : stereoRemaining === 0 ? "当前卡池已集齐" : `不重复 · 还剩 ${stereoRemaining} 种`}</span>
+                <span className="is-prism"><RainbowPrismGlyph size={14} /> {t("必出 S★ 或 SS★")}</span>
+                <span><AffixPrismGlyph size={14} /> {stereoRemaining === null ? t("立体全幅不重复") : stereoRemaining === 0 ? t("当前卡池已集齐") : t("不重复 · 还剩 {count} 种", { count: stereoRemaining })}</span>
               </>
             ) : fullArt ? (
               <>
-                <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> 必出未重复全幅异画</span>
-                <span><AffixPrismGlyph size={14} /> 双词条槽 · A 阶起</span>
+                <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> {t("必出未重复全幅异画")}</span>
+                <span><AffixPrismGlyph size={14} /> {t("双词条槽 · A 阶起")}</span>
               </>
             ) : (
               Number.isFinite(altPct) && (
-                <span><Sparkles size={14} strokeWidth={2.2} /> 单张基础异画 {Number((altPct * 100).toFixed(1))}%</span>
+                <span><Sparkles size={14} strokeWidth={2.2} /> {t("单张基础异画 {pct}%", { pct: Number((altPct * 100).toFixed(1)) })}</span>
               )
             )}
           </div>
@@ -932,10 +940,10 @@ export default function PackCounter({
           <button
             type="button"
             className="counter-pool"
-            aria-label={"查看" + meta.title + "卡池"}
+            aria-label={t("查看{title}卡池", { title: metaTitle })}
             onClick={() => { playClick(); preview(pack); }}
           >
-            <Eye size={15} strokeWidth={2.2} /> 卡池与概率
+            <Eye size={15} strokeWidth={2.2} /> {t("卡池与概率")}
           </button>
         </section>
       </div>

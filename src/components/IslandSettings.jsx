@@ -2,11 +2,14 @@ import React, { useState } from "react";
 import Dialog from "./Dialog";
 import EditionChoice from "../../shared/ui/EditionChoice.jsx";
 import { ContactList } from "../../shared/ui/HelpPage.jsx";
+import { getCommunityItems } from "../i18n/community-links.js";
+import { useI18n } from "../i18n/react.jsx";
 import { copyTextToClipboard } from "../utils/share-export";
 import { playClick } from "../utils/sound";
 import { Coin } from "./Coin";
 import { shouldBlockLeave } from "../utils/leave-guard";
 import CardLanguagePicker from "./CardLanguagePicker";
+import LanguagePill from "./LanguagePill";
 import MemoryCardPanel from "./MemoryCardPanel";
 import { configureGame, getConfig, quickValidate } from "../storage/game-api";
 import { OPENING_SPEEDS, setOpeningSpeed, useOpeningSpeed } from "../utils/opening-speed";
@@ -16,10 +19,15 @@ export default function IslandSettings({
   session = null,
   collection = [],
   history = [],
+  lang: propLang = null,
+  contacts = null,
   onSaveChanged = null,
   onBackupUpdated = null,
   onClose,
 }) {
+  const { lang: activeLang, t, tx } = useI18n();
+  const lang = propLang || activeLang;
+  const communityContacts = contacts || getCommunityItems(lang, { groupOnly: true });
   const [initial] = useState(getConfig);
   const [mode, setMode] = useState(initial.mode);
   const [url, setUrl] = useState(initial.serverUrl);
@@ -55,7 +63,7 @@ export default function IslandSettings({
 
   return (
     <Dialog
-      title="游戏设置与记忆卡"
+      title={t("游戏设置与记忆卡")}
       wide
       className="is-settings-reception"
       onClose={checking ? undefined : onClose}
@@ -66,12 +74,12 @@ export default function IslandSettings({
           className="gold-btn"
           disabled={checking}
         >
-          {checking ? "正在检查…" : "保存设置"}
+          {checking ? t("正在检查…") : t("保存设置")}
         </button>
       }
     >
       <div className="settings-stack">
-        <section className="settings-reception-hero" aria-label="登岛接待大厅">
+        <section className="settings-reception-hero" aria-label={t("登岛接待大厅")}>
           <img
             className="settings-reception-room"
             src="/art/intro/room.webp"
@@ -82,59 +90,78 @@ export default function IslandSettings({
           <img
             className="settings-reception-host"
             src="/art/intro/attendant.webp"
-            alt="登岛接待员在终端柜台前向你致意"
+            alt={t("登岛接待员在终端柜台前向你致意")}
             draggable="false"
           />
           <div className="settings-reception-plaque">
-            <em>接待员 · 登岛大厅</em>
-            <h3>{playerName ? `${playerName}，欢迎回到接待大厅！` : "欢迎回到登岛接待大厅！"}</h3>
-            <p>需要调整卡面语言、开包播报速度，或存取你的记忆卡吗？随时在这里为你办理。</p>
+            <em>{t("接待员 · 登岛大厅")}</em>
+            <h3>
+              {playerName
+                ? t("{name}，欢迎回到接待大厅！", { name: playerName })
+                : t("欢迎回到登岛接待大厅！")}
+            </h3>
+            <p>{t("需要调整卡面语言、开包播报速度，或存取你的记忆卡吗？随时在这里为你办理。")}</p>
           </div>
         </section>
 
-        <EditionChoice Coin={Coin} revision={session} beforeChange={() => {
-          if (!shouldBlockLeave("#shop")) return true;
-          onClose();
-          return false;
-        }} />
-        <ContactList groupOnly copyText={copyTextToClipboard} playClick={playClick} />
+        <EditionChoice
+          Coin={Coin}
+          lang={lang}
+          revision={session}
+          beforeChange={() => {
+            if (!shouldBlockLeave("#shop")) return true;
+            onClose();
+            return false;
+          }}
+        />
+        <ContactList
+          groupOnly
+          lang={lang}
+          contacts={communityContacts}
+          copyText={copyTextToClipboard}
+          playClick={playClick}
+        />
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
           <div className="settings-grid-top">
+            <div className="card-language-picker">
+              <span>{t("游戏语言")}</span>
+              <LanguagePill />
+            </div>
             <CardLanguagePicker />
-            <fieldset disabled={checking} className="settings-mode-box">
-              <legend>存档位置</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="mode"
-                  value="local"
-                  checked={mode === "local"}
-                  onChange={() => setMode("local")}
-                />
-                <span>本机浏览器</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="mode"
-                  value="server"
-                  checked={mode === "server"}
-                  onChange={() => setMode("server")}
-                />
-                <span>加入服务器</span>
-              </label>
-            </fieldset>
           </div>
+          <fieldset disabled={checking} className="settings-mode-box">
+            <legend>{t("存档位置")}</legend>
+            <label>
+              <input
+                type="radio"
+                name="mode"
+                value="local"
+                checked={mode === "local"}
+                onChange={() => setMode("local")}
+              />
+              <span>{t("本机浏览器")}</span>
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="mode"
+                value="server"
+                checked={mode === "server"}
+                onChange={() => setMode("server")}
+              />
+              <span>{t("加入服务器")}</span>
+            </label>
+          </fieldset>
 
           {mode === "server" && (
             <label className="server-field">
-              服务器地址
+              {t("服务器地址")}
               <input
                 type="url"
                 value={url}
                 disabled={checking}
-                placeholder="留空使用当前站点"
+                placeholder={t("留空使用当前站点")}
                 onChange={(e) => setUrl(e.target.value)}
               />
             </label>
@@ -142,12 +169,12 @@ export default function IslandSettings({
           {mode !== initial.mode && (
             <p className="settings-mode-note">
               {mode === "server"
-                ? "切换后读取服务器上的存档；本机进度不会自动带过去，可先用下方记忆卡备份。"
-                : "切换后读取这台设备上的存档；服务器进度不会自动带过来。"}
+                ? t("切换后读取服务器上的存档；本机进度不会自动带过去，可先用下方记忆卡备份。")
+                : t("切换后读取这台设备上的存档；服务器进度不会自动带过来。")}
             </p>
           )}
           <fieldset className="settings-mode-box settings-speed-box">
-            <legend>开包播报速度</legend>
+            <legend>{t("开包播报速度")}</legend>
             {OPENING_SPEEDS.map((s) => (
               <label key={s.id}>
                 <input
@@ -157,14 +184,14 @@ export default function IslandSettings({
                   checked={openingSpeed === s.id}
                   onChange={() => setOpeningSpeed(s.id)}
                 />
-                <span>{s.label}</span>
+                <span>{t(s.label)}</span>
               </label>
             ))}
           </fieldset>
 
           {error && (
             <p role="alert" className="error">
-              {error}
+              {tx(error)}
             </p>
           )}
         </form>

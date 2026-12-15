@@ -9,6 +9,9 @@ import {
   playScoreTick,
   playScoreTotal,
 } from "../utils/sound";
+import { t as translate, tx as translateRuntime } from "../i18n/index.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/book-stage.css";
 import "../styles/book-deck.css";
 
@@ -39,8 +42,8 @@ export function stepPopup(step) {
   if (!step) return null;
   const retrigger = step.source === "retrigger";
   const tag = (pop) => ({ ...pop, retrigger, source: step.source });
-  if (step.source === "consumed") return tag({ kind: "note", text: "被吞噬" });
-  if (step.source === "harvest") return tag({ kind: "luck", text: "卡包券" });
+  if (step.source === "consumed") return tag({ kind: "note", text: translate("被吞噬") });
+  if (step.source === "harvest") return tag({ kind: "luck", text: translate("卡包券") });
   if (step.source === "vault") {
     return tag({ kind: "vault", text: `+${fmt(step.vaultAmount ?? step.baseDelta)}` });
   }
@@ -50,7 +53,11 @@ export function stepPopup(step) {
   if (step.dice) {
     const good = DICE_GOOD.has(step.dice.result);
     const x = step.xmult && step.xmult !== 1 ? step.xmult : step.dice.mult;
-    return tag({ kind: "dice", good, text: good ? `大吉 ×${fmt(x)}` : DICE_TEXT[step.dice.result] || "大凶" });
+    return tag({
+      kind: "dice",
+      good,
+      text: good ? translate("大吉 ×{x}", { x: fmt(x) }) : translate(DICE_TEXT[step.dice.result] || "大凶"),
+    });
   }
   if (step.xmult && step.xmult !== 1) {
     const text = `×${fmt(step.xmult)}`;
@@ -58,15 +65,15 @@ export function stepPopup(step) {
     return tag({ kind: "xmult", text });
   }
   if (step.multDelta) {
-    const m = `${step.multDelta > 0 ? "+" : ""}${fmt(step.multDelta)} 倍`;
+    const m = translate("{sign}{val} 倍", { sign: step.multDelta > 0 ? "+" : "", val: fmt(step.multDelta) });
     if (step.baseDelta) return tag({ kind: "mult", text: `${step.baseDelta > 0 ? "+" : ""}${fmt(step.baseDelta)}  ${m}` });
     return tag({ kind: "mult", text: m });
   }
   if (step.baseDelta) {
     return tag({ kind: step.baseDelta < 0 ? "minus" : "base", text: `${step.baseDelta > 0 ? "+" : ""}${fmt(step.baseDelta)}` });
   }
-  if (step.luckDelta) return tag({ kind: "luck", text: `+${step.luckDelta} 运` });
-  return tag({ kind: "note", text: step.label || "" });
+  if (step.luckDelta) return tag({ kind: "luck", text: translate("+{n} 运", { n: step.luckDelta }) });
+  return tag({ kind: "note", text: translateRuntime(step.label || "") });
 }
 
 const IDLE = Object.freeze({
@@ -276,16 +283,22 @@ export const HarvestLedger = React.forwardRef(function HarvestLedger(
   },
   ref,
 ) {
+  const { t, tx, lang } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const live = mode === "live";
   const landed = live && total != null;
   const b = Math.round((Number(base) || 0) * 10) / 10;
   const m = Math.round((Number(mult) || 0) * 100) / 100;
-  const label = caption || (live ? "本次开库" : "下次开库预估");
+  const label = caption ? tx(caption) : live ? t("本次开库") : t("下次开库预估");
   const aria = live
     ? landed
-      ? `${label} ${total} 金币`
-      : `${label}：底金 ${fmt(b)} × 倍率 ${fmt(m)}`
-    : `下次开库预估 ${ready ? total ?? 0 : 0} 金币（底金 ${fmt(b)} × 倍率 ${fmt(m)}）`;
+      ? t("{label} {total} 金币", { label, total })
+      : t("{label}：底金 {base} × 倍率 {mult}", { label, base: fmt(b), mult: fmt(m) })
+    : t("下次开库预估 {total} 金币（底金 {base} × 倍率 {mult}）", {
+        total: ready ? total ?? 0 : 0,
+        base: fmt(b),
+        mult: fmt(m),
+      });
 
   return (
     <div
@@ -318,7 +331,7 @@ export const HarvestLedger = React.forwardRef(function HarvestLedger(
           className={"hv-cell is-base" + (pulse === "base" ? " is-pulse" : "")}
           key={pulse === "base" ? `b${pulseSeq}` : "b"}
         >
-          <small>底金</small>
+          <small>{t("底金")}</small>
           <b>{fmt(b)}</b>
         </div>
         <span className="hv-op" aria-hidden="true">×</span>
@@ -326,7 +339,7 @@ export const HarvestLedger = React.forwardRef(function HarvestLedger(
           className={"hv-cell is-mult" + (pulse === "mult" ? " is-pulse" : "")}
           key={pulse === "mult" ? `m${pulseSeq}` : "m"}
         >
-          <small>倍率</small>
+          <small>{t("倍率")}</small>
           <b>{fmt(m)}</b>
         </div>
         <span className="hv-op" aria-hidden="true">=</span>
@@ -341,12 +354,12 @@ export const HarvestLedger = React.forwardRef(function HarvestLedger(
           ) : !live && !ready ? (
             <b className="hv-wait">
               <HourglassGlyph size={14} />
-              积蓄中
+              {t("积蓄中")}
             </b>
           ) : (
             <b className="gi-coins">
               <Coin size="md" />
-              {Number(total || 0).toLocaleString("zh-CN")}
+              {Number(total || 0).toLocaleString(locale)}
             </b>
           )}
         </div>
@@ -354,10 +367,10 @@ export const HarvestLedger = React.forwardRef(function HarvestLedger(
       {live && burst > 0 && (
         <span className={"hv-burst" + (pulse === "burst" ? " is-pulse" : "")} key={pulse === "burst" ? `c${pulseSeq}` : "c"}>
           <CrackBurstGlyph size={14} />
-          晶脆 <Coins value={burst} sign="+" />
+          {t("晶脆")} <Coins value={burst} sign="+" />
         </span>
       )}
-      {landed && (zeroed || halved) && <span className="hv-flag">{zeroed ? "大凶 · 本次归零" : "大凶 · 减半"}</span>}
+      {landed && (zeroed || halved) && <span className="hv-flag">{zeroed ? t("大凶 · 本次归零") : t("大凶 · 减半")}</span>}
     </div>
   );
 });
@@ -378,6 +391,7 @@ export function CascadeLedger({
   compact = false,
   caption = null,
 }) {
+  const { t, tx } = useI18n();
   const b = Number(base) || 0;
   const m = Number(mult) || 0;
   const liveRatio = ratio != null && !running ? ratio : (b * m) / BASE_PER_FULL_RETURN;
@@ -397,17 +411,17 @@ export function CascadeLedger({
       aria-live="polite"
     >
       <div className={"bkl-cell is-base" + (pulse === "base" ? " is-pulse" : "")} key={pulse === "base" ? `b${b}` : "b"}>
-        <small>基数</small>
+        <small>{t("基数")}</small>
         <b>{fmt(Math.round(b * 10) / 10)}</b>
       </div>
       <span className="bkl-op" aria-hidden="true">×</span>
       <div className={"bkl-cell is-mult" + (pulse === "mult" ? " is-pulse" : "")} key={pulse === "mult" ? `m${m}` : "m"}>
-        <small>倍率</small>
+        <small>{t("倍率")}</small>
         <b>{fmt(Math.round(m * 100) / 100)}</b>
       </div>
       <span className="bkl-op" aria-hidden="true">=</span>
       <div className="bkl-cell is-total">
-        <small>{caption || "回本"}</small>
+        <small>{caption ? tx(caption) : t("回本")}</small>
         <b>
           {zeroed ? "0" : pct}
           <i>%</i>
@@ -417,12 +431,12 @@ export function CascadeLedger({
             {coins != null ? (
               <Coins value={coins} sign="+" />
             ) : (
-              <>约 <Coins value={Math.round(liveRatio * listPrice)} /></>
+              <>{t("约")} <Coins value={Math.round(liveRatio * listPrice)} /></>
             )}
-            {listPrice != null && coins == null ? <> / <Coins value={listPrice} /> 包</> : null}
+            {listPrice != null && coins == null ? <> / <Coins value={listPrice} /> {t("包")}</> : null}
           </em>
         )}
-        {!running && (capped || softened) && <span className="bkl-flag">{capped ? "已达上限" : "超出部分减半"}</span>}
+        {!running && (capped || softened) && <span className="bkl-flag">{capped ? t("已达上限") : t("超出部分减半")}</span>}
       </div>
     </div>
   );

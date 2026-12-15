@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronRight, MapPin } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import useOffscreenPause from "../utils/useOffscreenPause";
 import "../styles/shop.css";
 
@@ -101,6 +102,7 @@ const BALLOONS = [
 ];
 
 export default function ShopHero({ ready, ownedTypes, collectibleCount, onBookClick, onBookIntent }) {
+  const { lang, t } = useI18n();
   const heroRef = useRef(null);
   const activeRef = useRef(true);
   const kickRef = useRef(() => {});
@@ -230,10 +232,11 @@ export default function ShopHero({ ready, ownedTypes, collectibleCount, onBookCl
 
       <div className="sh-copy">
         <span className="sh-place">
-          <MapPin size={13} strokeWidth={2.4} /> 玛莎多拉 <b>MASADORA</b>
+          <MapPin size={13} strokeWidth={2.4} />{" "}
+          {lang === "en" ? <b>MASADORA</b> : <>{t("玛莎多拉")} <b>MASADORA</b></>}
         </span>
         <h1 id="shop-heading" className="gi-title">
-          魔法商店
+          {t("魔法商店")}
         </h1>
         {ready && (
           <a
@@ -245,7 +248,7 @@ export default function ShopHero({ ready, ownedTypes, collectibleCount, onBookCl
             onPointerDown={onBookIntent}
           >
             <BookOpen size={15} strokeWidth={2.2} />
-            <span>Book! 收录</span>
+            <span>{t("Book! 收录")}</span>
             <b className="gi-coins">
               {ownedTypes}
               <small>/{collectibleCount}</small>

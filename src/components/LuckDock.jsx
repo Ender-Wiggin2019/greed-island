@@ -23,6 +23,7 @@ import {
   computeLuckyFloor,
 } from "../game-rules";
 import { playClick, playRelicBounce } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
 import "../styles/luck-eggs.css";
 
 /* ============================================================================
@@ -46,6 +47,7 @@ export default function LuckDock({
   onVisitCard = null,
   onOpenDice = null,
 }) {
+  const { t, tx, cardNameById } = useI18n();
   const passbookInBook = book ? Boolean(book.luckVisible ?? book.hasPassbook) : Boolean(ownedCardIds?.has(LUCK_PASSBOOK_CARD_ID));
   // The prop (session.adventure.luckVisible) wins; older sessions fall back to the Book! flags.
   const hasPassbook = typeof luckVisible === "boolean" ? luckVisible : passbookInBook;
@@ -134,19 +136,19 @@ export default function LuckDock({
         playClick();
         onVisitCard?.(LUCK_PASSBOOK_CARD_ID);
       }}
-      aria-label={ownsPassbook ? "把 013 幸运存折放进 Book! 才能看见奇运 · 查看 013" : "把 013 幸运存折放进 Book! 才能看见奇运"}
+      aria-label={ownsPassbook ? t("把 013 幸运存折放进 Book! 才能看见奇运 · 查看 013") : t("把 013 幸运存折放进 Book! 才能看见奇运")}
     >
       <span className="fortune-lock-icon" aria-hidden="true">
         <PassbookGlyph size={14} />
         <BrassPadlockGlyph size={11} className="fortune-lock-pad" />
       </span>
-      <span className="fortune-lock-text">把 013 幸运存折放进 Book! 才能看见奇运</span>
+      <span className="fortune-lock-text">{t("把 013 幸运存折放进 Book! 才能看见奇运")}</span>
     </button>
   );
 
   if (!hasPassbook && !ownsDice) {
     return (
-      <section className="fortune-dock is-locked" aria-label="奇运积蓄（未显示）">
+      <section className="fortune-dock is-locked" aria-label={t("奇运积蓄（未显示）")}>
         {lockedChip}
       </section>
     );
@@ -166,7 +168,7 @@ export default function LuckDock({
         (surging ? " is-surging" : "") +
         (!ownsDice ? " is-solo" : "")
       }
-      aria-label={ownsDice ? "幸运存折与多利亚斯风险骰子" : "幸运存折"}
+      aria-label={ownsDice ? t("幸运存折与多利亚斯风险骰子") : t("幸运存折")}
     >
       {/* Left: Card 013 Passbook Emblem + Brass Gauge + Lucky Relic Floor Rail */}
       <div className="fd-left">
@@ -175,7 +177,7 @@ export default function LuckDock({
             <button
               type="button"
               className={"fd-passbook-thumb" + (summary.isMaxLuck ? " is-max" : "")}
-              title="查看 № 013 幸运存折卡牌档案"
+              title={t("查看 № 013 幸运存折卡牌档案")}
               onClick={() => {
                 playClick();
                 onVisitCard?.(LUCK_PASSBOOK_CARD_ID);
@@ -183,7 +185,7 @@ export default function LuckDock({
             >
               <img
                 src={thumbURL(LUCK_PASSBOOK_CARD_ID, "normal")}
-                alt="№ 013 幸运存折"
+                alt={t("№ 013 幸运存折")}
                 width="44"
                 height="60"
               />
@@ -194,7 +196,7 @@ export default function LuckDock({
               <div className="fd-title-row">
                 <strong className="fd-passbook-title">
                   <PassbookGlyph size={14} />
-                  <span>幸运存折（Book! 生效中）</span>
+                  <span>{t("幸运存折（Book! 生效中）")}</span>
                 </strong>
                 <span className={"fd-ratio" + (surging ? " is-surging" : "")}>
                   {pct}%
@@ -202,9 +204,12 @@ export default function LuckDock({
                 {floor.total > 0 && (
                   <span
                     className="gi-seal-chip is-gold"
-                    title={`Book! 活页中已激活 ${floor.contributors.length} 项底运来源：存折清空重置后自动回涌 ${floor.total}% 初始幸运`}
+                    title={t("Book! 活页中已激活 {count} 项底运来源：存折清空重置后自动回涌 {total}% 初始幸运", {
+                      count: floor.contributors.length,
+                      total: floor.total,
+                    })}
                   >
-                    <span>重置底运 {floor.total}%</span>
+                    <span>{t("重置底运 {total}%", { total: floor.total })}</span>
                   </span>
                 )}
               </div>
@@ -215,7 +220,7 @@ export default function LuckDock({
                 aria-valuenow={displayLuck}
                 aria-valuemin={0}
                 aria-valuemax={MAX_LUCK}
-                aria-valuetext={floorPct > 0 ? `${pct}% · 清空后回到 ${floorPct}%` : `${pct}%`}
+                aria-valuetext={floorPct > 0 ? t("{pct}% · 清空后回到 {floorPct}%", { pct, floorPct }) : `${pct}%`}
               >
                 <div className="fortune-gauge-fill" style={{ width: `${pct}%` }} />
                 <div className="fortune-gauge-ticks" aria-hidden="true" />
@@ -223,7 +228,7 @@ export default function LuckDock({
                   <i
                     className="fortune-gauge-floor"
                     style={{ left: `${floorPct}%` }}
-                    title={`重置底运 ${floorPct}%：清空后从这里起步`}
+                    title={t("重置底运 {floorPct}%：清空后从这里起步", { floorPct })}
                     aria-hidden="true"
                   />
                 )}
@@ -233,26 +238,29 @@ export default function LuckDock({
                 {surging ? (
                   <span className="fd-surge-note" role="status">
                     <GreedRingGlyph size={13} />
-                    <b>幸运遗物共鸣</b> · 存折清空后初始幸运自动回涌中…
+                    <b>{t("幸运遗物共鸣")}</b> {t("· 存折清空后初始幸运自动回涌中…")}
                   </span>
                 ) : summary.isMaxLuck ? (
                   <span className="fd-max-callout">
                     <GreedRingGlyph size={13} />
-                    <b>{summary.tier.flavor}</b>
+                    <b>{tx(summary.tier.flavor)}</b>
                   </span>
                 ) : (
-                  <span className="fd-lore-note">{summary.tier.flavor}</span>
+                  <span className="fd-lore-note">{tx(summary.tier.flavor)}</span>
                 )}
               </div>
 
               {floor.contributors.length > 0 && (
-                <div className="fd-relic-rail" aria-label="Book! 已激活底运来源">
-                  <span className="fd-relic-label">Book! 底运来源</span>
+                <div className="fd-relic-rail" aria-label={t("Book! 已激活底运来源")}>
+                  <span className="fd-relic-label">{t("Book! 底运来源")}</span>
                   <div className="fd-relic-cards">
                     {floor.contributors.map((relic) => {
                       const isBouncing = bouncingId === relic.id;
                       const bouncedBonus = bouncedMap[relic.id];
                       const eff = SPECIAL_CARD_EFFECTS[relic.id];
+                      const rName = cardNameById(relic.id, relic.name);
+                      const rShort = `${relic.id} ${rName}`;
+                      const rSummary = eff?.summary ? tx(eff.summary) : t("存折清空重置后自动回涌初始幸运");
                       return (
                         <button
                           key={relic.id}
@@ -262,7 +270,7 @@ export default function LuckDock({
                             (isBouncing ? " is-bouncing" : "") +
                             (bouncedBonus ? " has-bounced" : "")
                           }
-                          title={`${relic.short}（Book! 出战生效）：${eff?.summary || "存折清空重置后自动回涌初始幸运"}`}
+                          title={t("{short}（Book! 出战生效）：{summary}", { short: rShort, summary: rSummary })}
                           onClick={() => {
                             playClick();
                             onVisitCard?.(relic.id);
@@ -271,13 +279,13 @@ export default function LuckDock({
                           <span className="fd-relic-thumb">
                             <img
                               src={thumbURL(relic.id, "normal")}
-                              alt={relic.name}
+                              alt={rName}
                               width="26"
                               height="36"
                             />
                           </span>
                           <span className="fd-relic-meta">
-                            <b>{relic.name}</b>
+                            <b>{rName}</b>
                             <em>+{relic.bonus}%</em>
                           </span>
                           {bouncedBonus && (
@@ -312,7 +320,7 @@ export default function LuckDock({
             <div className="fd-dice-card-thumb">
               <img
                 src={thumbURL(RISK_DICE_CARD_ID, "normal")}
-                alt="№ 025 风险骰子"
+                alt={t("№ 025 风险骰子")}
                 width="42"
                 height="56"
               />
@@ -322,7 +330,7 @@ export default function LuckDock({
             <div className="fd-dice-info">
               <div className="fd-dice-title">
                 <IcosahedronGlyph size={15} />
-                <strong>风险骰子</strong>
+                <strong>{t("风险骰子")}</strong>
                 <ChevronRight size={14} className="fd-dice-arrow" />
               </div>
               <div className="fd-dice-cd-row">
@@ -330,7 +338,7 @@ export default function LuckDock({
                 <span className="fd-dice-cd-label">
                   {safeDice.charges > 0 ? (
                     safeDice.isFull ? (
-                      `可掷 ${safeDice.charges}/${safeDice.maxCharges}`
+                      t("可掷 {charges}/{max}", { charges: safeDice.charges, max: safeDice.maxCharges })
                     ) : (
                       <>
                         {safeDice.charges}/{safeDice.maxCharges} · <time>{formatDiceTime(safeDice.nextInMs)}</time>

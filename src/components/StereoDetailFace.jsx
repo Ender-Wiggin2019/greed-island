@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useI18n } from "../i18n/react.jsx";
 import ParallaxCardFace from "./ParallaxCardFace.tsx";
 import StereoThumbnail from "./StereoThumbnail";
 import { decodeOpeningImage, isOpeningAssetWarm } from "../utils/opening-assets.js";
@@ -8,20 +9,22 @@ import { stereoAction } from "../utils/stereo-motion.js";
 // The inspector has already decoded this print. Both sides share its three
 // images and the live side supplies the camera for the reference print.
 export function StereoComparison({ card, asset }) {
+  const { t, tx } = useI18n();
   const rig = useRef({});
+  const action = stereoAction(card.id);
   return (
     <>
       <div className="stereo-comparison-grid">
         <section>
-          <h3>仅视差</h3>
+          <h3>{t("仅视差")}</h3>
           <ParallaxCardFace card={card} asset={asset} motionEnabled={false} comparison={rig} />
         </section>
         <section>
-          <h3>视差＋动效</h3>
+          <h3>{t("视差＋动效")}</h3>
           <ParallaxCardFace card={card} asset={asset} showcase="detail" comparison={rig} />
         </section>
       </div>
-      <p>拖动任一卡面同步视角，轻点{stereoAction(card.id)}。</p>
+      <p>{t("拖动任一卡面同步视角，轻点{action}。", { action: tx(action || "") })}</p>
     </>
   );
 }
@@ -30,6 +33,7 @@ export function StereoComparison({ card, asset }) {
 // leave the print in place until every plane of this one card is ready.
 // No gallery-wide cache of full-resolution bitmaps.
 export default function StereoDetailFace({ card, asset, flipped }) {
+  const { t } = useI18n();
   const [status, setStatus] = useState(() =>
     Object.values(stereoImageUrls(asset)).every(isOpeningAssetWarm) ? "ready" : "loading",
   );
@@ -51,7 +55,7 @@ export default function StereoDetailFace({ card, asset, flipped }) {
       <StereoThumbnail cardId={card.id} />
       {status === "error" && (
         <button className="gi-btn gi-btn--paper gi-btn--sm" onClick={() => setStatus("loading")} type="button">
-          重新加载立体卡面
+          {t("重新加载立体卡面")}
         </button>
       )}
     </div>

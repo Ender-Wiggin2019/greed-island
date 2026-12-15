@@ -24,6 +24,7 @@ import path from "node:path";
 import { build } from "esbuild";
 import { HASHED_PREFIX, shortHash, sha256Hex } from "../shared/pwa/assets-node.mjs";
 import { ROOT, v1Assets, v2Assets } from "./edition-assets.mjs";
+import { applyLocaleMetaToHtml } from "./og-meta.mjs";
 
 const OUT = path.join(ROOT, "dist", "client");
 const V2_OUT = path.join(OUT, "v2");
@@ -33,6 +34,8 @@ const SW_TEMPLATE = path.join(ROOT, "shared", "pwa", "sw-template.js");
 
 const HEADERS = `/h/*
   Cache-Control: public, max-age=31536000, immutable
+/og/*
+  Cache-Control: public, max-age=86400
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 /v2/assets/*
@@ -227,7 +230,13 @@ function writeUnifiedWorker({ shell, art, artUrls }) {
     art,
     artUrls,
     assetPrefixes: ["/assets/", "/v2/assets/"],
-    pages: { "/": "/index.html", "/v2/": "/v2/index.html" },
+    pages: {
+      "/": "/index.html",
+      "/zh/": "/zh/index.html",
+      "/ja/": "/ja/index.html",
+      "/en/": "/en/index.html",
+      "/v2/": "/v2/index.html",
+    },
   };
   const buildId = shortHash(
     sha256Hex(JSON.stringify(configWithoutId) + readFileSync(SW_TEMPLATE)),
@@ -274,8 +283,26 @@ const launcher = await buildLauncher(entries);
 // under their own asset directories and are loaded only after boot.js picks a
 // compatible save. The old /v2/ document is retained solely as a bookmark
 // bridge; it never starts either edition itself.
-writeFileSync(v1Index, rootShellFrom(v1Index, launcher.url));
+const baseShellHtml = rootShellFrom(v1Index, launcher.url);
+writeFileSync(v1Index, applyLocaleMetaToHtml(baseShellHtml, "zh", { isRoot: true }));
+for (const localeKey of ["zh", "ja", "en"]) {
+  const localeDir = path.join(OUT, localeKey);
+  mkdirSync(localeDir, { recursive: true });
+  writeFileSync(path.join(localeDir, "index.html"), applyLocaleMetaToHtml(baseShellHtml, localeKey, { isRoot: false }));
+}
 writeFileSync(v2Index, legacyPreviewRedirect());
+
+// Copy static Open Graph social preview images to /og/ (stable URLs for social crawlers).
+const ogSrcDir = path.join(ROOT, "public", "og");
+if (existsSync(ogSrcDir)) {
+  const ogOutDir = path.join(OUT, "og");
+  mkdirSync(ogOutDir, { recursive: true });
+  for (const file of readdirSync(ogSrcDir)) {
+    if (/\.(jpg|jpeg|png|webp)$/i.test(file)) {
+      copyFileSync(path.join(ogSrcDir, file), path.join(ogOutDir, file));
+    }
+  }
+}
 
 const rootShell = [
   "/index.html",

@@ -82,6 +82,29 @@
 .gi-sound-actions .gi-btn { padding: 0 8px; font-size: clamp(17px, 5vw, 21px); }
 .gi-sound-actions button:focus-visible { outline: 3px solid var(--sea-hi); outline-offset: 5px; }
 .gi-sound-choice p { font: 500 14px/1.5 var(--font-body); color: var(--on-night-2); }
+.gi-sound-lang-wrap {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 4;
+}
+:root[lang="ja"] .gi-sound-title h1 span {
+  letter-spacing: 0.08em;
+  font-size: clamp(16px, 2.6svh, 24px);
+  white-space: nowrap;
+}
+:root[lang="ja"] .gi-sound-choice h2 {
+  font-size: clamp(17px, 2.5svh, 22px);
+}
+:root[lang="en"] .gi-sound-title h1 span {
+  letter-spacing: 0.14em;
+  font-size: clamp(18px, 3svh, 28px);
+  white-space: nowrap;
+}
+:root[lang="en"] .gi-sound-actions .gi-btn,
+:root[lang="ja"] .gi-sound-actions .gi-btn {
+  font-size: clamp(14px, 3.8vw, 18px);
+}
 @keyframes gi-title-float { 50% { transform: translateY(-6px); } }
 @media (max-height: 510px) {
   .gi-sound-art { display: none; }

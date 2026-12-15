@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef } from "react";
 import { Diamond, Lock } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import { cardLabels } from "../card-language";
 import { useCardFrame } from "../card-frame";
 import { ILLUSTRATED_CARD_BACK_URL, ILLUSTRATED_FULL_FRAME_URL, normalFrameURL } from "../card-frames";
@@ -71,7 +72,9 @@ export function CardBack({ auraTier = null, isAlt = false, hint = "", compact = 
 }
 
 /* Zero-Spoiler Unknown Card Pocket (shown for undiscovered cards in BOOK & Pool) */
-export function UnknownCardSlot({ number, label = "未知卡牌" }) {
+export function UnknownCardSlot({ number, label }) {
+  const { t } = useI18n();
+  const resolvedLabel = label !== undefined ? label : t("未知卡牌");
   const displayNo = number && number !== "—" ? `№ ${number}` : "FREE SLOT";
   return (
     <div className="gi-unknown-card" aria-hidden="true">
@@ -81,7 +84,7 @@ export function UnknownCardSlot({ number, label = "未知卡牌" }) {
           <Lock size={18} />
         </div>
         <strong className="gi-unknown-title">？ ？ ？</strong>
-        <span className="gi-unknown-sub">{label}</span>
+        <span className="gi-unknown-sub">{resolvedLabel}</span>
       </div>
     </div>
   );

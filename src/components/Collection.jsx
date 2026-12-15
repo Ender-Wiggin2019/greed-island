@@ -64,6 +64,8 @@ import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity"
 import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
 import { isRegisteredStereoCard, normalizeStereoUnlocked } from "../utils/stereo-collection.js";
 import { playClick } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/greed-book.css"; // .gb-event-chip
 import StereoThumbnail from "./StereoThumbnail";
 import "../styles/stereo-collection.css";
@@ -135,6 +137,7 @@ export function CardDetail({
   onTriggerEasterEgg = null,
   stereoUnlocked = null,
 }) {
+  const { t, tx } = useI18n();
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
   const totalCopies = normalCopies + altCopies;
@@ -178,9 +181,11 @@ export function CardDetail({
   const [affixError, setAffixError] = useState("");
 
   const tier = getRarityTier(card);
-  const finishLabel = variant === "stereo"
-    ? (stereoSpec ? stereoBadge(card.id, stereoSpec) : "立体全幅")
-    : getFinishLabel(card, variant);
+  const finishLabel = tx(
+    variant === "stereo"
+      ? (stereoSpec ? stereoBadge(card.id, stereoSpec) : t("立体全幅"))
+      : getFinishLabel(card, variant),
+  );
   const specialEffect = getSpecialCardEffect(card.id);
   const ownsCard = totalCopies > 0;
   const inBook = Array.isArray(book?.deck) && book.deck.includes(String(card.id));
@@ -209,7 +214,7 @@ export function CardDetail({
       playClick();
       await onUpdateCardAffix(card.id, next);
     } catch (e) {
-      setAffixError(e?.message || "切换副词条失败，请检查 Book! 容量上限。");
+      setAffixError(e?.message ? tx(e.message) : t("切换副词条失败，请检查 Book! 容量上限。"));
     } finally {
       setAffixBusy(false);
     }
@@ -223,27 +228,27 @@ export function CardDetail({
       playClick();
       await onToggleBookDeck(card.id, !inBook);
     } catch (e) {
-      setAffixError(e?.message || "无法调整 Book! 出战状态。");
+      setAffixError(e?.message ? tx(e.message) : t("无法调整 Book! 出战状态。"));
     } finally {
       setAffixBusy(false);
     }
   }
 
   const affixStatus = inBook
-    ? "Book! 中 · 生效"
+    ? t("Book! 中 · 生效")
     : ownsCard
-      ? "未放入 Book!"
+      ? t("未放入 Book!")
       : catalogUnlocked
-        ? "已用完 · 图鉴保留"
-        : "未收藏";
+        ? t("已用完 · 图鉴保留")
+        : t("未收藏");
   let growthLine = "";
   if (ownsCard && primarySummary) {
-    if (primarySummary.maxed) growthLine = `已满级 Lv.${primarySummary.level}`;
+    if (primarySummary.maxed) growthLine = t("已满级 Lv.{level}", { level: primarySummary.level });
     else if (primarySummary.stepNeed != null) {
       const left = Math.max(1, primarySummary.stepNeed - primarySummary.stepCopies);
-      growthLine = `再得 ${left} 张同名卡 → Lv.${primarySummary.level + 1}`;
+      growthLine = t("再得 {left} 张同名卡 → Lv.{next}", { left, next: primarySummary.level + 1 });
     } else if (primarySummary.nextExp != null) {
-      growthLine = `成长 ${primarySummary.exp}/${primarySummary.nextExp}`;
+      growthLine = t("成长 {exp}/{next}", { exp: primarySummary.exp, next: primarySummary.nextExp });
     }
   }
 
@@ -256,13 +261,13 @@ export function CardDetail({
         <div className="detail-stage">
           <div className="detail-spotlight" aria-hidden="true" />
           <div className="large-card">
-            <UnknownCardSlot number={card.number} label={eventOnly ? "事件限定" : "尚未解锁"} />
+            <UnknownCardSlot number={card.number} label={eventOnly ? t("事件限定") : t("尚未解锁")} />
           </div>
         </div>
         <div className="card-notes">
           <div className="series-label"><i /> № {card.number}</div>
-          <h3>尚未收录</h3>
-          <p className="detail-desc">获得对应版本后，就能在这里查看卡面。</p>
+          <h3>{t("尚未收录")}</h3>
+          <p className="detail-desc">{t("获得对应版本后，就能在这里查看卡面。")}</p>
         </div>
       </div>
     );
@@ -273,7 +278,7 @@ export function CardDetail({
       <div className="stereo-comparison">
         <StereoComparison card={card} asset={stereoAsset} />
         <button type="button" ref={compareButton} className="gi-btn gi-btn--sea gi-btn--sm" onClick={toggleComparison}>
-          返回卡牌详情
+          {t("返回卡牌详情")}
         </button>
       </div>
     );
@@ -284,7 +289,11 @@ export function CardDetail({
     const isStereo = which === "stereo";
     const canView = isStereo ? canViewStereo : isAlt ? canViewAlt : canViewNormal;
     const count = isAlt ? altCopies : normalCopies;
-    const label = isStereo ? (canViewStereo && stereoAction(card.id) ? "可动全幅" : "立体全幅") : isAlt ? "全幅异画" : "通常版";
+    const label = isStereo
+      ? (canViewStereo && stereoAction(card.id) ? t("可动全幅") : t("立体全幅"))
+      : isAlt
+        ? t("全幅异画")
+        : t("通常版");
     return (
       <button
         type="button"
@@ -294,12 +303,12 @@ export function CardDetail({
         onPointerDown={() => canView && !isStereo && warmDetail(card, which)}
         disabled={!canView}
         title={canView
-          ? `查看${label}`
+          ? t("查看{label}", { label })
           : isStereo
-            ? "从立体全幅包抽到此卡后解锁"
+            ? t("从立体全幅包抽到此卡后解锁")
             : isAlt
-              ? "抽到全幅异画后解锁"
-              : "尚未获得通常版"}
+              ? t("抽到全幅异画后解锁")
+              : t("尚未获得通常版")}
         onClick={() => {
           if (!canView) return;
           playClick();
@@ -310,9 +319,9 @@ export function CardDetail({
         {!canView ? <BrassPadlockGlyph size={12} /> : isStereo ? <AffixPrismGlyph size={13} /> : isAlt ? <Sparkles size={13} /> : null}
         <span>{label}</span>
         {!isGM && !isStereo && (
-          <em className={"sw-count" + (count > 0 ? " has" : "")}>{count > 0 ? `×${count}` : "未获得"}</em>
+          <em className={"sw-count" + (count > 0 ? " has" : "")}>{count > 0 ? `×${count}` : t("未获得")}</em>
         )}
-        {isStereo && <em className={"sw-count stereo-state" + (canView ? " has" : "")}>{canView ? "已解锁" : "未解锁"}</em>}
+        {isStereo && <em className={"sw-count stereo-state" + (canView ? " has" : "")}>{canView ? t("已解锁") : t("未解锁")}</em>}
       </button>
     );
   };
@@ -331,7 +340,7 @@ export function CardDetail({
 
         {/* Version switcher (owned copies live here) + flip */}
         <div className="detail-controls">
-          <div className={"switcher detail-switcher" + (stereoAsset ? " has-stereo" : "")} aria-label="卡图版本">
+          <div className={"switcher detail-switcher" + (stereoAsset ? " has-stereo" : "")} aria-label={t("卡图版本")}>
             {variantButton("normal")}
             {variantButton("alt")}
             {stereoAsset && variantButton("stereo")}
@@ -346,7 +355,7 @@ export function CardDetail({
             }}
           >
             <RotateCw size={14} />
-            <span>{flipped ? "正面" : "卡背"}</span>
+            <span>{flipped ? t("正面") : t("卡背")}</span>
           </button>
           {canCompare && (
             <button
@@ -356,7 +365,7 @@ export function CardDetail({
               disabled={flipped}
               onClick={toggleComparison}
             >
-              <AffixPrismGlyph size={15} />同屏对比
+              <AffixPrismGlyph size={15} />{t("同屏对比")}
             </button>
           )}
         </div>
@@ -372,46 +381,46 @@ export function CardDetail({
         <div className="pills">
           <span className={"pill-rank " + tier.key}>
             {tier.id === "mythic" && <Crown size={12} />}
-            {formatRankLimit(card)}
+            {tx(formatRankLimit(card))}
           </span>
           <span className={"pill-finish " + tier.key + (variant === "alt" ? " is-alt" : variant === "stereo" ? " is-stereo" : "")}>
             <i className="finish-swatch" aria-hidden="true" />
             {finishLabel}
           </span>
-          <span>{typeName[card.type]}</span>
-          {cardTags.map((t) => (
-            <span key={t.id}>{t.label}</span>
+          <span>{tx(typeName[card.type])}</span>
+          {cardTags.map((tag) => (
+            <span key={tag.id}>{tx(tag.label)}</span>
           ))}
           {consumableStock && (
             <span>
-              余 {consumableStock.remaining}/{consumableStock.max} 次
+              {t("余 {rem}/{max} 次", { rem: consumableStock.remaining, max: consumableStock.max })}
             </span>
           )}
-          {eventOnly && <em className="gb-event-chip">事件限定</em>}
+          {eventOnly && <em className="gb-event-chip">{t("事件限定")}</em>}
         </div>
 
         {variant === "stereo" && !flipped && stereoAction(card.id) && (
-          <p className="stereo-action-hint">轻点卡面{stereoAction(card.id)}，拖动查看景深。</p>
+          <p className="stereo-action-hint">{t("轻点卡面{action}，拖动查看景深。", { action: tx(stereoAction(card.id)) })}</p>
         )}
         <p className="detail-desc">{displayDesc}</p>
 
         {/* What this card does in Book!: primary affix, growth, sub-affixes, deck toggle */}
         {isDeckEligible && primarySummary && (
-          <section className={"detail-affix-panel" + (inBook ? " is-in-book" : "")} aria-label="Book! 词条">
+          <section className={"detail-affix-panel" + (inBook ? " is-in-book" : "")} aria-label={t("Book! 词条")}>
             <div className="dap-head">
               <span className="dap-kicker">
                 <BookDeckGlyph size={14} />
-                Book! 词条
+                {t("Book! 词条")}
               </span>
               <span className={"dap-status" + (inBook ? " is-in-book" : "")}>{affixStatus}</span>
             </div>
 
             <div className="dap-primary">
               <div className="dap-title">
-                <strong>{primarySummary.name}</strong>
+                <strong>{tx(primarySummary.name)}</strong>
                 {ownsCard && <b className="dap-level">Lv.{primarySummary.level}</b>}
               </div>
-              <p className="dap-effect"><CoinText text={primarySummary.effectLine} /></p>
+              <p className="dap-effect"><CoinText text={tx(primarySummary.effectLine)} /></p>
               {ownsCard && (
                 <div className="dap-growth">
                   <div className="dap-track" aria-hidden="true">
@@ -420,16 +429,16 @@ export function CardDetail({
                   <small>{growthLine}</small>
                 </div>
               )}
-              {primarySummary.altBoostLabel && <small className="dap-alt-boost"><Sparkles size={12} /> {primarySummary.altBoostLabel}</small>}
+              {primarySummary.altBoostLabel && <small className="dap-alt-boost"><Sparkles size={12} /> {tx(primarySummary.altBoostLabel)}</small>}
             </div>
 
             <div className="dap-subs">
               <div className="dap-subs-head">
-                <span>副词条</span>
+                <span>{t("副词条")}</span>
                 {v5SubAffixes.length > 0 && (
                   <small>
-                    已装 {v5AffixState.equipped.length}/{maxAffixSlots}
-                    {!canViewAlt ? " · 异画可多装 1 条" : ""}
+                    {t("已装 {n}/{max}", { n: v5AffixState.equipped.length, max: maxAffixSlots })}
+                    {!canViewAlt ? t(" · 异画可多装 1 条") : ""}
                   </small>
                 )}
               </div>
@@ -450,7 +459,7 @@ export function CardDetail({
                 );
               })}
               {v5SubAffixes.length === 0 && (
-                <span className="dap-empty">{ownsCard ? "还没有副词条，拆包时有机会附带。" : "收藏后可装备副词条。"}</span>
+                <span className="dap-empty">{ownsCard ? t("还没有副词条，拆包时有机会附带。") : t("收藏后可装备副词条。")}</span>
               )}
             </div>
 
@@ -468,7 +477,7 @@ export function CardDetail({
                 onClick={handleToggleDeck}
               >
                 <BookDeckGlyph size={15} />
-                <span>{inBook ? "从 Book! 取出" : "放入 Book! 生效"}</span>
+                <span>{inBook ? t("从 Book! 取出") : t("放入 Book! 生效")}</span>
               </button>
             )}
           </section>
@@ -477,17 +486,17 @@ export function CardDetail({
         {specialEffect && !isDeckEligible && (
           <section
             className={`card-ability-plaque is-${specialEffect.kind} tone-${specialEffect.tone}${ownsCard ? " is-active" : ""}`}
-            aria-label={`特殊功能：${specialEffect.title}`}
+            aria-label={t("特殊功能：{title}", { title: tx(specialEffect.title) })}
           >
             <div className="cap-head">
               <div className="cap-title">
                 <SpecialAbilityIcon cardId={card.id} size={16} />
-                <span className="cap-kind">{specialEffect.kindLabel}</span>
-                <strong>{specialEffect.title}</strong>
+                <span className="cap-kind">{tx(specialEffect.kindLabel)}</span>
+                <strong>{tx(specialEffect.title)}</strong>
               </div>
-              <span className="cap-status">{ownsCard ? "已解锁" : specialEffect.modeLabel}</span>
+              <span className="cap-status">{ownsCard ? t("已解锁") : tx(specialEffect.modeLabel)}</span>
             </div>
-            <p className="cap-desc"><CoinText text={specialEffect.summary} /></p>
+            <p className="cap-desc"><CoinText text={tx(specialEffect.summary)} /></p>
           </section>
         )}
 
@@ -496,20 +505,20 @@ export function CardDetail({
           <div className="spell-future-panel">
             <div className="spell-future-head">
               <span className="spell-future-tag">
-                <Wand2 size={13} /> 一次性咒语
+                <Wand2 size={13} /> {t("一次性咒语")}
               </span>
               {spellLeft != null && (
-                <span className="gi-seal-chip is-angel" aria-label={`还能发动 ${spellLeft} 次`}>
-                  剩余 ×{spellLeft}
+                <span className="gi-seal-chip is-angel" aria-label={t("还能发动 {n} 次", { n: spellLeft })}>
+                  {t("剩余 ×{n}", { n: spellLeft })}
                 </span>
               )}
             </div>
             <p className="spell-future-note">
               {!ownsCard
-                ? "拆「咒语包」得到它；每张只能发动一次。"
+                ? t("拆「咒语包」得到它；每张只能发动一次。")
                 : spellLeft === 0
-                  ? "已用完：再抽到这张才能再发动。"
-                  : "在商店「咒语卡」里发动，用一次少一张。"}
+                  ? t("已用完：再抽到这张才能再发动。")
+                  : t("在商店「咒语卡」里发动，用一次少一张。")}
             </p>
           </div>
         )}
@@ -532,11 +541,11 @@ export function CardDetail({
 
         <CardStoryNotes cardId={card.id} progress={storyProgress} onVisitSeries={onVisitSeries} context="detail" />
 
-        {isGM && <p className="archive-note">GM 专用档案卡，不会出现在玩家卡包里。</p>}
+        {isGM && <p className="archive-note">{t("GM 专用档案卡，不会出现在玩家卡包里。")}</p>}
 
         {card.source && (
           <a rel="noreferrer" target="_blank" className="source-link" href={card.source}>
-            Hunter × Hunter Wiki 原作档案 ↗
+            {t("Hunter × Hunter Wiki 原作档案 ↗")}
           </a>
         )}
       </div>
@@ -563,6 +572,7 @@ const RANK_FILTERS = [
 const normalize = (x) => String(x ?? "").toLowerCase();
 
 export function Catalog({ cards, owned, initialType = "all", onDetail, spells = null, stereoUnlocked = null }) {
+  const { t, tx } = useI18n();
   const type = initialType;
   const [q, setQ] = useState("");
   const [rankFilter, setRankFilter] = useState("all");
@@ -580,11 +590,11 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
     clearTimeout(toastTimerRef.current);
     setLockedToast(
       isEventOnly(entry.card)
-        ? `编号 ${entry.card.number} 事件限定：只在冒险事件中出现`
-        : `编号 ${entry.card.number} 尚未发掘，请前往玛莎多拉魔法商店开启卡包解锁`,
+        ? t("编号 {num} 事件限定：只在冒险事件中出现", { num: entry.card.number })
+        : t("编号 {num} 尚未发掘，请前往玛莎多拉魔法商店开启卡包解锁", { num: entry.card.number }),
     );
     toastTimerRef.current = setTimeout(() => setLockedToast(""), 2400);
-  }, []);
+  }, [t]);
 
   const entries = useMemo(() => {
     const query = q.toLowerCase().trim();
@@ -643,7 +653,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
 
   const activeFilterCount = (q.trim() ? 1 : 0) + (rankFilter !== "all" ? 1 : 0);
   const activeRankLabel = RANK_FILTERS.find((r) => r.id === rankFilter)?.label || "";
-  const mobileFilterParts = [q.trim() ? `“${q.trim()}”` : "", rankFilter !== "all" ? activeRankLabel : ""].filter(Boolean);
+  const mobileFilterParts = [q.trim() ? `“${q.trim()}”` : "", rankFilter !== "all" ? t(activeRankLabel) : ""].filter(Boolean);
 
   const rankChips = (
     RANK_FILTERS.map((rf) => (
@@ -656,7 +666,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
           setRankFilter(rf.id);
         }}
       >
-        {rf.label}
+        {t(rf.label)}
       </button>
     ))
   );
@@ -669,7 +679,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
           <button
             type="button"
             className={"book-mobile-search-trigger" + (activeFilterCount > 0 ? " has-filters" : "")}
-            aria-label="展开搜索与筛选条件"
+            aria-label={t("展开搜索与筛选条件")}
             onClick={() => {
               playClick();
               setFilterModalOpen(true);
@@ -677,11 +687,11 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
           >
             <Search size={14} className="bms-icon" />
             <span className="bms-text">
-              {mobileFilterParts.length > 0 ? mobileFilterParts.join(" · ") : `搜索与筛选（${entries.length} 卡位）`}
+              {mobileFilterParts.length > 0 ? mobileFilterParts.join(" · ") : t("搜索与筛选（{n} 卡位）", { n: entries.length })}
             </span>
             <span className="bms-filter-pill">
               <SlidersHorizontal size={12} />
-              <span>筛选</span>
+              <span>{t("筛选")}</span>
               {activeFilterCount > 0 && <em className="bms-badge">{activeFilterCount}</em>}
             </span>
           </button>
@@ -692,36 +702,36 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
           <div className="book-toolbar">
             <label className="search book-search">
               <Search size={15} />
-              <input value={q} type="search" placeholder="搜索已发掘卡名或编号…" onChange={(e) => setQ(e.target.value)} />
+              <input value={q} type="search" placeholder={t("搜索已发掘卡名或编号…")} onChange={(e) => setQ(e.target.value)} />
             </label>
           </div>
           <div className="book-rank-bar">
-            <div className="rank-pills" role="group" aria-label="稀有度筛选">
+            <div className="rank-pills" role="group" aria-label={t("稀有度筛选")}>
               {rankChips}
             </div>
             <span className="book-count-meta">
-              <Layers size={13} /> 当前展示 {entries.length} 个卡位
+              <Layers size={13} /> {t("当前展示 {n} 个卡位", { n: entries.length })}
             </span>
           </div>
         </div>
 
         {filterModalOpen && (
-          <Dialog title="搜索与筛选条件" onClose={() => setFilterModalOpen(false)}>
+          <Dialog title={t("搜索与筛选条件")} onClose={() => setFilterModalOpen(false)}>
             <div className="book-filter-sheet">
               <div className="bfs-group">
-                <label className="bfs-label" htmlFor="book-modal-q">关键词 / 编号</label>
+                <label className="bfs-label" htmlFor="book-modal-q">{t("关键词 / 编号")}</label>
                 <div className="search bfs-search">
                   <Search size={15} />
-                  <input id="book-modal-q" value={q} type="search" placeholder="搜索已发掘卡名或编号…" onChange={(e) => setQ(e.target.value)} />
+                  <input id="book-modal-q" value={q} type="search" placeholder={t("搜索已发掘卡名或编号…")} onChange={(e) => setQ(e.target.value)} />
                   {q && (
-                    <button type="button" className="bfs-clear-input" aria-label="清空关键词" onClick={() => setQ("")}>
+                    <button type="button" className="bfs-clear-input" aria-label={t("清空关键词")} onClick={() => setQ("")}>
                       <X size={14} />
                     </button>
                   )}
                 </div>
               </div>
               <div className="bfs-group">
-                <span className="bfs-label">稀有度等级</span>
+                <span className="bfs-label">{t("稀有度等级")}</span>
                 <div className="bfs-chip-row">{rankChips}</div>
               </div>
               <div className="bfs-actions">
@@ -736,7 +746,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                   }}
                 >
                   <RotateCcw size={14} />
-                  <span>重置条件</span>
+                  <span>{t("重置条件")}</span>
                 </button>
                 <button
                   type="button"
@@ -746,7 +756,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                     setFilterModalOpen(false);
                   }}
                 >
-                  <span>查看 {entries.length} 个卡位</span>
+                  <span>{t("查看 {n} 个卡位", { n: entries.length })}</span>
                 </button>
               </div>
             </div>
@@ -763,8 +773,8 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
         {entries.length === 0 ? (
           <div className="empty book-empty">
             <BookOpen />
-            <h3>没有符合条件的卡牌</h3>
-            <p>未发掘的卡牌不会在筛选中泄露；去魔法商店撕开新卡包吧。</p>
+            <h3>{t("没有符合条件的卡牌")}</h3>
+            <p>{t("未发掘的卡牌不会在筛选中泄露；去魔法商店撕开新卡包吧。")}</p>
             {(q || rankFilter !== "all") && (
               <button
                 type="button"
@@ -775,7 +785,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                   setRankFilter("all");
                 }}
               >
-                重置全部筛选
+                {t("重置全部筛选")}
               </button>
             )}
           </div>
@@ -788,14 +798,14 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                   return (
                     <button key={entry.key} type="button" className="gallery-card-btn is-unknown" onClick={() => showLockedHint(entry)}>
                       <div className="gallery-card-wrap">
-                        <UnknownCardSlot number={entry.card.number} label="未知" />
+                        <UnknownCardSlot number={entry.card.number} label={t("未知")} />
                       </div>
                       <div className="gallery-card-meta">
                         <strong>
                           ？？？
-                          {eventOnly && <em className="gb-event-chip">事件限定</em>}
+                          {eventOnly && <em className="gb-event-chip">{t("事件限定")}</em>}
                         </strong>
-                        <small>№ {entry.card.number}{eventOnly ? "" : " · 未发掘"}</small>
+                        <small>№ {entry.card.number}{eventOnly ? "" : t(" · 未发掘")}</small>
                       </div>
                     </button>
                   );
@@ -828,16 +838,16 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                     <div className="gallery-card-meta">
                       <strong>
                         {entry.card.name}
-                        {specialEffect && <em className={"pb-special is-" + specialEffect.kind}>{specialEffect.badge}</em>}
+                        {specialEffect && <em className={"pb-special is-" + specialEffect.kind}>{tx(specialEffect.badge)}</em>}
                         {spellLeft != null && (
-                          <em className={"pb-special" + (spellLeft > 0 ? " is-active" : "")} title="剩余可发动次数">
-                            {spellLeft > 0 ? `×${spellLeft}` : "已用完"}
+                          <em className={"pb-special" + (spellLeft > 0 ? " is-active" : "")} title={t("剩余可发动次数")}>
+                            {spellLeft > 0 ? `×${spellLeft}` : t("已用完")}
                           </em>
                         )}
                       </strong>
                       <small>
                         № {entry.card.number} · {entry.card.rank}
-                        {isStereo ? " · 立体全幅" : entry.variant === "alt" ? " · 异画" : ""}
+                        {isStereo ? t(" · 立体全幅") : entry.variant === "alt" ? t(" · 异画") : ""}
                       </small>
                     </div>
                   </button>
@@ -854,7 +864,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                   setLimit((n) => n + 36);
                 }}
               >
-                继续展开更多卡位 ({entries.length - limit} 剩余)
+                {t("继续展开更多卡位 ({n} 剩余)", { n: entries.length - limit })}
               </button>
             )}
           </>

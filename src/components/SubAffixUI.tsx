@@ -9,6 +9,8 @@ import {
 import type { SubAffix, SubAffixDescriptor, SubAffixId, SubAffixRank } from "../domain/types.ts";
 import { acquireScrollLock } from "../utils/scroll-lock.js";
 import { playAffixPeek, playClick } from "../utils/sound.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 
 /* ============================================================================
  * UNIFIED v6 SUB-AFFIX UI — Single source of truth for all 7 scarce A/S/SS
@@ -54,6 +56,7 @@ export function SubAffixChip({
   onClick,
   className = "",
 }: SubAffixChipProps) {
+  const { tx } = useI18n();
   const desc = toDescriptor(affix);
   if (!desc) return null;
   const cls = [
@@ -72,20 +75,20 @@ export function SubAffixChip({
       <span className="gi-subchip-glyph" aria-hidden="true">
         <AffixGlyphV4 id={desc.id} size={size === "sm" ? 12 : 14} />
       </span>
-      <b className="gi-subchip-name">{desc.name}</b>
-      {showText && <span className="gi-subchip-text">{desc.text}</span>}
+      <b className="gi-subchip-name">{tx(desc.name)}</b>
+      {showText && <span className="gi-subchip-text">{tx(desc.text)}</span>}
     </>
   );
 
   if (onClick) {
     return (
-      <button type="button" className={cls} title={desc.detail} onClick={onClick}>
+      <button type="button" className={cls} title={tx(desc.detail)} onClick={onClick}>
         {inner}
       </button>
     );
   }
   return (
-    <span className={cls} title={desc.detail}>
+    <span className={cls} title={tx(desc.detail)}>
       {inner}
     </span>
   );
@@ -102,12 +105,13 @@ export interface SubAffixCodexProps {
 
 export function SubAffixCodex({
   affix,
-  cardName,
+  cardName: cardNameProp,
   equipped = false,
   canToggle = false,
   onToggle,
   onClose,
 }: SubAffixCodexProps) {
+  const { t, tx, lang, cardName: translateCard } = useI18n();
   const desc = toDescriptor(affix);
   const ref = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef(onClose);
@@ -129,16 +133,18 @@ export function SubAffixCodex({
   const spec = SUB_AFFIX_DEFS[desc.id];
   const ladder = SUB_AFFIX_RANKS.map((r: SubAffixRank) => ({
     rank: r,
-    text: spec ? spec.text(spec.values[r] as never) : "",
-    detail: spec ? spec.detail(spec.values[r] as never) : "",
+    text: spec ? tx(spec.text(spec.values[r] as never)) : "",
+    detail: spec ? tx(spec.detail(spec.values[r] as never)) : "",
     here: r === desc.rank,
   }));
+  const displayName = tx(desc.name);
+  const lore = t(SUB_AFFIX_LORE[desc.id]);
 
   return (
     <dialog
       ref={ref}
       className={`gi-subcodex-dialog rank-${desc.rank}`}
-      aria-label={`副词条图鉴 · ${desc.name} ${desc.rank}`}
+      aria-label={t("副词条图鉴 · {name} {rank}", { name: displayName, rank: desc.rank })}
       onCancel={(e) => {
         e.preventDefault();
         closeRef.current?.();
@@ -156,7 +162,7 @@ export function SubAffixCodex({
         <button
           type="button"
           className="gi-subcodex-close"
-          aria-label="关闭"
+          aria-label={t("关闭")}
           onClick={() => {
             playClick();
             onClose();
@@ -172,30 +178,32 @@ export function SubAffixCodex({
           </span>
           <div className="gi-subcodex-title">
             <span className="gi-subcodex-kicker">
-              稀缺副词条{cardName ? ` · ${cardName}` : ""}
+              {cardNameProp
+                ? t("稀缺副词条 · {card}", { card: translateCard(cardNameProp) })
+                : t("稀缺副词条")}
             </span>
             <h3>
-              {desc.name}
-              <em>{desc.rank} 阶</em>
+              {displayName}
+              <em>{t("{rank} 阶", { rank: desc.rank })}</em>
             </h3>
-            <p className="gi-subcodex-summary">{desc.detail}</p>
+            <p className="gi-subcodex-summary">{tx(desc.detail)}</p>
           </div>
         </header>
 
         <section className="gi-subcodex-sec">
-          <h4>品阶对照（A / S / SS）</h4>
+          <h4>{t("品阶对照（A / S / SS）")}</h4>
           <ol className="gi-subcodex-ladder">
             {ladder.map((row) => (
               <li key={row.rank} className={`rank-${row.rank}${row.here ? " is-here" : ""}`}>
                 <b className={row.rank === "SS" ? "is-double" : ""}>{row.rank}</b>
                 <span>{row.detail}</span>
-                {row.here && <em className="gi-subcodex-here">当前</em>}
+                {row.here && <em className="gi-subcodex-here">{t("当前")}</em>}
               </li>
             ))}
           </ol>
         </section>
 
-        <p className="gi-subcodex-lore">“{SUB_AFFIX_LORE[desc.id]}”</p>
+        <p className="gi-subcodex-lore">{lang === "ja" ? `「${lore}」` : `“${lore}”`}</p>
 
         {canToggle && onToggle && (
           <footer className="gi-subcodex-foot">
@@ -208,7 +216,7 @@ export function SubAffixCodex({
                 onClose();
               }}
             >
-              {equipped ? "卸下此副词条" : "装备此副词条"}
+              {equipped ? t("卸下此副词条") : t("装备此副词条")}
             </button>
           </footer>
         )}
@@ -248,9 +256,12 @@ export function SubAffixRow({
   onToggle,
   className = "",
 }: SubAffixRowProps) {
+  const { t, tx } = useI18n();
   const [codexOpen, setCodexOpen] = useState(false);
   const desc = toDescriptor(affix);
   if (!desc) return null;
+  const displayName = tx(desc.name);
+  const displayText = tx(desc.text);
 
   const cls = [
     "gi-subrow",
@@ -284,7 +295,7 @@ export function SubAffixRow({
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-pressed={mode === "select" ? selected : undefined}
-        aria-label={`${desc.name} ${desc.rank} 阶：${desc.text}`}
+        aria-label={t("{name} {rank} 阶：{text}", { name: displayName, rank: desc.rank, text: displayText })}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={handleMainClick}
         onKeyDown={(e) => {
@@ -308,17 +319,17 @@ export function SubAffixRow({
           <AffixGlyphV4 id={desc.id} size={compact ? 15 : 17} />
         </span>
         <span className="gi-subrow-copy">
-          <strong className="gi-subrow-name">{desc.name}</strong>
-          <span className="gi-subrow-text">{desc.text}</span>
+          <strong className="gi-subrow-name">{displayName}</strong>
+          <span className="gi-subrow-text">{displayText}</span>
         </span>
 
-        {status === "new" && <em className="gi-subrow-tag is-new">新觉醒</em>}
+        {status === "new" && <em className="gi-subrow-tag is-new">{t("新觉醒")}</em>}
         {status === "upgraded" && (
           <em className="gi-subrow-tag is-up">
-            {previousRank ? `${previousRank}→${desc.rank}` : "升阶"}
+            {previousRank ? `${previousRank}→${desc.rank}` : t("升阶")}
           </em>
         )}
-        {status === "duplicate" && <em className="gi-subrow-tag is-dup">已有</em>}
+        {status === "duplicate" && <em className="gi-subrow-tag is-dup">{t("已有")}</em>}
 
         {mode === "equip" && canToggle && onToggle ? (
           <button
@@ -333,15 +344,15 @@ export function SubAffixRow({
             }}
           >
             {equipped && <Check size={12} aria-hidden="true" />}
-            <span>{equipped ? "装备中" : "装备"}</span>
+            <span>{equipped ? t("装备中") : t("装备")}</span>
           </button>
         ) : mode === "select" ? (
           <span className="gi-subrow-right">
             <button
               type="button"
               className="gi-subrow-info"
-              aria-label={`查看「${desc.name}」品阶详情`}
-              title="查看品阶详情"
+              aria-label={t("查看「{name}」品阶详情", { name: displayName })}
+              title={t("查看品阶详情")}
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();

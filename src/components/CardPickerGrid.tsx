@@ -6,6 +6,8 @@ import { thumbURL } from "../game.js";
 import { getRarityTier } from "../utils/rarity.js";
 import type { SubAffix, SubAffixDescriptor } from "../domain/types.ts";
 import { playDialClick } from "../utils/sound.js";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 
 export interface CardPickerItem {
   cardId: string;
@@ -71,6 +73,7 @@ export default function CardPickerGrid({
   compact = false,
   ariaLabel = "选择卡牌",
 }: CardPickerGridProps) {
+  const { t, tx, cardName, cardNameById } = useI18n();
   const [query, setQuery] = useState("");
   const [rankGroup, setRankGroup] = useState<string>("all");
 
@@ -78,15 +81,18 @@ export default function CardPickerGrid({
     () =>
       items.map((item) => {
         const cat = getCatalogCard(item.cardId);
+        const rawName = item.name || cat?.name || item.cardId;
+        const localizedName = cardNameById(item.cardId, cardName(rawName));
         return {
           ...item,
-          card: cat || { id: item.cardId, name: item.name || item.cardId, rank: item.rank || "C", number: item.number || item.cardId },
-          name: item.name || cat?.name || item.cardId,
+          card: cat || { id: item.cardId, name: localizedName, rank: item.rank || "C", number: item.number || item.cardId },
+          name: localizedName,
+          rawName,
           rank: item.rank || cat?.rank || "C",
           number: item.number || cat?.number || item.cardId,
         };
       }),
-    [items],
+    [cardName, cardNameById, items],
   );
 
   const showTools = resolved.length > searchThreshold;
@@ -97,6 +103,7 @@ export default function CardPickerGrid({
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
+        item.rawName.toLowerCase().includes(q) ||
         item.number.toLowerCase().includes(q) ||
         item.cardId.toLowerCase().includes(q) ||
         item.rank.toLowerCase().includes(q)
@@ -105,11 +112,11 @@ export default function CardPickerGrid({
   }, [query, rankGroup, resolved]);
 
   if (resolved.length === 0) {
-    return <p className="gi-wmodal-desc gi-cpick-empty">{emptyText}</p>;
+    return <p className="gi-wmodal-desc gi-cpick-empty">{tx(emptyText)}</p>;
   }
 
   return (
-    <div className={`gi-cpick tone-${selectTone}${compact ? " is-compact" : ""}`} role="group" aria-label={ariaLabel}>
+    <div className={`gi-cpick tone-${selectTone}${compact ? " is-compact" : ""}`} role="group" aria-label={tx(ariaLabel)}>
       {showTools && (
         <div className="gi-cpick-tools">
           <label className="gi-cpick-search">
@@ -118,11 +125,11 @@ export default function CardPickerGrid({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`搜索卡名或编号（共 ${resolved.length} 张）`}
-              aria-label="搜索卡牌"
+              placeholder={t("搜索卡名或编号（共 {n} 张）", { n: resolved.length })}
+              aria-label={t("搜索卡牌")}
             />
           </label>
-          <div className="gi-cpick-ranks" role="group" aria-label="按稀有度筛选">
+          <div className="gi-cpick-ranks" role="group" aria-label={t("按稀有度筛选")}>
             {RANK_GROUPS.map((g) => (
               <button
                 key={g.id}
@@ -131,7 +138,7 @@ export default function CardPickerGrid({
                 aria-pressed={rankGroup === g.id}
                 onClick={() => setRankGroup(g.id)}
               >
-                {g.label}
+                {g.id === "all" ? t(g.label) : g.label}
               </button>
             ))}
           </div>
@@ -139,7 +146,7 @@ export default function CardPickerGrid({
       )}
 
       {filtered.length === 0 ? (
-        <p className="gi-wmodal-desc gi-cpick-empty">没有符合筛选条件的卡牌。</p>
+        <p className="gi-wmodal-desc gi-cpick-empty">{t("没有符合筛选条件的卡牌。")}</p>
       ) : (
         <div className="gi-cpick-grid">
           {filtered.map((item) => {
@@ -178,7 +185,7 @@ export default function CardPickerGrid({
                   <span className={`gi-cpick-rank ${tier.key}`}>{item.rank}</span>
                   {item.badge && (
                     <span className={`gi-cpick-badge${item.badgeTone ? ` is-${item.badgeTone}` : ""}`}>
-                      {item.badge}
+                      {tx(item.badge)}
                     </span>
                   )}
                   {(isSelected || item.marked) && (
@@ -193,7 +200,7 @@ export default function CardPickerGrid({
                     {item.name}
                   </strong>
                   <span className="gi-cpick-no">№ {item.number}</span>
-                  {item.meta && <small className="gi-cpick-meta">{item.meta}</small>}
+                  {item.meta && <small className="gi-cpick-meta">{tx(item.meta)}</small>}
                   {Array.isArray(item.subAffixes) && item.subAffixes.length > 0 && (
                     <span className="gi-cpick-subs">
                       {item.subAffixes.slice(0, 2).map((s) => (

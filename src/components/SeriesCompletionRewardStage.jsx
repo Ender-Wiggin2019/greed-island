@@ -17,6 +17,8 @@ import {
   playGainMaterialize,
   playLockedTap,
 } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/series-reward.css";
 
 const T_REVEAL_MS = 380;
@@ -42,6 +44,7 @@ export default function SeriesCompletionRewardStage({
   onInspect = null,
   onClose,
 }) {
+  const { t, tx } = useI18n();
   const list = useMemo(
     () => (Array.isArray(rewards) ? rewards.filter((r) => r && r.seriesId && r.cardId) : []),
     [rewards],
@@ -160,8 +163,8 @@ export default function SeriesCompletionRewardStage({
     ? current.memberIds
     : Object.keys(seriesMeta?.members || {});
   const total = Number(current.total) || memberIds.length;
-  const seriesName = current.seriesName || seriesMeta?.name || current.seriesId;
-  const seriesDescription = current.seriesDescription || seriesMeta?.description || "";
+  const seriesName = tx(current.seriesName || seriesMeta?.name || current.seriesId);
+  const seriesDescription = tx(current.seriesDescription || seriesMeta?.description || "");
   const resolvedCard =
     current.card ||
     byId?.get?.(String(current.cardId)) || {
@@ -206,11 +209,11 @@ export default function SeriesCompletionRewardStage({
           <div className="sr-kicker-row">
             <span className="sr-kicker">
               <TrophyCupGlyph size={15} />
-              <span>系列集齐奖励</span>
+              <span>{t("系列集齐奖励")}</span>
               <span className="sr-kicker-en">SERIES BONUS</span>
             </span>
             {list.length > 1 && (
-              <span className="sr-step-pill" aria-label={`第 ${index + 1} 份，共 ${list.length} 份奖励`}>
+              <span className="sr-step-pill" aria-label={t("第 {idx} 份，共 {total} 份奖励", { idx: index + 1, total: list.length })}>
                 {index + 1} / {list.length}
               </span>
             )}
@@ -221,9 +224,9 @@ export default function SeriesCompletionRewardStage({
           <p className="sr-sub">
             <span className="sr-complete-stamp">
               <Check size={12} strokeWidth={3} />
-              {total}/{total} 已集齐
+              {t("{total}/{total} 已集齐", { total })}
             </span>
-            <span>获赠本系列专属全幅异画卡牌</span>
+            <span>{t("获赠本系列专属全幅异画卡牌")}</span>
           </p>
         </header>
 
@@ -241,7 +244,7 @@ export default function SeriesCompletionRewardStage({
               <div
                 className={"sr-card-side sr-card-front" + (onInspect ? " is-clickable" : "")}
                 onClick={revealed && onInspect ? handleInspect : undefined}
-                title={onInspect ? "点击鉴赏全幅卡面" : undefined}
+                title={onInspect ? t("点击鉴赏全幅卡面") : undefined}
               >
                 <CardFace
                   card={resolvedCard}
@@ -265,16 +268,16 @@ export default function SeriesCompletionRewardStage({
               <strong className="sr-card-name">{resolvedCard.name}</strong>
               <span className="sr-alt-pill">
                 <AffixPrismGlyph size={12} />
-                全幅异画
+                {t("全幅异画")}
               </span>
               <span className="sr-new-pill">
-                {current.isNewAlt ? "首次解锁全幅" : "全幅收藏 +1"}
+                {current.isNewAlt ? t("首次解锁全幅") : t("全幅收藏 +1")}
               </span>
             </div>
             <p className="sr-plate-benefit">
               {deckCard
-                ? "已收进图鉴与背包 · 放入 Book! 享主效果 +20% 与双副词条槽"
-                : "已收进图鉴与背包 · 可在集卡册切换全幅异画鉴赏"}
+                ? t("已收进图鉴与背包 · 放入 Book! 享主效果 +20% 与双副词条槽")
+                : t("已收进图鉴与背包 · 可在集卡册切换全幅异画鉴赏")}
             </p>
           </div>
 
@@ -283,11 +286,11 @@ export default function SeriesCompletionRewardStage({
               <div className="sr-members-head">
                 <strong>
                   <StoryIcon name={theme.icon} size={14} />
-                  {theme.badge} · 本系列全套 ({total} 张)
+                  {tx(theme.badge)} · {t("本系列全套 ({total} 张)", { total })}
                 </strong>
-                <span>{resolvedCard.name} 升格全幅</span>
+                <span>{t("{name} 升格全幅", { name: resolvedCard.name })}</span>
               </div>
-              <ul className="sr-members-strip" aria-label={`${seriesName} 系列卡牌`}>
+              <ul className="sr-members-strip" aria-label={t("{name} 系列卡牌", { name: seriesName })}>
                 {memberIds.map((mid) => {
                   const isRewarded = String(mid) === String(resolvedCard.id);
                   const memberCard = byId?.get?.(String(mid));
@@ -305,7 +308,7 @@ export default function SeriesCompletionRewardStage({
                         loading="eager"
                         decoding="async"
                       />
-                      {isRewarded && <span className="sr-member-tag">全幅</span>}
+                      {isRewarded && <span className="sr-member-tag">{t("全幅")}</span>}
                     </li>
                   );
                 })}
@@ -323,7 +326,7 @@ export default function SeriesCompletionRewardStage({
               onClick={handleInspect}
             >
               <Eye size={16} />
-              <span>鉴赏卡面</span>
+              <span>{t("鉴赏卡面")}</span>
             </button>
           )}
           <button
@@ -334,13 +337,13 @@ export default function SeriesCompletionRewardStage({
           >
             {hasNext ? (
               <>
-                <span>下一份奖励 ({index + 1}/{list.length})</span>
+                <span>{t("下一份奖励 ({idx}/{total})", { idx: index + 1, total: list.length })}</span>
                 <ChevronRight size={17} />
               </>
             ) : (
               <>
                 <Check size={17} />
-                <span>收下全幅卡牌</span>
+                <span>{t("收下全幅卡牌")}</span>
               </>
             )}
           </button>

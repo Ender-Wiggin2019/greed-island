@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS } from "../island-pass";
+import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
 import { Coins } from "./Coin";
+import LanguagePill from "./LanguagePill";
 import { SoundToggle } from "./SoundControls";
 import { portraits } from "./island-portraits";
 import "../styles/first-arrival.css";
 
 function Registration({ onRegister }) {
+  const { t, tx } = useI18n();
   const [portrait, choose] = useState("killua");
   const [name, setName] = useState("");
   const [sending, setSending] = useState(false);
@@ -18,7 +21,7 @@ function Registration({ onRegister }) {
     if (sending) return;
     const pass = islandPass({ name, portrait });
     if (!pass) {
-      warn("请填写 1 至 " + MAX_ISLAND_NAME + " 个字的玩家名。");
+      warn(t("请填写 1 至 {max} 个字的玩家名。", { max: MAX_ISLAND_NAME }));
       field.current?.focus();
       return;
     }
@@ -27,44 +30,45 @@ function Registration({ onRegister }) {
     try {
       await onRegister(pass);
     } catch (err) {
-      warn(err.message || "登记失败，请重试。");
+      warn(tx(err.message) || t("登记失败，请重试。"));
       setSending(false);
     }
   }
   return (
     <form className="gi-arrival-form" onSubmit={issue}>
       <div className="gi-arrival-panel is-scan">
-        <img src="/art/intro/scan.webp" alt="接待员点亮感应屏" />
+        <img src="/art/intro/scan.webp" alt={t("接待员点亮感应屏")} />
         <i />
       </div>
       <fieldset disabled={sending}>
-        <legend>选一张证件照</legend>
+        <legend>{t("选一张证件照")}</legend>
         <div className="gi-arrival-portraits">
           {PORTRAIT_IDS.map((id) => (
             <label key={id}>
-              <input type="radio" name="portrait" value={id} aria-label={portraits[id].label}
+              <input type="radio" name="portrait" value={id} aria-label={t(portraits[id].label)}
                 checked={id === portrait} onChange={() => { playClick(); choose(id); }} />
               <img src={portraits[id].src} alt="" draggable="false" />
               <i />
             </label>
           ))}
         </div>
-        <label htmlFor="arrival-player">你在岛上叫什么？</label>
+        <label htmlFor="arrival-player">{t("你在岛上叫什么？")}</label>
         <input id="arrival-player" ref={field} value={name} autoComplete="off" spellCheck={false}
-          dir="auto" placeholder="输入你的名字" enterKeyHint="done" aria-describedby="arrival-hint"
+          dir="auto" placeholder={t("输入你的名字")} enterKeyHint="done" aria-describedby="arrival-hint"
           onChange={(event) => { setName(event.target.value); warn(""); }} />
         <p id="arrival-hint" role="status" className={warning ? "is-error" : ""}>
-          {warning || "这个名字会印在通行证上。"}
+          {warning || t("这个名字会印在通行证上。")}
         </p>
       </fieldset>
       <button type="submit" className="gi-btn gi-arrival-action" disabled={sending}>
-        {sending ? "正在签发…" : "确认登记"}
+        {sending ? t("正在签发…") : t("确认登记")}
       </button>
     </form>
   );
 }
 
 function Masadora({ onArrive, error, busy }) {
+  const { t, tx } = useI18n();
   const [ready, setReady] = useState(false);
   const reached = useRef(false);
   const art = useRef(null);
@@ -89,15 +93,15 @@ function Masadora({ onArrive, error, busy }) {
     <div className={"gi-arrival-city" + (ready ? " is-ready" : "")}>
       <img className="gi-arrival-street" src="/art/intro/masadora.webp" ref={art}
         onLoad={() => setReady(true)} onError={() => setReady(true)}
-        alt="玛莎多拉的彩纹高塔与街市" />
+        alt={t("玛莎多拉的彩纹高塔与街市")} />
       <img className="gi-arrival-cloud is-near" src="/art/intro/cloud.webp" alt="" />
       <img className="gi-arrival-cloud is-far" src="/art/intro/cloud.webp" alt="" />
-      <h1><strong>贪婪之岛</strong><span>魔法都市 · 玛莎多拉</span></h1>
+      <h1><strong>{t("贪婪之岛")}</strong><span>{t("魔法都市 · 玛莎多拉")}</span></h1>
       <button type="button" className="gi-arrival-continue" onClick={arrive}
         disabled={busy}>
-        {busy ? "正在领取首包…" : error ? "重新领取首包" : "进入魔法商店"}
+        {busy ? t("正在领取首包…") : error ? t("重新领取首包") : t("进入魔法商店")}
       </button>
-      {error && <p className="gi-arrival-error" role="alert">{error}</p>}
+      {error && <p className="gi-arrival-error" role="alert">{tx(error)}</p>}
     </div>
   );
 }
@@ -105,6 +109,7 @@ function Masadora({ onArrive, error, busy }) {
 export default function FirstArrival({
   pass, user, departureGift, cardCount, badgeCount, onRegister, onRestore, onLogin, onArrive, busy, error, volatile,
 }) {
+  const { t } = useI18n();
   const [step, setStep] = useState("welcome");
   const scene = step === "city" ? "city" : pass ? "issued" : step;
   const title = useRef(null);
@@ -112,44 +117,51 @@ export default function FirstArrival({
     title.current?.focus({ preventScroll: true });
   }, [scene]);
   return (
-    <main className="gi-arrival" data-scene={scene} ref={title} tabIndex={-1} aria-label="初次登岛">
+    <main className="gi-arrival" data-scene={scene} ref={title} tabIndex={-1} aria-label={t("初次登岛")}>
       <section className="gi-arrival-frame">
         {scene === "welcome" && <>
           <img className="gi-arrival-room" src="/art/intro/room.webp" alt="" />
-          <img className="gi-arrival-host" src="/art/intro/attendant.webp" alt="接待员扶着耳机向你问好" />
-          <div className="gi-arrival-panel is-ring"><img src="/art/intro/ring.webp" alt="身份戒指亮起" /></div>
-          <div className="gi-arrival-ping" aria-hidden="true">叮！</div>
+          <img className="gi-arrival-host" src="/art/intro/attendant.webp" alt={t("接待员扶着耳机向你问好")} />
+          <div className="gi-arrival-panel is-ring"><img src="/art/intro/ring.webp" alt={t("身份戒指亮起")} /></div>
+          <div className="gi-arrival-ping" aria-hidden="true">{t("叮！")}</div>
           <div className="gi-arrival-greeting">
-            <em>接待员</em><h1>欢迎来到贪婪之岛！</h1>
-            <p>{departureGift ? <>V2 启程礼 <Coins value={departureGift} /> 已到账，V1 存档保留。</> : "第一次来吧？我来帮你登记。"}</p>
+            <em>{t("接待员")}</em><h1>{t("欢迎来到贪婪之岛！")}</h1>
+            <p>
+              {departureGift ? (
+                <>{t("V2 启程礼")} <Coins value={departureGift} /> {t("已到账，V1 存档保留。")}</>
+              ) : t("第一次来吧？我来帮你登记。")}
+            </p>
           </div>
           <button type="button" className="gi-btn gi-arrival-action" onClick={() => { playClick(); setStep("register"); }}>
-            登记身份
+            {t("登记身份")}
           </button>
           <div className="gi-arrival-return">
-            <button type="button" onClick={onRestore}>读取存档</button>
-            {onLogin && <button type="button" onClick={onLogin}>账号登录</button>}
+            <button type="button" onClick={onRestore}>{t("读取存档")}</button>
+            {onLogin && <button type="button" onClick={onLogin}>{t("账号登录")}</button>}
           </div>
         </>}
         {scene === "register" && <Registration onRegister={onRegister} />}
         {scene === "issued" && <>
-          <div className="gi-arrival-panel is-printer"><img src="/art/intro/issue.webp" alt="终端签发通行证" /></div>
-          <h1 className="gi-arrival-stamp">你的通行证</h1>
+          <div className="gi-arrival-panel is-printer"><img src="/art/intro/issue.webp" alt={t("终端签发通行证")} /></div>
+          <h1 className="gi-arrival-stamp">{t("你的通行证")}</h1>
           <div className="gi-arrival-pass">
             <HunterLicense faceOnly playerName={pass.name} portraitSrc={portraits[pass.portrait].src}
-              playerNumber={"GI-" + licenseNumberFor(user.id)} rank="岛上探索者"
+              playerNumber={"GI-" + licenseNumberFor(user.id)} rank={t("岛上探索者")}
               collection={{ current: 0, total: cardCount }} alt={{ current: 0, total: cardCount }}
               badges={{ current: 0, total: badgeCount }} />
           </div>
-          <p className="gi-arrival-farewell"><b>{pass.name}，</b>准备好了吗？<br />下一站，魔法都市玛莎多拉！</p>
+          <p className="gi-arrival-farewell">
+            <b>{t("{name}，准备好了吗？", { name: pass.name })}</b><br />{t("下一站，魔法都市玛莎多拉！")}
+          </p>
           <button className="gi-btn gi-arrival-action" type="button"
-            onClick={() => { playClick(); setStep("city"); }}>前往玛莎多拉</button>
+            onClick={() => { playClick(); setStep("city"); }}>{t("前往玛莎多拉")}</button>
           <link rel="preload" as="image" href="/art/intro/masadora.webp" />
         </>}
         {scene === "city" && <Masadora onArrive={onArrive} error={error} busy={busy} />}
+        {(scene === "welcome" || scene === "register") && <LanguagePill className="gi-arrival-lang" compact />}
         <SoundToggle />
       </section>
-      {volatile && <p className="gi-arrival-storage" role="alert">当前浏览器无法保存进度，请开启本机存储。</p>}
+      {volatile && <p className="gi-arrival-storage" role="alert">{t("当前浏览器无法保存进度，请开启本机存储。")}</p>}
     </main>
   );
 }

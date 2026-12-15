@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Check, ChevronRight } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import { Coin } from "./Pack";
 import { BookDeckGlyph } from "./IslandGlyphs";
 import { PLAY_GUIDE_STEPS } from "../book-engine";
@@ -21,6 +22,7 @@ export default function PlayGuideBanner({
   onInspectFirstCard,
   onClaimGuideStep,
 }) {
+  const { t, tx } = useI18n();
   const [busyStep, setBusyStep] = useState(null);
   const [dismissed, setDismissed] = useState(false);
 
@@ -88,22 +90,22 @@ export default function PlayGuideBanner({
   }
 
   return (
-    <section className="play-guide-strip" aria-label="Book! 玩法引导">
+    <section className="play-guide-strip" aria-label={t("Book! 玩法引导")}>
       <div className="pgs-left">
         <span className="pgs-icon">
           <BookDeckGlyph size={17} />
         </span>
         <div className="pgs-copy">
           <div className="pgs-head">
-            <span className="pgs-kicker">猎人上手指引 · {doneCount} / {stepStates.length}</span>
-            <strong>{current.title}</strong>
+            <span className="pgs-kicker">{t("猎人上手指引 · {done} / {total}", { done: doneCount, total: stepStates.length })}</span>
+            <strong>{tx(current.title)}</strong>
             {current.rewardCoins > 0 && (
               <span className="pgs-reward">
                 <Coin size="sm" /> +{current.rewardCoins}
               </span>
             )}
           </div>
-          <p>{current.desc}</p>
+          <p>{tx(current.desc)}</p>
         </div>
       </div>
 
@@ -122,11 +124,11 @@ export default function PlayGuideBanner({
           {current.claimable && current.id !== "affix" ? (
             <>
               <Check size={14} />
-              <span className="gi-coins">领取 <Coin size="xs" />+{current.rewardCoins}</span>
+              <span className="gi-coins">{t("领取")} <Coin size="xs" />+{current.rewardCoins}</span>
             </>
           ) : (
             <>
-              <span>{current.actionLabel}</span>
+              <span>{tx(current.actionLabel)}</span>
               <ChevronRight size={14} />
             </>
           )}
@@ -134,13 +136,13 @@ export default function PlayGuideBanner({
         <button
           type="button"
           className="pgs-dismiss"
-          title="暂时收起引导"
+          title={t("暂时收起引导")}
           onClick={() => {
             playClick();
             setDismissed(true);
           }}
         >
-          收起
+          {t("收起")}
         </button>
       </div>
     </section>

@@ -14,6 +14,7 @@ import {
 import { series, thumbURL } from "../game";
 import { RESERVED_CARD_IDS, SPELLS, isBattleSpellDef } from "../spell-engine";
 import { UNIVERSAL_AFFIXES, isGameDeckCard, upgradeAffixRank } from "../book-engine";
+import { useI18n } from "../i18n/react.jsx";
 import { playClick, playGainMaterialize, playLockedTap } from "../utils/sound";
 import "../styles/adventure.css";
 
@@ -30,11 +31,11 @@ const MAX_RELIC_SLOTS = 3;
 const DECK_TYPES = new Set(["slot", "item"]);
 
 const RELIC_UNITS = {
-  gold_dust_bag: (v, m) => `${v}/${m} 克`,
-  bounty: (v, m) => `${v}/${m} 胜`,
-  bisky_notes: (v, m) => `${v}/${m} 次照料`,
-  sealed_wine: (v, m) => `${v}/${m} 包`,
-  countdown: (v) => `剩 ${v} 包`,
+  gold_dust_bag: (v, m, t) => t("{v}/{m} 克", { v, m }),
+  bounty: (v, m, t) => t("{v}/{m} 胜", { v, m }),
+  bisky_notes: (v, m, t) => t("{v}/{m} 次照料", { v, m }),
+  sealed_wine: (v, m, t) => t("{v}/{m} 包", { v, m }),
+  countdown: (v, _m, t) => t("剩 {v} 包", { v }),
 };
 
 const TARGET_HINT = {
@@ -115,9 +116,12 @@ function dualUseTagOf(spell) {
 }
 
 function SpellTile({ spell, disabled, onPick, tileRef }) {
+  const { t, tx, cardNameById } = useI18n();
   const group = spellGlyphGroup(spell);
   const rank = String(spell.rank || spellDef(spell.id)?.rank || "").toUpperCase();
   const dualTag = dualUseTagOf(spell);
+  const spName = cardNameById(spell.id, spell.name);
+  const spText = tx(spell.text || "");
   return (
     <button
       ref={tileRef}
@@ -125,24 +129,25 @@ function SpellTile({ spell, disabled, onPick, tileRef }) {
       className={"sd-spell is-" + group + (dualTag ? " is-dual" : "")}
       disabled={disabled}
       onClick={(e) => onPick(spell, e.currentTarget)}
-      aria-label={`${spell.name}（${rank} 级）×${spell.count}：${spell.text || ""}`}
+      aria-label={t("{name}（{rank} 级）×{count}：{text}", { name: spName, rank, count: spell.count, text: spText })}
     >
       <MiniCardArt id={spell.id} />
       {rank && <span className="sd-spell-rank" data-rank={rank} aria-hidden="true">{rank}</span>}
       <span className="sd-spell-count" aria-hidden="true">×{spell.count}</span>
-      {dualTag && <span className="sd-spell-dual">{dualTag}</span>}
+      {dualTag && <span className="sd-spell-dual">{t(dualTag)}</span>}
       <span className="sd-spell-name">
         <SpellGroupGlyph group={group} size={13} />
-        <b>{spell.name}</b>
+        <b>{spName}</b>
       </span>
     </button>
   );
 }
 
 function RelicSlot({ relic, open, onToggle }) {
+  const { t, tx } = useI18n();
   if (!relic) {
     return (
-      <li className="sd-relic is-empty" aria-label="空信物槽">
+      <li className="sd-relic is-empty" aria-label={t("空信物槽")}>
         <span className="sd-relic-icon" aria-hidden="true" />
       </li>
     );
@@ -151,7 +156,10 @@ function RelicSlot({ relic, open, onToggle }) {
   const max = Math.max(1, Number(relic.progress?.max) || 1);
   const pct = Math.round((Math.min(value, max) / max) * 100);
   const unit = RELIC_UNITS[relic.id] || ((v, m) => `${v}/${m}`);
+  const unitText = unit(value, max, t);
   const segmented = max <= 10;
+  const rName = tx(relic.name);
+  const rText = relic.text ? tx(relic.text) : "";
   return (
     <li className={"sd-relic" + (relic.danger ? " is-danger" : "") + (open ? " is-open" : "")}>
       <button
@@ -159,20 +167,20 @@ function RelicSlot({ relic, open, onToggle }) {
         className="sd-relic-btn"
         aria-expanded={open}
         onClick={onToggle}
-        title={relic.text}
+        title={rText}
       >
         <span className="sd-relic-icon" aria-hidden="true">
           <RelicGlyph id={relic.id} size={22} />
         </span>
         <span className="sd-relic-body">
-          <b className="sd-relic-name">{relic.name}</b>
+          <b className="sd-relic-name">{rName}</b>
           <span
             className={"sd-relic-bar" + (segmented ? " is-segmented" : "")}
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={max}
             aria-valuenow={value}
-            aria-label={`${relic.name} ${unit(value, max)}`}
+            aria-label={`${rName} ${unitText}`}
             style={{ "--seg": max }}
           >
             {segmented ? (
@@ -181,10 +189,10 @@ function RelicSlot({ relic, open, onToggle }) {
               <i className="sd-relic-fill" style={{ transform: `scaleX(${pct / 100})` }} />
             )}
           </span>
-          <small className="sd-relic-num">{unit(value, max)}</small>
+          <small className="sd-relic-num">{unitText}</small>
         </span>
       </button>
-      {open && relic.text && <p className="sd-relic-text"><CoinText text={relic.text} /></p>}
+      {open && rText && <p className="sd-relic-text"><CoinText text={rText} /></p>}
     </li>
   );
 }
@@ -194,6 +202,7 @@ function RelicSlot({ relic, open, onToggle }) {
  * ------------------------------------------------------------------------- */
 
 function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChange }) {
+  const { t, cardNameById } = useI18n();
   const [query, setQuery] = useState("");
   const noReserved = spellId === "1010" || spellId === "1030";
   const candidates = useMemo(() => {
@@ -216,39 +225,43 @@ function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChang
     }
     list.sort((a, b) => cardNumber(a.card) - cardNumber(b.card) || String(a.id).localeCompare(String(b.id)));
     return list;
-  }, [byId, kind, noReserved, owned, ownedCardIds]);
+  }, [byId, kind, noReserved, owned, ownedCardIds, spellId]);
 
   const q = query.trim();
+  const qLower = q.toLowerCase();
   const shown = useMemo(() => {
     if (!q) return candidates.slice(0, 120);
     return candidates
-      .filter(({ card, id }) => String(card.name || "").includes(q) || String(card.number || id).startsWith(q))
+      .filter(({ card, id }) => {
+        const hay = `${card.searchNames || ""} ${cardNameById(id, card.name || "")}`.toLowerCase();
+        return hay.includes(qLower) || String(card.number || id).startsWith(q);
+      })
       .slice(0, 120);
-  }, [candidates, q]);
+  }, [candidates, cardNameById, q, qLower]);
 
   return (
     <div className="sd-picker">
       <div className="sd-picker-head">
-        <span className="sd-picker-hint">{TARGET_HINT[kind] || "选一张卡"}</span>
+        <span className="sd-picker-hint">{t(TARGET_HINT[kind] || "选一张卡")}</span>
         {candidates.length > 8 && (
           <label className="sd-search">
             <Search size={15} aria-hidden="true" />
             <input
               type="search"
               value={query}
-              placeholder="卡名或编号"
+              placeholder={t("卡名或编号")}
               onChange={(e) => setQuery(e.target.value)}
-              aria-label="搜索卡牌"
+              aria-label={t("搜索卡牌")}
             />
           </label>
         )}
       </div>
       {candidates.length === 0 ? (
         <p className="sd-picker-empty">
-          {kind === "duplicateCard" ? "没有带重复副本的卡。" : "还没有可选的卡。"}
+          {kind === "duplicateCard" ? t("没有带重复副本的卡。") : t("还没有可选的卡。")}
         </p>
       ) : (
-        <ul className="sd-picker-grid" role="listbox" aria-label="选择目标卡">
+        <ul className="sd-picker-grid" role="listbox" aria-label={t("选择目标卡")}>
           {shown.map(({ card, id, have, extra, variant }) => (
             <li key={id}>
               <button
@@ -263,13 +276,13 @@ function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChang
               >
                 <MiniCardArt id={id} variant={variant} />
                 <span className="sd-pick-no">{card.number || id}</span>
-                <span className="sd-pick-name">{card.name}</span>
-                {kind === "duplicateCard" && <em className="sd-pick-tag">多余 ×{extra}</em>}
-                {kind === "regularCard" && !have && <em className="sd-pick-tag is-new">未收录</em>}
+                <span className="sd-pick-name">{cardNameById(id, card.name)}</span>
+                {kind === "duplicateCard" && <em className="sd-pick-tag">{t("多余 ×{count}", { count: extra })}</em>}
+                {kind === "regularCard" && !have && <em className="sd-pick-tag is-new">{t("未收录")}</em>}
               </button>
             </li>
           ))}
-          {shown.length === 0 && <li className="sd-picker-empty">没有找到「{q}」。</li>}
+          {shown.length === 0 && <li className="sd-picker-empty">{t("没有找到「{q}」。", { q })}</li>}
         </ul>
       )}
     </div>
@@ -281,6 +294,7 @@ function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChang
  * ------------------------------------------------------------------------- */
 
 function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectCard, onClose, onDone }) {
+  const { t, tx, cardNameById } = useI18n();
   const def = spellDef(spell.id);
   const needs = spell.needsTarget ?? def?.needsTarget ?? null;
   const group = spellGlyphGroup(spell);
@@ -289,12 +303,20 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
   const [error, setError] = useState("");
   const castRef = useRef(null);
   const phase = phaseOf(spell);
-  const verb = phase === "start" ? (def?.starts === "event" ? "出发" : "开战") : "施放";
+  const verbKey = phase === "start" ? (def?.starts === "event" ? "出发" : "开战") : "施放";
+  const spName = cardNameById(spell.id, spell.name);
+  const phaseTag = phase === "start" ? (def?.starts === "event" ? t("奇遇") : t("开战")) : t("工具");
+  const actionPending = verbKey === "出发" ? t("出发中…") : verbKey === "开战" ? t("开战中…") : t("施放中…");
+  const actionLabel = verbKey === "出发"
+    ? t("出发「{name}」", { name: spName })
+    : verbKey === "开战"
+      ? t("开战「{name}」", { name: spName })
+      : t("施放「{name}」", { name: spName });
 
   async function cast() {
     if (pending || busy) return;
     if (needs && !target) {
-      setError("先选一张目标卡。");
+      setError(t("先选一张目标卡。"));
       playLockedTap();
       return;
     }
@@ -307,7 +329,7 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
       const res = await onCast?.(payload, castRef.current);
       onDone?.(spell, res);
     } catch (err) {
-      setError(err?.message || "咒语没有生效，请稍后再试。");
+      setError(err?.message ? tx(err.message) : t("咒语没有生效，请稍后再试。"));
       setPending(false);
     }
   }
@@ -315,13 +337,13 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
   const card = byId?.get?.(String(spell.id));
   return (
     <Dialog
-      title={`${spell.name} · ${phase === "start" ? (def?.starts === "event" ? "奇遇" : "开战") : "工具"}`}
+      title={t("{name} · {tag}", { name: spName, tag: phaseTag })}
       onClose={pending ? null : onClose}
       footer={
         <>
-          {error && <span className="sd-sheet-error" role="alert">{error}</span>}
+          {error && <span className="sd-sheet-error" role="alert">{tx(error)}</span>}
           <button type="button" className="gi-btn gi-btn--ghost" onClick={onClose} disabled={pending}>
-            取消
+            {t("取消")}
           </button>
           <button
             ref={castRef}
@@ -331,7 +353,7 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
             disabled={pending || busy || (needs && !target)}
           >
             <SpellGroupGlyph group={group} size={18} />
-            {pending ? `${verb}中…` : `${verb}「${spell.name}」`}
+            {pending ? actionPending : actionLabel}
           </button>
         </>
       }
@@ -342,22 +364,22 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
           className="sd-sheet-card"
           onClick={() => card && onInspectCard?.(card, "normal")}
           disabled={!card || !onInspectCard}
-          aria-label={`查看「${spell.name}」卡牌`}
+          aria-label={t("查看「{name}」卡牌", { name: spName })}
         >
-          <MiniCardArt id={spell.id} alt={spell.name} />
-          <span className="sd-sheet-count">余 {spell.count}</span>
+          <MiniCardArt id={spell.id} alt={spName} />
+          <span className="sd-sheet-count">{t("余 {count}", { count: spell.count })}</span>
         </button>
         <div className="sd-sheet-copy">
           <span className="sd-sheet-tag">
             <SpellGroupGlyph group={group} size={14} />
-            {phase === "start" ? (def?.starts === "event" ? "奇遇" : "开战") : "日常工具"}
+            {phase === "start" ? (def?.starts === "event" ? t("奇遇") : t("开战")) : t("日常工具")}
             <i>{spell.id}</i>
           </span>
-          <p className="sd-sheet-text"><CoinText text={spell.text || def?.text || ""} /></p>
+          <p className="sd-sheet-text"><CoinText text={tx(spell.text || def?.text || "")} /></p>
           {def?.battleText && (
             <p className="sd-sheet-dual">
-              <b>对决内用途：</b>
-              <CoinText text={def.battleText} />
+              <b>{t("对决内用途：")}</b>
+              <CoinText text={tx(def.battleText)} />
             </p>
           )}
         </div>
@@ -385,6 +407,7 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
  * ------------------------------------------------------------------------- */
 
 function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }) {
+  const { t, tx, cardNameById } = useI18n();
   const [choice, setChoice] = useState(null);
   const [cardId, setCardId] = useState(null);
   const [affixId, setAffixId] = useState(null);
@@ -438,31 +461,31 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
       const res = await onWish?.(payload, wishRef.current);
       onDone?.(res, payload);
     } catch (err) {
-      setError(err?.message || "魔神打了个哈欠，没有回应。");
+      setError(err?.message ? tx(err.message) : t("魔神打了个哈欠，没有回应。"));
       setPending(false);
     }
   }
 
   const options = [
-    { id: "coins", title: "巨款", body: <Coins value={bigCoins} sign="+" size="sm" /> },
-    { id: "pack", title: "稀世卡包", body: <span className="sd-wish-line"><AdvTicketGlyph size={14} />稀有包券 · 20% 全幅包券</span> },
+    { id: "coins", title: t("巨款"), body: <Coins value={bigCoins} sign="+" size="sm" /> },
+    { id: "pack", title: t("稀世卡包"), body: <span className="sd-wish-line"><AdvTicketGlyph size={14} />{t("稀有包券 · 20% 全幅包券")}</span> },
     {
       id: "affix",
-      title: "词条升阶",
-      body: <span className="sd-wish-line">已装备词条 +1 阶</span>,
+      title: t("词条升阶"),
+      body: <span className="sd-wish-line">{t("已装备词条 +1 阶")}</span>,
       disabled: affixCards.length === 0,
-      reason: "没有可升阶的已装备词条",
+      reason: t("没有可升阶的已装备词条"),
     },
   ];
 
   return (
     <Dialog
-      title="任性魔神 · 许愿"
+      title={t("任性魔神 · 许愿")}
       onClose={pending ? null : onClose}
       footer={
         <>
-          {error && <span className="sd-sheet-error" role="alert">{error}</span>}
-          <span className="sd-genie-left">剩 {wishes} 次</span>
+          {error && <span className="sd-sheet-error" role="alert">{tx(error)}</span>}
+          <span className="sd-genie-left">{t("剩 {count} 次", { count: wishes })}</span>
           <button
             ref={wishRef}
             type="button"
@@ -471,12 +494,12 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
             disabled={!ready || pending || busy}
           >
             <GenieLampGlyph size={18} />
-            {pending ? "许愿中…" : "许愿"}
+            {pending ? t("许愿中…") : t("许愿")}
           </button>
         </>
       }
     >
-      <div className="sd-genie" role="radiogroup" aria-label="三选一">
+      <div className="sd-genie" role="radiogroup" aria-label={t("三选一")}>
         {options.map((opt) => (
           <button
             key={opt.id}
@@ -500,7 +523,7 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
 
       {choice === "affix" && (
         <div className="sd-affix-pick">
-          <ul className="sd-picker-grid is-compact" role="listbox" aria-label="选择卡牌">
+          <ul className="sd-picker-grid is-compact" role="listbox" aria-label={t("选择卡牌")}>
             {affixCards.map(({ id, card }) => (
               <li key={id}>
                 <button
@@ -516,13 +539,13 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
                 >
                   <MiniCardArt id={id} />
                   <span className="sd-pick-no">{card.number || id}</span>
-                  <span className="sd-pick-name">{card.name}</span>
+                  <span className="sd-pick-name">{cardNameById(id, card.name)}</span>
                 </button>
               </li>
             ))}
           </ul>
           {picked && (
-            <div className="sd-affix-lines" role="radiogroup" aria-label="选择词条">
+            <div className="sd-affix-lines" role="radiogroup" aria-label={t("选择词条")}>
               {picked.lines.map((line) => {
                 if (line.isV5) {
                   const next = upgradeSubAffixRank(line.rank, 1);
@@ -536,7 +559,7 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
                       selected={affixId === line.id}
                       status="upgraded"
                       previousRank={line.rank}
-                      cardName={picked.card?.name}
+                      cardName={cardNameById(picked.id, picked.card?.name)}
                       onSelect={() => setAffixId(line.id)}
                       className={`genie-next-${next}`}
                     />
@@ -555,7 +578,7 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
                       setAffixId(line.id);
                     }}
                   >
-                    <b>{UNIVERSAL_AFFIXES[line.id]?.name || line.id}</b>
+                    <b>{tx(UNIVERSAL_AFFIXES[line.id]?.name || line.id)}</b>
                     <span className="sd-affix-rank" data-rank={line.rank}>{line.rank}</span>
                     <i aria-hidden="true">→</i>
                     <span className="sd-affix-rank" data-rank={next}>{next}</span>
@@ -570,17 +593,19 @@ function GenieSheet({ wishes, book, byId, owned, busy, onWish, onClose, onDone }
   );
 }
 
-function wishText(res, payload, byId) {
+function wishText(res, payload, byId, { t, tx, cardNameById }) {
   const w = res?.wish || null;
-  if (res?.text) return res.text;
+  if (res?.text) return tx(res.text);
   if (!w) return "";
-  if (w.choice === "coins") return `魔神打了个响指，${w.coins || 0} 金币从天而降。`;
-  if (w.choice === "pack") return `魔神变出一张${packTitle(w.packId)}券。`;
+  if (w.choice === "coins") return t("魔神打了个响指，{coins} 金币从天而降。", { coins: w.coins || 0 });
+  if (w.choice === "pack") return t("魔神变出一张{pack}券。", { pack: tx(packTitle(w.packId)) });
   if (w.choice === "affix" && w.affix) {
-    const name = byId?.get?.(String(w.affix.cardId))?.name || w.affix.cardId;
-    return `「${name}」的「${UNIVERSAL_AFFIXES[w.affix.id]?.name || w.affix.id}」升到了 ${w.affix.rank} 阶。`;
+    const fallback = byId?.get?.(String(w.affix.cardId))?.name || w.affix.cardId;
+    const card = cardNameById(w.affix.cardId, fallback);
+    const affix = tx(UNIVERSAL_AFFIXES[w.affix.id]?.name || w.affix.id);
+    return t("「{card}」的「{affix}」升到了 {rank} 阶。", { card, affix, rank: w.affix.rank });
   }
-  return payload?.choice ? "愿望实现了。" : "";
+  return payload?.choice ? t("愿望实现了。") : "";
 }
 
 /* ---------------------------------------------------------------------------
@@ -599,6 +624,7 @@ export default function SpellDock({
   onResume,
   onInspectCard,
 }) {
+  const { t, tx, cardNameById } = useI18n();
   const spells = Array.isArray(adventure?.spells) ? adventure.spells.filter((s) => s && Number(s.count) > 0) : [];
   const relics = Array.isArray(adventure?.relics) ? adventure.relics.filter(Boolean).slice(0, MAX_RELIC_SLOTS) : [];
   const wishes = Math.max(0, Number(adventure?.genie?.wishes) || 0);
@@ -640,11 +666,11 @@ export default function SpellDock({
   if (spells.length === 0 && relics.length === 0 && !showLamp && !activeTrip && !sheet && !toast) return null;
 
   return (
-    <section className="spell-dock gi-panel" aria-label="咒语卡">
+    <section className="spell-dock gi-panel" aria-label={t("咒语卡")}>
       <header className="sd-head">
         <div className="sd-heading">
           <h2 className="gi-title">
-            咒语卡
+            {t("咒语卡")}
             {spellTotal > 0 && <span className="sd-total">{spellTotal}</span>}
           </h2>
         </div>
@@ -657,12 +683,12 @@ export default function SpellDock({
               playClick();
               setSheet({ kind: "genie" });
             }}
-            aria-label={`任性魔神：还能许愿 ${wishes} 次`}
+            aria-label={t("任性魔神：还能许愿 {count} 次", { count: wishes })}
           >
             <span className="sd-lamp-icon" aria-hidden="true"><GenieLampGlyph size={26} /></span>
             <span className="sd-lamp-copy">
-              <b>神灯许愿</b>
-              <small>剩 {wishes} 次</small>
+              <b>{t("神灯许愿")}</b>
+              <small>{t("剩 {count} 次", { count: wishes })}</small>
             </span>
           </button>
         )}
@@ -676,15 +702,15 @@ export default function SpellDock({
             <div className="sd-empty">
               <SpellGroupGlyph group="tool" size={22} />
               <p>
-                <b>咒语卡用完了</b>
-                <small>拆「咒语包」补充。</small>
+                <b>{t("咒语卡用完了")}</b>
+                <small>{t("拆「咒语包」补充。")}</small>
               </p>
             </div>
           ) : (
             <>
               {tools.length > 0 && (
                 <div className="sd-group">
-                  <span className="sd-group-label">随时可用</span>
+                  <span className="sd-group-label">{t("随时可用")}</span>
                   <div className="sd-row">
                     {tools.map((s) => (
                       <SpellTile key={s.id} spell={s} disabled={busy} onPick={pickSpell} />
@@ -695,8 +721,8 @@ export default function SpellDock({
               {starts.length > 0 && (
                 <div className="sd-group">
                   <span className="sd-group-label">
-                    发起对决 · 奇遇
-                    {startLocked && <em>先结束眼前的旅途</em>}
+                    {t("发起对决 · 奇遇")}
+                    {startLocked && <em>{t("先结束眼前的旅途")}</em>}
                   </span>
                   <div className="sd-row">
                     {starts.map((s) => (
@@ -707,8 +733,8 @@ export default function SpellDock({
               )}
               {battleHand.length > 0 && (
                 <div className="sd-group">
-                  <span className="sd-group-label">对决中使用</span>
-                  <div className="sd-hand" aria-label={`对决手牌 ${battleCount} 张，对决时才能打出`}>
+                  <span className="sd-group-label">{t("对决中使用")}</span>
+                  <div className="sd-hand" aria-label={t("对决手牌 {count} 张，对决时才能打出", { count: battleCount })}>
                     <span className="sd-hand-fan" aria-hidden="true">
                       {battleHand.slice(0, 5).map((s, i) => (
                         <span key={s.id} className={"sd-hand-card is-" + spellGlyphGroup(s)} style={{ "--i": i }}>
@@ -717,8 +743,8 @@ export default function SpellDock({
                       ))}
                     </span>
                     <span className="sd-hand-copy">
-                      <b>对决可用 {battleCount} 张</b>
-                      <small>含偷窃 / 看牌 / 反射及同行等脱身咒语，对决内点选后确认施放</small>
+                      <b>{t("对决可用 {count} 张", { count: battleCount })}</b>
+                      <small>{t("含偷窃 / 看牌 / 反射及同行等脱身咒语，对决内点选后确认施放")}</small>
                     </span>
                   </div>
                 </div>
@@ -730,7 +756,7 @@ export default function SpellDock({
         {relics.length > 0 && (
           <div className="sd-relics">
             <span className="sd-group-label">
-              旅途信物 <i>点开看效果</i>
+              {t("旅途信物")} <i>{t("点开看效果")}</i>
             </span>
             <ul className="sd-relic-list">
               {relics.map((relic) => (
@@ -751,7 +777,7 @@ export default function SpellDock({
 
       {toast && (
         <p key={toast.id} className={"sd-toast gi-paper is-" + toast.tone} role="status">
-          <CoinText text={toast.text} />
+          <CoinText text={tx(toast.text)} />
         </p>
       )}
 
@@ -771,7 +797,7 @@ export default function SpellDock({
               const text = res?.cast?.text || res?.text || "";
               if (text) {
                 playGainMaterialize();
-                showToast(text);
+                showToast(tx(text));
               }
             }
           }}
@@ -790,7 +816,7 @@ export default function SpellDock({
           onDone={(res, payload) => {
             setSheet(null);
             playGainMaterialize();
-            showToast(wishText(res, payload, byId));
+            showToast(wishText(res, payload, byId, { t, tx, cardNameById }));
           }}
         />
       )}
