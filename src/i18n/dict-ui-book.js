@@ -206,9 +206,9 @@ registerDict({
     ja: "第 {slot} 枠は空き · コレクション帳からカードを選んで配置",
     en: "Slot {slot} empty · Pick a card from the binder to place here",
   },
-  "页数不够：后 {n} 张没生效，取出几张吧": {
-    ja: "ページ不足：後ろの {n} 枚が未発動です。何枚か外してください",
-    en: "Over page capacity: last {n} card(s) inactive. Remove a few cards",
+  "页数不够：有 {n} 张没生效，取出几张吧": {
+    ja: "ページ不足：{n} 枚が未発動です。何枚か外してください",
+    en: "Over page capacity: {n} card(s) inactive. Remove a few cards",
   },
   "已装备 {n} 张出战卡": { ja: "{n} 枚の出撃カードを装備中", en: "{n} Active Card(s) Equipped" },
   "（含 {n} 张对决武装）": { ja: "（デュエル武装 {n} 枚を含む）", en: " ({n} Duel Armory)" },
@@ -1673,6 +1673,14 @@ registerDict({
   "近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币），稍歇数分钟后自动回满。": {
     ja: "直近の連続受取が多いため、現在の実受取は +{paid} コイン（元の値 +{raw} コイン）に調整されています。数分休むと元に戻ります。",
     en: "Recent rapid harvests are tapering payouts: +{paid} Coins now (base +{raw} Coins). Rest a few minutes to recover full yield.",
+  },
+  "单次产金较高已触发平滑折算，当前实领 +{paid} 金币（原 +{raw} 金币）；拉长左侧增幅链可提高足额上限（最高 255 金币）。": {
+    ja: "1 回の産出額が高いため緩やかな換算が適用され、実受取は +{paid} コイン（元の値 +{raw} コイン）です。左側の増幅連鎖を伸ばすと満額上限（最大 255 コイン）が上がります。",
+    en: "High single-harvest yield is smoothly tapered to +{paid} Coins (base +{raw} Coins). Extend left-side boost chains to raise the full-rate cap (up to 255 Coins).",
+  },
+  "近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币）；稍歇数分钟最高可回升至 +{rested} 金币，拉长左侧增幅链可提高足额上限。": {
+    ja: "直近の連続受取により現在の実受取は +{paid} コイン（元の値 +{raw} コイン）です。数分休むと最大 +{rested} コインまで回復し、左側の増幅連鎖で満額上限も上がります。",
+    en: "Recent harvests taper payout to +{paid} Coins (base +{raw} Coins). Rest a few minutes to recover up to +{rested} Coins, and extend left-side boost chains to raise the cap.",
   },
 });
 

@@ -274,6 +274,40 @@ export default function RpsTournamentModal({
   });
 
   const activeDisplayLog = phase === "clash" && clashLog ? clashLog : latestSameRoundLog;
+  const drawsInRound = Math.max(0, Number(match?.drawsInRound) || 0);
+  const lastWinHand = match?.lastPlayerHand && RPS_HANDS[match.lastPlayerHand] ? match.lastPlayerHand : null;
+  const liveTell = (() => {
+    if (currentRound === 6 && drawsInRound > 0) {
+      return "首拍打平后他的指节已经完全松开，正准备舒掌反压！";
+    }
+    if (currentRound === 8 && drawsInRound > 0) {
+      return "打平后他立刻收回五指并起双指，锋芒正蓄！";
+    }
+    if ((currentRound === 4 || currentRound === 5 || currentRound === 7) && lastWinHand) {
+      return `${opponent.tacticalTell}（参考你上一轮胜手：${RPS_HANDS[lastWinHand].name}）`;
+    }
+    return opponent.tacticalTell;
+  })();
+  const liveInsight = (() => {
+    if (currentRound === 6 && drawsInRound > 0) {
+      return "念视锁定变招：打平后他极高概率改出「布」（仍有小概率虚晃）。";
+    }
+    if (currentRound === 8 && drawsInRound > 0) {
+      return "念视锁定变招：打平后他极高概率改出「剪刀」（仍有小概率虚晃）。";
+    }
+    if (currentRound === 4 && lastWinHand) {
+      const target = RPS_HANDS[lastWinHand].losesTo;
+      return `黄金天秤锁定：上一轮你以「${RPS_HANDS[lastWinHand].name}」取胜，他极高概率出「${RPS_HANDS[target].name}」反制（仍有小概率变招）。`;
+    }
+    if (currentRound === 5 && lastWinHand) {
+      return `念视锁定镜像：上一轮你以「${RPS_HANDS[lastWinHand].name}」取胜，他极高概率直接照抄「${RPS_HANDS[lastWinHand].name}」（仍有小概率变招）。`;
+    }
+    if (currentRound === 7 && lastWinHand) {
+      const bait = RPS_HANDS[lastWinHand].beats;
+      return `逆向读牌锁定：他预判你会换招，极高概率出「${RPS_HANDS[bait].name}」——沿用上轮胜手「${RPS_HANDS[lastWinHand].name}」最占优！`;
+    }
+    return `${opponent.insightNote}（极高概率倾向，仍有小概率变招）`;
+  })();
   const oppSpeech = (() => {
     if (phase === "windup") {
       return windupBeat === 0 ? "来吧——最初是石头！" : windupBeat === 1 ? "看紧我的手势……" : "接招！！";
@@ -519,10 +553,10 @@ export default function RpsTournamentModal({
                   </div>
                   <p className="rps-opp-quote">「{oppSpeech}」</p>
                   {status === "active" && (
-                    <p className="rps-opp-tell">现场观察：{opponent.tacticalTell}</p>
+                    <p className="rps-opp-tell">现场观察：{liveTell}</p>
                   )}
                   {status === "active" && rpsStats?.hasInsightBuff && (
-                    <p className="rps-opp-insight">{opponent.insightNote}</p>
+                    <p className="rps-opp-insight">{liveInsight}</p>
                   )}
                 </div>
               </section>

@@ -564,23 +564,25 @@ export default function BookStage({
     return () => clearInterval(t);
   }, []);
 
-  const altCardIds = useMemo(() => {
-    const set = new Set();
-    if (owned instanceof Map) {
-      for (const [k, copies] of owned.entries()) if (copies > 0 && k.endsWith("-alt")) set.add(k.slice(0, -4));
-    }
-    return set;
-  }, [owned]);
-
   /* ---------- Album stats (收录 / 异画 — 166 regular cards, permanently keeps depleted consumables) ---------- */
   const catalogUnlockedSet = useMemo(
     () => new Set((Array.isArray(bookState?.catalogUnlocked) ? bookState.catalogUnlocked : []).map(String)),
     [bookState?.catalogUnlocked],
   );
   const catalogAltUnlockedSet = useMemo(
-    () => new Set((Array.isArray(bookState?.catalogAltUnlocked) ? bookState.catalogAltUnlocked : []).map(String)),
-    [bookState?.catalogAltUnlocked],
+    () => new Set([
+      ...(Array.isArray(bookState?.catalogAltUnlocked) ? bookState.catalogAltUnlocked : []),
+      ...(Array.isArray(bookState?.catalogStereoUnlocked) ? bookState.catalogStereoUnlocked : []),
+    ].map(String)),
+    [bookState?.catalogAltUnlocked, bookState?.catalogStereoUnlocked],
   );
+  const altCardIds = useMemo(() => {
+    const set = new Set(catalogAltUnlockedSet);
+    if (owned instanceof Map) {
+      for (const [k, copies] of owned.entries()) if (copies > 0 && k.endsWith("-alt")) set.add(k.slice(0, -4));
+    }
+    return set;
+  }, [catalogAltUnlockedSet, owned]);
   const albumStats = useMemo(() => {
     let total = 0;
     let got = 0;
@@ -2223,7 +2225,7 @@ export default function BookStage({
 
             {overflowCount > 0 && (
               <p className="gb-over-note" role="status">
-                {t("页数不够：后 {n} 张没生效，取出几张吧", { n: overflowCount })}
+                {t("页数不够：有 {n} 张没生效，取出几张吧", { n: overflowCount })}
               </p>
             )}
 

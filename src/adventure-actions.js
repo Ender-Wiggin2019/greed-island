@@ -116,7 +116,7 @@ import { acknowledgeCardAdjustmentNotices, prepareCardAdjustmentNotices } from "
 import { islandPass } from "./island-pass.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { checkGmEasterEggUnlocks } from "./domain/gm-eggs.ts";
-import { ARMORY_TAG_IDS, hasCardTag } from "./domain/card-tags.ts";
+import { ARMORY_TAG_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./domain/card-tags.ts";
 import {
   buildIslandMapView,
   getMapSiteSpec,
@@ -213,6 +213,18 @@ export function collectionSets(collection = {}, catalogById = null) {
     if (variant === "alt") alts.add(cid);
   }
   return { owned, collectible, alts };
+}
+
+/** Merges physical alt copies with permanent full-art / stereo catalog unlocks so salvaging never drops 2nd sub-affix slots. */
+function effectiveAltSet(alts, bookState) {
+  const merged = new Set(alts instanceof Set ? alts : alts || []);
+  if (Array.isArray(bookState?.catalogAltUnlocked)) {
+    for (const id of bookState.catalogAltUnlocked) merged.add(String(id));
+  }
+  if (Array.isArray(bookState?.catalogStereoUnlocked)) {
+    for (const id of bookState.catalogStereoUnlocked) merged.add(String(id));
+  }
+  return merged;
 }
 
 /** Applies [{cardId, variant, delta}] to a copy of the record. Throws if any copy count would go negative. */
@@ -387,8 +399,9 @@ function spellContext({ bookState, collection, catalog, catalogById, coins, owne
 
 export function prepareBookState(raw, { collection = {}, catalogById, catalog, paidPacksCount = 0, legacy = {}, now = Date.now() } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, collectible, alts } = collectionSets(collection, byId);
-  const bookState = normalizeBookState(raw, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, legacy, now });
+  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
+  const initialAlts = effectiveAltSet(physicalAlts, raw);
+  const bookState = normalizeBookState(raw, { ownedCardIds: owned, altCardIds: initialAlts, catalogById: byId, legacy, now });
   const presetNorm = normalizeBookPresets(raw?.presets ?? bookState.presets, raw?.activePresetId ?? bookState.activePresetId, bookState.deck);
   for (const pid of BOOK_PRESET_IDS) {
     if (presetNorm.presets[pid]?.deck && byId.size > 0) {
@@ -447,7 +460,7 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.consumables = raw?.consumables && typeof raw.consumables === "object" ? { ...raw.consumables } : (bookState.consumables ?? {});
   clearObsoleteSlimmingRepair(bookState);
   bookState.catalogUnlocked = Array.from(new Set([...(Array.isArray(raw?.catalogUnlocked) ? raw.catalogUnlocked : []), ...owned]));
-  bookState.catalogAltUnlocked = Array.from(new Set([...(Array.isArray(raw?.catalogAltUnlocked) ? raw.catalogAltUnlocked : []), ...alts]));
+  bookState.catalogAltUnlocked = Array.from(new Set([...(Array.isArray(raw?.catalogAltUnlocked) ? raw.catalogAltUnlocked : []), ...physicalAlts]));
   // A pre-stereo alt (or ownership of a card with layered art) never grants
   // this edition. Preserve the permanent unlock even after salvage.
   bookState.catalogStereoUnlocked = Array.from(new Set(
@@ -487,9 +500,26 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.schemaVersion = Math.max(6, prevSchema);
 
   // Ensure every owned consumable card has initialized stock
+  const effectiveAlts = effectiveAltSet(physicalAlts, bookState);
   for (const cid of owned) {
     if (isConsumableCard(cid)) {
-      ensureConsumableStock(bookState, cid, { hasAltArt: alts.has(cid) });
+      ensureConsumableStock(bookState, cid, { hasAltArt: effectiveAlts.has(cid) });
+    }
+  }
+  // Ensure every equipped long-cycle sanctuary/egg has an accrual anchor so passive progress never stays stuck at 0.
+  for (const cid of bookState.deck || []) {
+    const id = String(cid);
+    if (PAUSE_PRESERVE_CARD_IDS.has(id) && !bookState.widgets[id]) {
+      bookState.widgets[id] = {
+        cardId: id,
+        progress: 0,
+        charges: 0,
+        accrualAt: now,
+        cooldownUntil: 0,
+        lastTriggeredAt: 0,
+        hatched: false,
+        custom: { pausedElapsedMs: 0, isPaused: false },
+      };
     }
   }
 
@@ -509,7 +539,8 @@ export function emptyBookState() {
  */
 export function buildBookSession({ bookState, collection = {}, catalog, catalogById, coins = 0, paidPacksCount = 0, now = Date.now() } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, collectible, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
+  const alts = effectiveAltSet(physicalAlts, bookState);
   const ev = evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   const buffEval = evaluateActiveBuffs(bookState, { now, altCardIds: alts, ownedCardIds: owned, walletCoins: coins, basePages: ev.baseSlots });
   const mergedDiscountRate = Math.min(0.8, Math.max(ev.discountRate, (buffEval.shopDiscountPct || 0) / 100));
@@ -557,7 +588,8 @@ export function buildBookSession({ bookState, collection = {}, catalog, catalogB
 /** session.adventure (contract §8). */
 export function buildAdventureView({ bookState, collection = {}, catalog, catalogById, coins = 0, paidPacksCount = 0, now = Date.now(), ev = null, owned = null, alts = null } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const sets = owned && alts ? { owned, alts } : collectionSets(collection, byId);
+  const baseSets = owned && alts ? { owned, alts } : collectionSets(collection, byId);
+  const sets = { ...baseSets, alts: effectiveAltSet(baseSets.alts, bookState) };
   const evaluation = ev || evaluate({ bookState, owned: sets.owned, alts: sets.alts, catalogById: byId, coins, now });
   const ctx = spellContext({ bookState, collection, catalog, catalogById: byId, coins, owned: sets.owned, alts: sets.alts, ev: evaluation, random: () => 0, now });
   const panel = buildAdventurePanel(bookState, ctx);
@@ -613,6 +645,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
   };
   const t = Number(now);
   const liveSets = sets.collectible ? sets : collectionSets(collection, byId);
+  const liveAlts = effectiveAltSet(liveSets.alts, bookState);
   const liveEventGauge = journeyGaugeForPhase(
     bookState?.eventGauge,
     bookState?.stats?.eventsDone,
@@ -623,7 +656,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     storyFacts({
       owned: liveSets.owned,
       collectible: liveSets.collectible,
-      alts: liveSets.alts,
+      alts: liveAlts,
       paidPacksCount,
       bookState,
     }),
@@ -689,7 +722,8 @@ export function rollDrawAffixes(bookState, draws, { alts, catalogById, random = 
  * -> { chargeCost, freeVoucher, draws (raw), ev }
  */
 function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, collection, coins, luck, paidPacksCount = 0, priorPaidDraws, random, now, altArtProbability }) {
-  const { owned, alts } = collectionSets(collection, catalogById);
+  const { owned, alts: physicalAlts } = collectionSets(collection, catalogById);
+  const alts = effectiveAltSet(physicalAlts, bookState);
   if (!(bookState.unlockedPacks || []).includes(pack.id)) {
     const entry = packLadderView(bookState, ladderFacts({ owned, catalogById, paidPacksCount, bookState }))
       .find((p) => p.id === pack.id);
@@ -916,7 +950,8 @@ export function settleOpenedPack({
   now = Date.now(),
 } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, collectible, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
+  const alts = effectiveAltSet(physicalAlts, bookState);
   const evaluation = ev || evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   // V5 simplified affix system: never roll legacy D/C/B/A universal affixes on pulls!
   const enriched = (draws || []).map((d) => {
@@ -1162,10 +1197,11 @@ export function settleOpenedPack({
     bookState,
     ladderFacts({ owned: after.owned, catalogById: byId, paidPacksCount: paidPacksCountAfter, bookState }),
   );
+  const afterAlts = effectiveAltSet(after.alts, bookState);
   const buffModsAfter = evaluateActiveBuffs(bookState, {
     now,
     ownedCardIds: after.owned,
-    altCardIds: after.alts,
+    altCardIds: afterAlts,
     walletCoins: Math.max(0, coins + coinDelta),
     luck: nextLuck,
     basePages: evaluation.baseSlots,
@@ -1173,7 +1209,7 @@ export function settleOpenedPack({
   const nextStoryFacts = storyFacts({
     owned: after.owned,
     collectible: after.collectible,
-    alts: after.alts,
+    alts: afterAlts,
     paidPacksCount: paidPacksCountAfter,
     bookState,
   });
@@ -1199,7 +1235,7 @@ export function settleOpenedPack({
   // Check hidden GM Easter Egg unlocks cleanly on collection progress!
   checkGmEasterEggUnlocks(bookState, {
     slotOwnedCount: [...after.owned].filter((id) => /^0\d\d$/.test(id)).length,
-    altOwnedCount: after.alts.size,
+    altOwnedCount: afterAlts.size,
     auraLinks: buffModsAfter.auraLinks,
     severCap: buffModsAfter.severCap,
   });
@@ -1453,7 +1489,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
   const collection = ctx.collection || {};
   const coins = Math.max(0, int(ctx.coins));
   const luck = clampLuck(ctx.luck ?? 0);
-  const { owned, collectible, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
+  const alts = effectiveAltSet(physicalAlts, bookState);
   const ev = evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
   const sctx = spellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
   const total = blankDelta();
@@ -1630,7 +1667,9 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
             .filter(([, n]) => int(n) > 0)
             .map(([pid, n]) => `，另获${findLadderPack(pid)?.name ?? "卡包"}券 ×${int(n)}`)
             .join("");
-          wRes.statusText = `${label}，实际入账 ${paid} 金币${extraNote}`;
+          const warmedCount = Array.isArray(wRes.meta?.warmedIds) ? wRes.meta.warmedIds.length : 0;
+          const warmNote = warmedCount > 0 ? `，已温养奇蛋 ×${warmedCount}` : "";
+          wRes.statusText = `${label}，实际入账 ${paid} 金币${extraNote}${warmNote}`;
           wRes.rewards = wRes.rewards.filter(r => r.kind !== "coins");
           if (paid) wRes.rewards.push({ kind: "coins", amount: paid, label: `+${paid} 金币` });
           if (bookState.stats?.lastBigCoinGain === gross) bookState.stats.lastBigCoinGain = Math.max(priorPeak, paid);
@@ -1861,7 +1900,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           storyFacts({
             owned: afterEvSets.owned,
             collectible: afterEvSets.collectible,
-            alts: afterEvSets.alts,
+            alts: effectiveAltSet(afterEvSets.alts, bookState),
             paidPacksCount: ctx.paidPacksCount,
             bookState,
           }),
@@ -2252,7 +2291,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
             storyFacts({
               owned: afterSets.owned,
               collectible: afterSets.collectible,
-              alts: afterSets.alts,
+              alts: effectiveAltSet(afterSets.alts, bookState),
               paidPacksCount: ctx.paidPacksCount,
               bookState,
             }),
@@ -2333,7 +2372,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       if (hand !== "rock" && hand !== "scissors" && hand !== "paper") {
         throw ruleError("RPS_INVALID_HAND", "请选择石头、剪刀或布", 400);
       }
-      const played = playAntokibaRpsRound(bookState.islandMap, hand, { now, random });
+      const hasRpsInsight = owned.has("1015") || owned.has("011");
+      const played = playAntokibaRpsRound(bookState.islandMap, hand, { now, random, hasInsightBuff: hasRpsInsight });
       bookState.islandMap = played.state;
       if (played.reward) {
         applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec("antokiba_rps"));
@@ -2381,7 +2421,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         if (choice !== "rock" && choice !== "scissors" && choice !== "paper") {
           throw ruleError("RPS_INVALID_HAND", "请选择石头、剪刀或布", 400);
         }
-        const played = playAntokibaRpsRound(bookState.islandMap, choice, { now, random });
+        const hasRpsInsight = owned.has("1015") || owned.has("011");
+        const played = playAntokibaRpsRound(bookState.islandMap, choice, { now, random, hasInsightBuff: hasRpsInsight });
         bookState.islandMap = played.state;
         if (played.reward) {
           applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec("antokiba_rps"));
@@ -2471,7 +2512,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
  */
 export function applyDeckSave(bookState, requested, { collection = {}, catalog, catalogById, now = Date.now(), presetId = null, presetName = null, enforceCooldown = false } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, collectible, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
+  const alts = effectiveAltSet(physicalAlts, bookState);
   const rawDeck = Array.isArray(requested) ? requested : Array.isArray(requested?.deck) ? requested.deck : null;
   if (!Array.isArray(rawDeck)) throw ruleError("BOOK_INVALID_CARD", "Invalid deck payload", 400);
   const targetPresetId = presetId ?? (typeof requested?.presetId === "string" ? requested.presetId : null);
@@ -2503,6 +2545,19 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
     throw ruleError("BOOK_OVER_CAPACITY", "Book! 页数不够", 409, { used: v6Pipe.requiredPages, maxCapacity: v6Pipe.totalCapacity });
   }
   const prevDeck = Array.isArray(bookState.deck) ? [...bookState.deck] : [];
+  const prevBuffs = evaluateActiveBuffs(bookState, {
+    now,
+    ownedCardIds: owned,
+    altCardIds: alts,
+    basePages: next.baseSlots,
+  });
+  const speedByCardId = new Map();
+  for (const slot of prevBuffs.pipeline.slots) {
+    if (!slot.active || !PAUSE_PRESERVE_CARD_IDS.has(slot.cardId)) continue;
+    const isEggCard = hasCardTag(slot.cardId, "egg");
+    const spd = prevBuffs.widgetSpeedMult * (slot.localSpeedMult ?? 1) * (isEggCard ? prevBuffs.eggAutoSpeedMult : 1);
+    speedByCardId.set(slot.cardId, spd);
+  }
   const resolvedPresetId = BOOK_PRESET_IDS.includes(targetPresetId) ? targetPresetId : (bookState.activePresetId || "preset_1");
   // v6: ZERO global 3-minute swap cooldown! Reordering & preset switching are always instant.
   const res = applyDeckChange(bookState, deck, { ownedCardIds: owned, altCardIds: alts, catalogById: byId, now });
@@ -2516,7 +2571,7 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
       now,
       ignoreCooldown: true,
     },
-    { catalogById: byId, widgets: bookState.widgets, vaults: bookState.vaults },
+    { catalogById: byId, widgets: bookState.widgets, vaults: bookState.vaults, speedByCardId },
   );
   // If a non-tutorial duel is paused at Turn 1 before the first action (e.g. preset swap on the Encounter Briefing card),
   // refresh opening Book! armory mods so newly equipped shields/stun/veil/fortress/reveals apply immediately.
@@ -2566,16 +2621,11 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
 /** Validates and applies an equipped-affix change for one card (v5 A/S/SS sub-affixes first, legacy fallback). */
 export function applyAffixEquip(bookState, { cardId, equipped } = {}, { collection = {}, catalog, catalogById, now = Date.now() } = {}) {
   const byId = catalogMap(catalogById, catalog);
-  const { owned, collectible, alts } = collectionSets(collection, byId);
+  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
   const cid = String(cardId || "");
   if (!owned.has(cid) || !Array.isArray(equipped)) throw ruleError("AFFIX_NOT_UNLOCKED", "这条词条还没有解锁", 400);
-  const altUnlocked = new Set(alts);
-  if (Array.isArray(bookState.catalogAltUnlocked)) {
-    for (const id of bookState.catalogAltUnlocked) altUnlocked.add(String(id));
-  }
-  if (Array.isArray(bookState.catalogStereoUnlocked)) {
-    for (const id of bookState.catalogStereoUnlocked) altUnlocked.add(String(id));
-  }
+  const altUnlocked = effectiveAltSet(physicalAlts, bookState);
+  const alts = altUnlocked;
   const hasAlt = altUnlocked.has(cid);
   const deduped = Array.from(new Set(equipped.map(String)));
 
@@ -2652,12 +2702,13 @@ export function noteRiskDiceRoll(bookState, { owned, alts, coins = 0, luck = 0, 
     widgetActions: Math.max(int(bookState.stats?.widgetActions), int(bookState.stats?.harvests)) + 1,
   };
   const ownedSet = owned instanceof Set ? owned : new Set(owned || []);
+  const effectiveAlts = effectiveAltSet(alts, bookState);
   const collectible = new Set([...ownedSet].filter((id) => !/^10\d\d$/.test(String(id)) && !String(id).startsWith("-")));
   const basePages = collectible.size >= 60 ? 6 : collectible.size >= 30 ? 5 : collectible.size >= 12 ? 4 : 3;
   const buffMods = evaluateActiveBuffs(bookState, {
     now,
     ownedCardIds: ownedSet,
-    altCardIds: alts,
+    altCardIds: effectiveAlts,
     walletCoins: coins,
     luck,
     basePages,
@@ -2668,7 +2719,7 @@ export function noteRiskDiceRoll(bookState, { owned, alts, coins = 0, luck = 0, 
     {
       amount: 12,
       now,
-      facts: storyFacts({ owned: ownedSet, collectible, alts, paidPacksCount, bookState }),
+      facts: storyFacts({ owned: ownedSet, collectible, alts: effectiveAlts, paidPacksCount, bookState }),
     },
     buffMods,
   );

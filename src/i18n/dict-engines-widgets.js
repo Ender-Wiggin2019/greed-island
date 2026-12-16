@@ -211,6 +211,10 @@ registerDict({
     ja: "収益を一括代理受取。保管上限 +2、さらに卵の孵化も世話してくれる",
     en: "Collects ready outputs for you, adds +2 storage cap, and tends Eggs",
   },
+  "一键代领产金并温养奇蛋，定时产出存量上限 +2": {
+    ja: "ワンタップで収益を一括受取＆卵を温める。定時産出の保管上限 +2",
+    en: "One-click collects ready Coin outputs & warms Eggs; timed output storage cap +2",
+  },
   "泡泡马": { ja: "バブルホース", en: "Bubble Horse" },
   "戳泡泡": { ja: "泡を割る", en: "Pop Bubbles" },
   "按顺序戳破 4 个念泡，赢小奖励": {
@@ -378,6 +382,10 @@ registerDict({
   "常挪位置、跑旅途会掉巨款；满足印记条件可换包券，领取不推进旅途": {
     ja: "配置換えと旅路で大金を産む。条件を満たせばパック券にも。受取で旅路は進まない",
     en: "Move slots and run journeys for huge payouts; claiming does not advance Journey",
+  },
+  "挪位跑旅途攒赏金（倍率平滑折算，按购包返奖额度分批领）；满印记换指定包券，领取不推进旅途": {
+    ja: "位置替えと旅路で賞金を蓄積（倍率は緩やかに換算・パック購入の還元枠で分割受取）。刻印満タンで指定パック券と交換可、受取で旅路は進まない",
+    en: "Move slots & run journeys to bank bounties (smoothed multiplier scaling; paid out from paid-pack return allowance). Full stamps grant a Specified voucher; claiming won't advance Journey",
   },
   "孤独的蓝宝石": { ja: "孤独なサファイヤ", en: "Lonely Sapphire" },
   "孤独蓝宝石": { ja: "孤独なサファイヤ", en: "Lonely Sapphire" },
@@ -821,9 +829,14 @@ registerDict({
     en: "2-turn Blackout Curtain at start, 100% retreat, Journey +10%",
   },
   "熊猫管家 · 上限+2 / 自动孵蛋": { ja: "メイドパンダ · 上限+2 / 孵化", en: "Panda Maid · Cap +2 / Auto-Egg" },
+  "熊猫管家 · 存量上限 +2": { ja: "メイドパンダ · 保管上限 +2", en: "Panda Maid · Storage Cap +2" },
   "储存上限 +2，自动照料全部【奇蛋】提速 ×1.5": {
     ja: "保管上限 +2、すべての【卵】を自動世話して孵化速度 ×1.5",
     en: "+2 storage cap and automatically tends all [Egg] cards at ×1.5 speed",
+  },
+  "定时产出储存上限 +2，点「代领」一键收取并温养奇蛋": {
+    ja: "定時産出の保管上限 +2。「一括受取」で収益回収と卵の温めをまとめて実行",
+    en: "+2 storage cap on timed outputs; press Collect All to harvest Coins & warm ready Eggs",
   },
   "详细地图 · 旅途门槛 -20%": { ja: "詳細地図 · 旅路必要量 -20%", en: "Detailed Map · Journey -20%" },
   "岛屿旅途所需进度降低 20%": {
@@ -943,6 +956,10 @@ registerDict({
   "随时可以剪": { ja: "いつでも除外カードを編集可能", en: "Snip or restore cards anytime" },
   "冷却": { ja: "クールダウン", en: "Cooldown" },
   "准备好了，可以发动": { ja: "準備完了！発動できます", en: "Ready to activate!" },
+  "暂无待领产出，可直接领管家小费": {
+    ja: "回収待ちの収益はありません（執事チップのみ受取可）",
+    en: "No outputs ready—collect maid tip Coins now",
+  },
   "冷却中": { ja: "クールダウン中", en: "On Cooldown" },
   "页数不足，调整出战页后恢复": { ja: "ページ不足のため休止中。編成調整で復帰します", en: "Paused (over page cap)—adjust Book! pages to reactivate" },
   "超页": { ja: "ページ超過", en: "Over Cap" },

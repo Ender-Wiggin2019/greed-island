@@ -1135,6 +1135,7 @@ export function getOpponentForRound(round: number): RpsOpponentSpec {
 export function pickOpponentRpsHand(
   match: Pick<RpsTournamentMatch, "round" | "drawsInRound" | "lastPlayerHand">,
   random: () => number = Math.random,
+  { hasInsightBuff = false }: { hasInsightBuff?: boolean } = {},
 ): RpsHand {
   const r = Math.min(0.999999, Math.max(0, Number(random()) || 0));
   const weightedPick = (weights: Record<RpsHand, number>): RpsHand => {
@@ -1147,7 +1148,10 @@ export function pickOpponentRpsHand(
     return "rock";
   };
 
-  const biasHand = (favored: RpsHand, high = 0.6): RpsHand => {
+  // Owning 1015 念视 or 011 黄金天秤 sharpens opponent reads (+12% reliability, up to 90%).
+  const insightBonus = hasInsightBuff ? 0.12 : 0;
+  const biasHand = (favored: RpsHand, baseHigh = 0.76): RpsHand => {
+    const high = Math.min(0.9, baseHigh + insightBonus);
     const rest = (1 - high) / 2;
     const weights: Record<RpsHand, number> = { rock: rest, scissors: rest, paper: rest };
     weights[favored] = high;
@@ -1156,29 +1160,29 @@ export function pickOpponentRpsHand(
 
   switch (match.round) {
     case 1:
-      return biasHand("rock", 0.62);
+      return biasHand("rock", 0.78);
     case 2:
-      return biasHand("scissors", 0.6);
+      return biasHand("scissors", 0.76);
     case 3:
-      return biasHand("paper", 0.6);
+      return biasHand("paper", 0.76);
     case 4: {
       const counter = match.lastPlayerHand ? RPS_HANDS[match.lastPlayerHand].losesTo : "scissors";
-      return biasHand(counter, 0.6);
+      return biasHand(counter, 0.76);
     }
     case 5: {
       const mimic = match.lastPlayerHand || "paper";
-      return biasHand(mimic, 0.6);
+      return biasHand(mimic, 0.76);
     }
     case 6:
-      return match.drawsInRound > 0 ? biasHand("paper", 0.6) : biasHand("rock", 0.6);
+      return match.drawsInRound > 0 ? biasHand("paper", 0.76) : biasHand("rock", 0.76);
     case 7: {
       // Reverse mind-game: expects player to switch away from lastPlayerHand, so favors the hand beaten by lastPlayerHand
       const bait = match.lastPlayerHand ? RPS_HANDS[match.lastPlayerHand].beats : "rock";
-      return biasHand(bait, 0.6);
+      return biasHand(bait, 0.76);
     }
     default:
-      // Round 8 Final — Gantetsu: opens with Paper (0.58), switches to Scissors (0.58) after a draw
-      return match.drawsInRound > 0 ? biasHand("scissors", 0.58) : biasHand("paper", 0.58);
+      // Round 8 Final — Gantetsu: opens with Paper (0.74), switches to Scissors (0.74) after a draw
+      return match.drawsInRound > 0 ? biasHand("scissors", 0.74) : biasHand("paper", 0.74);
   }
 }
 
@@ -1215,7 +1219,11 @@ export interface RpsPlayResolution {
 export function playAntokibaRpsRound(
   raw: unknown,
   playerHand: RpsHand,
-  { now = Date.now(), random = Math.random }: { now?: number; random?: () => number } = {},
+  {
+    now = Date.now(),
+    random = Math.random,
+    hasInsightBuff = false,
+  }: { now?: number; random?: () => number; hasInsightBuff?: boolean } = {},
 ): RpsPlayResolution {
   if (!isRpsHand(playerHand)) {
     throw new Error("无效的猜拳手势");
@@ -1226,7 +1234,7 @@ export function playAntokibaRpsRound(
   }
   const match = state.rps.activeMatch!;
   const opp = getOpponentForRound(match.round);
-  const opponentHand = pickOpponentRpsHand(match, random);
+  const opponentHand = pickOpponentRpsHand(match, random, { hasInsightBuff });
   const result = compareRpsHands(playerHand, opponentHand);
   const reaction =
     result === "draw"

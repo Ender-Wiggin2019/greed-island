@@ -262,6 +262,34 @@ const patternsJa = [
     "流浪コイン獲得！$1 コイン受取可能",
   ],
   [
+    /^返奖额度可领 (\d+)\/(\d+) 金币，余款购包后补领$/,
+    "還元枠で $1/$2 コイン受取可（残額はパック購入後に受取）",
+  ],
+  [
+    /^已攒 (\d+) 金币，付费买包补回返奖额度后可领$/,
+    "$1 コイン蓄積済（有料パック購入で還元枠を補充後に受取可）",
+  ],
+  [
+    /^已攒 (\d+) 退税，付费买包补回返奖额度后可领$/,
+    "還付 $1 コイン蓄積済（有料パック購入で還元枠を補充後に受取可）",
+  ],
+  [
+    /^可代领 (\d+) 项产出 · 温养 (\d+) 枚奇蛋$/,
+    "産出 $1 件を一括受取 · 奇卵 $2 個を温め可",
+  ],
+  [
+    /^可代领 (\d+) 项产出$/,
+    "産出 $1 件を一括受取可",
+  ],
+  [
+    /^可温养 (\d+) 枚奇蛋$/,
+    "奇卵 $1 個を温め可",
+  ],
+  [
+    /^温养奇蛋 ×(\d+)$/,
+    "奇卵温め ×$1",
+  ],
+  [
     /^已蓄 (\d+) 层怨气$/,
     "恨み $1 層蓄積中",
   ],
@@ -582,8 +610,13 @@ const patternsJa = [
     "代理受取パック券 ×$1",
   ],
   [
-    /^佣人熊猫管家代领完成（(\d+) 项产出），共计入账 \+(\d+) 金币(（双倍触发！）)?！$/,
-    (_, cnt, coins, dbl) => `メイドパンダが一括受取完了（${cnt} 件）、合計 +${coins} コインを獲得${dbl ? "（2倍発動！）" : ""}！`,
+    /^佣人熊猫管家代领完成（(?:(\d+) 项产出)?(?:，)?(?:温养 (\d+) 枚奇蛋)?），共计入账 \+(\d+) 金币(（双倍触发！）)?！$/,
+    (_, cnt, eggs, coins, dbl) => {
+      const parts = [];
+      if (cnt != null) parts.push(`${cnt} 件回収`);
+      if (eggs != null) parts.push(`奇卵 ${eggs} 個温め`);
+      return `メイドパンダが一括対応完了（${parts.join("・")}）、合計 +${coins} コインを獲得${dbl ? "（2倍発動！）" : ""}！`;
+    },
   ],
   [
     /^管家代领 \+(\d+)$/,
@@ -619,7 +652,7 @@ const patternsJa = [
     (_, coins, vigor) => `魔神準備完了 · 財富の願い +${coins} コイン${vigor ? "（精力2倍）" : ""}`,
   ],
   [
-    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（连续收获减缓中( · 精力双倍)?）|（精力双倍）)?$/,
+    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（(?:高额平滑，原 \+\d+|连续收获减缓中(?:，稍歇最高 \+\d+)?)( · 精力双倍)?）|（精力双倍）)?$/,
     (_, head, coins, note) => {
       const headJa = head
         .replace(/^存满了$/, "満タン")
@@ -628,13 +661,21 @@ const patternsJa = [
         .replace(/^陈酿满阶$/, "最高熟成")
         .replace(/^陈酿 (\d+) 阶$/, "熟成 $1 段階")
         .replace(/^塘里有 (\d+) 尾鱼$/, "$1 匹生育中");
-      const noteJa = !note
-        ? ""
-        : note.includes("连续收获")
-          ? note.includes("精力双倍")
-            ? "（連続受取調整中・精力2倍）"
-            : "（連続受取調整中）"
-          : "（精力2倍）";
+      let noteJa = "";
+      if (note) {
+        const vigor = note.includes("精力双倍");
+        const rawMatch = note.match(/原 \+(\d+)/);
+        const restedMatch = note.match(/稍歇最高 \+(\d+)/);
+        if (rawMatch) {
+          noteJa = `（高額調整・元 +${rawMatch[1]}${vigor ? "・精力2倍" : ""}）`;
+        } else if (restedMatch) {
+          noteJa = `（連続調整・休憩で最大 +${restedMatch[1]}${vigor ? "・精力2倍" : ""}）`;
+        } else if (note.includes("连续收获")) {
+          noteJa = vigor ? "（連続受取調整中・精力2倍）" : "（連続受取調整中）";
+        } else if (vigor) {
+          noteJa = "（精力2倍）";
+        }
+      }
       return `${headJa} · +${coins} コイン受取可${noteJa}`;
     },
   ],
@@ -643,14 +684,21 @@ const patternsJa = [
     (_, coins, vigor) => `昨夜は安眠 · +${coins} コイン受取可${vigor ? "（精力2倍）" : ""}`,
   ],
   [
-    /^(精力双倍已生效 · 近期连续收获平滑|双倍触发已生效 · 近期连续收获平滑|近期连续收获)，实际入账 (\d+) 金币(.*)$/,
+    /^(本轮返奖，余款已保留|精力双倍已生效 · 近期连续收获平滑|双倍触发已生效 · 近期连续收获平滑|近期连续收获)，实际入账 (\d+) 金币(.*)$/,
     (_, label, coins, extra) => {
-      const l = label.includes("精力")
-        ? "精力2倍発動・連続受取調整"
-        : label.includes("双倍")
-          ? "2倍発動・連続受取調整"
-          : "連続受取調整";
-      return `${l}により、実受取 +${coins} コイン${extra ? extra.replace(/，另获(.+?)券 ×(\d+)/g, (_, p, n) => `・${dictOrCard(p, "ja")}券 ×${n}`) : ""}`;
+      const l = label.includes("返奖")
+        ? "還元枠により残額繰越"
+        : label.includes("精力")
+          ? "精力2倍発動・連続受取調整"
+          : label.includes("双倍")
+            ? "2倍発動・連続受取調整"
+            : "連続受取調整";
+      const extraJa = extra
+        ? extra
+            .replace(/，另获(.+?)券 ×(\d+)/g, (_, p, n) => `・${dictOrCard(p, "ja")}券 ×${n}`)
+            .replace(/，已温养奇蛋 ×(\d+)/g, "・奇卵温め ×$1")
+        : "";
+      return `${l}により、実受取 +${coins} コイン${extraJa}`;
     },
   ],
   [
@@ -899,6 +947,34 @@ const patternsEn = [
   [
     /^流浪金到手，可领 (\d+) 金币$/,
     "Roaming payout ready: claim $1 Coins",
+  ],
+  [
+    /^返奖额度可领 (\d+)\/(\d+) 金币，余款购包后补领$/,
+    "Return allowance pays $1/$2 Coins now (rest saved for after paid packs)",
+  ],
+  [
+    /^已攒 (\d+) 金币，付费买包补回返奖额度后可领$/,
+    "$1 Coins banked—buy paid packs to refill return allowance",
+  ],
+  [
+    /^已攒 (\d+) 退税，付费买包补回返奖额度后可领$/,
+    "$1 rebate Coins banked—buy paid packs to refill return allowance",
+  ],
+  [
+    /^可代领 (\d+) 项产出 · 温养 (\d+) 枚奇蛋$/,
+    "Ready to collect $1 & warm $2 Eggs",
+  ],
+  [
+    /^可代领 (\d+) 项产出$/,
+    (_, n) => `Ready to collect ${n} ${Number(n) === 1 ? "output" : "outputs"}`,
+  ],
+  [
+    /^可温养 (\d+) 枚奇蛋$/,
+    (_, n) => `Ready to warm ${n} ${Number(n) === 1 ? "Egg" : "Eggs"}`,
+  ],
+  [
+    /^温养奇蛋 ×(\d+)$/,
+    "Warmed Eggs ×$1",
   ],
   [
     /^已蓄 (\d+) 层怨气$/,
@@ -1221,8 +1297,13 @@ const patternsEn = [
     "Collected Voucher ×$1",
   ],
   [
-    /^佣人熊猫管家代领完成（(\d+) 项产出），共计入账 \+(\d+) 金币！$/,
-    (_, cnt, coins) => `Panda Maid collected ${cnt} ready ${Number(cnt) === 1 ? "output" : "outputs"} for a total of +${coins} Coins!`,
+    /^佣人熊猫管家代领完成（(?:(\d+) 项产出)?(?:，)?(?:温养 (\d+) 枚奇蛋)?），共计入账 \+(\d+) 金币(（双倍触发！）)?！$/,
+    (_, cnt, eggs, coins, dbl) => {
+      const parts = [];
+      if (cnt != null) parts.push(`collected ${cnt} ${Number(cnt) === 1 ? "output" : "outputs"}`);
+      if (eggs != null) parts.push(`warmed ${eggs} ${Number(eggs) === 1 ? "Egg" : "Eggs"}`);
+      return `Panda Maid ${parts.join(" & ")} for +${coins} Coins${dbl ? " (Double Proc!)" : ""}!`;
+    },
   ],
   [
     /^管家代领 \+(\d+)$/,
@@ -1262,7 +1343,7 @@ const patternsEn = [
     (_, coins, vigor) => `Genie ready · Coin wish +${coins} Coins${vigor ? " (Vigor 2×)" : ""}`,
   ],
   [
-    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（连续收获减缓中( · 精力双倍)?）|（精力双倍）)?$/,
+    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（(?:高额平滑，原 \+\d+|连续收获减缓中(?:，稍歇最高 \+\d+)?)( · 精力双倍)?）|（精力双倍）)?$/,
     (_, head, coins, note) => {
       const headEn = head
         .replace(/^存满了$/, "Full")
@@ -1271,13 +1352,21 @@ const patternsEn = [
         .replace(/^陈酿满阶$/, "Max vintage")
         .replace(/^陈酿 (\d+) 阶$/, "Stage $1")
         .replace(/^塘里有 (\d+) 尾鱼$/, "$1 fish");
-      const noteEn = !note
-        ? ""
-        : note.includes("连续收获")
-          ? note.includes("精力双倍")
-            ? " (tapered · Vigor 2×)"
-            : " (tapered)"
-          : " (Vigor 2×)";
+      let noteEn = "";
+      if (note) {
+        const vigor = note.includes("精力双倍");
+        const rawMatch = note.match(/原 \+(\d+)/);
+        const restedMatch = note.match(/稍歇最高 \+(\d+)/);
+        if (rawMatch) {
+          noteEn = ` (tapered from +${rawMatch[1]}${vigor ? " · Vigor 2×" : ""})`;
+        } else if (restedMatch) {
+          noteEn = ` (tapered, up to +${restedMatch[1]} rested${vigor ? " · Vigor 2×" : ""})`;
+        } else if (note.includes("连续收获")) {
+          noteEn = vigor ? " (tapered · Vigor 2×)" : " (tapered)";
+        } else if (vigor) {
+          noteEn = " (Vigor 2×)";
+        }
+      }
       return `${headEn} · +${coins} Coins${noteEn}`;
     },
   ],
@@ -1286,14 +1375,21 @@ const patternsEn = [
     (_, coins, vigor) => `Well rested · +${coins} Coins${vigor ? " (Vigor 2×)" : ""}`,
   ],
   [
-    /^(精力双倍已生效 · 近期连续收获平滑|双倍触发已生效 · 近期连续收获平滑|近期连续收获)，实际入账 (\d+) 金币(.*)$/,
+    /^(本轮返奖，余款已保留|精力双倍已生效 · 近期连续收获平滑|双倍触发已生效 · 近期连续收获平滑|近期连续收获)，实际入账 (\d+) 金币(.*)$/,
     (_, label, coins, extra) => {
-      const l = label.includes("精力")
-        ? "Vigor 2× active (tapered)"
-        : label.includes("双倍")
-          ? "Double proc active (tapered)"
-          : "Rapid harvest taper";
-      return `${l}: received +${coins} Coins${extra ? extra.replace(/，另获(.+?)券 ×(\d+)/g, (_, p, n) => ` + ${dictOrCard(p, "en")} Voucher ×${n}`) : ""}`;
+      const l = label.includes("返奖")
+        ? "Return allowance applied (remainder saved)"
+        : label.includes("精力")
+          ? "Vigor 2× active (tapered)"
+          : label.includes("双倍")
+            ? "Double proc active (tapered)"
+            : "Rapid harvest taper";
+      const extraEn = extra
+        ? extra
+            .replace(/，另获(.+?)券 ×(\d+)/g, (_, p, n) => ` + ${dictOrCard(p, "en")} Voucher ×${n}`)
+            .replace(/，已温养奇蛋 ×(\d+)/g, ", warmed Eggs ×$1")
+        : "";
+      return `${l}: received +${coins} Coins${extraEn}`;
     },
   ],
   [

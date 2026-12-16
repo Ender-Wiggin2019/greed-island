@@ -101,3 +101,27 @@ test("purgeCardFromAllPresets removes depleted consumable cleanly from active de
   assert.deepEqual(bookState.presets.preset_3.deck, []);
   assert.equal(bookState.cushionTargetId, null);
 });
+
+test("commitBookPresetDraft preserves speed-multiplied elapsed time for removed and kept sanctuaries/eggs", () => {
+  const now = 20_000_000;
+  const bookState = {
+    deck: ["047", "037", "017"],
+    activePresetId: "preset_1" as const,
+    presets: createDefaultPresets(["047", "037", "017"]),
+    deckSwitchCooldownUntil: 0,
+    widgets: {
+      "037": { cardId: "037", progress: 0, charges: 0, accrualAt: now - 10 * 60_000, custom: { pausedElapsedMs: 0 } },
+      "017": { cardId: "017", progress: 0, charges: 0, accrualAt: now - 60 * 60_000, custom: { pausedElapsedMs: 0 } },
+    } as Record<string, WidgetStateEntry>,
+  };
+  const speedByCardId = new Map<string, number>([
+    ["037", 1.5],
+    ["017", 1.5],
+  ]);
+  // Remove 047 & 017 while keeping 037: both must bake 1.5x boosted elapsed ms!
+  commitBookPresetDraft(bookState, { presetId: "preset_2", deck: ["037"], now }, { speedByCardId });
+  assert.equal(bookState.widgets["037"].custom?.pausedElapsedMs, 15 * 60_000);
+  assert.equal(bookState.widgets["037"].accrualAt, now);
+  assert.equal(bookState.widgets["017"].custom?.pausedElapsedMs, 90 * 60_000);
+  assert.equal(bookState.widgets["017"].custom?.isPaused, true);
+});

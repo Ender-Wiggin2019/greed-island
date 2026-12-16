@@ -16,6 +16,7 @@ import {
   RPS_OPPONENTS,
   RPS_TOTAL_ROUNDS,
   compareRpsHands,
+  pickOpponentRpsHand,
   playAntokibaRpsRound,
   reconcileIslandMapGate,
   startAntokibaRpsMatch,
@@ -245,4 +246,23 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
   } as Record<string, any>);
   assert.equal(advView.islandMap.discoveredCount, 4);
   assert.equal(advView.islandMap.achievements.filter((a: any) => a.earned).length, 4);
+});
+
+test("RPS hints are strongly reliable and owning 1015/011 insight boosts hinted-hand accuracy further", () => {
+  // Round 1 (Bart favors rock): base 78%, with insight 90%
+  assert.equal(pickOpponentRpsHand({ round: 1, drawsInRound: 0, lastPlayerHand: null }, () => 0.77), "rock");
+  assert.notEqual(pickOpponentRpsHand({ round: 1, drawsInRound: 0, lastPlayerHand: null }, () => 0.85), "rock");
+  assert.equal(
+    pickOpponentRpsHand({ round: 1, drawsInRound: 0, lastPlayerHand: null }, () => 0.85, { hasInsightBuff: true }),
+    "rock",
+  );
+  // Round 8 (Gantetsu favors paper first, scissors after draw): insight pushes reliability to 86%
+  assert.equal(
+    pickOpponentRpsHand({ round: 8, drawsInRound: 0, lastPlayerHand: "rock" }, () => 0.2, { hasInsightBuff: true }),
+    "paper",
+  );
+  assert.equal(
+    pickOpponentRpsHand({ round: 8, drawsInRound: 1, lastPlayerHand: "rock" }, () => 0.8, { hasInsightBuff: true }),
+    "scissors",
+  );
 });

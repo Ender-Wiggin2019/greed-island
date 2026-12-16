@@ -128,3 +128,16 @@ export function previewWidgetCoins(
 ) {
   return settleWidgetCoins({ economy: normalizeEconomy(book.economy) }, id, amount, now, pipe, opts);
 }
+
+/** Expected payout once recentOutput decays back to 0 (isolates single-harvest tapering from cooldown). */
+export function previewRestedWidgetCoins(
+  book: Book,
+  id: string,
+  amount: number,
+  now: number,
+  pipe: BookPipelineResult,
+  opts?: { doubleProc?: boolean },
+) {
+  const rested = { ...normalizeEconomy(book.economy), recentOutput: 0, lastOutputAt: now };
+  return settleWidgetCoins({ economy: rested }, id, amount, now, pipe, opts);
+}

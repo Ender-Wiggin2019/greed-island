@@ -851,3 +851,103 @@ test("056 photo studio honors vigor 2x past 90 cap, 015 coin wish scales fairly 
   assert.ok((toraView?.previewCoins ?? 0) > 0 && (toraView?.previewCoins ?? 0) < (toraView?.rawPreviewCoins ?? 0));
   assert.match(toraView?.statusLine ?? "", /连续收获减缓中/);
 });
+
+test("099 Panda Maid focuses on one-click AFK claiming + egg warming without hidden eggAutoSpeedMult rollback bugs", () => {
+  const now = 50_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["099", "022", "006", "037", "038"],
+    widgets: {
+      "022": { cardId: "022", charges: 2, accrualAt: now },
+      // 006 at stage 3 (not full) must NOT be uncorked prematurely by Panda!
+      "006": { cardId: "006", charges: 3, accrualAt: now },
+      // 037 unhatched & ready to warm; 038 already 12/12 ready to crack (must wait for player hatch reveal!)
+      "037": { cardId: "037", progress: 4, accrualAt: now, cooldownUntil: 0 },
+      "038": { cardId: "038", progress: 12, accrualAt: now, cooldownUntil: 0 },
+    },
+    cardExp: { "037": 0, "038": 0 },
+  };
+
+  const buffs = evaluateActiveBuffs(state, { now, basePages: 6 });
+  assert.equal(buffs.storageCapBonus, 2);
+  assert.equal(buffs.eggAutoSpeedMult, 1, "099 no longer applies hidden eggAutoSpeedMult");
+
+  const pandaBefore = evaluateWidgetViews(state, { now, basePages: 6 }).find((v) => v.cardId === "099");
+  assert.equal(pandaBefore?.statusLine, "可代领 1 项产出 · 温养 1 枚奇蛋");
+
+  const res = interactWithWidget(state, { cardId: "099", action: "primary" }, { now, basePages: 6, random: () => 0.99 });
+  assert.deepEqual(res.meta?.claimedIds, ["022"]);
+  assert.deepEqual(res.meta?.warmedIds, ["037"]);
+  assert.equal(state.widgets!["022"].charges, 0);
+  assert.equal(state.widgets!["006"].charges, 3, "partial Wine Spring stays aging");
+  assert.equal(state.widgets!["037"].progress, 5, "Panda warmed ready Master Egg 037");
+  assert.equal(state.widgets!["038"].hatched ?? false, false, "12/12 egg stays ready for manual hatch reveal");
+  assert.match(res.statusText, /1 项产出，温养 1 枚奇蛋/);
+
+  // Full 6/6 Wine Spring IS collected by Panda to avoid wasted AFK time
+  const fullWineState: WidgetEngineBookState = {
+    deck: ["099", "006"],
+    widgets: { "006": { cardId: "006", charges: 6, accrualAt: now } },
+  };
+  const fullWineView = evaluateWidgetViews(fullWineState, { now, basePages: 6 }).find((v) => v.cardId === "099");
+  assert.equal(fullWineView?.statusLine, "可代领 1 项产出");
+  const fullWineRes = interactWithWidget(fullWineState, { cardId: "099", action: "primary" }, { now, basePages: 6, random: () => 0.99 });
+  assert.deepEqual(fullWineRes.meta?.claimedIds, ["006"]);
+  assert.equal(fullWineState.widgets!["006"].charges, 0);
+});
+
+test("Master Egg manual warm bakes accrued passive steps so removing speed buffs never rolls progress back", () => {
+  const start = 60_000_000;
+  const after20m = start + 20 * 60_000;
+  // With 047 (+50% speed), 20 real minutes = 30 boosted minutes -> 1 passive step + 10m remainder
+  const state: WidgetEngineBookState = {
+    deck: ["047", "037"],
+    widgets: { "037": { cardId: "037", progress: 2, accrualAt: start, cooldownUntil: 0 } },
+    cardExp: { "037": 0 },
+  };
+  interactWithWidget(state, { cardId: "037", action: "primary" }, { now: after20m, basePages: 6, random: () => 0.99 });
+  // 2 base + 1 passive + 1 manual = 4, and 10m remainder saved in pausedElapsedMs
+  assert.equal(state.widgets!["037"].progress, 4);
+  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 10 * 60_000);
+
+  // Removing 047 right after must NOT roll 037's progress backwards!
+  state.deck = ["037"];
+  const [afterRemove] = evaluateWidgetViews(state, { now: after20m + 1000, basePages: 6, cardIds: ["037"] });
+  assert.equal(afterRemove.progressLabel, "4/12");
+});
+
+test("076 Ruby and 006 Wine Spring expose accurate return-pool & rested-taper previews", () => {
+  const now = 70_000_000;
+  // 076 Ruby with high multiplier but only 38 coins in shared return pool exposes raw vs capped clearly
+  const rubyState: WidgetEngineBookState = {
+    deck: ["048", "081", "074", "076"],
+    economy: { availableCents: 3800, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+    widgets: { "076": { cardId: "076", custom: { roamCoins: 30 } } },
+  };
+  const rubyView = evaluateWidgetViews(rubyState, { now, basePages: 6 }).find((v) => v.cardId === "076")!;
+  assert.equal(rubyView.previewCoins, 38);
+  assert.ok((rubyView.rawPreviewCoins ?? 0) > 38);
+  assert.equal(rubyView.throttled, true);
+  assert.match(rubyView.statusLine, /返奖额度可领 38\/\d+ 金币，余款购包后补领/);
+
+  // 006 Wine Spring at Lv.5 Stage 6 when completely rested (recentOutput = 0) reports high-value taper instead of false cooldown recovery
+  const wineState: WidgetEngineBookState = {
+    deck: ["006"],
+    cardExp: { "006": 20 },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+    widgets: { "006": { cardId: "006", charges: 6, accrualAt: now } },
+  };
+  const restedWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
+  assert.equal(restedWine.throttled, true);
+  assert.equal(restedWine.previewCoins, restedWine.restedPreviewCoins);
+  assert.ok((restedWine.previewCoins ?? 0) < (restedWine.rawPreviewCoins ?? 0));
+  assert.match(restedWine.statusLine, /高额平滑，原 \+\d+/);
+  assert.doesNotMatch(restedWine.statusLine, /连续收获减缓/);
+
+  // When recentOutput IS high on top of high-value Wine Spring, report rested ceiling accurately
+  wineState.economy!.recentOutput = 2000;
+  wineState.economy!.lastOutputAt = now;
+  const hotWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
+  assert.equal(hotWine.throttled, true);
+  assert.ok((hotWine.previewCoins ?? 0) < (hotWine.restedPreviewCoins ?? 0));
+  assert.match(hotWine.statusLine, /连续收获减缓中，稍歇最高 \+\d+/);
+});

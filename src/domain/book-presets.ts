@@ -161,6 +161,18 @@ export interface DiffDeckContext {
   catalogById?: Map<string, { name?: string }> | Record<string, { name?: string }> | null;
   widgets?: Record<string, WidgetStateEntry> | null;
   vaults?: Record<string, { stored?: number; charges?: number }> | null;
+  /** Pre-change effective speed multiplier per card ID so paused/kept sanctuaries & eggs preserve boosted elapsed time. */
+  speedByCardId?: ReadonlyMap<string, number> | Record<string, number> | null;
+}
+
+function lookupSpeed(cardId: string, speedByCardId: DiffDeckContext["speedByCardId"]): number {
+  if (!speedByCardId) return 1;
+  const raw =
+    speedByCardId instanceof Map
+      ? speedByCardId.get(cardId)
+      : (speedByCardId as Record<string, number>)[cardId];
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.max(0.25, n) : 1;
 }
 
 function lookupName(cardId: string, catalogById: DiffDeckContext["catalogById"]): string {
@@ -361,7 +373,9 @@ export function commitBookPresetDraft(
     };
   }
 
-  // 2. Long-cycle sanctuaries & eggs: PAUSE elapsed ms on remove, RESUME on add (never lose hours!)
+  // 2. Long-cycle sanctuaries & eggs: PAUSE speed-adjusted elapsed ms on remove,
+  //    bake accrued elapsed ms on kept cards when deck composition changes (so removing a
+  //    speed buff never rolls progress backwards), and RESUME cleanly on add!
   for (const cardId of diff.removedIds) {
     if (!PAUSE_PRESERVE_CARD_IDS.has(cardId)) continue;
     const prev = bookState.widgets[cardId];
@@ -370,7 +384,8 @@ export function commitBookPresetDraft(
     const anchor = Number(prev.accrualAt);
     const alreadyPaused = Number(custom.pausedElapsedMs) || 0;
     const delta = Number.isFinite(anchor) && anchor > 0 ? Math.max(0, now - anchor) : 0;
-    custom.pausedElapsedMs = alreadyPaused + delta;
+    const speed = lookupSpeed(cardId, ctx.speedByCardId);
+    custom.pausedElapsedMs = alreadyPaused + Math.round(delta * speed);
     custom.isPaused = true;
     bookState.widgets[cardId] = {
       ...prev,
@@ -378,11 +393,41 @@ export function commitBookPresetDraft(
       custom,
     };
   }
+  if (diff.changed && ctx.speedByCardId) {
+    for (const cardId of diff.keptIds) {
+      if (!PAUSE_PRESERVE_CARD_IDS.has(cardId)) continue;
+      const prev = bookState.widgets[cardId];
+      if (!prev) {
+        bookState.widgets[cardId] = {
+          cardId,
+          progress: 0,
+          charges: 0,
+          accrualAt: now,
+          cooldownUntil: 0,
+          lastTriggeredAt: 0,
+          hatched: false,
+          custom: { pausedElapsedMs: 0, isPaused: false },
+        };
+        continue;
+      }
+      const custom: Record<string, unknown> = { ...(prev.custom || {}), isPaused: false };
+      const anchor = Number(prev.accrualAt);
+      const alreadyPaused = Number(custom.pausedElapsedMs) || 0;
+      const delta = Number.isFinite(anchor) && anchor > 0 ? Math.max(0, now - anchor) : 0;
+      const speed = lookupSpeed(cardId, ctx.speedByCardId);
+      custom.pausedElapsedMs = alreadyPaused + Math.round(delta * speed);
+      bookState.widgets[cardId] = {
+        ...prev,
+        accrualAt: now,
+        custom,
+      };
+    }
+  }
   for (const cardId of diff.addedIds) {
     if (!PAUSE_PRESERVE_CARD_IDS.has(cardId)) continue;
     const prev = bookState.widgets[cardId];
     if (prev) {
-      const custom = { ...(prev.custom || {}), isPaused: false };
+      const custom: Record<string, unknown> = { ...(prev.custom || {}), isPaused: false };
       bookState.widgets[cardId] = {
         ...prev,
         accrualAt: now,

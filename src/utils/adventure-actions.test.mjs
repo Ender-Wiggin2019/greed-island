@@ -1099,3 +1099,53 @@ test("regression: vigor 068 doubles tapered widget coins cleanly, journey coin g
   assert.equal(vigorClaim.coinDelta, normalClaim.coinDelta * 2, "vigor potion must double actual settled coins");
   assert.match(vigorClaim.response.text, /精力双倍已生效/);
 });
+
+test("prepareBookState initializes equipped eggs, deck swap preserves boosted egg time, and throttled 099 reports warmed eggs", () => {
+  const start = 600_000_000;
+  const col = owns("099", "047", "022", "037");
+  // 1. Equipped egg without widget entry gets anchored on load
+  const raw = { schemaVersion: 6, deck: ["047", "037"], widgets: {} };
+  const prepared = prepareBookState(raw, { collection: col, catalog: CATALOG, catalogById, now: start }).bookState;
+  assert.equal(prepared.widgets["037"]?.accrualAt, start);
+
+  // 2. After 20m with 047 (1.5x), swapping out 047 bakes 30m into pausedElapsedMs so progress never regresses
+  const after20m = start + 20 * 60_000;
+  applyDeckSave(prepared, ["037"], ctxFor(prepared, col, { now: after20m }));
+  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 30 * 60_000);
+  assert.equal(prepared.widgets["037"].accrualAt, after20m);
+
+  // 3. Throttled 099 claim still warms ready egg and preserves warmed-egg notice in status text
+  const hotPanda = v4State({
+    collection: col,
+    schemaVersion: 6,
+    deck: ["099", "022", "037"],
+    widgets: {
+      "022": { cardId: "022", charges: 3, accrualAt: start },
+      "037": { cardId: "037", progress: 1, accrualAt: start, cooldownUntil: 0 },
+    },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 3000, lastOutputAt: start },
+  });
+  const pandaRes = applyAdventureAction("widgets/interact", { cardId: "099", action: "primary" }, ctxFor(hotPanda, col, { now: start, random: () => 0.99 }));
+  assert.equal(hotPanda.widgets["037"].progress, 2);
+  assert.match(pandaRes.response.text, /已温养奇蛋 ×1/);
+});
+
+test("buildBookSession and applyDeckSave honor permanent catalogAltUnlocked for 2nd-slot expand affixes", () => {
+  const collection = { ...owns("022", "046", "003"), "023|normal": 2 };
+  const bookState = v4State({
+    collection,
+    schemaVersion: 6,
+    deck: ["022", "046", "003", "023"],
+    catalogAltUnlocked: ["023"],
+    v5Affixes: {
+      "023": {
+        unlocked: [{ id: "haste", rank: "S" }, { id: "expand", rank: "S" }],
+        equipped: ["haste", "expand"],
+      },
+    },
+  });
+  const session = buildBookSession({ bookState, collection, catalogById, now: NOW });
+  assert.equal(session.book.overCapacity, false);
+  assert.equal(session.book.usedSlots, 3);
+  assert.doesNotThrow(() => applyDeckSave(bookState, ["022", "046", "003", "023"], ctxFor(bookState, collection)));
+});

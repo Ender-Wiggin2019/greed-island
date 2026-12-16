@@ -109,6 +109,32 @@ function lerp(min: number, max: number, level: number, maxLevel: number): number
   return Number((min + (max - min) * levelRatio(level, maxLevel)).toFixed(3));
 }
 
+function computeSlotPageCost(
+  cardId: string,
+  pageCostOverride: number | null,
+  zeroByFloat: boolean,
+  legacySlimmed: ReadonlySet<string>,
+  permanentSlimmed: ReadonlySet<string>,
+): number {
+  let pageCost = 1;
+  if (cardId === "035" || cardId === "030" || cardId === "080" || cardId === "673") {
+    pageCost = 0;
+  } else if (cardId === "062") {
+    pageCost = 2;
+  } else if (cardId === "090") {
+    pageCost = 1.5;
+  }
+  if (pageCostOverride !== null) {
+    pageCost = Math.min(pageCost, pageCostOverride);
+  }
+  if (zeroByFloat) pageCost = 0;
+  // Deployed 066 grants were timed and made the whole card free. Preserve
+  // that exact behavior/expiry; only new, permanent grants are -1 page.
+  if (legacySlimmed.has(cardId)) pageCost = 0;
+  else if (permanentSlimmed.has(cardId)) pageCost = Math.max(0, pageCost - 1);
+  return Number(Math.max(0, pageCost).toFixed(2));
+}
+
 const ISLAND_TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // Asia/Shanghai (UTC+8) — consistent across browser & Cloudflare Worker
 
 export function isDaylightHour(now: number, explicitHour?: number): boolean {
@@ -177,6 +203,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const enabled = new Set(deck.filter((id) => !inactive.has(id)));
   const resolved035Mimic = resolveChameleonMimicTarget(deck, input.widgets, enabled);
   const rulerBlessingOwn = enabled.has("000") ? 1 : 0;
+  const index000 = rulerBlessingOwn ? deck.indexOf("000") : -1;
   const rulerBlessingMimic = resolved035Mimic === "000" ? 1 : 0;
   const hasArtistEggAwake =
     enabled.has("038") && Boolean(input.widgets?.["038"]?.hatched || (Number(input.cardExp?.["038"]) || 0) >= 12);
@@ -200,6 +227,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const incomingDouble = Array<number>(n).fill(0);
   const incomingZeroPage = Array<boolean>(n).fill(false);
   const inheritedAffixes: SubAffix[][] = Array.from({ length: n }, () => []);
+  const indirectCapacityGain = Array<number>(n).fill(0);
+  const rainbowExpandSource = Array<number>(n).fill(-1);
   const auraLinks: BookAuraLink[] = [];
 
   // Resolved slots array (populated strictly 0 -> n-1)
@@ -287,30 +316,63 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     const behaviorId = mimicCardId ?? cardId;
 
     // Page cost & bonus pages (035 keeps 0 page + fixed +1 bonus, plus copied capacity passives like 002/057)
-    let pageCost = 1;
     let bonusPages = subMods.bonusPages;
     if (behaviorId === "002") bonusPages += 4;
     if (behaviorId === "057") bonusPages += 2;
     if (cardId === "039" && (input.widgets?.["039"]?.hatched || baseExp >= 12)) bonusPages += 2;
     if (cardId === "035") {
-      pageCost = 0;
       bonusPages += 1; // 变色龙猫: fixed +1 expansion & 0 page
-    } else if (cardId === "030" || cardId === "080" || cardId === "673") {
-      pageCost = 0;
-    } else if (cardId === "062") {
-      pageCost = 2;
-    } else if (cardId === "090") {
-      pageCost = 1.5;
     }
+    const pageCost = computeSlotPageCost(
+      cardId,
+      subMods.pageCostOverride,
+      incomingZeroPage[i],
+      legacySlimmed,
+      permanentSlimmed,
+    );
 
-    if (subMods.pageCostOverride !== null) {
-      pageCost = Math.min(pageCost, subMods.pageCostOverride);
+    if (canApply && (subMods.bonusPages > 0 || subMods.pageCostOverride !== null)) {
+      if (index000 >= 0 && cardId !== "000") {
+        const without000 = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
+          forceMaxRank: cookieActive,
+          rankStepBonus: Math.max(0, rulerBonusForSlot - 1),
+          extraAffixes: inheritedAffixes[i],
+        });
+        const costWithout000 = computeSlotPageCost(
+          cardId,
+          without000.pageCostOverride,
+          incomingZeroPage[i],
+          legacySlimmed,
+          permanentSlimmed,
+        );
+        const gain000 =
+          Math.max(0, subMods.bonusPages - without000.bonusPages) +
+          Math.max(0, costWithout000 - pageCost);
+        if (gain000 > 0) {
+          indirectCapacityGain[index000] = Number((indirectCapacityGain[index000] + gain000).toFixed(2));
+        }
+      }
+      if (rainbowExpandSource[i] >= 0) {
+        const withoutRainbow = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
+          forceMaxRank: cookieActive,
+          rankStepBonus: rulerBonusForSlot,
+        });
+        const costWithoutRainbow = computeSlotPageCost(
+          cardId,
+          withoutRainbow.pageCostOverride,
+          incomingZeroPage[i],
+          legacySlimmed,
+          permanentSlimmed,
+        );
+        const gainRainbow =
+          Math.max(0, subMods.bonusPages - withoutRainbow.bonusPages) +
+          Math.max(0, costWithoutRainbow - pageCost);
+        if (gainRainbow > 0) {
+          const src = rainbowExpandSource[i];
+          indirectCapacityGain[src] = Number((indirectCapacityGain[src] + gainRainbow).toFixed(2));
+        }
+      }
     }
-    if (incomingZeroPage[i]) pageCost = 0;
-    // Deployed 066 grants were timed and made the whole card free. Preserve
-    // that exact behavior/expiry; only new, permanent grants are -1 page.
-    if (legacySlimmed.has(cardId)) pageCost = 0;
-    else if (permanentSlimmed.has(cardId)) pageCost = Math.max(0, pageCost - 1);
 
     // ------------------------------------------------------------------
     // STRICT LEFT -> RIGHT FORWARD PROPAGATION (j > i ONLY, ZERO RECURSION)
@@ -383,6 +445,9 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
             .filter((x): x is SubAffix => Boolean(x));
           if (leftEquipped.length > 0) {
             inheritedAffixes[i + 1].push(...leftEquipped);
+            if (cardId === "079" && leftEquipped.some((affix) => affix.id === "expand")) {
+              rainbowExpandSource[i + 1] = i;
+            }
             auraLinks.push({
               fromCardId: cardId,
               toCardId: deck[i + 1],
@@ -492,9 +557,29 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const totalBonusPages = slots.reduce((s, slot) => s + slot.bonusPages, 0);
   const totalCapacity = Math.min(BOOK_MAX_PAGES, basePages + totalBonusPages);
 
+  // Two-phase page activation:
+  // Phase 1 reserves net capacity-expanding cards (e.g. 002 +4, 057 +2, hatched 039 +2,
+  // 035 +1/+3/+5, SS expand +1, or 000/079 supplying >= own page cost via expand)
+  // regardless of deck position, so overflowing by 1 page never evicts back-row
+  // capacity cards into a cascading collapse.
+  // Phase 2 allocates remaining pages strictly left-to-right to all other cards.
+  const reservedIndices = new Set<number>();
   let usedPages = 0;
-  for (const slot of slots) {
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i];
     if (!slot.active) continue;
+    const capacityGain = slot.bonusPages + indirectCapacityGain[i];
+    if (capacityGain <= 0 || capacityGain + 1e-6 < slot.pageCost) continue;
+    if (usedPages + slot.pageCost <= totalCapacity + 1e-6) {
+      usedPages = Number((usedPages + slot.pageCost).toFixed(2));
+      reservedIndices.add(i);
+    } else {
+      slot.active = false;
+    }
+  }
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i];
+    if (!slot.active || reservedIndices.has(i)) continue;
     if (usedPages + slot.pageCost <= totalCapacity + 1e-6) {
       usedPages = Number((usedPages + slot.pageCost).toFixed(2));
       slot.active = true;

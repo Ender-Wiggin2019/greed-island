@@ -1437,10 +1437,23 @@ export default function WidgetDrawerModal({
           <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px" }}>
             <p className="gi-wmodal-desc" style={{ margin: 0 }}>
               <CoinText
-                text={t("近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币），稍歇数分钟后自动回满。", {
-                  paid: view.previewCoins,
-                  raw: view.rawPreviewCoins,
-                })}
+                text={
+                  view.restedPreviewCoins != null && view.previewCoins >= view.restedPreviewCoins
+                    ? t("单次产金较高已触发平滑折算，当前实领 +{paid} 金币（原 +{raw} 金币）；拉长左侧增幅链可提高足额上限（最高 255 金币）。", {
+                        paid: view.previewCoins,
+                        raw: view.rawPreviewCoins,
+                      })
+                    : view.restedPreviewCoins != null && view.restedPreviewCoins < view.rawPreviewCoins
+                      ? t("近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币）；稍歇数分钟最高可回升至 +{rested} 金币，拉长左侧增幅链可提高足额上限。", {
+                          paid: view.previewCoins,
+                          raw: view.rawPreviewCoins,
+                          rested: view.restedPreviewCoins,
+                        })
+                      : t("近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币），稍歇数分钟后自动回满。", {
+                          paid: view.previewCoins,
+                          raw: view.rawPreviewCoins,
+                        })
+                }
               />
             </p>
           </div>

@@ -310,7 +310,9 @@ export interface WidgetRuntimeView {
   previewCoins?: number;
   /** Uncompressed raw expected coin payout before continuous-harvest tapering. */
   rawPreviewCoins?: number;
-  /** True when continuous-harvest tapering currently reduces the settled coin payout below rawPreviewCoins. */
+  /** Expected settled payout once recentOutput fully decays (distinguishes single-harvest taper from recent harvests). */
+  restedPreviewCoins?: number;
+  /** True when continuous-harvest tapering or return-pool allowance reduces previewCoins below rawPreviewCoins. */
   throttled?: boolean;
   /** True when 068 vigor double-trigger is active and doubles the preview payout. */
   vigorDoubledPreview?: boolean;
