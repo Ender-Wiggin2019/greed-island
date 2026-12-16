@@ -2,9 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import bundledCards from "../../data/cards.json" with { type: "json" };
-import { hmacSha256Hex, sha256Hex } from "./crypto-seal.js";
-import { decodeMemoryCode, encodeMemoryCode } from "./memory-code.js";
+import { hmacSha256Hex, sealText, sha256Hex } from "./crypto-seal.js";
+import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
+import { decodeMemoryCode, encodeFullMemoryCode, encodeMemoryCode } from "./memory-code.js";
 import {
+  buildMemoryCodeFromServerSnapshot,
   createSaveArchiveFromLocalState,
   createSaveArchiveFromServerSnapshot,
   parseSaveArchive,
@@ -240,8 +242,9 @@ test("Local game API exports, imports with pre-restore rollback, and supports 1-
   const exported = await api.exportMemoryCard();
   assert.equal(exported.summary.coins, snapCoins);
   assert.equal(exported.summary.luck, beforeExport.luck);
-  assert.ok(exported.memoryCode.startsWith("GI1-"));
+  assert.ok(exported.memoryCode.startsWith("GI2-"));
   assert.equal(decodeMemoryCode(exported.memoryCode).progress.edition, 2);
+  assert.equal(decodeMemoryCode(exported.memoryCode).progress.fullProgress, true);
 
   // Spend coins to diverge current state
   await api("packs/relic/open", { method: "POST" });
@@ -303,4 +306,448 @@ test("Dual-write localStorage mirror recovers state and rejects tampered mirror 
     if (prevLS === undefined) delete globalThis.localStorage;
     else globalThis.localStorage = prevLS;
   }
+});
+
+test("compact-lz round-trips empty, repetitive, and random buffers and blocks corrupt/bomb payloads", () => {
+  const empty = lzCompress(new Uint8Array(0));
+  assert.deepEqual(lzDecompress(empty), new Uint8Array(0));
+
+  const repetitive = new TextEncoder().encode("greed-island-book-state-".repeat(200));
+  const compRep = lzCompress(repetitive);
+  assert.ok(compRep.length < repetitive.length * 0.15, `expected strong compression, got ${compRep.length}/${repetitive.length}`);
+  assert.deepEqual(lzDecompress(compRep), repetitive);
+
+  // Incompressible pseudo-random bytes
+  const rand = new Uint8Array(512);
+  let seed = 0x12345678;
+  for (let i = 0; i < rand.length; i += 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    rand[i] = (seed >>> 24) & 0xff;
+  }
+  assert.deepEqual(lzDecompress(lzCompress(rand)), rand);
+
+  // Enforce maxBytes bomb guard
+  assert.throws(
+    () => lzDecompress(compRep, { maxBytes: 128 }),
+    (err) => err instanceof CompactCodecError && err.code === "LZ_OVERFLOW",
+  );
+  // Reject invalid back-reference distance
+  assert.throws(
+    () => lzDecompress(new Uint8Array([0x80, 0x05])),
+    (err) => err instanceof CompactCodecError && err.code === "LZ_CORRUPT",
+  );
+});
+
+test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-affixes, story, map, packs, and GM cards", async () => {
+  const now = 1_750_000_000_000;
+  const AFFIX_IDS = ["expand", "amplify", "haste", "capacity", "insight", "wander", "fortune"];
+  const RANKS = ["A", "S", "SS"];
+  const collection = {};
+  const cardExp = {};
+  const v5Affixes = {};
+  for (let i = 0; i < 60; i += 1) {
+    const id = COLLECTIBLE_IDS[i];
+    collection[`${id}|normal`] = (i % 4) + 1;
+    if (i % 3 === 0) collection[`${id}|alt`] = 1;
+    cardExp[id] = (i % 9) + 1;
+    if (i % 2 === 0) {
+      const a1 = AFFIX_IDS[i % AFFIX_IDS.length];
+      const a2 = AFFIX_IDS[(i + 3) % AFFIX_IDS.length];
+      v5Affixes[id] = {
+        unlocked: [
+          { id: a1, rank: RANKS[i % 3] },
+          { id: a2, rank: RANKS[(i + 1) % 3] },
+        ],
+        equipped: i % 3 === 0 ? [a2, a1] : [a1],
+      };
+    }
+  }
+  // Ensure deck cards 084 and 098 are owned in collection too
+  collection["084|normal"] = 1;
+  collection["098|normal"] = 1;
+  // Card with future/unknown affix falls through without loss
+  v5Affixes["022"] = {
+    unlocked: [{ id: "expand", rank: "SS" }, { id: "future_affix", rank: "A" }],
+    equipped: ["expand", "future_affix"],
+  };
+  // Depleted card only present in permanent dex (0 physical copies)
+  const depletedId = COLLECTIBLE_IDS[120];
+  const depletedAltId = COLLECTIBLE_IDS[121];
+  const stereoIds = ["017", "081"];
+
+  const richBookState = {
+    bookVersion: 2,
+    rulesVersion: 4,
+    schemaVersion: 6,
+    growthVersion: 3,
+    rev: 188,
+    islandPass: { name: "奇犽", portrait: "killua" },
+    activePresetId: "preset_2",
+    presets: {
+      preset_1: { id: "preset_1", name: "主力产出", deck: ["022", "013", "025", "003", "008"] },
+      preset_2: { id: "preset_2", name: "对决编队", deck: ["022", "084", "098", "017"] },
+      preset_3: { id: "preset_3", name: "孵蛋组", deck: ["022", "007", "044"] },
+    },
+    deck: ["022", "084", "098", "017"],
+    cardExp,
+    v5Affixes,
+    widgets: {
+      "022": { cardId: "022", progress: 0, charges: 2, accrualAt: now - 120_000, cooldownUntil: 0, lastTriggeredAt: now - 60_000, hatched: false, custom: {} },
+      "007": { cardId: "007", progress: 0, charges: 0, accrualAt: now - 3_600_000, cooldownUntil: 0, lastTriggeredAt: 0, hatched: false, custom: { pausedElapsedMs: 12_345_000, isPaused: false } },
+    },
+    consumables: {
+      "032": { remaining: 2, max: 5, repairLocked: false },
+      "066": { remaining: 0, max: 1, repairLocked: true, repairDoneAt: now + 36_000_000 },
+    },
+    activeOverlays: [
+      { id: "sl-1", kind: "slimming", targetCardId: "017", presetId: "preset_2", expiresAt: null },
+    ],
+    activeTempBuffs: [],
+    eventGauge: {
+      current: 70,
+      max: 100,
+      overflowStored: 15,
+      maxOverflow: 100,
+      ready: false,
+      lockedNextType: "story",
+      nextMainStoryId: "story_09_specified_trio",
+      completedMainStoryIds: [
+        "story_02_wilds_forest",
+        "story_03_spell_shop",
+        "story_04_dorias_dice",
+        "story_05_binder_page_4",
+        "story_antokiba_rps",
+        "story_06_specified_vault",
+        "story_07_rare_auction",
+      ],
+      spotlightActive: false,
+      chapter7Journeys: 2,
+      waitingSince: now - 500_000,
+    },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+    unlockedPacks: ["relic", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art", "stereo_art"],
+    freePacks: { relic: 4, rare: 2, full_art: 1 },
+    pendingUnlocks: [],
+    severed: ["012"],
+    spellsUsed: { "1001": 3, "1018": 1 },
+    wishesUsed: 2,
+    catalogUnlocked: [...Object.keys(collection).map((k) => k.split("|")[0]), depletedId, depletedAltId],
+    catalogAltUnlocked: [depletedAltId],
+    catalogStereoUnlocked: stereoIds,
+    seriesRewardsClaimed: ["protagonist-mainline", "finale-cards"],
+    cushionTargetId: "049",
+    altMeter: { value: 64, max: 100, lastAccrualAt: now - 10_000 },
+    sleepClock: { lastActionAt: now - 5_000, lastClaimDay: "2026-12-16", claimableCoins: 0 },
+    storyPackCounter: 11,
+    blankMapProgress: 8,
+    blankMapCompleted: true,
+    villagerHealed: true,
+    discoveredEggs: ["egg_alpha"],
+    knownOpponents: ["npc_bomber"],
+    gmUnlocked: ["-003", "-002"],
+    gmExcludedIds: ["npc_skip"],
+    islandMap: {
+      unlocked: true,
+      unlockedAt: now - 86_400_000,
+      gateVersion: 2,
+      unlockedSites: ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball"],
+      achievements: ["antokiba_rps_champion"],
+      rps: {
+        championships: 2,
+        roundsWon: 14,
+        matchesPlayed: 5,
+        currentStreak: 3,
+        bestStreak: 7,
+        activeMatch: null,
+      },
+      minigames: {
+        soufrabi_dodgeball: { wins: 3, plays: 4, activeMatch: null },
+      },
+    },
+    stats: {
+      harvests: 95,
+      harvestCoinsTotal: 15_000,
+      bestHarvest: 720,
+      lastHarvest: 260,
+      widgetActions: 140,
+      widgetCoinsTotal: 22_000,
+      packSpend: 14_500,
+      eventsDone: 38,
+      battlesWon: 16,
+      spellsCast: 15,
+    },
+    economy: { returnPool: 180, prodDay: "2026-12-16", prodToday: 420 },
+    tutorial: { step: "done" },
+    adventure: { battle: null, event: null, relics: [], visited: ["v1"], met: ["m1"], lastNpc: "m1", goldDust: 55 },
+  };
+
+  // Seed local API with rich profile + paid openings + claimed milestone
+  const seededStore = createMemorySnapshotStore({
+    version: 2,
+    revision: 12,
+    activeProfileId: "p-rich",
+    profiles: {
+      "p-rich": {
+        id: "p-rich",
+        kind: "guest",
+        username: null,
+        coins: 4_321,
+        luck: 84,
+        coinAccrualAt: now - 300_000,
+        diceAccrualAt: now - 60_000,
+        starterClaimed: true,
+        starterWelcomeGranted: true,
+        collection,
+        bookState: richBookState,
+        legacyJoin: { grantCoins: 320, joinedAt: now - 100_000 },
+        openings: [
+          { openingId: "o-s", packId: "starter", cost: 0, cards: [{ id: "022", variant: "normal" }], createdAt: now - 900_000 },
+          { openingId: "o-m10", packId: "milestone-passbook", cost: 0, cards: [{ id: "013", variant: "normal" }], createdAt: now - 800_000 },
+          ...Array.from({ length: 25 }, (_, k) => ({
+            openingId: `o-p-${k}`,
+            packId: "relic",
+            cost: 10,
+            cards: [{ id: "022", variant: "normal" }],
+            createdAt: now - 700_000 + k * 1000,
+          })),
+        ],
+        idempotency: {},
+        createdAt: now - 1_000_000,
+        updatedAt: now,
+      },
+    },
+  });
+
+  const sourceApi = createLocalGameApi({ store: seededStore, now: () => now, random: () => 0.4 });
+  const exported = await sourceApi.exportMemoryCard();
+  assert.ok(exported.memoryCode.startsWith("GI2-"));
+  assert.ok(exported.memoryCode.length <= 3600, `expected compact GI2 code <= 3600 chars, got ${exported.memoryCode.length}`);
+  assert.ok(exported.archive.card.startsWith("GIMC2Z."), "large archive should use compressed GIMC2Z sealing");
+
+  // Also test wrapped/spaced paste resilience
+  const wrappedCode = exported.memoryCode.replace(/(.{64})/g, "$1\n");
+  const decoded = decodeMemoryCode(wrappedCode);
+  assert.equal(decoded.format, "gi2");
+  assert.equal(decoded.progress.fullProgress, true);
+  assert.equal(decoded.summary.unlockedPacksCount, 8);
+  assert.equal(decoded.summary.storyChapters, 7);
+  assert.equal(decoded.summary.uniqueCards, 65); // 62 owned + 2 depleted permanent dex entries + 1 stereo-only (081)
+
+  // Import GI2 code into a brand-new browser store and verify EVERY Book! subsystem survived!
+  const targetStore = createMemorySnapshotStore();
+  const targetApi = createLocalGameApi({ store: targetStore, now: () => now, random: () => 0.4 });
+  await targetApi.importMemoryCard(wrappedCode);
+
+  const restoredMe = await targetApi("auth/me");
+  const restoredCol = await targetApi("collection");
+  assert.equal(restoredMe.coins, 4_321);
+  assert.equal(restoredMe.luck, 84);
+  assert.equal(restoredMe.paidPacksCount, 25);
+  assert.equal(restoredMe.pendingMilestones.some((m) => m.id === "milestone-passbook"), false, "claimed milestone-passbook must not be re-claimable");
+  assert.deepEqual(restoredMe.bookState.islandPass, { name: "奇犽", portrait: "killua" });
+  assert.equal(restoredMe.user.username, null);
+  assert.equal(restoredMe.bookState.activePresetId, "preset_2");
+  assert.deepEqual(restoredMe.bookState.deck, ["022", "084", "098", "017"]);
+  assert.equal(restoredMe.bookState.presets.preset_1.name, "主力产出");
+  assert.equal(restoredMe.bookState.presets.preset_2.name, "对决编队");
+  assert.deepEqual(restoredMe.bookState.unlockedPacks, richBookState.unlockedPacks);
+  assert.deepEqual(restoredMe.bookState.freePacks, { relic: 4, rare: 2, full_art: 1 });
+  assert.deepEqual(restoredMe.bookState.eventGauge.completedMainStoryIds, richBookState.eventGauge.completedMainStoryIds);
+  assert.equal(restoredMe.bookState.eventGauge.chapter7Journeys, 2);
+  assert.equal(restoredMe.bookState.eventGauge.waitingSince, now - 500_000);
+  assert.equal(restoredMe.bookState.islandMap.unlocked, true);
+  assert.deepEqual(restoredMe.bookState.islandMap.unlockedSites, ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball"]);
+  assert.deepEqual(restoredMe.bookState.islandMap.achievements, ["antokiba_rps_champion"]);
+  assert.equal(restoredMe.bookState.islandMap.rps.bestStreak, 7);
+  assert.equal(restoredMe.bookState.islandMap.minigames.soufrabi_dodgeball.wins, 3);
+  assert.deepEqual(restoredMe.bookState.gmUnlocked, ["-003", "-002"]);
+  assert.deepEqual(restoredMe.bookState.seriesRewardsClaimed, ["protagonist-mainline", "finale-cards"]);
+  assert.equal(restoredMe.bookState.blankMapProgress, 8);
+  assert.equal(restoredMe.bookState.blankMapCompleted, true);
+  assert.equal(restoredMe.bookState.villagerHealed, true);
+  assert.equal(restoredMe.bookState.consumables["066"].repairLocked, true);
+  assert.equal(restoredMe.bookState.widgets["007"].custom.pausedElapsedMs, 12_345_000);
+  assert.equal(restoredMe.bookState.activeOverlays.length, 1);
+  assert.equal(restoredMe.bookState.activeOverlays[0].targetCardId, "017");
+  assert.equal(restoredMe.bookState.cardExp[COLLECTIBLE_IDS[5]], cardExp[COLLECTIBLE_IDS[5]]);
+  const restoredAffix6 = restoredMe.bookState.v5Affixes[COLLECTIBLE_IDS[6]];
+  const expectedAffix6 = v5Affixes[COLLECTIBLE_IDS[6]];
+  assert.deepEqual(restoredAffix6.equipped, expectedAffix6.equipped);
+  assert.deepEqual(
+    [...restoredAffix6.unlocked].sort((a, b) => a.id.localeCompare(b.id)),
+    [...expectedAffix6.unlocked].sort((a, b) => a.id.localeCompare(b.id)),
+  );
+  assert.deepEqual(restoredMe.bookState.v5Affixes["022"], v5Affixes["022"]);
+  assert.ok(restoredMe.bookState.catalogUnlocked.includes(depletedId));
+  assert.ok(restoredMe.bookState.catalogAltUnlocked.includes(depletedAltId));
+  assert.deepEqual(restoredMe.bookState.catalogStereoUnlocked, stereoIds);
+  assert.equal(restoredMe.bookState.stats.widgetCoinsTotal, 22_000);
+  assert.equal(restoredMe.bookState.betaMigration, null);
+  assert.equal(restoredMe.legacyJoin?.grantCoins, 320);
+  assert.equal(restoredCol.cards.length, Object.keys(collection).length);
+
+  // Re-exporting from restored GI2 state keeps paidPacksCount intact
+  const reExported = await targetApi.exportMemoryCard();
+  assert.equal(decodeMemoryCode(reExported.memoryCode).progress.paidPacksCount, 25);
+
+  // Single-character tamper in GI2 fails authentication
+  const idx = 24;
+  const tampered = exported.memoryCode.slice(0, idx) + (exported.memoryCode[idx] === "A" ? "B" : "A") + exported.memoryCode.slice(idx + 1);
+  assert.throws(() => decodeMemoryCode(tampered), (err) => err.code === "MEMORY_CODE_TAMPERED");
+
+  // Tampering compressed GIMC2Z archive also fails authentication
+  const editedArchive = structuredClone(exported.archive);
+  editedArchive.card = editedArchive.card.slice(0, 32) + (editedArchive.card[32] === "A" ? "B" : "A") + editedArchive.card.slice(33);
+  assert.throws(() => parseSaveArchive(JSON.stringify(editedArchive)), (err) => err.code === "SAVE_ARCHIVE_TAMPERED");
+});
+
+test("Uncompressed legacy GIMC2. v2 archives and server snapshots with freePackUsed/seriesRewards round-trip losslessly", () => {
+  const now = 1_750_000_000_000;
+  const legacyUncompressedState = {
+    version: 2,
+    revision: 4,
+    activeProfileId: "p-legacy-gimc2",
+    profiles: {
+      "p-legacy-gimc2": {
+        id: "p-legacy-gimc2",
+        kind: "guest",
+        username: null,
+        coins: 555,
+        luck: 30,
+        starterClaimed: true,
+        collection: { "022|normal": 1 },
+        bookState: { bookVersion: 2, deck: ["022"], unlockedPacks: ["relic"] },
+        openings: [],
+      },
+    },
+  };
+  const plainInner = {
+    sourceMode: "local",
+    exportedAt: new Date(now).toISOString(),
+    edition: 2,
+    summary: summarizeLocalState(legacyUncompressedState),
+    payload: { snapshotType: "local-v2", state: legacyUncompressedState },
+  };
+  const legacyGimc2 = {
+    format: "greed-island-memory-card",
+    schemaVersion: 2,
+    label: "GREED ISLAND · MEMORY CARD",
+    card: "GIMC2." + sealText(JSON.stringify(plainInner), "GI-SAVE-ARCHIVE-V2"),
+  };
+  const parsedLegacy = parseSaveArchive(JSON.stringify(legacyGimc2));
+  assert.equal(parsedLegacy.edition, 2);
+  assert.equal(parsedLegacy.summary.coins, 555);
+
+  // Server snapshot preserves freePackUsed, bonusDraws, seriesCompletionRewards, and paidPacksCountOffset
+  const srvArchive = createSaveArchiveFromServerSnapshot({
+    session: {
+      user: { id: "u-srv-2", kind: "account", username: "Kurapika" },
+      coins: 1200,
+      luck: 40,
+      starterClaimed: true,
+      paidPacksCount: 42,
+      bookState: { bookVersion: 2, deck: ["022"], unlockedPacks: ["relic", "spell"] },
+      serverTime: new Date(now).toISOString(),
+    },
+    collection: [{ cardId: "022", variant: "normal", copies: 2 }],
+    history: [
+      {
+        openingId: "op-free-1",
+        pack: { id: "relic", cost: 0 },
+        cost: 0,
+        freePackUsed: true,
+        cards: [
+          { id: "022", variant: "normal" },
+          { id: "013", variant: "normal", extra: true, extraSource: "叠张" },
+          { id: "003", variant: "alt", bonusFrom: "007" },
+        ],
+        seriesCompletionRewards: [
+          { seriesId: "s1", seriesName: "测试系列", total: 3, memberIds: ["022"], cardId: "017", variant: "alt", isNewAlt: true },
+        ],
+        createdAt: new Date(now).toISOString(),
+      },
+    ],
+  });
+  const parsedSrv = parseSaveArchive(JSON.stringify(srvArchive));
+  const srvProfile = parsedSrv.state.profiles[parsedSrv.state.activeProfileId];
+  assert.equal(srvProfile.paidPacksCountOffset, 42);
+  assert.equal(srvProfile.openings[0].freePackUsed, true);
+  assert.equal(srvProfile.openings[0].bonusDraws.length, 1);
+  assert.equal(srvProfile.openings[0].bonusDraws[0].bonusFrom, "007");
+  assert.equal(srvProfile.openings[0].seriesCompletionRewards[0].cardId, "017");
+
+  // Full GI2 code built from server snapshot keeps bookState too
+  const srvCode = buildMemoryCodeFromServerSnapshot({
+    session: {
+      user: { id: "u-srv-2", kind: "account", username: "Kurapika" },
+      coins: 1200,
+      luck: 40,
+      starterClaimed: true,
+      paidPacksCount: 42,
+      bookState: { bookVersion: 2, deck: ["022"], unlockedPacks: ["relic", "spell"], gmUnlocked: ["-003"] },
+    },
+    collection: [{ cardId: "022", variant: "normal", copies: 2 }],
+  });
+  assert.ok(srvCode.startsWith("GI2-"));
+  const decSrvCode = decodeMemoryCode(srvCode);
+  assert.equal(decSrvCode.progress.fullProgress, true);
+  assert.equal(decSrvCode.progress.paidPacksCount, 42);
+  assert.deepEqual(decSrvCode.progress.bookState.gmUnlocked, ["-003"]);
+  assert.deepEqual(decSrvCode.progress.bookState.unlockedPacks, ["relic", "spell"]);
+});
+
+test("GI2 full-progress code at 166/166 maxed stays compact under 3800 chars", () => {
+  const fullCollection = {};
+  const cardExp = {};
+  const v5Affixes = {};
+  for (let i = 0; i < COLLECTIBLE_IDS.length; i += 1) {
+    const id = COLLECTIBLE_IDS[i];
+    fullCollection[`${id}|normal`] = (i % 5) + 1;
+    fullCollection[`${id}|alt`] = (i % 2) + 1;
+    cardExp[id] = 15;
+    v5Affixes[id] = {
+      unlocked: [{ id: "expand", rank: "SS" }, { id: "amplify", rank: "S" }],
+      equipped: ["expand", "amplify"],
+    };
+  }
+  const code = encodeFullMemoryCode({
+    coins: 999_999,
+    luck: 100,
+    starterClaimed: true,
+    starterWelcomeGranted: true,
+    paidPacksCount: 800,
+    claimedMilestones: ["milestone_10", "milestone_20"],
+    collection: fullCollection,
+    bookState: {
+      bookVersion: 2,
+      rulesVersion: 4,
+      schemaVersion: 6,
+      growthVersion: 3,
+      islandPass: { name: "满图鉴猎人", portrait: "gon" },
+      activePresetId: "A",
+      presets: {
+        A: { id: "A", name: "主力", deck: COLLECTIBLE_IDS.slice(0, 12) },
+        B: { id: "B", name: "对决", deck: COLLECTIBLE_IDS.slice(12, 20) },
+        C: { id: "C", name: "成长", deck: COLLECTIBLE_IDS.slice(20, 28) },
+      },
+      deck: COLLECTIBLE_IDS.slice(0, 12),
+      cardExp,
+      v5Affixes,
+      unlockedPacks: ["relic", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art", "stereo_art"],
+      freePacks: { relic: 10, rare: 5, full_art: 2 },
+      eventGauge: { current: 100, max: 100, completedMainStoryIds: ["story_1", "story_2", "story_3", "story_4", "story_5", "story_6", "story_7"] },
+      islandMap: { unlocked: true, clearedSites: ["antokiba", "masadora", "soufrabi"], achievements: ["rps_champ", "dodgeball_clear"] },
+      gmUnlocked: ["-003", "-002", "-001", "-000"],
+      stats: { harvests: 500, harvestCoinsTotal: 100_000, widgetActions: 600, widgetCoinsTotal: 120_000, packSpend: 90_000, eventsDone: 100 },
+    },
+  });
+  assert.ok(code.startsWith("GI2-"));
+  assert.ok(code.length <= 3800, `expected 166/166 max GI2 code <= 3800 chars, got ${code.length}`);
+  const decoded = decodeMemoryCode(code);
+  assert.equal(decoded.summary.uniqueCards, 166);
+  assert.equal(decoded.summary.altCards, 166);
+  assert.equal(decoded.progress.bookState.gmUnlocked.length, 4);
+  assert.equal(decoded.progress.bookState.cardExp[COLLECTIBLE_IDS[165]], 15);
+  assert.deepEqual(decoded.progress.bookState.v5Affixes[COLLECTIBLE_IDS[165]].equipped, ["expand", "amplify"]);
 });

@@ -425,7 +425,7 @@ function diceConfigFor(diceConfig, ownsDice) {
 
 function profileMilestoneMeta(profile) {
   const openings = Array.isArray(profile?.openings) ? profile.openings : [];
-  let paidPacksCount = 0;
+  let paidPacksCount = Math.max(0, Math.floor(Number(profile?.paidPacksCountOffset) || 0));
   const claimedMilestones = new Set();
   for (const record of openings) {
     const pid = String(record?.packId || "");
@@ -1814,7 +1814,18 @@ export function createLocalGameApi({
       }
       for (const profile of Object.values(nextState.profiles ?? {})) {
         if (!profile || typeof profile !== "object") continue;
-        if (!profile.bookState || profile.bookState.bookVersion == null) {
+        if (profile.bookState && Number(profile.bookState.bookVersion) >= BOOK_GAMEPLAY_VERSION) {
+          profile.bookState = prepareBookState(profile.bookState, {
+            collection: profile.collection,
+            catalogById,
+            paidPacksCount: profileMilestoneMeta(profile).paidPacksCount,
+            legacy: { coinAccrualAt: profile.coinAccrualAt, hasProgress: hasLegacyProgress(profile) },
+            now: timestamp,
+          }).bookState;
+          if (parsed.kind === "memory-code") {
+            profile.bookState.betaMigration = null;
+          }
+        } else {
           const importedStereo = Array.isArray(profile.bookState?.catalogStereoUnlocked)
             ? profile.bookState.catalogStereoUnlocked.map(String)
             : [];

@@ -1048,6 +1048,59 @@ test('verified local memory card can be imported directly into cloud account and
     body: JSON.stringify({ payload: validCode }),
   });
   assert.equal(again.body.session.coins, 245);
+
+  // Importing a GI2 full-progress code preserves deck, v5Affixes, cardExp, unlockedPacks, story, map, and GM unlocks
+  const fullClient = await makeClient({ cards: REAL_CARDS });
+  t.after(() => fullClient.close());
+  await fullClient.request('/api/auth/guest', { method: 'POST' });
+
+  const fullCode = buildMemoryCodeFromServerSnapshot({
+    session: {
+      authenticated: true,
+      coins: 1_500_000,
+      luck: 66,
+      starterClaimed: true,
+      paidPacksCount: 40,
+      user: { id: 'full-1', username: 'gon-hunter' },
+      bookState: {
+        bookVersion: 3,
+        rulesVersion: 4,
+        schemaVersion: 6,
+        growthVersion: 3,
+        islandPass: { name: '小杰', portrait: 'gon' },
+        deck: ['022', '002'],
+        cardExp: { '022': 5, '002': 8 },
+        v5Affixes: { '002': { unlocked: [{ id: 'expand', rank: 'SS' }], equipped: ['expand'] } },
+        unlockedPacks: ['relic', 'spell', 'dorias', 'rare'],
+        freePacks: { rare: 3 },
+        eventGauge: { current: 40, max: 100, completedMainStoryIds: ['story_02_wilds_forest', 'story_03_spell_shop', 'story_antokiba_rps'] },
+        islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ['masadora_shop', 'antokiba_rps'], achievements: ['antokiba_rps_champion'] },
+        gmUnlocked: ['-003'],
+        stats: { harvests: 20, widgetActions: 30, widgetCoinsTotal: 4000, packSpend: 2500, eventsDone: 12 },
+      },
+    },
+    collection: [
+      { cardId: '022', variant: 'normal', copies: 3 },
+      { cardId: '002', variant: 'alt', copies: 2 },
+    ],
+  });
+  assert.ok(fullCode.startsWith('GI2-'));
+  const fullRes = await fullClient.request('/api/save/import-cloud', {
+    method: 'POST',
+    body: JSON.stringify({ payload: fullCode }),
+  });
+  assert.equal(fullRes.response.status, 200);
+  assert.equal(fullRes.body.session.coins, 1_500_000);
+  assert.deepEqual(fullRes.body.session.bookState.deck, ['022', '002']);
+  assert.equal(fullRes.body.session.bookState.cardExp['002'], 8);
+  assert.deepEqual(fullRes.body.session.bookState.v5Affixes['002'].equipped, ['expand']);
+  assert.deepEqual(fullRes.body.session.bookState.unlockedPacks, ['relic', 'spell', 'dorias', 'rare']);
+  assert.equal(fullRes.body.session.bookState.freePacks.rare, 3);
+  assert.deepEqual(fullRes.body.session.bookState.eventGauge.completedMainStoryIds, ['story_02_wilds_forest', 'story_03_spell_shop', 'story_antokiba_rps']);
+  assert.equal(fullRes.body.session.bookState.islandMap.unlocked, true);
+  assert.deepEqual(fullRes.body.session.bookState.islandMap.achievements, ['antokiba_rps_champion']);
+  assert.deepEqual(fullRes.body.session.bookState.gmUnlocked, ['-003']);
+  assert.deepEqual(fullRes.body.session.bookState.islandPass, { name: '小杰', portrait: 'gon' });
 });
 
 test('joining v2 converts first-edition progress into a one-time coin grant (per account and per v1 save)', async (t) => {

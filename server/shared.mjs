@@ -1760,13 +1760,14 @@ export function createRuntime(options) {
           idempotencyKey: row.idempotency_key,
           pack: openingPackView(pack, row, draws, config.altArtProbability),
           cost: Number(row.cost),
+          ...(meta?.freePackUsed ? { freePackUsed: true } : {}),
           ...(row.pack_id === STARTER_PACK.id ? { welcomeReward: Number(row.welcome_reward ?? 0) } : {}),
           ...(seriesRewards.length > 0 ? { seriesCompletionRewards: seriesRewards } : {}),
           cards: draws.map((draw) => cardForResponse(
             catalog.get(String(draw.id)),
             draw.variant,
             String(draw.id),
-            { stereo: draw.stereo, extra: draw.extra, bonusFrom: draw.bonusFrom },
+            { stereo: draw.stereo, extra: draw.extra, extraSource: draw.extraSource, bonusFrom: draw.bonusFrom },
           )),
           createdAt: isoTime(row.created_at),
         };
@@ -1809,7 +1810,7 @@ export function createRuntime(options) {
       const collectionEntries = [];
       for (const [key, copies] of Object.entries(profile.collection || {})) {
         const [cardId, variant] = String(key).split('|');
-        const safeCopies = Math.max(0, Math.min(999, Math.floor(Number(copies) || 0)));
+        const safeCopies = Math.max(0, Math.min(9999, Math.floor(Number(copies) || 0)));
         if (!validIds.has(cardId) || safeCopies <= 0) continue;
         collectionEntries.push({
           cardId,
@@ -1830,15 +1831,25 @@ export function createRuntime(options) {
         const oid = String(rec.openingId || randomId());
         if (seenOpeningIds.has(oid)) continue;
         seenOpeningIds.add(oid);
-        const recCards = Array.isArray(rec.cards)
-          ? rec.cards
-              .map((c) => ({
-                id: String(c?.id || ''),
-                variant: c?.variant === 'alt' ? 'alt' : 'normal',
-                ...(c?.stereo === true ? { stereo: true } : {}),
-              }))
-              .filter((c) => validIds.has(c.id))
-          : [];
+        const rawDraws = [
+          ...(Array.isArray(rec.cards) ? rec.cards : []),
+          ...(Array.isArray(rec.bonusDraws) ? rec.bonusDraws : []),
+        ];
+        const recCards = rawDraws
+          .map((c) => ({
+            id: String(c?.id || ''),
+            variant: c?.variant === 'alt' ? 'alt' : 'normal',
+            ...(c?.stereo === true ? { stereo: true } : {}),
+            ...(c?.extra === true ? { extra: true } : {}),
+            ...(typeof c?.extraSource === 'string' && c.extraSource ? { extraSource: c.extraSource } : {}),
+            ...(typeof c?.bonusFrom === 'string' && c.bonusFrom ? { bonusFrom: c.bonusFrom } : {}),
+          }))
+          .filter((c) => validIds.has(c.id));
+        const metaObj = {};
+        if (rec.freePackUsed) metaObj.freePackUsed = true;
+        if (Array.isArray(rec.seriesCompletionRewards) && rec.seriesCompletionRewards.length > 0) {
+          metaObj.seriesCompletionRewards = rec.seriesCompletionRewards;
+        }
         mergedOpenings.push({
           id: oid,
           packId: String(rec.packId || 'relic'),
@@ -1846,7 +1857,7 @@ export function createRuntime(options) {
           cards: recCards,
           idempotencyKey: String(rec.idempotencyKey || `imp-${oid}`),
           welcomeReward: Math.max(0, Math.floor(Number(rec.welcomeReward) || 0)),
-          metaJson: rec.freePackUsed ? JSON.stringify({ freePackUsed: true }) : null,
+          metaJson: Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : null,
           createdAt: Number(rec.createdAt) || timestamp,
         });
       }
@@ -1870,23 +1881,22 @@ export function createRuntime(options) {
       }
 
       // Only Book!-edition saves reach this point. Keep their full v6 Book! state via prepareBookState;
-      // when the payload carries none (memory codes / server snapshots), settle one cleanly.
+      // when the payload carries none (legacy GI1 codes / minimal server snapshots), settle one cleanly.
       const importCollectionMap = Object.fromEntries(collectionEntries.map((e) => [`${e.cardId}|${e.variant}`, e.copies]));
-      const importPaidCount = mergedOpenings.filter(
-        (o) => isPaidOpeningPackId(o.packId) && !String(o.metaJson || '').includes('"freePackUsed":true'),
-      ).length;
+      const importPaidCount =
+        mergedOpenings.filter(
+          (o) => isPaidOpeningPackId(o.packId) && !String(o.metaJson || '').includes('"freePackUsed":true'),
+        ).length + Math.max(0, Math.floor(Number(profile.paidPacksCountOffset) || 0));
       const importCatalogById = new Map(cards.map((c) => [c.id, c]));
-      const incomingBookJson =
-        profile.bookState && profile.bookState.bookVersion === BOOK_GAMEPLAY_VERSION
-          ? JSON.stringify(
-              prepareBookState(profile.bookState, {
-                collection: importCollectionMap,
-                catalogById: importCatalogById,
-                paidPacksCount: importPaidCount,
-                now: timestamp,
-              }).bookState,
-            )
-          : JSON.stringify({
+      const preparedBook =
+        profile.bookState && Number(profile.bookState.bookVersion) >= BOOK_GAMEPLAY_VERSION
+          ? prepareBookState(profile.bookState, {
+              collection: importCollectionMap,
+              catalogById: importCatalogById,
+              paidPacksCount: importPaidCount,
+              now: timestamp,
+            }).bookState
+          : {
               ...buildSettledImportBookState({
                 profileId: auth.user.id,
                 collection: importCollectionMap,
@@ -1898,12 +1908,14 @@ export function createRuntime(options) {
                 ? { catalogStereoUnlocked: [...new Set(profile.bookState.catalogStereoUnlocked.map(String))] }
                 : {}),
               ...(parsed.progress?.islandPass ? { islandPass: parsed.progress.islandPass } : {}),
-            });
+            };
+      if (parsed.kind === 'memory-code') preparedBook.betaMigration = null;
+      const incomingBookJson = JSON.stringify(preparedBook);
       const economyVersion = profile.starterWelcomeGranted === false ? ECONOMY_VERSION : ECONOMY_VERSION + 1;
 
       await db.importVerifiedSave({
         userId: auth.user.id,
-        coins: Math.max(0, Math.min(999_999, Math.floor(Number(profile.coins) || 0))),
+        coins: Math.max(0, Math.min(10_000_000, Math.floor(Number(profile.coins) || 0))),
         luck: clampLuck(profile.luck ?? 0),
         economyVersion,
         coinAccrualAt: Number(profile.coinAccrualAt) || timestamp,

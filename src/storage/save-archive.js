@@ -8,29 +8,37 @@ import {
   clampLuck,
   computeDiceState,
   computePocketState,
+  findMilestonePack,
+  isPaidOpeningPackId,
   RISK_DICE_CARD_ID,
   RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
   TORAEMON_POCKET,
 } from "../game-rules.js";
+import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
 import {
   base64UrlToBytes,
   bytesToBase64Url,
   bytesToUtf8,
+  concatBytes,
+  constantTimeBytesEqual,
   constantTimeStringEqual,
   deriveSealKey,
+  hmacSha256Bytes,
   hmacSha256Hex,
   openSealedText,
   randomBytes,
   SealError,
   sealText,
+  sha256CtrXor,
   utf8ToBytes,
   xorStreamMask,
 } from "./crypto-seal.js";
 import {
   countsMapToCollectionRecord,
   decodeMemoryCode,
+  encodeFullMemoryCode,
   encodeMemoryCode,
   MemoryCodeError,
   normalizeCollectionCounts,
@@ -43,13 +51,54 @@ export const SAVE_ARCHIVE_VERSION = 2;
 const LEGACY_ARCHIVE_VERSION = 1;
 const ARCHIVE_V2_DOMAIN = "GI-SAVE-ARCHIVE-V2";
 const ARCHIVE_V2_PREFIX = "GIMC2.";
+const ARCHIVE_V2_COMPRESSED_PREFIX = "GIMC2Z.";
+const ARCHIVE_V2_MAX_BYTES = 4_000_000;
 /** Game edition this bundle writes. v1 = the original shop, v2 = Book! engine. */
 export const CURRENT_SAVE_EDITION = 2;
 const VAULT_SALT_BYTES = 16;
+const ARCHIVE_TAG_BYTES = 32;
 const BACKUP_META_KEY = "greed-island:v2:backup-meta";
 const COLLECTIBLE_SET = new Set(
   bundledCards.filter((card) => card && card.type !== "gm").map((card) => String(card.id)),
 );
+
+function safeJsonParse(text) {
+  return JSON.parse(text, (key, value) => {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") return undefined;
+    return value;
+  });
+}
+
+function sealArchiveBytes(plainBytes, domain, { nonce = null } = {}) {
+  const encKey = deriveSealKey(`enc:GIMC2:${domain}`);
+  const macKey = deriveSealKey(`mac:GIMC2:${domain}`);
+  const iv = nonce instanceof Uint8Array && nonce.length === VAULT_SALT_BYTES ? nonce : randomBytes(VAULT_SALT_BYTES);
+  const cipher = sha256CtrXor(plainBytes, encKey, iv);
+  const tag = hmacSha256Bytes(macKey, concatBytes(utf8ToBytes(`GIMC2Z|${domain}|`), iv, cipher));
+  return bytesToBase64Url(concatBytes(iv, cipher, tag));
+}
+
+function openSealedArchiveBytes(sealed, domain) {
+  let bytes;
+  try {
+    bytes = base64UrlToBytes(String(sealed ?? "").trim());
+  } catch {
+    throw new SealError("SEAL_CORRUPT", "记忆卡数据损坏，无法读取。");
+  }
+  if (bytes.length < VAULT_SALT_BYTES + ARCHIVE_TAG_BYTES) {
+    throw new SealError("SEAL_TRUNCATED", "记忆卡数据不完整，可能未完整复制。");
+  }
+  const iv = bytes.slice(0, VAULT_SALT_BYTES);
+  const cipher = bytes.slice(VAULT_SALT_BYTES, bytes.length - ARCHIVE_TAG_BYTES);
+  const tag = bytes.slice(bytes.length - ARCHIVE_TAG_BYTES);
+  const encKey = deriveSealKey(`enc:GIMC2:${domain}`);
+  const macKey = deriveSealKey(`mac:GIMC2:${domain}`);
+  const expected = hmacSha256Bytes(macKey, concatBytes(utf8ToBytes(`GIMC2Z|${domain}|`), iv, cipher));
+  if (!constantTimeBytesEqual(tag, expected)) {
+    throw new SealError("SEAL_TAMPERED", "记忆卡封印校验未通过：内容被改动或已损坏，已拒绝读取。");
+  }
+  return sha256CtrXor(cipher, encKey, iv);
+}
 
 export class SaveArchiveError extends Error {
   constructor(code, message) {
@@ -86,42 +135,99 @@ function signEnvelope(envelope) {
   return hmacSha256Hex(key, canonicalSignPayload(envelope));
 }
 
+function sanitizeDrawCard(c) {
+  const id = String(c?.id ?? "");
+  if (!COLLECTIBLE_SET.has(id)) return null;
+  return {
+    id,
+    variant: c?.variant === "alt" ? "alt" : "normal",
+    ...(c?.stereo === true ? { stereo: true } : {}),
+    ...(c?.extra === true ? { extra: true } : {}),
+    ...(typeof c?.extraSource === "string" && c.extraSource ? { extraSource: c.extraSource } : {}),
+    ...(typeof c?.bonusFrom === "string" && c.bonusFrom ? { bonusFrom: c.bonusFrom } : {}),
+  };
+}
+
+function sanitizeSeriesRewards(list) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  return list
+    .filter((item) => item && item.seriesId && item.cardId && COLLECTIBLE_SET.has(String(item.cardId)))
+    .map((item) => ({
+      seriesId: String(item.seriesId),
+      seriesName: String(item.seriesName || item.seriesId),
+      seriesDescription: typeof item.seriesDescription === "string" ? item.seriesDescription : "",
+      total: Math.max(0, Math.floor(Number(item.total) || (Array.isArray(item.memberIds) ? item.memberIds.length : 0))),
+      memberIds: Array.isArray(item.memberIds) ? item.memberIds.map(String) : [],
+      cardId: String(item.cardId),
+      variant: item.variant === "alt" ? "alt" : "normal",
+      isNewAlt: Boolean(item.isNewAlt),
+    }));
+}
+
 function sanitizeOpeningRecord(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const cards = Array.isArray(raw.cards)
-    ? raw.cards
-        .map((c) => {
-          const id = String(c?.id ?? "");
-          if (!COLLECTIBLE_SET.has(id)) return null;
-          return {
-            id,
-            variant: c?.variant === "alt" ? "alt" : "normal",
-            ...(c?.stereo === true ? { stereo: true } : {}),
-          };
-        })
-        .filter(Boolean)
-    : [];
+  const rawCards = Array.isArray(raw.cards) ? raw.cards : [];
+  const cards = [];
+  const bonusDraws = [];
+  for (const c of rawCards) {
+    const clean = sanitizeDrawCard(c);
+    if (!clean) continue;
+    if (clean.bonusFrom && !Array.isArray(raw.bonusDraws)) bonusDraws.push(clean);
+    else cards.push(clean);
+  }
+  if (Array.isArray(raw.bonusDraws)) {
+    for (const c of raw.bonusDraws) {
+      const clean = sanitizeDrawCard(c);
+      if (clean) bonusDraws.push(clean);
+    }
+  }
+  const seriesCompletionRewards = sanitizeSeriesRewards(raw.seriesCompletionRewards);
   const createdAt = typeof raw.createdAt === "string"
     ? Date.parse(raw.createdAt)
     : Number(raw.createdAt);
+  const packId = String(raw.packId ?? raw.pack?.id ?? "relic");
+  const cost = Math.max(0, Math.floor(Number(raw.cost ?? raw.pack?.cost ?? 0) || 0));
+  const freePackUsed = Boolean(raw.freePackUsed) || (isPaidOpeningPackId(packId) && cost === 0);
   return {
     openingId: String(raw.openingId || `hist-${Math.random().toString(36).slice(2)}`),
     idempotencyKey: String(raw.idempotencyKey || raw.openingId || `hist-${Math.random().toString(36).slice(2)}`),
-    packId: String(raw.packId ?? raw.pack?.id ?? "relic"),
-    cost: Math.max(0, Math.floor(Number(raw.cost ?? raw.pack?.cost ?? 0) || 0)),
+    packId,
+    cost,
     cards,
+    ...(bonusDraws.length > 0 ? { bonusDraws } : {}),
+    ...(freePackUsed ? { freePackUsed: true } : {}),
     ...(Number(raw.welcomeReward) > 0 ? { welcomeReward: Math.floor(Number(raw.welcomeReward)) } : {}),
+    ...(seriesCompletionRewards.length > 0 ? { seriesCompletionRewards } : {}),
     createdAt: Number.isFinite(createdAt) ? createdAt : Date.now(),
   };
 }
 
+function extractOpeningProgressMeta(profile) {
+  const openings = Array.isArray(profile?.openings) ? profile.openings : [];
+  let paidCount = Math.max(0, Math.floor(Number(profile?.paidPacksCountOffset) || 0));
+  const claimedMilestones = [];
+  const seen = new Set();
+  for (const rec of openings) {
+    const pid = String(rec?.packId || "");
+    if (isPaidOpeningPackId(pid)) {
+      if (!rec?.freePackUsed) paidCount += 1;
+    } else if (findMilestonePack(pid) && !seen.has(pid)) {
+      seen.add(pid);
+      claimedMilestones.push(pid);
+    }
+  }
+  return { paidPacksCount: paidCount, claimedMilestones };
+}
+
 function buildActiveProfileSummary(profile, profileCount = 1) {
+  const hasBook = Boolean(profile?.bookState && typeof profile.bookState === "object" && profile.bookState.bookVersion != null);
   const base = summarizeProgress({
-    username: profile?.username ?? null,
+    username: profile?.bookState?.islandPass?.name ?? profile?.username ?? null,
     coins: profile?.coins ?? 0,
     luck: profile?.luck ?? 0,
     starterClaimed: Boolean(profile?.starterClaimed),
     collection: profile?.collection ?? {},
+    ...(hasBook ? { bookState: profile.bookState, fullProgress: true } : {}),
   });
   return {
     ...base,
@@ -171,9 +277,13 @@ function sealArchivePayload({ payload, sourceMode, summary, edition, exportedAt 
     summary,
     payload,
   };
-  const card = ARCHIVE_V2_PREFIX + sealText(JSON.stringify(inner), ARCHIVE_V2_DOMAIN, {
-    nonce: saltBytes instanceof Uint8Array && saltBytes.length === VAULT_SALT_BYTES ? saltBytes : null,
-  });
+  const plainText = JSON.stringify(inner);
+  const plainBytes = utf8ToBytes(plainText);
+  const compressedBytes = lzCompress(plainBytes);
+  const nonce = saltBytes instanceof Uint8Array && saltBytes.length === VAULT_SALT_BYTES ? saltBytes : null;
+  const card = compressedBytes.length < plainBytes.length
+    ? ARCHIVE_V2_COMPRESSED_PREFIX + sealArchiveBytes(compressedBytes, ARCHIVE_V2_DOMAIN, { nonce })
+    : ARCHIVE_V2_PREFIX + sealText(plainText, ARCHIVE_V2_DOMAIN, { nonce });
   return {
     format: SAVE_ARCHIVE_FORMAT,
     schemaVersion: SAVE_ARCHIVE_VERSION,
@@ -219,8 +329,13 @@ export function createSaveArchiveFromServerSnapshot(
     .reverse()
     .map(sanitizeOpeningRecord)
     .filter(Boolean);
+  const countedPaid = openings.filter((o) => isPaidOpeningPackId(o.packId) && !o.freePackUsed).length;
+  const sessionPaid = Math.max(0, Math.floor(Number(session.paidPacksCount) || 0));
+  const paidPacksCountOffset = Math.max(0, sessionPaid - countedPaid);
 
-  const pocketAnchor = session.pocket?.pocketAccrualAt ? Date.parse(session.pocket.pocketAccrualAt) : safeNow;
+  const pocketAnchor = session.pocket?.pocketAccrualAt
+    ? Date.parse(session.pocket.pocketAccrualAt)
+    : (session.lastCoinAt ? Date.parse(session.lastCoinAt) : safeNow);
   const diceAnchor = session.dice?.diceAccrualAt ? Date.parse(session.dice.diceAccrualAt) : null;
   const profileId = `imported-${String(session.user.id).slice(0, 24)}`;
   const profile = {
@@ -237,7 +352,9 @@ export function createSaveArchiveFromServerSnapshot(
     starterWelcomeGranted: Boolean(session.starterClaimed),
     collection: collectionRecord,
     openings,
+    ...(paidPacksCountOffset > 0 ? { paidPacksCountOffset } : {}),
     ...(session.bookState ? { bookState: session.bookState } : {}),
+    ...(session.legacyJoin ? { legacyJoin: session.legacyJoin } : {}),
     idempotency: {},
     createdAt: safeNow,
     updatedAt: safeNow,
@@ -283,7 +400,26 @@ export function buildMemoryCodeFromLocalState(state, now = Date.now(), options =
     now,
     ownsDice,
   });
-  return encodeMemoryCode(
+  const targetEdition = Number(options?.edition ?? CURRENT_SAVE_EDITION);
+  if (options?.format === "gi1" || targetEdition === 1) {
+    return encodeMemoryCode(
+      {
+        coins: profile.coins,
+        luck: profile.luck ?? 0,
+        starterClaimed: Boolean(profile.starterClaimed),
+        starterWelcomeGranted: Boolean(profile.starterWelcomeGranted ?? profile.starterClaimed),
+        pocketCharges: pocket.charges,
+        diceCharges: dice.charges,
+        username: profile.username ?? null,
+        pass: profile.bookState?.islandPass,
+        catalogStereoUnlocked: profile.bookState?.catalogStereoUnlocked,
+        collection: profile.collection ?? {},
+      },
+      { edition: targetEdition, ...(options ?? {}) },
+    );
+  }
+  const { paidPacksCount, claimedMilestones } = extractOpeningProgressMeta(profile);
+  return encodeFullMemoryCode(
     {
       coins: profile.coins,
       luck: profile.luck ?? 0,
@@ -291,20 +427,51 @@ export function buildMemoryCodeFromLocalState(state, now = Date.now(), options =
       starterWelcomeGranted: Boolean(profile.starterWelcomeGranted ?? profile.starterClaimed),
       pocketCharges: pocket.charges,
       diceCharges: dice.charges,
+      coinAccrualAt: profile.coinAccrualAt ?? 0,
+      diceAccrualAt: profile.diceAccrualAt ?? null,
+      paidPacksCount,
+      claimedMilestones,
       username: profile.username ?? null,
       pass: profile.bookState?.islandPass,
       catalogStereoUnlocked: profile.bookState?.catalogStereoUnlocked,
       collection: profile.collection ?? {},
+      bookState: profile.bookState ?? null,
+      legacyJoin: profile.legacyJoin ?? null,
     },
-    { edition: CURRENT_SAVE_EDITION, ...(options ?? {}) },
+    options,
   );
 }
 
-export function buildMemoryCodeFromServerSnapshot({ session, collection = [] }, options = undefined) {
+export function buildMemoryCodeFromServerSnapshot({ session, collection = [], history = [] }, options = undefined) {
   if (!session?.user?.id) {
     throw new SaveArchiveError("NO_SESSION", "当前未连接猎人会话，无法生成记忆码。");
   }
-  return encodeMemoryCode(
+  const targetEdition = Number(options?.edition ?? CURRENT_SAVE_EDITION);
+  if (options?.format === "gi1" || targetEdition === 1) {
+    return encodeMemoryCode(
+      {
+        coins: session.coins ?? 0,
+        luck: session.luck ?? 0,
+        starterClaimed: Boolean(session.starterClaimed),
+        starterWelcomeGranted: Boolean(session.starterClaimed),
+        pocketCharges: session.pocket?.charges ?? 0,
+        diceCharges: session.dice?.charges ?? RISK_DICE_CHARGE.maxCharges,
+        username: session.user.username ?? null,
+        pass: session.bookState?.islandPass,
+        catalogStereoUnlocked: session.bookState?.catalogStereoUnlocked,
+        collection,
+      },
+      { edition: targetEdition, ...(options ?? {}) },
+    );
+  }
+  const openings = (Array.isArray(history) ? history : []).map(sanitizeOpeningRecord).filter(Boolean);
+  const { paidPacksCount: histPaid, claimedMilestones } = extractOpeningProgressMeta({ openings });
+  const paidPacksCount = Math.max(histPaid, Math.floor(Number(session.paidPacksCount) || 0));
+  const coinAccrualRaw = session.pocket?.pocketAccrualAt
+    ? Date.parse(session.pocket.pocketAccrualAt)
+    : (session.lastCoinAt ? Date.parse(session.lastCoinAt) : 0);
+  const diceAccrualRaw = session.dice?.diceAccrualAt ? Date.parse(session.dice.diceAccrualAt) : null;
+  return encodeFullMemoryCode(
     {
       coins: session.coins ?? 0,
       luck: session.luck ?? 0,
@@ -312,12 +479,18 @@ export function buildMemoryCodeFromServerSnapshot({ session, collection = [] }, 
       starterWelcomeGranted: Boolean(session.starterClaimed),
       pocketCharges: session.pocket?.charges ?? 0,
       diceCharges: session.dice?.charges ?? RISK_DICE_CHARGE.maxCharges,
+      coinAccrualAt: Number.isFinite(coinAccrualRaw) ? coinAccrualRaw : 0,
+      diceAccrualAt: diceAccrualRaw != null && Number.isFinite(diceAccrualRaw) ? diceAccrualRaw : null,
+      paidPacksCount,
+      claimedMilestones,
       username: session.user.username ?? null,
       pass: session.bookState?.islandPass,
       catalogStereoUnlocked: session.bookState?.catalogStereoUnlocked,
       collection,
+      bookState: session.bookState ?? null,
+      legacyJoin: session.legacyJoin ?? null,
     },
-    { edition: CURRENT_SAVE_EDITION, ...(options ?? {}) },
+    options,
   );
 }
 
@@ -426,15 +599,30 @@ export function parseSaveArchive(rawText) {
 }
 
 function parseSealedArchiveV2(doc) {
-  if (typeof doc.card !== "string" || !doc.card.startsWith(ARCHIVE_V2_PREFIX)) {
+  if (typeof doc.card !== "string") {
+    throw new SaveArchiveError("SAVE_ARCHIVE_INCOMPLETE", "记忆卡文件缺少封印数据。");
+  }
+  const isCompressed = doc.card.startsWith(ARCHIVE_V2_COMPRESSED_PREFIX);
+  const isPlain = doc.card.startsWith(ARCHIVE_V2_PREFIX);
+  if (!isCompressed && !isPlain) {
     throw new SaveArchiveError("SAVE_ARCHIVE_INCOMPLETE", "记忆卡文件缺少封印数据。");
   }
   let inner;
   try {
-    inner = JSON.parse(openSealedText(doc.card.slice(ARCHIVE_V2_PREFIX.length), ARCHIVE_V2_DOMAIN));
+    if (isCompressed) {
+      const sealed = doc.card.slice(ARCHIVE_V2_COMPRESSED_PREFIX.length);
+      const compressedBytes = openSealedArchiveBytes(sealed, ARCHIVE_V2_DOMAIN);
+      const rawBytes = lzDecompress(compressedBytes, { maxBytes: ARCHIVE_V2_MAX_BYTES });
+      inner = safeJsonParse(bytesToUtf8(rawBytes));
+    } else {
+      inner = safeJsonParse(openSealedText(doc.card.slice(ARCHIVE_V2_PREFIX.length), ARCHIVE_V2_DOMAIN));
+    }
   } catch (err) {
     if (err instanceof SealError && err.code === "SEAL_TAMPERED") {
       throw new SaveArchiveError("SAVE_ARCHIVE_TAMPERED", "记忆卡封印校验未通过：文件已被改动或损坏，已拒绝载入。");
+    }
+    if (err instanceof CompactCodecError) {
+      throw new SaveArchiveError("SAVE_ARCHIVE_CORRUPT", "记忆卡解封失败，文件可能已损坏或未完整复制。");
     }
     throw new SaveArchiveError("SAVE_ARCHIVE_CORRUPT", "记忆卡解封失败，文件可能已损坏或未完整复制。");
   }
@@ -466,7 +654,7 @@ export function saveEditionOf(parsed) {
   return Number(parsed.edition) === 2 ? 2 : 1;
 }
 
-/** Build a clean local v2 state from a decoded GI1-... progress Memory Code */
+/** Build a clean local v2 state from a decoded GI2-... or GI1-... Memory Code */
 export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
   const p = decoded?.progress;
   if (!p) throw new MemoryCodeError("MEMORY_CODE_INVALID", "记忆码内容为空。");
@@ -476,15 +664,21 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
   const diceInterval = ownsDice ? RISK_DICE_CHARGE.ownedIntervalMs : RISK_DICE_CHARGE.intervalMs;
   const diceCap = ownsDice ? RISK_DICE_CHARGE.ownedMaxCharges : RISK_DICE_CHARGE.maxCharges;
   const clampedDice = Math.min(diceCap, Math.max(0, p.diceCharges));
-  const diceAccrualAt = !ownsDice || clampedDice >= diceCap ? null : now - clampedDice * diceInterval;
+  const fallbackDiceAccrualAt = !ownsDice || clampedDice >= diceCap ? null : now - clampedDice * diceInterval;
+  const diceAccrualAt = p.diceAccrualAt != null && Number.isFinite(Number(p.diceAccrualAt))
+    ? Number(p.diceAccrualAt)
+    : fallbackDiceAccrualAt;
 
   const clampedPocket = Math.min(TORAEMON_POCKET.maxCharges, Math.max(0, p.pocketCharges));
-  const coinAccrualAt = now - clampedPocket * TORAEMON_POCKET.intervalMs;
+  const fallbackCoinAccrualAt = now - clampedPocket * TORAEMON_POCKET.intervalMs;
+  const coinAccrualAt = p.coinAccrualAt != null && Number.isFinite(Number(p.coinAccrualAt)) && Number(p.coinAccrualAt) > 0
+    ? Number(p.coinAccrualAt)
+    : fallbackCoinAccrualAt;
 
-  const starterOpenings = [];
+  const syntheticOpenings = [];
   if (p.starterClaimed) {
     const starterVariant = Number(p.collection?.[`${STARTER_CARD_ID}|alt`] || 0) > 0 ? "alt" : "normal";
-    starterOpenings.push({
+    syntheticOpenings.push({
       openingId: `mem-starter-${now.toString(36)}`,
       idempotencyKey: `mem-starter-${now.toString(36)}`,
       packId: STARTER_PACK.id,
@@ -494,12 +688,34 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
       createdAt: now,
     });
   }
+  for (const rawMilestoneId of Array.isArray(p.claimedMilestones) ? p.claimedMilestones : []) {
+    const milestone = findMilestonePack(String(rawMilestoneId || ""));
+    if (!milestone) continue;
+    const rewardCardId = String(milestone.rewardCardId || "");
+    const rewardVariant = rewardCardId && Number(p.collection?.[`${rewardCardId}|alt`] || 0) > 0 ? "alt" : "normal";
+    syntheticOpenings.push({
+      openingId: `mem-ms-${milestone.id}-${now.toString(36)}`,
+      idempotencyKey: `mem-ms-${milestone.id}-${now.toString(36)}`,
+      packId: milestone.id,
+      cost: 0,
+      cards: rewardCardId ? [{ id: rewardCardId, variant: rewardVariant }] : [],
+      createdAt: now,
+    });
+  }
+
+  const paidPacksCountOffset = Math.max(0, Math.floor(Number(p.paidPacksCount) || 0));
+  const hasFullBook = Boolean(p.fullProgress && p.bookState && typeof p.bookState === "object");
+  const clonedBookState = hasFullBook
+    ? { ...(typeof structuredClone === "function" ? structuredClone(p.bookState) : JSON.parse(JSON.stringify(p.bookState))), betaMigration: null }
+    : (Array.isArray(p.catalogStereoUnlocked) && p.catalogStereoUnlocked.length > 0
+        ? { catalogStereoUnlocked: [...new Set(p.catalogStereoUnlocked.map(String))] }
+        : null);
 
   const id = `mem-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const profile = {
     id,
     kind: "guest",
-    username: p.islandPass ? null : p.username ?? null,
+    username: hasFullBook ? (p.username ?? null) : (p.islandPass ? null : p.username ?? null),
     usernameNorm: null,
     passwordHash: null,
     coins: p.coins,
@@ -509,10 +725,10 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
     starterClaimed: Boolean(p.starterClaimed),
     starterWelcomeGranted: Boolean(p.starterWelcomeGranted),
     collection: { ...p.collection },
-    ...(Array.isArray(p.catalogStereoUnlocked) && p.catalogStereoUnlocked.length > 0
-      ? { bookState: { catalogStereoUnlocked: [...new Set(p.catalogStereoUnlocked.map(String))] } }
-      : {}),
-    openings: starterOpenings,
+    ...(clonedBookState ? { bookState: clonedBookState } : {}),
+    ...(paidPacksCountOffset > 0 ? { paidPacksCountOffset } : {}),
+    ...(p.legacyJoin && typeof p.legacyJoin === "object" ? { legacyJoin: { ...p.legacyJoin } } : {}),
+    openings: syntheticOpenings,
     idempotency: {},
     createdAt: now,
     updatedAt: now,
@@ -525,7 +741,7 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
   };
 }
 
-/** Auto-detect either a GI1-... Hunter Memory Code OR a .gi-save.json archive string */
+/** Auto-detect either a GI2-/GI1- Hunter Memory Code OR a .gi-save.json archive string */
 export function parseSavePayload(rawText) {
   const trimmed = String(rawText ?? "").trim();
   if (!trimmed) {
@@ -543,6 +759,36 @@ export function formatArchiveFilename(date = new Date()) {
   return `greed-island-memory-card-${stamp}.gi-save.json`;
 }
 
+export function canNativeShareArchive(filename = "greed-island.gi-save.json") {
+  if (typeof navigator === "undefined" || typeof File === "undefined") return false;
+  if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return false;
+  try {
+    const probe = new File(["{}"], filename, { type: "application/json" });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+export async function shareSaveArchive(archive, filename = formatArchiveFilename()) {
+  const json = JSON.stringify(archive, null, 2);
+  if (canNativeShareArchive(filename)) {
+    const file = new File([json], filename, { type: "application/json;charset=utf-8" });
+    try {
+      await navigator.share({
+        files: [file],
+        title: filename,
+      });
+      return { shared: true, method: "share" };
+    } catch (err) {
+      if (err?.name === "AbortError") return { shared: false, cancelled: true, method: "share" };
+      /* fall through to download */
+    }
+  }
+  downloadSaveArchive(archive, filename);
+  return { shared: true, method: "download" };
+}
+
 export function downloadSaveArchive(archive, filename = formatArchiveFilename()) {
   const json = JSON.stringify(archive, null, 2);
   const blob = new Blob([json], { type: "application/json;charset=utf-8" });
@@ -551,10 +797,12 @@ export function downloadSaveArchive(archive, filename = formatArchiveFilename())
   anchor.href = url;
   anchor.download = filename;
   anchor.rel = "noopener";
+  anchor.style.display = "none";
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  // Keep alive 60s so slow mobile download managers never hit a revoked blob URL.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export function readBackupMeta() {

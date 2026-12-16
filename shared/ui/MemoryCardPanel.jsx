@@ -446,8 +446,15 @@ export default function MemoryCardPanel({
   const copy = {
     artLabel: null,
     archiveIncludes: c.archiveIncludes,
+    codeCardTitle: c.codeCardTitle,
+    codeCardDesc: c.codeCardDesc,
     codeNote: c.codeNote,
+    codeFullKindNote: null,
     codeKindNote: c.codeKindNote,
+    importPlaceholder: c.importPlaceholder,
+    statDeck: null,
+    statPacks: null,
+    statStory: null,
     ...copyOverrides,
   };
   const {
@@ -462,6 +469,7 @@ export default function MemoryCardPanel({
     undoLocalImport,
     buildMemoryCodeFromServerSnapshot,
     downloadSaveArchive,
+    exportArchiveFile = null,
     markBackupCompleted,
     parseSavePayload,
     readBackupMeta,
@@ -510,11 +518,12 @@ export default function MemoryCardPanel({
   const [legacyJoined, setLegacyJoined] = useState(null);
 
   const currentSummary = summarizeProgress({
-    username: session?.user?.username ?? null,
+    username: session?.bookState?.islandPass?.name ?? session?.user?.username ?? null,
     coins: session?.coins ?? 0,
     luck: session?.luck ?? 0,
     starterClaimed: Boolean(session?.starterClaimed),
     collection,
+    bookState: session?.bookState ?? null,
   });
 
   const reloadSlots = useCallback(async () => {
@@ -637,7 +646,13 @@ export default function MemoryCardPanel({
       playClick();
       const archive = await readSlotArchive(slot.id);
       if (!archive) throw new Error(c.slotEmptyErr);
-      downloadSaveArchive(archive, slotFilename(slot.id, slot.savedAt, AUTO_SLOT_ID));
+      const filename = slotFilename(slot.id, slot.savedAt, AUTO_SLOT_ID);
+      if (typeof exportArchiveFile === "function") {
+        const res = await exportArchiveFile(archive, filename);
+        if (res?.cancelled) return;
+      } else {
+        downloadSaveArchive(archive, filename);
+      }
       await markSlotExported(slot.id);
       noteBackup();
       const older = await slotsOlderThan(slot.savedAt);
@@ -651,7 +666,13 @@ export default function MemoryCardPanel({
       playClick();
       const archive = await captureCurrentArchive({ session, collection, history });
       const now = Date.now();
-      downloadSaveArchive(archive, slotFilename("now", now, AUTO_SLOT_ID));
+      const filename = slotFilename("now", now, AUTO_SLOT_ID);
+      if (typeof exportArchiveFile === "function") {
+        const res = await exportArchiveFile(archive, filename);
+        if (res?.cancelled) return;
+      } else {
+        downloadSaveArchive(archive, filename);
+      }
       noteBackup();
       const older = await slotsOlderThan(now);
       setStatus(c.exportedCurrent);
@@ -671,7 +692,7 @@ export default function MemoryCardPanel({
       playClick();
       const code = isLocalActive
         ? (await exportLocalMemoryCard()).memoryCode
-        : buildMemoryCodeFromServerSnapshot({ session, collection });
+        : buildMemoryCodeFromServerSnapshot({ session, collection, history });
       setMemoryCode(code);
       noteBackup();
       try {
@@ -926,9 +947,9 @@ export default function MemoryCardPanel({
         <div className="mc-action-card">
           <div className="mc-ac-head">
             <KeyCodeGlyph size={16} />
-            <strong>{c.codeCardTitle}</strong>
+            <strong>{copy.codeCardTitle}</strong>
           </div>
-          <p>{c.codeCardDesc}</p>
+          <p>{copy.codeCardDesc}</p>
           <button type="button" className="secondary mc-btn" disabled={!session?.user?.id || Boolean(busy)} onClick={handleMemoryCode}>
             <KeyCodeGlyph size={15} />
             <span>{c.genCodeBtn}</span>
@@ -957,7 +978,13 @@ export default function MemoryCardPanel({
               <span>{codeCopied ? c.copied : c.copyAgain}</span>
             </button>
           </div>
-          <textarea readOnly rows={2} value={memoryCode} aria-label={c.codeTextareaAria} onFocus={(e) => e.currentTarget.select()} />
+          <textarea
+            readOnly
+            rows={memoryCode.length > 260 ? 3 : 2}
+            value={memoryCode}
+            aria-label={c.codeTextareaAria}
+            onFocus={(e) => e.currentTarget.select()}
+          />
         </div>
       )}
 
@@ -978,7 +1005,7 @@ export default function MemoryCardPanel({
           <textarea
             rows={2}
             value={importInput}
-            placeholder={c.importPlaceholder}
+            placeholder={copy.importPlaceholder}
             aria-label={c.importTextareaAria}
             onChange={(e) => {
               setImportInput(e.target.value);
@@ -1024,7 +1051,9 @@ export default function MemoryCardPanel({
                 {c.sealIntact}
                 {preview.parsed.kind === "archive"
                   ? c.archiveSummaryKind(preview.parsed.summary.openingsCount ?? 0)
-                  : copy.codeKindNote}
+                  : preview.parsed.progress?.fullProgress && copy.codeFullKindNote
+                    ? copy.codeFullKindNote
+                    : copy.codeKindNote}
               </span>
             </div>
             <div className="mc-diff-grid">
@@ -1036,6 +1065,12 @@ export default function MemoryCardPanel({
                     <li><span>{c.statLuck}</span><b>{sum.luck} / 100</b></li>
                     <li><span>{c.statBinder}</span><b>{sum.uniqueCards} / {sum.collectibleCount}</b></li>
                     <li><span>{c.statAlt}</span><b>{sum.altCards}</b></li>
+                    {copy.statPacks && (currentSummary.unlockedPacksCount != null || preview.parsed.summary.unlockedPacksCount != null) && (
+                      <li><span>{copy.statPacks}</span><b>{sum.unlockedPacksCount ?? "—"}</b></li>
+                    )}
+                    {copy.statStory && (currentSummary.storyChapters != null || preview.parsed.summary.storyChapters != null) && (
+                      <li><span>{copy.statStory}</span><b>{sum.storyChapters ?? "—"}</b></li>
+                    )}
                   </ul>
                 </div>
               ))}

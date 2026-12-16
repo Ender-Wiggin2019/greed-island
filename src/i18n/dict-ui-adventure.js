@@ -762,6 +762,36 @@ registerDict({
     en: "Joined V2: received {coins} coins based on your V1 progress. Your V1 save remains untouched.",
   },
   "Book! 版": { ja: "Book! 版", en: "Book! Ed." },
+  "完整加密记忆卡文件（已压缩），含全部藏卡、词条与等级、Book! 布阵、主线与地图进度及完整开包手札。换设备或清理浏览器前务必写出一份。": {
+    ja: "すべての所持カード・特性・レベル・Book! 編成・メインストーリー・マップ進行・開封ログを含む完全暗号化ファイル（圧縮済）。端末変更やブラウザ削除前に必ず書き出してください。",
+    en: "Compressed, fully encrypted Memory Card file with all cards, levels, sub-affixes, Book! presets, story & map progress, and full Pull Log. Export before switching devices or clearing browser data.",
+  },
+  "全量进度记忆码（v2）": {
+    ja: "完全進行メモリーコード（v2）",
+    en: "Full Progress Memory Code (v2)",
+  },
+  "一段可复制的加密进度码，完整保留藏卡、等级与副词条、Book! 预设、卡包解锁、主线剧情、地图与 GM 档案（仅不含开包手札），适合在微信或备忘录里转存。": {
+    ja: "所持カード・レベル・副特性・Book! プリセット・パック解放・ストーリー・マップ・GM 記録まで丸ごと保存する暗号化コード（開封ログ除く）。チャットやメモ帳での移行に最適です。",
+    en: "A copyable encrypted progress code preserving all cards, levels, sub-affixes, Book! presets, pack unlocks, story, Island Map, and GM files (excludes Pull Log)—ideal for transferring via chat or notes.",
+  },
+  "v2 全量记忆码已生成并复制。已完整包含藏卡、等级与词条、Book! 预设、卡包解锁、主线与地图进度（仅不含开包手札）。": {
+    ja: "v2 完全メモリーコードを生成・コピーしました。所持カード・レベル・特性・Book! 編成・パック解放・ストーリー・マップ進行を完全収録しています（開封ログ除く）。",
+    en: "v2 Full Memory Code generated and copied. Preserves all cards, levels, sub-affixes, Book! presets, pack unlocks, story, and map progress (excludes Pull Log).",
+  },
+  "v2 全量记忆码（含完整卡组、词条、主线与地图进度，不含手札）": {
+    ja: "v2 完全メモリーコード（編成・特性・ストーリー・マップ収録、ログ除く）",
+    en: "v2 Full Memory Code (deck, affixes, story & map included; no Pull Log)",
+  },
+  "旧版 GI1 记忆码（仅含藏卡、金币与奇运，不含 Book! 布阵与游戏进度）": {
+    ja: "旧 GI1 メモリーコード（所持カード・コイン・幸運のみ、Book! 編成と進行除く）",
+    en: "Legacy GI1 Memory Code (cards, coins & Luck only; no Book! setup or progress)",
+  },
+  "粘贴 GI2- / GI1- 记忆码或 .gi-save.json 内容，或点击下方选择文件": {
+    ja: "GI2- / GI1- メモリーコードや .gi-save.json の内容を貼り付けるか、下からファイルを選択",
+    en: "Paste a GI2- / GI1- Memory Code or .gi-save.json text, or choose a file below",
+  },
+  "解锁卡包": { ja: "解放パック", en: "Packs Unlocked" },
+  "主线章节": { ja: "メイン章", en: "Story Chapters" },
   "完整加密的记忆卡文件，含全部藏卡、Book! 布阵与开包手札。换设备或清理浏览器前务必写出一份。": {
     ja: "すべての所持カード・Book! 編成・開封ログを含む完全暗号化セーブファイル。端末変更やブラウザ削除前に必ず書き出してください。",
     en: "Full encrypted Memory Card file with all cards, Book! setup, and Pull Log. Always export before switching devices or clearing browser data.",

@@ -20,17 +20,27 @@ import {
 } from "../storage/game-api";
 import {
   buildMemoryCodeFromServerSnapshot,
+  canNativeShareArchive,
   downloadSaveArchive,
   markBackupCompleted,
   parseSavePayload,
   readBackupMeta,
   saveEditionOf,
+  shareSaveArchive,
 } from "../storage/save-archive";
 import * as slots from "../storage/memory-slots";
 import { LEGACY_V1_PATH, V2_LOCAL_SCOPE, describeLegacyPayload } from "../storage/legacy-bridge";
 import { summarizeProgress } from "../storage/memory-code";
-import { copyTextToClipboard } from "../utils/share-export";
+import { copyTextToClipboard, isMobileDevice } from "../utils/share-export";
 import { playClick, playGainMaterialize } from "../utils/sound";
+
+async function exportArchiveFile(archive, filename) {
+  if (isMobileDevice() && canNativeShareArchive(filename)) {
+    return shareSaveArchive(archive, filename);
+  }
+  downloadSaveArchive(archive, filename);
+  return { shared: true, method: "download" };
+}
 
 const API = {
   captureCurrentArchive,
@@ -44,6 +54,7 @@ const API = {
   undoLocalImport,
   buildMemoryCodeFromServerSnapshot,
   downloadSaveArchive,
+  exportArchiveFile,
   markBackupCompleted,
   parseSavePayload,
   readBackupMeta,
@@ -163,9 +174,15 @@ export default function MemoryCardPanel(props) {
   const { t, tx, lang } = useI18n();
   const copy = useMemo(() => ({
     artLabel: t("Book! 版"),
-    archiveIncludes: t("完整加密的记忆卡文件，含全部藏卡、Book! 布阵与开包手札。换设备或清理浏览器前务必写出一份。"),
-    codeNote: t("记忆码已生成并复制。它只记录藏卡、金币与奇运，不含 Book! 布阵与开包手札。"),
-    codeKindNote: t("记忆码（不含 Book! 布阵与手札）"),
+    archiveIncludes: t("完整加密记忆卡文件（已压缩），含全部藏卡、词条与等级、Book! 布阵、主线与地图进度及完整开包手札。换设备或清理浏览器前务必写出一份。"),
+    codeCardTitle: t("全量进度记忆码（v2）"),
+    codeCardDesc: t("一段可复制的加密进度码，完整保留藏卡、等级与副词条、Book! 预设、卡包解锁、主线剧情、地图与 GM 档案（仅不含开包手札），适合在微信或备忘录里转存。"),
+    codeNote: t("v2 全量记忆码已生成并复制。已完整包含藏卡、等级与词条、Book! 预设、卡包解锁、主线与地图进度（仅不含开包手札）。"),
+    codeFullKindNote: t("v2 全量记忆码（含完整卡组、词条、主线与地图进度，不含手札）"),
+    codeKindNote: t("旧版 GI1 记忆码（仅含藏卡、金币与奇运，不含 Book! 布阵与游戏进度）"),
+    importPlaceholder: t("粘贴 GI2- / GI1- 记忆码或 .gi-save.json 内容，或点击下方选择文件"),
+    statPacks: t("解锁卡包"),
+    statStory: t("主线章节"),
   }), [t]);
   const legacy = useMemo(() => ({
     peek: peekLegacyV1Save,
