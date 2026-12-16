@@ -101,6 +101,16 @@ test("core UI and dynamic engine phrases translate cleanly in ja and en without 
     "系列集齐奖励",
     "首次集齐任意系列，即获赠 1 张本系列全幅异画",
     "已收进图鉴与背包 · 放入 Book! 享主效果 +20% 与双副词条槽",
+    "0/3 份",
+    "3/3 份",
+    "2/5 尾",
+    "1/3 瓶",
+    "扩容 A",
+    "丰饶 SS",
+    "领取 2 份",
+    "诞下 金粉少女",
+    "稀有包 券",
+    "★ SS · 全幅 · 大天使的气息",
   ];
   for (const s of samples) {
     const enOut = tx(s, "en");

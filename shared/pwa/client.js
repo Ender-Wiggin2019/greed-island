@@ -51,11 +51,15 @@ export function registerServiceWorker({ base = "/", enabled = true, onUpdateRead
   if (!enabled || !swSupported()) return () => {};
   // The Book! bundle is still compiled with BASE_URL=/v2/ so its internal
   // asset URLs stay isolated. In the unified release it is loaded by the
-  // root launcher, however, and must join the root worker rather than
-  // installing a second scoped worker. Direct /v2/ development keeps its
-  // original scoped worker until the legacy preview redirects to /.
+  // root launcher (at /, /zh/, /ja/, /en/), however, and must join the root
+  // worker rather than installing a second scoped worker under /v2/.
   const requestedBase = String(base || "/");
-  const serviceBase = requestedBase === "/v2/" && window.location.pathname === "/" ? "/" : requestedBase;
+  const isUnifiedRootPage = Boolean(
+    window.giEditions ||
+    window.location.pathname === "/" ||
+    /^\/(?:zh|ja|en)\/?$/i.test(window.location.pathname),
+  );
+  const serviceBase = requestedBase === "/v2/" && isUnifiedRootPage ? "/" : requestedBase;
   let disposed = false;
   let registration = null;
   const hadController = Boolean(navigator.serviceWorker.controller);
