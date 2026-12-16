@@ -682,6 +682,9 @@
    ANTOKIBA ROCK-PAPER-SCISSORS TOURNAMENT MODAL
    ========================================================================== */
 
+/* The arena lives inside main. Keep it above the navigation while open. */
+.shell > main:has(.rps-overlay) { z-index: 41; }
+
 .rps-overlay {
   position: fixed;
   inset: 0;
@@ -1618,8 +1621,12 @@
 
 .imap-ach-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+}
+
+@media (max-width: 660px) {
+  .imap-ach-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .imap-ach-card {
@@ -2231,4 +2238,41 @@
   .mg-choice-btn {
     transition: opacity 120ms ease, background 120ms ease;
   }
+}
+
+/* The same rematch offer appears at a landmark and on its result screen. */
+.imap-entry { display: grid; gap: 8px; margin-top: auto; }
+.imap-entry > small { font-size: 12px; color: var(--on-night-2); }
+.imap-retry, .imap-retry-actions, .imap-retry-clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.imap-retry {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--night-950);
+  border: var(--line-thin) solid var(--night-500);
+  border-radius: var(--r-md);
+}
+.imap-retry-clock {
+  flex-direction: column;
+  gap: 3px;
+  font: 600 12px/1.2 var(--font-body);
+  color: var(--on-night-2);
+}
+.imap-retry-clock b { font: 400 20px/1 var(--font-num); color: var(--sea-hi); }
+.imap-retry-actions { flex-wrap: wrap; }
+.imap-retry-actions .gi-btn { min-height: 37px; padding-inline: 10px; gap: 6px; }
+.imap-retry-actions .gi-coins { font: 400 16px/1 var(--font-num); }
+.db-overlay-card.is-lost { overflow-y: auto; justify-content: safe center; }
+@media (max-width: 560px) {
+  .imap-retry { padding: 8px; gap: 6px; }
+  .imap-retry-actions { gap: 6px; }
+  .imap-retry-actions .gi-btn { font-size: 14px; padding-inline: 8px; }
+  .db-overlay-card.is-lost .rps-actions-row { gap: 6px; }
+  .db-overlay-card.is-lost .rps-actions-row > button { min-height: 36px; }
 }

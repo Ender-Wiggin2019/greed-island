@@ -93,6 +93,7 @@ import {
 } from "./domain/event-engine.ts";
 import {
   buildJourneyEventView,
+  isConsumedMapJourneyEvent,
   isJourneyEventState,
   resolveJourneyEventChoice,
   startJourneyStoryEvent,
@@ -122,13 +123,11 @@ import {
   buildIslandMapView,
   getMapSiteSpec,
   isGenericMinigameSiteId,
-  normalizeIslandMapState,
   playAntokibaRpsRound,
   playMapMinigameStep,
   reconcileIslandMapGate,
   startAntokibaRpsMatch,
   startMapMinigameMatch,
-  unlockIslandMapState,
 } from "./domain/island-map.ts";
 
 const DUEL_VISIBLE_CARD_IDS = new Set([
@@ -281,6 +280,7 @@ function storyFacts({ owned, collectible, alts, paidPacksCount, bookState }) {
     eventsDone: int(stats.eventsDone),
     storyPackCounter: int(bookState?.storyPackCounter),
     firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
+    unlockedMapSiteIds: bookState?.islandMap?.unlockedSites,
     ownedCardIds: owned,
   };
 }
@@ -451,6 +451,9 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.islandMap = reconcileIslandMapGate(raw?.islandMap ?? bookState.islandMap, {
     completedMainStoryIds: bookState.eventGauge?.completedMainStoryIds || [],
   });
+  if (isConsumedMapJourneyEvent(bookState.adventure?.event, bookState)) {
+    bookState.adventure.event = null;
+  }
   bookState.villagerHealed = Boolean(raw?.villagerHealed ?? bookState.villagerHealed);
   bookState.discoveredEggs = Array.from(
     new Set(
@@ -1815,6 +1818,9 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         facts: factsNow,
         battleCtx: sctx,
       };
+      if (isConsumedMapJourneyEvent(bookState.adventure?.event, bookState)) {
+        bookState.adventure.event = null;
+      }
       if (input.interactive && isJourneyEventState(bookState.adventure?.event)) {
         const existingView = buildJourneyEventView(bookState.adventure.event, journeyCtx);
         response = {
@@ -2416,55 +2422,17 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       break;
     }
 
-    case "map/rps-start": {
-      const started = startAntokibaRpsMatch(bookState.islandMap, now);
-      bookState.islandMap = started.state;
-      response = {
-        match: started.match,
-        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
-      };
-      break;
-    }
-
-    case "map/rps-play": {
-      const hand = String(input.hand || "");
-      if (hand !== "rock" && hand !== "scissors" && hand !== "paper") {
-        throw ruleError("RPS_INVALID_HAND", "请选择石头、剪刀或布", 400);
-      }
-      const hasRpsInsight = owned.has("1015") || owned.has("011");
-      const played = playAntokibaRpsRound(bookState.islandMap, hand, { now, random, hasInsightBuff: hasRpsInsight });
-      bookState.islandMap = played.state;
-      if (played.reward) {
-        applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec("antokiba_rps"));
-      }
-      response = {
-        match: played.match,
-        roundResult: played.roundResult,
-        tournamentEnded: played.tournamentEnded,
-        wonTournament: played.wonTournament,
-        reward: played.reward,
-        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
-      };
-      break;
-    }
-
+    case "map/rps-start":
     case "map/minigame-start": {
-      const siteId = String(input.siteId || "");
-      if (siteId === "antokiba_rps") {
-        const started = startAntokibaRpsMatch(bookState.islandMap, now);
-        bookState.islandMap = started.state;
-        response = {
-          siteId,
-          match: started.match,
-          islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
-        };
-        break;
-      }
-      if (!isGenericMinigameSiteId(siteId)) {
+      const siteId = r === "map/rps-start" ? "antokiba_rps" : String(input.siteId || "");
+      if (siteId !== "antokiba_rps" && !isGenericMinigameSiteId(siteId)) {
         throw ruleError("MAP_SITE_INVALID", "未找到该常驻小游戏地点", 400);
       }
-      const started = startMapMinigameMatch(bookState.islandMap, siteId, { now, random });
+      const started = siteId === "antokiba_rps"
+        ? startAntokibaRpsMatch(bookState.islandMap, now, input, coins)
+        : startMapMinigameMatch(bookState.islandMap, siteId, { now, random, retry: input, coins });
       bookState.islandMap = started.state;
+      total.coins -= started.cost;
       response = {
         siteId,
         match: started.match,
@@ -2473,50 +2441,41 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       break;
     }
 
+    case "map/rps-play":
     case "map/minigame-play": {
-      const siteId = String(input.siteId || "");
-      const choice = String(input.choice || "");
+      const rpsRoute = r === "map/rps-play";
+      const siteId = rpsRoute ? "antokiba_rps" : String(input.siteId || "");
+      const choice = String((rpsRoute ? input.hand : input.choice) || "");
+      let played;
       if (siteId === "antokiba_rps") {
         if (choice !== "rock" && choice !== "scissors" && choice !== "paper") {
           throw ruleError("RPS_INVALID_HAND", "请选择石头、剪刀或布", 400);
         }
-        const hasRpsInsight = owned.has("1015") || owned.has("011");
-        const played = playAntokibaRpsRound(bookState.islandMap, choice, { now, random, hasInsightBuff: hasRpsInsight });
-        bookState.islandMap = played.state;
-        if (played.reward) {
-          applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec("antokiba_rps"));
-        }
+        const hasInsightBuff = owned.has("1015") || owned.has("011");
+        played = playAntokibaRpsRound(bookState.islandMap, choice, { now, random, hasInsightBuff });
         response = {
-          siteId,
-          match: played.match,
           roundResult: played.roundResult,
-          ended: played.tournamentEnded,
-          won: played.wonTournament,
-          reward: played.reward,
-          islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+          ...(rpsRoute
+            ? { tournamentEnded: played.tournamentEnded, wonTournament: played.wonTournament }
+            : { ended: played.tournamentEnded, won: played.wonTournament }),
         };
-        break;
-      }
-      if (!isGenericMinigameSiteId(siteId)) {
-        throw ruleError("MAP_SITE_INVALID", "未找到该常驻小游戏地点", 400);
-      }
-      const altIdsNow = new Set([...alts, ...(Array.isArray(bookState.catalogAltUnlocked) ? bookState.catalogAltUnlocked.map(String) : [])]);
-      let played;
-      try {
-        played = playMapMinigameStep(bookState.islandMap, siteId, choice, { now, random, ownedAltIds: altIdsNow });
-      } catch (err) {
-        throw ruleError("MAP_CHOICE_INVALID", err?.message || "无效的选择", 400);
+      } else {
+        if (!isGenericMinigameSiteId(siteId)) throw ruleError("MAP_SITE_INVALID", "未找到该常驻小游戏地点", 400);
+        const ownedAltIds = new Set([...alts, ...(bookState.catalogAltUnlocked || []).map(String)]);
+        try {
+          played = playMapMinigameStep(bookState.islandMap, siteId, choice, { now, random, ownedAltIds });
+        } catch (err) {
+          if (isRuleError(err)) throw err;
+          throw ruleError("MAP_CHOICE_INVALID", err?.message || "无效的选择", 400);
+        }
+        response = { roundLog: played.roundLog, ended: played.ended, won: played.won };
       }
       bookState.islandMap = played.state;
-      if (played.reward) {
-        applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec(siteId));
-      }
+      if (played.reward) applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec(siteId));
       response = {
+        ...response,
         siteId,
         match: played.match,
-        roundLog: played.roundLog,
-        ended: played.ended,
-        won: played.won,
         reward: played.reward,
         islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
       };

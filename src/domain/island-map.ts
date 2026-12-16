@@ -18,6 +18,8 @@
  *     3) 1 permanent exclusive achievement medal (shown on Map & License!)
  * ============================================================================ */
 
+import { normalizeIslandMapAchievementIds } from "../utils/map-achievements.js";
+
 export type RpsHand = "rock" | "scissors" | "paper";
 export type RpsRoundOutcome = "win" | "lose" | "draw";
 
@@ -74,6 +76,15 @@ export const ANTOKIBA_REPEAT_WIN_COINS = 25;
 export const RPS_TOTAL_ROUNDS = 8;
 export const LIMEIRO_QUIZ_ROUNDS = 5;
 export const ISLAND_MAP_GATE_VERSION = 2;
+export const MAP_RETRY_INTERVAL_MS = 10 * 60_000;
+
+// A repeat win pays 25 coins. None of the shortcuts should fund its own next attempt.
+const MAP_RETRY_RULES = {
+  antokiba_rps: { cost: 50, label: "贿赂擂台裁判" },
+  soufrabi_dodgeball: { cost: 60, label: "请球场管理员加班" },
+  dorias_casino: { cost: 80, label: "给荷官塞小费" },
+  limeiro_quiz: { cost: 60, label: "请考官喝茶" },
+} as const satisfies Record<MapMinigameSiteId, { cost: number; label: string }>;
 
 /* ---------- Rare Event <-> Map Site 1:1 Registry ---------- */
 
@@ -1019,13 +1030,8 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
   if (unlocked && !unlockedSites.includes("masadora_shop")) {
     unlockedSites.push("masadora_shop");
   }
-  const achievements = Array.from(
-    new Set(
-      (Array.isArray(obj.achievements) ? obj.achievements : [])
-        .map(String)
-        .filter((id) => VALID_ACHIEVEMENT_IDS.has(id)),
-    ),
-  );
+  const achievements = [...normalizeIslandMapAchievementIds(obj.achievements)]
+    .filter((id) => VALID_ACHIEVEMENT_IDS.has(id));
   const rawRps = obj.rps && typeof obj.rps === "object" ? (obj.rps as Record<string, unknown>) : {};
   const rawMinigames =
     obj.minigames && typeof obj.minigames === "object" ? (obj.minigames as Record<string, unknown>) : {};
@@ -1041,6 +1047,15 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
       };
     }
   }
+  // Some older saves retained the victories but lost the separate badge list.
+  // Restore the marks without issuing the first-clear prize a second time.
+  const rpsMatch = normalizeRpsMatch(rawRps.activeMatch);
+  for (const { siteId, id } of ISLAND_MAP_ACHIEVEMENTS) {
+    const won = siteId === "antokiba_rps"
+      ? int(rawRps.championships) > 0 || rpsMatch?.status === "champion"
+      : (minigames[siteId]?.wins ?? 0) > 0 || minigames[siteId]?.activeMatch?.status === "champion";
+    if (won && !achievements.includes(id)) achievements.push(id);
+  }
   return {
     unlocked,
     unlockedAt: obj.unlockedAt == null ? null : Math.max(0, int(obj.unlockedAt, 0)),
@@ -1053,7 +1068,7 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
       matchesPlayed: Math.max(0, int(rawRps.matchesPlayed, 0)),
       currentStreak: Math.max(0, int(rawRps.currentStreak, 0)),
       bestStreak: Math.max(0, int(rawRps.bestStreak, 0)),
-      activeMatch: normalizeRpsMatch(rawRps.activeMatch),
+      activeMatch: rpsMatch,
     },
     minigames,
   };
@@ -1148,6 +1163,52 @@ export function getMapSiteSpec(siteId: string): IslandMapSiteSpec | null {
   return ISLAND_MAP_SITES.find((s) => s.id === siteId) || null;
 }
 
+export interface MapRetryRequest {
+  expectedCost?: number;
+  retryFinishedAt?: number;
+}
+
+type MatchClock = Pick<RpsTournamentMatch, "finishedAt" | "status">;
+
+export function mapRetryOffer(siteId: MapMinigameSiteId, match: MatchClock | null | undefined, now: number) {
+  if (!match || match.status === "active" || match.finishedAt == null) return null;
+  const freeAt = match.finishedAt + MAP_RETRY_INTERVAL_MS;
+  if (now >= freeAt) return null;
+  return { ...MAP_RETRY_RULES[siteId], freeAt, retryFinishedAt: match.finishedAt };
+}
+
+function mapError(code: string, message: string, details?: Record<string, number>): never {
+  throw Object.assign(new Error(message), { isRuleError: true, status: 409, code, details });
+}
+
+function requireDiscoveredSite(raw: unknown, siteId: MapMinigameSiteId): IslandMapState {
+  const state = normalizeIslandMapState(raw);
+  if (!state.unlocked || !state.unlockedSites.includes(siteId)) {
+    mapError("MAP_SITE_LOCKED", "先在岛屿旅途中发现这处地点。");
+  }
+  return state;
+}
+
+function entryCost(
+  siteId: MapMinigameSiteId,
+  previous: MatchClock | null,
+  now: number,
+  request: MapRetryRequest,
+  coins: number,
+): number {
+  const offer = mapRetryOffer(siteId, previous, now);
+  const paid = request.retryFinishedAt !== undefined || (request.expectedCost ?? 0) !== 0;
+  if (paid && (!previous || previous.status === "active" || request.retryFinishedAt !== previous.finishedAt)) {
+    mapError("MAP_RETRY_STALE", "对局已更新，请重新查看赛场。");
+  }
+  // An offer expiring while the player confirms is always settled for free.
+  if (!offer) return 0;
+  if (!paid) mapError("MAP_COOLDOWN", "这场试炼还在休整，请等待下一场或付费加赛。", { freeAt: offer.freeAt });
+  if (request.expectedCost !== offer.cost) mapError("MAP_RETRY_STALE", "加赛费用已更新，请重新确认。");
+  if (coins < offer.cost) mapError("INSUFFICIENT_COINS", "金币不足，请等待免费场次。", { required: offer.cost });
+  return offer.cost;
+}
+
 /* ---------- Antokiba RPS Minigame Logic ---------- */
 
 export function compareRpsHands(player: RpsHand, opponent: RpsHand): RpsRoundOutcome {
@@ -1217,8 +1278,13 @@ export function pickOpponentRpsHand(
 export function startAntokibaRpsMatch(
   raw: unknown,
   now = Date.now(),
-): { state: IslandMapState; match: RpsTournamentMatch } {
-  const state = unlockIslandMapState(raw, now, "antokiba_rps");
+  retry: MapRetryRequest = {},
+  coins = 0,
+): { state: IslandMapState; match: RpsTournamentMatch; cost: number } {
+  const state = requireDiscoveredSite(raw, "antokiba_rps");
+  const previous = state.rps.activeMatch;
+  const cost = entryCost("antokiba_rps", previous, now, retry, coins);
+  if (previous?.status === "active") return { state, match: previous, cost };
   const match: RpsTournamentMatch = {
     status: "active",
     round: 1,
@@ -1232,7 +1298,7 @@ export function startAntokibaRpsMatch(
   };
   state.rps.matchesPlayed += 1;
   state.rps.activeMatch = match;
-  return { state, match };
+  return { state, match, cost };
 }
 
 export interface RpsPlayResolution {
@@ -1256,11 +1322,9 @@ export function playAntokibaRpsRound(
   if (!isRpsHand(playerHand)) {
     throw new Error("无效的猜拳手势");
   }
-  let state = normalizeIslandMapState(raw);
-  if (!state.rps.activeMatch || state.rps.activeMatch.status !== "active") {
-    state = startAntokibaRpsMatch(state, now).state;
-  }
-  const match = state.rps.activeMatch!;
+  const state = requireDiscoveredSite(raw, "antokiba_rps");
+  const match = state.rps.activeMatch;
+  if (match?.status !== "active") mapError("MAP_MATCH_INACTIVE", "请先从地图开始一场挑战。");
   const opp = getOpponentForRound(match.round);
   const opponentHand = pickOpponentRpsHand(match, random, { hasInsightBuff });
   const result = compareRpsHands(playerHand, opponentHand);
@@ -1358,10 +1422,14 @@ function pickQuizQuestionIds(random: () => number, count = LIMEIRO_QUIZ_ROUNDS):
 export function startMapMinigameMatch(
   raw: unknown,
   siteId: Exclude<MapMinigameSiteId, "antokiba_rps">,
-  { now = Date.now(), random = Math.random }: { now?: number; random?: () => number } = {},
-): { state: IslandMapState; match: GenericMinigameMatch } {
-  const state = unlockIslandMapState(raw, now, siteId);
+  { now = Date.now(), random = Math.random, retry = {}, coins = 0 }: {
+    now?: number; random?: () => number; retry?: MapRetryRequest; coins?: number;
+  } = {},
+): { state: IslandMapState; match: GenericMinigameMatch; cost: number } {
+  const state = requireDiscoveredSite(raw, siteId);
   const prev = state.minigames[siteId] || { wins: 0, plays: 0, activeMatch: null };
+  const cost = entryCost(siteId, prev.activeMatch, now, retry, coins);
+  if (prev.activeMatch?.status === "active") return { state, match: prev.activeMatch, cost };
   const totalRounds = siteId === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3;
   const match: GenericMinigameMatch = {
     siteId,
@@ -1380,7 +1448,7 @@ export function startMapMinigameMatch(
     plays: prev.plays + 1,
     activeMatch: match,
   };
-  return { state, match };
+  return { state, match, cost };
 }
 
 export interface GenericMinigameResolution {
@@ -1402,12 +1470,10 @@ export function playMapMinigameStep(
     ownedAltIds = new Set<string>(),
   }: { now?: number; random?: () => number; ownedAltIds?: Set<string> } = {},
 ): GenericMinigameResolution {
-  let state = normalizeIslandMapState(raw);
-  if (!state.minigames[siteId]?.activeMatch || state.minigames[siteId]!.activeMatch!.status !== "active") {
-    state = startMapMinigameMatch(state, siteId, { now, random }).state;
-  }
-  const rec = state.minigames[siteId]!;
-  const match = rec.activeMatch!;
+  const state = requireDiscoveredSite(raw, siteId);
+  const rec = state.minigames[siteId];
+  if (!rec || rec.activeMatch?.status !== "active") mapError("MAP_MATCH_INACTIVE", "请先从地图开始一场挑战。");
+  const match = rec.activeMatch;
   const site = getMapSiteSpec(siteId)!;
 
   let roundLog: GenericMinigameLog;

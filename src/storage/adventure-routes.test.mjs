@@ -1002,3 +1002,62 @@ test("an old quote upgrades in place exactly once, preserving the day and receip
   assert.deepEqual(updated.stock, { S02: 1 });
   await assert.rejects(api("trade/buy", request), { code: "TRADE_STALE" });
 });
+
+test("map cooldown survives reload across both RPS routes, with free continuation and one paid rematch", async () => {
+  const siteId = "antokiba_rps";
+  const { api, store, tick } = hunter({
+    coins: 150, book: { islandMap: { unlocked: true, gateVersion: 2, unlockedSites: [siteId] } }, random: () => 0.05,
+  });
+  await api("map/rps-start", post());
+  const draw = await api("map/rps-play", post({ hand: "rock" }));
+  assert.equal(draw.match.drawsInRound, 1);
+  const resumed = await api("map/minigame-start", post({ siteId }));
+  assert.deepEqual(resumed.match, draw.match);
+  assert.equal(resumed.coinDelta, 0);
+  const loss = await api("map/rps-play", post({ hand: "scissors" }));
+  assert.equal(loss.match.status, "eliminated");
+  const reloaded = createLocalGameApi({ store, now: () => NOW });
+  await assert.rejects(reloaded("map/minigame-play", post({ siteId, choice: "rock" })), { code: "MAP_MATCH_INACTIVE" });
+  await assert.rejects(reloaded("map/minigame-start", post({ siteId })), { code: "MAP_COOLDOWN" });
+  const retry = { siteId, retryFinishedAt: loss.match.finishedAt, expectedCost: 50 };
+  const paid = await reloaded("map/minigame-start", post(retry));
+  assert.equal(paid.coinDelta, -50);
+  await assert.rejects(api("map/rps-start", post(retry)), { code: "MAP_RETRY_STALE" });
+  assert.equal((await api("auth/me")).coins, 100);
+  tick(2000);
+  await api("map/rps-play", post({ hand: "scissors" }));
+  await assert.rejects(api("map/rps-start", post(retry)), { code: "MAP_RETRY_STALE" });
+  tick(10 * MIN - 1);
+  await assert.rejects(api("map/rps-start", post()), { code: "MAP_COOLDOWN" });
+  tick(1);
+  const free = await api("map/rps-start", post());
+  assert.equal(free.coinDelta, 0);
+  assert.equal(free.match.round, 1);
+  assert.equal(free.session.bookState.islandMap.rps.matchesPlayed, 3);
+});
+
+test("an already discovered landmark cannot return through a saved journey or an explicit event ID", async () => {
+  const unlockedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"];
+  const { api } = hunter({
+    random: () => 0.1,
+    collection: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [String(i + 1).padStart(3, "0") + "|normal", 1])),
+    book: {
+      islandMap: { unlocked: true, gateVersion: 2, unlockedSites },
+      adventure: { event: { engine: "journey", id: "dorias_triple_dice", nature: "fortune", node: "roll1" } },
+      eventGauge: {
+        ...createEmptyEventGauge(), current: 100, ready: true, nextMainStoryId: "story_antokiba_rps",
+        completedMainStoryIds: MAIN_STORY_EVENTS.filter(story => !story.unlockMapSiteId).map(story => story.id),
+      },
+    },
+  });
+  const before = await api("auth/me");
+  assert.equal(before.bookState.adventure.event, null);
+  assert.equal(before.adventure.eventGauge.nextMainStoryId, null);
+  const next = await api("events/trigger", post({ interactive: true, eventId: "dorias_triple_dice" }));
+  assert.ok(next.event?.id);
+  assert.notEqual(next.event.id, "dorias_triple_dice");
+  assert.equal(next.event.nature, "fortune");
+  assert.deepEqual(next.session.bookState.islandMap.unlockedSites, unlockedSites);
+  const resumed = await api("events/trigger", post({ interactive: true }));
+  assert.equal(resumed.event.id, next.event.id);
+});

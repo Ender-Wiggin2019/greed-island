@@ -5,6 +5,7 @@ import {
   MAIN_STORY_EVENTS,
   advanceEventProgress,
   createEmptyEventGauge,
+  findNextMainStory,
   incrementStoryPackCounter,
   journeyGaugeForPhase,
   primeEventSpotlight,
@@ -420,4 +421,68 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
   assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("limeiro_quiz"), true);
   assert.equal(trip3.gauge.nextMainStoryId, null, "all 11 main stories complete; no old chapters replay");
   assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 11);
+});
+
+test("already-unlocked map sites reconcile queued main-story milestones without blocking later stories", () => {
+  const gauge = {
+    ...createEmptyEventGauge(),
+    current: 100,
+    ready: true,
+    completedMainStoryIds: [
+      "story_02_wilds_forest",
+      "story_03_spell_shop",
+      "story_04_dorias_dice",
+      "story_05_binder_page_4",
+    ],
+  };
+  const facts = {
+    uniqueOwned: 30,
+    slotOwned: 20,
+    paidPacksCount: 40,
+    eventsDone: 12,
+    unlockedMapSiteIds: ["antokiba_rps"],
+  };
+
+  // The old queue omitted story_antokiba_rps even though its map site was
+  // already unlocked. Matching treats that chapter as consumed and proceeds
+  // to the unrelated specified-vault chapter.
+  assert.equal(findNextMainStory(gauge, facts)?.id, "story_06_specified_vault");
+
+  const state = {
+    eventGauge: gauge,
+    islandMap: { unlocked: true, unlockedSites: ["masadora_shop", "antokiba_rps"] },
+    unlockedPacks: ["relic", "spell", "dorias"],
+  };
+  const result = triggerJourneyEvent(state, {
+    facts,
+    collection: {},
+    spellsUsed: {},
+    interactive: true,
+    random: () => 0.2,
+  });
+  assert.equal(result.storyId, "story_06_specified_vault");
+  assert.equal(state.eventGauge.completedMainStoryIds.includes("story_antokiba_rps"), true);
+});
+
+test("110 Ruler Invite cannot resurrect the Limeiro map unlock encounter", () => {
+  const state = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+    },
+    islandMap: { unlocked: true, unlockedSites: ["masadora_shop", "limeiro_quiz"] },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+  };
+  const result = triggerJourneyEvent(state, {
+    facts: { uniqueOwned: 92, paidPacksCount: 220 },
+    mods: { hasRulerInvite: true },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0,
+  });
+  assert.notEqual(result.title, "利梅罗城堡 · 支配者问答盛典");
+  assert.notEqual(result.freePacks.rare, 1);
 });

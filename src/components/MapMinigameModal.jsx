@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Crown, RotateCcw, Shield, Sparkles, X } from "lucide-react";
+import { Check, Crown, Shield, Sparkles, X } from "lucide-react";
 import {
   DODGEBALL_ACTIONS,
   DODGEBALL_ROUNDS,
@@ -21,6 +21,7 @@ import {
 import { Coin, Coins } from "./Coin";
 import { IcosahedronGlyph, TrophyCupGlyph } from "./IslandGlyphs";
 import StereoDetailFace from "./StereoDetailFace";
+import MapChallengeButton from "./MapChallengeButton";
 import "../styles/island-map.css";
 
 function anchorPointOf(el) {
@@ -42,7 +43,8 @@ function anchorPointOf(el) {
  *   hasInsightBuff?: boolean,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
- *   onStart?: (siteId: string) => Promise<any>,
+ *   now?: number,
+ *   onStart?: (siteId: string, retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
  *   onPlay?: (siteId: string, choice: string, el?: any) => Promise<any>,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  *   onClose?: () => void,
@@ -54,6 +56,7 @@ export default function MapMinigameModal({
   hasInsightBuff = false,
   byId,
   coins = null,
+  now,
   onStart,
   onPlay,
   onInspectCard = null,
@@ -141,13 +144,13 @@ export default function MapMinigameModal({
     return q.options.map((o) => ({ id: o.id, title: o.text, subtitle: "" }));
   }, [siteId, status, round, match?.shieldAvailable, match?.questionIds]);
 
-  async function handleStart() {
+  async function handleStart(retry) {
     if (busy || !onStart) return;
     playClick();
     setUiPhase("resolving");
     setError("");
     try {
-      const res = await onStart(siteId);
+      const res = await onStart(siteId, retry);
       if (mountedRef.current && res?.match) setMatch(res.match);
       playPageTurn();
     } catch (err) {
@@ -392,10 +395,8 @@ export default function MapMinigameModal({
               )}
 
               <div className="rps-actions-row">
-                <button type="button" className="gi-btn" disabled={busy} onClick={handleStart}>
-                  <RotateCcw size={16} aria-hidden="true" />
-                  <span>再挑战一次</span>
-                </button>
+                <MapChallengeButton siteId={siteId} match={match} now={now} coins={coins}
+                  busy={busy} onStart={handleStart} />
                 <button
                   type="button"
                   className="gi-btn gi-btn--night"
@@ -454,10 +455,8 @@ export default function MapMinigameModal({
 
               {status === "eliminated" ? (
                 <div className="rps-actions-row">
-                  <button type="button" className="gi-btn gi-btn--lg" disabled={busy} onClick={handleStart}>
-                    <RotateCcw size={17} aria-hidden="true" />
-                    <span>零门槛重新挑战</span>
-                  </button>
+                  <MapChallengeButton siteId={siteId} match={match} now={now} coins={coins}
+                    busy={busy} onStart={handleStart} />
                   <button
                     type="button"
                     className="gi-btn gi-btn--night gi-btn--lg"

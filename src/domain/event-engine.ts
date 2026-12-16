@@ -52,6 +52,11 @@ export interface MainStoryFacts {
   storyPackCounter?: number;
   firstSpellDuelCompleted?: boolean;
   ownedCardIds?: Set<string>;
+  /**
+   * Permanent map landmarks already unlocked by their one-time journey event.
+   * This is optional so old callers and compact saves remain wire-compatible.
+   */
+  unlockedMapSiteIds?: readonly string[] | ReadonlySet<string>;
 }
 
 interface MainStoryDefinition extends MainStoryEventSpec {
@@ -80,6 +85,22 @@ function countSlotOwned(facts: MainStoryFacts): number {
     if (/^0\d\d$/.test(id)) n += 1;
   }
   return n;
+}
+
+function withMapSiteFacts(facts: MainStoryFacts, islandMap: unknown): MainStoryFacts {
+  const sites = (islandMap as { unlockedSites?: unknown } | null)?.unlockedSites;
+  if (!Array.isArray(sites) || !sites.length) return facts;
+  return { ...facts, unlockedMapSiteIds: new Set([...(facts.unlockedMapSiteIds || []), ...sites.map(String)]) };
+}
+
+/** Older saves can unlock a site without recording its chapter. Keep later chapters available. */
+function completedStoryIds(gauge: EventGauge, facts: MainStoryFacts): Set<string> {
+  const done = new Set(gauge.completedMainStoryIds);
+  const unlocked = new Set(facts.unlockedMapSiteIds);
+  for (const story of MAIN_STORY_EVENTS) {
+    if (story.unlockMapSiteId && unlocked.has(story.unlockMapSiteId)) done.add(story.id);
+  }
+  return done;
 }
 
 export const STORY_CH7_PACK_WEIGHT_TARGET = 30;
@@ -354,7 +375,7 @@ export function findNextMainStory(
   gauge: EventGauge,
   facts: MainStoryFacts,
 ): MainStoryDefinition | null {
-  const done = new Set(gauge.completedMainStoryIds);
+  const done = completedStoryIds(gauge, facts);
   for (const story of MAIN_STORY_EVENTS) {
     if (done.has(story.id)) continue;
     if (story.prereqId && !done.has(story.prereqId)) {
@@ -391,7 +412,12 @@ export function incrementStoryPackCounter(
  * Unified pure progression function supporting 101 详细岛屿地图 (-20% max threshold).
  */
 export function advanceEventProgress(
-  bookState: { eventGauge?: Partial<EventGauge> | null; stats?: { eventsDone?: number }; pendingEventPreview?: unknown },
+  bookState: {
+    eventGauge?: Partial<EventGauge> | null;
+    stats?: { eventsDone?: number };
+    pendingEventPreview?: unknown;
+    islandMap?: unknown;
+  },
   action: EventProgressAction,
   ctx: { cardsCount?: number; amount?: number; eventGaugeGain?: number; facts?: MainStoryFacts; now?: number; fullJourney?: boolean } = {},
   bookMods: { eventProgressMult?: number; eventGaugeThresholdMult?: number } = {},
@@ -401,6 +427,8 @@ export function advanceEventProgress(
     bookState.stats?.eventsDone ?? ctx.facts?.eventsDone,
     bookMods.eventGaugeThresholdMult,
   );
+  const storyFacts = ctx.facts ? withMapSiteFacts(ctx.facts, bookState.islandMap) : undefined;
+  if (storyFacts) gauge.completedMainStoryIds = [...completedStoryIds(gauge, storyFacts)];
   const wasReady = gauge.ready;
   const mult = Math.max(0.5, Number(bookMods.eventProgressMult) || 1);
 
@@ -452,8 +480,8 @@ export function advanceEventProgress(
     }
   }
   addJourneyProgress(gauge, rawGain);
-  if (ctx.facts) {
-    gauge.nextMainStoryId = findNextMainStory(gauge, ctx.facts)?.id ?? null;
+  if (storyFacts) {
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
   }
 
   bookState.eventGauge = gauge;
@@ -700,6 +728,8 @@ export function triggerJourneyEvent(
   const mods: JourneyEventMods = { ...opts.mods, activeDeck: opts.activeDeck };
   const tvAction = opts.tvAction || "auto";
   const gauge = journeyGaugeForPhase(bookState.eventGauge, opts.facts.eventsDone, mods.eventGaugeThresholdMult);
+  const storyFacts = withMapSiteFacts(opts.facts, bookState.islandMap);
+  gauge.completedMainStoryIds = [...completedStoryIds(gauge, storyFacts)];
 
   const gate = evaluateDuelGate({
     firstSpellPackOpened: bookState.firstSpellPackOpened,
@@ -758,7 +788,7 @@ export function triggerJourneyEvent(
     bookState.firstSpellDuelCompleted = true;
     if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
     bookState.adventure.battle = battle;
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     return {
       kind: "tutorial_duel",
@@ -778,7 +808,7 @@ export function triggerJourneyEvent(
   }
 
   // 2. Strictly Sequential 8-Chapter Main Story Events (always fire directly without TV delay)
-  const mainStory = !confirmingPreview ? findNextMainStory(gauge, opts.facts) : null;
+  const mainStory = !confirmingPreview ? findNextMainStory(gauge, storyFacts) : null;
   if (mainStory) {
     gauge.completedMainStoryIds = [...gauge.completedMainStoryIds, mainStory.id];
     const freePacks: Record<string, number> = {};
@@ -807,7 +837,7 @@ export function triggerJourneyEvent(
         freePacks[mainStory.rewardFreePack] = mainStory.rewardVoucherCount ?? 1;
       }
     }
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     if (opts.interactive) {
       return {
@@ -863,7 +893,7 @@ export function triggerJourneyEvent(
     const rolledNature = rollDynamicNature(random, gate, mods);
     const preview = makePreview(rolledNature, false, random);
     bookState.pendingEventPreview = preview;
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     return {
       kind: "tv_preview",
@@ -895,7 +925,7 @@ export function triggerJourneyEvent(
   const rewardMult = Math.max(1, Number(mods.eventRewardMult) || 1);
 
   if (opts.interactive && (nature === "fortune" || nature === "negative")) {
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     return {
       kind: "interactive_event",
@@ -920,7 +950,7 @@ export function triggerJourneyEvent(
         { id: "1006", variant: "normal" as const },
         { id: "1039", variant: "normal" as const },
       ];
-      gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+      gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
       bookState.eventGauge = gauge;
       const supplyRes: TriggerJourneyResult = {
         kind: "spell_supply",
@@ -981,7 +1011,7 @@ export function triggerJourneyEvent(
     );
     const npcById = NPCS as unknown as Record<string, NpcEntry>;
     const npcDef = npcById[rawBattle.npcId] || chosenNpc;
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     const bonusGift = mods.hasSignatureBoard ? 18 : 0;
     const duelRes: TriggerJourneyResult = {
@@ -1007,7 +1037,7 @@ export function triggerJourneyEvent(
 
   if (nature === "negative") {
     const tw = NEGATIVE_TWISTS[Math.floor(random() * NEGATIVE_TWISTS.length)] || NEGATIVE_TWISTS[0];
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
 
     // 073 黑暗翡翠: turn misfortune into windfall!
@@ -1071,9 +1101,12 @@ export function triggerJourneyEvent(
   }
 
   // Positive Fortune Encounter (075 Alexandrite high-variance OR 110 Ruler Invite castle quiz!)
-  if (mods.hasRulerInvite && random() < 0.25) {
+  // The castle quiz is the one-time unlock encounter for the permanent
+  // Limeiro map site; after discovery, 110 only affects ordinary fortune
+  // resolution and cannot resurrect the unlock event.
+  if (mods.hasRulerInvite && !new Set(storyFacts.unlockedMapSiteIds).has("limeiro_quiz") && random() < 0.25) {
     const coins = Math.round(CASTLE_QUIZ_EVENT.coins * rewardMult);
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     const res: TriggerJourneyResult = {
       kind: "fortune",
@@ -1097,7 +1130,7 @@ export function triggerJourneyEvent(
     const jackpot = random() < 0.72;
     const coins = jackpot ? Math.round(52 * rewardMult) : -8;
     const freePacks: Record<string, number> = jackpot ? { dorias: 1 } : {};
-    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
     const res: TriggerJourneyResult = {
       kind: "fortune",
@@ -1126,7 +1159,7 @@ export function triggerJourneyEvent(
   if (f.consumable && CARD_CATALOG.some((c) => c.id === f.consumable)) {
     grantedCards.push({ id: f.consumable, variant: "normal" });
   }
-  gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+  gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
   bookState.eventGauge = gauge;
   const res: TriggerJourneyResult = {
     kind: "fortune",

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Crown, HelpCircle, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, Crown, HelpCircle, Sparkles, X } from "lucide-react";
 import {
   ANTOKIBA_STEREO_PRIZE_CARD_ID,
   RPS_HANDS,
@@ -23,6 +23,7 @@ import {
 import { Coin, Coins } from "./Coin";
 import { RpsHandGlyph, TrophyCupGlyph } from "./IslandGlyphs";
 import StereoDetailFace from "./StereoDetailFace";
+import MapChallengeButton from "./MapChallengeButton";
 import "../styles/island-map.css";
 
 const WINDUP_CHANTS = ["最初是石头…", "猜猜——", "拳！"];
@@ -50,7 +51,8 @@ function anchorPointOf(el) {
  *   rpsStats: any,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
- *   onStart?: () => Promise<any>,
+ *   now?: number,
+ *   onStart?: (retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
  *   onPlay?: (hand: any, el?: any) => Promise<any>,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  *   onClose?: () => void,
@@ -61,6 +63,7 @@ export default function RpsTournamentModal({
   rpsStats,
   byId,
   coins = null,
+  now,
   onStart,
   onPlay,
   onInspectCard = null,
@@ -148,7 +151,7 @@ export default function RpsTournamentModal({
   const stereoAsset = useMemo(() => getParallaxCardAsset(ANTOKIBA_STEREO_PRIZE_CARD_ID), []);
   const stereoTapHint = stereoAction(ANTOKIBA_STEREO_PRIZE_CARD_ID);
 
-  async function handleStart() {
+  async function handleStart(retry) {
     if (busy || !onStart) return;
     playClick();
     setPhase("resetting");
@@ -156,7 +159,7 @@ export default function RpsTournamentModal({
     setPickedHand(null);
     setError("");
     try {
-      const res = await onStart();
+      const res = await onStart(retry);
       if (!mountedRef.current) return;
       if (res?.match) setMatch(res.match);
       playPageTurn();
@@ -513,15 +516,8 @@ export default function RpsTournamentModal({
               )}
 
               <div className="rps-actions-row">
-                <button
-                  type="button"
-                  className="gi-btn"
-                  disabled={busy}
-                  onClick={handleStart}
-                >
-                  <RotateCcw size={16} aria-hidden="true" />
-                  <span>再打一局每日卫冕赛</span>
-                </button>
+                <MapChallengeButton siteId="antokiba_rps" match={match} now={now} coins={coins}
+                  busy={busy} onStart={handleStart} />
                 <button
                   type="button"
                   className="gi-btn gi-btn--night"
@@ -685,15 +681,8 @@ export default function RpsTournamentModal({
 
               {status === "eliminated" && phase === "idle" ? (
                 <div className="rps-actions-row">
-                  <button
-                    type="button"
-                    className="gi-btn gi-btn--lg"
-                    disabled={busy}
-                    onClick={handleStart}
-                  >
-                    <RotateCcw size={17} aria-hidden="true" />
-                    <span>零门槛重新参拳</span>
-                  </button>
+                  <MapChallengeButton siteId="antokiba_rps" match={match} now={now} coins={coins}
+                    busy={busy} onStart={handleStart} />
                   <button
                     type="button"
                     className="gi-btn gi-btn--night gi-btn--lg"

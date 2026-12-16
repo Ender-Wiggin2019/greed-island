@@ -112,9 +112,10 @@ function LiveIslandMapDemo({
         islandMap={view}
         byId={CARD_CATALOG_BY_ID}
         coins={displayedCoins}
-        onStartRps={async () => {
-          const started = startAntokibaRpsMatch(mapState, Date.now());
+        onStartRps={async (retry) => {
+          const started = startAntokibaRpsMatch(mapState, Date.now(), retry, coins);
           setMapState(started.state);
+          setCoins(value => value - started.cost);
           return { match: started.match };
         }}
         onPlayRps={async (hand: RpsHand, from?: Element | DOMRect | { x: number; y: number } | null) => {
@@ -130,10 +131,11 @@ function LiveIslandMapDemo({
           }
           return res;
         }}
-        onStartMinigame={async (siteId: string) => {
+        onStartMinigame={async (siteId, retry) => {
           if (!isGenericMinigameSiteId(siteId)) return {};
-          const started = startMapMinigameMatch(mapState, siteId, { now: Date.now(), random: Math.random });
+          const started = startMapMinigameMatch(mapState, siteId, { now: Date.now(), retry, coins });
           setMapState(started.state);
+          setCoins(value => value - started.cost);
           return { match: started.match };
         }}
         onPlayMinigame={async (
@@ -193,11 +195,7 @@ function StandaloneRpsDemo({
         <button
           type="button"
           className="gi-btn"
-          onClick={() => {
-            const started = startAntokibaRpsMatch(mapState, Date.now());
-            setMapState(started.state);
-            setClosed(false);
-          }}
+          onClick={() => setClosed(false)}
         >
           重新登台
         </button>
@@ -211,9 +209,10 @@ function StandaloneRpsDemo({
       rpsStats={view.rps}
       byId={CARD_CATALOG_BY_ID}
       coins={displayedCoins}
-      onStart={async () => {
-        const started = startAntokibaRpsMatch(mapState, Date.now());
+      onStart={async (retry) => {
+        const started = startAntokibaRpsMatch(mapState, Date.now(), retry, coins);
         setMapState(started.state);
+        setCoins(value => value - started.cost);
         return { match: started.match };
       }}
       onPlay={async (hand: RpsHand, from?: Element | DOMRect | { x: number; y: number } | null) => {
@@ -248,11 +247,7 @@ function StandaloneDodgeballDemo({ autoStart = false }: { autoStart?: boolean })
         <button
           type="button"
           className="gi-btn"
-          onClick={() => {
-            const started = startMapMinigameMatch(mapState, "soufrabi_dodgeball", { now: Date.now() });
-            setMapState(started.state);
-            setClosed(false);
-          }}
+          onClick={() => setClosed(false)}
         >
           重返球场
         </button>
@@ -266,9 +261,10 @@ function StandaloneDodgeballDemo({ autoStart = false }: { autoStart?: boolean })
       byId={CARD_CATALOG_BY_ID}
       coins={displayedCoins}
       autoStart={autoStart}
-      onStart={async () => {
-        const started = startMapMinigameMatch(mapState, "soufrabi_dodgeball", { now: Date.now() });
+      onStart={async (_sid, retry) => {
+        const started = startMapMinigameMatch(mapState, "soufrabi_dodgeball", { now: Date.now(), retry, coins });
         setMapState(started.state);
+        setCoins(value => value - started.cost);
         return { match: started.match };
       }}
       onPlay={async (_sid, choice, from) => {
@@ -306,11 +302,7 @@ function StandaloneGenericMinigameDemo({
         <button
           type="button"
           className="gi-btn"
-          onClick={() => {
-            const started = startMapMinigameMatch(mapState, siteId, { now: Date.now(), random: Math.random });
-            setMapState(started.state);
-            setClosed(false);
-          }}
+          onClick={() => setClosed(false)}
         >
           重新挑战
         </button>
@@ -325,10 +317,11 @@ function StandaloneGenericMinigameDemo({
       hasInsightBuff
       byId={CARD_CATALOG_BY_ID}
       coins={displayedCoins}
-      onStart={async (sid) => {
+      onStart={async (sid, retry) => {
         if (!isGenericMinigameSiteId(sid)) return {};
-        const started = startMapMinigameMatch(mapState, sid, { now: Date.now(), random: Math.random });
+        const started = startMapMinigameMatch(mapState, sid, { now: Date.now(), retry, coins });
         setMapState(started.state);
+        setCoins(value => value - started.cost);
         return { match: started.match };
       }}
       onPlay={async (sid, choice, from) => {

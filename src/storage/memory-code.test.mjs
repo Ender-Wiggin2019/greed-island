@@ -567,7 +567,7 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
   assert.deepEqual(restoredMe.bookState.tradeShop, richBookState.tradeShop);
   assert.equal(restoredMe.bookState.islandMap.unlocked, true);
   assert.deepEqual(restoredMe.bookState.islandMap.unlockedSites, ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball"]);
-  assert.deepEqual(restoredMe.bookState.islandMap.achievements, ["antokiba_rps_champion"]);
+  assert.deepEqual(restoredMe.bookState.islandMap.achievements, ["antokiba_rps_champion", "soufrabi_dodgeball_king"]);
   assert.equal(restoredMe.bookState.islandMap.rps.bestStreak, 7);
   assert.equal(restoredMe.bookState.islandMap.minigames.soufrabi_dodgeball.wins, 3);
   assert.deepEqual(restoredMe.bookState.gmUnlocked, ["-003", "-002"]);

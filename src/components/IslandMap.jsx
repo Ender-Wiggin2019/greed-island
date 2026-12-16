@@ -10,6 +10,7 @@ import {
   MilestoneGlyph,
   TrophyCupGlyph,
 } from "./IslandGlyphs";
+import MapChallengeButton from "./MapChallengeButton";
 import { AntokibaScene } from "./TradeShop";
 import RpsTournamentModal from "./RpsTournamentModal";
 import DodgeballArenaModal from "./DodgeballArenaModal";
@@ -18,17 +19,18 @@ import "../styles/island-map.css";
 
 /**
  * Greed Island Adventure World Map Page (`#map`).
- * Unlocked permanently once any of the 4 Rare Journey Events fires (or #101 Detailed Island Map).
+ * Revealed by the first landmark encounter on the journey.
  * Every Rare Event unlocks its own playable permanent minigame, canon card, and achievement!
  *
  * @param {{
  *   islandMap: any,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
+ *   now?: number,
  *   initialSiteId?: string | null,
- *   onStartRps?: () => Promise<any>,
+ *   onStartRps?: (retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
  *   onPlayRps?: (hand: any, el?: any) => Promise<any>,
- *   onStartMinigame?: (siteId: string) => Promise<any>,
+ *   onStartMinigame?: (siteId: string, retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
  *   onPlayMinigame?: (siteId: string, choice: string, el?: any) => Promise<any>,
  *   onOpenShop?: () => void,
  *   onOpenTradeShop?: () => void,
@@ -39,6 +41,7 @@ export default function IslandMap({
   islandMap,
   byId,
   coins = null,
+  now,
   initialSiteId = null,
   onStartRps,
   onPlayRps,
@@ -48,7 +51,7 @@ export default function IslandMap({
   onOpenTradeShop,
   onInspectCard = null,
 }) {
-  const { t } = useI18n();
+  const { t, tx } = useI18n();
   const sites = islandMap?.sites || ISLAND_MAP_SITES.map((s) => ({ ...s, discovered: true, completed: false, wins: 0, activeMatch: null }));
   const defaultSiteId = useMemo(() => {
     if (initialSiteId && sites.some((s) => s.id === initialSiteId)) return initialSiteId;
@@ -59,6 +62,7 @@ export default function IslandMap({
   const [selectedId, setSelectedId] = useState(defaultSiteId);
   const [openModalSiteId, setOpenModalSiteId] = useState(null);
   const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState(null);
 
   useEffect(() => {
     if (initialSiteId && sites.some((s) => s.id === initialSiteId)) {
@@ -98,24 +102,27 @@ export default function IslandMap({
     event.currentTarget.src = displayURL(site.artCardId || "1005", "normal");
   };
 
-  async function launchMinigame(site) {
+  async function launchMinigame(site, retry) {
     if (launching || !site || !site.discovered) return;
     playClick();
     setLaunching(true);
+    setLaunchError(null);
     try {
       if (site.id === "antokiba_rps") {
         if (!rps.activeMatch || rps.activeMatch.status !== "active") {
-          if (onStartRps) await onStartRps();
-          else if (onStartMinigame) await onStartMinigame("antokiba_rps");
+          if (onStartRps) await onStartRps(retry);
+          else if (onStartMinigame) await onStartMinigame("antokiba_rps", retry);
         }
         setOpenModalSiteId("antokiba_rps");
       } else if (isGenericMinigameSiteId(site.id)) {
         const cur = islandMap?.minigames?.[site.id]?.activeMatch;
         if (!cur || cur.status !== "active") {
-          if (onStartMinigame) await onStartMinigame(site.id);
+          if (onStartMinigame) await onStartMinigame(site.id, retry);
         }
         setOpenModalSiteId(site.id);
       }
+    } catch (error) {
+      setLaunchError({ id: site.id, message: error.message });
     } finally {
       setLaunching(false);
     }
@@ -363,7 +370,7 @@ export default function IslandMap({
                   <div className="imap-prize-box">
                     <div className="imap-prize-box-head">
                       <span>已制霸 · 试炼藏品已收录</span>
-                      <span>{selectedSite.wins > 0 ? `累计通关 ${selectedSite.wins} 次` : "可随时再次挑战"}</span>
+                      <span>{selectedSite.wins > 0 ? `累计通关 ${selectedSite.wins} 次` : "已通关"}</span>
                     </div>
                     <ul className="imap-prize-list">
                       <li>
@@ -381,21 +388,29 @@ export default function IslandMap({
                 <p className="imap-detail-lore">{t(selectedSite.canonNote)}</p>
 
                 {selectedSite.status === "minigame" ? (
-                  <button
-                    type="button"
-                    className="gi-btn gi-btn--lg imap-detail-cta"
-                    disabled={launching}
-                    onClick={() => void launchMinigame(selectedSite)}
-                  >
-                    <Sparkles size={17} aria-hidden="true" />
-                    <span>
-                      {selectedSite.activeMatch?.status === "active"
-                        ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : selectedSite.id === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)} 轮挑战`
-                        : selectedSite.completed
-                          ? `再次挑战 · ${t(selectedSite.badgeLabel)}`
-                          : selectedSite.actionLabel}
-                    </span>
-                  </button>
+                  <div className="imap-entry">
+                    {launchError?.id === selectedSite.id && <p className="rps-error" role="alert">{tx(launchError.message)}</p>}
+                    {!selectedSite.activeMatch && <small>{t("每局结束后休整 10 分钟，可付费加赛。")}</small>}
+                    <MapChallengeButton
+                      key={selectedSite.id}
+                      siteId={selectedSite.id}
+                      match={selectedSite.activeMatch}
+                      now={now}
+                      coins={coins}
+                      busy={launching}
+                      className="gi-btn--lg imap-detail-cta"
+                      onStart={retry => void launchMinigame(selectedSite, retry)}
+                    >
+                      <Sparkles size={17} aria-hidden="true" />
+                      <span>
+                        {selectedSite.activeMatch?.status === "active"
+                          ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : selectedSite.id === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)} 轮挑战`
+                          : selectedSite.activeMatch
+                            ? t("免费再战")
+                            : t(selectedSite.actionLabel)}
+                      </span>
+                    </MapChallengeButton>
+                  </div>
                 ) : (
                   <button
                     type="button"
@@ -487,7 +502,8 @@ export default function IslandMap({
           rpsStats={rps}
           byId={byId}
           coins={coins}
-          onStart={onStartRps || (() => onStartMinigame?.("antokiba_rps"))}
+          now={now}
+          onStart={onStartRps || (retry => onStartMinigame?.("antokiba_rps", retry))}
           onPlay={onPlayRps || ((hand, el) => onPlayMinigame?.("antokiba_rps", hand, el))}
           onInspectCard={onInspectCard}
           onClose={() => setOpenModalSiteId(null)}
@@ -499,6 +515,7 @@ export default function IslandMap({
           match={islandMap?.minigames?.soufrabi_dodgeball?.activeMatch}
           byId={byId}
           coins={coins}
+          now={now}
           onStart={onStartMinigame}
           onPlay={onPlayMinigame}
           onInspectCard={onInspectCard}
@@ -515,6 +532,7 @@ export default function IslandMap({
           hasInsightBuff={Boolean(islandMap?.hasInsightBuff)}
           byId={byId}
           coins={coins}
+          now={now}
           onStart={onStartMinigame}
           onPlay={onPlayMinigame}
           onInspectCard={onInspectCard}

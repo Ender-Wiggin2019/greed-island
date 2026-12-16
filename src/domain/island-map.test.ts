@@ -12,6 +12,10 @@ import {
   LIMEIRO_QUIZ_BANK,
   LIMEIRO_QUIZ_ROUNDS,
   MAP_MINIGAME_SITE_IDS,
+  MAP_RETRY_INTERVAL_MS,
+  mapRetryOffer,
+  startMapMinigameMatch,
+  playMapMinigameStep,
   RARE_EVENT_TO_MAP_SITE,
   RPS_OPPONENTS,
   RPS_TOTAL_ROUNDS,
@@ -115,7 +119,7 @@ const EIGHT_ROUND_WIN_SCRIPT: ReadonlyArray<{ hand: "rock" | "scissors" | "paper
 ];
 
 test("Antokiba Daily RPS replays draws, eliminates on loss, and crowns 8-round champion with unique 083 stereo card", () => {
-  const started = startAntokibaRpsMatch(null, 1_760_000_000_000);
+  const started = startAntokibaRpsMatch(unlockIslandMapState(null, 1_760_000_000_000, "antokiba_rps"), 1_760_000_000_000);
   let curState = started.state;
   assert.equal(started.match.totalRounds, 8);
 
@@ -147,8 +151,9 @@ test("Antokiba Daily RPS replays draws, eliminates on loss, and crowns 8-round c
   assert.equal(lastRes.reward?.stereoCardId, ANTOKIBA_STEREO_PRIZE_CARD_ID);
   assert.equal(ANTOKIBA_STEREO_PRIZE_CARD_ID, "083");
 
-  const fresh = startAntokibaRpsMatch(lastRes.state, 1_760_000_020_000);
-  const lost = playAntokibaRpsRound(fresh.state, "scissors", { random: () => 0.05, now: 1_760_000_021_000 });
+  assert.throws(() => startAntokibaRpsMatch(lastRes.state, 1_760_000_020_000), { code: "MAP_COOLDOWN" });
+  const fresh = startAntokibaRpsMatch(lastRes.state, 1_760_000_020_000 + MAP_RETRY_INTERVAL_MS);
+  const lost = playAntokibaRpsRound(fresh.state, "scissors", { random: () => 0.05, now: 1_760_000_021_000 + MAP_RETRY_INTERVAL_MS });
   assert.equal(lost.roundResult.result, "lose");
   assert.equal(lost.match.status, "eliminated");
 });
@@ -159,7 +164,8 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
   // Player ALREADY owns normal 083 Sword of Truth and 025 alt -> Antokiba still awards unique map-exclusive 083 stereo!
   let collection: Record<string, number> = { "022|normal": 1, "083|normal": 1, "025|alt": 1 };
   let coins = 50;
-  const now = 1_760_000_000_000;
+  let now = 1_760_000_000_000;
+  bookState.islandMap = unlockIslandMapState(null, now, "all");
 
   const call = (route: string, body: Record<string, unknown>, randomVal = 0.05): Record<string, any> => {
     const out: Record<string, any> = applyAdventureAction(route, body, {
@@ -191,6 +197,7 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
 
   // Repeat RPS win -> +25 coins, no duplicate card
   const coinsBeforeRepeat = coins;
+  now += MAP_RETRY_INTERVAL_MS;
   call("map/rps-start", {});
   let rpsRepeat: Record<string, any> = {};
   for (const step of EIGHT_ROUND_WIN_SCRIPT) {
@@ -276,4 +283,63 @@ test("RPS hints are strongly reliable and owning 1015/011 insight boosts hinted-
     pickOpponentRpsHand({ round: 8, drawsInRound: 1, lastPlayerHand: "rock" }, () => 0.8, { hasInsightBuff: true }),
     "scissors",
   );
+});
+
+test("each venue cools down after a loss; the same round can resume but never reroll", () => {
+  const now = 1_800_000_000_000;
+  const all = unlockIslandMapState(null, now, "all");
+  const other = unlockIslandMapState(null, now, "antokiba_rps");
+  assert.throws(() => startMapMinigameMatch(other, "dorias_casino"), { code: "MAP_SITE_LOCKED" });
+  assert.throws(() => startAntokibaRpsMatch(null, now), { code: "MAP_SITE_LOCKED" });
+  assert.throws(() => playAntokibaRpsRound(all, "rock"), { code: "MAP_MATCH_INACTIVE" });
+  for (const siteId of ["soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"] as const) {
+    const started = startMapMinigameMatch(all, siteId, { now, random: () => 0.1 });
+    const resume = startMapMinigameMatch(started.state, siteId, { now: now + 100, random: () => 0.9 });
+    assert.deepEqual(resume.match, started.match);
+    assert.equal(resume.state.minigames[siteId]?.plays, 1);
+    assert.equal(resume.cost, 0);
+    const question = LIMEIRO_QUIZ_BANK.find(q => q.id === started.match.questionIds[0]);
+    const choice = siteId === "soufrabi_dodgeball" ? "defeat" : siteId === "dorias_casino"
+      ? "bold_roll" : question!.options.find(o => o.id !== question!.answerId)!.id;
+    const lost = playMapMinigameStep(started.state, siteId, choice, { now, random: () => 0.99 });
+    assert.equal(lost.match.status, "eliminated");
+    assert.throws(() => playMapMinigameStep(lost.state, siteId, choice, { now }), { code: "MAP_MATCH_INACTIVE" });
+    const offer = mapRetryOffer(siteId, lost.match, now)!;
+    assert.equal(offer.freeAt, now + 600_000);
+    assert.equal(offer.cost, siteId === "dorias_casino" ? 80 : 60);
+    assert.ok(offer.cost > ANTOKIBA_REPEAT_WIN_COINS);
+    assert.throws(() => startMapMinigameMatch(lost.state, siteId, { now: offer.freeAt - 1 }), { code: "MAP_COOLDOWN" });
+    assert.equal(startAntokibaRpsMatch(lost.state, now).cost, 0, "cooldown belongs only to the finished site");
+    const retry = { retryFinishedAt: now, expectedCost: offer.cost };
+    assert.throws(() => startMapMinigameMatch(lost.state, siteId, { now, retry, coins: 0 }), { code: "INSUFFICIENT_COINS" });
+    assert.throws(() => startMapMinigameMatch(lost.state, siteId, {
+      now, retry: { ...retry, expectedCost: 1 }, coins: 100,
+    }), { code: "MAP_RETRY_STALE" });
+    const paid = startMapMinigameMatch(lost.state, siteId, { now, retry, coins: 100 });
+    assert.equal(paid.cost, offer.cost);
+    assert.equal(paid.state.minigames[siteId]?.plays, 2);
+    assert.equal(paid.match.status, "active");
+    assert.equal(startMapMinigameMatch(lost.state, siteId, { now: offer.freeAt, retry }).cost, 0);
+    assert.equal(startMapMinigameMatch(lost.state, siteId, { now: offer.freeAt }).cost, 0);
+  }
+});
+
+test("historic wins restore map marks without granting first-clear rewards again", () => {
+  const now = 1_800_000_000_000;
+  const map = unlockIslandMapState(null, now, "all");
+  map.rps.championships = 1;
+  map.minigames.soufrabi_dodgeball = { wins: 2, plays: 3, activeMatch: null };
+  const view = buildIslandMapView(map);
+  assert.deepEqual(view.achievements.filter(a => a.earned).map(a => a.id), [
+    "antokiba_rps_champion", "soufrabi_dodgeball_king",
+  ]);
+  const siteId = "soufrabi_dodgeball";
+  const started = startMapMinigameMatch(map, siteId, { now });
+  const first = playMapMinigameStep(started.state, siteId, "wave_clear", { now });
+  const second = playMapMinigameStep(first.state, siteId, "wave_clear", { now });
+  const win = playMapMinigameStep(second.state, siteId, "wave_clear", { now });
+  assert.equal(win.reward?.firstTimeChampion, false);
+  assert.equal(win.reward?.canonCardId, null);
+  assert.equal(win.reward?.coins, ANTOKIBA_REPEAT_WIN_COINS);
+  assert.throws(() => startMapMinigameMatch(win.state, siteId, { now }), { code: "MAP_COOLDOWN" });
 });

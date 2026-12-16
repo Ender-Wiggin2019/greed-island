@@ -1805,7 +1805,8 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (!unlocked && (int(ctx.bookState.stats?.eventsDone) < 8 || ctx.owned.size < 24)) return 0;
       if (int(ctx.bookState.stats?.eventsDone) < 5) return 0;
       const discovered = Boolean(ctx.bookState.islandMap?.unlockedSites?.includes("dorias_casino"));
-      return discovered ? 8 : 14;
+      // This encounter is the one-time unlock for the permanent map casino.
+      return discovered ? 0 : 14;
     },
     renderNode(state, ctx) {
       const markBest = hasActiveCard(ctx, "011");
@@ -2561,13 +2562,8 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     useParallax: false,
     steps: 1,
     // First unlock is driven strictly by true-endgame Main Story Chapter `story_limeiro_quiz` (never early-game).
-    // Once discovered, the royal banquet can still reappear occasionally (more often when 110 Invitation is active).
-    weight: (ctx) => {
-      const discovered = Boolean(ctx.bookState.islandMap?.unlockedSites?.includes("limeiro_quiz"));
-      if (!discovered) return 0;
-      if (hasActiveCard(ctx, "110") || ctx.mods?.hasRulerInvite) return 14;
-      return 5;
-    },
+    // This encounter is the one-time unlock for the permanent map quiz.
+    weight: () => 0,
     renderNode(_state, ctx) {
       const markBest = hasActiveCard(ctx, "011");
       const hasParse = spellCopiesLeft(ctx, "1031") > 0;
@@ -4155,6 +4151,26 @@ function resolveMainStoryChoice(
 
 /* ---------- Selection Engine (Tiered Pool + Anti-Repeat + Rare Pity) ---------- */
 
+/** Map unlocks are one-time introductions; replay is available at the permanent site. */
+function isMapUnlockEventConsumed(bookState: JourneyBookStateLike, eventId: string): boolean {
+  const siteId = RARE_EVENT_TO_MAP_SITE[eventId];
+  return Boolean(siteId && bookState.islandMap?.unlockedSites?.includes(siteId));
+}
+
+/**
+ * Identifies a queued one-time map unlock event that has already been
+ * consumed. Kept pure so callers can clear stale persisted events before
+ * rendering or selecting the next encounter.
+ */
+export function isConsumedMapJourneyEvent(state: unknown, bookState: JourneyBookStateLike): boolean {
+  if (!isJourneyEventState(state)) return false;
+  if (isMapUnlockEventConsumed(bookState, state.id)) return true;
+  const delegateId = state.nature === "story" && state.storyId
+    ? STORY_DELEGATE_EVENT_ID[state.storyId] || null
+    : null;
+  return Boolean(delegateId && isMapUnlockEventConsumed(bookState, delegateId));
+}
+
 function pickDynamicJourneyEventMeta(
   nature: "fortune" | "negative",
   ctx: JourneyEventCtx,
@@ -4164,7 +4180,11 @@ function pickDynamicJourneyEventMeta(
   const sinceRare = int(adv.journeySinceRare);
   const wantPityRare = nature === "fortune" && sinceRare >= 4;
 
-  const basePool = DYNAMIC_EVENTS.filter((e) => e.nature === nature);
+  // Apply eligibility before pity and anti-repeat. A zero-weight story-only
+  // introduction must never enter the random pool, even as a fallback.
+  const basePool = DYNAMIC_EVENTS.filter(
+    (e) => e.nature === nature && !isMapUnlockEventConsumed(ctx.bookState, e.id) && e.weight(ctx) > 0,
+  );
   let pool = basePool.filter((e) => !recent.has(e.id));
   if (pool.length === 0) pool = basePool;
 
@@ -4173,9 +4193,10 @@ function pickDynamicJourneyEventMeta(
     if (highTier.length > 0) pool = highTier;
   }
 
-  const eligible = pool.filter((ev) => ev.weight(ctx) > 0);
-  const finalPool = eligible.length > 0 ? eligible : pool;
-  const weighted = finalPool.map((ev) => {
+  if (pool.length === 0) {
+    throw Object.assign(new Error("当前没有可用的旅途事件"), { code: "NO_JOURNEY_EVENT", status: 409 });
+  }
+  const weighted = pool.map((ev) => {
     let w = Math.max(1, ev.weight(ctx));
     if ((ev.tier === "rare" || ev.tier === "legendary") && hasActiveCard(ctx, "010")) {
       w *= 1.8;
@@ -4214,7 +4235,11 @@ export function startJourneyStoryEvent(
 
   if (opts.nature === "story" && opts.storyId) {
     const delegateId = STORY_DELEGATE_EVENT_ID[opts.storyId] || null;
-    const delegateMeta = delegateId ? DYNAMIC_BY_ID.get(delegateId) || null : null;
+    // If a legacy caller still asks for an already-consumed map unlock story,
+    // keep the chapter reward wrapper but do not resurrect the map encounter.
+    const delegateMeta = delegateId && !isMapUnlockEventConsumed(opts.ctx.bookState, delegateId)
+      ? DYNAMIC_BY_ID.get(delegateId) || null
+      : null;
     const vis = STORY_CHAPTER_VISUALS[opts.storyId] || { cardId: "022", useParallax: false, mood: "story" as const };
     const state: JourneyEventState = {
       engine: "journey",
@@ -4238,9 +4263,10 @@ export function startJourneyStoryEvent(
     return state;
   }
 
-  const meta =
-    (opts.eventId && DYNAMIC_BY_ID.get(opts.eventId)) ||
-    pickDynamicJourneyEventMeta(opts.nature === "negative" ? "negative" : "fortune", opts.ctx);
+  const requestedMeta = opts.eventId ? DYNAMIC_BY_ID.get(opts.eventId) || null : null;
+  const meta = requestedMeta && !isMapUnlockEventConsumed(opts.ctx.bookState, requestedMeta.id)
+    ? requestedMeta
+    : pickDynamicJourneyEventMeta(opts.nature === "negative" ? "negative" : "fortune", opts.ctx);
 
   const recent = Array.isArray(adv.recentJourneyIds) ? [...adv.recentJourneyIds] : [];
   recent.push(meta.id);
@@ -4280,10 +4306,16 @@ export function buildJourneyEventView(
 ): JourneyEventView | null {
   if (!isJourneyEventState(state)) return null;
 
+  // Queued events from older saves can outlive the site unlock that consumed
+  // them. Drop those stale states before they can be rendered or rewarded.
+  if (isConsumedMapJourneyEvent(state, ctx.bookState)) return null;
+
   if (state.nature === "story") {
     const story = MAIN_STORY_EVENTS.find((m) => m.id === state.storyId) || MAIN_STORY_EVENTS[0];
     const delegateId = state.storyId ? STORY_DELEGATE_EVENT_ID[state.storyId] : null;
-    const delegateMeta = delegateId ? DYNAMIC_BY_ID.get(delegateId) || null : null;
+    const delegateMeta = delegateId && !isMapUnlockEventConsumed(ctx.bookState, delegateId)
+      ? DYNAMIC_BY_ID.get(delegateId) || null
+      : null;
     const rendered = delegateMeta ? delegateMeta.renderNode(state, ctx) : renderMainStoryNode(state, ctx);
     return {
       engine: "journey",
@@ -4375,7 +4407,9 @@ export function resolveJourneyEventChoice(
   let res: { won: boolean | null; stamp?: string | null; nextNode?: string | null; battle?: Record<string, unknown> | null };
   if (raw.nature === "story") {
     const delegateId = raw.storyId ? STORY_DELEGATE_EVENT_ID[raw.storyId] : null;
-    const delegateMeta = delegateId ? DYNAMIC_BY_ID.get(delegateId) || null : null;
+    const delegateMeta = delegateId && !isMapUnlockEventConsumed(bookState, delegateId)
+      ? DYNAMIC_BY_ID.get(delegateId) || null
+      : null;
     res = delegateMeta
       ? delegateMeta.resolveChoice(raw, choice.id, input.targetCardId ?? null, ctx, delta)
       : resolveMainStoryChoice(raw, choice.id, input.targetCardId ?? null, ctx, delta);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Crown, Heart, Play, RotateCcw, Shield, Sparkles, Wind, X, Zap } from "lucide-react";
+import { Crown, Heart, Play, Shield, Sparkles, Wind, X, Zap } from "lucide-react";
 import { getMapSiteSpec } from "../domain/island-map.ts";
 import { displayURL } from "../game";
 import { prefersReducedMotion } from "../utils/coin-fx";
@@ -16,6 +16,7 @@ import {
 import { Coin, Coins } from "./Coin";
 import { TrophyCupGlyph } from "./IslandGlyphs";
 import StereoDetailFace from "./StereoDetailFace";
+import MapChallengeButton from "./MapChallengeButton";
 import "../styles/island-map.css";
 
 /* ============================================================================
@@ -115,8 +116,9 @@ function createInitialSim(startWave = 1) {
  *   match: any,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
+ *   now?: number,
  *   autoStart?: boolean,
- *   onStart?: (siteId: string) => Promise<any>,
+ *   onStart?: (siteId: string, retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
  *   onPlay?: (siteId: string, choice: string, el?: any) => Promise<any>,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  *   onClose?: () => void,
@@ -126,6 +128,7 @@ export default function DodgeballArenaModal({
   match: initialMatch,
   byId,
   coins = null,
+  now,
   autoStart = false,
   onStart,
   onPlay,
@@ -249,7 +252,7 @@ export default function DodgeballArenaModal({
   }, []);
 
   const beginPlaying = useCallback(
-    async (freshStart = false) => {
+    async (freshStart = false, retry) => {
       if (busy) return;
       playClick();
       setError("");
@@ -258,7 +261,7 @@ export default function DodgeballArenaModal({
         if (onStart) {
           setBusy(true);
           try {
-            const res = await onStart("soufrabi_dodgeball");
+            const res = await onStart("soufrabi_dodgeball", retry);
             if (!mountedRef.current) return;
             if (res?.match) {
               setMatch(res.match);
@@ -1264,10 +1267,8 @@ export default function DodgeballArenaModal({
               )}
 
               <div className="rps-actions-row">
-                <button type="button" className="gi-btn" disabled={busy} onClick={() => void beginPlaying(true)}>
-                  <RotateCcw size={16} aria-hidden="true" />
-                  <span>再打一局躲避球</span>
-                </button>
+                <MapChallengeButton siteId="soufrabi_dodgeball" match={match} now={now} coins={coins}
+                  busy={busy} onStart={retry => void beginPlaying(true, retry)} />
                 <button
                   type="button"
                   className="gi-btn gi-btn--night"
@@ -1363,15 +1364,8 @@ export default function DodgeballArenaModal({
                       撑到第 {hud.wave} 波 · 极限擦弹 {hud.grazes} 次。看准红线走位，迎击金色机会球即可反杀磊札！
                     </p>
                     <div className="rps-actions-row">
-                      <button
-                        type="button"
-                        className="gi-btn gi-btn--lg"
-                        disabled={busy}
-                        onClick={() => void beginPlaying(true)}
-                      >
-                        <RotateCcw size={17} aria-hidden="true" />
-                        <span>再来一局</span>
-                      </button>
+                      <MapChallengeButton siteId="soufrabi_dodgeball" match={match} now={now} coins={coins}
+                        busy={busy} onStart={retry => void beginPlaying(true, retry)} />
                       <button
                         type="button"
                         className="gi-btn gi-btn--night gi-btn--lg"

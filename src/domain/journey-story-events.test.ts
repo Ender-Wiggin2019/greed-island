@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   JOURNEY_STORY_EVENT_IDS,
   buildJourneyEventView,
+  isConsumedMapJourneyEvent,
   resolveJourneyEventChoice,
   startJourneyStoryEvent,
   type JourneyBookStateLike,
@@ -13,7 +14,15 @@ import {
 } from "./journey-story-events.ts";
 import { CARD_CATALOG, CARD_CATALOG_BY_ID } from "./cards-catalog.ts";
 import { MAIN_STORY_EVENTS, createEmptyEventGauge } from "./event-engine.ts";
+import { createEmptyIslandMapState } from "./island-map.ts";
 import { applyAdventureAction, buildAdventureView, emptyBookState } from "../adventure-actions.js";
+
+const RARE_MAP_EVENT_IDS = new Set([
+  "antokiba_rps_invite",
+  "soufrabi_lighthouse_dodgeball",
+  "dorias_triple_dice",
+  "ruler_banquet",
+]);
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const ART_DIR = path.join(REPO_ROOT, "public", "art", "island");
@@ -495,4 +504,71 @@ test("antokiba_rps_invite and every rare journey event unlock the Island Map & m
     assert.equal(res.outcome.unlockedSiteId, sc.siteId);
     assert.ok(ctx.bookState.islandMap?.unlockedSites.includes(sc.siteId));
   }
+});
+
+test("consumed map unlock events are excluded from forced/random matching and stale queued states", () => {
+  const consumedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"];
+  const base = makeCtx();
+  const ctx = makeCtx({
+    bookState: {
+      ...base.bookState,
+      islandMap: { ...createEmptyIslandMapState(), unlocked: true, unlockedSites: consumedSites },
+    },
+  });
+
+  // Explicit event IDs must not bypass the one-time map-event gate.
+  const forcedDice = startJourneyStoryEvent(ctx.bookState, {
+    nature: "fortune",
+    eventId: "dorias_triple_dice",
+    ctx,
+  });
+  assert.equal(RARE_MAP_EVENT_IDS.has(forcedDice.id), false);
+
+  const forcedQuiz = startJourneyStoryEvent(ctx.bookState, {
+    nature: "fortune",
+    eventId: "ruler_banquet",
+    ctx,
+  });
+  assert.equal(RARE_MAP_EVENT_IDS.has(forcedQuiz.id), false);
+
+  // Random matching must apply the same filter even when anti-repeat falls
+  // back to the full pool.
+  for (let i = 0; i < 12; i += 1) {
+    const state = startJourneyStoryEvent(ctx.bookState, {
+      nature: "fortune",
+      ctx: { ...ctx, random: () => 0.999 },
+    });
+    assert.equal(RARE_MAP_EVENT_IDS.has(state.id), false, `consumed ${state.id} must not be selected`);
+  }
+
+  // An old queued event is recognized as consumed without rendering it.
+  const staleState = {
+    engine: "journey" as const,
+    id: "dorias_triple_dice",
+    node: "roll1",
+    step: 1,
+    steps: 3,
+    nature: "fortune" as const,
+    tier: "rare" as const,
+    mood: "casino" as const,
+    cardId: "025",
+    useParallax: false,
+    featuredCardId: null,
+    flags: [],
+    startedAt: ctx.now,
+    seed: 1,
+  };
+  ctx.bookState.adventure!.event = staleState;
+  assert.equal(isConsumedMapJourneyEvent(staleState, ctx.bookState), true);
+  assert.equal(buildJourneyEventView(staleState, ctx), null);
+  assert.equal(ctx.bookState.adventure!.event, staleState, "view construction stays pure");
+});
+
+test("rare pity never selects locked or story-only map events when both legends were recent", () => {
+  const ctx = makeCtx({ random: () => 0.999 });
+  ctx.bookState.stats = { eventsDone: 1 };
+  ctx.bookState.adventure!.journeySinceRare = 5;
+  ctx.bookState.adventure!.recentJourneyIds = ["golden_codex_rubbing", "angel_grace"];
+  const event = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", ctx });
+  assert.equal(RARE_MAP_EVENT_IDS.has(event.id), false);
 });

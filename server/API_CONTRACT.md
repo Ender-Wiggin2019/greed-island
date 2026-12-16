@@ -134,6 +134,23 @@ Returns `{ "openings": [...] }`, newest first. Each opening includes its pack
 metadata (including the recorded `cost` and `cardsPerPack`), drawn cards, cost,
 and `createdAt`. Starter entries also report `welcomeReward`.
 
+## Island map challenges
+
+Journey encounters discover individual venues once. Both
+`/api/map/minigame-start` and `/api/map/minigame-play` take `siteId`.
+The Antokiba aliases `/api/map/rps-start` and `/api/map/rps-play` share the
+same saved match. Play requires an active match. Starting an active match
+resumes it for free.
+
+Each venue has its own ten-minute wait from the match's `finishedAt` timestamp
+after a win or a loss. Before `freeAt`, an ordinary start returns HTTP 409
+with `MAP_COOLDOWN`. To pay for an immediate rematch, send `retryFinishedAt`
+(the finished match's timestamp in milliseconds), `expectedCost` and
+`expectedUserId` with the start request. Antokiba costs 50 coins, Soufrabi
+and Limeiro cost 60 each, and Dorias costs 80. A mismatched match or price
+returns `MAP_RETRY_STALE`. Once the wait expires, the same match can be
+retried for free. Neither a draw nor a shielded roll ends a match.
+
 ## Antokiba Trade Shop
 
 The island map unlocks both shops. The following POST routes return the usual

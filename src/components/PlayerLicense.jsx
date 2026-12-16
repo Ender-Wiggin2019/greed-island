@@ -16,6 +16,7 @@ import {
 import { getStoryTheme } from "../utils/story-themes";
 import { playAffixSelect, playClick } from "../utils/sound";
 import { stereoFinishName } from "../utils/stereo-motion.js";
+import { normalizeIslandMapAchievementIds } from "../utils/map-achievements.js";
 import StereoThumbnail from "./StereoThumbnail";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-ui-book.js";
@@ -443,7 +444,7 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
   const ownedOf = (list) => list.filter((card) => ownedCardIds.has(card.id)).length;
   const spellsOwned = ownedOf(spells);
   const slotsOwned = ownedOf(slots);
-  const mapAchSet = new Set(Array.isArray(mapAchievements) ? mapAchievements.map(String) : []);
+  const mapAchSet = normalizeIslandMapAchievementIds(mapAchievements);
   const mapMilestones = ISLAND_MAP_ACHIEVEMENTS.map((ach) => ({
     kind: ach.glyphKind,
     earned: mapAchSet.has(ach.id),

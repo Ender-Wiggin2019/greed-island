@@ -1,6 +1,19 @@
 import { registerDict, registerPatterns } from "./index.js";
 
 registerDict({
+  "免费再战": { ja: "無料で再戦", en: "Free rematch" },
+  "确认加赛": { ja: "再戦を確定", en: "Confirm rematch" },
+  "贿赂擂台裁判": { ja: "審判に袖の下", en: "Bribe the referee" },
+  "请球场管理员加班": { ja: "コートを延長", en: "Keep the court open" },
+  "给荷官塞小费": { ja: "ディーラーにチップ", en: "Tip the dealer" },
+  "请考官喝茶": { ja: "試験官にお茶をおごる", en: "Buy the examiner tea" },
+  "每局结束后休整 10 分钟，可付费加赛。": { ja: "試合終了後は10分休憩。コインですぐに再戦できます。", en: "Rest for 10 minutes after each match or pay for an immediate rematch." },
+  "先在岛屿旅途中发现这处地点。": { ja: "まず旅の途中でこの場所を発見してください。", en: "Discover this location on your journey first." },
+  "请先从地图开始一场挑战。": { ja: "まず地図から挑戦してください。", en: "Start a challenge on the map first." },
+  "对局已更新，请重新查看赛场。": { ja: "対戦が更新されました。会場を確認してください。", en: "The match has changed. Check the venue again." },
+  "这场试炼还在休整，请等待下一场或付费加赛。": { ja: "休憩中です。次の試合を待つかコインで再戦できます。", en: "Wait for your next free match or pay for a rematch." },
+  "加赛费用已更新，请重新确认。": { ja: "再戦費用が変わりました。もう一度確認してください。", en: "The rematch price changed. Please confirm again." },
+  "金币不足，请等待免费场次。": { ja: "コイン不足です。無料の試合までお待ちください。", en: "Not enough coins. Wait for your free match." },
   // =========================================================================
   // BattleStage — Hunter Card-Steal Duel
   // =========================================================================

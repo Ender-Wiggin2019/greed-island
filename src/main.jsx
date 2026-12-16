@@ -898,9 +898,10 @@ function Game({ fromTitle }) {
     const delta = Math.round(Number(res?.coinDelta) || 0);
     if (res?.session) {
       // A background auth/me started before issuance must not restore the blank form.
-      if (route === "intro/register" || route.startsWith("trade/")) syncSeq.current++;
+      if (route === "intro/register" || route.startsWith("trade/") || route.startsWith("map/")) syncSeq.current++;
       acceptSession(res.session);
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from) });
+      if (delta < 0 && route.startsWith("map/")) playCoinSpend();
     } else {
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from), addToBalance: true });
       void refresh().catch(() => {});
@@ -1092,21 +1093,17 @@ function Game({ fromTitle }) {
       adventureCall("event/choose", { choiceId, ...(targetCardId ? { targetCardId } : {}) }, from),
     [adventureCall],
   );
-  const startRpsMatch = useCallback(
-    () => adventureCall("map/rps-start", {}, null, { quiet: true }),
-    [adventureCall],
+  const mapCall = useCallback(
+    (route, body, from = null) => adventureCall(route, { ...body, expectedUserId: session?.user?.id }, from, { quiet: true }),
+    [adventureCall, session?.user?.id],
   );
-  const playRpsRound = useCallback(
-    (hand, from) => adventureCall("map/rps-play", { hand }, from, { quiet: true }),
-    [adventureCall],
-  );
+  const startRpsMatch = useCallback(retry => mapCall("map/rps-start", retry), [mapCall]);
+  const playRpsRound = useCallback((hand, from) => mapCall("map/rps-play", { hand }, from), [mapCall]);
   const startMapMinigame = useCallback(
-    (siteId) => adventureCall("map/minigame-start", { siteId }, null, { quiet: true }),
-    [adventureCall],
+    (siteId, retry) => mapCall("map/minigame-start", { ...retry, siteId }), [mapCall],
   );
   const playMapMinigame = useCallback(
-    (siteId, choice, from) => adventureCall("map/minigame-play", { siteId, choice }, from, { quiet: true }),
-    [adventureCall],
+    (siteId, choice, from) => mapCall("map/minigame-play", { siteId, choice }, from), [mapCall],
   );
   const openMapPage = useCallback((siteId = null) => {
     setAdventureStage(null);
@@ -2125,6 +2122,7 @@ function Game({ fromTitle }) {
           {init === "ready" && page === "map" && (
             <IslandMap
               islandMap={adventure?.islandMap}
+              now={now}
               byId={byId}
               coins={displayedCoins}
               initialSiteId={mapFocusSiteId}
@@ -2148,7 +2146,7 @@ function Game({ fromTitle }) {
             storyProgress={storyProgress}
             ownedCardIds={ownedCardIds}
             seriesRewardsClaimed={session?.bookState?.seriesRewardsClaimed || session?.book?.seriesRewardsClaimed || []}
-            mapAchievements={adventure?.islandMap?.achievements || session.bookState?.islandMap?.achievements || []}
+            mapAchievements={adventure?.islandMap?.achievements?.length ? adventure.islandMap.achievements : session.bookState?.islandMap?.achievements}
             onInspect={showDetail}
           />
         )}
