@@ -24,6 +24,7 @@ import PackCounter, { Coin } from "./components/Pack";
 import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
 import GrowthReport, { GrowthToast } from "./components/GrowthReport";
 import { diffCardGrowth, mergeGrowthEntries } from "./domain/card-growth.ts";
+import { tvPreviewVisualForNature } from "./domain/journey-story-events.ts";
 import FlyFxLayer from "./components/FlyFxLayer.tsx";
 import { CoinText } from "./components/CoinText";
 import { celebrateCoins, holdCoins, releaseCoins } from "./utils/coin-fx";
@@ -35,7 +36,7 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
-import { HelpSealGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph, IslandMapGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import ShopGuide from "./components/ShopGuide";
 import { shouldBlockLeave } from "./utils/leave-guard";
@@ -60,6 +61,7 @@ import LiveWorkbench from "./widgets/LiveWorkbench.tsx";
 import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
+import IslandMap from "./components/IslandMap";
 import PackUnlockBanner from "./components/PackUnlockBanner";
 import SeriesCompletionRewardStage from "./components/SeriesCompletionRewardStage";
 import OpeningLedger from "./components/OpeningLedger";
@@ -146,7 +148,7 @@ const basePages = {
   license: { title: "通行证", art: "passport" },
 };
 
-const validPages = new Set([...Object.keys(basePages), "album", "admin", "recover", "help", "card-adjustments"]);
+const validPages = new Set([...Object.keys(basePages), "map", "album", "admin", "recover", "help", "card-adjustments"]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
@@ -905,6 +907,7 @@ function Game({ fromTitle }) {
   }, [acceptSession, refresh]);
 
   const [adventureStage, setAdventureStage] = useState(null);
+  const [mapFocusSiteId, setMapFocusSiteId] = useState(null);
   const [duelBriefing, setDuelBriefing] = useState(null);
   const [switchingPreset, setSwitchingPreset] = useState(false);
   const [journeyNotice, setJourneyNotice] = useState(null);
@@ -1041,10 +1044,18 @@ function Game({ fromTitle }) {
     if (triggeringJourney) return;
     setTriggeringJourney(true);
     try {
-      const res = await adventureCall("events/trigger", tvAction && tvAction !== "auto" ? { tvAction } : {}, from);
+      const payload = {
+        interactive: true,
+        ...(tvAction && tvAction !== "auto" ? { tvAction } : {}),
+      };
+      const res = await adventureCall("events/trigger", payload, from);
       if (res?.journey?.kind === "tv_preview") {
         setTvPreview(res.journey);
         setJourneyNotice(null);
+      } else if (res?.event) {
+        setTvPreview(null);
+        setJourneyNotice(null);
+        openAdventureStage({ event: res.event });
       } else if (res?.battle) {
         setTvPreview(null);
         if (res.battle.tutorial) {
@@ -1068,7 +1079,32 @@ function Game({ fromTitle }) {
   }, [adventureCall, openAdventureStage]);
   const genieWish = useCallback((payload, from) => adventureCall("genie/wish", payload, from), [adventureCall]);
   const battleAction = useCallback((payload, from) => adventureCall("battle/action", payload, from), [adventureCall]);
-  const chooseEvent = useCallback((choiceId, from) => adventureCall("event/choose", { choiceId }, from), [adventureCall]);
+  const chooseEvent = useCallback(
+    (choiceId, from, targetCardId = null) =>
+      adventureCall("event/choose", { choiceId, ...(targetCardId ? { targetCardId } : {}) }, from),
+    [adventureCall],
+  );
+  const startRpsMatch = useCallback(
+    () => adventureCall("map/rps-start", {}, null, { quiet: true }),
+    [adventureCall],
+  );
+  const playRpsRound = useCallback(
+    (hand, from) => adventureCall("map/rps-play", { hand }, from, { quiet: true }),
+    [adventureCall],
+  );
+  const startMapMinigame = useCallback(
+    (siteId) => adventureCall("map/minigame-start", { siteId }, null, { quiet: true }),
+    [adventureCall],
+  );
+  const playMapMinigame = useCallback(
+    (siteId, choice, from) => adventureCall("map/minigame-play", { siteId, choice }, from, { quiet: true }),
+    [adventureCall],
+  );
+  const openMapPage = useCallback((siteId = null) => {
+    setAdventureStage(null);
+    if (typeof siteId === "string" && siteId) setMapFocusSiteId(siteId);
+    window.location.hash = "#map";
+  }, []);
   const dismissBattleStage = useCallback(() => {
     setAdventureStage(null);
   }, []);
@@ -1719,13 +1755,23 @@ function Game({ fromTitle }) {
     backupMeta?.rarePullsSinceBackup > 0 &&
     (!backupMeta.lastBackupAt || Date.now() - Date.parse(backupMeta.lastBackupAt) > 24 * 60 * 60 * 1000),
   );
+  const mapUnlocked = Boolean(adventure?.islandMap?.unlocked || session?.bookState?.islandMap?.unlocked);
+  const mapHasUnbeaten = Boolean(
+    Array.isArray(adventure?.islandMap?.sites)
+      ? adventure.islandMap.sites.some((s) => s.status === "minigame" && s.discovered && !s.completed)
+      : !adventure?.islandMap?.rps?.championEarned,
+  );
+  const mapAlert = mapUnlocked && mapHasUnbeaten;
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
+    if (mapUnlocked) {
+      items.splice(2, 0, ["map", { title: "地图", icon: IslandMapGlyph }]);
+    }
     if (session?.user?.isAdmin) {
       items.push(["admin", { title: "管理看板", icon: BarChart3 }]);
     }
     return items;
-  }, [session?.user?.isAdmin]);
+  }, [mapUnlocked, session?.user?.isAdmin]);
 
   // Keep the existing save chooser, v1 migration prompt and recovery pages reachable.
   const showArrival = init !== "error" && firstArrival && !modal && !opening && !localSaveCandidate &&
@@ -1758,7 +1804,7 @@ function Game({ fromTitle }) {
     );
   }
 
-  const stageOverlayOpen = Boolean(opening || adventureStage || diceStageOpen || modal || detail);
+  const stageOverlayOpen = Boolean(opening || pendingSeriesRewards || adventureStage || diceStageOpen || modal || detail);
   const ambientPaused = Boolean(stageOverlayOpen || page === "book" || page === "album");
 
   return (
@@ -1783,8 +1829,8 @@ function Game({ fromTitle }) {
                 >
                   {art ? <img className="island-ui-icon" width="22" height="22" src={assetUrl("/art/icons/" + art + ".webp")} alt="" /> : <Icon size={15} />}
                   <span>{t(title)}</span>
-                  {page !== id && ((id === "shop" && shopAlert) || (id === "book" && bookAlert)) && (
-                    <em className="nav-alert" aria-label={id === "shop" ? t("有可出发的旅途或免费卡包") : t("有卡等你放进 Book!")} />
+                  {page !== id && ((id === "shop" && shopAlert) || (id === "book" && bookAlert) || (id === "map" && mapAlert)) && (
+                    <em className="nav-alert" aria-label={id === "shop" ? t("有可出发的旅途或免费卡包") : id === "map" ? t("安多奇拔猜拳大会正在举行") : t("有卡等你放进 Book!")} />
                   )}
                 </a>
               ))}
@@ -2066,6 +2112,21 @@ function Game({ fromTitle }) {
             </>
           )}
 
+          {init === "ready" && page === "map" && (
+            <IslandMap
+              islandMap={adventure?.islandMap}
+              byId={byId}
+              coins={displayedCoins}
+              initialSiteId={mapFocusSiteId}
+              onStartRps={startRpsMatch}
+              onPlayRps={playRpsRound}
+              onStartMinigame={startMapMinigame}
+              onPlayMinigame={playMapMinigame}
+              onOpenShop={backToShop}
+              onInspectCard={showDetail}
+            />
+          )}
+
           {init === "ready" && page === "license" && (
           <PlayerLicense
             stereoUnlocked={stereoUnlocked}
@@ -2076,6 +2137,7 @@ function Game({ fromTitle }) {
             storyProgress={storyProgress}
             ownedCardIds={ownedCardIds}
             seriesRewardsClaimed={session?.bookState?.seriesRewardsClaimed || session?.book?.seriesRewardsClaimed || []}
+            mapAchievements={adventure?.islandMap?.achievements || session.bookState?.islandMap?.achievements || []}
             onInspect={showDetail}
           />
         )}
@@ -2228,6 +2290,7 @@ function Game({ fromTitle }) {
             coins={displayedCoins}
             onChoose={chooseEvent}
             onClose={closeEventStage}
+            onOpenMap={openMapPage}
           />
         )}
 
@@ -2256,6 +2319,7 @@ function Game({ fromTitle }) {
             dice={liveDice}
             ownedCardIds={ownedCardIds}
             paladinActive={Boolean(session?.paladinActive || session?.book?.hasPaladin)}
+            paladinInDeck={Boolean(Array.isArray(session?.book?.deck) && session.book.deck.map(String).includes("084"))}
             darkJadeActive={Boolean(session?.book?.hasDarkJade)}
             luckVisible={Boolean(luckVisible)}
             onLuckUpdated={handleLuckUpdated}
@@ -2400,64 +2464,69 @@ function Game({ fromTitle }) {
             );
           })()
         ) : tvPreview ? (
-          <Dialog
-            title={t("024 如果电视 · 频道预告")}
-            onClose={() => {
-              playClick();
-              setTvPreview(null);
-            }}
-          >
-            <div className="gi-wmodal-body">
-              <div className="gi-tv-screen">
-                <span
-                  className={
-                    "gi-tv-badge " +
-                    (tvPreview.nature === "duel"
-                      ? "is-duel"
-                      : tvPreview.nature === "negative"
-                        ? "is-negative"
-                        : "is-fortune")
-                  }
-                >
-                  {tvPreview.nature === "duel"
-                    ? t("战斗 · 猎人交锋")
-                    : tvPreview.nature === "negative"
-                      ? t("负面 · 岛屿波折")
-                      : t("正面 · 福缘奇遇")}
-                </span>
-                <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 19, color: "var(--cream)" }}>
-                  {tx(tvPreview.title)}
-                </h3>
-                <p className="gi-wmodal-desc" style={{ margin: 0 }}>
-                  {tx(tvPreview.narration)}
-                </p>
-              </div>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  className="gi-btn gi-btn--night"
-                  disabled={triggeringJourney || Boolean(tvPreview.preview?.rerolled)}
-                  onClick={(e) => {
-                    playClick();
-                    void triggerJourney(e.currentTarget, "reroll");
-                  }}
-                >
-                  {tvPreview.preview?.rerolled ? t("本轮已换台") : t("按遥控器换台（限 1 次）")}
-                </button>
-                <button
-                  type="button"
-                  className="gi-btn"
-                  disabled={triggeringJourney}
-                  onClick={(e) => {
-                    playClick();
-                    void triggerJourney(e.currentTarget, "confirm");
-                  }}
-                >
-                  {triggeringJourney ? t("切入信号…") : t("进入此频道")}
-                </button>
-              </div>
-            </div>
-          </Dialog>
+          (() => {
+            const tvVis = tvPreviewVisualForNature(tvPreview.nature || "fortune");
+            return (
+              <Dialog
+                title={t("024 如果电视 · 频道预告")}
+                onClose={() => {
+                  playClick();
+                  setTvPreview(null);
+                }}
+              >
+                <div className="gi-wmodal-body">
+                  <div className="evm-tv-banner">
+                    <img src={displayURL(tvVis.cardId, "normal")} alt="" draggable="false" />
+                    <div className="evm-tv-banner-scrim" aria-hidden="true" />
+                  </div>
+                  <div className="gi-tv-screen">
+                    <span
+                      className={
+                        "gi-tv-badge " +
+                        (tvPreview.nature === "duel"
+                          ? "is-duel"
+                          : tvPreview.nature === "negative"
+                            ? "is-negative"
+                            : "is-fortune")
+                      }
+                    >
+                      {t(tvVis.badge)}
+                    </span>
+                    <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: 19, color: "var(--cream)" }}>
+                      {tx(tvPreview.title)}
+                    </h3>
+                    <p className="gi-wmodal-desc" style={{ margin: 0 }}>
+                      {tx(tvVis.hint)}
+                    </p>
+                  </div>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="gi-btn gi-btn--night"
+                      disabled={triggeringJourney || Boolean(tvPreview.preview?.rerolled)}
+                      onClick={(e) => {
+                        playClick();
+                        void triggerJourney(e.currentTarget, "reroll");
+                      }}
+                    >
+                      {tvPreview.preview?.rerolled ? t("本轮已换台") : t("按遥控器换台（限 1 次）")}
+                    </button>
+                    <button
+                      type="button"
+                      className="gi-btn"
+                      disabled={triggeringJourney}
+                      onClick={(e) => {
+                        playClick();
+                        void triggerJourney(e.currentTarget, "confirm");
+                      }}
+                    >
+                      {triggeringJourney ? t("切入信号…") : t("进入此频道")}
+                    </button>
+                  </div>
+                </div>
+              </Dialog>
+            );
+          })()
         ) : journeyNotice ? (
           <Dialog
             title={tx(journeyNotice.subtitle || journeyNotice.title)}

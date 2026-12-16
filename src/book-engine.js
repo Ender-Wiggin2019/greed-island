@@ -1641,6 +1641,7 @@ function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById, now } = {
     slot.overflow = !resolved.active;
     slot.pageCost = resolved.pageCost;
     slot.free = resolved.pageCost === 0;
+    slot.mimicCardId = resolved.mimicCardId || null;
     if (!slot.free) slot.freeReason = null;
     // Permanent page discounts are already accounted for in the v6 layout.
     if (slot.cardId === SLIMMING_POTION_ID) slot.exclusiveSpec = {};
@@ -2752,16 +2753,17 @@ export function applyPackOpenToBook({
         }
       }
     }
-    if (ex.pearl && isPaid && chargeCost > 0) {
+    const pearlSpec = ex.pearl || (id === "035" && s.mimicCardId === "052" ? EXCLUSIVE_CARD_EFFECTS["052"]?.pearl : null);
+    if (pearlSpec && isPaid && chargeCost > 0) {
       state.counters[id] = (Number(state.counters[id]) || 0) + chargeCost;
-      if (state.counters[id] >= ex.pearl.every) {
-        const procs = Math.floor(state.counters[id] / ex.pearl.every);
-        state.counters[id] %= ex.pearl.every;
-        const payout = ex.pearl.coins * procs;
+      if (state.counters[id] >= pearlSpec.every) {
+        const procs = Math.floor(state.counters[id] / pearlSpec.every);
+        state.counters[id] %= pearlSpec.every;
+        const payout = pearlSpec.coins * procs;
         const paid = coins(id, payout, `${nameOf(id)} · 珍珠金币`);
         trig(id, "instant", { deltaText: paid ? `珍珠 +${paid}` : "本轮返奖已领完" });
       } else {
-        trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: ex.pearl.every, text: `${state.counters[id]}/${ex.pearl.every}` } });
+        trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: pearlSpec.every, text: `${state.counters[id]}/${pearlSpec.every}` } });
       }
     }
     if (ex.consolation && !isFreeVoucher && a.allItems) {
@@ -3142,9 +3144,15 @@ export function evaluateBookDeck({
   const chance2 = Math.min(0.5, combine(miss2));
   const chance1 = Math.max(chance2, Math.min(0.95, combine(miss1)));
   const discountRate = Math.min(MAX_DISCOUNT_RATE, Math.max(0, discountPct / 100));
-  const streakSpec = active.find((s) => s.exclusiveSpec?.streak)?.exclusiveSpec?.streak || null;
-  const streakDiscount = streakSpec && state.lastPack?.id
-    ? { packId: state.lastPack.id, streak: state.lastPack.streak, pct: Math.min(streakSpec.max, streakSpec.per * (Number(state.lastPack.streak) || 0)) }
+  const streakSpecs = active
+    .map((s) => s.exclusiveSpec?.streak || (s.cardId === "035" && s.mimicCardId === "018" ? EXCLUSIVE_CARD_EFFECTS["018"]?.streak : null))
+    .filter(Boolean);
+  const streakDiscount = streakSpecs.length > 0 && state.lastPack?.id
+    ? {
+        packId: state.lastPack.id,
+        streak: state.lastPack.streak,
+        pct: streakSpecs.reduce((sum, spec) => sum + Math.min(spec.max, spec.per * (Number(state.lastPack.streak) || 0)), 0),
+      }
     : null;
 
   // Vaults + harvest preview (deterministic)

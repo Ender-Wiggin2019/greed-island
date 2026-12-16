@@ -260,6 +260,8 @@ export default function CardEasterEgg({
             luck={luck}
             dice={dice}
             ownedCardIds={ownedCardIds}
+            paladinActive={Boolean(book?.hasPaladin)}
+            paladinInDeck={Boolean(Array.isArray(book?.deck) && book.deck.map(String).includes("084"))}
             luckVisible={luckVisible}
             onLuckUpdated={onLuckUpdated}
             compact

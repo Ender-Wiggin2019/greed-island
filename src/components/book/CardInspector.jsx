@@ -9,6 +9,7 @@ import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
 import { getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
 import { getSpecialCardEffect } from "../../game-rules.js";
+import { SPELLS } from "../../spell-engine.js";
 import { BOOK_MAX_CARDS } from "../../domain/book-limits.ts";
 import { typeName } from "../../game";
 import { playClick } from "../../utils/sound";
@@ -278,7 +279,13 @@ export default function CardInspector({
               : item.depleted
                 ? t("次数用完了。图鉴记录还在，再开到就能补满。")
                 : card.type === "spell"
-                  ? t("咒语卡不用放进出战页，在商店的咒语袋里施放。")
+                  ? (() => {
+                      const sp = SPELLS[String(card.id)] || null;
+                      const effectPrefix = sp?.text ? `${tx(sp.text)} · ` : "";
+                      return sp?.phase === "battle"
+                        ? `${effectPrefix}${t("对决专用咒语：不用放进出战页，进入猎人对决后在手牌栏施放。")}`
+                        : `${effectPrefix}${t("咒语卡不用放进出战页，在商店的咒语袋里施放。")}`;
+                    })()
                   : card.description}
           </p>
         </div>

@@ -2,17 +2,20 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import WidgetWorkbench from "./WidgetWorkbench.tsx";
 import WidgetHalfCard from "./WidgetHalfCard.tsx";
-import WidgetDrawerModal, { type DrawerOwnedCard } from "./WidgetDrawerModal.tsx";
+import WidgetDrawerModal, { type DrawerMimicCandidate, type DrawerOwnedCard } from "./WidgetDrawerModal.tsx";
 import EggHatchOverlay, { type EggHatchEvent } from "../components/EggHatchOverlay.tsx";
 import LuckPassbookSheet from "./LuckPassbookSheet.tsx";
 import { presentTile } from "./widget-presentation.ts";
 import { CoinText } from "../components/CoinText.jsx";
 import {
+  PASSIVE_PRIMARY_EFFECTS,
   evaluateActiveBuffs,
   evaluateWidgetViews,
   resolveGenieCardWishPlan,
   type WidgetEngineBookState,
 } from "../domain/widgets-engine.ts";
+import { isChameleonMimicableCard } from "../domain/card-tags.ts";
+import { getCatalogCard } from "../domain/cards-catalog.ts";
 import { CONSUMABLE_SPECS, computeRepairDurationMs, isConsumableCard, isLockedByRepairShop } from "../domain/consumables.ts";
 import { MAX_SLIMMING_USES, permanentSlimmingTargets, SLIMMING_POTION_ID, slimmingTargets } from "../domain/book-limits.ts";
 import { normalizeBookPresets } from "../domain/book-presets.ts";
@@ -172,6 +175,27 @@ export default function LiveWorkbench({
 
   const buffEval = useMemo(() => evaluateActiveBuffs(safeBook, evalCtx), [evalCtx, safeBook]);
   const views = useMemo(() => evaluateWidgetViews(safeBook, evalCtx), [evalCtx, safeBook]);
+
+  const mimicCandidates = useMemo<DrawerMimicCandidate[]>(() => {
+    const list: DrawerMimicCandidate[] = [];
+    for (const slot of buffEval.pipeline.slots) {
+      if (slot.cardId === "035" || !isChameleonMimicableCard(slot.cardId)) continue;
+      const cat = cardsById?.get(slot.cardId) ?? getCatalogCard(slot.cardId);
+      list.push({
+        cardId: slot.cardId,
+        name: cat?.name || slot.cardId,
+        rank: cat?.rank,
+        number: cat?.number,
+        level: slot.effectiveLevel,
+        hasAltArt: altCardIds.has(slot.cardId),
+        effectLine: PASSIVE_PRIMARY_EFFECTS[slot.cardId] || "",
+        subAffixes: slot.subMods.equippedDescriptors,
+        active: slot.active,
+      });
+    }
+    return list;
+  }, [altCardIds, buffEval.pipeline.slots, cardsById]);
+  const currentMimicTargetId = buffEval.pipeline.byCardId.get("035")?.mimicCardId ?? null;
 
   const ownedDuplicates = useMemo(() => {
     const list: Array<{ cardId: string; name: string; copies: number; rank?: string; number?: string; hasAltArt?: boolean }> = [];
@@ -423,6 +447,8 @@ export default function LiveWorkbench({
           key={activeDrawerView.cardId}
           view={activeDrawerView}
           deckViews={views}
+          mimicCandidates={activeDrawerView.cardId === "035" ? mimicCandidates : undefined}
+          currentMimicTargetId={activeDrawerView.cardId === "035" ? currentMimicTargetId : undefined}
           ownedDuplicates={ownedDuplicates}
           ownedCards={ownedCardsList}
           slimmedCardIds={activeDrawerView.cardId === SLIMMING_POTION_ID ? slimmingTargets(safeBook.activeOverlays, now) : undefined}

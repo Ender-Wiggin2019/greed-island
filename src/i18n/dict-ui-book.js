@@ -1261,6 +1261,16 @@ registerDict({
   "回函将直接推进该卡牌的突破等级": { ja: "返信によりこのカードの成長レベルが直接進みます", en: "The reply postcard directly advances this card's level" },
   "寄出「{src}」→ 强化「{dst}」": { ja: "「{src}」を郵送 → 「{dst}」を強化", en: "Mail \"{src}\" → Boost \"{dst}\"" },
   "邮路还在准备中": { ja: "郵送準備中", en: "Post route recharging" },
+  "选一位 Book! 中的被动伙伴复制其能力（不可复制工作台卡牌）": {
+    ja: "Book! 内のパッシブ仲間 1 枚を選んで能力をコピー（作業台カード不可）",
+    en: "Choose a passive Book! ally to copy (workbench cards excluded)",
+  },
+  "Book! 中暂无可复制的被动卡牌（工作台主动卡与消耗品不可复制），先放入如「一坪的海岸线」「香气少女」等被动伙伴吧。": {
+    ja: "Book! にコピー可能なパッシブカードがありません（作業台の能動カード・消耗品は対象外）。「一坪の海岸線」「かおり姫」などのパッシブ仲間を配置してください。",
+    en: "No copyable passive cards in Book! (active workbench cards and consumables cannot be copied). Place passive allies like Patch of Shore or Scented Maiden first.",
+  },
+  "页数不足未生效": { ja: "ページ不足で未発動", en: "Inactive (over page limit)" },
+  "超页": { ja: "超過", en: "Overflow" },
   "选一位 Book! 中的出战伙伴模仿其能力": { ja: "Book! の出撃パートナーを選んで能力を模倣", en: "Choose a Book! partner to mimic" },
   "先把其他卡牌放进 Book!，变色龙猫才能模仿它们。": {
     ja: "先に他のカードを Book! に配置すると、カメレオンキャットが模倣できます。",
@@ -1565,7 +1575,6 @@ registerDict({
   "复刻比例": { ja: "再現率", en: "Replay Ratio" },
   "酒价倍率": { ja: "酒価倍率", en: "Vintage Mult" },
   "效果数值": { ja: "効果数値", en: "Effect Power" },
-
   // =========================================================================
   // Series Completion Full-Art Reward Stage & PlayerLicense / Opening badges
   // =========================================================================
@@ -1632,6 +1641,39 @@ registerDict({
   "鉴赏卡面": { ja: "カード鑑賞", en: "Inspect Card" },
   "下一份奖励 ({idx}/{total})": { ja: "次の報酬 ({idx}/{total})", en: "Next Reward ({idx}/{total})" },
   "收下全幅卡牌": { ja: "フルアートを受け取る", en: "Claim Full Art" },
+  "商店随时可用": { ja: "ショップで常時使用可", en: "Anytime in Shop" },
+  "对决专用咒语：进入「猎人对决」后在手牌栏点选施放（商店咒语袋仅作收纳查看），用一次少一张。": {
+    ja: "対決専用スペル：「ハンター対決」中の手札から選んで発動します（ショップのスペル袋は確認用）。1回使うと1枚消費します。",
+    en: "Duel-only spell: Cast from your hand during a Hunter Duel (shown in the shop Spell Dock for inspection). Consumed on use.",
+  },
+  "对决专用咒语：不用放进出战页，进入猎人对决后在手牌栏施放。": {
+    ja: "対決専用スペル：編成ページに入れず、ハンター対決中に手札から発動します。",
+    en: "Duel-only spell: No need to place in Book!; cast it from your hand inside a Hunter Duel.",
+  },
+  "立刻获得 +{n} 金币（已含出战加成 · 精力双倍）": {
+    ja: "即座に +{n} コイン獲得（編成ボーナス込・精力2倍）",
+    en: "Gain +{n} Coins immediately (includes deck boosts · Vigor 2×)",
+  },
+  "立刻获得 +{n} 金币（已含出战加成）": {
+    ja: "即座に +{n} コイン獲得（編成ボーナス込）",
+    en: "Gain +{n} Coins immediately (includes deck boosts)",
+  },
+  "拾回 1 张实用咒语卡（含同行 / 漂流等探索咒语）": {
+    ja: "実用スペルカードを1枚回収（同行・漂流など探索スペル含む）",
+    en: "Recover 1 useful Spell Card (includes travel spells like Accompany / Drift)",
+  },
+  "拆出 +{n} 金币酬谢（已含出战加成 · 精力双倍）": {
+    ja: "+{n} コインの謝礼を入手（編成ボーナス込・精力2倍）",
+    en: "Open for +{n} reward Coins (includes deck boosts · Vigor 2×)",
+  },
+  "拆出 +{n} 金币酬谢（已含出战加成）": {
+    ja: "+{n} コインの謝礼を入手（編成ボーナス込）",
+    en: "Open for +{n} reward Coins (includes deck boosts)",
+  },
+  "近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币），稍歇数分钟后自动回满。": {
+    ja: "直近の連続受取が多いため、現在の実受取は +{paid} コイン（元の値 +{raw} コイン）に調整されています。数分休むと元に戻ります。",
+    en: "Recent rapid harvests are tapering payouts: +{paid} Coins now (base +{raw} Coins). Rest a few minutes to recover full yield.",
+  },
 });
 
 registerPatterns(

@@ -1,840 +1,1293 @@
 /* ==========================================================================
-   v4 ADVENTURE · 奇遇 EventStage (contract §7.3 / §9)
+   v7 ISLAND JOURNEY · 奇遇故事弹窗 EventStage (Island Pop Design System)
    --------------------------------------------------------------------------
-   Slay-the-Spire-style event on a full-viewport stage:
-     header   VOYAGE · mode + kind chip · scene diamonds · purse · 暂离
-     layout   illustration frame (card art, else a kind pattern + glyph
-              medallion) | title sticker · one-paragraph narration ·
-              2–3 choice cards (key · label · 成功率 · cost ▸ reward chips)
-     outcome  paper result panel with a stamp, gain chips and 继续/离开/迎战
-   Accent: sea (the voyage). Costs are ink chips (−), rewards sea-tinted paper
-   chips (+); coral only marks danger (开战, 失手). The event kind changes the
-   pattern behind the glyph, never the accent.
-   Shared bits (.adv-art, .adv-purse, .adv-close) come from adventure.css;
-   primitives (.gi-btn, .gi-paper, .gi-title, .gi-eyebrow, .gi-coins) from
-   tokens.css. Tokens only — no stray colours. The stage itself scrolls.
-   Motion: transform / opacity only; decorative loops sit behind
-   prefers-reduced-motion: no-preference.
+   Centered top-story / bottom-decisions modal popup (Progressive Disclosure):
+     TOP     Reused card artwork hero (4:3 normal or 3-layer parallax),
+             mood-graded scrim, tier badge, purse & scene card sticker.
+     MIDDLE  Atmospheric subtitle, die-cut title & concise narrative inset.
+     BOTTOM  Pure tactile paper decision cards (upfront costs only) -> smooth
+             inline Target Card Picker (current state only) -> dramatic
+             Outcome Celebration Card that self-explains the result.
+   Tokens only from tokens.css — zero stray hex colors.
    ========================================================================== */
 
-/* ---------- Stage shell ---------- */
+.evm-overlay {
+  --ev-accent: var(--sun);
+  --ev-accent-hi: var(--sun-hi);
+  --ev-accent-deep: var(--sun-deep);
+  --ev-accent-tint: color-mix(in srgb, var(--ev-accent) 26%, var(--paper));
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-duel, 100);
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  padding:
+    calc(14px + env(safe-area-inset-top, 0px))
+    calc(14px + env(safe-area-inset-right, 0px))
+    calc(14px + env(safe-area-inset-bottom, 0px))
+    calc(14px + env(safe-area-inset-left, 0px));
+  background:
+    radial-gradient(60% 45% at 50% 22%, color-mix(in srgb, var(--ev-accent) 22%, transparent) 0%, transparent 72%),
+    color-mix(in srgb, var(--night-950) 82%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: evm-fade-in var(--dur-2) var(--ease-out);
+  font-family: var(--font-body);
+  color: var(--on-night);
+  -webkit-tap-highlight-color: transparent;
+}
 
-.ev-stage {
+.evm-overlay.is-mood-gold,
+.evm-overlay.is-mood-story {
+  --ev-accent: var(--sun);
+  --ev-accent-hi: var(--sun-hi);
+  --ev-accent-deep: var(--sun-deep);
+}
+.evm-overlay.is-mood-mystic {
+  --ev-accent: var(--violet);
+  --ev-accent-hi: var(--violet-hi);
+  --ev-accent-deep: var(--violet-deep);
+}
+.evm-overlay.is-mood-casino {
+  --ev-accent: var(--pink);
+  --ev-accent-hi: var(--pink-hi);
+  --ev-accent-deep: var(--pink-deep);
+}
+.evm-overlay.is-mood-danger {
+  --ev-accent: var(--coral);
+  --ev-accent-hi: var(--coral-hi);
+  --ev-accent-deep: var(--coral-deep);
+}
+.evm-overlay.is-mood-sanctuary {
   --ev-accent: var(--sea);
   --ev-accent-hi: var(--sea-hi);
   --ev-accent-deep: var(--sea-deep);
-  --ev-accent-tint: color-mix(in srgb, var(--ev-accent) 34%, var(--paper));
-  --ev-pad-x: clamp(14px, 3vw, 28px);
-  --ev-art-tilt: -1.4deg;
-  /* Kind pattern behind the glyph medallion (no-art events). */
-  --ev-pattern:
-    repeating-conic-gradient(from 0deg at 50% 50%,
-      color-mix(in srgb, var(--ev-accent) 44%, var(--night-600)) 0deg 9deg,
-      var(--night-600) 9deg 18deg);
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  isolation: isolate;
-  display: grid;
-  grid-template-columns: minmax(0, 960px);
-  grid-template-rows: auto minmax(auto, 1fr);
+}
+
+/* Self-contained coin sizing so EventStage renders crisply even standalone/Storybook */
+.evm-overlay .coin {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  gap: clamp(14px, 2.4vw, 24px);
-  padding:
-    calc(12px + env(safe-area-inset-top, 0px))
-    calc(var(--ev-pad-x) + env(safe-area-inset-right, 0px))
-    calc(24px + env(safe-area-inset-bottom, 0px))
-    calc(var(--ev-pad-x) + env(safe-area-inset-left, 0px));
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  vertical-align: -0.18em;
+}
+.evm-overlay .coin .coin-art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.evm-overlay .coin-xs { width: 1.05em; height: 1.05em; }
+.evm-overlay .coin-sm { width: 16px; height: 16px; }
+.evm-overlay .coin-md { width: 20px; height: 20px; }
+
+/* ---------- Modal Card Shell ---------- */
+
+.evm-modal {
+  position: relative;
+  width: min(636px, 100%);
+  max-height: min(92dvh, 860px);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  border: 3px solid var(--ink-900);
+  border-radius: 24px;
   background:
-    radial-gradient(70% 55% at 24% 30%, var(--night-600) 0%, transparent 64%),
-    linear-gradient(180deg, var(--night-800) 0%, var(--night-900) 56%, var(--night-950) 100%);
-  color: var(--on-night);
-  font-family: var(--font-body);
-  -webkit-tap-highlight-color: transparent;
-}
-.ev-stage > * { min-width: 0; }
-
-.ev-stage.is-reserved {
-  --ev-pattern:
-    repeating-conic-gradient(from 0deg at 50% 50%,
-      color-mix(in srgb, var(--ev-accent) 44%, var(--night-600)) 0deg 9deg,
-      var(--night-600) 9deg 18deg);
-}
-.ev-stage.is-daily {
-  --ev-pattern:
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ev-accent) 42%, var(--night-600)) 0 7px, transparent 7.5px) 0 0 / 36px 36px,
-    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ev-accent) 30%, var(--night-600)) 0 4px, transparent 4.5px) 18px 18px / 36px 36px,
-    var(--night-600);
-}
-.ev-stage.is-gamble {
-  --ev-pattern:
-    conic-gradient(from 45deg,
-      color-mix(in srgb, var(--ev-accent) 40%, var(--night-600)) 0 25%,
-      var(--night-600) 0 50%,
-      color-mix(in srgb, var(--ev-accent) 40%, var(--night-600)) 0 75%,
-      var(--night-600) 0) 0 0 / 44px 44px;
-}
-.ev-stage.is-ambush {
-  --ev-pattern:
-    repeating-linear-gradient(-45deg,
-      color-mix(in srgb, var(--ev-accent) 40%, var(--night-700)) 0 14px,
-      var(--night-700) 14px 28px);
+    radial-gradient(120% 60% at 50% 0%, color-mix(in srgb, var(--ev-accent) 12%, transparent) 0%, transparent 55%),
+    linear-gradient(180deg, var(--night-800) 0%, var(--night-900) 58%, var(--night-950) 100%);
+  box-shadow:
+    0 10px 0 var(--ink-900),
+    0 24px 56px color-mix(in srgb, var(--night-950) 80%, transparent);
+  animation: evm-pop-in var(--dur-3) var(--ease-pop);
 }
 
-/* Sea sunburst behind the illustration + four-point sparkle tiles. Fixed so
-   it never scrolls with the story (the stage is never transformed). */
-.ev-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
+.evm-overlay.is-tier-legendary .evm-modal {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--sun) 72%, transparent),
+    0 10px 0 var(--ink-900),
+    0 28px 64px color-mix(in srgb, var(--ev-accent) 34%, var(--night-950));
+}
+
+/* ---------- Top Hero Art Banner (Reused Card Art / 3-Layer Parallax) ---------- */
+
+.evm-hero {
+  position: relative;
+  width: 100%;
+  height: clamp(180px, 24vh, 224px);
   overflow: hidden;
-  pointer-events: none;
+  background: var(--night-950);
+  border-bottom: 3px solid var(--ink-900);
 }
-.ev-backdrop::before,
-.ev-backdrop::after {
-  content: "";
+
+.evm-hero-img {
   position: absolute;
   inset: 0;
-}
-.ev-backdrop::before {
-  background:
-    repeating-conic-gradient(from -4deg at 26% 34%,
-      color-mix(in srgb, var(--ev-accent) 13%, transparent) 0deg 7deg,
-      transparent 7deg 16deg);
-  -webkit-mask: radial-gradient(75% 65% at 26% 34%, var(--ink-900) 0%, transparent 74%);
-  mask: radial-gradient(75% 65% at 26% 34%, var(--ink-900) 0%, transparent 74%);
-}
-.ev-backdrop::after {
-  background: var(--cream);
-  opacity: 0.16;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cpath transform='translate(34 46) scale(.8)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3Cpath transform='translate(184 118) scale(.5)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.8'/%3E%3Cpath transform='translate(102 204) scale(.62)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.6'/%3E%3Ccircle cx='212' cy='30' r='2.4' opacity='.7'/%3E%3Ccircle cx='70' cy='150' r='1.8' opacity='.6'/%3E%3C/svg%3E") 0 0 / 240px 240px repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cpath transform='translate(34 46) scale(.8)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z'/%3E%3Cpath transform='translate(184 118) scale(.5)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.8'/%3E%3Cpath transform='translate(102 204) scale(.62)' d='M0-10L2.6-2.6L10 0L2.6 2.6L0 10L-2.6 2.6L-10 0L-2.6-2.6Z' opacity='.6'/%3E%3Ccircle cx='212' cy='30' r='2.4' opacity='.7'/%3E%3Ccircle cx='70' cy='150' r='1.8' opacity='.6'/%3E%3C/svg%3E") 0 0 / 240px 240px repeat;
-}
-
-/* ---------- Header ---------- */
-
-.ev-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-areas: "left steps right";
-  align-items: center;
-  gap: 8px 14px;
-}
-.ev-top-left {
-  grid-area: left;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  min-width: 0;
-}
-.ev-top-left .gi-eyebrow {
-  color: var(--ev-accent-hi);
-  white-space: nowrap;
-}
-.ev-kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 0 11px 0 8px;
-  border: var(--line-thin) solid var(--ink-900);
-  border-radius: var(--r-pill);
-  background: var(--ev-accent);
-  color: var(--ink-900);
-  font: 400 15px/1 var(--font-display);
-  box-shadow: var(--pop-1);
-  white-space: nowrap;
-}
-
-/* Scene diamonds: past (dim), now (sea), ahead (outline). */
-.ev-steps {
-  grid-area: steps;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 34px;
-  margin: 0;
-  padding: 0 14px;
-  border: var(--line-thin) solid var(--on-night-line-2);
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--night-950) 50%, transparent);
-  list-style: none;
-}
-.ev-steps li {
-  display: block;
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--on-night-3);
-  border-radius: 2px;
-  transform: rotate(45deg);
-  transition: transform var(--dur-2) var(--ease-pop), opacity var(--dur-2) var(--ease-out);
-}
-.ev-steps li.is-past {
-  border-color: transparent;
-  background: var(--on-night-3);
-  opacity: 0.6;
-}
-.ev-steps li.is-now {
-  border-color: var(--ink-900);
-  background: var(--ev-accent);
-  transform: rotate(45deg) scale(1.35);
-}
-
-.ev-top-right {
-  grid-area: right;
-  justify-self: end;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.ev-top-right .adv-purse,
-.ev-top-right .adv-close {
-  height: 44px;
-}
-
-/* ---------- Layout: illustration | story ---------- */
-
-.ev-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  align-items: start;
-  align-self: center;
-  gap: clamp(20px, 3.4vw, 40px);
-  min-width: 0;
-  padding-bottom: 8px;
-}
-
-.ev-art {
-  position: relative;
-  margin: 0 0 14px;
-  padding: 8px 8px 10px;
-  border: var(--line) solid var(--ink-900);
-  border-radius: var(--r-lg);
-  background: var(--paper);
-  box-shadow: var(--pop-float);
-  transform: rotate(var(--ev-art-tilt));
-}
-.ev-art img,
-.ev-art-glyph {
-  display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  border: var(--line-thin) solid var(--ink-900);
-  border-radius: var(--r-md);
-}
-.ev-art img {
+  height: 100%;
   object-fit: cover;
-  background: var(--night-600);
+  object-position: center 34%;
+  transform: scale(1.03);
+  transition: transform 6s ease-out;
 }
-.ev-art.has-art img { background: var(--night-600); }
-.ev-art.is-pattern .ev-art-glyph {
+
+@media (prefers-reduced-motion: no-preference) {
+  .evm-hero-img {
+    animation: evm-kenburns 16s ease-in-out infinite alternate;
+  }
+}
+
+.evm-parallax {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.evm-plx-layer {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  object-fit: cover;
+  object-position: center 20%;
+  pointer-events: none;
+  transition: transform 180ms ease-out;
+  will-change: transform;
+}
+
+.evm-plx-layer.is-mid {
+  filter: drop-shadow(0 12px 18px color-mix(in srgb, var(--night-950) 65%, transparent));
+}
+
+.evm-plx-layer.is-near {
+  filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--night-950) 48%, transparent));
+}
+
+.evm-hero-pattern {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  background: var(--ev-pattern);
+  background:
+    repeating-conic-gradient(
+      from 0deg at 50% 50%,
+      color-mix(in srgb, var(--ev-accent) 36%, var(--night-700)) 0deg 10deg,
+      var(--night-700) 10deg 20deg
+    );
 }
-/* Glyph medallion: the event glyph on a paper disc with an ink keyline. */
-.ev-art-glyph svg {
-  box-sizing: border-box;
-  width: clamp(84px, 32%, 132px);
-  height: auto;
-  aspect-ratio: 1;
-  padding: 18px;
-  border: var(--line) solid var(--ink-900);
+
+.evm-hero-medallion {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border: 3px solid var(--ink-900);
   border-radius: 50%;
   background: var(--paper);
   color: var(--ink-900);
   box-shadow: var(--pop-3);
 }
-.ev-art-tag {
+
+/* Mood-graded cinematic scrim melting art into story section */
+.evm-hero-scrim {
   position: absolute;
-  left: 18px;
-  bottom: -16px;
-  display: block;
-  max-width: calc(100% - 36px);
-  padding: 7px 13px;
-  overflow: hidden;
-  border: var(--line) solid var(--ink-900);
-  border-radius: var(--r-sm);
-  background: var(--ev-accent);
-  color: var(--ink-900);
-  font: 400 16px/1.1 var(--font-display);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  box-shadow: var(--pop-2);
-  transform: rotate(2deg);
-}
-.ev-art-tag i {
-  margin-right: 7px;
-  font: 400 13px/1 var(--font-num);
-  font-style: normal;
-  opacity: 0.72;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--night-950) 58%, transparent) 0%,
+      color-mix(in srgb, var(--night-950) 8%, transparent) 34%,
+      color-mix(in srgb, var(--night-950) 24%, transparent) 66%,
+      color-mix(in srgb, var(--night-900) 94%, transparent) 100%
+    );
 }
 
-.ev-story {
-  display: grid;
-  align-content: start;
-  gap: 14px;
-  min-width: 0;
-}
-.ev-title {
-  margin: 0;
-  font-size: clamp(27px, 3.6vw, 40px);
-  line-height: 1.08;
-  overflow-wrap: anywhere;
-}
-.ev-narration {
-  max-width: 36em;
-  padding: 2px 0 2px 14px;
-  border-left: 4px solid var(--ev-accent);
-  font: 400 16px/1.7 var(--font-body);
-  color: var(--on-night);
-  text-wrap: pretty;
+.evm-hero-sunburst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.2;
+  background:
+    repeating-conic-gradient(
+      from -8deg at 50% 100%,
+      color-mix(in srgb, var(--ev-accent) 45%, transparent) 0deg 6deg,
+      transparent 6deg 15deg
+    );
+  mix-blend-mode: screen;
 }
 
-/* ---------- Choice cards ---------- */
-
-.ev-choices {
-  display: grid;
-  gap: 14px;
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
+/* Dramatic light flash sweep on choice lock-in & outcome reveal */
+.evm-hero-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
 }
-.ev-choice-item { min-width: 0; }
 
-.ev-choice {
-  position: relative;
-  display: grid;
-  gap: 9px;
-  width: 100%;
-  min-height: 64px;
-  padding: 12px 14px 13px 12px;
-  border: var(--line) solid var(--ink-900);
-  border-radius: var(--r-md);
-  background: var(--paper);
-  color: var(--ink-900);
-  text-align: left;
-  box-shadow: var(--pop-2);
-  transition: transform var(--dur-1) var(--ease-out);
+.evm-hero.is-pulse-commit .evm-hero-flash {
+  background: radial-gradient(circle at 50% 85%, rgba(255, 233, 138, 0.55), transparent 68%);
+  animation: evm-flash-burst 320ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
-/* Hover lifts the card; this strip keeps a pointer resting on the bottom edge "inside" so it can't flicker. */
-.ev-choice::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 6px; }
-.ev-choice-head {
+
+.evm-hero.is-pulse-won .evm-hero-flash {
+  background: radial-gradient(circle at 50% 60%, rgba(255, 210, 63, 0.52), rgba(107, 211, 90, 0.22) 48%, transparent 74%);
+  animation: evm-flash-burst 580ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.evm-hero.is-pulse-lost .evm-hero-flash {
+  background: radial-gradient(circle at 50% 60%, rgba(255, 93, 93, 0.5), transparent 72%);
+  animation: evm-flash-burst 480ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+/* Floating HUD row inside banner top */
+.evm-hud {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.ev-choice-key {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border: 1.5px solid var(--ink-900);
-  border-radius: var(--r-sm);
-  background: var(--ink-900);
-  color: var(--cream);
-  font: 400 17px/1 var(--font-num);
-  transition: transform var(--dur-2) var(--ease-pop);
-}
-.ev-choice-label {
-  flex: 1;
-  min-width: 0;
-  font: 400 18px/1.25 var(--font-display);
-  overflow-wrap: anywhere;
-}
-.ev-chance {
-  display: inline-flex;
-  align-items: baseline;
-  flex: none;
-  gap: 1px;
-  padding: 5px 9px 4px;
-  border: 1.5px solid var(--ink-900);
-  border-radius: var(--r-pill);
-  background: var(--paper-2);
-  color: var(--ink-900);
-  font: 400 18px/1 var(--font-num);
-  font-variant-numeric: tabular-nums;
-}
-.ev-chance small {
-  font: 400 11px/1 var(--font-num);
-  opacity: 0.75;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-/* Cost ▸ reward chips */
-.ev-tags {
+.evm-hud-left,
+.evm-hud-right {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 7px 6px;
+  gap: 8px;
   min-width: 0;
-  padding-left: 40px;
 }
-.ev-tag {
-  position: relative;
+
+.evm-tier-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 100%;
-  min-height: 28px;
-  padding: 0 10px 0 7px;
-  border: 1.5px solid var(--ink-900);
+  min-height: 30px;
+  padding: 0 11px 0 8px;
+  border: 2px solid var(--ink-900);
   border-radius: var(--r-pill);
+  background: var(--ev-accent);
+  color: var(--ink-900);
   font: 400 14px/1 var(--font-display);
+  letter-spacing: 0.02em;
+  box-shadow: var(--pop-1);
   white-space: nowrap;
 }
-.ev-tag svg { flex: none; }
-.ev-tag b {
-  font: 400 15px/1 var(--font-num);
-  font-variant-numeric: tabular-nums;
+
+.evm-tier-badge.is-tier-legendary {
+  background: linear-gradient(135deg, var(--sun-hi) 0%, var(--sun) 55%, var(--pink-hi) 100%);
 }
-.ev-tag em {
-  padding: 3px 5px;
-  border-radius: var(--r-xs);
-  font: 400 11px/1 var(--font-display);
-  font-style: normal;
-}
-.ev-tag.is-reward {
-  background: var(--ev-accent-tint);
-  color: var(--ink-900);
-  box-shadow: var(--pop-1);
-}
-.ev-tag.is-reward svg { color: var(--ev-accent-deep); }
-.ev-tag.is-reward em { background: var(--ink-900); color: var(--cream); }
-.ev-tag.is-cost {
-  background: var(--ink-900);
+.evm-tier-badge.is-tier-twist {
+  background: var(--coral);
   color: var(--cream);
 }
-.ev-tag.is-cost svg { color: var(--paper-3); }
-.ev-tag.is-cost em { background: var(--cream); color: var(--ink-900); }
-/* Only lost on a failed roll: hatched ink with a coral 失手 badge. */
-.ev-tag.is-penalty {
-  border-style: dashed;
-  background:
-    repeating-linear-gradient(-45deg,
-      color-mix(in srgb, var(--coral) 30%, var(--ink-900)) 0 5px,
-      var(--ink-900) 5px 10px);
+
+.evm-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 11px;
+  border: 1.5px solid var(--on-night-line-2);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--night-950) 72%, transparent);
+  list-style: none;
 }
-.ev-tag.is-penalty em { background: var(--coral); color: var(--ink-900); }
-/* Arrow between the last cost and the first reward. */
-.ev-tag.is-cost + .ev-tag.is-reward { margin-left: 16px; }
-.ev-tag.is-cost + .ev-tag.is-reward::before {
-  content: "";
+
+.evm-steps li {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--on-night-3);
+  border-radius: 2px;
+  transform: rotate(45deg);
+  transition: transform var(--dur-2) var(--ease-pop), background var(--dur-2);
+}
+
+.evm-steps li.is-past {
+  border-color: transparent;
+  background: var(--on-night-2);
+  opacity: 0.7;
+}
+
+.evm-steps li.is-now {
+  border-color: var(--ink-900);
+  background: var(--ev-accent);
+  transform: rotate(45deg) scale(1.35);
+}
+
+.evm-purse-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.evm-purse {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 10px 0 8px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--night-950) 82%, transparent);
+  color: var(--cream);
+  font: 400 14px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--pop-1);
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.evm-purse.is-receiving {
+  border-color: var(--sun);
+  background: color-mix(in srgb, var(--sun-deep) 28%, var(--night-950));
+  box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.52), var(--pop-1);
+}
+
+.evm-purse-pop {
   position: absolute;
-  left: -16px;
-  top: 50%;
-  width: 9px;
-  height: 12px;
-  margin-top: -6px;
-  background: var(--ink-soft);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  right: 4px;
+  top: 100%;
+  margin-top: 4px;
+  padding: 2px 8px 1px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 13px/1.1 var(--font-num);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--pop-1);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 6;
+  animation: evm-purse-float 1150ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-.ev-tag.has-thumb { padding-left: 3px; }
-.ev-tag.has-thumb .adv-art {
-  flex: none;
-  width: 30px;
-  height: 22px;
-  border: 1.25px solid var(--ink-900);
-  border-radius: 11px 4px 4px 11px;
+
+.evm-purse-pop.is-minus {
+  background: var(--coral);
+  color: var(--cream);
 }
-.ev-tag-name {
-  min-width: 0;
-  max-width: 12em;
+
+.evm-close {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--ink-900);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), background var(--dur-1);
+}
+
+.evm-close:hover:not(:disabled) {
+  background: var(--sun-hi);
+  transform: translateY(-1px);
+}
+.evm-close:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+/* Bottom pinned stickers inside the banner */
+.evm-hero-foot {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 11px;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.evm-scene-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 64%;
+  padding: 5px 11px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 13px/1.1 var(--font-display);
+  box-shadow: var(--pop-1);
+  transform: rotate(-1.4deg);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ev-tag.is-reserved {
-  border-width: 2px;
-  background: var(--ev-accent);
-  box-shadow: var(--pop-2);
-}
-.ev-tag.is-reward.is-battle,
-.ev-tag.is-battle {
-  background: var(--coral);
-  color: var(--ink-900);
-}
-.ev-tag.is-battle svg { color: var(--ink-900); }
-.ev-tag.k-coins .coin { margin-right: 1px; }
-.ev-tag.k-luck.is-reward svg,
-.ev-tag.k-relic.is-reward svg,
-.ev-tag.k-clue.is-reward svg { color: var(--ink-900); }
-.ev-tag.k-randomCard b { margin: 0 1px; }
-.ev-tag.k-pack svg,
-.ev-tag.k-extraCard svg { transform: rotate(-8deg); }
 
-.ev-continues {
-  justify-self: end;
-  padding: 4px 10px;
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--ev-accent) 18%, var(--paper));
-  color: var(--ev-accent-deep);
-  font: 400 13px/1 var(--font-display);
+.evm-scene-tag i {
+  font: 400 12px/1 var(--font-num);
+  font-style: normal;
+  color: var(--ink-700);
+  opacity: 0.8;
 }
 
-.ev-reason {
-  display: inline-flex;
-  align-items: center;
-  justify-self: start;
+/* ---------- Story Content Section (Middle) ---------- */
+
+.evm-content {
+  display: grid;
+  gap: 14px;
+  padding: 15px 20px 20px;
+}
+
+.evm-story-head {
+  display: grid;
+  gap: 7px;
+}
+
+.evm-subtitle {
+  font: 600 12px/1 var(--font-body);
+  letter-spacing: 0.08em;
+  color: var(--ev-accent-hi);
+}
+
+.evm-title {
+  margin: 0;
+  font-size: clamp(22px, 3.2vw, 27px);
+  line-height: 1.12;
+  letter-spacing: 0.01em;
+}
+
+.evm-narration {
+  margin: 2px 0 0;
+  padding: 11px 14px;
+  border: 1.5px solid var(--on-night-line);
+  border-left: 4px solid var(--ev-accent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--night-950) 58%, transparent);
+  color: var(--cream);
+  font: 400 15px/1.62 var(--font-body);
+  text-wrap: pretty;
+}
+
+/* ---------- Bottom Decision Zone (Pure Mystery Choices) ---------- */
+
+.evm-decision-zone {
+  display: grid;
+  gap: 9px;
+}
+
+.evm-decision-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.evm-choices {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evm-choice-item {
+  min-width: 0;
+  animation: evm-choice-in 150ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+
+.evm-choice {
+  position: relative;
+  overflow: hidden;
+  display: grid;
   gap: 6px;
-  max-width: calc(100% - 40px);
-  margin-left: 40px;
-  padding: 6px 11px 6px 8px;
+  width: 100%;
+  padding: 12px 14px 12px 13px;
+  border: 2.5px solid var(--ink-900);
+  border-radius: 15px;
+  background: var(--paper);
+  color: var(--ink-900);
+  text-align: left;
+  box-shadow: var(--pop-2);
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms ease, box-shadow 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.evm-choice::after {
+  content: "";
+  position: absolute;
+  inset: -40% -25%;
+  background: linear-gradient(110deg, transparent 36%, rgba(255, 255, 255, 0.65) 50%, transparent 64%);
+  transform: translateX(-115%);
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .evm-choice:hover:not(:disabled) {
+    background: var(--cream);
+    transform: translateY(-2px);
+    box-shadow: var(--pop-3);
+  }
+  .evm-choice:hover:not(:disabled) .evm-choice-key {
+    transform: scale(1.08) rotate(-4deg);
+    background: var(--sun);
+    color: var(--ink-900);
+  }
+}
+
+.evm-choice:active:not(:disabled) {
+  transform: translateY(3px) scale(0.985);
+  box-shadow: var(--pop-1);
+}
+
+.evm-choice.is-picked {
+  background: linear-gradient(135deg, var(--sun-hi) 0%, var(--sun) 100%);
+  border-color: var(--ink-900);
+  transform: scale(1.018);
+  box-shadow: 0 0 0 3px rgba(255, 210, 63, 0.55), var(--pop-3);
+}
+
+.evm-choice.is-picked::after {
+  animation: evm-gleam-sweep 300ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+.evm-choice.is-receded {
+  opacity: 0.38;
+  transform: scale(0.982);
+}
+
+.evm-choice:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.evm-choice:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.evm-choice.is-disclosed.rank-S {
+  background: linear-gradient(180deg, var(--paper) 0%, color-mix(in srgb, var(--sun) 18%, var(--paper)) 100%);
+}
+.evm-choice.is-disclosed.rank-SS {
+  background: linear-gradient(180deg, var(--paper) 0%, color-mix(in srgb, var(--pink) 18%, var(--paper)) 100%);
+}
+
+.evm-choice.is-locked {
+  opacity: 0.6;
+  filter: saturate(0.38);
+  cursor: not-allowed;
+  box-shadow: var(--pop-1);
+}
+
+.evm-choice-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.evm-choice-key {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
   border: 1.5px solid var(--ink-900);
-  border-radius: var(--r-sm);
+  border-radius: 8px;
   background: var(--ink-900);
   color: var(--cream);
-  font: 500 13px/1.35 var(--font-body);
+  font: 400 15px/1 var(--font-num);
+  transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1), background 150ms ease, color 150ms ease;
 }
-.ev-reason svg { flex: none; color: var(--paper-3); }
 
-.ev-fairy {
-  position: absolute;
-  top: -13px;
-  right: 14px;
+.evm-choice-key.is-picked {
+  background: var(--leaf);
+  color: var(--ink-900);
+  transform: scale(1.12);
+}
+
+.evm-choice-titles {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.evm-choice-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px 4px 7px;
+  flex-wrap: wrap;
+  gap: 6px;
+  font: 400 16.5px/1.3 var(--font-display);
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+
+.evm-choice-sub {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-700);
+}
+
+.evm-disclosed-rank {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
   border: 1.5px solid var(--ink-900);
   border-radius: var(--r-pill);
-  background: var(--ev-accent);
+  font: 400 12px/1 var(--font-num);
+  background: var(--violet-hi);
   color: var(--ink-900);
-  font: 400 12px/1 var(--font-display);
-  box-shadow: var(--pop-1);
-  transform: rotate(3deg);
+}
+.evm-disclosed-rank.rank-S {
+  background: var(--sun);
+}
+.evm-disclosed-rank.rank-SS {
+  background: var(--rar-ss);
+  color: var(--cream);
+}
+
+/* Trailing upfront costs + subtle Golden Scale mark */
+.evm-choice-trail {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.evm-cost-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 9px 2px 7px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--cream);
+  font: 400 12.5px/1.1 var(--font-display);
   white-space: nowrap;
 }
 
-/* States */
-@media (hover: hover) {
-  .ev-choice:hover:not(:disabled) {
-    transform: translateY(-2px);
-    background: color-mix(in srgb, var(--ev-accent) 9%, var(--paper));
-  }
-  .ev-choice:hover:not(:disabled) .ev-choice-key {
-    background: var(--ev-accent);
-    color: var(--ink-900);
-    transform: rotate(-6deg) scale(1.08);
-  }
+.evm-cost-pill b {
+  font: 400 13.5px/1 var(--font-num);
+  font-variant-numeric: tabular-nums;
 }
-.ev-choice:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow: var(--pop-1);
+
+.evm-cost-pill.has-thumb .adv-art {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  border: 1px solid var(--cream);
+  overflow: hidden;
+  flex: none;
 }
-.ev-choice:focus-visible .ev-choice-key {
-  background: var(--ev-accent);
+
+/* Subtle 011 Golden Scale whisper icon (no loud banner!) */
+.evm-scale-hint {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--sun-deep) 65%, var(--ink-900));
+  background: color-mix(in srgb, var(--sun-hi) 85%, var(--paper));
   color: var(--ink-900);
+  flex: none;
 }
-.ev-choice.is-recommended {
-  box-shadow: 0 0 0 3px var(--ev-accent), 0 5px 0 3px var(--ink-900);
+
+.evm-choice-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 39px;
 }
-.ev-choice.is-recommended:active:not(:disabled) {
-  box-shadow: 0 0 0 3px var(--ev-accent), 0 2px 0 3px var(--ink-900);
+
+.evm-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--coral-deep);
+  font-size: 12.5px;
+  font-weight: 700;
 }
-/* Leads into a duel: the key badge turns coral (danger). */
-.ev-choice.is-battle .ev-choice-key,
-.ev-choice.is-battle:hover:not(:disabled) .ev-choice-key,
-.ev-choice.is-battle:focus-visible .ev-choice-key {
+
+.evm-error {
+  margin: 0;
+  padding: 10px 12px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
   background: var(--coral);
+  color: var(--cream);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+/* ---------- Inline Target Card Picker ---------- */
+
+.evm-picker {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 2.5px solid var(--ink-900);
+  border-radius: 18px;
+  background: linear-gradient(180deg, var(--panel-2) 0%, var(--panel) 100%);
+  box-shadow: var(--pop-2);
+  animation: evm-choice-in var(--dur-2) var(--ease-out);
+}
+
+.evm-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.evm-picker-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper);
+  color: var(--ink-900);
+  font: 400 13px/1 var(--font-display);
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+  flex: none;
+}
+.evm-picker-back:hover:not(:disabled) { background: var(--sun-hi); }
+
+.evm-picker-titles {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.evm-picker-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ev-accent-hi);
+}
+
+.evm-picker-choice {
+  font: 400 16px/1.2 var(--font-display);
+  color: var(--cream);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evm-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  max-height: 270px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.evm-cand {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 8px;
+  border: 2px solid var(--ink-900);
+  border-radius: 13px;
+  background: var(--paper);
+  color: var(--ink-900);
+  text-align: left;
+  box-shadow: var(--pop-1);
+  cursor: pointer;
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1);
+}
+
+.evm-cand:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--pop-2);
+}
+
+.evm-cand.is-selected {
+  background: var(--sun-hi);
+  box-shadow:
+    0 0 0 2.5px var(--sun),
+    var(--pop-2);
+}
+
+.evm-cand-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.evm-cand-thumb {
+  width: 44px;
+  height: 36px;
+  border-radius: 7px;
+  border: 1.5px solid var(--ink-900);
+  overflow: hidden;
+  flex: none;
+}
+
+.evm-cand-badges {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.evm-cand-deck,
+.evm-cand-alt,
+.evm-cand-rank {
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--ink-900);
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.evm-cand-deck { background: var(--sun); color: var(--ink-900); }
+.evm-cand-alt { background: var(--pink-hi); color: var(--ink-900); }
+.evm-cand-rank { background: var(--paper-2); color: var(--ink-900); font-family: var(--font-num); }
+.evm-cand-rank.r-ss { background: var(--rar-ss); color: var(--cream); }
+.evm-cand-rank.r-s { background: var(--rar-s); color: var(--ink-900); }
+.evm-cand-rank.r-a { background: var(--rar-a); color: var(--cream); }
+
+.evm-cand-name {
+  font: 400 14px/1.15 var(--font-display);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evm-cand-hint {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-700);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evm-cand-affixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.evm-mini-ax {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--ink-900);
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--paper-2);
+}
+.evm-mini-ax.rank-A { background: var(--violet-hi); }
+.evm-mini-ax.rank-S { background: var(--sun-hi); }
+.evm-mini-ax.rank-SS { background: var(--pink-hi); }
+
+.evm-cand-check {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-900);
+  background: var(--leaf);
   color: var(--ink-900);
 }
-/* Waiting for the server: dim, keep colour. */
-.ev-choice:disabled { cursor: progress; }
-.ev-choice:disabled:not(.is-locked) { opacity: 0.66; }
-/* Locked: grey hatched card, muted content, the reason stays fully legible. */
-.ev-choice.is-locked {
-  background:
-    repeating-linear-gradient(-45deg,
-      color-mix(in srgb, var(--ink-900) 7%, var(--paper-3)) 0 8px,
-      var(--paper-3) 8px 16px);
-  box-shadow: var(--pop-1);
-  cursor: not-allowed;
-}
-.ev-choice.is-locked .ev-choice-key {
-  border-style: dashed;
-  background: transparent;
-  color: var(--ink-soft);
-}
-.ev-choice.is-locked .ev-choice-label { color: var(--ink-soft); }
-.ev-choice.is-locked .ev-tags,
-.ev-choice.is-locked .ev-chance {
-  filter: grayscale(1);
-  opacity: 0.5;
+
+.evm-picker-foot {
+  display: flex;
+  justify-content: stretch;
 }
 
-.ev-error {
-  margin-top: 2px;
-  font: 600 13px/1.4 var(--font-body);
-  color: var(--coral-hi);
+.evm-confirm-btn {
+  width: 100%;
 }
 
-/* ---------- Outcome panel ---------- */
+/* ---------- Outcome Celebration Panel ---------- */
 
-.ev-outcome {
+.evm-outcome {
   position: relative;
   display: grid;
   gap: 14px;
-  margin-top: 8px;
-  padding: 22px 18px 18px;
+  padding: 18px 16px 16px;
+  background: linear-gradient(180deg, var(--paper) 0%, var(--paper-2) 100%);
+  animation: evm-outcome-pop 280ms cubic-bezier(0.22, 1.28, 0.36, 1) both;
 }
-.ev-outcome.is-won { box-shadow: var(--pop-panel), inset 0 6px 0 var(--ev-accent); }
-.ev-outcome.is-lost { box-shadow: var(--pop-panel), inset 0 6px 0 var(--coral); }
-.ev-outcome-stamp {
+
+.evm-outcome.is-won {
+  border-color: var(--ink-900);
+  box-shadow: 0 0 0 2.5px var(--sun), var(--pop-2);
+}
+
+.evm-outcome.is-lost {
+  background: linear-gradient(180deg, var(--paper) 0%, color-mix(in srgb, var(--coral) 12%, var(--paper)) 100%);
+  animation: evm-outcome-jolt 340ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.evm-outcome-stamp {
   position: absolute;
-  top: -19px;
-  right: 18px;
-  padding: 6px 16px;
-  border: var(--line) solid var(--ink-900);
+  top: -13px;
+  right: 16px;
+  padding: 4px 12px;
+  border: 2px solid var(--ink-900);
   border-radius: var(--r-sm);
-  background: var(--paper-3);
-  color: var(--ink-900);
-  font: 400 24px/1 var(--font-display);
-  box-shadow: var(--pop-2);
-  transform: rotate(5deg);
-  white-space: nowrap;
-}
-.ev-outcome.is-won .ev-outcome-stamp { background: var(--ev-accent); }
-.ev-outcome.is-lost .ev-outcome-stamp { background: var(--coral); }
-.ev-outcome-text {
-  font: 500 15px/1.65 var(--font-body);
-  color: var(--ink-700);
-}
-.ev-gains {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 8px;
-}
-.ev-gain {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 13px 0 9px;
-  border: 1.5px solid var(--ink-900);
-  border-radius: var(--r-pill);
-  background: var(--ev-accent-tint);
+  background: var(--sun);
   color: var(--ink-900);
   font: 400 15px/1 var(--font-display);
   box-shadow: var(--pop-1);
+  transform: rotate(2.4deg);
+  animation: evm-stamp-slam 320ms cubic-bezier(0.22, 1.38, 0.36, 1) 60ms both;
 }
-.ev-gain svg { flex: none; color: var(--ev-accent-deep); }
-.ev-gain.is-coins {
-  padding: 0 14px;
-  background: var(--paper-2);
-  font-size: 21px;
-}
-.ev-gain.is-coins .gi-coins { font-size: inherit; }
-.ev-gain.is-minus {
-  background: var(--ink-900);
+
+.evm-outcome.is-lost .evm-outcome-stamp {
+  background: var(--coral);
   color: var(--cream);
-  box-shadow: none;
 }
-.ev-gain.is-minus svg { color: var(--paper-3); }
-.ev-gain.is-card {
+
+.evm-outcome-text {
+  margin: 4px 0 0;
+  font: 500 15px/1.6 var(--font-body);
+  color: var(--ink-900);
+}
+
+/* Spotlight banner for Affix Grant / Upgrade */
+.evm-affix-showcase {
   display: grid;
-  justify-items: center;
+  gap: 8px;
+}
+
+.evm-ax-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2.5px solid var(--ink-900);
+  border-radius: 14px;
+  background: var(--violet-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+  animation: evm-gain-pop 300ms cubic-bezier(0.22, 1.32, 0.36, 1) 80ms both;
+}
+
+.evm-ax-card::after {
+  content: "";
+  position: absolute;
+  inset: -40% -20%;
+  background: linear-gradient(110deg, transparent 36%, rgba(255, 255, 255, 0.55) 50%, transparent 64%);
+  transform: translateX(-120%);
+  pointer-events: none;
+  animation: evm-gleam-sweep 700ms cubic-bezier(0.23, 1, 0.32, 1) 180ms forwards;
+}
+
+.evm-ax-card.rank-S {
+  background: linear-gradient(135deg, var(--sun-hi) 0%, var(--sun) 100%);
+}
+
+.evm-ax-card.rank-SS {
+  background: linear-gradient(135deg, var(--sun-hi) 0%, var(--pink-hi) 56%, var(--sky-hi) 100%);
+}
+
+.evm-ax-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 2px solid var(--ink-900);
+  overflow: hidden;
+  flex: none;
+  box-shadow: var(--pop-1);
+}
+
+.evm-ax-body {
+  display: grid;
   gap: 4px;
-  width: 92px;
-  min-height: 0;
-  padding: 4px 4px 6px;
-  border-width: var(--line);
-  border-radius: var(--r-sm);
-  background: var(--paper);
+  min-width: 0;
+  flex: 1;
+}
+
+.evm-ax-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.evm-ax-cardname {
+  font: 400 16px/1.1 var(--font-display);
+}
+
+.evm-ax-badge {
+  padding: 3px 8px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun-hi);
+  font: 400 12px/1 var(--font-num);
+  white-space: nowrap;
+}
+
+.evm-ax-badge.rank-SS {
+  background: var(--rar-ss);
+  color: var(--cream);
+}
+
+.evm-ax-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+.evm-ax-line b {
+  font: 400 15px/1 var(--font-display);
+}
+
+.evm-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.evm-gain {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border: 2px solid var(--ink-900);
+  border-radius: 12px;
+  background: var(--cream);
+  color: var(--ink-900);
+  font: 400 14px/1.2 var(--font-display);
+  box-shadow: var(--pop-1);
+  animation: evm-gain-pop 280ms cubic-bezier(0.22, 1.32, 0.36, 1) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 85ms);
+}
+
+.evm-gain.is-coin-gain {
+  background: linear-gradient(135deg, var(--sun-hi) 0%, var(--sun) 100%);
+  box-shadow: 0 0 0 2px rgba(255, 210, 63, 0.45), var(--pop-1);
+}
+
+.evm-gain.is-minus {
+  background: color-mix(in srgb, var(--coral) 20%, var(--paper));
+  color: var(--coral-deep);
+}
+
+.evm-gain.is-hi-altArt,
+.evm-gain.is-alt-card {
+  background: linear-gradient(135deg, var(--pink-hi) 0%, var(--sun-hi) 100%);
+}
+.evm-gain.is-hi-exp { background: var(--leaf-hi); }
+.evm-gain.is-hi-sanctuary,
+.evm-gain.is-hi-consumable { background: var(--sky-hi); }
+.evm-gain.is-hi-buff,
+.evm-gain.is-hi-egg,
+.evm-gain.is-pack { background: var(--sun-hi); }
+
+.evm-gain-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1.5px solid var(--ink-900);
+  overflow: hidden;
+  flex: none;
+}
+
+.evm-gain-copy {
+  display: grid;
+  line-height: 1.2;
+}
+
+.evm-gain-copy small {
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+.evm-next-btn {
+  width: 100%;
+}
+
+/* ---------- 024 If-TV Channel Preview Card Upgrade ---------- */
+
+.evm-tv-banner {
+  position: relative;
+  height: 146px;
+  border: 2.5px solid var(--ink-900);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: var(--night-950);
   box-shadow: var(--pop-2);
 }
-.ev-gain.is-card .adv-art {
+
+.evm-tv-banner img {
   width: 100%;
-  aspect-ratio: 4 / 3;
-  border: 1.25px solid var(--ink-900);
-  border-radius: var(--r-xs);
-}
-.ev-gain.is-card small {
-  max-width: 100%;
-  overflow: hidden;
-  font: 600 12px/1.2 var(--font-body);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.ev-next-btn {
-  justify-self: stretch;
-  width: 100%;
-}
-.ev-next-btn:not(.gi-btn--coral) {
-  --btn-bg: var(--ev-accent);
-  --btn-bg-hi: var(--ev-accent-hi);
-  --btn-fg: var(--ink-900);
-}
-.ev-next-btn.gi-btn--coral { --btn-fg: var(--ink-900); }
-
-/* ==========================================================================
-   MOBILE (≤760px): one column, the art becomes a 16:9 banner.
-   ========================================================================== */
-
-@media (max-width: 760px) {
-  .ev-stage {
-    --ev-pad-x: 12px;
-    --ev-art-tilt: 0deg;
-    gap: 12px;
-    padding-top: calc(8px + env(safe-area-inset-top, 0px));
-  }
-  .ev-top {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 8px 10px;
-  }
-  .ev-top-left {
-    display: grid;
-    justify-items: start;
-    gap: 4px;
-  }
-  .ev-top-left .gi-eyebrow {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: 11px;
-    text-overflow: ellipsis;
-  }
-  .ev-kind { min-height: 26px; font-size: 14px; }
-  .ev-steps { gap: 7px; min-height: 30px; padding: 0 10px; }
-  .ev-steps li { width: 9px; height: 9px; }
-
-  .ev-layout {
-    grid-template-columns: minmax(0, 1fr);
-    align-self: start;
-    gap: 14px;
-  }
-  .ev-art { padding: 6px 6px 8px; }
-  .ev-art img,
-  .ev-art-glyph {
-    aspect-ratio: 16 / 9;
-    max-height: 30vh;
-  }
-  .ev-art-glyph svg {
-    width: clamp(64px, 22vw, 96px);
-    padding: 12px;
-  }
-  .ev-art-tag { left: 12px; bottom: -14px; font-size: 15px; }
-  .ev-title { font-size: 26px; }
-  .ev-narration { font-size: 15px; line-height: 1.65; }
-  .ev-choices { gap: 12px; }
-  .ev-choice { padding: 11px 12px 12px; }
-  .ev-choice-label { font-size: 17px; }
-  .ev-tags { padding-left: 0; }
-  .ev-reason { max-width: 100%; margin-left: 0; }
-  .ev-gain.is-card { width: 84px; }
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
 }
 
-@media (max-width: 400px) {
-  /* Icon-only 暂离 so purse, steps and close fit one row. */
-  .ev-top-right .adv-close { width: 44px; padding: 0; justify-content: center; }
-  .ev-top-right .adv-close span { display: none; }
-  .ev-top-right .adv-purse { padding: 0 10px 0 8px; }
-  .ev-steps { padding: 0 8px; }
+.evm-tv-banner-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 25%, color-mix(in srgb, var(--night-950) 88%, transparent) 100%);
 }
 
-/* ==========================================================================
-   MOTION — transform / opacity only.
-   ========================================================================== */
+/* ---------- Animations ---------- */
 
-@keyframes evFadeIn { from { opacity: 0; } to { opacity: 1; } }
-@keyframes evSlideDown { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
-@keyframes evRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes evArtIn {
-  from { opacity: 0; transform: translateX(-28px) rotate(-6deg); }
-  to { opacity: 1; transform: rotate(var(--ev-art-tilt)); }
-}
-@keyframes evDeal {
-  from { opacity: 0; transform: translateX(28px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes evPop {
-  from { opacity: 0; transform: translateY(14px) scale(0.95); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes evStamp {
-  0% { opacity: 0; transform: rotate(5deg) scale(1.8); }
-  60% { opacity: 1; transform: rotate(5deg) scale(0.94); }
-  100% { opacity: 1; transform: rotate(5deg) scale(1); }
-}
-@keyframes evGainIn {
-  from { opacity: 0; transform: translateY(10px) scale(0.85); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes evFairyBob {
-  from { transform: rotate(3deg) translateY(0); }
-  to { transform: rotate(-2deg) translateY(-3px); }
-}
-@keyframes evTwinkle {
-  from { opacity: 0.1; }
-  to { opacity: 0.22; }
+@keyframes evm-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .ev-stage { animation: evFadeIn 260ms var(--ease-out) both; }
-  .ev-top { animation: evSlideDown 380ms var(--ease-out) both; }
-  .ev-art { animation: evArtIn 560ms var(--ease-pop) 60ms both; }
-  .ev-story { animation: evRise 420ms var(--ease-out) 80ms both; }
-  .ev-choice-item { animation: evDeal 420ms var(--ease-pop) calc(200ms + var(--i, 0) * 80ms) both; }
-  .ev-outcome { animation: evPop 420ms var(--ease-pop) both; }
-  .ev-outcome-stamp { animation: evStamp 520ms var(--ease-pop) 160ms both; }
-  .ev-gain { animation: evGainIn 380ms var(--ease-pop) calc(240ms + var(--i, 0) * 80ms) both; }
+@keyframes evm-pop-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 
-  /* Decorative loops */
-  .ev-backdrop::after { animation: evTwinkle 3.6s ease-in-out infinite alternate; }
-  .ev-choice.is-recommended .ev-fairy { animation: evFairyBob 1.6s ease-in-out infinite alternate; }
+@keyframes evm-choice-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes evm-kenburns {
+  from { transform: scale(1.03) translate3d(0, 0, 0); }
+  to { transform: scale(1.1) translate3d(-1.2%, -1%, 0); }
+}
+
+@keyframes evm-flash-burst {
+  0% { opacity: 0.95; transform: scale(0.92); }
+  100% { opacity: 0; transform: scale(1.08); }
+}
+
+@keyframes evm-gleam-sweep {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+
+@keyframes evm-outcome-pop {
+  0% { opacity: 0; transform: translateY(12px) scale(0.965); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes evm-outcome-jolt {
+  0% { opacity: 0; transform: translateY(8px); }
+  28% { opacity: 1; transform: translateX(-6px); }
+  54% { transform: translateX(5px); }
+  78% { transform: translateX(-2px); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes evm-stamp-slam {
+  0% { opacity: 0; transform: rotate(-6deg) scale(1.55) translateY(-10px); }
+  68% { opacity: 1; transform: rotate(3.2deg) scale(0.93) translateY(1px); }
+  100% { opacity: 1; transform: rotate(2.4deg) scale(1) translateY(0); }
+}
+
+@keyframes evm-gain-pop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.86); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes evm-purse-float {
+  0% { opacity: 0; transform: translateY(6px) scale(0.86); }
+  18% { opacity: 1; transform: translateY(0) scale(1.08); }
+  75% { opacity: 1; transform: translateY(-4px) scale(1); }
+  100% { opacity: 0; transform: translateY(-12px) scale(0.94); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ev-choice,
-  .ev-choice-key,
-  .ev-steps li { transition: none; }
+  .evm-hero-flash,
+  .evm-choice.is-picked::after,
+  .evm-outcome,
+  .evm-outcome.is-lost,
+  .evm-outcome-stamp,
+  .evm-ax-card,
+  .evm-ax-card::after,
+  .evm-gain,
+  .evm-purse-pop {
+    animation: none;
+  }
 }
 
-/* ==========================================================================
-   2026-12 pass — self-explaining chips, one-screen fit on phones.
-   ========================================================================== */
-.ev-steps.is-single { visibility: hidden; }
-.ev-chance .ev-chance-label {
-  margin-right: 4px;
-  font: 400 11px/1 var(--font-display);
-  opacity: 0.7;
-}
-.ev-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin-top: 2px;
-  padding: 6px 9px;
-  border-radius: var(--r-sm);
-  background: var(--paper-2);
-  color: var(--ink-700);
-  font: 500 12.5px/1.45 var(--font-body);
-  text-align: left;
-}
-.ev-note svg { flex: none; margin-top: 2px; color: var(--ev-accent-deep); }
+/* ---------- Mobile Polish (<= 600px) ---------- */
 
-@media (max-width: 760px) {
-  /* No card art: a slim patterned banner instead of a 16:9 placeholder. */
-  .ev-art.is-pattern { margin-bottom: 4px; }
-  .ev-art.is-pattern .ev-art-glyph { aspect-ratio: auto; height: 76px; }
-  .ev-art.is-pattern .ev-art-glyph svg { width: 54px; padding: 9px; }
-  .ev-art img { max-height: 26vh; }
-  .ev-steps.is-single { display: none; }
-}
-@media (max-width: 760px) and (max-height: 760px) {
-  .ev-stage { gap: 10px; }
-  .ev-layout { gap: 10px; }
-  .ev-art img { max-height: 20vh; }
-  .ev-art.is-pattern .ev-art-glyph { height: 60px; }
-  .ev-art.is-pattern .ev-art-glyph svg { width: 44px; padding: 7px; }
-  .ev-title { font-size: 23px; }
-  .ev-narration { font-size: 14px; line-height: 1.55; }
-  .ev-choices { gap: 9px; }
-  .ev-choice { padding: 9px 11px 10px; }
-  .ev-choice-label { font-size: 16px; }
+@media (max-width: 600px) {
+  .evm-overlay {
+    padding:
+      calc(8px + env(safe-area-inset-top, 0px))
+      8px
+      calc(8px + env(safe-area-inset-bottom, 0px))
+      8px;
+  }
+
+  .evm-modal {
+    border-radius: 20px;
+    max-height: 94dvh;
+  }
+
+  .evm-hero {
+    height: 158px;
+  }
+
+  .evm-content {
+    padding: 11px 13px 15px;
+    gap: 10px;
+  }
+
+  .evm-title {
+    font-size: 22px;
+  }
+
+  .evm-narration {
+    font-size: 14px;
+    padding: 10px 12px;
+  }
+
+  .evm-choice-head {
+    flex-wrap: wrap;
+  }
+
+  .evm-choice-trail.has-costs {
+    width: 100%;
+    padding-left: 39px;
+    justify-content: flex-start;
+  }
+
+  .evm-choice-foot {
+    padding-left: 0;
+  }
+
+  .evm-picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

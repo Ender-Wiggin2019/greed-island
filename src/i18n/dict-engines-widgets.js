@@ -177,6 +177,10 @@ registerDict({
   },
   "变色龙猫": { ja: "カメレオンキャット", en: "Chameleon Cat" },
   "选目标": { ja: "対象選択", en: "Set Target" },
+  "多给 1 页，并复制一位被动伙伴的能力（不含工作台）": {
+    ja: "Book! 容量 +1 ページ、さらにパッシブ仲間 1 枚の能力をコピー（作業台カードは対象外）",
+    en: "Adds +1 Book! page and copies one passive ally's effect (workbench cards excluded)",
+  },
   "多给 1 页，并模仿一位伙伴的能力": {
     ja: "Book! 容量 +1 ページ、さらに他の編成カード 1 枚の能力を模倣",
     en: "Adds +1 Book! page and mimics one allied card's primary effect",
@@ -1039,6 +1043,14 @@ registerDict({
     ja: "手乗りドラゴンが旋回しましたが、現在クールダウン中の短周期カードがありません。",
     en: "Miniature Dragon circled overhead, but no short-cycle cards are currently on cooldown.",
   },
+  "请选择 Book! 中另一张出战被动卡作为拟态目标。": {
+    ja: "Book! 内の他のパッシブ編成カード 1 枚を模倣対象に選んでください。",
+    en: "Select another active passive card in your Book! to mimic.",
+  },
+  "变色龙猫只能复制被动/光环类卡牌，不能复制工作台卡牌。": {
+    ja: "カメレオンキャットはパッシブ／オーラ系カードのみコピー可能で、作業台カードは対象外です。",
+    en: "Chameleon Cat can only copy passive/aura cards, not workbench cards.",
+  },
   "请选择 Book! 中另一张出战卡牌作为拟态目标。": {
     ja: "Book! 内の他の編成カード 1 枚を模倣対象に選んでください。",
     en: "Select another active card in your Book! to mimic.",
@@ -1202,9 +1214,17 @@ registerDict({
     ja: "美を呼ぶエメラルドがフルアートに共鳴し、レアパック券 ×1 を獲得！",
     en: "Beauty Magnet Emerald resonated with your Full Art pull—awarded Rare Pack Voucher ×1!",
   },
+  "变色龙猫拟态召唤美的绿宝石，额外获赠稀有包券 ×1！": {
+    ja: "カメレオンキャットが美を呼ぶエメラルドを模倣し、さらにレアパック券 ×1 を獲得！",
+    en: "Chameleon Cat mimicked Beauty Magnet Emerald—awarded an extra Rare Pack Voucher ×1!",
+  },
   "幸运女神雕像微笑：幸运值暴涨 +25！": {
     ja: "幸運の女神像が微笑み、奇運が一気に +25 上昇！",
     en: "The Statue of Lady Luck smiles: Luck surges by +25!",
+  },
+  "变色龙猫拟态幸运女神雕像：幸运值再涨 +25！": {
+    ja: "カメレオンキャットが幸運の女神像を模倣し、奇運がさらに +25 上昇！",
+    en: "Chameleon Cat mimicked Statue of Lady Luck: Luck surges by another +25!",
   },
 
   // =========================================================================
@@ -2457,4 +2477,23 @@ registerDict({
   },
   "自动存档": { ja: "オートセーブ", en: "Autosave" },
   "请重新选择卡包。": { ja: "パックをもう一度お選びください。", en: "Please select a pack again." },
+  "失物包裹已到，选一件签收": { ja: "落とし物便が到着、1つ選んで受取", en: "Lost parcel arrived — pick one" },
+  "出战光环": { ja: "編成オーラ", en: "Deck Aura" },
+  "出战秘宝": { ja: "編成秘宝", en: "Deck Relic" },
+  "佩戴者可反弹诅咒。放入 Book! 出战生效：投掷风险骰子遭遇「大凶」时将自动反弹厄运并化险为夷；对决中的防壁也会升级为反射，幸运存折重置时留存初始幸运。": {
+    ja: "呪いを跳ね返す首飾り。Book! に編成中：リスキーダイスの「大凶」を自動で弾き、対決の「防壁」が「反射」に強化され、幸運通帳リセット時の底運も維持します。",
+    en: "Deflects curses while active in Book!: automatically blocks Risky Dice Unlucky rolls, upgrades Duel Shields into Reflect, and preserves Luck Passbook floor on reset.",
+  },
+  "放进 Book! 激活光环：护佑风险骰子免受大凶反噬，并将对决防壁升级为反射。": {
+    ja: "Book! に編成で発動：リスキーダイスの大凶を自動で弾き、対決の防壁を反射へ強化します。",
+    en: "Place in Book! to activate: blocks Risky Dice Unlucky rolls and upgrades Duel Shields into Reflect.",
+  },
+  "获得咒语卡「透视」×1、「扒手」×1、「同行」×1、+12 金币": {
+    ja: "スペル「透視」×1・「扒手」×1・「同行」×1、+12 コインを獲得",
+    en: "Gained Spells Sight ×1, Pickpocket ×1, Accompany ×1, +12 Coins",
+  },
+  "行商注意到你手头暂缺对决咒语，慷慨赠上一套侦查、顺手与同行咒语以备不时之需。": {
+    ja: "行商人は手持ちのスペルが少ないことに気づき、偵察・奪取・同行のスペル一式を気前よく譲ってくれた。",
+    en: "Noticing you're low on spells, the peddler generously hands you a scouting, pickpocket, and Accompany kit.",
+  },
 });

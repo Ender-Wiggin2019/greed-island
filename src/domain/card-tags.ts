@@ -122,6 +122,71 @@ export const PAUSE_PRESERVE_CARD_IDS: ReadonlySet<string> = new Set([
 /** Protected starter anchor card that can never be destroyed/consumed/mailed away */
 export const INDESTRUCTIBLE_CARD_IDS: ReadonlySet<string> = new Set(["022"]);
 
+/**
+ * Non-workbench passive / aura Book! cards (1:1 with `PASSIVE_PRIMARY_EFFECTS`).
+ * 035 变色龙猫 can ONLY mimic these passive cards — workbench active widgets and
+ * consumables cannot be copied.
+ */
+export const PASSIVE_DECK_CARD_IDS: ReadonlySet<string> = new Set([
+  "000",
+  "001",
+  "002",
+  "010",
+  "011",
+  "016",
+  "018",
+  "019",
+  "021",
+  "024",
+  "026",
+  "028",
+  "030",
+  "034",
+  "047",
+  "048",
+  "049",
+  "050",
+  "052",
+  "053",
+  "057",
+  "058",
+  "062",
+  "073",
+  "074",
+  "075",
+  "077",
+  "079",
+  "080",
+  "081",
+  "082",
+  "083",
+  "084",
+  "085",
+  "087",
+  "088",
+  "090",
+  "094",
+  "095",
+  "101",
+  "110",
+  "263",
+  "266",
+  "598",
+  "673",
+  "7018",
+  "unnumbered-antique-clock",
+  "unnumbered-cursed-statue-of-lady-luck",
+  "unnumbered-holy-golden-flag",
+  "unnumbered-non-beckoning-cat",
+  "unnumbered-white-spear-of-glory",
+]);
+
+export function isChameleonMimicableCard(cardId: string | null | undefined): boolean {
+  if (!cardId) return false;
+  const id = String(cardId);
+  return id !== "035" && PASSIVE_DECK_CARD_IDS.has(id);
+}
+
 export function getCardTagIds(cardId: string): CardTagId[] {
   const id = String(cardId);
   const tags: CardTagId[] = [];

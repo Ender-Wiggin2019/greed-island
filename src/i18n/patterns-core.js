@@ -208,6 +208,7 @@ const patternsJa = [
 
   // --- Book Pipeline / Presets / Cards Catalog / Growth ---
   [/^愿望软垫 \+(\d+)%$/, "コネクッション +$1%"],
+  [/^变色龙拟态 · 软垫 \+(\d+)%$/, "カメレオン擬態 · コネクッション +$1%"],
   [/^再触发 (\d+)%$/, "再発動 $1%"],
   [/^时间折叠 ×([0-9.]+)$/, "時間圧縮 ×$1"],
   [/^钟摆加速 \+(\d+)%$/, "振り子加速 +$1%"],
@@ -436,6 +437,7 @@ const patternsEn = [
 
   // --- Book Pipeline / Presets / Cards Catalog / Growth ---
   [/^愿望软垫 \+(\d+)%$/, "Favor Cushion +$1%"],
+  [/^变色龙拟态 · 软垫 \+(\d+)%$/, "Chameleon Mimic · Favor Cushion +$1%"],
   [/^再触发 (\d+)%$/, "Retrigger $1%"],
   [/^时间折叠 ×([0-9.]+)$/, "Time Fold ×$1"],
   [/^钟摆加速 \+(\d+)%$/, "Pendulum Haste +$1%"],

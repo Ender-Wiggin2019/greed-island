@@ -61,3 +61,30 @@ test("the production curve is shared, split-neutral and recovers over time", () 
   assert.deepEqual(a, snapshot);
   assert.equal(payProduction(a, 100, now + 3600000, plain), 100);
 });
+
+test("035 mimicked amplifiers and 030 cushion earn depth credit, vigor doubleProc pays true 2x, and 056/015/020/060 bypass production taper", () => {
+  const mimicPipe = {
+    slots: [
+      { cardId: "035", active: true, mimicCardId: "081" },
+      { cardId: "074", active: true },
+      { cardId: "022", active: true },
+    ],
+    auraLinks: [
+      { fromCardId: "035", toCardId: "074" },
+      { fromCardId: "074", toCardId: "022" },
+    ],
+  } as unknown as BookPipelineResult;
+  assert.equal(productionDepth(mimicPipe), 2);
+
+  // Even under heavy recentOutput, doubleProc pays exact 2x of the settled single harvest
+  const hot = { economy: { ...normalizeEconomy(), recentOutput: 1500, lastOutputAt: 100_000 } };
+  const single = previewWidgetCoins(hot, "022", 200, 100_000, mimicPipe);
+  const doubled = previewWidgetCoins(hot, "022", 400, 100_000, mimicPipe, { doubleProc: true });
+  assert.equal(doubled, single * 2);
+
+  // Long-CD / capped widgets (056, 015, 020, 060) are never crushed by recentOutput
+  assert.equal(previewWidgetCoins(hot, "056", 90, 100_000, mimicPipe), 90);
+  assert.equal(previewWidgetCoins(hot, "015", 160, 100_000, mimicPipe), 160);
+  assert.equal(previewWidgetCoins(hot, "020", 120, 100_000, mimicPipe), 120);
+  assert.equal(previewWidgetCoins(hot, "060", 45, 100_000, mimicPipe), 45);
+});

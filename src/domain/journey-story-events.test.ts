@@ -1,0 +1,497 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  JOURNEY_STORY_EVENT_IDS,
+  buildJourneyEventView,
+  resolveJourneyEventChoice,
+  startJourneyStoryEvent,
+  type JourneyBookStateLike,
+  type JourneyEventCtx,
+} from "./journey-story-events.ts";
+import { CARD_CATALOG, CARD_CATALOG_BY_ID } from "./cards-catalog.ts";
+import { MAIN_STORY_EVENTS, createEmptyEventGauge } from "./event-engine.ts";
+import { applyAdventureAction, buildAdventureView, emptyBookState } from "../adventure-actions.js";
+
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ART_DIR = path.join(REPO_ROOT, "public", "art", "island");
+
+function makeCtx(overrides: Partial<JourneyEventCtx> = {}): JourneyEventCtx {
+  const bookState: JourneyBookStateLike = overrides.bookState || {
+    deck: ["022", "046", "011"],
+    v5Affixes: {
+      "022": { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] },
+      "046": { unlocked: [{ id: "haste", rank: "S" }], equipped: ["haste"] },
+    },
+    cardExp: { "022": 0, "046": 1 },
+    widgets: {},
+    consumables: { "032": { remaining: 1, max: 5 } },
+    activeOverlays: [],
+    unlockedPacks: ["relic", "spell", "dorias", "pure_slot", "rare"],
+    freePacks: {},
+    stats: { eventsDone: 5 },
+    adventure: { relics: [], visited: [], recentJourneyIds: [] },
+    eventGauge: { ...createEmptyEventGauge(), current: 100, ready: true },
+  };
+  const collection = overrides.collection || {
+    "022|normal": 2,
+    "046|normal": 2,
+    "011|normal": 1,
+    "032|normal": 1,
+    "084|normal": 1,
+    "073|normal": 1,
+    "075|normal": 1,
+    "083|normal": 1,
+    "1009|normal": 1,
+    "1011|normal": 1,
+    "1024|normal": 1,
+    "1031|normal": 1,
+    "1034|normal": 1,
+    "1012|normal": 1,
+  };
+  const owned = new Set(Object.keys(collection).map((k) => k.split("|")[0]));
+  return {
+    bookState,
+    collection,
+    owned,
+    alts: overrides.alts || new Set<string>(),
+    activeDeck: overrides.activeDeck || [...(bookState.deck || [])],
+    coins: overrides.coins ?? 120,
+    mods: overrides.mods || {},
+    now: overrides.now ?? 1_760_000_000_000,
+    random: overrides.random || (() => 0.1),
+  };
+}
+
+test("all 25 dynamic journey story events and 8 main story events reuse valid existing card artwork", () => {
+  assert.equal(JOURNEY_STORY_EVENT_IDS.length, 25);
+
+  for (const evId of JOURNEY_STORY_EVENT_IDS) {
+    const ctx = makeCtx();
+    const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: evId, ctx });
+    const view = buildJourneyEventView(state, ctx);
+    assert.ok(view, `Event ${evId} should render a view`);
+    assert.ok(CARD_CATALOG_BY_ID.has(view.cardId), `Event ${evId} cardId ${view.cardId} must exist in catalog`);
+    assert.ok(
+      fs.existsSync(path.join(ART_DIR, `${view.cardId}-normal.webp`)),
+      `Event ${evId} art ${view.cardId}-normal.webp must exist on disk`,
+    );
+    assert.ok(view.choices.length >= 2, `Event ${evId} must offer at least 2 choices`);
+    assert.ok(view.choices.some((c) => c.enabled), `Event ${evId} must have at least 1 enabled choice`);
+  }
+
+  for (const story of MAIN_STORY_EVENTS) {
+    const ctx = makeCtx();
+    const state = startJourneyStoryEvent(ctx.bookState, {
+      nature: "story",
+      storyId: story.id,
+      storyCoreReward: { coinsDelta: 25, freePacks: {}, rewardText: story.rewardText },
+      ctx,
+    });
+    const view = buildJourneyEventView(state, ctx);
+    assert.ok(view && CARD_CATALOG_BY_ID.has(view.cardId), `Main story ${story.id} must have valid card art`);
+    assert.ok(fs.existsSync(path.join(ART_DIR, `${view.cardId}-normal.webp`)));
+    assert.equal(view.choices.length, 3);
+  }
+});
+
+test("crazy_doctor_clinic supports A->S->SS affix upgrade and 2-step pick-1-of-2 affix reforge", () => {
+  // 1. Safe overclock with 084 Paladin upgrades 046 haste S -> SS!
+  const ctx = makeCtx({ activeDeck: ["022", "046", "084"] });
+  ctx.bookState.deck = ["022", "046", "084"];
+  startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "crazy_doctor_clinic", ctx });
+  const res = resolveJourneyEventChoice(ctx.bookState, { choiceId: "overclock_safe", targetCardId: "046" }, ctx);
+  assert.equal(res.ended, true);
+  assert.equal(res.outcome.affixChanges.length, 1);
+  assert.equal(res.outcome.affixChanges[0].action, "upgraded");
+  assert.equal(res.outcome.affixChanges[0].affix.rank, "SS");
+  assert.equal(ctx.bookState.v5Affixes?.["046"]?.unlocked.find((a) => a.id === "haste")?.rank, "SS");
+
+  // 2. Pick-2 reforge spans 2 steps and engraves the chosen candidate affix
+  const ctx2 = makeCtx({ random: () => 0.25 });
+  startJourneyStoryEvent(ctx2.bookState, { nature: "fortune", eventId: "crazy_doctor_clinic", ctx: ctx2 });
+  const step1 = resolveJourneyEventChoice(ctx2.bookState, { choiceId: "reforge_pick2", targetCardId: "011" }, ctx2);
+  assert.equal(step1.ended, false);
+  assert.ok(step1.event && step1.event.choices.length === 3);
+  assert.equal(step1.outcome.delta.coins, -20);
+  const step2 = resolveJourneyEventChoice(ctx2.bookState, { choiceId: "pick_affix_0" }, ctx2);
+  assert.equal(step2.ended, true);
+  assert.equal(step2.outcome.affixChanges.length, 1);
+  assert.ok((ctx2.bookState.v5Affixes?.["011"]?.unlocked.length || 0) >= 1);
+});
+
+test("angel_grace awakens standard Full-Art (never stereo_art), disables event parallax, and enforces cooldown", () => {
+  const ctx = makeCtx();
+  startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "angel_grace", ctx });
+  const view1 = buildJourneyEventView(ctx.bookState.adventure!.event as never, ctx)!;
+  assert.equal(view1.useParallax, false, "events use crisp 4:3 card art without parallax");
+  assert.ok(view1.choices.some((c) => c.id === "awaken_alt"));
+
+  const res = resolveJourneyEventChoice(ctx.bookState, { choiceId: "awaken_alt", targetCardId: "022" }, ctx);
+  assert.equal(res.ended, true);
+  assert.ok(res.outcome.delta.cards.some((c) => c.id === "022" && c.variant === "alt"));
+  assert.ok(ctx.bookState.catalogAltUnlocked?.includes("022"));
+  assert.equal((ctx.bookState as { catalogStereoUnlocked?: string[] }).catalogStereoUnlocked, undefined);
+
+  // Immediately re-triggering angel_grace hides awaken_alt while on cooldown (still offers SS blessing!)
+  startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "angel_grace", ctx });
+  const view2 = buildJourneyEventView(ctx.bookState.adventure!.event as never, ctx)!;
+  assert.equal(view2.choices.some((c) => c.id === "awaken_alt"), false);
+  assert.ok(view2.choices.some((c) => c.id === "ss_blessing"));
+});
+
+test("multi-step Push-Your-Luck dorias_triple_dice escalates cleanly from coins to affix upgrade to SS affix", () => {
+  const ctx = makeCtx({ random: () => 0.1 });
+  startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "dorias_triple_dice", ctx });
+  const r1 = resolveJourneyEventChoice(ctx.bookState, { choiceId: "roll_1" }, ctx);
+  assert.equal(r1.ended, false);
+  assert.equal(r1.event?.step, 2);
+
+  const r2 = resolveJourneyEventChoice(ctx.bookState, { choiceId: "roll_2" }, ctx);
+  assert.equal(r2.ended, false);
+  assert.equal(r2.event?.step, 3);
+
+  const r3 = resolveJourneyEventChoice(ctx.bookState, { choiceId: "roll_3", targetCardId: "022" }, ctx);
+  assert.equal(r3.ended, true);
+  assert.equal(r3.outcome.won, true);
+  assert.equal(r3.outcome.affixChanges[0]?.affix.rank, "SS");
+  assert.equal(r3.outcome.delta.coins, 0, "roll_3 yields a pure SS affix without extra stacked coins");
+  assert.equal(r3.outcome.delta.packs.length, 0, "roll_3 yields a pure SS affix without extra stacked packs");
+});
+
+test("interactive events/trigger + buildAdventureView + event/choose end-to-end persistence and passive settlement", () => {
+  const bookState: Record<string, any> = emptyBookState();
+  bookState.deck = ["022", "011", "263"];
+  bookState.unlockedPacks = ["relic", "spell", "dorias", "pure_slot"];
+  bookState.firstSpellPackOpened = true;
+  bookState.firstSpellDuelCompleted = true;
+  bookState.eventGauge = {
+    ...createEmptyEventGauge(),
+    current: 100,
+    ready: true,
+    completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+  };
+  const collection = { "022|normal": 1, "011|normal": 1, "263|normal": 1 };
+  const baseCtx = {
+    bookState,
+    collection,
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    coins: 80,
+    luck: 0,
+    paidPacksCount: 10,
+    now: 1_760_000_000_000,
+    random: () => 0.1,
+  };
+
+  // Trigger interactive journey event
+  const trig: Record<string, any> = applyAdventureAction("events/trigger", { interactive: true, eventId: "phoenix_moth_dust" }, baseCtx);
+  assert.ok(trig.response.event, "Interactive trigger returns an illustrated decision event");
+  assert.equal(trig.response.event.id, "phoenix_moth_dust");
+  assert.equal(bookState.stats.eventsDone, 0, "eventsDone increments on completion, not trigger");
+
+  // Reloading session via buildAdventureView preserves the in-progress journey event!
+  const reloaded: Record<string, any> = buildAdventureView(baseCtx);
+  assert.equal(reloaded.event?.id, "phoenix_moth_dust");
+
+  // Choose to awaken an affix on 022
+  const chosen: Record<string, any> = applyAdventureAction(
+    "event/choose",
+    { choiceId: "dust_card", targetCardId: "022" },
+    baseCtx,
+  );
+  assert.equal(chosen.response.ended, true);
+  assert.equal(chosen.response.event, null);
+  assert.equal(bookState.stats.eventsDone, 1);
+  assert.ok((bookState.v5Affixes?.["022"]?.unlocked?.length || 0) >= 1, "022 received a new sub-affix");
+  assert.equal(chosen.coinDelta, 6, "263 healthy villager passive +6 coins settled cleanly on completion");
+});
+
+test("progressive disclosure: step-1 choices hide outcomes/odds/hidden-labels and target hints show current state only", () => {
+  for (const evId of JOURNEY_STORY_EVENT_IDS) {
+    const ctx = makeCtx({ activeDeck: ["022", "046", "011", "084", "075", "073", "083", "021", "085"] });
+    ctx.bookState.deck = [...ctx.activeDeck];
+    const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: evId, ctx });
+    const view = buildJourneyEventView(state, ctx)!;
+
+    assert.equal(view.resonances.length, 0, `${evId} must not expose top resonance spoiler bar`);
+    for (const ch of view.choices) {
+      assert.equal(ch.resonanceLabel ?? null, null, `${evId}.${ch.id} must not label hidden/resonance options`);
+      assert.equal(ch.sublabel ?? null, null, `${evId}.${ch.id} must not spoil outcome in sublabel`);
+      assert.equal(ch.chance, null, `${evId}.${ch.id} must not leak probability percentage upfront`);
+      for (const cost of ch.costs) {
+        assert.ok(!cost.penalty, `${evId}.${ch.id} must not show penalty spoilers in costs`);
+      }
+      for (const cand of ch.targetCandidates || []) {
+        assert.ok(!cand.hint.includes("→"), `${evId}.${ch.id} target candidate hint must not spoil future state: ${cand.hint}`);
+      }
+    }
+  }
+
+  // Hidden spell options disappear when the player doesn't hold the spell, and appear organically when owned
+  const noSpellCtx = makeCtx({ collection: { "022|normal": 2, "046|normal": 2, "011|normal": 1 }, activeDeck: ["022", "046", "011"] });
+  noSpellCtx.bookState.deck = ["022", "046", "011"];
+  const sNoSpell = startJourneyStoryEvent(noSpellCtx.bookState, { nature: "fortune", eventId: "hollow_echo", ctx: noSpellCtx });
+  const vNoSpell = buildJourneyEventView(sNoSpell, noSpellCtx)!;
+  assert.equal(vNoSpell.choices.some((c) => c.id === "rope_dive"), false, "1009 spell choice stays hidden without spell");
+
+  // Step 2 of pick_affix progressively discloses the 2 scanned affixes
+  const scanCtx = makeCtx({ random: () => 0.25 });
+  startJourneyStoryEvent(scanCtx.bookState, { nature: "fortune", eventId: "crazy_doctor_clinic", ctx: scanCtx });
+  const scanRes = resolveJourneyEventChoice(scanCtx.bookState, { choiceId: "reforge_pick2", targetCardId: "022" }, scanCtx);
+  assert.equal(scanRes.ended, false);
+  assert.ok(scanRes.event?.choices[0]?.disclosedAffix, "Step 2 pick_affix discloses scanned candidate affix 1");
+  assert.ok(scanRes.event?.choices[1]?.disclosedAffix, "Step 2 pick_affix discloses scanned candidate affix 2");
+});
+
+test("every event node strictly caps choices at <= 3 under both maxed resonance decks and bare 0-coin decks", () => {
+  const scenarios = [
+    {
+      name: "maxed_all_resonances_and_spells",
+      make: () =>
+        makeCtx({
+          activeDeck: ["022", "046", "011", "084", "075", "073", "083", "021", "085", "049"],
+          coins: 300,
+          collection: {
+            "022|normal": 5,
+            "046|normal": 4,
+            "011|normal": 2,
+            "032|normal": 1,
+            "049|normal": 1,
+            "084|normal": 1,
+            "073|normal": 1,
+            "075|normal": 1,
+            "083|normal": 1,
+            "021|normal": 1,
+            "085|normal": 1,
+            "21449|normal": 1,
+            "1002|normal": 2,
+            "1009|normal": 2,
+            "1011|normal": 2,
+            "1012|normal": 2,
+            "1024|normal": 2,
+            "1028|normal": 2,
+            "1031|normal": 2,
+            "1034|normal": 2,
+          },
+          mods: { hasAlexandrite: true, hasDarkJade: true, hasTrueSword: true, immuneEventNegative: true },
+        }),
+    },
+    {
+      name: "bare_zero_coin_zero_spell",
+      make: () =>
+        makeCtx({
+          activeDeck: ["022"],
+          coins: 0,
+          collection: { "022|normal": 1 },
+          mods: {},
+        }),
+    },
+  ];
+
+  for (const sc of scenarios) {
+    for (const evId of JOURNEY_STORY_EVENT_IDS) {
+      const ctx = sc.make();
+      ctx.bookState.deck = [...ctx.activeDeck];
+      const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: evId, ctx });
+      const view = buildJourneyEventView(state, ctx)!;
+      assert.ok(
+        view.choices.length >= 2 && view.choices.length <= 3,
+        `${sc.name}/${evId} must have 2-3 choices, got ${view.choices.length}`,
+      );
+      assert.ok(
+        view.choices.some((c) => c.enabled),
+        `${sc.name}/${evId} must keep at least 1 enabled choice`,
+      );
+    }
+    for (const story of MAIN_STORY_EVENTS) {
+      const ctx = sc.make();
+      ctx.bookState.deck = [...ctx.activeDeck];
+      const state = startJourneyStoryEvent(ctx.bookState, {
+        nature: "story",
+        storyId: story.id,
+        storyCoreReward: { coinsDelta: 25, freePacks: {}, rewardText: story.rewardText },
+        ctx,
+      });
+      const view = buildJourneyEventView(state, ctx)!;
+      assert.ok(view.choices.length >= 2 && view.choices.length <= 3, `${sc.name}/${story.id} must have 2-3 choices`);
+    }
+  }
+});
+
+test("single-effect clarity: every dynamic event branch yields at most 1 distinct reward effect (except bomber handshake twist)", () => {
+  for (const evId of JOURNEY_STORY_EVENT_IDS) {
+    for (const rich of [false, true]) {
+      const probeCtx = makeCtx(
+        rich
+          ? {
+              activeDeck: ["022", "046", "011", "084", "075", "073", "083", "049"],
+              coins: 300,
+              mods: { hasAlexandrite: true, hasDarkJade: true, hasTrueSword: true },
+            }
+          : { activeDeck: ["022", "046"], coins: 200, mods: {} },
+      );
+      probeCtx.bookState.deck = [...probeCtx.activeDeck];
+      const probeState = startJourneyStoryEvent(probeCtx.bookState, { nature: "fortune", eventId: evId, ctx: probeCtx });
+      const probeView = buildJourneyEventView(probeState, probeCtx)!;
+
+      for (const ch of probeView.choices) {
+        if (!ch.enabled || ch.startsBattle) continue;
+        // Bomber greedy handshake intentionally pairs 1 S-affix gain with the countdown bomb plot twist
+        if (evId === "bomber_handshake" && ch.id === "greedy_shake") continue;
+        for (const randVal of [0.1, 0.95]) {
+          const ctx = makeCtx(
+            rich
+              ? {
+                  activeDeck: ["022", "046", "011", "084", "075", "073", "083", "049"],
+                  coins: 300,
+                  random: () => randVal,
+                  mods: { hasAlexandrite: true, hasDarkJade: true, hasTrueSword: true },
+                }
+              : { activeDeck: ["022", "046"], coins: 200, random: () => randVal, mods: {} },
+          );
+          ctx.bookState.deck = [...ctx.activeDeck];
+          startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: evId, ctx });
+          const targetId = ch.targetCandidates?.[0]?.cardId ?? null;
+          const res = resolveJourneyEventChoice(ctx.bookState, { choiceId: ch.id, targetCardId: targetId }, ctx);
+          const d = res.outcome.delta;
+          const nonAffixHighlights = d.highlights.filter((h) => h.kind !== "affix");
+          const altIds = new Set(nonAffixHighlights.filter((h) => h.kind === "altArt").map((h) => String(h.cardId)));
+          const extraCards = d.cards.filter((c) => !(c.variant === "alt" && altIds.has(String(c.id))));
+          const rewardKinds = [
+            d.coins > 0 ? "coins" : null,
+            d.affixChanges.length > 0 ? "affix" : null,
+            d.packs.length > 0 ? "pack" : null,
+            extraCards.length > 0 ? "card" : null,
+            ...nonAffixHighlights.map((h) => `hi:${h.kind}`),
+          ].filter(Boolean);
+          assert.ok(
+            rewardKinds.length <= 1,
+            `${evId}.${ch.id} (rich=${rich}, r=${randVal}) stacked multiple rewards: ${rewardKinds.join(", ")}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("Hunter x Hunter canon Easter eggs reward manga/anime insight while keeping newcomer choices fair", () => {
+  // 1. Bubble Horse (#585): White bubbles -> Zetsu succeeds; Red bubbles -> Ten succeeds
+  const bhWhite = makeCtx({ random: () => 0.2 }); // seed = 200000 (even -> White)
+  startJourneyStoryEvent(bhWhite.bookState, { nature: "fortune", eventId: "bubble_horse_meadow", ctx: bhWhite });
+  const rWhite = resolveJourneyEventChoice(bhWhite.bookState, { choiceId: "zetsu_pass", targetCardId: "022" }, bhWhite);
+  assert.equal(rWhite.outcome.won, true);
+  assert.ok(rWhite.outcome.affixChanges[0]?.affix.rank === "S" || rWhite.outcome.affixChanges[0]?.affix.rank === "SS");
+
+  const bhRed = makeCtx({ random: () => 0.123457 }); // seed = 123457 (odd -> Red)
+  startJourneyStoryEvent(bhRed.bookState, { nature: "fortune", eventId: "bubble_horse_meadow", ctx: bhRed });
+  const rRed = resolveJourneyEventChoice(bhRed.bookState, { choiceId: "ten_charge", targetCardId: "022" }, bhRed);
+  assert.equal(rRed.outcome.won, true);
+  assert.ok(rRed.outcome.affixChanges.length === 1);
+
+  // 2. Radio Rat (#711): Gyo & shout at bushes faints the mouse and upgrades an affix
+  const rrCtx = makeCtx();
+  startJourneyStoryEvent(rrCtx.bookState, { nature: "fortune", eventId: "radio_rat_armor", ctx: rrCtx });
+  const rRat = resolveJourneyEventChoice(rrCtx.bookState, { choiceId: "gyo_shout", targetCardId: "046" }, rrCtx);
+  assert.equal(rRat.outcome.won, true);
+  assert.equal(rRat.outcome.affixChanges[0]?.affix.rank, "SS");
+
+  // 3. Soufrabi Lighthouse (#002): 1039 Accompany rallies 15 players for a guaranteed SS affix!
+  const sfCtx = makeCtx({ collection: { "022|normal": 1, "1039|normal": 1 } });
+  startJourneyStoryEvent(sfCtx.bookState, { nature: "fortune", eventId: "soufrabi_lighthouse_dodgeball", ctx: sfCtx });
+  const rSf = resolveJourneyEventChoice(sfCtx.bookState, { choiceId: "accompany_catch", targetCardId: "022" }, sfCtx);
+  assert.equal(rSf.outcome.won, true);
+  assert.equal(rSf.outcome.affixChanges[0]?.affix.rank, "SS");
+
+  // 4. Bisky + 081 Blue Planet unlocks jewel-hunter canon upgrade
+  const biskyCtx = makeCtx({ collection: { "022|normal": 1, "046|normal": 1, "081|normal": 1 } });
+  startJourneyStoryEvent(biskyCtx.bookState, { nature: "fortune", eventId: "bisky_master_camp", ctx: biskyCtx });
+  const rBisky = resolveJourneyEventChoice(biskyCtx.bookState, { choiceId: "show_blue_planet", targetCardId: "046" }, biskyCtx);
+  assert.equal(rBisky.outcome.won, true);
+  assert.equal(rBisky.outcome.affixChanges[0]?.affix.rank, "SS");
+
+  // 5. Sick Village Charity (#163) grants 075 Wild Luck Alexandrite when not yet owned!
+  const svCtx = makeCtx({ collection: { "022|normal": 1 }, coins: 60 });
+  startJourneyStoryEvent(svCtx.bookState, { nature: "fortune", eventId: "sick_village_charity", ctx: svCtx });
+  const rSv = resolveJourneyEventChoice(svCtx.bookState, { choiceId: "donate_coins" }, svCtx);
+  assert.equal(rSv.outcome.won, true);
+  assert.ok(rSv.outcome.delta.cards.some((c) => c.id === "075"));
+});
+
+test("all journey events and main story chapters disable event parallax (useParallax === false)", () => {
+  for (const evId of JOURNEY_STORY_EVENT_IDS) {
+    const ctx = makeCtx();
+    const state = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: evId, ctx });
+    const view = buildJourneyEventView(state, ctx)!;
+    assert.equal(state.useParallax, false, `${evId} state must not use parallax`);
+    assert.equal(view.useParallax, false, `${evId} view must not use parallax`);
+  }
+  for (const story of MAIN_STORY_EVENTS) {
+    const ctx = makeCtx();
+    const state = startJourneyStoryEvent(ctx.bookState, {
+      nature: "story",
+      storyId: story.id,
+      storyCoreReward: { coinsDelta: 25, freePacks: {}, rewardText: story.rewardText },
+      ctx,
+    });
+    const view = buildJourneyEventView(state, ctx)!;
+    assert.equal(state.useParallax, false, `${story.id} state must not use parallax`);
+    assert.equal(view.useParallax, false, `${story.id} view must not use parallax`);
+  }
+});
+
+test("antokiba_rps_invite and every rare journey event unlock the Island Map & matching minigame site", () => {
+  for (const choiceId of ["sign_up_janken", "read_island_gazette", "sparring_warmup"]) {
+    const ctx = makeCtx();
+    startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: "antokiba_rps_invite", ctx });
+    const res = resolveJourneyEventChoice(
+      ctx.bookState,
+      { choiceId, targetCardId: choiceId === "sparring_warmup" ? "022" : null },
+      ctx,
+    );
+    assert.equal(res.ended, true);
+    assert.equal(res.outcome.unlocksMap, true, `${choiceId} marks unlocksMap`);
+    assert.equal(res.outcome.unlockedSiteId, "antokiba_rps");
+    assert.equal(ctx.bookState.islandMap?.unlocked, true, `${choiceId} permanently unlocks islandMap`);
+    assert.ok(ctx.bookState.islandMap?.unlockedSites.includes("antokiba_rps"));
+  }
+
+  // Every rare event in the entire catalog maps 1:1 to a playable Map minigame site
+  const rareCases: Array<{ eventId: string; choiceId: string; siteId: string }> = [
+    { eventId: "antokiba_rps_invite", choiceId: "sign_up_janken", siteId: "antokiba_rps" },
+    { eventId: "soufrabi_lighthouse_dodgeball", choiceId: "dodge_ball", siteId: "soufrabi_dodgeball" },
+    { eventId: "dorias_triple_dice", choiceId: "walk_away", siteId: "dorias_casino" },
+    { eventId: "ruler_banquet", choiceId: "take_souvenir", siteId: "limeiro_quiz" },
+  ];
+  for (const rc of rareCases) {
+    const ctx = makeCtx();
+    startJourneyStoryEvent(ctx.bookState, { nature: "fortune", eventId: rc.eventId, ctx });
+    const view = buildJourneyEventView(ctx.bookState.adventure!.event as never, ctx)!;
+    assert.equal(view.tier, "rare", `${rc.eventId} must be rare tier`);
+    const choice = view.choices.find((c) => c.id === rc.choiceId) || view.choices.find((c) => c.enabled && !c.continues)!;
+    const res = resolveJourneyEventChoice(ctx.bookState, { choiceId: choice.id }, ctx);
+    assert.equal(res.ended, true);
+    assert.equal(res.outcome.unlocksMap, true);
+    assert.equal(res.outcome.unlockedSiteId, rc.siteId);
+    assert.ok(ctx.bookState.islandMap?.unlockedSites.includes(rc.siteId), `${rc.eventId} unlocks ${rc.siteId}`);
+  }
+
+  // Interactive main-story chapters for Antokiba RPS & Soufrabi Dodgeball render their bespoke story & unlock the Map!
+  for (const sc of [
+    { storyId: "story_antokiba_rps", choiceId: "sign_up_janken", siteId: "antokiba_rps" },
+    { storyId: "story_soufrabi_dodgeball", choiceId: "dodge_ball", siteId: "soufrabi_dodgeball" },
+  ]) {
+    const ctx = makeCtx();
+    startJourneyStoryEvent(ctx.bookState, { nature: "story", storyId: sc.storyId, ctx });
+    const view = buildJourneyEventView(ctx.bookState.adventure!.event as never, ctx)!;
+    assert.equal(view.tier, "story", `${sc.storyId} renders as Main Story tier`);
+    assert.ok(view.choices.some((c) => c.id === sc.choiceId), `${sc.storyId} uses its bespoke choices`);
+    const res = resolveJourneyEventChoice(ctx.bookState, { choiceId: sc.choiceId }, ctx);
+    assert.equal(res.ended, true);
+    assert.equal(res.outcome.unlocksMap, true);
+    assert.equal(res.outcome.unlockedSiteId, sc.siteId);
+    assert.ok(ctx.bookState.islandMap?.unlockedSites.includes(sc.siteId));
+  }
+});

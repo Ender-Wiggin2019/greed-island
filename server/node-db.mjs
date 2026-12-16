@@ -476,7 +476,7 @@ export class NodeDatabase {
       }
       const roll = rollFn(user.luck ?? 0);
       const safeLuck = Math.max(0, Math.min(100, Math.round(Number(roll.nextLuck) || 0)));
-      const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(roll.coinBonus) || 0)));
+      const safeBonus = Math.max(0, Math.min(50, Math.floor(Number(roll.coinBonus) || 0)));
       this.db
         .prepare('UPDATE users SET luck = ?, coins = coins + ?, dice_accrual_at = ?, updated_at = ? WHERE id = ?')
         .run(safeLuck, safeBonus, consume.nextAccrualAt, now, userId);
@@ -488,7 +488,7 @@ export class NodeDatabase {
   async updateUserLuck({ userId, nextLuck, coinBonus = 0, now }) {
     return transaction(this.db, () => {
       const safeLuck = Math.max(0, Math.min(100, Math.round(Number(nextLuck) || 0)));
-      const safeBonus = Math.max(0, Math.min(5, Math.floor(Number(coinBonus) || 0)));
+      const safeBonus = Math.max(0, Math.min(50, Math.floor(Number(coinBonus) || 0)));
       this.db.prepare('UPDATE users SET luck = ?, coins = coins + ?, updated_at = ? WHERE id = ?')
         .run(safeLuck, safeBonus, now, userId);
       return asUser(this.db.prepare('SELECT * FROM users WHERE id = ?').get(userId));

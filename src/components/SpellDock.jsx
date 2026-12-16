@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import Dialog from "./Dialog";
 import { Coins } from "./Coin";
 import { CoinText } from "./CoinText";
@@ -29,6 +29,16 @@ import "../styles/adventure.css";
 
 const MAX_RELIC_SLOTS = 3;
 const DECK_TYPES = new Set(["slot", "item"]);
+
+const BATTLE_GROUP_LABEL = {
+  steal: "偷窃",
+  peek: "看牌",
+  shield: "防壁",
+  reflect: "反射",
+  escape: "脱身",
+  disrupt: "干扰",
+  start: "双用 · 脱身",
+};
 
 const RELIC_UNITS = {
   gold_dust_bag: (v, m, t) => t("{v}/{m} 克", { v, m }),
@@ -639,6 +649,7 @@ export default function SpellDock({
   const battleCount = battleHand.reduce((sum, s) => sum + (Number(s.count) || 0), 0);
 
   const [sheet, setSheet] = useState(null); // { kind: "spell", spell } | { kind: "genie" }
+  const [battleHandOpen, setBattleHandOpen] = useState(false);
   const [openRelic, setOpenRelic] = useState(null);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -734,7 +745,16 @@ export default function SpellDock({
               {battleHand.length > 0 && (
                 <div className="sd-group">
                   <span className="sd-group-label">{t("对决中使用")}</span>
-                  <div className="sd-hand" aria-label={t("对决手牌 {count} 张，对决时才能打出", { count: battleCount })}>
+                  <button
+                    type="button"
+                    className={"sd-hand" + (battleHandOpen ? " is-open" : "")}
+                    aria-expanded={battleHandOpen}
+                    aria-label={t("对决手牌 {count} 张，对决时才能打出", { count: battleCount })}
+                    onClick={() => {
+                      playClick();
+                      setBattleHandOpen((v) => !v);
+                    }}
+                  >
                     <span className="sd-hand-fan" aria-hidden="true">
                       {battleHand.slice(0, 5).map((s, i) => (
                         <span key={s.id} className={"sd-hand-card is-" + spellGlyphGroup(s)} style={{ "--i": i }}>
@@ -746,7 +766,52 @@ export default function SpellDock({
                       <b>{t("对决可用 {count} 张", { count: battleCount })}</b>
                       <small>{t("含偷窃 / 看牌 / 反射及同行等脱身咒语，对决内点选后确认施放")}</small>
                     </span>
-                  </div>
+                    <span className="sd-hand-toggle" aria-hidden="true">
+                      <span>{battleHandOpen ? t("收起") : t("查看全部")}</span>
+                      <ChevronDown size={15} />
+                    </span>
+                  </button>
+                  {battleHandOpen && (
+                    <div className="sd-hand-drawer">
+                      <ul className="sd-hand-list" role="list">
+                        {battleHand.map((s) => {
+                          const def = spellDef(s.id) || s;
+                          const groupKey = String(def.group || "steal");
+                          const groupLabel = BATTLE_GROUP_LABEL[groupKey] || "对决";
+                          const cardObj = byId?.get?.(String(s.id)) || null;
+                          const label = cardNameById(s.id, def.name || s.name);
+                          return (
+                            <li key={s.id} className="sd-hand-item">
+                              <button
+                                type="button"
+                                className="sd-hand-item-btn"
+                                onClick={() => {
+                                  if (!cardObj || !onInspectCard) return;
+                                  playClick();
+                                  onInspectCard(cardObj, "normal");
+                                }}
+                              >
+                                <span className={"sd-hand-item-art is-" + spellGlyphGroup(s)}>
+                                  <MiniCardArt id={s.id} />
+                                </span>
+                                <span className="sd-hand-item-info">
+                                  <span className="sd-hand-item-head">
+                                    <strong>{label}</strong>
+                                    <em className="sd-hand-item-tag">{t(groupLabel)}</em>
+                                    <b className="sd-hand-item-cnt">×{s.count}</b>
+                                  </span>
+                                  <small><CoinText text={tx(def.text || s.text || "")} /></small>
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <p className="sd-hand-hint">
+                        {t("发动方式：使用「磁力 / 碰面 / 追踪」或在岛屿旅途遭遇猎人后，即可在对决回合内点选施放。")}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </>

@@ -232,8 +232,11 @@ function writeUnifiedWorker({ shell, art, artUrls }) {
     assetPrefixes: ["/assets/", "/v2/assets/"],
     pages: {
       "/": "/index.html",
+      "/zh": "/zh/index.html",
       "/zh/": "/zh/index.html",
+      "/ja": "/ja/index.html",
       "/ja/": "/ja/index.html",
+      "/en": "/en/index.html",
       "/en/": "/en/index.html",
       "/v2/": "/v2/index.html",
     },

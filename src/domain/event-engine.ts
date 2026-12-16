@@ -23,6 +23,7 @@ import { CARD_CATALOG } from "./cards-catalog.ts";
 import { NPCS, RESERVED_CARD_IDS, startBattle } from "../spell-engine.js";
 import { ECONOMY } from "./economy-config.ts";
 import { FULL_ART_PACK_WIDGET_COINS, RARE_PACK_WIDGET_COINS } from "../pack-ladder.js";
+import { unlockIslandMapState, type MapMinigameSiteId } from "./island-map.ts";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
@@ -55,6 +56,10 @@ export interface MainStoryFacts {
 
 interface MainStoryDefinition extends MainStoryEventSpec {
   prereqId: string | null;
+  /** Independent key story milestone: never freezes earlier/later linear chapters and always backfills for veteran saves. */
+  independentMilestone?: boolean;
+  /** Optional permanent Island Map minigame site unlocked by this chapter. */
+  unlockMapSiteId?: MapMinigameSiteId;
   alreadyUnlockedCoins?: number;
   rewardVoucherCount?: number;
   packShortName?: string;
@@ -83,7 +88,7 @@ function awaitingChapter7(completed: string[]): boolean {
   return completed.includes("story_07_rare_auction") && !completed.includes("story_09_specified_trio");
 }
 
-/** 8 strictly progressive Main Story Chapters (aligned with pack-ladder.js; ZERO double free-pack gifts). */
+/** 10 Main Story Chapters: 8 core progression chapters + 2 key Island Map milestones (early-mid Antokiba RPS & endgame Soufrabi Dodgeball). */
 export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   {
     // Stable story ID: existing players keep chapter completion and prerequisites.
@@ -144,8 +149,24 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     qualifies: (f) => f.uniqueOwned >= 22,
   },
   {
-    id: "story_06_specified_vault",
+    // Key Early-Mid Main Story Milestone: fires right after Book! 4-page expansion AND backfills for all mid/late veteran saves!
+    id: "story_antokiba_rps",
     order: 5,
+    prereqId: null,
+    independentMilestone: true,
+    unlockMapSiteId: "antokiba_rps",
+    title: "悬赏都市的猜拳大会告示",
+    subtitle: "前中期主线 · 开启岛屿地图与每日猜拳",
+    unlockPackId: null,
+    triggerDescription: "完成第 4 章且收录 24 种非咒语卡（老存档收录 ≥ 24 种即可直接触发）",
+    narration: "悬赏都市安多奇拔广场搭起了绯红木擂台，摇铃裁判高声宣告每日猜拳大会开锣！连胜八轮即可抱走限定立体动画全幅「真实之剑」。",
+    rewardText: "永久开启「地图」页面与常驻小游戏「安多奇拔 · 每日猜拳大会」",
+    rewardCoins: 0,
+    qualifies: (f) => f.uniqueOwned >= 24,
+  },
+  {
+    id: "story_06_specified_vault",
+    order: 6,
     prereqId: "story_05_binder_page_4",
     title: "指定口袋密室线索",
     subtitle: "旅途第五章 · 解锁指定包",
@@ -160,7 +181,7 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   },
   {
     id: "story_07_rare_auction",
-    order: 6,
+    order: 7,
     prereqId: "story_06_specified_vault",
     title: "寿富拉比的珍品展",
     subtitle: "旅途第六章 · 解锁稀有包",
@@ -175,7 +196,7 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   },
   {
     id: "story_09_specified_trio",
-    order: 7,
+    order: 8,
     prereqId: "story_07_rare_auction",
     title: "老猎人的三连秘契",
     subtitle: "旅途第七章 · Book! 扩至 5 页 & 解锁指定三连",
@@ -192,10 +213,10 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   },
   {
     id: "story_10_full_art_sanctuary",
-    order: 8,
+    order: 9,
     prereqId: "story_09_specified_trio",
     title: "全幅星辉殿堂",
-    subtitle: "旅途终章 · Book! 扩至 6 页 & 解锁全幅包",
+    subtitle: "旅途第八章 · Book! 扩至 6 页 & 解锁全幅包",
     unlockPackId: "full_art",
     packShortName: "全幅包",
     unlockPages: 6,
@@ -206,6 +227,22 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     alreadyUnlockedCoins: 120,
     qualifies: (f) =>
       (f.uniqueOwned >= 54 && (Number(f.widgetCoinsTotal) || 0) >= FULL_ART_PACK_WIDGET_COINS) || (Number(f.altOwned) || 0) >= 5,
+  },
+  {
+    // Key Endgame Main Story Milestone: fires in true endgame alongside Stereo Full-Art (70+ cards) AND always backfills for endgame veteran saves!
+    id: "story_soufrabi_dodgeball",
+    order: 10,
+    prereqId: null,
+    independentMilestone: true,
+    unlockMapSiteId: "soufrabi_dodgeball",
+    title: "寿富拉比灯塔的海岸之约",
+    subtitle: "大后期主线 · 磊札躲避球场与一坪的海岸线",
+    unlockPackId: null,
+    triggerDescription: "大后期收录 70 种非咒语卡或 12 张全幅异画触发（含老存档补发）",
+    narration: "海风卷过寿富拉比灯塔，魁梧的岛屿守关人磊札手托念力排球向你发出最终战帖——在海岸球场三球反杀，赢取 SS★ 立体动画全幅「一坪的海岸线」！",
+    rewardText: "永久开启地图常驻动作小游戏「寿富拉比 · 磊札躲避球场」",
+    rewardCoins: 0,
+    qualifies: (f) => f.uniqueOwned >= 70 || (Number(f.altOwned) || 0) >= 12,
   },
 ]);
 
@@ -293,7 +330,7 @@ export function journeyGaugeForPhase(
   return gauge;
 }
 
-/** Finds the next strictly sequential qualified Main Story Chapter (prereqId MUST be completed first!). */
+/** Finds the next qualified Main Story Chapter (linear chapters stay strictly sequential; independent key milestones never block the chain and always backfill for veterans!). */
 export function findNextMainStory(
   gauge: EventGauge,
   facts: MainStoryFacts,
@@ -301,8 +338,13 @@ export function findNextMainStory(
   const done = new Set(gauge.completedMainStoryIds);
   for (const story of MAIN_STORY_EVENTS) {
     if (done.has(story.id)) continue;
-    if (story.prereqId && !done.has(story.prereqId)) return null;
-    return story.qualifies(facts, gauge) ? story : null;
+    if (story.prereqId && !done.has(story.prereqId)) {
+      if (story.independentMilestone) continue;
+      return null;
+    }
+    if (story.qualifies(facts, gauge)) return story;
+    if (story.independentMilestone) continue;
+    return null;
   }
   return null;
 }
@@ -417,7 +459,7 @@ export function primeEventSpotlight(bookState: { eventGauge?: Partial<EventGauge
 const POSITIVE_FORTUNES = Object.freeze([
   { id: "fort_merchant", title: "玛莎多拉流动货郎", narration: "路边热心的货郎见你是认真集卡的猎人，慷慨送上旅途盘缠与补给。", coins: 28, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
   { id: "fort_courier", title: "迷路的商会信使", narration: "你替商会信使指明了前往寿富拉比的近路，他递来一张基础包券致谢。", coins: 10, freePack: "relic", spells: [] as string[], consumable: null as string | null },
-  { id: "fort_spell_chest", title: "遗落的咒语皮囊", narration: "你在溪滩礁石缝中捡到一只无主皮囊，里面完好收着两张实用咒语卡！", coins: 10, freePack: null as string | null, spells: ["1002", "1003"], consumable: null as string | null },
+  { id: "fort_spell_chest", title: "遗落的咒语皮囊", narration: "你在溪滩礁石缝中捡到一只无主皮囊，里面完好收着两张实用咒语卡！", coins: 10, freePack: null as string | null, spells: ["1039", "1002"], consumable: null as string | null },
   { id: "fort_apothecary", title: "林间药师的赠礼", narration: "偶遇摆摊的岛屿药师，她见你行囊轻盈，笑吟吟送上一份便携消耗珍品。", coins: 10, freePack: null as string | null, spells: [] as string[], consumable: "032" },
   { id: "fort_auction_tip", title: "港城鉴宝红利", narration: "你在寿富拉比集市一眼挑中蒙尘古匣，转手便赚得一笔可观金币。", coins: 36, freePack: null as string | null, spells: [] as string[], consumable: null as string | null },
 ]);
@@ -448,6 +490,7 @@ export interface JourneyEventMods {
   immuneEventNegative?: boolean;
   hasSignatureBoard?: boolean;
   hasHealthyVillagers?: boolean;
+  villagerCount?: number;
   hasBlankMap?: boolean;
   hasWanderingRuby?: boolean;
   activeDeck?: string[];
@@ -456,7 +499,7 @@ export interface JourneyEventMods {
 
 export interface TriggerJourneyResult {
   rubyMoved?: boolean;
-  kind: "tutorial_duel" | "main_story" | "fortune" | "spell_supply" | "twist" | "duel" | "tv_preview";
+  kind: "tutorial_duel" | "main_story" | "fortune" | "spell_supply" | "twist" | "duel" | "tv_preview" | "interactive_event";
   nature?: "fortune" | "negative" | "duel" | "story";
   title: string;
   subtitle?: string;
@@ -469,6 +512,14 @@ export interface TriggerJourneyResult {
   unlockedPackId?: string | null;
   unlockPages?: number | null;
   storyId?: string | null;
+  interactiveStory?: boolean;
+  storyCoreReward?: {
+    coinsDelta: number;
+    freePacks: Record<string, number>;
+    unlockedPackId?: string | null;
+    unlockPages?: number | null;
+    rewardText: string;
+  } | null;
   battle?: ReturnType<typeof createFirstSpellTutorialDuel> | Record<string, unknown> | null;
   preview?: PendingEventPreview | null;
   gate: DuelGateCheck;
@@ -509,7 +560,7 @@ function makePreview(kind: "fortune" | "negative" | "duel", rerolled: boolean, r
 }
 
 /** Applies post-event passive side effects & unspoiled canon hidden easter eggs (163 sick villagers, 100 blank map, 263 healthy villagers, 076 wandering ruby). */
-function applyPostEventPassives(
+export function applyPostEventPassives(
   bookState: {
     deck?: string[];
     unlockedPacks?: string[];
@@ -556,9 +607,14 @@ function applyPostEventPassives(
     res.rewardText += " · 隐藏彩蛋：「生病的村民」痊愈为「健康的村民」+25 金币";
   }
 
-  if (mods.hasHealthyVillagers || deck.includes("263")) {
-    res.coinsDelta += VILLAGER_JOURNEY_COINS;
-    res.rewardText += ` · 村民感恩 +${VILLAGER_JOURNEY_COINS} 金币`;
+  const villagerCopies = Math.max(
+    Math.floor(Number(mods.villagerCount) || 0),
+    mods.hasHealthyVillagers || deck.includes("263") ? 1 : 0,
+  );
+  if (villagerCopies > 0) {
+    const villagerCoins = VILLAGER_JOURNEY_COINS * villagerCopies;
+    res.coinsDelta += villagerCoins;
+    res.rewardText += ` · 村民感恩 +${villagerCoins} 金币`;
   }
   if (mods.hasWanderingRuby || deck.includes("076")) {
     if (!bookState.widgets) bookState.widgets = {};
@@ -601,6 +657,7 @@ export function triggerJourneyEvent(
     blankMapCompleted?: boolean;
     villagerHealed?: boolean;
     widgets?: Record<string, { cardId: string; custom?: Record<string, unknown> }>;
+    islandMap?: unknown;
     adventure?: { battle?: unknown; event?: unknown };
   },
   opts: {
@@ -611,6 +668,8 @@ export function triggerJourneyEvent(
     mods?: JourneyEventMods;
     /** Optional TV action: "auto" | "confirm" | "reroll" */
     tvAction?: "auto" | "confirm" | "reroll";
+    /** When true, returns interactive decision events instead of flat auto-settled text notices. */
+    interactive?: boolean;
     /** Optional spell-engine context for spawning unified canon NPC battles with full Book! armory mods */
     battleCtx?: Record<string, unknown>;
     now?: number;
@@ -714,6 +773,9 @@ export function triggerJourneyEvent(
     }
     let coinsDelta = mainStory.rewardCoins || 0;
     let rewardText = mainStory.rewardText;
+    if (mainStory.unlockMapSiteId && !opts.interactive) {
+      bookState.islandMap = unlockIslandMapState(bookState.islandMap, now, mainStory.unlockMapSiteId);
+    }
     // Never double-gift a pack that the shop ladder already unlocked & gifted!
     if (mainStory.rewardFreePack) {
       if (alreadyUnlocked) {
@@ -728,6 +790,33 @@ export function triggerJourneyEvent(
     }
     gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
     bookState.eventGauge = gauge;
+    if (opts.interactive) {
+      return {
+        kind: "main_story",
+        nature: "story",
+        storyId: mainStory.id,
+        interactiveStory: true,
+        storyCoreReward: {
+          coinsDelta,
+          freePacks,
+          unlockedPackId: mainStory.unlockPackId,
+          unlockPages: mainStory.unlockPages ?? null,
+          rewardText,
+        },
+        title: mainStory.title,
+        subtitle: mainStory.subtitle,
+        narration: mainStory.narration,
+        rewardText,
+        coinsDelta: 0,
+        luckDelta: 0,
+        freePacks: {},
+        grantedCards: [],
+        unlockedPackId: mainStory.unlockPackId,
+        unlockPages: mainStory.unlockPages ?? null,
+        gate,
+        gauge,
+      };
+    }
     const storyRes: TriggerJourneyResult = {
       kind: "main_story",
       nature: "story",
@@ -786,12 +875,31 @@ export function triggerJourneyEvent(
 
   const rewardMult = Math.max(1, Number(mods.eventRewardMult) || 1);
 
+  if (opts.interactive && (nature === "fortune" || nature === "negative")) {
+    gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
+    bookState.eventGauge = gauge;
+    return {
+      kind: "interactive_event",
+      nature,
+      title: nature === "negative" ? "危机抉择" : "岛屿奇遇",
+      subtitle: nature === "negative" ? "危机抉择" : "岛屿奇遇",
+      narration: "",
+      rewardText: "",
+      coinsDelta: 0,
+      luckDelta: 0,
+      freePacks: {},
+      grantedCards: [],
+      gate,
+      gauge,
+    };
+  }
+
   if (nature === "duel") {
     if (!gate.allowed) {
       const granted = [
         { id: "1002", variant: "normal" as const },
         { id: "1006", variant: "normal" as const },
-        { id: "1009", variant: "normal" as const },
+        { id: "1039", variant: "normal" as const },
       ];
       gauge.nextMainStoryId = findNextMainStory(gauge, opts.facts)?.id ?? null;
       bookState.eventGauge = gauge;
@@ -800,8 +908,8 @@ export function triggerJourneyEvent(
         nature: "fortune",
         title: "路遇友善的咒语行商",
         subtitle: "咒语补给奇遇",
-        narration: "行商注意到你手头暂缺对决咒语，慷慨赠上一套侦查、顺手与脱身咒语以备不时之需。",
-        rewardText: "获得咒语卡「透视」×1、「扒手」×1、「再来」×1、+12 金币",
+        narration: "行商注意到你手头暂缺对决咒语，慷慨赠上一套侦查、顺手与同行咒语以备不时之需。",
+        rewardText: "获得咒语卡「透视」×1、「扒手」×1、「同行」×1、+12 金币",
         coinsDelta: Math.round(12 * rewardMult),
         luckDelta: 0,
         freePacks: {},

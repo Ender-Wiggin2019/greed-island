@@ -68,6 +68,55 @@ test("035 变色龙猫 gives fixed +1 expansion, copies primary effect strictly 
   assert.equal(res.byCardId.get("049")!.effectiveMult, 2.625);
 });
 
+test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) and never mimics workbench widgets", () => {
+  // 002 一坪的海岸线 (+4 pages) copied by 035 (+1 own + 4 copied = +5 pages, plus 002's +4 = +9)
+  const shore = evaluateBookPipeline({
+    deck: ["002", "035"],
+    basePages: 3,
+    widgets: { "035": { cardId: "035", targetCardId: "002" } },
+  });
+  assert.equal(shore.byCardId.get("035")!.mimicCardId, "002");
+  assert.equal(shore.byCardId.get("035")!.pageCost, 0);
+  assert.equal(shore.byCardId.get("035")!.bonusPages, 5);
+  assert.equal(shore.totalCapacity, 12);
+
+  // 057 藏身处不动产 (+2 pages) copied by 035 (+1 own + 2 copied = +3 pages, plus 057's +2 = +5)
+  const hideout = evaluateBookPipeline({
+    deck: ["057", "035"],
+    basePages: 3,
+    widgets: { "035": { cardId: "035", targetCardId: "057" } },
+  });
+  assert.equal(hideout.byCardId.get("035")!.bonusPages, 3);
+  assert.equal(hideout.totalCapacity, 8);
+
+  // 000 支配者的祝福 copied by 035 stacks +2 effective level & +2 sub-affix rank steps on other cards
+  const ruler = evaluateBookPipeline({
+    deck: ["000", "035", "049"],
+    basePages: 4,
+    widgets: { "035": { cardId: "035", targetCardId: "000" } },
+    v5Affixes: { "049": { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] } },
+  });
+  assert.equal(ruler.byCardId.get("049")!.effectiveLevel, 3);
+  assert.equal(ruler.byCardId.get("049")!.subMods.amplifyMult, 1.5); // A -> S -> SS (+50%)
+
+  // 030 愿望软垫 copied by 035 stacks a second cushion boost on the attached creature
+  const cushion = evaluateBookPipeline({
+    deck: ["030", "035", "049"],
+    cushionTargetId: "049",
+    basePages: 4,
+    widgets: { "035": { cardId: "035", targetCardId: "030" } },
+  });
+  assert.equal(cushion.byCardId.get("049")!.effectiveMult, Number((1.25 * 1.25).toFixed(3)));
+
+  // Legacy/invalid workbench target (e.g., 022 脱拉A梦) and workbench left neighbor are cleanly ignored
+  const workbenchOnly = evaluateBookPipeline({
+    deck: ["022", "035"],
+    basePages: 3,
+    widgets: { "035": { cardId: "035", targetCardId: "022" } },
+  });
+  assert.equal(workbenchOnly.byCardId.get("035")!.mimicCardId, null);
+});
+
 test("080 浮游石 floats 2 cards in daytime (07:00-18:59) and 1 card at night", () => {
   const day = evaluateBookPipeline({
     deck: ["080", "572", "062"],

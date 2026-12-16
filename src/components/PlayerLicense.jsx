@@ -7,6 +7,7 @@ import { AffixPrismGlyph, BrassPadlockGlyph, MilestoneGlyph, TrophyCupGlyph } fr
 import { thumbURL } from "../game";
 import { getRarityTier } from "../utils/rarity";
 import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
+import { ISLAND_MAP_ACHIEVEMENTS } from "../domain/island-map.ts";
 import {
   REGISTERED_STEREO_CARD_IDS,
   normalizeStereoUnlocked,
@@ -363,7 +364,7 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
         </span>
       </header>
       <p className="stereo-register-note">
-        {t("立体全幅包独有。每张卡都有专属动画，轻点卡面即可触发。每张卡只需收录一次。")}
+        {t("来自立体全幅包与地图常驻挑战限定奖励。每张卡都有专属动画，轻点卡面即可触发。每张卡只需收录一次。")}
       </p>
       <div className="stereo-register-grid">
         {REGISTERED_STEREO_CARD_IDS.map((id) => {
@@ -371,7 +372,8 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
           const found = unlocked.has(id) && Boolean(card);
           const asset = getParallaxCardAsset(id);
           const finish = tx(stereoFinishName(id));
-          const label = found ? t("查看 {name} 的{finish}", { name: card.name, finish }) : t("未收录的立体全幅");
+          const rankCode = asset?.rarity === "sovereign-parallax" ? "SS★" : asset?.rarity === "event-parallax" ? "限定★" : "S★";
+          const label = found ? t("查看 {name} 的{finish}", { name: card.name, finish }) : asset?.mapExclusive ? t("地图限定立体全幅（无法抽包获得）") : t("未收录的立体全幅");
           return (
             <button
               key={id}
@@ -396,12 +398,12 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
                 {found ? (
                   <>
                     <b>{card.name}</b>
-                    <small>№ {card.number} · {asset?.rarity === "sovereign-parallax" ? "SS★" : "S★"} {finish}</small>
+                    <small>№ {card.number} · {rankCode} {finish}</small>
                   </>
                 ) : (
                   <>
-                    <b>{t("立体全幅卡位")}</b>
-                    <small>{t("尚未收录")}</small>
+                    <b>{asset?.mapExclusive ? t("地图限定立体卡位") : t("立体全幅卡位")}</b>
+                    <small>{asset?.mapExclusive ? t("地图小游戏专属") : t("尚未收录")}</small>
                   </>
                 )}
               </span>
@@ -414,7 +416,7 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
   );
 }
 
-export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, seriesRewardsClaimed = [], onInspect = null, stereoUnlocked = null }) {
+export default function PlayerLicense({ user, pass, cards, collection, storyProgress, ownedCardIds, seriesRewardsClaimed = [], onInspect = null, stereoUnlocked = null, mapAchievements = [] }) {
   const { t, lang } = useI18n();
   const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const seriesRewardsClaimedSet = useMemo(
@@ -441,9 +443,19 @@ export default function PlayerLicense({ user, pass, cards, collection, storyProg
   const ownedOf = (list) => list.filter((card) => ownedCardIds.has(card.id)).length;
   const spellsOwned = ownedOf(spells);
   const slotsOwned = ownedOf(slots);
+  const mapAchSet = new Set(Array.isArray(mapAchievements) ? mapAchievements.map(String) : []);
+  const mapMilestones = ISLAND_MAP_ACHIEVEMENTS.map((ach) => ({
+    kind: ach.glyphKind,
+    earned: mapAchSet.has(ach.id),
+    label: t(ach.label),
+    detail: t(ach.detail),
+    value: mapAchSet.has(ach.id) ? 1 : 0,
+    goal: 1,
+  }));
   const milestones = [
     { kind: "first", earned: copies > 0, label: t("初次拆封"), detail: t("在玛莎多拉拆开第一包"), value: copies > 0 ? 1 : 0, goal: 1 },
     { kind: "alt", earned: alt.size > 0, label: t("异画收藏者"), detail: t("收下第一张全幅异画"), value: alt.size > 0 ? 1 : 0, goal: 1 },
+    ...mapMilestones,
     { kind: "regular", earned: ownedCardIds.size >= 50, label: t("岛上常客"), detail: t("收录 50 种卡"), value: Math.min(50, ownedCardIds.size), goal: 50 },
     { kind: "spell", earned: spells.length > 0 && spellsOwned === spells.length, label: t("咒语精通"), detail: t("集齐 {n} 种咒语卡", { n: spells.length }), value: spellsOwned, goal: spells.length },
     { kind: "pocket", earned: slots.length > 0 && slotsOwned === slots.length, label: t("指定口袋完成"), detail: t("集齐指定口袋 000–099"), value: slotsOwned, goal: slots.length },

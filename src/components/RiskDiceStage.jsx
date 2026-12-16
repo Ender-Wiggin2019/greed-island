@@ -596,6 +596,7 @@ export function RiskDiceToy({
   dice = null,
   ownedCardIds,
   paladinActive = undefined,
+  paladinInDeck = false,
   luckVisible = true,
   onLuckUpdated,
   compact = true,
@@ -663,11 +664,15 @@ export function RiskDiceToy({
             <span>
               {t("奇运")} <b>{luckVisible ? summary.luck : (lang === "en" ? "??" : "？？")}</b>{luckVisible ? ` / ${MAX_LUCK}` : ""}
             </span>
-            {ownsPaladin && (
+            {ownsPaladin ? (
               <em className="gi-seal-chip is-emerald">
                 <PaladinCrestGlyph size={11} /> {t("084 防大凶")}
               </em>
-            )}
+            ) : paladinInDeck ? (
+              <em className="gi-seal-chip is-coral">
+                <PaladinCrestGlyph size={11} /> {t("084 超页未生效")}
+              </em>
+            ) : null}
           </div>
           <div className="fortune-gauge is-compact" aria-hidden="true">
             <div className="fortune-gauge-fill" style={{ width: `${luckVisible ? pct : 0}%` }} />
@@ -715,6 +720,7 @@ export default function RiskDiceStage({
   dice = null,
   ownedCardIds,
   paladinActive = undefined,
+  paladinInDeck = false,
   darkJadeActive = false,
   luckVisible = true,
   onLuckUpdated,
@@ -984,11 +990,13 @@ export default function RiskDiceStage({
               <span>
                 {ownsPaladin
                   ? t("生效中 · 大凶自动反弹")
-                  : ownsPaladinCard
-                    ? t("未放入 Book! · 放入后挡大凶")
-                    : darkJadeActive
-                      ? t("未收录 · 073 黑暗翡翠转财护航中")
-                      : t("未收录 · 放入 Book! 可挡大凶")}
+                  : paladinInDeck
+                    ? t("已在 Book! 但超页未生效 · 请调整出战页")
+                    : ownsPaladinCard
+                      ? t("未放入 Book! · 放入后挡大凶")
+                      : darkJadeActive
+                        ? t("未收录 · 073 黑暗翡翠转财护航中")
+                        : t("未收录 · 放入 Book! 可挡大凶")}
               </span>
             </div>
           </div>

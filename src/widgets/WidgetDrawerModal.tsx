@@ -9,7 +9,7 @@ import { CoinText } from "../components/CoinText.jsx";
 import CardPickerGrid, { type CardPickerItem } from "../components/CardPickerGrid.tsx";
 import { SubAffixChip, SubAffixRow } from "../components/SubAffixUI.tsx";
 import { thumbURL } from "../game.js";
-import type { WidgetInteractionPayload, WidgetRuntimeView, SubAffix } from "../domain/types.ts";
+import type { WidgetInteractionPayload, WidgetRuntimeView, SubAffix, SubAffixDescriptor } from "../domain/types.ts";
 import { CARD_CATALOG, getCatalogCard } from "../domain/cards-catalog.ts";
 import { CONSUMABLE_SPECS, isConsumableCard } from "../domain/consumables.ts";
 import { resolveGenieCardWishPlan, type GenieCardWishPlan } from "../domain/widgets-engine.ts";
@@ -45,9 +45,23 @@ export interface DrawerOwnedCard {
   isDeckCard?: boolean;
 }
 
+export interface DrawerMimicCandidate {
+  cardId: string;
+  name: string;
+  rank?: string;
+  number?: string;
+  level: number;
+  hasAltArt?: boolean;
+  effectLine: string;
+  subAffixes?: SubAffixDescriptor[];
+  active?: boolean;
+}
+
 export interface WidgetDrawerModalProps {
   view: WidgetRuntimeView | null;
   deckViews: WidgetRuntimeView[];
+  mimicCandidates?: DrawerMimicCandidate[];
+  currentMimicTargetId?: string | null;
   ownedDuplicates?: Array<{ cardId: string; name: string; copies: number; rank?: string; number?: string; hasAltArt?: boolean; subAffixes?: SubAffix[] }>;
   ownedCards?: DrawerOwnedCard[];
   slimmedCardIds?: string[];
@@ -90,6 +104,8 @@ function reserveEtaLabel(rank: string | undefined, t: TranslateFn): string {
 export default function WidgetDrawerModal({
   view,
   deckViews,
+  mimicCandidates = [],
+  currentMimicTargetId = null,
   ownedDuplicates = [],
   ownedCards = [],
   slimmedCardIds = [],
@@ -572,25 +588,33 @@ export default function WidgetDrawerModal({
     );
   } else if (cardId === "035") {
     /* ===== 035 变色龙猫 ===== */
-    const effTarget = otherDeck.some((d) => d.cardId === selectedTarget) ? selectedTarget : otherDeck[0]?.cardId || "";
-    const targetView = otherDeck.find((d) => d.cardId === effTarget);
-    const targetDisplayName = targetView ? displayName(targetView.cardId, targetView.manifest.title) : t("目标");
-    const items: CardPickerItem[] = otherDeck.map((d) => ({
+    const activeCandidates = mimicCandidates.filter((d) => d.active !== false);
+    const defaultTarget =
+      (currentMimicTargetId && activeCandidates.some((d) => d.cardId === currentMimicTargetId)
+        ? currentMimicTargetId
+        : activeCandidates[0]?.cardId) || "";
+    const effTarget = activeCandidates.some((d) => d.cardId === selectedTarget) ? selectedTarget : defaultTarget;
+    const targetCandidate = activeCandidates.find((d) => d.cardId === effTarget);
+    const targetDisplayName = targetCandidate ? displayName(targetCandidate.cardId, targetCandidate.name) : t("目标");
+    const items: CardPickerItem[] = mimicCandidates.map((d) => ({
       cardId: d.cardId,
-      name: d.manifest.title,
+      name: d.name,
+      rank: d.rank,
+      number: d.number,
       hasAltArt: d.hasAltArt,
-      badge: `Lv.${d.level}`,
-      meta: localizeEffect(d.manifest.effectLine, lang, tx),
+      badge: d.active === false ? t("超页") : `Lv.${d.level}`,
+      meta: d.active === false ? t("页数不足未生效") : localizeEffect(d.effectLine, lang, tx),
       subAffixes: d.subAffixes,
+      disabled: d.active === false,
     }));
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
-        <span className="gi-eyebrow">{t("选一位 Book! 中的出战伙伴模仿其能力")}</span>
+        <span className="gi-eyebrow">{t("选一位 Book! 中的被动伙伴复制其能力（不可复制工作台卡牌）")}</span>
         <CardPickerGrid
           items={items}
           selectedId={effTarget}
           selectTone="violet"
-          emptyText={t("先把其他卡牌放进 Book!，变色龙猫才能模仿它们。")}
+          emptyText={t("Book! 中暂无可复制的被动卡牌（工作台主动卡与消耗品不可复制），先放入如「一坪的海岸线」「香气少女」等被动伙伴吧。")}
           onSelect={(cid) => setSelectedTarget(cid)}
         />
       </div>
@@ -1012,6 +1036,7 @@ export default function WidgetDrawerModal({
                 disabled: true,
               };
     const activeChoice = selectedChoice && !(selectedChoice === "card" && cardWishDisabled) ? selectedChoice : "pack";
+    const genieCoinsPreview = view.previewCoins ?? 110;
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <span className="gi-eyebrow">{t("三选一心愿")}</span>
@@ -1019,7 +1044,14 @@ export default function WidgetDrawerModal({
           {[
             { id: "pack", title: t("稀有包券 ×1"), sub: t("签收 1 张免费稀有卡包券"), disabled: false },
             cardWishOption,
-            { id: "coins", title: t("财富金币礼金"), sub: t("立刻获得 75 金币（享出战卡收益加成）"), disabled: false },
+            {
+              id: "coins",
+              title: t("财富金币礼金"),
+              sub: view.vigorDoubledPreview
+                ? t("立刻获得 +{n} 金币（已含出战加成 · 精力双倍）", { n: genieCoinsPreview })
+                : t("立刻获得 +{n} 金币（已含出战加成）", { n: genieCoinsPreview }),
+              disabled: false,
+            },
           ].map((opt) => (
             <button
               key={opt.id}
@@ -1056,14 +1088,21 @@ export default function WidgetDrawerModal({
   } else if (cardId === "060") {
     /* ===== 060 失物速递 ===== */
     const activeChoice = selectedChoice || "card";
+    const parcelCoinsPreview = view.previewCoins ?? 28;
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <span className="gi-eyebrow">{t("挑一个失物包裹签收")}</span>
         <div className="gi-wmodal-grid">
           {[
             { id: "card", title: t("卡册遗失包裹"), sub: t("优先找回 1 张未收录低中阶卡") },
-            { id: "spell", title: t("蜡封咒语卷轴"), sub: t("拾回 1 张实用咒语卡") },
-            { id: "coins", title: t("失落旅人钱袋"), sub: t("拆出金币酬谢（享出战卡收益加成）") },
+            { id: "spell", title: t("蜡封咒语卷轴"), sub: t("拾回 1 张实用咒语卡（含同行 / 漂流等探索咒语）") },
+            {
+              id: "coins",
+              title: t("失落旅人钱袋"),
+              sub: view.vigorDoubledPreview
+                ? t("拆出 +{n} 金币酬谢（已含出战加成 · 精力双倍）", { n: parcelCoinsPreview })
+                : t("拆出 +{n} 金币酬谢（已含出战加成）", { n: parcelCoinsPreview }),
+            },
           ].map((p) => (
             <button
               key={p.id}
@@ -1393,6 +1432,19 @@ export default function WidgetDrawerModal({
             )}
           </p>
         </div>
+
+        {view.throttled && view.previewCoins != null && view.rawPreviewCoins != null && (
+          <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px" }}>
+            <p className="gi-wmodal-desc" style={{ margin: 0 }}>
+              <CoinText
+                text={t("近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币），稍歇数分钟后自动回满。", {
+                  paid: view.previewCoins,
+                  raw: view.rawPreviewCoins,
+                })}
+              />
+            </p>
+          </div>
+        )}
 
         {bodyContent}
       </div>

@@ -975,8 +975,8 @@ test("applyAffixEquip allows unequipping down to empty, preserves expand on 2-sl
       "023|normal": 2,
       "023|alt": 1,
     };
-    const dayNow = new Date(2026, 11, 15, 12, 0, 0).getTime();
-    const nightNow = new Date(2026, 11, 15, 22, 0, 0).getTime();
+    const dayNow = Date.UTC(2026, 11, 15, 4, 0, 0); // 12:00 UTC+8 (daytime)
+    const nightNow = Date.UTC(2026, 11, 15, 14, 0, 0); // 22:00 UTC+8 (nighttime)
     const bookState = v4State({
       collection,
       schemaVersion: 6,
@@ -1042,4 +1042,60 @@ test("applyAffixEquip allows unequipping down to empty, preserves expand on 2-sl
     applyAffixEquip(bookState, { cardId: "023", equipped: ["wander", "fortune"] }, ctx);
     assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander", "fortune"]);
   }
+});
+
+test("regression: vigor 068 doubles tapered widget coins cleanly, journey coin gains feed 056 photo studio, and 080+084 stays active in China daytime UTC+8", () => {
+  // 1. 080 浮游石 + 084 圣骑士的首饰 at 10:00 UTC+8 (02:00 UTC — previously failed on UTC Workers!)
+  const chinaMorning = Date.UTC(2026, 11, 15, 2, 0, 0); // 10:00 Beijing time
+  const colPaladin = owns("080", "022", "046", "003", "013", "084");
+  const paladinBook = v4State({
+    collection: colPaladin,
+    schemaVersion: 6,
+    deck: ["080", "022", "046", "003", "013", "084"], // 5 paged - 2 floated in UTC+8 day = 3/3 active
+  });
+  const session = buildBookSession({ bookState: paladinBook, collection: colPaladin, catalogById, now: chinaMorning });
+  assert.equal(session.book.overCapacity, false);
+  assert.equal(session.book.hasPaladin, true, "084 must stay active in UTC+8 daytime even on UTC server");
+
+  // 2. Journey event coin gain feeds lastBigCoinGain, and 056 replays without being crushed by recentOutput
+  const now = 500_000_000;
+  const colPhoto = owns("022", "056");
+  const photoBook = v4State({
+    collection: colPhoto,
+    schemaVersion: 6,
+    deck: ["022", "056"],
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 4000, lastOutputAt: now },
+    eventGauge: { current: 100, max: 100, ready: true, completedMainStoryIds: ["story_1_departure", "story_2_masadora", "story_3_spell_shop", "story_4_forest_duel", "story_5_dorias", "story_6_bisky_training", "story_7_soufrabi", "story_8_limero_quiz"] },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+  });
+  const evRes = applyAdventureAction("events/trigger", { interactive: false }, ctxFor(photoBook, colPhoto, { now, random: () => 0.05 }));
+  assert.ok(evRes.coinDelta > 0, "journey fortune awards coins");
+  assert.ok(photoBook.stats.lastBigCoinGain >= evRes.coinDelta, "journey coins update lastBigCoinGain");
+  const replay = applyAdventureAction("widgets/interact", { cardId: "056", action: "primary" }, ctxFor(photoBook, colPhoto, { now, random: () => 0.5 }));
+  assert.ok(replay.coinDelta >= Math.round(photoBook.stats.lastBigCoinGain * 0.5), `056 should not be crushed to 4 coins (got ${replay.coinDelta})`);
+
+  // 3. 068 vigor double-trigger doubles settled coins accurately even when recentOutput is high
+  const baseBook = v4State({
+    collection: colPhoto,
+    schemaVersion: 6,
+    deck: ["022"],
+    widgets: { "022": { cardId: "022", charges: 3, accrualAt: now } },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 1500, lastOutputAt: now },
+  });
+  const vigorBook = structuredClone(baseBook);
+  vigorBook.activeOverlays = [{
+    id: "vigor-1",
+    cardId: "068",
+    kind: "vigor_double_trigger",
+    label: "精力爆发",
+    detail: "双倍触发",
+    accent: "coral",
+    expiresAt: now + 600_000,
+    value: 1,
+  }];
+  const normalClaim = applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, ctxFor(baseBook, colPhoto, { now, random: () => 0.5 }));
+  const vigorClaim = applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, ctxFor(vigorBook, colPhoto, { now, random: () => 0.5 }));
+  assert.equal(vigorClaim.coinDelta, normalClaim.coinDelta * 2, "vigor potion must double actual settled coins");
+  assert.match(vigorClaim.response.text, /精力双倍已生效/);
 });

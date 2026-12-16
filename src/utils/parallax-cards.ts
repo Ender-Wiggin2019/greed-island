@@ -16,13 +16,14 @@
 /** Source pack for all 立体全幅 finishes. There is no Full-Art upgrade roll. */
 export const STEREO_FULL_ART_PACK_ID = "stereo_art";
 export const STEREO_FULL_ART_ACCESS_LABEL = "仅限立体全幅包";
+export const STEREO_MAP_EXCLUSIVE_ACCESS_LABEL = "地图限定 · 无法从卡包抽取";
 export const STEREO_FULL_ART_CATEGORY_ZH = "立体全幅";
 
-export type ParallaxRarityId = "legend-parallax" | "sovereign-parallax";
+export type ParallaxRarityId = "legend-parallax" | "sovereign-parallax" | "event-parallax";
 
 export interface ParallaxRaritySpec {
   id: ParallaxRarityId;
-  baseRank: "S" | "SS";
+  baseRank: "S" | "SS" | "B";
   code: string;
   badgeText: string;
   titleZh: string;
@@ -54,6 +55,8 @@ export interface ParallaxLayerTuning {
 export interface ParallaxCardAsset {
   cardId: string;
   rarity: ParallaxRarityId;
+  /** True when awarded solely via permanent Island Map minigames (never in booster packs). */
+  mapExclusive?: boolean;
   mechanismZh: string;
   mechanismEn: string;
   taglineZh: string;
@@ -113,6 +116,22 @@ export const PARALLAX_RARITY_SPECS: Readonly<Record<ParallaxRarityId, ParallaxRa
       "conic-gradient(from var(--rim-angle), #ffe69a, #ff7a1f, #ff4f86, #fff2bf, #ff9c24, #ffe69a)",
     slabEdgeGradient: "linear-gradient(135deg, #ffe9a8 0%, #ff851b 45%, #ff4f7e 80%, #ffd257 100%)",
     defaultDepthScale: 0.92,
+  },
+  "event-parallax": {
+    id: "event-parallax",
+    baseRank: "B",
+    code: "限定★",
+    badgeText: "限定★ 立体全幅",
+    titleZh: "地图限定立体全幅 · 唯一收藏",
+    titleEn: "EXCLUSIVE STEREO FULL ART",
+    tierLine: "地图限定 · 无法从卡包抽取 · 三层实景景深 + 专属交互动效",
+    accent: "#56e0ff",
+    secondary: "#ffd84d",
+    glow: "rgba(86, 224, 255, 0.72)",
+    rimGradient:
+      "conic-gradient(from var(--rim-angle), #fff5b8, #4be3ff, #ff625c, #8ef7c0, #5b8cff, #fff5b8)",
+    slabEdgeGradient: "linear-gradient(135deg, #fff3b0 0%, #42d4ff 42%, #ff6359 76%, #7df5c4 100%)",
+    defaultDepthScale: 0.96,
   },
 });
 
@@ -473,6 +492,40 @@ export const PARALLAX_CARD_ASSETS: readonly ParallaxCardAsset[] = Object.freeze(
     "云上城堡 × 火漆邀请函 × 金带与羽片", "CASTLE IN THE SKY + SEALED INVITATION + GOLD RIBBONS",
     "城堡的灯亮起来时，盖着红色火漆的信越过了云海。金带还绕在信封外。", 77, 6,
   ),
+  {
+    cardId: "083",
+    rarity: "event-parallax",
+    mapExclusive: true,
+    mechanismZh: "绯红裂纹背幕 × 真实之剑浮雕 × 碎裂幻镜前景",
+    mechanismEn: "CRIMSON SEAL + SWORD OF TRUTH + SHATTERED ILLUSION SHARDS",
+    taglineZh: "一剑斩碎虚假幻影，蓝金符文与碎裂的镜片在倾角间错落飞溅。",
+    themeAccent: "#56e0ff",
+    ambientGlow: "rgba(86, 224, 255, 0.56)",
+    footerWash: "rgba(22, 16, 52, 0.92)",
+    nearOverInnerFrame: true,
+    sandwichedMark: {
+      text: "SWORD OF TRUTH",
+      topPct: 13.5,
+      opacity: 0.2,
+    },
+    layers: layerPaths("083"),
+    tuning: {
+      far: {
+        scale: 1.16, shiftPx: -16, zPx: -20, explodeZPx: -96,
+        anchoredEdges: ["left", "right", "top", "bottom"] as const,
+      },
+      mid: {
+        scale: 1.06, shiftPx: 6, zPx: 22, explodeZPx: 0,
+        anchoredEdges: ["left", "right", "top", "bottom"] as const,
+        dropShadow: "rgba(24, 10, 44, 0.52)",
+      },
+      near: {
+        scale: 1.12, shiftPx: 22, zPx: 54, explodeZPx: 96,
+        anchoredEdges: ["left", "right", "top", "bottom"] as const,
+        dropShadow: "rgba(18, 12, 46, 0.36)",
+      },
+    },
+  },
 ]);
 
 export const PARALLAX_CARD_BY_ID: ReadonlyMap<string, ParallaxCardAsset> = new Map(

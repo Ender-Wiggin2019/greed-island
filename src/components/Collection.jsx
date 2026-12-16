@@ -33,6 +33,7 @@ import {
   SilverHoundGlyph,
 } from "./IslandGlyphs";
 import { CoinText } from "./CoinText";
+import { SPELLS } from "../spell-engine";
 import { SubAffixRow } from "./SubAffixUI.tsx";
 import { isGameDeckCard } from "../book-engine";
 import { resolveCardDisplayDescription } from "../domain/cards-catalog.ts";
@@ -500,28 +501,44 @@ export function CardDetail({
           </section>
         )}
 
-        {/* Spells are one-shot — each copy casts once from the shop. */}
-        {isSpell && (
-          <div className="spell-future-panel">
-            <div className="spell-future-head">
-              <span className="spell-future-tag">
-                <Wand2 size={13} /> {t("一次性咒语")}
-              </span>
-              {spellLeft != null && (
-                <span className="gi-seal-chip is-angel" aria-label={t("还能发动 {n} 次", { n: spellLeft })}>
-                  {t("剩余 ×{n}", { n: spellLeft })}
+        {/* Spells are one-shot — each copy casts once (in shop or inside a Hunter Duel). */}
+        {isSpell && (() => {
+          const spellSpec = SPELLS[String(card.id)] || null;
+          const phaseLabel =
+            spellSpec?.phase === "battle"
+              ? t("对决中使用")
+              : spellSpec?.phase === "start"
+                ? t("发起对决 · 奇遇")
+                : t("商店随时可用");
+          return (
+            <div className="spell-future-panel">
+              <div className="spell-future-head">
+                <span className="spell-future-tag">
+                  <Wand2 size={13} /> {t("一次性咒语")} · {phaseLabel}
                 </span>
+                {spellLeft != null && (
+                  <span className="gi-seal-chip is-angel" aria-label={t("还能发动 {n} 次", { n: spellLeft })}>
+                    {t("剩余 ×{n}", { n: spellLeft })}
+                  </span>
+                )}
+              </div>
+              {spellSpec?.text && (
+                <p className="spell-future-note" style={{ fontWeight: 600, marginBottom: 4 }}>
+                  <CoinText text={tx(spellSpec.text)} />
+                </p>
               )}
+              <p className="spell-future-note">
+                {!ownsCard
+                  ? t("拆「咒语包」得到它；每张只能发动一次。")
+                  : spellLeft === 0
+                    ? t("已用完：再抽到这张才能再发动。")
+                    : spellSpec?.phase === "battle"
+                      ? t("对决专用咒语：进入「猎人对决」后在手牌栏点选施放（商店咒语袋仅作收纳查看），用一次少一张。")
+                      : t("在商店「咒语卡」里发动，用一次少一张。")}
+              </p>
             </div>
-            <p className="spell-future-note">
-              {!ownsCard
-                ? t("拆「咒语包」得到它；每张只能发动一次。")
-                : spellLeft === 0
-                  ? t("已用完：再抽到这张才能再发动。")
-                  : t("在商店「咒语卡」里发动，用一次少一张。")}
-            </p>
-          </div>
-        )}
+          );
+        })()}
 
         {/* 022 脱拉A梦 coins are claimed exclusively via Book! Workbench (v6) to prevent legacy double-dip */}
 
