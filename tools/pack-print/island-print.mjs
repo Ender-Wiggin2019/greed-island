@@ -1,6 +1,6 @@
 /* The die, seals, English mark and baseline are shared by the v2 range.
  * The registration path in each entry is relative to its painting. */
-import { MILESTONE_PACKS, STARTER_PACK } from "../../src/game-rules.js";
+import { MILESTONE_PACKS, STARTER_PACK, TEN_DRAW_PACK } from "../../src/game-rules.js";
 import { PACK_LADDER } from "../../src/pack-ladder.js";
 import { PACK_FACE } from "../../src/utils/stereo-pack.js";
 import { markArt, seriesName } from "./lettering.mjs";
@@ -9,6 +9,10 @@ export const ISLAND_PRINTS = {
   starter: {
     title: "登岛初遇", ribbon: "魔法都市 · 玛莎多拉", accent: "#ffda54",
     top: 220, spot: "M501 627L541 601V589L591 582Q661 542 710 582L755 589L817 625V761L764 782H547L501 757Z",
+  },
+  trade_ten: {
+    title: "十连抽卡包", ribbon: "全卡池 · 十连抽", accent: "#7bf1dc",
+    top: 152, spot: "M159 643L818 475L892 771L246 902Z",
   },
   relic: {
     ribbon: "指定卡 · 道具卡", accent: "#7bf1dc",
@@ -58,7 +62,7 @@ export const ISLAND_PRINTS = {
 };
 
 // Only the retired pack has no entry in today's catalog.
-const packs = new Map([STARTER_PACK, ...PACK_LADDER, ...MILESTONE_PACKS,
+const packs = new Map([STARTER_PACK, TEN_DRAW_PACK, ...PACK_LADDER, ...MILESTONE_PACKS,
   { id: "adventure", name: "冒险包", cardsPerPack: 3 },
 ].map(pack => [pack.id, pack]));
 

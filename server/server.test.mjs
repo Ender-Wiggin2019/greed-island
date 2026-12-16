@@ -1755,3 +1755,24 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   assert.equal(session.coins, 3520);
   assert.deepEqual(session.bookState.catalogStereoUnlocked, ['012']);
 });
+
+test('Antokiba accepts only one concurrent purchase from a quote and persists the card with payment', async (t) => {
+  const { client, userId } = await adventureClient(t, { coins: 5000, random: () => 0.25 });
+  writeBook(client, userId, {
+    ...storedBook(client, userId),
+    islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ['masadora_shop'] },
+  });
+  const visit = await post(client, 'trade/visit');
+  assert.equal(visit.response.status, 200);
+  const { day, revision, offers } = visit.body.session.bookState.tradeShop;
+  const { cardId, variant, price } = offers[0];
+  const body = { expectedUserId: userId, day, revision, cardId, variant, expectedCost: price };
+  const responses = await Promise.all([post(client, 'trade/buy', body), post(client, 'trade/buy', body)]);
+  assert.deepEqual(responses.map(r => r.response.status).sort(), [200, 409]);
+  const receipt = responses.find(r => r.response.status === 200).body;
+  assertAdventureEnvelope(receipt);
+  assert.equal(receipt.coinDelta, -price);
+  assert.equal((await client.request('/api/auth/me')).body.coins, 5000 - price);
+  assert.equal(copiesOf(client, userId, cardId, variant), 1);
+  assert.equal(storedBook(client, userId).tradeShop.offers[0].sold, true);
+});

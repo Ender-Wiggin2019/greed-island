@@ -3436,3 +3436,22 @@
   }
 }
 
+
+/* Ten-card packs occupy two rows on wide screens, three on phones. Extra
+   cards from Book! keep flowing into the existing scrollable stage. */
+.reveal-arena .balatro-fan.fan-count-many.is-ten-draw {
+  width: min(880px, 94vw, 93dvh);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(8px, 1.2vw, 16px);
+}
+
+@media (max-width: 600px) {
+  .reveal-arena .balatro-fan.fan-count-many.is-ten-draw {
+    width: min(94vw, 55dvh);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .is-ten-draw > .fan-slot:nth-child(9):nth-last-child(2) {
+    grid-column: 2;
+  }
+}

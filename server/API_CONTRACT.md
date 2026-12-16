@@ -134,6 +134,27 @@ Returns `{ "openings": [...] }`, newest first. Each opening includes its pack
 metadata (including the recorded `cost` and `cardsPerPack`), drawn cards, cost,
 and `createdAt`. Starter entries also report `welcomeReward`.
 
+## Antokiba Trade Shop
+
+The island map unlocks both shops. The following POST routes return the usual
+adventure response including the updated `session.bookState.tradeShop`.
+S-series items live in its `stock` and never count as catalog cards.
+
+- `/api/trade/visit` creates three offers on the first visit after 00:00 UTC+8.
+  Revisiting keeps the same card IDs, editions, prices and sold flags.
+- `/api/trade/buy` takes `expectedCost` and either `cardId` plus `variant` or
+  `itemId` (`S01` or `S02`). Only the stored quote can be charged.
+  Each item is purchased directly and permanently. S01 costs 1,680 coins.
+  S02 costs 680 coins and immediately unlocks the ten-draw pack for purchase.
+- `/api/trade/use` takes `itemId: "S01"` to equip or unequip fast-forward.
+
+Send the current `day`, `revision` and `expectedUserId` with each buy or use.
+A stale quote returns HTTP 409 with `TRADE_STALE`. Refresh before retrying.
+After unlocking S02, `/api/packs/trade_ten/open` follows the paid opening
+protocol with the normal idempotency key. The base price is 200 coins
+per pack (20 times the basic pack price). Each pack draws ten cards across the regular specified, item and
+spell pools and counts once toward paid-pack milestones. The pass remains valid.
+
 ## Error shape
 
 Errors are JSON `{ "error": { "code": "...", "message": "..." } }` with

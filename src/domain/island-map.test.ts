@@ -15,11 +15,14 @@ import {
   RARE_EVENT_TO_MAP_SITE,
   RPS_OPPONENTS,
   RPS_TOTAL_ROUNDS,
+  buildIslandMapView,
   compareRpsHands,
+  createEmptyIslandMapState,
   pickOpponentRpsHand,
   playAntokibaRpsRound,
   reconcileIslandMapGate,
   startAntokibaRpsMatch,
+  unlockIslandMapState,
 } from "./island-map.ts";
 import {
   applyAdventureAction,
@@ -41,6 +44,14 @@ test("RPS comparator and 4-minigame map registry stay consistent", () => {
   assert.equal(ISLAND_MAP_ACHIEVEMENTS.length, 4);
   assert.equal(Object.keys(RARE_EVENT_TO_MAP_SITE).length, 4);
   assert.ok(ISLAND_MAP_SITES.some((s) => s.id === "antokiba_rps" && s.rewardMapExclusive));
+  const tradeShop = ISLAND_MAP_SITES.find((s) => s.id === "antokiba_trade");
+  assert.equal(tradeShop?.status, "portal");
+  assert.equal(tradeShop?.minigameKind, null);
+  assert.equal(tradeShop?.artAsset, "/art/icons/trade.webp");
+  const unlockedWithTrade = unlockIslandMapState(createEmptyIslandMapState(), 1_760_000_000_000, "antokiba_rps");
+  assert.deepEqual(unlockedWithTrade.unlockedSites, ["masadora_shop", "antokiba_rps"]);
+  const mapView = buildIslandMapView(unlockedWithTrade);
+  assert.equal(mapView.sites.find((s) => s.id === "antokiba_trade")?.discovered, true);
   assert.equal(LIMEIRO_QUIZ_ROUNDS, 5);
   assert.ok(LIMEIRO_QUIZ_BANK.length >= 24, `expected rich quiz bank (>=24), got ${LIMEIRO_QUIZ_BANK.length}`);
   const quizIds = new Set(LIMEIRO_QUIZ_BANK.map((q) => q.id));

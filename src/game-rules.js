@@ -444,6 +444,23 @@ export const MILESTONE_DICE_PACK = Object.freeze({
   requiredPacks: RISK_DICE_PITY_DRAWS,
 });
 
+const RELIC_PACK_BASE = PACK_LADDER.find((entry) => entry.id === "relic");
+
+// Antokiba exchange-shop S02: a permanently unlocked ten-card paid pack. This
+// is deliberately outside PACK_LADDER / PACK_CONFIG so the ordinary shop
+// ladder and its listings remain unchanged; the normal opening endpoint
+// resolves the canonical special pack by id after validating the S02 key.
+export const TEN_DRAW_PACK = Object.freeze({
+  id: "trade_ten",
+  name: "十连抽卡包",
+  cost: (Number(RELIC_PACK_BASE?.cost) || 10) * 20,
+  cardsPerPack: 10,
+  filter: "all",
+  altChance: Number(RELIC_PACK_BASE?.altChance) || 0.015,
+  luckScale: Number(RELIC_PACK_BASE?.luckScale) || 0.35,
+  dupExpMult: Number(RELIC_PACK_BASE?.dupExpMult) || 1,
+});
+
 export const MILESTONE_PACKS = Object.freeze([
   MILESTONE_PASSBOOK_PACK,
   MILESTONE_DICE_PACK,
@@ -532,6 +549,7 @@ export const PACK_ART_IDS = Object.freeze([
   "slot_trio",
   "full_art",
   "stereo_art",
+  TEN_DRAW_PACK.id,
   MILESTONE_PASSBOOK_PACK.id,
   MILESTONE_DICE_PACK.id,
 ]);

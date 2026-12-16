@@ -1,0 +1,77 @@
+/* ---------- S01 Heaven Made: one-tap opening shortcut ---------- */
+
+.opening-heaven-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: linear-gradient(180deg, var(--sun-hi) 0 50%, var(--sun) 50%);
+  color: var(--ink-900);
+  box-shadow: 0 3px 0 var(--ink-900), 0 0 0 3px color-mix(in srgb, var(--sun) 22%, transparent);
+  font: 700 13px/1 var(--font-display);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1) var(--ease-out), filter var(--dur-2);
+}
+
+.opening-heaven-btn::before {
+  position: absolute;
+  inset: 3px;
+  border: 1px solid color-mix(in srgb, var(--paper) 70%, transparent);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+}
+
+.opening-heaven-btn:hover:not(:disabled) {
+  filter: brightness(1.06) saturate(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--ink-900), 0 0 0 4px color-mix(in srgb, var(--sun) 30%, transparent);
+}
+
+.opening-heaven-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.opening-heaven-btn:focus-visible {
+  outline: 3px solid var(--sea-hi);
+  outline-offset: 3px;
+}
+
+.opening-heaven-btn.is-active,
+.opening-heaven-btn:disabled {
+  cursor: wait;
+  background: linear-gradient(180deg, var(--leaf-hi) 0 50%, var(--leaf) 50%);
+  filter: saturate(0.92);
+  opacity: 0.96;
+}
+
+@media (max-width: 560px) {
+  .opening-heaven-btn {
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+  }
+
+  .opening-heaven-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-heaven-btn {
+    transition: none;
+  }
+}

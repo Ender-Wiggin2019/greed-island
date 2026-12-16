@@ -36,7 +36,7 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
-import { HelpSealGlyph, IslandMapGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import ShopGuide from "./components/ShopGuide";
 import { shouldBlockLeave } from "./utils/leave-guard";
@@ -62,6 +62,7 @@ import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
 import IslandMap from "./components/IslandMap";
+import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
 import SeriesCompletionRewardStage from "./components/SeriesCompletionRewardStage";
 import OpeningLedger from "./components/OpeningLedger";
@@ -80,6 +81,7 @@ import {
   ToraemonWalletDialog,
 } from "./components/ToraemonPocket";
 import {
+  TEN_DRAW_PACK,
   MILESTONE_PACKS,
   RISK_DICE_CARD_ID,
   STARTER_CARD_ID,
@@ -231,8 +233,13 @@ function Game({ fromTitle }) {
     setCardLanguage(value);
   }, []);
 
-  const [packs, setPacks] = useState([]);
+  const [basePacks, setPacks] = useState([]);
   const [session, setSession] = useState(null);
+  const tradeShop = session?.bookState?.tradeShop;
+  const tenDrawUnlocked = Boolean(session?.bookState?.islandMap?.unlocked && tradeShop?.stock?.S02);
+  const packs = useMemo(() => tenDrawUnlocked && basePacks.length
+    ? [...basePacks, TEN_DRAW_PACK] : basePacks, [basePacks, tenDrawUnlocked]);
+  const [counterFocus, setCounterFocus] = useState(null);
   const [collection, setCollection] = useState([]);
   const [history, setHistory] = useState([]);
   const [modal, setModal] = useState(null);
@@ -693,7 +700,7 @@ function Game({ fromTitle }) {
       // A failed refresh after an acknowledged purchase must not discard
       // the confirmed stage. Only remove the still-unpaid wrapper.
       setOpening((current) => current === opening ? null : current);
-      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.code === "STEREO_ART_EXHAUSTED" || e.code === "FULL_ART_EXHAUSTED" || e.status === 401) {
+      if (e.code === "SESSION_CHANGED" || e.code === "PACK_PRICE_CHANGED" || e.code === "TRADE_PACK_LOCKED" || e.code === "STEREO_ART_EXHAUSTED" || e.code === "FULL_ART_EXHAUSTED" || e.status === 401) {
         await refresh().catch(() => {});
       }
       setError(e.message);
@@ -891,7 +898,7 @@ function Game({ fromTitle }) {
     const delta = Math.round(Number(res?.coinDelta) || 0);
     if (res?.session) {
       // A background auth/me started before issuance must not restore the blank form.
-      if (route === "intro/register") syncSeq.current++;
+      if (route === "intro/register" || route.startsWith("trade/")) syncSeq.current++;
       acceptSession(res.session);
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from) });
     } else {
@@ -918,6 +925,7 @@ function Game({ fromTitle }) {
   // feeding widgets…) is diffed from the session and announced.
   // Gains that land while a full-screen stage is up (opening, dice, duel,
   // event) wait until it closes so the popup never covers a reveal.
+  const tradeDialogOpen = modal?.type === "trade";
   const [growthShow, setGrowthShow] = useState(null); // { entries, mode: "modal"|"toast", guide }
   const [growthTick, setGrowthTick] = useState(0);
   const growthPrev = useRef({ uid: null, map: null });
@@ -977,7 +985,7 @@ function Game({ fromTitle }) {
   }, [growthExp, growthUid]);
 
   useEffect(() => {
-    if (growthShow || opening || diceStageOpen || adventureStage) return;
+    if (growthShow || opening || tradeDialogOpen || pendingSeriesRewards || diceStageOpen || adventureStage) return;
     const { entries, fromPack } = growthPending.current;
     if (!entries.length) return;
     growthPending.current = { entries: [], fromPack: false };
@@ -999,7 +1007,7 @@ function Game({ fromTitle }) {
       };
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [growthTick, growthShow, opening, diceStageOpen, adventureStage]);
+  }, [growthTick, growthShow, opening, tradeDialogOpen, pendingSeriesRewards, diceStageOpen, adventureStage]);
   const closeGrowth = useCallback(() => setGrowthShow(null), []);
   const sessionRef = useRef(null);
   sessionRef.current = session;
@@ -1311,6 +1319,7 @@ function Game({ fromTitle }) {
       releaseCoins();
       const nextPage = target;
       if (nextPage !== "book" && nextPage !== "album") lastNonBookPage.current = nextPage;
+      if (nextPage !== "shop") setCounterFocus(null);
       setPage(nextPage);
       setModal(null);
       setDetail(null);
@@ -1765,7 +1774,7 @@ function Game({ fromTitle }) {
   const navItems = useMemo(() => {
     const items = Object.entries(basePages);
     if (mapUnlocked) {
-      items.splice(2, 0, ["map", { title: "地图", icon: IslandMapGlyph }]);
+      items.splice(2, 0, ["map", { title: "地图", art: "map" }]);
     }
     if (session?.user?.isAdmin) {
       items.push(["admin", { title: "管理看板", icon: BarChart3 }]);
@@ -1996,13 +2005,14 @@ function Game({ fromTitle }) {
                 {packs.length > 0 && (
                   <PackCounter
                     packs={packs}
+                    initialPackId={counterFocus}
                     coins={displayedCoins}
                     busy={Boolean(busy || opening) || !session}
                     pendingId={busy}
                     buy={buy}
                     preview={(pack) => setModal({ type: "pool", pack })}
                     ladder={adventure?.packLadder}
-                    unlockedPacks={session?.book?.unlockedPacks}
+                    unlockedPacks={tenDrawUnlocked ? [...(session?.book?.unlockedPacks || []), TEN_DRAW_PACK.id] : session?.book?.unlockedPacks}
                     freePacks={session?.book?.freePacks}
                     fullArtRemaining={fullArtRemaining}
                     stereoArtRemaining={stereoArtRemaining}
@@ -2123,6 +2133,7 @@ function Game({ fromTitle }) {
               onStartMinigame={startMapMinigame}
               onPlayMinigame={playMapMinigame}
               onOpenShop={backToShop}
+              onOpenTradeShop={() => setModal({ type: "trade" })}
               onInspectCard={showDetail}
             />
           )}
@@ -2241,6 +2252,7 @@ function Game({ fromTitle }) {
             storyProgress={storyProgress}
             inspecting={Boolean(detail)}
             opening={opening}
+            heavenEquipped={Boolean(tradeShop?.heavenEquipped)}
             packConfig={packsById.get(opening.pack.id)}
             fullArtRemaining={fullArtRemaining}
             stereoArtRemaining={stereoArtRemaining}
@@ -2577,6 +2589,24 @@ function Game({ fromTitle }) {
           />
         ) : !opening && modal?.type === "auth" && session ? (
           <Auth user={session.user} local={getGameMode() === "local"} changed={refresh} onClose={close} />
+        ) : page === "map" && mapUnlocked && tradeDialogOpen ? (
+          <Dialog className="trade-window" title={t("安多奇拔交换店")} wide onClose={close}>
+            <TradeShop
+              key={session.user.id}
+              userId={session.user.id}
+              book={session.bookState}
+              byId={byId}
+              now={now}
+              coins={displayedCoins}
+              onAction={adventureCall}
+              onClose={close}
+              onGoToPack={() => { setCounterFocus(TEN_DRAW_PACK.id); backToShop(); }}
+              onSeries={(rewards) => {
+                close();
+                setPendingSeriesRewards({ openingId: requestKey(), rewards });
+              }}
+            />
+          </Dialog>
         ) : !opening && modal?.type === "pool" ? (
           <PoolDialog
             storyProgress={storyProgress}

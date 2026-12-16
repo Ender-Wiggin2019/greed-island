@@ -6,6 +6,7 @@ import { GameApiError, errorForResponse } from "./errors.js";
 import { decodeMemoryCode } from "./memory-code.js";
 import { createEmptyEventGauge, MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
 import { CARD_CATALOG } from "../domain/cards-catalog.ts";
+import { tradeDay } from "../domain/trade-shelf.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 
 // v4 adventure routes on the browser backend (contract §8): every route reads
@@ -878,4 +879,126 @@ test("015 Genie route grants non-slot card once regular slots are complete, then
   assert.equal(second.widget.meta?.genieWishTier, "alt");
   assert.ok(second.session.bookState.catalogAltUnlocked.includes(altGrant.id));
   assert.equal(await copies(api, altGrant.id, "alt"), 1);
+});
+
+const tradeMap = { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop"] };
+const tradeRequest = ({ day, revision }, params) => post({ day, revision, ...params });
+
+test("Antokiba freezes quotes and sold flags, then rejects yesterday's shelf", async () => {
+  await assert.rejects(hunter().api("trade/visit", post()), { code: "TRADE_LOCKED" });
+  const { api, tick } = hunter({ coins: 5000, book: { islandMap: tradeMap }, random: () => 0.25 });
+  const first = (await api("trade/visit", post())).session.bookState.tradeShop;
+  assert.equal(first.offers.length, 3);
+  assert.deepEqual((await api("trade/visit", post())).session.bookState.tradeShop, first);
+  const { cardId, variant, price } = first.offers.find(o => o.variant === "alt");
+  const pick = { cardId, variant, expectedCost: price };
+  await assert.rejects(api("trade/buy", tradeRequest(first, { ...pick, expectedCost: 1 })), { code: "TRADE_STALE" });
+  await assert.rejects(api("trade/buy", tradeRequest(first, { ...pick, cardId: "S01" })), { code: "TRADE_UNAVAILABLE" });
+  const bought = await api("trade/buy", tradeRequest(first, pick));
+  const saved = bought.session.bookState.tradeShop;
+  assert.equal(bought.coinDelta, -price);
+  assert.equal(bought.session.coins, 5000 - price);
+  assert.equal(await copies(api, cardId, variant), 1);
+  assert.ok(bought.session.bookState.catalogAltUnlocked.includes(cardId));
+  assert.ok(bought.session.bookState.catalogUnlocked.includes(cardId));
+  assert.deepEqual(saved.offers, first.offers.map(o => ({ ...o, sold: o.cardId === cardId })));
+  await assert.rejects(api("trade/buy", tradeRequest(first, pick)), { code: "TRADE_STALE" });
+  await assert.rejects(api("trade/buy", tradeRequest(saved, pick)), { code: "TRADE_UNAVAILABLE" });
+  assert.deepEqual((await api("auth/me")).bookState.tradeShop, saved);
+  tick(24 * 60 * MIN);
+  await assert.rejects(api("trade/buy", tradeRequest(saved, pick)), { code: "TRADE_STALE" });
+  const next = (await api("trade/visit", post())).session.bookState.tradeShop;
+  assert.notEqual(next.day, saved.day);
+  assert.equal(next.offers.length, 3);
+  assert.ok(next.offers.every(o => !o.sold && o.cardId !== cardId));
+});
+
+test("Antokiba sells gear directly outside the catalog and rejects the retired bag", async () => {
+  const { api } = hunter({ coins: 4000, book: { islandMap: tradeMap }, random: () => 0 });
+  const first = (await api("trade/visit", post())).session.bookState.tradeShop;
+  const gearOrder = { itemId: "S01", expectedCost: 1680 };
+  await assert.rejects(api("trade/buy", tradeRequest(first, { itemId: "bag", expectedCost: 120 })), { code: "TRADE_UNAVAILABLE" });
+  const untouched = await api("auth/me");
+  assert.equal(untouched.coins, 4000);
+  assert.deepEqual(untouched.bookState.tradeShop, first);
+  const gear = await api("trade/buy", tradeRequest(first, gearOrder));
+  assert.equal(gear.coinDelta, -1680);
+  assert.equal(gear.itemId, "S01");
+  assert.equal(gear.cards.length, 0);
+  assert.equal(gear.session.bookState.tradeShop.heavenEquipped, false);
+  const equipped = await api("trade/use", tradeRequest(gear.session.bookState.tradeShop, { itemId: "S01" }));
+  const shop = equipped.session.bookState.tradeShop;
+  assert.equal(shop.heavenEquipped, true);
+  await assert.rejects(api("trade/buy", tradeRequest(shop, { itemId: "S01", expectedCost: 1680 })), { code: "TRADE_UNAVAILABLE" });
+  const ticket = await api("trade/buy", tradeRequest(shop, { itemId: "S02", expectedCost: 680 }));
+  assert.equal(ticket.itemId, "S02");
+  const removed = await api("trade/use", tradeRequest(ticket.session.bookState.tradeShop, { itemId: "S01" }));
+  const after = removed.session.bookState;
+  assert.equal(after.tradeShop.heavenEquipped, false);
+  assert.deepEqual(after.tradeShop.stock, { S01: 1, S02: 1 });
+  assert.equal(removed.session.coins, 1640);
+  assert.ok(!after.catalogUnlocked.some(id => id.startsWith("S")));
+  assert.equal(await copies(api, "S01"), 0);
+  const poor = hunter({ book: { islandMap: tradeMap } }).api;
+  const empty = (await poor("trade/visit", post())).session.bookState.tradeShop;
+  await assert.rejects(poor("trade/buy", tradeRequest(empty, gearOrder)), { code: "INSUFFICIENT_COINS" });
+  assert.deepEqual((await poor("auth/me")).bookState.tradeShop, empty);
+});
+
+test("S02 permanently enables paid ten-draw packs and rejects stale prices or repeat unlocks", async () => {
+  const { api } = hunter({ coins: 5000, book: { islandMap: tradeMap }, random: () => 0.5 });
+  const first = (await api("trade/visit", post())).session.bookState.tradeShop;
+  await assert.rejects(api("trade/buy", tradeRequest(first, { itemId: "S02", expectedCost: 100 })), { code: "TRADE_STALE" });
+  const purchase = await api("trade/buy", tradeRequest(first, { itemId: "S02", expectedCost: 680 }));
+  assert.equal(purchase.coinDelta, -680);
+  assert.equal(purchase.session.coins, 4320);
+  assert.equal(purchase.itemId, "S02");
+  const saved = purchase.session.bookState.tradeShop;
+  assert.deepEqual(saved.stock, { S02: 1 });
+  for (const id of ["S02", "S03", "S04", "S05", "bag"]) {
+    await assert.rejects(api("trade/buy", tradeRequest(saved, { itemId: id, expectedCost: 100 })), { code: "TRADE_UNAVAILABLE" });
+    await assert.rejects(api("trade/use", tradeRequest(saved, { itemId: id })), { code: "TRADE_INVALID_ITEM" });
+  }
+  await assert.rejects(api("packs/trade_ten/open", {
+    ...post({ expectedCost: 100 }), headers: { "Idempotency-Key": "old-ten-price" },
+  }), { code: "PACK_PRICE_CHANGED" });
+  assert.equal((await api("auth/me")).coins, 4320);
+  for (const n of [1, 2]) {
+    const draw = await api("packs/trade_ten/open", {
+      ...post({ expectedCost: 200 }), headers: { "Idempotency-Key": "paid-ten-" + n },
+    });
+    assert.equal(draw.cards.length, 10);
+    assert.equal(draw.pack.cost, 200);
+    assert.deepEqual(draw.session.bookState.tradeShop, saved);
+  }
+  assert.deepEqual((await api("auth/me")).bookState.tradeShop.stock, { S02: 1 });
+});
+
+test("an older S02 stack grants the pass while retired pocket items are discarded", async () => {
+  const { api } = hunter({ book: {
+    islandMap: tradeMap, tradeShop: { stock: { S01: 1, S02: 4, S03: 1, S04: 1, S05: 3 }, heavenEquipped: true },
+  } });
+  const shop = (await api("auth/me")).bookState.tradeShop;
+  assert.deepEqual(shop.stock, { S01: 1, S02: 1 });
+  assert.equal(shop.heavenEquipped, true);
+});
+
+test("an old quote upgrades in place exactly once, preserving the day and receipt", async () => {
+  const old = {
+    day: tradeDay(NOW), revision: 4, stock: { S02: 2 },
+    offers: [
+      { cardId: "003", variant: "normal", price: 493, sold: true },
+      { cardId: "047", variant: "alt", price: 1309, sold: false },
+      { cardId: "010", variant: "normal", price: 493, sold: false },
+    ],
+  };
+  const { api } = hunter({ coins: 7000, book: { islandMap: tradeMap, tradeShop: old } });
+  const request = tradeRequest(old, { cardId: "010", variant: "normal", expectedCost: 493 });
+  await assert.rejects(api("trade/buy", request), { code: "TRADE_STALE" });
+  const updated = (await api("trade/visit", post())).session.bookState.tradeShop;
+  assert.equal(updated.revision, old.revision + 1);
+  assert.deepEqual(updated.offers, [old.offers[0], { ...old.offers[1], price: 4300 }, { ...old.offers[2], price: 1400 }]);
+  assert.deepEqual((await api("trade/visit", post())).session.bookState.tradeShop, updated);
+  assert.deepEqual(updated.stock, { S02: 1 });
+  await assert.rejects(api("trade/buy", request), { code: "TRADE_STALE" });
 });

@@ -2,12 +2,15 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Compass, Crown, HelpCircle, Lock, Sparkles } from "lucide-react";
 import { ISLAND_MAP_SITES, LIMEIRO_QUIZ_ROUNDS, RPS_TOTAL_ROUNDS, isGenericMinigameSiteId } from "../domain/island-map.ts";
 import { displayURL, thumbURL } from "../game";
+import { useI18n } from "../i18n/react.jsx";
+import { assetUrl } from "../../shared/pwa/assets.js";
 import { playClick } from "../utils/sound";
 import {
   IslandMapGlyph,
   MilestoneGlyph,
   TrophyCupGlyph,
 } from "./IslandGlyphs";
+import { AntokibaScene } from "./TradeShop";
 import RpsTournamentModal from "./RpsTournamentModal";
 import DodgeballArenaModal from "./DodgeballArenaModal";
 import MapMinigameModal from "./MapMinigameModal";
@@ -28,6 +31,7 @@ import "../styles/island-map.css";
  *   onStartMinigame?: (siteId: string) => Promise<any>,
  *   onPlayMinigame?: (siteId: string, choice: string, el?: any) => Promise<any>,
  *   onOpenShop?: () => void,
+ *   onOpenTradeShop?: () => void,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  * }} props
  */
@@ -41,8 +45,10 @@ export default function IslandMap({
   onStartMinigame,
   onPlayMinigame,
   onOpenShop,
+  onOpenTradeShop,
   onInspectCard = null,
 }) {
+  const { t } = useI18n();
   const sites = islandMap?.sites || ISLAND_MAP_SITES.map((s) => ({ ...s, discovered: true, completed: false, wins: 0, activeMatch: null }));
   const defaultSiteId = useMemo(() => {
     if (initialSiteId && sites.some((s) => s.id === initialSiteId)) return initialSiteId;
@@ -79,6 +85,18 @@ export default function IslandMap({
   const earnedCount = achievements.filter((a) => a.earned).length;
   const discoveredCount = islandMap?.discoveredCount ?? sites.filter((s) => s.status === "minigame" && s.discovered).length;
   const totalMinigames = islandMap?.totalMinigames ?? 4;
+
+  const siteArtURL = (site, variant = "normal") =>
+    site?.artAsset ? assetUrl(site.artAsset) : displayURL(site?.artCardId || "1005", variant);
+
+  const siteThumbURL = (site, variant = "normal") =>
+    site?.artAsset ? assetUrl(site.artAsset) : thumbURL(site?.artCardId || "1005", variant);
+
+  const fallbackSiteArt = (event, site) => {
+    if (!site?.artAsset || event.currentTarget.dataset.fallbackApplied === "true") return;
+    event.currentTarget.dataset.fallbackApplied = "true";
+    event.currentTarget.src = displayURL(site.artCardId || "1005", "normal");
+  };
 
   async function launchMinigame(site) {
     if (launching || !site || !site.discovered) return;
@@ -169,7 +187,7 @@ export default function IslandMap({
               <Compass size={16} aria-hidden="true" />
               <span>稀有事件地标 · 已发现 {discoveredCount}/{totalMinigames}</span>
             </strong>
-            <span className="imap-board-coord">GI · SECTOR 01–05</span>
+            <span className="imap-board-coord">GI · SECTOR 01–{String(sites.length).padStart(2, "0")}</span>
           </header>
 
           <div className="imap-canvas">
@@ -199,12 +217,13 @@ export default function IslandMap({
                 strokeWidth="1.5"
                 strokeDasharray="6 6"
               />
-              {/* Travel paths from central Antokiba hub to all 4 cities */}
+              {/* Travel paths from central Antokiba hub to the island landmarks */}
               <g stroke="rgba(255, 233, 138, 0.42)" strokeWidth="2.2" strokeDasharray="6 6" fill="none">
                 <path d="M384 250 Q 272 302 176 340" />
                 <path d="M384 250 Q 484 322 576 390" />
                 <path d="M384 250 Q 518 214 640 190" />
                 <path d="M384 250 Q 394 165 400 80" />
+                <path d="M384 250 Q 312 192 224 180" />
               </g>
             </svg>
 
@@ -219,11 +238,12 @@ export default function IslandMap({
                   className={
                     "imap-pin " +
                     (lockedFog ? "is-fog" : isMinigame ? "is-playable" : "is-portal") +
+                    (site.id === "antokiba_trade" ? " is-trade" : "") +
                     (isSelected ? " is-selected" : "")
                   }
                   style={{ "--pin-x": `${site.xPct}%`, "--pin-y": `${site.yPct}%` }}
                   aria-pressed={isSelected}
-                  aria-label={lockedFog ? `未探索坐标 · ${site.region}` : `${site.name} · ${site.subtitle}`}
+                  aria-label={lockedFog ? `未探索坐标 · ${site.region}` : `${t(site.name)} · ${t(site.subtitle)}`}
                   onClick={() => {
                     playClick();
                     setSelectedId(site.id);
@@ -236,7 +256,12 @@ export default function IslandMap({
                     {lockedFog ? (
                       <HelpCircle size={22} color="var(--on-night-3)" aria-hidden="true" />
                     ) : (
-                      <img src={thumbURL(site.artCardId, "normal")} alt="" draggable="false" />
+                      <img
+                        src={siteThumbURL(site)}
+                        alt=""
+                        draggable="false"
+                        onError={(event) => fallbackSiteArt(event, site)}
+                      />
                     )}
                     {site.completed && (
                       <span className="imap-pin-crown" aria-label="已通关">
@@ -244,7 +269,7 @@ export default function IslandMap({
                       </span>
                     )}
                   </span>
-                  <span className="imap-pin-tag">{lockedFog ? "未探索" : site.name}</span>
+                  <span className="imap-pin-tag">{lockedFog ? "未探索" : site.id === "antokiba_trade" ? t(site.badgeLabel) : site.name}</span>
                 </button>
               );
             })}
@@ -261,7 +286,7 @@ export default function IslandMap({
                   <span>迷雾中的岛屿坐标</span>
                 </div>
                 <div className="imap-detail-badges">
-                  <span className="imap-region-pill">{selectedSite.region}</span>
+                  <span className="imap-region-pill">{t(selectedSite.region)}</span>
                   <span className="imap-status-pill is-coming_soon">
                     {selectedSite.id === "antokiba_rps"
                       ? "前中期主线解锁"
@@ -302,27 +327,37 @@ export default function IslandMap({
             </>
           ) : (
             <>
-              <div className="imap-detail-banner">
-                <img
-                  src={displayURL(selectedSite.artCardId, "normal")}
-                  alt={selectedSite.name}
+              <div className={"imap-detail-banner" + (selectedSite.id === "antokiba_trade" ? " is-trade" : "")}>
+                {selectedSite.id === "antokiba_trade" ? <AntokibaScene /> : <img
+                  src={siteArtURL(selectedSite)}
+                  alt={t(selectedSite.name)}
                   draggable="false"
-                />
+                  onError={(event) => fallbackSiteArt(event, selectedSite)}
+                />}
                 <div className="imap-detail-scrim" aria-hidden="true" />
                 <div className="imap-detail-badges">
-                  <span className="imap-region-pill">{selectedSite.region}</span>
-                  <span className={"imap-status-pill is-" + (selectedSite.status === "minigame" ? "playable" : "portal")}>
-                    {selectedSite.badgeLabel}
+                  <span className="imap-region-pill">{t(selectedSite.region)}</span>
+                  <span
+                    className={
+                      "imap-status-pill is-" +
+                      (selectedSite.status === "minigame"
+                        ? "playable"
+                        : selectedSite.id === "antokiba_trade"
+                          ? "trade"
+                          : "portal")
+                    }
+                  >
+                    {t(selectedSite.badgeLabel)}
                   </span>
                 </div>
                 <div className="imap-detail-head">
-                  <h2>{selectedSite.name}</h2>
-                  <span>{selectedSite.subtitle}</span>
+                  <h2>{t(selectedSite.name)}</h2>
+                  <span>{t(selectedSite.subtitle)}</span>
                 </div>
               </div>
 
               <div className="imap-detail-body">
-                <p className="imap-detail-desc">{selectedSite.description}</p>
+                <p className="imap-detail-desc">{t(selectedSite.description)}</p>
 
                 {selectedSite.status === "minigame" && selectedSite.completed && selectedRewardCard && (
                   <div className="imap-prize-box">
@@ -343,7 +378,7 @@ export default function IslandMap({
                   </div>
                 )}
 
-                <p className="imap-detail-lore">{selectedSite.canonNote}</p>
+                <p className="imap-detail-lore">{t(selectedSite.canonNote)}</p>
 
                 {selectedSite.status === "minigame" ? (
                   <button
@@ -357,20 +392,24 @@ export default function IslandMap({
                       {selectedSite.activeMatch?.status === "active"
                         ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : selectedSite.id === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)} 轮挑战`
                         : selectedSite.completed
-                          ? `再次挑战 · ${selectedSite.badgeLabel}`
+                          ? `再次挑战 · ${t(selectedSite.badgeLabel)}`
                           : selectedSite.actionLabel}
                     </span>
                   </button>
                 ) : (
                   <button
                     type="button"
-                    className="gi-btn gi-btn--sea gi-btn--lg imap-detail-cta"
+                    className={
+                      "gi-btn gi-btn--lg imap-detail-cta" +
+                      (selectedSite.id === "antokiba_trade" ? " imap-trade-cta" : " gi-btn--sea")
+                    }
                     onClick={() => {
                       playClick();
-                      onOpenShop?.();
+                      if (selectedSite.id === "antokiba_trade") onOpenTradeShop?.();
+                      else onOpenShop?.();
                     }}
                   >
-                    <span>{selectedSite.actionLabel}</span>
+                    <span>{t(selectedSite.actionLabel)}</span>
                     <ArrowRight size={17} aria-hidden="true" />
                   </button>
                 )}

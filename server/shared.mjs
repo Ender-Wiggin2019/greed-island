@@ -45,6 +45,7 @@ import {
   RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
+  TEN_DRAW_PACK,
   TORAEMON_POCKET,
   applyRiskDiceRoll,
   cardMatchesPack,
@@ -74,6 +75,7 @@ export {
   RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
+  TEN_DRAW_PACK,
   TORAEMON_POCKET,
   cardMatchesPack,
   computeDiceConsume,
@@ -721,7 +723,9 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
 
     const ps = packStats.get(row.pack_id) ?? {
       packId: row.pack_id,
-      name: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : (findMilestonePack(row.pack_id)?.name ?? row.pack_id),
+      name: row.pack_id === STARTER_PACK.id
+        ? STARTER_PACK.name
+        : (row.pack_id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK.name : (findMilestonePack(row.pack_id)?.name ?? row.pack_id)),
       openings: 0,
       cardsDrawn: 0,
       altPulls: 0,
@@ -786,7 +790,9 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
         openingId: row.id,
         player: u?.username || `游客-${String(row.user_id).slice(-6)}`,
         packId: row.pack_id,
-        packName: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : (findPack(packs, row.pack_id)?.name || row.pack_id),
+        packName: row.pack_id === STARTER_PACK.id
+          ? STARTER_PACK.name
+          : (row.pack_id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK.name : (findPack(packs, row.pack_id)?.name || row.pack_id)),
         cost,
         altCount: recAlt,
         ssCount: recSS,
@@ -1452,7 +1458,10 @@ export function createRuntime(options) {
     if (method === 'POST' && path.startsWith('/api/packs/') && path.endsWith('/open')) {
       const auth = await requireAuth(request);
       const packId = path.slice('/api/packs/'.length, -'/open'.length).replace(/\/$/u, '');
-      const pack = findPack(packs, packId);
+      // trade_ten is a canonical paid special opening, intentionally absent
+      // from the ordinary pack list. Never trust a caller-supplied pack
+      // object/config for this id.
+      const pack = packId === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : findPack(packs, packId);
       if (!pack) throw new HttpError(404, 'PACK_NOT_FOUND', 'Unknown pack');
       const body = await readJson(request, config.maxBodyBytes);
       if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before purchase');
@@ -1754,7 +1763,9 @@ export function createRuntime(options) {
         const seriesRewards = hydrateSeriesCompletionRewards(meta?.seriesCompletionRewards, catalog);
         const pack = row.pack_id === STARTER_PACK.id
           ? STARTER_PACK
-          : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' });
+          : (row.pack_id === TEN_DRAW_PACK.id
+            ? TEN_DRAW_PACK
+            : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' }));
         return {
           openingId: row.id,
           idempotencyKey: row.idempotency_key,

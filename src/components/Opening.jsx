@@ -35,6 +35,8 @@
  *                      duplicates; without it only in-pack repeats count.
  *   luckVisible      false hides every luck number behind「？？」(013 not in
  *                      Book!). Omitted: luck banners follow opening.luckUnlocked.
+ *   heavenEquipped   true while S01 天堂制造 is equipped; exposes the upper
+ *                    right one-tap fast-forward shortcut.
  *
  * Coins: main.jsx holds `instantCoins` (+ a positive `relicCoins`) under
  * "instant:" + openingId; the growth strip bursts them from its coin chip
@@ -70,6 +72,7 @@ import { acquireScrollLock } from "../utils/scroll-lock";
 import StoryIcon from "./StoryIcon";
 import { GuideHint, guideClass } from "./GuideSpotlight";
 import {
+  HeavenRushGlyph,
   AffixGlyphV4,
   AffixPrismGlyph,
   BookDeckGlyph,
@@ -84,7 +87,7 @@ import {
 import { BurstCanvas } from "./AmbientField";
 import { cardArtURL, series, thumbURL } from "../game";
 import { warmCardPreview } from "../utils/card-previews";
-import { getSpecialCardEffect, packArtId } from "../game-rules";
+import { getSpecialCardEffect, packArtId, TEN_DRAW_PACK } from "../game-rules";
 import { isGameDeckCard, VAULT_DEFS } from "../book-engine";
 import { describeSubAffix } from "../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
@@ -115,12 +118,14 @@ import {
 } from "../utils/sound";
 import "../styles/opening-book.css";
 import "../styles/opening-stereo.css";
+import "../styles/opening-heaven.css";
 
 const PACK_PALETTE = {
   starter: ["#ffe694", "#8ff5c6", "#f4b942", "#ffffff"],
   "milestone-passbook": ["#ffe89c", "#d896ff", "#8ff5c6", "#ffffff"],
   "milestone-dice": ["#ffe490", "#68c8ff", "#f4b942", "#ffffff"],
   spell: ["#9df8cb", "#ffe494", "#55cf9e", "#ffffff"],
+  trade_ten: ["#48e1dc", "#ffe596", "#ff7b74", "#ffffff"],
   relic: ["#f2a8ff", "#ffe596", "#c678ff", "#ffffff"],
   adventure: ["#ffd982", "#ff9e5e", "#fff4c7", "#8be8ff"],
   dorias: ["#ffd83d", "#c973ff", "#ff9124", "#ffffff"],
@@ -207,6 +212,10 @@ const AFFIX_FX = {
   S: { order: 3, kind: "cosmos" },
   SS: { order: 4, kind: "mythic" },
 };
+
+// Heaven Made is a one-tap result shortcut. Keep a little breathing room so
+// the stage still crosses its existing phases before the result sheet lands.
+const HEAVEN_FAST_RATE = 24;
 
 function linkBeatMs(chip) {
   if (chip?.trigger?.leveledUp) return 1750;
@@ -570,12 +579,14 @@ export default function Opening({
   streakDiscount = null,
   activeTempBuffs = null,
   onSeriesRewardAcknowledged = null,
+  heavenEquipped = false,
 }) {
   const { lang, t, tx } = useI18n();
   const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const fmtNum = (n) => Number(n || 0).toLocaleString(locale);
   const id = opening.pack.id;
   const stageKey = opening.stageKey ?? opening.openingId;
+  const isTenDraw = id === TEN_DRAW_PACK.id;
   const isStarter = id === "starter";
   const isMilestonePassbook = id === "milestone-passbook";
   const isMilestoneDice = id === "milestone-dice";
@@ -629,6 +640,7 @@ export default function Opening({
   const [linkShown, setLinkShown] = useState(0);
   const [collectShown, setCollectShown] = useState(0);
   const [beatSkipped, setBeatSkipped] = useState(false);
+  const [heavenFastForward, setHeavenFastForward] = useState(false);
   // Staged extra-card entrance: base card backs deal first, then each extra wave
   // broadcasts what effect triggered and slides its card back(s) in side-by-side.
   const [revealedExtraCount, setRevealedExtraCount] = useState(0);
@@ -650,7 +662,7 @@ export default function Opening({
   const castPanelRef = useRef(null);
   const instantFiredRef = useRef(null);
   const speedId = useOpeningSpeed();
-  const rate = openingRateOf(speedId);
+  const rate = heavenFastForward ? HEAVEN_FAST_RATE : openingRateOf(speedId);
   const rateRef = useRef(rate);
   rateRef.current = rate;
   const salvageRef = useRef({});
@@ -675,6 +687,8 @@ export default function Opening({
   const autoRipRaf = useRef(0);
   const rippingRef = useRef(false);
   const burstStartedRef = useRef(false);
+  const heavenFastForwardRef = useRef(false);
+  const heavenFastForwardSettledRef = useRef(false);
 
   const clearSlotTimers = useCallback((index) => {
     const list = slotStepTimersRef.current.get(index);
@@ -734,6 +748,8 @@ export default function Opening({
     burstRef.current?.clear();
     rippingRef.current = false;
     burstStartedRef.current = false;
+    heavenFastForwardRef.current = false;
+    heavenFastForwardSettledRef.current = false;
     extraSeqStartedRef.current = false;
     flipSnapshotRef.current = null;
     revealedExtraCountRef.current = 0;
@@ -778,6 +794,7 @@ export default function Opening({
     setLinkShown(0);
     setCollectShown(0);
     setBeatSkipped(false);
+    setHeavenFastForward(false);
     setRevealedExtraCount(0);
     setExtraNotice(null);
   }, [clearAllSlotTimers, clearExtraTimers, clearStereoAnimations, stageKey, writeTearProgress]);
@@ -1117,6 +1134,15 @@ export default function Opening({
     ? Math.max(0, Math.min(1, assets.loaded / assets.total))
     : assetsReady ? 1 : 0;
 
+  // A preview can receive its confirmed receipt while the card art is still
+  // decoding. Heaven Made keeps the shortcut armed and releases the existing
+  // burst transition as soon as those assets are genuinely ready.
+  useEffect(() => {
+    if (!heavenFastForwardRef.current || step !== "charging" || !assetsReady) return;
+    setPackCompressing(false);
+    setChargeReady(true);
+  }, [assetsReady, step]);
+
   const retryOpeningAssets = useCallback(() => {
     (onRetryPreload || onRetryOpeningAssets)?.();
   }, [onRetryOpeningAssets, onRetryPreload]);
@@ -1186,14 +1212,15 @@ export default function Opening({
     playTearCrackle(1);
     playPackChargeSwell();
 
+    const fast = heavenFastForwardRef.current;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!reduced) {
+    if (!reduced && !fast) {
       // Brief Clash Royale inhale / squash compression right before explosion!
       queueTimer(() => setPackCompressing(true), 640);
     }
     queueTimer(() => {
       setChargeReady(true);
-    }, reduced ? 20 : 780);
+    }, fast || reduced ? 0 : 780);
   }, [queueTimer, opening.preview, onTear, writeTearProgress]);
 
   // A recovered purchase was already torn and charged. Resume at the
@@ -2202,6 +2229,105 @@ export default function Opening({
     if (beat === "collect") setCollectShown(collectRows);
   }, [beat, bookChips.length, collectRows, endCast]);
 
+  // Heaven Made settles the complete receipt in one guarded path. It marks
+  // every card revealed, exposes every Book!/collection row, and leaves the
+  // existing final haul and coin effects to render normally. No purchase or
+  // server action is performed here, so the shortcut cannot buy twice.
+  const settleHeavenResult = useCallback(() => {
+    if (heavenFastForwardSettledRef.current || step !== "cards") return;
+    heavenFastForwardSettledRef.current = true;
+
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+    clearAllSlotTimers();
+    clearExtraTimers();
+    clearStereoAnimations();
+    cancelAnimationFrame(autoRipRaf.current);
+    autoRipRaf.current = 0;
+    burstRef.current?.clear();
+
+    castTokenRef.current += 1;
+    castBusyRef.current = false;
+    castLiveRef.current = false;
+    pendingRevealRef.current = null;
+    cascadeQueueRef.current = [];
+    phasesRef.current = Object.fromEntries(resolvedCards.map((item, index) => [index, "revealed"]));
+
+    const displayKinds = Object.fromEntries(resolvedCards.map((item, index) => [index, item.reveal.kind]));
+    const stereoProgress = Object.fromEntries(
+      resolvedCards.flatMap((item, index) => (item.isStereo ? [[index, 1]] : [])),
+    );
+    setStep("cards");
+    setCardPhases(phasesRef.current);
+    setSlotDisplayKinds(displayKinds);
+    setSlotImploding({});
+    setStageEclipse(false);
+    setBreakthroughBanner(null);
+    setRaritySplash(null);
+    setPackCompressing(false);
+    setShakeLevel(0);
+    setFlashMode("");
+    setFlashAt(null);
+    setSpotlightIdx(-1);
+    setCallout(null);
+    setChargeReady(false);
+    setStereoRevealProgress(stereoProgress);
+    setStereoHighlight(null);
+    setCastIdx(null);
+    setCastBusy(false);
+    setCastSkip(false);
+    setQueued([]);
+    setRevealedExtraCount(spillIndices.length);
+    revealedExtraCountRef.current = spillIndices.length;
+    setExtraNotice(null);
+    setLinkShown(bookChips.length);
+    setCollectShown(collectRows);
+    setBeatSkipped(true);
+    setBeat("final");
+
+    if (isStarter && welcomeReward > 0) {
+      const firstIndex = resolvedCards.length > 0 ? 0 : null;
+      if (firstIndex != null) triggerWelcomeCoinShower(firstIndex);
+    }
+  }, [
+    clearAllSlotTimers,
+    clearExtraTimers,
+    clearStereoAnimations,
+    collectRows,
+    isStarter,
+    bookChips.length,
+    resolvedCards,
+    spillIndices.length,
+    step,
+    triggerWelcomeCoinShower,
+    welcomeReward,
+  ]);
+
+  const beginHeavenFastForward = useCallback(() => {
+    if (!heavenEquipped || heavenFastForwardRef.current || (step === "cards" && done && beat === "final")) return;
+    playClick();
+    heavenFastForwardRef.current = true;
+    heavenFastForwardSettledRef.current = false;
+    // queueTimer can run in the same event before React commits the new rate.
+    rateRef.current = HEAVEN_FAST_RATE;
+    setHeavenFastForward(true);
+
+    if (step === "sealed") {
+      completeRip();
+    } else if (step === "charging") {
+      if (assetsReady) setChargeReady(true);
+    } else if (step === "burst") {
+      setStep("cards");
+    } else if (step === "cards") {
+      settleHeavenResult();
+    }
+  }, [assetsReady, beat, completeRip, done, heavenEquipped, settleHeavenResult, step]);
+
+  useEffect(() => {
+    if (!heavenFastForward || step !== "cards") return;
+    settleHeavenResult();
+  }, [heavenFastForward, settleHeavenResult, step]);
+
   // Instant coins (held in main.jsx under "instant:" + openingId) burst out of
   // the coin chip exactly once, right after that chip lands.
   useEffect(() => {
@@ -2601,7 +2727,7 @@ export default function Opening({
       timers.forEach(clearTimeout);
     };
   }, [isStarter, luckRowShown, opening.floorContributors, opening.floorTotal, opening.luck, opening.luckReset, opening.openingId]);
-  const buyAgainFreeCount = packConfig && packConfig.id !== "stereo_art" ? Math.max(0, Number(freePacks?.[packConfig.id] || 0)) : 0;
+  const buyAgainFreeCount = packConfig && !isTenDraw && packConfig.id !== "stereo_art" ? Math.max(0, Number(freePacks?.[packConfig.id] || 0)) : 0;
   const buyAgainRate = packConfig
     ? effectiveRateForPack(packConfig.id, discountRate, streakDiscount, activeTempBuffs)
     : 0;
@@ -3322,6 +3448,21 @@ export default function Opening({
             <strong>{fmtNum(coins)}</strong>
           </div>
 
+          {heavenEquipped && !finalDock && (
+            <button
+              type="button"
+              className={"opening-heaven-btn" + (heavenFastForward ? " is-active" : "")}
+              disabled={heavenFastForward}
+              aria-pressed={heavenFastForward}
+              aria-label={heavenFastForward ? t("天堂制造正在揭晓") : t("天堂制造 · 立即揭晓")}
+              title={heavenFastForward ? t("揭晓中") : t("天堂制造 · 立即揭晓")}
+              onClick={beginHeavenFastForward}
+            >
+              <HeavenRushGlyph size={19} />
+              <span>{heavenFastForward ? t("揭晓中") : t("快进")}</span>
+            </button>
+          )}
+
           <button
             type="button"
             className="opening-close-btn"
@@ -3451,9 +3592,9 @@ export default function Opening({
             >
               <div className="tear-guide-track">
                 <Scissors size={14} className="tear-scissor-icon" />
-                <span>{opening.preview
-                  ? opening.expectedCost === 0 ? t("横向撕开才使用赠包") : t("横向撕开才扣费，关闭可取消")
-                  : t("轻点或横向撕开")}</span>
+                <span>{!opening.preview ? t("轻点或横向撕开")
+                  : opening.expectedCost === 0 ? (heavenEquipped ? t("撕开或快进将使用赠包") : t("横向撕开才使用赠包"))
+                  : heavenEquipped ? t("撕开或快进将扣费，关闭可取消") : t("横向撕开才扣费，关闭可取消")}</span>
                 <ChevronsRight size={15} className="tear-chevron-anim" />
               </div>
               <div className="tear-meter" aria-hidden="true">
@@ -3480,7 +3621,7 @@ export default function Opening({
           </div>
         ) : (
           <div className={"reveal-arena" + (single ? " is-single" : "") + (spillIndices.length > 0 ? " has-spill" : "")}>
-            <div ref={fanRef} className={`balatro-fan ${fanCountClass}`}>
+            <div ref={fanRef} className={`balatro-fan ${fanCountClass}${isTenDraw ? " is-ten-draw" : ""}`}>
               {visibleIndices.map((i, k) =>
                 renderSlot(i, { spill: resolvedCards[i].spill && spillIndices.length > 0, pos: k, count: visibleIndices.length }),
               )}

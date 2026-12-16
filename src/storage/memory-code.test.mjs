@@ -381,6 +381,14 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
     schemaVersion: 6,
     growthVersion: 3,
     rev: 188,
+    tradeShop: {
+      day: "2025-06-15", revision: 6, priceVersion: 2, stock: { S01: 1, S02: 1 }, heavenEquipped: true,
+      offers: [
+        { cardId: "003", variant: "normal", price: 1400, sold: true },
+        { cardId: "004", variant: "alt", price: 4300, sold: false },
+        { cardId: "010", variant: "normal", price: 1400, sold: false },
+      ],
+    },
     islandPass: { name: "奇犽", portrait: "killua" },
     activePresetId: "preset_2",
     presets: {
@@ -556,6 +564,7 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
   assert.deepEqual(restoredMe.bookState.eventGauge.completedMainStoryIds, richBookState.eventGauge.completedMainStoryIds);
   assert.equal(restoredMe.bookState.eventGauge.chapter7Journeys, 2);
   assert.equal(restoredMe.bookState.eventGauge.waitingSince, now - 500_000);
+  assert.deepEqual(restoredMe.bookState.tradeShop, richBookState.tradeShop);
   assert.equal(restoredMe.bookState.islandMap.unlocked, true);
   assert.deepEqual(restoredMe.bookState.islandMap.unlockedSites, ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball"]);
   assert.deepEqual(restoredMe.bookState.islandMap.achievements, ["antokiba_rps_champion"]);

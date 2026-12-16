@@ -27,7 +27,7 @@ export type MapMinigameSiteId =
   | "dorias_casino"
   | "limeiro_quiz";
 
-export type IslandMapSiteId = MapMinigameSiteId | "masadora_shop";
+export type IslandMapSiteId = MapMinigameSiteId | "masadora_shop" | "antokiba_trade";
 
 export interface RpsHandMeta {
   id: RpsHand;
@@ -91,7 +91,7 @@ export const MAP_MINIGAME_SITE_IDS: readonly MapMinigameSiteId[] = Object.freeze
   "limeiro_quiz",
 ]);
 
-/* ---------- 4 Playable Minigame Landmarks + 1 Hub Portal ---------- */
+/* ---------- 4 Playable Minigame Landmarks + 2 City Portals ---------- */
 
 export interface IslandMapSiteSpec {
   id: IslandMapSiteId;
@@ -100,6 +100,8 @@ export interface IslandMapSiteSpec {
   subtitle: string;
   description: string;
   artCardId: string;
+  /** Optional site-specific illustration path, resolved by the map UI. */
+  artAsset?: string;
   xPct: number;
   yPct: number;
   status: "minigame" | "portal";
@@ -238,6 +240,31 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     actionLabel: "回到魔法商店",
     accent: "sky",
     canonNote: "小杰与奇犽在此采购咒语卡，并跟随比丝姬修习念能力进阶。",
+  },
+  {
+    id: "antokiba_trade",
+    name: "安多奇拔交换店",
+    region: "悬赏都市",
+    subtitle: "每日单卡 · 道具商店",
+    description: "店主每天摆出三张单卡，优先挑你缺的。还能在这里获得「天堂制造」和十连抽卡包解锁券。",
+    artCardId: "017",
+    artAsset: "/art/icons/trade.webp",
+    xPct: 28,
+    yPct: 36,
+    status: "portal",
+    minigameKind: null,
+    unlockEventId: null,
+    unlockEventTitle: null,
+    achievementId: null,
+    achievementLabel: null,
+    rewardCardId: null,
+    rewardStereo: false,
+    rewardMapExclusive: false,
+    rewardSummary: "每日 3 张单卡与常驻道具",
+    badgeLabel: "交换店",
+    actionLabel: "进入安多奇拔交换店",
+    accent: "violet",
+    canonNote: "去玛莎多拉的路怎么走？以前也有两个少年在这里问过。",
   },
 ]);
 
@@ -1032,7 +1059,7 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
   };
 }
 
-/** Permanently unlocks the Greed Island Map page & discovers a specific city/minigame site (or all sites if omitted). */
+/** Permanently unlocks the Greed Island Map page & discovers a specific landmark (or all sites if omitted). */
 export function unlockIslandMapState(
   raw: unknown,
   now = Date.now(),
@@ -1045,8 +1072,9 @@ export function unlockIslandMapState(
   if (!wasUnlocked || !state.unlockedAt) state.unlockedAt = Math.max(0, int(now, Date.now()));
   if (!state.unlockedSites.includes("masadora_shop")) state.unlockedSites.push("masadora_shop");
   if (!siteId || siteId === "all") {
-    for (const s of ISLAND_MAP_SITES) {
-      if (!state.unlockedSites.includes(s.id)) state.unlockedSites.push(s.id);
+    // New portals derive their visibility from state.unlocked. Keep old map saves intact.
+    for (const id of MAP_MINIGAME_SITE_IDS) {
+      if (!state.unlockedSites.includes(id)) state.unlockedSites.push(id);
     }
   } else if (VALID_SITE_IDS.has(siteId) && !state.unlockedSites.includes(siteId)) {
     state.unlockedSites.push(siteId);

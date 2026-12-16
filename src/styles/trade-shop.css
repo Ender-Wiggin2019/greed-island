@@ -1,0 +1,240 @@
+.dialog.wide.trade-window {
+  width: min(1140px, calc(100% - 20px));
+  max-height: calc(100dvh - 32px);
+  background: var(--night-800);
+}
+.trade-window > .dialog-body { padding: 18px 18px 24px; }
+.trade-window > .dialog-head {
+  z-index: 2;
+  position: absolute;
+  right: 30px;
+  top: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.trade-window > .dialog-head h2 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.trade-pack-price {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  font-weight: 700;
+  color: var(--sun);
+}
+.trade-scene { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.trade-scene > img { width: 100%; height: 100%; object-fit: cover; object-position: 66% 69%; }
+.trade-spread {
+  position: absolute;
+  left: 53%;
+  bottom: 13%;
+  height: 36%;
+  aspect-ratio: 2 / 3;
+  transform: translateX(-50%) perspective(600px) rotateX(26deg);
+  transform-origin: center bottom;
+  filter: drop-shadow(0 4px 2px color-mix(in srgb, var(--ink-900) 65%, transparent));
+}
+.trade-spread img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border-radius: 7%;
+  box-shadow: 0 0 0 1px var(--sun-hi), 1px 2px 0 var(--ink-900);
+  transform-origin: 50% 95%;
+}
+.trade-spread img:first-child { transform: translateX(-46%) rotate(-19deg); }
+.trade-spread img:nth-child(2) { transform: translateX(46%) rotate(19deg); }
+.trade-spread img:last-child { transform: translateY(2%) rotate(-2deg); }
+.imap-detail-banner .trade-spread { left: 76%; bottom: 18%; height: 28%; }
+
+/* Antokiba · the daily display case and the shopkeeper's paper counter. */
+.trade-page {
+  max-width: 1100px;
+  margin-inline: auto;
+  display: grid;
+  gap: 20px;
+}
+.trade-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: var(--line) solid var(--ink-900);
+  border-radius: var(--r-lg);
+  box-shadow: var(--pop-panel);
+  background: var(--panel);
+}
+.trade-heading {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  min-height: clamp(185px, 29dvh, 272px);
+  padding: 36px 3.25% 24px;
+  background: linear-gradient(90deg, var(--night-800), transparent 43%);
+}
+.trade-hero button {
+  border: 0;
+  color: var(--cream);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 6px 12px 6px 8px;
+  background: var(--night-950);
+  border-radius: var(--r-pill);
+}
+.trade-hero button:hover { color: var(--sun); }
+.trade-hero span {
+  margin: 24px 0 4px;
+  color: var(--sun);
+  font: 400 17px/1 var(--font-shout);
+  letter-spacing: .18em;
+}
+.trade-hero h1 {
+  margin: 0;
+  font-size: clamp(32px, 4vw, 46px);
+  line-height: 1.12;
+  max-width: 42%;
+  text-wrap: balance;
+}
+.trade-counter {
+  display: grid;
+  grid-template-columns: minmax(0, 1.72fr) minmax(350px, 1fr);
+  gap: 18px;
+}
+.trade-page section { min-width: 0; padding: 20px; }
+.trade-page header, .trade-page h2, .trade-clock, .trade-edition, .trade-wallet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trade-page section > header { justify-content: space-between; margin-bottom: 16px; }
+.trade-page h2 { margin: 0; font: 400 23px/1.15 var(--font-display); }
+.trade-daily h2 .gi-glyph { color: var(--sun); }
+.trade-clock {
+  padding: 6px 10px;
+  background: var(--night-950);
+  color: var(--on-night-2);
+  border-radius: var(--r-pill);
+  font-size: 12px;
+}
+.trade-clock b { color: var(--sun); font: 400 16px/1 var(--font-num); font-variant-numeric: tabular-nums; }
+.trade-shelf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.4vw, 22px); }
+.trade-single, .trade-product {
+  display: flex;
+  border: none;
+  padding: 0;
+  align-items: center;
+  min-width: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.trade-single { flex-direction: column; gap: 8px; text-align: center; }
+.trade-face { position: relative; width: 100%; margin-bottom: 4px; transition: transform var(--dur-2) var(--ease-pop); }
+.trade-face .gi-card-root, .trade-inspect-card .gi-card-root { width: 100%; pointer-events: none; }
+.trade-face em {
+  position: absolute;
+  inset: 43% 7% auto;
+  padding: 5px;
+  background: var(--ink-900);
+  color: var(--cream);
+  border: 2px solid var(--cream);
+  font: 400 clamp(16px, 2vw, 22px)/1.1 var(--font-display);
+  transform: rotate(-9deg);
+}
+.trade-single:disabled .gi-card-root { opacity: .55; }
+.trade-single:disabled .gi-btn { filter: grayscale(1); }
+.trade-single > strong, .trade-product strong {
+  font: 400 17px/1.2 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.trade-edition { margin-top: auto; font-size: 12px; color: var(--on-night-2); flex-wrap: wrap; justify-content: center; gap: 5px; }
+.trade-single.is-full .trade-edition { color: var(--sun); }
+.trade-edition i { font: inherit; color: var(--sea-hi); }
+.trade-edition i::before { content: "· "; }
+.trade-single .gi-btn { width: 100%; font-size: 18px; }
+.trade-balance {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--r-pill);
+  background: var(--night-800);
+  color: var(--cream);
+  font-size: 12px;
+}
+.trade-balance .gi-coins { color: var(--sun); font: 400 16px/1 var(--font-num); }
+.trade-items { display: flex; flex-direction: column; }
+.trade-page .trade-items > header { margin-bottom: 4px; }
+.trade-product {
+  width: 100%;
+  flex: 1;
+  gap: 14px;
+  border-bottom: 1.5px dashed var(--paper-line);
+  padding: 14px 0;
+}
+.trade-art {
+  width: clamp(66px, 7.8vw, 90px);
+  aspect-ratio: 4/3;
+  flex-shrink: 0;
+  border: 2px solid var(--ink-900);
+  box-shadow: var(--pop-1);
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  transition: transform var(--dur-2) var(--ease-pop);
+}
+.trade-product .gi-btn { margin-left: auto; min-width: 78px; padding: 0 8px; }
+.trade-product small { display: block; margin-top: 5px; line-height: 1.45; }
+.trade-product small, .trade-items p { color: var(--ink-soft); font-weight: 600; font-size: 12px; }
+.trade-product .trade-unit-price { display: flex; align-items: center; gap: 5px; }
+.trade-items p { margin: 14px 0 0; line-height: 1.6; }
+.trade-notice, .trade-error { color: var(--coral-hi); font-weight: 700; }
+.trade-error { flex-basis: 100%; font-size: 13px; }
+.trade-wallet { margin-right: auto; font-size: 13px; color: var(--on-night-2); }
+.trade-inspect { text-align: center; }
+.trade-inspect-card { width: min(250px, 54vw, 38dvh); margin-inline: auto; }
+.trade-inspect h3 { margin: 14px 0 6px; font: 400 22px/1.15 var(--font-display); color: var(--sun); }
+.trade-inspect p { margin: 4px auto; max-width: 340px; line-height: 1.55; }
+@media (hover:hover) {
+  .trade-single:hover:not(:disabled) .trade-face { transform: translateY(-5px); }
+  .trade-product:hover .trade-art { transform: rotate(-5deg); }
+  .trade-product:hover .gi-btn, .trade-single:hover .gi-btn { filter: brightness(1.08); }
+}
+@media (max-width: 920px) {
+  .dialog.wide.trade-window { max-width: 728px; }
+  .trade-page { max-width: 690px; }
+  .trade-counter { grid-template-columns: minmax(0, 1fr); }
+  .trade-product .trade-art { width: 82px; }
+  .trade-hero h1 { max-width: 55%; }
+  .trade-hero .trade-spread { left: 71%; }
+}
+@media (max-width: 560px) {
+  .trade-page { gap: 14px; }
+  .trade-heading { min-height: 150px; padding: 16px; background: linear-gradient(90deg, var(--night-800), transparent 75%); }
+  .trade-window > .dialog-body { padding: 8px 8px 14px; }
+  .trade-window > .dialog-head { right: 16px; top: 16px; }
+  .trade-hero .trade-spread { left: 76%; bottom: 15%; height: 26%; }
+  .trade-hero .trade-scene > img { object-position: 54% 50%; }
+  .trade-hero span { font-size: 13px; margin-top: 18px; }
+  .trade-hero h1 { max-width: 84%; font-size: 28px; }
+  .trade-page section { padding: 14px 12px; }
+  .trade-page section > header { margin-bottom: 12px; }
+  .trade-page h2 { font-size: 19px; gap: 5px; }
+  .trade-clock { font-size: 11px; gap: 4px; }
+  .trade-clock b { font-size: 14px; }
+  .trade-shelf { gap: 8px; }
+  .trade-single > strong { font-size: 14px; }
+  .trade-edition { font-size: 11px; gap: 2px; }
+  .trade-single .gi-btn { font-size: 16px; padding: 0 4px; }
+  .trade-product { gap: 10px; }
+  .trade-product .trade-art { width: 66px; }
+  .trade-dialog .gi-btn { padding-inline: 10px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trade-face, .trade-art { transition: none; }
+}

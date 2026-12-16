@@ -281,6 +281,35 @@
   box-shadow: var(--pop-1);
 }
 
+/* Antokiba's trade shop is a portal landmark, but its violet clock seal keeps
+   it visually distinct from the blue Masadora return route. */
+.imap-pin.is-trade .imap-pin-orb {
+  width: 50px;
+  height: 50px;
+  border-radius: 15px;
+  border-color: var(--violet);
+  background: radial-gradient(circle at 32% 25%, var(--violet-hi), var(--violet-deep) 72%);
+  box-shadow: 0 0 0 3px var(--ink-900), 0 4px 0 var(--ink-900);
+  transform: rotate(-3deg);
+}
+
+.imap-pin.is-trade .imap-pin-orb img {
+  object-fit: contain;
+}
+
+.imap-pin.is-trade .imap-pin-tag {
+  white-space: nowrap;
+  text-align: center;
+  background: var(--violet);
+  color: var(--ink-900);
+}
+
+.imap-pin.is-trade.is-selected .imap-pin-orb {
+  border-color: var(--violet-hi);
+  box-shadow: 0 0 0 3px var(--ink-900), 0 0 0 6px color-mix(in srgb, var(--violet) 52%, transparent), 0 5px 0 var(--ink-900);
+  transform: rotate(-3deg) scale(1.1);
+}
+
 /* ---------- Selected Landmark Card ---------- */
 
 .imap-detail {
@@ -302,7 +331,13 @@
   border-bottom: var(--line) solid var(--ink-900);
 }
 
-.imap-detail-banner img {
+.imap-detail-banner.is-trade {
+  background:
+    radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--violet) 34%, transparent), transparent 62%),
+    linear-gradient(145deg, var(--night-700), var(--night-950));
+}
+
+.imap-detail-banner > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -352,6 +387,11 @@
 
 .imap-status-pill.is-portal {
   background: var(--sky);
+  color: var(--ink-900);
+}
+
+.imap-status-pill.is-trade {
+  background: var(--violet);
   color: var(--ink-900);
 }
 
@@ -466,6 +506,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.imap-trade-cta {
+  --btn-bg: var(--violet);
+  --btn-bg-hi: var(--violet-hi);
+  --btn-fg: var(--ink-900);
 }
 
 /* ---------- Permanent Map Achievements Shelf ---------- */
@@ -2141,9 +2187,18 @@
     width: 42px;
     height: 42px;
   }
+  .imap-pin.is-trade .imap-pin-orb {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    padding: 0;
+  }
   .imap-pin-tag {
     font-size: 11px;
     padding: 2px 7px 1px;
+  }
+  .imap-pin.is-trade .imap-pin-tag {
+    font-size: 10.5px;
   }
 }
 

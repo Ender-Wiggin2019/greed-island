@@ -50,7 +50,7 @@ import {
   relicsOnPackOpen,
   salvageDuplicates,
 } from "./spell-engine.js";
-import { MAX_LUCK, clampLuck, computeNextLuck, drawPack, eligibleCards } from "./game-rules.js";
+import { MAX_LUCK, TEN_DRAW_PACK, clampLuck, computeNextLuck, drawPack, eligibleCards } from "./game-rules.js";
 import {
   BOOK_PRESET_IDS,
   commitBookPresetDraft,
@@ -113,6 +113,7 @@ import { ECONOMY } from "./domain/economy-config.ts";
 import { fundReturns, payReturn, settleWidgetCoins, stampRuby } from "./domain/economy.ts";
 import { normalizeSlimmingOverlays } from "./domain/book-limits.ts";
 import { acknowledgeCardAdjustmentNotices, prepareCardAdjustmentNotices } from "./domain/card-adjustment-notices.js";
+import { normalizeTradeShop, tradeAction } from "./domain/trade-shop.js";
 import { islandPass } from "./island-pass.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { checkGmEasterEggUnlocks } from "./domain/gm-eggs.ts";
@@ -156,6 +157,9 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "events/trigger",
   "easter-egg/trigger",
   "gm/toy",
+  "trade/visit",
+  "trade/buy",
+  "trade/use",
   "map/rps-start",
   "map/rps-play",
   "map/minigame-start",
@@ -443,6 +447,7 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.storyPackCounter = Math.max(0, int(raw?.storyPackCounter ?? bookState.storyPackCounter));
   bookState.blankMapProgress = Math.max(0, int(raw?.blankMapProgress ?? bookState.blankMapProgress));
   bookState.blankMapCompleted = Boolean(raw?.blankMapCompleted ?? bookState.blankMapCompleted);
+  if (raw?.tradeShop) bookState.tradeShop = normalizeTradeShop(raw.tradeShop);
   bookState.islandMap = reconcileIslandMapGate(raw?.islandMap ?? bookState.islandMap, {
     completedMainStoryIds: bookState.eventGauge?.completedMainStoryIds || [],
   });
@@ -635,14 +640,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
   const sanitizedEvent = rawEvent && Array.isArray(rawEvent.choices)
     ? { ...rawEvent, choices: sanitizeEventChoicesForSpells(rawEvent.choices, duelGate) }
     : rawEvent;
-  const severActiveV6 = Boolean(
-    buffEval.pipeline?.slots?.some((s) => s.active && (s.mimicCardId ?? s.cardId) === "014") || evaluation.sever?.active,
-  );
-  const severView = {
-    active: severActiveV6,
-    slots: severActiveV6 ? Math.max(evaluation.sever?.slots || 0, buffEval.severCap) : 0,
-    cards: severActiveV6 ? (Array.isArray(bookState?.severed) ? bookState.severed.slice(0, Math.max(evaluation.sever?.slots || 0, buffEval.severCap)) : []) : [],
-  };
+  const severView = activeSeverBoard(bookState, evaluation, buffEval);
   const t = Number(now);
   const liveSets = sets.collectible ? sets : collectionSets(collection, byId);
   const liveAlts = effectiveAltSet(liveSets.alts, bookState);
@@ -717,6 +715,14 @@ export function rollDrawAffixes(bookState, draws, { alts, catalogById, random = 
   });
 }
 
+// The trade counter, card pool preview and pack draw share the same live 014 exclusions.
+function activeSeverBoard(bookState, evaluation, buffs) {
+  const active = Boolean(evaluation.sever?.active ||
+    buffs.pipeline?.slots?.some(s => s.active && (s.mimicCardId ?? s.cardId) === "014"));
+  const slots = active ? Math.max(evaluation.sever?.slots || 0, buffs.severCap || 0) : 0;
+  return { active, slots, cards: Array.isArray(bookState?.severed) ? bookState.severed.slice(0, slots) : [] };
+}
+
 /**
  * Price check + draw for a shop pack (does NOT mutate anything).
  * -> { chargeCost, freeVoucher, draws (raw), ev }
@@ -724,7 +730,23 @@ export function rollDrawAffixes(bookState, draws, { alts, catalogById, random = 
 function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, collection, coins, luck, paidPacksCount = 0, priorPaidDraws, random, now, altArtProbability }) {
   const { owned, alts: physicalAlts } = collectionSets(collection, catalogById);
   const alts = effectiveAltSet(physicalAlts, bookState);
-  if (!(bookState.unlockedPacks || []).includes(pack.id)) {
+  const isTradeTenPack = pack?.id === TEN_DRAW_PACK.id;
+  if (isTradeTenPack) {
+    if (bookState?.islandMap?.unlocked !== true) {
+      throw ruleError("PACK_LOCKED", "请先解锁岛屿地图，再前往安多奇拔交换店。", 409, {
+        packId: pack.id,
+        unlockHint: "先解锁岛屿地图",
+      });
+    }
+    // S02 is a permanent unlock key. It is intentionally exact: a malformed
+    // or stacked stock value must not silently unlock the paid special pack.
+    if (bookState?.tradeShop?.stock?.S02 !== 1) {
+      throw ruleError("TRADE_PACK_LOCKED", "请先在安多奇拔交换店取得 S02 十连抽卡包解锁券。", 409, {
+        packId: pack.id,
+        ticketId: "S02",
+      });
+    }
+  } else if (!(bookState.unlockedPacks || []).includes(pack.id)) {
     const entry = packLadderView(bookState, ladderFacts({ owned, catalogById, paidPacksCount, bookState }))
       .find((p) => p.id === pack.id);
     const hint = entry?.conditions?.map((c) => c.label).join(entry?.matchAll ? " 且 " : " 或 ") || "";
@@ -741,12 +763,7 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
   });
   const isFullArtPack = pack.id === "full_art";
   const isStereoPack = pack.id === STEREO_ART_PACK_ID;
-  const severActiveV6 = Boolean(
-    buffEval.pipeline?.slots?.some((s) => s.active && (s.mimicCardId ?? s.cardId) === "014") || ev.sever?.active,
-  );
-  const severedIds = severActiveV6
-    ? (Array.isArray(bookState?.severed) ? bookState.severed.slice(0, Math.max(ev.sever?.slots || 0, buffEval.severCap)) : [])
-    : [];
+  const severedIds = activeSeverBoard(bookState, ev, buffEval).cards;
   let fullArtAllowedCardIds = null;
   const recordedCardIds = isStereoPack ? new Set([...(bookState.catalogUnlocked || []), ...owned]) : owned;
   if (isStereoPack) {
@@ -789,7 +806,9 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
     }
     fullArtAllowedCardIds = new Set(availablePool.map((card) => String(card.id)));
   }
-  const freeVoucher = !isStereoPack && int(bookState.freePacks?.[pack.id]) > 0;
+  // S02 is a permanent unlock key; this pack is always a normal paid opening
+  // and never consumes or honors ordinary freePacks.
+  const freeVoucher = !isTradeTenPack && !isStereoPack && int(bookState.freePacks?.[pack.id]) > 0;
   const reservedBuff = Array.isArray(bookState.activeTempBuffs)
     ? bookState.activeTempBuffs.find((b) => b?.kind === "reserved_discount" && b.packId === pack.id && (b.chargesLeft ?? 1) > 0)
     : null;
@@ -924,74 +943,15 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
   return { chargeCost, freeVoucher, draws, ev, owned, alts, usedLovePotion, isScripted: false };
 }
 
-/**
- * Everything that happens after cards come out of a pack (any pack: shop,
- * starter, milestone). Mutates bookState; returns the deltas + response fields.
- *  isPaid: a shop purchase (counts for 089 tax / 018 streak / luck)
- *  updateLuck: shop packs move the luck meter; gifts do not
- */
-export function settleOpenedPack({
-  bookState,
-  pack,
-  draws = [],
-  collection = {},
-  catalog,
-  catalogById,
-  coins = 0,
-  luck = 0,
-  paidPacksCountAfter = 0,
-  chargeCost = 0,
-  isPaid = false,
-  isFreeVoucher = false,
-  isShopPack = false,
-  updateLuck = false,
-  ev = null,
-  random = Math.random,
-  now = Date.now(),
-} = {}) {
-  const byId = catalogMap(catalogById, catalog);
-  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
-  const alts = effectiveAltSet(physicalAlts, bookState);
-  const evaluation = ev || evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
-  // V5 simplified affix system: never roll legacy D/C/B/A universal affixes on pulls!
-  const enriched = (draws || []).map((d) => {
-    const entry = { ...d, rolledAffixes: [], affixOutcomes: [] };
-    if (pack?.id !== STEREO_ART_PACK_ID) delete entry.stereo;
-    return entry;
-  });
-
-  // V6 duplicate-copy growth (+1 normal / +3 alt) + scarce A/S/SS sub-affix roll (72% clean / 28% A+, 100% alt)
-  if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
-  if (!bookState.v5Affixes || typeof bookState.v5Affixes !== "object") bookState.v5Affixes = {};
-  const activeDeck = activeSlots(evaluation).map((slot) => slot.cardId);
-  const butterflyActive = activeDeck.includes("054");
-  const butterflyLevel = butterflyActive ? computeCardLevelFromExp(bookState.cardExp["054"] || 0, 5).level : 0;
-  const butterflyAwakenMult = butterflyActive ? 1 + 0.3 + (butterflyLevel - 1) * 0.125 : 1;
-  const powderBuffIdx = Array.isArray(bookState.activeTempBuffs)
-    ? bookState.activeTempBuffs.findIndex(
-        (b) => (b?.kind === "guaranteed_high_subaffix" || b?.kind === "sub_affix_guaranteed") && (b.chargesLeft ?? 1) > 0,
-      )
-    : -1;
-  let guaranteedHighTierRemaining = powderBuffIdx >= 0 ? 1 : 0;
-  if (powderBuffIdx >= 0) {
-    const b = bookState.activeTempBuffs[powderBuffIdx];
-    const left = (Number(b.chargesLeft) || 1) - 1;
-    if (left > 0) b.chargesLeft = left;
-    else bookState.activeTempBuffs.splice(powderBuffIdx, 1);
-  }
-  // Gift packs outside the shop ladder (starter / milestones) proc 连封 etc. as the basic pack,
-  // so a voucher is never minted for a pack id the shop cannot open.
-  const ladderPack = pack && typeof pack === "object" && !PACK_LADDER_IDS.includes(String(pack.id))
-    ? { ...pack, id: "relic" }
-    : pack;
-  const packMeta = packProgressMeta(pack || ladderPack);
-  const perCardCostRef = Math.max(10, Number(pack?.cost) || 10) / Math.max(1, Number(pack?.cardsPerPack) || 1);
-  // Extra draws share the same refund budget, based on the amount actually paid.
-  const maxOverflowRefundNormal = Math.max(2, Math.floor(perCardCostRef * 0.45));
-  const overflowRefundBudget = isPaid ? Math.floor(Math.max(0, int(chargeCost)) * 0.45) : 0;
+// A direct trade gives the same copy growth, affixes and permanent unlocks as a
+// pull, without spending a pack buff or triggering pack income / pity.
+function cardRewards({
+  bookState, byId, owned, alts, random, pack, packMeta = {}, maxOverflowRefundNormal = 0,
+  overflowRefundBudget = 0, guaranteedHighTierRemaining = 0, butterflyAwakenMult = 1,
+}) {
   const seenBeforeDraw = new Set(owned);
   let overflowCoinsTotal = 0;
-  const applyV5PullRewards = (list, reserveNow = false) => {
+  return (list, reserveNow = false) => {
     for (const draw of list) {
       const cid = String(draw.id);
       const card = byId.get(cid);
@@ -1058,8 +1018,113 @@ export function settleOpenedPack({
         draw.v5SubAffixOutcome = "none";
       }
     }
+    return overflowCoinsTotal;
   };
-  applyV5PullRewards(enriched);
+}
+
+function grantSeriesRewards({ bookState, byId, drawnCardIds, after, collectionDelta, random }) {
+  const collectedAfter = new Set([
+    ...(Array.isArray(bookState.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []),
+    ...after.owned,
+  ]);
+  const unlockedAltsAfter = new Set([
+    ...(Array.isArray(bookState.catalogAltUnlocked) ? bookState.catalogAltUnlocked.map(String) : []),
+    ...after.alts,
+  ]);
+  const seriesOutcome = resolveSeriesCompletionRewards({
+    drawnCardIds,
+    collectedCardIds: collectedAfter,
+    unlockedAltCardIds: unlockedAltsAfter,
+    claimedSeriesIds: bookState.seriesRewardsClaimed,
+    catalogById: byId,
+    random,
+  });
+  bookState.seriesRewardsClaimed = seriesOutcome.nextClaimed;
+  const seriesCompletionRewards = seriesOutcome.rewards;
+  if (seriesCompletionRewards.length > 0) {
+    for (const reward of seriesCompletionRewards) {
+      const rid = String(reward.cardId);
+      addChange(collectionDelta, rid, "alt", 1);
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes(rid)) bookState.catalogUnlocked.push(rid);
+      if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+      if (!bookState.catalogAltUnlocked.includes(rid)) bookState.catalogAltUnlocked.push(rid);
+      if (isConsumableCard(rid)) onConsumableCardDrawn(bookState, rid, { variant: "alt" });
+    }
+  }
+  return seriesCompletionRewards;
+}
+
+/**
+ * Everything that happens after cards come out of a pack (any pack: shop,
+ * starter, milestone). Mutates bookState; returns the deltas + response fields.
+ *  isPaid: a shop purchase (counts for 089 tax / 018 streak / luck)
+ *  updateLuck: shop packs move the luck meter; gifts do not
+ */
+export function settleOpenedPack({
+  bookState,
+  pack,
+  draws = [],
+  collection = {},
+  catalog,
+  catalogById,
+  coins = 0,
+  luck = 0,
+  paidPacksCountAfter = 0,
+  chargeCost = 0,
+  isPaid = false,
+  isFreeVoucher = false,
+  isShopPack = false,
+  updateLuck = false,
+  ev = null,
+  random = Math.random,
+  now = Date.now(),
+} = {}) {
+  const byId = catalogMap(catalogById, catalog);
+  const { owned, collectible, alts: physicalAlts } = collectionSets(collection, byId);
+  const alts = effectiveAltSet(physicalAlts, bookState);
+  const evaluation = ev || evaluate({ bookState, owned, alts, catalogById: byId, coins, now });
+  // V5 simplified affix system: never roll legacy D/C/B/A universal affixes on pulls!
+  const enriched = (draws || []).map((d) => {
+    const entry = { ...d, rolledAffixes: [], affixOutcomes: [] };
+    if (pack?.id !== STEREO_ART_PACK_ID) delete entry.stereo;
+    return entry;
+  });
+
+  // V6 duplicate-copy growth (+1 normal / +3 alt) + scarce A/S/SS sub-affix roll (72% clean / 28% A+, 100% alt)
+  if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
+  if (!bookState.v5Affixes || typeof bookState.v5Affixes !== "object") bookState.v5Affixes = {};
+  const activeDeck = activeSlots(evaluation).map((slot) => slot.cardId);
+  const butterflyActive = activeDeck.includes("054");
+  const butterflyLevel = butterflyActive ? computeCardLevelFromExp(bookState.cardExp["054"] || 0, 5).level : 0;
+  const butterflyAwakenMult = butterflyActive ? 1 + 0.3 + (butterflyLevel - 1) * 0.125 : 1;
+  const powderBuffIdx = Array.isArray(bookState.activeTempBuffs)
+    ? bookState.activeTempBuffs.findIndex(
+        (b) => (b?.kind === "guaranteed_high_subaffix" || b?.kind === "sub_affix_guaranteed") && (b.chargesLeft ?? 1) > 0,
+      )
+    : -1;
+  const guaranteedHighTierRemaining = powderBuffIdx >= 0 ? 1 : 0;
+  if (powderBuffIdx >= 0) {
+    const b = bookState.activeTempBuffs[powderBuffIdx];
+    const left = (Number(b.chargesLeft) || 1) - 1;
+    if (left > 0) b.chargesLeft = left;
+    else bookState.activeTempBuffs.splice(powderBuffIdx, 1);
+  }
+  // Gift packs outside the shop ladder (starter / milestones) proc 连封 etc. as the basic pack,
+  // so a voucher is never minted for a pack id the shop cannot open.
+  const ladderPack = pack && typeof pack === "object" && !PACK_LADDER_IDS.includes(String(pack.id))
+    ? { ...pack, id: "relic" }
+    : pack;
+  const packMeta = packProgressMeta(pack || ladderPack);
+  const perCardCostRef = Math.max(10, Number(pack?.cost) || 10) / Math.max(1, Number(pack?.cardsPerPack) || 1);
+  // Extra draws share the same refund budget, based on the amount actually paid.
+  const maxOverflowRefundNormal = Math.max(2, Math.floor(perCardCostRef * 0.45));
+  const overflowRefundBudget = isPaid ? Math.floor(Math.max(0, int(chargeCost)) * 0.45) : 0;
+  const applyV5PullRewards = cardRewards({
+    bookState, byId, owned, alts, random, pack, packMeta, maxOverflowRefundNormal,
+    overflowRefundBudget, guaranteedHighTierRemaining, butterflyAwakenMult,
+  });
+  let overflowCoinsTotal = applyV5PullRewards(enriched);
 
   // Reserve the disclosed overflow refund first. All copies together are
   // already bounded to 45% of the price; never fund extra draws separately.
@@ -1087,7 +1152,7 @@ export function settleOpenedPack({
     affixOutcomes: [],
     bonusFrom: d.from,
   }));
-  applyV5PullRewards(bonus, true);
+  overflowCoinsTotal = applyV5PullRewards(bonus, true);
 
   const collectionDelta = [];
   for (const d of enriched) addChange(collectionDelta, d.id, d.variant, 1);
@@ -1161,34 +1226,8 @@ export function settleOpenedPack({
   // complete series not yet recorded in `seriesRewardsClaimed`, award one
   // full-art (`alt`) card from that series and set the claimed flag.
   const drawnCardIds = [...enriched, ...bonus].map((d) => String(d.id));
-  const collectedAfter = new Set([
-    ...(Array.isArray(bookState.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []),
-    ...after.owned,
-  ]);
-  const unlockedAltsAfter = new Set([
-    ...(Array.isArray(bookState.catalogAltUnlocked) ? bookState.catalogAltUnlocked.map(String) : []),
-    ...after.alts,
-  ]);
-  const seriesOutcome = resolveSeriesCompletionRewards({
-    drawnCardIds,
-    collectedCardIds: collectedAfter,
-    unlockedAltCardIds: unlockedAltsAfter,
-    claimedSeriesIds: bookState.seriesRewardsClaimed,
-    catalogById: byId,
-    random,
-  });
-  bookState.seriesRewardsClaimed = seriesOutcome.nextClaimed;
-  const seriesCompletionRewards = seriesOutcome.rewards;
+  const seriesCompletionRewards = grantSeriesRewards({ bookState, byId, drawnCardIds, after, collectionDelta, random });
   if (seriesCompletionRewards.length > 0) {
-    for (const reward of seriesCompletionRewards) {
-      const rid = String(reward.cardId);
-      addChange(collectionDelta, rid, "alt", 1);
-      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
-      if (!bookState.catalogUnlocked.includes(rid)) bookState.catalogUnlocked.push(rid);
-      if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
-      if (!bookState.catalogAltUnlocked.includes(rid)) bookState.catalogAltUnlocked.push(rid);
-      if (isConsumableCard(rid)) onConsumableCardDrawn(bookState, rid, { variant: "alt" });
-    }
     collectionAfter = applyCollectionDelta(collection, collectionDelta);
     after = collectionSets(collectionAfter, byId);
   }
@@ -1329,8 +1368,12 @@ export function resolvePackOpen({
 } = {}) {
   const byId = catalogMap(catalogById, catalog);
   const list = catalogList(catalog, byId);
+  // Resolve the canonical special config here as well as at each API boundary;
+  // callers cannot forge a different cost, size or card-pool filter by passing
+  // a lookalike `{ id: "trade_ten" }` object into this rule function.
+  const openingPack = pack?.id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : pack;
   const { chargeCost, freeVoucher, draws, ev, usedLovePotion, usedPheromone = false, isScripted } = drawShopPack({
-    bookState, pack, expectedCost, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability,
+    bookState, pack: openingPack, expectedCost, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability,
   });
 
   // One-shot draw effects are spent by this pack (do not decrement 1030 signpost when 064 love potion took priority or on scripted pack!).
@@ -1352,14 +1395,14 @@ export function resolvePackOpen({
     );
   }
   if (freeVoucher) {
-    const left = int(bookState.freePacks[pack.id]) - 1;
-    if (left > 0) bookState.freePacks[pack.id] = left;
-    else delete bookState.freePacks[pack.id];
+    const left = int(bookState.freePacks[openingPack.id]) - 1;
+    if (left > 0) bookState.freePacks[openingPack.id] = left;
+    else delete bookState.freePacks[openingPack.id];
   }
 
   const settled = settleOpenedPack({
     bookState,
-    pack,
+    pack: openingPack,
     draws,
     collection,
     catalog: list,
@@ -2346,6 +2389,30 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         throw ruleError("ACK_INVALID", "Unknown acknowledgement", 400);
       }
       response = {};
+      break;
+    }
+
+    case "trade/visit":
+    case "trade/buy":
+    case "trade/use": {
+      const buffs = evaluateActiveBuffs(bookState, {
+        now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots,
+      });
+      const result = tradeAction(r, input, {
+        bookState, catalog, now, random, buffs, coins, severed: activeSeverBoard(bookState, ev, buffs).cards,
+      });
+      changed = result.changed;
+      total.coins -= result.cost || 0;
+      response = { itemId: result.itemId || null };
+      if (result.card) {
+        const { id, variant } = result.card;
+        cardRewards({ bookState, byId, owned, alts, random })([result.card]);
+        addChange(total.collection, id, variant, 1);
+        total.cards.push(result.card);
+        response.seriesCompletionRewards = grantSeriesRewards({
+          bookState, byId, drawnCardIds: [id], after: { owned, alts }, collectionDelta: total.collection, random,
+        });
+      }
       break;
     }
 

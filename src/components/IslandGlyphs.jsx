@@ -1951,3 +1951,22 @@ export function RpsHandGlyph({ hand = "rock", size = 28, className = "" }) {
     </GlyphSvg>
   );
 }
+
+export function TradeReturnGlyph({ size = 16 }) {
+  return (
+    <GlyphSvg size={size} strokeWidth="2">
+      <path d="M20 17v-2a5 5 0 0 0-5-5H4M10 4l-6 6 6 6" />
+      <path d="m18 20 2-2 2 2" strokeWidth="1.4" />
+    </GlyphSvg>
+  );
+}
+
+export function HeavenRushGlyph({ size = 18 }) {
+  return (
+    <GlyphSvg size={size}>
+      <path d="M4 5.5 12.5 12 4 18.5l1-6.5z" fill="currentColor" />
+      <path d="M12 5.5 20.5 12 12 18.5l1-6.5z" fill="currentColor" />
+      <path d="m18 1 1 2.5L21.5 5 19 6l-1 2.5L17 6l-2.5-1L17 3.5Z" strokeWidth="1.1" />
+    </GlyphSvg>
+  );
+}

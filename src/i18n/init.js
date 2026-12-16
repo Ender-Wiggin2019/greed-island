@@ -6,6 +6,7 @@ import "./dict-engines-core.js";
 import "./dict-engines-adventure.js";
 import "./dict-engines-widgets.js";
 import "./dict-ui-shop.js";
+import "./dict-ui-trade.js";
 import "./dict-ui-book.js";
 import "./dict-ui-adventure.js";
 import "./patterns-core.js";

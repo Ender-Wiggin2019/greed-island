@@ -78,6 +78,7 @@ const DYNAMIC_ART_PREFIXES = [
   "/art/parallax/previews/${",
   "/art/parallax/compact/${",
   "/art/icons/",
+  "/art/trade/",
   "/art/shop-v3/${",
   "/art/opening/rarity-burst-${",
 ];

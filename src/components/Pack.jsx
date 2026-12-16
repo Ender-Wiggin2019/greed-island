@@ -56,6 +56,7 @@ const PACK_PHASE = {
   "milestone-dice": 1.6,
   spell: 0.2,
   relic: 2.1,
+  trade_ten: 3.1,
   adventure: 4.0,
   dorias: 1.7,
   rare: 1.2,
@@ -256,6 +257,7 @@ export function PackArt({
 
 /* Two-character labels for the narrow / mobile rail. */
 const railLabels = {
+  trade_ten: "十连",
   relic: "基础",
   adventure: "冒险",
   dorias: "奇运",
@@ -553,6 +555,7 @@ export function effectiveRateForPack(packId, discountRate = 0, streakDiscount = 
 
 export default function PackCounter({
   packs,
+  initialPackId = null,
   ladder = null,
   coins,
   busy,
@@ -577,7 +580,10 @@ export default function PackCounter({
   const rootRef = useRef(null);
   const lockRefs = useRef(new Map());
   // null = the player hasn't picked yet: default to the rarest pack they can open now.
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(initialPackId);
+  useEffect(() => {
+    if (initialPackId) rootRef.current?.scrollIntoView({ block: "center" });
+  }, [initialPackId]);
   const [freshIds, setFreshIds] = useState(() => new Set());
   const [toastId, setToastId] = useState(null);
   const [lockOpenId, setLockOpenId] = useState(null);
@@ -592,12 +598,13 @@ export default function PackCounter({
     : "";
   const unlockedList = toIdList(unlockedPacks);
   const unlockedKey = unlockedList ? [...unlockedList].sort().join(",") : "";
-  // Stereo vouchers are never issued by the ladder. Ignore stale/forged
+  // These packs never have free vouchers. Ignore stale/forged
   // entries at the presentation boundary so they cannot make this pack free.
   const safeFreePacks = useMemo(() => {
     if (!freePacks || typeof freePacks !== "object") return freePacks;
     const next = { ...freePacks };
-    if (Object.hasOwn(next, "stereo_art")) next.stereo_art = 0;
+    delete next.stereo_art;
+    delete next.trade_ten;
     return next;
   }, [freePacks]);
 

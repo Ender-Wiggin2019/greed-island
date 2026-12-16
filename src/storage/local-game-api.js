@@ -55,6 +55,7 @@ import {
   STARTER_CARD_ID,
   STARTER_PACK,
   STARTER_WELCOME_COINS,
+  TEN_DRAW_PACK,
   TORAEMON_POCKET,
   applyRiskDiceRoll,
   clampLuck,
@@ -589,7 +590,7 @@ function requireActive(state) {
 }
 
 function findPack(packs, id) {
-  return findSharedPack(packs, id);
+  return String(id) === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : findSharedPack(packs, id);
 }
 
 function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) {

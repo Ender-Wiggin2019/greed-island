@@ -1,4 +1,5 @@
 import { api, requestKey, getGameMode, getConfig } from "./storage/game-api.js";
+import { TRADE_ITEMS } from "./domain/trade-shop.js";
 import { assetUrl } from "../shared/pwa/assets.js";
 
 // One entry per pack id (v4 ladder order). `title` is the short counter name
@@ -21,6 +22,12 @@ export const series = {
     en: "MILESTONE REWARD · 20 PACKS",
     tag: "二十包赠礼",
     desc: "累计拆满 20 包的里程碑礼，必得 025 风险骰子。",
+  },
+  trade_ten: {
+    title: "十连抽卡包",
+    en: "TEN-DRAW PACK",
+    tag: "全卡池十连抽",
+    desc: "指定卡、道具卡和咒语卡混抽，每包 10 张。",
   },
   relic: {
     title: "基础包",
@@ -122,6 +129,7 @@ export const thumbURL = (id, variant) =>
  * satisfy the first reveal without a second request.
  */
 export const cardArtURL = (id, variant, size = "display") => {
+  if (Object.hasOwn(TRADE_ITEMS, id)) return assetUrl("/art/trade/" + id + ".webp");
   if (size === "thumb") return thumbURL(id, variant);
   if (size === "source") return artURL(id, variant);
   return displayURL(id, variant);
