@@ -478,10 +478,11 @@ test("antokiba_rps_invite and every rare journey event unlock the Island Map & m
     assert.ok(ctx.bookState.islandMap?.unlockedSites.includes(rc.siteId), `${rc.eventId} unlocks ${rc.siteId}`);
   }
 
-  // Interactive main-story chapters for Antokiba RPS & Soufrabi Dodgeball render their bespoke story & unlock the Map!
+  // Interactive main-story chapters for Antokiba RPS, Soufrabi Dodgeball & Limeiro Quiz render their bespoke story & unlock the Map!
   for (const sc of [
     { storyId: "story_antokiba_rps", choiceId: "sign_up_janken", siteId: "antokiba_rps" },
     { storyId: "story_soufrabi_dodgeball", choiceId: "dodge_ball", siteId: "soufrabi_dodgeball" },
+    { storyId: "story_limeiro_quiz", choiceId: "quiz_win", siteId: "limeiro_quiz" },
   ]) {
     const ctx = makeCtx();
     startJourneyStoryEvent(ctx.bookState, { nature: "story", storyId: sc.storyId, ctx });

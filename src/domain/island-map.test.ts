@@ -7,14 +7,17 @@ import {
   ANTOKIBA_RPS_ACHIEVEMENT_ID,
   ANTOKIBA_STEREO_PRIZE_CARD_ID,
   ISLAND_MAP_ACHIEVEMENTS,
+  ISLAND_MAP_GATE_VERSION,
   ISLAND_MAP_SITES,
   LIMEIRO_QUIZ_BANK,
+  LIMEIRO_QUIZ_ROUNDS,
   MAP_MINIGAME_SITE_IDS,
   RARE_EVENT_TO_MAP_SITE,
   RPS_OPPONENTS,
   RPS_TOTAL_ROUNDS,
   compareRpsHands,
   playAntokibaRpsRound,
+  reconcileIslandMapGate,
   startAntokibaRpsMatch,
 } from "./island-map.ts";
 import {
@@ -37,6 +40,55 @@ test("RPS comparator and 4-minigame map registry stay consistent", () => {
   assert.equal(ISLAND_MAP_ACHIEVEMENTS.length, 4);
   assert.equal(Object.keys(RARE_EVENT_TO_MAP_SITE).length, 4);
   assert.ok(ISLAND_MAP_SITES.some((s) => s.id === "antokiba_rps" && s.rewardMapExclusive));
+  assert.equal(LIMEIRO_QUIZ_ROUNDS, 5);
+  assert.ok(LIMEIRO_QUIZ_BANK.length >= 24, `expected rich quiz bank (>=24), got ${LIMEIRO_QUIZ_BANK.length}`);
+  const quizIds = new Set(LIMEIRO_QUIZ_BANK.map((q) => q.id));
+  assert.equal(quizIds.size, LIMEIRO_QUIZ_BANK.length, "all quiz question IDs must be unique");
+  for (const q of LIMEIRO_QUIZ_BANK) {
+    assert.ok(q.options.some((o) => o.id === q.answerId), `${q.id} answerId matches an option`);
+    assert.ok(q.explanation.length > 8, `${q.id} has explanation`);
+  }
+});
+
+test("owning #101 Detailed Map does not bypass event gates, and legacy 101-blanket saves re-lock unplayed late-game sites", () => {
+  const freshState = emptyBookState();
+  const prepared: Record<string, any> = prepareBookState(freshState, {
+    collection: { "022|normal": 1, "101|normal": 1 },
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now: 1_760_000_000_000,
+  } as Record<string, any>);
+  assert.equal(prepared.bookState.islandMap.unlocked, false, "owning #101 alone must not unlock the map");
+  assert.deepEqual(prepared.bookState.islandMap.unlockedSites, []);
+  assert.equal(prepared.bookState.islandMap.gateVersion, ISLAND_MAP_GATE_VERSION);
+
+  // Legacy polluted save (gateVersion 0) where #101 auto-unlocked all 4 sites, player only played RPS
+  const legacyPolluted = {
+    unlocked: true,
+    unlockedAt: 1_750_000_000_000,
+    unlockedSites: ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"],
+    achievements: ["antokiba_rps_champion"],
+    rps: { championships: 1, roundsWon: 8, matchesPlayed: 1, currentStreak: 1, bestStreak: 1, activeMatch: null },
+    minigames: {},
+  };
+  const cleaned = reconcileIslandMapGate(legacyPolluted, { completedMainStoryIds: ["story_antokiba_rps"] });
+  assert.equal(cleaned.gateVersion, ISLAND_MAP_GATE_VERSION);
+  assert.equal(cleaned.unlocked, true);
+  assert.deepEqual(cleaned.unlockedSites, ["masadora_shop", "antokiba_rps"]);
+  assert.deepEqual(cleaned.achievements, ["antokiba_rps_champion"]);
+
+  // Legacy polluted save with zero plays/story unlocks re-locks the map completely until an event fires
+  const untouchedPolluted = {
+    unlocked: true,
+    unlockedAt: 1_750_000_000_000,
+    unlockedSites: ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"],
+    achievements: [],
+    rps: { championships: 0, roundsWon: 0, matchesPlayed: 0, currentStreak: 0, bestStreak: 0, activeMatch: null },
+    minigames: {},
+  };
+  const relocked = reconcileIslandMapGate(untouchedPolluted, { completedMainStoryIds: [] });
+  assert.equal(relocked.unlocked, false);
+  assert.deepEqual(relocked.unlockedSites, []);
 });
 
 const EIGHT_ROUND_WIN_SCRIPT: ReadonlyArray<{ hand: "rock" | "scissors" | "paper"; rand: number }> = [
@@ -158,10 +210,11 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
   assert.equal(coins - coinsBeforeDice, 80, "grants bonus jackpot coins when 025 alt already owned");
   assert.ok(bookState.islandMap.achievements.includes("dorias_lucky_roller"));
 
-  // 4. Limeiro Castle Quiz -> 3 right answers -> 000 Ruler's Blessing SS★ Stereo + achievement
+  // 4. Limeiro Castle Quiz -> 5 right answers from expanded bank -> 000 Ruler's Blessing SS★ Stereo + achievement
   const quizStart = call("map/minigame-start", { siteId: "limeiro_quiz" }, 0.25);
   const qIds: string[] = quizStart.response.match.questionIds;
-  assert.equal(qIds.length, 3);
+  assert.equal(qIds.length, LIMEIRO_QUIZ_ROUNDS);
+  assert.equal(new Set(qIds).size, LIMEIRO_QUIZ_ROUNDS, "quiz questions must be distinct");
   let quizRes: Record<string, any> = {};
   for (const qid of qIds) {
     const q = LIMEIRO_QUIZ_BANK.find((item) => item.id === qid)!;

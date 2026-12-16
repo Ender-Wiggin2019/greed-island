@@ -58,8 +58,8 @@ test("journey thresholds grow with completed trips and keep banked departures", 
   assert.equal(state.eventGauge.current, 80);
 });
 
-test("10 Main Story Chapters fire in progression order (incl. early-mid RPS & endgame Dodgeball) with ZERO stray luck & weighted Ch.7 counter", () => {
-  assert.equal(MAIN_STORY_EVENTS.length, 10);
+test("11 Main Story Chapters fire in progression order (incl. early-mid RPS, endgame Dodgeball & Limeiro Quiz) with ZERO stray luck & weighted Ch.7 counter", () => {
+  assert.equal(MAIN_STORY_EVENTS.length, 11);
   const state = {
     eventGauge: { ...createEmptyEventGauge(), current: 100, ready: true },
     unlockedPacks: ["relic"],
@@ -371,7 +371,7 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
   assert.equal(midRes.interactiveStory, true);
   assert.equal(midRes.gauge.nextMainStoryId, null, "endgame Dodgeball stays gated until late game");
 
-  // 2. Endgame veteran (completed all old 8 chapters, uniqueOwned=72): zero old replays, triggers RPS then Dodgeball!
+  // 2. Late-game veteran (completed all old 8 chapters, uniqueOwned=82): triggers RPS then Dodgeball, while Limeiro Quiz waits for true endgame (90+)!
   const vetSave = {
     eventGauge: {
       ...createEmptyEventGauge(),
@@ -383,7 +383,7 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
     islandMap: undefined as unknown,
   };
   const trip1 = triggerJourneyEvent(vetSave, {
-    facts: { uniqueOwned: 72, altOwned: 12, paidPacksCount: 180, eventsDone: 50 },
+    facts: { uniqueOwned: 82, altOwned: 15, paidPacksCount: 180, eventsDone: 50 },
     collection: {},
     spellsUsed: {},
     random: () => 0.2,
@@ -396,7 +396,7 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
   vetSave.eventGauge.current = vetSave.eventGauge.max;
   vetSave.eventGauge.ready = true;
   const trip2 = triggerJourneyEvent(vetSave, {
-    facts: { uniqueOwned: 72, altOwned: 12, paidPacksCount: 180, eventsDone: 51 },
+    facts: { uniqueOwned: 82, altOwned: 15, paidPacksCount: 180, eventsDone: 51 },
     collection: {},
     spellsUsed: {},
     random: () => 0.2,
@@ -404,6 +404,20 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
   assert.equal(trip2.kind, "main_story");
   assert.equal(trip2.storyId, "story_soufrabi_dodgeball");
   assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("soufrabi_dodgeball"), true);
-  assert.equal(trip2.gauge.nextMainStoryId, null, "all 10 main stories complete; no old chapters replay");
-  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 10);
+  assert.equal(trip2.gauge.nextMainStoryId, null, "Limeiro Quiz stays gated until 90+ cards / 70+ slots");
+
+  // 3. True endgame (uniqueOwned=92): triggers Limeiro Castle Ruler's Quiz!
+  vetSave.eventGauge.current = vetSave.eventGauge.max;
+  vetSave.eventGauge.ready = true;
+  const trip3 = triggerJourneyEvent(vetSave, {
+    facts: { uniqueOwned: 92, altOwned: 18, paidPacksCount: 220, eventsDone: 55 },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.2,
+  });
+  assert.equal(trip3.kind, "main_story");
+  assert.equal(trip3.storyId, "story_limeiro_quiz");
+  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("limeiro_quiz"), true);
+  assert.equal(trip3.gauge.nextMainStoryId, null, "all 11 main stories complete; no old chapters replay");
+  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 11);
 });

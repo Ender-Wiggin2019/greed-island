@@ -159,7 +159,7 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     subtitle: "前中期主线 · 开启岛屿地图与每日猜拳",
     unlockPackId: null,
     triggerDescription: "完成第 4 章且收录 24 种非咒语卡（老存档收录 ≥ 24 种即可直接触发）",
-    narration: "悬赏都市安多奇拔广场搭起了绯红木擂台，摇铃裁判高声宣告每日猜拳大会开锣！连胜八轮即可抱走限定立体动画全幅「真实之剑」。",
+    narration: "悬赏都市安多奇拔广场搭起了绯红木擂台，摇铃裁判高声宣告每日猜拳大会开锣！连胜八轮即可登上今日拳王宝座。",
     rewardText: "永久开启「地图」页面与常驻小游戏「安多奇拔 · 每日猜拳大会」",
     rewardCoins: 0,
     qualifies: (f) => f.uniqueOwned >= 24,
@@ -229,20 +229,39 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
       (f.uniqueOwned >= 54 && (Number(f.widgetCoinsTotal) || 0) >= FULL_ART_PACK_WIDGET_COINS) || (Number(f.altOwned) || 0) >= 5,
   },
   {
-    // Key Endgame Main Story Milestone: fires in true endgame alongside Stereo Full-Art (70+ cards) AND always backfills for endgame veteran saves!
+    // Key Endgame Main Story Milestone: fires in true endgame alongside Stereo Full-Art (80+ cards / 15+ alt) AND backfills for endgame veteran saves!
     id: "story_soufrabi_dodgeball",
     order: 10,
     prereqId: null,
     independentMilestone: true,
     unlockMapSiteId: "soufrabi_dodgeball",
     title: "寿富拉比灯塔的海岸之约",
-    subtitle: "大后期主线 · 磊札躲避球场与一坪的海岸线",
+    subtitle: "大后期主线 · 磊札躲避球场",
     unlockPackId: null,
-    triggerDescription: "大后期收录 70 种非咒语卡或 12 张全幅异画触发（含老存档补发）",
-    narration: "海风卷过寿富拉比灯塔，魁梧的岛屿守关人磊札手托念力排球向你发出最终战帖——在海岸球场三球反杀，赢取 SS★ 立体动画全幅「一坪的海岸线」！",
+    triggerDescription: "大后期收录 80 种非咒语卡或 15 张全幅异画触发（含老存档补发）",
+    narration: "海风卷过寿富拉比灯塔，魁梧的岛屿守关人磊札手托念力排球向你发出最终战帖——踏入海岸球场，迎击三波魔球反杀试炼！",
     rewardText: "永久开启地图常驻动作小游戏「寿富拉比 · 磊札躲避球场」",
     rewardCoins: 0,
-    qualifies: (f) => f.uniqueOwned >= 70 || (Number(f.altOwned) || 0) >= 12,
+    qualifies: (f) => f.uniqueOwned >= 80 || (Number(f.altOwned) || 0) >= 15,
+  },
+  {
+    // True Endgame Championship Milestone: Limeiro Castle Ruler's Quiz only opens when the hunter is close to mastering Greed Island!
+    id: "story_limeiro_quiz",
+    order: 11,
+    prereqId: null,
+    independentMilestone: true,
+    unlockMapSiteId: "limeiro_quiz",
+    title: "利梅罗城堡 · 支配者问答盛典",
+    subtitle: "终局主线 · 云海首都终极考核",
+    unlockPackId: null,
+    triggerDescription: "终局收录 90 种非咒语卡、拥有 70 种指定口袋卡，或携「110 支配者的邀请」且收录 75 种卡触发",
+    narration: "云海之上的利梅罗白城降下皇家火漆邀函——只有走遍玛莎多拉与各大秘境的资深猎人，方有资格登殿接受五题终极考核！",
+    rewardText: "永久开启地图常驻终局试炼「利梅罗城堡 · 支配者问答盛典」",
+    rewardCoins: 0,
+    qualifies: (f) =>
+      f.uniqueOwned >= 90 ||
+      countSlotOwned(f) >= 70 ||
+      (Boolean(f.ownedCardIds?.has("110")) && f.uniqueOwned >= 75),
   },
 ]);
 

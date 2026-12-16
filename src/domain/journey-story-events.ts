@@ -348,12 +348,14 @@ const STORY_CHAPTER_VISUALS: Readonly<Record<string, { cardId: string; useParall
   story_09_specified_trio: { cardId: "010", useParallax: false, mood: "gold" },
   story_10_full_art_sanctuary: { cardId: "081", useParallax: false, mood: "sanctuary" },
   story_soufrabi_dodgeball: { cardId: "002", useParallax: false, mood: "sanctuary" },
+  story_limeiro_quiz: { cardId: "110", useParallax: false, mood: "gold" },
 });
 
 /** Main story chapters that present a bespoke canon interactive event instead of the generic 3-option wrapper. */
 const STORY_DELEGATE_EVENT_ID: Readonly<Record<string, string>> = Object.freeze({
   story_antokiba_rps: "antokiba_rps_invite",
   story_soufrabi_dodgeball: "soufrabi_lighthouse_dodgeball",
+  story_limeiro_quiz: "ruler_banquet",
 });
 
 const TIER_LABELS: Readonly<Record<JourneyEventTier, string>> = Object.freeze({
@@ -1800,9 +1802,10 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     steps: 3,
     weight: (ctx) => {
       const unlocked = Array.isArray(ctx.bookState.unlockedPacks) && ctx.bookState.unlockedPacks.includes("dorias");
-      if (!unlocked && int(ctx.bookState.stats?.eventsDone) < 4) return 0;
+      if (!unlocked && (int(ctx.bookState.stats?.eventsDone) < 8 || ctx.owned.size < 24)) return 0;
+      if (int(ctx.bookState.stats?.eventsDone) < 5) return 0;
       const discovered = Boolean(ctx.bookState.islandMap?.unlockedSites?.includes("dorias_casino"));
-      return discovered ? 9 : 16;
+      return discovered ? 8 : 14;
     },
     renderNode(state, ctx) {
       const markBest = hasActiveCard(ctx, "011");
@@ -2557,11 +2560,13 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
     cardId: "110",
     useParallax: false,
     steps: 1,
+    // First unlock is driven strictly by true-endgame Main Story Chapter `story_limeiro_quiz` (never early-game).
+    // Once discovered, the royal banquet can still reappear occasionally (more often when 110 Invitation is active).
     weight: (ctx) => {
-      if (hasActiveCard(ctx, "110") || ctx.mods?.hasRulerInvite) return 22;
-      if (ctx.owned.size < 34) return 0;
       const discovered = Boolean(ctx.bookState.islandMap?.unlockedSites?.includes("limeiro_quiz"));
-      return discovered ? 6 : 12;
+      if (!discovered) return 0;
+      if (hasActiveCard(ctx, "110") || ctx.mods?.hasRulerInvite) return 14;
+      return 5;
     },
     renderNode(_state, ctx) {
       const markBest = hasActiveCard(ctx, "011");
@@ -3988,7 +3993,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         },
       ];
       return {
-        narration: "刚踏入悬赏都市安多奇拔，广场上已经围满起哄的猎人。绯红木擂台中央摆着一柄寒光流转的「真实之剑」，摇铃裁判高声喊道：「每日猜拳大会正式开放报名！连胜八轮就能抱走指定口袋奖品与专属称号——随时可凭岛屿地图登台挑战！」",
+        narration: "刚踏入悬赏都市安多奇拔，广场上已经围满起哄的猎人。绯红木擂台中央摆着一只封印金匣，摇铃裁判高声喊道：「每日猜拳大会正式开放报名！连胜八轮就能夺得今日拳王秘宝与专属印记——随时可凭岛屿地图登台挑战！」",
         choices,
       };
     },
@@ -4004,7 +4009,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           label: "永久解锁「地图」小游戏：安多奇拔每日猜拳大会",
           accent: "sun",
         });
-        delta.text = "裁判在你的集卡册扉页盖下安多奇拔朱红印章——全新「地图」页面正式开启！随时前往地图登台参加八轮每日猜拳大会，夺冠即可赢取专属成就与卡包无法抽到的限定立体动画全幅「083 真实之剑」！";
+        delta.text = "裁判在你的集卡册扉页盖下安多奇拔朱红印章——全新「地图」页面正式开启！随时前往地图登台参加八轮每日猜拳大会，连胜夺冠即可亲手揭晓今日冠军秘宝！";
         return { won: true, stamp: "地图开启", nextNode: null };
       }
       if (choiceId === "read_island_gazette") {

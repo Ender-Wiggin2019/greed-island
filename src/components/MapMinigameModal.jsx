@@ -99,7 +99,7 @@ export default function MapMinigameModal({
   const site = useMemo(() => getMapSiteSpec(siteId), [siteId]);
   const status = match?.status || "active";
   const round = match?.round || 1;
-  const totalRounds = match?.totalRounds || 3;
+  const totalRounds = match?.totalRounds || (siteId === "limeiro_quiz" ? 5 : 3);
   const history = Array.isArray(match?.history) ? match.history : [];
   const lastLog = history.length > 0 ? history[history.length - 1] : null;
   const reward = match?.rewardClaimed || null;
@@ -120,8 +120,8 @@ export default function MapMinigameModal({
   const stageLabels = useMemo(() => {
     if (siteId === "soufrabi_dodgeball") return DODGEBALL_ROUNDS.map((r) => r.stageLabel);
     if (siteId === "dorias_casino") return ["第 1 掷", "第 2 掷", "第 3 掷"];
-    return ["第 1 题", "第 2 题", "第 3 题"];
-  }, [siteId]);
+    return Array.from({ length: totalRounds }, (_, i) => `第 ${i + 1} 题`);
+  }, [siteId, totalRounds]);
 
   const activeChoices = useMemo(() => {
     if (status !== "active") return [];
@@ -229,7 +229,7 @@ export default function MapMinigameModal({
     if (siteId === "dorias_casino") {
       return {
         eyebrow: `第 ${round} / ${totalRounds} 掷 · 二十面风险骰`,
-        text: "里克奇将沉甸甸的暗红二十面体推到你手边：「只要连掷三回大吉，这座赌桌的徽章与指定口袋卡就归你！」",
+        text: "里克奇将沉甸甸的暗红二十面体推到你手边：「只要连掷三回大吉，今夜暗室最珍贵的头彩就归你！」",
         tell: match?.shieldAvailable
           ? "圣骑士护符（1/1）正闪烁微光，可为你抵挡一次大凶。"
           : "护符已消耗——接下来每一掷都将直面十九面大吉与一面大凶。",
@@ -241,7 +241,7 @@ export default function MapMinigameModal({
     return {
       eyebrow: `第 ${round} / ${totalRounds} 题 · 支配者考核`,
       text: q.question,
-      tell: "三题全部答对即可赢取利梅罗城堡颁发的支配者盛赞。",
+      tell: `连续答对 ${totalRounds} 道冒险与贪婪之岛考核题，即可赢得利梅罗城堡的终极礼遇。`,
       insight: null,
     };
   }, [siteId, round, totalRounds, hasInsightBuff, match?.shieldAvailable, match?.questionIds]);
@@ -305,7 +305,7 @@ export default function MapMinigameModal({
               >
                 {wonStage ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
                 <span>
-                  {stepNum}/3 {lbl}
+                  {stepNum}/{totalRounds} {lbl}
                 </span>
               </div>
             );
@@ -318,7 +318,9 @@ export default function MapMinigameModal({
               <div className="rps-victory-banner">
                 <strong>
                   <Crown size={20} style={{ verticalAlign: "-3px", marginRight: 6 }} aria-hidden="true" />
-                  三轮全胜制霸 · 挑战通关！
+                  {siteId === "limeiro_quiz"
+                    ? `${totalRounds} 题全对折桂 · 支配者盛典通关！`
+                    : "三轮全胜制霸 · 挑战通关！"}
                 </strong>
                 <span>
                   {reward?.firstTimeChampion

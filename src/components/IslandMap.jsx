@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Compass, Crown, HelpCircle, Lock, Sparkles } from "lucide-react";
-import { ISLAND_MAP_SITES, RPS_TOTAL_ROUNDS, isGenericMinigameSiteId } from "../domain/island-map.ts";
+import { ISLAND_MAP_SITES, LIMEIRO_QUIZ_ROUNDS, RPS_TOTAL_ROUNDS, isGenericMinigameSiteId } from "../domain/island-map.ts";
 import { displayURL, thumbURL } from "../game";
 import { playClick } from "../utils/sound";
 import {
-  AffixPrismGlyph,
   IslandMapGlyph,
   MilestoneGlyph,
   TrophyCupGlyph,
@@ -224,7 +223,7 @@ export default function IslandMap({
                   }
                   style={{ "--pin-x": `${site.xPct}%`, "--pin-y": `${site.yPct}%` }}
                   aria-pressed={isSelected}
-                  aria-label={lockedFog ? `未探索坐标 · ${site.name}` : `${site.name} · ${site.subtitle}`}
+                  aria-label={lockedFog ? `未探索坐标 · ${site.region}` : `${site.name} · ${site.subtitle}`}
                   onClick={() => {
                     playClick();
                     setSelectedId(site.id);
@@ -268,38 +267,26 @@ export default function IslandMap({
                       ? "前中期主线解锁"
                       : selectedSite.id === "soufrabi_dodgeball"
                         ? "大后期主线解锁"
-                        : "稀有奇遇解锁"}
+                        : selectedSite.id === "limeiro_quiz"
+                          ? "终局主线解锁"
+                          : "中期奇遇解锁"}
                   </span>
                 </div>
                 <div className="imap-detail-head">
-                  <h2>{selectedSite.name}</h2>
-                  <span>{selectedSite.subtitle}</span>
+                  <h2>未探索坐标</h2>
+                  <span>旅途深处的未知试炼</span>
                 </div>
               </div>
               <div className="imap-detail-body">
                 <p className="imap-detail-desc">
                   {selectedSite.id === "antokiba_rps"
-                    ? `推进岛屿旅途至前中期主线「${selectedSite.unlockEventTitle}」后，即可永久解锁并随时来此登台参加八轮每日猜拳！`
+                    ? "这处坐标仍隐没在迷雾中。推进岛屿旅途至前中期主线后，即可绘入地图并开启常驻试炼。"
                     : selectedSite.id === "soufrabi_dodgeball"
-                      ? `推进岛屿旅途至大后期主线「${selectedSite.unlockEventTitle}」后，即可永久解锁并随时踏入灯塔球场与磊札展开躲避球反杀战！`
-                      : `这处常驻小游戏坐标尚未绘入地图。在岛屿旅途中触发稀有奇遇事件「${selectedSite.unlockEventTitle}」后，即可永久解锁并随时来此挑战！`}
+                      ? "港口深处隐约传来海浪与轰鸣声——唯有推进岛屿旅途步入大后期，方可揭开这处高阶试炼的坐标。"
+                      : selectedSite.id === "limeiro_quiz"
+                        ? "云海之上隐约浮现白石尖塔——踏入贪婪之岛终局阶段后，受邀的资深猎人方可登临这座殿堂。"
+                        : "这处常驻试炼坐标尚未绘入地图。继续在魔法商店推进岛屿旅途，等待奇遇指引揭开迷雾！"}
                 </p>
-                <div className="imap-prize-box">
-                  <div className="imap-prize-box-head">
-                    <span>解锁后可赢取</span>
-                    <span>原著卡牌 + 专属成就</span>
-                  </div>
-                  <ul className="imap-prize-list">
-                    <li>
-                      <TrophyCupGlyph size={16} />
-                      <span>专属成就徽章「{selectedSite.achievementLabel}」</span>
-                    </li>
-                    <li>
-                      <AffixPrismGlyph size={16} />
-                      <span>{selectedSite.rewardSummary}</span>
-                    </li>
-                  </ul>
-                </div>
                 <button
                   type="button"
                   className="gi-btn gi-btn--night gi-btn--lg imap-detail-cta"
@@ -309,7 +296,7 @@ export default function IslandMap({
                   }}
                 >
                   <Lock size={15} aria-hidden="true" />
-                  <span>回商店推进旅途以解锁</span>
+                  <span>回商店推进旅途以探索</span>
                 </button>
               </div>
             </>
@@ -337,26 +324,20 @@ export default function IslandMap({
               <div className="imap-detail-body">
                 <p className="imap-detail-desc">{selectedSite.description}</p>
 
-                {selectedSite.status === "minigame" && selectedRewardCard && (
+                {selectedSite.status === "minigame" && selectedSite.completed && selectedRewardCard && (
                   <div className="imap-prize-box">
                     <div className="imap-prize-box-head">
-                      <span>
-                        {selectedSite.completed
-                          ? "已制霸 · 首胜奖励已领取"
-                          : selectedSite.id === "antokiba_rps"
-                            ? `首次${RPS_TOTAL_ROUNDS}轮连胜夺冠奖励`
-                            : "首次三轮全胜奖励"}
-                      </span>
-                      <span>{selectedSite.rewardMapExclusive ? "卡包无法抽到" : "零费用随时挑战"}</span>
+                      <span>已制霸 · 试炼藏品已收录</span>
+                      <span>{selectedSite.wins > 0 ? `累计通关 ${selectedSite.wins} 次` : "可随时再次挑战"}</span>
                     </div>
                     <ul className="imap-prize-list">
                       <li>
                         <TrophyCupGlyph size={16} />
-                        <span>专属成就徽章「{selectedSite.achievementLabel}」</span>
+                        <span>已点亮成就「{selectedSite.achievementLabel}」</span>
                       </li>
                       <li>
                         <img className="imap-prize-thumb" src={thumbURL(selectedRewardCard.id, "alt")} alt="" />
-                        <span>{selectedSite.rewardSummary}</span>
+                        <span>№ {selectedRewardCard.number} {selectedRewardCard.name}</span>
                       </li>
                     </ul>
                   </div>
@@ -374,7 +355,7 @@ export default function IslandMap({
                     <Sparkles size={17} aria-hidden="true" />
                     <span>
                       {selectedSite.activeMatch?.status === "active"
-                        ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : 3)} 轮挑战`
+                        ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : selectedSite.id === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)} 轮挑战`
                         : selectedSite.completed
                           ? `再次挑战 · ${selectedSite.badgeLabel}`
                           : selectedSite.actionLabel}
@@ -399,14 +380,16 @@ export default function IslandMap({
         </aside>
       </div>
 
-      {/* 4 Exclusive Map Achievements & Card Trophy Grid */}
-      <section className="imap-trophy-section" aria-label="常驻地图成就与限定奖品">
+      {/* 4 Exclusive Map Achievements (prizes stay hidden until earned!) */}
+      <section className="imap-trophy-section" aria-label="常驻地图试炼成就">
         <header className="imap-trophy-head">
           <strong>地图常驻成就（{earnedCount}/{achievements.length}）</strong>
-          <span>每通关一座稀有事件小游戏，永久点亮徽章与原著卡牌</span>
+          <span>通关各地标试炼后点亮专属印记并揭晓秘宝</span>
         </header>
         <div className="imap-ach-grid">
           {achievements.map((ach) => {
+            const linkedSite = sites.find((s) => s.id === ach.siteId);
+            const isDiscovered = Boolean(linkedSite?.discovered);
             const card = byId?.get?.(ach.rewardCardId) || {
               id: ach.rewardCardId,
               number: ach.rewardCardId,
@@ -416,30 +399,42 @@ export default function IslandMap({
             return (
               <div key={ach.id} className={"imap-ach-card" + (ach.earned ? " is-earned" : "")}>
                 <span className={"imap-ach-seal is-sm" + (ach.earned ? " is-earned" : "")} aria-hidden="true">
-                  <MilestoneGlyph kind={ach.glyphKind} size={22} />
+                  {ach.earned ? (
+                    <MilestoneGlyph kind={ach.glyphKind} size={22} />
+                  ) : (
+                    <Lock size={18} />
+                  )}
                 </span>
                 <div className="imap-ach-copy">
                   <strong>
-                    <span>{ach.label}</span>
+                    <span>{ach.earned ? ach.label : isDiscovered ? `${linkedSite.name} · 试炼印记` : "？？？"}</span>
                     <span className={"imap-ach-state" + (ach.earned ? " is-earned" : "")}>
-                      {ach.earned ? "已解锁" : "未解锁"}
+                      {ach.earned ? "已解锁" : isDiscovered ? "待通关" : "未探索"}
                     </span>
                   </strong>
-                  <p>{ach.detail}</p>
-                  <button
-                    type="button"
-                    className={"imap-ach-inspect" + (ach.rewardMapExclusive ? " is-exclusive" : "")}
-                    disabled={!ach.earned || !onInspectCard}
-                    onClick={() => {
-                      if (!ach.earned || !onInspectCard) return;
-                      playClick();
-                      onInspectCard(card, variant);
-                    }}
-                  >
-                    <span>
-                      № {card.number} {card.name} · {ach.rewardMapExclusive ? "地图限定立体动画" : ach.rewardStereo ? "SS★ 立体动画" : "全幅异画"}
-                    </span>
-                  </button>
+                  <p>
+                    {ach.earned
+                      ? ach.detail
+                      : isDiscovered
+                        ? `完成「${linkedSite.name} · ${linkedSite.badgeLabel}」试炼后解锁`
+                        : "推进岛屿旅途，发现隐藏地标后显现"}
+                  </p>
+                  {ach.earned && (
+                    <button
+                      type="button"
+                      className={"imap-ach-inspect" + (ach.rewardMapExclusive ? " is-exclusive" : "")}
+                      disabled={!onInspectCard}
+                      onClick={() => {
+                        if (!onInspectCard) return;
+                        playClick();
+                        onInspectCard(card, variant);
+                      }}
+                    >
+                      <span>
+                        鉴赏 № {card.number} {card.name}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             );

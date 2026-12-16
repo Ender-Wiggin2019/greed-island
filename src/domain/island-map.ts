@@ -72,6 +72,8 @@ export const ANTOKIBA_CANON_PRIZE_CARD_ID = "083"; // 真实之剑 (地图限定
 export const ANTOKIBA_STEREO_PRIZE_CARD_ID = "083"; // 与原著完全一致：083 本身就是唯一立体动画全幅！
 export const ANTOKIBA_REPEAT_WIN_COINS = 25;
 export const RPS_TOTAL_ROUNDS = 8;
+export const LIMEIRO_QUIZ_ROUNDS = 5;
+export const ISLAND_MAP_GATE_VERSION = 2;
 
 /* ---------- Rare Event <-> Map Site 1:1 Registry ---------- */
 
@@ -122,8 +124,8 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     name: "安多奇拔",
     region: "悬赏都市",
     subtitle: "每日猜拳大会 · 八轮淘汰赛",
-    description: "悬赏都市中心广场每日开锣的绯红擂台！识破八位猎人的出招习惯、连闯八轮夺冠，抱走卡包无法抽到的限定立体动画卡。",
-    artCardId: "083",
+    description: "悬赏都市中心广场每日开锣的绯红擂台！观察八位猎人的出招习惯、连闯八轮即可登上今日拳王宝座。",
+    artCardId: "011",
     xPct: 48,
     yPct: 50,
     status: "minigame",
@@ -135,11 +137,11 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     rewardCardId: "083",
     rewardStereo: true,
     rewardMapExclusive: true,
-    rewardSummary: "唯一地图限定立体动画全幅：№ 083 真实之剑（无法从卡包抽到）",
+    rewardSummary: "安多奇拔冠军秘宝（通关后揭晓）",
     badgeLabel: "每日猜拳",
     actionLabel: "登台参加每日猜拳",
     accent: "sun",
-    canonNote: "原著猜拳大会官方指定奖品正是「083 真实之剑」，也是小杰领悟念能力「猜猜拳」的起点。",
+    canonNote: "安多奇拔广场常年聚集各路好手，据说每一届猜拳擂台的优胜者都会带走一件令猎人们趋之若鹜的秘宝。",
   },
   {
     id: "soufrabi_dodgeball",
@@ -147,7 +149,7 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     region: "港口都市",
     subtitle: "磊札躲避球场 · 动作闪避反杀",
     description: "海风咸涩的海岸灯塔球场！左右走位与瞬步躲避磊札和恶魔轰出的念力魔球，看准金色机会球正面接杀反轰，连破三波即可通关！",
-    artCardId: "002",
+    artCardId: "1039",
     xPct: 80,
     yPct: 38,
     status: "minigame",
@@ -159,11 +161,11 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     rewardCardId: "002",
     rewardStereo: true,
     rewardMapExclusive: false,
-    rewardSummary: "原著 SS 级立体动画全幅：№ 002 一坪的海岸线（掀起浪花）",
+    rewardSummary: "寿富拉比海岸秘宝（通关后揭晓）",
     badgeLabel: "动作躲避球",
     actionLabel: "踏入球场躲球反杀",
     accent: "leaf",
-    canonNote: "磊札与十四名恶魔镇守的港城试炼，原著中击败他便可赢取 SS 级指定口袋卡「一坪的海岸线」。",
+    canonNote: "磊札与十四名恶魔镇守的港城试炼，唯有在海风与重球之间撑住三轮反杀的挑战者，才能赢得他的认可。",
   },
   {
     id: "dorias_casino",
@@ -183,7 +185,7 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     rewardCardId: "025",
     rewardStereo: false,
     rewardMapExclusive: false,
-    rewardSummary: "原著指定全幅异画：№ 025 风险骰子（已拥有时加赠大吉赏金）",
+    rewardSummary: "多利亚斯暗室头彩（通关后揭晓）",
     badgeLabel: "骰子小游戏",
     actionLabel: "落座挑战三连风险骰",
     accent: "coral",
@@ -193,9 +195,9 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     id: "limeiro_quiz",
     name: "利梅罗城堡",
     region: "云海首都",
-    subtitle: "支配者问答盛典 · 三题终极考核",
-    description: "云海之上的白石城堡为通晓贪婪之岛的猎人敞开大门。连续答对三道关于岛屿与指定口袋卡的考核题，即可赢得支配者的终极祝福。",
-    artCardId: "000",
+    subtitle: "支配者问答盛典 · 五题终极考核",
+    description: "云海之上的白石城堡只为真正走遍贪婪之岛的猎人敞开大门。从岛屿冒险、Book! 秘宝到原著秘闻，连续答对五道随机考题即可通过终极考核。",
+    artCardId: "110",
     xPct: 50,
     yPct: 16,
     status: "minigame",
@@ -207,11 +209,11 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     rewardCardId: "000",
     rewardStereo: true,
     rewardMapExclusive: false,
-    rewardSummary: "原著通关终极卡：№ 000 支配者的祝福（SS★ 立体动画全幅）",
+    rewardSummary: "利梅罗城堡终极礼遇（通关后揭晓）",
     badgeLabel: "问答小游戏",
     actionLabel: "登殿参加支配者问答",
     accent: "pink",
-    canonNote: "原著集齐 99 张指定口袋卡后触发的终极百题问答盛典，夺冠者获颁 № 000 支配者的祝福。",
+    canonNote: "云海之上的白石殿堂只向真正熟悉贪婪之岛的旅人敞开，连过考官五问便能见证传说中的终极礼遇。",
   },
   {
     id: "masadora_shop",
@@ -285,7 +287,7 @@ export const ISLAND_MAP_ACHIEVEMENTS: readonly IslandMapAchievementSpec[] = Obje
     id: "limeiro_quiz_scholar",
     glyphKind: "quiz",
     label: "利梅罗博学者",
-    detail: "在利梅罗城堡支配者问答盛典三题全对折桂",
+    detail: "在利梅罗城堡支配者问答盛典五题全对折桂",
     siteId: "limeiro_quiz",
     rewardCardId: "000",
     rewardStereo: true,
@@ -418,7 +420,7 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     avatarCardId: "083",
     openingLine: "安多奇拔有句老话叫「最初是石头」……可站上每日决赛台，真正的高手常在最后半拍张开五指。",
     drawLine: "漂亮！接得住我第一拍的人可不多——下一手我要收指变刃了！",
-    winAgainstPlayerLine: "只差一步就能抱走限定「真实之剑」！调整呼吸，随时再来挑战！",
+    winAgainstPlayerLine: "只差一步就能捧起今日冠军奖杯！调整呼吸，随时再来挑战！",
     loseToPlayerLine: "好一记果断的变招！今日安多奇拔八轮猜拳大会的冠军——属于你了！",
     tacticalTell: "嘴上说着「最初是石头」，可他的手腕轻放，随时准备舒展开五指。",
     insightNote: "念视微光闪过：首拍倾向张掌出「布」，若打平则会立刻收指换「剪刀」。",
@@ -481,7 +483,7 @@ export const DODGEBALL_ROUNDS: readonly DodgeballRoundSpec[] = Object.freeze([
   },
 ]);
 
-/* ---------- 3. Limeiro Castle Quiz Question Bank (3 Questions) ---------- */
+/* ---------- 3. Limeiro Castle Quiz Question Bank (24 Adventure & In-Game Questions) ---------- */
 
 export interface LimeiroQuizQuestion {
   id: string;
@@ -492,17 +494,176 @@ export interface LimeiroQuizQuestion {
 }
 
 export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
+  // --- A. 登岛启程与冒险常识 ---
   {
-    id: "q_antokiba_prize",
-    question: "在悬赏都市安多奇拔 9 月举办的「猜拳大会」中，官方头奖是哪一张指定口袋卡？",
+    id: "q_starter_toraemon",
+    question: "初登贪婪之岛拆开首包时，陪伴你开启「Book! 工作台」并靠四次元腹袋攒金币的伙伴卡是？",
     options: [
-      { id: "a", text: "№ 083 真实之剑" },
-      { id: "b", text: "№ 084 圣骑士的首饰" },
-      { id: "c", text: "№ 025 风险骰子" },
+      { id: "a", text: "№ 022 脱拉A梦" },
+      { id: "b", text: "№ 035 变色龙猫" },
+      { id: "c", text: "№ 060 失物速递" },
     ],
     answerId: "a",
-    explanation: "安多奇拔 9 月猜拳大会奖品为「083 真实之剑」（1 月双人拔河才是 084 圣骑士的首饰）。",
+    explanation: "登岛首包固定邂逅「№ 022 脱拉A梦」，放入 Book! 工作台即可随时间攒下金币份额。",
   },
+  {
+    id: "q_book_call",
+    question: "在贪婪之岛里，想要召唤随身集卡册查看指定口袋与出战页，必须喊出哪句口令？",
+    options: [
+      { id: "a", text: "「Gain!」" },
+      { id: "b", text: "「Book!」" },
+      { id: "c", text: "「Start!」" },
+    ],
+    answerId: "b",
+    explanation: "喊出「Book!」即可唤出集卡册，「Gain!」则是将卡片解除卡片化还原为实物。",
+  },
+  {
+    id: "q_masadora_shop",
+    question: "在贪婪之岛的众多城镇中，唯一能自由采购咒语卡与各类卡包的魔法都市是哪一座？",
+    options: [
+      { id: "a", text: "安多奇拔" },
+      { id: "b", text: "寿富拉比" },
+      { id: "c", text: "玛莎多拉" },
+    ],
+    answerId: "c",
+    explanation: "玛莎多拉是岛上的魔法商店之都，小杰与奇犽也在此买咒语卡并跟随比丝姬修行。",
+  },
+  {
+    id: "q_series_reward",
+    question: "在猎人通行证的「系列收藏」中，首次集齐任意一个系列的全部卡牌，会获得什么特别回馈？",
+    options: [
+      { id: "a", text: "获赠 1 张本系列全幅异画卡牌" },
+      { id: "b", text: "立刻把该系列卡牌全部清零重抽" },
+      { id: "c", text: "强制触发一次炸弹魔遭遇战" },
+    ],
+    answerId: "a",
+    explanation: "首次集齐任意系列全套卡牌，都会获赠 1 张该系列专属全幅异画，装入 Book! 还有主效果加成与双副词条槽。",
+  },
+  {
+    id: "q_blank_map_transform",
+    question: "持有「№ 100 空白岛屿地图」时，需要完成多少次岛屿旅途才能将羊皮纸描满、蜕变为「№ 101 详细岛屿地图」？",
+    options: [
+      { id: "a", text: "3 次旅途" },
+      { id: "b", text: "8 次旅途" },
+      { id: "c", text: "20 次旅途" },
+    ],
+    answerId: "b",
+    explanation: "带着空白岛屿地图走过 8 次岛屿旅途，地图便会完整显影为「№ 101 详细岛屿地图」，并大幅加快后续旅途推进。",
+  },
+  {
+    id: "q_accompany",
+    question: "旅途中想把同伴整队传送至去过的城市，或在猎人对决战前直接绕开对手，可以发动哪张咒语卡？",
+    options: [
+      { id: "a", text: "№ 1039 同行（Accompany）" },
+      { id: "b", text: "№ 1020 赝品（Fake）" },
+      { id: "c", text: "№ 1003 防壁（Defensive Wall）" },
+    ],
+    answerId: "a",
+    explanation: "「同行」既能带领同伴全员传送，也能在本游戏的猎人对决战前优雅绕开强劲对手。",
+  },
+
+  // --- B. Book! 工作台与秘宝连携 ---
+  {
+    id: "q_recycle_room",
+    question: "当「033 荷尔蒙饼干」「068 长老的精力增强药」等消耗品用空后，在 Book! 中该如何让空瓶慢慢恢复次数？",
+    options: [
+      { id: "a", text: "放进「№ 036 回收屋」逐步修复（或抽到重复卡补满）" },
+      { id: "b", text: "拖进商店直接折价销毁" },
+      { id: "c", text: "对着风险骰子连掷三次大凶" },
+    ],
+    answerId: "a",
+    explanation: "用尽的消耗品仍会保留在图鉴与卡册中，放入「№ 036 回收屋」即可随时间修复充能，抽到重复卡也会直接补满。",
+  },
+  {
+    id: "q_if_tv",
+    question: "将「№ 024 如果电视」放进 Book! 出战后，每次准备踏上岛屿旅途时会出现什么特别效果？",
+    options: [
+      { id: "a", text: "把所有卡包价格强制翻倍" },
+      { id: "b", text: "提前预告本轮频道类型，并允许每轮免费换台 1 次" },
+      { id: "c", text: "跳过所有奇遇直接回到登岛注册页" },
+    ],
+    answerId: "b",
+    explanation: "「如果电视」能提前切入频道预告（福缘/波折/猎人交锋），不满意时还能按遥控器免费换台一次。",
+  },
+  {
+    id: "q_chameleon_cat",
+    question: "在 Book! 出战编组中，「№ 035 变色龙猫」除了多提供 1 页容量外，还能复制哪一类伙伴的能力？",
+    options: [
+      { id: "a", text: "另一张出战的被动/光环类伙伴（不可复制工作台主动卡）" },
+      { id: "b", text: "商店货架上尚未解锁的立体全幅包" },
+      { id: "c", text: "对决中对手手里的任意咒语卡" },
+    ],
+    answerId: "a",
+    explanation: "变色龙猫兼具扩页与拟态之力，专门复制 Book! 中另一张出战被动/光环卡的效果，但不复制工作台主动卡。",
+  },
+  {
+    id: "q_levitation_stone",
+    question: "指定口袋卡「№ 080 浮游石」放进 Book! 出战后，在什么时候会让部分出战卡免占页数？",
+    options: [
+      { id: "a", text: "仅在午夜零点整的 1 分钟内" },
+      { id: "b", text: "白天日间时段（此时可轻盈托起额外出战卡）" },
+      { id: "c", text: "只有在钱包金币恰好为 0 时" },
+    ],
+    answerId: "b",
+    explanation: "「浮游石」随昼夜律动生效，日间能托起出战卡省出宝贵页数；入夜回落后则需留意出战页是否超页。",
+  },
+  {
+    id: "q_photo_studio",
+    question: "刚刚靠一次丰厚收获赚进一大笔金币，想在 Book! 工作台里把这笔高光收益按比例再复刻一次，要找哪张卡？",
+    options: [
+      { id: "a", text: "№ 056 回忆照相馆" },
+      { id: "b", text: "№ 004 美肌温泉" },
+      { id: "c", text: "№ 021 骷髅眼镜" },
+    ],
+    answerId: "a",
+    explanation: "「回忆照相馆」会记下你的近期单次高光金币收益，冷却就绪后即可按下快门按比例复刻入账。",
+  },
+  {
+    id: "q_luck_passbook",
+    question: "哪一张指定口袋卡会为你开启「奇运」累计条，令开包攒满 100 幸运时必出高阶或全幅异画？",
+    options: [
+      { id: "a", text: "№ 013 幸运存折" },
+      { id: "b", text: "№ 073 黑暗翡翠" },
+      { id: "c", text: "№ 060 失物速递" },
+    ],
+    answerId: "a",
+    explanation: "收录「№ 013 幸运存折」后便会唤醒奇运系统；每次开包持续累积幸运，触顶 100 时迎来高阶/全幅保底爆发。",
+  },
+  {
+    id: "q_book_overcapacity",
+    question: "当你在 Book! 出战页里放进了超过当前页数上限的卡牌，多出页数限制的末尾卡牌会处于什么状态？",
+    options: [
+      { id: "a", text: "自动升级为 SS 级全幅卡" },
+      { id: "b", text: "超页休眠暂未生效，调整回页数上限内即可重新激活" },
+      { id: "c", text: "立即被没收并扣除全部金币" },
+    ],
+    answerId: "b",
+    explanation: "Book! 会严格按当前可用页数激活前排卡牌，超出页数的末尾卡会标记为「超页未生效」，不会丢失卡牌。",
+  },
+  {
+    id: "q_lost_parcel",
+    question: "在 Book! 工作台中签收「№ 060 失物速递」的包裹时，可以在哪三种失物之间自由挑一件？",
+    options: [
+      { id: "a", text: "卡册遗失包裹、蜡封咒语卷轴、失落旅人钱袋" },
+      { id: "b", text: "石头、剪刀、布" },
+      { id: "c", text: "基础包、全幅包、立体全幅包" },
+    ],
+    answerId: "a",
+    explanation: "「失物速递」每份充能都允许你在找回低中阶未收录卡、拾回实用咒语卡或拆取金币酬谢之间按需三选一。",
+  },
+  {
+    id: "q_capricious_genie",
+    question: "在 Book! 工作台中向「№ 015 任性魔神」许愿时，他允许你在哪三大心愿方向中择一实现？",
+    options: [
+      { id: "a", text: "稀有卡包、指定卡牌、财富金币" },
+      { id: "b", text: "更改昵称、切换语言、重置存档" },
+      { id: "c", text: "增加对手血量、清空背包、跳过商店" },
+    ],
+    answerId: "a",
+    explanation: "魔神充能就绪后可任选卡包、缺失指定卡或含出战加成的金币礼金，是中后期补全图鉴的强力引擎。",
+  },
+
+  // --- C. 风险骰子、护符与猎人对决 ---
   {
     id: "q_risk_dice",
     question: "二十面体指定口袋卡「№ 025 风险骰子」上，一共有多少面大吉与多少面大凶？",
@@ -512,8 +673,65 @@ export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
       { id: "c", text: "18 面大吉、2 面大凶" },
     ],
     answerId: "b",
-    explanation: "风险骰子共有 19 面大吉与 1 面大凶——只要不掷到那一面大凶，好运便会接踵而至。",
+    explanation: "风险骰子共有 19 面大吉与 1 面大凶——只要避开那一面骷髅大凶，奇运便会节节攀升。",
   },
+  {
+    id: "q_paladin_necklace",
+    question: "把「№ 084 圣骑士的首饰」放进 Book! 生效后，在多利亚斯风险骰子与猎人对决中会触发哪两重护佑？",
+    options: [
+      { id: "a", text: "自动反弹风险骰子「大凶」，且对决「防壁」升级为「反射」" },
+      { id: "b", text: "让所有卡包永久免费且不再消耗金币" },
+      { id: "c", text: "让风险骰子变成 20 面全是大凶" },
+    ],
+    answerId: "a",
+    explanation: "圣骑士的首饰能化险为夷：投出大凶时自动弹开诅咒，还能在对决里将普通防壁强化为反制对手的反射。",
+  },
+  {
+    id: "q_dark_jade",
+    question: "尚未装备圣骑士的首饰时，哪张指定口袋卡能在你遭遇大凶厄运时「转凶为财」替你护航？",
+    options: [
+      { id: "a", text: "№ 073 黑暗翡翠" },
+      { id: "b", text: "№ 065 魔女的回春药" },
+      { id: "c", text: "№ 004 美肌温泉" },
+    ],
+    answerId: "a",
+    explanation: "「№ 073 黑暗翡翠」专门替佩戴者承受灾祸并将其转化为意外之财，是风险骰台的另一道保险。",
+  },
+  {
+    id: "q_secret_cloak",
+    question: "旅途中突然遭遇陌生猎人亮牌挑战，除了使用咒语卡「同行」，装备哪张指定口袋卡也能直接隐身绕开？",
+    options: [
+      { id: "a", text: "№ 095 秘密斗篷" },
+      { id: "b", text: "№ 083 真实之剑" },
+      { id: "c", text: "№ 022 脱拉A梦" },
+    ],
+    answerId: "a",
+    explanation: "把「№ 095 秘密斗篷」放入 Book! 出战，遭遇猎人时即可直接选择隐身绕开，零消耗避战。",
+  },
+  {
+    id: "q_defensive_wall",
+    question: "进入猎人对决回合后，想要立刻挡下对手的下一次抢夺或攻击，应该从手牌里施放哪张咒语卡？",
+    options: [
+      { id: "a", text: "№ 1003 防壁" },
+      { id: "b", text: "№ 1005 磁力" },
+      { id: "c", text: "№ 1031 解析" },
+    ],
+    answerId: "a",
+    explanation: "「防壁」是猎人对决中最稳妥的防御咒语，若 Book! 中还激活了 084 圣骑士的首饰，更会升级为「反射」。",
+  },
+  {
+    id: "q_insight_buff",
+    question: "在安多奇拔每日猜拳大会中，想要一路过关斩将登上今日拳王宝座，需要连续击败几位对手？",
+    options: [
+      { id: "a", text: "3 位对手" },
+      { id: "b", text: "5 位对手" },
+      { id: "c", text: "8 位对手（预赛直至决赛）" },
+    ],
+    answerId: "c",
+    explanation: "安多奇拔每日猜拳大会共有 8 轮淘汰赛，持有「1015 念视」或「011 黄金天秤」还能洞察各位对手的出招习惯！",
+  },
+
+  // --- D. 贪婪之岛原著与地标秘闻 ---
   {
     id: "q_truth_sword_rule",
     question: "按照卡片设定，手持「№ 083 真实之剑」如果一刀斩中了『真实之物』，会发生什么？",
@@ -526,37 +744,26 @@ export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
     explanation: "真实之剑专斩虚假之物；若误斩真实之物，剑刃会立刻碎裂并在归鞘 1 天后再生。",
   },
   {
+    id: "q_soufrabi_dodgeball_rule",
+    question: "在港城寿富拉比的灯塔躲避球场挑战守关人磊札时，面对飞来的各类念力球该如何破局反杀？",
+    options: [
+      { id: "a", text: "站原地不动硬吃所有红紫魔球" },
+      { id: "b", text: "走位与瞬步躲开红紫魔球，迎击金色机会球接杀反轰" },
+      { id: "c", text: "对着球场大喊「Book!」把排球收进卡册" },
+    ],
+    answerId: "b",
+    explanation: "红/紫魔球需要灵活走位或瞬步闪避，只有迎上发光的金色机会球才能完美接杀并反轰磊札！",
+  },
+  {
     id: "q_angel_breath",
-    question: "在贪婪之岛中，连致命伤势或不治之症都能一口气治愈的 SS 级神卡是？",
+    question: "在贪婪之岛中，传说只现身一次、一口愈息就能治愈致命伤势与不治之症的 SS 级神卡是？",
     options: [
       { id: "a", text: "№ 017 大天使的气息" },
-      { id: "b", text: "№ 065 魔女的返老还童药" },
+      { id: "b", text: "№ 065 魔女的回春药" },
       { id: "c", text: "№ 004 美肌温泉" },
     ],
     answerId: "a",
     explanation: "№ 017「大天使的气息」只现身一次，一口愈息即可治愈一切致命伤与绝症。",
-  },
-  {
-    id: "q_accompany",
-    question: "想要把身边的同伴整队一起传送到曾去过的城市或见过的玩家身边，应使用哪张咒语卡？",
-    options: [
-      { id: "a", text: "№ 1039 同行（Accompany）" },
-      { id: "b", text: "№ 1020 赝作（Fake）" },
-      { id: "c", text: "№ 1003 防壁（Defensive Wall）" },
-    ],
-    answerId: "a",
-    explanation: "「同行」可带领半径内的同伴全员传送，也是原著中集结 15 人挑战磊札的关键咒语。",
-  },
-  {
-    id: "q_book_call",
-    question: "在贪婪之岛里，想要召唤出随身集卡册查看指定口袋与自由口袋，必须喊出哪句口令？",
-    options: [
-      { id: "a", text: "「Gain!」" },
-      { id: "b", text: "「Book!」" },
-      { id: "c", text: "「Start!」" },
-    ],
-    answerId: "b",
-    explanation: "喊出「Book!」即可唤出集卡册，「Gain!」则是将卡片解除卡片化还原为实物。",
   },
 ]);
 
@@ -638,6 +845,7 @@ export interface MinigameSiteRecord {
 export interface IslandMapState {
   unlocked: boolean;
   unlockedAt: number | null;
+  gateVersion: number;
   unlockedSites: string[];
   achievements: string[];
   rps: IslandMapRpsStats;
@@ -648,6 +856,7 @@ export function createEmptyIslandMapState(): IslandMapState {
   return {
     unlocked: false,
     unlockedAt: null,
+    gateVersion: ISLAND_MAP_GATE_VERSION,
     unlockedSites: [],
     achievements: [],
     rps: {
@@ -732,9 +941,12 @@ function normalizeGenericMatch(
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
   const status = obj.status === "champion" || obj.status === "eliminated" ? obj.status : "active";
-  const totalRounds = Math.max(1, Math.min(5, int(obj.totalRounds, 3)));
+  const totalRounds = Math.max(
+    1,
+    Math.min(8, int(obj.totalRounds, siteId === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)),
+  );
   const round = Math.max(1, Math.min(totalRounds, int(obj.round, 1)));
-  const questionIds = Array.isArray(obj.questionIds) ? obj.questionIds.map(String).slice(0, 5) : [];
+  const questionIds = Array.isArray(obj.questionIds) ? obj.questionIds.map(String).slice(0, 8) : [];
   const history = Array.isArray(obj.history)
     ? obj.history
         .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === "object"))
@@ -805,6 +1017,7 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
   return {
     unlocked,
     unlockedAt: obj.unlockedAt == null ? null : Math.max(0, int(obj.unlockedAt, 0)),
+    gateVersion: Math.max(0, int(obj.gateVersion, 0)),
     unlockedSites,
     achievements,
     rps: {
@@ -828,6 +1041,7 @@ export function unlockIslandMapState(
   const state = normalizeIslandMapState(raw);
   const wasUnlocked = state.unlocked;
   state.unlocked = true;
+  state.gateVersion = Math.max(state.gateVersion, ISLAND_MAP_GATE_VERSION);
   if (!wasUnlocked || !state.unlockedAt) state.unlockedAt = Math.max(0, int(now, Date.now()));
   if (!state.unlockedSites.includes("masadora_shop")) state.unlockedSites.push("masadora_shop");
   if (!siteId || siteId === "all") {
@@ -836,6 +1050,68 @@ export function unlockIslandMapState(
     }
   } else if (VALID_SITE_IDS.has(siteId) && !state.unlockedSites.includes(siteId)) {
     state.unlockedSites.push(siteId);
+  }
+  return state;
+}
+
+/**
+ * One-time gate reconciliation for legacy saves (gateVersion < 2) where owning
+ * #101 Detailed Map previously auto-unlocked all 4 minigame sites without
+ * triggering their story/journey events. Preserves any site the player has
+ * already played, won, earned an achievement on, or unlocked via its story.
+ */
+export function reconcileIslandMapGate(
+  raw: unknown,
+  { completedMainStoryIds = [] }: { completedMainStoryIds?: readonly string[] } = {},
+): IslandMapState {
+  const state = normalizeIslandMapState(raw);
+  if (state.gateVersion >= ISLAND_MAP_GATE_VERSION) return state;
+
+  const doneStories = new Set((completedMainStoryIds || []).map(String));
+  const earned = new Set(state.achievements);
+  const hadAllBlanketUnlock = MAP_MINIGAME_SITE_IDS.every((id) => state.unlockedSites.includes(id));
+
+  const keptSites: string[] = [];
+  for (const sid of MAP_MINIGAME_SITE_IDS) {
+    if (!state.unlockedSites.includes(sid)) continue;
+    let keep = false;
+    if (sid === "antokiba_rps") {
+      keep =
+        doneStories.has("story_antokiba_rps") ||
+        earned.has("antokiba_rps_champion") ||
+        state.rps.matchesPlayed > 0 ||
+        state.rps.championships > 0 ||
+        Boolean(state.rps.activeMatch);
+    } else if (sid === "soufrabi_dodgeball") {
+      const rec = state.minigames.soufrabi_dodgeball;
+      keep =
+        doneStories.has("story_soufrabi_dodgeball") ||
+        earned.has("soufrabi_dodgeball_king") ||
+        Boolean(rec && (rec.plays > 0 || rec.wins > 0 || rec.activeMatch));
+    } else if (sid === "limeiro_quiz") {
+      const rec = state.minigames.limeiro_quiz;
+      keep =
+        doneStories.has("story_limeiro_quiz") ||
+        earned.has("limeiro_quiz_scholar") ||
+        Boolean(rec && (rec.plays > 0 || rec.wins > 0 || rec.activeMatch));
+    } else if (sid === "dorias_casino") {
+      const rec = state.minigames.dorias_casino;
+      keep =
+        !hadAllBlanketUnlock ||
+        earned.has("dorias_lucky_roller") ||
+        Boolean(rec && (rec.plays > 0 || rec.wins > 0 || rec.activeMatch));
+    }
+    if (keep) keptSites.push(sid);
+  }
+
+  state.gateVersion = ISLAND_MAP_GATE_VERSION;
+  if (keptSites.length > 0) {
+    state.unlocked = true;
+    state.unlockedSites = ["masadora_shop", ...keptSites];
+  } else {
+    state.unlocked = false;
+    state.unlockedAt = null;
+    state.unlockedSites = [];
   }
   return state;
 }
@@ -1032,7 +1308,7 @@ export function isGenericMinigameSiteId(id: string): id is Exclude<MapMinigameSi
   return (GENERIC_SITE_IDS as readonly string[]).includes(id);
 }
 
-function pickQuizQuestionIds(random: () => number): string[] {
+function pickQuizQuestionIds(random: () => number, count = LIMEIRO_QUIZ_ROUNDS): string[] {
   const pool = LIMEIRO_QUIZ_BANK.map((q) => q.id);
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.min(0.999999, Math.max(0, Number(random()) || 0)) * (i + 1));
@@ -1040,7 +1316,7 @@ function pickQuizQuestionIds(random: () => number): string[] {
     pool[i] = pool[j];
     pool[j] = tmp;
   }
-  return pool.slice(0, 3);
+  return pool.slice(0, Math.min(pool.length, Math.max(1, count)));
 }
 
 export function startMapMinigameMatch(
@@ -1050,13 +1326,14 @@ export function startMapMinigameMatch(
 ): { state: IslandMapState; match: GenericMinigameMatch } {
   const state = unlockIslandMapState(raw, now, siteId);
   const prev = state.minigames[siteId] || { wins: 0, plays: 0, activeMatch: null };
+  const totalRounds = siteId === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3;
   const match: GenericMinigameMatch = {
     siteId,
     status: "active",
     round: 1,
-    totalRounds: 3,
+    totalRounds,
     shieldAvailable: siteId === "dorias_casino",
-    questionIds: siteId === "limeiro_quiz" ? pickQuizQuestionIds(random) : [],
+    questionIds: siteId === "limeiro_quiz" ? pickQuizQuestionIds(random, totalRounds) : [],
     history: [],
     startedAt: Math.max(0, int(now, Date.now())),
     finishedAt: null,

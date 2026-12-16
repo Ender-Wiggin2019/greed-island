@@ -124,6 +124,7 @@ import {
   normalizeIslandMapState,
   playAntokibaRpsRound,
   playMapMinigameStep,
+  reconcileIslandMapGate,
   startAntokibaRpsMatch,
   startMapMinigameMatch,
   unlockIslandMapState,
@@ -429,10 +430,9 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
   bookState.storyPackCounter = Math.max(0, int(raw?.storyPackCounter ?? bookState.storyPackCounter));
   bookState.blankMapProgress = Math.max(0, int(raw?.blankMapProgress ?? bookState.blankMapProgress));
   bookState.blankMapCompleted = Boolean(raw?.blankMapCompleted ?? bookState.blankMapCompleted);
-  bookState.islandMap = normalizeIslandMapState(raw?.islandMap ?? bookState.islandMap);
-  if (owned.has("101") && !bookState.islandMap.unlocked) {
-    bookState.islandMap = unlockIslandMapState(bookState.islandMap, now, "all");
-  }
+  bookState.islandMap = reconcileIslandMapGate(raw?.islandMap ?? bookState.islandMap, {
+    completedMainStoryIds: bookState.eventGauge?.completedMainStoryIds || [],
+  });
   bookState.villagerHealed = Boolean(raw?.villagerHealed ?? bookState.villagerHealed);
   bookState.discoveredEggs = Array.from(
     new Set(
