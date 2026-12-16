@@ -54,25 +54,25 @@ registerDict({
   // =========================================================================
   // 2. src/domain/widgets-engine.ts — Master Egg Awakened Buffs
   // =========================================================================
-  "极限体魄 · 冷却 -25%": { ja: "極限の肉体 · CD -25%", en: "Peak Physique · Cooldown -25%" },
-  "破壳觉醒：全书出战卡冷却时间缩短 25%": {
-    ja: "孵化覚醒：Book! 編成カードのクールダウン時間 -25%",
-    en: "Hatched Awakening: Reduces cooldown of all active Book! cards by 25%",
+  "极限体魄 · 冷却 -20%": { ja: "極限の肉体 · CD -20%", en: "Peak Physique · Cooldown -20%" },
+  "破壳觉醒：全书出战卡冷却时间缩短 20%": {
+    ja: "孵化覚醒：Book! 編成カードのクールダウン時間 -20%",
+    en: "Hatched Awakening: Reduces cooldown of all active Book! cards by 20%",
   },
-  "灵感之眼 · 异画 +35%": { ja: "閃きの瞳 · フルアート +35%", en: "Muse's Eye · Full Art +35%" },
-  "破壳觉醒：全幅异画卡的主效果加成升至 +35%": {
-    ja: "孵化覚醒：フルアートカードのメイン効果ボーナスが +35% に上昇",
-    en: "Hatched Awakening: Raises Full Art cards' primary effect bonus to +35%",
+  "灵感之眼 · 异画 +25%": { ja: "閃きの瞳 · フルアート +25%", en: "Muse's Eye · Full Art +25%" },
+  "破壳觉醒：全幅异画卡的主效果加成升至 +25%": {
+    ja: "孵化覚醒：フルアートカードのメイン効果ボーナスが +25% に上昇",
+    en: "Hatched Awakening: Raises Full Art cards' primary effect bonus to +25%",
   },
   "议会特权 · 容量 +2 页": { ja: "議会特権 · 容量 +2 ページ", en: "Council Privilege · +2 Pages" },
   "破壳觉醒：Book! 容量额外增加 2 页": {
     ja: "孵化覚醒：Book! のページ容量が追加で +2 ページ",
     en: "Hatched Awakening: Increases Book! capacity by +2 pages",
   },
-  "共鸣乐章 · 右邻 +35%": { ja: "共鳴楽章 · 右隣 +35%", en: "Resonant Aria · Right Neighbor +35%" },
-  "破壳觉醒：右侧紧邻 1 张卡的数值效果提升 35%": {
-    ja: "孵化覚醒：右隣 1 枚のカードの数値効果が +35% 上昇",
-    en: "Hatched Awakening: Boosts the numerical effect of the card directly to the right by 35%",
+  "共鸣乐章 · 右邻 +25%": { ja: "共鳴楽章 · 右隣 +25%", en: "Resonant Aria · Right Neighbor +25%" },
+  "破壳觉醒：右侧紧邻 1 张卡的数值效果提升 25%": {
+    ja: "孵化覚醒：右隣 1 枚のカードの数値効果が +25% 上昇",
+    en: "Hatched Awakening: Boosts the numerical effect of the card directly to the right by 25%",
   },
   "黄金航线 · 旅途 +40%": { ja: "黄金航路 · 旅路 +40%", en: "Golden Airway · Journey +40%" },
   "破壳觉醒：岛屿旅途进度推进速度提升 40%": {
@@ -383,9 +383,9 @@ registerDict({
     ja: "配置換えと旅路で大金を産む。条件を満たせばパック券にも。受取で旅路は進まない",
     en: "Move slots and run journeys for huge payouts; claiming does not advance Journey",
   },
-  "挪位跑旅途攒赏金（倍率平滑折算，按购包返奖额度分批领）；满印记换指定包券，领取不推进旅途": {
-    ja: "位置替えと旅路で賞金を蓄積（倍率は緩やかに換算・パック購入の還元枠で分割受取）。刻印満タンで指定パック券と交換可、受取で旅路は進まない",
-    en: "Move slots & run journeys to bank bounties (smoothed multiplier scaling; paid out from paid-pack return allowance). Full stamps grant a Specified voucher; claiming won't advance Journey",
+  "挪位跑旅途攒赏金，买包后按返奖额度领取；满印记换指定包券，领取不推进旅途": {
+    ja: "位置替えと旅路で賞金を蓄積し、パック購入の還元枠で受取。刻印満タンで指定パック券と交換可、受取で旅路は進まない",
+    en: "Move slots & run journeys to bank bounties, claimed from paid-pack return allowance. Full stamps grant a Specified voucher; claiming won't advance Journey",
   },
   "孤独的蓝宝石": { ja: "孤独なサファイヤ", en: "Lonely Sapphire" },
   "孤独蓝宝石": { ja: "孤独なサファイヤ", en: "Lonely Sapphire" },
@@ -534,25 +534,25 @@ registerDict({
     ja: "デュエル 1 ターン目、相手が気まぐれに陥りランダムにカードを出す",
     en: "Confuses the opponent on Turn 1 of duels, forcing a random card play",
   },
-  "不占页，可垫在 1 张【生物】卡下使其效果提升 25%": {
-    ja: "ページ消費 0。【生物】カード 1 枚の下に敷くと効果を +25% 強化",
-    en: "Costs 0 pages; tuck beneath 1 [Creature] card to boost its effect by 25%",
+  "不占页，可垫在 1 张【生物】卡下使其效果提升 20%～30%": {
+    ja: "ページ消費 0。【生物】カード 1 枚の下に敷くと効果を +20%〜+30% 強化",
+    en: "Costs 0 pages; tuck beneath 1 [Creature] card to boost its effect by 20%–30%",
   },
   "对决中施放偷牌咒语时，可在对方口袋里自选 1 张": {
     ja: "デュエルで奪取系呪文を使う際、相手のポケットから好きな 1 枚を選べる",
     en: "Lets you hand-pick 1 card from your rival's pocket when casting steal spells",
   },
-  "全书定时产出与长蓄力速度 ×1.5，离线储存上限翻倍": {
-    ja: "Book! の定期産出と長期チャージ速度 ×1.5、オフライン保管上限が 2 倍",
-    en: "Timed output & sanctuary speed ×1.5; doubles offline storage cap",
+  "全书定时产出与长蓄力速度 +35%，离线储存上限翻倍": {
+    ja: "Book! の定期産出と長期チャージ速度 +35%、オフライン保管上限が 2 倍",
+    en: "Timed output & sanctuary speed +35%; doubles offline storage cap",
   },
-  "使右侧 2 张卡牌的数值效果提升 50%": {
-    ja: "右側 2 枚のカードの数値効果を +50% 強化",
-    en: "Boosts the numerical effects of the next 2 cards to the right by 50%",
+  "使右侧 2 张卡牌的数值效果提升 30%～40%": {
+    ja: "右側 2 枚のカードの数値効果を +30%〜+40% 強化",
+    en: "Boosts the numerical effects of the next 2 cards to the right by 30%–40%",
   },
-  "歌声祝福：全书秘宝的金币收益提升 +20%～+50%": {
-    ja: "歌声の祝福：Book! 全体のコイン収益を +20%〜+50% 強化",
-    en: "Song Blessing: Boosts all Book! Coin income by +20% to +50%",
+  "歌声祝福：全书秘宝的金币收益提升 +20%～+28%": {
+    ja: "歌声の祝福：Book! 全体のコイン収益を +20%〜+28% 強化",
+    en: "Song Blessing: Boosts all Book! Coin income by +20% to +28%",
   },
   "极速进化：拆包时未收录新卡的出现率提升 ×1.4～×2.0": {
     ja: "急速進化：パック開封時の未収録カード出現重みを ×1.4〜×2.0 強化",
@@ -570,21 +570,21 @@ registerDict({
     ja: "Book! 容量 +2 ページ、さらにデュエル中にコイン袋を盗難から守る",
     en: "Adds +2 Book! pages and shields your Coin purse from theft in duels",
   },
-  "使右侧紧邻的主动秘宝有 30%～65% 概率额外触发 1 次": {
-    ja: "右隣のアクティブアイテムが 30%〜65% の確率でもう 1 回追加発動",
-    en: "Gives the active card directly to the right a 30%–65% chance to trigger twice",
+  "使右侧紧邻的主动秘宝有 25%～45% 概率额外触发 1 次": {
+    ja: "右隣のアクティブアイテムが 25%〜45% の確率でもう 1 回追加発動",
+    en: "Gives the active card directly to the right a 25%–45% chance to trigger twice",
   },
-  "占 2 页，使右侧紧邻 1 张卡的时间流速变为 3 倍": {
-    ja: "2 ページ消費。右隣 1 枚のカードの時間経過速度を 3 倍にする",
-    en: "Costs 2 pages; triples time flow for the card directly to the right",
+  "占 2 页，使右侧紧邻 1 张卡的时间流速变为 2 倍": {
+    ja: "2 ページ消費。右隣 1 枚のカードの時間経過速度を 2 倍にする",
+    en: "Costs 2 pages; doubles time flow for the card directly to the right",
   },
   "遭遇负面惩罚、大凶或受损时，将灾祸转嫁为横财": {
     ja: "ペナルティ・大凶・損害を受けたとき、災いをそらして思わぬコインへ変える",
     en: "Turns penalties, Great Curses, and losses into unexpected windfalls",
   },
-  "左侧每多 1 张出战卡，右侧紧邻卡的效果 +15%～+30%，最多计入 8 张": {
-    ja: "左側の編成カード 1 枚につき、右隣のカード効果 +15%〜+30%（最大 8 枚）",
-    en: "Boosts the right neighbor by +15%–+30% per active card to the left (up to 8)",
+  "左侧每多 1 张出战卡，右侧紧邻卡的效果 +10%～+14%，最多计入 8 张": {
+    ja: "左側の編成カード 1 枚につき、右隣のカード効果 +10%〜+14%（最大 8 枚）",
+    en: "Boosts the right neighbor by +10%–+14% per active card to the left (up to 8)",
   },
   "岛屿事件全部升级为高回报变色奇遇，盛产包券与珍品": {
     ja: "島のイベントが高報酬の変色奇遇に昇格し、パック券や珍品が出やすくなる",
@@ -602,9 +602,9 @@ registerDict({
     ja: "ページ消費 0。右隣 1 枚のページ消費を 0 にする（日中 07:00–19:00 は 2 枚）",
     en: "Costs 0 pages and floats 1 card to its right for free (2 cards during 07:00–19:00)",
   },
-  "增强右侧【宝石】的效果，按图鉴总数提高全书产金，最多 +100%": {
-    ja: "右側の【宝石】効果を強化し、図鑑収録数に応じて Book! 産出コイン最大 +100%",
-    en: "Powers up [Gem] cards to its right and boosts Book! Coin income by Binder total (up to +100%)",
+  "增强右侧【宝石】的效果，按图鉴总数提高全书产金，最多 +48%": {
+    ja: "右側の【宝石】効果を強化し、図鑑収録数に応じて Book! 産出コイン最大 +48%",
+    en: "Powers up [Gem] cards to its right and boosts Book! Coin income by Binder total (up to +48%)",
   },
   "对决被偷袭时反抢最稀有 1 卡并震晕对手，破绽时直接反杀": {
     ja: "デュエルで奇襲された際、相手の最高レア 1 枚を奪い返してスタン（隙ありなら即撃破）",
@@ -1184,13 +1184,13 @@ registerDict({
     en: "Finished a feast at Virtual Restaurant—explorer supplement advances Journey by +35!",
   },
   "旅途 +35": { ja: "旅路 +35", en: "Journey +35" },
-  "营养加速 · 产速 +40%": { ja: "栄養ブースト · 産速 +40%", en: "Nutrient Rush · Speed +40%" },
-  "15 分钟内全场卡片产速 +40%": { ja: "15分間、全カードの産出速度 +40%", en: "+40% card production speed for 15 min" },
-  "虚拟餐厅享完大餐，15 分钟全场产速 +40%！": {
-    ja: "バーチャルレストランで満腹！15分間、全カードの産出速度 +40%！",
-    en: "Finished a feast at Virtual Restaurant—+40% production speed for 15 minutes!",
+  "营养加速 · 产速 +30%": { ja: "栄養ブースト · 産速 +30%", en: "Nutrient Rush · Speed +30%" },
+  "15 分钟内全场卡片产速 +30%": { ja: "15分間、全カードの産出速度 +30%", en: "+30% card production speed for 15 min" },
+  "虚拟餐厅享完大餐，15 分钟全场产速 +30%！": {
+    ja: "バーチャルレストランで満腹！15分間、全カードの産出速度 +30%！",
+    en: "Finished a feast at Virtual Restaurant—+30% production speed for 15 minutes!",
   },
-  "产速 +40%": { ja: "産速 +40%", en: "Speed +40%" },
+  "产速 +30%": { ja: "産速 +30%", en: "Speed +30%" },
   "请选择 Book! 中一张短周期秘宝卡进行立体拍摄。": {
     ja: "立体撮影する短周期アイテムカードを Book! から 1 枚選んでください。",
     en: "Select a short-cycle item card in your Book! to photograph.",
@@ -2241,6 +2241,14 @@ registerDict({
   "记忆码格式无效，应以 GI1- 开头。": {
     ja: "メモリーコードの形式が無効です。GI1- で始まるコードを入力してください。",
     en: "Invalid Memory Code format—it must start with GI1-.",
+  },
+  "记忆码格式无效，应以 GI2- 或 GI1- 开头。": {
+    ja: "メモリーコードの形式が無効です。GI2- または GI1- で始まるコードを入力してください。",
+    en: "Invalid Memory Code format—it must start with GI2- or GI1-.",
+  },
+  "记忆码压缩数据受损，无法解析。": {
+    ja: "メモリーコードの圧縮データが破損しているため読み取れません。",
+    en: "Memory Code compressed payload is corrupted and cannot be decoded.",
   },
   "记忆码包含非法字符，请检查是否完整复制。": {
     ja: "メモリーコードに無効な文字が含まれています。正しくコピーされているかご確認ください。",

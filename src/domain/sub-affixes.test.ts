@@ -44,10 +44,10 @@ test("exactly 7 scarce A/S/SS sub-affixes exist with finalized v6 values", () =>
       assert.ok(desc.text.length > 0 && desc.text.length <= 22);
     }
   }
-  // Verify exact user-requested numbers: amplify 10/25/50, insight +50%/+75%/x2, fortune 5/10/25%
+  // Verify restrained amplify 10/18/28, insight +50%/+75%/x2, fortune 5/10/25%
   assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] }).amplifyMult, 1.1);
-  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "S" }], equipped: ["amplify"] }).amplifyMult, 1.25);
-  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] }).amplifyMult, 1.5);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "S" }], equipped: ["amplify"] }).amplifyMult, 1.18);
+  assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] }).amplifyMult, 1.28);
 
   assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "insight", rank: "A" }], equipped: ["insight"] }).growthMult, 1.5);
   assert.equal(evaluateCardSubAffixMods({ unlocked: [{ id: "insight", rank: "S" }], equipped: ["insight"] }).growthMult, 1.75);
@@ -64,7 +64,7 @@ test("exactly 7 scarce A/S/SS sub-affixes exist with finalized v6 values", () =>
     false,
     { forceMaxRank: true },
   );
-  assert.equal(cookieBoosted.amplifyMult, 1.5);
+  assert.equal(cookieBoosted.amplifyMult, 1.28);
 });
 
 test("normal pull stays blank 72% of the time; full-art pull always awakens an A/S/SS sub-affix", () => {
@@ -86,7 +86,7 @@ test("copy-based growth (1/2/5/10, full-art = 3 copies) & lossless XP migrations
   assert.equal(DUPLICATE_NORMAL_COPIES, 1);
   assert.equal(DUPLICATE_ALT_COPIES, 3);
   assert.equal(CARD_GROWTH_VERSION, 2);
-  assert.equal(FULL_ART_PRIMARY_BOOST, 0.2);
+  assert.equal(FULL_ART_PRIMARY_BOOST, 0.15);
 
   // Regular dex has 166 cards; 4 GM cards hidden separately
   assert.equal(REGULAR_DEX_CARDS.length, 166);
@@ -126,7 +126,7 @@ test("copy-based growth (1/2/5/10, full-art = 3 copies) & lossless XP migrations
   assert.ok(card);
   const primary = buildPrimaryAffixSummary(card, { level: 3, hasAltArt: true });
   assert.equal(primary.name, card.name);
-  assert.equal(primary.altBoostMultiplier, 1.2);
+  assert.equal(primary.altBoostMultiplier, 1.15);
 });
 
 test("merge and aggregate modifiers for expand/amplify/haste/capacity/insight/wander/fortune", () => {

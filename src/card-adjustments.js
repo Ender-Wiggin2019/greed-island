@@ -73,6 +73,18 @@ function deepFreeze(value) {
  */
 export const CARD_ADJUSTMENT_RELEASES = Object.freeze([
   freezeRelease({
+    id: "2026-12-16-system-direct-payout",
+    date: "2026-12-16",
+    title: "取消高额平滑，产金所见即所得",
+    kind: "system",
+    cardIds: [],
+    before: "定时产金超过阈值或连续收获时触发对数平滑折算",
+    after: "取消连续收获与高额平滑折算，产金按卡面倍率全额实领；保留左到右乘算，克制高级成长与倍率上限",
+    note: "所有产金卡 1 级下限保持不变，升满级与叠乘增幅更平稳，界面不再显示平滑折算提示。",
+    popupEligible: false,
+    tags: ["系统", "金币", "乘算"],
+  }),
+  freezeRelease({
     id: "2026-12-15-system-card-growth",
     date: "2026-12-15",
     title: "卡牌经验与风险骰子",

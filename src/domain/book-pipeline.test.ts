@@ -15,7 +15,7 @@ test("overflow cards do not emit auras or make an invalid layout appear within b
 });
 
 test("strict left-to-right chaining: 048 -> 001 -> 049 amplifies 001 first, then stacks onto 049 without recursion", () => {
-  // Correct order: 048 (right 2 +50%) -> 001 (right creatures +100%) -> 049 (creature)
+  // Correct order: 048 (right 2 +30%) -> 001 (right creatures +100%) -> 049 (creature)
   const forward = evaluateBookPipeline({
     deck: ["048", "001", "049"],
     basePages: 5,
@@ -26,9 +26,9 @@ test("strict left-to-right chaining: 048 -> 001 -> 049 amplifies 001 first, then
   const s049 = forward.byCardId.get("049")!;
 
   assert.equal(s048.effectiveMult, 1);
-  assert.equal(s001.effectiveMult, 1.5); // +50% from 048
-  // 049 gets ×1.5 (from 048) × (1 + 1.0 * 1.5 = 2.5 from boosted 001) = 3.75!
-  assert.equal(s049.effectiveMult, 3.75);
+  assert.equal(s001.effectiveMult, 1.3); // +30% from 048
+  // 049 gets ×1.3 (from 048) × (1 + 1.0 * 1.3 = 2.3 from boosted 001) = 2.99!
+  assert.equal(s049.effectiveMult, 2.99);
   assert.ok(forward.auraLinks.length >= 3);
 
   // Reversed order: 049 -> 001 -> 048 (nothing is to the right of 048 or 001)
@@ -50,7 +50,7 @@ test("074 counts at most eight active cards to its left in an expanded layout", 
   ]));
   const result = evaluateBookPipeline({ deck, basePages: 6, v5Affixes });
   assert.equal(result.overCapacity, false);
-  assert.equal(result.byCardId.get("022")?.effectiveMult, 2.2);
+  assert.equal(result.byCardId.get("022")?.effectiveMult, 1.8);
 });
 
 test("035 变色龙猫 gives fixed +1 expansion, copies primary effect strictly forward, never recurses", () => {
@@ -63,9 +63,9 @@ test("035 变色龙猫 gives fixed +1 expansion, copies primary effect strictly 
   assert.equal(res.byCardId.get("035")!.pageCost, 0);
   assert.equal(res.byCardId.get("035")!.bonusPages, 1);
   assert.equal(res.totalCapacity, 4);
-  // 035 gets +50% from 048 -> 1.5; then 035 emits copied 048 (+50% * 1.5 = +75%) to 049
-  // 049 gets 1.5 (from 048) * 1.75 (from 035) = 2.625!
-  assert.equal(res.byCardId.get("049")!.effectiveMult, 2.625);
+  // 035 gets +30% from 048 -> 1.3; then 035 emits copied 048 (+30% * 1.3 = +39%) to 049
+  // 049 gets 1.3 (from 048) * 1.39 (from 035) = 1.807!
+  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.807);
 });
 
 test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) and never mimics workbench widgets", () => {
@@ -97,7 +97,7 @@ test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) an
     v5Affixes: { "049": { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] } },
   });
   assert.equal(ruler.byCardId.get("049")!.effectiveLevel, 3);
-  assert.equal(ruler.byCardId.get("049")!.subMods.amplifyMult, 1.5); // A -> S -> SS (+50%)
+  assert.equal(ruler.byCardId.get("049")!.subMods.amplifyMult, 1.28); // A -> S -> SS (+28%)
 
   // 030 愿望软垫 copied by 035 stacks a second cushion boost on the attached creature
   const cushion = evaluateBookPipeline({
@@ -106,7 +106,7 @@ test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) an
     basePages: 4,
     widgets: { "035": { cardId: "035", targetCardId: "030" } },
   });
-  assert.equal(cushion.byCardId.get("049")!.effectiveMult, Number((1.25 * 1.25).toFixed(3)));
+  assert.equal(cushion.byCardId.get("049")!.effectiveMult, Number((1.2 * 1.2).toFixed(3)));
 
   // Legacy/invalid workbench target (e.g., 022 脱拉A梦) and workbench left neighbor are cleanly ignored
   const workbenchOnly = evaluateBookPipeline({
@@ -180,19 +180,19 @@ test("079 彩虹钻石 shares left neighbor sub-affixes to right neighbor withou
     altCardIds: ["022"],
   });
   const s046 = res.byCardId.get("046")!;
-  assert.equal(s046.subMods.amplifyMult, 1.5);
-  assert.equal(s046.subMods.hasteMult, 1.35);
-  assert.equal(s046.effectiveMult, 1.5);
+  assert.equal(s046.subMods.amplifyMult, 1.28);
+  assert.equal(s046.subMods.hasteMult, 1.25);
+  assert.equal(s046.effectiveMult, 1.28);
 });
 
-test("030 愿望软垫 occupies 0 pages and boosts attached creature by +25%", () => {
+test("030 愿望软垫 occupies 0 pages and boosts attached creature by +20%", () => {
   const res = evaluateBookPipeline({
     deck: ["030", "049"],
     cushionTargetId: "049",
     basePages: 3,
   });
   assert.equal(res.byCardId.get("030")!.pageCost, 0);
-  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.25);
+  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.2);
 });
 
 test("500-permutation Fuzz: high-coupling aura/copy/gem/cushion decks never recurse, NaN, or break left-to-right invariant", () => {

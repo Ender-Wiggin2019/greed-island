@@ -1357,7 +1357,7 @@ registerDict({
   "前菜·{item}": { ja: "前菜・{item}", en: "Starter: {item}" },
   "主菜·{item}": { ja: "主菜・{item}", en: "Main: {item}" },
   "疾风营养剂": { ja: "疾風サプリ", en: "Gale Supplement" },
-  "15 分钟全场产速 +40%": { ja: "15分間 全体の生成速度 +40%", en: "+40% global speed for 15 min" },
+  "15 分钟全场产速 +30%": { ja: "15分間 全体の生成速度 +30%", en: "+30% global speed for 15 min" },
   "成长营养剂": { ja: "成長サプリ", en: "Growth Supplement" },
   "指定 1 卡 +1 张突破进度": { ja: "指定カード1枚に成長進捗 +1", en: "+1 growth EXP to chosen card" },
   "探索营养剂": { ja: "探索サプリ", en: "Journey Supplement" },
@@ -1627,9 +1627,9 @@ registerDict({
   "点击鉴赏全幅卡面": { ja: "タップしてフルアートを鑑賞", en: "Click to inspect Full Art" },
   "首次解锁全幅": { ja: "フルアート初解放", en: "New Full Art" },
   "全幅收藏 +1": { ja: "フルアート +1", en: "Full Art +1" },
-  "已收进图鉴与背包 · 放入 Book! 享主效果 +20% 与双副词条槽": {
-    ja: "図鑑とバッグに収録済 · Book! 編成で固有効果 +20% ＆ 副特性枠×2",
-    en: "Added to Binder & Bag · Equip in Book! for +20% Primary Effect & 2 Sub-Affix slots",
+  "已收进图鉴与背包 · 放入 Book! 享主效果 +15% 与双副词条槽": {
+    ja: "図鑑とバッグに収録済 · Book! 編成で固有効果 +15% ＆ 副特性枠×2",
+    en: "Added to Binder & Bag · Equip in Book! for +15% Primary Effect & 2 Sub-Affix slots",
   },
   "已收进图鉴与背包 · 可在集卡册切换全幅异画鉴赏": {
     ja: "図鑑とバッグに収録済 · バインダーからフルアート表示に切替可能",
@@ -1669,18 +1669,6 @@ registerDict({
   "拆出 +{n} 金币酬谢（已含出战加成）": {
     ja: "+{n} コインの謝礼を入手（編成ボーナス込）",
     en: "Open for +{n} reward Coins (includes deck boosts)",
-  },
-  "近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币），稍歇数分钟后自动回满。": {
-    ja: "直近の連続受取が多いため、現在の実受取は +{paid} コイン（元の値 +{raw} コイン）に調整されています。数分休むと元に戻ります。",
-    en: "Recent rapid harvests are tapering payouts: +{paid} Coins now (base +{raw} Coins). Rest a few minutes to recover full yield.",
-  },
-  "单次产金较高已触发平滑折算，当前实领 +{paid} 金币（原 +{raw} 金币）；拉长左侧增幅链可提高足额上限（最高 255 金币）。": {
-    ja: "1 回の産出額が高いため緩やかな換算が適用され、実受取は +{paid} コイン（元の値 +{raw} コイン）です。左側の増幅連鎖を伸ばすと満額上限（最大 255 コイン）が上がります。",
-    en: "High single-harvest yield is smoothly tapered to +{paid} Coins (base +{raw} Coins). Extend left-side boost chains to raise the full-rate cap (up to 255 Coins).",
-  },
-  "近期连续收获较多，当前实领 +{paid} 金币（原 +{raw} 金币）；稍歇数分钟最高可回升至 +{rested} 金币，拉长左侧增幅链可提高足额上限。": {
-    ja: "直近の連続受取により現在の実受取は +{paid} コイン（元の値 +{raw} コイン）です。数分休むと最大 +{rested} コインまで回復し、左側の増幅連鎖で満額上限も上がります。",
-    en: "Recent harvests taper payout to +{paid} Coins (base +{raw} Coins). Rest a few minutes to recover up to +{rested} Coins, and extend left-side boost chains to raise the cap.",
   },
 });
 

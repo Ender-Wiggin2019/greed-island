@@ -97,7 +97,7 @@ function safePositive(n: number, fallback = 1): number {
 
 function clampMult(n: number): number {
   if (!Number.isFinite(n) || n <= 0) return 1;
-  return Number(Math.min(64, Math.max(0.25, n)).toFixed(3));
+  return Number(Math.min(8, Math.max(0.25, n)).toFixed(3));
 }
 
 function levelRatio(level: number, maxLevel: number): number {
@@ -207,7 +207,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const rulerBlessingMimic = resolved035Mimic === "000" ? 1 : 0;
   const hasArtistEggAwake =
     enabled.has("038") && Boolean(input.widgets?.["038"]?.hatched || (Number(input.cardExp?.["038"]) || 0) >= 12);
-  const altBoostAmount = hasArtistEggAwake ? 0.35 : FULL_ART_PRIMARY_BOOST;
+  const altBoostAmount = hasArtistEggAwake ? 0.25 : FULL_ART_PRIMARY_BOOST;
 
   // Cushion 030 attachment: if 030 is in deck and bound to a creature in deck, it sits under that creature (0 page)
   const hasCushion = enabled.has("030");
@@ -273,7 +273,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     if (cushionTarget === cardId) {
       const cExp = Math.max(0, Math.floor(Number(input.cardExp?.["030"]) || 0));
       const cLv = computeCardLevelFromExp(cExp, 5, false).level;
-      const cBonus = lerp(0.25, 0.45, cLv, 5);
+      const cBonus = lerp(0.2, 0.3, cLv, 5);
       effectiveMult *= 1 + cBonus;
       auraLinks.push({
         fromCardId: "030",
@@ -284,7 +284,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       if (chameleonMimicsCushion) {
         const mExp = Math.max(0, Math.floor(Number(input.cardExp?.["035"]) || 0));
         const mLv = computeCardLevelFromExp(mExp, 5, false).level;
-        const mBonus = lerp(0.25, 0.45, mLv, 5);
+        const mBonus = lerp(0.2, 0.3, mLv, 5);
         effectiveMult *= 1 + mBonus;
         auraLinks.push({
           fromCardId: "035",
@@ -301,7 +301,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     let localSpeedMult =
       safePositive(subMods.hasteMult, 1) *
       safePositive(incomingSpeed[i], 1);
-    localSpeedMult = Number(Math.min(12, Math.max(0.25, localSpeedMult)).toFixed(3));
+    localSpeedMult = Number(Math.min(4, Math.max(0.25, localSpeedMult)).toFixed(3));
 
     // Determine effective card behavior (035 变色龙猫 copies an enabled passive card's primary effect)
     const mimicCardId: string | null = canApply && cardId === "035" ? resolved035Mimic : null;
@@ -379,8 +379,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     // ------------------------------------------------------------------
     const emitRightMult = (targets: number[], bonusFactor: number, label: string, accent: BookAuraLink["accent"]) => {
       // Scale emitted aura bonus by THIS card's already-resolved effectiveMult!
-      // e.g. 048 (+50%) -> 001 (base +100% => scaled +150% => ×2.5) -> 049!
-      const scaledBonus = Math.min(8, Math.max(0, bonusFactor * effectiveMult));
+      // e.g. 048 (+30%) -> 001 (base +100% => scaled +130% => ×2.3) -> 049!
+      const scaledBonus = Math.min(2, Math.max(0, bonusFactor * effectiveMult));
       if (scaledBonus <= 0) return;
       for (const j of targets) {
         if (j <= i || j >= n || !enabled.has(deck[j])) continue;
@@ -396,8 +396,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
 
     switch (canApply ? behaviorId : null) {
       case "048": {
-        // 香气少女: next 2 cards on the right get +50%..+100% numeric boost
-        const baseBonus = lerp(0.5, 1.0, effectiveLevel, 5);
+        // 香气少女: next 2 cards on the right get +30%..+40% numeric boost
+        const baseBonus = lerp(0.3, 0.4, effectiveLevel, 5);
         emitRightMult([i + 1, i + 2], baseBonus, "香气增幅", "pink");
         break;
       }
@@ -420,17 +420,17 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         break;
       }
       case "040": {
-        // 超一流音乐家的蛋 (hatched): immediate right card +35%
+        // 超一流音乐家的蛋 (hatched): immediate right card +25%
         const hatched = Boolean(input.widgets?.["040"]?.hatched || (Number(input.cardExp?.["040"]) || 0) >= 12);
         if (hatched) {
-          emitRightMult([i + 1], 0.35, "共鸣乐章", "violet");
+          emitRightMult([i + 1], 0.25, "共鸣乐章", "violet");
         }
         break;
       }
       case "074": {
-        // 贤者的海蓝宝石: each distinct card to the LEFT gives +15%..+30% to immediate RIGHT card
+        // 贤者的海蓝宝石: each distinct card to the LEFT gives +10%..+14% to immediate RIGHT card
         if (activeCardsToLeft > 0 && i + 1 < n) {
-          const perLeft = lerp(0.15, 0.3, effectiveLevel, 5);
+          const perLeft = lerp(0.1, 0.14, effectiveLevel, 5);
           emitRightMult([i + 1], perLeft * Math.min(activeCardsToLeft, 8), "挚友共鸣", "sky");
         }
         break;
@@ -474,10 +474,10 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         break;
       }
       case "058": {
-        // 秘密录像带出租店: immediate right card gets 30%..65% retrigger chance
+        // 秘密录像带出租店: immediate right card gets 25%..45% retrigger chance
         if (i + 1 < n && enabled.has(deck[i + 1])) {
-          const chance = Math.min(0.9, lerp(0.3, 0.65, effectiveLevel, 5) * effectiveMult);
-          incomingRetrigger[i + 1] = Math.min(0.95, incomingRetrigger[i + 1] + chance);
+          const chance = Math.min(0.65, lerp(0.25, 0.45, effectiveLevel, 5) * effectiveMult);
+          incomingRetrigger[i + 1] = Math.min(0.75, incomingRetrigger[i + 1] + chance);
           auraLinks.push({
             fromCardId: cardId,
             toCardId: deck[i + 1],
@@ -488,9 +488,9 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         break;
       }
       case "062": {
-        // 国王俱乐部: immediate right card time flows ×3!
+        // 国王俱乐部: immediate right card time flows ×2 (up to ×3 when amplified)
         if (i + 1 < n && enabled.has(deck[i + 1])) {
-          const factor = Number(Math.min(5, 1 + 2 * effectiveMult).toFixed(2));
+          const factor = Number(Math.min(3, 1 + 1 * effectiveMult).toFixed(2));
           incomingSpeed[i + 1] *= factor;
           auraLinks.push({
             fromCardId: cardId,

@@ -176,8 +176,20 @@ const patternsJa = [
     "ブループラネット · 宝石 ×$1",
   ],
   [
-    /^增强右侧【宝石】效果，图鉴产金 \+(\d+)%（合计上限 \+100%）$/,
-    "右側の【宝石】効果を強化、図鑑コイン収益 +$1%（合計上限 +100%）",
+    /^产速 \+(\d+)%$/,
+    "産速 +$1%",
+  ],
+  [
+    /^睡眠少女 · 产速 \+(\d+)%$/,
+    "睡眠少女 · 速度 +$1%",
+  ],
+  [
+    /^定时与长蓄力加速 \+(\d+)%，离线储格翻倍$/,
+    "定期産出と長期チャージ速度 +$1%、オフライン保管枠が 2 倍",
+  ],
+  [
+    /^增强右侧【宝石】效果，图鉴产金 \+(\d+)%（合计上限 \+(\d+)%）$/,
+    "右側の【宝石】効果を強化、図鑑コイン収益 +$1%（合計上限 +$2%）",
   ],
   [
     /^(.+)专属特权生效$/,
@@ -652,8 +664,8 @@ const patternsJa = [
     (_, coins, vigor) => `魔神準備完了 · 財富の願い +${coins} コイン${vigor ? "（精力2倍）" : ""}`,
   ],
   [
-    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（(?:高额平滑，原 \+\d+|连续收获减缓中(?:，稍歇最高 \+\d+)?)( · 精力双倍)?）|（精力双倍）)?$/,
-    (_, head, coins, note) => {
+    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（精力双倍）)?$/,
+    (_, head, coins, vigor) => {
       const headJa = head
         .replace(/^存满了$/, "満タン")
         .replace(/^独自出战$/, "単独出撃")
@@ -661,22 +673,7 @@ const patternsJa = [
         .replace(/^陈酿满阶$/, "最高熟成")
         .replace(/^陈酿 (\d+) 阶$/, "熟成 $1 段階")
         .replace(/^塘里有 (\d+) 尾鱼$/, "$1 匹生育中");
-      let noteJa = "";
-      if (note) {
-        const vigor = note.includes("精力双倍");
-        const rawMatch = note.match(/原 \+(\d+)/);
-        const restedMatch = note.match(/稍歇最高 \+(\d+)/);
-        if (rawMatch) {
-          noteJa = `（高額調整・元 +${rawMatch[1]}${vigor ? "・精力2倍" : ""}）`;
-        } else if (restedMatch) {
-          noteJa = `（連続調整・休憩で最大 +${restedMatch[1]}${vigor ? "・精力2倍" : ""}）`;
-        } else if (note.includes("连续收获")) {
-          noteJa = vigor ? "（連続受取調整中・精力2倍）" : "（連続受取調整中）";
-        } else if (vigor) {
-          noteJa = "（精力2倍）";
-        }
-      }
-      return `${headJa} · +${coins} コイン受取可${noteJa}`;
+      return `${headJa} · +${coins} コイン受取可${vigor ? "（精力2倍）" : ""}`;
     },
   ],
   [
@@ -684,21 +681,14 @@ const patternsJa = [
     (_, coins, vigor) => `昨夜は安眠 · +${coins} コイン受取可${vigor ? "（精力2倍）" : ""}`,
   ],
   [
-    /^(本轮返奖，余款已保留|精力双倍已生效 · 近期连续收获平滑|双倍触发已生效 · 近期连续收获平滑|近期连续收获)，实际入账 (\d+) 金币(.*)$/,
-    (_, label, coins, extra) => {
-      const l = label.includes("返奖")
-        ? "還元枠により残額繰越"
-        : label.includes("精力")
-          ? "精力2倍発動・連続受取調整"
-          : label.includes("双倍")
-            ? "2倍発動・連続受取調整"
-            : "連続受取調整";
+    /^本轮返奖，余款已保留，实际入账 (\d+) 金币(.*)$/,
+    (_, coins, extra) => {
       const extraJa = extra
         ? extra
             .replace(/，另获(.+?)券 ×(\d+)/g, (_, p, n) => `・${dictOrCard(p, "ja")}券 ×${n}`)
             .replace(/，已温养奇蛋 ×(\d+)/g, "・奇卵温め ×$1")
         : "";
-      return `${l}により、実受取 +${coins} コイン${extraJa}`;
+      return `還元枠により残額繰越により、実受取 +${coins} コイン${extraJa}`;
     },
   ],
   [
@@ -863,8 +853,20 @@ const patternsEn = [
     "Blue Planet · Gems ×$1",
   ],
   [
-    /^增强右侧【宝石】效果，图鉴产金 \+(\d+)%（合计上限 \+100%）$/,
-    "Boosts [Gem] cards to its right; Binder Coin income +$1% (cap +100%)",
+    /^产速 \+(\d+)%$/,
+    "Speed +$1%",
+  ],
+  [
+    /^睡眠少女 · 产速 \+(\d+)%$/,
+    "Sleeping Girl · Speed +$1%",
+  ],
+  [
+    /^定时与长蓄力加速 \+(\d+)%，离线储格翻倍$/,
+    "Timed & sanctuary charge speed +$1%; doubles offline storage slots",
+  ],
+  [
+    /^增强右侧【宝石】效果，图鉴产金 \+(\d+)%（合计上限 \+(\d+)%）$/,
+    "Boosts [Gem] cards to its right; Binder Coin income +$1% (cap +$2%)",
   ],
   [
     /^(.+)专属特权生效$/,
@@ -1343,8 +1345,8 @@ const patternsEn = [
     (_, coins, vigor) => `Genie ready · Coin wish +${coins} Coins${vigor ? " (Vigor 2×)" : ""}`,
   ],
   [
-    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（(?:高额平滑，原 \+\d+|连续收获减缓中(?:，稍歇最高 \+\d+)?)( · 精力双倍)?）|（精力双倍）)?$/,
-    (_, head, coins, note) => {
+    /^(存满了|独自出战|攒了 \d+ 份|陈酿满阶|陈酿 \d+ 阶|塘里有 \d+ 尾鱼) · 可领 \+(\d+) 金币(（精力双倍）)?$/,
+    (_, head, coins, vigor) => {
       const headEn = head
         .replace(/^存满了$/, "Full")
         .replace(/^独自出战$/, "Solo")
@@ -1352,22 +1354,7 @@ const patternsEn = [
         .replace(/^陈酿满阶$/, "Max vintage")
         .replace(/^陈酿 (\d+) 阶$/, "Stage $1")
         .replace(/^塘里有 (\d+) 尾鱼$/, "$1 fish");
-      let noteEn = "";
-      if (note) {
-        const vigor = note.includes("精力双倍");
-        const rawMatch = note.match(/原 \+(\d+)/);
-        const restedMatch = note.match(/稍歇最高 \+(\d+)/);
-        if (rawMatch) {
-          noteEn = ` (tapered from +${rawMatch[1]}${vigor ? " · Vigor 2×" : ""})`;
-        } else if (restedMatch) {
-          noteEn = ` (tapered, up to +${restedMatch[1]} rested${vigor ? " · Vigor 2×" : ""})`;
-        } else if (note.includes("连续收获")) {
-          noteEn = vigor ? " (tapered · Vigor 2×)" : " (tapered)";
-        } else if (vigor) {
-          noteEn = " (Vigor 2×)";
-        }
-      }
-      return `${headEn} · +${coins} Coins${noteEn}`;
+      return `${headEn} · +${coins} Coins${vigor ? " (Vigor 2×)" : ""}`;
     },
   ],
   [
@@ -1375,21 +1362,14 @@ const patternsEn = [
     (_, coins, vigor) => `Well rested · +${coins} Coins${vigor ? " (Vigor 2×)" : ""}`,
   ],
   [
-    /^(本轮返奖，余款已保留|精力双倍已生效 · 近期连续收获平滑|双倍触发已生效 · 近期连续收获平滑|近期连续收获)，实际入账 (\d+) 金币(.*)$/,
-    (_, label, coins, extra) => {
-      const l = label.includes("返奖")
-        ? "Return allowance applied (remainder saved)"
-        : label.includes("精力")
-          ? "Vigor 2× active (tapered)"
-          : label.includes("双倍")
-            ? "Double proc active (tapered)"
-            : "Rapid harvest taper";
+    /^本轮返奖，余款已保留，实际入账 (\d+) 金币(.*)$/,
+    (_, coins, extra) => {
       const extraEn = extra
         ? extra
             .replace(/，另获(.+?)券 ×(\d+)/g, (_, p, n) => ` + ${dictOrCard(p, "en")} Voucher ×${n}`)
             .replace(/，已温养奇蛋 ×(\d+)/g, ", warmed Eggs ×$1")
         : "";
-      return `${l}: received +${coins} Coins${extraEn}`;
+      return `Return allowance applied (remainder saved): received +${coins} Coins${extraEn}`;
     },
   ],
   [

@@ -727,7 +727,7 @@ export function simulatePlayer({
 
       // 3. Main shop / journey / free-voucher loop
       let guard = 0;
-      while (guard++ < 40) {
+      while (guard++ < 80) {
         // Ack any queued unlock banners
         if (Array.isArray(bookState.pendingUnlocks) && bookState.pendingUnlocks.length > 0) {
           for (const pid of [...bookState.pendingUnlocks]) {
@@ -891,7 +891,7 @@ export function simulatePlayer({
         }
         syncDeck(m);
       }
-      if (guard > 40) guardHits += 1;
+      if (guard > 80) guardHits += 1;
     }
 
     if (unlocksThisMinute > maxSimultaneousUnlocks) maxSimultaneousUnlocks = unlocksThisMinute;

@@ -11,13 +11,8 @@
     "journeyCatchUpAfter": 25,
     "journeyCatchUpMinutes": 15,
     "chapter7Journeys": 6,
-    "workThreshold": 165,
-    "workPerLink": 30,
-    "maxLinks": 3,
-    "decayMinutes": 10,
     "rubyMoved": 30,
     "rubyStayed": 18,
-    "rubyExponent": 0.6,
     "stampCost": 40,
     "stampSpendCap": 120,
     "stampsPerVoucher": 14,
@@ -79,62 +74,62 @@
   },
   "profiles": {
     "shop_default": {
-      "paidPacks": 88,
-      "freePacks": 10.6,
-      "collectible": 63.9,
-      "unlockedPacks": 6.97,
-      "stories": 9.07,
-      "deckSize": 10.73,
-      "widgetCoins": 1333.47,
+      "paidPacks": 88.77,
+      "freePacks": 10.27,
+      "collectible": 64.07,
+      "unlockedPacks": 6.9,
+      "stories": 8.9,
+      "deckSize": 11,
+      "widgetCoins": 1303.03,
       "coinsP50": 3,
-      "coinsP95": 7,
+      "coinsP95": 8,
       "guardHits": 0
     },
     "casual": {
-      "paidPacks": 50.5,
-      "freePacks": 7.2,
-      "collectible": 47.9,
-      "unlockedPacks": 5.53,
-      "stories": 7.53,
-      "deckSize": 9.03,
-      "widgetCoins": 639.07,
-      "coinsP50": 4,
+      "paidPacks": 50.37,
+      "freePacks": 7.33,
+      "collectible": 47.5,
+      "unlockedPacks": 5.5,
+      "stories": 7.5,
+      "deckSize": 8.97,
+      "widgetCoins": 629.97,
+      "coinsP50": 3,
       "coinsP95": 8,
       "guardHits": 0
     },
     "relic_grinder": {
-      "paidPacks": 282.1,
-      "freePacks": 12.97,
-      "collectible": 84.2,
-      "unlockedPacks": 7.07,
-      "stories": 9.87,
-      "deckSize": 13.37,
-      "widgetCoins": 1550.63,
-      "coinsP50": 3,
+      "paidPacks": 242.83,
+      "freePacks": 12.87,
+      "collectible": 79.07,
+      "unlockedPacks": 7.03,
+      "stories": 9.93,
+      "deckSize": 12.03,
+      "widgetCoins": 1311.97,
+      "coinsP50": 4,
       "coinsP95": 9,
-      "guardHits": 5
+      "guardHits": 0
     },
     "adventure_rusher": {
-      "paidPacks": 79.6,
-      "freePacks": 12.67,
-      "collectible": 61.57,
-      "unlockedPacks": 7.07,
-      "stories": 9.23,
-      "deckSize": 12.27,
-      "widgetCoins": 1524.93,
-      "coinsP50": 23,
-      "coinsP95": 33,
+      "paidPacks": 77.57,
+      "freePacks": 12,
+      "collectible": 58.4,
+      "unlockedPacks": 7.03,
+      "stories": 9.07,
+      "deckSize": 11.27,
+      "widgetCoins": 1286.77,
+      "coinsP50": 19,
+      "coinsP95": 34,
       "guardHits": 0
     },
     "hoarder_collector": {
-      "paidPacks": 79.13,
-      "freePacks": 10.43,
-      "collectible": 61.4,
-      "unlockedPacks": 6.77,
-      "stories": 8.9,
-      "deckSize": 11.27,
-      "widgetCoins": 1084.87,
-      "coinsP50": 4,
+      "paidPacks": 73.57,
+      "freePacks": 9.3,
+      "collectible": 58.8,
+      "unlockedPacks": 6.5,
+      "stories": 8.57,
+      "deckSize": 10.6,
+      "widgetCoins": 869,
+      "coinsP50": 5,
       "coinsP95": 9,
       "guardHits": 0
     },
@@ -162,100 +157,100 @@
       "freePacks": 0.2
     },
     "5": {
-      "collectible": 15.27,
+      "collectible": 15.37,
       "basePages": 3.93,
-      "deckSize": 4.8,
-      "widgetCoins": 20,
+      "deckSize": 4.77,
+      "widgetCoins": 19.3,
       "unlockedPacks": 1.57,
-      "paidPacks": 16.57,
+      "paidPacks": 16.67,
       "freePacks": 0.77
     },
     "10": {
-      "collectible": 18.43,
+      "collectible": 18.23,
       "basePages": 4.1,
-      "deckSize": 5.17,
-      "widgetCoins": 45.47,
+      "deckSize": 5.2,
+      "widgetCoins": 43.7,
       "unlockedPacks": 2.03,
-      "paidPacks": 20.6,
+      "paidPacks": 20.37,
       "freePacks": 1.3
     },
     "20": {
-      "collectible": 25.73,
+      "collectible": 25.47,
       "basePages": 4.77,
-      "deckSize": 6.1,
-      "widgetCoins": 100.07,
+      "deckSize": 6.3,
+      "widgetCoins": 96.83,
       "unlockedPacks": 2.5,
-      "paidPacks": 29.1,
+      "paidPacks": 28.87,
       "freePacks": 1.97
     },
     "30": {
-      "collectible": 32.2,
+      "collectible": 31.97,
       "basePages": 4.97,
-      "deckSize": 6.67,
-      "widgetCoins": 181.93,
-      "unlockedPacks": 3.23,
-      "paidPacks": 36.5,
-      "freePacks": 3.23
+      "deckSize": 7.13,
+      "widgetCoins": 175.6,
+      "unlockedPacks": 3.27,
+      "paidPacks": 36.57,
+      "freePacks": 3.2
     },
     "60": {
-      "collectible": 45.07,
-      "basePages": 5.13,
-      "deckSize": 8,
-      "widgetCoins": 467.9,
+      "collectible": 46,
+      "basePages": 5.2,
+      "deckSize": 8.37,
+      "widgetCoins": 456.87,
       "unlockedPacks": 4.9,
-      "paidPacks": 54.37,
-      "freePacks": 6.37
+      "paidPacks": 54.77,
+      "freePacks": 6.13
     },
     "120": {
-      "collectible": 63.9,
+      "collectible": 64.07,
       "basePages": 6,
-      "deckSize": 10.73,
-      "widgetCoins": 1333.47,
-      "unlockedPacks": 6.97,
-      "paidPacks": 88,
-      "freePacks": 10.6
+      "deckSize": 11,
+      "widgetCoins": 1303.03,
+      "unlockedPacks": 6.9,
+      "paidPacks": 88.77,
+      "freePacks": 10.27
     }
   },
   "loops": {
     "villager": {
-      "meanNetPer220": -1810.4,
-      "p50": -1807,
-      "p95": -1689,
+      "meanNetPer220": -1806.3,
+      "p50": -1824,
+      "p95": -1690,
       "sustainedRuns": 30,
       "profitableRuns": 0
     },
     "combo": {
-      "meanNetPer220": -896.77,
-      "p50": -909,
-      "p95": -815,
+      "meanNetPer220": -889.33,
+      "p50": -891,
+      "p95": -763,
       "sustainedRuns": 30,
       "profitableRuns": 0
     },
     "combo_villager": {
-      "meanNetPer220": -808.3,
-      "p50": -819,
-      "p95": -725,
+      "meanNetPer220": -801.77,
+      "p50": -801,
+      "p95": -698,
       "sustainedRuns": 30,
       "profitableRuns": 0
     },
     "six_ordered": {
-      "meanNetPer220": -508.53,
-      "p50": -506,
-      "p95": -493,
+      "meanNetPer220": -515.23,
+      "p50": -513,
+      "p95": -490,
       "sustainedRuns": 30,
       "profitableRuns": 0
     },
     "six_scrambled": {
-      "meanNetPer220": -726.97,
-      "p50": -732,
-      "p95": -636,
+      "meanNetPer220": -714.53,
+      "p50": -708,
+      "p95": -593,
       "sustainedRuns": 30,
       "profitableRuns": 0
     },
     "six_static": {
-      "meanNetPer220": -1105.73,
-      "p50": -1087,
-      "p95": -1030,
+      "meanNetPer220": -1052.97,
+      "p50": -1064,
+      "p95": -942,
       "sustainedRuns": 30,
       "profitableRuns": 0
     }
@@ -270,12 +265,12 @@
         "hour2": 192
       },
       "lv3": {
-        "hour1": 348,
-        "hour2": 348
+        "hour1": 240,
+        "hour2": 240
       },
       "lv5": {
-        "hour1": 504,
-        "hour2": 504
+        "hour1": 288,
+        "hour2": 288
       }
     },
     "trio": {
@@ -285,16 +280,16 @@
         "049"
       ],
       "lv1": {
-        "hour1": 372,
-        "hour2": 372
+        "hour1": 312,
+        "hour2": 312
       },
       "lv3": {
-        "hour1": 982,
-        "hour2": 972
+        "hour1": 432,
+        "hour2": 432
       },
       "lv5": {
-        "hour1": 1386,
-        "hour2": 1165
+        "hour1": 564,
+        "hour2": 564
       }
     },
     "forward": {
@@ -305,16 +300,16 @@
         "049"
       ],
       "lv1": {
-        "hour1": 1080,
-        "hour2": 1080
+        "hour1": 840,
+        "hour2": 840
       },
       "lv3": {
-        "hour1": 1706,
-        "hour2": 1354
+        "hour1": 1188,
+        "hour2": 1188
       },
       "lv5": {
-        "hour1": 1903,
-        "hour2": 1350
+        "hour1": 1620,
+        "hour2": 1620
       }
     },
     "reverse": {
@@ -329,12 +324,12 @@
         "hour2": 228
       },
       "lv3": {
-        "hour1": 468,
-        "hour2": 468
+        "hour1": 300,
+        "hour2": 300
       },
       "lv5": {
-        "hour1": 756,
-        "hour2": 756
+        "hour1": 372,
+        "hour2": 372
       }
     }
   },
@@ -344,12 +339,12 @@
     "full": {
       "paid": 20,
       "p50": 105,
-      "p95": 125
+      "p95": 170
     },
     "stereo": {
-      "paid": 19,
-      "p50": 250,
-      "p95": 290
+      "paid": 18,
+      "p50": 240,
+      "p95": 330
     },
     "stereoUnlockP50": 170,
     "journeys": {
@@ -359,7 +354,7 @@
         "lateP95": 15,
         "lateWorst": 15,
         "savingWorst": 15,
-        "savingP50": 80
+        "savingP50": 70
       },
       "casual": {
         "seeds": 12,
@@ -367,7 +362,7 @@
         "lateP95": 20,
         "lateWorst": 20,
         "savingWorst": 20,
-        "savingP50": 80
+        "savingP50": 100
       },
       "regular": {
         "seeds": 6,
@@ -376,9 +371,9 @@
         "lateWorst": 10
       }
     },
-    "timedPerHour": 1129.22,
-    "timedP95": 1587.33,
-    "walletP50": 1,
+    "timedPerHour": 2310.22,
+    "timedP95": 3367.17,
+    "walletP50": 3,
     "walletP95": 8,
     "guardHits": 0,
     "errors": 0

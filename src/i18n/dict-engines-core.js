@@ -917,6 +917,24 @@ registerDict({
     en: "Free packs do not add allowance. Allowance only caps cashback—it never deducts your wallet.",
   },
 
+  "取消高额平滑，产金所见即所得": {
+    ja: "高額調整を廃止し、産出コインを満額受取へ",
+    en: "Removed Payout Tapering for Full WYSIWYG Coin Yields",
+  },
+  "定时产金超过阈值或连续收获时触发对数平滑折算": {
+    ja: "定期産出が閾値を超えるか連続受取すると対数逓減が発生",
+    en: "Timed coin payouts triggered logarithmic tapering above thresholds or on rapid harvests",
+  },
+  "取消连续收获与高额平滑折算，产金按卡面倍率全额实领；保留左到右乘算，克制高级成长与倍率上限": {
+    ja: "連続収穫・高額調整を完全に廃止し、表示倍率どおり満額受取へ。左→右の乗算は維持しつつ高Lv成長と倍率上限を穏やかに調整",
+    en: "Removed rapid-harvest and high-yield tapering so all timed payouts pay 100% of face value; kept left-to-right multiplication with restrained level & multiplier ceilings",
+  },
+  "所有产金卡 1 级下限保持不变，升满级与叠乘增幅更平稳，界面不再显示平滑折算提示。": {
+    ja: "全産出カードのLv.1基礎値は維持しつつ、Lv.5と乗算連鎖の伸びを穏やかに調整。画面上の調整表示も削除しました。",
+    en: "All Lv.1 base yields remain unchanged while Lv.5 and multiplier scaling stay smooth, with no tapering notices in the UI.",
+  },
+  "乘算": { ja: "乗算", en: "Multipliers" },
+
   "连续收获与卡牌配合": { ja: "連続収穫とカード連携", en: "Rapid Harvests & Card Synergy" },
   "频繁收获与增幅可以持续叠加": {
     ja: "頻繁な収穫と増幅が際限なく重複",

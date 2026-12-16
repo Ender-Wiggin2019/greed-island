@@ -6,7 +6,7 @@
  *  - Every deckable card has 1 primary affix whose name is 100% identical to `card.name`.
  *  - Copy-based card growth (intuitive, zero abstract RPG XP):
  *      normal duplicate copy -> +1 copy
- *      full-art pack pull     -> +3 copies (and unlocks full-art appearance + 2nd sub-affix slot + +20% primary boost)
+ *      full-art pack pull     -> +3 copies (and unlocks full-art appearance + 2nd sub-affix slot + +15% primary boost)
  *  - 5-tier cards (Lv.1 -> Lv.5): cumulative thresholds = [0, 1, 3, 8, 18]
  *  - 3-tier cards (Lv.1 -> Lv.3): incremental copies needed = 1 / 3
  *      cumulative thresholds = [0, 1, 4]
@@ -24,7 +24,7 @@ export const DUPLICATE_ALT_COPIES = 3;
 export const DUPLICATE_NORMAL_EXP = DUPLICATE_NORMAL_COPIES;
 export const DUPLICATE_ALT_EXP = DUPLICATE_ALT_COPIES;
 
-export const FULL_ART_PRIMARY_BOOST = 0.2; // +20% primary effect (+35% with hatched 038)
+export const FULL_ART_PRIMARY_BOOST = 0.15; // +15% primary effect (+25% with hatched 038)
 
 /** Cumulative 5-tier copy thresholds: [0, 1, 3, 8, 18]. */
 export const DEFAULT_EXP_THRESHOLDS: readonly number[] = Object.freeze([0, 1, 3, 8, 18]);

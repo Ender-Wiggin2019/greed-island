@@ -1387,7 +1387,6 @@ registerDict({
     en: "Favor Cushion can only be placed beneath an owned [Creature] card",
   },
   "本轮返奖，余款已保留": { ja: "今サイクル還元分・残額は保持", en: "Cycle return paid; remainder preserved" },
-  "近期连续收获": { ja: "直近の連続収穫調整", en: "Recent consecutive harvests" },
   "隐藏彩蛋：「生病的村民」痊愈为「健康的村民」+25 金币": {
     ja: "隠しイベント：「病気の村人」が「元気な村人」に全快 +25 コイン",
     en: "Hidden Secret: \"Sick Villagers\" healed into \"Healthy Villagers\" +25 Coins",

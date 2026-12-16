@@ -276,7 +276,7 @@ export default function SeriesCompletionRewardStage({
             </div>
             <p className="sr-plate-benefit">
               {deckCard
-                ? t("已收进图鉴与背包 · 放入 Book! 享主效果 +20% 与双副词条槽")
+                ? t("已收进图鉴与背包 · 放入 Book! 享主效果 +15% 与双副词条槽")
                 : t("已收进图鉴与背包 · 可在集卡册切换全幅异画鉴赏")}
             </p>
           </div>

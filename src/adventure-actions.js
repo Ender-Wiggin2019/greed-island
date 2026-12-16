@@ -1642,12 +1642,11 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       const gross = int(wRes.coinsDelta);
       if (gross > 0) {
         const tax = cardId === "099" ? Math.min(gross, Math.max(0, int(wRes.meta?.taxClaim))) : 0;
-        const honorDouble = cardId === "099" ? Boolean(wRes.meta?.vigorDoubled) : Boolean(wRes.meta?.doubleProc);
-        const direct = settleWidgetCoins(bookState, cardId, gross - tax, now, wBuffMods.pipeline, { doubleProc: honorDouble });
+        const direct = settleWidgetCoins(bookState, cardId, gross - tax);
         const paidTax = payReturn(bookState, tax);
         const paid = direct + paidTax;
-        // Lock in a partially paid bounty once. Never apply a new aura to
-        // its remainder or count a production discount as a tax credit.
+        // Lock in a partially paid rebate once. Never apply a new aura to
+        // its remainder or count a production payout as a tax credit.
         const rebate = cardId === "076" || cardId === "089";
         const outstanding = rebate ? gross - direct : tax - paidTax;
         if (outstanding > 0) {
@@ -1656,20 +1655,13 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         }
         if (paid !== gross) {
           wRes.coinsDelta = paid;
-          const label = rebate || outstanding
-            ? "本轮返奖，余款已保留"
-            : wRes.meta?.vigorDoubled
-              ? "精力双倍已生效 · 近期连续收获平滑"
-              : wRes.meta?.doubleProc
-                ? "双倍触发已生效 · 近期连续收获平滑"
-                : "近期连续收获";
           const extraNote = Object.entries(wRes.freePacks || {})
             .filter(([, n]) => int(n) > 0)
             .map(([pid, n]) => `，另获${findLadderPack(pid)?.name ?? "卡包"}券 ×${int(n)}`)
             .join("");
           const warmedCount = Array.isArray(wRes.meta?.warmedIds) ? wRes.meta.warmedIds.length : 0;
           const warmNote = warmedCount > 0 ? `，已温养奇蛋 ×${warmedCount}` : "";
-          wRes.statusText = `${label}，实际入账 ${paid} 金币${extraNote}${warmNote}`;
+          wRes.statusText = `本轮返奖，余款已保留，实际入账 ${paid} 金币${extraNote}${warmNote}`;
           wRes.rewards = wRes.rewards.filter(r => r.kind !== "coins");
           if (paid) wRes.rewards.push({ kind: "coins", amount: paid, label: `+${paid} 金币` });
           if (bookState.stats?.lastBigCoinGain === gross) bookState.stats.lastBigCoinGain = Math.max(priorPeak, paid);

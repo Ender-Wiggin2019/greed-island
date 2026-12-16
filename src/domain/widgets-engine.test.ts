@@ -30,7 +30,7 @@ test("photo payouts cap historical rewards and Blue Planet shares its treasury c
     deck: ["048", "081", "035", "076"],
     widgets: { "035": { cardId: "035", targetCardId: "081" } },
   }, { now: 2_000_000, basePages: 6, ownedCardIds: Array.from({ length: 140 }, (_, i) => String(i)) });
-  assert.equal(buffs.treasuryCoinMult, 2);
+  assert.equal(buffs.treasuryCoinMult, 1.48);
   assert.ok((buffs.pipeline.byCardId.get("076")?.effectiveMult ?? 0) > 2, "gem aura still applies");
 });
 
@@ -419,12 +419,12 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
     widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } }, "048": { cardId: "048" } },
   };
   const rubyPay = interactWithWidget(ruby, { cardId: "076", action: "primary" }, { now, basePages: 6 });
-  assert.equal(rubyPay.coinsDelta, 128, "ruby applies the 0.60 exponent to the effective 1.50 multiplier");
+  assert.equal(rubyPay.coinsDelta, 130, "ruby applies clean linear 1.30x multiplier from Lv.1 048");
   assert.equal(rubyPay.eventProgressDelta, 0, "claiming ruby never advances the journey");
   const rubyPreview = evaluateWidgetViews(
     {
       deck: ["048", "076"],
-      economy: { availableCents: 5_000, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      economy: { availableCents: 5_000, rubySpend: 0, stamps: 0 },
       widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } }, "048": { cardId: "048" } },
     },
     { now, basePages: 6 },
@@ -433,7 +433,7 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
   const rubyNoBudget = evaluateWidgetViews(
     {
       deck: ["076"],
-      economy: { availableCents: 0, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      economy: { availableCents: 0, rubySpend: 0, stamps: 0 },
       widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } } },
     },
     { now, basePages: 3 },
@@ -446,7 +446,7 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
     widgets: { "048": { cardId: "048" }, "089": { cardId: "089", custom: { taxCoins: 10, taxPaid: 100 } } },
   };
   const taxPay = interactWithWidget(tax, { cardId: "089", action: "primary" }, { now, basePages: 6 });
-  assert.equal(taxPay.coinsDelta, 35, "legacy tax survives alongside 16% + 14% progressive paid-spend tax");
+  assert.equal(taxPay.coinsDelta, 32, "legacy tax survives alongside 16% + 14% progressive paid-spend tax");
   assert.equal(taxPay.eventProgressDelta, 0, "claiming tax never advances the journey");
   assert.equal(tax.widgets!["089"].custom?.taxCoins, 0);
   assert.equal(tax.widgets!["089"].custom?.taxPaid, 0);
@@ -454,7 +454,7 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
   const taxPreview = evaluateWidgetViews(
     {
       deck: ["048", "089"],
-      economy: { availableCents: 500, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      economy: { availableCents: 500, rubySpend: 0, stamps: 0 },
       widgets: { "048": { cardId: "048" }, "089": { cardId: "089", custom: { taxCoins: 10, taxPaid: 100 } } },
     },
     { now, basePages: 6 },
@@ -831,7 +831,7 @@ test("056 photo studio honors vigor 2x past 90 cap, 015 coin wish scales fairly 
   // 015 coin wish pays >= 110 base and scales with auras, exposed in evaluateWidgetViews
   const genieState: WidgetEngineBookState = { deck: ["048", "015"] };
   const genieView = evaluateWidgetViews(genieState, { now }).find((v) => v.cardId === "015");
-  assert.ok((genieView?.previewCoins ?? 0) >= 150, `expected boosted 015 preview >= 150, got ${genieView?.previewCoins}`);
+  assert.equal(genieView?.previewCoins, 143);
   const genieRes = interactWithWidget(genieState, { cardId: "015", action: "primary", choice: "coins" }, { now, random: () => 0.5 });
   assert.equal(genieRes.coinsDelta, genieView?.previewCoins);
 
@@ -840,16 +840,16 @@ test("056 photo studio honors vigor 2x past 90 cap, 015 coin wish scales fairly 
   const parcelRes = interactWithWidget(parcelState, { cardId: "060", action: "primary", choice: "spell" }, { now, random: () => 0.01 });
   assert.ok(["1039", "1016", "1009"].includes(parcelRes.grantedCards[0]?.id ?? ""), `expected travel spell, got ${parcelRes.grantedCards[0]?.id}`);
 
-  // 022 exposes live previewCoins and throttled=true when recentOutput is high
-  const hotTora: WidgetEngineBookState = {
+  // 022 exposes full WYSIWYG live previewCoins with zero hidden production tapering
+  const boostedTora: WidgetEngineBookState = {
     deck: ["081", "074", "022"],
     widgets: { "022": { cardId: "022", charges: 3, accrualAt: now } },
-    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 2000, lastOutputAt: now },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0 },
   };
-  const toraView = evaluateWidgetViews(hotTora, { now }).find((v) => v.cardId === "022");
-  assert.equal(toraView?.throttled, true);
-  assert.ok((toraView?.previewCoins ?? 0) > 0 && (toraView?.previewCoins ?? 0) < (toraView?.rawPreviewCoins ?? 0));
-  assert.match(toraView?.statusLine ?? "", /连续收获减缓中/);
+  const toraView = evaluateWidgetViews(boostedTora, { now }).find((v) => v.cardId === "022");
+  assert.equal(toraView?.throttled ?? false, false);
+  assert.ok((toraView?.previewCoins ?? 0) > 0 && toraView?.previewCoins === toraView?.rawPreviewCoins);
+  assert.doesNotMatch(toraView?.statusLine ?? "", /高额平滑|连续收获/);
 });
 
 test("099 Panda Maid focuses on one-click AFK claiming + egg warming without hidden eggAutoSpeedMult rollback bugs", () => {
@@ -898,16 +898,16 @@ test("099 Panda Maid focuses on one-click AFK claiming + egg warming without hid
 test("Master Egg manual warm bakes accrued passive steps so removing speed buffs never rolls progress back", () => {
   const start = 60_000_000;
   const after20m = start + 20 * 60_000;
-  // With 047 (+50% speed), 20 real minutes = 30 boosted minutes -> 1 passive step + 10m remainder
+  // With 047 (+35% speed), 20 real minutes = 27 boosted minutes -> 1 passive step + 7m remainder
   const state: WidgetEngineBookState = {
     deck: ["047", "037"],
     widgets: { "037": { cardId: "037", progress: 2, accrualAt: start, cooldownUntil: 0 } },
     cardExp: { "037": 0 },
   };
   interactWithWidget(state, { cardId: "037", action: "primary" }, { now: after20m, basePages: 6, random: () => 0.99 });
-  // 2 base + 1 passive + 1 manual = 4, and 10m remainder saved in pausedElapsedMs
+  // 2 base + 1 passive + 1 manual = 4, and 7m remainder saved in pausedElapsedMs
   assert.equal(state.widgets!["037"].progress, 4);
-  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 10 * 60_000);
+  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 7 * 60_000);
 
   // Removing 047 right after must NOT roll 037's progress backwards!
   state.deck = ["037"];
@@ -915,12 +915,12 @@ test("Master Egg manual warm bakes accrued passive steps so removing speed buffs
   assert.equal(afterRemove.progressLabel, "4/12");
 });
 
-test("076 Ruby and 006 Wine Spring expose accurate return-pool & rested-taper previews", () => {
+test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG with zero smoothing", () => {
   const now = 70_000_000;
   // 076 Ruby with high multiplier but only 38 coins in shared return pool exposes raw vs capped clearly
   const rubyState: WidgetEngineBookState = {
     deck: ["048", "081", "074", "076"],
-    economy: { availableCents: 3800, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+    economy: { availableCents: 3800, rubySpend: 0, stamps: 0 },
     widgets: { "076": { cardId: "076", custom: { roamCoins: 30 } } },
   };
   const rubyView = evaluateWidgetViews(rubyState, { now, basePages: 6 }).find((v) => v.cardId === "076")!;
@@ -929,25 +929,16 @@ test("076 Ruby and 006 Wine Spring expose accurate return-pool & rested-taper pr
   assert.equal(rubyView.throttled, true);
   assert.match(rubyView.statusLine, /返奖额度可领 38\/\d+ 金币，余款购包后补领/);
 
-  // 006 Wine Spring at Lv.5 Stage 6 when completely rested (recentOutput = 0) reports high-value taper instead of false cooldown recovery
+  // 006 Wine Spring at Lv.5 Stage 6 pays 100% of its raw yield with no smoothing text
   const wineState: WidgetEngineBookState = {
     deck: ["006"],
     cardExp: { "006": 20 },
-    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0 },
     widgets: { "006": { cardId: "006", charges: 6, accrualAt: now } },
   };
-  const restedWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
-  assert.equal(restedWine.throttled, true);
-  assert.equal(restedWine.previewCoins, restedWine.restedPreviewCoins);
-  assert.ok((restedWine.previewCoins ?? 0) < (restedWine.rawPreviewCoins ?? 0));
-  assert.match(restedWine.statusLine, /高额平滑，原 \+\d+/);
-  assert.doesNotMatch(restedWine.statusLine, /连续收获减缓/);
-
-  // When recentOutput IS high on top of high-value Wine Spring, report rested ceiling accurately
-  wineState.economy!.recentOutput = 2000;
-  wineState.economy!.lastOutputAt = now;
-  const hotWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
-  assert.equal(hotWine.throttled, true);
-  assert.ok((hotWine.previewCoins ?? 0) < (hotWine.restedPreviewCoins ?? 0));
-  assert.match(hotWine.statusLine, /连续收获减缓中，稍歇最高 \+\d+/);
+  const fullWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
+  assert.equal(fullWine.throttled ?? false, false);
+  assert.equal(fullWine.previewCoins, fullWine.rawPreviewCoins);
+  assert.equal(fullWine.previewCoins, 218);
+  assert.equal(fullWine.statusLine, "陈酿满阶 · 可领 +218 金币");
 });

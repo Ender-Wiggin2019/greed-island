@@ -385,6 +385,7 @@ const patternsJa = [
   [/^([^；]+?) · 立得金币$/, withHelpers((_m, [name], h) => `${txCardOrText(name, h)} · 即時コイン`)],
   [/^历练 \+(\d+)$/, "歴戦 +$1"],
   [/^(\d+) 层$/, "$1 層"],
+  [/^产速 \+(\d+)%$/, "速度 +$1%"],
 
   // --- Dynamic Growth Delta, Affix Short, Numbered Card Chip, Composite Splitters ---
   [new RegExp(`^(${GROWTH_LABEL_ALT}) \\+(\\d+)$`), withHelpers((_m, [label, n], h) => `${h.tx(label)} +${n}`)],
@@ -616,6 +617,7 @@ const patternsEn = [
   [/^([^；]+?) · 立得金币$/, withHelpers((_m, [name], h) => `${txCardOrText(name, h)} · Instant Coins`)],
   [/^历练 \+(\d+)$/, "Quest +$1"],
   [/^(\d+) 层$/, withHelpers((_m, [n]) => `${n} ${plural(n, "stack", "stacks")}`)],
+  [/^产速 \+(\d+)%$/, "Speed +$1%"],
 
   // --- Dynamic Growth Delta, Affix Short, Numbered Card Chip, Composite Splitters ---
   [new RegExp(`^(${GROWTH_LABEL_ALT}) \\+(\\d+)$`), withHelpers((_m, [label, n], h) => `${h.tx(label)} +${n}`)],

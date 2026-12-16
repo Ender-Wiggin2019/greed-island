@@ -907,7 +907,6 @@ test("099 auto-claim debits tax separately and holds unpaid tax for a later clai
   assert.equal(result.coinDelta, 12 + 3);
   assert.equal(bookState.economy.availableCents, 0);
   assert.equal(bookState.widgets["089"].custom.pendingReturn, 13);
-  assert.equal(bookState.economy.recentOutput, 12);
 });
 
 test("applyAffixEquip allows unequipping down to empty, preserves expand on 2-slot swap, tolerates pre-existing overCapacity, and honors permanent catalogAltUnlocked", () => {
@@ -1075,13 +1074,13 @@ test("regression: vigor 068 doubles tapered widget coins cleanly, journey coin g
   const replay = applyAdventureAction("widgets/interact", { cardId: "056", action: "primary" }, ctxFor(photoBook, colPhoto, { now, random: () => 0.5 }));
   assert.ok(replay.coinDelta >= Math.round(photoBook.stats.lastBigCoinGain * 0.5), `056 should not be crushed to 4 coins (got ${replay.coinDelta})`);
 
-  // 3. 068 vigor double-trigger doubles settled coins accurately even when recentOutput is high
+  // 3. 068 vigor double-trigger doubles full WYSIWYG widget coins accurately
   const baseBook = v4State({
     collection: colPhoto,
     schemaVersion: 6,
     deck: ["022"],
     widgets: { "022": { cardId: "022", charges: 3, accrualAt: now } },
-    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 1500, lastOutputAt: now },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0 },
   });
   const vigorBook = structuredClone(baseBook);
   vigorBook.activeOverlays = [{
@@ -1097,36 +1096,36 @@ test("regression: vigor 068 doubles tapered widget coins cleanly, journey coin g
   const normalClaim = applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, ctxFor(baseBook, colPhoto, { now, random: () => 0.5 }));
   const vigorClaim = applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, ctxFor(vigorBook, colPhoto, { now, random: () => 0.5 }));
   assert.equal(vigorClaim.coinDelta, normalClaim.coinDelta * 2, "vigor potion must double actual settled coins");
-  assert.match(vigorClaim.response.text, /精力双倍已生效/);
+  assert.match(vigorClaim.response.text, /双倍触发/);
 });
 
-test("prepareBookState initializes equipped eggs, deck swap preserves boosted egg time, and throttled 099 reports warmed eggs", () => {
+test("prepareBookState initializes equipped eggs, deck swap preserves boosted egg time, and 099 reports warmed eggs", () => {
   const start = 600_000_000;
-  const col = owns("099", "047", "022", "037");
+  const col = owns("099", "047", "022", "037", "089");
   // 1. Equipped egg without widget entry gets anchored on load
   const raw = { schemaVersion: 6, deck: ["047", "037"], widgets: {} };
   const prepared = prepareBookState(raw, { collection: col, catalog: CATALOG, catalogById, now: start }).bookState;
   assert.equal(prepared.widgets["037"]?.accrualAt, start);
 
-  // 2. After 20m with 047 (1.5x), swapping out 047 bakes 30m into pausedElapsedMs so progress never regresses
+  // 2. After 20m with 047 (+35%), swapping out 047 bakes 27m into pausedElapsedMs so progress never regresses
   const after20m = start + 20 * 60_000;
   applyDeckSave(prepared, ["037"], ctxFor(prepared, col, { now: after20m }));
-  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 30 * 60_000);
+  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 27 * 60_000);
   assert.equal(prepared.widgets["037"].accrualAt, after20m);
 
-  // 3. Throttled 099 claim still warms ready egg and preserves warmed-egg notice in status text
-  const hotPanda = v4State({
+  // 3. Partial-rebate 099 claim (089 capped by return pool) still warms ready egg and preserves warmed-egg notice
+  const rebatePanda = v4State({
     collection: col,
     schemaVersion: 6,
-    deck: ["099", "022", "037"],
+    deck: ["099", "089", "037"],
     widgets: {
-      "022": { cardId: "022", charges: 3, accrualAt: start },
+      "089": { cardId: "089", custom: { taxPaid: 100 } },
       "037": { cardId: "037", progress: 1, accrualAt: start, cooldownUntil: 0 },
     },
-    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 3000, lastOutputAt: start },
+    economy: { availableCents: 300, rubySpend: 0, stamps: 0 },
   });
-  const pandaRes = applyAdventureAction("widgets/interact", { cardId: "099", action: "primary" }, ctxFor(hotPanda, col, { now: start, random: () => 0.99 }));
-  assert.equal(hotPanda.widgets["037"].progress, 2);
+  const pandaRes = applyAdventureAction("widgets/interact", { cardId: "099", action: "primary" }, ctxFor(rebatePanda, col, { now: start, random: () => 0.99 }));
+  assert.equal(rebatePanda.widgets["037"].progress, 2);
   assert.match(pandaRes.response.text, /已温养奇蛋 ×1/);
 });
 

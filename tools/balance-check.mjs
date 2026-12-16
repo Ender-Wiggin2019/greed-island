@@ -94,7 +94,7 @@ export function checkBalance(data) {
       waits.every(wait => Number.isFinite(wait) && wait <= limit),
       name + " 旅途触发间隔过长，或未到达第 45 次旅途");
   }
-  guard(t.errors === 0 && t.guardHits === 0 && t.timedP95 <= 1700 && t.walletP95 < e.stereoArtCost,
+  guard(t.errors === 0 && t.guardHits === 0 && t.timedP95 <= 3800 && t.walletP95 < e.stereoArtCost,
     "长线样本不能出现异常、触发步数保护或囤积过多金币");
   return errors;
 }

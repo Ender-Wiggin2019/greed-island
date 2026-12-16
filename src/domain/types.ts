@@ -306,13 +306,11 @@ export interface WidgetRuntimeView {
   custom: Record<string, unknown>;
   /** Presentation only: ms until the next unit / stage / charge is ready (0 = unknown or ready). */
   etaMs?: number;
-  /** Live expected settled coin payout (reflects current aura, vigor double-proc & production taper). */
+  /** Live expected settled coin payout (reflects current aura, vigor double-proc & return-pool allowance). */
   previewCoins?: number;
-  /** Uncompressed raw expected coin payout before continuous-harvest tapering. */
+  /** Raw expected coin payout before pack-rebate allowance capping (076/089). */
   rawPreviewCoins?: number;
-  /** Expected settled payout once recentOutput fully decays (distinguishes single-harvest taper from recent harvests). */
-  restedPreviewCoins?: number;
-  /** True when continuous-harvest tapering or return-pool allowance reduces previewCoins below rawPreviewCoins. */
+  /** True when return-pool allowance (076/089) reduces previewCoins below rawPreviewCoins. */
   throttled?: boolean;
   /** True when 068 vigor double-trigger is active and doubles the preview payout. */
   vigorDoubledPreview?: boolean;

@@ -22,7 +22,7 @@
  * ============================================================================ */
 
 import { ECONOMY } from "./domain/economy-config.ts";
-import { normalizeEconomy, payProduction, payReturn } from "./domain/economy.ts";
+import { normalizeEconomy, payReturn } from "./domain/economy.ts";
 import { islandPass } from "./island-pass.js";
 import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, STEREO_ART_PACK_ID, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, echoVoucherId, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
@@ -2439,12 +2439,11 @@ export function performHarvest({
   });
   if (pipeline) {
     // API aliases share a single payout with the workbench. Pack-funded
-    // piles draw on returns; elapsed-time production uses the same curve.
+    // piles draw on returns; elapsed-time production pays full face value.
     const principal = claims.reduce((sum, c) => sum + c.amount, 0);
     const piles = claims.filter(c => c.kind === "pile").reduce((sum, c) => sum + c.amount, 0);
     const cashback = Math.round(result.totalCoins * piles / principal);
-    result.totalCoins = payReturn(state, cashback)
-      + payProduction(state, result.totalCoins - cashback, now, pipeline);
+    result.totalCoins = payReturn(state, cashback) + (result.totalCoins - cashback);
     for (const { cardId } of claims) {
       const entry = state.widgets?.[cardId];
       if (!entry) continue;
