@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build:nen": "node tools/build-nen-flow.mjs",
+    "build:nen-arena": "node tools/build-nen-arena.mjs",
     "dev": "node tools/dev.mjs",
     "dev:v1": "vite --config editions/v1/vite.config.js",
     "typecheck": "tsc --noEmit",
