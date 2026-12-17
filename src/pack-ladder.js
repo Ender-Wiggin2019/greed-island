@@ -125,6 +125,27 @@ const LEGACY_PACK_META = Object.freeze({
   adventure: Object.freeze({ packWeight: 3, eventGaugeGain: 24, altMeterGain: 15, altChance: 0.035, luckScale: 0.65, dupExpMult: 1 }),
 });
 
+const RELIC_LADDER_BASE = LADDER_SOURCE.find((entry) => entry.id === "relic");
+
+// Antokiba S02 ten-draw progression coefficients (kept outside PACK_LADDER so
+// ordinary shop listings stay unchanged). eventGaugeGain = 10x basic pack (150,
+// 0.75/coin monotone diminishing curve below slot_trio's 0.91/coin); packWeight
+// stays strictly below 16 so one 6-off discounted ten-draw cannot self-sustain
+// 027/054 16-point loops; altMeterGain matches cost * 0.4 between slot_trio (60)
+// and full_art (100).
+export const TEN_DRAW_PACK_META = Object.freeze({
+  packWeight: 15,
+  eventGaugeGain: (Number(RELIC_LADDER_BASE?.eventGaugeGain) || 15) * 10,
+  altMeterGain: 80,
+  altChance: Number(RELIC_LADDER_BASE?.altChance) || 0.015,
+  luckScale: Number(RELIC_LADDER_BASE?.luckScale) || 0.35,
+  dupExpMult: Number(RELIC_LADDER_BASE?.dupExpMult) || 1,
+});
+
+const SPECIAL_PACK_META = Object.freeze({
+  trade_ten: TEN_DRAW_PACK_META,
+});
+
 /**
  * PACK_LADDER entry:
  * { id, name (short name), en, cost, cardsPerPack, packWeight, eventGaugeGain, altMeterGain, altChance,
@@ -182,17 +203,20 @@ export function findLadderPack(packId) {
 export function packProgressMeta(packOrId) {
   const rawId = typeof packOrId === "string" ? packOrId : String(packOrId?.id ?? "");
   const entry = findLadderPack(rawId);
+  const special = SPECIAL_PACK_META[rawId] || null;
   const legacy = LEGACY_PACK_META[rawId] || null;
   const obj = packOrId && typeof packOrId === "object" ? packOrId : null;
   const pickInt = (key, fallback) => {
     if (Number.isFinite(Number(obj?.[key])) && Number(obj[key]) > 0) return Math.floor(Number(obj[key]));
     if (entry && Number.isFinite(Number(entry[key]))) return entry[key];
+    if (special && Number.isFinite(Number(special[key]))) return special[key];
     if (legacy && Number.isFinite(Number(legacy[key]))) return legacy[key];
     return fallback;
   };
   const pickFloat = (key, fallback) => {
     if (Number.isFinite(Number(obj?.[key])) && Number(obj[key]) > 0) return Number(obj[key]);
     if (entry && Number.isFinite(Number(entry[key]))) return entry[key];
+    if (special && Number.isFinite(Number(special[key]))) return special[key];
     if (legacy && Number.isFinite(Number(legacy[key]))) return legacy[key];
     return fallback;
   };
@@ -200,9 +224,11 @@ export function packProgressMeta(packOrId) {
     ? Math.max(0, Math.min(1, Number(obj.altChance)))
     : entry
       ? entry.altChance
-      : legacy
-        ? legacy.altChance
-        : 0.04;
+      : special
+        ? special.altChance
+        : legacy
+          ? legacy.altChance
+          : 0.04;
   return {
     packWeight: pickInt("packWeight", 1),
     eventGaugeGain: pickInt("eventGaugeGain", 8),

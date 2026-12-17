@@ -4,6 +4,7 @@ import bundledCards from "../../data/cards.json" with { type: "json" };
 import { createLocalGameApi } from "../storage/local-game-api.js";
 import { createMemorySnapshotStore } from "../storage/index.js";
 import { prepareBookState, resolvePackOpen } from "../adventure-actions.js";
+import { packProgressMeta } from "../pack-ladder.js";
 import {
   PACK_CONFIG,
   TEN_DRAW_PACK,
@@ -164,4 +165,94 @@ test("local normal opening endpoint records, replays, and repeats paid trade_ten
   assert.equal(history.openings[0].pack.name, TEN_DRAW_PACK.name);
   assert.equal(history.openings[0].cost, TEN_DRAW_PACK.cost);
   assert.equal(history.openings[0].tradeTicketUsed, undefined);
+});
+
+test("trade_ten progression coefficients scale with 10x basic journey gain and stay below 027/054 16-point self-loop", () => {
+  const expectedMeta = {
+    packWeight: 15,
+    eventGaugeGain: 150,
+    altMeterGain: 80,
+    altChance: 0.015,
+    luckScale: 0.35,
+    dupExpMult: 1,
+  };
+  assert.deepEqual(packProgressMeta(TEN_DRAW_PACK), expectedMeta);
+  assert.deepEqual(packProgressMeta("trade_ten"), expectedMeta);
+  assert.equal(TEN_DRAW_PACK.eventGaugeGain, 150);
+  assert.equal(TEN_DRAW_PACK.packWeight, 15);
+  assert.equal(TEN_DRAW_PACK.altMeterGain, 80);
+
+  // Mid-late phase (eventsDone=25 => max=170): +150 gauge, +15 stamps/powder (<16), +80 altMeter
+  const owned = { "004|normal": 1, "027|normal": 1, "054|normal": 1 };
+  const bookState = prepareBookState(
+    {
+      bookVersion: 2,
+      rulesVersion: 4,
+      deck: ["004", "027", "054"],
+      unlockedPacks: ["relic"],
+      islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ["antokiba_trade"] },
+      tradeShop: { revision: 7, stock: { S02: 1 } },
+      stats: { eventsDone: 25 },
+      eventGauge: { current: 0, max: 170, overflowStored: 0, maxOverflow: 2, ready: false },
+      altMeter: { value: 0, max: 100, lastAccrualAt: NOW },
+      tutorial: { step: "done" },
+    },
+    { collection: owned, catalogById: CATALOG_BY_ID, now: NOW },
+  ).bookState;
+
+  const opened = resolvePackOpen({
+    bookState,
+    pack: TEN_DRAW_PACK,
+    expectedCost: 190, // Lv1 027 gives 5% passive shop discount (200 -> 190)
+    catalog: CATALOG,
+    catalogById: CATALOG_BY_ID,
+    collection: owned,
+    coins: 1000,
+    paidPacksCount: 25,
+    random: () => 0.999,
+    now: NOW,
+  });
+
+  assert.equal(opened.chargeCost, 190);
+  assert.equal(bookState.eventGauge.max, 170);
+  assert.equal(bookState.eventGauge.current, 150);
+  assert.equal(bookState.eventGauge.overflowStored, 0);
+  assert.equal(bookState.eventGauge.ready, false);
+  assert.equal(bookState.widgets["027"].custom.stamps, 15);
+  assert.equal(bookState.widgets["054"].custom.powder, 15);
+  assert.equal(bookState.altMeter.value, 80);
+
+  // Mid phase (eventsDone=10 => max=130): +150 fills 1 trip with +20 carryover (no double-overflow)
+  const midBook = prepareBookState(
+    {
+      bookVersion: 2,
+      rulesVersion: 4,
+      deck: [],
+      unlockedPacks: ["relic"],
+      islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ["antokiba_trade"] },
+      tradeShop: { revision: 7, stock: { S02: 1 } },
+      stats: { eventsDone: 10 },
+      eventGauge: { current: 0, max: 130, overflowStored: 0, maxOverflow: 2, ready: false },
+      tutorial: { step: "done" },
+    },
+    { collection: {}, catalogById: CATALOG_BY_ID, now: NOW },
+  ).bookState;
+
+  resolvePackOpen({
+    bookState: midBook,
+    pack: TEN_DRAW_PACK,
+    expectedCost: 200,
+    catalog: CATALOG,
+    catalogById: CATALOG_BY_ID,
+    collection: {},
+    coins: 1000,
+    paidPacksCount: 15,
+    random: () => 0.999,
+    now: NOW,
+  });
+
+  assert.equal(midBook.eventGauge.max, 130);
+  assert.equal(midBook.eventGauge.overflowStored, 1);
+  assert.equal(midBook.eventGauge.current, 20);
+  assert.equal(midBook.eventGauge.ready, true);
 });
