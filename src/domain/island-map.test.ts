@@ -216,8 +216,7 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
   assert.ok(bookState.catalogStereoUnlocked.includes("002"), "unlocks 002 Plot of Beach stereo");
   assert.ok(bookState.islandMap.achievements.includes("soufrabi_dodgeball_king"));
 
-  // 3. Dorias Risky Dice -> Paladin shield absorbs face 20, then 3 Great Luck wins -> 025 alt + 80 bonus coins for existing alt
-  const coinsBeforeDice = coins;
+  // 3. Dorias Risky Dice -> Paladin shield absorbs face 20, then 3 Great Luck wins -> unique map-exclusive 025 Stereo!
   call("map/minigame-start", { siteId: "dorias_casino" });
   const shielded = call("map/minigame-play", { siteId: "dorias_casino", choice: "safe_roll" }, 0.99);
   assert.equal(shielded.response.roundLog.outcome, "shielded");
@@ -226,7 +225,7 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
   call("map/minigame-play", { siteId: "dorias_casino", choice: "bold_roll" }, 0.4);
   const diceWin = call("map/minigame-play", { siteId: "dorias_casino", choice: "bold_roll" }, 0.6);
   assert.equal(diceWin.response.won, true);
-  assert.equal(coins - coinsBeforeDice, 80, "grants bonus jackpot coins when 025 alt already owned");
+  assert.ok(bookState.catalogStereoUnlocked.includes("025"), "unlocks map-exclusive 025 Risky Dice stereo");
   assert.ok(bookState.islandMap.achievements.includes("dorias_lucky_roller"));
 
   // 4. Limeiro Castle Quiz -> 5 right answers from expanded bank -> 000 Ruler's Blessing SS★ Stereo + achievement
@@ -243,7 +242,7 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
   assert.ok(bookState.catalogStereoUnlocked.includes("000"), "unlocks 000 Ruler's Blessing stereo");
   assert.ok(bookState.islandMap.achievements.includes("limeiro_quiz_scholar"));
 
-  // Reloading via prepareBookState preserves all 4 achievements and all 3 stereo unlocks!
+  // Reloading via prepareBookState preserves all 4 achievements and all 4 stereo unlocks!
   const reloaded: Record<string, any> = prepareBookState(bookState, {
     collection,
     catalog: CARD_CATALOG,
@@ -251,9 +250,22 @@ test("end-to-end adventure-actions: all 4 rare-event Map minigames grant canon c
     now,
   } as Record<string, any>);
   assert.equal(reloaded.bookState.islandMap.achievements.length, 4);
-  for (const sid of ["083", "002", "000"]) {
+  for (const sid of ["083", "002", "025", "000"]) {
     assert.ok(reloaded.bookState.catalogStereoUnlocked.includes(sid), `${sid} survives reload`);
   }
+  // Legacy save that earned dorias_lucky_roller before 025 became stereo auto-backfills 025 stereo on load!
+  const legacyDorias: Record<string, any> = emptyBookState();
+  legacyDorias.islandMap = {
+    ...unlockIslandMapState(null, now, "dorias_casino"),
+    achievements: ["dorias_lucky_roller"],
+  };
+  const backfilled: Record<string, any> = prepareBookState(legacyDorias, {
+    collection: { "022|normal": 1 },
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now,
+  } as Record<string, any>);
+  assert.ok(backfilled.bookState.catalogStereoUnlocked.includes("025"), "legacy dorias_lucky_roller backfills 025 stereo");
   const advView: Record<string, any> = buildAdventureView({
     bookState: reloaded.bookState,
     collection,

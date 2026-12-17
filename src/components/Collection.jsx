@@ -306,7 +306,11 @@ export function CardDetail({
         title={canView
           ? t("查看{label}", { label })
           : isStereo
-            ? t("从立体全幅包抽到此卡后解锁")
+            ? stereoAsset?.mapExclusive
+              ? t("通过地图常驻小游戏挑战解锁（无法从卡包抽取）")
+              : eventOnly
+                ? t("通过岛屿奇遇收录原卡后，即可从立体全幅包抽取")
+                : t("从立体全幅包抽到此卡后解锁")
             : isAlt
               ? t("抽到全幅异画后解锁")
               : t("尚未获得通常版")}

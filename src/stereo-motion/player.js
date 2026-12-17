@@ -23,6 +23,7 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
     previous = frame = 0;
     if (root.dataset.liveArt) onReady?.(false);
     delete root.dataset.liveArt;
+    paint?.release?.();
   }
   function dispose() {
     events.abort();
@@ -35,7 +36,9 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
   function step(now) {
     if (!playing()) return stop();
     frame = requestAnimationFrame(step);
-    if (previous && now - previous < 1000 / 30 - 1) return;
+    const compactIdle = root.clientWidth > 0 && root.clientWidth <= 290 && !state.over && state.burst >= 3.5;
+    const minInterval = compactIdle ? 1000 / 24 - 1 : 1000 / 30 - 1;
+    if (previous && now - previous < minInterval) return;
     const dt = previous ? Math.min(0.1, (now - previous) / 1000) : 0;
     previous = now;
     const blend = 1 - Math.exp(-11 * dt);

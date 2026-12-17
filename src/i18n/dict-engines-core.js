@@ -1124,12 +1124,21 @@ registerDict({
   //    (src/utils/parallax-cards.ts, parallax-reveal-timeline.ts, stereo-motion.js)
   // =========================================================================
   "仅限立体全幅包": { ja: "立体フルアートパック限定", en: "3D Full Art Pack Only" },
+  "地图限定 · 无法从卡包抽取": { ja: "マップ限定 · パック排出対象外", en: "Map Exclusive · Not in Booster Packs" },
   "立体全幅": { ja: "立体フルアート", en: "3D Full Art" },
   "立体动画全幅": { ja: "立体アニメフルアート", en: "Animated 3D Full Art" },
   "SS★ 立体全幅": { ja: "SS★ 立体フルアート", en: "SS★ 3D Full Art" },
   "S★ 立体全幅": { ja: "S★ 立体フルアート", en: "S★ 3D Full Art" },
+  "A★ 立体全幅": { ja: "A★ 立体フルアート", en: "A★ 3D Full Art" },
+  "B★ 立体全幅": { ja: "B★ 立体フルアート", en: "B★ 3D Full Art" },
+  "D★ 立体全幅": { ja: "D★ 立体フルアート", en: "D★ 3D Full Art" },
+  "限定★ 立体全幅": { ja: "限定★ 立体フルアート", en: "Exclusive★ 3D Full Art" },
   "SS★ 立体动画全幅": { ja: "SS★ 立体アニメフルアート", en: "SS★ Animated 3D Full Art" },
   "S★ 立体动画全幅": { ja: "S★ 立体アニメフルアート", en: "S★ Animated 3D Full Art" },
+  "A★ 立体动画全幅": { ja: "A★ 立体アニメフルアート", en: "A★ Animated 3D Full Art" },
+  "B★ 立体动画全幅": { ja: "B★ 立体アニメフルアート", en: "B★ Animated 3D Full Art" },
+  "D★ 立体动画全幅": { ja: "D★ 立体アニメフルアート", en: "D★ Animated 3D Full Art" },
+  "限定★ 立体动画全幅": { ja: "限定★ 立体アニメフルアート", en: "Exclusive★ Animated 3D Full Art" },
   "神域立体全幅 · 至高具现": {
     ja: "神域立体フルアート · 至高具現",
     en: "Sovereign 3D Full Art · Supreme Manifest",
@@ -1145,6 +1154,38 @@ registerDict({
   "仅限立体全幅包 · 高于全幅异画 · 三层实景景深 + 熔金绯光全息镀膜": {
     ja: "立体フルアートパック限定 · フルアート超え · 3層実景深度 + 熔金緋光ホロ加工",
     en: "3D Full Art Pack exclusive · Above Full Art · 3-layer parallax depth + Molten Crimson holofoil",
+  },
+  "秘境立体全幅 · 史诗具现": {
+    ja: "秘境立体フルアート · エピック具現",
+    en: "Arcane 3D Full Art · Epic Manifest",
+  },
+  "仅限立体全幅包 · 高于全幅异画 · 三层实景景深 + 秘境星紫全息镀膜": {
+    ja: "立体フルアートパック限定 · フルアート超え · 3層実景深度 + 秘境アメジストホロ加工",
+    en: "3D Full Art Pack exclusive · Above Full Art · 3-layer parallax depth + Amethyst Prism holofoil",
+  },
+  "冰魄立体全幅 · 精良具现": {
+    ja: "氷魄立体フルアート · レア具現",
+    en: "Sapphire 3D Full Art · Rare Manifest",
+  },
+  "仅限立体全幅包 · 高于全幅异画 · 三层实景景深 + 冰魄蔚蓝全息镀膜": {
+    ja: "立体フルアートパック限定 · フルアート超え · 3層実景深度 + 氷魄サファイアホロ加工",
+    en: "3D Full Art Pack exclusive · Above Full Art · 3-layer parallax depth + Frost Sapphire holofoil",
+  },
+  "圣银立体全幅 · 典藏具现": {
+    ja: "聖銀立体フルアート · アーカイブ具現",
+    en: "Ivory 3D Full Art · Archive Manifest",
+  },
+  "仅限立体全幅包 · 高于全幅异画 · 三层实景景深 + 圣银翠光全息镀膜": {
+    ja: "立体フルアートパック限定 · フルアート超え · 3層実景深度 + 聖銀パールホロ加工",
+    en: "3D Full Art Pack exclusive · Above Full Art · 3-layer parallax depth + Ivory Jade holofoil",
+  },
+  "地图限定立体全幅 · 唯一收藏": {
+    ja: "マップ限定立体フルアート · 特別コレクション",
+    en: "Map-Exclusive 3D Full Art · Trophy Edition",
+  },
+  "地图限定 · 无法从卡包抽取 · 三层实景景深 + 专属交互动效": {
+    ja: "マップ限定 · パック排出対象外 · 3層実景深度 + 専用インタラクティブ演出",
+    en: "Map Exclusive · Not in Booster Packs · 3-layer parallax depth + signature animation",
   },
 
   // Parallax reveal timeline beats

@@ -262,7 +262,9 @@ function packRanks(pack) {
 /** Whether `card` can drop from `pack` (a ladder entry or any {id, filter, cardType?, ranks?} config). */
 export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] } = {}) {
   if (pack?.id === STEREO_ART_PACK_ID) {
-    if (!["slot", "spell", "item"].includes(card?.type) || !["S", "SS"].includes(card?.rank)) return false;
+    const isSlot = card?.type === "slot";
+    const isHighSpellOrItem = ["spell", "item"].includes(card?.type) && ["S", "SS"].includes(card?.rank);
+    if (!isSlot && !isHighSpellOrItem) return false;
     const id = String(card.id);
     const asset = PARALLAX_CARD_BY_ID.get(id);
     // An event card's alternate finish may be collected only after its

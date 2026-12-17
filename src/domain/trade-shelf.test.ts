@@ -32,6 +32,7 @@ test("isTradeCard keeps the regular slot/item pool closed to event, GM, spell, a
   assert.equal(isTradeCard(card("000", "slot", "SS")), false);
   assert.equal(isTradeCard(card("-000", "gm", "SS")), false);
   assert.equal(isTradeCard(card("083", "slot", "B")), false);
+  assert.equal(isTradeCard(card("025", "slot", "B")), false);
 });
 
 test("shelf priority is unseen IDs, then unseen alt finishes, then recorded normals", () => {

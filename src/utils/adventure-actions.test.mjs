@@ -410,7 +410,7 @@ test("stereo pulls keep an independent permanent register and reject spoofed ord
   settleOpenedPack({
     bookState: unregistered,
     pack: stereoPack,
-    draws: [{ id: "022", variant: "alt", stereo: true }],
+    draws: [{ id: "1001", variant: "alt", stereo: true }],
     collection: {},
     catalogById,
     chargeCost: 1480,

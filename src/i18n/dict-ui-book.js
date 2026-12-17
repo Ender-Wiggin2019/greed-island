@@ -407,6 +407,26 @@ registerDict({
   "可动全幅": { ja: "立体アニメ全幅", en: "Animated 3D" },
   "查看{label}": { ja: "{label}を表示", en: "View {label}" },
   "从立体全幅包抽到此卡后解锁": { ja: "立体フルアートパックで入手すると解放", en: "Pull from the 3D Full Art Pack to unlock" },
+  "通过地图常驻小游戏挑战解锁（无法从卡包抽取）": {
+    ja: "マップ常設ミニゲーム挑戦で解放（パック排出対象外）",
+    en: "Cleared via permanent Island Map minigame (not in booster packs)",
+  },
+  "通过岛屿奇遇收录原卡后，即可从立体全幅包抽取": {
+    ja: "島の奇遇で原カードを収録すると、立体フルアートパックから排出可能になります",
+    en: "Discover the base card via an island event first to unlock it in the 3D Full Art Pack",
+  },
+  "地图限定立体全幅（无法抽包获得）": {
+    ja: "マップ限定立体フルアート（パック排出対象外）",
+    en: "Map-Exclusive 3D Full Art (not in booster packs)",
+  },
+  "事件限定立体全幅（须先通过奇遇收录原卡）": {
+    ja: "イベント限定立体フルアート（先に奇遇で原カードを収録）",
+    en: "Event-Exclusive 3D Full Art (discover base card via event first)",
+  },
+  "地图限定立体卡位": { ja: "マップ限定立体枠", en: "Map-Exclusive 3D Slot" },
+  "地图小游戏专属": { ja: "マップミニゲーム限定", en: "Map Minigame Exclusive" },
+  "事件限定立体卡位": { ja: "イベント限定立体枠", en: "Event-Exclusive 3D Slot" },
+  "奇遇收录原卡后入池": { ja: "奇遇で原カード収録後に解放", en: "Unlocks after event discovery" },
   "抽到全幅异画后解锁": { ja: "フルアートを入手すると解放", en: "Pull the Full Art edition to unlock" },
   "尚未获得通常版": { ja: "通常版は未所持", en: "Normal edition not yet owned" },
   "未获得": { ja: "未所持", en: "Unowned" },

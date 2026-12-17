@@ -9,6 +9,7 @@ import {
   getParallaxRaritySpec,
   type ParallaxCardAsset,
   type ParallaxLayerTuning,
+  type ParallaxRarityId,
 } from "../utils/parallax-cards.ts";
 import {
   getParallaxFoilCanvasSize,
@@ -87,9 +88,17 @@ function ParallaxRarityCrest({
 }
 
 /** Custom SVG inner collector filigree frame (sandwiched behind z-near!) */
-function CollectorInnerFrameSvg({ isSovereign }: { isSovereign: boolean }) {
-  const strokePrimary = isSovereign ? "#fff0b2" : "#ffcf7c";
-  const strokeAccent = isSovereign ? "#64f0ff" : "#ff6c8c";
+const INNER_FRAME_STROKE: Record<ParallaxRarityId, { primary: string; accent: string }> = {
+  "sovereign-parallax": { primary: "#fff0b2", accent: "#64f0ff" },
+  "legend-parallax": { primary: "#ffcf7c", accent: "#ff6c8c" },
+  "epic-parallax": { primary: "#e5b5ff", accent: "#7ec8ff" },
+  "rare-parallax": { primary: "#a8e4ff", accent: "#58c2ff" },
+  "archive-parallax": { primary: "#f2ebd4", accent: "#7effc4" },
+  "event-parallax": { primary: "#9bf2ff", accent: "#ffd84d" },
+};
+
+function CollectorInnerFrameSvg({ rarity }: { rarity: ParallaxRarityId }) {
+  const { primary: strokePrimary, accent: strokeAccent } = INNER_FRAME_STROKE[rarity] || INNER_FRAME_STROKE["legend-parallax"];
   return (
     <svg
       className="gip-inner-frame-svg"
@@ -274,6 +283,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
     if (!root || !animate) return;
     return playStereoMotion(root, asset.cardId, interactive, undefined, setArtReady, comparison?.current.reference);
   }, [animate, asset.cardId, interactive, comparison]);
+  const haloRef = useRef<HTMLDivElement | null>(null);
   const rotatorRef = useRef<HTMLDivElement | null>(null);
   const cageRef = useRef<HTMLDivElement | null>(null);
   const impactFlashRef = useRef<HTMLDivElement | null>(null);
@@ -286,6 +296,8 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
   const chromeRef = useRef<HTMLDivElement | null>(null);
   const foilPlaneRef = useRef<HTMLDivElement | null>(null);
   const foilCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const glareRef = useRef<HTMLDivElement | null>(null);
+  const filterCacheRef = useRef({ far: "", mid: "", near: "" });
 
   // Layout size is stable during 3D transforms. Keep layout reads out of the
   // animation loop and use the same scale for the reveal and the pointer tilt.
@@ -334,21 +346,34 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
       const dist = Math.min(1, Math.hypot(nx, ny));
       const rx = -ny * maxTilt;
       const ry = nx * maxTilt;
-      const rimDeg = (px / 100) * 340 + (py / 100) * 140;
+      const effOp = Math.min(1.2, op * foilIntensity);
 
-      root.style.setProperty("--px", `${px.toFixed(2)}%`);
-      root.style.setProperty("--py", `${py.toFixed(2)}%`);
-      root.style.setProperty("--nx", nx.toFixed(4));
-      root.style.setProperty("--ny", ny.toFixed(4));
-      root.style.setProperty("--p-dist", dist.toFixed(4));
-      root.style.setProperty("--rx", `${rx.toFixed(2)}deg`);
-      root.style.setProperty("--ry", `${ry.toFixed(2)}deg`);
-      root.style.setProperty("--card-opacity", (op * foilIntensity).toFixed(3));
-      root.style.setProperty("--rim-angle", `${rimDeg.toFixed(1)}deg`);
-      root.style.setProperty("--shadow-x", `${(-ry * 0.95).toFixed(1)}px`);
-      root.style.setProperty("--shadow-y", `${(rx * 0.7 + 16).toFixed(1)}px`);
+      // Pure GPU leaf transforms/opacity — zero CSS custom property mutations on rootRef!
+      if (rotatorRef.current) {
+        if (exploded) {
+          rotatorRef.current.style.transform = `rotateX(${(14 + rx * 0.35).toFixed(2)}deg) rotateY(${(-34 + ry * 0.55).toFixed(2)}deg) scale(0.8)`;
+        } else if (flipped) {
+          rotatorRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${(180 + ry).toFixed(2)}deg)`;
+        } else {
+          rotatorRef.current.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+        }
+      }
+
+      if (haloRef.current) {
+        haloRef.current.style.transform = `translate3d(${(-nx * 10 * sizeScale).toFixed(1)}px, ${(-ny * 10 * sizeScale).toFixed(1)}px, -40px)`;
+        haloRef.current.style.opacity = Math.min(0.95, 0.42 + effOp * 0.42).toFixed(2);
+      }
+
+      if (glareRef.current) {
+        glareRef.current.style.transform = exploded
+          ? "translate3d(0px, 0px, 0px)"
+          : `translate3d(${(nx * 24).toFixed(1)}%, ${(ny * 24).toFixed(1)}%, 0px)`;
+        glareRef.current.style.opacity = Math.min(0.75, 0.14 + effOp * 0.42).toFixed(2);
+      }
 
       const { far, mid, near } = asset.tuning;
+      const fc = filterCacheRef.current;
+      const highDetailFx = cardW >= 300 || stateRef.current.hovering || Boolean(forceTilt);
 
       if (exploded) {
         // Dramatic isometric fan-out: combines true Z separation + lateral staircase spread
@@ -357,7 +382,10 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         const stepY = -6 * sizeScale;
         if (farRef.current) {
           farRef.current.style.transform = `translate3d(${(-2.2 * stepX + nx * -6 * dMul).toFixed(2)}px, ${(-2.2 * stepY + ny * -6 * dMul).toFixed(2)}px, ${far.explodeZPx}px) scale(1)`;
-          farRef.current.style.filter = "none";
+          if (fc.far !== "none") {
+            farRef.current.style.filter = "none";
+            fc.far = "none";
+          }
         }
         if (auraRef.current) {
           auraRef.current.style.transform = `translate3d(${(-1.1 * stepX).toFixed(2)}px, ${(-1.1 * stepY).toFixed(2)}px, ${Math.round((far.explodeZPx + mid.explodeZPx) * 0.5)}px)`;
@@ -367,14 +395,20 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         }
         if (midRef.current) {
           midRef.current.style.transform = `translate3d(${(0 * stepX + nx * 4 * dMul).toFixed(2)}px, ${(0 * stepY + ny * 4 * dMul).toFixed(2)}px, ${mid.explodeZPx}px) scale(1)`;
-          midRef.current.style.filter = "none";
+          if (fc.mid !== "none") {
+            midRef.current.style.filter = "none";
+            fc.mid = "none";
+          }
         }
         if (innerFrameRef.current) {
           innerFrameRef.current.style.transform = `translate3d(${(0.55 * stepX).toFixed(2)}px, ${(0.55 * stepY).toFixed(2)}px, ${Math.round(near.explodeZPx * 0.52)}px)`;
         }
         if (nearRef.current) {
           nearRef.current.style.transform = `translate3d(${(1.15 * stepX + nx * 8 * dMul).toFixed(2)}px, ${(1.15 * stepY + ny * 8 * dMul).toFixed(2)}px, ${near.explodeZPx}px) scale(1)`;
-          nearRef.current.style.filter = "none";
+          if (fc.near !== "none") {
+            nearRef.current.style.filter = "none";
+            fc.near = "none";
+          }
         }
         if (chromeRef.current) {
           chromeRef.current.style.transform = `translate3d(${(2.0 * stepX).toFixed(2)}px, ${(2.0 * stepY).toFixed(2)}px, ${near.explodeZPx + 54}px)`;
@@ -395,26 +429,40 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
         if (farRef.current) {
           farRef.current.style.transform = `translate3d(${farTx.toFixed(2)}px, ${farTy.toFixed(2)}px, 0px) scale(${far.scale})`;
-          // Selective optical depth-of-field on far background at deep tilt (resets to "none" at rest)
-          const blurPx = opticalDof && dist > 0.42 ? (dist - 0.42) * 1.9 * Math.min(1.2, depthIntensity) : 0;
-          farRef.current.style.filter = blurPx > 0.08 ? `blur(${blurPx.toFixed(2)}px)` : "none";
+          // Selective optical depth-of-field on large / hovered cards (quantized & cached)
+          const rawBlur = highDetailFx && opticalDof && dist > 0.42 ? (dist - 0.42) * 1.9 * Math.min(1.2, depthIntensity) : 0;
+          const qBlur = rawBlur > 0.12 ? (Math.round(rawBlur * 5) / 5).toFixed(1) : "";
+          const nextFar = qBlur ? `blur(${qBlur}px)` : "none";
+          if (fc.far !== nextFar) {
+            farRef.current.style.filter = nextFar;
+            fc.far = nextFar;
+          }
         }
 
         if (auraRef.current) {
-          const auraTx = nx * -6 * dMul;
-          const auraTy = ny * -6 * dMul;
+          const auraTx = nx * -7 * dMul;
+          const auraTy = ny * -7 * dMul;
           auraRef.current.style.transform = `translate3d(${auraTx.toFixed(2)}px, ${auraTy.toFixed(2)}px, 0px) scale(1.08)`;
+          auraRef.current.style.opacity = Math.min(0.92, 0.34 + effOp * 0.46).toFixed(2);
         }
 
         if (midRef.current) {
           midRef.current.style.transform = `translate3d(${midTx.toFixed(2)}px, ${midTy.toFixed(2)}px, 0px) scale(${mid.scale})`;
+          let nextMid = "none";
           if (mid.dropShadow && depthIntensity > 0.05) {
-            const sx = (-nx * 10 * dMul).toFixed(1);
-            const sy = (-ny * 10 * dMul + 5 * sizeScale).toFixed(1);
-            const blur = (12 * sizeScale).toFixed(1);
-            midRef.current.style.filter = `drop-shadow(${sx}px ${sy}px ${blur}px ${mid.dropShadow})`;
-          } else {
-            midRef.current.style.filter = "none";
+            if (highDetailFx) {
+              const sx = (Math.round(-nx * 10 * dMul * 2) / 2).toFixed(1);
+              const sy = (Math.round((-ny * 10 * dMul + 5 * sizeScale) * 2) / 2).toFixed(1);
+              const blur = Math.round(11 * sizeScale);
+              nextMid = `drop-shadow(${sx}px ${sy}px ${blur}px ${mid.dropShadow})`;
+            } else {
+              // Static GPU-cached shadow on idle compact gallery cards (zero per-frame blur invalidation)
+              nextMid = `drop-shadow(0px ${Math.round(4 * sizeScale)}px ${Math.round(7 * sizeScale)}px ${mid.dropShadow})`;
+            }
+          }
+          if (fc.mid !== nextMid) {
+            midRef.current.style.filter = nextMid;
+            fc.mid = nextMid;
           }
         }
 
@@ -432,13 +480,16 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
         if (nearRef.current) {
           nearRef.current.style.transform = `translate3d(${nearTx.toFixed(2)}px, ${nearTy.toFixed(2)}px, 0px) scale(${near.scale})`;
-          if (near.dropShadow && depthIntensity > 0.05) {
-            const sx = (-nx * 12 * dMul).toFixed(1);
-            const sy = (-ny * 12 * dMul + 6 * sizeScale).toFixed(1);
-            const blur = (10 * sizeScale).toFixed(1);
-            nearRef.current.style.filter = `drop-shadow(${sx}px ${sy}px ${blur}px ${near.dropShadow})`;
-          } else {
-            nearRef.current.style.filter = "none";
+          let nextNear = "none";
+          if (highDetailFx && near.dropShadow && depthIntensity > 0.05) {
+            const sx = (Math.round(-nx * 12 * dMul * 2) / 2).toFixed(1);
+            const sy = (Math.round((-ny * 12 * dMul + 6 * sizeScale) * 2) / 2).toFixed(1);
+            const blur = Math.round(9 * sizeScale);
+            nextNear = `drop-shadow(${sx}px ${sy}px ${blur}px ${near.dropShadow})`;
+          }
+          if (fc.near !== nextNear) {
+            nearRef.current.style.filter = nextNear;
+            fc.near = nextNear;
           }
         }
 
@@ -451,28 +502,35 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         }
       }
 
-      // Render WebGL collector foil shader (60fps when hovering, ~26fps when idle showcase)
+      // Render WebGL collector foil shader (60fps hover, ~28fps detail, ~19fps compact gallery idle)
       const canvas = foilCanvasRef.current;
       if (canvas) {
         const s = stateRef.current;
-        const interval = s.hovering ? 16 : 36;
-        if (forceFoil || nowMs === 0 || nowMs - s.lastPaintMs >= interval) {
-          s.lastPaintMs = nowMs;
-          renderParallaxFoilToCanvas(canvas, {
-            px: px / 100,
-            py: py / 100,
-            intensity: Math.min(1.2, op * foilIntensity),
-            tierId: asset.rarity,
-            time: nowMs * 0.001 + phase,
-            accentHex: asset.themeAccent,
-          });
+        if (foilIntensity <= 0.01) {
+          if (s.lastPaintMs !== -1) {
+            canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+            s.lastPaintMs = -1;
+          }
+        } else {
+          const interval = s.hovering ? 16 : cardW < 300 ? 52 : 36;
+          if (forceFoil || nowMs === 0 || s.lastPaintMs < 0 || nowMs - s.lastPaintMs >= interval) {
+            s.lastPaintMs = nowMs;
+            renderParallaxFoilToCanvas(canvas, {
+              px: px / 100,
+              py: py / 100,
+              intensity: effOp,
+              tierId: asset.rarity,
+              time: nowMs * 0.001 + phase,
+              accentHex: asset.themeAccent,
+            });
+          }
         }
       }
       if (comparison && !reference) {
         comparison.current.project?.(px, py, op, nowMs, stateRef.current.hovering);
       }
     },
-    [asset, depthIntensity, exploded, foilIntensity, maxTilt, opticalDof, phase, comparison, reference],
+    [asset, depthIntensity, exploded, flipped, foilIntensity, forceTilt, maxTilt, opticalDof, phase, comparison, reference],
   );
 
   const startLoop = useCallback(() => {
@@ -553,6 +611,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
     if (!revealFrame) {
       // Restore normal interactive styles cleanly when exiting reveal
       rotator.style.transform = "";
+      filterCacheRef.current = { far: "", mid: "", near: "" };
       if (cageRef.current) cageRef.current.style.opacity = "0";
       if (impactFlashRef.current) impactFlashRef.current.style.opacity = "0";
       for (const el of [
@@ -679,12 +738,18 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
         applyFrame(s.px, s.py, s.op, 0, true);
       }
     };
+    if (flipped) {
+      if (rotatorRef.current) rotatorRef.current.style.transform = "";
+    }
     const root = rootRef.current;
-    const observer = root && showcase === "detail" && typeof IntersectionObserver !== "undefined"
-      ? new IntersectionObserver(entries => {
-          visible = entries[entries.length - 1].isIntersecting;
-          resume();
-        })
+    const observer = root && showcase && typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(
+          (entries) => {
+            visible = entries[entries.length - 1].isIntersecting;
+            resume();
+          },
+          { rootMargin: "120px" },
+        )
       : null;
     if (observer && root) observer.observe(root);
     reduced.addEventListener("change", resume);
@@ -786,7 +851,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
       onPointerCancel={handlePointerLeave}
       onPointerUp={(e) => { if (e.pointerType !== "mouse") handlePointerLeave(); }}
     >
-      <div className="gip-ambient-halo" aria-hidden="true" />
+      <div ref={haloRef} className="gip-ambient-halo" aria-hidden="true" />
 
       <div ref={rotatorRef} className="gip-card-rotator">
         {/* Metallic physical slab depth edge */}
@@ -863,7 +928,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
 
             {/* Plane 5: Bespoke Greed Island Inner Filigree Frame (behind z-near so foreground pops across!) */}
             <div ref={innerFrameRef} className="gip-plane gip-plane-inner-frame" aria-hidden="true">
-              <CollectorInnerFrameSvg isSovereign={isSovereign} />
+              <CollectorInnerFrameSvg rarity={asset.rarity} />
             </div>
 
             {/* Plane 6: z-near (native RGBA foreground aperture / framing elements) */}
@@ -921,7 +986,7 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
                 height={FOIL_SIZE.height}
                 className="gip-foil-canvas"
               />
-              <div className="gip-specular-glare" />
+              <div ref={glareRef} className="gip-specular-glare" />
               <div className="gip-outer-rim" />
               {showLayerTags && (
                 <span className="gip-explode-tag" style={{ "--tag-y": "84%" } as React.CSSProperties}>

@@ -13,8 +13,9 @@ const full = packConfigs().find(p => p.id === "full_art");
 const now = 1_800_000_000_000;
 const initial = { "022|normal": 1 };
 const base = { catalog, catalogById, now, collection: initial, coins: 1480, luck: 0, random: () => 0.4 };
-const stereoCatalogCards = catalog.filter(card => ["S", "SS"].includes(card.rank));
-const stereoCatalogIds = new Set(stereoCatalogCards.map(card => card.id));
+const stereoPackAssets = [...PARALLAX_CARD_BY_ID.values()].filter(asset => !asset.mapExclusive);
+const stereoCatalogIds = new Set(stereoPackAssets.map(asset => asset.cardId));
+const stereoCatalogCards = catalog.filter(card => stereoCatalogIds.has(card.id));
 const reservedStereoIds = stereoCatalogCards
   .filter(card => RESERVED_EVENT_CARD_IDS.has(card.id))
   .map(card => card.id);
@@ -33,18 +34,17 @@ function open(bookState, options = {}) {
   return resolvePackOpen({ ...base, pack, bookState, ...options });
 }
 
-test("the stereo pack registry and pool cover every S/SS catalog card while keeping map-exclusive stereo cards out of packs", () => {
+test("the stereo pack registry and pool cover every registered pack stereo card (S/SS + designated slots) while keeping map-exclusive stereo cards out of packs", () => {
   const packStereoIds = new Set(
     [...PARALLAX_CARD_BY_ID.values()].filter(asset => !asset.mapExclusive).map(asset => asset.cardId),
   );
-  assert.deepEqual(
-    packStereoIds,
-    stereoCatalogIds,
-    "the pack parallax registry must cover exactly the catalog's S/SS cards",
-  );
-  const eligible = eligibleCards(catalog, pack, { recordedCardIds: [...reservedStereoIds, "083"] });
+  for (const card of catalog.filter(c => ["S", "SS"].includes(c.rank))) {
+    assert.ok(packStereoIds.has(card.id), `every S/SS catalog card (${card.id}) must remain in stereo_art`);
+  }
+  const eligible = eligibleCards(catalog, pack, { recordedCardIds: [...reservedStereoIds, "025", "083"] });
   assert.deepEqual(new Set(eligible.map(card => card.id)), stereoCatalogIds);
   assert.equal(eligible.some(card => card.id === "083"), false, "map-exclusive 083 never appears in stereo_art pack");
+  assert.equal(eligible.some(card => card.id === "025"), false, "map-exclusive 025 never appears in stereo_art pack");
   assert.ok(eligible.every(card => allowedStereoTypes.has(card.type)));
 });
 
@@ -83,7 +83,7 @@ test("only the dedicated pack grants a layered finish, even at 100% ordinary alt
   assert.ok(!ids.includes("017"));
   const eligible = eligibleCards(catalog, pack, { recordedCardIds: ["017"] });
   assert.ok(eligible.some(c => c.id === "017"));
-  assert.ok(eligible.every(c => PARALLAX_CARD_BY_ID.has(c.id) && ["S", "SS"].includes(c.rank)));
+  assert.ok(eligible.every(c => PARALLAX_CARD_BY_ID.has(c.id) && (c.type === "slot" || ["S", "SS"].includes(c.rank))));
   assert.ok(eligible.every(c => allowedStereoTypes.has(c.type)));
   for (const type of allowedStereoTypes) {
     assert.equal(
@@ -93,7 +93,7 @@ test("only the dedicated pack grants a layered finish, even at 100% ordinary alt
     );
   }
   const odds = summarizePackOdds(catalog, pack, 0, { recordedCardIds: ["017"] });
-  assert.ok(odds.every(o => ["mythic", "cosmos"].includes(o.id)));
+  assert.ok(odds.every(o => ["mythic", "cosmos", "holo", "satin", "matte"].includes(o.id)));
   assert.ok(Math.abs(odds.reduce((sum, o) => sum + o.prob, 0) - 1) < 1e-9);
   const ordinary = drawPack(catalog, full, () => 0, 1, { allowedCardIds: ["012"] });
   assert.equal(ordinary[0].variant, "alt");
@@ -214,7 +214,7 @@ test("discounts work, echoes grant normal full-art, 071 pheromone draws an extra
 
 test("the permanent register survives compact restores without a current copy and ignores unknown IDs", () => {
   const restored = prepareBookState({
-    catalogStereoUnlocked: ["012", "012", "022", "bogus"], catalogAltUnlocked: [],
+    catalogStereoUnlocked: ["012", "012", "1001", "bogus"], catalogAltUnlocked: [],
   }, { catalog, collection: initial, now }).bookState;
   assert.deepEqual(restored.catalogStereoUnlocked, ["012"]);
   assert.ok(restored.catalogUnlocked.includes("012"));

@@ -475,6 +475,17 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
     (Array.isArray(raw?.catalogStereoUnlocked) ? raw.catalogStereoUnlocked : [])
       .map(String).filter(id => PARALLAX_CARD_BY_ID.has(id) && byId.has(id)),
   ));
+  // Legacy migration: players who cleared dorias_casino before 025 Risky Dice
+  // gained its map-exclusive stereo edition automatically receive 025 stereo.
+  const earnedMapAchievements = new Set(bookState.islandMap?.achievements || []);
+  if (
+    earnedMapAchievements.has("dorias_lucky_roller") &&
+    PARALLAX_CARD_BY_ID.has("025") &&
+    byId.has("025") &&
+    !bookState.catalogStereoUnlocked.includes("025")
+  ) {
+    bookState.catalogStereoUnlocked.push("025");
+  }
   // Compact memory codes retain the stereo register even when the last
   // physical copy was spent. Restore the two underlying dex records as well.
   for (const id of bookState.catalogStereoUnlocked) {

@@ -12,7 +12,7 @@ function around(g, x, y, a, fx, fy = fx) {
   g.translate(-x, -y);
 }
 function glow(g, x, y, r, c, alpha = 1) {
-  if (alpha <= 0) return;
+  if (alpha <= 0.004 || r <= 0.5) return;
   const grad = g.createRadialGradient(x, y, 0, x, y, r);
   grad.addColorStop(0, c);
   grad.addColorStop(1, c.slice(0, 7) + "00");

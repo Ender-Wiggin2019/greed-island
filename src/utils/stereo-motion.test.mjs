@@ -16,7 +16,7 @@ test("animated finishes share their existing stereo ID, tier and progress", () =
     const asset = getParallaxCardAsset(id);
     assert.ok(asset && hasStereoUnlock([id], id));
     const spec = getParallaxRaritySpec(asset.rarity);
-    assert.match(spec.code, /^(?:SS?|限定)★$/);
+    assert.match(spec.code, /^(?:SS?|[ABD]|限定)★$/);
     assert.equal(stereoBadge(id, spec), spec.code + " 立体动画全幅");
     assert.equal(stereoProgress([id, id]).current, 1);
   }

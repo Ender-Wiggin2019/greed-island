@@ -242,80 +242,64 @@ export function dictionary(im, s, plane) {
     g.restore();
   });
   plane("mid", (g) => {
-    g.save();
-    g.translate(0, 2.35 * breath);
-    draw(g, im.binding);
     const auto = fract((t + 1.15) / 5.45) * 3.0;
     const p = b < 2.3 ? b / 1.68 : auto;
     const lift = p < 1.18 ? sin((PI * p) / 1.18) : 0;
     g.save();
-    around(g, 134.7, 232.7, -0.045 + 0.063 * sin(t * 1.93) - 0.12 * lift, 1, 1 + 0.028 * breath);
-    draw(g, im.leftLeaf);
-    g.restore();
+    g.translate(1.2 * sin(t * 0.85), 3.1 * breath - 6.5 * lift);
+    around(g, 125, 188, 0.022 * sin(t * 1.15) + 0.03 * lift, 1 + 0.014 * lift);
+    draw(g, im.mid);
     turnPage(g, p);
-    g.save();
-    around(
-      g,
-      134.7,
-      232.7,
-      0.085 * sin(t * 1.76 + 0.6) + 0.19 * lift,
-      1 - 0.15 * lift,
-      1 + 0.027 * sin(t * 1.3),
-    );
-    draw(g, im.rightLeaf);
-    g.restore();
     if (b < 2.35) turnPage(g, (b - 0.42) / 1.72);
-    g.save();
-    g.globalAlpha = 0.76 + 0.23 * sin(t * 2.7);
-    draw(g, im.letters);
-    g.restore();
-    light(g, 132, 198, 11 + 5 * sin(t * 2.28) + lift * 11, "#ffed80", 0.9);
-    for (let j = 0; j < 29; j++) {
-      const f = fract(rnd(3 * j) + t * (0.105 + rnd(j) * 0.2)),
-        v = 1 - f;
-      const x = 129 + sin(f * 4.8 + j * 2.4) * f * 99 + (rnd(j + 23) - 0.5) * 24,
-        y = 198 - f * (112 + 62 * rnd(j + 33));
-      glint(g, x, y, (1 + rnd(j + 13) * 2.6) * (1 + lift * 0.9), sin(f * PI), "#fff9bb", f * 0.46);
+    light(g, 126, 178, 11 + 5 * sin(t * 2.28) + lift * 11, "#ffed80", 0.9);
+    for (let j = 0; j < 26; j++) {
+      const f = fract(rnd(3 * j) + t * (0.105 + rnd(j) * 0.2));
+      const x = 126 + sin(f * 4.8 + j * 2.4) * f * 96 + (rnd(j + 23) - 0.5) * 24,
+        y = 192 - f * (112 + 62 * rnd(j + 33));
+      glint(g, x, y, (1 + rnd(j + 13) * 2.4) * (1 + lift * 0.85), sin(f * PI), "#fff9bb", f * 0.46);
     }
     g.restore();
   });
   plane("near", (g) => {
-    draw(g, im.ribbon);
-    for (let i = 0; i < 8; i++) {
+    g.save();
+    around(g, 125, 180, 0.012 * sin(t * 1.25), 1.015);
+    draw(g, im.near);
+    g.restore();
+    for (let i = 0; i < 6; i++) {
       const f = fract(i * 0.378 + t * (0.078 + 0.039 * rnd(i))),
         theta = f * TAU + i * 1.28;
-      const x = (i % 2 ? 202 : 37) + 24 * sin(theta) + 6 * sin(t * 2.3 + i);
+      const x = (i % 2 ? 204 : 36) + 22 * sin(theta) + 6 * sin(t * 2.3 + i);
       const y = 323 - f * 312,
-        l = 38 + 28 * rnd(i + 17),
+        l = 32 + 22 * rnd(i + 17),
         k = 0.82 + 0.22 * sin(theta * 2);
       g.save();
       g.translate(x, y);
       g.rotate(0.58 * sin(theta + i) + 0.15 * sin(t * 2 + i));
       g.scale(0.52 + 0.47 * cos(theta * 1.7), k);
-      g.globalAlpha = sat(min(f, 1 - f) * 5);
+      g.globalAlpha = sat(min(f, 1 - f) * 5) * 0.88;
       g.drawImage(im.slip, -l / 2, -l / 2, l, l);
       g.restore();
     }
     [
-      [187, 74, 10],
+      [187, 74, 9],
       [59, 141, 7],
       [46, 233, 5],
-      [172, 268, 10],
+      [172, 268, 9],
       [207, 168, 4],
       [54, 87, 5],
     ].forEach(([x, y, r], i) => light(g, x, y, r * (0.63 + 0.36 * sin(i * 2.6 + t * 2.38)), "#ffda51"));
     if (b < 1.84) {
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 16; i++) {
         const z = sat((b - 0.32 * rnd(i)) / 1.46);
         if (!z || z === 1) continue;
-        const x = 132 + (rnd(i + 32) - 0.5) * 280 * (1 - (1 - z) ** 2),
-          y = 199 - (130 + rnd(i + 44) * 110) * z + 70 * z * z;
+        const x = 128 + (rnd(i + 32) - 0.5) * 265 * (1 - (1 - z) ** 2),
+          y = 194 - (128 + rnd(i + 44) * 105) * z + 68 * z * z;
         g.save();
         g.translate(x, y);
         g.rotate(i + z * 6);
         g.scale(0.6 + 0.37 * cos(i + z * 8), 1);
         g.globalAlpha = sin(PI * z);
-        g.drawImage(im.slip, -18, -18, 36, 36);
+        g.drawImage(im.slip, -16, -16, 32, 32);
         g.restore();
       }
     }
@@ -354,85 +338,39 @@ export function pond(im, s, plane) {
     }
   });
   plane("mid", (g) => {
-    const beat = t * 1.28;
-    const bx = -4 + 4 * sin(t * 0.82) - startle * 12,
-      by = 6 + 5 * cos(beat) - startle * 13;
-    const sx = 5 + 5 * cos(t * 0.96) - startle * 7,
-      sy = 5 + 6 * sin(t * 1.5 + 0.9) + startle * 11;
-    ripple(g, 117 + bx, 223 + by, fract(t * 0.49), 57, -0.19);
-    ripple(g, 105 + sx, 240 + sy, fract(t * 0.63 + 0.41), 41, 0.15);
-    g.save();
-    g.translate(sx, sy);
-    around(g, 53, 202, 0.052 * sin(t * 3.45) + 0.19 * startle, 0.985);
-    g.clip(fishLittle);
-    draw(g, im.mid);
-    g.restore();
+    const beat = t * 1.35;
+    const bx = 3.2 * sin(t * 0.92) - startle * 11,
+      by = 4.5 * cos(beat) - startle * 12;
+    ripple(g, 126 + bx, 218 + by, fract(t * 0.49), 62, -0.15);
+    ripple(g, 118 + bx * 0.5, 236 + by * 0.5, fract(t * 0.63 + 0.41), 46, 0.14);
     g.save();
     g.translate(bx, by);
-    around(g, 157, 117, 0.033 * sin(t * 2.22) + 0.13 * startle, 1);
-    g.clip(fishBig);
+    around(g, 132, 168, 0.036 * sin(t * 2.35) + 0.11 * startle, 1 + 0.012 * sin(beat));
     draw(g, im.mid);
-    // The right pectoral fin pivots at its root; the base remains under the scales.
-    const angle = 0.12 * sin(t * 4.3),
-      f = sin(t * 3.2) * 2.8;
-    g.save();
-    around(g, 200, 139, angle, 1);
-    g.beginPath();
-    g.moveTo(199, 134);
-    g.quadraticCurveTo(219, 142 + f, 231, 163 + f);
-    g.lineTo(222, 162 + f);
-    g.lineTo(218, 169 + f);
-    g.quadraticCurveTo(208, 165, 199, 134);
-    g.fillStyle = "#f8ae24";
-    g.fill();
-    line(
-      g,
-      [
-        [202, 139],
-        [222, 160 + f],
-      ],
-      "#cb7624",
-      0.85,
-    );
-    line(
-      g,
-      [
-        [201, 143],
-        [216, 163 + f],
-      ],
-      "#ce7d2c",
-      0.72,
-    );
+    light(g, 146, 98, 3.2 + sin(t * 3) * 1.8, "#fff2b2");
     g.restore();
-    light(g, 135, 64, 3 + sin(t * 3) * 2, "#fff2b2");
-    g.restore();
-    for (let i = 0; i < 4; i++) {
-      const f = fract((t + i * 0.79) / 3.2);
+    for (let i = 0; i < 5; i++) {
+      const f = fract((t + i * 0.73) / 3.1);
       bubble(
         g,
         im,
-        117 + bx - f * 25 + sin(7 * f + i) * 4,
-        132 + by - 108 * f,
-        2.3 + f * 2.8,
+        122 + bx - f * 24 + sin(7 * f + i) * 5,
+        148 + by - 112 * f,
+        2.2 + f * 2.8,
         sat(sin(f * PI) * 2.5),
       );
     }
   });
   plane("near", (g) => {
     g.save();
-    around(g, 34, 360, 0.036 * sin(t * 1.5), 1);
-    draw(g, im.kelpA);
+    around(g, 125, 360, 0.024 * sin(t * 1.45), 1.018);
+    draw(g, im.near);
     g.restore();
-    g.save();
-    around(g, 228, 360, 0.052 * sin(t * 1.5 + 0.9), 1);
-    draw(g, im.kelpB);
-    g.restore();
-    draw(g, im.cliffs);
     for (let i = 0; i < 12; i++) {
       const u = fract(rnd(i + 26) + t * (0.075 + 0.046 * rnd(i))),
-        x = (i % 2 ? 36 : 201) + 32 * (rnd(i + 93) - 0.5) + sin(u * 11 + i) * 8;
+        x = (i % 2 ? 36 : 204) + 30 * (rnd(i + 93) - 0.5) + sin(u * 11 + i) * 8;
       const y = 328 - u * 323,
-        r = (3.2 + rnd(i * 3) * 7.8) * (1 + u * 0.18);
+        r = (3.0 + rnd(i * 3) * 7.2) * (1 + u * 0.18);
       bubble(g, im, x, y, r, sat(min(u, 1 - u) * 7));
       if (i % 3 === 0) light(g, x - r * 0.5, y - r * 0.54, r * 0.49, "#c7ffff", sat(min(u, 1 - u) * 7));
     }

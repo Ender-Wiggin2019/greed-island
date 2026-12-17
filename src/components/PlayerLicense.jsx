@@ -6,7 +6,8 @@ import StoryIcon from "./StoryIcon";
 import { AffixPrismGlyph, BrassPadlockGlyph, MilestoneGlyph, TrophyCupGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { getRarityTier } from "../utils/rarity";
-import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
+import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import { ISLAND_MAP_ACHIEVEMENTS } from "../domain/island-map.ts";
 import {
   REGISTERED_STEREO_CARD_IDS,
@@ -373,8 +374,15 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
           const found = unlocked.has(id) && Boolean(card);
           const asset = getParallaxCardAsset(id);
           const finish = tx(stereoFinishName(id));
-          const rankCode = asset?.rarity === "sovereign-parallax" ? "SS★" : asset?.rarity === "event-parallax" ? "限定★" : "S★";
-          const label = found ? t("查看 {name} 的{finish}", { name: card.name, finish }) : asset?.mapExclusive ? t("地图限定立体全幅（无法抽包获得）") : t("未收录的立体全幅");
+          const rankCode = getParallaxRaritySpec(asset?.rarity)?.code || "S★";
+          const isEventOnly = RESERVED_EVENT_CARD_IDS.has(id);
+          const label = found
+            ? t("查看 {name} 的{finish}", { name: card.name, finish })
+            : asset?.mapExclusive
+              ? t("地图限定立体全幅（无法抽包获得）")
+              : isEventOnly
+                ? t("事件限定立体全幅（须先通过奇遇收录原卡）")
+                : t("未收录的立体全幅");
           return (
             <button
               key={id}
@@ -403,8 +411,8 @@ function StereoCollectionLedger({ cards, stereoUnlocked, onInspect }) {
                   </>
                 ) : (
                   <>
-                    <b>{asset?.mapExclusive ? t("地图限定立体卡位") : t("立体全幅卡位")}</b>
-                    <small>{asset?.mapExclusive ? t("地图小游戏专属") : t("尚未收录")}</small>
+                    <b>{asset?.mapExclusive ? t("地图限定立体卡位") : isEventOnly ? t("事件限定立体卡位") : t("立体全幅卡位")}</b>
+                    <small>{asset?.mapExclusive ? t("地图小游戏专属") : isEventOnly ? t("奇遇收录原卡后入池") : t("尚未收录")}</small>
                   </>
                 )}
               </span>

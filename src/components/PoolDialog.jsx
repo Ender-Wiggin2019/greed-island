@@ -213,7 +213,7 @@ export default function PoolDialog({
         )}
         <p className="pool-info">
           {stereo
-            ? t("每包从未收录的 S★ 或 SS★ 立体全幅中抽取 {count} 张", { count: 1 })
+            ? t("每包从未收录的立体全幅中抽取 {count} 张（覆盖指定卡及 S/SS 咒语道具，不含地图限定卡）", { count: 1 })
             : forceAlt
               ? t("每包按原作稀有度抽取 {count} 张，每张从尚未记录的全幅异画中抽取", { count: pack.cardsPerPack })
               : t("每包按原作稀有度抽取 {count} 张，每张都有机会邂逅全幅异画", { count: pack.cardsPerPack })}
@@ -230,7 +230,7 @@ export default function PoolDialog({
             found: discoveredCount,
           })}
           {stereo
-            ? <span className="pool-reserved-note">{t("事件限定卡须先通过事件收录原卡，对应立体版才会加入卡池。")}</span>
+            ? <span className="pool-reserved-note">{t("事件限定卡须先通过事件收录原卡，对应立体版才会加入卡池；地图限定立体卡（真实之剑、风险骰子）仅限地图小游戏获取，不入卡包。")}</span>
             : mayHoldReserved && <span className="pool-reserved-note">{t("事件限定卡不入卡包")}</span>}
         </p>
         {stereo && (

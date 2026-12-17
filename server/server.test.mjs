@@ -1730,7 +1730,8 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   const sql = client.app.db.db;
   const saved = JSON.parse(sql.prepare('SELECT book_json FROM users WHERE id = ?').get(id).book_json);
   saved.unlockedPacks.push('full_art', 'stereo_art');
-  saved.catalogAltUnlocked = ['012'];
+  saved.catalogAltUnlocked = ['012', '022'];
+  saved.catalogStereoUnlocked = ['022'];
   sql.prepare('UPDATE users SET book_json = ?, coins = 5000 WHERE id = ?').run(JSON.stringify(saved), id);
   const open = key => client.request('/api/packs/stereo_art/open', {
     method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ expectedCost: 1480 }),
@@ -1753,7 +1754,7 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   assert.equal(card.stereo, true);
   const { body: session } = await client.request('/api/auth/me');
   assert.equal(session.coins, 3520);
-  assert.deepEqual(session.bookState.catalogStereoUnlocked, ['012']);
+  assert.deepEqual(session.bookState.catalogStereoUnlocked, ['022', '012']);
 });
 
 test('Antokiba accepts only one concurrent purchase from a quote and persists the card with payment', async (t) => {

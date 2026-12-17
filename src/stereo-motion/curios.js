@@ -61,25 +61,10 @@ function cookies(im, { t, burst: b }, plane) {
   });
   plane("near", (g) => {
     g.save();
-    g.translate(135, 190);
-    g.rotate(-0.44 + 0.036 * sin(t * 1.7) + 0.16 * lift);
-    g.scale(1.14, 1.13 - 0.46 * lift);
-    g.fillStyle = "#fff8cabc";
-    g.fill(swing);
+    around(g, 125, 180, 0.016 * sin(t * 1.35) + 0.04 * lift, 1.018 + 0.02 * lift);
+    draw(g, im.near);
     g.restore();
-    for (const [i, [x, y, k, theta]] of sweets.entries()) {
-      const jump = pulse(b - 0.08 * i, 1.5);
-      g.save();
-      g.translate(
-        x + 7 * sin(t * 1.18 + i * 2) + (125 - x) * 0.38 * jump,
-        y + 6 * cos(t * 1.7 + i * 1.7) - (15 + 7 * i) * jump,
-      );
-      g.rotate(theta + 0.24 * sin(t * 1.28 + i) + (i % 2 ? 1 : -1) * tau * smooth((b - 0.08 * i) / 1.5));
-      g.scale(k, k);
-      g.drawImage(im.chip, -22, -24, 44, 48);
-      g.restore();
-    }
-    for (let i = 0; i < 38; i++) {
+    for (let i = 0; i < 36; i++) {
       const u = fract(t * (0.129 + 0.07 * rnd(i)) + i * 0.337);
       const x = rnd(i + 53) * 235 + 6 + 5 * sin(u * tau + i);
       const y = (i % 2 ? 19 : 247) + u * 85;
