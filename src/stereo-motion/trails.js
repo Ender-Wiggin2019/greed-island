@@ -154,61 +154,32 @@ function wheat(g, x, y, scale, angle, alpha = 1) {
   g.restore();
 }
 
-// The inkpot and quill share one plate. The tip is the pivot while the pen
-// rests, and follows the end of the pen stroke during the signature.
-const penOutline = "M25 267 Q25 219 61 203L56 220L48 224L55 224L49 236L39 243L46 242L28 267Z";
-const quill = new Path2D(penOutline);
-const desk = new Path2D("M0 0H250V360H0Z M18 259L22 242L29 215L60 194L75 204L56 245L30 268L25 270L24 260Z");
-// Part of the same feather is also baked into the town plate. Extend the
-// roof under its old footprint so the nib can leave the pot without a ghost.
-const roof = new Path2D("M19 263V232L39 202L68 199L70 229L56 253L34 269H22Z");
-const tiles = new Path2D("M15 239L42 202H69L37 251H15Z");
-const ridge = new Path2D("M21 249L54 202H69L37 251H21Z");
-function behindQuill(g) {
-  g.save();
-  g.clip(roof);
-  g.fillStyle = "#77314b";
-  g.fillRect(15, 193, 64, 82);
-  g.fillStyle = "#a34a60";
-  g.fill(tiles);
-  g.fillStyle = "#943f55";
-  g.fill(ridge);
-  g.fillStyle = "#efc5a1";
-  g.fillRect(13, 253, 55, 18);
-  g.fillStyle = "#57213f";
-  g.fillRect(18, 263, 26, 9);
-  g.restore();
-}
+// Draw the dimensional royal charter foreground cleanly, then illuminate a
+// golden cursive signature stroke and wax-seal aura across the scroll on tap.
 function sign(g, art, t, p) {
-  g.save();
-  g.clip(desk, "evenodd");
   draw(g, art);
-  g.restore();
-  const reach = sat(p / 0.2) * sat((1 - p) / 0.22);
-  const writing = sat((p - 0.2) / 0.52);
-  const nib = (u) => [76 + 93 * u + sin(u * 10 * PI) * 3.3, 288 - 6 * u + sin(u * 10 * PI + 1.2) * 4.2];
-  const [tx, ty] = nib(writing);
-  const x = 26 + (tx - 26) * reach;
-  const y = 268 + (ty - 268) * reach - 30 * sin(PI * reach);
-  if (writing) {
-    const strokes = Array.from({ length: 1 + Math.ceil(120 * writing) }, (_, i) =>
-      nib(min(writing, i / 120)),
-    );
-    line(g, strokes, "#92412b", 1.65, 0.9 * reach);
-    line(g, strokes, "#ffef92", 0.85, reach);
-    light(g, tx, ty, 4.5, "#ffd66e", reach);
-    const seal = sin(PI * sat((p - 0.61) / 0.39));
-    glow(g, 151, 317, 33, "#ff9f36", seal);
-    glint(g, 151, 317, 16, seal, "#ffffbe", seal * 0.5);
+  if (p > 0 && p < 1) {
+    const reach = sat(p / 0.18) * sat((1 - p) / 0.22);
+    const writing = sat((p - 0.14) / 0.56);
+    const nib = (u) => [
+      78 + 90 * u + sin(u * 10 * PI) * 3.1,
+      309 - 4 * u + sin(u * 10 * PI + 1.2) * 3.8,
+    ];
+    if (writing > 0) {
+      const [tx, ty] = nib(writing);
+      const strokes = Array.from({ length: 1 + Math.ceil(96 * writing) }, (_, i) =>
+        nib(min(writing, i / 96)),
+      );
+      line(g, strokes, "#b55a24", 1.7, 0.82 * reach);
+      line(g, strokes, "#fff29c", 0.9, reach);
+      light(g, tx, ty, 5.2, "#ffd972", reach);
+    }
+    const seal = sin(PI * sat((p - 0.54) / 0.46));
+    if (seal > 0) {
+      glow(g, 146, 334, 34, "#ff9f36", seal * 0.9);
+      glint(g, 146, 334, 15, seal, "#ffffbe", seal * 0.6);
+    }
   }
-  g.save();
-  g.translate(x - 26, y - 268);
-  around(g, 26, 268, 0.038 * sin(t * 1.6) + reach * (-0.38 + 0.12 * cos(10 * PI * writing)), 1);
-  g.fillStyle = "#ffeace";
-  g.fill(quill);
-  g.clip(quill);
-  draw(g, art);
-  g.restore();
 }
 
 function dew(g, x, y, scale, alpha = 1) {
@@ -290,25 +261,16 @@ function trails000(im, s, plane) {
   plane("mid", (g) => {
     const sway = 0.7 * sin(t * 0.72) + (s.x || 0) * 0.8;
     g.save();
-    around(g, 128, 190, 0.002 * sway, 1 + 0.002 * sin(t), 1 + 0.004 * sin(t * 1.2));
+    around(g, 128, 175, 0.002 * sway, 1 + 0.002 * sin(t), 1 + 0.004 * sin(t * 1.2));
     draw(g, im.mid);
     g.restore();
-    behindQuill(g);
-    // The tip of the pennant changes direction in the breeze.
-    g.fillStyle = "#e53847";
-    g.beginPath();
-    g.moveTo(157, 40);
-    g.quadraticCurveTo(165, 43 + sin(t * 3), 177, 39 + sin(t * 3.6) * 3);
-    g.lineTo(171, 44);
-    g.lineTo(175, 47 + sin(t * 3.6) * 2);
-    g.quadraticCurveTo(162, 48 + sin(t * 3), 157, 44);
-    g.fill();
-    glow(g, 155, 198, 30, "#ffe793", 0.06 + tap * 0.12);
-    glint(g, 155 + 8 * sin(t * 1.3), 198 + 7 * cos(t * 1.1), 2.4 + tap * 2, 0.55 + tap * 0.4, "#fff6b0");
+    glow(g, 168, 86, 30, "#ffe793", 0.08 + tap * 0.14);
+    glint(g, 168 + 8 * sin(t * 1.3), 82 + 6 * cos(t * 1.1), 2.4 + tap * 2.2, 0.58 + tap * 0.38, "#fff6b0");
   });
   plane("near", (g) => {
     sign(g, im.near, t, p);
-    light(g, 151, 317, 2.4 + 1.6 * sin(t * 2), "#ffcb76", 0.64);
+    light(g, 146, 334, 2.6 + 1.5 * sin(t * 2), "#ffcb76", 0.68);
+    glint(g, 36, 248 + 2 * sin(t * 1.7), 2.1, 0.48 + 0.22 * sin(t * 2.3), "#fff8cf", t * 0.4);
   });
 }
 

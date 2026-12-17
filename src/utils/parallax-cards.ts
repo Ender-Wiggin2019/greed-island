@@ -473,12 +473,12 @@ export const PARALLAX_CARD_ASSETS: readonly ParallaxCardAsset[] = Object.freeze(
   layeredCard(
     "000", "SS", "RULER'S BLESSING", "#ffd34d",
     "晨曦云海 × 山城白堡 × 窗前诏书", "DAWN SKY + WHITE CITADEL + ROYAL CHARTER",
-    "羽笔停在墨水瓶里。越过刚盖好火漆的诏书，山上的白城正升起第一面旗。", 13, 4,
+    "羽笔停在墨水瓶里。越过刚盖好火漆的诏书，山上的白城正升起第一面旗。", 13, 6, [], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "001", "SS", "PATCH OF FOREST", "#72efb0",
     "雾林水潭 × 树根下的小兽 × 蕨叶与露珠", "MISTY POOL + FOREST SANCTUARY + FERN FRONDS",
-    "拨开挂满露珠的蕨叶，树根下藏着一群小兽。两只已经低头喝起水来。", 13, 4,
+    "拨开挂满露珠的蕨叶，树根下藏着一群小兽。两只已经低头喝起水来。", 13, 6, [], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "002", "SS", "PLOT OF BEACH", "#58eeff",
@@ -488,7 +488,7 @@ export const PARALLAX_CARD_ASSETS: readonly ParallaxCardAsset[] = Object.freeze(
   layeredCard(
     "005", "S", "SPIRITED AWAY HOLLOW", "#ffae54",
     "星旋深处 × 探身的旅人与树洞 × 飘落的枫叶", "STARRY SPIRAL + HOLLOW TREE + MAPLE LEAVES",
-    "手指再往前探一寸，洞底的星光就近了一点。枫叶先一步落了进去。", 13, 5,
+    "手指再往前探一寸，洞底的星光就近了一点。枫叶先一步落了进去。", 13, 6, ["left", "right", "top", "bottom"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "007", "S", "PREGNANCY STONES", "#ffc847",
@@ -503,17 +503,17 @@ export const PARALLAX_CARD_ASSETS: readonly ParallaxCardAsset[] = Object.freeze(
   layeredCard(
     "009", "S", "TREE OF PLENTY", "#ffbf46",
     "落日河湾 × 硕果树冠 × 近枝红苹果", "SUNSET RIVER + ORCHARD CANOPY + RIPE APPLES",
-    "树荫一直垂到水面。近处的红苹果晃了晃，枝叶间露出一条金色的河。", 13, 4,
+    "树荫一直垂到水面。近处的红苹果晃了晃，枝叶间露出一条金色的河。", 13, 6, ["left", "right", "top", "bottom"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "015", "S", "FICKLE GENIE", "#ffb63c",
     "落日宫城 × 灯中魔神 × 翻飞的愿望笺", "PALACE AT DUSK + GENIE + WISH SLIPS",
-    "魔神靠着金顶打盹，一缕烟还连着神灯。许愿的人早已把纸笺撒满半空。", 76, 6,
+    "魔神靠着金顶打盹，一缕烟还连着神灯。许愿的人早已把纸笺撒满半空。", 76, 7, [], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "016", "S", "FAIRY KING'S ADVICE", "#b9f89e",
     "林间岔路 × 带翼的妖精王 × 向日葵与花瓣", "FORK IN THE ROAD + FAIRY KING + SUNFLOWERS",
-    "岔路口的向日葵都朝着同一边，妖精王却把花杖指向另一边。", 72, 6,
+    "岔路口的向日葵都朝着同一边，妖精王却把花杖指向另一边。", 72, 7, ["right"], ["left", "right", "bottom"],
   ),
   layeredCard(
     "031", "S", "DOUBLE POSTCARD TO THE DEAD", "#ff91cf",
@@ -533,12 +533,12 @@ export const PARALLAX_CARD_ASSETS: readonly ParallaxCardAsset[] = Object.freeze(
   layeredCard(
     "036", "S", "RECYCLING ROOM", "#ffe439",
     "回收舱室 × 悬浮时针 × 啮合齿轮", "RECLAIM CHAMBER + REWIND DIAL + BRASS GEARS",
-    "红色箭头绕了一圈，散开的钟面又向中心靠拢。最外侧的黄铜齿轮还在转。", 46, 6,
+    "红色箭头绕了一圈，散开的钟面又向中心靠拢。最外侧的黄铜齿轮还在转。", 46, 7, [], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "065", "S", "WITCH'S REJUVENATION POTION", "#fb9bff",
     "星纹药室 × 魔女的金瓶 × 药滴里的倒影", "ALCHEMY CHAMBER + GOLDEN VIAL + TWO REFLECTIONS",
-    "金色药滴还没落下，镜中的白发已经染回了红色。", 56, 4,
+    "金色药滴还没落下，镜中的白发已经染回了红色。", 56, 6, ["left", "right", "top"], ["bottom"],
   ),
   layeredCard(
     "077", "S", "BEAUTY MAGNET EMERALD", "#64ffb8",
@@ -558,72 +558,72 @@ export const PARALLAX_CARD_ASSETS: readonly ParallaxCardAsset[] = Object.freeze(
   layeredCard(
     "092", "S", "SWAP TICKET", "#76f8c9",
     "门楼朝阳 × 双生武者与交错的影子 × 两张票根", "SUNRISE GATE + TWIN SHADOWS + TICKET STUBS",
-    "门前的两个人各执半张票，脚下的影子却已悄悄换了位置。", 14, 4,
+    "门前的两个人各执半张票，脚下的影子却已悄悄换了位置。", 14, 6, ["left", "right"], ["left", "right", "bottom"],
   ),
   layeredCard(
     "094", "S", "BANDIT'S BLADE", "#bc88ff",
     "月下石阶 × 披紫斗篷的身影 × 悬垂的紫晶", "MOONLIT STEPS + HOODED FIGURE + AMETHYST DROPS",
-    "月亮照亮了整条石阶。屋檐下的水晶刚晃了一下，紫色斗篷已经掠过转角。", 81, 6,
+    "月亮照亮了整条石阶。屋檐下的水晶刚晃了一下，紫色斗篷已经掠过转角。", 81, 6, ["left", "bottom"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "098", "S", "SILVER DOG", "#ffde82",
     "月夜长街 × 跳跃的银犬 × 食盆与金币", "MOONLIT TOWN + SILVER DOG + GOLDEN BOWL",
-    "银犬沿着金色小路跃过屋脊，脖子上的铃铛和地上的金币一同闪了起来。", 70, 6,
+    "银犬沿着金色小路跃过屋脊，脖子上的铃铛和地上的金币一同闪了起来。", 70, 7, [], ["bottom"],
   ),
   layeredCard(
     "099", "S", "PANDA MAID", "#f8cf78",
     "晴日花园 × 晾衣的熊猫与孩子 × 洗衣篮和庭花", "SUNNY GARDEN + PANDA AND CHILD + LAUNDRY BASKET",
-    "熊猫一手挂起刚洗好的衣服，一手轻轻托住睡着的孩子。花丛后还有满满一篮。", 76, 4,
+    "熊猫一手挂起刚洗好的衣服，一手轻轻托住睡着的孩子。花丛后还有满满一篮。", 76, 6, ["left", "top", "bottom"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "1007", "S", "THIEF", "#ffc154",
     "黄昏集市 × 回头的窃贼 × 滚落的金币", "MARKET AT DUSK + THIEF + SCATTERED COINS",
-    "摊前的人还在回头张望，手指已经摸向柜台，一枚金币悄悄滚到了边上。", 13, 4,
+    "摊前的人还在回头张望，手指已经摸向柜台，一枚金币悄悄滚到了边上。", 13, 6, ["left"], ["left", "right", "bottom"],
   ),
   layeredCard(
     "1010", "SS", "MIMIC", "#abf161",
     "月光雨林 × 卷尾变色龙 × 露水阔叶", "MOON GROVE + CHAMELEON + BROAD LEAVES",
-    "枝头的变色龙披着叶片的绿色，背上还留着一抹红，卷起的尾巴藏在露珠后。", 76, 6,
+    "枝头的变色龙披着叶片的绿色，背上还留着一抹红，卷起的尾巴藏在露珠后。", 76, 6, ["left", "right"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "1011", "S", "CLONE", "#70eafa",
     "复制舱 × 双生苹果与蓝金底座 × 导管与蒸汽", "COPY CHAMBER + TWIN APPLES + STEAM PIPES",
-    "蒸汽散去，两个底座上各多了一颗红苹果，连果梗弯曲的角度都一样。", 77, 6,
+    "蒸汽散去，两个底座上各多了一颗红苹果，连果梗弯曲的角度都一样。", 77, 6, ["left", "right", "top", "bottom"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "1014", "S", "LEAVE", "#86e3ff",
     "靛蓝出口 × 腾空的旅人 × 碎光环带", "INDIGO EXIT + RISING TRAVELLER + SHARDS OF LIGHT",
-    "脚下的地面忽然消失，旅人仰面飞向那道亮光，蓝色碎片朝相反的方向坠去。", 78, 6,
+    "脚下的地面忽然消失，旅人仰面飞向那道亮光，蓝色碎片朝相反的方向坠去。", 78, 7, [], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "1018", "S", "LEVY", "#86d8ff",
     "木纹账桌 × 高举的蓝卡 × 印章与零钱", "LEDGER DESK + BLUE CARD + STAMP AND CHANGE",
-    "一张蓝卡挡住了半张脸。桌上的零钱还没数完，红印章已经摆在手边。", 76, 4,
+    "一张蓝卡挡住了半张脸。桌上的零钱还没数完，红印章已经摆在手边。", 76, 6, ["left", "top", "bottom"], ["left", "right", "bottom"],
   ),
   layeredCard(
     "1021", "S", "MUG", "#7af194",
     "暮色小径 × 紧握的绿包袱 × 飞散的零钱", "SUNSET ROAD + GREEN BUNDLE + LOOSE CHANGE",
-    "红衣人已经跑到路的尽头，两双手还攥着同一个包袱，几枚零钱从结扣旁飞了出来。", 13, 5,
+    "红衣人已经跑到路的尽头，两双手还攥着同一个包袱，几枚零钱从结扣旁飞了出来。", 13, 6, ["left", "right", "top", "bottom"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "1035", "S", "FORTRESS", "#c6ff60",
     "环形念光 × 合掌静坐的人 × 尖锐的红色冲击", "LUMINOUS WARD + MEDITATING FIGURE + SCARLET IMPACTS",
-    "红光从四面撞上圆形护壁。正中的人仍然合着双手，连念珠也没动一下。", 13, 5,
+    "红光从四面撞上圆形护壁。正中的人仍然合着双手，连念珠也没动一下。", 13, 7, [], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "1036", "SS", "EYE OF GOD", "#ff845a",
     "星盘暗室 × 三角中的金瞳 × 紫色手印", "STAR CHAMBER + GOLDEN EYE + VIOLET HANDS",
-    "双手合出一个三角，金瞳从指缝间睁开。转动卡片，瞳孔背后的星盘也随之移位。", 78, 6,
+    "双手合出一个三角，金瞳从指缝间睁开。转动卡片，瞳孔背后的星盘也随之移位。", 78, 7, [], ["left", "right", "bottom"],
   ),
   layeredCard(
     "102", "SS", "VOUCHER", "#67fff0",
     "镶金星轨 × 薄荷色兑换券 × 绕指彩带", "GOLDEN ORBIT + MINT VOUCHER + RIBBON TRAIL",
-    "指间的兑换券刚一举起，星轨便对准了票角，红金彩带从手边绕过。", 77, 6,
+    "指间的兑换券刚一举起，星轨便对准了票角，红金彩带从手边绕过。", 77, 6, ["bottom"], ["left", "right", "top", "bottom"],
   ),
   layeredCard(
     "110", "SS", "RULER'S INVITATION", "#ffcc4f",
     "云上城堡 × 火漆邀请函 × 金带与羽片", "CASTLE IN THE SKY + SEALED INVITATION + GOLD RIBBONS",
-    "城堡的灯亮起来时，盖着红色火漆的信越过了云海。金带还绕在信封外。", 77, 6,
+    "城堡的灯亮起来时，盖着红色火漆的信越过了云海。金带还绕在信封外。", 77, 7, [], ["left", "right", "bottom"],
   ),
   {
     cardId: "083",

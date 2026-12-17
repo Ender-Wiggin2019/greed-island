@@ -326,36 +326,36 @@ function paintSwap(im, s, plane) {
   });
 }
 
-const lampSurround = new Path2D("M0 0H250V360H0Z M1 0H73V157H1Z M180 0H250V157H180Z");
 function paintBandit(im, s, plane) {
   const { t } = s;
   const lamps = [
-    [41, 68, 1, 73],
-    [209, 102, 180, 222],
-    [236, 139, 222, 250],
+    [42, 68],
+    [226, 66],
   ];
   const touch = tapPoint(s);
   const distance = (lamp) => (lamp[0] - touch.x) ** 2 + (lamp[1] - touch.y) ** 2;
   const chosen = lamps.reduce((a, b) => (distance(a) < distance(b) ? a : b));
   plane("far", (g) => {
     draw(g, im.far);
-    const moon = 184 + hoverX(s, 0.65);
-    const moonY = 66 + hoverY(s, 0.4);
+    const moon = 192 + hoverX(s, 0.65);
+    const moonY = 38 + hoverY(s, 0.4);
     glow(g, moon, moonY, 39, "#d9d8ff", 0.1 + 0.04 * (0.5 + 0.5 * sin(t * 1.35)));
-    runeRing(g, moon, moonY, 34, 34, -t * 0.12, "#e5e2ff", 0.18, 6);
+    runeRing(g, moon, moonY, 32, 32, -t * 0.12, "#e5e2ff", 0.18, 6);
     sweep(g, 128, 242, 107, 32, sin(t * 0.31) * 0.13, "#a5c6ff", 0.2, 1.3);
     burstRing(g, s, "#d6c5ff", 54, 44, 1.7);
     tapShards(g, s, "#cbbcff", 7, 78, 1.42);
   });
   plane("mid", (g) => {
     g.save();
-    g.translate(0.35 * hoverX(s), 0.45 * hoverY(s));
+    g.translate(0.35 * hoverX(s), 0.45 * hoverY(s) + 1.2 * sin(t * 1.35));
     draw(g, im.mid);
     g.restore();
-    const eye = 123 + 1.4 * sin(t * 1.4);
-    glow(g, eye, 128, 11, "#c79aff", 0.08 + 0.08 * (0.5 + 0.5 * sin(t * 2.1)));
-    ellipse(g, eye, 128, 5.6, 2.1, "#e4d6ff", 0.7, 0.5, PI * 0.1, PI * 0.9);
-    line(g, eye - 2, 127.5, eye + 2.6, 127.5, "#ffffff", 0.75, 0.55);
+    const eye = 144 + 1.1 * sin(t * 1.4);
+    glow(g, eye, 152, 11, "#c79aff", 0.1 + 0.08 * (0.5 + 0.5 * sin(t * 2.1)));
+    glint(g, eye, 152, 2.2 + 1.2 * (0.5 + 0.5 * sin(t * 2.3)), 0.72, "#ffffff", t * 0.4);
+    // Shimmer along the etched Bandit's Blade
+    const bladeU = 0.5 + 0.5 * sin(t * 2.4);
+    glint(g, 74 + 34 * bladeU, 88 + 72 * bladeU, 2.4 + bladeU * 1.8, 0.66, "#e8f6ff", t * 0.7);
     const e = burst(s, 1.7);
     if (e) {
       const { x, y } = tapPoint(s);
@@ -363,28 +363,20 @@ function paintBandit(im, s, plane) {
     }
   });
   plane("near", (g) => {
-    // Separate the three original pendants at the chain anchors.
+    const age = ageOf(s);
+    const shake = age !== null && age < 2.5 ? sin(age * 8) * Math.exp(-1.6 * age) : 0;
+    const sway = 0.016 * sin(t * 1.85) + 0.045 * shake;
     g.save();
-    g.clip(lampSurround, "evenodd");
+    around(g, 125, 0, sway, 1.015);
     draw(g, im.near);
     g.restore();
     lamps.forEach((lamp, i) => {
-      const [x, y, left, right] = lamp;
-      const age = ageOf(s);
-      const shake = age !== null && age < 2.5 ? sin(age * 8) * Math.exp(-1.6 * age) : 0;
-      const a = 0.039 * sin(t * 2.2 + i * 2.1) + (chosen === lamp ? 0.33 : 0.074) * shake;
-      g.save();
-      around(g, x, 0, a, 1);
-      g.beginPath();
-      g.rect(left, 0, right - left, 157);
-      g.clip();
-      draw(g, im.near);
-      glow(g, x, y, 23, "#97ccff", 0.18 + 0.1 * sin(t * 2.7 + i) + 0.6 * Math.abs(shake));
-      glint(g, x, y, 4 + 7 * Math.abs(shake), 0.81, "#e5faff", a);
-      g.restore();
+      const [x, y] = lamp;
+      glow(g, x, y, 24, "#b8a6ff", 0.2 + 0.1 * sin(t * 2.5 + i) + 0.45 * Math.abs(shake));
+      glint(g, x, y, 4.2 + 6 * Math.abs(shake), 0.82, "#efeaff", t + i);
       if (lamp === chosen) {
         const e = burst(s, 1.72);
-        if (e) line(g, touch.x, touch.y, x - y * sin(a), y * cos(a), "#bca8ff", 1.2, e * 0.72);
+        if (e) line(g, touch.x, touch.y, x, y, "#bca8ff", 1.2, e * 0.72);
       }
     });
     tapShards(g, s, "#f0dcff", 8, 83, 1.4);
