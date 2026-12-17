@@ -881,11 +881,16 @@ test("015 Genie route grants non-slot card once regular slots are complete, then
   assert.equal(await copies(api, altGrant.id, "alt"), 1);
 });
 
-const tradeMap = { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop"] };
+const tradeMap = { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop", "antokiba_trade"] };
 const tradeRequest = ({ day, revision }, params) => post({ day, revision, ...params });
 
 test("Antokiba freezes quotes and sold flags, then rejects yesterday's shelf", async () => {
   await assert.rejects(hunter().api("trade/visit", post()), { code: "TRADE_LOCKED" });
+  const mapWithoutTrade = { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop", "antokiba_rps"] };
+  await assert.rejects(
+    hunter({ coins: 5000, book: { islandMap: mapWithoutTrade } }).api("trade/visit", post()),
+    { code: "TRADE_LOCKED" },
+  );
   const { api, tick } = hunter({ coins: 5000, book: { islandMap: tradeMap }, random: () => 0.25 });
   const first = (await api("trade/visit", post())).session.bookState.tradeShop;
   assert.equal(first.offers.length, 3);
@@ -1060,4 +1065,76 @@ test("an already discovered landmark cannot return through a saved journey or an
   assert.deepEqual(next.session.bookState.islandMap.unlockedSites, unlockedSites);
   const resumed = await api("events/trigger", post({ interactive: true }));
   assert.equal(resumed.event.id, next.event.id);
+});
+
+test("battle/preset decouples duel page from active Book! page and preserves idle timers after duel ends", async () => {
+  const col = {
+    "022|normal": 1,
+    "004|normal": 1,
+    "084|normal": 1,
+    "095|normal": 1,
+    "1005|normal": 2,
+    "1015|normal": 2,
+    "1039|normal": 2,
+  };
+  const { api, tick } = hunter({
+    collection: col,
+    book: {
+      firstSpellPackOpened: true,
+      deck: ["022", "004"],
+      activePresetId: "preset_1",
+      presets: {
+        preset_1: { id: "preset_1", name: "挂机开包", deck: ["022", "004"] },
+        preset_2: { id: "preset_2", name: "对决武装", deck: ["084", "095"] },
+        preset_3: { id: "preset_3", name: "配置 3", deck: [] },
+      },
+      widgets: { "022": { cardId: "022", charges: 0, accrualAt: NOW } },
+      altMeter: { value: 10, max: 100, lastAccrualAt: NOW },
+    },
+  });
+
+  tick(3 * MIN);
+  // Start a duel via 1005 磁力
+  const started = await api("spells/cast", post({ spellId: "1005" }));
+  assert.ok(started.cast?.battle, "1005 starts a duel");
+  assert.equal(started.cast.battle.duelPresetId, "preset_1");
+  assert.equal(started.cast.battle.hasCloak, false);
+  assert.equal(started.cast.battle.canSwitchPreset, true);
+
+  // Switch THIS duel to preset_2 (对决武装 with 084 + 095) without touching active preset_1!
+  const switched = await api("battle/preset", post({ presetId: "preset_2" }));
+  assert.equal(switched.duelPresetId, "preset_2");
+  assert.equal(switched.battle.duelPresetId, "preset_2");
+  assert.equal(switched.battle.duelPresetName, "对决武装");
+  assert.equal(switched.battle.hasCloak, true);
+  assert.ok(switched.battle.activeArmory.some(a => a.id === "084"));
+  assert.ok(switched.battle.activeArmory.some(a => a.id === "095"));
+
+  // Active Book! page and its idle anchors MUST remain 100% untouched
+  assert.equal(switched.session.bookState.activePresetId, "preset_1");
+  assert.deepEqual(switched.session.bookState.deck, ["022", "004"]);
+  assert.equal(switched.session.bookState.widgets["022"].accrualAt, NOW);
+  assert.equal(switched.session.bookState.altMeter.lastAccrualAt, NOW);
+
+  // Cast a spell -> preset switching locks once Turn 1 action begins
+  const peeked = await api("battle/action", post({ kind: "spell", spellId: "1015" }));
+  if (!peeked.ended) {
+    assert.equal(peeked.battle.canSwitchPreset, false);
+    await assert.rejects(api("battle/preset", post({ presetId: "preset_1" })), { code: "DUEL_PRESET_LOCKED" });
+    // Escape with 095 cloak (100% flee)
+    const fled = await api("battle/action", post({ kind: "flee" }));
+    assert.equal(fled.ended, true);
+  }
+
+  // After duel ends, active page is STILL preset_1 with untouched idle anchors, and next duel remembers preset_2!
+  const after = await api("auth/me");
+  assert.equal(after.bookState.activePresetId, "preset_1");
+  assert.deepEqual(after.bookState.deck, ["022", "004"]);
+  assert.equal(after.bookState.duelPresetId, "preset_2");
+  assert.equal(after.bookState.widgets["022"].accrualAt, NOW);
+  assert.equal(after.bookState.altMeter.lastAccrualAt, NOW);
+
+  const nextDuel = await api("spells/cast", post({ spellId: "1005" }));
+  assert.equal(nextDuel.cast.battle.duelPresetId, "preset_2");
+  assert.equal(nextDuel.cast.battle.hasCloak, true);
 });

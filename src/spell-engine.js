@@ -994,6 +994,7 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     count = Math.min(4, count + 1);
   }
   const wolfCount = Math.max(0, Math.min(3, Math.floor(Number(mods.startWolfWeaken) || 0)));
+  const basePouchCoins = coins;
   const wolfSnatch = wolfCount > 0 ? Math.min(coins, wolfCount * 10) : 0;
   coins -= wolfSnatch;
   const now = nowOf(ctx);
@@ -1002,6 +1003,8 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     npcId: id,
     mode: m,
     tier: npc.tier,
+    duelPresetId: ctx.duelPresetId || null,
+    basePouchCoins,
     turn: 1,
     maxTurns: BATTLE_MAX_TURNS,
     startedAt: now,
@@ -1957,6 +1960,10 @@ export function battleView(battle, ctx = {}) {
       bowArrows: Math.max(0, Number(bookState?.consumables?.["086"]?.remaining) || 0),
     },
     activeArmory: Array.isArray(ctx.activeArmory) ? ctx.activeArmory : [],
+    duelPresetId: battle.duelPresetId || ctx.duelPresetId || null,
+    duelPresetName: ctx.duelPresetName || null,
+    hasCloak: Boolean(mods.alwaysFlee || mods.hideStart),
+    canSwitchPreset: Boolean(!battle.tutorial && battle.turn === 1 && (battle.flags?.castsThisTurn || 0) === 0),
     loot: { coins: battle.loot.coins, cards: battle.loot.cards.map(cardOut) },
     walletLost: battle.walletLost,
     spells,

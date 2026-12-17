@@ -642,8 +642,13 @@ function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, a
         )}
       </div>
 
-      {(status.length > 0 || hasDecoy || armory.length > 0) && (
+      {(status.length > 0 || hasDecoy || armory.length > 0 || view.duelPresetName) && (
         <div className="ds-guard-row">
+          {view.duelPresetName && !view.tutorial && (
+            <span className="ds-duel-page-chip" title={t("本次对决出战页（不影响日常挂机与开包页）")}>
+              {t("出战页 · {name}", { name: tx(view.duelPresetName) })}
+            </span>
+          )}
           {status.length > 0 || hasDecoy ? (
             <ul className="ds-status" aria-label={t("你的防护")}>
               {status.map((s) => {
@@ -924,7 +929,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
  * Outcome
  * ------------------------------------------------------------------------- */
 
-function OutcomeCard({ outcome, portraitKey, foeName, onClose }) {
+function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onClose }) {
   const { t, tx } = useI18n();
   const btnRef = useRef(null);
   useEffect(() => {
@@ -966,6 +971,11 @@ function OutcomeCard({ outcome, portraitKey, foeName, onClose }) {
         {lost > 0 && (
           <p className="ds-outcome-lost">
             {t("途中被顺走")} <Coins value={lost} size="xs" />
+          </p>
+        )}
+        {keptPresetName && (
+          <p className="ds-outcome-kept">
+            {t("已继续保持日常页「{name}」运转", { name: tx(keptPresetName) })}
           </p>
         )}
         <button
@@ -1749,7 +1759,17 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       )}
 
       {phase === "ended" && outcome && (
-        <OutcomeCard outcome={outcome} portraitKey={view.portraitKey} foeName={view.name} onClose={onClose} />
+        <OutcomeCard
+          outcome={outcome}
+          portraitKey={view.portraitKey}
+          foeName={view.name}
+          keptPresetName={
+            view.duelPresetId && bookState?.activePresetId && view.duelPresetId !== bookState.activePresetId
+              ? bookState.presets?.[bookState.activePresetId]?.name || null
+              : null
+          }
+          onClose={onClose}
+        />
       )}
     </div>
   );

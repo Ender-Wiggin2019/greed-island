@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Info, X } from "lucide-react";
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
+import { SubAffixCodex } from "./SubAffixUI";
+import { SUB_AFFIX_DEFS, describeSubAffix, upgradeSubAffixRank } from "../domain/sub-affixes.ts";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   AdvCardBackGlyph,
@@ -25,6 +27,7 @@ import {
   StreakFlameGlyph,
 } from "./IslandGlyphs";
 import { displayURL, series, thumbURL } from "../game";
+import { assetUrl } from "../../shared/pwa/assets.js";
 import { SPELLS } from "../spell-engine";
 import { prefersReducedMotion } from "../utils/coin-fx";
 import {
@@ -91,6 +94,87 @@ function cardName(byId, id) {
   return byId?.get?.(String(id))?.name || SPELLS[String(id)]?.name || String(id);
 }
 
+const AFFIX_ID_BY_NAME = Object.freeze(
+  Object.fromEntries(Object.values(SUB_AFFIX_DEFS).map((def) => [def.name, def.id])),
+);
+const INLINE_AFFIX_RE = /(?:【|「)(扩容|增幅|迅捷|丰饶|悟性|旅运|吉兆)(?:\s*(SS|S|A))?(?:】|」)/g;
+
+/** Highlighted clickable sub-affix badge that opens SubAffixCodex with full A/S/SS explanation. */
+function AffixHighlightChip({ affix, cardName: cardLabel = "", showEffect = false, compact = false, onInspect }) {
+  if (!affix) return null;
+  const desc = affix.detail ? affix : describeSubAffix(affix);
+  if (!desc) return null;
+  return (
+    <button
+      type="button"
+      className={
+        "evm-affix-chip rank-" +
+        desc.rank +
+        (compact ? " is-compact" : "") +
+        (showEffect ? " has-effect" : "")
+      }
+      title={`${desc.name} ${desc.rank}：${desc.detail}（点击查看完整词条说明）`}
+      aria-label={`查看词条「${desc.name} ${desc.rank}」详解：${desc.detail}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        playClick();
+        onInspect?.(desc, cardLabel || undefined);
+      }}
+    >
+      <span className={"evm-affix-chip-badge rank-" + desc.rank}>
+        <AffixGlyphV4 id={desc.id} size={compact ? 11 : 13} />
+        <b>{desc.name} {desc.rank}</b>
+      </span>
+      {showEffect && <span className="evm-affix-chip-effect">{desc.text}</span>}
+      <Info size={compact ? 11 : 13} className="evm-affix-chip-info" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** Renders story / outcome prose with bracketed sub-affix names highlighted and clickable for explanation. */
+function AffixInlineText({ text, onInspect }) {
+  const src = String(text || "");
+  if (!src) return null;
+  const nodes = [];
+  let last = 0;
+  INLINE_AFFIX_RE.lastIndex = 0;
+  let match;
+  while ((match = INLINE_AFFIX_RE.exec(src)) !== null) {
+    if (match.index > last) {
+      nodes.push(<CoinText key={`t${last}`} text={src.slice(last, match.index)} />);
+    }
+    const name = match[1];
+    const rank = match[2] || "S";
+    const id = AFFIX_ID_BY_NAME[name];
+    const desc = id ? describeSubAffix({ id, rank }) : null;
+    if (desc && onInspect) {
+      nodes.push(
+        <button
+          key={`a${match.index}`}
+          type="button"
+          className={"evm-inline-affix rank-" + desc.rank}
+          title={`${desc.name} ${desc.rank}：${desc.detail}（点击查看完整词条说明）`}
+          onClick={(e) => {
+            e.stopPropagation();
+            playClick();
+            onInspect(desc);
+          }}
+        >
+          <AffixGlyphV4 id={desc.id} size={12} />
+          <b>{match[2] ? `${desc.name} ${desc.rank}` : desc.name}</b>
+        </button>,
+      );
+    } else {
+      nodes.push(<CoinText key={`r${match.index}`} text={match[0]} />);
+    }
+    last = match.index + match[0].length;
+  }
+  if (last < src.length) {
+    nodes.push(<CoinText key={`t${last}`} text={src.slice(last)} />);
+  }
+  return <>{nodes}</>;
+}
+
 function Thumb({ id, variant = "normal", className = "" }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -114,6 +198,8 @@ function Thumb({ id, variant = "normal", className = "" }) {
 /* Top Hero Banner reusing existing crisp 4:3 card artwork (no parallax on events). */
 function HeroArtBanner({
   cardId,
+  heroArtAsset,
+  sceneLabel,
   card,
   mood,
   tier,
@@ -132,9 +218,10 @@ function HeroArtBanner({
 
   useEffect(() => {
     setArtFailed(false);
-  }, [cardId]);
+  }, [cardId, heroArtAsset]);
 
-  const showNormalArt = Boolean(cardId && !artFailed);
+  const heroSrc = heroArtAsset ? assetUrl(heroArtAsset) : cardId ? displayURL(cardId, "normal") : "";
+  const showNormalArt = Boolean(heroSrc && !artFailed);
   const TierIcon = TIER_GLYPH[tier] || KIND_GLYPH[tier] || TIER_GLYPH.common;
   const lockedClose = phase === "committing" || phase === "resolving";
 
@@ -150,8 +237,8 @@ function HeroArtBanner({
       {showNormalArt ? (
         <img
           className="evm-hero-img"
-          src={displayURL(cardId, "normal")}
-          alt={card?.name || ""}
+          src={heroSrc}
+          alt={sceneLabel || card?.name || ""}
           draggable="false"
           onError={() => setArtFailed(true)}
         />
@@ -221,12 +308,16 @@ function HeroArtBanner({
 
       {/* Bottom scene card badge pinned onto the card art */}
       <div className="evm-hero-foot">
-        {card && (
+        {sceneLabel ? (
+          <span className="evm-scene-tag">
+            <span>{sceneLabel}</span>
+          </span>
+        ) : card ? (
           <span className="evm-scene-tag">
             <i>№ {card.number || card.id}</i>
             <span>{card.name}</span>
           </span>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -263,7 +354,7 @@ function UpfrontCostPill({ tag, byId }) {
   }
 }
 
-function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick }) {
+function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick, onInspectAffix }) {
   const upfrontCosts = (Array.isArray(choice.costs) ? choice.costs : []).filter(
     (t) =>
       t &&
@@ -275,6 +366,85 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick }) 
   const reason = choice.reason || choice.disabledReason || null;
   const disclosed = choice.disclosedAffix || null;
 
+  if (disclosed) {
+    return (
+      <li
+        className={"evm-choice-item" + (picked ? " is-picked" : "") + (receded ? " is-receded" : "")}
+        style={{ "--i": index }}
+      >
+        <div
+          className={[
+            "evm-choice-shell",
+            !enabled ? "is-locked" : "",
+            picked ? "is-picked" : "",
+            receded ? "is-receded" : "",
+            `is-disclosed rank-${disclosed.rank}`,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <button
+            type="button"
+            className="evm-choice-main"
+            disabled={disabled || !enabled}
+            onClick={(e) => onPick(choice, e.currentTarget)}
+            aria-describedby={!enabled && reason ? `evm-reason-${choice.id}` : undefined}
+          >
+            <span className="evm-choice-head">
+              <span className={"evm-choice-key" + (picked ? " is-picked" : "")} aria-hidden="true">
+                {picked ? <Check size={15} strokeWidth={3} /> : index + 1}
+              </span>
+              <span className="evm-choice-titles">
+                <b className="evm-choice-label">
+                  <CoinText text={choice.label || ""} />
+                </b>
+                <span className="evm-choice-sub">
+                  <CoinText text={choice.sublabel || disclosed.detail || disclosed.text || ""} />
+                </span>
+              </span>
+
+              {(upfrontCosts.length > 0 || choice.recommended) && (
+                <span className={"evm-choice-trail" + (upfrontCosts.length > 0 ? " has-costs" : "")}>
+                  {upfrontCosts.map((t, i) => (
+                    <UpfrontCostPill key={`c${i}`} tag={t} byId={byId} />
+                  ))}
+                  {choice.recommended && (
+                    <span
+                      className="evm-scale-hint"
+                      title="黄金天秤微微倾斜"
+                      aria-label="黄金天秤微微倾斜"
+                    >
+                      <FairyCrownGlyph size={14} />
+                    </span>
+                  )}
+                </span>
+              )}
+            </span>
+
+            {!enabled && reason && (
+              <span className="evm-choice-foot">
+                <span className="evm-reason" id={`evm-reason-${choice.id}`}>
+                  <PackSealGlyph size={13} />
+                  <CoinText text={reason} />
+                </span>
+              </span>
+            )}
+          </button>
+
+          <div className="evm-choice-affix-bar">
+            <AffixHighlightChip
+              affix={disclosed}
+              showEffect
+              compact
+              onInspect={onInspectAffix}
+            />
+            <span className="evm-choice-affix-tip">点击词条查看品阶与详解</span>
+          </div>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li className={"evm-choice-item" + (picked ? " is-picked" : "") + (receded ? " is-receded" : "")} style={{ "--i": index }}>
       <button
@@ -284,7 +454,6 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick }) 
           !enabled ? "is-locked" : "",
           picked ? "is-picked" : "",
           receded ? "is-receded" : "",
-          disclosed ? `is-disclosed rank-${disclosed.rank}` : "",
         ]
           .filter(Boolean)
           .join(" ")}
@@ -298,19 +467,8 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick }) 
           </span>
           <span className="evm-choice-titles">
             <b className="evm-choice-label">
-              {disclosed && (
-                <span className={"evm-disclosed-rank rank-" + disclosed.rank}>
-                  <AffixGlyphV4 id={disclosed.id} size={13} />
-                  <span>{disclosed.rank}</span>
-                </span>
-              )}
               <CoinText text={choice.label || ""} />
             </b>
-            {disclosed && choice.sublabel && (
-              <span className="evm-choice-sub">
-                <CoinText text={choice.sublabel} />
-              </span>
-            )}
           </span>
 
           {(upfrontCosts.length > 0 || choice.recommended) && (
@@ -345,9 +503,16 @@ function ChoiceCard({ choice, index, byId, disabled, picked, receded, onPick }) 
 }
 
 /* Smooth in-modal Target Card Picker for affix grant / upgrade / EXP / alt-art choices. */
-function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfirm }) {
+function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfirm, onInspectAffix }) {
   const candidates = Array.isArray(choice?.targetCandidates) ? choice.targetCandidates : [];
   const chosen = candidates.find((c) => c.cardId === selectedId) || candidates[0] || null;
+  const disclosed = choice?.disclosedAffix || null;
+  const isUpgradePick = choice?.targetMode === "upgradable_affix" && Boolean(chosen?.upgradableAffix);
+  const upgradedNextDesc = useMemo(() => {
+    if (!isUpgradePick || !chosen?.upgradableAffix) return null;
+    const nextRank = upgradeSubAffixRank(chosen.upgradableAffix.rank, 1);
+    return describeSubAffix({ id: chosen.upgradableAffix.id, rank: nextRank });
+  }, [chosen?.upgradableAffix, isUpgradePick]);
 
   return (
     <div className="evm-picker">
@@ -366,24 +531,44 @@ function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfi
         </button>
         <div className="evm-picker-titles">
           <span className="evm-picker-eyebrow">{choice.targetPrompt || "选择目标卡牌"}</span>
-          <b className="evm-picker-choice">{choice.label}</b>
+          <b className="evm-picker-choice">
+            <AffixInlineText text={choice.label} onInspect={onInspectAffix} />
+          </b>
         </div>
       </div>
+
+      {disclosed && (
+        <div className="evm-picker-disclosed">
+          <span className="evm-picker-inspect-kicker">即将铭刻词条（点词条看详解）</span>
+          <div className="evm-picker-inspect-row">
+            <AffixHighlightChip affix={disclosed} showEffect onInspect={onInspectAffix} />
+          </div>
+        </div>
+      )}
 
       <div className="evm-picker-grid" role="radiogroup" aria-label={choice.targetPrompt || "选择目标卡牌"}>
         {candidates.map((c) => {
           const isSelected = chosen?.cardId === c.cardId;
           return (
-            <button
+            <div
               key={c.cardId}
-              type="button"
               role="radio"
+              tabIndex={busy ? -1 : 0}
               aria-checked={isSelected}
+              aria-disabled={busy || undefined}
               className={"evm-cand" + (isSelected ? " is-selected" : "") + (c.inDeck ? " is-deck" : "")}
-              disabled={busy}
               onClick={() => {
+                if (busy) return;
                 playClick();
                 onSelect(c.cardId);
+              }}
+              onKeyDown={(e) => {
+                if (busy) return;
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  playClick();
+                  onSelect(c.cardId);
+                }
               }}
             >
               <span className="evm-cand-top">
@@ -399,10 +584,21 @@ function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfi
               {c.affixes?.length > 0 && (
                 <span className="evm-cand-affixes">
                   {c.affixes.slice(0, 2).map((a) => (
-                    <span key={a.id} className={"evm-mini-ax rank-" + a.rank}>
+                    <button
+                      key={a.id}
+                      type="button"
+                      className={"evm-mini-ax is-clickable rank-" + a.rank}
+                      title={`${a.name} ${a.rank}：${a.detail || a.text}（点击看详解）`}
+                      aria-label={`查看「${c.name}」的词条 ${a.name} ${a.rank}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playClick();
+                        onInspectAffix?.(a, c.name);
+                      }}
+                    >
                       <AffixGlyphV4 id={a.id} size={11} />
                       <span>{a.name} {a.rank}</span>
-                    </span>
+                    </button>
                   ))}
                 </span>
               )}
@@ -411,10 +607,57 @@ function TargetPickerPanel({ choice, selectedId, busy, onSelect, onBack, onConfi
                   <Check size={13} strokeWidth={3} />
                 </span>
               )}
-            </button>
+            </div>
           );
         })}
       </div>
+
+      {chosen && (isUpgradePick || (chosen.affixes && chosen.affixes.length > 0)) && (
+        <div className="evm-picker-inspect" aria-live="polite">
+          {isUpgradePick && chosen.upgradableAffix && upgradedNextDesc ? (
+            <>
+              <span className="evm-picker-inspect-kicker">
+                「{chosen.name}」词条升阶预览（点词条看详解）
+              </span>
+              <div className="evm-picker-upgrade-row">
+                <AffixHighlightChip
+                  affix={chosen.upgradableAffix}
+                  cardName={chosen.name}
+                  showEffect
+                  compact
+                  onInspect={onInspectAffix}
+                />
+                <ArrowRight size={15} className="evm-picker-arrow" aria-hidden="true" />
+                <AffixHighlightChip
+                  affix={upgradedNextDesc}
+                  cardName={chosen.name}
+                  showEffect
+                  compact
+                  onInspect={onInspectAffix}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <span className="evm-picker-inspect-kicker">
+                「{chosen.name}」当前词条（点词条看详解）
+              </span>
+              <div className="evm-picker-inspect-row">
+                {chosen.affixes.map((a) => (
+                  <AffixHighlightChip
+                    key={a.id}
+                    affix={a}
+                    cardName={chosen.name}
+                    showEffect
+                    compact
+                    onInspect={onInspectAffix}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="evm-picker-foot">
         <button
@@ -459,7 +702,7 @@ function outcomeGains(outcome) {
   return { coins, luck, cards, packs, affixChanges, highlights };
 }
 
-function OutcomePanel({ result, byId, onNext, onOpenMap }) {
+function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
   const btnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
@@ -491,7 +734,7 @@ function OutcomePanel({ result, byId, onNext, onOpenMap }) {
     >
       <span className="evm-outcome-stamp">{stampText}</span>
       <p className="evm-outcome-text">
-        <CoinText text={outcome?.text || "你完成了这次抉择。"} />
+        <AffixInlineText text={outcome?.text || "你完成了这次抉择。"} onInspect={onInspectAffix} />
       </p>
 
       {/* Spotlight banner for newly granted / upgraded sub-affixes */}
@@ -500,20 +743,25 @@ function OutcomePanel({ result, byId, onNext, onOpenMap }) {
           {g.affixChanges.map((item, idx) => {
             const rank = item.affix?.rank || "A";
             const upgraded = item.action === "upgraded" && item.previousRank;
+            const cName = item.cardName || cardName(byId, item.cardId);
             return (
               <div key={`${item.cardId}-${item.affix?.id}-${idx}`} className={"evm-ax-card rank-" + rank}>
                 <Thumb id={item.cardId} className="evm-ax-thumb" />
                 <div className="evm-ax-body">
                   <div className="evm-ax-top">
-                    <span className="evm-ax-cardname">{item.cardName || cardName(byId, item.cardId)}</span>
+                    <span className="evm-ax-cardname">{cName}</span>
                     <span className={"evm-ax-badge rank-" + rank}>
                       {upgraded ? `${item.previousRank} → ${rank}` : `新觉醒 · ${rank}`}
                     </span>
                   </div>
                   <div className="evm-ax-line">
-                    <AffixGlyphV4 id={item.affix?.id} size={16} />
-                    <b>{item.affix?.name}</b>
-                    <span>{item.affix?.text}</span>
+                    <AffixHighlightChip
+                      affix={item.affix}
+                      cardName={cName}
+                      showEffect
+                      compact
+                      onInspect={onInspectAffix}
+                    />
                   </div>
                 </div>
               </div>
@@ -609,9 +857,11 @@ function OutcomePanel({ result, byId, onNext, onOpenMap }) {
           >
             <IslandMapGlyph size={18} />
             <span>
-              {outcome.unlockedSiteName
-                ? `前往「地图」挑战：${outcome.unlockedSiteName}`
-                : "前往「地图」探索常驻小游戏"}
+              {outcome.unlockedSiteId === "antokiba_trade"
+                ? `前往「地图」拜访：${outcome.unlockedSiteName || "安多奇拔交换店"}`
+                : outcome.unlockedSiteName
+                  ? `前往「地图」挑战：${outcome.unlockedSiteName}`
+                  : "前往「地图」探索常驻小游戏"}
             </span>
           </button>
           <button
@@ -660,6 +910,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
   const [result, setResult] = useState(null);
   const [purseDelta, setPurseDelta] = useState(null);
   const [heroPulse, setHeroPulse] = useState(null);
+  const [inspectedAffix, setInspectedAffix] = useState(null);
   const [error, setError] = useState("");
   const phaseRef = useRef("choose");
   const closeRef = useRef(null);
@@ -711,6 +962,13 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
 
   useEffect(() => {
     const onKey = (e) => {
+      if (inspectedAffix) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setInspectedAffix(null);
+        }
+        return;
+      }
       if (e.key === "Escape") {
         if (phaseRef.current === "committing" || phaseRef.current === "resolving") return;
         e.preventDefault();
@@ -724,7 +982,9 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
       }
       if (phaseRef.current === "choose" && !pickingChoice && /^[1-9]$/.test(e.key)) {
         const idx = Number(e.key) - 1;
-        const buttons = listRef.current?.querySelectorAll("button.evm-choice:not(:disabled)");
+        const buttons = listRef.current?.querySelectorAll(
+          "button.evm-choice:not(:disabled), button.evm-choice-main:not(:disabled)",
+        );
         if (buttons && buttons[idx]) {
           e.preventDefault();
           buttons[idx].click();
@@ -733,7 +993,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, pickingChoice]);
+  }, [inspectedAffix, onClose, pickingChoice]);
 
   const steps = Math.max(1, Number(view?.steps) || 1);
   const step = Math.max(1, Math.min(steps, Number(view?.step) || 1));
@@ -863,6 +1123,8 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
         {/* TOP HALF: Illustrated Card Art Banner + Story */}
         <HeroArtBanner
           cardId={view.cardId}
+          heroArtAsset={view.heroArtAsset}
+          sceneLabel={view.sceneLabel}
           card={card}
           mood={mood}
           tier={tier}
@@ -883,14 +1145,23 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
             {view.subtitle && <span className="evm-subtitle">{view.subtitle}</span>}
             <h2 className="gi-title evm-title">{view.title}</h2>
             <p className="evm-narration">
-              <CoinText text={view.narration || ""} />
+              <AffixInlineText
+                text={view.narration || ""}
+                onInspect={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
+              />
             </p>
           </section>
 
           {/* BOTTOM HALF: Pure Decisions / Target Card Picker / Outcome */}
           <section className="evm-decision-zone">
             {phase === "outcome" && result ? (
-              <OutcomePanel result={result} byId={byId} onNext={next} onOpenMap={onOpenMap} />
+              <OutcomePanel
+                result={result}
+                byId={byId}
+                onNext={next}
+                onOpenMap={onOpenMap}
+                onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
+              />
             ) : pickingChoice ? (
               <TargetPickerPanel
                 choice={pickingChoice}
@@ -899,6 +1170,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
                 onSelect={setSelectedTargetId}
                 onBack={() => setPickingChoice(null)}
                 onConfirm={(c, tid, el) => executeChoice(c, tid, el)}
+                onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
               />
             ) : (
               <>
@@ -916,6 +1188,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
                       picked={committingChoiceId === c.id}
                       receded={Boolean(committingChoiceId && committingChoiceId !== c.id)}
                       onPick={handleChoiceTap}
+                      onInspectAffix={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
                     />
                   ))}
                 </ol>
@@ -925,6 +1198,12 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
           </section>
         </div>
       </article>
+
+      <SubAffixCodex
+        affix={inspectedAffix?.affix || null}
+        cardName={inspectedAffix?.cardName}
+        onClose={() => setInspectedAffix(null)}
+      />
     </div>
   );
 }

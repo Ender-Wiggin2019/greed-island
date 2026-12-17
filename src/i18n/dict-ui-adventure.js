@@ -70,6 +70,17 @@ registerDict({
     ja: "左遷で飛ばされ、この対決の戦利品を持ち帰れなかった",
     en: "Banished by Relegate—your loot from this duel was lost",
   },
+  "本次对决出战页（不影响日常挂机与开包页）": {
+    ja: "このデュエルの出撃ページ（日常の放置・開封ページには影響しません）",
+    en: "Active page for this duel (does not affect your idle/shop page)",
+  },
+  "出战页 · {name}": { ja: "出撃 · {name}", en: "Duel Page · {name}" },
+  "对决默认出战页": { ja: "デュエル既定の出撃ページ", en: "Default Duel Page" },
+  "对决": { ja: "対戦", en: "Duel" },
+  "已继续保持日常页「{name}」运转": {
+    ja: "日常ページ「{name}」の稼働をそのまま維持しました",
+    en: "Your daily page \"{name}\" kept running uninterrupted",
+  },
 
   "破壁震晕 · 警戒 +0": { ja: "防壁破壊＋気絶 · 警戒 +0", en: "Break Wall + Stun · Alert +0" },
   "敲钱挑衅 → 逼出破绽！": { ja: "コイン強襲＆挑発 → 隙を誘発！", en: "Mug Coins & Taunt → Expose!" },

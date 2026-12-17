@@ -942,3 +942,52 @@ test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG
   assert.equal(fullWine.previewCoins, 218);
   assert.equal(fullWine.statusLine, "陈酿满阶 · 可领 +218 金币");
 });
+
+test("004 美肌温泉 accrues smoothly by time alone once equipped, pauses on unequip, and reaches ready without opening packs", () => {
+  const start = 90_000_000;
+  // Equipping 004 via commitBookPresetDraft initializes altMeter.lastAccrualAt immediately
+  const state: any = {
+    deck: ["022"],
+    activePresetId: "preset_1",
+    presets: {
+      preset_1: { id: "preset_1", name: "配置 1", deck: ["022"] },
+      preset_2: { id: "preset_2", name: "配置 2", deck: [] },
+      preset_3: { id: "preset_3", name: "配置 3", deck: [] },
+    },
+    altMeter: { value: 0, max: 100, lastAccrualAt: 0 },
+    widgets: {},
+  };
+  commitBookPresetDraft(state, { presetId: "preset_1", deck: ["022", "004"], now: start });
+  assert.equal(state.altMeter.lastAccrualAt, start, "equipping 004 anchors passive time accrual immediately");
+
+  // 15 seconds later: smooth countdown decreases below 50 min
+  const view15s = evaluateWidgetViews(state, { now: start + 15_000, basePages: 6 }).find((v) => v.cardId === "004")!;
+  assert.ok((view15s.etaMs ?? 0) < 50 * 60_000 && (view15s.etaMs ?? 0) > 49 * 60_000, "etaMs ticks down smoothly every second");
+
+  // 25 minutes later with ZERO packs opened -> 50/100 heat
+  const t25m = start + 25 * 60_000;
+  const view25m = evaluateWidgetViews(state, { now: t25m, basePages: 6 }).find((v) => v.cardId === "004")!;
+  assert.equal(view25m.progressLabel, "50/100");
+  assert.equal(view25m.ready, false);
+
+  // Removing 004 banks the 50 heat and pauses passive accrual while unequipped
+  commitBookPresetDraft(state, { presetId: "preset_1", deck: ["022"], now: t25m });
+  assert.equal(state.altMeter.value, 50);
+  assert.equal(state.altMeter.lastAccrualAt, 0);
+
+  // Re-equipping 30 minutes later resumes from 50/100 (did not accrue while unequipped)
+  const t55m = t25m + 30 * 60_000;
+  commitBookPresetDraft(state, { presetId: "preset_1", deck: ["022", "004"], now: t55m });
+  assert.equal(state.altMeter.value, 50);
+  assert.equal(state.altMeter.lastAccrualAt, t55m);
+
+  // 25 more minutes equipped with zero packs opened -> 100/100 ready and interactable!
+  const t80m = t55m + 25 * 60_000;
+  const viewReady = evaluateWidgetViews(state, { now: t80m, basePages: 6 }).find((v) => v.cardId === "004")!;
+  assert.equal(viewReady.progressLabel, "100/100");
+  assert.equal(viewReady.ready, true);
+  const open = interactWithWidget(state, { cardId: "004", action: "primary" }, { now: t80m, basePages: 6 });
+  assert.equal(open.meta?.springAnimation, true);
+  assert.equal(state.altMeter.value, 0);
+  assert.equal(state.altMeter.lastAccrualAt, t80m);
+});

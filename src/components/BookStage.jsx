@@ -2038,6 +2038,7 @@ export default function BookStage({
             <BookPresetBar
               presets={presets}
               activePresetId={activePresetId}
+              duelPresetId={book?.duelPresetId || null}
               draftPresetId={currentDraftPresetId}
               onSelectPreset={selectPresetTab}
               onRenamePreset={onRenamePreset}

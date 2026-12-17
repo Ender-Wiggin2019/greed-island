@@ -233,6 +233,10 @@ registerDict({
     ja: "満タンで開湯すると、10分間フルアートが出やすくなる",
     en: "When full, open for 10 minutes of boosted Full Art pull odds",
   },
+  "随时间自动蓄热，付费开包可加速；满热开汤 10 分钟更易出全幅异画": {
+    ja: "時間経過で自動蓄熱、有料パック開封でさらに加速。満タンで開湯すると 10 分間フルアートが出やすくなる",
+    en: "Charges passively over time (paid packs accelerate); when full, open for 10 min of boosted Full Art odds",
+  },
   "幸运存折": { ja: "幸運通帳", en: "Luck Bankbook" },
   "翻看存折": { ja: "通帳を見る", en: "View Book" },
   "记录你的奇运积蓄；大吉兑现后保留底运": {

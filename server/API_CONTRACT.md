@@ -151,11 +151,25 @@ and Limeiro cost 60 each, and Dorias costs 80. A mismatched match or price
 returns `MAP_RETRY_STALE`. Once the wait expires, the same match can be
 retried for free. Neither a draw nor a shielded roll ends a match.
 
+## Duel preset selection
+
+`POST /api/battle/preset` selects a dedicated Book! preset (`preset_1`,
+`preset_2`, or `preset_3`) for hunter duels without changing
+`session.bookState.activePresetId` or `session.bookState.deck`. When called
+during a non-tutorial duel before Turn 1's first action, it immediately
+refreshes Turn-1 opening armory mods and returns the updated `battle` view;
+after the duel ends, the player's normal active Book! page and timers remain
+untouched. Once Turn 1 action begins, switching returns HTTP 409 with
+`DUEL_PRESET_LOCKED`.
+
 ## Antokiba Trade Shop
 
-The island map unlocks both shops. The following POST routes return the usual
-adventure response including the updated `session.bookState.tradeShop`.
-S-series items live in its `stock` and never count as catalog cards.
+Antokiba Trade Shop is unlocked once by its mid-game+ journey encounter
+(`antokiba_trade_invite`), after which the site stays permanently open on the
+island map and the introduction event retires. The following POST routes return
+the usual adventure response including the updated
+`session.bookState.tradeShop`. S-series items live in its `stock` and never
+count as catalog cards.
 
 - `/api/trade/visit` creates three offers on the first visit after 00:00 UTC+8.
   Revisiting keeps the same card IDs, editions, prices and sold flags.

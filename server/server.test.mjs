@@ -1761,7 +1761,7 @@ test('Antokiba accepts only one concurrent purchase from a quote and persists th
   const { client, userId } = await adventureClient(t, { coins: 5000, random: () => 0.25 });
   writeBook(client, userId, {
     ...storedBook(client, userId),
-    islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ['masadora_shop'] },
+    islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ['masadora_shop', 'antokiba_trade'] },
   });
   const visit = await post(client, 'trade/visit');
   assert.equal(visit.response.status, 200);

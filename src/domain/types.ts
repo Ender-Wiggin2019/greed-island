@@ -404,6 +404,8 @@ export interface BookStateV5 {
   bookVersion: number;
   rulesVersion: number;
   activePresetId: BookPresetId;
+  /** Optional dedicated Book! preset used for hunter duels (decoupled from active idle/shop page). */
+  duelPresetId?: BookPresetId | null;
   presets: Record<BookPresetId, BookPreset>;
   deck: string[];
   deckSwitchCooldownUntil: number;

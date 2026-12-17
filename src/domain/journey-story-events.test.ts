@@ -15,13 +15,14 @@ import {
 import { CARD_CATALOG, CARD_CATALOG_BY_ID } from "./cards-catalog.ts";
 import { MAIN_STORY_EVENTS, createEmptyEventGauge } from "./event-engine.ts";
 import { createEmptyIslandMapState } from "./island-map.ts";
-import { applyAdventureAction, buildAdventureView, emptyBookState } from "../adventure-actions.js";
+import { applyAdventureAction, buildAdventureView, emptyBookState, prepareBookState } from "../adventure-actions.js";
 
 const RARE_MAP_EVENT_IDS = new Set([
   "antokiba_rps_invite",
   "soufrabi_lighthouse_dodgeball",
   "dorias_triple_dice",
   "ruler_banquet",
+  "antokiba_trade_invite",
 ]);
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -74,8 +75,8 @@ function makeCtx(overrides: Partial<JourneyEventCtx> = {}): JourneyEventCtx {
   };
 }
 
-test("all 25 dynamic journey story events and 8 main story events reuse valid existing card artwork", () => {
-  assert.equal(JOURNEY_STORY_EVENT_IDS.length, 25);
+test("all 26 dynamic journey story events and 8 main story events reuse valid existing card artwork", () => {
+  assert.equal(JOURNEY_STORY_EVENT_IDS.length, 26);
 
   for (const evId of JOURNEY_STORY_EVENT_IDS) {
     const ctx = makeCtx();
@@ -228,7 +229,9 @@ test("progressive disclosure: step-1 choices hide outcomes/odds/hidden-labels an
     assert.equal(view.resonances.length, 0, `${evId} must not expose top resonance spoiler bar`);
     for (const ch of view.choices) {
       assert.equal(ch.resonanceLabel ?? null, null, `${evId}.${ch.id} must not label hidden/resonance options`);
-      assert.equal(ch.sublabel ?? null, null, `${evId}.${ch.id} must not spoil outcome in sublabel`);
+      if (!ch.disclosedAffix) {
+        assert.equal(ch.sublabel ?? null, null, `${evId}.${ch.id} must not spoil outcome in sublabel`);
+      }
       assert.equal(ch.chance, null, `${evId}.${ch.id} must not leak probability percentage upfront`);
       for (const cost of ch.costs) {
         assert.ok(!cost.penalty, `${evId}.${ch.id} must not show penalty spoilers in costs`);
@@ -253,6 +256,14 @@ test("progressive disclosure: step-1 choices hide outcomes/odds/hidden-labels an
   assert.equal(scanRes.ended, false);
   assert.ok(scanRes.event?.choices[0]?.disclosedAffix, "Step 2 pick_affix discloses scanned candidate affix 1");
   assert.ok(scanRes.event?.choices[1]?.disclosedAffix, "Step 2 pick_affix discloses scanned candidate affix 2");
+
+  // golden_codex_rubbing copy_affix discloses the exact known affix and effect upfront
+  const copyCtx = makeCtx();
+  const copyState = startJourneyStoryEvent(copyCtx.bookState, { nature: "fortune", eventId: "golden_codex_rubbing", ctx: copyCtx });
+  const copyView = buildJourneyEventView(copyState, copyCtx)!;
+  const copyChoice = copyView.choices.find((c) => c.id === "copy_affix");
+  assert.ok(copyChoice?.disclosedAffix, "copy_affix discloses concrete sub-affix descriptor upfront");
+  assert.ok(copyChoice?.sublabel && copyChoice.sublabel.length > 0, "copy_affix includes upfront effect explanation");
 });
 
 test("every event node strictly caps choices at <= 3 under both maxed resonance decks and bare 0-coin decks", () => {
@@ -571,4 +582,124 @@ test("rare pity never selects locked or story-only map events when both legends 
   ctx.bookState.adventure!.recentJourneyIds = ["golden_codex_rubbing", "angel_grace"];
   const event = startJourneyStoryEvent(ctx.bookState, { nature: "fortune", ctx });
   assert.equal(RARE_MAP_EVENT_IDS.has(event.id), false);
+});
+
+test("bomber_handshake option 2 (counter_duel) cleanly transitions into a stunned Sub battle with zero deadlock", () => {
+  const now = 1_760_000_000_000;
+  const col = {
+    "022|normal": 1,
+    "046|normal": 1,
+    "1015|normal": 2,
+    "1021|normal": 2,
+    "1039|normal": 2,
+  };
+  const bookState: Record<string, any> = prepareBookState(emptyBookState(), {
+    collection: col,
+    catalog: CARD_CATALOG,
+    catalogById: CARD_CATALOG_BY_ID,
+    now,
+  } as Record<string, any>).bookState;
+  bookState.firstSpellPackOpened = true;
+  bookState.firstSpellDuelCompleted = true;
+  bookState.deck = ["022"];
+  bookState.eventGauge = {
+    ...bookState.eventGauge,
+    current: 100,
+    ready: true,
+    completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+  };
+
+  // Start bomber_handshake directly via events/trigger
+  const trig: Record<string, any> = applyAdventureAction(
+    "events/trigger",
+    { interactive: true, eventId: "bomber_handshake" },
+    {
+      bookState,
+      collection: col,
+      catalog: CARD_CATALOG,
+      catalogById: CARD_CATALOG_BY_ID,
+      coins: 100,
+      luck: 0,
+      now,
+      random: () => 0.3,
+    },
+  );
+  assert.equal(trig.response.event?.id, "bomber_handshake");
+  assert.ok(trig.response.event?.choices.some((c: { id: string }) => c.id === "counter_duel"));
+
+  // Choosing option 2 (counter_duel) must NOT throw ADVENTURE_BUSY and must spawn a stunned battle
+  const chosen: Record<string, any> = applyAdventureAction(
+    "event/choose",
+    { choiceId: "counter_duel" },
+    {
+      bookState,
+      collection: col,
+      catalog: CARD_CATALOG,
+      catalogById: CARD_CATALOG_BY_ID,
+      coins: 100,
+      luck: 0,
+      now,
+      random: () => 0.3,
+    },
+  );
+  assert.equal(chosen.response.ended, true);
+  assert.equal(chosen.response.event, null);
+  assert.equal(bookState.adventure?.event, null);
+  assert.ok(chosen.response.battle, "counter_duel must return a live battle view");
+  assert.equal(chosen.response.battle.npcId, "sub");
+  assert.equal(chosen.response.battle.npcStatus?.stunned, true);
+
+  // Immediately taking a battle action must work cleanly without deadlock
+  const act: Record<string, any> = applyAdventureAction(
+    "battle/action",
+    { kind: "spell", spellId: "1039" },
+    {
+      bookState,
+      collection: col,
+      catalog: CARD_CATALOG,
+      catalogById: CARD_CATALOG_BY_ID,
+      coins: 100,
+      luck: 0,
+      now: now + 1000,
+      random: () => 0.3,
+    },
+  );
+  assert.equal(act.response.ended, true);
+  assert.equal(bookState.adventure?.battle, null);
+});
+
+test("antokiba_trade_invite gates Exchange Shop behind a mid-game one-time event and permanently retires afterward", () => {
+  // Early game: map locked or too few events -> never eligible
+  const earlyCtx = makeCtx({ random: () => 0.999 });
+  earlyCtx.bookState.stats = { eventsDone: 3 };
+  earlyCtx.bookState.islandMap = { ...createEmptyIslandMapState(), unlocked: true, unlockedSites: ["masadora_shop", "antokiba_rps"] };
+  earlyCtx.bookState.unlockedPacks = ["relic", "spell", "dorias"];
+  earlyCtx.bookState.adventure!.journeySinceRare = 6;
+  const earlyPicked = startJourneyStoryEvent(earlyCtx.bookState, { nature: "fortune", ctx: earlyCtx });
+  assert.notEqual(earlyPicked.id, "antokiba_trade_invite", "early game must not roll antokiba_trade_invite");
+
+  // Mid-game+: map unlocked + pure_slot unlocked + eventsDone >= 10 -> eligible and unlocks antokiba_trade
+  const midCtx = makeCtx();
+  midCtx.bookState.stats = { eventsDone: 12 };
+  midCtx.bookState.unlockedPacks = ["relic", "spell", "dorias", "pure_slot"];
+  midCtx.bookState.islandMap = { ...createEmptyIslandMapState(), unlocked: true, unlockedSites: ["masadora_shop", "antokiba_rps"] };
+  const started = startJourneyStoryEvent(midCtx.bookState, {
+    nature: "fortune",
+    eventId: "antokiba_trade_invite",
+    ctx: midCtx,
+  });
+  assert.equal(started.id, "antokiba_trade_invite");
+  const resolved = resolveJourneyEventChoice(midCtx.bookState, { choiceId: "register_trade_vip" }, midCtx);
+  assert.equal(resolved.ended, true);
+  assert.equal(resolved.outcome.unlocksMap, true);
+  assert.equal(resolved.outcome.unlockedSiteId, "antokiba_trade");
+  assert.ok(midCtx.bookState.islandMap?.unlockedSites?.includes("antokiba_trade"));
+
+  // Once unlocked, antokiba_trade_invite is permanently retired from both forced IDs and random pools
+  const retryForced = startJourneyStoryEvent(midCtx.bookState, {
+    nature: "fortune",
+    eventId: "antokiba_trade_invite",
+    ctx: midCtx,
+  });
+  assert.notEqual(retryForced.id, "antokiba_trade_invite", "consumed trade shop event must never return");
 });

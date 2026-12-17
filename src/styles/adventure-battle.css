@@ -924,6 +924,17 @@
   padding-top: 7px;
   border-top: 1px dashed var(--on-night-line-2);
 }
+.ds-duel-page-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font: 700 11px/1 var(--font-body);
+  white-space: nowrap;
+}
 .ds-status,
 .ds-armory {
   display: flex;
@@ -1410,6 +1421,15 @@
 }
 .ds-gain-none { font: 400 15px/1 var(--font-display); color: var(--ink-soft); }
 .ds-outcome-lost { margin: 0; font: 600 13px/1 var(--font-body); color: var(--coral-deep); }
+.ds-outcome-kept {
+  margin: 0;
+  padding: 4px 10px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--leaf-hi);
+  color: var(--ink-900);
+  font: 600 12px/1.2 var(--font-body);
+}
 .ds-outcome-btn { width: 100%; }
 
 /* ---------- Desktop ---------- */

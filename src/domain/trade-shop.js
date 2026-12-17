@@ -35,7 +35,9 @@ function conflict(code, message) {
 
 // The first visit freezes both draws and prices. A revision protects repeat requests.
 export function tradeAction(route, input, { bookState, catalog, now, random, buffs, coins, severed }) {
-  if (!bookState.islandMap?.unlocked) conflict("TRADE_LOCKED", "请先解锁岛屿地图。");
+  if (!bookState.islandMap?.unlocked || !bookState.islandMap?.unlockedSites?.includes("antokiba_trade")) {
+    conflict("TRADE_LOCKED", "请先在岛屿旅途中发现安多奇拔交换店。");
+  }
   const day = tradeDay(now);
   const shop = normalizeTradeShop(bookState.tradeShop);
   const { stock } = shop;

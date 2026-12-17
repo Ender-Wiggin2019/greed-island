@@ -998,8 +998,9 @@ export function triggerJourneyEvent(
           bookState,
         };
     if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
-    // Avoid blocking if an old stale battle existed in test fixtures
+    // Avoid blocking if an old stale battle or event existed
     if (bookState.adventure.battle) bookState.adventure.battle = null;
+    if (bookState.adventure.event) bookState.adventure.event = null;
     const rawBattle = (startBattle as unknown as (
       bs: unknown,
       o: { mode: string; npcId: string },

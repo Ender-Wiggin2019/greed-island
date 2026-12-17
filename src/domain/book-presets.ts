@@ -291,6 +291,7 @@ export function commitBookPresetDraft(
     deckSwitchCooldownUntil?: number;
     widgets?: Record<string, WidgetStateEntry>;
     vaults?: Record<string, Record<string, unknown>>;
+    altMeter?: { value: number; max: number; lastAccrualAt: number };
   },
   input: CommitPresetInput,
   ctx: DiffDeckContext = {},
@@ -447,7 +448,51 @@ export function commitBookPresetDraft(
     }
   }
 
-  // 3. Reset 069 长老的生发药 streak if removed (canon flavor: shaves back to 0 when unequipped!)
+  // 3. 004 美肌温泉: pause/bank passive heat cleanly when unequipped, bake on speed change, and anchor on equip!
+  const HOT_SPRING_ID = "004";
+  const SPRING_MIN_MS = 60_000;
+  if (diff.removedIds.includes(HOT_SPRING_ID)) {
+    const prev = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: 0 };
+    const max = Math.max(1, Math.floor(Number(prev.max) || 100));
+    const anchor = Number(prev.lastAccrualAt);
+    const speed = lookupSpeed(HOT_SPRING_ID, ctx.speedByCardId);
+    const earned = Number.isFinite(anchor) && anchor > 0
+      ? Math.floor((Math.max(0, now - anchor) / SPRING_MIN_MS) * 2 * speed)
+      : 0;
+    bookState.altMeter = {
+      value: Math.min(max, Math.max(0, Math.floor(Number(prev.value) || 0)) + earned),
+      max,
+      lastAccrualAt: 0,
+    };
+  } else if (diff.addedIds.includes(HOT_SPRING_ID)) {
+    const prev = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: 0 };
+    const max = Math.max(1, Math.floor(Number(prev.max) || 100));
+    bookState.altMeter = {
+      value: Math.min(max, Math.max(0, Math.floor(Number(prev.value) || 0))),
+      max,
+      lastAccrualAt: now,
+    };
+  } else if (diff.keptIds.includes(HOT_SPRING_ID)) {
+    const prev = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: 0 };
+    const max = Math.max(1, Math.floor(Number(prev.max) || 100));
+    const baseVal = Math.min(max, Math.max(0, Math.floor(Number(prev.value) || 0)));
+    const anchor = Number(prev.lastAccrualAt);
+    if (!(Number.isFinite(anchor) && anchor > 0)) {
+      bookState.altMeter = { value: baseVal, max, lastAccrualAt: now };
+    } else if (diff.changed && ctx.speedByCardId) {
+      const speed = lookupSpeed(HOT_SPRING_ID, ctx.speedByCardId);
+      const ratePerMin = 2 * Math.max(0.1, speed);
+      const whole = Math.floor((Math.max(0, now - anchor) / SPRING_MIN_MS) * ratePerMin);
+      const nextVal = Math.min(max, baseVal + whole);
+      bookState.altMeter = {
+        value: nextVal,
+        max,
+        lastAccrualAt: nextVal >= max ? now : Math.min(now, anchor + Math.round((whole / ratePerMin) * SPRING_MIN_MS)),
+      };
+    }
+  }
+
+  // 4. Reset 069 长老的生发药 streak if removed (canon flavor: shaves back to 0 when unequipped!)
   if (diff.removedIds.includes("069") && bookState.widgets["069"]) {
     bookState.widgets["069"].custom = {
       ...(bookState.widgets["069"].custom || {}),

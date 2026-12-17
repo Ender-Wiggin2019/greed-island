@@ -186,7 +186,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
 
   /* ---------- Burst Windows, Real-Time Clock, Fate & Forge ---------- */
   "003": manifest({ cardId: "003", title: "涌水之壶", shortTitle: "涌水之壶", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "sea", icon: "jar", isTimedOutput: true, cooldownMs: 6 * MIN_MS, actionLabel: "倾倒", effectLine: "蓄满后倾倒，全书短周期秘宝冷却时间减半" }),
-  "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开温泉", effectLine: "蓄满后开启温泉，10 分钟内更易开出全幅异画" }),
+  "004": manifest({ cardId: "004", title: "美肌温泉", shortTitle: "美肌温泉", category: "shop_forge", mode: "half_tile", maxLevel: 5, accent: "pink", icon: "spring", isTimedOutput: false, cooldownMs: 0, actionLabel: "开温泉", effectLine: "随时间自动蓄热，付费开包可加速；满热开汤 10 分钟更易出全幅异画" }),
   "013": manifest({ cardId: "013", title: "幸运存折", shortTitle: "幸运存折", category: "fortune_fate", mode: "drawer", maxLevel: 5, accent: "sun", icon: "passbook", isTimedOutput: false, cooldownMs: 0, actionLabel: "翻看存折", effectLine: "记录你的奇运积蓄；大吉兑现后保留底运" }),
   "014": manifest({ cardId: "014", title: "断缘之剪", shortTitle: "断缘之剪", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "coral", icon: "shears", isTimedOutput: false, cooldownMs: 0, actionLabel: "剪卡", effectLine: "把不想抽到的卡移出卡池" }),
   "015": manifest({ cardId: "015", title: "任性魔神", shortTitle: "任性魔神", category: "fortune_fate", mode: "stage", maxLevel: 1, accent: "violet", icon: "lamp", isTimedOutput: true, cooldownMs: 12 * MIN_MS, actionLabel: "许愿", effectLine: "蓄满召唤魔神，三选一强力心愿" }),
@@ -583,6 +583,23 @@ function lerpLevel(min: number, max: number, level: number, maxLevel: number): n
   if (maxLevel <= 1) return max;
   const t = Math.max(0, Math.min(1.25, (level - 1) / (maxLevel - 1)));
   return Number((min + (max - min) * t).toFixed(3));
+}
+
+function computeAltMeterLive(
+  rawMeter: AltArtMeterState | undefined,
+  now: number,
+  speed: number,
+): { max: number; baseVal: number; anchor: number; ratePerMin: number; liveExact: number; liveVal: number; etaMs: number } {
+  const max = Math.max(1, Math.floor(Number(rawMeter?.max) || 100));
+  const baseVal = Math.max(0, Math.min(max, Math.floor(Number(rawMeter?.value) || 0)));
+  const rawAnchor = Number(rawMeter?.lastAccrualAt);
+  const anchor = Number.isFinite(rawAnchor) && rawAnchor > 0 ? rawAnchor : now;
+  const ratePerMin = 2 * Math.max(0.1, speed);
+  const elapsedMin = Math.max(0, (now - anchor) / MIN_MS);
+  const liveExact = Math.min(max, baseVal + elapsedMin * ratePerMin);
+  const liveVal = Math.min(max, Math.floor(liveExact));
+  const etaMs = liveVal >= max ? 0 : Math.ceil(((max - liveExact) / ratePerMin) * MIN_MS);
+  return { max, baseVal, anchor, ratePerMin, liveExact, liveVal, etaMs };
 }
 
 function elapsedForSanctuary(entry: WidgetStateEntry, now: number, speedMult: number): number {
@@ -1606,19 +1623,16 @@ export function evaluateWidgetViews(
         statusLine = "预约一张想要的卡";
       }
     } else if (cardId === "004") {
-      // 004 美肌温泉: accumulates alt-art meter; player triggers 10-min burst window!
-      const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
-      const elapsedMin = Math.max(0, (now - (meter.lastAccrualAt || now)) / MIN_MS);
-      const passiveGain = Math.floor(elapsedMin * 2 * effectiveSpeed);
-      const liveVal = Math.min(meter.max, Math.floor(meter.value + passiveGain));
+      // 004 美肌温泉: accrues passively over time (+2/min * speed) AND accelerates on paid pack opens.
+      const spring = computeAltMeterLive(bookState.altMeter, now, effectiveSpeed);
       const burstActive = (bookState.activeOverlays || []).some((o) => o.kind === "spring_alt_burst" && (!o.expiresAt || o.expiresAt > now));
-      progressRatio = liveVal / Math.max(1, meter.max);
-      progressLabel = `${liveVal}/${meter.max}`;
-      ready = !burstActive && liveVal >= meter.max;
+      progressRatio = spring.liveExact / spring.max;
+      progressLabel = `${spring.liveVal}/${spring.max}`;
+      ready = !burstActive && spring.liveVal >= spring.max;
       status = burstActive ? "impact" : ready ? "ready" : "running";
       statusLine = burstActive ? "温泉开放中，更易出全幅异画" : ready ? "温泉满了，可以开启" : "温泉蓄热中";
       actionLabel = burstActive ? "泡汤中" : "开温泉";
-      if (!burstActive && !ready) etaMs = Math.ceil(((meter.max - liveVal) / Math.max(0.1, 2 * effectiveSpeed)) * MIN_MS);
+      if (!burstActive && !ready) etaMs = spring.etaMs;
     } else if (cardId === "020") {
       const sleep = evaluateSleepClockStatus(bookState, now, ctx.localHour);
       progressRatio = sleep.eligible ? 1 : sleep.alreadyClaimedToday ? 1 : 0.4;
@@ -2515,18 +2529,16 @@ export function interactWithWidget(
   /* ---------- 4. Burst Windows, Real-Time Clock & Signature Widgets ---------- */
   if (cardId === "004") {
     // 美肌温泉: player triggers 10-min Alt-Art burst window!
-    const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
-    const elapsedMin = Math.max(0, (now - (meter.lastAccrualAt || now)) / MIN_MS);
-    const liveVal = Math.min(meter.max, Math.floor(meter.value + elapsedMin * 2 * effectiveSpeed));
-    if (liveVal < meter.max) {
-      throw Object.assign(new Error(`温泉异画值积蓄中（${liveVal}/${meter.max}），蓄满即可开启！`), {
+    const spring = computeAltMeterLive(bookState.altMeter, now, effectiveSpeed);
+    if (spring.liveVal < spring.max) {
+      throw Object.assign(new Error(`温泉异画值积蓄中（${spring.liveVal}/${spring.max}），蓄满即可开启！`), {
         code: "ALT_METER_NOT_READY",
         status: 409,
       });
     }
     const burstPct = Math.round(lerpLevel(80, 200, effectiveLevel, 5) * effMult);
     const burstFactor = Number((1 + burstPct / 100).toFixed(2));
-    bookState.altMeter = { value: 0, max: meter.max, lastAccrualAt: now };
+    bookState.altMeter = { value: 0, max: spring.max, lastAccrualAt: now };
     pushOverlay(bookState, {
       id: "hot-spring-alt-burst",
       cardId: "004",
@@ -3408,6 +3420,7 @@ export function onPackOpenedWidgetsHook(
     packWeight?: number;
     altMeterGain?: number;
     speedMult?: number;
+    springSpeedMult?: number;
     now?: number;
     random?: () => number;
   },
@@ -3474,15 +3487,20 @@ export function onPackOpenedWidgetsHook(
       entry.custom = { ...(entry.custom || {}), stamps: Math.min(48, prev + packWeight) };
     }
     if (cardId === "004" && isPaid && altMeterGain > 0) {
-      // 004 美肌温泉: bank elapsed passive accrual BEFORE adding pack-tier gain so opening never erases idle progress!
-      const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
-      const speed = Math.max(0.5, Number(opts.speedMult) || 1);
-      const elapsedMin = meter.lastAccrualAt > 0 ? Math.max(0, (now - meter.lastAccrualAt) / MIN_MS) : 0;
-      const passiveGain = Math.floor(elapsedMin * 2 * speed);
+      // 004 美肌温泉: bank elapsed passive accrual BEFORE adding pack-tier gain, preserving sub-point time remainder!
+      const speed = Math.max(0.5, Number(opts.springSpeedMult ?? opts.speedMult) || 1);
+      const spring = computeAltMeterLive(bookState.altMeter, now, speed);
+      const hadAnchor = Number(bookState.altMeter?.lastAccrualAt) > 0;
+      const wholePassive = Math.max(0, spring.liveVal - spring.baseVal);
+      const nextValue = Math.min(spring.max, spring.baseVal + wholePassive + altMeterGain);
+      const nextAnchor =
+        nextValue >= spring.max || !hadAnchor
+          ? now
+          : Math.min(now, spring.anchor + Math.round((wholePassive / spring.ratePerMin) * MIN_MS));
       bookState.altMeter = {
-        value: Math.min(meter.max, Math.floor(meter.value + passiveGain + altMeterGain)),
-        max: meter.max,
-        lastAccrualAt: now,
+        value: nextValue,
+        max: spring.max,
+        lastAccrualAt: nextAnchor,
       };
     }
     if (cardId === "089" && isPaid && opts.chargeCost > 0) {

@@ -29,7 +29,8 @@ export type MapMinigameSiteId =
   | "dorias_casino"
   | "limeiro_quiz";
 
-export type IslandMapSiteId = MapMinigameSiteId | "masadora_shop" | "antokiba_trade";
+export type DiscoverableMapSiteId = MapMinigameSiteId | "antokiba_trade";
+export type IslandMapSiteId = DiscoverableMapSiteId | "masadora_shop";
 
 export interface RpsHandMeta {
   id: RpsHand;
@@ -88,11 +89,12 @@ const MAP_RETRY_RULES = {
 
 /* ---------- Rare Event <-> Map Site 1:1 Registry ---------- */
 
-export const RARE_EVENT_TO_MAP_SITE: Readonly<Record<string, MapMinigameSiteId>> = Object.freeze({
+export const RARE_EVENT_TO_MAP_SITE: Readonly<Record<string, DiscoverableMapSiteId>> = Object.freeze({
   antokiba_rps_invite: "antokiba_rps",
   soufrabi_lighthouse_dodgeball: "soufrabi_dodgeball",
   dorias_triple_dice: "dorias_casino",
   ruler_banquet: "limeiro_quiz",
+  antokiba_trade_invite: "antokiba_trade",
 });
 
 export const MAP_MINIGAME_SITE_IDS: readonly MapMinigameSiteId[] = Object.freeze([
@@ -239,8 +241,8 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     yPct: 68,
     status: "portal",
     minigameKind: null,
-    unlockEventId: null,
-    unlockEventTitle: null,
+    unlockEventId: "antokiba_trade_invite",
+    unlockEventTitle: "安多奇拔的交换店",
     achievementId: null,
     achievementLabel: null,
     rewardCardId: null,
@@ -264,8 +266,8 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     yPct: 36,
     status: "portal",
     minigameKind: null,
-    unlockEventId: null,
-    unlockEventTitle: null,
+    unlockEventId: "antokiba_trade_invite",
+    unlockEventTitle: "安多奇拔的交换店",
     achievementId: null,
     achievementLabel: null,
     rewardCardId: null,
@@ -1078,7 +1080,7 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
 export function unlockIslandMapState(
   raw: unknown,
   now = Date.now(),
-  siteId?: MapMinigameSiteId | "all",
+  siteId?: DiscoverableMapSiteId | "all",
 ): IslandMapState {
   const state = normalizeIslandMapState(raw);
   const wasUnlocked = state.unlocked;
@@ -1087,8 +1089,7 @@ export function unlockIslandMapState(
   if (!wasUnlocked || !state.unlockedAt) state.unlockedAt = Math.max(0, int(now, Date.now()));
   if (!state.unlockedSites.includes("masadora_shop")) state.unlockedSites.push("masadora_shop");
   if (!siteId || siteId === "all") {
-    // New portals derive their visibility from state.unlocked. Keep old map saves intact.
-    for (const id of MAP_MINIGAME_SITE_IDS) {
+    for (const id of [...MAP_MINIGAME_SITE_IDS, "antokiba_trade"] as const) {
       if (!state.unlockedSites.includes(id)) state.unlockedSites.push(id);
     }
   } else if (VALID_SITE_IDS.has(siteId) && !state.unlockedSites.includes(siteId)) {
@@ -1101,14 +1102,23 @@ export function unlockIslandMapState(
  * One-time gate reconciliation for legacy saves (gateVersion < 2) where owning
  * #101 Detailed Map previously auto-unlocked all 4 minigame sites without
  * triggering their story/journey events. Preserves any site the player has
- * already played, won, earned an achievement on, or unlocked via its story.
+ * already played, won, earned an achievement on, or unlocked via its story,
+ * and preserves Antokiba Trade Shop for saves that already have trade history.
  */
 export function reconcileIslandMapGate(
   raw: unknown,
-  { completedMainStoryIds = [] }: { completedMainStoryIds?: readonly string[] } = {},
+  {
+    completedMainStoryIds = [],
+    hasTradeShopHistory = false,
+  }: { completedMainStoryIds?: readonly string[]; hasTradeShopHistory?: boolean } = {},
 ): IslandMapState {
   const state = normalizeIslandMapState(raw);
-  if (state.gateVersion >= ISLAND_MAP_GATE_VERSION) return state;
+  if (state.gateVersion >= ISLAND_MAP_GATE_VERSION) {
+    if (state.unlocked && hasTradeShopHistory && !state.unlockedSites.includes("antokiba_trade")) {
+      state.unlockedSites.push("antokiba_trade");
+    }
+    return state;
+  }
 
   const doneStories = new Set((completedMainStoryIds || []).map(String));
   const earned = new Set(state.achievements);
@@ -1145,6 +1155,9 @@ export function reconcileIslandMapGate(
         Boolean(rec && (rec.plays > 0 || rec.wins > 0 || rec.activeMatch));
     }
     if (keep) keptSites.push(sid);
+  }
+  if ((state.unlockedSites.includes("antokiba_trade") || hasTradeShopHistory) && keptSites.length > 0) {
+    keptSites.push("antokiba_trade");
   }
 
   state.gateVersion = ISLAND_MAP_GATE_VERSION;
@@ -1660,7 +1673,7 @@ export function buildIslandMapView(
   const hasTruthSword = ownedCardIds.has("083");
 
   const sites: IslandMapSiteView[] = ISLAND_MAP_SITES.map((s) => {
-    const discovered = s.status === "portal" ? state.unlocked : unlockedSet.has(s.id);
+    const discovered = s.unlockEventId ? unlockedSet.has(s.id) : state.unlocked;
     const completed = Boolean(s.achievementId && earnedSet.has(s.achievementId));
     const wins =
       s.id === "antokiba_rps"

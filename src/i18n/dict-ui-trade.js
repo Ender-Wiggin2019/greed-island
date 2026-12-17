@@ -50,4 +50,8 @@ registerDict({
   "系列收齐 · 额外获得全幅异画": { ja: "シリーズ完成 · フルアート獲得", en: "Series complete · Bonus full art" },
   "货架已更新，请重新确认。": { ja: "品揃えが変わりました。もう一度確認してください。", en: "The stock changed. Check the shelf again." },
   "这件商品已售罄或未上架。": { ja: "品切れか、取り扱いがありません。", en: "This item is no longer available." },
+  "请先在岛屿旅途中发现安多奇拔交换店。": {
+    ja: "まずは島の旅でアントキバ交換店を見つけてください。",
+    en: "Discover the Antokiba Trade Shop on your island journey first.",
+  },
 });

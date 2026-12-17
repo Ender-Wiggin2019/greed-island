@@ -599,6 +599,16 @@
   background: var(--leaf);
   box-shadow: 0 0 0 1.5px var(--ink-900);
 }
+.gb-preset-duel {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--coral);
+  color: var(--ink-900);
+  font: 700 10px/1.2 var(--font-body);
+  font-style: normal;
+}
 .gb-preset-edit {
   flex: none;
   display: grid;

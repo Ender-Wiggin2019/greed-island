@@ -237,7 +237,7 @@ export default function IslandMap({
             {sites.map((site) => {
               const isSelected = site.id === selectedSite.id;
               const isMinigame = site.status === "minigame";
-              const lockedFog = isMinigame && !site.discovered;
+              const lockedFog = Boolean(site.unlockEventId) && !site.discovered;
               return (
                 <button
                   key={site.id}
@@ -285,7 +285,7 @@ export default function IslandMap({
 
         {/* Selected Landmark Detail & Action Card */}
         <aside className="imap-detail" aria-live="polite">
-          {selectedSite.status === "minigame" && !selectedSite.discovered ? (
+          {selectedSite.unlockEventId && !selectedSite.discovered ? (
             <>
               <div className="imap-detail-banner is-fog">
                 <div className="imap-fog-cover">
@@ -306,7 +306,7 @@ export default function IslandMap({
                 </div>
                 <div className="imap-detail-head">
                   <h2>未探索坐标</h2>
-                  <span>旅途深处的未知试炼</span>
+                  <span>{selectedSite.id === "antokiba_trade" ? "悬赏都市深处的神秘商铺" : "旅途深处的未知试炼"}</span>
                 </div>
               </div>
               <div className="imap-detail-body">
@@ -317,7 +317,9 @@ export default function IslandMap({
                       ? "港口深处隐约传来海浪与轰鸣声——唯有推进岛屿旅途步入大后期，方可揭开这处高阶试炼的坐标。"
                       : selectedSite.id === "limeiro_quiz"
                         ? "云海之上隐约浮现白石尖塔——踏入贪婪之岛终局阶段后，受邀的资深猎人方可登临这座殿堂。"
-                        : "这处常驻试炼坐标尚未绘入地图。继续在魔法商店推进岛屿旅途，等待奇遇指引揭开迷雾！"}
+                        : selectedSite.id === "antokiba_trade"
+                          ? "悬赏都市的街角隐约传来商贩叫卖声——推进岛屿旅途步入中期后，触发偶遇事件即可永久开启这处神秘店铺。"
+                          : "这处常驻试炼坐标尚未绘入地图。继续在魔法商店推进岛屿旅途，等待奇遇指引揭开迷雾！"}
                 </p>
                 <button
                   type="button"

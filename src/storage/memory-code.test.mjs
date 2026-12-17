@@ -391,6 +391,7 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
     },
     islandPass: { name: "奇犽", portrait: "killua" },
     activePresetId: "preset_2",
+    duelPresetId: "preset_3",
     presets: {
       preset_1: { id: "preset_1", name: "主力产出", deck: ["022", "013", "025", "003", "008"] },
       preset_2: { id: "preset_2", name: "对决编队", deck: ["022", "084", "098", "017"] },
@@ -459,7 +460,7 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
       unlocked: true,
       unlockedAt: now - 86_400_000,
       gateVersion: 2,
-      unlockedSites: ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball"],
+      unlockedSites: ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "antokiba_trade"],
       achievements: ["antokiba_rps_champion"],
       rps: {
         championships: 2,
@@ -556,6 +557,7 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
   assert.deepEqual(restoredMe.bookState.islandPass, { name: "奇犽", portrait: "killua" });
   assert.equal(restoredMe.user.username, null);
   assert.equal(restoredMe.bookState.activePresetId, "preset_2");
+  assert.equal(restoredMe.bookState.duelPresetId, "preset_3");
   assert.deepEqual(restoredMe.bookState.deck, ["022", "084", "098", "017"]);
   assert.equal(restoredMe.bookState.presets.preset_1.name, "主力产出");
   assert.equal(restoredMe.bookState.presets.preset_2.name, "对决编队");
@@ -566,7 +568,7 @@ test("GI2 full-progress Memory Code preserves complete Book! state, levels, sub-
   assert.equal(restoredMe.bookState.eventGauge.waitingSince, now - 500_000);
   assert.deepEqual(restoredMe.bookState.tradeShop, richBookState.tradeShop);
   assert.equal(restoredMe.bookState.islandMap.unlocked, true);
-  assert.deepEqual(restoredMe.bookState.islandMap.unlockedSites, ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball"]);
+  assert.deepEqual(restoredMe.bookState.islandMap.unlockedSites, ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "antokiba_trade"]);
   assert.deepEqual(restoredMe.bookState.islandMap.achievements, ["antokiba_rps_champion", "soufrabi_dodgeball_king"]);
   assert.equal(restoredMe.bookState.islandMap.rps.bestStreak, 7);
   assert.equal(restoredMe.bookState.islandMap.minigames.soufrabi_dodgeball.wins, 3);

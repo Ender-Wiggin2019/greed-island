@@ -10,6 +10,7 @@ import "../i18n/dict-ui-book.js";
 export interface BookPresetBarProps {
   presets: Record<BookPresetId, BookPreset>;
   activePresetId: BookPresetId;
+  duelPresetId?: BookPresetId | null;
   draftPresetId: BookPresetId;
   cooldownRemainingMs?: number;
   onSelectPreset: (id: BookPresetId) => void;
@@ -22,6 +23,7 @@ export interface BookPresetBarProps {
 export function BookPresetBar({
   presets,
   activePresetId,
+  duelPresetId = null,
   draftPresetId,
   onSelectPreset,
   onRenamePreset,
@@ -87,6 +89,9 @@ export function BookPresetBar({
             >
               {isLiveActive && <i className="gb-preset-live" aria-label={t("正在使用")} />}
               <span>{displayName}</span>
+              {duelPresetId === id && duelPresetId !== activePresetId && (
+                <em className="gb-preset-duel" title={t("对决默认出战页")}>{t("对决")}</em>
+              )}
             </button>
             {onRenamePreset && isDraftSelected && (
               <button

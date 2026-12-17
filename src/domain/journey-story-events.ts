@@ -74,7 +74,7 @@ import {
   getMapSiteSpec,
   unlockIslandMapState,
   type IslandMapState,
-  type MapMinigameSiteId,
+  type DiscoverableMapSiteId,
 } from "./island-map.ts";
 
 const MIN_MS = 60 * 1000;
@@ -200,6 +200,8 @@ export interface JourneyEventState {
   tier: JourneyEventTier;
   mood: JourneyEventMood;
   cardId: string;
+  heroArtAsset?: string | null;
+  sceneLabel?: string | null;
   useParallax: boolean;
   featuredCardId: string | null;
   flags: string[];
@@ -233,6 +235,8 @@ export interface JourneyEventView {
   mood: JourneyEventMood;
   nature: "fortune" | "negative" | "story";
   cardId: string;
+  heroArtAsset?: string | null;
+  sceneLabel?: string | null;
   useParallax: boolean;
   featuredCardId: string | null;
   featuredCardName: string | null;
@@ -314,7 +318,7 @@ export interface JourneyChoiceDelta {
   affixChanges: JourneyEventOutcomeAffix[];
   highlights: JourneyEventOutcomeHighlight[];
   unlocksMap?: boolean;
-  unlockedSiteId?: MapMinigameSiteId | null;
+  unlockedSiteId?: DiscoverableMapSiteId | null;
   unlockedSiteName?: string | null;
 }
 
@@ -327,7 +331,7 @@ export interface ChooseJourneyEventResult {
     highlights: JourneyEventOutcomeHighlight[];
     stamp?: string | null;
     unlocksMap?: boolean;
-    unlockedSiteId?: MapMinigameSiteId | null;
+    unlockedSiteId?: DiscoverableMapSiteId | null;
     unlockedSiteName?: string | null;
   };
   ended: boolean;
@@ -990,7 +994,9 @@ function scaleRewardCoins(base: number, ctx: JourneyEventCtx): number {
 
 function spawnAdvantagedDuel(ctx: JourneyEventCtx, npcId = "bounty_hunter"): Record<string, unknown> | null {
   if (!ctx.bookState.adventure) ctx.bookState.adventure = {};
+  const prevEvent = ctx.bookState.adventure.event ?? null;
   if (ctx.bookState.adventure.battle) ctx.bookState.adventure.battle = null;
+  if (ctx.bookState.adventure.event) ctx.bookState.adventure.event = null;
   const fallbackCatalogById = new Map(CARD_CATALOG.map((c) => [String(c.id), c]));
   const fallbackRegular = CARD_CATALOG.filter(
     (c) => (c.type === "slot" || c.type === "item") && !RESERVED_EVENT_CARD_IDS.has(String(c.id)),
@@ -1006,14 +1012,21 @@ function spawnAdvantagedDuel(ctx: JourneyEventCtx, npcId = "bounty_hunter"): Rec
         regularCards: fallbackRegular,
         bookState: ctx.bookState,
       };
-  const raw = (startBattle as unknown as (
-    bs: unknown,
-    o: { mode: string; npcId: string },
-    c: unknown,
-  ) => Record<string, unknown>)(ctx.bookState, { mode: "clash", npcId }, resolvedCtx);
+  let raw: Record<string, unknown>;
+  try {
+    raw = (startBattle as unknown as (
+      bs: unknown,
+      o: { mode: string; npcId: string },
+      c: unknown,
+    ) => Record<string, unknown>)(ctx.bookState, { mode: "clash", npcId }, resolvedCtx);
+  } catch (err) {
+    ctx.bookState.adventure.event = prevEvent;
+    throw err;
+  }
   // Give the player a rewarding ambush-counter edge: opponent starts stunned 1 turn!
   const npcObj = raw?.npc as { stunned?: number } | undefined;
   if (npcObj) npcObj.stunned = Math.max(1, int(npcObj.stunned));
+  raw.ambushStun = Math.max(1, int(raw.ambushStun));
   return raw;
 }
 
@@ -1038,6 +1051,8 @@ interface JourneyEventMeta {
   nature: "fortune" | "negative";
   mood: JourneyEventMood;
   cardId: string;
+  heroArtAsset?: string;
+  sceneLabel?: string;
   useParallax?: boolean;
   steps: number;
   weight: (ctx: JourneyEventCtx) => number;
@@ -1531,7 +1546,9 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (hasCopySpell && copyOffer && offerDesc && deckCands.length > 0) {
         choices.push({
           id: "copy_affix",
-          label: `念出「复制」，借金箔残页将「${cardName(copyOffer.sourceCardId)}」的纹路映照到另一张卡上`,
+          label: `念出「复制」，将「${cardName(copyOffer.sourceCardId)}」的【${offerDesc.short}】映照到另一张卡上`,
+          sublabel: offerDesc.detail || offerDesc.text || "",
+          disclosedAffix: offerDesc,
           costs: [{ kind: "spell", spellId: "1011" }],
           rewards: [],
           chance: null,
@@ -1540,7 +1557,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
           reason: null,
           recommended: markBest,
           targetMode: "deckable_card",
-          targetPrompt: "你要让哪张卡牌承接这道映照纹路？",
+          targetPrompt: `你要让哪张卡牌承接【${offerDesc.short}】？`,
           targetCandidates: deckCands,
         });
       }
@@ -3053,7 +3070,7 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: "险中求富", nextNode: null };
       }
       if (choiceId === "counter_duel") {
-        const battle = spawnAdvantagedDuel(ctx, "bomber_scout");
+        const battle = spawnAdvantagedDuel(ctx, "sub");
         delta.text = "他笑容瞬间僵住——果然是炸弹魔同伙！你一脚踢开他伸出的手，趁对方踉跄震晕直接亮出咒语卡！";
         return { won: true, stamp: "先手迎战", nextNode: null, battle };
       }
@@ -4020,6 +4037,102 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       return { won: true, stamp: "热身开图", nextNode: null };
     },
   },
+
+  /* 26. 一次性中期奇遇 · 安多奇拔的交换店（开启地图常驻交换店，此后永不再现！） */
+  {
+    id: "antokiba_trade_invite",
+    title: "安多奇拔的交换店",
+    subtitle: "悬赏都市 · 街角秘店",
+    tier: "rare",
+    nature: "fortune",
+    mood: "gold",
+    cardId: "017",
+    heroArtAsset: "/art/trade/banner.webp",
+    sceneLabel: "悬赏都市 · 交换店",
+    useParallax: false,
+    steps: 1,
+    weight: (ctx) => {
+      const unlockedSites = ctx.bookState.islandMap?.unlockedSites || [];
+      if (unlockedSites.includes("antokiba_trade")) return 0;
+      if (!ctx.bookState.islandMap?.unlocked) return 0;
+      const packs = Array.isArray(ctx.bookState.unlockedPacks) ? ctx.bookState.unlockedPacks : [];
+      const midGame = packs.includes("pure_slot") || packs.includes("rare") || ctx.owned.size >= 36;
+      if (!midGame || int(ctx.bookState.stats?.eventsDone) < 10) return 0;
+      return 18;
+    },
+    renderNode(_state, ctx) {
+      const markBest = hasActiveCard(ctx, "011");
+      const growthCands = buildCandidates(ctx, "growth_card");
+      const choices: JourneyChoiceView[] = [
+        {
+          id: "register_trade_vip",
+          label: "签下常客名册，把安多奇拔交换店标入岛屿地图",
+          costs: [],
+          rewards: [],
+          chance: null,
+          continues: false,
+          enabled: true,
+          reason: null,
+          recommended: markBest,
+        },
+        {
+          id: "appraise_card_at_shop",
+          label: "请老板品鉴一张随身藏卡，顺便打听压箱秘货",
+          costs: [],
+          rewards: [],
+          chance: null,
+          continues: false,
+          enabled: growthCands.length > 0,
+          reason: growthCands.length > 0 ? null : "所有成长卡均已满级",
+          recommended: false,
+          targetMode: "growth_card",
+          targetPrompt: "想请交换店老板品鉴哪张随身藏卡？",
+          targetCandidates: growthCands,
+        },
+        {
+          id: "help_sort_crates",
+          label: "帮老板清点刚卸下的珍品货箱再记下坐标",
+          costs: [],
+          rewards: [],
+          chance: null,
+          continues: false,
+          enabled: true,
+          reason: null,
+          recommended: false,
+        },
+      ];
+      return {
+        narration: "穿过安多奇拔喧闹的集市，你在街角推开一家挂着旧卡牌木牌的交换店。柜台后的老板擦拭着玻璃罩，抬眼笑问：「去玛莎多拉的路怎么走？以前也有两个少年在这里问过。既然摸到这儿来了，就把我的店标进地图吧——每天三张单卡专挑你缺的，架上还有两件贵重家伙，攒够盘缠随时来挑。」",
+        choices,
+      };
+    },
+    resolveChoice(_state, choiceId, targetCardId, ctx, delta) {
+      ctx.bookState.islandMap = unlockIslandMapState(ctx.bookState.islandMap, ctx.now, "antokiba_trade");
+      delta.unlocksMap = true;
+      delta.unlockedSiteId = "antokiba_trade";
+      delta.unlockedSiteName = "安多奇拔交换店";
+      if (choiceId === "register_trade_vip") {
+        delta.highlights.push({
+          kind: "unlock",
+          cardId: "017",
+          label: "永久解锁地图地点：安多奇拔交换店",
+          accent: "sun",
+        });
+        delta.text = "老板在地图悬赏都市一角盖下「交换店」印章——地图地点「安多奇拔交换店」已永久开启！日后随时可从地图进店选购每日三张单卡与常驻秘宝。";
+        return { won: true, stamp: "秘店开启", nextNode: null };
+      }
+      if (choiceId === "appraise_card_at_shop") {
+        const tid = resolveTargetCard(ctx, "growth_card", targetCardId);
+        if (tid) applyCardExp(ctx, delta, tid, 2);
+        delta.text = `老板端详片刻连连赞叹${tid ? `，「${cardName(tid)}」在点拨下增长了 2 点经验` : ""}，并把「安多奇拔交换店」永久绘入你的岛屿地图，临别悄悄提醒：「柜台最里侧摆着『天堂制造』与『十连抽卡包解锁券』，价格不菲，攒够金币记得常来！」`;
+        return { won: true, stamp: "名家点拨", nextNode: null };
+      }
+      const coins = scaleRewardCoins(24, ctx);
+      delta.coins += coins;
+      delta.text = `帮老板把沉甸甸的珍品货箱码齐后，他在你的地图上永久点亮了「安多奇拔交换店」，还塞给你 ${coins} 金币茶水费！`;
+      return { won: true, stamp: "坐标绘入", nextNode: null };
+    },
+  },
 ];
 
 const DYNAMIC_BY_ID: ReadonlyMap<string, JourneyEventMeta> = new Map(
@@ -4354,6 +4467,8 @@ export function buildJourneyEventView(
     mood: meta.mood,
     nature: meta.nature,
     cardId: state.cardId,
+    heroArtAsset: meta.heroArtAsset ?? null,
+    sceneLabel: meta.sceneLabel ?? null,
     useParallax: state.useParallax,
     featuredCardId: state.featuredCardId,
     featuredCardName: state.featuredCardId ? cardName(state.featuredCardId) : null,

@@ -24,6 +24,7 @@ import PackCounter, { Coin } from "./components/Pack";
 import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
 import GrowthReport, { GrowthToast } from "./components/GrowthReport";
 import { diffCardGrowth, mergeGrowthEntries } from "./domain/card-growth.ts";
+import { DUEL_VISIBLE_CARD_IDS } from "./adventure-actions.js";
 import { tvPreviewVisualForNature } from "./domain/journey-story-events.ts";
 import FlyFxLayer from "./components/FlyFxLayer.tsx";
 import { CoinText } from "./components/CoinText";
@@ -236,7 +237,11 @@ function Game({ fromTitle }) {
   const [basePacks, setPacks] = useState([]);
   const [session, setSession] = useState(null);
   const tradeShop = session?.bookState?.tradeShop;
-  const tenDrawUnlocked = Boolean(session?.bookState?.islandMap?.unlocked && tradeShop?.stock?.S02);
+  const tradeShopUnlocked = Boolean(
+    session?.bookState?.islandMap?.unlocked &&
+    session?.bookState?.islandMap?.unlockedSites?.includes("antokiba_trade"),
+  );
+  const tenDrawUnlocked = Boolean(tradeShopUnlocked && tradeShop?.stock?.S02);
   const packs = useMemo(() => tenDrawUnlocked && basePacks.length
     ? [...basePacks, TEN_DRAW_PACK] : basePacks, [basePacks, tenDrawUnlocked]);
   const [counterFocus, setCounterFocus] = useState(null);
@@ -1083,11 +1088,16 @@ function Game({ fromTitle }) {
   const castSpell = useCallback(async (payload, from) => {
     const res = await adventureCall("spells/cast", payload, from);
     const cast = res?.cast || {};
-    if (cast.battle || cast.event) openAdventureStage(cast);
+    if (cast.battle && !cast.battle.tutorial && cast.battle.canSwitchPreset) {
+      setDuelBriefing({ battle: cast.battle, journey: null });
+    } else if (cast.battle || cast.event) {
+      openAdventureStage(cast);
+    }
     return res;
   }, [adventureCall, openAdventureStage]);
   const genieWish = useCallback((payload, from) => adventureCall("genie/wish", payload, from), [adventureCall]);
   const battleAction = useCallback((payload, from) => adventureCall("battle/action", payload, from), [adventureCall]);
+  const selectDuelPreset = useCallback((presetId) => adventureCall("battle/preset", { presetId }), [adventureCall]);
   const chooseEvent = useCallback(
     (choiceId, from, targetCardId = null) =>
       adventureCall("event/choose", { choiceId, ...(targetCardId ? { targetCardId } : {}) }, from),
@@ -1114,10 +1124,18 @@ function Game({ fromTitle }) {
     setAdventureStage(null);
   }, []);
   const closeEventStage = useCallback(() => {
-    // An event can end by starting a duel: continue straight into it.
+    // An event can end by starting a duel: let the player pick their duel page first if Turn 1 hasn't started.
     const adv = sessionRef.current?.adventure;
-    if (adv?.battle) openAdventureStage({ battle: adv.battle });
-    else setAdventureStage(null);
+    if (adv?.battle) {
+      if (!adv.battle.tutorial && adv.battle.canSwitchPreset) {
+        setAdventureStage(null);
+        setDuelBriefing({ battle: adv.battle, journey: null });
+      } else {
+        openAdventureStage({ battle: adv.battle });
+      }
+    } else {
+      setAdventureStage(null);
+    }
   }, [openAdventureStage]);
   const resumeAdventure = useCallback(() => {
     playClick();
@@ -1131,6 +1149,10 @@ function Game({ fromTitle }) {
         nature: p.kind,
         preview: p,
       });
+      return;
+    }
+    if (adv?.battle && !adv.battle.tutorial && adv.battle.canSwitchPreset) {
+      setDuelBriefing({ battle: adv.battle, journey: null });
       return;
     }
     openAdventureStage(adv);
@@ -2371,14 +2393,21 @@ function Game({ fromTitle }) {
             const liveBattle = adventure?.battle || duelBriefing.battle;
             const presetsObj = session?.book?.presets || {};
             const activePid = session?.book?.activePresetId || "preset_1";
-            const presetList = ["preset_1", "preset_2", "preset_3"].map((pid, idx) => ({
-              id: pid,
-              name: presetsObj[pid]?.name || t("配置 {n}", { n: idx + 1 }),
-              deck: Array.isArray(presetsObj[pid]?.deck) ? presetsObj[pid].deck : [],
-            }));
+            const duelPid = liveBattle?.duelPresetId || session?.book?.duelPresetId || activePid;
+            const presetList = ["preset_1", "preset_2", "preset_3"].map((pid, idx) => {
+              const deckArr = Array.isArray(presetsObj[pid]?.deck) ? presetsObj[pid].deck : [];
+              const armoryCount = deckArr.filter((id) => DUEL_VISIBLE_CARD_IDS.has(String(id))).length;
+              return {
+                id: pid,
+                name: presetsObj[pid]?.name || t("配置 {n}", { n: idx + 1 }),
+                deck: deckArr,
+                armoryCount,
+              };
+            });
+            const activePresetName = presetList.find((p) => p.id === activePid)?.name || t("配置 1");
             const activeArmoryCount = (liveBattle?.activeArmory || []).length;
             const hasAccompany = (liveBattle?.spells || []).some((s) => s.id === "1039" && s.count > 0);
-            const hasCloak = (session?.book?.deck || []).includes("095");
+            const hasCloak = Boolean(liveBattle?.hasCloak);
             return (
               <Dialog
                 title={t("遭遇情报 · 猎人现身")}
@@ -2404,38 +2433,50 @@ function Game({ fromTitle }) {
                         <span className="gi-brief-badge is-new">{t("含未收录新卡")}</span>
                       )}
                       <span className="gi-brief-badge is-armory">
-                        {t("当前 Book! 武装 {count} 张", { count: activeArmoryCount })}
+                        {t("对决武装 {count} 张", { count: activeArmoryCount })}
                       </span>
                     </div>
                   </div>
 
                   <div className="gi-brief-presets">
                     <div className="gi-brief-presets-head">
-                      <span>{t("战前一键切换 Book! 预设")}</span>
-                      <small>{t("零冷却 · 保留已攒满充能")}</small>
+                      <span>{t("选择本次对决出战页")}</span>
+                      <small>{t("结束后保持「{name}」", { name: tx(activePresetName) })}</small>
                     </div>
                     <div className="gi-brief-preset-row">
                       {presetList.map((pr) => {
-                        const isOn = pr.id === activePid;
+                        const isSelected = pr.id === duelPid;
+                        const isDaily = pr.id === activePid;
                         return (
                           <button
                             key={pr.id}
                             type="button"
-                            className={"gi-brief-preset-btn" + (isOn ? " is-active" : "")}
+                            className={"gi-brief-preset-btn" + (isSelected ? " is-active" : "")}
                             disabled={switchingPreset}
+                            aria-pressed={isSelected}
                             onClick={async () => {
-                              if (isOn || switchingPreset) return;
+                              if (isSelected || switchingPreset) return;
                               playClick();
                               setSwitchingPreset(true);
                               try {
-                                await saveBookDeck(pr.deck, { presetId: pr.id, presetName: pr.name });
+                                const res = await selectDuelPreset(pr.id);
+                                if (res?.battle) {
+                                  setDuelBriefing((cur) => (cur ? { ...cur, battle: res.battle } : cur));
+                                }
                               } finally {
                                 setSwitchingPreset(false);
                               }
                             }}
                           >
-                            <b>{pr.name}</b>
-                            <small>{t("{count} 张卡", { count: pr.deck.length })}</small>
+                            <span className="gi-brief-preset-top">
+                              <b>{tx(pr.name)}</b>
+                              {isDaily && <em className="gi-brief-daily-tag">{t("日常")}</em>}
+                            </span>
+                            <small>
+                              {pr.armoryCount > 0
+                                ? t("{count} 张 · 武装 {armory}", { count: pr.deck.length, armory: pr.armoryCount })
+                                : t("{count} 张卡", { count: pr.deck.length })}
+                            </small>
                           </button>
                         );
                       })}
@@ -2587,7 +2628,7 @@ function Game({ fromTitle }) {
           />
         ) : !opening && modal?.type === "auth" && session ? (
           <Auth user={session.user} local={getGameMode() === "local"} changed={refresh} onClose={close} />
-        ) : page === "map" && mapUnlocked && tradeDialogOpen ? (
+        ) : page === "map" && mapUnlocked && tradeShopUnlocked && tradeDialogOpen ? (
           <Dialog className="trade-window" title={t("安多奇拔交换店")} wide onClose={close}>
             <TradeShop
               key={session.user.id}
