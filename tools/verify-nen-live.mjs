@@ -23,7 +23,12 @@ await page.route("**/*", (route) =>
   new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
 );
 const game = page.locator(".game");
-const screen = (name) => page.locator('.game[data-screen="' + name + '"]').waitFor();
+const screen = (name) =>
+  page.locator('[data-live="true"][data-screen="' + name + '"]').waitFor({ state: "attached" });
+const snap = async (name) => {
+  if (process.env.NEN_SHOTS)
+    await page.screenshot({ path: process.env.NEN_SHOTS + "/" + engine + "-" + name + ".png" });
+};
 const enter = async () => {
   await page.goto(origin, { waitUntil: "domcontentloaded" });
   const mute = page.getByRole("button", { name: /Enter Muted|进入静音|静音进入/u }).first();
@@ -84,18 +89,25 @@ async function seed() {
   });
 }
 
+// Read the published move reference and then respond only to visible tells.
+let tells;
 async function winPhrase() {
   await screen("play");
-  // Match only visible cues, without importing the chart or changing time.
-  const need = Number(await game.getAttribute("data-need"));
-  for (let i = 0; i < need; i++) {
-    const cue = page.locator('.game[data-index="' + i + '"][data-open="true"]');
-    await cue.waitFor({ timeout: 9500 });
-    const key = await cue.getAttribute("data-action");
-    if (touch) await page.locator('[data-key="' + key + '"]').tap();
-    else await page.keyboard.press({ attack: "a", guard: "s", focus: "d", ten: "f" }[key]);
+  const active = page.locator('.na-combat[data-phase="cue"] .na-call strong');
+  const choice = page.locator('.game[data-screen="choice"]');
+  while (true) {
+    await active.or(choice).first().waitFor({ timeout: 12000 });
+    if (await choice.isVisible()) break;
+    const label = await active.innerText();
+    const sequence = tells[label];
+    assert.ok(sequence, "Missing visible response for " + label);
+    for (const technique of sequence) {
+      if (touch) await page.locator('.na-key[aria-label="' + technique + '"]').tap();
+      else await page.keyboard.press({ 缠: "a", 绝: "s", 练: "d", 发: "f" }[technique]);
+      await page.waitForTimeout(100);
+    }
+    await page.locator('.na-combat[data-phase="echo"] .na-call.hit').waitFor({ timeout: 2000 });
   }
-  await screen("choice");
   assert.equal(await game.getAttribute("data-phase"), "attack");
 }
 
@@ -115,12 +127,25 @@ try {
   await enter();
   await page.locator(".gi-brief-rhythm").click();
   await screen("home");
-  await page.locator(".try-first").click();
-  await page.locator('.game[data-live="false"]').waitFor();
-  await page.locator(".back-live").click();
-  await page.locator('.game[data-live="true"]').waitFor();
-  await page.locator(".start").click();
+  await snap("live-brief");
+  await page.getByText("先和比司吉练习", { exact: true }).click();
+  await page.locator(".na-page-map").waitFor();
+  await page.getByRole("button", { name: "回到备战" }).click();
+  await screen("home");
+  tells = await page
+    .locator(".na-reference > div")
+    .evaluateAll((rows) =>
+      Object.fromEntries(
+        rows.flatMap((row) =>
+          row.firstElementChild.innerText
+            .split("、")
+            .map((tell) => [tell, [...row.querySelectorAll(".na-recipe strong")].map((el) => el.innerText)]),
+        ),
+      ),
+    );
+  await page.locator('[data-action="begin-live"]').click();
   await winPhrase();
+  await snap("attack");
   await checkHand(10);
   await enter();
   await screen("choice");
@@ -132,12 +157,12 @@ try {
   await screen("impact");
   await page.locator(".skip").click();
   await screen("play");
-  await page.locator(".pause-btn").click();
-  await page.locator(".modal-actions .home-btn").click();
+  await page.locator('.na-combat .na-tools button[aria-label="暂停与招式表"]').click();
+  await page.locator(".na-pause-actions").getByText("返回小岛").click();
   await page.locator('[data-event-target=""]').click();
   await screen("home");
-  assert.equal(await game.getAttribute("data-round"), "2");
-  await page.locator(".start").click();
+  assert.match(await page.locator(".na-place").innerText(), /第 2 \/ 3 段/);
+  await page.locator('[data-action="begin-live"]').click();
   await screen("choice");
   assert.equal(await game.getAttribute("data-phase"), "guard");
   const bomb = await page.locator(".cast-call .speech").innerText();
@@ -145,8 +170,10 @@ try {
   await page.locator('[data-spell="1004"]').click();
   await screen("impact");
   await page.locator(".skip").click();
-  await page.locator('.game:is([data-screen="play"],[data-screen="result"])').waitFor();
-  if ((await game.getAttribute("data-screen")) === "play") {
+  await page
+    .locator('[data-live="true"]:is([data-screen="play"],[data-screen="result"])')
+    .waitFor({ state: "attached" });
+  if (await page.locator('[data-screen="play"]').count()) {
     await winPhrase();
     await page.locator('[data-choice="strike"]').click();
   }
@@ -168,6 +195,16 @@ try {
   assert.equal(result.copies, initial.baseCopies + kept);
   assert.deepEqual(errors, []);
   console.log("PASS", engine, initial.npcId, result);
+} catch (err) {
+  await snap("error");
+  console.error(
+    errors,
+    await page
+      .locator("body")
+      .innerText()
+      .then((text) => text.slice(-240)),
+  );
+  throw err;
 } finally {
   await browser.close();
 }

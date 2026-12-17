@@ -247,7 +247,7 @@ test("094 makes the first successful Hatsu steal targetable, exactly once per se
   assert.equal(trial.loot.at(-1), pocket[target]);
 });
 
-test("083 grants one three-hit streak bonus per segment", () => {
+test("083 grants one four-hit streak bonus per segment", () => {
   const stage = stageWith(
     Array.from({ length: 8 }, (_, index) => skillMove("ten", `缠${index + 1}`)),
     { need: 8 },

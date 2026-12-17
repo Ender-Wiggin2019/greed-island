@@ -1,7 +1,10 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import RhythmApp from "../../../experiments/nen-flow/RhythmApp.jsx";
-import { createPractice } from "../../../experiments/nen-flow/practice.js";
+import ArenaApp from "../../../experiments/nen-arena/ArenaApp.jsx";
+import arenaCss from "../../../experiments/nen-arena/styles.css?inline";
+import { resumeTrial } from "../../domain/nen-session.js";
+import { nenEncounter } from "./NenEncounter.jsx";
 import scoreCss from "../../../experiments/nen-flow/style.css?inline";
 import tokens from "../../styles/tokens.css?inline";
 import { acquireScrollLock } from "../../utils/scroll-lock.js";
@@ -10,7 +13,7 @@ import { recoverRhythmAction } from "./rhythm-recovery.js";
 
 // Reuse the portable stage verbatim. Keep its fullscreen layout, animations,
 // and input buttons out of the book/shop's CSS and tab order.
-function Stage({ byId, onAction, ...props }) {
+function Stage({ onAction, profile, match, onArena, ...props }) {
   const dialog = useRef(null);
   const [training, setTraining] = useState(false);
   useLayoutEffect(() => {
@@ -26,18 +29,30 @@ function Stage({ byId, onAction, ...props }) {
   }, []);
   return (
     <>
-      <style>{tokens + "\n" + scoreCss + "\n" + stageStyle}</style>
-      <dialog className="live-stage" aria-label="节奏对决" ref={dialog} onCancel={(e) => e.preventDefault()}>
-        {training ? (
-          <RhythmApp
+      <style>{tokens + "\n" + scoreCss + "\n" + arenaCss + "\n" + stageStyle}</style>
+      <dialog
+        className="live-stage"
+        aria-label={props.battle && !training ? "节奏对决" : "念力修行"}
+        ref={dialog}
+        onCancel={(e) => e.preventDefault()}
+      >
+        {training || !props.battle ? (
+          <ArenaApp
             key="practice"
-            createPractice={(stage) => createPractice(stage, byId)}
-            onExitPractice={() => setTraining(false)}
+            initialProfile={profile}
+            host={{
+              call: onArena,
+              match,
+              resume: resumeTrial,
+              exit: props.battle ? () => setTraining(false) : props.onClose,
+              exitLabel: props.battle ? "回到备战" : "返回小岛",
+            }}
             initialMuted={props.initialMuted}
           />
         ) : (
           <RhythmApp
             key="battle"
+            nen={nenEncounter}
             {...props}
             onPractice={() => setTraining(true)}
             onAction={(payload, from) =>

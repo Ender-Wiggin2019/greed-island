@@ -89,6 +89,10 @@ export class Rally {
     this.sneak = false;
     this.targetedBySword = false;
     this.streak = 0;
+    this.swordBonusUsed = false;
+    this.hammerBonusUsed = false;
+    this.judgmentHits = 0;
+    this.judgmentBonuses = 0;
     this.perfect = 0;
     this.seen = 0;
     this.read = 0;
@@ -208,20 +212,24 @@ export class Rally {
         this.targetedBySword = true;
         effect = "094";
       }
+      let power = 0;
+      if (this.gear === "083" && this.streak === 4 && !this.swordBonusUsed) {
+        this.swordBonusUsed = true;
+        power = 1;
+      } else if (this.gear === "088" && skill === "hatsu" && !this.hammerBonusUsed) {
+        this.hammerBonusUsed = true;
+        power = 1;
+      } else if (this.gear === "082" && ["gyo", "ken", "en"].includes(skill)) {
+        this.judgmentHits++;
+        if (this.judgmentHits % 3 === 0 && this.judgmentBonuses < 2) power = 1;
+      }
       // Bonus damage is capped at remaining HP. Razor reserves one point
       // for a successful return, including if a boosted combo would overkill.
-      const power =
-        this.gear === "083" && this.streak === 3 && !this.bonus
-          ? 1
-          : this.gear === "088" && skill === "hatsu"
-            ? 2
-            : this.gear === "082" && ["gyo", "ken", "en"].includes(skill)
-              ? 1
-              : 0;
       const ceiling = this.stage.need - (this.stage.finisher ? 1 : 0);
       extra = Math.max(0, Math.min(power, ceiling - this.progress));
       if (extra > 0) {
         this.bonus += extra;
+        if (this.gear === "082" && this.judgmentHits % 3 === 0) this.judgmentBonuses++;
         effect = this.gear;
       }
       if (perfect) this.perfect++;

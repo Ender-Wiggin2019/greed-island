@@ -47,6 +47,10 @@ export default class RhythmApp extends React.Component {
     pending: false,
     error: null,
   };
+  get nen() {
+    const r = this.state.view?.rhythm;
+    return this.live && (!r || r.rule === "nen-v2") ? this.props.nen : null;
+  }
   active = false;
   busy = false;
 
@@ -76,6 +80,7 @@ export default class RhythmApp extends React.Component {
   componentDidUpdate(_prevProps, prev, portrait) {
     if (portrait) movePortrait(this.node.current.querySelector(".challenge .cast-art"), portrait);
     const { screen, paused } = this.state;
+    if (this.nen && screen === "play") return;
     if (paused || this.busy || !this.musicRunning || !["play", "choice", "impact"].includes(screen)) return;
     const root = this.node.current;
     if (prev.screen !== screen || !this.gate) this.gate = root.querySelector(".card-gate");
@@ -169,10 +174,13 @@ export default class RhythmApp extends React.Component {
     const view = this.live ? this.state.view : this.practice.view;
     this.setState({ view, help: false, paused: false, sample: null, error: null, outcome: null });
     if (view.rhythm) this.beginPhrase(view);
-    else this.send(view, { kind: "rhythm_start" }, (res) => this.beginPhrase(res.battle));
+    else
+      this.send(view, { kind: "rhythm_start", ...(this.nen && { rule: "nen-v2" }) }, (res) =>
+        this.beginPhrase(res.battle),
+      );
   };
   scoreMusic = (phase, turn) => {
-    const stage = STAGES[this.state.level];
+    const stage = this.nen ? this.nen.stage(this.state.view) : STAGES[this.state.level];
     if (!this.musicRunning) {
       this.music.start(stage.bpm, stage.band, Infinity, turn);
       this.musicRunning = true;
@@ -182,12 +190,17 @@ export default class RhythmApp extends React.Component {
   beginPhrase = (view) => {
     this.notice = null;
     this.beat = -1;
-    this.game = new RhythmGame(this.state.level, view.rhythm.seed, view.turn);
+    this.game = this.nen ? null : new RhythmGame(this.state.level, view.rhythm.seed, view.turn);
     const continuing = this.musicRunning;
     this.scoreMusic("play", view.turn);
     this.origin = continuing ? Math.ceil(this.music.position()) : 0;
     this.flow = null;
-    const pause = !!document.hidden;
+    if (this.nen) {
+      if (this.frameId !== null) cancelAnimationFrame(this.frameId);
+      this.frameId = null;
+      this.rally = this.nen.create(view, this.origin);
+    }
+    const pause = !this.nen && !!document.hidden;
     if (pause) this.music.pause();
     this.setState({ view, screen: "play", paused: pause, help: false, sample: null });
   };
@@ -219,6 +232,7 @@ export default class RhythmApp extends React.Component {
     if (document.hidden) this.pause();
   };
   pause = () => {
+    if (this.nen && this.state.screen === "play") return;
     if (!["play", "choice", "impact"].includes(this.state.screen) || this.state.paused || this.busy) return;
     this.music.pause();
     if (this.frameId !== null) cancelAnimationFrame(this.frameId);
@@ -232,12 +246,11 @@ export default class RhythmApp extends React.Component {
     }
     this.setState({ help: false, paused: false });
   };
-  end = () => {
+  end = (taps = this.game.taps) => {
     if (this.busy) return;
-    const game = this.game;
     this.flow = null;
     this.rail = null;
-    this.send(this.state.view, { kind: "rhythm_score", taps: game.taps }, ({ battle }) => {
+    this.send(this.state.view, { kind: "rhythm_score", taps }, ({ battle }) => {
       this.scoreMusic("cards", battle.turn);
       this.music.fx(battle.rhythm.score.passed ? "flip" : "retry");
       this.setState({ view: battle, screen: "choice" }, () => {
@@ -378,6 +391,7 @@ export default class RhythmApp extends React.Component {
       const bounce = (1 - (Math.max(0, position) % 1)) ** 4;
       this.gate.style.transform = "scale(" + (1 + 0.065 * bounce) + ")";
     }
+    if (this.nen && screen === "play") return;
     if (screen === "play") this.judge(position - this.origin);
     else if (screen === "impact") {
       if (position >= this.impactEnd) {
@@ -397,6 +411,7 @@ export default class RhythmApp extends React.Component {
     this.tabFocus = false;
   };
   key = (e) => {
+    if (this.nen && this.state.screen === "play") return;
     if (this.busy || this.state.roster || e.defaultPrevented) return;
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
     const code = e.code,
@@ -433,7 +448,7 @@ export default class RhythmApp extends React.Component {
       else if (!this.live && (code === "ArrowLeft" || code === "ArrowRight"))
         this.choose(level + (code === "ArrowRight" ? 1 : -1));
       else if (accept) this.start();
-      else if (slot >= 0) this.demo(ORDERS[slot]);
+      else if (slot >= 0 && !this.nen) this.demo(ORDERS[slot]);
       else if (this.live && code === "Escape") this.home();
       else return;
     } else if (screen === "choice") {
@@ -457,8 +472,14 @@ export default class RhythmApp extends React.Component {
 
   render() {
     const { level, screen, paused, help, sample, roster, pending, view, outcome, event, error } = this.state;
+    if (this.nen && (screen === "home" || screen === "play"))
+      return (
+        <div ref={this.node} data-screen={screen} data-live="true">
+          {this.nen.render(this)}
+        </div>
+      );
     const g = this.game,
-      stage = STAGES[level],
+      stage = this.nen ? { ...STAGES[level], ...this.nen.stage(view), index: level } : STAGES[level],
       home = screen === "home",
       play = screen === "play",
       inBattle = play || screen === "choice" || screen === "impact";
@@ -496,6 +517,7 @@ export default class RhythmApp extends React.Component {
           <Top
             state={this.state}
             game={g}
+            overrideStage={stage}
             mute={this.mute}
             choose={this.choose}
             pause={this.pause}
@@ -567,7 +589,8 @@ export default class RhythmApp extends React.Component {
             pending={pending}
           />
         )}
-        {(help || paused) && (
+        {(help || paused) && this.nen && this.nen.pause(this)}
+        {(help || paused) && !this.nen && (
           <Modal
             level={level}
             paused={paused}

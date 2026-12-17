@@ -2,7 +2,27 @@
 // the trial deck, the 13 opponents and the other assets this scene uses.
 import { assetUrl } from "../../shared/pwa/assets.js";
 const bundled = typeof __NEN_ART__ === "undefined" ? null : __NEN_ART__;
-export const art = (key) => bundled?.[key] || assetUrl("/art/" + key + ".webp");
+// Keep static paths visible to the edition-specific release rewriter. Only
+// the two existing, validated card directories need runtime lookup.
+const fixed = {
+  "brand/greed-island-512": "/art/brand/greed-island-512.webp",
+  "book/card-back": "/art/book/card-back.webp",
+  "intro/gon": "/art/intro/gon.webp",
+  "intro/killua": "/art/intro/killua.webp",
+  "duel/rookie": "/art/duel/rookie.webp",
+  "duel/pickpocket": "/art/duel/pickpocket.webp",
+  "duel/collector": "/art/duel/collector.webp",
+  "duel/forger": "/art/duel/forger.webp",
+  "duel/wanderer": "/art/duel/wanderer.webp",
+  "duel/bounty-hunter": "/art/duel/bounty-hunter.webp",
+  "duel/gang-boss": "/art/duel/gang-boss.webp",
+};
+export function art(key) {
+  if (bundled?.[key]) return bundled[key];
+  if (key.startsWith("island-thumbs/")) return assetUrl("/art/island-thumbs/" + key.slice(14) + ".webp");
+  if (key.startsWith("island/")) return assetUrl("/art/island/" + key.slice(7) + ".webp");
+  return fixed[key];
+}
 export const cardFace = (card) =>
   !card || card.hidden
     ? art("book/card-back")

@@ -10,13 +10,13 @@ export const EQUIPMENT = [
   { id: "086", source: "sight", effect: "缓冲", text: "每次连招的衔接时间延长 0.18 秒。起手时间不变。" },
   { id: "094", source: "sight", effect: "瞄准", text: "用「发」击中破绽后，本段的窃盗可以指定目标。" },
   { id: "087", source: "range", effect: "增援", text: "出战时多带一张防壁。连续挑战时共用这套咒语卡。" },
-  { id: "083", source: "range", effect: "破势", text: "每段首次连中三招，第三招额外造成 1 点伤害。" },
-  { id: "088", source: "range", effect: "重击", text: "用「发」击中破绽，额外造成 2 点伤害。适合抓住对手的空当。" },
+  { id: "083", source: "range", effect: "破势", text: "每段首次连中四招，第四招额外造成 1 点伤害。" },
+  { id: "088", source: "range", effect: "重击", text: "每段首次用「发」击中，额外造成 1 点伤害。" },
   {
     id: "082",
     source: "range",
     effect: "追击",
-    text: "每次成功使出凝、坚或圆，额外造成 1 点伤害。适合应对复杂招式。",
+    text: "每段每累计成功三次使出凝、坚或圆，额外造成 1 点伤害，最多额外 2 点。",
   },
 ];
 export const gearFor = (profile) => EQUIPMENT.filter((e) => profile.done.includes(e.source));

@@ -15,6 +15,7 @@ import { AntokibaScene } from "./TradeShop";
 import RpsTournamentModal from "./RpsTournamentModal";
 import DodgeballArenaModal from "./DodgeballArenaModal";
 import MapMinigameModal from "./MapMinigameModal";
+import NenArenaEntry from "./NenArenaEntry";
 import "../styles/island-map.css";
 
 /**
@@ -34,6 +35,8 @@ import "../styles/island-map.css";
  *   onPlayMinigame?: (siteId: string, choice: string, el?: any) => Promise<any>,
  *   onOpenShop?: () => void,
  *   onOpenTradeShop?: () => void,
+ *   nenArena?: Record<string, any> | null,
+ *   onOpenArena?: (() => void) | null,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  * }} props
  */
@@ -49,6 +52,8 @@ export default function IslandMap({
   onPlayMinigame,
   onOpenShop,
   onOpenTradeShop,
+  nenArena = null,
+  onOpenArena = null,
   onInspectCard = null,
 }) {
   const { t, tx } = useI18n();
@@ -185,6 +190,10 @@ export default function IslandMap({
           </span>
         </div>
       </header>
+
+      {typeof onOpenArena === "function" && (
+        <NenArenaEntry profile={nenArena} onOpen={onOpenArena} />
+      )}
 
       <div className="imap-atlas-grid">
         {/* Stylized Greed Island Map Board */}

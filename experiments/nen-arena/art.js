@@ -13,10 +13,11 @@ import meeting from "./art/meeting.webp";
 import stadium from "./art/stadium.webp";
 import canyon from "../nen-flow/art/canyon.webp";
 import catalog from "../../data/cards.json" with { type: "json" };
-import { sheets } from "../nen-flow/art.js";
+import { art, sheets } from "../nen-flow/art.js";
+import { hasAssetTable } from "../../shared/pwa/assets.js";
 
 const files = typeof __ARENA_ART__ === "undefined" ? null : __ARENA_ART__;
-export const asset = (name) => files?.[name] || "./art/" + name + ".webp";
+export const asset = (name) => files?.[name] || (hasAssetTable() ? art(name) : "./art/" + name + ".webp");
 export const portraits = {
   bisky,
   razor,

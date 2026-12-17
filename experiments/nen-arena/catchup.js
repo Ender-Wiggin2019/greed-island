@@ -15,7 +15,7 @@ function bestCollectionCount(bookState, facts) {
   return Math.max(ids.size, Number.isFinite(facts?.uniqueOwned) ? facts.uniqueOwned : 0);
 }
 const mapIds = GUIDES.map((s) => s.id);
-const opponentAlias = {
+export const opponentAlias = {
   arrogant_riverbank_collector: "collector",
   wandering_hunter: "wanderer",
   bounty_hunter: "bounty",

@@ -14,6 +14,7 @@
  * Rule errors are plain Errors with { code, status } (see ruleError()); the API
  * layers convert them into their own error types. */
 
+import { arenaAction, arenaProfile } from "./domain/nen-session.js";
 import {
   MAX_BOOK_CARDS,
   applyDeckChange,
@@ -161,6 +162,9 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "trade/visit",
   "trade/buy",
   "trade/use",
+  "arena/settings",
+  "arena/start",
+  "arena/turn",
   "map/rps-start",
   "map/rps-play",
   "map/minigame-start",
@@ -829,6 +833,7 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
     duelGate,
     islandMap: buildIslandMapView(bookState?.islandMap, { ownedCardIds: sets.owned }),
+    nenArena: arenaProfile(bookState, sets.owned),
     effects: {
       signpost: bookState?.effects?.signpost ? { ...bookState.effects.signpost } : null,
       nextPack: { ...(bookState?.effects?.nextPack || { extraCards: 0, unownedBoost: false }) },
@@ -2352,6 +2357,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         kind: input.kind,
         battleId: input.battleId,
         turn: input.turn,
+        rule: input.rule,
         taps: input.taps,
         choice: input.choice,
         spellId: input.spellId,
@@ -2614,6 +2620,14 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           bookState, byId, drawnCardIds: [id], after: { owned, alts }, collectionDelta: total.collection, random,
         });
       }
+      break;
+    }
+
+    case "arena/settings":
+    case "arena/start":
+    case "arena/turn": {
+      response = arenaAction(bookState, r, input, { now, random, owned });
+      changed = !response.repeated;
       break;
     }
 

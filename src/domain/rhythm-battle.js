@@ -1,17 +1,67 @@
 import { EXCHANGES, RhythmGame, replayPhrase, stageFor, THREATS } from "./nen-rhythm.js";
+import { Moves, randomFor, Rally } from "../../experiments/nen-arena/engine.js";
+import { opponentAlias } from "../../experiments/nen-arena/catchup.js";
+import { replayRally } from "../../experiments/nen-arena/replay.js";
+import { RIVALS, byId } from "../../experiments/nen-arena/roster.js";
 
 // All options describe effects implemented by the existing spell engine.
 // Opening a page, replaying a beat, or requesting a reward never grants a card.
 const OFFENSE = ["1006", "1007", "1021", "1018", "1011", "1005", "1008", "1029", "1028", "1022"];
 const DEFENSE = ["1003", "1004", "1019", "1026", "1035", "1025"];
 const TAKE = new Set(["1006", "1007", "1021", "1018", "1011", "1005", "1008"]);
+const LIVE_GEAR = Object.freeze(["085", "090", "086", "094", "083", "088", "082"]);
+const ARENA_RIVAL_IDS = new Set(RIVALS.map((stage) => stage.id));
 
 function invalid(message, code = "RHYTHM_STALE") {
   throw Object.assign(new Error(message), { code, status: 409 });
 }
 
+function arenaStageFor(npcId) {
+  const id = opponentAlias[npcId] || npcId;
+  if (!ARENA_RIVAL_IDS.has(id)) return null;
+  return byId(id);
+}
+
+function battleStage(state) {
+  return state.rhythm?.rule === "nen-v2" ? arenaStageFor(state.npcId) : stageFor(state.npcId);
+}
+
 function threat(state) {
-  return stageFor(state.npcId).threats[state.turn - 1];
+  const stage = battleStage(state);
+  return stage?.threats?.[(state.turn - 1) % stage.threats.length];
+}
+
+function armoryId(card) {
+  return typeof card === "string" ? card : (card?.id ?? card?.cardId);
+}
+
+export function firstLiveGear(activeArmory) {
+  return (
+    (activeArmory || [])
+      .map(armoryId)
+      .map((id) => (id == null ? null : String(id)))
+      .find((id) => LIVE_GEAR.includes(id)) || null
+  );
+}
+
+/** Build one deterministic server-side rally for a production duel turn. */
+export function liveRally(npcId, rhythm, turn, origin = 0) {
+  if (!Number.isInteger(turn) || turn < 1) return null;
+  const stage = arenaStageFor(npcId);
+  if (!stage) return null;
+  const seed = Number.isSafeInteger(rhythm?.seed) ? rhythm.seed >>> 0 : 0;
+  const turnSeed = (seed + Math.imul(turn >>> 0, 0x9e3779b9)) >>> 0;
+  const gear = LIVE_GEAR.includes(String(rhythm?.gear)) ? String(rhythm.gear) : null;
+  const timedStage = gear === "086" ? { ...stage, combo: stage.combo + 180 } : stage;
+  return new Rally(timedStage, {
+    origin: Number.isFinite(Number(origin)) ? Number(origin) : 0,
+    bag: new Moves(timedStage, turnSeed, turn === 1),
+    gear,
+    armorUsed: Boolean(rhythm?.armorUsed),
+    aura: Math.max(0, Math.min(2, Math.floor(Number(rhythm?.aura) || 0))),
+    hintRoll: randomFor((turnSeed ^ 0x090a5e) >>> 0),
+    quizSeed: (turnSeed ^ 0x086094) >>> 0,
+  });
 }
 
 export function activeGuard(state, mods) {
@@ -64,13 +114,22 @@ export function rhythmView(state, mods, count) {
     threat: threat(state),
     protection: activeGuard(state, mods),
     choices: rhythmChoices(state, mods, count),
+    ...(r.rule === "nen-v2"
+      ? {
+          rule: "nen-v2",
+          gear: r.gear || null,
+          armorUsed: Boolean(r.armorUsed),
+          aura: Math.max(0, Math.min(2, Math.floor(Number(r.aura) || 0))),
+          sneak: Boolean(r.sneak),
+        }
+      : {}),
   };
 }
 
 // The adventure transaction serializes this three-step protocol. Battle ID,
 // turn and phase must all match, including after a reconnect or a second tab.
 export function prepareRhythm(state, action, { now, random, mods, count, activeArmory, duelPresetName }) {
-  const stage = stageFor(state.npcId);
+  const stage = battleStage(state);
   if (!stage || state.tutorial || state.id !== action.battleId || state.turn !== action.turn)
     invalid("对决进度已更新，请重新进入。");
   const r = state.rhythm;
@@ -79,6 +138,25 @@ export function prepareRhythm(state, action, { now, random, mods, count, activeA
     state.maxTurns = EXCHANGES;
     // A deck edited elsewhere may affect future encounters only.
     state.mods = { ...mods };
+    if (action.rule === "nen-v2") {
+      state.rhythm = {
+        rule: "nen-v2",
+        phase: "play",
+        armory: (activeArmory || []).map((card) => (card && typeof card === "object" ? { ...card } : card)),
+        gear: firstLiveGear(activeArmory),
+        presetName: duelPresetName || null,
+        seed: Math.floor(random() * 4294967296) >>> 0,
+        startedAt: now,
+        damage: 0,
+        score: null,
+        history: [],
+        armorUsed: false,
+        aura: 0,
+        sneak: false,
+        targetedBySword: false,
+      };
+      return null;
+    }
     state.rhythm = {
       phase: "play",
       armory: (activeArmory || []).map((card) => ({ ...card })),
@@ -94,6 +172,38 @@ export function prepareRhythm(state, action, { now, random, mods, count, activeA
   if (!r) invalid("请先开始节奏对决。");
   if (action.kind === "rhythm_score") {
     if (r.phase !== "play") invalid("这一段已经结算过了。");
+    if (r.rule === "nen-v2") {
+      const game = liveRally(state.npcId, r, state.turn, 0);
+      if (!game) invalid("这位对手暂时无法开始念力修行。", "RHYTHM_STALE");
+      const durationMs = replayRally(game, action.taps);
+      if (durationMs === null) invalid("这段读招记录不完整。", "RHYTHM_TAPS");
+      if (now - r.startedAt + 140 < durationMs) invalid("音乐还没有结束，请稍后重试。", "RHYTHM_TOO_SOON");
+      const score = {
+        hits: game.hits,
+        total: game.attempts.length,
+        need: game.stage.need,
+        misses: game.misses,
+        limit: game.stage.limit,
+        perfect: game.perfect,
+        numbers: game.read,
+        passed: game.won === true,
+        saved: game.saved,
+        seen: game.seen,
+        read: game.read,
+        bonus: game.bonus,
+        progress: game.progress,
+        sneak: Boolean(game.sneak),
+        targetedBySword: Boolean(game.targetedBySword),
+        durationMs,
+      };
+      r.score = score;
+      r.armorUsed = Boolean(game.armorUsed);
+      r.aura = Math.max(0, Math.min(2, Math.floor(Number(game.aura) || 0)));
+      r.sneak = Boolean(game.sneak);
+      r.targetedBySword = Boolean(game.targetedBySword);
+      r.phase = score.passed ? "attack" : "guard";
+      return null;
+    }
     const game = new RhythmGame(stage.index, r.seed, state.turn);
     const score = replayPhrase(game, action.taps);
     if (!score) invalid("这段节奏记录不完整。", "RHYTHM_TAPS");
@@ -115,14 +225,20 @@ export function prepareRhythm(state, action, { now, random, mods, count, activeA
         !offense ||
         !Number.isInteger(index) ||
         !card ||
-        (!card.revealed && !mods.stealChooseCard) ||
+        (!card.revealed && !mods.stealChooseCard && !(r.rule === "nen-v2" && r.sneak && sid === "1007")) ||
         !["1007", "1021", "1018", "1011", "1008"].includes(sid)
       )
         invalid("请选择可见的口袋卡。", "RHYTHM_TARGET");
     }
   } else if (action.choice !== (offense ? "strike" : "endure") || action.targetPouchIndex != null)
     invalid("请从当前可用的行动中选择。", "RHYTHM_CHOICE");
-  return { offense, sid, enemy: threat(state), protection: activeGuard(state, mods) };
+  return {
+    offense,
+    sid,
+    enemy: threat(state),
+    protection: activeGuard(state, mods),
+    sneak: r.rule === "nen-v2" && r.sneak && sid === "1007",
+  };
 }
 
 export function completeExchange(state, entry, now, ended) {
@@ -137,6 +253,10 @@ export function completeExchange(state, entry, now, ended) {
   if (state.npc.pinned > 0) state.npc.pinned--;
   r.phase = "play";
   r.score = null;
+  if (r.rule === "nen-v2") {
+    r.sneak = false;
+    r.targetedBySword = false;
+  }
   r.startedAt = now;
   return null;
 }

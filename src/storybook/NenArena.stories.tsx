@@ -1,4 +1,6 @@
 import React from "react";
+import "../styles/tokens.css";
+import "../../experiments/nen-arena/styles.css";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import ArenaApp from "../../experiments/nen-arena/ArenaApp.jsx";
 import { RECORDS } from "../../experiments/nen-arena/achievements.js";

@@ -125,6 +125,8 @@ function spellHint(id, view) {
   }
   if (id === "1029" && view.pouch.coins === 0) return "震晕对手";
   if (!view.pouch.cards.length && !["1029", "1022"].includes(id)) return "夺取口袋金币";
+  if (id === "1007" && view.rhythm.sneak)
+    return view.rhythm.score?.targetedBySword ? "瞄准 · 指定暗牌" : "潜行 · 指定暗牌";
   if (id === "1008" && !view.loot.cards.length) return "换一张口袋卡";
   return lines[id];
 }
@@ -173,14 +175,15 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, pendi
   const shown = spells.slice(page * 3, page * 3 + 3);
   const offense = phase === "attack",
     enemy = THREATS[threat];
-  const canAim =
-    offense &&
-    shown.some((s) => s.canTargetPouch) &&
-    view.pouch.cards.some((c) => !c.hidden || view.player.stealChooseCard);
+  const canTarget = (spell, card) =>
+    spell.canTargetPouch &&
+    (!card.hidden || view.player.stealChooseCard || (view.rhythm.sneak && spell.id === "1007"));
+  const canAim = offense && shown.some((spell) => view.pouch.cards.some((card) => canTarget(spell, card)));
+  const blind = view.player.stealChooseCard || (view.rhythm.sneak && shown.some((spell) => spell.id === "1007"));
   const selected = view.pouch.cards[target];
   const play = (spell, from) => {
     const action = { spellId: spell.id };
-    if (spell.canTargetPouch && selected) action.targetPouchIndex = target;
+    if (selected && canTarget(spell, selected)) action.targetPouchIndex = target;
     use(action, from);
   };
   const subtitle = offense
@@ -201,7 +204,7 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, pendi
   const face = playing ? undefined : impact ? (event.effect === "hurt" ? 4 : 2) : offense ? 3 : 1;
   return (
     <>
-      <Cue level={stage.index} game={g} mood={face} flash={playing ? notice : null}>
+      <Cue level={stage.index} stage={stage} game={g} mood={face} flash={playing ? notice : null}>
         {!playing &&
           (impact ? (
             <ImpactCall event={event} />
@@ -219,7 +222,7 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, pendi
                     cards={view.pouch.cards}
                     select={canAim && !pending ? setTarget : null}
                     target={target}
-                    blind={view.player.stealChooseCard}
+                    blind={blind}
                   />
                 </div>
               ) : (
@@ -255,7 +258,7 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, pendi
                     spell={spell}
                     i={i}
                     play={play}
-                    disabled={pending || (!!selected && !spell.canTargetPouch)}
+                    disabled={pending || (!!selected && !canTarget(spell, selected))}
                     view={view}
                   />
                 ))}

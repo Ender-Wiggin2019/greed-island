@@ -12,9 +12,22 @@ export function Nav({ app }) {
   const { page } = app.state;
   return (
     <header className="na-nav">
-      <button className="na-logo" onClick={() => app.go("map")} aria-label="贪婪之岛 · 念力修行">
-        <img src={logo} alt="GREED ISLAND" />
-        <strong>念力修行</strong>
+      <button
+        className="na-logo"
+        onClick={app.props.host?.exit || (() => app.go("map"))}
+        aria-label={app.props.host?.exitLabel || "贪婪之岛 · 念力修行"}
+      >
+        {app.props.host ? (
+          <span className="na-exit">
+            <NenGlyph name="next" size={19} />
+            {app.props.host.exitLabel}
+          </span>
+        ) : (
+          <>
+            <img src={logo} alt="GREED ISLAND" />
+            <strong>念力修行</strong>
+          </>
+        )}
       </button>
       <nav aria-label="模式">
         {[
@@ -94,6 +107,12 @@ export function Journey({ app }) {
             </b>
           </div>
         </div>
+        {app.props.host && app.match && !app.match.finished && (
+          <button className="na-link na-continue" data-action="continue-trial" onClick={() => app.resumeMatch()}>
+            <Glyph name="retry" size={18} />
+            继续上次修行 · {app.match.stageId === "arena" ? "三人连擂" : byId(app.match.stageId).name}
+          </button>
+        )}
         <Inbox app={app} />
         <div className="na-map">
           <img src={map} loading="eager" alt="从岩石荒地出发，途经玛莎多拉山道与石柱高地，前往安多奇拔的海岛路线" />

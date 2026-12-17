@@ -43,6 +43,25 @@ function completeMove(rally, { answerNumber = true } = {}) {
   }
 }
 
+function completeMoves(rally, count, options) {
+  open(rally);
+  for (let index = 0; index < count; index += 1) {
+    if (index > 0) {
+      let guard = 0;
+      while (rally.phase !== "cue" && guard++ < 20) {
+        if (["ready", "breath", "echo", "deal"].includes(rally.phase)) rally.update(rally.until);
+        else if (rally.phase === "number") {
+          if (options?.answerNumber === false) rally.update(rally.until);
+          else assert.equal(rally.input(rally.quiz.digit, rally.begin + 0.2), true);
+        } else assert.fail(`rally stalled before move ${index + 1} in ${rally.phase}`);
+      }
+      assert.equal(rally.phase, "cue");
+    }
+    completeMove(rally, options);
+  }
+  return rally;
+}
+
 function driveToCards(rally, { answerNumber = true } = {}) {
   let guard = 0;
   while (rally.phase !== "cards" && guard++ < 500) {
@@ -106,29 +125,29 @@ test("Razor uses 10, 11, 12 HP and limits errors to 2, 2, 1", () => {
   );
 });
 
-test("088 adds two damage only to Hatsu, while 082 adds one to Gyo, Ken, and En", () => {
+test("088 boosts only the first Hatsu, while 082 waits for three qualifying forms", () => {
   const skills = ["ten", "zetsu", "ren", "hatsu", "gyo", "ken", "en", "return"];
   for (const skill of skills) {
     const hatsu = new Rally(stageWith(skill), { gear: "088" });
     open(hatsu);
     completeMove(hatsu);
-    assert.equal(hatsu.last.damage, skill === "hatsu" ? 3 : 1, `088 damage for ${skill}`);
+    assert.equal(hatsu.last.damage, skill === "hatsu" ? 2 : 1, `088 damage for ${skill}`);
 
     const chase = new Rally(stageWith(skill), { gear: "082" });
     open(chase);
     completeMove(chase);
-    assert.equal(chase.last.damage, ["gyo", "ken", "en"].includes(skill) ? 2 : 1, `082 damage for ${skill}`);
+    assert.equal(chase.last.damage, 1, `082 first-form damage for ${skill}`);
   }
 });
 
-test("083 grants one three-streak bonus per segment and does not boost a partial combo", () => {
+test("083 grants one four-streak bonus per segment and does not boost a partial combo", () => {
   const stage = stageWith("ten", { need: 8 });
   const trial = new Trial(stage, { gear: "083" });
   for (let segment = 0; segment < 2; segment += 1) {
     const rally = driveToCards(trial.rally());
     assert.deepEqual(
-      rally.attempts.slice(0, 3).map(({ damage }) => damage),
-      [1, 1, 2],
+      rally.attempts.slice(0, 4).map(({ damage }) => damage),
+      [1, 1, 1, 2],
     );
     assert.equal(rally.bonus, 1);
     assert.equal(rally.hits, 7);
@@ -138,17 +157,16 @@ test("083 grants one three-streak bonus per segment and does not boost a partial
     if (segment === 0) assert.equal(trial.continue(), true);
   }
 
-  const partial = new Rally(stageWith("gyo"), { gear: "082" });
+  const partial = new Rally(stageWith("ten"), { gear: "083" });
   open(partial);
-  assert.equal(partial.input("ren", partial.begin + 0.2), true);
-  assert.equal(partial.input("ten", partial.begin + 0.2), true);
+  assert.equal(partial.input("zetsu", partial.begin + 0.2), true);
   assert.equal(partial.last.ok, false);
   assert.equal(partial.last.damage, 0);
   assert.equal(partial.bonus, 0);
   assert.equal(partial.hits, 0);
 });
 
-test("bonus damage is clamped to remaining HP instead of overkilling a segment", () => {
+test("bonus damage is clamped to remaining HP and never crosses the last point", () => {
   const hatsu = new Rally(stageWith("hatsu", { need: 2 }), { gear: "088" });
   open(hatsu);
   completeMove(hatsu);
@@ -156,12 +174,25 @@ test("bonus damage is clamped to remaining HP instead of overkilling a segment",
   assert.equal(hatsu.bonus, 1);
   assert.equal(hatsu.progress, 2);
 
-  const gyo = new Rally(stageWith("gyo", { need: 2 }), { gear: "082" });
-  open(gyo);
-  completeMove(gyo);
-  assert.equal(gyo.last.damage, 2);
-  assert.equal(gyo.bonus, 1);
-  assert.equal(gyo.progress, 2);
+  const finalHatsu = new Rally(stageWith("hatsu", { need: 1 }), { gear: "088" });
+  open(finalHatsu);
+  completeMove(finalHatsu);
+  assert.equal(finalHatsu.last.damage, 1);
+  assert.equal(finalHatsu.bonus, 0);
+  assert.equal(finalHatsu.progress, 1);
+
+  const finalGyo = new Rally(
+    stageWith("gyo", {
+      need: 3,
+      moves: ["gyo", "gyo", "gyo"].map((skill, index) => ({ label: skill + index, skill, icon: skill })),
+      order: [0, 1, 2],
+    }),
+    { gear: "082" },
+  );
+  completeMoves(finalGyo, 3);
+  assert.deepEqual(finalGyo.attempts.map(({ damage }) => damage), [1, 1, 1]);
+  assert.equal(finalGyo.bonus, 0);
+  assert.equal(finalGyo.progress, 3);
 
   const streak = new Trial(stageWith("ten", { need: 3 }), { gear: "083" }).rally();
   driveToCards(streak);
@@ -171,6 +202,39 @@ test("bonus damage is clamped to remaining HP instead of overkilling a segment",
   );
   assert.equal(streak.bonus, 0);
   assert.equal(streak.progress, 3);
+});
+
+test("082 counts mixed Gyo, Ken, and En, caps at two bonus points, and resets each rally", () => {
+  const skills = ["gyo", "ken", "en", "gyo", "ken", "en", "gyo", "ken", "en"];
+  const moves = skills.map((skill, index) => ({ label: skill + index, skill, icon: skill }));
+  const capped = new Rally(
+    stageWith("gyo", { need: 12, moves, order: moves.map((_, index) => index) }),
+    { gear: "082" },
+  );
+  completeMoves(capped, skills.length);
+  assert.deepEqual(capped.attempts.map(({ damage }) => damage), [1, 1, 2, 1, 1, 2, 1, 1, 1]);
+  assert.equal(capped.judgmentHits, 9);
+  assert.equal(capped.judgmentBonuses, 2);
+  assert.equal(capped.bonus, 2);
+
+  const segmentMoves = ["gyo", "ken", "en"].map((skill, index) => ({ label: skill + index, skill, icon: skill }));
+  const trial = new Trial(
+    stageWith("gyo", { need: 4, moves: segmentMoves, order: [0, 1, 2] }),
+    { gear: "082" },
+  );
+  const first = driveToCards(trial.rally());
+  assert.deepEqual(first.attempts.map(({ damage }) => damage), [1, 1, 2]);
+  assert.equal(first.judgmentHits, 3);
+  assert.equal(first.bonus, 1);
+  assert.equal(trial.offer(first), true);
+  assert.equal(trial.cast("1007", 0).attack, true);
+  assert.equal(trial.continue(), true);
+
+  const second = driveToCards(trial.rally());
+  assert.deepEqual(second.attempts.map(({ damage }) => damage), [1, 1, 2]);
+  assert.equal(second.judgmentHits, 3, "the qualifying-form count must reset for the next rally");
+  assert.equal(second.judgmentBonuses, 1);
+  assert.equal(second.bonus, 1);
 });
 
 test("errors, absorbed errors, and guided prompts deal no damage", () => {
@@ -202,30 +266,35 @@ test("errors, absorbed errors, and guided prompts deal no damage", () => {
   assert.equal(guide.attempts.length, 0);
 });
 
-test("the number prompt is optional after boosted Gyo", () => {
+test("the number prompt is optional after the third mixed qualifying form", () => {
+  const moves = ["gyo", "ken", "en"].map((skill, index) => ({
+    label: skill + index,
+    skill,
+    icon: skill,
+    quiz: true,
+  }));
   const rally = new Rally(
-    stageWith("gyo", { need: 5, moves: [{ label: "凝数字", skill: "gyo", icon: "gyo", quiz: true }] }),
+    stageWith("gyo", { need: 6, moves, order: [0, 1, 2] }),
     {
       gear: "082",
     },
   );
-  open(rally);
-  completeMove(rally, { answerNumber: false });
+  completeMoves(rally, 3, { answerNumber: false });
   assert.equal(rally.phase, "echo");
   assert.equal(rally.last.number, "skip");
   assert.equal(rally.last.damage, 2);
-  assert.equal(rally.hits, 1);
+  assert.equal(rally.hits, 3);
   assert.equal(rally.bonus, 1);
 });
 
 test("Trial keeps dealt damage, successful hits, and damage taken separate", () => {
   const trial = new Trial(stageWith("hatsu", { need: 3, limit: 1 }), { gear: "088" });
   const success = driveToCards(trial.rally());
-  assert.equal(success.hits, 1);
+  assert.equal(success.hits, 2);
   assert.equal(success.progress, 3);
   assert.equal(trial.offer(success), true);
   assert.equal(trial.dealt, 3);
-  assert.equal(trial.stats.hits, 1);
+  assert.equal(trial.stats.hits, 2);
   assert.equal(trial.damage, 0);
   assert.equal(trial.cast("1007", 0).attack, true);
   assert.equal(trial.continue(), true);
@@ -234,7 +303,7 @@ test("Trial keeps dealt damage, successful hits, and damage taken separate", () 
   assert.equal(trial.offer(failed), true);
   assert.equal(trial.cast("hard", 0).attack, false);
   assert.equal(trial.dealt, 3);
-  assert.equal(trial.stats.hits, 1);
+  assert.equal(trial.stats.hits, 2);
   assert.equal(trial.damage, 1);
 });
 

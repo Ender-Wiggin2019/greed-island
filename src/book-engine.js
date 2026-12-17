@@ -21,6 +21,7 @@
  *    pays a Book! coin return any more.
  * ============================================================================ */
 
+import { normalizeArenaState } from "./domain/nen-session.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 import { normalizeEconomy, payReturn } from "./domain/economy.ts";
 import { islandPass } from "./island-pass.js";
@@ -1199,6 +1200,7 @@ export function createEmptyBookState() {
     lastPack: { id: null, streak: 0 },
     effects: emptyEffects(),
     adventure: emptyAdventure(),
+    nenArena: normalizeArenaState(),
     stats: emptyStats(),
     tutorial: { step: "open" },
     shatteredLog: [],
@@ -1453,6 +1455,7 @@ export function normalizeBookState(raw, {
     lastPack,
     effects,
     adventure,
+    nenArena: normalizeArenaState(raw.nenArena),
     stats,
     tutorial: { step },
     shatteredLog,

@@ -1087,7 +1087,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
     : null;
   const targetCard = rawIdx !== null ? state.pouch.cards[rawIdx] : null;
   const canTargetThisSpell = !!(def.canTargetPouch || mods.stealChooseCard || state.flags.lockBest);
-  const chosenIndex = targetCard && (mods.stealChooseCard || (canTargetThisSpell && targetCard.revealed))
+  const chosenIndex = targetCard && (mods.stealChooseCard || opts.allowHiddenTarget || (canTargetThisSpell && targetCard.revealed))
     ? rawIdx
     : null;
   const raiseAlert = (n = 1) => {
@@ -1768,6 +1768,7 @@ function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines,
     if (sid !== "1025") {
       ended = applyPlayerSpell(state, sid, { ...mods, ignoreWall: true }, ctx, delta, random, say, {
         targetPouchIndex: action.targetPouchIndex,
+        allowHiddenTarget: choice.sneak,
       });
     }
   } else if (offense) {

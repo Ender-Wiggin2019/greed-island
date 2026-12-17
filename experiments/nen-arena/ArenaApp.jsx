@@ -18,11 +18,8 @@ import { Album, Farewell, Invitation, GearPanel } from "./Finale.jsx";
 import { Trial } from "./trial.js";
 import { Nav, Journey, Brief, Tournament, Roster, Expressions, Results } from "./Views.jsx";
 import { Combat } from "./Combat.jsx";
-import "../../src/styles/tokens.css";
-import "./arena.css";
-import "./combat.css";
-import "./finale.css";
-import "./records.css";
+import { Panel } from "./Shared.jsx";
+import { encodeRally } from "./replay.js";
 
 function recommended(p) {
   const places = locations(p);
@@ -45,6 +42,7 @@ export default class ArenaApp extends React.Component {
   constructor(props) {
     super(props);
     const { entry = "map", stageId = "basics", persist = false } = props;
+    this.match = props.host?.match || null;
     this.persistent = persist && !props.initialProfile;
     const base = props.initialProfile || loadProfile(this.persistent);
     const profile = normalize({ ...base, islandProgress: props.islandProgress });
@@ -57,14 +55,18 @@ export default class ArenaApp extends React.Component {
       profile,
       equipment: !!props.showLoadout,
       storageFailed: false,
-      muted: false,
+      muted: Boolean(props.initialMuted),
+      pending: false,
+      syncError: null,
       paused: false,
       impact: null,
       target: 0,
     };
   }
   componentDidMount() {
-    this.music = createMusic();
+    this.mounted = true;
+    this.music = this.props.duel?.music || createMusic();
+    this.music.setMuted(this.state.muted);
     if (this.persistent && this.props.islandProgress) this.save(this.state.profile);
     this.noMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.touchRoot = this.root.current;
@@ -72,6 +74,7 @@ export default class ArenaApp extends React.Component {
     document.addEventListener("keydown", this.key);
     document.addEventListener("visibilitychange", this.visibility);
     window.addEventListener("pagehide", this.away);
+    if (this.props.duel) this.beginLive();
   }
   componentDidUpdate(previous) {
     // A host may finish loading its read-only snapshot after this page opens.
@@ -81,20 +84,23 @@ export default class ArenaApp extends React.Component {
     }
   }
   componentWillUnmount() {
+    this.mounted = false;
     this.touchRoot.removeEventListener("touchstart", this.touch);
     document.removeEventListener("keydown", this.key);
     document.removeEventListener("visibilitychange", this.visibility);
     window.removeEventListener("pagehide", this.away);
     this.endClock();
-    this.music.destroy();
+    if (!this.props.duel) this.music.destroy();
   }
   endClock = () => {
     cancelAnimationFrame(this.frame);
-    this.music.stop();
+    if (!this.props.duel) this.music.stop();
     this.trails = [];
     this.flight = null;
   };
   go = (page, changes = {}) => {
+    if (this.syncing) return;
+    if (this.props.duel) return this.props.duel.home();
     this.endClock();
     this.rally = null;
     const profile = changes.profile || this.state.profile;
@@ -110,7 +116,30 @@ export default class ArenaApp extends React.Component {
       },
     );
   };
+  sync = async (route, body, accepted) => {
+    if (this.syncing) return;
+    this.syncing = true;
+    this.setState({ pending: true, syncError: null });
+    try {
+      const reply = await this.props.host.call("arena/" + route, body);
+      if (!this.mounted) return;
+      this.syncing = false;
+      this.match = reply.match;
+      this.setState({ profile: reply.profile, pending: false }, () => accepted?.(reply));
+    } catch (error) {
+      if (!this.mounted) return;
+      this.syncing = false;
+      this.retry = ["ARENA_STALE", "SESSION_CHANGED", "ARENA_LOCKED"].includes(error.code)
+        ? null
+        : () => this.sync(route, body, accepted);
+      this.setState({ pending: false, syncError: error.message || "修行记录没有同步，请重试。" });
+    }
+  };
   save = (incoming) => {
+    if (this.props.host) {
+      const gearChanged = this.state.profile.gear !== incoming.gear;
+      return this.sync("settings", gearChanged ? { gear: incoming.gear } : { read: true });
+    }
     const profile = this.persistent ? mergeProfiles(loadProfile(true), incoming) : incoming;
     const saved = saveProfile(this.persistent, profile);
     this.setState({ profile, storageFailed: this.persistent && !saved });
@@ -132,10 +161,49 @@ export default class ArenaApp extends React.Component {
     this.endClock();
     this.before = profile;
     this.session = { stage, guide, tournament };
+    if (this.props.host) {
+      this.music.unlock();
+      return this.sync("start", { stageId: tournament ? "arena" : stage.id }, () => this.resumeMatch(guide));
+    }
     this.trial = new Trial(stage, { tournament, gear: profile.gear, encounters: this.encounters });
     if (tournament && !profile.seen) this.save(settle(profile, this.trial));
     this.music.unlock();
     this.openRally(guide, true);
+  };
+  resumeMatch = (guide = false) => {
+    this.music.unlock();
+    try {
+      this.trial = this.props.host.resume(this.match);
+      const tournament = this.match.stageId === "arena";
+      this.session = { stage: this.trial.stage, tournament, guide };
+      this.before = this.state.profile;
+      this.openRally(guide, true);
+    } catch {
+      this.retry = null;
+      this.setState({ syncError: "上次的修行记录无法继续，请返回小岛重新开始。" });
+    }
+  };
+  beginLive = () => {
+    const { view, rally } = this.props.duel;
+    const { rhythm } = view;
+    this.rally = rally;
+    this.trial = {
+      mode: "live",
+      stage: rally.stage,
+      round: view.turn,
+      damage: rhythm.damage,
+      wins: view.turn,
+      goal: view.maxTurns,
+      threat: rhythm.threat,
+      loot: view.loot?.cards || [],
+      options: [],
+    };
+    this.trails = [];
+    this.impactEnd = null;
+    this.setState({ page: "combat", stage: rally.stage }, () => {
+      if (document.hidden) this.pause();
+      else this.frame = requestAnimationFrame(this.tick);
+    });
   };
   restart = () => this.start(this.session.stage, this.session);
   openRally = (guide = false, fresh = false) => {
@@ -161,6 +229,7 @@ export default class ArenaApp extends React.Component {
   };
   mute = () => {
     this.music.unlock();
+    if (this.props.duel) this.props.duel.mute();
     this.setState({ muted: this.music.setMuted(!this.state.muted) });
   };
   visibility = () => {
@@ -170,7 +239,8 @@ export default class ArenaApp extends React.Component {
     if (this.rally && !this.state.paused) this.pause();
   };
   pause = () => {
-    if (!this.rally) return;
+    if (!this.rally || this.syncing || this.state.syncError || (this.props.duel && this.rally.phase === "cards"))
+      return;
     const flying = this.root.current.querySelector(".flying-spell");
     for (const animation of flying?.getAnimations?.() || []) {
       if (this.state.paused) animation.play();
@@ -190,10 +260,11 @@ export default class ArenaApp extends React.Component {
   };
   tick = () => {
     const r = this.rally;
-    if (!r || this.state.paused) return;
+    if (!r || this.state.paused || this.state.syncError || this.syncing) return;
     const at = this.music.position();
     if (this.flight && at >= this.flight.land) {
       this.resolveSpell(at);
+      if (this.syncing) return;
     }
     if (this.impactEnd !== null && at >= this.impactEnd) {
       if (this.trial.done) this.complete();
@@ -225,10 +296,17 @@ export default class ArenaApp extends React.Component {
     const r = this.rally;
     if (r.phase === "number" && this.state.profile.firstDigit == null) {
       // A keepsake for the last page. It never affects judgement or rewards.
-      this.save({ ...this.state.profile, firstDigit: r.quiz.digit });
+      const profile = { ...this.state.profile, firstDigit: r.quiz.digit };
+      if (this.props.host || this.props.duel) this.setState({ profile });
+      else this.save(profile);
     }
     if (r.phase === "deal") this.music.setPhase("opening", this.trial.round);
     if (r.phase === "cards") {
+      if (this.props.duel) {
+        this.props.duel.score(encodeRally(r));
+        this.forceUpdate();
+        return;
+      }
       this.trial.offer(r);
       this.music.setPhase("cards", this.trial.round);
     }
@@ -266,7 +344,15 @@ export default class ArenaApp extends React.Component {
     }
   };
   cast = (id, button) => {
-    if (this.state.paused || this.impactEnd !== null || this.rally?.phase !== "cards") return;
+    if (
+      this.syncing ||
+      this.state.syncError ||
+      this.props.duel ||
+      this.state.paused ||
+      this.impactEnd !== null ||
+      this.rally?.phase !== "cards"
+    )
+      return;
     if (this.flight || !this.trial.options.includes(id)) return;
     const at = this.music.position();
     const target = this.state.target;
@@ -282,9 +368,30 @@ export default class ArenaApp extends React.Component {
   resolveSpell = (at) => {
     const { id, target } = this.flight;
     this.flight = null;
+    if (this.props.host) {
+      cancelAnimationFrame(this.frame);
+      return this.sync(
+        "turn",
+        {
+          matchId: this.match.id,
+          turn: this.trial.history.length + 1,
+          taps: encodeRally(this.rally),
+          card: id,
+          target,
+          firstDigit: this.state.profile.firstDigit,
+        },
+        () => {
+          this.impact(id, target, this.music.position());
+          this.frame = requestAnimationFrame(this.tick);
+        },
+      );
+    }
+    this.impact(id, target, at);
+  };
+  impact = (id, target, at) => {
     const result = this.trial.cast(id, target);
     if (!result) return;
-    if (this.trial.done || result.promoted) this.save(settle(this.state.profile, this.trial));
+    if (!this.props.host && (this.trial.done || result.promoted)) this.save(settle(this.state.profile, this.trial));
     this.music.setPhase("impact", this.trial.round);
     this.music.fx(result.attack ? "steal" : id === "hard" ? "miss" : "block");
     this.impactEnd = Math.ceil(at) + (result.promoted ? 3 : 2);
@@ -297,7 +404,14 @@ export default class ArenaApp extends React.Component {
   };
   key = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return;
-    if (this.state.equipment) return;
+    if (this.state.equipment || this.syncing || this.state.syncError) return;
+    const target = e.composedPath()[0];
+    if (target?.closest?.("input, textarea, select, [contenteditable=true]")) return;
+    if (this.props.host && !this.rally && e.code === "Escape" && !this.root.current.querySelector("dialog[open]")) {
+      e.preventDefault();
+      this.props.host.exit();
+      return;
+    }
     const k = e.code;
     const r = this.rally;
     if (k === "KeyM" && !e.repeat) {
@@ -319,7 +433,7 @@ export default class ArenaApp extends React.Component {
     if (
       (r.phase === "explain" || r.phase === "trained") &&
       (k === "Space" || k === "Enter") &&
-      !e.target.closest?.("button")
+      !target?.closest?.("button")
     ) {
       e.preventDefault();
       if (r.phase === "trained") this.challenge();
@@ -353,6 +467,24 @@ export default class ArenaApp extends React.Component {
     const { page, stage } = this.state;
     return (
       <main ref={this.root} className={"na na-page-" + page} data-page={page} lang="zh-CN">
+        {this.state.syncError && (
+          <Panel label="修行记录尚未同步" close={this.props.host.exit}>
+            <p>{this.state.syncError}</p>
+            {this.retry && (
+              <button className="na-primary" onClick={this.retry}>
+                重试
+              </button>
+            )}
+            <button className="na-link" onClick={this.props.host.exit}>
+              返回小岛
+            </button>
+          </Panel>
+        )}
+        {this.state.pending && (
+          <div role="status" className="na-saving">
+            正在记录修行…
+          </div>
+        )}
         {page === "combat" ? (
           <Combat app={this} />
         ) : (
@@ -380,11 +512,13 @@ export default class ArenaApp extends React.Component {
               )}
             </div>
             <div className="na-footer">
-              {this.state.storageFailed
-                ? "本地存储不可用 · 进度只保留到本页关闭"
-                : this.persistent
-                  ? "修行试玩 · 卡册与成就只保存在本机，战斗手牌每场重置"
-                  : "修行试玩 · 本页独立体验，不写入存档"}
+              {this.props.host
+                ? "修行借牌每场重置 · 战利品记入修行卡册，暗域奖励同步至图鉴"
+                : this.state.storageFailed
+                  ? "本地存储不可用 · 进度只保留到本页关闭"
+                  : this.persistent
+                    ? "修行试玩 · 卡册与成就只保存在本机，战斗手牌每场重置"
+                    : "修行试玩 · 本页独立体验，不写入存档"}
             </div>
             {this.state.equipment && <GearPanel app={this} />}
           </div>

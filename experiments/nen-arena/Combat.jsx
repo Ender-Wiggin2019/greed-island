@@ -57,7 +57,7 @@ function Status({ app, r, trial }) {
             <span className="na-wins">
               {!lesson && (
                 <>
-                  <Glyph name="trophy" size={16} />
+                  {mode === "live" ? "旅途" : <Glyph name="trophy" size={16} />}
                   {wins} / {trial.goal}
                 </>
               )}
@@ -604,12 +604,14 @@ function Pause({ app, r, trial }) {
       <div className="na-pause-actions">
         <button className="na-link" onClick={() => app.go("map")}>
           <Glyph name="map" size={18} />
-          回地图
+          {trial.mode === "live" ? "返回小岛" : "回地图"}
         </button>
-        <button className="na-link" onClick={app.restart}>
-          <Glyph name="retry" size={18} />
-          {trial.mode === "ladder" ? "重打三擂" : trial.mode === "boss" ? "重打三局" : "重新开始"}
-        </button>
+        {trial.mode !== "live" && (
+          <button className="na-link" onClick={app.restart}>
+            <Glyph name="retry" size={18} />
+            {trial.mode === "ladder" ? "重打三擂" : trial.mode === "boss" ? "重打三局" : "重新开始"}
+          </button>
+        )}
         <Primary action="resume" onClick={app.pause}>
           继续
         </Primary>
@@ -623,8 +625,8 @@ export function Combat({ app }) {
     trial = app.trial;
   const { phase } = r;
   const { paused, impact } = app.state;
-  const dealing = phase === "deal",
-    cards = phase === "cards";
+  const dealing = phase === "deal" || (trial.mode === "live" && phase === "cards"),
+    cards = phase === "cards" && trial.mode !== "live";
   const casting = cards || dealing;
   const arena = trial.mode === "ladder" || (!r.stage.lesson && r.stage.band === 2);
   return (

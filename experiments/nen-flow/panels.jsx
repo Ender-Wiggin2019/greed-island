@@ -46,9 +46,22 @@ function Control({ label, onClick, children, className = "", ...attrs }) {
     </button>
   );
 }
-export function Top({ state, choose, mute, help, pause, game, roster, live, home, onPractice, onExitPractice }) {
+export function Top({
+  state,
+  choose,
+  mute,
+  help,
+  pause,
+  game,
+  roster,
+  live,
+  home,
+  onPractice,
+  onExitPractice,
+  overrideStage,
+}) {
   const { level, screen, muted } = state;
-  const stage = STAGES[level],
+  const stage = overrideStage || STAGES[level],
     playing = screen !== "home";
   return (
     <header className={"top " + (playing ? "in-song" : "")}>
@@ -151,7 +164,7 @@ function Stance({ name, max, left, side }) {
 function StanceBars({ state, game: g, stage }) {
   const score =
     state.screen === "impact" ? state.event.score : state.screen === "choice" ? state.view.rhythm.score : g.score;
-  const foe = stage.need - score.hits,
+  const foe = Math.max(0, stage.need - (score.progress ?? score.hits)),
     me = stage.limit - score.misses;
   const opening = foe === 0 || me === 0;
   const close = foe === 1 || me === 1;
@@ -193,7 +206,7 @@ export function Handoff({ game: g, beat, pending }) {
 }
 
 export function Face({ stage, frame = 0 }) {
-  if (photos[stage.id])
+  if (!stage.portrait && photos[stage.id])
     return <img src={photos[stage.id]} alt={stage.person} fetchPriority="high" draggable="false" />;
   const x = (100 * (frame % 4)) / 3,
     y = frame >= 4 ? 100 : 0;
@@ -203,14 +216,13 @@ export function Face({ stage, frame = 0 }) {
       className="foe-sheet"
       aria-label={stage.person}
       style={{
-        backgroundImage: "url(" + art("duel/" + sheets[stage.id]) + ")",
+        backgroundImage: "url(" + (stage.portrait || art("duel/" + sheets[stage.id])) + ")",
         backgroundPosition: x + "% " + y + "%",
       }}
     />
   );
 }
-function Avatar({ level, kind, home = false, palm = false, fingers = 0, frame = 0 }) {
-  const stage = STAGES[level];
+function Avatar({ level, kind, home = false, palm = false, fingers = 0, frame = 0, stage = STAGES[level] }) {
   return (
     <div className={"cast-art " + (home ? "home-art" : "")}>
       {home && (
@@ -359,7 +371,7 @@ export function HomeDock({ stage, start, press, sample, view, pending }) {
     </div>
   );
 }
-export function Cue({ game: g, level, children, flash, mood }) {
+export function Cue({ game: g, level, children, flash, mood, stage }) {
   const note = g?.current,
     last = g?.last;
   const reading = g?.reading;
@@ -384,7 +396,14 @@ export function Cue({ game: g, level, children, flash, mood }) {
   const frame = mood ?? (g?.open ? { guard: 1, attack: 5, focus: 6, ten: 4 }[note.action] : last?.ok ? 2 : 0);
   return (
     <section className={"challenge" + (palm ? " hand-lesson" : "")}>
-      <Avatar level={level} kind={kind} frame={frame} palm={palm} fingers={reading ? note.digit : 0} />
+      <Avatar
+        level={level}
+        stage={stage}
+        kind={kind}
+        frame={frame}
+        palm={palm}
+        fingers={reading ? note.digit : 0}
+      />
       {flash && <div className="contact-flash" key={flash.id} data-grade={flash.grade} aria-hidden="true" />}
       {children ||
         (!palm && (

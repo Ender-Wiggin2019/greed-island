@@ -63,6 +63,7 @@ import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
 import IslandMap from "./components/IslandMap";
+import NenArenaEntry from "./components/NenArenaEntry.jsx";
 import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
 import SeriesCompletionRewardStage from "./components/SeriesCompletionRewardStage";
@@ -908,7 +909,7 @@ function Game({ fromTitle }) {
     const delta = Math.round(Number(res?.coinDelta) || 0);
     if (res?.session) {
       // A background auth/me started before issuance must not restore the blank form.
-      if (route === "intro/register" || route.startsWith("trade/") || route.startsWith("map/")) syncSeq.current++;
+      if (route === "intro/register" || route.startsWith("trade/") || route.startsWith("map/") || route.startsWith("arena/")) syncSeq.current++;
       acceptSession(res.session);
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from) });
       if (delta < 0 && route.startsWith("map/")) playCoinSpend();
@@ -1117,6 +1118,9 @@ function Game({ fromTitle }) {
     (route, body, from = null) => adventureCall(route, { ...body, expectedUserId: session?.user?.id }, from, { quiet: true }),
     [adventureCall, session?.user?.id],
   );
+  const openArena = useCallback(() => {
+    setAdventureStage({ type: "arena", key: "a" + Date.now() });
+  }, []);
   const startRpsMatch = useCallback(retry => mapCall("map/rps-start", retry), [mapCall]);
   const playRpsRound = useCallback((hand, from) => mapCall("map/rps-play", { hand }, from), [mapCall]);
   const startMapMinigame = useCallback(
@@ -1980,6 +1984,10 @@ function Game({ fromTitle }) {
                 onBookIntent={preloadBookArt}
               />
 
+              {init === "ready" && tutorialStep === "done" && adventure?.nenArena && (
+                <NenArenaEntry profile={adventure.nenArena} onOpen={openArena} compact />
+              )}
+
               {init === "ready" && volatileStorage && <VolatileBanner lang={lang} />}
 
               {init === "ready" && localSaveCandidate && (
@@ -2154,6 +2162,8 @@ function Game({ fromTitle }) {
           {init === "ready" && page === "map" && (
             <IslandMap
               islandMap={adventure?.islandMap}
+              nenArena={adventure?.nenArena}
+              onOpenArena={openArena}
               now={now}
               byId={byId}
               coins={displayedCoins}
@@ -2313,11 +2323,26 @@ function Game({ fromTitle }) {
         )}
 
         {/* Heist Duel / Slay-the-Spire-style event */}
+        {adventureStage?.type === "arena" && !opening && (
+          <React.Suspense fallback={<main className="loading" role="status">{t("正在准备念力修行…")}</main>}>
+            <RhythmDuelStage
+              key={adventureStage.key}
+              profile={adventure?.nenArena}
+              match={session?.bookState?.nenArena?.match}
+              onArena={mapCall}
+              onClose={() => setAdventureStage(null)}
+              initialMuted={muted || musicMuted}
+            />
+          </React.Suspense>
+        )}
         {adventureStage?.type === "battle" && adventureStage.rhythm && !opening && (
           <React.Suspense fallback={<main className="loading" role="status">{t("正在准备节奏对决…")}</main>}>
             <RhythmDuelStage
               key={adventureStage.key}
               battle={adventure?.battle || adventureStage.view}
+              profile={adventure?.nenArena}
+              match={session?.bookState?.nenArena?.match}
+              onArena={mapCall}
               byId={byId}
               onAction={battleAction}
               onClose={dismissBattleStage}
