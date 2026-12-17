@@ -53,33 +53,14 @@ export function postcard(im, s, plane) {
     glow(g, 170, 92, 62, "#ffb977", 0.07 + 0.11 * (0.5 + 0.5 * sin(1.46 * t)));
   });
   plane("mid", (g) => {
-    g.translate(3.2 * sin(t * 0.86) + s.x * 1.5, 6.5 * sin(t * 1.6) - 32 * flight);
-    around(g, 125, 177, 0.025 * sin(1.6 * t + 0.8) - 0.055 * flight, 1);
-    for (const [i, wing] of wings.entries()) {
-      g.save();
-      const side = i ? 1 : -1;
-      around(
-        g,
-        i ? 186 : 76,
-        i ? 161 : 212,
-        side * (0.155 * flap + 0.045 * flight),
-        1 - 0.068 * (1 + flap),
-        1 - 0.032 * flap,
-      );
-      g.translate(-side * 2.4, 0);
-      cut(g, im.mid, wing);
-      g.restore();
-    }
-    cut(g, im.mid, letter);
-    g.save();
-    g.translate(1.2 * cos(t * 2), -2.2 - 4 * sin(2.1 * t) - 4 * flight);
-    around(g, 113, 112, 0.066 * sin(t * 2), 1 + 0.025 * flap);
-    cut(g, im.mid, halo);
+    g.translate(2.1 * sin(t * 0.86) + s.x * 1.8, 4.4 * sin(t * 1.6) - 28 * flight);
+    around(g, 125, 165, 0.022 * sin(1.6 * t + 0.8) - 0.06 * flight, 1 + 0.014 * flap, 1 - 0.01 * flap);
+    draw(g, im.mid);
     const a = 2.4 * t;
-    light(g, 113 + 36 * cos(a) + 3.5 * sin(a), 110 - 16 * cos(a) + 8.2 * sin(a), 4 + 2.5 * flight, "#ffcc62");
-    g.restore();
+    light(g, 122 + 34 * cos(a), 102 + 8 * sin(a), 4 + 2.5 * flight, "#ffcc62");
   });
   plane("near", (g) => {
+    draw(g, im.near);
     for (let i = 0; i < 6; i++) {
       const p = fract(0.14 + 0.173 * i + t * (0.061 + 0.025 * rnd(i)));
       const side = i % 2 ? 1 : -1;
@@ -106,8 +87,7 @@ export function postcard(im, s, plane) {
           sat(4 * sin(PI * u)),
         );
       }
-    cut(g, im.near, mailbox);
-    light(g, 219, 270, 3 + 1.4 * cos(t * 2.2), "#ffc0d6");
+    light(g, 210, 276, 3 + 1.4 * cos(t * 2.2), "#ffc0d6");
   });
 }
 
@@ -193,55 +173,26 @@ export function coast(im, s, plane) {
     }
   });
   plane("mid", (g) => {
+    g.save();
+    g.translate(1.4 * sin(t * 0.9), 3.2 * sin(t * 1.45) - 6 * swell);
+    around(g, 125, 122, 0.018 * sin(t * 1.1), 1 + 0.015 * swell);
     draw(g, im.mid);
-    g.save();
-    g.clip(seaWindow);
-    const tide = 0.5 + 0.5 * sin(2.32 * t);
-    g.translate(tide * 4 + 6 * swell, 0);
-    g.fillStyle = "#2d61bf";
-    g.fill(shore);
-    g.save();
-    g.clip(shore);
-    g.beginPath();
-    g.moveTo(61, 117);
-    g.lineTo(150 + 5 * tide, 113);
-    g.bezierCurveTo(101, 122, 196, 121, 126 + 7 * tide, 134);
-    g.quadraticCurveTo(90, 139, 137, 143);
-    g.lineTo(46, 166);
-    g.closePath();
-    g.fillStyle = "#21489d";
-    g.fill();
-    for (let j = 0; j < 12; j++) {
-      const u = fract(t * (0.2 + 0.08 * rnd(j)) + j * 0.409);
-      g.globalAlpha = sin(PI * u) * 0.89;
-      g.fillStyle = j % 3 ? "#9ceff4" : "#fffedb";
-      g.beginPath();
-      g.ellipse(72 + 83 * rnd(j + 5) + u * 13, 119 + 22 * rnd(j), 1 + 6 * sin(PI * u), 0.36, -0.09, 0, tau);
-      g.fill();
-    }
-    g.restore();
-    for (let j = 0; j < 3; j++) {
-      g.save();
-      g.translate(-j * (5 + 1.5 * tide) - 2, 0);
-      g.lineWidth = j ? 1 : 3.6 + swell * 2.7;
-      g.strokeStyle = j ? "#65e3ec" : "#fff9dc";
-      g.globalAlpha = j ? 0.43 + 0.32 * sin(t * 2.3 - j) : 0.95;
-      g.stroke(foam);
-      g.restore();
-    }
     g.restore();
     breaker(g, fract(t * 0.28), 0);
     breaker(g, b / 1.28, 1);
     for (const [j, [x, y]] of [
-      [61, 58],
+      [61, 62],
       [138, 168],
-      [209, 124],
-      [177, 48],
+      [204, 124],
+      [177, 52],
     ].entries())
       light(g, x, y, 3.5 + 2.9 * sin(t * 2.97 + j * 1.8), "#89fffc");
   });
   plane("near", (g) => {
-    cut(g, im.near, reef);
+    g.save();
+    around(g, 125, 360, 0.016 * sin(t * 1.3), 1.015);
+    draw(g, im.near);
+    g.restore();
     for (let i = 0; i < 11; i++) {
       const u = fract(i * 0.226 + t * (0.093 + 0.06 * rnd(i + 12)));
       const x = (i % 2 ? 22 : 162) + 58 * rnd(i) + 5 * sin(i + t * 1.9);
@@ -250,7 +201,7 @@ export function coast(im, s, plane) {
         im,
         x,
         297 - 157 * u,
-        (3.1 + 9.3 * rnd(i + 26)) * (0.83 + u * 0.25),
+        (3.1 + 8.6 * rnd(i + 26)) * (0.83 + u * 0.25),
         sat(4 * sin(PI * u)) * 0.95,
       );
     }
@@ -393,15 +344,19 @@ export function emerald(im, s, plane) {
     if (pulse > 0) glow(g, 125, 160, 95, "#b5fff7", 0.28 * pulse);
   });
   plane("near", (g) => {
-    strings.forEach((spec, n) => pearls(g, spec, n, t, b));
     g.save();
-    g.translate(127, 169);
-    g.rotate((-35 * PI) / 180 + 0.057 * sin(t * 1.31) + pulse * 0.21);
-    g.scale(1.08, 1.08 + 0.09 * cos(t * 1.34));
-    g.fillStyle = "#fff9e3";
-    g.globalAlpha = 0.93;
-    g.fill(orbit);
+    around(g, 125, 180, 0.018 * sin(t * 1.25) + 0.035 * pulse, 1.016 + 0.018 * pulse);
+    draw(g, im.near);
     g.restore();
+    for (const [j, [x, y]] of [
+      [34, 48],
+      [212, 64],
+      [32, 260],
+      [214, 248],
+    ].entries()) {
+      const flash = (0.5 + 0.5 * sin(t * 2.4 + j * 1.6)) ** 3;
+      light(g, x, y, 2.5 + 5.5 * flash + 4 * pulse, "#fff6b0", 0.35 + 0.55 * flash);
+    }
     if (b < 2.3)
       for (let i = 0; i < 23; i++) {
         const u = (b - rnd(i + 9) * 0.49) / 1.47;

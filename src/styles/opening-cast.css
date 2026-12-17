@@ -1252,6 +1252,43 @@
 .ob-haul .cast-row { animation: none; }
 .ob-haul .cast-stamp { animation-delay: 0.2s; }
 
+.ob-haul-sr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ob-haul-sr-head h4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sun-hi);
+}
+
+.ob-haul-sr-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-haul-card.is-series-bonus {
+  background: linear-gradient(180deg, var(--sun-hi), var(--paper) 70%);
+}
+
+.ob-haul-sr-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 11px/1.1 var(--font-display);
+}
+
 @media (max-width: 560px) {
   .ob-haul { padding: 10px 8px 12px; gap: 10px; }
   .ob-haul .ob-chip { width: 100%; }

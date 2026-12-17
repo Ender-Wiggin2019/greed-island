@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import cards from "../../data/cards.json" with { type: "json" };
-import { PACK_CONFIG, summarizePackOdds } from "../game-rules.js";
+import { PACK_CONFIG, cardDropWeights, summarizePackOdds } from "../game-rules.js";
 import { getRarityTier, getRevealSpec } from "./rarity.js";
 
 test("rarity tier boundaries keep A exclusive to Epic (holo) and place B/C in Fine (satin)", () => {
@@ -40,6 +40,16 @@ test("rebalanced pack odds keep Epic (A) genuinely scarce instead of dominating 
   assert.equal(Number(rareOdds.mythic.toFixed(2)), 0.07);
   assert.equal(Number(rareOdds.cosmos.toFixed(2)), 0.22);
   assert.equal(Number(rareOdds.holo.toFixed(2)), 0.71);
+
+  // 咒语包 gives healthy access to 1039 同行 & 1016 漂流 so players can trigger reserved-card events.
+  const spellPack = PACK_CONFIG.find((p) => p.id === "spell");
+  const spellPool = cards.filter((c) => c.type === "spell");
+  const spellWeights = cardDropWeights(spellPool, spellPack, 0);
+  const totalW = spellWeights.reduce((a, b) => a + b, 0);
+  const p1039 = spellWeights[spellPool.findIndex((c) => c.id === "1039")] / totalW;
+  const p1016 = spellWeights[spellPool.findIndex((c) => c.id === "1016")] / totalW;
+  assert.ok(1 - (1 - p1039) ** 3 >= 0.15, `expected >= 15% per 3-card spell pack for 1039, got ${((1 - (1 - p1039) ** 3) * 100).toFixed(2)}%`);
+  assert.ok(1 - (1 - p1039 - p1016) ** 3 >= 0.28, `expected >= 28% per 3-card spell pack for 1039/1016`);
 });
 
 test("reveal choreography escalates dramatically from D-H -> B/C -> A -> S -> SS -> Full-Art -> SS Full-Art", () => {

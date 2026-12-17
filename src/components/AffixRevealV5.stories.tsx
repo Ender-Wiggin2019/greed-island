@@ -58,7 +58,7 @@ function AffixRevealShowcase() {
       </article>
 
       <article className="gi-panel" style={{ padding: 12, display: "grid", gap: 8, borderColor: "var(--sun)" }}>
-        <span className="gi-eyebrow">全幅异画 · 主效果 +20% · 双副词条槽</span>
+        <span className="gi-eyebrow">全幅异画 · 主效果 +15% · 双副词条槽</span>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <strong style={{ fontFamily: "var(--font-display)", fontSize: 18 }}>
             № 049 {primaryMermaid.name} · Lv.{growthMermaid.level}

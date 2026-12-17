@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CONSUMABLE_CARD_IDS,
+  computeRepairDurationMs,
   ensureConsumableStock,
   isLockedByRepairShop,
   maxConsumableCharges,
@@ -12,24 +13,27 @@ import {
   BOOK_MAX_CARDS,
   BOOK_MAX_PAGES,
   canSlimCard,
+  isCopyBackedConsumable,
   legacySlimmingTargets,
   MAX_SLIMMING_USES,
   normalizeSlimmingOverlays,
   permanentSlimmingTargets,
+  PHEROMONE_CARD_ID,
+  PHEROMONE_PACKS_PER_BOTTLE,
   SLIMMING_POTION_ID,
   slimmingTargets,
 } from "./book-limits.ts";
 import { interactWithWidget } from "./widgets-engine.ts";
 import type { WidgetEngineBookState } from "./widgets-engine.ts";
 
-test("all 11 consumable cards initialize stock, decrement on use, vanish cleanly at 0 while keeping dex forever", () => {
+test("all 11 consumable cards decrement on use, keep the card at 0/max for 036 recovery, and refill on duplicate draw", () => {
   assert.equal(CONSUMABLE_CARD_IDS.length, 11);
   const now = 10_000_000;
   const bookState: WidgetEngineBookState = {
-    deck: ["022", "032", "049"],
+    deck: ["022", "032", "036", "049"],
     activePresetId: "preset_1",
     presets: {
-      preset_1: { id: "preset_1", name: "配置 1", deck: ["022", "032", "049"] },
+      preset_1: { id: "preset_1", name: "配置 1", deck: ["022", "032", "036", "049"] },
       preset_2: { id: "preset_2", name: "配置 2", deck: ["032"] },
       preset_3: { id: "preset_3", name: "配置 3", deck: ["022"] },
     },
@@ -42,8 +46,8 @@ test("all 11 consumable cards initialize stock, decrement on use, vanish cleanly
   assert.equal(stock.remaining, 5);
   assert.equal(stock.max, 5);
 
-  const collection: Record<string, number> = { "032|normal": 1, "032|alt": 1, "049|normal": 1, "022|normal": 1 };
-  const owned = new Set(["022", "032", "049"]);
+  const collection: Record<string, number> = { "032|normal": 1, "032|alt": 1, "036|normal": 1, "049|normal": 1, "022|normal": 1 };
+  const owned = new Set(["022", "032", "036", "049"]);
   const alts = new Set(["032"]);
 
   // Use 4 times -> 1 remaining, 049 gains +4 copies (Lv.1 -> Lv.3!)
@@ -54,18 +58,35 @@ test("all 11 consumable cards initialize stock, decrement on use, vanish cleanly
   }
   assert.equal(bookState.cardExp!["049"], 4);
 
-  // Use 5th (last) candy -> depleted! Removed from deck & ALL 3 presets, collectionDelta removes copies, dex kept forever!
+  // Use 5th (last) candy -> empty (0/5), card stays in collection & deck (never vanishes!) so 036 can recover it
   const lastRes = useConsumableCard(bookState, { cardId: "032", targetCardId: "049" }, { now, ownedCardIds: owned, altCardIds: alts, collection });
   assert.equal(lastRes.depleted, true);
   assert.equal(lastRes.remaining, 0);
-  assert.equal(bookState.deck!.includes("032"), false);
-  assert.equal(bookState.presets!.preset_1.deck.includes("032"), false);
-  assert.equal(bookState.presets!.preset_2.deck.includes("032"), false);
+  assert.equal(bookState.deck!.includes("032"), true);
+  assert.equal(bookState.presets!.preset_1.deck.includes("032"), true);
+  assert.equal(bookState.presets!.preset_2.deck.includes("032"), true);
   assert.ok(bookState.catalogUnlocked!.includes("032"));
   assert.ok(bookState.catalogAltUnlocked!.includes("032"));
-  assert.equal(lastRes.collectionDelta.length, 2);
+  assert.deepEqual(lastRes.collectionDelta, []);
 
-  // Re-drawing 032 refills stock back to 5/5!
+  // Empty 0/5 consumable cannot be used until recovered, and CAN be locked into 036 Repair Shop!
+  assert.throws(
+    () => useConsumableCard(bookState, { cardId: "032", targetCardId: "049" }, { now, ownedCardIds: owned, altCardIds: alts, collection }),
+    (err: { code?: string }) => err.code === "CONSUMABLE_DEPLETED",
+  );
+  const repair = interactWithWidget(bookState, { cardId: "036", action: "primary", targetCardId: "032" }, { now, ownedCardIds: owned });
+  assert.equal(repair.ok, true);
+  assert.equal(bookState.widgets!["036"].custom!.repairDurationMs, 5 * 3_600_000);
+  const claimed = interactWithWidget(
+    bookState,
+    { cardId: "036", action: "repair_claim" },
+    { now: Number(bookState.widgets!["036"].custom!.repairUntil) + 1000, ownedCardIds: owned },
+  );
+  assert.equal(claimed.ok, true);
+  assert.equal(bookState.consumables!["032"].remaining, 5);
+
+  // Re-drawing 032 when depleted also refills stock back to 5/5 immediately
+  bookState.consumables!["032"].remaining = 0;
   const refilled = onConsumableCardDrawn(bookState, "032")!;
   assert.equal(refilled.remaining, 5);
 });
@@ -137,8 +158,8 @@ test("growth/affix consumables (032/033/066/067) reject E-H plain cards", () => 
   }
 });
 
-test("066 瘦身药 uses one bottle copy per unique permanent target, normal before alt, and preserves extras", () => {
-  assert.equal(BOOK_MAX_CARDS, 24);
+test("066 瘦身药 is a recoverable 1-bottle potion (16h in 036) with a 3-target lifetime cap and never deletes the card", () => {
+  assert.equal(BOOK_MAX_CARDS, 48);
   assert.equal(BOOK_MAX_PAGES, 14);
   assert.equal(SLIMMING_POTION_ID, "066");
   assert.equal(MAX_SLIMMING_USES, 3);
@@ -146,73 +167,71 @@ test("066 瘦身药 uses one bottle copy per unique permanent target, normal bef
 
   const now = 50_000_000;
   const bookState: WidgetEngineBookState = {
-    deck: ["066", "049", "050", "051"],
-    consumables: { "066": { remaining: 0, max: 5, lockedByRepair: true } },
+    deck: ["066", "036", "049", "050", "051"],
+    consumables: { "066": { remaining: 5, max: 5, lockedByRepair: false } },
     activeOverlays: [],
   };
-  const owned = new Set(["066", "049", "050", "051"]);
+  const owned = new Set(["066", "036", "049", "050", "051"]);
   const alts = new Set(["066"]);
   const collection: Record<string, number> = {
-    "066|normal": 2,
-    "066|alt": 2,
+    "066|normal": 1,
+    "036|normal": 1,
     "049|normal": 1,
     "050|normal": 1,
     "051|normal": 1,
   };
-  const applyDelta = (result: ReturnType<typeof useConsumableCard>) => {
-    for (const change of result.collectionDelta) {
-      const key = `${change.cardId}|${change.variant}`;
-      collection[key] = (collection[key] || 0) + change.delta;
-    }
-  };
 
+  // Legacy 5/5 stock normalizes cleanly to 1/1 bottle
   const initialStock = ensureConsumableStock(bookState, "066", { capacityBonus: 99 });
-  assert.equal(initialStock?.max, 5, "imported 066 capacity is preserved");
-  assert.equal(initialStock?.remaining, 0, "imported 066 balance is preserved");
-  assert.equal(initialStock?.lockedByRepair, false);
+  assert.equal(initialStock?.max, 1);
+  assert.equal(initialStock?.remaining, 1);
 
+  // Use 1st bottle -> 0/1 empty bottle, card kept in deck & collection (zero deletion!)
   const first = useConsumableCard(
     bookState,
     { cardId: "066", targetCardId: "049" },
     { now, ownedCardIds: owned, altCardIds: alts, collection },
   );
-  assert.deepEqual(first.collectionDelta, [{ cardId: "066", variant: "normal", delta: -1 }]);
-  assert.equal(first.remaining, 0, "new 066 grants do not rewrite the imported charge balance");
-  assert.equal(first.depleted, false);
+  assert.deepEqual(first.collectionDelta, []);
+  assert.equal(first.remaining, 0);
+  assert.equal(first.depleted, true);
+  assert.equal(bookState.deck?.includes("066"), true);
   assert.equal(bookState.activeOverlays?.[0].expiresAt, undefined);
-  applyDelta(first);
 
-  // A fresh request consumes the next physical copy while retaining the
-  // imported generic balance.
-  const second = useConsumableCard(
-    bookState,
-    { cardId: "066", targetCardId: "050" },
-    { now, ownedCardIds: owned, altCardIds: alts, collection },
+  // Cannot use empty bottle before recovering in 036 or redrawing
+  assert.throws(
+    () => useConsumableCard(bookState, { cardId: "066", targetCardId: "050" }, { now, ownedCardIds: owned, altCardIds: alts, collection }),
+    (error: { code?: string }) => error.code === "CONSUMABLE_DEPLETED",
   );
-  assert.deepEqual(second.collectionDelta, [{ cardId: "066", variant: "normal", delta: -1 }]);
+
+  // Recover empty 066 in 036 Repair Shop -> takes 16h!
+  const startRepair = interactWithWidget(bookState, { cardId: "036", action: "primary", targetCardId: "066" }, { now, ownedCardIds: owned });
+  assert.equal(startRepair.ok, true);
+  assert.equal(bookState.widgets?.["036"]?.custom?.repairDurationMs, 16 * 3_600_000);
+  const doneAt = Number(bookState.widgets!["036"].custom!.repairUntil) + 1000;
+  interactWithWidget(bookState, { cardId: "036", action: "repair_claim" }, { now: doneAt, ownedCardIds: owned });
+  assert.equal(bookState.consumables?.["066"]?.remaining, 1);
+
+  // Use 2nd bottle, refill via duplicate pull, use 3rd bottle -> hits 3/3 lifetime cap
+  const second = useConsumableCard(bookState, { cardId: "066", targetCardId: "050" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection });
   assert.equal(second.remaining, 0);
-  assert.equal(second.depleted, false);
-  applyDelta(second);
+  onConsumableCardDrawn(bookState, "066");
+  assert.equal(bookState.consumables?.["066"]?.remaining, 1);
 
-  const third = useConsumableCard(
-    bookState,
-    { cardId: "066", targetCardId: "051" },
-    { now, ownedCardIds: owned, altCardIds: alts, collection },
-  );
-  assert.deepEqual(third.collectionDelta, [{ cardId: "066", variant: "alt", delta: -1 }]);
-  assert.equal(third.remaining, 0, "the imported charge balance stays untouched");
-  assert.equal(third.depleted, false);
-  applyDelta(third);
-  assert.equal(collection["066|normal"], 0);
-  assert.equal(collection["066|alt"], 1);
-  assert.ok(bookState.deck?.includes("066"), "the extra alt bottle remains usable inventory");
-  assert.deepEqual(slimmingTargets(bookState.activeOverlays, now), ["049", "050", "051"]);
+  const third = useConsumableCard(bookState, { cardId: "066", targetCardId: "051" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection });
+  assert.equal(third.remaining, 0);
+  assert.deepEqual(slimmingTargets(bookState.activeOverlays, doneAt), ["049", "050", "051"]);
   assert.ok(bookState.catalogUnlocked?.includes("066"));
 
-  // A fourth target and a duplicate target both fail without consuming the extra bottle.
+  // Once 3/3 lifetime quota is reached, 036 refuses pointless repair and 4th target is blocked
+  assert.throws(
+    () => interactWithWidget(bookState, { cardId: "036", action: "primary", targetCardId: "066" }, { now: doneAt, ownedCardIds: owned }),
+    (error: { code?: string }) => error.code === "SLIMMING_TARGET_LIMIT",
+  );
+  onConsumableCardDrawn(bookState, "066");
   assert.throws(
     () => useConsumableCard(bookState, { cardId: "066", targetCardId: "052" }, {
-      now,
+      now: doneAt,
       ownedCardIds: new Set([...owned, "052"]),
       altCardIds: alts,
       collection,
@@ -220,23 +239,9 @@ test("066 瘦身药 uses one bottle copy per unique permanent target, normal bef
     (error: { code?: string }) => error.code === "SLIMMING_TARGET_LIMIT",
   );
   assert.throws(
-    () => useConsumableCard(bookState, { cardId: "066", targetCardId: "049" }, { now, ownedCardIds: owned, altCardIds: alts, collection }),
+    () => useConsumableCard(bookState, { cardId: "066", targetCardId: "049" }, { now: doneAt, ownedCardIds: owned, altCardIds: alts, collection }),
     (error: { code?: string }) => error.code === "SLIMMING_TARGET_DUPLICATE",
   );
-
-  const lastBottleState: WidgetEngineBookState = {
-    deck: ["066", "049"],
-    consumables: { "066": { remaining: 1, max: 1, lockedByRepair: false } },
-    activeOverlays: [],
-  };
-  const last = useConsumableCard(lastBottleState, { cardId: "066", targetCardId: "049" }, {
-    now,
-    ownedCardIds: new Set(["066", "049"]),
-    collection: { "066|normal": 1, "049|normal": 1 },
-  });
-  assert.equal(last.depleted, true);
-  assert.deepEqual(last.collectionDelta, [{ cardId: "066", variant: "normal", delta: -1 }]);
-  assert.equal(lastBottleState.deck?.includes("066"), false);
 });
 
 test("066 normalization preserves legacy timed overlays and imported permanent grants", () => {
@@ -296,27 +301,87 @@ test("066 legacy active slots block new grants only while active, and expiry doe
   });
   const state: WidgetEngineBookState = {
     deck: ["066", "049", "050", "051", "052"],
-    consumables: { "066": { remaining: 2, max: 5, lockedByRepair: true } },
+    consumables: { "066": { remaining: 1, max: 1, lockedByRepair: false } },
     activeOverlays: [timed("049", now + 100), timed("050", now + 100), timed("051", now + 100)],
   };
-  const collection: Record<string, number> = { "066|normal": 2, "066|alt": 0 };
+  const collection: Record<string, number> = { "066|normal": 1, "066|alt": 0 };
   const owned = new Set(["066", "049", "050", "051", "052"]);
 
   assert.throws(
     () => useConsumableCard(state, { cardId: "066", targetCardId: "052" }, { now, ownedCardIds: owned, collection }),
     (error: { code?: string }) => error.code === "SLIMMING_TARGET_LIMIT",
   );
-  assert.equal(state.consumables?.["066"]?.remaining, 2);
+  assert.equal(state.consumables?.["066"]?.remaining, 1);
 
   const grant = useConsumableCard(state, { cardId: "066", targetCardId: "052" }, {
     now: now + 101,
     ownedCardIds: owned,
     collection,
   });
-  assert.deepEqual(grant.collectionDelta, [{ cardId: "066", variant: "normal", delta: -1 }]);
+  assert.deepEqual(grant.collectionDelta, []);
   assert.equal(permanentSlimmingTargets(state.activeOverlays).length, 1);
   assert.deepEqual(legacySlimmingTargets(state.activeOverlays, now + 101), []);
   assert.equal(state.activeOverlays?.find((overlay) => overlay.targetCardId === "049")?.expiresAt, now + 100);
-  assert.equal(state.consumables?.["066"]?.remaining, 2);
-  assert.equal(state.consumables?.["066"]?.lockedByRepair, false);
+  assert.equal(state.consumables?.["066"]?.remaining, 0);
+});
+
+test("071 费洛蒙剂 is a recoverable 1-bottle potion (24h in 036) and 036 repair durations scale strictly by ability power", () => {
+  assert.equal(PHEROMONE_CARD_ID, "071");
+  assert.equal(PHEROMONE_PACKS_PER_BOTTLE, 1);
+  assert.equal(isCopyBackedConsumable("071"), true);
+  assert.equal(maxConsumableCharges("071", 99), 1);
+
+  // Power-tiered recovery duration ordering (at 0/max empty bottle, speed 1x):
+  // 071 (24h) > 066 (16h) > 092 (14h) > 065 (12h) > 033 (10h) > 068 (8h) > 064 (7h) > 070 (6h) > 032 (5h)
+  const d071 = computeRepairDurationMs("071", 0, 1, 1);
+  const d066 = computeRepairDurationMs("066", 0, 1, 1);
+  const d092 = computeRepairDurationMs("092", 0, 10, 1);
+  const d065 = computeRepairDurationMs("065", 0, 3, 1);
+  const d033 = computeRepairDurationMs("033", 0, 10, 1);
+  const d068 = computeRepairDurationMs("068", 0, 5, 1);
+  const d064 = computeRepairDurationMs("064", 0, 5, 1);
+  const d070 = computeRepairDurationMs("070", 0, 5, 1);
+  const d032 = computeRepairDurationMs("032", 0, 5, 1);
+  assert.equal(d071, 24 * 3_600_000);
+  assert.equal(d066, 16 * 3_600_000);
+  assert.ok(d071 > d066 && d066 > d092 && d092 > d065 && d065 > d033 && d033 > d068 && d068 > d064 && d064 > d070 && d070 > d032);
+  // Partial missing is shorter than empty, while still respecting a non-trivial floor (>= 2h)
+  const d032Partial = computeRepairDurationMs("032", 4, 5, 1);
+  assert.ok(d032Partial >= 2 * 3_600_000 && d032Partial < d032);
+
+  const now = 70_000_000;
+  const bookState: WidgetEngineBookState = {
+    deck: ["071", "036"],
+    consumables: { "071": { remaining: 1, max: 1, lockedByRepair: false } },
+    widgets: {},
+    activeOverlays: [],
+  };
+  const collection: Record<string, number> = { "071|normal": 1, "036|normal": 1 };
+  const owned = new Set(["071", "036"]);
+
+  // Spray 1 bottle -> grants +1 pack charge, drops to 0/1 empty bottle, card stays in deck & collection!
+  const used = useConsumableCard(bookState, { cardId: "071" }, { now, ownedCardIds: owned, collection });
+  assert.deepEqual(used.collectionDelta, []);
+  assert.equal(used.remaining, 0);
+  assert.equal(used.depleted, true);
+  assert.equal(bookState.deck?.includes("071"), true);
+  assert.equal(bookState.activeOverlays?.find((o) => o.kind === "pheromone_extra_draw")?.chargesLeft, 1);
+
+  // Empty 071 can be sent to 036 Repair Shop for a 24h recovery, locked during repair, and restored to 1/1!
+  const started = interactWithWidget(bookState, { cardId: "036", action: "primary", targetCardId: "071" }, { now, ownedCardIds: owned });
+  assert.equal(started.ok, true);
+  assert.equal(isLockedByRepairShop(bookState, "071"), true);
+  assert.equal(bookState.widgets!["036"].custom!.repairDurationMs, 24 * 3_600_000);
+  assert.throws(
+    () => useConsumableCard(bookState, { cardId: "071" }, { now: now + 60_000, ownedCardIds: owned, collection }),
+    (err: { code?: string }) => err.code === "CONSUMABLE_LOCKED_REPAIR",
+  );
+  const claim = interactWithWidget(
+    bookState,
+    { cardId: "036", action: "repair_claim" },
+    { now: now + 24 * 3_600_000 + 1000, ownedCardIds: owned },
+  );
+  assert.equal(claim.ok, true);
+  assert.equal(bookState.consumables!["071"].remaining, 1);
+  assert.equal(isLockedByRepairShop(bookState, "071"), false);
 });

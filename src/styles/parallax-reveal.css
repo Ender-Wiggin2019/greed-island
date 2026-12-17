@@ -1,0 +1,290 @@
+/* ==========================================================================
+ * GREED ISLAND · PARALLAX OPENING REVEAL THEATRE STAGE
+ * Deconstructed -> Staggered Layer Assembly -> Tension Hold -> Magnetic Lock
+ * ========================================================================== */
+
+.gip-reveal-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 8px 12px 48px;
+  display: grid;
+  gap: 18px;
+}
+
+.gip-reveal-arena {
+  position: relative;
+  min-height: clamp(540px, 68vh, 670px);
+  border-radius: var(--r-xl);
+  border: var(--line) solid var(--on-night-line-2);
+  background:
+    radial-gradient(circle at 50% 48%, rgba(44, 30, 114, 0.72) 0%, #120c33 58%, #09061e 100%);
+  box-shadow: var(--pop-float);
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  place-items: center;
+  padding: 20px 24px 22px;
+  isolation: isolate;
+}
+
+/* Spotlight darkness veil reacting smoothly to stageDim */
+.gip-reveal-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    circle at 50% 50%,
+    transparent 16%,
+    rgba(6, 4, 22, 0.56) 52%,
+    rgba(4, 2, 16, 0.92) 86%
+  );
+  transition: opacity 0.12s linear;
+}
+
+/* Colored Nen spotlight bloom behind the materializing card */
+.gip-reveal-aura {
+  position: absolute;
+  width: min(760px, 92vw);
+  height: min(760px, 92vw);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--stage-glow, rgba(94, 242, 255, 0.52)) 0%,
+    rgba(255, 214, 64, 0.14) 36%,
+    transparent 68%
+  );
+  filter: blur(28px);
+}
+
+/* Volumetric diagonal light rays behind the card during tension & lock-in */
+.gip-reveal-rays {
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 244, 188, 0.12) 0deg 6deg,
+    transparent 6deg 22.5deg
+  );
+  -webkit-mask: radial-gradient(circle at 50% 50%, #000 18%, transparent 66%);
+  mask: radial-gradient(circle at 50% 50%, #000 18%, transparent 66%);
+}
+
+/* Custom SVG Geometric Nen Shockwave & Octagram Impact Burst */
+.gip-reveal-shockwave {
+  position: absolute;
+  width: min(640px, 86vw);
+  height: min(640px, 86vw);
+  top: 50%;
+  left: 50%;
+  pointer-events: none;
+  z-index: 2;
+  will-change: transform, opacity;
+}
+
+.gip-reveal-shockwave svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Full-width blinding horizontal anamorphic prism flare bar on heavy slams & magnetic lock */
+.gip-anamorphic-flare {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: 50%;
+  height: 110px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 12;
+  mix-blend-mode: screen;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(94, 242, 255, 0.55) 18%,
+      rgba(255, 252, 224, 0.98) 50%,
+      rgba(255, 110, 222, 0.55) 82%,
+      transparent 100%
+    );
+  -webkit-mask: linear-gradient(180deg, transparent 0%, #000 46%, #000 54%, transparent 100%);
+  mask: linear-gradient(180deg, transparent 0%, #000 46%, #000 54%, transparent 100%);
+  will-change: transform, opacity;
+}
+
+/* Full-arena incandescent supernova flash on magnetic slam */
+.gip-arena-superflash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 13;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(255, 254, 240, 0.96) 0%,
+    rgba(255, 232, 132, 0.56) 36%,
+    rgba(94, 242, 255, 0.24) 68%,
+    transparent 96%
+  );
+}
+
+/* Top ceremonial beat banner */
+.gip-reveal-banner {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  min-height: 62px;
+}
+
+.gip-reveal-beat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--on-night-line-2);
+  background: rgba(16, 12, 46, 0.88);
+  color: var(--sun-hi);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow: 0 3px 0 rgba(8, 5, 26, 0.72);
+}
+
+.gip-reveal-beat-pill b {
+  font-family: var(--font-shout);
+  color: var(--sun);
+  letter-spacing: 0.14em;
+}
+
+.gip-reveal-headline {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 32px);
+  line-height: 1.08;
+}
+
+/* Card center stage container */
+.gip-reveal-card-slot {
+  position: relative;
+  z-index: 5;
+  width: min(326px, 74vw);
+  padding: 16px 0;
+}
+
+/* Live 7-beat progress rail at bottom of arena */
+.gip-beat-rail {
+  position: relative;
+  z-index: 6;
+  width: 100%;
+  max-width: 780px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.gip-beat-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid var(--on-night-line);
+  background: rgba(18, 12, 51, 0.72);
+  color: var(--on-night-3);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-out), border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.gip-beat-btn:hover {
+  color: var(--on-night);
+  border-color: var(--on-night-line-2);
+  transform: translateY(-1px);
+}
+
+.gip-beat-btn.is-passed {
+  color: var(--on-night-2);
+  border-color: rgba(255, 210, 63, 0.34);
+  background: rgba(42, 30, 110, 0.65);
+}
+
+.gip-beat-btn.is-active {
+  color: var(--ink-900);
+  background: var(--sun);
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.gip-beat-btn span {
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.gip-beat-btn small {
+  font-family: var(--font-shout);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+}
+
+/* Controls Deck below arena */
+.gip-reveal-controls {
+  padding: 16px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.gip-reveal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.gip-reveal-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gip-scrubber-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gip-scrubber-bar input[type="range"] {
+  flex: 1;
+  accent-color: var(--sun);
+  cursor: pointer;
+}
+
+.gip-scrubber-pct {
+  font-family: var(--font-num);
+  font-size: 14px;
+  color: var(--sun);
+  min-width: 48px;
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  .gip-beat-rail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

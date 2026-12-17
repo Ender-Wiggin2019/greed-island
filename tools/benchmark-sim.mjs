@@ -51,7 +51,7 @@ import { computeCardLevelFromExp } from "../src/domain/cards-catalog.ts";
 import { countBattleSpells } from "../src/domain/duel-engine.ts";
 import { MAIN_STORY_EVENTS } from "../src/domain/event-engine.ts";
 import { evaluateActiveBuffs, evaluateWidgetViews } from "../src/domain/widgets-engine.ts";
-import { basePagesFor, MAX_BOOK_CARDS, isGameDeckCard } from "../src/book-engine.js";
+import { basePagesFor, discountRateForPack, effectivePackCost, evaluateBookDeck, MAX_BOOK_CARDS, isGameDeckCard } from "../src/book-engine.js";
 
 const CATALOG = rawCatalog.map((c) => ({ ...c, id: String(c.id) }));
 const CATALOG_BY_ID = new Map(CATALOG.map((c) => [c.id, c]));
@@ -282,8 +282,23 @@ function buildRecommendedDeck({ bookState, owned, collectibleSize, alts, profile
   return chosen;
 }
 
-function choosePaidPack({ policy, unlockedSet, packById, coins, battleSpellCount, bookState, owned }) {
-  const canAfford = (id) => unlockedSet.has(id) && packById.has(id) && coins >= packById.get(id).cost;
+// Match the shop's affordability check. List prices would bias the simulation
+// toward cheaper packs and change the number of duplicates a player gets.
+function paidPackPrices({ bookState, packById, owned, alts, coins, luck, now }) {
+  const ctx = { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins };
+  const deck = evaluateBookDeck({ bookState, catalogById: CATALOG_BY_ID, ...ctx });
+  const buffs = evaluateActiveBuffs(bookState, { ...ctx, luck, basePages: deck.baseSlots });
+  return (id) => {
+    const reserved = bookState.activeTempBuffs?.find(
+      b => b?.kind === "reserved_discount" && b.packId === id && (b.chargesLeft ?? 1) > 0,
+    );
+    const rate = Math.max(discountRateForPack(deck, id), buffs.shopDiscountPct / 100, (Number(reserved?.value) || 0) / 100);
+    return effectivePackCost(packById.get(id).cost, rate, { maxRate: 0.8 });
+  };
+}
+
+function choosePaidPack({ policy, unlockedSet, priceOf, coins, battleSpellCount, owned }) {
+  const canAfford = (id) => unlockedSet.has(id) && coins >= priceOf(id);
 
   if (policy === "relic_only") {
     return canAfford("relic") ? "relic" : null;
@@ -306,11 +321,11 @@ function choosePaidPack({ policy, unlockedSet, packById, coins, battleSpellCount
   if (policy === "collector") {
     if (unlockedSet.has("spell") && battleSpellCount < 2 && canAfford("spell")) return "spell";
     // If full_art is unlocked and we're close/rich, save for full_art occasionally
-    if (unlockedSet.has("full_art") && coins >= packById.get("full_art").cost) return "full_art";
+    if (canAfford("full_art")) return "full_art";
     // Save for rare / slot_trio / pure_slot once unlocked instead of draining on relic
     const preferred = ["rare", "slot_trio", "pure_slot", "dorias", "relic"];
     const topUnlockedGoal = preferred.find((id) => unlockedSet.has(id) && id !== "relic");
-    if (topUnlockedGoal && coins < packById.get(topUnlockedGoal).cost && topUnlockedGoal !== "rare") {
+    if (topUnlockedGoal && !canAfford(topUnlockedGoal) && topUnlockedGoal !== "rare") {
       // Save up unless already far below goal and starter phase
       if (owned.size >= 15) return null;
     }
@@ -514,9 +529,7 @@ export function simulatePlayer({
     const prev = bookState.deck || [];
     if (desired.length !== prev.length || desired.some((id, i) => id !== prev[i])) {
       try {
-        const hadDice = prev.includes(RISK_DICE_CARD_ID);
         applyDeckSave(bookState, desired, { collection, catalog: CATALOG, catalogById: CATALOG_BY_ID, now });
-        if (!hadDice && bookState.deck.includes(RISK_DICE_CARD_ID)) diceAccrualAt = null;
         lastDeckSig = `${owned.size}|${collectible.size}|${alts.size}|${(bookState.deck || []).length}`;
         if (prev.length === 0) log(minute, `放入 Book! 初始阵容：[${desired.join(", ")}]`);
       } catch {
@@ -581,6 +594,7 @@ export function simulatePlayer({
       duelsFought,
       duelsWithLoot,
       diceRolls,
+      diceExp: bookState.cardExp?.[RISK_DICE_CARD_ID] || 0,
       avgDeckLevel,
       cardsLeveledUp,
       income: { ...income },
@@ -642,12 +656,13 @@ export function simulatePlayer({
         // Roll 025 Risky Dice when equipped in Book!
         if (persona.usesDice && (bookState.deck || []).includes(RISK_DICE_CARD_ID)) {
           const buffEval = evaluateActiveBuffs(bookState, { now, basePages: basePagesFor(owned.size), ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck });
-          for (let r = 0; r < 5; r += 1) {
+          const intervalMs = Math.max(20_000, Math.round(RISK_DICE_CHARGE.ownedIntervalMs / Math.max(1, buffEval.widgetSpeedMult)));
+          for (let r = 0; r < buffEval.riskDiceMaxCharges; r += 1) {
             const cons = computeDiceConsume({
               diceAccrualAt,
               now,
               ownsDice: true,
-              intervalMs: RISK_DICE_CHARGE.ownedIntervalMs,
+              intervalMs,
               maxCharges: buffEval.riskDiceMaxCharges,
             });
             if (!cons.allowed) break;
@@ -656,6 +671,7 @@ export function simulatePlayer({
               currentLuck: luck,
               ownsDice: true,
               ownsPaladin: buffEval.hasPaladin,
+              hasDarkJade: buffEval.hasDarkJade,
               random: rng,
             });
             luck = rollRes.nextLuck;
@@ -711,7 +727,7 @@ export function simulatePlayer({
 
       // 3. Main shop / journey / free-voucher loop
       let guard = 0;
-      while (guard++ < 40) {
+      while (guard++ < 80) {
         // Ack any queued unlock banners
         if (Array.isArray(bookState.pendingUnlocks) && bookState.pendingUnlocks.length > 0) {
           for (const pid of [...bookState.pendingUnlocks]) {
@@ -823,19 +839,19 @@ export function simulatePlayer({
         }
 
         // Buy next paid pack according to persona policy
-        const { owned } = collectionSets(collection, CATALOG_BY_ID);
+        const { owned, alts } = collectionSets(collection, CATALOG_BY_ID);
+        const priceOf = paidPackPrices({ bookState, packById, owned, alts, coins, luck, now });
         const battleSpells = countBattleSpells(collection, bookState.spellsUsed);
         // A collecting player saves for a first paid copy. Gifts never satisfy this goal.
         const goal = overrides.saveForArt && ["stereo_art", "full_art"].find(
           id => unlockedSet.has(id) && firstPaid[id] === undefined,
         );
-        const buyId = goal ? (coins >= packById.get(goal).cost ? goal : null) : choosePaidPack({
+        const buyId = goal ? (coins >= priceOf(goal) ? goal : null) : choosePaidPack({
           policy: persona.buyPolicy,
           unlockedSet,
-          packById,
+          priceOf,
           coins,
           battleSpellCount: battleSpells,
-          bookState,
           owned,
         });
         if (!buyId) break;
@@ -844,6 +860,7 @@ export function simulatePlayer({
         const res = resolvePackOpen({
           bookState,
           pack,
+          expectedCost: priceOf(buyId),
           catalog: CATALOG,
           catalogById: CATALOG_BY_ID,
           collection,
@@ -874,7 +891,7 @@ export function simulatePlayer({
         }
         syncDeck(m);
       }
-      if (guard > 40) guardHits += 1;
+      if (guard > 80) guardHits += 1;
     }
 
     if (unlocksThisMinute > maxSimultaneousUnlocks) maxSimultaneousUnlocks = unlocksThisMinute;

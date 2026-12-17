@@ -26,8 +26,12 @@
     "benchmark": "node tools/benchmark-sim.mjs",
     "art:check": "node tools/verify-art.mjs",
     "balance:check": "node tools/balance-check.mjs",
+    "balance:safety": "node tools/balance-check.mjs --safety-only",
+    "balance:report": "node tools/balance-check.mjs --report",
     "balance:record": "node tools/balance-check.mjs --write",
-    "balance:compare": "node tools/balance-compare.mjs"
+    "balance:compare": "node tools/balance-compare.mjs",
+    "verify": "node --test tools/verify/*.test.mjs",
+    "verify:deep": "FUZZ_SEEDS=100 FUZZ_STEPS=250 node --test tools/verify/*.test.mjs"
   },
   "dependencies": {
     "@zumer/snapdom": "3.9.0",

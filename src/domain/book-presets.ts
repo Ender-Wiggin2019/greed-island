@@ -161,6 +161,18 @@ export interface DiffDeckContext {
   catalogById?: Map<string, { name?: string }> | Record<string, { name?: string }> | null;
   widgets?: Record<string, WidgetStateEntry> | null;
   vaults?: Record<string, { stored?: number; charges?: number }> | null;
+  /** Pre-change effective speed multiplier per card ID so paused/kept sanctuaries & eggs preserve boosted elapsed time. */
+  speedByCardId?: ReadonlyMap<string, number> | Record<string, number> | null;
+}
+
+function lookupSpeed(cardId: string, speedByCardId: DiffDeckContext["speedByCardId"]): number {
+  if (!speedByCardId) return 1;
+  const raw =
+    speedByCardId instanceof Map
+      ? speedByCardId.get(cardId)
+      : (speedByCardId as Record<string, number>)[cardId];
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.max(0.25, n) : 1;
 }
 
 function lookupName(cardId: string, catalogById: DiffDeckContext["catalogById"]): string {
@@ -279,6 +291,7 @@ export function commitBookPresetDraft(
     deckSwitchCooldownUntil?: number;
     widgets?: Record<string, WidgetStateEntry>;
     vaults?: Record<string, Record<string, unknown>>;
+    altMeter?: { value: number; max: number; lastAccrualAt: number };
   },
   input: CommitPresetInput,
   ctx: DiffDeckContext = {},
@@ -361,7 +374,9 @@ export function commitBookPresetDraft(
     };
   }
 
-  // 2. Long-cycle sanctuaries & eggs: PAUSE elapsed ms on remove, RESUME on add (never lose hours!)
+  // 2. Long-cycle sanctuaries & eggs: PAUSE speed-adjusted elapsed ms on remove,
+  //    bake accrued elapsed ms on kept cards when deck composition changes (so removing a
+  //    speed buff never rolls progress backwards), and RESUME cleanly on add!
   for (const cardId of diff.removedIds) {
     if (!PAUSE_PRESERVE_CARD_IDS.has(cardId)) continue;
     const prev = bookState.widgets[cardId];
@@ -370,7 +385,8 @@ export function commitBookPresetDraft(
     const anchor = Number(prev.accrualAt);
     const alreadyPaused = Number(custom.pausedElapsedMs) || 0;
     const delta = Number.isFinite(anchor) && anchor > 0 ? Math.max(0, now - anchor) : 0;
-    custom.pausedElapsedMs = alreadyPaused + delta;
+    const speed = lookupSpeed(cardId, ctx.speedByCardId);
+    custom.pausedElapsedMs = alreadyPaused + Math.round(delta * speed);
     custom.isPaused = true;
     bookState.widgets[cardId] = {
       ...prev,
@@ -378,11 +394,41 @@ export function commitBookPresetDraft(
       custom,
     };
   }
+  if (diff.changed && ctx.speedByCardId) {
+    for (const cardId of diff.keptIds) {
+      if (!PAUSE_PRESERVE_CARD_IDS.has(cardId)) continue;
+      const prev = bookState.widgets[cardId];
+      if (!prev) {
+        bookState.widgets[cardId] = {
+          cardId,
+          progress: 0,
+          charges: 0,
+          accrualAt: now,
+          cooldownUntil: 0,
+          lastTriggeredAt: 0,
+          hatched: false,
+          custom: { pausedElapsedMs: 0, isPaused: false },
+        };
+        continue;
+      }
+      const custom: Record<string, unknown> = { ...(prev.custom || {}), isPaused: false };
+      const anchor = Number(prev.accrualAt);
+      const alreadyPaused = Number(custom.pausedElapsedMs) || 0;
+      const delta = Number.isFinite(anchor) && anchor > 0 ? Math.max(0, now - anchor) : 0;
+      const speed = lookupSpeed(cardId, ctx.speedByCardId);
+      custom.pausedElapsedMs = alreadyPaused + Math.round(delta * speed);
+      bookState.widgets[cardId] = {
+        ...prev,
+        accrualAt: now,
+        custom,
+      };
+    }
+  }
   for (const cardId of diff.addedIds) {
     if (!PAUSE_PRESERVE_CARD_IDS.has(cardId)) continue;
     const prev = bookState.widgets[cardId];
     if (prev) {
-      const custom = { ...(prev.custom || {}), isPaused: false };
+      const custom: Record<string, unknown> = { ...(prev.custom || {}), isPaused: false };
       bookState.widgets[cardId] = {
         ...prev,
         accrualAt: now,
@@ -402,7 +448,51 @@ export function commitBookPresetDraft(
     }
   }
 
-  // 3. Reset 069 长老的生发药 streak if removed (canon flavor: shaves back to 0 when unequipped!)
+  // 3. 004 美肌温泉: pause/bank passive heat cleanly when unequipped, bake on speed change, and anchor on equip!
+  const HOT_SPRING_ID = "004";
+  const SPRING_MIN_MS = 60_000;
+  if (diff.removedIds.includes(HOT_SPRING_ID)) {
+    const prev = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: 0 };
+    const max = Math.max(1, Math.floor(Number(prev.max) || 100));
+    const anchor = Number(prev.lastAccrualAt);
+    const speed = lookupSpeed(HOT_SPRING_ID, ctx.speedByCardId);
+    const earned = Number.isFinite(anchor) && anchor > 0
+      ? Math.floor((Math.max(0, now - anchor) / SPRING_MIN_MS) * 2 * speed)
+      : 0;
+    bookState.altMeter = {
+      value: Math.min(max, Math.max(0, Math.floor(Number(prev.value) || 0)) + earned),
+      max,
+      lastAccrualAt: 0,
+    };
+  } else if (diff.addedIds.includes(HOT_SPRING_ID)) {
+    const prev = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: 0 };
+    const max = Math.max(1, Math.floor(Number(prev.max) || 100));
+    bookState.altMeter = {
+      value: Math.min(max, Math.max(0, Math.floor(Number(prev.value) || 0))),
+      max,
+      lastAccrualAt: now,
+    };
+  } else if (diff.keptIds.includes(HOT_SPRING_ID)) {
+    const prev = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: 0 };
+    const max = Math.max(1, Math.floor(Number(prev.max) || 100));
+    const baseVal = Math.min(max, Math.max(0, Math.floor(Number(prev.value) || 0)));
+    const anchor = Number(prev.lastAccrualAt);
+    if (!(Number.isFinite(anchor) && anchor > 0)) {
+      bookState.altMeter = { value: baseVal, max, lastAccrualAt: now };
+    } else if (diff.changed && ctx.speedByCardId) {
+      const speed = lookupSpeed(HOT_SPRING_ID, ctx.speedByCardId);
+      const ratePerMin = 2 * Math.max(0.1, speed);
+      const whole = Math.floor((Math.max(0, now - anchor) / SPRING_MIN_MS) * ratePerMin);
+      const nextVal = Math.min(max, baseVal + whole);
+      bookState.altMeter = {
+        value: nextVal,
+        max,
+        lastAccrualAt: nextVal >= max ? now : Math.min(now, anchor + Math.round((whole / ratePerMin) * SPRING_MIN_MS)),
+      };
+    }
+  }
+
+  // 4. Reset 069 长老的生发药 streak if removed (canon flavor: shaves back to 0 when unequipped!)
   if (diff.removedIds.includes("069") && bookState.widgets["069"]) {
     bookState.widgets["069"].custom = {
       ...(bookState.widgets["069"].custom || {}),

@@ -751,12 +751,24 @@ test('server gates Risky Dice behind placing 025 in Book! and enforces 5-charge 
   assert.equal(blocked.body.error.code, 'DICE_COOLDOWN');
   assert.equal(blocked.body.error.details.dice.charges, 0);
 
+  for (const deck of [['013'], ['013', '025']]) {
+    const swapped = await client.request('/api/book/deck', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deck }),
+    });
+    assert.equal(swapped.response.status, 200);
+    assert.equal(swapped.body.dice.charges, 0, 're-equipping must not refill the die');
+  }
+
   // Advance 2 minutes -> 1 charge recovered and rolling succeeds again
   clock += 2 * 60_000;
   const me = await client.request('/api/auth/me');
   assert.equal(me.body.luck, Math.min(100, startLuck + 90));
   assert.equal(me.body.coins, startCoins + 15);
   assert.equal(me.body.dice.charges, 1);
+  assert.equal(me.body.bookState.stats.widgetActions, 5);
+  assert.deepEqual(me.body.bookState.cardExp, equipped.body.bookState.cardExp);
 
   const recovered = await client.request('/api/luck/event', {
     method: 'POST',
@@ -1036,6 +1048,59 @@ test('verified local memory card can be imported directly into cloud account and
     body: JSON.stringify({ payload: validCode }),
   });
   assert.equal(again.body.session.coins, 245);
+
+  // Importing a GI2 full-progress code preserves deck, v5Affixes, cardExp, unlockedPacks, story, map, and GM unlocks
+  const fullClient = await makeClient({ cards: REAL_CARDS });
+  t.after(() => fullClient.close());
+  await fullClient.request('/api/auth/guest', { method: 'POST' });
+
+  const fullCode = buildMemoryCodeFromServerSnapshot({
+    session: {
+      authenticated: true,
+      coins: 1_500_000,
+      luck: 66,
+      starterClaimed: true,
+      paidPacksCount: 40,
+      user: { id: 'full-1', username: 'gon-hunter' },
+      bookState: {
+        bookVersion: 3,
+        rulesVersion: 4,
+        schemaVersion: 6,
+        growthVersion: 3,
+        islandPass: { name: '小杰', portrait: 'gon' },
+        deck: ['022', '002'],
+        cardExp: { '022': 5, '002': 8 },
+        v5Affixes: { '002': { unlocked: [{ id: 'expand', rank: 'SS' }], equipped: ['expand'] } },
+        unlockedPacks: ['relic', 'spell', 'dorias', 'rare'],
+        freePacks: { rare: 3 },
+        eventGauge: { current: 40, max: 100, completedMainStoryIds: ['story_02_wilds_forest', 'story_03_spell_shop', 'story_antokiba_rps'] },
+        islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ['masadora_shop', 'antokiba_rps'], achievements: ['antokiba_rps_champion'] },
+        gmUnlocked: ['-003'],
+        stats: { harvests: 20, widgetActions: 30, widgetCoinsTotal: 4000, packSpend: 2500, eventsDone: 12 },
+      },
+    },
+    collection: [
+      { cardId: '022', variant: 'normal', copies: 3 },
+      { cardId: '002', variant: 'alt', copies: 2 },
+    ],
+  });
+  assert.ok(fullCode.startsWith('GI2-'));
+  const fullRes = await fullClient.request('/api/save/import-cloud', {
+    method: 'POST',
+    body: JSON.stringify({ payload: fullCode }),
+  });
+  assert.equal(fullRes.response.status, 200);
+  assert.equal(fullRes.body.session.coins, 1_500_000);
+  assert.deepEqual(fullRes.body.session.bookState.deck, ['022', '002']);
+  assert.equal(fullRes.body.session.bookState.cardExp['002'], 8);
+  assert.deepEqual(fullRes.body.session.bookState.v5Affixes['002'].equipped, ['expand']);
+  assert.deepEqual(fullRes.body.session.bookState.unlockedPacks, ['relic', 'spell', 'dorias', 'rare']);
+  assert.equal(fullRes.body.session.bookState.freePacks.rare, 3);
+  assert.deepEqual(fullRes.body.session.bookState.eventGauge.completedMainStoryIds, ['story_02_wilds_forest', 'story_03_spell_shop', 'story_antokiba_rps']);
+  assert.equal(fullRes.body.session.bookState.islandMap.unlocked, true);
+  assert.deepEqual(fullRes.body.session.bookState.islandMap.achievements, ['antokiba_rps_champion']);
+  assert.deepEqual(fullRes.body.session.bookState.gmUnlocked, ['-003']);
+  assert.deepEqual(fullRes.body.session.bookState.islandPass, { name: '小杰', portrait: 'gon' });
 });
 
 test('joining v2 converts first-edition progress into a one-time coin grant (per account and per v1 save)', async (t) => {
@@ -1665,7 +1730,8 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   const sql = client.app.db.db;
   const saved = JSON.parse(sql.prepare('SELECT book_json FROM users WHERE id = ?').get(id).book_json);
   saved.unlockedPacks.push('full_art', 'stereo_art');
-  saved.catalogAltUnlocked = ['012'];
+  saved.catalogAltUnlocked = ['012', '022'];
+  saved.catalogStereoUnlocked = ['022'];
   sql.prepare('UPDATE users SET book_json = ?, coins = 5000 WHERE id = ?').run(JSON.stringify(saved), id);
   const open = key => client.request('/api/packs/stereo_art/open', {
     method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify({ expectedCost: 1480 }),
@@ -1688,5 +1754,26 @@ test('the final stereo card can be purchased once, with the finish preserved on 
   assert.equal(card.stereo, true);
   const { body: session } = await client.request('/api/auth/me');
   assert.equal(session.coins, 3520);
-  assert.deepEqual(session.bookState.catalogStereoUnlocked, ['012']);
+  assert.deepEqual(session.bookState.catalogStereoUnlocked, ['022', '012']);
+});
+
+test('Antokiba accepts only one concurrent purchase from a quote and persists the card with payment', async (t) => {
+  const { client, userId } = await adventureClient(t, { coins: 5000, random: () => 0.25 });
+  writeBook(client, userId, {
+    ...storedBook(client, userId),
+    islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ['masadora_shop', 'antokiba_trade'] },
+  });
+  const visit = await post(client, 'trade/visit');
+  assert.equal(visit.response.status, 200);
+  const { day, revision, offers } = visit.body.session.bookState.tradeShop;
+  const { cardId, variant, price } = offers[0];
+  const body = { expectedUserId: userId, day, revision, cardId, variant, expectedCost: price };
+  const responses = await Promise.all([post(client, 'trade/buy', body), post(client, 'trade/buy', body)]);
+  assert.deepEqual(responses.map(r => r.response.status).sort(), [200, 409]);
+  const receipt = responses.find(r => r.response.status === 200).body;
+  assertAdventureEnvelope(receipt);
+  assert.equal(receipt.coinDelta, -price);
+  assert.equal((await client.request('/api/auth/me')).body.coins, 5000 - price);
+  assert.equal(copiesOf(client, userId, cardId, variant), 1);
+  assert.equal(storedBook(client, userId).tradeShop.offers[0].sold, true);
 });

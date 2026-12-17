@@ -15,7 +15,7 @@ test("overflow cards do not emit auras or make an invalid layout appear within b
 });
 
 test("strict left-to-right chaining: 048 -> 001 -> 049 amplifies 001 first, then stacks onto 049 without recursion", () => {
-  // Correct order: 048 (right 2 +50%) -> 001 (right creatures +100%) -> 049 (creature)
+  // Correct order: 048 (right 2 +30%) -> 001 (right creatures +100%) -> 049 (creature)
   const forward = evaluateBookPipeline({
     deck: ["048", "001", "049"],
     basePages: 5,
@@ -26,9 +26,9 @@ test("strict left-to-right chaining: 048 -> 001 -> 049 amplifies 001 first, then
   const s049 = forward.byCardId.get("049")!;
 
   assert.equal(s048.effectiveMult, 1);
-  assert.equal(s001.effectiveMult, 1.5); // +50% from 048
-  // 049 gets ×1.5 (from 048) × (1 + 1.0 * 1.5 = 2.5 from boosted 001) = 3.75!
-  assert.equal(s049.effectiveMult, 3.75);
+  assert.equal(s001.effectiveMult, 1.3); // +30% from 048
+  // 049 gets ×1.3 (from 048) × (1 + 1.0 * 1.3 = 2.3 from boosted 001) = 2.99!
+  assert.equal(s049.effectiveMult, 2.99);
   assert.ok(forward.auraLinks.length >= 3);
 
   // Reversed order: 049 -> 001 -> 048 (nothing is to the right of 048 or 001)
@@ -50,7 +50,7 @@ test("074 counts at most eight active cards to its left in an expanded layout", 
   ]));
   const result = evaluateBookPipeline({ deck, basePages: 6, v5Affixes });
   assert.equal(result.overCapacity, false);
-  assert.equal(result.byCardId.get("022")?.effectiveMult, 2.2);
+  assert.equal(result.byCardId.get("022")?.effectiveMult, 1.8);
 });
 
 test("035 变色龙猫 gives fixed +1 expansion, copies primary effect strictly forward, never recurses", () => {
@@ -63,9 +63,58 @@ test("035 变色龙猫 gives fixed +1 expansion, copies primary effect strictly 
   assert.equal(res.byCardId.get("035")!.pageCost, 0);
   assert.equal(res.byCardId.get("035")!.bonusPages, 1);
   assert.equal(res.totalCapacity, 4);
-  // 035 gets +50% from 048 -> 1.5; then 035 emits copied 048 (+50% * 1.5 = +75%) to 049
-  // 049 gets 1.5 (from 048) * 1.75 (from 035) = 2.625!
-  assert.equal(res.byCardId.get("049")!.effectiveMult, 2.625);
+  // 035 gets +30% from 048 -> 1.3; then 035 emits copied 048 (+30% * 1.3 = +39%) to 049
+  // 049 gets 1.3 (from 048) * 1.39 (from 035) = 1.807!
+  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.807);
+});
+
+test("035 变色龙猫 copies passive capacity/global cards (002/057/000/030) and never mimics workbench widgets", () => {
+  // 002 一坪的海岸线 (+4 pages) copied by 035 (+1 own + 4 copied = +5 pages, plus 002's +4 = +9)
+  const shore = evaluateBookPipeline({
+    deck: ["002", "035"],
+    basePages: 3,
+    widgets: { "035": { cardId: "035", targetCardId: "002" } },
+  });
+  assert.equal(shore.byCardId.get("035")!.mimicCardId, "002");
+  assert.equal(shore.byCardId.get("035")!.pageCost, 0);
+  assert.equal(shore.byCardId.get("035")!.bonusPages, 5);
+  assert.equal(shore.totalCapacity, 12);
+
+  // 057 藏身处不动产 (+2 pages) copied by 035 (+1 own + 2 copied = +3 pages, plus 057's +2 = +5)
+  const hideout = evaluateBookPipeline({
+    deck: ["057", "035"],
+    basePages: 3,
+    widgets: { "035": { cardId: "035", targetCardId: "057" } },
+  });
+  assert.equal(hideout.byCardId.get("035")!.bonusPages, 3);
+  assert.equal(hideout.totalCapacity, 8);
+
+  // 000 支配者的祝福 copied by 035 stacks +2 effective level & +2 sub-affix rank steps on other cards
+  const ruler = evaluateBookPipeline({
+    deck: ["000", "035", "049"],
+    basePages: 4,
+    widgets: { "035": { cardId: "035", targetCardId: "000" } },
+    v5Affixes: { "049": { unlocked: [{ id: "amplify", rank: "A" }], equipped: ["amplify"] } },
+  });
+  assert.equal(ruler.byCardId.get("049")!.effectiveLevel, 3);
+  assert.equal(ruler.byCardId.get("049")!.subMods.amplifyMult, 1.28); // A -> S -> SS (+28%)
+
+  // 030 愿望软垫 copied by 035 stacks a second cushion boost on the attached creature
+  const cushion = evaluateBookPipeline({
+    deck: ["030", "035", "049"],
+    cushionTargetId: "049",
+    basePages: 4,
+    widgets: { "035": { cardId: "035", targetCardId: "030" } },
+  });
+  assert.equal(cushion.byCardId.get("049")!.effectiveMult, Number((1.2 * 1.2).toFixed(3)));
+
+  // Legacy/invalid workbench target (e.g., 022 脱拉A梦) and workbench left neighbor are cleanly ignored
+  const workbenchOnly = evaluateBookPipeline({
+    deck: ["022", "035"],
+    basePages: 3,
+    widgets: { "035": { cardId: "035", targetCardId: "022" } },
+  });
+  assert.equal(workbenchOnly.byCardId.get("035")!.mimicCardId, null);
 });
 
 test("080 浮游石 floats 2 cards in daytime (07:00-18:59) and 1 card at night", () => {
@@ -131,19 +180,19 @@ test("079 彩虹钻石 shares left neighbor sub-affixes to right neighbor withou
     altCardIds: ["022"],
   });
   const s046 = res.byCardId.get("046")!;
-  assert.equal(s046.subMods.amplifyMult, 1.5);
-  assert.equal(s046.subMods.hasteMult, 1.35);
-  assert.equal(s046.effectiveMult, 1.5);
+  assert.equal(s046.subMods.amplifyMult, 1.28);
+  assert.equal(s046.subMods.hasteMult, 1.25);
+  assert.equal(s046.effectiveMult, 1.28);
 });
 
-test("030 愿望软垫 occupies 0 pages and boosts attached creature by +25%", () => {
+test("030 愿望软垫 occupies 0 pages and boosts attached creature by +20%", () => {
   const res = evaluateBookPipeline({
     deck: ["030", "049"],
     cushionTargetId: "049",
     basePages: 3,
   });
   assert.equal(res.byCardId.get("030")!.pageCost, 0);
-  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.25);
+  assert.equal(res.byCardId.get("049")!.effectiveMult, 1.2);
 });
 
 test("500-permutation Fuzz: high-coupling aura/copy/gem/cushion decks never recurse, NaN, or break left-to-right invariant", () => {
@@ -208,4 +257,95 @@ test("card tag registry covers expected creature/gem/consumable/egg/armory sets"
   assert.equal(hasCardTag("086", "armory"), true);
   assert.equal(hasCardTag("086", "consumable"), true);
   assert.deepEqual(getCardTagIds("086").sort(), ["armory", "consumable"]);
+});
+
+test("back-row capacity cards (002/057/039/035/000/079) are reserved before overflow eviction and never cascade 12 -> 6", () => {
+  const now = 90_000_000;
+  // 12-card deck with 057 (+2) & 002 (+4) placed at the very back: base 6 + 6 = 12 capacity.
+  // Before legacy 066 expires on 062, all 12 cards fit (11/12). After expiry, 062 needs 2 pages (13/12).
+  // Capacity cards must stay active so only 062 overflows (11 active, 1 overflow), never collapsing to 6/6.
+  const deck12 = ["022", "046", "006", "009", "069", "093", "078", "076", "089", "062", "057", "002"];
+  const legacySlim062 = {
+    id: "legacy-slim-062",
+    cardId: "066",
+    kind: "slim_zero_page" as const,
+    label: "瘦身 0 页 · 062",
+    detail: "旧版限时零页",
+    accent: "leaf" as const,
+    targetCardId: "062",
+    expiresAt: now + 1_000,
+  };
+  const beforeExpiry = evaluateBookPipeline({ deck: deck12, basePages: 6, activeOverlays: [legacySlim062], now });
+  assert.equal(beforeExpiry.totalCapacity, 12);
+  assert.equal(beforeExpiry.overCapacity, false);
+  assert.equal(beforeExpiry.slots.filter((s) => s.active).length, 12);
+
+  const afterExpiry = evaluateBookPipeline({ deck: deck12, basePages: 6, activeOverlays: [legacySlim062], now: now + 2_000 });
+  assert.equal(afterExpiry.totalCapacity, 12);
+  assert.equal(afterExpiry.overCapacity, true);
+  assert.equal(afterExpiry.byCardId.get("057")?.active, true);
+  assert.equal(afterExpiry.byCardId.get("002")?.active, true);
+  assert.equal(afterExpiry.byCardId.get("062")?.active, false);
+  assert.equal(afterExpiry.slots.filter((s) => s.active).length, 11);
+  assert.equal(afterExpiry.slots.filter((s) => !s.active).length, 1);
+
+  // 080 daylight -> nighttime transition with 002 & hatched 039 at the back keeps full 12 capacity
+  // Daytime: 080(0) + 022(0 floated) + 046(0 floated) + 8×1p + 062(2) + 039(1) + 002(1) = 12/12
+  // Nighttime: 046 stops floating (+1p -> 13/12); 002 & 039 stay active so only 062 overflows!
+  const dayNightDeck = ["080", "022", "046", "003", "006", "009", "069", "093", "078", "076", "089", "062", "039", "002"];
+  const widgets = { "039": { cardId: "039", hatched: true } };
+  const daytime = evaluateBookPipeline({ deck: dayNightDeck, basePages: 6, widgets, localHour: 12 });
+  assert.equal(daytime.totalCapacity, 12);
+  assert.equal(daytime.usedPages, 12);
+  assert.equal(daytime.overCapacity, false);
+  const nighttime = evaluateBookPipeline({ deck: dayNightDeck, basePages: 6, widgets, localHour: 22 });
+  assert.equal(nighttime.totalCapacity, 12);
+  assert.equal(nighttime.byCardId.get("002")?.active, true);
+  assert.equal(nighttime.byCardId.get("039")?.active, true);
+  assert.equal(nighttime.byCardId.get("062")?.active, false);
+  assert.equal(nighttime.slots.filter((s) => !s.active).length, 1);
+
+  // 079 sharing SS expand at the back preserves its indirect +2 net pages instead of cascading
+  // 6×1p + 062(2p) + 022(0p,+1) + 079(1p) + 046(0p,+1) = 9/8 over capacity -> 062 overflows, 079 & 046 stay active!
+  const rainbowDeck = ["003", "013", "011", "004", "005", "006", "062", "022", "079", "046"];
+  const rainbowOver = evaluateBookPipeline({
+    deck: rainbowDeck,
+    basePages: 6,
+    v5Affixes: { "022": { unlocked: [{ id: "expand", rank: "SS" }], equipped: ["expand"] } },
+  });
+  assert.equal(rainbowOver.totalCapacity, 8);
+  assert.equal(rainbowOver.byCardId.get("079")?.active, true);
+  assert.equal(rainbowOver.byCardId.get("046")?.active, true);
+  assert.equal(rainbowOver.byCardId.get("062")?.active, false);
+
+  // 035 mimicking 002 at the back also keeps full 14 capacity under overflow
+  const mimicDeck = ["022", "046", "006", "009", "069", "093", "078", "076", "089", "003", "013", "011", "062", "035", "002"];
+  const mimicOver = evaluateBookPipeline({
+    deck: mimicDeck,
+    basePages: 6,
+    widgets: { "035": { cardId: "035", targetCardId: "002" } },
+  });
+  assert.equal(mimicOver.totalCapacity, 14);
+  assert.equal(mimicOver.byCardId.get("035")?.active, true);
+  assert.equal(mimicOver.byCardId.get("002")?.active, true);
+  assert.equal(mimicOver.byCardId.get("062")?.active, false);
+
+  // 000 at the back preserves its indirect expand S -> SS capacity without collapsing,
+  // while 000 without expand affixes still overflows normally.
+  // 022(0,+1) + 046(0,+1) + 6×1p + 062(2p) + 000(1p) = 9/8 -> 062 overflows, 000 stays active!
+  const rulerDeck = ["022", "046", "003", "013", "011", "004", "005", "006", "062", "000"];
+  const rulerWithExpand = evaluateBookPipeline({
+    deck: rulerDeck,
+    basePages: 6,
+    v5Affixes: {
+      "022": { unlocked: [{ id: "expand", rank: "S" }], equipped: ["expand"] },
+      "046": { unlocked: [{ id: "expand", rank: "S" }], equipped: ["expand"] },
+    },
+  });
+  assert.equal(rulerWithExpand.totalCapacity, 8);
+  assert.equal(rulerWithExpand.byCardId.get("000")?.active, true);
+  assert.equal(rulerWithExpand.byCardId.get("062")?.active, false);
+
+  const rulerNoExpand = evaluateBookPipeline({ deck: ["003", "013", "011", "000"], basePages: 3 });
+  assert.equal(rulerNoExpand.byCardId.get("000")?.active, false);
 });

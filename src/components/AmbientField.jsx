@@ -7,7 +7,12 @@ import React, { useEffect, useImperativeHandle, useRef } from "react";
 export function AmbientField({ paused = false }) {
   const canvasRef = useRef(null);
   const pausedRef = useRef(paused);
+  const syncPlayRef = useRef(null);
   pausedRef.current = paused;
+
+  useEffect(() => {
+    syncPlayRef.current?.();
+  }, [paused]);
 
   useEffect(() => {
     if (
@@ -64,8 +69,9 @@ export function AmbientField({ paused = false }) {
     };
 
     const draw = (t) => {
-      raf = requestAnimationFrame(draw);
+      raf = 0;
       if (document.hidden || pausedRef.current) return;
+      raf = requestAnimationFrame(draw);
       if (t - lastDraw < 33) return; // ~30fps cap for ultra-low GPU overhead
       lastDraw = t;
 
@@ -93,9 +99,23 @@ export function AmbientField({ paused = false }) {
       }
     };
 
-    raf = requestAnimationFrame(draw);
+    const syncPlay = () => {
+      const active = !document.hidden && !pausedRef.current;
+      if (active && !raf) {
+        raf = requestAnimationFrame(draw);
+      } else if (!active && raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    syncPlayRef.current = syncPlay;
+    document.addEventListener("visibilitychange", syncPlay);
+    syncPlay();
+
     return () => {
-      cancelAnimationFrame(raf);
+      if (raf) cancelAnimationFrame(raf);
+      syncPlayRef.current = null;
+      document.removeEventListener("visibilitychange", syncPlay);
       window.removeEventListener("resize", resize);
     };
   }, []);
@@ -113,6 +133,8 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
   const rafRef = useRef(0);
   const startLoopRef = useRef(null);
 
+  const sizeRef = useRef({ width: 0, height: 0 });
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -124,12 +146,19 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      sizeRef.current.width = rect.width;
+      sizeRef.current.height = rect.height;
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
     window.addEventListener("resize", resize);
+    let ro = null;
+    if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+      ro = new ResizeObserver(resize);
+      ro.observe(canvas.parentElement);
+    }
 
     let last = performance.now();
     const tick = (now) => {
@@ -137,8 +166,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       last = now;
       const list = particlesRef.current;
       const rings = ringsRef.current;
-      const rect = canvas.getBoundingClientRect();
-      ctx.clearRect(0, 0, rect.width, rect.height);
+      ctx.clearRect(0, 0, sizeRef.current.width, sizeRef.current.height);
 
       // 1. Expanding / collapsing shockwave rings
       for (let i = rings.length - 1; i >= 0; i--) {
@@ -273,6 +301,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
+      ro?.disconnect();
       window.removeEventListener("resize", resize);
     };
   }, []);
@@ -386,9 +415,8 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width || 800;
-      const h = rect.height || 600;
+      const w = sizeRef.current.width || canvas.clientWidth || 800;
+      const h = sizeRef.current.height || canvas.clientHeight || 600;
       const list = particlesRef.current;
       for (let i = 0; i < count; i++) {
         const maxLife = life * (0.7 + Math.random() * 0.55);

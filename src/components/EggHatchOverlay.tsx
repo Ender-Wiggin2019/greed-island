@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import CardImage from "./CardImage.jsx";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
+import { useI18n } from "../i18n/react.jsx";
 import { acquireScrollLock } from "../utils/scroll-lock.js";
 
 export interface EggHatchEvent {
@@ -22,6 +23,7 @@ export interface EggHatchOverlayProps {
  * inside `<main>` behind `.topbar` or `.tabbar`.
  */
 export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps) {
+  const { t, tx, cardNameById } = useI18n();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -41,12 +43,13 @@ export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps
 
   const displayCardId = event.hatchedKind === "birth_card" && event.bornCardId ? event.bornCardId : event.cardId;
   const card = getCatalogCard(displayCardId) ?? { id: displayCardId, name: displayCardId };
+  const localizedName = cardNameById(card.id, card.name);
 
   return (
     <dialog
       ref={dialogRef}
       className="gi-hatch-dialog"
-      aria-label="破壳觉醒演出"
+      aria-label={t("破壳觉醒演出")}
       onCancel={(e) => {
         e.preventDefault();
         closeRef.current?.();
@@ -62,18 +65,24 @@ export default function EggHatchOverlay({ event, onClose }: EggHatchOverlayProps
           <div className="gi-hatch-crack-flash" aria-hidden="true" />
         </div>
         <span className="gi-hatch-kicker">
-          {event.hatchedKind === "birth_card" ? "秘石破光 · 诞下新卡" : "蛋壳裂开 · 大师觉醒"}
+          {event.hatchedKind === "birth_card" ? t("秘石破光 · 诞下新卡") : t("蛋壳裂开 · 大师觉醒")}
         </span>
         <h3 className="gi-hatch-title">
-          {event.hatchedKind === "birth_card" ? `「${card.name}」` : event.awakeLabel || card.name}
+          {event.hatchedKind === "birth_card"
+            ? t("「{name}」", { name: localizedName })
+            : event.awakeLabel
+              ? tx(event.awakeLabel)
+              : localizedName}
         </h3>
         <p className="gi-hatch-desc">
           {event.hatchedKind === "birth_card"
-            ? "新卡已收进图鉴，怀孕之石开始孕育下一张。"
-            : event.awakeDetail || "祝福永久生效，只要它留在 Book! 里。"}
+            ? t("新卡已收进图鉴，怀孕之石开始孕育下一张。")
+            : event.awakeDetail
+              ? tx(event.awakeDetail)
+              : t("祝福永久生效，只要它留在 Book! 里。")}
         </p>
         <button type="button" className="gi-btn" onClick={onClose}>
-          收入囊中
+          {t("收入囊中")}
         </button>
       </div>
     </dialog>

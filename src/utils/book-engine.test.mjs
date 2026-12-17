@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import catalog from "../../data/cards.json" with { type: "json" };
+import { ECONOMY } from "../domain/economy-config.ts";
 import {
   AFFIX_RARITIES,
   AFFIX_RESONANCES,
@@ -19,6 +20,7 @@ import {
   computeActiveSynergies,
   computeAffixResonances,
   computeVaultViews,
+  consumeRevenge,
   createEmptyBookState,
   describeExclusiveAffix,
   evaluateBookDeck,
@@ -69,10 +71,10 @@ const eq = (cid, affix) => ({ [cid]: { unlocked: [affix], equipped: [affix.id] }
 
 /* ---------- Pages ---------- */
 
-test("pages: 3 base → 4/5/6 at 12/30/60 unique; 12 legacy pages / 24 cards max", () => {
+test("pages: 3 base → 4/5/6 at 12/30/60 unique; 12 legacy pages / 48 cards max", () => {
   assert.equal(BASE_BOOK_SLOTS, 3);
   assert.equal(MAX_BOOK_SLOTS, 12);
-  assert.equal(MAX_BOOK_CARDS, 24);
+  assert.equal(MAX_BOOK_CARDS, 48);
   const pagesWith = (n) => evaluateBookDeck({ deck: [], ownedCardIds: new Set(slotIds.slice(0, n)), catalogById, now: 0 }).maxCapacity;
   assert.equal(pagesWith(0), 3);
   assert.equal(pagesWith(11), 3);
@@ -710,7 +712,7 @@ test("evaluateBookDeck: deterministic harvest preview, vault speed, growth list,
   assert.deepEqual(ev.harvestPreview, { base: 48, multiplier: 1.35, expectedCoins: 65, vaultBase: 30, ready: true });
   assert.equal(ev.hasPocket, true);
   assert.equal(ev.vaultSpeed, 1);
-  assert.equal(ev.maxCards, 24);
+  assert.equal(ev.maxCards, 48);
   const again = evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 15 * MIN });
   assert.deepEqual(again.harvestPreview, ev.harvestPreview);
   const idle = evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 0 });
@@ -736,6 +738,25 @@ test("onAdventureEvent: 039 egg (+5 per win), quest stacks, 094 steal levels to 
   onAdventureEvent(state, { slots, kind: "robbed", amount: 5 });
   assert.equal(state.cardExp["055"], 3, "grudge caps at 3");
   assert.equal(evaluateBookDeck({ bookState: state, ownedCardIds: owned, catalogById, now: 0 }).battleMods.revengeReady, true);
+});
+
+test("v6 keeps 055 grudge separate from permanent copies and ignores legacy activity EXP", () => {
+  const { state, owned } = book(["055", "039", "094"]);
+  state.schemaVersion = 6;
+  state.cardExp["055"] = 4;
+  const context = { ownedCardIds: owned, catalogById, now: 0 };
+  const ready = () => evaluateBookDeck({ bookState: state, ...context }).battleMods.revengeReady;
+  assert.equal(ready(), false);
+  for (const kind of ["steal", "eventDone", "robbed"]) {
+    onAdventureEvent(state, { ...context, kind, amount: 3 });
+  }
+  assert.equal(state.stats.eventsDone, 3);
+  assert.equal(state.widgets["055"].custom.grudge, 3);
+  assert.equal(ready(), true);
+  assert.equal(consumeRevenge(state), true);
+  assert.equal(ready(), false);
+  assert.equal(consumeRevenge(state), false);
+  assert.deepEqual(state.cardExp, { "055": 4 });
 });
 
 /* ---------- State & compatibility ---------- */
@@ -787,4 +808,37 @@ test("engine coin wording says 金币, never J", async () => {
   assert.match(detail, /钱包每 20 金币/);
   assert.match(detail, /存 10 金币/);
   assert.match(detail, /立得 30 金币/);
+});
+
+test("v6 035 变色龙猫 stacks 052 珍珠蝗虫 pearl payouts and 018 same-pack streak discounts", () => {
+  const pearl = book(["052", "035"]);
+  pearl.state.schemaVersion = 6;
+  pearl.state.economy.availableCents = 20000;
+  pearl.state.widgets = { "035": { cardId: "035", targetCardId: "052" } };
+  const pearlRes = performPackOpenBookEffects({
+    bookState: pearl.state,
+    draws: [{ id: "060", variant: "normal" }],
+    ownedBefore: pearl.owned,
+    ownedCardIds: pearl.owned,
+    altCardIds: new Set(),
+    catalogById,
+    pack: { id: "relic" },
+    chargeCost: ECONOMY.pearlSpend,
+    isPaid: true,
+    now: 1_000,
+  });
+  assert.equal(pearlRes.instantCoins, ECONOMY.pearlCoins * 2);
+
+  const streak = book(["018", "035"]);
+  streak.state.schemaVersion = 6;
+  streak.state.widgets = { "035": { cardId: "035", targetCardId: "018" } };
+  streak.state.lastPack = { id: "relic", streak: 2 };
+  const streakEv = evaluateBookDeck({
+    bookState: streak.state,
+    ownedCardIds: streak.owned,
+    altCardIds: new Set(),
+    catalogById,
+    now: 1_000,
+  });
+  assert.equal(streakEv.streakDiscount?.pct, 20); // 2 × (5% × 2 streak)
 });

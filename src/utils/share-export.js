@@ -8,6 +8,8 @@
 
 import { series } from "../game";
 import { formatRankLimit, getRevealSpec } from "./rarity";
+import { getLanguage, localeSiteUrl, t, tx } from "../i18n/index.js";
+import "../i18n/dict-ui-book.js";
 
 export function isMobileDevice() {
   if (typeof navigator === "undefined" || typeof window === "undefined") return false;
@@ -62,12 +64,12 @@ export function canNativeSharePng(fileName = "greed-island.png") {
   }
 }
 
-export async function nativeSharePng({ blob, fileName, title = "贪婪之岛", text = "" }) {
+export async function nativeSharePng({ blob, fileName, title = t("贪婪之岛"), text = "" }) {
   const file = new File([blob], fileName, { type: "image/png" });
   await navigator.share({
     files: [file],
-    title,
-    text,
+    title: tx(title),
+    text: tx(text),
   });
 }
 
@@ -134,13 +136,15 @@ export async function copyTextToClipboard(text) {
   } finally {
     document.body.removeChild(ta);
   }
-  if (!ok) throw new Error("剪贴板不可用");
+  if (!ok) throw new Error(t("剪贴板不可用"));
   return true;
 }
 
 export function formatOpeningShareText({ opening, resolvedCards }) {
-  const packTitle = series[opening?.pack?.id]?.title || opening?.pack?.name || "贪婪之岛卡包";
-  const lines = [`【贪婪之岛 · 玛莎多拉魔法商店】刚拆开一包「${packTitle}」！`];
+  const lang = getLanguage();
+  const rawPackTitle = series[opening?.pack?.id]?.title || opening?.pack?.name || "贪婪之岛卡包";
+  const packTitle = tx(rawPackTitle, lang);
+  const lines = [t("【贪婪之岛 · 玛莎多拉魔法商店】刚拆开一包「{pack}」！", { pack: packTitle }, lang)];
   let altCount = 0;
   let legendCount = 0;
 
@@ -151,32 +155,32 @@ export function formatOpeningShareText({ opening, resolvedCards }) {
 
     const tag =
       spec.kind === "alt"
-        ? "🌈全幅异画"
+        ? t("全幅异画", undefined, lang)
         : spec.kind === "mythic"
-          ? "👑SS神话"
+          ? t("SS神话", undefined, lang)
           : spec.kind === "cosmos"
-            ? "🔥S传说"
+            ? t("S传说", undefined, lang)
             : spec.kind === "holo"
-              ? "✨史诗"
+              ? t("史诗", undefined, lang)
               : spec.kind === "satin"
-                ? "💎精良"
-                : "🎴普通";
+                ? t("精良", undefined, lang)
+                : t("普通", undefined, lang);
 
+    const rankInfo = tx(formatRankLimit(item.card), lang);
     lines.push(
-      `${idx + 1}. [${tag}] № ${item.card.number} ${item.card.name}（${formatRankLimit(item.card)}）`,
+      lang === "en"
+        ? `${idx + 1}. [${tag}] No. ${item.card.number} ${item.card.name} (${rankInfo})`
+        : `${idx + 1}. [${tag}] № ${item.card.number} ${item.card.name}（${rankInfo}）`,
     );
   });
 
   if (altCount > 0) {
-    lines.push(`大吉降临！开出 ${altCount} 张极光彩虹全幅异画！`);
+    lines.push(t("大吉降临！开出 {n} 张极光彩虹全幅异画！", { n: altCount }, lang));
   } else if (legendCount > 0) {
-    lines.push(`鸿运将至！开出 ${legendCount} 张 S/SS 传说秘宝！`);
+    lines.push(t("鸿运将至！开出 {n} 张 S/SS 传说秘宝！", { n: legendCount }, lang));
   }
 
-  const shareUrl =
-    typeof window !== "undefined" && /^https?:/i.test(window.location.origin)
-      ? window.location.origin
-      : "https://hxh.ender-wiggin.com";
-  lines.push(`来玛莎多拉试试手气：${shareUrl}`);
+  const shareUrl = localeSiteUrl(lang);
+  lines.push(t("来玛莎多拉试试手气：{url}", { url: shareUrl }, lang));
   return lines.join("\n");
 }

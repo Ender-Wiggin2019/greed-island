@@ -11,6 +11,8 @@ import {
   normalizeCardAdjustments,
 } from "../card-adjustments.js";
 import { BookDeckGlyph } from "./IslandGlyphs";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/card-adjustments.css";
 
 const FILTERS = [
@@ -65,15 +67,17 @@ function AdjustmentIcon() {
 }
 
 function CardArtRail({ cardIds }) {
+  const { t, cardNameById } = useI18n();
   if (!cardIds.length) return null;
   return (
-    <div className="ca-card-rail" aria-label="涉及卡牌">
+    <div className="ca-card-rail" aria-label={t("涉及卡牌")}>
       {cardIds.map((cardId) => {
         const card = getCatalogCard(cardId);
         if (!card) return null;
+        const localized = cardNameById(card.id, card.name);
         return (
-          <div className="ca-card-thumb" key={card.id} title={`№ ${card.number} ${card.name}`}>
-            <CardImage card={card} variant="normal" thumbnail className="ca-card-thumb-image" />
+          <div className="ca-card-thumb" key={card.id} title={`№ ${card.number} ${localized}`}>
+            <CardImage card={{ ...card, name: localized }} variant="normal" thumbnail className="ca-card-thumb-image" />
           </div>
         );
       })}
@@ -81,32 +85,33 @@ function CardArtRail({ cardIds }) {
   );
 }
 
-function displayTitle(release, cardIds) {
+function displayTitle(release, cardIds, { t, tx, cardNameById }) {
   const title = String(release?.title || "调整记录");
-  if (cardIds.length !== 1) return title;
+  if (cardIds.length !== 1) return release?.title ? tx(title) : t("调整记录");
   const card = getCatalogCard(cardIds[0]);
-  if (!card) return title;
+  if (!card) return release?.title ? tx(title) : t("调整记录");
   return title === `${card.number} ${card.name}` || title === `${card.id} ${card.name}`
-    ? card.name
-    : title;
+    ? cardNameById(card.id, card.name)
+    : tx(title);
 }
 
 function ChangeLine({ change, release, index, showCardLabel = false }) {
+  const { t, tx, cardNameById } = useI18n();
   const cardId = change?.cardId == null ? null : normalizeCardId(change.cardId);
   const card = cardId == null ? null : getCatalogCard(cardId);
   const before = change?.before ?? release?.before ?? "—";
   const after = change?.after ?? release?.after ?? "—";
   return (
     <div className="ca-change" data-card-id={cardId == null ? undefined : cardId}>
-      {card && showCardLabel && <span className="ca-change-card">{card.number} {card.name}</span>}
+      {card && showCardLabel && <span className="ca-change-card">{card.number} {cardNameById(card.id, card.name)}</span>}
       <div className="ca-change-side ca-change-before">
-        <span>调整前</span>
-        <strong><CoinText text={String(before)} /></strong>
+        <span>{t("调整前")}</span>
+        <strong><CoinText text={tx(String(before))} /></strong>
       </div>
       <ChevronRight className="ca-change-arrow" size={19} aria-hidden="true" />
       <div className="ca-change-side ca-change-after">
-        <span>调整后</span>
-        <strong><CoinText text={String(after)} /></strong>
+        <span>{t("调整后")}</span>
+        <strong><CoinText text={tx(String(after))} /></strong>
       </div>
       {index > 0 && <span className="ca-change-index" aria-hidden="true">{index + 1}</span>}
     </div>
@@ -114,6 +119,7 @@ function ChangeLine({ change, release, index, showCardLabel = false }) {
 }
 
 export function CardAdjustmentRow({ release, ownedCardIds = null, compact = false }) {
+  const { t, tx, cardNameById } = useI18n();
   const cardIds = releaseCardIds(release);
   const owned = toOwnedSet(ownedCardIds);
   const ownedMatch = cardIds.some((cardId) => owned.has(cardId));
@@ -134,10 +140,10 @@ export function CardAdjustmentRow({ release, ownedCardIds = null, compact = fals
           <span className="ca-row-icon"><AdjustmentIcon /></span>
         )}
         <div className="ca-row-title">
-          <h3>{displayTitle(release, cardIds)}</h3>
+          <h3>{displayTitle(release, cardIds, { t, tx, cardNameById })}</h3>
           <time dateTime={release?.date}>{formatDate(release?.date)}</time>
         </div>
-        {ownedMatch && <span className="ca-owned-mark">已持有</span>}
+        {ownedMatch && <span className="ca-owned-mark">{t("已持有")}</span>}
       </header>
       <div className="ca-change-list">
         {changes.map((change, index) => (
@@ -150,10 +156,10 @@ export function CardAdjustmentRow({ release, ownedCardIds = null, compact = fals
           />
         ))}
       </div>
-      {release?.note && <p className="ca-row-note">{release.note}</p>}
+      {release?.note && <p className="ca-row-note">{tx(release.note)}</p>}
       {release?.tags?.length ? (
-        <div className="ca-tags" aria-label="分类">
-          {release.tags.map((tag) => <span key={tag}>{tag}</span>)}
+        <div className="ca-tags" aria-label={t("分类")}>
+          {release.tags.map((tag) => <span key={tag}>{tx(tag)}</span>)}
         </div>
       ) : null}
     </article>
@@ -169,6 +175,7 @@ export function CardAdjustmentList({
   compact = false,
   emptyText = "暂无调整记录",
 }) {
+  const { t, tx } = useI18n();
   const rows = useMemo(() => normalizeCardAdjustments(releases), [releases]);
   const visible = rows.filter((release) => {
     if (filter === "card") return isCardRelease(release);
@@ -178,7 +185,7 @@ export function CardAdjustmentList({
   return (
     <div className={`ca-list-wrap${compact ? " is-compact" : ""}`}>
       {showFilters && (
-        <div className="ca-filters" role="tablist" aria-label="调整记录筛选">
+        <div className="ca-filters" role="tablist" aria-label={t("调整记录筛选")}>
           {FILTERS.map((item) => (
             <button
               key={item.id}
@@ -189,7 +196,7 @@ export function CardAdjustmentList({
               aria-pressed={filter === item.id}
               onClick={() => onFilterChange?.(item.id)}
             >
-              {item.label}
+              {t(item.label)}
             </button>
           ))}
         </div>
@@ -206,7 +213,7 @@ export function CardAdjustmentList({
           ))}
         </div>
       ) : (
-        <p className="ca-empty" role="status">{emptyText}</p>
+        <p className="ca-empty" role="status">{tx(emptyText)}</p>
       )}
     </div>
   );
@@ -217,6 +224,7 @@ export function CardAdjustmentsPage({
   onBack = null,
   releases = CARD_ADJUSTMENT_RELEASES,
 }) {
+  const { t } = useI18n();
   const [filter, setFilter] = useState("all");
   const ownedRows = useMemo(() => getOwnedCardAdjustments(releases, ownedCardIds), [ownedCardIds, releases]);
   const ownedCardCount = useMemo(
@@ -230,16 +238,16 @@ export function CardAdjustmentsPage({
           {onBack && (
             <button type="button" className="gi-btn gi-btn--ghost gi-btn--sm ca-back" onClick={onBack}>
               <ArrowLeft size={16} aria-hidden="true" />
-              返回
+              {t("返回")}
             </button>
           )}
-          <span className="gi-eyebrow">BOOK! · 调整记录</span>
-          <h1 id="ca-page-title" className="gi-title">卡牌调整</h1>
-          <p>已发布的卡牌与系统数值变更。</p>
+          <span className="gi-eyebrow">{t("BOOK! · 调整记录")}</span>
+          <h1 id="ca-page-title" className="gi-title">{t("卡牌调整")}</h1>
+          <p>{t("已发布的卡牌与系统数值变更。")}</p>
         </div>
-        <div className="ca-page-counts" aria-label="调整记录数量">
-          <span><strong>{ownedCardCount}</strong> 张持有卡受影响</span>
-          <span><strong>{normalizeCardAdjustments(releases).length}</strong> 条记录</span>
+        <div className="ca-page-counts" aria-label={t("调整记录数量")}>
+          <span><strong>{ownedCardCount}</strong> {t("张持有卡受影响")}</span>
+          <span><strong>{normalizeCardAdjustments(releases).length}</strong> {t("条记录")}</span>
         </div>
       </header>
       <CardAdjustmentList
@@ -258,19 +266,20 @@ export function CardAdjustmentsDialog({
   onClose = null,
   onOpenPage = null,
 }) {
+  const { t } = useI18n();
   return (
-    <Dialog title="与你有关的卡牌调整" onClose={onClose} className="ca-dialog" wide>
+    <Dialog title={t("与你有关的卡牌调整")} onClose={onClose} className="ca-dialog" wide>
       <div className="ca-dialog-body">
         <CardAdjustmentList
           releases={releases}
           filter="card"
           compact
-          emptyText="当前没有你持有卡牌的调整"
+          emptyText={t("当前没有你持有卡牌的调整")}
         />
         <div className="ca-dialog-actions">
           {onOpenPage && (
             <button type="button" className="gi-btn gi-btn--paper" onClick={onOpenPage}>
-              查看完整调整记录
+              {t("查看完整调整记录")}
               <ChevronRight size={17} aria-hidden="true" />
             </button>
           )}

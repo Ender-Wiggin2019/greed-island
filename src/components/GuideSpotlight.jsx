@@ -1,5 +1,13 @@
 import React from "react";
+import { getRegisteredDicts } from "../i18n/index.js";
+import { useLanguage } from "../i18n/react.jsx";
 import "../styles/guide.css";
+
+function lookupExact(text, lang) {
+  if (!text || typeof text !== "string" || lang === "zh") return text;
+  const hit = getRegisteredDicts()[lang]?.get(text);
+  return hit !== undefined ? hit : text;
+}
 
 /* ============================================================================
  * First-run guide primitives (v4 · 3-step spotlight).
@@ -32,11 +40,12 @@ export function GuideArrow() {
 
 /** One-line sticker hint with a dashed arrow pointing at the target. */
 export function GuideHint({ text, arrow = "down", className = "", style }) {
+  const lang = useLanguage();
   if (!text) return null;
   return (
     <span className={`gi-guide-hint ${className}`.trim()} data-arrow={arrow} role="note" style={style}>
       <i className="gi-sparkle" aria-hidden="true" />
-      <b>{text}</b>
+      <b>{lookupExact(text, lang)}</b>
       {arrow && arrow !== "none" && <GuideArrow />}
     </span>
   );
@@ -44,13 +53,14 @@ export function GuideHint({ text, arrow = "down", className = "", style }) {
 
 /** "Done — go back" toast: one line plus one action. */
 export function GuideToast({ text, actionLabel, onAction, className = "" }) {
+  const lang = useLanguage();
   if (!text) return null;
   return (
     <div className={`gi-guide-toast gi-paper ${className}`.trim()} role="status">
-      <span>{text}</span>
+      <span>{lookupExact(text, lang)}</span>
       {actionLabel && onAction && (
         <button type="button" className="gi-btn gi-btn--sm" onClick={onAction}>
-          {actionLabel}
+          {lookupExact(actionLabel, lang)}
         </button>
       )}
     </div>

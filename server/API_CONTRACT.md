@@ -134,6 +134,58 @@ Returns `{ "openings": [...] }`, newest first. Each opening includes its pack
 metadata (including the recorded `cost` and `cardsPerPack`), drawn cards, cost,
 and `createdAt`. Starter entries also report `welcomeReward`.
 
+## Island map challenges
+
+Journey encounters discover individual venues once. Both
+`/api/map/minigame-start` and `/api/map/minigame-play` take `siteId`.
+The Antokiba aliases `/api/map/rps-start` and `/api/map/rps-play` share the
+same saved match. Play requires an active match. Starting an active match
+resumes it for free.
+
+Each venue has its own ten-minute wait from the match's `finishedAt` timestamp
+after a win or a loss. Before `freeAt`, an ordinary start returns HTTP 409
+with `MAP_COOLDOWN`. To pay for an immediate rematch, send `retryFinishedAt`
+(the finished match's timestamp in milliseconds), `expectedCost` and
+`expectedUserId` with the start request. Antokiba costs 50 coins, Soufrabi
+and Limeiro cost 60 each, and Dorias costs 80. A mismatched match or price
+returns `MAP_RETRY_STALE`. Once the wait expires, the same match can be
+retried for free. Neither a draw nor a shielded roll ends a match.
+
+## Duel preset selection
+
+`POST /api/battle/preset` selects a dedicated Book! preset (`preset_1`,
+`preset_2`, or `preset_3`) for hunter duels without changing
+`session.bookState.activePresetId` or `session.bookState.deck`. When called
+during a non-tutorial duel before Turn 1's first action, it immediately
+refreshes Turn-1 opening armory mods and returns the updated `battle` view;
+after the duel ends, the player's normal active Book! page and timers remain
+untouched. Once Turn 1 action begins, switching returns HTTP 409 with
+`DUEL_PRESET_LOCKED`.
+
+## Antokiba Trade Shop
+
+Antokiba Trade Shop is unlocked once by its mid-game+ journey encounter
+(`antokiba_trade_invite`), after which the site stays permanently open on the
+island map and the introduction event retires. The following POST routes return
+the usual adventure response including the updated
+`session.bookState.tradeShop`. S-series items live in its `stock` and never
+count as catalog cards.
+
+- `/api/trade/visit` creates three offers on the first visit after 00:00 UTC+8.
+  Revisiting keeps the same card IDs, editions, prices and sold flags.
+- `/api/trade/buy` takes `expectedCost` and either `cardId` plus `variant` or
+  `itemId` (`S01` or `S02`). Only the stored quote can be charged.
+  Each item is purchased directly and permanently. S01 costs 1,680 coins.
+  S02 costs 680 coins and immediately unlocks the ten-draw pack for purchase.
+- `/api/trade/use` takes `itemId: "S01"` to equip or unequip fast-forward.
+
+Send the current `day`, `revision` and `expectedUserId` with each buy or use.
+A stale quote returns HTTP 409 with `TRADE_STALE`. Refresh before retrying.
+After unlocking S02, `/api/packs/trade_ten/open` follows the paid opening
+protocol with the normal idempotency key. The base price is 200 coins
+per pack (20 times the basic pack price). Each pack draws ten cards across the regular specified, item and
+spell pools and counts once toward paid-pack milestones. The pass remains valid.
+
 ## Error shape
 
 Errors are JSON `{ "error": { "code": "...", "message": "..." } }` with

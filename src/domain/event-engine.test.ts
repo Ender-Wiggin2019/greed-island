@@ -5,6 +5,7 @@ import {
   MAIN_STORY_EVENTS,
   advanceEventProgress,
   createEmptyEventGauge,
+  findNextMainStory,
   incrementStoryPackCounter,
   journeyGaugeForPhase,
   primeEventSpotlight,
@@ -58,8 +59,8 @@ test("journey thresholds grow with completed trips and keep banked departures", 
   assert.equal(state.eventGauge.current, 80);
 });
 
-test("8 strictly sequential Main Story Chapters fire in exact order with ZERO stray luck rewards & weighted Ch.7 counter", () => {
-  assert.equal(MAIN_STORY_EVENTS.length, 8);
+test("11 Main Story Chapters fire in progression order (incl. early-mid RPS, endgame Dodgeball & Limeiro Quiz) with ZERO stray luck & weighted Ch.7 counter", () => {
+  assert.equal(MAIN_STORY_EVENTS.length, 11);
   const state = {
     eventGauge: { ...createEmptyEventGauge(), current: 100, ready: true },
     unlockedPacks: ["relic"],
@@ -102,8 +103,8 @@ test("8 strictly sequential Main Story Chapters fire in exact order with ZERO st
   incrementStoryPackCounter(state, 4);
   assert.equal(state.storyPackCounter, 0);
 
-  // Once Chapters 1..6 are done, Ch.7 requires 30 weighted pack points AFTER Ch.6 (e.g., 3x rare weight 9 + 3)!
-  state.eventGauge.completedMainStoryIds = MAIN_STORY_EVENTS.slice(0, 6).map((m) => m.id);
+  // Once Chapters 1..6 + early-mid Antokiba RPS are done, Ch.7 requires 30 weighted pack points AFTER Ch.6 (e.g., 3x rare weight 9 + 3)!
+  state.eventGauge.completedMainStoryIds = MAIN_STORY_EVENTS.slice(0, 7).map((m) => m.id);
   state.eventGauge.current = 100;
   state.eventGauge.ready = true;
   for (let i = 0; i < 3; i += 1) incrementStoryPackCounter(state, 9);
@@ -326,7 +327,7 @@ test("024 previews and rerolls cannot advance chapter 7 or grant a catch-up duri
   const state = {
     deck: ["024"], stats: { eventsDone: 45 }, pendingEventPreview: null,
     eventGauge: { ...createEmptyEventGauge(), waitingSince: 0, max: 220, current: 220, ready: true,
-      completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 6).map(s => s.id), chapter7Journeys: 5 },
+      completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 7).map(s => s.id), chapter7Journeys: 5 },
   };
   const options = { facts: { eventsDone: 45, uniqueOwned: 40, paidPacksCount: 30 }, random: () => 0.1 };
   assert.equal(triggerJourneyEvent(state, options).kind, "tv_preview");
@@ -335,4 +336,153 @@ test("024 previews and rerolls cannot advance chapter 7 or grant a catch-up duri
   const confirmed = triggerJourneyEvent(state, { ...options, tvAction: "confirm" });
   assert.equal(confirmed.gauge.chapter7Journeys, 6);
   assert.equal(confirmed.gauge.nextMainStoryId, "story_09_specified_trio");
+});
+
+test("Veteran save compatibility: old chapters never replay while key early-mid RPS and endgame Dodgeball main stories always trigger", () => {
+  const OLD_8_CHAPTERS = [
+    "story_02_wilds_forest",
+    "story_03_spell_shop",
+    "story_04_dorias_dice",
+    "story_05_binder_page_4",
+    "story_06_specified_vault",
+    "story_07_rare_auction",
+    "story_09_specified_trio",
+    "story_10_full_art_sanctuary",
+  ];
+
+  // 1. Mid-game veteran (completed old Ch.1..5, uniqueOwned=30): gets RPS immediately, NOT endgame Dodgeball yet
+  const midSave = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: OLD_8_CHAPTERS.slice(0, 5),
+    },
+    unlockedPacks: ["relic", "spell", "dorias", "pure_slot"],
+  };
+  const midRes = triggerJourneyEvent(midSave, {
+    facts: { uniqueOwned: 30, paidPacksCount: 25, eventsDone: 12 },
+    collection: {},
+    spellsUsed: {},
+    interactive: true,
+    random: () => 0.2,
+  });
+  assert.equal(midRes.kind, "main_story");
+  assert.equal(midRes.storyId, "story_antokiba_rps");
+  assert.equal(midRes.interactiveStory, true);
+  assert.equal(midRes.gauge.nextMainStoryId, null, "endgame Dodgeball stays gated until late game");
+
+  // 2. Late-game veteran (completed all old 8 chapters, uniqueOwned=82): triggers RPS then Dodgeball, while Limeiro Quiz waits for true endgame (90+)!
+  const vetSave = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: [...OLD_8_CHAPTERS],
+    },
+    unlockedPacks: ["relic", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art", "stereo_art"],
+    islandMap: undefined as unknown,
+  };
+  const trip1 = triggerJourneyEvent(vetSave, {
+    facts: { uniqueOwned: 82, altOwned: 15, paidPacksCount: 180, eventsDone: 50 },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.2,
+  });
+  assert.equal(trip1.kind, "main_story");
+  assert.equal(trip1.storyId, "story_antokiba_rps");
+  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("antokiba_rps"), true);
+  assert.equal(trip1.gauge.nextMainStoryId, "story_soufrabi_dodgeball");
+
+  vetSave.eventGauge.current = vetSave.eventGauge.max;
+  vetSave.eventGauge.ready = true;
+  const trip2 = triggerJourneyEvent(vetSave, {
+    facts: { uniqueOwned: 82, altOwned: 15, paidPacksCount: 180, eventsDone: 51 },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.2,
+  });
+  assert.equal(trip2.kind, "main_story");
+  assert.equal(trip2.storyId, "story_soufrabi_dodgeball");
+  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("soufrabi_dodgeball"), true);
+  assert.equal(trip2.gauge.nextMainStoryId, null, "Limeiro Quiz stays gated until 90+ cards / 70+ slots");
+
+  // 3. True endgame (uniqueOwned=92): triggers Limeiro Castle Ruler's Quiz!
+  vetSave.eventGauge.current = vetSave.eventGauge.max;
+  vetSave.eventGauge.ready = true;
+  const trip3 = triggerJourneyEvent(vetSave, {
+    facts: { uniqueOwned: 92, altOwned: 18, paidPacksCount: 220, eventsDone: 55 },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0.2,
+  });
+  assert.equal(trip3.kind, "main_story");
+  assert.equal(trip3.storyId, "story_limeiro_quiz");
+  assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("limeiro_quiz"), true);
+  assert.equal(trip3.gauge.nextMainStoryId, null, "all 11 main stories complete; no old chapters replay");
+  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 11);
+});
+
+test("already-unlocked map sites reconcile queued main-story milestones without blocking later stories", () => {
+  const gauge = {
+    ...createEmptyEventGauge(),
+    current: 100,
+    ready: true,
+    completedMainStoryIds: [
+      "story_02_wilds_forest",
+      "story_03_spell_shop",
+      "story_04_dorias_dice",
+      "story_05_binder_page_4",
+    ],
+  };
+  const facts = {
+    uniqueOwned: 30,
+    slotOwned: 20,
+    paidPacksCount: 40,
+    eventsDone: 12,
+    unlockedMapSiteIds: ["antokiba_rps"],
+  };
+
+  // The old queue omitted story_antokiba_rps even though its map site was
+  // already unlocked. Matching treats that chapter as consumed and proceeds
+  // to the unrelated specified-vault chapter.
+  assert.equal(findNextMainStory(gauge, facts)?.id, "story_06_specified_vault");
+
+  const state = {
+    eventGauge: gauge,
+    islandMap: { unlocked: true, unlockedSites: ["masadora_shop", "antokiba_rps"] },
+    unlockedPacks: ["relic", "spell", "dorias"],
+  };
+  const result = triggerJourneyEvent(state, {
+    facts,
+    collection: {},
+    spellsUsed: {},
+    interactive: true,
+    random: () => 0.2,
+  });
+  assert.equal(result.storyId, "story_06_specified_vault");
+  assert.equal(state.eventGauge.completedMainStoryIds.includes("story_antokiba_rps"), true);
+});
+
+test("110 Ruler Invite cannot resurrect the Limeiro map unlock encounter", () => {
+  const state = {
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+    },
+    islandMap: { unlocked: true, unlockedSites: ["masadora_shop", "limeiro_quiz"] },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+  };
+  const result = triggerJourneyEvent(state, {
+    facts: { uniqueOwned: 92, paidPacksCount: 220 },
+    mods: { hasRulerInvite: true },
+    collection: {},
+    spellsUsed: {},
+    random: () => 0,
+  });
+  assert.notEqual(result.title, "利梅罗城堡 · 支配者问答盛典");
+  assert.notEqual(result.freePacks.rare, 1);
 });

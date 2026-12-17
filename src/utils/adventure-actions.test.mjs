@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import {
   applyAdventureAction,
+  applyAffixEquip,
   applyCollectionDelta,
   applyDeckSave,
   buildBookSession,
@@ -11,6 +12,7 @@ import {
   resolvePackOpen,
   settleOpenedPack,
 } from "../adventure-actions.js";
+import { toggleEquippedSubAffixV5 } from "../domain/sub-affixes.ts";
 import { STARTER_PACK, findMilestonePack, packConfigs } from "../game-rules.js";
 
 /* ---------- fixtures ---------- */
@@ -219,6 +221,19 @@ test("gift packs outside the ladder (milestones) never mint vouchers for unknown
   }
 });
 
+test("a duplicate 025 still grants the last point toward level 5", () => {
+  const collection = owns("025");
+  const bookState = v4State({ collection, deck: ["025"] });
+  bookState.cardExp["025"] = 17;
+  const opened = settleOpenedPack({
+    bookState, collection, catalogById, pack: { id: "relic", cost: 10, cardsPerPack: 1 },
+    draws: [{ id: "025", variant: "normal" }], isPaid: true, chargeCost: 10, now: NOW, random: () => 0.5,
+  });
+  assert.equal(opened.draws[0].dupExpGain, 1);
+  assert.equal(opened.draws[0].newLevel, 5);
+  assert.equal(bookState.cardExp["025"], 18);
+});
+
 test("pack-earned full-art growth is +3 on a first pull, duplicate, and bonus draw", () => {
   const pack = { id: "relic", cost: 10, cardsPerPack: 5 };
   const bookState = v4State();
@@ -283,6 +298,36 @@ test("multi-draw packs share one paid refund budget and free packs cannot chain 
   const free = settle(false);
   assert.equal(free.coinDelta, 0);
   assert.equal(free.freePacksGranted.rare, undefined);
+});
+
+test("v6 harvests grant coins without converting the payout or triggers into card copies", () => {
+  const deck = ["022", "045", "051"];
+  const collection = owns(...deck);
+  const bookState = v4State({ collection, deck });
+  bookState.cardExp["051"] = 17;
+  const claim = (now) => applyAdventureAction("vaults/claim", {}, ctxFor(bookState, collection, { now }));
+  const first = claim(NOW + 15 * MIN);
+  assert.ok(first.coinDelta >= 12);
+  assert.deepEqual(first.response.harvest.expDelta, {});
+  assert.deepEqual(bookState.cardExp, { "051": 17 });
+
+  bookState.adventure.relics = [{ id: "bisky_notes", value: 0 }];
+  claim(NOW + 20 * MIN);
+  assert.deepEqual(bookState.cardExp, { "051": 18 }, "training notes still award their explicit +1");
+});
+
+test("v6 spell and duel outcomes keep win rewards separate from card growth", () => {
+  const deck = ["039", "050", "089"];
+  const collection = owns(...deck, "1005", "1014");
+  const bookState = v4State({ collection, deck });
+  const ctx = ctxFor(bookState, collection);
+  applyAdventureAction("spells/cast", { spellId: "1005" }, ctx);
+  const win = applyAdventureAction("battle/action", { kind: "spell", spellId: "1014" }, ctx);
+  assert.equal(win.response.outcome.result, "win");
+  assert.equal(bookState.stats.battlesWon, 1);
+  assert.ok(win.coinDelta > 0);
+  assert.deepEqual(bookState.cardExp, {});
+  assert.deepEqual(win.bookTriggers, []);
 });
 
 test("a full 24-card legacy vault combo cannot multiply its own previous payout", () => {
@@ -365,7 +410,7 @@ test("stereo pulls keep an independent permanent register and reject spoofed ord
   settleOpenedPack({
     bookState: unregistered,
     pack: stereoPack,
-    draws: [{ id: "022", variant: "alt", stereo: true }],
+    draws: [{ id: "1001", variant: "alt", stereo: true }],
     collection: {},
     catalogById,
     chargeCost: 1480,
@@ -862,5 +907,244 @@ test("099 auto-claim debits tax separately and holds unpaid tax for a later clai
   assert.equal(result.coinDelta, 12 + 3);
   assert.equal(bookState.economy.availableCents, 0);
   assert.equal(bookState.widgets["089"].custom.pendingReturn, 13);
-  assert.equal(bookState.economy.recentOutput, 12);
+});
+
+test("applyAffixEquip allows unequipping down to empty, preserves expand on 2-slot swap, tolerates pre-existing overCapacity, and honors permanent catalogAltUnlocked", () => {
+  // 1. Alt-art 023 with 2 unlocked affixes: unequipping both stays empty instead of snapping back to 2/2.
+  {
+    const collection = { "022|normal": 1, "023|normal": 7, "023|alt": 2 };
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      deck: ["022", "023"],
+      v5Affixes: {
+        "023": {
+          unlocked: [{ id: "haste", rank: "S" }, { id: "wander", rank: "A" }],
+          equipped: ["haste", "wander"],
+        },
+      },
+    });
+    const ctx = ctxFor(bookState, collection);
+    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander"] }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander"]);
+    applyAffixEquip(bookState, { cardId: "023", equipped: [] }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, []);
+  }
+
+  // 2. Full Book! with 023 holding [expand, haste] + unlocked wander: clicking wander preserves expand and succeeds.
+  {
+    const collection = {
+      ...owns("022", "046", "003", "013"),
+      "023|normal": 2,
+      "023|alt": 1,
+    };
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      // basePages = 3; 022(1) + 046(1) + 003(1) + 023(0 via expand S) = 3/3 full
+      deck: ["022", "046", "003", "023"],
+      v5Affixes: {
+        "023": {
+          unlocked: [
+            { id: "expand", rank: "S" },
+            { id: "haste", rank: "S" },
+            { id: "wander", rank: "A" },
+          ],
+          equipped: ["expand", "haste"],
+        },
+      },
+    });
+    const ctx = ctxFor(bookState, collection);
+    const next = toggleEquippedSubAffixV5(bookState.v5Affixes["023"], "wander", true);
+    assert.deepEqual(next, ["expand", "wander"]);
+    applyAffixEquip(bookState, { cardId: "023", equipped: next }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["expand", "wander"]);
+    // Explicitly dropping expand on a full deck still rejects with BOOK_OVER_CAPACITY.
+    assert.throws(
+      () => applyAffixEquip(bookState, { cardId: "023", equipped: ["wander"] }, ctx),
+      { code: "BOOK_OVER_CAPACITY" },
+    );
+  }
+
+  // 3. Nighttime 080 overCapacity (deck built in daytime floats 2 -> night floats 1, 4/3 overCapacity)
+  //    must NOT block switching affixes on a card that does not worsen page deficit.
+  {
+    const collection = {
+      ...owns("080", "022", "046", "003", "013", "004"),
+      "023|normal": 2,
+      "023|alt": 1,
+    };
+    const dayNow = Date.UTC(2026, 11, 15, 4, 0, 0); // 12:00 UTC+8 (daytime)
+    const nightNow = Date.UTC(2026, 11, 15, 14, 0, 0); // 22:00 UTC+8 (nighttime)
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      deck: ["080", "022", "046", "003", "013", "004"], // 5 paged - 2 floated in day = 3/3; at night 5 - 1 = 4/3 overCapacity
+      v5Affixes: {
+        "023": {
+          unlocked: [
+            { id: "haste", rank: "S" },
+            { id: "wander", rank: "A" },
+            { id: "fortune", rank: "A" },
+          ],
+          equipped: ["haste", "wander"],
+        },
+        "004": {
+          unlocked: [
+            { id: "expand", rank: "S" },
+            { id: "haste", rank: "A" },
+          ],
+          equipped: ["expand"],
+        },
+      },
+    });
+    // Sanity check: valid in daytime, overCapacity at night
+    assert.equal(buildBookSession({ bookState, collection, catalogById, now: dayNow }).book.overCapacity, false);
+    // Switching off-deck 023 affixes at night succeeds even while deck is overCapacity
+    const nightCtx = ctxFor(bookState, collection, { now: nightNow });
+    // Put 004 without expand so night deck is actually 4/3 overCapacity
+    bookState.v5Affixes["004"].equipped = ["haste"];
+    assert.equal(buildBookSession({ bookState, collection, catalogById, now: nightNow }).book.overCapacity, true);
+    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander", "fortune"] }, nightCtx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander", "fortune"]);
+    // Equipping expand on in-deck 004 reduces overflow (fixes it!) and succeeds
+    applyAffixEquip(bookState, { cardId: "004", equipped: ["expand"] }, nightCtx);
+    assert.deepEqual(bookState.v5Affixes["004"].equipped, ["expand"]);
+    // Dropping expand back off on an already-full/overCapacity deck still rejects if it worsens overflow
+    bookState.deck.push("023"); // now 004(0) + 4 paged - 1 floated + 023(1) = 4/3 overCapacity
+    assert.throws(
+      () => applyAffixEquip(bookState, { cardId: "004", equipped: ["haste"] }, nightCtx),
+      { code: "BOOK_OVER_CAPACITY" },
+    );
+  }
+
+  // 4. Permanent catalogAltUnlocked (physical alt copy = 0) still honors 2 sub-affix slots in applyAffixEquip.
+  {
+    const collection = { "022|normal": 1, "023|normal": 2 };
+    const bookState = v4State({
+      collection,
+      schemaVersion: 6,
+      deck: ["022"],
+      catalogAltUnlocked: ["023"],
+      v5Affixes: {
+        "023": {
+          unlocked: [
+            { id: "haste", rank: "S" },
+            { id: "wander", rank: "A" },
+            { id: "fortune", rank: "A" },
+          ],
+          equipped: ["haste", "wander"],
+        },
+      },
+    });
+    const ctx = ctxFor(bookState, collection);
+    applyAffixEquip(bookState, { cardId: "023", equipped: ["wander", "fortune"] }, ctx);
+    assert.deepEqual(bookState.v5Affixes["023"].equipped, ["wander", "fortune"]);
+  }
+});
+
+test("regression: vigor 068 doubles tapered widget coins cleanly, journey coin gains feed 056 photo studio, and 080+084 stays active in China daytime UTC+8", () => {
+  // 1. 080 浮游石 + 084 圣骑士的首饰 at 10:00 UTC+8 (02:00 UTC — previously failed on UTC Workers!)
+  const chinaMorning = Date.UTC(2026, 11, 15, 2, 0, 0); // 10:00 Beijing time
+  const colPaladin = owns("080", "022", "046", "003", "013", "084");
+  const paladinBook = v4State({
+    collection: colPaladin,
+    schemaVersion: 6,
+    deck: ["080", "022", "046", "003", "013", "084"], // 5 paged - 2 floated in UTC+8 day = 3/3 active
+  });
+  const session = buildBookSession({ bookState: paladinBook, collection: colPaladin, catalogById, now: chinaMorning });
+  assert.equal(session.book.overCapacity, false);
+  assert.equal(session.book.hasPaladin, true, "084 must stay active in UTC+8 daytime even on UTC server");
+
+  // 2. Journey event coin gain feeds lastBigCoinGain, and 056 replays without being crushed by recentOutput
+  const now = 500_000_000;
+  const colPhoto = owns("022", "056");
+  const photoBook = v4State({
+    collection: colPhoto,
+    schemaVersion: 6,
+    deck: ["022", "056"],
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0, recentOutput: 4000, lastOutputAt: now },
+    eventGauge: { current: 100, max: 100, ready: true, completedMainStoryIds: ["story_1_departure", "story_2_masadora", "story_3_spell_shop", "story_4_forest_duel", "story_5_dorias", "story_6_bisky_training", "story_7_soufrabi", "story_8_limero_quiz"] },
+    firstSpellPackOpened: true,
+    firstSpellDuelCompleted: true,
+  });
+  const evRes = applyAdventureAction("events/trigger", { interactive: false }, ctxFor(photoBook, colPhoto, { now, random: () => 0.05 }));
+  assert.ok(evRes.coinDelta > 0, "journey fortune awards coins");
+  assert.ok(photoBook.stats.lastBigCoinGain >= evRes.coinDelta, "journey coins update lastBigCoinGain");
+  const replay = applyAdventureAction("widgets/interact", { cardId: "056", action: "primary" }, ctxFor(photoBook, colPhoto, { now, random: () => 0.5 }));
+  assert.ok(replay.coinDelta >= Math.round(photoBook.stats.lastBigCoinGain * 0.5), `056 should not be crushed to 4 coins (got ${replay.coinDelta})`);
+
+  // 3. 068 vigor double-trigger doubles full WYSIWYG widget coins accurately
+  const baseBook = v4State({
+    collection: colPhoto,
+    schemaVersion: 6,
+    deck: ["022"],
+    widgets: { "022": { cardId: "022", charges: 3, accrualAt: now } },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0 },
+  });
+  const vigorBook = structuredClone(baseBook);
+  vigorBook.activeOverlays = [{
+    id: "vigor-1",
+    cardId: "068",
+    kind: "vigor_double_trigger",
+    label: "精力爆发",
+    detail: "双倍触发",
+    accent: "coral",
+    expiresAt: now + 600_000,
+    value: 1,
+  }];
+  const normalClaim = applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, ctxFor(baseBook, colPhoto, { now, random: () => 0.5 }));
+  const vigorClaim = applyAdventureAction("widgets/interact", { cardId: "022", action: "primary" }, ctxFor(vigorBook, colPhoto, { now, random: () => 0.5 }));
+  assert.equal(vigorClaim.coinDelta, normalClaim.coinDelta * 2, "vigor potion must double actual settled coins");
+  assert.match(vigorClaim.response.text, /双倍触发/);
+});
+
+test("prepareBookState initializes equipped eggs, deck swap preserves boosted egg time, and 099 reports warmed eggs", () => {
+  const start = 600_000_000;
+  const col = owns("099", "047", "022", "037", "089");
+  // 1. Equipped egg without widget entry gets anchored on load
+  const raw = { schemaVersion: 6, deck: ["047", "037"], widgets: {} };
+  const prepared = prepareBookState(raw, { collection: col, catalog: CATALOG, catalogById, now: start }).bookState;
+  assert.equal(prepared.widgets["037"]?.accrualAt, start);
+
+  // 2. After 20m with 047 (+35%), swapping out 047 bakes 27m into pausedElapsedMs so progress never regresses
+  const after20m = start + 20 * 60_000;
+  applyDeckSave(prepared, ["037"], ctxFor(prepared, col, { now: after20m }));
+  assert.equal(prepared.widgets["037"].custom?.pausedElapsedMs, 27 * 60_000);
+  assert.equal(prepared.widgets["037"].accrualAt, after20m);
+
+  // 3. Partial-rebate 099 claim (089 capped by return pool) still warms ready egg and preserves warmed-egg notice
+  const rebatePanda = v4State({
+    collection: col,
+    schemaVersion: 6,
+    deck: ["099", "089", "037"],
+    widgets: {
+      "089": { cardId: "089", custom: { taxPaid: 100 } },
+      "037": { cardId: "037", progress: 1, accrualAt: start, cooldownUntil: 0 },
+    },
+    economy: { availableCents: 300, rubySpend: 0, stamps: 0 },
+  });
+  const pandaRes = applyAdventureAction("widgets/interact", { cardId: "099", action: "primary" }, ctxFor(rebatePanda, col, { now: start, random: () => 0.99 }));
+  assert.equal(rebatePanda.widgets["037"].progress, 2);
+  assert.match(pandaRes.response.text, /已温养奇蛋 ×1/);
+});
+
+test("buildBookSession and applyDeckSave honor permanent catalogAltUnlocked for 2nd-slot expand affixes", () => {
+  const collection = { ...owns("022", "046", "003"), "023|normal": 2 };
+  const bookState = v4State({
+    collection,
+    schemaVersion: 6,
+    deck: ["022", "046", "003", "023"],
+    catalogAltUnlocked: ["023"],
+    v5Affixes: {
+      "023": {
+        unlocked: [{ id: "haste", rank: "S" }, { id: "expand", rank: "S" }],
+        equipped: ["haste", "expand"],
+      },
+    },
+  });
+  const session = buildBookSession({ bookState, collection, catalogById, now: NOW });
+  assert.equal(session.book.overCapacity, false);
+  assert.equal(session.book.usedSlots, 3);
+  assert.doesNotThrow(() => applyDeckSave(bookState, ["022", "046", "003", "023"], ctxFor(bookState, collection)));
 });

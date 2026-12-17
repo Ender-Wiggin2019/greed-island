@@ -1807,6 +1807,44 @@ const MILESTONE_GLYPH_PATHS = {
       <circle cx="12" cy="6.2" r="1.1" fill="currentColor" stroke="none" />
     </>
   ),
+  /* 安多奇拔猜拳王: raised fist & laurel star. */
+  janken: (
+    <>
+      <rect x="6.6" y="7.4" width="10.8" height="9.4" rx="2.8" fill="currentColor" fillOpacity="0.22" />
+      <path d="M9.4 7.4v4.4M12 6.8v5M14.6 7.4v4.4" strokeWidth="1.4" />
+      <path d="M8.6 16.8v2.6h6.8v-2.6" strokeWidth="1.5" />
+      <path d="M12 3.2l.7 1.5 1.5.7-1.5.7-.7 1.5-.7-1.5-1.5-.7 1.5-.7.7-1.5Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 海岸接杀王: dodgeball sphere with coastal wave arc. */
+  dodgeball: (
+    <>
+      <circle cx="12" cy="11.2" r="6.2" fill="currentColor" fillOpacity="0.2" />
+      <path d="M7.2 8.2c2.8 1.2 6.8 1.2 9.6 0M7.2 14.2c2.8-1.2 6.8-1.2 9.6 0" strokeWidth="1.35" />
+      <path d="M4.6 19.4c2.4-1.4 4.8-1.4 7.4 0 2.6 1.4 5 1.4 7.4 0" strokeWidth="1.5" />
+    </>
+  ),
+  /* 十九面天选者: faceted icosahedron die. */
+  dice: (
+    <>
+      <polygon points="12,3.4 19.6,7.8 19.6,16.2 12,20.6 4.4,16.2 4.4,7.8" fill="currentColor" fillOpacity="0.2" />
+      <polygon points="12,7.4 16.2,14.8 7.8,14.8" fill="currentColor" fillOpacity="0.24" strokeWidth="1.3" />
+    </>
+  ),
+  /* 黑市火眼金睛: faceted diamond & lantern eye. */
+  appraisal: (
+    <>
+      <path d="M3.8 12c2.2-3.8 5.1-5.6 8.2-5.6s6 1.8 8.2 5.6c-2.2 3.8-5.1 5.6-8.2 5.6s-6-1.8-8.2-5.6Z" fill="currentColor" fillOpacity="0.18" />
+      <polygon points="12,8.6 15.2,12 12,15.4 8.8,12" fill="currentColor" stroke="none" />
+    </>
+  ),
+  /* 利梅罗博学者: castle crown & quill star. */
+  quiz: (
+    <>
+      <path d="M5.4 18.4V8.8l3.3 2.6L12 6.2l3.3 5.2 3.3-2.6v9.6H5.4Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M8.8 14.8h6.4" strokeWidth="1.4" />
+    </>
+  ),
 };
 
 /** Milestone medal face for the 猎人通行证 trophy shelf. */
@@ -1866,6 +1904,69 @@ export function AlertComicGlyph({ level = 1, size = 16, className = "" }) {
     <GlyphSvg size={size} className={className}>
       <path d="M12 3.6l1.6 10.6h-3.2L12 3.6Z" fill="currentColor" strokeWidth="1.4" />
       <circle cx="12" cy="18.6" r="1.9" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Folded Greed Island world map with a city pin — used on the Map nav tab & banner. */
+export function IslandMapGlyph({ size = 18, className = "" }) {
+  return (
+    <GlyphSvg size={size} className={className}>
+      <path d="M3.4 6.2 8.8 4l6.4 2.4L20.6 4v13.8l-5.4 2.2-6.4-2.4-5.4 2.2V6.2Z" fill="currentColor" fillOpacity="0.16" />
+      <path d="M8.8 4v13.6M15.2 6.4V20" strokeWidth="1.35" opacity="0.82" />
+      <circle cx="12" cy="11.2" r="1.8" fill="currentColor" stroke="none" />
+    </GlyphSvg>
+  );
+}
+
+/** Bespoke geometric Rock / Scissors / Paper hand emblems for Antokiba Janken Tournament. */
+export function RpsHandGlyph({ hand = "rock", size = 28, className = "" }) {
+  if (hand === "scissors") {
+    return (
+      <GlyphSvg size={size} className={className}>
+        <path d="M8.6 12.6 6.4 5.2a1.4 1.4 0 0 1 2.7-.8l2.5 7.4" fill="currentColor" fillOpacity="0.18" />
+        <path d="M12.6 11.8 14.9 4.4a1.4 1.4 0 0 1 2.7.8l-2.3 7.6" fill="currentColor" fillOpacity="0.18" />
+        <path d="M7.4 12.4h9.2a2.2 2.2 0 0 1 2.2 2.2v2.4a4 4 0 0 1-4 4H10.6a3.8 3.8 0 0 1-3.8-3.8v-2.6a2.2 2.2 0 0 1 .6-2.2Z" fill="currentColor" fillOpacity="0.24" />
+        <path d="M10.4 15.6h4.2" strokeWidth="1.4" opacity="0.85" />
+      </GlyphSvg>
+    );
+  }
+  if (hand === "paper") {
+    return (
+      <GlyphSvg size={size} className={className}>
+        <path
+          d="M6.4 13.6V7.4a1.3 1.3 0 0 1 2.6 0v3.6V5.2a1.3 1.3 0 0 1 2.6 0v5.4V4.8a1.3 1.3 0 0 1 2.6 0v6V6.6a1.3 1.3 0 0 1 2.6 0v6.8l1.2-1.4a1.4 1.4 0 0 1 2.1 1.8l-2.7 4.4a4.2 4.2 0 0 1-3.6 2H10.4a4 4 0 0 1-4-4v-2.6Z"
+          fill="currentColor"
+          fillOpacity="0.22"
+        />
+      </GlyphSvg>
+    );
+  }
+  return (
+    <GlyphSvg size={size} className={className}>
+      <rect x="5.4" y="7.4" width="13.2" height="10.4" rx="3.4" fill="currentColor" fillOpacity="0.24" />
+      <path d="M8.8 7.6v4.8M12 7.4v5.2M15.2 7.6v4.8" strokeWidth="1.5" />
+      <path d="M6.2 13.2h5.2a1.4 1.4 0 0 1 1.4 1.4v1.6" strokeWidth="1.5" />
+      <path d="M8.4 17.8v2.2h7.2v-2.2" strokeWidth="1.6" />
+    </GlyphSvg>
+  );
+}
+
+export function TradeReturnGlyph({ size = 16 }) {
+  return (
+    <GlyphSvg size={size} strokeWidth="2">
+      <path d="M20 17v-2a5 5 0 0 0-5-5H4M10 4l-6 6 6 6" />
+      <path d="m18 20 2-2 2 2" strokeWidth="1.4" />
+    </GlyphSvg>
+  );
+}
+
+export function HeavenRushGlyph({ size = 18 }) {
+  return (
+    <GlyphSvg size={size}>
+      <path d="M4 5.5 12.5 12 4 18.5l1-6.5z" fill="currentColor" />
+      <path d="M12 5.5 20.5 12 12 18.5l1-6.5z" fill="currentColor" />
+      <path d="m18 1 1 2.5L21.5 5 19 6l-1 2.5L17 6l-2.5-1L17 3.5Z" strokeWidth="1.1" />
     </GlyphSvg>
   );
 }

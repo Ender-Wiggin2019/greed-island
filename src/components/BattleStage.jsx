@@ -11,6 +11,7 @@ import { getCatalogCard } from "../domain/cards-catalog.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
 import { getRarityTier } from "../utils/rarity";
 import { prefersReducedMotion } from "../utils/coin-fx";
+import { useI18n } from "../i18n/react.jsx";
 import {
   playBomberTick,
   playClick,
@@ -190,20 +191,20 @@ function bestRevealedPouchIndex(pouchCards) {
 }
 
 /** Computes a live Alert preview pill & segment highlight for the hovered/selected move. */
-function computeAlertPreview({ spell, hoverAction, view, maxAlert, exposed, stunned }) {
+function computeAlertPreview({ spell, hoverAction, view, maxAlert, exposed, stunned, t }) {
   const alert = Math.max(0, Math.min(maxAlert, Number(view?.alert) || 0));
   if (hoverAction === "strike") {
-    if (view?.npcStatus?.wall) return { kind: "neutral", delta: 0, pill: "破壁震晕 · 警戒 +0" };
+    if (view?.npcStatus?.wall) return { kind: "neutral", delta: 0, pill: t("破壁震晕 · 警戒 +0") };
     if (alert < maxAlert) {
       const next = Math.min(maxAlert, alert + 1);
       return {
         kind: next >= maxAlert ? "expose" : "up",
         delta: 1,
         nextAlert: next,
-        pill: next >= maxAlert ? "敲钱挑衅 → 逼出破绽！" : "敲钱挑衅 · 警戒 +1",
+        pill: next >= maxAlert ? t("敲钱挑衅 → 逼出破绽！") : t("敲钱挑衅 · 警戒 +1"),
       };
     }
-    return { kind: "atmax", delta: 0, nextAlert: alert, pill: "已在破绽态" };
+    return { kind: "atmax", delta: 0, nextAlert: alert, pill: t("已在破绽态") };
   }
   if (!spell || spell.count <= 0) return null;
   const id = String(spell.id);
@@ -216,13 +217,13 @@ function computeAlertPreview({ spell, hoverAction, view, maxAlert, exposed, stun
       view?.player?.muscleDuelBoost,
   );
   if (isReflectSpell(spell, view) && exposed && !stunned && view?.intent?.kind !== "teleport") {
-    return { kind: "kill", delta: 0, nextAlert: alert, pill: "完美反杀 · 完胜收网！" };
+    return { kind: "kill", delta: 0, nextAlert: alert, pill: t("完美反杀 · 完胜收网！") };
   }
   if (foeWall && !ignoresWall && ["1006", "1007", "1011", "1008", "1018", "1022"].includes(id)) {
-    return { kind: "neutral", delta: 0, nextAlert: alert, pill: "会被防壁挡下 · 先奇袭破壁" };
+    return { kind: "neutral", delta: 0, nextAlert: alert, pill: t("会被防壁挡下 · 先奇袭破壁") };
   }
   if (id === "1011") {
-    return { kind: "silent", delta: 0, nextAlert: alert, pill: "无声复制 · 警戒 +0" };
+    return { kind: "silent", delta: 0, nextAlert: alert, pill: t("无声复制 · 警戒 +0") };
   }
   if (id === "1022") {
     const next = Math.max(0, alert - 2);
@@ -230,24 +231,28 @@ function computeAlertPreview({ spell, hoverAction, view, maxAlert, exposed, stun
       kind: alert > 0 ? "down" : "neutral",
       delta: next - alert,
       nextAlert: next,
-      pill: alert > 0 ? `震晕消怒 · 警戒 ${next - alert}` : "震晕 1 回合",
+      pill: alert > 0 ? t("震晕消怒 · 警戒 {delta}", { delta: next - alert }) : t("震晕 1 回合"),
     };
   }
   if (ALERT_RAISE_SPELL_IDS.has(id)) {
-    if (view?.player?.stealthNextSteal) return { kind: "silent", delta: 0, nextAlert: alert, pill: "神眼隐匿 · 警戒 +0" };
-    if (view?.player?.firstStrikeSilent) return { kind: "silent", delta: 0, nextAlert: alert, pill: "白枪静音 · 警戒 +0" };
+    if (view?.player?.stealthNextSteal) return { kind: "silent", delta: 0, nextAlert: alert, pill: t("神眼隐匿 · 警戒 +0") };
+    if (view?.player?.firstStrikeSilent) return { kind: "silent", delta: 0, nextAlert: alert, pill: t("白枪静音 · 警戒 +0") };
     if (alert < maxAlert) {
       const next = Math.min(maxAlert, alert + 1);
       return {
         kind: next >= maxAlert ? "expose" : "up",
         delta: 1,
         nextAlert: next,
-        pill: next >= maxAlert ? "警戒 +1 → 逼出破绽！" : "警戒 +1",
+        pill: next >= maxAlert ? t("警戒 +1 → 逼出破绽！") : t("警戒 +1"),
       };
     }
-    return { kind: "atmax", delta: 0, nextAlert: alert, pill: "对手已处破绽态" };
+    return { kind: "atmax", delta: 0, nextAlert: alert, pill: t("对手已处破绽态") };
   }
   return null;
+}
+
+function numLocale(lang) {
+  return lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
 }
 
 /* ---------------------------------------------------------------------------
@@ -268,9 +273,12 @@ function Art({ id, variant = "normal" }) {
 
 /** 3-stage Heist Alert tactical track with live spell/action preview. */
 function AlertTrack({ value, max, exposed, preview }) {
+  const { t } = useI18n();
   const safeMax = Math.max(1, Number(max) || 3);
   const a = Math.max(0, Math.min(safeMax, Number(value) || 0));
   const stage = ALERT_STAGES[Math.min(ALERT_STAGES.length - 1, a)] || ALERT_STAGES[0];
+  const stageLabel = t(stage.label);
+  const stageRule = t(stage.rule);
   const tone = exposed ? "max" : stage.tone;
   const previewKind = preview?.kind || null;
   const nextAlert = preview?.nextAlert ?? a;
@@ -284,21 +292,21 @@ function AlertTrack({ value, max, exposed, preview }) {
         (previewKind ? " has-preview is-prev-" + previewKind : "")
       }
       role="meter"
-      aria-label={`对手警戒 ${a} / ${safeMax}（${stage.label}，${stage.rule}）`}
+      aria-label={t("对手警戒 {value} / {max}（{label}，{rule}）", { value: a, max: safeMax, label: stageLabel, rule: stageRule })}
       aria-valuemin={0}
       aria-valuemax={safeMax}
       aria-valuenow={a}
     >
       <div className="ds-alert-head">
-        <span className="ds-meter-tag">警戒</span>
+        <span className="ds-meter-tag">{t("警戒")}</span>
         <b className="ds-alert-state">
           {a > 0 && <AlertComicGlyph level={a} size={13} />}
-          <span>{exposed && a < safeMax ? "蓄力破绽！" : stage.label}</span>
+          <span>{exposed && a < safeMax ? t("蓄力破绽！") : stageLabel}</span>
         </b>
         {preview?.pill ? (
           <span className={"ds-alert-preview is-" + previewKind}>{preview.pill}</span>
         ) : (
-          <span className="ds-alert-rule">{stage.rule}</span>
+          <span className="ds-alert-rule">{stageRule}</span>
         )}
       </div>
       <div className="ds-alert-track" aria-hidden="true">
@@ -321,7 +329,7 @@ function AlertTrack({ value, max, exposed, preview }) {
                 (prevKill ? " is-prev-kill" : "")
               }
             >
-              <em>{ALERT_STEP_NAMES[i] || step}</em>
+              <em>{ALERT_STEP_NAMES[i] ? t(ALERT_STEP_NAMES[i]) : step}</em>
             </span>
           );
         })}
@@ -331,9 +339,11 @@ function AlertTrack({ value, max, exposed, preview }) {
 }
 
 function IntentRow({ intent, charging, exposed }) {
+  const { t, tx, lang } = useI18n();
   const known = Boolean(intent);
   const kind = intent?.kind || "unknown";
   const tone = known ? INTENT_TONE[kind] || "calm" : "unknown";
+  const intentLabel = known ? tx(intent.label) : "";
   return (
     <div
       className={
@@ -343,39 +353,40 @@ function IntentRow({ intent, charging, exposed }) {
         (exposed && known && kind !== "stunned" ? " is-exposed" : "")
       }
       role="status"
-      aria-label={known ? `对手下一步：${intent.label}` : "对手下一步：看不透"}
+      aria-label={known ? t("对手下一步：{label}", { label: intentLabel }) : t("对手下一步：看不透")}
     >
       <span className="ds-intent-icon" aria-hidden="true">
-        {known ? <IntentGlyph kind={kind} size={16} /> : <b>？</b>}
+        {known ? <IntentGlyph kind={kind} size={16} /> : <b>{lang === "en" ? "?" : "？"}</b>}
       </span>
       <span className="ds-intent-copy">
-        <small>{exposed && known && kind !== "stunned" ? "破绽杀招 · 已暴露" : "下一步"}</small>
-        <span>{known ? intent.label : "看不透 · 窥探类咒语或满警戒可看穿"}</span>
+        <small>{exposed && known && kind !== "stunned" ? t("破绽杀招 · 已暴露") : t("下一步")}</small>
+        <span>{known ? intentLabel : t("看不透 · 窥探类咒语或满警戒可看穿")}</span>
       </span>
     </div>
   );
 }
 
 function FoeFlags({ npcStatus }) {
+  const { t } = useI18n();
   if (!npcStatus?.wall && !npcStatus?.stunned && !npcStatus?.pinned) return null;
   return (
-    <ul className="ds-flags" aria-label="对手状态">
+    <ul className="ds-flags" aria-label={t("对手状态")}>
       {npcStatus.wall && (
-        <li className="ds-flag is-wall" title="对手竖着防壁：大多数偷牌会被挡下，免费破壁奇袭可一拳砸碎">
+        <li className="ds-flag is-wall" title={t("对手竖着防壁：大多数偷牌会被挡下，免费破壁奇袭可一拳砸碎")}>
           <BattleStatusGlyph kind="wall" size={13} />
-          防壁
+          {t("防壁")}
         </li>
       )}
       {npcStatus.stunned && (
-        <li className="ds-flag is-stun" title="对手被震住，下回合无法行动">
+        <li className="ds-flag is-stun" title={t("对手被震住，下回合无法行动")}>
           <IntentGlyph kind="stunned" size={13} />
-          震晕
+          {t("震晕")}
         </li>
       )}
       {npcStatus.pinned && (
-        <li className="ds-flag is-pinned" title="磁力牵制：对手无法逃跑">
+        <li className="ds-flag is-pinned" title={t("磁力牵制：对手无法逃跑")}>
           <Crosshair size={12} aria-hidden="true" />
-          牵制
+          {t("牵制")}
         </li>
       )}
     </ul>
@@ -383,9 +394,10 @@ function FoeFlags({ npcStatus }) {
 }
 
 function PortraitStage({ portraitKey, name, mood, fx, fxKey, alert, exposed, stunned, walled, charging, floaters }) {
+  const { t, tx } = useI18n();
   const alertLv = Math.max(0, Math.min(3, Number(alert) || 0));
   const badgeLv = exposed ? 3 : alertLv;
-  const badgeText = badgeLv >= 3 ? "破绽!" : badgeLv === 2 ? "暴怒" : "警觉";
+  const badgeText = badgeLv >= 3 ? t("破绽!") : badgeLv === 2 ? t("暴怒") : t("警觉");
   return (
     <div
       className={
@@ -399,7 +411,7 @@ function PortraitStage({ portraitKey, name, mood, fx, fxKey, alert, exposed, stu
       }
     >
       <div className="ds-portrait-frame" key={fx ? `fx-${fxKey}` : "still"}>
-        <FoePortrait portraitKey={portraitKey} mood={mood} title={`${name}的头像`} />
+        <FoePortrait portraitKey={portraitKey} mood={mood} title={t("{name}的头像", { name: tx(name) })} />
         <span className="ds-portrait-flash" aria-hidden="true" />
       </div>
       {badgeLv >= 1 && !stunned && (
@@ -433,9 +445,10 @@ function PortraitStage({ portraitKey, name, mood, fx, fxKey, alert, exposed, stu
 }
 
 function FeedLine({ line, pending, foeName, playing, error, onAdvance, onSkip }) {
+  const { t, tx } = useI18n();
   const who = pending ? "pending" : line?.who || "sys";
-  const speaker = who === "npc" ? foeName : who === "you" ? "你" : who === "pending" ? "" : "战报";
-  const text = pending ? "念力涌动中……" : line?.text || "";
+  const speaker = who === "npc" ? tx(foeName) : who === "you" ? t("你") : who === "pending" ? "" : t("战报");
+  const text = pending ? t("念力涌动中……") : tx(line?.text || "");
   return (
     <div
       className={"ds-feed is-" + who + (line?.tone ? " tone-" + line.tone : "") + (playing ? " is-live" : "")}
@@ -458,13 +471,13 @@ function FeedLine({ line, pending, foeName, playing, error, onAdvance, onSkip })
               onSkip();
             }}
           >
-            跳过
+            {t("跳过")}
           </button>
         )}
       </div>
       {error && !playing && (
         <p className="ds-error" role="alert">
-          {error}
+          {tx(error)}
         </p>
       )}
     </div>
@@ -472,34 +485,35 @@ function FeedLine({ line, pending, foeName, playing, error, onAdvance, onSkip })
 }
 
 function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenTap, pageRef }) {
+  const { t, lang, cardNameById } = useI18n();
   const cards = Array.isArray(pouch?.cards) ? pouch.cards : [];
   const coins = pouch?.coins;
   const hidden = cards.filter((c) => c?.hidden).length;
   return (
-    <section className={"ds-page" + (targeting ? " is-targeting" : "")} aria-label="对手卡页" ref={pageRef}>
+    <section className={"ds-page" + (targeting ? " is-targeting" : "")} aria-label={t("对手卡页")} ref={pageRef}>
       <header className="ds-page-head">
-        <span className="ds-page-title">对手卡页</span>
-        <span className={"ds-page-coins" + (coins == null ? " is-hidden" : "")} title={coins == null ? "钱袋未看穿" : "对手钱袋"}>
+        <span className="ds-page-title">{t("对手卡页")}</span>
+        <span className={"ds-page-coins" + (coins == null ? " is-hidden" : "")} title={coins == null ? t("钱袋未看穿") : t("对手钱袋")}>
           <Coin size="xs" />
-          <b>{coins == null ? "？" : Number(coins).toLocaleString("zh-CN")}</b>
+          <b>{coins == null ? (lang === "en" ? "?" : "？") : Number(coins).toLocaleString(numLocale(lang))}</b>
         </span>
         {pouch?.topRank && (
           <span className="ds-page-top" data-rank={rankKey(pouch.topRank)}>
-            最高 {rankKey(pouch.topRank)}
+            {t("最高 {rank}", { rank: rankKey(pouch.topRank) })}
           </span>
         )}
         {pouch?.hasNew && (
           <span className="ds-page-new">
             <Sparkles size={11} aria-hidden="true" />
-            藏有新卡
+            {t("藏有新卡")}
           </span>
         )}
         <span className="ds-page-count">
-          {cards.length - hidden}/{cards.length} 已翻开
+          {t("{revealed}/{total} 已翻开", { revealed: cards.length - hidden, total: cards.length })}
         </span>
       </header>
 
-      {targeting && <p className="ds-target-hint">已自动锁定目标 · 点任意明牌可切换偷取对象</p>}
+      {targeting && <p className="ds-target-hint">{t("已自动锁定目标 · 点任意明牌可切换偷取对象")}</p>}
 
       <ul className="ds-page-cards">
         {cards.map((c, i) => {
@@ -511,7 +525,7 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
                   type="button"
                   className={"ds-pcard is-back" + (c.isAlt ? " is-alt" : "")}
                   data-rank={rankKey(c.auraRank)}
-                  aria-label={`未翻开的卡（隐约透出 ${rankKey(c.auraRank)} 级光晕）`}
+                  aria-label={t("未翻开的卡（隐约透出 {rank} 级光晕）", { rank: rankKey(c.auraRank) })}
                   onClick={() => {
                     playLockedTap();
                     onHiddenTap?.();
@@ -525,39 +539,44 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
             );
           }
           const chosen = chosenIndex === i;
+          const cName = cardNameById(c.id, c.name || c.id);
+          const rk = rankKey(c.rank);
+          const cardAria = targeting
+            ? chosen
+              ? t("取消目标：{name}（{rank} 级）", { name: cName, rank: rk })
+              : t("设为偷取目标：{name}（{rank} 级）", { name: cName, rank: rk })
+            : c.isNew
+              ? t("放大查看：{name}（{rank} 级，图鉴未收录）", { name: cName, rank: rk })
+              : t("放大查看：{name}（{rank} 级）", { name: cName, rank: rk });
           return (
             <li key={`${c.id}-${i}`} className="ds-slot">
               <button
                 type="button"
                 className={"ds-pcard is-face" + (chosen ? " is-chosen" : "") + (targeting ? " is-target" : "")}
-                data-rank={rankKey(c.rank)}
+                data-rank={rk}
                 aria-pressed={targeting ? chosen : undefined}
-                aria-label={
-                  targeting
-                    ? `${chosen ? "取消目标" : "设为偷取目标"}：${c.name || c.id}（${rankKey(c.rank)} 级）`
-                    : `放大查看：${c.name || c.id}（${rankKey(c.rank)} 级${c.isNew ? "，图鉴未收录" : ""}）`
-                }
+                aria-label={cardAria}
                 onClick={() => onCardTap(i)}
               >
                 <Art id={c.id} variant={c.variant} />
-                <span className="ds-pcard-rank" data-rank={rankKey(c.rank)}>
-                  {rankKey(c.rank)}
+                <span className="ds-pcard-rank" data-rank={rk}>
+                  {rk}
                 </span>
                 {c.isNew && <span className="ds-new">NEW</span>}
-                {c.variant === "alt" && <span className="ds-alt">全幅</span>}
-                <span className="ds-pcard-name">{c.name || c.id}</span>
+                {c.variant === "alt" && <span className="ds-alt">{t("全幅")}</span>}
+                <span className="ds-pcard-name">{cName}</span>
                 {targeting && (
                   <span className="ds-reticle" aria-hidden="true">
                     <Crosshair size={22} />
                   </span>
                 )}
-                {chosen && <span className="ds-chosen-tag">目标</span>}
+                {chosen && <span className="ds-chosen-tag">{t("目标")}</span>}
               </button>
               {targeting && (
                 <button
                   type="button"
                   className="ds-pcard-zoom"
-                  aria-label={`放大查看 ${c.name || c.id}`}
+                  aria-label={t("放大查看 {name}", { name: cName })}
                   onClick={() => {
                     playClick();
                     onZoom(i);
@@ -569,13 +588,14 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
             </li>
           );
         })}
-        {cards.length === 0 && <li className="ds-page-empty">卡页已被洗劫一空</li>}
+        {cards.length === 0 && <li className="ds-page-empty">{t("卡页已被洗劫一空")}</li>}
       </ul>
     </section>
   );
 }
 
 function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, activeLogText, meHit }) {
+  const { t, tx, cardNameById } = useI18n();
   const lootCards = Array.isArray(view.loot?.cards) ? view.loot.cards : [];
   const lootCoins = Math.max(0, Number(view.loot?.coins) || 0);
   const status = Array.isArray(view.player?.status) ? view.player.status : [];
@@ -583,7 +603,7 @@ function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, a
   const hasDecoy = Boolean(view.player?.hasFakeDecoy);
   const empty = lootCards.length === 0 && lootCoins <= 0;
   return (
-    <section className={"ds-tray" + (meHit ? " is-hit" : "")} aria-label="你的战利品与防护" ref={lootRef}>
+    <section className={"ds-tray" + (meHit ? " is-hit" : "")} aria-label={t("你的战利品与防护")} ref={lootRef}>
       <div className="ds-loot" key={`loot-${pulseKey}`}>
         <span className="ds-loot-bag" ref={bagRef} aria-hidden="true">
           <AdvLootBagGlyph size={22} />
@@ -591,64 +611,77 @@ function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, a
         <span className="ds-loot-coins">
           <Coins value={lootCoins} size="sm" />
         </span>
-        <ul className="ds-loot-cards" aria-label="本场战利品">
-          {lootCards.map((c, i) => (
-            <li key={`${c.id}-${i}`}>
-              <button
-                type="button"
-                className="ds-mini"
-                data-rank={rankKey(c.rank)}
-                title={`${c.name || c.id} · ${rankKey(c.rank)}`}
-                aria-label={`放大查看战利品：${c.name || c.id}`}
-                onClick={() => {
-                  playClick();
-                  onZoomLoot(i);
-                }}
-              >
-                <Art id={c.id} variant={c.variant} />
-                <i>{rankKey(c.rank)}</i>
-              </button>
-            </li>
-          ))}
-          {empty && <li className="ds-loot-empty">偷到的卡与金币装进这里</li>}
+        <ul className="ds-loot-cards" aria-label={t("本场战利品")}>
+          {lootCards.map((c, i) => {
+            const cName = cardNameById(c.id, c.name || c.id);
+            return (
+              <li key={`${c.id}-${i}`}>
+                <button
+                  type="button"
+                  className="ds-mini"
+                  data-rank={rankKey(c.rank)}
+                  title={`${cName} · ${rankKey(c.rank)}`}
+                  aria-label={t("放大查看战利品：{name}", { name: cName })}
+                  onClick={() => {
+                    playClick();
+                    onZoomLoot(i);
+                  }}
+                >
+                  <Art id={c.id} variant={c.variant} />
+                  <i>{rankKey(c.rank)}</i>
+                </button>
+              </li>
+            );
+          })}
+          {empty && <li className="ds-loot-empty">{t("偷到的卡与金币装进这里")}</li>}
         </ul>
         {Number(view.walletLost) > 0 && (
-          <span className="ds-lost" title="被对手顺走的金币">
+          <span className="ds-lost" title={t("被对手顺走的金币")}>
             −<Coins value={view.walletLost} size="xs" />
           </span>
         )}
       </div>
 
-      {(status.length > 0 || hasDecoy || armory.length > 0) && (
+      {(status.length > 0 || hasDecoy || armory.length > 0 || view.duelPresetName) && (
         <div className="ds-guard-row">
+          {view.duelPresetName && !view.tutorial && (
+            <span className="ds-duel-page-chip" title={t("本次对决出战页（不影响日常挂机与开包页）")}>
+              {t("出战页 · {name}", { name: tx(view.duelPresetName) })}
+            </span>
+          )}
           {status.length > 0 || hasDecoy ? (
-            <ul className="ds-status" aria-label="你的防护">
-              {status.map((s) => (
-                <li key={s.kind} className={"ds-pip is-" + s.kind} title={s.label}>
-                  <BattleStatusGlyph kind={s.kind} size={13} />
-                  <span>{s.label}</span>
-                  {s.kind !== "fortress" && <b>{s.count}</b>}
-                </li>
-              ))}
+            <ul className="ds-status" aria-label={t("你的防护")}>
+              {status.map((s) => {
+                const sLabel = tx(s.label);
+                return (
+                  <li key={s.kind} className={"ds-pip is-" + s.kind} title={sLabel}>
+                    <BattleStatusGlyph kind={s.kind} size={13} />
+                    <span>{sLabel}</span>
+                    {s.kind !== "fortress" && <b>{s.count}</b>}
+                  </li>
+                );
+              })}
               {hasDecoy && (
-                <li className="ds-pip is-decoy" title="手头持有「赝品」：被偷时有概率暗中掉包并震晕对手">
+                <li className="ds-pip is-decoy" title={t("手头持有「赝品」：被偷时有概率暗中掉包并震晕对手")}>
                   <Shield size={12} aria-hidden="true" />
-                  <span>赝品诱饵</span>
+                  <span>{t("赝品诱饵")}</span>
                 </li>
               )}
             </ul>
           ) : null}
           {armory.length > 0 && (
-            <ul className="ds-armory" aria-label="Book! 出战武装">
+            <ul className="ds-armory" aria-label={t("Book! 出战武装")}>
               {armory.map((a, idx) => {
                 const triggered = Boolean(activeLogText && a.name && activeLogText.includes(a.name));
+                const aName = cardNameById(a.id, a.name || a.id);
+                const aEffect = tx(a.effectLine || "");
                 return (
                   <li key={a.id}>
                     <button
                       type="button"
                       className={"ds-arm" + (triggered ? " is-triggered" : "")}
-                      title={`${a.name}：${a.effectLine}`}
-                      aria-label={`Book! 武装 ${a.name}：${a.effectLine}（点击放大）`}
+                      title={t("{name}：{effect}", { name: aName, effect: aEffect })}
+                      aria-label={t("Book! 武装 {name}：{effect}（点击放大）", { name: aName, effect: aEffect })}
                       onClick={() => {
                         playClick();
                         onZoomArmory(idx);
@@ -668,8 +701,19 @@ function LootTray({ view, lootRef, bagRef, pulseKey, onZoomLoot, onZoomArmory, a
 }
 
 function SpellCard({ spell, selected, disabled, callout, onHover, onTap }) {
+  const { t, cardNameById } = useI18n();
   const group = spell.group || "steal";
   const empty = spell.count <= 0;
+  const spName = cardNameById(spell.id, spell.name || spell.id);
+  const rk = rankKey(spell.rank);
+  const grpFull = t(GROUP_FULL_LABEL[group] || "咒语");
+  const aria = callout && selected
+    ? t("{name}（{rank} 级 · {group}）×{count}，{callout}，再点一次施放", { name: spName, rank: rk, group: grpFull, count: spell.count, callout: callout.label })
+    : callout
+      ? t("{name}（{rank} 级 · {group}）×{count}，{callout}", { name: spName, rank: rk, group: grpFull, count: spell.count, callout: callout.label })
+      : selected
+        ? t("{name}（{rank} 级 · {group}）×{count}，再点一次施放", { name: spName, rank: rk, group: grpFull, count: spell.count })
+        : t("{name}（{rank} 级 · {group}）×{count}", { name: spName, rank: rk, group: grpFull, count: spell.count });
   return (
     <li className="ds-hand-slot">
       <button
@@ -681,23 +725,23 @@ function SpellCard({ spell, selected, disabled, callout, onHover, onTap }) {
           (empty ? " is-empty" : "") +
           (callout ? " is-callout is-callout-" + callout.tone : "")
         }
-        data-rank={rankKey(spell.rank)}
+        data-rank={rk}
         aria-pressed={selected}
         disabled={disabled}
-        aria-label={`${spell.name}（${rankKey(spell.rank)} 级 · ${GROUP_FULL_LABEL[group] || "咒语"}）×${spell.count}${callout ? `，${callout.label}` : ""}${selected ? "，再点一次施放" : ""}`}
+        aria-label={aria}
         onMouseEnter={() => onHover(spell.id)}
         onMouseLeave={() => onHover(null)}
         onClick={() => onTap(spell)}
       >
         <Art id={spell.id} />
-        <span className="ds-spell-verb">{GROUP_LABEL[group] || "咒"}</span>
-        <span className="ds-spell-rank" data-rank={rankKey(spell.rank)}>
-          {rankKey(spell.rank)}
+        <span className="ds-spell-verb">{t(GROUP_LABEL[group] || "咒")}</span>
+        <span className="ds-spell-rank" data-rank={rk}>
+          {rk}
         </span>
-        <span className="ds-spell-name">{spell.name}</span>
-        <span className="ds-spell-count">{empty ? "用完" : `×${spell.count}`}</span>
+        <span className="ds-spell-name">{spName}</span>
+        <span className="ds-spell-count">{empty ? t("用完") : `×${spell.count}`}</span>
         {callout && !selected && <span className={"ds-spell-flag is-" + callout.tone}>{callout.label}</span>}
-        {selected && !empty && <span className="ds-spell-again">再点施放</span>}
+        {selected && !empty && <span className="ds-spell-again">{t("再点施放")}</span>}
       </button>
     </li>
   );
@@ -708,6 +752,7 @@ function SpellCard({ spell, selected, disabled, callout, onHover, onTap }) {
  * ------------------------------------------------------------------------- */
 
 function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIndex, targetableSpells, onNavigate, onToggleLock, onQuickSteal, onClose }) {
+  const { t, tx, cardNameById } = useI18n();
   const closeBtnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => closeBtnRef.current?.focus({ preventScroll: true }));
@@ -728,6 +773,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
     number: entry.id,
     description: "",
   });
+  const fullName = cardNameById(fullCard.id, fullCard.name);
   const variant = entry.variant === "alt" ? "alt" : "normal";
   const exp = Number(bookState?.cardExp?.[String(entry.id)]) || 0;
   const primary = getPrimaryAffixView(fullCard, { exp, hasAltArt: variant === "alt" });
@@ -735,7 +781,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
   const pouchIndex = entry.pouchIndex;
   const isLocked = isPouch && chosenPouchIndex === pouchIndex;
   const many = items.length > 1;
-  const sourceTag = source === "pouch" ? "对手卡页" : source === "loot" ? "本场战利品" : "Book! 出战武装";
+  const sourceTag = source === "pouch" ? t("对手卡页") : source === "loot" ? t("本场战利品") : t("Book! 出战武装");
   const go = (d) => {
     playClick();
     onNavigate((safeIdx + d + items.length) % items.length);
@@ -746,7 +792,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
       className="ds-zoom-veil"
       role="dialog"
       aria-modal="true"
-      aria-label={`放大查看卡牌：${fullCard.name}`}
+      aria-label={t("放大查看卡牌：{name}", { name: fullName })}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           playClick();
@@ -772,14 +818,14 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
             }}
           >
             <ZoomOut size={15} aria-hidden="true" />
-            <span>返回对决</span>
+            <span>{t("返回对决")}</span>
           </button>
         </header>
 
         <div className="ds-zoom-body">
           <div className="ds-zoom-card">
             {many && (
-              <button type="button" className="ds-zoom-nav is-prev" aria-label="上一张" onClick={() => go(-1)}>
+              <button type="button" className="ds-zoom-nav is-prev" aria-label={t("上一张")} onClick={() => go(-1)}>
                 <ChevronLeft size={22} aria-hidden="true" />
               </button>
             )}
@@ -787,7 +833,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
               className="ds-zoom-face"
               role="button"
               tabIndex={0}
-              aria-label="点击卡牌返回对决"
+              aria-label={t("点击卡牌返回对决")}
               onClick={() => {
                 playClick();
                 onClose();
@@ -803,7 +849,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
               <CardFace card={fullCard} variant={variant} tilt showcase />
             </div>
             {many && (
-              <button type="button" className="ds-zoom-nav is-next" aria-label="下一张" onClick={() => go(1)}>
+              <button type="button" className="ds-zoom-nav is-next" aria-label={t("下一张")} onClick={() => go(1)}>
                 <ChevronRight size={22} aria-hidden="true" />
               </button>
             )}
@@ -813,20 +859,22 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
             <div className="ds-zoom-head">
               <span className="ds-zoom-num">№ {fullCard.number || fullCard.id}</span>
               <span className="ds-zoom-rank" data-rank={rankKey(fullCard.rank || entry.rank)}>
-                {rankKey(fullCard.rank || entry.rank)} 级
+                {t("{rank} 级", { rank: rankKey(fullCard.rank || entry.rank) })}
               </span>
-              {variant === "alt" && <span className="ds-zoom-alt">全幅异画</span>}
+              {variant === "alt" && <span className="ds-zoom-alt">{t("全幅异画")}</span>}
             </div>
-            <h3 className="ds-zoom-name">{fullCard.name}</h3>
+            <h3 className="ds-zoom-name">{fullName}</h3>
             {isPouch && (
               <p className={"ds-zoom-dex " + (entry.isNew ? "is-new" : "is-owned")}>
-                {entry.isNew ? "图鉴未收录 · 抢到即解锁" : `图鉴已收录 · 持有 ×${Math.max(1, Number(entry.ownedCopies) || 1)}`}
+                {entry.isNew
+                  ? t("图鉴未收录 · 抢到即解锁")
+                  : t("图鉴已收录 · 持有 ×{count}", { count: Math.max(1, Number(entry.ownedCopies) || 1) })}
               </p>
             )}
             {primary?.effectLine && (
               <div className="ds-zoom-effect">
-                <small>Book! 出战效果</small>
-                <p><CoinText text={primary.effectLine} /></p>
+                <small>{t("Book! 出战效果")}</small>
+                <p><CoinText text={tx(primary.effectLine)} /></p>
               </div>
             )}
             {isPouch && canAct && castsLeft > 0 && targetableSpells.length > 0 && (
@@ -840,12 +888,12 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
                   }}
                 >
                   <Crosshair size={15} aria-hidden="true" />
-                  {isLocked ? "已设为目标（取消）" : "设为偷取目标"}
+                  {isLocked ? t("已设为目标（取消）") : t("设为偷取目标")}
                 </button>
                 {targetableSpells.map((sp) => (
                   <button key={sp.id} type="button" className="gi-btn gi-btn--coral ds-zoom-steal" onClick={() => onQuickSteal(sp, pouchIndex)}>
                     <SpellGroupGlyph group="steal" size={15} />
-                    <span>用「{sp.name}」偷走</span>
+                    <span>{t("用「{name}」偷走", { name: cardNameById(sp.id, sp.name) })}</span>
                     <em>×{sp.count}</em>
                   </button>
                 ))}
@@ -855,7 +903,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
         </div>
 
         {many && (
-          <div className="ds-zoom-dots" role="tablist" aria-label="切换卡牌">
+          <div className="ds-zoom-dots" role="tablist" aria-label={t("切换卡牌")}>
             {items.map((it, idx) => (
               <button
                 key={`${it.id}-${idx}`}
@@ -867,7 +915,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
                   playClick();
                   onNavigate(idx);
                 }}
-                aria-label={`查看 ${it.name || it.id}`}
+                aria-label={t("查看 {name}", { name: cardNameById(it.id, it.name || it.id) })}
               />
             ))}
           </div>
@@ -881,26 +929,28 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
  * Outcome
  * ------------------------------------------------------------------------- */
 
-function OutcomeCard({ outcome, portraitKey, foeName, onClose }) {
+function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onClose }) {
+  const { t, tx } = useI18n();
   const btnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(raf);
   }, []);
   const meta = OUTCOMES[outcome?.result] || OUTCOMES.left;
+  const metaTitle = t(meta.title);
   const coins = Math.max(0, Number(outcome?.coins) || 0);
   const cards = Array.isArray(outcome?.cards) ? outcome.cards : [];
   const lost = Math.max(0, Number(outcome?.walletLost) || 0);
   const nothing = coins <= 0 && cards.length === 0;
-  const text = nothing && outcome?.result === "escaped" ? "你成功脱身了。" : cleanText(outcome?.text || meta.sub);
+  const text = nothing && outcome?.result === "escaped" ? t("你成功脱身了。") : tx(cleanText(outcome?.text || meta.sub));
 
   return (
-    <div className="ds-outcome-veil" role="dialog" aria-modal="true" aria-label={`对决结束：${meta.title}`}>
+    <div className="ds-outcome-veil" role="dialog" aria-modal="true" aria-label={t("对决结束：{title}", { title: metaTitle })}>
       <div className={"ds-outcome gi-paper is-" + meta.tone}>
         <div className="ds-outcome-portrait">
-          <FoePortrait portraitKey={portraitKey} mood={meta.mood} title={`${foeName}的头像`} />
+          <FoePortrait portraitKey={portraitKey} mood={meta.mood} title={t("{name}的头像", { name: tx(foeName) })} />
         </div>
-        <span className="ds-outcome-stamp">{meta.title}</span>
+        <span className="ds-outcome-stamp">{metaTitle}</span>
         <p className="ds-outcome-text">
           <CoinText text={text} />
         </p>
@@ -913,14 +963,19 @@ function OutcomeCard({ outcome, portraitKey, foeName, onClose }) {
           {cards.map((c, i) => (
             <span key={`${c.id}-${i}`} className="ds-gain-card" style={{ "--i": i }} data-rank={rankKey(c.rank)}>
               <Art id={c.id} variant={c.variant} />
-              {c.variant === "alt" && <i>全幅</i>}
+              {c.variant === "alt" && <i>{t("全幅")}</i>}
             </span>
           ))}
-          {nothing && <span className="ds-gain-none">这一场没带走战利品</span>}
+          {nothing && <span className="ds-gain-none">{t("这一场没带走战利品")}</span>}
         </div>
         {lost > 0 && (
           <p className="ds-outcome-lost">
-            途中被顺走 <Coins value={lost} size="xs" />
+            {t("途中被顺走")} <Coins value={lost} size="xs" />
+          </p>
+        )}
+        {keptPresetName && (
+          <p className="ds-outcome-kept">
+            {t("已继续保持日常页「{name}」运转", { name: tx(keptPresetName) })}
           </p>
         )}
         <button
@@ -932,7 +987,7 @@ function OutcomeCard({ outcome, portraitKey, foeName, onClose }) {
             onClose?.();
           }}
         >
-          {nothing ? "离开" : "收下战利品"}
+          {nothing ? t("离开") : t("收下战利品")}
         </button>
       </div>
     </div>
@@ -944,6 +999,7 @@ function OutcomeCard({ outcome, portraitKey, foeName, onClose }) {
  * ------------------------------------------------------------------------- */
 
 export default function BattleStage({ battle, byId, coins = null, bookState = null, onAction, onClose }) {
+  const { t, tx, lang, cardNameById } = useI18n();
   const [view, setView] = useState(battle || null);
   const [phase, setPhase] = useState("idle"); // idle | pending | playing | ended
   const [lines, setLines] = useState([]);
@@ -1226,10 +1282,10 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
         break;
     }
     if (RE.silent.test(line.text || "")) {
-      pushFloater("无声 +0", "silent");
+      pushFloater(t("无声 +0"), "silent");
     }
     if (foe || me) setFx((f) => ({ foe, me, key: f.key + 1 }));
-  }, [phase, index, lines, pushFloater]);
+  }, [phase, index, lines, pushFloater, t]);
 
   /* Alert floaters on the portrait (replaces legacy 气势 floaters). */
   useEffect(() => {
@@ -1240,10 +1296,10 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
     if (prev == null || prev === cur) return;
     const d = cur - prev;
     const cap = Math.max(1, Number(view.maxAlert) || 3);
-    if (d > 0 && cur >= cap) pushFloater("破绽露出！", "exposed");
-    else if (d > 0) pushFloater(`警戒 +${d}`, "alert-up");
-    else pushFloater(`警戒 ${d}`, "alert-down");
-  }, [view?.alert, view?.maxAlert, pushFloater]);
+    if (d > 0 && cur >= cap) pushFloater(t("破绽露出！"), "exposed");
+    else if (d > 0) pushFloater(t("警戒 +{d}", { d }), "alert-up");
+    else pushFloater(t("警戒 {d}", { d }), "alert-down");
+  }, [view?.alert, view?.maxAlert, pushFloater, t]);
 
   /* Keyboard: zoom first, then selection, then the stage. */
   useEffect(() => {
@@ -1300,7 +1356,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       startPlayback(nextLines, pending);
     } catch (err) {
       actingRef.current = false;
-      setError(err?.message || "咒语受阻，请稍后再试。");
+      setError(err?.message ? tx(err.message) : t("咒语受阻，请稍后再试。"));
       playLockedTap();
       setPhase("idle");
     }
@@ -1401,7 +1457,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
   const lastCardLeft = pouchCards.length === 1;
 
   const alertPreview = canAct
-    ? computeAlertPreview({ spell: previewSpell, hoverAction, view, maxAlert, exposed, stunned })
+    ? computeAlertPreview({ spell: previewSpell, hoverAction, view, maxAlert, exposed, stunned, t })
     : null;
 
   let foeMood = "idle";
@@ -1417,36 +1473,41 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
 
   let hint = "";
   if (nudge) hint = nudge;
-  else if (view.canPass) hint = "模型王加持：还能再打 1 张咒语，或结束本拍。";
-  else if (hasReflectReady) hint = "破绽已露！打出「反射」即可一击反杀完胜收网！";
-  else if (lastCardLeft) hint = "对手卡页仅剩最后 1 张：偷空即可完胜并收光钱袋！";
-  else if (hasLoot && hasEscape) hint = "战利品已到手！继续贪空卡页，或打「跑」类咒语 100% 带赃脱身。";
-  else if (hiddenLeft && hasPeek && revealedCount === 0) hint = "先用「看」类咒语翻开对手卡页，再挑稀卡下手。";
-  else if (hand.length === 0) hint = "手头没有对决咒语：用「破壁/敲钱挑衅」控场，或「徒步逃跑」脱身。";
-  else hint = "点选咒语预览警戒变化 · 再点一次施放";
+  else if (view.canPass) hint = t("模型王加持：还能再打 1 张咒语，或结束本拍。");
+  else if (hasReflectReady) hint = t("破绽已露！打出「反射」即可一击反杀完胜收网！");
+  else if (lastCardLeft) hint = t("对手卡页仅剩最后 1 张：偷空即可完胜并收光钱袋！");
+  else if (hasLoot && hasEscape) hint = t("战利品已到手！继续贪空卡页，或打「跑」类咒语 100% 带赃脱身。");
+  else if (hiddenLeft && hasPeek && revealedCount === 0) hint = t("先用「看」类咒语翻开对手卡页，再挑稀卡下手。");
+  else if (hand.length === 0) hint = t("手头没有对决咒语：用「破壁/敲钱挑衅」控场，或「徒步逃跑」脱身。");
+  else hint = t("点选咒语预览警戒变化 · 再点一次施放");
 
+  const selectedName = selected ? cardNameById(selected.id, selected.name) : "";
+  const lockedCardName = lockedCard && !lockedCard.hidden ? cardNameById(lockedCard.id, lockedCard.name) : "";
   const castLabel = !selected
-    ? "选择咒语"
+    ? t("选择咒语")
     : selected.count <= 0
-      ? "已用完"
+      ? t("已用完")
       : isReflectSpell(selected, view) && exposed && !stunned
-        ? `反杀「${selected.name}」`
+        ? t("反杀「{name}」", { name: selectedName })
         : targeting && lockedCard && !lockedCard.hidden
-          ? `偷走「${lockedCard.name}」`
-          : `施放「${selected.name}」`;
+          ? t("偷走「{name}」", { name: lockedCardName })
+          : t("施放「{name}」", { name: selectedName });
   const castDisabled = !canAct || !selected || selected.count <= 0 || castsLeft <= 0;
 
   const strikeIsBreak = Boolean(view.npcStatus?.wall);
   const strikeWillExpose = !strikeIsBreak && alertVal === maxAlert - 1;
-  const strikeLabel = strikeIsBreak ? "破壁奇袭" : "敲钱挑衅";
-  const strikeSub = strikeIsBreak ? "碎壁+震晕" : strikeWillExpose ? "→ 逼出破绽!" : "撞钱+警戒";
+  const strikeLabel = strikeIsBreak ? t("破壁奇袭") : t("敲钱挑衅");
+  const strikeSub = strikeIsBreak ? t("碎壁+震晕") : strikeWillExpose ? t("→ 逼出破绽!") : t("撞钱+警戒");
 
   function spellCallout(s) {
-    if (exposed && !stunned && isReflectSpell(s, view)) return { label: "反杀！", tone: "kill" };
-    if (lastCardLeft && POUCH_SWEEP_STEAL_IDS.has(String(s.id))) return { label: "洗劫完胜", tone: "sweep" };
-    if (s.group === "escape" && hasLoot) return { label: "带赃跑", tone: "escape" };
+    if (exposed && !stunned && isReflectSpell(s, view)) return { label: t("反杀！"), tone: "kill" };
+    if (lastCardLeft && POUCH_SWEEP_STEAL_IDS.has(String(s.id))) return { label: t("洗劫完胜"), tone: "sweep" };
+    if (s.group === "escape" && hasLoot) return { label: t("带赃跑"), tone: "escape" };
     return null;
   }
+
+  const localizedFoeName = tx(view.name || "");
+  const localizedFoeTitle = tx(view.title || "");
 
   return (
     <div
@@ -1462,7 +1523,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       style={{ "--foe-accent": foeAccent(view.portraitKey) }}
       role="dialog"
       aria-modal="true"
-      aria-label={`猎人咒语对决 · ${view.name}`}
+      aria-label={t("猎人咒语对决 · {name}", { name: localizedFoeName })}
     >
       <div className="ds-backdrop" aria-hidden="true" />
       <div className="ds-vignette" key={`v-${fx.me === "hit" || fx.me === "reflect" ? fx.key : "s"}`} aria-hidden="true" />
@@ -1477,13 +1538,13 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             playClick();
             onClose?.();
           }}
-          aria-label={phase === "ended" ? "离开对决" : "暂离对决（可在商店旅途条继续）"}
+          aria-label={phase === "ended" ? t("离开对决") : t("暂离对决（可在商店旅途条继续）")}
         >
           <X size={16} aria-hidden="true" />
-          <span>{phase === "ended" ? "离开" : "暂离"}</span>
+          <span>{phase === "ended" ? t("离开") : t("暂离")}</span>
         </button>
-        <div className="ds-turn" aria-label={`第 ${turn} / ${maxTurns} 拍`}>
-          <span className="ds-turn-title">猎人偷卡博弈</span>
+        <div className="ds-turn" aria-label={t("第 {turn} / {max} 拍", { turn, max: maxTurns })}>
+          <span className="ds-turn-title">{t("猎人偷卡博弈")}</span>
           <span className="ds-turn-track">
             <span className="ds-turn-pips" aria-hidden="true">
               {Array.from({ length: maxTurns }, (_, i) => (
@@ -1492,18 +1553,18 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             </span>
             <b>
               {turn}
-              <small>/{maxTurns} 拍</small>
+              <small>{t("/{max} 拍", { max: maxTurns })}</small>
             </b>
           </span>
         </div>
-        <span className="adv-purse ds-purse" data-coin-target="pulse" aria-label={coins == null ? "钱包" : `当前金币 ${coins}`}>
+        <span className="adv-purse ds-purse" data-coin-target="pulse" aria-label={coins == null ? t("钱包") : t("当前金币 {coins}", { coins })}>
           <Coin size="sm" />
-          {coins != null && <b>{Number(coins).toLocaleString("zh-CN")}</b>}
+          {coins != null && <b>{Number(coins).toLocaleString(numLocale(lang))}</b>}
         </span>
       </header>
 
       <main className="ds-board">
-        <section className="ds-foe" aria-label={`对手 ${view.name}`}>
+        <section className="ds-foe" aria-label={t("对手 {name}", { name: localizedFoeName })}>
           <PortraitStage
             portraitKey={view.portraitKey}
             name={view.name}
@@ -1519,8 +1580,8 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           />
           <div className="ds-foe-info">
             <div className="ds-nameplate">
-              <b className="ds-foe-name">{view.name}</b>
-              <small className="ds-foe-title">{view.title}</small>
+              <b className="ds-foe-name">{localizedFoeName}</b>
+              <small className="ds-foe-title">{localizedFoeTitle}</small>
             </div>
             <AlertTrack value={alertVal} max={maxAlert} exposed={exposed} preview={alertPreview} />
             <IntentRow intent={view.intent} charging={charging} exposed={exposed} />
@@ -1544,7 +1605,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
           chosenIndex={chosenPouchIndex}
           onCardTap={onPageCardTap}
           onZoom={openPouchZoom}
-          onHiddenTap={() => setNudge("这张卡还没翻开：先打出「看」类咒语（偷窥 / 透视 / 念视）翻开卡页。")}
+          onHiddenTap={() => setNudge(t("这张卡还没翻开：先打出「看」类咒语（偷窥 / 透视 / 念视）翻开卡页。"))}
           pageRef={pageRef}
         />
 
@@ -1560,23 +1621,23 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
         />
       </main>
 
-      <footer className="ds-dock" aria-label="你的行动">
+      <footer className="ds-dock" aria-label={t("你的行动")}>
         <div className={"ds-info" + (previewSpell ? " is-" + (previewSpell.group || "steal") : " is-hint")}>
           {previewSpell ? (
             <div className="ds-info-copy">
               <div className="ds-info-head">
-                <span className="ds-info-verb">{GROUP_LABEL[previewSpell.group] || "咒"}</span>
-                <b className="ds-info-name">{previewSpell.name}</b>
+                <span className="ds-info-verb">{t(GROUP_LABEL[previewSpell.group] || "咒")}</span>
+                <b className="ds-info-name">{cardNameById(previewSpell.id, previewSpell.name)}</b>
                 <span className="ds-info-rank" data-rank={rankKey(previewSpell.rank)}>
                   {rankKey(previewSpell.rank)}
                 </span>
-                <span className="ds-info-count">{previewSpell.count > 0 ? `×${previewSpell.count}` : "已用完"}</span>
+                <span className="ds-info-count">{previewSpell.count > 0 ? `×${previewSpell.count}` : t("已用完")}</span>
               </div>
-              <p className="ds-info-text"><CoinText text={previewSpell.text || GROUP_FULL_LABEL[previewSpell.group] || ""} /></p>
+              <p className="ds-info-text"><CoinText text={previewSpell.text ? tx(previewSpell.text) : t(GROUP_FULL_LABEL[previewSpell.group] || "")} /></p>
               {previewSpell === selected && targeting && (
                 <p className="ds-info-target">
                   <Crosshair size={12} aria-hidden="true" />
-                  {lockedCard && !lockedCard.hidden ? `目标：${lockedCard.name}` : "可在上方卡页点选目标"}
+                  {lockedCard && !lockedCard.hidden ? t("目标：{name}", { name: lockedCardName }) : t("可在上方卡页点选目标")}
                 </p>
               )}
             </div>
@@ -1590,7 +1651,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
         </div>
 
         {(hand.length > 8 || castsLeft > 1) && (
-          <div className="ds-filter" role="tablist" aria-label="按用途筛选咒语">
+          <div className="ds-filter" role="tablist" aria-label={t("按用途筛选咒语")}>
             {hand.length > 8 &&
               ["all", ...GROUP_KEYS]
                 .filter((g) => g === "all" || (groupCounts[g] || 0) > 0)
@@ -1606,16 +1667,16 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
                       setFilter(g);
                     }}
                   >
-                    {g === "all" ? "全部" : GROUP_LABEL[g]}
+                    {g === "all" ? t("全部") : t(GROUP_LABEL[g])}
                     <b>{groupCounts[g]}</b>
                   </button>
                 ))}
-            {castsLeft > 1 && <span className="ds-casts">本拍可打 {castsLeft} 张</span>}
+            {castsLeft > 1 && <span className="ds-casts">{t("本拍可打 {count} 张", { count: castsLeft })}</span>}
           </div>
         )}
 
         {hand.length > 0 ? (
-          <ul className="ds-hand" ref={handRef} onWheel={onHandWheel} aria-label="对决手牌">
+          <ul className="ds-hand" ref={handRef} onWheel={onHandWheel} aria-label={t("对决手牌")}>
             {shownHand.map((s) => (
               <SpellCard
                 key={s.id}
@@ -1642,8 +1703,8 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             onClick={() => simple("strike")}
             title={
               strikeIsBreak
-                ? "免费基础动作：一拳砸碎对手防壁并震晕 1 回合"
-                : "免费基础动作：敲落 8–12 金币并挑衅对手（警戒 +1，可用于逼出 3/3 破绽）"
+                ? t("免费基础动作：一拳砸碎对手防壁并震晕 1 回合")
+                : t("免费基础动作：敲落 8–12 金币并挑衅对手（警戒 +1，可用于逼出 3/3 破绽）")
             }
           >
             <Swords size={17} aria-hidden="true" />
@@ -1655,10 +1716,10 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             className={"gi-btn gi-btn--paper ds-act ds-flee" + (fleePct >= 100 ? " is-sure" : "")}
             disabled={!canAct}
             onClick={() => simple("flee")}
-            title="徒步脱身保留全部战利品（0 警戒松懈时 +15%）；失败会被对手反抢（「跑」类咒语 100% 必成）"
+            title={t("徒步脱身保留全部战利品（0 警戒松懈时 +15%）；失败会被对手反抢（「跑」类咒语 100% 必成）")}
           >
             <IntentGlyph kind="leave" size={17} />
-            <span>{fleePct >= 100 ? "安全脱身" : "徒步逃跑"}</span>
+            <span>{fleePct >= 100 ? t("安全脱身") : t("徒步逃跑")}</span>
             <b>{fleePct}%</b>
           </button>
           {Number(view.player?.bowArrows) > 0 && (
@@ -1667,15 +1728,15 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
               className="gi-btn gi-btn--sea ds-act ds-bow"
               disabled={!canAct}
               onClick={() => simple("bow_arrow")}
-              title="消耗 1 支挫折之弓箭矢，放逐对手直接完胜收光钱袋"
+              title={t("消耗 1 支挫折之弓箭矢，放逐对手直接完胜收光钱袋")}
             >
-              <span>挫折之箭</span>
+              <span>{t("挫折之箭")}</span>
               <b>×{view.player.bowArrows}</b>
             </button>
           )}
           {view.canPass && (
             <button type="button" className="gi-btn gi-btn--ghost ds-act ds-pass" disabled={!canAct} onClick={() => simple("pass")}>
-              结束本拍
+              {t("结束本拍")}
             </button>
           )}
         </div>
@@ -1698,7 +1759,17 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
       )}
 
       {phase === "ended" && outcome && (
-        <OutcomeCard outcome={outcome} portraitKey={view.portraitKey} foeName={view.name} onClose={onClose} />
+        <OutcomeCard
+          outcome={outcome}
+          portraitKey={view.portraitKey}
+          foeName={view.name}
+          keptPresetName={
+            view.duelPresetId && bookState?.activePresetId && view.duelPresetId !== bookState.activePresetId
+              ? bookState.presets?.[bookState.activePresetId]?.name || null
+              : null
+          }
+          onClose={onClose}
+        />
       )}
     </div>
   );

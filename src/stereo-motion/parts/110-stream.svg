@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 250 360" width="1024" height="1474" preserveAspectRatio="none">
+<defs>
+<linearGradient id="paletteGold" x1="0" y1=".2" x2=".42" y2="1">
+<stop offset="0" stop-color="#fff8ce" stop-opacity="1"/>
+<stop offset="0.25" stop-color="#ffc63a" stop-opacity="1"/>
+<stop offset="0.5" stop-color="#fff6a4" stop-opacity="1"/>
+<stop offset="0.75" stop-color="#f49525" stop-opacity="1"/>
+<stop offset="1" stop-color="#c75314" stop-opacity="1"/>
+</linearGradient>
+</defs>
+<path d="M-4 258Q68 334 257 226Q184 293 53 308L-9 294Z" fill="url(#paletteGold)" stroke="none" stroke-width="1" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+<path d="M-1 296Q127 355 260 232Q145 373 -6 318Z" fill="#e84345" stroke="none" stroke-width="1" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</svg>

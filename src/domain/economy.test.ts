@@ -1,15 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import type { BookPipelineResult } from "./book-pipeline.ts";
-import { normalizeEconomy, fundReturns, payReturn, payProduction, previewWidgetCoins, productionDepth, stampRuby } from "./economy.ts";
+import { normalizeEconomy, fundReturns, payReturn, previewWidgetCoins, settleWidgetCoins, stampRuby } from "./economy.ts";
 import { prepareBookState } from "../adventure-actions.js";
-
-function pipe(ids: string[], disabled = "") {
-  return {
-    slots: ids.map(cardId => ({ cardId, active: cardId !== disabled })),
-    auraLinks: ids.slice(1).map((toCardId, i) => ({ fromCardId: ids[i], toCardId })),
-  } as unknown as BookPipelineResult;
-}
 
 test("the starting allowance is granted once and an exhausted book stays exhausted on reload", () => {
   const book = prepareBookState(null).bookState;
@@ -39,25 +31,32 @@ test("a premium purchase cannot subsidize hundreds of subsequent basic packs", (
   assert.deepEqual(stampRuby(book, 3), { added: 3, voucher: true, stamps: 1 });
 });
 
-test("only active chains that reach a producer earn the threshold bonus", () => {
-  assert.equal(productionDepth(pipe(["048", "001", "022"])), 2);
-  assert.equal(productionDepth(pipe(["048", "001", "022"], "001")), 0);
-  assert.equal(productionDepth(pipe(["048", "001", "076"])), 0);
-  assert.equal(productionDepth(pipe(["081", "048", "001", "074", "022"])), 3);
+test("timed producers pay 100% WYSIWYG with zero hidden smoothing while 076/089 honor the return ledger", () => {
+  const book = { economy: normalizeEconomy() };
+  const snapshot = structuredClone(book);
+
+  // Timed & active producers always receive full face value regardless of payout size
+  for (const id of ["022", "006", "008", "009", "046", "069", "078", "093", "097", "099", "585", "056", "015", "020", "060"]) {
+    assert.equal(previewWidgetCoins(book, id, 600), 600);
+    assert.equal(settleWidgetCoins(book, id, 600), 600);
+  }
+  assert.deepEqual(book, snapshot);
+
+  // Rebate widgets (076/089) draw from the shared paid-pack return pool (25 initial)
+  assert.equal(previewWidgetCoins(book, "089", 100), 25);
+  assert.equal(previewWidgetCoins(book, "076", 100), 25);
+  assert.deepEqual(book, snapshot);
+  assert.equal(settleWidgetCoins(book, "089", 100), 25);
+  assert.equal(book.economy.availableCents, 0);
 });
 
-test("the production curve is shared, split-neutral and recovers over time", () => {
-  const plain = pipe(["022"]), linked = pipe(["048", "001", "022"]);
-  const a = { economy: normalizeEconomy() }, b = { economy: normalizeEconomy() };
-  const now = 100000;
-  const total = payProduction(a, 1200, now, plain);
-  assert.ok(total < 1200 && total > 165);
-  assert.ok(payProduction({}, 1200, now, linked) > total);
-  const split = [13, 165, 490, 532].reduce((n, v) => n + payProduction(b, v, now, plain), 0);
-  assert.equal(split, total);
-  const snapshot = structuredClone(a);
-  assert.ok(previewWidgetCoins(a, "022", 100, now, plain) < 100);
-  assert.equal(previewWidgetCoins(a, "089", 100, now, plain), 25);
-  assert.deepEqual(a, snapshot);
-  assert.equal(payProduction(a, 100, now + 3600000, plain), 100);
+test("normalizeEconomy safely ignores legacy recentOutput/lastOutputAt fields from older saves", () => {
+  const normalized = normalizeEconomy({
+    availableCents: 1200,
+    rubySpend: 40,
+    stamps: 3,
+    recentOutput: 9999,
+    lastOutputAt: 123456,
+  } as never);
+  assert.deepEqual(normalized, { availableCents: 1200, rubySpend: 40, stamps: 3 });
 });

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-22 -24 44 48" width="176" height="192" preserveAspectRatio="none">
+<g transform="translate(0 0)" opacity="1">
+<ellipse cx="0" cy="0" rx="19" ry="19" fill="#b55138" stroke="#802243" stroke-width="1" opacity="1"/>
+<ellipse cx="0" cy="-3" rx="19" ry="19" fill="#ffa650" stroke="#a04038" stroke-width="1" opacity="1"/>
+<ellipse cx="0" cy="-4" rx="16" ry="16" fill="#ff7b99" stroke="none" stroke-width="1" opacity="1"/>
+<g transform="translate(11 -4) rotate(0) scale(0.82)" opacity="1">
+<path d="M-2 1L2 -1" fill="none" stroke="#ab2150" stroke-width="2.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(5.501881820567771 5.52519272416605) rotate(24) scale(0.82)" opacity="1">
+<path d="M-2 1L2 -1" fill="none" stroke="#fffba5" stroke-width="2.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-5.496235715001066 5.528451761180655) rotate(48) scale(0.82)" opacity="1">
+<path d="M-2 1L2 -1" fill="none" stroke="#ab2150" stroke-width="2.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-10.99999806818953 -3.993480810893906) rotate(72) scale(0.82)" opacity="1">
+<path d="M-2 1L2 -1" fill="none" stroke="#fffba5" stroke-width="2.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(-5.507525993663039 -13.52193034153926) rotate(96) scale(0.82)" opacity="1">
+<path d="M-2 1L2 -1" fill="none" stroke="#ab2150" stroke-width="2.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(5.49058767894605 -13.531707451438374) rotate(120) scale(0.82)" opacity="1">
+<path d="M-2 1L2 -1" fill="none" stroke="#fffba5" stroke-width="2.4" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+<g transform="translate(1 -5) rotate(0) scale(0.7)" opacity="1">
+<path d="M0 -10Q.9 -1.2 7 0Q1.1 1 0 10Q-1 1.2 -7 0Q-1 -1 0 -10Z" fill="#ffeda6" stroke="none" stroke-width="1" opacity="1" stroke-linejoin="round" stroke-linecap="round" fill-rule="evenodd"/>
+</g>
+</g>
+</svg>

@@ -3,8 +3,8 @@
  *
  * Only 7 auxiliary sub-affixes exist, exclusively at A / S / SS ranks:
  *  - expand   扩容: A 半页 | S 不占页 | SS 不占页且 Book! 容量 +1 页
- *  - amplify  增幅: 主效果与 Buff +10% / +25% / +50%
- *  - haste    迅捷: 产出或冷却速度 +20% / +35% / +50%
+ *  - amplify  增幅: 主效果与 Buff +10% / +18% / +28%
+ *  - haste    迅捷: 产出或冷却速度 +15% / +25% / +35%
  *  - capacity 丰饶: 储存格数或次数上限 +1 / +2 / +3
  *  - insight  悟性: 成长与孵化效率 +50% / +75% / ×2
  *  - wander   旅运: 每次触发额外推进 +5 / +10 / +18 旅途事件进度
@@ -63,8 +63,8 @@ export const SUB_AFFIX_DEFS = Object.freeze({
     weight: 16,
     values: {
       A: 0.1,
-      S: 0.25,
-      SS: 0.5,
+      S: 0.18,
+      SS: 0.28,
     },
     text: (v) => `效果强度 +${Math.round(v * 100)}%`,
     detail: (v) => `这张卡的效果数值提升 +${Math.round(v * 100)}%`,
@@ -75,9 +75,9 @@ export const SUB_AFFIX_DEFS = Object.freeze({
     name: "迅捷",
     weight: 16,
     values: {
-      A: 0.2,
-      S: 0.35,
-      SS: 0.5,
+      A: 0.15,
+      S: 0.25,
+      SS: 0.35,
     },
     text: (v) => `产出更快 +${Math.round(v * 100)}%`,
     detail: (v) => `这张卡的产出与冷却速度加快 +${Math.round(v * 100)}%`,
@@ -273,15 +273,20 @@ export function normalizeCardAffixStateV5(
     .sort((a, b) => subAffixRankOrder(b.rank) - subAffixRankOrder(a.rank) || a.id.localeCompare(b.id));
 
   const slots = maxSubAffixSlots(hasAltArt);
+  const hasExplicitEquipped = Array.isArray(raw?.equipped);
+  const hadRawEquipped = hasExplicitEquipped && raw!.equipped!.length > 0;
   const equipped: SubAffixId[] = [];
-  if (Array.isArray(raw?.equipped)) {
-    for (const id of raw.equipped) {
+  if (hasExplicitEquipped) {
+    for (const id of raw!.equipped!) {
       if (isSubAffixId(String(id)) && map.has(id as SubAffixId) && !equipped.includes(id as SubAffixId) && equipped.length < slots) {
         equipped.push(id as SubAffixId);
       }
     }
   }
-  if (equipped.length === 0) {
+  // Auto-equip up to `slots` only when `equipped` was omitted (legacy/partial state)
+  // or when every previously equipped ID became invalid/removed. Preserve an explicit
+  // empty `equipped: []` so unequipping the last affix never snaps everything back on.
+  if (equipped.length === 0 && (!hasExplicitEquipped || hadRawEquipped)) {
     for (const item of unlocked) {
       if (equipped.length >= slots) break;
       equipped.push(item.id);
@@ -337,6 +342,15 @@ export function toggleEquippedSubAffixV5(
   }
   if (state.equipped.length < slots) {
     return [...state.equipped, id];
+  }
+  // When swapping on a multi-slot (2-slot) card, avoid evicting "expand" if a
+  // non-expand slot is available; otherwise swapping a secondary affix on a full
+  // Book! deck drops page capacity and trips BOOK_OVER_CAPACITY.
+  if (slots > 1 && state.equipped[0] === "expand") {
+    const dropIdx = state.equipped.findIndex((x) => x !== "expand");
+    if (dropIdx >= 0) {
+      return [...state.equipped.filter((_, idx) => idx !== dropIdx), id];
+    }
   }
   return [...state.equipped.slice(1), id];
 }

@@ -454,14 +454,19 @@
     linear-gradient(90deg, transparent calc(100% - 20px), var(--paper-2) calc(100% - 20px)),
     var(--paper);
   box-shadow: -4px 4px 0 -1px var(--paper-2), -4px 4px 0 0.5px var(--ink-900), -8px 8px 0 -1px var(--paper-3), -8px 8px 0 0.5px var(--ink-900);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sun-deep) transparent;
 }
 .gb-battle > :not(.gb-page-decor) { position: relative; }
 
 .gb-battle-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .gb-title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -485,6 +490,16 @@
   margin: 2px 0 0;
   font: 400 13px/1.2 var(--font-display);
   color: var(--ink-soft);
+}
+.gb-cap-notice {
+  margin: 0 2px;
+  padding: 6px 12px;
+  border-radius: var(--r-md);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  font: 400 13px/1.3 var(--font-display);
+  box-shadow: var(--pop-1);
 }
 
 /* Page meter: 页数 · beads (half pages fill halfway) · used/cap */
@@ -584,6 +599,16 @@
   background: var(--leaf);
   box-shadow: 0 0 0 1.5px var(--ink-900);
 }
+.gb-preset-duel {
+  flex: none;
+  padding: 1px 5px;
+  border: 1px solid var(--ink-900);
+  border-radius: var(--r-pill);
+  background: var(--coral);
+  color: var(--ink-900);
+  font: 700 10px/1.2 var(--font-body);
+  font-style: normal;
+}
 .gb-preset-edit {
   flex: none;
   display: grid;
@@ -632,7 +657,7 @@
 .gb-tray {
   --tray-felt: var(--night-800);
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 220px;
   display: flex;
   padding: 12px 10px 6px;
   border-radius: var(--r-lg);
@@ -650,7 +675,7 @@
 .gb-tray.is-armed { box-shadow: inset 0 0 0 3px var(--sun-deep), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 4px 0 rgba(22, 19, 46, 0.35); }
 .gb-tray.is-target { box-shadow: inset 0 0 0 3px var(--sun), inset 0 6px 0 rgba(10, 6, 34, 0.35), 0 0 0 3px var(--sun), 0 4px 0 rgba(22, 19, 46, 0.35); }
 
-/* Pockets: 4 columns, up to 24 cards. Once the deck grows past three rows,
+/* Pockets: 4 columns, up to 48 cards. Once the deck grows past three rows,
    the tray scrolls internally so each sleeve keeps a readable minimum size. */
 .gb-pockets {
   flex: 1;
@@ -664,12 +689,23 @@
 }
 .gb-pockets.is-scrollable {
   align-content: start;
-  grid-template-rows: repeat(var(--rows, 3), minmax(148px, 1fr));
+  grid-template-rows: none;
+  grid-auto-rows: max-content;
   overflow-x: hidden;
   overflow-y: auto;
   padding-right: 4px;
   scrollbar-width: thin;
   scrollbar-color: var(--sun-deep) transparent;
+}
+.gb-pockets.is-scrollable .gb-pcell {
+  container-type: inline-size;
+  justify-content: flex-start;
+}
+.gb-pockets.is-scrollable .gb-pocket {
+  --card-w: 100cqw;
+}
+.gb-pockets.is-scrollable .gb-pfoot {
+  width: 100%;
 }
 .gb-pockets.is-scrollable::-webkit-scrollbar { width: 8px; }
 .gb-pockets.is-scrollable::-webkit-scrollbar-thumb {
@@ -692,7 +728,7 @@
 }
 
 .gb-pocket {
-  --card-w: min(100cqw, (100cqh - 20px) * 0.695);
+  --card-w: min(100cqw, max(44px, (100cqh - 20px) * 0.695));
   position: relative;
   width: var(--card-w);
   aspect-ratio: 2048 / 2947;
@@ -1016,7 +1052,14 @@
 }
 
 /* 030 愿望软垫 binding row */
-.gb-cushion { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gb-cushion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 62px;
+  overflow-y: auto;
+}
 .gb-cushion > small { font: 400 13px/1 var(--font-display); color: var(--ink-soft); }
 .gb-cushion-hint { font: 400 12px/1.2 var(--font-display); color: var(--ink-soft); }
 

@@ -22,7 +22,7 @@
  * ============================================================================ */
 
 import { ECONOMY } from "./domain/economy-config.ts";
-import { normalizeEconomy, payProduction, payReturn } from "./domain/economy.ts";
+import { normalizeEconomy, payReturn } from "./domain/economy.ts";
 import { islandPass } from "./island-pass.js";
 import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, STEREO_ART_PACK_ID, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, echoVoucherId, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
@@ -1205,6 +1205,7 @@ export function createEmptyBookState() {
     counters: {},
     roam: { seen: [] },
     guideClaimedSteps: [],
+    seriesRewardsClaimed: [],
     betaMigration: null,
   };
 }
@@ -1216,7 +1217,7 @@ function ensureShape(state) {
   for (const key of ["cardAffixes", "growth", "affixStacks", "cardExp", "vaults", "spellsUsed", "freePacks", "counters"]) {
     if (!isObj(state[key])) state[key] = {};
   }
-  for (const key of ["deck", "severed", "unlockedPacks", "pendingUnlocks", "shatteredLog", "guideClaimedSteps"]) {
+  for (const key of ["deck", "severed", "unlockedPacks", "pendingUnlocks", "shatteredLog", "guideClaimedSteps", "seriesRewardsClaimed"]) {
     if (!Array.isArray(state[key])) state[key] = [...blank[key]];
   }
   if (!isObj(state.stats)) state.stats = emptyStats();
@@ -1458,6 +1459,7 @@ export function normalizeBookState(raw, {
     counters,
     roam,
     guideClaimedSteps: cleanIdList(raw.guideClaimedSteps, { max: 32 }),
+    seriesRewardsClaimed: cleanIdList(raw.seriesRewardsClaimed, { max: 64 }),
     betaMigration,
   };
 
@@ -1639,6 +1641,7 @@ function layoutFor(bookState, { ownedCardIds, altCardIds, catalogById, now } = {
     slot.overflow = !resolved.active;
     slot.pageCost = resolved.pageCost;
     slot.free = resolved.pageCost === 0;
+    slot.mimicCardId = resolved.mimicCardId || null;
     if (!slot.free) slot.freeReason = null;
     // Permanent page discounts are already accounted for in the v6 layout.
     if (slot.cardId === SLIMMING_POTION_ID) slot.exclusiveSpec = {};
@@ -2032,8 +2035,7 @@ export function simulateVaultHarvest({
   let bestCardBase = 0;
   let cardSteps = 0;
   let revengeConsumed = false;
-  const v6GrudgeReady = (Number(state.widgets?.["055"]?.custom?.grudge) || 0) >= 3;
-  const revengeReady = v6GrudgeReady || (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
+  const revengeReady = hasRevengeCharge(state);
 
   const pflip = (v) => (paladin && v < 0 ? -v : v);
   const D = () => ({ base: 0, mult: 0, xmult: 1 });
@@ -2277,10 +2279,12 @@ export function simulateVaultHarvest({
   if (!previewOnly) {
     for (const s of active) if ((s.activeAffixes || []).some((a) => a.id === "quest")) quest[s.cardId] = 1;
 
-    const mods = expModsFor(active);
+    const mods = isV6 ? null : expModsFor(active);
     const claimOf = (id) => (vaultClaims || []).find((c) => c.cardId === id);
     const seen = Array.isArray(state.roam?.seen) ? state.roam.seen : [];
-    active.forEach((s, i) => {
+    // Only legacy saves use harvest counters (including coins) as EXP.
+    const harvestGrowthSlots = isV6 ? [] : active;
+    harvestGrowthSlots.forEach((s, i) => {
       const def = GROWTH_BASE[s.cardId];
       if (!def) return;
       let gain = 0;
@@ -2435,12 +2439,11 @@ export function performHarvest({
   });
   if (pipeline) {
     // API aliases share a single payout with the workbench. Pack-funded
-    // piles draw on returns; elapsed-time production uses the same curve.
+    // piles draw on returns; elapsed-time production pays full face value.
     const principal = claims.reduce((sum, c) => sum + c.amount, 0);
     const piles = claims.filter(c => c.kind === "pile").reduce((sum, c) => sum + c.amount, 0);
     const cashback = Math.round(result.totalCoins * piles / principal);
-    result.totalCoins = payReturn(state, cashback)
-      + payProduction(state, result.totalCoins - cashback, now, pipeline);
+    result.totalCoins = payReturn(state, cashback) + (result.totalCoins - cashback);
     for (const { cardId } of claims) {
       const entry = state.widgets?.[cardId];
       if (!entry) continue;
@@ -2749,16 +2752,17 @@ export function applyPackOpenToBook({
         }
       }
     }
-    if (ex.pearl && isPaid && chargeCost > 0) {
+    const pearlSpec = ex.pearl || (id === "035" && s.mimicCardId === "052" ? EXCLUSIVE_CARD_EFFECTS["052"]?.pearl : null);
+    if (pearlSpec && isPaid && chargeCost > 0) {
       state.counters[id] = (Number(state.counters[id]) || 0) + chargeCost;
-      if (state.counters[id] >= ex.pearl.every) {
-        const procs = Math.floor(state.counters[id] / ex.pearl.every);
-        state.counters[id] %= ex.pearl.every;
-        const payout = ex.pearl.coins * procs;
+      if (state.counters[id] >= pearlSpec.every) {
+        const procs = Math.floor(state.counters[id] / pearlSpec.every);
+        state.counters[id] %= pearlSpec.every;
+        const payout = pearlSpec.coins * procs;
         const paid = coins(id, payout, `${nameOf(id)} · 珍珠金币`);
         trig(id, "instant", { deltaText: paid ? `珍珠 +${paid}` : "本轮返奖已领完" });
       } else {
-        trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: ex.pearl.every, text: `${state.counters[id]}/${ex.pearl.every}` } });
+        trig(id, "instant", { deltaText: "珍珠孕育中", progress: { value: state.counters[id], max: pearlSpec.every, text: `${state.counters[id]}/${pearlSpec.every}` } });
       }
     }
     if (ex.consolation && !isFreeVoucher && a.allItems) {
@@ -2873,16 +2877,29 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
   const times = Math.max(0, Math.floor(Number(amount) || 0));
   const out = [];
   if (!times) return out;
-  const mods = expModsFor(active);
+  const isV6 = Number(state.schemaVersion) >= 6;
+  const mods = isV6 ? null : expModsFor(active);
   const nameOf = (s) => s.card?.name || s.cardId;
   const push = (s, patch) => out.push({ cardId: s.cardId, cardName: nameOf(s), kind: "exp", progress: null, leveledUp: false, newLevel: null, badge: null, deltaText: "", ...patch });
 
-  for (const s of active) {
+  // Copy-based saves keep battle counters separate from permanent growth.
+  if (isV6 && kind === "robbed" && active.some((s) => s.cardId === "055")) {
+    state.widgets ??= {};
+    const shop = state.widgets["055"] ??= { cardId: "055" };
+    shop.custom ??= {};
+    shop.custom.grudge = Math.min(5, (Number(shop.custom.grudge) || 0) + times);
+  }
+  const growthSlots = !isV6 || kind === "growthBonus" ? active : [];
+  for (const s of growthSlots) {
     const def = GROWTH_BASE[s.cardId];
     if (!def || def.auto) continue;
     let gain = 0;
-    if (kind === "growthBonus") gain = def.coinExp || def.consumable ? 0 : expAmount(s.cardId, def.track, times, mods);
-    else if (def.tracks.includes(ADVENTURE_TRACKS[kind])) gain = expAmount(s.cardId, ADVENTURE_TRACKS[kind], times, mods);
+    if (kind === "growthBonus") {
+      if (def.coinExp || def.consumable) continue;
+      gain = isV6 ? times : expAmount(s.cardId, def.track, times, mods);
+    } else if (def.tracks.includes(ADVENTURE_TRACKS[kind])) {
+      gain = expAmount(s.cardId, ADVENTURE_TRACKS[kind], times, mods);
+    }
     if (s.cardId === "089" && kind === "battleWin") gain += expAmount("089", "taxed", times, mods);
     if (gain <= 0) continue;
     const info = addExp(state, s.cardId, gain);
@@ -2905,7 +2922,7 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
   if (kind === "battleWin") {
     state.stats.battlesWon += times;
     const tax = active.find((s) => s.cardId === "089");
-    if (tax && !(state.schemaVersion >= 6)) {
+    if (tax && !isV6) {
       const rt = vaultRuntime(state, "089", active, now);
       const st = normalizeVaultState(state.vaults["089"]);
       const stored = Math.min(rt.params.maxAmount, st.stored + VAULT_DEFS["089"].onWin * times);
@@ -2917,17 +2934,18 @@ export function onAdventureEvent(bookState, { slots = null, kind, amount = 1, no
   return out;
 }
 
-/** 055 revenge spent in a battle (prefers v6 grudge meter so cardExp level is preserved!). */
+function hasRevengeCharge(state) {
+  if (Number(state.schemaVersion) >= 6) return Number(state.widgets?.["055"]?.custom?.grudge) >= 3;
+  return Number(state.cardExp?.["055"]) >= GROWTH_BASE["055"].levels[1];
+}
+
+/** Only pre-v6 saves store spendable grudge in cardExp. */
 export function consumeRevenge(bookState) {
   const state = ensureShape(bookState);
-  const w055 = state.widgets?.["055"];
-  if (w055 && Number(w055.custom?.grudge) >= 3) {
-    w055.custom = { ...(w055.custom || {}), grudge: 0 };
-    return true;
-  }
-  const ready = (Number(state.cardExp["055"]) || 0) >= GROWTH_BASE["055"].levels[1];
-  if (ready) delete state.cardExp["055"];
-  return ready;
+  if (!hasRevengeCharge(state)) return false;
+  if (Number(state.schemaVersion) >= 6) state.widgets["055"].custom.grudge = 0;
+  else delete state.cardExp["055"];
+  return true;
 }
 
 /* ---------- Deck changes & sever board ---------- */
@@ -3038,10 +3056,7 @@ function computeBattleMods(active, state) {
     }
     if (ex.stealCount) m.stealCount = Math.max(m.stealCount, ex.stealCount);
   });
-  m.revengeReady = active.some((s) => s.cardId === "055") && (
-    (Number(state.widgets?.["055"]?.custom?.grudge) || 0) >= 3 ||
-    (Number(state.cardExp?.["055"]) || 0) >= GROWTH_BASE["055"].levels[1]
-  );
+  m.revengeReady = active.some((s) => s.cardId === "055") && hasRevengeCharge(state);
   return m;
 }
 
@@ -3128,9 +3143,15 @@ export function evaluateBookDeck({
   const chance2 = Math.min(0.5, combine(miss2));
   const chance1 = Math.max(chance2, Math.min(0.95, combine(miss1)));
   const discountRate = Math.min(MAX_DISCOUNT_RATE, Math.max(0, discountPct / 100));
-  const streakSpec = active.find((s) => s.exclusiveSpec?.streak)?.exclusiveSpec?.streak || null;
-  const streakDiscount = streakSpec && state.lastPack?.id
-    ? { packId: state.lastPack.id, streak: state.lastPack.streak, pct: Math.min(streakSpec.max, streakSpec.per * (Number(state.lastPack.streak) || 0)) }
+  const streakSpecs = active
+    .map((s) => s.exclusiveSpec?.streak || (s.cardId === "035" && s.mimicCardId === "018" ? EXCLUSIVE_CARD_EFFECTS["018"]?.streak : null))
+    .filter(Boolean);
+  const streakDiscount = streakSpecs.length > 0 && state.lastPack?.id
+    ? {
+        packId: state.lastPack.id,
+        streak: state.lastPack.streak,
+        pct: streakSpecs.reduce((sum, spec) => sum + Math.min(spec.max, spec.per * (Number(state.lastPack.streak) || 0)), 0),
+      }
     : null;
 
   // Vaults + harvest preview (deterministic)

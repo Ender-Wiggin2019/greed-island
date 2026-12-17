@@ -4,6 +4,7 @@ import { SeverShearsGlyph } from "./IslandGlyphs";
 import { LockMark } from "./book/BookArt";
 import { GROWTH_DEFS, growthView } from "../book-engine";
 import { thumbURL } from "../game";
+import { useI18n } from "../i18n/react.jsx";
 import { playClick, playLockedTap } from "../utils/sound";
 import "../styles/sever.css";
 
@@ -59,6 +60,7 @@ const SeverBoard = forwardRef(function SeverBoard(
   },
   ref,
 ) {
+  const { t, cardNameById } = useI18n();
   const [picking, setPicking] = useState(false);
   const rootRef = useRef(null);
   const seen = useRef(new Set(cards));
@@ -103,7 +105,7 @@ const SeverBoard = forwardRef(function SeverBoard(
   const full = shown.length >= open;
   const g = growthView("014", sever.exp || 0);
   const maxed = sever.nextExp == null;
-  const expText = maxed ? "满级" : `${sever.exp || 0}/${sever.nextExp}`;
+  const expText = maxed ? t("满级") : `${sever.exp || 0}/${sever.nextExp}`;
   const canEdit = Boolean(onSever) && !busy;
 
   const pick = (id) => {
@@ -122,8 +124,12 @@ const SeverBoard = forwardRef(function SeverBoard(
           data-sever-slot={i}
           data-locked=""
           role="listitem"
-          aria-label={`第 ${i + 1} 剪位 · 014 升到 Lv.${i + 1}${need != null ? `（经验 ${need}）` : ""}解锁`}
-          title={need != null ? `剪缘经验 ${need} 解锁` : undefined}
+          aria-label={
+            need != null
+              ? t("第 {idx} 剪位 · 014 升到 Lv.{lv}（经验 {need}）解锁", { idx: i + 1, lv: i + 1, need })
+              : t("第 {idx} 剪位 · 014 升到 Lv.{lv} 解锁", { idx: i + 1, lv: i + 1 })
+          }
+          title={need != null ? t("剪缘经验 {need} 解锁", { need }) : undefined}
           onClick={() => playLockedTap()}
         >
           <LockMark size={compact ? 12 : 14} />
@@ -135,7 +141,7 @@ const SeverBoard = forwardRef(function SeverBoard(
     const id = shown[i];
     if (id) {
       const entry = entryById?.get(id);
-      const name = entry?.card?.name || id;
+      const name = cardNameById(id, entry?.card?.name || id);
       const isBusy = busyId === id;
       slots.push(
         <div
@@ -149,7 +155,7 @@ const SeverBoard = forwardRef(function SeverBoard(
             className="sv-card"
             disabled={!canEdit}
             onPointerDown={(e) => canEdit && onCardPointerDown?.(e, id)}
-            aria-label={`${name} · № ${entry?.card?.number || id} 已剪掉，拖出剪影板复原`}
+            aria-label={t("{name} · № {num} 已剪掉，拖出剪影板复原", { name, num: entry?.card?.number || id })}
           >
             <TornCard id={id} variant={entry?.variant} fresh={fresh.has(id)} />
             <span className="sv-no" aria-hidden="true">№ {entry?.card?.number || id}</span>
@@ -163,7 +169,7 @@ const SeverBoard = forwardRef(function SeverBoard(
               onSever?.(id, false);
             }}
           >
-            复原
+            {t("复原")}
           </button>
         </div>,
       );
@@ -181,7 +187,7 @@ const SeverBoard = forwardRef(function SeverBoard(
           className="sv-add"
           disabled={!canEdit}
           aria-expanded={picking}
-          aria-label={`第 ${i + 1} 剪位 · 选择要剪掉的卡`}
+          aria-label={t("第 {idx} 剪位 · 选择要剪掉的卡", { idx: i + 1 })}
           onClick={() => {
             playClick();
             setPicking((v) => !v);
@@ -198,18 +204,26 @@ const SeverBoard = forwardRef(function SeverBoard(
       ref={setRefs}
       className={"sv-board" + (armed ? " is-armed" : "") + (busy ? " is-busy" : "") + (compact ? " is-compact" : "")}
       data-sever-board=""
-      aria-label="断缘剪影板"
+      aria-label={t("断缘剪影板")}
     >
       <div className="sv-grid">
         <header className="sv-head">
           <span className="sv-title">
             <SeverShearsGlyph size={compact ? 15 : 17} />
-            <b>断缘剪影板</b>
+            <b>{t("断缘剪影板")}</b>
           </span>
           <span
             className={"sv-exp" + (maxed ? " is-max" : "")}
             role="img"
-            aria-label={maxed ? `断缘之剪 Lv.${sever.level} 满级` : `断缘之剪 Lv.${sever.level} · 经验 ${expText}，满后解锁第 ${open + 1} 剪位`}
+            aria-label={
+              maxed
+                ? t("断缘之剪 Lv.{lv} 满级", { lv: sever.level })
+                : t("断缘之剪 Lv.{lv} · 经验 {exp}，满后解锁第 {slot} 剪位", {
+                    lv: sever.level,
+                    exp: expText,
+                    slot: open + 1,
+                  })
+            }
           >
             <em className="sv-lv">Lv.{sever.level}</em>
             <span className="sv-bar" aria-hidden="true">
@@ -219,23 +233,23 @@ const SeverBoard = forwardRef(function SeverBoard(
           </span>
         </header>
 
-        <div className="sv-slots" role="list" aria-label={`剪位 ${shown.length}/${open}`}>
+        <div className="sv-slots" role="list" aria-label={t("剪位 {count}/{open}", { count: shown.length, open })}>
           {slots}
         </div>
 
-        <p className="sv-rule">剪掉的卡不会再从卡包里出现</p>
+        <p className="sv-rule">{t("剪掉的卡不会再从卡包里出现")}</p>
       </div>
 
       {picking && (
-        <div className="sv-picker" role="dialog" aria-label="选择要剪掉的卡">
+        <div className="sv-picker" role="dialog" aria-label={t("选择要剪掉的卡")}>
           <header className="sv-picker-head">
-            <b>{full ? "剪位已满" : "剪掉哪张？"}</b>
-            <button type="button" className="sv-picker-x" onClick={() => setPicking(false)} aria-label="收起">
+            <b>{full ? t("剪位已满") : t("剪掉哪张？")}</b>
+            <button type="button" className="sv-picker-x" onClick={() => setPicking(false)} aria-label={t("收起")}>
               <X size={14} />
             </button>
           </header>
           {candidates.length === 0 ? (
-            <p className="sv-picker-empty">还没有可剪的指定卡</p>
+            <p className="sv-picker-empty">{t("还没有可剪的指定卡")}</p>
           ) : (
             <div className="sv-picker-strip" role="list">
               {candidates.map((c) => (
@@ -246,7 +260,10 @@ const SeverBoard = forwardRef(function SeverBoard(
                   role="listitem"
                   disabled={full || !canEdit}
                   onClick={() => pick(c.id)}
-                  aria-label={`剪掉 ${c.card?.name || c.id} · № ${c.card?.number || c.id}`}
+                  aria-label={t("剪掉 {name} · № {num}", {
+                    name: cardNameById(c.id, c.card?.name || c.id),
+                    num: c.card?.number || c.id,
+                  })}
                 >
                   <img src={thumbURL(c.id, c.variant)} alt="" draggable="false" loading="lazy" />
                   <small>{c.card?.number || c.id}</small>

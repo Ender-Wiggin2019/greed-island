@@ -13,6 +13,7 @@ import {
   getPrimaryAffixView,
 } from "./widgets-engine.ts";
 import { SUB_AFFIX_IDS, describeSubAffix } from "./sub-affixes.ts";
+import { PASSIVE_DECK_CARD_IDS, isChameleonMimicableCard } from "./card-tags.ts";
 import { isGameDeckCard } from "../book-engine.js";
 import { getSpecialCardEffect } from "../game-rules.js";
 import { SPELLS } from "../spell-engine.js";
@@ -117,5 +118,19 @@ test("Layer-1 Mystery & GM Gate: Master Eggs never spoil buffs before hatch; reg
     assert.doesNotMatch(before.effectLine, /冷却|异画|容量|右邻|旅途|成长|概率|多开|9 折/, `Egg ${eggId} spoiled its buff before hatching: ${before.effectLine}`);
     const after = getPrimaryAffixView(card, { exp: 12, hatched: true })!;
     assert.match(after.effectLine, /破壳觉醒/, `Egg ${eggId} must reveal awakened buff after hatching`);
+  }
+});
+
+test("Layer-1 Chameleon Mimic Gate: PASSIVE_DECK_CARD_IDS matches PASSIVE_PRIMARY_EFFECTS 1:1 and excludes all workbench cards", () => {
+  const passiveKeys = Object.keys(PASSIVE_PRIMARY_EFFECTS).sort();
+  const taggedPassiveKeys = Array.from(PASSIVE_DECK_CARD_IDS).sort();
+  assert.deepEqual(taggedPassiveKeys, passiveKeys);
+
+  for (const id of passiveKeys) {
+    assert.equal(isChameleonMimicableCard(id), true, `Passive card ${id} must be mimicable by 035`);
+    assert.equal(WIDGET_MANIFESTS[id], undefined, `Passive card ${id} must not overlap with WIDGET_MANIFESTS`);
+  }
+  for (const id of Object.keys(WIDGET_MANIFESTS)) {
+    assert.equal(isChameleonMimicableCard(id), false, `Workbench card ${id} must NOT be mimicable by 035`);
   }
 });

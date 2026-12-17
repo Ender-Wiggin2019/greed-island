@@ -24,6 +24,8 @@ import {
   playWatchTick,
   playWaterPour,
 } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/luck-eggs.css";
 
 function todayStamp() {
@@ -75,24 +77,33 @@ const LUCK_STAGES = [
 ];
 
 function PassbookReadout({ luck = 0, visible = false }) {
+  const { t } = useI18n();
   const value = Math.max(0, Math.min(100, Math.round(Number(luck) || 0)));
   const stageIdx = LUCK_STAGES.reduce((acc, s, i) => (value >= s.at ? i : acc), 0);
   const stage = LUCK_STAGES[stageIdx];
+  const stageName = t(stage.name);
   if (!visible) {
     return (
       <div className="passbook-readout is-hidden">
         <span className="passbook-readout-icon" aria-hidden="true"><PassbookGlyph size={20} /></span>
-        <p>放进 Book! 后，存折会显示你的奇运积蓄。</p>
+        <p>{t("放进 Book! 后，存折会显示你的奇运积蓄。")}</p>
       </div>
     );
   }
   return (
-    <div className={"passbook-readout" + (value >= 100 ? " is-full" : "")} role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={value} aria-label={`奇运积蓄 ${value} / 100 · ${stage.name}`}>
+    <div
+      className={"passbook-readout" + (value >= 100 ? " is-full" : "")}
+      role="meter"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={value}
+      aria-label={t("奇运积蓄 {value} / 100 · {stage}", { value, stage: stageName })}
+    >
       <div className="passbook-readout-head">
         <span className="passbook-readout-icon" aria-hidden="true"><PassbookGlyph size={20} /></span>
         <span className="passbook-readout-title">
-          <small>奇运积蓄</small>
-          <b>{stage.name}</b>
+          <small>{t("奇运积蓄")}</small>
+          <b>{stageName}</b>
         </span>
         <span className="passbook-readout-num">
           <b>{value}</b>/100
@@ -105,7 +116,7 @@ function PassbookReadout({ luck = 0, visible = false }) {
         ))}
       </div>
       <p className="passbook-readout-note">
-        {value >= 100 ? "大吉降临 · 下次拆包必现 A 级以上或全幅异画" : "没开出大奖的每一包都会存进奇运，存满 100 即大吉降临。"}
+        {value >= 100 ? t("大吉降临 · 下次拆包必现 A 级以上或全幅异画") : t("没开出大奖的每一包都会存进奇运，存满 100 即大吉降临。")}
       </p>
     </div>
   );
@@ -175,6 +186,7 @@ export default function CardEasterEgg({
   onTriggerEasterEgg = null,
   luckVisible = false,
 }) {
+  const { t, tx } = useI18n();
   const cardId = String(card?.id || "");
   const ownsThis = Boolean(
     owned?.get(`${cardId}-normal`) > 0 || owned?.get(`${cardId}-alt`) > 0,
@@ -207,8 +219,8 @@ export default function CardEasterEgg({
       onLuckUpdated?.({ luck: res.luck, coins: res.coins });
       setFeedback(
         res.luckDelta > 0
-          ? `${customMsg}（今日奇运共鸣：+${res.luckDelta}）`
-          : `${customMsg}（奇运已达满格，下一包必现大吉）`,
+          ? t("{msg}（今日奇运共鸣：+{delta}）", { msg: customMsg, delta: res.luckDelta })
+          : t("{msg}（奇运已达满格，下一包必现大吉）", { msg: customMsg }),
       );
     } catch {
       setFeedback(customMsg);
@@ -226,7 +238,7 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <IcosahedronGlyph size={16} />
-            <span>主动秘宝 · 亲手掷出风险骰子</span>
+            <span>{t("主动秘宝 · 亲手掷出风险骰子")}</span>
           </h4>
           {diceActiveInBook && onOpenDice ? (
             <button
@@ -237,10 +249,10 @@ export default function CardEasterEgg({
                 onOpenDice();
               }}
             >
-              进入多利亚斯赌台 ↗
+              {t("进入多利亚斯赌台 ↗")}
             </button>
           ) : (
-            <small>19 大吉 / 1 大凶</small>
+            <small>{t("19 大吉 / 1 大凶")}</small>
           )}
         </div>
         {diceActiveInBook ? (
@@ -248,12 +260,14 @@ export default function CardEasterEgg({
             luck={luck}
             dice={dice}
             ownedCardIds={ownedCardIds}
+            paladinActive={Boolean(book?.hasPaladin)}
+            paladinInDeck={Boolean(Array.isArray(book?.deck) && book.deck.map(String).includes("084"))}
             luckVisible={luckVisible}
             onLuckUpdated={onLuckUpdated}
             compact
           />
         ) : (
-          <p className="egg-feedback">先将「025 风险骰子」放入 Book! 生效，即可在此或工作台进入多利亚斯赌台掷骰。</p>
+          <p className="egg-feedback">{t("先将「025 风险骰子」放入 Book! 生效，即可在此或工作台进入多利亚斯赌台掷骰。")}</p>
         )}
       </div>
     );
@@ -285,9 +299,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <PocketWatchGlyph size={16} angle={activeMood.angle} />
-            <span>趣味遗物互动 · 拨动心度计表盘</span>
+            <span>{t("趣味遗物互动 · 拨动心度计表盘")}</span>
           </h4>
-          <small>当前：{activeMood.hour} · {activeMood.label}</small>
+          <small>{t("当前：{hour} · {label}", { hour: t(activeMood.hour), label: t(activeMood.label) })}</small>
         </div>
         <div className="mood-dial-row">
           {MOODS.map((m, idx) => (
@@ -299,12 +313,12 @@ export default function CardEasterEgg({
                 setMoodIdx(idx);
                 const isCalm = idx === 0;
                 playWatchTick(isCalm);
-                setFeedback(`${m.hour} · ${m.desc}`);
+                setFeedback(`${t(m.hour)} · ${t(m.desc)}`);
               }}
             >
               <PocketWatchGlyph size={14} angle={m.angle} />
-              <span>{m.hour}</span>
-              <em>{m.label}</em>
+              <span>{t(m.hour)}</span>
+              <em>{t(m.label)}</em>
             </button>
           ))}
         </div>
@@ -320,20 +334,20 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <MermaidShellGlyph size={16} />
-            <span>遗物互动 · 聆听掌上人鱼清唱</span>
+            <span>{t("遗物互动 · 聆听掌上人鱼清唱")}</span>
           </h4>
-          <small>{claimed ? "今日已赠珠" : "听歌 +8 奇运"}</small>
+          <small>{claimed ? t("今日已赠珠") : t("听歌 +8 奇运")}</small>
         </div>
         <button
           type="button"
           className="gold-btn egg-action-btn"
           onClick={() => {
             playMermaidSong();
-            grantEggLuck("小人鱼摆动尾鳍轻声吟唱，水面浮起一颗微微发亮的祝福水珠。");
+            grantEggLuck(t("小人鱼摆动尾鳍轻声吟唱，水面浮起一颗微微发亮的祝福水珠。"));
           }}
         >
           <MermaidShellGlyph size={15} />
-          <span>轻敲玻璃缸 · 听她吟唱一曲</span>
+          <span>{t("轻敲玻璃缸 · 听她吟唱一曲")}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>
@@ -347,9 +361,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <DragonCrestGlyph size={16} />
-            <span>遗物互动 · 教掌上飞龙开口说话</span>
+            <span>{t("遗物互动 · 教掌上飞龙开口说话")}</span>
           </h4>
-          <small>驯养进度 {Math.min(5, dragonStep)} / 5</small>
+          <small>{t("驯养进度 {step} / 5", { step: Math.min(5, dragonStep) })}</small>
         </div>
         <button
           type="button"
@@ -357,7 +371,7 @@ export default function CardEasterEgg({
           onClick={() => {
             const next = Math.min(5, dragonStep + 1);
             setDragonStep(next);
-            const line = DRAGON_LINES[next - 1];
+            const line = t(DRAGON_LINES[next - 1]);
             if (next >= 5) {
               playGainMaterialize();
               grantEggLuck(line);
@@ -368,7 +382,7 @@ export default function CardEasterEgg({
           }}
         >
           <DragonCrestGlyph size={15} />
-          <span>喂食并教它发声（{Math.min(5, dragonStep)} / 5）</span>
+          <span>{t("喂食并教它发声（{step} / 5）", { step: Math.min(5, dragonStep) })}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>
@@ -378,19 +392,19 @@ export default function CardEasterEgg({
   // 6. 585 泡泡马
   if (cardId === "585") {
     const orbs = [
-      { id: 0, kind: "red", label: "红泡" },
-      { id: 1, kind: "white", label: "白泡" },
-      { id: 2, kind: "red", label: "红泡" },
-      { id: 3, kind: "white", label: "白泡" },
+      { id: 0, kind: "red", label: t("红泡") },
+      { id: 1, kind: "white", label: t("白泡") },
+      { id: 2, kind: "red", label: t("红泡") },
+      { id: 3, kind: "white", label: t("白泡") },
     ];
     return (
       <div className="card-egg-panel theme-water">
         <div className="card-egg-head">
           <h4>
             <BubbleOrbGlyph size={16} />
-            <span>遗物互动 · 戳破红白念泡</span>
+            <span>{t("遗物互动 · 戳破红白念泡")}</span>
           </h4>
-          <small>{claimed ? "泡泡马心满意足" : "全部破除 +8 奇运"}</small>
+          <small>{claimed ? t("泡泡马心满意足") : t("全部破除 +8 奇运")}</small>
         </div>
         <div className="egg-bubbles-tray">
           {orbs.map((o) => {
@@ -405,14 +419,14 @@ export default function CardEasterEgg({
                   next.add(o.id);
                   playBubblePop(o.kind, next.size);
                   if (next.size >= orbs.length) {
-                    grantEggLuck("红泡遇实、白泡遇念尽数碎裂，泡泡马轻快地踏步转起圈来。");
+                    grantEggLuck(t("红泡遇实、白泡遇念尽数碎裂，泡泡马轻快地踏步转起圈来。"));
                     setTimeout(() => setPoppedSet(new Set()), 600);
                   } else {
                     setPoppedSet(next);
                     setFeedback(
                       o.kind === "red"
-                        ? "红泡触及实体，发出清脆的一声爆响。"
-                        : "白泡感应念力，化作一缕银蓝微光。",
+                        ? t("红泡触及实体，发出清脆的一声爆响。")
+                        : t("白泡感应念力，化作一缕银蓝微光。"),
                     );
                   }
                 }}
@@ -434,9 +448,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <PitcherGlyph size={16} />
-            <span>遗物互动 · 倾倒永恒清泉</span>
+            <span>{t("遗物互动 · 倾倒永恒清泉")}</span>
           </h4>
-          <small>已接满 {waterLiters} / 1,440 升</small>
+          <small>{t("已接满 {liters} / 1,440 升", { liters: waterLiters })}</small>
         </div>
         <button
           type="button"
@@ -447,13 +461,13 @@ export default function CardEasterEgg({
             setWaterLiters(next);
             grantEggLuck(
               next >= 1440
-                ? "今日的 1,440 升永恒清泉已尽数注满，泉水清冽澄明。"
-                : `清泉自壶口汩汩涌出，当前已汲取 ${next} 升。`,
+                ? t("今日的 1,440 升永恒清泉已尽数注满，泉水清冽澄明。")
+                : t("清泉自壶口汩汩涌出，当前已汲取 {liters} 升。", { liters: next }),
             );
           }}
         >
           <PitcherGlyph size={15} />
-          <span>倾斜陶壶注水（+144 升）</span>
+          <span>{t("倾斜陶壶注水（+144 升）")}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>
@@ -469,9 +483,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <PaladinCrestGlyph size={16} />
-            <span>原作隐藏彩蛋 · 解除「一坪的海岸线」拟态</span>
+            <span>{t("原作隐藏彩蛋 · 解除「一坪的海岸线」拟态")}</span>
           </h4>
-          <small>联动彩蛋</small>
+          <small>{t("联动彩蛋")}</small>
         </div>
         <button
           type="button"
@@ -479,12 +493,12 @@ export default function CardEasterEgg({
           onClick={() => {
             playGainMaterialize();
             grantEggLuck(
-              "隐藏彩蛋触发：首饰轻触「002 一坪的海岸线」，拟态层层剥落，显露出小杰真正带出岛的「1039 同行」。",
+              t("隐藏彩蛋触发：首饰轻触「002 一坪的海岸线」，拟态层层剥落，显露出小杰真正带出岛的「1039 同行」。"),
             );
           }}
         >
           <PaladinCrestGlyph size={15} />
-          <span>触碰「002 一坪的海岸线」解除拟态</span>
+          <span>{t("触碰「002 一坪的海岸线」解除拟态")}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>
@@ -498,20 +512,20 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <AccompanyGlyph size={16} />
-            <span>咒语彩蛋 · 同行（Accompany）ON</span>
+            <span>{t("咒语彩蛋 · 同行（Accompany）ON")}</span>
           </h4>
-          <small>{claimed ? "启程祝福" : "咏唱 +6 奇运"}</small>
+          <small>{claimed ? t("启程祝福") : t("咏唱 +6 奇运")}</small>
         </div>
         <button
           type="button"
           className="gold-btn egg-action-btn"
           onClick={() => {
             playSpellCast("warp");
-            grantEggLuck("「同行 ON，目的地——Nigg。」脚下浮现二十米金色光环，星辰流转，准备启程。");
+            grantEggLuck(t("「同行 ON，目的地——Nigg。」脚下浮现二十米金色光环，星辰流转，准备启程。"));
           }}
         >
           <GreedRingGlyph size={15} />
-          <span>咏唱「同行 ON」</span>
+          <span>{t("咏唱「同行 ON」")}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>
@@ -524,9 +538,9 @@ export default function CardEasterEgg({
     try {
       const res = await onTriggerEasterEgg(payload, event?.currentTarget ?? null);
       playGainMaterialize();
-      setFeedback(res?.text || "隐藏奇遇已响应。");
+      setFeedback(res?.text ? tx(res.text) : t("隐藏奇遇已响应。"));
     } catch (e) {
-      setFeedback(e?.message || "暂时无法触发这则奇遇。");
+      setFeedback(e?.message ? tx(e.message) : t("暂时无法触发这则奇遇。"));
     } finally {
       setBusy(false);
     }
@@ -548,9 +562,9 @@ export default function CardEasterEgg({
             Math.max(0, Math.floor(Number(book?.spellsUsed?.["1034"]) || 0)),
         );
     const cureOptions = [
-      hasPaladin ? { id: "084", label: "用「084 圣骑士的首饰」驱散病气" } : null,
-      hasAngel ? { id: "017", label: "以「017 大天使的气息」治愈村民" } : null,
-      purifyLeft > 0 ? { id: "1034", label: `施放「1034 净化」驱散怪疾（剩 ×${purifyLeft}）` } : null,
+      hasPaladin ? { id: "084", label: t("用「084 圣骑士的首饰」驱散病气") } : null,
+      hasAngel ? { id: "017", label: t("以「017 大天使的气息」治愈村民") } : null,
+      purifyLeft > 0 ? { id: "1034", label: t("施放「1034 净化」驱散怪疾（剩 ×{count}）", { count: purifyLeft }) } : null,
     ].filter(Boolean);
 
     if (!alreadyHealed && cureOptions.length === 0) return null;
@@ -559,18 +573,18 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <HeartHandshake size={16} aria-hidden="true" />
-            <span>隐藏奇遇 · 伸出援手</span>
+            <span>{t("隐藏奇遇 · 伸出援手")}</span>
           </h4>
-          <small>{alreadyHealed ? "已痊愈" : "发现契机"}</small>
+          <small>{alreadyHealed ? t("已痊愈") : t("发现契机")}</small>
         </div>
         {alreadyHealed ? (
           <p className="egg-feedback">
-            {feedback || "这位村民已恢复健康，化作「263 健康的村民」常伴你的旅途。"}
+            {feedback || t("这位村民已恢复健康，化作「263 健康的村民」常伴你的旅途。")}
           </p>
         ) : (
           <>
             <p className="egg-feedback">
-              你手头恰好带着能驱散怪疾的秘宝。要试着照料这位虚弱的村民吗？
+              {t("你手头恰好带着能驱散怪疾的秘宝。要试着照料这位虚弱的村民吗？")}
             </p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
               {cureOptions.map((opt) => (
@@ -582,7 +596,7 @@ export default function CardEasterEgg({
                   onClick={(e) => triggerHiddenEgg({ eggId: "heal_villager", cureId: opt.id }, e)}
                 >
                   <Sparkles size={15} aria-hidden="true" />
-                  <span>{busy ? "治疗中…" : opt.label}</span>
+                  <span>{busy ? t("治疗中…") : opt.label}</span>
                 </button>
               ))}
             </div>
@@ -601,9 +615,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <Flame size={16} aria-hidden="true" />
-            <span>隐藏奇遇 · 为「091 模型王」加注燃料</span>
+            <span>{t("隐藏奇遇 · 为「091 模型王」加注燃料")}</span>
           </h4>
-          <small>{gasCopies > 0 ? `库存 ×${gasCopies}` : "已注入"}</small>
+          <small>{gasCopies > 0 ? t("库存 ×{count}", { count: gasCopies }) : t("已注入")}</small>
         </div>
         {gasCopies > 0 ? (
           <button
@@ -613,7 +627,7 @@ export default function CardEasterEgg({
             onClick={(e) => triggerHiddenEgg({ eggId: "fuel_model_king" }, e)}
           >
             <Flame size={15} aria-hidden="true" />
-            <span>{busy ? "加注中…" : "倒入 1 桶汽油发动引擎"}</span>
+            <span>{busy ? t("加注中…") : t("倒入 1 桶汽油发动引擎")}</span>
           </button>
         ) : null}
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
@@ -631,13 +645,13 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <Compass size={16} aria-hidden="true" />
-            <span>隐藏奇遇 · 纸面浮现的墨迹</span>
+            <span>{t("隐藏奇遇 · 纸面浮现的墨迹")}</span>
           </h4>
-          <small>{mapCompleted ? "已绘成" : `${Math.min(8, mapProgress)} / 8`}</small>
+          <small>{mapCompleted ? t("已绘成") : `${Math.min(8, mapProgress)} / 8`}</small>
         </div>
         {mapCompleted ? (
           <p className="egg-feedback">
-            {feedback || "随着足迹遍布岛屿，空白羊皮纸已绘成「101 详细岛屿地图」。"}
+            {feedback || t("随着足迹遍布岛屿，空白羊皮纸已绘成「101 详细岛屿地图」。")}
           </p>
         ) : mapProgress >= 8 ? (
           <>
@@ -648,13 +662,13 @@ export default function CardEasterEgg({
               onClick={(e) => triggerHiddenEgg({ eggId: "complete_blank_map" }, e)}
             >
               <Compass size={15} aria-hidden="true" />
-              <span>{busy ? "展开中…" : "展开绘满墨迹的岛屿地图"}</span>
+              <span>{busy ? t("展开中…") : t("展开绘满墨迹的岛屿地图")}</span>
             </button>
             {feedback && <div className="card-egg-feedback">{feedback}</div>}
           </>
         ) : (
           <p className="egg-feedback">
-            你在岛上踏过的每一处角落，都悄然在空白纸面上勾勒出了淡淡的地形线……
+            {t("你在岛上踏过的每一处角落，都悄然在空白纸面上勾勒出了淡淡的地形线……")}
           </p>
         )}
       </div>
@@ -669,9 +683,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <Waves size={16} aria-hidden="true" />
-            <span>隐藏奇遇 · 放入「008 不可思议之池」</span>
+            <span>{t("隐藏奇遇 · 放入「008 不可思议之池」")}</span>
           </h4>
-          <small>{found ? "已放养 · ×1.25" : "发现联动"}</small>
+          <small>{found ? t("已放养 · ×1.25") : t("发现联动")}</small>
         </div>
         <button
           type="button"
@@ -680,7 +694,7 @@ export default function CardEasterEgg({
           onClick={(e) => triggerHiddenEgg({ eggId: "pond_companion" }, e)}
         >
           <Waves size={15} aria-hidden="true" />
-          <span>{busy ? "放流中…" : found ? "向鱼塘里的加路加打打招呼" : "把加路加打放进不可思议之池"}</span>
+          <span>{busy ? t("放流中…") : found ? t("向鱼塘里的加路加打打招呼") : t("把加路加打放进不可思议之池")}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>
@@ -695,9 +709,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <ShieldCheck size={16} aria-hidden="true" />
-            <span>隐藏奇遇 · 护卫「046 金粉少女」</span>
+            <span>{t("隐藏奇遇 · 护卫「046 金粉少女」")}</span>
           </h4>
-          <small>{found ? "值守中 · ×1.2" : "发现联动"}</small>
+          <small>{found ? t("值守中 · ×1.2") : t("发现联动")}</small>
         </div>
         <button
           type="button"
@@ -706,7 +720,7 @@ export default function CardEasterEgg({
           onClick={(e) => triggerHiddenEgg({ eggId: "guard_duty" }, e)}
         >
           <ShieldCheck size={15} aria-hidden="true" />
-          <span>{busy ? "调遣中…" : found ? "慰问值守中的护卫" : "派往「046 金粉少女」身旁值守"}</span>
+          <span>{busy ? t("调遣中…") : found ? t("慰问值守中的护卫") : t("派往「046 金粉少女」身旁值守")}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>
@@ -721,9 +735,9 @@ export default function CardEasterEgg({
         <div className="card-egg-head">
           <h4>
             <Sparkles size={16} aria-hidden="true" />
-            <span>隐藏奇遇 · 口袋表层的诱饵</span>
+            <span>{t("隐藏奇遇 · 口袋表层的诱饵")}</span>
           </h4>
-          <small>{found ? "已就位" : "发现联动"}</small>
+          <small>{found ? t("已就位") : t("发现联动")}</small>
         </div>
         <button
           type="button"
@@ -732,7 +746,7 @@ export default function CardEasterEgg({
           onClick={(e) => triggerHiddenEgg({ eggId: "stone_decoy" }, e)}
         >
           <Sparkles size={15} aria-hidden="true" />
-          <span>{busy ? "藏放中…" : found ? "检查口袋表层的石头诱饵" : "悄悄把石头藏在口袋表层"}</span>
+          <span>{busy ? t("藏放中…") : found ? t("检查口袋表层的石头诱饵") : t("悄悄把石头藏在口袋表层")}</span>
         </button>
         {feedback && <div className="card-egg-feedback">{feedback}</div>}
       </div>

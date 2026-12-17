@@ -198,7 +198,7 @@ test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 rep
   assert.equal(secondHatch.response.widget.rewards.length, 0, "2nd hatch click must grant 0 duplicate rewards");
   assert.ok(!secondHatch.response.widget.meta?.unifiedHatchAnimation, "2nd hatch click must not re-fire crack animation");
 
-  // 2. Double-clicking last charge of consumable 065 (1 remaining -> vanishes -> 2nd click blocked!)
+  // 2. Double-clicking last charge of consumable 065 (1 remaining -> empty 0/3 stays in deck for 036 recovery -> 2nd click blocked!)
   const consCol = { "022|normal": 1, "065|normal": 1 };
   const { bookState: bookCons } = prepBook({
     schemaVersion: 6,
@@ -209,11 +209,11 @@ test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 rep
   const firstUse = runAdvAction("widgets/interact", { cardId: "065", action: "use" }, consCtx);
   assert.equal(firstUse.response.widget.ok, true);
   assert.equal(bookCons.consumables["065"].remaining, 0);
-  assert.ok(!bookCons.deck.includes("065"), "Vanished consumable must be purged from deck");
+  assert.ok(bookCons.deck.includes("065"), "Depleted consumable stays in deck as empty bottle for 036 recovery");
   assert.throws(
     () => runAdvAction("widgets/interact", { cardId: "065", action: "use" }, consCtx),
-    /耗尽|没有|次数|STOCK|NOT_IN_DECK/,
-    "Double-clicking vanished consumable must refuse cleanly without negative stock",
+    /为空|耗尽|回收屋|STOCK/,
+    "Double-clicking empty consumable must refuse cleanly without negative stock",
   );
   assert.equal(bookCons.consumables["065"].remaining, 0);
 

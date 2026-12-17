@@ -10,6 +10,8 @@ import {
   universalAffixOdds,
 } from "../book-engine";
 import { playAffixPeek } from "../utils/sound";
+import { useI18n } from "../i18n/react.jsx";
+import "../i18n/dict-ui-book.js";
 import "../styles/affix-detail.css";
 
 /* ============================================================================
@@ -44,7 +46,7 @@ const KEYWORDS = [
   { id: "base", test: /底金/, term: "底金", text: "开库时先累加底金，最后再乘倍率。垫底金的卡放左边。" },
   { id: "mult", test: /倍率\s?[+\-]/, term: "+倍率", text: "直接加在倍率上。" },
   { id: "xmult", test: /×/, term: "×倍率", text: "把此刻的倍率整体放大——放得越靠右越值钱。" },
-  { id: "trigger", test: /再触发/, term: "再触发", text: `开库时这张卡再结算一次（每张最多 ${MAX_TRIGGERS_PER_CARD} 次）。` },
+  { id: "trigger", test: /再触发/, term: "再触发", text: "开库时这张卡再结算一次（每张最多 {max} 次）。", vars: { max: MAX_TRIGGERS_PER_CARD } },
   { id: "page", test: /页/, term: "页", text: "Book! 的容量。不占页的卡不消耗页数。" },
   { id: "voucher", test: /券/, term: "卡包券", text: "免费再开一包对应的卡包。" },
   { id: "alt", test: /异画/, term: "异画", text: "全幅异画版本：可同时装备 2 条通用词条。" },
@@ -58,31 +60,33 @@ const KEYWORDS = [
 
 const TOKEN_RE = new RegExp(
   [
-    "(?<xmult>倍率\\s?×\\s?[\\d.]+|×\\s?[\\d.]+(?=\\s|；|，|。|$))",
-    "(?<mult>倍率\\s?[+\\-]\\s?[\\d.]+)",
-    "(?<xbase>(?:已累计)?(?:底金|基数)\\s?×\\s?[\\d.]+)",
-    "(?<base>(?:底金|基数)\\s?[+\\-]\\s?[\\d.]+|[+\\-]\\s?[\\d.]+\\s?(?:底金|基数))",
-    "(?<luck>(?:每包)?(?:奇运|底运)\\s?[+\\-]?\\s?[\\d.]*%?)",
-    "(?<coin>[+＋]?\\d[\\d,]*\\s?金币)",
-    "(?<discount>卡包\\s?-\\s?[\\d.]+%)",
-    "(?<voucher>\\d+%\\s?赠[^；，]*券|[\\d.]+%\\s?概率获赠[^；，]*|卡包券)",
-    "(?<alt>异画(?:概率|率)?\\s?×\\s?[\\d.]+)",
-    "(?<page>页数\\s?\\+\\s?\\d+|不占用?页数?|只?占\\s?[\\d½.]+\\s?页)",
-    "(?<trigger>再触发\\s?\\d+\\s?次)",
-    "(?<chance>1\\/\\d+\\s?概率|[\\d.]+%\\s?概率|[\\d.]+%)",
-    "(?<rank>\\+\\d\\s?阶)",
+    "(?<xmult>(?:倍率|Mult)\\s?×\\s?[\\d.]+|×\\s?[\\d.]+(?=\\s|；|，|。|,|;|\\.|$))",
+    "(?<mult>(?:倍率|Mult)\\s?[+\\-]\\s?[\\d.]+)",
+    "(?<xbase>(?:已累计)?(?:底金|基数|ベース|Base)\\s?×\\s?[\\d.]+)",
+    "(?<base>(?:底金|基数|ベース|Base)\\s?[+\\-]\\s?[\\d.]+|[+\\-]\\s?[\\d.]+\\s?(?:底金|基数|ベース|Base))",
+    "(?<luck>(?:每包)?(?:奇运|底运|奇運|Fortune|Luck)\\s?[+\\-]?\\s?[\\d.]*%?)",
+    "(?<coin>[+＋]?\\d[\\d,]*\\s?(?:金币|コイン|Coins?))",
+    "(?<discount>(?:卡包|パック|Packs?)\\s?-\\s?[\\d.]+%)",
+    "(?<voucher>\\d+%\\s?赠[^；，]*券|[\\d.]+%\\s?概率获赠[^；，]*|卡包券|パック券|Pack Tickets?)",
+    "(?<alt>(?:异画|フルアート|Full Art)(?:概率|率)?\\s?×\\s?[\\d.]+)",
+    "(?<page>(?:页数|ページ|Pages?)\\s?\\+\\s?\\d+|不占用?页数?|只?占\\s?[\\d½.]+\\s?页|0頁|半頁|0 Pages?)",
+    "(?<trigger>(?:再触发|再発動)\\s?\\d+\\s?(?:次|回)|Retrigger\\s?\\d+x)",
+    "(?<chance>1\\/\\d+\\s?(?:概率|の確率)?|[\\d.]+%\\s?(?:概率|chance)|[\\d.]+%)",
+    "(?<rank>\\+\\d\\s?(?:阶|ランク|Rank))",
   ].join("|"),
   "g",
 );
 
 export function RichEffect({ text, className = "" }) {
+  const { tx } = useI18n();
   if (!text) return null;
+  const display = tx(text);
   const parts = [];
   let last = 0;
   let m;
   TOKEN_RE.lastIndex = 0;
-  while ((m = TOKEN_RE.exec(text))) {
-    if (m.index > last) parts.push(text.slice(last, m.index));
+  while ((m = TOKEN_RE.exec(display))) {
+    if (m.index > last) parts.push(display.slice(last, m.index));
     const kind = Object.keys(m.groups).find((k) => m.groups[k] !== undefined) || "plain";
     parts.push(
       <b key={m.index} className={`rx rx-${kind}`}>
@@ -92,13 +96,14 @@ export function RichEffect({ text, className = "" }) {
     last = m.index + m[0].length;
     if (m[0].length === 0) TOKEN_RE.lastIndex += 1;
   }
-  if (last < text.length) parts.push(text.slice(last));
+  if (last < display.length) parts.push(display.slice(last));
   return <span className={"rich-effect " + className}>{parts}</span>;
 }
 
 /* ---------- Shared popup shell ---------- */
 
 function CodexShell({ rank = "D", onClose, children, label }) {
+  const { t } = useI18n();
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -129,7 +134,7 @@ function CodexShell({ rank = "D", onClose, children, label }) {
       onClick={(e) => e.stopPropagation()}
     >
       <div className={`axd-card rank-${rank}`}>
-        <button type="button" className="axd-close" onClick={onClose} aria-label="关闭">
+        <button type="button" className="axd-close" onClick={onClose} aria-label={t("关闭")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 6 18 18M18 6 6 18" />
           </svg>
@@ -154,14 +159,15 @@ function Medallion({ id, rank, large = false, badge = true }) {
 }
 
 function Keywords({ text }) {
+  const { t } = useI18n();
   const hits = KEYWORDS.filter((k) => k.test.test(text || ""));
   if (hits.length === 0) return null;
   return (
     <dl className="axd-keys">
       {hits.slice(0, 4).map((k) => (
         <div key={k.id}>
-          <dt className={`rx rx-${k.id === "shatter" || k.id === "battle" ? "chance" : k.id === "quest" ? "rank" : k.id}`}>{k.term}</dt>
-          <dd>{k.text}</dd>
+          <dt className={`rx rx-${k.id === "shatter" || k.id === "battle" ? "chance" : k.id === "quest" ? "rank" : k.id}`}>{t(k.term)}</dt>
+          <dd>{t(k.text, k.vars)}</dd>
         </div>
       ))}
     </dl>
@@ -173,16 +179,24 @@ const QUEST_MULT = 1.15;
 const fmt2 = (n) => String(Math.round(n * 100) / 100);
 
 function LiveState({ affix, context }) {
+  const { t } = useI18n();
   const rows = [];
   const v = affix.value;
   if (affix.id === "quest" && v != null) {
     const n = Math.max(0, Math.floor(Number(context?.questStacks) || 0));
     const steps = Math.floor(n / QUEST_STEP);
-    rows.push(`已历练 ${n} 层 · 开库底金 +${n * v}${steps > 0 ? ` · 倍率 ×${fmt2(QUEST_MULT ** steps)}` : ""}`);
-    rows.push(`再 ${QUEST_STEP - (n % QUEST_STEP)} 层突破：倍率再 ×${QUEST_MULT}`);
+    rows.push(
+      t("已历练 {n} 层 · 开库底金 +{base}", { n, base: n * v }) +
+        (steps > 0 ? t(" · 倍率 ×{mult}", { mult: fmt2(QUEST_MULT ** steps) }) : ""),
+    );
+    rows.push(t("再 {need} 层突破：倍率再 ×{mult}", { need: QUEST_STEP - (n % QUEST_STEP), mult: QUEST_MULT }));
   }
-  if (affix.id === "crystal" && v) rows.push(`开库后约 1/${v.odds} 碎裂 · 碎时爆出 +${v.burst} 金币 · 只碎词条`);
-  if (affix.boosted && affix.baseRank) rows.push(`被邻近效果升了阶：${affix.baseRank} → ${affix.rank}`);
+  if (affix.id === "crystal" && v) {
+    rows.push(t("开库后约 1/{odds} 碎裂 · 碎时爆出 +{burst} 金币 · 只碎词条", { odds: v.odds, burst: v.burst }));
+  }
+  if (affix.boosted && affix.baseRank) {
+    rows.push(t("被邻近效果升了阶：{from} → {to}", { from: affix.baseRank, to: affix.rank }));
+  }
   if (rows.length === 0) return null;
   return (
     <ul className="axd-live">
@@ -197,19 +211,20 @@ function LiveState({ affix, context }) {
 
 /** Level ladder of a growth card's exclusive effect (eggs: whole → hatched). */
 function GrowthLadder({ cardId, level, exp }) {
+  const { t, tx } = useI18n();
   const def = GROWTH_DEFS[cardId];
   if (!def) return null;
-  const unit = def.auto ? "种" : def.coinExp ? "金币" : "点";
+  const unit = def.auto ? t("种") : def.coinExp ? t("金币") : t("点");
   const rows = def.egg
     ? [
-        { key: "egg", tag: "蛋", need: `孵化 ${def.levels[1]} ${unit}`, text: def.perLevel?.[0] || "", here: level < 2, past: level >= 2 },
-        { key: "hatch", tag: "破壳", need: "觉醒", text: def.awakenText || def.perLevel?.[1] || "", here: level >= 2, past: false },
+        { key: "egg", tag: t("蛋"), need: t("孵化 {n} {unit}", { n: def.levels[1], unit }), text: tx(def.perLevel?.[0] || ""), here: level < 2, past: level >= 2 },
+        { key: "hatch", tag: t("破壳"), need: t("觉醒"), text: tx(def.awakenText || def.perLevel?.[1] || ""), here: level >= 2, past: false },
       ]
     : def.levels.map((need, i) => ({
         key: i,
         tag: `Lv.${i + 1}`,
-        need: i === 0 ? "起始" : `${need} ${unit}`,
-        text: def.perLevel?.[i] || "",
+        need: i === 0 ? t("起始") : `${need} ${unit}`,
+        text: tx(def.perLevel?.[i] || ""),
         here: level === i + 1,
         past: level > i + 1,
       }));
@@ -217,8 +232,8 @@ function GrowthLadder({ cardId, level, exp }) {
     <section className="axd-sec">
       <h4>
         <GrowthSproutGlyph size={14} />
-        {def.egg ? "孵化" : "成长"}
-        <small>{exp != null ? `当前 ${exp} ${unit}` : "放在 Book! 出战页才会成长"}</small>
+        {def.egg ? t("孵化") : t("成长")}
+        <small>{exp != null ? t("当前 {exp} {unit}", { exp, unit }) : t("放在 Book! 出战页才会成长")}</small>
       </h4>
       <ol className="axd-ladder is-growth">
         {rows.map((r) => (
@@ -241,6 +256,8 @@ function GrowthLadder({ cardId, level, exp }) {
  *   onToggle (fn), toggleHint (string), toggleDisabled (bool)
  */
 export function AffixDetail({ affix, context = {}, onClose }) {
+  const { t, tx, lang, cardName } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   useEffect(() => {
     playAffixPeek(affix?.rank);
   }, [affix?.rank]);
@@ -253,25 +270,26 @@ export function AffixDetail({ affix, context = {}, onClose }) {
   const odds = exclusive ? null : universalAffixOdds(affix.id, affix.rank);
   const glyphId = exclusive ? "exclusive" : affix.id;
   const exCardId = exclusive ? context.cardId || String(affix.id || "").replace(/^ex-/, "") : null;
+  const affixName = tx(affix.name);
 
   return (
-    <CodexShell rank={affix.rank} onClose={onClose} label={`${affix.name} 词条详情`}>
+    <CodexShell rank={affix.rank} onClose={onClose} label={t("{name} 词条详情", { name: affixName })}>
       <header className="axd-head">
         <Medallion id={glyphId} rank={affix.rank} large badge={false} />
         <div className="axd-title">
           <span className="axd-kicker">
-            <em className={exclusive ? "is-ex" : ""}>{exclusive ? "专属效果" : "通用词条"}</em>
-            {context.cardName && <span>· {context.cardName}</span>}
+            <em className={exclusive ? "is-ex" : ""}>{exclusive ? t("专属效果") : t("通用词条")}</em>
+            {context.cardName && <span>· {cardName(context.cardName)}</span>}
           </span>
-          <h3>{affix.name}</h3>
+          <h3>{affixName}</h3>
           <span className="axd-rank-pill">
             <b>{affix.rank}</b>
-            {rarity.label}
+            {tx(rarity.label)}
           </span>
         </div>
       </header>
 
-      <p className="axd-flavor-line">{affix.text}</p>
+      <p className="axd-flavor-line">{tx(affix.text)}</p>
       <div className="axd-effect">
         <RichEffect text={affix.detail || affix.text} />
       </div>
@@ -281,10 +299,10 @@ export function AffixDetail({ affix, context = {}, onClose }) {
         <>
           <section className="axd-odds">
             <div>
-              <small>稀有度</small>
-              <b>{rarity.label}</b>
+              <small>{t("稀有度")}</small>
+              <b>{tx(rarity.label)}</b>
             </div>
-            <p>专属效果与卡牌同级，每张卡只有这一条，放进 Book! 出战页即生效。</p>
+            <p>{t("专属效果与卡牌同级，每张卡只有这一条，放进 Book! 出战页即生效。")}</p>
           </section>
           {affix.growth && <GrowthLadder cardId={exCardId} level={affix.level || 1} exp={context.growth?.exp ?? null} />}
         </>
@@ -292,34 +310,37 @@ export function AffixDetail({ affix, context = {}, onClose }) {
         <>
           <section className="axd-odds">
             <div>
-              <small>出现概率</small>
+              <small>{t("出现概率")}</small>
               <b>
                 1<i>/</i>
-                {odds?.oneIn ? odds.oneIn.toLocaleString("zh-CN") : "—"}
+                {odds?.oneIn ? odds.oneIn.toLocaleString(locale) : "—"}
               </b>
             </div>
             <p>
-              约每 <strong>{odds?.oneIn?.toLocaleString("zh-CN") || "—"}</strong> 条词条出现一次这一阶的「{affix.name}」，
-              同名词条约占 {Math.round((odds?.share || 0) * 100)}%。
+              {t("约每 {n} 条词条出现一次这一阶的「{name}」，同名词条约占 {pct}%。", {
+                n: odds?.oneIn?.toLocaleString(locale) || "—",
+                name: affixName,
+                pct: Math.round((odds?.share || 0) * 100),
+              })}
             </p>
           </section>
           {ladder.length > 1 && (
             <section className="axd-sec">
               <h4>
-                阶位
-                <small>再抽到同一张卡，可能拓印出更高阶</small>
+                {t("阶位")}
+                <small>{t("再抽到同一张卡，可能拓印出更高阶")}</small>
               </h4>
               <ol className="axd-ladder">
                 {ladder.map((l, i) => (
                   <li key={l.rank} className={`rank-${l.rank}${i === at ? " is-here" : ""}${i < at ? " is-past" : ""}`}>
                     <b>{l.rank}</b>
-                    <span>{l.text}</span>
+                    <span>{tx(l.text)}</span>
                   </li>
                 ))}
               </ol>
               {next && (
                 <p className="axd-next">
-                  下一阶 <b className={`rank-${next.rank}`}>{next.rank}</b>
+                  {t("下一阶")} <b className={`rank-${next.rank}`}>{next.rank}</b>
                   <RichEffect text={next.detail} />
                 </p>
               )}
@@ -330,11 +351,11 @@ export function AffixDetail({ affix, context = {}, onClose }) {
 
       <Keywords text={`${affix.detail || ""} ${affix.text || ""}`} />
 
-      <blockquote className="axd-lore">{AFFIX_LORE[exclusive ? "exclusive" : affix.id] || AFFIX_LORE.exclusive}</blockquote>
+      <blockquote className="axd-lore">{t(AFFIX_LORE[exclusive ? "exclusive" : affix.id] || AFFIX_LORE.exclusive)}</blockquote>
 
       {context.onToggle && (
         <footer className="axd-actions">
-          {context.toggleHint && <small>{context.toggleHint}</small>}
+          {context.toggleHint && <small>{tx(context.toggleHint)}</small>}
           <button
             type="button"
             className={"axd-btn" + (context.equipped ? " is-off" : " is-on")}
@@ -344,7 +365,7 @@ export function AffixDetail({ affix, context = {}, onClose }) {
               onClose?.();
             }}
           >
-            {context.equipped ? "卸下词条" : "装备词条"}
+            {context.equipped ? t("卸下词条") : t("装备词条")}
           </button>
         </footer>
       )}

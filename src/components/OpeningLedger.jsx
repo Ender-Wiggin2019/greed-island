@@ -1,4 +1,6 @@
 import React, { useMemo, useState } from "react";
+import { BookOpen } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import { series, thumbURL } from "../game";
 import { packArtId } from "../game-rules";
 import { isRetiredPack } from "../pack-ladder";
@@ -26,23 +28,32 @@ const dayKey = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 const TOP_TIERS = new Set(["mythic", "cosmos", "gm"]);
 const PACK_LABELS = Object.freeze({ stereo_art: "立体全幅包" });
 
-function dayLabel(date, now) {
+function dayLabel(date, now, lang, t) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const that = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const diff = Math.round((today - that) / 86_400_000);
-  if (diff === 0) return "今天";
-  if (diff === 1) return "昨天";
+  if (diff === 0) return t("今天");
+  if (diff === 1) return t("昨天");
+  const sameYear = date.getFullYear() === now.getFullYear();
+  if (lang === "en") {
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      ...(sameYear ? {} : { year: "numeric" }),
+    });
+  }
   const md = `${date.getMonth() + 1}月${date.getDate()}日`;
-  return date.getFullYear() === now.getFullYear() ? md : `${date.getFullYear()}年${md}`;
+  return sameYear ? md : `${date.getFullYear()}年${md}`;
 }
 
-function toCard(byId, c) {
+function toCard(byId, c, unknownName) {
   return (
-    byId.get(c.id) || { ...c, name: c.name || "未收录卡牌", number: c.number || c.id, rank: c.rank || "—", type: c.type || "item" }
+    byId.get(c.id) || { ...c, name: c.name || unknownName, number: c.number || c.id, rank: c.rank || "—", type: c.type || "item" }
   );
 }
 
 function CardPlate({ card, variant, stereo = false, isNew, onInspect, size = "sm" }) {
+  const { t } = useI18n();
   const tier = getRarityTier(card);
   const isStereo = stereo || variant === "stereo";
   const displayVariant = isStereo ? "alt" : variant;
@@ -56,7 +67,7 @@ function CardPlate({ card, variant, stereo = false, isNew, onInspect, size = "sm
         playClick();
         onInspect?.(card, isStereo ? "stereo" : displayVariant);
       }}
-      aria-label={`${card.name}${isStereo ? " 立体全幅" : alt ? " 全幅异画" : ""}${isNew ? "，首次开出" : ""}`}
+      aria-label={`${card.name}${isStereo ? " " + t("立体全幅") : alt ? " " + t("全幅异画") : ""}${isNew ? t("，首次开出") : ""}`}
     >
       <span className="jr-plate-art">
         {isStereo
@@ -66,17 +77,20 @@ function CardPlate({ card, variant, stereo = false, isNew, onInspect, size = "sm
         {isNew && (
           <i className="jr-plate-new" aria-hidden="true">
             <NewFindGlyph size={size === "lg" ? 15 : 12} />
-            新
+            {t("新")}
           </i>
         )}
       </span>
       <span className="jr-plate-name">{card.name}</span>
-      {isStereo ? <em className="jr-plate-stereo">立体</em> : alt && <em className="jr-plate-alt">异画</em>}
+      {isStereo ? <em className="jr-plate-stereo">{t("立体")}</em> : alt && <em className="jr-plate-alt">{t("异画")}</em>}
     </button>
   );
 }
 
 export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked = null }) {
+  const { lang, t, tx } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
+  const unknownName = t("未收录卡牌");
   const [shown, setShown] = useState(PAGE);
   const [filter, setFilter] = useState("all");
   const stereoIds = useMemo(
@@ -130,7 +144,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
     const picks = [];
     history.forEach((o, i) => {
       (o.cards || []).forEach((c, k) => {
-        const card = toCard(byId, c);
+        const card = toCard(byId, c, unknownName);
         const tier = getRarityTier(card);
         const stereo = isStereoEarned(c);
         const alt = c.variant === "alt";
@@ -146,7 +160,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
       seen.add(id);
       return true;
     }).slice(0, 8);
-  }, [history, byId, stereoIds]);
+  }, [history, byId, stereoIds, unknownName]);
 
   const days = useMemo(() => {
     const now = new Date();
@@ -157,7 +171,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
       const key = valid ? dayKey(date) : "unknown";
       let day = groups[groups.length - 1];
       if (!day || day.key !== key) {
-        day = { key, label: valid ? dayLabel(date, now) : "更早", runs: [], count: 0 };
+        day = { key, label: valid ? dayLabel(date, now, lang, t) : t("更早"), runs: [], count: 0 };
         groups.push(day);
       }
       day.count += 1;
@@ -165,14 +179,14 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
       const time = valid ? `${pad(date.getHours())}:${pad(date.getMinutes())}` : "";
       const okey = o.openingId ?? i;
       const cards = (o.cards || []).map((c, k) => {
-        const card = toCard(byId, c);
+        const card = toCard(byId, c, unknownName);
         const isNew = firstFinds.has(`${okey}:${k}`);
         const stereo = isStereoEarned(c);
         return { card, variant: c.variant, stereo, isNew, key: `${okey}:${k}`, hi: isHighlight(card, c.variant, stereo) };
       });
       let run = day.runs[day.runs.length - 1];
       if (!run || run.packId !== packId || packId === "starter") {
-        const packName = PACK_LABELS[packId] || series[packId]?.title || (isRetiredPack(packId) ? "旧版卡包" : o.pack?.name) || "卡包";
+        const packName = tx(PACK_LABELS[packId] || series[packId]?.title || (isRetiredPack(packId) ? "旧版卡包" : o.pack?.name) || "卡包");
         run = { packId, packName, key: `${key}-${okey}`, n: 0, cost: 0, from: time, to: time, cards: [], welcome: 0 };
         day.runs.push(run);
       }
@@ -183,7 +197,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
       if (packId === "starter" && o.welcomeReward > 0) run.welcome += o.welcomeReward;
     });
     return groups;
-  }, [history, shown, byId, firstFinds, stereoIds]);
+  }, [history, shown, byId, firstFinds, stereoIds, lang, t, tx, unknownName]);
 
   const onlyHi = filter === "hi";
 
@@ -192,31 +206,31 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
       <header className="jr-hero">
         <div className="jr-hero-title">
           <span className="gi-eyebrow">OPENING JOURNAL</span>
-          <h1 className="gi-title">开包手札</h1>
+          <h1 className="gi-title">{t("开包手札")}</h1>
         </div>
         {history.length > 0 && (
-          <dl className="jr-stats" aria-label="开包统计">
+          <dl className="jr-stats" aria-label={t("开包统计")}>
             <div className="jr-stat">
-              <dt>拆包</dt>
+              <dt>{t("拆包")}</dt>
               <dd>{history.length}</dd>
             </div>
             <div className="jr-stat">
-              <dt>开出</dt>
+              <dt>{t("开出")}</dt>
               <dd>{stats.cards}</dd>
             </div>
             <div className="jr-stat is-pink">
-              <dt>全幅异画</dt>
+              <dt>{t("全幅异画")}</dt>
               <dd>{stats.alts}</dd>
             </div>
             <div className="jr-stat is-stereo">
-              <dt>立体全幅</dt>
+              <dt>{t("立体全幅")}</dt>
               <dd>{stats.stereoKinds}</dd>
             </div>
             <div className="jr-stat is-sun">
-              <dt>花费</dt>
+              <dt>{t("花费")}</dt>
               <dd className="gi-coins">
                 <Coin size="xs" />
-                {stats.spent.toLocaleString("zh-CN")}
+                {stats.spent.toLocaleString(locale)}
               </dd>
             </div>
           </dl>
@@ -226,17 +240,17 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
       {history.length === 0 ? (
         <div className="jr-empty gi-paper">
           <span className="jr-empty-pack" aria-hidden="true">?</span>
-          <h3>手札还是空白的</h3>
-          <p>在魔法商店撕开第一包卡牌，每一次收获都会记在这里。</p>
+          <h3>{t("手札还是空白的")}</h3>
+          <p>{t("在魔法商店撕开第一包卡牌，每一次收获都会记在这里。")}</p>
           <a className="gi-btn" href="#shop" onClick={() => playClick()}>
-            前往魔法商店
+            {t("前往魔法商店")}
           </a>
         </div>
       ) : (
         <>
           {shelf.length > 0 && (
             <section className="jr-shelf" aria-labelledby="jr-shelf-title">
-              <h2 id="jr-shelf-title" className="jr-shelf-title">高光时刻</h2>
+              <h2 id="jr-shelf-title" className="jr-shelf-title">{t("高光时刻")}</h2>
               <div className="jr-shelf-row">
                 {shelf.map((p) => (
                   <CardPlate key={p.key} card={p.card} variant={p.variant} stereo={p.stereo} isNew={false} onInspect={onInspect} size="lg" />
@@ -245,7 +259,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
             </section>
           )}
 
-          <div className="jr-filter" role="group" aria-label="筛选">
+          <div className="jr-filter" role="group" aria-label={t("筛选")}>
             <button
               type="button"
               className="gi-chip"
@@ -256,7 +270,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
                 setFilter("all");
               }}
             >
-              全部记录
+              {t("全部记录")}
             </button>
             <button
               type="button"
@@ -268,13 +282,13 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
                 setFilter("hi");
               }}
             >
-              只看高光
+              {t("只看高光")}
             </button>
             <span className="jr-legend" aria-hidden="true">
               <i className="jr-legend-new">
-                <NewFindGlyph size={11} />新
+                <NewFindGlyph size={11} />{t("新")}
               </i>
-              首次开出
+              {t("首次开出")}
             </span>
           </div>
 
@@ -292,11 +306,11 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
               return (
                 <div className="jr-empty">
                   <BookOpen size={30} strokeWidth={2} aria-hidden="true" />
-                  <strong>已翻开的记录里还没有高光卡</strong>
+                  <strong>{t("已翻开的记录里还没有高光卡")}</strong>
                   <p>
                     {history.length > shown
-                      ? "可以点击下方继续翻看更早的开包记录，或切换回全部记录。"
-                      : "再撕几包卡，S/SS 稀有卡与全幅异画会自动收录在这里。"}
+                      ? t("可以点击下方继续翻看更早的开包记录，或切换回全部记录。")
+                      : t("再撕几包卡，S/SS 稀有卡与全幅异画会自动收录在这里。")}
                   </p>
                   <button
                     type="button"
@@ -306,7 +320,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
                       setFilter("all");
                     }}
                   >
-                    查看全部记录
+                    {t("查看全部记录")}
                   </button>
                 </div>
               );
@@ -315,7 +329,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
               <section key={day.key} className="jr-day" aria-label={day.label}>
                 <h2 className="jr-day-head">
                   {day.label}
-                  <small>{onlyHi ? `${day.hiCards} 张高光` : `${day.count} 包`}</small>
+                  <small>{onlyHi ? t("{count} 张高光", { count: day.hiCards }) : t("{count} 包", { count: day.count })}</small>
                 </h2>
                 <div className="jr-list">
                   {day.runs.map((run) => (
@@ -331,17 +345,17 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
                             {run.cost > 0 ? (
                               <span className="jr-run-cost">
                                 <Coin size="xs" />
-                                {run.cost.toLocaleString("zh-CN")}
+                                {run.cost.toLocaleString(locale)}
                               </span>
                             ) : (
-                              <span className="jr-run-free">免费</span>
+                              <span className="jr-run-free">{t("免费")}</span>
                             )}
                             <time>{run.from === run.to ? run.to : `${run.from}–${run.to}`}</time>
                           </span>
                         </div>
                         {run.welcome > 0 && (
                           <p className="jr-run-note">
-                            脱拉A梦送上见面礼 <Coin size="xs" /> {run.welcome}
+                            {t("脱拉A梦送上见面礼")} <Coin size="xs" /> {run.welcome}
                           </p>
                         )}
                         <div className="jr-run-cards">
@@ -367,7 +381,7 @@ export default function OpeningLedger({ history, byId, onInspect, stereoUnlocked
                   setShown((n) => n + PAGE);
                 }}
               >
-                再翻 {Math.min(PAGE, history.length - shown)} 包
+                {t("再翻 {count} 包", { count: Math.min(PAGE, history.length - shown) })}
               </button>
             </div>
           )}

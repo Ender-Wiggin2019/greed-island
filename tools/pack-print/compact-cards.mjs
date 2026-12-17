@@ -12,7 +12,8 @@ mkdirSync(dir, { recursive: true });
 for (const asset of PARALLAX_CARD_ASSETS) {
   for (const [plane, source] of Object.entries(asset.layers)) {
     execFileSync("cwebp", [
-      "-quiet", "-q", "86", "-alpha_q", "100", "-m", "5", "-resize", "640", "921",
+      "-quiet", "-q", "76", "-alpha_q", "92", "-alpha_method", "1", "-alpha_filter", "best",
+      "-sharp_yuv", "-m", "6", "-resize", "640", "921",
       join(root, source), "-o", join(dir, asset.cardId + "-" + plane + ".webp"),
     ]);
   }

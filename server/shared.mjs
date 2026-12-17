@@ -45,6 +45,7 @@ import {
   RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
+  TEN_DRAW_PACK,
   TORAEMON_POCKET,
   applyRiskDiceRoll,
   cardMatchesPack,
@@ -74,6 +75,7 @@ export {
   RISK_DICE_CHARGE,
   STARTER_CARD_ID,
   STARTER_PACK,
+  TEN_DRAW_PACK,
   TORAEMON_POCKET,
   cardMatchesPack,
   computeDiceConsume,
@@ -440,6 +442,36 @@ function storedOpeningCards(settled) {
 
 const LUCK_META_KEYS = ['luckBefore', 'luckDelta', 'luckUnlocked', 'luckReset', 'hitJackpot', 'consumedMaxLuck', 'passbookBonus', 'floorTotal', 'floorContributors'];
 
+function rewardCollectionCards(settled) {
+  return (Array.isArray(settled?.seriesCompletionRewards) ? settled.seriesCompletionRewards : [])
+    .filter((reward) => reward && reward.cardId)
+    .map((reward) => ({
+      id: String(reward.cardId),
+      variant: reward.variant === 'alt' ? 'alt' : 'normal',
+    }));
+}
+
+function hydrateSeriesCompletionRewards(list, catalog) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  return list
+    .filter((item) => item && item.seriesId && item.cardId)
+    .map((item) => {
+      const cardId = String(item.cardId);
+      const variant = item.variant === 'alt' ? 'alt' : 'normal';
+      return {
+        seriesId: String(item.seriesId),
+        seriesName: String(item.seriesName || item.seriesId),
+        seriesDescription: typeof item.seriesDescription === 'string' ? item.seriesDescription : '',
+        total: intOr(item.total, Array.isArray(item.memberIds) ? item.memberIds.length : 0),
+        memberIds: Array.isArray(item.memberIds) ? item.memberIds.map(String) : [],
+        cardId,
+        variant,
+        isNewAlt: Boolean(item.isNewAlt),
+        card: cardForResponse(catalog?.get(cardId), variant, cardId),
+      };
+    });
+}
+
 /** Everything a replay needs to answer with the same shape (stored in pack_openings.meta_json). */
 function openingMetaFrom(settled) {
   const meta = {
@@ -454,13 +486,14 @@ function openingMetaFrom(settled) {
     newlyUnlockedPacks: Array.isArray(settled.newlyUnlockedPacks) ? settled.newlyUnlockedPacks : [],
     relicEvents: Array.isArray(settled.relicEvents) ? settled.relicEvents : [],
     relicText: typeof settled.relicText === 'string' ? settled.relicText : '',
+    seriesCompletionRewards: Array.isArray(settled.seriesCompletionRewards) ? settled.seriesCompletionRewards : [],
   };
   if (settled.luckMeta) meta.luck = Object.fromEntries(LUCK_META_KEYS.map((key) => [key, settled.luckMeta[key]]));
   return meta;
 }
 
 /** v4 opening fields (contract §8 「开包响应」); legacy rows answer with neutral defaults. */
-function openingV4Fields(meta, fallbackCoinDelta = 0) {
+function openingV4Fields(meta, fallbackCoinDelta = 0, catalog = null) {
   return {
     bookTriggers: Array.isArray(meta?.bookTriggers) ? meta.bookTriggers : [],
     instantEvents: Array.isArray(meta?.instantEvents) ? meta.instantEvents : [],
@@ -470,6 +503,7 @@ function openingV4Fields(meta, fallbackCoinDelta = 0) {
     newlyUnlockedPacks: Array.isArray(meta?.newlyUnlockedPacks) ? meta.newlyUnlockedPacks : [],
     relicEvents: Array.isArray(meta?.relicEvents) ? meta.relicEvents : [],
     relicText: typeof meta?.relicText === 'string' ? meta.relicText : '',
+    seriesCompletionRewards: hydrateSeriesCompletionRewards(meta?.seriesCompletionRewards, catalog),
     coinDelta: meta && Number.isFinite(Number(meta.coinDelta)) ? intOr(meta.coinDelta) : fallbackCoinDelta,
     freePackUsed: Boolean(meta?.freePackUsed),
   };
@@ -501,7 +535,7 @@ function paidOpeningResponse({ opening, pack, catalog, session, replayed, altCha
     pack: openingPackView(pack, opening, cards, altChance),
     cards: responseCards(cards, catalog),
     ...sessionEcho(session),
-    ...openingV4Fields(meta, -Number(opening.cost || 0)),
+    ...openingV4Fields(meta, -Number(opening.cost || 0), catalog),
     ...(meta?.luck && typeof meta.luck === 'object' ? meta.luck : {}),
     session,
   };
@@ -510,7 +544,7 @@ function paidOpeningResponse({ opening, pack, catalog, session, replayed, altCha
 function giftOpeningResponse({ opening, pack, catalog, session, replayed, altChance, welcomeReward = 0, extra = {} }) {
   const meta = openingMeta(opening);
   const cards = openingCards(opening);
-  const fields = openingV4Fields(meta, 0);
+  const fields = openingV4Fields(meta, 0, catalog);
   return {
     openingId: opening.id,
     idempotencyKey: opening.idempotency_key,
@@ -689,7 +723,9 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
 
     const ps = packStats.get(row.pack_id) ?? {
       packId: row.pack_id,
-      name: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : (findMilestonePack(row.pack_id)?.name ?? row.pack_id),
+      name: row.pack_id === STARTER_PACK.id
+        ? STARTER_PACK.name
+        : (row.pack_id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK.name : (findMilestonePack(row.pack_id)?.name ?? row.pack_id)),
       openings: 0,
       cardsDrawn: 0,
       altPulls: 0,
@@ -754,7 +790,9 @@ function buildServerAdminStats({ users, openings, collections }, cards, packs, c
         openingId: row.id,
         player: u?.username || `游客-${String(row.user_id).slice(-6)}`,
         packId: row.pack_id,
-        packName: row.pack_id === STARTER_PACK.id ? STARTER_PACK.name : (findPack(packs, row.pack_id)?.name || row.pack_id),
+        packName: row.pack_id === STARTER_PACK.id
+          ? STARTER_PACK.name
+          : (row.pack_id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK.name : (findPack(packs, row.pack_id)?.name || row.pack_id)),
         cost,
         altCount: recAlt,
         ssCount: recSS,
@@ -1254,6 +1292,7 @@ export function createRuntime(options) {
           userId: auth.user.id,
           card: stored[0],
           cards: stored,
+          rewardCards: rewardCollectionCards(settled),
           idempotencyKey,
           now: ctx.serverNow,
           pocketStartAt: ctx.serverNow,
@@ -1349,6 +1388,7 @@ export function createRuntime(options) {
           packId: milestonePack.id,
           card: stored[0],
           cards: stored,
+          rewardCards: rewardCollectionCards(settled),
           idempotencyKey,
           now: ctx.serverNow,
           bookJson: JSON.stringify(ctx.bookState),
@@ -1418,7 +1458,10 @@ export function createRuntime(options) {
     if (method === 'POST' && path.startsWith('/api/packs/') && path.endsWith('/open')) {
       const auth = await requireAuth(request);
       const packId = path.slice('/api/packs/'.length, -'/open'.length).replace(/\/$/u, '');
-      const pack = findPack(packs, packId);
+      // trade_ten is a canonical paid special opening, intentionally absent
+      // from the ordinary pack list. Never trust a caller-supplied pack
+      // object/config for this id.
+      const pack = packId === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : findPack(packs, packId);
       if (!pack) throw new HttpError(404, 'PACK_NOT_FOUND', 'Unknown pack');
       const body = await readJson(request, config.maxBodyBytes);
       if (body.expectedUserId !== undefined && body.expectedUserId !== auth.user.id) throw new HttpError(409, 'SESSION_CHANGED', 'Account changed before purchase');
@@ -1477,6 +1520,7 @@ export function createRuntime(options) {
           cost: result.chargeCost,
           coinDelta: result.coinDelta,
           cards: storedOpeningCards(result),
+          rewardCards: rewardCollectionCards(result),
           idempotencyKey,
           now: ctx.serverNow,
           nextLuck: result.nextLuck,
@@ -1505,7 +1549,6 @@ export function createRuntime(options) {
       const body = await readJson(request, config.maxBodyBytes);
       const cards = normalizeCards(await getCards());
       await mutateUserBook(auth.user.id, auth.user, cards, (ctx) => {
-        const hadDice = ctx.bookState.deck.includes(RISK_DICE_CARD_ID);
         applyDeckSave(ctx.bookState, body.deck, {
           collection: ctx.collection,
           catalog: ctx.cards,
@@ -1515,9 +1558,6 @@ export function createRuntime(options) {
           presetName: body.presetName ?? null,
           enforceCooldown: Boolean(body.enforceCooldown),
         });
-        const hasDice = ctx.bookState.deck.includes(RISK_DICE_CARD_ID);
-        // Equipping 025 starts the Risky Dice with full charges.
-        return { diceAccrualAt: !hadDice && hasDice ? null : undefined };
       });
       return jsonResponse(await settledPayload(auth.user.id, cards));
     }
@@ -1655,7 +1695,7 @@ export function createRuntime(options) {
             return {};
           });
         } catch {
-          // Best-effort eventGauge/EXP sync; never fail a completed dice roll
+          // Best-effort journey sync; never fail a completed dice roll.
         }
         return jsonResponse({
           event: 'risk_dice',
@@ -1719,20 +1759,26 @@ export function createRuntime(options) {
       const rows = await db.getOpenings(auth.user.id);
       const openings = rows.map((row) => {
         const draws = openingCards(row);
+        const meta = openingMeta(row);
+        const seriesRewards = hydrateSeriesCompletionRewards(meta?.seriesCompletionRewards, catalog);
         const pack = row.pack_id === STARTER_PACK.id
           ? STARTER_PACK
-          : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' });
+          : (row.pack_id === TEN_DRAW_PACK.id
+            ? TEN_DRAW_PACK
+            : (findMilestonePack(row.pack_id) ?? findPack(packs, row.pack_id) ?? { id: row.pack_id, name: row.pack_id, cost: row.cost, cardsPerPack: draws.length, filter: 'all' }));
         return {
           openingId: row.id,
           idempotencyKey: row.idempotency_key,
           pack: openingPackView(pack, row, draws, config.altArtProbability),
           cost: Number(row.cost),
+          ...(meta?.freePackUsed ? { freePackUsed: true } : {}),
           ...(row.pack_id === STARTER_PACK.id ? { welcomeReward: Number(row.welcome_reward ?? 0) } : {}),
+          ...(seriesRewards.length > 0 ? { seriesCompletionRewards: seriesRewards } : {}),
           cards: draws.map((draw) => cardForResponse(
             catalog.get(String(draw.id)),
             draw.variant,
             String(draw.id),
-            { stereo: draw.stereo, extra: draw.extra, bonusFrom: draw.bonusFrom },
+            { stereo: draw.stereo, extra: draw.extra, extraSource: draw.extraSource, bonusFrom: draw.bonusFrom },
           )),
           createdAt: isoTime(row.created_at),
         };
@@ -1775,7 +1821,7 @@ export function createRuntime(options) {
       const collectionEntries = [];
       for (const [key, copies] of Object.entries(profile.collection || {})) {
         const [cardId, variant] = String(key).split('|');
-        const safeCopies = Math.max(0, Math.min(999, Math.floor(Number(copies) || 0)));
+        const safeCopies = Math.max(0, Math.min(9999, Math.floor(Number(copies) || 0)));
         if (!validIds.has(cardId) || safeCopies <= 0) continue;
         collectionEntries.push({
           cardId,
@@ -1796,15 +1842,25 @@ export function createRuntime(options) {
         const oid = String(rec.openingId || randomId());
         if (seenOpeningIds.has(oid)) continue;
         seenOpeningIds.add(oid);
-        const recCards = Array.isArray(rec.cards)
-          ? rec.cards
-              .map((c) => ({
-                id: String(c?.id || ''),
-                variant: c?.variant === 'alt' ? 'alt' : 'normal',
-                ...(c?.stereo === true ? { stereo: true } : {}),
-              }))
-              .filter((c) => validIds.has(c.id))
-          : [];
+        const rawDraws = [
+          ...(Array.isArray(rec.cards) ? rec.cards : []),
+          ...(Array.isArray(rec.bonusDraws) ? rec.bonusDraws : []),
+        ];
+        const recCards = rawDraws
+          .map((c) => ({
+            id: String(c?.id || ''),
+            variant: c?.variant === 'alt' ? 'alt' : 'normal',
+            ...(c?.stereo === true ? { stereo: true } : {}),
+            ...(c?.extra === true ? { extra: true } : {}),
+            ...(typeof c?.extraSource === 'string' && c.extraSource ? { extraSource: c.extraSource } : {}),
+            ...(typeof c?.bonusFrom === 'string' && c.bonusFrom ? { bonusFrom: c.bonusFrom } : {}),
+          }))
+          .filter((c) => validIds.has(c.id));
+        const metaObj = {};
+        if (rec.freePackUsed) metaObj.freePackUsed = true;
+        if (Array.isArray(rec.seriesCompletionRewards) && rec.seriesCompletionRewards.length > 0) {
+          metaObj.seriesCompletionRewards = rec.seriesCompletionRewards;
+        }
         mergedOpenings.push({
           id: oid,
           packId: String(rec.packId || 'relic'),
@@ -1812,7 +1868,7 @@ export function createRuntime(options) {
           cards: recCards,
           idempotencyKey: String(rec.idempotencyKey || `imp-${oid}`),
           welcomeReward: Math.max(0, Math.floor(Number(rec.welcomeReward) || 0)),
-          metaJson: rec.freePackUsed ? JSON.stringify({ freePackUsed: true }) : null,
+          metaJson: Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj) : null,
           createdAt: Number(rec.createdAt) || timestamp,
         });
       }
@@ -1836,23 +1892,22 @@ export function createRuntime(options) {
       }
 
       // Only Book!-edition saves reach this point. Keep their full v6 Book! state via prepareBookState;
-      // when the payload carries none (memory codes / server snapshots), settle one cleanly.
+      // when the payload carries none (legacy GI1 codes / minimal server snapshots), settle one cleanly.
       const importCollectionMap = Object.fromEntries(collectionEntries.map((e) => [`${e.cardId}|${e.variant}`, e.copies]));
-      const importPaidCount = mergedOpenings.filter(
-        (o) => isPaidOpeningPackId(o.packId) && !String(o.metaJson || '').includes('"freePackUsed":true'),
-      ).length;
+      const importPaidCount =
+        mergedOpenings.filter(
+          (o) => isPaidOpeningPackId(o.packId) && !String(o.metaJson || '').includes('"freePackUsed":true'),
+        ).length + Math.max(0, Math.floor(Number(profile.paidPacksCountOffset) || 0));
       const importCatalogById = new Map(cards.map((c) => [c.id, c]));
-      const incomingBookJson =
-        profile.bookState && profile.bookState.bookVersion === BOOK_GAMEPLAY_VERSION
-          ? JSON.stringify(
-              prepareBookState(profile.bookState, {
-                collection: importCollectionMap,
-                catalogById: importCatalogById,
-                paidPacksCount: importPaidCount,
-                now: timestamp,
-              }).bookState,
-            )
-          : JSON.stringify({
+      const preparedBook =
+        profile.bookState && Number(profile.bookState.bookVersion) >= BOOK_GAMEPLAY_VERSION
+          ? prepareBookState(profile.bookState, {
+              collection: importCollectionMap,
+              catalogById: importCatalogById,
+              paidPacksCount: importPaidCount,
+              now: timestamp,
+            }).bookState
+          : {
               ...buildSettledImportBookState({
                 profileId: auth.user.id,
                 collection: importCollectionMap,
@@ -1864,12 +1919,14 @@ export function createRuntime(options) {
                 ? { catalogStereoUnlocked: [...new Set(profile.bookState.catalogStereoUnlocked.map(String))] }
                 : {}),
               ...(parsed.progress?.islandPass ? { islandPass: parsed.progress.islandPass } : {}),
-            });
+            };
+      if (parsed.kind === 'memory-code') preparedBook.betaMigration = null;
+      const incomingBookJson = JSON.stringify(preparedBook);
       const economyVersion = profile.starterWelcomeGranted === false ? ECONOMY_VERSION : ECONOMY_VERSION + 1;
 
       await db.importVerifiedSave({
         userId: auth.user.id,
-        coins: Math.max(0, Math.min(999_999, Math.floor(Number(profile.coins) || 0))),
+        coins: Math.max(0, Math.min(10_000_000, Math.floor(Number(profile.coins) || 0))),
         luck: clampLuck(profile.luck ?? 0),
         economyVersion,
         coinAccrualAt: Number(profile.coinAccrualAt) || timestamp,

@@ -9,8 +9,12 @@ import { maxSubAffixSlots } from "../../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../../domain/widgets-engine.ts";
 import { getCardTagDescriptors, hasCardTag } from "../../domain/card-tags.ts";
 import { getSpecialCardEffect } from "../../game-rules.js";
+import { SPELLS } from "../../spell-engine.js";
+import { BOOK_MAX_CARDS } from "../../domain/book-limits.ts";
 import { typeName } from "../../game";
 import { playClick } from "../../utils/sound";
+import { useI18n } from "../../i18n/react.jsx";
+import "../../i18n/dict-ui-book.js";
 
 /* ============================================================================
  * CARD INSPECTOR — the index card that pops out of a sleeve.
@@ -36,6 +40,7 @@ export default function CardInspector({
   slot = null,
   deckIndex = -1,
   deckLength = 0,
+  maxCards = BOOK_MAX_CARDS,
   anchor = null,
   sheet = false,
   busy = false,
@@ -52,6 +57,7 @@ export default function CardInspector({
   onTriggerGmToy,
   hasHiddenEgg = false,
 }) {
+  const { t, tx, cardNameById } = useI18n();
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -96,7 +102,7 @@ export default function CardInspector({
       className={`gb-inspector ${sheet ? "is-sheet" : "is-pop"} ${item.tier.key}${pos ? ` from-${pos.side}` : ""}`}
       style={pos ? { left: pos.left, top: pos.top } : sheet ? undefined : { visibility: "hidden" }}
       role="dialog"
-      aria-label={`${card.name} · 词条与出战`}
+      aria-label={t("{name} · 词条与出战", { name: card.name })}
       data-no-swipe=""
     >
       {sheet && <i className="gb-insp-grip" aria-hidden="true" />}
@@ -105,21 +111,29 @@ export default function CardInspector({
         <div className="gb-insp-name">
           <strong>{card.name}</strong>
           <small>
-            № {card.number} · {typeName[card.type] || ""}
-            {item.hasAlt ? " · 异画" : ""}
-            {stock ? ` · 剩 ${stock.remaining}/${stock.max} 次` : item.depleted ? " · 已用完" : item.copies > 1 ? ` · 持有 ${item.copies} 张` : ""}
+            № {card.number} · {tx(typeName[card.type] || "")}
+            {item.hasAlt ? t(" · 异画") : ""}
+            {stock
+              ? stock.remaining === 0
+                ? t(" · 空瓶 0/{max}（可送回收屋恢复）", { max: stock.max })
+                : t(" · 剩 {rem}/{max}", { rem: stock.remaining, max: stock.max })
+              : item.depleted
+                ? t(" · 已用完")
+                : item.copies > 1
+                  ? t(" · 持有 {n} 张", { n: item.copies })
+                  : ""}
           </small>
           {tags.length > 0 && (
             <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4, marginTop: 3 }}>
-              {tags.map((t) => (
-                <span key={t.id} className="gi-tag-pill" style={{ fontSize: 10 }}>
-                  {t.label}
+              {tags.map((tag) => (
+                <span key={tag.id} className="gi-tag-pill" style={{ fontSize: 10 }}>
+                  {tx(tag.label)}
                 </span>
               ))}
             </span>
           )}
         </div>
-        <button type="button" className="gb-insp-x" onClick={onClose} aria-label="收起">
+        <button type="button" className="gb-insp-x" onClick={onClose} aria-label={t("收起")}>
           <X size={16} />
         </button>
       </header>
@@ -129,21 +143,23 @@ export default function CardInspector({
           <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
               <strong style={{ fontSize: 13, color: "var(--cream)" }}>
-                {inDeck ? (slot?.overflow ? "页数不够 · 未生效" : "生效中") : "放入后"} · Lv.{primary.level}
+                {inDeck ? (slot?.overflow ? t("页数不够 · 未生效") : t("生效中")) : t("放入后")} · Lv.{primary.level}
               </strong>
               <small style={{ color: "var(--sun)" }}>
                 {primary.maxed
-                  ? "已满级 · 重复卡换金币"
-                  : `还差 ${Math.max(
-                      1,
-                      primary.stepNeed != null
-                        ? primary.stepNeed - primary.stepCopies
-                        : (Number(primary.nextExp) || 0) - (Number(primary.exp) || 0),
-                    )} 经验升级`}
+                  ? t("已满级 · 重复卡换金币")
+                  : t("还差 {n} 经验升级", {
+                      n: Math.max(
+                        1,
+                        primary.stepNeed != null
+                          ? primary.stepNeed - primary.stepCopies
+                          : (Number(primary.nextExp) || 0) - (Number(primary.exp) || 0),
+                      ),
+                    })}
               </small>
             </div>
             <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
-              <CoinText text={primary.effectLine} />
+              <CoinText text={tx(primary.effectLine)} />
             </p>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <div className="gi-wtile-track" aria-hidden="true" style={{ flex: 1 }}>
@@ -173,23 +189,23 @@ export default function CardInspector({
                 cursor: "pointer",
               }}
             >
-              {rulesOpen ? "收起成长规则" : "怎么获得经验？"}
+              {rulesOpen ? t("收起成长规则") : t("怎么获得经验？")}
             </button>
             {rulesOpen && <GrowthRules compact />}
             {primary.isWidget && (
-              <small style={{ color: "var(--on-night-3)", fontSize: 11 }}>放入后，商店工作台会出现它的快捷卡位</small>
+              <small style={{ color: "var(--on-night-3)", fontSize: 11 }}>{t("放入后，商店工作台会出现它的快捷卡位")}</small>
             )}
             {primary.altBoostLabel && (
-              <small style={{ color: "var(--sun-hi)", fontSize: 11 }}>{primary.altBoostLabel}</small>
+              <small style={{ color: "var(--sun-hi)", fontSize: 11 }}>{tx(primary.altBoostLabel)}</small>
             )}
           </div>
 
           {showCushionPicker && (
             <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 6 }}>
-              <span className="gi-eyebrow">愿望软垫 · 垫于哪张【生物】卡下？</span>
+              <span className="gi-eyebrow">{t("愿望软垫 · 垫于哪张【生物】卡下？")}</span>
               {deckCreatures.length === 0 ? (
                 <small style={{ color: "var(--on-night-2)" }}>
-                  先在出战页放入至少 1 张【生物】卡，即可垫入增强 +25%～+45%。
+                  {t("先在出战页放入至少 1 张【生物】卡，即可垫入增强 +25%～+45%。")}
                 </small>
               ) : (
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
@@ -207,8 +223,8 @@ export default function CardInspector({
                           onBindCushion(active ? null : cr.id);
                         }}
                       >
-                        {cr.name}
-                        {active ? " · 已垫入" : ""}
+                        {cardNameById(cr.id, cr.name)}
+                        {active ? t(" · 已垫入") : ""}
                       </button>
                     );
                   })}
@@ -238,31 +254,38 @@ export default function CardInspector({
               })}
               {v5Unlocked.length > 1 && (
                 <small className="gb-insp-note">
-                  点右侧按钮装上或卸下 · 最多 {maxSlots} 条{item.hasAlt || maxSlots > 1 ? "" : " · 异画可装 2 条"}
+                  {t("点右侧按钮装上或卸下 · 最多 {max} 条", { max: maxSlots })}
+                  {item.hasAlt || maxSlots > 1 ? "" : t(" · 异画可装 2 条")}
                 </small>
               )}
             </div>
           ) : (
-            <small className="gb-insp-note">还没有副词条 · 再开到这张卡时有机会觉醒</small>
+            <small className="gb-insp-note">{t("还没有副词条 · 再开到这张卡时有机会觉醒")}</small>
           )}
         </div>
       ) : (
         <div className="gb-insp-lines" style={{ display: "grid", gap: 6 }}>
           {specialEffect && (
             <div className="gi-wmodal-stage-pad" style={{ padding: "8px 10px", gap: 4 }}>
-              <strong style={{ fontSize: 12.5, color: "var(--sun-hi)" }}>{specialEffect.title}</strong>
+              <strong style={{ fontSize: 12.5, color: "var(--sun-hi)" }}>{tx(specialEffect.title)}</strong>
               <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.4, color: "var(--on-night-2)" }}>
-                <CoinText text={specialEffect.summary} />
+                <CoinText text={tx(specialEffect.summary)} />
               </p>
             </div>
           )}
           <p className="gb-insp-desc">
             {item.isGM
-              ? "GM 暗域的隐藏彩蛋卡。"
+              ? t("GM 暗域的隐藏彩蛋卡。")
               : item.depleted
-                ? "次数用完了。图鉴记录还在，再开到就能补满。"
+                ? t("次数用完了。图鉴记录还在，再开到就能补满。")
                 : card.type === "spell"
-                  ? "咒语卡不用放进出战页，在商店的咒语袋里施放。"
+                  ? (() => {
+                      const sp = SPELLS[String(card.id)] || null;
+                      const effectPrefix = sp?.text ? `${tx(sp.text)} · ` : "";
+                      return sp?.phase === "battle"
+                        ? `${effectPrefix}${t("对决专用咒语：不用放进出战页，进入猎人对决后在手牌栏施放。")}`
+                        : `${effectPrefix}${t("咒语卡不用放进出战页，在商店的咒语袋里施放。")}`;
+                    })()
                   : card.description}
           </p>
         </div>
@@ -272,19 +295,27 @@ export default function CardInspector({
         {item.deckCard &&
           (inDeck ? (
             <>
-              <button type="button" className="gi-btn gi-btn--paper gi-btn--sm" onClick={() => onNudge?.(item.id, -1)} disabled={busy || deckIndex <= 0} aria-label="左移">
+              <button type="button" className="gi-btn gi-btn--paper gi-btn--sm" onClick={() => onNudge?.(item.id, -1)} disabled={busy || deckIndex <= 0} aria-label={t("左移")}>
                 <ArrowLeft size={15} />
               </button>
-              <button type="button" className="gi-btn gi-btn--paper gi-btn--sm" onClick={() => onNudge?.(item.id, 1)} disabled={busy || deckIndex >= deckLength - 1} aria-label="右移">
+              <button type="button" className="gi-btn gi-btn--paper gi-btn--sm" onClick={() => onNudge?.(item.id, 1)} disabled={busy || deckIndex >= deckLength - 1} aria-label={t("右移")}>
                 <ArrowRight size={15} />
               </button>
               <button type="button" className="gi-btn gi-btn--coral gi-btn--sm" onClick={() => onRemove?.(item.id)} disabled={busy}>
-                取出
+                {t("取出")}
               </button>
             </>
           ) : (
-            <button type="button" className={guideClass(guide, "gi-btn gi-btn--sm gb-insp-equip")} onClick={() => onAdd?.(item.id)} disabled={busy}>
-              <BookDeckGlyph size={15} /> 放入出战页
+            <button
+              type="button"
+              className={guideClass(
+                guide,
+                deckLength >= maxCards ? "gi-btn gi-btn--night gi-btn--sm gb-insp-equip" : "gi-btn gi-btn--sm gb-insp-equip",
+              )}
+              onClick={() => onAdd?.(item.id)}
+              disabled={busy}
+            >
+              <BookDeckGlyph size={15} /> {deckLength >= maxCards ? t("已达 {max} 张上限", { max: maxCards }) : t("放入出战页")}
             </button>
           ))}
         {item.isGM && onTriggerGmToy && (
@@ -297,7 +328,7 @@ export default function CardInspector({
               onTriggerGmToy(item.id);
             }}
           >
-            发动暗域特权
+            {t("发动暗域特权")}
           </button>
         )}
         <button
@@ -314,10 +345,10 @@ export default function CardInspector({
         >
           {hasHiddenEgg ? (
             <>
-              <Sparkles size={14} aria-hidden="true" /> 查看奇遇
+              <Sparkles size={14} aria-hidden="true" /> {t("查看奇遇")}
             </>
           ) : (
-            "详情"
+            t("详情")
           )}
         </button>
       </footer>

@@ -14,12 +14,10 @@ import { EGG_WIDGET_IDS, getPrimaryAffixView, getWidgetManifest } from "./widget
 
 const EGG_SET: ReadonlySet<string> = new Set(EGG_WIDGET_IDS);
 
-/** Cards whose `cardExp` is a meter, not growth (eggs hatch with their own animation). */
+/** Eggs hatch with their own animation. Other cards report permanent growth. */
 export function isGrowthTracked(cardId: string): boolean {
   const id = String(cardId);
   if (EGG_SET.has(id)) return false;
-  // 055 复仇商店 stores its grudge meter in cardExp and spends it — not growth.
-  if (id === "055") return false;
   const card = getCatalogCard(id);
   return Boolean(card && isGameDeckCard(card));
 }

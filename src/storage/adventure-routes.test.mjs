@@ -2,9 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
-import { GameApiError } from "./errors.js";
+import { GameApiError, errorForResponse } from "./errors.js";
 import { decodeMemoryCode } from "./memory-code.js";
 import { createEmptyEventGauge, MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
+import { CARD_CATALOG } from "../domain/cards-catalog.ts";
+import { tradeDay } from "../domain/trade-shelf.ts";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 
 // v4 adventure routes on the browser backend (contract §8): every route reads
 // the profile, runs applyAdventureAction() and writes coins / luck / copies /
@@ -24,7 +27,7 @@ function seeded(seed = 1) {
   };
 }
 
-function hunter({ coins = 0, luck = 0, collection = {}, book = {}, extra = {} } = {}) {
+function hunter({ coins = 0, luck = 0, collection = {}, book = {}, extra = {}, random = seeded(11) } = {}) {
   const store = createMemorySnapshotStore({
     version: 2,
     activeProfileId: "hunter",
@@ -61,7 +64,7 @@ function hunter({ coins = 0, luck = 0, collection = {}, book = {}, extra = {} } 
     },
   });
   let clock = NOW;
-  const api = createLocalGameApi({ store, now: () => clock, random: seeded(11) });
+  const api = createLocalGameApi({ store, now: () => clock, random });
   return { api, store, tick: (ms) => { clock += ms; } };
 }
 
@@ -139,14 +142,12 @@ test("late journey preserves old ready charges and ruby cash cannot refill the t
   assert.deepEqual(cash.session.adventure.eventGauge, trip.eventGauge);
 });
 
-test("Book! persists 24 cards within the page budget and rejects excess cards or pages", async () => {
+test("Book! persists 48 cards within the page budget and rejects excess cards or pages", async () => {
   const collection = Object.fromEntries(
     Array.from({ length: 65 }, (_, i) => [`${String(i + 1).padStart(3, "0")}|normal`, 1]),
   );
-  collection["080|normal"] = 1;
-  collection["673|normal"] = 1;
-  const deck = [...Array.from({ length: 20 }, (_, i) => String(i + 1).padStart(3, "0")), "035", "057", "080", "673"];
-  const v5Affixes = Object.fromEntries(deck.slice(2, 10).map((id) => [
+  const deck = Array.from({ length: 48 }, (_, i) => String(i + 1).padStart(3, "0"));
+  const v5Affixes = Object.fromEntries(deck.slice(0, 38).map((id) => [
     id,
     { unlocked: [{ id: "expand", rank: "S" }], equipped: ["expand"] },
   ]));
@@ -155,39 +156,104 @@ test("Book! persists 24 cards within the page budget and rejects excess cards or
   await api("book/deck", post({ deck }));
   const session = await api("auth/me");
   assert.deepEqual(session.book.deck, deck);
-  assert.equal(session.book.maxCards, 24);
-  assert.equal(session.book.maxCapacity, 13);
-  assert.equal(session.book.usedSlots, 13);
+  assert.equal(session.book.maxCards, 48);
+  assert.equal(session.book.maxCapacity, 11);
+  assert.equal(session.book.usedSlots, 10);
   assert.equal(session.book.overCapacity, false);
 
   await assert.rejects(
-    () => api("book/deck", post({ deck: [...deck, "030"] })),
-    (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.maxCards === 24,
+    () => api("book/deck", post({ deck: [...deck, "049"] })),
+    (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.maxCards === 48 && /48 张上限/u.test(error.message),
   );
+  const mappedCardCap = errorForResponse(
+    { error: { code: "BOOK_OVER_CAPACITY", message: "出战页已达 48 张上限，请先取出其他卡牌", details: { cardCount: 49, maxCards: 48 } } },
+    409,
+  );
+  assert.match(mappedCardCap.message, /48 张上限/u);
   await assert.rejects(
-    () => api("book/deck", post({ deck: ["011", "012", "013", "014", "015", "016", "017"] })),
+    () => api("book/deck", post({ deck: ["050", "051", "052", "053", "054", "055", "056"] })),
     (error) => error.code === "BOOK_OVER_CAPACITY" && error.details?.used === 7,
   );
   assert.deepEqual((await api("auth/me")).book.deck, deck);
 });
 
-test("066 consumes one bottle per permanent discount and records the three-use limit across requests", async () => {
-  const { api, store } = hunter({
+test("zero return allowance explains 0-coin journey & 263 villager settlement without clobbering duel copy", async () => {
+  const { api } = hunter({
+    collection: { "263|normal": 1, "1015|normal": 2, "1021|normal": 2, "1003|normal": 2 },
+    book: {
+      deck: ["263"],
+      firstSpellPackOpened: true,
+      firstSpellDuelCompleted: true,
+      stats: { eventsDone: 12 },
+      economy: { availableCents: 0, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      eventGauge: {
+        ...createEmptyEventGauge(),
+        current: 220,
+        max: 130,
+        ready: true,
+        overflowStored: 2,
+        completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+      },
+    },
+    random: () => 0.1,
+  });
+
+  // Fortune journey (random 0.1 -> fortune) with 0 availableCents and active 263
+  const fortune = await api("events/trigger", post());
+  assert.equal(fortune.coinDelta, 0);
+  assert.match(fortune.journey.rewardText, /返奖额度已用完/u);
+  assert.match(fortune.journey.rewardText, /健康村民/u);
+  assert.match(fortune.journey.rewardText, /付费买包后补充/u);
+
+  // Duel journey with 0 availableCents and active 263 preserves duel guidance text
+  const { api: duelApi } = hunter({
+    collection: { "263|normal": 1, "1015|normal": 2, "1021|normal": 2, "1003|normal": 2 },
+    book: {
+      deck: ["263"],
+      firstSpellPackOpened: true,
+      firstSpellDuelCompleted: true,
+      stats: { eventsDone: 12 },
+      economy: { availableCents: 0, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      eventGauge: {
+        ...createEmptyEventGauge(),
+        current: 220,
+        max: 130,
+        ready: true,
+        completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
+      },
+    },
+    random: () => 0.85,
+  });
+  const duel = await duelApi("events/trigger", post());
+  assert.equal(duel.journey.kind, "duel");
+  assert.equal(duel.coinDelta, 0);
+  assert.match(duel.journey.rewardText, /看穿对手卡页/u);
+  assert.match(duel.journey.rewardText, /返奖额度已用完/u);
+});
+
+test("066 & 071 single-bottle potions stay in deck at 0/1, recover via 036 with power-scaled durations, and 066 enforces 3-use cap", async () => {
+  const { api, store, tick } = hunter({
     collection: {
-      "066|normal": 2, "066|alt": 2, "036|normal": 1,
+      "066|normal": 1, "071|normal": 1, "036|normal": 1,
       "006|normal": 1, "011|normal": 1, "014|normal": 1, "021|normal": 1,
     },
-    book: { deck: ["066", "036"], consumables: { "066": { remaining: 5, max: 8 } } },
+    book: { deck: ["066", "071", "036"], consumables: { "066": { remaining: 5, max: 8 } } },
   });
+
+  // 066 uses 1/1 -> 0/1, keeps card intact, recovers via 036 in 16h, up to 3 permanent targets
+  for (const [idx, targetCardId] of ["006", "011", "014"].entries()) {
+    await api("consumables/use", post({ cardId: "066", targetCardId }));
+    assert.equal(await copies(api, "066", "normal"), 1, "066 card is never deleted on depletion");
+    if (idx < 2) {
+      await api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "066" }));
+      tick(16 * 60 * MIN + 1000);
+      await api("widgets/interact", post({ cardId: "036", action: "repair_claim" }));
+    }
+  }
   await assert.rejects(
     () => api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "066" })),
-    (error) => error.code === "INVALID_REPAIR_TARGET",
+    (error) => error.code === "SLIMMING_TARGET_LIMIT",
   );
-  for (const targetCardId of ["006", "011", "014"]) {
-    await api("consumables/use", post({ cardId: "066", targetCardId }));
-  }
-  assert.equal(await copies(api, "066", "normal"), 0);
-  assert.equal(await copies(api, "066", "alt"), 1);
   await assert.rejects(
     () => api("consumables/use", post({ cardId: "066", targetCardId: "021" })),
     (error) => error.code === "SLIMMING_TARGET_LIMIT",
@@ -196,7 +262,16 @@ test("066 consumes one bottle per permanent discount and records the three-use l
   const discounts = bookState.activeOverlays.filter((overlay) => overlay.kind === "slim_zero_page");
   assert.deepEqual(discounts.map((overlay) => overlay.targetCardId), ["006", "011", "014"]);
   assert.ok(discounts.every((overlay) => overlay.expiresAt == null));
-  assert.equal(await copies(api, "066", "alt"), 1);
+
+  // 071 uses 1/1 -> 0/1, keeps card intact, recovers via 036 in 24h
+  await api("consumables/use", post({ cardId: "071" }));
+  assert.equal(await copies(api, "071", "normal"), 1);
+  await api("widgets/interact", post({ cardId: "036", action: "repair_start", targetCardId: "071" }));
+  tick(24 * 60 * MIN + 1000);
+  await api("widgets/interact", post({ cardId: "036", action: "repair_claim" }));
+  await api("consumables/use", post({ cardId: "071" }));
+  const after071 = (await store.get()).profiles.hunter.bookState;
+  assert.equal(after071.activeOverlays.find((o) => o.kind === "pheromone_extra_draw")?.chargesLeft, 2);
 });
 
 test("vaults/claim harvests every ready vault, persists, and refuses with no vault in Book!", async () => {
@@ -484,6 +559,45 @@ test("luck always accrues: risk dice and card eggs move luck without 013 in Book
   assert.equal((await api("auth/me")).luck, egg.luck);
 });
 
+test("025 rolls advance the journey without leveling the die, even across a full leveling curve", async () => {
+  const { api, tick } = hunter({
+    collection: { "025|normal": 1, "032|normal": 1 },
+    book: { deck: ["025", "032"] },
+    random: () => 0.5,
+  });
+  const start = await api("auth/me");
+  for (let i = 0; i < 18; i += 1) {
+    if (i >= start.dice.charges) tick(start.dice.intervalMs);
+    const roll = await api("luck/event", post({ event: "risk_dice" }));
+    if (i === 0) assert.equal(roll.eventGauge.current, 12);
+  }
+  const after = await api("auth/me");
+  assert.equal(after.bookState.stats.widgetActions, 18);
+  assert.deepEqual(after.bookState.cardExp, start.bookState.cardExp);
+  assert.equal(await copies(api, "025"), 1);
+
+  // Explicit growth rewards still work, and the next roll must keep them intact.
+  await api("consumables/use", post({ cardId: "032", targetCardId: "025" }));
+  assert.equal((await api("auth/me")).bookState.cardExp["025"], 1);
+  tick(start.dice.intervalMs);
+  await api("luck/event", post({ event: "risk_dice" }));
+  assert.equal((await api("auth/me")).bookState.cardExp["025"], 1);
+});
+
+test("025 preserves spent charges and partial recovery when removed and re-equipped", async () => {
+  const { api, tick } = hunter({ collection: { "025|normal": 1 }, book: { deck: ["025"] }, random: () => 0.99 });
+  const roll = await api("luck/event", post({ event: "risk_dice" }));
+  assert.equal(roll.isLucky, false);
+  await api("book/deck", post({ deck: ["022"] }));
+  tick(MIN);
+  const back = await api("book/deck", post({ deck: ["025"] }));
+  assert.equal(back.dice.charges, roll.dice.charges);
+  assert.equal(back.dice.nextInMs, MIN);
+  assert.equal(back.bookState.cardExp["025"] ?? 0, 0);
+  tick(MIN);
+  assert.equal((await api("auth/me")).dice.charges, roll.dice.maxCharges);
+});
+
 test("memory codes export the 022 vault's real charges", async () => {
   const { api } = hunter({
     book: { deck: ["022"], vaults: { "022": { anchor: NOW - 7 * MIN, banked: 0 } } },
@@ -710,7 +824,7 @@ test("saving after chapter 6 can reach chapter 7 without buying any packs", asyn
       schemaVersion: 6, growthVersion: 2, deck: ["022"], stats: { eventsDone: 45 },
       widgets: { "022": { cardId: "022", charges: 0, accrualAt: NOW } },
       eventGauge: { ...createEmptyEventGauge(), max: 220, waitingSince: NOW,
-        completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 6).map(s => s.id) },
+        completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 7).map(s => s.id) },
     },
   });
   for (let i = 1; i <= 7; i++) {
@@ -728,4 +842,299 @@ test("saving after chapter 6 can reach chapter 7 without buying any packs", asyn
       assert.equal(trip.eventGauge.chapter7Journeys, undefined);
     }
   }
+});
+
+test("015 Genie route grants non-slot card once regular slots are complete, then grants missing full-art once all regular cards are collected", async () => {
+  const regularSlots = CARD_CATALOG.filter((c) => c.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const nonSlots = CARD_CATALOG.filter((c) => (c.type === "item" || c.type === "spell") && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const lastNonSlot = nonSlots[nonSlots.length - 1];
+  const baseIds = [...regularSlots, ...nonSlots.slice(0, -1), "015"];
+  const collection = Object.fromEntries(baseIds.map((id) => [`${id}|normal`, 1]));
+
+  const { api, tick } = hunter({
+    collection,
+    book: {
+      schemaVersion: 6,
+      growthVersion: 2,
+      deck: ["015"],
+      catalogUnlocked: [...baseIds],
+      catalogAltUnlocked: [...baseIds.filter((id) => id !== "022")],
+    },
+  });
+
+  // First wish: regular slots are all collected, only 1 non-slot card remains -> grants lastNonSlot (normal).
+  const first = await api("widgets/interact", post({ cardId: "015", action: "primary", choice: "card" }));
+  assert.equal(first.widget.grantedCards[0]?.id, lastNonSlot);
+  assert.equal(first.widget.grantedCards[0]?.variant, "normal");
+  assert.equal(first.widget.meta?.genieWishTier, "non_slot");
+  assert.ok(first.session.bookState.catalogUnlocked.includes(lastNonSlot));
+  assert.equal(await copies(api, lastNonSlot, "normal"), 1);
+
+  // Second wish (after cooldown): all 151 regular cards collected -> grants missing full-art (022 or lastNonSlot) as variant "alt".
+  tick(15 * MIN);
+  const second = await api("widgets/interact", post({ cardId: "015", action: "primary", choice: "card" }));
+  const altGrant = second.widget.grantedCards[0];
+  assert.equal(altGrant?.variant, "alt");
+  assert.ok(altGrant?.id === "022" || altGrant?.id === lastNonSlot);
+  assert.equal(second.widget.meta?.genieWishTier, "alt");
+  assert.ok(second.session.bookState.catalogAltUnlocked.includes(altGrant.id));
+  assert.equal(await copies(api, altGrant.id, "alt"), 1);
+});
+
+const tradeMap = { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop", "antokiba_trade"] };
+const tradeRequest = ({ day, revision }, params) => post({ day, revision, ...params });
+
+test("Antokiba freezes quotes and sold flags, then rejects yesterday's shelf", async () => {
+  await assert.rejects(hunter().api("trade/visit", post()), { code: "TRADE_LOCKED" });
+  const mapWithoutTrade = { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop", "antokiba_rps"] };
+  await assert.rejects(
+    hunter({ coins: 5000, book: { islandMap: mapWithoutTrade } }).api("trade/visit", post()),
+    { code: "TRADE_LOCKED" },
+  );
+  const { api, tick } = hunter({ coins: 5000, book: { islandMap: tradeMap }, random: () => 0.25 });
+  const first = (await api("trade/visit", post())).session.bookState.tradeShop;
+  assert.equal(first.offers.length, 3);
+  assert.deepEqual((await api("trade/visit", post())).session.bookState.tradeShop, first);
+  const { cardId, variant, price } = first.offers.find(o => o.variant === "alt");
+  const pick = { cardId, variant, expectedCost: price };
+  await assert.rejects(api("trade/buy", tradeRequest(first, { ...pick, expectedCost: 1 })), { code: "TRADE_STALE" });
+  await assert.rejects(api("trade/buy", tradeRequest(first, { ...pick, cardId: "S01" })), { code: "TRADE_UNAVAILABLE" });
+  const bought = await api("trade/buy", tradeRequest(first, pick));
+  const saved = bought.session.bookState.tradeShop;
+  assert.equal(bought.coinDelta, -price);
+  assert.equal(bought.session.coins, 5000 - price);
+  assert.equal(await copies(api, cardId, variant), 1);
+  assert.ok(bought.session.bookState.catalogAltUnlocked.includes(cardId));
+  assert.ok(bought.session.bookState.catalogUnlocked.includes(cardId));
+  assert.deepEqual(saved.offers, first.offers.map(o => ({ ...o, sold: o.cardId === cardId })));
+  await assert.rejects(api("trade/buy", tradeRequest(first, pick)), { code: "TRADE_STALE" });
+  await assert.rejects(api("trade/buy", tradeRequest(saved, pick)), { code: "TRADE_UNAVAILABLE" });
+  assert.deepEqual((await api("auth/me")).bookState.tradeShop, saved);
+  tick(24 * 60 * MIN);
+  await assert.rejects(api("trade/buy", tradeRequest(saved, pick)), { code: "TRADE_STALE" });
+  const next = (await api("trade/visit", post())).session.bookState.tradeShop;
+  assert.notEqual(next.day, saved.day);
+  assert.equal(next.offers.length, 3);
+  assert.ok(next.offers.every(o => !o.sold && o.cardId !== cardId));
+});
+
+test("Antokiba sells gear directly outside the catalog and rejects the retired bag", async () => {
+  const { api } = hunter({ coins: 4000, book: { islandMap: tradeMap }, random: () => 0 });
+  const first = (await api("trade/visit", post())).session.bookState.tradeShop;
+  const gearOrder = { itemId: "S01", expectedCost: 1680 };
+  await assert.rejects(api("trade/buy", tradeRequest(first, { itemId: "bag", expectedCost: 120 })), { code: "TRADE_UNAVAILABLE" });
+  const untouched = await api("auth/me");
+  assert.equal(untouched.coins, 4000);
+  assert.deepEqual(untouched.bookState.tradeShop, first);
+  const gear = await api("trade/buy", tradeRequest(first, gearOrder));
+  assert.equal(gear.coinDelta, -1680);
+  assert.equal(gear.itemId, "S01");
+  assert.equal(gear.cards.length, 0);
+  assert.equal(gear.session.bookState.tradeShop.heavenEquipped, false);
+  const equipped = await api("trade/use", tradeRequest(gear.session.bookState.tradeShop, { itemId: "S01" }));
+  const shop = equipped.session.bookState.tradeShop;
+  assert.equal(shop.heavenEquipped, true);
+  await assert.rejects(api("trade/buy", tradeRequest(shop, { itemId: "S01", expectedCost: 1680 })), { code: "TRADE_UNAVAILABLE" });
+  const ticket = await api("trade/buy", tradeRequest(shop, { itemId: "S02", expectedCost: 680 }));
+  assert.equal(ticket.itemId, "S02");
+  const removed = await api("trade/use", tradeRequest(ticket.session.bookState.tradeShop, { itemId: "S01" }));
+  const after = removed.session.bookState;
+  assert.equal(after.tradeShop.heavenEquipped, false);
+  assert.deepEqual(after.tradeShop.stock, { S01: 1, S02: 1 });
+  assert.equal(removed.session.coins, 1640);
+  assert.ok(!after.catalogUnlocked.some(id => id.startsWith("S")));
+  assert.equal(await copies(api, "S01"), 0);
+  const poor = hunter({ book: { islandMap: tradeMap } }).api;
+  const empty = (await poor("trade/visit", post())).session.bookState.tradeShop;
+  await assert.rejects(poor("trade/buy", tradeRequest(empty, gearOrder)), { code: "INSUFFICIENT_COINS" });
+  assert.deepEqual((await poor("auth/me")).bookState.tradeShop, empty);
+});
+
+test("S02 permanently enables paid ten-draw packs and rejects stale prices or repeat unlocks", async () => {
+  const { api } = hunter({ coins: 5000, book: { islandMap: tradeMap }, random: () => 0.5 });
+  const first = (await api("trade/visit", post())).session.bookState.tradeShop;
+  await assert.rejects(api("trade/buy", tradeRequest(first, { itemId: "S02", expectedCost: 100 })), { code: "TRADE_STALE" });
+  const purchase = await api("trade/buy", tradeRequest(first, { itemId: "S02", expectedCost: 680 }));
+  assert.equal(purchase.coinDelta, -680);
+  assert.equal(purchase.session.coins, 4320);
+  assert.equal(purchase.itemId, "S02");
+  const saved = purchase.session.bookState.tradeShop;
+  assert.deepEqual(saved.stock, { S02: 1 });
+  for (const id of ["S02", "S03", "S04", "S05", "bag"]) {
+    await assert.rejects(api("trade/buy", tradeRequest(saved, { itemId: id, expectedCost: 100 })), { code: "TRADE_UNAVAILABLE" });
+    await assert.rejects(api("trade/use", tradeRequest(saved, { itemId: id })), { code: "TRADE_INVALID_ITEM" });
+  }
+  await assert.rejects(api("packs/trade_ten/open", {
+    ...post({ expectedCost: 100 }), headers: { "Idempotency-Key": "old-ten-price" },
+  }), { code: "PACK_PRICE_CHANGED" });
+  assert.equal((await api("auth/me")).coins, 4320);
+  for (const n of [1, 2]) {
+    const draw = await api("packs/trade_ten/open", {
+      ...post({ expectedCost: 200 }), headers: { "Idempotency-Key": "paid-ten-" + n },
+    });
+    assert.equal(draw.cards.length, 10);
+    assert.equal(draw.pack.cost, 200);
+    assert.deepEqual(draw.session.bookState.tradeShop, saved);
+  }
+  assert.deepEqual((await api("auth/me")).bookState.tradeShop.stock, { S02: 1 });
+});
+
+test("an older S02 stack grants the pass while retired pocket items are discarded", async () => {
+  const { api } = hunter({ book: {
+    islandMap: tradeMap, tradeShop: { stock: { S01: 1, S02: 4, S03: 1, S04: 1, S05: 3 }, heavenEquipped: true },
+  } });
+  const shop = (await api("auth/me")).bookState.tradeShop;
+  assert.deepEqual(shop.stock, { S01: 1, S02: 1 });
+  assert.equal(shop.heavenEquipped, true);
+});
+
+test("an old quote upgrades in place exactly once, preserving the day and receipt", async () => {
+  const old = {
+    day: tradeDay(NOW), revision: 4, stock: { S02: 2 },
+    offers: [
+      { cardId: "003", variant: "normal", price: 493, sold: true },
+      { cardId: "047", variant: "alt", price: 1309, sold: false },
+      { cardId: "010", variant: "normal", price: 493, sold: false },
+    ],
+  };
+  const { api } = hunter({ coins: 7000, book: { islandMap: tradeMap, tradeShop: old } });
+  const request = tradeRequest(old, { cardId: "010", variant: "normal", expectedCost: 493 });
+  await assert.rejects(api("trade/buy", request), { code: "TRADE_STALE" });
+  const updated = (await api("trade/visit", post())).session.bookState.tradeShop;
+  assert.equal(updated.revision, old.revision + 1);
+  assert.deepEqual(updated.offers, [old.offers[0], { ...old.offers[1], price: 4300 }, { ...old.offers[2], price: 1400 }]);
+  assert.deepEqual((await api("trade/visit", post())).session.bookState.tradeShop, updated);
+  assert.deepEqual(updated.stock, { S02: 1 });
+  await assert.rejects(api("trade/buy", request), { code: "TRADE_STALE" });
+});
+
+test("map cooldown survives reload across both RPS routes, with free continuation and one paid rematch", async () => {
+  const siteId = "antokiba_rps";
+  const { api, store, tick } = hunter({
+    coins: 150, book: { islandMap: { unlocked: true, gateVersion: 2, unlockedSites: [siteId] } }, random: () => 0.05,
+  });
+  await api("map/rps-start", post());
+  const draw = await api("map/rps-play", post({ hand: "rock" }));
+  assert.equal(draw.match.drawsInRound, 1);
+  const resumed = await api("map/minigame-start", post({ siteId }));
+  assert.deepEqual(resumed.match, draw.match);
+  assert.equal(resumed.coinDelta, 0);
+  const loss = await api("map/rps-play", post({ hand: "scissors" }));
+  assert.equal(loss.match.status, "eliminated");
+  const reloaded = createLocalGameApi({ store, now: () => NOW });
+  await assert.rejects(reloaded("map/minigame-play", post({ siteId, choice: "rock" })), { code: "MAP_MATCH_INACTIVE" });
+  await assert.rejects(reloaded("map/minigame-start", post({ siteId })), { code: "MAP_COOLDOWN" });
+  const retry = { siteId, retryFinishedAt: loss.match.finishedAt, expectedCost: 50 };
+  const paid = await reloaded("map/minigame-start", post(retry));
+  assert.equal(paid.coinDelta, -50);
+  await assert.rejects(api("map/rps-start", post(retry)), { code: "MAP_RETRY_STALE" });
+  assert.equal((await api("auth/me")).coins, 100);
+  tick(2000);
+  await api("map/rps-play", post({ hand: "scissors" }));
+  await assert.rejects(api("map/rps-start", post(retry)), { code: "MAP_RETRY_STALE" });
+  tick(10 * MIN - 1);
+  await assert.rejects(api("map/rps-start", post()), { code: "MAP_COOLDOWN" });
+  tick(1);
+  const free = await api("map/rps-start", post());
+  assert.equal(free.coinDelta, 0);
+  assert.equal(free.match.round, 1);
+  assert.equal(free.session.bookState.islandMap.rps.matchesPlayed, 3);
+});
+
+test("an already discovered landmark cannot return through a saved journey or an explicit event ID", async () => {
+  const unlockedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"];
+  const { api } = hunter({
+    random: () => 0.1,
+    collection: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [String(i + 1).padStart(3, "0") + "|normal", 1])),
+    book: {
+      islandMap: { unlocked: true, gateVersion: 2, unlockedSites },
+      adventure: { event: { engine: "journey", id: "dorias_triple_dice", nature: "fortune", node: "roll1" } },
+      eventGauge: {
+        ...createEmptyEventGauge(), current: 100, ready: true, nextMainStoryId: "story_antokiba_rps",
+        completedMainStoryIds: MAIN_STORY_EVENTS.filter(story => !story.unlockMapSiteId).map(story => story.id),
+      },
+    },
+  });
+  const before = await api("auth/me");
+  assert.equal(before.bookState.adventure.event, null);
+  assert.equal(before.adventure.eventGauge.nextMainStoryId, null);
+  const next = await api("events/trigger", post({ interactive: true, eventId: "dorias_triple_dice" }));
+  assert.ok(next.event?.id);
+  assert.notEqual(next.event.id, "dorias_triple_dice");
+  assert.equal(next.event.nature, "fortune");
+  assert.deepEqual(next.session.bookState.islandMap.unlockedSites, unlockedSites);
+  const resumed = await api("events/trigger", post({ interactive: true }));
+  assert.equal(resumed.event.id, next.event.id);
+});
+
+test("battle/preset decouples duel page from active Book! page and preserves idle timers after duel ends", async () => {
+  const col = {
+    "022|normal": 1,
+    "004|normal": 1,
+    "084|normal": 1,
+    "095|normal": 1,
+    "1005|normal": 2,
+    "1015|normal": 2,
+    "1039|normal": 2,
+  };
+  const { api, tick } = hunter({
+    collection: col,
+    book: {
+      firstSpellPackOpened: true,
+      deck: ["022", "004"],
+      activePresetId: "preset_1",
+      presets: {
+        preset_1: { id: "preset_1", name: "挂机开包", deck: ["022", "004"] },
+        preset_2: { id: "preset_2", name: "对决武装", deck: ["084", "095"] },
+        preset_3: { id: "preset_3", name: "配置 3", deck: [] },
+      },
+      widgets: { "022": { cardId: "022", charges: 0, accrualAt: NOW } },
+      altMeter: { value: 10, max: 100, lastAccrualAt: NOW },
+    },
+  });
+
+  tick(3 * MIN);
+  // Start a duel via 1005 磁力
+  const started = await api("spells/cast", post({ spellId: "1005" }));
+  assert.ok(started.cast?.battle, "1005 starts a duel");
+  assert.equal(started.cast.battle.duelPresetId, "preset_1");
+  assert.equal(started.cast.battle.hasCloak, false);
+  assert.equal(started.cast.battle.canSwitchPreset, true);
+
+  // Switch THIS duel to preset_2 (对决武装 with 084 + 095) without touching active preset_1!
+  const switched = await api("battle/preset", post({ presetId: "preset_2" }));
+  assert.equal(switched.duelPresetId, "preset_2");
+  assert.equal(switched.battle.duelPresetId, "preset_2");
+  assert.equal(switched.battle.duelPresetName, "对决武装");
+  assert.equal(switched.battle.hasCloak, true);
+  assert.ok(switched.battle.activeArmory.some(a => a.id === "084"));
+  assert.ok(switched.battle.activeArmory.some(a => a.id === "095"));
+
+  // Active Book! page and its idle anchors MUST remain 100% untouched
+  assert.equal(switched.session.bookState.activePresetId, "preset_1");
+  assert.deepEqual(switched.session.bookState.deck, ["022", "004"]);
+  assert.equal(switched.session.bookState.widgets["022"].accrualAt, NOW);
+  assert.equal(switched.session.bookState.altMeter.lastAccrualAt, NOW);
+
+  // Cast a spell -> preset switching locks once Turn 1 action begins
+  const peeked = await api("battle/action", post({ kind: "spell", spellId: "1015" }));
+  if (!peeked.ended) {
+    assert.equal(peeked.battle.canSwitchPreset, false);
+    await assert.rejects(api("battle/preset", post({ presetId: "preset_1" })), { code: "DUEL_PRESET_LOCKED" });
+    // Escape with 095 cloak (100% flee)
+    const fled = await api("battle/action", post({ kind: "flee" }));
+    assert.equal(fled.ended, true);
+  }
+
+  // After duel ends, active page is STILL preset_1 with untouched idle anchors, and next duel remembers preset_2!
+  const after = await api("auth/me");
+  assert.equal(after.bookState.activePresetId, "preset_1");
+  assert.deepEqual(after.bookState.deck, ["022", "004"]);
+  assert.equal(after.bookState.duelPresetId, "preset_2");
+  assert.equal(after.bookState.widgets["022"].accrualAt, NOW);
+  assert.equal(after.bookState.altMeter.lastAccrualAt, NOW);
+
+  const nextDuel = await api("spells/cast", post({ spellId: "1005" }));
+  assert.equal(nextDuel.cast.battle.duelPresetId, "preset_2");
+  assert.equal(nextDuel.cast.battle.hasCloak, true);
 });

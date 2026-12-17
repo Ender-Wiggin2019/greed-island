@@ -608,7 +608,8 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     case "1040": {
       consume();
       const pool = regularPool(ctx, ["slot"]).filter((c) => ["A", "B"].includes(rankKey(c)));
-      const unowned = pool.filter((c) => !ownsCard(ctx, c.id));
+      const unlockedSet = new Set(Array.isArray(bookState?.catalogUnlocked) ? bookState.catalogUnlocked.map(String) : []);
+      const unowned = pool.filter((c) => !ownsCard(ctx, c.id) && !unlockedSet.has(String(c.id)));
       const card = pickOne(unowned.length ? unowned : pool, random);
       if (card && grantCard(bookState, ctx, delta, card.id, "normal", random)) {
         appendText(delta, `通讯那头的猎人寄来了「${card.name}」。`);
@@ -993,6 +994,7 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     count = Math.min(4, count + 1);
   }
   const wolfCount = Math.max(0, Math.min(3, Math.floor(Number(mods.startWolfWeaken) || 0)));
+  const basePouchCoins = coins;
   const wolfSnatch = wolfCount > 0 ? Math.min(coins, wolfCount * 10) : 0;
   coins -= wolfSnatch;
   const now = nowOf(ctx);
@@ -1001,6 +1003,8 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
     npcId: id,
     mode: m,
     tier: npc.tier,
+    duelPresetId: ctx.duelPresetId || null,
+    basePouchCoins,
     turn: 1,
     maxTurns: BATTLE_MAX_TURNS,
     startedAt: now,
@@ -1956,6 +1960,10 @@ export function battleView(battle, ctx = {}) {
       bowArrows: Math.max(0, Number(bookState?.consumables?.["086"]?.remaining) || 0),
     },
     activeArmory: Array.isArray(ctx.activeArmory) ? ctx.activeArmory : [],
+    duelPresetId: battle.duelPresetId || ctx.duelPresetId || null,
+    duelPresetName: ctx.duelPresetName || null,
+    hasCloak: Boolean(mods.alwaysFlee || mods.hideStart),
+    canSwitchPreset: Boolean(!battle.tutorial && battle.turn === 1 && (battle.flags?.castsThisTurn || 0) === 0),
     loot: { coins: battle.loot.coins, cards: battle.loot.cards.map(cardOut) },
     walletLost: battle.walletLost,
     spells,
@@ -2275,7 +2283,7 @@ const EVENT_LIST = [
     ],
   },
   {
-    id: "spell_market", title: "玛莎多拉咒语市集", kind: "daily", cardId: null,
+    id: "spell_market", title: "玛莎多拉咒语市集", kind: "daily", cardId: "1032",
     nodes: [
       { id: "stall", text: "玛莎多拉的街角摆出了咒语摊。摊主压低声音说，今天有折扣。", choices: [
         { id: "single", label: "花 12 金币买一张随机咒语", cost: { coins: 12 }, best: true, gain: { randomSpell: true, text: "摊主从柜台下摸出一张咒语卡。" } },
@@ -2285,7 +2293,7 @@ const EVENT_LIST = [
     ],
   },
   {
-    id: "bomber_handshake", title: "炸弹魔的握手", kind: "ambush", cardId: null,
+    id: "bomber_handshake", title: "炸弹魔的握手", kind: "ambush", cardId: "1029",
     nodes: [
       { id: "smile", text: "一个笑容满面的玩家递来一张 A 级卡，说想交个朋友，伸手要握。", choices: [
         { id: "shake", label: "握手收下礼物", gain: { randomCard: { ranks: ["A"], types: ["slot"] }, relic: "countdown",
@@ -2297,7 +2305,7 @@ const EVENT_LIST = [
     ],
   },
   {
-    id: "bounty_notice", title: "绝兹绝拉的悬赏令", kind: "daily", cardId: null,
+    id: "bounty_notice", title: "绝兹绝拉的悬赏令", kind: "daily", cardId: "1038",
     nodes: [
       { id: "board", text: "职业猎人绝兹绝拉在酒馆贴出悬赏：谁能赢下三场对决，就付一笔重金。", choices: [
         { id: "take", label: "揭下悬赏令", best: true, gain: { relic: "bounty", text: "悬赏令收进了旅途信物栏。" } },
@@ -2307,7 +2315,7 @@ const EVENT_LIST = [
     ],
   },
   {
-    id: "bisky_training", title: "比司吉的修行笔记", kind: "daily", cardId: null,
+    id: "bisky_training", title: "比司吉的修行笔记", kind: "daily", cardId: "037",
     nodes: [
       { id: "notes", text: "一位看似少女的念能力者递来手抄笔记：照着练，Book! 里的卡会长得更快。", choices: [
         { id: "take", label: "收下修行笔记", best: true, gain: { relic: "bisky_notes", text: "修行笔记收进了旅途信物栏。" } },
@@ -2327,7 +2335,7 @@ const EVENT_LIST = [
     ],
   },
   {
-    id: "gold_dust_trader", title: "金粉商人", kind: "daily", cardId: null,
+    id: "gold_dust_trader", title: "金粉商人", kind: "daily", cardId: "046",
     nodes: [
       { id: "scale", text: "一个背着秤的商人说，他收重复的卡，按成色换成金粉。", choices: [
         { id: "bag", label: "收下他的金粉袋子", best: true, gain: { relic: "gold_dust_bag", text: "金粉袋子收进了旅途信物栏。" } },
@@ -2370,7 +2378,7 @@ const EVENT_LIST = [
     ],
   },
   {
-    id: "lost_rookie", title: "迷路的新手玩家", kind: "daily", cardId: null,
+    id: "lost_rookie", title: "迷路的新手玩家", kind: "daily", cardId: "100",
     nodes: [
       { id: "road", text: "一个刚登岛的新手抱着书发呆：咒语卡到底去哪里买？", choices: [
         { id: "guide", label: "带他去玛莎多拉", best: true, gain: { randomSpell: true, text: "他买到第一包咒语，分了你一张。" } },
@@ -2433,7 +2441,7 @@ function pickEventId(bookState, mode, ctx, random) {
     const ev = EVENTS[id];
     if (ev.kind !== "reserved") return mode === "drift" ? 1 : 1.5;
     if (ownsCard(ctx, ev.cardId)) return 0.25;
-    const base = mode === "drift" ? 3 : mode === "revisit" ? 2 : 1;
+    const base = mode === "drift" ? 4 : mode === "revisit" ? 2 : 2.2;
     return base * rareMult;
   };
   return pickWeighted(pool.map((id) => [id, weight(id)]), random);
@@ -2551,7 +2559,7 @@ function choiceView(bookState, ev, choice, ctx, state, mods) {
 
 /** What the player sees of an event (ctx.bookState lets the view check spells/relics). */
 export function eventView(event, ctx = {}) {
-  if (!event) return null;
+  if (!event || event.engine === "journey") return null;
   const ev = EVENTS[event.id];
   if (!ev) return null;
   const node = nodeOf(ev, event.node) || ev.nodes[0];

@@ -1,3 +1,6 @@
+import type { IslandMapState } from "./island-map.ts";
+export type { IslandMapState };
+
 /* ============================================================================
  * GREED ISLAND v2 (Book! Edition) — Domain Type Contract (BookStateV5)
  * Single source of truth for card provenance, legacy valuation, sub-affixes,
@@ -303,6 +306,14 @@ export interface WidgetRuntimeView {
   custom: Record<string, unknown>;
   /** Presentation only: ms until the next unit / stage / charge is ready (0 = unknown or ready). */
   etaMs?: number;
+  /** Live expected settled coin payout (reflects current aura, vigor double-proc & return-pool allowance). */
+  previewCoins?: number;
+  /** Raw expected coin payout before pack-rebate allowance capping (076/089). */
+  rawPreviewCoins?: number;
+  /** True when return-pool allowance (076/089) reduces previewCoins below rawPreviewCoins. */
+  throttled?: boolean;
+  /** True when 068 vigor double-trigger is active and doubles the preview payout. */
+  vigorDoubledPreview?: boolean;
 }
 
 export interface WidgetInteractionPayload {
@@ -393,6 +404,8 @@ export interface BookStateV5 {
   bookVersion: number;
   rulesVersion: number;
   activePresetId: BookPresetId;
+  /** Optional dedicated Book! preset used for hunter duels (decoupled from active idle/shop page). */
+  duelPresetId?: BookPresetId | null;
   presets: Record<BookPresetId, BookPreset>;
   deck: string[];
   deckSwitchCooldownUntil: number;
@@ -428,6 +441,8 @@ export interface BookStateV5 {
   catalogAltUnlocked?: string[];
   /** Permanent layered finishes earned exclusively via stereo_art. */
   catalogStereoUnlocked?: string[];
+  /** Story/series collection IDs whose first-completion full-art reward has been granted. */
+  seriesRewardsClaimed?: string[];
   /** 030 愿望软垫 -> attached creature cardId */
   cushionTargetId?: string | null;
   /** 004 美肌温泉 accumulated alt-art meter */
@@ -446,5 +461,7 @@ export interface BookStateV5 {
   gmExcludedIds?: string[];
   /** 100 空白岛屿地图 mapping progress (0..8) */
   blankMapProgress?: number;
+  /** Greed Island permanent world map, Antokiba RPS tournament & map achievements */
+  islandMap?: IslandMapState;
   rev: number;
 }

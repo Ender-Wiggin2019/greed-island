@@ -143,7 +143,7 @@ test("pools: reserved and gm cards are never regular; relic has items, pure_slot
   const stereo = packPool(cards, packById("stereo_art"));
   assert.ok(stereo.length > 0);
   assert.ok(stereo.every((c) => ["slot", "spell", "item"].includes(c.type)));
-  assert.ok(stereo.every((c) => ["SS", "S"].includes(c.rank)));
+  assert.ok(stereo.every((c) => c.type === "slot" || ["SS", "S"].includes(c.rank)));
   assert.ok(stereo.every((c) => !RESERVED_EVENT_CARD_IDS.has(c.id)));
 
   assert.equal(THEMED_PACK_CARD_IDS.wilds, undefined);

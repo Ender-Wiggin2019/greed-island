@@ -164,92 +164,72 @@ function drawClockFarMotion(ctx, t, age) {
   }
 }
 
-function drawHand(ctx, angle, length, width, color, shadow = "#75402a", alpha = 1, tail = 0) {
-  ctx.save();
-  ctx.rotate(angle);
-  ctx.lineCap = "round";
-  if (tail) {
-    ctx.beginPath();
-    ctx.moveTo(-tail, 0);
-    ctx.lineTo(length, 0);
-    ctx.strokeStyle = shadow;
-    ctx.lineWidth = width + 2;
-    ctx.globalAlpha *= alpha * 0.9;
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.moveTo(-tail * 0.45, 0);
-  ctx.lineTo(length, 0);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.globalAlpha *= alpha;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(length * 0.83, 0);
-  ctx.strokeStyle = "#ddffb8";
-  ctx.lineWidth = Math.max(1, width * 0.24);
-  ctx.globalAlpha *= alpha * 0.75;
-  ctx.stroke();
-  ctx.restore();
-}
-
-function drawClockHands(ctx, t, age) {
+function drawClockDialAura(ctx, t, age) {
   const rewind = burstEnvelope(age, 1.8);
-  // Each hand has a separate clock rate and a different rewind overshoot.
-  const rewindTurn = age == null ? 0 : -TAU * 2 * smooth(age / 1.8);
-  const minute = -Math.PI / 2 + t * 1.18 + rewindTurn;
-  const hour = -Math.PI / 2 + t * 0.145 + rewindTurn * 0.5;
-  const second = -Math.PI / 2 - t * 2.5 + rewindTurn * 1.5;
-
-  ctx.save();
-  ctx.translate(125, 231);
-  // The physical dial is an ellipse (roughly 95 × 58) in the source art.
-  ctx.scale(1, 0.61);
-  if (rewind > 0) {
-    drawHand(ctx, minute - 0.16, 64, 5.6, "#31bb92", "#81402e", 0.2 * rewind, 10);
-    drawHand(ctx, minute - 0.34, 64, 5.6, "#31bb92", "#81402e", 0.16 * rewind, 10);
-  }
-  drawHand(ctx, hour, 46, 7.5, "#08747a", "#76402b", 1, 8);
-  drawHand(ctx, minute, 70, 6.2, "#08747a", "#76402b", 1, 10);
-  drawHand(ctx, second, 74, 1.8, "#ed7a31", "#8d3d29", 0.92, 12);
-  ellipse(ctx, 0, 0, 9.8, 9.8, "#39d998", "#17644d", 1.4);
-  ellipse(ctx, -2, -2, 4.2, 3.1, "#dbff8b", null, 1, 0.86);
-  ctx.restore();
-  if (rewind > 0) {
-    ring(ctx, 125, 231, 77, 46, "#fff6a8", 1.15, 0.25 * rewind, -age * 7, -age * 7 + Math.PI * 1.6);
+  const cx = 125;
+  const cy = 205;
+  ring(
+    ctx,
+    cx,
+    cy,
+    72 + rewind * 8,
+    44 + rewind * 5,
+    "#ffe98a",
+    1.25,
+    0.26 + 0.1 * Math.sin(t * 2.1) + 0.4 * rewind,
+    -t * 0.72,
+    -t * 0.72 + Math.PI * 1.35,
+  );
+  ring(
+    ctx,
+    cx,
+    cy,
+    54 - rewind * 5,
+    33 - rewind * 3,
+    "#9effd6",
+    1.0,
+    0.22 + 0.35 * rewind,
+    t * 0.95,
+    t * 0.95 + Math.PI * 1.15,
+  );
+  for (let i = 0; i < 6; i += 1) {
+    const a = -t * 0.65 + (i * TAU) / 6;
+    star(
+      ctx,
+      cx + Math.cos(a) * 66,
+      cy + Math.sin(a) * 39,
+      1.6 + 1.1 * Math.sin(t * 2.6 + i) + 1.4 * rewind,
+      i % 2 ? "#aaffd6" : "#fff5a8",
+      0.48 + 0.34 * rewind,
+      a,
+    );
   }
 }
 
-function drawClockGears(ctx, t, age, images) {
+function drawClockNearSparks(ctx, t, age) {
   const rewind = burstEnvelope(age, 1.8);
-  const phase = age == null ? 0 : smooth(age / 1.8) * TAU;
-  const gears = [
-    [15, 305, 1.4, 0.42],
-    [227, 328, 1.62, -0.36],
-    [254, 249, 0.83, 0.72],
-    [-10, 91, 1.15, -0.5],
-    [254, 74, 0.93, 0.6],
+  const corners = [
+    [22, 42],
+    [228, 42],
+    [22, 316],
+    [228, 316],
   ];
-  gears.forEach(([x, y, r, speed], i) => {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(t * speed + 0.53 * i - Math.sign(speed) * phase * (i === 2 ? 2 : 1));
-    ctx.drawImage(i === 2 ? images.pearl : images.gear, -37 * r, -37 * r, 74 * r, 74 * r);
-    ctx.restore();
+  corners.forEach(([x, y], i) => {
+    const p = 0.5 + 0.5 * Math.sin(t * 2.2 + i * 1.5);
+    star(ctx, x, y, 2.2 + p * 2.2 + rewind * 2.6, i % 2 ? "#9effd4" : "#fff2a0", 0.36 + p * 0.38, t * 0.8 + i);
   });
   if (rewind > 0) {
     const p = clamp(age / 1.8);
     for (let i = 0; i < 12; i += 1) {
       const a = (i * TAU) / 12 - age * 5;
-      const r = 33 + i * 8;
+      const r = 34 + i * 8;
       star(
         ctx,
         125 + Math.cos(a) * r,
-        231 + Math.sin(a) * r * 0.56,
-        1.5 + 2 * rewind,
+        205 + Math.sin(a) * r * 0.58,
+        1.6 + 2.2 * rewind,
         i % 2 ? "#aaffd6" : "#fff3a0",
-        rewind * (1 - p) * 0.78,
+        rewind * (1 - p) * 0.82,
         a,
       );
     }
@@ -261,9 +241,9 @@ function drawClockRewindNear(ctx, t, age) {
   const e = burstEnvelope(age, 1.8);
   if (!e) return;
   const cx = 125;
-  const cy = 231;
+  const cy = 205;
   ctx.save();
-  ctx.globalAlpha *= e * 0.65;
+  ctx.globalAlpha *= e * 0.7;
   ctx.translate(cx, cy);
   ctx.scale(1, 0.61);
   ctx.rotate(-age * 4.6);
@@ -280,24 +260,37 @@ function drawClockRewindNear(ctx, t, age) {
   ctx.fillStyle = "#fff4a4";
   ctx.fill();
   ctx.restore();
-  ring(ctx, cx, cy, 99 + e * 8, 60 + e * 5, "#adffd1", 1, e * 0.38, -age * 7, -age * 7 + 4.1);
+  ring(ctx, cx, cy, 99 + e * 8, 60 + e * 5, "#adffd1", 1, e * 0.42, -age * 7, -age * 7 + 4.1);
 }
 
 function clock(images, s, plane) {
   const t = finite(s.t);
   const age = burstAge(s);
+  const rewind = burstEnvelope(age, 1.8);
 
   plane("far", (ctx) => {
     imagePlane(ctx, images.far);
     drawClockFarMotion(ctx, t, age);
   });
   plane("mid", (ctx) => {
-    imagePlane(ctx, images.dial);
-    drawClockHands(ctx, t, age);
+    ctx.save();
+    ctx.translate(0, 2.5 * Math.sin(t * 1.65) - 4.5 * rewind);
+    ctx.translate(125, 205);
+    ctx.rotate(0.015 * Math.sin(t * 1.15) - 0.055 * rewind);
+    ctx.scale(1 + 0.025 * rewind, 1 + 0.025 * rewind);
+    ctx.translate(-125, -205);
+    imagePlane(ctx, images.mid);
+    ctx.restore();
+    drawClockDialAura(ctx, t, age);
   });
   plane("near", (ctx) => {
-    imagePlane(ctx, images.rings);
-    drawClockGears(ctx, t, age, images);
+    ctx.save();
+    ctx.translate(125, 180);
+    ctx.scale(1 + 0.012 * Math.sin(t * 1.4) + 0.03 * rewind, 1 + 0.012 * Math.sin(t * 1.4) + 0.03 * rewind);
+    ctx.translate(-125, -180);
+    imagePlane(ctx, images.near);
+    ctx.restore();
+    drawClockNearSparks(ctx, t, age);
     drawClockRewindNear(ctx, t, age);
   });
 }
@@ -352,160 +345,45 @@ function eyeFarMotion(ctx, t, age) {
   }
 }
 
-function irisGradient(ctx, x, y, radius) {
-  if (typeof ctx.createRadialGradient !== "function") return "#ffc52d";
-  const gradient = ctx.createRadialGradient(
-    x - radius * 0.25,
-    y - radius * 0.32,
-    radius * 0.12,
-    x,
-    y,
-    radius * 1.18,
-  );
-  gradient.addColorStop(0, "#fff29a");
-  gradient.addColorStop(0.34, "#ffd338");
-  gradient.addColorStop(0.72, "#ee8a1c");
-  gradient.addColorStop(1, "#ad3c25");
-  return gradient;
-}
-
-function eyeWhite(ctx, alpha = 1) {
-  fillPath(
-    ctx,
-    (c) => {
-      c.moveTo(53, 174);
-      c.quadraticCurveTo(125, 117, 197, 174);
-      c.quadraticCurveTo(125, 235, 53, 174);
-      c.closePath();
-    },
-    "#fff8d5",
-    "#762e3e",
-    2.1,
-    alpha,
-  );
-  // The warm lower edge keeps the procedural eye in the same illustrated
-  // language as the source triangle.
-  fillPath(
-    ctx,
-    (c) => {
-      c.moveTo(58, 176);
-      c.quadraticCurveTo(125, 217, 192, 176);
-      c.quadraticCurveTo(125, 235, 58, 176);
-      c.closePath();
-    },
-    "#f4d19b",
-    null,
-    1,
-    alpha * 0.46,
-  );
-}
-
-function movingEye(ctx, t, s) {
+function eyeGazeAura(ctx, t, s) {
   const pointer = normPointer(s);
   const over = Boolean(s.over);
-  const drift = over ? 0.22 : 1;
-  const lookX = pointer.x * 17 + Math.sin(t * 1.12) * 5.9 * drift;
-  const lookY = pointer.y * 6 + Math.cos(t * 0.52) * 1.7 * drift;
-  const blinkPhase = ((t % 5.25) + 5.25) % 5.25;
-  let blink = 0;
-  if (blinkPhase > 4.07 && blinkPhase < 4.43) {
-    blink = blinkPhase < 4.23 ? smooth((blinkPhase - 4.07) / 0.16) : 1 - smooth((blinkPhase - 4.23) / 0.2);
-  }
-  // A tap also causes a quick oracle blink, but does not make the normal
-  // pointer-driven gaze jump.
-  const age = burstAge(s);
-  const tapBlink = age == null ? 0 : Math.sin(Math.PI * clamp(age / 0.43));
-  blink = Math.max(blink, smooth(tapBlink));
-
-  const top = 116 + 58 * blink,
-    bottom = 235 - 61 * blink;
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(53, 174);
-  ctx.quadraticCurveTo(125, top, 197, 174);
-  ctx.quadraticCurveTo(125, bottom, 53, 174);
-  ctx.closePath();
-  ctx.clip();
-  eyeWhite(ctx, 1);
-  const ix = 125 + lookX;
-  const iy = 174 + lookY;
-  const irisR = 28.5;
-  ellipse(ctx, ix, iy, irisR, irisR * 1.04, irisGradient(ctx, ix, iy, irisR), "#7a341f", 2.4, 0.99);
-  // Iris spokes are intentionally a little irregular; the eye should read as
-  // a painted card detail rather than a flat CSS circle.
-  ctx.save();
-  ctx.globalAlpha *= 0.72;
-  for (let i = 0; i < 16; i += 1) {
-    const a = (i * TAU) / 16 + 0.14;
-    line(
-      ctx,
-      ix + Math.cos(a) * 8,
-      iy + Math.sin(a) * 8,
-      ix + Math.cos(a) * 25,
-      iy + Math.sin(a) * 26,
-      i % 3 ? "#c65a1d" : "#fff08a",
-      i % 3 ? 1.2 : 0.8,
-      1,
-    );
-  }
-  ctx.restore();
-  // Vertical pupil and two small painted catchlights.
-  ellipse(ctx, ix, iy + 1, 13.4, 14.2, "#20132c", "#64223a", 2.2, 0.99);
-  ellipse(ctx, ix - 4.2, iy - 6.3, 3.2, 4.5, "#fff8d1", null, 1, 0.9);
-  ellipse(ctx, ix + 2.9, iy + 7.5, 1.6, 2.2, "#ffd96c", null, 1, 0.85);
-
-  ctx.restore();
-  fillPath(
-    ctx,
-    (c) => {
-      c.moveTo(53, 174);
-      c.quadraticCurveTo(125, top, 197, 174);
-      c.quadraticCurveTo(125, bottom, 53, 174);
-      c.closePath();
-    },
-    null,
-    "#762a39",
-    2.2,
-    0.9,
-  );
-  fillPath(
-    ctx,
-    (c) => {
-      c.moveTo(54, 174);
-      c.quadraticCurveTo(125, top - 9, 196, 174);
-    },
-    null,
-    "#ffda71",
-    2.9,
-    0.94,
-  );
-  return { lookX, lookY, blink };
+  const drift = over ? 0.25 : 1;
+  const lookX = pointer.x * 7 + Math.sin(t * 1.12) * 2.8 * drift;
+  const lookY = pointer.y * 3 + Math.cos(t * 0.52) * 1.2 * drift;
+  const cx = 125 + lookX;
+  const cy = 192 + lookY;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 2.15);
+  // Subtle luminous catchlight & rotating golden iris halo that respects
+  // the sculpted Nano Banana Eye of God mid artwork.
+  ring(ctx, cx, cy, 24 + pulse * 3, 24 + pulse * 3, "#ffe88a", 1.15, 0.28 + pulse * 0.22, t * 0.7, t * 0.7 + 4.2);
+  star(ctx, cx - 4, cy - 5, 3.2 + pulse * 2.2, "#fff8cf", 0.62 + pulse * 0.28, t * 0.45);
+  return { lookX, lookY, blink: 0 };
 }
 
 function drawEyeOracleMid(ctx, age, s, gaze) {
   const effect = burstEnvelope(age, 2.1);
   if (!effect) return;
   const u = clamp(finite(s.u, 125), 0, W);
-  const v = clamp(finite(s.v, 174), 0, H);
+  const v = clamp(finite(s.v, 192), 0, H);
   const p = clamp(age / 2.1);
   const pulse = Math.sin(age * 18) * effect;
-  // Tap coordinate becomes a brief golden sight-line into the pupil.
   line(
     ctx,
     u,
     v,
     125 + gaze.lookX * 0.4,
-    174 + gaze.lookY * 0.4,
+    192 + gaze.lookY * 0.4,
     "#fff2a0",
     1.3 + 2.4 * effect,
-    0.32 * effect,
+    0.34 * effect,
   );
   ring(
     ctx,
     125 + gaze.lookX,
-    174 + gaze.lookY,
-    30 + effect * 12 + pulse * 2,
-    31 + effect * 12 + pulse * 2,
+    192 + gaze.lookY,
+    28 + effect * 14 + pulse * 2,
+    28 + effect * 14 + pulse * 2,
     "#fff0a1",
     1.8,
     0.8 * effect,
@@ -515,7 +393,7 @@ function drawEyeOracleMid(ctx, age, s, gaze) {
   ring(
     ctx,
     125,
-    174,
+    192,
     43 + (1 - p) * 25,
     45 + (1 - p) * 25,
     "#ffce4d",
@@ -530,7 +408,7 @@ function drawEyeOracleMid(ctx, age, s, gaze) {
     star(
       ctx,
       125 + Math.cos(a) * r,
-      174 + Math.sin(a) * r * 0.86,
+      192 + Math.sin(a) * r * 0.86,
       1.6 + effect * 2,
       i % 2 ? "#fff5b3" : "#ff9e4d",
       effect * 0.8,
@@ -541,21 +419,18 @@ function drawEyeOracleMid(ctx, age, s, gaze) {
 
 function drawEyeHands(ctx, t, age) {
   const effect = burstEnvelope(age, 2.1);
-  // Violet fingers in the source already frame the triangle.  These moving
-  // edge glints make the hands feel alive while leaving their silhouette
-  // untouched.
-  const shimmer = 0.32 + 0.16 * Math.sin(t * 2.2);
-  line(ctx, 25, 61, 83, 18, "#ff9bea", 1.5, shimmer);
-  line(ctx, 225, 61, 167, 18, "#ff9bea", 1.5, shimmer * 0.9);
-  line(ctx, 34, 281, 78, 255, "#ffa6dc", 1.1, 0.26 + shimmer * 0.5);
-  line(ctx, 216, 281, 174, 255, "#ffa6dc", 1.1, 0.25 + shimmer * 0.45);
+  const shimmer = 0.3 + 0.16 * Math.sin(t * 2.2);
+  line(ctx, 28, 120, 90, 56, "#ff9bea", 1.4, shimmer);
+  line(ctx, 222, 120, 160, 56, "#ff9bea", 1.4, shimmer * 0.9);
+  line(ctx, 36, 266, 86, 240, "#ffa6dc", 1.1, 0.24 + shimmer * 0.45);
+  line(ctx, 214, 266, 164, 240, "#ffa6dc", 1.1, 0.24 + shimmer * 0.45);
   if (effect > 0) {
     const p = clamp(age / 2.1);
-    radialRays(ctx, 125, 174, 120 - p * 33, 16, age * 1.1, "#ffb87b", 0.3 * effect, 1.2);
+    radialRays(ctx, 125, 192, 120 - p * 33, 16, age * 1.1, "#ffb87b", 0.3 * effect, 1.2);
     ring(
       ctx,
       125,
-      174,
+      192,
       92 + effect * 9,
       106 + effect * 8,
       "#ffd66a",
@@ -567,7 +442,7 @@ function drawEyeHands(ctx, t, age) {
     for (let i = 0; i < 10; i += 1) {
       const a = (i * TAU) / 10 + age * 0.7;
       const x = 125 + Math.cos(a) * (100 + (i % 3) * 17);
-      const y = 174 + Math.sin(a) * (100 + (i % 2) * 18);
+      const y = 192 + Math.sin(a) * (100 + (i % 2) * 18);
       star(ctx, x, y, 1.1 + effect * 1.7, i % 2 ? "#ffcf66" : "#fff3b0", effect * 0.65, a);
     }
   }
@@ -576,6 +451,7 @@ function drawEyeHands(ctx, t, age) {
 function eye(images, s, plane) {
   const t = finite(s.t);
   const age = burstAge(s);
+  const effect = burstEnvelope(age, 2.1);
   let gaze = { lookX: 0, lookY: 0, blink: 0 };
 
   plane("far", (ctx) => {
@@ -583,8 +459,14 @@ function eye(images, s, plane) {
     eyeFarMotion(ctx, t, age);
   });
   plane("mid", (ctx) => {
-    imagePlane(ctx, images.triangle);
-    gaze = movingEye(ctx, t, s);
+    ctx.save();
+    ctx.translate(0, 2.2 * Math.sin(t * 1.45));
+    ctx.translate(125, 185);
+    ctx.scale(1 + 0.025 * effect, 1 + 0.025 * effect);
+    ctx.translate(-125, -185);
+    imagePlane(ctx, images.mid);
+    ctx.restore();
+    gaze = eyeGazeAura(ctx, t, s);
     drawEyeOracleMid(ctx, age, s, gaze);
   });
   plane("near", (ctx) => {

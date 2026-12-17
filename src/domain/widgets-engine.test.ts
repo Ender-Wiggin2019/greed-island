@@ -3,17 +3,22 @@ import assert from "node:assert/strict";
 import {
   EGG_WIDGET_IDS,
   WIDGET_CARD_IDS,
+  WIDGET_MANIFESTS,
   evaluateActiveBuffs,
   evaluateSleepClockStatus,
   evaluateWidgetViews,
   interactWithWidget,
   onPackOpenedWidgetsHook,
+  resolveGenieCardWishPlan,
   touchSleepClockAction,
   type WidgetEngineBookState,
 } from "./widgets-engine.ts";
+import { CARD_CATALOG } from "./cards-catalog.ts";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 import { commitBookPresetDraft } from "./book-presets.ts";
 import { applyRiskDiceRoll } from "../game-rules.js";
 import { ECONOMY } from "./economy-config.ts";
+import { applyPostEventPassives, normalizeEventGauge, VILLAGER_JOURNEY_COINS } from "./event-engine.ts";
 
 test("photo payouts cap historical rewards and Blue Planet shares its treasury cap with mimicry", () => {
   const photo: WidgetEngineBookState = { deck: ["056"], stats: { lastBigCoinGain: 2_000_000 } };
@@ -25,7 +30,7 @@ test("photo payouts cap historical rewards and Blue Planet shares its treasury c
     deck: ["048", "081", "035", "076"],
     widgets: { "035": { cardId: "035", targetCardId: "081" } },
   }, { now: 2_000_000, basePages: 6, ownedCardIds: Array.from({ length: 140 }, (_, i) => String(i)) });
-  assert.equal(buffs.treasuryCoinMult, 2);
+  assert.equal(buffs.treasuryCoinMult, 1.48);
   assert.ok((buffs.pipeline.byCardId.get("076")?.effectiveMult ?? 0) > 2, "gem aura still applies");
 });
 
@@ -239,10 +244,10 @@ test("066 view blocks new grants at three active legacy slots and reopens after 
 });
 
 test("020 心度计 deterministic clock test: midnight-to-7am zero actions awards sleep gold once per day, midnight action voids it", () => {
-  // Day 1 at 23:30 local
-  const day1Night = new Date(2026, 11, 10, 23, 30, 0).getTime();
-  // Day 2 at 08:00 local (slept through 00:00..07:00!)
-  const day2Morning = new Date(2026, 11, 11, 8, 0, 0).getTime();
+  // Day 1 at 23:30 UTC+8 (15:30 UTC)
+  const day1Night = Date.UTC(2026, 11, 10, 15, 30, 0);
+  // Day 2 at 08:00 UTC+8 (00:00 UTC — slept through UTC+8 00:00..07:00!)
+  const day2Morning = Date.UTC(2026, 11, 11, 0, 0, 0);
   const state: WidgetEngineBookState = { deck: ["020"] };
   touchSleepClockAction(state, day1Night);
 
@@ -258,9 +263,9 @@ test("020 心度计 deterministic clock test: midnight-to-7am zero actions award
     /今日安眠金已领/,
   );
 
-  // Staying up at 02:30 cancels next morning's reward!
+  // Staying up at 02:30 UTC+8 (Dec 10 18:30 UTC) cancels next morning's reward!
   const stateNightOwl: WidgetEngineBookState = { deck: ["020"] };
-  touchSleepClockAction(stateNightOwl, new Date(2026, 11, 11, 2, 30, 0).getTime());
+  touchSleepClockAction(stateNightOwl, Date.UTC(2026, 11, 10, 18, 30, 0));
   assert.equal(evaluateSleepClockStatus(stateNightOwl, day2Morning, 8).eligible, false);
 });
 
@@ -414,12 +419,12 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
     widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } }, "048": { cardId: "048" } },
   };
   const rubyPay = interactWithWidget(ruby, { cardId: "076", action: "primary" }, { now, basePages: 6 });
-  assert.equal(rubyPay.coinsDelta, 128, "ruby applies the 0.60 exponent to the effective 1.50 multiplier");
+  assert.equal(rubyPay.coinsDelta, 130, "ruby applies clean linear 1.30x multiplier from Lv.1 048");
   assert.equal(rubyPay.eventProgressDelta, 0, "claiming ruby never advances the journey");
   const rubyPreview = evaluateWidgetViews(
     {
       deck: ["048", "076"],
-      economy: { availableCents: 5_000, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      economy: { availableCents: 5_000, rubySpend: 0, stamps: 0 },
       widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } }, "048": { cardId: "048" } },
     },
     { now, basePages: 6 },
@@ -428,7 +433,7 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
   const rubyNoBudget = evaluateWidgetViews(
     {
       deck: ["076"],
-      economy: { availableCents: 0, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      economy: { availableCents: 0, rubySpend: 0, stamps: 0 },
       widgets: { "076": { cardId: "076", custom: { roamCoins: 100 } } },
     },
     { now, basePages: 3 },
@@ -441,7 +446,7 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
     widgets: { "048": { cardId: "048" }, "089": { cardId: "089", custom: { taxCoins: 10, taxPaid: 100 } } },
   };
   const taxPay = interactWithWidget(tax, { cardId: "089", action: "primary" }, { now, basePages: 6 });
-  assert.equal(taxPay.coinsDelta, 35, "legacy tax survives alongside 16% + 14% progressive paid-spend tax");
+  assert.equal(taxPay.coinsDelta, 32, "legacy tax survives alongside 16% + 14% progressive paid-spend tax");
   assert.equal(taxPay.eventProgressDelta, 0, "claiming tax never advances the journey");
   assert.equal(tax.widgets!["089"].custom?.taxCoins, 0);
   assert.equal(tax.widgets!["089"].custom?.taxPaid, 0);
@@ -449,7 +454,7 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
   const taxPreview = evaluateWidgetViews(
     {
       deck: ["048", "089"],
-      economy: { availableCents: 500, rubySpend: 0, stamps: 0, recentOutput: 0, lastOutputAt: 0 },
+      economy: { availableCents: 500, rubySpend: 0, stamps: 0 },
       widgets: { "048": { cardId: "048" }, "089": { cardId: "089", custom: { taxCoins: 10, taxPaid: 100 } } },
     },
     { now, basePages: 6 },
@@ -506,11 +511,12 @@ test("012 Golden Dictionary blocks self-transfer and purges depleted source from
     v5Affixes: {
       "012": { unlocked: [{ id: "insight", rank: "A" }], equipped: ["insight"] },
       "001": { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] },
+      "003": { unlocked: [{ id: "haste", rank: "S" }, { id: "wander", rank: "A" }], equipped: ["haste"] },
     },
     widgets: { "012": { cardId: "012", accrualAt: now - 8 * 3_600_000 } },
   };
-  const collection = { "012|normal": 1, "001|normal": 1, "002|normal": 2 };
-  const owned = new Set(["012", "001", "002"]);
+  const collection = { "012|normal": 1, "001|normal": 1, "002|normal": 2, "003|normal": 2 };
+  const owned = new Set(["012", "001", "002", "003"]);
 
   // Cannot transfer from 012 itself
   assert.throws(
@@ -533,6 +539,16 @@ test("012 Golden Dictionary blocks self-transfer and purges depleted source from
   assert.equal((state.deck || []).includes("001"), false);
   assert.equal(state.presets!.preset_2.deck.includes("001"), false);
   assert.ok(state.v5Affixes!["002"].unlocked.some((a) => a.id === "amplify" && a.rank === "SS"));
+
+  // Transferring the only equipped affix off 003 auto-equips its remaining unlocked affix
+  state.widgets!["012"]!.accrualAt = now - 8 * 3_600_000;
+  const okRes2 = interactWithWidget(
+    state,
+    { cardId: "012", action: "transfer_affix", cardIds: ["003"], targetCardId: "002", choice: "haste" },
+    { now, basePages: 6, ownedCardIds: owned, collection },
+  );
+  assert.equal(okRes2.ok, true);
+  assert.deepEqual(state.v5Affixes!["003"].equipped, ["wander"]);
 
   // 027 gives 6折 (40%), 098 gives 5折 (50%)
   const dState: WidgetEngineBookState = {
@@ -586,14 +602,392 @@ test("book-presets banks idle widget charges on preset swap and 020 sleep clock 
   assert.equal(state.widgets["022"].charges, 2, "2 full charges banked on preset swap");
   assert.equal(state.widgets["022"].accrualAt, now);
 
-  // 020 Sleep Clock: yesterday evening action + quiet night + 08:00 action latches eligibleDay through 09:00 action
+  // 020 Sleep Clock: yesterday evening action + quiet night + 08:00 UTC+8 action latches eligibleDay through 09:00 UTC+8 action
   const sleepState: WidgetEngineBookState = { deck: ["020"] };
-  const tYesterday = new Date(2026, 5, 9, 21, 30, 0).getTime();
-  const tMorning1 = new Date(2026, 5, 10, 8, 0, 0).getTime();
-  const tMorning2 = new Date(2026, 5, 10, 9, 0, 0).getTime();
+  const tYesterday = Date.UTC(2026, 5, 9, 13, 30, 0); // 21:30 UTC+8
+  const tMorning1 = Date.UTC(2026, 5, 10, 0, 0, 0); // 08:00 UTC+8
+  const tMorning2 = Date.UTC(2026, 5, 10, 1, 0, 0); // 09:00 UTC+8
   touchSleepClockAction(sleepState, tYesterday);
   touchSleepClockAction(sleepState, tMorning1);
   assert.equal(evaluateSleepClockStatus(sleepState, tMorning1).eligible, true);
   touchSleepClockAction(sleepState, tMorning2);
   assert.equal(evaluateSleepClockStatus(sleepState, tMorning2).eligible, true);
+});
+
+test("015 Genie follows slot -> non-slot -> missing full-art priority, respects permanent catalogUnlocked/catalogAltUnlocked, and never leaks unowned reserved cards", () => {
+  const now = 90_000_000;
+  const regularSlotIds = CARD_CATALOG.filter((c) => c.type === "slot" && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const nonSlotIds = CARD_CATALOG.filter((c) => (c.type === "item" || c.type === "spell") && !RESERVED_EVENT_CARD_IDS.has(c.id)).map((c) => c.id);
+  const allRegularIds = [...regularSlotIds, ...nonSlotIds];
+
+  // Tier 1 (slot): player owns 83 regular slots in bag, depleted 064 (only in catalogUnlocked), and truly misses 091.
+  const ownedWithout064And091 = new Set(regularSlotIds.filter((id) => id !== "064" && id !== "091"));
+  ownedWithout064And091.add("015");
+  const state1: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: [...ownedWithout064And091, "064"],
+  };
+  const plan1 = resolveGenieCardWishPlan(state1, ownedWithout064And091, []);
+  assert.equal(plan1.tier, "slot");
+  assert.equal(plan1.missingSlotCount, 1);
+  assert.equal(plan1.missingNonSlotCount, nonSlotIds.length);
+  const wish1 = interactWithWidget(
+    state1,
+    { cardId: "015", action: "primary", choice: "card" },
+    { now, ownedCardIds: ownedWithout064And091, basePages: 6, random: () => 0 },
+  );
+  assert.equal(wish1.grantedCards[0]?.id, "091", "depleted 064 in catalogUnlocked must NOT be treated as unrecorded");
+  assert.equal(wish1.grantedCards[0]?.variant, "normal");
+  assert.equal(wish1.meta?.genieWishTier, "slot");
+
+  // Tier 2 (non_slot): all 85 regular slots recorded (064 via catalogUnlocked), only missing 1 item (263) + 1 spell (1040).
+  const ownedAllSlotsMinusTwoNonSlots = new Set([
+    ...regularSlotIds.filter((id) => id !== "064"),
+    ...nonSlotIds.filter((id) => id !== "263" && id !== "1040"),
+    "015",
+  ]);
+  const state2: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: [...regularSlotIds, ...nonSlotIds.filter((id) => id !== "263" && id !== "1040"), "015"],
+  };
+  const plan2 = resolveGenieCardWishPlan(state2, ownedAllSlotsMinusTwoNonSlots, []);
+  assert.equal(plan2.tier, "non_slot");
+  assert.equal(plan2.missingSlotCount, 0);
+  assert.equal(plan2.missingNonSlotCount, 2);
+  const wish2 = interactWithWidget(
+    state2,
+    { cardId: "015", action: "primary", choice: "card" },
+    { now, ownedCardIds: ownedAllSlotsMinusTwoNonSlots, basePages: 6, random: () => 0 },
+  );
+  assert.ok(wish2.grantedCards[0]?.id === "263" || wish2.grantedCards[0]?.id === "1040");
+  assert.equal(wish2.grantedCards[0]?.variant, "normal");
+  assert.equal(wish2.meta?.genieWishTier, "non_slot");
+  assert.ok(!RESERVED_EVENT_CARD_IDS.has(wish2.grantedCards[0]?.id || ""), "must never grant unowned reserved event cards");
+
+  // Tier 3 (alt): all 151 regular cards recorded (+ owned reserved 015), only missing full-art on 015 and 1001.
+  const recordedAllRegularPlus015 = [...allRegularIds, "015"];
+  const unlockedAltsExceptTwo = recordedAllRegularPlus015.filter((id) => id !== "015" && id !== "1001");
+  const state3: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: recordedAllRegularPlus015,
+    catalogAltUnlocked: unlockedAltsExceptTwo,
+  };
+  const plan3 = resolveGenieCardWishPlan(state3, recordedAllRegularPlus015, []);
+  assert.equal(plan3.tier, "alt");
+  assert.equal(plan3.missingSlotCount, 0);
+  assert.equal(plan3.missingNonSlotCount, 0);
+  assert.equal(plan3.missingAltCount, 2);
+  assert.deepEqual(
+    plan3.pool.map((c) => c.id).sort(),
+    ["015", "1001"],
+    "alt fallback includes owned reserved cards (015) and non-slots (1001), never unowned reserved cards",
+  );
+  const wish3 = interactWithWidget(
+    state3,
+    { cardId: "015", action: "primary", choice: "card" },
+    { now, ownedCardIds: recordedAllRegularPlus015, altCardIds: [], basePages: 6, random: () => 0 },
+  );
+  assert.equal(wish3.grantedCards[0]?.variant, "alt");
+  assert.ok(wish3.grantedCards[0]?.id === "015" || wish3.grantedCards[0]?.id === "1001");
+  assert.equal(wish3.meta?.genieWishTier, "alt");
+  assert.ok(state3.catalogAltUnlocked?.includes(wish3.grantedCards[0]!.id));
+
+  // Tier 4 (exhausted): all 151 regular cards AND every recorded card's full-art are unlocked -> rejects cleanly without cooldown.
+  const state4: WidgetEngineBookState = {
+    deck: ["015"],
+    catalogUnlocked: recordedAllRegularPlus015,
+    catalogAltUnlocked: recordedAllRegularPlus015,
+  };
+  const plan4 = resolveGenieCardWishPlan(state4, recordedAllRegularPlus015, recordedAllRegularPlus015);
+  assert.equal(plan4.tier, "exhausted");
+  assert.equal(plan4.missingAltCount, 0);
+  assert.throws(
+    () =>
+      interactWithWidget(
+        state4,
+        { cardId: "015", action: "primary", choice: "card" },
+        { now, ownedCardIds: recordedAllRegularPlus015, altCardIds: recordedAllRegularPlus015, basePages: 6, random: () => 0 },
+      ),
+    (err: { code?: string }) => err.code === "GENIE_NO_UNOWNED_CARD",
+  );
+  assert.equal(state4.widgets?.["015"]?.cooldownUntil ?? 0, 0, "rejected card wish must not consume 015 cooldown");
+});
+
+test("003 Water Jar & 051 Dragon clearly document short-cycle scope and 003 skips long-cycle 012 Golden Dictionary", () => {
+  assert.match(WIDGET_MANIFESTS["003"].effectLine, /短周期秘宝/u);
+  assert.match(WIDGET_MANIFESTS["051"].effectLine, /短周期秘宝/u);
+
+  const now = 95_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["003", "012"],
+    widgets: {
+      "003": { cardId: "003", accrualAt: now - 10 * 60_000 },
+      "012": { cardId: "012", accrualAt: now, custom: { pausedElapsedMs: 0 } },
+    },
+  };
+  const res = interactWithWidget(state, { cardId: "003", action: "primary" }, { now, ownedCardIds: new Set(["003", "012"]), basePages: 6 });
+  assert.match(res.statusText, /长蓄力圣殿与奇蛋不受影响/u);
+  const v012 = evaluateWidgetViews(state, { now, ownedCardIds: new Set(["003", "012"]), basePages: 6 }).find((v) => v.cardId === "012");
+  assert.equal(v012?.cooldownRemainingMs, 8 * 3_600_000, "012 long sanctuary stays unaffected by 003");
+});
+
+test("035 变色龙猫 accepts passive targets like 002, rejects workbench widgets, and triggers passive hooks cleanly", () => {
+  const now = 96_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["022", "002", "035", "053", "077", "263"],
+  };
+  const ctx = { now, ownedCardIds: new Set(state.deck), basePages: 6 };
+
+  // Workbench card 022 is explicitly rejected with clear explanation
+  assert.throws(
+    () => interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "022" }, ctx),
+    (err: { code?: string; message?: string }) =>
+      err.code === "INVALID_MIMIC_TARGET" && /工作台/u.test(String(err.message || "")),
+  );
+
+  // Passive card 002 一坪的海岸线 is accepted, adds +4 extra pages, and produces no duplicate buff-035 badge keys
+  const pickShore = interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "002" }, ctx);
+  assert.equal(pickShore.ok, true);
+  assert.equal(state.widgets?.["035"]?.targetCardId, "002");
+  const shoreBuffs = evaluateActiveBuffs(state, ctx);
+  assert.equal(shoreBuffs.pipeline.byCardId.get("035")?.mimicCardId, "002");
+  assert.equal(shoreBuffs.pipeline.totalCapacity, 14); // 6 base + 4 (002) + 1 (035) + 4 (copied 002) capped at 14
+  const badgeIds = shoreBuffs.badges.map((b) => b.id);
+  assert.equal(new Set(badgeIds).size, badgeIds.length, "active buff badge IDs must stay unique");
+
+  // Mimicking 053 国王白大甲虫 doubles beetle spend payouts on paid pack opens
+  interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "053" }, ctx);
+  const packOut = onPackOpenedWidgetsHook(state, {
+    draws: [{ id: "022", variant: "normal" }],
+    ownedBefore: new Set(state.deck),
+    activeDeck: state.deck,
+    chargeCost: ECONOMY.beetleSpend,
+    isPaid: true,
+    now,
+    random: () => 0.1,
+  });
+  const creatures = 3; // 022, 035, 053
+  const expectedSingle = Math.min(ECONOMY.beetleMax, Math.max(ECONOMY.beetleMin, creatures * ECONOMY.beetlePerCreature));
+  assert.equal(packOut.bonusCoins, expectedSingle * 2);
+
+  // Mimicking 077 召唤美的绿宝石 awards 2 rare vouchers on paid alt pull
+  interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "077" }, ctx);
+  const altPackOut = onPackOpenedWidgetsHook(state, {
+    draws: [{ id: "022", variant: "alt" }],
+    ownedBefore: new Set(state.deck),
+    activeDeck: state.deck,
+    chargeCost: 100,
+    isPaid: true,
+    now,
+  });
+  assert.equal(altPackOut.bonusFreePacks.rare, 2);
+
+  // Mimicking 263 健康的村民 doubles post-event villager coins
+  interactWithWidget(state, { cardId: "035", action: "mimic", targetCardId: "263" }, ctx);
+  const villagerBuffs = evaluateActiveBuffs(state, ctx);
+  assert.equal(villagerBuffs.villagerCount, 2);
+  const eventRes = {
+    kind: "fortune" as const,
+    title: "",
+    narration: "",
+    rewardText: "",
+    coinsDelta: 0,
+    luckDelta: 0,
+    freePacks: {},
+    grantedCards: [],
+    gate: { allowed: true, tierBlocked: 0 as const, battleSpellCount: 0, reason: null },
+    gauge: normalizeEventGauge(null),
+  };
+  applyPostEventPassives(state, eventRes, { activeDeck: state.deck, villagerCount: villagerBuffs.villagerCount }, ctx.ownedCardIds);
+  assert.equal(eventRes.coinsDelta, VILLAGER_JOURNEY_COINS * 2);
+});
+
+test("056 photo studio honors vigor 2x past 90 cap, 015 coin wish scales fairly with preview, 060 can deliver travel spells, and 022 previews tapered payouts", () => {
+  const now = 200_000_000;
+  const vigorOverlay = {
+    id: "vigor-test",
+    cardId: "068",
+    kind: "vigor_double_trigger" as const,
+    label: "精力爆发",
+    detail: "双倍触发",
+    accent: "coral" as const,
+    expiresAt: now + 600_000,
+    value: 1,
+  };
+
+  // 056 with lastBigCoinGain=200 and vigor active doubles the 90 single-proc cap to 180
+  const photoState: WidgetEngineBookState = {
+    deck: ["056"],
+    stats: { lastBigCoinGain: 200 },
+    activeOverlays: [vigorOverlay],
+  };
+  const photoViews = evaluateWidgetViews(photoState, { now });
+  assert.equal(photoViews[0]?.previewCoins, 180);
+  assert.equal(photoViews[0]?.vigorDoubledPreview, true);
+  const photoRes = interactWithWidget(photoState, { cardId: "056", action: "primary" }, { now, random: () => 0.5 });
+  assert.equal(photoRes.coinsDelta, 180);
+  assert.match(photoRes.statusText, /双倍触发/);
+
+  // 015 coin wish pays >= 110 base and scales with auras, exposed in evaluateWidgetViews
+  const genieState: WidgetEngineBookState = { deck: ["048", "015"] };
+  const genieView = evaluateWidgetViews(genieState, { now }).find((v) => v.cardId === "015");
+  assert.equal(genieView?.previewCoins, 143);
+  const genieRes = interactWithWidget(genieState, { cardId: "015", action: "primary", choice: "coins" }, { now, random: () => 0.5 });
+  assert.equal(genieRes.coinsDelta, genieView?.previewCoins);
+
+  // 060 spell parcel can deliver travel spells (1039/1016/1009)
+  const parcelState: WidgetEngineBookState = { deck: ["060"] };
+  const parcelRes = interactWithWidget(parcelState, { cardId: "060", action: "primary", choice: "spell" }, { now, random: () => 0.01 });
+  assert.ok(["1039", "1016", "1009"].includes(parcelRes.grantedCards[0]?.id ?? ""), `expected travel spell, got ${parcelRes.grantedCards[0]?.id}`);
+
+  // 022 exposes full WYSIWYG live previewCoins with zero hidden production tapering
+  const boostedTora: WidgetEngineBookState = {
+    deck: ["081", "074", "022"],
+    widgets: { "022": { cardId: "022", charges: 3, accrualAt: now } },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0 },
+  };
+  const toraView = evaluateWidgetViews(boostedTora, { now }).find((v) => v.cardId === "022");
+  assert.equal(toraView?.throttled ?? false, false);
+  assert.ok((toraView?.previewCoins ?? 0) > 0 && toraView?.previewCoins === toraView?.rawPreviewCoins);
+  assert.doesNotMatch(toraView?.statusLine ?? "", /高额平滑|连续收获/);
+});
+
+test("099 Panda Maid focuses on one-click AFK claiming + egg warming without hidden eggAutoSpeedMult rollback bugs", () => {
+  const now = 50_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["099", "022", "006", "037", "038"],
+    widgets: {
+      "022": { cardId: "022", charges: 2, accrualAt: now },
+      // 006 at stage 3 (not full) must NOT be uncorked prematurely by Panda!
+      "006": { cardId: "006", charges: 3, accrualAt: now },
+      // 037 unhatched & ready to warm; 038 already 12/12 ready to crack (must wait for player hatch reveal!)
+      "037": { cardId: "037", progress: 4, accrualAt: now, cooldownUntil: 0 },
+      "038": { cardId: "038", progress: 12, accrualAt: now, cooldownUntil: 0 },
+    },
+    cardExp: { "037": 0, "038": 0 },
+  };
+
+  const buffs = evaluateActiveBuffs(state, { now, basePages: 6 });
+  assert.equal(buffs.storageCapBonus, 2);
+  assert.equal(buffs.eggAutoSpeedMult, 1, "099 no longer applies hidden eggAutoSpeedMult");
+
+  const pandaBefore = evaluateWidgetViews(state, { now, basePages: 6 }).find((v) => v.cardId === "099");
+  assert.equal(pandaBefore?.statusLine, "可代领 1 项产出 · 温养 1 枚奇蛋");
+
+  const res = interactWithWidget(state, { cardId: "099", action: "primary" }, { now, basePages: 6, random: () => 0.99 });
+  assert.deepEqual(res.meta?.claimedIds, ["022"]);
+  assert.deepEqual(res.meta?.warmedIds, ["037"]);
+  assert.equal(state.widgets!["022"].charges, 0);
+  assert.equal(state.widgets!["006"].charges, 3, "partial Wine Spring stays aging");
+  assert.equal(state.widgets!["037"].progress, 5, "Panda warmed ready Master Egg 037");
+  assert.equal(state.widgets!["038"].hatched ?? false, false, "12/12 egg stays ready for manual hatch reveal");
+  assert.match(res.statusText, /1 项产出，温养 1 枚奇蛋/);
+
+  // Full 6/6 Wine Spring IS collected by Panda to avoid wasted AFK time
+  const fullWineState: WidgetEngineBookState = {
+    deck: ["099", "006"],
+    widgets: { "006": { cardId: "006", charges: 6, accrualAt: now } },
+  };
+  const fullWineView = evaluateWidgetViews(fullWineState, { now, basePages: 6 }).find((v) => v.cardId === "099");
+  assert.equal(fullWineView?.statusLine, "可代领 1 项产出");
+  const fullWineRes = interactWithWidget(fullWineState, { cardId: "099", action: "primary" }, { now, basePages: 6, random: () => 0.99 });
+  assert.deepEqual(fullWineRes.meta?.claimedIds, ["006"]);
+  assert.equal(fullWineState.widgets!["006"].charges, 0);
+});
+
+test("Master Egg manual warm bakes accrued passive steps so removing speed buffs never rolls progress back", () => {
+  const start = 60_000_000;
+  const after20m = start + 20 * 60_000;
+  // With 047 (+35% speed), 20 real minutes = 27 boosted minutes -> 1 passive step + 7m remainder
+  const state: WidgetEngineBookState = {
+    deck: ["047", "037"],
+    widgets: { "037": { cardId: "037", progress: 2, accrualAt: start, cooldownUntil: 0 } },
+    cardExp: { "037": 0 },
+  };
+  interactWithWidget(state, { cardId: "037", action: "primary" }, { now: after20m, basePages: 6, random: () => 0.99 });
+  // 2 base + 1 passive + 1 manual = 4, and 7m remainder saved in pausedElapsedMs
+  assert.equal(state.widgets!["037"].progress, 4);
+  assert.equal(state.widgets!["037"].custom?.pausedElapsedMs, 7 * 60_000);
+
+  // Removing 047 right after must NOT roll 037's progress backwards!
+  state.deck = ["037"];
+  const [afterRemove] = evaluateWidgetViews(state, { now: after20m + 1000, basePages: 6, cardIds: ["037"] });
+  assert.equal(afterRemove.progressLabel, "4/12");
+});
+
+test("076 Ruby honors shared return pool while 006 Wine Spring pays full WYSIWYG with zero smoothing", () => {
+  const now = 70_000_000;
+  // 076 Ruby with high multiplier but only 38 coins in shared return pool exposes raw vs capped clearly
+  const rubyState: WidgetEngineBookState = {
+    deck: ["048", "081", "074", "076"],
+    economy: { availableCents: 3800, rubySpend: 0, stamps: 0 },
+    widgets: { "076": { cardId: "076", custom: { roamCoins: 30 } } },
+  };
+  const rubyView = evaluateWidgetViews(rubyState, { now, basePages: 6 }).find((v) => v.cardId === "076")!;
+  assert.equal(rubyView.previewCoins, 38);
+  assert.ok((rubyView.rawPreviewCoins ?? 0) > 38);
+  assert.equal(rubyView.throttled, true);
+  assert.match(rubyView.statusLine, /返奖额度可领 38\/\d+ 金币，余款购包后补领/);
+
+  // 006 Wine Spring at Lv.5 Stage 6 pays 100% of its raw yield with no smoothing text
+  const wineState: WidgetEngineBookState = {
+    deck: ["006"],
+    cardExp: { "006": 20 },
+    economy: { availableCents: 2500, rubySpend: 0, stamps: 0 },
+    widgets: { "006": { cardId: "006", charges: 6, accrualAt: now } },
+  };
+  const fullWine = evaluateWidgetViews(wineState, { now, basePages: 6 }).find((v) => v.cardId === "006")!;
+  assert.equal(fullWine.throttled ?? false, false);
+  assert.equal(fullWine.previewCoins, fullWine.rawPreviewCoins);
+  assert.equal(fullWine.previewCoins, 218);
+  assert.equal(fullWine.statusLine, "陈酿满阶 · 可领 +218 金币");
+});
+
+test("004 美肌温泉 accrues smoothly by time alone once equipped, pauses on unequip, and reaches ready without opening packs", () => {
+  const start = 90_000_000;
+  // Equipping 004 via commitBookPresetDraft initializes altMeter.lastAccrualAt immediately
+  const state: any = {
+    deck: ["022"],
+    activePresetId: "preset_1",
+    presets: {
+      preset_1: { id: "preset_1", name: "配置 1", deck: ["022"] },
+      preset_2: { id: "preset_2", name: "配置 2", deck: [] },
+      preset_3: { id: "preset_3", name: "配置 3", deck: [] },
+    },
+    altMeter: { value: 0, max: 100, lastAccrualAt: 0 },
+    widgets: {},
+  };
+  commitBookPresetDraft(state, { presetId: "preset_1", deck: ["022", "004"], now: start });
+  assert.equal(state.altMeter.lastAccrualAt, start, "equipping 004 anchors passive time accrual immediately");
+
+  // 15 seconds later: smooth countdown decreases below 50 min
+  const view15s = evaluateWidgetViews(state, { now: start + 15_000, basePages: 6 }).find((v) => v.cardId === "004")!;
+  assert.ok((view15s.etaMs ?? 0) < 50 * 60_000 && (view15s.etaMs ?? 0) > 49 * 60_000, "etaMs ticks down smoothly every second");
+
+  // 25 minutes later with ZERO packs opened -> 50/100 heat
+  const t25m = start + 25 * 60_000;
+  const view25m = evaluateWidgetViews(state, { now: t25m, basePages: 6 }).find((v) => v.cardId === "004")!;
+  assert.equal(view25m.progressLabel, "50/100");
+  assert.equal(view25m.ready, false);
+
+  // Removing 004 banks the 50 heat and pauses passive accrual while unequipped
+  commitBookPresetDraft(state, { presetId: "preset_1", deck: ["022"], now: t25m });
+  assert.equal(state.altMeter.value, 50);
+  assert.equal(state.altMeter.lastAccrualAt, 0);
+
+  // Re-equipping 30 minutes later resumes from 50/100 (did not accrue while unequipped)
+  const t55m = t25m + 30 * 60_000;
+  commitBookPresetDraft(state, { presetId: "preset_1", deck: ["022", "004"], now: t55m });
+  assert.equal(state.altMeter.value, 50);
+  assert.equal(state.altMeter.lastAccrualAt, t55m);
+
+  // 25 more minutes equipped with zero packs opened -> 100/100 ready and interactable!
+  const t80m = t55m + 25 * 60_000;
+  const viewReady = evaluateWidgetViews(state, { now: t80m, basePages: 6 }).find((v) => v.cardId === "004")!;
+  assert.equal(viewReady.progressLabel, "100/100");
+  assert.equal(viewReady.ready, true);
+  const open = interactWithWidget(state, { cardId: "004", action: "primary" }, { now: t80m, basePages: 6 });
+  assert.equal(open.meta?.springAnimation, true);
+  assert.equal(state.altMeter.value, 0);
+  assert.equal(state.altMeter.lastAccrualAt, t80m);
 });

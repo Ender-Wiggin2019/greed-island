@@ -12,9 +12,9 @@ import { collectProgression } from "./balance-track.mjs";
 process.env.TZ = "America/New_York"; // Daylight-sensitive abilities must replay across machines.
 const project = fileURLToPath(new URL("../", import.meta.url));
 const variants = {
-  conservative: { paidPct: 60, workThreshold: 145, workPerLink: 0, rubyExponent: .32 },
+  conservative: { paidPct: 60 },
   live: {},
-  generous: { paidPct: 86, workThreshold: 265, workPerLink: 0, rubyExponent: .9 },
+  generous: { paidPct: 86 },
 };
 
 async function compare(patch) {

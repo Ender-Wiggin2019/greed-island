@@ -73,6 +73,30 @@ function deepFreeze(value) {
  */
 export const CARD_ADJUSTMENT_RELEASES = Object.freeze([
   freezeRelease({
+    id: "2026-12-16-system-direct-payout",
+    date: "2026-12-16",
+    title: "取消高额平滑，产金所见即所得",
+    kind: "system",
+    cardIds: [],
+    before: "定时产金超过阈值或连续收获时触发对数平滑折算",
+    after: "取消连续收获与高额平滑折算，产金按卡面倍率全额实领；保留左到右乘算，克制高级成长与倍率上限",
+    note: "所有产金卡 1 级下限保持不变，升满级与叠乘增幅更平稳，界面不再显示平滑折算提示。",
+    popupEligible: false,
+    tags: ["系统", "金币", "乘算"],
+  }),
+  freezeRelease({
+    id: "2026-12-15-system-card-growth",
+    date: "2026-12-15",
+    title: "卡牌经验与风险骰子",
+    kind: "system",
+    cardIds: [],
+    before: "掷骰、开库和对决等操作会给部分卡牌额外经验",
+    after: "卡牌通过重复卡、全幅异画和明确标注的成长奖励获得经验",
+    note: "保留已有经验和等级。重新装备风险骰子会保留剩余次数和冷却进度。",
+    popupEligible: false,
+    tags: ["系统", "成长"],
+  }),
+  freezeRelease({
     id: "2026-12-14-system-journey-catch-up",
     date: "2026-12-14",
     title: "立体全幅与后期旅途",
@@ -247,10 +271,10 @@ export const CARD_ADJUSTMENT_RELEASES = Object.freeze([
     kind: "system",
     cardIds: [],
     before: "最多 12 张出战卡",
-    after: "24 张 / 最多 14 页",
+    after: "48 张 / 最多 14 页",
     values: {
       before: { deckMax: 12, pageMax: 14 },
-      after: { deckMax: 24, pageMax: 14 },
+      after: { deckMax: 48, pageMax: 14 },
     },
     popupEligible: false,
     tags: ["系统", "牌组"],

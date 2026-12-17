@@ -4,6 +4,7 @@ import { GuideHint, guideClass } from "./GuideSpotlight";
 import { HourglassGlyph, VaultGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { VAULT_DEFS, computeVaultViews, evaluateBookDeck } from "../book-engine";
+import { useI18n } from "../i18n/react.jsx";
 import { playClick, preloadBookVoice } from "../utils/sound";
 import "../styles/vault.css";
 
@@ -187,9 +188,13 @@ export function VaultGauge({ view, compact = false }) {
 const PILE_HINT = { "098": "开出重复卡入盆", "089": "买包征税入库" };
 
 function VaultSticker({ view, card, variant, claimingNow, onInspect }) {
+  const { t, tx, lang, cardNameById } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const full = isVaultFull(view);
   const timed = view.kind !== "pile" && view.nextInMs != null;
   const fast = view.active && Number(view.speed) > 1.001;
+  const vName = cardNameById(view.cardId, view.name);
+  const vProgress = view.progressText ? tx(view.progressText) : "";
   const classes = [
     "vd-vault",
     `is-${view.kind}`,
@@ -202,8 +207,8 @@ function VaultSticker({ view, card, variant, claimingNow, onInspect }) {
     .join(" ");
 
   let status;
-  if (view.frozen) status = <span className="vd-hint">放回 Book! 继续</span>;
-  else if (timed && full) status = <span className="vd-full">已满</span>;
+  if (view.frozen) status = <span className="vd-hint">{t("放回 Book! 继续")}</span>;
+  else if (timed && full) status = <span className="vd-full">{t("已满")}</span>;
   else if (timed) {
     status = (
       <time className="vd-timer">
@@ -211,7 +216,7 @@ function VaultSticker({ view, card, variant, claimingNow, onInspect }) {
         {formatVaultTime(view.nextInMs)}
       </time>
     );
-  } else status = <span className="vd-hint">{PILE_HINT[view.cardId] || "开包时入账"}</span>;
+  } else status = <span className="vd-hint">{t(PILE_HINT[view.cardId] || "开包时入账")}</span>;
 
   return (
     <li className="vd-item">
@@ -222,7 +227,13 @@ function VaultSticker({ view, card, variant, claimingNow, onInspect }) {
           playClick();
           onInspect?.(card, variant);
         }}
-        aria-label={`${view.name} · ${view.progressText || ""} · 可领 ${view.amount} 金币${view.frozen ? " · 已冻结" : ""}`}
+        aria-label={
+          t("{name} · {progress} · 可领 {amount} 金币", {
+            name: vName,
+            progress: vProgress,
+            amount: view.amount,
+          }) + (view.frozen ? t(" · 已冻结") : "")
+        }
       >
         <span className="vd-thumb">
           <img src={thumbURL(view.cardId, variant)} alt="" loading="lazy" draggable="false" />
@@ -231,19 +242,19 @@ function VaultSticker({ view, card, variant, claimingNow, onInspect }) {
         <span className="vd-body">
           <span className="vd-name">
             <VaultGlyph kind={view.kind} size={15} />
-            <b>{view.name}</b>
+            <b>{vName}</b>
             {view.level > 1 && <em className="vd-lv">Lv.{view.level}</em>}
           </span>
           <VaultGauge view={view} />
           <span className="vd-meta">
-            {view.progressText && <span className="vd-progress">{view.progressText}</span>}
+            {vProgress && <span className="vd-progress">{vProgress}</span>}
             {status}
             {fast && <span className="vd-speed">×{view.speed}</span>}
           </span>
         </span>
         <span className={"vd-amount gi-coins" + (view.ready && !view.frozen ? " is-ready" : "")}>
           <Coin size="sm" />
-          {Number(view.amount || 0).toLocaleString("zh-CN")}
+          {Number(view.amount || 0).toLocaleString(locale)}
         </span>
       </button>
     </li>
@@ -264,6 +275,8 @@ export default function VaultDock({
   onOpenBook = null,
   onInspectCard = null,
 }) {
+  const { t, lang } = useI18n();
+  const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const clock = useVaultClock(now);
   const book = bookState || session?.bookState || null;
   const adv = adventure || session?.adventure || null;
@@ -354,11 +367,11 @@ export default function VaultDock({
       className={["vault-dock", ready ? "is-ready" : "", empty ? "is-empty" : "", busy ? "is-busy" : ""]
         .filter(Boolean)
         .join(" ")}
-      aria-label="秘宝金库"
+      aria-label={t("秘宝金库")}
     >
       <header className="vd-head">
         <span className="gi-eyebrow">VAULTS</span>
-        <h2 className="gi-title">秘宝金库</h2>
+        <h2 className="gi-title">{t("秘宝金库")}</h2>
       </header>
 
       {empty ? (
@@ -366,16 +379,16 @@ export default function VaultDock({
           <span className="vd-empty-glyph" aria-hidden="true">
             <VaultGlyph kind="charges" size={26} />
           </span>
-          <p>把金库卡放进 Book! 才会攒钱</p>
+          <p>{t("把金库卡放进 Book! 才会攒钱")}</p>
           <button type="button" className="gi-btn gi-btn--sm" onClick={openBook} onPointerEnter={preloadBookVoice}>
-            去 Book!
+            {t("去 Book!")}
           </button>
         </div>
       ) : (
         <div className="vd-claim">
           {guided && (
             <span className="vd-guide">
-              <GuideHint text="领取第一笔金币" arrow="down" />
+              <GuideHint text={t("领取第一笔金币")} arrow="down" />
             </span>
           )}
           <button
@@ -383,14 +396,14 @@ export default function VaultDock({
             className={guideClass(guided, "gi-btn gi-btn--lg vd-claim-btn" + (ready && !busy ? " is-ready" : ""))}
             disabled={!ready || busy}
             onClick={handleClaim}
-            aria-label={ready ? `领取全部金库，预计 ${expected} 金币` : "金库还在积蓄"}
+            aria-label={ready ? t("领取全部金库，预计 {coins} 金币", { coins: expected }) : t("金库还在积蓄")}
           >
-            <span className="vd-claim-main">{busy ? "开库中…" : ready ? "领取" : "还在积蓄"}</span>
+            <span className="vd-claim-main">{busy ? t("开库中…") : ready ? t("领取") : t("还在积蓄")}</span>
             <span className="vd-claim-sub">
               {ready ? (
                 <>
-                  预计 <Coin size="sm" />
-                  <b>{expected.toLocaleString("zh-CN")}</b>
+                  {t("预计")} <Coin size="sm" />
+                  <b>{expected.toLocaleString(locale)}</b>
                 </>
               ) : soonest != null ? (
                 <>
@@ -398,20 +411,20 @@ export default function VaultDock({
                   <time>{formatVaultTime(soonest)}</time>
                 </>
               ) : (
-                "拆包推进"
+                t("拆包推进")
               )}
             </span>
           </button>
           {failed && (
             <span className="vd-error" role="alert">
-              没领到，再点一次
+              {t("没领到，再点一次")}
             </span>
           )}
         </div>
       )}
 
       {views.length > 0 && (
-        <ul className="vd-rail" aria-label="Book! 里的金库">
+        <ul className="vd-rail" aria-label={t("Book! 里的金库")}>
           {[...active, ...frozen].map((v) => (
             <VaultSticker
               key={v.cardId}

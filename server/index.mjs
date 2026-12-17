@@ -59,6 +59,16 @@ async function createStaticResponse(distDir, request) {
   let metadata;
   try {
     metadata = await fs.stat(target);
+    if (metadata.isDirectory()) {
+      const dirIndex = path.join(target, 'index.html');
+      try {
+        metadata = await fs.stat(dirIndex);
+        target = dirIndex;
+      } catch {
+        target = path.join(path.resolve(distDir), 'index.html');
+        metadata = await fs.stat(target);
+      }
+    }
   } catch (error) {
     // Client-side routes fall back to the built index document, while missing
     // assets remain a normal 404.

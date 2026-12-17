@@ -1,4 +1,5 @@
 import translations from "../data/card-locales.json";
+import { detectPathLanguage, readSavedLanguage, resolveInitialLanguage } from "../shared/i18n/locale.js";
 
 export const cardLanguages = [
   { id: "zh", name: "中文" },
@@ -8,8 +9,25 @@ export const cardLanguages = [
 const preference = "greed-island:v2:card-language";
 export function readCardLanguage() {
   try {
+    if (typeof window !== "undefined") {
+      const fromPath = detectPathLanguage(window.location.pathname);
+      if (fromPath && cardLanguages.some(({ id }) => id === fromPath)) return fromPath;
+    }
     const value = localStorage.getItem(preference);
     if (cardLanguages.some(({ id }) => id === value)) return value;
+    const savedUi = readSavedLanguage();
+    if (savedUi && cardLanguages.some(({ id }) => id === savedUi)) return savedUi;
+    if (
+      localStorage.getItem("gi:v2:sound:muted") !== null ||
+      localStorage.getItem("gi:edition:current") !== null ||
+      localStorage.getItem("gi:shop:seen-packs:v1") !== null
+    ) {
+      return "zh";
+    }
+    if (typeof window !== "undefined") {
+      const detected = resolveInitialLanguage();
+      if (cardLanguages.some(({ id }) => id === detected)) return detected;
+    }
   } catch {}
   return "zh";
 }

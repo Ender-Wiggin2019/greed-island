@@ -1,12 +1,25 @@
 import type { ActiveOverlayBuff } from "./types.ts";
 
 /** The v2 Book! structural limits shared by the domain and legacy adapters. */
-export const BOOK_MAX_CARDS = 24;
+export const BOOK_MAX_CARDS = 48;
 export const BOOK_MAX_PAGES = 14;
 
 /** 066 魔女的瘦身药. */
 export const SLIMMING_POTION_ID = "066";
 export const MAX_SLIMMING_USES = 3;
+
+/** 071 疯狂博士的费洛蒙剂. */
+export const PHEROMONE_CARD_ID = "071";
+export const PHEROMONE_PACKS_PER_BOTTLE = 1;
+
+/** Single-bottle high-impact potions whose capacity stays fixed at 1/1 (recoverable in 036 with long power-scaled repair times). */
+export function isSingleBottleConsumable(cardId: string): boolean {
+  const id = String(cardId || "");
+  return id === SLIMMING_POTION_ID || id === PHEROMONE_CARD_ID;
+}
+
+/** Back-compat alias kept for existing imports. */
+export const isCopyBackedConsumable = isSingleBottleConsumable;
 
 /** Cards that already consume no Book! page and therefore cannot benefit. */
 const INTRINSICALLY_FREE_CARD_IDS: ReadonlySet<string> = new Set([

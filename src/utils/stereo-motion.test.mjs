@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { build } from "esbuild";
 import { setImmediate as settle } from "node:timers/promises";
 import { playStereoMotion } from "../stereo-motion/player.js";
 import { getParallaxCardAsset, getParallaxRaritySpec } from "./parallax-cards.ts";
@@ -8,19 +11,34 @@ import { STEREO_ACTIONS, stereoAction, stereoBadge, stereoFinishName } from "./s
 
 test("animated finishes share their existing stereo ID, tier and progress", () => {
   const ids = Object.keys(STEREO_ACTIONS);
-  assert.ok(ids.length && ids.length < REGISTERED_STEREO_CARD_IDS.length);
+  assert.deepEqual(ids.sort(), [...REGISTERED_STEREO_CARD_IDS].sort());
   for (const id of ids) {
     const asset = getParallaxCardAsset(id);
     assert.ok(asset && hasStereoUnlock([id], id));
     const spec = getParallaxRaritySpec(asset.rarity);
-    assert.match(spec.code, /^SS?★$/);
+    assert.match(spec.code, /^(?:SS?|[ABD]|限定)★$/);
     assert.equal(stereoBadge(id, spec), spec.code + " 立体动画全幅");
     assert.equal(stereoProgress([id, id]).current, 1);
   }
   assert.equal(stereoProgress([...REGISTERED_STEREO_CARD_IDS, ...ids]).total, REGISTERED_STEREO_CARD_IDS.length);
-  const plain = REGISTERED_STEREO_CARD_IDS.find(id => !stereoAction(id));
-  assert.equal(stereoFinishName(plain), "立体全幅");
+  assert.equal(stereoFinishName("unregistered"), "立体全幅");
   assert.equal(stereoAction("toString"), null);
+});
+
+test("every stereo card has its own scene in the lazy-loaded art bundle", async () => {
+  const bundle = await build({
+    entryPoints: [fileURLToPath(new URL("../stereo-motion/paint.js", import.meta.url))],
+    bundle: true,
+    platform: "browser",
+    loader: { ".svg": "text" },
+    format: "iife",
+    globalName: "motion",
+    write: false,
+  });
+  const scenes = runInNewContext(bundle.outputFiles[0].text + "\nmotion.scenes;", { Path2D: class {} });
+  assert.deepEqual(Object.keys(scenes).sort(), [...REGISTERED_STEREO_CARD_IDS].sort());
+  assert.equal(new Set(Object.values(scenes)).size, REGISTERED_STEREO_CARD_IDS.length);
+  for (const scene of Object.values(scenes)) assert.equal(typeof scene, "function");
 });
 
 function stage(t) {
@@ -112,6 +130,39 @@ test("taps and keyboard activate details, while a drag and an opening do not", a
     }
     dispose();
   }
+});
+
+test("either comparison surface steers the same scene and a returning drag never fires a tap", async t => {
+  const { root, tick, pending } = stage(t);
+  const reference = Object.assign(new EventTarget(), {
+    getBoundingClientRect: () => ({ left: 100, top: 40, width: 500, height: 720 }),
+  });
+  const point = (type, clientX) => reference.dispatchEvent(Object.assign(new Event(type), {
+    button: 0, isPrimary: true, pointerId: 4, pointerType: "touch", clientX, clientY: 400,
+  }));
+  let sample;
+  const dispose = playStereoMotion(root, "008", true, async () => ({
+    createPainter: () => state => { sample = { ...state }; },
+  }), undefined, reference);
+  await settle();
+  tick(1);
+  point("pointerdown", 225);
+  point("pointermove", 300);
+  tick(101);
+  tick(201);
+  assert.ok(sample.t > 0 && sample.t < 0.13, "idle animation eases down while dragging");
+  assert.ok(sample.burst > 99.19, "tap clock still advances at normal speed");
+  point("pointermove", 225);
+  point("pointerup", 225);
+  tick(301);
+  assert.ok(sample.burst > 99);
+  point("pointerdown", 225);
+  point("pointerup", 225);
+  tick(401);
+  assert.equal(sample.burst, 0.1);
+  assert.deepEqual([sample.u, sample.v, sample.over], [62.5, 180, false]);
+  dispose();
+  assert.equal(pending.size, 0);
 });
 
 test("failed painting or unmount during a decode leaves the original stereo print intact", async t => {

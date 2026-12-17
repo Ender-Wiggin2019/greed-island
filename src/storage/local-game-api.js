@@ -55,6 +55,7 @@ import {
   STARTER_CARD_ID,
   STARTER_PACK,
   STARTER_WELCOME_COINS,
+  TEN_DRAW_PACK,
   TORAEMON_POCKET,
   applyRiskDiceRoll,
   clampLuck,
@@ -188,9 +189,9 @@ function packView(pack, altChance = DEFAULT_ALT_ART_PROBABILITY, overrides = und
 
 function cardForResponse(card, variant, fallbackId, extra = undefined) {
   const base = { ...(card ?? { id: fallbackId }), variant, isAltArt: variant === "alt" };
-  // A stereo finish is a property of the draw, not a third persisted
-  // collection variant. Keep the marker on every API surface that rehydrates
-  // a draw (opening response, replay, history, and admin ledger).
+  // A stereo finish is a property of the draw, not a third collection
+  // variant. Keep the marker on every API surface that rehydrates a draw
+  // (opening response, replay, history, and admin ledger).
   if (extra?.stereo === true) base.stereo = true;
   if (extra?.rolledAffixes) base.rolledAffixes = extra.rolledAffixes;
   if (extra?.affixOutcomes) base.affixOutcomes = extra.affixOutcomes;
@@ -218,6 +219,28 @@ function finiteInt(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** Hydrates stored series-completion reward entries with full card objects. */
+function hydrateSeriesCompletionRewards(list, catalogById) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  return list
+    .filter((item) => item && item.seriesId && item.cardId)
+    .map((item) => {
+      const cardId = String(item.cardId);
+      const variant = item.variant === "alt" ? "alt" : "normal";
+      return {
+        seriesId: String(item.seriesId),
+        seriesName: String(item.seriesName || item.seriesId),
+        seriesDescription: typeof item.seriesDescription === "string" ? item.seriesDescription : "",
+        total: finiteInt(item.total, Array.isArray(item.memberIds) ? item.memberIds.length : 0),
+        memberIds: Array.isArray(item.memberIds) ? item.memberIds.map(String) : [],
+        cardId,
+        variant,
+        isNewAlt: Boolean(item.isNewAlt),
+        card: cardForResponse(catalogById.get(cardId), variant, cardId),
+      };
+    });
+}
+
 /** Opening-record fields an idempotent replay needs to rebuild the v4 response. */
 function settledOpeningFields(settled) {
   return {
@@ -228,6 +251,7 @@ function settledOpeningFields(settled) {
     relicEvents: Array.isArray(settled?.relicEvents) ? settled.relicEvents : [],
     relicText: typeof settled?.relicText === "string" ? settled.relicText : "",
     newlyUnlockedPacks: Array.isArray(settled?.newlyUnlockedPacks) ? settled.newlyUnlockedPacks : [],
+    seriesCompletionRewards: Array.isArray(settled?.seriesCompletionRewards) ? settled.seriesCompletionRewards : [],
   };
 }
 
@@ -402,7 +426,7 @@ function diceConfigFor(diceConfig, ownsDice) {
 
 function profileMilestoneMeta(profile) {
   const openings = Array.isArray(profile?.openings) ? profile.openings : [];
-  let paidPacksCount = 0;
+  let paidPacksCount = Math.max(0, Math.floor(Number(profile?.paidPacksCountOffset) || 0));
   const claimedMilestones = new Set();
   for (const record of openings) {
     const pid = String(record?.packId || "");
@@ -495,7 +519,7 @@ function effectiveDiceConfig(baseDiceConfig, book, active) {
   };
 }
 
-/** Risky Dice table (025): charges only while 025 sits in Book!; cooldown via profile.diceAccrualAt. */
+/** Book! gates rolling. The profile's recharge clock survives deck changes. */
 function diceViewFor(profile, book, diceConfig, timestamp, owned) {
   const active = Boolean(book?.hasDice);
   return {
@@ -566,7 +590,7 @@ function requireActive(state) {
 }
 
 function findPack(packs, id) {
-  return findSharedPack(packs, id);
+  return String(id) === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : findSharedPack(packs, id);
 }
 
 function buildLocalAdminStats(state, catalog, timestamp, packs = DEFAULT_PACKS) {
@@ -905,6 +929,8 @@ export function createLocalGameApi({
         )),
         createdAt: isoTime(record.createdAt),
       };
+      const seriesRewards = hydrateSeriesCompletionRewards(record.seriesCompletionRewards, catalogById);
+      if (seriesRewards.length > 0) opening.seriesCompletionRewards = seriesRewards;
       if (pack.id === STARTER_PACK.id) opening.welcomeReward = nonNegativeInteger(record.welcomeReward);
       return opening;
     });
@@ -979,6 +1005,7 @@ export function createLocalGameApi({
     const baseCount = draws.filter((draw) => !draw?.extra).length;
     const sess = sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogById);
     const extras = settledOpeningFields(record);
+    extras.seriesCompletionRewards = hydrateSeriesCompletionRewards(extras.seriesCompletionRewards, catalogById);
     const response = {
       openingId: record.openingId,
       idempotencyKey: record.idempotencyKey,
@@ -1531,7 +1558,6 @@ export function createLocalGameApi({
         const current = requireActive(state);
         const timestamp = nowMs(now);
         const { ctx, bookState } = ruleContext(current, timestamp);
-        const hadDiceBefore = bookState.deck.includes(RISK_DICE_CARD_ID);
         // Validates (owned game cards, no duplicates, page capacity), rebases every
         // vault under the old layout, freezes / re-anchors them under the new one
         // and primes 022 (+10 at once) on tutorial step "place".
@@ -1541,9 +1567,6 @@ export function createLocalGameApi({
           presetName: body.presetName ?? null,
           enforceCooldown: Boolean(body.enforceCooldown),
         });
-        if (!hadDiceBefore && bookState.deck.includes(RISK_DICE_CARD_ID)) {
-          current.diceAccrualAt = null;
-        }
         current.bookState = bookState;
         current.updatedAt = timestamp;
         return { state, value: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById) };
@@ -1792,7 +1815,18 @@ export function createLocalGameApi({
       }
       for (const profile of Object.values(nextState.profiles ?? {})) {
         if (!profile || typeof profile !== "object") continue;
-        if (!profile.bookState || profile.bookState.bookVersion == null) {
+        if (profile.bookState && Number(profile.bookState.bookVersion) >= BOOK_GAMEPLAY_VERSION) {
+          profile.bookState = prepareBookState(profile.bookState, {
+            collection: profile.collection,
+            catalogById,
+            paidPacksCount: profileMilestoneMeta(profile).paidPacksCount,
+            legacy: { coinAccrualAt: profile.coinAccrualAt, hasProgress: hasLegacyProgress(profile) },
+            now: timestamp,
+          }).bookState;
+          if (parsed.kind === "memory-code") {
+            profile.bookState.betaMigration = null;
+          }
+        } else {
           const importedStereo = Array.isArray(profile.bookState?.catalogStereoUnlocked)
             ? profile.bookState.catalogStereoUnlocked.map(String)
             : [];

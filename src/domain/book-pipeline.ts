@@ -21,7 +21,7 @@ import type {
   SubAffix,
   WidgetStateEntry,
 } from "./types.ts";
-import { hasCardTag } from "./card-tags.ts";
+import { hasCardTag, isChameleonMimicableCard } from "./card-tags.ts";
 import { computeCardLevelFromExp, FULL_ART_PRIMARY_BOOST } from "./cards-catalog.ts";
 import { evaluateCardSubAffixMods, normalizeCardAffixStateV5 } from "./sub-affixes.ts";
 import {
@@ -97,7 +97,7 @@ function safePositive(n: number, fallback = 1): number {
 
 function clampMult(n: number): number {
   if (!Number.isFinite(n) || n <= 0) return 1;
-  return Number(Math.min(64, Math.max(0.25, n)).toFixed(3));
+  return Number(Math.min(8, Math.max(0.25, n)).toFixed(3));
 }
 
 function levelRatio(level: number, maxLevel: number): number {
@@ -109,12 +109,68 @@ function lerp(min: number, max: number, level: number, maxLevel: number): number
   return Number((min + (max - min) * levelRatio(level, maxLevel)).toFixed(3));
 }
 
+function computeSlotPageCost(
+  cardId: string,
+  pageCostOverride: number | null,
+  zeroByFloat: boolean,
+  legacySlimmed: ReadonlySet<string>,
+  permanentSlimmed: ReadonlySet<string>,
+): number {
+  let pageCost = 1;
+  if (cardId === "035" || cardId === "030" || cardId === "080" || cardId === "673") {
+    pageCost = 0;
+  } else if (cardId === "062") {
+    pageCost = 2;
+  } else if (cardId === "090") {
+    pageCost = 1.5;
+  }
+  if (pageCostOverride !== null) {
+    pageCost = Math.min(pageCost, pageCostOverride);
+  }
+  if (zeroByFloat) pageCost = 0;
+  // Deployed 066 grants were timed and made the whole card free. Preserve
+  // that exact behavior/expiry; only new, permanent grants are -1 page.
+  if (legacySlimmed.has(cardId)) pageCost = 0;
+  else if (permanentSlimmed.has(cardId)) pageCost = Math.max(0, pageCost - 1);
+  return Number(Math.max(0, pageCost).toFixed(2));
+}
+
+const ISLAND_TZ_OFFSET_MS = 8 * 60 * 60 * 1000; // Asia/Shanghai (UTC+8) — consistent across browser & Cloudflare Worker
+
 export function isDaylightHour(now: number, explicitHour?: number): boolean {
   const hour =
     typeof explicitHour === "number" && Number.isFinite(explicitHour)
       ? ((Math.floor(explicitHour) % 24) + 24) % 24
-      : new Date(now).getHours();
+      : new Date(now + ISLAND_TZ_OFFSET_MS).getUTCHours();
   return hour >= 7 && hour < 19;
+}
+
+/**
+ * Resolves 035 变色龙猫's effective passive mimic target in an active Book! deck.
+ * Only non-workbench passive/aura cards (`isChameleonMimicableCard`) can be copied.
+ */
+export function resolveChameleonMimicTarget(
+  deck: readonly string[],
+  widgets?: Record<string, WidgetStateEntry> | null,
+  enabledSet?: ReadonlySet<string>,
+): string | null {
+  const idx035 = deck.indexOf("035");
+  if (idx035 < 0) return null;
+  if (enabledSet && !enabledSet.has("035")) return null;
+  const isAvailable = (id: string) =>
+    id !== "035" &&
+    isChameleonMimicableCard(id) &&
+    (enabledSet ? enabledSet.has(id) : deck.includes(id));
+
+  const requested = widgets?.["035"]?.targetCardId;
+  if (requested && isAvailable(String(requested))) {
+    return String(requested);
+  }
+  if (idx035 > 0 && isAvailable(deck[idx035 - 1])) {
+    // Default intuitive fallback when unset: mimics immediate left passive neighbor
+    return deck[idx035 - 1];
+  }
+  return null;
 }
 
 /**
@@ -145,10 +201,13 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
 
   // Non-recursive global structural checks (evaluated once before the single left->right pass)
   const enabled = new Set(deck.filter((id) => !inactive.has(id)));
-  const hasRulerBlessing = enabled.has("000");
+  const resolved035Mimic = resolveChameleonMimicTarget(deck, input.widgets, enabled);
+  const rulerBlessingOwn = enabled.has("000") ? 1 : 0;
+  const index000 = rulerBlessingOwn ? deck.indexOf("000") : -1;
+  const rulerBlessingMimic = resolved035Mimic === "000" ? 1 : 0;
   const hasArtistEggAwake =
     enabled.has("038") && Boolean(input.widgets?.["038"]?.hatched || (Number(input.cardExp?.["038"]) || 0) >= 12);
-  const altBoostAmount = hasArtistEggAwake ? 0.35 : FULL_ART_PRIMARY_BOOST;
+  const altBoostAmount = hasArtistEggAwake ? 0.25 : FULL_ART_PRIMARY_BOOST;
 
   // Cushion 030 attachment: if 030 is in deck and bound to a creature in deck, it sits under that creature (0 page)
   const hasCushion = enabled.has("030");
@@ -158,6 +217,7 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       : hasCushion
         ? deck.find((id) => enabled.has(id) && hasCardTag(id, "creature")) ?? null
         : null;
+  const chameleonMimicsCushion = resolved035Mimic === "030" && Boolean(cushionTarget);
 
   // Upstream accumulators indexed by target slot j (ONLY ever written for j > i!)
   const n = deck.length;
@@ -167,6 +227,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const incomingDouble = Array<number>(n).fill(0);
   const incomingZeroPage = Array<boolean>(n).fill(false);
   const inheritedAffixes: SubAffix[][] = Array.from({ length: n }, () => []);
+  const indirectCapacityGain = Array<number>(n).fill(0);
+  const rainbowExpandSource = Array<number>(n).fill(-1);
   const auraLinks: BookAuraLink[] = [];
 
   // Resolved slots array (populated strictly 0 -> n-1)
@@ -191,10 +253,13 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       ? 1
       : 0;
 
-    const effectiveLevel = lvInfo.level + tallBonus + (hasRulerBlessing && cardId !== "000" ? 1 : 0);
+    const rulerBonusForSlot =
+      (cardId !== "000" ? rulerBlessingOwn : 0) +
+      (cardId !== "035" ? rulerBlessingMimic : 0);
+    const effectiveLevel = lvInfo.level + tallBonus + rulerBonusForSlot;
     const subMods = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
       forceMaxRank: cookieActive,
-      rankStepBonus: hasRulerBlessing && cardId !== "000" ? 1 : 0,
+      rankStepBonus: rulerBonusForSlot,
       extraAffixes: inheritedAffixes[i],
     });
 
@@ -204,11 +269,11 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
       safePositive(subMods.amplifyMult, 1) *
       safePositive(incomingMult[i], 1);
 
-    // Non-recursive attachment bonus from 030 愿望软垫 if attached to this creature
+    // Non-recursive attachment bonus from 030 愿望软垫 (and 035 mimic) if attached to this creature
     if (cushionTarget === cardId) {
       const cExp = Math.max(0, Math.floor(Number(input.cardExp?.["030"]) || 0));
       const cLv = computeCardLevelFromExp(cExp, 5, false).level;
-      const cBonus = lerp(0.25, 0.45, cLv, 5);
+      const cBonus = lerp(0.2, 0.3, cLv, 5);
       effectiveMult *= 1 + cBonus;
       auraLinks.push({
         fromCardId: "030",
@@ -216,6 +281,18 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         label: `愿望软垫 +${Math.round(cBonus * 100)}%`,
         accent: "sun",
       });
+      if (chameleonMimicsCushion) {
+        const mExp = Math.max(0, Math.floor(Number(input.cardExp?.["035"]) || 0));
+        const mLv = computeCardLevelFromExp(mExp, 5, false).level;
+        const mBonus = lerp(0.2, 0.3, mLv, 5);
+        effectiveMult *= 1 + mBonus;
+        auraLinks.push({
+          fromCardId: "035",
+          toCardId: cardId,
+          label: `变色龙拟态 · 软垫 +${Math.round(mBonus * 100)}%`,
+          accent: "violet",
+        });
+      }
     }
 
     effectiveMult = clampMult(effectiveMult);
@@ -224,63 +301,86 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
     let localSpeedMult =
       safePositive(subMods.hasteMult, 1) *
       safePositive(incomingSpeed[i], 1);
-    localSpeedMult = Number(Math.min(12, Math.max(0.25, localSpeedMult)).toFixed(3));
+    localSpeedMult = Number(Math.min(4, Math.max(0.25, localSpeedMult)).toFixed(3));
 
-    // Page cost & bonus pages
-    let pageCost = 1;
+    // Determine effective card behavior (035 变色龙猫 copies an enabled passive card's primary effect)
+    const mimicCardId: string | null = canApply && cardId === "035" ? resolved035Mimic : null;
+    if (mimicCardId) {
+      auraLinks.push({
+        fromCardId: mimicCardId,
+        toCardId: "035",
+        label: "变色龙拟态",
+        accent: "violet",
+      });
+    }
+    const behaviorId = mimicCardId ?? cardId;
+
+    // Page cost & bonus pages (035 keeps 0 page + fixed +1 bonus, plus copied capacity passives like 002/057)
     let bonusPages = subMods.bonusPages;
-    if (cardId === "002") bonusPages += 4;
-    if (cardId === "057") bonusPages += 2;
+    if (behaviorId === "002") bonusPages += 4;
+    if (behaviorId === "057") bonusPages += 2;
     if (cardId === "039" && (input.widgets?.["039"]?.hatched || baseExp >= 12)) bonusPages += 2;
     if (cardId === "035") {
-      pageCost = 0;
       bonusPages += 1; // 变色龙猫: fixed +1 expansion & 0 page
-    } else if (cardId === "030" || cardId === "080" || cardId === "673") {
-      pageCost = 0;
-    } else if (cardId === "062") {
-      pageCost = 2;
-    } else if (cardId === "090") {
-      pageCost = 1.5;
     }
+    const pageCost = computeSlotPageCost(
+      cardId,
+      subMods.pageCostOverride,
+      incomingZeroPage[i],
+      legacySlimmed,
+      permanentSlimmed,
+    );
 
-    if (subMods.pageCostOverride !== null) {
-      pageCost = Math.min(pageCost, subMods.pageCostOverride);
-    }
-    if (incomingZeroPage[i]) pageCost = 0;
-    // Deployed 066 grants were timed and made the whole card free. Preserve
-    // that exact behavior/expiry; only new, permanent grants are -1 page.
-    if (legacySlimmed.has(cardId)) pageCost = 0;
-    else if (permanentSlimmed.has(cardId)) pageCost = Math.max(0, pageCost - 1);
-
-    // Determine effective card behavior (035 变色龙猫 may copy another card's primary effect strictly forward!)
-    let mimicCardId: string | null = null;
-    if (canApply && cardId === "035") {
-      const requested = input.widgets?.["035"]?.targetCardId;
-      if (requested && requested !== "035" && enabled.has(requested)) {
-        mimicCardId = requested;
-      } else if (i > 0 && enabled.has(deck[i - 1])) {
-        // Default intuitive fallback: mimics immediate left neighbor when unset
-        mimicCardId = deck[i - 1];
-      }
-      if (mimicCardId) {
-        auraLinks.push({
-          fromCardId: mimicCardId,
-          toCardId: "035",
-          label: "变色龙拟态",
-          accent: "violet",
+    if (canApply && (subMods.bonusPages > 0 || subMods.pageCostOverride !== null)) {
+      if (index000 >= 0 && cardId !== "000") {
+        const without000 = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
+          forceMaxRank: cookieActive,
+          rankStepBonus: Math.max(0, rulerBonusForSlot - 1),
+          extraAffixes: inheritedAffixes[i],
         });
+        const costWithout000 = computeSlotPageCost(
+          cardId,
+          without000.pageCostOverride,
+          incomingZeroPage[i],
+          legacySlimmed,
+          permanentSlimmed,
+        );
+        const gain000 =
+          Math.max(0, subMods.bonusPages - without000.bonusPages) +
+          Math.max(0, costWithout000 - pageCost);
+        if (gain000 > 0) {
+          indirectCapacityGain[index000] = Number((indirectCapacityGain[index000] + gain000).toFixed(2));
+        }
+      }
+      if (rainbowExpandSource[i] >= 0) {
+        const withoutRainbow = evaluateCardSubAffixMods(input.v5Affixes?.[cardId], hasAlt, {
+          forceMaxRank: cookieActive,
+          rankStepBonus: rulerBonusForSlot,
+        });
+        const costWithoutRainbow = computeSlotPageCost(
+          cardId,
+          withoutRainbow.pageCostOverride,
+          incomingZeroPage[i],
+          legacySlimmed,
+          permanentSlimmed,
+        );
+        const gainRainbow =
+          Math.max(0, subMods.bonusPages - withoutRainbow.bonusPages) +
+          Math.max(0, costWithoutRainbow - pageCost);
+        if (gainRainbow > 0) {
+          const src = rainbowExpandSource[i];
+          indirectCapacityGain[src] = Number((indirectCapacityGain[src] + gainRainbow).toFixed(2));
+        }
       }
     }
-
-    const behaviorId = mimicCardId ?? cardId;
 
     // ------------------------------------------------------------------
     // STRICT LEFT -> RIGHT FORWARD PROPAGATION (j > i ONLY, ZERO RECURSION)
     // ------------------------------------------------------------------
     const emitRightMult = (targets: number[], bonusFactor: number, label: string, accent: BookAuraLink["accent"]) => {
       // Scale emitted aura bonus by THIS card's already-resolved effectiveMult!
-      // e.g. 048 (+50%) -> 001 (base +100% => scaled +150% => ×2.5) -> 049!
-      const scaledBonus = Math.min(8, Math.max(0, bonusFactor * effectiveMult));
+      // e.g. 048 (+30%) -> 001 (base +100% => scaled +130% => ×2.3) -> 049!
+      const scaledBonus = Math.min(2, Math.max(0, bonusFactor * effectiveMult));
       if (scaledBonus <= 0) return;
       for (const j of targets) {
         if (j <= i || j >= n || !enabled.has(deck[j])) continue;
@@ -296,8 +396,8 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
 
     switch (canApply ? behaviorId : null) {
       case "048": {
-        // 香气少女: next 2 cards on the right get +50%..+100% numeric boost
-        const baseBonus = lerp(0.5, 1.0, effectiveLevel, 5);
+        // 香气少女: next 2 cards on the right get +30%..+40% numeric boost
+        const baseBonus = lerp(0.3, 0.4, effectiveLevel, 5);
         emitRightMult([i + 1, i + 2], baseBonus, "香气增幅", "pink");
         break;
       }
@@ -320,17 +420,17 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         break;
       }
       case "040": {
-        // 超一流音乐家的蛋 (hatched): immediate right card +35%
+        // 超一流音乐家的蛋 (hatched): immediate right card +25%
         const hatched = Boolean(input.widgets?.["040"]?.hatched || (Number(input.cardExp?.["040"]) || 0) >= 12);
         if (hatched) {
-          emitRightMult([i + 1], 0.35, "共鸣乐章", "violet");
+          emitRightMult([i + 1], 0.25, "共鸣乐章", "violet");
         }
         break;
       }
       case "074": {
-        // 贤者的海蓝宝石: each distinct card to the LEFT gives +15%..+30% to immediate RIGHT card
+        // 贤者的海蓝宝石: each distinct card to the LEFT gives +10%..+14% to immediate RIGHT card
         if (activeCardsToLeft > 0 && i + 1 < n) {
-          const perLeft = lerp(0.15, 0.3, effectiveLevel, 5);
+          const perLeft = lerp(0.1, 0.14, effectiveLevel, 5);
           emitRightMult([i + 1], perLeft * Math.min(activeCardsToLeft, 8), "挚友共鸣", "sky");
         }
         break;
@@ -345,6 +445,9 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
             .filter((x): x is SubAffix => Boolean(x));
           if (leftEquipped.length > 0) {
             inheritedAffixes[i + 1].push(...leftEquipped);
+            if (cardId === "079" && leftEquipped.some((affix) => affix.id === "expand")) {
+              rainbowExpandSource[i + 1] = i;
+            }
             auraLinks.push({
               fromCardId: cardId,
               toCardId: deck[i + 1],
@@ -371,10 +474,10 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         break;
       }
       case "058": {
-        // 秘密录像带出租店: immediate right card gets 30%..65% retrigger chance
+        // 秘密录像带出租店: immediate right card gets 25%..45% retrigger chance
         if (i + 1 < n && enabled.has(deck[i + 1])) {
-          const chance = Math.min(0.9, lerp(0.3, 0.65, effectiveLevel, 5) * effectiveMult);
-          incomingRetrigger[i + 1] = Math.min(0.95, incomingRetrigger[i + 1] + chance);
+          const chance = Math.min(0.65, lerp(0.25, 0.45, effectiveLevel, 5) * effectiveMult);
+          incomingRetrigger[i + 1] = Math.min(0.75, incomingRetrigger[i + 1] + chance);
           auraLinks.push({
             fromCardId: cardId,
             toCardId: deck[i + 1],
@@ -385,9 +488,9 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
         break;
       }
       case "062": {
-        // 国王俱乐部: immediate right card time flows ×3!
+        // 国王俱乐部: immediate right card time flows ×2 (up to ×3 when amplified)
         if (i + 1 < n && enabled.has(deck[i + 1])) {
-          const factor = Number(Math.min(5, 1 + 2 * effectiveMult).toFixed(2));
+          const factor = Number(Math.min(3, 1 + 1 * effectiveMult).toFixed(2));
           incomingSpeed[i + 1] *= factor;
           auraLinks.push({
             fromCardId: cardId,
@@ -454,9 +557,29 @@ function evaluateOrderedBook(input: BookPipelineInput, deck: string[], inactive:
   const totalBonusPages = slots.reduce((s, slot) => s + slot.bonusPages, 0);
   const totalCapacity = Math.min(BOOK_MAX_PAGES, basePages + totalBonusPages);
 
+  // Two-phase page activation:
+  // Phase 1 reserves net capacity-expanding cards (e.g. 002 +4, 057 +2, hatched 039 +2,
+  // 035 +1/+3/+5, SS expand +1, or 000/079 supplying >= own page cost via expand)
+  // regardless of deck position, so overflowing by 1 page never evicts back-row
+  // capacity cards into a cascading collapse.
+  // Phase 2 allocates remaining pages strictly left-to-right to all other cards.
+  const reservedIndices = new Set<number>();
   let usedPages = 0;
-  for (const slot of slots) {
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i];
     if (!slot.active) continue;
+    const capacityGain = slot.bonusPages + indirectCapacityGain[i];
+    if (capacityGain <= 0 || capacityGain + 1e-6 < slot.pageCost) continue;
+    if (usedPages + slot.pageCost <= totalCapacity + 1e-6) {
+      usedPages = Number((usedPages + slot.pageCost).toFixed(2));
+      reservedIndices.add(i);
+    } else {
+      slot.active = false;
+    }
+  }
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i];
+    if (!slot.active || reservedIndices.has(i)) continue;
     if (usedPages + slot.pageCost <= totalCapacity + 1e-6) {
       usedPages = Number((usedPages + slot.pageCost).toFixed(2));
       slot.active = true;

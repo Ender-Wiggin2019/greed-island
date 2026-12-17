@@ -6,6 +6,7 @@
 
 /* ---------- Per-pack accent (one saturated ground per selected pack) ---------- */
 .pk-relic { --pk: var(--sun); --pk-deep: var(--sun-deep); }
+.pk-trade_ten,
 .pk-adventure { --pk: var(--sea); --pk-deep: var(--sea-deep); }
 .pk-dorias { --pk: var(--coral); --pk-deep: var(--coral-deep); }
 .pk-rare { --pk: var(--pink); --pk-deep: var(--pink-deep); }
@@ -734,6 +735,16 @@
 .pack-counter.is-paused :is(.cs-rays, .cs-spark, .cs-bubble, .pack-new-sticker, .pack-lock-glyph),
 .pack-counter.is-paused .pack-offer::after {
   animation-play-state: paused;
+}
+
+/* Full-screen stage/modal open above the shop: freeze all hidden background loops
+   (hero, counter, grand-tour SVG map, topbar, workbench) so the mobile GPU only
+   composites the active stage and skips ~180 hidden SVG layout/paint ticks per opening. */
+.shell.is-stage-open > :is(.topbar, main),
+.shell.is-stage-open > :is(.topbar, main) *,
+.shell.is-stage-open > :is(.topbar, main) *::before,
+.shell.is-stage-open > :is(.topbar, main) *::after {
+  animation-play-state: paused !important;
 }
 
 .counter-well {

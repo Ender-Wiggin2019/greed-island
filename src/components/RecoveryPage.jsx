@@ -1,5 +1,6 @@
 import React from "react";
 import ActivationPage from "../../shared/ui/ActivationPage.jsx";
+import { useI18n } from "../i18n/react.jsx";
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
 import { KeyCodeGlyph, ShieldLockGlyph } from "./IslandGlyphs";
@@ -15,8 +16,10 @@ const formatTierLabel = (label) => <CoinText text={label} />;
 
 /* `onRedeemed(res, buttonEl)` launches the coin reward from the redeem button. */
 export default function RecoveryPage({ session = null, collection = [], onRecovered = null, onRedeemed = null }) {
+  const { lang } = useI18n();
   return (
     <ActivationPage
+      lang={lang}
       session={session}
       collection={collection}
       onRecovered={onRecovered}

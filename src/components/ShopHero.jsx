@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronRight, MapPin } from "lucide-react";
+import { useI18n } from "../i18n/react.jsx";
 import useOffscreenPause from "../utils/useOffscreenPause";
 import "../styles/shop.css";
 
@@ -100,16 +101,26 @@ const BALLOONS = [
   { id: "near", src: "/art/shop-v3/masadora-float-near.webp", w: 1024, h: 984, depth: 1 },
 ];
 
-export default function ShopHero({ ready, ownedTypes, collectibleCount, onBookClick, onBookIntent }) {
+export default function ShopHero({ ready, ownedTypes, collectibleCount, paused = false, onBookClick, onBookIntent }) {
+  const { lang, t } = useI18n();
   const heroRef = useRef(null);
-  const activeRef = useRef(true);
+  const inViewRef = useRef(true);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const activeRef = useRef(!paused);
   const kickRef = useRef(() => {});
   const [loaded, setLoaded] = useState(() => new Set());
 
   useOffscreenPause(heroRef, (active) => {
-    activeRef.current = active;
-    if (active) kickRef.current();
+    inViewRef.current = active;
+    activeRef.current = active && !pausedRef.current;
+    if (activeRef.current) kickRef.current();
   });
+
+  useEffect(() => {
+    activeRef.current = inViewRef.current && !paused;
+    if (activeRef.current) kickRef.current();
+  }, [paused]);
 
   useEffect(() => {
     const hero = heroRef.current;
@@ -230,10 +241,11 @@ export default function ShopHero({ ready, ownedTypes, collectibleCount, onBookCl
 
       <div className="sh-copy">
         <span className="sh-place">
-          <MapPin size={13} strokeWidth={2.4} /> 玛莎多拉 <b>MASADORA</b>
+          <MapPin size={13} strokeWidth={2.4} />{" "}
+          {lang === "en" ? <b>MASADORA</b> : <>{t("玛莎多拉")} <b>MASADORA</b></>}
         </span>
         <h1 id="shop-heading" className="gi-title">
-          魔法商店
+          {t("魔法商店")}
         </h1>
         {ready && (
           <a
@@ -245,7 +257,7 @@ export default function ShopHero({ ready, ownedTypes, collectibleCount, onBookCl
             onPointerDown={onBookIntent}
           >
             <BookOpen size={15} strokeWidth={2.2} />
-            <span>Book! 收录</span>
+            <span>{t("Book! 收录")}</span>
             <b className="gi-coins">
               {ownedTypes}
               <small>/{collectibleCount}</small>

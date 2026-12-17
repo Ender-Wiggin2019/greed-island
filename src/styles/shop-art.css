@@ -124,11 +124,16 @@
 /* film sheen sits on the whole pouch (plastic laminate), not just foil */
 .pack-stage.shop-art-v3 .packet-foil-sheen { opacity: calc(.18 + var(--card-opacity) * .5); }
 
-/* thin rim light so the silhouette reads on dark felt */
-.pack-stage.shop-art-v3 .packet-sleeve {
+/* thin rim light so the silhouette reads on dark felt (shop counter only;
+   the full-screen opening pack uses a zero-filter radial shadow so mobile GPUs
+   never allocate giant drop-shadow render surfaces during tearing/burst). */
+.pack-stage.shop-art-v3:not(.large) .packet-sleeve {
   filter:
     drop-shadow(0 0 .6px rgba(255, 250, 230, .55))
     drop-shadow(var(--shadow-x) var(--shadow-y) 16px rgba(0, 0, 0, .72));
+}
+.pack-stage.shop-art-v3.large .packet-sleeve {
+  filter: none;
 }
 
 /* ---- Opening stage: bigger pack, seam at the printed seal, jagged lip ---- */
@@ -167,43 +172,16 @@
   .pack-stage.shop-art-v3.full_art .packet-holo { opacity: .38; }
 }
 
-/* ---- Cards inside the pouch (opening stage only) ---- */
-.pack-stage.large .packet-cards {
-  position: absolute;
-  left: 17%;
-  right: 17%;
-  top: 13%;
-  aspect-ratio: 2048 / 2947;
-  pointer-events: none;
+/* Mobile / touch: keep pillow + holo + lettering + metallic sheen so the foil
+   pouch keeps its signature look, while trimming redundant masked color-dodge /
+   filter passes that trigger GPU tile eviction and screen flicker on phones. */
+@media (max-width: 760px), (pointer: coarse) {
+  .pack-stage.shop-art-v3 .packet-glitter { display: none; }
+  .pack-stage.shop-art-v3.large :is(.packet-foil-prism, .packet-foil-glare) { display: none; }
+  .pack-stage.shop-art-v3.large .packet-top-strip :is(.packet-holo, .packet-glitter, .packet-foil-glare) { display: none; }
+  .pack-stage.shop-art-v3.large .packet-holo { filter: none; }
 }
-.pack-stage.large .packet-cards i {
-  position: absolute;
-  inset: 0;
-  border-radius: 5% / 3.5%;
-  background: var(--card-back) center / cover no-repeat, #2b2a7a;
-  box-shadow: 0 0 0 2px #16132e, 0 -4px 14px rgba(0, 0, 0, .35);
-  transition: transform .45s cubic-bezier(.2, 1.3, .4, 1);
-}
-.pack-stage.large .packet-cards i:nth-child(1) { transform: translate(-3%, 1%) rotate(-2.5deg); }
-.pack-stage.large .packet-cards i:nth-child(2) { transform: translate(3%, .5%) rotate(2deg); }
-.pack-stage.large .packet-cards i:nth-child(3) { transform: none; }
-/* charging: the stack lifts until its top edge shows above the lip, glowing */
-.pack-stage.large.is-pack-charging .packet-cards i { filter: drop-shadow(0 -6px 10px var(--tear-glow, #ffe494)); }
-.pack-stage.large.is-pack-charging .packet-cards i:nth-child(1) { transform: translate(-3%, -9%) rotate(-3deg); }
-.pack-stage.large.is-pack-charging .packet-cards i:nth-child(2) { transform: translate(3%, -11%) rotate(2.5deg); }
-.pack-stage.large.is-pack-charging .packet-cards i:nth-child(3) { transform: translateY(-13%); }
-.pack-stage.large.torn .packet-cards {
-  animation: giCardsRise .68s cubic-bezier(.2, .9, .3, 1) forwards;
-}
-@keyframes giCardsRise {
-  0% { transform: translateY(0); opacity: 1; }
-  55% { transform: translateY(-58%) scale(1.04); opacity: 1; }
-  100% { transform: translateY(-66%) scale(1.1); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pack-stage.large .packet-cards { display: none; }
-}
-/* phones: keep holo + pillow, drop the flake layer (one fewer masked blend repaint per frame) */
-@media (max-width: 600px), (pointer: coarse) {
-  .pack-stage.shop-art-v3:not(.large) .packet-glitter { display: none; }
+/* Pause decorative lettering sweep while the pack is shaking or flying apart. */
+.pack-stage.shop-art-v3.large:is(.is-pack-charging, .torn) .packet-lettering::after {
+  animation-play-state: paused;
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PACK_ART_IDS, STARTER_PACK, MILESTONE_PACKS } from "../src/game-rules.js";
+import { PACK_ART_IDS, STARTER_PACK, MILESTONE_PACKS, TEN_DRAW_PACK } from "../src/game-rules.js";
 import { PACK_LADDER } from "../src/pack-ladder.js";
 import { ISLAND_PRINTS, islandPrint } from "./pack-print/island-print.mjs";
 import { getPackFoilUrl, getPackImageUrl } from "../src/utils/opening-assets.js";
@@ -26,7 +26,7 @@ test("the illustrated wrappers cover every v2 opening, including old saves", () 
   assert.deepEqual(Object.keys(ISLAND_PRINTS).sort(), [...PACK_ART_IDS].sort());
 });
 
-const catalog = [STARTER_PACK, ...MILESTONE_PACKS, ...PACK_LADDER];
+const catalog = [STARTER_PACK, TEN_DRAW_PACK, ...MILESTONE_PACKS, ...PACK_LADDER];
 const shortTitles = { starter: "登岛初遇", "milestone-passbook": "十包礼", "milestone-dice": "二十包礼", adventure: "冒险包" };
 for (const id of PACK_ART_IDS) {
   test(`v2 illustrated pack ${id} has matching wrapper and spot-foil sheets`, () => {

@@ -81,15 +81,15 @@
 
 .pack-backdrop-aura {
   position: absolute;
-  inset: -20%;
+  inset: -16%;
   z-index: -2;
   background: radial-gradient(
-    circle at var(--pointer-x) var(--pointer-y),
-    var(--pack-prism-b),
-    transparent 52%
+    circle at 50% 48%,
+    var(--pack-prism-b) 0%,
+    color-mix(in srgb, var(--pack-prism-b) 36%, transparent) 34%,
+    transparent 68%
   );
-  opacity: calc(0.14 + var(--card-opacity) * 0.24);
-  filter: blur(26px);
+  opacity: calc(0.18 + var(--card-opacity) * 0.28);
   pointer-events: none;
 }
 
@@ -129,36 +129,40 @@
   }
 }
 
-/* Dynamic cast shadow */
+/* Dynamic cast shadow (feathered radial gradient — zero GPU blur pass) */
 .wrapper-shadow {
   position: absolute;
-  background: rgba(0, 0, 0, 0.72);
-  left: 30%;
-  right: 28%;
-  bottom: 6%;
-  height: 11%;
-  filter: blur(16px);
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.68) 0%,
+    rgba(0, 0, 0, 0.34) 44%,
+    transparent 74%
+  );
+  left: 18%;
+  right: 18%;
+  bottom: 2%;
+  height: 16%;
   border-radius: 50%;
-  transform: translate(
+  transform: translate3d(
       calc(var(--shadow-x) * 0.6),
-      calc(var(--shadow-y) * 0.25)
+      calc(var(--shadow-y) * 0.25),
+      0
     )
     scale(calc(0.95 + var(--card-opacity) * 0.1));
   pointer-events: none;
 }
 
-/* 3D Transform Wrapper */
+/* 3D Transform Wrapper (flat children avoid preserve-3d x mask/blend mobile flicker;
+   no CSS transition fighting useSpringTilt's 60fps spring-damper rAF) */
 .packet-3d {
   height: 92%;
   aspect-ratio: 2 / 3;
   display: grid;
   place-items: center;
-  transform-style: preserve-3d;
   transform:
     rotateX(var(--rotate-x))
     rotateY(var(--rotate-y))
     translateZ(0);
-  transition: transform 0.08s linear;
   will-change: transform;
 }
 
@@ -219,10 +223,10 @@
 /* Upward volumetric V-fan rays pouring out of the torn pack mouth (zero bounding-box clip!) */
 .pack-mouth-fan {
   position: absolute;
-  top: -40%;
-  left: -72%;
-  right: -72%;
-  height: 68%;
+  top: -38%;
+  left: -56%;
+  right: -56%;
+  height: 64%;
   z-index: 1;
   pointer-events: none;
   mix-blend-mode: screen;
@@ -293,9 +297,9 @@
 }
 
 @keyframes giMouthFanBurst {
-  0% { opacity: 1; transform: scale(1.15, 1.18); }
-  45% { opacity: 1; transform: scale(1.65, 1.75); }
-  100% { opacity: 0; transform: scale(2.1, 2.2); }
+  0% { opacity: 1; transform: scale(1.12, 1.15); }
+  45% { opacity: 1; transform: scale(1.52, 1.62); }
+  100% { opacity: 0; transform: scale(1.82, 1.92); }
 }
 
 @keyframes giPackAuraPulse {
@@ -304,29 +308,24 @@
 }
 
 @keyframes giPackSlitPulse {
-  0%, 100% { filter: brightness(1.15); transform: scaleY(0.95); }
-  50% { filter: brightness(1.75); transform: scaleY(1.45); }
+  0%, 100% { opacity: 0.78; transform: scaleY(0.95); }
+  50% { opacity: 1; transform: scaleY(1.42); }
 }
 
-/* Tension micro-shake as user rips the foil! */
-.pack-stage.is-tearing .packet-3d {
-  animation: giPackTension 0.11s linear infinite;
+/* Tension micro-shake as user rips the foil (pure compositor transform — no CSS var inside keyframes!) */
+.pack-stage.is-tearing:not(.torn) .packet-3d {
+  animation: giPackTension 0.12s linear infinite;
 }
 
 @keyframes giPackTension {
   0% {
-    transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y))
-      translate(calc(var(--tear-progress) * -3px), calc(var(--tear-progress) * 1.5px))
-      rotate(calc(var(--tear-progress) * -1.4deg));
+    transform: translate3d(-2.5px, 1.2px, 0) rotate(-1.1deg);
   }
   50% {
-    transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y))
-      translate(calc(var(--tear-progress) * 3px), calc(var(--tear-progress) * -1.5px))
-      rotate(calc(var(--tear-progress) * 1.4deg));
+    transform: translate3d(2.5px, -1.2px, 0) rotate(1.1deg);
   }
   100% {
-    transform: rotateX(var(--rotate-x)) rotateY(var(--rotate-y))
-      translate(0, 0);
+    transform: translate3d(0, 0, 0) rotate(0deg);
   }
 }
 
@@ -501,22 +500,23 @@
   mask-image: linear-gradient(to bottom, #000 16.4%, transparent 16.7%);
   transform-origin: 82% 16%;
   transform:
-    translate(
+    translate3d(
       calc(var(--tear-progress) * 14px),
-      calc(var(--tear-progress) * -18px)
+      calc(var(--tear-progress) * -18px),
+      0
     )
     rotate(calc(var(--tear-progress) * 11deg))
     skewX(calc(var(--tear-progress) * -6deg));
-  transition: transform 0.06s linear;
   z-index: 3;
 }
 
 .pack-stage.large.dir-rtl .packet-top-strip {
   transform-origin: 18% 16%;
   transform:
-    translate(
+    translate3d(
       calc(var(--tear-progress) * -14px),
-      calc(var(--tear-progress) * -18px)
+      calc(var(--tear-progress) * -18px),
+      0
     )
     rotate(calc(var(--tear-progress) * -11deg))
     skewX(calc(var(--tear-progress) * 6deg));
@@ -581,8 +581,8 @@
   height: 4px;
   z-index: 6;
   pointer-events: none;
-  border-top: 1.5px dashed rgba(255, 232, 166, 0.72);
-  filter: drop-shadow(0 0 6px rgba(255, 214, 112, 0.6));
+  border-top: 1.5px dashed rgba(255, 232, 166, 0.78);
+  container-type: inline-size;
 }
 
 .relic .tear-perforation {
@@ -599,13 +599,14 @@
   opacity: 0;
 }
 
-/* Luminous comet-trail swipe hint gliding across the sealed cut line (inspired by reference site!) */
+/* Luminous comet-trail swipe hint gliding across the sealed cut line (pure GPU transform) */
 .pack-cut-hint {
   position: absolute;
   inset: -6px 0 0 0;
   height: 14px;
   pointer-events: none;
   overflow: visible;
+  container-type: inline-size;
 }
 
 .pack-cut-orb {
@@ -636,19 +637,19 @@
 }
 
 @keyframes giCutOrbSweep {
-  0% { left: 2%; opacity: 0; transform: scale(0.5); }
-  14% { opacity: 1; transform: scale(1.1); }
-  76% { left: 96%; opacity: 0.95; transform: scale(1); }
-  88% { left: 99%; opacity: 0; transform: scale(0.4); }
-  100% { left: 99%; opacity: 0; }
+  0% { opacity: 0; transform: translate3d(2cqw, 0, 0) scale(0.5); }
+  14% { opacity: 1; transform: translate3d(16cqw, 0, 0) scale(1.1); }
+  76% { opacity: 0.95; transform: translate3d(calc(96cqw - 5px), 0, 0) scale(1); }
+  88% { opacity: 0; transform: translate3d(calc(99cqw - 5px), 0, 0) scale(0.4); }
+  100% { opacity: 0; transform: translate3d(calc(99cqw - 5px), 0, 0) scale(0.4); }
 }
 
 @keyframes giCutTailSweep {
-  0% { left: 0%; opacity: 0; transform: scaleX(0.15); }
-  18% { opacity: 0.85; transform: scaleX(1); }
-  76% { left: 54%; opacity: 0.72; transform: scaleX(0.92); }
-  88% { left: 68%; opacity: 0; transform: scaleX(0.2); }
-  100% { left: 68%; opacity: 0; }
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scaleX(0.15); }
+  18% { opacity: 0.85; transform: translate3d(4cqw, 0, 0) scaleX(1); }
+  76% { opacity: 0.72; transform: translate3d(54cqw, 0, 0) scaleX(0.92); }
+  88% { opacity: 0; transform: translate3d(68cqw, 0, 0) scaleX(0.2); }
+  100% { opacity: 0; transform: translate3d(68cqw, 0, 0) scaleX(0.2); }
 }
 
 .tear-progress-bar {
@@ -670,7 +671,7 @@
 .tear-spark-tip {
   position: absolute;
   top: -5px;
-  left: var(--tear-pct);
+  left: 0;
   width: 12px;
   height: 12px;
   border-radius: 50%;
@@ -678,29 +679,29 @@
   box-shadow:
     0 0 14px 5px var(--tear-glow),
     0 0 28px 10px rgba(255, 234, 152, 0.72);
-  transform: translateX(-50%) scale(calc(0.4 + var(--tear-progress) * 1.1));
+  transform: translate3d(calc(var(--tear-progress) * 100cqw - 6px), 0, 0) scale(calc(0.4 + var(--tear-progress) * 1.1));
   opacity: clamp(0, calc(var(--tear-progress) * 5), 1);
 }
 
 .dir-rtl .tear-spark-tip {
-  left: calc(100% - var(--tear-pct));
+  transform: translate3d(calc((1 - var(--tear-progress)) * 100cqw - 6px), 0, 0) scale(calc(0.4 + var(--tear-progress) * 1.1));
 }
 
 .tear-slit-glow {
   position: absolute;
-  top: 12%;
-  left: 14%;
-  right: 14%;
-  height: 9%;
+  top: 11%;
+  left: 11%;
+  right: 11%;
+  height: 11%;
   z-index: 2;
   pointer-events: none;
   background: radial-gradient(
     ellipse at 50% 50%,
-    rgba(255, 250, 220, 0.95) 0%,
-    var(--tear-glow) 36%,
-    transparent 74%
+    rgba(255, 250, 220, 0.92) 0%,
+    color-mix(in srgb, var(--tear-glow) 76%, transparent) 30%,
+    color-mix(in srgb, var(--tear-glow) 22%, transparent) 56%,
+    transparent 76%
   );
-  filter: blur(8px);
   opacity: calc(var(--tear-progress) * 0.95);
   transform: scaleY(calc(0.35 + var(--tear-progress) * 1.1));
 }
@@ -812,22 +813,31 @@
   background-size: 300px 300px;
 }
 
-/* Flat sunburst — hard-edged wedges, rotating very slowly. */
+/* Flat sunburst — hard-edged wedges, rotating very slowly.
+   Keep the backing surface bounded so 3x-DPR phones stay well under 4096px GPU texture caps. */
 .opening-bg-swirl::after {
   content: "";
   position: absolute;
-  inset: -40%;
+  left: 50%;
+  top: 46%;
+  width: min(132vmax, 1680px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
   background: repeating-conic-gradient(
     from 0deg at 50% 50%,
     color-mix(in srgb, var(--stage-accent-2) 9%, transparent) 0deg 8deg,
     transparent 8deg 20deg
   );
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 18%, transparent 62%);
-  mask-image: radial-gradient(circle at 50% 50%, #000 18%, transparent 62%);
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 18%, transparent 64%);
+  mask-image: radial-gradient(circle at 50% 50%, #000 18%, transparent 64%);
   transform-origin: 50% 50%;
-  top: calc(-40% - 4vh);
-  bottom: calc(-40% + 4vh);
   animation: giSwirlRotate 46s linear infinite;
+}
+
+@media (max-width: 760px) {
+  .opening-bg-swirl::after {
+    width: min(116vmax, 980px);
+  }
 }
 
 @keyframes giSwirlRotate {
@@ -870,19 +880,21 @@
   opacity: 1;
 }
 
-.opening-overlay.stage-shake.shake-1 {
+/* Shake the inner stage rather than the position:fixed root so the dark backdrop
+   never pulls away from mobile viewport edges or breaks position:fixed overlays. */
+.opening-overlay.stage-shake.shake-1 .opening-center {
   animation: giStageShakeLight 0.26s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
-.opening-overlay.stage-shake.shake-2 {
+.opening-overlay.stage-shake.shake-2 .opening-center {
   animation: giStageShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
-.opening-overlay.stage-shake.shake-3 {
+.opening-overlay.stage-shake.shake-3 .opening-center {
   animation: giStageShakeHeavy 0.56s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
-.opening-overlay.stage-shake.shake-4 {
+.opening-overlay.stage-shake.shake-4 .opening-center {
   animation: giStageShakeSeismic 0.72s cubic-bezier(0.28, 0.06, 0.16, 0.98) both;
 }
 
@@ -3041,6 +3053,11 @@
   background: linear-gradient(to top, color-mix(in srgb, var(--night-950) 92%, transparent) 0 40%, transparent);
 }
 
+/* Reserve CTA height during sealed → charging → burst so unmounting the button never shifts the pack vertically. */
+.opening-overlay:not(.phase-cards) .opening-dock {
+  min-height: 88px;
+}
+
 .opening-dock-status {
   display: inline-flex;
   align-items: center;
@@ -3173,8 +3190,12 @@
   .fan-slot.is-revealed {
     transform: none;
   }
-  .opening-center {
+  .opening-overlay.phase-cards .opening-center {
     overflow-y: auto;
+  }
+  .opening-overlay:not(.phase-cards) .opening-center {
+    overflow: hidden;
+    overflow: clip;
   }
 }
 
@@ -3303,6 +3324,10 @@
     padding: 10px 14px max(14px, env(safe-area-inset-bottom));
   }
 
+  .opening-overlay:not(.phase-cards) .opening-dock {
+    min-height: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+
   .dock-actions {
     width: 100%;
     margin-left: 0;
@@ -3411,3 +3436,22 @@
   }
 }
 
+
+/* Ten-card packs occupy two rows on wide screens, three on phones. Extra
+   cards from Book! keep flowing into the existing scrollable stage. */
+.reveal-arena .balatro-fan.fan-count-many.is-ten-draw {
+  width: min(880px, 94vw, 93dvh);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(8px, 1.2vw, 16px);
+}
+
+@media (max-width: 600px) {
+  .reveal-arena .balatro-fan.fan-count-many.is-ten-draw {
+    width: min(94vw, 55dvh);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .is-ten-draw > .fan-slot:nth-child(9):nth-last-child(2) {
+    grid-column: 2;
+  }
+}

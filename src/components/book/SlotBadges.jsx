@@ -1,5 +1,8 @@
 import React from "react";
 import { MasterEggGlyph, VaultGlyph } from "../IslandGlyphs";
+import { t as translate } from "../../i18n/index.js";
+import { useI18n } from "../../i18n/react.jsx";
+import "../../i18n/dict-ui-book.js";
 
 /* ============================================================================
  * SLOT BADGES — the tiny read-outs that sit on a card in the Book! pockets.
@@ -20,18 +23,21 @@ export const fmtNum = (n) => {
 
 /** Level badge + exp bar for one growthView (book-engine). */
 export function GrowthTag({ growth, className = "" }) {
+  const { t, tx } = useI18n();
   if (!growth) return null;
   const egg = Boolean(growth.egg);
   const awake = Boolean(growth.awakened);
   const maxed = growth.nextExp == null;
   const p = awake || maxed ? 1 : clamp01(growth.progress);
   const hasStep = growth.stepNeed != null && growth.stepCopies != null;
-  const count = maxed ? "满" : hasStep ? `${growth.stepCopies}/${growth.stepNeed}` : `${growth.exp}/${growth.nextExp}`;
+  const count = maxed ? t("满") : hasStep ? `${growth.stepCopies}/${growth.stepNeed}` : `${growth.exp}/${growth.nextExp}`;
   const label = egg
     ? awake
-      ? `${growth.label || "孵化"} · 已破壳`
-      : `孵化 ${count} 张`
-    : `Lv.${growth.level} · 同名张数 ${count}${maxed ? "" : " 张"}`;
+      ? t("{label} · 已破壳", { label: growth.label ? tx(growth.label) : t("孵化") })
+      : t("孵化 {count} 张", { count })
+    : maxed
+      ? t("Lv.{level} · 同名张数 {count}", { level: growth.level, count })
+      : t("Lv.{level} · 同名张数 {count} 张", { level: growth.level, count });
   return (
     <span
       className={["gb-grow", egg ? "is-egg" : "", awake ? "is-awake" : "", maxed ? "is-max" : "", className].filter(Boolean).join(" ")}
@@ -40,7 +46,7 @@ export function GrowthTag({ growth, className = "" }) {
       title={label}
     >
       <b className="gb-grow-lv">
-        {egg ? awake ? "觉醒" : <MasterEggGlyph size={10} /> : `Lv.${growth.level}`}
+        {egg ? awake ? t("觉醒") : <MasterEggGlyph size={10} /> : `Lv.${growth.level}`}
       </b>
       <span className="gb-grow-bar" aria-hidden="true">
         <i style={{ transform: `scaleX(${p})` }} />
@@ -52,12 +58,13 @@ export function GrowthTag({ growth, className = "" }) {
 
 /** Fill indicator for one VaultView (book-engine computeVaultViews). */
 export function VaultTag({ vault, className = "" }) {
+  const { t, tx } = useI18n();
   if (!vault) return null;
   const byAmount = Number(vault.maxAmount) > 0;
   const max = byAmount ? vault.maxAmount : vault.maxUnits;
   const p = clamp01((byAmount ? vault.amount : vault.units) / (max || 1));
   const pips = (vault.kind === "charges" || vault.kind === "tree") && vault.maxUnits > 0 && vault.maxUnits <= 6;
-  const label = `${vault.name} · ${vault.progressText || ""}${vault.ready ? " · 可领" : ""}`;
+  const label = `${tx(vault.name)} · ${tx(vault.progressText || "")}${vault.ready ? t(" · 可领") : ""}`;
   return (
     <span
       className={["gb-vault", `is-${vault.kind}`, vault.ready ? "is-ready" : "", vault.frozen ? "is-frozen" : "", className].filter(Boolean).join(" ")}
@@ -92,7 +99,9 @@ export function roleParts(role) {
   const multAdd = Number(role.multAdd) || 0;
   const base = Number(role.base) || 0;
   if (Math.abs(x - 1) > 0.001) parts.push({ kind: "mult", text: `×${fmtNum(x)}` });
-  else if (Math.abs(multAdd) > 0.001) parts.push({ kind: "mult", text: `${multAdd > 0 ? "+" : ""}${fmtNum(multAdd)}倍` });
+  else if (Math.abs(multAdd) > 0.001) {
+    parts.push({ kind: "mult", text: translate("{sign}{val}倍", { sign: multAdd > 0 ? "+" : "", val: fmtNum(multAdd) }) });
+  }
   if (Math.abs(base) >= 0.05) {
     parts.push({ kind: base < 0 ? "minus" : "add", text: `${base > 0 ? "+" : ""}${fmtNum(base)}` });
   }
@@ -101,10 +110,11 @@ export function roleParts(role) {
 }
 
 export function RoleChip({ role, className = "" }) {
+  const { t } = useI18n();
   const parts = roleParts(role);
   if (parts.length === 0) return null;
   const hits = Number(role.hits) || 1;
-  const label = `开库 ${parts.map((p) => p.text).join(" ")}${hits > 1 ? ` · 触发 ${hits} 次` : ""}`;
+  const label = `${t("开库 {parts}", { parts: parts.map((p) => p.text).join(" ") })}${hits > 1 ? t(" · 触发 {hits} 次", { hits }) : ""}`;
   return (
     <span className={["gb-role", hits > 1 ? "is-multi" : "", className].filter(Boolean).join(" ")} role="img" aria-label={label} title={label}>
       {parts.map((p, i) => (
@@ -112,7 +122,7 @@ export function RoleChip({ role, className = "" }) {
           {p.text}
         </b>
       ))}
-      {hits > 1 && <small className="gb-role-hits">{hits}次</small>}
+      {hits > 1 && <small className="gb-role-hits">{t("{hits}次", { hits })}</small>}
     </span>
   );
 }

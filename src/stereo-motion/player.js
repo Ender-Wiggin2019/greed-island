@@ -1,7 +1,8 @@
 // The tilt spring can sleep while the illustration continues at 30 fps.
 // Do not import the drawing code, decode extra parts or allocate canvases
 // when motion is disabled. A failed optional effect keeps the original print.
-export function playStereoMotion(root, id, interactive, load = () => import("./paint.js"), onReady) {
+/** @param {HTMLElement} [reference] Optional second surface in the comparison view. */
+export function playStereoMotion(root, id, interactive, load = () => import("./paint.js"), onReady, reference) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const events = new AbortController();
   const { signal } = events;
@@ -13,13 +14,16 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
   const state = { t: 0, burst: 99, x: 0, y: 0, over: false, u: 125, v: 180 };
   let tx = 0,
     ty = 0,
-    down;
+    down,
+    dragging = false,
+    speed = 1;
   const playing = () => visible && !document.hidden && !reduced.matches && !signal.aborted;
   function stop() {
     cancelAnimationFrame(frame);
     previous = frame = 0;
     if (root.dataset.liveArt) onReady?.(false);
     delete root.dataset.liveArt;
+    paint?.release?.();
   }
   function dispose() {
     events.abort();
@@ -32,12 +36,16 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
   function step(now) {
     if (!playing()) return stop();
     frame = requestAnimationFrame(step);
-    if (previous && now - previous < 1000 / 30 - 1) return;
+    const compactIdle = root.clientWidth > 0 && root.clientWidth <= 290 && !state.over && state.burst >= 3.5;
+    const minInterval = compactIdle ? 1000 / 24 - 1 : 1000 / 30 - 1;
+    if (previous && now - previous < minInterval) return;
     const dt = previous ? Math.min(0.1, (now - previous) / 1000) : 0;
     previous = now;
-    state.t += dt;
-    state.burst += dt;
     const blend = 1 - Math.exp(-11 * dt);
+    // Slow only the idle clock while steering. Tap choreography runs in real time.
+    speed += ((dragging ? 0.25 : 1) - speed) * blend;
+    state.t += dt * speed;
+    state.burst += dt;
     state.x += (tx - state.x) * blend;
     state.y += (ty - state.y) * blend;
     try {
@@ -69,7 +77,10 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
     if (playing() && paint) frame = requestAnimationFrame(step);
   }
   function point(e) {
-    const rect = root.getBoundingClientRect();
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (down && e.pointerId === down.pointerId && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) >= 9) {
+      dragging = true;
+    }
     if (!rect.width || !rect.height) return;
     tx = Math.max(-1, Math.min(1, (2 * (e.clientX - rect.left)) / rect.width - 1));
     ty = Math.max(-1, Math.min(1, (2 * (e.clientY - rect.top)) / rect.height - 1));
@@ -77,6 +88,7 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
   }
   function release() {
     down = null;
+    dragging = false;
     state.over = false;
     tx = ty = 0;
   }
@@ -85,29 +97,36 @@ export function playStereoMotion(root, id, interactive, load = () => import("./p
     state.v = (y + 1) * 180;
     state.burst = 0;
   }
-  if (interactive) {
-    root.addEventListener("pointermove", point, { signal });
-    root.addEventListener(
+  function bindPointer(surface) {
+    surface.addEventListener("pointermove", point, { signal });
+    surface.addEventListener(
       "pointerdown",
       (e) => {
         if (e.button !== 0 || !e.isPrimary) return;
         down = e;
+        dragging = false;
         point(e);
       },
       { signal },
     );
-    root.addEventListener(
+    surface.addEventListener(
       "pointerup",
       (e) => {
         if (!down || down.pointerId !== e.pointerId) return;
-        if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 9) trigger(tx, ty);
+        point(e);
+        if (!dragging) trigger(tx, ty);
         down = null;
+        dragging = false;
         if (e.pointerType !== "mouse") release();
       },
       { signal },
     );
-    root.addEventListener("pointercancel", release, { signal });
-    root.addEventListener("pointerleave", release, { signal });
+    surface.addEventListener("pointercancel", release, { signal });
+    surface.addEventListener("pointerleave", release, { signal });
+  }
+  if (interactive) {
+    bindPointer(root);
+    if (reference) bindPointer(reference);
     root.addEventListener(
       "keydown",
       (e) => {

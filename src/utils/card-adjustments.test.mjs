@@ -41,7 +41,7 @@ test("system rows expose the approved global limits and stay out of owner notice
   const byId = new Map(CARD_ADJUSTMENT_RELEASES.map((release) => [release.id, release]));
 
   assert.deepEqual(byId.get("2026-12-14-system-deck").values.after, {
-    deckMax: 24,
+    deckMax: 48,
     pageMax: 14,
   });
   assert.deepEqual(byId.get("2026-12-14-system-gauge").values.after.thresholds, [100, 130, 170, 220]);
