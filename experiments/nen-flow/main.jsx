@@ -1,370 +1,363 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { ACTIONS, Duel, LEVELS } from "./engine.js";
-import { drawArena } from "./arena.js";
-import { createSound } from "./audio.js";
-import {
-  Title,
-  Toolbar,
-  Help,
-  Pause,
-  Dialog,
-  Hud,
-  Cue,
-  Pad,
-  SpellBook,
-  Cast,
-  Results,
-  recommend,
-} from "./panels.jsx";
+import { ORDERS, RhythmGame, STAGES } from "./engine.js";
+import { createMusic } from "./music.js";
+import { startFlow, paintFlow } from "./flow.js";
+import { Top, HomeHero, HomeDock, Cue, Status, Rail, Pad, Finish, Modal } from "./panels.jsx";
 import "../../src/styles/tokens.css";
 import "./style.css";
 
-const PREF = "gi.practice.nen.v1";
-const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+const PREF = "gi.practice.rhythm.v1";
+const MOTION = matchMedia("(prefers-reduced-motion: reduce)");
 function readPrefs() {
   try {
-    const obj = JSON.parse(localStorage.getItem(PREF)) || {};
-    const level = Number.isInteger(obj.level) && LEVELS[obj.level] ? obj.level : 0;
+    const p = JSON.parse(localStorage.getItem(PREF));
     const records = {};
-    for (const [id, record] of Object.entries(obj.records || {})) {
-      if (Number.isInteger(record?.cards) && Number.isInteger(record.accuracy)) records[id] = record;
+    for (const [id, record] of Object.entries(p?.records || {})) {
+      if (Number.isInteger(record?.hits) && record.hits >= 0)
+        records[id] = { hits: record.hits, clear: !!record.clear };
     }
-    return { muted: !!obj.muted, level, records };
+    return { muted: !!p?.muted, records };
   } catch {
-    return { muted: false, level: 0, records: {} };
+    return { muted: false, records: {} };
   }
 }
 
-class ArenaApp extends React.Component {
-  canvas = React.createRef();
-  timer = React.createRef();
+class RhythmApp extends React.Component {
   prefs = readPrefs();
-  audio = createSound();
-  state = { serial: 0, dialog: "" };
+  music = createMusic();
   game = null;
-  selected = 0;
-  last = 0;
+  node = React.createRef();
   frameId = null;
-  newRecord = false;
+  notice = null;
+  serial = 0;
   tabFocus = false;
+  beat = -1;
+  state = { level: 0, screen: "home", muted: this.prefs.muted, paused: false, help: false, sample: null };
 
   componentDidMount() {
-    this.audio.setMuted(this.prefs.muted);
+    this.music.setMuted(this.prefs.muted);
     document.addEventListener("keydown", this.key);
+    document.addEventListener("pointerdown", this.resetTab, true);
     document.addEventListener("visibilitychange", this.visibility);
-    window.addEventListener("blur", this.blur);
-    window.addEventListener("pagehide", this.blur);
-    window.addEventListener("resize", this.paint);
-    document.addEventListener("pointerdown", this.pointer, true);
+    window.addEventListener("blur", this.pause);
+    window.addEventListener("pagehide", this.pause);
   }
   componentWillUnmount() {
     document.removeEventListener("keydown", this.key);
+    document.removeEventListener("pointerdown", this.resetTab, true);
     document.removeEventListener("visibilitychange", this.visibility);
-    window.removeEventListener("blur", this.blur);
-    window.removeEventListener("pagehide", this.blur);
-    window.removeEventListener("resize", this.paint);
-    document.removeEventListener("pointerdown", this.pointer, true);
-    if (this.frameId !== null) cancelAnimationFrame(this.frameId);
-    this.audio.stop();
+    window.removeEventListener("blur", this.pause);
+    window.removeEventListener("pagehide", this.pause);
+    this.stop();
+    this.music.destroy();
   }
-  componentDidUpdate() {
-    this.paint();
-    this.scheduleFrame();
-  }
-  // Let the screen rest while the player reads a spell or steps away.
-  scheduleFrame = () => {
-    if (this.game?.timed && !this.game.paused) {
+  componentDidUpdate(_prevProps, prev) {
+    if (this.state.screen === "play" && !this.state.paused) {
+      if (prev.screen !== "play" || !this.rail) {
+        const root = this.node.current;
+        this.rail = root.querySelector(".conveyor");
+        this.ring = root.querySelector(".target-aura");
+        this.timeline = root.querySelector(".progress-fill");
+        this.portrait = root.querySelector(".teacher-card");
+      }
       if (this.frameId === null) this.frameId = requestAnimationFrame(this.frame);
-    } else if (this.frameId !== null) {
-      cancelAnimationFrame(this.frameId);
-      this.frameId = null;
+      this.paint(this.music.position());
     }
-  };
-  refresh = () => this.setState((s) => ({ serial: s.serial + 1 }));
+  }
   save = () => {
     try {
       localStorage.setItem(PREF, JSON.stringify(this.prefs));
     } catch {
-      /* Offline private tabs may not persist progress. */
+      /* Private tabs can play without storage. */
     }
   };
-  cueSound = (name, detail) => {
-    if (!this.prefs.muted) this.audio.play(name, detail);
+  stop = () => {
+    if (this.frameId !== null) cancelAnimationFrame(this.frameId);
+    this.frameId = null;
+    this.rail = null;
+    this.flow = null;
+    clearTimeout(this.sampleTimer);
+    this.music.stop();
   };
-  tap = () => {
-    this.audio.unlock();
-    this.cueSound("tap");
+  sound = (kind) => {
+    this.music.unlock();
+    this.music.fx(kind);
   };
   mute = () => {
-    this.prefs.muted = !this.prefs.muted;
-    this.audio.setMuted(this.prefs.muted);
-    if (!this.prefs.muted) this.tap();
+    const muted = !this.prefs.muted;
+    this.prefs.muted = muted;
+    this.music.setMuted(muted);
+    if (!muted) this.sound("tap");
+    this.setState({ muted });
     this.save();
-    this.refresh();
   };
   choose = (level) => {
-    this.tap();
-    this.prefs.level = level;
-    this.save();
-    this.refresh();
+    clearTimeout(this.sampleTimer);
+    this.sound("tap");
+    this.setState({ level, sample: null });
   };
-  start = (level = this.prefs.level) => {
-    this.audio.stop();
-    this.audio.unlock();
-    this.prefs.level = level;
-    this.save();
-    this.newRecord = false;
-    this.last = performance.now();
-    this.game = new Duel(level, Date.now(), this.event);
-    this.setState({ dialog: "" });
+  demo = (key) => {
+    if (!ORDERS.slice(0, STAGES[this.state.level].tips.length).includes(key)) return;
+    clearTimeout(this.sampleTimer);
+    this.sound({ attack: "perfect", guard: "good", focus: "focus", ten: "number" }[key]);
+    this.setState({ sample: { key } });
+    this.sampleTimer = setTimeout(() => this.setState({ sample: null }), 850);
+  };
+  start = (level = this.state.level) => {
+    this.stop();
+    this.notice = null;
+    this.beat = -1;
+    this.game = new RhythmGame(level, Date.now());
+    this.music.unlock();
+    this.music.start(this.game.stage.bpm, level, this.game.endBeat);
+    this.setState({ level, screen: "play", paused: false, help: false, sample: null });
   };
   home = () => {
-    this.audio.stop();
+    this.stop();
     this.game = null;
-    this.setState({ dialog: "" });
+    this.notice = null;
+    this.setState({ screen: "home", paused: false, help: false, sample: null });
   };
-  event = (event, g) => {
-    switch (event) {
-      case "count":
-        this.cueSound("count");
-        break;
-      case "cue":
-        this.cueSound(g.index === 0 ? "go" : "cue", g.move.kind === "sign" ? "number" : g.move.kind);
-        break;
-      case "press":
-        this.cueSound(g.pressed === "focus" ? "focus" : "tap");
-        break;
-      case "resolve":
-        if (g.move.kind === "sign") this.cueSound(g.ok ? "correct" : "wrong");
-        else this.cueSound(!g.ok ? "miss" : g.move.kind === "feint" ? "hold" : g.move.kind);
-        break;
-      case "book":
-        this.selected = recommend(g);
-        this.cueSound("book");
-        break;
-      case "cast":
-        this.cueSound("cast");
-        break;
-      case "end": {
-        const score = { cards: g.loot.length, accuracy: Math.round((100 * g.hits) / g.attempts) };
-        const prior = this.prefs.records[g.level];
-        this.newRecord =
-          score.cards > 0 &&
-          (!prior || score.cards > prior.cards || (score.cards === prior.cards && score.accuracy > prior.accuracy));
-        if (this.newRecord) {
-          this.prefs.records[g.level] = score;
-          this.save();
-        }
-        this.cueSound(score.cards ? "win" : "lose");
-        break;
-      }
-    }
-    this.refresh();
+  next = () => {
+    this.home();
+    this.setState({ level: this.state.level + 1 });
   };
   visibility = () => {
-    if (document.hidden) this.blur();
-  };
-  blur = () => {
-    if (this.game?.timed && !this.game.paused) this.pause();
-    this.audio.stop();
+    if (document.hidden) this.pause();
   };
   pause = () => {
-    if (!this.game?.timed || this.game.paused) return;
-    this.game.pause();
-    this.audio.stop();
-    this.setState({ dialog: "pause" });
+    if (this.state.screen !== "play" || this.state.paused) return;
+    this.music.pause();
+    if (this.frameId !== null) cancelAnimationFrame(this.frameId);
+    this.frameId = null;
+    this.setState({ paused: true });
   };
   resume = () => {
-    this.audio.unlock();
-    this.last = performance.now();
-    this.game?.resume();
-    this.setState({ dialog: "" });
+    if (this.state.paused) {
+      this.music.unlock();
+      this.music.resume();
+    }
+    this.setState({ help: false, paused: false });
   };
-  help = () => {
-    this.tap();
-    this.setState({ dialog: "help" });
-  };
-  closeHelp = () => this.setState({ dialog: this.game?.paused ? "pause" : "" });
-  select = (i) => {
-    this.tap();
-    this.selected = i;
-    this.refresh();
-  };
-  cast = () => {
+  end = () => {
     const g = this.game;
-    if (g?.phase !== "book" || this.state.dialog) return;
-    this.audio.unlock();
-    this.last = performance.now();
-    g.cast(g.offers()[this.selected].id);
+    this.stop();
+    const old = this.prefs.records[g.level];
+    this.prefs.records[g.level] = { hits: Math.max(old?.hits || 0, g.hits), clear: g.passed || !!old?.clear };
+    this.save();
+    this.music.fx(g.passed ? "win" : "retry");
+    this.setState({ screen: g.passed ? "reward" : "result" });
   };
-  // Advance to input time, not just the previous painted frame. Never apply a
-  // press through a phase boundary (e.g. a late answer from a touch event).
+  draw = () => {
+    if (this.state.screen !== "reward") return;
+    this.sound("flip");
+    this.setState({ screen: "result" });
+  };
+
+  // Move the entire strip by one note-width per quarter. Every display
+  // refresh, cue and input uses the same continuous music position.
+  paint = (pos) => {
+    if (!this.rail) return;
+    this.rail.style.transform = "translate3d(" + -pos * 100 + "%,0,0)";
+    this.timeline.style.transform = "scaleX(" + Math.max(0, Math.min(1, pos / this.game.endBeat)) + ")";
+    const fraction = Math.max(0, pos) % 1;
+    const bounce = (1 - fraction) ** 4;
+    this.ring.style.opacity = String(0.26 + bounce * 0.74);
+    if (this.flow) this.flow = paintFlow(this.flow, pos);
+    if (!MOTION.matches) {
+      this.ring.style.transform = "scale(" + (1 + 0.2 * (1 - bounce)) + ")";
+      this.portrait.style.translate = "0 " + -3.2 * bounce + "px";
+    }
+  };
+  judge = (pos, key) => {
+    const g = this.game;
+    const old = g.index,
+      wasOpen = g.open,
+      beat = Math.floor(pos + 1e-7);
+    const before = this.notice;
+    if (before && pos >= before.until) this.notice = null;
+    if (key) g.press(key, pos);
+    else g.advance(pos);
+    if (g.index !== old) {
+      const { grade, note, key: choice, at, ok } = g.last;
+      const kind =
+        grade === "skip"
+          ? null
+          : note.sign && ok
+            ? "focus"
+            : grade === "correct"
+              ? "number"
+              : grade === "wrongNumber"
+                ? "tap"
+                : ok
+                  ? grade
+                  : "miss";
+      if (kind) this.music.fx(kind);
+      if (ok && choice && !MOTION.matches) {
+        this.flow = startFlow(this.node.current, choice, at);
+      }
+      const silent = grade === "skip" && g.results.at(-2)?.ok === false;
+      this.notice = silent
+        ? null
+        : { grade, key: choice, id: ++this.serial, at, until: at + (note.action === "number" ? 1.25 : 0.91) };
+    } else if (
+      key &&
+      g.current &&
+      pos >= 1.7 &&
+      g.current.beat - pos > g.stage.window &&
+      this.notice?.grade !== "early" &&
+      g.allowedKeys.includes(key) &&
+      g.current.action !== "number"
+    ) {
+      if (!this.notice || pos - this.notice.at > 0.36)
+        this.notice = { grade: "early", key, id: ++this.serial, at: pos, until: pos + 0.62 };
+    }
+    if (pos >= g.endBeat) {
+      this.end();
+      return;
+    }
+    if (g.open && this.notice?.grade === "early") this.notice = null;
+    const changed = old !== g.index || this.beat !== beat || this.notice !== before || wasOpen !== g.open;
+    this.beat = beat;
+    this.paint(pos);
+    if (changed) this.forceUpdate();
+  };
+  frame = () => {
+    this.frameId = null;
+    if (this.state.screen !== "play" || this.state.paused) return;
+    const pos = this.music.position();
+    this.judge(pos);
+    if (pos < this.game.endBeat && this.frameId === null) this.frameId = requestAnimationFrame(this.frame);
+  };
   press = (key) => {
-    const g = this.game;
-    if (!g || this.state.dialog || g.paused) return;
-    const phase = g.phase,
-      index = g.index;
-    this.tick(performance.now());
-    if (phase === g.phase && index === g.index) g.press(key);
+    if (this.state.screen !== "play" || this.state.paused || this.state.help) return;
+    this.judge(this.music.position(), key);
   };
-  pointer = () => {
+  resetTab = () => {
     this.tabFocus = false;
   };
   key = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-    const modal = this.state.dialog,
-      g = this.game,
-      code = e.code;
-    if (e.repeat) {
-      if (["Space", "Enter", "KeyA", "KeyS", "KeyD"].includes(code)) e.preventDefault();
-      return;
-    }
+    const code = e.code,
+      { paused, help, screen, level } = this.state;
     if (code === "Tab") {
       this.tabFocus = true;
       return;
     }
-    if (modal === "pause" && code === "KeyP") {
-      this.resume();
-      e.preventDefault();
+    const accept = code === "Enter" || code === "Space" || code === "NumpadEnter";
+    if (e.repeat) {
+      if (accept) e.preventDefault();
       return;
     }
-    if (modal) return; // Native dialog handles Escape and constrains keyboard focus.
-    if (this.tabFocus && (code === "Enter" || code === "Space") && e.target instanceof HTMLButtonElement) return;
+    if (this.tabFocus && accept && e.target instanceof HTMLButtonElement) return;
     this.tabFocus = false;
-    const arrows = code === "ArrowLeft" ? -1 : code === "ArrowRight" ? 1 : 0;
-    const number = /^(?:Digit|Numpad)[1-4]$/.test(code) ? Number(code.slice(-1)) : 0;
-    const index = ["KeyA", "KeyS", "KeyD"].indexOf(code);
+    if (paused || help) {
+      if (accept || code === "KeyP") {
+        e.preventDefault();
+        this.resume();
+      }
+      return;
+    }
+    const slot = ["KeyA", "KeyS", "KeyD", "KeyF"].indexOf(code);
+    const num = /^(Digit|Numpad)[1-3]$/.test(code) ? Number(code.slice(-1)) : 0;
     if (code === "KeyM") this.mute();
-    else if (!g) {
-      if (arrows) this.choose((this.prefs.level + arrows + 3) % 3);
-      else if (number && number < 4) this.choose(number - 1);
-      else if (code === "Enter" || code === "Space") this.start();
+    else if (screen === "play") {
+      if (code === "KeyP" || code === "Escape") this.pause();
+      else if (num && this.game.reading) this.press(String(num));
+      else if (slot >= 0) this.press(this.game.reading ? String(slot + 1) : ORDERS[slot]);
       else return;
-    } else if (g.phase === "book") {
-      if (arrows) this.select((this.selected + arrows + 4) % 4);
-      else if (number) this.select(number - 1);
-      else if (code === "Enter" || code === "Space") this.cast();
-      else if (code === "Escape") this.setState({ dialog: "quit" });
+    } else if (screen === "home") {
+      if (num) this.choose(num - 1);
+      else if (code === "ArrowLeft" || code === "ArrowRight")
+        this.choose((level + (code === "ArrowRight" ? 1 : 2)) % 3);
+      else if (accept) this.start();
+      else if (slot >= 0) this.demo(ORDERS[slot]);
       else return;
-    } else if (g.phase === "end") {
-      if (code === "Enter") this.start();
-      else if (code === "Escape") this.home();
-      else return;
-    } else if (code === "Escape" || code === "KeyP") this.pause();
-    else if (index >= 0) this.press(g.phase === "digit" ? String(index + 1) : ACTIONS[index]);
-    else if (number && g.phase === "digit") this.press(String(number));
-    else return;
+    } else if (screen === "reward" && accept) this.draw();
+    else if (screen === "result") {
+      if (code === "Escape") this.home();
+      else if (code === "KeyR") this.start();
+      else if (accept) {
+        if (this.game.passed && level < 2) this.next();
+        else this.start();
+      } else return;
+    } else return;
     e.preventDefault();
   };
-  tick = (now) => {
-    const g = this.game;
-    if (!g?.timed || g.paused) return;
-    const delta = now - this.last;
-    if (delta <= 0) return;
-    this.last = now;
-    if (delta > 850) {
-      this.pause();
-      return;
-    }
-    const masked = g.masked,
-      count = Math.ceil(g.remaining / 600),
-      phase = g.phase;
-    const subdivision = Math.floor(3 * g.progress);
-    g.step(delta);
-    if (phase === "cue" && g.phase === phase && Math.floor(3 * g.progress) > subdivision) {
-      this.cueSound("beat");
-    }
-    if (phase === "count" && g.phase === "count" && count !== Math.ceil(g.remaining / 600)) {
-      this.cueSound("count");
-      this.refresh();
-    } else if (masked !== g.masked) this.refresh();
-  };
-  paint = () => {
-    const g = this.game;
-    if (!g) return;
-    if (this.canvas.current) drawArena(this.canvas.current, g, motionQuery.matches);
-    if (this.timer.current)
-      this.timer.current.style.transform =
-        "scaleX(" + (g.phase === "count" ? 1 : g.phase === "resolve" ? 0 : 1 - g.progress) + ")";
-  };
-  frame = (now) => {
-    this.frameId = null;
-    if (this.game?.timed && !this.game.paused) {
-      this.tick(now);
-      this.paint();
-    }
-    this.scheduleFrame();
-  };
+
   render() {
+    const { level, screen, paused, help, sample } = this.state;
     const g = this.game,
-      d = this.state.dialog,
-      level = this.prefs.level;
-    const arena = g && ["count", "cue", "resolve", "digit"].includes(g.phase);
+      stage = STAGES[level],
+      home = screen === "home",
+      play = screen === "play";
     return (
-      <div className="game" data-phase={g?.phase || "title"} data-paused={g?.paused || false}>
-        {!g && (
-          <Title level={level} choose={this.choose} start={() => this.start()} record={this.prefs.records[level]} />
-        )}
-        {g && (
-          <div className="arena">
-            <div className="field">
-              <div className="sky" />
-              <canvas ref={this.canvas} aria-label="念气对练场" />
-              {arena && (
-                <>
-                  <Hud game={g} />
-                  <Cue game={g} />
-                </>
-              )}
-            </div>
-            {arena && <Pad game={g} press={this.press} timerRef={this.timer} />}
-          </div>
-        )}
-        {(!g || arena) && (
-          <Toolbar
-            muted={this.prefs.muted}
-            toggleSound={this.mute}
-            active={!!g}
+      <div
+        ref={this.node}
+        className="game"
+        data-screen={screen}
+        data-level={level}
+        data-paused={paused}
+        data-bpm={stage.bpm}
+        data-index={g?.index}
+        data-beat={g?.current?.beat}
+        data-action={g?.current?.action}
+        data-hits={g?.hits}
+        data-total={g?.total}
+        data-numbers={g?.numbers}
+        style={{ "--quarter": 60 / stage.bpm + "s" }}
+      >
+        <div className="scene">
+          <div className="sun-rays" />
+          <div className="vignette" />
+        </div>
+        {(play || home) && (
+          <Top
+            state={this.state}
+            game={g}
+            mute={this.mute}
+            choose={this.choose}
             pause={this.pause}
-            help={this.help}
+            help={() => {
+              this.sound("tap");
+              this.setState({ help: true });
+            }}
+            records={this.prefs.records}
           />
         )}
-        {g?.phase === "book" && (
-          <SpellBook
-            game={g}
-            selected={this.selected}
-            select={this.select}
-            cast={this.cast}
-            home={() => this.setState({ dialog: "quit" })}
-          />
+        {home && (
+          <>
+            <HomeHero level={level} sample={sample} record={this.prefs.records[level]} />
+            <HomeDock stage={stage} press={this.demo} sample={sample} start={() => this.start()} />
+          </>
         )}
-        {g?.phase === "cast" && <Cast game={g} />}
-        {g?.phase === "end" && (
-          <Results
+        {play && (
+          <>
+            <Cue game={g} beat={this.beat} />
+            <div className="play-dock dock">
+              <Rail game={g} beat={this.beat} notice={this.notice} />
+              <canvas className="flow" aria-hidden="true" />
+              <Status game={g} beat={this.beat} />
+              <Pad stage={stage} quiz={g.reading} press={this.press} lit={this.notice} />
+            </div>
+          </>
+        )}
+        {!home && !play && (
+          <Finish
             game={g}
+            screen={screen}
+            draw={this.draw}
             home={this.home}
-            record={this.newRecord}
-            restart={() => this.start()}
-            next={() => this.start(g.level + 1)}
+            retry={() => this.start()}
+            next={this.next}
           />
         )}
-        {d === "help" && <Help close={this.closeHelp} />}
-        {d === "pause" && (
-          <Pause resume={this.resume} restart={() => this.start()} home={this.home} help={this.help} />
-        )}
-        {d === "quit" && (
-          <Dialog title="退出这场对练？" quit={() => this.setState({ dialog: "" })} type="pause">
-            <button className="gi-btn wide" onClick={() => this.setState({ dialog: "" })}>
-              继续选牌
-            </button>
-            <button className="text-btn" onClick={this.home}>
-              放弃本场并返回
-            </button>
-          </Dialog>
+        {(help || paused) && (
+          <Modal level={level} paused={paused} close={this.resume} retry={() => this.start()} home={this.home} />
         )}
       </div>
     );
   }
 }
-createRoot(document.getElementById("root")).render(<ArenaApp />);
+createRoot(document.getElementById("root")).render(<RhythmApp />);

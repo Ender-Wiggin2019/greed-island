@@ -6,412 +6,274 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
-import { Duel } from "../experiments/nen-flow/engine.js";
+import { STAGES, makeChart, RhythmGame } from "../experiments/nen-flow/engine.js";
 
-const PHASES = new Set(["count", "cue", "digit", "resolve", "book", "cast", "end"]);
-const MOVE_KINDS = new Set(["strike", "guard", "focus", "feint", "sign"]);
+const ACTIONS = new Set(["attack", "guard", "focus", "ten", "number"]);
+const ORDINARY_ACTIONS = new Set(["attack", "guard", "focus", "ten"]);
 
-function finishPhase(duel) {
-  assert.ok(Number.isFinite(duel.remaining), `phase ${duel.phase} should have a finite duration`);
-  assert.ok(duel.remaining >= 0, `phase ${duel.phase} should not have negative remaining time`);
-  duel.step(Math.max(1, duel.remaining));
+function firstNumber(chart) {
+  const numberIndex = chart.findIndex((note) => note.action === "number");
+  assert.ok(numberIndex >= 1, "a number note needs a preceding focus note");
+  const number = chart[numberIndex];
+  const focus = chart[numberIndex - 1];
+  assert.equal(focus.action, "focus");
+  assert.equal(focus.sign, true);
+  return { focus, focusIndex: numberIndex - 1, number, numberIndex };
 }
 
-function finishCue(duel, move, mode = "correct") {
-  assert.equal(duel.phase, "cue");
-  assert.ok(move && MOVE_KINDS.has(move.kind), "cue exposes a documented move kind");
+function firstOrdinary(chart) {
+  const index = chart.findIndex((note) => ORDINARY_ACTIONS.has(note.action));
+  assert.ok(index >= 0, "chart should contain an ordinary note");
+  return { index, note: chart[index] };
+}
 
-  if (mode === "correct") {
-    if (move.kind === "sign") {
-      assert.equal(Number.isInteger(move.digit) && move.digit >= 1 && move.digit <= 3, true);
-      assert.equal(duel.press("focus"), true);
-      assert.equal(duel.phase, "digit");
-      assert.equal(duel.press(String(move.digit)), true);
-    } else if (move.kind !== "feint") {
-      assert.equal(duel.press(move.kind), true);
+function gameAt(game, index, offset = 0) {
+  const note = game.chart[index];
+  assert.ok(note, `chart should contain note ${index}`);
+  game.advance(note.beat + offset);
+  assert.equal(game.index, index);
+  assert.deepEqual(game.current, note);
+  return note;
+}
+
+function playChart(level, seed, { answerNumbers = true } = {}) {
+  const game = new RhythmGame(level, seed);
+  let guard = 0;
+  while (!game.done) {
+    assert.ok(++guard <= game.chart.length * 3, "playback should settle each chart note");
+    const note = game.current;
+    assert.ok(note, "a live game should expose its next note");
+    if (note.action === "number") {
+      if (answerNumbers) game.press(String(note.digit), note.beat - 0.2);
+      else game.advance(note.beat + 0.7);
+    } else {
+      game.press(note.action, note.beat);
     }
-  } else if (mode === "first" && move.kind !== "sign" && move.kind !== "feint") {
-    assert.equal(duel.press(move.kind), true);
   }
-
-  if (duel.phase === "cue") finishPhase(duel);
-  assert.equal(duel.phase, "resolve");
-  finishPhase(duel);
+  return game;
 }
 
-function playRound(duel, mode = "correct") {
-  const round = duel.round;
-  if (duel.phase === "count") finishPhase(duel);
-
-  const moves = [];
-  let firstActionDone = false;
-  while (duel.phase !== "book") {
-    assert.equal(duel.phase, "cue");
-    const move = { ...duel.move };
-    moves.push(move);
-    const cueMode = mode === "first" && firstActionDone ? "none" : mode;
-    finishCue(duel, move, cueMode);
-    if (mode === "first" && move.kind !== "sign" && move.kind !== "feint") firstActionDone = true;
-  }
-  assert.equal(duel.round, round);
-  return moves;
-}
-
-function castAndAdvance(duel, id) {
-  assert.equal(duel.phase, "book");
-  assert.equal(duel.cast(id), true, `spell ${id} should be available in BOOK`);
-  assert.equal(duel.phase, "cast");
-  finishPhase(duel);
-}
-
-function playAll(duel, mode = "correct", chooseSpell = () => "1021") {
-  const rounds = [];
-  while (duel.phase !== "end") {
-    rounds.push(playRound(duel, mode));
-    castAndAdvance(duel, chooseSpell(duel, rounds.length));
-  }
-  return rounds;
-}
-
-function chartSignature(level, seed, mode = "none") {
-  const duel = new Duel(level, seed);
-  return playAll(duel, mode).map((round) => round.map(({ kind, digit }) => ({ kind, digit })));
-}
-
-function publicSnapshot(duel) {
-  return {
-    phase: duel.phase,
-    time: duel.time,
-    remaining: duel.remaining,
-    round: duel.round,
-    hits: duel.hits,
-    attempts: duel.attempts,
-    numbers: duel.numbers,
-    loot: duel.loot.map((card) => card?.id ?? card),
-    paused: duel.paused,
-  };
-}
-
-test("Duel exposes the documented phase and score surface", () => {
-  const duel = new Duel(0, 123);
-  assert.equal(duel.phase, "count");
-  assert.equal(duel.round, 1);
-  assert.equal(duel.hits, 0);
-  assert.equal(duel.attempts, 0);
-  assert.equal(duel.numbers, 0);
-  assert.deepEqual(duel.loot, []);
-  assert.equal(duel.time, 0);
-  assert.equal(duel.paused, false);
-  assert.ok(PHASES.has(duel.phase));
-});
-
-test("difficulty levels have 4, 5, and 6 combat beats plus one independent digit beat per round", () => {
-  for (const [level, expectedBeats] of [
-    [0, 4],
-    [1, 5],
-    [2, 6],
-  ]) {
-    const rounds = playAll(new Duel(level, 123), "none");
-    assert.equal(rounds.length, 3);
-    for (const moves of rounds) {
-      assert.equal(moves.filter((move) => move.kind !== "sign").length, expectedBeats);
-      assert.equal(moves.filter((move) => move.kind === "sign").length, 1);
-      assert.ok(moves.every((move) => MOVE_KINDS.has(move.kind)));
-      assert.ok(moves.filter((move) => move.kind === "sign").every((move) => move.digit >= 1 && move.digit <= 3));
-    }
-    if (level === 0)
-      assert.equal(
-        rounds.flat().some((move) => move.kind === "feint"),
-        false,
-      );
-    else
-      assert.equal(
-        rounds.every((moves) => moves.some((move) => move.kind === "feint")),
-        true,
-      );
+test("STAGES exposes three playable BPM stages with ordinary-hit thresholds", () => {
+  assert.equal(STAGES.length, 3);
+  for (const stage of STAGES) {
+    assert.ok(stage && typeof stage === "object");
+    assert.ok(Number.isFinite(stage.bpm) && stage.bpm > 0, "stage bpm should be positive");
+    assert.ok(Number.isInteger(stage.need) && stage.need > 0, "stage need should be a positive integer");
   }
 });
 
-test("the seed is deterministic, and changing it changes the generated chart", () => {
-  const first = chartSignature(2, 123);
-  assert.deepEqual(first, chartSignature(2, 123));
-  assert.notDeepEqual(first, chartSignature(2, 98765));
+test("makeChart is deterministic and emits ordered, labelled beat notes", () => {
+  const chart = makeChart(0, 12345);
+  assert.ok(chart.length >= 2);
+  assert.deepEqual(chart, makeChart(0, 12345));
+  assert.notDeepEqual(chart, makeChart(0, 24680));
+
+  let previousBeat = 3;
+  for (const note of chart) {
+    assert.ok(note && typeof note === "object");
+    assert.ok(Number.isInteger(note.beat) && note.beat >= 4);
+    assert.ok(note.beat > previousBeat, "beats should be strictly increasing");
+    assert.ok(ACTIONS.has(note.action), `unknown action ${note.action}`);
+    assert.equal(typeof note.label, "string");
+    assert.ok(note.label.length > 0, "every note should have a visible label");
+    previousBeat = note.beat;
+  }
 });
 
-test("correct play resolves every combat beat, answers all digits, and earns the three prizes", () => {
-  const duel = new Duel(0, 123);
-  playAll(duel, "correct");
+test("level zero contains only ordinary actions and at least two signed number groups", () => {
+  const chart = makeChart(0, 12345);
+  const numbers = chart.filter((note) => note.action === "number");
+  assert.ok(numbers.length >= 2);
 
-  assert.equal(duel.phase, "end");
-  assert.equal(duel.round, 3);
-  assert.equal(duel.hits, 4 * 3);
-  assert.equal(duel.attempts, 4 * 3);
-  assert.equal(duel.numbers, 3);
-  assert.equal(duel.loot.length, 3);
-  assert.ok(duel.time > 0);
+  for (const note of chart) assert.ok(new Set(["attack", "guard", "focus", "number"]).has(note.action));
+  for (const number of numbers) {
+    const index = chart.indexOf(number);
+    assert.equal(chart[index - 1]?.action, "focus");
+    assert.equal(chart[index - 1]?.sign, true);
+    assert.ok([1, 2, 3].includes(number.digit));
+  }
 });
 
-test("no input times out each cue without combat hits or digit answers", () => {
-  const duel = new Duel(0, 123);
-  playAll(duel, "none");
-
-  assert.equal(duel.phase, "end");
-  assert.equal(duel.hits, 0);
-  assert.equal(duel.attempts, 4 * 3);
-  assert.equal(duel.numbers, 0);
-  assert.deepEqual(duel.loot, []);
-});
-
-test("digit answers stay invariant when combat inputs change", () => {
-  const correct = chartSignature(1, 456, "correct");
-  const empty = chartSignature(1, 456, "none");
-  assert.deepEqual(correct, empty);
-});
-
-test("step advances linearly across exact boundaries and jittered deltas", () => {
-  const linear = new Duel(0, 123);
-  const jittered = new Duel(0, 123);
-
-  linear.step(4_200);
-  for (const delta of [1, 17, 333, 719, 1_200, 930, 1_000]) jittered.step(delta);
-  assert.deepEqual(publicSnapshot(jittered), publicSnapshot(linear));
-  assert.equal(linear.phase, "cue");
-  assert.equal(linear.round, 1);
-
-  const before = publicSnapshot(linear);
-  linear.step(0);
-  linear.step(-10);
-  linear.step(Number.NaN);
-  linear.step(Number.POSITIVE_INFINITY);
-  assert.deepEqual(publicSnapshot(linear), before);
-});
-
-test("pause freezes active time and resume continues from the same remaining window", () => {
-  const duel = new Duel(0, 123);
-  duel.step(500);
-  const beforePause = publicSnapshot(duel);
-
-  duel.pause();
-  assert.equal(duel.paused, true);
-  duel.pause();
-  duel.step(10_000);
-  assert.deepEqual(publicSnapshot(duel), { ...beforePause, paused: true });
-
-  duel.resume();
-  assert.equal(duel.paused, false);
-  duel.resume();
-  duel.step(beforePause.remaining);
-  assert.equal(duel.phase, "cue");
-  assert.equal(duel.time, beforePause.time + beforePause.remaining);
-});
-
-test("press accepts one cue action, rejects duplicates and boundary keys, and settles once", () => {
-  const duel = new Duel(0, 123);
-  finishPhase(duel);
-  assert.equal(duel.phase, "cue");
-  const move = { ...duel.move };
-  assert.notEqual(move.kind, "sign");
-
-  assert.equal(duel.press("not-a-key"), false);
-  assert.equal(duel.press(move.kind), true);
-  assert.equal(duel.press(move.kind), false);
-  assert.equal(duel.attempts, 0);
-  assert.equal(duel.hits, 0);
-  finishPhase(duel);
-  assert.equal(duel.phase, "resolve");
-  assert.equal(duel.attempts, 1);
-  assert.equal(duel.hits, 1);
-  assert.equal(duel.press(move.kind), false);
-  finishPhase(duel);
-});
-
-test("digit input accepts only one answer after focus and settles once", () => {
-  const duel = new Duel(0, 123);
-  finishPhase(duel);
-
-  while (duel.move.kind !== "sign") {
-    const move = { ...duel.move };
-    finishCue(duel, move, "correct");
-    assert.notEqual(duel.phase, "end");
+test("higher levels add ten and contain no number notes; the final level names a pinch of gunpowder", () => {
+  for (const level of [1, 2]) {
+    const chart = makeChart(level, 12345);
+    assert.equal(
+      chart.some((note) => note.action === "ten"),
+      true,
+    );
+    assert.equal(
+      chart.some((note) => note.action === "number"),
+      false,
+    );
   }
 
-  const digit = String(duel.move.digit);
-  assert.equal(duel.press("focus"), true);
-  assert.equal(duel.phase, "digit");
-  assert.equal(duel.press("focus"), false);
-  assert.equal(duel.press("0"), false);
-  assert.equal(duel.press(digit), true);
-  assert.equal(duel.phase, "resolve");
-  assert.equal(duel.press(digit), false);
-  assert.equal(duel.numbers, 1);
-  finishPhase(duel);
-});
-
-test("1021 steals a prize after a ready round", () => {
-  const duel = new Duel(0, 123);
-  playRound(duel, "correct");
-  assert.deepEqual(duel.loot, []);
-  castAndAdvance(duel, "1021");
-  assert.equal(duel.loot.length, 1);
-  assert.equal(duel.round, 2);
-});
-
-test("1015 previews the next round and doubles the next successful steal", () => {
-  const duel = new Duel(0, 123);
-  playRound(duel, "correct");
-  castAndAdvance(duel, "1015");
-  assert.equal(duel.loot.length, 0);
-
-  playRound(duel, "correct");
-  castAndAdvance(duel, "1021");
-  assert.equal(duel.loot.length, 2);
-});
-
-test("1004 reflects a loss-risk round into one additional prize", () => {
-  const duel = new Duel(0, 123);
-  playRound(duel, "correct");
-  castAndAdvance(duel, "1021");
-  const beforeReflect = duel.loot.length;
-
-  playRound(duel, "first");
-  assert.equal(duel.round, 2);
-  assert.equal(duel.cast("1004"), true);
-  assert.equal(duel.loot.length, beforeReflect + 1);
-  finishPhase(duel);
-});
-
-test("1039 leaves immediately while preserving existing loot", () => {
-  const duel = new Duel(0, 123);
-  playRound(duel, "correct");
-  castAndAdvance(duel, "1021");
-  const lootBeforeLeave = duel.loot.map((card) => card.id);
-
-  playRound(duel, "none");
-  assert.equal(duel.cast("1039"), true);
-  assert.deepEqual(
-    duel.loot.map((card) => card?.id ?? card),
-    lootBeforeLeave,
+  assert.equal(
+    makeChart(2, 12345).some((note) => note.label.includes("一撮火药")),
+    true,
   );
-  finishPhase(duel);
-  assert.equal(duel.phase, "end");
 });
 
-test("terminal state has no time, input, pause, or cast leaks", () => {
-  const events = [];
-  const duel = new Duel(0, 123, (event) => events.push(event));
-  playAll(duel, "correct");
-  assert.equal(duel.phase, "end");
-  const before = publicSnapshot(duel);
-  const eventCount = events.length;
-
-  duel.step(100_000);
-  duel.pause();
-  duel.resume();
-  assert.equal(duel.press("strike"), false);
-  assert.equal(duel.cast("1021"), false);
-
-  assert.deepEqual(publicSnapshot(duel), before);
-  assert.equal(events.length, eventCount);
+test("RhythmGame exposes the chart cursor, score counters, and empty result state", () => {
+  const game = new RhythmGame(0, 12345);
+  assert.deepEqual(game.chart, makeChart(0, 12345));
+  assert.equal(game.index, 0);
+  assert.deepEqual(game.current, game.chart[0]);
+  assert.equal(game.hits, 0);
+  assert.equal(game.combo, 0);
+  assert.equal(game.bestCombo, 0);
+  assert.equal(game.perfect, 0);
+  assert.equal(game.numbers, 0);
+  assert.equal(game.passed, false);
+  assert.equal(game.done, false);
+  assert.deepEqual(game.results, []);
 });
 
-test("wrong, skipped and correct quizzes preserve all combat and loot decisions", () => {
-  const play = (answer) => {
-    const d = new Duel(2, 350);
-    while (d.phase !== "end") {
-      if (d.phase === "cue") {
-        if (d.move.kind === "sign") {
-          d.press("focus");
-          const n = d.move.digit;
-          if (answer !== "skip") d.press(String(answer === "wrong" ? (n % 3) + 1 : n));
-        } else if (d.move.kind !== "feint") d.press(d.move.kind);
-      } else if (d.phase === "book") {
-        assert.equal(d.cast("1021"), true);
-      }
-      finishPhase(d);
-    }
-    return {
-      hits: d.hits,
-      combo: d.bestCombo,
-      ledger: d.ledger,
-      loot: d.loot,
-      quizzes: d.quizzes,
-      numbers: d.numbers,
-    };
-  };
-  const good = play("correct");
-  assert.equal(good.numbers, 3);
-  assert.deepEqual(play("wrong"), { ...good, numbers: 0 });
-  assert.deepEqual(play("skip"), { ...good, numbers: 0 });
+test("exact ordinary input is perfect, while input one fifth of a beat early is good", () => {
+  const chart = makeChart(0, 12345);
+  const { index, note } = firstOrdinary(chart);
+
+  const perfectGame = new RhythmGame(0, 12345);
+  gameAt(perfectGame, index);
+  perfectGame.press(note.action, note.beat);
+  assert.equal(perfectGame.hits, 1);
+  assert.equal(perfectGame.combo, 1);
+  assert.equal(perfectGame.bestCombo, 1);
+  assert.equal(perfectGame.perfect, 1);
+  assert.equal(perfectGame.results.length, index + 1);
+  assert.equal(perfectGame.index, index + 1);
+
+  const goodGame = new RhythmGame(0, 12345);
+  gameAt(goodGame, index, -0.21);
+  goodGame.press(note.action, note.beat - 0.21);
+  assert.equal(goodGame.hits, 1);
+  assert.equal(goodGame.combo, 1);
+  assert.equal(goodGame.perfect, 0);
+  assert.equal(goodGame.results.length, index + 1);
 });
 
-test("master conceals true and false starts, then reveals both before the deadline", () => {
-  const d = new Duel(2, 771);
-  const seen = new Set();
-  finishPhase(d);
-  while (d.phase !== "book") {
-    if (["guard", "feint"].includes(d.move.kind)) {
-      seen.add(d.move.kind);
-      assert.equal(d.masked, true);
-      d.step(d.duration * 0.4);
-      assert.equal(d.masked, false);
-      assert.ok(d.remaining > 500);
-    }
-    finishCue(d, d.move);
+test("an early ordinary press is harmless, and a wrong in-window key settles once", () => {
+  const chart = makeChart(0, 12345);
+  const { index, note } = firstOrdinary(chart);
+  const early = new RhythmGame(0, 12345);
+  gameAt(early, index, -0.5);
+  early.press(note.action, note.beat - 0.5);
+  assert.equal(early.index, index);
+  assert.equal(early.results.length, index);
+  assert.equal(early.hits, 0);
+  early.press(note.action, note.beat);
+  assert.equal(early.hits, 1, "the same note remains playable after an early press");
+
+  const wrong = new RhythmGame(0, 12345);
+  gameAt(wrong, index);
+  const wrongKey = [...ORDINARY_ACTIONS].find((action) => action !== note.action);
+  wrong.press(wrongKey, note.beat);
+  assert.equal(wrong.hits, 0);
+  assert.equal(wrong.combo, 0);
+  assert.equal(wrong.results.length, index + 1);
+  wrong.press(wrongKey, note.beat);
+  wrong.press(note.action, note.beat);
+  assert.equal(wrong.results.length, index + 1, "a note settles at most once");
+  assert.equal(wrong.hits, 0);
+});
+
+test("advance respects the stage window, has timed out by +0.65 beats, and cannot rewind", () => {
+  const game = new RhythmGame(0, 12345);
+  const { index, note } = firstOrdinary(game.chart);
+  gameAt(game, index, STAGES[0].window);
+  assert.equal(game.results.length, index);
+
+  game.advance(note.beat + STAGES[0].window + 0.001);
+  assert.equal(game.results.length, index + 1);
+  assert.equal(game.index, index + 1);
+  const settled = { index: game.index, resultCount: game.results.length };
+
+  game.advance(note.beat + 0.65);
+  game.advance(note.beat - 0.1);
+  assert.deepEqual({ index: game.index, resultCount: game.results.length }, settled);
+
+  game.advance(game.chart.at(-1).beat + 0.7);
+  assert.equal(game.done, true);
+  assert.equal(game.passed, false);
+  assert.equal(game.hits, 0);
+});
+
+test("a correct full chart passes every stage, counts only ordinary hits, and records one result per note", () => {
+  for (const level of [0, 1, 2]) {
+    const game = playChart(level, 24680);
+    const ordinaryCount = game.chart.filter((note) => note.action !== "number").length;
+    const numberCount = game.chart.filter((note) => note.action === "number").length;
+    assert.equal(game.done, true);
+    assert.equal(game.passed, true);
+    assert.equal(game.hits, ordinaryCount);
+    assert.equal(game.numbers, numberCount);
+    assert.equal(game.results.length, game.chart.length);
+    assert.equal(game.index, game.chart.length);
+    assert.equal(game.current, null);
+    assert.equal(game.combo, ordinaryCount);
+    assert.equal(game.bestCombo, ordinaryCount);
+    assert.ok(game.perfect >= ordinaryCount);
+    assert.ok(game.hits >= STAGES[level].need);
   }
-  assert.deepEqual([...seen].sort(), ["feint", "guard"]);
 });
 
-test("sight shows next round immediately and expires after the following spell", () => {
-  const d = new Duel(2, 12);
-  playRound(d);
-  castAndAdvance(d, "1015");
-  finishPhase(d);
-  while (d.phase !== "book") {
-    assert.equal(d.masked, false);
-    if (d.move.kind !== "sign") assert.ok(d.remaining > d.config.window);
-    finishCue(d, d.move);
+test("wrong or missed number answers never change ordinary hit, combo, or pass state", () => {
+  const seed = 97531;
+  const chart = makeChart(0, seed);
+  const { focus, number, numberIndex } = firstNumber(chart);
+  const wrongDigit = String(number.digit === 1 ? 2 : 1);
+
+  const wrong = new RhythmGame(0, seed);
+  gameAt(wrong, numberIndex - 1, 0);
+  wrong.press("focus", focus.beat);
+  const afterFocus = { hits: wrong.hits, combo: wrong.combo, numbers: wrong.numbers };
+  wrong.press(wrongDigit, number.beat - 0.2);
+  assert.deepEqual({ hits: wrong.hits, combo: wrong.combo, numbers: wrong.numbers }, afterFocus);
+  wrong.advance(number.beat + 0.7);
+  assert.deepEqual({ hits: wrong.hits, combo: wrong.combo, numbers: wrong.numbers }, afterFocus);
+
+  const missed = playChart(0, seed, { answerNumbers: false });
+  const ordinaryCount = missed.chart.filter((note) => note.action !== "number").length;
+  assert.equal(missed.numbers, 0);
+  assert.equal(missed.hits, ordinaryCount);
+  assert.equal(missed.passed, true);
+  assert.equal(missed.combo, ordinaryCount);
+});
+
+test("number input is gated until its signed focus succeeds, then accepts a slightly early answer", () => {
+  const seed = 13579;
+  const chart = makeChart(0, seed);
+  const { focus, number, focusIndex, numberIndex } = firstNumber(chart);
+  const game = new RhythmGame(0, seed);
+  gameAt(game, focusIndex);
+
+  const beforeFocus = { index: game.index, results: game.results.length, numbers: game.numbers };
+  game.press(String(number.digit), focus.beat - 0.05);
+  assert.deepEqual({ index: game.index, results: game.results.length, numbers: game.numbers }, beforeFocus);
+
+  game.press("focus", focus.beat);
+  assert.equal(game.index, numberIndex);
+  const afterFocus = { hits: game.hits, combo: game.combo, numbers: game.numbers };
+  game.press(String(number.digit), number.beat - 0.2);
+  assert.equal(game.numbers, afterFocus.numbers + 1);
+  assert.equal(game.hits, afterFocus.hits, "number answers are not ordinary hits");
+  assert.equal(game.combo, afterFocus.combo, "number answers do not break a combo");
+});
+
+test("ten is a normal playable action on both higher levels", () => {
+  for (const level of [1, 2]) {
+    const game = new RhythmGame(level, 86420);
+    const { index } = firstOrdinary(game.chart);
+    const tenIndex = game.chart.findIndex((note) => note.action === "ten");
+    assert.ok(tenIndex >= 0);
+    const ten = game.chart[tenIndex];
+    gameAt(game, tenIndex);
+    assert.equal(game.current.action, "ten");
+    game.press("ten", ten.beat);
+    assert.equal(game.hits, 1);
+    assert.equal(game.combo, 1);
+    assert.equal(game.results.length, tenIndex + 1);
+    assert.ok(index >= 0);
   }
-  castAndAdvance(d, "1021");
-  assert.equal(d.loot.length, 2);
-  assert.equal(d.sight, false);
-  assert.equal(d.showHelp, false);
-  playRound(d);
-  assert.equal(d.cast("1015"), false);
-  assert.equal(d.cast("1004"), false);
-  assert.equal(d.cast("1021"), true);
-  assert.equal(d.cast("1021"), false);
-  assert.equal(d.loot.length, 3);
-});
-
-test("idle feints alone cannot unlock reflection, and an unguarded steal loses the last prize", () => {
-  const d = new Duel(2, 88);
-  playRound(d);
-  castAndAdvance(d, "1021");
-  playRound(d, "none");
-  assert.ok(d.roundHits > 0);
-  assert.equal(d.activeHits, 0);
-  assert.equal(d.cast("1004"), false);
-  assert.equal(d.cast("1021"), true);
-  assert.equal(d.lastCast.lost.id, "051");
-  assert.equal(d.loot.length, 0);
-  assert.equal(d.cast("1039"), false);
-});
-
-test("one reflection per match even after a paused cast", () => {
-  const d = new Duel(0, 235);
-  playRound(d, "first");
-  assert.equal(d.cast("1039"), false);
-  assert.equal(d.cast("1004"), true);
-  d.step(200);
-  d.pause();
-  const snapshot = publicSnapshot(d);
-  d.step(1e5);
-  assert.deepEqual(publicSnapshot(d), snapshot);
-  d.resume();
-  finishPhase(d);
-  playRound(d, "first");
-  assert.equal(d.cast("1004"), false);
-  assert.equal(d.loot.length, 1);
 });
 
 test("standalone build inlines code, styles, WebP art and fonts", (t) => {
@@ -427,5 +289,71 @@ test("standalone build inlines code, styles, WebP art and fonts", (t) => {
   assert.match(style, /data:font\/woff2;base64,/);
   for (const [, url] of style.matchAll(/url\(\s*["']?([^"')]+)/g)) {
     assert.match(url, /^data:/, "CSS still depends on a separate file");
+  }
+});
+
+test("each lesson shuffles 1, 2 and 3 without changing its musical cues", () => {
+  const permutations = new Set();
+  const beats = new Set();
+  for (let i = 0; i < 100; i++) {
+    const chart = makeChart(0, i * 16069);
+    beats.add(chart.map((n) => n.action + n.beat).join(" "));
+    const digits = chart.filter((n) => n.action === "number").map((n) => n.digit);
+    permutations.add(digits.join(""));
+    assert.deepEqual(digits.sort(), [1, 2, 3]);
+  }
+  assert.equal(permutations.size, 6);
+  assert.equal(beats.size, 1);
+});
+
+test("a missed or wrong focus never reveals a number, even with a guessed digit", () => {
+  for (const tap of [null, "guard"]) {
+    const game = new RhythmGame(0, 627);
+    const { focus, number } = firstNumber(game.chart);
+    if (tap) game.press(tap, focus.beat);
+    game.advance(focus.beat + 0.6);
+    assert.equal(game.reading, false);
+    assert.equal(game.open, false);
+    assert.equal(game.press(String(number.digit), number.beat), null);
+    assert.equal(game.numbers, 0);
+    game.advance(number.beat + 0.6);
+    assert.equal(game.last.grade, "skip");
+    assert.equal(game.current.action, "guard");
+    assert.equal(game.press("guard", game.current.beat).grade, "perfect");
+  }
+});
+
+test("the illuminated window counts both edges once, then closes for the next note", () => {
+  for (const [level, stage] of STAGES.entries()) {
+    for (const side of [-1, 1]) {
+      const g = new RhythmGame(level, 41);
+      const note = g.current;
+      g.advance(note.beat - stage.window - 0.0001);
+      assert.equal(g.open, false);
+      const at = note.beat + side * stage.window;
+      g.advance(at);
+      assert.equal(g.open, true);
+      assert.equal(g.press(note.action, at).grade, "good");
+      assert.equal(g.press(note.action, at), null);
+      assert.equal(g.index, 1);
+      assert.equal(g.open, false);
+    }
+  }
+});
+
+test("the clear threshold only counts ordinary hits and requires finishing the chart", () => {
+  for (const [level, stage] of STAGES.entries()) {
+    for (const target of [stage.need, stage.need - 1]) {
+      const g = new RhythmGame(level, 376);
+      for (const n of g.chart) {
+        if (g.hits === target) break;
+        if (n.action !== "number") g.press(n.action, n.beat);
+      }
+      assert.equal(g.passed, false);
+      g.advance(g.endBeat);
+      assert.equal(g.hits, target);
+      assert.equal(g.passed, target === stage.need);
+      assert.equal(g.results.length, g.chart.length);
+    }
   }
 });

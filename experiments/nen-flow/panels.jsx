@@ -1,526 +1,512 @@
 import React from "react";
 import {
   NenGlyph,
+  LessonHand,
   SoundGlyph,
   GreedRingGlyph,
   StreakFlameGlyph,
+  BeatSticker as StickerArt,
   TrophyCupGlyph,
-  BookDeckGlyph,
+  UndoArcGlyph,
 } from "../../src/components/IslandGlyphs.jsx";
-import { ACTIONS, LEVELS, PRIZES, ROUNDS, VERBS } from "./engine.js";
-import clash from "./art/clash.webp";
+import { STAGES, SKILLS, ORDERS, NUMBER_KEYS, ACTION } from "./engine.js";
 import island from "../../public/art/brand/greed-island-512.webp";
-import bisky from "../../public/art/intro/bisky.webp";
-import book from "../../public/art/icons/book.webp";
-import steal from "../../public/art/island-thumbs/1021-normal.webp";
-import sight from "../../public/art/island-thumbs/1015-normal.webp";
-import reflect from "../../public/art/island-thumbs/1004-normal.webp";
-import leave from "../../public/art/island-thumbs/1039-normal.webp";
+import bisky from "./art/bisky-v2.webp";
+import hisoka from "./art/hisoka.webp";
+import genthru from "./art/genthru.webp";
+import gon from "../../public/art/intro/gon.webp";
+import killua from "../../public/art/intro/killua.webp";
+import back from "../../public/art/book/card-back.webp";
+import steal from "../../public/art/island-thumbs/1021-full.webp";
 import dragon from "../../public/art/island-thumbs/051-full.webp";
 import planet from "../../public/art/island-thumbs/081-full.webp";
 import angel from "../../public/art/island-thumbs/017-full.webp";
 
-const ART = { 1021: steal, 1015: sight, 1004: reflect, 1039: leave, "051": dragon, "081": planet, "017": angel };
-const HOTKEYS = ["A", "S", "D"];
-const RESULT = { strike: "反击命中", guard: "挡住了", focus: "识破了", feint: "稳住了", sign: "答对了！" };
-const MISSED = { strike: "错失破绽", guard: "没防住", focus: "被迷惑了", feint: "中了虚招", sign: "慢了一步" };
-
-export function Circle({ label, onClick, children, ...props }) {
+const BeatSticker = React.memo(StickerArt);
+const PORTRAITS = [bisky, hisoka, genthru];
+const LOOT = [dragon, planet, angel];
+const STEAL = { id: "1021", name: "强夺", rank: "S" };
+const SCENE_LABELS = ["初遇", "试炼", "决战"];
+const GRADE = {
+  perfect: "完美！",
+  good: "好！",
+  miss: "错过了",
+  wrong: "按错了",
+  correct: "答对了！",
+  wrongNumber: "差一点",
+  skip: "下次再试",
+  early: "等金圈",
+};
+function KeyHint({ children }) {
+  return <kbd>{children}</kbd>;
+}
+function Control({ label, onClick, children, className = "", ...attrs }) {
   return (
-    <button className="circle" type="button" aria-label={label} title={label} onClick={onClick} {...props}>
+    <button
+      type="button"
+      className={"toolbar-key " + className}
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      {...attrs}
+    >
       {children}
     </button>
   );
 }
-export function Toolbar({ muted, toggleSound, help, pause, active }) {
+export function Top({ state, choose, mute, help, pause, game, records }) {
+  const { level, screen, muted } = state;
+  const stage = STAGES[level],
+    playing = screen === "play";
   return (
-    <div className="toolbar">
-      {!active && (
-        <button className="guide-button" onClick={help}>
-          <NenGlyph name="help" size={19} />
-          玩法
-        </button>
+    <header className={"top " + (playing ? "in-song" : "")}>
+      <div className="brand">
+        <img alt="GREED ISLAND" src={island} />
+        <span>念力节拍</span>
+      </div>
+      {!playing && (
+        <nav className="stages" aria-label="选择关卡">
+          {STAGES.map((s, i) => (
+            <button key={i} data-stage={i} aria-pressed={level === i} onClick={() => choose(i)}>
+              <span className="chapter-num">{records[i]?.clear ? <NenGlyph name="check" size={18} /> : i + 1}</span>
+              <span>{s.person}</span>
+            </button>
+          ))}
+        </nav>
       )}
-      <Circle label={muted ? "开启声音" : "关闭声音"} onClick={toggleSound} aria-pressed={!muted}>
-        <SoundGlyph muted={muted} size={21} />
-      </Circle>
-      {active && (
-        <Circle label="暂停" onClick={pause}>
-          <NenGlyph name="pause" size={21} />
-        </Circle>
+      {playing && (
+        <div className="song-name">
+          <span className="chapter-num">{level + 1}</span>
+          <span>{stage.title}</span>
+          <span className="mini-bpm">
+            <NenGlyph name="music" size={16} />
+            {stage.bpm}
+          </span>
+        </div>
+      )}
+      <div className="tools">
+        <Control label={muted ? "开启声音" : "关闭声音"} aria-pressed={!muted} className="mute-btn" onClick={mute}>
+          <SoundGlyph muted={muted} size={22} />
+        </Control>
+        {playing ? (
+          <Control label="暂停" onClick={pause} className="pause-btn">
+            <NenGlyph name="pause" size={21} />
+          </Control>
+        ) : (
+          <Control label="玩法说明" onClick={help} className="help-btn">
+            <NenGlyph name="help" size={24} />
+          </Control>
+        )}
+      </div>
+      {playing && (
+        <div className="progress-rail">
+          <i className="progress-fill" />
+        </div>
+      )}
+    </header>
+  );
+}
+
+function Avatar({ level, kind, home = false, palm = false, fingers = 0 }) {
+  const stage = STAGES[level];
+  return (
+    <div className={"cast-art " + (home ? "home-art" : "")}>
+      {home && (
+        <>
+          <div className="friend gon">
+            <img src={gon} alt="小杰" />
+          </div>
+          <div className="friend killua">
+            <img src={killua} alt="奇犽" />
+          </div>
+        </>
+      )}
+      <div className="teacher-card">
+        <img src={PORTRAITS[level]} alt={stage.person} fetchPriority="high" draggable="false" />
+        <div className="card-tab">
+          <GreedRingGlyph size={17} />
+          {stage.person}
+        </div>
+        <i className="shine" />
+      </div>
+      <div className="poster-star star-a" />
+      <div className="poster-star star-b" />
+      {kind && (
+        <div className={"gesture g-" + kind} key={kind}>
+          <BeatSticker kind={kind} />
+        </div>
+      )}
+      {palm && (
+        <div className={"hand-scene" + (fingers ? " focused" : "")}>
+          <LessonHand value={fingers} />
+        </div>
       )}
     </div>
   );
 }
 
-export function Title({ level, choose, start, record }) {
+export function HomeHero({ level, sample, record }) {
+  const s = STAGES[level];
+  const demo = sample && Object.entries(s.calls).find(([k]) => ACTION[k] === sample.key);
   return (
-    <main className="home">
-      <div className="sky" />
-      <div className="rays" />
-      <div className="cover-art">
-        <img fetchPriority="high" src={clash} alt="两名对手在峡谷中挥拳交锋" />
-      </div>
-      <div className="home-shade" />
-      <img className="brand" alt="GREED ISLAND" src={island} />
-      <div className="wordmark">
-        <div className="streaks left" />
-        <div className="streaks right" />
+    <section className="encounter" key={level} aria-label={s.story}>
+      <Avatar level={level} home kind={demo?.[1][1]} />
+      <div className="encounter-text">
+        <div className="level-strip">
+          <b>第 {level + 1} 关</b>
+          <i />
+          <span>{SCENE_LABELS[level]}</span>
+          <i />
+          <span className="bpm">
+            <NenGlyph name="music" size={16} /> {s.bpm} BPM
+          </span>
+        </div>
         <h1 className="gi-title">
-          <span>念力</span>
-          <span>交锋</span>
+          {s.title.slice(0, -(level === 0 ? 2 : 3))}
+          <span>{s.title.slice(-(level === 0 ? 2 : 3))}</span>
         </h1>
-        <div className="wordmark-en">
-          <i />
-          NEN <GreedRingGlyph size={16} /> DUEL
-          <i />
+        <div className="talk">
+          <p>
+            {demo ? (
+              <>
+                <strong>{demo[1][0]}</strong>
+                <br />
+                {SKILLS[sample.key].use}
+              </>
+            ) : (
+              s.line
+            )}
+          </p>
         </div>
-      </div>
-      <div className="launch">
-        <div className="modes" role="group" aria-label="对练难度">
-          {LEVELS.map((l, i) => (
-            <button key={i} onClick={() => choose(i)} aria-pressed={level === i}>
-              <span className="bars" aria-hidden="true">
-                {Array.from({ length: i + 1 }, (_, k) => (
-                  <i key={k} />
-                ))}
-              </span>
-              {l.name}
-            </button>
-          ))}
-        </div>
-        <p className="mode-desc" aria-live="polite">
-          {LEVELS[level].note}
-        </p>
-        <button className="gi-btn launch-btn" onClick={start}>
-          <NenGlyph name="play" size={24} />
-          开始对练<kbd>Enter</kbd>
-        </button>
-        {record && (
-          <div className="best">
-            <TrophyCupGlyph size={17} />
-            最佳战绩　{record.cards} 张卡 · 命中 {record.accuracy}%
-          </div>
+        {record?.hits > 0 && (
+          <span className="home-record">
+            <TrophyCupGlyph size={16} />
+            最佳 {record.hits} 次命中
+          </span>
         )}
       </div>
-    </main>
+    </section>
   );
 }
 
-export function Dialog({ title, quit, children, type = "" }) {
-  const ref = React.useRef(null);
-  React.useLayoutEffect(() => {
-    const el = ref.current;
-    el.showModal();
-    return () => el.close();
-  }, []);
+export function Pad({ stage, quiz = false, home = false, press, lit }) {
+  const keys = quiz ? NUMBER_KEYS : ORDERS.slice(0, stage.tips.length);
   return (
-    <dialog
-      ref={ref}
-      className={"panel-dialog " + type}
-      aria-label={title}
-      onCancel={(event) => {
-        event.preventDefault();
-        quit();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) quit();
-      }}
+    <div
+      className={"keys" + (keys.length === 4 ? " four" : "") + (quiz ? " numeric" : "")}
+      role="group"
+      aria-label={quiz ? "报出数字" : "念的按键"}
     >
-      <div className="paper-body">
-        <Circle label="关闭" onClick={quit}>
-          <NenGlyph name="close" size={20} />
-        </Circle>
-        <h2>{title}</h2>
-        {children}
-      </div>
-    </dialog>
+      {keys.map((key, i) => {
+        const id = ORDERS[i],
+          s = SKILLS[id];
+        const on = lit?.key === key;
+        return (
+          <button
+            type="button"
+            data-key={key}
+            className={"pad " + id + (on ? " down" : "")}
+            key={id}
+            aria-label={quiz ? "数字 " + key : s.name + " · " + s.use}
+            onPointerDown={(event) => {
+              if (event.button === 0 && (event.isPrimary || event.pointerType === "touch")) {
+                event.preventDefault();
+                press(key);
+              }
+            }}
+            onClick={(event) => {
+              if (event.detail === 0) press(key);
+            }}
+          >
+            <div className="pad-face">
+              {quiz ? (
+                <strong className="digit-face">{key}</strong>
+              ) : (
+                <>
+                  <NenGlyph name={s.icon} size={35} />
+                  <strong>{s.name}</strong>
+                </>
+              )}
+              <KeyHint>{s.key}</KeyHint>
+            </div>
+            {home && <span className="meaning">{s.use}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }
-export function Help({ close }) {
+
+export function HomeDock({ stage, start, press, sample }) {
   return (
-    <Dialog title="比司吉的修行笔记" quit={close} type="help">
-      <div className="teacher">
-        <img src={bisky} alt="比司吉" />
-        <p>
-          看对手，把气聚到正确的位置。
-          <br />
-          每拍只出一招，慢慢来！
-        </p>
+    <div className="dock home-dock">
+      <div className="lesson">
+        <span className="lesson-rule" />
+        <span>
+          看对手，光点进<span className="text-gold">金圈</span>时按键
+        </span>
+        <span className="lesson-rule" />
       </div>
-      <div className="lessons">
-        {[
-          ["strike", "攻", "对手露出破绽，聚气出拳。"],
-          ["guard", "防", "挡拳脚。绯焰掌聚气时也要防。"],
-          ["focus", "凝", "看见藏气或老师举指，凝聚双眼。"],
-          ["hold", "坚", "虚晃或掌心散气时，别按键。"],
-        ].map(([id, word, desc], i) => (
-          <div key={id}>
-            <b className={id}>{word}</b>
-            <span>{desc}</span>
-            <kbd>{HOTKEYS[i] || "不按"}</kbd>
+      <Pad stage={stage} home press={press} lit={sample} />
+      <button className="gi-btn start" onClick={start}>
+        <NenGlyph name="play" size={23} />
+        开始挑战<KeyHint>Enter</KeyHint>
+      </button>
+    </div>
+  );
+}
+export function Cue({ game: g, beat }) {
+  const { current: note, last, reading, level } = g;
+  const count = beat < 2;
+  const skipped = note?.action === "number" && !reading;
+  const earlyDone = last?.note.action === "number" && note?.beat - g.position > 2.4;
+  const palm = !count && !earlyDone && (note?.sign || reading);
+  const kind = count || skipped || earlyDone || palm ? null : note?.icon;
+  let title = note?.label;
+  if (count) title = "听鼓点";
+  else if (!note) title = g.passed ? "漂亮！" : "再接再厉";
+  else if (skipped) title = "再来！";
+  else if (earlyDone) title = last.ok ? "答对了！" : "再试一次";
+
+  return (
+    <section className={"challenge" + (palm ? " hand-lesson" : "")}>
+      <Avatar level={level} kind={kind} palm={palm} fingers={reading ? note.digit : 0} />
+      {!palm && (
+        <div className="call" key={count ? "count" : g.index + "-" + Number(earlyDone)}>
+          <div className="speech" aria-live="polite">
+            <strong>{title}</strong>
           </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function Status({ game: g, beat }) {
+  const ready = g.hits >= g.stage.need;
+  return (
+    <div className="status">
+      <span className={"count-score" + (ready ? " met" : "")}>
+        <GreedRingGlyph size={21} />
+        {ready ? "达标" : "命中"}
+        <strong>{g.hits}</strong>
+        {!ready && <> / {g.stage.need}</>}
+      </span>
+      <div className="pulses" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <i key={i} className={beat >= 0 && beat % 4 === i ? "active" : ""} />
         ))}
       </div>
-      <p>
-        <strong>趣味抢答</strong>　举指时先按凝，再选 1、2、3。报数只记趣味成绩，答错不影响对战。
-      </p>
-      <p>
-        <strong>翻书出牌</strong>　每轮接够招数就能安全强夺，没接够可用反射或念视。三轮内带走三张卡就能完胜。
-      </p>
-      <button className="gi-btn wide" onClick={close}>
-        明白了
-      </button>
-    </Dialog>
-  );
-}
-export function Pause({ resume, restart, home, help }) {
-  return (
-    <Dialog title="对练暂停" quit={resume} type="pause">
-      <button className="gi-btn wide" onClick={resume}>
-        <NenGlyph name="play" size={18} />
-        继续对练
-      </button>
-      <button className="gi-btn gi-btn--paper wide" onClick={help}>
-        查看玩法
-      </button>
-      <button className="gi-btn gi-btn--paper wide" onClick={restart}>
-        重新开始
-      </button>
-      <button className="text-btn" onClick={home}>
-        返回选难度
-      </button>
-    </Dialog>
+      <span className="combo">
+        <StreakFlameGlyph size={21} />
+        <strong>{g.combo}</strong> 连击
+      </span>
+    </div>
   );
 }
 
-export function Hud({ game: g }) {
+export function Rail({ game: g, notice, beat }) {
+  const firstBeats = beat >= 0 && beat < 4 && !g.open;
   return (
-    <div className="hud">
-      <div className="round">
-        <span>{g.config.name}</span>第 {g.round} / {ROUNDS} 轮
-      </div>
-      <div className="beat-track">
-        <div className="beat-icons">
-          {g.moves.map(({ kind }, i) => {
-            const result = g.results[i];
-            const cls = result ? (result.ok ? "won" : "missed") : g.index === i ? "current" : "";
+    <div className={"beat-field" + (g.open ? " open" : "")}>
+      <div className="fence top-fence" />
+      <div className="fence bottom-fence" />
+      <div className="rail" aria-label="节拍轨道">
+        <div className="tempo-line" />
+        <div className="station">
+          <div className="target-aura" />
+          <div className="gold-ring" />
+          <div className="ring-arrow" />
+        </div>
+        <div className="conveyor">
+          {Array.from({ length: g.endBeat + 6 }, (_, i) => (
+            <i key={i} className={"tick-mark" + (i % 4 === 0 ? " strong" : "")} style={{ left: i * 100 + "%" }} />
+          ))}
+          {g.chart.map((note, i) => {
+            const answer = note.action === "number";
+            const skipped = answer && g.index === i && !g.reading;
+            if (i < g.index || skipped) return null;
             return (
-              <span key={i} className={cls + (kind === "sign" ? " extra" : "")}>
-                {kind === "sign" ? (
-                  <NenGlyph name="pointer" size={16} />
-                ) : result ? (
-                  <NenGlyph name={result.ok ? "check" : "close"} size={14} />
-                ) : null}
-              </span>
+              <div key={"n-" + i} className="note" style={{ left: note.beat * 100 + "%" }} aria-hidden="true" />
             );
           })}
         </div>
-        <div className="track-label">
-          {g.ready ? "已占先手" : "先手目标"}{" "}
-          <strong>{g.ready ? <NenGlyph name="check" size={16} /> : g.roundHits + " / " + g.config.need}</strong>
-          {g.sight && <em>念视</em>}
+        <div className="rim" />
+        <div className="hit-clip">
+          {notice && (
+            <div key={notice.id} className={"feedback " + notice.grade}>
+              <strong>{GRADE[notice.grade]}</strong>
+              {notice.grade === "perfect" && (
+                <div className="sparkles">
+                  {Array.from({ length: 9 }, (_, i) => (
+                    <i key={i} style={{ "--a": i * 40 + "deg" }} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {!notice && firstBeats && (
+            <div className="precount" key={beat}>
+              {4 - beat}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
-
-function cueInfo(g) {
-  const kind = g.move.kind;
-  if (g.phase === "count")
-    return [
-      Math.ceil(g.remaining / 600),
-      g.sight ? "念视生效 · 招式提前显现" : "接对 " + g.config.need + " 招，抢下先手",
-    ];
-  if (g.phase === "resolve") {
-    if (kind === "sign")
-      return [g.ok ? "答对了！" : g.answer ? "再试一次！" : "慢了一步", "趣味抢答　" + g.numbers + " / " + g.quizzes];
-    return [
-      g.ok ? RESULT[kind] : MISSED[kind],
-      g.ok
-        ? g.combo >= 2
-          ? g.combo + " 连击"
-          : "漂亮！"
-        : kind === "feint"
-          ? "虚晃时别按键"
-          : "这招用「" + VERBS[kind] + "」",
-    ];
-  }
-  if (g.phase === "digit") return [g.move.digit, "报出看到的数字"];
-  if (kind === "sign") return ["比司吉举指", g.pressed ? "下次记得用「凝」" : "用「凝」看数字"];
-  if (g.masked) return ["绯焰掌", "观察气流"];
-  if (g.level === 2 && !g.sight && (kind === "feint" || kind === "guard")) {
-    return ["绯焰掌", kind === "feint" ? "掌心散气" : g.move.low ? "气转向腿部" : "掌心聚气"];
-  }
-  const title = {
-    strike: "露出破绽",
-    guard: g.move.low ? "扫腿来袭" : "直拳来袭",
-    focus: "隐去气息",
-    feint: "虚晃一招",
-  }[kind];
-  const detail = {
-    strike: "攻 · 聚气出拳",
-    guard: g.move.low ? "防 · 护住腹部" : "防 · 护住上身",
-    focus: "凝 · 看穿对方",
-    feint: "坚 · 无需按键",
-  }[kind];
-  return [
-    title,
-    g.showHelp
-      ? detail
-      : kind === "feint"
-        ? "保持「坚」"
-        : g.level === 1
-          ? { strike: "中门大开", guard: "注意落点", focus: "看清她的身影" }[kind]
-          : "",
-  ];
-}
-export function Cue({ game: g }) {
-  const [title, desc] = cueInfo(g);
-  const result = g.phase === "resolve",
-    count = g.phase === "count";
-  const quiz = g.move.kind === "sign" && !count;
-  const tone = result ? (g.ok ? "good" : "bad") : count ? "count" : g.masked ? "hold" : g.move.kind;
+function RewardArt({ level, reverse = false, spell = false }) {
+  const reward = spell ? STEAL : STAGES[level].reward;
   return (
-    <div
-      className={"cue " + tone + (quiz ? " quiz" : "") + (g.phase === "digit" ? " show-digit" : "")}
-      key={g.round + "-" + g.index + "-" + g.phase + "-" + (count ? title : g.masked)}
-      aria-live="polite"
-    >
-      {quiz && (
-        <div className="mentor">
-          <img alt="比司吉" src={bisky} />
-          <span>
-            <NenGlyph name="pointer" size={26} />
+    <span className={"gift" + (reverse ? " back" : " face")}>
+      {reverse ? (
+        <img src={back} alt="卡背" />
+      ) : (
+        <>
+          <img src={spell ? steal : LOOT[level]} alt={reward.name} />
+          <span className="rank">
+            <b>{reward.id}</b>
+            <b>{reward.rank}</b>
           </span>
+          <b className="card-name">{reward.name}</b>
+        </>
+      )}
+    </span>
+  );
+}
+
+export function Finish({ game: g, screen, draw, retry, home, next }) {
+  const { level, passed, hits, total, perfect, bestCombo, numbers } = g;
+  const reward = screen === "reward";
+  const cast = level > 0;
+  const prompt = cast ? "打出「强夺」" : "翻开卡牌";
+  if (reward)
+    return (
+      <main className="end-screen reward">
+        <h1 className="gi-title">{cast ? "轮到你出牌！" : "特训成功！"}</h1>
+        <div className="draw-spot">
+          <button className="draw-card" onClick={draw} aria-label={prompt}>
+            <span className="fans">
+              <RewardArt level={level} reverse={!cast} spell={cast} />
+            </span>
+            <span className="gi-btn">
+              {prompt}
+              <NenGlyph name="next" size={18} />
+            </span>
+          </button>
+        </div>
+      </main>
+    );
+  return (
+    <main className={"end-screen result" + (passed ? " won" : " lost")}>
+      {passed && (
+        <div className="pull">
+          <RewardArt level={level} />
         </div>
       )}
-      <div className="message">
-        <strong className="gi-title">{title}</strong>
-        {desc && <small>{desc}</small>}
-      </div>
-    </div>
-  );
-}
-
-export function Pad({ game: g, press, timerRef }) {
-  const quiz = g.phase === "digit" || (g.phase === "resolve" && g.move.kind === "sign" && g.pressed === "focus");
-  const active = (g.phase === "cue" && !g.pressed) || g.phase === "digit";
-  const tip = g.showHelp && g.phase === "cue" && !g.pressed ? (g.move.kind === "sign" ? "focus" : g.move.kind) : "";
-  return (
-    <div className="console">
-      <div className="metrics">
-        <span className="chain">
-          <StreakFlameGlyph size={19} />
-          <strong>{g.combo}</strong> 连击
+      <div className="record-sheet">
+        <span className="result-stage">
+          {level + 1} / 3　{g.stage.title}
         </span>
-        <div className="clock-track">
-          <i ref={timerRef} />
-        </div>
-        <span className="taken">
-          <BookDeckGlyph size={19} /> 战利品 <strong>{g.loot.length}</strong>/3
-        </span>
-      </div>
-      <div className="pad" role="group" aria-label={quiz ? "选择数字" : "念气按键"}>
-        {ACTIONS.map((id, i) => {
-          const command = quiz ? String(i + 1) : id;
-          const picked = quiz ? g.answer === i + 1 : g.pressed === id;
-          return (
-            <button
-              type="button"
-              key={id}
-              aria-label={quiz ? "数字 " + command : VERBS[id]}
-              aria-disabled={!active}
-              className={["key", id, picked ? "chosen" : "", tip === id ? "tip" : ""].join(" ")}
-              onPointerDown={(e) => {
-                if (e.button === 0 && e.isPrimary) {
-                  e.preventDefault();
-                  press(command);
-                }
-              }}
-              onClick={(e) => {
-                if (e.detail === 0) press(command);
-              }}
-            >
-              {quiz ? (
-                <strong className="quiz-number">{command}</strong>
-              ) : (
-                <>
-                  <NenGlyph name={id} size={35} />
-                  <strong>{VERBS[id]}</strong>
-                </>
-              )}
-              <kbd>{quiz ? command : HOTKEYS[i]}</kbd>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-export function recommend(g) {
-  const cards = g.offers();
-  if (g.ready) return 0;
-  if (!cards[2].blocked) return 2;
-  if (!cards[1].blocked) return 1;
-  return g.loot.length ? 3 : 0;
-}
-function Pocket({ loot, show = false }) {
-  return (
-    <div className="pocket" aria-label={"已得 " + loot.length + " 张卡"}>
-      {PRIZES.map((p, i) => (
-        <div key={p.id} className={i < loot.length ? "caught" : "empty"} title={p.name}>
-          {i < loot.length ? <img src={ART[p.id]} alt={p.name} /> : <GreedRingGlyph size={27} />}
-          {show && <span>{i < loot.length ? p.name : "未取得"}</span>}
-        </div>
-      ))}
-    </div>
-  );
-}
-export function SpellBook({ game: g, selected, select, cast, home }) {
-  const cards = g.offers(),
-    choice = cards[selected];
-  return (
-    <main className="book-screen scrim">
-      <div className="book-panel">
-        <div className="book-header">
-          <img alt="" src={book} />
+        <h1 className="gi-title">{!passed ? "再试一次" : level === 2 ? "挑战完成！" : "过关！"}</h1>
+        <div className="scores">
           <div>
-            <h2 className="gi-title">BOOK!</h2>
-            <p>第 {g.round} 轮结束 · 时间暂停</p>
-          </div>
-          <Pocket loot={g.loot} />
-        </div>
-        <div className="turn-note">
-          <span className={g.ready ? "secure" : "danger"}>{g.ready ? "抢到先手" : "对手反抢"}</span>
-          <p>
-            接对 {g.roundHits} / {g.config.beats} 招，{g.ready ? "现在可以安全强夺。" : "选一张咒语应对。"}
-          </p>
-        </div>
-        <div className="spells" role="group" aria-label="选择本轮咒语">
-          {cards.map((card, i) => (
-            <button
-              className={"spell" + (selected === i ? " selected" : "") + (card.blocked ? " locked" : "")}
-              key={card.id}
-              onClick={() => select(i)}
-              aria-pressed={selected === i}
-              aria-label={card.name}
-            >
-              <span className="spell-top">
-                <em>{card.id}</em>
-                <b>{card.rank}</b>
-              </span>
-              <img src={ART[card.id]} alt="" />
-              <strong>{card.name}</strong>
-              <span className="spell-use">
-                {card.blocked
-                  ? "暂不可用"
-                  : card.take > 0
-                    ? "夺 " + card.take + " 张"
-                    : card.id === "1015"
-                      ? "看穿下轮"
-                      : card.id === "1039"
-                        ? "带牌离场"
-                        : "有风险"}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="effect" aria-live="polite">
-          <b>{choice.name}</b>
-          <span>{choice.blocked || choice.effect}</span>
-        </div>
-        <div className="book-actions">
-          <button className="text-btn" onClick={home}>
-            退出对练
-          </button>
-          <span className="book-keys">
-            <kbd>1–4</kbd> 选牌　<kbd>Enter</kbd> 施放
-          </span>
-          <button className="gi-btn" disabled={!!choice.blocked} onClick={cast}>
-            施放「{choice.name}」<NenGlyph name="next" size={16} />
-          </button>
-        </div>
-      </div>
-    </main>
-  );
-}
-export function Cast({ game: g }) {
-  const { name, id, gained, lost } = g.lastCast;
-  const msg = gained.length
-    ? "获得 " + gained.map((p) => "「" + p.name + "」").join("")
-    : lost
-      ? "「" + lost.name + "」被抢回"
-      : g.sight
-        ? "下轮看穿招式，强夺可取两张"
-        : g.escaped
-          ? "带着战利品离开"
-          : "被挡下了";
-  return (
-    <div className="cast scrim">
-      <div className="cast-art">
-        <img alt="" src={ART[id]} />
-      </div>
-      <h2 className="gi-title">{name} ON!</h2>
-      <p>{msg}</p>
-    </div>
-  );
-}
-export function Results({ game: g, home, restart, next, record }) {
-  const count = g.loot.length;
-  return (
-    <main className="results scrim">
-      <div className="results-page">
-        <div className="ribbon">
-          <TrophyCupGlyph size={20} />
-          {g.config.name} · 对练结束
-        </div>
-        <h2 className="gi-title">
-          {count === 3 ? "完胜收网" : g.escaped ? "成功脱身" : count ? "带牌而归" : "再练一场"}
-        </h2>
-        <Pocket loot={g.loot} show />
-        <div className="score">
-          <div>
-            接招
-            <strong>
-              {g.hits}
-              <small> / {g.attempts}</small>
-            </strong>
+            <b>
+              {hits}
+              <small> / {total}</small>
+            </b>
+            命中
           </div>
           <div>
-            最高连击<strong>{g.bestCombo}</strong>
+            <b>{perfect}</b>完美
           </div>
           <div>
-            趣味抢答
-            <strong>
-              {g.numbers}
-              <small> / {g.quizzes}</small>
-            </strong>
+            <b>{bestCombo}</b>最高连击
           </div>
         </div>
-        <p className="record">
-          {record
-            ? "刷新本地最佳战绩"
-            : count
-              ? "本场带回 " + count + " 张卡"
-              : "看见破绽就攻，拳脚袭来就防，藏气时用凝。"}
+        <p className="after-note">
+          {!passed
+            ? "命中 " + g.stage.need + " 次就能过关，等光点进金圈再按。"
+            : level === 0
+              ? "趣味报数　" + numbers + " / 3　·　不计入成绩"
+              : "夺得「" + g.stage.reward.name + "」"}
         </p>
-        <div className="result-actions">
-          <button className="gi-btn gi-btn--paper" onClick={home}>
-            选择难度
+        <div className="end-actions">
+          <button className="gi-btn gi-btn--paper home-btn" onClick={home}>
+            选关
           </button>
-          <button className="gi-btn" onClick={restart}>
-            再来一局
+          <button className={"gi-btn retry" + (passed && level < 2 ? " gi-btn--paper" : "")} onClick={retry}>
+            <UndoArcGlyph size={18} />
+            再来一次
           </button>
-          {count === 3 && g.level < 2 && (
-            <button className="gi-btn gi-btn--sea" onClick={next}>
-              挑战{LEVELS[g.level + 1].name}
+          {passed && level < 2 && (
+            <button className="gi-btn next" onClick={next}>
+              下一关
+              <NenGlyph name="next" size={16} />
             </button>
           )}
         </div>
       </div>
     </main>
+  );
+}
+export function Modal({ paused, close, retry, home, level }) {
+  const d = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const el = d.current;
+    el.showModal();
+    return () => el.close();
+  }, []);
+  const s = STAGES[level];
+  return (
+    <dialog
+      ref={d}
+      className="gi-paper dialog"
+      aria-label={paused ? "暂停" : "玩法说明"}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onClick={(e) => {
+        if (e.target === d.current) close();
+      }}
+    >
+      <div className="dialog-content">
+        <h2>{paused ? "暂停一下" : "跟着节拍用念"}</h2>
+        <p className="dialog-info">观察对手的动作，光点进入金圈时按键。命中 {s.need} 次就能过关。</p>
+        <div className="mappings">
+          {s.tips.map((tip, i) => {
+            const key = ORDERS[i],
+              skill = SKILLS[key];
+            return (
+              <p key={key} className={key}>
+                <span>{tip}</span>
+                <b>{skill.name}</b>
+                <span>{skill.use}</span>
+                <KeyHint>{skill.key}</KeyHint>
+              </p>
+            );
+          })}
+        </div>
+        {level === 0 && (
+          <p className="dialog-info">比司吉举手时按「凝」，数清伸出的手指，点对应的数字键。答错也不影响成绩。</p>
+        )}
+        <div className="modal-actions">
+          {paused && (
+            <>
+              <button className="gi-btn gi-btn--paper home-btn" onClick={home}>
+                选关
+              </button>
+              <button className="gi-btn gi-btn--paper retry" onClick={retry}>
+                重来
+              </button>
+            </>
+          )}
+          <button className="gi-btn resume" onClick={close}>
+            {paused ? "继续" : "知道了"}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 }
