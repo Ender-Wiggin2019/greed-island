@@ -2,6 +2,7 @@
 import {
   PACK_LADDER,
   RARE_PACK_RANKS,
+  TEN_DRAW_PACK_META,
   cardInPackPool,
   isRegularCard,
   packPool,
@@ -456,9 +457,7 @@ export const TEN_DRAW_PACK = Object.freeze({
   cost: (Number(RELIC_PACK_BASE?.cost) || 10) * 20,
   cardsPerPack: 10,
   filter: "all",
-  altChance: Number(RELIC_PACK_BASE?.altChance) || 0.015,
-  luckScale: Number(RELIC_PACK_BASE?.luckScale) || 0.35,
-  dupExpMult: Number(RELIC_PACK_BASE?.dupExpMult) || 1,
+  ...TEN_DRAW_PACK_META,
 });
 
 export const MILESTONE_PACKS = Object.freeze([
