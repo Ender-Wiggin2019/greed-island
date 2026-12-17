@@ -1,7 +1,8 @@
 import React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import ArenaApp from "../../experiments/nen-arena/ArenaApp.jsx";
-import { byId } from "../../experiments/nen-arena/roster.js";
+import { RECORDS } from "../../experiments/nen-arena/achievements.js";
+import { byId, LADDER, RIVALS } from "../../experiments/nen-arena/roster.js";
 
 const STAGE_IDS = [
   "basics",
@@ -22,15 +23,63 @@ const STAGE_IDS = [
   "arena",
 ] as const;
 type ArenaStoryProps = {
-  entry: "map" | "brief" | "tournament" | "roster" | "expressions";
+  entry: "map" | "brief" | "tournament" | "roster" | "expressions" | "invitation" | "album" | "farewell";
+  preview?: "practice" | "champion" | "complete" | "last" | "gear" | "veteran" | "rematch" | "flawless" | "damage";
   stageId: (typeof STAGE_IDS)[number];
   guide: boolean;
   persist: boolean;
 };
-function ArenaStory({ entry, stageId, guide, persist }: ArenaStoryProps) {
+// Story fixtures stay outside the standalone entry and never write storage.
+// Individual challenger stories open a session with that opponent unlocked.
+function ArenaStory({ entry, stageId, guide, persist, preview }: ArenaStoryProps) {
+  const training = ["basics", "sight", "range"];
+  const regular = RIVALS.map((s) => s.id);
+  const stageIndex = regular.indexOf(stageId);
+  const seen = LADDER.indexOf(stageId) + 1;
+  const single =
+    entry === "brief" && stageIndex >= 0
+      ? seen
+        ? { seen }
+        : { done: training.slice(0, stageIndex < 3 ? 1 : stageIndex === 3 ? 2 : 3) }
+      : undefined;
+  const champion = { done: [...training, "arena"] };
+  const visits = { done: training, seen: 3 };
+  const last = {
+    ...champion,
+    wins: regular,
+    firstDigit: 8,
+    gear: "082",
+    clean: RECORDS.filter((id) => id !== "razor"),
+  };
+  const complete = { done: [...champion.done, "razor"], wins: regular, firstDigit: 7 };
+  const previews = {
+    champion,
+    complete,
+    last,
+    practice: visits,
+    gear: { done: training, gear: "090" },
+    veteran: {},
+    rematch: { ...visits, gear: "088", rematches: { hisoka: { n: 1, pending: true, cards: ["081"] } } },
+    damage: { ...visits, gear: "082" },
+    flawless: { ...complete, clean: RECORDS, finds: ["081", "001", "087", "051", "094"] },
+  };
+  const initialProfile = preview ? previews[preview] : single;
+  const islandProgress =
+    preview === "veteran"
+      ? {
+          bookState: {
+            eventGauge: { completedMainStoryIds: ["story_06_specified_vault"] },
+            knownOpponents: ["arrogant_riverbank_collector", "bounty_hunter"],
+          },
+          facts: { uniqueOwned: 38 },
+        }
+      : undefined;
   return (
     <ArenaApp
-      key={`${entry}:${stageId}:${guide}:${persist}`}
+      key={`${entry}:${stageId}:${guide}:${persist}:${preview}`}
+      initialProfile={initialProfile}
+      islandProgress={islandProgress}
+      showLoadout={preview === "gear"}
       entry={entry}
       stageId={stageId}
       guide={guide}
@@ -43,9 +92,10 @@ const meta = {
   title: "玩法实验/念能力擂台",
   id: "nen-arena",
   component: ArenaStory,
-  parameters: { layout: "fullscreen" },
+  parameters: { layout: "fullscreen", standaloneGame: true },
   args: { entry: "brief", stageId: "basics", guide: true, persist: false },
   argTypes: {
+    preview: { control: false, table: { disable: true } },
     entry: { control: false, table: { disable: true } },
     stageId: {
       name: "关卡或对手",
@@ -99,7 +149,7 @@ export const Tournament: Story = {
 
 export const Sparring: Story = {
   name: "自由对练",
-  args: { entry: "roster", stageId: "arena" },
+  args: { entry: "roster", stageId: "arena", persist: true },
 };
 
 export const Rookie: Story = {
@@ -164,5 +214,43 @@ export const Genthru: Story = {
 
 export const Expressions: Story = {
   name: "角色图鉴 · 八种表情",
-  args: { entry: "expressions", stageId: "arena" },
+  args: { entry: "expressions", stageId: "arena", preview: "practice" },
+};
+
+export const Loadout: Story = {
+  name: "出战装备 · 八张可选",
+  args: { entry: "roster", preview: "gear" },
+};
+export const AfterTournament: Story = {
+  name: "夺冠之后 · 地图来信",
+  args: { entry: "map", preview: "champion" },
+};
+export const Invitation: Story = {
+  name: "赛后邀请 · 只差最后一张",
+  args: { entry: "invitation", preview: "last" },
+};
+export const Album: Story = {
+  name: "修行卡册 · 终章回顾",
+  args: { entry: "album", preview: "complete" },
+};
+export const Letter: Story = {
+  name: "全收集 · 作者来信",
+  args: { entry: "farewell", preview: "complete" },
+};
+
+export const Veteran: Story = {
+  name: "老玩家 · 补发错过的邀请",
+  args: { entry: "map", preview: "veteran" },
+};
+export const Rematch: Story = {
+  name: "地图再战 · 追回蓝色行星",
+  args: { entry: "map", preview: "rematch" },
+};
+export const Damage: Story = {
+  name: "追击 · 天罚之杖对西索",
+  args: { entry: "brief", stageId: "hisoka", preview: "damage" },
+};
+export const Flawless: Story = {
+  name: "全程无伤 · 稀有成就",
+  args: { entry: "album", preview: "flawless" },
 };

@@ -73,6 +73,8 @@ const preview: Preview = {
   },
   decorators: [
     (Story, context) => {
+      // A standalone game supplies its own full-screen controls, clock and effects.
+      if (context.parameters.standaloneGame) return <Story />;
       const timeAdvanceMinutes = Number(context.globals.timeAdvanceMinutes) || 0;
       const widgetForceState = (context.globals.widgetForceState || "auto") as
         | "auto"

@@ -7,6 +7,7 @@ export const BASE = {
 };
 export const SKILLS = {
   ...BASE,
+  return: { name: "接杀", what: "接住再打回去", tip: "先用缠接住球，再用练稳住气，最后用发把球打回去。" },
   gyo: { name: "凝", what: "看穿隐藏的气", tip: "把气集中在眼睛上。连按两次「练」，就能看见藏起来的气。" },
   ken: { name: "坚", what: "抵挡重击", tip: "先用「缠」裹住全身，再用「练」加厚防护。它能挡住蓄力重击。" },
   en: { name: "圆", what: "找出隐身对手", tip: "先用「练」把气放开，再用「缠」维持范围。气碰到对手，就能找到他。" },
@@ -19,6 +20,7 @@ export const SEQUENCES = {
   gyo: ["ren", "ren"],
   ken: ["ten", "ren"],
   en: ["ren", "ten"],
+  return: ["ten", "ren", "hatsu"],
 };
 export const order = Object.keys(BASE);
 export const buttonsFor = (stage) => (stage.three ? ["ten", "zetsu", "hatsu"] : order);
@@ -328,8 +330,8 @@ export const RIVALS = foes.map(([id, name, title, line, bpm, moves, order], i) =
   place: i < 3 ? "岩石荒地" : i < 7 ? "玛莎多拉山道" : "安多奇拔",
   read: i < 3 ? 3100 : i < 7 ? 2950 : i < 11 ? 2800 : 2700,
   combo: i < 7 ? 970 : i < 10 ? 880 : i === 10 ? 850 : 780,
-  need: i < 3 ? 4 : i < 7 ? 5 : 6,
-  limit: i < 3 ? 4 : 3,
+  need: [4, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10][i],
+  limit: i < 3 ? 4 : i < 7 ? 3 : 2,
   three: i < 3,
   band: i < 3 ? 0 : i < 7 ? 1 : 2,
   threats:
@@ -342,7 +344,7 @@ export const RIVALS = foes.map(([id, name, title, line, bpm, moves, order], i) =
           : ["steal", "rob", "steal"],
 }));
 export const ALL = [...LESSONS, ...RIVALS];
-export const byId = (id) => ALL.find((s) => s.id === id) || LESSONS[0];
+export const byId = (id) => (id === "razor" ? RAZOR : ALL.find((s) => s.id === id) || LESSONS[0]);
 export const LADDER = ["pickpocket", "hisoka", "genthru"];
 export const GUIDES = [
   { id: "basics", theme: "第一课", name: "岩石荒地", lesson: "护体、脱身与反击", short: "基础" },
@@ -353,7 +355,7 @@ export const GUIDES = [
 export const headline = (move) => (move.weak ? "绝 · 潜行" : move.quiz ? "凝 · 看数字" : SKILLS[move.skill].name);
 export function responses(stage) {
   const groups = [];
-  for (const move of stage.moves) {
+  for (const move of stage.finisher ? [...stage.moves, stage.finisher] : stage.moves) {
     const name = headline(move);
     const row = groups.find((r) => r.name === name);
     if (row) row.tells.push(move.label);
@@ -361,3 +363,71 @@ export function responses(stage) {
   }
   return groups;
 }
+
+// The invitation is never part of the public roster. Every set has its own
+// bag, musical tempo and response window but uses the same four physical keys.
+const court = (label, skill, icon, extra) => act(label, skill, icon, { court: true, ...extra });
+const serve = court("放出系 · 直球", "ten", "serve");
+const spike = court("蓄力扣杀", "ken", "spike");
+const fake = court("藏起的球路", "gyo", "relay");
+const relay = court("念兽换位 · 球消失了", "en", "relay");
+const fusion = court("念兽合体 · 重扣", "ken", "fusion");
+const rebound = court("回球空隙", "hatsu", "return");
+const pursuit = court("念兽锁定气息", "zetsu", "relay");
+const finisher = court("最后一球 · 全力扣杀", "return", "return");
+const drain = burst("接球后气量不足");
+const openers = [serve, spike, rebound, court("擦网快球", "ten", "serve"), drain, fake, pursuit];
+const devils = [
+  relay,
+  fusion,
+  fake,
+  pursuit,
+  rebound,
+  court("念兽交叉传球", "ten", "relay"),
+  court("两侧都是假球", "gyo", "relay"),
+  burst("连续接球 · 气量不足"),
+  court("分裂后露出破绽", "hatsu", "fusion"),
+  court("外场蓄力重扣", "ken", "spike"),
+];
+const match = [
+  court("收回念兽 · 大力发球", "ken", "spike"),
+  court("球影凭空消失", "en", "relay"),
+  court("隐形念球", "gyo", "serve"),
+  court("起跳的破绽", "hatsu", "return"),
+  serve,
+  fusion,
+  relay,
+  spike,
+  pursuit,
+  fake,
+  drain,
+  court("虚弱 · 卡袋松了", "zetsu", "return", { weak: true }),
+  court("反弹直球", "ten", "serve"),
+];
+export const RAZOR_PHASES = [openers, devils, match].map((moves, i) => ({
+  id: "razor",
+  face: "razor",
+  name: "磊扎",
+  place: "寿富拉比 · 灯塔球场",
+  boss: true,
+  wave: i + 1,
+  title: ["放出系发球", "十四人之恶魔", "最后一球"][i],
+  line: "你以为拿到冠军就结束了？还有一球。用你在这座岛上学会的本事，把它打回来吧！",
+  band: 2,
+  bpm: [84, 87, 90][i],
+  need: [10, 11, 12][i],
+  limit: i === 2 ? 1 : 2,
+  read: [2450, 2200, 2000][i],
+  combo: [780, 720, 660][i],
+  threats: [
+    ["rob", "steal", "break"],
+    ["break", "rob", "steal"],
+    ["break", "rob", "break"],
+  ][i],
+  moves,
+  order: i === 2 ? [0] : [0, 1, 2],
+  finisher: i === 2 ? finisher : null,
+}));
+export const RAZOR = RAZOR_PHASES[0];
+export const COURT_MOVES = [...new Set([...openers, ...devils, ...match, finisher])];
+export const COURT = { id: "razor", theme: "赛后邀请", name: "寿富拉比", lesson: "灯塔球场", short: "灯塔" };

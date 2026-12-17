@@ -54,10 +54,27 @@ export class Moves {
 export const livePhases = ["cue", "combo", "number"];
 const snapUp = (beat) => Math.ceil(beat - 1e-7);
 export class Rally {
-  constructor(stage, { guide = false, origin = 0, bag = new Moves(stage), aura = 0, quizSeed = Date.now() } = {}) {
+  constructor(
+    stage,
+    {
+      guide = false,
+      origin = 0,
+      bag = new Moves(stage),
+      aura = 0,
+      gear = null,
+      armorUsed = false,
+      hintRoll = Math.random,
+      quizSeed = Date.now(),
+    } = {},
+  ) {
     this.stage = stage;
     this.guide = Boolean(guide && stage.teach);
     this.bag = bag;
+    this.gear = this.guide ? null : gear;
+    this.hintRoll = hintRoll;
+    this.armorUsed = armorUsed;
+    this.bonus = 0;
+    this.hint = false;
     this.roll = randomFor(quizSeed);
     this.beatMs = 60000 / stage.bpm;
     this.phase = "ready";
@@ -70,6 +87,7 @@ export class Rally {
     this.saved = 0;
     this.aura = aura;
     this.sneak = false;
+    this.targetedBySword = false;
     this.streak = 0;
     this.perfect = 0;
     this.seen = 0;
@@ -82,6 +100,9 @@ export class Rally {
     this.quiz = null;
     this.sound = null;
   }
+  get progress() {
+    return this.hits + this.bonus;
+  }
   set(phase, at, until, sound = null) {
     this.phase = phase;
     this.begin = at;
@@ -90,10 +111,12 @@ export class Rally {
     this.serial++;
   }
   open(at) {
-    this.move = this.guide ? this.stage.teach[this.step] : this.bag.next();
+    const deciding = this.stage.finisher && this.progress === this.stage.need - 1;
+    this.move = this.guide ? this.stage.teach[this.step] : deciding ? this.stage.finisher : this.bag.next();
+    // One roll per new tell, independent of the deck and the digit draw.
+    this.hint = this.gear === "090" && this.hintRoll() < 0.2;
     this.quiz = null;
     this.last = null;
-    this.first = null;
     this.opened = at;
     this.presses = [];
     this.anchor = Math.round(at);
@@ -154,12 +177,11 @@ export class Rally {
     this.lastInput = at;
     this.presses.push({ key, at });
     const required = SEQUENCES[this.move.skill];
-    const second = this.phase === "combo";
-    if (key !== required[second ? 1 : 0]) {
+    const step = this.presses.length - 1;
+    if (key !== required[step]) {
       this.finish(at, false, "wrong");
-    } else if (!second && required.length === 2) {
-      this.first = key;
-      // Never clip a valid second press against the original cue or bar.
+    } else if (step + 1 < required.length) {
+      // Every link gets its own full window, including the final return.
       this.set("combo", at, at + this.stage.combo / this.beatMs, "focus");
     } else {
       this.finish(at, true);
@@ -169,38 +191,81 @@ export class Rally {
   finish(at, ok, reason = null) {
     const { skill, weak, quiz } = this.move;
     const perfect = ok && Math.abs(at - Math.round(at)) * this.beatMs <= 155;
-    const absorbed = !this.guide && !ok && this.aura === 2;
+    const armor = !ok && this.gear === "085" && !this.armorUsed;
+    const absorbed = !this.guide && !ok && (armor || this.aura === 2);
+    let extra = 0;
+    let effect = armor ? "085" : null;
     if (ok) {
       if (skill === "ren") this.aura = Math.min(this.aura + 1, 2);
-      if (weak && skill === "zetsu") this.sneak = true;
+      if (weak && skill === "zetsu") {
+        this.sneak = true;
+        this.targetedBySword = false;
+      }
       this.hits++;
       this.streak++;
+      if (this.gear === "094" && skill === "hatsu" && !this.sneak) {
+        this.sneak = true;
+        this.targetedBySword = true;
+        effect = "094";
+      }
+      // Bonus damage is capped at remaining HP. Razor reserves one point
+      // for a successful return, including if a boosted combo would overkill.
+      const power =
+        this.gear === "083" && this.streak === 3 && !this.bonus
+          ? 1
+          : this.gear === "088" && skill === "hatsu"
+            ? 2
+            : this.gear === "082" && ["gyo", "ken", "en"].includes(skill)
+              ? 1
+              : 0;
+      const ceiling = this.stage.need - (this.stage.finisher ? 1 : 0);
+      extra = Math.max(0, Math.min(power, ceiling - this.progress));
+      if (extra > 0) {
+        this.bonus += extra;
+        effect = this.gear;
+      }
       if (perfect) this.perfect++;
     } else if (!this.guide) {
       if (absorbed) {
-        this.aura = 0;
+        if (armor) this.armorUsed = true;
+        else this.aura = 0;
         this.saved++;
       } else {
         this.misses++;
         this.streak = 0;
       }
     }
-    this.last = { skill, ok, perfect, reason, absorbed, weak: !!weak, number: null, combo: this.phase === "combo" };
+    this.last = {
+      skill,
+      ok,
+      perfect,
+      reason,
+      absorbed,
+      effect,
+      damage: ok && !this.guide ? 1 + extra : 0,
+      weak: !!weak,
+      number: null,
+      combo: this.phase === "combo",
+    };
     if (!this.guide) {
       // Record only this outing's tells and relative timings. Neither the
       // musical gap before a tell nor the optional quiz belongs to reaction time.
-      const [first, second] = this.presses;
+      const [first, second, third] = this.presses;
       this.attempts.push({
         label: this.move.label,
         skill,
         ok,
         absorbed,
         reason,
+        effect,
+        damage: this.last.damage,
+        hinted: this.hint,
         keys: this.presses.map((p) => p.key),
         reaction: first ? Math.round((first.at - this.opened) * this.beatMs) : null,
         follow: second ? Math.round((second.at - first.at) * this.beatMs) : null,
+        third: third ? Math.round((third.at - second.at) * this.beatMs) : null,
       });
-      if (this.hits >= this.stage.need) this.won = true;
+      if (this.progress >= this.stage.need) this.won = true;
       else if (this.misses >= this.stage.limit) this.won = false;
     }
     if (ok && quiz) {

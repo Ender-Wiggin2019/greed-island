@@ -2523,3 +2523,179 @@ export function ArenaSticker({ kind, className = "" }) {
     </GlyphSvg>
   );
 }
+
+/** Compact finale utility silhouettes for the standalone Nen flow. */
+export function FinaleGlyph({ name, size = 24, className = "" }) {
+  const art = {
+    lighthouse: (
+      <>
+        <path d="M8.4 20.8h7.2M7.3 22h9.4" strokeWidth="1.35" />
+        <path d="M10 8.2h4l1.7 12.6H8.3Z" fill="currentColor" fillOpacity=".1" />
+        <path d="M10 8.2h4l1.4-2.1H8.6Z" />
+        <path d="M10.2 6.1a1.8 1.8 0 0 1 3.6 0" />
+        <path d="M12 4.2V2.4M8.3 3.8 6.5 2.7M15.7 3.8l1.8-1.1" strokeWidth="1.2" />
+        <path d="M9.8 11.5h4.4M9.4 15.4h5.2" strokeWidth="1.15" opacity=".78" />
+        <path d="M2.4 18.2c1.6-1.1 3.1-1.1 4.7 0 1.5 1.1 3.1 1.1 4.6 0 1.6-1.1 3.2-1.1 4.7 0 1.6 1.1 3.2 1.1 4.9 0" strokeWidth="1.3" />
+      </>
+    ),
+    envelope: (
+      <>
+        <rect x="3.1" y="5.3" width="17.8" height="13.4" rx="1.5" fill="currentColor" fillOpacity=".08" />
+        <path d="m3.7 6.2 8.3 6.5 8.3-6.5M3.7 18.1l6.1-5.4m10.5 5.4-6.1-5.4" />
+        <circle cx="12" cy="13.4" r="2.6" fill="currentColor" fillOpacity=".2" />
+        <path d="m12 11.6.8 1.1 1.4.1-1 1 .3 1.3-1.5-.7-1.2.7.3-1.3-1-1 1.4-.1Z" fill="currentColor" stroke="none" />
+      </>
+    ),
+    medal: (
+      <>
+        <path d="M7.1 2.4h4.4l.8 8.1-3.7 1.4L6.3 3.8Z" fill="currentColor" fillOpacity=".14" />
+        <path d="M16.9 2.4h-4.4l-.8 8.1 3.7 1.4 2.3-8.1Z" fill="currentColor" fillOpacity=".14" />
+        <path d="M7.1 2.4h4.4l.8 8.1-3.7 1.4L6.3 3.8ZM16.9 2.4h-4.4l-.8 8.1 3.7 1.4 2.3-8.1Z" />
+        <circle cx="12" cy="14.5" r="6.4" fill="currentColor" fillOpacity=".12" />
+        <circle cx="12" cy="14.5" r="6.4" />
+        <path d="m12 10.4 1.2 2.7 2.9.3-2.2 1.9.7 2.8-2.6-1.5-2.6 1.5.7-2.8-2.2-1.9 2.9-.3Z" fill="currentColor" stroke="none" />
+      </>
+    ),
+    equipment: (
+      <>
+        <path d="m4.3 4.3 15.4 15.4" strokeWidth="1.8" />
+        <path d="m4.3 4.3 3.1.8 12.3 12.3-1.6 1.6L5.8 6.7Z" fill="currentColor" fillOpacity=".1" strokeWidth="1.05" />
+        <path d="m3.2 3.2 3.1 3.1M17.8 17.8l3 3" strokeWidth="1.4" />
+        <path d="m19.7 4.3-15.4 15.4" strokeWidth="1.8" />
+        <path d="m19.7 4.3-3.1.8L4.3 17.4l1.6 1.6L18.2 6.7Z" fill="currentColor" fillOpacity=".08" strokeWidth="1.05" />
+        <path d="m20.8 3.2-3.1 3.1M6.2 17.8l-3 3" strokeWidth="1.4" />
+        <path d="m12 6.4 7.1 2.8v4.4c0 4.2-2.9 7.5-7.1 9-4.2-1.5-7.1-4.8-7.1-9V9.2Z" fill="currentColor" fillOpacity=".14" />
+        <path d="m12 6.4 7.1 2.8v4.4c0 4.2-2.9 7.5-7.1 9-4.2-1.5-7.1-4.8-7.1-9V9.2Z" />
+        <path d="m12 10 1.1 2.4 2.6.3-1.9 1.8.5 2.5-2.3-1.3-2.3 1.3.5-2.5-1.9-1.8 2.6-.3Z" fill="currentColor" strokeWidth="1" />
+      </>
+    ),
+    album: (
+      <>
+        <path d="M3.1 5.5c2.8-.8 5.8-.4 8.9 1.3v14c-3.1-1.7-6.1-2.1-8.9-1.2Z" fill="currentColor" fillOpacity=".1" />
+        <path d="M20.9 5.5c-2.8-.8-5.8-.4-8.9 1.3v14c3.1-1.7 6.1-2.1 8.9-1.2Z" fill="currentColor" fillOpacity=".1" />
+        <path d="M3.1 5.5c2.8-.8 5.8-.4 8.9 1.3v14c-3.1-1.7-6.1-2.1-8.9-1.2ZM20.9 5.5c-2.8-.8-5.8-.4-8.9 1.3v14c3.1-1.7 6.1-2.1 8.9-1.2ZM12 6.8v14" />
+        <path d="M5.8 9.3h4.1v5.1H5.8ZM14.1 9.3h4.1v5.1h-4.1Z" strokeWidth="1.15" />
+        <path d="M6.8 17h2.3m6 0h2.3" strokeWidth="1.1" opacity=".72" />
+      </>
+    ),
+    external: (
+      <>
+        <path d="M13.1 4.1h6.8v6.8M19.5 4.5l-8.4 8.4" strokeWidth="1.8" />
+        <path d="M18.1 13.1v5.3a1.7 1.7 0 0 1-1.7 1.7H5.6a1.7 1.7 0 0 1-1.7-1.7V7.6a1.7 1.7 0 0 1 1.7-1.7h5.3" />
+        <path d="M14.6 4.1h5.3v5.3" strokeWidth="1.25" opacity=".72" />
+      </>
+    ),
+    spark: (
+      <>
+        <path d="m12 2.1 1.4 4.2 4.2 1.4-4.2 1.4-1.4 4.2-1.4-4.2-4.2-1.4 4.2-1.4Z" fill="currentColor" fillOpacity=".16" />
+        <path d="m12 2.1 1.4 4.2 4.2 1.4-4.2 1.4-1.4 4.2-1.4-4.2-4.2-1.4 4.2-1.4ZM5.1 14.7l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8ZM18.5 13.7l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6Z" />
+      </>
+    ),
+    ball: (
+      <>
+        <circle cx="12" cy="12" r="7.4" fill="currentColor" fillOpacity=".1" />
+        <circle cx="12" cy="12" r="7.4" />
+        <path d="M5.7 8.2c2.1 1.1 3.9 1.3 5.4.6 1.6-.7 2.6-2.1 3.1-4.1M18.3 8.2c-2.1 1.1-3.9 1.3-5.4.6-1.6-.7-2.6-2.1-3.1-4.1M5.7 15.8c2.1-1.1 3.9-1.3 5.4-.6 1.6.7 2.6 2.1 3.1 4.1M18.3 15.8c-2.1-1.1-3.9-1.3-5.4-.6-1.6.7-2.6 2.1-3.1 4.1" strokeWidth="1.15" />
+        <path d="M12 4.6v14.8M4.6 12h14.8" strokeWidth="1.05" opacity=".62" />
+      </>
+    ),
+  };
+
+  return (
+    <GlyphSvg size={size} className={className}>
+      {art[name] || art.spark}
+    </GlyphSvg>
+  );
+}
+
+/** Colorful 88px court cut-ins for the playable Nen finale. */
+export function CourtSticker({ kind, className = "" }) {
+  const paper = "var(--paper)";
+  const ink = "var(--ink-900)";
+  const sun = "var(--sun)";
+  const sunHi = "var(--sun-hi)";
+  const sunDeep = "var(--sun-deep)";
+  const coral = "var(--coral)";
+  const coralDeep = "var(--coral-deep)";
+  const sea = "var(--sea)";
+  const seaHi = "var(--sea-hi)";
+  const leaf = "var(--leaf)";
+  const pink = "var(--pink)";
+  const pinkHi = "var(--pink-hi)";
+  const violet = "var(--violet)";
+  const violetHi = "var(--violet-hi)";
+  const sky = "var(--sky)";
+  const marks = {
+    serve: (
+      <>
+        <path d="M1.1 16.1c2.8-3.6 5.6-4.8 8.2-4.5" fill="none" stroke={seaHi} strokeWidth="1.9" />
+        <path d="M1.5 19.2c2.6-1.7 5.3-2.1 8-.9" fill="none" stroke={violetHi} strokeWidth="1.2" />
+        <path d="m2.1 10.5 2.7-1.6M5.8 6.8 5 4.3" stroke={pink} strokeWidth="1.25" />
+        <circle cx="15.5" cy="11.2" r="6.1" fill={sun} />
+        <path d="M10.2 8.1c2.2 1.1 3.8 2.8 4.7 5.2M12.3 5.6c2.9 1.3 4.9 3.6 5.7 6.4M11.1 13.2c1.8 1.9 4.1 2.8 6.8 2.6" fill="none" stroke={violet} strokeWidth="1.8" />
+        <path d="M18.7 7.1c1.1 1.2 1.8 2.6 2.1 4.3" fill="none" stroke={violetHi} strokeWidth="1.1" />
+        <path d="m20.3 4.5 1.1-2.2 1 2.2 1.5.4-1.5.7-1 2.1-1.1-2.1-1.4-.7Z" fill={sunHi} strokeWidth=".75" />
+        <path d="M13 7.4a2.2 2.2 0 0 1 2.3-1.1" fill="none" stroke={paper} strokeWidth="1.2" />
+      </>
+    ),
+    spike: (
+      <>
+        <path d="M9.4 21c-2.7-.8-4.2-2.7-4.2-5 0-1.8.8-3.3 2-4.6-.1 2 .8 3.3 2.1 3.8-.2-3.4 1.2-6.1 3.4-8.4.1 3.1 2.1 4.2 2.8 6.5 1.9-1.5 3.7-1.8 5.3-.4-1.5 1.2-2.1 2.9-1.6 4.8-1.6 2.4-4.1 3.4-7.2 3.3Z" fill={coral} />
+        <path d="M8.2 19.2c-1.2-1.6-1-3.2.4-4.7.7 1.5 1.5 2.2 2.4 2.4-.2-2.1.4-3.8 1.5-5.3.6 2 1.9 3 3.3 3.4.7 1.7.1 3.2-1.5 4.4-1.6 1.1-3.8 1-6.1-.2Z" fill={sunDeep} />
+        <circle cx="15" cy="10.8" r="5.3" fill={sunDeep} />
+        <path d="M10.8 8.8c2 1 3.3 2.3 4 4.2M13.3 6c2.1 1 3.7 2.7 4.3 4.8M11.1 12.6c1.5 1.5 3.4 2.2 5.7 2" fill="none" stroke={coralDeep} strokeWidth="1.45" />
+        <path d="M13.2 8.4a1.8 1.8 0 0 1 1.9-.9" fill="none" stroke={sunHi} strokeWidth="1.2" />
+        <path d="m21.1 6.8 1-2.5 1 2.5 1.1.5-1.1.5-1 2.5-1-2.5-1.1-.5ZM3.4 9.2 4 7.6l.7 1.6 1.5.5-1.5.5L4 11.8l-.6-1.6-1.5-.5Z" fill={sunHi} strokeWidth=".7" />
+      </>
+    ),
+    relay: (
+      <>
+        <circle cx="5.6" cy="12.2" r="4.8" fill={violet} fillOpacity=".2" stroke={violetHi} strokeWidth="1.1" />
+        <circle cx="18.4" cy="12.2" r="4.8" fill={sea} fillOpacity=".2" stroke={seaHi} strokeWidth="1.1" />
+        <path d="m4.1 7.5-.7-2.6 2.2 1.4 2.3-1.4-.8 2.7M15.9 7.5l-.8-2.6 2.3 1.4 2.2-1.4-.7 2.7" fill={violet} />
+        <path d="M3.6 10.1c.4-2 1.9-3 3.8-2.8 2.1.2 3.2 2.4 2.9 4.9-.3 2.7-1.9 4.5-4.2 4.5-2.2 0-3.1-2.1-2.5-6.6Z" fill={pink} />
+        <path d="M20.4 10.1c-.4-2-1.9-3-3.8-2.8-2.1.2-3.2 2.4-2.9 4.9.3 2.7 1.9 4.5 4.2 4.5 2.2 0 3.1-2.1 2.5-6.6Z" fill={leaf} />
+        <circle cx="4.9" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <circle cx="7.2" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <circle cx="16.8" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <circle cx="19.1" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <path d="M5.1 14.1h1.8m12 0h-1.8" stroke={ink} strokeWidth=".85" />
+        <text x="5.9" y="15.2" textAnchor="middle" fontFamily="var(--font-num)" fontSize="4.5" fontWeight="700" fill={ink} stroke="none">1</text>
+        <text x="18.1" y="15.2" textAnchor="middle" fontFamily="var(--font-num)" fontSize="4.5" fontWeight="700" fill={ink} stroke="none">2</text>
+        <circle cx="12" cy="9.3" r="2.1" fill={sun} />
+        <path d="M10.2 9.3h3.6M12 7.5c.6.7.9 1.3.9 1.8s-.3 1.1-.9 1.8" fill="none" stroke={coral} strokeWidth=".8" />
+        <path d="M8.9 10.4c.9-.7 1.6-1 2.2-1.1m3.9 1.1c-.9-.7-1.6-1-2.2-1.1" fill="none" stroke={paper} strokeWidth="1" />
+      </>
+    ),
+    fusion: (
+      <>
+        <circle cx="6.8" cy="12" r="3.9" fill={violet} fillOpacity=".3" />
+        <circle cx="17.2" cy="12" r="3.9" fill={sea} fillOpacity=".3" />
+        <path d="M3.8 8.4c-1.3 1.1-1.9 2.3-1.9 3.6s.6 2.5 1.9 3.6M20.2 8.4c1.3 1.1 1.9 2.3 1.9 3.6s-.6 2.5-1.9 3.6" fill="none" stroke={violetHi} strokeWidth="1.2" />
+        <path d="m4.1 12 2.2-2.1v4.2ZM19.9 12l-2.2-2.1v4.2Z" fill={sunHi} strokeWidth=".65" />
+        <circle cx="12" cy="12" r="5.2" fill={coral} />
+        <path d="m12 7.1 1.2 3.2 3.2 1.2-3.2 1.2-1.2 3.2-1.2-3.2-3.2-1.2 3.2-1.2Z" fill={sunHi} strokeWidth=".8" />
+        <path d="M10.3 7.8c.5-.7 1.1-1.1 1.7-1.3m1.7 1.3c-.5-.7-1.1-1.1-1.7-1.3" fill="none" stroke={paper} strokeWidth="1.05" />
+        <path d="m12 2.2.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6Z" fill={pinkHi} strokeWidth=".55" />
+      </>
+    ),
+    return: (
+      <>
+        <path d="M3 17.8c3.1-5.4 7.2-8.8 11.9-9.8 3.3-.7 5.3.2 6.4 2.3" fill="none" stroke={sun} strokeWidth="2" />
+        <path d="m4.2 13.4-1.4 4.5 4.7-.6" fill={sun} strokeWidth=".85" />
+        <path d="M7.2 6.7c2.5-2.1 5.5-3.1 8.8-2.6" fill="none" stroke={pinkHi} strokeWidth="1.2" />
+        <circle cx="16" cy="10.1" r="4.8" fill={sun} />
+        <path d="M12.6 8.2c1.6.8 2.8 2 3.4 3.7M14.4 5.8c1.8.9 3.1 2.3 3.6 4.1M13 11.3c1.3 1.3 2.9 1.9 4.8 1.7" fill="none" stroke={coral} strokeWidth="1.25" />
+        <path d="M14.1 7.3a1.6 1.6 0 0 1 1.6-.7" fill="none" stroke={sunHi} strokeWidth="1.1" />
+        <path d="M20.1 16.4c-2.5 2-5.4 2.8-8.2 2.5" fill="none" stroke={sky} strokeWidth="1.35" />
+        <path d="m8.8 19.1-2.4.3 1.4-2" fill={sky} strokeWidth=".7" />
+      </>
+    ),
+  };
+
+  return (
+    <GlyphSvg size={88} className={"court-sticker " + className} stroke={ink} strokeWidth="1.1">
+      {marks[kind] || marks.serve}
+    </GlyphSvg>
+  );
+}

@@ -4,7 +4,9 @@ import ArenaApp from "./ArenaApp.jsx";
 const params = new URLSearchParams(location.search);
 const stageId = params.get("stage") || "basics";
 const page = params.get("entry");
-const entry = ["map", "roster", "expressions", "tournament", "brief"].includes(page)
+const entry = ["map", "roster", "expressions", "tournament", "brief", "album", "invitation", "farewell"].includes(
+  page,
+)
   ? page
   : stageId === "arena"
     ? "tournament"

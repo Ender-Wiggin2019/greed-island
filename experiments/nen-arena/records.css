@@ -1,0 +1,471 @@
+/* Optional invitations and rematches, never a blocking modal on entry. */
+.na .na-inbox,
+.na .na-mail,
+.na .na-contract,
+.na .na-track-record,
+.na .na-retry-later,
+.na .na-reclaimed,
+.na .na-stakes,
+.na .na-raid,
+.na .na-raid > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.na .na-inbox {
+  min-width: 0;
+  background: var(--panel);
+  border: 2px solid var(--on-night-line-2);
+  border-radius: var(--r-md);
+  padding: 3px 10px;
+  color: var(--cream);
+  font-size: 14px;
+}
+.na .na-inbox.fresh {
+  background: var(--sun-hi);
+  border-color: var(--ink-900);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+}
+.na .na-mail {
+  flex: 1;
+  text-align: left;
+  min-height: 40px;
+  font-size: 14px;
+}
+.na .na-mail span {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+}
+.na .na-later {
+  font-size: 13px;
+  border-left: 1px solid var(--ink-soft);
+  padding: 0 6px 0 12px;
+  min-height: 30px;
+}
+.na .na-modal h3 {
+  font-size: 22px;
+  margin: 16px 0 8px;
+}
+.na .na-contract {
+  width: 100%;
+  gap: 12px;
+  min-height: 60px;
+  border-radius: var(--r-md);
+  padding: 8px 12px;
+  background: var(--paper-2);
+  border: 2px solid var(--paper-3);
+  text-align: left;
+  margin-bottom: 7px;
+}
+.na .na-contract .na-face,
+.na .na-cup-token {
+  width: 46px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 10px;
+  border: 2px solid var(--ink-900);
+}
+.na .na-cup-token {
+  display: grid;
+  place-items: center;
+  color: var(--ink-900);
+  background: var(--sun);
+}
+.na .na-contract span:not(.na-face),
+.na .na-track-record span {
+  flex: 1;
+  min-width: 0;
+}
+.na .na-contract b,
+.na .na-track-record b {
+  display: block;
+  font: 400 18px/1.25 var(--title);
+}
+.na .na-contract small,
+.na .na-track-record small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--ink-700);
+}
+.na .na-clear,
+.na .na-contract.clear,
+.na .na-cleared.gold {
+  background: var(--sun-hi);
+  border-color: var(--ink-900);
+}
+.na .na-clean-list > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.na .na-clean-list .na-contract {
+  margin: 0;
+  padding: 8px;
+  min-height: 50px;
+  gap: 9px;
+}
+.na .na-clean-list b {
+  font-size: 16px;
+}
+.na .na-clean-list .na-face,
+.na .na-clean-list .na-cup-token {
+  width: 34px;
+}
+.na .na-clean-list + p {
+  margin-top: 15px;
+}
+.na .na-track-record {
+  background: var(--sea-hi);
+  color: var(--ink-900);
+  text-align: left;
+  width: 100%;
+  padding: 10px 13px;
+  gap: 13px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+}
+.na .na-track-record.rare {
+  background: var(--sun-hi);
+}
+.na .na-track-record.on-result {
+  font-size: 14px;
+  padding: 6px 11px;
+  gap: 10px;
+}
+.na .na-track-record.on-result span {
+  font-weight: 700;
+}
+.na .na-track-record.on-result b {
+  font: 400 18px/1 var(--num);
+}
+.na .na-track-record.on-result .na-clean-badge {
+  width: 29px;
+}
+.na .na-track-record.on-result .na-clean-badge svg:first-child {
+  width: 19px;
+}
+.na .na-clean-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 41px;
+  aspect-ratio: 1;
+  background: var(--sun);
+  color: var(--ink-900);
+  border: 2px solid var(--ink-900);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 -4px var(--sun-deep),
+    var(--pop-1);
+  transform: rotate(-8deg);
+  flex: none;
+}
+.na .na-clean-badge svg + svg {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  fill: var(--paper);
+}
+.na .na-clean-badge svg:last-child {
+  top: auto;
+  bottom: -3px;
+  left: -4px;
+}
+.na .na-clean-badge.large {
+  width: 100px;
+  border-width: 4px;
+  box-shadow:
+    inset 0 -9px var(--sun-deep),
+    0 0 0 5px var(--paper),
+    0 5px 0 6px var(--ink-900);
+  margin: 0 auto 13px;
+}
+.na .na-master {
+  border: var(--frame);
+  border-radius: var(--r-lg);
+  padding: 22px 14px 15px;
+  background: repeating-conic-gradient(
+    from 0deg at 50% 32%,
+    var(--night-700) 0deg 12deg,
+    var(--night-600) 12deg 24deg
+  );
+  text-align: center;
+  color: var(--paper);
+  margin-bottom: 15px;
+}
+.na .na-master b {
+  display: block;
+  font: 400 32px/1.2 var(--title);
+  color: var(--sun-hi);
+}
+.na .na-master span {
+  font-size: 14px;
+}
+.na .na-master p {
+  color: var(--paper);
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 32ch;
+  margin: 10px auto 0;
+}
+.na .na-retry-later {
+  padding: 9px 13px;
+  background: var(--sky-hi);
+  border-radius: var(--r-md);
+  border: 2px solid var(--ink-900);
+  min-height: 43px;
+  font-size: 14px;
+  text-align: left;
+}
+.na .na-retry-later span {
+  flex: 1;
+}
+.na .na-reclaimed {
+  color: var(--violet-deep);
+  font-size: 14px;
+}
+.na .na-raid {
+  background: var(--paper-2);
+  width: 100%;
+  padding: 8px 12px 8px 19px;
+  border: 2px solid var(--paper-3);
+  border-radius: var(--r-md);
+  margin: 0 0 14px;
+  gap: 13px;
+}
+.na .na-raid > div {
+  gap: 0;
+}
+.na .na-raid img {
+  width: 43px;
+  border: 2px solid var(--ink-900);
+  border-radius: 5px;
+  margin-left: -9px;
+  transform: rotate(-8deg);
+}
+.na .na-raid img + img {
+  transform: rotate(3deg);
+}
+.na .na-raid > svg {
+  margin-left: auto;
+}
+.na .na-raid > span {
+  font-size: 14px;
+}
+.na .na-stakes {
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--ink-700);
+}
+.na .na-stakes b {
+  background: var(--sun-hi);
+  font-size: 13px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: var(--ink-900);
+}
+.na .na-stakes b + b {
+  background: var(--sea-hi);
+}
+.na .na-stakes span {
+  font-size: 13px;
+  font-weight: 700;
+}
+.na .na-winnings > div {
+  position: relative;
+  width: clamp(78px, 23%, 98px);
+}
+.na .na-winnings .na-loot-count {
+  position: absolute;
+  top: -5px;
+  left: -4px;
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: var(--ink-900);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 700;
+}
+.na .na-folio figcaption:has(.na-grade) {
+  text-wrap: balance;
+  font-size: 12px;
+}
+.na .na-grade,
+.na .pocket-card b.na-grade {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  font: 400 15px/1 var(--num);
+  min-width: 23px;
+  padding: 3px 5px;
+  border-radius: 6px;
+  background: var(--violet-hi);
+  border: 2px solid var(--ink-900);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  transform: rotate(5deg);
+}
+.na .na-grade[data-rank="S"],
+.na .pocket-card b.na-grade[data-rank="S"] {
+  background: var(--rar-s);
+}
+.na .na-grade[data-rank="SS"],
+.na .pocket-card b.na-grade[data-rank="SS"] {
+  background: var(--rar-ss);
+  color: var(--ink-900);
+}
+.na .na-winnings .na-grade {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+}
+.na .na-folio .na-grade {
+  font-size: 11px;
+  min-width: 18px;
+  box-shadow: none;
+  border-width: 1px;
+  transform: none;
+  margin-right: 4px;
+  padding: 2px 4px;
+}
+.na .na-damage {
+  display: block;
+  position: absolute;
+  bottom: 5%;
+  left: -9%;
+  z-index: 4;
+  color: var(--paper);
+  font: 400 clamp(40px, 8.6vh, 93px) / 1 var(--num);
+  -webkit-text-stroke: 5px var(--ink-900);
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--ink-900);
+  pointer-events: none;
+  animation: na-strike-up 0.92s var(--ease-out) both;
+}
+.na .na-damage.boosted {
+  color: var(--sun);
+  font-size: clamp(52px, 10.5vh, 105px);
+}
+@keyframes na-strike-up {
+  0% {
+    opacity: 0;
+    transform: translateY(18%) scale(0.6) rotate(-7deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-6%) scale(1.12) rotate(-10deg);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-58%) rotate(-8deg);
+    opacity: 0;
+  }
+}
+.na .na-pin.clean > span {
+  color: var(--ink-900);
+  background: var(--sun-hi);
+}
+.na .na-stats {
+  row-gap: 12px;
+}
+.na .na-stats span {
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .na :is(.na-track-record, .na-contract, .na-raid, .na-retry-later):hover {
+    transform: translateY(-2px);
+  }
+  .na .na-mail:hover b {
+    text-decoration: underline;
+  }
+}
+@media (max-width: 760px) {
+  .na .na-inbox {
+    padding: 2px 8px;
+    gap: 6px;
+  }
+  .na .na-mail {
+    font-size: 13px;
+    gap: 6px;
+    min-height: 36px;
+  }
+  .na .na-inbox.fresh .na-mail span {
+    display: none;
+  }
+  .na .na-track-record.on-result {
+    gap: 7px;
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+  .na .na-inbox .na-modal {
+    font-size: 14px;
+  }
+  .na .na-contract {
+    gap: 8px;
+    padding: 6px 9px;
+  }
+  .na .na-clean-list > div {
+    grid-template-columns: 1fr;
+  }
+  .na .na-stats {
+    gap: 7px;
+    padding: 9px 0;
+  }
+  .na .na-stats span {
+    font-size: 11px;
+  }
+  .na .na-stats b {
+    font-size: 23px;
+  }
+  .na .na-opponent > span:last-child {
+    font-size: 12px;
+  }
+  .na .na-stakes b {
+    padding: 3px 6px;
+  }
+  .na .na-stakes span {
+    font-size: 12px;
+  }
+  .na .na-raid img {
+    width: 37px;
+  }
+}
+@media (max-width: 360px) {
+  .na .na-track-record.on-result span {
+    font-size: 12px;
+  }
+  .na .na-mail {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .na .na-grade,
+  .na .pocket-card b.na-grade {
+    font-size: 13px;
+  }
+}
+@media (orientation: landscape) and (max-height: 545px) {
+  .na .na-inbox {
+    padding: 1px 6px;
+  }
+  .na .na-mail {
+    min-height: 28px;
+    font-size: 12px;
+  }
+  .na .na-mail svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .na .na-damage {
+    animation: none;
+    transform: rotate(-6deg);
+  }
+}

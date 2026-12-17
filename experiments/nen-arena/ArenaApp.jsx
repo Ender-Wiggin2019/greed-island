@@ -2,29 +2,39 @@ import React from "react";
 import { createMusic } from "../nen-flow/music.js";
 import { castFlight } from "../nen-flow/flow.js";
 import { sendAura, paintAura } from "./aura.js";
-import { KEYS, GUIDES, byId } from "./roster.js";
-import { Rally } from "./engine.js";
+import { KEYS, byId } from "./roster.js";
+import {
+  allowed,
+  collected,
+  gearFor,
+  locations,
+  normalize,
+  loadProfile,
+  mergeProfiles,
+  saveProfile,
+  settle,
+} from "./progress.js";
+import { Album, Farewell, Invitation, GearPanel } from "./Finale.jsx";
 import { Trial } from "./trial.js";
 import { Nav, Journey, Brief, Tournament, Roster, Expressions, Results } from "./Views.jsx";
 import { Combat } from "./Combat.jsx";
 import "../../src/styles/tokens.css";
 import "./arena.css";
 import "./combat.css";
+import "./finale.css";
+import "./records.css";
 
-const PROGRESS = "gi.nen.arena.v1";
-function completed(persist) {
-  if (persist)
-    try {
-      const saved = JSON.parse(localStorage.getItem(PROGRESS));
-      if (Array.isArray(saved)) return GUIDES.map((g) => g.id).filter((id) => saved.includes(id));
-    } catch {
-      /* File previews and private windows can disable storage. */
-    }
-  return [];
+function recommended(p) {
+  const places = locations(p);
+  const next = places.findIndex((g) => !p.done.includes(g.id));
+  return next < 0 ? places.length - 1 : next;
 }
-function recommended(done) {
-  const next = GUIDES.findIndex((g) => !done.includes(g.id));
-  return next < 0 ? GUIDES.length - 1 : next;
+function route(page, p, stage) {
+  if (page === "brief" && stage.boss) return p.done.includes("arena") ? "invitation" : "map";
+  if (page === "brief" && !allowed(p, stage)) return "roster";
+  if (page === "invitation" && !p.done.includes("arena")) return "map";
+  if (page === "farewell" && !collected(p)) return "album";
+  return page;
 }
 
 // The trial and its clock belong only to this mounted screen. React redraws
@@ -35,13 +45,18 @@ export default class ArenaApp extends React.Component {
   constructor(props) {
     super(props);
     const { entry = "map", stageId = "basics", persist = false } = props;
-    const done = completed(persist);
-    const selected = GUIDES.findIndex((g) => g.id === stageId);
+    this.persistent = persist && !props.initialProfile;
+    const base = props.initialProfile || loadProfile(this.persistent);
+    const profile = normalize({ ...base, islandProgress: props.islandProgress });
+    const selected = locations(profile).findIndex((g) => g.id === stageId);
+    const stage = byId(stageId);
     this.state = {
-      page: entry === "brief" && stageId === "arena" ? "tournament" : entry,
-      selected: selected > 0 ? selected : recommended(done),
-      stage: byId(stageId),
-      done,
+      page: route(entry === "brief" && stageId === "arena" ? "tournament" : entry, profile, stage),
+      selected: selected > 0 ? selected : recommended(profile),
+      stage,
+      profile,
+      equipment: !!props.showLoadout,
+      storageFailed: false,
       muted: false,
       paused: false,
       impact: null,
@@ -50,12 +65,20 @@ export default class ArenaApp extends React.Component {
   }
   componentDidMount() {
     this.music = createMusic();
+    if (this.persistent && this.props.islandProgress) this.save(this.state.profile);
     this.noMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.touchRoot = this.root.current;
     this.touchRoot.addEventListener("touchstart", this.touch, { passive: false });
     document.addEventListener("keydown", this.key);
     document.addEventListener("visibilitychange", this.visibility);
     window.addEventListener("pagehide", this.away);
+  }
+  componentDidUpdate(previous) {
+    // A host may finish loading its read-only snapshot after this page opens.
+    const { islandProgress } = this.props;
+    if (islandProgress && islandProgress !== previous.islandProgress) {
+      this.save(normalize({ ...this.state.profile, islandProgress }));
+    }
   }
   componentWillUnmount() {
     this.touchRoot.removeEventListener("touchstart", this.touch);
@@ -74,28 +97,53 @@ export default class ArenaApp extends React.Component {
   go = (page, changes = {}) => {
     this.endClock();
     this.rally = null;
-    this.setState({ page, paused: false, impact: null, target: 0, ...changes }, () => {
-      this.root.current.scrollTop = 0;
-    });
+    const profile = changes.profile || this.state.profile;
+    const destination = route(page, profile, changes.stage || this.state.stage);
+    if (destination === "invitation" || destination === "farewell") {
+      this.music.unlock();
+      this.music.fx(destination === "invitation" ? "flip" : "win");
+    }
+    this.setState(
+      { page: destination, equipment: false, paused: false, impact: null, target: 0, ...changes },
+      () => {
+        this.root.current.scrollTop = 0;
+      },
+    );
+  };
+  save = (incoming) => {
+    const profile = this.persistent ? mergeProfiles(loadProfile(true), incoming) : incoming;
+    const saved = saveProfile(this.persistent, profile);
+    this.setState({ profile, storageFailed: this.persistent && !saved });
+  };
+  equipment = () => this.setState({ equipment: !this.state.equipment });
+  equip = (gear) => {
+    const { profile } = this.state;
+    if (gear !== null && !gearFor(profile).some((e) => e.id === gear)) return;
+    this.save({ ...profile, gear });
+    this.setState({ equipment: false });
   };
   choose = (i) => {
     this.setState({ selected: i });
   };
   brief = (stage) => this.go("brief", { stage, ...(stage.lesson ? { selected: stage.lesson - 1 } : {}) });
   start = (stage, { guide = false, tournament = false } = {}) => {
+    const { profile } = this.state;
+    if (!tournament && !allowed(profile, stage)) return;
     this.endClock();
+    this.before = profile;
     this.session = { stage, guide, tournament };
-    this.trial = new Trial(stage, { tournament, encounters: this.encounters });
+    this.trial = new Trial(stage, { tournament, gear: profile.gear, encounters: this.encounters });
+    if (tournament && !profile.seen) this.save(settle(profile, this.trial));
     this.music.unlock();
     this.openRally(guide, true);
   };
   restart = () => this.start(this.session.stage, this.session);
   openRally = (guide = false, fresh = false) => {
-    const { stage, bag, round, aura } = this.trial;
+    const { stage, round } = this.trial;
     if (fresh) this.music.start(stage.bpm, stage.band, Infinity, round);
     else this.music.setPhase("play", round);
     const origin = fresh ? 0 : this.music.position();
-    this.rally = new Rally(stage, { guide, bag, origin, aura });
+    this.rally = this.trial.rally(origin, guide);
     this.trails = [];
     this.flight = null;
     const canvas = this.root.current.querySelector("canvas.flow");
@@ -175,6 +223,10 @@ export default class ArenaApp extends React.Component {
   };
   changed = () => {
     const r = this.rally;
+    if (r.phase === "number" && this.state.profile.firstDigit == null) {
+      // A keepsake for the last page. It never affects judgement or rewards.
+      this.save({ ...this.state.profile, firstDigit: r.quiz.digit });
+    }
     if (r.phase === "deal") this.music.setPhase("opening", this.trial.round);
     if (r.phase === "cards") {
       this.trial.offer(r);
@@ -232,6 +284,7 @@ export default class ArenaApp extends React.Component {
     this.flight = null;
     const result = this.trial.cast(id, target);
     if (!result) return;
+    if (this.trial.done || result.promoted) this.save(settle(this.state.profile, this.trial));
     this.music.setPhase("impact", this.trial.round);
     this.music.fx(result.attack ? "steal" : id === "hard" ? "miss" : "block");
     this.impactEnd = Math.ceil(at) + (result.promoted ? 3 : 2);
@@ -239,22 +292,12 @@ export default class ArenaApp extends React.Component {
   };
   complete = () => {
     const t = this.trial;
-    let done = this.state.done;
-    if (t.won && t.mode !== "spar") {
-      const id = t.mode === "ladder" ? "arena" : t.stage.id;
-      done = [...new Set([...done, id])];
-      if (this.props.persist)
-        try {
-          localStorage.setItem(PROGRESS, JSON.stringify(done));
-        } catch {
-          /* Session only. */
-        }
-    }
-    this.go("result", { done, selected: recommended(done) });
+    this.go("result", { selected: recommended(this.state.profile) });
     this.music.fx(t.won ? "win" : "retry");
   };
   key = (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return;
+    if (this.state.equipment) return;
     const k = e.code;
     const r = this.rally;
     if (k === "KeyM" && !e.repeat) {
@@ -324,13 +367,26 @@ export default class ArenaApp extends React.Component {
                 <Roster app={this} />
               ) : page === "expressions" ? (
                 <Expressions app={this} />
+              ) : page === "album" ? (
+                <Album app={this} />
+              ) : page === "invitation" ? (
+                <Invitation app={this} />
+              ) : page === "farewell" ? (
+                <Farewell app={this} />
               ) : page === "tournament" ? (
                 <Tournament app={this} />
               ) : (
                 <Results app={this} />
               )}
             </div>
-            <div className="na-footer">修行试玩 · 卡牌与奖励仅在本次挑战中生效</div>
+            <div className="na-footer">
+              {this.state.storageFailed
+                ? "本地存储不可用 · 进度只保留到本页关闭"
+                : this.persistent
+                  ? "修行试玩 · 卡册与成就只保存在本机，战斗手牌每场重置"
+                  : "修行试玩 · 本页独立体验，不写入存档"}
+            </div>
+            {this.state.equipment && <GearPanel app={this} />}
           </div>
         )}
       </main>
