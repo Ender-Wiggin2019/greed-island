@@ -40,6 +40,8 @@ const normalLevel = (value) => {
   return Number.isInteger(number) && number >= 0 && number <= 2 ? number : 0;
 };
 
+const normalRound = (value) => Math.max(1, Math.floor(finite(value, 1)));
+
 const audioContextConstructor = () => {
   if (typeof globalThis === "undefined") return null;
   return globalThis.AudioContext || globalThis.webkitAudioContext || null;
@@ -296,16 +298,30 @@ const FX_NOTES = {
     { note: 81, delay: 0, duration: 0.035, level: 0.045 },
     { note: 86, delay: 0.045, duration: 0.045, level: 0.05 },
   ],
+  // Card sounds are deliberately tiny, dry gestures.  They can sit on top
+  // of the slow groove without stealing the melody's register or tail.
+  steal: [
+    { note: 69, delay: 0, duration: 0.045, level: 0.05 },
+    { note: 76, delay: 0.055, duration: 0.065, level: 0.055 },
+    { note: 81, delay: 0.11, duration: 0.075, level: 0.06 },
+  ],
+  block: [
+    { note: 62, end: 58, delay: 0, duration: 0.08, level: 0.05 },
+    { note: 55, end: 50, delay: 0.065, duration: 0.1, level: 0.04 },
+  ],
 };
 
 export function createMusic() {
   let context = null;
   let master = null;
+  let musicBus = null;
   let muted = false;
   let destroyed = false;
   let status = "stopped";
   let currentBpm = DEFAULT_BPM;
   let currentLevel = 0;
+  let currentRound = 1;
+  let phase = "play";
   let secondsPerBeat = 60 / currentBpm;
   let beatZeroAudio = 0;
   let beatZeroPerformance = 0;
@@ -337,14 +353,20 @@ export function createMusic() {
       const next = new Constructor();
       if (!next || typeof next.createGain !== "function") return null;
       const bus = next.createGain();
-      if (!bus || !callConnect(bus, next.destination)) return null;
+      const song = next.createGain();
+      if (!bus || !song || !callConnect(bus, next.destination) || !callConnect(song, bus)) return null;
       context = next;
       master = bus;
+      musicBus = song;
+      tag(master, "master");
+      tag(musicBus, "music-bus");
       setParam(master.gain, muted ? 0 : MASTER_LEVEL, contextSeconds(context) ?? 0);
+      setParam(musicBus.gain, muted ? 0 : songLevel(), contextSeconds(context) ?? 0);
       return context;
     } catch {
       context = null;
       master = null;
+      musicBus = null;
       return null;
     }
   };
@@ -357,6 +379,28 @@ export function createMusic() {
   };
 
   const desiredMaster = () => (muted || status === "paused" ? 0 : MASTER_LEVEL);
+
+  const phaseScale = () => {
+    switch (phase) {
+      case "cards":
+        return 0.56;
+      case "impact":
+        return 0.7;
+      case "opening":
+        return 0.84;
+      default:
+        return 1;
+    }
+  };
+
+  const songLevel = () => (muted || status === "paused" ? 0 : phaseScale());
+
+  const setSongBus = (at = audioNow() ?? 0) => {
+    if (!musicBus?.gain) return;
+    const value = clamp(songLevel(), 0, 1);
+    cancelParam(musicBus.gain, at);
+    if (!call(musicBus.gain, "setTargetAtTime", value, at, 0.035)) setParam(musicBus.gain, value, at);
+  };
 
   const removeVoice = (voice) => {
     if (!voice || voice.removed) return;
@@ -382,6 +426,22 @@ export function createMusic() {
     voices.clear();
   };
 
+  const cancelFutureMusic = () => {
+    const now = audioNow() ?? 0;
+    for (const voice of [...voices]) {
+      if (!voice.music || voice.startAt <= now + 0.018) continue;
+      voice.cancelled = true;
+      cancelParam(voice.envelope?.gain, now);
+      setParam(voice.envelope?.gain, 0, now);
+      try {
+        voice.source?.stop?.(voice.startAt + 0.006);
+      } catch {
+        // A source may already be ended or stopped by the browser.
+      }
+      removeVoice(voice);
+    }
+  };
+
   const makeFilter = (type, frequency, q, at) => {
     if (typeof context?.createBiquadFilter !== "function") return null;
     try {
@@ -394,6 +454,13 @@ export function createMusic() {
     } catch {
       return null;
     }
+  };
+
+  const phaseAllowsRole = (role) => {
+    if (phase === "play" || phase === "opening") return true;
+    // Card choice and impact keep the pulse and harmonic floor, but never
+    // replay a cue-like lead, answer, or flourish over the decision UI.
+    return !/^(?:melody|pluck|counter|spark|arp|round-|count-in|offbeat)/.test(String(role));
   };
 
   const scheduleTone = ({
@@ -410,10 +477,19 @@ export function createMusic() {
     filterType = "lowpass",
     q = 0.55,
     role = "tone",
+    music = true,
   }) => {
     if (!context || !master || !Number.isFinite(Number(time))) return false;
+    if (music && !phaseAllowsRole(role)) return false;
     const now = audioNow() ?? 0;
     const startAt = Number(time);
+    // The look-ahead window may contain a whole bar past a short exchange.
+    // Gate by the actual start beat here (rather than by bar) so every voice,
+    // including count-in, arpeggio, and tiny ornament offsets, obeys endBeat.
+    if (music && Number.isFinite(endBeat)) {
+      const startBeat = (startAt - beatZeroAudio) / secondsPerBeat;
+      if (!(startBeat < endBeat - EPSILON)) return false;
+    }
     if (startAt < now - 0.018) return false;
     const body = clamp(duration, 0.012, 6);
     const attackTime = clamp(attack, 0.001, Math.max(0.001, body * 0.45));
@@ -449,9 +525,9 @@ export function createMusic() {
         callConnect(oscillator, filterNode);
         callConnect(filterNode, envelope);
       } else callConnect(oscillator, envelope);
-      callConnect(envelope, master);
+      callConnect(envelope, music ? musicBus || master : master);
 
-      const voice = { source: oscillator, envelope, nodes: [oscillator, envelope], startAt, endAt, removed: false };
+      const voice = { source: oscillator, envelope, nodes: [oscillator, envelope], startAt, endAt, music, removed: false };
       if (filterNode) voice.nodes.splice(1, 0, filterNode);
       voices.add(voice);
       oscillator.onended = () => removeVoice(voice);
@@ -498,10 +574,16 @@ export function createMusic() {
     filter = 1800,
     q = 0.7,
     role = "noise",
+    music = true,
   }) => {
     if (!context || !master || !Number.isFinite(Number(time))) return false;
+    if (music && !phaseAllowsRole(role)) return false;
     const now = audioNow() ?? 0;
     const startAt = Number(time);
+    if (music && Number.isFinite(endBeat)) {
+      const startBeat = (startAt - beatZeroAudio) / secondsPerBeat;
+      if (!(startBeat < endBeat - EPSILON)) return false;
+    }
     if (startAt < now - 0.018) return false;
     let source;
     let envelope;
@@ -524,8 +606,8 @@ export function createMusic() {
         callConnect(source, filterNode);
         callConnect(filterNode, envelope);
       } else callConnect(source, envelope);
-      callConnect(envelope, master);
-      const voice = { source, envelope, nodes: [source, envelope], startAt, endAt, removed: false };
+      callConnect(envelope, music ? musicBus || master : master);
+      const voice = { source, envelope, nodes: [source, envelope], startAt, endAt, music, removed: false };
       if (filterNode) voice.nodes.splice(1, 0, filterNode);
       voices.add(voice);
       source.onended = () => removeVoice(voice);
@@ -601,7 +683,11 @@ export function createMusic() {
     if (!context || !master) return;
     const bar = ((barNumber % CHORDS.length) + CHORDS.length) % CHORDS.length;
     const chord = CHORDS[bar];
-    const arrangement = MOTIFS[currentLevel][bar];
+    // Keep the harmony grounded while rotating the four-bar melody on later
+    // exchanges.  This makes round two and three recognisably related, not
+    // merely louder copies of the opening phrase.
+    const motifBar = (bar + (currentRound - 1)) % MOTIFS[currentLevel].length;
+    const arrangement = MOTIFS[currentLevel][motifBar];
     const base = barStart;
     const level = currentLevel;
 
@@ -759,6 +845,38 @@ export function createMusic() {
       );
     }
 
+    if (currentRound === 2) {
+      // A warm answer on the last offbeat gives the middle exchange its own
+      // contour without disturbing the kick / snare grid.
+      scheduleTone({
+        time: beatTime(base + 3.25),
+        frequency: midi(chord.tones[2] + 12),
+        type: "sine",
+        level: 0.022,
+        attack: 0.012,
+        duration: 0.13,
+        release: 0.09,
+        sustain: 0.3,
+        filter: 2400,
+        role: "round-counter",
+      });
+    } else if (currentRound >= 3) {
+      // The last exchange gets a restrained high response; it is a colour
+      // change rather than another layer of constant eighth notes.
+      scheduleTone({
+        time: beatTime(base + 1.25),
+        frequency: midi(chord.tones[0] + 12),
+        type: "triangle",
+        level: 0.019,
+        attack: 0.008,
+        duration: 0.16,
+        release: 0.08,
+        sustain: 0.28,
+        filter: 2700,
+        role: "round-glint",
+      });
+    }
+
     // Kick, snare, and closed hat are present in every level.  Their small
     // level changes give the stages character without turning the loop into
     // a click track.
@@ -792,6 +910,7 @@ export function createMusic() {
     schedulerTimer = null;
     if (destroyed || status !== "playing" || !context) return;
     const current = position();
+    if (Number.isFinite(endBeat) && current >= endBeat - EPSILON) return;
     const ahead = current + LOOK_AHEAD_SECONDS / secondsPerBeat;
     while (nextBar < endBeat && nextBar <= ahead + EPSILON) {
       scheduleBar(nextBar, Math.round(nextBar / BAR_BEATS));
@@ -799,6 +918,9 @@ export function createMusic() {
       // A broken clock should never trap the UI in an infinite scheduler loop.
       if (nextBar > current + 512) break;
     }
+    // Once the final partial bar has entered the look-ahead queue there is no
+    // future work to poll.  The voices themselves clean up on ended/stop.
+    if (Number.isFinite(endBeat) && nextBar >= endBeat - EPSILON) return;
     if (status === "playing") {
       schedulerTimer = setTimeout(scheduleAhead, SCHEDULER_MS);
       schedulerTimer?.unref?.();
@@ -847,7 +969,7 @@ export function createMusic() {
     return (performanceSeconds() - beatZeroPerformance) / secondsPerBeat;
   };
 
-  const start = (bpm = DEFAULT_BPM, level = 0, lengthInBeats = Infinity) => {
+  const start = (bpm = DEFAULT_BPM, level = 0, lengthInBeats = Infinity, round = 1) => {
     if (destroyed) return false;
     // Starting always means a clean phrase.  This also makes retry/start
     // buttons safe if a previous scheduler was still in its look-ahead queue.
@@ -855,7 +977,9 @@ export function createMusic() {
     cancelVoices();
     currentBpm = clamp(finite(bpm, DEFAULT_BPM), MIN_BPM, MAX_BPM);
     currentLevel = normalLevel(level);
-    endBeat = lengthInBeats;
+    endBeat = Number.isFinite(Number(lengthInBeats)) ? Math.max(0, Number(lengthInBeats)) : Infinity;
+    currentRound = normalRound(round);
+    phase = "play";
     secondsPerBeat = 60 / currentBpm;
     pausedPosition = 0;
     status = "playing";
@@ -872,6 +996,7 @@ export function createMusic() {
     setClocksForStart();
     nextBar = 0;
     setMaster(desiredMaster());
+    setSongBus();
     scheduleAhead();
     return true;
   };
@@ -883,6 +1008,7 @@ export function createMusic() {
     clearScheduler();
     cancelVoices();
     setMaster(0);
+    setSongBus();
     return true;
   };
 
@@ -892,6 +1018,7 @@ export function createMusic() {
     setClocksForPosition(pausedPosition);
     nextBar = Math.max(0, Math.floor(Math.max(0, pausedPosition) / BAR_BEATS) * BAR_BEATS);
     setMaster(desiredMaster());
+    setSongBus();
     scheduleAhead();
     return true;
   };
@@ -903,6 +1030,7 @@ export function createMusic() {
     status = "stopped";
     pausedPosition = 0;
     setMaster(desiredMaster());
+    setSongBus();
     return true;
   };
 
@@ -912,6 +1040,7 @@ export function createMusic() {
     const next = ensureContext();
     if (!next) return false;
     setMaster(desiredMaster());
+    setSongBus();
     try {
       const result = next.resume?.();
       result?.catch?.(() => {});
@@ -927,9 +1056,30 @@ export function createMusic() {
     return true;
   };
 
+  const setPhase = (nextPhase = "play", round = currentRound) => {
+    if (destroyed) return false;
+    const normalized = typeof nextPhase === "string" ? nextPhase.toLowerCase() : "";
+    if (!["play", "opening", "cards", "impact"].includes(normalized)) return false;
+    const changed = normalized !== phase || normalRound(round) !== currentRound;
+    phase = normalized;
+    currentRound = normalRound(round);
+    setSongBus();
+    if (changed && status === "playing") {
+      // Keep the same beat zero and only replace notes that were queued in
+      // the old phase. The next scheduler pass fills the current bar with a
+      // lighter card/impact layer or the new round's lead.
+      const current = position();
+      cancelFutureMusic();
+      nextBar = Math.max(0, Math.floor(Math.max(0, current) / BAR_BEATS) * BAR_BEATS);
+      scheduleAhead();
+    }
+    return true;
+  };
+
   const setMuted = (value) => {
     muted = Boolean(value);
     setMaster(desiredMaster());
+    setSongBus();
     return muted;
   };
 
@@ -947,14 +1097,15 @@ export function createMusic() {
           time: now + clamp(note.delay, 0, 0.8),
           frequency: midi(note.note),
           frequencyEnd: midi(note.end ?? note.note),
-          type: key === "miss" || key === "retry" ? "triangle" : "sine",
+          type: ["miss", "retry", "block"].includes(key) ? "triangle" : "sine",
           level: note.level,
           attack: key === "focus" ? 0.018 : 0.003,
           duration: note.duration,
           release: key === "win" ? 0.08 : 0.055,
           sustain: 0.42,
-          filter: key === "number" || key === "flip" ? 3100 : 2400,
+          filter: key === "number" || key === "flip" || key === "steal" ? 3100 : 2400,
           role: "fx-" + key,
+          music: false,
         }) || played;
     }
     return played;
@@ -965,6 +1116,7 @@ export function createMusic() {
     stop();
     destroyed = true;
     clearScheduler();
+    disconnect(musicBus);
     disconnect(master);
     try {
       context?.close?.()?.catch?.(() => {});
@@ -973,6 +1125,7 @@ export function createMusic() {
     }
     context = null;
     master = null;
+    musicBus = null;
     noiseBuffers.clear();
     return true;
   };
@@ -985,6 +1138,7 @@ export function createMusic() {
     resume,
     stop,
     setMuted,
+    setPhase,
     fx,
     destroy,
   };

@@ -6,274 +6,233 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 
-import { STAGES, makeChart, RhythmGame } from "../experiments/nen-flow/engine.js";
+import { STAGES, makeChart, replayPhrase, RhythmGame } from "../experiments/nen-flow/engine.js";
 
+const ROUNDS = 3;
+const EPSILON = 1e-9;
+const MISS_EPSILON = 1e-5;
 const ACTIONS = new Set(["attack", "guard", "focus", "ten", "number"]);
-const ORDINARY_ACTIONS = new Set(["attack", "guard", "focus", "ten"]);
+const ORDINARY = new Set(["attack", "guard", "focus", "ten"]);
+const biskyIndex = STAGES.findIndex((stage) => stage.id === "bisky");
+const hisokaIndex = STAGES.findIndex((stage) => stage.id === "hisoka");
+const genthruIndex = STAGES.findIndex((stage) => stage.id === "genthru");
 
-function firstNumber(chart) {
-  const numberIndex = chart.findIndex((note) => note.action === "number");
-  assert.ok(numberIndex >= 1, "a number note needs a preceding focus note");
-  const number = chart[numberIndex];
-  const focus = chart[numberIndex - 1];
-  assert.equal(focus.action, "focus");
-  assert.equal(focus.sign, true);
-  return { focus, focusIndex: numberIndex - 1, number, numberIndex };
+function ordinary(chart) {
+  return chart.filter((note) => ORDINARY.has(note.action));
 }
 
-function firstOrdinary(chart) {
-  const index = chart.findIndex((note) => ORDINARY_ACTIONS.has(note.action));
-  assert.ok(index >= 0, "chart should contain an ordinary note");
-  return { index, note: chart[index] };
+function wrongDigit(note) {
+  return String(note.digit === 1 ? 2 : 1);
 }
 
-function gameAt(game, index, offset = 0) {
-  const note = game.chart[index];
-  assert.ok(note, `chart should contain note ${index}`);
-  game.advance(note.beat + offset);
-  assert.equal(game.index, index);
-  assert.deepEqual(game.current, note);
-  return note;
-}
-
-function playChart(level, seed, { answerNumbers = true } = {}) {
-  const game = new RhythmGame(level, seed);
-  let guard = 0;
-  while (!game.done) {
-    assert.ok(++guard <= game.chart.length * 3, "playback should settle each chart note");
-    const note = game.current;
-    assert.ok(note, "a live game should expose its next note");
-    if (note.action === "number") {
-      if (answerNumbers) game.press(String(note.digit), note.beat - 0.2);
-      else game.advance(note.beat + 0.7);
-    } else {
-      game.press(note.action, note.beat);
-    }
+function finishBonus(game, mode = "wrong") {
+  const note = game.current;
+  assert.equal(note?.action, "number");
+  if (!game.reading) {
+    game.advance(note.closes + MISS_EPSILON);
+    return null;
   }
+  const key = mode === "correct" ? String(note.digit) : wrongDigit(note);
+  return game.press(key, note.beat);
+}
+
+function runOutcomes(level, seed, outcomes, round = 1, bonusMode = "wrong") {
+  const game = new RhythmGame(level, seed, round);
+  let ordinaryIndex = 0;
+  while (!game.done && ordinaryIndex < outcomes.length) {
+    const note = game.current;
+    if (note.action === "number") {
+      finishBonus(game, bonusMode);
+      continue;
+    }
+    const outcome = outcomes[ordinaryIndex++];
+    if (outcome === "hit") assert.ok(game.press(note.action, note.beat));
+    else game.advance(note.closes + MISS_EPSILON);
+  }
+  assert.equal(ordinaryIndex, outcomes.length);
+  assert.equal(game.done, true, "the supplied hit/miss sequence should decide the phrase");
   return game;
 }
 
-test("STAGES exposes three playable BPM stages with ordinary-hit thresholds", () => {
-  assert.equal(STAGES.length, 3);
-  for (const stage of STAGES) {
-    assert.ok(stage && typeof stage === "object");
-    assert.ok(Number.isFinite(stage.bpm) && stage.bpm > 0, "stage bpm should be positive");
-    assert.ok(Number.isInteger(stage.need) && stage.need > 0, "stage need should be a positive integer");
-  }
-});
+function assertDynamicEnd(game) {
+  assert.ok(game.done);
+  assert.equal(game.endBeat, Math.ceil(game.last.at) + 2);
+  assert.equal(game.total, game.hits + game.misses);
+  assert.equal(game.total, game.results.filter((result) => result.note.action !== "number").length);
+}
 
-test("makeChart is deterministic and emits ordered, labelled beat notes", () => {
-  const chart = makeChart(0, 12345);
-  assert.ok(chart.length >= 2);
-  assert.deepEqual(chart, makeChart(0, 12345));
-  assert.notDeepEqual(chart, makeChart(0, 24680));
-
-  let previousBeat = 3;
-  for (const note of chart) {
-    assert.ok(note && typeof note === "object");
-    assert.ok(Number.isInteger(note.beat) && note.beat >= 4);
-    assert.ok(note.beat > previousBeat, "beats should be strictly increasing");
-    assert.ok(ACTIONS.has(note.action), `unknown action ${note.action}`);
-    assert.equal(typeof note.label, "string");
-    assert.ok(note.label.length > 0, "every note should have a visible label");
-    previousBeat = note.beat;
-  }
-});
-
-test("level zero contains only ordinary actions and at least two signed number groups", () => {
-  const chart = makeChart(0, 12345);
-  const numbers = chart.filter((note) => note.action === "number");
-  assert.ok(numbers.length >= 2);
-
-  for (const note of chart) assert.ok(new Set(["attack", "guard", "focus", "number"]).has(note.action));
-  for (const number of numbers) {
-    const index = chart.indexOf(number);
-    assert.equal(chart[index - 1]?.action, "focus");
-    assert.equal(chart[index - 1]?.sign, true);
-    assert.ok([1, 2, 3].includes(number.digit));
-  }
-});
-
-test("higher levels add ten and contain no number notes; the final level names a pinch of gunpowder", () => {
-  for (const level of [1, 2]) {
-    const chart = makeChart(level, 12345);
-    assert.equal(
-      chart.some((note) => note.action === "ten"),
-      true,
-    );
-    assert.equal(
-      chart.some((note) => note.action === "number"),
-      false,
-    );
-  }
-
-  assert.equal(
-    makeChart(2, 12345).some((note) => note.label.includes("一撮火药")),
-    true,
+test("the shared domain has 13 named opponents and dynamic stance thresholds", () => {
+  assert.equal(STAGES.length, 13);
+  assert.equal(new Set(STAGES.map((stage) => stage.id)).size, 13);
+  assert.equal(new Set(STAGES.map((stage) => stage.person)).size, 13);
+  assert.equal(STAGES[biskyIndex].need, 4);
+  assert.equal(STAGES[biskyIndex].limit, 4);
+  assert.equal(STAGES[hisokaIndex].need, 5);
+  assert.equal(STAGES[hisokaIndex].limit, 3);
+  assert.ok(
+    STAGES.filter((stage) => stage.band === 0 && stage.id !== "bisky").every(
+      (stage) => stage.need === 4 && stage.limit === 3,
+    ),
+    "early opponents should break at four hits or three misses",
   );
+  for (const stage of STAGES) assert.equal(stage.count, stage.need + stage.limit - 1);
 });
 
-test("RhythmGame exposes the chart cursor, score counters, and empty result state", () => {
-  const game = new RhythmGame(0, 12345);
-  assert.deepEqual(game.chart, makeChart(0, 12345));
-  assert.equal(game.index, 0);
-  assert.deepEqual(game.current, game.chart[0]);
-  assert.equal(game.hits, 0);
-  assert.equal(game.combo, 0);
-  assert.equal(game.bestCombo, 0);
-  assert.equal(game.perfect, 0);
-  assert.equal(game.numbers, 0);
-  assert.equal(game.passed, false);
-  assert.equal(game.done, false);
-  assert.deepEqual(game.results, []);
+test("charts are deterministic, leave room for exactly the maximum ordinary cues, and share home labels/icons", () => {
+  for (let level = 0; level < STAGES.length; level++) {
+    const stage = STAGES[level];
+    for (let round = 1; round <= ROUNDS; round++) {
+      const chart = makeChart(level, 20261217, round);
+      assert.deepEqual(chart, makeChart(level, 20261217, round));
+      const moves = ordinary(chart);
+      assert.equal(moves.length, stage.count);
+      assert.ok(moves.length <= stage.need + stage.limit - 1);
+
+      let previousBeat = 3;
+      let previousMove = null;
+      for (const note of chart) {
+        assert.ok(ACTIONS.has(note.action));
+        assert.ok(Number.isInteger(note.beat) && note.beat >= 4);
+        assert.ok(note.beat > previousBeat);
+        assert.equal(typeof note.label, "string");
+        assert.ok(note.label.length > 0);
+        if (ORDINARY.has(note.action)) {
+          if (previousMove) assert.ok(note.beat - previousMove.beat >= 4, "ordinary cues cannot overlap");
+          assert.ok(Number.isFinite(note.opens) && Number.isFinite(note.closes));
+          assert.ok(note.opens < note.beat && note.beat < note.closes);
+          assert.ok(
+            Object.values(stage.calls).some(([label, icon]) => label === note.label && icon === note.icon),
+            "chart art should use the same call mapping shown at home",
+          );
+          if (previousMove) assert.ok(previousMove.closes < note.opens, "ordinary windows must not overlap");
+          previousMove = note;
+        }
+        previousBeat = note.beat;
+      }
+
+      assert.equal(chart.filter((note) => note.action === "number").length, level === biskyIndex ? 1 : 0);
+    }
+  }
 });
 
-test("exact ordinary input is perfect, while input one fifth of a beat early is good", () => {
-  const chart = makeChart(0, 12345);
-  const { index, note } = firstOrdinary(chart);
-
-  const perfectGame = new RhythmGame(0, 12345);
-  gameAt(perfectGame, index);
-  perfectGame.press(note.action, note.beat);
-  assert.equal(perfectGame.hits, 1);
-  assert.equal(perfectGame.combo, 1);
-  assert.equal(perfectGame.bestCombo, 1);
-  assert.equal(perfectGame.perfect, 1);
-  assert.equal(perfectGame.results.length, index + 1);
-  assert.equal(perfectGame.index, index + 1);
-
-  const goodGame = new RhythmGame(0, 12345);
-  gameAt(goodGame, index, -0.21);
-  goodGame.press(note.action, note.beat - 0.21);
-  assert.equal(goodGame.hits, 1);
-  assert.equal(goodGame.combo, 1);
-  assert.equal(goodGame.perfect, 0);
-  assert.equal(goodGame.results.length, index + 1);
+test("Bisky's bonus question follows a signed focus and arrives before the earliest possible ending", () => {
+  const stage = STAGES[biskyIndex];
+  for (let round = 1; round <= ROUNDS; round++) {
+    const chart = makeChart(biskyIndex, 9137, round);
+    const numberIndex = chart.findIndex((note) => note.action === "number");
+    assert.ok(numberIndex > 0);
+    assert.equal(chart[numberIndex - 1].action, "focus");
+    assert.equal(chart[numberIndex - 1].sign, true);
+    assert.ok([1, 2, 3].includes(chart[numberIndex].digit));
+    assert.ok(ordinary(chart.slice(0, numberIndex)).length < stage.need);
+  }
 });
 
-test("an early ordinary press is harmless, and a wrong in-window key settles once", () => {
-  const chart = makeChart(0, 12345);
-  const { index, note } = firstOrdinary(chart);
-  const early = new RhythmGame(0, 12345);
-  gameAt(early, index, -0.5);
-  early.press(note.action, note.beat - 0.5);
-  assert.equal(early.index, index);
-  assert.equal(early.results.length, index);
-  assert.equal(early.hits, 0);
-  early.press(note.action, note.beat);
-  assert.equal(early.hits, 1, "the same note remains playable after an early press");
-
-  const wrong = new RhythmGame(0, 12345);
-  gameAt(wrong, index);
-  const wrongKey = [...ORDINARY_ACTIONS].find((action) => action !== note.action);
-  wrong.press(wrongKey, note.beat);
-  assert.equal(wrong.hits, 0);
-  assert.equal(wrong.combo, 0);
-  assert.equal(wrong.results.length, index + 1);
-  wrong.press(wrongKey, note.beat);
-  wrong.press(note.action, note.beat);
-  assert.equal(wrong.results.length, index + 1, "a note settles at most once");
-  assert.equal(wrong.hits, 0);
+test("actual response windows are 3100 ms for Bisky, 2800 ms for Hisoka, and at least 2650 ms for Genthru", () => {
+  const expected = new Map([
+    [biskyIndex, 3100],
+    [hisokaIndex, 2800],
+  ]);
+  for (const [level, minimum] of [
+    [biskyIndex, 3100],
+    [hisokaIndex, 2800],
+    [genthruIndex, 2650],
+  ]) {
+    const stage = STAGES[level];
+    const note = ordinary(makeChart(level, 41, 1))[0];
+    const availableMs = ((note.closes - note.opens) * 60000) / stage.bpm;
+    if (expected.has(level)) assert.ok(Math.abs(availableMs - expected.get(level)) < 1);
+    else assert.ok(availableMs >= minimum - 1e-6);
+  }
 });
 
-test("advance respects the stage window, has timed out by +0.65 beats, and cannot rewind", () => {
-  const game = new RhythmGame(0, 12345);
-  const { index, note } = firstOrdinary(game.chart);
-  gameAt(game, index, STAGES[0].window);
-  assert.equal(game.results.length, index);
+test("both window boundaries accept a key within epsilon, while an earlier key is harmless", () => {
+  for (const level of [biskyIndex, hisokaIndex, genthruIndex]) {
+    const first = ordinary(makeChart(level, 41, 1))[0];
+    const early = new RhythmGame(level, 41, 1);
+    assert.equal(early.press(first.action, first.opens - EPSILON).ok, true);
 
-  game.advance(note.beat + STAGES[0].window + 0.001);
-  assert.equal(game.results.length, index + 1);
-  assert.equal(game.index, index + 1);
-  const settled = { index: game.index, resultCount: game.results.length };
+    const late = new RhythmGame(level, 41, 1);
+    assert.equal(late.press(first.action, first.closes + EPSILON).ok, true);
 
-  game.advance(note.beat + 0.65);
-  game.advance(note.beat - 0.1);
-  assert.deepEqual({ index: game.index, resultCount: game.results.length }, settled);
-
-  game.advance(game.chart.at(-1).beat + 0.7);
-  assert.equal(game.done, true);
-  assert.equal(game.passed, false);
-  assert.equal(game.hits, 0);
+    const tooEarly = new RhythmGame(level, 41, 1);
+    assert.equal(tooEarly.press(first.action, first.opens - 0.0001), null);
+    assert.equal(tooEarly.index, 0);
+  }
 });
 
-test("a correct full chart passes every stage, counts only ordinary hits, and records one result per note", () => {
-  for (const level of [0, 1, 2]) {
-    const game = playChart(level, 24680);
-    const ordinaryCount = game.chart.filter((note) => note.action !== "number").length;
-    const numberCount = game.chart.filter((note) => note.action === "number").length;
-    assert.equal(game.done, true);
+test("uninterrupted success ends as soon as need hits are reached", () => {
+  for (let level = 0; level < STAGES.length; level++) {
+    const stage = STAGES[level];
+    const game = runOutcomes(level, 24680, Array(stage.need).fill("hit"), 1, "correct");
     assert.equal(game.passed, true);
-    assert.equal(game.hits, ordinaryCount);
-    assert.equal(game.numbers, numberCount);
-    assert.equal(game.results.length, game.chart.length);
-    assert.equal(game.index, game.chart.length);
-    assert.equal(game.current, null);
-    assert.equal(game.combo, ordinaryCount);
-    assert.equal(game.bestCombo, ordinaryCount);
-    assert.ok(game.perfect >= ordinaryCount);
-    assert.ok(game.hits >= STAGES[level].need);
+    assert.equal(game.hits, stage.need);
+    assert.equal(game.misses, 0);
+    assert.equal(game.total, stage.need);
+    assert.ok(game.total < stage.count, "success should finish before consuming the maximum chart");
+    assertDynamicEnd(game);
   }
 });
 
-test("wrong or missed number answers never change ordinary hit, combo, or pass state", () => {
-  const seed = 97531;
-  const chart = makeChart(0, seed);
-  const { focus, number, numberIndex } = firstNumber(chart);
-  const wrongDigit = String(number.digit === 1 ? 2 : 1);
-
-  const wrong = new RhythmGame(0, seed);
-  gameAt(wrong, numberIndex - 1, 0);
-  wrong.press("focus", focus.beat);
-  const afterFocus = { hits: wrong.hits, combo: wrong.combo, numbers: wrong.numbers };
-  wrong.press(wrongDigit, number.beat - 0.2);
-  assert.deepEqual({ hits: wrong.hits, combo: wrong.combo, numbers: wrong.numbers }, afterFocus);
-  wrong.advance(number.beat + 0.7);
-  assert.deepEqual({ hits: wrong.hits, combo: wrong.combo, numbers: wrong.numbers }, afterFocus);
-
-  const missed = playChart(0, seed, { answerNumbers: false });
-  const ordinaryCount = missed.chart.filter((note) => note.action !== "number").length;
-  assert.equal(missed.numbers, 0);
-  assert.equal(missed.hits, ordinaryCount);
-  assert.equal(missed.passed, true);
-  assert.equal(missed.combo, ordinaryCount);
-});
-
-test("number input is gated until its signed focus succeeds, then accepts a slightly early answer", () => {
-  const seed = 13579;
-  const chart = makeChart(0, seed);
-  const { focus, number, focusIndex, numberIndex } = firstNumber(chart);
-  const game = new RhythmGame(0, seed);
-  gameAt(game, focusIndex);
-
-  const beforeFocus = { index: game.index, results: game.results.length, numbers: game.numbers };
-  game.press(String(number.digit), focus.beat - 0.05);
-  assert.deepEqual({ index: game.index, results: game.results.length, numbers: game.numbers }, beforeFocus);
-
-  game.press("focus", focus.beat);
-  assert.equal(game.index, numberIndex);
-  const afterFocus = { hits: game.hits, combo: game.combo, numbers: game.numbers };
-  game.press(String(number.digit), number.beat - 0.2);
-  assert.equal(game.numbers, afterFocus.numbers + 1);
-  assert.equal(game.hits, afterFocus.hits, "number answers are not ordinary hits");
-  assert.equal(game.combo, afterFocus.combo, "number answers do not break a combo");
-});
-
-test("ten is a normal playable action on both higher levels", () => {
-  for (const level of [1, 2]) {
-    const game = new RhythmGame(level, 86420);
-    const { index } = firstOrdinary(game.chart);
-    const tenIndex = game.chart.findIndex((note) => note.action === "ten");
-    assert.ok(tenIndex >= 0);
-    const ten = game.chart[tenIndex];
-    gameAt(game, tenIndex);
-    assert.equal(game.current.action, "ten");
-    game.press("ten", ten.beat);
-    assert.equal(game.hits, 1);
-    assert.equal(game.combo, 1);
-    assert.equal(game.results.length, tenIndex + 1);
-    assert.ok(index >= 0);
+test("all misses fail at limit without subtracting hits or counting the bonus question", () => {
+  for (const level of [biskyIndex, 1, hisokaIndex, genthruIndex]) {
+    const stage = STAGES[level];
+    const game = runOutcomes(level, 97531, Array(stage.limit).fill("miss"));
+    assert.equal(game.passed, false);
+    assert.equal(game.hits, 0);
+    assert.equal(game.misses, stage.limit);
+    assert.equal(game.numbers, 0);
+    assertDynamicEnd(game);
   }
+});
+
+test("mixed hit/miss sequences decide on the last possible ordinary cue", () => {
+  for (const level of [biskyIndex, 1, hisokaIndex]) {
+    const stage = STAGES[level];
+    const pass = runOutcomes(level, 376, [
+      ...Array(stage.limit - 1).fill("miss"),
+      ...Array(stage.need).fill("hit"),
+    ]);
+    assert.equal(pass.hits, stage.need);
+    assert.equal(pass.misses, stage.limit - 1);
+    assert.equal(pass.passed, true);
+    assert.equal(pass.total, stage.count);
+    assertDynamicEnd(pass);
+
+    const fail = runOutcomes(level, 377, [
+      ...Array(stage.need - 1).fill("hit"),
+      ...Array(stage.limit).fill("miss"),
+    ]);
+    assert.equal(fail.hits, stage.need - 1);
+    assert.equal(fail.misses, stage.limit);
+    assert.equal(fail.passed, false);
+    assert.equal(fail.total, stage.count);
+    assertDynamicEnd(fail);
+  }
+});
+
+test("a wrong Bisky number answer is only a bonus miss and cannot change the stance result", () => {
+  const wrong = runOutcomes(biskyIndex, 627, Array(STAGES[biskyIndex].need).fill("hit"), 1, "wrong");
+  const correct = runOutcomes(biskyIndex, 627, Array(STAGES[biskyIndex].need).fill("hit"), 1, "correct");
+  assert.equal(wrong.hits, correct.hits);
+  assert.equal(wrong.misses, correct.misses);
+  assert.equal(wrong.passed, correct.passed);
+  assert.equal(wrong.numbers, 0);
+  assert.equal(correct.numbers, 1);
+});
+
+test("replayPhrase recomputes valid taps and rejects any tap after the decisive result", () => {
+  const outcomes = [
+    ...Array(STAGES[biskyIndex].limit - 1).fill("miss"),
+    ...Array(STAGES[biskyIndex].need).fill("hit"),
+  ];
+  const source = runOutcomes(biskyIndex, 13579, outcomes, 1, "wrong");
+  const replay = replayPhrase(new RhythmGame(biskyIndex, 13579, 1), source.taps);
+  assert.deepEqual(replay, source.score);
+
+  const afterDecisive = [...source.taps, { key: source.chart[0].action, at: source.last.at + 0.1 }];
+  assert.equal(replayPhrase(new RhythmGame(biskyIndex, 13579, 1), afterDecisive), null);
+  assert.equal(replayPhrase(new RhythmGame(biskyIndex, 13579, 1), [{ key: "not-a-key", at: 4 }]), null);
 });
 
 test("standalone build inlines code, styles, WebP art and fonts", (t) => {
@@ -292,68 +251,16 @@ test("standalone build inlines code, styles, WebP art and fonts", (t) => {
   }
 });
 
-test("each lesson shuffles 1, 2 and 3 without changing its musical cues", () => {
-  const permutations = new Set();
-  const beats = new Set();
-  for (let i = 0; i < 100; i++) {
-    const chart = makeChart(0, i * 16069);
-    beats.add(chart.map((n) => n.action + n.beat).join(" "));
-    const digits = chart.filter((n) => n.action === "number").map((n) => n.digit);
-    permutations.add(digits.join(""));
-    assert.deepEqual(digits.sort(), [1, 2, 3]);
-  }
-  assert.equal(permutations.size, 6);
-  assert.equal(beats.size, 1);
-});
-
-test("a missed or wrong focus never reveals a number, even with a guessed digit", () => {
-  for (const tap of [null, "guard"]) {
-    const game = new RhythmGame(0, 627);
-    const { focus, number } = firstNumber(game.chart);
-    if (tap) game.press(tap, focus.beat);
-    game.advance(focus.beat + 0.6);
-    assert.equal(game.reading, false);
-    assert.equal(game.open, false);
-    assert.equal(game.press(String(number.digit), number.beat), null);
-    assert.equal(game.numbers, 0);
-    game.advance(number.beat + 0.6);
-    assert.equal(game.last.grade, "skip");
-    assert.equal(game.current.action, "guard");
-    assert.equal(game.press("guard", game.current.beat).grade, "perfect");
-  }
-});
-
-test("the illuminated window counts both edges once, then closes for the next note", () => {
-  for (const [level, stage] of STAGES.entries()) {
-    for (const side of [-1, 1]) {
-      const g = new RhythmGame(level, 41);
-      const note = g.current;
-      g.advance(note.beat - stage.window - 0.0001);
-      assert.equal(g.open, false);
-      const at = note.beat + side * stage.window;
-      g.advance(at);
-      assert.equal(g.open, true);
-      assert.equal(g.press(note.action, at).grade, "good");
-      assert.equal(g.press(note.action, at), null);
-      assert.equal(g.index, 1);
-      assert.equal(g.open, false);
-    }
-  }
-});
-
-test("the clear threshold only counts ordinary hits and requires finishing the chart", () => {
-  for (const [level, stage] of STAGES.entries()) {
-    for (const target of [stage.need, stage.need - 1]) {
-      const g = new RhythmGame(level, 376);
-      for (const n of g.chart) {
-        if (g.hits === target) break;
-        if (n.action !== "number") g.press(n.action, n.beat);
-      }
-      assert.equal(g.passed, false);
-      g.advance(g.endBeat);
-      assert.equal(g.hits, target);
-      assert.equal(g.passed, target === stage.need);
-      assert.equal(g.results.length, g.chart.length);
-    }
-  }
+test("missing the raised palm removes the unused finger prompt without delaying or shortening the next tell", () => {
+  const g = new RhythmGame(0, 123, 1);
+  while (!g.current.sign) g.press(g.current.action, g.current.beat);
+  const palm = g.current;
+  g.press("guard", palm.beat);
+  assert.equal(g.misses, 1);
+  assert.equal(g.reading, false);
+  assert.notEqual(g.current.action, "number");
+  assert.equal(g.current.beat - palm.beat, 4);
+  assert.ok(Math.abs(((g.current.closes - g.current.opens) * 60000) / g.stage.bpm - 3100) < 0.01);
+  while (!g.done) g.press(g.current.action, g.current.beat);
+  assert.deepEqual(replayPhrase(new RhythmGame(0, 123, 1), g.taps), g.score);
 });

@@ -437,6 +437,7 @@ function duelSpellContext({ bookState, collection, catalog, catalogById, coins, 
 function refreshOpeningBattleForDuelCtx(pendingBattle, bookState, freshCtx) {
   if (
     !pendingBattle ||
+    pendingBattle.rhythm ||
     pendingBattle.tutorial ||
     pendingBattle.turn !== 1 ||
     (pendingBattle.flags?.castsThisTurn || 0) !== 0
@@ -2315,7 +2316,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         throw ruleError("INVALID_PRESET", "无效的 Book! 配置页", 400);
       }
       if (pendingBattle) {
-        if (pendingBattle.tutorial || pendingBattle.turn > 1 || (pendingBattle.flags?.castsThisTurn || 0) > 0) {
+        if (pendingBattle.rhythm || pendingBattle.tutorial || pendingBattle.turn > 1 || (pendingBattle.flags?.castsThisTurn || 0) > 0) {
           throw ruleError("DUEL_PRESET_LOCKED", "对决已开始出牌，无法更换出战页", 409);
         }
         pendingBattle.duelPresetId = pid;
@@ -2349,8 +2350,13 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       const duelSctx = duelSpellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
       const res = battleAction(bookState, {
         kind: input.kind,
+        battleId: input.battleId,
+        turn: input.turn,
+        taps: input.taps,
+        choice: input.choice,
         spellId: input.spellId,
-        targetPouchIndex: typeof input.targetPouchIndex === "number" ? input.targetPouchIndex : null,
+        targetPouchIndex: input.kind === "rhythm_use" || typeof input.targetPouchIndex === "number"
+          ? input.targetPouchIndex : null,
       }, duelSctx);
       mergeInto(total, res.delta);
       if (res.delta?.accompanyBonus > 0) {
@@ -2785,6 +2791,7 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
   const pendingBattle = bookState.adventure?.battle;
   if (
     pendingBattle &&
+    !pendingBattle.rhythm &&
     !pendingBattle.tutorial &&
     pendingBattle.turn === 1 &&
     (pendingBattle.flags?.castsThisTurn || 0) === 0

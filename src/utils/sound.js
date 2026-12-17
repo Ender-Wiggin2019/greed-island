@@ -473,6 +473,21 @@ function stopBgmLoop() {
   }
 }
 
+// A rhythm battle has a separate, tempo-locked score. Keep the island
+// loop at its current offset and preserve the player's audio preferences.
+let scoreOwners = 0;
+export function suspendIslandMusic() {
+  scoreOwners += 1;
+  syncBgmState();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    scoreOwners -= 1;
+    syncBgmState();
+  };
+}
+
 function syncBgmState() {
   if (typeof window === "undefined") return;
   if (!bgmState.visibilityBound && typeof document !== "undefined") {
@@ -482,7 +497,7 @@ function syncBgmState() {
       else syncBgmState();
     });
   }
-  if (muted || musicMuted || (typeof document !== "undefined" && document.hidden)) {
+  if (scoreOwners || muted || musicMuted || (typeof document !== "undefined" && document.hidden)) {
     stopBgmLoop();
     return;
   }

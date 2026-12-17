@@ -1,3 +1,4 @@
+import { completeExchange, prepareRhythm, rhythmView, THREATS } from "./domain/rhythm-battle.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 
 /* v4 spells / battles / events / relics (docs/gameplay-v4.md §7).
@@ -669,8 +670,18 @@ const MAX_ALERT = 3;
 const WALLET_STEAL_PCT = 0.1;
 const WALLET_STEAL_CAP = 30;
 
-/** 11 NPCs; tier is hidden from the UI. intents = weights per action kind. */
+/** Eleven existing opponents plus two practice-only instructors. */
 export const NPCS = Object.freeze({
+  bisky: Object.freeze({
+    id: "bisky", name: "比司吉", title: "念的导师", tier: 1, personality: "mentor",
+    portraitKey: "npc-bisky", greet: "小杰、奇犽，先接住我的拳！",
+    intents: { steal: 1 }, leaveAtCards: 0, leaveChance: 0, tutorialOnly: true,
+  }),
+  hisoka: Object.freeze({
+    id: "hisoka", name: "西索", title: "魔术师", tier: 2, personality: "tricky",
+    portraitKey: "npc-hisoka", greet: "你看见藏在牌后的念线了吗？",
+    intents: { steal: 2, rob: 1 }, leaveAtCards: 0, leaveChance: 0, tutorialOnly: true,
+  }),
   pickpocket: Object.freeze({
     id: "pickpocket", name: "河滩扒手", title: "专挑新手的扒手", tier: 1, personality: "greedy",
     portraitKey: "npc-pickpocket", greet: "哟，新来的？口袋挺鼓啊。",
@@ -790,6 +801,7 @@ function ensureBattleFields(state) {
 }
 
 function battleModsOf(state, ctx) {
+  if (state?.rhythm && state.mods) return { ...DEFAULT_BATTLE_MODS, ...state.mods };
   const src = ctx?.battleMods && typeof ctx.battleMods === "object" ? ctx.battleMods : state?.mods || {};
   return { ...DEFAULT_BATTLE_MODS, ...src };
 }
@@ -1460,7 +1472,7 @@ function deflect(state, kind, count, delta, random, say, { wasCharged = false } 
   return null;
 }
 
-function npcHostile(state, kind, mods, ctx, delta, random, say) {
+function npcHostile(state, kind, mods, ctx, delta, random, say, reaction = null) {
   const npc = NPCS[state.npcId];
   const charged = !!state.npc.charged;
   state.npc.charged = false;
@@ -1481,6 +1493,9 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
     if (mods.reflectOnBlock) return deflect(state, kind, count, delta, random, say, { wasCharged: charged });
     return null;
   };
+  // A veil played in direct response to theft covers this one strike.
+  // Passive veils and the classic two-turn spell keep their usual odds.
+  if (reaction === "1025" && (kind === "steal" || kind === "rob")) return block("暗幕");
   if (p.wall > 0) { p.wall -= 1; return block("防壁"); }
   if (p.shields > 0) { p.shields -= 1; return block("念甲防盾"); }
   if (p.holyWater > 0) { p.holyWater -= 1; return block("圣水"); }
@@ -1513,6 +1528,7 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
         : "黑暗翡翠把凶弹转嫁回他身上，对手当场震晕！");
       return null;
     }
+    if (state.rhythm) state.rhythm.damage += 1;
     for (let i = 0; i < count; i += 1) {
       if (state.loot.cards.length > 0) {
         const idx = state.npc.aimed ? bestIndex(state.loot.cards) : Math.floor(random() * state.loot.cards.length);
@@ -1553,6 +1569,7 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
     say("sys", "影武者替你挨了这一下，什么也没丢。");
     return null;
   }
+  if (state.rhythm) state.rhythm.damage += 1;
   const walletNow = walletOf(ctx, delta) ?? 0;
   const budget = { left: Math.min(WALLET_STEAL_CAP, Math.floor(walletNow * WALLET_STEAL_PCT)) };
   let robbed = 0;
@@ -1706,7 +1723,7 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
   if (!adv.met.includes(state.npcId)) adv.met.push(state.npcId);
   adv.lastNpc = state.npcId;
   adv.battle = null;
-  const text = RESULT_TEXT[result](npc);
+  const text = state.rhythm && result === "lost_loot" ? "两次失守，本场战利品落在了对手手里。" : RESULT_TEXT[result](npc);
   say("sys", text);
   appendText(delta, text);
   return {
@@ -1715,8 +1732,100 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
   };
 }
 
+// A rhythm exchange has exactly one actor. A successful phrase cancels
+// the NPC response. A failed phrase grants only a reaction to that attack.
+// Reuse the normal inventory, armory, pouch, deflection and settlement paths.
+function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines, say) {
+  const now = nowOf(ctx);
+  const choice = prepareRhythm(state, action, {
+    now,
+    random,
+    mods,
+    count: (id) => spellCount(bookState, ctx, id),
+    activeArmory: ctx.activeArmory,
+    duelPresetName: ctx.duelPresetName,
+  });
+  const next = () => ({ log: lines, ended: false, delta, battle: battleView(state, ctx) });
+  if (!choice) return next();
+  const { offense, sid, enemy, protection } = choice;
+  const round = state.rhythm;
+  const before = [...state.loot.cards];
+  const coinsBefore = state.loot.coins;
+  const deflects = state.tally.deflects;
+  const hits = round.damage;
+  let ended = null;
+  if (sid) {
+    let free = false;
+    if (!state.flags.freeRolled && mods.firstSpellFreeChance > 0) {
+      state.flags.freeRolled = true;
+      free = random() < mods.firstSpellFreeChance;
+    }
+    consumeSpell(bookState, sid, ctx, delta, { free });
+    say("you", `你施放了「${SPELLS[sid].name}」。`);
+    if (free) say("sys", "通行回数券生效，这张咒语没有消耗。");
+    // An earned attack is guaranteed. No second roll and no concurrent
+    // enemy turn. A steal still chooses among the actual remaining cards.
+    if (sid !== "1025") {
+      ended = applyPlayerSpell(state, sid, { ...mods, ignoreWall: true }, ctx, delta, random, say, {
+        targetPouchIndex: action.targetPouchIndex,
+      });
+    }
+  } else if (offense) {
+    const amount = Math.min(state.pouch.coins, mods.muscleDuelBoost ? 20 : 10);
+    state.pouch.coins -= amount;
+    state.loot.coins += amount;
+    if (!amount) state.npc.stunned = Math.max(1, state.npc.stunned);
+    say("you", amount ? `趁隙奇袭，击落了 ${amount} 金币。` : "贴身一击，对手眩晕。");
+  }
+  if (!offense) {
+    say("npc", `${NPCS[state.npcId].name}使出了「${THREATS[enemy].name}」！`);
+    if (state.npc.stunned > 0) {
+      state.npc.stunned--;
+      say("sys", "对手仍在眩晕中，没能出手。");
+    } else if (mods.npcWontSteal && enemy !== "break") {
+      say("sys", "出战武装迫使对手收手。");
+    } else {
+      // Only this duel's bag is at stake. No outside wallet or collection loss.
+      ended = npcHostile(state, enemy, mods, { ...ctx, wallet: 0 }, delta, random, say, sid);
+    }
+  }
+  const taken = state.loot.cards.filter((c) => !before.includes(c));
+  const lost = before.filter((c) => !state.loot.cards.includes(c));
+  const describe = (c) => ({ id: c.id, variant: c.variant, name: cardName(ctx, c.id), rank: c.rank });
+  const event = {
+    sid: sid || null,
+    spellName: sid ? SPELLS[sid].name : null,
+    enemy: offense ? null : enemy,
+    protection: offense ? null : protection,
+    effect: offense
+      ? taken.length
+        ? "take"
+        : sid
+          ? "spell"
+          : "strike"
+      : state.tally.deflects > deflects
+        ? "reflect"
+        : round.damage > hits
+          ? "hurt"
+          : "block",
+    gained: taken.map(describe),
+    lost: lost.map(describe),
+    coins: state.loot.coins - coinsBefore,
+  };
+  ended = completeExchange(state, event, now, ended);
+  if (!ended) return next();
+  const outcome = finishBattle(bookState, state, ended, mods, ctx, delta, random, say);
+  outcome.rhythm = {
+    history: round.history,
+    damage: round.damage,
+    kept: outcome.cards.map((c) => describe({ ...c, rank: catalogGet(ctx, c.id)?.rank })),
+  };
+  return { log: lines, ended: true, outcome, delta, battle: null };
+}
+
 /**
- * One battle turn: kind "spell" (spellId) | "strike" | "bow_arrow" | "flee" | "pass" (mid double-cast).
+ * Rhythm mode accepts rhythm_start, rhythm_score or rhythm_use.
+ * One classic battle turn: kind "spell" (spellId) | "strike" | "bow_arrow" | "flee" | "pass" (mid double-cast).
  * @returns {{ log, ended, outcome?, delta, battle: BattleView|null }}
  */
 export function battleAction(bookState, action = {}, ctx = {}) {
@@ -1731,6 +1840,9 @@ export function battleAction(bookState, action = {}, ctx = {}) {
   const say = makeSay(state, lines, ctx);
   const kind = action?.kind;
   const actCtx = { ...ctx, bookState };
+  if (state.rhythm || ["rhythm_start", "rhythm_score", "rhythm_use"].includes(kind)) {
+    return rhythmAction(bookState, state, action, actCtx, mods, delta, random, lines, say);
+  }
   let ended = null;
   let fleeFailed = false;
 
@@ -1914,7 +2026,7 @@ export function battleView(battle, ctx = {}) {
       id,
       name,
       count,
-      text: battleText || text,
+      text: battle.rhythm && id === "1025" ? "避开当次窃盗或强夺" : battleText || text,
       group: battleGroup || group,
       rank,
       phase,
@@ -1959,15 +2071,16 @@ export function battleView(battle, ctx = {}) {
       hasFakeDecoy: !battle.flags?.fakeDecoyUsed && !!bookState && spellCount(bookState, ctx, "1020") > 0,
       bowArrows: Math.max(0, Number(bookState?.consumables?.["086"]?.remaining) || 0),
     },
-    activeArmory: Array.isArray(ctx.activeArmory) ? ctx.activeArmory : [],
+    activeArmory: battle.rhythm?.armory ?? (Array.isArray(ctx.activeArmory) ? ctx.activeArmory : []),
     duelPresetId: battle.duelPresetId || ctx.duelPresetId || null,
-    duelPresetName: ctx.duelPresetName || null,
+    duelPresetName: battle.rhythm ? battle.rhythm.presetName : ctx.duelPresetName || null,
     hasCloak: Boolean(mods.alwaysFlee || mods.hideStart),
-    canSwitchPreset: Boolean(!battle.tutorial && battle.turn === 1 && (battle.flags?.castsThisTurn || 0) === 0),
+    ...(battle.rhythm ? { rhythm: rhythmView(battle, mods, (id) => bookState ? spellCount(bookState, ctx, id) : 0) } : {}),
+    canSwitchPreset: Boolean(!battle.rhythm && !battle.tutorial && battle.turn === 1 && (battle.flags?.castsThisTurn || 0) === 0),
     loot: { coins: battle.loot.coins, cards: battle.loot.cards.map(cardOut) },
     walletLost: battle.walletLost,
     spells,
-    castsLeft: Math.max(0, castsPerTurn - battle.flags.castsThisTurn),
+    castsLeft: battle.rhythm ? (battle.rhythm.phase === "play" ? 0 : 1) : Math.max(0, castsPerTurn - battle.flags.castsThisTurn),
     canPass: battle.flags.castsThisTurn > 0,
     fleeChance: fleeChancePct(battle, mods),
     questStacks: Math.max(0, Math.floor(Number(mods.questStacks) || 0)),

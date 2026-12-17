@@ -1,3 +1,5 @@
+@import "./duel.css";
+@import "./rally.css";
 /* The stage, timing strip and pads stay in place for the entire song. */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body,#root{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
@@ -22,19 +24,19 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   display:grid;grid-template-rows:calc(var(--t) + var(--head)) minmax(0,1fr) calc(var(--b) + var(--home-dock));
   user-select:none;-webkit-user-select:none;
 }
-.game[data-screen=play]{grid-template-rows:calc(var(--t) + var(--head)) minmax(0,1fr) calc(var(--b) + var(--play-dock))}
-.game[data-level="1"]{--aura:var(--pink-hi)}
-.game[data-level="2"]{--aura:var(--coral-hi)}
+.game[data-battle=true]{grid-template-rows:calc(var(--t) + var(--head) + var(--meter)) minmax(0,1fr) calc(var(--b) + var(--play-dock))}
+.game[data-band="1"]{--aura:var(--pink-hi)}
+.game[data-band="2"]{--aura:var(--coral-hi)}
 .scene,.vignette,.sun-rays,.scene:before,.scene:after,.dock:before,.dock:after{position:absolute;inset:0;pointer-events:none}
 .scene{z-index:-2;background:var(--night-800);overflow:hidden}
 .scene:before{content:"";bottom:21%;background:var(--sky) url("./art/canyon.webp") center 60%/cover no-repeat}
-.game[data-level="1"] .scene:before{filter:hue-rotate(37deg) saturate(.98)}
-.game[data-level="2"] .scene:before{filter:hue-rotate(-35deg) saturate(1.15)}
+.game[data-band="1"] .scene:before{filter:hue-rotate(37deg) saturate(.98)}
+.game[data-band="2"] .scene:before{filter:hue-rotate(-35deg) saturate(1.15)}
 .scene:after{content:"";background:linear-gradient(to bottom,rgba(22,19,46,.19),transparent 16%,transparent 45%,rgba(28,13,71,.2) 64%,var(--night-900) 82%)}
 .sun-rays{background:repeating-conic-gradient(from 10deg at 45% 39%,var(--paper) 0 2.3deg,transparent 2.3deg 11deg);mask-image:radial-gradient(ellipse at 45% 39%,transparent 8%,black 77%);opacity:.2}
 .vignette{background:radial-gradient(ellipse at 50% 39%,rgba(255,247,200,.32),transparent 58%)}
 .top{position:relative;display:flex;align-items:center;justify-content:space-between;padding:var(--t) var(--x) 0;z-index:5;gap:8px}
-.brand,.tools,.stages,.stages button,.chapter-num,.song-name,.mini-bpm,.level-strip,.bpm,.card-tab,.home-record,.lesson,.pad-face,.status,.count-score,.combo,.end-actions,.modal-actions,.result-stage{display:flex;align-items:center}
+.brand,.tools,.stages,.stages button,.song-name,.mini-bpm,.level-strip,.bpm,.card-tab,.home-record,.lesson,.pad-face,.status,.count-score,.combo,.modal-actions{display:flex;align-items:center}
 .brand{gap:13px}
 .brand img{width:clamp(126px,12.4vw,190px);filter:drop-shadow(0 2px 0 var(--ink-soft))}
 .brand span{font:800 clamp(21px,2vw,30px)/1 var(--font-display);letter-spacing:.035em;
@@ -48,15 +50,9 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   box-shadow:var(--pop-1),inset 0 0 0 1.5px var(--on-night-line-2);padding:5px;gap:2px;white-space:nowrap}
 .stages button,.song-name{gap:9px;justify-content:center;font:400 clamp(18px,1.55vw,22px)/1 var(--font-display)}
 .stages button{border-radius:30px;padding:8px clamp(14px,1.65vw,26px);min-height:40px}
-.chapter-num{width:24px;height:24px;border-radius:50%;background:var(--night-600);font:400 17px/1 var(--font-num);justify-content:center;color:var(--on-night-2)}
 .stages button:hover{background:var(--night-700)}
-.stages button[aria-pressed=true]{background:var(--sun);color:var(--ink-900);box-shadow:inset 0 -3px var(--sun-deep)}
-.stages button[aria-pressed=true] .chapter-num,.song-name .chapter-num{background:var(--ink-900);color:var(--sun)}
 .song-name{padding:8px 18px 8px 10px;background:var(--paper);color:var(--ink-900);box-shadow:var(--pop-1)}
-.song-name .chapter-num{width:29px;height:29px;font-size:20px}
 .mini-bpm{border-left:1.8px solid var(--paper-line);padding:2px 0 2px 11px;gap:6px;font:400 18px/1 var(--font-num)}
-.progress-rail{position:absolute;top:0;left:0;right:0;height:5px;background:var(--ink-soft);overflow:hidden}
-.progress-fill{display:block;height:100%;background:var(--sun);transform:scaleX(0);transform-origin:0 50%}
 
 /* A little fan of the player's own cards introduces the encounter. */
 .encounter,.challenge{position:relative;align-self:stretch;display:flex;align-items:center;justify-content:center;padding:0 var(--x);gap:clamp(54px,7vw,124px);min-width:0;min-height:0}
@@ -65,7 +61,7 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 .home-art{--size:var(--home-size);margin-left:calc(var(--size)*.33);margin-right:calc(var(--size)*.27)}
 .teacher-card,.friend{position:absolute;inset:0;padding:calc(var(--size)*.026);background:var(--paper);border:calc(var(--size)*.013) solid var(--ink-900);border-radius:calc(var(--size)*.089);
   box-shadow:0 calc(var(--size)*.02) 0 var(--ink-900),0 calc(var(--size)*.057) 0 rgba(24,15,62,.22);transform:rotate(-5deg)}
-.teacher-card img,.friend img{width:100%;height:100%;object-fit:cover;border:calc(var(--size)*.009) solid var(--ink-900);border-radius:calc(var(--size)*.054)}
+.teacher-card img,.teacher-card .foe-sheet,.friend img{width:100%;height:100%;object-fit:cover;border:calc(var(--size)*.009) solid var(--ink-900);border-radius:calc(var(--size)*.054)}
 .friend{transform-origin:50% 100%;z-index:-1}
 .gon{transform:translate(-41%,5%) rotate(-20deg) scale(.76)}
 .killua{transform:translate(42%,3%) rotate(18deg) scale(.76)}
@@ -86,9 +82,9 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 .level-strip b{background:var(--sun);color:var(--ink-900);padding:4px 10px;border-radius:21px;font-weight:400}
 .level-strip i{width:4px;height:4px;border-radius:50%;background:var(--on-night-3)}
 .bpm{gap:5px;font:400 .9em/1 var(--font-num)}
-.encounter-text h1,.end-screen h1{font:900 min(6vw,9.5vh,97px)/1.16 var(--font-display);letter-spacing:-.03em;transform:skew(-6deg) rotate(-4deg);white-space:nowrap;
+.encounter-text h1{font:900 min(6vw,9.5vh,97px)/1.16 var(--font-display);letter-spacing:-.03em;transform:skew(-6deg) rotate(-4deg);white-space:nowrap;
   -webkit-text-stroke:.13em var(--ink-900);paint-order:stroke fill;text-shadow:0 .075em var(--ink-900);filter:drop-shadow(.026em .036em 0 var(--ink-900))}
-.game[data-level="2"] .encounter-text h1{font-size:min(5.4vw,9vh,85px)}
+.game[data-level="12"] .encounter-text h1{font-size:min(5.4vw,9vh,85px)}
 .encounter-text h1 span,.text-gold{color:var(--sun)}
 .talk,.speech{position:relative;background:var(--paper);border:3px solid var(--ink-900);border-radius:22px;box-shadow:var(--pop-2);color:var(--ink-900)}
 .talk{max-width:min(37vw,440px);font-size:clamp(16px,1.45vw,22px);font-weight:700;padding:clamp(13px,1.7vh,25px) clamp(18px,2vw,34px);line-height:1.5;min-width:min(33vw,345px)}
@@ -130,14 +126,14 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 .pad:active{transform:translateY(6px);box-shadow:0 2px 0 var(--ink-900),inset 0 4px 0 var(--bright)}
 
 .pad .digit-face{font:400 1.27em/1 var(--font-num);font-size:clamp(52px,8vh,84px)}
-.start.gi-btn,.draw-card .gi-btn{font:400 clamp(23px,3.25vh,35px)/1 var(--font-display);padding:0 32px;gap:13px;
+.start.gi-btn{font:400 clamp(23px,3.25vh,35px)/1 var(--font-display);padding:0 32px;gap:13px;
   width:clamp(248px,27vw,370px);min-height:clamp(54px,7.7vh,78px);border-radius:40px;border-width:3px;
   background:linear-gradient(180deg,var(--sun-hi),var(--sun) 62%);box-shadow:var(--pop-2),inset 0 -4px var(--sun-deep),inset 0 3px var(--sun-hi)}
 .start kbd{color:var(--ink-soft);font-size:12px}
 .start.gi-btn:hover{box-shadow:var(--pop-3),inset 0 -4px var(--sun-deep)}
 .start.gi-btn:active{box-shadow:var(--pop-1)}
 
-/* The turn card changes on the musical cue, with no simulated combat. */
+/* Only the opponent reveals which action to use. */
 .challenge{gap:clamp(44px,6.6vw,116px);padding-bottom:2.2vh}
 .challenge .cast-art{margin-left:2vw}
 .gesture{width:48%;aspect-ratio:1;position:absolute;right:-18%;bottom:5%;filter:drop-shadow(0 3px 0 var(--ink-900));transform:rotate(9deg);animation:gesture-in .2s var(--ease-pop) both}
@@ -197,40 +193,7 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 .sparkles{position:absolute;left:50%;top:50%;z-index:-1}
 .sparkles i{position:absolute;width:6px;height:15px;border-radius:50%;transform-origin:center;background:var(--sun-hi);animation:sparks .45s var(--ease-out) both}
 .sparkles i:nth-child(3n){background:var(--sea-hi);height:9px}
-
-/* A single flip returns the player to the card collection. */
-.end-screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
-  padding:calc(var(--t) + 10px) var(--x) calc(var(--b) + 14px);background:radial-gradient(ellipse at 50% 42%,rgba(47,32,117,.47),var(--night-950) 90%)}
-.end-screen h1{color:var(--sun);font-size:clamp(44px,8.1vh,92px);line-height:1.2}
-.reward{flex-direction:column;gap:5vh}
-.draw-card,.pull,.record-sheet,.fans{display:flex;flex-direction:column;align-items:center;position:relative;isolation:isolate}
-.draw-card{gap:6vh;padding-inline:min(3.4vw,3vh,30px)}
-.draw-card .gi-btn{min-width:200px;padding-inline:14px;gap:4px;white-space:nowrap}
-.gift{width:min(35vw,32vh,306px);aspect-ratio:.71;position:relative;display:block;background:var(--paper);color:var(--ink-900);
-  border:3px solid var(--ink-900);box-shadow:var(--pop-3),0 0 0 4px var(--paper);border-radius:7%;overflow:hidden}
-.gift img{width:100%;height:100%;object-fit:cover}
-.gift.back{transform:rotate(-6deg);animation:float-card 2.8s ease-in-out infinite}
-.draw-spot{position:relative;isolation:isolate}
-.draw-spot:before,.pull:before{content:"";position:absolute;inset:-32%;background:repeating-conic-gradient(transparent 0deg 10deg,var(--sun-hi) 10deg 12deg,transparent 12deg 19deg);
-  mask-image:radial-gradient(circle,black 12%,transparent 70%);opacity:.85;z-index:-1;animation:spin 36s linear infinite}
-.draw-spot:after{content:"";position:absolute;inset:-12%;background:radial-gradient(ellipse,var(--sun),transparent 70%);opacity:.6;z-index:-2}
-.gift.face{animation:flip-in .46s var(--ease-pop) both}
-.gift .rank{display:flex;align-items:center;justify-content:space-between;position:absolute;top:4%;width:100%;padding:0 6%}
-.gift .rank b{background:var(--ink-900);color:var(--sun);border-radius:6px;padding:4px 8px;font:400 clamp(17px,2.3vh,24px)/1 var(--font-num)}
-.card-name{position:absolute;bottom:4%;left:50%;transform:translateX(-50%);background:var(--paper);border:2px solid var(--ink-900);padding:6px 12px;white-space:nowrap;
-  font:400 clamp(17px,3vh,26px)/1.1 var(--font-display);border-radius:12px;box-shadow:var(--pop-1)}
-.result{gap:min(9vw,118px)}
-.record-sheet{gap:clamp(18px,3.8vh,42px);animation:enter-stage .33s var(--ease-out) both;width:min(456px,49vw)}
-.result-stage{font:400 clamp(17px,2.4vh,28px)/1.2 var(--font-display);color:var(--paper);padding:6px 15px;border-radius:28px;background:var(--ink-900)}
-.scores{display:flex;width:100%;background:var(--ink-900);border:2px solid var(--night-500);border-radius:20px;padding:16px 0;box-shadow:var(--pop-2)}
-.scores>div{flex:1;display:grid;gap:5px;font-size:14px;color:var(--on-night-2)}
-.scores>div+div{border-left:2px solid var(--on-night-line)}
-.scores b{color:var(--sun);font:400 clamp(30px,4.4vh,46px)/1 var(--font-num);white-space:nowrap}
-.scores small{font-size:.55em;color:var(--cream)}
-.after-note{font-weight:700;font-size:clamp(14px,2vh,18px);margin-top:-1.5vh;line-height:1.35}
-.end-actions,.modal-actions{justify-content:center;gap:12px;width:100%}
-.end-actions button{font-size:20px;min-height:52px;flex:1;padding:0 12px}
-.end-actions .home-btn{flex:.7}
+.modal-actions{justify-content:center;gap:12px;width:100%}
 .dialog{max-height:calc(100% - var(--t) - var(--b) - 26px);width:min(440px,calc(100% - 28px));padding:0;overflow:auto;
   overscroll-behavior:contain;animation:enter-stage .23s var(--ease-pop) both}
 .dialog::backdrop{background:rgba(18,12,51,.79)}
@@ -247,7 +210,6 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 @keyframes press{33%{transform:translateY(6px);box-shadow:0 2px 0 var(--ink-900),inset 0 4px 0 var(--bright)}}
 @keyframes gesture-in{from{opacity:0;transform:translate(-18%,18%) rotate(-25deg) scale(.55)}}
 @keyframes announce{from{opacity:.4;transform:scale(.87) translateY(6px)}}
-@keyframes pulse{to{transform:scale(1.35)}}
 @keyframes feedback{
   0%{opacity:.5;transform:translate(-50%,-36%) scale(.7) rotate(-4deg)}
   24%{opacity:1;transform:translate(-50%,-73%) scale(1.13) rotate(-6deg)}
@@ -256,10 +218,9 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 }
 @keyframes sparks{0%{transform:rotate(var(--a)) translateY(-12px);opacity:1}100%{transform:rotate(var(--a)) translateY(calc(var(--note)*-1.25)) scale(.3);opacity:0}}
 @keyframes count-in{0%{opacity:.1;transform:translate(-50%,-50%) scale(.64)}30%,80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:.7;transform:translate(-50%,-50%) scale(.79)}}
-@keyframes float-card{0%,100%{transform:translateY(-4px) rotate(-5deg)}50%{transform:translateY(4px) rotate(2deg)}}
-@keyframes flip-in{from{transform:perspective(880px) rotateY(-88deg) scale(.8)}to{transform:perspective(880px) rotateY(0) rotate(-5deg)}}
-@keyframes spin{to{transform:rotate(360deg)}}
-.game[data-paused=true] *{animation-play-state:paused!important}
+/* Freeze the arena. The pause dialog itself must still finish appearing. */
+.game[data-paused=true] > :not(dialog),
+.game[data-paused=true] > :not(dialog) *{animation-play-state:paused!important}
 
 /* Tablets, short phones and landscape screens all keep hit areas on-screen. */
 @media (hover:none), (max-width:800px){kbd{display:none}}
@@ -271,13 +232,12 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .home-record{font-size:12px;top:calc(100% + 8px)}
   .level-strip{gap:8px;font-size:15px}
   .talk{font-size:16px;min-width:0;max-width:39vw;padding:12px 15px}
-  .end-actions button{min-height:45px;font-size:17px}
 }
 @media (max-aspect-ratio:1/1) {
   .game{--head:clamp(104px,12vh,134px);--home-size:min(42vw,23vh,275px);--play-size:min(46vw,25vh,285px);
     --home-dock:clamp(242px,30.5vh,355px);--play-dock:clamp(230px,32vh,360px);--beat-height:clamp(84px,11.8vh,127px);
     --key-width:min(100%,680px)}
-  .game[data-screen=play]{--head:clamp(65px,8.5vh,99px)}
+  .game[data-battle=true]{--head:clamp(65px,8.5vh,99px)}
   .top:not(.in-song){align-items:flex-start;padding-top:calc(var(--t) + clamp(12px,1.65vh,20px))}
   .top:not(.in-song) .brand{height:38px}
   .brand span{display:block}
@@ -286,13 +246,12 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .brand span{font-size:clamp(17px,4.6vw,24px);-webkit-text-stroke:4px var(--ink-900)}
   .stages{bottom:0;width:min(88vw,450px);justify-content:space-between}
   .stages button{flex:1;padding:6px 9px;min-height:36px}
-  .stages .chapter-num{height:22px;width:22px;font-size:16px}
   .toolbar-key{width:41px;height:41px}
   .tools{gap:8px}
   .encounter,.challenge{flex-direction:column;gap:clamp(15px,3vh,35px);padding:0 var(--x) 1.6vh}
   .encounter-text{align-items:center;max-width:100%;gap:clamp(9px,1.9vh,24px)}
   .encounter-text h1{font-size:min(11.4vw,7.3vh,80px)}
-  .game[data-level="2"] .encounter-text h1{font-size:min(10.4vw,6.7vh,72px)}
+  .game[data-level="12"] .encounter-text h1{font-size:min(10.4vw,6.7vh,72px)}
   .level-strip{position:absolute;bottom:calc(100% + 2vh);left:calc(50% + var(--home-size)*.43);padding:5px 9px;transform:rotate(4deg);font-size:14px}
   .level-strip b,.level-strip i,.level-strip>span:not(.bpm){display:none}
   .level-strip .bpm{gap:4px;font-size:14px}
@@ -318,21 +277,14 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .speech{font-size:min(9.3vw,6.6vh);min-width:0;padding:.26em .72em .33em}
 
   .beat-field{--stride:21vw;--note:clamp(50px,7.8vh,82px);--gate:24%}
-  .end-screen.result{flex-direction:column;gap:4.5vh}
-  .record-sheet{width:min(100%,450px);gap:clamp(15px,2.6vh,29px)}
-  .end-screen h1{font-size:clamp(43px,7.3vh,76px)}
-  .result .gift{width:min(46vw,24vh)}
-  .reward .gift{width:min(58vw,33vh)}
 }
 @media (max-width:680px) and (orientation:portrait) {
   .game{--head:clamp(100px,13.5vh,118px);--x:max(14px,4vw);--home-size:min(42vw,21vh);--play-size:min(48vw,24.7vh)}
   .brand img{width:clamp(105px,30vw,146px)}
   .stages{width:min(91vw,399px);padding:4px}
   .stages button{gap:6px;font-size:17px;min-height:34px}
-  .stages .chapter-num{width:20px;height:20px;font-size:15px}
   .in-song .brand{display:none}
   .song-name{position:static;transform:none;gap:8px;font-size:17px;padding:5px 13px 5px 6px}
-  .song-name .chapter-num{width:25px;height:25px;font-size:17px}
   .mini-bpm{font-size:15px;padding-left:8px}
   .card-tab{font-size:max(14px,calc(var(--size)*.09));border-radius:9px}
   .talk{font-size:clamp(13px,3.55vw,17px);padding:8px 16px;max-width:88vw}
@@ -355,19 +307,14 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .beat-field{--note:min(13.8vw,7.5vh);--stride:22.5vw;--gate:22%}
   .gold-ring{border-width:4px}
   .speech{font-size:min(10vw,6.5vh);min-width:49vw}
-  .after-note{font-size:14px;margin-top:-.6vh}
-  .end-actions{gap:8px}
-  .end-actions button{font-size:16px;min-height:45px;padding:0 9px;gap:4px}
-  .record-sheet .scores{padding:13px 0}
   .mappings p{grid-template-columns:1fr 38px 1fr;gap:10px}
 }
 @media (max-height:740px) and (orientation:portrait) {
   .game{--head:98px;--home-size:min(39vw,20.5vh);--home-dock:clamp(195px,31vh,225px);--play-dock:clamp(190px,33.5vh,224px);--beat-height:clamp(68px,12vh,88px)}
   .top:not(.in-song){padding-top:calc(var(--t) + 7px)}
-  .game[data-screen=play]{--head:60px}
+  .game[data-battle=true]{--head:60px}
   .toolbar-key{height:37px;width:37px}
   .stages button{min-height:29px;font-size:16px;padding:5px 8px}
-  .stages .chapter-num{width:18px;height:18px;font-size:14px}
   .encounter{gap:2.5vh;padding-bottom:.7vh}
   .encounter-text{gap:1.4vh}
   .encounter-text h1{font-size:min(11vw,6.8vh)}
@@ -385,8 +332,6 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 
   .play-dock .keys{margin-bottom:4px}
   .status strong{font-size:22px}
-  .end-screen h1{font-size:clamp(36px,6.7vh,50px)}
-  .result-stage{font-size:16px}
 }
 @media (max-width:370px) and (orientation:portrait){
   .brand{gap:7px}.brand span{font-size:16px}
@@ -397,8 +342,6 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .toolbar-key{height:36px;width:36px}
   .tools{gap:7px}
   .talk{font-size:12.5px}
-  .end-actions button{font-size:15px;padding:0 7px}
-  .end-actions .retry svg{display:none}
   .pad{border-width:2.5px;border-radius:13px}
   .four .pad-face svg{width:17px}
   .four .pad-face strong{font-size:25px}
@@ -409,7 +352,7 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
 }
 @media (max-height:578px) and (orientation:portrait) {
   .game{--head:86px;--home-size:min(34vw,19vh);--home-dock:clamp(150px,32vh,181px);--play-size:min(40vw,22vh);--play-dock:clamp(157px,34vh,192px);--beat-height:clamp(55px,12vh,69px)}
-  .game[data-screen=play]{--head:52px}
+  .game[data-battle=true]{--head:52px}
   .top:not(.in-song){padding-top:calc(var(--t) + 3px)}
   .stages button{min-height:28px;padding:3px 6px}.stages{padding:3px}
   .encounter{gap:2.6vh}
@@ -425,12 +368,6 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .status strong{font-size:19px}
   .count-score,.combo{font-size:13px}
   .play-dock .keys{margin-bottom:0}
-  .end-screen.result{gap:3.3vh}
-  .record-sheet{gap:11px}
-  .record-sheet .scores{padding:9px 0}
-  .scores b{font-size:24px}
-  .end-screen h1{font-size:33px}
-  .end-actions button{min-height:39px}
 }
 
 @media (orientation:landscape) and (max-height:650px){
@@ -445,9 +382,7 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .toolbar-key svg{width:18px;height:18px}
   .stages{padding:3px;gap:2px}
   .stages button{min-height:clamp(26px,6.9vh,36px);gap:6px;padding:3px 12px;font-size:clamp(14px,3.3vh,18px)}
-  .chapter-num{width:19px;height:19px;font-size:14px}
   .song-name{gap:6px;font-size:clamp(15px,3.5vh,18px);padding:5px 12px 5px 6px}
-  .song-name .chapter-num{width:21px;height:21px;font-size:15px}
   .mini-bpm{font-size:14px;padding-left:7px}
   .encounter,.challenge{padding-bottom:1.4vh;gap:clamp(40px,8vw,105px)}
   .encounter-text{gap:clamp(9px,2vh,15px)}
@@ -456,7 +391,7 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .level-strip i{width:3px;height:3px}
   .bpm svg{height:12px;width:12px}
   .encounter-text h1{font-size:min(5.5vw,8.3vh)}
-  .game[data-level="2"] .encounter-text h1{font-size:min(5.05vw,7.8vh)}
+  .game[data-level="12"] .encounter-text h1{font-size:min(5.05vw,7.8vh)}
   .talk{min-width:0;max-width:min(42vw,365px);font-size:clamp(12px,2.7vh,16px);padding:6px 13px;line-height:1.34;border-width:2px;border-radius:13px;box-shadow:var(--pop-1)}
   .talk:before,.talk:after{width:16px;height:14px}
   .card-tab{font-size:clamp(12px,2.7vh,18px);gap:4px;border-radius:7px}
@@ -490,23 +425,6 @@ kbd{display:inline-grid;place-items:center;padding:3px 7px 2px;border:1.6px soli
   .status svg{width:16px;height:16px}
   .pulses i{width:8px;height:8px}.pulses{gap:9px}
   .tick-mark{height:14px}.tick-mark.strong{height:20px}
-  .progress-rail{height:3px}
-  .reward{gap:4vh}
-  .draw-card{gap:5.5vh}
-  .draw-card .gi-btn{font-size:clamp(18px,4vh,23px);min-height:clamp(38px,9vh,52px);width:220px}
-  .gift{width:min(24vw,36vh)}
-  .reward .gift{width:min(24vw,34vh)}
-  .end-screen h1{font-size:clamp(32px,9vh,55px)}
-  .result-stage{font-size:clamp(13px,3.5vh,19px)}
-  .record-sheet{width:min(56vw,412px);gap:clamp(12px,3.8vh,24px)}
-  .end-actions{gap:8px}
-  .end-actions button{min-height:clamp(37px,9.6vh,47px);font-size:clamp(15px,3.7vh,20px);padding:0 7px;gap:5px}
-  .scores{padding:9px 0}
-  .scores b{font-size:clamp(24px,6vh,34px)}
-  .scores>div{gap:3px;font-size:12px}
-  .after-note{font-size:clamp(12px,3.1vh,16px)}
-  .gift .rank b{font-size:14px;padding:3px 5px}
-  .card-name{font-size:clamp(14px,3.5vh,19px);padding:4px 7px;border-radius:9px}
   .dialog{width:min(670px,94%);max-height:calc(100% - var(--t) - var(--b) - 14px)}
   .dialog-content{grid-template-columns:1fr 1fr;gap:11px 20px;padding:14px 20px 17px}
   .dialog h2{font-size:22px}

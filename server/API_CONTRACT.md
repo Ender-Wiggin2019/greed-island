@@ -162,6 +162,34 @@ after the duel ends, the player's normal active Book! page and timers remain
 untouched. Once Turn 1 action begins, switching returns HTTP 409 with
 `DUEL_PRESET_LOCKED`.
 
+## Rhythm duels
+
+A regular, untouched encounter can enter rhythm mode through the same
+`POST /api/battle/action` transaction as the classic duel. Each request must
+supply the current `battleId` and integer `turn`. The scripted first duel
+keeps its original actions.
+
+| Kind | Additional request data | Accepted transition |
+| --- | --- | --- |
+| `rhythm_start` | None | Lock the chosen duel preset and its effects, create the chart seed and enter `play` on turn 1. |
+| `rhythm_score` | `taps` array of `{at, key}`, in quarter notes relative to the current phrase | Replay the chart, checking input order, time windows and minimum elapsed time. Save the resulting `attack` or `guard` phase. |
+| `rhythm_use` | One `spellId` from the current choices, optionally with an integer `targetPouchIndex` for an eligible spell, or a single `choice` of `strike` on attack or `endure` on guard | Resolve one action, then enter `play` on the next turn or settle the duel. |
+
+`battle.rhythm` includes `phase`, `seed`, `damage`, `score`, `history`,
+`threat`, `protection` and the allowed spell IDs in `choices`. Effective tap
+keys are `attack`, `guard`, `focus`, `ten` or a string digit for the optional
+training gesture. An empty array represents no inputs. Client-provided hit
+counts, success flags and inventory changes carry no authority. Local play,
+Node and the Worker share the same action rules.
+
+A valid response contains the updated `battle` or an ended result with
+`battle` set to null and `outcome.rhythm` containing `history`, `damage`
+and `kept`. Two unblocked attacks forfeit this encounter's spoils.
+A duel lasts at most three exchanges and can end earlier on a win.
+HTTP 409 rejects repeated, early or incompatible actions. Retrieve the
+current session after a lost response before retrying. An already committed
+card cannot be spent again for that turn.
+
 ## Antokiba Trade Shop
 
 Antokiba Trade Shop is unlocked once by its mid-game+ journey encounter

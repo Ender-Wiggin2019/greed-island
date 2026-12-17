@@ -61,3 +61,57 @@ export function paintFlow(flow, position) {
   ctx.globalAlpha = 1;
   return flow;
 }
+
+// Cast from the actual pressed slot towards the chosen card, opponent or
+// incoming attack. Geometry is measured once, before React updates the hand.
+export function castFlight(root, button, towardGuard, target) {
+  const image = button?.querySelector(".spell-picture img");
+  if (!image?.animate) return;
+  const enemy = root.querySelector(".teacher-card");
+  const selected = target == null ? null : root.querySelectorAll(".pocket-card")[target];
+  const end = towardGuard ? root.querySelector(".incoming-spell") : selected || enemy;
+  if (!end) return;
+  const rect = root.getBoundingClientRect();
+  const from = image.getBoundingClientRect(),
+    to = end.getBoundingClientRect();
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+  const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+  const moving = image.cloneNode(false);
+  moving.setAttribute("aria-hidden", "true");
+  moving.className = "flying-spell";
+  Object.assign(moving.style, {
+    width: from.width + "px",
+    height: from.height + "px",
+    top: from.top - rect.top + "px",
+    left: from.left - rect.left + "px",
+  });
+  root.querySelector(".cast-overlay").appendChild(moving);
+  const flight = moving.animate(
+    [
+      { transform: "rotate(0)", opacity: 1 },
+      {
+        transform: `translate(${dx * 0.25}px,${dy * 0.42}px) rotate(-12deg) scale(1.16)`,
+        opacity: 1,
+        offset: 0.38,
+      },
+      { transform: `translate(${dx}px,${dy}px) rotate(8deg) scale(.81)`, opacity: 1, offset: 0.84 },
+      { transform: `translate(${dx}px,${dy}px) rotate(0) scale(1.22)`, opacity: 0 },
+    ],
+    { duration: 330, easing: "cubic-bezier(.31,.14,.32,1)", fill: "forwards" },
+  );
+  return flight.finished.catch(() => {}).finally(() => moving.remove());
+}
+
+// Preserve the opponent's visual position while the hand, loot or speech
+// changes size. Transform the containing card without deforming its artwork.
+export function movePortrait(el, before) {
+  if (!el?.animate || !before) return;
+  const rect = el.getBoundingClientRect();
+  const dx = before.left + before.width / 2 - rect.left - rect.width / 2;
+  const dy = before.top + before.height / 2 - rect.top - rect.height / 2;
+  if (Math.abs(dx) + Math.abs(dy) < 1 || !rect.width) return;
+  el.animate(
+    [{ transform: `translate(${dx}px,${dy}px) scale(${before.width / rect.width})` }, { transform: "none" }],
+    { duration: 280, easing: "cubic-bezier(.22,.68,.22,1)" },
+  );
+}

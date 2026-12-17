@@ -1,4 +1,4 @@
-// Black-box browser verification for the three-stage Nen rhythm game.
+// Black-box browser verification for the 13-opponent rhythm / spell duel.
 // Run after build:nen with Playwright installed or PLAYWRIGHT_PATH set.
 //   node tools/verify-nen-flow.mjs chromium
 //   node tools/verify-nen-flow.mjs webkit
@@ -17,22 +17,23 @@ const url = pathToFileURL(htmlPath).href;
 const browser = await playwright[engine].launch();
 const errors = [];
 
-const VIEW_CASES = [
-  // The first case deliberately answers one number incorrectly while keeping
-  // every combat action correct. The keyboard case covers the A/S/D/F path.
-  { width: 390, height: 844, touch: true, stage: 0, wrongNumber: true },
-  { width: 320, height: 568, touch: true, stage: 1 },
-  { width: 844, height: 390, touch: true, stage: 2 },
-  { width: 1440, height: 900, touch: false, stage: 0 },
-  { width: 568, height: 320, touch: true, stage: 1 },
+const KEY_FOR_ACTION = { attack: "a", guard: "s", focus: "d", ten: "f" };
+const sizes = [
+  [390, 844],
+  [320, 568],
+  [844, 390],
+  [1440, 900],
+  [568, 320],
+  [375, 667],
+  [1024, 768],
+  [390, 844],
+  [768, 1024],
+  [430, 932],
+  [932, 430],
+  [390, 844],
+  [1280, 720],
 ];
 
-const ACTIONS = new Set(["attack", "guard", "focus", "ten", "number"]);
-const KEY_FOR_ACTION = { attack: "a", guard: "s", focus: "d", ten: "f" };
-const SCREENS = new Set(["home", "play", "reward", "result"]);
-const START_LEAD_MS = 45;
-// Install before the application bundle runs. Advancing in small frame-sized
-// slices keeps RAF-driven UI state observable while still making the run fast.
 function installFakeClock() {
   let now = 0;
   let nextId = 0;
@@ -98,40 +99,13 @@ async function instrument(page, label) {
   await page.locator('.game[data-screen="home"]').waitFor({ state: "visible" });
 }
 
-async function snapshot(page) {
-  return page.locator(".game").evaluate((node) => {
-    const data = node.dataset;
-    return {
-      screen: data.screen || null,
-      paused: data.paused || null,
-      bpm: data.bpm ?? null,
-      index: data.index ?? null,
-      beat: data.beat ?? null,
-      action: data.action ?? null,
-      stage: data.level ?? null,
-      hits: data.hits ?? null,
-      total: data.total ?? null,
-      numbers: data.numbers ?? null,
-    };
-  });
-}
+const snapshot = (page) => page.locator(".game").evaluate((el) => ({ ...el.dataset }));
+const screen = (page, name) => page.locator('.game[data-screen="' + name + '"]').waitFor({ state: "visible" });
 
 async function advance(page, milliseconds) {
   await page.evaluate((duration) => window.advance(duration), milliseconds);
   // Let a discrete React update commit without advancing the game clock.
   await page.waitForTimeout(0);
-}
-
-function finiteNumber(value, label) {
-  const number = Number(value);
-  assert.ok(value !== null && value !== "" && Number.isFinite(number), `${label} must be numeric, got ${value}`);
-  return number;
-}
-
-function integerValue(value, label) {
-  const number = finiteNumber(value, label);
-  assert.equal(Number.isInteger(number), true, `${label} must be an integer, got ${value}`);
-  return number;
 }
 
 async function findReachable(page, selector, label, timeout = 5000) {
@@ -184,58 +158,22 @@ async function tap(page, selector, touch, label) {
   return locator;
 }
 
-async function selectStageAndStart(page, view, label) {
-  const home = await snapshot(page);
-  assert.equal(home.screen, "home", `${label}: initial screen`);
-  assert.equal(home.paused, "false", `${label}: home paused flag`);
-  for (const stage of [0, 1, 2]) {
-    await assertReachable(page, `.game[data-screen="home"] [data-stage="${stage}"]`, `${label}: stage ${stage}`);
-  }
-  await tap(page, ".help-btn", view.touch, `${label}: open instructions`);
-  await tap(page, ".resume", view.touch, `${label}: dismiss instructions`);
-  await tap(page, `.game[data-screen="home"] [data-stage="${view.stage}"]`, view.touch, `${label}: select stage`);
-  await tap(page, '.game[data-screen="home"] .start', view.touch, `${label}: start`);
-  await page.locator('.game[data-screen="play"]').waitFor({ state: "visible" });
-  const game = await snapshot(page);
-  assert.equal(game.paused, "false", `${label}: play paused flag`);
-  const bpm = finiteNumber(game.bpm, `${label}: data-bpm`);
-  assert.ok(bpm > 0, `${label}: data-bpm must be positive`);
-  return { game, beatMs: 60000 / bpm };
-}
-
-async function waitForTargetOrEnd(page, beatMs, timing, lastAnsweredIndex, label) {
-  // A target can be separated from the preceding one by its resolve window.
-  // The public contract also promises the terminal screen within three beats
-  // after the last note, so 4.5 beats is a useful diagnostic upper bound.
-  const maxIdle = Math.max(beatMs * 4.5, 2500);
-  const tick = Math.max(8, Math.min(35, beatMs / 8));
-  let idle = 0;
-  while (idle <= maxIdle) {
-    const state = await snapshot(page);
-    assert.ok(SCREENS.has(state.screen), `${label}: unknown data-screen ${state.screen}`);
-    assert.equal(state.paused, "false", `${label}: game unexpectedly paused`);
-    if (state.screen !== "play") return state;
-    if (state.action && state.index !== String(lastAnsweredIndex)) {
-      const beat = integerValue(state.beat, `${label}: data-beat`);
-      const now = await page.evaluate(() => window.__fakeNow());
-      const untilTarget = START_LEAD_MS + timing.shiftMs + beat * beatMs - now;
-      if (untilTarget <= 2) return state;
-      const delta = Math.min(tick, untilTarget);
-      await advance(page, Math.max(1, delta));
-      idle += Math.max(1, delta);
-    } else {
-      await advance(page, tick);
-      idle += tick;
-    }
-  }
-  throw new Error(`${label}: no next target or terminal screen within ${Math.round(maxIdle)} ms`);
-}
-
 async function pauseAndResume(page, view, beatMs, timing, label) {
   const before = await snapshot(page);
   assert.equal(before.screen, "play", `${label}: pause must happen during play`);
+  // Re-enable animation here so a dialog frozen at opacity 0 will fail.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await tap(page, ".pause-btn", view.touch, `${label}: pause button`);
   await page.locator('.game[data-paused="true"]').waitFor({ state: "visible" });
+  await page.waitForFunction(
+    () => {
+      const dialog = document.querySelector("dialog[open]");
+      return dialog && Number(getComputedStyle(dialog).opacity) > 0.95;
+    },
+    null,
+    { polling: 25, timeout: 2500 },
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
   const paused = await snapshot(page);
   assert.equal(paused.screen, "play", `${label}: pause screen`);
   assert.equal(paused.index, before.index, `${label}: paused index changed`);
@@ -299,184 +237,177 @@ async function checkHand(page, revealed, label) {
   return raised;
 }
 
-async function answerTarget(page, view, state, wrongNumber, label) {
-  assert.ok(ACTIONS.has(state.action), `${label}: invalid data-action ${state.action}`);
-  await assertNeutralTrack(page, label);
-  if (state.action === "number") {
-    const correct = await checkHand(page, true, label);
-    const chosen = view.wrongNumber && !wrongNumber.used ? (correct % 3) + 1 : correct;
-    if (chosen !== correct) wrongNumber.used = true;
-    wrongNumber.seen += 1;
-    if (view.touch) await tap(page, `[data-key="${chosen}"]`, true, `${label}: number ${chosen}`);
-    else await page.keyboard.press(wrongNumber.seen === 1 ? "asd"[chosen - 1] : String(chosen));
-    return;
-  }
-  const hand = view.stage === 0 && state.action === "focus";
-  if (hand) await checkHand(page, false, label);
-  await pressAction(page, view, state.action, label);
-  if (hand) await checkHand(page, true, label);
+async function enter(page, view, label) {
+  await instrument(page, label);
+  await tap(page, ".open-roster", view.touch, label);
+  assert.equal(await page.locator(".rival").count(), 13);
+  const button = '[data-stage="' + view.stage + '"]';
+  await page.locator(button).evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await tap(page, button, view.touch, label);
+  assert.equal(Number((await snapshot(page)).level), view.stage);
+  await tap(page, ".start", view.touch, label);
+  await screen(page, "play");
+  await page.evaluate(() => {
+    window.foeAtStart = document.querySelector(".teacher-card");
+  });
 }
 
-async function finishResult(page, touch, label) {
-  let state = await snapshot(page);
-  assert.ok(
-    ["reward", "result"].includes(state.screen),
-    `${label}: expected reward or result, got ${state.screen}`,
+async function verifyScene(page, label) {
+  const same = await page.evaluate(() => window.foeAtStart === document.querySelector(".teacher-card"));
+  assert.equal(same, true, label + ": changing to cards must not replace the opponent");
+  const images = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("img"))
+      .filter((img) => img.complete && !img.naturalWidth)
+      .map((img) => img.alt),
   );
-  assert.equal(state.paused, "false", `${label}: terminal paused flag`);
-  if (state.screen === "reward") {
-    assert.equal(
-      await page.locator(".draw-card").getAttribute("aria-label"),
-      state.stage === "0" ? "翻开卡牌" : "打出「强夺」",
-    );
-    await tap(page, ".draw-card", touch, `${label}: draw-card`);
-    await page.locator('.game[data-screen="result"]').waitFor({ state: "visible" });
-    state = await snapshot(page);
-  }
-  assert.equal(state.screen, "result", `${label}: result screen`);
-  const hits = integerValue(state.hits, `${label}: data-hits`);
-  const total = integerValue(state.total, `${label}: data-total`);
-  assert.ok(total > 0, `${label}: data-total must be positive`);
-  assert.ok(hits >= 0 && hits <= total, `${label}: invalid hit score ${hits}/${total}`);
-  assert.ok(String(state.numbers ?? "").trim(), `${label}: data-numbers is required`);
-  return { state, hits, total };
+  assert.deepEqual(images, [], label + ": broken artwork");
+  const collision = await page.evaluate(() => {
+    const rect = (sel) => document.querySelector(sel)?.getBoundingClientRect();
+    const issues = [];
+    for (const [s, t] of [
+      [".stance-bars", ".teacher-card"],
+      [".stance-bars", ".speech"],
+      [".pocket", ".play-dock"],
+      [".speech", ".play-dock"],
+      [".stance-bars", ".song-name"],
+      [".speech", ".teacher-card"],
+      [".teacher-card", ".play-dock"],
+    ]) {
+      const a = rect(s),
+        b = rect(t);
+      if (a && b && a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2)
+        issues.push(s + " overlaps " + t);
+    }
+    return issues;
+  });
+  assert.deepEqual(collision, [], label + ": collision");
 }
 
-async function runSuccessful(view) {
-  const label = describeCase(view, view.wrongNumber ? "wrong-number" : "correct");
-  const page = await browser.newPage({
-    viewport: { width: view.width, height: view.height },
-    hasTouch: view.touch,
-    reducedMotion: "reduce",
-  });
-  try {
-    await instrument(page, label);
-    const { beatMs } = await selectStageAndStart(page, view, label);
-    let state = await snapshot(page);
-    let previousIndex = -1;
-    let previousBeat = 3;
-    let lastAnsweredIndex = -1;
-    let firstTarget = true;
-    let pauseChecked = false;
-    let lastAnswerAt = 0;
-    const timing = { shiftMs: 0 };
-    const wrongNumber = { used: false, seen: 0 };
-
-    while (true) {
-      state = await waitForTargetOrEnd(page, beatMs, timing, lastAnsweredIndex, label);
-      if (state.screen !== "play") break;
-      const index = integerValue(state.index, `${label}: data-index`);
-      const beat = integerValue(state.beat, `${label}: data-beat`);
-      assert.ok(index >= 0, `${label}: data-index must be non-negative`);
-      assert.ok(beat >= 4, `${label}: data-beat must start at 4 or later`);
-      assert.ok(index > previousIndex, `${label}: data-index did not advance (${previousIndex} -> ${index})`);
-      assert.ok(beat >= previousBeat, `${label}: data-beat went backwards (${previousBeat} -> ${beat})`);
-      if (firstTarget) {
-        assert.equal(beat, 4, `${label}: first target must be on beat 4`);
-        firstTarget = false;
-      }
-      previousIndex = index;
-      previousBeat = beat;
-
-      if (!pauseChecked) {
-        await pauseAndResume(page, view, beatMs, timing, label);
-        pauseChecked = true;
-        state = await snapshot(page);
-      }
-
-      await answerTarget(page, view, state, wrongNumber, label);
-      lastAnsweredIndex = index;
-      lastAnswerAt = await page.evaluate(() => window.__fakeNow());
+async function play(page, view, mode, round) {
+  const label = describeCase(view, mode + " round " + round);
+  await screen(page, "play");
+  assert.equal(Number((await snapshot(page)).round), round);
+  let bonus = 0,
+    wrong = false;
+  const clear = mode === "attack";
+  for (let n = 0; n < 125; n++) {
+    const data = await snapshot(page);
+    if (data.closing === "true") break;
+    if (data.open !== "true") {
+      await advance(page, 312);
+      continue;
     }
-
-    assert.equal(firstTarget, false, `${label}: no target was exposed`);
-    assert.equal(pauseChecked, true, `${label}: pause path was not exercised`);
-    if (view.wrongNumber) assert.ok(wrongNumber.used, `${label}: no intentionally wrong number was answered`);
-    if (view.wrongNumber) assert.ok(wrongNumber.seen > 0, `${label}: no number target was exposed`);
-
-    const elapsedAfterLast = (await page.evaluate(() => window.__fakeNow())) - lastAnswerAt;
-    assert.ok(
-      elapsedAfterLast <= beatMs * 4.5,
-      `${label}: terminal screen did not appear by three beats after the last note (${Math.round(elapsedAfterLast)} ms)`,
-    );
-
-    const result = await finishResult(page, view.touch, label);
-    assert.equal(result.hits, result.total, `${label}: all combat actions should hit`);
-    assert.equal(
-      Number(result.state.numbers),
-      view.stage === 0 ? (view.wrongNumber ? 2 : 3) : 0,
-      `${label}: incorrect answer count`,
-    );
-    assert.equal(Number(result.state.stage), view.stage);
-    assert.equal(
-      await page.locator(".result .gift .rank b").first().textContent(),
-      ["051", "081", "017"][view.stage],
-    );
-    await assertReachable(page, ".retry", `${label}: retry`);
-    await assertReachable(page, ".home-btn", `${label}: home button`);
-    if (view.stage < 2) await assertReachable(page, ".next", `${label}: next`);
-    if (view.stage < 2 && view.touch && view.height > view.width) {
-      await tap(page, ".next", true, `${label}: next chapter`);
-      await page.locator('.game[data-screen="home"]').waitFor({ state: "visible" });
-      assert.equal(Number((await snapshot(page)).stage), view.stage + 1);
-      await tap(page, ".start", true, `${label}: start next chapter`);
+    if (!clear) {
+      // Stop polling within a fraction of a beat of the actual break.
+      await advance(page, 260);
+      continue;
+    }
+    await assertNeutralTrack(page, label);
+    if (data.index === "0" && round === 1) await verifyScene(page, label);
+    if (view.stage === 0 && round === 1 && data.index === "0") {
+      await pauseAndResume(page, view, 60000 / Number(data.bpm), { shiftMs: 0 }, label);
+    }
+    if (data.action === "number") {
+      const answer = await checkHand(page, true, label);
+      const key = view.stage === 0 && round === 1 ? (answer % 3) + 1 : answer;
+      await advance(page, 410);
+      if (view.touch) await tap(page, '[data-key="' + key + '"]', true, label);
+      else await page.keyboard.press(String(key));
+      bonus += Number(key === answer);
     } else {
-      await tap(page, ".retry", view.touch, `${label}: retry click`);
+      if (view.stage === 0 && data.action === "focus") await checkHand(page, false, label);
+      if (view.stage === 7 && round === 1 && data.index === "0") {
+        // Read for two full seconds after seeing the tell. The old Hisoka
+        // window was already gone by this point.
+        await advance(page, 2160);
+        assert.equal((await snapshot(page)).open, "true");
+      } else await advance(page, 480);
+      const takeMiss = view.stage === 12 && !wrong;
+      await pressAction(
+        page,
+        view,
+        takeMiss ? (data.action === "attack" ? "guard" : "attack") : data.action,
+        label,
+      );
+      if (takeMiss) wrong = true;
     }
-    await page.locator('.game[data-screen="play"]').waitFor({ state: "visible" });
-    const restarted = await snapshot(page);
-    assert.equal(restarted.hits, "0", `${label}: new game clears hits`);
-    assert.equal(restarted.paused, "false", `${label}: retry should resume unpaused play`);
-    console.log("PASS", label, "hits=" + result.hits + "/" + result.total, "numbers=" + result.state.numbers);
-  } finally {
-    await page.close();
+    await page.waitForTimeout(5);
   }
+  const last = await snapshot(page);
+  assert.equal(last.closing, "true", label + ": missing break beat");
+  assert.equal(Number(last.numbers), bonus, label + ": wrong bonus count");
+  if (clear) assert.equal(last.hits, last.need);
+  else assert.equal(last.misses, last.limit);
+  assert.equal(await page.locator(".stance.broken").count(), 1, label);
+  assert.equal(await page.locator(".handoff").count(), 1, label);
+  await advance(page, 510);
+  assert.equal((await snapshot(page)).screen, "play", label + ": hands appeared abruptly");
+  await advance(page, 2500);
+  await screen(page, "choice");
+  await verifyScene(page, label);
+  assert.equal((await snapshot(page)).phase, mode);
+  const ids = await page.locator(".spell-card").evaluateAll((nodes) => nodes.map((el) => el.dataset.spell));
+  if (clear) assert.ok(ids.length && ids.every((id) => ["1007", "1021", "1011"].includes(id)), label);
+  else
+    assert.ok(
+      ids.every((id) => ["1003", "1004"].includes(id)),
+      label,
+    );
+  for (const id of ids) await assertReachable(page, '[data-spell="' + id + '"]', label);
+  await assertReachable(page, ".fallback", label);
+  await advance(page, 4600);
+  assert.equal((await snapshot(page)).screen, "choice", label + ": an unchosen card was spent");
 }
 
-async function runZeroInput(view) {
-  const zeroView = { ...view, stage: 0, wrongNumber: false };
-  const label = describeCase(zeroView, "zero-input");
+async function cast(page, view, selector, final = false) {
+  const label = describeCase(view, selector);
+  await tap(page, selector, view.touch, label);
+  await screen(page, "impact");
+  await verifyScene(page, label);
+  assert.equal(await page.locator(".spell-card").count(), 0);
+  await advance(page, 3300);
+  await screen(page, final ? "result" : "play");
+}
+
+async function check(stage) {
+  const [width, height] = sizes[stage];
+  const view = { stage, width, height, touch: width < 1100 };
+  const label = describeCase(view);
   const page = await browser.newPage({
-    viewport: { width: view.width, height: view.height },
+    viewport: { width, height },
     hasTouch: view.touch,
     reducedMotion: "reduce",
   });
   try {
-    await instrument(page, label);
-    const { beatMs } = await selectStageAndStart(page, zeroView, label);
-    await advance(page, START_LEAD_MS + 8 * beatMs);
-    await checkHand(page, false, label);
-    await advance(page, 0.65 * beatMs);
-    assert.equal(
-      await page.locator(".hand-signal.revealed, .numeric").count(),
-      0,
-      `${label}: missing focus must skip the number`,
+    await enter(page, view, label);
+    await play(page, view, "attack", 1);
+    await tap(page, ".pocket-card:first-child", view.touch, label);
+    assert.equal(await page.locator('.pocket-card[aria-pressed="true"]').count(), 1);
+    await cast(page, view, '[data-spell="1007"]');
+    await play(page, view, "guard", 2);
+    if (stage === 1)
+      assert.equal(await page.locator(".spell-card").count(), 0, "equipped shield should cover the blow");
+    const lose = stage === 7 || stage === 12;
+    await cast(
+      page,
+      view,
+      stage === 1 || lose ? ".fallback" : stage === 0 ? '[data-spell="1004"]' : '[data-spell="1003"]',
     );
-    // No input at all: let the fake clock cover the full stage and its three-
-    // beat tail. A generous bound catches a stuck game without real waiting.
-    await advance(page, Math.max(120000, beatMs * 60));
-    let state = await snapshot(page);
-    assert.equal(state.screen, "result", `${label}: zero input should fail into result, got ${state.screen}`);
-    assert.equal(state.paused, "false", `${label}: zero-input paused flag`);
-    const hits = integerValue(state.hits, `${label}: data-hits`);
-    const total = integerValue(state.total, `${label}: data-total`);
-    assert.equal(hits, 0, `${label}: zero input must have zero combat hits`);
-    assert.ok(total > 0, `${label}: zero input total must be positive`);
-    assert.ok(String(state.numbers ?? "").trim(), `${label}: zero input data-numbers is required`);
-    await tap(page, ".home-btn", view.touch, `${label}: home button`);
-    await page.locator('.game[data-screen="home"]').waitFor({ state: "visible" });
-    state = await snapshot(page);
-    assert.equal(state.screen, "home", `${label}: home button did not return home`);
-    console.log("PASS", label, "hits=" + hits + "/" + total);
+    await play(page, view, lose ? "guard" : "attack", 3);
+    await cast(page, view, lose ? ".fallback" : '[data-spell="1007"]', true);
+    assert.equal(await page.locator(".recap-row>div").count(), 3);
+    assert.equal(await page.locator(".finish-screen.lost").count(), Number(lose));
+    assert.equal(await page.locator(".finish-body .prize").count(), lose ? 0 : stage === 0 ? 3 : 2);
+    await tap(page, ".finish-actions .home-btn", view.touch, label);
+    await screen(page, "home");
+    console.log("PASS", label);
   } finally {
     await page.close();
   }
 }
-
 try {
-  for (const view of VIEW_CASES) await runSuccessful(view);
-  await runZeroInput({ width: 390, height: 844, touch: true });
-  assert.deepEqual(errors, [], `Browser diagnostics failed:\n${errors.join("\n")}`);
+  for (let i = 0; i < sizes.length; i++) await check(i);
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
 }

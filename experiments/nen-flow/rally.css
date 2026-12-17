@@ -1,0 +1,266 @@
+/* Both sides stay on the field as a rhythm exchange becomes a card play. */
+.game[data-battle=true]{
+  --meter:clamp(52px,6.8vh,72px);
+  --pocket:min(6.8vw,9.6vh,94px);
+  --spell:min(16vw,17.8vh,186px);
+  --accent:var(--sun);
+}
+.game .top.in-song{padding-bottom:var(--meter)}
+.stance-bars{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(89vw,860px);
+  display:flex;align-items:center;gap:clamp(10px,1.25vw,22px);padding:7px 16px 9px;
+  background:var(--night-900);border:2.5px solid var(--ink-900);border-radius:16px;
+  box-shadow:var(--pop-1),inset 0 0 0 1px var(--on-night-line-2)}
+.stance{flex:1;--tint:var(--coral-hi);--shadow:var(--coral-deep);min-width:0;display:grid;gap:5px}
+.stance.me{--tint:var(--sea-hi);--shadow:var(--sea-deep)}
+.stance-label{display:flex;align-items:center;justify-content:space-between;gap:5px;white-space:nowrap;
+  font:400 clamp(16px,2vh,20px)/1.1 var(--font-display)}
+.stance-label b{color:var(--tint);font:400 .95em/1.1 var(--font-num)}
+.stance.critical b,.stance.broken b{font-family:var(--font-display);color:var(--sun)}
+.stance.critical b{animation:stance-alert var(--quarter) ease-out infinite}
+.stance.broken b{color:var(--coral-hi)}
+.hp-rail{display:flex;align-items:stretch;gap:3px;height:clamp(10px,1.5vh,16px);transform:skew(-13deg)}
+.hp-bit{position:relative;isolation:isolate;flex:1;overflow:hidden;border-radius:3px;background:var(--night-600)}
+.hp-bit i{display:block;height:100%;border-radius:inherit;box-shadow:inset 0 -3px var(--shadow),inset 0 2px rgba(255,255,255,.53);background:var(--tint);transform-origin:0 50%;transition:transform .25s var(--ease-out),filter .15s ease-out}
+.hp-bit.spent i{transform:scaleX(0);filter:brightness(2)}
+.game .hp-bit.spent{background:var(--night-600);box-shadow:inset 0 0 0 1px var(--on-night-line-2)}
+.hp-bit.spent:after{content:"";opacity:0;position:absolute;inset:0;animation:hp-crack .42s ease-out both;background:var(--cream)}
+.card-gate{display:flex;align-items:center;justify-content:center;gap:.36em;padding:.4em .78em;
+  font:400 clamp(15px,2.2vh,22px)/1.05 var(--font-display);border-radius:99px;
+  color:var(--sun);background:var(--night-700);border:1.5px solid var(--on-night-line-2);white-space:nowrap}
+.stance-bars.near .card-gate{border-color:var(--sun)}
+.stance-bars.broken .card-gate{color:var(--ink-900);background:var(--sun);border-color:var(--sun);box-shadow:0 0 0 3px var(--night-900),0 0 0 5px var(--sun)}
+.stance-bars[data-lead=guard] .card-gate{background:var(--sea-hi);border-color:var(--sea-hi);box-shadow:0 0 0 3px var(--night-900),0 0 0 5px var(--sea-hi)}
+.read-clock{width:117%;height:117%;position:absolute;inset:-8.5%;transform:rotate(-90deg);opacity:0;pointer-events:none}
+.read-clock.visible{opacity:1}
+.read-clock circle{stroke:var(--paper);fill:none;stroke-width:3.5;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0}
+.game .challenge .call{isolation:isolate}
+.game .call.cast-call,.game .call.impact-call{gap:clamp(12px,2.1vh,26px);min-width:min(30vw,420px)}
+.cast-call .speech,.impact-call .speech{font-size:min(3.8vw,5.75vh,65px);padding:.22em .6em .32em;min-width:auto}
+.game .pocket{background:var(--night-900);border:2px solid var(--ink-900);border-radius:17px;box-shadow:var(--pop-1);
+  padding:clamp(8px,1.35vh,15px) clamp(12px,1.6vw,21px);gap:8px}
+.pocket .pouch-pile{flex-wrap:nowrap}
+.game .pouch-pile .pocket-card{padding:0}
+.game .pouch-pile .pocket-card img{width:85%;height:67%}
+.pocket .pocket-label{font-size:clamp(14px,1.96vh,20px)}
+.game .incoming-spell{width:min(14vw,18vh,160px);padding:5px;border:3px solid var(--ink-900);border-radius:12px;box-shadow:var(--pop-2);
+  background:var(--coral-hi);transform:rotate(-6deg);animation:incoming var(--quarter) var(--ease-pop) backwards}
+.incoming-spell img{width:100%;aspect-ratio:4/3;border:2px solid var(--ink-900);border-radius:7px;object-fit:cover}
+.game .impact-call .spoils{--w:min(13vw,17.6vh,173px);display:flex;flex-wrap:nowrap;padding:0}
+.game .impact-call .spoils:has(.prize:nth-child(3)){--w:min(9.5vw,13vh,135px)}
+.game .impact-call .prize{border-width:2px}
+.impact-call .prize b{font-size:clamp(13px,1.9vh,20px)}
+.game .impact-call.hurt .prize{animation-name:lost-card}
+.game .impact-call .impact-icon{background:var(--night-800);padding:clamp(10px,1.7vh,22px)}
+.game .impact-call .impact-icon svg{width:clamp(38px,8vh,89px);height:auto}
+.game[data-closing=true] .play-dock>:is(.status,.keys,.flow){opacity:0;pointer-events:none;transition:opacity .18s}
+.game[data-closing=true] .play-dock .beat-field{transition:opacity .32s;opacity:.33}
+.handoff{position:absolute;inset:0 0 var(--b);z-index:4;display:flex;align-items:center;justify-content:center;gap:clamp(18px,3vw,45px);isolation:isolate;pointer-events:none;
+  background:linear-gradient(180deg,rgba(31,17,78,.43),var(--night-800));animation:enter-stage .24s var(--ease-pop) both}
+.handoff.defend{--accent:var(--sea-hi)}
+.handoff-copy{display:grid;justify-items:start;gap:clamp(9px,1.85vh,20px)}
+.handoff-copy span{font:400 clamp(16px,2.5vh,26px)/1.2 var(--font-display)}
+.handoff-copy strong{font:400 min(4.9vw,4.3vh,46px)/1.15 var(--font-display);color:var(--accent)}
+.incoming-card{height:55%;max-width:24vw;transform:rotate(-9deg);animation:incoming .42s var(--ease-pop) backwards}
+.incoming-card img{height:100%;width:100%;object-fit:contain;filter:drop-shadow(0 4px 0 var(--ink-900))}
+.tail-beats{display:flex;gap:.5em}
+.tail-beats i{display:block;width:clamp(42px,8vw,95px);height:6px;background:var(--night-500);border-radius:20px;transition:background-color .2s}
+.tail-beats .on{background:var(--accent)}
+.game .play-dock.cast-dock{padding-top:0;justify-content:center;border-top:4px solid var(--ink-900)}
+.game .cast-dock.guard{--accent:var(--sea-hi)}
+.game .cards-in-hand{display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;width:100%;height:100%}
+.hand-summary,.decision-foot,.impact-dock,.impact-dock p{display:flex;align-items:center;justify-content:center}
+.hand-summary{gap:18px}
+.hand-summary b{font:400 clamp(18px,2.85vh,30px)/1.15 var(--font-display);white-space:nowrap;color:var(--accent)}
+.hand-summary span{font-size:clamp(14px,1.94vh,19px);font-weight:740;line-height:1.3;white-space:nowrap}
+.game .cards-in-hand .spell-card{--frame:var(--accent);min-height:min(21vh,200px);padding:calc(var(--spell)*.041);border-width:2.5px}
+.game .cards-in-hand .spell-picture img{aspect-ratio:1.82;object-fit:cover}
+.game .cards-in-hand .spell-top{gap:4px}
+.game .cards-in-hand .spell-top strong{font-size:clamp(17px,calc(var(--spell)*.146),26px)}
+.game .cards-in-hand .spell-use{font-size:clamp(12px,calc(var(--spell)*.094),17px);min-height:2.48em}
+.game .cards-in-hand .cast-footer{border-width:1.5px;padding:.18em;font-size:clamp(16px,calc(var(--spell)*.121),22px)}
+.game .cards-in-hand .decision-foot{gap:16px;margin-top:5px}
+.decision-foot .loot-flag{display:flex;align-items:center;gap:7px;font:400 clamp(14px,1.85vh,19px)/1 var(--font-display);color:var(--cream);white-space:nowrap}
+.loot-flag i{display:block;height:4px;width:4px;border-radius:50%;background:var(--on-night-2)}
+.cast-dock .loot-flag svg{color:var(--sun)}
+.game .cast-dock .fallback{font-size:clamp(15px,2.1vh,21px);min-height:36px;padding:.36em .96em}
+.game .cast-dock .fallback.gi-btn{min-height:44px;font-size:clamp(17px,2.47vh,24px);padding:.45em 1.25em}
+.game .cast-dock .pages{min-height:36px}
+.game .cast-dock .pages button{width:35px;height:35px}
+.game .fallback-art{padding:1.1em;border-radius:50%;border:2px solid var(--accent);color:var(--accent)}
+.game .fallback-art svg{width:clamp(46px,9vh,92px);height:auto}
+.impact-dock{flex-direction:column;gap:clamp(14px,2.75vh,32px)}
+.impact-dock p{gap:.5em;font:400 min(5.1vw,4.5vh,43px)/1.16 var(--font-display);color:var(--sun);animation:enter-stage .23s var(--ease-pop) both}
+.impact-dock>span{font-size:clamp(15px,2.14vh,22px);font-weight:700}
+.impact-dock.hurt p{color:var(--coral-hi)}
+.impact-dock.block p,.impact-dock.reflect p{color:var(--sea-hi)}
+@keyframes stance-alert{from{transform:scale(1.09)}}
+@keyframes hp-crack{from{opacity:.9;transform:translateX(0)}to{opacity:0;transform:translateX(100%)}}
+@keyframes incoming{from{opacity:0;transform:translateY(46%) rotate(9deg) scale(.6)}}
+@keyframes lost-card{from{opacity:0;transform:translateY(75%) rotate(15deg) scale(.7)}}
+
+@media(orientation:portrait){
+  .game[data-battle=true]{--meter:clamp(44px,6.2vh,65px);--pocket:min(13.8vw,6.3vh,79px);--spell:min(28.2vw,17.4vh,170px)}
+  .game .stance-bars{width:calc(100% - 2*var(--x));gap:10px;padding:6px 11px 7px;border-radius:14px}
+  .game .stance-label{font-size:clamp(12px,3.45vw,18px)}
+  .game .stance-label b{font-size:.95em}
+  .game .hp-rail{height:clamp(8px,1.24vh,12px)}
+  .game .card-gate{font-size:clamp(13px,3.48vw,17px);padding:.45em .57em;gap:.21em}
+  .card-gate svg{width:1.08em;height:1.08em}
+  .game .cast-call .speech,.game .impact-call .speech{font-size:min(6.9vw,4.1vh);padding:.2em .65em .32em;border-width:2.5px;min-width:0}
+  .game .challenge:is(:has(.cast-call),:has(.impact-call)){gap:min(2.4vh,21px)}
+  .game .call.cast-call,.game .call.impact-call{gap:min(1.8vh,15px)}
+  .game .pocket{gap:5px;padding:7px 12px;border-radius:13px}
+  .game .incoming-spell{width:min(25vw,12vh)}
+  .game .impact-call .spoils{--w:min(23vw,12.5vh,134px)}
+  .game .impact-call .spoils:has(.prize:nth-child(3)){--w:min(21vw,11.4vh,124px)}
+  .game .impact-call .prize b{min-height:1.32em;font-size:clamp(11px,2.94vw,16px)}
+  .game .impact-call .impact-icon svg{width:clamp(33px,6.6vh,64px)}
+  .game .cards-in-hand .hand-summary{gap:11px;text-align:center;max-width:100%}
+  .hand-summary b{font-size:clamp(16px,4.15vw,24px)}
+  .hand-summary span{font-size:clamp(12px,3.3vw,18px)}
+  .game .cards-in-hand .spell-card{min-height:0}
+  .game .cards-in-hand .spell-top{gap:2px}
+  .game .cards-in-hand .spell-top strong{font-size:clamp(15px,4.1vw,23px)}
+  .game .cards-in-hand .spell-picture img{aspect-ratio:1.4}
+  .game .cards-in-hand .spell-use{font-size:clamp(11px,3.21vw,15px);min-height:2.57em}
+  .game .cards-in-hand .cast-footer{font-size:clamp(15px,4.05vw,22px);padding:.32em .05em}
+  .game .cards-in-hand .decision-foot{gap:10px}
+  .game .decision-foot:has(.pages) .loot-flag{display:none}
+  .game .cards-in-hand .decision-foot .loot-flag{font-size:clamp(13px,3.35vw,18px);gap:5px}
+  .game .cast-dock .fallback{font-size:clamp(14px,3.95vw,18px);padding:.48em .85em}
+  .game .cast-dock .fallback.gi-btn{padding:.4em .7em;font-size:clamp(15px,3.9vw,21px)}
+  .game .impact-dock p{font-size:clamp(18px,5.3vw,29px)}
+  .game .handoff-copy strong{font-size:clamp(18px,5vw,28px)}
+  .incoming-card{height:42%;max-width:21vw}
+}
+@media(orientation:portrait) and (max-height:720px){
+  .game[data-battle=true]{--meter:42px;--pocket:min(12vw,6.4vh);--spell:min(28vw,14.2vh);--play-size:min(42vw,21.4vh)}
+  .game .stance-bars{padding:4px 9px 6px;gap:8px}
+  .game .stance-label{font-size:clamp(11px,3.34vw,15px);gap:3px}
+  .game .stance-label b{font-size:.93em}
+  .stance{gap:4px}
+  .game .card-gate{font-size:12px;padding:.36em .5em}
+  .game .pocket{gap:3px;padding:5px 9px}
+  .game .pocket-label{font-size:12px}
+  .game .pocket-card i{font-size:11px}
+  .game .cast-call .speech,.game .impact-call .speech{font-size:min(6.7vw,3.9vh)}
+  .game .challenge:has(.cast-call),.game .challenge:has(.impact-call){gap:2.3vh;padding-bottom:1vh}
+  .game .call.cast-call,.game .call.impact-call{gap:1.12vh}
+  .game .hand-summary b{font-size:14px}
+  .game .hand-summary span{font-size:11px}
+  .game .cards-in-hand .spell-card{border-width:2px}
+  .game .cards-in-hand .spell-top strong{font-size:clamp(13px,2.3vh,16px)}
+  .game .cards-in-hand .spell-top b,.game .cards-in-hand .spell-top i{font-size:clamp(8px,1.62vh,11px)}
+  .game .cards-in-hand .spell-top i{padding:1px 2px}
+  .game .cards-in-hand .spell-use{font-size:clamp(10px,1.8vh,13px);min-height:2.26em}
+  .game .cards-in-hand .spell-picture img{aspect-ratio:1.74}
+  .game .cards-in-hand .cast-footer{font-size:13px;padding:.16em .06em}
+  .game .cast-dock .fallback{font-size:13px;min-height:31px;padding:.34em .72em}
+  .game .cast-dock .fallback.gi-btn{min-height:35px}
+  .game .cards-in-hand .loot-flag{padding:.33em .42em}
+  .game .cards-in-hand .decision-foot{margin-top:4px}
+}
+@media (orientation:landscape) and (max-height:650px){
+  .game[data-battle=true]{--meter:clamp(31px,8.8vh,48px);--play-size:min(20vw,27.5vh);--pocket:min(7.3vw,10.8vh);--spell:min(26vw,40vh)}
+  .game .stance-bars{gap:11px;width:min(75vw,590px);padding:3px 10px 4px;border-radius:10px;border-width:1.7px}
+  .game .stance{gap:2px}
+  .game .stance-label{font-size:clamp(11px,3vh,15px)}
+  .game .hp-rail{height:clamp(6px,1.7vh,9px)}
+  .hp-bit i{box-shadow:inset 0 -1px var(--shadow),inset 0 1px rgba(255,255,255,.4)}
+  .game .card-gate{padding:.28em .65em;font-size:clamp(12px,3.2vh,16px)}
+  .game .card-gate svg{width:1em;height:1em}
+  .game .call.cast-call,.game .call.impact-call{gap:1.84vh}
+  .game .cast-call .speech,.game .impact-call .speech{padding:.23em .6em .35em;font-size:min(4.4vw,6.05vh);border-width:2px}
+  .game .pocket{padding:4px 9px;gap:4px;border-radius:10px;border-width:1.5px}
+  .game .pocket-label{font-size:clamp(11px,3.2vh,15px)}
+  .game .pocket-card i{font-size:clamp(9px,2.4vh,13px)}
+  .game .incoming-spell{padding:3px;border-width:2px}
+  .game .impact-call .spoils{--w:min(13vw,20vh)}
+  .game .impact-call .prize b{font-size:clamp(10px,2.8vh,15px);min-height:1.2em}
+  .game .impact-call .impact-icon{padding:7px}
+  .game .impact-call .impact-icon svg{width:9vh}
+  .hand-summary{gap:13px}
+  .hand-summary b{font-size:clamp(14px,3.85vh,19px)}
+  .hand-summary span{font-size:clamp(12px,3.13vh,15px)}
+  .game .cards-in-hand .spell-card{display:grid;grid-template-columns:37% 1fr;grid-template-rows:1fr 1fr;gap:1px 5px;border-width:2px;padding:4px;
+    align-items:center;min-height:0;height:clamp(54px,15.7vh,94px);border-radius:10px;box-shadow:0 3px 0 var(--ink-900)}
+  .game .spell-card .spell-picture{grid-column:1;grid-row:1 / 3;height:100%;border-width:1px}
+  .game .cards-in-hand .spell-picture img{width:100%;height:100%;aspect-ratio:auto}
+  .game .spell-picture>span{font-size:clamp(11px,2.9vh,15px)}
+  .game .cards-in-hand .spell-use{font-size:clamp(10px,2.7vh,14px);min-height:0;line-height:1.15}
+  .game .cards-in-hand .spell-top{justify-content:center;padding:0;gap:7px}
+  .game .cards-in-hand .spell-top strong{font-size:clamp(15px,4.35vh,21px)}
+  .game .cards-in-hand .spell-top i{font-size:clamp(10px,2.9vh,14px);padding:1px 3px}
+  .game .cards-in-hand .spell-top b,.game .cards-in-hand .cast-footer{display:none}
+  .game .cast-dock .cards-in-hand .decision-foot{gap:15px;margin-top:3px}
+  .game .cast-dock .fallback,.game .cast-dock .pages,.game .impact-dock .skip{font-size:clamp(13px,3.45vh,17px);min-height:clamp(27px,7.1vh,37px);padding-block:2px}
+  .game .cast-dock .pages button{width:30px;height:22px}
+  .game .cast-dock .fallback.gi-btn{font-size:clamp(13px,3.75vh,18px);min-height:30px;padding:.3em 1em}
+  .game .decision-foot .loot-flag{font-size:clamp(12px,3.18vh,17px);padding:.3em .55em;gap:6px}
+  .game .cast-dock .fallback-art{padding:6px}
+  .game .cast-dock .fallback-art svg{width:10vh}
+  .impact-dock{gap:2.3vh}
+  .impact-dock>span{font-size:clamp(12px,3.25vh,16px)}
+  .game .handoff-copy strong,.game .impact-dock p{font-size:clamp(17px,5.4vh,27px)}
+}
+@media(prefers-reduced-motion:reduce){.game .hp-bit i,.game .handoff,.game .hp-bit.spent:after,.game .incoming-card,.game .stance.critical b{transition:none;animation:none}}
+
+@media(orientation:landscape) and (max-height:650px){
+  .game .call.impact-call{gap:1.16vh}
+  .game .call.impact-call .speech{font-size:min(4vw,5.52vh)}
+  .game .impact-call .spoils{--w:clamp(82px,20vh,116px)}
+  .game .impact-call .spoils:has(.prize:nth-child(3)){--w:clamp(68px,15.5vh,88px)}
+  .game .impact-call .prize img{height:11.4vh}
+  .game .impact-call .prize b{font-size:clamp(10px,2.55vh,14px);line-height:1.03;min-height:1.15em}
+}
+
+/* Safe-area insets must come out of the scene before sizing the portrait. */
+.game[data-battle=true]{
+  --room:calc(100vh - var(--t) - var(--b) - var(--head) - var(--meter) - var(--play-dock));
+}
+@supports(height:100dvh){.game[data-battle=true]{--room:calc(100dvh - var(--t) - var(--b) - var(--head) - var(--meter) - var(--play-dock))}}
+@media (orientation:portrait){
+  .game:is([data-screen=choice],[data-screen=impact]) .cast-art{--size:min(var(--play-size),var(--room)*.405)}
+  .game .impact-call .prize b{max-height:2.35em;overflow:hidden}
+  .game .impact-call .spoils:has(.prize:only-child){--w:min(28vw,12.4vh)}
+  .game .cast-call .speech,.game .impact-call .speech{font-size:min(6.9vw,4.1vh,var(--room)*.093)}
+  .game .challenge:has(.cast-call),.game .challenge:has(.impact-call){gap:min(2.3vh,var(--room)*.044);padding-bottom:0}
+  .game .call.cast-call,.game .call.impact-call{gap:min(1.6vh,var(--room)*.036)}
+  .game[data-battle=true]{--spell:min(28.2vw,var(--play-dock)*.455,158px)}
+  .game .pocket{--pocket:min(13.8vw,6.3vh,var(--room)*.143)}
+  .game .cards-in-hand .spell-picture img{aspect-ratio:1.58}
+}
+@media(orientation:portrait) and (max-height:720px){
+  .game .pocket{flex-direction:row;justify-content:center;align-items:center;gap:11px;padding:6px 10px}
+  .game .pocket-label{flex-direction:column;gap:2px}
+  .game .impact-call .prize img{max-height:calc(var(--room)*.183)}
+  .game .impact-call .prize b{font-size:11px}
+  .game[data-battle=true]{--spell:min(28vw,14.2vh)}
+  .game .cards-in-hand .spell-picture img{aspect-ratio:1.74}
+}
+@media(orientation:portrait) and (min-width:500px){
+  .game .cards-in-hand .spell-picture img{aspect-ratio:1.92}
+  .game .cards-in-hand .cast-footer{font-size:18px;padding:.18em .05em}
+  .game .cards-in-hand .spell-use{font-size:14px;min-height:2.4em}
+  .game .cards-in-hand .spell-top strong{font-size:19px}
+  .game .cards-in-hand .hand-summary b{font-size:20px}
+}
+@media(orientation:landscape) and (max-height:650px){
+  .game .hand-lesson .cast-art{--size:min(32vw,33vh,var(--room)*.79)}
+  .game .cast-call .pocket{flex-direction:row;align-items:center;gap:8px;padding:4px 7px}
+  .cast-call .pocket-label{flex-direction:column;gap:3px}
+  .game .pouch-pile{--pocket:min(8vw,11vh,var(--room)*.32)}
+  .game .call.cast-call,.game .call.impact-call{gap:calc(var(--room)*.04)}
+  .game .call.impact-call .prize img{height:min(11.4vh,var(--room)*.282)}
+  .game .cast-call .speech,.game .impact-call .speech{font-size:min(4.1vw,5.52vh,var(--room)*.15)}
+  .game .incoming-spell{width:min(14vw,var(--room)*.61)}
+}
+
+.cast-overlay{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}
+.flying-spell{display:block;position:absolute;object-fit:cover;box-shadow:0 0 0 3px var(--paper),0 0 0 6px var(--ink-900),0 6px 0 6px rgba(22,15,50,.25);
+  border-radius:8%;outline:2px solid var(--sun)}
+.contact-flash{position:absolute;inset:0;pointer-events:none;opacity:0;animation:contact .27s ease-out both;
+  background:radial-gradient(ellipse at 50% 65%,rgba(255,255,255,.26),transparent 65%)}
+.contact-flash:is([data-grade="wrong"],[data-grade="miss"]){background:linear-gradient(90deg,var(--coral),transparent 25%,transparent 75%,var(--coral))}
+.contact-flash:is([data-grade="early"],[data-grade="skip"],[data-grade="wrongNumber"]){display:none}
+@keyframes contact{from{opacity:.53}to{opacity:0}}

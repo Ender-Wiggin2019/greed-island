@@ -2,9 +2,11 @@
 
 ## 人物和卡牌
 
-- 比司吉、西索和甘舒来自项目里的 `assets/v2/characters/portraits/{bisky-v2,hisoka,genthru}.png`。本目录保留同名的 WebP 版本，使用 `cwebp -q 91 -m 6` 转码，保留画面和宽高比。
+- 比司吉、西索、甘舒、巴拉、萨布与绝兹绝拉来自项目里的 `assets/v2/characters/portraits/{bisky-v2,hisoka,genthru,bara,sub,tsezguerra}.png`。本目录保留同名的 WebP 版本，使用 `cwebp -q 91 -m 6` 转码，保留画面和宽高比。
+- 其余七位对手复用 `public/art/duel/{rookie,pickpocket,collector,forger,wanderer,bounty-hunter,gang-boss}.webp`。每张图为四列两行的表情表，按出招、受击、防守和结算状态切换。
 - 小杰和奇犽来自 `public/art/intro/gon.webp` 和 `public/art/intro/killua.webp`。三张人物卡在选关页排成扇形。演奏时只保留当前出题者，卡边浮现对应手势。
-- 卡背取自 `public/art/book/card-back.webp`。咒语卡 1021 强夺和奖励卡 051、081、017 取自 `public/art/island-thumbs/*-full.webp`。
+- 卡背取自 `public/art/book/card-back.webp`。咒语与战利品卡面复用 `public/art/island-thumbs/*-normal.webp` 与 `*-full.webp`。离线版只打包 [试用牌表](../art.js) 中的普通卡面和对手用的凶弹，实战按卡片版本加载。
+- 数手指的手势、招式与出牌标志在 `src/components/IslandGlyphs.jsx` 绘制。攻击键、手牌和轨道分别渲染，以便在小屏上独立调整触控面积。
 - 标志取自 `public/art/brand/greed-island-512.webp`。配色、字形与纸张阴影沿用 `src/styles/tokens.css` 和 `src/assets/fonts`。
 - `src/components/IslandGlyphs.jsx` 内的 `NenGlyph` 与 `BeatSticker` 用 SVG 绘制按键、拳套、靶心、飞牌、隐线、时钟、炸弹与气流。`LessonHand` 从比司吉的粉色泡袖延伸出手臂。举掌和三种报数手势分别绘制，确保指尖轮廓清楚。按键到金圈的短弧线由 `flow.js` 按拍绘制。减弱动态效果时停用短弧线和卡面跳动。
 

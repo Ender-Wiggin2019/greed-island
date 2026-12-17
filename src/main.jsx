@@ -37,7 +37,7 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
-import { HelpSealGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph, NenGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import ShopGuide from "./components/ShopGuide";
 import { shouldBlockLeave } from "./utils/leave-guard";
@@ -347,6 +347,7 @@ function Game({ fromTitle }) {
       acceptSession(s);
       setCollection(c.cards);
       setHistory(h.openings);
+      return s;
     }
   }, [acceptSession]);
 
@@ -887,14 +888,18 @@ function Game({ fromTitle }) {
   // Every response carries the fresh session + `coinDelta`; positive deltas
   // burst out of the element that produced them, in the same tick as the
   // balance. Battles/events/salvage can change copies: resync the collection.
-  const adventureCall = useCallback(async (route, body = {}, from = null, { quiet = false } = {}) => {
+  const adventureCall = useCallback(async (route, body = {}, from = null, { quiet = false, recover } = {}) => {
     setError("");
     let res;
     try {
       res = await api(route, { method: "POST", body });
     } catch (e) {
-      if (e.code === "SESSION_CHANGED" || e.status === 401 || e.status === 409) {
-        await refresh().catch(() => {});
+      if (recover || e.code === "SESSION_CHANGED" || e.status === 401 || e.status === 409) {
+        const fresh = await refresh().catch(() => null);
+        if (recover && fresh) {
+          const confirmed = recover(fresh);
+          if (confirmed) return confirmed;
+        }
       }
       // Callers with their own feedback (the workbench toast) skip the page banner.
       if (!quiet) setError(e.message);
@@ -1019,7 +1024,9 @@ function Game({ fromTitle }) {
   sessionRef.current = session;
   const openAdventureStage = useCallback((adv) => {
     setDuelBriefing(null);
-    if (adv?.battle) setAdventureStage({ type: "battle", view: adv.battle, key: "b" + Date.now() });
+    if (adv?.battle) setAdventureStage({
+      type: "battle", view: adv.battle, rhythm: Boolean(adv.rhythm || adv.battle.rhythm), key: "b" + Date.now(),
+    });
     else if (adv?.event) setAdventureStage({ type: "event", view: adv.event, key: "e" + Date.now() });
     else setAdventureStage(null);
   }, []);
@@ -1096,7 +1103,10 @@ function Game({ fromTitle }) {
     return res;
   }, [adventureCall, openAdventureStage]);
   const genieWish = useCallback((payload, from) => adventureCall("genie/wish", payload, from), [adventureCall]);
-  const battleAction = useCallback((payload, from) => adventureCall("battle/action", payload, from), [adventureCall]);
+  const battleAction = useCallback(
+    (payload, from, options) => adventureCall("battle/action", payload, from, options),
+    [adventureCall],
+  );
   const selectDuelPreset = useCallback((presetId) => adventureCall("battle/preset", { presetId }), [adventureCall]);
   const chooseEvent = useCallback(
     (choiceId, from, targetCardId = null) =>
@@ -2303,7 +2313,19 @@ function Game({ fromTitle }) {
         )}
 
         {/* Heist Duel / Slay-the-Spire-style event */}
-        {adventureStage?.type === "battle" && !opening && (
+        {adventureStage?.type === "battle" && adventureStage.rhythm && !opening && (
+          <React.Suspense fallback={<main className="loading" role="status">{t("正在准备节奏对决…")}</main>}>
+            <RhythmDuelStage
+              key={adventureStage.key}
+              battle={adventure?.battle || adventureStage.view}
+              byId={byId}
+              onAction={battleAction}
+              onClose={dismissBattleStage}
+              initialMuted={muted || musicMuted}
+            />
+          </React.Suspense>
+        )}
+        {adventureStage?.type === "battle" && !adventureStage.rhythm && !opening && (
           <BattleStage
             key={adventureStage.key}
             battle={adventure?.battle || adventureStage.view}
@@ -2483,6 +2505,23 @@ function Game({ fromTitle }) {
                     </div>
                   </div>
 
+                  {liveBattle?.canSwitchPreset && (
+                    <button
+                      type="button"
+                      className="gi-brief-rhythm"
+                      disabled={switchingPreset}
+                      onClick={() => {
+                        playClick();
+                        openAdventureStage({ battle: liveBattle, rhythm: true });
+                      }}
+                    >
+                      <NenGlyph name="music" size={24} />
+                      <span>
+                        <b>{t("节奏迎战")}</b>
+                        <small>{t("跟拍接招，成功就能出一张牌。可先和比司吉对练。")}</small>
+                      </span>
+                    </button>
+                  )}
                   <div className="gi-brief-actions">
                     {(hasAccompany || hasCloak) && (
                       <button
@@ -2735,6 +2774,7 @@ function Game({ fromTitle }) {
   );
 }
 
+const RhythmDuelStage = React.lazy(() => import("./components/duel/RhythmDuelStage.jsx"));
 const FrameDebug = React.lazy(() => import("./components/FrameDebug"));
 const DuelDebug = React.lazy(() => import("./components/DuelDebug"));
 

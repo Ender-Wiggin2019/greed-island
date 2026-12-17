@@ -2020,6 +2020,13 @@ export function NenGlyph({ name, size = 24, className = "" }) {
         <ellipse cx="18.2" cy="15.2" rx="3.1" ry="2.5" fill="currentColor" />
       </>
     ),
+    deal: (
+      <>
+        <path d="m4 18-2-12 10-3 1 2" />
+        <path d="m9 3 13 2.1-2.7 16.1-12.7-2.1Z" fill="currentColor" fillOpacity=".16"/>
+        <path d="m14.7 7.1 2.2 5.5-3.8 4.2-2.2-5.5Z" fill="currentColor" strokeWidth="1.1"/>
+      </>
+    ),
     pause: <path d="M6 4.5h4v15H6zm8 0h4v15h-4z" strokeWidth="1.2" fill="currentColor" />,
     play: <path d="M6 3.8 20.3 12 6 20.2Z" fill="currentColor" />,
     help: (
@@ -2058,6 +2065,32 @@ export function BeatSticker({ kind, className = "" }) {
     coral = "var(--coral)",
     sea = "var(--sea-hi)";
   const marks = {
+    snatch: (
+      <>
+        <path d="M13 1.4 23 5l-5 13.3-10-3.7Z" fill={gold} />
+        <path d="m17 5.7 1 3.4-3 1-.7-3.3Z" fill={coral}/>
+        <path d="M1 14.5 6 10l3-6c.9-1.6 3-1 2.6 1l-1.3 4.4 4.2 1.7 4.4-1c1.6-.4 2.4 1.8.9 2.6l-4.5 2.2 3-.4c1.9-.1 2 2 .5 2.5l-6 2.6-6.6.8Z" fill={paper}/>
+        <path d="m6 11 3.7 2.1-1.6 3.1m7.5-1.5-4 .8" strokeWidth=".9"/>
+        <path d="m1.2 15.3 4-3.2L11 20l-5 3.1Z" fill={sea}/>
+      </>
+    ),
+    stone: (
+      <>
+        <path d="m2 14 5-8 6.4-.9 6.2 5.5-2.4 8.7-10 1.3Z" fill="var(--paper-3)"/>
+        <path d="m2 14 5-8 6.4-.9 1 5.2-5.3 4.8Z" fill={paper}/>
+        <path d="m9.1 15.1 5.3-4.8 5.2.3-2.4 8.7-10 1.3Z" fill="var(--violet)"/>
+        <path d="m14 4 3-3M18 7l4.6-4.6M20 10l2.7-2.1" stroke={gold} strokeWidth="1.8" />
+      </>
+    ),
+    double: (
+      <>
+        <path d="M10 4q7-4 13 0v7q-1 5-6.5 7Q10 16 10 11Z" fill="var(--violet)"/>
+        <path d="m16 9 2.4.4 2-2.1M17 13l2-.4" stroke={paper} strokeWidth="1.35"/>
+        <path d="M1 7q7-4 14 0v7q-1 5-7 8Q2 19 1 14Z" fill={paper}/>
+        <path d="M3 10q1.5 2.6 4 2m6-2q-1 2.6-4 2m-4 3q3 3 6 0" strokeWidth="1.4"/>
+        <path d="M8 7.7 9 9 8 10.3 7 9Z" fill={coral} strokeWidth=".6"/>
+      </>
+    ),
     pointer: (
       <>
         <path

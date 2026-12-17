@@ -274,13 +274,96 @@ test("mute gates the bus and all requested feedback names stay restrained and sa
     music.start(112, 2);
     const context = FakeContext.instances.at(-1);
     assert.equal(music.setMuted(true), true);
-    for (const kind of ["tap", "perfect", "good", "miss", "focus", "number", "win", "retry", "flip"])
+    for (const kind of ["tap", "perfect", "good", "miss", "focus", "number", "win", "retry", "flip", "steal", "block"])
       assert.equal(music.fx(kind), false, kind);
     assert.equal(music.setMuted(false), false);
-    for (const kind of ["tap", "perfect", "good", "miss", "focus", "number", "win", "retry", "flip"])
+    for (const kind of ["tap", "perfect", "good", "miss", "focus", "number", "win", "retry", "flip", "steal", "block"])
       assert.equal(music.fx(kind), true, kind);
     assert.equal(music.fx("unknown"), false);
     assert.ok(context.events.some((event) => event.role === "fx-perfect"));
+    music.destroy();
+  });
+});
+
+test("14 / 15 beat exchanges never start a voice on or after the ending beat", async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  await withEnvironment({ audio: true }, async () => {
+    for (const endBeat of [14, 15]) {
+      FakeContext.instances.length = 0;
+      const music = createMusic();
+      music.start(80, 1, endBeat, 1);
+      const context = FakeContext.instances.at(-1);
+
+      // Move the fake audio clock through the exchange while allowing the
+      // real look-ahead callback to run.  This keeps the test close to the
+      // browser's scheduling model without waiting eleven wall-clock seconds.
+      for (let step = 0; step < 12; step += 1) {
+        context.advance(1.1);
+        await wait(85);
+      }
+      const firstKick = context.events.find((event) => event.kind === "start" && event.role === "kick");
+      assert.ok(firstKick, "the first downbeat should be scheduled");
+      const starts = context.events.filter((event) => event.kind === "start" && !String(event.role).startsWith("fx-"));
+      const latestBeat = Math.max(...starts.map((event) => (event.at - firstKick.at) / (60 / 80)));
+      assert.ok(latestBeat < endBeat - 0.0001, `${endBeat} beat exchange leaked start at ${latestBeat}`);
+
+      const count = context.events.length;
+      context.advance(4);
+      await wait(120);
+      assert.equal(context.events.length, count, "finished exchange should have no polling or late voices");
+      music.destroy();
+    }
+  });
+});
+
+test("round two and three rotate the motif and add only a small arrangement colour", async () => {
+  await withEnvironment({ audio: true }, async () => {
+    const signatures = [];
+    for (const round of [1, 2, 3]) {
+      FakeContext.instances.length = 0;
+      const music = createMusic();
+      music.start(78, 0, 15, round);
+      const context = FakeContext.instances.at(-1);
+      signatures.push(new Set(context.events.filter((event) => event.kind === "start").map((event) => event.role)));
+      assert.ok(signatures.at(-1).has("kick"));
+      assert.ok(signatures.at(-1).has("snare"));
+      assert.ok(signatures.at(-1).has("hat"));
+      music.destroy();
+    }
+    assert.ok(signatures[1].has("round-counter"));
+    assert.ok(signatures[2].has("round-glint"));
+    assert.notDeepEqual([...signatures[0]].sort(), [...signatures[1]].sort());
+    assert.notDeepEqual([...signatures[1]].sort(), [...signatures[2]].sort());
+  });
+});
+
+test("setPhase keeps the transport running, ducks only the song bus, and restores later rounds", async () => {
+  await withEnvironment({ audio: true }, async () => {
+    const music = createMusic();
+    music.start(78, 1, Infinity, 1);
+    const context = FakeContext.instances.at(-1);
+    const master = context.nodes.find((node) => node.nenMusicRole === "master");
+    const song = context.nodes.find((node) => node.nenMusicRole === "music-bus");
+    assert.ok(master?.gain && song?.gain);
+    const before = music.position();
+    const startsBeforePhase = context.events.length;
+
+    assert.equal(music.setPhase("cards", 2), true);
+    context.advance(0.25);
+    assert.ok(music.position() > before, "phase change must not reset the clock");
+    assert.ok(song.gain.value < master.gain.value, "card choice should duck only the song bus");
+    const cardStarts = context.events
+      .slice(startsBeforePhase)
+      .filter((event) => event.kind === "start" && !String(event.role).startsWith("fx-"));
+    assert.equal(cardStarts.some((event) => /melody|counter|spark|arp|pluck|round-/.test(event.role)), false);
+    const masterBeforeFx = master.gain.value;
+    assert.equal(music.fx("steal"), true);
+    assert.equal(master.gain.value, masterBeforeFx, "FX must stay on the unducked master bus");
+
+    assert.equal(music.setPhase("play", 3), true);
+    assert.equal(song.gain.value, 1);
+    assert.ok(context.events.some((event) => event.kind === "start" && event.role === "round-glint"));
+    assert.equal(music.setPhase("not-a-phase", 1), false);
     music.destroy();
   });
 });
