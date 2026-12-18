@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Check, Compass, Crown, HelpCircle, Lock, Sparkles } from "lucide-react";
 import { ISLAND_MAP_SITES, LIMEIRO_QUIZ_ROUNDS, RPS_TOTAL_ROUNDS, isGenericMinigameSiteId } from "../domain/island-map.ts";
 import { TRIAL_RETRY_INTERVAL_MS } from "../domain/designated-trials.ts";
@@ -18,6 +18,7 @@ import { AntokibaScene } from "./TradeShop";
 import RpsTournamentModal from "./RpsTournamentModal";
 import DodgeballArenaModal from "./DodgeballArenaModal";
 import MapMinigameModal from "./MapMinigameModal";
+import NenArenaEntry from "./NenArenaEntry";
 import "../styles/island-map.css";
 
 function SecretLandmarkCard({ entry, byId, now, coins, onLaunchTrial }) {
@@ -211,6 +212,18 @@ function SecretLandmarkCard({ entry, byId, now, coins, onLaunchTrial }) {
   );
 }
 
+// On phones the details sit below the atlas. Keep the selected pin in view
+// where possible and the arena button above the fixed bottom navigation.
+function revealArenaEntry(detailRef) {
+  if (!window.matchMedia("(max-width: 860px)").matches) return;
+  requestAnimationFrame(() => {
+    detailRef.current?.querySelector(".nen-entry-cta")?.scrollIntoView({
+      block: "end",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  });
+}
+
 /**
  * Greed Island Adventure World Map Page (`#map`).
  * Revealed by the first landmark encounter on the journey.
@@ -230,6 +243,14 @@ function SecretLandmarkCard({ entry, byId, now, coins, onLaunchTrial }) {
  *   onLaunchTrial?: ((trialId: string, stage?: any, retry?: any) => Promise<any>) | null,
  *   onOpenShop?: () => void,
  *   onOpenTradeShop?: () => void,
+ *   nenArena?: Record<string, any> | null,
+ *   onOpenArena?: (() => void) | null,
+ *   arenaDuels?: Array<{ npcId: string, name: string, tutorial: boolean, advantage: boolean }>,
+ *   arenaBusy?: boolean,
+ *   duelGate?: { allowed?: boolean, reason?: string } | null,
+ *   onAcceptDuel?: ((npcId: string) => Promise<any>) | null,
+ *   arenaBattle?: { npcId: string, name: string } | null,
+ *   onResumeDuel?: (() => Promise<any>) | null,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  * }} props
  */
@@ -247,31 +268,63 @@ export default function IslandMap({
   onLaunchTrial = null,
   onOpenShop,
   onOpenTradeShop,
+  nenArena = null,
+  onOpenArena = null,
+  arenaDuels = [],
+  arenaBusy = false,
+  duelGate = null,
+  onAcceptDuel = null,
+  arenaBattle = null,
+  onResumeDuel = null,
   onInspectCard = null,
 }) {
   const { t, tx } = useI18n();
   const sites = islandMap?.sites || ISLAND_MAP_SITES.map((s) => ({ ...s, discovered: true, completed: false, wins: 0, activeMatch: null }));
+  const visibleSites = useMemo(
+    () => sites.filter((site) => site.id !== "nen_arena" || site.discovered),
+    [sites],
+  );
   const defaultSiteId = useMemo(() => {
-    if (initialSiteId && sites.some((s) => s.id === initialSiteId)) return initialSiteId;
+    const initialSite = initialSiteId && sites.find((site) => site.id === initialSiteId);
+    if (initialSite && (initialSite.id !== "nen_arena" || initialSite.discovered)) return initialSite.id;
+    const discoveredArena = sites.find((site) => site.id === "nen_arena" && site.discovered);
     const firstDiscoveredMinigame = sites.find((s) => s.status === "minigame" && s.discovered);
+    if (discoveredArena && (arenaBattle || !firstDiscoveredMinigame)) return discoveredArena.id;
     return firstDiscoveredMinigame?.id || sites[0]?.id || "antokiba_rps";
-  }, [initialSiteId, sites]);
+  }, [initialSiteId, sites, arenaBattle]);
 
   const [selectedId, setSelectedId] = useState(defaultSiteId);
   const [selectedStages, setSelectedStages] = useState({});
   const [openModalSiteId, setOpenModalSiteId] = useState(null);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState(null);
+  const appliedInitialSiteRef = useRef(null);
+  const detailRef = useRef(null);
 
   useEffect(() => {
-    if (initialSiteId && sites.some((s) => s.id === initialSiteId)) {
-      setSelectedId(initialSiteId);
+    const initialSite = initialSiteId && sites.find((site) => site.id === initialSiteId);
+    if (!initialSiteId) {
+      appliedInitialSiteRef.current = null;
+    } else if (
+      initialSite &&
+      (initialSite.id !== "nen_arena" || initialSite.discovered) &&
+      appliedInitialSiteRef.current !== initialSite.id
+    ) {
+      appliedInitialSiteRef.current = initialSite.id;
+      setSelectedId(initialSite.id);
+      if (initialSite.id === "nen_arena") revealArenaEntry(detailRef);
     }
   }, [initialSiteId, sites]);
 
+  useEffect(() => {
+    if (!visibleSites.some((site) => site.id === selectedId)) {
+      setSelectedId(defaultSiteId);
+    }
+  }, [defaultSiteId, selectedId, visibleSites]);
+
   const selectedSite = useMemo(
-    () => sites.find((s) => s.id === selectedId) || sites[0],
-    [sites, selectedId],
+    () => visibleSites.find((site) => site.id === selectedId) || visibleSites[0] || sites.find((site) => site.id !== "nen_arena") || sites[0],
+    [sites, selectedId, visibleSites],
   );
   const dodgeballSite = useMemo(
     () => sites.find((s) => s.id === "soufrabi_dodgeball") || null,
@@ -412,7 +465,7 @@ export default function IslandMap({
               <Compass size={16} aria-hidden="true" />
               <span>稀有事件地标 · 已发现 {discoveredCount}/{totalMinigames}</span>
             </strong>
-            <span className="imap-board-coord">GI · SECTOR 01–{String(sites.length).padStart(2, "0")}</span>
+            <span className="imap-board-coord">GI · SECTOR 01–{String(visibleSites.length).padStart(2, "0")}</span>
           </header>
 
           <div className="imap-canvas">
@@ -449,13 +502,17 @@ export default function IslandMap({
                 <path d="M384 250 Q 518 214 640 190" />
                 <path d="M384 250 Q 394 165 400 80" />
                 <path d="M384 250 Q 312 192 224 180" />
+                {visibleSites.some((site) => site.id === "nen_arena") && (
+                  <path className="imap-nen-route" d="M384 250 Q 352 326 368 405" />
+                )}
               </g>
             </svg>
 
-            {sites.map((site) => {
+            {visibleSites.map((site) => {
               const isSelected = site.id === selectedSite.id;
               const isMinigame = site.status === "minigame";
               const lockedFog = Boolean(site.unlockEventId) && !site.discovered;
+              const isNenArena = site.id === "nen_arena";
               return (
                 <button
                   key={site.id}
@@ -464,6 +521,7 @@ export default function IslandMap({
                     "imap-pin " +
                     (lockedFog ? "is-fog" : isMinigame ? "is-playable" : "is-portal") +
                     (site.id === "antokiba_trade" ? " is-trade" : "") +
+                    (isNenArena ? " is-nen-arena" : "") +
                     (isSelected ? " is-selected" : "")
                   }
                   style={{ "--pin-x": `${site.xPct}%`, "--pin-y": `${site.yPct}%` }}
@@ -472,6 +530,7 @@ export default function IslandMap({
                   onClick={() => {
                     playClick();
                     setSelectedId(site.id);
+                    if (isNenArena) revealArenaEntry(detailRef);
                   }}
                 >
                   <span className="imap-pin-orb">
@@ -494,7 +553,7 @@ export default function IslandMap({
                       </span>
                     )}
                   </span>
-                  <span className="imap-pin-tag">{lockedFog ? "未探索" : site.id === "antokiba_trade" ? t(site.badgeLabel) : site.name}</span>
+                  <span className="imap-pin-tag">{lockedFog ? "未探索" : t(site.badgeLabel || site.name)}</span>
                 </button>
               );
             })}
@@ -502,7 +561,7 @@ export default function IslandMap({
         </section>
 
         {/* Selected Landmark Detail & Action Card */}
-        <aside className="imap-detail" aria-live="polite">
+        <aside className="imap-detail" aria-live="polite" ref={detailRef}>
           {selectedSite.unlockEventId && !selectedSite.discovered ? (
             <>
               <div className="imap-detail-banner is-fog">
@@ -607,7 +666,7 @@ export default function IslandMap({
 
                 <p className="imap-detail-lore">{t(selectedSite.canonNote)}</p>
 
-                {selectedSite.status === "minigame" && Array.isArray(selectedSite.stages) && selectedSite.stages.length > 0 && (
+                {selectedSite.id !== "nen_arena" && selectedSite.status === "minigame" && Array.isArray(selectedSite.stages) && selectedSite.stages.length > 0 && (
                   <div className="imap-arena-stages-wrap">
                     <div className="imap-secret-stages" role="radiogroup" aria-label="选择赛场难度">
                       {selectedSite.stages.map((st) => {
@@ -660,7 +719,18 @@ export default function IslandMap({
                   </div>
                 )}
 
-                {selectedSite.status === "minigame" ? (
+                {selectedSite.id === "nen_arena" ? (
+                  <NenArenaEntry
+                    profile={nenArena}
+                    onOpen={onOpenArena}
+                    arenaDuels={arenaDuels}
+                    arenaBusy={arenaBusy}
+                    duelGate={duelGate}
+                    onAcceptDuel={onAcceptDuel}
+                    arenaBattle={arenaBattle}
+                    onResumeDuel={onResumeDuel}
+                  />
+                ) : selectedSite.status === "minigame" ? (
                   <div className="imap-entry">
                     {launchError?.id === selectedSite.id && <p className="rps-error" role="alert">{tx(launchError.message)}</p>}
                     {!selectedSite.activeMatch && <small>{t("每局结束后休整 10 分钟，可付费加赛。")}</small>}

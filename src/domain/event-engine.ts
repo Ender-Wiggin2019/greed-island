@@ -15,15 +15,14 @@
 
 import type { EventGauge, MainStoryEventSpec, PendingEventPreview } from "./types.ts";
 import {
-  createFirstSpellTutorialDuel,
   evaluateDuelGate,
   type DuelGateCheck,
 } from "./duel-engine.ts";
 import { CARD_CATALOG } from "./cards-catalog.ts";
-import { NPCS, RESERVED_CARD_IDS, startBattle } from "../spell-engine.js";
+import { ARENA_SITE, BISKY_INTRO, BISKY_STORY, ENCOUNTERS, meetingForStage, realNpc, rememberMeeting } from "./arena-encounters.js";
 import { ECONOMY } from "./economy-config.ts";
 import { FULL_ART_PACK_WIDGET_COINS, RARE_PACK_WIDGET_COINS } from "../pack-ladder.js";
-import { unlockIslandMapState, type MapMinigameSiteId } from "./island-map.ts";
+import { unlockIslandMapState, type DiscoverableMapSiteId } from "./island-map.ts";
 
 export const EVENT_GAUGE_MAX = 100;
 export const EVENT_GAUGE_MAX_OVERFLOW = 2;
@@ -51,6 +50,9 @@ export interface MainStoryFacts {
   eventsDone?: number;
   storyPackCounter?: number;
   firstSpellDuelCompleted?: boolean;
+  firstSpellPackOpened?: boolean;
+  arenaHistory?: boolean;
+  catalogCount?: number;
   ownedCardIds?: Set<string>;
   /**
    * Permanent map landmarks already unlocked by their one-time journey event.
@@ -64,7 +66,7 @@ interface MainStoryDefinition extends MainStoryEventSpec {
   /** Independent key story milestone: never freezes earlier/later linear chapters and always backfills for veteran saves. */
   independentMilestone?: boolean;
   /** Optional permanent Island Map minigame site unlocked by this chapter. */
-  unlockMapSiteId?: MapMinigameSiteId;
+  unlockMapSiteId?: DiscoverableMapSiteId;
   alreadyUnlockedCoins?: number;
   rewardVoucherCount?: number;
   packShortName?: string;
@@ -109,7 +111,18 @@ function awaitingChapter7(completed: string[]): boolean {
   return completed.includes("story_07_rare_auction") && !completed.includes("story_09_specified_trio");
 }
 
-/** 10 Main Story Chapters: 8 core progression chapters + 2 key Island Map milestones (early-mid Antokiba RPS & endgame Soufrabi Dodgeball). */
+// A story interlude, independent of the eight economic chapters. It needs
+// neither a full travel gauge nor a battle, even on returning-player saves.
+const biskyTrial: MainStoryDefinition = {
+  id: BISKY_STORY, order: 2.5, prereqId: null, independentMilestone: true,
+  unlockMapSiteId: ARENA_SITE, unlockPackId: null,
+  title: BISKY_INTRO.title, subtitle: BISKY_INTRO.subtitle,
+  triggerDescription: "完成玛莎多拉咒语书摊后相遇，老旅人会补上这次约定",
+  narration: BISKY_INTRO.narration,
+  rewardText: "地图上新增「岩石荒地战斗场」。三课教学随时可来。", rewardCoins: 0,
+  qualifies: (f, gauge) => Boolean(f.firstSpellPackOpened || f.firstSpellDuelCompleted || f.arenaHistory ||
+    f.uniqueOwned >= 24 || gauge.completedMainStoryIds.some((id) => id !== "story_02_wilds_forest" && id !== BISKY_STORY)),
+};
 export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
   {
     // Stable story ID: existing players keep chapter completion and prerequisites.
@@ -140,6 +153,7 @@ export const MAIN_STORY_EVENTS: readonly MainStoryDefinition[] = Object.freeze([
     alreadyUnlockedCoins: 30,
     qualifies: (f) => f.uniqueOwned >= 10 && (Number(f.widgetActions) || 0) >= 2,
   },
+  biskyTrial,
   {
     id: "story_04_dorias_dice",
     order: 3,
@@ -376,6 +390,7 @@ export function findNextMainStory(
   facts: MainStoryFacts,
 ): MainStoryDefinition | null {
   const done = completedStoryIds(gauge, facts);
+  if (!done.has(BISKY_STORY) && biskyTrial.qualifies(facts, gauge)) return biskyTrial;
   for (const story of MAIN_STORY_EVENTS) {
     if (done.has(story.id)) continue;
     if (story.prereqId && !done.has(story.prereqId)) {
@@ -546,7 +561,7 @@ export interface JourneyEventMods {
 
 export interface TriggerJourneyResult {
   rubyMoved?: boolean;
-  kind: "tutorial_duel" | "main_story" | "fortune" | "spell_supply" | "twist" | "duel" | "tv_preview" | "interactive_event";
+  kind: "main_story" | "fortune" | "spell_supply" | "twist" | "duel" | "tv_preview" | "interactive_event";
   nature?: "fortune" | "negative" | "duel" | "story";
   title: string;
   subtitle?: string;
@@ -559,6 +574,8 @@ export interface TriggerJourneyResult {
   unlockedPackId?: string | null;
   unlockPages?: number | null;
   storyId?: string | null;
+  meetingId?: string;
+  meetingMode?: "magnet" | "clash" | null;
   interactiveStory?: boolean;
   storyCoreReward?: {
     coinsDelta: number;
@@ -567,7 +584,7 @@ export interface TriggerJourneyResult {
     unlockPages?: number | null;
     rewardText: string;
   } | null;
-  battle?: ReturnType<typeof createFirstSpellTutorialDuel> | Record<string, unknown> | null;
+  battle?: null;
   preview?: PendingEventPreview | null;
   gate: DuelGateCheck;
   gauge: EventGauge;
@@ -598,7 +615,7 @@ function rollDynamicNature(
 function makePreview(kind: "fortune" | "negative" | "duel", rerolled: boolean, random: () => number): PendingEventPreview {
   const seed = Math.floor(random() * 1_000_000);
   if (kind === "duel") {
-    return { id: `tv-${seed}`, kind, title: "频道 · 猎人交锋（战斗）", hint: "前方侦测到携带珍稀卡牌的猎人对手，准备施放咒语或换台！", rerolled, seed };
+    return { id: `tv-${seed}`, kind, title: "频道 · 旅途相遇", hint: "前方有猎人出没，打个招呼就能继续旅途。想切磋时再去地图赴约。", rerolled, seed };
   }
   if (kind === "negative") {
     return { id: `tv-${seed}`, kind, title: "频道 · 岛屿波折（负面）", hint: "雪花屏透出小麻烦的气息——按遥控器换台，或靠护身秘宝化解！", rerolled, seed };
@@ -706,6 +723,7 @@ export function triggerJourneyEvent(
     widgets?: Record<string, { cardId: string; custom?: Record<string, unknown> }>;
     islandMap?: unknown;
     adventure?: { battle?: unknown; event?: unknown };
+    nenArena?: { profile?: { known?: string[] } };
   },
   opts: {
     facts: MainStoryFacts;
@@ -717,8 +735,6 @@ export function triggerJourneyEvent(
     tvAction?: "auto" | "confirm" | "reroll";
     /** When true, returns interactive decision events instead of flat auto-settled text notices. */
     interactive?: boolean;
-    /** Optional spell-engine context for spawning unified canon NPC battles with full Book! armory mods */
-    battleCtx?: Record<string, unknown>;
     now?: number;
     random?: () => number;
   },
@@ -728,7 +744,11 @@ export function triggerJourneyEvent(
   const mods: JourneyEventMods = { ...opts.mods, activeDeck: opts.activeDeck };
   const tvAction = opts.tvAction || "auto";
   const gauge = journeyGaugeForPhase(bookState.eventGauge, opts.facts.eventsDone, mods.eventGaugeThresholdMult);
-  const storyFacts = withMapSiteFacts(opts.facts, bookState.islandMap);
+  const storyFacts = withMapSiteFacts({
+    ...opts.facts,
+    firstSpellPackOpened: bookState.firstSpellPackOpened || opts.facts.firstSpellPackOpened,
+    firstSpellDuelCompleted: bookState.firstSpellDuelCompleted || opts.facts.firstSpellDuelCompleted,
+  }, bookState.islandMap);
   gauge.completedMainStoryIds = [...completedStoryIds(gauge, storyFacts)];
 
   const gate = evaluateDuelGate({
@@ -768,7 +788,9 @@ export function triggerJourneyEvent(
 
   // If confirming an existing 024 preview, do NOT double-consume the gauge!
   const confirmingPreview = tvAction === "confirm" && Boolean(bookState.pendingEventPreview);
-  if (!confirmingPreview) {
+  const nextStory = !confirmingPreview ? findNextMainStory(gauge, storyFacts) : null;
+  const intro = nextStory?.id === BISKY_STORY;
+  if (!confirmingPreview && !intro) {
     if (!gauge.ready) {
       throw Object.assign(new Error("旅途事件进度条尚未蓄满。"), { code: "EVENT_GAUGE_NOT_READY", status: 409 });
     }
@@ -779,38 +801,34 @@ export function triggerJourneyEvent(
     gauge.ready = gauge.current >= gauge.max || gauge.overflowStored > 0;
   }
 
-  // 1. Scripted First Spell Pack Tutorial Duel (highest priority once unlocked & has spells!)
-  if (!confirmingPreview && bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed) {
-    const battle = createFirstSpellTutorialDuel({
-      ownedCardIds: opts.facts.ownedCardIds,
-      now,
-    });
-    bookState.firstSpellDuelCompleted = true;
-    if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
-    bookState.adventure.battle = battle;
+  function meeting(id: string, mode: "magnet" | "clash" | null): TriggerJourneyResult {
+    const rival = meetingForStage(id)!;
+    const gift = mods.hasSignatureBoard && id !== "collector" ? 18 : 0;
+    const result: TriggerJourneyResult = {
+      kind: opts.interactive ? "interactive_event" : "duel",
+      nature: "duel", meetingId: id, meetingMode: mode,
+      title: rival.title, subtitle: "旅途相遇 · 岩石荒地战斗场", narration: rival.text,
+      rewardText: "你们约好改天去岩石荒地战斗场切磋。", coinsDelta: gift,
+      luckDelta: 0, freePacks: {}, grantedCards: [], gate, gauge,
+    };
+    if (!opts.interactive) {
+      rememberMeeting(bookState, id, mode);
+      if (id === "collector") bookState.firstSpellDuelCompleted = true;
+      applyPostEventPassives(bookState, result, mods, opts.facts.ownedCardIds);
+    }
     gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
     bookState.eventGauge = gauge;
-    return {
-      kind: "tutorial_duel",
-      nature: "duel",
-      title: battle.npcName,
-      subtitle: "首场咒语教学交锋",
-      narration: battle.log[0]?.text || "河滩上的傲慢集卡客挡住了去路！",
-      rewardText: "先用「念视」看穿并点开放大卡页，再用「强夺」偷走未收录奇兽，最后「同行」跑路！",
-      coinsDelta: 0,
-      luckDelta: 0,
-      freePacks: {},
-      grantedCards: [],
-      battle,
-      gate,
-      gauge,
-    };
+    return result;
   }
+  // Opening a spell pack schedules a meeting. Its original scripted duel
+  // stays on the map until explicitly accepted, even after more journeys.
+  if (!intro && !confirmingPreview && bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gate.allowed)
+    return meeting("collector", "clash");
 
-  // 2. Strictly Sequential 8-Chapter Main Story Events (always fire directly without TV delay)
-  const mainStory = !confirmingPreview ? findNextMainStory(gauge, storyFacts) : null;
+  const mainStory = nextStory;
   if (mainStory) {
-    gauge.completedMainStoryIds = [...gauge.completedMainStoryIds, mainStory.id];
+    if (!intro || !opts.interactive)
+      gauge.completedMainStoryIds = [...gauge.completedMainStoryIds, mainStory.id];
     const freePacks: Record<string, number> = {};
     let alreadyUnlocked = false;
     if (mainStory.unlockPackId) {
@@ -883,14 +901,26 @@ export function triggerJourneyEvent(
       gate,
       gauge,
     };
-    applyPostEventPassives(bookState, storyRes, mods, opts.facts?.ownedCardIds);
+    if (intro) storyRes.narration = BISKY_INTRO.choices[0][2] + BISKY_INTRO.ending;
+    else applyPostEventPassives(bookState, storyRes, mods, opts.facts?.ownedCardIds);
     return storyRes;
   }
 
+  const excluded = new Set(mods.gmExcludedIds || []);
+  const known = new Set(bookState.nenArena?.profile?.known || []);
+  const count = Math.max(0, storyFacts.uniqueOwned, storyFacts.catalogCount || 0);
+  const eligible = ENCOUNTERS.filter((e) =>
+    (e.id !== "collector" || bookState.firstSpellDuelCompleted) &&
+    !excluded.has(realNpc(e.id) || e.id) && (e.at <= count || e.id === "rookie"));
+  const missing = eligible.find((e) => !known.has(e.id));
+  // At most one new story every three ordinary trips in addition to the
+  // normal encounter channel. No random drought, no dependence on spell stock.
+  const scheduled = !!missing && gauge.completedMainStoryIds.includes(BISKY_STORY) &&
+    (storyFacts.eventsDone ?? 0) > 0 && (storyFacts.eventsDone ?? 0) % 3 === 0;
   // 3. 024 如果电视: when equipped and entering fresh dynamic encounter, return preview first!
   const hasTv = Boolean(mods.hasIfTvPreview || (mods.activeDeck ?? bookState.deck)?.includes("024"));
   if (hasTv && !confirmingPreview) {
-    const rolledNature = rollDynamicNature(random, gate, mods);
+    const rolledNature = scheduled ? "duel" : rollDynamicNature(random, gate, mods);
     const preview = makePreview(rolledNature, false, random);
     bookState.pendingEventPreview = preview;
     gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
@@ -915,7 +945,7 @@ export function triggerJourneyEvent(
   // 4. Resolve Dynamic 3-State Event (confirmed from 024 TV preview or direct roll)
   const nature: "fortune" | "negative" | "duel" = confirmingPreview
     ? bookState.pendingEventPreview!.kind
-    : rollDynamicNature(random, gate, mods);
+    : scheduled ? "duel" : rollDynamicNature(random, gate, mods);
   bookState.pendingEventPreview = null;
   // A preview and its reroll are not encounters. Count only the final result.
   if (awaitingChapter7(gauge.completedMainStoryIds)) {
@@ -944,7 +974,14 @@ export function triggerJourneyEvent(
   }
 
   if (nature === "duel") {
-    if (!gate.allowed) {
+    if (missing && (gate.allowed || scheduled) && gauge.completedMainStoryIds.includes(BISKY_STORY)) {
+      // Keep the invitation even with an empty spell bag. Check the player's
+      // stock when they choose to accept it, possibly much later.
+      const mode = realNpc(missing.id) ? (count >= 45 ? "clash" : "magnet") : null;
+      return meeting(missing.id, mode);
+    }
+    const repeat = eligible.filter((e) => e.id !== "collector" && realNpc(e.id));
+    if (!gate.allowed || !repeat.length) {
       const granted = [
         { id: "1002", variant: "normal" as const },
         { id: "1006", variant: "normal" as const },
@@ -970,70 +1007,8 @@ export function triggerJourneyEvent(
       return supplyRes;
     }
 
-    const excluded = new Set(mods.gmExcludedIds || []);
-    const uniqueOwned = Math.max(0, Number(opts.facts?.uniqueOwned) || 0);
-    const duelMode = uniqueOwned >= 45 ? "clash" : "magnet";
-    const eligibleTier = uniqueOwned < 14 ? [1] : uniqueOwned < 35 ? [1, 2] : [1, 2, 3];
-    type NpcEntry = { id: string; name: string; title: string; tier: number; greet: string; tutorialOnly?: boolean };
-    const allNpcs = Object.values(NPCS) as readonly NpcEntry[];
-    const npcPool = allNpcs.filter(
-      (n) => !n.tutorialOnly && n.id !== "wandering_hunter" && eligibleTier.includes(n.tier) && !excluded.has(n.id),
-    );
-    const fallbackPool = allNpcs.filter((n) => !n.tutorialOnly && !excluded.has(n.id));
-    const pickPool = npcPool.length > 0 ? npcPool : fallbackPool;
-    const chosenNpc: NpcEntry = pickPool.length > 0 ? pickPool[Math.floor(random() * pickPool.length)] : (NPCS.pickpocket as NpcEntry);
-    const fallbackCatalogById = new Map(CARD_CATALOG.map((c) => [String(c.id), c]));
-    const fallbackRegular = CARD_CATALOG.filter(
-      (c) => (c.type === "slot" || c.type === "item") && !RESERVED_CARD_IDS.has(String(c.id)),
-    );
-    const resolvedCtx = opts.battleCtx
-      ? { ...opts.battleCtx, random, now }
-      : {
-          random,
-          now,
-          collection: opts.collection || {},
-          owned: opts.facts?.ownedCardIds || new Set<string>(),
-          catalogById: fallbackCatalogById,
-          regularCards: fallbackRegular,
-          bookState,
-        };
-    if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
-    // Avoid blocking if an old stale battle or event existed
-    if (bookState.adventure.battle) bookState.adventure.battle = null;
-    if (bookState.adventure.event) bookState.adventure.event = null;
-    const rawBattle = (startBattle as unknown as (
-      bs: unknown,
-      o: { mode: string; npcId: string },
-      c: unknown,
-    ) => { npcId: string; log: Array<{ who: string; text: string }> } & Record<string, unknown>)(
-      bookState,
-      { mode: duelMode, npcId: chosenNpc.id },
-      resolvedCtx,
-    );
-    const npcById = NPCS as unknown as Record<string, NpcEntry>;
-    const npcDef = npcById[rawBattle.npcId] || chosenNpc;
-    gauge.nextMainStoryId = findNextMainStory(gauge, storyFacts)?.id ?? null;
-    bookState.eventGauge = gauge;
-    const bonusGift = mods.hasSignatureBoard ? 18 : 0;
-    const duelRes: TriggerJourneyResult = {
-      kind: "duel",
-      nature: "duel",
-      title: npcDef.name,
-      subtitle: npcDef.title || "猎人交锋",
-      narration: rawBattle.log?.[0]?.text || npcDef.greet,
-      rewardText: bonusGift > 0
-        ? `签名板套近乎先得 +${bonusGift} 见面礼，看准对方卡页亮牌夺卡！`
-        : "看穿对手卡页、顺走未收录稀卡，再用同行/再来带走全部战利品！",
-      coinsDelta: bonusGift,
-      luckDelta: 0,
-      freePacks: {},
-      grantedCards: [],
-      battle: rawBattle,
-      gate,
-      gauge,
-    };
-    applyPostEventPassives(bookState, duelRes, mods, opts.facts?.ownedCardIds);
-    return duelRes;
+    const rival = repeat[Math.floor(random() * repeat.length)] || repeat[0];
+    return meeting(rival.id, count >= 45 ? "clash" : "magnet");
   }
 
   if (nature === "negative") {

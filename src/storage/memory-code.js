@@ -6,9 +6,11 @@
  *   & presets, widgets, consumables, overlays, story chapters, Island Map,
  *   designated trials, trade shop, unlocked packs, free vouchers, GM cards,
  *   stats, milestones) encoded with:
- *     - subVersion 2 (default): frozen schema + hypergeometric bitmaps +
- *       predictive cardExp delta + 32-bit rANS entropy coding + automatic
+ *     - subVersion 3 (default): frozen v3 schema extending v2 with native
+ *       Nen Arena / Rhythm Duel tables + rANS entropy coding + automatic
  *       lossless residual overflow patch;
+ *     - subVersion 2 (legacy decode-compatible): frozen v2 schema +
+ *       hypergeometric bitmaps + 32-bit rANS + lossless residual patch;
  *     - subVersion 1 (legacy decode-compatible): binary card tables + JSON tail
  *       + synchronous LZ77;
  *   sealed with SHA-256 CTR cipher + 128-bit HMAC-SHA256 authentication tag. */
@@ -19,7 +21,7 @@ import { clampLuck, MAX_LUCK, RISK_DICE_CHARGE, TORAEMON_POCKET } from "../game-
 import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
 import { RansCodecError } from "./compact-rans.js";
 import { decodeProgressV2Payload, encodeProgressV2Payload } from "./memory-code-codec.js";
-import { CODEC_SCHEMA_V2 } from "./memory-code-schema.js";
+import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3 } from "./memory-code-schema.js";
 import {
   bytesToUtf8,
   concatBytes,
@@ -98,8 +100,9 @@ export const MEMORY_CODE_VERSION = 1;
 // readable so existing cards remain importable; plain exports stay v1 byte-compatible.
 const MEMORY_CODE_STEREO_VERSION = 2;
 const GI2_SUBVERSION_LEGACY = 1;
-const GI2_SUBVERSION_RANS = 2;
-const GI2_SUBVERSION = GI2_SUBVERSION_RANS;
+const GI2_SUBVERSION_RANS_V2 = 2;
+const GI2_SUBVERSION_RANS_V3 = 3;
+const GI2_SUBVERSION = GI2_SUBVERSION_RANS_V3;
 const GI2_SALT_LENGTH = 4;
 const GI2_MAC_LENGTH = 16; // 128-bit keyed HMAC-SHA256 tag
 const GI2_MAX_DECOMPRESSED_BYTES = 512_000;
@@ -556,7 +559,9 @@ export function encodeFullMemoryCode(
     .slice(0, 16);
 
   let envelope;
-  if (Number(subVersion) === GI2_SUBVERSION_RANS) {
+  const targetSubVersion = Number(subVersion);
+  if (targetSubVersion === GI2_SUBVERSION_RANS_V2 || targetSubVersion === GI2_SUBVERSION_RANS_V3) {
+    const schema = targetSubVersion === GI2_SUBVERSION_RANS_V3 ? CODEC_SCHEMA_V3 : CODEC_SCHEMA_V2;
     const { ransBytes, overflowBytes, hasOverflow, diagnostics } = encodeProgressV2Payload(
       {
         coins: safeCoins,
@@ -576,18 +581,18 @@ export function encodeFullMemoryCode(
         bookState: hasBookState ? bookState : null,
         legacyJoin: legacyJoin && typeof legacyJoin === "object" && !Array.isArray(legacyJoin) ? legacyJoin : null,
       },
-      CODEC_SCHEMA_V2,
+      schema,
     );
     if (typeof onDiagnostics === "function") onDiagnostics(diagnostics);
     if (!hasOverflow) {
       envelope = new Uint8Array(1 + ransBytes.length);
-      envelope[0] = ((GI2_SUBVERSION_RANS & 0x07) << 1) | 0;
+      envelope[0] = ((targetSubVersion & 0x07) << 1) | 0;
       envelope.set(ransBytes, 1);
     } else {
       const lenPrefix = [];
       writeVarint(lenPrefix, ransBytes.length);
       envelope = new Uint8Array(1 + lenPrefix.length + ransBytes.length + overflowBytes.length);
-      envelope[0] = ((GI2_SUBVERSION_RANS & 0x07) << 1) | 1;
+      envelope[0] = ((targetSubVersion & 0x07) << 1) | 1;
       envelope.set(lenPrefix, 1);
       envelope.set(ransBytes, 1 + lenPrefix.length);
       envelope.set(overflowBytes, 1 + lenPrefix.length + ransBytes.length);
@@ -761,7 +766,7 @@ export function encodeFullMemoryCode(
   return `${MEMORY_CODE_V2_PREFIX}-${bytesToMemB64(frame)}`;
 }
 
-function decodeMemoryCodeV2Rans(envelope, hasOverflow) {
+function decodeMemoryCodeV2Rans(envelope, hasOverflow, subVersion = GI2_SUBVERSION_RANS_V2) {
   let ransBytes;
   let overflowBytes = null;
   if (!hasOverflow) {
@@ -778,9 +783,10 @@ function decodeMemoryCodeV2Rans(envelope, hasOverflow) {
       throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码扩展数据缺失。");
     }
   }
+  const schema = subVersion === GI2_SUBVERSION_RANS_V3 ? CODEC_SCHEMA_V3 : CODEC_SCHEMA_V2;
   let decoded;
   try {
-    decoded = decodeProgressV2Payload(ransBytes, overflowBytes, CODEC_SCHEMA_V2);
+    decoded = decodeProgressV2Payload(ransBytes, overflowBytes, schema);
   } catch (err) {
     if (err instanceof RansCodecError) {
       if (err.code === "RANS_OUT_OF_BOUNDS") {
@@ -802,10 +808,10 @@ function decodeMemoryCodeV2Rans(envelope, hasOverflow) {
   const progress = {
     version: 2,
     format: "gi2",
-    subVersion: GI2_SUBVERSION_RANS,
+    subVersion,
     edition: 2,
     fullProgress: decoded.hasBookState,
-    mode: "rans-v2",
+    mode: `rans-v${subVersion}`,
     coins: decoded.coins,
     luck: decoded.luck,
     starterClaimed: decoded.starterClaimed,
@@ -865,8 +871,8 @@ function decodeMemoryCodeV2(b64Part) {
   if ((envFlags & 0xf0) !== 0) {
     throw new MemoryCodeError("MEMORY_CODE_VERSION", `不支持的记忆码版本（v${subVersion}）。`);
   }
-  if (subVersion === GI2_SUBVERSION_RANS) {
-    return decodeMemoryCodeV2Rans(envelope, Boolean(envFlags & 0x01));
+  if (subVersion === GI2_SUBVERSION_RANS_V2 || subVersion === GI2_SUBVERSION_RANS_V3) {
+    return decodeMemoryCodeV2Rans(envelope, Boolean(envFlags & 0x01), subVersion);
   }
   if (subVersion !== GI2_SUBVERSION_LEGACY) {
     throw new MemoryCodeError("MEMORY_CODE_VERSION", `不支持的记忆码版本（v${subVersion}）。`);

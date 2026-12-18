@@ -33,7 +33,11 @@ export default defineConfig(({ command }) => {
   // Set by tools/build-release.mjs: v2 lives in dist/client/v2 but shares /h/.
   const release = process.env.GI_RELEASE === "1";
   const hashedOutDir = process.env.GI_HASHED_OUT_DIR ? path.resolve(process.env.GI_HASHED_OUT_DIR) : null;
+  const appVersion = (process.env.GITHUB_SHA || process.env.CF_PAGES_COMMIT_SHA || "local").slice(0, 8);
   return {
+    define: {
+      __GI_APP_VERSION__: JSON.stringify(appVersion),
+    },
     // Release: art is served from /h/ (and plain /art/ is the first edition's),
     // so public/ is not copied into /v2/.
     publicDir: isBuild && release ? false : "public",

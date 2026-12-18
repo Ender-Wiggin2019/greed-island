@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+declare const __GI_APP_VERSION__: string;
+
 declare module "*.css";
 declare module "../utils/coin-fx.js" {
   export function celebrateCoins(opts?: {

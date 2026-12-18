@@ -1,0 +1,575 @@
+/* ==========================================================================
+   对决新卡拆封舞台 · DUEL LOOT REVEAL STAGE (Island Pop)
+   Pack-opening-style card reveal shown after a duel (classic or rhythm) when
+   the player steals one or more previously unowned cards with sub-affixes.
+   Only transform / opacity animate; prefers-reduced-motion shows end state.
+   ========================================================================== */
+
+.dlr-root {
+  position: fixed;
+  inset: 0;
+  z-index: 132;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--on-night);
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dlr-root[hidden] {
+  display: none;
+}
+
+.dlr-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(64% 48% at 50% 34%, color-mix(in srgb, var(--dlr-accent, var(--sun)) 26%, transparent), transparent 72%),
+    radial-gradient(56% 52% at 50% 62%, color-mix(in srgb, var(--night-500) 70%, transparent), transparent 78%),
+    color-mix(in srgb, var(--night-950) 94%, transparent);
+  animation: dlr-fade 260ms var(--ease-out) both;
+}
+
+.dlr-spark {
+  position: absolute;
+  color: var(--cream);
+  pointer-events: none;
+  animation: dlr-twinkle 3.2s ease-in-out infinite;
+}
+.dlr-spark.s1 { left: 10%; top: 15%; font-size: 19px; }
+.dlr-spark.s2 { left: 86%; top: 14%; font-size: 15px; color: var(--sun-hi); animation-delay: -0.9s; }
+.dlr-spark.s3 { left: 82%; top: 64%; font-size: 21px; color: var(--dlr-accent, var(--sun)); animation-delay: -1.7s; }
+.dlr-spark.s4 { left: 13%; top: 68%; font-size: 13px; color: var(--sun-hi); animation-delay: -0.4s; }
+.dlr-spark.s5 { left: 52%; top: 7%; font-size: 11px; animation-delay: -1.3s; }
+
+.dlr-shell {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: min(740px, 100%);
+  margin: auto;
+  text-align: center;
+}
+
+.dlr-root.is-single .dlr-shell {
+  width: min(560px, 100%);
+  gap: 12px;
+}
+
+/* ---------- Header ---------- */
+.dlr-header {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  animation: dlr-rise 400ms var(--ease-pop) both;
+}
+
+.dlr-kicker-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dlr-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  color: var(--ink-900);
+  border: var(--line) solid var(--ink-900);
+  box-shadow: var(--pop-1);
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.dlr-kicker-en {
+  font-family: var(--font-shout);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+.dlr-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  background: var(--panel-2);
+  color: var(--sun-hi);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  font-family: var(--font-num);
+  font-size: 12px;
+}
+
+.dlr-title {
+  margin: 1px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(24px, 5vw, 35px);
+  line-height: 1.08;
+  color: var(--cream);
+  text-shadow: 0 3px 0 var(--ink-900);
+}
+
+.dlr-sub {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--on-night-2);
+}
+
+.dlr-skip-note {
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  font-size: 11.5px;
+  color: var(--on-night-3);
+}
+
+/* ---------- Card Spread / Centerpiece ---------- */
+.dlr-cards {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  width: 100%;
+  padding: 6px 4px;
+}
+
+.dlr-card-slot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: clamp(134px, 24vw, 178px);
+  perspective: 1100px;
+  animation: dlr-deal 480ms var(--ease-pop) calc(var(--i, 0) * 65ms) both;
+}
+
+.dlr-cards.is-single .dlr-card-slot {
+  width: min(238px, 62vw, calc(39dvh * 2048 / 2947));
+}
+
+.dlr-cards[data-count="4"] .dlr-card-slot,
+.dlr-cards[data-count="5"] .dlr-card-slot {
+  width: clamp(122px, 20vw, 156px);
+}
+
+.dlr-card-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2048 / 2947;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 14px;
+  transition: transform 200ms var(--ease-pop);
+}
+
+.dlr-card-slot.is-sealed .dlr-card-btn:hover {
+  transform: translateY(-6px) scale(1.02);
+}
+
+.dlr-card-slot.is-selected .dlr-card-btn {
+  transform: translateY(-5px);
+}
+
+.dlr-card-slot.is-selected .dlr-card-front {
+  box-shadow: 0 0 0 3px var(--sun), 0 12px 0 rgba(10, 6, 34, 0.45);
+}
+
+.dlr-card-btn:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 6px;
+}
+
+.dlr-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: 230%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask: radial-gradient(closest-side, #000 18%, transparent 100%);
+  mask: radial-gradient(closest-side, #000 18%, transparent 100%);
+  animation: dlr-burst-in 600ms var(--ease-out) 220ms both;
+}
+
+.dlr-burst-rays {
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--card-accent, var(--sun)) 36%, transparent) 0deg 6deg,
+    transparent 6deg 18deg
+  );
+  animation: dlr-spin 42s linear infinite;
+}
+
+.dlr-ring {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 116%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--sun-hi) 80%, var(--card-accent, var(--sun)));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.dlr-card-slot.is-flipped .dlr-ring {
+  animation: dlr-ring-expand 720ms var(--ease-out) both;
+}
+
+.dlr-flash {
+  position: absolute;
+  inset: -14%;
+  border-radius: var(--r-xl);
+  background: radial-gradient(circle, var(--cream) 0%, color-mix(in srgb, var(--card-accent, var(--sun)) 52%, transparent) 44%, transparent 74%);
+  pointer-events: none;
+  opacity: 0;
+}
+
+.dlr-card-slot.is-flipped .dlr-flash {
+  animation: dlr-flash-pop 480ms var(--ease-out) both;
+}
+
+.dlr-card-float {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+
+.dlr-cards.is-single .dlr-card-slot.is-flipped .dlr-card-float {
+  animation: dlr-float 4.2s ease-in-out 720ms infinite;
+}
+
+.dlr-card-flipper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 620ms var(--ease-pop);
+  transform: rotateY(180deg);
+}
+
+.dlr-card-slot.is-flipped .dlr-card-flipper {
+  transform: rotateY(0deg);
+}
+
+.dlr-card-side {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 14px;
+}
+
+.dlr-card-back {
+  transform: rotateY(180deg);
+}
+
+.dlr-card-front {
+  transform: rotateY(0deg);
+  filter: drop-shadow(0 10px 0 rgba(10, 6, 34, 0.45));
+}
+
+.dlr-card-front .gi-card-root,
+.dlr-card-back .gi-card-back {
+  width: 100%;
+  height: 100%;
+}
+
+.dlr-card-caption {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 100%;
+  animation: dlr-rise 280ms var(--ease-out) both;
+}
+
+.dlr-caption-name {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  line-height: 1.15;
+  color: var(--cream);
+  text-shadow: 0 2px 0 var(--ink-900);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlr-caption-affix {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--rar-a);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  box-shadow: var(--pop-1);
+}
+.dlr-caption-affix.rank-S {
+  background: var(--rar-s);
+  color: var(--ink-900);
+}
+.dlr-caption-affix.rank-SS {
+  background: var(--rar-ss);
+  color: var(--cream);
+}
+.dlr-caption-affix b {
+  font-family: var(--font-num);
+  font-weight: 400;
+}
+.dlr-caption-affix em {
+  font-style: normal;
+}
+
+/* ---------- Info & Sub-Affix Plate ---------- */
+.dlr-info {
+  width: min(560px, 100%);
+  min-height: 52px;
+  display: grid;
+  place-items: center;
+}
+
+.dlr-prompt-hint {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  border: var(--line-thin) solid var(--on-night-line-2);
+  color: var(--on-night-2);
+  font-size: 13px;
+}
+
+.dlr-card-plate {
+  width: 100%;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  color: var(--ink-900);
+  border: var(--line) solid var(--ink-900);
+  box-shadow: var(--pop-2);
+  text-align: left;
+  animation: dlr-rise 300ms var(--ease-pop) both;
+}
+
+.dlr-plate-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.dlr-rank-chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--r-xs);
+  border: var(--line-thin) solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-size: 12px;
+  line-height: 1;
+}
+.dlr-rank-chip.tier-mythic { background: var(--rar-ss); color: var(--cream); }
+.dlr-rank-chip.tier-cosmos { background: var(--rar-s); color: var(--ink-900); }
+.dlr-rank-chip.tier-holo { background: var(--rar-a); color: var(--cream); }
+.dlr-rank-chip.tier-satin { background: var(--rar-b); color: var(--ink-900); }
+.dlr-rank-chip.tier-matte { background: var(--paper-2); color: var(--ink-900); }
+
+.dlr-card-num {
+  font-family: var(--font-num);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.dlr-card-name {
+  font-family: var(--font-display);
+  font-size: 19px;
+  line-height: 1.1;
+  color: var(--ink-900);
+  margin-right: auto;
+}
+
+.dlr-new-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  background: var(--sun);
+  color: var(--ink-900);
+  border: var(--line-thin) solid var(--ink-900);
+  font-family: var(--font-shout);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.dlr-alt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  background: var(--ink-900);
+  color: var(--sun-hi);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dlr-plate-effect {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-700);
+}
+
+.dlr-affix-box {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1.5px dashed var(--paper-line);
+}
+
+.dlr-affix-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-700);
+}
+
+.dlr-affix-head svg {
+  color: var(--rar-s);
+}
+
+/* ---------- Action Footer ---------- */
+.dlr-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.dlr-primary,
+.dlr-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* ---------- Keyframes (GPU-only transform/opacity) ---------- */
+@keyframes dlr-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dlr-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dlr-deal {
+  from { opacity: 0; transform: translateY(22px) scale(0.92); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes dlr-burst-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes dlr-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dlr-ring-expand {
+  0% { opacity: 0.9; transform: scale(0.75); }
+  100% { opacity: 0; transform: scale(1.42); }
+}
+
+@keyframes dlr-flash-pop {
+  0% { opacity: 0.92; transform: scale(0.85); }
+  100% { opacity: 0; transform: scale(1.2); }
+}
+
+@keyframes dlr-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes dlr-twinkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+@media (max-width: 560px) {
+  .dlr-cards { gap: 10px; }
+  .dlr-card-slot { width: clamp(120px, 41vw, 152px); }
+  .dlr-card-plate { padding: 10px 12px; }
+  .dlr-card-name { font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dlr-backdrop,
+  .dlr-header,
+  .dlr-card-slot,
+  .dlr-burst,
+  .dlr-burst-rays,
+  .dlr-ring,
+  .dlr-flash,
+  .dlr-card-float,
+  .dlr-card-plate,
+  .dlr-card-caption,
+  .dlr-spark {
+    animation: none !important;
+  }
+  .dlr-card-flipper,
+  .dlr-card-btn {
+    transition: none !important;
+  }
+}

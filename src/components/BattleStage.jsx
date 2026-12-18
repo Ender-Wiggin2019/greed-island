@@ -4,10 +4,12 @@ import { Coin, Coins } from "./Coin";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import { CoinText } from "./CoinText";
 import CardFace, { CardBack } from "./CardFace";
+import { SubAffixChip } from "./SubAffixUI.tsx";
 import FoePortrait, { foeAccent } from "./duel/FoePortrait";
 import { AdvLootBagGlyph, AlertComicGlyph, BattleStatusGlyph, IntentGlyph, SpellGroupGlyph } from "./IslandGlyphs";
 import { thumbURL } from "../game";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
+import { describeSubAffix } from "../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
 import { getRarityTier } from "../utils/rarity";
 import { prefersReducedMotion } from "../utils/coin-fx";
@@ -485,7 +487,7 @@ function FeedLine({ line, pending, foeName, playing, error, onAdvance, onSkip })
 }
 
 function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenTap, pageRef }) {
-  const { t, lang, cardNameById } = useI18n();
+  const { t, tx, lang, cardNameById } = useI18n();
   const cards = Array.isArray(pouch?.cards) ? pouch.cards : [];
   const coins = pouch?.coins;
   const hidden = cards.filter((c) => c?.hidden).length;
@@ -541,6 +543,7 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
           const chosen = chosenIndex === i;
           const cName = cardNameById(c.id, c.name || c.id);
           const rk = rankKey(c.rank);
+          const subDesc = c.v5SubAffix || (c.rolledAffixes?.[0] ? describeSubAffix(c.rolledAffixes[0]) : null);
           const cardAria = targeting
             ? chosen
               ? t("取消目标：{name}（{rank} 级）", { name: cName, rank: rk })
@@ -564,6 +567,12 @@ function PouchPage({ pouch, targeting, chosenIndex, onCardTap, onZoom, onHiddenT
                 </span>
                 {c.isNew && <span className="ds-new">NEW</span>}
                 {c.variant === "alt" && <span className="ds-alt">{t("全幅")}</span>}
+                {subDesc && (
+                  <span className={`ds-pcard-affix rank-${subDesc.rank}`} title={tx(subDesc.detail)}>
+                    <b>{subDesc.rank}</b>
+                    <em>{tx(subDesc.name)}</em>
+                  </span>
+                )}
                 <span className="ds-pcard-name">{cName}</span>
                 {targeting && (
                   <span className="ds-reticle" aria-hidden="true">
@@ -777,6 +786,7 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
   const variant = entry.variant === "alt" ? "alt" : "normal";
   const exp = Number(bookState?.cardExp?.[String(entry.id)]) || 0;
   const primary = getPrimaryAffixView(fullCard, { exp, hasAltArt: variant === "alt" });
+  const zoomSubAffix = entry.v5SubAffix || (entry.rolledAffixes?.[0] ? describeSubAffix(entry.rolledAffixes[0]) : null);
   const isPouch = source === "pouch";
   const pouchIndex = entry.pouchIndex;
   const isLocked = isPouch && chosenPouchIndex === pouchIndex;
@@ -877,6 +887,12 @@ function CardZoom({ zoomState, byId, bookState, canAct, castsLeft, chosenPouchIn
                 <p><CoinText text={tx(primary.effectLine)} /></p>
               </div>
             )}
+            {zoomSubAffix && (
+              <div className="ds-zoom-subaffix">
+                <small>{t("附带稀缺副词条")}</small>
+                <SubAffixChip affix={zoomSubAffix} size="md" showText />
+              </div>
+            )}
             {isPouch && canAct && castsLeft > 0 && targetableSpells.length > 0 && (
               <div className="ds-zoom-actions">
                 <button
@@ -940,6 +956,7 @@ function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onC
   const metaTitle = t(meta.title);
   const coins = Math.max(0, Number(outcome?.coins) || 0);
   const cards = Array.isArray(outcome?.cards) ? outcome.cards : [];
+  const newCount = Array.isArray(outcome?.newCards) ? outcome.newCards.length : 0;
   const lost = Math.max(0, Number(outcome?.walletLost) || 0);
   const nothing = coins <= 0 && cards.length === 0;
   const text = nothing && outcome?.result === "escaped" ? t("你成功脱身了。") : tx(cleanText(outcome?.text || meta.sub));
@@ -953,6 +970,7 @@ function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onC
         <span className="ds-outcome-stamp">{metaTitle}</span>
         <p className="ds-outcome-text">
           <CoinText text={text} />
+          {outcome?.medal && <strong> · {t("首领印记")}「{t(outcome.medal)}」</strong>}
         </p>
         <div className="ds-outcome-gains">
           {coins > 0 && (
@@ -960,12 +978,21 @@ function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onC
               <Coins value={coins} sign="+" size="md" />
             </span>
           )}
-          {cards.map((c, i) => (
-            <span key={`${c.id}-${i}`} className="ds-gain-card" style={{ "--i": i }} data-rank={rankKey(c.rank)}>
-              <Art id={c.id} variant={c.variant} />
-              {c.variant === "alt" && <i>{t("全幅")}</i>}
-            </span>
-          ))}
+          {cards.map((c, i) => {
+            const subDesc = c.v5SubAffix || (c.rolledAffixes?.[0] ? describeSubAffix(c.rolledAffixes[0]) : null);
+            return (
+              <span key={`${c.id}-${i}`} className="ds-gain-card" style={{ "--i": i }} data-rank={rankKey(c.rank)}>
+                <Art id={c.id} variant={c.variant} />
+                {c.isNew && <b className="ds-gain-new">NEW</b>}
+                {subDesc && (
+                  <em className={`ds-gain-affix rank-${subDesc.rank}`}>
+                    {subDesc.rank} {tx(subDesc.name)}
+                  </em>
+                )}
+                {c.variant === "alt" && <i>{t("全幅")}</i>}
+              </span>
+            );
+          })}
           {nothing && <span className="ds-gain-none">{t("这一场没带走战利品")}</span>}
         </div>
         {lost > 0 && (
@@ -987,7 +1014,7 @@ function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onC
             onClose?.();
           }}
         >
-          {nothing ? t("离开") : t("收下战利品")}
+          {newCount > 0 ? t("拆封新卡（{count}）", { count: newCount }) : nothing ? t("离开") : t("收下战利品")}
         </button>
       </div>
     </div>
@@ -1538,7 +1565,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             playClick();
             onClose?.();
           }}
-          aria-label={phase === "ended" ? t("离开对决") : t("暂离对决（可在商店旅途条继续）")}
+          aria-label={phase === "ended" ? t("离开对决") : battle.fromArena ? t("暂离对决（可从地图的战斗场继续）") : t("暂离对决（可在商店咒语袋继续）")}
         >
           <X size={16} aria-hidden="true" />
           <span>{phase === "ended" ? t("离开") : t("暂离")}</span>

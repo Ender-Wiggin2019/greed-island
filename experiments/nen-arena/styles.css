@@ -1,0 +1,52 @@
+@import "./arena.css";
+@import "./combat.css";
+@import "./finale.css";
+@import "./records.css";
+
+.na .na-continue {
+  justify-content: flex-start;
+  align-self: start;
+  margin-block: 6px;
+  color: var(--gold-hi);
+}
+.na-saving {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--cream);
+  background: rgb(9 14 35 / 78%);
+  z-index: 200;
+  animation: na-wait 0.2s 0.35s both;
+}
+@keyframes na-wait {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.na .na-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 4px;
+  white-space: nowrap;
+  color: var(--cream);
+  font: 400 clamp(15px, 1.6vw, 20px) / 1 var(--title);
+}
+.na .na-exit svg {
+  transform: rotate(180deg);
+}
+.na .na-nav .na-link:first-child {
+  margin-right: auto;
+}
+@media (orientation: landscape) and (max-width: 670px) {
+  .na .na-exit {
+    font-size: 12px;
+    padding-inline: 0;
+    gap: 1px;
+  }
+}

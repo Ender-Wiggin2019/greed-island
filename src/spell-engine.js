@@ -1,4 +1,7 @@
+import { arenaOpen, rememberMeeting } from "./domain/arena-encounters.js";
+import { completeExchange, prepareRhythm, rhythmView, THREATS } from "./domain/rhythm-battle.js";
 import { ECONOMY } from "./domain/economy-config.ts";
+import { describeSubAffix } from "./domain/sub-affixes.ts";
 
 /* v4 spells / battles / events / relics (docs/gameplay-v4.md §7).
  *
@@ -249,6 +252,27 @@ function mergeAffixes(bookState, ctx, cardId, rolled, variant = "normal") {
   return null;
 }
 
+function cloneRolledAffixes(list) {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  return list
+    .filter((a) => a && typeof a.id === "string" && a.id)
+    .map((a) => ({ id: a.id, rank: a.rank || "A" }));
+}
+
+function primarySubAffixDescriptor(rolled) {
+  const list = cloneRolledAffixes(rolled);
+  if (list.length === 0) return null;
+  return describeSubAffix(list[0]) || {
+    id: list[0].id,
+    rank: list[0].rank,
+    name: AFFIX_NAMES[list[0].id] || list[0].id,
+    short: `${AFFIX_NAMES[list[0].id] || list[0].id} ${list[0].rank}`,
+    text: "",
+    detail: "",
+    accent: "var(--rar-a)",
+  };
+}
+
 function rollAffixes(ctx, card, variant, random) {
   const h = ctx?.helpers;
   if (!h || typeof h.rollAffixesForPull !== "function") return [];
@@ -258,15 +282,25 @@ function rollAffixes(ctx, card, variant, random) {
 }
 
 /** collection +1, delta.cards, and the pull's universal affixes. */
-function grantCard(bookState, ctx, delta, cardId, variant = "normal", random = rng(ctx)) {
+function grantCard(bookState, ctx, delta, cardId, variant = "normal", random = rng(ctx), preRolled = null) {
   const card = catalogGet(ctx, cardId);
-  if (!card || card.type === "gm") return false;
+  if (!card || card.type === "gm") return null;
   const v = variant === "alt" ? "alt" : "normal";
   addCollection(delta, card.id, v, 1);
   delta.cards.push({ id: String(card.id), variant: v });
-  const rolled = rollAffixes(ctx, card, v, random);
-  if (rolled.length) mergeAffixes(bookState, ctx, String(card.id), rolled, v);
-  return true;
+  const pre = cloneRolledAffixes(preRolled);
+  const rolled = pre.length > 0 ? pre : rollAffixes(ctx, card, v, random);
+  const affixOutcomes = rolled.length ? (mergeAffixes(bookState, ctx, String(card.id), rolled, v) || []) : [];
+  return {
+    id: String(card.id),
+    variant: v,
+    rank: rankKey(card),
+    type: card.type || "slot",
+    name: cardName(ctx, card.id),
+    rolledAffixes: rolled,
+    v5SubAffix: primarySubAffixDescriptor(rolled),
+    affixOutcomes,
+  };
 }
 
 /** Regular pool (non-gm, non-reserved; API pre-filters 014 severed cards). */
@@ -669,8 +703,18 @@ const MAX_ALERT = 3;
 const WALLET_STEAL_PCT = 0.1;
 const WALLET_STEAL_CAP = 30;
 
-/** 11 NPCs; tier is hidden from the UI. intents = weights per action kind. */
+/** Eleven existing opponents plus two practice-only instructors. */
 export const NPCS = Object.freeze({
+  bisky: Object.freeze({
+    id: "bisky", name: "比司吉", title: "念的导师", tier: 1, personality: "mentor",
+    portraitKey: "npc-bisky", greet: "小杰、奇犽，先接住我的拳！",
+    intents: { steal: 1 }, leaveAtCards: 0, leaveChance: 0, tutorialOnly: true,
+  }),
+  hisoka: Object.freeze({
+    id: "hisoka", name: "西索", title: "魔术师", tier: 2, personality: "tricky",
+    portraitKey: "npc-hisoka", greet: "你看见藏在牌后的念线了吗？",
+    intents: { steal: 2, rob: 1 }, leaveAtCards: 0, leaveChance: 0, tutorialOnly: true,
+  }),
   pickpocket: Object.freeze({
     id: "pickpocket", name: "河滩扒手", title: "专挑新手的扒手", tier: 1, personality: "greedy",
     portraitKey: "npc-pickpocket", greet: "哟，新来的？口袋挺鼓啊。",
@@ -790,6 +834,7 @@ function ensureBattleFields(state) {
 }
 
 function battleModsOf(state, ctx) {
+  if (state?.rhythm && state.mods) return { ...DEFAULT_BATTLE_MODS, ...state.mods };
   const src = ctx?.battleMods && typeof ctx.battleMods === "object" ? ctx.battleMods : state?.mods || {};
   return { ...DEFAULT_BATTLE_MODS, ...src };
 }
@@ -800,19 +845,42 @@ function pickNpc(mode, random) {
   return pickOne(NPC_IDS.filter((id) => NPCS[id].tier === tier && !NPCS[id].tutorialOnly), random) || "pickpocket";
 }
 
-function rollPouchCards(ctx, tier, count, random) {
+function deriveAffixRandom(seedText) {
+  let h = 2166136261 >>> 0;
+  const str = String(seedText || "gi-affix");
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  let state = (h || 0x9e3779b9) >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function rollPouchCards(ctx, tier, count, random, affixSeed = null) {
   const cfg = TIER_SETUP[tier] || TIER_SETUP[1];
   let pool = regularPool(ctx, cfg.types);
   if (pool.length === 0) pool = regularPool(ctx);
   const taken = new Set();
   const cards = [];
+  const affixRand = affixSeed ? deriveAffixRandom(affixSeed) : random;
   for (let i = 0; i < count; i += 1) {
     const card = pickByRank(pool, cfg.ranks, random, taken) || pickByRank(pool, null, random, taken);
     if (!card) break;
     taken.add(String(card.id));
+    const variant = random() < cfg.alt ? "alt" : "normal";
+    const rolledAffixes = rollAffixes(ctx, card, variant, affixRand);
     cards.push({
-      id: String(card.id), variant: random() < cfg.alt ? "alt" : "normal",
-      rank: rankKey(card), type: card.type, revealed: false,
+      id: String(card.id),
+      variant,
+      rank: rankKey(card),
+      type: card.type,
+      revealed: false,
+      ...(rolledAffixes.length > 0 ? { rolledAffixes } : {}),
     });
   }
   return cards;
@@ -942,7 +1010,14 @@ function takeFromPouch(state, n, { best = false, slotFirst = false, chosenIndex 
           : candidates[Math.floor(random() * candidates.length)];
       }
       const [card] = cards.splice(pick.idx, 1);
-      state.loot.cards.push({ id: card.id, variant: card.variant, rank: card.rank, type: card.type });
+      const rolledAffixes = cloneRolledAffixes(card.rolledAffixes);
+      state.loot.cards.push({
+        id: card.id,
+        variant: card.variant,
+        rank: card.rank,
+        type: card.type,
+        ...(rolledAffixes.length > 0 ? { rolledAffixes } : {}),
+      });
       taken.push(card);
     } else if (state.pouch.coins > 0) {
       const amt = Math.min(state.pouch.coins, 15);
@@ -998,8 +1073,9 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
   const wolfSnatch = wolfCount > 0 ? Math.min(coins, wolfCount * 10) : 0;
   coins -= wolfSnatch;
   const now = nowOf(ctx);
+  const battleId = `battle-${now.toString(36)}-${Math.floor(random() * 1e6).toString(36)}`;
   const state = {
-    id: `battle-${now.toString(36)}-${Math.floor(random() * 1e6).toString(36)}`,
+    id: battleId,
     npcId: id,
     mode: m,
     tier: npc.tier,
@@ -1017,7 +1093,7 @@ export function startBattle(bookState, { mode = "magnet", npcId = null } = {}, c
       charged: false,
       aimed: false,
     },
-    pouch: { coins, coinsRevealed: false, cards: rollPouchCards(ctx, npc.tier, count, random) },
+    pouch: { coins, coinsRevealed: false, cards: rollPouchCards(ctx, npc.tier, count, random, `${battleId}:${id}`) },
     loot: { coins: wolfSnatch, cards: [] },
     player: {
       shields: Math.max(0, Math.floor(Number(mods.shields) || 0)),
@@ -1075,7 +1151,7 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
     : null;
   const targetCard = rawIdx !== null ? state.pouch.cards[rawIdx] : null;
   const canTargetThisSpell = !!(def.canTargetPouch || mods.stealChooseCard || state.flags.lockBest);
-  const chosenIndex = targetCard && (mods.stealChooseCard || (canTargetThisSpell && targetCard.revealed))
+  const chosenIndex = targetCard && (mods.stealChooseCard || opts.allowHiddenTarget || (canTargetThisSpell && targetCard.revealed))
     ? rawIdx
     : null;
   const raiseAlert = (n = 1) => {
@@ -1204,7 +1280,14 @@ function applyPlayerSpell(state, spellId, mods, ctx, delta, random, say, opts = 
         : best ? state.pouch.cards[bestIndex(state.pouch.cards)] : pickOne(state.pouch.cards, random);
       if (src) {
         src.revealed = true;
-        state.loot.cards.push({ id: src.id, variant: "normal", rank: src.rank, type: src.type });
+        const rolledAffixes = cloneRolledAffixes(src.rolledAffixes);
+        state.loot.cards.push({
+          id: src.id,
+          variant: "normal",
+          rank: src.rank,
+          type: src.type,
+          ...(rolledAffixes.length > 0 ? { rolledAffixes } : {}),
+        });
         addEvent(delta, "steal", 1);
         state.tally.steals += 1;
         bonus();
@@ -1460,7 +1543,7 @@ function deflect(state, kind, count, delta, random, say, { wasCharged = false } 
   return null;
 }
 
-function npcHostile(state, kind, mods, ctx, delta, random, say) {
+function npcHostile(state, kind, mods, ctx, delta, random, say, reaction = null) {
   const npc = NPCS[state.npcId];
   const charged = !!state.npc.charged;
   state.npc.charged = false;
@@ -1481,6 +1564,9 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
     if (mods.reflectOnBlock) return deflect(state, kind, count, delta, random, say, { wasCharged: charged });
     return null;
   };
+  // A veil played in direct response to theft covers this one strike.
+  // Passive veils and the classic two-turn spell keep their usual odds.
+  if (reaction === "1025" && (kind === "steal" || kind === "rob")) return block("暗幕");
   if (p.wall > 0) { p.wall -= 1; return block("防壁"); }
   if (p.shields > 0) { p.shields -= 1; return block("念甲防盾"); }
   if (p.holyWater > 0) { p.holyWater -= 1; return block("圣水"); }
@@ -1513,6 +1599,7 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
         : "黑暗翡翠把凶弹转嫁回他身上，对手当场震晕！");
       return null;
     }
+    if (state.rhythm) state.rhythm.damage += 1;
     for (let i = 0; i < count; i += 1) {
       if (state.loot.cards.length > 0) {
         const idx = state.npc.aimed ? bestIndex(state.loot.cards) : Math.floor(random() * state.loot.cards.length);
@@ -1553,6 +1640,7 @@ function npcHostile(state, kind, mods, ctx, delta, random, say) {
     say("sys", "影武者替你挨了这一下，什么也没丢。");
     return null;
   }
+  if (state.rhythm) state.rhythm.damage += 1;
   const walletNow = walletOf(ctx, delta) ?? 0;
   const budget = { left: Math.min(WALLET_STEAL_CAP, Math.floor(walletNow * WALLET_STEAL_PCT)) };
   let robbed = 0;
@@ -1676,13 +1764,27 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
   const cards = [];
   if (result !== "lost_loot") {
     coins += state.loot.coins;
-    cards.push(...state.loot.cards.map((c) => ({ id: c.id, variant: c.variant })));
+    cards.push(
+      ...state.loot.cards.map((c) => ({
+        id: c.id,
+        variant: c.variant,
+        ...(Array.isArray(c.rolledAffixes) && c.rolledAffixes.length > 0
+          ? { rolledAffixes: cloneRolledAffixes(c.rolledAffixes) }
+          : {}),
+      })),
+    );
   }
   if (result === "win") {
     coins += state.pouch.coins;
     if (state.pouch.cards.length > 0) {
       const [dropped] = state.pouch.cards.splice(bestIndex(state.pouch.cards), 1);
-      cards.push({ id: dropped.id, variant: dropped.variant });
+      cards.push({
+        id: dropped.id,
+        variant: dropped.variant,
+        ...(Array.isArray(dropped.rolledAffixes) && dropped.rolledAffixes.length > 0
+          ? { rolledAffixes: cloneRolledAffixes(dropped.rolledAffixes) }
+          : {}),
+      });
       say("sys", `他还丢下了「${say.nameOf(dropped.id)}」。`);
     }
     bookState.stats.battlesWon = (Number(bookState.stats.battlesWon) || 0) + 1;
@@ -1694,29 +1796,182 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
     coins = Math.round(coins * mods.duelCoinMult);
   }
   delta.coins += coins;
+
+  // Snapshot previously owned / unlocked cards before settlement so we can
+  // cleanly distinguish genuinely new cards for the post-duel pack showcase.
+  const seenBefore = new Set();
+  if (ctx?.owned instanceof Set) {
+    for (const id of ctx.owned) seenBefore.add(String(id));
+  } else if (Array.isArray(ctx?.owned)) {
+    for (const id of ctx.owned) seenBefore.add(String(id));
+  }
+  if (ctx?.collection instanceof Map) {
+    for (const [k, v] of ctx.collection.entries()) {
+      if (Number(v) > 0) seenBefore.add(String(k).split("|")[0]);
+    }
+  } else if (ctx?.collection && typeof ctx.collection === "object") {
+    for (const [k, v] of Object.entries(ctx.collection)) {
+      if (Number(v) > 0) seenBefore.add(String(k).split("|")[0]);
+    }
+  }
+  if (Array.isArray(bookState?.catalogUnlocked)) {
+    for (const id of bookState.catalogUnlocked) seenBefore.add(String(id));
+  }
+
   const granted = [];
-  for (const c of cards) if (grantCard(bookState, ctx, delta, c.id, c.variant, random)) granted.push(c);
+  const newCards = [];
+  const recordGrant = (id, variant, preRolled = null) => {
+    const g = grantCard(bookState, ctx, delta, id, variant, random, preRolled);
+    if (!g) return null;
+    const isNew = !seenBefore.has(g.id);
+    seenBefore.add(g.id);
+    const entry = {
+      id: g.id,
+      variant: g.variant,
+      rank: g.rank,
+      type: g.type,
+      name: g.name,
+      isNew,
+      ...(g.rolledAffixes.length > 0 ? { rolledAffixes: g.rolledAffixes } : {}),
+      ...(g.v5SubAffix ? { v5SubAffix: g.v5SubAffix } : {}),
+      ...(g.affixOutcomes.length > 0 ? { affixOutcomes: g.affixOutcomes } : {}),
+    };
+    granted.push(entry);
+    if (isNew) newCards.push(entry);
+    return entry;
+  };
+
+  for (const c of cards) recordGrant(c.id, c.variant, c.rolledAffixes);
   if (mods.peekSpellAfter) {
     const sid = pickOne(PEEK_SPELLS, random);
-    if (grantCard(bookState, ctx, delta, sid, "normal", random)) {
-      granted.push({ id: sid, variant: "normal" });
+    if (recordGrant(sid, "normal")) {
       say("sys", `千里眼之蛇吐出一张「${SPELLS[sid].name}」。`);
     }
   }
   if (!adv.met.includes(state.npcId)) adv.met.push(state.npcId);
   adv.lastNpc = state.npcId;
   adv.battle = null;
-  const text = RESULT_TEXT[result](npc);
+  const text = state.rhythm && result === "lost_loot" ? "两次失守，本场战利品落在了对手手里。" : RESULT_TEXT[result](npc);
   say("sys", text);
   appendText(delta, text);
   return {
-    result, npcId: state.npcId, coins, cards: granted, walletLost: state.walletLost,
-    revengeUsed: !!state.flags.revengeUsed, text,
+    result,
+    npcId: state.npcId,
+    npcName: npc.name,
+    coins,
+    cards: granted,
+    newCards,
+    walletLost: state.walletLost,
+    revengeUsed: !!state.flags.revengeUsed,
+    text,
   };
 }
 
+// A rhythm exchange has exactly one actor. A successful phrase cancels
+// the NPC response. A failed phrase grants only a reaction to that attack.
+// Reuse the normal inventory, armory, pouch, deflection and settlement paths.
+function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines, say) {
+  const now = nowOf(ctx);
+  const choice = prepareRhythm(state, action, {
+    now,
+    random,
+    mods,
+    count: (id) => spellCount(bookState, ctx, id),
+    activeArmory: ctx.activeArmory,
+    duelPresetName: ctx.duelPresetName,
+  });
+  const next = () => ({ log: lines, ended: false, delta, battle: battleView(state, ctx) });
+  if (!choice) return next();
+  const { offense, sid, enemy, protection } = choice;
+  const round = state.rhythm;
+  const before = [...state.loot.cards];
+  const coinsBefore = state.loot.coins;
+  const deflects = state.tally.deflects;
+  const hits = round.damage;
+  let ended = null;
+  if (sid) {
+    let free = false;
+    if (!state.flags.freeRolled && mods.firstSpellFreeChance > 0) {
+      state.flags.freeRolled = true;
+      free = random() < mods.firstSpellFreeChance;
+    }
+    consumeSpell(bookState, sid, ctx, delta, { free });
+    say("you", `你施放了「${SPELLS[sid].name}」。`);
+    if (free) say("sys", "通行回数券生效，这张咒语没有消耗。");
+    // An earned attack is guaranteed. No second roll and no concurrent
+    // enemy turn. A steal still chooses among the actual remaining cards.
+    if (sid !== "1025") {
+      ended = applyPlayerSpell(state, sid, { ...mods, ignoreWall: true }, ctx, delta, random, say, {
+        targetPouchIndex: action.targetPouchIndex,
+        allowHiddenTarget: choice.sneak,
+      });
+    }
+  } else if (offense) {
+    const amount = Math.min(state.pouch.coins, mods.muscleDuelBoost ? 20 : 10);
+    state.pouch.coins -= amount;
+    state.loot.coins += amount;
+    if (!amount) state.npc.stunned = Math.max(1, state.npc.stunned);
+    say("you", amount ? `趁隙奇袭，击落了 ${amount} 金币。` : "贴身一击，对手眩晕。");
+  }
+  if (!offense) {
+    say("npc", `${NPCS[state.npcId].name}使出了「${THREATS[enemy].name}」！`);
+    if (state.npc.stunned > 0) {
+      state.npc.stunned--;
+      say("sys", "对手仍在眩晕中，没能出手。");
+    } else if (mods.npcWontSteal && enemy !== "break") {
+      say("sys", "出战武装迫使对手收手。");
+    } else {
+      // Only this duel's bag is at stake. No outside wallet or collection loss.
+      ended = npcHostile(state, enemy, mods, { ...ctx, wallet: 0 }, delta, random, say, sid);
+    }
+  }
+  const taken = state.loot.cards.filter((c) => !before.includes(c));
+  const lost = before.filter((c) => !state.loot.cards.includes(c));
+  const describe = (c) => {
+    const v5SubAffix = c.v5SubAffix || primarySubAffixDescriptor(c.rolledAffixes);
+    return {
+      id: c.id,
+      variant: c.variant,
+      name: cardName(ctx, c.id),
+      rank: c.rank,
+      ...(typeof c.isNew === "boolean" ? { isNew: c.isNew } : { isNew: !ownsCard(ctx, c.id) }),
+      ...(v5SubAffix ? { v5SubAffix } : {}),
+    };
+  };
+  const event = {
+    sid: sid || null,
+    spellName: sid ? SPELLS[sid].name : null,
+    enemy: offense ? null : enemy,
+    protection: offense ? null : protection,
+    effect: offense
+      ? taken.length
+        ? "take"
+        : sid
+          ? "spell"
+          : "strike"
+      : state.tally.deflects > deflects
+        ? "reflect"
+        : round.damage > hits
+          ? "hurt"
+          : "block",
+    gained: taken.map(describe),
+    lost: lost.map(describe),
+    coins: state.loot.coins - coinsBefore,
+  };
+  ended = completeExchange(state, event, now, ended);
+  if (!ended) return next();
+  const outcome = finishBattle(bookState, state, ended, mods, ctx, delta, random, say);
+  outcome.rhythm = {
+    history: round.history,
+    damage: round.damage,
+    kept: outcome.cards.map((c) => describe({ ...c, rank: catalogGet(ctx, c.id)?.rank })),
+  };
+  return { log: lines, ended: true, outcome, delta, battle: null };
+}
+
 /**
- * One battle turn: kind "spell" (spellId) | "strike" | "bow_arrow" | "flee" | "pass" (mid double-cast).
+ * Rhythm mode accepts rhythm_start, rhythm_score or rhythm_use.
+ * One classic battle turn: kind "spell" (spellId) | "strike" | "bow_arrow" | "flee" | "pass" (mid double-cast).
  * @returns {{ log, ended, outcome?, delta, battle: BattleView|null }}
  */
 export function battleAction(bookState, action = {}, ctx = {}) {
@@ -1731,6 +1986,9 @@ export function battleAction(bookState, action = {}, ctx = {}) {
   const say = makeSay(state, lines, ctx);
   const kind = action?.kind;
   const actCtx = { ...ctx, bookState };
+  if (state.rhythm || ["rhythm_start", "rhythm_score", "rhythm_use"].includes(kind)) {
+    return rhythmAction(bookState, state, action, actCtx, mods, delta, random, lines, say);
+  }
   let ended = null;
   let fleeFailed = false;
 
@@ -1887,15 +2145,21 @@ export function battleView(battle, ctx = {}) {
       ? { kind: battle.intent.kind, label: intentLabel(battle, battle.intent), charged: !!battle.intent.charged }
       : null;
   const copiesOfCard = (id) => copiesOf(ctx.collection, id, "normal") + copiesOf(ctx.collection, id, "alt");
-  const cardOut = (c) => ({
-    id: c.id,
-    variant: c.variant,
-    name: cardName(ctx, c.id),
-    rank: c.rank,
-    type: c.type || ctx.catalogById?.get(String(c.id))?.type || "slot",
-    isNew: !ownsCard(ctx, c.id),
-    ownedCopies: copiesOfCard(c.id),
-  });
+  const cardOut = (c) => {
+    const rolledAffixes = cloneRolledAffixes(c.rolledAffixes);
+    const v5SubAffix = primarySubAffixDescriptor(rolledAffixes);
+    return {
+      id: c.id,
+      variant: c.variant,
+      name: cardName(ctx, c.id),
+      rank: c.rank,
+      type: c.type || ctx.catalogById?.get(String(c.id))?.type || "slot",
+      isNew: !ownsCard(ctx, c.id),
+      ownedCopies: copiesOfCard(c.id),
+      ...(rolledAffixes.length > 0 ? { rolledAffixes } : {}),
+      ...(v5SubAffix ? { v5SubAffix } : {}),
+    };
+  };
   const topRank = battle.flags.probe && battle.pouch.cards.length
     ? battle.pouch.cards[bestIndex(battle.pouch.cards)].rank
     : null;
@@ -1914,7 +2178,7 @@ export function battleView(battle, ctx = {}) {
       id,
       name,
       count,
-      text: battleText || text,
+      text: battle.rhythm && id === "1025" ? "避开当次窃盗或强夺" : battleText || text,
       group: battleGroup || group,
       rank,
       phase,
@@ -1925,6 +2189,7 @@ export function battleView(battle, ctx = {}) {
     id: battle.id,
     npcId: battle.npcId,
     tutorial: !!battle.tutorial,
+    ...(battle.fromArena ? { fromArena: true } : {}),
     name: npc.name,
     title: npc.title,
     portraitKey: npc.portraitKey,
@@ -1940,7 +2205,13 @@ export function battleView(battle, ctx = {}) {
       cards: battle.pouch.cards.map((c) => (
         c.revealed
           ? cardOut(c)
-          : { hidden: true, auraRank: c.rank || "C", isAlt: c.variant === "alt", isNew: !ownsCard(ctx, c.id) }
+          : {
+              hidden: true,
+              auraRank: c.rank || "C",
+              isAlt: c.variant === "alt",
+              isNew: !ownsCard(ctx, c.id),
+              hasSubAffix: Array.isArray(c.rolledAffixes) && c.rolledAffixes.length > 0,
+            }
       )),
       topRank,
     },
@@ -1959,15 +2230,16 @@ export function battleView(battle, ctx = {}) {
       hasFakeDecoy: !battle.flags?.fakeDecoyUsed && !!bookState && spellCount(bookState, ctx, "1020") > 0,
       bowArrows: Math.max(0, Number(bookState?.consumables?.["086"]?.remaining) || 0),
     },
-    activeArmory: Array.isArray(ctx.activeArmory) ? ctx.activeArmory : [],
+    activeArmory: battle.rhythm?.armory ?? (Array.isArray(ctx.activeArmory) ? ctx.activeArmory : []),
     duelPresetId: battle.duelPresetId || ctx.duelPresetId || null,
-    duelPresetName: ctx.duelPresetName || null,
+    duelPresetName: battle.rhythm ? battle.rhythm.presetName : ctx.duelPresetName || null,
     hasCloak: Boolean(mods.alwaysFlee || mods.hideStart),
-    canSwitchPreset: Boolean(!battle.tutorial && battle.turn === 1 && (battle.flags?.castsThisTurn || 0) === 0),
+    ...(battle.rhythm ? { rhythm: rhythmView(battle, mods, (id) => bookState ? spellCount(bookState, ctx, id) : 0) } : {}),
+    canSwitchPreset: Boolean(!battle.rhythm && !battle.tutorial && battle.turn === 1 && (battle.flags?.castsThisTurn || 0) === 0),
     loot: { coins: battle.loot.coins, cards: battle.loot.cards.map(cardOut) },
     walletLost: battle.walletLost,
     spells,
-    castsLeft: Math.max(0, castsPerTurn - battle.flags.castsThisTurn),
+    castsLeft: battle.rhythm ? (battle.rhythm.phase === "play" ? 0 : 1) : Math.max(0, castsPerTurn - battle.flags.castsThisTurn),
     canPass: battle.flags.castsThisTurn > 0,
     fleeChance: fleeChancePct(battle, mods),
     questStacks: Math.max(0, Math.floor(Number(mods.questStacks) || 0)),
@@ -1990,7 +2262,7 @@ export const DEFAULT_EVENT_MODS = Object.freeze({ rareEventMult: 1, immuneNegati
  *   next:   node id (non-chance choices); chance branches carry their own `next`
  *   best:   flagged when eventMods.markBest (016)
  * Effects: { text, coins, luck, reserved, card, randomCard: {ranks, types}, pack, spell,
- *            randomSpell, relic, clue, extraCards, flag, battle: {npcId, mode}, penalty, next }
+ *            randomSpell, relic, clue, extraCards, flag, penalty, next }
  */
 const EVENT_LIST = [
   /* ---------- 15 reserved-card canon stories ---------- */
@@ -2348,7 +2620,7 @@ const EVENT_LIST = [
     id: "magnet_ambush", title: "伏击：磁力来袭", kind: "ambush", cardId: "1005",
     nodes: [
       { id: "land", text: "一道光落在你面前。一名赏金猎人用「磁力」追了过来。", choices: [
-        { id: "fight", label: "迎战", best: true, gain: { battle: { npcId: "bounty_hunter", mode: "magnet" }, text: "你摸出咒语卡，对峙开始。" } },
+        { id: "fight", label: "收下战书，改日赴约", best: true, gain: { text: "赏金猎人收起磁力卡。战书已收好，想交手时再去地图上的岩石荒地战斗场。" } },
         { id: "pay", label: "交出 20 金币了事", cost: { coins: 20 }, gain: { text: "他掂了掂钱袋，飞走了。" } },
         { id: "relegate", label: "施放「左迁」把他送走", cost: { spell: "1012" }, gain: { coins: 15, text: "他被送到岛上某处，掉下了 15 金币。" } },
       ] },
@@ -2513,7 +2785,6 @@ function effectTags(eff, ev, ctx, pct) {
   if (eff.relic) rewards.push({ kind: "relic", relicId: eff.relic, ...c });
   if (eff.clue) rewards.push({ kind: "clue", ...c });
   if (eff.extraCards) rewards.push({ kind: "extraCard", amount: eff.extraCards, ...c });
-  if (eff.battle) rewards.push({ kind: "battle", ...c });
   return { rewards, costs };
 }
 
@@ -2580,8 +2851,7 @@ export function eventView(event, ctx = {}) {
 }
 
 function applyEventEffects(bookState, ev, eff, ctx, delta, state, random) {
-  const out = { battle: null };
-  if (!eff) return out;
+  if (!eff) return;
   const mods = eventModsOf(ctx);
   const shielded = !!(eff.penalty && mods.immuneNegative);
   if (eff.text) appendText(delta, eff.text);
@@ -2637,13 +2907,11 @@ function applyEventEffects(bookState, ev, eff, ctx, delta, state, random) {
     }
   }
   if (eff.flag && state && !state.flags.includes(eff.flag)) state.flags.push(eff.flag);
-  if (eff.battle) out.battle = eff.battle;
-  return out;
 }
 
 /**
  * Resolve one choice of the active event.
- * @returns {{ outcome: { text, delta }, ended, event: EventView|null, battle: BattleView|null }}
+ * @returns {{ outcome: { text, delta }, ended, event: EventView|null, battle: null }}
  */
 export function chooseEvent(bookState, { choiceId } = {}, ctx = {}) {
   const adv = ensureBook(bookState);
@@ -2684,16 +2952,11 @@ export function chooseEvent(bookState, { choiceId } = {}, ctx = {}) {
     eff = won ? choice.chance.win : choice.chance.lose;
     next = eff?.next || null;
   }
-  const res = applyEventEffects(bookState, ev, eff, ctx, delta, state, random);
+  applyEventEffects(bookState, ev, eff, ctx, delta, state, random);
+  if (ev.id === "magnet_ambush") rememberMeeting(bookState, "bounty", choice.id === "fight" ? "magnet" : null);
 
   let ended = false;
-  let battle = null;
-  if (res.battle) {
-    ended = true;
-    finishEvent(bookState, delta);
-    const b = startBattle(bookState, { mode: res.battle.mode || "magnet", npcId: res.battle.npcId || null }, ctx);
-    battle = battleView(b, { ...ctx, bookState });
-  } else if (next && nodeOf(ev, next)) {
+  if (next && nodeOf(ev, next)) {
     state.node = next;
     state.step = Math.min(state.steps, state.step + 1);
   } else {
@@ -2701,10 +2964,13 @@ export function chooseEvent(bookState, { choiceId } = {}, ctx = {}) {
     finishEvent(bookState, delta);
   }
   return {
-    outcome: { text: delta.text, delta, won },
+    outcome: { text: delta.text, delta, won,
+      ...(ev.id === "magnet_ambush" && arenaOpen(bookState)
+        ? { unlocksMap: true, unlockedSiteId: "nen_arena", unlockedSiteName: "岩石荒地战斗场" } : {}),
+    },
     ended,
     event: ended ? null : eventView(state, { ...ctx, bookState }),
-    battle,
+    battle: null,
   };
 }
 

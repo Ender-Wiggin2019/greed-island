@@ -204,7 +204,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname === "/ops" || url.pathname.startsWith("/ops/")) return;
   if (fromOtherEdition(request, url)) return;
 
   if (request.mode === "navigate") {

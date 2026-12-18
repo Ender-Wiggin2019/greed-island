@@ -1,0 +1,1851 @@
+/* A shell stamped on an invitation, and an album that only opens earned pages. */
+.na .na-gear-button,
+.na .na-brief-tools,
+.na .na-gear-list button,
+.na .na-waves > div,
+.na .na-final-recipe,
+.na .na-seal,
+.na .na-rewards,
+.na .na-rewards button,
+.na .na-last-achievement,
+.na .na-medal,
+.na .na-page-card,
+.na .na-quest,
+.na .na-after-letter,
+.na .na-tally,
+.na .na-social,
+.na .na-social a,
+.na .na-pause-gear,
+.na .na-worn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.na .na-gear-button {
+  font-size: 14px;
+  border: 1.5px solid var(--ink-900);
+  color: var(--ink-900);
+  background: var(--paper-2);
+  border-radius: var(--r-pill);
+  padding: 6px 12px;
+  min-height: 39px;
+  white-space: nowrap;
+}
+.na .na-gear-button img {
+  width: 31px;
+  aspect-ratio: 1.4;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1.5px solid var(--ink-900);
+}
+.na .na-gear-button.compact,
+.na-album .na-gear-button {
+  background: var(--panel-hi);
+  color: var(--cream);
+  border-color: var(--on-night-line-2);
+}
+.na .na-gear-button.compact {
+  padding: 6px 11px;
+  gap: 6px;
+  min-height: 41px;
+}
+.na .na-gear-button.compact:has(img) {
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  border-color: var(--ink-900);
+}
+.na .na-brief-tools {
+  justify-content: space-between;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.na .na-brief-tools .na-prize {
+  padding: 8px 11px;
+  gap: 7px;
+}
+.na .na-brief-tools .na-link {
+  font-size: 14px;
+}
+.na .na-gear-list {
+  display: grid;
+  gap: 9px;
+  margin: 15px 0;
+}
+.na .na-gear-list button,
+.na .na-pause-gear {
+  text-align: left;
+  padding: 9px;
+  background: var(--paper-2);
+  border-radius: var(--r-md);
+  border: 2px solid var(--paper-3);
+  gap: 13px;
+}
+.na .na-gear-list button[aria-pressed="true"] {
+  background: var(--sun-hi);
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-gear-list button:disabled {
+  background: var(--paper);
+  color: var(--ink-soft);
+}
+.na .na-gear-list button:disabled img {
+  opacity: 0.56;
+  filter: grayscale(75%);
+}
+.na .na-gear-list img,
+.na-pause-gear img {
+  width: 76px;
+  border-radius: 9px;
+  border: 2px solid var(--ink-900);
+}
+.na .na-gear-list span {
+  flex: 1;
+}
+.na .na-gear-list b,
+.na .na-medal b {
+  display: block;
+  font: 400 20px/1.15 var(--title);
+}
+.na .na-gear-list small,
+.na .na-medal em {
+  display: block;
+  font: 500 13px/1.38 var(--font-body);
+  margin-top: 3px;
+  color: var(--ink-700);
+}
+.na .na-pause-gear {
+  margin-top: 12px;
+}
+.na .na-pause-gear img {
+  width: 54px;
+}
+.na .na-empty {
+  width: min(100%, 690px);
+  padding: clamp(21px, 3.6vw, 49px);
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  margin: 0 auto;
+}
+.na .na-empty .na-face {
+  width: 30%;
+  flex: none;
+  transform: rotate(-5deg);
+  border-radius: 22%;
+}
+.na .na-empty p,
+.na .na-folios p {
+  font-size: 15px;
+  line-height: 1.66;
+  margin: 12px 0 18px;
+  color: var(--ink-700);
+  font-weight: 500;
+}
+.na .na-opponent {
+  position: relative;
+}
+.na .na-cleared {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--leaf-hi);
+  border: 2px solid var(--ink-900);
+  color: var(--ink-900);
+}
+.na .pin-4 {
+  left: 45%;
+  top: 82%;
+}
+.na .pin-4 span {
+  background: var(--coral-hi);
+}
+.na .na-seal {
+  background: var(--sun);
+  color: var(--ink-900);
+  border: var(--frame);
+  border-radius: 50%;
+  width: 114px;
+  height: 114px;
+  justify-content: center;
+  transform: rotate(-12deg);
+  box-shadow:
+    0 0 0 6px var(--paper),
+    0 6px 0 7px var(--ink-900);
+}
+.na .na-waves {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.na .na-waves > div {
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+  border-radius: 14px;
+  border: 2px solid var(--ink-900);
+  background: var(--paper-2);
+  padding: 7px 4px 9px;
+  text-align: center;
+}
+.na .na-waves > div:nth-child(2) {
+  background: var(--sky-hi);
+}
+.na .na-waves > div:last-child {
+  background: var(--sun-hi);
+}
+.na .na-waves svg {
+  width: 57px;
+  height: 57px;
+  filter: drop-shadow(0 2px var(--ink-soft));
+}
+.na .na-waves b {
+  font: 400 clamp(16px, 1.5vw, 20px) / 1.14 var(--title);
+}
+.na .na-waves span {
+  font-size: 12px;
+  font-weight: 600;
+}
+.na .na-final-recipe {
+  padding: 12px 0;
+  border-block: 2px dashed var(--paper-3);
+  width: 100%;
+  flex-wrap: wrap;
+}
+.na .na-final-recipe strong {
+  font: 400 22px/1.2 var(--title);
+  color: var(--violet-deep);
+}
+.na .na-final-recipe > span {
+  flex: 1;
+  min-width: 150px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.na .na-final-recipe small {
+  font-size: 13px;
+}
+.na .na-boss-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  gap: 8px;
+  padding: 5px 0 2px;
+}
+.na .na-boss-stats > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 5px 8px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  box-shadow: 0 3px 0 var(--ink-900);
+}
+.na .na-boss-stats > div:nth-child(2) {
+  background: var(--coral-hi);
+}
+.na .na-boss-stats > div:nth-child(3) {
+  background: var(--sky-hi);
+}
+.na .na-boss-stats b {
+  font: 400 clamp(22px, 2.2vw, 30px) / 1 var(--num);
+}
+.na .na-boss-stats span {
+  font-size: 12px;
+  font-weight: 800;
+}
+.na .na-boss-moves {
+  margin-top: 1px;
+}
+.na .na-boss-moves > div {
+  min-height: 118px;
+  justify-content: center;
+}
+.na .na-boss-moves > div:nth-child(2) {
+  background: var(--coral-hi);
+}
+.na .na-boss-moves > div:last-child {
+  background: var(--violet-hi);
+}
+.na .na-boss-moves span {
+  line-height: 1.35;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.na .na-rewards {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.na .na-first-win-reward {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sea-hi);
+  color: var(--ink-900);
+  font-size: 14px;
+  font-weight: 800;
+}
+.na .na-rewards .na-new-page,
+.na .na-issue,
+.na .na-last-achievement {
+  gap: 4px;
+  font-size: 13px;
+  color: var(--violet-deep);
+  font-weight: 700;
+  padding: 3px 0;
+}
+.na .na-last-achievement {
+  font-size: 16px;
+  color: var(--ink-900);
+}
+.na .na-issue {
+  color: var(--ink-700);
+}
+.na .na-medal {
+  width: 100%;
+  border: var(--frame);
+  box-shadow: var(--pop-1);
+  justify-content: space-between;
+  background: var(--violet-hi);
+  color: var(--ink-900);
+  text-align: left;
+  padding: 10px;
+  border-radius: var(--r-md);
+  gap: 14px;
+}
+.na .na-medal.hidden-medal {
+  background: var(--sun-hi);
+}
+.na .na-gm-card {
+  background: var(--violet-hi);
+}
+.na .na-gm-card em {
+  color: var(--violet-deep);
+}
+.na .na-medal img {
+  width: 26%;
+  max-width: 111px;
+  border-radius: 10px;
+  border: 2px solid var(--ink-900);
+  transform: rotate(-3deg);
+}
+.na .na-medal span {
+  flex: 1;
+  min-width: 0;
+}
+.na .na-medal small {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-700);
+  margin-bottom: 3px;
+}
+.na .na-boss-medals {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--on-night-line-2);
+}
+.na .na-boss-medals-head {
+  color: var(--cream);
+  font-size: 13px;
+}
+.na .na-boss-medals-head h2 {
+  font-size: 20px;
+}
+.na .na-boss-medals-head span {
+  color: var(--on-night-2);
+  font-size: 12px;
+}
+.na .na-boss-medal {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 2px solid var(--on-night-line-2);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--cream);
+  text-align: left;
+}
+.na .na-boss-medal.in-progress {
+  background: var(--panel-hi);
+  border-style: dashed;
+}
+.na .na-boss-medal.earned {
+  background: var(--sun-hi);
+  border-color: var(--ink-900);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-boss-medal.celebration {
+  animation: na-medal-pop 0.45s var(--ease-pop) both;
+}
+.na .na-boss-medal > .na-face,
+.na .na-boss-medal-mark {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--night-700);
+}
+.na .na-boss-medal > .na-face > i {
+  width: 100%;
+  height: 100%;
+}
+.na .na-boss-medal-mark {
+  color: var(--sun-hi);
+  border-style: dashed;
+}
+.na .na-boss-medal-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+.na .na-boss-medal-copy small,
+.na .na-boss-medal-copy em {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+  font-style: normal;
+  color: var(--on-night-2);
+}
+.na .na-boss-medal.earned .na-boss-medal-copy small,
+.na .na-boss-medal.earned .na-boss-medal-copy em {
+  color: var(--ink-700);
+}
+.na .na-boss-medal-copy b {
+  font: 400 17px/1.2 var(--title);
+  text-wrap: balance;
+}
+.na .na-boss-medal > svg {
+  color: var(--sun-deep);
+}
+.na .na-boss-celebration {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  padding: 10px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-boss-celebration-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.na .na-boss-celebration .na-boss-medal {
+  border-color: var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+}
+.na .na-boss-celebration .na-boss-medal-copy small,
+.na .na-boss-celebration .na-boss-medal-copy em {
+  color: var(--ink-700);
+}
+.na .na-milestones {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--on-night-line-2);
+}
+.na .na-milestone {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 9px;
+  padding: 8px;
+  border: 2px solid var(--on-night-line-2);
+  border-radius: var(--r-md);
+  background: var(--panel-hi);
+  color: var(--cream);
+  text-align: left;
+}
+.na .na-milestone > span:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+.na .na-milestone-mark {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  flex: none;
+  border: 2px solid var(--sun-hi);
+  border-radius: 12px;
+  color: var(--sun-hi);
+}
+.na .na-milestone small,
+.na .na-milestone em {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+  font-style: normal;
+  color: var(--on-night-2);
+}
+.na .na-milestone b {
+  font: 400 17px/1.2 var(--title);
+  color: var(--cream);
+}
+.na .na-milestone > svg {
+  color: var(--sun-hi);
+}
+.na .na-showcard-badge {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  color: var(--violet-deep);
+  padding: 22px 30px;
+  border: 3px solid var(--ink-900);
+  border-radius: var(--r-lg);
+  background: var(--sun-hi);
+  box-shadow: var(--pop-2);
+}
+.na .na-showcard-badge b {
+  font: 400 20px/1.2 var(--title);
+}
+.na .na-heist-progress {
+  display: grid;
+  gap: 8px;
+  padding: 11px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-heist-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 9px;
+}
+.na .na-heist-progress-head b {
+  font: 400 19px/1.2 var(--title);
+}
+.na .na-heist-progress-head strong {
+  font: 400 21px/1 var(--num);
+}
+.na .na-heist-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.na .na-heist-slots span {
+  display: grid;
+  place-items: center;
+  min-height: 37px;
+  padding: 3px;
+  border: 1.5px dashed var(--ink-700);
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 1.15;
+  text-align: center;
+}
+.na .na-heist-slots span.taken {
+  background: var(--paper);
+  border-style: solid;
+  font-weight: 800;
+}
+.na .na-heist-slots span.unknown {
+  color: var(--ink-700);
+}
+.na .na-heist-progress small {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-700);
+}
+.na .na-boss-reward {
+  display: grid;
+  gap: 9px;
+  width: 100%;
+  padding: 11px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-boss-reward-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.na .na-boss-reward-head b {
+  font: 400 20px/1.2 var(--title);
+}
+.na .na-boss-reward-head small {
+  margin-left: auto;
+  font: 400 13px/1 var(--num);
+}
+.na .na-boss-reward-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.na .na-boss-reward-card img {
+  width: clamp(80px, 18%, 125px);
+  flex: none;
+  border: 2px solid var(--ink-900);
+  border-radius: 9px;
+  box-shadow: var(--pop-1);
+}
+.na .na-boss-reward-card h3 {
+  font-size: clamp(22px, 2vw, 29px);
+}
+.na .na-boss-reward-card p {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-700);
+}
+@keyframes na-medal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.na .na-showcard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.na .na-showcard img {
+  max-width: 100%;
+  max-height: 58vh;
+  object-fit: contain;
+  border-radius: var(--r-md);
+  margin: 8px auto 14px;
+  box-shadow: var(--pop-2);
+}
+.na .na-showcard h3 {
+  font-size: 26px;
+}
+.na .na-showcard p {
+  font-size: 14px;
+}
+.na .na-reviews small.na-assisted {
+  color: var(--violet-deep);
+}
+
+.na .na-album {
+  width: 100%;
+  display: grid;
+  gap: 20px;
+}
+.na .na-book {
+  display: grid;
+  grid-template-columns: 1.8fr minmax(330px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.na .na-tally {
+  justify-content: space-between;
+}
+.na .na-tally strong {
+  font: 400 24px/1.2 var(--num);
+  color: var(--violet-deep);
+}
+.na .na-tally span {
+  font-size: 14px;
+  color: var(--violet-hi);
+}
+.na .na-folios {
+  padding: var(--panel-space);
+}
+.na .na-volume {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.na .na-page-card {
+  position: relative;
+  text-align: left;
+  min-width: 0;
+  gap: 9px;
+  padding: 9px 6px 9px 9px;
+  background: var(--paper-2);
+  border: 2px dashed var(--paper-3);
+  border-radius: var(--r-md);
+}
+.na .na-page-card.filled {
+  background: var(--sun-hi);
+  border: 2px solid var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-page-card .na-face,
+.na .na-page-card img {
+  width: clamp(35px, 3.6vw, 54px);
+  aspect-ratio: 1;
+  border-radius: 24%;
+  box-shadow: none;
+  flex: none;
+  border-width: 2px;
+  object-fit: cover;
+}
+.na .na-page-card img {
+  opacity: 0.62;
+}
+.na .na-page-card b,
+.na .na-page-card small {
+  display: block;
+  white-space: nowrap;
+}
+.na .na-page-card b {
+  font: 400 clamp(15px, 1.32vw, 19px) / 1.3 var(--title);
+}
+.na .na-page-card small {
+  color: var(--ink-700);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.na .na-page-card > svg {
+  position: absolute;
+  bottom: 6px;
+  right: 5px;
+}
+.na .na-cabinet {
+  background: var(--night-950);
+  padding: 18px;
+  display: flex;
+  gap: 12px;
+  flex-direction: column;
+  border-radius: var(--r-lg);
+  border: var(--frame);
+  box-shadow: var(--pop-2);
+}
+.na .na-cabinet .na-medal {
+  gap: 9px;
+  padding: 9px;
+}
+.na .na-cabinet .na-medal em {
+  font-size: 12px;
+}
+.na .na-cabinet .na-medal b {
+  font-size: 19px;
+}
+.na .na-cabinet .na-medal img {
+  width: 22%;
+}
+.na .na-quest {
+  background: var(--night-800);
+  font-size: 14px;
+  color: var(--on-night-2);
+  padding: 15px 13px;
+  border-radius: var(--r-md);
+}
+.na .na-quest b {
+  margin-left: auto;
+  color: var(--sun-hi);
+  font: 400 17px/1 var(--num);
+}
+.na .na-after-letter {
+  background: var(--sun);
+  border-radius: var(--r-md);
+  border: 2px solid var(--ink-900);
+  color: var(--ink-900);
+  padding: 12px 14px;
+  min-height: 55px;
+  text-align: left;
+  gap: 11px;
+}
+.na .na-after-letter span {
+  font: 400 22px/1.3 var(--title);
+}
+.na .na-after-letter small {
+  display: block;
+  font: 600 12px/1.3 var(--font-body);
+}
+.na .na-after-letter svg:last-child {
+  margin-left: auto;
+}
+.na .na-folio {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 8px;
+  padding-top: 5px;
+}
+.na .na-folio img {
+  width: 100%;
+  border-radius: 10%;
+  border: 2px solid var(--ink-900);
+}
+.na .na-folio figcaption {
+  margin-top: 4px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.na .na-folio small {
+  display: block;
+  color: var(--violet-deep);
+  line-height: 1.6;
+  font: 400 12px/1.4 var(--num);
+}
+.na .na-letter {
+  width: min(100%, 1140px);
+  display: grid;
+  grid-template-columns: 47% 53%;
+  overflow: hidden;
+}
+.na .na-letter-art {
+  position: relative;
+  min-height: 100%;
+  border-right: var(--frame);
+  background: var(--night-700);
+}
+.na .na-letter-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 42% 50%;
+}
+.na .na-letter-art .na-tag {
+  top: 24px;
+  left: 20px;
+}
+.na .na-letter-body {
+  padding: clamp(22px, 3.3vw, 46px);
+  display: grid;
+  gap: 15px;
+}
+.na .na-letter h1 {
+  font-size: clamp(32px, 3.4vw, 48px);
+}
+.na .na-letter-body p {
+  font-weight: 500;
+  font-size: clamp(15px, 1.27vw, 18px);
+  color: var(--ink-700);
+  line-height: 1.78;
+}
+.na .na-letter-body .na-thanks {
+  font: 400 clamp(21px, 1.95vw, 27px) / 1.35 var(--title);
+  color: var(--violet-deep);
+}
+.na .na-author {
+  text-align: right;
+  font: 400 20px/1.3 var(--title);
+}
+.na .na-letter-body .na-invite-feedback {
+  border-top: 2px dashed var(--paper-3);
+  padding-top: 15px;
+  font-size: 14px;
+}
+.na .na-social {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.na .na-social a {
+  color: var(--ink-900);
+  text-decoration: none;
+  background: var(--sky-hi);
+  border: 2px solid var(--ink-900);
+  box-shadow: var(--pop-1);
+  border-radius: var(--r-pill);
+  padding: 9px 14px;
+  font-size: 14px;
+}
+.na .na-social a:nth-child(2) {
+  background: var(--coral-hi);
+}
+.na .na-social .na-link {
+  font-size: 14px;
+  min-height: 39px;
+}
+.na .na-worn {
+  max-width: 42px;
+  transform: rotate(-4deg);
+  border: 2px solid var(--sun-hi);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.na .na-worn img {
+  width: 100%;
+}
+.na .na-worn.spent {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.na .na-hint {
+  background: var(--sea-hi);
+  font-weight: 800;
+  color: var(--ink-900);
+  gap: 6px;
+}
+.na .na-boss-reward + .na-boss-celebration {
+  margin-top: 2px;
+}
+.na [data-stage="razor"] .na-call.move {
+  font-size: clamp(24px, min(4.3vh, 5.8vw), 45px);
+  white-space: nowrap;
+}
+.na [data-stage="razor"] .na-tell svg {
+  animation: na-serve var(--period) ease-in-out infinite alternate;
+}
+.na [data-stage="razor"] .na-tell.icon-fusion svg {
+  animation: na-fusion calc(1.5 * var(--period)) ease-in-out infinite alternate;
+}
+.na [data-stage="razor"] .na-tell.icon-relay svg {
+  animation: na-relay calc(1.4 * var(--period)) ease-in-out infinite alternate;
+}
+.na .na-fx.fx-return svg {
+  animation: na-return 0.76s var(--ease-out) both;
+  color: var(--sun);
+}
+@keyframes na-serve {
+  from {
+    transform: translate(4%, -12%) rotate(-9deg) scale(0.95);
+  }
+  to {
+    transform: translate(-9%, 8%) rotate(10deg) scale(1.13);
+  }
+}
+@keyframes na-fusion {
+  from {
+    transform: translateY(-10%) scale(0.92);
+  }
+  to {
+    transform: translateY(4%) scale(1.19);
+  }
+}
+@keyframes na-relay {
+  from {
+    transform: translate(-14%, 5%) rotate(-7deg);
+  }
+  to {
+    transform: translate(9%, -10%) rotate(6deg);
+  }
+}
+@keyframes na-return {
+  0% {
+    transform: translate(-50%, 140%) scale(1.9) rotate(-45deg);
+  }
+  70% {
+    transform: translate(-50%, -40%) scale(0.77) rotate(100deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -100%) scale(0.35) rotate(160deg);
+  }
+}
+@media (hover: hover) {
+  .na
+    :is(
+      .na-gear-button,
+      .na-page-card,
+      .na-medal,
+      .na-after-letter,
+      .na-gear-list button:enabled,
+      .na-social a
+    ):hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (max-width: 1170px) {
+  .na .na-nav {
+    gap: 10px;
+  }
+  .na .na-nav nav button {
+    padding-inline: 10px;
+  }
+  .na .na-volume {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .na .na-book {
+    grid-template-columns: 1.4fr minmax(315px, 1fr);
+  }
+}
+@media (min-width: 761px) and (max-width: 1060px) {
+  .na .na-logo strong {
+    display: none;
+  }
+  .na .na-nav nav button {
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 761px) and (max-width: 880px) {
+  .na .na-gear-button.compact span {
+    display: none;
+  }
+  .na .na-nav nav button {
+    font-size: 13px;
+    gap: 4px;
+    padding-inline: 7px;
+  }
+  .na .na-nav nav svg {
+    width: 17px;
+  }
+  .na .na-volume {
+    gap: 6px;
+  }
+  .na .na-page-card {
+    padding-left: 6px;
+    gap: 6px;
+  }
+  .na .na-page-card > svg {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .na .na-gear-button.compact {
+    min-height: 36px;
+    padding: 5px 9px;
+    font-size: 13px;
+  }
+  .na .na-gear-button.compact img {
+    width: 26px;
+  }
+  .na .na-logo strong {
+    display: none;
+  }
+  .na .na-nav nav button {
+    font-size: 13px;
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .na .na-nav nav svg {
+    width: 16px;
+    height: 16px;
+  }
+  .na .na-empty {
+    flex-direction: column;
+    gap: 24px;
+    text-align: center;
+  }
+  .na .na-empty .na-face {
+    width: 128px;
+  }
+  .na .na-map-progress i {
+    width: 17px;
+  }
+  .na .na-map-progress b {
+    font-size: 16px;
+    margin-left: 3px;
+  }
+  .na .na-album {
+    gap: 14px;
+  }
+  .na .na-album h1 {
+    font-size: 26px;
+  }
+  .na .na-album .na-gear-button {
+    font-size: 12px;
+    min-height: 34px;
+    padding: 5px 9px;
+    gap: 4px;
+  }
+  .na .na-book {
+    grid-template-columns: 1fr;
+    gap: 17px;
+  }
+  .na .na-cabinet {
+    order: -1;
+    padding: 12px;
+    gap: 8px;
+  }
+  .na .na-cabinet .na-medal {
+    padding: 7px 10px;
+  }
+  .na .na-cabinet .na-medal em {
+    display: none;
+  }
+  .na .na-cabinet .na-medal img {
+    width: 58px;
+  }
+  .na .na-quest {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .na .na-tally h2 {
+    font-size: 24px;
+  }
+  .na .na-tally strong {
+    font-size: 21px;
+  }
+  .na .na-volume {
+    gap: 8px;
+  }
+  .na .na-folios {
+    padding: 13px;
+  }
+  .na .na-folios p {
+    font-size: 13px;
+    margin: 9px 0 13px;
+  }
+  .na .na-page-card {
+    gap: 6px;
+    padding: 7px;
+  }
+  .na .na-page-card b {
+    font-size: 15px;
+  }
+  .na .na-page-card > svg {
+    display: none;
+  }
+  .na .na-folio {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .na .na-letter {
+    display: flex;
+    flex-direction: column;
+  }
+  .na .na-letter-art {
+    border-right: 0;
+    border-bottom: var(--frame);
+    min-height: 0;
+    aspect-ratio: 16/9;
+  }
+  .na .na-letter-art img {
+    object-position: center;
+  }
+  .na .na-letter-art .na-tag {
+    top: 12px;
+    left: 12px;
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .na .na-letter-art .na-tag svg {
+    width: 16px;
+    height: 16px;
+  }
+  .na .na-letter-body {
+    padding: 20px;
+    gap: 10px;
+  }
+  .na .na-letter-body p {
+    font-size: 14px;
+    line-height: 1.64;
+  }
+  .na .na-letter-body .na-invite-feedback {
+    font-size: 13px;
+    padding-top: 11px;
+  }
+  .na .na-letter h1 {
+    font-size: 31px;
+  }
+  .na .na-social .na-link {
+    margin-inline: auto;
+  }
+  .na .na-social {
+    justify-content: center;
+  }
+  .na .na-waves svg {
+    width: 42px;
+    height: 42px;
+  }
+  .na .na-waves b {
+    font-size: 14px;
+  }
+  .na .na-waves span {
+    font-size: 11px;
+  }
+  .na .na-waves {
+    gap: 5px;
+  }
+  .na .na-waves > div {
+    padding: 5px 2px;
+  }
+  .na .na-final-recipe {
+    padding: 8px 0;
+    gap: 6px;
+  }
+  .na .na-final-recipe small {
+    display: none;
+  }
+  .na .na-gear-list {
+    gap: 7px;
+    margin-block: 12px;
+  }
+  .na .na-gear-list button {
+    padding: 7px;
+    gap: 9px;
+  }
+  .na .na-gear-list img {
+    width: 55px;
+  }
+  .na .na-gear-list b {
+    font-size: 18px;
+  }
+  .na .na-gear-list small {
+    font-size: 12px;
+  }
+  .na .na-gear-button {
+    font-size: 13px;
+    gap: 4px;
+    padding: 5px 9px;
+    min-height: 35px;
+  }
+  .na .na-brief-tools .na-link {
+    font-size: 13px;
+  }
+  .na .na-worn {
+    max-width: 29px;
+  }
+  .na .na-signal .na-hint {
+    font-size: 14px;
+    padding: 4px 10px;
+  }
+  .na .na-rewards .na-medal {
+    gap: 9px;
+    padding: 8px;
+  }
+  .na .na-rewards .na-medal b {
+    font-size: 18px;
+  }
+  .na .na-rewards .na-medal em {
+    font-size: 12px;
+  }
+  .na .na-boss-medal {
+    gap: 7px;
+    padding: 7px;
+  }
+  .na .na-boss-medal > .na-face,
+  .na .na-boss-medal-mark {
+    width: 39px;
+    height: 39px;
+    border-radius: 9px;
+  }
+  .na .na-boss-medal-copy b {
+    font-size: 16px;
+  }
+  .na .na-boss-medal-copy small,
+  .na .na-boss-medal-copy em {
+    font-size: 10px;
+  }
+}
+@media (max-width: 430px) {
+  .na .na-nav nav button svg {
+    display: none;
+  }
+  .na .na-nav nav button:last-child svg {
+    display: block;
+  }
+  .na .na-nav nav button:last-child {
+    flex: 0.82;
+  }
+  .na .na-worn + .na-tempo {
+    display: none;
+  }
+  .na .na-signal .na-call.move {
+    max-width: 96%;
+    font-size: clamp(20px, 6.2vw, 26px);
+  }
+  .na .na-rewards {
+    gap: 6px 9px;
+  }
+  .na .na-brief-tools .na-prize {
+    font-size: 13px;
+  }
+  .na .na-brief-tools .na-prize svg {
+    width: 22px;
+  }
+  .na .na-brief-tools .na-gear-button span {
+    max-width: 87px;
+    white-space: normal;
+  }
+}
+@media (max-width: 360px) {
+  .na .na-album .na-gear-button > span {
+    display: none;
+  }
+  .na .na-page-card .na-face,
+  .na .na-page-card img {
+    width: 26px;
+  }
+  .na .na-page-card {
+    padding: 5px 3px;
+    gap: 5px;
+  }
+  .na .na-page-card b {
+    font-size: 14px;
+  }
+  .na .na-waves b {
+    font-size: 13px;
+  }
+  .na .na-gear-button.compact span {
+    display: none;
+  }
+  .na .na-waves span {
+    font-size: 10px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .na .na-nav .na-gear-button.compact {
+    min-height: 30px;
+    padding: 4px 7px;
+  }
+  .na .na-nav .na-gear-button.compact span {
+    display: none;
+  }
+  .na .na-nav nav button {
+    gap: 3px;
+    padding-inline: 6px;
+  }
+  .na .na-logo strong {
+    display: none;
+  }
+  .na [data-stage="razor"] .na-signal .na-call.move {
+    white-space: normal;
+    font-size: clamp(18px, 3vw, 25px);
+  }
+  .na .na-waves svg {
+    width: 33px;
+    height: 33px;
+  }
+  .na .na-waves > div {
+    padding: 4px;
+  }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 670px) {
+  .na .na-nav nav button svg,
+  .na .na-nav nav button:last-child svg {
+    display: none;
+  }
+  .na .na-nav .na-logo img {
+    width: 85px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .na [data-stage="razor"] .na-tell svg,
+  .na .na-fx.fx-return svg {
+    animation: none;
+  }
+}
+
+/* The last return tracks the player's own three taps, with no extra timing input. */
+.na .na-actor[data-return] .na-tell {
+  transition: transform 0.22s var(--ease-out);
+  transform-origin: center;
+}
+.na .na-actor[data-return="1"] .na-tell {
+  transform: translate(-77%, 39%) scale(1.11) rotate(36deg);
+}
+.na .na-actor[data-return="2"] .na-tell {
+  transform: translate(-93%, 51%) scale(1.27) rotate(-11deg);
+  filter: drop-shadow(0 0 11px var(--sun));
+}
+.na .na-fx.fx-return svg {
+  background: none;
+  border: 0;
+  width: 58%;
+  box-shadow: none;
+  translate: 0 0;
+  overflow: visible;
+  filter: drop-shadow(3px 4px var(--ink-900));
+}
+.na .na-gift {
+  position: relative;
+  width: min(85%, 296px);
+  aspect-ratio: 1/1.2;
+  isolation: isolate;
+}
+.na .na-gift .na-face {
+  width: 55%;
+  position: absolute;
+  top: 0;
+  left: -4%;
+  transform: rotate(-12deg);
+  border: 3px solid var(--paper);
+  box-shadow:
+    0 0 0 3px var(--ink-900),
+    var(--pop-3);
+}
+.na .na-gift-card {
+  position: absolute;
+  width: 66%;
+  bottom: 0;
+  right: 0;
+  transform: rotate(8deg);
+  border-radius: 12%;
+  border: 4px solid var(--paper);
+  background: var(--ink-900);
+  box-shadow:
+    0 0 0 3px var(--ink-900),
+    0 9px 0 3px var(--ink-soft);
+  overflow: hidden;
+  animation: na-gift 0.86s var(--ease-pop) both;
+}
+.na .na-gift-card img {
+  width: 100%;
+  border-radius: 6%;
+}
+.na .na-gift-card b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 4% 0 5%;
+  color: var(--sun);
+  font: 400 clamp(15px, 1.8vw, 23px) / 1 var(--title);
+}
+.na .na-gift-card small {
+  font-family: var(--num);
+  color: var(--paper);
+}
+.na .na-gift > svg {
+  position: absolute;
+  right: -6%;
+  top: 0;
+  color: var(--sun-hi);
+  filter: drop-shadow(0 2px var(--ink-900));
+  animation: na-glint 1.4s ease-in-out infinite alternate;
+}
+.na .na-gift > svg:last-child {
+  top: 61%;
+  left: 4%;
+  animation-delay: -0.5s;
+}
+.na .na-bookmark {
+  position: absolute;
+  top: 0;
+  right: 6%;
+  background: var(--sun);
+  color: var(--ink-900);
+  display: flex;
+  gap: 4px;
+  flex-direction: column;
+  align-items: center;
+  padding: 13px 11px 22px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%);
+  animation: na-ribbon 0.7s var(--ease-pop) both;
+}
+.na .na-bookmark b {
+  font: 400 33px/1 var(--num);
+}
+.na .na-letter-body p strong {
+  color: var(--violet-deep);
+  font: 400 1.22em/1 var(--num);
+}
+@keyframes na-gift {
+  from {
+    opacity: 0;
+    transform: perspective(640px) rotateY(135deg) rotate(-24deg) scale(0.62) translateY(18%);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(640px) rotate(8deg);
+  }
+}
+@keyframes na-glint {
+  from {
+    opacity: 0.6;
+    transform: scale(0.67) rotate(-18deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.08) rotate(15deg);
+  }
+}
+@keyframes na-ribbon {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@media (max-width: 760px) {
+  .na .na-end-art .na-gift {
+    width: 155px;
+    aspect-ratio: 1.26;
+  }
+  .na .na-end-art .na-gift .na-face {
+    width: 70%;
+    top: 3%;
+    left: -15%;
+  }
+  .na .na-gift-card {
+    width: 53%;
+    right: -7%;
+  }
+  .na .na-gift-card b {
+    font-size: 13px;
+    padding: 6px 0;
+  }
+  .na .na-gift-card img {
+    max-height: 98px;
+    object-fit: cover;
+  }
+  .na .na-gift > svg {
+    right: -28%;
+    top: -7%;
+    width: 28px;
+  }
+  .na .na-gift > svg:last-child {
+    left: -33%;
+    top: 49%;
+  }
+  .na .na-bookmark {
+    right: 5%;
+    padding: 8px 9px 18px;
+  }
+  .na .na-bookmark b {
+    font-size: 27px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .na .na-gift-card,
+  .na .na-gift > svg,
+  .na .na-bookmark {
+    animation: none;
+  }
+  .na .na-actor[data-return] .na-tell {
+    transition: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .na .na-ticket .na-seal {
+    width: 62%;
+    height: auto;
+    aspect-ratio: 1;
+    box-shadow:
+      0 0 0 4px var(--paper),
+      0 4px 0 5px var(--ink-900);
+  }
+  .na .na-ticket .na-seal svg {
+    width: 72%;
+    height: auto;
+  }
+}
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 545px) {
+  .na .na-ticket .na-seal {
+    width: auto;
+    height: 56%;
+    aspect-ratio: 1;
+  }
+  .na .na-ticket .na-seal svg {
+    width: 70%;
+    height: auto;
+  }
+  .na .na-invitation {
+    grid-template-columns: 39% 61%;
+    min-height: 0;
+  }
+  .na .na-invitation .na-brief-info {
+    gap: 6px;
+    padding: 10px 13px 14px;
+  }
+  .na .na-invitation .na-place {
+    font-size: 12px;
+  }
+  .na .na-invitation .na-brief-info h1 {
+    font-size: 24px;
+  }
+  .na .na-invitation .na-brief-info p {
+    font-size: 12px;
+    line-height: 1.35;
+  }
+  .na .na-invitation .na-brief-scene {
+    flex-direction: column;
+    padding: 34px 12px 12px;
+    gap: 12px;
+    min-height: auto;
+  }
+  .na .na-invitation .na-brief-scene .na-face {
+    width: auto;
+    height: clamp(76px, 32vh, 138px);
+    flex: none;
+  }
+  .na .na-invitation .na-brief-scene p {
+    font-size: 12px;
+    line-height: 1.36;
+    padding: 9px;
+    width: 100%;
+  }
+  .na .na-invitation .na-brief-scene p::before,
+  .na .na-invitation .na-brief-scene p::after {
+    display: none;
+  }
+  .na .na-invitation .na-waves > div {
+    padding: 3px;
+    gap: 2px;
+  }
+  .na .na-invitation .na-waves svg {
+    width: 26px;
+    height: 26px;
+  }
+  .na .na-invitation .na-waves b {
+    font-size: 14px;
+  }
+  .na .na-invitation .na-waves span {
+    font-size: 11px;
+  }
+  .na .na-invitation .na-final-recipe {
+    padding: 4px 0;
+  }
+  .na .na-invitation .na-final-recipe small {
+    display: none;
+  }
+  .na .na-invitation .na-primary {
+    min-height: 37px;
+    padding: 4px 12px;
+    font-size: 18px;
+  }
+  .na .na-invitation :is(.na-link, .na-gear-button) {
+    min-height: 28px;
+    padding: 3px 9px;
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) and (max-height: 347px) {
+  .na .na-invitation .na-place {
+    display: none;
+  }
+  .na .na-invitation .na-brief-info {
+    gap: 4px;
+    padding-top: 7px;
+  }
+  .na .na-invitation .na-waves svg {
+    display: none;
+  }
+}
+
+@media (max-width: 479px) and (max-height: 712px) and (orientation: portrait) {
+  .na-page-invitation .na-content {
+    padding: 9px 0 13px;
+  }
+  .na .na-invitation .na-brief-scene {
+    min-height: 0;
+    height: clamp(116px, 21vh, 146px);
+    padding: 25px 9px 6px;
+    gap: 11px;
+  }
+  .na .na-invitation .na-brief-scene .na-tag {
+    top: 6px;
+    left: 7px;
+    padding: 3px 6px;
+    font-size: 12px;
+  }
+  .na .na-invitation .na-brief-scene .na-face {
+    width: clamp(68px, 22vw, 91px);
+    height: auto;
+  }
+  .na .na-invitation .na-brief-scene p {
+    font-size: 12px;
+    line-height: 1.36;
+    padding: 7px 8px;
+  }
+  .na .na-invitation .na-brief-info {
+    gap: 6px;
+    padding: 10px 12px 14px;
+  }
+  .na .na-invitation .na-brief-info h1 {
+    font-size: 25px;
+  }
+  .na .na-invitation .na-brief-info p {
+    font-size: 13px;
+    line-height: 1.42;
+  }
+  .na .na-invitation .na-waves svg {
+    width: 32px;
+    height: 32px;
+  }
+  .na .na-invitation .na-waves > div {
+    gap: 2px;
+    padding: 4px 1px;
+  }
+  .na .na-invitation .na-primary {
+    font-size: 19px;
+    min-height: 40px;
+    padding: 4px 12px;
+  }
+  .na .na-invitation .na-final-recipe {
+    padding: 6px 0;
+  }
+  .na .na-invitation .na-place {
+    font-size: 12px;
+  }
+  .na .na-invitation :is(.na-link, .na-gear-button) {
+    min-height: 32px;
+    font-size: 12px;
+  }
+}
+@media (max-width: 479px) and (max-height: 600px) and (orientation: portrait) {
+  .na .na-invitation .na-place {
+    display: none;
+  }
+  .na .na-invitation .na-brief-info {
+    gap: 5px;
+  }
+  .na .na-invitation .na-waves svg {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+/* All eight equipment cards stay together on wider screens. */
+@media (min-width: 785px) {
+  .na .na-modal.wide {
+    width: min(94vw, 940px);
+  }
+  .na .na-modal.wide .na-gear-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .na .na-gear-list button {
+    gap: 10px;
+  }
+  .na .na-gear-list img {
+    width: clamp(57px, 6vw, 72px);
+  }
+}
+.na .na-modal-head {
+  position: sticky;
+  top: calc(-1 * clamp(16px, 3vw, 26px));
+  z-index: 2;
+  background: var(--paper);
+  padding-block: 12px;
+  margin-block: -12px 0;
+}
+.na .na-medal b,
+.na .na-medal em,
+.na .na-winnings span {
+  text-wrap: balance;
+}
+@media (max-width: 380px) {
+  .na .na-rewards .na-medal b {
+    font-size: 16px;
+  }
+  .na .na-rewards .na-medal img {
+    width: 23%;
+  }
+  .na .na-rewards .na-medal {
+    gap: 6px;
+  }
+}
+@media (max-width: 760px) and (max-height: 775px) and (orientation: portrait) {
+  .na .na-summary {
+    padding-block: 12px;
+    gap: 8px;
+  }
+  .na .na-result .na-end-art {
+    padding: 28px 8px 12px;
+    min-height: 118px;
+  }
+  .na .na-end-art .na-gift {
+    width: 125px;
+  }
+  .na .na-end-art > .na-face {
+    max-width: 112px;
+  }
+  .na .na-end-art .na-meeting {
+    width: min(156px, 54%);
+  }
+  .na .na-end-art .na-tag {
+    font-size: 14px;
+  }
+  .na .na-summary h1 {
+    font-size: 28px;
+  }
+  .na .na-summary p {
+    font-size: 13px;
+  }
+  .na .na-summary .na-stats {
+    padding-block: 7px;
+  }
+  .na .na-summary .na-winnings {
+    padding-block: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .na .na-boss-stats {
+    gap: 5px;
+  }
+  .na .na-boss-stats > div {
+    padding-block: 6px;
+  }
+  .na .na-boss-moves > div {
+    min-height: 102px;
+    padding-inline: 2px;
+  }
+  .na .na-boss-moves svg {
+    width: 46px;
+    height: 46px;
+  }
+  .na .na-boss-moves span {
+    font-size: 11px;
+  }
+  .na .na-boss-reward-card img {
+    width: 84px;
+  }
+  .na .na-boss-reward-card h3 {
+    font-size: 23px;
+  }
+  .na .na-boss-reward-card p {
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 430px) {
+  .na .na-heist-slots span {
+    min-height: 34px;
+    font-size: 9px;
+  }
+  .na .na-milestone b {
+    font-size: 16px;
+  }
+  .na .na-boss-reward-card {
+    gap: 9px;
+  }
+  .na .na-boss-reward-card img {
+    width: 75px;
+  }
+}
+
+/* A result uses light paper, while the same medal in the album sits on navy. */
+.na .na-rewards .na-milestone {
+  background: var(--night-800);
+  border-color: var(--ink-900);
+}
+.na .na-invitation .na-final-recipe small {
+  display: block;
+  flex-basis: 100%;
+  color: var(--ink-700);
+  font-size: 12px;
+}
+.na .na-invitation .na-gear-button span {
+  text-wrap: nowrap;
+}

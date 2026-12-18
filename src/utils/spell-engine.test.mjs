@@ -98,6 +98,16 @@ function makeBook(extra = {}) {
   };
 }
 
+function seedPreopenedArena(bookState) {
+  bookState.islandMap = {
+    ...(bookState.islandMap || {}),
+    unlocked: true,
+    gateVersion: 2,
+    unlockedSites: [...new Set([...(bookState.islandMap?.unlockedSites || []), "nen_arena"])],
+  };
+  return bookState;
+}
+
 function ownedFrom(collection) {
   const s = new Set();
   for (const [k, v] of Object.entries(collection)) if (v > 0) s.add(k.split("|")[0]);
@@ -827,7 +837,10 @@ test("27 events: 15 reserved stories (one per reserved card) + 12 others, 1-3 no
     }
   }
   assert.deepEqual([...relicIds].sort(), Object.keys(RELICS).sort());
-  assert.ok(EVENT_IDS.some((id) => EVENTS[id].nodes.some((n) => n.choices.some((c) => c.gain?.battle))), "an ambush starts a battle");
+  assert.ok(
+    EVENTS.magnet_ambush.nodes.some((n) => n.choices.some((c) => c.id === "fight")),
+    "the ambush offers an explicit fight invitation",
+  );
 });
 
 test("every event id is reachable via startEvent", () => {
@@ -921,15 +934,19 @@ test("reserved card is granted once; afterwards a consolation is paid", () => {
   assert.equal(collection["008|normal"], 1);
 });
 
-test("ambush event starts a battle; 019 immuneNegative cancels penalties", () => {
-  const book = makeBook();
+test("ambush event records an invitation; explicit arena acceptance starts a battle; 019 immuneNegative cancels penalties", () => {
+  const book = seedPreopenedArena(makeBook());
   const ctx = makeCtx();
   startEvent(book, { eventId: "magnet_ambush" }, ctx);
   const res = chooseEvent(book, { choiceId: "fight" }, ctx);
   assert.equal(res.ended, true);
   assert.equal(book.adventure.event, null);
-  assert.equal(book.adventure.battle.npcId, "bounty_hunter");
-  assert.equal(res.battle.name, "磁力赏金猎人");
+  assert.equal(book.adventure.battle, null);
+  assert.equal(res.battle, null);
+  assert.ok(book.nenArena.duels.some((duel) => duel.id === "bounty"));
+  const accepted = startBattle(book, { mode: "magnet", npcId: "bounty_hunter" }, { ...ctx, bookState: book });
+  assert.equal(accepted.npcId, "bounty_hunter");
+  assert.equal(battleView(accepted, { ...ctx, bookState: book }).name, "磁力赏金猎人");
 
   const b2 = makeBook();
   const lose = makeCtx({ random: () => 0.999, eventMods: { immuneNegative: true } });
@@ -1107,4 +1124,57 @@ test("player-facing copy: no emoji, no letter J for money", () => {
     const sentences = node.text.split("。").filter(Boolean).length;
     assert.ok(sentences <= 2, `${ev.id}/${node.id} narration <= 2 sentences`);
   }
+});
+
+test("pouch cards carry pre-rolled sub-affixes, preserve them through stealing, and outcome.newCards filters out already-owned cards", () => {
+  const collection = { "1015|normal": 1, "1021|normal": 2, "1039|normal": 1, "003|normal": 1 };
+  const book = makeBook({ v5Affixes: {} });
+  const ctx = makeCtx({
+    collection,
+    owned: new Set(["1015", "1021", "1039", "003"]),
+    seed: 19,
+    battleMods: { npcWontSteal: true, ignoreWall: true, immuneTeleport: true },
+  });
+  ctx.helpers.usesV5Affixes = true;
+  ctx.helpers.rollAffixesForPull = () => [{ id: "haste", rank: "S" }];
+
+  startBattle(book, { mode: "clash", npcId: "bara" }, ctx);
+  const state = book.adventure.battle;
+  // Seed one already-owned card ("003") and one unowned deckable card ("011") with explicit pre-rolled sub-affixes.
+  state.pouch.cards = [
+    { id: "003", variant: "normal", rank: "A", type: "slot", revealed: false, rolledAffixes: [{ id: "amplify", rank: "S" }] },
+    { id: "011", variant: "normal", rank: "B", type: "slot", revealed: false, rolledAffixes: [{ id: "haste", rank: "SS" }] },
+  ];
+
+  // Hidden pouch cards must NOT leak exact v5SubAffix before peeking, only hasSubAffix.
+  const hiddenView = battleView(state, { ...ctx, bookState: book });
+  assert.equal(hiddenView.pouch.cards[0].hidden, true);
+  assert.equal(hiddenView.pouch.cards[0].hasSubAffix, true);
+  assert.equal(hiddenView.pouch.cards[0].v5SubAffix, undefined);
+
+  // Peek reveals exact sub-affixes on both cards.
+  const peeked = battleAction(book, { kind: "spell", spellId: "1015" }, ctx);
+  assert.equal(peeked.ended, false);
+  assert.equal(peeked.battle.pouch.cards[0].v5SubAffix?.id, "amplify");
+  assert.equal(peeked.battle.pouch.cards[0].v5SubAffix?.rank, "S");
+  assert.equal(peeked.battle.pouch.cards[1].v5SubAffix?.id, "haste");
+  assert.equal(peeked.battle.pouch.cards[1].v5SubAffix?.rank, "SS");
+
+  // Steal the already-owned card first (index 0), then the unowned card (new index 0), then escape keeping both.
+  const s1 = battleAction(book, { kind: "spell", spellId: "1021", targetPouchIndex: 0 }, ctx);
+  assert.equal(s1.ended, false);
+  assert.equal(s1.battle.loot.cards[0].v5SubAffix?.id, "amplify");
+  const s2 = battleAction(book, { kind: "spell", spellId: "1021", targetPouchIndex: 0 }, ctx);
+  assert.equal(s2.ended, true); // Emptying opponent pouch wins immediately!
+  assert.equal(s2.outcome.result, "win");
+
+  // Both cards are granted & merged into v5Affixes, while outcome.newCards contains ONLY the previously unowned card ("011").
+  assert.equal(s2.outcome.cards.length, 2);
+  assert.equal(s2.outcome.newCards.length, 1);
+  assert.equal(s2.outcome.newCards[0].id, "011");
+  assert.equal(s2.outcome.newCards[0].isNew, true);
+  assert.equal(s2.outcome.newCards[0].v5SubAffix?.id, "haste");
+  assert.equal(s2.outcome.newCards[0].v5SubAffix?.rank, "SS");
+  assert.ok(book.v5Affixes["011"].unlocked.some((a) => a.id === "haste" && a.rank === "SS"));
+  assert.ok(book.v5Affixes["003"].unlocked.some((a) => a.id === "amplify" && a.rank === "S"));
 });

@@ -1690,6 +1690,29 @@ registerDict({
     ja: "+{n} コインの謝礼を入手（編成ボーナス込）",
     en: "Open for +{n} reward Coins (includes deck boosts)",
   },
+
+  // Post-duel new-card pack reveal & stolen card sub-affixes
+  "附带稀缺副词条": { ja: "希少サブ効果付き", en: "Rare Sub-Affix Attached" },
+  "拆封新卡（{count}）": { ja: "新カードを開封（{count}）", en: "Reveal New Cards ({count})" },
+  "对决战利品 · 新卡收录": { ja: "対決戦利品 · 新カード収録", en: "Duel Loot · New Cards" },
+  "已翻开 {done}/{total}": { ja: "開封済 {done}/{total}", en: "Revealed {done}/{total}" },
+  "发现未收录新卡": { ja: "未収録の新カードを発見", en: "New Uncollected Card Found" },
+  "夺得 {count} 张未收录新卡": { ja: "未収録の新カードを {count} 枚奪取", en: "Claimed {count} New Cards" },
+  "从「{name}」口袋夺得": { ja: "「{name}」のポケットから奪取", en: "Stolen from {name}'s pouch" },
+  "对决战利品已记入图鉴": { ja: "対決の戦利品が図鑑に登録されました", en: "Duel loot recorded in your binder" },
+  "另有 {count} 张已有卡已直接入册": { ja: "所持済の {count} 枚はそのまま収録しました", en: "{count} already-owned cards added directly" },
+  "查看新卡：{name}（{rank} 级）": { ja: "新カードを確認：{name}（ランク {rank}）", en: "Inspect new card: {name} (Rank {rank})" },
+  "点击翻开新卡": { ja: "タップして新カードをめくる", en: "Tap to flip new card" },
+  "点击翻开": { ja: "タップで開封", en: "Tap to flip" },
+  "偷得附带副词条 · 已自动收入卡册": { ja: "希少サブ効果付きで奪取 · カード帳へ自動収録", en: "Stolen with Rare Sub-Affix · Auto-Saved" },
+  "轻点卡背逐张揭晓，或点击下方按钮一次翻开": {
+    ja: "カード裏面をタップして1枚ずつめくるか、下のボタンで一括開封できます",
+    en: "Tap each card back to reveal one by one, or flip all at once below",
+  },
+  "立即翻开": { ja: "今すぐめくる", en: "Flip Now" },
+  "全部翻开（剩余 {count} 张）": { ja: "すべて開封（残り {count} 枚）", en: "Reveal All ({count} Left)" },
+  "去 Book! 装配": { ja: "Book! で編成", en: "Equip in Book!" },
+  "收进卡册": { ja: "カード帳に収める", en: "Store in Binder" },
 });
 
 registerPatterns(

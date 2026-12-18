@@ -194,6 +194,7 @@ test("zero return allowance explains 0-coin journey & 263 villager settlement wi
         overflowStored: 2,
         completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
       },
+      islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop", "nen_arena"] },
     },
     random: () => 0.1,
   });
@@ -221,14 +222,20 @@ test("zero return allowance explains 0-coin journey & 263 villager settlement wi
         ready: true,
         completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
       },
+      islandMap: { unlocked: true, gateVersion: 2, unlockedSites: ["masadora_shop", "nen_arena"] },
     },
     random: () => 0.85,
   });
   const duel = await duelApi("events/trigger", post());
   assert.equal(duel.journey.kind, "duel");
+  assert.equal(duel.battle, null, "a journey meeting must not force a live battle");
   assert.equal(duel.coinDelta, 0);
-  assert.match(duel.journey.rewardText, /看穿对手卡页/u);
+  assert.match(duel.journey.rewardText, /约好改天去岩石荒地战斗场切磋/u);
   assert.match(duel.journey.rewardText, /返奖额度已用完/u);
+  const invitation = duel.session.adventure.arenaDuels.find((entry) => entry.npcId === "rookie");
+  assert.ok(invitation, "the peaceful meeting leaves an explicit Arena invitation");
+  const accepted = await duelApi("arena/accept", post({ npcId: invitation.npcId }));
+  assert.equal(accepted.battle?.npcId, invitation.npcId);
 });
 
 test("066 & 071 single-bottle potions stay in deck at 0/1, recover via 036 with power-scaled durations, and 066 enforces 3-use cap", async () => {
@@ -608,7 +615,7 @@ test("memory codes export the 022 vault's real charges", async () => {
   assert.equal(decodeMemoryCode(memoryCode).progress.pocketCharges, 1);
 });
 
-test("v6 E2E (Local): simplified widgets, zero-CD preset rename/swap, consumables, first spell pack duel & 0-spell gate", async () => {
+test("v6 E2E (Local): simplified widgets, zero-CD preset rename/swap, peaceful first-spell meetings, and explicit Arena tutorial duel", async () => {
   const { api } = hunter({
     coins: 200,
     collection: { "022|normal": 1, "049|normal": 1, "051|normal": 1, "037|normal": 1, "032|normal": 1 },
@@ -644,23 +651,71 @@ test("v6 E2E (Local): simplified widgets, zero-CD preset rename/swap, consumable
   assert.equal(sp.session.adventure.eventGauge.ready, true);
   assert.equal(sp.session.adventure.eventGauge.spotlightActive, true);
 
-  // 5. Clicking EventProgressBar enters 《河滩上的傲慢集卡客》 tutorial duel carrying an unowned A-rank creature!
-  const trig = await api("events/trigger", post({}));
-  assert.equal(trig.journey.kind, "tutorial_duel");
-  assert.equal(trig.battle.name, "河滩上的傲慢集卡客");
-  assert.equal(trig.battle.pouch.cards.length, 3);
-  assert.equal(trig.session.adventure.firstSpellDuelCompleted, true);
+  // 5. The mandatory Bisky intro is presented first, even for the first-pack
+  // spotlight. It is free, peaceful, and leaves the spotlight untouched.
+  const intro = await api("events/trigger", post({ interactive: true }));
+  assert.equal(intro.event?.id, "story_bisky_trial");
+  assert.equal(intro.journey?.storyId, "story_bisky_trial");
+  assert.equal(intro.battle, null);
+  assert.equal(intro.event?.choices.length, 3);
+  const introChoice = intro.event.choices.find((choice) => choice.enabled !== false);
+  assert.ok(introChoice, "Bisky intro must expose an enabled choice");
+  const introDone = await api("event/choose", post({ choiceId: introChoice.id }));
+  assert.equal(introDone.ended, true);
+  assert.equal(introDone.battle, null);
+  assert.equal(introDone.session.adventure.firstSpellDuelCompleted, false);
+  assert.equal(introDone.session.adventure.eventGauge.current, sp.session.adventure.eventGauge.current);
+  assert.equal(introDone.session.adventure.eventGauge.spotlightActive, true);
+  assert.ok(introDone.session.bookState.islandMap.unlockedSites.includes("nen_arena"));
 
-  // 6. Play scripted 1015 念视 -> 1021 强夺 (target index 0) -> 1039 同行 guaranteed escape keeping 050!
+  // 6. The spotlight now becomes a peaceful collector meeting with choices;
+  // it records an invitation instead of constructing a live battle.
+  const trig = await api("events/trigger", post({ interactive: true }));
+  assert.equal(trig.journey?.meetingId, "collector");
+  assert.match(trig.event?.title || "", /集卡客/u);
+  assert.equal(trig.battle, null);
+  const collectorChoice = trig.event.choices.find((choice) => choice.enabled !== false);
+  assert.ok(collectorChoice, "collector meeting must expose an enabled choice");
+  const meetingDone = await api("event/choose", post({ choiceId: collectorChoice.id }));
+  assert.equal(meetingDone.ended, true);
+  assert.equal(meetingDone.battle, null);
+  assert.equal(meetingDone.session.adventure.firstSpellDuelCompleted, true);
+  assert.ok(meetingDone.session.adventure.nenArena.known.includes("collector"));
+  const invitation = meetingDone.session.adventure.arenaDuels.find((entry) => entry.npcId === "arrogant_riverbank_collector");
+  assert.ok(invitation, "collector invitation must persist after the peaceful meeting");
+  assert.equal(invitation.tutorial, true);
+
+  // 7. Only explicit arena/accept starts the original tutorial duel carrying
+  // the unowned A-rank creature.
+  const accepted = await api("arena/accept", post({ npcId: invitation.npcId }));
+  assert.equal(accepted.battle?.name, "河滩上的傲慢集卡客");
+  assert.equal(accepted.battle?.pouch.cards.length, 3);
+  assert.equal(accepted.battle?.tutorial, true);
+
+  // 8. Play scripted 1015 念视 -> 1021 强夺 (target index 0) -> 1039 同行 guaranteed escape keeping 050!
   const peek = await api("battle/action", post({ kind: "spell", spellId: "1015" }));
   assert.equal(peek.ended, false);
   assert.equal(peek.battle.pouch.cards[0].id, "050");
+  assert.ok(peek.battle.pouch.cards[0].v5SubAffix?.id, "revealed A-rank prize card exposes its pre-rolled sub-affix");
+  const expectedAffix = peek.battle.pouch.cards[0].v5SubAffix;
   const rob = await api("battle/action", post({ kind: "spell", spellId: "1021", targetPouchIndex: 0 }));
   assert.equal(rob.ended, false);
+  assert.equal(rob.battle.loot.cards[0].v5SubAffix?.id, expectedAffix.id);
   const esc = await api("battle/action", post({ kind: "spell", spellId: "1039" }));
   assert.equal(esc.ended, true);
   assert.equal(esc.outcome.result, "escaped");
   assert.ok(esc.outcome.cards.some((c) => c.id === "050"), "stole & escaped with unowned A-rank partner 050!");
+  assert.equal(esc.outcome.newCards.length, 1, "outcome.newCards highlights the brand-new stolen card");
+  assert.equal(esc.outcome.newCards[0].id, "050");
+  assert.equal(esc.outcome.newCards[0].v5SubAffix?.id, expectedAffix.id);
+  assert.equal(esc.outcome.newCards[0].v5SubAffix?.rank, expectedAffix.rank);
+  assert.ok(
+    esc.session.bookState.v5Affixes["050"]?.unlocked?.some(
+      (a) => a.id === expectedAffix.id && a.rank === expectedAffix.rank,
+    ),
+    "stolen card's pre-rolled sub-affix persists into bookState.v5Affixes",
+  );
+  assert.ok(esc.session.bookState.catalogUnlocked.includes("050"), "stolen card unlocks permanent catalog entry");
   assert.ok(esc.eventGauge.current >= 50, "1039 同行 escape advances EventGauge +50!");
 });
 
@@ -824,7 +879,16 @@ test("saving after chapter 6 can reach chapter 7 without buying any packs", asyn
       schemaVersion: 6, growthVersion: 2, deck: ["022"], stats: { eventsDone: 45 },
       widgets: { "022": { cardId: "022", charges: 0, accrualAt: NOW } },
       eventGauge: { ...createEmptyEventGauge(), max: 220, waitingSince: NOW,
-        completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 7).map(s => s.id) },
+        completedMainStoryIds: [
+          "story_02_wilds_forest",
+          "story_03_spell_shop",
+          "story_bisky_trial",
+          "story_04_dorias_dice",
+          "story_05_binder_page_4",
+          "story_antokiba_rps",
+          "story_06_specified_vault",
+          "story_07_rare_auction",
+        ] },
     },
   });
   for (let i = 1; i <= 7; i++) {
@@ -1042,7 +1106,7 @@ test("map cooldown survives reload across both RPS routes, with free continuatio
 });
 
 test("an already discovered landmark cannot return through a saved journey or an explicit event ID", async () => {
-  const unlockedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz"];
+  const unlockedSites = ["masadora_shop", "antokiba_rps", "soufrabi_dodgeball", "dorias_casino", "limeiro_quiz", "nen_arena"];
   const { api } = hunter({
     random: () => 0.1,
     collection: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [String(i + 1).padStart(3, "0") + "|normal", 1])),
@@ -1051,7 +1115,10 @@ test("an already discovered landmark cannot return through a saved journey or an
       adventure: { event: { engine: "journey", id: "dorias_triple_dice", nature: "fortune", node: "roll1" } },
       eventGauge: {
         ...createEmptyEventGauge(), current: 100, ready: true, nextMainStoryId: "story_antokiba_rps",
-        completedMainStoryIds: MAIN_STORY_EVENTS.filter(story => !story.unlockMapSiteId).map(story => story.id),
+        completedMainStoryIds: [
+          ...MAIN_STORY_EVENTS.filter(story => !story.unlockMapSiteId).map(story => story.id),
+          "story_bisky_trial",
+        ],
       },
     },
   });

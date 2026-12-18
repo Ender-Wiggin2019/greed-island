@@ -9,6 +9,8 @@ import "./dict-ui-shop.js";
 import "./dict-ui-trade.js";
 import "./dict-ui-book.js";
 import "./dict-ui-adventure.js";
+import "./dict-ui-nen.js";
+import "./dict-arena-encounters.js";
 import "./patterns-core.js";
 import "./patterns-adventure.js";
 import "./patterns-widgets.js";

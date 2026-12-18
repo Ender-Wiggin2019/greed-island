@@ -278,13 +278,13 @@ export const PASSIVE_PRIMARY_EFFECTS: Readonly<Record<string, string>> = Object.
   "081": "增强右侧【宝石】的效果，按图鉴总数提高全书产金，最多 +48%",
   "082": "对决被偷袭时反抢最稀有 1 卡并震晕对手，破绽时直接反杀",
   "083": "对决进攻无视防壁与暗幕，事件中自动识破赝品与陷阱",
-  "084": "反弹风险骰子大凶，对决中的防壁升级为反射",
+  "084": "反弹风险骰子大凶，对决中的防壁升级为反射。节奏对决念气上限 +1（3→4）",
   "085": "对决开局自带 2 层替身念甲护盾，免疫事件盗窃",
   "087": "对决免疫驱逐，战利品袋全程坚牢绝不掉落",
   "088": "对决开局震晕对手 1 回合，首回合进攻无视防壁",
   "090": "占 1.5 页，开局透视 2 张底牌，再遇宿敌时对方全明牌",
   "094": "对决偷牌优先锁定最稀有卡（Lv.3 起单次偷 2 张）",
-  "095": "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截",
+  "095": "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截。节奏对决每段第 5 招前额外回 1 格念气，每段限一次",
   "101": "岛屿旅途进度条满格门槛降低 20%",
   "110": "商店永久额外 88 折，解锁利梅罗城堡问答奇遇",
   "263": `感恩村民：每次岛屿奇遇赠送 ${VILLAGER_JOURNEY_COINS} 金币`,
@@ -1056,7 +1056,7 @@ export function evaluateActiveBuffs(
         break;
       case "084":
         hasPaladin = true;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "圣骑士 · 弹凶 / 反射", detail: "反弹风险骰大凶，对决防壁升级为反射", accent: "leaf", icon: "scale" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "圣骑士 · 弹凶 / 反射", detail: "反弹风险骰大凶，对决防壁升级为反射。节奏对决念气上限 +1（3→4）", accent: "leaf", icon: "scale" });
         break;
       case "085":
         startShields += 2;
@@ -1094,7 +1094,7 @@ export function evaluateActiveBuffs(
         hideStart = true;
         alwaysFlee = true;
         eventProgressMult += 0.1;
-        badges.push({ id: `buff-${cardId}`, cardId, label: "秘密斗篷 · 暗幕 / 必逃", detail: "对决开局展开 2 回合暗幕且 100% 撤离，旅途推进 +10%", accent: "violet", icon: "bubble" });
+        badges.push({ id: `buff-${cardId}`, cardId, label: "秘密斗篷 · 暗幕 / 必逃", detail: "对决开局展开 2 回合暗幕且 100% 撤离，旅途推进 +10%。节奏对决每段第 5 招前额外回 1 格念气，每段限一次", accent: "violet", icon: "bubble" });
         break;
       case "099":
         storageCapBonus += 2;

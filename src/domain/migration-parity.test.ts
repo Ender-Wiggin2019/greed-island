@@ -7,6 +7,7 @@ import {
   prepareBookState,
 } from "../adventure-actions.js";
 import { CARD_GROWTH_VERSION, computeCardLevelFromExp } from "./cards-catalog.ts";
+import { MAIN_STORY_EVENTS } from "./event-engine.ts";
 import { createLocalGameApi } from "../storage/local-game-api.js";
 import { createMemorySnapshotStore } from "../storage/index.js";
 
@@ -245,16 +246,7 @@ test("Layer-4 Double-Click & Concurrency Safety: hatch, last consumable, 036 rep
       current: 100,
       max: 100,
       ready: true,
-      completedMainStoryIds: [
-        "story_1_masadora_first_packs",
-        "story_2_first_duel",
-        "story_3_wilds_expedition",
-        "story_4_dorias_gamble",
-        "story_5_soufrabi_harbor",
-        "story_6_rare_vault",
-        "story_7_slot_pilgrimage",
-        "story_8_full_art_summit",
-      ],
+      completedMainStoryIds: MAIN_STORY_EVENTS.map((story) => story.id),
     },
   }, { collection: tvCol, catalog, catalogById, now });
   const tvCtx = { bookState: bookTv, collection: tvCol, coins: 100, luck: 0, paidPacksCount: 50, catalog, catalogById, now, random: rng };

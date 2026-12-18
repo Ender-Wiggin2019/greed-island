@@ -11,6 +11,7 @@ import {
   subscribeConfig,
 } from "./config.js";
 import { GameApiError, errorForResponse, ERROR_MESSAGES } from "./errors.js";
+import { observeGameApiCall, observeSaveLifecycle } from "../telemetry/index.js";
 
 async function localApi(path, options) {
   const { bundledLocalApi } = await import("./local-game-api.js");
@@ -66,17 +67,33 @@ async function serverApi(path, options = {}) {
 }
 
 export async function gameApi(path, options = {}) {
-  return getGameMode() === "local" ? localApi(path, options) : serverApi(path, options);
+  const isLocal = getGameMode() === "local";
+  try {
+    const result = await (isLocal ? localApi(path, options) : serverApi(path, options));
+    if (isLocal) observeGameApiCall(path, options, { ok: true, result });
+    return result;
+  } catch (error) {
+    if (isLocal) observeGameApiCall(path, options, { ok: false, error });
+    throw error;
+  }
 }
 
 export async function exportLocalMemoryCard() {
   const { bundledLocalApi } = await import("./local-game-api.js");
-  return bundledLocalApi.exportMemoryCard();
+  const res = await bundledLocalApi.exportMemoryCard();
+  observeSaveLifecycle("memory_card/export", { uniqueCards: res?.summary?.uniqueCards ?? null }, { snapshotReason: "periodic" });
+  return res;
 }
 
 export async function importLocalMemoryCard(rawPayload) {
   const { bundledLocalApi } = await import("./local-game-api.js");
-  return bundledLocalApi.importMemoryCard(rawPayload);
+  observeSaveLifecycle("memory_card/pre_import", {}, { snapshotReason: "pre_import" });
+  const res = await bundledLocalApi.importMemoryCard(rawPayload);
+  observeSaveLifecycle("memory_card/import", {
+    kind: res?.kind ?? null,
+    uniqueCards: res?.summary?.uniqueCards ?? null,
+  }, { snapshotReason: "milestone" });
+  return res;
 }
 
 export async function undoLocalImport() {

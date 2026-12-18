@@ -46,7 +46,9 @@ test("RPS comparator and 4-minigame map registry stay consistent", () => {
   assert.equal(RPS_OPPONENTS.length, 8);
   assert.equal(MAP_MINIGAME_SITE_IDS.length, 4);
   assert.equal(ISLAND_MAP_ACHIEVEMENTS.length, 4);
-  assert.equal(Object.keys(RARE_EVENT_TO_MAP_SITE).length, 5);
+  assert.equal(Object.keys(RARE_EVENT_TO_MAP_SITE).length, 6);
+  assert.equal(RARE_EVENT_TO_MAP_SITE.story_bisky_trial, "nen_arena");
+  assert.ok(ISLAND_MAP_SITES.some((s) => s.id === "nen_arena" && s.status === "portal"));
   assert.ok(ISLAND_MAP_SITES.some((s) => s.id === "antokiba_rps" && s.rewardMapExclusive));
   const tradeShop = ISLAND_MAP_SITES.find((s) => s.id === "antokiba_trade");
   assert.equal(tradeShop?.status, "portal");

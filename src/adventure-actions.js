@@ -14,6 +14,11 @@
  * Rule errors are plain Errors with { code, status } (see ruleError()); the API
  * layers convert them into their own error types. */
 
+import { arenaAction, arenaProfile } from "./domain/nen-session.js";
+import { ARENA_SITE, BISKY_STORY, arenaOpen, duelInvitations, realNpc } from "./domain/arena-encounters.js";
+import { opponentAlias } from "../experiments/nen-arena/catchup.js";
+import { RIVALS } from "../experiments/nen-arena/roster.js";
+import { bossMedals } from "../experiments/nen-arena/achievements.js";
 import {
   MAX_BOOK_CARDS,
   applyDeckChange,
@@ -40,6 +45,7 @@ import { normalizeSeriesRewardsClaimed, resolveSeriesCompletionRewards } from ".
 import { PACK_LADDER_IDS, STEREO_ART_PACK_ID, addPackVouchers, echoVoucherId, findLadderPack, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
 import {
   SPELLS,
+  startBattle,
   battleAction,
   battleView,
   buildAdventurePanel,
@@ -102,6 +108,7 @@ import {
 import {
   FIRST_SPELL_PACK_COMBO,
   buildFirstSpellPackDraws,
+  createFirstSpellTutorialDuel,
   evaluateDuelGate,
   sanitizeEventChoicesForSpells,
 } from "./domain/duel-engine.ts";
@@ -129,6 +136,7 @@ import {
   playAntokibaRpsRound,
   playMapMinigameStep,
   reconcileIslandMapGate,
+  unlockIslandMapState,
   startAntokibaRpsMatch,
   startMapMinigameMatch,
 } from "./domain/island-map.ts";
@@ -178,6 +186,10 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "trade/visit",
   "trade/buy",
   "trade/use",
+  "arena/accept",
+  "arena/settings",
+  "arena/start",
+  "arena/turn",
   "map/rps-start",
   "map/rps-play",
   "map/minigame-start",
@@ -291,6 +303,7 @@ function ladderFacts({ owned, catalogById, paidPacksCount, bookState }) {
 function storyFacts({ owned, collectible, alts, paidPacksCount, bookState }) {
   const stats = bookState?.stats || {};
   const uniqueOwned = collectible instanceof Set ? collectible.size : owned instanceof Set ? owned.size : 0;
+  const catalogCount = (bookState?.catalogUnlocked || []).filter((id) => /^\d{3}$/u.test(id)).length;
   return {
     uniqueOwned,
     altOwned: alts instanceof Set ? alts.size : 0,
@@ -301,6 +314,11 @@ function storyFacts({ owned, collectible, alts, paidPacksCount, bookState }) {
     eventsDone: int(stats.eventsDone),
     storyPackCounter: int(bookState?.storyPackCounter),
     firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
+    firstSpellPackOpened: Boolean(bookState?.firstSpellPackOpened),
+    catalogCount,
+    arenaHistory: Boolean(bookState?.nenArena?.match || bookState?.nenArena?.profile?.done?.length ||
+      bookState?.nenArena?.profile?.seen || bookState?.nenArena?.profile?.known?.length ||
+      bookState?.islandMap?.unlocked || catalogCount >= 24),
     unlockedMapSiteIds: bookState?.islandMap?.unlockedSites,
     ownedCardIds: owned,
   };
@@ -456,6 +474,7 @@ function duelSpellContext({ bookState, collection, catalog, catalogById, coins, 
 function refreshOpeningBattleForDuelCtx(pendingBattle, bookState, freshCtx) {
   if (
     !pendingBattle ||
+    pendingBattle.rhythm ||
     pendingBattle.tutorial ||
     pendingBattle.turn !== 1 ||
     (pendingBattle.flags?.castsThisTurn || 0) !== 0
@@ -584,6 +603,22 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
     ),
   );
   bookState.knownOpponents = Array.isArray(raw?.knownOpponents) ? [...raw.knownOpponents] : (bookState.knownOpponents ?? []);
+  // Transfer historical encounters once. After migration, only a resolved
+  // story adds opponents. A spell cast or a practice win is not a new meeting.
+  if (raw?.nenArena?.profile?.journey !== true) {
+    const previous = new Set([...bookState.knownOpponents, ...(bookState.adventure?.met || [])]
+      .map((id) => opponentAlias[id] || id));
+    if (bookState.firstSpellDuelCompleted) previous.add("collector");
+    const profile = bookState.nenArena.profile;
+    const known = RIVALS.filter((stage) => previous.has(stage.id) || profile.known?.includes(stage.id));
+    if (known.length) profile.known = known.map((stage) => stage.id);
+  }
+  // Completed saves may lose a portal flag in compact imports. An unresolved
+  // story remains resumable, so only repair after the player has made a choice.
+  if (!arenaOpen(bookState) && bookState.eventGauge.completedMainStoryIds.includes(BISKY_STORY) &&
+      bookState.adventure?.event?.storyId !== BISKY_STORY) {
+    bookState.islandMap = unlockIslandMapState(bookState.islandMap, now, ARENA_SITE);
+  }
   bookState.gmUnlocked = Array.isArray(raw?.gmUnlocked) ? [...raw.gmUnlocked] : (bookState.gmUnlocked ?? []);
   bookState.gmExcludedIds = Array.isArray(raw?.gmExcludedIds) ? [...raw.gmExcludedIds] : (bookState.gmExcludedIds ?? []);
   bookState.consumables = raw?.consumables && typeof raw.consumables === "object" ? { ...raw.consumables } : (bookState.consumables ?? {});
@@ -874,6 +909,8 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     }),
     discoveredTrials,
     pendingDesignatedTrial,
+    nenArena: arenaProfile(bookState, sets.owned),
+    arenaDuels: duelInvitations(bookState),
     effects: {
       signpost: bookState?.effects?.signpost ? { ...bookState.effects.signpost } : null,
       nextPack: { ...(bookState?.effects?.nextPack || { extraCards: 0, unownedBoost: false }) },
@@ -2063,7 +2100,6 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         gmExcludedIds: bookState.gmExcludedIds || [],
       };
       const factsNow = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
-      const duelSctx = duelSpellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
       const journeyCtx = {
         bookState,
         collection,
@@ -2075,7 +2111,6 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         now,
         random,
         facts: factsNow,
-        battleCtx: duelSctx,
       };
       if (isConsumedMapJourneyEvent(bookState.adventure?.event, bookState)) {
         bookState.adventure.event = null;
@@ -2115,7 +2150,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           break;
         }
       }
-      if (input.interactive && isJourneyEventState(bookState.adventure?.event)) {
+      if (isJourneyEventState(bookState.adventure?.event)) {
         const existingView = buildJourneyEventView(bookState.adventure.event, journeyCtx);
         response = {
           journey: { kind: "interactive_event", nature: bookState.adventure.event.nature, title: existingView?.title || "岛屿奇遇" },
@@ -2125,43 +2160,36 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         };
         break;
       }
-      // Priority 3 (after Tutorial Duel and core Main Story chapters): One-Time Designated Card Trial!
+      if (bookState.adventure?.event) throw ruleError("ADVENTURE_BUSY", "请先完成当前奇遇。", 409);
+      const hadPendingPreview = Boolean(bookState.pendingEventPreview);
+      const jRes = triggerJourneyEvent(bookState, {
+        facts: factsNow,
+        activeDeck,
+        collection,
+        spellsUsed: bookState.spellsUsed,
+        mods: journeyMods,
+        tvAction: input.tvAction || "auto",
+        interactive: Boolean(input.interactive),
+        now,
+        random,
+      });
+      // Priority 3 (after Tutorial Duel, Bisky Trial, Main Story chapters, and Rival Meetings):
+      // One-Time Secret Island Landmark Trial on ordinary dynamic journeys!
       if (
         input.interactive &&
+        jRes.kind === "interactive_event" &&
+        !jRes.interactiveStory &&
+        !jRes.meetingId &&
         !(typeof input.eventId === "string" && input.eventId) &&
         (!input.tvAction || input.tvAction === "auto") &&
-        !bookState.pendingEventPreview
+        !hadPendingPreview
       ) {
-        const liveGauge = journeyGaugeForPhase(
-          bookState.eventGauge,
-          bookState.stats?.eventsDone,
-          eBuffs.eventGaugeThresholdMult,
-        );
-        const gateNow = evaluateDuelGate({
-          firstSpellPackOpened: Boolean(bookState.firstSpellPackOpened),
-          collection,
-          spellsUsed: bookState.spellsUsed,
-        });
-        const tutorialDue = Boolean(
-          bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gateNow.allowed,
-        );
         const factsWithSites = {
           ...trialFactsNow,
           unlockedMapSiteIds: bookState.islandMap?.unlockedSites,
         };
-        const mainStoryDue = !tutorialDue && Boolean(findNextMainStory(liveGauge, factsWithSites));
-        const nextTrial = !tutorialDue && !mainStoryDue ? findNextDesignatedTrial(curTrials, factsWithSites) : null;
+        const nextTrial = findNextDesignatedTrial(curTrials, factsWithSites);
         if (nextTrial) {
-          if (!liveGauge.ready) {
-            throw ruleError("EVENT_GAUGE_NOT_READY", "旅途事件进度条尚未蓄满。", 409);
-          }
-          if (liveGauge.overflowStored > 0) liveGauge.overflowStored -= 1;
-          else liveGauge.current = 0;
-          liveGauge.spotlightActive = false;
-          liveGauge.lockedNextType = null;
-          liveGauge.ready = liveGauge.current >= liveGauge.max || liveGauge.overflowStored > 0;
-          liveGauge.nextMainStoryId = findNextMainStory(liveGauge, factsWithSites)?.id ?? null;
-          bookState.eventGauge = liveGauge;
           const activated = activateJourneyDesignatedTrial(
             curTrials,
             nextTrial.id,
@@ -2201,23 +2229,13 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           break;
         }
       }
-      const jRes = triggerJourneyEvent(bookState, {
-        facts: factsNow,
-        activeDeck,
-        collection,
-        spellsUsed: bookState.spellsUsed,
-        mods: journeyMods,
-        tvAction: input.tvAction || "auto",
-        interactive: Boolean(input.interactive),
-        battleCtx: duelSctx,
-        now,
-        random,
-      });
       if (jRes.kind === "interactive_event" || jRes.interactiveStory) {
         const started = startJourneyStoryEvent(bookState, {
           nature: jRes.interactiveStory ? "story" : (jRes.nature === "negative" ? "negative" : "fortune"),
           eventId: typeof input.eventId === "string" && input.eventId ? input.eventId : null,
           storyId: jRes.storyId || null,
+          meetingId: jRes.meetingId,
+          meetingMode: jRes.meetingMode,
           storyCoreReward: jRes.storyCoreReward || null,
           ctx: journeyCtx,
         });
@@ -2230,7 +2248,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         };
         break;
       }
-      if (!["tv_preview", "main_story", "tutorial_duel"].includes(jRes.kind)) {
+      if (!["tv_preview", "main_story"].includes(jRes.kind)) {
         if (int(bookState.stats?.eventsDone) >= ECONOMY.protectedJourneys && jRes.coinsDelta > 0) {
           const healing = jRes.grantedCards.some(c => c.id === "263") ? Math.min(25, jRes.coinsDelta) : 0;
           const actual = healing + payReturn(bookState, jRes.coinsDelta - healing);
@@ -2271,7 +2289,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           }
         }
       }
-      if (jRes.kind !== "tv_preview") {
+      if (jRes.kind !== "tv_preview" && jRes.storyId !== BISKY_STORY) {
         bookState.stats = {
           ...(bookState.stats || {}),
           eventsDone: int(bookState.stats?.eventsDone) + 1,
@@ -2299,7 +2317,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         if (!bookState.catalogUnlocked.includes(gid)) bookState.catalogUnlocked.push(gid);
         if (isConsumableCard(gid)) onConsumableCardDrawn(bookState, gid);
       }
-      if (jRes.kind !== "tv_preview" && bookState.eventGauge) {
+      if (jRes.kind !== "tv_preview" && jRes.storyId !== BISKY_STORY && bookState.eventGauge) {
         const afterEventCol = applyCollectionDelta(collection, total.collection);
         const afterEvSets = collectionSets(afterEventCol, byId);
         const gauge = journeyGaugeForPhase(
@@ -2322,7 +2340,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       if (jRes.rewardText) total.text = jRes.rewardText;
       response = {
         journey: jRes,
-        battle: jRes.battle && bookState.adventure?.battle ? battleView(bookState.adventure.battle, duelSctx) : null,
+        battle: null,
         eventGauge: normalizeEventGauge(bookState.eventGauge),
       };
       break;
@@ -2541,7 +2559,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         throw ruleError("INVALID_PRESET", "无效的 Book! 配置页", 400);
       }
       if (pendingBattle) {
-        if (pendingBattle.tutorial || pendingBattle.turn > 1 || (pendingBattle.flags?.castsThisTurn || 0) > 0) {
+        if (pendingBattle.rhythm || pendingBattle.tutorial || pendingBattle.turn > 1 || (pendingBattle.flags?.castsThisTurn || 0) > 0) {
           throw ruleError("DUEL_PRESET_LOCKED", "对决已开始出牌，无法更换出战页", 409);
         }
         pendingBattle.duelPresetId = pid;
@@ -2572,11 +2590,19 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     }
 
     case "battle/action": {
+      if (input.kind === "rhythm_start" && !bookState.adventure?.battle?.rhythm && !arenaOpen(bookState))
+        throw ruleError("ARENA_LOCKED", "请先完成比斯吉的试炼。", 409);
       const duelSctx = duelSpellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
       const res = battleAction(bookState, {
         kind: input.kind,
+        battleId: input.battleId,
+        turn: input.turn,
+        rule: input.rule,
+        taps: input.taps,
+        choice: input.choice,
         spellId: input.spellId,
-        targetPouchIndex: typeof input.targetPouchIndex === "number" ? input.targetPouchIndex : null,
+        targetPouchIndex: input.kind === "rhythm_use" || typeof input.targetPouchIndex === "number"
+          ? input.targetPouchIndex : null,
       }, duelSctx);
       mergeInto(total, res.delta);
       if (res.delta?.accompanyBonus > 0) {
@@ -2592,6 +2618,13 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         );
       }
       if (res.outcome?.result === "win") {
+        const profile = bookState.nenArena.profile;
+        const defeated = opponentAlias[res.outcome.npcId] || res.outcome.npcId;
+        const medal = bossMedals(profile).find((item) => item.id === defeated && !item.earned);
+        if (medal && profile.known?.includes(defeated)) {
+          profile.duelMedals = [...(profile.duelMedals || []), defeated];
+          res.outcome.medal = medal.label;
+        }
         mergeInto(total, relicsOnBattleWin(bookState, duelSctx));
         if (activeSlots(duelSctx.duelEv || ev).some((slot) => slot.cardId === "089")) {
           total.coins += ECONOMY.taxWin;
@@ -2610,11 +2643,39 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           .map((ov) => (ov.kind === "muscle_duel_boost" ? { ...ov, chargesLeft: (Number(ov.chargesLeft) || 1) - 1 } : ov))
           .filter((ov) => ov.chargesLeft === undefined || ov.chargesLeft > 0);
       }
+      let seriesCompletionRewards = [];
+      if (res.ended && Array.isArray(res.outcome?.cards) && res.outcome.cards.length > 0) {
+        if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+        if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+        const drawnIds = [];
+        for (const c of res.outcome.cards) {
+          const cid = String(c.id);
+          drawnIds.push(cid);
+          if (!bookState.catalogUnlocked.includes(cid)) bookState.catalogUnlocked.push(cid);
+          if (c.variant === "alt" && !bookState.catalogAltUnlocked.includes(cid)) {
+            bookState.catalogAltUnlocked.push(cid);
+          }
+        }
+        const afterDuelCol = applyCollectionDelta(collection, total.collection);
+        const afterDuelSets = collectionSets(afterDuelCol, byId);
+        seriesCompletionRewards = grantSeriesRewards({
+          bookState,
+          byId,
+          drawnCardIds: drawnIds,
+          after: {
+            owned: afterDuelSets.owned,
+            alts: effectiveAltSet(afterDuelSets.alts, bookState),
+          },
+          collectionDelta: total.collection,
+          random,
+        });
+      }
       response = {
         battle: res.battle,
         log: res.log,
         ended: res.ended,
         outcome: res.outcome || null,
+        ...(seriesCompletionRewards.length > 0 ? { seriesCompletionRewards } : {}),
         eventGauge: normalizeEventGauge(bookState.eventGauge),
       };
       break;
@@ -2623,6 +2684,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
     case "event/choose": {
       if (isJourneyEventState(bookState.adventure?.event)) {
         const evNature = bookState.adventure.event.nature;
+        const intro = bookState.adventure.event.storyId === BISKY_STORY;
         const cBuffs = evaluateActiveBuffs(bookState, { now, ownedCardIds: owned, altCardIds: alts, walletCoins: coins, luck, basePages: ev.baseSlots });
         const activeDeck = cBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
         const cMods = {
@@ -2641,7 +2703,6 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           gmExcludedIds: bookState.gmExcludedIds || [],
         };
         const factsNow = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
-        const duelSctx = duelSpellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
         const res = resolveJourneyEventChoice(
           bookState,
           { choiceId: input.choiceId, targetCardId: input.targetCardId ?? null },
@@ -2656,14 +2717,20 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
             now,
             random,
             facts: factsNow,
-            battleCtx: duelSctx,
           },
         );
         const d = res.outcome.delta;
+        if (intro && res.ended && bookState.eventGauge) {
+          bookState.eventGauge.nextMainStoryId = findNextMainStory(bookState.eventGauge,
+            { ...factsNow, unlockedMapSiteIds: bookState.islandMap.unlockedSites })?.id ?? null;
+          d.adventureEvents = [];
+        }
         if (evNature !== "story" && int(bookState.stats?.eventsDone) >= ECONOMY.protectedJourneys && d.coins > 0) {
           d.coins = payReturn(bookState, d.coins);
         }
-        if (res.ended) {
+        // The free introductory story does not advance the paid journey
+        // economy, consume a departure, or trigger payouts a second time.
+        if (res.ended && !intro) {
           const passiveRes = {
             kind: "fortune",
             title: "",
@@ -2763,7 +2830,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         }
         response = {
           event: res.event,
-          battle: res.battle && bookState.adventure?.battle ? battleView(bookState.adventure.battle, duelSctx) : null,
+          battle: null,
           outcome: res.outcome,
           ended: res.ended,
           eventGauge: normalizeEventGauge(bookState.eventGauge),
@@ -2780,8 +2847,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       }
       response = {
         event: res.event,
-        battle: res.battle || null,
-        outcome: { text: res.outcome?.text || "", won: res.outcome?.won ?? null, delta: res.outcome?.delta || null },
+        battle: null,
+        outcome: res.outcome,
         ended: res.ended,
       };
       break;
@@ -2834,6 +2901,39 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           bookState, byId, drawnCardIds: [id], after: { owned, alts }, collectionDelta: total.collection, random,
         });
       }
+      break;
+    }
+
+    case "arena/accept": {
+      if (!arenaOpen(bookState)) throw ruleError("ARENA_LOCKED", "请先在地图上解锁岩石荒地战斗场。", 409);
+      const state = bookState.nenArena;
+      const ticket = state.duels.find((d) => realNpc(d.id) === input.npcId);
+      if (!ticket || !state.profile.known?.includes(ticket.id))
+        throw ruleError("ARENA_NO_INVITE", "这封战书已经使用，或还没有收到。", 409);
+      if (bookState.adventure.battle || bookState.adventure.event)
+        throw ruleError("ADVENTURE_BUSY", "先结束当前对决或处理旅途中的约定。", 409);
+      const gate = evaluateDuelGate({ firstSpellPackOpened: bookState.firstSpellPackOpened, collection, spellsUsed: bookState.spellsUsed });
+      if (!gate.allowed) throw ruleError("ARENA_NEED_SPELL", gate.reason, 409);
+      const duel = duelSpellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now });
+      const battle = ticket.id === "collector"
+        ? createFirstSpellTutorialDuel({ ownedCardIds: owned, now, random })
+        : startBattle(bookState, { npcId: realNpc(ticket.id), mode: ticket.mode }, duel);
+      battle.fromArena = true;
+      if (ticket.advantage) {
+        battle.ambushStun = 1;
+        battle.npc.stunned = Math.max(1, int(battle.npc.stunned));
+      }
+      bookState.adventure.battle = battle;
+      state.duels = state.duels.filter((d) => d !== ticket);
+      response = { battle: battleView(battle, duel) };
+      break;
+    }
+
+    case "arena/settings":
+    case "arena/start":
+    case "arena/turn": {
+      response = arenaAction(bookState, r, input, { now, random, owned });
+      changed = !response.repeated;
       break;
     }
 
@@ -3377,6 +3477,7 @@ export function applyDeckSave(bookState, requested, { collection = {}, catalog, 
   const pendingBattle = bookState.adventure?.battle;
   if (
     pendingBattle &&
+    !pendingBattle.rhythm &&
     !pendingBattle.tutorial &&
     pendingBattle.turn === 1 &&
     (pendingBattle.flags?.castsThisTurn || 0) === 0

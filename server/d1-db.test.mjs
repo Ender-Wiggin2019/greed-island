@@ -479,11 +479,35 @@ test('v5 E2E (Cloudflare D1): full HTTP flow for widgets/interact, preset swap, 
   assert.deepEqual(sp.body.cards.map((c) => c.id), ['1015', '1021', '1039']);
   assert.equal(sp.body.session.adventure.eventGauge.spotlightActive, true);
 
-  const trig = await req('/api/events/trigger', { method: 'POST', body: {} });
-  assert.equal(trig.status, 200);
-  assert.equal(trig.body.journey.kind, 'tutorial_duel');
-  assert.equal(trig.body.battle.name, '河滩上的傲慢集卡客');
-  assert.equal(trig.body.battle.pouch.cards.length, 3);
+  const intro = await req('/api/events/trigger', { method: 'POST', body: { interactive: true } });
+  assert.equal(intro.status, 200);
+  assert.equal(intro.body.journey.storyId, 'story_bisky_trial');
+  assert.equal(intro.body.event.id, 'story_bisky_trial');
+  assert.equal(intro.body.battle, null);
+
+  const introChoice = await req('/api/event/choose', { method: 'POST', body: { choiceId: 'greet' } });
+  assert.equal(introChoice.status, 200);
+  assert.equal(introChoice.body.ended, true);
+  assert.equal(introChoice.body.battle, null);
+
+  const collector = await req('/api/events/trigger', { method: 'POST', body: { interactive: true } });
+  assert.equal(collector.status, 200);
+  assert.equal(collector.body.journey.meetingId, 'collector');
+  assert.equal(collector.body.event.id, 'arena_meet_collector');
+  assert.equal(collector.body.battle, null);
+
+  const meetingChoice = await req('/api/event/choose', { method: 'POST', body: { choiceId: 'reply_0' } });
+  assert.equal(meetingChoice.status, 200);
+  assert.equal(meetingChoice.body.ended, true);
+  assert.equal(meetingChoice.body.battle, null);
+
+  const accepted = await req('/api/arena/accept', {
+    method: 'POST',
+    body: { npcId: 'arrogant_riverbank_collector' },
+  });
+  assert.equal(accepted.status, 200);
+  assert.equal(accepted.body.battle.name, '河滩上的傲慢集卡客');
+  assert.equal(accepted.body.battle.pouch.cards.length, 3);
 
   const peek = await req('/api/battle/action', { method: 'POST', body: { kind: 'spell', spellId: '1015' } });
   assert.equal(peek.status, 200);

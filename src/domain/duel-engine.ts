@@ -18,6 +18,7 @@
 
 import { DEFAULT_BATTLE_MODS, SPELLS, isBattleSpellDef } from "../spell-engine.js";
 import { getCatalogCard } from "./cards-catalog.ts";
+import { rollSubAffixV5 } from "./sub-affixes.ts";
 
 export const FIRST_SPELL_PACK_COMBO: readonly string[] = Object.freeze([
   "1015", // 念视 (A) — see all pouch cards & enemy intent (click to zoom!)
@@ -120,12 +121,16 @@ export function pickTutorialDuelPrizeCard(ownedCardIds?: Set<string> | string[])
 export function createFirstSpellTutorialDuel(opts: {
   ownedCardIds?: Set<string> | string[];
   now?: number;
+  random?: () => number;
 }) {
   const now = Number.isFinite(Number(opts.now)) ? Number(opts.now) : Date.now();
+  const random = typeof opts.random === "function" ? opts.random : Math.random;
   const prizeId = pickTutorialDuelPrizeCard(opts.ownedCardIds);
   const prizeCard = getCatalogCard(prizeId);
   const filler1 = getCatalogCard("163");
   const filler2 = getCatalogCard("263");
+  const prizeAffix = rollSubAffixV5({ variant: "normal", guaranteed: true, random });
+  const filler2Affix = rollSubAffixV5({ variant: "normal", guaranteed: true, random });
 
   return {
     id: `tutorial-duel-${now}`,
@@ -157,6 +162,7 @@ export function createFirstSpellTutorialDuel(opts: {
           rank: prizeCard?.gameRank || "A",
           type: prizeCard?.type || "slot",
           revealed: false,
+          ...(prizeAffix ? { rolledAffixes: [prizeAffix] } : {}),
         },
         {
           id: "163",
@@ -171,6 +177,7 @@ export function createFirstSpellTutorialDuel(opts: {
           rank: filler2?.gameRank || "C",
           type: filler2?.type || "item",
           revealed: false,
+          ...(filler2Affix ? { rolledAffixes: [filler2Affix] } : {}),
         },
       ],
     },

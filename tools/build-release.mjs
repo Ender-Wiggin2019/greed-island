@@ -25,9 +25,11 @@ import { build } from "esbuild";
 import { HASHED_PREFIX, shortHash, sha256Hex } from "../shared/pwa/assets-node.mjs";
 import { ROOT, v1Assets, v2Assets } from "./edition-assets.mjs";
 import { applyLocaleMetaToHtml } from "./og-meta.mjs";
+import { buildTelemetryWorker } from "./build-telemetry-worker.mjs";
 
 const OUT = path.join(ROOT, "dist", "client");
 const V2_OUT = path.join(OUT, "v2");
+const OPS_OUT = path.join(OUT, "ops");
 const VITE = path.join(ROOT, "node_modules", "vite", "bin", "vite.js");
 const BOOT = path.join(ROOT, "shared", "edition", "boot.js");
 const SW_TEMPLATE = path.join(ROOT, "shared", "pwa", "sw-template.js");
@@ -54,6 +56,12 @@ const HEADERS = `/h/*
   Cache-Control: no-cache
 /v2/*
   X-Robots-Tag: noindex, nofollow
+/ops/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/ops/assets/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: public, max-age=31536000, immutable
 `;
 
 /* Strings that would reveal or touch the Book! edition from the first one. */
@@ -278,6 +286,12 @@ run(["build", "--base=/v2/", "--outDir", V2_OUT, "--emptyOutDir"], {
   GI_HASHED_OUT_DIR: OUT,
 });
 
+// 3b. Independent Ruler Ops admin console at /ops/ (noindex, excluded from SW).
+run(["build", "--config", "ops/vite.config.js"]);
+
+// 3c. Production telemetry & ops Cloudflare Worker bundle.
+await buildTelemetryWorker();
+
 const v2Index = path.join(V2_OUT, "index.html");
 const v2Entry = editionDescriptor(v2Index, "/v2/");
 const entries = { v1: v1Entry, v2: v2Entry };
@@ -332,7 +346,7 @@ const hashedDir = path.join(OUT, HASHED_PREFIX);
 const v1Files = textOutputs(path.join(OUT, "assets")).filter((file) => path.basename(file) !== launcher.name);
 const v2Files = textOutputs(path.join(V2_OUT, "assets"));
 const releaseFiles = [
-  ...textOutputs(OUT, { exclude: [V2_OUT, hashedDir, path.join(OUT, "art")] }),
+  ...textOutputs(OUT, { exclude: [V2_OUT, OPS_OUT, hashedDir, path.join(OUT, "art")] }),
   ...textOutputs(V2_OUT),
 ];
 
@@ -401,6 +415,9 @@ if (!sw1.includes('"edition":"unified"') || !sw1.includes('"base":"/"') || !sw1.
 if (!sw1.includes('"/assets/"') || !sw1.includes('"/v2/assets/"')) fail.push("root worker does not cover both edition asset prefixes");
 if (!sw2.includes('"edition":"v2"') || !sw2.includes('"base":"/v2/"')) fail.push("dist/client/v2/sw.js is not the Book! worker");
 if (!readFileSync(path.join(V2_OUT, "index.html"), "utf8").includes('name="robots" content="noindex')) fail.push("v2/index.html is missing noindex");
+if (!existsSync(path.join(OPS_OUT, "index.html"))) fail.push("dist/client/ops/index.html is missing");
+else if (!readFileSync(path.join(OPS_OUT, "index.html"), "utf8").includes('name="robots" content="noindex')) fail.push("ops/index.html is missing noindex");
+if (!existsSync(path.join(ROOT, "dist", "telemetry-worker", "index.js"))) fail.push("dist/telemetry-worker/index.js is missing");
 
 // Runtime-built art paths (not rewritable at build time) must be known.
 const dynamicArt = /["'`](\/(?:art|audio)\/[^"'`]*?)["'`]/g;

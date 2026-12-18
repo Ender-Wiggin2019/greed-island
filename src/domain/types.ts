@@ -456,6 +456,8 @@ export interface BookStateV5 {
   storyPackCounter?: number;
   /** 090 记忆之盔 remembered opponent NPC IDs */
   knownOpponents?: string[];
+  /** Optional for older Book! saves. Practice never owns real spell inventory. */
+  nenArena?: ReturnType<typeof import("./nen-session.js").normalizeArenaState>;
   /** Hidden GM Easter Egg cards unlocked by player (-003..-000) */
   gmUnlocked?: string[];
   /** GM -003 排除 blacklisted encounter/NPC IDs */

@@ -75,7 +75,7 @@ function makeCtx(overrides: Partial<JourneyEventCtx> = {}): JourneyEventCtx {
   };
 }
 
-test("all 26 dynamic journey story events and 8 main story events reuse valid existing card artwork", () => {
+test("all 26 dynamic journey story events and 12 main story milestones reuse valid existing card artwork", () => {
   assert.equal(JOURNEY_STORY_EVENT_IDS.length, 26);
 
   for (const evId of JOURNEY_STORY_EVENT_IDS) {
@@ -584,7 +584,7 @@ test("rare pity never selects locked or story-only map events when both legends 
   assert.equal(RARE_MAP_EVENT_IDS.has(event.id), false);
 });
 
-test("bomber_handshake option 2 (counter_duel) cleanly transitions into a stunned Sub battle with zero deadlock", () => {
+test("bomber_handshake option 2 records a peaceful Sub invitation; explicit arena/accept starts the stunned battle without deadlock", () => {
   const now = 1_760_000_000_000;
   const col = {
     "022|normal": 1,
@@ -608,6 +608,11 @@ test("bomber_handshake option 2 (counter_duel) cleanly transitions into a stunne
     ready: true,
     completedMainStoryIds: MAIN_STORY_EVENTS.map((m) => m.id),
   };
+  bookState.islandMap = {
+    ...createEmptyIslandMapState(),
+    unlocked: true,
+    unlockedSites: ["masadora_shop", "nen_arena"],
+  };
 
   // Start bomber_handshake directly via events/trigger
   const trig: Record<string, any> = applyAdventureAction(
@@ -627,7 +632,8 @@ test("bomber_handshake option 2 (counter_duel) cleanly transitions into a stunne
   assert.equal(trig.response.event?.id, "bomber_handshake");
   assert.ok(trig.response.event?.choices.some((c: { id: string }) => c.id === "counter_duel"));
 
-  // Choosing option 2 (counter_duel) must NOT throw ADVENTURE_BUSY and must spawn a stunned battle
+  // Choosing option 2 is story-only: it records the invitation but must not
+  // force the player into a live fight.
   const chosen: Record<string, any> = applyAdventureAction(
     "event/choose",
     { choiceId: "counter_duel" },
@@ -645,9 +651,30 @@ test("bomber_handshake option 2 (counter_duel) cleanly transitions into a stunne
   assert.equal(chosen.response.ended, true);
   assert.equal(chosen.response.event, null);
   assert.equal(bookState.adventure?.event, null);
-  assert.ok(chosen.response.battle, "counter_duel must return a live battle view");
-  assert.equal(chosen.response.battle.npcId, "sub");
-  assert.equal(chosen.response.battle.npcStatus?.stunned, true);
+  assert.equal(chosen.response.battle, null);
+  assert.equal(bookState.adventure?.battle, null);
+  assert.ok(bookState.nenArena?.profile?.known?.includes("sub"));
+  assert.ok(bookState.nenArena?.duels?.some((duel: { id: string }) => duel.id === "sub"));
+
+  // Only the explicit arena route consumes the invitation and starts combat.
+  const accepted: Record<string, any> = applyAdventureAction(
+    "arena/accept",
+    { npcId: "sub" },
+    {
+      bookState,
+      collection: col,
+      catalog: CARD_CATALOG,
+      catalogById: CARD_CATALOG_BY_ID,
+      coins: 100,
+      luck: 0,
+      now,
+      random: () => 0.3,
+    },
+  );
+  assert.ok(accepted.response.battle, "arena/accept must return a live battle view");
+  assert.equal(accepted.response.battle.npcId, "sub");
+  assert.equal(accepted.response.battle.npcStatus?.stunned, true);
+  assert.deepEqual(bookState.nenArena?.duels, []);
 
   // Immediately taking a battle action must work cleanly without deadlock
   const act: Record<string, any> = applyAdventureAction(

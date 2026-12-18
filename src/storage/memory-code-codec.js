@@ -1264,6 +1264,238 @@ function writeBookStateBinary(enc, schema, book, countsMap, ownedAnyIdx, anchorM
     enc.putVarUInt(isSafeNonNegInt(book.settledPacks, 1e12) ? book.settledPacks : 0);
     enc.putRelativeTimestamp(book.deckSwitchCooldownUntil || 0, anchorMs, { nullable: false, preferPast: false });
   }
+
+  // --- M. Nen Arena / Rhythm Duel (subVersion >= 3 only; v2 stream stays bit-identical) ---
+  if (schema.subVersion >= 3) {
+    writeNenArenaSection(enc, schema, book.nenArena);
+  }
+}
+
+function isDefaultNenArena(raw) {
+  if (!isPlainObject(raw)) return false;
+  if (raw.match != null) return false;
+  if (!Array.isArray(raw.duels) || raw.duels.length > 0) return false;
+  const p = raw.profile;
+  if (!isPlainObject(p)) return false;
+  const keys = Object.keys(p);
+  const allowed = new Set(["done", "seen", "wins", "gear", "journey", "gmStolen", "gmRepeats"]);
+  if (keys.some((k) => !allowed.has(k))) return false;
+  return (
+    Array.isArray(p.done) && p.done.length === 0 &&
+    p.seen === 0 &&
+    Array.isArray(p.wins) && p.wins.length === 0 &&
+    p.gear === null &&
+    p.journey === true &&
+    Array.isArray(p.gmStolen) && p.gmStolen.length === 0 &&
+    p.gmRepeats === 0
+  );
+}
+
+function writeNenArenaSection(enc, schema, raw) {
+  if (!isPlainObject(raw)) {
+    enc.putUniform(0, 3);
+    return;
+  }
+  if (isDefaultNenArena(raw)) {
+    enc.putUniform(1, 3);
+    return;
+  }
+  enc.putUniform(2, 3);
+  const p = isPlainObject(raw.profile) ? raw.profile : {};
+
+  const idxOf = (arr, indexMap) =>
+    [...new Set((Array.isArray(arr) ? arr : []).map((x) => indexMap.get(String(x))).filter((i) => i !== undefined))]
+      .sort((a, b) => a - b);
+
+  enc.putIndexSet(idxOf(p.done, schema.NEN_DONE_INDEX), schema.NEN_DONE_IDS.length);
+  const seen = isSafeNonNegInt(p.seen, 3) ? p.seen : 0;
+  enc.putUniform(seen, 4);
+  enc.putIndexSet(idxOf(p.wins, schema.NEN_RIVAL_INDEX), schema.NEN_RIVAL_IDS.length);
+
+  const gearIdx = p.gear != null ? schema.NEN_GEAR_INDEX.get(String(p.gear)) : undefined;
+  enc.putUniform(gearIdx !== undefined ? gearIdx + 1 : 0, schema.NEN_GEAR_IDS.length + 1);
+
+  enc.putBit(p.journey === true, 3600);
+  enc.putBit(p.legacySeal === true, 256);
+  const hasFirstDigit = Number.isInteger(p.firstDigit) && p.firstDigit >= 0 && p.firstDigit <= 9;
+  enc.putUniform(hasFirstDigit ? p.firstDigit + 1 : 0, 11);
+
+  const knownIdx = idxOf(p.known, schema.NEN_RIVAL_INDEX);
+  enc.putBit(knownIdx.length > 0, 1600);
+  if (knownIdx.length > 0) enc.putIndexSet(knownIdx, schema.NEN_RIVAL_IDS.length);
+
+  const invitesIdx = idxOf(p.invites, schema.NEN_GUIDE_INDEX);
+  enc.putBit(invitesIdx.length > 0, 1200);
+  if (invitesIdx.length > 0) enc.putIndexSet(invitesIdx, schema.NEN_GUIDE_IDS.length);
+
+  const readIdx = idxOf(p.read, schema.NEN_GUIDE_INDEX);
+  enc.putBit(readIdx.length > 0, 1200);
+  if (readIdx.length > 0) enc.putIndexSet(readIdx, schema.NEN_GUIDE_IDS.length);
+
+  const medalIdx = idxOf(p.duelMedals, schema.NEN_MEDAL_INDEX);
+  enc.putBit(medalIdx.length > 0, 800);
+  if (medalIdx.length > 0) enc.putIndexSet(medalIdx, schema.NEN_MEDAL_IDS.length);
+
+  const findIndices = (Array.isArray(p.finds) ? p.finds : [])
+    .map((id) => schema.COLLECTIBLE_INDEX.get(String(id)))
+    .filter((i) => i !== undefined);
+  enc.putBit(findIndices.length > 0, 800);
+  if (findIndices.length > 0) {
+    enc.putVarUInt(findIndices.length);
+    for (const ci of findIndices) enc.putUniform(ci, schema.COLLECTIBLE_IDS.length);
+  }
+
+  const cleanIdx = idxOf(p.clean, schema.NEN_RECORD_INDEX);
+  enc.putBit(cleanIdx.length > 0, 800);
+  if (cleanIdx.length > 0) enc.putIndexSet(cleanIdx, schema.NEN_RECORD_IDS.length);
+
+  const rematchEntries = [];
+  if (isPlainObject(p.rematches)) {
+    for (const [rid, entry] of Object.entries(p.rematches)) {
+      const ri = schema.NEN_RECORD_INDEX.get(String(rid));
+      if (ri === undefined || !isPlainObject(entry)) continue;
+      rematchEntries.push([ri, entry]);
+    }
+    rematchEntries.sort((a, b) => a[0] - b[0]);
+  }
+  enc.putBit(rematchEntries.length > 0, 600);
+  if (rematchEntries.length > 0) {
+    enc.putIndexSet(rematchEntries.map(([ri]) => ri), schema.NEN_RECORD_IDS.length);
+    for (const [, entry] of rematchEntries) {
+      enc.putVarUInt(isSafeNonNegInt(entry.n, 999_999) ? entry.n : 1);
+      const isPending = entry.pending === true;
+      enc.putBit(isPending, 1200);
+      const cardIndices = isPending && Array.isArray(entry.cards)
+        ? entry.cards.map((id) => schema.COLLECTIBLE_INDEX.get(String(id))).filter((i) => i !== undefined)
+        : [];
+      enc.putVarUInt(cardIndices.length);
+      for (const ci of cardIndices) enc.putUniform(ci, schema.COLLECTIBLE_IDS.length);
+    }
+  }
+
+  const gmStolenIdx = idxOf(p.gmStolen, schema.GM_INDEX);
+  enc.putBit(gmStolenIdx.length > 0, 600);
+  if (gmStolenIdx.length > 0) enc.putIndexSet(gmStolenIdx, schema.GM_IDS.length);
+
+  enc.putVarUInt(isSafeNonNegInt(p.gmRepeats, 999_999) ? p.gmRepeats : 0);
+
+  const legacyGmIdx = idxOf(p.legacyGm, schema.GM_INDEX);
+  enc.putBit(legacyGmIdx.length > 0, 256);
+  if (legacyGmIdx.length > 0) enc.putIndexSet(legacyGmIdx, schema.GM_IDS.length);
+
+  const duels = (Array.isArray(raw.duels) ? raw.duels : []).filter(
+    (d) => isPlainObject(d) && schema.NEN_RIVAL_INDEX.has(String(d.id)),
+  );
+  enc.putVarUInt(duels.length);
+  for (const d of duels) {
+    enc.putUniform(schema.NEN_RIVAL_INDEX.get(String(d.id)), schema.NEN_RIVAL_IDS.length);
+    enc.putBit(d.mode === "clash", 1600);
+    enc.putBit(d.advantage === true, 400);
+  }
+}
+
+function readNenArenaSection(dec, schema) {
+  const mode = dec.getUniform(3);
+  if (mode === 0) return undefined;
+  if (mode === 1) {
+    return {
+      profile: {
+        done: [],
+        seen: 0,
+        wins: [],
+        gear: null,
+        journey: true,
+        gmStolen: [],
+        gmRepeats: 0,
+      },
+      match: null,
+      duels: [],
+    };
+  }
+  const done = dec.getIndexSet(schema.NEN_DONE_IDS.length).map((i) => schema.NEN_DONE_IDS[i]);
+  const seen = dec.getUniform(4);
+  const wins = dec.getIndexSet(schema.NEN_RIVAL_IDS.length).map((i) => schema.NEN_RIVAL_IDS[i]);
+  const gearCode = dec.getUniform(schema.NEN_GEAR_IDS.length + 1);
+  const gear = gearCode > 0 ? schema.NEN_GEAR_IDS[gearCode - 1] : null;
+  const journey = dec.getBit(3600);
+  const legacySeal = dec.getBit(256);
+  const firstDigitCode = dec.getUniform(11);
+  const known = dec.getBit(1600)
+    ? dec.getIndexSet(schema.NEN_RIVAL_IDS.length).map((i) => schema.NEN_RIVAL_IDS[i])
+    : null;
+  const invites = dec.getBit(1200)
+    ? dec.getIndexSet(schema.NEN_GUIDE_IDS.length).map((i) => schema.NEN_GUIDE_IDS[i])
+    : null;
+  const read = dec.getBit(1200)
+    ? dec.getIndexSet(schema.NEN_GUIDE_IDS.length).map((i) => schema.NEN_GUIDE_IDS[i])
+    : null;
+  const duelMedals = dec.getBit(800)
+    ? dec.getIndexSet(schema.NEN_MEDAL_IDS.length).map((i) => schema.NEN_MEDAL_IDS[i])
+    : null;
+  let finds = null;
+  if (dec.getBit(800)) {
+    const fLen = dec.getVarUInt(schema.COLLECTIBLE_IDS.length);
+    finds = [];
+    for (let i = 0; i < fLen; i += 1) {
+      finds.push(schema.COLLECTIBLE_IDS[dec.getUniform(schema.COLLECTIBLE_IDS.length)]);
+    }
+  }
+  const clean = dec.getBit(800)
+    ? dec.getIndexSet(schema.NEN_RECORD_IDS.length).map((i) => schema.NEN_RECORD_IDS[i])
+    : null;
+  let rematches = null;
+  if (dec.getBit(600)) {
+    const rKeys = dec.getIndexSet(schema.NEN_RECORD_IDS.length);
+    rematches = {};
+    for (const ri of rKeys) {
+      const n = dec.getVarUInt(999_999);
+      const pending = dec.getBit(1200);
+      const cLen = dec.getVarUInt(schema.COLLECTIBLE_IDS.length);
+      const cards = [];
+      for (let i = 0; i < cLen; i += 1) {
+        cards.push(schema.COLLECTIBLE_IDS[dec.getUniform(schema.COLLECTIBLE_IDS.length)]);
+      }
+      rematches[schema.NEN_RECORD_IDS[ri]] = { n, pending, cards };
+    }
+  }
+  const gmStolen = dec.getBit(600)
+    ? dec.getIndexSet(schema.GM_IDS.length).map((i) => schema.GM_IDS[i])
+    : [];
+  const gmRepeats = dec.getVarUInt(999_999);
+  const legacyGm = dec.getBit(256)
+    ? dec.getIndexSet(schema.GM_IDS.length).map((i) => schema.GM_IDS[i])
+    : null;
+
+  const duelLen = dec.getVarUInt(schema.NEN_RIVAL_IDS.length);
+  const duels = [];
+  for (let i = 0; i < duelLen; i += 1) {
+    const id = schema.NEN_RIVAL_IDS[dec.getUniform(schema.NEN_RIVAL_IDS.length)];
+    const modeStr = dec.getBit(1600) ? "clash" : "magnet";
+    const advantage = dec.getBit(400);
+    duels.push({ id, mode: modeStr, advantage });
+  }
+
+  const profile = {
+    done,
+    seen,
+    wins,
+    gear,
+    ...(known ? { known } : {}),
+    ...(invites ? { invites } : {}),
+    ...(read ? { read } : {}),
+    ...(journey ? { journey: true } : {}),
+    ...(legacySeal ? { legacySeal: true } : {}),
+    ...(firstDigitCode > 0 ? { firstDigit: firstDigitCode - 1 } : {}),
+    ...(duelMedals ? { duelMedals } : {}),
+    ...(finds ? { finds } : {}),
+    ...(clean ? { clean } : {}),
+    ...(rematches ? { rematches } : {}),
+    gmStolen,
+    gmRepeats,
+    ...(legacyGm ? { legacyGm } : {}),
+  };
+
+  return { profile, match: null, duels };
 }
 
 function readBookStateBinary(dec, schema, countsMap, ownedAnyIdx, anchorMs) {
@@ -1847,6 +2079,8 @@ function readBookStateBinary(dec, schema, countsMap, ownedAnyIdx, anchorMs) {
     deckSwitchCooldownUntil = dec.getRelativeTimestamp(anchorMs, { nullable: false, preferPast: false });
   }
 
+  const nenArena = schema.subVersion >= 3 ? readNenArenaSection(dec, schema) : undefined;
+
   return {
     bookVersion,
     rulesVersion,
@@ -1871,6 +2105,7 @@ function readBookStateBinary(dec, schema, countsMap, ownedAnyIdx, anchorMs) {
     lastPack,
     effects,
     adventure,
+    ...(nenArena !== undefined ? { nenArena } : {}),
     stats,
     tutorial: { step: tutorialStep },
     shatteredLog: [],

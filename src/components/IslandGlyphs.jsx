@@ -2164,3 +2164,732 @@ export function TrialPropGlyph({ kind = "milk", size = 20, className = "" }) {
       );
   }
 }
+
+/** Hand-drawn keys for the rhythm minigame. */
+export function NenGlyph({ name, size = 24, className = "" }) {
+  const art = {
+    strike: (
+      <>
+        <path
+          d="M3 13 1.8 9.5l2-1.8 2.3.9L5.3 6l2.4-1.6 2.2 1.2L10 3.4l3-.9 2 2 .7-1.3 3 .4 2.9 6.1-1.7 6.1-7.4 4.9-6.1-2.9L3 13Z"
+          fill="currentColor"
+          fillOpacity=".12"
+        />
+        <path d="m3 13 3.9-1.9-.8-2.5m.8 2.5 3.1-1-.1-4.5m.1 4.5 3.9-.9L15 4.5m-1.1 4.7 2.7.3 1.3 2.2-5.6 1.6-2 3m-3.9 1.5-2 1.6m8.1 1.3-1.1 1.1" />
+      </>
+    ),
+    guard: (
+      <>
+        <path
+          d="m12 1.8 8.7 3.5v5.3c0 5.1-3.4 9.1-8.7 11.7-5.3-2.6-8.7-6.6-8.7-11.7V5.3Z"
+          fill="currentColor"
+          fillOpacity=".12"
+        />
+        <path
+          d="M12 5.4 13.7 10l3.8 1.4-3.8 1.5L12 18l-1.7-5.1-3.8-1.5 3.8-1.4Z"
+          fill="currentColor"
+          strokeWidth="1.1"
+        />
+      </>
+    ),
+    focus: (
+      <>
+        <path d="M1.2 12C7 3.4 17 3.4 22.8 12 17 20.6 7 20.6 1.2 12Z" fill="currentColor" fillOpacity=".1" />
+        <circle cx="12" cy="12" r="4.3" />
+        <path d="m12 9.2 2 2.8-2 2.8-2-2.8Z" fill="currentColor" stroke="none" />
+        <path d="M12 1.6V4m-7.1-.5L6.1 5m11.8 0 1.2-1.5M12 20v2.4" />
+      </>
+    ),
+    ten: (
+      <>
+        <circle cx="12" cy="12" r="4.8" fill="currentColor" fillOpacity=".14" />
+        <path d="M3.5 13.3c-.8-5.8 3.7-10.7 9.9-10l-2.2 2.3m9.3 5.1c.8 5.8-3.7 10.7-9.9 10l2.2-2.3M4.4 9.4 2.2 12l-1.1-3m18.5 5.6 2.2-2.6 1.1 3" />
+        <path d="m12 9 .8 2.2 2.2.8-2.2.8L12 15l-.8-2.2L9 12l2.2-.8Z" fill="currentColor" strokeWidth=".6" />
+      </>
+    ),
+    music: (
+      <>
+        <path d="M8 17V5l13-2v12M8 8l13-2" strokeWidth="2.2" />
+        <ellipse cx="5.2" cy="17.7" rx="3.1" ry="2.5" fill="currentColor" />
+        <ellipse cx="18.2" cy="15.2" rx="3.1" ry="2.5" fill="currentColor" />
+      </>
+    ),
+    deal: (
+      <>
+        <path d="m4 18-2-12 10-3 1 2" />
+        <path d="m9 3 13 2.1-2.7 16.1-12.7-2.1Z" fill="currentColor" fillOpacity=".16"/>
+        <path d="m14.7 7.1 2.2 5.5-3.8 4.2-2.2-5.5Z" fill="currentColor" strokeWidth="1.1"/>
+      </>
+    ),
+    pause: <path d="M6 4.5h4v15H6zm8 0h4v15h-4z" strokeWidth="1.2" fill="currentColor" />,
+    play: <path d="M6 3.8 20.3 12 6 20.2Z" fill="currentColor" />,
+    help: (
+      <>
+        <circle cx="12" cy="12" r="9.2" />
+        <path d="M8.8 9.2c.2-4.3 7-4.3 6.7-.1-.1 2.1-3.5 2.1-3.5 4.6m0 3v.5" strokeWidth="2.1" />
+      </>
+    ),
+    close: <path d="m5 5 14 14M5 19 19 5" strokeWidth="2.3" />,
+    check: <path d="m4 12 5 5 11-11" strokeWidth="3" />,
+    next: <path d="m8 4 8 8-8 8" strokeWidth="3" />,
+    pointer: (
+      <>
+        <path
+          d="M7 20v-2l-3-6c-.7-1.6 1-3.3 2.4-2L9 12V3a2 2 0 0 1 4 0v6.3c1-1 2.6-.7 3.1.4 1.7-.4 2.2.2 2.6 1.1 1.7.1 2.1.9 1.9 2.7L19 20Z"
+          fill="currentColor"
+          fillOpacity=".13"
+        />
+        <path d="M7 22h12m-6-13v3m3-2.4v2.9m2.7-1.7v2.6" />
+      </>
+    ),
+  };
+  return (
+    <GlyphSvg size={size} className={className}>
+      {art[name]}
+    </GlyphSvg>
+  );
+}
+
+/** Large comic cut-ins on the opponent card. The three teaching gestures
+ * deliberately differ in silhouette even without the colour-coded notes. */
+export function BeatSticker({ kind, className = "" }) {
+  const paper = "var(--paper)",
+    gold = "var(--sun)",
+    ink = "var(--ink-900)",
+    coral = "var(--coral)",
+    sea = "var(--sea-hi)";
+  const marks = {
+    snatch: (
+      <>
+        <path d="M13 1.4 23 5l-5 13.3-10-3.7Z" fill={gold} />
+        <path d="m17 5.7 1 3.4-3 1-.7-3.3Z" fill={coral}/>
+        <path d="M1 14.5 6 10l3-6c.9-1.6 3-1 2.6 1l-1.3 4.4 4.2 1.7 4.4-1c1.6-.4 2.4 1.8.9 2.6l-4.5 2.2 3-.4c1.9-.1 2 2 .5 2.5l-6 2.6-6.6.8Z" fill={paper}/>
+        <path d="m6 11 3.7 2.1-1.6 3.1m7.5-1.5-4 .8" strokeWidth=".9"/>
+        <path d="m1.2 15.3 4-3.2L11 20l-5 3.1Z" fill={sea}/>
+      </>
+    ),
+    stone: (
+      <>
+        <path d="m2 14 5-8 6.4-.9 6.2 5.5-2.4 8.7-10 1.3Z" fill="var(--paper-3)"/>
+        <path d="m2 14 5-8 6.4-.9 1 5.2-5.3 4.8Z" fill={paper}/>
+        <path d="m9.1 15.1 5.3-4.8 5.2.3-2.4 8.7-10 1.3Z" fill="var(--violet)"/>
+        <path d="m14 4 3-3M18 7l4.6-4.6M20 10l2.7-2.1" stroke={gold} strokeWidth="1.8" />
+      </>
+    ),
+    double: (
+      <>
+        <path d="M10 4q7-4 13 0v7q-1 5-6.5 7Q10 16 10 11Z" fill="var(--violet)"/>
+        <path d="m16 9 2.4.4 2-2.1M17 13l2-.4" stroke={paper} strokeWidth="1.35"/>
+        <path d="M1 7q7-4 14 0v7q-1 5-7 8Q2 19 1 14Z" fill={paper}/>
+        <path d="M3 10q1.5 2.6 4 2m6-2q-1 2.6-4 2m-4 3q3 3 6 0" strokeWidth="1.4"/>
+        <path d="M8 7.7 9 9 8 10.3 7 9Z" fill={coral} strokeWidth=".6"/>
+      </>
+    ),
+    pointer: (
+      <>
+        <path
+          d="m9.5 20-.7-2-5.1-6.5C2 9.4 4.1 7.8 5.9 9.2L9 12V3c0-2.5 3.8-2.8 3.8-.1v5.6c1.4-1.1 3.2-.7 3.8.8 1.7-.4 3 .2 3.3 1.6 2.3.1 2.4 1.5 2 3.7l-1.2 5.3Z"
+          fill={paper}
+        />
+        <path d="m10.8 15 2.2-3.3 1.1 1.8 6.3.7-1.2 4.2H11Z" stroke="none" fill="var(--paper-3)" />
+        <path d="M12.8 8v3m3.8-1.7-.2 2.2m3.5-.6-.4 1.4m-10.8 0 1.7 1.6-1.1 1.8" strokeWidth=".85" />
+        <path d="M8.2 19q5.4-1.4 13.4 0l-.6 3.5-6.3-.5-5.9.5Z" fill="var(--pink)" />
+        <path d="m3 3 3 2M1 6.5l4.4.5m12-4.7-2 2.4" stroke={gold} strokeWidth="1.45" />
+      </>
+    ),
+    glove: (
+      <>
+        <path d="m4.8 16.6-2.5-4.7-.6-4.8L5.4 3l7.9-1.1 4.4 1.2 2.7 3.8.4 5.7-3.6 5.7Z" fill={coral} />
+        <path
+          d="M2.6 9.8 6 13l7.9-1.1 2.5-8.7 2.2 2.3 1.9 6.2-3.1 5.9-11.3-1.1Z"
+          stroke="none"
+          fill="var(--coral-deep)"
+        />
+        <path d="m14 15 2.1-4.8 3.8-2.3c2.3-1.2 3.9 1.1 2.5 3.7L18 18" fill={coral} />
+        <path d="m5.5 16.4 12.9.4-.3 5-12.4.1Z" fill={paper} />
+        <path d="m5.1 8 .2-2.2L10 4.6" stroke={paper} strokeWidth="1.8" />
+        <path d="m11.3 18.3 1.7.9-1.8 1.2-1.4-.9Z" fill={gold} strokeWidth=".7" />
+      </>
+    ),
+    target: (
+      <>
+        <circle cx="12" cy="12" r="9" fill={paper} />
+        <circle cx="12" cy="12" r="6.25" stroke="none" fill={coral} />
+        <circle cx="12" cy="12" r="3.5" stroke="none" fill={paper} />
+        <path d="M12 1v5m0 12v5M1 12h5m12 0h5" strokeWidth="1.7" />
+        <path d="m12 8 1.2 2.8L16 12l-2.8 1.2L12 16l-1.2-2.8L8 12l2.8-1.2Z" fill={gold} strokeWidth=".9" />
+      </>
+    ),
+    cards: (
+      <>
+        <path d="M1 7 12 3l6 15-11 4Z" fill="var(--violet)" />
+        <path d="M11 2 23 5l-4 16-12-3Z" fill={paper} />
+        <path d="m16.6 6.4 2.2 6.3-5 3.6-2.3-6.2Z" fill={coral} strokeWidth=".9" />
+        <path d="m12.5 4.7-.4 1.2m5.4 11.2-.4 1.2" strokeWidth="1.3" />
+      </>
+    ),
+    thread: (
+      <>
+        <path d="M.8 11.8Q11.3.2 23 11.8 11.5 24 .8 11.8Z" fill={paper} />
+        <circle cx="12" cy="11.9" r="4.9" fill="var(--violet)" />
+        <path d="m12 8.6 2 3.3-2 3.4-2-3.4Z" fill={ink} strokeWidth=".6" />
+        <path d="M2 5c4-2 7 0 11-2M8 21c6-2 8 1 14-3" stroke="var(--pink-hi)" strokeWidth="1.6" />
+      </>
+    ),
+    ten: (
+      <>
+        <circle cx="12" cy="12" r="9.5" fill={sea} />
+        <circle cx="12" cy="12" r="6" fill="var(--sea)" />
+        <path d="M1 13c0 8 22-1 22-4" stroke={paper} strokeWidth="1.7" />
+        <path d="m12 5.5 1.8 5 4.7 1.5-4.7 1.8-1.8 4.7-1.8-4.7L5.5 12l4.7-1.5Z" fill={gold} strokeWidth=".85" />
+      </>
+    ),
+    bomb: (
+      <>
+        <path d="M13 8Q12 2 18 4" strokeWidth="2.3" />
+        <path
+          d="m18.5.8 1.6 2.6 3.2-.3-1.9 2.8 1.4 3.2-3.1-1.3L17 10l.3-3.5-2.8-2 3.3-.7Z"
+          fill={gold}
+          strokeWidth=".95"
+        />
+        <path d="m8 6 5 1-.4 2A7.8 7.8 0 1 1 7 8Z" fill="var(--night-600)" />
+        <path d="M4 14.8q0-3 3.1-3.8" stroke={paper} strokeWidth="1.7" />
+        <path d="m10 11 4 4h-2.5l1 4-4-4H11Z" fill={gold} strokeWidth=".8" />
+      </>
+    ),
+    timer: (
+      <>
+        <path d="M9 1h6v4H9zM17.2 5.5l2.3-2.2 1.6 1.8-2.1 2.3" fill={gold} />
+        <circle cx="12" cy="13.6" r="9.5" fill="var(--violet)" />
+        <circle cx="12" cy="13.6" r="7.2" fill={paper} />
+        <path d="M12 8.3v5.4l4.1 2.1" stroke={coral} strokeWidth="1.75" />
+        <circle cx="12" cy="13.6" r="1.2" fill={ink} strokeWidth=".6" />
+        <path d="M5.8 13.5h1.6m9.2 0h1.6m-6.2 6v-1.6" strokeWidth="1.3" />
+      </>
+    ),
+    wind: (
+      <>
+        <path
+          d="M1.5 9h13a3.7 3.7 0 1 0-3.4-5.5M3 13h16a3.5 3.5 0 0 0 2.7-5.8M5 17h9a2.9 2.9 0 1 1-3 3"
+          stroke={ink}
+          strokeWidth="4.2"
+        />
+        <path
+          d="M1.5 9h13a3.7 3.7 0 1 0-3.4-5.5M3 13h16a3.5 3.5 0 0 0 2.7-5.8M5 17h9a2.9 2.9 0 1 1-3 3"
+          stroke={sea}
+          strokeWidth="2"
+        />
+      </>
+    ),
+  };
+  return (
+    <GlyphSvg size={88} className={"beat-sticker " + className} stroke={ink} strokeWidth="1.1">
+      {marks[kind]}
+    </GlyphSvg>
+  );
+}
+
+// The sleeve connects to the trainer's shoulder. The open palm is the
+// question. Only a successful focus creates the countable fingers.
+export function LessonHand({ value }) {
+  const hand = "var(--hand-skin, var(--paper-3))";
+  const shade = "var(--hand-shade, var(--coral-hi))";
+  const ink = "var(--ink-900)";
+  const sleeve = "var(--hand-sleeve, var(--pink))";
+  const white = "var(--paper)";
+  const fingers =
+    value === 1
+      ? ["M79 97 81 25C81 7 106 7 106 25L106 91"]
+      : value === 2
+        ? ["M81 94 61 36C55 19 78 10 85 27L106 78", "M106 78 121 22C126 5 151 10 146 29L130 90"]
+        : [
+            "M80 94 57 41C49 24 72 13 80 30L103 77",
+            "M103 77 99 20C98 2 124 1 125 20L127 76",
+            "M127 76 146 32C153 15 176 24 170 41L151 93",
+          ];
+  return (
+    <svg
+      className={"hand-signal " + (value ? "revealed" : "waiting")}
+      viewBox="0 0 206 220"
+      role="img"
+      aria-label={value ? "比司吉伸出手指" : "比司吉举起手掌"}
+      fill="none"
+      stroke={ink}
+      strokeWidth="4.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <g className="teacher-arm">
+        <path d="M39 164Q70 185 91 130L151 136C149 184 123 213 88 212 56 211 31 192 27 183Z" fill={hand} />
+        <path d="M54 195C95 214 126 186 133 145L148 142C139 207 89 227 54 195Z" fill={shade} stroke="none" />
+        <path d="M13 177C13 146 41 136 63 151L74 163Q52 168 49 199C33 198 18 193 13 177Z" fill={sleeve} />
+        <path d="M46 198Q27 197 23 177Q32 189 51 184Z" stroke="none" fill="var(--pink-deep)" />
+        <path
+          d="M46 201C34 196 37 184 46 182 38 174 44 164 54 165 52 154 67 149 74 159 88 157 89 176 76 177 81 185 74 193 65 191 66 204 50 210 46 201Z"
+          fill={white}
+          strokeWidth="3.7"
+        />
+      </g>
+      <g className="teacher-palm">
+        {!value ? (
+          <>
+            <path
+              d="M95 143Q79 136 70 115L45 84C36 71 51 58 65 71L83 89 66 39C61 24 82 15 89 32L103 69 101 20C101 1 125 1 126 20L127 68 139 29C145 12 167 19 162 36L151 77 167 54C177 40 195 52 187 67L169 104Q165 134 145 145Z"
+              fill={hand}
+            />
+            <path d="M87 120Q126 148 156 100L184 62 165 104Q163 131 142 144L100 143Z" fill={shade} stroke="none" />
+            <path
+              d="M82 89Q102 92 106 115M110 84Q131 76 146 91"
+              strokeWidth="3.6"
+              stroke="var(--hand-line, var(--coral-deep))"
+            />
+            <path d="M64 18 55 7M45 34 29 30M162 8l5-6M185 25l14-6" strokeWidth="6" />
+          </>
+        ) : (
+          <>
+            <path d="M80 92Q79 77 92 77L146 76C169 76 175 91 172 109Q169 136 146 146H96Q74 134 75 111Z" fill={hand} />
+            {fingers.map((d, i) => (
+              <path key={i} d={d} className="raised-finger" fill={hand} />
+            ))}
+            <path d="M91 86H147L159 113 125 135 90 134Z" fill={hand} stroke="none" />
+            <path d="M89 123Q141 155 170 103Q168 135 144 145L103 145Z" fill={shade} stroke="none" />
+            {value === 1 && <path d="M105 93V75C105 60 128 59 130 74L131 97Q123 117 105 93Z" fill={hand} />}
+            {value < 3 && (
+              <path d="M129 99 130 79C131 63 153 65 154 80L153 101C152 118 129 117 129 99Z" fill={hand} />
+            )}
+            <path d="M151 104 153 88C155 73 175 75 175 91L173 105C171 120 151 119 151 104Z" fill={hand} />
+            <path
+              d="M88 127C68 116 69 90 87 85Q102 82 127 89C144 95 135 112 121 111L104 110Q115 114 115 124"
+              fill={hand}
+            />
+            <path d="M84 96Q89 91 100 94" stroke={white} strokeOpacity=".76" strokeWidth="4" />
+            <path d="M115 124Q115 115 104 110" strokeWidth="3.4" stroke="var(--hand-line, var(--coral-deep))" />
+          </>
+        )}
+        <path d="M89 134Q120 143 150 133L149 157Q120 167 87 156Z" fill={sleeve} />
+        <path d="M94 143Q117 149 142 142" stroke="var(--pink-hi)" strokeWidth="4" />
+        <path d="m118 136 12 13-13 12-12-12Z" fill="var(--sun)" strokeWidth="3.2" />
+        <path d="m117 141 3 6-7 2Z" fill={white} stroke="none" />
+      </g>
+      {value && (
+        <g className="sight-sparks" fill="var(--sun-hi)" stroke={white} strokeWidth="2.5">
+          <path d="m47 54 4 13 12 4-12 4-4 14-4-14-12-4 12-4Z" />
+          <path d="m182 27 4 12 12 4-12 4-4 13-4-13-12-4 12-4Z" />
+          <path d="m184 122 2 8 8 2-8 3-2 7-3-7-7-3 7-2Z" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+/** Compact Nen-arena controls and training symbols for the standalone arena prototype. */
+export function ArenaGlyph({ name, size = 24, className = "" }) {
+  const art = {
+    ten: (
+      <>
+        <path
+          d="m12 2.1 8 3.1v5.7c0 5.1-3.1 9.2-8 11-4.9-1.8-8-5.9-8-11V5.2Z"
+          fill="currentColor"
+          fillOpacity=".13"
+        />
+        <path d="M4.1 8.1c2.3 1.6 5.3 2.1 8.2 1.4 2.6-.6 5-.2 7.6 1.4M4.7 12.1c2.1 1.4 4.6 1.8 6.8 1.2 2.8-.7 5.2-.2 7.8 1.4" strokeWidth="1.2" />
+        <path d="M6.1 16c2-.5 3.9-.3 5.9.7 2.1 1 4 .9 5.9.1" strokeWidth="1.15" opacity=".78" />
+      </>
+    ),
+    zetsu: (
+      <>
+        <path d="M3.1 12.2C5.4 7.2 8.5 4.4 12 4.4s6.6 2.8 8.9 7.8c-2.3 5-5.4 7.4-8.9 7.4s-6.6-2.4-8.9-7.4Z" fill="currentColor" fillOpacity=".12" />
+        <path d="M5.2 12.3c2.2 2.2 4.5 3.2 6.8 3.2s4.6-1 6.8-3.2" strokeWidth="1.7" />
+        <path d="M7.5 8.1 5.8 6.4m10.7 1.7 1.7-1.7M12 3.2v2" strokeWidth="1.25" opacity=".74" />
+        <path d="m8 12 8 0" strokeWidth="1.15" opacity=".56" />
+      </>
+    ),
+    ren: (
+      <>
+        <path d="M12 21.3c-3.8-2.7-5.7-6-5.7-9.9 0-3.6 2.1-6.8 5.7-8.7 3.6 1.9 5.7 5.1 5.7 8.7 0 3.9-1.9 7.2-5.7 9.9Z" fill="currentColor" fillOpacity=".16" />
+        <path d="M12 19.8V6.1m-4 9.1c-2.1-2.6-2.8-5.2-2.1-7.8m8.1 7.8c2.1-2.6 2.8-5.2 2.1-7.8M8.2 6.2c-.7-1.2-.7-2.3-.2-3.4M15.8 6.2c.7-1.2.7-2.3.2-3.4" />
+        <path d="m12 2 1.8 3-1.8 2.8-1.8-2.8Z" fill="currentColor" stroke="none" />
+        <path d="M8.6 21.3h6.8" strokeWidth="1.25" />
+      </>
+    ),
+    hatsu: (
+      <>
+        <path d="m7.1 16.8-2.2-2.1-1.2-4.4 2.7-1.7 2.3 1.3-.1-3.3c0-1.7 2.4-2.1 2.8-.4l.4 2.2.5-4c.2-1.7 2.6-1.5 2.5.2l-.2 4.1 1.2-2.9c.6-1.5 2.8-.7 2.2.8l-1 3 1.8-1.2c1.5-.9 2.6 1.1 1.2 2l-2.4 1.7.8 2.5-3.8 4.1-5.8.5Z" fill="currentColor" fillOpacity=".18" />
+        <path d="M2.2 7.7 4.3 5.5M4.9 4.4 5.7 2M18.2 4.3l1.4-2.1M20.2 7.2l2.1-.7M6.2 20.3 4.5 22m11.6-1.9 1.9 1.5" strokeWidth="1.45" />
+        <path d="m9.2 12.3 2.8 1.7 3.8-2.5m-5.1 5.7 3.4-3.2" strokeWidth="1.2" />
+      </>
+    ),
+    gyo: (
+      <>
+        <path d="M1.4 12C4.5 7.2 8.1 4.8 12 4.8S19.5 7.2 22.6 12C19.5 16.8 15.9 19.2 12 19.2S4.5 16.8 1.4 12Z" fill="currentColor" fillOpacity=".1" />
+        <path d="M1.4 12C4.5 7.2 8.1 4.8 12 4.8S19.5 7.2 22.6 12C19.5 16.8 15.9 19.2 12 19.2S4.5 16.8 1.4 12Z" />
+        <circle cx="12" cy="12" r="4.2" />
+        <path d="m12 8.7 2.1 3.3-2.1 3.3-2.1-3.3Z" fill="currentColor" stroke="none" />
+        <path d="M12 2v1.4m-7.1 1.5 1 1M19.1 4.9l-1 1M12 20.6V22" strokeWidth="1.2" opacity=".76" />
+      </>
+    ),
+    ken: (
+      <>
+        <path d="m12 2.1 8.4 3.4v5.4c0 5.2-3.3 9.3-8.4 11-5.1-1.7-8.4-5.8-8.4-11V5.5Z" fill="currentColor" fillOpacity=".2" strokeWidth="2" />
+        <path d="M7.1 9.8h9.8M7.4 13.2h9.2" strokeWidth="1.9" />
+        <path d="m12 6.7 1.5 4.1 3.4 1.2-3.4 1.3-1.5 4.1-1.5-4.1-3.4-1.3 3.4-1.2Z" fill="currentColor" strokeWidth="1.05" />
+      </>
+    ),
+    en: (
+      <>
+        <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+        <path d="M7.3 8.6a5.1 5.1 0 0 0 0 6.8M16.7 8.6a5.1 5.1 0 0 1 0 6.8" strokeWidth="1.45" />
+        <path d="M4 6.1a9 9 0 0 0 0 11.8M20 6.1a9 9 0 0 1 0 11.8" strokeWidth="1.25" opacity=".8" />
+        <path d="M2.1 3.8 4.3 6M21.9 3.8 19.7 6" strokeWidth="1.15" opacity=".72" />
+      </>
+    ),
+    map: (
+      <>
+        <path d="m3.2 5.2 5.6-2 6.4 2 5.6-2v15.6l-5.6 2-6.4-2-5.6 2Z" fill="currentColor" fillOpacity=".14" />
+        <path d="m3.2 5.2 5.6-2 6.4 2 5.6-2v15.6l-5.6 2-6.4-2-5.6 2Z" />
+        <path d="M8.8 3.2v15.6m6.4-13.6v15.6" strokeWidth="1.2" opacity=".76" />
+        <path d="M5.4 15.8c1.6-3.1 3.2-3.9 4.9-2.7 1.7 1.1 3.4.3 5-2.4" strokeWidth="1.35" />
+        <circle cx="5.4" cy="15.8" r="1" fill="currentColor" stroke="none" />
+        <path d="m15.2 9.2 1.8 1.5-1.8 1.6-1.8-1.6Z" fill="currentColor" stroke="none" />
+      </>
+    ),
+    arena: (
+      <>
+        <path d="M3.1 10.4c0-4.3 4-7.7 8.9-7.7s8.9 3.4 8.9 7.7v4.2c0 4.3-4 7.7-8.9 7.7s-8.9-3.4-8.9-7.7Z" fill="currentColor" fillOpacity=".12" />
+        <path d="M3.1 10.4c0-4.3 4-7.7 8.9-7.7s8.9 3.4 8.9 7.7v4.2c0 4.3-4 7.7-8.9 7.7s-8.9-3.4-8.9-7.7Z" />
+        <ellipse cx="12" cy="12.5" rx="5.7" ry="3.5" />
+        <path d="M6.5 9.5v-2m3.2 1.1V6.2m4.6 1.3v-1.3m3.2 3.3v-2" strokeWidth="1.2" opacity=".75" />
+        <path d="M8.5 12.5h7M12 10.8v3.4" strokeWidth="1.2" opacity=".75" />
+      </>
+    ),
+    route: (
+      <>
+        <path d="M4 18.5c2.1-4.8 4.2-7.4 6.3-7.7 2.2-.3 3 3.8 5.2 3.5 1.7-.2 3-2 4.5-5.3" strokeWidth="1.8" />
+        <path d="m17.8 7.3 2.6 1.5-1.4 2.7" strokeWidth="1.35" />
+        <circle cx="4" cy="18.5" r="2.1" fill="currentColor" />
+        <circle cx="10.3" cy="10.8" r="2.1" fill="currentColor" />
+        <circle cx="15.5" cy="14.3" r="2.1" fill="currentColor" />
+        <path d="M4 18.5h.1m6.2-7.7h.1m5.2 3.5h.1" stroke="var(--paper)" strokeWidth="1.2" />
+      </>
+    ),
+    retry: (
+      <>
+        <path d="M19.3 8.5A8.1 8.1 0 1 0 20 13" strokeWidth="1.8" />
+        <path d="m19.2 3.7.2 5.4-5.2-.5" strokeWidth="1.8" />
+        <path d="M11.4 8.2 15.2 12l-3.8 3.8" strokeWidth="1.15" opacity=".72" />
+      </>
+    ),
+    trophy: (
+      <>
+        <path d="M7.1 4.2h9.8v4.9c0 3.5-2 6.2-4.9 6.2s-4.9-2.7-4.9-6.2Z" fill="currentColor" fillOpacity=".16" />
+        <path d="M7.1 4.2h9.8v4.9c0 3.5-2 6.2-4.9 6.2s-4.9-2.7-4.9-6.2ZM7.1 6H4.3v2.1c0 2.8 1.7 4.6 4.1 4.6m8.5-6.7h2.8v2.1c0 2.8-1.7 4.6-4.1 4.6M12 15.3v3.2M8.5 20.4h7" strokeWidth="1.55" />
+        <path d="m12 6.1 1.1 2.1 2.3.3-1.7 1.6.4 2.3-2.1-1.1-2.1 1.1.4-2.3-1.7-1.6 2.3-.3Z" fill="currentColor" stroke="none" />
+      </>
+    ),
+    arrow: (
+      <>
+        <path d="M3.1 12h16.2" strokeWidth="1.9" />
+        <path d="m13.8 5.8 6.2 6.2-6.2 6.2" strokeWidth="1.9" />
+        <path d="M3.1 8.5v7" strokeWidth="1.15" opacity=".68" />
+      </>
+    ),
+    book: (
+      <>
+        <path d="M3.1 5.4c2.8-.9 5.7-.5 8.9 1.2v14c-3.2-1.7-6.1-2.1-8.9-1.2Z" fill="currentColor" fillOpacity=".13" />
+        <path d="M20.9 5.4c-2.8-.9-5.7-.5-8.9 1.2v14c3.2-1.7 6.1-2.1 8.9-1.2Z" fill="currentColor" fillOpacity=".13" />
+        <path d="M12 6.6v14M3.1 5.4c2.8-.9 5.7-.5 8.9 1.2 3.2-1.7 6.1-2.1 8.9-1.2v14c-2.8-.9-5.7-.5-8.9 1.2-3.2-1.7-6.1-2.1-8.9-1.2Z" />
+        <path d="M5.8 9.2c1.4-.2 2.7 0 4 .7m8.4-.7c-1.4-.2-2.7 0-4 .7" strokeWidth="1.1" opacity=".72" />
+      </>
+    ),
+    trainer: (
+      <>
+        <path d="m2.4 8 9.6-4 9.6 4-9.6 4Z" fill="currentColor" fillOpacity=".19" />
+        <path d="m2.4 8 9.6-4 9.6 4-9.6 4Z" />
+        <path d="M6.1 10.1v4.3c2.9 2.2 8.9 2.2 11.8 0v-4.3M21.6 8v7.1" strokeWidth="1.5" />
+        <circle cx="21.6" cy="16.5" r="1.2" fill="currentColor" stroke="none" />
+        <path d="M8.1 18.4h7.8" strokeWidth="1.4" />
+      </>
+    ),
+    lock: (
+      <>
+        <rect x="4.1" y="10" width="15.8" height="11" rx="1.9" fill="currentColor" fillOpacity=".16" />
+        <path d="M7.2 10V7.5a4.8 4.8 0 0 1 9.6 0V10M4.1 10h15.8v11H4.1Z" />
+        <circle cx="12" cy="15.1" r="1.3" fill="currentColor" stroke="none" />
+        <path d="M12 16.4v2.2" strokeWidth="1.3" />
+      </>
+    ),
+  };
+
+  return (
+    <GlyphSvg size={size} className={className}>
+      {art[name] || art.ten}
+    </GlyphSvg>
+  );
+}
+
+/** Rich, cut-paper arena action illustrations sized like BeatSticker. */
+export function ArenaSticker({ kind, className = "" }) {
+  const paper = "var(--paper)";
+  const paperShade = "var(--paper-3)";
+  const gold = "var(--sun)";
+  const goldHi = "var(--sun-hi)";
+  const ink = "var(--ink-900)";
+  const coral = "var(--coral)";
+  const coralDeep = "var(--coral-deep)";
+  const sea = "var(--sea)";
+  const seaHi = "var(--sea-hi)";
+  const pink = "var(--pink)";
+  const pinkHi = "var(--pink-hi)";
+  const violet = "var(--violet)";
+  const marks = {
+    track: (
+      <>
+        <path d="M2 12Q12-3 22 12Q12 27 2 12Z" fill={paper} />
+        <circle cx="12" cy="12" r="5" fill={violet} />
+        <circle cx="12" cy="12" r="2.5" fill={ink} />
+        <circle cx="13.6" cy="10.6" r="1.25" fill={paper} stroke="none" />
+        <path d="M6 2H2v4M18 2h4v4M6 22H2v-4M18 22h4v-4" stroke={gold} strokeWidth="1.8" />
+        <path d="M12 1v3M12 20v3M0 12h3M21 12h3" stroke={coral} strokeWidth="1.7" />
+      </>
+    ),
+    coinShot: (
+      <>
+        <path d="M2.2 8.4c4.5-2.2 8.2-2.4 11.2-1.1M1 13.2c3.4-1.4 6.4-1.5 9-.4M3.3 18c2.6-1 5.1-1.1 7.5-.5" stroke={seaHi} strokeWidth="2.1" />
+        <ellipse cx="15.7" cy="12.4" rx="6.4" ry="8.6" transform="rotate(-30 15.7 12.4)" fill={gold} />
+        <ellipse cx="15.7" cy="12.4" rx="4.1" ry="7.1" transform="rotate(-30 15.7 12.4)" fill={goldHi} stroke={ink} strokeWidth="1.1" />
+        <path d="m15.7 7.5 1.2 3.2 2.7 1.1-2.7 1-1.2 3.5-1.2-3.5-2.7-1 2.7-1.1Z" fill={coral} strokeWidth=".75" />
+        <path d="M19.6 4.1 22 2.7m-1.1 5 2.4.1M12 2.1l.3 2.3" stroke={gold} strokeWidth="1.6" />
+      </>
+    ),
+    gum: (
+      <>
+        <path d="M4 19.7c-1.4-2.6-.8-5.9 1.8-7.2 2.1-1.1 4.2.3 4.7 2.3l1.4 4.5-3.1 1.8Z" fill={paper} />
+        <path d="M4.4 15.9 5.2 8.5c.2-2 2.8-2 3 .1l.2 4.2.9-6.6c.3-2.2 3-1.8 2.8.4l-.5 6.5 1.3-5.2c.5-2 3-1.4 2.6.6l-1.1 6 1.7-3.3c.9-1.8 3.2-.7 2.4 1.1l-2.3 5.5c-1 2.3-3 3.8-5.4 4.2" fill={paper} />
+        <path d="M9.5 14.6c3.5-2.1 6.4-3.7 8.6-3 2.6.8 3.1 3.1 5.1 3.6" fill="none" stroke={pink} strokeWidth="2.4" />
+        <path d="M9.5 16.4c4-1.3 6.9-1.7 8.4-.2 1 1 1 2.8 2.6 3.5" fill="none" stroke={pinkHi} strokeWidth="1.15" />
+        <path d="m21.3 18.9 1.1-2.6 1.4 2.5 2.2.5-2.1 1.1-.2 2.3-1.3-1.8-2.2.2Z" fill={gold} strokeWidth=".85" />
+        <path d="M3 21.2 1.4 22m7.7-1.6 1.8 1.1" stroke={coral} strokeWidth="1.4" />
+      </>
+    ),
+    vanish: (
+      <>
+        <path d="M6.4 19c1.7-2.1 3.9-3.1 6.1-3.1s4.4 1 6.1 3.1" fill="none" stroke={paper} strokeWidth="1.5" strokeDasharray="2.4 2.2" />
+        <path d="M8.1 16.4c-1.6-2.1-1.9-5-.7-7.4 1-2 2.8-3.3 5.1-3.3s4.1 1.3 5.1 3.3c1.2 2.4.9 5.3-.7 7.4" fill="none" stroke={paper} strokeWidth="1.6" strokeDasharray="3 2.3" />
+        <path d="M5 12.9c-2.3-.7-3-2.5-1.9-4.1M19.1 8.8c1.1-1.6 2.4-1.7 3.6-.6M7.4 5.5c-.5-1.6.3-2.8 1.7-3.2M15.9 3c.7-1.4 2-1.8 3.3-1" fill="none" stroke={seaHi} strokeWidth="1.5" opacity=".74" />
+        <path d="M10.1 11.3 12 13l1.9-1.7M10.9 15.5h2.2" stroke={violet} strokeWidth="1.2" opacity=".75" />
+        <circle cx="5.1" cy="17.9" r="1.2" fill={gold} opacity=".68" />
+        <circle cx="20.2" cy="15.2" r=".9" fill={pink} opacity=".55" />
+      </>
+    ),
+    charge: (
+      <>
+        <path d="M12 2.1c1.9 3 4.8 4.7 6.8 7.5 2.4 3.4 1.6 7.9-1.9 10.1-1.5 1-3.2 1.4-4.9 1.4s-3.4-.4-4.9-1.4c-3.5-2.2-4.3-6.7-1.9-10.1C7.2 6.8 10.1 5.1 12 2.1Z" fill={gold} />
+        <path d="M12 5.1c.9 2.1 2.9 3.5 4 5.5 1.4 2.5.6 5.4-1.6 6.6-1.4.8-3.4.8-4.8 0-2.2-1.2-3-4.1-1.6-6.6 1.1-2 3.1-3.4 4-5.5Z" fill={goldHi} />
+        <path d="M12 8.5 14 12l-2 1.2 1.2 2.6-4-3.9 2-1.2Z" fill={coral} strokeWidth=".75" />
+        <path d="M3.2 6.5 1 4.8m3.2 11.6L1.5 18m19.3-1.6 2.5 1.6M20 6.4l2.3-1.7M12 1.2v-2" stroke={goldHi} strokeWidth="1.7" />
+        <path d="m5.2 3.3 1.2 1.8m12.4-1.8-1.2 1.8" stroke={paper} strokeWidth="1.25" />
+      </>
+    ),
+    weak: (
+      <>
+        <path d="M2.1 18.5c2.5-1.7 5.1-2 7.7-.9 2.6 1.1 5.2 1.2 7.8.2 2.3-.9 4.1-.7 5.5.6" fill="none" stroke={sea} strokeWidth="2.2" />
+        <path d="M7 7.7 12 5.4l5 2.3v5.1c0 3.1-2 5.7-5 7-3-1.3-5-3.9-5-7Z" fill={paperShade} />
+        <path d="M7 7.7 12 5.4l5 2.3v5.1c0 3.1-2 5.7-5 7-3-1.3-5-3.9-5-7Z" fill="none" stroke={ink} strokeWidth="1.25" strokeDasharray="2.4 1.8" />
+        <path d="m8.2 9.8 3.8 1.5 3.8-1.5M12 11.3v6.4" stroke={coral} strokeWidth="1.15" opacity=".78" />
+        <path d="M9 17.3 4.6 14l-2.8 3.5 4.3 3.3 4.2-1.1ZM15 17.8l4.4-3.3 2.8 3.5-4.3 3.3-4.2-1.1Z" fill={pink} />
+        <path d="M5.2 18.2 8.4 19m10.4-.8-3.2.8" stroke={paper} strokeWidth="1.1" opacity=".8" />
+      </>
+    ),
+    smash: (
+      <>
+        <path d="m1.5 13.2 4.2-1.5-2.3-3.9 4.6.9-.2-4.6 3.7 2.6L13.6 2l2.2 4.4 3.6-2.4-.2 4.8 4.7-1.1-2.4 4 4.1 1.7-4.2 1.6 2.2 3.7-4.6-.8.2 4.5-3.6-2.5-2.2 4.1-2.2-4.2-3.8 2.5.3-4.6-4.8 1 2.4-3.8Z" fill={gold} />
+        <path d="m7.7 15.7-2.2-3.8 2.4-3.8 3.8-1.3 5.5 1.2 3.5 3.8-1.5 5.6-4.8 3-5.4-1.4Z" fill={coral} />
+        <path d="M9.1 13.9 8.3 8.6l3.4-1.8 2.5 2.1 1.5-2.3 3 2.4-.8 5.4-3.2 3.4-3.7-.3Z" fill={coralDeep} />
+        <path d="m12.1 9.1 2.1 2.2 2.9-1.1m-5.1 1.1-2.2 2.3m6.7 1.1-2.4.6" stroke={paper} strokeWidth="1.3" />
+        <path d="M3.1 5.5 1.8 3m20.1 4.2 1.6-2M4.8 21l-2 1.2m17.7-1.4 1.8 1.1" stroke={seaHi} strokeWidth="1.55" />
+      </>
+    ),
+  };
+
+  return (
+    <GlyphSvg size={88} className={"beat-sticker arena-sticker " + className} stroke={ink} strokeWidth="1.1">
+      {marks[kind] || marks.coinShot}
+    </GlyphSvg>
+  );
+}
+
+/** Compact finale utility silhouettes for the standalone Nen flow. */
+export function FinaleGlyph({ name, size = 24, className = "" }) {
+  const art = {
+    lighthouse: (
+      <>
+        <path d="M8.4 20.8h7.2M7.3 22h9.4" strokeWidth="1.35" />
+        <path d="M10 8.2h4l1.7 12.6H8.3Z" fill="currentColor" fillOpacity=".1" />
+        <path d="M10 8.2h4l1.4-2.1H8.6Z" />
+        <path d="M10.2 6.1a1.8 1.8 0 0 1 3.6 0" />
+        <path d="M12 4.2V2.4M8.3 3.8 6.5 2.7M15.7 3.8l1.8-1.1" strokeWidth="1.2" />
+        <path d="M9.8 11.5h4.4M9.4 15.4h5.2" strokeWidth="1.15" opacity=".78" />
+        <path d="M2.4 18.2c1.6-1.1 3.1-1.1 4.7 0 1.5 1.1 3.1 1.1 4.6 0 1.6-1.1 3.2-1.1 4.7 0 1.6 1.1 3.2 1.1 4.9 0" strokeWidth="1.3" />
+      </>
+    ),
+    envelope: (
+      <>
+        <rect x="3.1" y="5.3" width="17.8" height="13.4" rx="1.5" fill="currentColor" fillOpacity=".08" />
+        <path d="m3.7 6.2 8.3 6.5 8.3-6.5M3.7 18.1l6.1-5.4m10.5 5.4-6.1-5.4" />
+        <circle cx="12" cy="13.4" r="2.6" fill="currentColor" fillOpacity=".2" />
+        <path d="m12 11.6.8 1.1 1.4.1-1 1 .3 1.3-1.5-.7-1.2.7.3-1.3-1-1 1.4-.1Z" fill="currentColor" stroke="none" />
+      </>
+    ),
+    medal: (
+      <>
+        <path d="M7.1 2.4h4.4l.8 8.1-3.7 1.4L6.3 3.8Z" fill="currentColor" fillOpacity=".14" />
+        <path d="M16.9 2.4h-4.4l-.8 8.1 3.7 1.4 2.3-8.1Z" fill="currentColor" fillOpacity=".14" />
+        <path d="M7.1 2.4h4.4l.8 8.1-3.7 1.4L6.3 3.8ZM16.9 2.4h-4.4l-.8 8.1 3.7 1.4 2.3-8.1Z" />
+        <circle cx="12" cy="14.5" r="6.4" fill="currentColor" fillOpacity=".12" />
+        <circle cx="12" cy="14.5" r="6.4" />
+        <path d="m12 10.4 1.2 2.7 2.9.3-2.2 1.9.7 2.8-2.6-1.5-2.6 1.5.7-2.8-2.2-1.9 2.9-.3Z" fill="currentColor" stroke="none" />
+      </>
+    ),
+    equipment: (
+      <>
+        <path d="m4.3 4.3 15.4 15.4" strokeWidth="1.8" />
+        <path d="m4.3 4.3 3.1.8 12.3 12.3-1.6 1.6L5.8 6.7Z" fill="currentColor" fillOpacity=".1" strokeWidth="1.05" />
+        <path d="m3.2 3.2 3.1 3.1M17.8 17.8l3 3" strokeWidth="1.4" />
+        <path d="m19.7 4.3-15.4 15.4" strokeWidth="1.8" />
+        <path d="m19.7 4.3-3.1.8L4.3 17.4l1.6 1.6L18.2 6.7Z" fill="currentColor" fillOpacity=".08" strokeWidth="1.05" />
+        <path d="m20.8 3.2-3.1 3.1M6.2 17.8l-3 3" strokeWidth="1.4" />
+        <path d="m12 6.4 7.1 2.8v4.4c0 4.2-2.9 7.5-7.1 9-4.2-1.5-7.1-4.8-7.1-9V9.2Z" fill="currentColor" fillOpacity=".14" />
+        <path d="m12 6.4 7.1 2.8v4.4c0 4.2-2.9 7.5-7.1 9-4.2-1.5-7.1-4.8-7.1-9V9.2Z" />
+        <path d="m12 10 1.1 2.4 2.6.3-1.9 1.8.5 2.5-2.3-1.3-2.3 1.3.5-2.5-1.9-1.8 2.6-.3Z" fill="currentColor" strokeWidth="1" />
+      </>
+    ),
+    album: (
+      <>
+        <path d="M3.1 5.5c2.8-.8 5.8-.4 8.9 1.3v14c-3.1-1.7-6.1-2.1-8.9-1.2Z" fill="currentColor" fillOpacity=".1" />
+        <path d="M20.9 5.5c-2.8-.8-5.8-.4-8.9 1.3v14c3.1-1.7 6.1-2.1 8.9-1.2Z" fill="currentColor" fillOpacity=".1" />
+        <path d="M3.1 5.5c2.8-.8 5.8-.4 8.9 1.3v14c-3.1-1.7-6.1-2.1-8.9-1.2ZM20.9 5.5c-2.8-.8-5.8-.4-8.9 1.3v14c3.1-1.7 6.1-2.1 8.9-1.2ZM12 6.8v14" />
+        <path d="M5.8 9.3h4.1v5.1H5.8ZM14.1 9.3h4.1v5.1h-4.1Z" strokeWidth="1.15" />
+        <path d="M6.8 17h2.3m6 0h2.3" strokeWidth="1.1" opacity=".72" />
+      </>
+    ),
+    external: (
+      <>
+        <path d="M13.1 4.1h6.8v6.8M19.5 4.5l-8.4 8.4" strokeWidth="1.8" />
+        <path d="M18.1 13.1v5.3a1.7 1.7 0 0 1-1.7 1.7H5.6a1.7 1.7 0 0 1-1.7-1.7V7.6a1.7 1.7 0 0 1 1.7-1.7h5.3" />
+        <path d="M14.6 4.1h5.3v5.3" strokeWidth="1.25" opacity=".72" />
+      </>
+    ),
+    spark: (
+      <>
+        <path d="m12 2.1 1.4 4.2 4.2 1.4-4.2 1.4-1.4 4.2-1.4-4.2-4.2-1.4 4.2-1.4Z" fill="currentColor" fillOpacity=".16" />
+        <path d="m12 2.1 1.4 4.2 4.2 1.4-4.2 1.4-1.4 4.2-1.4-4.2-4.2-1.4 4.2-1.4ZM5.1 14.7l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8ZM18.5 13.7l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6Z" />
+      </>
+    ),
+    ball: (
+      <>
+        <circle cx="12" cy="12" r="7.4" fill="currentColor" fillOpacity=".1" />
+        <circle cx="12" cy="12" r="7.4" />
+        <path d="M5.7 8.2c2.1 1.1 3.9 1.3 5.4.6 1.6-.7 2.6-2.1 3.1-4.1M18.3 8.2c-2.1 1.1-3.9 1.3-5.4.6-1.6-.7-2.6-2.1-3.1-4.1M5.7 15.8c2.1-1.1 3.9-1.3 5.4-.6 1.6.7 2.6 2.1 3.1 4.1M18.3 15.8c-2.1-1.1-3.9-1.3-5.4-.6-1.6.7-2.6 2.1-3.1 4.1" strokeWidth="1.15" />
+        <path d="M12 4.6v14.8M4.6 12h14.8" strokeWidth="1.05" opacity=".62" />
+      </>
+    ),
+  };
+
+  return (
+    <GlyphSvg size={size} className={className}>
+      {art[name] || art.spark}
+    </GlyphSvg>
+  );
+}
+
+/** Colorful 88px court cut-ins for the playable Nen finale. */
+export function CourtSticker({ kind, className = "" }) {
+  const paper = "var(--paper)";
+  const ink = "var(--ink-900)";
+  const sun = "var(--sun)";
+  const sunHi = "var(--sun-hi)";
+  const sunDeep = "var(--sun-deep)";
+  const coral = "var(--coral)";
+  const coralDeep = "var(--coral-deep)";
+  const sea = "var(--sea)";
+  const seaHi = "var(--sea-hi)";
+  const leaf = "var(--leaf)";
+  const pink = "var(--pink)";
+  const pinkHi = "var(--pink-hi)";
+  const violet = "var(--violet)";
+  const violetHi = "var(--violet-hi)";
+  const sky = "var(--sky)";
+  const marks = {
+    serve: (
+      <>
+        <path d="M1.1 16.1c2.8-3.6 5.6-4.8 8.2-4.5" fill="none" stroke={seaHi} strokeWidth="1.9" />
+        <path d="M1.5 19.2c2.6-1.7 5.3-2.1 8-.9" fill="none" stroke={violetHi} strokeWidth="1.2" />
+        <path d="m2.1 10.5 2.7-1.6M5.8 6.8 5 4.3" stroke={pink} strokeWidth="1.25" />
+        <circle cx="15.5" cy="11.2" r="6.1" fill={sun} />
+        <path d="M10.2 8.1c2.2 1.1 3.8 2.8 4.7 5.2M12.3 5.6c2.9 1.3 4.9 3.6 5.7 6.4M11.1 13.2c1.8 1.9 4.1 2.8 6.8 2.6" fill="none" stroke={violet} strokeWidth="1.8" />
+        <path d="M18.7 7.1c1.1 1.2 1.8 2.6 2.1 4.3" fill="none" stroke={violetHi} strokeWidth="1.1" />
+        <path d="m20.3 4.5 1.1-2.2 1 2.2 1.5.4-1.5.7-1 2.1-1.1-2.1-1.4-.7Z" fill={sunHi} strokeWidth=".75" />
+        <path d="M13 7.4a2.2 2.2 0 0 1 2.3-1.1" fill="none" stroke={paper} strokeWidth="1.2" />
+      </>
+    ),
+    spike: (
+      <>
+        <path d="M9.4 21c-2.7-.8-4.2-2.7-4.2-5 0-1.8.8-3.3 2-4.6-.1 2 .8 3.3 2.1 3.8-.2-3.4 1.2-6.1 3.4-8.4.1 3.1 2.1 4.2 2.8 6.5 1.9-1.5 3.7-1.8 5.3-.4-1.5 1.2-2.1 2.9-1.6 4.8-1.6 2.4-4.1 3.4-7.2 3.3Z" fill={coral} />
+        <path d="M8.2 19.2c-1.2-1.6-1-3.2.4-4.7.7 1.5 1.5 2.2 2.4 2.4-.2-2.1.4-3.8 1.5-5.3.6 2 1.9 3 3.3 3.4.7 1.7.1 3.2-1.5 4.4-1.6 1.1-3.8 1-6.1-.2Z" fill={sunDeep} />
+        <circle cx="15" cy="10.8" r="5.3" fill={sunDeep} />
+        <path d="M10.8 8.8c2 1 3.3 2.3 4 4.2M13.3 6c2.1 1 3.7 2.7 4.3 4.8M11.1 12.6c1.5 1.5 3.4 2.2 5.7 2" fill="none" stroke={coralDeep} strokeWidth="1.45" />
+        <path d="M13.2 8.4a1.8 1.8 0 0 1 1.9-.9" fill="none" stroke={sunHi} strokeWidth="1.2" />
+        <path d="m21.1 6.8 1-2.5 1 2.5 1.1.5-1.1.5-1 2.5-1-2.5-1.1-.5ZM3.4 9.2 4 7.6l.7 1.6 1.5.5-1.5.5L4 11.8l-.6-1.6-1.5-.5Z" fill={sunHi} strokeWidth=".7" />
+      </>
+    ),
+    relay: (
+      <>
+        <circle cx="5.6" cy="12.2" r="4.8" fill={violet} fillOpacity=".2" stroke={violetHi} strokeWidth="1.1" />
+        <circle cx="18.4" cy="12.2" r="4.8" fill={sea} fillOpacity=".2" stroke={seaHi} strokeWidth="1.1" />
+        <path d="m4.1 7.5-.7-2.6 2.2 1.4 2.3-1.4-.8 2.7M15.9 7.5l-.8-2.6 2.3 1.4 2.2-1.4-.7 2.7" fill={violet} />
+        <path d="M3.6 10.1c.4-2 1.9-3 3.8-2.8 2.1.2 3.2 2.4 2.9 4.9-.3 2.7-1.9 4.5-4.2 4.5-2.2 0-3.1-2.1-2.5-6.6Z" fill={pink} />
+        <path d="M20.4 10.1c-.4-2-1.9-3-3.8-2.8-2.1.2-3.2 2.4-2.9 4.9.3 2.7 1.9 4.5 4.2 4.5 2.2 0 3.1-2.1 2.5-6.6Z" fill={leaf} />
+        <circle cx="4.9" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <circle cx="7.2" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <circle cx="16.8" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <circle cx="19.1" cy="11.1" r=".75" fill={ink} stroke="none" />
+        <path d="M5.1 14.1h1.8m12 0h-1.8" stroke={ink} strokeWidth=".85" />
+        <text x="5.9" y="15.2" textAnchor="middle" fontFamily="var(--font-num)" fontSize="4.5" fontWeight="700" fill={ink} stroke="none">1</text>
+        <text x="18.1" y="15.2" textAnchor="middle" fontFamily="var(--font-num)" fontSize="4.5" fontWeight="700" fill={ink} stroke="none">2</text>
+        <circle cx="12" cy="9.3" r="2.1" fill={sun} />
+        <path d="M10.2 9.3h3.6M12 7.5c.6.7.9 1.3.9 1.8s-.3 1.1-.9 1.8" fill="none" stroke={coral} strokeWidth=".8" />
+        <path d="M8.9 10.4c.9-.7 1.6-1 2.2-1.1m3.9 1.1c-.9-.7-1.6-1-2.2-1.1" fill="none" stroke={paper} strokeWidth="1" />
+      </>
+    ),
+    fusion: (
+      <>
+        <circle cx="6.8" cy="12" r="3.9" fill={violet} fillOpacity=".3" />
+        <circle cx="17.2" cy="12" r="3.9" fill={sea} fillOpacity=".3" />
+        <path d="M3.8 8.4c-1.3 1.1-1.9 2.3-1.9 3.6s.6 2.5 1.9 3.6M20.2 8.4c1.3 1.1 1.9 2.3 1.9 3.6s-.6 2.5-1.9 3.6" fill="none" stroke={violetHi} strokeWidth="1.2" />
+        <path d="m4.1 12 2.2-2.1v4.2ZM19.9 12l-2.2-2.1v4.2Z" fill={sunHi} strokeWidth=".65" />
+        <circle cx="12" cy="12" r="5.2" fill={coral} />
+        <path d="m12 7.1 1.2 3.2 3.2 1.2-3.2 1.2-1.2 3.2-1.2-3.2-3.2-1.2 3.2-1.2Z" fill={sunHi} strokeWidth=".8" />
+        <path d="M10.3 7.8c.5-.7 1.1-1.1 1.7-1.3m1.7 1.3c-.5-.7-1.1-1.1-1.7-1.3" fill="none" stroke={paper} strokeWidth="1.05" />
+        <path d="m12 2.2.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6Z" fill={pinkHi} strokeWidth=".55" />
+      </>
+    ),
+    return: (
+      <>
+        <path d="M3 17.8c3.1-5.4 7.2-8.8 11.9-9.8 3.3-.7 5.3.2 6.4 2.3" fill="none" stroke={sun} strokeWidth="2" />
+        <path d="m4.2 13.4-1.4 4.5 4.7-.6" fill={sun} strokeWidth=".85" />
+        <path d="M7.2 6.7c2.5-2.1 5.5-3.1 8.8-2.6" fill="none" stroke={pinkHi} strokeWidth="1.2" />
+        <circle cx="16" cy="10.1" r="4.8" fill={sun} />
+        <path d="M12.6 8.2c1.6.8 2.8 2 3.4 3.7M14.4 5.8c1.8.9 3.1 2.3 3.6 4.1M13 11.3c1.3 1.3 2.9 1.9 4.8 1.7" fill="none" stroke={coral} strokeWidth="1.25" />
+        <path d="M14.1 7.3a1.6 1.6 0 0 1 1.6-.7" fill="none" stroke={sunHi} strokeWidth="1.1" />
+        <path d="M20.1 16.4c-2.5 2-5.4 2.8-8.2 2.5" fill="none" stroke={sky} strokeWidth="1.35" />
+        <path d="m8.8 19.1-2.4.3 1.4-2" fill={sky} strokeWidth=".7" />
+      </>
+    ),
+  };
+
+  return (
+    <GlyphSvg size={88} className={"court-sticker " + className} stroke={ink} strokeWidth="1.1">
+      {marks[kind] || marks.serve}
+    </GlyphSvg>
+  );
+}

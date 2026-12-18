@@ -37,7 +37,7 @@ import Opening from "./components/Opening";
 import PoolDialog from "./components/PoolDialog";
 import BookStage from "./components/BookStage.tsx";
 import VersionGateDialog from "./components/VersionGateDialog.tsx";
-import { HelpSealGlyph } from "./components/IslandGlyphs";
+import { HelpSealGlyph, NenGlyph } from "./components/IslandGlyphs";
 import HelpPage from "../shared/ui/HelpPage.jsx";
 import ShopGuide from "./components/ShopGuide";
 import { shouldBlockLeave } from "./utils/leave-guard";
@@ -64,9 +64,11 @@ import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
 import DesignatedTrialModal from "./components/DesignatedTrialModal";
 import IslandMap from "./components/IslandMap";
+import { ARENA_SITE, BISKY_STORY } from "./domain/arena-encounters.js";
 import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
 import SeriesCompletionRewardStage from "./components/SeriesCompletionRewardStage";
+import DuelLootRevealStage from "./components/DuelLootRevealStage";
 import OpeningLedger from "./components/OpeningLedger";
 import RiskDiceStage, { getLiveDice } from "./components/RiskDiceStage";
 import { CardDetail } from "./components/Collection";
@@ -108,6 +110,7 @@ import { CardLanguageContext } from "./components/CardLanguagePicker";
 import { CardFrameProvider, useCardFrame } from "./card-frame";
 import { localizeCard, readCardLanguage, writeCardLanguage } from "./card-language";
 import { api, displayURL, getGameMode, requestKey, series, thumbURL } from "./game";
+import { initTelemetry } from "./telemetry/index.js";
 import {
   getOpeningAssetKey,
   getOpeningAssetUrls,
@@ -256,6 +259,9 @@ function Game({ fromTitle }) {
   openingRef.current = opening;
   const acknowledgedSeriesOpeningsRef = useRef(new Set());
   const [pendingSeriesRewards, setPendingSeriesRewards] = useState(null);
+  const [pendingDuelRewards, setPendingDuelRewards] = useState(null);
+  const queuedDuelRewardsRef = useRef(null);
+  const queuedDuelSeriesRef = useRef(null);
   const [recentBookCardIds, setRecentBookCardIds] = useState([]);
   const [bookFocusCardId, setBookFocusCardId] = useState(null);
   const prevOwnedBookRef = useRef({ userId: null, ids: null });
@@ -349,6 +355,7 @@ function Game({ fromTitle }) {
       acceptSession(s);
       setCollection(c.cards);
       setHistory(h.openings);
+      return s;
     }
   }, [acceptSession]);
 
@@ -889,14 +896,18 @@ function Game({ fromTitle }) {
   // Every response carries the fresh session + `coinDelta`; positive deltas
   // burst out of the element that produced them, in the same tick as the
   // balance. Battles/events/salvage can change copies: resync the collection.
-  const adventureCall = useCallback(async (route, body = {}, from = null, { quiet = false } = {}) => {
+  const adventureCall = useCallback(async (route, body = {}, from = null, { quiet = false, recover } = {}) => {
     setError("");
     let res;
     try {
       res = await api(route, { method: "POST", body });
     } catch (e) {
-      if (e.code === "SESSION_CHANGED" || e.status === 401 || e.status === 409) {
-        await refresh().catch(() => {});
+      if (recover || e.code === "SESSION_CHANGED" || e.status === 401 || e.status === 409) {
+        const fresh = await refresh().catch(() => null);
+        if (recover && fresh) {
+          const confirmed = recover(fresh);
+          if (confirmed) return confirmed;
+        }
       }
       // Callers with their own feedback (the workbench toast) skip the page banner.
       if (!quiet) setError(e.message);
@@ -905,7 +916,7 @@ function Game({ fromTitle }) {
     const delta = Math.round(Number(res?.coinDelta) || 0);
     if (res?.session) {
       // A background auth/me started before issuance must not restore the blank form.
-      if (route === "intro/register" || route.startsWith("trade/") || route.startsWith("map/")) syncSeq.current++;
+      if (route === "intro/register" || route.startsWith("trade/") || route.startsWith("map/") || route.startsWith("arena/")) syncSeq.current++;
       acceptSession(res.session);
       if (delta > 0) celebrateCoins({ amount: delta, from: coinSource(from) });
       if (delta < 0 && route.startsWith("map/")) playCoinSpend();
@@ -993,7 +1004,7 @@ function Game({ fromTitle }) {
   }, [growthExp, growthUid]);
 
   useEffect(() => {
-    if (growthShow || opening || tradeDialogOpen || pendingSeriesRewards || diceStageOpen || adventureStage) return;
+    if (growthShow || opening || tradeDialogOpen || pendingSeriesRewards || pendingDuelRewards || diceStageOpen || adventureStage) return;
     const { entries, fromPack } = growthPending.current;
     if (!entries.length) return;
     growthPending.current = { entries: [], fromPack: false };
@@ -1015,13 +1026,15 @@ function Game({ fromTitle }) {
       };
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [growthTick, growthShow, opening, tradeDialogOpen, pendingSeriesRewards, diceStageOpen, adventureStage]);
+  }, [growthTick, growthShow, opening, tradeDialogOpen, pendingSeriesRewards, pendingDuelRewards, diceStageOpen, adventureStage]);
   const closeGrowth = useCallback(() => setGrowthShow(null), []);
   const sessionRef = useRef(null);
   sessionRef.current = session;
   const openAdventureStage = useCallback((adv) => {
     setDuelBriefing(null);
-    if (adv?.battle) setAdventureStage({ type: "battle", view: adv.battle, key: "b" + Date.now() });
+    if (adv?.battle) setAdventureStage({
+      type: "battle", view: adv.battle, rhythm: Boolean(adv.rhythm || adv.battle.rhythm), key: "b" + Date.now(),
+    });
     else if (adv?.designatedTrial || adv?.pendingDesignatedTrial) {
       setAdventureStage({
         type: "trial",
@@ -1082,13 +1095,6 @@ function Game({ fromTitle }) {
         setTvPreview(null);
         setJourneyNotice(null);
         openAdventureStage({ event: res.event });
-      } else if (res?.battle) {
-        setTvPreview(null);
-        if (res.battle.tutorial) {
-          openAdventureStage({ battle: res.battle });
-        } else {
-          setDuelBriefing({ battle: res.battle, journey: res.journey || null });
-        }
       } else if (res?.journey) {
         setTvPreview(null);
         setJourneyNotice(res.journey);
@@ -1108,7 +1114,42 @@ function Game({ fromTitle }) {
     return res;
   }, [adventureCall, openAdventureStage]);
   const genieWish = useCallback((payload, from) => adventureCall("genie/wish", payload, from), [adventureCall]);
-  const battleAction = useCallback((payload, from) => adventureCall("battle/action", payload, from), [adventureCall]);
+  const battleAction = useCallback(
+    async (payload, from, options) => {
+      const res = await adventureCall("battle/action", payload, from, options);
+      if (res?.ended && res?.outcome) {
+        const duelLoot =
+          Array.isArray(res.outcome.newCards) && res.outcome.newCards.length > 0
+            ? {
+                id: `duel-loot-${Date.now()}`,
+                npcName: res.outcome.npcName || "",
+                totalStolen: Array.isArray(res.outcome.cards)
+                  ? res.outcome.cards.length
+                  : res.outcome.newCards.length,
+                cards: res.outcome.newCards,
+              }
+            : null;
+        const duelSeries =
+          Array.isArray(res.seriesCompletionRewards) && res.seriesCompletionRewards.length > 0
+            ? {
+                openingId: `duel-series-${Date.now()}`,
+                rewards: res.seriesCompletionRewards,
+              }
+            : null;
+        if (adventureStage?.type === "battle") {
+          if (duelLoot) queuedDuelRewardsRef.current = duelLoot;
+          if (duelSeries) queuedDuelSeriesRef.current = duelSeries;
+        } else if (duelLoot) {
+          if (duelSeries) queuedDuelSeriesRef.current = duelSeries;
+          setPendingDuelRewards(duelLoot);
+        } else if (duelSeries) {
+          setPendingSeriesRewards(duelSeries);
+        }
+      }
+      return res;
+    },
+    [adventureCall, adventureStage?.type],
+  );
   const selectDuelPreset = useCallback((presetId) => adventureCall("battle/preset", { presetId }), [adventureCall]);
   const chooseEvent = useCallback(
     (choiceId, from, targetCardId = null) =>
@@ -1119,6 +1160,19 @@ function Game({ fromTitle }) {
     (route, body, from = null) => adventureCall(route, { ...body, expectedUserId: session?.user?.id }, from, { quiet: true }),
     [adventureCall, session?.user?.id],
   );
+  const openArena = useCallback(() => {
+    if (!sessionRef.current?.adventure?.islandMap?.sites.some((s) => s.id === ARENA_SITE && s.discovered)) return;
+    setAdventureStage({ type: "arena", key: "a" + Date.now() });
+  }, []);
+  const showDuel = useCallback((battle) => {
+    if (!battle) return;
+    if (!battle.tutorial && battle.canSwitchPreset) setDuelBriefing({ battle, journey: null });
+    else openAdventureStage({ battle });
+  }, [openAdventureStage]);
+  const acceptArenaDuel = useCallback(async (npcId) => {
+    const res = await mapCall("arena/accept", { npcId });
+    showDuel(res?.battle);
+  }, [mapCall, showDuel]);
   const startRpsMatch = useCallback(
     (retry, stage = null) =>
       mapCall("map/rps-start", { ...(retry || {}), ...(stage != null ? { stage } : {}) }),
@@ -1163,29 +1217,29 @@ function Game({ fromTitle }) {
   }, [adventureCall]);
   const dismissBattleStage = useCallback(() => {
     setAdventureStage(null);
-  }, []);
-  const closeEventStage = useCallback(() => {
-    // An event can end by starting a duel: let the player pick their duel page first if Turn 1 hasn't started.
-    const adv = sessionRef.current?.adventure;
-    if (adv?.battle) {
-      if (!adv.battle.tutorial && adv.battle.canSwitchPreset) {
-        setAdventureStage(null);
-        setDuelBriefing({ battle: adv.battle, journey: null });
-      } else {
-        openAdventureStage({ battle: adv.battle });
-      }
-    } else {
-      setAdventureStage(null);
+    const duelLoot = queuedDuelRewardsRef.current;
+    if (duelLoot) {
+      queuedDuelRewardsRef.current = null;
+      setPendingDuelRewards(duelLoot);
+      return;
     }
-  }, [openAdventureStage]);
-  const resumeAdventure = useCallback(() => {
+    const duelSeries = queuedDuelSeriesRef.current;
+    if (duelSeries) {
+      queuedDuelSeriesRef.current = null;
+      setPendingSeriesRewards(duelSeries);
+    }
+  }, []);
+  // Closing a story always returns to the island. An accepted invitation may
+  // still be waiting on the map and must not take over the journey strip.
+  const closeEventStage = useCallback(() => setAdventureStage(null), []);
+  const resumeJourney = useCallback(() => {
     playClick();
     const adv = sessionRef.current?.adventure;
     if (adv?.pendingDesignatedTrial) {
       openAdventureStage({ designatedTrial: adv.pendingDesignatedTrial });
       return;
     }
-    if (adv?.pendingEventPreview && !adv?.battle && !adv?.event) {
+    if (adv?.pendingEventPreview && !adv?.event) {
       const p = adv.pendingEventPreview;
       setTvPreview({
         kind: "tv_preview",
@@ -1196,11 +1250,7 @@ function Game({ fromTitle }) {
       });
       return;
     }
-    if (adv?.battle && !adv.battle.tutorial && adv.battle.canSwitchPreset) {
-      setDuelBriefing({ battle: adv.battle, journey: null });
-      return;
-    }
-    openAdventureStage(adv);
+    if (adv?.event) openAdventureStage({ event: adv.event });
   }, [openAdventureStage]);
   const severCard = useCallback((cardId, on) => adventureCall("book/sever", { cardId, on }), [adventureCall]);
   const salvageDuplicates = useCallback((payload, from) => adventureCall("relics/salvage", payload, from), [adventureCall]);
@@ -1384,6 +1434,7 @@ function Game({ fromTitle }) {
       const nextPage = target;
       if (nextPage !== "book" && nextPage !== "album") lastNonBookPage.current = nextPage;
       if (nextPage !== "shop") setCounterFocus(null);
+      if (nextPage !== "map") setMapFocusSiteId(null);
       setPage(nextPage);
       setModal(null);
       setDetail(null);
@@ -1574,7 +1625,8 @@ function Game({ fromTitle }) {
   }, [hasProgress, init]);
 
   // Background art download (no decoding): build-listed assets first, then
-  // the cards this player owns. Paused for the whole pack opening.
+  // the cards this player owns. Foreground artwork takes priority while
+  // opening packs, exploring the map or loading a match.
   const prefetchSeeded = useRef(false);
   useEffect(() => {
     if (!import.meta.env.PROD || init !== "ready" || prefetchSeeded.current) return;
@@ -1590,10 +1642,12 @@ function Game({ fromTitle }) {
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [init]);
+  const pauseArtPrefetch = init !== "ready" || Boolean(opening) || page === "map" ||
+    adventureStage?.type === "arena" || adventureStage?.type === "battle";
   useEffect(() => {
-    if (init !== "ready" || opening) artPrefetcher.pause();
+    if (pauseArtPrefetch) artPrefetcher.pause();
     else artPrefetcher.resume();
-  }, [init, opening]);
+  }, [pauseArtPrefetch]);
 
   // Announcements: shown once per edition after the player has started
   // (never over the first free pack, an opening or another dialog).
@@ -1737,16 +1791,16 @@ function Game({ fromTitle }) {
     if (pack) buy(pack, 0);
   };
   // "Something to do here" signals for the tab bar / journey strip.
-  const activeTrip = adventure?.battle
-    ? { kind: "battle", title: tx(adventure.battle.name || adventure.battle.npcName || "") }
-    : adventure?.pendingDesignatedTrial
-      ? { kind: "trial", title: tx(adventure.pendingDesignatedTrial.rumorTitle || "") }
-      : adventure?.event
-        ? { kind: "event", title: tx(adventure.event.title || "") }
-        : adventure?.pendingEventPreview
-          ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
-          : null;
-  const journeyReady = Boolean(adventure?.eventGauge?.ready) && !activeTrip;
+  // Even a pre-update duel can wait in the spell bag or on the map. The journey
+  // bar always belongs to stories, first-discovery trials, and paused TV previews.
+  const activeTrip = adventure?.pendingDesignatedTrial
+    ? { kind: "trial", title: tx(adventure.pendingDesignatedTrial.rumorTitle || "") }
+    : adventure?.event
+      ? { kind: "event", title: tx(adventure.event.title || "") }
+      : adventure?.pendingEventPreview
+        ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
+        : null;
+  const journeyReady = Boolean(adventure?.eventGauge?.ready || adventure?.eventGauge?.nextMainStoryId === BISKY_STORY) && !activeTrip;
   const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
     (sum, [id, n]) => sum + (packsById.has(id) && id !== "stereo_art" && !(id === "full_art" && fullArtRemaining === 0) ? Math.max(0, Number(n) || 0) : 0),
     0,
@@ -1830,6 +1884,7 @@ function Game({ fromTitle }) {
     backupMeta?.rarePullsSinceBackup > 0 &&
     (!backupMeta.lastBackupAt || Date.now() - Date.parse(backupMeta.lastBackupAt) > 24 * 60 * 60 * 1000),
   );
+  const arenaUnlocked = adventure?.islandMap?.sites?.some((site) => site.id === ARENA_SITE && site.discovered);
   const mapUnlocked = Boolean(adventure?.islandMap?.unlocked || session?.bookState?.islandMap?.unlocked);
   const mapHasUnbeaten = Boolean(
     Array.isArray(adventure?.islandMap?.sites)
@@ -1879,7 +1934,7 @@ function Game({ fromTitle }) {
     );
   }
 
-  const stageOverlayOpen = Boolean(opening || pendingSeriesRewards || adventureStage || diceStageOpen || modal || detail);
+  const stageOverlayOpen = Boolean(opening || pendingSeriesRewards || pendingDuelRewards || adventureStage || diceStageOpen || modal || detail);
   const ambientPaused = Boolean(stageOverlayOpen || page === "book" || page === "album");
 
   return (
@@ -2058,7 +2113,7 @@ function Game({ fromTitle }) {
                     busy={triggeringJourney || Boolean(busy)}
                     activeTrip={activeTrip}
                     onTrigger={triggerJourney}
-                    onResume={resumeAdventure}
+                    onResume={resumeJourney}
                   />
                 </section>
               )}
@@ -2177,7 +2232,7 @@ function Game({ fromTitle }) {
                   busy={Boolean(busy) || Boolean(adventureStage)}
                   onCast={castSpell}
                   onWish={genieWish}
-                  onResume={resumeAdventure}
+                  onResume={() => showDuel(adventure?.battle)}
                   onInspectCard={showDetail}
                 />
               )}
@@ -2188,6 +2243,14 @@ function Game({ fromTitle }) {
             <IslandMap
               islandMap={adventure?.islandMap}
               discoveredTrials={adventure?.discoveredTrials}
+              nenArena={adventure?.nenArena}
+              onOpenArena={openArena}
+              arenaDuels={adventure?.arenaDuels}
+              duelGate={adventure?.event ? { allowed: false, reason: t("请先完成当前奇遇。") } : adventure?.duelGate}
+              arenaBusy={Boolean(busy)}
+              arenaBattle={adventure?.battle}
+              onResumeDuel={() => showDuel(adventure?.battle)}
+              onAcceptDuel={acceptArenaDuel}
               now={now}
               byId={byId}
               coins={displayedCoins}
@@ -2348,7 +2411,34 @@ function Game({ fromTitle }) {
         )}
 
         {/* Heist Duel / Slay-the-Spire-style event */}
-        {adventureStage?.type === "battle" && !opening && (
+        {adventureStage?.type === "arena" && arenaUnlocked && !opening && (
+          <React.Suspense fallback={<main className="loading" role="status">{t("正在准备念力修行…")}</main>}>
+            <RhythmDuelStage
+              key={adventureStage.key}
+              profile={adventure?.nenArena}
+              match={session?.bookState?.nenArena?.match}
+              onArena={mapCall}
+              onClose={() => setAdventureStage(null)}
+              initialMuted={muted || musicMuted}
+            />
+          </React.Suspense>
+        )}
+        {adventureStage?.type === "battle" && adventureStage.rhythm && !opening && (
+          <React.Suspense fallback={<main className="loading" role="status">{t("正在准备节奏对决…")}</main>}>
+            <RhythmDuelStage
+              key={adventureStage.key}
+              battle={adventure?.battle || adventureStage.view}
+              profile={adventure?.nenArena}
+              match={session?.bookState?.nenArena?.match}
+              onArena={mapCall}
+              byId={byId}
+              onAction={battleAction}
+              onClose={dismissBattleStage}
+              initialMuted={muted || musicMuted}
+            />
+          </React.Suspense>
+        )}
+        {adventureStage?.type === "battle" && !adventureStage.rhythm && !opening && (
           <BattleStage
             key={adventureStage.key}
             battle={adventure?.battle || adventureStage.view}
@@ -2383,8 +2473,30 @@ function Game({ fromTitle }) {
           />
         )}
 
+        {/* Post-duel pack-style reveal for newly stolen (previously unowned) cards */}
+        {pendingDuelRewards && !opening && !adventureStage && (
+          <DuelLootRevealStage
+            key={pendingDuelRewards.id}
+            cards={pendingDuelRewards.cards}
+            npcName={pendingDuelRewards.npcName}
+            totalStolen={pendingDuelRewards.totalStolen}
+            byId={byId}
+            inspecting={Boolean(detail)}
+            onInspect={showDetail}
+            onOpenBookCard={(cardId) => openBookPage(cardId)}
+            onClose={() => {
+              setPendingDuelRewards(null);
+              const duelSeries = queuedDuelSeriesRef.current;
+              if (duelSeries) {
+                queuedDuelSeriesRef.current = null;
+                setPendingSeriesRewards(duelSeries);
+              }
+            }}
+          />
+        )}
+
         {/* Series completion reward page (fallback when player skips Opening early) */}
-        {pendingSeriesRewards && !opening && (
+        {pendingSeriesRewards && !pendingDuelRewards && !opening && (
           <SeriesCompletionRewardStage
             key={pendingSeriesRewards.openingId}
             rewards={pendingSeriesRewards.rewards}
@@ -2396,7 +2508,7 @@ function Game({ fromTitle }) {
         )}
 
         {/* Pack ladder: a lock just broke → ceremony + the gifted free pack */}
-        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !opening && !pendingSeriesRewards && !adventureStage && !diceStageOpen && (
+        {unlockEntries.length > 0 && init === "ready" && page === "shop" && !opening && !pendingSeriesRewards && !pendingDuelRewards && !adventureStage && !diceStageOpen && (
           <PackUnlockBanner entries={unlockEntries} onOpenNow={openUnlockedPack} onLater={dismissUnlock} />
         )}
 
@@ -2540,6 +2652,23 @@ function Game({ fromTitle }) {
                     </div>
                   </div>
 
+                  {arenaUnlocked && liveBattle?.canSwitchPreset && (
+                    <button
+                      type="button"
+                      className="gi-brief-rhythm"
+                      disabled={switchingPreset}
+                      onClick={() => {
+                        playClick();
+                        openAdventureStage({ battle: liveBattle, rhythm: true });
+                      }}
+                    >
+                      <NenGlyph name="music" size={24} />
+                      <span>
+                        <b>{t("节奏迎战")}</b>
+                        <small>{t("跟拍接招，成功就能出一张牌。可先和比斯吉对练。")}</small>
+                      </span>
+                    </button>
+                  )}
                   <div className="gi-brief-actions">
                     {(hasAccompany || hasCloak) && (
                       <button
@@ -2792,6 +2921,7 @@ function Game({ fromTitle }) {
   );
 }
 
+const RhythmDuelStage = React.lazy(() => import("./components/duel/RhythmDuelStage.jsx"));
 const FrameDebug = React.lazy(() => import("./components/FrameDebug"));
 const DuelDebug = React.lazy(() => import("./components/DuelDebug"));
 
@@ -2851,6 +2981,7 @@ async function mount() {
       return;
     }
   }
+  initTelemetry();
   createRoot(document.getElementById("root")).render(<AppEntry />);
 }
 void mount();

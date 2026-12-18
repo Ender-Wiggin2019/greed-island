@@ -10,6 +10,9 @@ import {
   stateEdition,
   summarizeLocalState,
 } from "./save-archive.js";
+import { sha256Hex } from "./crypto-seal.js";
+import { summarizeProgress } from "./memory-code.js";
+import { basePagesFor } from "../book-engine.js";
 import {
   LEGACY_V1_SCOPE,
   V2_LOCAL_SCOPE,
@@ -2020,6 +2023,82 @@ export function createLocalGameApi({
     read: readStatus(),
     write: typeof store.lastWriteStatus === "function" ? store.lastWriteStatus() : null,
   });
+
+  /** Read-only snapshot for silent cloud backup & telemetry. NEVER writes or creates a profile. */
+  call.snapshotForTelemetry = async () => {
+    const { state } = await loadState();
+    if (!state) return null;
+    const profile = activeProfile(state);
+    if (!profile) return null;
+    const timestamp = nowMs(now);
+    const meta = profileMilestoneMeta(profile);
+    const book = profile.bookState && typeof profile.bookState === "object" ? profile.bookState : null;
+    const progress = summarizeProgress({
+      username: profile.username ?? null,
+      coins: profile.coins ?? 0,
+      luck: profile.luck ?? 0,
+      starterClaimed: Boolean(profile.starterClaimed),
+      collection: profile.collection ?? {},
+      bookState: book,
+      fullProgress: true,
+    });
+    const rawDeck = Array.isArray(book?.deck) ? book.deck : [];
+    const bookDeck = rawDeck
+      .map((entry) => (typeof entry === "string" ? entry : entry?.cardId ?? entry?.id ?? null))
+      .filter(Boolean)
+      .map(String)
+      .slice(0, 24);
+    const im = book?.islandMap && typeof book.islandMap === "object" ? book.islandMap : null;
+    let mapClearedCount = 0;
+    if (im) {
+      if (Number(im.rps?.clearedStage || 0) > 0) mapClearedCount += 1;
+      if (im.minigames && typeof im.minigames === "object") {
+        for (const m of Object.values(im.minigames)) {
+          if (Number(m?.clearedStage || 0) > 0) mapClearedCount += 1;
+        }
+      }
+    }
+    const dtRecs = book?.designatedTrials?.records && typeof book.designatedTrials.records === "object"
+      ? Object.values(book.designatedTrials.records)
+      : [];
+    const trialsClearedCount = dtRecs.filter((r) => Number(r?.clearedStage || 0) > 0).length;
+    const tutorialStep = book?.tutorial?.done
+      ? "done"
+      : (typeof book?.tutorial?.step === "string" && book.tutorial.step ? book.tutorial.step : (progress.uniqueCards > 0 ? "done" : "open"));
+    const memoryCode = buildMemoryCodeFromLocalState(stateForMemoryCode(state, timestamp), timestamp);
+    return {
+      profileId: String(profile.id || "default"),
+      revision: Number.isSafeInteger(state.revision) ? state.revision : 0,
+      format: "gi2",
+      memoryCode,
+      sha256: sha256Hex(memoryCode),
+      summary: {
+        passName: book?.islandPass?.name || profile.username || null,
+        passPortrait: book?.islandPass?.portrait || null,
+        revision: Number.isSafeInteger(state.revision) ? state.revision : 0,
+        coins: progress.coins,
+        luck: progress.luck,
+        uniqueCards: progress.uniqueCards,
+        altCards: progress.altCards,
+        stereoCards: progress.stereoCards ?? 0,
+        totalCopies: progress.totalCopies,
+        paidPacksCount: meta.paidPacksCount,
+        totalOpenings: Array.isArray(profile.openings) ? profile.openings.length : 0,
+        bookPages: basePagesFor(progress.uniqueCards),
+        bookDeck,
+        tutorialStep,
+        unlockedPacksCount: progress.unlockedPacksCount ?? 0,
+        mapClearedCount,
+        trialsClearedCount,
+        legacyJoined: Boolean(profile.legacyJoin),
+      },
+      meta: {
+        storyChapters: progress.storyChapters ?? 0,
+        gmUnlockedCount: progress.gmUnlockedCount ?? 0,
+        starterClaimed: Boolean(profile.starterClaimed),
+      },
+    };
+  };
 
   return call;
 }

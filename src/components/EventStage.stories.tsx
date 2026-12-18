@@ -1,6 +1,10 @@
 import React from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import EventStage from "./EventStage";
+import IslandMap from "./IslandMap";
+import RhythmDuelStage from "./duel/RhythmDuelStage.jsx";
+import { buildIslandMapView } from "../domain/island-map.ts";
+import { arenaAction, arenaProfile, normalizeArenaState } from "../domain/nen-session.js";
 import { useCoinPurse } from "./CoinFxLayer";
 import { CARD_CATALOG_BY_ID } from "../domain/cards-catalog.ts";
 import { celebrateCoins } from "../utils/coin-fx.js";
@@ -90,17 +94,50 @@ function createStoryCtx(mode: "canon" | "starter" = "canon", overrides: Partial<
   };
 }
 
+// The story and its map share an isolated Book! record. The hand-off is
+// interactive and can be repeated without touching a player's real save.
+function TrialMap({ ctx, reset }: { ctx: JourneyEventCtx; reset: () => void }) {
+  const [training, setTraining] = React.useState(false);
+  const { bookState, owned } = ctx;
+  const profile = arenaProfile(bookState, owned);
+  return (
+    <div style={{ padding: 16 }}>
+      <button type="button" className="gi-btn" onClick={reset}>重看初遇</button>
+      <IslandMap
+        islandMap={buildIslandMapView(bookState.islandMap, { ownedCardIds: owned })}
+        initialSiteId="nen_arena"
+        byId={CARD_CATALOG_BY_ID}
+        nenArena={profile}
+        onOpenArena={() => setTraining(true)}
+        onOpenShop={reset}
+      />
+      {training && (
+        <RhythmDuelStage
+          profile={profile}
+          match={normalizeArenaState(bookState.nenArena).match}
+          onArena={async (route: string, input: object) =>
+            arenaAction(bookState, route, input, { now: Date.now(), random: ctx.random, owned })}
+          onClose={() => setTraining(false)}
+          initialMuted
+        />
+      )}
+    </div>
+  );
+}
+
 function InteractiveDemo({
   eventId,
   storyId,
   nature = "fortune",
   mode = "canon",
+  mapSiteId,
   onCloseOverride,
 }: {
   eventId?: string;
   storyId?: string;
   nature?: "fortune" | "negative" | "story";
   mode?: "canon" | "starter";
+  mapSiteId?: string;
   onCloseOverride?: () => void;
 }) {
   const buildSession = React.useCallback(() => {
@@ -109,9 +146,10 @@ function InteractiveDemo({
       const story = MAIN_STORY_EVENTS.find((m) => m.id === storyId) || MAIN_STORY_EVENTS[0];
       startJourneyStoryEvent(ctx.bookState, {
         nature: "story",
+        eventId,
         storyId: story.id,
         storyCoreReward: {
-          coinsDelta: story.rewardCoins || 25,
+          coinsDelta: story.rewardCoins ?? 25,
           freePacks: story.rewardFreePack ? { [story.rewardFreePack]: 1 } : {},
           unlockedPackId: story.unlockPackId,
           unlockPages: story.unlockPages ?? null,
@@ -140,6 +178,7 @@ function InteractiveDemo({
   const displayedCoins = Math.max(0, coins - heldCoins);
   const [closed, setClosed] = React.useState(false);
   const [mapJumpToast, setMapJumpToast] = React.useState(false);
+  const [unlockedSiteId, setUnlockedSiteId] = React.useState<string | null>(null);
 
   const reset = React.useCallback(() => {
     const ctx = buildSession();
@@ -148,7 +187,10 @@ function InteractiveDemo({
     setCoins(ctx.coins);
     setClosed(false);
     setMapJumpToast(false);
+    setUnlockedSiteId(null);
   }, [buildSession]);
+
+  if (mapJumpToast && unlockedSiteId === "nen_arena") return <TrialMap ctx={ctxRef.current!} reset={reset} />;
 
   if (closed || !ev) {
     return (
@@ -156,6 +198,8 @@ function InteractiveDemo({
         <p style={{ marginBottom: 14 }}>
           {mapJumpToast
             ? "已点击前往「地图」——可在 Storybook 左侧 V7 World / IslandMapAndRps 中直接验收地图页与猜拳大会！"
+            : unlockedSiteId && unlockedSiteId === mapSiteId
+              ? "会面结束，地图已解锁对应地点。"
             : "事件已结束，点击重置再次预览。"}
         </p>
         <button type="button" className="gi-btn" onClick={reset}>
@@ -173,6 +217,7 @@ function InteractiveDemo({
       onChoose={async (choiceId: string, from: Element | DOMRect | { x: number; y: number } | null, targetCardId?: string | null) => {
         const ctx = ctxRef.current!;
         const res = resolveJourneyEventChoice(ctx.bookState, { choiceId, targetCardId }, ctx);
+        if (res.outcome.unlockedSiteId) setUnlockedSiteId(res.outcome.unlockedSiteId);
         const coinDelta = Math.round(Number(res.outcome.delta.coins) || 0);
         ctx.coins = Math.max(0, ctx.coins + coinDelta);
         setCoins(ctx.coins);
@@ -196,6 +241,7 @@ function InteractiveDemo({
 }
 
 const STORY_CARD_IDS: Readonly<Record<string, string>> = {
+  story_bisky_trial: "085",
   story_02_wilds_forest: "050",
   story_03_spell_shop: "1015",
   story_04_dorias_dice: "025",
@@ -209,8 +255,8 @@ const STORY_CARD_IDS: Readonly<Record<string, string>> = {
 };
 
 const TIER_FILTERS = [
-  { id: "all", label: "全部 35 个" },
-  { id: "story", label: "主线篇章 · 10 章" },
+  { id: "all", label: "全部 38 个" },
+  { id: "story", label: "主线篇章 · 12 章" },
   { id: "rare", label: "地图小游戏事件 · 4" },
   { id: "legendary", label: "传说神域" },
   { id: "common", label: "岛屿奇遇" },
@@ -247,7 +293,7 @@ function AllEventsExplorer() {
           <div>
             <span className="gi-eyebrow">GREED ISLAND V7 · FULL EVENT CATALOG</span>
             <h1 style={{ margin: "4px 0 0", fontFamily: "var(--font-display)", fontSize: 30, color: "var(--cream)" }}>
-              全量旅途事件验收台（25 奇遇 + 10 主线）
+              全量旅途事件验收台（26 奇遇 + 12 主线）
             </h1>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -411,8 +457,21 @@ const meta: Meta<typeof EventStage> = {
 export default meta;
 type Story = StoryObj<typeof EventStage>;
 
-export const All33EventsGallery: Story = {
+export const All38EventsGallery: Story = {
   render: () => <AllEventsExplorer />,
+};
+
+export const BiskyTrialIntro: Story = {
+  name: "比斯吉的试炼 · 初次会面",
+  render: () => (
+    <InteractiveDemo
+      eventId="story_bisky_trial"
+      storyId="story_bisky_trial"
+      nature="story"
+      mode="starter"
+      mapSiteId="nen_arena"
+    />
+  ),
 };
 
 export const AntokibaRpsInvite: Story = {

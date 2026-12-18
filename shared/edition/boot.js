@@ -48,6 +48,30 @@ function switchGame(request) {
 }
 
 function pause(message, cards) {
+  try {
+    if (typeof navigator?.sendBeacon === "function") {
+      const did = read("gi:t:did") || "d_boot_unknown";
+      const payload = JSON.stringify({
+        v: 1,
+        deviceId: did,
+        profileId: "boot",
+        edition: "v2",
+        sessionId: "s_boot",
+        clientMeta: { lang: bootLocale().lang, storageHealth: "tampered" },
+        events: [{
+          type: "storage",
+          action: "boot_paused",
+          ts: Date.now(),
+          data: {
+            message: String(message || "").slice(0, 180),
+            v1Kind: cards?.v1?.kind ?? null,
+            v2Kind: cards?.v2?.kind ?? null,
+          },
+        }],
+      });
+      navigator.sendBeacon("/api/t/beacon", new Blob([payload], { type: "text/plain;charset=UTF-8" }));
+    }
+  } catch { /* silent */ }
   const { copy } = bootLocale();
   const root = document.getElementById("root");
   root.removeAttribute("data-gi-launcher");

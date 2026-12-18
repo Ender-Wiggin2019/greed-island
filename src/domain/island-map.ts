@@ -29,7 +29,7 @@ export type MapMinigameSiteId =
   | "dorias_casino"
   | "limeiro_quiz";
 
-export type DiscoverableMapSiteId = MapMinigameSiteId | "antokiba_trade";
+export type DiscoverableMapSiteId = MapMinigameSiteId | "antokiba_trade" | "nen_arena";
 export type IslandMapSiteId = DiscoverableMapSiteId | "masadora_shop";
 
 export interface RpsHandMeta {
@@ -212,6 +212,7 @@ export const RARE_EVENT_TO_MAP_SITE: Readonly<Record<string, DiscoverableMapSite
   dorias_triple_dice: "dorias_casino",
   ruler_banquet: "limeiro_quiz",
   antokiba_trade_invite: "antokiba_trade",
+  story_bisky_trial: "nen_arena",
 });
 
 export const MAP_MINIGAME_SITE_IDS: readonly MapMinigameSiteId[] = Object.freeze([
@@ -346,6 +347,31 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     actionLabel: "登殿参加支配者问答",
     accent: "pink",
     canonNote: "云海之上的白石殿堂只向真正熟悉贪婪之岛的旅人敞开，连过考官五问便能见证传说中的终极礼遇。",
+  },
+  {
+    id: "nen_arena",
+    name: "岩石荒地战斗场",
+    region: "岩石荒地",
+    subtitle: "比斯吉的试炼 · 自由对练",
+    description: "比斯吉在石柱间圈出一块空地。来这里温习三课，或找旅途中结识的对手切磋。",
+    artCardId: "085",
+    artAsset: "/art/intro/bisky.webp",
+    xPct: 46,
+    yPct: 81,
+    status: "portal",
+    minigameKind: null,
+    unlockEventId: "story_bisky_trial",
+    unlockEventTitle: "比斯吉的试炼",
+    achievementId: null,
+    achievementLabel: null,
+    rewardCardId: null,
+    rewardStereo: false,
+    rewardMapExclusive: false,
+    rewardSummary: "初次通过每一课，解锁修行装备与卡页",
+    badgeLabel: "战斗场",
+    actionLabel: "进入战斗场",
+    accent: "sky",
+    canonNote: "「原石要一点点打磨。今天没空？下回来，我还在这里。」",
   },
   {
     id: "masadora_shop",
@@ -1374,6 +1400,7 @@ export function reconcileIslandMapGate(
     }
     if (keep) keptSites.push(sid);
   }
+  if (doneStories.has("story_bisky_trial") && state.unlockedSites.includes("nen_arena")) keptSites.push("nen_arena");
   if ((state.unlockedSites.includes("antokiba_trade") || hasTradeShopHistory) && keptSites.length > 0) {
     keptSites.push("antokiba_trade");
   }

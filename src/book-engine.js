@@ -21,6 +21,7 @@
  *    pays a Book! coin return any more.
  * ============================================================================ */
 
+import { normalizeArenaState } from "./domain/nen-session.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 import { normalizeEconomy, payReturn } from "./domain/economy.ts";
 import { islandPass } from "./island-pass.js";
@@ -680,7 +681,7 @@ const EX = {
   "081": { name: "星环", text: "每张出战卡倍率 +0.1", per: { by: "deckCard", mult: 0.1 } },
   "082": { name: "天罚", text: "被偷时反劈 1 张", battle: { counterOnSteal: true } },
   "083": { name: "真实", text: "进攻无视防壁暗幕", battle: { ignoreWall: true } },
-  "084": { name: "圣骑", text: "防壁变反射，负面反转", paladin: true, luckFloor: 5, growth: true, lv: { luckFloor: [5, 8, 10, 13, 16] }, battle: { wallToReflect: true } },
+  "084": { name: "圣骑", text: "防壁变反射，负面反转 · 气+1", paladin: true, luckFloor: 5, growth: true, lv: { luckFloor: [5, 8, 10, 13, 16] }, battle: { wallToReflect: true } },
   "085": { name: "替身", text: (s) => `对决自动挡 ${s.autoBlock} 击`, autoBlock: 1, glassSafe: true, growth: true, lv: { autoBlock: [1, 1, 2, 2, 2] } },
   "086": { name: "挫折", text: "对决射出「离开」之箭" },
   "087": { name: "信念", text: "免大凶与传送", diceShield: "void", battle: { immuneTeleport: true } },
@@ -691,7 +692,7 @@ const EX = {
   "092": { name: "影武", text: "复制首格专属", copy: "first", battle: { firstRobImmune: true } },
   "093": { name: "图鉴", text: (s) => `按图鉴升阶，底金 +${s.base}`, base: 6, growth: true, lv: { base: [6, 12, 20, 30, 42] } },
   "094": { name: "盗取", text: (s) => (s.stealCount > 1 ? "一次偷 2 张高阶卡" : "偷卡优先高阶"), stealCount: 1, growth: true, lv: { stealCount: [1, 2] }, battle: { stealPriorityRare: true } },
-  "095": { name: "斗篷", text: "首格开库 ×1.5", when: { if: "first", xmult: 1.5 }, battle: { hideStart: true, alwaysFlee: true } },
+  "095": { name: "斗篷", text: "首格开库×1.5，第5招回气", when: { if: "first", xmult: 1.5 }, battle: { hideStart: true, alwaysFlee: true } },
   "096": { name: "千里眼", text: "开局免费透视", battle: { revealCards: 2, peekSpellAfter: true } },
   "097": { name: "复刻", text: "借右邻词条 +1 阶", mirror: "right", mirrorBoost: 1 },
   "098": { name: "银盆", text: (s) => `重复卡存银 +${byLevel(VAULT_DEFS["098"].onDupByLevel, s.level)}`, vault: true, growth: true },
@@ -816,7 +817,7 @@ const BATTLE_LABEL = {
   curseTransfer: () => "对决负面效果转嫁给 NPC",
   counterOnSteal: () => "被偷时反劈 NPC 1 张卡",
   ignoreWall: () => "进攻无视防壁与暗幕",
-  wallToReflect: () => "防壁 / 城门升级为反射",
+  wallToReflect: () => "防壁 / 城门升级为反射。节奏对决念气上限 +1（3→4）",
   dropLootOnFlee: () => "逃跑时震落 NPC 1 件战利品",
   immuneTeleport: () => "免疫破坏与传送",
   startStun: () => "对决开局震晕 NPC 1 回合",
@@ -824,7 +825,7 @@ const BATTLE_LABEL = {
   doubleCast: () => "邻接汽油时对决每回合可连打 2 张咒语",
   firstRobImmune: () => "对决免首次被反抢",
   stealPriorityRare: () => "偷卡优先高阶",
-  hideStart: () => "对决开局自带暗幕",
+  hideStart: () => "对决开局自带暗幕。节奏对决每段第 5 招前额外回 1 格念气（每段限一次）",
   revealCards: (v) => `对决开局免费透视 NPC ${v} 张卡`,
   peekSpellAfter: () => "战后吐出 1 张窥探咒语",
 };
@@ -1199,6 +1200,7 @@ export function createEmptyBookState() {
     lastPack: { id: null, streak: 0 },
     effects: emptyEffects(),
     adventure: emptyAdventure(),
+    nenArena: normalizeArenaState(),
     stats: emptyStats(),
     tutorial: { step: "open" },
     shatteredLog: [],
@@ -1453,6 +1455,7 @@ export function normalizeBookState(raw, {
     lastPack,
     effects,
     adventure,
+    nenArena: normalizeArenaState(raw.nenArena),
     stats,
     tutorial: { step },
     shatteredLog,

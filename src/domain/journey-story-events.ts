@@ -68,7 +68,8 @@ import {
   STEREO_ART_PACK_ID,
   findLadderPack,
 } from "../pack-ladder.js";
-import { SPELLS, startBattle } from "../spell-engine.js";
+import { SPELLS } from "../spell-engine.js";
+import { ARENA_SITE, BISKY_INTRO, BISKY_STORY, arenaOpen, meetingForStage, rememberMeeting } from "./arena-encounters.js";
 import {
   RARE_EVENT_TO_MAP_SITE,
   getMapSiteSpec,
@@ -215,6 +216,8 @@ export interface JourneyEventState {
   copyOffer?: { sourceCardId: string; affix: SubAffix } | null;
   /** Main story chapter metadata when nature === "story" */
   storyId?: string | null;
+  meetingId?: string;
+  meetingMode?: "magnet" | "clash" | null;
   storyCoreReward?: {
     coinsDelta: number;
     freePacks: Record<string, number>;
@@ -234,6 +237,7 @@ export interface JourneyEventView {
   tierLabel: string;
   mood: JourneyEventMood;
   nature: "fortune" | "negative" | "story";
+  portraitId?: string;
   cardId: string;
   heroArtAsset?: string | null;
   sceneLabel?: string | null;
@@ -302,7 +306,6 @@ export interface JourneyEventCtx {
   now: number;
   random: () => number;
   facts?: MainStoryFacts;
-  battleCtx?: Record<string, unknown>;
 }
 
 export interface JourneyChoiceDelta {
@@ -336,12 +339,13 @@ export interface ChooseJourneyEventResult {
   };
   ended: boolean;
   event: JourneyEventView | null;
-  battle: Record<string, unknown> | null;
+  battle: null;
 }
 
 /* ---------- Story Chapter Artwork Mapping (100% reused existing cards) ---------- */
 
 const STORY_CHAPTER_VISUALS: Readonly<Record<string, { cardId: string; useParallax: boolean; mood: JourneyEventMood }>> = Object.freeze({
+  story_bisky_trial: { cardId: "085", useParallax: false, mood: "story" },
   story_02_wilds_forest: { cardId: "050", useParallax: false, mood: "story" },
   story_03_spell_shop: { cardId: "1015", useParallax: false, mood: "story" },
   story_04_dorias_dice: { cardId: "025", useParallax: false, mood: "casino" },
@@ -992,44 +996,6 @@ function scaleRewardCoins(base: number, ctx: JourneyEventCtx): number {
   return Math.max(1, Math.round(base * mult));
 }
 
-function spawnAdvantagedDuel(ctx: JourneyEventCtx, npcId = "bounty_hunter"): Record<string, unknown> | null {
-  if (!ctx.bookState.adventure) ctx.bookState.adventure = {};
-  const prevEvent = ctx.bookState.adventure.event ?? null;
-  if (ctx.bookState.adventure.battle) ctx.bookState.adventure.battle = null;
-  if (ctx.bookState.adventure.event) ctx.bookState.adventure.event = null;
-  const fallbackCatalogById = new Map(CARD_CATALOG.map((c) => [String(c.id), c]));
-  const fallbackRegular = CARD_CATALOG.filter(
-    (c) => (c.type === "slot" || c.type === "item") && !RESERVED_EVENT_CARD_IDS.has(String(c.id)),
-  );
-  const resolvedCtx = ctx.battleCtx
-    ? { ...ctx.battleCtx, random: ctx.random, now: ctx.now }
-    : {
-        random: ctx.random,
-        now: ctx.now,
-        collection: ctx.collection || {},
-        owned: ctx.owned,
-        catalogById: fallbackCatalogById,
-        regularCards: fallbackRegular,
-        bookState: ctx.bookState,
-      };
-  let raw: Record<string, unknown>;
-  try {
-    raw = (startBattle as unknown as (
-      bs: unknown,
-      o: { mode: string; npcId: string },
-      c: unknown,
-    ) => Record<string, unknown>)(ctx.bookState, { mode: "clash", npcId }, resolvedCtx);
-  } catch (err) {
-    ctx.bookState.adventure.event = prevEvent;
-    throw err;
-  }
-  // Give the player a rewarding ambush-counter edge: opponent starts stunned 1 turn!
-  const npcObj = raw?.npc as { stunned?: number } | undefined;
-  if (npcObj) npcObj.stunned = Math.max(1, int(npcObj.stunned));
-  raw.ambushStun = Math.max(1, int(raw.ambushStun));
-  return raw;
-}
-
 /* ---------- Resonance Spoiler Bar Disabled (Progressive Disclosure) ---------- */
 
 function collectResonances(
@@ -1071,7 +1037,6 @@ interface JourneyEventMeta {
     won: boolean | null;
     stamp?: string | null;
     nextNode?: string | null;
-    battle?: Record<string, unknown> | null;
   };
 }
 
@@ -3015,10 +2980,9 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
       if (hasAnyBattleSpell) {
         choices.push({
           id: "counter_duel",
-          label: "察觉他目光有异，一脚踢开那只手先手亮牌交锋！",
+          label: "看穿埋伏，记下同伙的破绽，约他改日交手",
           costs: [],
-          rewards: [{ kind: "battle" }],
-          startsBattle: true,
+          rewards: [],
           chance: null,
           continues: false,
           enabled: true,
@@ -3070,9 +3034,10 @@ const DYNAMIC_EVENTS: readonly JourneyEventMeta[] = [
         return { won: true, stamp: "险中求富", nextNode: null };
       }
       if (choiceId === "counter_duel") {
-        const battle = spawnAdvantagedDuel(ctx, "sub");
-        delta.text = "他笑容瞬间僵住——果然是炸弹魔同伙！你一脚踢开他伸出的手，趁对方踉跄震晕直接亮出咒语卡！";
-        return { won: true, stamp: "先手迎战", nextNode: null, battle };
+        rememberMeeting(ctx.bookState, "sub", "clash", true);
+        delta.text = "你一侧身，正好看见岩石后埋伏的萨布。他仓促撤走，暴露了惯用的起手式。战书已收好，日后赴约时你能抢先一回合。";
+        pointToArena(ctx.bookState, delta, "萨布");
+        return { won: true, stamp: "识破埋伏", nextNode: null };
       }
       const coins = scaleRewardCoins(10, ctx);
       delta.coins += coins;
@@ -4171,11 +4136,28 @@ export const JOURNEY_STORY_EVENT_CATALOG: readonly JourneyEventCatalogEntry[] = 
 
 /* ---------- Main Story Interactive Wrapper ---------- */
 
+function storyOption(id: string, label: string): JourneyChoiceView {
+  return { id, label, costs: [], rewards: [], chance: null, continues: false, enabled: true, reason: null, recommended: false };
+}
+
+function pointToArena(book: JourneyBookStateLike, delta: JourneyChoiceDelta, name: string) {
+  if (!delta.highlights.length)
+    delta.highlights.push({ kind: "unlock", label: "战斗场约定 · " + name, accent: "sea" });
+  if (!arenaOpen(book)) return;
+  delta.unlocksMap = true;
+  delta.unlockedSiteId = ARENA_SITE;
+  delta.unlockedSiteName = "岩石荒地战斗场";
+}
+
 function renderMainStoryNode(state: JourneyEventState, ctx: JourneyEventCtx): {
   narration: string;
   choices: JourneyChoiceView[];
 } {
   const story = MAIN_STORY_EVENTS.find((m) => m.id === state.storyId) || MAIN_STORY_EVENTS[0];
+  if (state.storyId === BISKY_STORY) return {
+    narration: BISKY_INTRO.narration,
+    choices: BISKY_INTRO.choices.map(([id, label]) => storyOption(id, label)),
+  };
   const deckCands = buildCandidates(ctx, "deckable_card");
   const markBest = hasActiveCard(ctx, "011");
 
@@ -4227,6 +4209,14 @@ function resolveMainStoryChoice(
   ctx: JourneyEventCtx,
   delta: JourneyChoiceDelta,
 ): { won: boolean; stamp: string; nextNode: null } {
+  if (state.storyId === BISKY_STORY) {
+    const choice = BISKY_INTRO.choices.find(([id]) => id === choiceId)!;
+    const gauge = ctx.bookState.eventGauge ??= {};
+    gauge.completedMainStoryIds = [...new Set([...(gauge.completedMainStoryIds || []), BISKY_STORY])];
+    delta.text = choice[2] + BISKY_INTRO.ending;
+    delta.highlights.push({ kind: "unlock", label: "新地点 · 岩石荒地战斗场", accent: "sea" });
+    return { won: true, stamp: "师徒之约", nextNode: null };
+  }
   const core = state.storyCoreReward;
   if (core) {
     if (core.coinsDelta > 0) delta.coins += core.coinsDelta;
@@ -4339,6 +4329,8 @@ export function startJourneyStoryEvent(
     nature: "fortune" | "negative" | "story";
     eventId?: string | null;
     storyId?: string | null;
+    meetingId?: string;
+    meetingMode?: "magnet" | "clash" | null;
     storyCoreReward?: JourneyEventState["storyCoreReward"];
     ctx: JourneyEventCtx;
   },
@@ -4346,6 +4338,17 @@ export function startJourneyStoryEvent(
   if (!bookState.adventure || typeof bookState.adventure !== "object") bookState.adventure = {};
   const adv = bookState.adventure;
 
+  const meeting = meetingForStage(opts.meetingId);
+  if (meeting) {
+    const state: JourneyEventState = {
+      engine: "journey", id: "arena_meet_" + meeting.id, node: "meeting", step: 1, steps: 1,
+      nature: "fortune", tier: "story", mood: "story", cardId: meeting.card, useParallax: false,
+      meetingId: meeting.id, meetingMode: opts.meetingMode ?? null, featuredCardId: null, flags: [],
+      startedAt: opts.ctx.now, seed: Math.floor(opts.ctx.random() * 1_000_000),
+    };
+    adv.event = state;
+    return state;
+  }
   if (opts.nature === "story" && opts.storyId) {
     const delegateId = STORY_DELEGATE_EVENT_ID[opts.storyId] || null;
     // If a legacy caller still asks for an already-consumed map unlock story,
@@ -4423,6 +4426,18 @@ export function buildJourneyEventView(
   // them. Drop those stale states before they can be rendered or rewarded.
   if (isConsumedMapJourneyEvent(state, ctx.bookState)) return null;
 
+  if (state.meetingId) {
+    const meeting = meetingForStage(state.meetingId);
+    if (!meeting || state.id !== "arena_meet_" + meeting.id) return null;
+    return {
+      engine: "journey", id: state.id, title: meeting.title, subtitle: "旅途相遇 · " + meeting.name,
+      kind: "story", tier: "story", tierLabel: "旅途相遇", mood: "story", nature: "fortune",
+      portraitId: meeting.id, sceneLabel: meeting.name, cardId: meeting.card, useParallax: false, featuredCardId: null, featuredCardName: null,
+      narration: meeting.text, step: 1, steps: 1, mode: "journey", resonances: [],
+      choices: meeting.options.map(([label], i) => storyOption("reply_" + i, label)),
+    };
+  }
+
   if (state.nature === "story") {
     const story = MAIN_STORY_EVENTS.find((m) => m.id === state.storyId) || MAIN_STORY_EVENTS[0];
     const delegateId = state.storyId ? STORY_DELEGATE_EVENT_ID[state.storyId] : null;
@@ -4434,6 +4449,7 @@ export function buildJourneyEventView(
       engine: "journey",
       id: state.id,
       title: delegateMeta ? delegateMeta.title : story.title,
+      ...(state.storyId === BISKY_STORY ? { portraitId: "bisky", sceneLabel: "玛莎多拉山路" } : {}),
       subtitle: story.subtitle,
       kind: "story",
       tier: "story",
@@ -4519,8 +4535,17 @@ export function resolveJourneyEventChoice(
     highlights: [],
   };
 
-  let res: { won: boolean | null; stamp?: string | null; nextNode?: string | null; battle?: Record<string, unknown> | null };
-  if (raw.nature === "story") {
+  let res: { won: boolean | null; stamp?: string | null; nextNode?: string | null };
+  if (raw.meetingId) {
+    const episode = meetingForStage(raw.meetingId)!;
+    rememberMeeting(bookState, episode.id, raw.meetingMode);
+    if (episode.id === "collector") bookState.firstSpellDuelCompleted = true;
+    if (ctx.mods.hasSignatureBoard && episode.id !== "collector") delta.coins += 18;
+    delta.text = episode.options[view.choices.indexOf(choice)][1];
+    if (episode.id === "chrollo") delta.text += " 战斗场里多了团长的念影。";
+    pointToArena(bookState, delta, episode.name);
+    res = { won: true, stamp: "约好再见", nextNode: null };
+  } else if (raw.nature === "story") {
     const delegateId = raw.storyId ? STORY_DELEGATE_EVENT_ID[raw.storyId] : null;
     const delegateMeta = delegateId && !isMapUnlockEventConsumed(bookState, delegateId)
       ? DYNAMIC_BY_ID.get(delegateId) || null
@@ -4534,11 +4559,7 @@ export function resolveJourneyEventChoice(
   }
 
   let ended = false;
-  if (res.battle) {
-    ended = true;
-    bookState.adventure!.event = null;
-    delta.adventureEvents.push({ kind: "eventDone", amount: 1 });
-  } else if (res.nextNode) {
+  if (res.nextNode) {
     raw.node = res.nextNode;
     raw.step = Math.min(raw.steps, raw.step + 1);
   } else {
@@ -4549,13 +4570,17 @@ export function resolveJourneyEventChoice(
 
   // Every Map-Minigame Event (whether Main Story milestone or Rare Journey Event) unlocks the 「地图」 tab & its matching permanent minigame site!
   if (ended) {
+    if (raw.id === "bomber_handshake" && choice.id !== "counter_duel" && choice.id !== "step_back") {
+      rememberMeeting(bookState, "genthru");
+      pointToArena(bookState, delta, "炸弹魔");
+    }
     const mappedSiteId = RARE_EVENT_TO_MAP_SITE[raw.id];
     if (mappedSiteId) {
       bookState.islandMap = unlockIslandMapState(bookState.islandMap, ctx.now, mappedSiteId);
       const siteSpec = getMapSiteSpec(mappedSiteId);
       delta.unlocksMap = true;
       delta.unlockedSiteId = mappedSiteId;
-      delta.unlockedSiteName = siteSpec ? `${siteSpec.name} · ${siteSpec.badgeLabel}` : mappedSiteId;
+      delta.unlockedSiteName = mappedSiteId === ARENA_SITE ? "岩石荒地战斗场" : siteSpec ? `${siteSpec.name} · ${siteSpec.badgeLabel}` : mappedSiteId;
     }
   }
 
@@ -4582,7 +4607,7 @@ export function resolveJourneyEventChoice(
     },
     ended,
     event: ended ? null : buildJourneyEventView(raw, ctx),
-    battle: res.battle ?? null,
+    battle: null,
   };
 }
 
@@ -4595,8 +4620,8 @@ export function tvPreviewVisualForNature(nature: "fortune" | "negative" | "duel"
   if (nature === "duel") {
     return {
       cardId: "1005",
-      badge: "战斗 · 猎人交锋",
-      hint: "前方侦测到携带珍稀卡牌的猎人对手，准备亮牌迎战或换台避开！",
+      badge: "旅途 · 猎人相遇",
+      hint: "先与猎人打个招呼，想切磋时再到地图赴约。",
     };
   }
   if (nature === "negative") {

@@ -503,6 +503,16 @@ export function computeSchemaFingerprint(schema = CODEC_SCHEMA_V2) {
     OVERLAY_ACCENTS: schema.OVERLAY_ACCENTS,
     WIDGET_CUSTOM_KEYS: schema.WIDGET_CUSTOM_KEYS,
     VAULT_IDS: schema.VAULT_IDS,
+    ...(schema.subVersion >= 3
+      ? {
+          NEN_GUIDE_IDS: schema.NEN_GUIDE_IDS,
+          NEN_DONE_IDS: schema.NEN_DONE_IDS,
+          NEN_RIVAL_IDS: schema.NEN_RIVAL_IDS,
+          NEN_GEAR_IDS: schema.NEN_GEAR_IDS,
+          NEN_RECORD_IDS: schema.NEN_RECORD_IDS,
+          NEN_MEDAL_IDS: schema.NEN_MEDAL_IDS,
+        }
+      : {}),
   };
   return sha256Hex(JSON.stringify(canonical));
 }
@@ -516,11 +526,68 @@ export const FROZEN_SCHEMA_V2_SHA256 =
   "8a256f82ea5fc4a618ea8e10b8195749645987860eccd5e7576a261e0bf19f8d";
 export const CODEC_SCHEMA_V2_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V2);
 
+/* ---------- CODEC_SCHEMA_V3 (subVersion = 3: appends Nen Arena / Rhythm Duel) ---------- */
+
+const STORY_IDS_V3 = Object.freeze([...STORY_IDS, "story_bisky_trial"]);
+const SITE_IDS_V3 = Object.freeze([...SITE_IDS, "nen_arena"]);
+const NPC_IDS_V3 = Object.freeze([...NPC_IDS, "bisky", "hisoka"]);
+const BOOK_STATE_NATIVE_KEYS_V3 = Object.freeze([...BOOK_STATE_NATIVE_KEYS, "nenArena"]);
+
+const NEN_GUIDE_IDS = Object.freeze(["basics", "sight", "range", "arena"]);
+const NEN_DONE_IDS = Object.freeze(["basics", "sight", "range", "arena", "razor"]);
+const NEN_RIVAL_IDS = Object.freeze([
+  "rookie",
+  "pickpocket",
+  "collector",
+  "forger",
+  "wanderer",
+  "bounty",
+  "bara",
+  "sub",
+  "boss",
+  "tsezguerra",
+  "hisoka",
+  "genthru",
+  "chrollo",
+]);
+const NEN_GEAR_IDS = Object.freeze(["084", "095", "085", "090", "086", "094", "087", "083", "088", "082"]);
+const NEN_RECORD_IDS = Object.freeze([...NEN_GUIDE_IDS, ...NEN_RIVAL_IDS, "razor"]);
+const NEN_MEDAL_IDS = Object.freeze(["hisoka", "chrollo", "genthru"]);
+
+export const CODEC_SCHEMA_V3 = Object.freeze({
+  ...CODEC_SCHEMA_V2,
+  subVersion: 3,
+  STORY_IDS: STORY_IDS_V3,
+  STORY_INDEX: indexMap(STORY_IDS_V3),
+  SITE_IDS: SITE_IDS_V3,
+  SITE_INDEX: indexMap(SITE_IDS_V3),
+  NPC_IDS: NPC_IDS_V3,
+  NPC_INDEX: indexMap(NPC_IDS_V3),
+  BOOK_STATE_NATIVE_KEYS: BOOK_STATE_NATIVE_KEYS_V3,
+  NEN_GUIDE_IDS,
+  NEN_GUIDE_INDEX: indexMap(NEN_GUIDE_IDS),
+  NEN_DONE_IDS,
+  NEN_DONE_INDEX: indexMap(NEN_DONE_IDS),
+  NEN_RIVAL_IDS,
+  NEN_RIVAL_INDEX: indexMap(NEN_RIVAL_IDS),
+  NEN_GEAR_IDS,
+  NEN_GEAR_INDEX: indexMap(NEN_GEAR_IDS),
+  NEN_RECORD_IDS,
+  NEN_RECORD_INDEX: indexMap(NEN_RECORD_IDS),
+  NEN_MEDAL_IDS,
+  NEN_MEDAL_INDEX: indexMap(NEN_MEDAL_IDS),
+});
+
+export const LATEST_CODEC_SCHEMA = CODEC_SCHEMA_V3;
+export const FROZEN_SCHEMA_V3_SHA256 =
+  "a91be72527e2b86082a8768b7a141fcdd88243bb3ce3559a98ff624d8e366304";
+export const CODEC_SCHEMA_V3_FINGERPRINT = computeSchemaFingerprint(CODEC_SCHEMA_V3);
+
 /**
  * Audits live game domain registries and runtime `bookState` keys against the
  * frozen codec schema. Returns `{ ok, missing, extra }` for CI gating.
  */
-export function auditDomainSchemaCoverage(live, schema = CODEC_SCHEMA_V2) {
+export function auditDomainSchemaCoverage(live, schema = LATEST_CODEC_SCHEMA) {
   const issues = [];
   const checkSet = (label, liveIds, schemaIds) => {
     const schemaSet = new Set(schemaIds);

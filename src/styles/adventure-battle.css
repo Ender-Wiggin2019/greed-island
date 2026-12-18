@@ -755,6 +755,40 @@
   font: 400 10px/1 var(--font-display);
   box-shadow: var(--pop-1);
 }
+.ds-pcard-affix {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 2px 4px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--rar-a) 90%, var(--night-900));
+  color: var(--cream);
+  font: 700 9.5px/1 var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 0 var(--ink-900);
+}
+.ds-pcard-affix.rank-S {
+  background: var(--rar-s);
+  color: var(--ink-900);
+}
+.ds-pcard-affix.rank-SS {
+  background: var(--rar-ss);
+  color: var(--cream);
+}
+.ds-pcard-affix b {
+  font: 400 9.5px/1 var(--font-num);
+}
+.ds-pcard-affix em {
+  font-style: normal;
+}
 .ds-pcard-rank {
   position: absolute;
   right: 3px;
@@ -1333,6 +1367,19 @@
 .ds-zoom-effect { padding: 8px 10px; border: 1.5px dashed var(--paper-line); border-radius: var(--r-sm); }
 .ds-zoom-effect small { font: 700 11px/1 var(--font-body); color: var(--ink-soft); }
 .ds-zoom-effect p { margin: 4px 0 0; font: 500 13.5px/1.4 var(--font-body); }
+.ds-zoom-subaffix {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1.5px solid var(--ink-900);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--sun-hi) 18%, var(--paper));
+}
+.ds-zoom-subaffix small {
+  font: 700 11px/1 var(--font-body);
+  color: var(--ink-soft);
+}
 .ds-zoom-actions { display: grid; gap: 8px; }
 .ds-zoom-lock.is-locked { --btn-bg: var(--coral-hi); --btn-bg-hi: var(--paper); }
 .ds-zoom-steal { justify-content: flex-start; }
@@ -1418,6 +1465,41 @@
   background: var(--pink);
   font: 400 10px/1.4 var(--font-display);
   font-style: normal;
+}
+.ds-gain-new {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  padding: 1px 4px;
+  border: 1px solid var(--ink-900);
+  border-radius: 4px;
+  background: var(--sun);
+  color: var(--ink-900);
+  font: 400 9px/1 var(--font-shout);
+}
+.ds-gain-affix {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  padding: 1px 3px;
+  border: 1px solid var(--ink-900);
+  border-radius: 4px;
+  background: var(--rar-a);
+  color: var(--cream);
+  font: 700 9px/1.15 var(--font-body);
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ds-gain-affix.rank-S {
+  background: var(--rar-s);
+  color: var(--ink-900);
+}
+.ds-gain-affix.rank-SS {
+  background: var(--rar-ss);
+  color: var(--cream);
 }
 .ds-gain-none { font: 400 15px/1 var(--font-display); color: var(--ink-soft); }
 .ds-outcome-lost { margin: 0; font: 600 13px/1 var(--font-body); color: var(--coral-deep); }

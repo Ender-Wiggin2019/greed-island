@@ -63,6 +63,10 @@ const COPY = {
         lead: "进度突然回到起点？",
         body: "先别急着重新开包：打开记忆卡读取区块，或「扫描记忆卡碎片」找回旧进度。",
       },
+      {
+        lead: "联网匿名备份。",
+        body: "联网游玩时，系统会自动保存匿名的进度快照用于排查异常与防丢兜底；日常跨设备仍请以记忆卡文件为准。",
+      },
     ],
     openMemoryCard: "打开记忆卡",
     enterActivationCode: "输入补偿激活码",
@@ -113,6 +117,10 @@ const COPY = {
         lead: "進行が初期化されてしまったら？",
         body: "慌てて新しく開封せず、メモリーカードからブロック読込または「メモリーカード断片をスキャン」で旧データを探してみてください。",
       },
+      {
+        lead: "オンライン匿名バックアップ。",
+        body: "オンライン時は不具合調査とデータ保護のため匿名スナップショットを自動保存します。端末移行は引き続きメモリーカードをご利用ください。",
+      },
     ],
     openMemoryCard: "メモリーカードを開く",
     enterActivationCode: "補填アクティベーションコード入力",
@@ -162,6 +170,10 @@ const COPY = {
       {
         lead: "Progress suddenly reset?",
         body: "Don't open new packs yet—open Memory Card to load a block, or run Scan Memory Card Fragments to recover your old save.",
+      },
+      {
+        lead: "Automatic anonymous backup.",
+        body: "While online, anonymous progress snapshots are quietly backed up for troubleshooting and recovery; continue using Memory Card files for device transfers.",
       },
     ],
     openMemoryCard: "Open Memory Card",
