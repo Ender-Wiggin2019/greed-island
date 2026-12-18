@@ -177,7 +177,14 @@ keeps its original actions.
 
 `battle.rhythm` includes `phase`, `seed`, `damage`, `score`, `history`,
 `threat`, `protection` and the allowed spell IDs in `choices`. The new rule
-also exposes the locked gear, armor use, aura and sneak state. Each new
+also exposes the locked gear, armor use, aura, sneak state, and the next
+rally's `reserve` and `capacity`. `score.guardLoss` counts guard points,
+while `misses` counts missed tells. `score.reserve` is measured before the
+between-rally recovery. `guardLeft`, `capacity`, and `waste` are also replayed.
+Every attack has power 1 or 2. A single Ten guards one point. Ken guards
+both points and costs two aura. Guarding a heavy hit returns one aura.
+On a light hit a timely optional Ren after Ten spends the extra point
+without adding a second hit or an equipment trigger. Each new
 tell has a row of up to three `[key, delayMs]` pairs. Keys are `ten`,
 `zetsu`, `ren`, and `hatsu`. The first delay starts when the move appears
 and later delays start at the previous press. An empty row is a timeout.
@@ -209,6 +216,17 @@ Each action returns the normalized profile and match. Repeating an identical
 last turn returns the saved result. A conflicting submission is rejected.
 Training loot belongs to the separate training album. Verified GM rewards
 are deduplicated in `gmUnlocked` without adding inventory copies.
+
+Razor has one rally with a mandatory final Hatsu. A successful rally only
+accepts `card: "1007"` with the default `target: 0`. The server derives a
+three-card hand and random slot from the match seed and frozen theft
+progress. `profile.gmStolen` records distinct confirmed GM thefts, and
+`gmRepeats` caps consecutive duplicates at two, after which a missing
+card is guaranteed on the next win. `legacyGm` preserves previously
+earned milestone cards without granting the theft achievement.
+Unfinished legacy court matches restart at the new rally. Other matches
+retain the old guard rule for accepted rows via `legacySteps`. Client
+claims about guard, reserves, items, and unlocks are ignored.
 
 ## Antokiba Trade Shop
 

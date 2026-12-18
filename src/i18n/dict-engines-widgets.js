@@ -622,6 +622,10 @@ registerDict({
     ja: "リスキーダイスの大凶を跳ね返し、デュエルの「防壁」が「反射」へ昇格",
     en: "Deflects Risky Dice Great Curses and upgrades Defensive Wall to Reflect in duels",
   },
+  "反弹风险骰子大凶，对决中的防壁升级为反射。节奏对决念气上限 +1（3→4）": {
+    ja: "リスキーダイスの大凶を跳ね返し、デュエルの「防壁」が「反射」へ昇格。リズム対戦のオーラ上限 +1（3→4）",
+    en: "Deflects Risky Dice Great Curses and upgrades Defensive Wall to Reflect in duels; Rhythm Duel aura cap +1 (3→4)",
+  },
   "对决开局自带 2 层替身念甲护盾，免疫事件盗窃": {
     ja: "デュエル開始時に身代わり念シールドを 2 層付与、イベントでの盗難を無効化",
     en: "Starts duels with 2 Sacrifice Aura Shields and blocks theft in events",
@@ -645,6 +649,10 @@ registerDict({
   "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截": {
     ja: "デュエル開始時に暗幕を展開し、旅路では戦いたくない待ち伏せを回避できる",
     en: "Opens duels under Blackout Curtain and lets you slip past unwanted ambushes on Journeys",
+  },
+  "对决开局展开暗幕，旅途中可隐身绕开不想打的拦截。节奏对决每段第 5 招前额外回 1 格念气，每段限一次": {
+    ja: "デュエル開始時に暗幕を展開し、旅路では戦いたくない待ち伏せを回避できる。リズム対戦のみ各ラリーの5手目の直前にオーラを追加で1回復（各ラリー1回限り）",
+    en: "Opens duels under Blackout Curtain and lets you slip past unwanted ambushes on Journeys; recover 1 extra aura before move 5 of each Rhythm Duel rally",
   },
   "岛屿旅途进度条满格门槛降低 20%": {
     ja: "島の旅路ゲージの満タン必要量を 20% 軽減",
@@ -792,6 +800,10 @@ registerDict({
     ja: "リスキーダイスの大凶を跳ね返し、デュエルの防壁が反射へ昇格",
     en: "Deflects Risky Dice Great Curses; upgrades Defensive Wall to Reflect",
   },
+  "反弹风险骰大凶，对决防壁升级为反射。节奏对决念气上限 +1（3→4）": {
+    ja: "リスキーダイスの大凶を跳ね返し、デュエルの防壁が反射へ昇格。リズム対戦のオーラ上限 +1（3→4）",
+    en: "Deflects Risky Dice Great Curses; upgrades Defensive Wall to Reflect; Rhythm Duel aura cap +1 (3→4)",
+  },
   "替身之铠 · 开局 2 盾": { ja: "身代わりの鎧 · 開幕 2 盾", en: "Sacrifice Armor · 2 Shields" },
   "对决开局自带 2 层免伤念甲防盾，免疫事件盗窃": {
     ja: "デュエル開始時に 2 層の念甲シールド付与、イベント盗難無効",
@@ -831,6 +843,10 @@ registerDict({
   "对决开局展开 2 回合暗幕且 100% 撤离，旅途推进 +10%": {
     ja: "デュエル開始時に 2 ターン暗幕を展開＆100% 撤退可能、旅路進行 +10%",
     en: "2-turn Blackout Curtain at start, 100% retreat, Journey +10%",
+  },
+  "对决开局展开 2 回合暗幕且 100% 撤离，旅途推进 +10%。节奏对决每段第 5 招前额外回 1 格念气，每段限一次": {
+    ja: "デュエル開始時に 2 ターン暗幕を展開＆100% 撤退可能、旅路進行 +10%。リズム対戦のみ各ラリーの5手目の直前にオーラを追加で1回復（各ラリー1回限り）",
+    en: "2-turn Blackout Curtain at start, 100% retreat, Journey +10%; recover 1 extra aura before move 5 of each Rhythm Duel rally",
   },
   "熊猫管家 · 上限+2 / 自动孵蛋": { ja: "メイドパンダ · 上限+2 / 孵化", en: "Panda Maid · Cap +2 / Auto-Egg" },
   "熊猫管家 · 存量上限 +2": { ja: "メイドパンダ · 保管上限 +2", en: "Panda Maid · Storage Cap +2" },

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { randomFor } from "../experiments/nen-arena/engine.js";
 import { RAZOR, SEQUENCES, byId, buttonsFor } from "../experiments/nen-arena/roster.js";
-import { GM, normalize, prizes, settle } from "../experiments/nen-arena/progress.js";
+import { GM, PRIZES, normalize, prizes, settle } from "../experiments/nen-arena/progress.js";
 import { STOCK, Trial } from "../experiments/nen-arena/trial.js";
 
 function stageWith(moves, overrides = {}) {
@@ -265,23 +265,17 @@ function driveRazorWave(trial, { checkFinisher = false } = {}) {
   let sawFinisher = false;
   let guard = 0;
   while (rally.phase !== "cards" && guard++ < 800) {
-    if ((rally.phase === "cue" || rally.phase === "combo") && rally.move.skill === "return") {
+    if ((rally.phase === "cue" || rally.phase === "combo") && rally.move === rally.stage.finisher) {
       assert.equal(rally.progress, rally.stage.need - 1);
       sawFinisher = true;
       if (checkFinisher) {
         assert.equal(trial.offer(rally), false, "a live finisher cannot be offered as a card exchange");
         assert.deepEqual(trial.options, []);
-        assert.equal(trial.cast("1011", 0), null, "the sword cannot skip Razor's finisher");
+        assert.equal(trial.cast("1007", 0), null, "the theft card cannot skip Razor's finisher");
       }
 
       if (rally.phase === "cue") {
-        const first = rally.begin + 0.2;
-        const second = first + (rally.stage.combo / rally.beatMs) * 0.4;
-        const third = second + (rally.stage.combo / rally.beatMs) * 0.9;
-        assert.equal(rally.input("ten", first), true);
-        assert.equal(rally.input("ren", second), true);
-        assert.ok(third > first + rally.stage.combo / rally.beatMs);
-        assert.equal(rally.input("hatsu", third), true);
+        assert.equal(rally.input("hatsu", rally.begin + 0.2), true);
         assert.equal(rally.last.ok, true);
       } else {
         advanceRally(rally);
@@ -297,39 +291,46 @@ function driveRazorWave(trial, { checkFinisher = false } = {}) {
   return rally;
 }
 
-test("Razor is playable through three waves, requires A-D-F, and awards the real final prize", () => {
-  const trial = new Trial(RAZOR, { seed: 61 });
-  const cards = ["1007", "1021", "1011"];
-  const waves = [];
-
-  for (let wave = 0; wave < 3; wave += 1) {
-    const rally = driveRazorWave(trial, { checkFinisher: wave === 2 });
-    waves.push(rally);
-    assert.equal(trial.offer(rally), true);
-    const result = trial.cast(cards[wave], 0);
-    assert.equal(result.attack, true);
-    assert.equal(result.stage.wave, wave + 1);
-    assert.equal(result.attempts.length, rally.attempts.length);
-    if (wave < 2) {
-      assert.equal(result.promoted, true);
-      assert.equal(trial.continue(), true);
-      assert.equal(trial.stage.wave, wave + 2);
-    } else {
-      assert.equal(result.promoted, false);
-    }
-  }
-
-  const finalAttempt = waves[2].attempts.at(-1);
-  assert.deepEqual(finalAttempt.keys, ["ten", "ren", "hatsu"]);
-  assert.ok(finalAttempt.third > finalAttempt.follow);
-  assert.equal(trial.wins, 3);
+test("Razor is one rally, permits only administrator-card theft, and awards only the stolen card", () => {
+  const trial = new Trial(RAZOR, { seed: 61, gmStolen: [] });
+  assert.equal(trial.pocket.length, 3);
+  assert.equal(new Set(trial.pocket).size, 3);
+  assert.ok(trial.pocket.every((id) => PRIZES.includes(id)));
+  const rally = driveRazorWave(trial, { checkFinisher: true });
+  assert.equal(trial.offer(rally), true);
+  assert.deepEqual(trial.options, ["1007"]);
+  const result = trial.cast("1007", 0);
+  assert.equal(result.attack, true);
+  assert.equal(result.promoted, false);
+  assert.equal(result.attempts.length, rally.attempts.length);
+  assert.ok(PRIZES.includes(result.gained));
+  assert.deepEqual(rally.attempts.at(-1).keys, ["hatsu"]);
+  assert.equal(trial.wins, 1);
   assert.equal(trial.done, true);
   assert.equal(trial.won, true);
-  assert.ok(trial.loot.includes(GM.final));
+  assert.deepEqual(trial.loot, [result.gained]);
 
-  const settled = settle(normalize({ done: ["arena"] }), trial);
+  const settled = settle(normalize({ done: ["arena"], gmStolen: [] }), trial);
   assert.deepEqual(settled.done, ["arena", "razor"]);
-  assert.ok(prizes(settled).includes(GM.final));
+  assert.deepEqual(prizes(settled), [result.gained]);
+});
+
+test("Razor's 1004 defense never steals GM cards, and two duplicate wins force a missing card", () => {
+  const defended = new Trial(RAZOR, { seed: 67, gmStolen: [GM.champion] });
+  const failed = missToCards(defended);
+  assert.equal(defended.offer(failed), true);
+  assert.ok(defended.options.includes("1004"));
+  const reflected = defended.cast("1004", 0);
+  assert.equal(reflected.attack, false);
+  assert.equal(reflected.gained, null);
+  assert.deepEqual(defended.loot, []);
+
+  const forced = new Trial(RAZOR, { seed: 68, gmStolen: [GM.champion], gmRepeats: 2 });
+  const rally = driveRazorWave(forced);
+  assert.equal(forced.offer(rally), true);
+  const stolen = forced.cast("1007", 0).gained;
+  assert.ok(PRIZES.includes(stolen));
+  assert.notEqual(stolen, GM.champion);
 });
 
 test("Razor misses can be defended, then hard-accepted into a bounded loss", () => {
@@ -355,37 +356,14 @@ test("Razor misses can be defended, then hard-accepted into a bounded loss", () 
   assert.equal(trial.continue(), false);
 });
 
-test("a sword bonus cannot cross the final point, and a timed-out third tap retries the ball", () => {
+test("a sword bonus cannot cross the final point, and the closing Hatsu is one press", () => {
   const trial = new Trial(RAZOR, { gear: "083", seed: 736 });
-  for (let n = 0; n < 2; n++) {
-    const r = driveRazorWave(trial);
-    assert.equal(r.bonus, 1);
-    assert.equal(r.hits, r.stage.need - 1);
-    assert.ok(trial.offer(r));
-    assert.ok(trial.cast("1007"));
-    assert.ok(trial.continue());
-  }
-  const r = trial.rally();
-  let budget = 150;
-  while (!(r.phase === "cue" && r.move.skill === "return") && budget-- > 0) advanceRally(r);
-  assert.ok(budget > 0);
-  assert.equal(r.progress, r.stage.need - 1);
-  assert.equal(r.hits, r.stage.need - 2);
-  assert.ok(r.input("ten", r.begin + 0.3));
-  assert.ok(r.input("ren", r.begin + 0.3));
-  assert.equal(r.input("hatsu", r.until + 0.002), false);
-  assert.equal(r.last.reason, "late");
-  assert.equal(r.won, null);
-  assert.equal(r.attempts.at(-1).third, null);
-  assert.equal(trial.offer(r), false);
-  while (r.phase !== "cue" && budget-- > 0) advanceRally(r);
-  assert.ok(budget > 0);
-  assert.equal(r.move, r.stage.finisher);
-  driveToCards(r);
-  assert.equal(r.won, true);
-  assert.deepEqual(r.attempts.at(-1).keys, ["ten", "ren", "hatsu"]);
+  const r = driveRazorWave(trial, { checkFinisher: true });
+  assert.equal(r.bonus, 1);
+  assert.equal(r.progress, r.stage.need);
+  assert.deepEqual(r.attempts.at(-1).keys, ["hatsu"]);
   assert.ok(trial.offer(r));
-  assert.ok(trial.cast("1021"));
+  assert.ok(trial.cast("1007"));
   assert.ok(trial.won);
 });
 

@@ -1,5 +1,6 @@
 import { ALL, RAZOR, byId, LADDER } from "../../experiments/nen-arena/roster.js";
 import { allowed, canEnterLadder, gearFor, normalize, prizes, settle, unlocked } from "../../experiments/nen-arena/progress.js";
+import { heistState } from "../../experiments/nen-arena/administrator.js";
 import { RECORDS } from "../../experiments/nen-arena/achievements.js";
 import { arenaOpen, normalizeInvitations } from "./arena-encounters.js";
 import { Trial } from "../../experiments/nen-arena/trial.js";
@@ -65,6 +66,12 @@ function normalizeMatch(m, profile) {
     return null;
   const steps = m.steps.map(stepFor);
   if (steps.includes(null)) return null;
+  // Previously accepted rows retain the one-error/one-guard rule. New rows
+  // always use the current economy. An unfinished three-set court ticket
+  // instead resumes at the single new rally with all borrowed cards intact.
+  const legacySteps = Number.isInteger(m.legacySteps)
+    ? Math.min(steps.length, Math.max(0, m.legacySteps)) : steps.length;
+  const restartCourt = m.stageId === "razor" && legacySteps > 0 && !m.finished;
   const encounters = [...stageIds].filter((id) => Array.isArray(m.encounters) && m.encounters.includes(id));
   return {
     id: m.id,
@@ -73,7 +80,9 @@ function normalizeMatch(m, profile) {
     gear: m.gear,
     startedAt: m.startedAt,
     encounters,
-    steps,
+    steps: restartCourt ? [] : steps,
+    legacySteps: restartCourt ? 0 : legacySteps,
+    ...(m.stageId === "razor" ? heistState(m) : {}),
     finished: m.finished === true,
   };
 }
@@ -98,8 +107,8 @@ export function arenaProfile(book, ownedCardIds) {
   });
 }
 
-function playStep(trial, step) {
-  const rally = trial.rally();
+function playStep(trial, step, legacy = false) {
+  const rally = trial.rally(0, false, legacy);
   const duration = replayRally(rally, step.taps);
   if (duration === null || !trial.offer(rally)) invalid("TAPS", "这段读招记录不完整，请重新挑战。");
   const result = trial.cast(step.card, step.target);
@@ -116,9 +125,10 @@ export function resumeTrial(match) {
     seed: match.seed,
     gear: match.gear,
     encounters: new Set(match.encounters),
+    ...heistState(match),
   });
-  for (const step of match.steps) {
-    playStep(trial, step);
+  for (const [index, step] of match.steps.entries()) {
+    playStep(trial, step, index < match.legacySteps);
     if (!trial.continue()) invalid("ENDED", "本场修行已结束。");
   }
   return trial;
@@ -150,7 +160,10 @@ export function arenaAction(book, route, input, { now, random, owned }) {
     const seed = Math.floor(random() * 4294967296) >>> 0;
     const id = [now.toString(36), seed.toString(36), (book.rev || 0).toString(36)].join("-");
     const encounters = [...profile.wins, ...Object.keys(profile.rematches || {})];
-    match = { id, stageId, seed, gear: profile.gear, startedAt: now, encounters, steps: [], finished: false };
+    match = {
+      id, stageId, seed, gear: profile.gear, startedAt: now, encounters, steps: [], finished: false, legacySteps: 0,
+      ...(stageId === "razor" ? heistState(profile) : {}),
+    };
     if (stageId === "arena") profile = settle(profile, resumeTrial(match));
   } else if (route === "arena/turn") {
     if (!match || match.id !== input.matchId || !Number.isInteger(input.turn))

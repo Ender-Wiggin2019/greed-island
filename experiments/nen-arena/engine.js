@@ -1,4 +1,5 @@
 import { SEQUENCES, buttonsFor } from "./roster.js";
+import { attackPower, reserveLimit, reserveAtStart, responseCost } from "./reserve.js";
 
 // One absolute music clock. All public time arguments are quarter-note positions.
 // The rules know nothing about DOM events, audio contexts, or the production save.
@@ -61,6 +62,8 @@ export class Rally {
       origin = 0,
       bag = new Moves(stage),
       aura = 0,
+      reserve,
+      legacy = false,
       gear = null,
       armorUsed = false,
       hintRoll = Math.random,
@@ -86,6 +89,12 @@ export class Rally {
     this.misses = 0;
     this.saved = 0;
     this.aura = aura;
+    this.legacy = legacy;
+    this.guardLoss = 0;
+    this.capacity = reserveLimit(this.gear);
+    this.reserve = reserveAtStart(reserve, this.gear);
+    this.recovered = 0;
+    this.waste = 0;
     this.sneak = false;
     this.targetedBySword = false;
     this.streak = 0;
@@ -101,11 +110,22 @@ export class Rally {
     this.won = null;
     this.last = null;
     this.move = null;
+    this.presses = [];
     this.quiz = null;
     this.sound = null;
   }
   get progress() {
     return this.hits + this.bonus;
+  }
+  get guardLeft() {
+    return Math.max(0, this.stage.limit - this.guardLoss);
+  }
+  get nextReserve() {
+    return Math.min(this.capacity, this.reserve + 1);
+  }
+  get canReinforce() {
+    return this.phase === "echo" && !this.legacy && !this.guide && !this.stage.three &&
+      this.move?.skill === "ten" && this.last.ok && this.presses.length === 1;
   }
   set(phase, at, until, sound = null) {
     this.phase = phase;
@@ -115,6 +135,15 @@ export class Rally {
     this.serial++;
   }
   open(at) {
+    // One point between prompts. The cloak supplies one extra point on the
+    // fifth prompt only, even in a long rally. No timer can farm a recharge.
+    this.recovered = 0;
+    if (!this.guide && this.attempts.length) {
+      const extra = this.gear === "095" && this.attempts.length === 4 ? 1 : 0;
+      const next = Math.min(this.capacity, this.nextReserve + extra);
+      this.recovered = next - this.reserve;
+      this.reserve = next;
+    }
     const deciding = this.stage.finisher && this.progress === this.stage.need - 1;
     this.move = this.guide ? this.stage.teach[this.step] : deciding ? this.stage.finisher : this.bag.next();
     // One roll per new tell, independent of the deck and the digit draw.
@@ -169,8 +198,9 @@ export class Rally {
     // A late key cannot answer the next prompt on the frame which opens it.
     const before = this.serial;
     this.update(at);
-    if (before !== this.serial || !livePhases.includes(this.phase)) return false;
-    if ((at - this.lastInput) * this.beatMs < 42) return false;
+    if (before !== this.serial || (at - this.lastInput) * this.beatMs < 42) return false;
+    if (this.canReinforce && key === "ren") return this.reinforce(at);
+    if (!livePhases.includes(this.phase)) return false;
     if (this.phase === "number") {
       if (!Number.isInteger(key) || !this.quiz.options.includes(key)) return false;
       this.lastInput = at;
@@ -192,11 +222,47 @@ export class Rally {
     }
     return true;
   }
+  // A light guard must feel immediate. Let a real second press thicken it
+  // during the initial feedback without granting a second hit or gear proc.
+  reinforce(at) {
+    const follow = (at - this.presses[0].at) * this.beatMs;
+    if (follow >= this.stage.combo) return false;
+    this.presses.push({ key: "ren", at });
+    this.lastInput = at;
+    const short = this.reserve < 1;
+    if (!short) {
+      this.reserve--;
+      this.waste++;
+    }
+    const changes = { used: short ? "ten" : "ken", waste: !short, cost: short ? 1 : 2, short, combo: true };
+    Object.assign(this.last, changes);
+    Object.assign(this.attempts.at(-1), changes, {
+      keys: ["ten", "ren"], follow: Math.round(follow), remaining: this.reserve,
+    });
+    // The follow-up may land in the last frame of the combo window.
+    // Leave its cost readable and keep the next tell aligned to a downbeat.
+    this.until = Math.max(this.until, at + 0.78);
+    this.next = Math.max(this.next, snapUp(this.until));
+    this.serial++;
+    this.sound = short ? "block" : "focus";
+    return true;
+  }
   finish(at, ok, reason = null) {
     const { skill, weak, quiz } = this.move;
+    const defense = responseCost(this.move, this.presses, ok, this.reserve);
+    const { cost, partial, short, refund, power, guarded } = defense;
+    if (short) {
+      ok = false;
+      reason = "empty";
+    }
     const perfect = ok && Math.abs(at - Math.round(at)) * this.beatMs <= 155;
     const armor = !ok && this.gear === "085" && !this.armorUsed;
+    if (!this.guide && !this.legacy && !armor)
+      this.reserve = Math.max(0, Math.min(this.capacity, this.reserve - cost + refund));
     const absorbed = !this.guide && !ok && (armor || this.aura === 2);
+    const guardDamage = ok || absorbed || this.guide ? 0
+      : this.legacy ? 1 : Math.max(1, power - guarded);
+    this.guardLoss += guardDamage;
     let extra = 0;
     let effect = armor ? "085" : null;
     if (ok) {
@@ -207,7 +273,7 @@ export class Rally {
       }
       this.hits++;
       this.streak++;
-      if (this.gear === "094" && skill === "hatsu" && !this.sneak) {
+      if (!this.stage.boss && this.gear === "094" && skill === "hatsu" && !this.sneak) {
         this.sneak = true;
         this.targetedBySword = true;
         effect = "094";
@@ -245,6 +311,8 @@ export class Rally {
     }
     this.last = {
       skill,
+      used: partial ? "ten" : skill,
+      power, guarded, guardDamage, partial, short, cost, refund, waste: false,
       ok,
       perfect,
       reason,
@@ -262,6 +330,8 @@ export class Rally {
       this.attempts.push({
         label: this.move.label,
         skill,
+        used: this.last.used,
+        power, guarded, guardDamage, partial, short, cost, refund, waste: false, remaining: this.reserve,
         ok,
         absorbed,
         reason,
@@ -274,7 +344,7 @@ export class Rally {
         third: third ? Math.round((third.at - second.at) * this.beatMs) : null,
       });
       if (this.progress >= this.stage.need) this.won = true;
-      else if (this.misses >= this.stage.limit) this.won = false;
+      else if (this.guardLoss >= (this.legacy ? this.stage.previousLimit ?? this.stage.limit : this.stage.limit)) this.won = false;
     }
     if (ok && quiz) {
       this.quiz = makeQuiz(this.roll);
@@ -296,7 +366,8 @@ export class Rally {
       this.set("explain", at, Infinity, sound);
       return;
     }
-    const end = at + (this.won === null ? 1.27 : 1.1);
+    const window = attackPower(this.move) === 1 && !this.stage.three && this.last.ok ? this.stage.combo / this.beatMs : 0;
+    const end = at + Math.max(this.won === null ? 1.27 : 1.1, window);
     this.next = Math.max(this.anchor + 4, snapUp(end));
     this.set("echo", at, end, sound);
   }

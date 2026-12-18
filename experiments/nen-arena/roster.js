@@ -1,15 +1,15 @@
 // Prototype only. Keys are physical controls, techniques are the decisions a player recognises.
 export const BASE = {
-  ten: { name: "缠", key: "A", what: "护住身体", tip: "让气贴着身体流动，挡住迎面而来的攻击。" },
+  ten: { name: "缠", key: "A", what: "护住身体", tip: "消耗 1 格念气，能挡 1 攻。面对 2 攻，也能先挡下一半。" },
   zetsu: { name: "绝", key: "S", what: "隐藏气息", tip: "收敛气息，摆脱追踪。对手虚弱时，也能悄悄靠近他的口袋。" },
-  ren: { name: "练", key: "D", what: "增加气量", tip: "让更多气从身体里涌出来。蓄满两格气，可以抵掉一次失误。" },
+  ren: { name: "练", key: "D", what: "增加气量", tip: "看见气量不足时用练，多回 1 格念气。两次成功的练还能抵消一次失误。" },
   hatsu: { name: "发", key: "F", what: "抓住破绽", tip: "把气化作招式。对方露出空当时，立刻出手。" },
 };
 export const SKILLS = {
   ...BASE,
   return: { name: "接杀", what: "接住再打回去", tip: "先用缠接住球，再用练稳住气，最后用发把球打回去。" },
   gyo: { name: "凝", what: "看穿隐藏的气", tip: "把气集中在眼睛上。连按两次「练」，就能看见藏起来的气。" },
-  ken: { name: "坚", what: "抵挡重击", tip: "先用「缠」裹住全身，再用「练」加厚防护。它能挡住蓄力重击。" },
+  ken: { name: "坚", what: "抵挡重击", tip: "缠后接练，消耗 2 格。守住重击返还 1 格，用在轻击上会多耗气。" },
   en: { name: "圆", what: "找出隐身对手", tip: "先用「练」把气放开，再用「缠」维持范围。气碰到对手，就能找到他。" },
 };
 export const SEQUENCES = {
@@ -28,12 +28,12 @@ export const recipe = (skill) => SEQUENCES[skill].map((id) => BASE[id].name).joi
 export const KEYS = Object.fromEntries(order.map((id) => ["Key" + BASE[id].key, id]));
 
 const act = (label, skill, icon, extra = {}) => ({ label, skill, icon, ...extra });
-const block = (title, icon = "glove") => act(title, "ten", icon);
+const block = (title, icon = "glove") => act(title, "ten", icon, { power: 1 });
 const flee = (title = "锁定了你的气") => act(title, "zetsu", "track");
 const burst = (title = "气量不足") => act(title, "ren", "charge");
 const strike = (title = "露出破绽") => act(title, "hatsu", "target");
 const see = (title, icon = "thread") => act(title, "gyo", icon);
-const brace = (title, icon = "smash") => act(title, "ken", icon);
+const brace = (title, icon = "smash") => act(title, "ken", icon, { power: 2 });
 const gone = (title = "身影消失") => act(title, "en", "vanish", { invisible: true });
 const weak = (title = "虚弱 · 口袋松开") => act(title, "zetsu", "weak", { weak: true });
 const digit = act("竖起食指", "gyo", "finger", { quiz: true });
@@ -355,7 +355,10 @@ export const RIVALS = foes.map(([id, name, title, line, bpm, moves, order], i) =
   read: i < 3 ? 3100 : i < 7 ? 2950 : i < 11 ? 2800 : 2700,
   combo: i < 7 ? 970 : i < 10 ? 880 : i === 10 ? 850 : 780,
   need: [4, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 10][i],
-  limit: i < 3 ? 4 : i < 7 ? 3 : 2,
+  // A completely missed 2-power strike hurts twice. Keep room for a
+  // recovery even in the toughest bouts.
+  limit: i < 3 || (i >= 5 && i < 7) ? 4 : 3,
+  previousLimit: i < 3 ? 4 : i < 7 ? 3 : 2,
   three: i < 3,
   band: i < 3 ? 0 : i < 7 ? 1 : 2,
   threats:
@@ -390,70 +393,20 @@ export function responses(stage) {
   return groups;
 }
 
-// The invitation is never part of the public roster. Every set has its own
-// bag, musical tempo and response window but uses the same four physical keys.
-const court = (label, skill, icon, extra) => act(label, skill, icon, { court: true, ...extra });
-const serve = court("放出系 · 直球", "ten", "serve");
-const spike = court("蓄力扣杀", "ken", "spike");
-const fake = court("藏起的球路", "gyo", "relay");
-const relay = court("念兽换位 · 球消失了", "en", "relay");
-const fusion = court("念兽合体 · 重扣", "ken", "fusion");
-const rebound = court("回球空隙", "hatsu", "return");
-const pursuit = court("念兽锁定气息", "zetsu", "relay");
-const finisher = court("最后一球 · 全力扣杀", "return", "return");
-const drain = burst("接球后气量不足");
-const openers = [serve, spike, rebound, court("擦网快球", "ten", "serve"), drain, fake, pursuit];
-const devils = [
-  relay,
-  fusion,
-  fake,
-  pursuit,
-  rebound,
-  court("念兽交叉传球", "ten", "relay"),
-  court("两侧都是假球", "gyo", "relay"),
-  burst("连续接球 · 气量不足"),
-  court("分裂后露出破绽", "hatsu", "fusion"),
-  court("外场蓄力重扣", "ken", "spike"),
-];
-const match = [
-  court("收回念兽 · 大力发球", "ken", "spike"),
-  court("球影凭空消失", "en", "relay"),
-  court("隐形念球", "gyo", "serve"),
-  court("起跳的破绽", "hatsu", "return"),
-  serve,
-  fusion,
-  relay,
-  spike,
-  pursuit,
-  fake,
-  drain,
-  court("虚弱 · 卡袋松了", "zetsu", "return", { weak: true }),
-  court("反弹直球", "ten", "serve"),
-];
-export const RAZOR_PHASES = [openers, devils, match].map((moves, i) => ({
-  id: "razor",
-  face: "razor",
-  name: "磊扎",
-  place: "寿富拉比 · 灯塔球场",
-  boss: true,
-  wave: i + 1,
-  title: ["放出系发球", "十四人之恶魔", "最后一球"][i],
-  line: "你以为拿到冠军就结束了？还有一球。用你在这座岛上学会的本事，把它打回来吧！",
-  band: 2,
-  bpm: [84, 87, 90][i],
-  need: [10, 11, 12][i],
-  limit: i === 2 ? 1 : 2,
-  read: [2450, 2200, 2000][i],
-  combo: [780, 720, 660][i],
-  threats: [
-    ["rob", "steal", "break"],
-    ["break", "rob", "steal"],
-    ["break", "rob", "break"],
-  ][i],
-  moves,
-  order: i === 2 ? [0] : [0, 1, 2],
-  finisher: i === 2 ? finisher : null,
-}));
-export const RAZOR = RAZOR_PHASES[0];
-export const COURT_MOVES = [...new Set([...openers, ...devils, ...match, finisher])];
+// The championship reveals one short rally. Razor only tests three familiar
+// responses. The last return uses the same single press as an ordinary opening.
+const serve = act("放出系 · 直球", "ten", "serve", { court: true, power: 1 });
+const spike = act("十四人之恶魔 · 重扣", "ken", "fusion", { court: true, power: 2 });
+const opening = act("回球空隙", "hatsu", "return", { court: true });
+const finisher = act("最后一球 · 回击！", "hatsu", "return", { court: true });
+export const RAZOR = {
+  id: "razor", face: "razor", name: "磊扎", place: "寿富拉比 · 灯塔球场",
+  boss: true, wave: 1, title: "灯塔下的最后一球",
+  line: "直球也好，重扣也好，接稳了再打回来。赢了，就从我手上偷一张管理员卡吧！",
+  band: 2, bpm: 80, need: 8, limit: 3, read: 2800, combo: 960,
+  threats: ["rob", "steal", "break"], moves: [serve, spike, opening],
+  order: [0, 1, 2], finisher,
+};
+export const RAZOR_PHASES = [RAZOR];
+export const COURT_MOVES = [...RAZOR.moves, finisher];
 export const COURT = { id: "razor", theme: "赛后邀请", name: "寿富拉比", lesson: "灯塔球场", short: "灯塔" };

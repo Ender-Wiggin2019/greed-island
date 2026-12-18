@@ -1,6 +1,7 @@
 import { EXCHANGES, RhythmGame, replayPhrase, stageFor, THREATS } from "./nen-rhythm.js";
 import { Moves, randomFor, Rally } from "../../experiments/nen-arena/engine.js";
 import { opponentAlias } from "../../experiments/nen-arena/catchup.js";
+import { reserveAtStart, reserveLimit } from "../../experiments/nen-arena/reserve.js";
 import { replayRally } from "../../experiments/nen-arena/replay.js";
 import { RIVALS, byId } from "../../experiments/nen-arena/roster.js";
 
@@ -9,7 +10,7 @@ import { RIVALS, byId } from "../../experiments/nen-arena/roster.js";
 const OFFENSE = ["1006", "1007", "1021", "1018", "1011", "1005", "1008", "1029", "1028", "1022"];
 const DEFENSE = ["1003", "1004", "1019", "1026", "1035", "1025"];
 const TAKE = new Set(["1006", "1007", "1021", "1018", "1011", "1005", "1008"]);
-const LIVE_GEAR = Object.freeze(["085", "090", "086", "094", "083", "088", "082"]);
+const LIVE_GEAR = Object.freeze(["085", "090", "086", "094", "083", "088", "082", "084", "095"]);
 const ARENA_RIVAL_IDS = new Set(RIVALS.map((stage) => stage.id));
 
 function invalid(message, code = "RHYTHM_STALE") {
@@ -58,6 +59,7 @@ export function liveRally(npcId, rhythm, turn, origin = 0) {
     bag: new Moves(timedStage, turnSeed, turn === 1),
     gear,
     armorUsed: Boolean(rhythm?.armorUsed),
+    reserve: reserveAtStart(rhythm?.reserve, gear),
     aura: Math.max(0, Math.min(2, Math.floor(Number(rhythm?.aura) || 0))),
     hintRoll: randomFor((turnSeed ^ 0x090a5e) >>> 0),
     quizSeed: (turnSeed ^ 0x086094) >>> 0,
@@ -119,6 +121,8 @@ export function rhythmView(state, mods, count) {
           rule: "nen-v2",
           gear: r.gear || null,
           armorUsed: Boolean(r.armorUsed),
+          reserve: reserveAtStart(r.reserve, r.gear),
+          capacity: reserveLimit(r.gear),
           aura: Math.max(0, Math.min(2, Math.floor(Number(r.aura) || 0))),
           sneak: Boolean(r.sneak),
         }
@@ -139,11 +143,13 @@ export function prepareRhythm(state, action, { now, random, mods, count, activeA
     // A deck edited elsewhere may affect future encounters only.
     state.mods = { ...mods };
     if (action.rule === "nen-v2") {
+      const gear = firstLiveGear(activeArmory);
       state.rhythm = {
         rule: "nen-v2",
         phase: "play",
         armory: (activeArmory || []).map((card) => (card && typeof card === "object" ? { ...card } : card)),
-        gear: firstLiveGear(activeArmory),
+        gear,
+        reserve: reserveLimit(gear),
         presetName: duelPresetName || null,
         seed: Math.floor(random() * 4294967296) >>> 0,
         startedAt: now,
@@ -183,6 +189,11 @@ export function prepareRhythm(state, action, { now, random, mods, count, activeA
         total: game.attempts.length,
         need: game.stage.need,
         misses: game.misses,
+        guardLoss: game.guardLoss,
+        guardLeft: game.guardLeft,
+        reserve: game.reserve,
+        capacity: game.capacity,
+        waste: game.waste,
         limit: game.stage.limit,
         perfect: game.perfect,
         numbers: game.read,
@@ -198,6 +209,7 @@ export function prepareRhythm(state, action, { now, random, mods, count, activeA
       };
       r.score = score;
       r.armorUsed = Boolean(game.armorUsed);
+      r.reserve = game.nextReserve;
       r.aura = Math.max(0, Math.min(2, Math.floor(Number(game.aura) || 0)));
       r.sneak = Boolean(game.sneak);
       r.targetedBySword = Boolean(game.targetedBySword);

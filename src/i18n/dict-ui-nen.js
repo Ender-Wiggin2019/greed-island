@@ -138,6 +138,11 @@ registerDict({
   "旅途相遇": { ja: "旅の出会い", en: "Encounter" },
 
   // ---- 2026-12-18 announcement ----
+  "看攻防，省念气": { ja: "攻撃の強さを見てオーラを節約", en: "Read the Attack, Conserve Aura" },
+  "1 攻用「缠」，2 攻用「坚」。重击只用缠也能挡一半。每招之间会回气，圣骑士的首饰和秘密斗篷也能帮上忙。": {
+    ja: "攻撃力1には「纏」、2には「堅」。強打も纏だけで半分防げます。オーラは技の合間に回復し、聖騎士の首飾りや秘密のマントも役立ちます。",
+    en: "Use Ten against 1 power and Ken against 2. Ten still blocks half a heavy hit. Aura recovers between moves. The Paladin’s Necklace and Secret Cloak can help, too.",
+  },
   "旅途先见面，有空再对战": { ja: "旅で出会い、好きな時に対戦", en: "Meet Now, Duel Later" },
   "路上遇到对手，聊几句就能继续出发。什么时候开战，由你决定。": {
     ja: "旅で出会った相手とは、少し話すだけで先に進めます。いつ戦うかはあなた次第です。",

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { encodeRally, replayRally } from "../experiments/nen-arena/replay.js";
 import { Moves, Rally } from "../experiments/nen-arena/engine.js";
 import { ALL, LESSONS, RAZOR, RAZOR_PHASES, RIVALS, SEQUENCES, byId } from "../experiments/nen-arena/roster.js";
+import { GM, PRIZES } from "../experiments/nen-arena/progress.js";
 import { Trial } from "../experiments/nen-arena/trial.js";
 
 const GEARS = [null, "082", "083", "085", "086", "087", "088", "090", "094"];
@@ -106,12 +107,15 @@ function trialState(trial) {
     wins: trial.wins,
     done: trial.done,
     won: trial.won,
+    loot: trial.loot.slice(),
+    pocket: trial.pocket.slice(),
+    stolenSlot: trial.stolenSlot,
   };
 }
 
-function replayTrial(stage, gear, seed) {
-  const source = new Trial(stage, { gear, seed });
-  const mirror = new Trial(stage, { gear, seed });
+function replayTrial(stage, gear, seed, heist = {}) {
+  const source = new Trial(stage, { gear, seed, ...heist });
+  const mirror = new Trial(stage, { gear, seed, ...heist });
   let round = 0;
   let finalRally = null;
 
@@ -143,8 +147,8 @@ function replayTrial(stage, gear, seed) {
   if (stage.boss)
     assert.deepEqual(
       finalRally.attempts.at(-1).keys,
-      ["ten", "ren", "hatsu"],
-      "Razor must replay its finisher combo",
+      ["hatsu"],
+      "Razor must replay its closing Hatsu",
     );
   assert.deepEqual(trialState(mirror), trialState(source), `${stage.id}/${gear || "empty"} final state`);
   return source;
@@ -163,6 +167,22 @@ test("seeded Trial/Rally replays every roster stage and gear, including all Razo
     assert.equal(trial.wins, RAZOR_PHASES.length, `${gear || "empty"} should replay all Razor waves`);
     assert.equal(trial.won, true, `${gear || "empty"} should replay the Razor finish`);
   }
+
+  const forced = replayTrial(RAZOR, null, 0x7200, { gmStolen: [GM.champion], gmRepeats: 2 });
+  assert.ok(PRIZES.includes(forced.loot[0]));
+  assert.notEqual(forced.loot[0], GM.champion, "two repeats must force a missing administrator card");
+});
+
+test("replays an optional ten reinforcement as a wasteful second press", () => {
+  const stage = stageWith("ten", { need: 1 });
+  const source = freshRally(stage, { seed: 475 });
+  source.update(source.until);
+  assert.equal(source.input("ten", source.begin + 0.2), true);
+  assert.equal(source.input("ren", source.begin + 0.4), true);
+  const target = freshRally(stage, { seed: 475 });
+  assertReplayMatches(source, target, "ten reinforcement");
+  assert.deepEqual(target.attempts[0].keys, ["ten", "ren"]);
+  assert.equal(target.attempts[0].waste, true);
 });
 
 test("replays wrong, timed-out, and partial combos with the same bounded result", () => {

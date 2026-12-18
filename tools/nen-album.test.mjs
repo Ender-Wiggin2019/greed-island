@@ -12,8 +12,10 @@ import {
   folios,
   gearFor,
   hasPage,
+  heistComplete,
   locations,
   mergeProfiles,
+  milestones,
   normalize,
   pageCount,
   prizes,
@@ -23,7 +25,7 @@ import {
 import { ALBUM_RIVALS, GUIDES, LADDER, LESSONS, RAZOR, RIVALS } from "../experiments/nen-arena/roster.js";
 
 const CARDS = JSON.parse(readFileSync(new URL("../data/cards.json", import.meta.url), "utf8"));
-const EMPTY = { done: [], seen: 0, wins: [], gear: null };
+const EMPTY = { done: [], seen: 0, wins: [], gear: null, gmStolen: [], gmRepeats: 0 };
 const lessonIds = LESSONS.map((stage) => stage.id);
 const rivalIds = ALBUM_RIVALS.map((stage) => stage.id);
 
@@ -34,6 +36,9 @@ test("normalizes legacy arrays and rejects malformed progress claims", () => {
     seen: LADDER.length,
     wins: LADDER,
     gear: null,
+    gmStolen: [],
+    gmRepeats: 0,
+    legacyGm: [GM.champion, GM.final],
   });
 
   assert.deepEqual(
@@ -43,7 +48,7 @@ test("normalizes legacy arrays and rejects malformed progress claims", () => {
       wins: ["genthru", "not-a-rival"],
       gear: "086",
     }),
-    { done: ["basics"], seen: 0, wins: [], gear: null },
+    { done: ["basics"], seen: 0, wins: [], gear: null, gmStolen: [], gmRepeats: 0 },
   );
   assert.deepEqual(normalize(null), EMPTY);
   assert.deepEqual(normalize({ done: {}, wins: {}, seen: 99, gear: "not-equipment" }), {
@@ -59,12 +64,21 @@ test("story gates start empty, reject direct boss claims, and open Razor after t
   assert.equal(allowed(fresh, RAZOR), false);
   assert.deepEqual(normalize({ done: ["razor"] }).done, []);
 
-  const champion = normalize({ done: [...lessonIds, "arena"] });
+  const champion = normalize({ done: [...lessonIds, "arena"], gmStolen: [] });
   assert.equal(allowed(champion, RAZOR), true);
   assert.ok(locations(champion).some((place) => place.id === "razor"));
 
-  const bossWon = settle(champion, { mode: "boss", won: true, stage: RAZOR });
+  const bossWon = settle(champion, {
+    mode: "boss",
+    won: true,
+    done: true,
+    stage: RAZOR,
+    history: [{ id: "1007", attack: true, gained: GM.final }],
+  });
   assert.deepEqual(bossWon.done, [...lessonIds, "arena", "razor"]);
+  assert.deepEqual(bossWon.gmStolen, [GM.final]);
+  assert.deepEqual(prizes(bossWon), [GM.final]);
+  assert.equal(milestones(bossWon).includes(GM.final), true);
 });
 
 test("hosted ladder access requires all three encounter discoveries", () => {
@@ -78,7 +92,7 @@ test("hosted ladder access requires all three encounter discoveries", () => {
 });
 
 test("spar victories never award the arena crown", () => {
-  let profile = normalize({ done: lessonIds, seen: LADDER.length });
+  let profile = normalize({ done: lessonIds, seen: LADDER.length, gmStolen: [] });
   for (const stage of RIVALS) {
     profile = settle(profile, { mode: "spar", won: true, stage });
   }
@@ -86,9 +100,10 @@ test("spar victories never award the arena crown", () => {
   assert.deepEqual(profile.done, lessonIds);
   assert.deepEqual(profile.wins, RIVALS.map((stage) => stage.id));
   assert.equal(profile.done.includes("arena"), false);
-  assert.equal(prizes(profile).includes(GM.champion), false);
-  assert.equal(prizes(profile).includes(GM.apprentice), true);
-  assert.equal(prizes(profile).includes(GM.master), true);
+  assert.deepEqual(prizes(profile), []);
+  assert.equal(milestones(profile).includes(GM.champion), false);
+  assert.equal(milestones(profile).includes(GM.apprentice), true);
+  assert.equal(milestones(profile).includes(GM.master), true);
 });
 
 test("a ladder loss retains completed challengers and does not crown the player", () => {
@@ -120,7 +135,7 @@ test("gear is derived from completed lessons and invalid gear is discarded", () 
   );
   assert.deepEqual(
     gearFor(normalize({ done: ["basics", "sight"] })).map((item) => item.id),
-    ["085", "090", "086", "094"],
+    ["084", "085", "090", "086", "094"],
   );
   assert.deepEqual(
     gearFor(normalize({ done: [...lessonIds] })).map((item) => item.id),
@@ -159,7 +174,7 @@ test("folios partition the canonical 166 regular cards into 15 pages", () => {
   assert.equal(pages.some((page) => page.id === "chrollo"), false);
 });
 
-test("all folios and all four derived prizes complete in either input order and remain idempotent", () => {
+test("all folios and all four legacy prizes complete in either input order and remain idempotent", () => {
   const pages = folios(CARDS);
   const forward = normalize({
     done: [...lessonIds, "arena", "razor"],
@@ -175,14 +190,41 @@ test("all folios and all four derived prizes complete in either input order and 
   for (const profile of [forward, reverse]) {
     assert.equal(pageCount(profile, pages), 166);
     assert.ok(pages.every((page) => hasPage(profile, page)));
+    assert.deepEqual(milestones(profile), PRIZES);
     assert.deepEqual(prizes(profile), PRIZES);
     assert.equal(new Set(prizes(profile)).size, 4);
     assert.equal(collected(profile), true);
+    assert.equal(heistComplete(profile), false, "legacy medals are not four new steals");
     assert.deepEqual(normalize(profile), profile);
     assert.deepEqual(prizes(normalize(profile)), PRIZES);
   }
   assert.deepEqual(reverse, forward);
   assert.deepEqual(prizes(forward), [GM.champion, GM.apprentice, GM.master, GM.final]);
+
+  const heist = normalize({
+    done: [...lessonIds, "arena", "razor"],
+    seen: LADDER.length,
+    wins: rivalIds,
+    gmStolen: PRIZES,
+  });
+  assert.equal(heistComplete(heist), true);
+  assert.deepEqual(prizes(heist), PRIZES);
+});
+
+test("GM collection requires actual catalogue pages as well as four recorded cards", () => {
+  const allGm = normalize({ done: ["arena", "razor"], gmStolen: PRIZES });
+  assert.equal(heistComplete(allGm), true);
+  assert.equal(collected(allGm), false);
+
+  const pages = folios(CARDS);
+  const complete = normalize({
+    done: [...lessonIds, "arena", "razor"],
+    seen: LADDER.length,
+    wins: rivalIds,
+    gmStolen: PRIZES,
+  });
+  assert.equal(pageCount(complete, pages), 166);
+  assert.equal(collected(complete), true);
 });
 
 test("replaying the same simulated reward settlement does not duplicate progress", () => {
@@ -252,7 +294,13 @@ test("ordinary characters become available by lesson, and the champion alone can
   assert.ok(allowed(p, RAZOR));
   const loss = settle(p, { mode: "boss", stage: RAZOR, won: false });
   assert.equal(unlocked(loss).includes(RAZOR), false);
-  const final = settle(loss, { mode: "boss", stage: RAZOR, won: true });
+  const final = settle(loss, {
+    mode: "boss",
+    stage: RAZOR,
+    won: true,
+    done: true,
+    history: [{ id: "1007", attack: true, gained: GM.final }],
+  });
   assert.equal(unlocked(final).length, 14);
   assert.equal(unlocked(final).at(-1), RAZOR);
 });

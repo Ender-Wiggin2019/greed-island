@@ -91,6 +91,32 @@ test("live rally resolves all arena rivals and freezes armory order", () => {
   );
 });
 
+test("live rallies accept carried reserve and select exactly one reserve gear", () => {
+  assert.equal(firstLiveGear([{ id: "084" }, { id: "095" }]), "084");
+  assert.equal(firstLiveGear([{ id: "095" }, { id: "084" }]), "095");
+
+  const plain = liveRally("pickpocket", { seed: 23 }, 1);
+  const paladin = liveRally("pickpocket", { seed: 23, gear: "084", reserve: 2 }, 1);
+  const cloak = liveRally("pickpocket", { seed: 23, gear: "095", reserve: 2 }, 1);
+  const firstOnly = liveRally(
+    "pickpocket",
+    { seed: 23, gear: firstLiveGear([{ id: "084" }, { id: "095" }]), reserve: 2 },
+    1,
+  );
+
+  assert.equal(plain.capacity, 3);
+  assert.equal(paladin.gear, "084");
+  assert.equal(paladin.reserve, 2);
+  assert.equal(paladin.capacity, 4);
+  assert.equal(cloak.gear, "095");
+  assert.equal(cloak.reserve, 2);
+  assert.equal(cloak.capacity, 3);
+  assert.equal(firstOnly.gear, "084");
+  assert.equal(firstOnly.capacity, 4, "084 and 095 must not stack into a fifth reserve point");
+  assert.equal(paladin.stage.combo, plain.stage.combo);
+  assert.equal(cloak.stage.combo, plain.stage.combo);
+});
+
 test("nen-v2 scores a server replay and keeps classic spell economy", () => {
   const book = makeBook();
   const ctx = makeCtx();
@@ -122,6 +148,57 @@ test("nen-v2 scores a server replay and keeps classic spell economy", () => {
   assert.equal(used.battle.rhythm.phase, "play");
   assert.equal(used.battle.rhythm.history[0].score.progress, taps.length);
   assert.equal(used.battle.player.shields, 1);
+});
+
+test("nen-v2 persists replay-derived reserve fields, freezes settings, and rejects stale actions", () => {
+  const book = makeBook();
+  const ctx = makeCtx();
+  ctx.activeArmory = [{ id: "084" }, { id: "095" }, { id: "085" }];
+  startBattle(book, { npcId: "pickpocket", mode: "magnet" }, ctx);
+  const state = book.adventure.battle;
+  battleAction(book, action(book, "rhythm_start", { rule: "nen-v2" }), ctx);
+
+  const started = battleView(state, { ...ctx, bookState: book });
+  assert.equal(started.rhythm.gear, "084");
+  assert.equal(started.rhythm.capacity, 4);
+  assert.equal(started.rhythm.reserve, 4);
+  assert.deepEqual(state.rhythm.armory.map((card) => card.id), ["084", "095", "085"]);
+
+  const probe = liveRally(state.npcId, state.rhythm, state.turn);
+  const taps = perfectRows(probe);
+  const replay = liveRally(state.npcId, state.rhythm, state.turn);
+  const durationMs = replayRally(replay, taps);
+  assert.equal(typeof durationMs, "number");
+  const scoreAction = action(book, "rhythm_score", { taps });
+
+  // A later preset/deck context cannot alter an already-started rhythm duel.
+  ctx.activeArmory = [{ id: "095" }];
+  ctx.battleMods = { shields: 0 };
+  ctx.now = state.rhythm.startedAt + durationMs;
+  const scored = battleAction(book, scoreAction, ctx);
+  const score = scored.battle.rhythm.score;
+  assert.equal(score.guardLoss, replay.guardLoss);
+  assert.equal(score.reserve, replay.reserve);
+  assert.equal(score.capacity, replay.capacity);
+  assert.equal(score.waste, replay.waste);
+  assert.equal(score.passed, replay.won === true);
+  assert.equal(scored.battle.rhythm.reserve, replay.nextReserve);
+  assert.equal(scored.battle.rhythm.capacity, replay.capacity);
+  assert.equal(scored.battle.rhythm.gear, "084");
+  assert.equal(scored.battle.player.shields, 1, "frozen battle mods must survive a context refresh");
+  assert.deepEqual(state.rhythm.armory.map((card) => card.id), ["084", "095", "085"]);
+
+  assert.throws(() => battleAction(book, scoreAction, ctx), { code: "RHYTHM_STALE" });
+  assert.equal(state.rhythm.score, score, "a stale score must not mutate the saved score");
+
+  const useAction = action(book, "rhythm_use", { spellId: "1007" });
+  const used = battleAction(book, useAction, ctx);
+  assert.equal(used.ended, false);
+  assert.equal(used.battle.rhythm.reserve, replay.nextReserve);
+  const next = liveRally(state.npcId, state.rhythm, state.turn);
+  assert.equal(next.reserve, replay.nextReserve, "the next turn must start from the carried nextReserve");
+  assert.throws(() => battleAction(book, useAction, ctx), { code: "RHYTHM_STALE" });
+  assert.equal(book.spellsUsed["1007"], 1, "a stale retry must not consume the spell twice");
 });
 
 // Even with a high-grade loadout, only one Nen bonus can be active. A

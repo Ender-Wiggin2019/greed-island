@@ -1,3 +1,5 @@
+import { GM, gmCards, heistState, PRIZES } from "./administrator.js";
+export { GM, PRIZES, HEIST_TITLE, heistComplete } from "./administrator.js";
 import { invitations, mergedInvites } from "./catchup.js";
 import { journal, mergeJournal, recordOuting } from "./achievements.js";
 import { GUIDES, COURT, RIVALS, ALBUM_RIVALS, LESSONS, LADDER, RAZOR } from "./roster.js";
@@ -5,10 +7,12 @@ import { GUIDES, COURT, RIVALS, ALBUM_RIVALS, LESSONS, LADDER, RAZOR } from "./r
 export const PROGRESS = "gi.nen.arena.v2";
 const LEGACY = "gi.nen.arena.v1";
 export const EQUIPMENT = [
+  { id: "084", source: "sight", effect: "蓄念", text: "念气上限从 3 格增加到 4 格。开场多带 1 格。" },
+  { id: "095", source: "range", effect: "回气", text: "每段第 5 招前多回 1 格念气。每段仅一次，不能超过上限。" },
   { id: "085", source: "basics", effect: "替身", text: "整场首次按错或超时，铠甲替你挡下。气和防线都保留。" },
   { id: "090", source: "basics", effect: "提示", text: "每招独立有 20% 机会提示按键顺序。指尖的数字仍要自己看。" },
   { id: "086", source: "sight", effect: "缓冲", text: "每次连招的衔接时间延长 0.18 秒。起手时间不变。" },
-  { id: "094", source: "sight", effect: "瞄准", text: "用「发」击中破绽后，本段的窃盗可以指定目标。" },
+  { id: "094", source: "sight", effect: "瞄准", text: "用「发」击中破绽后，本段窃盗可以指定目标。管理员卡除外。" },
   { id: "087", source: "range", effect: "增援", text: "出战时多带一张防壁。连续挑战时共用这套咒语卡。" },
   { id: "083", source: "range", effect: "破势", text: "每段首次连中四招，第四招额外造成 1 点伤害。" },
   { id: "088", source: "range", effect: "重击", text: "每段首次用「发」击中，额外造成 1 点伤害。" },
@@ -20,8 +24,6 @@ export const EQUIPMENT = [
   },
 ];
 export const gearFor = (profile) => EQUIPMENT.filter((e) => profile.done.includes(e.source));
-export const GM = { champion: "-003", apprentice: "-002", master: "-001", final: "-000" };
-export const PRIZES = Object.values(GM);
 export const MAP = [...GUIDES, COURT];
 export const locations = (p) => (p.done.includes("arena") ? MAP : GUIDES);
 const gate = {
@@ -53,8 +55,8 @@ export function allowed(p, stage) {
     (!!stage.lesson || (stage.boss ? p.done.includes("arena") : unlocked(p).some((s) => s.id === stage.id)))
   );
 }
-// A compact save records feats, never GM ids, aggregate counters, or a client claim
-// that the album is complete. v1 was just an array of completed map locations.
+// Derive completion from the earned pages and verified card IDs. Only
+// pre-theft profiles inherit the old automatic milestone rewards.
 export function normalize(raw) {
   const source = Array.isArray(raw) ? { done: raw } : raw || {};
   const requested = Array.isArray(source.done) ? source.done : [];
@@ -83,7 +85,14 @@ export function normalize(raw) {
     (s) => (champion && LADDER.includes(s.id)) || (claimed.includes(s.id) && known.includes(s)),
   ).map((s) => s.id);
   if (gearFor(profile).some((g) => g.id === source.gear)) profile.gear = source.gear;
-  return { ...profile, ...journal(source, profile, known) };
+  const previous = milestones(profile);
+  const inherited = !Object.hasOwn(source, "gmStolen") ? previous :
+    gmCards(source.legacyGm).filter((id) => previous.includes(id));
+  const heist = heistState(done.includes("razor") ? source : null);
+  return {
+    ...profile, ...journal(source, profile, known),
+    ...heist, ...(inherited.length ? { legacyGm: inherited } : {}),
+  };
 }
 export function loadProfile(persist) {
   if (!persist) return normalize();
@@ -100,8 +109,14 @@ export function loadProfile(persist) {
 // Older open tabs may finish a different opponent before this one saves. Wins
 // and discoveries only grow. Keep the local loadout and first recorded memory.
 export function mergeProfiles(stored, incoming) {
+  const stolen = gmCards([...(stored.gmStolen || []), ...(incoming.gmStolen || [])]);
   return normalize({
     ...mergedInvites(stored, incoming),
+    gmStolen: stolen,
+    gmRepeats: stored.gmStolen?.length === incoming.gmStolen?.length
+      ? Math.max(stored.gmRepeats || 0, incoming.gmRepeats || 0)
+      : stored.gmStolen?.length > incoming.gmStolen?.length ? stored.gmRepeats : incoming.gmRepeats,
+    legacyGm: [...(stored.legacyGm || []), ...(incoming.legacyGm || [])],
     journey: stored.journey || incoming.journey,
     legacySeal: stored.legacySeal || incoming.legacySeal,
     ...mergeJournal(stored, incoming),
@@ -138,9 +153,19 @@ export function settle(profile, trial) {
   }
   if (!won) return normalize(recorded);
   if (mode === "spar") return normalize({ ...recorded, wins: [...profile.wins, stage.id] });
+  if (mode === "boss") {
+    const pick = trial.history?.at(-1);
+    if (!trial.done || !pick?.attack || pick.id !== "1007" || !PRIZES.includes(pick.gained)) return profile;
+    const { gmStolen, gmRepeats } = heistState(profile);
+    return normalize({
+      ...recorded, done: [...profile.done, stage.id],
+      gmStolen: [...gmStolen, pick.gained],
+      gmRepeats: gmStolen.includes(pick.gained) ? gmRepeats + 1 : 0,
+    });
+  }
   return normalize({ ...recorded, done: [...profile.done, stage.id] });
 }
-export function prizes(p) {
+export function milestones(p) {
   return [
     ...(p.done.includes("arena") ? [GM.champion] : []),
     ...(LESSONS.every((s) => p.done.includes(s.id)) ? [GM.apprentice] : []),
@@ -148,10 +173,12 @@ export function prizes(p) {
     ...(p.done.includes("razor") ? [GM.final] : []),
   ];
 }
-export const collected = (p) => prizes(p).length === PRIZES.length;
+export function prizes(p) {
+  return gmCards([...(p.legacyGm || []), ...(p.gmStolen || [])]);
+}
+export const collected = (p) => milestones(p).length === PRIZES.length && prizes(p).length === PRIZES.length;
 
-// Each first victory opens one real page of the trial catalogue. The entire
-// catalogue can be completed deterministically without random duplicates.
+// Regular pages are deterministic and do not require random thefts.
 export function folios(cards) {
   const byType = (type) => cards.filter((c) => c.type === type);
   const items = byType("item"),

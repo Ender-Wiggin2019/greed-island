@@ -6,8 +6,10 @@ import {
   GM,
   canEnterLadder,
   folios,
+  heistComplete,
   normalize,
   pageCount,
+  milestones,
   prizes,
   mergeProfiles,
   loadProfile,
@@ -150,7 +152,22 @@ test("a defeat keeps lost loot pending until a successful retry returns it", () 
   });
   assert.deepEqual(noClaim.finds, ["003"]);
   assert.deepEqual(prizes(noClaim), [GM.champion]);
+  assert.deepEqual(milestones(noClaim), [GM.champion]);
+  assert.equal(heistComplete(noClaim), false);
   assert.equal(new Set(prizes(noClaim)).size, prizes(noClaim).length);
+});
+
+test("new profiles keep GM theft separate from legacy milestones and reject invalid claims", () => {
+  const fresh = normalize({ done: ["basics", "arena", "razor"], gmStolen: [GM.final, GM.final, "not-a-gm"] });
+  assert.deepEqual(fresh.gmStolen, [GM.final]);
+  assert.deepEqual(prizes(fresh), [GM.final]);
+  assert.deepEqual(milestones(fresh), [GM.champion, GM.final]);
+  assert.equal(heistComplete(fresh), false);
+
+  const legacy = normalize({ done: ["basics", "arena"] });
+  assert.deepEqual(legacy.gmStolen, []);
+  assert.deepEqual(prizes(legacy), [GM.champion]);
+  assert.equal(heistComplete(legacy), false);
 });
 
 test("all flawless records are unique and require a settled zero-damage outing", () => {

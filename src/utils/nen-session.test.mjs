@@ -6,7 +6,7 @@ import { resumeTrial } from "../domain/nen-session.js";
 import { encodeRally } from "../../experiments/nen-arena/replay.js";
 import { SEQUENCES, RIVALS } from "../../experiments/nen-arena/roster.js";
 import { RECORDS, flawless } from "../../experiments/nen-arena/achievements.js";
-import { GM, prizes } from "../../experiments/nen-arena/progress.js";
+import { GM, PRIZES, collected, heistComplete, milestones, prizes } from "../../experiments/nen-arena/progress.js";
 
 const old = {
   tutorial: { step: "done" },
@@ -120,7 +120,8 @@ test("all three 比斯吉 lessons are replayable without loss debt and pay each 
     assert.deepEqual(repeated.finds || [], firstFinds);
     assert.equal(new Set(repeated.done).size, repeated.done.length);
   }
-  assert.ok(game.book.gmUnlocked.includes(GM.apprentice));
+  assert.ok(milestones(game.view.nenArena).includes(GM.apprentice));
+  assert.deepEqual(game.book.gmUnlocked, []);
 });
 
 test("a rematch recovers lost training loot only once and uses the saved loadout throughout", () => {
@@ -149,32 +150,86 @@ test("a rematch recovers lost training loot only once and uses the saved loadout
   assert.deepEqual(game.win("rookie", 2).rematches.rookie, reclaimed.rematches.rookie);
 });
 
-test("all v2 lessons, rivals, tournament and hidden waves award the four unique GM cards and no borrowed stock", () => {
+test("only a replayed theft earns an arena GM, with protection against repeat wins and no borrowed stock", () => {
   const game = island({
-    ...old,
-    tutorial: { step: "done" },
-    gmUnlocked: [],
-    // Hosted rivals are event discoveries. Seed all of those encounters so
-    // this end-to-end award test can visit every stage without making a win
-    // silently unlock the next NPC.
+    ...old, gmUnlocked: [],
     knownOpponents: RIVALS.map((stage) => stage.id),
   });
   for (const lesson of ["basics", "sight", "range"]) game.win(lesson, 1);
-  assert.deepEqual(game.book.gmUnlocked, [GM.apprentice]);
   game.request("settings", { gear: "082" });
   game.win("arena", 3);
-  assert.ok(game.book.gmUnlocked.includes(GM.champion));
   for (const rival of RIVALS) game.win(rival.id, 2);
-  assert.deepEqual(game.book.gmUnlocked, [GM.apprentice, GM.champion, GM.master]);
-  assert.ok(!game.book.gmUnlocked.includes(GM.final));
-  const finale = game.win("razor", 3);
-  assert.ok(flawless(finale));
-  assert.equal(finale.clean.length, RECORDS.length);
-  assert.deepEqual(new Set(game.book.gmUnlocked), new Set(prizes(finale)));
+  assert.deepEqual(game.book.gmUnlocked, []);
+  assert.deepEqual(milestones(game.view.nenArena), [GM.champion, GM.apprentice, GM.master]);
+  assert.equal(collected(game.view.nenArena), false);
+  game.request("start", { stageId: "razor" });
+  const hand = resumeTrial(game.book.nenArena.match).pocket;
+  assert.equal(new Set(hand).size, 3);
+  assert.ok(hand.every((id) => PRIZES.includes(id)));
+  const first = game.next(true, "1007");
+  for (const wrong of [{ card: "1021" }, { card: "1011" }, { target: 1 }])
+    assert.throws(() => game.request("turn", { ...first, ...wrong }), { code: "ARENA_CARD" });
+  const result = game.request("turn", { ...first, gmStolen: PRIZES, gained: GM.final });
+  assert.equal(result.match.finished, true);
+  assert.equal(result.profile.gmStolen.length, 1);
+  assert.ok(hand.includes(result.profile.gmStolen[0]));
+  assert.deepEqual(game.book.gmUnlocked, result.profile.gmStolen);
+  assert.equal(heistComplete(result.profile), false);
+  assert.equal(collected(result.profile), false);
+  assert.equal(game.request("turn", first).repeated, true);
+  assert.equal(game.view.nenArena.gmRepeats, 0);
+  assert.ok(flawless(result.profile));
+  assert.equal(result.profile.clean.length, RECORDS.length);
+  // This fixture deliberately reuses the exact same seed. It would never
+  // find even a second distinct card without the two-duplicate guarantee.
+  for (let i = 0; i < 9 && !heistComplete(game.view.nenArena); i++) {
+    const p = game.win("razor", 1);
+    assert.deepEqual(new Set(game.book.gmUnlocked), new Set(prizes(p)));
+    assert.ok(p.gmRepeats <= 2);
+  }
+  assert.ok(heistComplete(game.view.nenArena));
+  assert.ok(collected(game.view.nenArena));
+  assert.deepEqual(game.view.nenArena.gmStolen, PRIZES);
   assert.equal(game.book.gmUnlocked.length, 4);
-  game.win("razor", 3);
+  game.win("razor", 1);
   assert.equal(game.book.gmUnlocked.length, 4);
   assert.deepEqual(game.book.spellsUsed, {});
+});
+
+test("legacy GM trophies survive without crediting a theft, old court matches resume under the one-rally rule", () => {
+  const profile = { done: ["basics", "sight", "range", "arena", "razor"], wins: RIVALS.map(s => s.id), seen: 3 };
+  const game = island({ ...old, gmUnlocked: PRIZES.slice(), nenArena: { profile, match: {
+    stageId: "razor", startedAt: 1234, id: "old-court", seed: 35, gear: null, encounters: [], finished: false,
+    steps: [{ card: "1007", target: 0, taps: [[["ten", 200]]] }],
+  } } });
+  assert.deepEqual(prizes(game.view.nenArena), PRIZES);
+  assert.ok(collected(game.view.nenArena));
+  assert.equal(heistComplete(game.view.nenArena), false);
+  const resumed = resumeTrial(game.book.nenArena.match);
+  assert.equal(resumed.goal, 1);
+  assert.equal(resumed.history.length, 0);
+  assert.equal(game.book.nenArena.match.id, "old-court");
+  const last = game.request("turn", game.next(true, "1007"));
+  assert.deepEqual(last.match.finished, true);
+  assert.equal(last.profile.gmStolen.length, 1);
+  assert.deepEqual(game.book.gmUnlocked, PRIZES);
+  assert.ok(collected(last.profile));
+});
+
+test("an interrupted duel retains an old one-error guard row before adopting the new attack values", () => {
+  const profile = { known: ["hisoka"], journey: true, done: [] };
+  const game = island({ ...old, nenArena: { profile, match: {
+    stageId: "hisoka", startedAt: 1234, id: "old-guard", seed: 35, gear: null, finished: false,
+    steps: [{ card: "1003", target: 0, taps: [[], []] }],
+  } } });
+  const restored = resumeTrial(game.book.nenArena.match);
+  assert.equal(restored.history.length, 1);
+  assert.equal(restored.stock["1003"], 0);
+  assert.equal(restored.round, 2);
+  const next = game.request("turn", game.next(true, "1007"));
+  assert.equal(next.match.legacySteps, 1);
+  assert.equal(next.match.steps.length, 2);
+  assert.equal(resumeTrial(next.match).wins, 1);
 });
 
 test("a returning champion keeps their 17-record seal, while a new save needs the additional rival", () => {

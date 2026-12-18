@@ -67,6 +67,12 @@ export function Recipe({ skill }) {
 export function Reference({ stage }) {
   return (
     <div className="na-reference">
+      <p className="na-defense-note">
+        {stage.moves.some((m) => m.power === 2)
+          ? "1 攻用缠，2 攻用坚。缠耗 1 格，只挡重击的一半。坚耗 2 格。接住重击返 1 格。"
+          : "缠能挡 1 攻。"}
+        两招之间回 1 格念气。
+      </p>
       {responses(stage).map((group) => (
         <div key={group.name}>
           <span>{group.tells.join("、")}</span>

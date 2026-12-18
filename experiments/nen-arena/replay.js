@@ -21,7 +21,7 @@ export function replayRally(rally, rows) {
     for (const pair of row) {
       if (!Array.isArray(pair) || pair.length !== 2) return null;
       const [key, delay] = pair;
-      const link = rally.phase === "combo";
+      const link = rally.phase === "combo" || (rally.canReinforce && key === "ren");
       if (!link && rally.phase !== "cue") return null;
       const limit = link ? rally.stage.combo : rally.stage.read;
       if (!Number.isInteger(delay) || delay < (link ? 42 : 0) || delay > limit) return null;

@@ -15,7 +15,8 @@ import {
   responses,
 } from "../experiments/nen-arena/roster.js";
 import { Moves, Rally, makeQuiz, randomFor } from "../experiments/nen-arena/engine.js";
-import { POCKETS, PRIZE, STOCK, Trial } from "../experiments/nen-arena/trial.js";
+import { POCKETS, STOCK, Trial } from "../experiments/nen-arena/trial.js";
+import { PRIZES } from "../experiments/nen-arena/progress.js";
 
 const STATS = ["hits", "misses", "perfect", "saved", "seen", "read"];
 
@@ -431,7 +432,11 @@ test("free practice needs two wins, and one tournament shares stock across all t
   assert.equal(tournament.wins, LADDER.length);
   assert.equal(tournament.won, true);
   assert.equal(tournament.done, true);
-  assert.ok(tournament.loot.includes(PRIZE));
+  assert.equal(
+    tournament.loot.some((id) => PRIZES.includes(id)),
+    false,
+    "a ladder win must not auto-grant an administrator card",
+  );
   assert.equal(tournament.stock["1007"], STOCK["1007"] - 1);
   assert.equal(tournament.stock["1021"], STOCK["1021"] - 1);
   assert.equal(tournament.stock["1011"], STOCK["1011"] - 1);

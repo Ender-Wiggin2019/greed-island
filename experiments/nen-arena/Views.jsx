@@ -2,10 +2,10 @@ import { Grade, Outcome, Inbox, Stakes } from "./Records.jsx";
 import { bossMedals, hasClean } from "./achievements.js";
 import React, { useState } from "react";
 import { ArenaGlyph as Glyph, NenGlyph, FinaleGlyph } from "../../src/components/IslandGlyphs.jsx";
-import { BASE, SKILLS, SEQUENCES, LESSONS, byId, LADDER, recipe, COURT_MOVES } from "./roster.js";
+import { BASE, SKILLS, SEQUENCES, LESSONS, byId, LADDER, recipe } from "./roster.js";
 import { logo, map, stadium, canyon, meeting, card, cardArt, fullArt, moodNames, lighthouse } from "./art.js";
 import { Face, Sound, Primary, Skill, Recipe, Reference, Panel } from "./Shared.jsx";
-import { canEnterLadder, unlocked, locations, collected, PRIZES, GM } from "./progress.js";
+import { canEnterLadder, unlocked, locations, collected, PRIZES } from "./progress.js";
 import { BossMedalCelebration, GearButton, Rewards, CourtTicket } from "./Finale.jsx";
 
 const ladderLength = LADDER.length;
@@ -227,7 +227,7 @@ function Prize() {
     <div className="na-prize">
       <FinaleGlyph name="medal" size={32} />
       <span>
-        {ladderLength} 人连擂全胜<b>暗域 · 管理员卡</b>
+        {ladderLength} 人连擂全胜<b>解锁灯塔邀请</b>
       </span>
     </div>
   );
@@ -253,7 +253,7 @@ export function Tournament({ app }) {
       </div>
       <div className="na-bracket-info">
         <h2>一套咒语卡，连赢{ladderLength}人</h2>
-        <p>击溃一人，出一张进攻牌就能晋级。失守时可以用防守牌挡下攻击，硬接两次就会出局。</p>
+        <p>击溃一人，出一张进攻牌就能晋级。失守时可以用防守牌挡下攻击，硬接两次就会出局。冠军会收到灯塔球场的邀请。</p>
         <div className="na-brief-tools">
           <Prize />
           <GearButton app={app} />
@@ -359,7 +359,7 @@ export function Roster({ app }) {
                   )
                 )}
                 <span>
-                  {s.boss ? COURT_MOVES.length : s.moves.length} 招 · {s.boss ? "三局" : s.need + " 体力"}
+                  {s.boss ? "3 招 · 8 体力 · 3 防线" : s.moves.length + " 招 · " + s.need + " 体力"}
                 </span>
               </button>
             ))}
@@ -478,19 +478,28 @@ export function Expressions({ app }) {
 
 function Review({ history, close }) {
   const secs = (ms) => (ms === null ? "—" : (ms / 1000).toFixed(2) + " 秒");
+  const actualNote = (attempt) =>
+    [
+      attempt.waste && "多耗 1 格念气",
+      attempt.partial && "只挡 1 攻",
+      attempt.short && "念气不足",
+      attempt.guardDamage > 0 && "防线 -" + attempt.guardDamage,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   return (
     <Panel label="招式复盘" close={close}>
       <p>起手从招式出现时算起，连招分别记录相邻两次按键的间隔。读数练习不计入判定。</p>
       <div className="na-reviews">
-        {history.map(({ stage, round, attempts, id }, i) => (
+        {(history || []).map(({ stage, round, attempts = [], id }, i) => (
           <section key={i}>
             <h3>
-              {stage.name} · {stage.boss ? stage.title + " · " : ""}第 {round} 段{" "}
-              <span>{id === "hard" ? "硬接" : card(id).name}</span>
+              {stage.name} · {stage.boss ? (stage.title || "灯塔挑战") + " · " : ""}第 {round} 段{" "}
+              <span>{id === "hard" ? "硬接" : card(id)?.name || id}</span>
             </h3>
             <div className="na-limits">
-              起手 {stage.read / 1000} 秒
-              {stage.moves.some((m) => SEQUENCES[m.skill].length > 1) && " · 连招 " + stage.combo / 1000 + " 秒"}
+              起手 {(stage.read || 0) / 1000} 秒
+              {stage.moves?.some((m) => SEQUENCES[m.skill].length > 1) && " · 连招 " + stage.combo / 1000 + " 秒"}
             </div>
             <table>
               <thead>
@@ -504,7 +513,7 @@ function Review({ history, close }) {
               <tbody>
                 {attempts.map((x, k) => (
                   <tr key={k} className={x.ok ? "" : "na-error"}>
-                    <td>{x.label}</td>
+                    <td>{x.label}{x.power > 0 && <small>{x.power} 攻</small>}</td>
                     <td>
                       {x.keys.length ? x.keys.map((key) => BASE[key].name).join(" → ") : "未按键"}
                       {x.ok ? (
@@ -515,10 +524,14 @@ function Review({ history, close }) {
                           {recipe(x.skill)}
                         </small>
                       )}
+                      {x.used && x.used !== x.skill && (
+                        <small className="na-assisted">使出「{SKILLS[x.used].name}」</small>
+                      )}
+                      {actualNote(x) && <small className="na-assisted">{actualNote(x)}</small>}
                       {x.hinted && <small className="na-assisted">记忆之盔提示</small>}
                       {x.ok && x.effect && (
                         <small className="na-assisted">
-                          {card(x.effect).name}
+                          {card(x.effect)?.name || x.effect}
                           {x.damage > 1 ? " · " + x.damage + " 点伤害" : ""}
                         </small>
                       )}
@@ -548,6 +561,32 @@ function Review({ history, close }) {
     </Panel>
   );
 }
+
+function BossReward({ id, duplicate, profile }) {
+  const item = card(id);
+  if (!item) return null;
+  return (
+    <section className="na-boss-reward" aria-label={"本局窃得管理员卡 " + item.name}>
+      <div className="na-boss-reward-head">
+        <FinaleGlyph name="medal" size={22} />
+        <b>{duplicate ? "又窃得一张管理员卡" : "窃得管理员卡"}</b>
+        <small>{id}</small>
+      </div>
+      <div className="na-boss-reward-card">
+        <img src={fullArt(id)} alt={"管理员卡 " + item.name} />
+        <div>
+          <h3>{item.name}</h3>
+          <p>亲手窃得 {profile.gmStolen.length} / 4 种
+            {duplicate && profile.gmStolen.length < 4 && (
+              profile.gmRepeats === 2 ? " · 下次必得新卡" : " · 再重复一次，下一张必定是新卡"
+            )}
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function Results({ app }) {
   const [review, setReview] = useState(false);
   const trial = app.trial;
@@ -555,10 +594,12 @@ export function Results({ app }) {
   const profile = app.state.profile;
   const beforeProfile = app.before || profile;
   const loot = new Map();
-  for (const id of trial.loot) {
+  for (const id of trial.loot || []) {
     if (!PRIZES.includes(id)) loot.set(id, (loot.get(id) || 0) + 1);
   }
   const boss = mode === "boss";
+  const rewardId = boss && won ? trial.history.at(-1)?.gained : null;
+  const duplicateReward = !!rewardId && beforeProfile.gmStolen.includes(rewardId);
   const firstInvitation = won && mode === "ladder" && !beforeProfile.done.includes("arena");
   const firstFinish = collected(profile) && !collected(beforeProfile);
   const firstBoss = won && boss && !beforeProfile.done.includes("razor");
@@ -568,7 +609,7 @@ export function Results({ app }) {
   const visibleMedals = bossMedals(profile);
   const beforeMedals = new Map(bossMedals(beforeProfile).map((medal) => [medal.id, medal]));
   const newMedals = visibleMedals.filter((medal) => medal.earned && !beforeMedals.get(medal.id)?.earned);
-  const title = won ? (boss ? "赢下最后一球" : lesson ? "通过考验" : ladder ? "擂台冠军" : "对练获胜") : "惜败";
+  const title = won ? (boss ? "赢下灯塔挑战" : lesson ? "通过考验" : ladder ? "擂台冠军" : "对练获胜") : "惜败";
   const next = lesson ? LESSONS[stage.lesson] : null;
   const cta = firstFinish
     ? "读一封作者的信"
@@ -582,7 +623,7 @@ export function Results({ app }) {
             : ladderReady
               ? "前往三人连擂"
               : "回到修行地图"
-          : "再来一次";
+            : "再来一次";
   const proceed = () =>
     firstFinish
       ? app.go("farewell")
@@ -603,31 +644,21 @@ export function Results({ app }) {
         className="na-end-art"
         style={{ backgroundImage: "url(" + (boss ? lighthouse : lesson ? canyon : stadium) + ")" }}
       >
-        {firstBoss ? (
-          <div className="na-gift" aria-label="磊扎赠予管理员卡秩序">
-            <Face who={stage} frame={4} />
-            <div className="na-gift-card">
-              <img src={fullArt(GM.final)} alt="" />
-              <b>
-                秩序 <small>{GM.final}</small>
-              </b>
-            </div>
-            <FinaleGlyph name="spark" size={42} />
-            <FinaleGlyph name="spark" size={35} />
-          </div>
-        ) : lesson && won ? (
+        {lesson && won ? (
           <img className="na-meeting" src={meeting} alt="小杰、奇犽和比斯吉围着卡册庆祝" />
         ) : (
           <Face who={stage} frame={won ? (boss ? 4 : 7) : 4} />
         )}
-        <span className="na-tag">{ladder ? "安多奇拔" : stage.name + " · " + stage.title}</span>
+        <span className="na-tag">
+          {ladder ? "安多奇拔" : boss ? "磊扎 · 灯塔球场" : stage.name + (stage.title ? " · " + stage.title : "")}
+        </span>
       </div>
       <div className="na-summary">
         <h1>{title}</h1>
         <p>
           {!won
             ? lesson
-              ? LESSONS.length + " 课修行可以反复练习；这次的失误不会扣除卡牌，也不会退回已解锁的内容。"
+              ? LESSONS.length + " 课修行随时都能重练。这次失误不扣卡，也不影响已解锁的内容。"
               : "这次硬接了两次攻击。对手会留在地图上，休息好了再来。"
             : lesson
               ? [
@@ -640,8 +671,10 @@ export function Results({ app }) {
                   ? "欢呼声渐渐散去。奖杯下面，压着一封寄给冠军的信。"
                   : ladderLength + " 擂全胜！你的名字又一次留在了安多奇拔。"
                 : boss
-                  ? firstBoss
-                    ? "「好球！这张管理员卡归你了。下次来岛上玩，记得再来找我。」"
+                  ? rewardId
+                    ? duplicateReward
+                      ? "「眼力不错！不过这张你已经有了吧？再来一球？」"
+                      : "「好球！这次带走的管理员卡，记在你的卡册里。」"
                     : "「你还是那么会接球。下次见，老朋友！」"
                   : "你先抢到了两次进攻机会。"}
         </p>
@@ -660,16 +693,17 @@ export function Results({ app }) {
             </span>
           ))}
         </div>
-        <Rewards app={app} />
+        <Rewards app={app} hideBossCard={boss && won} />
+        {rewardId && <BossReward id={rewardId} duplicate={duplicateReward} profile={profile} />}
         {newMedals.length > 0 && <BossMedalCelebration medals={newMedals} />}
         <Outcome app={app} />
-        {loot.size > 0 && !firstInvitation && !firstFinish && !firstBoss && (
+        {loot.size > 0 && !firstInvitation && !firstFinish && (
           <div className="na-winnings" aria-label="本局收获">
             {[...loot].map(([id, count]) => (
               <div key={id}>
                 <img src={cardArt(id)} alt="" />
-                <span>{card(id).name}</span>
-                <Grade id={id} />
+                <span>{card(id)?.name || id}</span>
+                {card(id) && <Grade id={id} />}
                 {count > 1 && <small className="na-loot-count">{count} 张</small>}
               </div>
             ))}

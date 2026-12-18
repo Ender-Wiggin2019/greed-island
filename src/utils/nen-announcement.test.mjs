@@ -33,7 +33,7 @@ test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", 
   assert.deepEqual(unreadAnnouncements([newest], ANNOUNCEMENTS_SEEN_KEY), []);
 
   const latest = JSON.stringify(newest);
-  for (const phrase of ["有空再对战", "比斯吉的试炼", "岩石荒地战斗场", "失败没有惩罚", "首胜有奖励", "战书", "专属印记"])
+  for (const phrase of ["有空再对战", "比斯吉的试炼", "岩石荒地战斗场", "失败没有惩罚", "首胜有奖励", "战书", "专属印记", "1 攻", "2 攻", "回气"])
     assert.ok(latest.includes(phrase), phrase);
   assert.doesNotMatch(latest, /磊扎|隐藏首领|最后一球/);
   const copy = JSON.stringify(ANNOUNCEMENTS.find((entry) => entry.id === "2026-12-17-nen-rhythm"));

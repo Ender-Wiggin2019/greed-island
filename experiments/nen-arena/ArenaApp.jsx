@@ -166,7 +166,10 @@ export default class ArenaApp extends React.Component {
       this.music.unlock();
       return this.sync("start", { stageId: tournament ? "arena" : stage.id }, () => this.resumeMatch(guide));
     }
-    this.trial = new Trial(stage, { tournament, gear: profile.gear, encounters: this.encounters });
+    this.trial = new Trial(stage, {
+      tournament, gear: profile.gear, encounters: this.encounters,
+      gmStolen: profile.gmStolen, gmRepeats: profile.gmRepeats,
+    });
     if (tournament && !profile.seen) this.save(settle(profile, this.trial));
     this.music.unlock();
     this.openRally(guide, true);
@@ -357,7 +360,7 @@ export default class ArenaApp extends React.Component {
     if (this.flight || !this.trial.options.includes(id)) return;
     const at = this.music.position();
     const target = this.state.target;
-    const aimed = id === "1021" || (id === "1007" && this.rally.sneak);
+    const aimed = !this.trial.stage.boss && (id === "1021" || (id === "1007" && this.rally.sneak));
     const animate = id !== "hard" && !this.noMotion.matches;
     const flight = animate && castFlight(this.root.current, button, !this.rally.won, aimed ? target : null);
     this.flight = { land: at + 330 / this.rally.beatMs, id, target };
@@ -447,7 +450,7 @@ export default class ArenaApp extends React.Component {
         e.preventDefault();
         const id = this.trial.options[digit - 1];
         this.cast(id, this.root.current.querySelector('[data-spell="' + id + '"]'));
-      } else if (r.won && ["ArrowLeft", "ArrowRight"].includes(k)) {
+      } else if (r.won && !r.stage.boss && ["ArrowLeft", "ArrowRight"].includes(k)) {
         e.preventDefault();
         const size = this.trial.pocket.length;
         this.target((this.state.target + (k === "ArrowLeft" ? -1 : 1) + size) % size);

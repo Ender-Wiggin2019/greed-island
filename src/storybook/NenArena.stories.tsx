@@ -3,6 +3,7 @@ import "../styles/tokens.css";
 import "../../experiments/nen-arena/styles.css";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import ArenaApp from "../../experiments/nen-arena/ArenaApp.jsx";
+import { PRIZES } from "../../experiments/nen-arena/administrator.js";
 import { RECORDS } from "../../experiments/nen-arena/achievements.js";
 import { byId, LADDER, RIVALS } from "../../experiments/nen-arena/roster.js";
 
@@ -37,6 +38,9 @@ type ArenaStoryProps = {
     | "rematch"
     | "flawless"
     | "damage"
+    | "reserve"
+    | "refill"
+    | "legacy"
     | "journeyLocked"
     | "journeyLiberated";
   stageId: (typeof STAGE_IDS)[number];
@@ -56,16 +60,19 @@ function ArenaStory({ entry, stageId, guide, persist, preview }: ArenaStoryProps
         ? { seen }
         : { done: training.slice(0, stageIndex < 3 ? 1 : stageIndex === 3 ? 2 : 3) }
       : undefined;
-  const champion = { done: [...training, "arena"] };
+  const champion = { done: [...training, "arena"], gmStolen: [] };
   const visits = { done: training, seen: 3 };
   const last = {
-    ...champion,
+    done: [...champion.done, "razor"],
+    gmStolen: PRIZES.slice(0, 3),
+    gmRepeats: 2,
     wins: regular,
     firstDigit: 8,
     gear: "082",
     clean: RECORDS.filter((id) => id !== "razor"),
   };
-  const complete = { done: [...champion.done, "razor"], wins: regular, firstDigit: 7 };
+  const legacy = { done: [...champion.done, "razor"], wins: regular, firstDigit: 7 };
+  const complete = { ...legacy, gmStolen: PRIZES };
   const journeyLocked = {
     journey: true,
     known: ["hisoka", "chrollo", "collector"],
@@ -97,11 +104,16 @@ function ArenaStory({ entry, stageId, guide, persist, preview }: ArenaStoryProps
     veteran: {},
     rematch: { ...visits, gear: "088", rematches: { hisoka: { n: 1, pending: true, cards: ["081"] } } },
     damage: { ...visits, gear: "082" },
+    reserve: { ...champion, gear: "084" },
+    refill: { ...champion, gear: "095" },
+    legacy,
     flawless: { ...complete, clean: RECORDS, finds: ["081", "001", "087", "051", "094"] },
     journeyLocked,
     journeyLiberated,
   };
-  const initialProfile = preview ? previews[preview] : single;
+  const initialProfile = preview === "legacy" ? legacy
+    : preview ? { gmStolen: [], ...previews[preview] }
+    : single ? { ...single, gmStolen: [] } : undefined;
   const islandProgress =
     preview === "veteran"
       ? {
@@ -271,12 +283,28 @@ export const Expressions: Story = {
 };
 
 export const Loadout: Story = {
-  name: "出战装备 · 八张可选",
+  name: "出战装备 · 十张可选",
   args: { entry: "roster", preview: "gear" },
 };
 export const AfterTournament: Story = {
   name: "夺冠之后 · 地图来信",
   args: { entry: "map", preview: "champion" },
+};
+export const Razor: Story = {
+  name: "灯塔球场 · 一场夺卡",
+  args: { entry: "invitation", preview: "champion" },
+};
+export const Reserve: Story = {
+  name: "重击与轻击 · 蓄念 4 格",
+  args: { entry: "invitation", preview: "reserve" },
+};
+export const Refill: Story = {
+  name: "重击与轻击 · 第五招回气",
+  args: { entry: "invitation", preview: "refill" },
+};
+export const LegacyAlbum: Story = {
+  name: "老卡册 · 保留旧奖与独立窃取进度",
+  args: { entry: "album", preview: "legacy" },
 };
 export const Invitation: Story = {
   name: "赛后邀请 · 只差最后一张",

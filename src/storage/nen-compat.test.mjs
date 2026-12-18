@@ -270,3 +270,42 @@ test("GI2 export restores an unread invitation, once-only introduction and old o
   assert.equal(resumed.adventure.battle.fromArena, true);
   assert.deepEqual(resumed.adventure.arenaDuels, []);
 });
+
+test("GI2 and full archives keep a live court hand, its repeat guarantee, and legacy GM ownership separate", async () => {
+  const gmStolen = ["-003", "-002", "-001"];
+  const initial = bookFor({ arena: {
+    journey: true, known: ["pickpocket", "hisoka", "genthru"],
+    done: ["basics", "sight", "range", "arena", "razor"],
+    gmStolen, gmRepeats: 2, legacyGm: ["-000"], gear: "084",
+  } });
+  initial.gmUnlocked = [...gmStolen, "-000"];
+  initial.eventGauge = { completedMainStoryIds: ["story_02_wilds_forest", "story_03_spell_shop", BISKY_STORY] };
+  initial.islandMap.unlockedSites.push(ARENA_SITE);
+  const source = createLocalGameApi({
+    store: createMemorySnapshotStore(snapshot({ bookState: initial })), now: () => NOW, random: () => 0.5,
+  });
+  await source("auth/me");
+  await source("arena/start", post({ stageId: "razor" }));
+  const { archive, memoryCode } = await source.exportMemoryCard();
+  const { resumeTrial } = await import("../domain/nen-session.js");
+  const { heistComplete, prizes } = await import("../../experiments/nen-arena/progress.js");
+  const match = (await source("auth/me")).bookState.nenArena.match;
+  const started = resumeTrial(match);
+  assert.equal(started.pocket[started.stolenSlot], "-000");
+  for (const data of [memoryCode, JSON.stringify(archive)]) {
+    const api = createLocalGameApi({ store: createMemorySnapshotStore(), now: () => NOW + 1, random: () => 0.17 });
+    await api.importMemoryCard(data);
+    const { bookState, adventure } = await api("auth/me");
+    const profile = adventure.nenArena;
+    assert.deepEqual(profile.gmStolen, gmStolen);
+    assert.equal(profile.gmRepeats, 2);
+    assert.equal(heistComplete(profile), false);
+    assert.deepEqual(prizes(profile), [...gmStolen, "-000"]);
+    assert.deepEqual(bookState.nenArena.match, match);
+    const restored = resumeTrial(bookState.nenArena.match);
+    assert.deepEqual(restored.pocket, started.pocket);
+    assert.equal(restored.stolenSlot, started.stolenSlot);
+    assert.equal(restored.rally().capacity, 4);
+    assert.equal((await api("collection")).totalCopies, OLD_SAVE_IDS.length);
+  }
+});

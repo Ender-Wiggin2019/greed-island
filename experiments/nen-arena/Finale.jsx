@@ -1,11 +1,26 @@
 import { TrackRecord, Spoils } from "./Records.jsx";
 import React, { useState } from "react";
 import { FinaleGlyph as Icon, NenGlyph, CourtSticker } from "../../src/components/IslandGlyphs.jsx";
-import { Face, Panel, Primary, Recipe, Reference } from "./Shared.jsx";
+import { Face, Panel, Primary, Reference } from "./Shared.jsx";
 import { card, cardArt, fullArt, pages, lighthouse, farewell, back } from "./art.js";
-import { COURT_MOVES, RAZOR, RAZOR_PHASES, RIVALS, LADDER, byId, LESSONS } from "./roster.js";
+import { RAZOR, RIVALS, LADDER, byId, LESSONS } from "./roster.js";
 import { bossMedals } from "./achievements.js";
-import { canEnterLadder, GM, gearFor, EQUIPMENT, prizes, collected, unlocked, hasPage, pageCount } from "./progress.js";
+import {
+  canEnterLadder,
+  GM,
+  gearFor,
+  EQUIPMENT,
+  prizes,
+  PRIZES,
+  milestones,
+  heistComplete,
+  HEIST_TITLE,
+  collected,
+  unlocked,
+  hasPage,
+  pageCount,
+} from "./progress.js";
+
 
 const BILI = "https://www.bilibili.com/video/BV1CbCXzLEKF/";
 const RED =
@@ -17,9 +32,10 @@ const achievements = {
   [GM.champion]: ["擂台上的最后一人", "在安多奇拔连胜 " + LADDER.length + " 擂"],
   [GM.apprentice]: ["老师，我看见了", "完成比斯吉的 " + LESSONS.length + " 课修行"],
   [GM.master]: ["岛上的老朋友", "战胜全部 " + albumRivalCount + " 位主线对手"],
-  [GM.final]: ["最后一球，接住了", "在灯塔下赢过磊扎的 " + RAZOR_PHASES.length + " 局挑战"],
+  [GM.final]: ["最后一球，接住了", "在灯塔下赢过磊扎的挑战"],
 };
 
+const milestoneIds = [GM.apprentice, GM.champion, GM.master, GM.final];
 export function GearButton({ app, compact = false }) {
   const { gear } = app.state.profile;
   return (
@@ -30,7 +46,7 @@ export function GearButton({ app, compact = false }) {
       aria-label={"出战装备 · " + (gear ? card(gear).name : "未装备")}
     >
       {gear ? <img src={cardArt(gear)} alt="" /> : <Icon name="equipment" size={20} />}
-      <span>{gear ? card(gear).name : compact ? "装备" : "选一张出战装备"}</span>
+      <span>{gear ? card(gear).name : compact ? "装备" : "选择装备"}</span>
       {!compact && <NenGlyph name="next" size={14} />}
     </button>
   );
@@ -80,7 +96,8 @@ export function GearPanel({ app }) {
 }
 
 export function CourtTicket({ app }) {
-  const won = app.state.profile.done.includes("razor");
+  const p = app.state.profile;
+  const won = p.done.includes("razor");
   return (
     <aside className="na-ticket na-paper" data-place="razor">
       <div className="na-ticket-art na-after-hours" style={{ backgroundImage: "url(" + lighthouse + ")" }}>
@@ -105,14 +122,14 @@ export function CourtTicket({ app }) {
             </strong>
           )}
         </div>
-        <h2>{won ? "灯塔下的约定" : "冠军，先别离岛"}</h2>
+        <h2>{won ? "灯塔下的再战" : "冠军，先别离岛"}</h2>
         <p>
           {won
-            ? "还记得你打回来的那一球吗？这次，我可要从第一球就动真格了。"
+            ? heistComplete(p) ? "四张管理员卡都到手了。还想和磊扎再打一场吗？" : "磊扎又在灯塔下等你了。已窃得 " + p.gmStolen.length + " / 4 种管理员卡。"
             : "奖杯底下压着一张船票。背面只写了一行字，日落前，来灯塔下的球场。"}
         </p>
         <Primary action="map-start" onClick={() => app.go("invitation")}>
-          {won ? "再去球场" : "前往灯塔"}
+          {won ? "再战灯塔" : "前往灯塔"}
         </Primary>
       </div>
     </aside>
@@ -120,35 +137,55 @@ export function CourtTicket({ app }) {
 }
 export function Invitation({ app }) {
   const [show, setShow] = useState(false);
+  const p = app.state.profile;
+  const moves = [
+    ["serve", "直球", "1 攻 · 缠"],
+    ["fusion", "重扣", "2 攻 · 缠 → 练"],
+    ["return", "回球空隙", "发"],
+  ];
   return (
     <section className="na-brief na-paper na-invitation">
       <div className="na-brief-scene" style={{ backgroundImage: "url(" + lighthouse + ")" }}>
-        <span className="na-tag">寿富拉比 · 灯塔球场</span>
+        <span className="na-tag">寿富拉比 · 灯塔球场 · 已揭幕</span>
         <Face who={RAZOR} />
         <p>{RAZOR.line}</p>
       </div>
       <div className="na-brief-info">
         <div className="na-place">
           <Icon name="ball" size={21} />
-          隐藏挑战 · 游戏管理员
+          灯塔挑战 · 游戏管理员
         </div>
-        <h1>磊扎的最后一球</h1>
-        <div className="na-waves">
-          {RAZOR_PHASES.map((stage, i) => (
-            <div key={stage.wave}>
-              <CourtSticker kind={["serve", "fusion", "return"][i]} />
-              <b>{stage.title}</b>
-              <span>
-                体力 {stage.need} · 防线 {stage.limit}
-              </span>
+        <h1>磊扎 · 灯塔决胜球</h1>
+        <div className="na-boss-stats" aria-label="磊扎挑战参数">
+          <div>
+            <b>8</b>
+            <span>体力</span>
+          </div>
+          <div>
+            <b>3</b>
+            <span>防线</span>
+          </div>
+          <div>
+            <b>2.8</b>
+            <span>秒起手</span>
+          </div>
+        </div>
+        <div className="na-waves na-boss-moves" aria-label="磊扎的三种招式">
+          {moves.map(([kind, title, detail]) => (
+            <div key={title}>
+              <CourtSticker kind={kind} />
+              <b>{title}</b>
+              <span>{detail}</span>
             </div>
           ))}
         </div>
-        <p>三局共用一套手牌。球消失时用圆感知，遇到合体重扣用坚。末局仅一格防线，每局卡袋里都有两张 SS。</p>
+        <p>接住来球，趁空隙反击。磊扎只剩 1 点体力时，用「发」打回最后一球！</p>
         <div className="na-final-recipe">
-          <strong>接杀</strong>
-          <Recipe skill="return" />
-          <small>接住、稳住，再打回去！</small>
+          <strong>窃盗</strong>
+          <span>随机偷取一张管理员卡。</span>
+          <small>{heistComplete(p) ? "已集齐 4 种 · " + HEIST_TITLE
+              : p.gmRepeats === 2 ? "这次得手，必有一张新卡！"
+              : "已窃得 " + p.gmStolen.length + " / 4 种 · 连续两次重复后必得新卡。"}</small>
         </div>
         <div className="na-brief-tools">
           <GearButton app={app} />
@@ -162,11 +199,8 @@ export function Invitation({ app }) {
         </Primary>
         {show && (
           <Panel label="磊扎的球路" close={() => setShow(false)}>
-            <p>
-              起手从 2.45 秒逐局收紧到 2 秒。最后一球需要连按三下，每一下都有独立的{" "}
-              {app.state.profile.gear === "086" ? "0.84" : "0.66"} 秒衔接时间。
-            </p>
-            <Reference stage={{ moves: COURT_MOVES }} />
+            <p>看到回球空隙或最后一球，按一次「发」打回去。</p>
+            <Reference stage={RAZOR} />
           </Panel>
         )}
       </div>
@@ -174,33 +208,54 @@ export function Invitation({ app }) {
   );
 }
 
-function Medal({ id, onClick }) {
-  const [name, condition] = achievements[id];
-  const hidden = id === GM.final;
+function Medal({ id, onClick, stolen = false, legacy = false }) {
+  const item = card(id);
+  if (!item) return null;
   return (
-    <button className={"na-medal" + (hidden ? " hidden-medal" : "")} data-prize={id} onClick={onClick}>
+    <button className="na-medal na-gm-card" data-prize={id} onClick={onClick}>
       <img src={cardArt(id)} alt="" />
       <span>
-        <small>
-          暗域 · 管理员卡「{card(id).name}」{id}
-        </small>
-        <b>
-          {hidden ? "隐藏成就 · " : ""}
-          {name}
-        </b>
-        <em>{condition}</em>
+        <small>暗域 · 管理员卡 {id}</small>
+        <b>{item.name}</b>
+        <em>{stolen ? "亲手窃得" : legacy ? "旧版收录" : "已收录"}</em>
       </span>
       <NenGlyph name="next" size={17} />
     </button>
   );
 }
-function PrizeCard({ id, close }) {
+function Milestone({ id, onClick }) {
+  const achievement = achievements[id];
+  if (!achievement) return null;
   return (
-    <Panel label={"暗域 · " + card(id).name} close={close}>
+    <button className="na-milestone" data-milestone={id} onClick={onClick}>
+      <span className="na-milestone-mark" aria-hidden="true">
+        <Icon name="medal" size={24} />
+      </span>
+      <span>
+        <small>修行里程碑</small>
+        <b>{achievement[0]}</b>
+        <em>{achievement[1]}</em>
+      </span>
+      <NenGlyph name="next" size={17} />
+    </button>
+  );
+}
+function PrizeCard({ id, close, milestone = false }) {
+  const item = card(id);
+  const achievement = achievements[id];
+  return (
+    <Panel label={milestone ? "修行里程碑 · " + achievement[0] : "暗域 · " + item.name} close={close}>
       <div className="na-showcard">
-        <img src={fullArt(id)} alt={"管理员卡 " + id + " " + card(id).name} />
-        <h3>{achievements[id][0]}</h3>
-        <p>{achievements[id][1]}</p>
+        {milestone ? (
+          <div className="na-showcard-badge">
+            <Icon name="medal" size={54} />
+            <b>修行里程碑</b>
+          </div>
+        ) : (
+          <img src={fullArt(id)} alt={"管理员卡 " + id + " " + (item?.name || "")} />
+        )}
+        <h3>{milestone ? achievement?.[0] : item?.name}</h3>
+        <p>{milestone ? achievement?.[1] : item?.description}</p>
       </div>
     </Panel>
   );
@@ -251,16 +306,19 @@ export function BossMedalCelebration({ medals }) {
   );
 }
 
-export function Rewards({ app }) {
+export function Rewards({ app, hideBossCard = false }) {
   const [show, setShow] = useState(null);
   const p = app.state.profile,
     old = app.before || p;
-  const fresh = prizes(p).filter((id) => !prizes(old).includes(id));
+  const freshGm = hideBossCard ? [] : prizes(p).filter((id) => !prizes(old).includes(id));
+  const heistEarned = heistComplete(p) && !heistComplete(old);
+  const freshMilestones = milestones(p).filter((id) => !milestones(old).includes(id));
   const gained = pageCount(p, pages) - pageCount(old, pages);
   const newPages = pages.filter((page) => hasPage(p, page) && !hasPage(old, page));
   const gear = gearFor(p).filter((g) => !gearFor(old).includes(g));
   const newFoes = unlocked(p).filter((s) => !unlocked(old).includes(s));
-  if (!newPages.length && !gained && !fresh.length && !newFoes.length && !gear.length) return null;
+  if (!newPages.length && !gained && !freshGm.length && !freshMilestones.length && !newFoes.length && !gear.length && !heistEarned)
+    return null;
   return (
     <div className="na-rewards">
       {(newPages.length > 0 || gear.length > 0) && (
@@ -269,8 +327,11 @@ export function Rewards({ app }) {
           {gear.length ? "首胜收获 · 卡页与借用装备" : "首胜收获 · 新卡页"}
         </div>
       )}
-      {fresh.map((id) => (
-        <Medal id={id} key={id} onClick={() => setShow(id)} />
+      {freshGm.map((id) => (
+          <Medal id={id} key={id} stolen={p.gmStolen.includes(id)} legacy={!p.gmStolen.includes(id)} onClick={() => setShow(id)} />
+        ))}
+      {freshMilestones.map((id) => (
+        <Milestone id={id} key={id} onClick={() => setShow("milestone:" + id)} />
       ))}
       {(newPages.length > 0 || gained > 0) && (
         <button className="na-new-page" onClick={() => app.go("album")}>
@@ -292,13 +353,23 @@ export function Rewards({ app }) {
           <NenGlyph name="next" size={16} />
         </button>
       )}
+      {heistEarned && (
+        <div className="na-last-achievement" data-achievement="administrator-heist">
+          <Icon name="medal" size={21} />
+          隐藏成就 · {HEIST_TITLE}
+        </div>
+      )}
       {collected(p) && !collected(old) && (
         <div className="na-last-achievement">
           <Icon name="medal" size={21} />
           全收集成就 · 这座岛，记得你
         </div>
       )}
-      {show && <PrizeCard id={show} close={() => setShow(null)} />}
+      {show && String(show).startsWith("milestone:") ? (
+        <PrizeCard id={String(show).slice("milestone:".length)} milestone close={() => setShow(null)} />
+      ) : (
+        show && <PrizeCard id={show} close={() => setShow(null)} />
+      )}
     </div>
   );
 }
@@ -326,6 +397,12 @@ export function Album({ app }) {
   const [show, setShow] = useState(null);
   const complete = collected(p),
     earned = prizes(p);
+  const stolen = new Set(p.gmStolen);
+  const earnedMilestones = new Set(milestones(p));
+  const bossRevealed = p.done.includes("arena");
+  const visibleGmIds = PRIZES;
+  const legacyGm = new Set(Array.isArray(p.legacyGm) ? p.legacyGm : []);
+  const visibleEarned = earned.filter((id) => bossRevealed || legacyGm.has(id));
   const count = pageCount(p, pages);
   const medals = bossMedals(p);
   const known = unlocked(p).map((s) => s.id);
@@ -387,12 +464,50 @@ export function Album({ app }) {
         </div>
         <aside className="na-cabinet">
           <div className="na-tally">
-            <h2>暗域</h2>
-            <span>管理员卡 · {earned.length} 张</span>
+            <h2>{bossRevealed || visibleEarned.length ? "暗域" : "暗域 · 尚未窃得幕"}</h2>
+            <span>
+              {bossRevealed ? "管理员卡 · " + earned.length + " / 4 张" : visibleEarned.length ? "旧版收录 · " + visibleEarned.length + " 张" : "完成三人连擂后揭开"}
+            </span>
           </div>
-          {earned.map((id) => (
-            <Medal id={id} key={id} onClick={() => setShow(id)} />
+          {visibleEarned.map((id) => (
+            <Medal
+              id={id}
+              key={id}
+              stolen={stolen.has(id)}
+              legacy={!stolen.has(id)}
+              onClick={() => setShow(id)}
+            />
           ))}
+          {bossRevealed && (
+            <section className="na-heist-progress" aria-label="管理员卡窃取进度">
+              <div className="na-heist-progress-head">
+                <b>管理员卡窃取</b>
+                <strong>{stolen.size} / 4</strong>
+              </div>
+              <div className="na-heist-slots">
+                {visibleGmIds.map((id) => {
+                  const item = card(id);
+                  return (
+                    <span className={stolen.has(id) ? "taken" : "unknown"} key={id}>
+                      {stolen.has(id) ? item?.name : "未窃得"}
+                    </span>
+                  );
+                })}
+              </div>
+              <small>{heistComplete(p) ? "隐藏成就 · " + HEIST_TITLE : "从磊扎手中偷齐 4 种管理员卡，解锁隐藏成就。"}</small>
+            </section>
+          )}
+          {earnedMilestones.size > 0 && (
+            <section className="na-milestones" aria-label="修行里程碑">
+              <div className="na-tally na-boss-medals-head">
+                <h2>修行里程碑</h2>
+                <span>{earnedMilestones.size} / 4 已达成</span>
+              </div>
+              {milestoneIds.filter((id) => earnedMilestones.has(id)).map((id) => (
+                <Milestone id={id} key={id} onClick={() => setShow("milestone:" + id)} />
+              ))}
+            </section>
+          )}
           {medals.length > 0 && (
             <section className="na-boss-medals" aria-label="对手成就">
               <div className="na-tally na-boss-medals-head">
@@ -406,19 +521,19 @@ export function Album({ app }) {
               ))}
             </section>
           )}
-          {!earned.includes(GM.apprentice) && (
+          {!earnedMilestones.has(GM.apprentice) && (
             <div className="na-quest">
               <Icon name="medal" />
               跟比斯吉学完全部修行课 <b>{LESSONS.filter((s) => p.done.includes(s.id)).length}/{LESSONS.length}</b>
             </div>
           )}
-          {!earned.includes(GM.champion) && (
+          {!earnedMilestones.has(GM.champion) && (
             <div className="na-quest">
               <Icon name="medal" />
               赢得安多奇拔三人连擂
             </div>
           )}
-          {!earned.includes(GM.master) && (
+          {!earnedMilestones.has(GM.master) && (
             <div className="na-quest">
               <Icon name="medal" />
               战胜全部主线对手 <b>{mainWins}/{albumRivalCount}</b>
@@ -444,7 +559,11 @@ export function Album({ app }) {
         </aside>
       </div>
       {sheet && <Folio page={sheet} close={() => setSheet(null)} />}
-      {show && <PrizeCard id={show} close={() => setShow(null)} />}
+      {show && String(show).startsWith("milestone:") ? (
+        <PrizeCard id={String(show).slice("milestone:".length)} milestone close={() => setShow(null)} />
+      ) : (
+        show && <PrizeCard id={show} close={() => setShow(null)} />
+      )}
     </section>
   );
 }

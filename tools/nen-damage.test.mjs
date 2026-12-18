@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { RAZOR_PHASES, RIVALS, SEQUENCES, byId, buttonsFor } from "../experiments/nen-arena/roster.js";
+import { RAZOR, RAZOR_PHASES, RIVALS, SEQUENCES, byId, buttonsFor } from "../experiments/nen-arena/roster.js";
 import { Rally } from "../experiments/nen-arena/engine.js";
 import { Trial } from "../experiments/nen-arena/trial.js";
 
@@ -93,38 +93,85 @@ function wrongToCards(rally) {
 }
 
 function playRazorWaves(trial) {
-  const responseCards = ["1007", "1021", "1011"];
   const waves = [];
   for (let index = 0; index < RAZOR_PHASES.length; index += 1) {
     const rally = driveToCards(trial.rally());
     assert.equal(rally.won, true, `Razor wave ${index + 1} should be won`);
     waves.push(rally);
     assert.equal(trial.offer(rally), true);
-    assert.equal(trial.cast(responseCards[index], 0).attack, true);
+    assert.equal(trial.cast("1007", 0).attack, true);
     if (index < RAZOR_PHASES.length - 1) assert.equal(trial.continue(), true);
   }
   return waves;
 }
 
-test("rival HP scales from 4 through 10 and expert rivals have a two-error limit", () => {
+test("rival HP scales from 4 through 10 and heavy-hit foes gain one guard point", () => {
   assert.deepEqual(
     RIVALS.map(({ need }) => need),
     [4, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 10],
   );
   assert.equal(RIVALS.length, 13);
   assert.equal(RIVALS.at(-1).id, "chrollo");
-  assert.ok(RIVALS.slice(7).every(({ limit }) => limit === 2));
+  assert.deepEqual(
+    RIVALS.map(({ limit }) => limit),
+    [4, 4, 4, 3, 3, 4, 4, 3, 3, 3, 3, 3, 3],
+  );
+  assert.deepEqual(
+    RIVALS.map(({ previousLimit }) => previousLimit),
+    [4, 4, 4, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2],
+  );
 });
 
-test("Razor uses 10, 11, 12 HP and limits errors to 2, 2, 1", () => {
+test("Razor is one 8 HP, 3-guard rally with the intended timing and three skills", () => {
   assert.deepEqual(
     RAZOR_PHASES.map(({ need }) => need),
-    [10, 11, 12],
+    [8],
   );
   assert.deepEqual(
     RAZOR_PHASES.map(({ limit }) => limit),
-    [2, 2, 1],
+    [3],
   );
+  assert.equal(RAZOR.read, 2800);
+  assert.equal(RAZOR.combo, 960);
+  assert.deepEqual(RAZOR.moves.map(({ skill }) => skill), ["ten", "ken", "hatsu"]);
+  assert.equal(RAZOR.finisher.skill, "hatsu");
+});
+
+test("a ten guard resolves on the first press, while an optional ren follow-up wastes reserve", () => {
+  const rally = new Rally(stageWith("ten", { need: 2 }), { reserve: 3 });
+  open(rally);
+  assert.equal(rally.input("ten", rally.begin + 0.2), true);
+  assert.equal(rally.phase, "echo");
+  assert.equal(rally.hits, 1);
+  assert.equal(rally.input("ren", rally.begin + 0.4), true);
+  assert.equal(rally.last.waste, true);
+  assert.deepEqual(rally.attempts.at(-1).keys, ["ten", "ren"]);
+  assert.equal(rally.last.used, "ken");
+  assert.equal(rally.hits, 1, "reinforcing a light guard must not grant another hit");
+  assert.equal(rally.reserve, 1);
+});
+
+test("a missed 2-power guard loses one point when partially guarded, while two missed heavy hits cost two each", () => {
+  const partial = new Rally(stageWith("ken", { need: 2, limit: 3 }), { reserve: 3 });
+  open(partial);
+  assert.equal(partial.input("ten", partial.begin + 0.2), true);
+  partial.update(partial.until);
+  assert.equal(partial.last.partial, true);
+  assert.equal(partial.last.guardDamage, 1);
+  assert.equal(partial.guardLoss, 1);
+  assert.equal(partial.misses, 1);
+
+  const missed = new Rally(stageWith("ken", { need: 4, limit: 5 }), { reserve: 3 });
+  for (const expected of [2, 4]) {
+    if (missed.phase === "ready") open(missed);
+    assert.equal(missed.input("zetsu", missed.begin + 0.2), true);
+    assert.equal(missed.last.guardDamage, 2);
+    assert.equal(missed.guardLoss, expected);
+    assert.equal(missed.misses, expected / 2);
+    if (expected === 2) {
+      while (missed.phase !== "cue") missed.update(missed.until);
+    }
+  }
 });
 
 test("088 boosts only the first Hatsu, while 082 waits for three qualifying forms", () => {
@@ -309,13 +356,13 @@ test("Trial keeps dealt damage, successful hits, and damage taken separate", () 
   assert.equal(trial.damage, 1);
 });
 
-test("every Razor loadout still reaches the final A-D-F finisher", () => {
+test("every Razor loadout still reaches the one-press Hatsu finisher", () => {
   for (const gear of [null, "082", "083", "085", "086", "087", "088", "090", "094"]) {
     const trial = new Trial(byId("razor"), { gear, seed: 900 + (gear ? Number(gear) : 0) });
     const waves = playRazorWaves(trial);
     const finisher = waves.at(-1).attempts.at(-1);
-    assert.deepEqual(finisher.keys, ["ten", "ren", "hatsu"], `${gear || "no gear"} must play A-D-F`);
-    assert.equal(trial.wins, 3);
+    assert.deepEqual(finisher.keys, ["hatsu"], `${gear || "no gear"} must play the closing Hatsu`);
+    assert.equal(trial.wins, 1);
     assert.equal(trial.won, true);
   }
 });

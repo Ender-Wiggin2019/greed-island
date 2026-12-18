@@ -10,7 +10,7 @@ const MEDALS = [
   ["hisoka", "看穿魔术", "战胜西索，识破藏在飞牌后的念线。"],
   ["chrollo", "合上盗贼的书", "战胜团长的念影，封住翻页的时机。"],
   ["genthru", "倒计时归零", "战胜炸弹魔，闯过最后一次爆破。"],
-  ["razor", "越过灯塔的球", "在灯塔球场赢下磊扎的三局挑战。"],
+  ["razor", "越过灯塔的球", "在灯塔球场打回磊扎的最后一球。"],
 ];
 // Signed victories also light up medals for returning players. Never expose a
 // hidden identity just because the list of achievements was opened.
