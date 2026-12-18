@@ -1867,11 +1867,94 @@ function finishBattle(bookState, state, result, mods, ctx, delta, random, say) {
   };
 }
 
+function armoryHasCard(armory, cardId) {
+  return (
+    Array.isArray(armory) &&
+    armory.some((c) => String(typeof c === "string" ? c : (c?.id ?? c?.cardId)) === String(cardId))
+  );
+}
+
+function isBowEquipped(battle, ctx, bookState) {
+  if (Array.isArray(battle?.rhythm?.armory)) return armoryHasCard(battle.rhythm.armory, "086");
+  if (Array.isArray(ctx?.activeArmory)) return armoryHasCard(ctx.activeArmory, "086");
+  return Array.isArray(bookState?.deck) && bookState.deck.map(String).includes("086");
+}
+
+function availableBowArrows(bookState, battle, ctx) {
+  if (!isBowEquipped(battle, ctx, bookState)) return 0;
+  const bowStock = bookState?.consumables?.["086"];
+  if (!bowStock || bowStock.lockedByRepair || bowStock.repairLocked) return 0;
+  return Math.max(0, Math.floor(Number(bowStock.remaining) || 0));
+}
+
+function consumeBowArrowForEscape(bookState, battle, ctx, say) {
+  if (!isBowEquipped(battle, ctx, bookState)) {
+    throw fail("BOW_NOT_EQUIPPED", "需将「挫折之弓」装备至本次对决出战页", 409);
+  }
+  const bowStock = bookState?.consumables?.["086"];
+  if (!bowStock || bowStock.remaining <= 0 || bowStock.lockedByRepair || bowStock.repairLocked) {
+    throw fail("BOW_NO_ARROWS", "挫折之弓没有可用箭矢", 409);
+  }
+  bowStock.remaining -= 1;
+  if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+  if (!bookState.catalogUnlocked.includes("086")) bookState.catalogUnlocked.push("086");
+  if (bowStock.remaining <= 0) {
+    say("you", "拉满挫折之弓射出最后一支「离开」之箭，带着战利品安全脱身！（箭筒已空，可在回收屋恢复）");
+  } else {
+    say("you", `拉满挫折之弓射出「离开」之箭（余 ${bowStock.remaining} 支），带着战利品安全脱身！`);
+  }
+  return "escaped";
+}
+
 // A rhythm exchange has exactly one actor. A successful phrase cancels
 // the NPC response. A failed phrase grants only a reaction to that attack.
 // Reuse the normal inventory, armory, pouch, deflection and settlement paths.
 function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines, say) {
   const now = nowOf(ctx);
+  if (action?.kind === "bow_arrow") {
+    const round = state.rhythm;
+    if (
+      !round ||
+      state.tutorial ||
+      (action.battleId != null && state.id !== action.battleId) ||
+      (action.turn != null && state.turn !== action.turn)
+    ) {
+      throw Object.assign(new Error("对决进度已更新，请重新进入。"), { code: "RHYTHM_STALE", status: 409 });
+    }
+    const ended = consumeBowArrowForEscape(bookState, state, ctx, say);
+    if (round.score) {
+      round.history.push({
+        turn: state.turn,
+        score: round.score,
+        sid: null,
+        spellName: "挫折之箭",
+        enemy: null,
+        protection: null,
+        effect: "escape",
+        gained: [],
+        lost: [],
+        coins: 0,
+      });
+    }
+    const describe = (c) => {
+      const v5SubAffix = c.v5SubAffix || primarySubAffixDescriptor(c.rolledAffixes);
+      return {
+        id: c.id,
+        variant: c.variant,
+        name: cardName(ctx, c.id),
+        rank: c.rank,
+        ...(typeof c.isNew === "boolean" ? { isNew: c.isNew } : { isNew: !ownsCard(ctx, c.id) }),
+        ...(v5SubAffix ? { v5SubAffix } : {}),
+      };
+    };
+    const outcome = finishBattle(bookState, state, ended, mods, ctx, delta, random, say);
+    outcome.rhythm = {
+      history: round.history,
+      damage: round.damage,
+      kept: outcome.cards.map((c) => describe({ ...c, rank: catalogGet(ctx, c.id)?.rank })),
+    };
+    return { log: lines, ended: true, outcome, delta, battle: null };
+  }
   const choice = prepareRhythm(state, action, {
     now,
     random,
@@ -1970,7 +2053,7 @@ function rhythmAction(bookState, state, action, ctx, mods, delta, random, lines,
 }
 
 /**
- * Rhythm mode accepts rhythm_start, rhythm_score or rhythm_use.
+ * Rhythm mode accepts rhythm_start, rhythm_score, rhythm_use or bow_arrow (after rhythm_start).
  * One classic battle turn: kind "spell" (spellId) | "strike" | "bow_arrow" | "flee" | "pass" (mid double-cast).
  * @returns {{ log, ended, outcome?, delta, battle: BattleView|null }}
  */
@@ -2037,35 +2120,7 @@ export function battleAction(bookState, action = {}, ctx = {}) {
         : `贴身挑衅！你逼近施压，对手警戒上升${exposedNow ? "，破绽彻底露出！" : "。"}`);
     }
   } else if (kind === "bow_arrow") {
-    const bowStock = bookState.consumables?.["086"];
-    if (!bowStock || bowStock.remaining <= 0 || bowStock.lockedByRepair) {
-      throw fail("BOW_NO_ARROWS", "挫折之弓没有可用箭矢", 409);
-    }
-    bowStock.remaining -= 1;
-    bookState.stats.opponentsBanished = (Number(bookState.stats.opponentsBanished) || 0) + 1;
-    if (bowStock.remaining <= 0) {
-      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
-      if (!bookState.catalogUnlocked.includes("086")) bookState.catalogUnlocked.push("086");
-      const col = ctx?.collection || {};
-      const norm = Math.max(0, Math.floor(Number(col["086|normal"]) || 0));
-      const alt = Math.max(0, Math.floor(Number(col["086|alt"]) || 0));
-      if (alt > 0) {
-        if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
-        if (!bookState.catalogAltUnlocked.includes("086")) bookState.catalogAltUnlocked.push("086");
-        addCollection(delta, "086", "alt", -alt);
-      }
-      if (norm > 0) addCollection(delta, "086", "normal", -norm);
-      if (Array.isArray(bookState.deck)) bookState.deck = bookState.deck.filter((id) => String(id) !== "086");
-      if (bookState.presets && typeof bookState.presets === "object") {
-        for (const p of Object.values(bookState.presets)) {
-          if (p && Array.isArray(p.deck)) p.deck = p.deck.filter((id) => String(id) !== "086");
-        }
-      }
-      say("you", "拉满挫折之弓射出最后一支「离开」之箭，对手被逐出岛屿！（「挫折之弓」已用尽消失，图鉴永久保留）");
-    } else {
-      say("you", `拉满挫折之弓射出「离开」之箭（余 ${bowStock.remaining} 支），对手被逐出岛屿！`);
-    }
-    ended = "win";
+    ended = consumeBowArrowForEscape(bookState, state, actCtx, say);
   } else if (kind === "flee") {
     const pct = fleeChancePct(state, mods);
     if (random() * 100 < pct) {
@@ -2228,7 +2283,7 @@ export function battleView(battle, ctx = {}) {
       firstStrikeSilent: Boolean(mods.firstStrikePierce && battle.turn === 1 && !battle.flags?.firstStrikeSilentUsed),
       muscleExtraReady: Boolean(mods.muscleDuelBoost && !battle.flags?.muscleExtraStealUsed),
       hasFakeDecoy: !battle.flags?.fakeDecoyUsed && !!bookState && spellCount(bookState, ctx, "1020") > 0,
-      bowArrows: Math.max(0, Number(bookState?.consumables?.["086"]?.remaining) || 0),
+      bowArrows: availableBowArrows(bookState, battle, ctx),
     },
     activeArmory: battle.rhythm?.armory ?? (Array.isArray(ctx.activeArmory) ? ctx.activeArmory : []),
     duelPresetId: battle.duelPresetId || ctx.duelPresetId || null,

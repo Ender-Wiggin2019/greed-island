@@ -125,7 +125,7 @@
   .game .cards-in-hand .spell-use{font-size:clamp(11px,3.21vw,15px);min-height:2.57em}
   .game .cards-in-hand .cast-footer{font-size:clamp(15px,4.05vw,22px);padding:.32em .05em}
   .game .cards-in-hand .decision-foot{gap:10px}
-  .game .decision-foot:has(.pages) .loot-flag{display:none}
+  .game .decision-foot:has(.pages) .loot-flag,.game .decision-foot:has(.bow-escape) .loot-flag{display:none}
   .game .cards-in-hand .decision-foot .loot-flag{font-size:clamp(13px,3.35vw,18px);gap:5px}
   .game .cast-dock .fallback{font-size:clamp(14px,3.95vw,18px);padding:.48em .85em}
   .game .cast-dock .fallback.gi-btn{padding:.4em .7em;font-size:clamp(15px,3.9vw,21px)}

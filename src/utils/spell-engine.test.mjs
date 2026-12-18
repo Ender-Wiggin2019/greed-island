@@ -289,32 +289,52 @@ test("1034 净化 heals 163 -> 263, repairs broken 072 machine, defuses countdow
   assert.equal(d.freePacks.full_art, 1);
 });
 
-test("v6 duel mechanics: 034 choose-target steal, 028 turn-1 random enemy, 21449 stone decoy & 086 bow arrow", () => {
-  const collection = { ...allSpells(2), "21449|normal": 1 };
+test("v6 duel mechanics: 034 choose-target steal, 028 turn-1 random enemy, 21449 stone decoy & 086 bow arrow safe escape", () => {
+  const collection = { ...allSpells(2), "21449|normal": 1, "086|normal": 1 };
   const book = makeBook({
-    consumables: { "086": { remaining: 10, max: 10, lockedByRepair: false } },
+    deck: ["086"],
+    consumables: { "086": { remaining: 2, max: 10, lockedByRepair: false } },
   });
   const ctx = makeCtx({
     collection,
     battleMods: { stealChooseCard: true, firstTurnRandomEnemy: true, stoneDecoy: true },
   });
   const st = startBattle(book, { mode: "magnet" }, ctx);
+  st.pouch.coins = 75;
   st.pouch.cards = [
     { id: "022", variant: "normal", rank: "A", type: "slot", revealed: true },
-    { id: "049", variant: "normal", rank: "A", type: "slot", revealed: true },
+    { id: "048", variant: "normal", rank: "A", type: "slot", revealed: true },
   ];
-  // 034 万能问卷 picks exact card index 1 (049)!
+  // 034 万能问卷 picks exact card index 1 (048)!
   const stealRes = battleAction(book, { kind: "spell", spellId: "1006", targetPouchIndex: 1 }, ctx);
-  assert.equal(st.loot.cards[0].id, "049");
+  assert.equal(st.loot.cards[0].id, "048");
   assert.ok(stealRes.log.some((l) => /见异思迁遥控器/.test(l.text)));
 
-  // 086 挫折之弓 shoots 1 arrow to cast free 离开 and instantly win!
+  // 086 挫折之弓 shoots 1 arrow to safely escape keeping stolen loot (not an instant win sweep)
   if (!stealRes.ended) {
-    const bowWin = battleAction(book, { kind: "bow_arrow" }, ctx);
-    assert.equal(bowWin.ended, true);
-    assert.equal(bowWin.outcome.result, "win");
-    assert.equal(book.consumables["086"].remaining, 9);
+    const bowEscape = battleAction(book, { kind: "bow_arrow" }, ctx);
+    assert.equal(bowEscape.ended, true);
+    assert.equal(bowEscape.outcome.result, "escaped");
+    assert.deepEqual(bowEscape.outcome.cards.map((c) => c.id), ["048"]);
+    assert.equal(bowEscape.outcome.coins, 0);
+    assert.equal(book.consumables["086"].remaining, 1);
+    assert.equal(Number(book.stats.opponentsBanished || 0), 0);
   }
+
+  // Without 086 equipped in active duel armory, bowArrows is 0 and bow_arrow is rejected
+  startBattle(book, { mode: "magnet" }, { ...ctx, activeArmory: [] });
+  assert.equal(battleView(book.adventure.battle, { ...ctx, bookState: book, activeArmory: [] }).player.bowArrows, 0);
+  assert.throws(
+    () => battleAction(book, { kind: "bow_arrow" }, { ...ctx, activeArmory: [] }),
+    { code: "BOW_NOT_EQUIPPED" },
+  );
+
+  // Shooting the final arrow leaves 086 at 0/10 in collection & deck for 036 Repair Shop
+  const lastEscape = battleAction(book, { kind: "bow_arrow" }, { ...ctx, activeArmory: [{ id: "086" }] });
+  assert.equal(lastEscape.outcome.result, "escaped");
+  assert.equal(book.consumables["086"].remaining, 0);
+  assert.deepEqual(lastEscape.delta.collection, []);
+  assert.ok(book.deck.includes("086"));
 });
 
 test("1032 宝签 and 1040 通讯 grant regular cards (1040: unowned B/A slot)", () => {

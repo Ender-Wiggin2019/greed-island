@@ -613,6 +613,7 @@ function Impact({ app }) {
 }
 
 function Pause({ app, r, trial }) {
+  const bowArrows = trial.mode === "live" ? Math.max(0, Number(app.props.duel?.view?.player?.bowArrows) || 0) : 0;
   return (
     <Panel label="对战暂停" close={app.pause}>
       <p>
@@ -627,16 +628,26 @@ function Pause({ app, r, trial }) {
           <p>
             <b>{card(r.gear).name} </b>
             {r.gear === "085" && r.armorUsed ? "本场已挡过一次失误。" : EQUIPMENT.find((e) => e.id === r.gear).text}
+            {r.gear === "086" && bowArrows > 0 ? ` 亦可耗 1 支箭安全脱身（余 ${bowArrows} 支）。` : ""}
           </p>
         </div>
       )}
       <Reference stage={r.stage} />
       <p>正确应对造成 1 点基础伤害，击溃对手后出一张进攻牌。失守时可防守或硬接。{trial.practice ? "练习咒语无限，不扣库存。硬接两次结束练习。" : "硬接两次出局。"}</p>
       <div className="na-pause-actions">
-        <button className="na-link" onClick={() => app.go("map")}>
+        <button className="na-link" disabled={app.props.duel?.pending} onClick={() => app.go("map")}>
           <Glyph name="map" size={18} />
           {trial.mode === "live" ? "返回小岛" : "回地图"}
         </button>
+        {bowArrows > 0 && (
+          <button
+            className="na-link"
+            disabled={app.props.duel?.pending}
+            onClick={(e) => app.props.duel?.fleeBow?.(e.currentTarget)}
+          >
+            挫折之箭脱身（×{bowArrows}）
+          </button>
+        )}
         {trial.mode !== "live" && (
           <button className="na-link" onClick={app.restart}>
             <Glyph name="retry" size={18} />

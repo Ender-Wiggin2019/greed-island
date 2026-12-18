@@ -391,16 +391,29 @@ test("a paused map battle survives another journey, its story choice and a save 
   assert.equal(g.view().arenaDuels[0].npcId, "rookie");
 });
 
-test("a real Genthru victory also grants his medal once, without forging a practice page", () => {
+test("a real Genthru victory grants his medal once, whereas 086 bow escape only evacuates safely", () => {
   const g = game({ veteran: true, firstSpell: true, count: 52 });
   resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
   g.book.nenArena.profile.known = ["genthru"];
-  g.book.consumables["086"] = { remaining: 3 };
+  g.book.consumables["086"] = { remaining: 3, max: 10, lockedByRepair: false };
   g.collection["086|normal"] = 1;
+  g.collection["1014|normal"] = 2;
+  g.book.deck = ["086"];
+  g.book.presets.preset_1.deck = ["086"];
+
+  // Escaping via equipped 086 挫折之弓 settles as escaped and does NOT award a boss defeat medal
+  g.book.nenArena.duels = [{ id: "genthru", mode: "clash" }];
+  g.request("arena/accept", { npcId: "genthru" });
+  const escaped = g.request("battle/action", { kind: "bow_arrow" });
+  assert.equal(escaped.outcome.result, "escaped");
+  assert.equal(escaped.outcome.medal, undefined);
+  assert.equal(g.book.consumables["086"].remaining, 2);
+  assert.deepEqual(bossMedals(g.view().nenArena).map((m) => [m.id, m.earned]), [["genthru", false]]);
+
   for (const first of [true, false]) {
     g.book.nenArena.duels = [{ id: "genthru", mode: "clash" }];
     g.request("arena/accept", { npcId: "genthru" });
-    const won = g.request("battle/action", { kind: "bow_arrow" });
+    const won = g.request("battle/action", { kind: "spell", spellId: "1014" });
     assert.equal(won.outcome.result, "win");
     assert.equal(won.outcome.medal, first ? "倒计时归零" : undefined);
     const profile = g.view().nenArena;

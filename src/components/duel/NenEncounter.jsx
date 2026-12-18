@@ -19,6 +19,7 @@ function Preview({ app }) {
   const stage = stageForView(view);
   const equipment = view.rhythm ? view.rhythm.gear : firstLiveGear(view.activeArmory);
   const gear = EQUIPMENT.find((e) => e.id === equipment);
+  const bowArrows = Math.max(0, Number(view.player?.bowArrows) || 0);
   return (
     <main className="na na-page-brief" data-page="brief" lang="zh-CN">
       <div className="na-wrap">
@@ -46,6 +47,12 @@ function Preview({ app }) {
               {gear && (
                 <p className="na-rules">
                   {card(gear.id).name} · {gear.text}
+                  {gear.id === "086" && bowArrows > 0 ? ` 开战后可耗 1 支箭安全脱身（余 ${bowArrows} 支）。` : ""}
+                </p>
+              )}
+              {gear?.id !== "086" && bowArrows > 0 && (
+                <p className="na-rules">
+                  {card("086").name} · 开战后可耗 1 支箭带战利品安全脱身（余 {bowArrows} 支）。
                 </p>
               )}
               <Primary action="begin-live" onClick={app.start}>
@@ -82,6 +89,8 @@ export const nenEncounter = {
           score: app.end,
           home: app.home,
           mute: app.mute,
+          fleeBow: app.fleeBow,
+          pending: app.state.pending,
         }}
       />
     );
@@ -93,9 +102,18 @@ export const nenEncounter = {
           <p>每段结束只能出一张牌，或者选择空手奇袭、硬接。两次失守会失去战利品。</p>
           <Reference stage={stageForView(app.state.view)} />
           <div className="na-pause-actions">
-            <button className="na-link" onClick={app.home}>
+            <button className="na-link" disabled={app.state.pending} onClick={app.home}>
               返回小岛
             </button>
+            {Number(app.state.view?.player?.bowArrows) > 0 && (
+              <button
+                className="na-link"
+                disabled={app.state.pending}
+                onClick={(e) => app.fleeBow(e.currentTarget)}
+              >
+                挫折之箭脱身（×{app.state.view.player.bowArrows}）
+              </button>
+            )}
             <Primary action="resume" onClick={app.resume}>
               继续
             </Primary>

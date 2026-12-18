@@ -1304,7 +1304,7 @@ export default function WidgetDrawerModal({
         <div className="gi-wmodal-stage-pad">
           <span className="gi-eyebrow">{t("剩余 {progress}", { progress: tx(view.progressLabel) })}</span>
           <p className="gi-wmodal-desc">
-            {t("「{name}」需要在猎人对决中直接拉弓施放，免费射出必胜「离开」之箭；平时无需在此选择目标。", { name: specName })}
+            {t("将「{name}」装备至本次对决出战页后，开战即可拉弓射出「离开」之箭，100% 带着已得战利品安全脱身；平时无需在此选择目标。", { name: specName })}
           </p>
         </div>
       );

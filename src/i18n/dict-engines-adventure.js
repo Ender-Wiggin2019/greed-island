@@ -594,10 +594,14 @@ registerDict({
     ja: "防壁破りの奇襲！渾身の一撃が相手の「防壁」を叩き割り、そのまま気絶させた！",
     en: "Wall-breaking strike! A heavy blow shattered their \"Defensive Wall\" and stunned them!",
   },
+  "需将「挫折之弓」装备至本次对决出战页": {
+    ja: "今回の対決出撃ページに「挫折の弓」を装備する必要があります",
+    en: "Equip \"Quiver of Frustration\" in your active duel preset first",
+  },
   "挫折之弓没有可用箭矢": { ja: "挫折の弓に使える矢が残っていません", en: "No arrows left in Quiver of Frustration" },
-  "拉满挫折之弓射出最后一支「离开」之箭，对手被逐出岛屿！（「挫折之弓」已用尽消失，图鉴永久保留）": {
-    ja: "挫折の弓を満月に引き、最後の「離脱」の矢を放って相手を島外へ追放した！（「挫折の弓」は使い切られたが、図鑑登録は永久保持）",
-    en: "You loosed the final \"Leave\" arrow from Quiver of Frustration, banishing the foe from the island! (Quiver depleted; Binder record stays permanent)",
+  "拉满挫折之弓射出最后一支「离开」之箭，带着战利品安全脱身！（箭筒已空，可在回收屋恢复）": {
+    ja: "挫折の弓を満月に引き、最後の「離脱」の矢を放って戦利品ごと安全に離脱した！（矢筒は空になり、リサイクルルームで回復可）",
+    en: "You loosed the final \"Leave\" arrow from Quiver of Frustration and escaped safely with your loot! (Quiver empty—restore it in Recycling Room)",
   },
   "你转身就跑，成功甩开了他。": { ja: "きびすを返して駆け出し、見事に振り切った。", en: "You bolted and shook them off cleanly." },
   "你想逃，却被他拦住了去路。": { ja: "逃げようとしたが、退路を塞がれた。", en: "You tried to flee, but they cut off your escape." },
@@ -1804,9 +1808,9 @@ registerDict({
 
   "挫折之弓": { ja: "挫折の弓", en: "Quiver of Frustration" },
   "支箭": { ja: "本", en: "arrows" },
-  "共 10 箭：对决中免费施放「离开」直接获胜（用空可在回收屋恢复）": {
-    ja: "計 10 本：デュエル中に無料で「離脱」を放ち即座に勝利（空でもリサイクルルームで回復可）",
-    en: "10 arrows: Cast free \"Leave\" in duels for an instant win (refillable in Recycling Room)",
+  "共 10 箭：装备出战后，对决中可射箭施放「离开」100% 安全脱身（用空可在回收屋恢复）": {
+    ja: "計 10 本：出撃装備時、対決中に「離脱」の矢を放ち 100% 安全離脱（空でもリサイクルルームで回復可）",
+    en: "10 arrows: When equipped for duels, fire a \"Leave\" arrow for a 100% safe escape keeping loot (refillable in Recycling Room)",
   },
   "拉弓射箭": { ja: "弓を引いて放つ", en: "Loose Arrow" },
 
@@ -1871,9 +1875,9 @@ registerDict({
     ja: "筋肉増強剤を飲用：次のハンター対決で防壁無効＆初回奪取 +1 枚！",
     en: "Drank Steroids: your next Hunter Duel pierces walls and grabs +1 extra card on first steal!",
   },
-  "拉满挫折之弓，射出一记必胜「离开」之箭！": {
-    ja: "挫折の弓を満月に引き、必勝の「離脱」の矢を放った！",
-    en: "Drew Quiver of Frustration and loosed a sure-win \"Leave\" arrow!",
+  "拉满挫折之弓射出「离开」之箭，带着战利品安全脱身！": {
+    ja: "挫折の弓から「離脱」の矢を放ち、戦利品ごと安全に離脱した！",
+    en: "Loosed a \"Leave\" arrow from Quiver of Frustration and escaped safely with your loot!",
   },
   "请选择一张正在蓄力或冷却的集卡册卡片": {
     ja: "チャージ中またはクールダウン中のバインダーカードを選んでください",
@@ -1888,9 +1892,9 @@ registerDict({
   /* 11. Hidden GM Easter Egg Cards (-003..-000) (gm-eggs.ts)               */
   /* ====================================================================== */
   "排除": { ja: "排除", en: "Eliminate" },
-  "累计用「离开 / 左迁 / 挫折之弓」逐走 10 名对手，或满槽使用「断缘之剪」": {
-    ja: "「離脱／左遷／挫折の弓」で累計 10 人の相手を追放するか、全枠で「縁切り鋏」を使用",
-    en: "Banish 10 opponents with Leave / Relegate / Quiver of Frustration, or fill all \"Connection Severing Scissors\" slots",
+  "累计用「离开 / 左迁」逐走 10 名对手，或满槽使用「断缘之剪」": {
+    ja: "「離脱／左遷」で累計 10 人の相手を追放するか、全枠で「縁切り鋏」を使用",
+    en: "Banish 10 opponents with Leave / Relegate, or fill all \"Connection Severing Scissors\" slots",
   },
   "GM 逐客令": { ja: "GM 追放令", en: "GM Banishment" },
   "将 1 位不喜欢的随机对手加入黑名单，今后永不再遇": {

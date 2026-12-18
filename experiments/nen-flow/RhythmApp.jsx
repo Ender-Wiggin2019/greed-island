@@ -295,6 +295,25 @@ export default class RhythmApp extends React.Component {
       source,
     );
   };
+  fleeBow = (source) => {
+    if (!this.live || this.busy || !this.active) return;
+    const view = this.state.view;
+    if (!view?.rhythm || !(Number(view?.player?.bowArrows) > 0)) return;
+    if (this.state.screen !== "choice" && !(this.state.screen === "play" && this.state.paused)) return;
+    this.music.unlock();
+    this.sound("flip");
+    this.send(
+      view,
+      { kind: "bow_arrow" },
+      ({ outcome, coinDelta }) => {
+        this.stop();
+        const earned = outcome && Number.isFinite(coinDelta) ? { ...outcome, coins: coinDelta } : outcome;
+        this.music.fx("win");
+        this.setState({ paused: false, help: false, outcome: earned, screen: "result" });
+      },
+      source,
+    );
+  };
   continue = () => {
     if (this.state.screen !== "impact" || this.state.paused) return;
     if (this.state.outcome) {
@@ -555,6 +574,7 @@ export default class RhythmApp extends React.Component {
             press={this.press}
             notice={this.notice}
             use={this.use}
+            fleeBow={this.live ? this.fleeBow : null}
             pending={pending}
             event={event}
             outcome={outcome}
@@ -595,6 +615,9 @@ export default class RhythmApp extends React.Component {
             level={level}
             paused={paused}
             live={this.live}
+            view={view}
+            fleeBow={this.live ? this.fleeBow : null}
+            pending={pending}
             close={this.resume}
             retry={this.start}
             home={this.home}

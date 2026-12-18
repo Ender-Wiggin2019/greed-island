@@ -429,3 +429,30 @@ test("主动暗幕只躲过这一次窃盗或强夺，无法抵御凶弹", () =>
     assert.equal(useRhythm(book, ctx, { choice: "endure" }).battle.rhythm.damage, 1);
   }
 });
+
+test("节奏对决开战后装备 086 挫折之弓可耗 1 支箭带已得战利品安全脱身", () => {
+  const book = makeBook();
+  book.consumables = { "086": { remaining: 2, max: 10, lockedByRepair: false } };
+  const ctx = makeCtx({ collection: { "1006|normal": 1, "086|normal": 1 } });
+  ctx.activeArmory = [{ id: "086" }];
+
+  beginRhythm(book, ctx, { npcId: "rookie" });
+  assert.equal(battleView(book.adventure.battle, { ...ctx, bookState: book }).player.bowArrows, 2);
+
+  // Round 1: steal 1 card
+  scoreRhythm(book, ctx, true);
+  const stolen = useRhythm(book, ctx, { spellId: "1006" });
+  assert.equal(stolen.ended, false);
+  assert.equal(stolen.battle.loot.cards.length, 1);
+
+  // Round 2: fail rhythm into guard phase, then pull 086 arrow to evacuate safely with stolen loot
+  scoreRhythm(book, ctx, false);
+  const escaped = battleAction(book, currentAction(book, "bow_arrow"), ctx);
+  assert.equal(escaped.ended, true);
+  assert.equal(escaped.outcome.result, "escaped");
+  assert.equal(escaped.outcome.cards.length, 1);
+  assert.equal(escaped.outcome.rhythm.history.length, 2);
+  assert.equal(escaped.outcome.rhythm.history.at(-1).effect, "escape");
+  assert.equal(book.consumables["086"].remaining, 1);
+  assert.equal(book.adventure.battle, null);
+});

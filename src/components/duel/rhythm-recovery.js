@@ -10,7 +10,8 @@ export function recoverRhythmAction(action, session) {
       if (
         (action.kind === "rhythm_start" && !r) ||
         (action.kind === "rhythm_score" && r?.phase === "play") ||
-        (action.kind === "rhythm_use" && r?.score)
+        (action.kind === "rhythm_use" && r?.score) ||
+        (action.kind === "bow_arrow" && r)
       )
         return null;
     }

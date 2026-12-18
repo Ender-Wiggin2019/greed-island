@@ -288,9 +288,9 @@ registerDict({
   },
   "安全脱身": { ja: "安全離脱", en: "Safe Escape" },
   "徒步逃跑": { ja: "徒歩逃走", en: "Flee on Foot" },
-  "消耗 1 支挫折之弓箭矢，放逐对手直接完胜收光钱袋": {
-    ja: "挫折の弓の矢を1本消費し、相手を追放して即座に完全勝利＆財布総取り",
-    en: "Spend 1 Quiver of Frustration arrow to banish opponent for an instant win & full purse",
+  "消耗 1 支挫折之弓箭矢施放「离开」，100% 带着全部战利品安全脱身": {
+    ja: "挫折の弓の矢を1本消費して「離脱」を発動し、獲得済みの戦利品をすべて持って100%安全離脱",
+    en: "Spend 1 Quiver of Frustration arrow to cast \"Leave\" and escape safely (100%) with all loot",
   },
   "挫折之箭": { ja: "挫折の矢", en: "Frustration Arrow" },
   "结束本拍": { ja: "ターン終了", en: "End Turn" },

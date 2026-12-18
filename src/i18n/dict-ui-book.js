@@ -1474,9 +1474,9 @@ registerDict({
   "捕捞换金币": { ja: "収穫してコイン獲得", en: "Harvest for Coins" },
   "鱼苗尚未繁殖": { ja: "まだ繁殖していません", en: "Not enough fish yet" },
   "剩余 {progress}": { ja: "残り {progress}", en: "Left: {progress}" },
-  "「{name}」需要在猎人对决中直接拉弓施放，免费射出必胜「离开」之箭；平时无需在此选择目标。": {
-    ja: "「{name}」はハンター対決中に直接放ち、無料の必勝「離脱（リーブ）」の矢を撃ちます。普段は対象選択不要です。",
-    en: "\"{name}\" is fired directly during Hunter Duels to cast a free winning \"Leave\" arrow—no target needed here.",
+  "将「{name}」装备至本次对决出战页后，开战即可拉弓射出「离开」之箭，100% 带着已得战利品安全脱身；平时无需在此选择目标。": {
+    ja: "「{name}」を今回の対決出撃ページに装備すると、開戦後に「離脱（リーブ）」の矢を放って獲得した戦利品ごと100%安全に離脱できます。普段は対象選択不要です。",
+    en: "Equip \"{name}\" in your duel preset to fire a \"Leave\" arrow once battle starts and escape safely (100%) with your loot—no target needed here.",
   },
   "下包权重 ×8": { ja: "次パック出現率 ×8", en: "Next pack weight ×8" },
   "选择心愿卡（含 S 级）· 剩余 {progress}，用空可在回收屋恢复": {

@@ -21,7 +21,7 @@ export const GM_EASTER_EGG_SPECS: Readonly<Record<string, GmEasterEggSpec>> = Ob
   "-003": Object.freeze({
     id: "-003",
     name: "排除",
-    unlockHint: "累计用「离开 / 左迁 / 挫折之弓」逐走 10 名对手，或满槽使用「断缘之剪」",
+    unlockHint: "累计用「离开 / 左迁」逐走 10 名对手，或满槽使用「断缘之剪」",
     toyLabel: "GM 逐客令",
     toyDescription: "将 1 位不喜欢的随机对手加入黑名单，今后永不再遇",
   }),

@@ -77,7 +77,9 @@
 .spell-use{display:grid;place-items:center;font-size:clamp(12px,calc(var(--spell)*.092),20px);font-weight:850;line-height:1.22;min-height:2.64em}
 .cast-footer{font:400 calc(var(--spell)*.125)/1.05 var(--font-display);gap:.45em;border-radius:calc(var(--spell)*.038);padding:.27em;background:var(--accent);border:2px solid var(--ink-900)}
 .spell-card kbd{font-size:.68em;padding:1px 4px}
-.decision-foot{gap:16px}
+.decision-foot{gap:16px;flex-wrap:wrap}
+.game .bow-escape{border-color:var(--sea-hi);color:var(--sea-hi);font-variant-numeric:tabular-nums}
+.game .bow-escape:hover:not(:disabled){background:color-mix(in srgb,var(--sea-hi) 16%,var(--night-800))}
 .game .fallback,.game .skip,.pages{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:.55em 1.1em;min-height:42px;border:1.5px solid var(--on-night-line-2);
   font:400 clamp(16px,2.3vh,21px)/1.24 var(--font-display);border-radius:999px;background:var(--night-800);color:var(--cream);white-space:nowrap}
 .game .fallback.gi-btn{background:var(--accent);border:3px solid var(--ink-900);font-size:clamp(18px,2.7vh,26px);color:var(--ink-900);padding:.5em 1.4em}
@@ -108,7 +110,7 @@
 .recap-row>div{min-width:60px;flex:1;display:grid;gap:5px;font-size:clamp(13px,1.8vh,17px);font-weight:750}
 .recap-row>div+div{border-left:1px solid var(--on-night-line-2)}
 .recap-row b{font:400 clamp(20px,3.1vh,30px)/1.15 var(--font-display);color:var(--sun)}
-.recap-row [data-effect=block] b,.recap-row [data-effect=reflect] b{color:var(--sea-hi)}
+.recap-row [data-effect=block] b,.recap-row [data-effect=reflect] b,.recap-row [data-effect=escape] b{color:var(--sea-hi)}
 .recap-row [data-effect=hurt] b{color:var(--coral-hi)}
 .recap p{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--on-night-line-2);font-size:clamp(13px,1.9vh,18px);font-weight:600}
 .finish-actions{gap:12px}

@@ -490,7 +490,7 @@ export function Rail({ game: g, notice, beat }) {
     </div>
   );
 }
-export function Modal({ paused, close, retry, home, level, live }) {
+export function Modal({ paused, close, retry, home, level, live, view, fleeBow, pending }) {
   const d = React.useRef(null);
   React.useLayoutEffect(() => {
     const el = d.current;
@@ -540,9 +540,18 @@ export function Modal({ paused, close, retry, home, level, live }) {
         <div className="modal-actions">
           {paused && (
             <>
-              <button className="gi-btn gi-btn--paper home-btn" onClick={home}>
+              <button className="gi-btn gi-btn--paper home-btn" disabled={pending} onClick={home}>
                 {live ? "返回小岛" : "选对手"}
               </button>
+              {live && fleeBow && Number(view?.player?.bowArrows) > 0 && (
+                <button
+                  className="gi-btn gi-btn--sea"
+                  disabled={pending}
+                  onClick={(e) => fleeBow(e.currentTarget)}
+                >
+                  挫折之箭脱身（×{view.player.bowArrows}）
+                </button>
+              )}
               {!live && (
                 <button className="gi-btn gi-btn--paper retry" onClick={retry}>
                   重来

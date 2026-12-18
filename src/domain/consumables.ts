@@ -11,7 +11,7 @@
  *  - 068 长老的精力增强药 (5): 10min manual desktop widget interactions trigger twice
  *  - 070 疯狂博士的肌肉增强剂 (5): Next Hunter Duel pierces walls & first steal grabs +1 extra card
  *  - 071 疯狂博士的费洛蒙剂 (1 瓶): Next 1 pack draws +1 extra card guaranteed (including stereo_art); empty bottle recovers in 036 (24h)
- *  - 086 挫折之弓 (10 支箭): In Duel, spend 1 arrow to cast free 离开 (instant win keeping loot)
+ *  - 086 挫折之弓 (10 支箭): Equipped in Duel, spend 1 arrow to cast free 离开 (100% safe escape keeping loot)
  *  - 092 影武者套票 (10 张): Instantly ready any short widget OR advance long sanctuary/egg +30%
  *
  * Rules:
@@ -158,7 +158,7 @@ export const CONSUMABLE_SPECS: Readonly<Record<string, ConsumableSpec>> = Object
     unitLabel: "支箭",
     baseMax: 10,
     needsTarget: "duel_only",
-    effectLine: "共 10 箭：对决中免费施放「离开」直接获胜（用空可在回收屋恢复）",
+    effectLine: "共 10 箭：装备出战后，对决中可射箭施放「离开」100% 安全脱身（用空可在回收屋恢复）",
     actionLabel: "拉弓射箭",
     maxRepairMs: 8 * HOUR_MS,
   }),
@@ -642,7 +642,7 @@ export function useConsumableCard(
       break;
     }
     case "086": {
-      statusText = "拉满挫折之弓，射出一记必胜「离开」之箭！";
+      statusText = "拉满挫折之弓射出「离开」之箭，带着战利品安全脱身！";
       break;
     }
     case "092": {

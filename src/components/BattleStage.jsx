@@ -100,7 +100,7 @@ const RE = {
   npcBlocked: /挡下了你的/,
   youHit: /得手|摸走|偷走|夺走|命中|砸落|征收|复制出|换走|换来|看穿|一览无余|锁定|缠上|晃了晃|连退|被逐出|掉下|奇袭|挑衅|吸走|吸来|洗劫/,
   youGuard: /防壁|城门|反射之光|暗幕|圣水|坚牢|化作/,
-  youFlee: /转身就跑|甩开|送到了岛上|闪跃|传回|随机脱身|同行|再来|漂流/,
+  youFlee: /转身就跑|甩开|送到了岛上|闪跃|传回|随机脱身|同行|再来|漂流|挫折之弓|安全脱身/,
   youFail: /被他拦住|扑了个空|没有可|空空/,
   sysBlock: /挡下|护住|扑了个空|失效|替你|挡住|掉包|替挡/,
   sysReflect: /反射|反劈|反手|反杀/,
@@ -953,12 +953,12 @@ function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onC
     return () => cancelAnimationFrame(raf);
   }, []);
   const meta = OUTCOMES[outcome?.result] || OUTCOMES.left;
-  const metaTitle = t(meta.title);
   const coins = Math.max(0, Number(outcome?.coins) || 0);
   const cards = Array.isArray(outcome?.cards) ? outcome.cards : [];
   const newCount = Array.isArray(outcome?.newCards) ? outcome.newCards.length : 0;
   const lost = Math.max(0, Number(outcome?.walletLost) || 0);
   const nothing = coins <= 0 && cards.length === 0;
+  const metaTitle = nothing && outcome?.result === "escaped" ? t("安全脱身") : t(meta.title);
   const text = nothing && outcome?.result === "escaped" ? t("你成功脱身了。") : tx(cleanText(outcome?.text || meta.sub));
 
   return (
@@ -1755,8 +1755,9 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
               className="gi-btn gi-btn--sea ds-act ds-bow"
               disabled={!canAct}
               onClick={() => simple("bow_arrow")}
-              title={t("消耗 1 支挫折之弓箭矢，放逐对手直接完胜收光钱袋")}
+              title={t("消耗 1 支挫折之弓箭矢施放「离开」，100% 带着全部战利品安全脱身")}
             >
+              <IntentGlyph kind="leave" size={17} />
               <span>{t("挫折之箭")}</span>
               <b>×{view.player.bowArrows}</b>
             </button>

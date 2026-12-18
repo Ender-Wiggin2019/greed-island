@@ -346,8 +346,8 @@ const patternsJa = [
       `肉薄挑発！間合いを詰めて圧力をかけ、相手の警戒が上昇${exp.includes("破绽") ? "——隙が完全に露出した！" : "した。"}`,
   ],
   [
-    /^拉满挫折之弓射出「离开」之箭（余 (\d+) 支），对手被逐出岛屿！$/,
-    (_, rem) => `挫折の弓から「離脱」の矢を放ち（残り ${rem} 本）、相手を島外へ追放した！`,
+    /^拉满挫折之弓射出「离开」之箭（余 (\d+) 支），带着战利品安全脱身！$/,
+    (_, rem) => `挫折の弓から「離脱」の矢を放ち（残り ${rem} 本）、戦利品ごと安全に離脱した！`,
   ],
   [/^挫折之弓一箭射落了「([^」]+)」。$/, (_, card) => `挫折の弓の一矢が「${tCard(card, "ja")}」を射落とした。`],
   [/^奇兽助战，叼来了「([^」]+)」。$/, (_, card) => `相棒の奇獣が援護し、「${tCard(card, "ja")}」を咥えてきた。`],
@@ -816,8 +816,8 @@ const patternsEn = [
       `Close-range taunt! Your pressure raised the foe's Alert${exp.includes("破绽") ? "—now completely Exposed!" : "."}`,
   ],
   [
-    /^拉满挫折之弓射出「离开」之箭（余 (\d+) 支），对手被逐出岛屿！$/,
-    (_, rem) => `Loosed a "Leave" arrow from Quiver of Frustration (${rem} left), banishing the foe from the island!`,
+    /^拉满挫折之弓射出「离开」之箭（余 (\d+) 支），带着战利品安全脱身！$/,
+    (_, rem) => `Loosed a "Leave" arrow from Quiver of Frustration (${rem} left) and escaped safely with your loot!`,
   ],
   [/^挫折之弓一箭射落了「([^」]+)」。$/, (_, card) => `An arrow from Quiver of Frustration shot down "${tCard(card, "en")}".`],
   [/^奇兽助战，叼来了「([^」]+)」。$/, (_, card) => `Your creature partner jumped in and fetched "${tCard(card, "en")}".`],

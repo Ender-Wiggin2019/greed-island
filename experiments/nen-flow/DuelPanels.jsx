@@ -168,7 +168,7 @@ function SpellCard({ spell, i, play, disabled, view }) {
 
 // Keep the exact same portrait, HUD, scenery and hand area throughout
 // the rally. Only the contents of the speech bubble and the dock change.
-export function Battle({ stage, view, screen, g, beat, press, notice, use, pending, event, outcome, next }) {
+export function Battle({ stage, view, screen, g, beat, press, notice, use, fleeBow, pending, event, outcome, next }) {
   const [page, setPage] = useState(0);
   const [target, setTarget] = useState(null);
   const playing = screen === "play",
@@ -330,6 +330,18 @@ export function Battle({ stage, view, screen, g, beat, press, notice, use, pendi
                   "硬接 · 可能失守"
                 )}
               </button>
+              {fleeBow && Number(view.player?.bowArrows) > 0 && (
+                <button
+                  type="button"
+                  data-choice="bow_arrow"
+                  className="fallback bow-escape"
+                  disabled={pending}
+                  title="消耗 1 支挫折之弓箭矢施放「离开」，100% 带着已得战利品安全脱身"
+                  onClick={(e) => fleeBow(e.currentTarget)}
+                >
+                  挫折之箭 ×{view.player.bowArrows}
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -427,14 +439,19 @@ export function Finish({ stage, outcome, home, retry, next, live }) {
   const hits = history.reduce((n, x) => n + x.score.hits, 0),
     total = history.reduce((n, x) => n + x.score.total, 0);
   const loss = outcome.result === "lost_loot";
+  const escaped = outcome.result === "escaped";
   const more = stage.index < STAGES.length - 1;
   const title = loss
     ? "两次失守"
     : outcome.result === "win"
       ? "对决胜利！"
-      : outcome.cards.length
-        ? "带卡归来！"
-        : "对决结束";
+      : escaped
+        ? kept.length > 0
+          ? "带卡脱身！"
+          : "安全脱身！"
+        : outcome.cards.length
+          ? "带卡归来！"
+          : "对决结束";
   const n = history.reduce((n, e) => n + e.score.numbers, 0);
   return (
     <main className={"duel-screen finish-screen" + (loss ? " lost" : "")}>
@@ -445,35 +462,39 @@ export function Finish({ stage, outcome, home, retry, next, live }) {
           </div>
           <div>
             <span>
-              {stage.person} · {history.length} 段对决
+              {history.length > 0 ? `${stage.person} · ${history.length} 段对决` : `${stage.person} · 拔箭脱身`}
             </span>
             <h1>{title}</h1>
             {outcome.medal && <strong>首领印记 · {outcome.medal}</strong>}
           </div>
         </div>
-        <div className="recap">
-          <div className="recap-row">
-            {history.map((event, i) => (
-              <div key={i} data-effect={event.effect}>
-                <span>
-                  第 {event.turn} 段 · {event.score.hits}/{event.score.total}
-                </span>
-                <b>
-                  {event.spellName ||
-                    event.protection ||
-                    (event.score.passed ? "奇袭" : event.effect === "hurt" ? "失守" : "闪避")}
-                </b>
-              </div>
-            ))}
+        {history.length > 0 && (
+          <div className="recap">
+            <div className="recap-row">
+              {history.map((event, i) => (
+                <div key={i} data-effect={event.effect}>
+                  <span>
+                    第 {event.turn} 段 · {event.score.hits}/{event.score.total}
+                  </span>
+                  <b>
+                    {event.spellName ||
+                      event.protection ||
+                      (event.score.passed ? "奇袭" : event.effect === "hurt" ? "失守" : "闪避")}
+                  </b>
+                </div>
+              ))}
+            </div>
+            <p>
+              命中 {hits}/{total}　·　失守 {damage}/2{stage.id === "bisky" && <>　·　手势答对 {n} 次</>}
+            </p>
           </div>
-          <p>
-            命中 {hits}/{total}　·　失守 {damage}/2{stage.id === "bisky" && <>　·　手势答对 {n} 次</>}
-          </p>
-        </div>
+        )}
         {kept.length > 0 && <Spoils cards={kept} />}
         <p className="take-home">
           {loss ? (
             "本场战利品已失去"
+          ) : escaped && kept.length === 0 && !(outcome.coins > 0) ? (
+            "已借挫折之箭安全脱身"
           ) : (
             <>
               <TrophyCupGlyph size={20} />
