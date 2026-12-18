@@ -114,6 +114,7 @@
 }
 .na-wins,
 .na-tempo {
+  white-space: nowrap;
   font: 400 18px/1 var(--num);
   color: var(--sun-hi);
   gap: 5px;
@@ -912,6 +913,15 @@
 .na-spell-name small {
   font: 400 16px var(--num);
 }
+.na-spell-name .na-unlimited {
+  margin-inline-start: 0.18em;
+  font: 700 1.08em/1 var(--font-body);
+  vertical-align: -0.04em;
+}
+.na .na-combat[data-practice] .na-turn {
+  font-size: clamp(16px, min(5vw, 3.1vh), 28px);
+  white-space: nowrap;
+}
 .na-spell > small {
   align-self: start;
   font-weight: 600;
@@ -1009,6 +1019,16 @@
   max-width: 96%;
   flex-wrap: wrap;
   animation: na-enter 0.36s var(--ease-pop);
+}
+.na-combat[data-practice] .na-impact {
+  flex-wrap: nowrap;
+}
+.na-combat[data-practice] .na-impact > div {
+  min-width: 0;
+  text-wrap: balance;
+}
+.na-combat[data-practice] .na-impact img {
+  max-width: 28vw;
 }
 .na-impact > div {
   text-align: center;

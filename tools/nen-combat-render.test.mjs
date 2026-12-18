@@ -64,3 +64,44 @@ test("the court shows three GM cards and one untargeted theft after the finishin
   assert.deepEqual(hand.match(/data-spell="\d+"/g), ['data-spell="1007"']);
   assert.doesNotMatch(hand, /aria-pressed="true"/);
 });
+
+function atCards(trial, win) {
+  const r = trial.rally();
+  while (r.phase !== "cards") {
+    if (win && r.phase === "cue") {
+      for (const key of SEQUENCES[r.move.skill]) assert.ok(r.input(key, r.begin + 0.2));
+    } else r.update(r.until);
+  }
+  assert.ok(trial.offer(r));
+  return render(trial, r);
+}
+
+test("practice labels each borrowed spell, keeps hard hits separate and shows only H-rank props", () => {
+  for (const stage of ALL) {
+    const offensive = atCards(new Trial(stage, { seed: 17 }), true);
+    assert.match(offensive, /进攻练习 · 咒语无限，不扣库存/);
+    assert.equal((offensive.match(/aria-label="无限使用">∞/g) || []).length, 3);
+    assert.equal((offensive.match(/data-rank="H"/g) || []).length, 3);
+    for (const name of ["石头", "大岩石", "遥控鼠"]) assert.ok(offensive.includes(">" + name + "<"));
+    assert.doesNotMatch(offensive, /Infinity|入手/);
+    const defensive = atCards(new Trial(stage, { seed: 19 }), false);
+    assert.match(defensive, /防守练习 · 咒语无限，不扣库存/);
+    assert.equal((defensive.match(/aria-label="无限使用">∞/g) || []).length, 2);
+    assert.match(defensive, /硬接两次出局，不丢卡/);
+    assert.doesNotMatch(defensive.slice(defensive.indexOf('data-spell="hard"')), /∞|无限使用/);
+  }
+});
+
+test("a ladder, a GM match and an in-progress legacy hand do not display practice stock", () => {
+  for (const trial of [
+    new Trial(ALL[0], { tournament: true }),
+    new Trial(RAZOR),
+    new Trial(ALL[0], { legacyDeck: true }),
+  ]) {
+    assert.ok(Object.values(trial.stock).every(Number.isFinite));
+    const html = atCards(trial, true);
+    assert.doesNotMatch(html, /无限使用|∞|练习道具|data-rank="H"|data-practice=|不扣库存/);
+    assert.match(html, /你的进攻 · 限一张/);
+    if (!trial.stage.boss) assert.match(html, /×2/);
+  }
+});

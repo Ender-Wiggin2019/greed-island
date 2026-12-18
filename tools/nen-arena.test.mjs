@@ -338,11 +338,8 @@ test("full aura absorbs one miss, and weak tells enable a targeted theft", () =>
   const result = trial.cast("1007", target);
   assert.equal(result.slot, target);
   assert.equal(result.gained, before[target]);
-  assert.equal(trial.loot.at(-1), before[target]);
-  assert.deepEqual(
-    trial.pocket,
-    before.filter((_, index) => index !== target),
-  );
+  assert.deepEqual(trial.loot, [], "practice props never count as loot");
+  assert.deepEqual(trial.pocket, before, "the same target is available for the next attempt");
   assert.equal(trial.cast("1007", target), null, "one offered exchange may cast only one card");
 });
 

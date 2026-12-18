@@ -310,6 +310,9 @@
   box-shadow: var(--pop-1);
   transform: rotate(5deg);
 }
+.na .pocket-card b.na-grade[data-rank="H"] {
+  background: var(--paper);
+}
 .na .na-grade[data-rank="S"],
 .na .pocket-card b.na-grade[data-rank="S"] {
   background: var(--rar-s);

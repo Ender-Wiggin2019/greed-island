@@ -206,8 +206,7 @@ test("086 extends only the combo link window by 180 ms", () => {
 });
 
 test("087 adds one defense card to the shared Trial stock and does not replenish it", () => {
-  const stage = stageWith([skillMove("ten")], { need: 1, limit: 3, threats: ["break"] });
-  const trial = new Trial(stage, { gear: "087", seed: 31 });
+  const trial = new Trial(byId("hisoka"), { tournament: true, gear: "087", seed: 31 });
   assert.equal(trial.stock["1003"], STOCK["1003"] + 1);
 
   for (let use = 0; use < 2; use += 1) {
@@ -244,7 +243,8 @@ test("094 makes the first successful Hatsu steal targetable, exactly once per se
   const result = trial.cast("1007", target);
   assert.equal(result.slot, target);
   assert.equal(result.gained, pocket[target]);
-  assert.equal(trial.loot.at(-1), pocket[target]);
+  assert.deepEqual(trial.loot, []);
+  assert.deepEqual(trial.pocket, pocket);
 });
 
 test("083 grants one four-hit streak bonus per segment", () => {

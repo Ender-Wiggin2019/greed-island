@@ -3,7 +3,8 @@ import { allowed, canEnterLadder, gearFor, normalize, prizes, settle, unlocked }
 import { heistState } from "../../experiments/nen-arena/administrator.js";
 import { RECORDS } from "../../experiments/nen-arena/achievements.js";
 import { arenaOpen, normalizeInvitations } from "./arena-encounters.js";
-import { Trial } from "../../experiments/nen-arena/trial.js";
+import { REPLAY_WINDOW, Trial } from "../../experiments/nen-arena/trial.js";
+import { reserveLimit } from "../../experiments/nen-arena/reserve.js";
 import { replayRally } from "../../experiments/nen-arena/replay.js";
 
 // Only signed Book! state is authoritative. This module never imports a
@@ -48,6 +49,24 @@ function stepFor(data) {
     return null;
   return { taps, card, target };
 }
+// Only a server-accepted practice window may be compacted. Keep the counters
+// for feedback, resources and victory, never any spell stock or loot.
+const practiceCounters = ["hits", "misses", "perfect", "saved", "seen", "read"];
+function practiceCheckpoint(raw, stage, gear) {
+  if (!raw) return null;
+  const { through, wins, damage, aura, reserve, armorUsed, dealt } = raw;
+  const within = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+  if (
+    !within(through, Number.MAX_SAFE_INTEGER - REPLAY_WINDOW) || !through || through % REPLAY_WINDOW ||
+    !within(wins, stage.lesson ? 0 : 1) || !within(damage, 1) || !within(aura, 2) ||
+    !within(reserve, reserveLimit(gear)) || !reserve || typeof armorUsed !== "boolean" ||
+    !within(dealt, through * stage.need) ||
+    !practiceCounters.every((key) => within(raw.stats?.[key], through * 48))
+  ) return null;
+  const stats = Object.fromEntries(practiceCounters.map((key) => [key, raw.stats[key]]));
+  return { through, wins, damage, aura, reserve, armorUsed, dealt, stats };
+}
+
 function normalizeMatch(m, profile) {
   if (
     !m ||
@@ -61,11 +80,17 @@ function normalizeMatch(m, profile) {
     !Number.isSafeInteger(m.startedAt) ||
     m.startedAt < 0 ||
     !Array.isArray(m.steps) ||
-    m.steps.length > 8
+    m.steps.length > REPLAY_WINDOW
   )
     return null;
   const steps = m.steps.map(stepFor);
   if (steps.includes(null)) return null;
+  const stage = m.stageId === "arena" ? null : byId(m.stageId);
+  // Honor a pre-update hand once an exchange has been accepted.
+  // It may already contain a rare card that the player can still bring home.
+  const practice = !!stage && !stage.boss && (m.practice === true || !steps.length);
+  const checkpoint = practice ? practiceCheckpoint(m.checkpoint, stage, m.gear) : null;
+  if (m.checkpoint && (!checkpoint || !steps.length)) return null;
   // Previously accepted rows retain the one-error/one-guard rule. New rows
   // always use the current economy. An unfinished three-set court ticket
   // instead resumes at the single new rally with all borrowed cards intact.
@@ -81,6 +106,8 @@ function normalizeMatch(m, profile) {
     startedAt: m.startedAt,
     encounters,
     steps: restartCourt ? [] : steps,
+    ...(practice ? { practice: true } : {}),
+    ...(checkpoint ? { checkpoint } : {}),
     legacySteps: restartCourt ? 0 : legacySteps,
     ...(m.stageId === "razor" ? heistState(m) : {}),
     finished: m.finished === true,
@@ -123,10 +150,18 @@ export function resumeTrial(match) {
   const trial = new Trial(byId(tournament ? LADDER[0] : match.stageId), {
     tournament,
     seed: match.seed,
+    legacyDeck: !match.practice && match.steps.length > 0,
     gear: match.gear,
     encounters: new Set(match.encounters),
     ...heistState(match),
   });
+  if (trial.practice && match.checkpoint) {
+    const checkpoint = practiceCheckpoint(match.checkpoint, trial.stage, trial.gear);
+    if (!checkpoint) invalid("STALE", "修行记录不完整，请重新开始。");
+    const { through, ...state } = checkpoint;
+    Object.assign(trial, state);
+    trial.startPracticeWindow(through);
+  }
   for (const [index, step] of match.steps.entries()) {
     playStep(trial, step, index < match.legacySteps);
     if (!trial.continue()) invalid("ENDED", "本场修行已结束。");
@@ -162,7 +197,7 @@ export function arenaAction(book, route, input, { now, random, owned }) {
     const encounters = [...profile.wins, ...Object.keys(profile.rematches || {})];
     match = {
       id, stageId, seed, gear: profile.gear, startedAt: now, encounters, steps: [], finished: false, legacySteps: 0,
-      ...(stageId === "razor" ? heistState(profile) : {}),
+      ...(stageId === "razor" ? heistState(profile) : stageId === "arena" ? {} : { practice: true }),
     };
     if (stageId === "arena") profile = settle(profile, resumeTrial(match));
   } else if (route === "arena/turn") {
@@ -171,11 +206,20 @@ export function arenaAction(book, route, input, { now, random, owned }) {
     const step = stepFor(input);
     if (!step) invalid("TAPS", "这段读招记录不完整。", 400);
     // Retrying the same request after a lost response is a read-only action.
-    if (input.turn === match.steps.length && JSON.stringify(step) === JSON.stringify(match.steps.at(-1)))
+    const through = (match.checkpoint?.through ?? 0) + match.steps.length;
+    if (input.turn === through && JSON.stringify(step) === JSON.stringify(match.steps.at(-1)))
       return { profile, match, repeated: true };
-    if (match.finished || input.turn !== match.steps.length + 1)
+    if (match.finished || input.turn !== through + 1)
       invalid("STALE", "这一段已经结算，请返回地图继续。");
     const trial = resumeTrial(match);
+    // Roll over only as the next valid step arrives. The latest request is
+    // always retained for idempotent retries, including across a boundary.
+    if (trial.practice && match.steps.length === REPLAY_WINDOW) {
+      const { wins, damage, aura, reserve, armorUsed, dealt, stats } = trial;
+      match.checkpoint = { through, wins, damage, aura, reserve, armorUsed, dealt, stats: { ...stats } };
+      match.steps = [];
+      match.legacySteps = 0;
+    }
     const { result, duration } = playStep(trial, step);
     if (now - match.startedAt + 140 < duration) invalid("TOO_SOON", "这一段尚未结束，请稍后重试。");
     match.steps.push(step);

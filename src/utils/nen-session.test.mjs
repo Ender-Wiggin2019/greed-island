@@ -4,6 +4,8 @@ import catalog from "../../data/cards.json" with { type: "json" };
 import { applyAdventureAction, prepareBookState, buildAdventureView } from "../adventure-actions.js";
 import { resumeTrial } from "../domain/nen-session.js";
 import { encodeRally } from "../../experiments/nen-arena/replay.js";
+import { PRACTICE_HAND, LOOT_IDS } from "../../experiments/nen-arena/spoils.js";
+import { REPLAY_WINDOW } from "../../experiments/nen-arena/trial.js";
 import { SEQUENCES, RIVALS } from "../../experiments/nen-arena/roster.js";
 import { RECORDS, flawless } from "../../experiments/nen-arena/achievements.js";
 import { GM, PRIZES, collected, heistComplete, milestones, prizes } from "../../experiments/nen-arena/progress.js";
@@ -49,7 +51,7 @@ function island(initial = old) {
       } else rally.update(rally.until);
     }
     assert.equal(rally.won, attack);
-    return { matchId: match.id, turn: match.steps.length + 1, taps: encodeRally(rally), card, target };
+    return { matchId: match.id, turn: trial.turn, taps: encodeRally(rally), card, target };
   }
   function win(stageId, segments) {
     request("start", { stageId });
@@ -124,13 +126,108 @@ test("all three 比斯吉 lessons are replayable without loss debt and pay each 
   assert.deepEqual(game.book.gmUnlocked, []);
 });
 
-test("a rematch recovers lost training loot only once and uses the saved loadout throughout", () => {
+test("unlimited practice survives long defenses, reloads, retries and a final targeted win", () => {
+  const game = island({ ...old, knownOpponents: ["rookie"] });
+  game.win("basics", 1);
+  game.request("settings", { gear: "085" });
+  for (const stageId of ["basics", "rookie"]) {
+    const spar = stageId === "rookie";
+    const start = game.request("start", { stageId, practice: false, checkpoint: { through: 99 } });
+    const onScreen = resumeTrial(start.match);
+    const before = start.profile.finds || [];
+    assert.equal(onScreen.practice, true);
+    assert.equal(onScreen.turn, 1);
+    assert.deepEqual(onScreen.pocket, PRACTICE_HAND);
+    assert.ok(onScreen.pocket.every((id) => !LOOT_IDS.includes(id) && catalog.find(c => c.id === id).rank === "H"));
+    for (let i = 1; i <= 2 * REPLAY_WINDOW + 2; i++) {
+      const attack = spar && i === 1;
+      const card = attack ? "1021" : i === 3 ? "hard" : i % 2 ? "1003" : "1004";
+      const r = onScreen.rally();
+      while (r.phase !== "cards") {
+        if (attack && r.phase === "cue") {
+          for (const key of SEQUENCES[r.move.skill]) assert.ok(r.input(key, r.begin + 0.22));
+        } else r.update(r.until);
+      }
+      assert.ok(onScreen.offer(r));
+      const step = { matchId: start.match.id, turn: onScreen.turn, taps: encodeRally(r), card, target: 0 };
+      assert.equal(step.turn, i);
+      if (i === REPLAY_WINDOW + 1) {
+        assert.throws(() => game.request("turn", { ...step, card: "1021" }), { code: "ARENA_CARD" });
+        assert.equal(game.book.nenArena.match.checkpoint, undefined);
+      }
+      const { match } = game.request("turn", { ...step, gained: "081", checkpoint: { wins: 5 } });
+      assert.equal(game.request("turn", step).repeated, true);
+      assert.equal(match.steps.length, (i - 1) % REPLAY_WINDOW + 1);
+      assert.equal((match.checkpoint?.through || 0) + match.steps.length, i);
+      const result = onScreen.cast(card);
+      assert.equal(result.lost, null);
+      assert.ok(onScreen.continue());
+      const restored = resumeTrial(match);
+      for (const key of ["turn", "wins", "damage", "dealt", "reserve", "aura", "stats", "armorUsed", "pocket", "threat"])
+        assert.deepEqual(restored[key], onScreen[key], stageId + " / " + i + " / " + key);
+      assert.deepEqual(restored.history.at(-1).gained, result.gained);
+      assert.deepEqual(restored.loot, []);
+      assert.deepEqual(restored.pocket, PRACTICE_HAND);
+      assert.ok(Object.values(restored.stock).every((n) => n === Infinity));
+      assert.equal(JSON.stringify(match).includes("stock"), false);
+      assert.equal(restored.damage, i >= 3 ? 1 : 0);
+    }
+    const end = game.next(true, "1021", 2);
+    const final = game.request("turn", end);
+    assert.equal(final.match.finished, true);
+    assert.ok((spar ? final.profile.wins : final.profile.done).includes(stageId));
+    assert.deepEqual(final.profile.finds || [], before);
+    assert.equal(final.profile.rematches?.[stageId], undefined);
+    assert.equal(game.request("turn", end).repeated, true);
+    if (spar) assert.ok(!final.profile.clean.includes(stageId));
+  }
+  assert.deepEqual(game.book.spellsUsed, {});
+});
+
+test("practice defeats leave no new debt and do not erase a previous pending prize", () => {
+  const game = island({ ...old, knownOpponents: ["rookie"], nenArena: { profile: {
+    journey: true, known: ["rookie"], rematches: { rookie: { n: 1, pending: true, cards: ["081"] } },
+  } } });
+  game.request("start", { stageId: "rookie" });
+  game.request("turn", game.next(true, "1007"));
+  game.request("turn", game.next(false, "hard"));
+  const failed = game.request("turn", game.next(false, "hard"));
+  assert.deepEqual(failed.profile.rematches.rookie, { n: 1, pending: true, cards: ["081"] });
+  assert.deepEqual(failed.profile.finds || [], []);
+  const won = game.win("rookie", 2);
+  assert.deepEqual(won.finds, ["081"]);
+  assert.equal(won.rematches.rookie.pending, false);
+});
+
+test("an old lesson keeps a reflected prize and the original hand until the next lesson starts", () => {
+  const game = island();
+  game.request("start", { stageId: "basics" });
+  game.request("turn", game.next(false, "1004"));
+  delete game.book.nenArena.match.practice;
+  const restored = resumeTrial(game.book.nenArena.match);
+  assert.equal(restored.practice, false);
+  assert.equal(restored.stock["1004"], 0);
+  assert.equal(restored.pocket.length, 2);
+  assert.ok(LOOT_IDS.includes(restored.loot[0]));
+  const final = game.request("turn", game.next(true, "1021", 1));
+  assert.ok(final.profile.finds.includes(restored.loot[0]));
+  const fresh = game.request("start", { stageId: "basics" });
+  assert.deepEqual(resumeTrial(fresh.match).pocket, PRACTICE_HAND);
+  assert.deepEqual(fresh.profile.finds, final.profile.finds);
+});
+
+test("an old sparring hand keeps its finite stock and pending loot until one successful rematch", () => {
   const game = island({ ...old, knownOpponents: ["rookie"] });
   game.win("basics", 1);
   game.request("settings", { gear: "085" });
   game.request("start", { stageId: "rookie" });
-  const won = game.request("turn", game.next(true, "1021"));
-  const gained = resumeTrial(won.match).loot[0];
+  game.request("turn", game.next(true, "1021"));
+  // A saved pre-practice session has taps and its original seed, no rule flag.
+  delete game.book.nenArena.match.practice;
+  const original = resumeTrial(game.book.nenArena.match);
+  assert.equal(original.practice, false);
+  const gained = original.loot[0];
+  assert.ok(gained);
   game.request("settings", { gear: null });
   const blocked = game.request("turn", game.next(false, "1003"));
   const resumed = resumeTrial(blocked.match);

@@ -156,7 +156,7 @@ export function Journey({ app }) {
         {app.props.host && app.match && !app.match.finished && (
           <button className="na-link na-continue" data-action="continue-trial" onClick={() => app.resumeMatch()}>
             <Glyph name="retry" size={18} />
-            继续上次修行 · {app.match.stageId === "arena" ? "三人连擂" : byId(app.match.stageId).name}
+            {app.match.practice ? "继续练习" : "继续上次修行"} · {app.match.stageId === "arena" ? "三人连擂" : byId(app.match.stageId).name}
           </button>
         )}
         <Inbox app={app} />
@@ -252,7 +252,7 @@ export function Tournament({ app }) {
         </div>
       </div>
       <div className="na-bracket-info">
-        <h2>一套咒语卡，连赢{ladderLength}人</h2>
+        <h2>一套限量咒语卡，连赢{ladderLength}人</h2>
         <p>击溃一人，出一张进攻牌就能晋级。失守时可以用防守牌挡下攻击，硬接两次就会出局。冠军会收到灯塔球场的邀请。</p>
         <div className="na-brief-tools">
           <Prize />
@@ -424,7 +424,10 @@ export function Brief({ app, stage }) {
               stage.read / 1000 +
               " 秒起手。正确应对造成 1 点基础伤害，击溃后出一张牌。率先进攻两次即胜。"}
         </p>
-        {lesson && <p className="na-training-reward">首胜能收录本课卡页、解锁借用装备。失败也能重练，不扣卡牌。</p>}
+        <p className="na-training-reward">
+          <strong>练习模式</strong> · 咒语无限，不扣库存。练习夺卡不计入战利品。
+          {lesson && "首胜可收录本课卡页、解锁装备。"}
+        </p>
         {!lesson && <GearButton app={app} />}
         <Primary action="begin" onClick={() => app.start(stage, { guide: Boolean(guide) })}>
           {guide ? "开始教学" : lesson ? "开始考验" : "开始对练"}
@@ -490,6 +493,7 @@ function Review({ history, close }) {
   return (
     <Panel label="招式复盘" close={close}>
       <p>起手从招式出现时算起，连招分别记录相邻两次按键的间隔。读数练习不计入判定。</p>
+      {history?.[0]?.round > 1 && <p>前 {history[0].round - 1} 段已计入总成绩，逐招记录从第 {history[0].round} 段开始。</p>}
       <div className="na-reviews">
         {(history || []).map(({ stage, round, attempts = [], id }, i) => (
           <section key={i}>
@@ -650,6 +654,7 @@ export function Results({ app }) {
           <Face who={stage} frame={won ? (boss ? 4 : 7) : 4} />
         )}
         <span className="na-tag">
+          {trial.practice && "练习 · "}
           {ladder ? "安多奇拔" : boss ? "磊扎 · 灯塔球场" : stage.name + (stage.title ? " · " + stage.title : "")}
         </span>
       </div>
@@ -659,7 +664,9 @@ export function Results({ app }) {
           {!won
             ? lesson
               ? LESSONS.length + " 课修行随时都能重练。这次失误不扣卡，也不影响已解锁的内容。"
-              : "这次硬接了两次攻击。对手会留在地图上，休息好了再来。"
+              : trial.practice
+                ? "硬接了两次攻击，练习结束。没有损失卡牌，随时可以再试。"
+                : "这次硬接了两次攻击。对手会留在地图上，休息好了再来。"
             : lesson
               ? [
                   "很好！下一次，别只相信自己的眼睛。",
@@ -676,7 +683,7 @@ export function Results({ app }) {
                       ? "「眼力不错！不过这张你已经有了吧？再来一球？」"
                       : "「好球！这次带走的管理员卡，记在你的卡册里。」"
                     : "「你还是那么会接球。下次见，老朋友！」"
-                  : "你先抢到了两次进攻机会。"}
+                  : trial.practice ? "两次进攻成功！战绩已记录，练习道具已归还。" : "你先抢到了两次进攻机会。"}
         </p>
         <div className="na-stats">
           {[

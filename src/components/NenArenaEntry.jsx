@@ -81,7 +81,7 @@ export default function NenArenaEntry({
             <h2 id={titleId}>{t("念力修行")}</h2>
             <span className="nen-entry-progress-label">{t("基础修行 {count}/3 课", { count: lessonCount })}</span>
           </div>
-          <p>{t("三课都能重练。教学借牌，失败无损，首胜有奖。")}</p>
+          <p>{t("三课都能重练。咒语无限，不扣库存，首胜有奖。")}</p>
           <div
             className="nen-entry-progress"
             role="progressbar"

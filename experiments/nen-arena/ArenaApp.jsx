@@ -378,7 +378,7 @@ export default class ArenaApp extends React.Component {
         "turn",
         {
           matchId: this.match.id,
-          turn: this.trial.history.length + 1,
+          turn: this.trial.turn,
           taps: encodeRally(this.rally),
           card: id,
           target,
@@ -517,11 +517,11 @@ export default class ArenaApp extends React.Component {
             </div>
             <div className="na-footer">
               {this.props.host
-                ? "修行借牌每场重置 · 战利品记入修行卡册，暗域奖励同步至图鉴"
+                ? "练习咒语不限次数 · 挑战按场借牌，均不扣库存"
                 : this.state.storageFailed
                   ? "本地存储不可用 · 进度只保留到本页关闭"
                   : this.persistent
-                    ? "修行试玩 · 卡册与成就只保存在本机，战斗手牌每场重置"
+                    ? "修行试玩 · 练习咒语不限次数，卡册与成就只保存在本机"
                     : "修行试玩 · 本页独立体验，不写入存档"}
             </div>
             {this.state.equipment && <GearPanel app={this} />}

@@ -83,7 +83,7 @@ export function mergeJournal(stored, incoming) {
 // Only finish a record when the whole outing is settled. A first encounter,
 // resuming an old save, or blocking one attack is not a flawless victory.
 export function recordOuting(profile, t) {
-  if (!t.done || (t.mode === "lesson" && !t.won)) return profile;
+  if (!t.done || ((t.mode === "lesson" || t.practice) && !t.won)) return profile;
   const rematches = { ...profile.rematches };
   if (!t.won) {
     const id = t.stage.id,
@@ -92,7 +92,7 @@ export function recordOuting(profile, t) {
     rematches[id] = { n: (prev?.n || 0) + 1, pending: true, cards: onlyLoot([...(prev?.cards || []), ...lost]) };
     return { ...profile, rematches };
   }
-  const finds = onlyLoot([...array(profile.finds), ...array(t.loot), ...returnsFor(profile, t)]);
+  const finds = onlyLoot([...array(profile.finds), ...(t.practice ? [] : array(t.loot)), ...returnsFor(profile, t)]);
   for (const id of clearTargets(t)) {
     const record = rematches[id];
     if (record?.pending) rematches[id] = { n: record.n + 1, pending: false, cards: [] };

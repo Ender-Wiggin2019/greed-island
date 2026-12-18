@@ -1,5 +1,9 @@
 import catalog from "../../data/cards.json" with { type: "json" };
 
+// Practice props are H-rank items from the island catalog. They never enter
+// the prize pool, the collection or the list of cards to recover on the map.
+export const PRACTICE_HAND = ["21449", "25008", "711"];
+
 // Trial-only prizes. No administrator, tournament-exclusive, or quest reward
 // can enter the ordinary theft pool. Rank is always read from the card data.
 const pool = [

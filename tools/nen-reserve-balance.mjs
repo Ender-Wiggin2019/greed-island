@@ -9,7 +9,7 @@ import { normalize, settle, heistComplete } from "../experiments/nen-arena/progr
 const runs = 1000;
 function play(id, seed, gear, limit, profile = {}) {
   const trial = new Trial(byId(id), { seed, gear, gmStolen: profile.gmStolen, gmRepeats: profile.gmRepeats });
-  let extra = 0, short = 0, loss = 0, low = 100;
+  let extra = 0, short = 0, loss = 0, low = 100, blocks = 0;
   while (!trial.done) {
     const r = trial.rally();
     while (r.phase !== "cards") {
@@ -28,7 +28,9 @@ function play(id, seed, gear, limit, profile = {}) {
     }
     loss += r.guardLoss;
     assert(trial.offer(r));
-    assert(trial.cast(trial.options[0]));
+    // Use the same voluntary two-block practice budget as the arena probe.
+    const card = trial.practice && !r.won && blocks++ >= 2 ? "hard" : trial.options[0];
+    assert(trial.cast(card));
     if (!trial.done) assert(trial.continue());
   }
   if (limit <= (gear === "084" ? 2 : 1)) {

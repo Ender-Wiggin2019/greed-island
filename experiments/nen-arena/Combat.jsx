@@ -46,8 +46,10 @@ function Status({ app, r, trial }) {
       : ladder
         ? "第 " + Math.min(wins + 1, LADDER.length) + " 擂"
         : lesson
-          ? "考验 " + s.code
-          : "第 " + round + " 段";
+          ? (trial.practice ? "练习 " : "考验 ") + s.code
+          : trial.practice
+            ? "练习 " + round
+            : "第 " + round + " 段";
   return (
     <header className="na-hud">
       <div className="na-hud-line">
@@ -141,7 +143,10 @@ function Status({ app, r, trial }) {
             </span>
           ) : null}
           <span className="na-losses">
-            <i className="na-loot-count"><Glyph name="book" size={16} /> 入手 {trial.loot.length}</i>
+            <i className="na-loot-count">
+              <Glyph name="book" size={16} />
+              {trial.practice ? "练习借牌" : "入手 " + trial.loot.length}
+            </i>
             <i />
             硬接 {damage} / 2
           </span>
@@ -513,7 +518,9 @@ function SpellRail({ app, r }) {
           )}
           <span className="na-spell-name">
             {id === "hard" ? "硬接" : card(id).name}
-            {!trial.stage.boss && trial.stock[id] > 1 && <small> ×{trial.stock[id]}</small>}
+            {id !== "hard" && trial.practice ? (
+              <small className="na-unlimited" role="img" aria-label="无限使用">∞</small>
+            ) : !trial.stage.boss && trial.stock[id] > 1 && <small> ×{trial.stock[id]}</small>}
           </span>
           <small>{label[id]}</small>
           <kbd>{i + 1}</kbd>
@@ -535,19 +542,26 @@ function Pocket({ app, r }) {
         <div>
           <small>{r.stage.name} 发动咒语</small>
           <b>{card(id).name}</b>
-          <span>{trial.mode === "lesson" ? "教学借牌，硬接也不会丢卡" : trial.loot.length ? "硬接将失去一张卡，承受一次攻击" : "硬接将承受一次攻击"}</span>
+          <span>
+            {trial.practice
+              ? "硬接两次出局，不丢卡"
+              : trial.mode === "lesson"
+                ? "教学借牌，硬接也不会丢卡"
+                : trial.loot.length ? "硬接将失去一张卡，承受一次攻击" : "硬接将承受一次攻击"}
+          </span>
         </div>
       </div>
     );
   return (
     <div className={"na-pocket" + (trial.stage.boss ? " gm-hand" : "")}>
       <strong>
+        {trial.practice && "练习道具 · "}
         {trial.stage.boss ? "磊扎的手牌 · 随机窃取一张" : r.sneak && trial.stock["1007"]
           ? r.targetedBySword
             ? "盗贼之剑 · 窃盗可指定目标"
             : "潜行成功 · 窃盗可指定目标"
           : canAim
-            ? "选中目标后可用强夺"
+            ? trial.practice ? "选中后可强夺" : "选中目标后可用强夺"
             : "对手的卡袋"}
       </strong>
       <div>
@@ -575,7 +589,9 @@ function Impact({ app }) {
   const detail = gained
     ? trial.stage.boss
       ? "窃得管理员卡「" + card(gained).name + "」"
-      : "获得 " + card(gained).rank + "「" + card(gained).name + "」"
+      : trial.practice
+        ? "练习道具「" + card(gained).name + "」已归还"
+        : "获得 " + card(gained).rank + "「" + card(gained).name + "」"
     : lost
       ? "失去 " + card(lost).rank + "「" + card(lost).name + "」"
       : id === "hard"
@@ -615,7 +631,7 @@ function Pause({ app, r, trial }) {
         </div>
       )}
       <Reference stage={r.stage} />
-      <p>正确应对造成 1 点基础伤害，击溃对手后出一张进攻牌。失守时可防守或硬接。{trial.mode === "lesson" ? "教学可以反复练习，失手不扣牌、不留败绩。" : "硬接两次出局。"}</p>
+      <p>正确应对造成 1 点基础伤害，击溃对手后出一张进攻牌。失守时可防守或硬接。{trial.practice ? "练习咒语无限，不扣库存。硬接两次结束练习。" : "硬接两次出局。"}</p>
       <div className="na-pause-actions">
         <button className="na-link" onClick={() => app.go("map")}>
           <Glyph name="map" size={18} />
@@ -656,6 +672,7 @@ export function Combat({ app }) {
       data-phase={impact ? "impact" : app.flight ? "cast" : phase}
       data-guide={r.guide}
       data-stage={r.stage.id}
+      data-practice={trial.practice || undefined}
       data-wave={r.stage.wave}
       data-guard={r.guardLeft}
       data-capacity={r.capacity}
@@ -687,9 +704,11 @@ export function Combat({ app }) {
                   : impact.promoted
                     ? "准备登擂"
                     : "回到节拍"
-                : r.won
-                  ? "你的进攻 · 限一张"
-                  : "对方进攻 · 防守或硬接"}
+                : trial.practice
+                  ? (r.won ? "进攻练习" : "防守练习") + " · 咒语无限，不扣库存"
+                  : r.won
+                    ? "你的进攻 · 限一张"
+                    : "对方进攻 · 防守或硬接"}
           </div>
         ) : (
           <Pulse r={r} />

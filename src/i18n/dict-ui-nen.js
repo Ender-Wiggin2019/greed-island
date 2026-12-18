@@ -64,9 +64,9 @@ registerDict({
   },
 
   // ---- v2 arena entry / invitations ----
-  "三课都能重练。教学借牌，失败无损，首胜有奖。": {
-    ja: "三課とも何度でもやり直せます。練習では借りたカードを使い、失敗しても損はありません。初勝利で報酬を獲得。",
-    en: "All three lessons are replayable. Training uses borrowed cards, failures cost nothing, and first wins grant rewards.",
+  "三课都能重练。咒语无限，不扣库存，首胜有奖。": {
+    ja: "全3課とも何度でも練習できます。呪文は使い放題で、手持ちのカードは減りません。初勝利で報酬を獲得。",
+    en: "Replay all three lessons with unlimited Spells. Your own cards stay safe, and each first win earns a reward.",
   },
   "战书会保留，赴约后使用自己的咒语卡。": {
     ja: "対戦状はここに残ります。対戦を受けると自分の呪文カードを使います。",
@@ -153,9 +153,9 @@ registerDict({
     en: "Meet Biscuit on the shop’s journey bar to unlock the Rocky Wasteland Battle Arena on the map. You’ll also meet her if you’ve already passed this point.",
   },
   "放心练，随时回来": { ja: "気軽に、何度でも修行", en: "Practice Anytime" },
-  "三课教学都用借来的牌。失败没有惩罚，每课首胜有奖励，忘了招式随时能重练。": {
-    ja: "全3課とも貸出カードで練習できます。失敗してもペナルティはなく、各課の初勝利には報酬があります。技を忘れたらいつでも復習しましょう。",
-    en: "All three lessons use borrowed cards. Mistakes cost nothing. Get a reward for your first win in each lesson, and replay whenever you like.",
+  "比斯吉的三课和普通自由对练中，标有 ∞ 的咒语可反复使用，不扣库存。练习道具用后归还。失败没有惩罚，每课首胜有奖励。": {
+    ja: "ビスケの全3課と通常のフリー対戦では、∞ の呪文を何度使っても手持ちは減りません。練習用の道具は使用後に返却されます。失敗してもペナルティはなく、各課の初勝利で報酬がもらえます。",
+    en: "In Bisky’s three lessons and regular sparring, Spells marked ∞ are unlimited and use none of your own cards. Practice items are returned after use. Losing costs nothing, and each lesson rewards your first win.",
   },
   "旅途中结识的新对手会加入自由对练。正式战书留在地图上，赴约才用自己的咒语卡。战胜强敌还能获得专属印记。": {
     ja: "旅で出会った相手がフリースパーリングに加わります。正式な対戦状はマップに残り、受けて戦う時だけ自分の呪文カードを使います。強敵に勝つと特別なメダルも手に入ります。",

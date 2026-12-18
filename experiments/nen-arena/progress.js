@@ -13,7 +13,7 @@ export const EQUIPMENT = [
   { id: "090", source: "basics", effect: "提示", text: "每招独立有 20% 机会提示按键顺序。指尖的数字仍要自己看。" },
   { id: "086", source: "sight", effect: "缓冲", text: "每次连招的衔接时间延长 0.18 秒。起手时间不变。" },
   { id: "094", source: "sight", effect: "瞄准", text: "用「发」击中破绽后，本段窃盗可以指定目标。管理员卡除外。" },
-  { id: "087", source: "range", effect: "增援", text: "出战时多带一张防壁。连续挑战时共用这套咒语卡。" },
+  { id: "087", source: "range", effect: "增援", text: "限量借牌的挑战中多带一张防壁。练习时防壁不限次数。" },
   { id: "083", source: "range", effect: "破势", text: "每段首次连中四招，第四招额外造成 1 点伤害。" },
   { id: "088", source: "range", effect: "重击", text: "每段首次用「发」击中，额外造成 1 点伤害。" },
   {

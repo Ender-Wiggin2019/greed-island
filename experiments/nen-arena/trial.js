@@ -2,12 +2,13 @@ import { byId, LADDER } from "./roster.js";
 import { EQUIPMENT, PRIZES } from "./progress.js";
 import { dealAdministratorHand } from "./administrator.js";
 import { reserveLimit } from "./reserve.js";
-import { LOOT_IDS, drawPocket } from "./spoils.js";
+import { LOOT_IDS, PRACTICE_HAND, drawPocket } from "./spoils.js";
 export { POCKETS } from "./spoils.js";
 import { Moves, randomFor, Rally } from "./engine.js";
 
-// One disposable spellbook per outing. Nothing here reads a player ID, makes
-// requests or writes the island card inventory.
+// Only challenges ration the borrowed spells. A practice hand is reset after
+// every exchange, independently of the player's Book! inventory.
+export const REPLAY_WINDOW = 8;
 export const STOCK = { 1007: 2, 1011: 1, 1021: 1, 1003: 1, 1004: 1 };
 export const THREATS = { steal: "1007", rob: "1021", break: "1029" };
 export const CARD_IDS = [
@@ -15,14 +16,19 @@ export const CARD_IDS = [
     ...Object.keys(STOCK),
     ...Object.values(THREATS),
     ...LOOT_IDS,
+    ...PRACTICE_HAND,
     ...PRIZES,
     ...EQUIPMENT.map((e) => e.id),
   ]),
 ];
 
 export class Trial {
-  constructor(stage, { tournament = false, gear = null, seed = Date.now(), encounters = new Set(), gmStolen = [], gmRepeats = 0 } = {}) {
+  constructor(stage, {
+    tournament = false, gear = null, seed = Date.now(), encounters = new Set(),
+    gmStolen = [], gmRepeats = 0, legacyDeck = false,
+  } = {}) {
     this.mode = tournament ? "ladder" : stage.boss ? "boss" : stage.lesson ? "lesson" : "spar";
+    this.practice = !legacyDeck && (this.mode === "lesson" || this.mode === "spar");
     this.gear = gear;
     this.armorUsed = false;
     this.hintRoll = randomFor(seed ^ 0x19c5ad4d);
@@ -34,7 +40,9 @@ export class Trial {
     this.draw = randomFor(seed ^ 0xb5729a41);
     this.stats = { hits: 0, misses: 0, perfect: 0, saved: 0, seen: 0, read: 0 };
     this.stock = { ...STOCK };
-    if (gear === "087") this.stock["1003"]++;
+    if (this.practice) {
+      for (const id of Object.keys(this.stock)) this.stock[id] = Infinity;
+    } else if (gear === "087") this.stock["1003"]++;
     this.loot = [];
     this.damage = 0;
     this.dealt = 0;
@@ -54,7 +62,8 @@ export class Trial {
     this.bag = new Moves(this.stage, this.seed + this.wins, !this.encounters.has(key));
     this.encounters.add(key);
     this.round = 1;
-    if (stage.boss) {
+    if (this.practice) this.pocket = PRACTICE_HAND.slice();
+    else if (stage.boss) {
       const hand = dealAdministratorHand(this.heist, this.draw);
       this.pocket = hand.pocket;
       this.stolenSlot = hand.slot;
@@ -74,6 +83,18 @@ export class Trial {
       armorUsed,
       hintRoll,
     });
+  }
+  get turn() {
+    return this.practice ? this.round : this.history.length + 1;
+  }
+  // A practice session can outlive any fixed budget of defensive spells.
+  // Re-seed at the same boundaries on screen and in a resumed signed match.
+  startPracticeWindow(through) {
+    this.round = through + 1;
+    const seed = (this.seed + Math.imul(through, 0x9e3779b1)) >>> 0;
+    this.bag = new Moves(this.stage, seed, false);
+    this.hintRoll = randomFor(seed ^ 0x19c5ad4d);
+    this.random = randomFor(seed);
   }
   get goal() {
     if (this.mode === "ladder") return LADDER.length;
@@ -115,7 +136,7 @@ export class Trial {
     if (this.mode === "boss" && target !== 0) return null;
     const { attack, sneak, threat } = this.waiting;
     this.waiting = null;
-    if (id !== "hard") this.stock[id]--;
+    if (!this.practice && id !== "hard") this.stock[id]--;
     let gained = null,
       lost = null,
       slot = null;
@@ -130,13 +151,13 @@ export class Trial {
       slot = aimed ? target : Math.floor(this.random() * this.pocket.length);
       if (!(reflects && threat === "break")) {
         gained = this.pocket[slot];
-        this.loot.push(gained);
+        if (!this.practice) this.loot.push(gained);
       }
-      if (id !== "1011") this.pocket.splice(slot, 1);
+      if (!this.practice && id !== "1011") this.pocket.splice(slot, 1);
       if (attack) this.wins++;
     } else if (id === "hard") {
       this.damage++;
-      if (this.mode !== "lesson") lost = this.loot.pop() || null;
+      if (!this.practice && this.mode !== "lesson") lost = this.loot.pop() || null;
     }
     this.won = this.wins === this.goal;
     this.done = this.won || this.damage >= 2;
@@ -162,6 +183,7 @@ export class Trial {
     const last = this.history.at(-1);
     if (this.done || !last || last.stage !== this.stage || last.round !== this.round || this.waiting) return false;
     if (last.promoted) this.meet(byId(LADDER[this.wins]));
+    else if (this.practice && this.round % REPLAY_WINDOW === 0) this.startPracticeWindow(this.round);
     else this.round++;
     return true;
   }

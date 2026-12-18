@@ -6,7 +6,6 @@ import { canEnterLadder, unlocked } from "./progress.js";
 import { unseen } from "./catchup.js";
 import { flawless, hasClean, labelFor, pending, RECORDS, recordId, returnsFor, SEAL } from "./achievements.js";
 import { card, cardArt } from "./art.js";
-import { lootLine } from "./spoils.js";
 
 function challenge(app, id) {
   if (id === "arena") {
@@ -29,7 +28,7 @@ export function Stakes({ stage }) {
     <span className="na-stakes">
       <b>体力 {stage.need}</b>
       <b>防线 {stage.limit}</b>
-      <span>卡袋 · {lootLine(stage.band)}</span>
+      <span>卡袋 · H 级练习道具</span>
     </span>
   );
 }
