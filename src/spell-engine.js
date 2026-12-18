@@ -1,3 +1,4 @@
+import { arenaOpen, rememberMeeting } from "./domain/arena-encounters.js";
 import { completeExchange, prepareRhythm, rhythmView, THREATS } from "./domain/rhythm-battle.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 
@@ -2038,6 +2039,7 @@ export function battleView(battle, ctx = {}) {
     id: battle.id,
     npcId: battle.npcId,
     tutorial: !!battle.tutorial,
+    ...(battle.fromArena ? { fromArena: true } : {}),
     name: npc.name,
     title: npc.title,
     portraitKey: npc.portraitKey,
@@ -2104,7 +2106,7 @@ export const DEFAULT_EVENT_MODS = Object.freeze({ rareEventMult: 1, immuneNegati
  *   next:   node id (non-chance choices); chance branches carry their own `next`
  *   best:   flagged when eventMods.markBest (016)
  * Effects: { text, coins, luck, reserved, card, randomCard: {ranks, types}, pack, spell,
- *            randomSpell, relic, clue, extraCards, flag, battle: {npcId, mode}, penalty, next }
+ *            randomSpell, relic, clue, extraCards, flag, penalty, next }
  */
 const EVENT_LIST = [
   /* ---------- 15 reserved-card canon stories ---------- */
@@ -2462,7 +2464,7 @@ const EVENT_LIST = [
     id: "magnet_ambush", title: "伏击：磁力来袭", kind: "ambush", cardId: "1005",
     nodes: [
       { id: "land", text: "一道光落在你面前。一名赏金猎人用「磁力」追了过来。", choices: [
-        { id: "fight", label: "迎战", best: true, gain: { battle: { npcId: "bounty_hunter", mode: "magnet" }, text: "你摸出咒语卡，对峙开始。" } },
+        { id: "fight", label: "收下战书，改日赴约", best: true, gain: { text: "赏金猎人收起磁力卡。战书已收好，想交手时再去地图上的岩石荒地战斗场。" } },
         { id: "pay", label: "交出 20 金币了事", cost: { coins: 20 }, gain: { text: "他掂了掂钱袋，飞走了。" } },
         { id: "relegate", label: "施放「左迁」把他送走", cost: { spell: "1012" }, gain: { coins: 15, text: "他被送到岛上某处，掉下了 15 金币。" } },
       ] },
@@ -2627,7 +2629,6 @@ function effectTags(eff, ev, ctx, pct) {
   if (eff.relic) rewards.push({ kind: "relic", relicId: eff.relic, ...c });
   if (eff.clue) rewards.push({ kind: "clue", ...c });
   if (eff.extraCards) rewards.push({ kind: "extraCard", amount: eff.extraCards, ...c });
-  if (eff.battle) rewards.push({ kind: "battle", ...c });
   return { rewards, costs };
 }
 
@@ -2694,8 +2695,7 @@ export function eventView(event, ctx = {}) {
 }
 
 function applyEventEffects(bookState, ev, eff, ctx, delta, state, random) {
-  const out = { battle: null };
-  if (!eff) return out;
+  if (!eff) return;
   const mods = eventModsOf(ctx);
   const shielded = !!(eff.penalty && mods.immuneNegative);
   if (eff.text) appendText(delta, eff.text);
@@ -2751,13 +2751,11 @@ function applyEventEffects(bookState, ev, eff, ctx, delta, state, random) {
     }
   }
   if (eff.flag && state && !state.flags.includes(eff.flag)) state.flags.push(eff.flag);
-  if (eff.battle) out.battle = eff.battle;
-  return out;
 }
 
 /**
  * Resolve one choice of the active event.
- * @returns {{ outcome: { text, delta }, ended, event: EventView|null, battle: BattleView|null }}
+ * @returns {{ outcome: { text, delta }, ended, event: EventView|null, battle: null }}
  */
 export function chooseEvent(bookState, { choiceId } = {}, ctx = {}) {
   const adv = ensureBook(bookState);
@@ -2798,16 +2796,11 @@ export function chooseEvent(bookState, { choiceId } = {}, ctx = {}) {
     eff = won ? choice.chance.win : choice.chance.lose;
     next = eff?.next || null;
   }
-  const res = applyEventEffects(bookState, ev, eff, ctx, delta, state, random);
+  applyEventEffects(bookState, ev, eff, ctx, delta, state, random);
+  if (ev.id === "magnet_ambush") rememberMeeting(bookState, "bounty", choice.id === "fight" ? "magnet" : null);
 
   let ended = false;
-  let battle = null;
-  if (res.battle) {
-    ended = true;
-    finishEvent(bookState, delta);
-    const b = startBattle(bookState, { mode: res.battle.mode || "magnet", npcId: res.battle.npcId || null }, ctx);
-    battle = battleView(b, { ...ctx, bookState });
-  } else if (next && nodeOf(ev, next)) {
+  if (next && nodeOf(ev, next)) {
     state.node = next;
     state.step = Math.min(state.steps, state.step + 1);
   } else {
@@ -2815,10 +2808,13 @@ export function chooseEvent(bookState, { choiceId } = {}, ctx = {}) {
     finishEvent(bookState, delta);
   }
   return {
-    outcome: { text: delta.text, delta, won },
+    outcome: { text: delta.text, delta, won,
+      ...(ev.id === "magnet_ambush" && arenaOpen(bookState)
+        ? { unlocksMap: true, unlockedSiteId: "nen_arena", unlockedSiteName: "岩石荒地战斗场" } : {}),
+    },
     ended,
     event: ended ? null : eventView(state, { ...ctx, bookState }),
-    battle,
+    battle: null,
   };
 }
 

@@ -1,15 +1,18 @@
 import React, { useState } from "react";
 import { FinaleGlyph as Icon, NenGlyph } from "../../src/components/IslandGlyphs.jsx";
-import { RAZOR, GUIDES, byId } from "./roster.js";
+import { RAZOR, GUIDES, LADDER, byId } from "./roster.js";
 import { Face, Panel } from "./Shared.jsx";
-import { unlocked } from "./progress.js";
+import { canEnterLadder, unlocked } from "./progress.js";
 import { unseen } from "./catchup.js";
 import { flawless, hasClean, labelFor, pending, RECORDS, recordId, returnsFor, SEAL } from "./achievements.js";
 import { card, cardArt } from "./art.js";
 import { lootLine } from "./spoils.js";
 
 function challenge(app, id) {
-  if (id === "arena") app.go("tournament");
+  if (id === "arena") {
+    if (canEnterLadder(app.state.profile)) app.go("tournament");
+    else app.go("map");
+  }
   else if (id === "razor") app.go("invitation");
   else app.brief(byId(id));
 }
@@ -99,7 +102,7 @@ export function Inbox({ app }) {
               <RecordIcon id={id} />
               <span>
                 <b>{labelFor(id)}</b>
-                <small>{id === "arena" ? "安多奇拔 · 挑战三位擂主" : "比司吉 · " + byId(id).place}</small>
+                <small>{id === "arena" ? "安多奇拔 · 挑战 " + LADDER.length + " 位擂主" : "比斯吉 · " + byId(id).place}</small>
               </span>
               <NenGlyph name="next" size={16} />
             </button>
@@ -128,7 +131,7 @@ export function CleanRecords({ app, close }) {
   const ids = unlocked(p)
     .filter((s) => !s.boss)
     .map((s) => s.id);
-  const courses = GUIDES.map((g) => g.id);
+  const courses = GUIDES.map((g) => g.id).filter((id) => id !== "arena" || canEnterLadder(p));
   if (p.done.includes("arena")) courses.push(RAZOR.id);
   return (
     <Panel label={final ? "稀有成就 · " + SEAL : "无伤战绩"} close={close}>
@@ -137,9 +140,9 @@ export function CleanRecords({ app, close }) {
           <Badge large />
           <b>{SEAL}</b>
           <span>
-            全岛无伤 · {RECORDS.length} / {RECORDS.length}
+            {p.legacySeal && !hasClean(p, "chrollo") ? "初代全岛无伤 · 17 项" : "全岛无伤 · " + RECORDS.length + " 项"}
           </span>
-          <p>最后一球过网，场上安静了一瞬。你回头看向看台，比司吉正笑着为你鼓掌。</p>
+          <p>最后一球过网，场上安静了一瞬。你回头看向看台，比斯吉正笑着为你鼓掌。</p>
         </div>
       )}
       <p>整场获胜且一次也没有硬接，即为无伤。气、装备和咒语成功挡住的攻击都不算受伤。同一项只记录一次。</p>
@@ -172,7 +175,7 @@ export function CleanRecords({ app, close }) {
           </section>
         ) : null,
       )}
-      <p>三人连擂单独计一项。自由对练需要在同一场里进攻两次。尚未相遇的对手会在解锁后加入。</p>
+      <p>{LADDER.length} 人连擂单独计一项。自由对练需要在同一场里进攻两次。尚未相遇的对手会在解锁后加入。</p>
     </Panel>
   );
 }
@@ -249,9 +252,11 @@ export function Outcome({ app }) {
       <button className="na-retry-later" data-action="return-map" onClick={() => app.go("map")}>
         <Icon name="envelope" size={19} />
         <span>
-          {debt?.cards?.length
-            ? "已留在地图 · 再战可取回 " + debt.cards.map((id) => card(id).rank + " " + card(id).name).join("、")
-            : "先回地图，改天再战"}
+          {trial.mode === "lesson" || trial.stage?.lesson
+            ? "修行课可反复练习 · 不扣卡牌，不退回解锁"
+            : debt?.cards?.length
+              ? "已留在地图 · 再战可取回 " + debt.cards.map((id) => card(id).rank + " " + card(id).name).join("、")
+              : "先回地图，改天再战"}
         </span>
         <NenGlyph name="next" size={15} />
       </button>

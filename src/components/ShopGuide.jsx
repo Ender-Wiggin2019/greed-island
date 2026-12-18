@@ -40,14 +40,14 @@ export default function ShopGuide() {
         <JourneyCompassGlyph size={24} />
         <div>
           <h3>{t("岛屿旅途")}</h3>
-          <p><RichBold text={t("拆包和照料秘宝会让玛莎多拉的热气球沿航线前进。气球**抵达小岛**时旅途条会**亮起**，点它出发：奇遇、主线或猎人对决。")} /></p>
+          <p><RichBold text={t("拆包和照料秘宝会让热气球前进。旅途条**亮起**时，点**出发**就能探索故事与奇遇。旅途中的相遇不会自动开战。")} /></p>
         </div>
       </article>
       <article>
         <SpellGroupGlyph group="tool" size={24} />
         <div>
           <h3>{t("咒语卡")}</h3>
-          <p>{t("从咒语包获得，用一次就消失。有的随时可用，有的只能在对决中打出。")}</p>
+          <p>{t("咒语卡用一次就会消耗。想先练习，可以在地图的「岩石荒地战斗场」借牌。收到战书后，随时可以回来赴约。")}</p>
         </div>
       </article>
     </div>

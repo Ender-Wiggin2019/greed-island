@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import {
   GM,
+  canEnterLadder,
   folios,
   normalize,
   pageCount,
@@ -11,10 +12,11 @@ import {
   mergeProfiles,
   loadProfile,
   PROGRESS,
+  unlocked,
 } from "../experiments/nen-arena/progress.js";
 import { mergedInvites, unseen } from "../experiments/nen-arena/catchup.js";
-import { RECORDS, flawless, recordOuting } from "../experiments/nen-arena/achievements.js";
-import { GUIDES, LESSONS, RAZOR, RIVALS } from "../experiments/nen-arena/roster.js";
+import { RECORDS, bossMedals, flawless, recordOuting } from "../experiments/nen-arena/achievements.js";
+import { ALBUM_RIVALS, GUIDES, LADDER, LESSONS, RAZOR, RIVALS } from "../experiments/nen-arena/roster.js";
 import { LOOT_IDS, POCKETS, drawPocket, lootRank } from "../experiments/nen-arena/spoils.js";
 import { randomFor } from "../experiments/nen-arena/engine.js";
 import { PACK_LADDER, RESERVED_EVENT_CARD_IDS, packPool } from "../src/pack-ladder.js";
@@ -61,6 +63,24 @@ test("host progress independently backfills veteran invitations without wins or 
   assert.equal(veteran.done.includes("razor"), false);
   assert.equal(veteran.wins.includes("razor"), false);
   assert.deepEqual(prizes(veteran), []);
+});
+
+test("journey encounters gate the ladder while Chrollo remains an event-only medal", () => {
+  const lessons = LESSONS.map((stage) => stage.id);
+  const beforeMeetings = normalize({ journey: true, done: lessons, known: ["collector"] });
+  assert.equal(canEnterLadder(beforeMeetings), false);
+  assert.equal(unlocked(beforeMeetings).some((stage) => stage.id === "chrollo"), false);
+
+  const met = normalize({ journey: true, done: lessons, known: [...LADDER, "chrollo"] });
+  assert.equal(canEnterLadder(met), true);
+  assert.ok(unlocked(met).some((stage) => stage.id === "chrollo"));
+  assert.deepEqual(bossMedals(met).map((medal) => medal.id), ["hisoka", "chrollo", "genthru"]);
+
+  const earned = normalize({ journey: true, done: lessons, known: [...LADDER, "chrollo"], wins: ["hisoka"] });
+  assert.equal(bossMedals(earned).find((medal) => medal.id === "hisoka")?.earned, true);
+  assert.equal(bossMedals(earned).find((medal) => medal.id === "chrollo")?.earned, false);
+  assert.equal(new Set(bossMedals(earned).map((medal) => medal.label)).size, bossMedals(earned).length);
+  assert.equal(ALBUM_RIVALS.some((stage) => stage.id === "chrollo"), false);
 });
 
 test("dismissed invitations and cross-tab unions are deduplicated and idempotent", () => {
@@ -133,9 +153,10 @@ test("a defeat keeps lost loot pending until a successful retry returns it", () 
   assert.equal(new Set(prizes(noClaim)).size, prizes(noClaim).length);
 });
 
-test("the real 17 flawless records are unique and require a settled zero-damage outing", () => {
-  assert.equal(RECORDS.length, 17);
-  assert.equal(new Set(RECORDS).size, 17);
+test("all flawless records are unique and require a settled zero-damage outing", () => {
+  assert.equal(RECORDS.length, 18);
+  assert.equal(new Set(RECORDS).size, RECORDS.length);
+  assert.ok(RECORDS.includes("chrollo"));
 
   const lessonOutings = LESSONS.map((stage) => ({
     mode: "lesson",
@@ -174,7 +195,7 @@ test("the real 17 flawless records are unique and require a settled zero-damage 
   profile = recordOuting(profile, tournament);
   profile = recordOuting(profile, boss);
 
-  assert.equal(profile.clean.length, 17);
+  assert.equal(profile.clean.length, RECORDS.length);
   assert.deepEqual(new Set(profile.clean), new Set(RECORDS));
   assert.equal(flawless(profile), true);
 

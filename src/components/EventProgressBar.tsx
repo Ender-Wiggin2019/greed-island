@@ -6,7 +6,7 @@ import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound.js";
 
 export interface ActiveTrip {
-  kind: "battle" | "event";
+  kind: "event";
   title?: string;
 }
 
@@ -15,7 +15,7 @@ export interface EventProgressBarProps {
   firstSpellPackOpened?: boolean;
   firstSpellDuelCompleted?: boolean;
   busy?: boolean;
-  /** A duel / event already in progress: the strip becomes a "continue" call. */
+  /** A story or TV preview already in progress: the strip becomes a "continue" call. */
   activeTrip?: ActiveTrip | null;
   onTrigger?: (source: HTMLElement | null) => void;
   onResume?: () => void;
@@ -23,7 +23,7 @@ export interface EventProgressBarProps {
 
 const LOCKED_NEXT = {
   fortune: "下一站 · 福缘奇遇",
-  duel: "下一站 · 猎人交锋",
+  duel: "下一站 · 战斗预约",
   story: "下一站 · 主线剧情",
 };
 
@@ -235,7 +235,7 @@ function DestinationIsle({ x, reached, kind }: { x: number; reached: boolean; ki
  * - idle: night panel, gold travelled line, dashed line still ahead;
  * - ready: the balloon lands on the island, which lights up (rays, sparks),
  *   the strip turns into a sun sticker with a coral call to action
- *   (出发 / 迎战) and flashes once at the moment it becomes ready;
+ *   (出发 / 继续) and flashes once at the moment it becomes ready;
  * - a duel / event in progress: coral "继续" call (resume the stage).
  * Engine details (overflow counters, lock flags) are translated into plain
  * player language: stored charges show as "可出发 N 次".
@@ -264,12 +264,17 @@ export default function EventProgressBar({
 
   const rawRatio = Math.max(0, Math.min(1, safe.current / Math.max(1, safe.max)));
   const charges = (safe.current >= safe.max ? 1 : 0) + Math.max(0, safe.overflowStored || 0);
-  const ready = Boolean(safe.ready) && !activeTrip;
-  const isTutorial = Boolean(
+  const biskyTrialPending = safe.nextMainStoryId === "story_bisky_trial";
+  // The opening Bisky meeting is a one-time free story. It is intentionally
+  // clickable as soon as the engine points at it, even if the travel gauge
+  // has not reached its normal threshold yet.
+  const ready = (Boolean(safe.ready) || biskyTrialPending) && !activeTrip;
+  const isSpotlight = Boolean(
     ready && (safe.spotlightActive || (firstSpellPackOpened && !firstSpellDuelCompleted)),
   );
   const nextStory = safe.nextMainStoryId
-    ? MAIN_STORY_EVENTS.find((m) => m.id === safe.nextMainStoryId) ?? null
+    ? MAIN_STORY_EVENTS.find((m) => m.id === safe.nextMainStoryId) ??
+      (biskyTrialPending ? { title: "比斯吉的试炼" } : null)
     : null;
 
   let tone = "idle";
@@ -284,22 +289,22 @@ export default function EventProgressBar({
 
   if (activeTrip) {
     tone = "resume";
-    eyebrow = activeTrip.kind === "battle" ? t("对决进行中") : t("奇遇进行中");
+    eyebrow = t("奇遇进行中");
     title = activeTrip.title
       ? tx(activeTrip.title)
-      : t(activeTrip.kind === "battle" ? "对手还在等你" : "未知之地");
+      : t("未知之地");
     cta = t("继续");
-    isleKind = activeTrip.kind === "battle" ? "duel" : "fortune";
-  } else if (isTutorial) {
+    isleKind = "fortune";
+  } else if (ready && nextStory && (biskyTrialPending || !isSpotlight)) {
     tone = "ready";
-    eyebrow = t("抵达 · 可迎战");
-    title = t("河滩上的傲慢集卡客");
-    cta = t("迎战");
-    isleKind = "duel";
-  } else if (ready && nextStory) {
-    tone = "ready";
-    eyebrow = t("抵达 · 主线奇遇");
+    eyebrow = t("抵达 · 故事会面");
     title = tx(nextStory.title);
+    cta = t("出发");
+    isleKind = "story";
+  } else if (isSpotlight) {
+    tone = "ready";
+    eyebrow = t("抵达 · 故事会面");
+    title = t("河滩上的傲慢集卡客");
     cta = t("出发");
     isleKind = "story";
   } else if (ready) {
@@ -348,7 +353,7 @@ export default function EventProgressBar({
       className={[
         "gi-trail",
         "is-" + tone,
-        isTutorial ? "is-tutorial" : "",
+        isSpotlight ? "is-tutorial" : "",
         arriving ? "is-arriving" : "",
       ].filter(Boolean).join(" ")}
       data-event-target=""

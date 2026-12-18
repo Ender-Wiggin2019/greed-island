@@ -3,17 +3,21 @@ import React, { useState } from "react";
 import { FinaleGlyph as Icon, NenGlyph, CourtSticker } from "../../src/components/IslandGlyphs.jsx";
 import { Face, Panel, Primary, Recipe, Reference } from "./Shared.jsx";
 import { card, cardArt, fullArt, pages, lighthouse, farewell, back } from "./art.js";
-import { COURT_MOVES, RAZOR, RAZOR_PHASES, byId, LESSONS } from "./roster.js";
-import { GM, gearFor, EQUIPMENT, prizes, collected, unlocked, hasPage, pageCount } from "./progress.js";
+import { COURT_MOVES, RAZOR, RAZOR_PHASES, RIVALS, LADDER, byId, LESSONS } from "./roster.js";
+import { bossMedals } from "./achievements.js";
+import { canEnterLadder, GM, gearFor, EQUIPMENT, prizes, collected, unlocked, hasPage, pageCount } from "./progress.js";
 
 const BILI = "https://www.bilibili.com/video/BV1CbCXzLEKF/";
 const RED =
   "https://www.xiaohongshu.com/discovery/item/6b1fd16d000000000d03112e?source=webshare&xhsshare=pc_web&xsec_token=ABatsWX0IL8fT330QCpzy8GH0QuOcN5Hd6pk7C-yBwx6s=&xsec_source=pc_share";
+const albumRivalIds = new Set(pages.map((page) => page.id));
+const albumRivalCount = RIVALS.filter((stage) => albumRivalIds.has(stage.id)).length;
+const albumTotal = pages.reduce((sum, page) => sum + page.cards.length, 0);
 const achievements = {
-  [GM.champion]: ["擂台上的最后一人", "在安多奇拔连胜三擂"],
-  [GM.apprentice]: ["老师，我看见了", "完成比司吉的三课修行"],
-  [GM.master]: ["岛上的老朋友", "战胜十二位对手"],
-  [GM.final]: ["最后一球，接住了", "在灯塔下赢过磊扎的三局挑战"],
+  [GM.champion]: ["擂台上的最后一人", "在安多奇拔连胜 " + LADDER.length + " 擂"],
+  [GM.apprentice]: ["老师，我看见了", "完成比斯吉的 " + LESSONS.length + " 课修行"],
+  [GM.master]: ["岛上的老朋友", "战胜全部 " + albumRivalCount + " 位主线对手"],
+  [GM.final]: ["最后一球，接住了", "在灯塔下赢过磊扎的 " + RAZOR_PHASES.length + " 局挑战"],
 };
 
 export function GearButton({ app, compact = false }) {
@@ -36,7 +40,7 @@ export function GearPanel({ app }) {
   const available = gearFor(p);
   return (
     <Panel wide label="出战装备" close={app.equipment}>
-      <p>从比司吉借给你的卡里选一张，出战时自动生效。教学示范不消耗装备。</p>
+      <p>从比斯吉借给你的卡里选一张，出战时自动生效。教学示范不消耗装备。</p>
       <div className="na-gear-list">
         {EQUIPMENT.map((item) => {
           const enabled = available.includes(item);
@@ -202,24 +206,77 @@ function PrizeCard({ id, close }) {
   );
 }
 
+export function BossMedal({ medal, celebration = false }) {
+  const stage = byId(medal.id);
+  const label = stage.name;
+  return (
+    <article
+      className={
+        "na-boss-medal" +
+        (medal.earned ? " earned" : " in-progress") +
+        (celebration ? " celebration" : "")
+      }
+    >
+      {stage ? (
+        <Face who={stage} frame={medal.earned ? 4 : 0} />
+      ) : (
+        <span className="na-boss-medal-mark" aria-hidden="true">
+          <Icon name="medal" size={24} />
+        </span>
+      )}
+      <span className="na-boss-medal-copy">
+        <small>
+          {label} · {medal.earned ? "已达成" : "进行中"}
+        </small>
+        <b>{medal.label}</b>
+        <em>{medal.detail}</em>
+      </span>
+      {medal.earned && <Icon name="medal" size={21} />}
+    </article>
+  );
+}
+
+export function BossMedalCelebration({ medals }) {
+  if (!medals?.length) return null;
+  return (
+    <section className="na-boss-celebration" aria-label="新获得的对手成就">
+      <div className="na-boss-celebration-head">
+        <Icon name="medal" size={21} />
+        <b>新获得的对手成就</b>
+      </div>
+      {medals.map((medal) => (
+        <BossMedal key={medal.id} medal={medal} celebration />
+      ))}
+    </section>
+  );
+}
+
 export function Rewards({ app }) {
   const [show, setShow] = useState(null);
   const p = app.state.profile,
-    old = app.before;
+    old = app.before || p;
   const fresh = prizes(p).filter((id) => !prizes(old).includes(id));
   const gained = pageCount(p, pages) - pageCount(old, pages);
+  const newPages = pages.filter((page) => hasPage(p, page) && !hasPage(old, page));
   const gear = gearFor(p).filter((g) => !gearFor(old).includes(g));
   const newFoes = unlocked(p).filter((s) => !unlocked(old).includes(s));
-  if (!gained && !fresh.length && !newFoes.length) return null;
+  if (!newPages.length && !gained && !fresh.length && !newFoes.length && !gear.length) return null;
   return (
     <div className="na-rewards">
+      {(newPages.length > 0 || gear.length > 0) && (
+        <div className="na-first-win-reward">
+          <Icon name="album" size={19} />
+          {gear.length ? "首胜收获 · 卡页与借用装备" : "首胜收获 · 新卡页"}
+        </div>
+      )}
       {fresh.map((id) => (
         <Medal id={id} key={id} onClick={() => setShow(id)} />
       ))}
-      {gained > 0 && (
+      {(newPages.length > 0 || gained > 0) && (
         <button className="na-new-page" onClick={() => app.go("album")}>
           <Icon name="album" size={19} />
-          卡册新收录 {gained} 张<NenGlyph name="next" size={15} />
+          卡册新收录 {newPages.length > 0 ? newPages.length + " 页" : gained + " 张"}
+          <NenGlyph name="next" size={15} />
         </button>
       )}
       {newFoes.length > 0 && (
@@ -270,7 +327,10 @@ export function Album({ app }) {
   const complete = collected(p),
     earned = prizes(p);
   const count = pageCount(p, pages);
+  const medals = bossMedals(p);
   const known = unlocked(p).map((s) => s.id);
+  const ladderReady = canEnterLadder(p);
+  const mainWins = p.wins.filter((id) => albumRivalIds.has(id)).length;
   return (
     <section className="na-album">
       <div className="na-list-head">
@@ -281,7 +341,9 @@ export function Album({ app }) {
         <div className="na-folios na-paper">
           <div className="na-tally">
             <h2>岛上相遇的人</h2>
-            <strong>{count} / 166</strong>
+            <strong>
+              {count} / {albumTotal}
+            </strong>
           </div>
           <p>初次通关或战胜新对手可收齐一页。获胜带回的战利品也会提前计入，重复只算一次。</p>
           <Spoils p={p} />
@@ -289,6 +351,7 @@ export function Album({ app }) {
             {pages.map((page) => {
               const stage = byId(page.id);
               const open = hasPage(p, page);
+              const ladderEntry = LADDER.includes(page.id);
               const playable = !!stage.lesson || known.includes(page.id);
               return (
                 <button
@@ -298,7 +361,7 @@ export function Album({ app }) {
                   onClick={() => {
                     if (open) setSheet(page);
                     else if (playable) app.brief(stage);
-                    else app.go(["hisoka", "genthru"].includes(stage.id) ? "tournament" : "map");
+                    else app.go(ladderEntry && ladderReady ? "tournament" : "map");
                   }}
                 >
                   {playable ? <Face who={stage} frame={open ? 4 : 0} /> : <img src={back} alt="" />}
@@ -311,9 +374,9 @@ export function Album({ app }) {
                           ? stage.lesson
                             ? "去修行"
                             : "去对练"
-                          : ["hisoka", "genthru"].includes(stage.id)
-                            ? "参加连擂"
-                            : "完成修行"}
+                          : p.journey
+                            ? "在旅途中结识"
+                            : ladderEntry ? "参加连擂" : "完成修行"}
                     </small>
                   </span>
                   {open && <NenGlyph name="check" size={14} />}
@@ -330,10 +393,23 @@ export function Album({ app }) {
           {earned.map((id) => (
             <Medal id={id} key={id} onClick={() => setShow(id)} />
           ))}
+          {medals.length > 0 && (
+            <section className="na-boss-medals" aria-label="对手成就">
+              <div className="na-tally na-boss-medals-head">
+                <h2>首领印记</h2>
+                <span>
+                  {medals.filter((medal) => medal.earned).length} / {medals.length} 已达成
+                </span>
+              </div>
+              {medals.map((medal) => (
+                <BossMedal key={medal.id} medal={medal} />
+              ))}
+            </section>
+          )}
           {!earned.includes(GM.apprentice) && (
             <div className="na-quest">
               <Icon name="medal" />
-              跟比司吉学完三课 <b>{LESSONS.filter((s) => p.done.includes(s.id)).length}/3</b>
+              跟比斯吉学完全部修行课 <b>{LESSONS.filter((s) => p.done.includes(s.id)).length}/{LESSONS.length}</b>
             </div>
           )}
           {!earned.includes(GM.champion) && (
@@ -345,7 +421,7 @@ export function Album({ app }) {
           {!earned.includes(GM.master) && (
             <div className="na-quest">
               <Icon name="medal" />
-              战胜十二位对手 <b>{p.wins.length}/12</b>
+              战胜全部主线对手 <b>{mainWins}/{albumRivalCount}</b>
             </div>
           )}
           {p.done.includes("arena") && !p.done.includes("razor") && (
@@ -374,14 +450,16 @@ export function Album({ app }) {
 }
 
 export function Farewell({ app }) {
-  const digit = app.state.profile.firstDigit;
+  const profile = app.state.profile;
+  const digit = profile.firstDigit;
+  const count = pageCount(profile, pages);
   return (
     <article className="na-letter na-paper">
       <div className="na-letter-art">
-        <img src={farewell} alt="夕阳落入海面，小杰、奇犽和比司吉在山坡上并肩望着贪婪之岛。" />
+        <img src={farewell} alt="夕阳落入海面，小杰、奇犽和比斯吉在山坡上并肩望着贪婪之岛。" />
         <div className="na-tag">
           <Icon name="medal" size={23} />
-          全收集成就 · 170 / 170
+          全收集成就 · {count} / {albumTotal}
         </div>
         {digit != null && (
           <div className="na-bookmark" aria-label={"第一次用凝看到的数字 " + digit}>
@@ -394,7 +472,7 @@ export function Farewell({ app }) {
         <h1>这座岛，记得你</h1>
         <p>
           {digit == null ? (
-            "第一次看见比司吉竖起食指时，你猜到她在指尖藏了什么吗？"
+            "第一次看见比斯吉竖起食指时，你猜到她在指尖藏了什么吗？"
           ) : (
             <>
               还记得第一次用「凝」看到的那个 <strong>{digit}</strong> 吗？我把它留在了这枚书签上。

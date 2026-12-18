@@ -98,6 +98,16 @@ function makeBook(extra = {}) {
   };
 }
 
+function seedPreopenedArena(bookState) {
+  bookState.islandMap = {
+    ...(bookState.islandMap || {}),
+    unlocked: true,
+    gateVersion: 2,
+    unlockedSites: [...new Set([...(bookState.islandMap?.unlockedSites || []), "nen_arena"])],
+  };
+  return bookState;
+}
+
 function ownedFrom(collection) {
   const s = new Set();
   for (const [k, v] of Object.entries(collection)) if (v > 0) s.add(k.split("|")[0]);
@@ -826,7 +836,10 @@ test("27 events: 15 reserved stories (one per reserved card) + 12 others, 1-3 no
     }
   }
   assert.deepEqual([...relicIds].sort(), Object.keys(RELICS).sort());
-  assert.ok(EVENT_IDS.some((id) => EVENTS[id].nodes.some((n) => n.choices.some((c) => c.gain?.battle))), "an ambush starts a battle");
+  assert.ok(
+    EVENTS.magnet_ambush.nodes.some((n) => n.choices.some((c) => c.id === "fight")),
+    "the ambush offers an explicit fight invitation",
+  );
 });
 
 test("every event id is reachable via startEvent", () => {
@@ -920,15 +933,19 @@ test("reserved card is granted once; afterwards a consolation is paid", () => {
   assert.equal(collection["008|normal"], 1);
 });
 
-test("ambush event starts a battle; 019 immuneNegative cancels penalties", () => {
-  const book = makeBook();
+test("ambush event records an invitation; explicit arena acceptance starts a battle; 019 immuneNegative cancels penalties", () => {
+  const book = seedPreopenedArena(makeBook());
   const ctx = makeCtx();
   startEvent(book, { eventId: "magnet_ambush" }, ctx);
   const res = chooseEvent(book, { choiceId: "fight" }, ctx);
   assert.equal(res.ended, true);
   assert.equal(book.adventure.event, null);
-  assert.equal(book.adventure.battle.npcId, "bounty_hunter");
-  assert.equal(res.battle.name, "磁力赏金猎人");
+  assert.equal(book.adventure.battle, null);
+  assert.equal(res.battle, null);
+  assert.ok(book.nenArena.duels.some((duel) => duel.id === "bounty"));
+  const accepted = startBattle(book, { mode: "magnet", npcId: "bounty_hunter" }, { ...ctx, bookState: book });
+  assert.equal(accepted.npcId, "bounty_hunter");
+  assert.equal(battleView(accepted, { ...ctx, bookState: book }).name, "磁力赏金猎人");
 
   const b2 = makeBook();
   const lose = makeCtx({ random: () => 0.999, eventMods: { immuneNegative: true } });

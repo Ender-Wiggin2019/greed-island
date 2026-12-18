@@ -434,6 +434,7 @@ export function Finish({ stage, outcome, home, retry, next, live }) {
               {stage.person} · {history.length} 段对决
             </span>
             <h1>{title}</h1>
+            {outcome.medal && <strong>首领印记 · {outcome.medal}</strong>}
           </div>
         </div>
         <div className="recap">

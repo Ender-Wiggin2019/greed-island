@@ -9,6 +9,8 @@ import { createEmptyBookState } from "../book-engine.js";
 import { createEmptyIslandMapState } from "../domain/island-map.ts";
 
 const NOW = 1_900_000_000_000;
+const BISKY_STORY = "story_bisky_trial";
+const ARENA_SITE = "nen_arena";
 const post = (body = {}) => ({ method: "POST", body });
 
 const ARENA_PROFILE = {
@@ -161,6 +163,13 @@ test("signed local:v2 storage reopens arena state and applies expected-user guar
     const afterRejected = await api("auth/me");
     assert.deepEqual(afterRejected.bookState.nenArena.profile.read ?? [], []);
 
+    assert.equal(before.adventure.eventGauge.nextMainStoryId, BISKY_STORY);
+    await assert.rejects(() => api("arena/start", post({ stageId: "basics" })), { code: "ARENA_LOCKED" });
+    const intro = await api("events/trigger", post({ interactive: true }));
+    assert.equal(intro.event.id, BISKY_STORY);
+    const enrolled = await api("event/choose", post({ choiceId: "greet" }));
+    assert.equal(enrolled.battle, null);
+    assert.ok(sessionOf(enrolled).bookState.islandMap.unlockedSites.includes(ARENA_SITE));
     const settings = await api("arena/settings", post({ read: true, expectedUserId: userId }));
     const settingsSession = sessionOf(settings);
     assert.equal(settingsSession.coins, before.coins);
@@ -201,7 +210,10 @@ test("an old Book save receives non-forced arena catch-up without starting a mat
   assert.ok(arena.invites.includes("basics"));
   assert.ok(arena.invites.includes("sight"));
   assert.ok(arena.invites.includes("range"));
-  assert.ok(arena.invites.includes("arena"));
+  assert.ok(!arena.invites.includes("arena"), "no gauntlet invitation before the opponents are known");
+  assert.deepEqual(arena.known || [], []);
+  assert.equal(session.adventure.eventGauge.nextMainStoryId, BISKY_STORY);
+  assert.ok(!session.bookState.islandMap.unlockedSites.includes(ARENA_SITE));
   assert.deepEqual(arena.wins, []);
   assert.equal(arena.match ?? null, null);
   assert.equal(arena.done.includes("arena"), false);
@@ -213,4 +225,48 @@ test("an old Book save receives non-forced arena catch-up without starting a mat
   assert.equal(normalized.bookState.islandMap.rps.matchesPlayed, 2);
   assert.equal(Object.keys(normalized.collection).length, OLD_SAVE_IDS.length);
   assert.equal((await api("collection")).totalCopies, OLD_SAVE_IDS.length);
+});
+
+test("GI2 export restores an unread invitation, once-only introduction and old opponent access", async () => {
+  const legacy = bookFor({ includeArena: false });
+  legacy.knownOpponents = ["pickpocket", "hisoka", "genthru"];
+  legacy.firstSpellPackOpened = true;
+  legacy.firstSpellDuelCompleted = false;
+  legacy.eventGauge = { completedMainStoryIds: ["story_02_wilds_forest", "story_03_spell_shop"], current: 100, max: 100, ready: true };
+  const api = createLocalGameApi({
+    store: createMemorySnapshotStore(snapshot({
+      bookState: legacy,
+      collection: collectionFor([...OLD_SAVE_IDS, "1015", "1021", "1039"]),
+    })),
+    now: () => NOW,
+    random: () => 0.25,
+  });
+  const afterRestore = async (source) => {
+    const dest = createLocalGameApi({ store: createMemorySnapshotStore(), now: () => NOW + 1000, random: () => 0.25 });
+    await dest.importMemoryCard((await source.exportMemoryCard()).memoryCode);
+    return dest;
+  };
+  const first = await api("events/trigger", post({ interactive: true }));
+  assert.equal(first.event.id, BISKY_STORY);
+  const pending = await afterRestore(api);
+  assert.equal((await pending("auth/me")).adventure.event.id, BISKY_STORY);
+  const result = sessionOf(await pending("event/choose", post({ choiceId: "ambush" })));
+  assert.ok(result.bookState.islandMap.unlockedSites.includes(ARENA_SITE));
+  assert.deepEqual(result.adventure.nenArena.known, ["pickpocket", "hisoka", "genthru"]);
+  assert.ok(result.adventure.nenArena.invites.includes("arena"));
+  const episode = await pending("events/trigger", post({ interactive: true }));
+  assert.equal(episode.event.id, "arena_meet_collector");
+  await pending("event/choose", post({ choiceId: "reply_1" }));
+  const restored = await afterRestore(pending);
+  const session = await restored("auth/me");
+  assert.equal(session.adventure.battle, null);
+  assert.notEqual(session.adventure.eventGauge.nextMainStoryId, BISKY_STORY);
+  assert.deepEqual(session.adventure.arenaDuels.map((ticket) => ticket.npcId), ["arrogant_riverbank_collector"]);
+  const accepted = await restored("arena/accept", post({ npcId: "arrogant_riverbank_collector" }));
+  assert.equal(accepted.battle.tutorial, true);
+  const inBattle = await afterRestore(restored);
+  const resumed = await inBattle("auth/me");
+  assert.equal(resumed.adventure.battle.id, accepted.battle.id);
+  assert.equal(resumed.adventure.battle.fromArena, true);
+  assert.deepEqual(resumed.adventure.arenaDuels, []);
 });

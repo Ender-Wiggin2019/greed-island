@@ -63,7 +63,7 @@ import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
 import IslandMap from "./components/IslandMap";
-import NenArenaEntry from "./components/NenArenaEntry.jsx";
+import { ARENA_SITE, BISKY_STORY } from "./domain/arena-encounters.js";
 import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
 import SeriesCompletionRewardStage from "./components/SeriesCompletionRewardStage";
@@ -1078,13 +1078,6 @@ function Game({ fromTitle }) {
         setTvPreview(null);
         setJourneyNotice(null);
         openAdventureStage({ event: res.event });
-      } else if (res?.battle) {
-        setTvPreview(null);
-        if (res.battle.tutorial) {
-          openAdventureStage({ battle: res.battle });
-        } else {
-          setDuelBriefing({ battle: res.battle, journey: res.journey || null });
-        }
       } else if (res?.journey) {
         setTvPreview(null);
         setJourneyNotice(res.journey);
@@ -1119,8 +1112,18 @@ function Game({ fromTitle }) {
     [adventureCall, session?.user?.id],
   );
   const openArena = useCallback(() => {
+    if (!sessionRef.current?.adventure?.islandMap?.sites.some((s) => s.id === ARENA_SITE && s.discovered)) return;
     setAdventureStage({ type: "arena", key: "a" + Date.now() });
   }, []);
+  const showDuel = useCallback((battle) => {
+    if (!battle) return;
+    if (!battle.tutorial && battle.canSwitchPreset) setDuelBriefing({ battle, journey: null });
+    else openAdventureStage({ battle });
+  }, [openAdventureStage]);
+  const acceptArenaDuel = useCallback(async (npcId) => {
+    const res = await mapCall("arena/accept", { npcId });
+    showDuel(res?.battle);
+  }, [mapCall, showDuel]);
   const startRpsMatch = useCallback(retry => mapCall("map/rps-start", retry), [mapCall]);
   const playRpsRound = useCallback((hand, from) => mapCall("map/rps-play", { hand }, from), [mapCall]);
   const startMapMinigame = useCallback(
@@ -1137,24 +1140,13 @@ function Game({ fromTitle }) {
   const dismissBattleStage = useCallback(() => {
     setAdventureStage(null);
   }, []);
-  const closeEventStage = useCallback(() => {
-    // An event can end by starting a duel: let the player pick their duel page first if Turn 1 hasn't started.
-    const adv = sessionRef.current?.adventure;
-    if (adv?.battle) {
-      if (!adv.battle.tutorial && adv.battle.canSwitchPreset) {
-        setAdventureStage(null);
-        setDuelBriefing({ battle: adv.battle, journey: null });
-      } else {
-        openAdventureStage({ battle: adv.battle });
-      }
-    } else {
-      setAdventureStage(null);
-    }
-  }, [openAdventureStage]);
-  const resumeAdventure = useCallback(() => {
+  // Closing a story always returns to the island. An accepted invitation may
+  // still be waiting on the map and must not take over the journey strip.
+  const closeEventStage = useCallback(() => setAdventureStage(null), []);
+  const resumeJourney = useCallback(() => {
     playClick();
     const adv = sessionRef.current?.adventure;
-    if (adv?.pendingEventPreview && !adv?.battle && !adv?.event) {
+    if (adv?.pendingEventPreview && !adv?.event) {
       const p = adv.pendingEventPreview;
       setTvPreview({
         kind: "tv_preview",
@@ -1165,11 +1157,7 @@ function Game({ fromTitle }) {
       });
       return;
     }
-    if (adv?.battle && !adv.battle.tutorial && adv.battle.canSwitchPreset) {
-      setDuelBriefing({ battle: adv.battle, journey: null });
-      return;
-    }
-    openAdventureStage(adv);
+    if (adv?.event) openAdventureStage({ event: adv.event });
   }, [openAdventureStage]);
   const severCard = useCallback((cardId, on) => adventureCall("book/sever", { cardId, on }), [adventureCall]);
   const salvageDuplicates = useCallback((payload, from) => adventureCall("relics/salvage", payload, from), [adventureCall]);
@@ -1353,6 +1341,7 @@ function Game({ fromTitle }) {
       const nextPage = target;
       if (nextPage !== "book" && nextPage !== "album") lastNonBookPage.current = nextPage;
       if (nextPage !== "shop") setCounterFocus(null);
+      if (nextPage !== "map") setMapFocusSiteId(null);
       setPage(nextPage);
       setModal(null);
       setDetail(null);
@@ -1706,14 +1695,14 @@ function Game({ fromTitle }) {
     if (pack) buy(pack, 0);
   };
   // "Something to do here" signals for the tab bar / journey strip.
-  const activeTrip = adventure?.battle
-    ? { kind: "battle", title: tx(adventure.battle.name || adventure.battle.npcName || "") }
-    : adventure?.event
-      ? { kind: "event", title: tx(adventure.event.title || "") }
-      : adventure?.pendingEventPreview
-        ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
-        : null;
-  const journeyReady = Boolean(adventure?.eventGauge?.ready) && !activeTrip;
+  // Even a pre-update duel can wait in the spell bag. The journey bar
+  // always belongs to the story, including any paused TV preview.
+  const activeTrip = adventure?.event
+    ? { kind: "event", title: tx(adventure.event.title || "") }
+    : adventure?.pendingEventPreview
+      ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
+      : null;
+  const journeyReady = Boolean(adventure?.eventGauge?.ready || adventure?.eventGauge?.nextMainStoryId === BISKY_STORY) && !activeTrip;
   const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
     (sum, [id, n]) => sum + (packsById.has(id) && id !== "stereo_art" && !(id === "full_art" && fullArtRemaining === 0) ? Math.max(0, Number(n) || 0) : 0),
     0,
@@ -1797,6 +1786,7 @@ function Game({ fromTitle }) {
     backupMeta?.rarePullsSinceBackup > 0 &&
     (!backupMeta.lastBackupAt || Date.now() - Date.parse(backupMeta.lastBackupAt) > 24 * 60 * 60 * 1000),
   );
+  const arenaUnlocked = adventure?.islandMap?.sites?.some((site) => site.id === ARENA_SITE && site.discovered);
   const mapUnlocked = Boolean(adventure?.islandMap?.unlocked || session?.bookState?.islandMap?.unlocked);
   const mapHasUnbeaten = Boolean(
     Array.isArray(adventure?.islandMap?.sites)
@@ -1984,10 +1974,6 @@ function Game({ fromTitle }) {
                 onBookIntent={preloadBookArt}
               />
 
-              {init === "ready" && tutorialStep === "done" && adventure?.nenArena && (
-                <NenArenaEntry profile={adventure.nenArena} onOpen={openArena} compact />
-              )}
-
               {init === "ready" && volatileStorage && <VolatileBanner lang={lang} />}
 
               {init === "ready" && localSaveCandidate && (
@@ -2033,7 +2019,7 @@ function Game({ fromTitle }) {
                     busy={triggeringJourney || Boolean(busy)}
                     activeTrip={activeTrip}
                     onTrigger={triggerJourney}
-                    onResume={resumeAdventure}
+                    onResume={resumeJourney}
                   />
                 </section>
               )}
@@ -2152,7 +2138,7 @@ function Game({ fromTitle }) {
                   busy={Boolean(busy) || Boolean(adventureStage)}
                   onCast={castSpell}
                   onWish={genieWish}
-                  onResume={resumeAdventure}
+                  onResume={() => showDuel(adventure?.battle)}
                   onInspectCard={showDetail}
                 />
               )}
@@ -2164,6 +2150,12 @@ function Game({ fromTitle }) {
               islandMap={adventure?.islandMap}
               nenArena={adventure?.nenArena}
               onOpenArena={openArena}
+              arenaDuels={adventure?.arenaDuels}
+              duelGate={adventure?.event ? { allowed: false, reason: t("请先完成当前奇遇。") } : adventure?.duelGate}
+              arenaBusy={Boolean(busy)}
+              arenaBattle={adventure?.battle}
+              onResumeDuel={() => showDuel(adventure?.battle)}
+              onAcceptDuel={acceptArenaDuel}
               now={now}
               byId={byId}
               coins={displayedCoins}
@@ -2323,7 +2315,7 @@ function Game({ fromTitle }) {
         )}
 
         {/* Heist Duel / Slay-the-Spire-style event */}
-        {adventureStage?.type === "arena" && !opening && (
+        {adventureStage?.type === "arena" && arenaUnlocked && !opening && (
           <React.Suspense fallback={<main className="loading" role="status">{t("正在准备念力修行…")}</main>}>
             <RhythmDuelStage
               key={adventureStage.key}
@@ -2530,7 +2522,7 @@ function Game({ fromTitle }) {
                     </div>
                   </div>
 
-                  {liveBattle?.canSwitchPreset && (
+                  {arenaUnlocked && liveBattle?.canSwitchPreset && (
                     <button
                       type="button"
                       className="gi-brief-rhythm"
@@ -2543,7 +2535,7 @@ function Game({ fromTitle }) {
                       <NenGlyph name="music" size={24} />
                       <span>
                         <b>{t("节奏迎战")}</b>
-                        <small>{t("跟拍接招，成功就能出一张牌。可先和比司吉对练。")}</small>
+                        <small>{t("跟拍接招，成功就能出一张牌。可先和比斯吉对练。")}</small>
                       </span>
                     </button>
                   )}

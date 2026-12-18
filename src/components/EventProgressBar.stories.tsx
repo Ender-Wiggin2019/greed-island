@@ -26,6 +26,17 @@ export const AllGaugeStates: Story = {
       <EventProgressBar
         gauge={{
           ...createEmptyEventGauge(),
+          current: 72,
+          ready: false,
+          nextMainStoryId: "story_bisky_trial",
+        }}
+        firstSpellPackOpened
+        firstSpellDuelCompleted={false}
+        onTrigger={() => {}}
+      />
+      <EventProgressBar
+        gauge={{
+          ...createEmptyEventGauge(),
           current: 100,
           overflowStored: 1,
           ready: true,
@@ -53,7 +64,7 @@ export const AllGaugeStates: Story = {
       />
       <EventProgressBar
         gauge={{ ...createEmptyEventGauge(), current: 100, ready: true }}
-        activeTrip={{ kind: "battle", title: "河滩上的傲慢集卡客" }}
+        activeTrip={{ kind: "event", title: "河滩上的傲慢集卡客" }}
         onResume={() => {}}
       />
     </div>

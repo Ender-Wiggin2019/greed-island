@@ -1,5 +1,7 @@
 import { ALL, RAZOR, byId, LADDER } from "../../experiments/nen-arena/roster.js";
-import { allowed, gearFor, normalize, prizes, settle } from "../../experiments/nen-arena/progress.js";
+import { allowed, canEnterLadder, gearFor, normalize, prizes, settle, unlocked } from "../../experiments/nen-arena/progress.js";
+import { RECORDS } from "../../experiments/nen-arena/achievements.js";
+import { arenaOpen, normalizeInvitations } from "./arena-encounters.js";
 import { Trial } from "../../experiments/nen-arena/trial.js";
 import { replayRally } from "../../experiments/nen-arena/replay.js";
 
@@ -7,7 +9,7 @@ import { replayRally } from "../../experiments/nen-arena/replay.js";
 // standalone demo save. The training deck lives for one outing, not in Book!.
 const stageIds = new Set(["arena", RAZOR.id, ...ALL.map((s) => s.id)]);
 const gearAllowed = (profile, gear) => gear === null || gearFor(profile).some((item) => item.id === gear);
-const validStage = (profile, id) => stageIds.has(id) && (id === "arena" || allowed(profile, byId(id)));
+const validStage = (profile, id) => stageIds.has(id) && (id === "arena" ? canEnterLadder(profile) : allowed(profile, byId(id)));
 const keys = new Set(["ten", "zetsu", "ren", "hatsu"]);
 
 function invalid(code, message, status = 409) {
@@ -76,14 +78,23 @@ function normalizeMatch(m, profile) {
   };
 }
 export function normalizeArenaState(value) {
-  const profile = normalize(value?.profile);
-  return { profile, match: normalizeMatch(value?.match, profile) };
+  let profile = normalize(value?.profile);
+  if (!profile.journey) {
+    // Only pre-story profiles inherit the opponents they already had. New
+    // lesson wins can never issue invitations or reveal the next ladder rival.
+    const known = unlocked(profile).map((s) => s.id).filter((id) => id !== "razor" && id !== "chrollo");
+    const legacySeal = RECORDS.every((id) => id === "chrollo" || profile.clean?.includes(id));
+    const ongoing = normalizeMatch(value?.match, profile);
+    if (ongoing?.stageId === "arena" && !ongoing.finished) known.push(...LADDER);
+    profile = normalize({ ...profile, journey: true, known, legacySeal });
+  }
+  return { profile, match: normalizeMatch(value?.match, profile), duels: normalizeInvitations(value?.duels) };
 }
 export function arenaProfile(book, ownedCardIds) {
-  const knownOpponents = [...(book.knownOpponents || []), ...(book.adventure?.met || [])];
   return normalize({
     ...book.nenArena?.profile,
-    islandProgress: { bookState: { ...book, knownOpponents }, facts: { ownedCardIds } },
+    journey: true,
+    islandProgress: { bookState: { ...book, knownOpponents: [] }, facts: { ownedCardIds } },
   });
 }
 
@@ -114,6 +125,7 @@ export function resumeTrial(match) {
 }
 
 export function arenaAction(book, route, input, { now, random, owned }) {
+  if (!arenaOpen(book)) invalid("LOCKED", "先完成主线「比斯吉的试炼」，再从地图进入战斗场。");
   const state = normalizeArenaState(book.nenArena);
   let profile = arenaProfile(book, owned);
   let match = state.match;
@@ -134,7 +146,7 @@ export function arenaAction(book, route, input, { now, random, owned }) {
     profile = normalize({ ...profile, ...settings });
   } else if (route === "arena/start") {
     const { stageId } = input;
-    if (!validStage(profile, stageId)) invalid("LOCKED", "先在修行地图上遇见这位对手。");
+    if (!validStage(profile, stageId)) invalid("LOCKED", "先在岛屿旅途中结识对手，再到战斗场切磋。");
     const seed = Math.floor(random() * 4294967296) >>> 0;
     const id = [now.toString(36), seed.toString(36), (book.rev || 0).toString(36)].join("-");
     const encounters = [...profile.wins, ...Object.keys(profile.rematches || {})];
@@ -170,6 +182,6 @@ export function arenaAction(book, route, input, { now, random, owned }) {
       book.gmUnlocked = [...new Set([...(book.gmUnlocked || []), ...prizes(profile)])];
     }
   } else invalid("ROUTE", "未知修行动作。", 400);
-  book.nenArena = { profile, match };
+  book.nenArena = { profile, match, duels: state.duels };
   return { profile, match };
 }

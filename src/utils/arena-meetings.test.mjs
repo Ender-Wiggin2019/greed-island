@@ -1,0 +1,411 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import catalog from "../../data/cards.json" with { type: "json" };
+import {
+  applyAdventureAction,
+  applyCollectionDelta,
+  buildAdventureView,
+  emptyBookState,
+  prepareBookState,
+} from "../adventure-actions.js";
+import { createEmptyEventGauge, MAIN_STORY_EVENTS } from "../domain/event-engine.ts";
+import { GM, canEnterLadder, unlocked } from "../../experiments/nen-arena/progress.js";
+import { RIVALS } from "../../experiments/nen-arena/roster.js";
+import { ENCOUNTERS, realNpc } from "../domain/arena-encounters.js";
+import { NPCS } from "../spell-engine.js";
+import { bossMedals } from "../../experiments/nen-arena/achievements.js";
+
+const NOW = 1_839_302_398_000;
+const MIN = 60_000;
+const CATALOG = catalog.map((card) => ({ ...card, id: String(card.id) }));
+const CATALOG_BY_ID = new Map(CATALOG.map((card) => [card.id, card]));
+const BISKY_STORY = "story_bisky_trial";
+const ARENA_SITE = "nen_arena";
+const BISKY_CHOICES = new Map([
+  ["greet", "礼貌打招呼"],
+  ["ambush", "偷偷攻击"],
+  ["run", "扭头就跑"],
+]);
+
+const OLD_MAIN_STORY_IDS = MAIN_STORY_EVENTS
+  .map((story) => story.id)
+  .filter((id) => id !== BISKY_STORY);
+
+assert.equal(MAIN_STORY_EVENTS.find((story) => story.id === BISKY_STORY)?.id, BISKY_STORY);
+
+function collectibleCollection(count = 36) {
+  const cards = CATALOG
+    .filter((card) => card.type === "slot" || card.type === "item")
+    .slice(0, count)
+    .map((card) => [`${card.id}|normal`, 1]);
+  for (const id of ["022", "1015", "1021", "1039"]) cards.push([`${id}|normal`, 1]);
+  return Object.fromEntries(cards);
+}
+
+function oldMap() {
+  return {
+    unlocked: true,
+    unlockedAt: NOW - 20 * MIN,
+    gateVersion: 2,
+    unlockedSites: ["masadora_shop", "antokiba_rps"],
+    achievements: ["antokiba_rps_champion"],
+    rps: {
+      championships: 1,
+      roundsWon: 8,
+      matchesPlayed: 1,
+      currentStreak: 1,
+      bestStreak: 1,
+      activeMatch: null,
+    },
+    minigames: {},
+  };
+}
+
+function rawBook({ veteran = false, lockedMap = false, spotlight = false, firstSpell = false } = {}) {
+  const completedMainStoryIds = veteran
+    ? OLD_MAIN_STORY_IDS
+    : ["story_02_wilds_forest", "story_03_spell_shop"];
+  const base = emptyBookState();
+  return {
+    ...base,
+    bookVersion: 2,
+    rulesVersion: 4,
+    tutorial: { step: "done" },
+    collection: undefined,
+    unlockedPacks: ["relic", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art"],
+    firstSpellPackOpened: firstSpell,
+    firstSpellDuelCompleted: !firstSpell,
+    stats: {
+      ...base.stats,
+      eventsDone: veteran ? 50 : 3,
+      widgetActions: 2,
+      widgetCoinsTotal: 0,
+      packCoinsSpent: 0,
+    },
+    eventGauge: {
+      ...createEmptyEventGauge(),
+      current: 100,
+      ready: true,
+      spotlightActive: spotlight,
+      completedMainStoryIds,
+    },
+    islandMap: lockedMap
+      ? { unlocked: false, gateVersion: 2, unlockedSites: [], achievements: [], rps: {}, minigames: {} }
+      : oldMap(),
+    knownOpponents: [],
+    gmUnlocked: [GM.apprentice],
+    adventure: {
+      ...base.adventure,
+      battle: null,
+      event: null,
+    },
+  };
+}
+
+function game(options = {}) {
+  let now = NOW;
+  let coins = 7000;
+  let collection = collectibleCollection(options.count);
+  const ctx = {
+    catalog: CATALOG,
+    catalogById: CATALOG_BY_ID,
+    collection,
+    coins,
+    luck: 0,
+    paidPacksCount: 30,
+    random: options.random ?? (() => 0.3505),
+  };
+  let book = prepareBookState(JSON.parse(JSON.stringify(rawBook(options))), { ...ctx, now }).bookState;
+
+  function reload() {
+    book = prepareBookState(JSON.parse(JSON.stringify(book)), { ...ctx, now }).bookState;
+    ctx.collection = collection;
+    ctx.coins = coins;
+  }
+
+  function request(route, body = {}, advance = 120_000) {
+    now += advance;
+    reload();
+    const result = applyAdventureAction(route, body, { ...ctx, bookState: book, now });
+    coins += result.coinDelta;
+    collection = applyCollectionDelta(collection, result.collectionDelta);
+    ctx.collection = collection;
+    ctx.coins = coins;
+    return result.response;
+  }
+
+  function view() {
+    reload();
+    return buildAdventureView({ ...ctx, bookState: book, now });
+  }
+
+  return {
+    request,
+    view,
+    fill() {
+      book.eventGauge.current = book.eventGauge.max;
+      book.eventGauge.ready = true;
+    },
+    get book() {
+      return book;
+    },
+    get coins() {
+      return coins;
+    },
+    get collection() {
+      return collection;
+    },
+  };
+}
+
+function discovered(view, siteId) {
+  return view.islandMap?.sites?.find((site) => site.id === siteId)?.discovered === true;
+}
+
+function chooseAny(view) {
+  const choice = view?.event?.choices?.find((item) => item.enabled !== false);
+  assert.ok(choice, "the meeting must expose an enabled choice");
+  return choice.id;
+}
+
+function resolveUntilDone(gameState, initialResponse) {
+  let response = initialResponse;
+  for (let step = 0; step < 4 && response?.event; step += 1) {
+    assert.equal(response.battle, null, "a story-only meeting must not start a battle");
+    response = gameState.request("event/choose", { choiceId: chooseAny(response) });
+  }
+  assert.equal(response?.ended, true, "the meeting should resolve in a bounded number of choices");
+  assert.equal(gameState.book.adventure.battle, null);
+  return response;
+}
+
+test("mandatory Bisky trial is the next main milestone, persists while dismissed, and unlocks the Arena only after choice", () => {
+  for (const [choiceId, label] of BISKY_CHOICES) {
+    const gameState = game({ veteran: false });
+    const before = gameState.view();
+    assert.equal(before.islandMap.unlocked, true);
+    assert.equal(discovered(before, ARENA_SITE), false);
+    const coinsBefore = gameState.coins;
+    const collectionBefore = JSON.stringify(gameState.collection);
+    const pendingUnlocksBefore = [...(gameState.book.pendingUnlocks || [])];
+
+    const opened = gameState.request("events/trigger", { interactive: true });
+    assert.equal(opened.battle, null);
+    assert.equal(opened.event?.id, BISKY_STORY);
+    assert.equal(opened.journey?.storyId, BISKY_STORY);
+    assert.equal(opened.event.choices.length, 3);
+    assert.equal(opened.event.choices.find((choice) => choice.id === choiceId)?.label, label);
+    for (const choice of opened.event.choices) assert.equal(choice.startsBattle, undefined);
+    assert.equal(discovered(gameState.view(), ARENA_SITE), false);
+
+    // A second trigger and a JSON reload resume the same event instead of
+    // spending another departure or replacing the pending story.
+    const pending = JSON.stringify(gameState.book.adventure.event);
+    const repeated = gameState.request("events/trigger", { interactive: true });
+    assert.equal(repeated.event?.id, BISKY_STORY);
+    assert.equal(JSON.stringify(gameState.book.adventure.event), pending);
+    const reloaded = gameState.view();
+    assert.equal(reloaded.event?.id, BISKY_STORY);
+    assert.equal(discovered(reloaded, ARENA_SITE), false);
+    assert.equal(gameState.book.gmUnlocked.includes(GM.apprentice), true);
+    assert.equal(gameState.coins, coinsBefore);
+    assert.equal(JSON.stringify(gameState.collection), collectionBefore);
+    assert.deepEqual(gameState.book.pendingUnlocks || [], pendingUnlocksBefore);
+
+    const beforeDone = gameState.book.eventGauge.completedMainStoryIds.filter((id) => id === BISKY_STORY).length;
+    const resolved = gameState.request("event/choose", { choiceId });
+    assert.equal(resolved.ended, true);
+    assert.equal(resolved.battle, null);
+    assert.equal(gameState.book.adventure.event, null);
+    assert.equal(gameState.book.adventure.battle, null);
+    assert.equal(discovered(gameState.view(), ARENA_SITE), true);
+    assert.equal(gameState.book.islandMap.unlockedSites.filter((id) => id === ARENA_SITE).length, 1);
+    assert.equal(gameState.book.islandMap.unlockedSites.includes("masadora_shop"), true);
+    assert.equal(gameState.book.islandMap.unlockedSites.includes("antokiba_rps"), true);
+    assert.equal(gameState.book.eventGauge.completedMainStoryIds.filter((id) => id === BISKY_STORY).length, Math.max(1, beforeDone));
+    assert.deepEqual(gameState.book.gmUnlocked, [GM.apprentice]);
+
+    // The outcome cannot be paid twice, and the site remains stable after a
+    // second full JSON rehydration.
+    assert.throws(
+      () => gameState.request("event/choose", { choiceId }),
+      (error) => error.code === "NO_EVENT",
+    );
+    const after = gameState.view();
+    assert.equal(discovered(after, ARENA_SITE), true);
+    assert.deepEqual(gameState.book.gmUnlocked, [GM.apprentice]);
+  }
+});
+
+test("a veteran profile also receives the intro and Arena starts only through arena/start", () => {
+  const gameState = game({ veteran: true });
+  const opened = gameState.request("events/trigger", { interactive: true });
+  assert.equal(opened.event?.id, BISKY_STORY);
+  assert.equal(opened.battle, null);
+
+  resolveUntilDone(gameState, opened);
+  assert.equal(discovered(gameState.view(), ARENA_SITE), true);
+  assert.equal(gameState.book.adventure.battle, null);
+
+  const started = gameState.request("arena/start", { stageId: "basics" });
+  assert.equal(started.match?.stageId, "basics");
+  assert.equal(gameState.book.adventure.battle, null);
+  assert.equal(gameState.book.nenArena.match.stageId, "basics");
+});
+
+test("first-pack spotlight is a peaceful collector meeting; only arena/accept starts its tutorial battle", () => {
+  const gameState = game({ spotlight: true, firstSpell: true });
+  const spotlightBefore = {
+    current: gameState.book.eventGauge.current,
+    overflowStored: gameState.book.eventGauge.overflowStored,
+    spotlightActive: gameState.book.eventGauge.spotlightActive,
+  };
+  const intro = gameState.request("events/trigger", { interactive: true });
+  assert.equal(intro.event?.id, BISKY_STORY);
+  assert.equal(intro.battle, null);
+  resolveUntilDone(gameState, intro);
+  assert.deepEqual(
+    {
+      current: gameState.book.eventGauge.current,
+      overflowStored: gameState.book.eventGauge.overflowStored,
+      spotlightActive: gameState.book.eventGauge.spotlightActive,
+    },
+    spotlightBefore,
+    "the free intro must not consume first-pack spotlight progress",
+  );
+
+  const opened = gameState.request("events/trigger", { interactive: true });
+  assert.equal(opened.battle, null);
+  assert.match(String(opened.event?.title || opened.journey?.title || ""), /集卡客/u);
+  assert.ok(opened.event?.choices?.length >= 2);
+  for (const choice of opened.event.choices) assert.equal(choice.startsBattle, undefined);
+
+  const repeated = gameState.request("events/trigger", { interactive: true });
+  assert.equal(repeated.event?.id, opened.event?.id);
+  assert.deepEqual(repeated.event?.choices?.map((choice) => choice.id), opened.event?.choices?.map((choice) => choice.id));
+
+  resolveUntilDone(gameState, opened);
+  const afterMeeting = gameState.view();
+  assert.ok(afterMeeting.nenArena?.known?.includes("collector"));
+  const persistedInvitation = gameState.book.nenArena?.duels?.find((duel) => duel.id === "collector");
+  assert.ok(persistedInvitation, "the collector invitation should survive JSON rehydration");
+  const invitations = afterMeeting.arenaDuels || gameState.book.adventure.arenaDuels || [];
+  const invitation = invitations.find((duel) => duel.npcId === "arrogant_riverbank_collector");
+  assert.ok(invitation, "collector invitation should be persisted without auto-starting");
+  assert.equal(invitation.tutorial, true);
+  assert.equal(gameState.book.adventure.battle, null);
+
+  const accepted = gameState.request("arena/accept", { npcId: "arrogant_riverbank_collector" });
+  assert.equal(accepted.battle?.npcId, "arrogant_riverbank_collector");
+  assert.equal(accepted.battle?.tutorial, true);
+  assert.equal(gameState.book.adventure.battle?.tutorial, true);
+
+  const stateAfterAccept = JSON.stringify(gameState.book.nenArena?.duels || []);
+  assert.throws(
+    () => gameState.request("arena/accept", { npcId: "arrogant_riverbank_collector" }),
+    "an invitation cannot be accepted twice",
+  );
+  assert.equal(JSON.stringify(gameState.book.nenArena?.duels || []), stateAfterAccept);
+});
+
+test("arena/start remains locked before the Bisky map site exists", () => {
+  const gameState = game({ lockedMap: true });
+  assert.throws(
+    () => gameState.request("arena/start", { stageId: "basics" }),
+    (error) => error.code === "ARENA_LOCKED",
+  );
+});
+
+test("all 13 rivals are discovered by story choices, not by winning any training or accepting duels", () => {
+  for (const reply of ["reply_0", "reply_1"]) {
+    const g = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.9999 });
+    const before = g.view();
+    assert.deepEqual(unlocked(before.nenArena), []);
+    assert.equal(canEnterLadder(before.nenArena), false);
+    const intro = g.request("events/trigger", { interactive: true });
+    resolveUntilDone(g, intro);
+    const learned = new Set();
+    for (let i = 0; i < RIVALS.length; i++) {
+      g.fill();
+      const next = g.request("events/trigger", { interactive: true, meetingId: "razor" });
+      assert.ok(!next.battle && !g.book.adventure.battle);
+      const id = next.journey.meetingId;
+      assert.ok(id && !learned.has(id), JSON.stringify(next.journey));
+      assert.equal(next.event.id, "arena_meet_" + id);
+      assert.equal(next.event.portraitId, id);
+      assert.ok(!unlocked(g.view().nenArena).some((r) => r.id === id));
+      assert.throws(() => g.request("arena/start", { stageId: id }), { code: "ARENA_LOCKED" });
+      const result = g.request("event/choose", { choiceId: reply });
+      learned.add(id);
+      assert.ok(result.ended && !result.battle);
+      assert.equal(result.outcome.unlockedSiteId, ARENA_SITE);
+      const view = g.view();
+      assert.deepEqual(new Set(unlocked(view.nenArena).map((r) => r.id)), learned);
+      assert.equal(canEnterLadder(view.nenArena), ["hisoka", "pickpocket", "genthru"].every((r) => learned.has(r)));
+      assert.equal(view.battle, null);
+    }
+    assert.equal(learned.size, 13);
+    assert.deepEqual(new Set(ENCOUNTERS.map((e) => e.id)), learned);
+    const expected = [...learned].map(realNpc).filter(Boolean);
+    assert.ok(expected.every((id) => NPCS[id]));
+    assert.deepEqual(new Set(g.view().arenaDuels.map((d) => d.npcId)), new Set(expected));
+    assert.throws(() => g.request("arena/start", { stageId: "razor" }), { code: "ARENA_LOCKED" });
+    // A new meeting with a known person must not duplicate a pending invitation.
+    g.fill();
+    resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+    assert.equal(g.view().arenaDuels.length, expected.length);
+  }
+});
+
+test("an unaccepted invitation remains available without a spell pack and does not block borrowed-card training", () => {
+  const g = game({ lockedMap: true });
+  resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+  assert.equal(g.view().duelGate.allowed, false);
+  g.fill();
+  const found = g.request("events/trigger", { interactive: true });
+  assert.equal(found.event.id, "arena_meet_rookie");
+  resolveUntilDone(g, found);
+  assert.equal(g.view().arenaDuels[0].npcId, "rookie");
+  assert.throws(() => g.request("arena/accept", { npcId: "rookie" }), { code: "ARENA_NEED_SPELL" });
+  assert.equal(g.view().arenaDuels[0].npcId, "rookie");
+  assert.equal(g.request("arena/start", { stageId: "rookie" }).match.stageId, "rookie");
+});
+
+test("a paused map battle survives another journey, its story choice and a save restore", () => {
+  const g = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.9999 });
+  resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+  resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+  const accepted = g.request("arena/accept", { npcId: "arrogant_riverbank_collector" });
+  assert.equal(accepted.battle.fromArena, true);
+  const held = structuredClone(g.book.adventure.battle);
+  g.fill();
+  const newTrip = g.request("events/trigger", { interactive: true });
+  assert.equal(newTrip.event.id, "arena_meet_rookie");
+  assert.equal(newTrip.battle, null);
+  assert.equal(g.request("event/choose", { choiceId: "reply_1" }).battle, null);
+  const view = g.view();
+  assert.deepEqual(g.book.adventure.battle, held);
+  assert.equal(view.battle.fromArena, true);
+  assert.equal(view.arenaDuels[0].npcId, "rookie");
+  assert.throws(() => g.request("arena/accept", { npcId: "rookie" }), { code: "ADVENTURE_BUSY" });
+  assert.equal(g.view().arenaDuels[0].npcId, "rookie");
+});
+
+test("a real Genthru victory also grants his medal once, without forging a practice page", () => {
+  const g = game({ veteran: true, firstSpell: true, count: 52 });
+  resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+  g.book.nenArena.profile.known = ["genthru"];
+  g.book.consumables["086"] = { remaining: 3 };
+  g.collection["086|normal"] = 1;
+  for (const first of [true, false]) {
+    g.book.nenArena.duels = [{ id: "genthru", mode: "clash" }];
+    g.request("arena/accept", { npcId: "genthru" });
+    const won = g.request("battle/action", { kind: "bow_arrow" });
+    assert.equal(won.outcome.result, "win");
+    assert.equal(won.outcome.medal, first ? "倒计时归零" : undefined);
+    const profile = g.view().nenArena;
+    assert.deepEqual(bossMedals(profile).map((m) => [m.id, m.earned]), [["genthru", true]]);
+    assert.deepEqual(profile.duelMedals, ["genthru"]);
+    assert.deepEqual(profile.wins, []);
+  }
+});

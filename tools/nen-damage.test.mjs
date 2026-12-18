@@ -109,8 +109,10 @@ function playRazorWaves(trial) {
 test("rival HP scales from 4 through 10 and expert rivals have a two-error limit", () => {
   assert.deepEqual(
     RIVALS.map(({ need }) => need),
-    [4, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10],
+    [4, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 10],
   );
+  assert.equal(RIVALS.length, 13);
+  assert.equal(RIVALS.at(-1).id, "chrollo");
   assert.ok(RIVALS.slice(7).every(({ limit }) => limit === 2));
 });
 

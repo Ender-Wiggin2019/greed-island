@@ -4,7 +4,24 @@ import { LOOT_IDS, byRarity } from "./spoils.js";
 export const RECORDS = [...GUIDES.map((g) => g.id), ...RIVALS.map((s) => s.id), RAZOR.id];
 export const SEAL = "风过无痕";
 export const hasClean = (p, id) => !!p.clean?.includes(id);
-export const flawless = (p) => RECORDS.every((id) => hasClean(p, id));
+export const flawless = (p) =>
+  RECORDS.every((id) => hasClean(p, id) || (id === "chrollo" && p.legacySeal === true));
+const MEDALS = [
+  ["hisoka", "看穿魔术", "战胜西索，识破藏在飞牌后的念线。"],
+  ["chrollo", "合上盗贼的书", "战胜团长的念影，封住翻页的时机。"],
+  ["genthru", "倒计时归零", "战胜炸弹魔，闯过最后一次爆破。"],
+  ["razor", "越过灯塔的球", "在灯塔球场赢下磊扎的三局挑战。"],
+];
+// Signed victories also light up medals for returning players. Never expose a
+// hidden identity just because the list of achievements was opened.
+export function bossMedals(p) {
+  return MEDALS.flatMap(([id, label, detail]) => {
+    const earned = id === "razor" ? p.done.includes(id) : p.wins.includes(id) || !!p.duelMedals?.includes(id);
+    if (!earned && (id === "razor" ? !p.done.includes("arena") :
+        !p.known?.includes(id) && !LADDER.slice(0, p.seen).includes(id))) return [];
+    return [{ id, label, detail, earned }];
+  });
+}
 export const recordId = (trial) => (trial.mode === "ladder" ? "arena" : trial.stage.id);
 export const labelFor = (id) =>
   id === "arena" ? "三人连擂" : byId(id).lesson ? "第 " + byId(id).lesson + " 课 · " + byId(id).sub : byId(id).name;
@@ -18,18 +35,26 @@ export function returnsFor(p, t) {
   return onlyLoot(clearTargets(t).flatMap((id) => p.rematches?.[id]?.cards || []));
 }
 export function journal(raw, profile, foes) {
+  // A real Book! victory can earn the same medal as sparring. Keep this
+  // separate from training wins, which also unlock an album page and gear.
+  const duelMedals = flags(MEDALS.map(([id]) => id), raw.duelMedals)
+    .filter((id) => id !== "razor" && profile.known?.includes(id));
   const clean = flags(RECORDS, raw.clean).filter((id) => profile.done.includes(id) || profile.wins.includes(id));
-  const finds = onlyLoot(raw.finds);
+  // Restore anything a previous ruleset withheld on a training loss.
+  const finds = onlyLoot([...array(raw.finds), ...LESSONS.flatMap((s) =>
+    raw.rematches?.[s.id]?.pending ? array(raw.rematches[s.id].cards) : [])]);
   const rematches = {};
   const candidates = [...LESSONS, ...foes];
   if (profile.done.includes("arena")) candidates.push(RAZOR);
   for (const s of candidates) {
     const entry = raw.rematches?.[s.id];
     if (!entry || !Number.isSafeInteger(entry.n) || entry.n < 1) continue;
+    if (s.lesson) continue;
     const pending = entry.pending === true;
     rematches[s.id] = { n: entry.n, pending, cards: pending ? onlyLoot(entry.cards) : [] };
   }
   return {
+    ...(duelMedals.length ? { duelMedals } : {}),
     ...(finds.length ? { finds } : {}),
     ...(clean.length ? { clean } : {}),
     ...(Object.keys(rematches).length ? { rematches } : {}),
@@ -51,13 +76,14 @@ export function mergeJournal(stored, incoming) {
     rematches,
     finds: [...array(stored.finds), ...array(incoming.finds)],
     clean: [...array(stored.clean), ...array(incoming.clean)],
+    duelMedals: [...array(stored.duelMedals), ...array(incoming.duelMedals)],
   };
 }
 
 // Only finish a record when the whole outing is settled. A first encounter,
 // resuming an old save, or blocking one attack is not a flawless victory.
 export function recordOuting(profile, t) {
-  if (!t.done) return profile;
+  if (!t.done || (t.mode === "lesson" && !t.won)) return profile;
   const rematches = { ...profile.rematches };
   if (!t.won) {
     const id = t.stage.id,

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Info, X } from "lucide-react";
 import { Coin, Coins } from "./Coin";
 import { CoinText } from "./CoinText";
+import { useI18n } from "../i18n/react.jsx";
 import { SubAffixCodex } from "./SubAffixUI";
 import { SUB_AFFIX_DEFS, describeSubAffix, upgradeSubAffixRank } from "../domain/sub-affixes.ts";
 import { acquireScrollLock } from "../utils/scroll-lock";
@@ -23,9 +24,10 @@ import {
   PackSealGlyph,
   RainbowPrismGlyph,
   RelicGlyph,
-  SpellGroupGlyph,
   StreakFlameGlyph,
 } from "./IslandGlyphs";
+import { ARENA_SITE } from "../domain/arena-encounters.js";
+import { canyon, portraits, stadium } from "../../experiments/nen-arena/art.js";
 import { displayURL, series, thumbURL } from "../game";
 import { assetUrl } from "../../shared/pwa/assets.js";
 import { SPELLS } from "../spell-engine";
@@ -197,6 +199,7 @@ function Thumb({ id, variant = "normal", className = "" }) {
 
 /* Top Hero Banner reusing existing crisp 4:3 card artwork (no parallax on events). */
 function HeroArtBanner({
+  portraitId,
   cardId,
   heroArtAsset,
   sceneLabel,
@@ -214,13 +217,17 @@ function HeroArtBanner({
   closeRef,
   onClose,
 }) {
+  const { tx } = useI18n();
   const [artFailed, setArtFailed] = useState(false);
 
   useEffect(() => {
     setArtFailed(false);
   }, [cardId, heroArtAsset]);
 
-  const heroSrc = heroArtAsset ? assetUrl(heroArtAsset) : cardId ? displayURL(cardId, "normal") : "";
+  const portrait = portraitId && portraits[portraitId];
+  const backdrop = ["hisoka", "chrollo", "forger", "boss"].includes(portraitId) ? stadium : canyon;
+  const portraitFrame = ended ? (portraitId === "bisky" ? 4 : 0) : portraitId === "bisky" ? 5 : 6;
+  const heroSrc = portrait ? backdrop : heroArtAsset ? assetUrl(heroArtAsset) : cardId ? displayURL(cardId, "normal") : "";
   const showNormalArt = Boolean(heroSrc && !artFailed);
   const TierIcon = TIER_GLYPH[tier] || KIND_GLYPH[tier] || TIER_GLYPH.common;
   const lockedClose = phase === "committing" || phase === "resolving";
@@ -250,6 +257,14 @@ function HeroArtBanner({
 
       <div className="evm-hero-scrim" aria-hidden="true" />
       <div className="evm-hero-sunburst" aria-hidden="true" />
+      {portrait && (
+        <div key={portraitFrame} className="evm-visitor" aria-hidden="true" data-visitor={portraitId}>
+          <span style={{
+            backgroundImage: "url(" + portrait + ")",
+            backgroundPosition: ((portraitFrame % 4) * 100) / 3 + "% " + (portraitFrame > 3 ? 100 : 0) + "%",
+          }} />
+        </div>
+      )}
       <div className="evm-hero-flash" aria-hidden="true" />
 
       {/* Top HUD bar inside banner */}
@@ -257,7 +272,7 @@ function HeroArtBanner({
         <div className="evm-hud-left">
           <span className={"evm-tier-badge is-tier-" + (tier || "common")}>
             {TierIcon(14)}
-            <span>{tierLabel}</span>
+            <span>{tx(tierLabel)}</span>
           </span>
           {step > 1 && steps > 1 && (
             <ol className="evm-steps" aria-label={`第 ${step} / ${steps} 幕`}>
@@ -310,7 +325,7 @@ function HeroArtBanner({
       <div className="evm-hero-foot">
         {sceneLabel ? (
           <span className="evm-scene-tag">
-            <span>{sceneLabel}</span>
+            <span>{tx(sceneLabel)}</span>
           </span>
         ) : card ? (
           <span className="evm-scene-tag">
@@ -703,13 +718,14 @@ function outcomeGains(outcome) {
 }
 
 function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
+  const { t, tx } = useI18n();
   const btnRef = useRef(null);
   useEffect(() => {
     const raf = requestAnimationFrame(() => btnRef.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const { outcome, ended, battle } = result;
+  const { outcome, ended } = result;
   const won = outcome?.won;
   const g = outcomeGains(outcome);
   const stampText = outcome?.stamp || (won === true ? "大有收获" : won === false ? "略有波折" : "抉择落定");
@@ -725,14 +741,14 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
     g.packs.length > 0 ||
     g.affixChanges.length > 0 ||
     nonAffixHighlights.length > 0;
-  const label = !ended ? "继续前行" : battle ? "亮牌迎战" : "收下启程";
+  const label = ended ? "收下启程" : "继续前行";
 
   return (
     <div
       className={"evm-outcome gi-paper" + (won === true ? " is-won" : won === false ? " is-lost" : "")}
       role="status"
     >
-      <span className="evm-outcome-stamp">{stampText}</span>
+      <span className="evm-outcome-stamp">{tx(stampText)}</span>
       <p className="evm-outcome-text">
         <AffixInlineText text={outcome?.text || "你完成了这次抉择。"} onInspect={onInspectAffix} />
       </p>
@@ -795,7 +811,7 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
                 <StreakFlameGlyph size={15} />
               )}
               <span className="evm-gain-copy">
-                <b>{h.label}</b>
+                <b>{tx(h.label)}</b>
                 {h.detail && <small>{h.detail}</small>}
               </span>
             </span>
@@ -843,13 +859,18 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
         </div>
       )}
 
+      {ended && outcome?.unlockedSiteId === ARENA_SITE && (
+        <p className="evm-map-note">
+          <IslandMapGlyph size={21} />
+          <span>{t("打开地图，点「岩石荒地战斗场」。有空再去，旅途照常继续。")}</span>
+        </p>
+      )}
       {ended && outcome?.unlocksMap && onOpenMap ? (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+        <div className="evm-exits">
           <button
             ref={btnRef}
             type="button"
             className="gi-btn gi-btn--lg evm-next-btn"
-            style={{ flex: "1 1 220px" }}
             onClick={() => {
               playClick();
               onOpenMap(outcome.unlockedSiteId || null);
@@ -857,7 +878,9 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
           >
             <IslandMapGlyph size={18} />
             <span>
-              {outcome.unlockedSiteId === "antokiba_trade"
+              {outcome.unlockedSiteId === ARENA_SITE
+                ? t("在地图上查看")
+                : outcome.unlockedSiteId === "antokiba_trade"
                 ? `前往「地图」拜访：${outcome.unlockedSiteName || "安多奇拔交换店"}`
                 : outcome.unlockedSiteName
                   ? `前往「地图」挑战：${outcome.unlockedSiteName}`
@@ -869,7 +892,7 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
             className="gi-btn gi-btn--night gi-btn--lg"
             onClick={onNext}
           >
-            <span>稍后再去</span>
+            <span>{outcome.unlockedSiteId === ARENA_SITE ? t("继续旅途") : "稍后再去"}</span>
           </button>
         </div>
       ) : (
@@ -878,11 +901,10 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
           type="button"
           className={
             "gi-btn gi-btn--lg evm-next-btn" +
-            (battle ? " gi-btn--coral" : !ended ? " gi-btn--sea" : "")
+            (ended ? "" : " gi-btn--sea")
           }
           onClick={onNext}
         >
-          {battle && <SpellGroupGlyph group="start" size={20} />}
           <span>{label}</span>
           {!ended && <ChevronRight size={19} aria-hidden="true" />}
         </button>
@@ -902,6 +924,7 @@ function OutcomePanel({ result, byId, onNext, onOpenMap, onInspectAffix }) {
  * }} props
  */
 export default function EventStage({ event, byId, coins = null, onChoose, onClose, onOpenMap = null }) {
+  const { t, tx } = useI18n();
   const [view, setView] = useState(event || null);
   const [phase, setPhase] = useState("choose"); // choose | committing | resolving | outcome
   const [committingChoiceId, setCommittingChoiceId] = useState(null);
@@ -1023,11 +1046,10 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
       if (!mountedRef.current) return;
       const outcome = res?.outcome || null;
       const ended = Boolean(res?.ended);
-      const battle = res?.battle || (ended && (choice.startsBattle || (choice.rewards || []).some((t) => t.kind === "battle"))) || null;
       setPickingChoice(null);
       setSelectedTargetId(null);
       setCommittingChoiceId(null);
-      setResult({ outcome, ended, next: res?.event || null, battle, choiceId: choice.id });
+      setResult({ outcome, ended, next: res?.event || null, choiceId: choice.id });
       setPhase("outcome");
 
       const g = outcomeGains(outcome);
@@ -1119,9 +1141,10 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
         }
       }}
     >
-      <article className="evm-modal" ref={modalRef}>
+      <article className={"evm-modal" + (view.portraitId ? " is-meeting" : "")} ref={modalRef}>
         {/* TOP HALF: Illustrated Card Art Banner + Story */}
         <HeroArtBanner
+          portraitId={view.portraitId}
           cardId={view.cardId}
           heroArtAsset={view.heroArtAsset}
           sceneLabel={view.sceneLabel}
@@ -1142,14 +1165,14 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
 
         <div className="evm-content" key={`${view.id}-${step}`}>
           <section className="evm-story-head">
-            {view.subtitle && <span className="evm-subtitle">{view.subtitle}</span>}
-            <h2 className="gi-title evm-title">{view.title}</h2>
-            <p className="evm-narration">
+            {view.subtitle && <span className="evm-subtitle">{tx(view.subtitle)}</span>}
+            <h2 className="gi-title evm-title">{tx(view.title)}</h2>
+            {(!view.portraitId || !result?.ended) && <p className="evm-narration">
               <AffixInlineText
                 text={view.narration || ""}
                 onInspect={(affix, cName) => setInspectedAffix({ affix, cardName: cName })}
               />
-            </p>
+            </p>}
           </section>
 
           {/* BOTTOM HALF: Pure Decisions / Target Card Picker / Outcome */}
@@ -1175,7 +1198,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
             ) : (
               <>
                 <div className="evm-decision-head">
-                  <span className="gi-eyebrow">{hasDisclosedChoices ? "择一铭刻" : "做出你的抉择"}</span>
+                  <span className="gi-eyebrow">{hasDisclosedChoices ? "择一铭刻" : t("做出你的抉择")}</span>
                 </div>
                 <ol className="evm-choices" ref={listRef} aria-label="你的选择">
                   {choices.map((c, i) => (

@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "../../i18n/react.jsx";
 import ArenaApp from "../../../experiments/nen-arena/ArenaApp.jsx";
 import { Face, Reference, Panel, Sound, Primary } from "../../../experiments/nen-arena/Shared.jsx";
 import { EQUIPMENT } from "../../../experiments/nen-arena/progress.js";
@@ -13,6 +14,7 @@ function stageForView(view) {
 }
 
 function Preview({ app }) {
+  const { t } = useI18n();
   const { view, pending } = app.state;
   const stage = stageForView(view);
   const equipment = view.rhythm ? view.rhythm.gear : firstLiveGear(view.activeArmory);
@@ -34,7 +36,7 @@ function Preview({ app }) {
               <p>{stage.line}</p>
             </div>
             <div className="na-brief-info">
-              <div className="na-place">旅途实战 · 第 {view.turn} / 3 段</div>
+              <div className="na-place">{t(view.fromArena ? "战斗场实战" : "咒语实战")} · 第 {view.turn} / 3 段</div>
               <h1>{stage.name}</h1>
               <Reference stage={stage} />
               <p className="na-rules">
@@ -51,7 +53,7 @@ function Preview({ app }) {
               </Primary>
               {!view.rhythm && (
                 <button className="na-link" disabled={pending} onClick={app.props.onPractice}>
-                  先和比司吉练习
+                  {t("先和比斯吉练习")}
                 </button>
               )}
             </div>

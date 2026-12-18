@@ -136,6 +136,13 @@
   pointer-events: none;
 }
 
+.imap-svg .imap-nen-route {
+  stroke: var(--sea-hi);
+  stroke-width: 3;
+  stroke-dasharray: 8 8;
+  opacity: 0.86;
+}
+
 /* Interactive City Pins */
 .imap-pin {
   position: absolute;
@@ -308,6 +315,29 @@
   border-color: var(--violet-hi);
   box-shadow: 0 0 0 3px var(--ink-900), 0 0 0 6px color-mix(in srgb, var(--violet) 52%, transparent), 0 5px 0 var(--ink-900);
   transform: rotate(-3deg) scale(1.1);
+}
+
+/* Bisky's training ground is a discovered portal, not another minigame pin. */
+.imap-pin.is-nen-arena .imap-pin-orb {
+  width: 52px;
+  height: 52px;
+  border-color: var(--sea);
+  box-shadow: 0 0 0 3px var(--ink-900), 0 4px 0 var(--ink-900);
+}
+
+.imap-pin.is-nen-arena .imap-pin-tag {
+  max-width: 8.5rem;
+  overflow: hidden;
+  background: var(--sea);
+  color: var(--ink-900);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+}
+
+.imap-pin.is-nen-arena.is-selected .imap-pin-orb {
+  border-color: var(--sea-hi);
+  box-shadow: 0 0 0 3px var(--ink-900), 0 0 0 6px color-mix(in srgb, var(--sea) 52%, transparent), 0 5px 0 var(--ink-900);
+  transform: scale(1.1);
 }
 
 /* ---------- Selected Landmark Card ---------- */
@@ -2118,6 +2148,7 @@
 
 /* ---------- Responsive (Tablet & Mobile 393px) ---------- */
 @media (max-width: 860px) {
+  .imap-detail .nen-entry-cta { scroll-margin-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
   .imap-atlas-grid {
     grid-template-columns: 1fr;
   }
@@ -2199,6 +2230,10 @@
     height: 40px;
     border-radius: 12px;
     padding: 0;
+  }
+  .imap-pin.is-nen-arena .imap-pin-orb {
+    width: 44px;
+    height: 44px;
   }
   .imap-pin-tag {
     font-size: 11px;

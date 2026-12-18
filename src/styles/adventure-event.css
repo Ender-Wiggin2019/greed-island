@@ -1484,3 +1484,63 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* A meeting is a quiet, untimed spread. Keep both exits visible on a phone. */
+.evm-modal.is-meeting { width: min(548px, 100%); }
+.evm-modal.is-meeting .evm-hero-img { animation: none; object-position: center 56%; }
+.evm-modal.is-meeting .evm-hero { height: clamp(132px, 23dvh, 208px); }
+.evm-visitor {
+  position: absolute;
+  height: 79%;
+  aspect-ratio: 1;
+  left: 50%;
+  bottom: 6%;
+  transform: translateX(-50%) rotate(-4deg);
+  border: 3px solid var(--ink-900);
+  background: var(--paper);
+  border-radius: 50%;
+  padding: 4px;
+  box-shadow: 0 5px 0 var(--ink-900);
+}
+.evm-visitor span {
+  display: block;
+  border-radius: 50%;
+  width: 100%;
+  height: 100%;
+  background-size: 400% 200%;
+  background-repeat: no-repeat;
+}
+.evm-map-note {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--sea) 19%, var(--paper));
+  color: var(--ink-900);
+  font: 600 13px/1.5 var(--font-body);
+}
+.evm-map-note svg { flex: none; }
+.evm-exits { display: flex; flex-wrap: wrap; gap: 10px; }
+.evm-exits .evm-next-btn { flex: 1 1 220px; }
+.evm-modal.is-meeting .evm-exits .evm-next-btn { flex-basis: 128px; }
+@media (max-width: 520px) {
+  .evm-modal.is-meeting .evm-hero-foot { bottom: 6px; left: 8px; }
+  .evm-modal.is-meeting .evm-scene-tag { max-width: 40%; font-size: 11px; padding: 4px 7px; }
+  .evm-modal.is-meeting .evm-hud { padding: 8px; }
+  .evm-modal.is-meeting .evm-purse-wrap { display: none; }
+  .evm-modal.is-meeting .evm-outcome .gi-btn { padding-inline: 12px; font-size: 15px; }
+}
+
+
+@media (max-height: 690px) {
+  .evm-modal.is-meeting .evm-hero { height: clamp(90px, 17dvh, 116px); }
+  .evm-modal.is-meeting .evm-content { padding: 9px 12px 12px; gap: 7px; }
+  .evm-modal.is-meeting .evm-story-head { gap: 4px; }
+  .evm-modal.is-meeting .evm-outcome { gap: 9px; padding: 16px 10px 10px; }
+  .evm-modal.is-meeting .evm-outcome-text { font-size: 14px; line-height: 1.42; }
+  .evm-modal.is-meeting .evm-map-note { padding: 6px 9px; font-size: 12px; }
+  .evm-modal.is-meeting .evm-exits { gap: 7px; }
+  .evm-modal.is-meeting .evm-exits .gi-btn { min-height: 44px; padding: 8px 10px; }
+}

@@ -44,6 +44,21 @@ function v4State(overrides = {}) {
   ).bookState;
 }
 
+function seedPreopenedArena(bookState) {
+  bookState.eventGauge = {
+    ...(bookState.eventGauge || {}),
+    completedMainStoryIds: [...new Set([...(bookState.eventGauge?.completedMainStoryIds || []), "story_bisky_trial"])],
+  };
+  bookState.islandMap = {
+    ...(bookState.islandMap || {}),
+    unlocked: true,
+    unlockedAt: bookState.islandMap?.unlockedAt ?? NOW,
+    gateVersion: 2,
+    unlockedSites: [...new Set([...(bookState.islandMap?.unlockedSites || []), "masadora_shop", "antokiba_rps", "nen_arena"])],
+  };
+  return bookState;
+}
+
 function ctxFor(bookState, collection, { coins = 0, luck = 0, now = NOW, random = seeded(7), paidPacksCount = 0 } = {}) {
   return { bookState, collection, catalogById, coins, luck, paidPacksCount, now, random };
 }
@@ -658,6 +673,7 @@ test("heist overhaul integration: 1024 writes v5Affixes, armory buffs flow to ac
       "story_06_specified_vault", "story_07_dorias_rare", "story_09_specified_trio", "story_10_grand_master",
     ],
   };
+  seedPreopenedArena(bookState);
 
   // 1. 1024 看破 writes directly to bookState.v5Affixes
   const kRes = applyAdventureAction("spells/cast", { spellId: "1024", cardId: "022" }, ctxFor(bookState, collection));
@@ -668,14 +684,21 @@ test("heist overhaul integration: 1024 writes v5Affixes, armory buffs flow to ac
   const cRes = applyAdventureAction("book/bind-cushion", { creatureId: "022" }, ctxFor(bookState, collection));
   assert.equal(cRes.response.cushionTargetId, "022");
 
-  // 3. Dynamic duel from events/trigger spawns a canon NPC (never hardcoded wandering_hunter) with full armory mods + activeArmory
+  // 3. Dynamic duel from events/trigger records a canon invitation (never hardcoded wandering_hunter); explicit arena acceptance starts it with full armory mods + activeArmory
   const trig = applyAdventureAction("events/trigger", {}, { ...ctxFor(bookState, collection), random: () => 0.95 });
   assert.equal(trig.response.journey.kind, "duel");
-  assert.notEqual(trig.response.battle.npcId, "wandering_hunter");
-  assert.ok(trig.response.battle.activeArmory.length >= 4, "activeArmory exposes equipped Book! armory cards");
-  assert.equal(trig.response.battle.npcStatus.stunned, true, "088 不死的大金槌 stuns on Turn 1");
-  assert.equal(trig.response.battle.player.fortress, true, "087 信念之盾 opens with fortress");
-  assert.equal(trig.response.battle.fleeChance, 100, "095 秘密斗篷 grants 100% flee");
+  assert.equal(trig.response.battle, null);
+  const accepted = applyAdventureAction(
+    "arena/accept",
+    { npcId: trig.response.journey.meetingId },
+    { ...ctxFor(bookState, collection), random: () => 0.95 },
+  );
+  assert.equal(accepted.response.battle.npcId, trig.response.journey.meetingId);
+  assert.notEqual(accepted.response.battle.npcId, "wandering_hunter");
+  assert.ok(accepted.response.battle.activeArmory.length >= 4, "activeArmory exposes equipped Book! armory cards");
+  assert.equal(accepted.response.battle.npcStatus.stunned, true, "088 不死的大金槌 stuns on Turn 1");
+  assert.equal(accepted.response.battle.player.fortress, true, "087 信念之盾 opens with fortress");
+  assert.equal(accepted.response.battle.fleeChance, 100, "095 秘密斗篷 grants 100% flee");
 
   // 4. Escaping with 1039 ends duel, advances EventGauge +50, and consumes 070 muscle_duel_boost!
   const esc = applyAdventureAction("battle/action", { kind: "spell", spellId: "1039" }, ctxFor(bookState, collection));
@@ -1068,6 +1091,7 @@ test("regression: vigor 068 doubles tapered widget coins cleanly, journey coin g
     firstSpellPackOpened: true,
     firstSpellDuelCompleted: true,
   });
+  seedPreopenedArena(photoBook);
   const evRes = applyAdventureAction("events/trigger", { interactive: false }, ctxFor(photoBook, colPhoto, { now, random: () => 0.05 }));
   assert.ok(evRes.coinDelta > 0, "journey fortune awards coins");
   assert.ok(photoBook.stats.lastBigCoinGain >= evRes.coinDelta, "journey coins update lastBigCoinGain");

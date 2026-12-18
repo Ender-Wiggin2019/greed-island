@@ -22,11 +22,23 @@ const STAGE_IDS = [
   "tsezguerra",
   "hisoka",
   "genthru",
+  "chrollo",
   "arena",
 ] as const;
 type ArenaStoryProps = {
   entry: "map" | "brief" | "tournament" | "roster" | "expressions" | "invitation" | "album" | "farewell";
-  preview?: "practice" | "champion" | "complete" | "last" | "gear" | "veteran" | "rematch" | "flawless" | "damage";
+  preview?:
+    | "practice"
+    | "champion"
+    | "complete"
+    | "last"
+    | "gear"
+    | "veteran"
+    | "rematch"
+    | "flawless"
+    | "damage"
+    | "journeyLocked"
+    | "journeyLiberated";
   stageId: (typeof STAGE_IDS)[number];
   guide: boolean;
   persist: boolean;
@@ -54,6 +66,28 @@ function ArenaStory({ entry, stageId, guide, persist, preview }: ArenaStoryProps
     clean: RECORDS.filter((id) => id !== "razor"),
   };
   const complete = { done: [...champion.done, "razor"], wins: regular, firstDigit: 7 };
+  const journeyLocked = {
+    journey: true,
+    known: ["hisoka", "chrollo", "collector"],
+  };
+  const journeyLiberated = {
+    journey: true,
+    known: [
+      "hisoka",
+      "chrollo",
+      "pickpocket",
+      "genthru",
+      "rookie",
+      "collector",
+      "forger",
+      "wanderer",
+      "bounty",
+      "bara",
+      "sub",
+      "boss",
+      "tsezguerra",
+    ],
+  };
   const previews = {
     champion,
     complete,
@@ -64,14 +98,16 @@ function ArenaStory({ entry, stageId, guide, persist, preview }: ArenaStoryProps
     rematch: { ...visits, gear: "088", rematches: { hisoka: { n: 1, pending: true, cards: ["081"] } } },
     damage: { ...visits, gear: "082" },
     flawless: { ...complete, clean: RECORDS, finds: ["081", "001", "087", "051", "094"] },
+    journeyLocked,
+    journeyLiberated,
   };
   const initialProfile = preview ? previews[preview] : single;
   const islandProgress =
     preview === "veteran"
       ? {
           bookState: {
-            eventGauge: { completedMainStoryIds: ["story_06_specified_vault"] },
-            knownOpponents: ["arrogant_riverbank_collector", "bounty_hunter"],
+            eventGauge: { completedMainStoryIds: ["story_bisky_trial", "story_06_specified_vault"] },
+            knownOpponents: ["arrogant_riverbank_collector", "bounty_hunter", "chrollo"],
           },
           facts: { uniqueOwned: 38 },
         }
@@ -91,7 +127,7 @@ function ArenaStory({ entry, stageId, guide, persist, preview }: ArenaStoryProps
 }
 
 const meta = {
-  title: "玩法实验/念能力擂台",
+  title: "玩法实验/念能力战斗场",
   id: "nen-arena",
   component: ArenaStory,
   parameters: { layout: "fullscreen", standaloneGame: true },
@@ -109,14 +145,14 @@ const meta = {
             const s = byId(id);
             return [
               id,
-              id === "arena" ? "安多奇拔 · 三人连擂" : "lesson" in s ? "比司吉 · " + s.title : String(s.name),
+              id === "arena" ? "安多奇拔 · 三人连擂" : "lesson" in s ? "比斯吉 · " + s.title : String(s.name),
             ];
           }),
         ),
       },
       options: STAGE_IDS,
     },
-    guide: { name: "比司吉分步教学", control: "boolean" },
+    guide: { name: "比斯吉分步教学", control: "boolean" },
     persist: { name: "记住地图进度", control: "boolean" },
   },
 } satisfies Meta<typeof ArenaStory>;
@@ -130,17 +166,17 @@ export const Journey: Story = {
 };
 
 export const FirstLesson: Story = {
-  name: "比司吉一 · 缠绝发",
+  name: "比斯吉一 · 缠绝发",
   args: { stageId: "basics" },
 };
 
 export const SecondLesson: Story = {
-  name: "比司吉二 · 练与凝",
+  name: "比斯吉二 · 练与凝",
   args: { stageId: "sight" },
 };
 
 export const ThirdLesson: Story = {
-  name: "比司吉三 · 坚与圆",
+  name: "比斯吉三 · 坚与圆",
   args: { stageId: "range" },
 };
 
@@ -212,6 +248,21 @@ export const Hisoka: Story = {
 export const Genthru: Story = {
   name: "炸弹魔",
   args: { stageId: "genthru" },
+};
+
+export const Chrollo: Story = {
+  name: "团长 · 库洛洛",
+  args: { stageId: "chrollo" },
+};
+
+export const JourneyRosterLocked: Story = {
+  name: "旅途角色 · 已遇西索，连擂未开",
+  args: { entry: "roster", stageId: "chrollo", preview: "journeyLocked" },
+};
+
+export const JourneyRosterLiberated: Story = {
+  name: "旅途角色 · 三位擂主已到齐",
+  args: { entry: "roster", stageId: "chrollo", preview: "journeyLiberated" },
 };
 
 export const Expressions: Story = {

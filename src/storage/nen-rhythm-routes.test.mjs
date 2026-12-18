@@ -4,6 +4,7 @@ import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
 import { RhythmGame, stageFor } from "../domain/nen-rhythm.js";
 import { recoverRhythmAction } from "../components/duel/rhythm-recovery.js";
+import { createEmptyIslandMapState } from "../domain/island-map.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -12,6 +13,10 @@ function post(body = {}) {
 }
 
 function hunter() {
+  const islandMap = createEmptyIslandMapState();
+  islandMap.unlocked = true;
+  islandMap.gateVersion = 2;
+  islandMap.unlockedSites = ["masadora_shop", "nen_arena"];
   const store = createMemorySnapshotStore({
     version: 2,
     activeProfileId: "hunter",
@@ -44,6 +49,10 @@ function hunter() {
           tutorial: { step: "done" },
           firstSpellPackOpened: true,
           firstSpellDuelCompleted: true,
+          // These routes model a save after the mandatory 比斯吉 greeting;
+          // a bare map flag must not make rhythm combat available.
+          eventGauge: { completedMainStoryIds: ["story_bisky_trial"] },
+          islandMap,
         },
         openings: [],
         idempotency: {},

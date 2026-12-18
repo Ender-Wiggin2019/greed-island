@@ -3,9 +3,19 @@ import assert from "node:assert/strict";
 import "../i18n/init.js";
 import { ANNOUNCEMENTS } from "../announcements.js";
 import { t, tx } from "../i18n/index.js";
+import { BISKY_INTRO, ENCOUNTERS } from "../domain/arena-encounters.js";
 
 const ENTRY_KEYS = [
   ["念力修行"],
+  ["比斯吉的试炼"],
+  ["岩石荒地战斗场"],
+  ["在地图上查看"],
+  ["继续旅途"],
+  ["进入战斗场"],
+  ["赴约"],
+  ["已获首领印记"],
+  ["战书会保留，赴约后使用自己的咒语卡。"],
+  ["三课都能重练。教学借牌，失败无损，首胜有奖。"],
   ["{count} 封新信笺", { count: 2 }],
   ["新信笺"],
   ["三人连擂已夺冠"],
@@ -33,16 +43,35 @@ test("v2 Nen entry and stage labels translate in Japanese and English", () => {
   }
 });
 
-test("latest v2 Nen announcement translates every published copy block", () => {
-  const item = ANNOUNCEMENTS.find((entry) => entry.id === "2026-12-17-nen-rhythm");
-  assert.ok(item);
-  const source = [item.title, item.tag, item.lead, item.closing, ...(item.points || []).flatMap((point) => [point.title, point.text])];
-  for (const text of source) {
-    assert.ok(text);
-    const en = tx(text, "en");
-    const ja = tx(text, "ja");
-    assert.notEqual(en, text, `missing en announcement translation for ${text}`);
-    assert.notEqual(ja, text, `missing ja announcement translation for ${text}`);
-    assert.doesNotMatch(en, CJK_RE, `English CJK leak for announcement: ${en}`);
+for (const id of ["2026-12-18-arena-encounters", "2026-12-17-nen-rhythm"]) {
+  test(`v2 Nen announcement ${id} translates every published copy block`, () => {
+    const item = ANNOUNCEMENTS.find((entry) => entry.id === id);
+    assert.ok(item);
+    const source = [item.title, item.tag, item.lead, item.closing, ...(item.points || []).flatMap((point) => [point.title, point.text])];
+    for (const text of source) {
+      assert.ok(text);
+      const en = tx(text, "en");
+      const ja = tx(text, "ja");
+      assert.notEqual(en, text, `missing en announcement translation for ${text}`);
+      assert.notEqual(ja, text, `missing ja announcement translation for ${text}`);
+      assert.doesNotMatch(en, CJK_RE, `English CJK leak for announcement: ${en}`);
+    }
+  });
+}
+
+test("Bisky and all 13 meetings have localized choices, narrative and results", () => {
+  const scenes = [
+    BISKY_INTRO.title, BISKY_INTRO.subtitle, BISKY_INTRO.narration,
+    ...BISKY_INTRO.choices.flatMap(([, choice, text]) => [choice, text + BISKY_INTRO.ending]),
+    ...ENCOUNTERS.flatMap((rival) => [
+      rival.title, rival.text, "旅途相遇 · " + rival.name, "战斗场约定 · " + rival.name,
+      ...rival.options.flatMap(([choice, text]) => [
+        choice, text + (rival.id === "chrollo" ? " 战斗场里多了团长的念影。" : ""),
+      ]),
+    ]),
+  ];
+  for (const line of scenes) {
+    assert.notEqual(tx(line, "ja"), line, line);
+    assert.doesNotMatch(tx(line, "en"), CJK_RE, line);
   }
 });

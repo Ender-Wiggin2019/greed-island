@@ -1,15 +1,23 @@
 import { Grade, Outcome, Inbox, Stakes } from "./Records.jsx";
-import { hasClean } from "./achievements.js";
+import { bossMedals, hasClean } from "./achievements.js";
 import React, { useState } from "react";
 import { ArenaGlyph as Glyph, NenGlyph, FinaleGlyph } from "../../src/components/IslandGlyphs.jsx";
 import { BASE, SKILLS, SEQUENCES, LESSONS, byId, LADDER, recipe, COURT_MOVES } from "./roster.js";
 import { logo, map, stadium, canyon, meeting, card, cardArt, fullArt, moodNames, lighthouse } from "./art.js";
 import { Face, Sound, Primary, Skill, Recipe, Reference, Panel } from "./Shared.jsx";
-import { unlocked, locations, collected, PRIZES, GM } from "./progress.js";
-import { GearButton, Rewards, CourtTicket } from "./Finale.jsx";
+import { canEnterLadder, unlocked, locations, collected, PRIZES, GM } from "./progress.js";
+import { BossMedalCelebration, GearButton, Rewards, CourtTicket } from "./Finale.jsx";
+
+const ladderLength = LADDER.length;
+
+function goTournament(app) {
+  if (canEnterLadder(app.state.profile)) app.go("tournament");
+  else app.go("map");
+}
 
 export function Nav({ app }) {
   const { page } = app.state;
+  const ladderReady = canEnterLadder(app.state.profile);
   return (
     <header className="na-nav">
       <button
@@ -36,7 +44,15 @@ export function Nav({ app }) {
           ["tournament", "trophy", "三人连擂"],
           ["album", "album", "卡册"],
         ].map(([id, icon, name]) => (
-          <button key={id} data-nav={id} onClick={() => app.go(id)} aria-current={page === id ? "page" : undefined}>
+          <button
+            key={id}
+            data-nav={id}
+            disabled={id === "tournament" && !ladderReady}
+            aria-disabled={id === "tournament" && !ladderReady ? "true" : undefined}
+            title={id === "tournament" && !ladderReady ? "先等待旅途中的相遇" : undefined}
+            onClick={() => (id === "tournament" ? goTournament(app) : app.go(id))}
+            aria-current={page === id ? "page" : undefined}
+          >
             {id === "album" ? <FinaleGlyph name={icon} size={21} /> : <Glyph name={icon} size={21} />}
             {name}
           </button>
@@ -48,10 +64,13 @@ export function Nav({ app }) {
   );
 }
 function LessonTicket({ app, index }) {
-  const area = locations(app.state.profile)[index];
+  const profile = app.state.profile;
+  const area = locations(profile)[index];
+  if (!area) return null;
   if (area.id === "razor") return <CourtTicket app={app} />;
-  const lesson = LESSONS[index];
-  const done = app.state.profile.done.includes(area.id);
+  const lesson = LESSONS.find((s) => s.id === area.id);
+  const done = profile.done.includes(area.id);
+  if (area.id === "arena" && !canEnterLadder(profile)) return <LockedArenaTicket app={app} />;
   return (
     <aside key={area.id} className="na-ticket na-paper" data-place={area.id}>
       <div
@@ -60,7 +79,7 @@ function LessonTicket({ app, index }) {
       >
         {lesson ? <Face who={lesson} frame={[0, 4, 6][index]} /> : <Trio />}
         <span className="na-tag">{lesson ? "修行 " + lesson.code : "安多奇拔"}</span>
-        <span className="na-castname">{lesson ? "比司吉" : "月例悬赏"}</span>
+        <span className="na-castname">{lesson ? "比斯吉" : "月例悬赏"}</span>
       </div>
       <div className="na-ticket-body">
         <div className="na-place">
@@ -80,9 +99,36 @@ function LessonTicket({ app, index }) {
         </div>
         <Primary
           action="map-start"
-          onClick={() => (lesson ? app.start(lesson, { guide: app.props.guide !== false }) : app.go("tournament"))}
+          onClick={() => (lesson ? app.start(lesson, { guide: app.props.guide !== false }) : goTournament(app))}
         >
-          {lesson ? (done ? "再练一次" : "跟比司吉学习") : "前往擂台"}
+          {lesson ? (done ? "再练一次" : "跟比斯吉学习") : "前往擂台"}
+        </Primary>
+      </div>
+    </aside>
+  );
+}
+
+function LockedArenaTicket({ app }) {
+  const met = LADDER.filter((id) => app.state.profile.known?.includes(id)).length;
+  return (
+    <aside className="na-ticket na-paper na-locked-ticket" data-place="arena" data-locked="true">
+      <div className="na-ticket-art" style={{ backgroundImage: "url(" + stadium + ")" }}>
+        <div className="na-locked-art" aria-hidden="true">
+          <Glyph name="trophy" size={54} />
+          <b>等待旅途中的相遇</b>
+        </div>
+        <span className="na-tag">安多奇拔</span>
+        <span className="na-castname">尚未开放</span>
+      </div>
+      <div className="na-ticket-body">
+        <div className="na-place">
+          <Glyph name="arena" size={19} />
+          安多奇拔
+        </div>
+        <h2>等待旅途中的相遇</h2>
+        <p>已结识 {met} / {LADDER.length} 位擂主。回到商店推进岛屿旅途，遇见三位擂主后就能参赛。</p>
+        <Primary action="arena-wait" onClick={() => app.go("roster")}>
+          查看自由对练
         </Primary>
       </div>
     </aside>
@@ -116,13 +162,20 @@ export function Journey({ app }) {
         <Inbox app={app} />
         <div className="na-map">
           <img src={map} loading="eager" alt="从岩石荒地出发，途经玛莎多拉山道与石柱高地，前往安多奇拔的海岛路线" />
-          {places.map((g, i) => (
+          {places.map((g, i) => {
+            const arenaLocked = g.id === "arena" && !canEnterLadder(profile);
+            return (
             <button
               key={g.id}
-              className={"na-pin pin-" + i + (hasClean(profile, g.id) ? " clean" : "")}
+              className={
+                "na-pin pin-" + i +
+                (hasClean(profile, g.id) ? " clean" : "") +
+                (arenaLocked ? " locked" : "")
+              }
               data-pin={g.id}
+              data-locked={arenaLocked ? "true" : undefined}
               onClick={() => app.choose(i)}
-              aria-label={g.theme + " · " + g.name}
+              aria-label={arenaLocked ? g.theme + " · 等待旅途中的相遇" : g.theme + " · " + g.name}
               aria-pressed={selected === i}
             >
               <span>
@@ -130,17 +183,18 @@ export function Journey({ app }) {
                   <FinaleGlyph name="medal" size={21} />
                 ) : done.includes(g.id) ? (
                   <NenGlyph name="check" size={22} />
-                ) : i === 4 ? (
+                ) : g.id === "razor" ? (
                   <FinaleGlyph name="lighthouse" size={24} />
-                ) : i === 3 ? (
+                ) : g.id === "arena" ? (
                   <Glyph name="trophy" size={21} />
                 ) : (
                   i + 1
                 )}
               </span>
-              <strong>{i === 3 ? "安多奇拔 · 擂台" : g.name}</strong>
+              <strong>{g.id === "arena" ? "安多奇拔 · 擂台" : g.name}</strong>
             </button>
-          ))}
+            );
+          })}
         </div>
         <div className="na-map-foot">
           <span>
@@ -173,12 +227,13 @@ function Prize() {
     <div className="na-prize">
       <FinaleGlyph name="medal" size={32} />
       <span>
-        首次夺冠<b>暗域 · 管理员卡</b>
+        {ladderLength} 人连擂全胜<b>暗域 · 管理员卡</b>
       </span>
     </div>
   );
 }
 export function Tournament({ app }) {
+  if (!canEnterLadder(app.state.profile)) return <LockedTournament app={app} />;
   return (
     <section className="na-bracket na-paper">
       <div className="na-grand" style={{ backgroundImage: "url(" + stadium + ")" }}>
@@ -197,7 +252,7 @@ export function Tournament({ app }) {
         </div>
       </div>
       <div className="na-bracket-info">
-        <h2>一套咒语卡，连赢三人</h2>
+        <h2>一套咒语卡，连赢{ladderLength}人</h2>
         <p>击溃一人，出一张进攻牌就能晋级。失守时可以用防守牌挡下攻击，硬接两次就会出局。</p>
         <div className="na-brief-tools">
           <Prize />
@@ -215,10 +270,39 @@ export function Tournament({ app }) {
   );
 }
 
+function LockedTournament({ app }) {
+  return (
+    <section className="na-locked-bracket na-paper" data-page-lock="tournament">
+      <div className="na-locked-bracket-art" style={{ backgroundImage: "url(" + stadium + ")" }}>
+        <div className="na-locked-art">
+          <Glyph name="trophy" size={64} />
+          <b>等待旅途中的相遇</b>
+        </div>
+      </div>
+      <div className="na-bracket-info">
+        <div className="na-place">
+          <Glyph name="arena" size={21} />
+          安多奇拔 · 月例悬赏
+        </div>
+        <h1>擂台还在等你</h1>
+        <p>在商店推进岛屿旅途。等你遇见三位擂主，安多奇拔的擂台就会开放。</p>
+        <Primary action="tournament-locked" onClick={() => app.go("map")}>
+          回到修行地图
+        </Primary>
+        <button className="na-link" onClick={() => app.go("roster")}>
+          先练习念
+          <NenGlyph name="next" size={17} />
+        </button>
+      </div>
+    </section>
+  );
+}
+
 export function Roster({ app }) {
   const [filter, setFilter] = useState(-1);
   const profile = app.state.profile;
   const pool = unlocked(profile);
+  const lessonsDone = LESSONS.every((lesson) => profile.done.includes(lesson.id));
   const bands = new Set(pool.map((s) => s.band));
   return (
     <section className="na-roster">
@@ -241,10 +325,14 @@ export function Roster({ app }) {
         <div className="na-empty na-paper">
           <Face who={LESSONS[0]} frame={4} />
           <div>
-            <h2>先跟我练一场吧！</h2>
-            <p>通过第一课就能解锁三位对练对手。在连擂中遇见的新对手也会出现在这里。</p>
-            <Primary action="first-lesson" onClick={() => app.brief(LESSONS[0])}>
-              跟比司吉学念
+            <h2>{lessonsDone ? "旅途中等待新的相遇" : "先跟我练一场吧！"}</h2>
+            <p>
+              {profile.journey
+                ? "回商店拆包、照料秘宝，点旅途条出发。路上遇到的新对手会在这里等你。"
+                : "跟比斯吉练习念，完成每一课后会有新的对手加入。"}
+            </p>
+            <Primary action={lessonsDone ? "return-map" : "first-lesson"} onClick={() => (lessonsDone ? app.go("map") : app.brief(LESSONS[0]))}>
+              {lessonsDone ? "回到修行地图" : "跟比斯吉学念"}
             </Primary>
           </div>
         </div>
@@ -271,7 +359,7 @@ export function Roster({ app }) {
                   )
                 )}
                 <span>
-                  {s.boss ? COURT_MOVES.length : s.moves.length} 种招式 · {s.boss ? "三局" : s.need + " 体力"}
+                  {s.boss ? COURT_MOVES.length : s.moves.length} 招 · {s.boss ? "三局" : s.need + " 体力"}
                 </span>
               </button>
             ))}
@@ -284,7 +372,7 @@ export function Roster({ app }) {
         </button>
         <button className="na-link" onClick={() => app.go("map")}>
           <Glyph name="map" size={19} />
-          跟比司吉学念
+          {lessonsDone ? "修行地图" : "跟比斯吉学念"}
         </button>
       </footer>
     </section>
@@ -298,10 +386,10 @@ export function Brief({ app, stage }) {
     <section className="na-brief na-paper">
       <div className="na-brief-scene" style={{ backgroundImage: "url(" + (lesson ? canyon : stadium) + ")" }}>
         <span className="na-tag">
-          {lesson ? "比司吉 · 第 " + stage.code + " 课" : stage.moves.length + " 种招式"}
+          {lesson ? "比斯吉 · 第 " + stage.code + " 课" : stage.moves.length + " 种招式"}
         </span>
         {lesson === 1 ? (
-          <img className="na-meeting" src={meeting} alt="奇犽和小杰在旅途中遇见比司吉" />
+          <img className="na-meeting" src={meeting} alt="奇犽和小杰在旅途中遇见比斯吉" />
         ) : (
           <Face who={stage} frame={lesson ? 4 : 0} />
         )}
@@ -331,11 +419,12 @@ export function Brief({ app, stage }) {
         {!lesson && <Stakes stage={stage} />}
         <p className="na-rules">
           {lesson
-            ? "先跟着比司吉试一遍，再看她的动作独立应对。"
+            ? "先跟着比斯吉试一遍，再看她的动作独立应对。"
             : "看招后有 " +
               stage.read / 1000 +
               " 秒起手。正确应对造成 1 点基础伤害，击溃后出一张牌。率先进攻两次即胜。"}
         </p>
+        {lesson && <p className="na-training-reward">首胜能收录本课卡页、解锁借用装备。失败也能重练，不扣卡牌。</p>}
         {!lesson && <GearButton app={app} />}
         <Primary action="begin" onClick={() => app.start(stage, { guide: Boolean(guide) })}>
           {guide ? "开始教学" : lesson ? "开始考验" : "开始对练"}
@@ -355,7 +444,8 @@ export function Brief({ app, stage }) {
 }
 
 export function Expressions({ app }) {
-  const pool = [LESSONS[0], ...unlocked(app.state.profile)];
+  const profile = app.state.profile;
+  const pool = [LESSONS[0], ...unlocked(profile)];
   const [who, setWho] = useState(pool.find((s) => s.id === app.props.stageId) || pool[0]);
   return (
     <section className="na-gallery">
@@ -462,16 +552,22 @@ export function Results({ app }) {
   const [review, setReview] = useState(false);
   const trial = app.trial;
   const { stage, won, mode, stats } = trial;
+  const profile = app.state.profile;
+  const beforeProfile = app.before || profile;
   const loot = new Map();
   for (const id of trial.loot) {
     if (!PRIZES.includes(id)) loot.set(id, (loot.get(id) || 0) + 1);
   }
   const boss = mode === "boss";
-  const firstInvitation = won && mode === "ladder" && !app.before.done.includes("arena");
-  const firstFinish = collected(app.state.profile) && !collected(app.before);
-  const firstBoss = won && boss && !app.before.done.includes("razor");
+  const firstInvitation = won && mode === "ladder" && !beforeProfile.done.includes("arena");
+  const firstFinish = collected(profile) && !collected(beforeProfile);
+  const firstBoss = won && boss && !beforeProfile.done.includes("razor");
   const lesson = mode === "lesson";
   const ladder = mode === "ladder";
+  const ladderReady = canEnterLadder(profile);
+  const visibleMedals = bossMedals(profile);
+  const beforeMedals = new Map(bossMedals(beforeProfile).map((medal) => [medal.id, medal]));
+  const newMedals = visibleMedals.filter((medal) => medal.earned && !beforeMedals.get(medal.id)?.earned);
   const title = won ? (boss ? "赢下最后一球" : lesson ? "通过考验" : ladder ? "擂台冠军" : "对练获胜") : "惜败";
   const next = lesson ? LESSONS[stage.lesson] : null;
   const cta = firstFinish
@@ -483,7 +579,9 @@ export function Results({ app }) {
         : won && lesson
           ? next
             ? "下一课 · " + next.sub
-            : "去安多奇拔打擂"
+            : ladderReady
+              ? "前往三人连擂"
+              : "回到修行地图"
           : "再来一次";
   const proceed = () =>
     firstFinish
@@ -495,7 +593,9 @@ export function Results({ app }) {
           : won && lesson
             ? next
               ? app.brief(next)
-              : app.go("tournament")
+              : ladderReady
+                ? app.go("tournament")
+                : app.go("map")
             : app.restart();
   return (
     <section className="na-result na-paper">
@@ -516,7 +616,7 @@ export function Results({ app }) {
             <FinaleGlyph name="spark" size={35} />
           </div>
         ) : lesson && won ? (
-          <img className="na-meeting" src={meeting} alt="小杰、奇犽和比司吉围着卡册庆祝" />
+          <img className="na-meeting" src={meeting} alt="小杰、奇犽和比斯吉围着卡册庆祝" />
         ) : (
           <Face who={stage} frame={won ? (boss ? 4 : 7) : 4} />
         )}
@@ -526,7 +626,9 @@ export function Results({ app }) {
         <h1>{title}</h1>
         <p>
           {!won
-            ? "这次硬接了两次攻击。对手会留在地图上，休息好了再来。"
+            ? lesson
+              ? LESSONS.length + " 课修行可以反复练习；这次的失误不会扣除卡牌，也不会退回已解锁的内容。"
+              : "这次硬接了两次攻击。对手会留在地图上，休息好了再来。"
             : lesson
               ? [
                   "很好！下一次，别只相信自己的眼睛。",
@@ -536,7 +638,7 @@ export function Results({ app }) {
               : ladder
                 ? firstInvitation
                   ? "欢呼声渐渐散去。奖杯下面，压着一封寄给冠军的信。"
-                  : "三擂全胜！你的名字又一次留在了安多奇拔。"
+                  : ladderLength + " 擂全胜！你的名字又一次留在了安多奇拔。"
                 : boss
                   ? firstBoss
                     ? "「好球！这张管理员卡归你了。下次来岛上玩，记得再来找我。」"
@@ -559,6 +661,7 @@ export function Results({ app }) {
           ))}
         </div>
         <Rewards app={app} />
+        {newMedals.length > 0 && <BossMedalCelebration medals={newMedals} />}
         <Outcome app={app} />
         {loot.size > 0 && !firstInvitation && !firstFinish && !firstBoss && (
           <div className="na-winnings" aria-label="本局收获">

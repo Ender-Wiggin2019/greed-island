@@ -1,6 +1,6 @@
 import { invitations, mergedInvites } from "./catchup.js";
 import { journal, mergeJournal, recordOuting } from "./achievements.js";
-import { GUIDES, COURT, RIVALS, LESSONS, LADDER, RAZOR } from "./roster.js";
+import { GUIDES, COURT, RIVALS, ALBUM_RIVALS, LESSONS, LADDER, RAZOR } from "./roster.js";
 
 export const PROGRESS = "gi.nen.arena.v2";
 const LEGACY = "gi.nen.arena.v1";
@@ -35,10 +35,15 @@ const gate = {
   sub: "range",
   boss: "range",
   tsezguerra: "range",
+  chrollo: "range",
 };
+// Book! discovers opponents in story encounters. The standalone practice
+// build has no journey engine and keeps its original lesson-based progression.
+export const canEnterLadder = (p) =>
+  !p.journey || p.done.includes("arena") || LADDER.every((id) => p.known?.includes(id));
 export function unlocked(p) {
   const foes = RIVALS.filter(
-    (s) => p.known?.includes(s.id) || p.done.includes(gate[s.id]) || LADDER.slice(0, p.seen).includes(s.id),
+    (s) => p.known?.includes(s.id) || (!p.journey && p.done.includes(gate[s.id])) || LADDER.slice(0, p.seen).includes(s.id),
   );
   return p.done.includes("razor") ? [...foes, RAZOR] : foes;
 }
@@ -62,6 +67,14 @@ export function normalize(raw) {
       ? Math.max(0, Math.min(LADDER.length, source.seen))
       : 0;
   const profile = { done, seen, wins: [], gear: null, ...invitations(source, done) };
+  if (source.journey === true) profile.journey = true;
+  if (source.legacySeal === true) profile.legacySeal = true;
+  if (profile.journey && !canEnterLadder(profile)) {
+    for (const key of ["invites", "read"]) {
+      if (profile[key]) profile[key] = profile[key].filter((id) => id !== "arena");
+      if (!profile[key]?.length) delete profile[key];
+    }
+  }
   if (Number.isInteger(source.firstDigit) && source.firstDigit >= 0 && source.firstDigit <= 9)
     profile.firstDigit = source.firstDigit;
   const claimed = Array.isArray(source.wins) ? source.wins : [];
@@ -89,6 +102,8 @@ export function loadProfile(persist) {
 export function mergeProfiles(stored, incoming) {
   return normalize({
     ...mergedInvites(stored, incoming),
+    journey: stored.journey || incoming.journey,
+    legacySeal: stored.legacySeal || incoming.legacySeal,
     ...mergeJournal(stored, incoming),
     done: [...stored.done, ...incoming.done],
     wins: [...stored.wins, ...incoming.wins],
@@ -108,7 +123,8 @@ export function saveProfile(persist, profile) {
 }
 export function settle(profile, trial) {
   const { mode, won, wins, stage } = trial;
-  if (mode !== "ladder" && !allowed(profile, stage)) return profile;
+  if (mode === "ladder" ? !canEnterLadder(profile) : !allowed(profile, stage)) return profile;
+  if (mode === "lesson" && !won) return profile;
   const recorded = recordOuting(profile, trial);
   if (mode === "ladder") {
     // Victory over each fighter is retained even if a later challenger wins.
@@ -128,7 +144,7 @@ export function prizes(p) {
   return [
     ...(p.done.includes("arena") ? [GM.champion] : []),
     ...(LESSONS.every((s) => p.done.includes(s.id)) ? [GM.apprentice] : []),
-    ...(RIVALS.every((s) => p.wins.includes(s.id)) ? [GM.master] : []),
+    ...(ALBUM_RIVALS.every((s) => p.wins.includes(s.id)) ? [GM.master] : []),
     ...(p.done.includes("razor") ? [GM.final] : []),
   ];
 }
@@ -148,7 +164,7 @@ export function folios(cards) {
       kind: "道具",
       cards: items.slice(i * 9, i * 9 + 9),
     })),
-    ...RIVALS.map((s, i) => ({
+    ...ALBUM_RIVALS.map((s, i) => ({
       id: s.id,
       title: s.name,
       kind: i < 10 ? "指定" : "咒语",

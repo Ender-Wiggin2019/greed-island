@@ -124,7 +124,7 @@ export class Trial {
       if (attack) this.wins++;
     } else if (id === "hard") {
       this.damage++;
-      lost = this.loot.pop() || null;
+      if (this.mode !== "lesson") lost = this.loot.pop() || null;
     }
     this.won = this.wins === this.goal;
     this.done = this.won || this.damage >= 2;

@@ -7,6 +7,7 @@ import {
   GM,
   PRIZES,
   allowed,
+  canEnterLadder,
   collected,
   folios,
   gearFor,
@@ -19,12 +20,12 @@ import {
   settle,
   unlocked,
 } from "../experiments/nen-arena/progress.js";
-import { GUIDES, LADDER, LESSONS, RAZOR, RIVALS } from "../experiments/nen-arena/roster.js";
+import { ALBUM_RIVALS, GUIDES, LADDER, LESSONS, RAZOR, RIVALS } from "../experiments/nen-arena/roster.js";
 
 const CARDS = JSON.parse(readFileSync(new URL("../data/cards.json", import.meta.url), "utf8"));
 const EMPTY = { done: [], seen: 0, wins: [], gear: null };
 const lessonIds = LESSONS.map((stage) => stage.id);
-const rivalIds = RIVALS.map((stage) => stage.id);
+const rivalIds = ALBUM_RIVALS.map((stage) => stage.id);
 
 test("normalizes legacy arrays and rejects malformed progress claims", () => {
   assert.deepEqual(normalize(["basics", "arena", "razor"]), {
@@ -66,6 +67,16 @@ test("story gates start empty, reject direct boss claims, and open Razor after t
   assert.deepEqual(bossWon.done, [...lessonIds, "arena", "razor"]);
 });
 
+test("hosted ladder access requires all three encounter discoveries", () => {
+  const beforeMeetings = normalize({ done: lessonIds, journey: true, known: ["collector"] });
+  assert.equal(canEnterLadder(beforeMeetings), false);
+  assert.equal(allowed(beforeMeetings, RIVALS.find((stage) => stage.id === "hisoka")), false);
+
+  const afterMeetings = normalize({ done: lessonIds, journey: true, known: LADDER });
+  assert.equal(canEnterLadder(afterMeetings), true);
+  assert.equal(allowed(afterMeetings, RIVALS.find((stage) => stage.id === "hisoka")), true);
+});
+
 test("spar victories never award the arena crown", () => {
   let profile = normalize({ done: lessonIds, seen: LADDER.length });
   for (const stage of RIVALS) {
@@ -73,7 +84,7 @@ test("spar victories never award the arena crown", () => {
   }
 
   assert.deepEqual(profile.done, lessonIds);
-  assert.deepEqual(profile.wins, rivalIds);
+  assert.deepEqual(profile.wins, RIVALS.map((stage) => stage.id));
   assert.equal(profile.done.includes("arena"), false);
   assert.equal(prizes(profile).includes(GM.champion), false);
   assert.equal(prizes(profile).includes(GM.apprentice), true);
@@ -143,6 +154,9 @@ test("folios partition the canonical 166 regular cards into 15 pages", () => {
     pages.map((page) => page.id),
     [...lessonIds, ...rivalIds],
   );
+  assert.equal(RIVALS.length, 13);
+  assert.equal(ALBUM_RIVALS.length, 12);
+  assert.equal(pages.some((page) => page.id === "chrollo"), false);
 });
 
 test("all folios and all four derived prizes complete in either input order and remain idempotent", () => {
@@ -180,6 +194,36 @@ test("replaying the same simulated reward settlement does not duplicate progress
   assert.equal(pageCount(spar, folios(CARDS)), 9 + 10);
 });
 
+test("each 比斯吉 lesson ignores a loss and keeps its first-win reward one-time", () => {
+  for (const stage of LESSONS) {
+    const before = normalize();
+    const failed = settle(before, {
+      mode: "lesson",
+      stage,
+      won: false,
+      done: true,
+      damage: 2,
+      history: [{ lost: "003" }],
+      loot: ["003"],
+    });
+    assert.deepEqual(failed, before);
+
+    const outing = {
+      mode: "lesson",
+      stage,
+      won: true,
+      done: true,
+      damage: 0,
+      history: [],
+      loot: ["003"],
+    };
+    const won = settle(before, outing);
+    assert.ok(won.done.includes(stage.id));
+    assert.deepEqual(won.finds, ["003"]);
+    assert.deepEqual(settle(won, outing), won);
+  }
+});
+
 test("two saved tabs keep earlier wins, the first visible zero and the selected equipment", () => {
   const first = normalize({ done: ["sight", "basics"], wins: ["rookie"], firstDigit: 0, gear: "090" });
   const second = normalize({ done: ["range", "arena"], wins: ["bara"], gear: "083", firstDigit: 7 });
@@ -196,19 +240,19 @@ test("two saved tabs keep earlier wins, the first visible zero and the selected 
 });
 
 test("ordinary characters become available by lesson, and the champion alone cannot spar with Razor", () => {
-  const expected = [3, 4, 10];
+  const expected = [3, 4, 11];
   let p = normalize();
   for (const [i, stage] of LESSONS.entries()) {
     p = settle(p, { stage, mode: "lesson", won: true });
     assert.equal(unlocked(p).length, expected[i]);
   }
   p = settle(p, { mode: "ladder", stage: RIVALS.at(-1), wins: 3, won: true });
-  assert.equal(unlocked(p).length, 12);
+  assert.equal(unlocked(p).length, 13);
   assert.equal(unlocked(p).includes(RAZOR), false);
   assert.ok(allowed(p, RAZOR));
   const loss = settle(p, { mode: "boss", stage: RAZOR, won: false });
   assert.equal(unlocked(loss).includes(RAZOR), false);
   const final = settle(loss, { mode: "boss", stage: RAZOR, won: true });
-  assert.equal(unlocked(final).length, 13);
+  assert.equal(unlocked(final).length, 14);
   assert.equal(unlocked(final).at(-1), RAZOR);
 });

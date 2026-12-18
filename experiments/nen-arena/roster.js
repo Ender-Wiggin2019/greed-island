@@ -46,7 +46,7 @@ const crush = brace("蓄力重拳！"),
 const lessons = [
   {
     id: "basics",
-    name: "比司吉",
+    name: "比斯吉",
     face: "bisky",
     title: "岩石荒地的相遇",
     sub: "攻守与脱身",
@@ -66,7 +66,7 @@ const lessons = [
   },
   {
     id: "sight",
-    name: "比司吉",
+    name: "比斯吉",
     face: "bisky",
     title: "指尖的数字",
     sub: "练与凝",
@@ -85,7 +85,7 @@ const lessons = [
   },
   {
     id: "range",
-    name: "比司吉",
+    name: "比斯吉",
     face: "bisky",
     title: "攻防的次序",
     sub: "坚与圆",
@@ -317,6 +317,30 @@ const foes = [
     ],
     [0, 1, 2, 3, 4, 5],
   ],
+  [
+    "chrollo",
+    "团长",
+    "盗贼的极意",
+    "我只是翻了一页。你刚才盯着的是书，还是另一只手？",
+    81,
+    [
+      see("盗贼的极意 · 隐去的书页", "cards"),
+      block("袖中短刀", "cards"),
+      gone("翻页 · 身影消失"),
+      brace("密室游鱼 · 夹击", "smash"),
+      strike("合上书的空隙"),
+      weak("虚弱 · 书签松脱"),
+      see("走廊里的假人", "double"),
+      burst("气息不稳"),
+      block("书脊撞击", "glove"),
+      flee("追查你的气"),
+      brace("双重夹击"),
+      gone("潜入人群"),
+      strike("换手翻页"),
+      see("书签的隐记"),
+    ],
+    [0, 1, 2, 3, 4, 5],
+  ],
 ];
 export const RIVALS = foes.map(([id, name, title, line, bpm, moves, order], i) => ({
   id,
@@ -330,7 +354,7 @@ export const RIVALS = foes.map(([id, name, title, line, bpm, moves, order], i) =
   place: i < 3 ? "岩石荒地" : i < 7 ? "玛莎多拉山道" : "安多奇拔",
   read: i < 3 ? 3100 : i < 7 ? 2950 : i < 11 ? 2800 : 2700,
   combo: i < 7 ? 970 : i < 10 ? 880 : i === 10 ? 850 : 780,
-  need: [4, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10][i],
+  need: [4, 4, 4, 5, 5, 6, 6, 7, 7, 8, 9, 10, 10][i],
   limit: i < 3 ? 4 : i < 7 ? 3 : 2,
   three: i < 3,
   band: i < 3 ? 0 : i < 7 ? 1 : 2,
@@ -343,6 +367,8 @@ export const RIVALS = foes.map(([id, name, title, line, bpm, moves, order], i) =
           ? ["steal", "break", "rob"]
           : ["steal", "rob", "steal"],
 }));
+// The guest has a separate medal. Keep every existing album page and GM unlock stable.
+export const ALBUM_RIVALS = RIVALS.filter((stage) => stage.id !== "chrollo");
 export const ALL = [...LESSONS, ...RIVALS];
 export const byId = (id) => (id === "razor" ? RAZOR : ALL.find((s) => s.id === id) || LESSONS[0]);
 export const LADDER = ["pickpocket", "hisoka", "genthru"];

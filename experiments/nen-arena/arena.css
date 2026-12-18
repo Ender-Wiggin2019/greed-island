@@ -170,6 +170,10 @@
   color: var(--ink-900);
   box-shadow: var(--pop-1);
 }
+.na-nav nav button:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
 .na-content {
   flex: 1;
   display: flex;
@@ -385,6 +389,23 @@
   filter: drop-shadow(0 3px var(--ink-900));
   animation: na-bob 1.05s ease-in-out infinite alternate;
 }
+.na .na-pin.locked {
+  background: var(--paper-2);
+  color: var(--ink-700);
+  border-style: dashed;
+  opacity: 0.86;
+}
+.na .na-pin.locked > span {
+  background: var(--panel-hi);
+  color: var(--on-night-2);
+}
+.na .na-pin.locked[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow:
+    0 0 0 3px var(--cream),
+    0 6px 0 3px var(--ink-900);
+}
 @keyframes na-bob {
   to {
     transform: translateY(-6px);
@@ -453,6 +474,47 @@
   height: min(78%, 18vw);
   transform: rotate(4deg);
   border-radius: 23%;
+}
+.na-locked-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: min(72%, 230px);
+  padding: 18px 20px;
+  color: var(--paper);
+  background: var(--night-950);
+  border: 2px dashed var(--sun-hi);
+  border-radius: var(--r-lg);
+  text-align: center;
+}
+.na-locked-art b {
+  font: 400 clamp(21px, 2vw, 29px) / 1.16 var(--title);
+  color: var(--sun-hi);
+}
+.na-locked-ticket .na-ticket-art {
+  min-height: 212px;
+}
+.na-locked-ticket .na-castname {
+  background: var(--paper-2);
+  color: var(--ink-700);
+}
+.na-locked-bracket {
+  width: min(100%, 850px);
+  display: grid;
+  grid-template-columns: 46% 54%;
+  min-height: min(460px, 63vh);
+}
+.na-locked-bracket-art {
+  display: grid;
+  place-items: center;
+  position: relative;
+  min-height: 260px;
+  padding: 30px 20px;
+  background-size: cover;
+  background-position: center;
+  border-right: var(--frame);
 }
 .na-ticket-body,
 .na-brief-info,
@@ -763,6 +825,15 @@
 }
 .na .na-brief-info .na-rules {
   font-size: 14px;
+}
+.na .na-training-reward {
+  width: 100%;
+  padding: 8px 10px;
+  border-left: 3px solid var(--sea-deep);
+  background: var(--sea-hi);
+  color: var(--ink-700);
+  font-size: 13px;
+  line-height: 1.45;
 }
 .na-bracket {
   grid-template-columns: 58% 42%;
@@ -1236,6 +1307,7 @@
   }
   .na-brief,
   .na-bracket,
+  .na-locked-bracket,
   .na-result {
     grid-template-columns: minmax(0, 1fr);
     min-height: auto;
@@ -1299,6 +1371,17 @@
     flex-direction: column;
     gap: 30px;
     padding: 24px 8px;
+  }
+  .na-locked-bracket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .na-locked-bracket-art {
+    min-height: 190px;
+    border: 0;
+    border-bottom: var(--frame);
+  }
+  .na-locked-bracket .na-bracket-info {
+    align-items: stretch;
   }
   .na-event h1 {
     font-size: 56px;

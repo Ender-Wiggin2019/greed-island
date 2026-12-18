@@ -12,6 +12,8 @@ import {
   triggerJourneyEvent,
 } from "./event-engine.ts";
 
+const BISKY_STORY = "story_bisky_trial";
+
 test("advanceEventProgress accumulates packs/widgets/level-ups/hatches/move_spells with up to 2 overflow layers and supports 101 Detailed Map", () => {
   const state = { eventGauge: createEmptyEventGauge() };
 
@@ -59,8 +61,8 @@ test("journey thresholds grow with completed trips and keep banked departures", 
   assert.equal(state.eventGauge.current, 80);
 });
 
-test("11 Main Story Chapters fire in progression order (incl. early-mid RPS, endgame Dodgeball & Limeiro Quiz) with ZERO stray luck & weighted Ch.7 counter", () => {
-  assert.equal(MAIN_STORY_EVENTS.length, 11);
+test("12 Main Story milestones fire in progression order (including the free Bisky intro, early-mid RPS, endgame Dodgeball & Limeiro Quiz) with ZERO stray luck & weighted Ch.7 counter", () => {
+  assert.equal(MAIN_STORY_EVENTS.length, 12);
   const state = {
     eventGauge: { ...createEmptyEventGauge(), current: 100, ready: true },
     unlockedPacks: ["relic"],
@@ -99,12 +101,41 @@ test("11 Main Story Chapters fire in progression order (incl. early-mid RPS, end
   assert.deepEqual(ch2.freePacks, {});
   assert.equal(ch2.coinsDelta, 30);
 
+  // The new Bisky milestone is the next story after the spell-shop chapter.
+  // Interactive presentation must not consume the departure or force a fight;
+  // the story is marked complete only after the UI choice is resolved.
+  state.eventGauge.current = 100;
+  state.eventGauge.ready = true;
+  const intro = triggerJourneyEvent(state, {
+    facts: { uniqueOwned: 10, paidPacksCount: 8, widgetActions: 2, eventsDone: 1 },
+    collection: {},
+    spellsUsed: {},
+    interactive: true,
+    random: () => 0.5,
+  });
+  assert.equal(intro.kind, "main_story");
+  assert.equal(intro.storyId, BISKY_STORY);
+  assert.equal(intro.interactiveStory, true);
+  assert.equal(intro.coinsDelta, 0);
+  assert.equal(intro.battle, undefined);
+  assert.equal(state.eventGauge.completedMainStoryIds.includes(BISKY_STORY), false);
+  state.eventGauge.completedMainStoryIds.push(BISKY_STORY);
+
   // Before Chapter 6 completes, opening packs NEVER prematurely increments Ch.7 counter
   incrementStoryPackCounter(state, 4);
   assert.equal(state.storyPackCounter, 0);
 
   // Once Chapters 1..6 + early-mid Antokiba RPS are done, Ch.7 requires 30 weighted pack points AFTER Ch.6 (e.g., 3x rare weight 9 + 3)!
-  state.eventGauge.completedMainStoryIds = MAIN_STORY_EVENTS.slice(0, 7).map((m) => m.id);
+  state.eventGauge.completedMainStoryIds = [
+    "story_02_wilds_forest",
+    "story_03_spell_shop",
+    BISKY_STORY,
+    "story_04_dorias_dice",
+    "story_05_binder_page_4",
+    "story_antokiba_rps",
+    "story_06_specified_vault",
+    "story_07_rare_auction",
+  ];
   state.eventGauge.current = 100;
   state.eventGauge.ready = true;
   for (let i = 0; i < 3; i += 1) incrementStoryPackCounter(state, 9);
@@ -192,7 +223,7 @@ test("024 如果电视 previews event nature (fortune/negative/duel) and allows 
   assert.ok(confirmed.coinsDelta >= 40);
 });
 
-test("first spell pack spotlight triggers 《河滩上的傲慢集卡客》 tutorial duel; 0-spell tier 2 converts duel into spell supply", () => {
+test("first spell pack spotlight queues a peaceful collector meeting after Bisky; 0-spell tier 2 still converts duel rolls into spell supply", () => {
   const state1 = {
     eventGauge: createEmptyEventGauge(),
     firstSpellPackOpened: true,
@@ -202,14 +233,30 @@ test("first spell pack spotlight triggers 《河滩上的傲慢集卡客》 tuto
   primeEventSpotlight(state1);
   assert.equal(state1.eventGauge.spotlightActive, true);
 
-  const tutorial = triggerJourneyEvent(state1, {
+  const intro = triggerJourneyEvent(state1, {
     facts: { uniqueOwned: 7, paidPacksCount: 4, ownedCardIds: new Set(["022"]) },
     collection: { "1015|normal": 1, "1021|normal": 1, "1003|normal": 1 },
     spellsUsed: {},
+    interactive: true,
   });
-  assert.equal(tutorial.kind, "tutorial_duel");
-  assert.equal(tutorial.battle?.npcName, "河滩上的傲慢集卡客");
-  assert.equal(state1.firstSpellDuelCompleted, true);
+  assert.equal(intro.kind, "main_story");
+  assert.equal(intro.storyId, BISKY_STORY);
+  assert.equal(intro.interactiveStory, true);
+  assert.equal(intro.battle, undefined);
+  assert.equal(state1.firstSpellDuelCompleted, false);
+  assert.equal(state1.eventGauge.spotlightActive, true, "the free intro leaves first-pack spotlight progress untouched");
+
+  state1.eventGauge.completedMainStoryIds = [BISKY_STORY];
+  const meeting = triggerJourneyEvent(state1, {
+    facts: { uniqueOwned: 7, paidPacksCount: 4, ownedCardIds: new Set(["022"]) },
+    collection: { "1015|normal": 1, "1021|normal": 1, "1003|normal": 1 },
+    spellsUsed: {},
+    interactive: true,
+  });
+  assert.equal(meeting.kind, "interactive_event");
+  assert.equal(meeting.meetingId, "collector");
+  assert.equal(meeting.battle, undefined, "the collector encounter is story-only until arena/accept");
+  assert.equal(state1.firstSpellDuelCompleted, false, "the collector remains unresolved until its choices are answered");
   assert.equal(state1.eventGauge.spotlightActive, false);
 
   // Tier 2 0-spell hard gate: roll >= 0.80 lands in duel slot and automatically converts into spell_supply!
@@ -327,7 +374,16 @@ test("024 previews and rerolls cannot advance chapter 7 or grant a catch-up duri
   const state = {
     deck: ["024"], stats: { eventsDone: 45 }, pendingEventPreview: null,
     eventGauge: { ...createEmptyEventGauge(), waitingSince: 0, max: 220, current: 220, ready: true,
-      completedMainStoryIds: MAIN_STORY_EVENTS.slice(0, 7).map(s => s.id), chapter7Journeys: 5 },
+      completedMainStoryIds: [
+        "story_02_wilds_forest",
+        "story_03_spell_shop",
+        BISKY_STORY,
+        "story_04_dorias_dice",
+        "story_05_binder_page_4",
+        "story_antokiba_rps",
+        "story_06_specified_vault",
+        "story_07_rare_auction",
+      ], chapter7Journeys: 5 },
   };
   const options = { facts: { eventsDone: 45, uniqueOwned: 40, paidPacksCount: 30 }, random: () => 0.1 };
   assert.equal(triggerJourneyEvent(state, options).kind, "tv_preview");
@@ -338,7 +394,7 @@ test("024 previews and rerolls cannot advance chapter 7 or grant a catch-up duri
   assert.equal(confirmed.gauge.nextMainStoryId, "story_09_specified_trio");
 });
 
-test("Veteran save compatibility: old chapters never replay while key early-mid RPS and endgame Dodgeball main stories always trigger", () => {
+test("Veteran save compatibility: the Bisky intro is already backfilled, then key early-mid RPS and endgame milestones trigger", () => {
   const OLD_8_CHAPTERS = [
     "story_02_wilds_forest",
     "story_03_spell_shop",
@@ -356,7 +412,7 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
       ...createEmptyEventGauge(),
       current: 100,
       ready: true,
-      completedMainStoryIds: OLD_8_CHAPTERS.slice(0, 5),
+      completedMainStoryIds: [...OLD_8_CHAPTERS.slice(0, 5), BISKY_STORY],
     },
     unlockedPacks: ["relic", "spell", "dorias", "pure_slot"],
   };
@@ -378,7 +434,7 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
       ...createEmptyEventGauge(),
       current: 100,
       ready: true,
-      completedMainStoryIds: [...OLD_8_CHAPTERS],
+      completedMainStoryIds: [...OLD_8_CHAPTERS, BISKY_STORY],
     },
     unlockedPacks: ["relic", "spell", "dorias", "pure_slot", "rare", "slot_trio", "full_art", "stereo_art"],
     islandMap: undefined as unknown,
@@ -419,8 +475,8 @@ test("Veteran save compatibility: old chapters never replay while key early-mid 
   assert.equal(trip3.kind, "main_story");
   assert.equal(trip3.storyId, "story_limeiro_quiz");
   assert.equal((vetSave.islandMap as { unlockedSites?: string[] })?.unlockedSites?.includes("limeiro_quiz"), true);
-  assert.equal(trip3.gauge.nextMainStoryId, null, "all 11 main stories complete; no old chapters replay");
-  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 11);
+  assert.equal(trip3.gauge.nextMainStoryId, null, "all 12 main stories complete; no old chapters replay");
+  assert.equal(vetSave.eventGauge.completedMainStoryIds.length, 12);
 });
 
 test("already-unlocked map sites reconcile queued main-story milestones without blocking later stories", () => {
@@ -433,6 +489,7 @@ test("already-unlocked map sites reconcile queued main-story milestones without 
       "story_03_spell_shop",
       "story_04_dorias_dice",
       "story_05_binder_page_4",
+      BISKY_STORY,
     ],
   };
   const facts = {

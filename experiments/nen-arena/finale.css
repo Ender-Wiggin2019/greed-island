@@ -229,6 +229,19 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+.na .na-first-win-reward {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sea-hi);
+  color: var(--ink-900);
+  font-size: 14px;
+  font-weight: 800;
+}
 .na .na-rewards .na-new-page,
 .na .na-issue,
 .na .na-last-achievement {
@@ -277,6 +290,131 @@
   font-weight: 700;
   color: var(--ink-700);
   margin-bottom: 3px;
+}
+.na .na-boss-medals {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--on-night-line-2);
+}
+.na .na-boss-medals-head {
+  color: var(--cream);
+  font-size: 13px;
+}
+.na .na-boss-medals-head h2 {
+  font-size: 20px;
+}
+.na .na-boss-medals-head span {
+  color: var(--on-night-2);
+  font-size: 12px;
+}
+.na .na-boss-medal {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 2px solid var(--on-night-line-2);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--cream);
+  text-align: left;
+}
+.na .na-boss-medal.in-progress {
+  background: var(--panel-hi);
+  border-style: dashed;
+}
+.na .na-boss-medal.earned {
+  background: var(--sun-hi);
+  border-color: var(--ink-900);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-boss-medal.celebration {
+  animation: na-medal-pop 0.45s var(--ease-pop) both;
+}
+.na .na-boss-medal > .na-face,
+.na .na-boss-medal-mark {
+  display: grid;
+  place-items: center;
+  width: 45px;
+  height: 45px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--night-700);
+}
+.na .na-boss-medal > .na-face > i {
+  width: 100%;
+  height: 100%;
+}
+.na .na-boss-medal-mark {
+  color: var(--sun-hi);
+  border-style: dashed;
+}
+.na .na-boss-medal-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+.na .na-boss-medal-copy small,
+.na .na-boss-medal-copy em {
+  display: block;
+  font-size: 11px;
+  line-height: 1.35;
+  font-style: normal;
+  color: var(--on-night-2);
+}
+.na .na-boss-medal.earned .na-boss-medal-copy small,
+.na .na-boss-medal.earned .na-boss-medal-copy em {
+  color: var(--ink-700);
+}
+.na .na-boss-medal-copy b {
+  font: 400 17px/1.2 var(--title);
+  text-wrap: balance;
+}
+.na .na-boss-medal > svg {
+  color: var(--sun-deep);
+}
+.na .na-boss-celebration {
+  display: grid;
+  gap: 7px;
+  width: 100%;
+  padding: 10px;
+  border: 2px solid var(--ink-900);
+  border-radius: var(--r-md);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.na .na-boss-celebration-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.na .na-boss-celebration .na-boss-medal {
+  border-color: var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+}
+.na .na-boss-celebration .na-boss-medal-copy small,
+.na .na-boss-celebration .na-boss-medal-copy em {
+  color: var(--ink-700);
+}
+@keyframes na-medal-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .na .na-showcard {
   display: flex;
@@ -871,6 +1009,23 @@
   }
   .na .na-rewards .na-medal em {
     font-size: 12px;
+  }
+  .na .na-boss-medal {
+    gap: 7px;
+    padding: 7px;
+  }
+  .na .na-boss-medal > .na-face,
+  .na .na-boss-medal-mark {
+    width: 39px;
+    height: 39px;
+    border-radius: 9px;
+  }
+  .na .na-boss-medal-copy b {
+    font-size: 16px;
+  }
+  .na .na-boss-medal-copy small,
+  .na .na-boss-medal-copy em {
+    font-size: 10px;
   }
 }
 @media (max-width: 430px) {

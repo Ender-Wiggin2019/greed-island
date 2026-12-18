@@ -705,8 +705,24 @@ export default function SpellDock({
         )}
       </header>
 
-      {/* An active duel / event is resumed from the journey strip at the top
-          of the shop (EventProgressBar), not duplicated here. */}
+      {battle && onResume && (
+        <div className="sd-resume gi-paper">
+          <span className="sd-resume-icon" aria-hidden="true"><SpellGroupGlyph group="start" size={24} /></span>
+          <span className="sd-resume-copy">
+            <b>{t("对决尚未结束")}</b>
+            <small>{tx(battle.name || battle.npcName || "")}</small>
+          </span>
+          <button
+            type="button"
+            className="gi-btn gi-btn--sm"
+            data-testid="spell-resume-duel"
+            disabled={busy}
+            onClick={() => { playClick(); onResume(); }}
+          >
+            {t("继续对决")}
+          </button>
+        </div>
+      )}
       <div className="sd-body">
         <div className="sd-spells">
           {spells.length === 0 ? (
@@ -733,7 +749,7 @@ export default function SpellDock({
                 <div className="sd-group">
                   <span className="sd-group-label">
                     {t("发起对决 · 奇遇")}
-                    {startLocked && <em>{t("先结束眼前的旅途")}</em>}
+                    {startLocked && <em>{t(battle ? "对决进行中" : "先结束眼前的旅途")}</em>}
                   </span>
                   <div className="sd-row">
                     {starts.map((s) => (

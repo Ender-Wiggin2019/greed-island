@@ -516,7 +516,7 @@ function Pocket({ app, r }) {
         <div>
           <small>{r.stage.name} 发动咒语</small>
           <b>{card(id).name}</b>
-          <span>硬接将{trial.loot.length ? "失去一张卡，" : ""}承受一次攻击</span>
+          <span>{trial.mode === "lesson" ? "教学借牌，硬接也不会丢卡" : trial.loot.length ? "硬接将失去一张卡，承受一次攻击" : "硬接将承受一次攻击"}</span>
         </div>
       </div>
     );
@@ -600,7 +600,7 @@ function Pause({ app, r, trial }) {
         </div>
       )}
       <Reference stage={r.stage} />
-      <p>正确应对造成 1 点基础伤害，击溃对手后出一张进攻牌。自己的防线耗尽，选一张防守牌或硬接。硬接两次出局。</p>
+      <p>正确应对造成 1 点基础伤害，击溃对手后出一张进攻牌。失守时可防守或硬接。{trial.mode === "lesson" ? "教学可以反复练习，失手不扣牌、不留败绩。" : "硬接两次出局。"}</p>
       <div className="na-pause-actions">
         <button className="na-link" onClick={() => app.go("map")}>
           <Glyph name="map" size={18} />

@@ -1,3 +1,4 @@
+import chrollo from "./art/chrollo.webp";
 import razor from "./art/razor.webp";
 import lighthouse from "./art/lighthouse.webp";
 import farewell from "./art/farewell.webp";
@@ -22,6 +23,7 @@ export const portraits = {
   bisky,
   razor,
   hisoka,
+  chrollo,
   genthru,
   bara,
   sub,

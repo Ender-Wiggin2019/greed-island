@@ -1676,11 +1676,32 @@ test('v5 E2E (Node SQLite): widgets/interact, first spell pack scripted combo, s
   assert.deepEqual(spellOpen.body.cards.map((c) => c.id), ['1015', '1021', '1039']);
   assert.equal(spellOpen.body.session.adventure.eventGauge.spotlightActive, true);
 
-  const triggered = await post(client, 'events/trigger', {});
-  assert.equal(triggered.response.status, 200);
-  assert.equal(triggered.body.journey.kind, 'tutorial_duel');
-  assert.equal(triggered.body.battle.name, '河滩上的傲慢集卡客');
-  assert.equal(triggered.body.battle.pouch.cards.length, 3);
+  const intro = await post(client, 'events/trigger', { interactive: true });
+  assert.equal(intro.response.status, 200);
+  assert.equal(intro.body.journey.storyId, 'story_bisky_trial');
+  assert.equal(intro.body.event.id, 'story_bisky_trial');
+  assert.equal(intro.body.battle, null);
+
+  const introChoice = await post(client, 'event/choose', { choiceId: 'greet' });
+  assert.equal(introChoice.response.status, 200);
+  assert.equal(introChoice.body.ended, true);
+  assert.equal(introChoice.body.battle, null);
+
+  const collector = await post(client, 'events/trigger', { interactive: true });
+  assert.equal(collector.response.status, 200);
+  assert.equal(collector.body.journey.meetingId, 'collector');
+  assert.equal(collector.body.event.id, 'arena_meet_collector');
+  assert.equal(collector.body.battle, null);
+
+  const meetingChoice = await post(client, 'event/choose', { choiceId: 'reply_0' });
+  assert.equal(meetingChoice.response.status, 200);
+  assert.equal(meetingChoice.body.ended, true);
+  assert.equal(meetingChoice.body.battle, null);
+
+  const accepted = await post(client, 'arena/accept', { npcId: 'arrogant_riverbank_collector' });
+  assert.equal(accepted.response.status, 200);
+  assert.equal(accepted.body.battle.name, '河滩上的傲慢集卡客');
+  assert.equal(accepted.body.battle.pouch.cards.length, 3);
 
   const peek = await post(client, 'battle/action', { kind: 'spell', spellId: '1015' });
   assert.equal(peek.response.status, 200);

@@ -100,3 +100,11 @@ Use case: illustration-story. Use the two supplied drawings as source. Recompose
 ## 卡册素材
 
 常规卡和暗域卡沿用项目卡库 `data/cards.json` 及 `public/art/island-thumbs`。四张管理员卡的放大图来自 `public/art/island/<编号>-full.webp`。球路、奖章、信封和书签图标统一由 `src/components/IslandGlyphs.jsx` 提供。试玩的出处记录只说明素材来源，公开发布前仍需单独核对使用授权。
+
+## chrollo.webp
+
+内置 ImageGen 使用项目提供的 `public/art/intro/chrollo.webp` 为角色原画，`public/art/duel/rookie.webp` 为表情排版参考。转码沿用本目录的 WebP 参数。
+
+```text
+Use case: identity-preserve. Edit the supplied square portrait (image 1) into a professional 2:1 landscape game expression sheet. Image 2 is only a technical layout reference: EXACTLY FOUR columns x TWO rows of equal square tiles filling the atlas, no padding, borders, gaps or gutters, no lines. Use ONLY the same man from image 1 in each of the eight portraits. Preserve his exact black swept back hair with purple highlights, black four-diamond cross on forehead, teal round dangling earrings, creamy fur collar and black jacket. Keep the violet field with small sparkle motifs. Consistent front facing crop with entire hair and ears in each tile, shoulders at bottom. Same paper cut flat-color graphic style, no outlines. Use clearly different eyes, eyebrows and mouth. Top row from left: calm confident smile, attacking cry angry brows and open mouth, wincing with one eye shut and gritted teeth, stunned comic spiral eyes and small round mouth. Bottom row from left: eyes shut laughing with open mouth, wide eyed surprise mouth agape with tiny sweat drop, narrowed suspicious side-eye serious frown, knocked out X eyes and tongue out. Keep the face centered with identical eye line, hairstyle, accessories and size across all eight tiles. No other people, hands, typography, logos, numbers, labels, or watermarks.
+```

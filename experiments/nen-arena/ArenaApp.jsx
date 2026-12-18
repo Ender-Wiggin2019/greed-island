@@ -5,6 +5,7 @@ import { sendAura, paintAura } from "./aura.js";
 import { KEYS, byId } from "./roster.js";
 import {
   allowed,
+  canEnterLadder,
   collected,
   gearFor,
   locations,
@@ -157,7 +158,7 @@ export default class ArenaApp extends React.Component {
   brief = (stage) => this.go("brief", { stage, ...(stage.lesson ? { selected: stage.lesson - 1 } : {}) });
   start = (stage, { guide = false, tournament = false } = {}) => {
     const { profile } = this.state;
-    if (!tournament && !allowed(profile, stage)) return;
+    if (tournament ? !canEnterLadder(profile) : !allowed(profile, stage)) return;
     this.endClock();
     this.before = profile;
     this.session = { stage, guide, tournament };

@@ -21,8 +21,8 @@ test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", 
   });
 
   const newest = sortAnnouncements(ANNOUNCEMENTS)[0];
-  assert.equal(newest.id, "2026-12-17-nen-rhythm");
-  assert.equal(newest.date, "2026-12-17");
+  assert.equal(newest.id, "2026-12-18-arena-encounters");
+  assert.equal(newest.date, "2026-12-18");
   assert.equal(ANNOUNCEMENTS_SEEN_KEY, "gi:v2:announcements:seen");
   assert.deepEqual(
     unreadAnnouncements([newest], ANNOUNCEMENTS_SEEN_KEY).map(({ id }) => id),
@@ -32,7 +32,11 @@ test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", 
   markAnnouncementsSeen([newest], ANNOUNCEMENTS_SEEN_KEY);
   assert.deepEqual(unreadAnnouncements([newest], ANNOUNCEMENTS_SEEN_KEY), []);
 
-  const copy = JSON.stringify(newest);
+  const latest = JSON.stringify(newest);
+  for (const phrase of ["有空再对战", "比斯吉的试炼", "岩石荒地战斗场", "失败没有惩罚", "首胜有奖励", "战书", "专属印记"])
+    assert.ok(latest.includes(phrase), phrase);
+  assert.doesNotMatch(latest, /磊扎|隐藏首领|最后一球/);
+  const copy = JSON.stringify(ANNOUNCEMENTS.find((entry) => entry.id === "2026-12-17-nen-rhythm"));
   for (const phrase of [
     "新增对战玩法",
     "念力修行",
@@ -44,5 +48,5 @@ test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", 
     "欢迎来体验",
   ])
     assert.ok(copy.includes(phrase), phrase);
-  assert.doesNotMatch(copy, /磊扎|隐藏首领|最后一球/);
+  assert.doesNotMatch(copy, /磊扎|隐藏首领|最后一球|从商店或地图/);
 });

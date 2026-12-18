@@ -953,6 +953,7 @@ function OutcomeCard({ outcome, portraitKey, foeName, keptPresetName = null, onC
         <span className="ds-outcome-stamp">{metaTitle}</span>
         <p className="ds-outcome-text">
           <CoinText text={text} />
+          {outcome?.medal && <strong> · {t("首领印记")}「{t(outcome.medal)}」</strong>}
         </p>
         <div className="ds-outcome-gains">
           {coins > 0 && (
@@ -1538,7 +1539,7 @@ export default function BattleStage({ battle, byId, coins = null, bookState = nu
             playClick();
             onClose?.();
           }}
-          aria-label={phase === "ended" ? t("离开对决") : t("暂离对决（可在商店旅途条继续）")}
+          aria-label={phase === "ended" ? t("离开对决") : battle.fromArena ? t("暂离对决（可从地图的战斗场继续）") : t("暂离对决（可在商店咒语袋继续）")}
         >
           <X size={16} aria-hidden="true" />
           <span>{phase === "ended" ? t("离开") : t("暂离")}</span>
