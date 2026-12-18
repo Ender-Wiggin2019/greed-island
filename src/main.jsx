@@ -1532,7 +1532,8 @@ function Game({ fromTitle }) {
   }, [hasProgress, init]);
 
   // Background art download (no decoding): build-listed assets first, then
-  // the cards this player owns. Paused for the whole pack opening.
+  // the cards this player owns. Foreground artwork takes priority while
+  // opening packs, exploring the map or loading a match.
   const prefetchSeeded = useRef(false);
   useEffect(() => {
     if (!import.meta.env.PROD || init !== "ready" || prefetchSeeded.current) return;
@@ -1548,10 +1549,12 @@ function Game({ fromTitle }) {
     }, 2500);
     return () => window.clearTimeout(timer);
   }, [init]);
+  const pauseArtPrefetch = init !== "ready" || Boolean(opening) || page === "map" ||
+    adventureStage?.type === "arena" || adventureStage?.type === "battle";
   useEffect(() => {
-    if (init !== "ready" || opening) artPrefetcher.pause();
+    if (pauseArtPrefetch) artPrefetcher.pause();
     else artPrefetcher.resume();
-  }, [init, opening]);
+  }, [pauseArtPrefetch]);
 
   // Announcements: shown once per edition after the player has started
   // (never over the first free pack, an opening or another dialog).
