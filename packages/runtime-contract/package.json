@@ -1,0 +1,13 @@
+{
+  "name": "@gi/runtime-contract",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./assets": "./src/assets.ts",
+    "./extensions": "./src/extensions.ts",
+    "./state": "./src/state.ts",
+    "./react": "./src/react.tsx"
+  }
+}

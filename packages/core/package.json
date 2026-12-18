@@ -1,0 +1,15 @@
+{
+  "name": "@gi/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./memory-code": "./src/memory-code.js",
+    "./crypto": "./src/crypto.js",
+    "./rules": "./src/rules.js"
+  },
+  "dependencies": {
+    "@gi/runtime-contract": "*"
+  }
+}

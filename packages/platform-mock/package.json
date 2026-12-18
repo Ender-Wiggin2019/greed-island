@@ -1,0 +1,15 @@
+{
+  "name": "@gi/platform-mock",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./mock-toy-sdk": "./src/mock-toy-sdk.ts",
+    "./DevSimulator": "./src/DevSimulator.tsx"
+  },
+  "dependencies": {
+    "@gi/runtime-contract": "*",
+    "@gi/platform-bilibili": "*"
+  }
+}

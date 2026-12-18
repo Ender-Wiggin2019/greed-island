@@ -1,0 +1,249 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBilibiliPlatform, packEnvelopeToCloudItems } from "./index.ts";
+import { createMockToySdk } from "@gi/platform-mock/mock-toy-sdk";
+import { createBilibiliOffers } from "../../../apps/bilibili-toy/src/offers.ts";
+
+test("BilibiliCloudSync chunks a 3700-char GI2 save into 5 keys <= 1024B, cleans trailing chunks, detects corruption, and backs off on 307044", async () => {
+  const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
+  let clock = 1_766_000_000_000;
+  const platform = createBilibiliPlatform({
+    sdk,
+    now: () => clock,
+    cloudSync: { enabled: true, minPushIntervalMs: 60_000, milestonePushIntervalMs: 10_000 },
+  });
+  await platform.init();
+  assert.equal(platform.capabilities.cloudSync, true);
+
+  const bigCode = "GI2-" + "A".repeat(3700);
+  const envelope = {
+    profileId: "p1",
+    revision: 7,
+    updatedAt: clock,
+    format: "gi2" as const,
+    memoryCode: bigCode,
+    sha256: "",
+    summary: {
+      passName: "小杰",
+      revision: 7,
+      coins: 888,
+      luck: 50,
+      uniqueCards: 120,
+      altCards: 18,
+      stereoCards: 5,
+      totalCopies: 300,
+      paidPacksCount: 90,
+      totalOpenings: 95,
+    },
+  };
+
+  // Validate packed item constraints strictly
+  const packed = packEnvelopeToCloudItems("gi2", envelope, "dev1", () => "abcdef12");
+  assert.equal(Object.keys(packed.items).length, 5); // 1 meta + 4 chunks of 960B
+  for (const [k, v] of Object.entries(packed.items)) {
+    assert.ok(/^[A-Za-z0-9_-]{1,128}$/.test(k) && !k.startsWith("__"));
+    assert.ok(v.length <= 1024, `key ${k} exceeded 1024 bytes: ${v.length}`);
+  }
+
+  const pushRes = await platform.saveSync!.push(envelope, "manual");
+  assert.equal(pushRes.status, "ok");
+  assert.equal(Object.keys(controller.state.cloudStorage).length, 6); // gi_owner + gi2_m + gi2_c0..c3
+
+  const pullRes = await platform.saveSync!.pull();
+  assert.equal(pullRes.status, "ok");
+  assert.equal(pullRes.envelope?.memoryCode, bigCode);
+  assert.equal(pullRes.envelope?.summary.uniqueCards, 120);
+
+  // Shrinking save cleans up obsolete trailing chunks automatically
+  clock += 120_000;
+  const smallEnv = { ...envelope, revision: 8, updatedAt: clock, memoryCode: "GI2-SHORTCODE" };
+  await platform.saveSync!.push(smallEnv, "manual");
+  assert.equal(Object.keys(controller.state.cloudStorage).length, 3); // gi_owner + gi2_m + gi2_c0 only!
+
+  // Tear / corruption detection: tampering chunk content causes checksum mismatch
+  controller.state.cloudStorage.gi2_c0 = "GI2-CORRUPTED";
+  const corruptPull = await platform.saveSync!.pull();
+  assert.equal(corruptPull.status, "corrupt");
+
+  // 307044 rate limit triggers exponential backoff without crashing
+  controller.setRateLimit(true);
+  clock += 120_000;
+  const rlRes = await platform.saveSync!.push({ ...smallEnv, revision: 9, memoryCode: "GI2-NEXT" }, "manual");
+  assert.equal(rlRes.status, "rate_limited");
+  assert.equal(platform.saveSync!.getStatus().state, "rate_limited");
+  assert.ok((rlRes.retryAfterMs ?? 0) >= 30_000);
+});
+
+test("BilibiliEntitlements evaluates configurable Triple-Like (3 pure_slot) & Charge (1 stereo_art) with live checkout updates", async () => {
+  const promoBvid = "BV1TestPromo99";
+  const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
+  const offers = createBilibiliOffers({
+    promoVideoBvid: promoBvid,
+    tripleLikePackId: "pure_slot",
+    tripleLikePackCount: 3,
+    chargeMinPriceFen: 600,
+    chargePackId: "stereo_art",
+    chargePackCount: 1,
+  });
+
+  let clock = 1_766_000_000_000;
+  const platform = createBilibiliPlatform({ sdk, offers, now: () => clock });
+  await platform.init();
+  await platform.entitlements.prefetch();
+
+  // Initially both locked
+  assert.equal(platform.entitlements.getState("bili_triple_like_pack")?.status, "locked");
+  assert.equal(platform.entitlements.getState("bili_charge_stereo_pack")?.status, "locked");
+
+  // Partial interaction (liked only) stays locked with clear missing hint
+  controller.state.videoActions.set(promoBvid, { liked: true, coinCount: 0, favorited: false });
+  clock += 5000;
+  await platform.entitlements.refresh();
+  const partial = platform.entitlements.getState("bili_triple_like_pack");
+  assert.equal(partial?.status, "locked");
+  assert.match(partial?.detail ?? "", /投币/);
+
+  // Complete One-Click Triple -> becomes eligible!
+  controller.setTripleLike(promoBvid, true);
+  clock += 5000;
+  await platform.entitlements.refresh();
+  assert.equal(platform.entitlements.getState("bili_triple_like_pack")?.status, "eligible");
+  assert.equal(platform.entitlements.getState("bili_triple_like_pack")?.canClaim, true);
+
+  // Trigger charge panel -> simulate checkout completion -> onChargeUnlockChange unlocks in-place!
+  const launched = await platform.entitlements.triggerAction("bili_charge_stereo_pack");
+  assert.equal(launched.launched, true);
+  assert.equal(controller.state.lastChargePanelPrice, 600);
+
+  controller.simulateChargeCheckout(600);
+  assert.equal(platform.entitlements.getState("bili_charge_stereo_pack")?.status, "eligible");
+  assert.equal(platform.entitlements.getState("bili_charge_stereo_pack")?.canClaim, true);
+
+  // Syncing extensions after claim switches status to claimed and surfaces remaining vouchers
+  platform.entitlements.syncFromExtensions({
+    bilibili: {
+      v: 1,
+      claimedOffers: {
+        bili_charge_stereo_pack: { claimedAt: clock },
+      },
+      vouchers: { stereo_art: 1 },
+    },
+  });
+  const afterClaim = platform.entitlements.getState("bili_charge_stereo_pack");
+  assert.equal(afterClaim?.status, "claimed");
+  assert.equal(afterClaim?.canClaim, false);
+  assert.deepEqual(afterClaim?.remainingVouchers, { stereo_art: 1 });
+});
+
+test("BilibiliEntitlements rejects yuan mistakes (<100 fen) and never unlocks when unauthenticated", async () => {
+  const { sdk } = createMockToySdk({ env: "app", loggedIn: false });
+  const badOffers = createBilibiliOffers({ chargeMinPriceFen: 18 }); // Mistakenly passed yuan instead of 1800 fen
+  assert.throws(() => createBilibiliPlatform({ sdk, offers: badOffers }), /minPriceFen/);
+
+  const goodOffers = createBilibiliOffers({ chargeMinPriceFen: 1800 });
+  const pUnauth = createBilibiliPlatform({ sdk, offers: goodOffers });
+  await pUnauth.init();
+  await pUnauth.entitlements.prefetch();
+  assert.equal(pUnauth.entitlements.getState("bili_charge_stereo_pack")?.status, "unauthenticated");
+  assert.equal(pUnauth.entitlements.isUnlocked("bili_charge_stereo_pack"), false);
+});
+
+test("Bilibili leaderboard deduplicates submits, inputSafety blocks rejected/rate-limited text, and viewport tracks safeArea", async () => {
+  const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
+  const platform = createBilibiliPlatform({ sdk });
+  await platform.init();
+
+  // SafeArea updates reactively
+  let latestTop = 0;
+  const off = platform.viewport.subscribe((st) => {
+    latestTop = st.safeArea.top;
+  });
+  controller.setSafeArea({ top: 64, right: 0, bottom: 34, left: 0 });
+  assert.equal(latestTop, 64);
+  off();
+
+  // Leaderboard submit + rank info
+  const s1 = await platform.leaderboard!.submit("collection", 42);
+  assert.equal(s1?.score, 42);
+  const board = await platform.leaderboard!.getBoard("collection", "all", 10);
+  assert.equal(board.total, 1);
+  assert.equal(board.list[0].score, 42);
+
+  // Input safety rejects forbidden word and fails closed on rate limit
+  const badText = await platform.identity!.checkInputSafety!("包含违禁词的名字", "nickname");
+  assert.equal(badText.passed, false);
+  assert.equal(badText.status, "rejected");
+
+  const okText = await platform.identity!.checkInputSafety!("玛莎多拉猎人", "nickname");
+  assert.equal(okText.passed, true);
+
+  controller.setRateLimit(true);
+  const rlText = await platform.identity!.checkInputSafety!("玛莎多拉猎人", "nickname");
+  assert.equal(rlText.passed, false);
+  assert.equal(rlText.rateLimited, true);
+});
+
+test("Bilibili platform detects same-device account switching, supports shared storage, and handles llmChat", async () => {
+  const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
+  const sharedId = "st_7f3a9c2e8b1d4g5h";
+  const platform = createBilibiliPlatform({
+    sdk,
+    sharedStorageId: sharedId,
+    cloudSync: { enabled: true, minPushIntervalMs: 0, milestonePushIntervalMs: 0 },
+  });
+  await platform.init();
+  assert.equal(platform.capabilities.sharedCloudSync, true);
+  assert.equal(platform.capabilities.aiChat, true);
+
+  // Account A pushes save (writes gi_owner tag)
+  const envA = {
+    profileId: "pA",
+    revision: 3,
+    updatedAt: 1_766_000_000_000,
+    format: "gi2" as const,
+    memoryCode: "GI2-ACCOUNT-A-SAVE",
+    sha256: "",
+    summary: {
+      passName: "账号A",
+      revision: 3,
+      coins: 300,
+      luck: 20,
+      uniqueCards: 25,
+      altCards: 2,
+      stereoCards: 0,
+      totalCopies: 40,
+      paidPacksCount: 10,
+      totalOpenings: 11,
+    },
+  };
+  await platform.saveSync!.push(envA, "manual");
+  assert.ok(controller.state.cloudStorage.gi_owner);
+
+  // Simulate switching to Account B (different empty cloud bucket)
+  controller.switchAccount("账号B", "mock_open_id_002", {});
+  const pullAfterSwitch = await platform.saveSync!.pull();
+  assert.equal(pullAfterSwitch.status, "empty");
+  assert.equal(pullAfterSwitch.accountSwitched, true);
+
+  // Shared storage cross-Toy badge sync
+  await platform.sharedStorage!.write({ gi_unique_cards: "25", gi_stereo_cards: "1" });
+  const shared = await platform.sharedStorage!.readAll();
+  assert.equal(shared.gi_unique_cards, "25");
+
+  // AI Shopkeeper chat works and surfaces content_rejected properly
+  const reply = await platform.ai!.chat({
+    messages: [
+      { role: "system", content: "你是店长" },
+      { role: "user", content: "怎么搭配卡组？" },
+    ],
+  });
+  assert.match(reply.content, /玛莎多拉店长建议/);
+
+  await assert.rejects(
+    () =>
+      platform.ai!.chat({
+        messages: [{ role: "user", content: "包含违禁词的问题" }],
+      }),
+    (err: { llmCode?: string }) => err?.llmCode === "content_rejected",
+  );
+});

@@ -1,0 +1,19 @@
+{
+  "name": "@gi/platform-bilibili",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sdk-types": "./src/sdk-types.ts",
+    "./cloud-sync": "./src/cloud-sync.ts",
+    "./entitlements": "./src/entitlements.ts",
+    "./media": "./src/media.ts",
+    "./viewport": "./src/viewport.ts",
+    "./leaderboard": "./src/leaderboard.ts",
+    "./identity": "./src/identity.ts"
+  },
+  "dependencies": {
+    "@gi/runtime-contract": "*"
+  }
+}

@@ -8,8 +8,16 @@
 /* global __GI_ASSET_HASHES__ */
 
 const TABLE = typeof __GI_ASSET_HASHES__ === "object" && __GI_ASSET_HASHES__ ? __GI_ASSET_HASHES__ : null;
+let customResolver = null;
+
+export function setAssetResolver(fn) {
+  customResolver = typeof fn === "function" ? fn : null;
+}
 
 export function assetUrl(path) {
+  if (customResolver && typeof path === "string") {
+    return customResolver(path);
+  }
   if (!TABLE || typeof path !== "string" || !path.startsWith("/")) return path;
   let rel = path.slice(1);
   let hash = TABLE[rel];
@@ -26,5 +34,5 @@ export function assetUrl(path) {
 }
 
 export function hasAssetTable() {
-  return Boolean(TABLE);
+  return Boolean(TABLE || customResolver);
 }

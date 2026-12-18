@@ -14,8 +14,30 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@gi/core": ["./packages/core/src/index.js"],
+      "@gi/core/*": ["./packages/core/src/*"],
+      "@gi/backend-local": ["./packages/backend-local/src/index.js"],
+      "@gi/backend-server": ["./packages/backend-server/src/index.js"],
+      "@gi/game-ui": ["./packages/game-ui/src/index.js"],
+      "@gi/runtime-contract": ["./packages/runtime-contract/src/index.ts"],
+      "@gi/runtime-contract/*": ["./packages/runtime-contract/src/*"],
+      "@gi/platform-web": ["./packages/platform-web/src/index.ts"],
+      "@gi/platform-bilibili": ["./packages/platform-bilibili/src/index.ts"],
+      "@gi/platform-mock": ["./packages/platform-mock/src/index.ts"]
+    }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", ".storybook/**/*.ts", ".storybook/**/*.tsx"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "packages/*/src/**/*.ts",
+    "packages/*/src/**/*.tsx",
+    "apps/*/src/**/*.ts",
+    "apps/*/src/**/*.tsx",
+    ".storybook/**/*.ts",
+    ".storybook/**/*.tsx"
+  ],
   "exclude": ["node_modules", "dist", "storybook-static", "editions/v1"]
 }
