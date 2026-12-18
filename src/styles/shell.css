@@ -74,16 +74,16 @@ main {
 
 /* iOS standalone PWA (status bar black-translucent + viewport-fit=cover):
    the header grows under the status bar / notch and keeps its content below it. */
-:root { --header-h: calc(var(--topbar-h) + env(safe-area-inset-top, 0px)); }
+:root { --header-h: calc(var(--topbar-h) + var(--gi-safe-top)); }
 
 .topbar {
   position: sticky;
   top: 0;
   z-index: 40;
   height: var(--header-h);
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+  padding-top: var(--gi-safe-top);
+  padding-left: var(--gi-safe-left);
+  padding-right: var(--gi-safe-right);
   background: rgba(26, 18, 71, 0.9);
   backdrop-filter: blur(12px) saturate(1.2);
   -webkit-backdrop-filter: blur(12px) saturate(1.2);
@@ -515,7 +515,7 @@ main {
     position: fixed;
     left: 10px;
     right: 10px;
-    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(8px + var(--gi-safe-bottom));
     z-index: 45;
     height: var(--tabbar-h);
     display: grid;
@@ -545,7 +545,7 @@ main {
   .nav-badge { position: absolute; top: 3px; right: 10%; font-size: 10px; min-width: 18px; padding: 2px 4px 1px; }
   .topbar nav a .nav-alert { top: 3px; right: calc(50% - 26px); }
 
-  main { padding-bottom: calc(var(--tabbar-h) + 28px + env(safe-area-inset-bottom, 0px)); }
+  main { padding-bottom: calc(var(--tabbar-h) + 28px + var(--gi-safe-bottom)); }
 }
 
 @media (max-width: 380px) {

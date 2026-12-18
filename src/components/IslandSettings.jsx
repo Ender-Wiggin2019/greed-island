@@ -1,4 +1,6 @@
 import React, { useState } from "react";
+import { Cloud, RefreshCw } from "lucide-react";
+import { useCapabilities, usePlatform, useSaveSyncStatus } from "@gi/runtime-contract/react";
 import Dialog from "./Dialog";
 import EditionChoice from "../../shared/ui/EditionChoice.jsx";
 import { ContactList } from "../../shared/ui/HelpPage.jsx";
@@ -23,9 +25,14 @@ export default function IslandSettings({
   contacts = null,
   onSaveChanged = null,
   onBackupUpdated = null,
+  onManualCloudSync = null,
   onClose,
 }) {
   const { lang: activeLang, t, tx } = useI18n();
+  const capabilities = useCapabilities();
+  const platform = usePlatform();
+  const syncStatus = useSaveSyncStatus();
+  const [syncingNow, setSyncingNow] = useState(false);
   const lang = propLang || activeLang;
   const communityContacts = contacts || getCommunityItems(lang, { groupOnly: true });
   const [initial] = useState(getConfig);
@@ -35,7 +42,9 @@ export default function IslandSettings({
   const [checking, setChecking] = useState(false);
   const openingSpeed = useOpeningSpeed();
   const isLocalActive = initial.mode === "local";
-  const showStorageModeSwitch = initial.defaultMode !== "local" || initial.mode !== "local";
+  const showStorageModeSwitch =
+    capabilities.allowServerModeSwitch &&
+    (initial.defaultMode !== "local" || initial.mode !== "local");
   const playerName = String(
     session?.bookState?.islandPass?.name ||
       session?.book?.islandPass?.name ||
@@ -105,23 +114,68 @@ export default function IslandSettings({
           </div>
         </section>
 
-        <EditionChoice
-          Coin={Coin}
-          lang={lang}
-          revision={session}
-          beforeChange={() => {
-            if (!shouldBlockLeave("#shop")) return true;
-            onClose();
-            return false;
-          }}
-        />
-        <ContactList
-          groupOnly
-          lang={lang}
-          contacts={communityContacts}
-          copyText={copyTextToClipboard}
-          playClick={playClick}
-        />
+        {capabilities.allowEditionSwitch && (
+          <EditionChoice
+            Coin={Coin}
+            lang={lang}
+            revision={session}
+            beforeChange={() => {
+              if (!shouldBlockLeave("#shop")) return true;
+              onClose();
+              return false;
+            }}
+          />
+        )}
+        {capabilities.allowExternalLinks && (
+          <ContactList
+            groupOnly
+            lang={lang}
+            contacts={communityContacts}
+            copyText={copyTextToClipboard}
+            playClick={playClick}
+          />
+        )}
+        {capabilities.cloudSync && platform?.saveSync && (
+          <section className="settings-cloud-sync-card" aria-label={t("云端记忆卡同步")}>
+            <div className="scs-head">
+              <span className="scs-title">
+                <Cloud size={15} />
+                <strong>{t("平台云存档同步")}</strong>
+              </span>
+              <span className={"scs-badge is-" + syncStatus.state}>
+                {syncStatus.state === "synced"
+                  ? t("已同步")
+                  : syncStatus.state === "pushing" || syncStatus.state === "pulling"
+                    ? t("同步中…")
+                    : syncStatus.state === "rate_limited"
+                      ? t("稍后自动重试")
+                      : syncStatus.state === "unauthenticated"
+                        ? t("未登录")
+                        : t("本机已保存")}
+              </span>
+            </div>
+            {syncStatus.message && <p className="scs-note">{syncStatus.message}</p>}
+            {onManualCloudSync && (
+              <button
+                type="button"
+                className="secondary scs-btn"
+                disabled={syncingNow}
+                onClick={async () => {
+                  playClick();
+                  setSyncingNow(true);
+                  try {
+                    await onManualCloudSync();
+                  } finally {
+                    setSyncingNow(false);
+                  }
+                }}
+              >
+                <RefreshCw size={14} />
+                <span>{syncingNow ? t("正在同步…") : t("立即同步云端")}</span>
+              </button>
+            )}
+          </section>
+        )}
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
           <div className="settings-grid-top">

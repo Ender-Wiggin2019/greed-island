@@ -1,0 +1,16 @@
+{
+  "name": "@gi/app-self-host",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config vite.config.mjs",
+    "build": "vite build --config vite.config.mjs"
+  },
+  "dependencies": {
+    "@gi/game-ui": "*",
+    "@gi/backend-server": "*",
+    "@gi/platform-web": "*",
+    "@gi/runtime-contract": "*"
+  }
+}

@@ -44,6 +44,12 @@
 :root {
   color-scheme: dark;
 
+  /* ---- Runtime-overridable safe-area insets (Bilibili Toy SDK injects px here) ---- */
+  --gi-safe-top: env(safe-area-inset-top, 0px);
+  --gi-safe-right: env(safe-area-inset-right, 0px);
+  --gi-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --gi-safe-left: env(safe-area-inset-left, 0px);
+
   /* ---- Ground: violet island night ---- */
   --night-950: #120c33;
   --night-900: #1a1247;

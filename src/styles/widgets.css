@@ -1617,7 +1617,7 @@
 .gi-wtoast-layer,
 .gi-wtoast-layer[popover] {
   position: fixed;
-  inset: auto 0 calc(var(--tabbar-h, 0px) + 18px + env(safe-area-inset-bottom, 0px)) 0;
+  inset: auto 0 calc(var(--tabbar-h, 0px) + 18px + var(--gi-safe-bottom)) 0;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -1760,7 +1760,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 16px calc(12px + var(--gi-safe-bottom));
   border-top: var(--line-thin) solid var(--paper-line);
   background: var(--paper-2);
 }

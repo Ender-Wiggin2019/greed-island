@@ -12,7 +12,7 @@
   isolation: isolate;
   display: grid;
   place-items: center;
-  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  padding: calc(16px + var(--gi-safe-top)) 16px calc(20px + var(--gi-safe-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
   color: var(--on-night);

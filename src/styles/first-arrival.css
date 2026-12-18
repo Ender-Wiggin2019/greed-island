@@ -2,7 +2,7 @@
    when the keyboard opens or a landscape viewport has little height. */
 .gi-arrival {
   display:grid; place-items:center; min-height:100dvh; width:100%; isolation:isolate;
-  padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+  padding-block:var(--gi-safe-top) var(--gi-safe-bottom);
   color:var(--cream); background:var(--night-950); outline:none;
 }
 .gi-arrival::before {
@@ -13,7 +13,7 @@
 .gi-arrival[data-scene="city"]::before { background-image:url("/art/intro/masadora.webp"); }
 .gi-arrival-frame {
   position:relative; overflow:hidden; isolation:isolate; container-type:inline-size;
-  width:min(100vw,max(320px,calc((100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 390 / 760)),620px);
+  width:min(100vw,max(320px,calc((100svh - var(--gi-safe-top) - var(--gi-safe-bottom)) * 390 / 760)),620px);
   aspect-ratio:390/760; font-family:var(--font-display);
   box-shadow:var(--pop-float);
   background:radial-gradient(circle,var(--panel-hi) 1px,transparent 1.5px) center / 6px 6px,var(--night-800);

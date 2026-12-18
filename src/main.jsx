@@ -17,9 +17,23 @@ import { isRetiredPack } from "./pack-ladder.js";
 import {
   BarChart3,
   Crown,
+  Gift,
   Music,
+  Trophy,
   UserRound,
 } from "lucide-react";
+import {
+  RuntimeProvider,
+  setActiveRuntime,
+  useCapabilities,
+  useEntitlementStates,
+  usePlatform,
+  useSaveSyncStatus,
+} from "@gi/runtime-contract/react";
+import { setActiveAssetResolver } from "@gi/runtime-contract/assets";
+import { createWebPlatform } from "@gi/platform-web";
+import PlatformPerksModal from "./components/PlatformPerksModal";
+import CloudSyncConflictDialog from "./components/CloudSyncConflictDialog";
 import PackCounter, { Coin } from "./components/Pack";
 import CoinFxLayer, { useCoinPurse } from "./components/CoinFxLayer";
 import GrowthReport, { GrowthToast } from "./components/GrowthReport";
@@ -45,7 +59,7 @@ import UpdateToast from "../shared/ui/UpdateToast.jsx";
 import { AnnouncementDialog } from "../shared/ui/Announcements.jsx";
 import { StorageAlert, VolatileBanner } from "../shared/ui/StorageNotices.jsx";
 import { markAnnouncementsSeen, sortAnnouncements, unreadAnnouncements } from "../shared/ui/announcements.js";
-import { assetUrl } from "../shared/pwa/assets.js";
+import { assetUrl, setAssetResolver } from "../shared/pwa/assets.js";
 import {
   createPrefetcher,
   isUpdateReady,
@@ -95,12 +109,18 @@ import { evaluateBookDeck } from "./book-engine";
 import { getStorageScope, subscribeConfig } from "./storage/config";
 import {
   captureCurrentArchive,
+  captureLocalSnapshot,
+  claimPlatformOffer,
+  createRuntimeGameBackend,
   importCloudSave,
+  importLocalMemoryCard,
   joinFromLegacyV1,
   legacyJoinStatus,
   localStorageHealth,
+  openPlatformVoucher,
   peekLegacyV1Save,
   peekLocalProgress,
+  subscribeGameMutations,
 } from "./storage/game-api";
 import { autoSlotDue, writeAutoSlot } from "./storage/memory-slots";
 import { noteRarePullForBackup, readBackupMeta } from "./storage/save-archive";
@@ -136,6 +156,7 @@ import {
   setMusicScene,
   subscribeMusic,
   subscribeSound,
+  suspendAudioForBackground,
   toggleMusicMuted,
 } from "./utils/sound";
 import "./style.css";
@@ -166,8 +187,10 @@ const parsePage = () => {
 
 if (parsePage() === "album") preloadBookArt();
 
-// Offline shell + content-addressed art cache (production builds only).
-registerServiceWorker({ base: import.meta.env.BASE_URL, enabled: import.meta.env.PROD });
+// Offline shell + content-addressed art cache (production builds only; disabled on Bilibili Toy).
+if (!(typeof __GI_DISABLE_SW__ !== "undefined" && __GI_DISABLE_SW__)) {
+  registerServiceWorker({ base: import.meta.env.BASE_URL, enabled: import.meta.env.PROD });
+}
 const artPrefetcher = createPrefetcher();
 const SORTED_ANNOUNCEMENTS = sortAnnouncements(ANNOUNCEMENTS);
 if (parsePage() === "book") preloadBookVoice();
@@ -205,6 +228,10 @@ function Wordmark() {
 
 function Game({ fromTitle }) {
   const { lang, t, tx } = useI18n();
+  const platform = usePlatform();
+  const capabilities = useCapabilities();
+  const entitlementStates = useEntitlementStates();
+  const saveSyncStatus = useSaveSyncStatus();
   const locale = lang === "ja" ? "ja-JP" : lang === "en" ? "en-US" : "zh-CN";
   const fmtNum = (n) => Number(n || 0).toLocaleString(locale);
   const { frame } = useCardFrame();
@@ -1627,9 +1654,244 @@ function Game({ fromTitle }) {
   // Background art download (no decoding): build-listed assets first, then
   // the cards this player owns. Foreground artwork takes priority while
   // opening packs, exploring the map or loading a match.
+  // Sync platform extension state (claimed offers & remaining gift vouchers) whenever session updates
+  useEffect(() => {
+    if (platform?.entitlements && session?.extensions) {
+      platform.entitlements.syncFromExtensions(session.extensions);
+    }
+  }, [platform, session?.extensions]);
+
+  // Background audio suspension + bidirectional cloud sync lifecycle
+  const cloudInitDoneRef = useRef(false);
+  useEffect(() => {
+    if (!platform) return undefined;
+    const offHide = platform.lifecycle.onHide(() => {
+      suspendAudioForBackground();
+      if (platform.capabilities.cloudSync && platform.saveSync) {
+        captureLocalSnapshot()
+          .then((snap) => (snap ? platform.saveSync?.push(snap, "background") : null))
+          .catch(() => {});
+      }
+    });
+    const offMut = platform.capabilities.cloudSync && platform.saveSync
+      ? subscribeGameMutations(({ route }) => {
+          const isMilestone =
+            route.startsWith("platform/offers/") ||
+            route.startsWith("platform/vouchers/") ||
+            route.startsWith("packs/") ||
+            route === "memory_card/import";
+          captureLocalSnapshot()
+            .then((snap) => (snap ? platform.saveSync?.push(snap, isMilestone ? "milestone" : "periodic") : null))
+            .catch(() => {});
+        })
+      : () => {};
+    return () => {
+      offHide();
+      offMut();
+    };
+  }, [platform]);
+
+  // One-shot startup cloud pull & conflict resolution (never silent-wipes local progress!)
+  useEffect(() => {
+    if (init !== "ready" || !platform?.capabilities.cloudSync || !platform.saveSync || cloudInitDoneRef.current) return;
+    cloudInitDoneRef.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [localSnap, remoteRes] = await Promise.all([
+          captureLocalSnapshot(),
+          platform.saveSync.pull(),
+        ]);
+        if (cancelled) return;
+        if (remoteRes.status !== "ok" || !remoteRes.envelope) {
+          if (remoteRes.status === "empty") {
+            const localHas = Boolean(
+              localSnap &&
+              (localSnap.summary.uniqueCards > 0 || localSnap.summary.totalOpenings > 0 || localSnap.summary.coins > 0),
+            );
+            if (remoteRes.accountSwitched && localHas && localSnap) {
+              // Switched to a brand-new Bilibili account on the same device: NEVER auto-push old account save!
+              platform.saveSync.setConflict?.({
+                local: localSnap,
+                remote: null,
+                reason: "account_switched",
+                detectedAt: Date.now(),
+              });
+            } else if (localHas && localSnap) {
+              void platform.saveSync.push(localSnap, "milestone");
+            }
+          }
+          return;
+        }
+        const remote = remoteRes.envelope;
+        const localHasProgress = Boolean(
+          localSnap &&
+          (localSnap.summary.uniqueCards > 0 || localSnap.summary.totalOpenings > 0 || localSnap.summary.coins > 0),
+        );
+        if (!localHasProgress) {
+          await importLocalMemoryCard(remote.memoryCode);
+          platform.saveSync.acknowledgeCloudOwner?.(remoteRes.ownerTag ?? null);
+          if (!cancelled) await refresh();
+          return;
+        }
+        if (remoteRes.accountSwitched && localSnap) {
+          platform.saveSync.setConflict?.({
+            local: localSnap,
+            remote,
+            reason: "account_switched",
+            detectedAt: Date.now(),
+          });
+          return;
+        }
+        if (localSnap && localSnap.sha256.slice(0, 8) === remote.sha256.slice(0, 8)) {
+          return; // Exact match
+        }
+        if (localSnap && remote.revision > localSnap.revision && remote.summary.uniqueCards >= localSnap.summary.uniqueCards) {
+          // Safe monotonic fast-forward (still records rollback slot inside importLocalMemoryCard)
+          await importLocalMemoryCard(remote.memoryCode);
+          platform.saveSync.acknowledgeCloudOwner?.(remoteRes.ownerTag ?? null);
+          if (!cancelled) await refresh();
+          return;
+        }
+        if (localSnap) {
+          platform.saveSync.setConflict?.({
+            local: localSnap,
+            remote,
+            reason: "diverged",
+            detectedAt: Date.now(),
+          });
+        }
+      } catch {
+        /* never disrupt gameplay on cloud sync error */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [init, platform, refresh]);
+
+  const handleManualCloudSync = useCallback(async () => {
+    if (!platform?.saveSync) return;
+    const snap = await captureLocalSnapshot();
+    if (snap) {
+      await platform.saveSync.push(snap, "manual");
+    }
+  }, [platform]);
+
+  const handleUseRemoteCloudSave = useCallback(async (remoteEnvelope) => {
+    if (!remoteEnvelope?.memoryCode) return;
+    await importLocalMemoryCard(remoteEnvelope.memoryCode);
+    platform?.saveSync?.acknowledgeCloudOwner?.();
+    platform?.saveSync?.setConflict?.(null);
+    await refresh();
+  }, [platform, refresh]);
+
+  const handleKeepLocalCloudSave = useCallback(async (localEnvelope) => {
+    if (localEnvelope && platform?.saveSync) {
+      platform.saveSync.acknowledgeCloudOwner?.();
+      await platform.saveSync.push(localEnvelope, "manual");
+      platform.saveSync.setConflict?.(null);
+    }
+  }, [platform]);
+
+  const handleStartFreshForNewAccount = useCallback(async () => {
+    await api("auth/guest", { method: "POST", body: { acceptFreshCard: true } });
+    platform?.saveSync?.acknowledgeCloudOwner?.();
+    platform?.saveSync?.setConflict?.(null);
+    await refresh();
+  }, [platform, refresh]);
+
+  const handleClaimPlatformOffer = useCallback(async (offer) => {
+    if (!platform || !offer) return null;
+    const res = await claimPlatformOffer({
+      namespace: offer.namespace || platform.extensionNamespace,
+      offerId: offer.id,
+      rewards: offer.rewards,
+      repeatable: offer.repeatable || "once",
+    });
+    if (res?.session) acceptSession(res.session);
+    return res;
+  }, [acceptSession, platform]);
+
+  const handleOpenPlatformVoucher = useCallback(async (packId) => {
+    if (!platform || !session?.user?.id) return;
+    if (parsePage() !== "shop") window.location.hash = "shop";
+    if (opening) closeOpening();
+    setBusy(packId);
+    setError("");
+    try {
+      const result = await openPlatformVoucher({
+        namespace: platform.extensionNamespace,
+        packId,
+        idempotencyKey: requestKey(),
+      });
+      const stageKey = requestKey();
+      setOpening({ ...result, stageKey });
+      startOpeningPreload(result);
+      if (result?.session) acceptSession(result.session);
+      await refresh();
+    } finally {
+      setBusy(null);
+    }
+  }, [acceptSession, closeOpening, opening, platform, refresh, session?.user?.id, startOpeningPreload]);
+
+  // Report all 5 leaderboard metrics lazily on progress updates (deduplicated inside adapter)
+  const diceStreakMetric = Number(session?.bookState?.diceStreak || 0);
+  const duelScoreMetric = useMemo(() => {
+    const arena = session?.bookState?.nenArena;
+    if (!arena || typeof arena !== "object") return 0;
+    const winsCount = Array.isArray(arena.wins) ? arena.wins.length : 0;
+    const medalsCount = Array.isArray(arena.medals) ? arena.medals.length : 0;
+    const rematchCount = arena.rematches && typeof arena.rematches === "object"
+      ? Object.values(arena.rematches).reduce((acc, v) => acc + Math.max(0, Number(v) || 0), 0)
+      : 0;
+    const battlesWon = Number(session?.bookState?.stats?.battlesWon || 0);
+    return winsCount * 100 + medalsCount * 250 + rematchCount * 30 + battlesWon * 10;
+  }, [session?.bookState?.nenArena, session?.bookState?.stats?.battlesWon]);
+
+  const achievementPointsMetric = useMemo(() => {
+    const bs = session?.bookState;
+    if (!bs || typeof bs !== "object") return 0;
+    const seriesCount = Array.isArray(bs.seriesRewardsClaimed) ? bs.seriesRewardsClaimed.length : 0;
+    const gmCount = Array.isArray(bs.gmUnlocked) ? bs.gmUnlocked.length : 0;
+    const mapAch = Array.isArray(bs.islandMap?.achievements) ? bs.islandMap.achievements.length : 0;
+    const trialsCleared = bs.designatedTrials?.records && typeof bs.designatedTrials.records === "object"
+      ? Object.values(bs.designatedTrials.records).filter((r) => Number(r?.clearedStage || 0) > 0).length
+      : 0;
+    const storyDone = Array.isArray(bs.storyEvents?.completed) ? bs.storyEvents.completed.length : 0;
+    return seriesCount * 50 + gmCount * 100 + mapAch * 40 + trialsCleared * 35 + storyDone * 25;
+  }, [session?.bookState]);
+
+  const aiPlayerSummary = useMemo(() => {
+    if (!session) return "";
+    const deckCount = Array.isArray(session.bookState?.deck) ? session.bookState.deck.length : 0;
+    return `收录${ownedCardIds.size}种卡（异画${altCardIds.size}、立体全幅${stereoUnlocked.size}），金币${Number(session.coins || 0)}，奇运${Number(session.luck || 0)}，Book!已放${deckCount}张卡，风险骰子连胜${diceStreakMetric}。`;
+  }, [altCardIds.size, diceStreakMetric, ownedCardIds.size, session, stereoUnlocked.size]);
+
+  useEffect(() => {
+    if (init !== "ready" || !capabilities.leaderboard || !platform?.leaderboard || !session) return;
+    if (ownedCardIds.size > 0) void platform.leaderboard.submit("collection", ownedCardIds.size).catch(() => {});
+    const altTotal = altCardIds.size + stereoUnlocked.size;
+    if (altTotal > 0) void platform.leaderboard.submit("stereoAlt", altTotal).catch(() => {});
+    if (diceStreakMetric > 0) void platform.leaderboard.submit("riskDiceStreak", diceStreakMetric).catch(() => {});
+    if (duelScoreMetric > 0) void platform.leaderboard.submit("duelScore", duelScoreMetric).catch(() => {});
+    if (achievementPointsMetric > 0) void platform.leaderboard.submit("achievements", achievementPointsMetric).catch(() => {});
+  }, [
+    achievementPointsMetric,
+    altCardIds.size,
+    capabilities.leaderboard,
+    diceStreakMetric,
+    duelScoreMetric,
+    init,
+    ownedCardIds.size,
+    platform,
+    session,
+    stereoUnlocked.size,
+  ]);
+
   const prefetchSeeded = useRef(false);
   useEffect(() => {
-    if (!import.meta.env.PROD || init !== "ready" || prefetchSeeded.current) return;
+    if (!import.meta.env.PROD || !capabilities.allowServiceWorker || init !== "ready" || prefetchSeeded.current) return;
     prefetchSeeded.current = true;
     const timer = window.setTimeout(async () => {
       const listed = await loadPrefetchList(import.meta.env.BASE_URL);
@@ -2030,10 +2292,31 @@ function Game({ fromTitle }) {
                 {(unreadNotices.length > 0 || adjustmentNotices.length > 0) && <span className="gi-unread-tag" aria-hidden="true">{t("新")}</span>}
               </a>
 
+              {(capabilities.creatorPerks || capabilities.leaderboard || capabilities.aiChat) && (
+                <button
+                  type="button"
+                  className="hud-icon-btn hud-perks-btn"
+                  aria-label={capabilities.creatorPerks ? t("福利与充电支援") : t("全服排行榜")}
+                  title={capabilities.creatorPerks ? t("三连与充电福利 · 全服榜单 · AI 店长") : t("全服排行榜")}
+                  disabled={Boolean(busy)}
+                  onClick={() => {
+                    playClick();
+                    setModal({ type: "perks", tab: capabilities.creatorPerks ? "perks" : "rank" });
+                  }}
+                >
+                  {capabilities.creatorPerks ? <Gift size={16} /> : <Trophy size={16} />}
+                  {entitlementStates.some(
+                    (s) =>
+                      s.canClaim ||
+                      Object.values(s.remainingVouchers || {}).some((n) => n > 0),
+                  ) && <span className="settings-backup-dot" aria-hidden="true" />}
+                </button>
+              )}
+
               <button className="hud-icon-btn island-settings-btn" type="button" aria-label={t("游戏设置与记忆卡")}
-                title={showBackupDot ? t("游戏设置与记忆卡（近期获得珍稀卡，建议备份）") : t("游戏设置与记忆卡 · 切换版本")}
+                title={showBackupDot ? t("游戏设置与记忆卡（近期获得珍稀卡，建议备份）") : t("游戏设置与记忆卡")}
                 disabled={Boolean(busy)} onClick={() => setModal({ type: "settings" })}>
-                <img className="island-ui-icon" src="/art/icons/settings.webp" alt="" width="22" height="22" />
+                <img className="island-ui-icon" src={assetUrl("/art/icons/settings.webp")} alt="" width="22" height="22" />
                 {showBackupDot && <span className="settings-backup-dot" aria-hidden="true" />}
               </button>
 
@@ -2307,7 +2590,7 @@ function Game({ fromTitle }) {
             <div className="gi-help-v2">
               <HelpPage
                 lang={lang}
-                contacts={getCommunityItems(lang)}
+                contacts={capabilities.allowExternalLinks ? getCommunityItems(lang) : []}
                 translateText={tx}
                 announcements={SORTED_ANNOUNCEMENTS}
                 copyText={copyTextToClipboard}
@@ -2801,15 +3084,31 @@ function Game({ fromTitle }) {
             onJoin={joinSecondEdition}
             onLater={dismissEditionGate}
           />
+        ) : !opening && saveSyncStatus.conflict ? (
+          <CloudSyncConflictDialog
+            conflict={saveSyncStatus.conflict}
+            onUseRemote={handleUseRemoteCloudSave}
+            onKeepLocal={handleKeepLocalCloudSave}
+            onStartFreshForNewAccount={handleStartFreshForNewAccount}
+          />
+        ) : !opening && modal?.type === "perks" ? (
+          <PlatformPerksModal
+            initialTab={modal.tab || "perks"}
+            playerContextSummary={aiPlayerSummary}
+            onClaimOffer={handleClaimPlatformOffer}
+            onOpenVoucher={handleOpenPlatformVoucher}
+            onClose={close}
+          />
         ) : !opening && modal?.type === "settings" ? (
           <IslandSettings
             session={session}
             collection={collection}
             history={history}
             lang={lang}
-            contacts={getCommunityItems(lang, { groupOnly: true })}
+            contacts={capabilities.allowExternalLinks ? getCommunityItems(lang, { groupOnly: true }) : []}
             onSaveChanged={init === "ready" ? refresh : async () => setAttempt((n) => n + 1)}
             onBackupUpdated={setBackupMeta}
+            onManualCloudSync={capabilities.cloudSync ? handleManualCloudSync : null}
             onClose={close}
           />
         ) : !opening && modal?.type === "auth" && session ? (
@@ -2968,8 +3267,39 @@ function AppEntry() {
 // Commit the new profile and its one-time grant together before even the
 // sound title can be dismissed. Reloading on that screen cannot lose the gift.
 let arrivalGift = null;
-async function mount() {
-  const launcher = window.giEditions;
+let mountedRoot = null;
+let mountedContainer = null;
+
+export function GreedIslandRoot({ runtime, overlay = null }) {
+  return (
+    <RuntimeProvider runtime={runtime}>
+      <AppEntry />
+      {overlay}
+    </RuntimeProvider>
+  );
+}
+
+export async function mountGreedIslandApp({
+  runtime = null,
+  container = typeof document !== "undefined" ? document.getElementById("root") : null,
+  overlay = null,
+} = {}) {
+  const activeRuntime = runtime ?? {
+    platform: createWebPlatform({
+      assetHashTable: typeof __GI_ASSET_HASHES__ === "object" ? __GI_ASSET_HASHES__ : null,
+    }),
+    backend: createRuntimeGameBackend(),
+  };
+
+  if (activeRuntime.platform?.assets) {
+    setActiveAssetResolver(activeRuntime.platform.assets);
+    if (activeRuntime.platform.assets.mode !== "passthrough") {
+      setAssetResolver((p) => activeRuntime.platform.assets.resolve(p));
+    }
+  }
+  setActiveRuntime(activeRuntime);
+
+  const launcher = typeof window !== "undefined" ? window.giEditions : null;
   if (launcher?.pending) {
     try {
       if (getGameMode() !== "local") throw new Error(tStatic("存档位置已变更，请回到经典版重试。"));
@@ -2981,7 +3311,37 @@ async function mount() {
       return;
     }
   }
-  initTelemetry();
-  createRoot(document.getElementById("root")).render(<AppEntry />);
+
+  if (activeRuntime.platform.capabilities.allowCustomTelemetry) {
+    initTelemetry();
+  }
+  if (container) {
+    if (!mountedRoot || mountedContainer !== container) {
+      mountedContainer = container;
+      mountedRoot = createRoot(container);
+    }
+    mountedRoot.render(<GreedIslandRoot runtime={activeRuntime} overlay={overlay} />);
+  }
 }
-void mount();
+
+// Auto-mount ONLY for standalone web entry.
+// Channels like apps/bilibili-toy and apps/self-host compile-define `__GI_CUSTOM_MOUNT__ = true`
+// so ES-module import hoisting can never double-mount `#root`.
+/* global __GI_CUSTOM_MOUNT__ */
+if (
+  typeof __GI_CUSTOM_MOUNT__ === "undefined" &&
+  typeof globalThis !== "undefined" &&
+  !globalThis.__GI_CUSTOM_MOUNT__
+) {
+  const defaultPlatform = createWebPlatform({
+    assetHashTable: typeof __GI_ASSET_HASHES__ === "object" ? __GI_ASSET_HASHES__ : null,
+  });
+  void defaultPlatform.init().then(() =>
+    mountGreedIslandApp({
+      runtime: {
+        platform: defaultPlatform,
+        backend: createRuntimeGameBackend(),
+      },
+    }),
+  );
+}

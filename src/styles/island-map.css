@@ -2148,7 +2148,7 @@
 
 /* ---------- Responsive (Tablet & Mobile 393px) ---------- */
 @media (max-width: 860px) {
-  .imap-detail .nen-entry-cta { scroll-margin-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+  .imap-detail .nen-entry-cta { scroll-margin-bottom: calc(90px + var(--gi-safe-bottom)); }
   .imap-atlas-grid {
     grid-template-columns: 1fr;
   }

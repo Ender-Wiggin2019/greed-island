@@ -1,4 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Cloud, CloudDownload, CloudUpload, Share2 } from "lucide-react";
+import { useCapabilities, usePlatform } from "@gi/runtime-contract/react";
 import SharedMemoryCardPanel from "../../shared/ui/MemoryCardPanel.jsx";
 import { useI18n } from "../i18n/react.jsx";
 import { Coin, Coins } from "./Coin";
@@ -6,9 +8,11 @@ import { celebrateCoins } from "../utils/coin-fx";
 import { DownloadScrollGlyph, EditionPairGlyph, ImportSealGlyph, KeyCodeGlyph, ShieldLockGlyph, UndoArcGlyph } from "./IslandGlyphs";
 import {
   captureCurrentArchive,
+  captureLocalSnapshot,
   exportLocalMemoryCard,
   getPersistenceStatus,
   hasLocalRollback,
+  importLocalMemoryCard,
   joinFromLegacyV1,
   legacyJoinStatus,
   loadArchiveIntoCurrentSave,
@@ -169,9 +173,206 @@ const formatCoins = (n) => <Coins value={n} />;
 const GLYPHS = { DownloadScrollGlyph, ImportSealGlyph, KeyCodeGlyph, ShieldLockGlyph, UndoArcGlyph };
 const SOUNDS = { click: playClick, gain: playGainMaterialize };
 
+/* Platform Cloud Manual Slots (ms1..ms3) + Cross-Toy Shared Storage */
+function PlatformCloudSlotsSection({ onSaveChanged, session }) {
+  const { t } = useI18n();
+  const platform = usePlatform();
+  const capabilities = useCapabilities();
+  const [cloudSlots, setCloudSlots] = useState([]);
+  const [sharedData, setSharedData] = useState(null);
+  const [busySlot, setBusySlot] = useState(null);
+  const [note, setNote] = useState("");
+
+  const hasManualCloud = Boolean(
+    capabilities.cloudSync &&
+    platform?.saveSync?.listCloudSlots &&
+    platform?.saveSync?.pushCloudSlot &&
+    platform?.saveSync?.pullCloudSlot,
+  );
+  const hasShared = Boolean(capabilities.sharedCloudSync && platform?.sharedStorage);
+
+  const reloadCloud = useCallback(async () => {
+    if (hasManualCloud) {
+      try {
+        const list = await platform.saveSync.listCloudSlots();
+        setCloudSlots(list);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (hasShared) {
+      try {
+        const all = await platform.sharedStorage.readAll();
+        setSharedData(all);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [hasManualCloud, hasShared, platform]);
+
+  useEffect(() => {
+    void reloadCloud();
+  }, [reloadCloud]);
+
+  if (!hasManualCloud && !hasShared) return null;
+
+  const slotByIndex = new Map(cloudSlots.map((s) => [s.slot, s]));
+
+  async function saveToCloudSlot(slot) {
+    if (busySlot || !platform?.saveSync?.pushCloudSlot) return;
+    playClick();
+    setBusySlot(`save:${slot}`);
+    setNote("");
+    try {
+      const snap = await captureLocalSnapshot();
+      if (!snap) throw new Error(t("当前没有可保存的进度"));
+      const res = await platform.saveSync.pushCloudSlot(slot, snap);
+      if (res.status === "ok") {
+        setNote(t("已将当前进度写入云端记忆卡 {n} 号槽 ✓", { n: slot }));
+        await reloadCloud();
+      } else {
+        setNote(res.error || t("写入云端槽位失败，请稍后重试"));
+      }
+    } catch (err) {
+      setNote(err?.message || t("写入云端槽位失败"));
+    } finally {
+      setBusySlot(null);
+    }
+  }
+
+  async function loadFromCloudSlot(slot) {
+    if (busySlot || !platform?.saveSync?.pullCloudSlot) return;
+    playClick();
+    setBusySlot(`load:${slot}`);
+    setNote("");
+    try {
+      const res = await platform.saveSync.pullCloudSlot(slot);
+      if (res.status === "ok" && res.envelope?.memoryCode) {
+        await importLocalMemoryCard(res.envelope.memoryCode);
+        await onSaveChanged?.();
+        setNote(t("已载入云端记忆卡 {n} 号槽（原进度已保存在本地撤销槽）✓", { n: slot }));
+      } else {
+        setNote(t("该云端槽位暂无有效存档"));
+      }
+    } catch (err) {
+      setNote(err?.message || t("载入云端槽位失败"));
+    } finally {
+      setBusySlot(null);
+    }
+  }
+
+  async function syncSharedBadge() {
+    if (busySlot || !platform?.sharedStorage) return;
+    playClick();
+    setBusySlot("shared");
+    setNote("");
+    try {
+      const unique = Array.isArray(session?.bookState?.catalogUnlocked) ? session.bookState.catalogUnlocked.length : 0;
+      const stereo = Array.isArray(session?.bookState?.catalogStereoUnlocked) ? session.bookState.catalogStereoUnlocked.length : 0;
+      await platform.sharedStorage.write({
+        gi_unique_cards: String(unique),
+        gi_stereo_cards: String(stereo),
+        gi_synced_at: String(Date.now()),
+      });
+      setNote(t("已将贪婪之岛图鉴印记同步至跨作品共享存档 ✓"));
+      await reloadCloud();
+    } catch (err) {
+      setNote(err?.message || t("同步共享存档失败"));
+    } finally {
+      setBusySlot(null);
+    }
+  }
+
+  return (
+    <section className="gi-cloud-slots-panel" aria-label={t("平台云端手动记忆卡槽位")}>
+      {hasManualCloud && (
+        <>
+          <header className="gi-cloud-slots-head">
+            <Cloud size={16} />
+            <strong>{t("平台云端记忆卡（3 个跨设备手动槽）")}</strong>
+          </header>
+          <div className="gi-cloud-slots-grid">
+            {[1, 2, 3].map((slot) => {
+              const info = slotByIndex.get(slot);
+              return (
+                <div key={slot} className="gi-cloud-slot-card">
+                  <div className="gi-cloud-slot-meta">
+                    <strong>{t("云端槽位 #{n}", { n: slot })}</strong>
+                    {info ? (
+                      <span>
+                        {t("收录 {u} · 异画 {a} · 立体 {s}", {
+                          u: info.summary.uniqueCards,
+                          a: info.summary.altCards,
+                          s: info.summary.stereoCards,
+                        })}
+                      </span>
+                    ) : (
+                      <span>{t("空闲槽位")}</span>
+                    )}
+                  </div>
+                  <div className="gi-cloud-slot-btns">
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={Boolean(busySlot)}
+                      onClick={() => void saveToCloudSlot(slot)}
+                    >
+                      <CloudUpload size={13} />
+                      <span>{busySlot === `save:${slot}` ? t("写入中…") : t("存入")}</span>
+                    </button>
+                    {info && (
+                      <button
+                        type="button"
+                        className="gold-btn"
+                        disabled={Boolean(busySlot)}
+                        onClick={() => void loadFromCloudSlot(slot)}
+                      >
+                        <CloudDownload size={13} />
+                        <span>{busySlot === `load:${slot}` ? t("读取中…") : t("读取")}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {hasShared && (
+        <div className="gi-shared-storage-box">
+          <div className="gi-cloud-slots-head">
+            <Share2 size={15} />
+            <strong>{t("跨作品共享成就印记")}</strong>
+          </div>
+          <p className="scs-note">
+            {sharedData && Object.keys(sharedData).length > 0
+              ? t("已同步印记：收录 {u} 张 · 立体 {s} 张", {
+                  u: sharedData.gi_unique_cards || "0",
+                  s: sharedData.gi_stereo_cards || "0",
+                })
+              : t("将你的贪婪之岛图鉴印记写入作者共享存档，供后续联动 Toy 识别。")}
+          </p>
+          <button
+            type="button"
+            className="secondary scs-btn"
+            disabled={Boolean(busySlot)}
+            onClick={() => void syncSharedBadge()}
+          >
+            {busySlot === "shared" ? t("同步中…") : t("同步图鉴印记")}
+          </button>
+        </div>
+      )}
+
+      {note && <p className="gi-perks-feedback" role="status">{note}</p>}
+    </section>
+  );
+}
+
 /* Book! edition memory card: the shared panel plus the first-edition join. */
 export default function MemoryCardPanel(props) {
   const { t, tx, lang } = useI18n();
+  const capabilities = useCapabilities();
   const copy = useMemo(() => ({
     artLabel: t("Book! 版"),
     archiveIncludes: t("完整加密记忆卡文件（已压缩），含全部藏卡、词条与等级、Book! 布阵、主线与地图进度及完整开包手札。换设备或清理浏览器前务必写出一份。"),
@@ -195,17 +396,20 @@ export default function MemoryCardPanel(props) {
   }), [lang, t]);
 
   return (
-    <SharedMemoryCardPanel
-      {...props}
-      copy={copy}
-      persistScope={V2_LOCAL_SCOPE}
-      api={API}
-      legacy={legacy}
-      glyphs={GLYPHS}
-      sounds={SOUNDS}
-      Coin={Coin}
-      formatCoins={formatCoins}
-      translateError={tx}
-    />
+    <>
+      <PlatformCloudSlotsSection onSaveChanged={props.onSaveChanged} session={props.session} />
+      <SharedMemoryCardPanel
+        {...props}
+        copy={copy}
+        persistScope={V2_LOCAL_SCOPE}
+        api={API}
+        legacy={capabilities.allowEditionSwitch ? legacy : undefined}
+        glyphs={GLYPHS}
+        sounds={SOUNDS}
+        Coin={Coin}
+        formatCoins={formatCoins}
+        translateError={tx}
+      />
+    </>
   );
 }

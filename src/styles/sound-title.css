@@ -9,8 +9,8 @@
   justify-content: center;
   width: 100%;
   min-height: 100dvh;
-  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
-    max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: max(24px, var(--gi-safe-top)) max(16px, var(--gi-safe-right))
+    max(24px, var(--gi-safe-bottom)) max(16px, var(--gi-safe-left));
   text-align: center;
   background:
     radial-gradient(ellipse 70% 62% at 50% 32%, var(--night-400), transparent 78%),
@@ -84,8 +84,8 @@
 .gi-sound-choice p { font: 500 14px/1.5 var(--font-body); color: var(--on-night-2); }
 .gi-sound-lang-wrap {
   position: absolute;
-  top: max(16px, env(safe-area-inset-top));
-  right: max(16px, env(safe-area-inset-right));
+  top: max(16px, var(--gi-safe-top));
+  right: max(16px, var(--gi-safe-right));
   z-index: 4;
 }
 :root[lang="ja"] .gi-sound-title h1 span {

@@ -1,0 +1,19 @@
+{
+  "name": "@gi/app-bilibili-toy",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config vite.config.mjs",
+    "build": "node tools/build.mjs",
+    "verify": "node tools/verify.mjs"
+  },
+  "dependencies": {
+    "@gi/core": "*",
+    "@gi/game-ui": "*",
+    "@gi/backend-local": "*",
+    "@gi/runtime-contract": "*",
+    "@gi/platform-bilibili": "*",
+    "@gi/platform-mock": "*"
+  }
+}

@@ -10,6 +10,8 @@
  *   - Recorded "Lantern-Lit Card Shop" BGM loop, coloured per scene (warm in Book!, semitone pitch escalation on Risk Dice streaks).
  */
 
+import { assetUrl } from "../../shared/pwa/assets.js";
+
 const STORAGE_KEY = "gi:v2:sound:muted";
 const MUSIC_STORAGE_KEY = "gi:v2:music:muted";
 const MASTER_LEVEL = 0.95;
@@ -384,9 +386,19 @@ function findLoopPoints(buffer) {
   return { loopStart: head / buffer.sampleRate, loopEnd: (tail + 1) / buffer.sampleRate };
 }
 
+export function suspendAudioForBackground() {
+  try {
+    if (audioCtx && audioCtx.state === "running") {
+      audioCtx.suspend().catch(() => {});
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 function loadBgm(ctx) {
   if (bgmState.buffer || bgmState.loading || typeof fetch !== "function") return bgmState.loading;
-  bgmState.loading = fetch(BGM_URL)
+  bgmState.loading = fetch(assetUrl(BGM_URL))
     .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("bgm"))))
     .then((buf) => new Promise((resolve, reject) => ctx.decodeAudioData(buf, resolve, reject)))
     .then((decoded) => {
@@ -1369,7 +1381,7 @@ export function preloadBookVoice() {
   if (bookVoiceBuffer || bookVoicePromise || typeof fetch !== "function") return bookVoicePromise;
   const ctx = getCtx();
   if (!ctx) return null;
-  bookVoicePromise = fetch(BOOK_VOICE_URL)
+  bookVoicePromise = fetch(assetUrl(BOOK_VOICE_URL))
     .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("voice"))))
     .then((buf) => new Promise((resolve, reject) => ctx.decodeAudioData(buf, resolve, reject)))
     .then((decoded) => {

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useCapabilities, usePlatform } from "@gi/runtime-contract/react";
 import { islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS } from "../island-pass";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound";
@@ -11,11 +12,35 @@ import "../styles/first-arrival.css";
 
 function Registration({ onRegister }) {
   const { t, tx } = useI18n();
+  const platform = usePlatform();
+  const capabilities = useCapabilities();
   const [portrait, choose] = useState("killua");
   const [name, setName] = useState("");
   const [sending, setSending] = useState(false);
+  const [fillingProfile, setFillingProfile] = useState(false);
   const [warning, warn] = useState("");
   const field = useRef(null);
+
+  async function fillFromPlatform() {
+    if (!platform?.identity || fillingProfile) return;
+    setFillingProfile(true);
+    playClick();
+    try {
+      const profile = await platform.identity.requestProfile();
+      if (profile?.nickname) {
+        const chars = Array.from(profile.nickname.trim()).slice(0, MAX_ISLAND_NAME).join("");
+        if (chars) {
+          setName(chars);
+          warn("");
+        }
+      }
+    } catch {
+      warn(t("未能获取平台昵称，请直接输入你的名字。"));
+    } finally {
+      setFillingProfile(false);
+    }
+  }
+
   async function issue(event) {
     event.preventDefault();
     if (sending) return;
@@ -28,6 +53,14 @@ function Registration({ onRegister }) {
     setSending(true);
     playClick();
     try {
+      if (capabilities.inputSafety && platform?.identity?.checkInputSafety) {
+        const check = await platform.identity.checkInputSafety(pass.name, "nickname");
+        if (!check.passed) {
+          warn(check.message || t("这个昵称暂不可用，请换一个试试。"));
+          setSending(false);
+          return;
+        }
+      }
       await onRegister(pass);
     } catch (err) {
       warn(tx(err.message) || t("登记失败，请重试。"));
@@ -56,6 +89,16 @@ function Registration({ onRegister }) {
         <input id="arrival-player" ref={field} value={name} autoComplete="off" spellCheck={false}
           dir="auto" placeholder={t("输入你的名字")} enterKeyHint="done" aria-describedby="arrival-hint"
           onChange={(event) => { setName(event.target.value); warn(""); }} />
+        {capabilities.userProfile && platform?.identity && (
+          <button
+            type="button"
+            className="secondary gi-arrival-prefill-btn"
+            disabled={fillingProfile || sending}
+            onClick={fillFromPlatform}
+          >
+            {fillingProfile ? t("正在获取昵称…") : t("使用平台昵称填入")}
+          </button>
+        )}
         <p id="arrival-hint" role="status" className={warning ? "is-error" : ""}>
           {warning || t("这个名字会印在通行证上。")}
         </p>

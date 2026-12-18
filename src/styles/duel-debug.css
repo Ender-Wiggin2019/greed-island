@@ -213,7 +213,7 @@
 .dd-live-bar {
   position: fixed;
   left: 10px;
-  top: calc(58px + env(safe-area-inset-top, 0px));
+  top: calc(58px + var(--gi-safe-top));
   z-index: 140;
   display: flex;
   flex-wrap: wrap;
@@ -256,7 +256,7 @@
   .dd-live-bar {
     left: auto;
     right: 10px;
-    top: calc(52px + env(safe-area-inset-top, 0px));
+    top: calc(52px + var(--gi-safe-top));
     border-radius: var(--r-md);
     max-width: 240px;
   }

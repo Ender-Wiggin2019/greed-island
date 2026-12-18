@@ -2657,7 +2657,7 @@
 
 .gi-splash-skip {
   position: absolute;
-  bottom: max(28px, env(safe-area-inset-bottom) + 18px);
+  bottom: max(28px, var(--gi-safe-bottom) + 18px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;
@@ -3229,7 +3229,7 @@
 
 @media (max-width: 560px) {
   .opening-hud {
-    padding: max(12px, env(safe-area-inset-top)) 14px 8px;
+    padding: max(12px, var(--gi-safe-top)) 14px 8px;
   }
 
   .opening-series {
@@ -3321,11 +3321,11 @@
   }
 
   .opening-dock {
-    padding: 10px 14px max(14px, env(safe-area-inset-bottom));
+    padding: 10px 14px max(14px, var(--gi-safe-bottom));
   }
 
   .opening-overlay:not(.phase-cards) .opening-dock {
-    min-height: calc(70px + env(safe-area-inset-bottom, 0px));
+    min-height: calc(70px + var(--gi-safe-bottom));
   }
 
   .dock-actions {
@@ -3353,7 +3353,7 @@
 /* Landscape phones: keep all 3 cards cleanly sized in one horizontal row */
 @media (min-width: 561px) and (max-width: 900px) and (orientation: landscape) {
   .opening-hud {
-    padding: max(6px, env(safe-area-inset-top)) 14px 4px;
+    padding: max(6px, var(--gi-safe-top)) 14px 4px;
   }
 
   .opening-brand h2 {
@@ -3400,7 +3400,7 @@
   }
 
   .opening-dock {
-    padding: 5px 12px max(7px, env(safe-area-inset-bottom));
+    padding: 5px 12px max(7px, var(--gi-safe-bottom));
   }
 }
 

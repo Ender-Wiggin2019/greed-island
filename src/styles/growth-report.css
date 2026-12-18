@@ -10,7 +10,7 @@
   z-index: 9800;
   display: grid;
   place-items: center;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  padding: max(16px, var(--gi-safe-top)) 16px max(16px, var(--gi-safe-bottom));
   background: radial-gradient(circle at 50% 38%, rgba(77, 56, 179, 0.55), rgba(18, 12, 51, 0.88) 70%);
   animation: gr-fade 220ms var(--ease-out) both;
   overscroll-behavior: contain;
@@ -535,7 +535,7 @@
 /* ----------------------------- toast ----------------------------------- */
 .gr-toast {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 64px);
+  top: calc(var(--gi-safe-top) + 64px);
   left: 50%;
   z-index: 9850;
   display: grid;

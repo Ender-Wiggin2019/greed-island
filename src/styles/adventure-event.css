@@ -23,10 +23,10 @@
   display: grid;
   place-items: center;
   padding:
-    calc(14px + env(safe-area-inset-top, 0px))
-    calc(14px + env(safe-area-inset-right, 0px))
-    calc(14px + env(safe-area-inset-bottom, 0px))
-    calc(14px + env(safe-area-inset-left, 0px));
+    calc(14px + var(--gi-safe-top))
+    calc(14px + var(--gi-safe-right))
+    calc(14px + var(--gi-safe-bottom))
+    calc(14px + var(--gi-safe-left));
   background:
     radial-gradient(60% 45% at 50% 22%, color-mix(in srgb, var(--ev-accent) 22%, transparent) 0%, transparent 72%),
     color-mix(in srgb, var(--night-950) 82%, transparent);
@@ -1437,9 +1437,9 @@
 @media (max-width: 600px) {
   .evm-overlay {
     padding:
-      calc(8px + env(safe-area-inset-top, 0px))
+      calc(8px + var(--gi-safe-top))
       8px
-      calc(8px + env(safe-area-inset-bottom, 0px))
+      calc(8px + var(--gi-safe-bottom))
       8px;
   }
 

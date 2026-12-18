@@ -1,0 +1,15 @@
+{
+  "name": "@gi/app-web-release",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node ../../tools/build-release.mjs"
+  },
+  "dependencies": {
+    "@gi/game-ui": "*",
+    "@gi/backend-local": "*",
+    "@gi/platform-web": "*",
+    "@gi/runtime-contract": "*"
+  }
+}

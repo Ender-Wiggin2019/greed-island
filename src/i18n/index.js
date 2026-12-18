@@ -17,6 +17,7 @@ import {
   saveLanguage,
 } from "../../shared/i18n/locale.js";
 import { SITE_URLS } from "./community-links.js";
+import { getActiveRuntime } from "@gi/runtime-contract/state";
 
 export { HTML_LANG, LANG_META, SUPPORTED_LANGS, SITE_URLS };
 
@@ -198,7 +199,8 @@ export function setLanguage(next, options = {}) {
     }
   }
   applyDocumentLocale(normalized);
-  if (updateUrl && typeof window !== "undefined" && typeof history !== "undefined") {
+  const allowPathRewrite = getActiveRuntime()?.platform?.capabilities?.allowLocalePathRewrite !== false;
+  if (updateUrl && allowPathRewrite && typeof window !== "undefined" && typeof history !== "undefined") {
     try {
       const target = buildLocaleUrl(normalized, window.location);
       const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;

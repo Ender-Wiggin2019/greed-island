@@ -1937,7 +1937,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 8px 12px calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 12px calc(var(--tabbar-h) + 18px + var(--gi-safe-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
     --mdock-h: 54px;
@@ -2051,7 +2051,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     right: 10px;
     width: auto;
     margin-inline: 0;
-    bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--tabbar-h) + 18px + var(--gi-safe-bottom));
     padding: 8px 8px 8px 12px;
     flex-wrap: wrap;
     box-shadow: inset 0 0 0 2px var(--sun), 0 6px 0 rgba(10, 6, 34, 0.6), 0 14px 30px rgba(10, 6, 34, 0.5);
@@ -2059,7 +2059,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   }
   .gb-draft-text b { font-size: 14px; }
   .gb-draft-actions { margin-left: auto; }
-  .gb-stage:has(.gb-draft) { padding-bottom: calc(var(--tabbar-h) + 104px + env(safe-area-inset-bottom, 0px)); }
+  .gb-stage:has(.gb-draft) { padding-bottom: calc(var(--tabbar-h) + 104px + var(--gi-safe-bottom)); }
 
   /* 出战 dock: the binder's heading, sticky at the top of the stage (the
      stage is the phone's scroll container — fixed under the HUD — so it
@@ -2267,7 +2267,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     margin-top: 40px;
     /* Always leave a full screen of scroll below the 出战 dock, or a short
        binder page could never scroll it up to its pinned spot. */
-    min-height: calc(100dvh - var(--header-h) - var(--mdock-h) - 88px - var(--tabbar-h) - 18px - env(safe-area-inset-bottom, 0px));
+    min-height: calc(100dvh - var(--header-h) - var(--mdock-h) - 88px - var(--tabbar-h) - 18px - var(--gi-safe-bottom));
   }
   .gb-bookmarks {
     position: absolute;
@@ -2358,7 +2358,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
     left: 8px;
     right: 8px;
     top: auto;
-    bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--tabbar-h) + 16px + var(--gi-safe-bottom));
     width: auto;
     max-height: min(62dvh, 520px);
     padding: 8px 14px 14px;
@@ -2378,8 +2378,8 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   .gb-toast { top: calc(var(--header-h) + 8px); font-size: 14px; }
   /* never cover the pinned 出战 dock (it is where the "placed" feedback lands) */
   .gb-stage:has(.gb-mdock.is-stuck) .gb-toast { top: calc(var(--header-h) + var(--mdock-h) + 10px); }
-  .gb-guide-toast { top: auto; left: 12px; right: 12px; width: auto; bottom: calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom, 0px)); }
-  .gb-stage:has(.gb-guide-toast) { padding-bottom: calc(var(--tabbar-h) + 110px + env(safe-area-inset-bottom, 0px)); }
+  .gb-guide-toast { top: auto; left: 12px; right: 12px; width: auto; bottom: calc(var(--tabbar-h) + 18px + var(--gi-safe-bottom)); }
+  .gb-stage:has(.gb-guide-toast) { padding-bottom: calc(var(--tabbar-h) + 110px + var(--gi-safe-bottom)); }
 
   .gb-cover { width: min(240px, 60vw); margin-left: calc(min(240px, 60vw) / -2); margin-top: calc(min(240px, 60vw) * 440 / 340 / -2); }
   .gb-stage.phase-summon .gb-battle,

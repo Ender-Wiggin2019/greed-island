@@ -213,7 +213,7 @@
 
 .shell .gi-update-toast {
   z-index: var(--z-toast-update, 65);
-  bottom: calc(var(--tabbar-h, 0px) + 18px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--tabbar-h, 0px) + 18px + var(--gi-safe-bottom));
   /* With left: 50%, auto width only measures the right half of the screen. */
   width: max-content;
   gap: clamp(6px, 2.25vw, 10px);

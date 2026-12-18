@@ -65,6 +65,7 @@ import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity"
 import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
 import { isRegisteredStereoCard, normalizeStereoUnlocked } from "../utils/stereo-collection.js";
 import { playClick } from "../utils/sound";
+import { useCapabilities } from "@gi/runtime-contract/react";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-ui-book.js";
 import "../styles/greed-book.css"; // .gb-event-chip
@@ -139,6 +140,7 @@ export function CardDetail({
   stereoUnlocked = null,
 }) {
   const { t, tx } = useI18n();
+  const capabilities = useCapabilities();
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
   const totalCopies = normalCopies + altCopies;
@@ -564,7 +566,7 @@ export function CardDetail({
 
         {isGM && <p className="archive-note">{t("GM 专用档案卡，不会出现在玩家卡包里。")}</p>}
 
-        {card.source && (
+        {card.source && capabilities.allowExternalLinks && (
           <a rel="noreferrer" target="_blank" className="source-link" href={card.source}>
             {t("Hunter × Hunter Wiki 原作档案 ↗")}
           </a>
