@@ -1,0 +1,1448 @@
+/* ==========================================================================
+   GREED ISLAND · TRIALS GROUP A
+   046 金粉少女 (GoldDustGame) & 054 千年凤蝶 (MothCatchGame)
+   Island Pop design tokens, GPU-composited motion, responsive down to 360px.
+   ========================================================================== */
+
+/* ---------- Shared Group-A HUD & Progress Helpers ---------- */
+.dt-ga-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.dt-ga-pill-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.dt-ga-hearts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dt-ga-heart {
+  transition: transform 0.2s var(--ease-pop), opacity 0.2s ease;
+}
+
+.dt-ga-heart.is-full {
+  color: var(--coral);
+  fill: var(--coral);
+}
+
+.dt-ga-heart.is-lost {
+  opacity: 0.28;
+  transform: scale(0.84);
+}
+
+.dt-ga-pill-combo {
+  background: linear-gradient(180deg, var(--sun-hi) 0 46%, var(--sun) 46% 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  animation: dt-ga-pop-in 0.24s var(--ease-pop) both;
+}
+
+.dt-ga-pill-perk {
+  background: linear-gradient(180deg, var(--pink-hi, #ffc2e6) 0 46%, var(--pink) 46% 100%);
+  color: var(--ink-900);
+}
+
+.dt-ga-pill-perk--moon {
+  background: linear-gradient(180deg, var(--sun-hi) 0 46%, var(--sun) 46% 100%);
+  color: var(--ink-900);
+}
+
+.dt-ga-pill-time.is-urgent {
+  animation: dt-ga-urgent-pulse 0.65s ease-in-out infinite;
+}
+
+.dt-ga-meter-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: rgba(12, 8, 36, 0.72);
+  border-top: 1.5px solid var(--ink-900);
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.dt-ga-meter-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  will-change: transform;
+  transition: transform 0.14s var(--ease-out);
+}
+
+/* ==========================================================================
+   GAME 1 · 046 金粉少女 (GoldDustGame — 拾光收集金粉)
+   ========================================================================== */
+
+/* Gentle Brush Gauge (轻柔风速计 / 惊风度) + Active Wave Strip */
+.dt-gd-wind-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--r-md);
+  border: 2px solid var(--ink-900);
+  background: var(--panel);
+  box-shadow: var(--pop-1);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.dt-gd-wind-bar.is-warn {
+  border-color: var(--sun);
+}
+
+.dt-gd-wind-bar.is-danger {
+  border-color: var(--coral);
+  background: rgba(112, 20, 40, 0.72);
+}
+
+.dt-gd-wind-label {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--sea-hi);
+  white-space: nowrap;
+}
+
+.dt-gd-wind-bar.is-warn .dt-gd-wind-label {
+  color: var(--sun-hi);
+}
+
+.dt-gd-wind-bar.is-danger .dt-gd-wind-label {
+  color: var(--coral-hi);
+}
+
+.dt-gd-wind-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 9px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--night-950);
+  overflow: hidden;
+}
+
+.dt-gd-wind-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--sea) 0%, var(--leaf) 100%);
+  will-change: transform;
+  transition: transform 0.08s linear;
+}
+
+.dt-gd-wind-fill.is-warn {
+  background: linear-gradient(90deg, var(--sun) 0%, var(--sun-hi) 100%);
+}
+
+.dt-gd-wind-fill.is-danger {
+  background: linear-gradient(90deg, var(--coral-deep, #d63a4a) 0%, var(--coral-hi) 100%);
+}
+
+.dt-gd-wave-chip {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: rgba(26, 18, 71, 0.9);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.dt-gd-wave-chip.is-w2 {
+  background: var(--sea-hi);
+  color: var(--ink-900);
+}
+
+.dt-gd-wave-chip.is-w3 {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.dt-gd-stage {
+  position: relative;
+  height: 270px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: radial-gradient(circle at 50% 42%, #4a2a1e, var(--night-950));
+  box-shadow: var(--pop-2), inset 0 0 28px rgba(14, 8, 28, 0.56);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dt-gd-stage.has-perk {
+  border-color: var(--sun);
+  box-shadow: var(--pop-2), inset 0 0 26px rgba(255, 198, 120, 0.28);
+}
+
+.dt-gd-stage.is-flinch,
+.dt-gd-stage.is-wind-burst {
+  border-color: var(--coral);
+  animation: dt-ga-stage-shake 0.34s ease-out;
+}
+
+.dt-gd-stage.is-gust {
+  border-color: var(--sun-hi);
+}
+
+.dt-gd-stage.is-win {
+  border-color: var(--sun);
+  box-shadow: var(--pop-2), inset 0 0 38px rgba(255, 224, 102, 0.48);
+}
+
+/* Real 046-mid.webp Gold Dust Girl reactive layer */
+.dt-gd-girl-mid {
+  transform-origin: 50% 62%;
+  transition: opacity 0.28s ease, transform 0.28s var(--ease-pop), filter 0.3s ease;
+  will-change: transform, opacity;
+}
+
+.dt-gd-girl-mid.is-flinch {
+  transform: translate3d(0, 6px, 0) scale(0.95);
+}
+
+.dt-gd-girl-mid.is-win {
+  transform: translate3d(0, -3px, 0) scale(1.04);
+}
+
+.dt-gd-far-room {
+  transition: filter 0.32s ease;
+}
+
+.dt-gd-near-ribbons {
+  transition: opacity 0.3s ease;
+}
+
+/* Warm diagonal sunbeam aligned with 046-far.webp window shaft */
+.dt-gd-sunbeam {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    128deg,
+    rgba(255, 232, 138, 0.22) 0%,
+    rgba(255, 210, 63, 0.1) 34%,
+    transparent 64%
+  );
+  transition: opacity 0.28s ease;
+}
+
+/* Perk rose-gold fragrant aura (048 香气少女) */
+.dt-gd-perk-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 54%,
+    rgba(255, 210, 63, 0.14) 0%,
+    rgba(255, 122, 198, 0.12) 52%,
+    transparent 80%
+  );
+  animation: dt-gd-aura-breathe 3.2s ease-in-out infinite;
+}
+
+/* Startled crimson vignette flash */
+.dt-gd-flinch-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(214, 58, 74, 0.08) 30%, rgba(214, 58, 74, 0.44) 100%);
+  animation: dt-ga-flash-fade 0.42s ease-out forwards;
+}
+
+/* Wave transition banner & Stage 3 golden gust breeze banner */
+.dt-gd-wave-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 13px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: linear-gradient(180deg, var(--sea-hi) 0 46%, var(--sea) 46% 100%);
+  color: var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  animation: dt-ga-banner-pop 0.24s var(--ease-pop) both;
+}
+
+.dt-gd-wave-banner.is-w3 {
+  background: linear-gradient(180deg, var(--sun-hi) 0 46%, var(--sun) 46% 100%);
+}
+
+.dt-gd-gust-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 11px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  animation: dt-ga-banner-pop 0.22s var(--ease-pop) both;
+}
+
+/* 3-bead Golden Ribbon Trail SVG connector */
+.dt-gd-ribbon-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.dt-gd-ribbon-path {
+  stroke: rgba(255, 233, 138, 0.88);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 6 5;
+  filter: drop-shadow(0 0 6px rgba(143, 245, 232, 0.72));
+}
+
+.dt-gd-gust-streaks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    -22deg,
+    transparent 0 28px,
+    rgba(255, 233, 138, 0.12) 28px 34px,
+    transparent 34px 66px
+  );
+  animation: dt-gd-gust-slide 0.9s linear infinite;
+}
+
+/* Interactive entities layer */
+.dt-gd-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* Gold dust orbs (+1g normal, +2g radiant) */
+.dt-gd-mote {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  margin-top: -17px;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+
+.dt-gd-mote.is-radiant {
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+}
+
+.dt-gd-mote.is-ribbon {
+  width: 38px;
+  height: 38px;
+  margin-left: -19px;
+  margin-top: -19px;
+}
+
+.dt-gd-mote.is-ribbon .dt-gd-mote-halo {
+  inset: -8px;
+  background: radial-gradient(circle, rgba(143, 245, 232, 0.68) 0%, rgba(255, 210, 63, 0.34) 54%, transparent 78%);
+}
+
+.dt-gd-mote.is-ribbon .dt-gd-mote-core {
+  width: 26px;
+  height: 26px;
+  background: radial-gradient(circle at 32% 30%, #ffffff 0%, var(--sea-hi) 42%, var(--sun) 86%);
+  box-shadow: 0 2px 0 rgba(22, 19, 46, 0.8), 0 0 14px rgba(143, 245, 232, 0.78);
+}
+
+.dt-gd-ribbon-num {
+  font-family: var(--font-num);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink-900);
+  line-height: 1;
+}
+
+.dt-gd-mote-halo {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 224, 102, 0.62) 0%, rgba(255, 210, 63, 0.16) 56%, transparent 74%);
+}
+
+.dt-gd-mote.is-radiant .dt-gd-mote-halo {
+  inset: -10px;
+  background: radial-gradient(circle, rgba(255, 246, 196, 0.85) 0%, rgba(255, 190, 48, 0.36) 52%, transparent 76%);
+}
+
+.dt-gd-mote-core {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: radial-gradient(circle at 32% 30%, #fffef4 0%, var(--sun-hi) 42%, var(--sun) 78%, var(--sun-deep, #ffab1f) 100%);
+  box-shadow: 0 2px 0 rgba(22, 19, 46, 0.7), 0 0 12px rgba(255, 210, 63, 0.65);
+  display: grid;
+  place-items: center;
+}
+
+.dt-gd-mote.is-radiant .dt-gd-mote-core {
+  width: 30px;
+  height: 30px;
+  border-width: 2.5px;
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #fff5be 36%, var(--sun) 74%, #ff981a 100%);
+  box-shadow: 0 2px 0 rgba(22, 19, 46, 0.8), 0 0 18px rgba(255, 233, 138, 0.88);
+}
+
+.dt-gd-mote-star {
+  display: block;
+  width: 10px;
+  height: 10px;
+  background: var(--paper);
+  clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%);
+}
+
+.dt-gd-mote.is-radiant .dt-gd-mote-star {
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  animation: dt-gd-spin-slow 2.6s linear infinite;
+}
+
+.dt-gd-mote-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--sea-hi);
+  opacity: 0.9;
+  animation: dt-gd-radiant-ring 1.5s ease-in-out infinite;
+}
+
+.dt-gd-mote-tag {
+  position: absolute;
+  bottom: -10px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-size: 9.5px;
+  line-height: 1.35;
+}
+
+.dt-gd-mote-tag.is-ribbon-tag {
+  background: var(--sea-hi);
+  color: var(--ink-900);
+}
+
+.dt-gd-mote.is-fading .dt-gd-mote-core {
+  animation: dt-gd-mote-blink 0.28s ease-in-out infinite;
+}
+
+/* Startled crimson ripples (惊扰波纹) */
+.dt-gd-hazard {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
+  display: grid;
+  place-items: center;
+  will-change: transform, opacity;
+}
+
+.dt-gd-hazard-wave {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid var(--coral);
+  background: radial-gradient(circle, rgba(214, 58, 74, 0.42) 0%, rgba(120, 18, 36, 0.28) 60%, transparent 78%);
+  animation: dt-gd-hazard-pulse 1.15s ease-in-out infinite;
+}
+
+.dt-gd-hazard.is-forming .dt-gd-hazard-wave {
+  border-style: dashed;
+  border-color: var(--coral-hi);
+  background: rgba(214, 58, 74, 0.16);
+}
+
+.dt-gd-hazard-core {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: radial-gradient(circle at 38% 34%, var(--coral-hi) 0%, var(--coral-deep, #d63a4a) 68%, #6d1022 100%);
+  color: var(--paper);
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 0 rgba(22, 19, 46, 0.85);
+}
+
+.dt-gd-hazard.is-forming .dt-gd-hazard-core {
+  opacity: 0.65;
+  transform: scale(0.84);
+}
+
+/* Sweep pointer brush halo + trail */
+.dt-gd-brush {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 233, 138, 0.78);
+  background: radial-gradient(circle, rgba(255, 233, 138, 0.22) 0%, transparent 72%);
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform, opacity;
+}
+
+.dt-gd-brush.has-perk {
+  border-color: var(--pink-hi, #ffc2e6);
+  background: radial-gradient(circle, rgba(255, 210, 63, 0.24) 0%, rgba(255, 122, 198, 0.14) 55%, transparent 76%);
+}
+
+.dt-gd-brush.is-fast {
+  border-style: solid;
+  border-color: var(--coral-hi);
+  background: radial-gradient(circle, rgba(255, 93, 93, 0.28) 0%, rgba(255, 190, 48, 0.12) 55%, transparent 76%);
+}
+
+.dt-gd-brush-trail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffef4 0%, var(--sun) 62%, transparent 100%);
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform, opacity;
+}
+
+/* Floating popups & bursts */
+.dt-gd-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.dt-gd-popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  animation: dt-gd-pop-rise 0.62s var(--ease-out) forwards;
+}
+
+.dt-gd-popup.is-radiant {
+  background: linear-gradient(180deg, #fffef4 0 38%, var(--sun) 38% 100%);
+  font-size: 15px;
+}
+
+.dt-gd-popup.is-ribbon {
+  background: var(--sea-hi);
+  color: var(--ink-900);
+  font-size: 12px;
+}
+
+.dt-gd-popup.is-ribbon-bonus {
+  background: linear-gradient(180deg, var(--sea-hi) 0 42%, var(--sun) 42% 100%);
+  color: var(--ink-900);
+  font-size: 14.5px;
+}
+
+.dt-gd-popup.is-hazard {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+.dt-gd-burst {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  border: 3px solid var(--sun-hi);
+  animation: dt-gd-burst-expand 0.42s var(--ease-out) forwards;
+}
+
+.dt-gd-burst.is-radiant,
+.dt-gd-burst.is-ribbon,
+.dt-gd-burst.is-ribbon-bonus {
+  border-color: var(--sea-hi);
+  box-shadow: 0 0 14px rgba(255, 233, 138, 0.85);
+}
+
+.dt-gd-burst.is-hazard {
+  border-color: var(--coral);
+  background: rgba(255, 93, 93, 0.25);
+}
+
+.dt-gd-meter-fill {
+  background: linear-gradient(90deg, var(--sun-deep, #ffab1f), var(--sun), var(--sun-hi));
+}
+
+.dt-gd-stage-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: rgba(26, 18, 71, 0.88);
+  color: var(--cream);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--pop-1);
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.dt-gd-stage-cue.is-warn {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+/* ==========================================================================
+   GAME 2 · 054 千年凤蝶 (MothCatchGame — 月夜织网截光)
+   ========================================================================== */
+
+.dt-mc-stage {
+  position: relative;
+  height: 270px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: radial-gradient(circle at 50% 42%, #1e1854, var(--night-950));
+  box-shadow: var(--pop-2), inset 0 0 32px rgba(8, 6, 30, 0.72);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.18s ease;
+}
+
+.dt-mc-stage.is-locked {
+  border-color: var(--sun);
+  box-shadow: var(--pop-2), inset 0 0 34px rgba(255, 210, 63, 0.26);
+}
+
+.dt-mc-stage.is-phantom-warn {
+  border-color: var(--violet);
+  box-shadow: var(--pop-2), inset 0 0 30px rgba(167, 123, 255, 0.34);
+}
+
+.dt-mc-stage.is-cooling {
+  cursor: wait;
+}
+
+.dt-mc-stage.is-miss-shake {
+  border-color: var(--coral);
+  animation: dt-ga-stage-shake 0.34s ease-out;
+}
+
+.dt-mc-stage.is-hit-bloom {
+  border-color: var(--sun-hi);
+}
+
+/* Nocturnal twilight grading over 054-far.webp & 054-near.webp */
+.dt-mc-far-night {
+  filter: brightness(0.62) contrast(1.08) hue-rotate(18deg) saturate(1.18);
+}
+
+.dt-mc-near-night {
+  filter: brightness(0.66) saturate(0.95) hue-rotate(14deg);
+}
+
+/* Ambient moonlit mist + diagonal moonlight shaft */
+.dt-mc-moon-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 34%, rgba(167, 123, 255, 0.18) 0%, rgba(18, 12, 51, 0.42) 66%, rgba(10, 7, 32, 0.62) 100%),
+    linear-gradient(155deg, rgba(185, 226, 255, 0.14) 0%, transparent 45%);
+}
+
+/* Subtle moonlit glade firefly specks */
+.dt-mc-glade-specks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.dt-mc-speck {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--sea-hi);
+  opacity: 0.45;
+  animation: dt-mc-speck-float 3.6s ease-in-out infinite;
+}
+
+/* Drifting / central crescent moonlight capture ring */
+.dt-mc-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  z-index: 2;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  will-change: transform;
+}
+
+.dt-mc-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px dashed rgba(143, 245, 232, 0.78);
+  background: radial-gradient(circle, rgba(143, 245, 232, 0.12) 0%, rgba(167, 123, 255, 0.08) 65%, transparent 100%);
+  box-shadow: 0 0 18px rgba(143, 245, 232, 0.24), inset 0 0 14px rgba(143, 245, 232, 0.14);
+  animation: dt-gd-spin-slow 14s linear infinite;
+  transition: border-color 0.1s ease, background-color 0.1s ease, box-shadow 0.1s ease;
+}
+
+.dt-mc-ring.is-locked .dt-mc-ring-outer {
+  border-style: solid;
+  border-color: var(--sun);
+  background: radial-gradient(circle, rgba(255, 233, 138, 0.34) 0%, rgba(255, 210, 63, 0.16) 66%, transparent 100%);
+  box-shadow: 0 0 24px rgba(255, 210, 63, 0.65), inset 0 0 18px rgba(255, 233, 138, 0.36);
+}
+
+.dt-mc-ring.is-phantom-warn .dt-mc-ring-outer {
+  border-style: dashed;
+  border-color: var(--violet);
+  background: radial-gradient(circle, rgba(167, 123, 255, 0.28) 0%, rgba(120, 72, 220, 0.12) 66%, transparent 100%);
+  box-shadow: 0 0 22px rgba(167, 123, 255, 0.6);
+}
+
+.dt-mc-ring.is-shifting .dt-mc-ring-outer {
+  border-color: var(--sea-hi);
+  box-shadow: 0 0 26px rgba(143, 245, 232, 0.78), inset 0 0 16px rgba(143, 245, 232, 0.35);
+}
+
+.dt-mc-ring.is-cooling .dt-mc-ring-outer {
+  border-style: dotted;
+  border-color: rgba(255, 146, 146, 0.65);
+  background: radial-gradient(circle, rgba(22, 19, 46, 0.45) 0%, transparent 72%);
+  box-shadow: none;
+}
+
+.dt-mc-ring.is-tangled .dt-mc-ring-outer {
+  border-color: var(--violet);
+  background: radial-gradient(circle, rgba(120, 60, 210, 0.35) 0%, transparent 72%);
+}
+
+.dt-mc-ring-cd {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--coral);
+  color: var(--paper);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+}
+
+.dt-mc-ring-cd.is-tangled {
+  background: var(--violet);
+  color: var(--paper);
+}
+
+.dt-mc-ring.has-perk .dt-mc-ring-outer {
+  border-color: rgba(255, 233, 138, 0.88);
+}
+
+.dt-mc-ring-crescent {
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  border-top: 3px solid rgba(255, 246, 224, 0.82);
+  border-right: 2px solid rgba(143, 245, 232, 0.5);
+  border-bottom: 1.5px solid transparent;
+  border-left: 1.5px solid transparent;
+  transform: rotate(-32deg);
+  opacity: 0.85;
+}
+
+.dt-mc-ring.is-locked .dt-mc-ring-crescent {
+  border-top-color: #ffffff;
+  border-right-color: var(--sun-hi);
+  opacity: 1;
+}
+
+.dt-mc-ring-perk-halo {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 210, 63, 0.5);
+  animation: dt-mc-perk-pulse 1.9s ease-in-out infinite;
+}
+
+.dt-mc-ring-center-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sea-hi);
+  box-shadow: 0 0 8px rgba(143, 245, 232, 0.8);
+  transition: transform 0.12s var(--ease-pop), background-color 0.12s ease;
+}
+
+.dt-mc-ring.is-locked .dt-mc-ring-center-dot {
+  background: var(--sun);
+  transform: scale(1.45);
+  box-shadow: 0 0 12px rgba(255, 210, 63, 0.95);
+}
+
+/* 5 glowing golden pollen afterimages */
+.dt-mc-trail-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.dt-mc-pollen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffef4 0%, var(--sun) 45%, rgba(255, 122, 198, 0.55) 82%, transparent 100%);
+  box-shadow: 0 0 10px rgba(255, 210, 63, 0.72);
+  will-change: transform, opacity;
+}
+
+.dt-mc-pollen.is-phantom {
+  background: radial-gradient(circle, #f2e8ff 0%, var(--violet) 52%, rgba(120, 72, 220, 0.28) 85%, transparent 100%);
+  box-shadow: 0 0 9px rgba(167, 123, 255, 0.65);
+}
+
+/* Pale Violet Phantom Decoy Moth (幻影蝶影) */
+.dt-mc-phantom-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 62px;
+  height: 62px;
+  margin-left: -31px;
+  margin-top: -31px;
+  z-index: 3;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.dt-mc-phantom-halo {
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 2px dashed rgba(196, 165, 255, 0.72);
+  background: radial-gradient(circle, rgba(167, 123, 255, 0.24) 0%, transparent 72%);
+  opacity: 0.85;
+}
+
+.dt-mc-phantom-wrap.is-tempting .dt-mc-phantom-halo {
+  border-color: var(--pink);
+  box-shadow: 0 0 14px rgba(167, 123, 255, 0.82);
+}
+
+.dt-mc-moth-flutter.is-phantom {
+  animation-duration: 0.3s;
+}
+
+.dt-mc-phantom-art {
+  width: 100%;
+  height: 100%;
+  transform: translate3d(0, 11%, 0) scale(1.14);
+  opacity: 0.74;
+  filter: hue-rotate(196deg) saturate(1.38) brightness(1.06) drop-shadow(0 0 11px rgba(167, 123, 255, 0.82));
+}
+
+.dt-mc-phantom-label {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: rgba(82, 46, 168, 0.92);
+  color: #f3e8ff;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* Real 054-mid.webp Phoenix Moth sprite */
+.dt-mc-moth-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 68px;
+  height: 68px;
+  margin-left: -34px;
+  margin-top: -34px;
+  z-index: 4;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.dt-mc-moth-flutter {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  animation: dt-mc-wing-beat 0.24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* Compensate for 054-mid.webp upper-weighted portrait alpha so body centers cleanly on hitbox */
+.dt-mc-moth-art {
+  width: 100%;
+  height: 100%;
+  transform: translate3d(0, 11%, 0) scale(1.22);
+  filter: drop-shadow(0 0 10px rgba(255, 210, 63, 0.65)) drop-shadow(0 4px 10px rgba(12, 8, 36, 0.72));
+}
+
+.dt-mc-moth-wrap.is-locked .dt-mc-moth-art {
+  filter: drop-shadow(0 0 16px rgba(255, 233, 138, 0.95)) drop-shadow(0 0 6px rgba(255, 122, 198, 0.8));
+}
+
+.dt-mc-moth-wrap.is-caught .dt-mc-moth-art {
+  filter: brightness(1.38) drop-shadow(0 0 22px rgba(255, 246, 196, 1));
+}
+
+/* Radial Nen-net cast flash animation */
+.dt-mc-net-fx {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: 50%;
+  will-change: transform, opacity;
+}
+
+.dt-mc-net-fx.is-hit {
+  color: var(--sun-hi);
+  border: 3.5px solid var(--sun-hi);
+  background: radial-gradient(circle, rgba(255, 246, 196, 0.42) 0%, rgba(255, 210, 63, 0.18) 54%, transparent 74%);
+  box-shadow: 0 0 28px rgba(255, 210, 63, 0.85), inset 0 0 16px rgba(255, 246, 224, 0.7);
+  animation: dt-mc-net-hit 0.46s var(--ease-out) forwards;
+}
+
+.dt-mc-net-fx.is-miss {
+  color: var(--coral-hi);
+  border: 3px dashed var(--coral);
+  background: radial-gradient(circle, rgba(255, 93, 93, 0.24) 0%, transparent 72%);
+  animation: dt-mc-net-miss 0.38s var(--ease-out) forwards;
+}
+
+.dt-mc-net-fx.is-phantom {
+  color: #d6baff;
+  border: 3px dashed var(--violet);
+  background: radial-gradient(circle, rgba(167, 123, 255, 0.34) 0%, rgba(214, 58, 74, 0.16) 60%, transparent 78%);
+  animation: dt-mc-net-miss 0.48s var(--ease-out) forwards;
+}
+
+.dt-mc-net-mesh {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.88;
+}
+
+/* Floating intercept popup */
+.dt-mc-popup {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  pointer-events: none;
+  padding: 3px 10px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 13px;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  animation: dt-gd-pop-rise 0.65s var(--ease-out) forwards;
+}
+
+.dt-mc-popup.is-hit {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.dt-mc-popup.is-miss {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+.dt-mc-popup.is-phantom {
+  background: var(--violet);
+  color: var(--paper);
+}
+
+/* Top-right status badges & transition notice inside Moth stage */
+.dt-mc-stage-badges {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.dt-mc-drift-tag,
+.dt-mc-phantom-tag {
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: rgba(42, 30, 110, 0.9);
+  color: var(--sea-hi);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+}
+
+.dt-mc-phantom-tag {
+  background: rgba(88, 46, 168, 0.92);
+  color: #efe2ff;
+}
+
+.dt-mc-notice {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  pointer-events: none;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--sea-hi);
+  color: var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  animation: dt-ga-banner-pop 0.24s var(--ease-pop) both;
+}
+
+.dt-mc-notice.is-phantom {
+  background: linear-gradient(180deg, #e5d2ff 0 45%, var(--violet) 45% 100%);
+  color: var(--ink-900);
+}
+
+/* Moonlight countdown bar at bottom of stage */
+.dt-mc-meter-fill {
+  background: linear-gradient(90deg, var(--violet), var(--sea-hi), var(--sun-hi));
+}
+
+.dt-mc-meter-fill.is-low {
+  background: linear-gradient(90deg, var(--coral-deep, #d63a4a), var(--coral), var(--sun));
+}
+
+/* Bottom center status pill inside stage */
+.dt-mc-stage-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: rgba(26, 18, 71, 0.9);
+  color: var(--on-night);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--pop-1);
+  transition: background-color 0.1s ease, color 0.1s ease, transform 0.12s var(--ease-pop);
+}
+
+.dt-mc-stage-cue.is-hot {
+  background: var(--sun);
+  color: var(--ink-900);
+  transform: translateX(-50%) scale(1.05);
+}
+
+.dt-mc-stage-cue.is-phantom {
+  background: rgba(96, 48, 178, 0.94);
+  color: #f5ebff;
+}
+
+.dt-mc-stage-cue.is-cooling {
+  background: rgba(162, 38, 56, 0.94);
+  color: var(--paper);
+}
+
+.dt-mc-cast-btn {
+  position: relative;
+  width: 100%;
+  justify-content: center;
+  overflow: hidden;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.dt-mc-cast-btn-inner {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.dt-mc-cast-btn.is-hot {
+  box-shadow: 0 4px 0 var(--ink-900), 0 0 18px rgba(255, 210, 63, 0.45);
+}
+
+.dt-mc-cast-btn.is-phantom-warn {
+  --btn-bg: #5d389e;
+  --btn-bg-hi: #7c4fd0;
+  --btn-fg: var(--paper);
+}
+
+.dt-mc-cast-btn.is-cooling {
+  --btn-bg: #362a58;
+  --btn-bg-hi: #44356e;
+  --btn-fg: var(--on-night);
+  opacity: 0.92;
+  cursor: not-allowed;
+}
+
+.dt-mc-cast-cd-bar {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(255, 93, 93, 0.46), rgba(214, 58, 74, 0.28));
+  pointer-events: none;
+  will-change: transform;
+}
+
+.dt-mc-cast-cd-bar.is-tangled {
+  background: linear-gradient(90deg, rgba(167, 123, 255, 0.56), rgba(120, 62, 224, 0.34));
+}
+
+/* ==========================================================================
+   KEYFRAMES (GPU transform / opacity only)
+   ========================================================================== */
+
+@keyframes dt-ga-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes dt-ga-banner-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -6px, 0) scale(0.84);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@keyframes dt-ga-urgent-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes dt-ga-stage-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-5px, 1px, 0); }
+  45% { transform: translate3d(5px, -1px, 0); }
+  70% { transform: translate3d(-3px, 0, 0); }
+}
+
+@keyframes dt-ga-flash-fade {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes dt-gd-aura-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+@keyframes dt-gd-spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes dt-gd-radiant-ring {
+  0%, 100% { transform: scale(1); opacity: 0.82; }
+  50% { transform: scale(1.18); opacity: 0.45; }
+}
+
+@keyframes dt-gd-mote-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes dt-gd-hazard-pulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.82; }
+  50% { transform: scale(1.14); opacity: 1; }
+}
+
+@keyframes dt-gd-gust-slide {
+  from { transform: translate3d(-24px, 0, 0); }
+  to { transform: translate3d(24px, 0, 0); }
+}
+
+@keyframes dt-gd-pop-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -30%, 0) scale(0.78);
+  }
+  20% {
+    opacity: 1;
+    transform: translate3d(-50%, -65%, 0) scale(1.06);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -175%, 0) scale(0.95);
+  }
+}
+
+@keyframes dt-gd-burst-expand {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.42);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+@keyframes dt-mc-wing-beat {
+  0% { transform: scaleX(1) scaleY(1); }
+  100% { transform: scaleX(0.84) scaleY(1.06); }
+}
+
+@keyframes dt-mc-speck-float {
+  0%, 100% { opacity: 0.2; transform: translate3d(0, 0, 0) scale(0.85); }
+  50% { opacity: 0.72; transform: translate3d(4px, -10px, 0) scale(1.2); }
+}
+
+@keyframes dt-mc-perk-pulse {
+  0%, 100% { transform: scale(0.98); opacity: 0.52; }
+  50% { transform: scale(1.06); opacity: 0.95; }
+}
+
+@keyframes dt-mc-net-hit {
+  0% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) scale(0.62) rotate(-14deg);
+  }
+  45% {
+    opacity: 0.96;
+    transform: translate3d(-50%, -50%, 0) scale(1.18) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.42) rotate(18deg);
+  }
+}
+
+@keyframes dt-mc-net-miss {
+  0% {
+    opacity: 0.92;
+    transform: translate3d(-50%, -50%, 0) scale(0.88);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.25);
+  }
+}
+
+/* ---------- Mobile Responsiveness (down to 360px, zero overflow) ---------- */
+@media (max-width: 460px) {
+  .dt-ga-hud {
+    gap: 5px;
+  }
+
+  .dt-ga-hud .dt-pill {
+    padding: 3px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .dt-gd-stage,
+  .dt-mc-stage {
+    height: 270px;
+  }
+
+  .dt-gd-stage-cue,
+  .dt-mc-stage-cue {
+    font-size: 11px;
+    padding: 3px 10px;
+    max-width: calc(100% - 20px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dt-mc-cast-btn.gi-btn--lg {
+    min-height: 48px;
+    font-size: 16px;
+    padding: 0 14px;
+  }
+
+  .dt-gd-wind-bar {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .dt-gd-wind-label,
+  .dt-gd-wave-chip {
+    font-size: 10.5px;
+  }
+
+  .dt-gd-wave-banner,
+  .dt-mc-notice {
+    font-size: 11px;
+    padding: 3px 10px;
+    max-width: calc(100% - 20px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dt-mc-stage-badges {
+    top: 8px;
+    right: 8px;
+  }
+
+  .dt-mc-drift-tag,
+  .dt-mc-phantom-tag {
+    font-size: 10px;
+    padding: 2px 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dt-gd-perk-aura,
+  .dt-gd-gust-streaks,
+  .dt-gd-mote.is-radiant .dt-gd-mote-star,
+  .dt-gd-mote-ring,
+  .dt-gd-hazard-wave,
+  .dt-mc-ring-outer,
+  .dt-mc-speck,
+  .dt-mc-ring-perk-halo,
+  .dt-ga-pill-time.is-urgent {
+    animation: none;
+  }
+
+  .dt-gd-girl-mid,
+  .dt-gd-stage,
+  .dt-mc-stage,
+  .dt-ga-meter-fill {
+    transition: none;
+  }
+}

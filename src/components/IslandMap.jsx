@@ -1,15 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Compass, Crown, HelpCircle, Lock, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Compass, Crown, HelpCircle, Lock, Sparkles } from "lucide-react";
 import { ISLAND_MAP_SITES, LIMEIRO_QUIZ_ROUNDS, RPS_TOTAL_ROUNDS, isGenericMinigameSiteId } from "../domain/island-map.ts";
+import { TRIAL_RETRY_INTERVAL_MS } from "../domain/designated-trials.ts";
 import { displayURL, thumbURL } from "../game";
 import { useI18n } from "../i18n/react.jsx";
 import { assetUrl } from "../../shared/pwa/assets.js";
 import { playClick } from "../utils/sound";
 import {
+  DesignatedTrialGlyph,
   IslandMapGlyph,
   MilestoneGlyph,
   TrophyCupGlyph,
 } from "./IslandGlyphs";
+import { Coin } from "./Pack";
 import MapChallengeButton from "./MapChallengeButton";
 import { AntokibaScene } from "./TradeShop";
 import RpsTournamentModal from "./RpsTournamentModal";
@@ -17,21 +20,214 @@ import DodgeballArenaModal from "./DodgeballArenaModal";
 import MapMinigameModal from "./MapMinigameModal";
 import "../styles/island-map.css";
 
+function SecretLandmarkCard({ entry, byId, now, coins, onLaunchTrial }) {
+  const { t, tx } = useI18n();
+  const [selectedStage, setSelectedStage] = useState(entry.recommendedStage || 1);
+  const [confirmFinishAt, setConfirmFinishAt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [localNow, setLocalNow] = useState(Date.now);
+
+  useEffect(() => {
+    setSelectedStage((cur) => {
+      const stillValid = entry.stages?.find((s) => s.stage === cur && s.unlocked);
+      return stillValid ? cur : (entry.recommendedStage || 1);
+    });
+  }, [entry.recommendedStage, entry.stages]);
+
+  const clock = now ?? localNow;
+  const freeAt = entry.lastFinishedAt != null ? entry.lastFinishedAt + TRIAL_RETRY_INTERVAL_MS : null;
+  const onCooldown = Boolean(freeAt && clock < freeAt && entry.retryOffer);
+
+  useEffect(() => {
+    if (now != null || !onCooldown) return undefined;
+    const timer = setInterval(() => setLocalNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [now, onCooldown]);
+
+  const activeStageView = (entry.stages || []).find((s) => s.stage === selectedStage) || entry.stages?.[0];
+  const card = entry.clearedStage >= 1 ? byId?.get?.(entry.cardId) : null;
+  const offer = onCooldown ? entry.retryOffer : null;
+  const remSeconds = offer ? Math.max(1, Math.ceil((offer.freeAt - clock) / 1000)) : 0;
+  const timerLabel = [Math.floor(remSeconds / 60), remSeconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  const insufficient = offer && coins != null && coins < offer.cost;
+  const confirming = Boolean(offer && confirmFinishAt === offer.retryFinishedAt && !insufficient);
+
+  async function triggerLaunch(retry = null) {
+    if (busy || !onLaunchTrial || !activeStageView?.unlocked) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onLaunchTrial(entry.id, selectedStage, retry);
+      setConfirmFinishAt(null);
+    } catch (err) {
+      setError(err?.message ? tx(err.message) : t("暂时无法进入这处秘境。"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className={"imap-secret-card is-accent-" + (entry.accent || "sun")}>
+      <header className="imap-secret-head">
+        <span className="imap-secret-icon">
+          {card ? (
+            <img
+              src={thumbURL(card.id, entry.clearedStage >= 2 ? "alt" : "normal")}
+              alt=""
+              draggable="false"
+            />
+          ) : (
+            <DesignatedTrialGlyph kind={entry.gameKind} size={24} />
+          )}
+        </span>
+        <div className="imap-secret-title">
+          <span className="imap-secret-region">{tx(entry.region)} · {tx(entry.mechanicTitle)}</span>
+          <strong>{tx(entry.landmarkName)}</strong>
+          <small>
+            {card ? `№ ${card.number} ${card.name}` : tx(entry.rumorTitle)}
+          </small>
+        </div>
+        <span className="imap-secret-progress" title={t("三阶试炼进度")}>
+          {entry.clearedStage}/3
+        </span>
+      </header>
+
+      <div className="imap-secret-stages" role="radiogroup" aria-label={t("选择试炼难度")}>
+        {(entry.stages || []).map((st) => {
+          const isSelected = selectedStage === st.stage;
+          return (
+            <button
+              key={st.stage}
+              type="button"
+              role="radio"
+              aria-checked={isSelected}
+              disabled={!st.unlocked}
+              className={[
+                "imap-stage-pill",
+                isSelected ? "is-selected" : "",
+                st.cleared ? "is-cleared" : "",
+                !st.unlocked ? "is-locked" : "",
+              ].filter(Boolean).join(" ")}
+              title={st.unlocked ? tx(st.difficultyHint) : tx(st.unlockReason || "")}
+              onClick={() => {
+                if (!st.unlocked) return;
+                playClick();
+                setSelectedStage(st.stage);
+                setError("");
+              }}
+            >
+              <span className="imap-stage-pill-top">
+                {st.cleared ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : !st.unlocked ? <Lock size={11} aria-hidden="true" /> : null}
+                <b>{tx(st.label)}</b>
+              </span>
+              <em>{tx(st.rewardLabel)}</em>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeStageView && (
+        <p className="imap-secret-hint">
+          <span>{tx(activeStageView.difficultyHint)}</span>
+          <small>{t("通关回馈")}：{tx(entry.winEffectSummary)}</small>
+        </p>
+      )}
+
+      {(entry.stages || []).some((s) => !s.unlocked && s.unlockReason) && (
+        <p className="imap-secret-locknote">
+          <Lock size={12} aria-hidden="true" />
+          <span>
+            {tx((entry.stages || []).find((s) => !s.unlocked)?.label || "")}：
+            {tx((entry.stages || []).find((s) => !s.unlocked)?.unlockReason || "")}
+          </span>
+        </p>
+      )}
+
+      {error && <p className="rps-error" role="alert">{error}</p>}
+
+      <div className="imap-secret-cta">
+        {!offer ? (
+          <button
+            type="button"
+            className="gi-btn gi-btn--sm imap-secret-go"
+            disabled={busy || !activeStageView?.unlocked}
+            onClick={() => {
+              playClick();
+              void triggerLaunch(null);
+            }}
+          >
+            <Sparkles size={14} aria-hidden="true" />
+            <span>
+              {activeStageView?.cleared
+                ? t("免费重温 · {stage}", { stage: tx(activeStageView.label) })
+                : t("挑战{stage}", { stage: tx(activeStageView?.label || "") })}
+            </span>
+          </button>
+        ) : (
+          <div className="imap-retry">
+            <div className="imap-retry-clock">
+              <span>{t("免费再战")}</span>
+              <b role="timer" aria-live="off">{timerLabel}</b>
+            </div>
+            <div className="imap-retry-actions">
+              {confirming && (
+                <button
+                  type="button"
+                  className="gi-btn gi-btn--night gi-btn--sm"
+                  disabled={busy}
+                  onClick={() => {
+                    playClick();
+                    setConfirmFinishAt(null);
+                  }}
+                >
+                  {t("取消")}
+                </button>
+              )}
+              <button
+                type="button"
+                className={"gi-btn gi-btn--sm" + (confirming ? " gi-btn--coral" : " gi-btn--paper")}
+                disabled={busy || insufficient}
+                onClick={() => {
+                  if (!confirming) {
+                    playClick();
+                    setConfirmFinishAt(offer.retryFinishedAt);
+                    return;
+                  }
+                  void triggerLaunch({
+                    retryFinishedAt: offer.retryFinishedAt,
+                    expectedCost: offer.cost,
+                  });
+                }}
+              >
+                <span>{confirming ? t("确认加赛") : tx(offer.label)}</span>
+                <span className="imap-retry-cost"><Coin size={13} />{offer.cost}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
 /**
  * Greed Island Adventure World Map Page (`#map`).
  * Revealed by the first landmark encounter on the journey.
- * Every Rare Event unlocks its own playable permanent minigame, canon card, and achievement!
+ * Every Rare Event and discovered Secret Landmark unlocks playable arenas & 3-stage trials!
  *
  * @param {{
  *   islandMap: any,
+ *   discoveredTrials?: import("../domain/designated-trials.ts").DesignatedTrialMapEntryView[] | null,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
  *   now?: number,
  *   initialSiteId?: string | null,
- *   onStartRps?: (retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
+ *   onStartRps?: (retry?: import("../domain/island-map.ts").MapRetryRequest, stage?: import("../domain/island-map.ts").MapArenaStage) => Promise<any>,
  *   onPlayRps?: (hand: any, el?: any) => Promise<any>,
- *   onStartMinigame?: (siteId: string, retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
+ *   onStartMinigame?: (siteId: string, retry?: import("../domain/island-map.ts").MapRetryRequest, stage?: import("../domain/island-map.ts").MapArenaStage) => Promise<any>,
  *   onPlayMinigame?: (siteId: string, choice: string, el?: any) => Promise<any>,
+ *   onLaunchTrial?: ((trialId: string, stage?: any, retry?: any) => Promise<any>) | null,
  *   onOpenShop?: () => void,
  *   onOpenTradeShop?: () => void,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
@@ -39,6 +235,7 @@ import "../styles/island-map.css";
  */
 export default function IslandMap({
   islandMap,
+  discoveredTrials = [],
   byId,
   coins = null,
   now,
@@ -47,6 +244,7 @@ export default function IslandMap({
   onPlayRps,
   onStartMinigame,
   onPlayMinigame,
+  onLaunchTrial = null,
   onOpenShop,
   onOpenTradeShop,
   onInspectCard = null,
@@ -60,6 +258,7 @@ export default function IslandMap({
   }, [initialSiteId, sites]);
 
   const [selectedId, setSelectedId] = useState(defaultSiteId);
+  const [selectedStages, setSelectedStages] = useState({});
   const [openModalSiteId, setOpenModalSiteId] = useState(null);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState(null);
@@ -73,6 +272,20 @@ export default function IslandMap({
   const selectedSite = useMemo(
     () => sites.find((s) => s.id === selectedId) || sites[0],
     [sites, selectedId],
+  );
+  const dodgeballSite = useMemo(
+    () => sites.find((s) => s.id === "soufrabi_dodgeball") || null,
+    [sites],
+  );
+  const selectedArenaStage = useMemo(() => {
+    if (!selectedSite?.stages?.length) return 1;
+    const saved = selectedStages[selectedSite.id];
+    const valid = selectedSite.stages.find((st) => st.stage === saved && st.unlocked);
+    return valid ? valid.stage : (selectedSite.recommendedStage || 1);
+  }, [selectedSite, selectedStages]);
+  const selectedArenaStageView = useMemo(
+    () => selectedSite?.stages?.find((st) => st.stage === selectedArenaStage) || null,
+    [selectedSite, selectedArenaStage],
   );
 
   const rps = islandMap?.rps || {
@@ -102,22 +315,27 @@ export default function IslandMap({
     event.currentTarget.src = displayURL(site.artCardId || "1005", "normal");
   };
 
-  async function launchMinigame(site, retry) {
+  async function launchMinigame(site, retry, stageOverride = null) {
     if (launching || !site || !site.discovered) return;
     playClick();
     setLaunching(true);
     setLaunchError(null);
+    const chosenStage =
+      stageOverride ??
+      (site.stages?.length
+        ? (site.stages.find((st) => st.stage === selectedStages[site.id] && st.unlocked)?.stage ?? site.recommendedStage ?? 1)
+        : undefined);
     try {
       if (site.id === "antokiba_rps") {
         if (!rps.activeMatch || rps.activeMatch.status !== "active") {
-          if (onStartRps) await onStartRps(retry);
-          else if (onStartMinigame) await onStartMinigame("antokiba_rps", retry);
+          if (onStartRps) await onStartRps(retry, chosenStage);
+          else if (onStartMinigame) await onStartMinigame("antokiba_rps", retry, chosenStage);
         }
         setOpenModalSiteId("antokiba_rps");
       } else if (isGenericMinigameSiteId(site.id)) {
         const cur = islandMap?.minigames?.[site.id]?.activeMatch;
         if (!cur || cur.status !== "active") {
-          if (onStartMinigame) await onStartMinigame(site.id, retry);
+          if (onStartMinigame) await onStartMinigame(site.id, retry, chosenStage);
         }
         setOpenModalSiteId(site.id);
       }
@@ -389,27 +607,82 @@ export default function IslandMap({
 
                 <p className="imap-detail-lore">{t(selectedSite.canonNote)}</p>
 
+                {selectedSite.status === "minigame" && Array.isArray(selectedSite.stages) && selectedSite.stages.length > 0 && (
+                  <div className="imap-arena-stages-wrap">
+                    <div className="imap-secret-stages" role="radiogroup" aria-label="选择赛场难度">
+                      {selectedSite.stages.map((st) => {
+                        const isPicked = selectedArenaStage === st.stage;
+                        const unit = selectedSite.id === "antokiba_rps" ? "轮" : "波";
+                        return (
+                          <button
+                            key={st.stage}
+                            type="button"
+                            role="radio"
+                            aria-checked={isPicked}
+                            disabled={!st.unlocked}
+                            className={[
+                              "imap-stage-pill",
+                              isPicked ? "is-selected" : "",
+                              st.cleared ? "is-cleared" : "",
+                              !st.unlocked ? "is-locked" : "",
+                            ].filter(Boolean).join(" ")}
+                            title={st.unlocked ? st.difficultyHint : st.unlockReason || ""}
+                            onClick={() => {
+                              if (!st.unlocked) return;
+                              playClick();
+                              setSelectedStages((prev) => ({ ...prev, [selectedSite.id]: st.stage }));
+                              setLaunchError(null);
+                            }}
+                          >
+                            <span className="imap-stage-pill-top">
+                              {st.cleared ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : !st.unlocked ? <Lock size={11} aria-hidden="true" /> : null}
+                              <b>{st.label} · {st.totalRounds}{unit}</b>
+                            </span>
+                            <em>{st.rewardLabel}</em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedArenaStageView && (
+                      <p className="imap-secret-hint">
+                        <span>{selectedArenaStageView.difficultyHint}</span>
+                      </p>
+                    )}
+                    {selectedSite.stages.some((st) => !st.unlocked && st.unlockReason) && (
+                      <p className="imap-secret-locknote">
+                        <Lock size={12} aria-hidden="true" />
+                        <span>
+                          {selectedSite.stages.find((st) => !st.unlocked)?.label}：
+                          {selectedSite.stages.find((st) => !st.unlocked)?.unlockReason}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {selectedSite.status === "minigame" ? (
                   <div className="imap-entry">
                     {launchError?.id === selectedSite.id && <p className="rps-error" role="alert">{tx(launchError.message)}</p>}
                     {!selectedSite.activeMatch && <small>{t("每局结束后休整 10 分钟，可付费加赛。")}</small>}
                     <MapChallengeButton
-                      key={selectedSite.id}
+                      key={`${selectedSite.id}-${selectedArenaStage}`}
                       siteId={selectedSite.id}
                       match={selectedSite.activeMatch}
                       now={now}
                       coins={coins}
                       busy={launching}
                       className="gi-btn--lg imap-detail-cta"
-                      onStart={retry => void launchMinigame(selectedSite, retry)}
+                      onStart={retry => void launchMinigame(selectedSite, retry, selectedArenaStage)}
                     >
                       <Sparkles size={17} aria-hidden="true" />
                       <span>
                         {selectedSite.activeMatch?.status === "active"
                           ? `继续第 ${selectedSite.activeMatch.round}/${selectedSite.activeMatch.totalRounds || (selectedSite.id === "antokiba_rps" ? RPS_TOTAL_ROUNDS : selectedSite.id === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)} 轮挑战`
-                          : selectedSite.activeMatch
-                            ? t("免费再战")
-                            : t(selectedSite.actionLabel)}
+                          : selectedArenaStageView
+                            ? `挑战${selectedArenaStageView.label}（${selectedArenaStageView.totalRounds}${selectedSite.id === "antokiba_rps" ? "轮" : "波"}）`
+                            : selectedSite.activeMatch
+                              ? t("免费再战")
+                              : t(selectedSite.actionLabel)}
                       </span>
                     </MapChallengeButton>
                   </div>
@@ -498,6 +771,31 @@ export default function IslandMap({
         </div>
       </section>
 
+      {/* Secret Landmarks discovered organically during Island Journeys (hidden until found!) */}
+      {Array.isArray(discoveredTrials) && discoveredTrials.length > 0 && (
+        <section className="imap-trophy-section imap-trials-section" aria-label={t("已发现秘境")}>
+          <header className="imap-trophy-head">
+            <strong>
+              <Compass size={16} aria-hidden="true" />
+              <span>{t("已发现秘境")}（{discoveredTrials.length}）</span>
+            </strong>
+            <span>{t("每处秘境含三档难度 · 休整 10 分钟后可免费再战")}</span>
+          </header>
+          <div className="imap-secret-grid">
+            {discoveredTrials.map((entry) => (
+              <SecretLandmarkCard
+                key={entry.id}
+                entry={entry}
+                byId={byId}
+                now={now}
+                coins={coins}
+                onLaunchTrial={onLaunchTrial}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       {openModalSiteId === "antokiba_rps" && (
         <RpsTournamentModal
           match={rps.activeMatch}
@@ -505,7 +803,7 @@ export default function IslandMap({
           byId={byId}
           coins={coins}
           now={now}
-          onStart={onStartRps || (retry => onStartMinigame?.("antokiba_rps", retry))}
+          onStart={onStartRps || ((retry, stage) => onStartMinigame?.("antokiba_rps", retry, stage))}
           onPlay={onPlayRps || ((hand, el) => onPlayMinigame?.("antokiba_rps", hand, el))}
           onInspectCard={onInspectCard}
           onClose={() => setOpenModalSiteId(null)}
@@ -515,6 +813,8 @@ export default function IslandMap({
       {openModalSiteId === "soufrabi_dodgeball" && (
         <DodgeballArenaModal
           match={islandMap?.minigames?.soufrabi_dodgeball?.activeMatch}
+          siteStages={dodgeballSite?.stages || null}
+          recommendedStage={dodgeballSite?.recommendedStage || 1}
           byId={byId}
           coins={coins}
           now={now}

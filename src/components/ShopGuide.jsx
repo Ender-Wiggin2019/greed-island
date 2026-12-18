@@ -40,7 +40,7 @@ export default function ShopGuide() {
         <JourneyCompassGlyph size={24} />
         <div>
           <h3>{t("岛屿旅途")}</h3>
-          <p><RichBold text={t("拆包和照料秘宝会让玛莎多拉的热气球沿航线前进。气球**抵达小岛**时旅途条会**亮起**，点它出发：奇遇、主线或猎人对决。")} /></p>
+          <p><RichBold text={t("拆包和照料秘宝会让玛莎多拉的热气球沿航线前进。气球**抵达小岛**时旅途条会**亮起**，点它出发：奇遇、主线、秘境试炼或猎人对决。")} /></p>
         </div>
       </article>
       <article>

@@ -114,18 +114,18 @@ test("series completion reward grants one full-art card from the completed serie
   assert.deepEqual(incomplete.rewards, []);
   assert.deepEqual(incomplete.nextClaimed, []);
 
-  // Completing the 7th card when 6 of 7 already have full-art picks the sole missing full-art ("079").
+  // Completing the 7th card prefers unowned non-reserved full-art ("078") while keeping reserved "077"/"079" trial-exclusive!
   const completed = resolveSeriesCompletionRewards({
     drawnCardIds: ["079"],
     collectedCardIds: new Set(memberIds),
-    unlockedAltCardIds: new Set(memberIds.slice(0, 6)),
+    unlockedAltCardIds: new Set(["073", "074", "075", "076"]),
     claimedSeriesIds: [],
     catalogById,
     random: () => 0.5,
   });
   assert.equal(completed.rewards.length, 1);
   assert.equal(completed.rewards[0].seriesId, "fateful-jewels");
-  assert.equal(completed.rewards[0].cardId, "079");
+  assert.equal(completed.rewards[0].cardId, "078");
   assert.equal(completed.rewards[0].variant, "alt");
   assert.equal(completed.rewards[0].isNewAlt, true);
   assert.equal(completed.rewards[0].total, 7);

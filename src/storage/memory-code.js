@@ -4,14 +4,22 @@
  * - GI2-... (Book! full-progress code): complete gameplay progress (cards,
  *   permanent dex, stereo dex, card levels/EXP, v5/v6 sub-affixes, Book! deck
  *   & presets, widgets, consumables, overlays, story chapters, Island Map,
- *   unlocked packs, free vouchers, GM cards, stats, milestones) packed with
- *   binary card tables + synchronous LZ77 compression + SHA-256 CTR cipher
- *   + 128-bit HMAC-SHA256 authentication tag. */
+ *   designated trials, trade shop, unlocked packs, free vouchers, GM cards,
+ *   stats, milestones) encoded with:
+ *     - subVersion 2 (default): frozen schema + hypergeometric bitmaps +
+ *       predictive cardExp delta + 32-bit rANS entropy coding + automatic
+ *       lossless residual overflow patch;
+ *     - subVersion 1 (legacy decode-compatible): binary card tables + JSON tail
+ *       + synchronous LZ77;
+ *   sealed with SHA-256 CTR cipher + 128-bit HMAC-SHA256 authentication tag. */
 
 import { PORTRAIT_IDS, islandPass } from "../island-pass.js";
 import bundledCards from "../../data/cards.json" with { type: "json" };
 import { clampLuck, MAX_LUCK, RISK_DICE_CHARGE, TORAEMON_POCKET } from "../game-rules.js";
 import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
+import { RansCodecError } from "./compact-rans.js";
+import { decodeProgressV2Payload, encodeProgressV2Payload } from "./memory-code-codec.js";
+import { CODEC_SCHEMA_V2 } from "./memory-code-schema.js";
 import {
   bytesToUtf8,
   concatBytes,
@@ -89,7 +97,9 @@ export const MEMORY_CODE_VERSION = 1;
 // v2 (inside GI1) adds a compact permanent stereo-art catalogue list. Keep v1
 // readable so existing cards remain importable; plain exports stay v1 byte-compatible.
 const MEMORY_CODE_STEREO_VERSION = 2;
-const GI2_SUBVERSION = 1;
+const GI2_SUBVERSION_LEGACY = 1;
+const GI2_SUBVERSION_RANS = 2;
+const GI2_SUBVERSION = GI2_SUBVERSION_RANS;
 const GI2_SALT_LENGTH = 4;
 const GI2_MAC_LENGTH = 16; // 128-bit keyed HMAC-SHA256 tag
 const GI2_MAX_DECOMPRESSED_BYTES = 512_000;
@@ -512,7 +522,7 @@ export function encodeFullMemoryCode(
     bookState = null,
     legacyJoin = null,
   } = {},
-  { salt = null } = {},
+  { salt = null, subVersion = GI2_SUBVERSION, onDiagnostics = null } = {},
 ) {
   const safeCoins = Math.max(0, Math.min(MAX_COINS, Math.floor(Number(coins) || 0)));
   const safeLuck = clampLuck(luck);
@@ -541,169 +551,206 @@ export function encodeFullMemoryCode(
     }
   }
   const hasUsername = nameBytes.length > 0;
-
   const countsMap = normalizeCollectionCounts(collection);
-  const sparsePayload = buildCardsPayload(countsMap, 0);
-  const densePayload = buildCardsPayload(countsMap, 1);
-  const cardsMode = densePayload.length < sparsePayload.length ? 1 : 0;
-  const cardsPayload = cardsMode === 1 ? densePayload : sparsePayload;
-
-  // Permanent dex deltas not already implied by physical collection ownership
-  const extraCatalogUnlocked = sortedUniqueKnownIds(bookState?.catalogUnlocked).filter((id) => {
-    const entry = countsMap.get(id);
-    return !entry || (entry.normal === 0 && entry.alt === 0);
-  });
-  const extraCatalogAltUnlocked = sortedUniqueKnownIds(bookState?.catalogAltUnlocked).filter((id) => {
-    const entry = countsMap.get(id);
-    return !entry || entry.alt === 0;
-  });
-  const stereoIds = sortedUniqueKnownIds(
-    Array.isArray(bookState?.catalogStereoUnlocked) ? bookState.catalogStereoUnlocked : catalogStereoUnlocked,
-  );
-
-  // Binary-packed per-card EXP and v5/v6 sub-affixes; any non-standard entries
-  // fall through into bookStateTail so nothing is ever lost.
-  const cardExpEntries = [];
-  const overflowCardExp = {};
-  if (hasBookState && bookState.cardExp && typeof bookState.cardExp === "object") {
-    const sortedExp = [];
-    for (const [cid, rawVal] of Object.entries(bookState.cardExp)) {
-      const val = Math.floor(Number(rawVal) || 0);
-      if (val <= 0) continue;
-      const idx = INDEX_BY_CARD_ID.get(String(cid));
-      if (idx !== undefined && val <= GI2_MAX_EXP) {
-        sortedExp.push([idx, val]);
-      } else {
-        overflowCardExp[String(cid)] = val;
-      }
-    }
-    sortedExp.sort((a, b) => a[0] - b[0]);
-    for (const item of sortedExp) cardExpEntries.push(item);
-  }
-
-  const v5AffixEntries = [];
-  const overflowV5Affixes = {};
-  if (hasBookState && bookState.v5Affixes && typeof bookState.v5Affixes === "object") {
-    const sortedAffixes = [];
-    for (const [cid, entry] of Object.entries(bookState.v5Affixes)) {
-      const idx = INDEX_BY_CARD_ID.get(String(cid));
-      if (idx === undefined) {
-        if (entry && typeof entry === "object") overflowV5Affixes[String(cid)] = entry;
-        continue;
-      }
-      const { packed, overflow } = packV5AffixEntry(entry);
-      if (overflow) {
-        overflowV5Affixes[String(cid)] = entry;
-      } else if (packed && packed.length > 0) {
-        sortedAffixes.push([idx, packed]);
-      }
-    }
-    sortedAffixes.sort((a, b) => a[0] - b[0]);
-    for (const item of sortedAffixes) v5AffixEntries.push(item);
-  }
-
   const milestones = [...new Set((Array.isArray(claimedMilestones) ? claimedMilestones : []).map((m) => String(m || "").trim()).filter(Boolean))]
     .slice(0, 16);
 
-  const hasLegacyJoin = Boolean(legacyJoin && typeof legacyJoin === "object" && !Array.isArray(legacyJoin));
-  const legacyJoinBytes = hasLegacyJoin ? utf8ToBytes(JSON.stringify(legacyJoin)) : new Uint8Array(0);
-
-  let bookTailBytes = new Uint8Array(0);
-  if (hasBookState) {
-    const tail = {};
-    for (const [k, v] of Object.entries(bookState)) {
-      if (
-        k === "cardAffixes" ||
-        k === "cardExp" ||
-        k === "v5Affixes" ||
-        k === "catalogUnlocked" ||
-        k === "catalogAltUnlocked" ||
-        k === "catalogStereoUnlocked" ||
-        k === "betaMigration"
-      ) {
-        continue;
-      }
-      if (v === undefined) continue;
-      tail[k] = v;
+  let envelope;
+  if (Number(subVersion) === GI2_SUBVERSION_RANS) {
+    const { ransBytes, overflowBytes, hasOverflow, diagnostics } = encodeProgressV2Payload(
+      {
+        coins: safeCoins,
+        luck: safeLuck,
+        starterClaimed: claimed,
+        starterWelcomeGranted: welcomeGranted,
+        pocketCharges: safePocket,
+        diceCharges: safeDice,
+        coinAccrualAt: safeCoinAccrual,
+        diceAccrualAt: hasDiceAccrual ? safeDiceAccrual : null,
+        paidPacksCount: safePaidPacks,
+        claimedMilestones: milestones,
+        username: hasUsername ? storedName.trim() : null,
+        portraitIndex,
+        countsMap,
+        catalogStereoUnlocked,
+        bookState: hasBookState ? bookState : null,
+        legacyJoin: legacyJoin && typeof legacyJoin === "object" && !Array.isArray(legacyJoin) ? legacyJoin : null,
+      },
+      CODEC_SCHEMA_V2,
+    );
+    if (typeof onDiagnostics === "function") onDiagnostics(diagnostics);
+    if (!hasOverflow) {
+      envelope = new Uint8Array(1 + ransBytes.length);
+      envelope[0] = ((GI2_SUBVERSION_RANS & 0x07) << 1) | 0;
+      envelope.set(ransBytes, 1);
+    } else {
+      const lenPrefix = [];
+      writeVarint(lenPrefix, ransBytes.length);
+      envelope = new Uint8Array(1 + lenPrefix.length + ransBytes.length + overflowBytes.length);
+      envelope[0] = ((GI2_SUBVERSION_RANS & 0x07) << 1) | 1;
+      envelope.set(lenPrefix, 1);
+      envelope.set(ransBytes, 1 + lenPrefix.length);
+      envelope.set(overflowBytes, 1 + lenPrefix.length + ransBytes.length);
     }
-    if (Object.keys(overflowCardExp).length > 0) tail.cardExp = overflowCardExp;
-    if (Object.keys(overflowV5Affixes).length > 0) tail.v5Affixes = overflowV5Affixes;
-    // Preserve any non-collectible catalog ids (if ever added in future)
-    const unknownCatalog = (Array.isArray(bookState.catalogUnlocked) ? bookState.catalogUnlocked : [])
-      .map(String)
-      .filter((id) => !INDEX_BY_CARD_ID.has(id));
-    if (unknownCatalog.length > 0) tail.catalogUnlocked = [...new Set(unknownCatalog)];
-    const unknownAltCatalog = (Array.isArray(bookState.catalogAltUnlocked) ? bookState.catalogAltUnlocked : [])
-      .map(String)
-      .filter((id) => !INDEX_BY_CARD_ID.has(id));
-    if (unknownAltCatalog.length > 0) tail.catalogAltUnlocked = [...new Set(unknownAltCatalog)];
-    bookTailBytes = utf8ToBytes(JSON.stringify(tail));
+  } else {
+    const sparsePayload = buildCardsPayload(countsMap, 0);
+    const densePayload = buildCardsPayload(countsMap, 1);
+    const cardsMode = densePayload.length < sparsePayload.length ? 1 : 0;
+    const cardsPayload = cardsMode === 1 ? densePayload : sparsePayload;
+
+    // Permanent dex deltas not already implied by physical collection ownership
+    const extraCatalogUnlocked = sortedUniqueKnownIds(bookState?.catalogUnlocked).filter((id) => {
+      const entry = countsMap.get(id);
+      return !entry || (entry.normal === 0 && entry.alt === 0);
+    });
+    const extraCatalogAltUnlocked = sortedUniqueKnownIds(bookState?.catalogAltUnlocked).filter((id) => {
+      const entry = countsMap.get(id);
+      return !entry || entry.alt === 0;
+    });
+    const stereoIds = sortedUniqueKnownIds(
+      Array.isArray(bookState?.catalogStereoUnlocked) ? bookState.catalogStereoUnlocked : catalogStereoUnlocked,
+    );
+
+    // Binary-packed per-card EXP and v5/v6 sub-affixes; any non-standard entries
+    // fall through into bookStateTail so nothing is ever lost.
+    const cardExpEntries = [];
+    const overflowCardExp = {};
+    if (hasBookState && bookState.cardExp && typeof bookState.cardExp === "object") {
+      const sortedExp = [];
+      for (const [cid, rawVal] of Object.entries(bookState.cardExp)) {
+        const val = Math.floor(Number(rawVal) || 0);
+        if (val <= 0) continue;
+        const idx = INDEX_BY_CARD_ID.get(String(cid));
+        if (idx !== undefined && val <= GI2_MAX_EXP) {
+          sortedExp.push([idx, val]);
+        } else {
+          overflowCardExp[String(cid)] = val;
+        }
+      }
+      sortedExp.sort((a, b) => a[0] - b[0]);
+      for (const item of sortedExp) cardExpEntries.push(item);
+    }
+
+    const v5AffixEntries = [];
+    const overflowV5Affixes = {};
+    if (hasBookState && bookState.v5Affixes && typeof bookState.v5Affixes === "object") {
+      const sortedAffixes = [];
+      for (const [cid, entry] of Object.entries(bookState.v5Affixes)) {
+        const idx = INDEX_BY_CARD_ID.get(String(cid));
+        if (idx === undefined) {
+          if (entry && typeof entry === "object") overflowV5Affixes[String(cid)] = entry;
+          continue;
+        }
+        const { packed, overflow } = packV5AffixEntry(entry);
+        if (overflow) {
+          overflowV5Affixes[String(cid)] = entry;
+        } else if (packed && packed.length > 0) {
+          sortedAffixes.push([idx, packed]);
+        }
+      }
+      sortedAffixes.sort((a, b) => a[0] - b[0]);
+      for (const item of sortedAffixes) v5AffixEntries.push(item);
+    }
+
+    const hasLegacyJoin = Boolean(legacyJoin && typeof legacyJoin === "object" && !Array.isArray(legacyJoin));
+    const legacyJoinBytes = hasLegacyJoin ? utf8ToBytes(JSON.stringify(legacyJoin)) : new Uint8Array(0);
+
+    let bookTailBytes = new Uint8Array(0);
+    if (hasBookState) {
+      const tail = {};
+      for (const [k, v] of Object.entries(bookState)) {
+        if (
+          k === "cardAffixes" ||
+          k === "cardExp" ||
+          k === "v5Affixes" ||
+          k === "catalogUnlocked" ||
+          k === "catalogAltUnlocked" ||
+          k === "catalogStereoUnlocked" ||
+          k === "betaMigration"
+        ) {
+          continue;
+        }
+        if (v === undefined) continue;
+        tail[k] = v;
+      }
+      if (Object.keys(overflowCardExp).length > 0) tail.cardExp = overflowCardExp;
+      if (Object.keys(overflowV5Affixes).length > 0) tail.v5Affixes = overflowV5Affixes;
+      const unknownCatalog = (Array.isArray(bookState.catalogUnlocked) ? bookState.catalogUnlocked : [])
+        .map(String)
+        .filter((id) => !INDEX_BY_CARD_ID.has(id));
+      if (unknownCatalog.length > 0) tail.catalogUnlocked = [...new Set(unknownCatalog)];
+      const unknownAltCatalog = (Array.isArray(bookState.catalogAltUnlocked) ? bookState.catalogAltUnlocked : [])
+        .map(String)
+        .filter((id) => !INDEX_BY_CARD_ID.has(id));
+      if (unknownAltCatalog.length > 0) tail.catalogAltUnlocked = [...new Set(unknownAltCatalog)];
+      bookTailBytes = utf8ToBytes(JSON.stringify(tail));
+    }
+
+    const body = [];
+    const flags =
+      (claimed ? 1 : 0) |
+      ((welcomeGranted ? 1 : 0) << 1) |
+      ((hasUsername ? 1 : 0) << 2) |
+      ((hasDiceAccrual ? 1 : 0) << 3) |
+      ((hasBookState ? 1 : 0) << 4) |
+      ((hasLegacyJoin ? 1 : 0) << 5);
+    body.push(flags);
+    body.push(safeLuck & 0x7f);
+    body.push(((safePocket & 0x03) << 6) | ((safeDice & 0x07) << 3) | (portraitIndex & 0x07));
+    writeVarint(body, safeCoins);
+    writeVarint(body, safePaidPacks);
+    writeVarint53(body, safeCoinAccrual);
+    if (hasDiceAccrual) writeVarint53(body, safeDiceAccrual);
+    if (hasUsername) {
+      body.push(nameBytes.length);
+      for (const b of nameBytes) body.push(b);
+    }
+
+    body.push(cardsMode);
+    for (const b of cardsPayload) body.push(b);
+
+    writeCardIndexList(body, extraCatalogUnlocked);
+    writeCardIndexList(body, extraCatalogAltUnlocked);
+    writeCardIndexList(body, stereoIds);
+
+    writeVarint(body, cardExpEntries.length);
+    for (const [idx, exp] of cardExpEntries) {
+      body.push(idx);
+      writeVarint(body, exp);
+    }
+
+    writeVarint(body, v5AffixEntries.length);
+    for (const [idx, packed] of v5AffixEntries) {
+      body.push(idx);
+      body.push(packed.length);
+      for (const b of packed) body.push(b);
+    }
+
+    body.push(milestones.length);
+    for (const m of milestones) {
+      const mb = utf8ToBytes(m).slice(0, 64);
+      body.push(mb.length);
+      for (const b of mb) body.push(b);
+    }
+
+    if (hasLegacyJoin) {
+      writeVarint(body, legacyJoinBytes.length);
+      for (const b of legacyJoinBytes) body.push(b);
+    }
+
+    if (hasBookState) {
+      writeVarint(body, bookTailBytes.length);
+      for (const b of bookTailBytes) body.push(b);
+    }
+
+    const plainPayload = new Uint8Array(body);
+    const compressed = lzCompress(plainPayload);
+    const useCompression = compressed.length < plainPayload.length;
+    const innerBytes = useCompression ? compressed : plainPayload;
+    envelope = new Uint8Array(1 + innerBytes.length);
+    envelope[0] = ((GI2_SUBVERSION_LEGACY & 0x07) << 1) | (useCompression ? 1 : 0);
+    envelope.set(innerBytes, 1);
   }
-
-  const body = [];
-  const flags =
-    (claimed ? 1 : 0) |
-    ((welcomeGranted ? 1 : 0) << 1) |
-    ((hasUsername ? 1 : 0) << 2) |
-    ((hasDiceAccrual ? 1 : 0) << 3) |
-    ((hasBookState ? 1 : 0) << 4) |
-    ((hasLegacyJoin ? 1 : 0) << 5);
-  body.push(flags);
-  body.push(safeLuck & 0x7f);
-  body.push(((safePocket & 0x03) << 6) | ((safeDice & 0x07) << 3) | (portraitIndex & 0x07));
-  writeVarint(body, safeCoins);
-  writeVarint(body, safePaidPacks);
-  writeVarint53(body, safeCoinAccrual);
-  if (hasDiceAccrual) writeVarint53(body, safeDiceAccrual);
-  if (hasUsername) {
-    body.push(nameBytes.length);
-    for (const b of nameBytes) body.push(b);
-  }
-
-  body.push(cardsMode);
-  for (const b of cardsPayload) body.push(b);
-
-  writeCardIndexList(body, extraCatalogUnlocked);
-  writeCardIndexList(body, extraCatalogAltUnlocked);
-  writeCardIndexList(body, stereoIds);
-
-  writeVarint(body, cardExpEntries.length);
-  for (const [idx, exp] of cardExpEntries) {
-    body.push(idx);
-    writeVarint(body, exp);
-  }
-
-  writeVarint(body, v5AffixEntries.length);
-  for (const [idx, packed] of v5AffixEntries) {
-    body.push(idx);
-    body.push(packed.length);
-    for (const b of packed) body.push(b);
-  }
-
-  body.push(milestones.length);
-  for (const m of milestones) {
-    const mb = utf8ToBytes(m).slice(0, 64);
-    body.push(mb.length);
-    for (const b of mb) body.push(b);
-  }
-
-  if (hasLegacyJoin) {
-    writeVarint(body, legacyJoinBytes.length);
-    for (const b of legacyJoinBytes) body.push(b);
-  }
-
-  if (hasBookState) {
-    writeVarint(body, bookTailBytes.length);
-    for (const b of bookTailBytes) body.push(b);
-  }
-
-  const plainPayload = new Uint8Array(body);
-  const compressed = lzCompress(plainPayload);
-  const useCompression = compressed.length < plainPayload.length;
-  const innerBytes = useCompression ? compressed : plainPayload;
-  const envelope = new Uint8Array(1 + innerBytes.length);
-  envelope[0] = ((GI2_SUBVERSION & 0x07) << 1) | (useCompression ? 1 : 0);
-  envelope.set(innerBytes, 1);
 
   const usedSalt = salt instanceof Uint8Array && salt.length === GI2_SALT_LENGTH ? salt : randomBytes(GI2_SALT_LENGTH);
   const { encKey, macKey, nonce } = gi2SealKeys(usedSalt);
@@ -714,6 +761,81 @@ export function encodeFullMemoryCode(
   return `${MEMORY_CODE_V2_PREFIX}-${bytesToMemB64(frame)}`;
 }
 
+function decodeMemoryCodeV2Rans(envelope, hasOverflow) {
+  let ransBytes;
+  let overflowBytes = null;
+  if (!hasOverflow) {
+    ransBytes = envelope.slice(1);
+  } else {
+    const st = { offset: 1 };
+    const ransLen = readVarint(envelope, st);
+    if (ransLen < 4 || st.offset + ransLen > envelope.length) {
+      throw new MemoryCodeError("MEMORY_CODE_TRUNCATED", "记忆码压缩数据不完整。");
+    }
+    ransBytes = envelope.slice(st.offset, st.offset + ransLen);
+    overflowBytes = envelope.slice(st.offset + ransLen);
+    if (overflowBytes.length === 0) {
+      throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码扩展数据缺失。");
+    }
+  }
+  let decoded;
+  try {
+    decoded = decodeProgressV2Payload(ransBytes, overflowBytes, CODEC_SCHEMA_V2);
+  } catch (err) {
+    if (err instanceof RansCodecError) {
+      if (err.code === "RANS_OUT_OF_BOUNDS") {
+        throw new MemoryCodeError("MEMORY_CODE_OUT_OF_BOUNDS", "记忆码数值超出有效范围，已拒绝载入。");
+      }
+      if (err.code === "RANS_TRUNCATED") {
+        throw new MemoryCodeError("MEMORY_CODE_TRUNCATED", "记忆码不完整，请确认已完整复制。");
+      }
+      throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码压缩数据受损，无法解析。");
+    }
+    throw new MemoryCodeError("MEMORY_CODE_CORRUPT", "记忆码数值异常，无法解析。");
+  }
+
+  const collection = countsMapToCollectionRecord(decoded.countsMap);
+  const portrait = PORTRAIT_IDS[decoded.portraitIndex - 1] ?? null;
+  const pass = decoded.hasBookState
+    ? islandPass(decoded.bookState?.islandPass)
+    : islandPass({ name: decoded.username, portrait });
+  const progress = {
+    version: 2,
+    format: "gi2",
+    subVersion: GI2_SUBVERSION_RANS,
+    edition: 2,
+    fullProgress: decoded.hasBookState,
+    mode: "rans-v2",
+    coins: decoded.coins,
+    luck: decoded.luck,
+    starterClaimed: decoded.starterClaimed,
+    starterWelcomeGranted: decoded.starterWelcomeGranted,
+    pocketCharges: decoded.pocketCharges,
+    diceCharges: decoded.diceCharges,
+    coinAccrualAt: decoded.coinAccrualAt,
+    diceAccrualAt: decoded.diceAccrualAt,
+    paidPacksCount: decoded.paidPacksCount,
+    claimedMilestones: decoded.claimedMilestones,
+    username: decoded.username,
+    ...(pass ? { islandPass: pass } : {}),
+    collection,
+    ...(decoded.catalogStereoUnlocked.length > 0 ? { catalogStereoUnlocked: decoded.catalogStereoUnlocked } : {}),
+    ...(decoded.bookState ? { bookState: decoded.bookState } : {}),
+    ...(decoded.legacyJoin ? { legacyJoin: decoded.legacyJoin } : {}),
+  };
+  return {
+    kind: "memory-code",
+    format: "gi2",
+    progress,
+    summary: summarizeProgress({
+      ...progress,
+      username: pass?.name ?? decoded.username,
+      bookState: decoded.bookState,
+      fullProgress: decoded.hasBookState,
+    }),
+  };
+}
+
 function decodeMemoryCodeV2(b64Part) {
   let frame;
   try {
@@ -721,7 +843,7 @@ function decodeMemoryCodeV2(b64Part) {
   } catch {
     throw new MemoryCodeError("MEMORY_CODE_CHARS", "记忆码包含非法字符，请检查是否完整复制。");
   }
-  if (frame.length < GI2_SALT_LENGTH + 6 + GI2_MAC_LENGTH) {
+  if (frame.length < GI2_SALT_LENGTH + 5 + GI2_MAC_LENGTH) {
     throw new MemoryCodeError("MEMORY_CODE_TRUNCATED", "记忆码长度不足，可能未完整复制。");
   }
 
@@ -740,7 +862,13 @@ function decodeMemoryCodeV2(b64Part) {
   const envelope = sha256CtrXor(sealedBody, encKey, nonce);
   const envFlags = envelope[0];
   const subVersion = (envFlags >>> 1) & 0x07;
-  if (subVersion !== GI2_SUBVERSION || (envFlags & 0xf0) !== 0) {
+  if ((envFlags & 0xf0) !== 0) {
+    throw new MemoryCodeError("MEMORY_CODE_VERSION", `不支持的记忆码版本（v${subVersion}）。`);
+  }
+  if (subVersion === GI2_SUBVERSION_RANS) {
+    return decodeMemoryCodeV2Rans(envelope, Boolean(envFlags & 0x01));
+  }
+  if (subVersion !== GI2_SUBVERSION_LEGACY) {
     throw new MemoryCodeError("MEMORY_CODE_VERSION", `不支持的记忆码版本（v${subVersion}）。`);
   }
   const compressed = Boolean(envFlags & 0x01);

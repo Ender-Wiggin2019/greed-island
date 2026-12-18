@@ -401,10 +401,11 @@ export default function WidgetDrawerModal({
     );
   } else if (cardId === "017") {
     /* ===== 017 大天使的气息 ===== */
-    const effTarget = nonAltOwned.some((c) => c.cardId === selectedTarget) ? selectedTarget : nonAltOwned[0]?.cardId || "";
-    const targetObj = nonAltOwned.find((c) => c.cardId === effTarget);
+    const regularNonAltOwned = nonAltOwned.filter((c) => !RESERVED_EVENT_CARD_IDS.has(c.cardId));
+    const effTarget = regularNonAltOwned.some((c) => c.cardId === selectedTarget) ? selectedTarget : regularNonAltOwned[0]?.cardId || "";
+    const targetObj = regularNonAltOwned.find((c) => c.cardId === effTarget);
     const targetDisplayName = targetObj ? displayName(targetObj.cardId, targetObj.name) : t("卡牌");
-    const items = nonAltOwned.map((c) => toPickerItem(c, { meta: t("点化为全幅异画") }));
+    const items = regularNonAltOwned.map((c) => toPickerItem(c, { meta: t("点化为全幅异画") }));
     bodyContent = (
       <div className="gi-wmodal-stage-pad">
         <span className="gi-eyebrow">{t("选一张普通卡牌点化成全幅异画（解锁第 2 副词条槽与 +20% 强度）")}</span>

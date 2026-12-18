@@ -1,0 +1,1516 @@
+/* ==========================================================================
+   GREED ISLAND · SECRET LANDMARK 3-STAGE TRIALS (ISLAND POP)
+   ========================================================================== */
+
+/* ---------- Island Map Secret Landmarks Grid (Discovered Only) ---------- */
+.imap-trials-section .imap-trophy-head {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.imap-trials-section .imap-trophy-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.imap-secret-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.imap-secret-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel-2);
+  color: var(--on-night);
+  box-shadow: var(--pop-2);
+}
+
+.imap-secret-card.is-accent-sun { border-top: 4px solid var(--sun); }
+.imap-secret-card.is-accent-sea { border-top: 4px solid var(--sea); }
+.imap-secret-card.is-accent-leaf { border-top: 4px solid var(--leaf); }
+.imap-secret-card.is-accent-coral { border-top: 4px solid var(--coral); }
+.imap-secret-card.is-accent-pink { border-top: 4px solid var(--pink); }
+.imap-secret-card.is-accent-violet { border-top: 4px solid var(--violet); }
+.imap-secret-card.is-accent-sky { border-top: 4px solid var(--sky); }
+
+.imap-secret-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.imap-secret-icon {
+  flex: 0 0 46px;
+  width: 46px;
+  height: 46px;
+  border-radius: var(--r-md);
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  box-shadow: var(--pop-1);
+}
+
+.imap-secret-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.imap-secret-title {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.imap-secret-region {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sea-hi);
+}
+
+.imap-secret-title strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--cream);
+  line-height: 1.2;
+}
+
+.imap-secret-title small {
+  font-size: 12px;
+  color: var(--on-night-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.imap-secret-progress {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--night-900);
+  color: var(--sun);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.imap-secret-stages {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.imap-stage-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: var(--r-sm);
+  border: 2px solid var(--on-night-line-2);
+  background: var(--night-900);
+  color: var(--on-night-2);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-pop), border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.imap-stage-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--sun);
+}
+
+.imap-stage-pill.is-selected {
+  border-color: var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.imap-stage-pill.is-cleared:not(.is-selected) {
+  border-color: var(--leaf);
+  color: var(--leaf-hi);
+}
+
+.imap-stage-pill.is-locked {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.imap-stage-pill-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.imap-stage-pill em {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.88;
+}
+
+.imap-secret-hint {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  border: 1.5px solid var(--on-night-line-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--on-night-2);
+}
+
+.imap-secret-hint small {
+  color: var(--sun-hi);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.imap-secret-locknote {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--on-night-3);
+}
+
+.imap-secret-cta {
+  margin-top: auto;
+}
+
+.imap-secret-go {
+  width: 100%;
+  justify-content: center;
+}
+
+/* ---------- Modal Overlay Shell & Sandbox Shell ---------- */
+.dt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(12, 8, 36, 0.8);
+  backdrop-filter: blur(6px);
+  overflow-y: auto;
+}
+
+.dt-sandbox-shell {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 8px 0;
+}
+
+.dt-arcade-layout {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 780px) {
+  .dt-arcade-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dt-modal {
+  width: min(580px, 100%);
+  max-height: min(90dvh, 840px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-xl);
+  border: 3px solid var(--ink-900);
+  background: var(--night-900);
+  color: var(--on-night);
+  box-shadow: var(--pop-float);
+  overflow: hidden;
+}
+
+/* ---------- Trial Modal Hero ---------- */
+.dt-hero {
+  position: relative;
+  padding: 16px 20px 18px;
+  border-bottom: 3px solid var(--ink-900);
+  background: linear-gradient(135deg, var(--night-700), var(--night-800));
+}
+
+.dt-hero.is-accent-sun { background: linear-gradient(135deg, rgba(255, 210, 63, 0.24), var(--night-800)); }
+.dt-hero.is-accent-sea { background: linear-gradient(135deg, rgba(36, 200, 192, 0.24), var(--night-800)); }
+.dt-hero.is-accent-leaf { background: linear-gradient(135deg, rgba(107, 211, 90, 0.24), var(--night-800)); }
+.dt-hero.is-accent-coral { background: linear-gradient(135deg, rgba(255, 93, 93, 0.24), var(--night-800)); }
+.dt-hero.is-accent-pink { background: linear-gradient(135deg, rgba(255, 122, 198, 0.24), var(--night-800)); }
+.dt-hero.is-accent-violet { background: linear-gradient(135deg, rgba(167, 123, 255, 0.26), var(--night-800)); }
+.dt-hero.is-accent-sky { background: linear-gradient(135deg, rgba(74, 179, 255, 0.24), var(--night-800)); }
+
+.dt-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dt-tier-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: var(--pop-1);
+}
+
+.dt-stage-chip {
+  padding: 3px 11px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: var(--pop-1);
+}
+
+.dt-stage-chip.is-stage-2 {
+  background: var(--pink);
+  color: var(--ink-900);
+}
+
+.dt-stage-chip.is-stage-3 {
+  background: linear-gradient(90deg, var(--sun), var(--sea-hi));
+  color: var(--ink-900);
+}
+
+.dt-close-btn {
+  margin-left: auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: var(--panel-2);
+  color: var(--on-night);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--pop-1);
+  transition: transform 0.12s var(--ease-pop), background-color 0.12s ease;
+}
+
+.dt-close-btn:hover {
+  transform: scale(1.06);
+  background: var(--coral);
+  color: var(--paper);
+}
+
+.dt-hero-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.dt-hero-medallion {
+  flex: 0 0 60px;
+  width: 60px;
+  height: 60px;
+  border-radius: var(--r-lg);
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--pop-2);
+}
+
+.dt-hero-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dt-hero-loc {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sea-hi);
+}
+
+.dt-hero-title {
+  margin: 0;
+  font-size: clamp(20px, 3.6vw, 25px);
+  line-height: 1.2;
+}
+
+.dt-hero-sub {
+  font-size: 12px;
+  color: var(--on-night-2);
+}
+
+.dt-perk-strip {
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--leaf-hi);
+  color: var(--ink-900);
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: var(--pop-1);
+}
+
+/* ---------- Modal Body ---------- */
+.dt-body {
+  padding: 18px 20px 22px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dt-first-guide {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.dt-first-guide svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--violet-deep);
+}
+
+.dt-first-guide strong {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+
+.dt-first-guide p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-700);
+}
+
+.dt-story-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--on-night);
+}
+
+.dt-rule-box {
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 2px solid var(--on-night-line-2);
+  background: var(--panel);
+}
+
+.dt-rule-kicker {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sun);
+  margin-bottom: 4px;
+}
+
+.dt-rule-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--on-night-2);
+}
+
+.dt-rule-diff {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sea-hi);
+}
+
+.dt-effect-preview {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--on-night-line-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sun-hi);
+}
+
+.dt-effect-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dt-next-stage-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--violet-deep);
+  font-weight: 700;
+}
+
+.dt-card-stage.is-stereo {
+  width: 170px;
+}
+
+.dt-intro,
+.dt-play-wrap,
+.dt-result {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dt-intro-actions,
+.dt-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dt-primary-btn {
+  flex: 1 1 220px;
+}
+
+.dt-replay-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--on-night-3);
+}
+
+.dt-settling-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-md);
+  background: rgba(18, 12, 51, 0.72);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 18px;
+  color: var(--sun);
+}
+
+.dt-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 93, 93, 0.2);
+  border: 1.5px solid var(--coral);
+  color: var(--coral-hi);
+  font-size: 13px;
+}
+
+/* ---------- Shared Mini-Game Arena Styles ---------- */
+.dt-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dt-hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.dt-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--panel-2);
+  color: var(--on-night);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-pill.is-good { background: var(--leaf-hi); color: var(--ink-900); }
+.dt-pill.is-warn { background: var(--sun-hi); color: var(--ink-900); }
+.dt-pill.is-danger { background: var(--coral); color: var(--paper); }
+.dt-pill.is-hot { background: var(--sun); color: var(--ink-900); }
+.dt-pill.is-ready { background: var(--sea-hi); color: var(--ink-900); }
+.dt-pill.is-calm { background: var(--sea-hi); color: var(--ink-900); }
+
+.dt-prompt {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--cream);
+}
+
+.dt-feedback {
+  margin: 0;
+  font-size: 13px;
+  color: var(--on-night-2);
+  text-align: center;
+  min-height: 20px;
+}
+
+.dt-stage-box {
+  position: relative;
+  height: 248px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: radial-gradient(circle at 50% 45%, var(--night-600), var(--night-950));
+  box-shadow: inset 0 0 24px rgba(10, 6, 34, 0.55);
+  overflow: hidden;
+  user-select: none;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+/* ---------- Shared Multi-Plane Parallax Scene Layers ---------- */
+.dt-scene-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.dt-scene-layer {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dt-scene-layer.is-mid {
+  object-fit: contain;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.dt-scene-layer.is-near {
+  inset: -2%;
+  width: 104%;
+  height: 104%;
+  object-fit: cover;
+  z-index: 3;
+}
+
+.dt-scene-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dt-art-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  filter: drop-shadow(0 4px 10px rgba(12, 8, 36, 0.65));
+}
+
+.dt-stage-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--panel);
+  color: var(--on-night);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.dt-stage-cue.is-hot {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.dt-hold-btn,
+.dt-action-btn {
+  width: 100%;
+  justify-content: center;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.dt-hold-btn.is-holding {
+  transform: translateY(2px);
+}
+
+/* 1. Gold Dust */
+.dt-gold-basin {
+  position: absolute;
+  inset: 18px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 233, 138, 0.26);
+  pointer-events: none;
+}
+
+.dt-gold-mote {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.dt-gold-sweet-ring,
+.dt-gold-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.dt-gold-sweet-ring {
+  border: 3px solid var(--sea);
+  background: rgba(36, 200, 192, 0.14);
+}
+
+.dt-gold-pulse-ring {
+  border: 3px solid var(--sun);
+}
+
+.dt-gold-core {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+  z-index: 1;
+}
+
+.dt-gold-mote.is-sweet .dt-gold-core {
+  background: var(--sun);
+}
+
+/* 2. Zetsu Stalk */
+.dt-stalk-track {
+  position: relative;
+  height: 112px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: var(--night-950);
+  overflow: hidden;
+}
+
+.dt-stalk-track.is-warn { border-color: var(--sun); }
+.dt-stalk-track.is-scan { border-color: var(--coral); background: rgba(214, 58, 74, 0.24); }
+
+.dt-stalk-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, rgba(107, 211, 90, 0.2), rgba(107, 211, 90, 0.42));
+}
+
+.dt-stalk-hunter {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-size: 14px;
+  box-shadow: var(--pop-1);
+}
+
+.dt-stalk-hunter.is-zetsu {
+  background: var(--night-700);
+  color: var(--sea-hi);
+}
+
+.dt-stalk-beetle {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 58px;
+  height: 58px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+  transition: transform 0.16s var(--ease-pop), background-color 0.16s ease;
+}
+
+.dt-stalk-beetle.is-warn {
+  background: var(--sun);
+  transform: translateY(-50%) rotate(-8deg);
+}
+
+.dt-stalk-beetle.is-scan {
+  background: var(--coral);
+  color: var(--paper);
+  transform: translateY(-50%) scaleX(-1) scale(1.08);
+}
+
+/* 3. Moth Catch */
+.dt-moth-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 3px dashed var(--sea-hi);
+  background: rgba(143, 245, 232, 0.1);
+  pointer-events: none;
+}
+
+.dt-moth-ring.is-locked {
+  border-style: solid;
+  border-color: var(--sun);
+  background: rgba(255, 210, 63, 0.24);
+}
+
+.dt-moth-sprite {
+  position: absolute;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--pop-1);
+  pointer-events: none;
+}
+
+/* 4. Prism Align */
+.dt-prism-board {
+  position: relative;
+  height: 200px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: var(--night-950);
+  overflow: hidden;
+}
+
+.dt-prism-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dt-prism-node {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel-2);
+  color: var(--cream);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--pop-1);
+  transition: transform 0.16s var(--ease-pop), background-color 0.16s ease;
+}
+
+.dt-prism-node.is-lit {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.dt-prism-controls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+/* 5. Pond Reel */
+.dt-pond-layout {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 24px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: linear-gradient(180deg, var(--night-700), var(--night-950));
+}
+
+.dt-pond-column {
+  position: relative;
+  width: 72px;
+  height: 210px;
+  border-radius: var(--r-pill);
+  border: 2.5px solid var(--ink-900);
+  background: rgba(18, 143, 158, 0.25);
+  overflow: hidden;
+}
+
+.dt-pond-bobber {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: rgba(107, 211, 90, 0.45);
+}
+
+.dt-pond-bobber.is-hit {
+  background: rgba(107, 211, 90, 0.82);
+}
+
+.dt-pond-fish {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, 50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+}
+
+.dt-pond-meter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.dt-pond-meter-label {
+  font-size: 12px;
+  color: var(--on-night-2);
+}
+
+.dt-pond-meter-track {
+  width: 22px;
+  flex: 1;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--night-950);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+}
+
+.dt-pond-meter-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: bottom center;
+  background: linear-gradient(0deg, var(--sea), var(--sun));
+}
+
+.dt-pond-meter b {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--sun);
+}
+
+/* 6. Mimic Spot */
+.dt-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.dt-choice-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--pop-1);
+  transition: transform 0.14s var(--ease-pop), background-color 0.14s ease;
+}
+
+.dt-choice-tile:hover {
+  transform: translateY(-2px);
+  background: var(--sun-hi);
+}
+
+.dt-tile-meta {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--violet-deep);
+}
+
+.dt-choice-tile small {
+  font-size: 12px;
+  color: var(--ink-700);
+}
+
+.dt-bush-row {
+  position: relative;
+  height: 152px;
+}
+
+.dt-bush-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc((100% - 20px) / 3);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 8px;
+  border-radius: var(--r-lg);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel-2);
+  color: var(--on-night);
+  cursor: pointer;
+  box-shadow: var(--pop-2);
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease;
+}
+
+.dt-bush-card:hover:not(:disabled) {
+  border-color: var(--sun);
+  filter: brightness(1.06);
+}
+
+.dt-bush-card.is-revealed,
+.dt-bush-card.is-perk-hint {
+  border-color: var(--sun);
+  background: linear-gradient(180deg, rgba(107, 211, 90, 0.28), var(--panel-2));
+}
+
+.dt-bush-badge {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+}
+
+/* 7. Nursery Rush */
+.dt-nursery-stations {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.dt-station {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 8px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel);
+  color: var(--on-night-2);
+  text-align: center;
+}
+
+.dt-station.is-urgent {
+  border-color: var(--coral);
+  background: linear-gradient(180deg, rgba(255, 93, 93, 0.25), var(--panel-2));
+  color: var(--on-night);
+}
+
+.dt-station-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  display: grid;
+  place-items: center;
+}
+
+.dt-station-bar {
+  width: 100%;
+  height: 7px;
+  border-radius: var(--r-pill);
+  background: var(--night-950);
+  overflow: hidden;
+}
+
+.dt-station-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: var(--sun);
+}
+
+.dt-nursery-tools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.dt-tool-btn {
+  justify-content: center;
+}
+
+/* 8. Postcard Memory */
+.dt-seal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+
+.dt-seal-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 12px;
+  border-radius: var(--r-lg);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel-2);
+  color: var(--on-night);
+  cursor: pointer;
+  box-shadow: var(--pop-2);
+  transition: transform 0.12s var(--ease-pop), background-color 0.12s ease;
+}
+
+.dt-seal-btn.is-lit,
+.dt-seal-btn:active:not(:disabled) {
+  transform: scale(1.04);
+  color: var(--ink-900);
+}
+
+.dt-seal-btn.is-sun.is-lit { background: var(--sun); }
+.dt-seal-btn.is-sea.is-lit { background: var(--sea); }
+.dt-seal-btn.is-leaf.is-lit { background: var(--leaf); }
+.dt-seal-btn.is-violet.is-lit { background: var(--violet); }
+
+/* 9. Cave Path */
+.dt-cave-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  max-width: 300px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.dt-cave-cell {
+  aspect-ratio: 1;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel);
+  color: var(--on-night);
+  font-size: 12px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--pop-1);
+  transition: transform 0.12s var(--ease-pop), background-color 0.12s ease;
+}
+
+.dt-cave-cell.is-start { background: var(--sea); color: var(--ink-900); }
+.dt-cave-cell.is-goal { background: var(--sun); color: var(--ink-900); }
+.dt-cave-cell.is-paint { background: var(--paper); color: var(--ink-900); }
+.dt-cave-cell.is-walked { background: var(--leaf-hi); color: var(--ink-900); }
+.dt-cave-cell.is-bad { background: var(--coral); color: var(--paper); }
+
+/* 10. Gem Loupe */
+.dt-gem-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.dt-gem-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 6px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel);
+  color: var(--on-night);
+  cursor: pointer;
+  box-shadow: var(--pop-1);
+  transition: transform 0.14s var(--ease-pop), border-color 0.14s ease;
+}
+
+.dt-gem-card.is-selected {
+  border-color: var(--sun);
+  background: var(--panel-2);
+  transform: translateY(-2px);
+}
+
+.dt-gem-icon {
+  color: var(--leaf);
+}
+
+.dt-gem-perk {
+  font-size: 11px;
+  color: var(--sun-hi);
+}
+
+.dt-loupe-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-size: 13px;
+}
+
+/* 11. Manor Parry */
+.dt-manor-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.dt-manor-win {
+  min-height: 146px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 8px;
+  border-radius: var(--r-lg);
+  border: 2.5px solid var(--ink-900);
+  background: var(--night-950);
+  color: var(--on-night-2);
+  cursor: pointer;
+  box-shadow: var(--pop-2);
+  transition: transform 0.12s var(--ease-pop), background-color 0.12s ease;
+}
+
+.dt-manor-win.is-assassin {
+  border-color: var(--coral);
+  background: linear-gradient(180deg, rgba(255, 93, 93, 0.35), var(--night-900));
+  color: var(--paper);
+  transform: scale(1.03);
+}
+
+.dt-manor-win.is-servant {
+  border-color: var(--sun);
+  background: linear-gradient(180deg, rgba(255, 210, 63, 0.25), var(--night-900));
+  color: var(--sun-hi);
+}
+
+.dt-manor-label {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.dt-manor-actor {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 12px;
+}
+
+/* 12. Genie Audit */
+.dt-wish-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.dt-wish-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--pop-1);
+  transition: transform 0.12s var(--ease-pop), background-color 0.12s ease;
+}
+
+.dt-wish-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  background: var(--sun-hi);
+}
+
+.dt-wish-card.is-eliminated {
+  opacity: 0.45;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.dt-wish-num {
+  flex: 0 0 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--ink-900);
+  color: var(--sun);
+  font-family: var(--font-num);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+
+.dt-wish-text {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.dt-wish-perk {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: var(--violet-hi);
+  color: var(--ink-900);
+}
+
+/* 13. Angel Breath */
+.dt-angel-stage {
+  background: radial-gradient(circle at 50% 48%, rgba(36, 200, 192, 0.3), var(--night-950));
+}
+
+.dt-angel-target {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 82px;
+  height: 82px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 4px solid var(--sea);
+  background: rgba(143, 245, 232, 0.14);
+  pointer-events: none;
+}
+
+.dt-angel-target.is-aligned {
+  border-color: var(--sun);
+  background: rgba(255, 210, 63, 0.28);
+}
+
+.dt-angel-ring {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 82px;
+  height: 82px;
+  border-radius: 50%;
+  border: 3px solid var(--sun-hi);
+  pointer-events: none;
+}
+
+.dt-angel-crest {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--sea-deep);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* ---------- Result / Victory Card Showcase ---------- */
+.dt-stamp {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 14px;
+  box-shadow: var(--pop-1);
+}
+
+.dt-stamp.is-victory { background: var(--leaf); color: var(--ink-900); }
+.dt-stamp.is-defeat { background: var(--coral); color: var(--paper); }
+
+.dt-result-line {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--cream);
+}
+
+.dt-result-sub {
+  margin: 0;
+  font-size: 12px;
+  color: var(--on-night-2);
+}
+
+.dt-card-reveal {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2);
+}
+
+.dt-card-stage {
+  flex: 0 0 132px;
+  width: 132px;
+}
+
+.dt-card-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dt-card-no {
+  font-family: var(--font-num);
+  font-size: 12px;
+  color: var(--violet-deep);
+}
+
+.dt-card-info h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: var(--ink-900);
+}
+
+.dt-card-effect {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-700);
+}
+
+/* ---------- Mobile Responsiveness ---------- */
+@media (max-width: 640px) {
+  .dt-overlay {
+    padding: 8px;
+  }
+
+  .dt-hero,
+  .dt-body {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .dt-card-reveal {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .dt-gem-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .imap-secret-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .imap-stage-pill,
+  .dt-close-btn,
+  .dt-stalk-beetle,
+  .dt-prism-node,
+  .dt-choice-tile,
+  .dt-bush-card,
+  .dt-seal-btn,
+  .dt-cave-cell,
+  .dt-gem-card,
+  .dt-manor-win,
+  .dt-wish-card {
+    transition: none;
+  }
+}

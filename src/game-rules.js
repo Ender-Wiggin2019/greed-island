@@ -740,6 +740,11 @@ export function cardDropWeights(pool, pack, luck = 0) {
       if (card?.type === "slot") base *= 0.5;
       if (r === "SS" || r === "S" || r === "A") base *= 0.55;
     }
+    // 102 Voucher carries the hidden Angel's Breath easter egg; gently raise its
+    // drop share in non-stereo packs so attentive players encounter multiple vouchers.
+    if (String(card?.id ?? "") === "102" && pack?.id !== "stereo_art") {
+      base *= 2.2;
+    }
     return base * luckWeightMultiplier(r, luck);
   });
 }

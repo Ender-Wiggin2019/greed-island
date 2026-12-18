@@ -202,7 +202,7 @@ export const WIDGET_MANIFESTS: Readonly<Record<string, WidgetManifest>> = Object
   "072": manifest({ cardId: "072", title: "疯狂博士整形机", shortTitle: "博士整形机", category: "shop_forge", mode: "stage", maxLevel: 3, accent: "violet", icon: "forge", isTimedOutput: true, cooldownMs: 10 * MIN_MS, actionLabel: "手术", effectLine: "为 1 张卡重洗副词条（偶尔会手术失手）" }),
   "091": manifest({ cardId: "091", title: "模型王", shortTitle: "模型王", category: "fortune_fate", mode: "half_tile", maxLevel: 3, accent: "coral", icon: "forge", isTimedOutput: false, cooldownMs: 0, actionLabel: "对决生效", effectLine: "对决每回合可连施 2 张咒语" }),
   "097": manifest({ cardId: "097", title: "3D相机", shortTitle: "3D 相机", category: "shop_forge", mode: "drawer", maxLevel: 5, accent: "sea", icon: "camera", isTimedOutput: true, cooldownMs: 7 * MIN_MS, actionLabel: "拍照", effectLine: "拍下 1 张短周期秘宝，立刻复现一笔金币收益" }),
-  "102": manifest({ cardId: "102", title: "兑换券", shortTitle: "兑换券", category: "shop_forge", mode: "half_tile", maxLevel: 1, accent: "sun", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑换", effectLine: "全店 92 折；可为大天使加速，或 3 张换一张" }),
+  "102": manifest({ cardId: "102", title: "兑换券", shortTitle: "兑换券", category: "shop_forge", mode: "half_tile", maxLevel: 1, accent: "sun", icon: "ticket", isTimedOutput: false, cooldownMs: 0, actionLabel: "兑现", effectLine: "全店 92 折；持有并接连使用多张，或许会引来天使的气息" }),
 
   /* ---------- Treasury & Work Output ---------- */
   "022": manifest({ cardId: "022", title: "脱拉A梦", shortTitle: "脱拉A梦", category: "treasury", mode: "half_tile", maxLevel: 5, accent: "sun", icon: "pouch", isTimedOutput: true, cooldownMs: 5 * MIN_MS, actionLabel: "领取", effectLine: "四次元口袋定时攒金币，最多存 3 份" }),
@@ -435,7 +435,7 @@ export function resolveGenieCardWishPlan(
   const missingAlt = CARD_CATALOG.filter(
     (c) =>
       c.type !== "gm" &&
-      (!RESERVED_EVENT_CARD_IDS.has(c.id) || recordedSet.has(c.id)) &&
+      !RESERVED_EVENT_CARD_IDS.has(c.id) &&
       !recordedAltSet.has(c.id),
   );
 
@@ -487,6 +487,7 @@ export interface WidgetEngineBookState {
   activeOverlays?: ActiveOverlayBuff[];
   catalogUnlocked?: string[];
   catalogAltUnlocked?: string[];
+  catalogStereoUnlocked?: string[];
   altMeter?: AltArtMeterState;
   sleepClock?: SleepClockState;
   pendingEventPreview?: PendingEventPreview | null;
@@ -1762,10 +1763,10 @@ export function evaluateWidgetViews(
       const interval = Math.max(30_000, Math.round(manifestItem.cooldownMs / Math.max(0.5, effectiveSpeed)));
       const anchor = Number(entry.accrualAt) || now;
       const ratio = Math.min(1, Math.max(0, now - anchor) / interval);
-      const liters = Math.round(ratio * 1440);
+      ready = ratio >= 1;
+      const liters = ready ? 1440 : Math.min(1439, Math.floor(ratio * 1440));
       progressRatio = ratio;
       progressLabel = `${liters}L`;
-      ready = liters >= 1440;
       status = ready ? "ready" : "running";
       statusLine = ready ? "水壶满了，可以倾倒" : "清泉蓄水中";
       if (!ready) etaMs = Math.max(0, interval - Math.max(0, now - anchor));
@@ -1820,12 +1821,21 @@ export function evaluateWidgetViews(
     } else if (cardId === "102") {
       const ownedSet = toSet(ctx.ownedCardIds);
       const hasAngel = ownedSet.has("017");
+      const hasAngelAlt =
+        Boolean(ctx.altCardIds && toSet(ctx.altCardIds).has("017")) ||
+        Boolean(bookState.catalogAltUnlocked?.includes("017"));
+      const hasAngelStereo = Boolean(bookState.catalogStereoUnlocked?.includes("017"));
       const copies = Math.floor(Number(ctx.collection?.["102|normal"]) || 0) + Math.floor(Number(ctx.collection?.["102|alt"]) || 0);
+      const canResonateUpgrade = hasAngel && copies >= 3 && (!hasAngelAlt || !hasAngelStereo);
       ready = hasAngel || copies >= 3;
-      progressRatio = hasAngel ? 1 : Math.min(1, copies / 3);
-      progressLabel = hasAngel ? "可加速" : `${copies}/3 张`;
+      progressRatio = canResonateUpgrade || hasAngel ? 1 : Math.min(1, copies / 3);
+      progressLabel = canResonateUpgrade ? "圣息共鸣" : hasAngel ? "可加速" : `${copies}/3 张`;
       status = ready ? "ready" : "running";
-      statusLine = hasAngel ? "可为大天使加速一半" : "集齐 3 张换大天使";
+      statusLine = canResonateUpgrade
+        ? "多张兑换券泛起翡翠微光，似能引动更深层的天使气息…"
+        : hasAngel
+          ? "消耗一张可为圣息加速，积攒多张或许另有奇迹…"
+          : "听说接连使用多张，可能会带来天使的气息…";
     } else if (cardId === "091") {
       const ownedSet = toSet(ctx.ownedCardIds);
       const gasCopies =
@@ -2042,6 +2052,117 @@ function pushTempBuff(
 // never multiply the same balance again.
 function pendingReturn(entry: { custom?: Record<string, unknown> }): number {
   return Math.max(0, Math.floor(Number(entry.custom?.pendingReturn) || 0));
+}
+
+function effectiveShortAccrualIntervalMs(
+  cid: string,
+  bookState: WidgetEngineBookState,
+  buffEval: EvaluatedBuffModifiers,
+  altSet: Set<string>,
+): number {
+  // 059 accrues study minutes at a fixed wall-clock rate (2 min per study minute; 10 min for 5 study minutes).
+  if (cid === "059") return 10 * MIN_MS;
+  const cm = getWidgetManifest(cid);
+  if (!cm || cm.cooldownMs <= 0) return 0;
+  const targetSlot = buffEval.pipeline.byCardId.get(cid);
+  const targetSubMods =
+    targetSlot?.subMods ?? evaluateCardSubAffixMods(bookState.v5Affixes?.[cid] as never, altSet.has(cid));
+  const targetSpeed = buffEval.widgetSpeedMult * (targetSlot?.localSpeedMult ?? targetSubMods.hasteMult);
+  const extraMult = cid === "008" ? 1 + 0.5 * buffEval.kitonCount : 1;
+  return Math.max(30_000, Math.round(cm.cooldownMs / Math.max(0.5, targetSpeed * extraMult)));
+}
+
+/**
+ * Priority for 051 掌上飞龙 target selection (0 = already ready/full, skip):
+ *   1: Actively on cooldown / locked until full (cooldownUntil > now, 003 < 1440L, 023 < 100%, 004 < 100, 059 < 5m)
+ *   2: Multi-charge producers currently at 0 claimable output
+ *   3: Partially charged multi-charge producers below cap
+ */
+function dragonRefreshPriority(
+  cid: string,
+  bookState: WidgetEngineBookState,
+  buffEval: EvaluatedBuffModifiers,
+  altSet: Set<string>,
+  now: number,
+): 0 | 1 | 2 | 3 {
+  if (cid === "051" || PAUSE_PRESERVE_CARD_IDS.has(cid)) return 0;
+  const w = bookState.widgets?.[cid];
+  if ((w?.cooldownUntil || 0) > now) return 1;
+
+  if (cid === "003" || cid === "023") {
+    const interval = effectiveShortAccrualIntervalMs(cid, bookState, buffEval, altSet);
+    if (interval <= 0) return 0;
+    const anchor = Number(w?.accrualAt) || now;
+    const ratio = Math.min(1, Math.max(0, now - anchor) / interval);
+    return ratio < 1 ? 1 : 0;
+  }
+
+  if (cid === "004") {
+    const burstActive = (bookState.activeOverlays || []).some(
+      (o) => o.kind === "spring_alt_burst" && (!o.expiresAt || o.expiresAt > now),
+    );
+    if (burstActive) return 0;
+    const targetSlot = buffEval.pipeline.byCardId.get("004");
+    const targetSubMods =
+      targetSlot?.subMods ?? evaluateCardSubAffixMods(bookState.v5Affixes?.["004"] as never, altSet.has("004"));
+    const targetSpeed = buffEval.widgetSpeedMult * (targetSlot?.localSpeedMult ?? targetSubMods.hasteMult);
+    const spring = computeAltMeterLive(bookState.altMeter, now, targetSpeed);
+    return spring.liveVal < spring.max ? 1 : 0;
+  }
+
+  if (cid === "059") {
+    const activeTimer = (bookState.activeOverlays || []).some(
+      (o) => o.kind === "language_school_timer" && (!o.expiresAt || o.expiresAt > now),
+    );
+    if (activeTimer) return 0;
+    const storedMin = Math.min(
+      20,
+      Math.floor((Number(w?.custom?.storedMin) || 0) + Math.max(0, now - (Number(w?.accrualAt) || now)) / (2 * MIN_MS)),
+    );
+    if (storedMin < 5) return 1;
+    return storedMin < 20 ? 3 : 0;
+  }
+
+  if (cid === "022" || cid === "046" || cid === "009" || cid === "069" || cid === "078" || cid === "093") {
+    const interval = effectiveShortAccrualIntervalMs(cid, bookState, buffEval, altSet);
+    if (interval <= 0) return 0;
+    const targetSlot = buffEval.pipeline.byCardId.get(cid);
+    const targetSubMods =
+      targetSlot?.subMods ?? evaluateCardSubAffixMods(bookState.v5Affixes?.[cid] as never, altSet.has(cid));
+    const baseMax =
+      cid === "009" || (cid === "078" && (bookState.deck?.length ?? 0) === 1)
+        ? cid === "078"
+          ? ECONOMY.sapphireSoloCharges
+          : 6
+        : 3;
+    const maxCharges = baseMax + targetSubMods.capacityBonus + buffEval.storageCapBonus;
+    const baseCharges = Math.max(0, Math.floor(Number(w?.charges) || 0));
+    const elapsed = Math.max(0, now - (Number(w?.accrualAt) || now));
+    const current = Math.min(maxCharges, baseCharges + Math.floor(elapsed / interval));
+    if (current >= maxCharges) return 0;
+    return current === 0 ? 2 : 3;
+  }
+
+  if (cid === "006") {
+    const interval = effectiveShortAccrualIntervalMs(cid, bookState, buffEval, altSet);
+    if (interval <= 0) return 0;
+    const baseCharges = Math.max(0, Math.floor(Number(w?.charges) || 0));
+    const stage = Math.min(6, baseCharges + Math.floor(Math.max(0, now - (Number(w?.accrualAt) || now)) / interval));
+    if (stage >= 6) return 0;
+    return stage === 0 ? 2 : 3;
+  }
+
+  if (cid === "008") {
+    const fishCount = Math.max(0, Math.floor(Number(w?.custom?.fishCount) || 0));
+    if (fishCount <= 0) return 0;
+    const interval = effectiveShortAccrualIntervalMs(cid, bookState, buffEval, altSet);
+    if (interval <= 0) return 0;
+    const grown = Math.min(24, fishCount + Math.floor(Math.max(0, now - (Number(w?.accrualAt) || now)) / interval) * 2);
+    if (grown >= 24) return 0;
+    return grown <= ECONOMY.pondSeed ? 2 : 3;
+  }
+
+  return 0;
 }
 
 export function interactWithWidget(
@@ -2369,6 +2490,9 @@ export function interactWithWidget(
     if (!targetCard || targetCard.type === "gm" || !ownedSet.has(targetId)) {
       throw Object.assign(new Error("请选择一张已收录的普通卡牌进行全幅点化。"), { code: "INVALID_TARGET", status: 400 });
     }
+    if (RESERVED_EVENT_CARD_IDS.has(targetId)) {
+      throw Object.assign(new Error("事件限定卡的异画升级须通过其专属秘境或奇遇觉醒。"), { code: "RESERVED_EVENT_EXCLUSIVE", status: 409 });
+    }
     if (altSet.has(targetId)) {
       throw Object.assign(new Error(`「${targetCard.name}」已经拥有全幅异画。`), { code: "ALREADY_ALT", status: 409 });
     }
@@ -2598,31 +2722,42 @@ export function interactWithWidget(
 
   if (cardId === "051") {
     // Simplified 掌上飞龙: single button refresh 1 short card cooldown / accrual cycle (2 when doubled by 001!)
+    // Prioritize cards actively on cooldown (003/023/004/cooldownUntil) over partially charged producers,
+    // and skip cards that are already ready / at max capacity so they never steal refreshes from 003.
     const refreshCount = effMult >= 1.8 ? 2 : 1;
-    const shortAccrualSet = new Set(["022", "046", "009", "069", "078", "093", "006", "008", "003", "023", "059", "004"]);
-    const candidates = deck.filter((cid) => {
-      if (cid === "051" || PAUSE_PRESERVE_CARD_IDS.has(cid)) return false;
-      const w = bookState.widgets?.[cid];
-      if ((w?.cooldownUntil || 0) > now) return true;
-      return shortAccrualSet.has(cid);
-    });
+    const prioritized = deck
+      .map((cid, index) => ({
+        cid,
+        index,
+        priority: dragonRefreshPriority(cid, bookState, buffEval, altSet, now),
+      }))
+      .filter((item) => item.priority > 0)
+      .sort((a, b) => a.priority - b.priority || a.index - b.index)
+      .map((item) => item.cid);
     const pickedTargets: string[] = [];
-    if (payload.targetCardId && candidates.includes(String(payload.targetCardId))) {
+    if (payload.targetCardId && prioritized.includes(String(payload.targetCardId))) {
       pickedTargets.push(String(payload.targetCardId));
     }
-    for (const cid of candidates) {
+    for (const cid of prioritized) {
       if (pickedTargets.length >= refreshCount) break;
       if (!pickedTargets.includes(cid)) pickedTargets.push(cid);
     }
     for (const tid of pickedTargets) {
       const tw = ensureWidgetEntry(bookState, tid, now);
       tw.cooldownUntil = 0;
-      const tm = getWidgetManifest(tid);
       if (tid === "004") {
         const meter = bookState.altMeter ?? { value: 0, max: 100, lastAccrualAt: now };
         bookState.altMeter = { ...meter, value: Math.min(meter.max, Math.floor(meter.value) + 35), lastAccrualAt: meter.lastAccrualAt || now };
-      } else if (tm && tm.cooldownMs > 0) {
-        tw.accrualAt = Math.min(Number(tw.accrualAt) || now, now) - tm.cooldownMs;
+      } else {
+        const stepMs = effectiveShortAccrualIntervalMs(tid, bookState, buffEval, altSet);
+        const cm = getWidgetManifest(tid);
+        const skipMs =
+          tid === "003" || tid === "023"
+            ? Math.max(stepMs, cm?.cooldownMs || 0)
+            : stepMs;
+        if (skipMs > 0) {
+          tw.accrualAt = Math.min(Number(tw.accrualAt) || now, now) - skipMs;
+        }
       }
     }
     entry.cooldownUntil = nextCooldown(manifestItem.cooldownMs);
@@ -2701,10 +2836,22 @@ export function interactWithWidget(
           touched = true;
         }
       } else if (shortAccrualSet.has(cid)) {
-        const cm = getWidgetManifest(cid);
-        if (cm && cm.cooldownMs > 0) {
-          w.accrualAt = Math.min(Number(w.accrualAt) || now, now) - Math.round(cm.cooldownMs * 0.5);
-          touched = true;
+        const targetInterval = effectiveShortAccrualIntervalMs(cid, bookState, buffEval, altSet);
+        if (targetInterval > 0) {
+          if (cid === "023") {
+            // 023 is a single-cycle cooldown widget: halve its remaining effective cooldown
+            // (matching cooldownUntil cards) so haste can never push a single pour to 100%.
+            const anchor = Math.min(Number(w.accrualAt) || now, now);
+            const remaining = Math.max(0, targetInterval - Math.max(0, now - anchor));
+            if (remaining > 0) {
+              const shaved = Math.min(Math.max(0, remaining - 1), Math.round(remaining * 0.5));
+              w.accrualAt = anchor - shaved;
+              touched = true;
+            }
+          } else if (cid !== "008" || Math.floor(Number(w.custom?.fishCount) || 0) > 0) {
+            w.accrualAt = Math.min(Number(w.accrualAt) || now, now) - Math.round(targetInterval * 0.5);
+            touched = true;
+          }
         }
       }
       if (touched) affected += 1;
@@ -2808,7 +2955,11 @@ export function interactWithWidget(
   }
 
   if (cardId === "102") {
-    // 兑换券: accelerate 017 +50% if owned, OR exchange 3 copies for 017!
+    // 兑换券 hidden easter egg:
+    //  - 3 copies without 017 -> grants 017 大天使的气息 (normal)
+    //  - 3 copies with 017 normal (no alt yet) -> awakens 017 Full-Art (alt)
+    //  - 3 copies with 017 alt (no stereo yet) -> awakens 017 3D Stereo Full-Art (stereo)
+    //  - 1 copy with 017 (or once stereo is owned) -> accelerates 017 sanctuary +50%!
     const normCopies = Math.max(0, Math.floor(Number(ctx.collection?.["102|normal"]) || 0));
     const altCopies = Math.max(0, Math.floor(Number(ctx.collection?.["102|alt"]) || 0));
     const copies = normCopies + altCopies;
@@ -2819,7 +2970,51 @@ export function interactWithWidget(
       if (useAlt > 0) result.collectionDelta.push({ cardId: "102", variant: "alt", delta: -useAlt });
       if (copies - need <= 0) purgeCardFromAllPresets(bookState, "102");
     };
-    if (ownedSet.has("017")) {
+    const hasAngelAlt =
+      Boolean(ctx.altCardIds && toSet(ctx.altCardIds).has("017")) ||
+      Boolean(bookState.catalogAltUnlocked?.includes("017"));
+    const hasAngelStereo = Boolean(bookState.catalogStereoUnlocked?.includes("017"));
+
+    if (!ownedSet.has("017")) {
+      if (copies < 3) {
+        throw Object.assign(
+          new Error(`单张兑换券的微光尚显微弱，多积攒几张再试或许能引来天使的气息…（当前 ${copies} 张）`),
+          { code: "NEED_3_VOUCHERS", status: 409 },
+        );
+      }
+      spendCopies(3);
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes("017")) bookState.catalogUnlocked.push("017");
+      result.grantedCards.push({ id: "017", variant: "normal" });
+      result.collectionDelta.push({ cardId: "017", variant: "normal", delta: 1 });
+      result.soundCue = "egg";
+      result.statusText = "数张兑换券在掌心共鸣化光，竟引来了传说中的「017 大天使的气息」！";
+      result.rewards.push({ kind: "pack", amount: 1, label: "引来大天使的气息!", cardId: "017" });
+    } else if (copies >= 3 && !hasAngelAlt) {
+      spendCopies(3);
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes("017")) bookState.catalogUnlocked.push("017");
+      if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+      if (!bookState.catalogAltUnlocked.includes("017")) bookState.catalogAltUnlocked.push("017");
+      result.grantedCards.push({ id: "017", variant: "alt" });
+      result.collectionDelta.push({ cardId: "017", variant: "alt", delta: 1 });
+      result.soundCue = "egg";
+      result.statusText = "翡翠微光交汇升腾，数张兑换券竟将「017 大天使的气息」蜕变为全幅异画！";
+      result.rewards.push({ kind: "pack", amount: 1, label: "大天使 · 全幅异画!", cardId: "017" });
+    } else if (copies >= 3 && !hasAngelStereo) {
+      spendCopies(3);
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes("017")) bookState.catalogUnlocked.push("017");
+      if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+      if (!bookState.catalogAltUnlocked.includes("017")) bookState.catalogAltUnlocked.push("017");
+      if (!Array.isArray(bookState.catalogStereoUnlocked)) bookState.catalogStereoUnlocked = [];
+      if (!bookState.catalogStereoUnlocked.includes("017")) bookState.catalogStereoUnlocked.push("017");
+      result.grantedCards.push({ id: "017", variant: "alt" });
+      result.collectionDelta.push({ cardId: "017", variant: "alt", delta: 1 });
+      result.soundCue = "egg";
+      result.statusText = "云海圣光倾泻而下，数张兑换券共鸣具现出至高「017 大天使的气息 · 立体全幅」！";
+      result.rewards.push({ kind: "pack", amount: 1, label: "大天使 · 立体全幅!", cardId: "017" });
+    } else {
       if (copies < 1) throw Object.assign(new Error("没有可用的兑换券。"), { code: "NOT_OWNED", status: 409 });
       const w017 = ensureWidgetEntry(bookState, "017", now);
       w017.custom = { ...(w017.custom || {}), pausedElapsedMs: (Number(w017.custom?.pausedElapsedMs) || 0) + 12 * HOUR_MS };
@@ -2827,14 +3022,6 @@ export function interactWithWidget(
       result.soundCue = "egg";
       result.statusText = "消耗 1 张兑换券，大天使的气息点化蓄力瞬间推进 +50%！";
       result.rewards.push({ kind: "buff", amount: 50, label: "大天使 +50%" });
-    } else {
-      if (copies < 3) throw Object.assign(new Error(`集齐 3 张兑换券即可直接兑换「017 大天使的气息」（当前 ${copies}/3）。`), { code: "NEED_3_VOUCHERS", status: 409 });
-      spendCopies(3);
-      result.grantedCards.push({ id: "017", variant: "normal" });
-      result.collectionDelta.push({ cardId: "017", variant: "normal", delta: 1 });
-      result.soundCue = "egg";
-      result.statusText = "3 张兑换券共鸣绽放，成功兑换 SS 奇迹卡「017 大天使的气息」！";
-      result.rewards.push({ kind: "pack", amount: 1, label: "兑换大天使的气息!", cardId: "017" });
     }
     result.activeBuffs = evaluateActiveBuffs(bookState, ctx).badges;
     return result;

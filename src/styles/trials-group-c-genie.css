@@ -1,0 +1,1191 @@
+/* ==========================================================================
+   GREED ISLAND · 015 任性魔神 · 云巅擦灯 · 极限手速唤魔神
+   Island Pop die-cut aesthetic, 60fps GPU-composited motion, 360px responsive
+   ========================================================================== */
+
+.tg-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.tg-arena *,
+.tg-arena *::before,
+.tg-arena *::after {
+  box-sizing: border-box;
+}
+
+.tg-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   TOP COMPACT ARCADE HUD (TIMER + SPEEDOMETER + COMBO + AWAKENING BAR)
+   ========================================================================== */
+
+.tg-hud-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tg-hud-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tg-clock-pill {
+  min-width: 68px;
+  justify-content: center;
+}
+
+.tg-speed-pill {
+  background: var(--panel-2);
+  color: var(--on-night);
+  transition: background-color 140ms ease, color 140ms ease, transform 140ms var(--ease-pop);
+}
+
+.tg-speed-pill strong {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.tg-speed-pill.is-warm {
+  background: linear-gradient(90deg, var(--sun-hi) 0%, var(--sun) 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.tg-speed-pill.is-blazing {
+  background: linear-gradient(90deg, var(--sun) 0%, var(--coral) 100%);
+  color: var(--cream);
+  box-shadow: var(--pop-1), 0 0 12px rgba(255, 93, 93, 0.55);
+  animation: tg-beat 0.42s ease-in-out infinite alternate;
+}
+
+.tg-combo-pill {
+  background: var(--night-900);
+  color: var(--sea-hi);
+  min-width: 82px;
+  justify-content: center;
+}
+
+.tg-combo-pill.is-hot {
+  background: linear-gradient(90deg, var(--sun) 0%, var(--pink) 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+.tg-frenzy-pill {
+  background: linear-gradient(90deg, var(--coral) 0%, var(--sun) 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1), 0 0 14px rgba(255, 210, 63, 0.65);
+  animation: tg-beat 0.36s ease-in-out infinite alternate;
+}
+
+.tg-perk-pill {
+  background: var(--leaf-hi);
+  color: var(--ink-900);
+}
+
+.tg-urgent-pulse {
+  animation: tg-beat 0.46s ease-in-out infinite alternate;
+}
+
+@keyframes tg-beat {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+/* Chunky Glossy Awakening Progress Bar (0% -> 100%) */
+.tg-progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 10px 8px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: linear-gradient(180deg, var(--panel-2) 0%, var(--panel) 100%);
+  box-shadow: var(--pop-1);
+}
+
+.tg-arena.is-frenzy .tg-progress-card {
+  border-color: var(--sun);
+  box-shadow: var(--pop-1), 0 0 14px rgba(255, 210, 63, 0.42);
+}
+
+.tg-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tg-progress-label {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  letter-spacing: 0.03em;
+  color: var(--cream);
+  text-shadow: 0 1px 0 var(--ink-900);
+}
+
+.tg-progress-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tg-progress-burst {
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 1.25;
+  animation: tg-burst-pop 600ms var(--ease-out) forwards;
+  will-change: transform, opacity;
+}
+
+.tg-progress-burst.is-gain {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.tg-progress-burst.is-spark {
+  background: linear-gradient(90deg, var(--sun-hi), var(--pink-hi));
+  color: var(--ink-900);
+}
+
+.tg-progress-burst.is-cool {
+  background: var(--sea-hi);
+  color: var(--ink-900);
+}
+
+.tg-progress-burst.is-loss {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+@keyframes tg-burst-pop {
+  0% { transform: translate3d(0, 4px, 0) scale(0.75); opacity: 0; }
+  24% { transform: translate3d(0, -1px, 0) scale(1.1); opacity: 1; }
+  78% { transform: translate3d(0, -2px, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(0, -7px, 0) scale(0.92); opacity: 0; }
+}
+
+.tg-progress-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--sun-hi);
+  text-shadow: 0 2px 0 var(--ink-900);
+  min-width: 44px;
+  text-align: right;
+}
+
+.tg-progress-track {
+  position: relative;
+  height: 16px;
+  border-radius: var(--r-pill);
+  border: 2.5px solid var(--ink-900);
+  background: var(--night-950);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.tg-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--sea) 0%, var(--sky) 35%, var(--sun) 76%, var(--sun-hi) 100%);
+  will-change: transform;
+}
+
+.tg-progress-fill.is-phase-tap {
+  background: linear-gradient(90deg, var(--sun-deep) 0%, var(--sun) 50%, var(--sun-hi) 100%);
+}
+
+.tg-progress-fill.is-phase-overheat {
+  background: linear-gradient(90deg, var(--coral-deep) 0%, var(--coral) 55%, var(--violet) 100%);
+}
+
+.tg-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 1px 0 56% 0;
+  background: rgba(255, 255, 255, 0.36);
+}
+
+.tg-progress-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(25% - 1.5px),
+    rgba(22, 19, 46, 0.6) calc(25% - 1.5px) 25%
+  );
+}
+
+/* ==========================================================================
+   296px CLOUD-PEAK MAGIC LAMP ALTAR STAGE
+   ========================================================================== */
+
+.tg-stage {
+  position: relative;
+  height: 296px;
+  width: 100%;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: linear-gradient(180deg, #1b2862 0%, var(--night-950) 100%);
+  box-shadow: var(--pop-2), inset 0 0 28px rgba(10, 6, 34, 0.52);
+  overflow: hidden;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+.tg-stage.is-phase-tap {
+  border-color: var(--sun);
+  cursor: pointer;
+}
+
+.tg-stage.is-phase-warn {
+  border-color: var(--sun-deep);
+  cursor: default;
+}
+
+.tg-stage.is-phase-overheat {
+  border-color: var(--coral);
+  cursor: not-allowed;
+}
+
+.tg-stage.is-frenzy:not(.is-phase-overheat) {
+  border-color: var(--sun-hi);
+  box-shadow: var(--pop-2), 0 0 22px rgba(255, 210, 63, 0.45), inset 0 0 26px rgba(255, 171, 31, 0.28);
+}
+
+.tg-stage.is-flash-erupt {
+  border-color: var(--sun-hi);
+}
+
+.tg-stage.is-flash-cool {
+  border-color: var(--sea-hi);
+}
+
+.tg-stage.is-flash-zap {
+  border-color: var(--coral);
+  animation: tg-stage-shake 420ms ease-out;
+}
+
+@keyframes tg-stage-shake {
+  0% { transform: translate3d(0, 0, 0); }
+  18% { transform: translate3d(-7px, 2px, 0); }
+  38% { transform: translate3d(7px, -2px, 0); }
+  58% { transform: translate3d(-5px, 2px, 0); }
+  78% { transform: translate3d(4px, -1px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+/* Phase-Reactive Atmospheric Aura */
+.tg-stage-aura {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 64% 66% at 50% 62%,
+    rgba(36, 200, 192, 0.34) 0%,
+    rgba(74, 179, 255, 0.16) 46%,
+    transparent 78%
+  );
+  transition: opacity 200ms ease;
+}
+
+.tg-stage-aura.is-tap {
+  background: radial-gradient(
+    ellipse 74% 72% at 50% 56%,
+    rgba(255, 210, 63, 0.48) 0%,
+    rgba(36, 200, 192, 0.24) 48%,
+    transparent 80%
+  );
+}
+
+.tg-stage-aura.is-warn {
+  background: radial-gradient(
+    ellipse 72% 72% at 50% 64%,
+    rgba(255, 171, 31, 0.5) 0%,
+    rgba(255, 93, 93, 0.24) 50%,
+    transparent 80%
+  );
+  animation: tg-aura-flash 0.32s ease-in-out infinite alternate;
+}
+
+.tg-stage-aura.is-overheat {
+  background: radial-gradient(
+    ellipse 82% 80% at 50% 64%,
+    rgba(255, 93, 93, 0.56) 0%,
+    rgba(167, 123, 255, 0.32) 52%,
+    transparent 82%
+  );
+  animation: tg-aura-flash 0.26s ease-in-out infinite alternate;
+}
+
+@keyframes tg-aura-flash {
+  from { opacity: 0.7; }
+  to { opacity: 1; }
+}
+
+/* Swirling Azure-Gold Lamp Smoke Plume rising behind Genie */
+.tg-smoke-plume {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  width: 196px;
+  height: 224px;
+  transform: translate3d(-50%, 0, 0);
+  transform-origin: bottom center;
+  z-index: 2;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.tg-smoke-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 0 12px rgba(36, 200, 192, 0.48));
+  animation: tg-smoke-sway 3.2s ease-in-out infinite;
+}
+
+.tg-smoke-plume.is-tap .tg-smoke-svg {
+  filter: drop-shadow(0 0 16px rgba(255, 210, 63, 0.72));
+}
+
+.tg-smoke-plume.is-overheat .tg-smoke-svg {
+  filter: hue-rotate(150deg) saturate(1.5) drop-shadow(0 0 16px rgba(255, 93, 93, 0.7));
+}
+
+@keyframes tg-smoke-sway {
+  0%, 100% { transform: scaleX(0.96) skewX(-2deg); }
+  50% { transform: scaleX(1.06) skewX(2.5deg); }
+}
+
+/* Rising Fickle Genie (Real 015-mid.webp Sprite) */
+.tg-genie-rise-wrap {
+  position: absolute;
+  left: 50%;
+  top: 26px;
+  width: 186px;
+  height: 204px;
+  z-index: 2;
+  pointer-events: none;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+}
+
+.tg-genie-mood {
+  width: 100%;
+  height: 100%;
+  will-change: transform;
+}
+
+.tg-genie-sprite {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: top center;
+  /* Softly dissolve lower ~24% of 015-mid.webp into our interactive lamp's smoke plume */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 86%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 86%);
+  filter: drop-shadow(0 4px 12px rgba(36, 200, 192, 0.6));
+}
+
+.tg-genie-mood.is-mood-sleeping {
+  animation: tg-genie-float 3s ease-in-out infinite;
+}
+
+.tg-genie-mood.is-mood-waking {
+  animation: tg-genie-float 1.9s ease-in-out infinite;
+}
+
+.tg-genie-mood.is-mood-hyped {
+  animation: tg-genie-hyped 0.85s ease-in-out infinite;
+}
+
+.tg-genie-mood.is-mood-hyped .tg-genie-sprite {
+  filter: brightness(1.1) saturate(1.12)
+    drop-shadow(0 0 16px rgba(255, 210, 63, 0.88))
+    drop-shadow(0 0 8px rgba(143, 245, 232, 0.72));
+}
+
+.tg-genie-mood.is-mood-warn {
+  animation: tg-genie-warn 0.34s ease-in-out infinite;
+}
+
+.tg-genie-mood.is-mood-warn .tg-genie-sprite {
+  filter: brightness(1.08) drop-shadow(0 0 14px rgba(255, 171, 31, 0.92));
+}
+
+.tg-genie-mood.is-mood-overheat,
+.tg-genie-mood.is-mood-zapped {
+  animation: tg-genie-zap 0.24s ease-in-out infinite;
+}
+
+.tg-genie-mood.is-mood-overheat .tg-genie-sprite,
+.tg-genie-mood.is-mood-zapped .tg-genie-sprite {
+  filter: saturate(1.35) brightness(1.08) drop-shadow(0 0 16px rgba(255, 93, 93, 0.94));
+}
+
+.tg-genie-mood.is-mood-victory {
+  animation: tg-genie-win 0.65s var(--ease-pop) infinite alternate;
+}
+
+.tg-genie-mood.is-mood-victory .tg-genie-sprite {
+  filter: brightness(1.16) saturate(1.18)
+    drop-shadow(0 0 18px rgba(255, 210, 63, 0.96))
+    drop-shadow(0 0 10px rgba(143, 245, 232, 0.85));
+}
+
+@keyframes tg-genie-float {
+  0%, 100% { transform: translate3d(0, 3px, 0) rotate(-1.6deg); }
+  50% { transform: translate3d(0, -6px, 0) rotate(1.8deg); }
+}
+
+@keyframes tg-genie-hyped {
+  0%, 100% { transform: translate3d(0, 2px, 0) scale(1) rotate(-2.5deg); }
+  50% { transform: translate3d(0, -9px, 0) scale(1.06) rotate(2.8deg); }
+}
+
+@keyframes tg-genie-warn {
+  0%, 100% { transform: translate3d(-2px, 0, 0) rotate(-2deg); }
+  50% { transform: translate3d(2px, -3px, 0) rotate(2deg); }
+}
+
+@keyframes tg-genie-zap {
+  0%, 100% { transform: translate3d(-4px, 0, 0) rotate(-4deg); }
+  50% { transform: translate3d(4px, -2px, 0) rotate(4deg); }
+}
+
+@keyframes tg-genie-win {
+  from { transform: translate3d(0, 0, 0) scale(1.02) rotate(-3deg); }
+  to { transform: translate3d(0, -10px, 0) scale(1.12) rotate(3deg); }
+}
+
+/* Short Punchy Genie Exclamation Sticker */
+.tg-genie-callout {
+  position: absolute;
+  top: 52px;
+  right: 12px;
+  z-index: 5;
+  max-width: 146px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  box-shadow: var(--pop-1);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tg-genie-callout.is-mood-hyped,
+.tg-genie-callout.is-mood-victory {
+  background: var(--sun-hi);
+}
+
+.tg-genie-callout.is-mood-warn {
+  background: var(--sun);
+}
+
+.tg-genie-callout.is-mood-overheat,
+.tg-genie-callout.is-mood-zapped {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+/* ==========================================================================
+   TOP PHASE BANNER INSIDE STAGE (1-SECOND INSTANT READABILITY)
+   ========================================================================== */
+
+.tg-phase-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  z-index: 6;
+  width: min(calc(100% - 20px), 348px);
+  border-radius: var(--r-pill);
+  border: 2.5px solid var(--ink-900);
+  box-shadow: var(--pop-2);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tg-phase-banner.is-rub {
+  background: linear-gradient(90deg, var(--sea-hi) 0%, var(--sun-hi) 100%);
+  color: var(--ink-900);
+}
+
+.tg-phase-banner.is-tap {
+  background: linear-gradient(90deg, var(--sun-hi) 0%, var(--sun) 55%, var(--sun-hi) 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2), 0 0 18px rgba(255, 210, 63, 0.72);
+}
+
+.tg-phase-banner.is-warn {
+  background: linear-gradient(90deg, var(--sun) 0%, var(--coral-hi) 100%);
+  color: var(--ink-900);
+  animation: tg-banner-pulse 0.3s ease-in-out infinite alternate;
+}
+
+.tg-phase-banner.is-overheat {
+  background: linear-gradient(90deg, var(--coral) 0%, var(--violet-deep) 100%);
+  color: var(--paper);
+  box-shadow: var(--pop-2), 0 0 18px rgba(255, 93, 93, 0.7);
+}
+
+@keyframes tg-banner-pulse {
+  from { transform: translate3d(-50%, 0, 0) scale(1); }
+  to { transform: translate3d(-50%, 0, 0) scale(1.03); }
+}
+
+.tg-phase-banner-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 12px 4px;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.tg-banner-arrow {
+  font-weight: 900;
+  opacity: 0.9;
+}
+
+.tg-banner-stat {
+  margin-left: 2px;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: rgba(255, 250, 240, 0.92);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  line-height: 1.25;
+}
+
+.tg-phase-subtrack {
+  position: relative;
+  height: 5px;
+  width: 100%;
+  background: rgba(22, 19, 46, 0.28);
+  overflow: hidden;
+}
+
+.tg-phase-subfill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+.tg-phase-subfill.is-rub {
+  background: linear-gradient(90deg, var(--sea-deep) 0%, var(--sea) 48%, var(--coral) 100%);
+}
+
+.tg-phase-subfill.is-tap {
+  background: linear-gradient(90deg, var(--coral) 0%, var(--sun-deep) 55%, var(--paper) 100%);
+}
+
+.tg-phase-subfill.is-warn {
+  background: var(--coral-deep);
+}
+
+.tg-phase-subfill.is-overheat {
+  background: linear-gradient(90deg, var(--sea-hi) 0%, var(--sky-hi) 100%);
+}
+
+/* ==========================================================================
+   FLOATING GOLDEN WISH-SPARKS (TAP BURST MODE)
+   ========================================================================== */
+
+.tg-sparks-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+}
+
+.tg-wish-spark {
+  position: absolute;
+  pointer-events: auto;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid var(--ink-900);
+  background: radial-gradient(circle at 32% 28%, var(--paper) 0%, var(--sun-hi) 38%, var(--sun) 76%, var(--sun-deep) 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2), 0 0 18px rgba(255, 210, 63, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: tg-spark-popin 180ms var(--ease-pop), tg-spark-bob 1.25s ease-in-out var(--bob-delay, 0s) infinite;
+  will-change: transform, opacity;
+  transition: transform 90ms var(--ease-pop);
+}
+
+.tg-wish-spark:hover {
+  filter: brightness(1.08);
+}
+
+.tg-wish-spark:active {
+  transform: scale(0.86);
+}
+
+.tg-wish-spark-star {
+  font-size: 20px;
+  line-height: 0.95;
+  color: var(--ink-900);
+  text-shadow: 0 1px 0 var(--paper);
+}
+
+.tg-wish-spark-val {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ink-900);
+}
+
+@keyframes tg-spark-popin {
+  0% { transform: scale(0.35); opacity: 0; }
+  75% { transform: scale(1.14); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes tg-spark-bob {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -6px, 0) scale(1.06); }
+}
+
+/* ==========================================================================
+   CENTER HERO TACTILE BRONZE MAGIC LAMP + HEAT RING + RUB CHEVRONS
+   ========================================================================== */
+
+.tg-lamp-zone {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translate3d(-50%, 0, 0);
+  width: 210px;
+  height: 126px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.tg-heat-ring {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 176px;
+  height: 116px;
+  border-radius: 50%;
+  transform: translate3d(-50%, -50%, 0) scale(0.75);
+  border: 3px dashed rgba(143, 245, 232, 0.78);
+  background: radial-gradient(ellipse at center, rgba(36, 200, 192, 0.36) 0%, rgba(255, 210, 63, 0.14) 55%, transparent 74%);
+  opacity: 0.35;
+  will-change: transform, opacity;
+}
+
+.tg-heat-ring.is-tap {
+  border-style: solid;
+  border-color: var(--sun-hi);
+  background: radial-gradient(ellipse at center, rgba(255, 210, 63, 0.56) 0%, rgba(255, 171, 31, 0.2) 56%, transparent 76%);
+}
+
+.tg-heat-ring.is-warn {
+  border-color: var(--sun);
+  background: radial-gradient(ellipse at center, rgba(255, 171, 31, 0.52) 0%, transparent 76%);
+}
+
+.tg-heat-ring.is-overheat {
+  border-style: solid;
+  border-color: var(--coral);
+  background: radial-gradient(ellipse at center, rgba(255, 93, 93, 0.62) 0%, rgba(167, 123, 255, 0.24) 56%, transparent 76%);
+}
+
+/* Animated Horizontal Rub Guide Chevrons */
+.tg-rub-guide {
+  position: absolute;
+  top: 52%;
+  display: inline-flex;
+  align-items: center;
+  color: var(--sun-hi);
+  filter: drop-shadow(0 2px 0 var(--ink-900));
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.tg-rub-guide .is-echo {
+  opacity: 0.55;
+  margin: 0 -8px;
+}
+
+.tg-rub-guide.is-left {
+  left: -26px;
+  animation: tg-chevron-left 0.72s ease-in-out infinite alternate;
+}
+
+.tg-rub-guide.is-right {
+  right: -26px;
+  animation: tg-chevron-right 0.72s ease-in-out infinite alternate;
+}
+
+@keyframes tg-chevron-left {
+  from { transform: translate3d(4px, -50%, 0); opacity: 0.55; }
+  to { transform: translate3d(-10px, -50%, 0); opacity: 1; }
+}
+
+@keyframes tg-chevron-right {
+  from { transform: translate3d(-4px, -50%, 0); opacity: 0.55; }
+  to { transform: translate3d(10px, -50%, 0); opacity: 1; }
+}
+
+.tg-overheat-shield {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translate3d(-50%, 0, 0);
+  z-index: 6;
+  padding: 3px 12px;
+  border-radius: var(--r-pill);
+  border: 2.5px solid var(--ink-900);
+  background: var(--coral);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  box-shadow: var(--pop-1);
+  animation: tg-beat 0.28s ease-in-out infinite alternate;
+}
+
+.tg-lamp-actor {
+  position: relative;
+  width: 196px;
+  height: 122px;
+  transform-origin: center 78%;
+  will-change: transform;
+}
+
+.tg-lamp-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 6px 0 rgba(22, 19, 46, 0.58));
+}
+
+.tg-lamp-zone.is-tap .tg-lamp-svg {
+  filter: drop-shadow(0 0 14px rgba(255, 210, 63, 0.82)) drop-shadow(0 6px 0 rgba(22, 19, 46, 0.58));
+}
+
+.tg-lamp-zone.is-overheat .tg-lamp-svg {
+  filter: drop-shadow(0 0 16px rgba(255, 93, 93, 0.92)) drop-shadow(0 6px 0 rgba(22, 19, 46, 0.58));
+}
+
+/* ==========================================================================
+   GPU TRANSIENT FX LAYER (SMOKE PUFFS, RINGS, FRICTION SPARKS, POPUPS)
+   ========================================================================== */
+
+.tg-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tg-fx-smoke {
+  position: absolute;
+  left: 34%;
+  bottom: 92px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(143, 245, 232, 0.85) 0%, rgba(36, 200, 192, 0.35) 60%, transparent 100%);
+  animation: tg-smoke-rise 700ms var(--ease-out) forwards;
+  will-change: transform, opacity;
+}
+
+.tg-fx-smoke.is-gold {
+  background: radial-gradient(circle, rgba(255, 233, 138, 0.9) 0%, rgba(255, 210, 63, 0.38) 60%, transparent 100%);
+}
+
+.tg-fx-smoke.is-cool {
+  width: 48px;
+  height: 48px;
+  left: 50%;
+  background: radial-gradient(circle, rgba(185, 226, 255, 0.95) 0%, rgba(36, 200, 192, 0.45) 62%, transparent 100%);
+}
+
+@keyframes tg-smoke-rise {
+  0% { transform: translate3d(-50%, 0, 0) scale(0.45); opacity: 0.92; }
+  100% { transform: translate3d(calc(-50% + var(--sm-dx, 0px)), -108px, 0) scale(1.75); opacity: 0; }
+}
+
+.tg-fx-ring {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 50%;
+  border: 3.5px solid var(--sun-hi);
+  animation: tg-ring-expand 460ms var(--ease-out) forwards;
+  will-change: transform, opacity;
+}
+
+.tg-fx-ring.is-erupt {
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border-width: 4.5px;
+  border-color: var(--sun);
+}
+
+.tg-fx-ring.is-spark {
+  border-color: var(--paper);
+}
+
+.tg-fx-ring.is-cool {
+  border-color: var(--sea-hi);
+}
+
+.tg-fx-ring.is-zap {
+  border-color: var(--coral);
+}
+
+@keyframes tg-ring-expand {
+  0% { transform: scale(0.4); opacity: 1; }
+  100% { transform: scale(2.85); opacity: 0; }
+}
+
+.tg-fx-spark {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun-hi);
+  animation: tg-spark-fly 440ms var(--ease-out) forwards;
+  will-change: transform, opacity;
+}
+
+.tg-fx-spark.is-azure {
+  background: var(--sea-hi);
+}
+
+.tg-fx-spark.is-zap {
+  background: var(--coral);
+}
+
+@keyframes tg-spark-fly {
+  0% { transform: translate3d(0, 0, 0) rotate(45deg) scale(1.1); opacity: 1; }
+  100% {
+    transform: translate3d(var(--sp-dx, 18px), var(--sp-dy, -22px), 0) rotate(165deg) scale(0.25);
+    opacity: 0;
+  }
+}
+
+.tg-fx-popup {
+  position: absolute;
+  transform: translate3d(-50%, -50%, 0);
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  animation: tg-popup-rise 660ms var(--ease-out) forwards;
+  will-change: transform, opacity;
+}
+
+.tg-fx-popup.is-gold {
+  background: var(--sun-hi);
+  color: var(--ink-900);
+}
+
+.tg-fx-popup.is-spark {
+  background: linear-gradient(90deg, var(--paper) 0%, var(--sun) 100%);
+  color: var(--ink-900);
+  font-size: 15px;
+}
+
+.tg-fx-popup.is-erupt {
+  background: linear-gradient(90deg, var(--sun) 0%, var(--coral-hi) 100%);
+  color: var(--ink-900);
+  font-size: 16px;
+}
+
+.tg-fx-popup.is-cool {
+  background: var(--sea-hi);
+  color: var(--ink-900);
+  font-size: 15px;
+}
+
+.tg-fx-popup.is-zap {
+  background: var(--coral);
+  color: var(--paper);
+  font-size: 15px;
+}
+
+.tg-fx-popup.is-hint {
+  background: var(--paper);
+  color: var(--ink-900);
+  font-size: 12px;
+}
+
+@keyframes tg-popup-rise {
+  0% { transform: translate3d(-50%, 0, 0) scale(0.75); opacity: 0; }
+  22% { transform: translate3d(-50%, -14px, 0) scale(1.08); opacity: 1; }
+  75% { transform: translate3d(-50%, -24px, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(-50%, -36px, 0) scale(0.94); opacity: 0; }
+}
+
+/* ==========================================================================
+   BOTTOM COMPACT TACTILE ACTION STRIP (THUMB PAD + KEYBOARD CUE)
+   ========================================================================== */
+
+.tg-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tg-thumb-pad {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  box-shadow: var(--pop-2);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  cursor: pointer;
+  transition: transform 90ms var(--ease-out), background-color 140ms ease;
+}
+
+.tg-thumb-pad:active:not(:disabled) {
+  transform: translate3d(0, 2px, 0) scale(0.985);
+}
+
+.tg-thumb-pad:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.tg-thumb-pad.is-rub {
+  background: linear-gradient(180deg, var(--sea-hi) 0 42%, var(--sea) 42% 100%);
+  color: var(--ink-900);
+  cursor: ew-resize;
+}
+
+.tg-thumb-pad.is-tap {
+  background: linear-gradient(180deg, var(--sun-hi) 0 42%, var(--sun) 42% 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2), 0 0 16px rgba(255, 210, 63, 0.45);
+}
+
+.tg-thumb-pad.is-warn {
+  background: linear-gradient(180deg, var(--sun-hi) 0 42%, var(--coral-hi) 42% 100%);
+  color: var(--ink-900);
+}
+
+.tg-thumb-pad.is-overheat {
+  background: linear-gradient(180deg, var(--coral-hi) 0 42%, var(--coral) 42% 100%);
+  color: var(--paper);
+  cursor: not-allowed;
+}
+
+.tg-pad-arrow {
+  font-weight: 900;
+}
+
+.tg-pad-tag {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+
+.tg-cue-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--on-night-2);
+}
+
+.tg-cue-chip {
+  color: var(--sea-hi);
+}
+
+.tg-cue-kbd {
+  color: var(--on-night-3);
+}
+
+/* ==========================================================================
+   360px MOBILE RESPONSIVE POLISH (ZERO OVERFLOW / ZERO CLIPPED SPARKS)
+   ========================================================================== */
+
+@media (max-width: 440px) {
+  .tg-hud-pills {
+    gap: 5px;
+  }
+
+  .tg-clock-pill {
+    min-width: 60px;
+  }
+
+  .tg-combo-pill {
+    min-width: 72px;
+  }
+
+  .tg-stage {
+    height: 296px;
+  }
+
+  .tg-phase-banner {
+    width: calc(100% - 16px);
+  }
+
+  .tg-phase-banner-row {
+    font-size: 13px;
+    gap: 4px;
+    padding: 5px 8px 4px;
+  }
+
+  .tg-genie-rise-wrap {
+    width: 158px;
+    height: 174px;
+    top: 34px;
+  }
+
+  .tg-genie-callout {
+    top: 50px;
+    right: 8px;
+    max-width: 124px;
+    padding: 3px 8px;
+    font-size: 11.5px;
+  }
+
+  .tg-lamp-zone {
+    width: 184px;
+    height: 116px;
+    bottom: 8px;
+  }
+
+  .tg-lamp-actor {
+    width: 174px;
+    height: 108px;
+  }
+
+  .tg-rub-guide.is-left {
+    left: -18px;
+  }
+
+  .tg-rub-guide.is-right {
+    right: -18px;
+  }
+
+  .tg-wish-spark {
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+  }
+
+  .tg-wish-spark-star {
+    font-size: 17px;
+  }
+
+  .tg-wish-spark-val {
+    font-size: 10px;
+  }
+
+  .tg-thumb-pad {
+    min-height: 46px;
+    font-size: 14.5px;
+    padding: 8px 10px;
+  }
+
+  .tg-cue-strip {
+    font-size: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-speed-pill.is-blazing,
+  .tg-frenzy-pill,
+  .tg-urgent-pulse,
+  .tg-stage-aura.is-warn,
+  .tg-stage-aura.is-overheat,
+  .tg-smoke-svg,
+  .tg-genie-mood,
+  .tg-phase-banner.is-warn,
+  .tg-wish-spark,
+  .tg-rub-guide,
+  .tg-overheat-shield {
+    animation: none;
+  }
+}

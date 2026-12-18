@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Crown, HelpCircle, Sparkles, X } from "lucide-react";
+import { Check, Crown, HelpCircle, Lock, Scale, ShieldAlert, Sparkles, X } from "lucide-react";
 import {
+  ANTOKIBA_RPS_STAGES,
   ANTOKIBA_STEREO_PRIZE_CARD_ID,
   RPS_HANDS,
   RPS_HAND_LIST,
-  RPS_OPPONENTS,
+  RPS_SCALES_CARD_ID,
+  RPS_SCALES_SEAL_SPELL_ID,
   RPS_TOTAL_ROUNDS,
+  getMapArenaStageSpec,
   getOpponentForRound,
 } from "../domain/island-map.ts";
 import { displayURL, thumbURL } from "../game";
@@ -15,9 +18,11 @@ import { stereoAction } from "../utils/stereo-motion.js";
 import { acquireScrollLock } from "../utils/scroll-lock";
 import {
   playAffixLine,
+  playAffixOmen,
   playBubbleMistake,
   playClick,
   playGainMaterialize,
+  playGlassShatter,
   playPageTurn,
 } from "../utils/sound";
 import { Coin, Coins } from "./Coin";
@@ -52,7 +57,7 @@ function anchorPointOf(el) {
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
  *   now?: number,
- *   onStart?: (retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
+ *   onStart?: (retry?: import("../domain/island-map.ts").MapRetryRequest, stage?: import("../domain/island-map.ts").MapArenaStage) => Promise<any>,
  *   onPlay?: (hand: any, el?: any) => Promise<any>,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  *   onClose?: () => void,
@@ -76,9 +81,13 @@ export default function RpsTournamentModal({
   const [clashLog, setClashLog] = useState(null);
   const [clashSeq, setClashSeq] = useState(0);
   const [error, setError] = useState("");
+  const [sealModalOpen, setSealModalOpen] = useState(false);
+  const [nextStage, setNextStage] = useState(() => Number(initialMatch?.stage) || rpsStats?.recommendedStage || 1);
 
   const closeRef = useRef(null);
   const firstHandRef = useRef(null);
+  const sealAckRef = useRef(null);
+  const sealedKeyRef = useRef("");
   const timersRef = useRef([]);
   const mountedRef = useRef(true);
   const phaseRef = useRef("idle");
@@ -129,12 +138,49 @@ export default function RpsTournamentModal({
     };
   }, []);
 
-  const totalRounds = Math.max(1, Number(match?.totalRounds) || RPS_TOTAL_ROUNDS);
+  const totalRounds = Math.max(1, Number(match?.totalRounds) || ANTOKIBA_RPS_STAGES[0].totalRounds);
+  const matchStage = Number(match?.stage) || (totalRounds >= 8 ? 3 : totalRounds >= 7 ? 2 : 1);
+  const stageSpec = useMemo(() => getMapArenaStageSpec("antokiba_rps", matchStage) || ANTOKIBA_RPS_STAGES[0], [matchStage]);
+  const stageList = useMemo(() => (Array.isArray(rpsStats?.stages) && rpsStats.stages.length === 3 ? rpsStats.stages : null), [rpsStats?.stages]);
   const currentRound = Math.max(1, Math.min(totalRounds, Number(match?.round) || 1));
   const status = match?.status || "active";
   const busy = phase !== "idle";
 
-  const opponent = useMemo(() => getOpponentForRound(currentRound), [currentRound]);
+  // Golden Scales (011) activates ONLY when actively carried in Book! deck, and is SEALED on the final round!
+  const hasGoldenScales = Boolean(rpsStats?.hasGoldenScales);
+  const isFinalRound = currentRound >= totalRounds;
+  const scalesSealedThisRound = hasGoldenScales && isFinalRound && status === "active";
+  const scalesReadableThisRound = hasGoldenScales && !isFinalRound && status === "active";
+
+  useEffect(() => {
+    if (!stageList) return;
+    setNextStage((cur) => {
+      if (status === "champion" && rpsStats?.recommendedStage) return rpsStats.recommendedStage;
+      const valid = stageList.find((s) => s.stage === cur && s.unlocked);
+      return valid ? cur : (rpsStats?.recommendedStage || 1);
+    });
+  }, [stageList, status, rpsStats?.recommendedStage]);
+
+  // Trigger dramatic final-round 「1025 暗幕」 spell-seal interaction once when carrying 011 Golden Scales!
+  useEffect(() => {
+    if (!scalesSealedThisRound || phase !== "idle") return;
+    const key = `${match?.startedAt || 0}:${matchStage}:${totalRounds}`;
+    if (sealedKeyRef.current === key) return;
+    sealedKeyRef.current = key;
+    setSealModalOpen(true);
+    playAffixOmen("S");
+    const shatterTimer = setTimeout(() => {
+      if (mountedRef.current) playGlassShatter();
+    }, 180);
+    timersRef.current.push(shatterTimer);
+    requestAnimationFrame(() => sealAckRef.current?.focus({ preventScroll: true }));
+  }, [scalesSealedThisRound, phase, match?.startedAt, matchStage, totalRounds]);
+
+  const opponent = useMemo(() => getOpponentForRound(currentRound, totalRounds), [currentRound, totalRounds]);
+  const trackOpponents = useMemo(
+    () => Array.from({ length: totalRounds }, (_, i) => getOpponentForRound(i + 1, totalRounds)),
+    [totalRounds],
+  );
   const lastLog = useMemo(
     () => (Array.isArray(match?.history) && match.history.length > 0 ? match.history[match.history.length - 1] : null),
     [match?.history],
@@ -151,15 +197,18 @@ export default function RpsTournamentModal({
   const stereoAsset = useMemo(() => getParallaxCardAsset(ANTOKIBA_STEREO_PRIZE_CARD_ID), []);
   const stereoTapHint = stereoAction(ANTOKIBA_STEREO_PRIZE_CARD_ID);
 
-  async function handleStart(retry) {
+  async function handleStart(retry, overrideStage = null) {
     if (busy || !onStart) return;
     playClick();
     setPhase("resetting");
     setClashLog(null);
     setPickedHand(null);
+    setSealModalOpen(false);
+    sealedKeyRef.current = "";
     setError("");
+    const chosenStage = overrideStage ?? nextStage ?? matchStage;
     try {
-      const res = await onStart(retry);
+      const res = await onStart(retry, chosenStage);
       if (!mountedRef.current) return;
       if (res?.match) setMatch(res.match);
       playPageTurn();
@@ -253,6 +302,14 @@ export default function RpsTournamentModal({
 
   useEffect(() => {
     const onKey = (e) => {
+      if (sealModalOpen) {
+        if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
+          e.preventDefault();
+          playClick();
+          setSealModalOpen(false);
+        }
+        return;
+      }
       if (e.key === "Escape") {
         if (busy) return;
         e.preventDefault();
@@ -280,6 +337,9 @@ export default function RpsTournamentModal({
   const drawsInRound = Math.max(0, Number(match?.drawsInRound) || 0);
   const lastWinHand = match?.lastPlayerHand && RPS_HANDS[match.lastPlayerHand] ? match.lastPlayerHand : null;
   const liveTell = (() => {
+    if (scalesSealedThisRound) {
+      return "「暗幕」黑曜气息笼罩擂台，对手的节奏与手势倾向被彻底遮蔽——最终局全凭直觉决胜！";
+    }
     if (currentRound === 6 && drawsInRound > 0) {
       return "首拍打平后他的指节已经完全松开，正准备舒掌反压！";
     }
@@ -291,25 +351,24 @@ export default function RpsTournamentModal({
     }
     return opponent.tacticalTell;
   })();
-  const liveInsight = (() => {
+  // Golden Scales readout — STRICTLY computed and rendered ONLY when carrying 011 Golden Scales on non-final rounds!
+  const liveScalesReadout = (() => {
+    if (!scalesReadableThisRound) return null;
     if (currentRound === 6 && drawsInRound > 0) {
-      return "念视锁定变招：打平后他极高概率改出「布」（仍有小概率虚晃）。";
-    }
-    if (currentRound === 8 && drawsInRound > 0) {
-      return "念视锁定变招：打平后他极高概率改出「剪刀」（仍有小概率虚晃）。";
+      return "黄金天秤倾斜锁定：打平后对方极高概率变招改出「布」（仍有小概率虚晃）。";
     }
     if (currentRound === 4 && lastWinHand) {
       const target = RPS_HANDS[lastWinHand].losesTo;
-      return `黄金天秤锁定：上一轮你以「${RPS_HANDS[lastWinHand].name}」取胜，他极高概率出「${RPS_HANDS[target].name}」反制（仍有小概率变招）。`;
+      return `黄金天秤倾斜锁定：上一轮你以「${RPS_HANDS[lastWinHand].name}」取胜，对方极高概率出「${RPS_HANDS[target].name}」反制（仍有小概率变招）。`;
     }
     if (currentRound === 5 && lastWinHand) {
-      return `念视锁定镜像：上一轮你以「${RPS_HANDS[lastWinHand].name}」取胜，他极高概率直接照抄「${RPS_HANDS[lastWinHand].name}」（仍有小概率变招）。`;
+      return `黄金天秤倾斜锁定：对方极高概率模仿你上一轮胜手「${RPS_HANDS[lastWinHand].name}」（仍有小概率变招）。`;
     }
     if (currentRound === 7 && lastWinHand) {
       const bait = RPS_HANDS[lastWinHand].beats;
-      return `逆向读牌锁定：他预判你会换招，极高概率出「${RPS_HANDS[bait].name}」——沿用上轮胜手「${RPS_HANDS[lastWinHand].name}」最占优！`;
+      return `黄金天秤倾斜锁定：对方预判你会换招，高概率出「${RPS_HANDS[bait].name}」——沿用「${RPS_HANDS[lastWinHand].name}」胜面更大！`;
     }
-    return `${opponent.insightNote}（极高概率倾向，仍有小概率变招）`;
+    return `${opponent.insightNote}（高概率倾斜，仍有小概率变招）`;
   })();
   const oppSpeech = (() => {
     if (phase === "windup") {
@@ -347,10 +406,13 @@ export default function RpsTournamentModal({
       <article className="rps-modal">
         <header className="rps-head">
           <div className="rps-head-title">
-            <span>ANTOKIBA · DAILY JANKEN ARENA</span>
+            <span>ANTOKIBA · {stageSpec.label}（{totalRounds} 轮制）</span>
             <h2>安多奇拔 · 每日猜拳大会</h2>
           </div>
           <div className="rps-head-actions">
+            <span className={`rps-stage-badge is-stage-${matchStage}`}>
+              {stageSpec.label} · {stageSpec.rewardLabel}
+            </span>
             {coins != null && (
               <span className="rps-purse" data-coin-target="pulse" aria-label={`当前金币 ${coins}`}>
                 <Coin size="xs" />
@@ -373,12 +435,12 @@ export default function RpsTournamentModal({
           </div>
         </header>
 
-        {/* 8-Round Connected Tournament Track */}
+        {/* Dynamic 5 / 7 / 8-Round Connected Tournament Track */}
         <div className="rps-track" aria-label={`赛程进度：第 ${currentRound} / ${totalRounds} 轮`}>
           <div className="rps-track-meta">
             <strong className="rps-track-stage">
               {status === "champion"
-                ? `八轮全胜 · 今日制霸！`
+                ? `${stageSpec.label} ${totalRounds} 轮全胜 · 制霸夺冠！`
                 : `第 ${currentRound} / ${totalRounds} 轮 · ${opponent.stageLabel}`}
             </strong>
             <span className="rps-track-score">
@@ -393,7 +455,7 @@ export default function RpsTournamentModal({
               />
             </div>
             <ol className="rps-track-nodes">
-              {RPS_OPPONENTS.slice(0, totalRounds).map((opp) => {
+              {trackOpponents.map((opp) => {
                 const isFinalNode = opp.round === totalRounds;
                 const wonStage =
                   status === "champion" ||
@@ -436,12 +498,12 @@ export default function RpsTournamentModal({
               <div className="rps-victory-banner">
                 <strong>
                   <Crown size={20} style={{ verticalAlign: "-3px", marginRight: 6 }} aria-hidden="true" />
-                  八轮全胜制霸 · 今日夺冠！
+                  {stageSpec.label} {totalRounds} 轮全胜制霸 · 夺冠！
                 </strong>
                 <span>
-                  {reward?.firstTimeChampion
-                    ? "解锁永久成就「安多奇拔猜拳王」，抱走卡包无法抽到的限定立体动画全幅「真实之剑」！"
-                    : `成功卫冕安多奇拔每日拳王宝座（累计夺冠 ${rpsStats?.championships || 1} 次）`}
+                  {reward?.firstClearForStage || reward?.firstTimeChampion
+                    ? `斩获卡包无法抽到的赛场保留卡「真实之剑 · ${stageSpec.rewardLabel}」！`
+                    : `再次制霸安多奇拔「${stageSpec.label}」（累计夺冠 ${rpsStats?.championships || 1} 次）`}
                 </span>
               </div>
 
@@ -468,44 +530,79 @@ export default function RpsTournamentModal({
                 </div>
               )}
 
-              {reward?.firstTimeChampion ? (
+              {(reward?.firstClearForStage ?? reward?.firstTimeChampion) ? (
                 <>
-                  <div className="imap-stat-pill is-earned">
-                    <TrophyCupGlyph size={16} />
-                    <span>专属成就已解锁：安多奇拔猜拳王</span>
-                  </div>
+                  {reward?.achievementId && (
+                    <div className="imap-stat-pill is-earned">
+                      <TrophyCupGlyph size={16} />
+                      <span>专属成就已解锁：安多奇拔猜拳王</span>
+                    </div>
+                  )}
 
                   <div className="rps-prize-hero">
-                    <div className="rps-prize-card is-stereo is-hero">
-                      <div className="rps-prize-stereo-slot is-hero">
-                        {stereoAsset ? (
-                          <StereoDetailFace card={stereoCard} asset={stereoAsset} flipped={false} />
-                        ) : (
-                          <div className="rps-prize-frame">
-                            <img src={displayURL(stereoCard.id, "alt")} alt={stereoCard.name} draggable="false" />
-                          </div>
+                    {reward?.stereoCardId ? (
+                      <div className="rps-prize-card is-stereo is-hero">
+                        <div className="rps-prize-stereo-slot is-hero">
+                          {stereoAsset ? (
+                            <StereoDetailFace card={stereoCard} asset={stereoAsset} flipped={false} />
+                          ) : (
+                            <div className="rps-prize-frame">
+                              <img src={displayURL(stereoCard.id, "alt")} alt={stereoCard.name} draggable="false" />
+                            </div>
+                          )}
+                        </div>
+                        <b>
+                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
+                          № {stereoCard.number} {stereoCard.name} · 唯一地图限定立体动画全幅
+                        </b>
+                        <small>
+                          宗师八轮头奖 · 无法从任何卡包抽取 · 拖动观景，轻点{stereoTapHint || "斩裂虚假幻影"}
+                        </small>
+                        {onInspectCard && (
+                          <button
+                            type="button"
+                            className="gi-btn gi-btn--sm"
+                            onClick={() => {
+                              playClick();
+                              onInspectCard(stereoCard, "stereo");
+                            }}
+                          >
+                            全屏鉴赏限定立体卡
+                          </button>
                         )}
                       </div>
-                      <b>
-                        <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
-                        № {stereoCard.number} {stereoCard.name} · 唯一地图限定立体动画全幅
-                      </b>
-                      <small>
-                        原著猜拳大会正统头奖 · 无法从任何卡包抽取 · 拖动观景，轻点{stereoTapHint || "斩裂虚假幻影"}
-                      </small>
-                      {onInspectCard && (
-                        <button
-                          type="button"
-                          className="gi-btn gi-btn--sm"
-                          onClick={() => {
-                            playClick();
-                            onInspectCard(stereoCard, "stereo");
-                          }}
-                        >
-                          全屏鉴赏限定立体卡
-                        </button>
-                      )}
-                    </div>
+                    ) : (
+                      <div className="rps-prize-card is-hero">
+                        <div className="rps-prize-frame is-hero">
+                          <img
+                            src={displayURL(stereoCard.id, reward?.canonCardVariant === "normal" ? "normal" : "alt")}
+                            alt={stereoCard.name}
+                            draggable="false"
+                          />
+                        </div>
+                        <b>
+                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
+                          № {stereoCard.number} {stereoCard.name} · {reward?.canonCardVariant === "normal" ? "普通指定卡（赛场保留）" : "全幅异画（赛场保留）"}
+                        </b>
+                        <small>
+                          {reward?.canonCardVariant === "normal"
+                            ? "猜拳擂台专属保留卡 · 挑战更高难度可继续解锁全幅异画与立体全幅！"
+                            : "进阶七轮专属全幅异画 · 迈向宗师八轮冲击唯一立体动画全幅！"}
+                        </small>
+                        {onInspectCard && (
+                          <button
+                            type="button"
+                            className="gi-btn gi-btn--sm"
+                            onClick={() => {
+                              playClick();
+                              onInspectCard(stereoCard, reward?.canonCardVariant === "normal" ? "normal" : "alt");
+                            }}
+                          >
+                            鉴赏珍稀战利品
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </>
               ) : (
@@ -515,9 +612,41 @@ export default function RpsTournamentModal({
                 </div>
               )}
 
+              {stageList && (
+                <div className="imap-secret-stages rps-modal-stages" role="radiogroup" aria-label="选择下一场赛事难度">
+                  {stageList.map((st) => (
+                    <button
+                      key={st.stage}
+                      type="button"
+                      role="radio"
+                      aria-checked={nextStage === st.stage}
+                      disabled={!st.unlocked || busy}
+                      className={[
+                        "imap-stage-pill",
+                        nextStage === st.stage ? "is-selected" : "",
+                        st.cleared ? "is-cleared" : "",
+                        !st.unlocked ? "is-locked" : "",
+                      ].filter(Boolean).join(" ")}
+                      title={st.unlocked ? st.difficultyHint : st.unlockReason || ""}
+                      onClick={() => {
+                        if (!st.unlocked) return;
+                        playClick();
+                        setNextStage(st.stage);
+                      }}
+                    >
+                      <span className="imap-stage-pill-top">
+                        {st.cleared ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : !st.unlocked ? <Lock size={11} aria-hidden="true" /> : null}
+                        <b>{st.label} · {st.totalRounds}轮</b>
+                      </span>
+                      <em>{st.rewardLabel}</em>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="rps-actions-row">
                 <MapChallengeButton siteId="antokiba_rps" match={match} now={now} coins={coins}
-                  busy={busy} onStart={handleStart} />
+                  busy={busy} onStart={(retry) => handleStart(retry, nextStage)} />
                 <button
                   type="button"
                   className="gi-btn gi-btn--night"
@@ -551,11 +680,78 @@ export default function RpsTournamentModal({
                   {status === "active" && (
                     <p className="rps-opp-tell">现场观察：{liveTell}</p>
                   )}
-                  {status === "active" && rpsStats?.hasInsightBuff && (
-                    <p className="rps-opp-insight">{liveInsight}</p>
+                  {scalesReadableThisRound && liveScalesReadout && (
+                    <div className="rps-scales-box" role="note" aria-label="黄金天秤感应">
+                      <img
+                        className="rps-scales-thumb"
+                        src={thumbURL(RPS_SCALES_CARD_ID, "normal")}
+                        alt="黄金天秤"
+                        draggable="false"
+                      />
+                      <div className="rps-scales-copy">
+                        <strong>
+                          <Scale size={12} aria-hidden="true" />
+                          <span>出战携带 · № 011 黄金天秤</span>
+                        </strong>
+                        <p>{liveScalesReadout}</p>
+                      </div>
+                    </div>
+                  )}
+                  {scalesSealedThisRound && !sealModalOpen && (
+                    <div className="rps-scales-sealed" role="note" aria-label="黄金天秤已被临时封印">
+                      <img
+                        className="rps-scales-thumb"
+                        src={thumbURL(RPS_SCALES_SEAL_SPELL_ID, "normal")}
+                        alt="暗幕"
+                        draggable="false"
+                      />
+                      <div className="rps-scales-copy">
+                        <strong>
+                          <ShieldAlert size={12} aria-hidden="true" />
+                          <span>№ 1025 暗幕生效 · 黄金天秤已临时封印</span>
+                        </strong>
+                        <p>对方察觉了你随身携带的天秤，最终局无法获得任何天秤提示，纯靠直觉定胜负！</p>
+                      </div>
+                    </div>
                   )}
                 </div>
               </section>
+
+              {/* Dramatic Final-Round Spell-Seal Cutscene when carrying 011 Golden Scales */}
+              {sealModalOpen && scalesSealedThisRound ? (
+                <section className="rps-seal-scene" role="alertdialog" aria-label="对方识破黄金天秤并发动暗幕封印">
+                  <div className="rps-seal-cards" aria-hidden="true">
+                    <div className="rps-seal-card is-spell">
+                      <img src={thumbURL(RPS_SCALES_SEAL_SPELL_ID, "normal")} alt="№ 1025 暗幕" draggable="false" />
+                      <span>№ 1025 暗幕</span>
+                    </div>
+                    <span className="rps-seal-arrow">封印</span>
+                    <div className="rps-seal-card is-scales">
+                      <img src={thumbURL(RPS_SCALES_CARD_ID, "normal")} alt="№ 011 黄金天秤" draggable="false" />
+                      <span>№ 011 黄金天秤</span>
+                    </div>
+                  </div>
+                  <div className="rps-seal-copy">
+                    <span className="rps-seal-eyebrow">最终局突发事件 · 秘密被识破！</span>
+                    <h3>{opponent.name}：「慢着……你带着『黄金天秤』吧！」</h3>
+                    <p>
+                      「前几轮你的胜率未免准得太离谱了——接我这张咒语卡<strong>『№ 1025 暗幕』</strong>！暂时封印你的天秤力量，最终局就凭真本事堂堂正正一决胜负吧！」
+                    </p>
+                    <button
+                      ref={sealAckRef}
+                      type="button"
+                      className="gi-btn gi-btn--lg rps-seal-cta"
+                      onClick={() => {
+                        playClick();
+                        setSealModalOpen(false);
+                      }}
+                    >
+                      <ShieldAlert size={16} aria-hidden="true" />
+                      <span>直面暗幕 · 迎战最终局！</span>
+                    </button>
+                  </div>
+                </section>
+              ) : null}
 
               {/* Dramatic Live Clash Stage (idle suspense -> 3-beat Jajanken windup -> snap clash) */}
               <section
@@ -680,21 +876,54 @@ export default function RpsTournamentModal({
               </section>
 
               {status === "eliminated" && phase === "idle" ? (
-                <div className="rps-actions-row">
-                  <MapChallengeButton siteId="antokiba_rps" match={match} now={now} coins={coins}
-                    busy={busy} onStart={handleStart} />
-                  <button
-                    type="button"
-                    className="gi-btn gi-btn--night gi-btn--lg"
-                    disabled={busy}
-                    onClick={() => {
-                      playClick();
-                      onClose?.();
-                    }}
-                  >
-                    返回地图
-                  </button>
-                </div>
+                <>
+                  {stageList && (
+                    <div className="imap-secret-stages rps-modal-stages" role="radiogroup" aria-label="选择再战难度">
+                      {stageList.map((st) => (
+                        <button
+                          key={st.stage}
+                          type="button"
+                          role="radio"
+                          aria-checked={nextStage === st.stage}
+                          disabled={!st.unlocked || busy}
+                          className={[
+                            "imap-stage-pill",
+                            nextStage === st.stage ? "is-selected" : "",
+                            st.cleared ? "is-cleared" : "",
+                            !st.unlocked ? "is-locked" : "",
+                          ].filter(Boolean).join(" ")}
+                          title={st.unlocked ? st.difficultyHint : st.unlockReason || ""}
+                          onClick={() => {
+                            if (!st.unlocked) return;
+                            playClick();
+                            setNextStage(st.stage);
+                          }}
+                        >
+                          <span className="imap-stage-pill-top">
+                            {st.cleared ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : !st.unlocked ? <Lock size={11} aria-hidden="true" /> : null}
+                            <b>{st.label} · {st.totalRounds}轮</b>
+                          </span>
+                          <em>{st.rewardLabel}</em>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="rps-actions-row">
+                    <MapChallengeButton siteId="antokiba_rps" match={match} now={now} coins={coins}
+                      busy={busy} onStart={(retry) => handleStart(retry, nextStage)} />
+                    <button
+                      type="button"
+                      className="gi-btn gi-btn--night gi-btn--lg"
+                      disabled={busy}
+                      onClick={() => {
+                        playClick();
+                        onClose?.();
+                      }}
+                    >
+                      返回地图
+                    </button>
+                  </div>
+                </>
               ) : (
                 <div className="rps-hands-grid" role="group" aria-label="选择猜拳手势">
                   {RPS_HAND_LIST.map((handId, idx) => {
@@ -711,7 +940,7 @@ export default function RpsTournamentModal({
                           (isPicked ? " is-picked" : "") +
                           (isDimmed ? " is-dimmed" : "")
                         }
-                        disabled={busy}
+                        disabled={busy || sealModalOpen}
                         onClick={(e) => void handleThrow(handId, e.currentTarget)}
                       >
                         <span className="rps-hand-key">{idx + 1}</span>

@@ -1,5 +1,6 @@
 import type { IslandMapState } from "./island-map.ts";
-export type { IslandMapState };
+import type { DesignatedTrialsState } from "./designated-trials.ts";
+export type { IslandMapState, DesignatedTrialsState };
 
 /* ============================================================================
  * GREED ISLAND v2 (Book! Edition) — Domain Type Contract (BookStateV5)
@@ -463,5 +464,7 @@ export interface BookStateV5 {
   blankMapProgress?: number;
   /** Greed Island permanent world map, Antokiba RPS tournament & map achievements */
   islandMap?: IslandMapState;
+  /** 13 one-time Journey Designated Card Trials (discovery & completion registry) */
+  designatedTrials?: DesignatedTrialsState;
   rev: number;
 }

@@ -62,6 +62,7 @@ import LiveWorkbench from "./widgets/LiveWorkbench.tsx";
 import SpellDock from "./components/SpellDock";
 import BattleStage from "./components/BattleStage";
 import EventStage from "./components/EventStage";
+import DesignatedTrialModal from "./components/DesignatedTrialModal";
 import IslandMap from "./components/IslandMap";
 import TradeShop from "./components/TradeShop";
 import PackUnlockBanner from "./components/PackUnlockBanner";
@@ -143,6 +144,7 @@ import "./styles/card-detail.css";
 import "./styles/edition-gate.css";
 import "./styles/v2-shared.css";
 import "./styles/widgets.css";
+import "./styles/designated-trials.css";
 
 const basePages = {
   shop: { title: "魔法商店", art: "shop" },
@@ -1020,7 +1022,13 @@ function Game({ fromTitle }) {
   const openAdventureStage = useCallback((adv) => {
     setDuelBriefing(null);
     if (adv?.battle) setAdventureStage({ type: "battle", view: adv.battle, key: "b" + Date.now() });
-    else if (adv?.event) setAdventureStage({ type: "event", view: adv.event, key: "e" + Date.now() });
+    else if (adv?.designatedTrial || adv?.pendingDesignatedTrial) {
+      setAdventureStage({
+        type: "trial",
+        view: adv.designatedTrial || adv.pendingDesignatedTrial,
+        key: "t" + Date.now(),
+      });
+    } else if (adv?.event) setAdventureStage({ type: "event", view: adv.event, key: "e" + Date.now() });
     else setAdventureStage(null);
   }, []);
   const interactWidget = useCallback(
@@ -1066,6 +1074,10 @@ function Game({ fromTitle }) {
       if (res?.journey?.kind === "tv_preview") {
         setTvPreview(res.journey);
         setJourneyNotice(null);
+      } else if (res?.designatedTrial) {
+        setTvPreview(null);
+        setJourneyNotice(null);
+        openAdventureStage({ designatedTrial: res.designatedTrial });
       } else if (res?.event) {
         setTvPreview(null);
         setJourneyNotice(null);
@@ -1107,10 +1119,16 @@ function Game({ fromTitle }) {
     (route, body, from = null) => adventureCall(route, { ...body, expectedUserId: session?.user?.id }, from, { quiet: true }),
     [adventureCall, session?.user?.id],
   );
-  const startRpsMatch = useCallback(retry => mapCall("map/rps-start", retry), [mapCall]);
+  const startRpsMatch = useCallback(
+    (retry, stage = null) =>
+      mapCall("map/rps-start", { ...(retry || {}), ...(stage != null ? { stage } : {}) }),
+    [mapCall],
+  );
   const playRpsRound = useCallback((hand, from) => mapCall("map/rps-play", { hand }, from), [mapCall]);
   const startMapMinigame = useCallback(
-    (siteId, retry) => mapCall("map/minigame-start", { ...retry, siteId }), [mapCall],
+    (siteId, retry, stage = null) =>
+      mapCall("map/minigame-start", { ...(retry || {}), siteId, ...(stage != null ? { stage } : {}) }),
+    [mapCall],
   );
   const playMapMinigame = useCallback(
     (siteId, choice, from) => mapCall("map/minigame-play", { siteId, choice }, from), [mapCall],
@@ -1120,6 +1138,29 @@ function Game({ fromTitle }) {
     if (typeof siteId === "string" && siteId) setMapFocusSiteId(siteId);
     window.location.hash = "#map";
   }, []);
+  const launchDesignatedTrial = useCallback(async (trialId, stage = null, retry = null) => {
+    if (!trialId) return null;
+    const payload = { trialId };
+    if (stage != null) payload.stage = stage;
+    if (retry && typeof retry === "object") Object.assign(payload, retry);
+    const res = await adventureCall("trials/start", payload);
+    if (res?.designatedTrial) {
+      openAdventureStage({ designatedTrial: res.designatedTrial });
+    }
+    return res;
+  }, [adventureCall, openAdventureStage]);
+  const resolveDesignatedTrial = useCallback(async (trialId, outcome, stage = null) => {
+    const payload = { trialId, outcome };
+    if (stage != null) payload.stage = stage;
+    const res = await adventureCall("trials/resolve", payload);
+    if (Array.isArray(res?.seriesCompletionRewards) && res.seriesCompletionRewards.length > 0) {
+      setPendingSeriesRewards({
+        openingId: `trial-${trialId}-${Date.now()}`,
+        rewards: res.seriesCompletionRewards,
+      });
+    }
+    return res;
+  }, [adventureCall]);
   const dismissBattleStage = useCallback(() => {
     setAdventureStage(null);
   }, []);
@@ -1140,6 +1181,10 @@ function Game({ fromTitle }) {
   const resumeAdventure = useCallback(() => {
     playClick();
     const adv = sessionRef.current?.adventure;
+    if (adv?.pendingDesignatedTrial) {
+      openAdventureStage({ designatedTrial: adv.pendingDesignatedTrial });
+      return;
+    }
     if (adv?.pendingEventPreview && !adv?.battle && !adv?.event) {
       const p = adv.pendingEventPreview;
       setTvPreview({
@@ -1694,11 +1739,13 @@ function Game({ fromTitle }) {
   // "Something to do here" signals for the tab bar / journey strip.
   const activeTrip = adventure?.battle
     ? { kind: "battle", title: tx(adventure.battle.name || adventure.battle.npcName || "") }
-    : adventure?.event
-      ? { kind: "event", title: tx(adventure.event.title || "") }
-      : adventure?.pendingEventPreview
-        ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
-        : null;
+    : adventure?.pendingDesignatedTrial
+      ? { kind: "trial", title: tx(adventure.pendingDesignatedTrial.rumorTitle || "") }
+      : adventure?.event
+        ? { kind: "event", title: tx(adventure.event.title || "") }
+        : adventure?.pendingEventPreview
+          ? { kind: "event", title: t("如果电视 · {title}", { title: adventure.pendingEventPreview.title ? tx(adventure.pendingEventPreview.title) : t("频道预告") }) }
+          : null;
   const journeyReady = Boolean(adventure?.eventGauge?.ready) && !activeTrip;
   const freePackTotal = Object.entries(session?.book?.freePacks || {}).reduce(
     (sum, [id, n]) => sum + (packsById.has(id) && id !== "stereo_art" && !(id === "full_art" && fullArtRemaining === 0) ? Math.max(0, Number(n) || 0) : 0),
@@ -1824,7 +1871,7 @@ function Game({ fromTitle }) {
           return openStarter();
         }}
         onRestore={() => setModal({ type: "settings" })}
-        onLogin={session.user.kind === "guest" ? () => setModal({ type: "auth" }) : null}
+        onLogin={null}
         error={error}
         busy={Boolean(busy)}
         volatile={volatileStorage}
@@ -1935,11 +1982,11 @@ function Game({ fromTitle }) {
                 {showBackupDot && <span className="settings-backup-dot" aria-hidden="true" />}
               </button>
 
-              {!isLocalMode && (
+              {!isLocalMode && session?.user?.kind === "account" && (
                 <button
                   type="button"
                   className={"access" + (session?.user?.isAdmin ? " is-admin" : "")}
-                  aria-label={session?.user?.kind === "account" ? t("账号 · {name}", { name: session.user.username }) : t("游客登录")}
+                  aria-label={t("账号 · {name}", { name: session.user.username })}
                   disabled={!session || Boolean(busy)}
                   onClick={() => {
                     playClick();
@@ -1947,11 +1994,7 @@ function Game({ fromTitle }) {
                   }}
                 >
                   {session?.user?.isAdmin ? <Crown size={15} /> : <UserRound size={15} />}
-                  <span>
-                    {session?.user?.kind === "account"
-                      ? session.user.username
-                      : t("游客登录")}
-                  </span>
+                  <span>{session.user.username}</span>
                 </button>
               )}
             </div>
@@ -2144,6 +2187,7 @@ function Game({ fromTitle }) {
           {init === "ready" && page === "map" && (
             <IslandMap
               islandMap={adventure?.islandMap}
+              discoveredTrials={adventure?.discoveredTrials}
               now={now}
               byId={byId}
               coins={displayedCoins}
@@ -2152,6 +2196,7 @@ function Game({ fromTitle }) {
               onPlayRps={playRpsRound}
               onStartMinigame={startMapMinigame}
               onPlayMinigame={playMapMinigame}
+              onLaunchTrial={launchDesignatedTrial}
               onOpenShop={backToShop}
               onOpenTradeShop={() => setModal({ type: "trade" })}
               onInspectCard={showDetail}
@@ -2323,6 +2368,18 @@ function Game({ fromTitle }) {
             onChoose={chooseEvent}
             onClose={closeEventStage}
             onOpenMap={openMapPage}
+          />
+        )}
+        {adventureStage?.type === "trial" && !opening && (
+          <DesignatedTrialModal
+            key={adventureStage.key}
+            trial={adventureStage.view}
+            byId={byId}
+            onResolve={resolveDesignatedTrial}
+            onInspectCard={showDetail}
+            onOpenBookCard={(cardId) => openBookPage(cardId)}
+            onOpenMap={() => openMapPage()}
+            onClose={() => setAdventureStage(null)}
           />
         )}
 

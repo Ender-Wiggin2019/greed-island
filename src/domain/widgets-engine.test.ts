@@ -665,6 +665,7 @@ test("015 Genie follows slot -> non-slot -> missing full-art priority, respects 
   assert.ok(!RESERVED_EVENT_CARD_IDS.has(wish2.grantedCards[0]?.id || ""), "must never grant unowned reserved event cards");
 
   // Tier 3 (alt): all 151 regular cards recorded (+ owned reserved 015), only missing full-art on 015 and 1001.
+  // Reserved event cards' Full-Arts stay strictly exclusive to their Stage 2 landmark trials, so only 1001 is eligible!
   const recordedAllRegularPlus015 = [...allRegularIds, "015"];
   const unlockedAltsExceptTwo = recordedAllRegularPlus015.filter((id) => id !== "015" && id !== "1001");
   const state3: WidgetEngineBookState = {
@@ -676,11 +677,11 @@ test("015 Genie follows slot -> non-slot -> missing full-art priority, respects 
   assert.equal(plan3.tier, "alt");
   assert.equal(plan3.missingSlotCount, 0);
   assert.equal(plan3.missingNonSlotCount, 0);
-  assert.equal(plan3.missingAltCount, 2);
+  assert.equal(plan3.missingAltCount, 1);
   assert.deepEqual(
     plan3.pool.map((c) => c.id).sort(),
-    ["015", "1001"],
-    "alt fallback includes owned reserved cards (015) and non-slots (1001), never unowned reserved cards",
+    ["1001"],
+    "alt fallback excludes reserved event cards (even owned 015) so their Full-Arts stay trial-exclusive",
   );
   const wish3 = interactWithWidget(
     state3,
@@ -688,9 +689,9 @@ test("015 Genie follows slot -> non-slot -> missing full-art priority, respects 
     { now, ownedCardIds: recordedAllRegularPlus015, altCardIds: [], basePages: 6, random: () => 0 },
   );
   assert.equal(wish3.grantedCards[0]?.variant, "alt");
-  assert.ok(wish3.grantedCards[0]?.id === "015" || wish3.grantedCards[0]?.id === "1001");
+  assert.equal(wish3.grantedCards[0]?.id, "1001");
   assert.equal(wish3.meta?.genieWishTier, "alt");
-  assert.ok(state3.catalogAltUnlocked?.includes(wish3.grantedCards[0]!.id));
+  assert.ok(state3.catalogAltUnlocked?.includes("1001"));
 
   // Tier 4 (exhausted): all 151 regular cards AND every recorded card's full-art are unlocked -> rejects cleanly without cooldown.
   const state4: WidgetEngineBookState = {
@@ -990,4 +991,111 @@ test("004 美肌温泉 accrues smoothly by time alone once equipped, pauses on u
   assert.equal(open.meta?.springAnimation, true);
   assert.equal(state.altMeter.value, 0);
   assert.equal(state.altMeter.lastAccrualAt, t80m);
+});
+
+test("003 涌水之壶 halves remaining effective cooldown on 023 即兴书 and advances 0.5 effective cycle on producers even at >2x haste", () => {
+  const now = 200_000_000;
+  // Hatched 037 (+0.25) + 047 睡眠少女 (+0.35) => 1.6x global widgetSpeedMult;
+  // SS haste on 023 & 022 gives 1.35x => 2.16x total speed.
+  // 023 effective cooldown = round(480_000 / 2.16) = 222_222 ms (< raw 480_000 * 0.5 = 240_000 ms).
+  const state: WidgetEngineBookState = {
+    deck: ["037", "047", "003", "023", "022"],
+    v5Affixes: {
+      "023": { unlocked: [{ id: "haste", rank: "SS" }], equipped: ["haste"] },
+      "022": { unlocked: [{ id: "haste", rank: "SS" }], equipped: ["haste"] },
+    },
+    widgets: {
+      "037": { cardId: "037", hatched: true, progress: 12 },
+      "003": { cardId: "003", accrualAt: now - 10 * 60_000 },
+      "023": { cardId: "023", accrualAt: now },
+      "022": { cardId: "022", charges: 0, accrualAt: now },
+    },
+  };
+  const ctx = { now, ownedCardIds: new Set(state.deck), basePages: 8 };
+
+  // Before pour: 023 is at 0% (etaMs = 222_222) and 022 has 0 charges
+  const before023 = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "023")!;
+  assert.equal(before023.ready, false);
+  assert.equal(before023.etaMs, 222_222);
+
+  // Pour 003: 023 must drop to 50% remaining (~111_111 ms, 50% progress), NOT jump straight to 100% ready!
+  interactWithWidget(state, { cardId: "003", action: "primary" }, ctx);
+  const afterViews = evaluateWidgetViews(state, ctx);
+  const after023 = afterViews.find((v) => v.cardId === "023")!;
+  const after022 = afterViews.find((v) => v.cardId === "022")!;
+
+  assert.equal(after023.ready, false, "023 must not become 100% ready from a single 003 pour at 2.16x haste");
+  assert.equal(after023.progressLabel, "50%");
+  assert.equal(after023.etaMs, 111_111);
+
+  // Multi-charge producer 022 (effective interval 138_889 ms) advances by 0.5 effective cycle, NOT >1 full charge
+  assert.equal(after022.charges, 0, "022 should advance by 0.5 effective cycle rather than overflowing into 1 full charge");
+
+  // Pouring 003 a second time when 023 is at 50% halves remaining cooldown again (50% -> 75%, still not 100%)
+  state.widgets!["003"].accrualAt = now - 10 * 60_000;
+  interactWithWidget(state, { cardId: "003", action: "primary" }, ctx);
+  const second023 = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "023")!;
+  assert.equal(second023.ready, false);
+  assert.equal(second023.progressLabel, "75%");
+  assert.equal(second023.etaMs, 55_555);
+});
+
+test("051 掌上飞龙 prioritizes cooling 003 涌水之壶 over earlier ready/producer cards, skips already-full 003, and advances 059", () => {
+  const now = 210_000_000;
+  // Earlier slots contain full 022 (3/3), partially charged 046 (1/3), ready 023 (100%), and cooling 003 (0L).
+  // Without 001/074 boost, 051 refreshes 1 target — it must pick cooling 003, never full 022 or ready 023.
+  const state: WidgetEngineBookState = {
+    deck: ["022", "046", "023", "003", "051"],
+    widgets: {
+      "022": { cardId: "022", charges: 3, accrualAt: now - 20 * 60_000 },
+      "046": { cardId: "046", charges: 1, accrualAt: now - 60_000 },
+      "023": { cardId: "023", accrualAt: now - 20 * 60_000 },
+      "003": { cardId: "003", accrualAt: now },
+      "051": { cardId: "051", cooldownUntil: 0 },
+    },
+  };
+  const ctx = { now, ownedCardIds: new Set(state.deck), basePages: 8 };
+
+  const res = interactWithWidget(state, { cardId: "051", action: "primary" }, ctx);
+  assert.match(res.statusText, /涌水之壶/u);
+  const v003 = evaluateWidgetViews(state, ctx).find((v) => v.cardId === "003")!;
+  assert.equal(v003.ready, true, "003 should immediately fill to 1440L after 051 dragon breath");
+  assert.equal(v003.progressLabel, "1440L");
+
+  // 003 must be strictly pourable right after 051 refresh (no off-by-1ms mismatch)
+  const pour = interactWithWidget(state, { cardId: "003", action: "primary" }, ctx);
+  assert.equal(pour.ok, true);
+
+  // Now test skipping already-full 003: 003 is at 1440L in front, 023 & 056 are cooling behind it,
+  // and 001 boosts 051 to refreshCount = 2 -> must skip 003 and refresh both 023 and 056.
+  const skipState: WidgetEngineBookState = {
+    deck: ["003", "023", "056", "001", "051"],
+    widgets: {
+      "003": { cardId: "003", accrualAt: now - 10 * 60_000 },
+      "023": { cardId: "023", accrualAt: now },
+      "056": { cardId: "056", cooldownUntil: now + 180_000 },
+      "051": { cardId: "051", cooldownUntil: 0 },
+    },
+  };
+  const skipCtx = { now, ownedCardIds: new Set(skipState.deck), basePages: 8 };
+  const skipRes = interactWithWidget(skipState, { cardId: "051", action: "primary" }, skipCtx);
+  assert.doesNotMatch(skipRes.statusText, /涌水之壶/u);
+  assert.match(skipRes.statusText, /即兴书/u);
+  assert.match(skipRes.statusText, /回忆照相馆/u);
+  assert.equal(evaluateWidgetViews(skipState, skipCtx).find((v) => v.cardId === "023")!.ready, true);
+  assert.equal(evaluateWidgetViews(skipState, skipCtx).find((v) => v.cardId === "056")!.ready, true);
+
+  // 059 外语学校 has cooldownMs=0 in manifest but accrues 1 study min per 2 min -> 051 must grant +5 study minutes.
+  const schoolState: WidgetEngineBookState = {
+    deck: ["059", "051"],
+    widgets: {
+      "059": { cardId: "059", accrualAt: now, custom: { storedMin: 0 } },
+      "051": { cardId: "051", cooldownUntil: 0 },
+    },
+  };
+  const schoolCtx = { now, ownedCardIds: new Set(schoolState.deck), basePages: 6 };
+  interactWithWidget(schoolState, { cardId: "051", action: "primary" }, schoolCtx);
+  const v059 = evaluateWidgetViews(schoolState, schoolCtx).find((v) => v.cardId === "059")!;
+  assert.equal(v059.ready, true, "059 should reach 5/20 study minutes and become ready after 051 refresh");
+  assert.equal(v059.progressLabel, "5/20 分");
 });

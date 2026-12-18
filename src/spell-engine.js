@@ -2404,8 +2404,8 @@ const EVENT_LIST = [
 export const EVENTS = Object.freeze(Object.fromEntries(EVENT_LIST.map((ev) => [ev.id, Object.freeze({ ...ev, artKey: `event-${ev.id}` })])));
 export const EVENT_IDS = Object.freeze(EVENT_LIST.map((ev) => ev.id));
 const RESERVED_EVENT_IDS = EVENT_IDS.filter((id) => EVENTS[id].kind === "reserved");
-/** The 15 event-only cards (mirrors pack-ladder RESERVED_EVENT_CARD_IDS without importing it). */
-export const RESERVED_CARD_IDS = new Set(RESERVED_EVENT_IDS.map((id) => EVENTS[id].cardId));
+/** The 16 event/map-only cards (mirrors pack-ladder RESERVED_EVENT_CARD_IDS without importing it). */
+export const RESERVED_CARD_IDS = new Set([...RESERVED_EVENT_IDS.map((id) => EVENTS[id].cardId), "083"]);
 
 const CONSOLATION = Object.freeze({ SS: 150, S: 100, A: 70 });
 

@@ -1,6 +1,7 @@
 import { D1Database } from './d1-db.mjs';
 import { createRuntime } from './shared.mjs';
 import { staticCacheControl, staticNotModified } from './static-cache.mjs';
+import { createTelemetryHandler, runTelemetryMaintenance } from './telemetry-core.mjs';
 import catalog from '../data/cards.json' with { type: 'json' };
 
 function positiveInt(value, fallback) {
@@ -49,6 +50,18 @@ async function createStaticResponse(env, request) {
 
 export default {
   async fetch(request, env) {
+    const pathname = new URL(request.url).pathname;
+    if (env?.TELEMETRY_DB && (pathname.startsWith('/api/t/') || pathname.startsWith('/api/ops/'))) {
+      const handleTelemetry = createTelemetryHandler({
+        db: env.TELEMETRY_DB,
+        adminToken: env.OPS_ADMIN_TOKEN ?? '',
+        cfAccessAud: env.CF_ACCESS_AUD ?? '',
+        cfAccessTeamDomain: env.CF_ACCESS_TEAM_DOMAIN ?? '',
+        allowedOrigins: env.TELEMETRY_ALLOWED_ORIGINS ?? '',
+      });
+      const res = await handleTelemetry(request);
+      if (res) return res;
+    }
     if (!env?.DB) return new Response('D1 binding env.DB is required', { status: 500 });
     const db = new D1Database(env.DB);
     const runtime = createRuntime({
@@ -62,6 +75,11 @@ export default {
       staticResponse: (assetRequest) => createStaticResponse(env, assetRequest),
     });
     return runtime(request);
+  },
+
+  async scheduled(controller, env, ctx) {
+    if (!env?.TELEMETRY_DB) return;
+    ctx.waitUntil(runTelemetryMaintenance(env.TELEMETRY_DB, { nowMs: controller?.scheduledTime || Date.now() }));
   },
 };
 

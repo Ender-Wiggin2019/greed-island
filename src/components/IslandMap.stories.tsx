@@ -41,17 +41,17 @@ const EIGHT_ROUND_WINS: ReadonlyArray<{ hand: RpsHand; rand: number }> = [
 ];
 
 function winAllEightRpsRounds(state: IslandMapState): IslandMapState {
-  let s = startAntokibaRpsMatch(state, Date.now()).state;
+  let s = startAntokibaRpsMatch(state, Date.now(), {}, 0, { stage: 3 }).state;
   for (const step of EIGHT_ROUND_WINS) {
     s = playAntokibaRpsRound(s, step.hand, { random: () => step.rand }).state;
   }
   return s;
 }
 
-function advanceRpsToRound(state: IslandMapState, targetRound: number): IslandMapState {
-  let s = startAntokibaRpsMatch(state, Date.now()).state;
-  const count = Math.max(0, Math.min(EIGHT_ROUND_WINS.length - 1, targetRound - 1));
-  for (let i = 0; i < count; i += 1) {
+function advanceRpsToRound(state: IslandMapState, targetRound: number, stage: 1 | 2 | 3 = 3): IslandMapState {
+  let s = startAntokibaRpsMatch(state, Date.now(), {}, 0, { stage }).state;
+  const maxStep = Math.max(0, Math.min(s.rps.activeMatch!.totalRounds - 1, targetRound - 1));
+  for (let i = 0; i < maxStep; i += 1) {
     const step = EIGHT_ROUND_WINS[i];
     s = playAntokibaRpsRound(s, step.hand, { random: () => step.rand }).state;
   }
@@ -86,7 +86,12 @@ function LiveIslandMapDemo({
   const [notice, setNotice] = React.useState("");
 
   const view = React.useMemo(
-    () => buildIslandMapView(mapState, { ownedCardIds: new Set(["022", "1015", "011", "083"]) }),
+    () =>
+      buildIslandMapView(mapState, {
+        ownedCardIds: new Set(["022", "1015", "011", "083"]),
+        activeDeck: ["022"],
+        facts: { uniqueOwned: 82 },
+      }),
     [mapState],
   );
 
@@ -112,8 +117,8 @@ function LiveIslandMapDemo({
         islandMap={view}
         byId={CARD_CATALOG_BY_ID}
         coins={displayedCoins}
-        onStartRps={async (retry) => {
-          const started = startAntokibaRpsMatch(mapState, Date.now(), retry, coins);
+        onStartRps={async (retry, stage) => {
+          const started = startAntokibaRpsMatch(mapState, Date.now(), retry, coins, { stage, facts: { uniqueOwned: 82 } });
           setMapState(started.state);
           setCoins(value => value - started.cost);
           return { match: started.match };
@@ -126,14 +131,14 @@ function LiveIslandMapDemo({
             setCoins((c) => c + rewardCoins);
             void celebrateCoins({ amount: rewardCoins, from });
           }
-          if (res.wonTournament && res.reward?.firstTimeChampion) {
-            setNotice("八轮全胜制霸！解锁成就「安多奇拔猜拳王」与唯一地图限定立体动画全幅「083 真实之剑」（卡包无法抽到）！");
+          if (res.wonTournament && (res.reward?.firstClearForStage || res.reward?.firstTimeChampion)) {
+            setNotice(`猜拳制霸夺冠！解锁赛场保留卡「083 真实之剑」(${res.reward?.rewardVariant || "normal"})！`);
           }
           return res;
         }}
-        onStartMinigame={async (siteId, retry) => {
+        onStartMinigame={async (siteId, retry, stage) => {
           if (!isGenericMinigameSiteId(siteId)) return {};
-          const started = startMapMinigameMatch(mapState, siteId, { now: Date.now(), retry, coins });
+          const started = startMapMinigameMatch(mapState, siteId, { now: Date.now(), retry, coins, stage, facts: { uniqueOwned: 82 } });
           setMapState(started.state);
           setCoins(value => value - started.cost);
           return { match: started.match };
@@ -168,15 +173,21 @@ function LiveIslandMapDemo({
 function StandaloneRpsDemo({
   forceChampion = false,
   startRound = 1,
+  initialStage = 1,
+  carryScales = false,
 }: {
   forceChampion?: boolean;
   startRound?: number;
+  initialStage?: 1 | 2 | 3;
+  carryScales?: boolean;
 }) {
+  const [stage, setStage] = React.useState<1 | 2 | 3>(initialStage);
+  const [withScales, setWithScales] = React.useState<boolean>(carryScales);
   const [mapState, setMapState] = React.useState<IslandMapState>(() => {
     const unlocked = unlockIslandMapState(createEmptyIslandMapState(), Date.now(), "antokiba_rps");
     if (forceChampion) return winAllEightRpsRounds(unlocked);
-    if (startRound > 1) return advanceRpsToRound(unlocked, startRound);
-    return startAntokibaRpsMatch(unlocked, Date.now()).state;
+    if (startRound > 1) return advanceRpsToRound(unlocked, startRound, initialStage);
+    return startAntokibaRpsMatch(unlocked, Date.now(), {}, 0, { stage: initialStage }).state;
   });
   const [coins, setCoins] = React.useState(240);
   const heldCoins = useCoinPurse();
@@ -184,9 +195,21 @@ function StandaloneRpsDemo({
   const [closed, setClosed] = React.useState(false);
 
   const view = React.useMemo(
-    () => buildIslandMapView(mapState, { ownedCardIds: new Set(["022", "1015", "011"]) }),
-    [mapState],
+    () =>
+      buildIslandMapView(mapState, {
+        ownedCardIds: withScales ? new Set(["022", "1015", "011"]) : new Set(["022", "1015"]),
+        activeDeck: withScales ? ["022", "011"] : ["022"],
+        facts: { uniqueOwned: 82 },
+      }),
+    [mapState, withScales],
   );
+
+  const switchStage = (next: 1 | 2 | 3) => {
+    setStage(next);
+    const unlocked = unlockIslandMapState(createEmptyIslandMapState(), Date.now(), "antokiba_rps");
+    unlocked.rps.clearedStage = 2;
+    setMapState(startAntokibaRpsMatch(unlocked, Date.now(), {}, 0, { stage: next }).state);
+  };
 
   if (closed) {
     return (
@@ -204,41 +227,93 @@ function StandaloneRpsDemo({
   }
 
   return (
-    <RpsTournamentModal
-      match={view.rps.activeMatch}
-      rpsStats={view.rps}
-      byId={CARD_CATALOG_BY_ID}
-      coins={displayedCoins}
-      onStart={async (retry) => {
-        const started = startAntokibaRpsMatch(mapState, Date.now(), retry, coins);
-        setMapState(started.state);
-        setCoins(value => value - started.cost);
-        return { match: started.match };
-      }}
-      onPlay={async (hand: RpsHand, from?: Element | DOMRect | { x: number; y: number } | null) => {
-        const res = playAntokibaRpsRound(mapState, hand, { now: Date.now(), random: Math.random });
-        setMapState(res.state);
-        const rewardCoins = Math.round(Number(res.reward?.coins) || 0);
-        if (rewardCoins > 0) {
-          setCoins((c) => c + rewardCoins);
-          void celebrateCoins({ amount: rewardCoins, from });
-        }
-        return res;
-      }}
-      onClose={() => setClosed(true)}
-    />
+    <>
+      <div
+        style={{
+          position: "fixed",
+          top: 10,
+          left: "50%",
+          transform: "translateX(-50%)",
+          zIndex: 1200,
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 6,
+          padding: "6px 10px",
+          borderRadius: "var(--r-pill)",
+          border: "2px solid var(--ink-900)",
+          background: "var(--panel)",
+          boxShadow: "var(--pop-2)",
+        }}
+      >
+        {([1, 2, 3] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={"gi-btn gi-btn--sm" + (stage === s ? "" : " gi-btn--night")}
+            onClick={() => switchStage(s)}
+          >
+            {s === 1 ? "初级 5轮" : s === 2 ? "进阶 7轮" : "宗师 8轮"}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={"gi-btn gi-btn--sm" + (withScales ? " gi-btn--leaf" : " gi-btn--night")}
+          onClick={() => setWithScales((v) => !v)}
+        >
+          {withScales ? "已携带 011 黄金天秤" : "未携带天秤"}
+        </button>
+      </div>
+      <RpsTournamentModal
+        key={`rps-${stage}-${mapState.rps.activeMatch?.startedAt || 0}`}
+        match={view.rps.activeMatch}
+        rpsStats={view.rps}
+        byId={CARD_CATALOG_BY_ID}
+        coins={displayedCoins}
+        onStart={async (retry, st) => {
+          const started = startAntokibaRpsMatch(mapState, Date.now(), retry, coins, { stage: st || stage, facts: { uniqueOwned: 82 } });
+          setMapState(started.state);
+          setCoins(value => value - started.cost);
+          return { match: started.match };
+        }}
+        onPlay={async (hand: RpsHand, from?: Element | DOMRect | { x: number; y: number } | null) => {
+          const res = playAntokibaRpsRound(mapState, hand, { now: Date.now(), random: Math.random, hasGoldenScales: withScales });
+          setMapState(res.state);
+          const rewardCoins = Math.round(Number(res.reward?.coins) || 0);
+          if (rewardCoins > 0) {
+            setCoins((c) => c + rewardCoins);
+            void celebrateCoins({ amount: rewardCoins, from });
+          }
+          return res;
+        }}
+        onClose={() => setClosed(true)}
+      />
+    </>
   );
 }
 
-function StandaloneDodgeballDemo({ autoStart = false }: { autoStart?: boolean }) {
+function StandaloneDodgeballDemo({ autoStart = false, initialStage = 1 }: { autoStart?: boolean; initialStage?: 1 | 2 | 3 }) {
+  const [stage, setStage] = React.useState<1 | 2 | 3>(initialStage);
   const [mapState, setMapState] = React.useState<IslandMapState>(() => {
     const unlocked = unlockIslandMapState(createEmptyIslandMapState(), Date.now(), "soufrabi_dodgeball");
-    return startMapMinigameMatch(unlocked, "soufrabi_dodgeball", { now: Date.now() }).state;
+    return startMapMinigameMatch(unlocked, "soufrabi_dodgeball", { now: Date.now(), stage: initialStage }).state;
   });
   const [coins, setCoins] = React.useState(240);
   const heldCoins = useCoinPurse();
   const displayedCoins = Math.max(0, coins - heldCoins);
   const [closed, setClosed] = React.useState(false);
+
+  const view = React.useMemo(
+    () => buildIslandMapView(mapState, { ownedCardIds: new Set(["022"]), facts: { uniqueOwned: 82 } }),
+    [mapState],
+  );
+  const dbSite = view.sites.find((s) => s.id === "soufrabi_dodgeball");
+
+  const switchStage = (next: 1 | 2 | 3) => {
+    setStage(next);
+    const unlocked = unlockIslandMapState(createEmptyIslandMapState(), Date.now(), "soufrabi_dodgeball");
+    unlocked.minigames.soufrabi_dodgeball = { wins: 2, plays: 2, clearedStage: 2, activeMatch: null };
+    setMapState(startMapMinigameMatch(unlocked, "soufrabi_dodgeball", { now: Date.now(), stage: next }).state);
+  };
 
   if (closed) {
     return (
@@ -256,29 +331,61 @@ function StandaloneDodgeballDemo({ autoStart = false }: { autoStart?: boolean })
   }
 
   return (
-    <DodgeballArenaModal
-      match={mapState.minigames.soufrabi_dodgeball?.activeMatch}
-      byId={CARD_CATALOG_BY_ID}
-      coins={displayedCoins}
-      autoStart={autoStart}
-      onStart={async (_sid, retry) => {
-        const started = startMapMinigameMatch(mapState, "soufrabi_dodgeball", { now: Date.now(), retry, coins });
-        setMapState(started.state);
-        setCoins(value => value - started.cost);
-        return { match: started.match };
-      }}
-      onPlay={async (_sid, choice, from) => {
-        const res = playMapMinigameStep(mapState, "soufrabi_dodgeball", choice, { now: Date.now() });
-        setMapState(res.state);
-        const rewardCoins = Math.round(Number(res.reward?.coins) || 0);
-        if (rewardCoins > 0) {
-          setCoins((c) => c + rewardCoins);
-          void celebrateCoins({ amount: rewardCoins, from });
-        }
-        return res;
-      }}
-      onClose={() => setClosed(true)}
-    />
+    <>
+      <div
+        style={{
+          position: "fixed",
+          top: 10,
+          left: "50%",
+          transform: "translateX(-50%)",
+          zIndex: 1200,
+          display: "flex",
+          gap: 6,
+          padding: "6px 10px",
+          borderRadius: "var(--r-pill)",
+          border: "2px solid var(--ink-900)",
+          background: "var(--panel)",
+          boxShadow: "var(--pop-2)",
+        }}
+      >
+        {([1, 2, 3] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={"gi-btn gi-btn--sm" + (stage === s ? "" : " gi-btn--night")}
+            onClick={() => switchStage(s)}
+          >
+            {s === 1 ? "初级 3波" : s === 2 ? "进阶 4波" : "宗师 5波"}
+          </button>
+        ))}
+      </div>
+      <DodgeballArenaModal
+        key={`db-${stage}-${mapState.minigames.soufrabi_dodgeball?.activeMatch?.startedAt || 0}`}
+        match={mapState.minigames.soufrabi_dodgeball?.activeMatch}
+        siteStages={dbSite?.stages || null}
+        recommendedStage={dbSite?.recommendedStage || 1}
+        byId={CARD_CATALOG_BY_ID}
+        coins={displayedCoins}
+        autoStart={autoStart}
+        onStart={async (_sid, retry, st) => {
+          const started = startMapMinigameMatch(mapState, "soufrabi_dodgeball", { now: Date.now(), retry, coins, stage: st || stage, facts: { uniqueOwned: 82 } });
+          setMapState(started.state);
+          setCoins(value => value - started.cost);
+          return { match: started.match };
+        }}
+        onPlay={async (_sid, choice, from) => {
+          const res = playMapMinigameStep(mapState, "soufrabi_dodgeball", choice, { now: Date.now() });
+          setMapState(res.state);
+          const rewardCoins = Math.round(Number(res.reward?.coins) || 0);
+          if (rewardCoins > 0) {
+            setCoins((c) => c + rewardCoins);
+            void celebrateCoins({ amount: rewardCoins, from });
+          }
+          return res;
+        }}
+        onClose={() => setClosed(true)}
+      />
+    </>
   );
 }
 
@@ -403,19 +510,19 @@ export const RpsChampionVictory083Stereo: Story = {
 };
 
 export const Minigame1AntokibaDailyRps: Story = {
-  render: () => <StandaloneRpsDemo />,
+  render: () => <StandaloneRpsDemo initialStage={1} carryScales={false} />,
 };
 
-export const Minigame1RpsFinalRound8: Story = {
-  render: () => <StandaloneRpsDemo startRound={8} />,
+export const Minigame1RpsFinalRoundScalesSeal: Story = {
+  render: () => <StandaloneRpsDemo initialStage={3} startRound={8} carryScales />,
 };
 
 export const Minigame2SoufrabiDodgeball: Story = {
-  render: () => <StandaloneDodgeballDemo />,
+  render: () => <StandaloneDodgeballDemo initialStage={1} />,
 };
 
-export const Minigame2DodgeballLiveAction: Story = {
-  render: () => <StandaloneDodgeballDemo autoStart />,
+export const Minigame2DodgeballLiveActionMaster: Story = {
+  render: () => <StandaloneDodgeballDemo autoStart initialStage={3} />,
 };
 
 export const Minigame3DoriasRiskDice: Story = {

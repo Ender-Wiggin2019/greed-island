@@ -499,7 +499,7 @@ function buildCandidates(ctx: JourneyEventCtx, mode: JourneyTargetMode): TargetC
     } else if (mode === "growth_card") {
       if (isEgg || lv.maxed) continue;
     } else if (mode === "normal_only") {
-      if (hasAlt) continue;
+      if (hasAlt || RESERVED_EVENT_CARD_IDS.has(cardId)) continue;
     } else if (mode === "damaged_consumable") {
       if (!isConsumableCard(cardId)) continue;
       const spec = CONSUMABLE_SPECS[cardId];

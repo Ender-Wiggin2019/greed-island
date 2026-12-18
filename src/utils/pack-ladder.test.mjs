@@ -87,7 +87,8 @@ test("ladder lists the 8 packs in contract order with short names, costs, card c
   assert.equal(packArtId("wilds"), "relic");
   assert.equal(PACK_UNLOCK_RULES.full_art.conditions.length, 2);
 
-  assert.equal(RESERVED_EVENT_CARD_IDS.size, 15);
+  assert.equal(RESERVED_EVENT_CARD_IDS.size, 16);
+  assert.ok(RESERVED_EVENT_CARD_IDS.has("083"), "083 Sword of Truth is reserved for Antokiba RPS");
   assert.ok(THEMED_PACK_CARD_IDS.dorias.has("013"));
 });
 
@@ -130,7 +131,7 @@ test("pools: reserved and gm cards are never regular; relic has items, pure_slot
   for (const id of ["pure_slot", "slot_trio", "full_art"]) {
     const pool = packPool(cards, packById(id));
     assert.ok(pool.every((c) => c.type === "slot"), id);
-    assert.equal(pool.length, 85, `${id}: 100 slots minus 15 reserved`);
+    assert.equal(pool.length, 84, `${id}: 100 slots minus 16 reserved`);
   }
 
   const spell = packPool(cards, packById("spell"));

@@ -58,7 +58,7 @@ test("local stereo opening persists one stereo draw, replay, history, and archiv
   assert.equal(open.cards.length, 1);
   assert.equal(open.cards[0].variant, "alt");
   assert.equal(open.cards[0].stereo, true);
-  assert.deepEqual(open.session.bookState.catalogStereoUnlocked, ["017"]);
+  assert.deepEqual(open.session.bookState.catalogStereoUnlocked, ["081"]);
 
   const replay = await api("packs/stereo_art/open", {
     method: "POST",
@@ -74,15 +74,15 @@ test("local stereo opening persists one stereo draw, replay, history, and archiv
 
   const exported = await api.exportMemoryCard();
   const decoded = (await import("./memory-code.js")).decodeMemoryCode(exported.memoryCode);
-  assert.deepEqual(decoded.progress.catalogStereoUnlocked, ["017"]);
+  assert.deepEqual(decoded.progress.catalogStereoUnlocked, ["081"]);
 
   const restored = seededLocal();
   await restored.api.importMemoryCard(JSON.stringify(exported.archive));
   const restoredSession = await restored.api("auth/me");
-  assert.deepEqual(restoredSession.bookState.catalogStereoUnlocked, ["017"]);
+  assert.deepEqual(restoredSession.bookState.catalogStereoUnlocked, ["081"]);
   assert.equal((await restored.api("history")).openings[0].cards[0].stereo, true);
 
   const compactRestored = seededLocal();
   await compactRestored.api.importMemoryCard(exported.memoryCode);
-  assert.deepEqual((await compactRestored.api("auth/me")).bookState.catalogStereoUnlocked, ["017"]);
+  assert.deepEqual((await compactRestored.api("auth/me")).bookState.catalogStereoUnlocked, ["081"]);
 });

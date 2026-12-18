@@ -6,7 +6,7 @@ import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound.js";
 
 export interface ActiveTrip {
-  kind: "battle" | "event";
+  kind: "battle" | "event" | "trial";
   title?: string;
 }
 
@@ -289,7 +289,7 @@ export default function EventProgressBar({
       ? tx(activeTrip.title)
       : t(activeTrip.kind === "battle" ? "对手还在等你" : "未知之地");
     cta = t("继续");
-    isleKind = activeTrip.kind === "battle" ? "duel" : "fortune";
+    isleKind = activeTrip.kind === "battle" ? "duel" : activeTrip.kind === "trial" ? "story" : "fortune";
   } else if (isTutorial) {
     tone = "ready";
     eyebrow = t("抵达 · 可迎战");

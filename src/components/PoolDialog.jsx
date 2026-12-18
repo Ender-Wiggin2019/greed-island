@@ -230,8 +230,8 @@ export default function PoolDialog({
             found: discoveredCount,
           })}
           {stereo
-            ? <span className="pool-reserved-note">{t("事件限定卡须先通过事件收录原卡，对应立体版才会加入卡池；地图限定立体卡（真实之剑、风险骰子）仅限地图小游戏获取，不入卡包。")}</span>
-            : mayHoldReserved && <span className="pool-reserved-note">{t("事件限定卡不入卡包")}</span>}
+            ? <span className="pool-reserved-note">{t("事件限定卡与地图限定卡（真实之剑、风险骰子）的立体全幅版本仅通过岛屿秘境与地图小游戏获取，不入卡包。")}</span>
+            : mayHoldReserved && <span className="pool-reserved-note">{t("事件限定卡及其异画升级版不入卡包，只会在岛屿历练与秘境中现身。")}</span>}
         </p>
         {stereo && (
           <p className="pool-info">

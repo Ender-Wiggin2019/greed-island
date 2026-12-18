@@ -121,15 +121,32 @@ import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { checkGmEasterEggUnlocks } from "./domain/gm-eggs.ts";
 import { ARMORY_TAG_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./domain/card-tags.ts";
 import {
+  ISLAND_MAP_GATE_VERSION,
   buildIslandMapView,
   getMapSiteSpec,
   isGenericMinigameSiteId,
+  normalizeIslandMapState,
   playAntokibaRpsRound,
   playMapMinigameStep,
   reconcileIslandMapGate,
   startAntokibaRpsMatch,
   startMapMinigameMatch,
 } from "./domain/island-map.ts";
+import {
+  STAGE_META,
+  TRIAL_DEFEAT_CONSOLATION_LUCK,
+  activateJourneyDesignatedTrial,
+  buildDesignatedTrialLaunchView,
+  buildDiscoveredTrialsMapView,
+  buildTrialStageViews,
+  createEmptyTrialRecord,
+  effectiveClearedStage,
+  findNextDesignatedTrial,
+  getDesignatedTrialSpec,
+  normalizeDesignatedTrialsState,
+  startMapDesignatedTrialAttempt,
+  trialRetryOffer,
+} from "./domain/designated-trials.ts";
 
 export const DUEL_VISIBLE_CARD_IDS = new Set([
   ...ARMORY_TAG_IDS,
@@ -165,6 +182,8 @@ export const ADVENTURE_ROUTES = Object.freeze([
   "map/rps-play",
   "map/minigame-start",
   "map/minigame-play",
+  "trials/start",
+  "trials/resolve",
 ]);
 
 /* ---------- small helpers ---------- */
@@ -552,6 +571,7 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
     completedMainStoryIds: bookState.eventGauge?.completedMainStoryIds || [],
     hasTradeShopHistory,
   });
+  bookState.designatedTrials = normalizeDesignatedTrialsState(raw?.designatedTrials ?? bookState.designatedTrials);
   if (isConsumedMapJourneyEvent(bookState.adventure?.event, bookState)) {
     bookState.adventure.event = null;
   }
@@ -789,16 +809,36 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     bookState?.stats?.eventsDone,
     buffEval.eventGaugeThresholdMult,
   );
-  liveEventGauge.nextMainStoryId = findNextMainStory(
-    liveEventGauge,
-    storyFacts({
-      owned: liveSets.owned,
-      collectible: liveSets.collectible,
-      alts: liveAlts,
-      paidPacksCount,
-      bookState,
-    }),
-  )?.id ?? null;
+  const liveStoryFacts = storyFacts({
+    owned: liveSets.owned,
+    collectible: liveSets.collectible,
+    alts: liveAlts,
+    paidPacksCount,
+    bookState,
+  });
+  liveEventGauge.nextMainStoryId = findNextMainStory(liveEventGauge, liveStoryFacts)?.id ?? null;
+  const normTrials = normalizeDesignatedTrialsState(bookState?.designatedTrials);
+  const trialFacts = {
+    ...liveStoryFacts,
+    catalogUnlocked: bookState?.catalogUnlocked,
+    catalogAltUnlocked: bookState?.catalogAltUnlocked,
+    catalogStereoUnlocked: bookState?.catalogStereoUnlocked,
+  };
+  const discoveredTrials = buildDiscoveredTrialsMapView(normTrials, {
+    facts: trialFacts,
+    now: t,
+  });
+  const pendingTrialSpec = normTrials.pendingTrialId ? getDesignatedTrialSpec(normTrials.pendingTrialId) : null;
+  const pendingDesignatedTrial = pendingTrialSpec
+    ? buildDesignatedTrialLaunchView(pendingTrialSpec, {
+        state: normTrials,
+        stage: normTrials.pendingStage,
+        facts: trialFacts,
+        now: t,
+        isFirstEverTrial: normTrials.discovered.length <= 1,
+        fromJourney: normTrials.pendingFromJourney,
+      })
+    : null;
   return {
     vaults: evaluation.vaults.map((v) => ({
       ...v,
@@ -827,7 +867,13 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     firstSpellPackOpened: Boolean(bookState?.firstSpellPackOpened),
     firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
     duelGate,
-    islandMap: buildIslandMapView(bookState?.islandMap, { ownedCardIds: sets.owned }),
+    islandMap: buildIslandMapView(bookState?.islandMap, {
+      ownedCardIds: sets.owned,
+      activeDeck: activeDeckIds,
+      facts: trialFacts,
+    }),
+    discoveredTrials,
+    pendingDesignatedTrial,
     effects: {
       signpost: bookState?.effects?.signpost ? { ...bookState.effects.signpost } : null,
       nextPack: { ...(bookState?.effects?.nextPack || { extraCards: 0, unownedBoost: false }) },
@@ -1609,7 +1655,8 @@ function blankDelta() {
 
 function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
   if (!reward) return;
-  if (reward.firstTimeChampion) {
+  const grantCard = Boolean(reward.firstClearForStage ?? reward.firstTimeChampion);
+  if (grantCard) {
     if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
     if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
     if (!Array.isArray(bookState.catalogStereoUnlocked)) bookState.catalogStereoUnlocked = [];
@@ -1631,10 +1678,13 @@ function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
     }
 
     if (canonId && !grantedIds.has(canonId) && byId.has(canonId)) {
-      addChange(total.collection, canonId, "alt", 1);
-      total.cards.push({ id: canonId, variant: "alt" });
+      const variant = reward.canonCardVariant === "normal" ? "normal" : "alt";
+      addChange(total.collection, canonId, variant, 1);
+      total.cards.push({ id: canonId, variant });
       if (!bookState.catalogUnlocked.includes(canonId)) bookState.catalogUnlocked.push(canonId);
-      if (!bookState.catalogAltUnlocked.includes(canonId)) bookState.catalogAltUnlocked.push(canonId);
+      if (variant === "alt" && !bookState.catalogAltUnlocked.includes(canonId)) {
+        bookState.catalogAltUnlocked.push(canonId);
+      }
     }
 
     if (int(reward.coins) > 0) {
@@ -1646,13 +1696,78 @@ function applyMapMinigameReward(bookState, total, byId, reward, siteSpec) {
     const cardName = (stereoId || canonId) ? (byId.get(stereoId || canonId)?.name || stereoId || canonId) : "";
     const finishText = stereoId && PARALLAX_CARD_BY_ID.has(stereoId)
       ? (siteSpec?.rewardMapExclusive ? "（唯一地图限定立体动画全幅）" : "（立体动画全幅）")
-      : "（全幅异画）";
-    total.text = `通关「${siteTitle}」！解锁专属成就「${achLabel}」，并赢得原著奖品「${cardName}」${finishText}${int(reward.coins) > 0 ? ` 与额外赏金 +${int(reward.coins)} 金币` : ""}！`;
+      : reward.canonCardVariant === "normal"
+        ? "（普通指定卡）"
+        : "（全幅异画）";
+    const achPart = reward.achievementId ? `解锁专属成就「${achLabel}」，并` : "";
+    total.text = `通关「${siteTitle}」！${achPart}赢得原著奖品「${cardName}」${finishText}${int(reward.coins) > 0 ? ` 与额外赏金 +${int(reward.coins)} 金币` : ""}！`;
   } else if (int(reward.coins) > 0) {
     total.coins += int(reward.coins);
     const siteTitle = siteSpec ? siteSpec.name : "地图赛场";
     total.text = `再次制霸「${siteTitle}」！赢得卫冕奖金 +${int(reward.coins)} 金币！`;
   }
+}
+
+function ensureMapFrameUnlockedForTrial(bookState, now) {
+  const m = normalizeIslandMapState(bookState.islandMap);
+  if (!m.unlocked) {
+    m.unlocked = true;
+    m.unlockedAt = m.unlockedAt || now;
+    m.gateVersion = Math.max(m.gateVersion, ISLAND_MAP_GATE_VERSION);
+    if (!m.unlockedSites.includes("masadora_shop")) m.unlockedSites.push("masadora_shop");
+    bookState.islandMap = m;
+  }
+}
+
+function applyDesignatedTrialWinEffect(spec, { bookState, total, byId, activeDeck = [], random = Math.random }) {
+  const eff = spec?.winEffect;
+  if (!eff) return [];
+  const parts = [];
+  if (int(eff.coins) > 0) {
+    total.coins += int(eff.coins);
+    parts.push(`金币 +${int(eff.coins)}`);
+  }
+  if (int(eff.luck) > 0) {
+    total.luck += int(eff.luck);
+    parts.push(`奇运 +${int(eff.luck)}`);
+  }
+  if (int(eff.exp) > 0) {
+    if (!bookState.cardExp || typeof bookState.cardExp !== "object") bookState.cardExp = {};
+    const deckCandidates = (activeDeck.length > 0 ? activeDeck : Array.isArray(bookState.deck) ? bookState.deck : [])
+      .map(String)
+      .filter((cid) => byId.has(cid) && byId.get(cid)?.type !== "spell" && byId.get(cid)?.type !== "gm");
+    if (deckCandidates.length > 0) {
+      if (eff.expAll) {
+        for (const cid of deckCandidates) {
+          bookState.cardExp[cid] = Math.max(0, int(bookState.cardExp[cid])) + int(eff.exp);
+        }
+        parts.push(`出战页 ${deckCandidates.length} 张卡经验 +${int(eff.exp)}`);
+      } else {
+        const picked = deckCandidates[Math.floor((typeof random === "function" ? random() : Math.random()) * deckCandidates.length)];
+        bookState.cardExp[picked] = Math.max(0, int(bookState.cardExp[picked])) + int(eff.exp);
+        parts.push(`「${byId.get(picked)?.name || picked}」经验 +${int(eff.exp)}`);
+      }
+    }
+  }
+  if (Array.isArray(eff.spellPool) && eff.spellPool.length > 0) {
+    const valid = eff.spellPool.map(String).filter((sid) => byId.has(sid));
+    if (valid.length > 0) {
+      const sid = valid[Math.floor((typeof random === "function" ? random() : Math.random()) * valid.length)];
+      addChange(total.collection, sid, "normal", 1);
+      total.cards.push({ id: sid, variant: "normal" });
+      if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+      if (!bookState.catalogUnlocked.includes(sid)) bookState.catalogUnlocked.push(sid);
+      parts.push(`获赠咒语「${byId.get(sid)?.name || sid}」`);
+    }
+  }
+  if (int(eff.gaugeBoost) > 0 && bookState.eventGauge) {
+    const g = normalizeEventGauge(bookState.eventGauge);
+    g.current = Math.min(g.max, g.current + int(eff.gaugeBoost));
+    g.ready = g.current >= g.max || g.overflowStored > 0;
+    bookState.eventGauge = g;
+    parts.push(`旅途热气球 +${int(eff.gaugeBoost)}%`);
+  }
+  return parts;
 }
 
 /**
@@ -1965,6 +2080,41 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       if (isConsumedMapJourneyEvent(bookState.adventure?.event, bookState)) {
         bookState.adventure.event = null;
       }
+      const curTrials = normalizeDesignatedTrialsState(bookState.designatedTrials);
+      const trialFactsNow = {
+        ...factsNow,
+        catalogUnlocked: bookState.catalogUnlocked,
+        catalogAltUnlocked: bookState.catalogAltUnlocked,
+        catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+      };
+      if (input.interactive && curTrials.pendingTrialId) {
+        const pendingSpec = getDesignatedTrialSpec(curTrials.pendingTrialId);
+        if (pendingSpec) {
+          response = {
+            journey: {
+              kind: "designated_trial",
+              nature: "story",
+              trialId: pendingSpec.id,
+              title: pendingSpec.rumorTitle,
+              subtitle: `${pendingSpec.region} · ${pendingSpec.landmarkName}`,
+              narration: pendingSpec.storyIntro,
+            },
+            designatedTrial: buildDesignatedTrialLaunchView(pendingSpec, {
+              state: curTrials,
+              stage: curTrials.pendingStage,
+              facts: trialFactsNow,
+              now,
+              isFirstEverTrial: curTrials.discovered.length <= 1,
+              fromJourney: curTrials.pendingFromJourney,
+            }),
+            discoveredTrials: buildDiscoveredTrialsMapView(curTrials, { facts: trialFactsNow, now }),
+            event: null,
+            battle: null,
+            eventGauge: normalizeEventGauge(bookState.eventGauge),
+          };
+          break;
+        }
+      }
       if (input.interactive && isJourneyEventState(bookState.adventure?.event)) {
         const existingView = buildJourneyEventView(bookState.adventure.event, journeyCtx);
         response = {
@@ -1974,6 +2124,82 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           eventGauge: normalizeEventGauge(bookState.eventGauge),
         };
         break;
+      }
+      // Priority 3 (after Tutorial Duel and core Main Story chapters): One-Time Designated Card Trial!
+      if (
+        input.interactive &&
+        !(typeof input.eventId === "string" && input.eventId) &&
+        (!input.tvAction || input.tvAction === "auto") &&
+        !bookState.pendingEventPreview
+      ) {
+        const liveGauge = journeyGaugeForPhase(
+          bookState.eventGauge,
+          bookState.stats?.eventsDone,
+          eBuffs.eventGaugeThresholdMult,
+        );
+        const gateNow = evaluateDuelGate({
+          firstSpellPackOpened: Boolean(bookState.firstSpellPackOpened),
+          collection,
+          spellsUsed: bookState.spellsUsed,
+        });
+        const tutorialDue = Boolean(
+          bookState.firstSpellPackOpened && !bookState.firstSpellDuelCompleted && gateNow.allowed,
+        );
+        const factsWithSites = {
+          ...trialFactsNow,
+          unlockedMapSiteIds: bookState.islandMap?.unlockedSites,
+        };
+        const mainStoryDue = !tutorialDue && Boolean(findNextMainStory(liveGauge, factsWithSites));
+        const nextTrial = !tutorialDue && !mainStoryDue ? findNextDesignatedTrial(curTrials, factsWithSites) : null;
+        if (nextTrial) {
+          if (!liveGauge.ready) {
+            throw ruleError("EVENT_GAUGE_NOT_READY", "旅途事件进度条尚未蓄满。", 409);
+          }
+          if (liveGauge.overflowStored > 0) liveGauge.overflowStored -= 1;
+          else liveGauge.current = 0;
+          liveGauge.spotlightActive = false;
+          liveGauge.lockedNextType = null;
+          liveGauge.ready = liveGauge.current >= liveGauge.max || liveGauge.overflowStored > 0;
+          liveGauge.nextMainStoryId = findNextMainStory(liveGauge, factsWithSites)?.id ?? null;
+          bookState.eventGauge = liveGauge;
+          const activated = activateJourneyDesignatedTrial(
+            curTrials,
+            nextTrial.id,
+            int(bookState.stats?.eventsDone),
+            now,
+            factsWithSites,
+          );
+          bookState.designatedTrials = activated.state;
+          ensureMapFrameUnlockedForTrial(bookState, now);
+          response = {
+            journey: {
+              kind: "designated_trial",
+              nature: "story",
+              trialId: nextTrial.id,
+              title: nextTrial.rumorTitle,
+              subtitle: `${nextTrial.region} · ${nextTrial.landmarkName}`,
+              narration: nextTrial.storyIntro,
+            },
+            designatedTrial: buildDesignatedTrialLaunchView(nextTrial, {
+              state: activated.state,
+              stage: activated.stage,
+              facts: factsWithSites,
+              now,
+              isFirstEverTrial: activated.isFirstEverTrial,
+              fromJourney: true,
+            }),
+            discoveredTrials: buildDiscoveredTrialsMapView(activated.state, { facts: factsWithSites, now }),
+            islandMap: buildIslandMapView(bookState.islandMap, {
+              ownedCardIds: owned,
+              activeDeck,
+              facts: factsWithSites,
+            }),
+            event: null,
+            battle: null,
+            eventGauge: normalizeEventGauge(bookState.eventGauge),
+          };
+          break;
+        }
       }
       const jRes = triggerJourneyEvent(bookState, {
         facts: factsNow,
@@ -2617,15 +2843,30 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       if (siteId !== "antokiba_rps" && !isGenericMinigameSiteId(siteId)) {
         throw ruleError("MAP_SITE_INVALID", "未找到该常驻小游戏地点", 400);
       }
+      const mBuffs = evaluateActiveBuffs(bookState, {
+        now, altCardIds: alts, ownedCardIds: owned, walletCoins: coins,
+      });
+      const mActiveDeck = mBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+      const mFactsBase = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
+      const mFacts = {
+        ...mFactsBase,
+        catalogUnlocked: bookState.catalogUnlocked,
+        catalogAltUnlocked: bookState.catalogAltUnlocked,
+        catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+      };
       const started = siteId === "antokiba_rps"
-        ? startAntokibaRpsMatch(bookState.islandMap, now, input, coins)
-        : startMapMinigameMatch(bookState.islandMap, siteId, { now, random, retry: input, coins });
+        ? startAntokibaRpsMatch(bookState.islandMap, now, input, coins, { stage: input.stage, facts: mFacts })
+        : startMapMinigameMatch(bookState.islandMap, siteId, { now, random, retry: input, coins, stage: input.stage, facts: mFacts });
       bookState.islandMap = started.state;
       total.coins -= started.cost;
       response = {
         siteId,
         match: started.match,
-        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+        islandMap: buildIslandMapView(bookState.islandMap, {
+          ownedCardIds: owned,
+          activeDeck: mActiveDeck,
+          facts: mFacts,
+        }),
       };
       break;
     }
@@ -2635,13 +2876,29 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       const rpsRoute = r === "map/rps-play";
       const siteId = rpsRoute ? "antokiba_rps" : String(input.siteId || "");
       const choice = String((rpsRoute ? input.hand : input.choice) || "");
+      const pBuffs = evaluateActiveBuffs(bookState, {
+        now, altCardIds: alts, ownedCardIds: owned, walletCoins: coins,
+      });
+      const pActiveDeck = pBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+      const pFactsBase = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
+      const pFacts = {
+        ...pFactsBase,
+        catalogUnlocked: bookState.catalogUnlocked,
+        catalogAltUnlocked: bookState.catalogAltUnlocked,
+        catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+      };
       let played;
       if (siteId === "antokiba_rps") {
         if (choice !== "rock" && choice !== "scissors" && choice !== "paper") {
           throw ruleError("RPS_INVALID_HAND", "请选择石头、剪刀或布", 400);
         }
-        const hasInsightBuff = owned.has("1015") || owned.has("011");
-        played = playAntokibaRpsRound(bookState.islandMap, choice, { now, random, hasInsightBuff });
+        const hasGoldenScales = owned.has("011") && pActiveDeck.includes("011");
+        played = playAntokibaRpsRound(bookState.islandMap, choice, {
+          now,
+          random,
+          hasGoldenScales,
+          facts: pFacts,
+        });
         response = {
           roundResult: played.roundResult,
           ...(rpsRoute
@@ -2652,7 +2909,12 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         if (!isGenericMinigameSiteId(siteId)) throw ruleError("MAP_SITE_INVALID", "未找到该常驻小游戏地点", 400);
         const ownedAltIds = new Set([...alts, ...(bookState.catalogAltUnlocked || []).map(String)]);
         try {
-          played = playMapMinigameStep(bookState.islandMap, siteId, choice, { now, random, ownedAltIds });
+          played = playMapMinigameStep(bookState.islandMap, siteId, choice, {
+            now,
+            random,
+            ownedAltIds,
+            facts: pFacts,
+          });
         } catch (err) {
           if (isRuleError(err)) throw err;
           throw ruleError("MAP_CHOICE_INVALID", err?.message || "无效的选择", 400);
@@ -2661,12 +2923,342 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       }
       bookState.islandMap = played.state;
       if (played.reward) applyMapMinigameReward(bookState, total, byId, played.reward, getMapSiteSpec(siteId));
+      const postFacts = {
+        ...pFacts,
+        catalogUnlocked: bookState.catalogUnlocked,
+        catalogAltUnlocked: bookState.catalogAltUnlocked,
+        catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+      };
       response = {
         ...response,
         siteId,
         match: played.match,
         reward: played.reward,
-        islandMap: buildIslandMapView(bookState.islandMap, { ownedCardIds: owned }),
+        islandMap: buildIslandMapView(bookState.islandMap, {
+          ownedCardIds: owned,
+          activeDeck: pActiveDeck,
+          facts: postFacts,
+        }),
+      };
+      break;
+    }
+
+    case "trials/start": {
+      const trialId = String(input.trialId || "");
+      const factsNow = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
+      const trialFacts = {
+        ...factsNow,
+        catalogUnlocked: bookState.catalogUnlocked,
+        catalogAltUnlocked: bookState.catalogAltUnlocked,
+        catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+      };
+      const started = startMapDesignatedTrialAttempt(bookState.designatedTrials, trialId, input.stage, {
+        now,
+        coins,
+        retry: input,
+        facts: trialFacts,
+      });
+      bookState.designatedTrials = started.state;
+      if (started.cost > 0) total.coins -= started.cost;
+      response = {
+        trialId: started.trial.id,
+        stage: started.stage,
+        cost: started.cost,
+        designatedTrial: buildDesignatedTrialLaunchView(started.trial, {
+          state: started.state,
+          stage: started.stage,
+          facts: trialFacts,
+          now,
+          isFirstEverTrial: false,
+          fromJourney: Boolean(started.state.activeAttempt?.fromJourney),
+        }),
+        discoveredTrials: buildDiscoveredTrialsMapView(started.state, { facts: trialFacts, now }),
+      };
+      break;
+    }
+
+    case "trials/resolve": {
+      const trialId = String(input.trialId || "");
+      const outcome = String(input.outcome || "");
+      const spec = getDesignatedTrialSpec(trialId);
+      if (!spec) throw ruleError("TRIAL_UNKNOWN", "未找到该秘境试炼。", 400);
+      if (outcome !== "win" && outcome !== "fail" && outcome !== "postpone") {
+        throw ruleError("TRIAL_OUTCOME_INVALID", "无效的试炼结算状态。", 400);
+      }
+      const tState = normalizeDesignatedTrialsState(bookState.designatedTrials);
+      if (!tState.discovered.includes(spec.id)) {
+        throw ruleError("TRIAL_LOCKED", "请先在岛屿旅途中发现这处秘境。", 409);
+      }
+
+      const factsBefore = storyFacts({ owned, collectible, alts, paidPacksCount: ctx.paidPacksCount, bookState });
+      const trialFactsBefore = {
+        ...factsBefore,
+        catalogUnlocked: bookState.catalogUnlocked,
+        catalogAltUnlocked: bookState.catalogAltUnlocked,
+        catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+      };
+      const matchingAttempt = tState.activeAttempt && tState.activeAttempt.trialId === spec.id ? tState.activeAttempt : null;
+      const fromJourney = Boolean(
+        matchingAttempt?.fromJourney || (tState.pendingTrialId === spec.id && tState.pendingFromJourney),
+      );
+      const requestedStage = input.stage == null ? null : Math.max(1, Math.min(3, int(input.stage, 1)));
+      const stage = matchingAttempt
+        ? matchingAttempt.stage
+        : tState.pendingTrialId === spec.id
+          ? tState.pendingStage
+          : (requestedStage ?? 1);
+
+      // Verify stage unlock if resolving without a prior matching activeAttempt
+      if (outcome === "win" && !matchingAttempt) {
+        const stagesNow = buildTrialStageViews(spec, tState, trialFactsBefore);
+        if (!stagesNow[stage - 1]?.unlocked) {
+          throw ruleError("TRIAL_STAGE_LOCKED", stagesNow[stage - 1]?.unlockReason || "该难度关卡尚未解锁。", 409);
+        }
+      }
+
+      if (tState.pendingTrialId === spec.id) {
+        tState.pendingTrialId = null;
+        tState.pendingFromJourney = false;
+        tState.pendingStage = 1;
+      }
+      if (matchingAttempt) tState.activeAttempt = null;
+
+      if (!tState.records[spec.id]) tState.records[spec.id] = createEmptyTrialRecord();
+      const rec = tState.records[spec.id];
+      ensureMapFrameUnlockedForTrial(bookState, now);
+
+      let firstTimeClear = false;
+      let grantedCardId = null;
+      let grantedVariant = null;
+      let grantedStereo = false;
+      let effectParts = [];
+      let seriesCompletionRewards = [];
+
+      if (outcome === "win") {
+        rec.plays += 1;
+        rec.wins += 1;
+        rec.lastFinishedAt = now;
+        const prevCleared = effectiveClearedStage(spec, tState, trialFactsBefore);
+        const stageMeta = STAGE_META[stage];
+        const variant = stageMeta.rewardVariant;
+        if (!tState.completed.includes(spec.id)) tState.completed.push(spec.id);
+        if (stage > rec.clearedStage) rec.clearedStage = stage;
+
+        const alreadyOwnedNormal = owned.has(spec.cardId) || (bookState.catalogUnlocked || []).includes(spec.cardId);
+        const alreadyOwnedAlt = alts.has(spec.cardId) || (bookState.catalogAltUnlocked || []).includes(spec.cardId);
+        const alreadyOwnedStereo = (bookState.catalogStereoUnlocked || []).includes(spec.cardId);
+
+        const shouldGrantReward =
+          byId.has(spec.cardId) &&
+          ((stage === 1 && prevCleared < 1 && !alreadyOwnedNormal) ||
+            (stage === 2 && prevCleared < 2 && !alreadyOwnedAlt) ||
+            (stage === 3 && prevCleared < 3 && !alreadyOwnedStereo));
+
+        if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+        if (!Array.isArray(bookState.catalogAltUnlocked)) bookState.catalogAltUnlocked = [];
+        if (!Array.isArray(bookState.catalogStereoUnlocked)) bookState.catalogStereoUnlocked = [];
+
+        if (shouldGrantReward) {
+          firstTimeClear = true;
+          grantedCardId = spec.cardId;
+          grantedVariant = variant;
+          if (variant === "normal") {
+            const grantedList = [{ id: spec.cardId, variant: "normal" }];
+            cardRewards({ bookState, byId, owned, alts, random })(grantedList);
+            addChange(total.collection, spec.cardId, "normal", 1);
+            total.cards.push({ id: spec.cardId, variant: "normal" });
+            if (!bookState.catalogUnlocked.includes(spec.cardId)) bookState.catalogUnlocked.push(spec.cardId);
+            if (isConsumableCard(spec.cardId)) onConsumableCardDrawn(bookState, spec.cardId, { variant: "normal" });
+          } else if (variant === "alt") {
+            addChange(total.collection, spec.cardId, "alt", 1);
+            total.cards.push({ id: spec.cardId, variant: "alt" });
+            if (!bookState.catalogUnlocked.includes(spec.cardId)) bookState.catalogUnlocked.push(spec.cardId);
+            if (!bookState.catalogAltUnlocked.includes(spec.cardId)) bookState.catalogAltUnlocked.push(spec.cardId);
+          } else {
+            const hasParallax = PARALLAX_CARD_BY_ID.has(spec.cardId);
+            grantedStereo = hasParallax;
+            addChange(total.collection, spec.cardId, "alt", 1);
+            total.cards.push({ id: spec.cardId, variant: "alt", stereo: hasParallax });
+            if (!bookState.catalogUnlocked.includes(spec.cardId)) bookState.catalogUnlocked.push(spec.cardId);
+            if (!bookState.catalogAltUnlocked.includes(spec.cardId)) bookState.catalogAltUnlocked.push(spec.cardId);
+            if (hasParallax && !bookState.catalogStereoUnlocked.includes(spec.cardId)) {
+              bookState.catalogStereoUnlocked.push(spec.cardId);
+            }
+          }
+
+          if (variant === "normal") {
+            const midCol = applyCollectionDelta(collection, total.collection);
+            const midSets = collectionSets(midCol, byId);
+            seriesCompletionRewards = grantSeriesRewards({
+              bookState,
+              byId,
+              drawnCardIds: [spec.cardId],
+              after: { owned: midSets.owned, alts: effectiveAltSet(midSets.alts, bookState) },
+              collectionDelta: total.collection,
+              random,
+            });
+          }
+        }
+
+        // Always execute the landmark's concrete themed reward effect on clear!
+        const winBuffs = evaluateActiveBuffs(bookState, {
+          now,
+          ownedCardIds: owned,
+          altCardIds: alts,
+          walletCoins: coins,
+          luck,
+          basePages: ev.baseSlots,
+        });
+        const winActiveDeck = winBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+        effectParts = applyDesignatedTrialWinEffect(spec, {
+          bookState,
+          total,
+          byId,
+          activeDeck: winActiveDeck,
+          random,
+        });
+
+        const cardLabel = byId.get(spec.cardId)?.name || spec.cardId;
+        const effectTail = effectParts.length > 0 ? `，并获得秘境回馈：${effectParts.join(" · ")}` : "";
+        if (firstTimeClear) {
+          const finishLabel = variant === "stereo" ? "（立体全幅异画）" : variant === "alt" ? "（全幅异画）" : "";
+          total.text = `通关「${spec.landmarkName} · ${stageMeta.label}」！赢得限定指定卡「№ ${spec.cardNumber} ${cardLabel}」${finishLabel}${effectTail}！`;
+        } else {
+          total.text = `再次通关「${spec.landmarkName} · ${stageMeta.label}」${effectTail}！`;
+        }
+      } else if (outcome === "fail") {
+        rec.plays += 1;
+        rec.lastFinishedAt = now;
+        if (fromJourney) {
+          total.luck += TRIAL_DEFEAT_CONSOLATION_LUCK;
+          effectParts = [`奇运 +${TRIAL_DEFEAT_CONSOLATION_LUCK}`, `地图解锁「${spec.landmarkName}」`];
+          total.text = `虽然险些得手，但你已记下「${spec.landmarkName}」的坐标！该秘境已铭刻至岛屿地图（奇运 +${TRIAL_DEFEAT_CONSOLATION_LUCK}），休整冷却后随时可重返挑战！`;
+        } else {
+          effectParts = [`「${spec.landmarkName}」进入 10 分钟休整`];
+          total.text = `本次挑战惜败，秘境进入 10 分钟休整期（冷却结束后免费再战，也可在地图付费加赛）。`;
+        }
+      } else {
+        effectParts = [`地图解锁「${spec.landmarkName}」`];
+        total.text = `已将秘境「${spec.landmarkName}」记入岛屿地图，随时可前往挑战！`;
+      }
+
+      bookState.designatedTrials = tState;
+
+      if (fromJourney) {
+        const tBuffs = evaluateActiveBuffs(bookState, {
+          now,
+          ownedCardIds: owned,
+          altCardIds: alts,
+          walletCoins: coins,
+          luck,
+          basePages: ev.baseSlots,
+        });
+        const tActiveDeck = tBuffs.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+        const passiveRes = {
+          kind: "fortune",
+          title: "",
+          narration: "",
+          rewardText: "",
+          coinsDelta: 0,
+          luckDelta: 0,
+          freePacks: {},
+          grantedCards: [],
+          gate: { allowed: true, tierBlocked: 0, battleSpellsCount: 0, reason: null },
+          gauge: normalizeEventGauge(bookState.eventGauge),
+        };
+        applyPostEventPassives(
+          bookState,
+          passiveRes,
+          {
+            hasBlankMap: owned.has("100"),
+            villagerCount: tBuffs.villagerCount,
+            activeDeck: tActiveDeck,
+          },
+          owned,
+        );
+        if (passiveRes.coinsDelta > 0) {
+          const healing = passiveRes.grantedCards.some((c) => c.id === "263") ? Math.min(25, passiveRes.coinsDelta) : 0;
+          const paidPassive = int(bookState.stats?.eventsDone) >= ECONOMY.protectedJourneys
+            ? healing + payReturn(bookState, passiveRes.coinsDelta - healing)
+            : passiveRes.coinsDelta;
+          total.coins += paidPassive;
+        }
+        for (const g of passiveRes.grantedCards) {
+          addChange(total.collection, g.id, g.variant, 1);
+          total.cards.push(g);
+          if (!Array.isArray(bookState.catalogUnlocked)) bookState.catalogUnlocked = [];
+          if (!bookState.catalogUnlocked.includes(g.id)) bookState.catalogUnlocked.push(g.id);
+        }
+        for (const [pid, n] of Object.entries(passiveRes.freePacks)) {
+          if (n > 0) total.freePacks[pid] = (total.freePacks[pid] || 0) + int(n);
+        }
+        bookState.stats = {
+          ...(bookState.stats || {}),
+          eventsDone: int(bookState.stats?.eventsDone) + 1,
+        };
+        total.adventureEvents.push({ kind: "eventDone", amount: 1 });
+        const afterCol = applyCollectionDelta(collection, total.collection);
+        const afterSets = collectionSets(afterCol, byId);
+        const gauge = journeyGaugeForPhase(
+          bookState.eventGauge,
+          bookState.stats.eventsDone,
+          tBuffs.eventGaugeThresholdMult,
+        );
+        if (bookState.stats.eventsDone >= ECONOMY.journeyCatchUpAfter) gauge.waitingSince = now;
+        gauge.nextMainStoryId = findNextMainStory(
+          gauge,
+          storyFacts({
+            owned: afterSets.owned,
+            collectible: afterSets.collectible,
+            alts: effectiveAltSet(afterSets.alts, bookState),
+            paidPacksCount: ctx.paidPacksCount,
+            bookState,
+          }),
+        )?.id ?? null;
+        bookState.eventGauge = gauge;
+      }
+
+      const afterColFinal = applyCollectionDelta(collection, total.collection);
+      const afterSetsFinal = collectionSets(afterColFinal, byId);
+      const afterFacts = {
+        ...storyFacts({
+          owned: afterSetsFinal.owned,
+          collectible: afterSetsFinal.collectible,
+          alts: effectiveAltSet(afterSetsFinal.alts, bookState),
+          paidPacksCount: ctx.paidPacksCount,
+          bookState,
+        }),
+        catalogUnlocked: bookState.catalogUnlocked,
+        catalogAltUnlocked: bookState.catalogAltUnlocked,
+        catalogStereoUnlocked: bookState.catalogStereoUnlocked,
+      };
+
+      const afterBuffsFinal = evaluateActiveBuffs(bookState, {
+        now,
+        altCardIds: effectiveAltSet(afterSetsFinal.alts, bookState),
+        ownedCardIds: afterSetsFinal.owned,
+        walletCoins: coins + total.coins,
+      });
+      const afterActiveDeck = afterBuffsFinal.pipeline.slots.filter((slot) => slot.active).map((slot) => slot.cardId);
+
+      response = {
+        trialId: spec.id,
+        stage,
+        outcome,
+        firstTimeClear,
+        grantedCardId,
+        grantedVariant,
+        grantedStereo,
+        effectParts,
+        retryOffer: trialRetryOffer(spec, rec, now),
+        seriesCompletionRewards,
+        discoveredTrials: buildDiscoveredTrialsMapView(bookState.designatedTrials, { facts: afterFacts, now }),
+        islandMap: buildIslandMapView(bookState.islandMap, {
+          ownedCardIds: afterSetsFinal.owned,
+          activeDeck: afterActiveDeck,
+          facts: afterFacts,
+        }),
+        eventGauge: normalizeEventGauge(bookState.eventGauge),
       };
       break;
     }

@@ -42,20 +42,20 @@
   "102": {
     "zh": {
       "name": "兑换券",
-      "description": "一种特殊兑换券；当一张「大天使的气息」可用时，会自动变成该卡。",
-      "gameDescription": "一种特殊兑换券；当一张「大天使的气息」可用时，会自动变成该卡。",
+      "description": "一张泛着翡翠微光的特殊兑换券。传闻接连使用多张，或许会带来天使的气息……",
+      "gameDescription": "一张泛着翡翠微光的特殊兑换券。传闻接连使用多张，或许会带来天使的气息……",
       "officialDescription": "一种特殊兑换券；当一张「大天使的气息」可用时，会自动变成该卡。"
     },
     "ja": {
       "name": "引き換え券",
-      "description": "特別な引き換え券。Angel Breathのカードが入手可能になると、そのカードに変化する。",
-      "gameDescription": "特別な引き換え券。Angel Breathのカードが入手可能になると、そのカードに変化する。",
+      "description": "ほのかな翡翠の光を帯びた特別な引き換え券。何枚も続けて使うと、天使の息吹を呼ぶかもしれないという噂がある……",
+      "gameDescription": "ほのかな翡翠の光を帯びた特別な引き換え券。何枚も続けて使うと、天使の息吹を呼ぶかもしれないという噂がある……",
       "officialDescription": "特別な引き換え券。Angel Breathのカードが入手可能になると、そのカードに変化する。"
     },
     "en": {
       "name": "Voucher",
-      "description": "A special voucher which transforms into the card Angel Breath once one becomes available.",
-      "gameDescription": "A special voucher which transforms into the card Angel Breath once one becomes available.",
+      "description": "A special voucher with a faint emerald sheen. Rumor says using several together might summon an angelic breath...",
+      "gameDescription": "A special voucher with a faint emerald sheen. Rumor says using several together might summon an angelic breath...",
       "officialDescription": "A special voucher which transforms into the card Angel Breath once one becomes available."
     }
   },

@@ -1,4 +1,5 @@
 import { islandCollections } from "./island-collections.js";
+import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder.js";
 
 // Greed Island finale, chapter 185: https://shonenjumpplus.com/episode/13932016480028736724
 // Card identities and spell effects: https://www.ntv.co.jp/hunterhunter/dictionary/gi.html
@@ -147,8 +148,10 @@ export function resolveSeriesCompletionRewards({
       : memberIds;
     if (candidates.length === 0) continue;
 
-    const unownedAlts = candidates.filter((id) => !alts.has(id));
-    const pool = unownedAlts.length > 0 ? unownedAlts : candidates;
+    const nonReserved = candidates.filter((id) => !RESERVED_EVENT_CARD_IDS.has(id));
+    const eligible = nonReserved.length > 0 ? nonReserved : candidates;
+    const unownedAlts = eligible.filter((id) => !alts.has(id));
+    const pool = unownedAlts.length > 0 ? unownedAlts : eligible;
     const roll = typeof random === "function" ? Number(random()) : Math.random();
     const safeRoll = Number.isFinite(roll) && roll >= 0 && roll < 1 ? roll : Math.random();
     const pickedId = pool[Math.floor(safeRoll * pool.length)];

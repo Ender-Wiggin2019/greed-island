@@ -71,13 +71,130 @@ export const RPS_HANDS: Readonly<Record<RpsHand, RpsHandMeta>> = Object.freeze({
 export const RPS_HAND_LIST: readonly RpsHand[] = Object.freeze(["rock", "scissors", "paper"]);
 
 export const ANTOKIBA_RPS_ACHIEVEMENT_ID = "antokiba_rps_champion";
-export const ANTOKIBA_CANON_PRIZE_CARD_ID = "083"; // 真实之剑 (地图限定唯一 3 层立体动画全幅 · 无法抽包获得!)
-export const ANTOKIBA_STEREO_PRIZE_CARD_ID = "083"; // 与原著完全一致：083 本身就是唯一立体动画全幅！
+export const ANTOKIBA_CANON_PRIZE_CARD_ID = "083"; // 真实之剑 (猜拳大会专属保留卡：普通 / 全幅 / 3层立体动画全幅，无法抽包获得!)
+export const ANTOKIBA_STEREO_PRIZE_CARD_ID = "083";
 export const ANTOKIBA_REPEAT_WIN_COINS = 25;
-export const RPS_TOTAL_ROUNDS = 8;
+export const RPS_SCALES_CARD_ID = "011"; // 黄金天秤
+export const RPS_SCALES_SEAL_SPELL_ID = "1025"; // 暗幕（最终轮封印黄金天秤）
+export const RPS_TOTAL_ROUNDS = 8; // Max (Stage 3 Master) bracket length
 export const LIMEIRO_QUIZ_ROUNDS = 5;
 export const ISLAND_MAP_GATE_VERSION = 2;
 export const MAP_RETRY_INTERVAL_MS = 10 * 60_000;
+
+export type MapArenaStage = 1 | 2 | 3;
+export type MapArenaRewardVariant = "normal" | "alt" | "stereo";
+
+export interface MapArenaStageSpec {
+  stage: MapArenaStage;
+  label: string;
+  rewardVariant: MapArenaRewardVariant;
+  rewardLabel: string;
+  totalRounds: number;
+  difficultyHint: string;
+  unlockUniqueOwned: number;
+  unlockLabel: string | null;
+}
+
+export interface MapArenaStageView {
+  stage: MapArenaStage;
+  label: string;
+  rewardVariant: MapArenaRewardVariant;
+  rewardLabel: string;
+  totalRounds: number;
+  difficultyHint: string;
+  unlocked: boolean;
+  cleared: boolean;
+  unlockReason: string | null;
+  progressValue: number;
+  progressTarget: number;
+}
+
+export interface MapArenaFactsInput {
+  uniqueOwned?: number;
+  catalogUnlocked?: readonly string[];
+  catalogAltUnlocked?: readonly string[];
+  catalogStereoUnlocked?: readonly string[];
+}
+
+export const ANTOKIBA_RPS_STAGES: readonly MapArenaStageSpec[] = Object.freeze([
+  {
+    stage: 1,
+    label: "初级赛",
+    rewardVariant: "normal",
+    rewardLabel: "普通指定卡",
+    totalRounds: 5,
+    difficultyHint: "初级 · 连胜 5 轮淘汰赛夺冠，解锁「真实之剑」普通卡",
+    unlockUniqueOwned: 0,
+    unlockLabel: null,
+  },
+  {
+    stage: 2,
+    label: "进阶赛",
+    rewardVariant: "alt",
+    rewardLabel: "全幅异画",
+    totalRounds: 7,
+    difficultyHint: "进阶 · 连胜 7 轮心理淘汰赛夺冠，解锁「真实之剑」全幅异画",
+    unlockUniqueOwned: 36,
+    unlockLabel: "收录 36 种非咒语卡",
+  },
+  {
+    stage: 3,
+    label: "宗师赛",
+    rewardVariant: "stereo",
+    rewardLabel: "立体全幅",
+    totalRounds: 8,
+    difficultyHint: "宗师 · 八轮巅峰淘汰赛决战拳王刚铁，解锁「真实之剑」立体全幅",
+    unlockUniqueOwned: 58,
+    unlockLabel: "收录 58 种非咒语卡",
+  },
+]);
+
+export const SOUFRABI_DODGEBALL_STAGES: readonly MapArenaStageSpec[] = Object.freeze([
+  {
+    stage: 1,
+    label: "初级赛",
+    rewardVariant: "normal",
+    rewardLabel: "普通指定卡",
+    totalRounds: 3,
+    difficultyHint: "初级 · 3 波海风试炼（3 格护盾），通关解锁「一坪的海岸线」普通卡",
+    unlockUniqueOwned: 0,
+    unlockLabel: null,
+  },
+  {
+    stage: 2,
+    label: "进阶赛",
+    rewardVariant: "alt",
+    rewardLabel: "全幅异画",
+    totalRounds: 4,
+    difficultyHint: "进阶 · 4 波双翼恶魔折返战（3 格护盾），通关解锁「一坪的海岸线」全幅异画",
+    unlockUniqueOwned: 58,
+    unlockLabel: "收录 58 种非咒语卡",
+  },
+  {
+    stage: 3,
+    label: "宗师赛",
+    rewardVariant: "stereo",
+    rewardLabel: "立体全幅",
+    totalRounds: 5,
+    difficultyHint: "宗师 · 5 波磊札全力绝杀（仅 2 格护盾 + 三叉裂空球），解锁立体全幅",
+    unlockUniqueOwned: 76,
+    unlockLabel: "收录 76 种非咒语卡",
+  },
+]);
+
+export function getMapArenaStageSpecs(siteId: string): readonly MapArenaStageSpec[] | null {
+  if (siteId === "antokiba_rps") return ANTOKIBA_RPS_STAGES;
+  if (siteId === "soufrabi_dodgeball") return SOUFRABI_DODGEBALL_STAGES;
+  return null;
+}
+
+export function getMapArenaStageSpec(siteId: string, stage: unknown): MapArenaStageSpec | null {
+  const specs = getMapArenaStageSpecs(siteId);
+  if (!specs) return null;
+  const n = Math.floor(Number(stage));
+  const clamped: MapArenaStage = n >= 3 ? 3 : n === 2 ? 2 : 1;
+  return specs[clamped - 1];
+}
 
 // A repeat win pays 25 coins. None of the shortcuts should fund its own next attempt.
 const MAP_RETRY_RULES = {
@@ -138,8 +255,8 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     id: "antokiba_rps",
     name: "安多奇拔",
     region: "悬赏都市",
-    subtitle: "每日猜拳大会 · 八轮淘汰赛",
-    description: "悬赏都市中心广场每日开锣的绯红擂台！观察八位猎人的出招习惯、连闯八轮即可登上今日拳王宝座。",
+    subtitle: "每日猜拳大会 · 三阶淘汰赛（5 / 7 / 8 轮）",
+    description: "悬赏都市中心广场每日开锣的绯红擂台！初级 5 轮、进阶 7 轮、宗师 8 轮三档制霸，步步解锁赛场专属保留秘宝。",
     artCardId: "011",
     xPct: 48,
     yPct: 50,
@@ -162,8 +279,8 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     id: "soufrabi_dodgeball",
     name: "寿富拉比",
     region: "港口都市",
-    subtitle: "磊札躲避球场 · 动作闪避反杀",
-    description: "海风咸涩的海岸灯塔球场！左右走位与瞬步躲避磊札和恶魔轰出的念力魔球，看准金色机会球正面接杀反轰，连破三波即可通关！",
+    subtitle: "磊札躲避球场 · 三阶动作反杀（3 / 4 / 5 波）",
+    description: "海风咸涩的海岸灯塔球场！走位瞬步闪避磊札与恶魔轰出的念力魔球，迎击金色机会球接杀反轰；含初级 3 波、进阶 4 波、宗师 5 波三阶挑战！",
     artCardId: "1039",
     xPct: 80,
     yPct: 38,
@@ -175,12 +292,12 @@ export const ISLAND_MAP_SITES: readonly IslandMapSiteSpec[] = Object.freeze([
     achievementLabel: "海岸接杀王",
     rewardCardId: "002",
     rewardStereo: true,
-    rewardMapExclusive: false,
+    rewardMapExclusive: true,
     rewardSummary: "寿富拉比海岸秘宝（通关后揭晓）",
     badgeLabel: "动作躲避球",
     actionLabel: "踏入球场躲球反杀",
     accent: "leaf",
-    canonNote: "磊札与十四名恶魔镇守的港城试炼，唯有在海风与重球之间撑住三轮反杀的挑战者，才能赢得他的认可。",
+    canonNote: "磊札与十四名恶魔镇守的港城试炼，唯有在海风与重球之间挺过接杀反轰的挑战者，才能赢得他的认可。",
   },
   {
     id: "dorias_casino",
@@ -297,7 +414,7 @@ export const ISLAND_MAP_ACHIEVEMENTS: readonly IslandMapAchievementSpec[] = Obje
     id: "antokiba_rps_champion",
     glyphKind: "janken",
     label: "安多奇拔猜拳王",
-    detail: "在安多奇拔每日猜拳大会连胜八轮夺冠",
+    detail: "在安多奇拔每日猜拳大会夺得擂台冠军",
     siteId: "antokiba_rps",
     rewardCardId: "083",
     rewardStereo: true,
@@ -307,11 +424,11 @@ export const ISLAND_MAP_ACHIEVEMENTS: readonly IslandMapAchievementSpec[] = Obje
     id: "soufrabi_dodgeball_king",
     glyphKind: "dodgeball",
     label: "海岸接杀王",
-    detail: "在寿富拉比灯塔球场连防磊札三记魔球反杀获胜",
+    detail: "在寿富拉比灯塔球场接杀反轰击败磊札",
     siteId: "soufrabi_dodgeball",
     rewardCardId: "002",
     rewardStereo: true,
-    rewardMapExclusive: false,
+    rewardMapExclusive: true,
   },
   {
     id: "dorias_lucky_roller",
@@ -365,7 +482,7 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     winAgainstPlayerLine: "哈哈！果然硬碰硬最痛快！调整呼吸随时再战！",
     loseToPlayerLine: "呜哇，拳头被完全包住了……好眼力，下一轮加油！",
     tacticalTell: "他紧攥右拳蓄力，手指几乎没怎么松开。",
-    insightNote: "念视捕捉到掌心强化系气场——他极偏爱出「石头」。",
+    insightNote: "黄金天秤微微倾斜：对方掌心强化系气场汇聚，极偏爱出「石头」。",
   },
   {
     id: "lina_blade",
@@ -379,7 +496,7 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     winAgainstPlayerLine: "破绽就在松懈的那一刹那，下次看紧我的手指哦。",
     loseToPlayerLine: "被硬拳砸散了剑势……挺利落嘛，你晋级了！",
     tacticalTell: "她的食指与中指正轻敲剑柄，其余三指紧收。",
-    insightNote: "黄金天秤微微一倾——她习惯顺势亮出锋利的「剪刀」。",
+    insightNote: "黄金天秤微微倾斜：她习惯顺势亮出锋利的「剪刀」。",
   },
   {
     id: "blu_wanderer",
@@ -393,7 +510,7 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     winAgainstPlayerLine: "柔和的掌风最克刚猛重拳，调整心态再来吧。",
     loseToPlayerLine: "哎呀，顺风掌竟被一剪破开……佩服佩服！",
     tacticalTell: "他手腕松弛舒展，五指像迎风展翅般微微张开。",
-    insightNote: "念气在掌面均匀铺开——他这轮高概率舒掌出「布」。",
+    insightNote: "黄金天秤微微倾斜：对方掌面气场铺开，大概率舒掌出「布」。",
   },
   {
     id: "nick_analyst",
@@ -406,8 +523,8 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     drawLine: "居然与我的推演完全重合……重新计算一拍！",
     winAgainstPlayerLine: "情报胜过蛮力，你的节奏已经被写进笔记本了。",
     loseToPlayerLine: "失算了……你居然提前反读了我的克制！",
-    tacticalTell: "他推了推眼镜，似乎准备专克你上一轮赢下比赛的那一手。",
-    insightNote: "黄金天秤示警——他倾向出能克制你上一轮手势的招式。",
+    tacticalTell: "他推了推眼镜，目光停在你上一轮获胜的手势记录上。",
+    insightNote: "黄金天秤微微倾斜：他倾向出能克制你上一轮胜手的招式。",
   },
   {
     id: "chika_mimic",
@@ -421,7 +538,7 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     winAgainstPlayerLine: "模仿成真啦！不过别气馁，下次别让我猜中哦！",
     loseToPlayerLine: "呜——照抄反而正中你的下怀，算你厉害！",
     tacticalTell: "他正学着你上一轮获胜时的手型在身侧比划。",
-    insightNote: "念视捕获镜像纹路——他大概率会直接复制你上一轮的手势。",
+    insightNote: "黄金天秤微微倾斜：他大概率会直接模仿你上一轮获胜的手势。",
   },
   {
     id: "leo_brawler",
@@ -435,7 +552,7 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     winAgainstPlayerLine: "重甲的压迫感可不是闹着玩的，重整架势再来！",
     loseToPlayerLine: "痛快！节奏完全被你看穿，半决赛别手软！",
     tacticalTell: "首拍右臂绷紧蓄拳，可一旦打平，他的指节便会悄然松开。",
-    insightNote: "念视看穿套路：首拍偏爱重锤「石头」，平局后会骤然变招出「布」。",
+    insightNote: "黄金天秤微微倾斜：首拍偏爱重锤「石头」，平局后会骤然变招出「布」。",
   },
   {
     id: "shade_psychic",
@@ -449,7 +566,7 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     winAgainstPlayerLine: "想太多反而落入圈套了，这就是暗巷心理战。",
     loseToPlayerLine: "居然敢反其道沿用旧招……好胆识，决赛台归你了！",
     tacticalTell: "他笃定你会换招，刻意放空会被你上一轮招式直接克制的破绽。",
-    insightNote: "逆向心理读牌：他偏爱出「会被你上一轮招式克制」的招——沿用旧招反而奇效！",
+    insightNote: "黄金天秤微微倾斜：他偏爱出「会被你上一轮胜手克制」的招——沿用旧招反而奇效。",
   },
   {
     id: "gantetsu_champ",
@@ -461,9 +578,9 @@ export const RPS_OPPONENTS: readonly RpsOpponentSpec[] = Object.freeze([
     openingLine: "安多奇拔有句老话叫「最初是石头」……可站上每日决赛台，真正的高手常在最后半拍张开五指。",
     drawLine: "漂亮！接得住我第一拍的人可不多——下一手我要收指变刃了！",
     winAgainstPlayerLine: "只差一步就能捧起今日冠军奖杯！调整呼吸，随时再来挑战！",
-    loseToPlayerLine: "好一记果断的变招！今日安多奇拔八轮猜拳大会的冠军——属于你了！",
-    tacticalTell: "嘴上说着「最初是石头」，可他的手腕轻放，随时准备舒展开五指。",
-    insightNote: "念视微光闪过：首拍倾向张掌出「布」，若打平则会立刻收指换「剪刀」。",
+    loseToPlayerLine: "好一记果断的变招！今日安多奇拔猜拳大会的冠军——属于你了！",
+    tacticalTell: "嘴上说着「最初是石头」，可他的手腕轻放，随时准备变化手势。",
+    insightNote: "黄金天秤微微倾斜：首拍倾向张掌出「布」，若打平则会收指换「剪刀」。",
   },
 ]);
 
@@ -512,14 +629,36 @@ export const DODGEBALL_ROUNDS: readonly DodgeballRoundSpec[] = Object.freeze([
   },
   {
     round: 3,
-    stageLabel: "决胜球",
-    pitchName: "合体全力扣杀",
-    narration: "所有恶魔化作狂暴念气回流磊札掌心！他高高跃起扣出足以击穿礁石的终极绝杀球——海浪都被球风劈成两半！",
-    tacticalTell: "威力远超单人承受极限，唯有背脊相抵、合全队之力共同卸力才能反杀！",
-    insightNote: "单人硬接必被震飞——发动「背脊联手卸力」把巨力层层化解并反轰回去！",
+    stageLabel: "第三波",
+    pitchName: "合体双球扣杀",
+    narration: "磊札高高跃起轰出分叉双球，左右封锁整片后场，唯有找准缝隙闪避并反击金色机会球！",
+    tacticalTell: "双球同时封线，沉稳寻找安全空档并紧盯金色反击球。",
+    insightNote: "迎击发光的金色机会球即可接杀反轰！",
     correctAction: "team_absorb",
-    winLine: "三人背脊紧贴稳稳吃下排山倒海的球劲，反手一记暴扣击穿防守！磊札畅快大笑：「这片海岸归你了！」",
-    loseLine: "单凭一人之力终究被狂暴球劲震退场外，磊札抱臂道：「记住团队的配合，随时再来！」",
+    winLine: "你稳稳吃下排山倒海的球劲，反手一记暴扣击穿防守！磊札挑眉大笑！",
+    loseLine: "被狂暴球劲震退场外，磊札抱臂道：「记住节奏与走位，随时再来！」",
+  },
+  {
+    round: 4,
+    stageLabel: "第四波",
+    pitchName: "双翼交叉绝杀",
+    narration: "四号与六号白衣恶魔同时展开双翼，在左右边线织出连续折返交叉火力网！",
+    tacticalTell: "留意双翼恶魔的接力闪光，利用瞬步穿越交叉球道！",
+    insightNote: "擦弹蓄势能更快逼出金色反击机会球。",
+    correctAction: "cut",
+    winLine: "行云流水的瞬步穿过交叉火力，一记金色反扣重创恶魔防线！",
+    loseLine: "双翼交叉折射死角刁钻，稍微慢了一拍被击破护盾！",
+  },
+  {
+    round: 5,
+    stageLabel: "终极波",
+    pitchName: "十四恶魔合体扣杀",
+    narration: "所有恶魔化作狂暴念气回流磊札掌心！三叉裂空球与合体暴扣排山倒海轰向底线！",
+    tacticalTell: "全神贯注穿梭于三叉裂空球缝隙之间，抓住金色机会球一击定胜负！",
+    insightNote: "在最后关头稳住走位，金色反杀球就是终结一击！",
+    correctAction: "team_absorb",
+    winLine: "全力接杀化作金虹直贯全场！磊札畅快大笑：「这片海岸归你了！」",
+    loseLine: "合体扣杀势不可挡，重整架势后再来挑战宗师巅峰吧！",
   },
 ]);
 
@@ -761,14 +900,14 @@ export const LIMEIRO_QUIZ_BANK: readonly LimeiroQuizQuestion[] = Object.freeze([
   },
   {
     id: "q_insight_buff",
-    question: "在安多奇拔每日猜拳大会中，想要一路过关斩将登上今日拳王宝座，需要连续击败几位对手？",
+    question: "在安多奇拔每日猜拳大会的宗师巅峰赛中，想要一路过关斩将击败拳王刚铁，需要连续击败几位对手？",
     options: [
       { id: "a", text: "3 位对手" },
       { id: "b", text: "5 位对手" },
       { id: "c", text: "8 位对手（预赛直至决赛）" },
     ],
     answerId: "c",
-    explanation: "安多奇拔每日猜拳大会共有 8 轮淘汰赛，持有「1015 念视」或「011 黄金天秤」还能洞察各位对手的出招习惯！",
+    explanation: "安多奇拔猜拳大会分为初级 5 轮、进阶 7 轮与宗师 8 轮；若在 Book! 出战页携带「011 黄金天秤」，还能感应除最终轮外的出招倾向！",
   },
 
   // --- D. 贪婪之岛原著与地标秘闻 ---
@@ -822,6 +961,9 @@ export interface RpsRoundLog {
 
 export interface MinigameRewardGrant {
   firstTimeChampion: boolean;
+  firstClearForStage?: boolean;
+  stage?: MapArenaStage;
+  rewardVariant?: MapArenaRewardVariant | null;
   achievementId: string | null;
   canonCardId: string | null;
   canonCardVariant: "alt" | "normal" | null;
@@ -835,6 +977,7 @@ export type RpsRewardGrant = MinigameRewardGrant;
 
 export interface RpsTournamentMatch {
   status: "active" | "champion" | "eliminated";
+  stage: MapArenaStage;
   round: number;
   totalRounds: number;
   drawsInRound: number;
@@ -857,6 +1000,7 @@ export interface GenericMinigameLog {
 export interface GenericMinigameMatch {
   siteId: Exclude<MapMinigameSiteId, "antokiba_rps">;
   status: "active" | "champion" | "eliminated";
+  stage: MapArenaStage;
   round: number;
   totalRounds: number;
   shieldAvailable: boolean;
@@ -869,6 +1013,7 @@ export interface GenericMinigameMatch {
 
 export interface IslandMapRpsStats {
   championships: number;
+  clearedStage: 0 | 1 | 2 | 3;
   roundsWon: number;
   matchesPlayed: number;
   currentStreak: number;
@@ -879,6 +1024,7 @@ export interface IslandMapRpsStats {
 export interface MinigameSiteRecord {
   wins: number;
   plays: number;
+  clearedStage?: 0 | 1 | 2 | 3;
   activeMatch: GenericMinigameMatch | null;
 }
 
@@ -901,6 +1047,7 @@ export function createEmptyIslandMapState(): IslandMapState {
     achievements: [],
     rps: {
       championships: 0,
+      clearedStage: 0,
       roundsWon: 0,
       matchesPlayed: 0,
       currentStreak: 0,
@@ -916,6 +1063,21 @@ function int(v: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+function clampArenaStage(v: unknown, fallback: MapArenaStage = 1): MapArenaStage {
+  const n = int(v, fallback);
+  if (n >= 3) return 3;
+  if (n === 2) return 2;
+  return 1;
+}
+
+function clampClearedArenaStage(v: unknown, fallback: 0 | 1 | 2 | 3 = 0): 0 | 1 | 2 | 3 {
+  const n = int(v, fallback);
+  if (n >= 3) return 3;
+  if (n === 2) return 2;
+  if (n === 1) return 1;
+  return 0;
+}
+
 function isRpsHand(v: unknown): v is RpsHand {
   return v === "rock" || v === "scissors" || v === "paper";
 }
@@ -923,8 +1085,25 @@ function isRpsHand(v: unknown): v is RpsHand {
 function normalizeReward(raw: unknown): MinigameRewardGrant | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
+  const rewardVariant =
+    r.rewardVariant === "stereo"
+      ? "stereo"
+      : r.rewardVariant === "alt"
+        ? "alt"
+        : r.rewardVariant === "normal"
+          ? "normal"
+          : r.stereoCardId
+            ? "stereo"
+            : r.canonCardVariant === "alt"
+              ? "alt"
+              : r.canonCardVariant === "normal"
+                ? "normal"
+                : null;
   return {
     firstTimeChampion: Boolean(r.firstTimeChampion),
+    ...(r.firstClearForStage !== undefined ? { firstClearForStage: Boolean(r.firstClearForStage) } : {}),
+    ...(r.stage != null ? { stage: clampArenaStage(r.stage, 1) } : {}),
+    ...(rewardVariant ? { rewardVariant } : {}),
     achievementId: typeof r.achievementId === "string" ? r.achievementId : null,
     canonCardId: typeof r.canonCardId === "string" ? r.canonCardId : null,
     canonCardVariant: r.canonCardVariant === "alt" ? "alt" : r.canonCardVariant === "normal" ? "normal" : null,
@@ -934,11 +1113,24 @@ function normalizeReward(raw: unknown): MinigameRewardGrant | null {
   };
 }
 
+function inferRpsStageFromTotalRounds(totalRounds: number): MapArenaStage {
+  if (totalRounds >= 8) return 3;
+  if (totalRounds >= 7) return 2;
+  return 1;
+}
+
+function inferDodgeballStageFromTotalRounds(totalRounds: number): MapArenaStage {
+  if (totalRounds >= 5) return 3;
+  if (totalRounds >= 4) return 2;
+  return 1;
+}
+
 function normalizeRpsMatch(raw: unknown): RpsTournamentMatch | null {
   if (!raw || typeof raw !== "object") return null;
   const obj = raw as Record<string, unknown>;
   const status = obj.status === "champion" || obj.status === "eliminated" ? obj.status : "active";
-  const totalRounds = Math.max(1, Math.min(12, int(obj.totalRounds, RPS_TOTAL_ROUNDS)));
+  const totalRounds = Math.max(1, Math.min(12, int(obj.totalRounds, ANTOKIBA_RPS_STAGES[0].totalRounds)));
+  const stage = obj.stage != null ? clampArenaStage(obj.stage, 1) : inferRpsStageFromTotalRounds(totalRounds);
   const round = Math.max(1, Math.min(totalRounds, int(obj.round, 1)));
   const history = Array.isArray(obj.history)
     ? obj.history
@@ -957,6 +1149,7 @@ function normalizeRpsMatch(raw: unknown): RpsTournamentMatch | null {
     : [];
   return {
     status,
+    stage,
     round,
     totalRounds,
     drawsInRound: Math.max(0, int(obj.drawsInRound, 0)),
@@ -985,6 +1178,12 @@ function normalizeGenericMatch(
     1,
     Math.min(8, int(obj.totalRounds, siteId === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3)),
   );
+  const stage =
+    obj.stage != null
+      ? clampArenaStage(obj.stage, 1)
+      : siteId === "soufrabi_dodgeball"
+        ? inferDodgeballStageFromTotalRounds(totalRounds)
+        : 1;
   const round = Math.max(1, Math.min(totalRounds, int(obj.round, 1)));
   const questionIds = Array.isArray(obj.questionIds) ? obj.questionIds.map(String).slice(0, 8) : [];
   const history = Array.isArray(obj.history)
@@ -1003,6 +1202,7 @@ function normalizeGenericMatch(
   return {
     siteId,
     status,
+    stage,
     round,
     totalRounds,
     shieldAvailable: Boolean(obj.shieldAvailable),
@@ -1042,10 +1242,20 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
     const rec = rawMinigames[sid];
     if (rec && typeof rec === "object") {
       const r = rec as Record<string, unknown>;
+      const wins = Math.max(0, int(r.wins, 0));
+      const activeMatch = normalizeGenericMatch(sid, r.activeMatch);
+      const hasLegacyWin = wins > 0 || activeMatch?.status === "champion";
+      const clearedStage =
+        r.clearedStage != null
+          ? clampClearedArenaStage(r.clearedStage, 0)
+          : hasLegacyWin
+            ? (sid === "soufrabi_dodgeball" ? 1 : 1)
+            : 0;
       minigames[sid] = {
-        wins: Math.max(0, int(r.wins, 0)),
+        wins,
         plays: Math.max(0, int(r.plays, 0)),
-        activeMatch: normalizeGenericMatch(sid, r.activeMatch),
+        clearedStage,
+        activeMatch,
       };
     }
   }
@@ -1058,6 +1268,13 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
       : (minigames[siteId]?.wins ?? 0) > 0 || minigames[siteId]?.activeMatch?.status === "champion";
     if (won && !achievements.includes(id)) achievements.push(id);
   }
+  const rpsChamps = Math.max(0, int(rawRps.championships, 0));
+  const rpsClearedStage =
+    rawRps.clearedStage != null
+      ? clampClearedArenaStage(rawRps.clearedStage, 0)
+      : rpsChamps > 0 || rpsMatch?.status === "champion"
+        ? (rpsMatch?.stage ?? 1)
+        : 0;
   return {
     unlocked,
     unlockedAt: obj.unlockedAt == null ? null : Math.max(0, int(obj.unlockedAt, 0)),
@@ -1065,7 +1282,8 @@ export function normalizeIslandMapState(raw: unknown): IslandMapState {
     unlockedSites,
     achievements,
     rps: {
-      championships: Math.max(0, int(rawRps.championships, 0)),
+      championships: rpsChamps,
+      clearedStage: rpsClearedStage,
       roundsWon: Math.max(0, int(rawRps.roundsWon, 0)),
       matchesPlayed: Math.max(0, int(rawRps.matchesPlayed, 0)),
       currentStreak: Math.max(0, int(rawRps.currentStreak, 0)),
@@ -1222,6 +1440,86 @@ function entryCost(
   return offer.cost;
 }
 
+/* ---------- 3-Stage Arena Progression Helpers (RPS & Dodgeball) ---------- */
+
+export function effectiveArenaClearedStage(
+  siteId: "antokiba_rps" | "soufrabi_dodgeball",
+  state: IslandMapState,
+  facts?: MapArenaFactsInput | null,
+): 0 | 1 | 2 | 3 {
+  const cardId = siteId === "antokiba_rps" ? ANTOKIBA_CANON_PRIZE_CARD_ID : "002";
+  const recCleared: 0 | 1 | 2 | 3 =
+    siteId === "antokiba_rps"
+      ? state.rps.clearedStage
+      : (state.minigames[siteId]?.clearedStage ?? 0);
+  let eff: 0 | 1 | 2 | 3 = recCleared;
+  const stereoList = facts?.catalogStereoUnlocked;
+  const altList = facts?.catalogAltUnlocked;
+  const normList = facts?.catalogUnlocked;
+  if (Array.isArray(stereoList) && stereoList.includes(cardId)) eff = 3;
+  else if (Array.isArray(altList) && altList.includes(cardId) && eff < 2) eff = 2;
+  else if (Array.isArray(normList) && normList.includes(cardId) && eff < 1) eff = 1;
+  return eff;
+}
+
+export function buildArenaStageViews(
+  siteId: "antokiba_rps" | "soufrabi_dodgeball",
+  state: IslandMapState,
+  facts?: MapArenaFactsInput | null,
+): MapArenaStageView[] {
+  const specs = getMapArenaStageSpecs(siteId)!;
+  const cleared = effectiveArenaClearedStage(siteId, state, facts);
+  const uniqueOwned = Math.max(0, int(facts?.uniqueOwned, 0));
+  const checkCollection = facts != null && facts.uniqueOwned != null;
+  return specs.map((spec) => {
+    const isCleared = cleared >= spec.stage;
+    if (spec.stage === 1) {
+      return {
+        ...spec,
+        unlocked: true,
+        cleared: isCleared,
+        unlockReason: null,
+        progressValue: 1,
+        progressTarget: 1,
+      };
+    }
+    const prevCleared = cleared >= spec.stage - 1;
+    const collectionOk = !checkCollection || uniqueOwned >= spec.unlockUniqueOwned;
+    const unlocked = isCleared || (prevCleared && collectionOk);
+    let unlockReason: string | null = null;
+    if (!unlocked) {
+      const prevLabel = specs[spec.stage - 2].label;
+      if (!prevCleared && !collectionOk) {
+        unlockReason = `先通关${prevLabel}，并${spec.unlockLabel}`;
+      } else if (!prevCleared) {
+        unlockReason = `先通关${prevLabel}`;
+      } else {
+        unlockReason = `${spec.unlockLabel}（${Math.min(uniqueOwned, spec.unlockUniqueOwned)}/${spec.unlockUniqueOwned}）`;
+      }
+    }
+    return {
+      ...spec,
+      unlocked,
+      cleared: isCleared,
+      unlockReason,
+      progressValue: checkCollection ? Math.min(uniqueOwned, spec.unlockUniqueOwned) : spec.unlockUniqueOwned,
+      progressTarget: Math.max(1, spec.unlockUniqueOwned),
+    };
+  });
+}
+
+export function recommendedArenaStage(
+  siteId: "antokiba_rps" | "soufrabi_dodgeball",
+  state: IslandMapState,
+  facts?: MapArenaFactsInput | null,
+): MapArenaStage {
+  const views = buildArenaStageViews(siteId, state, facts);
+  const firstUncleared = views.find((v) => v.unlocked && !v.cleared);
+  if (firstUncleared) return firstUncleared.stage;
+  const highestUnlocked = [...views].reverse().find((v) => v.unlocked);
+  return highestUnlocked?.stage ?? 1;
+}
+
 /* ---------- Antokiba RPS Minigame Logic ---------- */
 
 export function compareRpsHands(player: RpsHand, opponent: RpsHand): RpsRoundOutcome {
@@ -1229,15 +1527,24 @@ export function compareRpsHands(player: RpsHand, opponent: RpsHand): RpsRoundOut
   return RPS_HANDS[player].beats === opponent ? "win" : "lose";
 }
 
-export function getOpponentForRound(round: number): RpsOpponentSpec {
-  const idx = Math.max(0, Math.min(RPS_OPPONENTS.length - 1, Math.floor(round) - 1));
-  return RPS_OPPONENTS[idx];
+export function getOpponentForRound(round: number, totalRounds = RPS_TOTAL_ROUNDS): RpsOpponentSpec {
+  const clampedTotal = Math.max(1, Math.min(RPS_OPPONENTS.length, Math.floor(totalRounds) || RPS_TOTAL_ROUNDS));
+  const clampedRound = Math.max(1, Math.min(clampedTotal, Math.floor(round) || 1));
+  const base = RPS_OPPONENTS[clampedRound - 1];
+  if (clampedTotal === RPS_TOTAL_ROUNDS) return base;
+  const stageLabel =
+    clampedRound === clampedTotal
+      ? "决赛"
+      : clampedTotal >= 5 && clampedRound === clampedTotal - 1
+        ? "半决赛"
+        : base.stageLabel;
+  return { ...base, stageLabel };
 }
 
 export function pickOpponentRpsHand(
-  match: Pick<RpsTournamentMatch, "round" | "drawsInRound" | "lastPlayerHand">,
+  match: Pick<RpsTournamentMatch, "round" | "drawsInRound" | "lastPlayerHand"> & { totalRounds?: number },
   random: () => number = Math.random,
-  { hasInsightBuff = false }: { hasInsightBuff?: boolean } = {},
+  { hasGoldenScales = false, hasInsightBuff = false }: { hasGoldenScales?: boolean; hasInsightBuff?: boolean } = {},
 ): RpsHand {
   const r = Math.min(0.999999, Math.max(0, Number(random()) || 0));
   const weightedPick = (weights: Record<RpsHand, number>): RpsHand => {
@@ -1250,8 +1557,11 @@ export function pickOpponentRpsHand(
     return "rock";
   };
 
-  // Owning 1015 念视 or 011 黄金天秤 sharpens opponent reads (+12% reliability, up to 90%).
-  const insightBonus = hasInsightBuff ? 0.12 : 0;
+  // Golden Scales (011) sharpens reads on all rounds EXCEPT the final round (sealed by 1025 暗幕!).
+  const totalRounds = Math.max(1, int(match.totalRounds, RPS_TOTAL_ROUNDS));
+  const isFinalRound = match.round >= totalRounds;
+  const scalesActive = !isFinalRound && Boolean(hasGoldenScales || hasInsightBuff);
+  const insightBonus = scalesActive ? 0.12 : 0;
   const biasHand = (favored: RpsHand, baseHigh = 0.76): RpsHand => {
     const high = Math.min(0.9, baseHigh + insightBonus);
     const rest = (1 - high) / 2;
@@ -1291,17 +1601,29 @@ export function pickOpponentRpsHand(
 export function startAntokibaRpsMatch(
   raw: unknown,
   now = Date.now(),
-  retry: MapRetryRequest = {},
+  retry: MapRetryRequest & { stage?: MapArenaStage } = {},
   coins = 0,
+  opts: { stage?: MapArenaStage; facts?: MapArenaFactsInput | null } = {},
 ): { state: IslandMapState; match: RpsTournamentMatch; cost: number } {
   const state = requireDiscoveredSite(raw, "antokiba_rps");
   const previous = state.rps.activeMatch;
   const cost = entryCost("antokiba_rps", previous, now, retry, coins);
   if (previous?.status === "active") return { state, match: previous, cost };
+
+  const requestedStage = opts.stage ?? retry.stage;
+  const stage: MapArenaStage = requestedStage != null ? clampArenaStage(requestedStage, 1) : 1;
+  if (stage > 1 && opts.facts) {
+    const stageView = buildArenaStageViews("antokiba_rps", state, opts.facts)[stage - 1];
+    if (!stageView?.unlocked) {
+      mapError("MAP_STAGE_LOCKED", stageView?.unlockReason || "该难度赛事尚未解锁。");
+    }
+  }
+  const spec = ANTOKIBA_RPS_STAGES[stage - 1];
   const match: RpsTournamentMatch = {
     status: "active",
+    stage,
     round: 1,
-    totalRounds: RPS_TOTAL_ROUNDS,
+    totalRounds: spec.totalRounds,
     drawsInRound: 0,
     lastPlayerHand: null,
     history: [],
@@ -1329,8 +1651,16 @@ export function playAntokibaRpsRound(
   {
     now = Date.now(),
     random = Math.random,
+    hasGoldenScales = false,
     hasInsightBuff = false,
-  }: { now?: number; random?: () => number; hasInsightBuff?: boolean } = {},
+    facts = null,
+  }: {
+    now?: number;
+    random?: () => number;
+    hasGoldenScales?: boolean;
+    hasInsightBuff?: boolean;
+    facts?: MapArenaFactsInput | null;
+  } = {},
 ): RpsPlayResolution {
   if (!isRpsHand(playerHand)) {
     throw new Error("无效的猜拳手势");
@@ -1338,8 +1668,8 @@ export function playAntokibaRpsRound(
   const state = requireDiscoveredSite(raw, "antokiba_rps");
   const match = state.rps.activeMatch;
   if (match?.status !== "active") mapError("MAP_MATCH_INACTIVE", "请先从地图开始一场挑战。");
-  const opp = getOpponentForRound(match.round);
-  const opponentHand = pickOpponentRpsHand(match, random, { hasInsightBuff });
+  const opp = getOpponentForRound(match.round, match.totalRounds);
+  const opponentHand = pickOpponentRpsHand(match, random, { hasGoldenScales, hasInsightBuff });
   const result = compareRpsHands(playerHand, opponentHand);
   const reaction =
     result === "draw"
@@ -1384,21 +1714,38 @@ export function playAntokibaRpsRound(
       tournamentEnded = true;
       wonTournament = true;
 
+      const stage = clampArenaStage(match.stage, inferRpsStageFromTotalRounds(match.totalRounds));
+      const stageSpec = ANTOKIBA_RPS_STAGES[stage - 1];
+      const prevCleared = effectiveArenaClearedStage("antokiba_rps", state, facts);
       const firstTimeChampion = !state.achievements.includes(ANTOKIBA_RPS_ACHIEVEMENT_ID);
-      if (firstTimeChampion) {
-        state.achievements.push(ANTOKIBA_RPS_ACHIEVEMENT_ID);
-        // Unique 1-of-1 Map-Exclusive 3-Layer Animated Stereo Full-Art: #083 Sword of Truth!
+      if (firstTimeChampion) state.achievements.push(ANTOKIBA_RPS_ACHIEVEMENT_ID);
+      if (stage > state.rps.clearedStage) state.rps.clearedStage = stage;
+
+      const alreadyHadTier =
+        prevCleared >= stage ||
+        (stage === 1 && Array.isArray(facts?.catalogUnlocked) && facts!.catalogUnlocked!.includes(ANTOKIBA_CANON_PRIZE_CARD_ID)) ||
+        (stage === 2 && Array.isArray(facts?.catalogAltUnlocked) && facts!.catalogAltUnlocked!.includes(ANTOKIBA_CANON_PRIZE_CARD_ID)) ||
+        (stage === 3 && Array.isArray(facts?.catalogStereoUnlocked) && facts!.catalogStereoUnlocked!.includes(ANTOKIBA_STEREO_PRIZE_CARD_ID));
+
+      const firstClearForStage = !alreadyHadTier;
+      if (firstClearForStage) {
         reward = {
-          firstTimeChampion: true,
-          achievementId: ANTOKIBA_RPS_ACHIEVEMENT_ID,
+          firstTimeChampion,
+          firstClearForStage: true,
+          stage,
+          rewardVariant: stageSpec.rewardVariant,
+          achievementId: firstTimeChampion ? ANTOKIBA_RPS_ACHIEVEMENT_ID : null,
           canonCardId: ANTOKIBA_CANON_PRIZE_CARD_ID,
-          canonCardVariant: "alt",
-          stereoCardId: ANTOKIBA_STEREO_PRIZE_CARD_ID,
+          canonCardVariant: stage === 1 ? "normal" : "alt",
+          stereoCardId: stage === 3 ? ANTOKIBA_STEREO_PRIZE_CARD_ID : null,
           coins: 0,
         };
       } else {
         reward = {
           firstTimeChampion: false,
+          firstClearForStage: false,
+          stage,
+          rewardVariant: null,
           achievementId: null,
           canonCardId: null,
           canonCardVariant: null,
@@ -1435,18 +1782,45 @@ function pickQuizQuestionIds(random: () => number, count = LIMEIRO_QUIZ_ROUNDS):
 export function startMapMinigameMatch(
   raw: unknown,
   siteId: Exclude<MapMinigameSiteId, "antokiba_rps">,
-  { now = Date.now(), random = Math.random, retry = {}, coins = 0 }: {
-    now?: number; random?: () => number; retry?: MapRetryRequest; coins?: number;
+  {
+    now = Date.now(),
+    random = Math.random,
+    retry = {},
+    coins = 0,
+    stage: explicitStage,
+    facts = null,
+  }: {
+    now?: number;
+    random?: () => number;
+    retry?: MapRetryRequest & { stage?: MapArenaStage };
+    coins?: number;
+    stage?: MapArenaStage;
+    facts?: MapArenaFactsInput | null;
   } = {},
 ): { state: IslandMapState; match: GenericMinigameMatch; cost: number } {
   const state = requireDiscoveredSite(raw, siteId);
-  const prev = state.minigames[siteId] || { wins: 0, plays: 0, activeMatch: null };
+  const prev = state.minigames[siteId] || { wins: 0, plays: 0, clearedStage: 0 as const, activeMatch: null };
   const cost = entryCost(siteId, prev.activeMatch, now, retry, coins);
   if (prev.activeMatch?.status === "active") return { state, match: prev.activeMatch, cost };
-  const totalRounds = siteId === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3;
+
+  let stage: MapArenaStage = 1;
+  let totalRounds = siteId === "limeiro_quiz" ? LIMEIRO_QUIZ_ROUNDS : 3;
+  if (siteId === "soufrabi_dodgeball") {
+    const requested = explicitStage ?? retry.stage;
+    stage = requested != null ? clampArenaStage(requested, 1) : 1;
+    if (stage > 1 && facts) {
+      const stageView = buildArenaStageViews("soufrabi_dodgeball", state, facts)[stage - 1];
+      if (!stageView?.unlocked) {
+        mapError("MAP_STAGE_LOCKED", stageView?.unlockReason || "该难度球赛尚未解锁。");
+      }
+    }
+    totalRounds = SOUFRABI_DODGEBALL_STAGES[stage - 1].totalRounds;
+  }
+
   const match: GenericMinigameMatch = {
     siteId,
     status: "active",
+    stage,
     round: 1,
     totalRounds,
     shieldAvailable: siteId === "dorias_casino",
@@ -1459,6 +1833,7 @@ export function startMapMinigameMatch(
   state.minigames[siteId] = {
     wins: prev.wins,
     plays: prev.plays + 1,
+    clearedStage: prev.clearedStage ?? 0,
     activeMatch: match,
   };
   return { state, match, cost };
@@ -1481,7 +1856,13 @@ export function playMapMinigameStep(
     now = Date.now(),
     random = Math.random,
     ownedAltIds = new Set<string>(),
-  }: { now?: number; random?: () => number; ownedAltIds?: Set<string> } = {},
+    facts = null,
+  }: {
+    now?: number;
+    random?: () => number;
+    ownedAltIds?: Set<string>;
+    facts?: MapArenaFactsInput | null;
+  } = {},
 ): GenericMinigameResolution {
   const state = requireDiscoveredSite(raw, siteId);
   const rec = state.minigames[siteId];
@@ -1531,7 +1912,7 @@ export function playMapMinigameStep(
       throw new Error("请选择掷骰方式");
     }
     const r = Math.min(0.999999, Math.max(0, Number(random()) || 0));
-    const face = Math.floor(r * 20) + 1; // 1..19 Great Luck, 20 Great Curse (or slightly higher tension on bold!)
+    const face = Math.floor(r * 20) + 1;
     const isCurse = face === 20;
     const stageLabel = `第 ${match.round} 掷`;
     const choiceLabel = useShield ? "携护符掷骰" : "纯胆识掷骰";
@@ -1604,12 +1985,51 @@ export function playMapMinigameStep(
 
     const achId = site.achievementId!;
     const firstTimeChampion = !state.achievements.includes(achId);
-    if (firstTimeChampion) {
-      state.achievements.push(achId);
+    if (firstTimeChampion) state.achievements.push(achId);
+
+    if (siteId === "soufrabi_dodgeball") {
+      const stage = clampArenaStage(match.stage, inferDodgeballStageFromTotalRounds(match.totalRounds));
+      const stageSpec = SOUFRABI_DODGEBALL_STAGES[stage - 1];
+      const cardId = site.rewardCardId!;
+      const prevCleared = effectiveArenaClearedStage("soufrabi_dodgeball", state, facts);
+      if (stage > (rec.clearedStage ?? 0)) rec.clearedStage = stage;
+      const alreadyHadTier =
+        prevCleared >= stage ||
+        (stage === 1 && Array.isArray(facts?.catalogUnlocked) && facts!.catalogUnlocked!.includes(cardId)) ||
+        (stage === 2 && Array.isArray(facts?.catalogAltUnlocked) && facts!.catalogAltUnlocked!.includes(cardId)) ||
+        (stage === 3 && Array.isArray(facts?.catalogStereoUnlocked) && facts!.catalogStereoUnlocked!.includes(cardId));
+
+      if (!alreadyHadTier) {
+        reward = {
+          firstTimeChampion,
+          firstClearForStage: true,
+          stage,
+          rewardVariant: stageSpec.rewardVariant,
+          achievementId: firstTimeChampion ? achId : null,
+          canonCardId: cardId,
+          canonCardVariant: stage === 1 ? "normal" : "alt",
+          stereoCardId: stage === 3 ? cardId : null,
+          coins: 0,
+        };
+      } else {
+        reward = {
+          firstTimeChampion: false,
+          firstClearForStage: false,
+          stage,
+          rewardVariant: null,
+          achievementId: null,
+          canonCardId: null,
+          canonCardVariant: null,
+          stereoCardId: null,
+          coins: ANTOKIBA_REPEAT_WIN_COINS,
+        };
+      }
+    } else if (firstTimeChampion) {
       const cardId = site.rewardCardId!;
       const alreadyHasAlt = !site.rewardStereo && ownedAltIds.has(cardId);
       reward = {
         firstTimeChampion: true,
+        firstClearForStage: true,
         achievementId: achId,
         canonCardId: cardId,
         canonCardVariant: "alt",
@@ -1620,6 +2040,7 @@ export function playMapMinigameStep(
     } else {
       reward = {
         firstTimeChampion: false,
+        firstClearForStage: false,
         achievementId: null,
         canonCardId: null,
         canonCardVariant: null,
@@ -1641,6 +2062,9 @@ export interface IslandMapSiteView extends IslandMapSiteSpec {
   discovered: boolean;
   completed: boolean;
   wins: number;
+  clearedStage?: 0 | 1 | 2 | 3;
+  recommendedStage?: MapArenaStage;
+  stages?: MapArenaStageView[];
   activeMatch: RpsTournamentMatch | GenericMinigameMatch | null;
 }
 
@@ -1654,23 +2078,51 @@ export interface IslandMapView {
   rps: IslandMapRpsStats & {
     championEarned: boolean;
     currentOpponent: RpsOpponentSpec;
+    hasGoldenScales: boolean;
     hasInsightBuff: boolean;
+    stages: MapArenaStageView[];
+    recommendedStage: MapArenaStage;
   };
   minigames: IslandMapState["minigames"];
   hasTruthSword: boolean;
+  hasGoldenScales: boolean;
   hasInsightBuff: boolean;
 }
 
 export function buildIslandMapView(
   raw: unknown,
-  { ownedCardIds = new Set<string>() }: { ownedCardIds?: Set<string> } = {},
+  {
+    ownedCardIds = new Set<string>(),
+    activeDeck = null,
+    facts = null,
+  }: {
+    ownedCardIds?: Set<string>;
+    activeDeck?: readonly string[] | ReadonlySet<string> | null;
+    facts?: MapArenaFactsInput | null;
+  } = {},
 ): IslandMapView {
   const state = normalizeIslandMapState(raw);
   const earnedSet = new Set(state.achievements);
   const unlockedSet = new Set(state.unlockedSites);
-  const activeRound = state.rps.activeMatch?.status === "active" ? state.rps.activeMatch.round : 1;
-  const hasInsightBuff = ownedCardIds.has("1015") || ownedCardIds.has("011");
-  const hasTruthSword = ownedCardIds.has("083");
+  const activeRps = state.rps.activeMatch;
+  const activeRound = activeRps?.status === "active" ? activeRps.round : 1;
+  const activeTotalRounds = activeRps?.status === "active" ? activeRps.totalRounds : ANTOKIBA_RPS_STAGES[0].totalRounds;
+  const activeSet =
+    activeDeck instanceof Set
+      ? activeDeck
+      : Array.isArray(activeDeck)
+        ? new Set(activeDeck.map(String))
+        : null;
+  // Golden Scales (011) activates ONLY when actively carried in the Book! active deck.
+  const hasGoldenScales = Boolean(activeSet && activeSet.has(RPS_SCALES_CARD_ID) && ownedCardIds.has(RPS_SCALES_CARD_ID));
+  const hasTruthSword = ownedCardIds.has(ANTOKIBA_CANON_PRIZE_CARD_ID);
+
+  const rpsStages = buildArenaStageViews("antokiba_rps", state, facts);
+  const rpsRecommended = recommendedArenaStage("antokiba_rps", state, facts);
+  const rpsEffectiveCleared = effectiveArenaClearedStage("antokiba_rps", state, facts);
+  const dodgeballStages = buildArenaStageViews("soufrabi_dodgeball", state, facts);
+  const dodgeballRecommended = recommendedArenaStage("soufrabi_dodgeball", state, facts);
+  const dodgeballEffectiveCleared = effectiveArenaClearedStage("soufrabi_dodgeball", state, facts);
 
   const sites: IslandMapSiteView[] = ISLAND_MAP_SITES.map((s) => {
     const discovered = s.unlockEventId ? unlockedSet.has(s.id) : state.unlocked;
@@ -1687,11 +2139,18 @@ export function buildIslandMapView(
         : isGenericMinigameSiteId(s.id)
           ? state.minigames[s.id]?.activeMatch || null
           : null;
+    const stageExtras =
+      s.id === "antokiba_rps"
+        ? { clearedStage: rpsEffectiveCleared, recommendedStage: rpsRecommended, stages: rpsStages }
+        : s.id === "soufrabi_dodgeball"
+          ? { clearedStage: dodgeballEffectiveCleared, recommendedStage: dodgeballRecommended, stages: dodgeballStages }
+          : {};
     return {
       ...s,
       discovered,
       completed,
       wins,
+      ...stageExtras,
       activeMatch,
     };
   });
@@ -1710,12 +2169,17 @@ export function buildIslandMapView(
     })),
     rps: {
       ...state.rps,
+      clearedStage: rpsEffectiveCleared,
       championEarned: earnedSet.has(ANTOKIBA_RPS_ACHIEVEMENT_ID),
-      currentOpponent: getOpponentForRound(activeRound),
-      hasInsightBuff,
+      currentOpponent: getOpponentForRound(activeRound, activeTotalRounds),
+      hasGoldenScales,
+      hasInsightBuff: hasGoldenScales,
+      stages: rpsStages,
+      recommendedStage: rpsRecommended,
     },
     minigames: state.minigames,
     hasTruthSword,
-    hasInsightBuff,
+    hasGoldenScales,
+    hasInsightBuff: hasGoldenScales,
   };
 }

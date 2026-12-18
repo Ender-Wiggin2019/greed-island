@@ -13,12 +13,12 @@ const full = packConfigs().find(p => p.id === "full_art");
 const now = 1_800_000_000_000;
 const initial = { "022|normal": 1 };
 const base = { catalog, catalogById, now, collection: initial, coins: 1480, luck: 0, random: () => 0.4 };
-const stereoPackAssets = [...PARALLAX_CARD_BY_ID.values()].filter(asset => !asset.mapExclusive);
+const stereoPackAssets = [...PARALLAX_CARD_BY_ID.values()].filter(
+  asset => !asset.mapExclusive && !RESERVED_EVENT_CARD_IDS.has(asset.cardId),
+);
 const stereoCatalogIds = new Set(stereoPackAssets.map(asset => asset.cardId));
 const stereoCatalogCards = catalog.filter(card => stereoCatalogIds.has(card.id));
-const reservedStereoIds = stereoCatalogCards
-  .filter(card => RESERVED_EVENT_CARD_IDS.has(card.id))
-  .map(card => card.id);
+const reservedStereoIds = [...RESERVED_EVENT_CARD_IDS].filter(id => PARALLAX_CARD_BY_ID.has(id));
 const allowedStereoTypes = new Set(["slot", "spell", "item"]);
 const ids = eligibleCards(catalog, pack).map(c => c.id);
 
@@ -48,17 +48,17 @@ test("the stereo pack registry and pool cover every registered pack stereo card 
   assert.ok(eligible.every(card => allowedStereoTypes.has(card.type)));
 });
 
-test("every reserved S/SS stereo card stays event-gated until its original is recorded", () => {
+test("every reserved event card stays permanently excluded from stereo_art pack even after its original is recorded", () => {
   const withoutOriginals = new Set(eligibleCards(catalog, pack).map(card => card.id));
   for (const id of reservedStereoIds) {
-    assert.equal(withoutOriginals.has(id), false, `${id} must remain gated before event discovery`);
+    assert.equal(withoutOriginals.has(id), false, `${id} must never appear in stereo_art pack`);
   }
 
   const withOriginals = new Set(
     eligibleCards(catalog, pack, { recordedCardIds: reservedStereoIds }).map(card => card.id),
   );
   for (const id of reservedStereoIds) {
-    assert.equal(withOriginals.has(id), true, `${id} must join after event discovery`);
+    assert.equal(withOriginals.has(id), false, `${id} stereo finish is exclusive to its secret landmark trial / map game`);
   }
 });
 
@@ -82,7 +82,7 @@ test("only the dedicated pack grants a layered finish, even at 100% ordinary alt
   assert.ok(ids.includes("012"));
   assert.ok(!ids.includes("017"));
   const eligible = eligibleCards(catalog, pack, { recordedCardIds: ["017"] });
-  assert.ok(eligible.some(c => c.id === "017"));
+  assert.equal(eligible.some(c => c.id === "017"), false, "event-exclusive 017 stereo stays outside stereo_art pack");
   assert.ok(eligible.every(c => PARALLAX_CARD_BY_ID.has(c.id) && (c.type === "slot" || ["S", "SS"].includes(c.rank))));
   assert.ok(eligible.every(c => allowedStereoTypes.has(c.type)));
   for (const type of allowedStereoTypes) {
@@ -108,7 +108,7 @@ test("only the dedicated pack grants a layered finish, even at 100% ordinary alt
   assert.deepEqual(state.catalogStereoUnlocked, []);
 });
 
-test("the complete stereo pool opens each card once, then requires event discovery", () => {
+test("the complete stereo pool opens each pack-eligible stereo card once, never dropping reserved event cards", () => {
   let collection = initial;
   let state = prepare({ catalogAltUnlocked: [...ids] });
   const seen = new Set();
@@ -130,22 +130,10 @@ test("the complete stereo pool opens each card once, then requires event discove
   assert.throws(() => open(state, { collection }), { code: "STEREO_ART_EXHAUSTED" });
   assert.deepEqual(state, before);
 
+  // Even after owning all reserved normal cards, stereo_art remains exhausted because
+  // their stereo finishes are strictly exclusive to Stage 3 landmark trials / map games!
   state.catalogUnlocked.push(...reservedStereoIds);
   state = prepare(state, collection);
-  const remainingEvents = new Set(reservedStereoIds);
-  while (remainingEvents.size > 0) {
-    const result = open(state, { collection });
-    const [draw] = result.draws;
-    assert.equal(draw.stereo, true);
-    assert.equal(draw.variant, "alt");
-    assert.ok(remainingEvents.has(draw.id), `unexpected or repeated event stereo card ${draw.id}`);
-    remainingEvents.delete(draw.id);
-    assert.ok(!seen.has(draw.id));
-    seen.add(draw.id);
-    collection = applyCollectionDelta(collection, result.collectionDelta);
-    state = prepare(state, collection);
-  }
-  assert.deepEqual(seen, stereoCatalogIds);
   assert.throws(() => open(state, { collection }), { code: "STEREO_ART_EXHAUSTED" });
 });
 

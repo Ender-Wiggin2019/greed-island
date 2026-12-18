@@ -1970,3 +1970,197 @@ export function HeavenRushGlyph({ size = 18 }) {
     </GlyphSvg>
   );
 }
+
+/** Bespoke geometric emblem for the 15-card Designated Card Field Log & each of the 13 interactive trials. */
+export function DesignatedTrialGlyph({ kind = "codex", size = 20, className = "" }) {
+  switch (kind) {
+    case "gold_dust":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M12 3.5 14 8.5 19 10.5 14 12.5 12 17.5 10 12.5 5 10.5 10 8.5Z" fill="currentColor" fillOpacity="0.22" />
+          <path d="M5 17.5c2 1.4 4.4 2 7 2s5-.6 7-2" strokeWidth="1.5" />
+          <circle cx="18.5" cy="5.5" r="1.3" fill="currentColor" stroke="none" />
+          <circle cx="5.5" cy="5.8" r="1" fill="currentColor" stroke="none" />
+        </GlyphSvg>
+      );
+    case "zetsu_stalk":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <ellipse cx="12" cy="14" rx="5.2" ry="6.2" fill="currentColor" fillOpacity="0.2" />
+          <path d="M12 8.2V20" strokeWidth="1.3" />
+          <path d="M9.5 8.2C7.4 6.4 6.6 4.4 7.8 3.2M14.5 8.2c2.1-1.8 2.9-3.8 1.7-5" strokeWidth="1.7" />
+          <path d="M7 12.2 4.2 10.8M17 12.2l2.8-1.4M6.8 15.8 4 16.8M17.2 15.8l2.8 1" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    case "moth_catch":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M12 9.5C9.2 5.4 4.2 5.2 3.8 9.2c-.3 2.8 2.4 4.2 5.4 3.4-2.2 1.6-2.4 5.2.6 5.8 1.4.3 2.2-1.2 2.2-2.8" fill="currentColor" fillOpacity="0.2" />
+          <path d="M12 9.5c2.8-4.1 7.8-4.3 8.2-.3.3 2.8-2.4 4.2-5.4 3.4 2.2 1.6 2.4 5.2-.6 5.8-1.4.3-2.2-1.2-2.2-2.8" fill="currentColor" fillOpacity="0.2" />
+          <path d="M12 7v11M10.4 5 12 7l1.6-2" strokeWidth="1.5" />
+        </GlyphSvg>
+      );
+    case "prism_align":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <polygon points="12,3.5 20,18.5 4,18.5" fill="currentColor" fillOpacity="0.2" />
+          <path d="M2.5 11.5 9.2 12.2M15.6 11.4 21.5 9.2M16.2 13.2 21.5 13.8M15.4 14.9 21 17.6" strokeWidth="1.35" />
+        </GlyphSvg>
+      );
+    case "pond_reel":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M4.5 12.5c2.6-3.4 7.8-3.8 11.5-.8l3.5-2.6v5.8l-3.5-2.4c-3.7 3-8.9 2.6-11.5-.8Z" fill="currentColor" fillOpacity="0.22" />
+          <circle cx="8.6" cy="11.6" r="0.9" fill="currentColor" stroke="none" />
+          <path d="M3.5 18.2c2.2-1.2 4.3-1.2 6.5 0s4.3 1.2 6.5 0 3.2-.8 4.2-.2" strokeWidth="1.3" />
+        </GlyphSvg>
+      );
+    case "mimic_spot":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M6.5 10.5 5 5.2l4.4 2.4h5.2L19 5.2l-1.5 5.3a6 6 0 0 1-11 0Z" fill="currentColor" fillOpacity="0.2" />
+          <path d="M6.5 11.2c0 4.4 2.4 7.8 5.5 7.8s5.5-3.4 5.5-7.8" />
+          <circle cx="9.6" cy="12.2" r="1" fill="currentColor" stroke="none" />
+          <circle cx="14.4" cy="12.2" r="1" fill="currentColor" stroke="none" />
+          <path d="M10.5 15.2q1.5 1.2 3 0" strokeWidth="1.3" />
+        </GlyphSvg>
+      );
+    case "nursery_rush":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <circle cx="7.4" cy="7.2" r="2.6" fill="currentColor" fillOpacity="0.28" />
+          <circle cx="16.6" cy="7.2" r="2.6" fill="currentColor" fillOpacity="0.28" />
+          <circle cx="12" cy="13.2" r="6.2" fill="currentColor" fillOpacity="0.16" />
+          <ellipse cx="9.6" cy="12.6" rx="1.4" ry="1.8" fill="currentColor" stroke="none" />
+          <ellipse cx="14.4" cy="12.6" rx="1.4" ry="1.8" fill="currentColor" stroke="none" />
+          <path d="M10.8 15.6q1.2 1 2.4 0" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    case "postcard_memory":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <rect x="3.2" y="5.5" width="17.6" height="13" rx="2" fill="currentColor" fillOpacity="0.16" />
+          <path d="M4.2 6.8 12 12.6l7.8-5.8" />
+          <circle cx="16.4" cy="14.2" r="2.1" fill="currentColor" fillOpacity="0.3" />
+        </GlyphSvg>
+      );
+    case "cave_path":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M4 19.5V12a8 8 0 0 1 16 0v7.5Z" fill="currentColor" fillOpacity="0.16" />
+          <path d="M8.5 19.5V13a3.5 3.5 0 0 1 7 0v6.5" />
+          <path d="M12 6.5v2.4M10.6 7.7h2.8" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    case "gem_loupe":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <polygon points="12,3.2 19,9.5 12,20.8 5,9.5" fill="currentColor" fillOpacity="0.22" />
+          <path d="M5 9.5h14M12 3.2 9.2 9.5 12 20.8 14.8 9.5 12 3.2" strokeWidth="1.25" />
+        </GlyphSvg>
+      );
+    case "manor_parry":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M12 3.4 19 6.6v5.2c0 4.6-3 7.6-7 9-4-1.4-7-4.4-7-9V6.6Z" fill="currentColor" fillOpacity="0.2" />
+          <path d="M9.2 12.2 11.4 14.4 15.2 9.8" strokeWidth="1.8" />
+        </GlyphSvg>
+      );
+    case "genie_audit":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M5.5 15.5c0-2.6 2.8-4.5 6.5-4.5s6.5 1.9 6.5 4.5-2.8 4-6.5 4-6.5-1.4-6.5-4Z" fill="currentColor" fillOpacity="0.22" />
+          <path d="M18.2 14.2 21 12.2M6 14.5c-1.8-.3-2.5-1.8-1.5-3.1" />
+          <path d="M12 11c0-2.4 2.2-3 2.2-5 0-1.3-1-2.2-2.2-2.2S9.8 4.7 9.8 6" strokeWidth="1.5" />
+        </GlyphSvg>
+      );
+    case "angel_breath":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M12 18.5C9.5 14.8 4.4 13.8 3.6 8.4c3.4.4 6.2 2 8.4 4.8 2.2-2.8 5-4.4 8.4-4.8-.8 5.4-5.9 6.4-8.4 10.1Z" fill="currentColor" fillOpacity="0.22" />
+          <circle cx="12" cy="6.2" r="2.4" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    default:
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M5 4.5h11a2.5 2.5 0 0 1 2.5 2.5v12.5H7.5A2.5 2.5 0 0 0 5 22V4.5Z" fill="currentColor" fillOpacity="0.18" />
+          <path d="M12 8.4 13.2 11 16 12.2 13.2 13.4 12 16 10.8 13.4 8 12.2 10.8 11Z" fill="currentColor" stroke="none" />
+        </GlyphSvg>
+      );
+  }
+}
+
+/** Small in-game station/seal props for the interactive trial mini-games (zero emojis). */
+export function TrialPropGlyph({ kind = "milk", size = 20, className = "" }) {
+  switch (kind) {
+    case "milk":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M9.5 4h5v2.4l1.8 2.4V18a2 2 0 0 1-2 2H9.7a2 2 0 0 1-2-2V8.8l1.8-2.4Z" fill="currentColor" fillOpacity="0.2" />
+          <path d="M10.8 2.5h2.4M8.5 12h7" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    case "laundry":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M7 5.5 4 8.5l2.5 2 1.5-1V19h8V9.5l1.5 1 2.5-2-3-3h-2.4a2.6 2.6 0 0 1-5.2 0Z" fill="currentColor" fillOpacity="0.2" />
+        </GlyphSvg>
+      );
+    case "porridge":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M4.5 12.5h15a6.5 6.5 0 0 1-6.5 6.5h-2a6.5 6.5 0 0 1-6.5-6.5Z" fill="currentColor" fillOpacity="0.22" />
+          <path d="M9 9.5c0-1.4 1-2 1-3.2M12.5 9.5c0-1.4 1-2 1-3.2M16 9.5c0-1.4 1-2 1-3.2" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    case "moon":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M15.8 4.8a7.4 7.4 0 1 0 3.4 13.8A6.2 6.2 0 0 1 15.8 4.8Z" fill="currentColor" fillOpacity="0.24" />
+        </GlyphSvg>
+      );
+    case "sail":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M12 4.2 18.2 14H12Z" fill="currentColor" fillOpacity="0.24" />
+          <path d="M12 6.5 6.8 14H12" />
+          <path d="M4.5 16.5h15l-2 3h-11Z" fill="currentColor" fillOpacity="0.18" />
+        </GlyphSvg>
+      );
+    case "leaf":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M18.8 5.2C11.2 5.2 6.2 9.4 5.5 17.5c8.1-.7 13.3-5.7 13.3-12.3Z" fill="currentColor" fillOpacity="0.22" />
+          <path d="M5.5 17.5 14 10" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    case "watch":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <circle cx="12" cy="13.2" r="6.8" fill="currentColor" fillOpacity="0.18" />
+          <path d="M12 9.5v4l2.8 1.6M9.8 3.6h4.4M12 3.6v2.8" strokeWidth="1.5" />
+        </GlyphSvg>
+      );
+    case "assassin":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M19 5 9.2 14.8l-2.6-2.6L16.4 2.4Z" fill="currentColor" fillOpacity="0.26" />
+          <path d="M8.5 15.5 4.8 19.2M6.2 12.8l5 5" strokeWidth="1.7" />
+        </GlyphSvg>
+      );
+    case "servant":
+      return (
+        <GlyphSvg size={size} className={className}>
+          <path d="M7.5 8.5h9v7.5a3.5 3.5 0 0 1-3.5 3.5h-2a3.5 3.5 0 0 1-3.5-3.5Z" fill="currentColor" fillOpacity="0.2" />
+          <path d="M9.5 5.2h5M12 5.2v3.3M5 12h2.5M16.5 12H19" strokeWidth="1.4" />
+        </GlyphSvg>
+      );
+    default:
+      return (
+        <GlyphSvg size={size} className={className}>
+          <circle cx="12" cy="12" r="7" fill="currentColor" fillOpacity="0.2" />
+        </GlyphSvg>
+      );
+  }
+}

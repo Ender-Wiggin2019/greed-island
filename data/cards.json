@@ -3563,13 +3563,13 @@
     "gameRank": "SS",
     "limit": 150,
     "officialLimit": 150,
-    "description": "一种特殊兑换券；当一张「大天使的气息」可用时，会自动变成该卡。",
+    "description": "一张泛着翡翠微光的特殊兑换券。传闻接连使用多张，或许会带来天使的气息……",
     "officialDescription": "一种特殊兑换券；当一张「大天使的气息」可用时，会自动变成该卡。",
-    "gameDescription": "一种特殊兑换券；当一张「大天使的气息」可用时，会自动变成该卡。",
+    "gameDescription": "一张泛着翡翠微光的特殊兑换券。传闻接连使用多张，或许会带来天使的气息……",
     "provenance": {
       "number": "official",
       "rankLimit": "official",
-      "description": "official"
+      "description": "game_enriched"
     },
     "source": "https://hunterxhunter.fandom.com/wiki/Voucher_(G.I_card)",
     "referenceImage": "references/cards/102.webp",

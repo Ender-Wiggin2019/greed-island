@@ -1,9 +1,35 @@
 {
   "name": "greed-island-hxh",
-  "compatibility_date": "2025-12-01",
+  "main": "./dist/telemetry-worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
   "assets": {
     "directory": "./dist/client",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/t/*",
+      "/api/ops/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "TELEMETRY_DB",
+      "database_name": "greed-island-telemetry-db",
+      "database_id": "11e2cfa1-19d5-49f5-bab3-cfd90a2fa423"
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "17 3 * * *"
+    ]
   },
   "routes": [
     {

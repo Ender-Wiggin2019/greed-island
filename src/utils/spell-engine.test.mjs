@@ -805,7 +805,8 @@ test("27 events: 15 reserved stories (one per reserved card) + 12 others, 1-3 no
   const reserved = EVENT_IDS.filter((id) => EVENTS[id].kind === "reserved");
   assert.equal(reserved.length, 15);
   assert.deepEqual(new Set(reserved.map((id) => EVENTS[id].cardId)), new Set(RESERVED.map((c) => c.id)));
-  assert.equal(RESERVED_CARD_IDS.size, 15);
+  assert.equal(RESERVED_CARD_IDS.size, 16);
+  assert.ok(RESERVED_CARD_IDS.has("083"), "083 Sword of Truth is also reserved");
   for (const id of EVENT_IDS) {
     const ev = EVENTS[id];
     assert.ok(ev.nodes.length >= 1 && ev.nodes.length <= 3, `${id} nodes`);

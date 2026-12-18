@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Crown, Heart, Play, Shield, Sparkles, Wind, X, Zap } from "lucide-react";
-import { getMapSiteSpec } from "../domain/island-map.ts";
+import { Check, Crown, Heart, Lock, Play, Shield, Sparkles, Wind, X, Zap } from "lucide-react";
+import {
+  SOUFRABI_DODGEBALL_STAGES,
+  getMapArenaStageSpec,
+  getMapSiteSpec,
+} from "../domain/island-map.ts";
 import { displayURL } from "../game";
 import { prefersReducedMotion } from "../utils/coin-fx";
 import { getParallaxCardAsset } from "../utils/parallax-cards.ts";
@@ -48,16 +52,57 @@ const PLAYER_DRAW_R = 17;
 const PLAYER_HURT_R = 11.5; // forgiving bullet-hell inner hurtbox
 const PLAYER_GRAZE_R = 32;
 const PLAYER_CATCH_R = 30;
-const MAX_PLAYER_HP = 3;
-const TOTAL_WAVES = 3;
-const DASH_COOLDOWN = 0.9;
 const DASH_DURATION = 0.2;
 
-const WAVE_META = [
-  { wave: 1, title: "第一波 · 炮弹直球", ballsBeforeCounter: 3, baseSpeed: 285, volleyGap: 1.05 },
-  { wave: 2, title: "第二波 · 恶魔折返曲球", ballsBeforeCounter: 4, baseSpeed: 315, volleyGap: 0.95 },
-  { wave: 3, title: "决胜波 · 合体双球扣杀", ballsBeforeCounter: 4, baseSpeed: 342, volleyGap: 0.88 },
-];
+const STAGE_ARENA_CONFIG = {
+  1: {
+    stage: 1,
+    totalWaves: 3,
+    maxHp: 3,
+    dashCooldown: 0.85,
+    telegraphScale: 1,
+    patrolBonus: 0,
+    waves: [
+      { wave: 1, title: "第一波 · 炮弹直球", ballsBeforeCounter: 3, baseSpeed: 268, volleyGap: 1.06 },
+      { wave: 2, title: "第二波 · 恶魔折返曲球", ballsBeforeCounter: 4, baseSpeed: 298, volleyGap: 0.96 },
+      { wave: 3, title: "决胜波 · 合体双球扣杀", ballsBeforeCounter: 4, baseSpeed: 324, volleyGap: 0.88 },
+    ],
+  },
+  2: {
+    stage: 2,
+    totalWaves: 4,
+    maxHp: 3,
+    dashCooldown: 0.8,
+    telegraphScale: 0.9,
+    patrolBonus: 18,
+    waves: [
+      { wave: 1, title: "第一波 · 高速炮弹直球", ballsBeforeCounter: 3, baseSpeed: 305, volleyGap: 0.95 },
+      { wave: 2, title: "第二波 · 恶魔折返连袭", ballsBeforeCounter: 4, baseSpeed: 335, volleyGap: 0.86 },
+      { wave: 3, title: "第三波 · 扇形双球封锁", ballsBeforeCounter: 4, baseSpeed: 362, volleyGap: 0.8 },
+      { wave: 4, title: "决胜波 · 双翼交叉绝杀", ballsBeforeCounter: 5, baseSpeed: 386, volleyGap: 0.74 },
+    ],
+  },
+  3: {
+    stage: 3,
+    totalWaves: 5,
+    maxHp: 2,
+    dashCooldown: 0.74,
+    telegraphScale: 0.82,
+    patrolBonus: 36,
+    waves: [
+      { wave: 1, title: "第一波 · 极速炮弹直球", ballsBeforeCounter: 3, baseSpeed: 336, volleyGap: 0.88 },
+      { wave: 2, title: "第二波 · 双翼恶魔折返", ballsBeforeCounter: 4, baseSpeed: 364, volleyGap: 0.8 },
+      { wave: 3, title: "第三波 · 三叉裂空封锁", ballsBeforeCounter: 4, baseSpeed: 388, volleyGap: 0.75 },
+      { wave: 4, title: "第四波 · 双翼交叉轰炸", ballsBeforeCounter: 5, baseSpeed: 408, volleyGap: 0.7 },
+      { wave: 5, title: "终极波 · 十四恶魔合体扣杀", ballsBeforeCounter: 5, baseSpeed: 426, volleyGap: 0.65 },
+    ],
+  },
+};
+
+function getStageArenaCfg(stage) {
+  const s = Number(stage) >= 3 ? 3 : Number(stage) === 2 ? 2 : 1;
+  return STAGE_ARENA_CONFIG[s];
+}
 
 function clamp(v, lo, hi) {
   return Math.max(lo, Math.min(hi, v));
@@ -70,12 +115,18 @@ function anchorPointOf(el) {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 }
 
-function createInitialSim(startWave = 1) {
+function createInitialSim(stage = 1, startWave = 1) {
+  const sc = getStageArenaCfg(stage);
+  const w = clamp(startWave, 1, sc.totalWaves);
   return {
     running: false,
-    wave: clamp(startWave, 1, TOTAL_WAVES),
-    playerHp: MAX_PLAYER_HP,
-    bossHp: TOTAL_WAVES - clamp(startWave, 1, TOTAL_WAVES) + 1,
+    stage: sc.stage,
+    totalWaves: sc.totalWaves,
+    maxHp: sc.maxHp,
+    dashCooldownMax: sc.dashCooldown,
+    wave: w,
+    playerHp: sc.maxHp,
+    bossHp: sc.totalWaves - w + 1,
     playerX: COURT_W / 2,
     playerVx: 0,
     pointerX: null,
@@ -93,7 +144,7 @@ function createInitialSim(startWave = 1) {
     volleysThrown: 0,
     counterActive: false,
     throwCooldown: 0.7,
-    telegraph: null, // { kind, fromX, fromY, targets: [{vx,vy,endX,endY}], timer, duration, relaySide }
+    telegraph: null, // { kind, fromX, fromY, targets: [{vx,vy,endX,endY,relaySide?}], timer, duration, relaySide }
     balls: [],
     afterimages: [],
     particles: [],
@@ -110,15 +161,17 @@ function createInitialSim(startWave = 1) {
 }
 
 /**
- * Dedicated 60fps Arcade Action Dodgeball Modal for Soufrabi Lighthouse Court.
+ * Dedicated 60fps 3-Stage Arcade Action Dodgeball Modal for Soufrabi Lighthouse Court.
  *
  * @param {{
  *   match: any,
+ *   siteStages?: import("../domain/island-map.ts").MapArenaStageView[] | null,
+ *   recommendedStage?: import("../domain/island-map.ts").MapArenaStage,
  *   byId: ReadonlyMap<string, any> | null,
  *   coins?: number | null,
  *   now?: number,
  *   autoStart?: boolean,
- *   onStart?: (siteId: string, retry?: import("../domain/island-map.ts").MapRetryRequest) => Promise<any>,
+ *   onStart?: (siteId: string, retry?: import("../domain/island-map.ts").MapRetryRequest, stage?: import("../domain/island-map.ts").MapArenaStage) => Promise<any>,
  *   onPlay?: (siteId: string, choice: string, el?: any) => Promise<any>,
  *   onInspectCard?: ((card: any, variant: string) => void) | null,
  *   onClose?: () => void,
@@ -126,6 +179,8 @@ function createInitialSim(startWave = 1) {
  */
 export default function DodgeballArenaModal({
   match: initialMatch,
+  siteStages = null,
+  recommendedStage = 1,
   byId,
   coins = null,
   now,
@@ -136,7 +191,10 @@ export default function DodgeballArenaModal({
   onClose,
 }) {
   const [match, setMatch] = useState(initialMatch || null);
+  const initialStage = Number(initialMatch?.stage) || (Number(initialMatch?.totalRounds) >= 5 ? 3 : Number(initialMatch?.totalRounds) === 4 ? 2 : 1);
+  const initialCfg = getStageArenaCfg(initialStage);
   const initialStatus = initialMatch?.status || "active";
+  const [nextStage, setNextStage] = useState(() => initialStage || recommendedStage || 1);
   const [uiState, setUiState] = useState(() =>
     initialStatus === "champion"
       ? "champion"
@@ -146,24 +204,43 @@ export default function DodgeballArenaModal({
           ? "playing"
           : "ready",
   ); // ready | playing | eliminated | champion
-  const [hud, setHud] = useState(() => ({
-    wave: Math.max(1, Math.min(TOTAL_WAVES, Number(initialMatch?.round) || 1)),
-    playerHp: MAX_PLAYER_HP,
-    bossHp: TOTAL_WAVES - Math.max(1, Math.min(TOTAL_WAVES, Number(initialMatch?.round) || 1)) + 1,
-    grazes: 0,
-    dashReady: true,
-    counterIncoming: false,
-  }));
+  const [hud, setHud] = useState(() => {
+    const startW = clamp(Number(initialMatch?.round) || 1, 1, initialCfg.totalWaves);
+    return {
+      stage: initialCfg.stage,
+      totalWaves: initialCfg.totalWaves,
+      maxHp: initialCfg.maxHp,
+      wave: startW,
+      playerHp: initialCfg.maxHp,
+      bossHp: initialCfg.totalWaves - startW + 1,
+      grazes: 0,
+      dashReady: true,
+      counterIncoming: false,
+    };
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const canvasRef = useRef(null);
   const closeRef = useRef(null);
   const startBtnRef = useRef(null);
-  const simRef = useRef(createInitialSim(Number(initialMatch?.round) || 1));
+  const simRef = useRef(createInitialSim(initialStage, Number(initialMatch?.round) || 1));
   const mountedRef = useRef(true);
   const onPlayRef = useRef(onPlay);
   onPlayRef.current = onPlay;
+
+  const matchStage = Number(match?.stage) || (Number(match?.totalRounds) >= 5 ? 3 : Number(match?.totalRounds) === 4 ? 2 : 1);
+  const stageSpec = useMemo(() => getMapArenaStageSpec("soufrabi_dodgeball", matchStage) || SOUFRABI_DODGEBALL_STAGES[0], [matchStage]);
+  const stageList = useMemo(() => (Array.isArray(siteStages) && siteStages.length === 3 ? siteStages : null), [siteStages]);
+
+  useEffect(() => {
+    if (!stageList) return;
+    setNextStage((cur) => {
+      if (uiState === "champion" && recommendedStage) return recommendedStage;
+      const valid = stageList.find((s) => s.stage === cur && s.unlocked);
+      return valid ? cur : (recommendedStage || 1);
+    });
+  }, [stageList, uiState, recommendedStage]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -232,7 +309,7 @@ export default function DodgeballArenaModal({
     }
     sim.dashDir = dir;
     sim.dashTimer = DASH_DURATION;
-    sim.dashCooldown = DASH_COOLDOWN;
+    sim.dashCooldown = sim.dashCooldownMax || 0.85;
     sim.invulnTimer = Math.max(sim.invulnTimer, DASH_DURATION + 0.06);
     sim.pointerX = null;
     playClick();
@@ -252,20 +329,24 @@ export default function DodgeballArenaModal({
   }, []);
 
   const beginPlaying = useCallback(
-    async (freshStart = false, retry) => {
+    async (freshStart = false, retry = undefined, overrideStage = null) => {
       if (busy) return;
       playClick();
       setError("");
-      let startWave = Math.max(1, Math.min(TOTAL_WAVES, Number(match?.round) || 1));
+      let chosenStage = overrideStage ?? (freshStart ? nextStage : matchStage) ?? 1;
+      let sc = getStageArenaCfg(chosenStage);
+      let startWave = clamp(Number(match?.round) || 1, 1, sc.totalWaves);
       if (freshStart || match?.status !== "active") {
         if (onStart) {
           setBusy(true);
           try {
-            const res = await onStart("soufrabi_dodgeball", retry);
+            const res = await onStart("soufrabi_dodgeball", retry, chosenStage);
             if (!mountedRef.current) return;
             if (res?.match) {
               setMatch(res.match);
-              startWave = Math.max(1, Math.min(TOTAL_WAVES, Number(res.match.round) || 1));
+              chosenStage = Number(res.match.stage) || chosenStage;
+              sc = getStageArenaCfg(chosenStage);
+              startWave = clamp(Number(res.match.round) || 1, 1, sc.totalWaves);
             } else {
               startWave = 1;
             }
@@ -280,15 +361,18 @@ export default function DodgeballArenaModal({
           startWave = 1;
         }
       }
-      const nextSim = createInitialSim(startWave);
+      const nextSim = createInitialSim(chosenStage, startWave);
       nextSim.running = true;
-      nextSim.bannerText = WAVE_META[startWave - 1].title;
+      nextSim.bannerText = sc.waves[startWave - 1].title;
       nextSim.bannerTimer = 1.4;
       simRef.current = nextSim;
       setHud({
+        stage: sc.stage,
+        totalWaves: sc.totalWaves,
+        maxHp: sc.maxHp,
         wave: startWave,
-        playerHp: MAX_PLAYER_HP,
-        bossHp: TOTAL_WAVES - startWave + 1,
+        playerHp: sc.maxHp,
+        bossHp: sc.totalWaves - startWave + 1,
         grazes: 0,
         dashReady: true,
         counterIncoming: false,
@@ -296,7 +380,7 @@ export default function DodgeballArenaModal({
       setUiState("playing");
       playPageTurn();
     },
-    [busy, match?.round, match?.status, onStart],
+    [busy, match?.round, match?.status, matchStage, nextStage, onStart],
   );
 
   // Auto-start when opened with autoStart prop (used in Storybook showcase!)
@@ -304,8 +388,9 @@ export default function DodgeballArenaModal({
     if (autoStart && uiState === "playing") {
       const s = simRef.current;
       if (!s.running) {
+        const sc = getStageArenaCfg(s.stage);
         s.running = true;
-        s.bannerText = WAVE_META[s.wave - 1].title;
+        s.bannerText = sc.waves[clamp(s.wave - 1, 0, sc.waves.length - 1)].title;
         s.bannerTimer = 1.3;
       }
     }
@@ -390,10 +475,12 @@ export default function DodgeballArenaModal({
     }
 
     function startTelegraph(sim) {
-      const cfg = WAVE_META[clamp(sim.wave - 1, 0, WAVE_META.length - 1)];
+      const sc = getStageArenaCfg(sim.stage);
+      const cfg = sc.waves[clamp(sim.wave - 1, 0, sc.waves.length - 1)];
       const needCounter = !sim.counterActive && sim.volleysThrown >= cfg.ballsBeforeCounter;
       const fromX = sim.razorX;
       const fromY = RAZOR_Y + 18;
+      const tScale = sc.telegraphScale;
 
       if (needCounter) {
         // Golden Counter Ball! Aimed toward a fair reachable lane near player
@@ -408,7 +495,7 @@ export default function DodgeballArenaModal({
           fromX,
           fromY,
           timer: 0,
-          duration: 0.44,
+          duration: 0.44 * tScale,
           targets: [{ vx: (dx / len) * spd, vy: (dy / len) * spd, endX: targetX, endY: PLAYER_Y }],
         };
         sim.counterActive = true;
@@ -417,9 +504,65 @@ export default function DodgeballArenaModal({
         return;
       }
 
-      // Choose wave-appropriate danger pitch!
+      // Choose stage & wave-appropriate danger pitch!
       const roll = Math.random();
-      if (sim.wave >= 2 && roll < 0.52) {
+
+      // Stage 2 Wave 4 & Stage 3 Wave 4-5: Dual-Wing Devil Crossfire Relay!
+      if (sim.wave >= 4 && roll < 0.44) {
+        const passSpd = 440 * speedScale;
+        const targets = [
+          { side: "left", devil: DEVIL_L },
+          { side: "right", devil: DEVIL_R },
+        ].map(({ side, devil }) => {
+          const dx = devil.x - fromX;
+          const dy = devil.y - fromY;
+          const len = Math.hypot(dx, dy) || 1;
+          return {
+            vx: (dx / len) * passSpd,
+            vy: (dy / len) * passSpd,
+            endX: devil.x,
+            endY: devil.y,
+            relaySide: side,
+          };
+        });
+        sim.telegraph = {
+          kind: "relay",
+          relaySide: null,
+          fromX,
+          fromY,
+          timer: 0,
+          duration: 0.4 * tScale,
+          targets,
+        };
+        return;
+      }
+
+      // Stage 3 Wave 3 & Wave 5: 3-Ball Trident Fan (wide safe dodge lanes!)
+      if (sim.stage >= 3 && sim.wave >= 3 && roll >= 0.44 && roll < 0.74) {
+        const aimX = clamp(sim.playerX + (Math.random() - 0.5) * 24, PLAYER_MIN_X + 54, PLAYER_MAX_X - 54);
+        const dx = aimX - fromX;
+        const dy = PLAYER_Y - fromY;
+        const baseAng = Math.atan2(dy, dx);
+        const spd = cfg.baseSpeed * 0.92 * speedScale;
+        const targets = [-0.34, 0, 0.34].map((da) => {
+          const a = baseAng + da;
+          const vx = Math.cos(a) * spd;
+          const vy = Math.sin(a) * spd;
+          const t = (PLAYER_Y - fromY) / Math.max(40, vy);
+          return { vx, vy, endX: fromX + vx * t, endY: PLAYER_Y };
+        });
+        sim.telegraph = {
+          kind: "split",
+          fromX,
+          fromY,
+          timer: 0,
+          duration: 0.46 * tScale,
+          targets,
+        };
+        return;
+      }
+
+      if (sim.wave >= 2 && roll < 0.54) {
         // Devil Relay Curveball! Pass to wing devil -> angled cross-court spike!
         const relaySide = fromX < COURT_W / 2 ? "right" : "left";
         const devil = relaySide === "left" ? DEVIL_L : DEVIL_R;
@@ -433,19 +576,19 @@ export default function DodgeballArenaModal({
           fromX,
           fromY,
           timer: 0,
-          duration: 0.36,
-          targets: [{ vx: (dx / len) * passSpd, vy: (dy / len) * passSpd, endX: devil.x, endY: devil.y }],
+          duration: 0.36 * tScale,
+          targets: [{ vx: (dx / len) * passSpd, vy: (dy / len) * passSpd, endX: devil.x, endY: devil.y, relaySide }],
         };
         return;
       }
 
-      if (sim.wave === 3 && roll >= 0.52) {
+      if (sim.wave >= 3 && roll >= 0.54) {
         // Twin Diverging Barrage (two crisp lanes with a safe gap right between or outside!)
         const aimX = clamp(sim.playerX + (Math.random() - 0.5) * 28, PLAYER_MIN_X + 42, PLAYER_MAX_X - 42);
         const dx = aimX - fromX;
         const dy = PLAYER_Y - fromY;
         const baseAng = Math.atan2(dy, dx);
-        const spread = 0.24;
+        const spread = sim.stage >= 2 ? 0.22 : 0.24;
         const spd = cfg.baseSpeed * 0.96 * speedScale;
         const targets = [-spread, spread].map((da) => {
           const a = baseAng + da;
@@ -459,7 +602,7 @@ export default function DodgeballArenaModal({
           fromX,
           fromY,
           timer: 0,
-          duration: 0.44,
+          duration: 0.44 * tScale,
           targets,
         };
         return;
@@ -476,7 +619,7 @@ export default function DodgeballArenaModal({
         fromX,
         fromY,
         timer: 0,
-        duration: 0.4,
+        duration: 0.4 * tScale,
         targets: [{ vx: (dx / len) * spd, vy: (dy / len) * spd, endX: aimX, endY: PLAYER_Y }],
       };
     }
@@ -484,8 +627,9 @@ export default function DodgeballArenaModal({
     function handleWaveCleared(sim) {
       if (sim.syncLock) return;
       sim.syncLock = true;
+      const sc = getStageArenaCfg(sim.stage);
       const clearedWave = sim.wave;
-      const isFinal = clearedWave >= TOTAL_WAVES;
+      const isFinal = clearedWave >= sim.totalWaves;
       const origin = anchorPointOf(canvasRef.current);
 
       if (isFinal) {
@@ -494,12 +638,12 @@ export default function DodgeballArenaModal({
         playGainMaterialize();
       }
 
-      const nextWave = Math.min(TOTAL_WAVES, clearedWave + 1);
-      const nextBossHp = Math.max(0, TOTAL_WAVES - clearedWave);
+      const nextWave = Math.min(sim.totalWaves, clearedWave + 1);
+      const nextBossHp = Math.max(0, sim.totalWaves - clearedWave);
 
       setHud((h) => ({
         ...h,
-        wave: isFinal ? TOTAL_WAVES : nextWave,
+        wave: isFinal ? sim.totalWaves : nextWave,
         bossHp: nextBossHp,
         counterIncoming: false,
       }));
@@ -525,10 +669,10 @@ export default function DodgeballArenaModal({
           sim.bossHp = nextBossHp;
           sim.volleysThrown = 0;
           sim.counterActive = false;
-          sim.throwCooldown = 1.05;
+          sim.throwCooldown = 1.0;
           sim.balls = [];
           sim.telegraph = null;
-          sim.bannerText = WAVE_META[nextWave - 1].title;
+          sim.bannerText = sc.waves[clamp(nextWave - 1, 0, sc.waves.length - 1)].title;
           sim.bannerTimer = 1.4;
           sim.syncLock = false;
         } catch (err) {
@@ -575,7 +719,8 @@ export default function DodgeballArenaModal({
       if (sim.bannerTimer > 0) sim.bannerTimer = Math.max(0, sim.bannerTimer - dt);
 
       // Razor smooth court patrol
-      const patrolSpd = sim.running ? 92 + sim.wave * 24 : 58;
+      const sc = getStageArenaCfg(sim.stage);
+      const patrolSpd = sim.running ? 92 + sc.patrolBonus + sim.wave * 20 : 58;
       if (!sim.telegraph) {
         sim.razorX += sim.razorDir * patrolSpd * dt;
         if (sim.razorX > COURT_W - 110) {
@@ -640,7 +785,7 @@ export default function DodgeballArenaModal({
       }
 
       // Telegraph -> Launch balls
-      const cfg = WAVE_META[clamp(sim.wave - 1, 0, WAVE_META.length - 1)];
+      const cfg = sc.waves[clamp(sim.wave - 1, 0, sc.waves.length - 1)];
       if (sim.telegraph) {
         sim.telegraph.timer += dt;
         if (sim.telegraph.timer >= sim.telegraph.duration) {
@@ -655,7 +800,7 @@ export default function DodgeballArenaModal({
               vx: t.vx,
               vy: t.vy,
               r: tg.kind === "counter" ? 16 : 12.5,
-              relaySide: tg.relaySide || null,
+              relaySide: t.relaySide || tg.relaySide || null,
               relayed: false,
               grazed: false,
               trail: [],
@@ -957,15 +1102,18 @@ export default function DodgeballArenaModal({
       ctx.textBaseline = "middle";
       ctx.fillText("磊札", sim.razorX, ry + 5);
 
-      // 3-pip Boss HP Bar above Razor
-      for (let k = 0; k < TOTAL_WAVES; k += 1) {
-        const bx = sim.razorX - 24 + k * 17;
+      // Dynamic 3/4/5-pip Boss HP Bar above Razor
+      const pipW = sim.totalWaves >= 5 ? 11 : 14;
+      const pipGap = sim.totalWaves >= 5 ? 14 : 17;
+      const totalBarW = (sim.totalWaves - 1) * pipGap + pipW;
+      for (let k = 0; k < sim.totalWaves; k += 1) {
+        const bx = sim.razorX - totalBarW / 2 + k * pipGap;
         const by = ry - 34;
         ctx.fillStyle = k < sim.bossHp ? "#ff5d5d" : "rgba(255,246,224,0.16)";
         ctx.strokeStyle = "#16132e";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(bx, by, 14, 7, 3);
+        ctx.roundRect(bx, by, pipW, 7, 3);
         ctx.fill();
         ctx.stroke();
       }
@@ -1178,10 +1326,13 @@ export default function DodgeballArenaModal({
       <article className="rps-modal db-modal">
         <header className="rps-head db-head">
           <div className="rps-head-title">
-            <span>SOUFRABI LIGHTHOUSE · ACTION DODGEBALL</span>
+            <span>SOUFRABI LIGHTHOUSE · {stageSpec.label}（{hud.totalWaves} 波制）</span>
             <h2>寿富拉比 · 磊札躲避球场</h2>
           </div>
           <div className="rps-head-actions">
+            <span className={`rps-stage-badge is-stage-${matchStage}`}>
+              {stageSpec.label} · {stageSpec.rewardLabel}
+            </span>
             {coins != null && (
               <span className="rps-purse" data-coin-target="pulse" aria-label={`当前金币 ${coins}`}>
                 <Coin size="xs" />
@@ -1210,53 +1361,88 @@ export default function DodgeballArenaModal({
               <div className="rps-victory-banner">
                 <strong>
                   <Crown size={20} style={{ verticalAlign: "-3px", marginRight: 6 }} aria-hidden="true" />
-                  三记反杀轰破磊札 · 海岸完胜！
+                  {stageSpec.label} {hud.totalWaves} 波反杀轰破磊札 · 海岸完胜！
                 </strong>
                 <span>
-                  {reward?.firstTimeChampion
-                    ? "解锁永久成就「海岸接杀王」，赢取原著 SS★ 立体动画全幅「一坪的海岸线」！"
-                    : "再次在海岸球场击破磊札，赢得卫冕赏金！"}
+                  {(reward?.firstClearForStage ?? reward?.firstTimeChampion)
+                    ? `赢得寿富拉比专属秘宝「一坪的海岸线 · ${stageSpec.rewardLabel}」！`
+                    : `再次在「${stageSpec.label}」击破磊札，赢得卫冕赏金！`}
                 </span>
               </div>
 
-              {reward?.firstTimeChampion ? (
+              {(reward?.firstClearForStage ?? reward?.firstTimeChampion) ? (
                 <>
-                  <div className="imap-stat-pill is-earned">
-                    <TrophyCupGlyph size={16} />
-                    <span>专属成就已解锁：海岸接杀王</span>
-                  </div>
+                  {reward?.achievementId && (
+                    <div className="imap-stat-pill is-earned">
+                      <TrophyCupGlyph size={16} />
+                      <span>专属成就已解锁：海岸接杀王</span>
+                    </div>
+                  )}
 
                   <div className="rps-prize-hero">
-                    <div className="rps-prize-card is-stereo is-hero">
-                      <div className="rps-prize-stereo-slot is-hero">
-                        {stereoAsset ? (
-                          <StereoDetailFace card={rewardCard} asset={stereoAsset} flipped={false} />
-                        ) : (
-                          <div className="rps-prize-frame is-hero">
-                            <img src={displayURL(rewardCard.id, "alt")} alt={rewardCard.name} draggable="false" />
-                          </div>
+                    {reward?.stereoCardId ? (
+                      <div className="rps-prize-card is-stereo is-hero">
+                        <div className="rps-prize-stereo-slot is-hero">
+                          {stereoAsset ? (
+                            <StereoDetailFace card={rewardCard} asset={stereoAsset} flipped={false} />
+                          ) : (
+                            <div className="rps-prize-frame is-hero">
+                              <img src={displayURL(rewardCard.id, "alt")} alt={rewardCard.name} draggable="false" />
+                            </div>
+                          )}
+                        </div>
+                        <b>
+                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
+                          № {rewardCard.number} {rewardCard.name} · 宗师立体动画全幅
+                        </b>
+                        <small>
+                          原著 SS★ 立体动画全幅 · 拖动观景，轻点{stereoTapHint || "掀起浪花"}
+                        </small>
+                        {onInspectCard && (
+                          <button
+                            type="button"
+                            className="gi-btn gi-btn--sm"
+                            onClick={() => {
+                              playClick();
+                              onInspectCard(rewardCard, "stereo");
+                            }}
+                          >
+                            全屏鉴赏立体卡
+                          </button>
                         )}
                       </div>
-                      <b>
-                        <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
-                        № {rewardCard.number} {rewardCard.name}
-                      </b>
-                      <small>
-                        原著 SS★ 立体动画全幅 · 拖动观景，轻点{stereoTapHint || "掀起浪花"}
-                      </small>
-                      {onInspectCard && (
-                        <button
-                          type="button"
-                          className="gi-btn gi-btn--sm"
-                          onClick={() => {
-                            playClick();
-                            onInspectCard(rewardCard, "stereo");
-                          }}
-                        >
-                          全屏鉴赏立体卡
-                        </button>
-                      )}
-                    </div>
+                    ) : (
+                      <div className="rps-prize-card is-hero">
+                        <div className="rps-prize-frame is-hero">
+                          <img
+                            src={displayURL(rewardCard.id, reward?.canonCardVariant === "normal" ? "normal" : "alt")}
+                            alt={rewardCard.name}
+                            draggable="false"
+                          />
+                        </div>
+                        <b>
+                          <Sparkles size={15} style={{ verticalAlign: "-2px", marginRight: 5 }} aria-hidden="true" />
+                          № {rewardCard.number} {rewardCard.name} · {reward?.canonCardVariant === "normal" ? "普通指定卡" : "全幅异画"}
+                        </b>
+                        <small>
+                          {reward?.canonCardVariant === "normal"
+                            ? "球场专属限定卡 · 挑战进阶 4 波与宗师 5 波可解锁全幅异画与立体全幅！"
+                            : "进阶 4 波专属全幅异画 · 迈向宗师 5 波冲击 SS★ 立体动画全幅！"}
+                        </small>
+                        {onInspectCard && (
+                          <button
+                            type="button"
+                            className="gi-btn gi-btn--sm"
+                            onClick={() => {
+                              playClick();
+                              onInspectCard(rewardCard, reward?.canonCardVariant === "normal" ? "normal" : "alt");
+                            }}
+                          >
+                            鉴赏珍稀战利品
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </>
               ) : (
@@ -1266,9 +1452,41 @@ export default function DodgeballArenaModal({
                 </div>
               )}
 
+              {stageList && (
+                <div className="imap-secret-stages rps-modal-stages" role="radiogroup" aria-label="选择下一场球赛难度">
+                  {stageList.map((st) => (
+                    <button
+                      key={st.stage}
+                      type="button"
+                      role="radio"
+                      aria-checked={nextStage === st.stage}
+                      disabled={!st.unlocked || busy}
+                      className={[
+                        "imap-stage-pill",
+                        nextStage === st.stage ? "is-selected" : "",
+                        st.cleared ? "is-cleared" : "",
+                        !st.unlocked ? "is-locked" : "",
+                      ].filter(Boolean).join(" ")}
+                      title={st.unlocked ? st.difficultyHint : st.unlockReason || ""}
+                      onClick={() => {
+                        if (!st.unlocked) return;
+                        playClick();
+                        setNextStage(st.stage);
+                      }}
+                    >
+                      <span className="imap-stage-pill-top">
+                        {st.cleared ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : !st.unlocked ? <Lock size={11} aria-hidden="true" /> : null}
+                        <b>{st.label} · {st.totalRounds}波</b>
+                      </span>
+                      <em>{st.rewardLabel}</em>
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div className="rps-actions-row">
                 <MapChallengeButton siteId="soufrabi_dodgeball" match={match} now={now} coins={coins}
-                  busy={busy} onStart={retry => void beginPlaying(true, retry)} />
+                  busy={busy} onStart={retry => void beginPlaying(true, retry, nextStage)} />
                 <button
                   type="button"
                   className="gi-btn gi-btn--night"
@@ -1288,8 +1506,8 @@ export default function DodgeballArenaModal({
               <div className="db-hud" aria-label="对局状态">
                 <div className="db-hud-group" title="你的护盾生命">
                   <span className="db-hud-lbl">护盾</span>
-                  <span className="db-hearts" aria-label={`剩余护盾 ${hud.playerHp} / ${MAX_PLAYER_HP}`}>
-                    {Array.from({ length: MAX_PLAYER_HP }, (_, i) => (
+                  <span className="db-hearts" aria-label={`剩余护盾 ${hud.playerHp} / ${hud.maxHp}`}>
+                    {Array.from({ length: hud.maxHp }, (_, i) => (
                       <Heart
                         key={i}
                         size={15}
@@ -1308,7 +1526,7 @@ export default function DodgeballArenaModal({
                       <span>黄金球来袭 · 接杀反轰！</span>
                     </>
                   ) : (
-                    <span>第 {hud.wave}/3 波 · 磊札剩余 {hud.bossHp} 球</span>
+                    <span>第 {hud.wave}/{hud.totalWaves} 波 · 磊札剩余 {hud.bossHp} 球</span>
                   )}
                 </div>
 
@@ -1330,7 +1548,7 @@ export default function DodgeballArenaModal({
 
                 {uiState === "ready" && (
                   <div className="db-overlay-card">
-                    <h3>海岸灯塔 · 躲球反杀战</h3>
+                    <h3>{stageSpec.label} · 海岸躲球反杀战（{hud.totalWaves} 波）</h3>
                     <div className="db-legend-row">
                       <span className="db-legend-pill is-danger">
                         <Shield size={14} aria-hidden="true" />
@@ -1342,7 +1560,7 @@ export default function DodgeballArenaModal({
                       </span>
                     </div>
                     <p className="db-controls-hint">
-                      鼠标 / 手指拖动走位（或 ← → 方向键）· 点击 / 空格键瞬步无敌闪避
+                      {stageSpec.difficultyHint} · 拖动/方向键走位，点击或空格瞬步无敌闪避
                     </p>
                     <button
                       ref={startBtnRef}
@@ -1352,7 +1570,7 @@ export default function DodgeballArenaModal({
                       onClick={() => void beginPlaying(false)}
                     >
                       <Play size={17} aria-hidden="true" />
-                      <span>开始躲避球对决</span>
+                      <span>开始{stageSpec.label}躲避球</span>
                     </button>
                   </div>
                 )}
@@ -1361,11 +1579,42 @@ export default function DodgeballArenaModal({
                   <div className="db-overlay-card is-lost">
                     <h3>护盾耗尽 · 惜败退场</h3>
                     <p className="db-controls-hint">
-                      撑到第 {hud.wave} 波 · 极限擦弹 {hud.grazes} 次。看准红线走位，迎击金色机会球即可反杀磊札！
+                      撑到第 {hud.wave}/{hud.totalWaves} 波 · 极限擦弹 {hud.grazes} 次。看准红线走位，迎击金色机会球即可反杀磊札！
                     </p>
+                    {stageList && (
+                      <div className="imap-secret-stages rps-modal-stages" role="radiogroup" aria-label="选择再战难度">
+                        {stageList.map((st) => (
+                          <button
+                            key={st.stage}
+                            type="button"
+                            role="radio"
+                            aria-checked={nextStage === st.stage}
+                            disabled={!st.unlocked || busy}
+                            className={[
+                              "imap-stage-pill",
+                              nextStage === st.stage ? "is-selected" : "",
+                              st.cleared ? "is-cleared" : "",
+                              !st.unlocked ? "is-locked" : "",
+                            ].filter(Boolean).join(" ")}
+                            title={st.unlocked ? st.difficultyHint : st.unlockReason || ""}
+                            onClick={() => {
+                              if (!st.unlocked) return;
+                              playClick();
+                              setNextStage(st.stage);
+                            }}
+                          >
+                            <span className="imap-stage-pill-top">
+                              {st.cleared ? <Check size={11} strokeWidth={3} aria-hidden="true" /> : !st.unlocked ? <Lock size={11} aria-hidden="true" /> : null}
+                              <b>{st.label} · {st.totalRounds}波</b>
+                            </span>
+                            <em>{st.rewardLabel}</em>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div className="rps-actions-row">
                       <MapChallengeButton siteId="soufrabi_dodgeball" match={match} now={now} coins={coins}
-                        busy={busy} onStart={retry => void beginPlaying(true, retry)} />
+                        busy={busy} onStart={retry => void beginPlaying(true, retry, nextStage)} />
                       <button
                         type="button"
                         className="gi-btn gi-btn--night gi-btn--lg"

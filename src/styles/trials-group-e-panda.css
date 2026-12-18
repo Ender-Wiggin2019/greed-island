@@ -1,0 +1,1392 @@
+/* ==========================================================================
+   GREED ISLAND · 099 佣人熊猫 · 阳光托儿所手忙脚乱 (Overcooked-Style 3-Zone)
+   Self-contained styles for NurseryRushGame.jsx.
+   - Uses Island Pop tokens, hard sticker shadows, tabular-nums
+   - All motion strictly GPU-composited (transform / opacity), explicit transitions only
+   - Responsive down to 360px mobile width with zero overflow
+   ========================================================================== */
+
+.tgp-arena {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+/* ---------- Top Arcade HUD (Happiness Bar + Status Pills) ---------- */
+.tgp-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tgp-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tgp-hearts-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--panel-2);
+  color: var(--on-night);
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: var(--pop-1);
+}
+
+.tgp-hearts-pill.is-low {
+  background: rgba(255, 93, 93, 0.24);
+  border-color: var(--coral);
+  animation: tgp-pulse-danger 0.8s ease-in-out infinite alternate;
+}
+
+.tgp-hearts-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tgp-heart-icon {
+  color: var(--coral);
+  transition: transform 0.22s var(--ease-pop), opacity 0.22s ease;
+}
+
+.tgp-heart-icon.is-lost {
+  color: rgba(255, 246, 224, 0.25);
+  transform: scale(0.84);
+  opacity: 0.55;
+}
+
+.tgp-timer-pill {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--pop-1);
+}
+
+.tgp-timer-pill.is-urgent {
+  background: var(--coral);
+  color: var(--paper);
+  animation: tgp-pulse-danger 0.65s ease-in-out infinite alternate;
+}
+
+.tgp-combo-pill {
+  background: var(--sun-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+  animation: tgp-pill-pop 0.26s var(--ease-pop);
+}
+
+.tgp-combo-pill.is-golden {
+  background: linear-gradient(180deg, var(--sun-hi) 0%, var(--sun) 100%);
+  box-shadow: var(--pop-1), 0 0 12px rgba(255, 210, 63, 0.45);
+}
+
+.tgp-perk-pill {
+  background: var(--leaf-hi);
+  color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+
+/* Primary Happiness Progress Bar */
+.tgp-happy-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 10px 7px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--panel);
+  box-shadow: var(--pop-1);
+}
+
+.tgp-happy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.tgp-happy-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tgp-happy-star {
+  color: var(--sun);
+}
+
+.tgp-happy-val {
+  font-family: var(--font-num);
+  font-size: 13.5px;
+  color: var(--sun-hi);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.tgp-happy-track {
+  position: relative;
+  height: 12px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--night-950);
+  overflow: hidden;
+}
+
+.tgp-happy-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: linear-gradient(90deg, var(--sun) 0%, var(--leaf) 68%, var(--sea-hi) 100%);
+  border-radius: var(--r-pill);
+  will-change: transform;
+}
+
+.tgp-happy-track.is-golden .tgp-happy-fill {
+  background: linear-gradient(90deg, var(--sun-deep) 0%, var(--sun) 45%, var(--leaf-hi) 100%);
+}
+
+.tgp-happy-shine {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.36);
+  pointer-events: none;
+}
+
+/* ---------- Lush 290px Sunny Wooden Nursery Stage ---------- */
+.tgp-stage {
+  --tgp-pad: 9px;
+  --tgp-gap: 8px;
+  position: relative;
+  height: 290px;
+  border-radius: var(--r-lg);
+  border: 3px solid var(--ink-900);
+  background: #3a2618;
+  box-shadow: var(--pop-2), inset 0 0 26px rgba(18, 12, 51, 0.42);
+  overflow: hidden;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+.tgp-stage.is-combo-hot {
+  box-shadow: var(--pop-2), 0 0 0 2px var(--sun), inset 0 0 28px rgba(255, 210, 63, 0.25);
+}
+
+.tgp-stage.is-shake-a {
+  animation: tgp-stage-shake-a 0.34s ease;
+}
+
+.tgp-stage.is-shake-b {
+  animation: tgp-stage-shake-b 0.34s ease;
+}
+
+@keyframes tgp-stage-shake-a {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  22% { transform: translate3d(-5px, 2px, 0); }
+  52% { transform: translate3d(5px, -1px, 0); }
+  78% { transform: translate3d(-3px, 1px, 0); }
+}
+
+@keyframes tgp-stage-shake-b {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  22% { transform: translate3d(5px, 2px, 0); }
+  52% { transform: translate3d(-5px, -1px, 0); }
+  78% { transform: translate3d(3px, 1px, 0); }
+}
+
+/* Warm golden nursery sunbeams & wooden roof eaves */
+.tgp-sunbeam {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 42% at 50% 0%, rgba(255, 233, 138, 0.32), transparent 72%),
+    linear-gradient(180deg, rgba(255, 210, 63, 0.12) 0%, transparent 45%, rgba(44, 24, 12, 0.48) 100%);
+}
+
+/* Scalloped sunny awning ribbon along the very top of the nursery */
+.tgp-awning {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 11px;
+  z-index: 4;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--coral) 0 18px,
+    var(--paper) 18px 36px
+  );
+  border-bottom: 2px solid var(--ink-900);
+  opacity: 0.92;
+}
+
+/* Red flash veil on meltdown */
+.tgp-meltdown-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 93, 93, 0.12), rgba(255, 93, 93, 0.46));
+  animation: tgp-flash-fade 0.46s ease-out forwards;
+}
+
+@keyframes tgp-flash-fade {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* Main Foreground Stage Content Stack */
+.tgp-stage-inner {
+  position: relative;
+  z-index: 5;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 15px var(--tgp-pad) 0;
+}
+
+/* ---------- Upper Sky Strip (Live Status + Bouncing Flying Toys) ---------- */
+.tgp-sky-bar {
+  position: relative;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex: 0 0 36px;
+  z-index: 6;
+}
+
+.tgp-shift-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: rgba(22, 19, 46, 0.84);
+  color: var(--cream);
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: var(--pop-1);
+  white-space: nowrap;
+}
+
+.tgp-shift-tag.is-storm {
+  background: var(--sky-deep);
+  color: var(--paper);
+}
+
+.tgp-shift-tag.is-golden {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.tgp-key-chip {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid rgba(255, 246, 224, 0.34);
+  background: rgba(22, 19, 46, 0.72);
+  color: var(--sun-hi);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Flying Bouncing Toy / Pacifier Layer spanning the upper nursery sky corridor */
+.tgp-toy-layer {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  height: 56px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.tgp-toy-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink-900);
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, var(--sun-hi) 46%, var(--pink-hi) 100%);
+  color: var(--ink-900);
+  box-shadow: var(--pop-2), 0 0 16px rgba(255, 210, 63, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  will-change: transform, opacity;
+  transition: filter 0.12s ease;
+}
+
+.tgp-toy-bubble:hover {
+  filter: brightness(1.08);
+}
+
+.tgp-toy-bubble:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.tgp-toy-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px dashed var(--sun);
+  pointer-events: none;
+  animation: tgp-toy-spin 3.2s linear infinite;
+}
+
+@keyframes tgp-toy-spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.tgp-toy-bonus {
+  position: absolute;
+  bottom: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+}
+
+/* ---------- 3 Simultaneous Live Nursery Zones ---------- */
+.tgp-zones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tgp-gap);
+  margin-top: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-bottom: 62px; /* Reserves clear room for wooden floor track + 76px Panda */
+}
+
+.tgp-zone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 7px 7px 8px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: rgba(255, 250, 240, 0.93);
+  color: var(--ink-900);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--pop-2);
+  overflow: hidden;
+  transition: transform 0.14s var(--ease-pop), border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.tgp-zone:hover {
+  transform: translateY(-2px);
+}
+
+.tgp-zone:active {
+  transform: translateY(1px) scale(0.985);
+}
+
+.tgp-zone:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.tgp-zone.is-here {
+  background: var(--cream);
+  border-color: var(--sun-deep);
+  box-shadow: var(--pop-2), 0 0 0 2px var(--sun);
+}
+
+.tgp-zone.is-sweet {
+  background: linear-gradient(180deg, #fffdf0 0%, var(--sun-hi) 100%);
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-2), 0 0 14px rgba(255, 210, 63, 0.52);
+}
+
+.tgp-zone.is-warn {
+  background: linear-gradient(180deg, #fffaf0 0%, #ffe6b8 100%);
+  border-color: var(--sun-deep);
+}
+
+.tgp-zone.is-rain {
+  background: linear-gradient(180deg, #e9f6ff 0%, #c6e6ff 100%);
+  border-color: var(--sky-deep);
+}
+
+.tgp-zone.is-danger {
+  background: linear-gradient(180deg, #fff4f2 0%, #ffd2ce 100%);
+  border-color: var(--coral-deep);
+  animation: tgp-zone-urgent 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes tgp-zone-urgent {
+  0% { transform: translateY(0) scale(1); }
+  100% { transform: translateY(-2px) scale(1.018); }
+}
+
+.tgp-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tgp-zone-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tgp-zone-key {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1.5px solid var(--ink-900);
+  background: var(--night-800);
+  color: var(--sun-hi);
+  font-family: var(--font-num);
+  font-size: 10.5px;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+.tgp-zone.is-here .tgp-zone-key {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.tgp-zone-name {
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 1.1;
+  color: var(--ink-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tgp-zone-stat {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper-2);
+  color: var(--ink-900);
+  font-family: var(--font-num);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.tgp-zone-stat.is-good {
+  background: var(--leaf-hi);
+}
+
+.tgp-zone-stat.is-sweet {
+  background: var(--sun);
+  color: var(--ink-900);
+}
+
+.tgp-zone-stat.is-warn {
+  background: var(--sun-hi);
+}
+
+.tgp-zone-stat.is-rain {
+  background: var(--sky);
+  color: var(--paper);
+}
+
+.tgp-zone-stat.is-danger {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+/* Live Visual Scene Vignette inside each zone */
+.tgp-vignette {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 60px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid rgba(22, 19, 46, 0.16);
+  background: rgba(255, 255, 255, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.tgp-vignette-svg {
+  width: 100%;
+  height: 100%;
+  max-height: 68px;
+  display: block;
+}
+
+/* Cradle rocking / crying animations */
+.tgp-cradle-group {
+  transform-origin: 60px 48px;
+  animation: tgp-cradle-gentle 2.4s ease-in-out infinite;
+}
+
+.tgp-cradle-group.is-rocking {
+  animation: tgp-cradle-rock 0.36s var(--ease-pop);
+}
+
+.tgp-cradle-group.is-fussy {
+  animation: tgp-cradle-fussy 0.24s ease-in-out infinite alternate;
+}
+
+@keyframes tgp-cradle-gentle {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@keyframes tgp-cradle-rock {
+  0% { transform: rotate(0deg) scale(1); }
+  35% { transform: rotate(-10deg) scale(1.05); }
+  70% { transform: rotate(8deg) scale(1.03); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+@keyframes tgp-cradle-fussy {
+  0% { transform: translateX(-2px) rotate(-5deg); }
+  100% { transform: translateX(2px) rotate(5deg); }
+}
+
+/* Laundry flutter + storm cloud + rain streaks */
+.tgp-cloth-item {
+  transform-origin: top center;
+  animation: tgp-cloth-sway 2.1s ease-in-out infinite alternate;
+}
+
+.tgp-cloth-item.is-windy {
+  animation: tgp-cloth-gust 0.42s ease-in-out infinite alternate;
+}
+
+@keyframes tgp-cloth-sway {
+  0% { transform: rotate(-3deg); }
+  100% { transform: rotate(4deg); }
+}
+
+@keyframes tgp-cloth-gust {
+  0% { transform: rotate(-10deg) skewX(-4deg); }
+  100% { transform: rotate(12deg) skewX(5deg); }
+}
+
+.tgp-storm-cloud {
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: #2f3a66;
+  color: var(--sun);
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 3;
+  box-shadow: var(--pop-1);
+  animation: tgp-cloud-bob 0.65s ease-in-out infinite alternate;
+}
+
+.tgp-storm-cloud.is-raining {
+  background: #1d2952;
+  color: var(--sky-hi);
+  border-color: var(--sky);
+}
+
+@keyframes tgp-cloud-bob {
+  0% { transform: translateX(-50%) translateY(0); }
+  100% { transform: translateX(-50%) translateY(-2.5px); }
+}
+
+.tgp-rain-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background-image: repeating-linear-gradient(
+    -72deg,
+    rgba(74, 179, 255, 0) 0 8px,
+    rgba(74, 179, 255, 0.52) 8px 10px,
+    rgba(74, 179, 255, 0) 10px 18px
+  );
+  background-size: 24px 24px;
+  animation: tgp-rain-fall 0.34s linear infinite;
+}
+
+@keyframes tgp-rain-fall {
+  0% { transform: translate3d(0, -10px, 0); opacity: 0.72; }
+  100% { transform: translate3d(-6px, 10px, 0); opacity: 0.96; }
+}
+
+/* Stove lid rattle & simmering steam */
+.tgp-pot-lid {
+  transform-origin: 60px 31px;
+  transition: transform 0.14s ease;
+}
+
+.tgp-pot-lid.is-sweet {
+  animation: tgp-lid-simmer 0.7s ease-in-out infinite alternate;
+}
+
+.tgp-pot-lid.is-hot {
+  animation: tgp-lid-boil 0.16s ease-in-out infinite alternate;
+}
+
+@keyframes tgp-lid-simmer {
+  0% { transform: translateY(0) rotate(-1.5deg); }
+  100% { transform: translateY(-2px) rotate(1.5deg); }
+}
+
+@keyframes tgp-lid-boil {
+  0% { transform: translateY(-2px) rotate(-6deg); }
+  100% { transform: translateY(-5px) rotate(6deg); }
+}
+
+.tgp-stove-flame {
+  transform-origin: 60px 56px;
+  animation: tgp-flame-flicker 0.35s ease-in-out infinite alternate;
+}
+
+@keyframes tgp-flame-flicker {
+  0% { transform: scaleY(0.92); opacity: 0.88; }
+  100% { transform: scaleY(1.1); opacity: 1; }
+}
+
+.tgp-vignette-badge {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  font-size: 9.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  z-index: 4;
+  box-shadow: 0 1px 0 var(--ink-900);
+}
+
+.tgp-vignette-badge.is-sweet {
+  background: var(--sun);
+}
+
+.tgp-vignette-badge.is-danger {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+.tgp-vignette-badge.is-rain {
+  background: var(--sky);
+  color: var(--paper);
+}
+
+.tgp-vignette-badge.is-calm {
+  background: var(--leaf-hi);
+}
+
+/* ---------- Live Station Meters (Bottom of each Zone Card) ---------- */
+.tgp-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tgp-meter-track {
+  position: relative;
+  height: 11px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--night-900);
+  overflow: hidden;
+}
+
+.tgp-meter-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  border-radius: var(--r-pill);
+  will-change: transform;
+}
+
+.tgp-meter-fill.is-mood-good {
+  background: linear-gradient(90deg, var(--sea) 0%, var(--leaf) 100%);
+}
+
+.tgp-meter-fill.is-mood-mid {
+  background: linear-gradient(90deg, var(--sun-deep) 0%, var(--sun) 100%);
+}
+
+.tgp-meter-fill.is-mood-low {
+  background: linear-gradient(90deg, var(--coral-deep) 0%, var(--coral) 100%);
+}
+
+.tgp-meter-fill.is-warn-sweep {
+  background: linear-gradient(90deg, var(--sun) 0%, var(--sun-deep) 100%);
+}
+
+.tgp-meter-fill.is-wet {
+  background: linear-gradient(90deg, var(--sky) 0%, var(--coral) 100%);
+}
+
+.tgp-meter-fill.is-dry-calm {
+  background: linear-gradient(90deg, var(--leaf) 0%, var(--sun-hi) 100%);
+  opacity: 0.72;
+}
+
+/* Stove Golden Sweet Zone Band + Needle */
+.tgp-stove-track {
+  background: linear-gradient(90deg, #2b4a7a 0%, #31256b 30%, #241957 100%);
+}
+
+.tgp-sweet-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, rgba(255, 210, 63, 0.72), rgba(107, 211, 90, 0.75), rgba(255, 210, 63, 0.85));
+  border-left: 1.5px solid var(--sun-hi);
+  border-right: 1.5px solid var(--sun-hi);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.tgp-stove-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: rgba(255, 255, 255, 0.24);
+  z-index: 2;
+  will-change: transform;
+}
+
+.tgp-stove-fill.is-hot {
+  background: linear-gradient(90deg, rgba(255, 171, 31, 0.35), rgba(255, 93, 93, 0.85));
+}
+
+.tgp-needle-rail {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.tgp-stove-needle {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 0;
+  width: 5px;
+  margin-left: -2.5px;
+  border-radius: 3px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink-900);
+  box-shadow: 0 0 6px rgba(255, 246, 224, 0.9);
+}
+
+/* Pull progress pips for Bamboo Laundry */
+.tgp-pull-pips {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.tgp-pull-pip {
+  width: 8px;
+  height: 5px;
+  border-radius: 3px;
+  border: 1px solid var(--ink-900);
+  background: rgba(255, 250, 240, 0.35);
+}
+
+.tgp-pull-pip.is-done {
+  background: var(--sun);
+}
+
+/* ---------- Wooden Floor Track + Real 76x76 Maid Panda Hero ---------- */
+.tgp-floor-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 56px;
+  z-index: 7;
+  pointer-events: none;
+  border-top: 3px solid var(--ink-900);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(22, 19, 46, 0.14) 0 2px,
+      transparent 2px 58px
+    ),
+    linear-gradient(180deg, #e5aa63 0%, #c8833e 54%, #9c5d26 100%);
+  box-shadow: inset 0 4px 0 rgba(255, 238, 196, 0.45);
+}
+
+.tgp-floor-pads {
+  position: absolute;
+  inset: 0 var(--tgp-pad);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tgp-gap);
+  align-items: center;
+}
+
+.tgp-floor-pad {
+  justify-self: center;
+  width: 68px;
+  height: 16px;
+  margin-top: 22px;
+  border-radius: 50%;
+  background: rgba(22, 19, 46, 0.22);
+  border: 1.5px solid rgba(255, 246, 224, 0.24);
+  transition: transform 0.18s var(--ease-pop), background-color 0.18s ease;
+}
+
+.tgp-floor-pad.is-active {
+  background: rgba(255, 210, 63, 0.56);
+  border-color: var(--ink-900);
+  transform: scale(1.12);
+}
+
+/* Moving 1/3-width carriage for pixel-exact GPU-composited left / center / right dash */
+.tgp-panda-carriage {
+  position: absolute;
+  left: var(--tgp-pad);
+  bottom: 4px;
+  width: calc((100% - var(--tgp-pad) * 2 - var(--tgp-gap) * 2) / 3);
+  height: 76px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  transition: transform 0.21s cubic-bezier(0.28, 1.32, 0.54, 1);
+  will-change: transform;
+  z-index: 8;
+}
+
+.tgp-panda-shadow {
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 56px;
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(22, 19, 46, 0.42);
+}
+
+.tgp-panda-body {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  transform-origin: center bottom;
+  will-change: transform;
+}
+
+.tgp-panda-sprite {
+  width: 76px;
+  height: 76px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 0 rgba(22, 19, 46, 0.85)) drop-shadow(0 5px 10px rgba(22, 19, 46, 0.45));
+}
+
+.tgp-panda-body.is-idle {
+  animation: tgp-panda-idle 1.4s ease-in-out infinite alternate;
+}
+
+.tgp-panda-body.is-dash-left-a {
+  animation: tgp-panda-dash-left-a 0.26s var(--ease-pop);
+}
+
+.tgp-panda-body.is-dash-left-b {
+  animation: tgp-panda-dash-left-b 0.26s var(--ease-pop);
+}
+
+.tgp-panda-body.is-dash-right-a {
+  animation: tgp-panda-dash-right-a 0.26s var(--ease-pop);
+}
+
+.tgp-panda-body.is-dash-right-b {
+  animation: tgp-panda-dash-right-b 0.26s var(--ease-pop);
+}
+
+.tgp-panda-body.is-work-a {
+  animation: tgp-panda-work-a 0.26s var(--ease-pop);
+}
+
+.tgp-panda-body.is-work-b {
+  animation: tgp-panda-work-b 0.26s var(--ease-pop);
+}
+
+.tgp-panda-body.is-fluster-a {
+  animation: tgp-panda-fluster-a 0.34s ease;
+}
+
+.tgp-panda-body.is-fluster-b {
+  animation: tgp-panda-fluster-b 0.34s ease;
+}
+
+.tgp-panda-body.is-win {
+  animation: tgp-panda-win 0.55s var(--ease-pop) infinite alternate;
+}
+
+@keyframes tgp-panda-idle {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  100% { transform: translate3d(0, -3px, 0) scale(1.02, 0.98); }
+}
+
+@keyframes tgp-panda-dash-left-a {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.12, 0.88); }
+  42% { transform: translate3d(0, -15px, 0) rotate(-10deg) scale(0.95, 1.08); }
+  76% { transform: translate3d(0, 2px, 0) rotate(3deg) scale(1.06, 0.94); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1); }
+}
+
+@keyframes tgp-panda-dash-left-b {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.12, 0.88); }
+  42% { transform: translate3d(0, -15px, 0) rotate(-10deg) scale(0.95, 1.08); }
+  76% { transform: translate3d(0, 2px, 0) rotate(3deg) scale(1.06, 0.94); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1); }
+}
+
+@keyframes tgp-panda-dash-right-a {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.12, 0.88); }
+  42% { transform: translate3d(0, -15px, 0) rotate(10deg) scale(0.95, 1.08); }
+  76% { transform: translate3d(0, 2px, 0) rotate(-3deg) scale(1.06, 0.94); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1); }
+}
+
+@keyframes tgp-panda-dash-right-b {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1.12, 0.88); }
+  42% { transform: translate3d(0, -15px, 0) rotate(10deg) scale(0.95, 1.08); }
+  76% { transform: translate3d(0, 2px, 0) rotate(-3deg) scale(1.06, 0.94); }
+  100% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1, 1); }
+}
+
+@keyframes tgp-panda-work-a {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  36% { transform: translate3d(0, -10px, 0) rotate(-4deg) scale(0.96, 1.07); }
+  72% { transform: translate3d(0, 2px, 0) rotate(2deg) scale(1.05, 0.95); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+}
+
+@keyframes tgp-panda-work-b {
+  0% { transform: translate3d(0, 0, 0) scale(1, 1); }
+  36% { transform: translate3d(0, -10px, 0) rotate(4deg) scale(0.96, 1.07); }
+  72% { transform: translate3d(0, 2px, 0) rotate(-2deg) scale(1.05, 0.95); }
+  100% { transform: translate3d(0, 0, 0) scale(1, 1); }
+}
+
+@keyframes tgp-panda-fluster-a {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(-7px, -4px, 0) rotate(-8deg); }
+  55% { transform: translate3d(7px, -2px, 0) rotate(8deg); }
+  80% { transform: translate3d(-3px, 0, 0) rotate(-3deg); }
+}
+
+@keyframes tgp-panda-fluster-b {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(7px, -4px, 0) rotate(8deg); }
+  55% { transform: translate3d(-7px, -2px, 0) rotate(-8deg); }
+  80% { transform: translate3d(3px, 0, 0) rotate(3deg); }
+}
+
+@keyframes tgp-panda-win {
+  0% { transform: translate3d(0, 0, 0) rotate(-4deg) scale(1.02); }
+  100% { transform: translate3d(0, -12px, 0) rotate(4deg) scale(1.08); }
+}
+
+/* Cute dash dust puffs on the wooden track */
+.tgp-dust-puff {
+  position: absolute;
+  bottom: 12px;
+  width: 24px;
+  height: 16px;
+  margin-left: -12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 240, 0.92) 0%, rgba(255, 233, 138, 0.55) 55%, transparent 78%);
+  pointer-events: none;
+  z-index: 7;
+  will-change: transform, opacity;
+  animation: tgp-dust-rise 0.36s ease-out forwards;
+}
+
+.tgp-dust-puff.is-left {
+  animation-name: tgp-dust-drift-left;
+}
+
+.tgp-dust-puff.is-right {
+  animation-name: tgp-dust-drift-right;
+}
+
+@keyframes tgp-dust-drift-left {
+  0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0.95; }
+  100% { transform: translate3d(-24px, -14px, 0) scale(1.65); opacity: 0; }
+}
+
+@keyframes tgp-dust-drift-right {
+  0% { transform: translate3d(0, 0, 0) scale(0.5); opacity: 0.95; }
+  100% { transform: translate3d(24px, -14px, 0) scale(1.65); opacity: 0; }
+}
+
+@keyframes tgp-dust-rise {
+  0% { transform: translate3d(0, 0, 0) scale(0.55); opacity: 0.9; }
+  100% { transform: translate3d(0, -16px, 0) scale(1.55); opacity: 0; }
+}
+
+/* ---------- Floating Score Popups & Sparkle Bursts ---------- */
+.tgp-fx-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tgp-float-toast {
+  position: absolute;
+  transform: translate3d(-50%, 0, 0);
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--sun);
+  color: var(--ink-900);
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+  will-change: transform, opacity;
+  animation: tgp-toast-float 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.tgp-float-toast.is-good {
+  background: var(--leaf-hi);
+  color: var(--ink-900);
+}
+
+.tgp-float-toast.is-gold {
+  background: linear-gradient(180deg, var(--sun-hi) 0%, var(--sun) 100%);
+  color: var(--ink-900);
+}
+
+.tgp-float-toast.is-toy {
+  background: var(--pink-hi);
+  color: var(--ink-900);
+}
+
+.tgp-float-toast.is-bad {
+  background: var(--coral);
+  color: var(--paper);
+}
+
+.tgp-float-toast.is-info {
+  background: var(--paper);
+  color: var(--ink-700);
+  font-size: 11.5px;
+}
+
+@keyframes tgp-toast-float {
+  0% { transform: translate3d(-50%, 6px, 0) scale(0.76); opacity: 0; }
+  20% { transform: translate3d(-50%, -8px, 0) scale(1.06); opacity: 1; }
+  72% { transform: translate3d(-50%, -22px, 0) scale(1); opacity: 1; }
+  100% { transform: translate3d(-50%, -34px, 0) scale(0.94); opacity: 0; }
+}
+
+.tgp-sparkle-dot {
+  position: absolute;
+  color: var(--sun-hi);
+  filter: drop-shadow(0 1px 0 var(--ink-900));
+  will-change: transform, opacity;
+  animation: tgp-sparkle-pop 0.65s ease-out forwards;
+}
+
+.tgp-sparkle-dot.is-milk {
+  color: var(--cream);
+}
+
+.tgp-sparkle-dot.is-music {
+  color: var(--pink-hi);
+}
+
+@keyframes tgp-sparkle-pop {
+  0% { transform: translate3d(-50%, 0, 0) scale(0.4) rotate(-14deg); opacity: 0; }
+  28% { transform: translate3d(-50%, -14px, 0) scale(1.1) rotate(8deg); opacity: 1; }
+  100% { transform: translate3d(-50%, -32px, 0) scale(0.6) rotate(22deg); opacity: 0; }
+}
+
+/* ---------- Bottom 3-Zone Command Deck ---------- */
+.tgp-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tgp-cmd-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: var(--r-md);
+  border: 2.5px solid var(--ink-900);
+  background: var(--paper);
+  color: var(--ink-900);
+  cursor: pointer;
+  box-shadow: var(--pop-2);
+  user-select: none;
+  touch-action: manipulation;
+  transition: transform 0.12s var(--ease-pop), background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.tgp-cmd-btn:hover {
+  transform: translateY(-2px);
+  background: var(--cream);
+}
+
+.tgp-cmd-btn:active,
+.tgp-cmd-btn.is-holding {
+  transform: translateY(2px);
+  box-shadow: var(--pop-1);
+}
+
+.tgp-cmd-btn:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 2px;
+}
+
+.tgp-cmd-btn.is-here {
+  border-color: var(--sun-deep);
+  background: #fff9df;
+}
+
+.tgp-cmd-btn.is-sweet {
+  background: linear-gradient(180deg, var(--sun-hi) 0%, var(--sun) 100%);
+  color: var(--ink-900);
+}
+
+.tgp-cmd-btn.is-rain {
+  background: linear-gradient(180deg, var(--sky-hi) 0%, var(--sky) 100%);
+  color: var(--ink-900);
+}
+
+.tgp-cmd-btn.is-danger {
+  background: linear-gradient(180deg, var(--coral-hi) 0%, var(--coral) 100%);
+  color: var(--paper);
+  animation: tgp-pulse-danger 0.55s ease-in-out infinite alternate;
+}
+
+.tgp-cmd-top {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.tgp-cmd-key {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1.5px solid var(--ink-900);
+  background: var(--night-800);
+  color: var(--sun-hi);
+  font-family: var(--font-num);
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.tgp-cmd-label {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.tgp-cmd-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Shared Utility Animations ---------- */
+@keyframes tgp-pill-pop {
+  0% { transform: scale(0.84); }
+  65% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+@keyframes tgp-pulse-danger {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.028); }
+}
+
+/* ---------- Mobile 360px Responsive Polish ---------- */
+@media (max-width: 460px) {
+  .tgp-stage {
+    --tgp-pad: 6px;
+    --tgp-gap: 5px;
+    height: 290px;
+  }
+
+  .tgp-stage-inner {
+    padding-top: 14px;
+  }
+
+  .tgp-key-chip {
+    display: none;
+  }
+
+  .tgp-zones {
+    padding-bottom: 58px;
+  }
+
+  .tgp-zone {
+    padding: 6px 5px 6px;
+    gap: 3px;
+  }
+
+  .tgp-zone-key {
+    display: none;
+  }
+
+  .tgp-zone-name {
+    font-size: 12.5px;
+  }
+
+  .tgp-zone-stat {
+    font-size: 10px;
+    padding: 1px 4px;
+  }
+
+  .tgp-vignette {
+    min-height: 54px;
+  }
+
+  .tgp-vignette-badge {
+    font-size: 9px;
+    padding: 1px 4px;
+  }
+
+  .tgp-storm-cloud {
+    font-size: 9px;
+    padding: 1px 5px;
+  }
+
+  .tgp-panda-body,
+  .tgp-panda-sprite {
+    width: 72px;
+    height: 72px;
+  }
+
+  .tgp-controls {
+    gap: 5px;
+  }
+
+  .tgp-cmd-btn {
+    padding: 7px 4px;
+  }
+
+  .tgp-cmd-key {
+    display: none;
+  }
+
+  .tgp-cmd-label {
+    font-size: 13px;
+  }
+
+  .tgp-cmd-sub {
+    font-size: 9.5px;
+  }
+
+  .tgp-float-toast {
+    font-size: 11.5px;
+    padding: 2px 7px;
+  }
+
+  .tgp-toy-bubble {
+    width: 38px;
+    height: 38px;
+  }
+
+  .tgp-toy-bonus {
+    bottom: -6px;
+    font-size: 9px;
+    padding: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tgp-panda-body,
+  .tgp-cradle-group,
+  .tgp-cloth-item,
+  .tgp-pot-lid,
+  .tgp-stove-flame,
+  .tgp-rain-layer,
+  .tgp-toy-ring,
+  .tgp-zone.is-danger,
+  .tgp-cmd-btn.is-danger {
+    animation: none !important;
+  }
+}

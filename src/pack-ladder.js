@@ -12,10 +12,10 @@ import { PARALLAX_CARD_BY_ID, STEREO_FULL_ART_PACK_ID } from "./utils/parallax-c
 
 /* ---------- Card-id sets this module owns ---------- */
 
-/** Event-only cards: never in any regular pack pool. */
+/** Event/Map-only cards: never in any regular pack pool (15 journey/easter-egg + 083 RPS Sword of Truth). */
 export const RESERVED_EVENT_CARD_IDS = new Set([
   "000", "002", "017", "005", "008", "015", "031", "035",
-  "046", "053", "054", "077", "079", "092", "099",
+  "046", "053", "054", "077", "079", "083", "092", "099",
 ]);
 
 /** Themed pack tables (moved verbatim from book-engine; reserved cards are
@@ -293,10 +293,9 @@ export function cardInPackPool(card, pack, { severed = [], recordedCardIds = [] 
     if (!isSlot && !isHighSpellOrItem) return false;
     const id = String(card.id);
     const asset = PARALLAX_CARD_BY_ID.get(id);
-    // An event card's alternate finish may be collected only after its
-    // original has been discovered. Map-exclusive stereo cards never drop in packs.
-    return Boolean(asset) && !asset.mapExclusive && !toIdSet(severed).has(id) &&
-      (!RESERVED_EVENT_CARD_IDS.has(id) || toIdSet(recordedCardIds).has(id));
+    // Event-exclusive cards (and their Full-Art / 3D Stereo upgrades) are earned
+    // solely through their secret island trials & map arenas — never in packs.
+    return Boolean(asset) && !asset.mapExclusive && !RESERVED_EVENT_CARD_IDS.has(id) && !toIdSet(severed).has(id);
   }
   if (!pack || !isRegularCard(card, { severed })) return false;
   const id = String(card.id);

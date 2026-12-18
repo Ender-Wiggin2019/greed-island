@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { cardsFromJson, createRuntime, DEFAULTS } from './shared.mjs';
 import { NodeDatabase } from './node-db.mjs';
 import { staticCacheControl, staticNotModified } from './static-cache.mjs';
+import { createTelemetryHandler } from './telemetry-core.mjs';
+import { NodeTelemetryD1 } from './telemetry-node-db.mjs';
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -147,6 +149,24 @@ export function createApp(options = {}) {
   const distDir = options.distDir ?? path.join(SERVER_DIR, '..', 'dist', 'client');
   if (!options.db && databasePath !== ':memory:') mkdirSync(path.dirname(path.resolve(databasePath)), { recursive: true });
   const db = options.db ?? new NodeDatabase(databasePath);
+  const telemetryDbPath = options.telemetryDbPath
+    ?? process.env.TELEMETRY_DATABASE_PATH
+    ?? (databasePath === ':memory:' ? ':memory:' : path.join(SERVER_DIR, 'telemetry-dev.sqlite'));
+  if (!options.telemetryDb && telemetryDbPath !== ':memory:') {
+    mkdirSync(path.dirname(path.resolve(telemetryDbPath)), { recursive: true });
+  }
+  const telemetryDb = options.telemetryDb ?? new NodeTelemetryD1(telemetryDbPath);
+  const opsAdminToken = options.opsAdminToken
+    ?? process.env.OPS_ADMIN_TOKEN
+    ?? (process.env.NODE_ENV === 'production' ? '' : 'dev-ops-token');
+  const telemetryHandler = createTelemetryHandler({
+    db: telemetryDb,
+    adminToken: opsAdminToken,
+    cfAccessAud: options.cfAccessAud ?? process.env.CF_ACCESS_AUD ?? '',
+    cfAccessTeamDomain: options.cfAccessTeamDomain ?? process.env.CF_ACCESS_TEAM_DOMAIN ?? '',
+    allowedOrigins: options.telemetryAllowedOrigins ?? process.env.TELEMETRY_ALLOWED_ORIGINS ?? '',
+    now: options.now,
+  });
   const cards = options.cards ?? loadCards(cardsPath);
   const config = {
     ...(options.config ?? {}),
@@ -175,7 +195,11 @@ export function createApp(options = {}) {
     try {
       const body = await readBody(request, maxBodyBytes);
       const fetchRequest = requestToFetch(request, body);
-      await writeResponse(response, await runtime(fetchRequest), request.method);
+      const urlPath = new URL(fetchRequest.url).pathname;
+      const telemetryRes = (urlPath.startsWith('/api/t/') || urlPath.startsWith('/api/ops/'))
+        ? await telemetryHandler(fetchRequest)
+        : null;
+      await writeResponse(response, telemetryRes ?? (await runtime(fetchRequest)), request.method);
     } catch (error) {
       if (!response.headersSent) {
         response.writeHead(error?.message === 'body too large' ? 413 : 500, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -185,7 +209,11 @@ export function createApp(options = {}) {
   });
   server.runtime = runtime;
   server.db = db;
-  server.closeDatabase = () => { if (!options.db) db.close(); };
+  server.telemetryDb = telemetryDb;
+  server.closeDatabase = () => {
+    if (!options.db) db.close();
+    if (!options.telemetryDb) telemetryDb.close();
+  };
   return server;
 }
 

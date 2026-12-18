@@ -2276,3 +2276,222 @@
   .db-overlay-card.is-lost .rps-actions-row { gap: 6px; }
   .db-overlay-card.is-lost .rps-actions-row > button { min-height: 36px; }
 }
+
+/* ============================================================================
+   3-Stage Arena Badges, Golden Scales (011) Readout & Final-Round 1025 Seal
+   ============================================================================ */
+
+.imap-arena-stages-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rps-modal-stages {
+  width: 100%;
+  max-width: 480px;
+}
+
+.rps-stage-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  font: 700 11.5px / 1.1 var(--font-display);
+  white-space: nowrap;
+  box-shadow: var(--pop-1);
+}
+
+.rps-stage-badge.is-stage-1 {
+  background: var(--leaf-hi);
+  color: var(--ink-900);
+}
+
+.rps-stage-badge.is-stage-2 {
+  background: var(--sky-hi);
+  color: var(--ink-900);
+}
+
+.rps-stage-badge.is-stage-3 {
+  background: linear-gradient(135deg, var(--sun) 0%, var(--pink-hi) 100%);
+  color: var(--ink-900);
+}
+
+/* Golden Scales (011) Active Carry Readout (non-final rounds only) */
+.rps-scales-box,
+.rps-scales-sealed {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  border: 2px solid var(--sun);
+  background: linear-gradient(135deg, rgba(255, 210, 63, 0.16) 0%, rgba(28, 20, 66, 0.88) 100%);
+  box-shadow: var(--pop-1);
+}
+
+.rps-scales-sealed {
+  border-color: var(--violet);
+  background: linear-gradient(135deg, rgba(167, 123, 255, 0.22) 0%, rgba(16, 10, 42, 0.92) 100%);
+}
+
+.rps-scales-thumb {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 46px;
+  border-radius: 5px;
+  border: 2px solid var(--ink-900);
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+.rps-scales-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rps-scales-copy strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 700 12px / 1.2 var(--font-display);
+  color: var(--sun-hi);
+}
+
+.rps-scales-sealed .rps-scales-copy strong {
+  color: var(--violet-hi);
+}
+
+.rps-scales-copy p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--on-night);
+}
+
+/* Final-Round Opponent 「1025 暗幕」 Spell-Seal Mini-Interaction */
+.rps-seal-scene {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  border: 2.5px solid var(--violet);
+  background:
+    radial-gradient(ellipse 80% 70% at 50% 15%, rgba(167, 123, 255, 0.3) 0%, transparent 72%),
+    linear-gradient(180deg, #1b1246 0%, #10092a 100%);
+  box-shadow: var(--pop-panel), 0 0 24px rgba(167, 123, 255, 0.32);
+  text-align: center;
+  animation: rps-seal-enter 280ms var(--ease-pop) both;
+}
+
+@keyframes rps-seal-enter {
+  0% { opacity: 0; transform: scale(0.94) translate3d(0, 8px, 0); }
+  100% { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+}
+
+.rps-seal-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.rps-seal-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.rps-seal-card img {
+  width: 64px;
+  height: 88px;
+  border-radius: 8px;
+  border: 2.5px solid var(--ink-900);
+  object-fit: cover;
+  box-shadow: var(--pop-2);
+}
+
+.rps-seal-card.is-spell img {
+  border-color: var(--violet-hi);
+  box-shadow: 0 0 16px rgba(167, 123, 255, 0.65);
+}
+
+.rps-seal-card.is-scales img {
+  filter: grayscale(0.65) brightness(0.75);
+  border-color: rgba(255, 210, 63, 0.45);
+}
+
+.rps-seal-card span {
+  font: 700 11px / 1.1 var(--font-display);
+  color: var(--on-night-2);
+}
+
+.rps-seal-arrow {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-900);
+  background: var(--violet);
+  color: var(--paper);
+  font: 700 12px / 1 var(--font-display);
+  box-shadow: var(--pop-1);
+}
+
+.rps-seal-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 440px;
+}
+
+.rps-seal-eyebrow {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--violet-hi);
+  background: rgba(167, 123, 255, 0.2);
+  color: var(--violet-hi);
+  font: 700 11px / 1.2 var(--font-display);
+}
+
+.rps-seal-copy h3 {
+  margin: 0;
+  font: 400 17px / 1.25 var(--font-display);
+  color: var(--sun-hi);
+}
+
+.rps-seal-copy p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--on-night);
+}
+
+.rps-seal-copy strong {
+  color: var(--violet-hi);
+}
+
+.rps-seal-cta {
+  margin-top: 4px;
+}
+
+@media (max-width: 560px) {
+  .rps-stage-badge {
+    display: none;
+  }
+  .rps-seal-card img {
+    width: 52px;
+    height: 72px;
+  }
+}

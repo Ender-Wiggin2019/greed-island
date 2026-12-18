@@ -35,6 +35,7 @@ export default function IslandSettings({
   const [checking, setChecking] = useState(false);
   const openingSpeed = useOpeningSpeed();
   const isLocalActive = initial.mode === "local";
+  const showStorageModeSwitch = initial.defaultMode !== "local" || initial.mode !== "local";
   const playerName = String(
     session?.bookState?.islandPass?.name ||
       session?.book?.islandPass?.name ||
@@ -130,48 +131,52 @@ export default function IslandSettings({
             </div>
             <CardLanguagePicker />
           </div>
-          <fieldset disabled={checking} className="settings-mode-box">
-            <legend>{t("存档位置")}</legend>
-            <label>
-              <input
-                type="radio"
-                name="mode"
-                value="local"
-                checked={mode === "local"}
-                onChange={() => setMode("local")}
-              />
-              <span>{t("本机浏览器")}</span>
-            </label>
-            <label>
-              <input
-                type="radio"
-                name="mode"
-                value="server"
-                checked={mode === "server"}
-                onChange={() => setMode("server")}
-              />
-              <span>{t("加入服务器")}</span>
-            </label>
-          </fieldset>
+          {showStorageModeSwitch && (
+            <>
+              <fieldset disabled={checking} className="settings-mode-box">
+                <legend>{t("存档位置")}</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="mode"
+                    value="local"
+                    checked={mode === "local"}
+                    onChange={() => setMode("local")}
+                  />
+                  <span>{t("本机浏览器")}</span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="mode"
+                    value="server"
+                    checked={mode === "server"}
+                    onChange={() => setMode("server")}
+                  />
+                  <span>{t("加入服务器")}</span>
+                </label>
+              </fieldset>
 
-          {mode === "server" && (
-            <label className="server-field">
-              {t("服务器地址")}
-              <input
-                type="url"
-                value={url}
-                disabled={checking}
-                placeholder={t("留空使用当前站点")}
-                onChange={(e) => setUrl(e.target.value)}
-              />
-            </label>
-          )}
-          {mode !== initial.mode && (
-            <p className="settings-mode-note">
-              {mode === "server"
-                ? t("切换后读取服务器上的存档；本机进度不会自动带过去，可先用下方记忆卡备份。")
-                : t("切换后读取这台设备上的存档；服务器进度不会自动带过来。")}
-            </p>
+              {mode === "server" && (
+                <label className="server-field">
+                  {t("服务器地址")}
+                  <input
+                    type="url"
+                    value={url}
+                    disabled={checking}
+                    placeholder={t("留空使用当前站点")}
+                    onChange={(e) => setUrl(e.target.value)}
+                  />
+                </label>
+              )}
+              {mode !== initial.mode && (
+                <p className="settings-mode-note">
+                  {mode === "server"
+                    ? t("切换后读取服务器上的存档；本机进度不会自动带过去，可先用下方记忆卡备份。")
+                    : t("切换后读取这台设备上的存档；服务器进度不会自动带过来。")}
+                </p>
+              )}
+            </>
           )}
           <fieldset className="settings-mode-box settings-speed-box">
             <legend>{t("开包播报速度")}</legend>
