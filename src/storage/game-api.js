@@ -13,9 +13,39 @@ import {
 import { GameApiError, errorForResponse, ERROR_MESSAGES } from "./errors.js";
 import { observeGameApiCall, observeSaveLifecycle } from "../telemetry/index.js";
 
-async function localApi(path, options) {
+let localApiOverride = null;
+const mutationListeners = new Set();
+
+export function setLocalApiInstance(instance) {
+  localApiOverride = instance || null;
+}
+
+export function subscribeGameMutations(listener) {
+  if (typeof listener !== "function") return () => {};
+  mutationListeners.add(listener);
+  return () => mutationListeners.delete(listener);
+}
+
+function notifyGameMutation(route, method, result) {
+  if (method === "GET" || method === "HEAD") return;
+  for (const fn of mutationListeners) {
+    try {
+      fn({ route, method, result });
+    } catch {
+      /* silent */
+    }
+  }
+}
+
+async function resolveLocalApiInstance() {
+  if (localApiOverride) return localApiOverride;
   const { bundledLocalApi } = await import("./local-game-api.js");
-  return bundledLocalApi(path, options);
+  return bundledLocalApi;
+}
+
+async function localApi(path, options) {
+  const instance = await resolveLocalApiInstance();
+  return instance(path, options);
 }
 
 function requestKey() {
@@ -68,9 +98,13 @@ async function serverApi(path, options = {}) {
 
 export async function gameApi(path, options = {}) {
   const isLocal = getGameMode() === "local";
+  const method = String(options?.method ?? "GET").toUpperCase();
   try {
     const result = await (isLocal ? localApi(path, options) : serverApi(path, options));
-    if (isLocal) observeGameApiCall(path, options, { ok: true, result });
+    if (isLocal) {
+      observeGameApiCall(path, options, { ok: true, result });
+      notifyGameMutation(apiPath(path), method, result);
+    }
     return result;
   } catch (error) {
     if (isLocal) observeGameApiCall(path, options, { ok: false, error });
@@ -79,36 +113,62 @@ export async function gameApi(path, options = {}) {
 }
 
 export async function exportLocalMemoryCard() {
-  const { bundledLocalApi } = await import("./local-game-api.js");
-  const res = await bundledLocalApi.exportMemoryCard();
+  const instance = await resolveLocalApiInstance();
+  const res = await instance.exportMemoryCard();
   observeSaveLifecycle("memory_card/export", { uniqueCards: res?.summary?.uniqueCards ?? null }, { snapshotReason: "periodic" });
   return res;
 }
 
 export async function importLocalMemoryCard(rawPayload) {
-  const { bundledLocalApi } = await import("./local-game-api.js");
+  const instance = await resolveLocalApiInstance();
   observeSaveLifecycle("memory_card/pre_import", {}, { snapshotReason: "pre_import" });
-  const res = await bundledLocalApi.importMemoryCard(rawPayload);
+  const res = await instance.importMemoryCard(rawPayload);
   observeSaveLifecycle("memory_card/import", {
     kind: res?.kind ?? null,
     uniqueCards: res?.summary?.uniqueCards ?? null,
   }, { snapshotReason: "milestone" });
+  notifyGameMutation("memory_card/import", "POST", res);
   return res;
 }
 
 export async function undoLocalImport() {
-  const { bundledLocalApi } = await import("./local-game-api.js");
-  return bundledLocalApi.undoLastImport();
+  const instance = await resolveLocalApiInstance();
+  const res = await instance.undoLastImport();
+  notifyGameMutation("memory_card/undo", "POST", res);
+  return res;
 }
 
 export async function hasLocalRollback() {
-  const { bundledLocalApi } = await import("./local-game-api.js");
-  return bundledLocalApi.hasRollback();
+  const instance = await resolveLocalApiInstance();
+  return instance.hasRollback();
 }
 
 export async function peekLocalProgress() {
-  const { bundledLocalApi } = await import("./local-game-api.js");
-  return bundledLocalApi.peekLocalProgress();
+  const instance = await resolveLocalApiInstance();
+  return instance.peekLocalProgress();
+}
+
+export async function captureLocalSnapshot() {
+  if (getGameMode() !== "local") return null;
+  const instance = await resolveLocalApiInstance();
+  if (typeof instance?.snapshotForTelemetry !== "function") return null;
+  return instance.snapshotForTelemetry();
+}
+
+export async function claimPlatformOffer({ namespace, offerId, rewards, repeatable = "once", periodKey = undefined }) {
+  return gameApi("platform/offers/claim", {
+    method: "POST",
+    body: { namespace, offerId, rewards, repeatable, periodKey },
+  });
+}
+
+export async function openPlatformVoucher({ namespace, packId, idempotencyKey = undefined }) {
+  const headers = idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined;
+  return gameApi(`platform/vouchers/${encodeURIComponent(packId)}/open`, {
+    method: "POST",
+    headers,
+    body: { namespace, ...(idempotencyKey ? { idempotencyKey } : {}) },
+  });
 }
 
 export async function importCloudSave(rawPayload) {
@@ -195,6 +255,19 @@ export async function loadArchiveIntoCurrentSave(archive) {
 }
 
 export const api = gameApi;
+export function createRuntimeGameBackend(scope = getStorageScope()) {
+  return {
+    kind: getGameMode() === "server" ? "server" : "local",
+    scope,
+    call: gameApi,
+    exportMemoryCard: exportLocalMemoryCard,
+    importMemoryCard: importLocalMemoryCard,
+    undoLastImport: undoLocalImport,
+    captureSnapshot: captureLocalSnapshot,
+    claimOffer: claimPlatformOffer,
+    openPlatformVoucher,
+  };
+}
 export { getPersistenceStatus, requestPersistentStorage, requestKey };
 export {
   configureGame,

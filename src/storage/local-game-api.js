@@ -12,6 +12,14 @@ import {
 } from "./save-archive.js";
 import { sha256Hex } from "./crypto-seal.js";
 import { summarizeProgress } from "./memory-code.js";
+import {
+  createStandardPlatformExtensionInterpreter,
+  isValidExtensionNamespace,
+  mergeExtensions,
+  readExtensionNamespace,
+  sanitizeExtensions,
+  writeExtensionNamespace,
+} from "@gi/runtime-contract/extensions";
 import { basePagesFor } from "../book-engine.js";
 import {
   LEGACY_V1_SCOPE,
@@ -575,6 +583,7 @@ function sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogByI
     paidPacksCount: milestoneMeta.paidPacksCount,
     pendingMilestones: milestoneMeta.pendingMilestones,
     legacyJoin: profile.legacyJoin && typeof profile.legacyJoin === "object" ? { ...profile.legacyJoin } : null,
+    extensions: sanitizeExtensions(profile.extensions) ?? {},
     coinRate: coinRatePayload(pocketConfig),
     lastCoinAt: isoTime(profile.coinAccrualAt),
     serverTime: isoTime(timestamp),
@@ -1772,6 +1781,230 @@ export function createLocalGameApi({
       return transaction((state) => ({ value: historyView(requireActive(state)) }));
     }
 
+    if (method === "GET" && route === "platform/extensions") {
+      const state = await readState();
+      const current = activeProfile(state);
+      return { extensions: sanitizeExtensions(current?.extensions) ?? {} };
+    }
+
+    if (method === "POST" && route === "platform/extensions") {
+      const body = bodyObject(options.body);
+      const namespace = String(body.namespace || "").trim();
+      if (!isValidExtensionNamespace(namespace)) {
+        throw new GameApiError("Invalid extension namespace", { status: 400, code: "INVALID_NAMESPACE" });
+      }
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        const nextExt = writeExtensionNamespace(current.extensions, namespace, body.data ?? null);
+        if (nextExt) current.extensions = nextExt;
+        else delete current.extensions;
+        current.updatedAt = timestamp;
+        return {
+          state,
+          value: {
+            extensions: sanitizeExtensions(current.extensions) ?? {},
+            session: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById),
+          },
+        };
+      });
+    }
+
+    if (method === "POST" && route === "platform/offers/claim") {
+      const body = bodyObject(options.body);
+      const namespace = String(body.namespace || "").trim();
+      const offerId = String(body.offerId || "").trim();
+      const rewards = Array.isArray(body.rewards) ? body.rewards : [];
+      const repeatable = body.repeatable === "monthly" || body.repeatable === "unlimited" ? body.repeatable : "once";
+      if (!isValidExtensionNamespace(namespace)) {
+        throw new GameApiError("Invalid extension namespace", { status: 400, code: "INVALID_NAMESPACE" });
+      }
+      if (!offerId || offerId.length > 64) {
+        throw new GameApiError("Invalid offerId", { status: 400, code: "INVALID_OFFER_ID" });
+      }
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        const interpreter = createStandardPlatformExtensionInterpreter(namespace);
+        const nsData = readExtensionNamespace(current.extensions, namespace, interpreter) ?? {
+          v: 1,
+          claimedOffers: {},
+          vouchers: {},
+        };
+        const periodKey = repeatable === "monthly"
+          ? String(body.periodKey || new Date(timestamp).toISOString().slice(0, 7))
+          : "";
+        const claimKey = repeatable === "monthly" ? `${offerId}@${periodKey}` : offerId;
+
+        if (repeatable !== "unlimited" && nsData.claimedOffers[claimKey]) {
+          return {
+            state: undefined,
+            value: {
+              claimed: false,
+              alreadyClaimed: true,
+              offerId,
+              namespace,
+              granted: [],
+              vouchers: { ...nsData.vouchers },
+              session: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById),
+            },
+          };
+        }
+
+        const { bookState } = ruleContext(current, timestamp);
+        const granted = [];
+        const cosmeticsSet = new Set(nsData.cosmetics ?? []);
+
+        for (const reward of rewards) {
+          if (!reward || typeof reward !== "object") continue;
+          if (reward.type === "platform_voucher") {
+            const packId = String(reward.packId || "").trim();
+            const count = Math.max(0, Math.min(99, Math.floor(Number(reward.count) || 0)));
+            if (!packId || count <= 0 || !findPack(packs, packId)) continue;
+            nsData.vouchers[packId] = Math.min(999, (nsData.vouchers[packId] || 0) + count);
+            granted.push({ type: "platform_voucher", packId, count, ...(reward.label ? { label: String(reward.label) } : {}) });
+          } else if (reward.type === "free_packs") {
+            const packId = String(reward.packId || "").trim();
+            const count = Math.max(0, Math.min(99, Math.floor(Number(reward.count) || 0)));
+            if (!packId || count <= 0 || !findPack(packs, packId)) continue;
+            bookState.freePacks = bookState.freePacks && typeof bookState.freePacks === "object" ? bookState.freePacks : {};
+            bookState.freePacks[packId] = Math.min(999, (Number(bookState.freePacks[packId]) || 0) + count);
+            if (reward.unlockPack && Array.isArray(bookState.unlockedPacks) && !bookState.unlockedPacks.includes(packId)) {
+              bookState.unlockedPacks.push(packId);
+            }
+            granted.push({ type: "free_packs", packId, count, ...(reward.label ? { label: String(reward.label) } : {}) });
+          } else if (reward.type === "coins") {
+            const amount = Math.max(0, Math.min(100_000, Math.floor(Number(reward.amount) || 0)));
+            if (amount <= 0) continue;
+            current.coins = Math.min(10_000_000, Math.max(0, Number(current.coins) || 0) + amount);
+            granted.push({ type: "coins", amount, ...(reward.label ? { label: String(reward.label) } : {}) });
+          } else if (reward.type === "cosmetic") {
+            const cosmeticId = String(reward.cosmeticId || "").trim();
+            if (!cosmeticId) continue;
+            cosmeticsSet.add(cosmeticId);
+            granted.push({ type: "cosmetic", cosmeticId, ...(reward.label ? { label: String(reward.label) } : {}) });
+          }
+        }
+
+        if (cosmeticsSet.size > 0) nsData.cosmetics = [...cosmeticsSet];
+        if (repeatable !== "unlimited") {
+          nsData.claimedOffers[claimKey] = { claimedAt: timestamp, rewards: granted };
+        }
+        const nextExt = writeExtensionNamespace(current.extensions, namespace, nsData, interpreter);
+        if (nextExt) current.extensions = nextExt;
+        else delete current.extensions;
+        current.bookState = bookState;
+        current.updatedAt = timestamp;
+
+        return {
+          state,
+          value: {
+            claimed: true,
+            alreadyClaimed: false,
+            offerId,
+            namespace,
+            granted,
+            vouchers: { ...nsData.vouchers },
+            session: sessionPayload(current, timestamp, pocketConfig, diceConfig, catalogById),
+          },
+        };
+      });
+    }
+
+    const voucherOpenMatch = route.match(/^platform\/vouchers\/([^/]+)\/open$/u);
+    if (method === "POST" && voucherOpenMatch) {
+      const pack = findPack(packs, voucherOpenMatch[1]);
+      if (!pack) throw new GameApiError("Unknown pack", { status: 404, code: "PACK_NOT_FOUND" });
+      const body = bodyObject(options.body);
+      const namespace = String(body.namespace || "").trim();
+      if (!isValidExtensionNamespace(namespace)) {
+        throw new GameApiError("Invalid extension namespace", { status: 400, code: "INVALID_NAMESPACE" });
+      }
+      const headerKey = headerValue(options.headers, "Idempotency-Key");
+      const candidateKey = headerKey ?? body.idempotencyKey;
+      if (candidateKey !== undefined && (typeof candidateKey !== "string" || !/^[\x21-\x7e]{1,128}$/u.test(candidateKey))) {
+        throw new GameApiError("Idempotency-Key must be 1-128 visible ASCII characters", { status: 400, code: "INVALID_IDEMPOTENCY_KEY" });
+      }
+      const idempotencyKey = candidateKey ?? `pv-${namespace}-${pack.id}-${randomId()}`;
+      return transaction(async (state) => {
+        const current = requireActive(state);
+        const timestamp = nowMs(now);
+        const existing = current.idempotency[idempotencyKey];
+        if (existing) {
+          if (existing.packId !== pack.id) {
+            throw new GameApiError("Idempotency-Key was already used for a different pack", { status: 409, code: "IDEMPOTENCY_CONFLICT" });
+          }
+          const interpreter = createStandardPlatformExtensionInterpreter(namespace);
+          const nsData = readExtensionNamespace(current.extensions, namespace, interpreter);
+          return {
+            state,
+            value: {
+              ...openingResponse(existing, pack, current, true, timestamp),
+              platformVoucherUsed: true,
+              remainingVouchers: { ...(nsData?.vouchers ?? {}) },
+            },
+          };
+        }
+        const interpreter = createStandardPlatformExtensionInterpreter(namespace);
+        const nsData = readExtensionNamespace(current.extensions, namespace, interpreter) ?? {
+          v: 1,
+          claimedOffers: {},
+          vouchers: {},
+        };
+        const available = Math.floor(Number(nsData.vouchers[pack.id]) || 0);
+        if (available <= 0) {
+          throw new GameApiError("当前没有可用的平台赠包券。", { status: 409, code: "NO_PLATFORM_VOUCHER" });
+        }
+        const { ctx, meta } = ruleContext(current, timestamp);
+        const settled = resolvePackOpen({
+          bookState: ctx.bookState,
+          pack,
+          catalog,
+          catalogById,
+          collection: current.collection,
+          coins: ctx.coins,
+          luck: ctx.luck,
+          paidPacksCount: meta.paidPacksCount,
+          random,
+          now: timestamp,
+          altArtProbability,
+          platformGiftVoucher: true,
+        });
+        if (available - 1 > 0) nsData.vouchers[pack.id] = available - 1;
+        else delete nsData.vouchers[pack.id];
+        const nextExt = writeExtensionNamespace(current.extensions, namespace, nsData, interpreter);
+        if (nextExt) current.extensions = nextExt;
+        else delete current.extensions;
+
+        const coinDelta = applySettledPack(current, settled);
+        const record = {
+          openingId: randomId(),
+          idempotencyKey,
+          packId: pack.id,
+          cost: 0,
+          freePackUsed: true,
+          platformVoucher: true,
+          cards: settled.draws,
+          bonusDraws: settled.bonusDraws,
+          ...settledOpeningFields(settled),
+          coinDelta,
+          createdAt: timestamp,
+        };
+        current.idempotency[idempotencyKey] = record;
+        trimProfileIdempotency(current);
+        current.openings.push(record);
+        current.updatedAt = timestamp;
+        return {
+          state,
+          value: {
+            ...openingResponse(record, pack, current, false, timestamp, settled.luckMeta),
+            platformVoucherUsed: true,
+            remainingVouchers: { ...nsData.vouchers },
+          },
+        };
+      });
+    }
+
     throw new GameApiError("API route not found", { status: 404, code: "NOT_FOUND" });
   }
 
@@ -1847,6 +2080,15 @@ export function createLocalGameApi({
             profile.bookState.islandPass = parsed.progress.islandPass;
           }
         }
+      }
+      const existingActive = activeProfile(existingState);
+      const nextActive = activeProfile(nextState);
+      if (nextActive) {
+        const mergedExt = mergeExtensions(existingActive?.extensions, nextActive.extensions, {
+          preserveLocalUnknown: false,
+        });
+        if (mergedExt) nextActive.extensions = mergedExt;
+        else delete nextActive.extensions;
       }
       nextState.legacyClaims = { ...(nextState.legacyClaims ?? {}), ...(existingState?.legacyClaims ?? {}) };
       nextState.redeemedCodes = { ...(nextState.redeemedCodes ?? {}), ...(existingState?.redeemedCodes ?? {}) };
@@ -2069,9 +2311,11 @@ export function createLocalGameApi({
     return {
       profileId: String(profile.id || "default"),
       revision: Number.isSafeInteger(state.revision) ? state.revision : 0,
+      updatedAt: Number.isFinite(Number(profile.updatedAt)) ? Number(profile.updatedAt) : timestamp,
       format: "gi2",
       memoryCode,
       sha256: sha256Hex(memoryCode),
+      extensions: sanitizeExtensions(profile.extensions),
       summary: {
         passName: book?.islandPass?.name || profile.username || null,
         passPortrait: book?.islandPass?.portrait || null,

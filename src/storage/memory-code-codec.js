@@ -29,6 +29,7 @@ import {
   RansEncoder,
 } from "./compact-rans.js";
 import { CODEC_SCHEMA_V2 } from "./memory-code-schema.js";
+import { sanitizeExtensions } from "@gi/runtime-contract/extensions";
 
 const MAX_COINS = 10_000_000;
 const MAX_COPIES_PER_VARIANT = 9999;
@@ -2171,6 +2172,7 @@ export function encodeProgressV2Payload(
     catalogStereoUnlocked,
     bookState,
     legacyJoin,
+    extensions = null,
   },
   schema = CODEC_SCHEMA_V2,
 ) {
@@ -2323,6 +2325,12 @@ export function encodeProgressV2Payload(
     }
   }
 
+  const cleanExtensions = sanitizeExtensions(extensions);
+  if (cleanExtensions) {
+    overflowDoc.x = cleanExtensions;
+    hasOverflow = true;
+  }
+
   const overflowBytes = hasOverflow ? compressAuxJson(overflowDoc) : new Uint8Array(0);
   return {
     ransBytes,
@@ -2333,6 +2341,7 @@ export function encodeProgressV2Payload(
       overflowBytes: overflowBytes.length,
       hasOverflow,
       overflowKeys: hasOverflow ? Object.keys(overflowDoc.b || {}) : [],
+      extensionNamespaces: cleanExtensions ? Object.keys(cleanExtensions) : [],
       overflowDoc: hasOverflow ? overflowDoc : null,
     },
   };
@@ -2454,6 +2463,7 @@ export function decodeProgressV2Binary(ransBytes, schema = CODEC_SCHEMA_V2) {
  */
 export function decodeProgressV2Payload(ransBytes, overflowBytes = null, schema = CODEC_SCHEMA_V2) {
   const decoded = decodeProgressV2Binary(ransBytes, schema);
+  decoded.extensions = null;
   if (overflowBytes && overflowBytes.length > 0) {
     const patchDoc = decompressAuxJson(overflowBytes, { maxBytes: MAX_OVERFLOW_BYTES });
     if (!isPlainObject(patchDoc)) {
@@ -2468,6 +2478,9 @@ export function decodeProgressV2Payload(ransBytes, overflowBytes = null, schema 
     }
     if (decoded.hasLegacyJoin && patchDoc.l !== undefined) {
       decoded.legacyJoin = applyResidualPatch(decoded.legacyJoin ?? {}, patchDoc.l);
+    }
+    if (patchDoc.x !== undefined) {
+      decoded.extensions = sanitizeExtensions(patchDoc.x);
     }
   }
   return decoded;

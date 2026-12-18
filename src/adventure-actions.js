@@ -950,30 +950,32 @@ function activeSeverBoard(bookState, evaluation, buffs) {
  * Price check + draw for a shop pack (does NOT mutate anything).
  * -> { chargeCost, freeVoucher, draws (raw), ev }
  */
-function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, collection, coins, luck, paidPacksCount = 0, priorPaidDraws, random, now, altArtProbability }) {
+function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, collection, coins, luck, paidPacksCount = 0, priorPaidDraws, random, now, altArtProbability, platformGiftVoucher = false }) {
   const { owned, alts: physicalAlts } = collectionSets(collection, catalogById);
   const alts = effectiveAltSet(physicalAlts, bookState);
   const isTradeTenPack = pack?.id === TEN_DRAW_PACK.id;
-  if (isTradeTenPack) {
-    if (bookState?.islandMap?.unlocked !== true || !bookState?.islandMap?.unlockedSites?.includes("antokiba_trade")) {
-      throw ruleError("PACK_LOCKED", "请先在岛屿旅途中发现安多奇拔交换店。", 409, {
-        packId: pack.id,
-        unlockHint: "先在旅途中发现安多奇拔交换店",
-      });
+  if (!platformGiftVoucher) {
+    if (isTradeTenPack) {
+      if (bookState?.islandMap?.unlocked !== true || !bookState?.islandMap?.unlockedSites?.includes("antokiba_trade")) {
+        throw ruleError("PACK_LOCKED", "请先在岛屿旅途中发现安多奇拔交换店。", 409, {
+          packId: pack.id,
+          unlockHint: "先在旅途中发现安多奇拔交换店",
+        });
+      }
+      // S02 is a permanent unlock key. It is intentionally exact: a malformed
+      // or stacked stock value must not silently unlock the paid special pack.
+      if (bookState?.tradeShop?.stock?.S02 !== 1) {
+        throw ruleError("TRADE_PACK_LOCKED", "请先在安多奇拔交换店取得 S02 十连抽卡包解锁券。", 409, {
+          packId: pack.id,
+          ticketId: "S02",
+        });
+      }
+    } else if (!(bookState.unlockedPacks || []).includes(pack.id)) {
+      const entry = packLadderView(bookState, ladderFacts({ owned, catalogById, paidPacksCount, bookState }))
+        .find((p) => p.id === pack.id);
+      const hint = entry?.conditions?.map((c) => c.label).join(entry?.matchAll ? " 且 " : " 或 ") || "";
+      throw ruleError("PACK_LOCKED", "这款卡包还没有解锁", 409, { packId: pack.id, unlockHint: hint });
     }
-    // S02 is a permanent unlock key. It is intentionally exact: a malformed
-    // or stacked stock value must not silently unlock the paid special pack.
-    if (bookState?.tradeShop?.stock?.S02 !== 1) {
-      throw ruleError("TRADE_PACK_LOCKED", "请先在安多奇拔交换店取得 S02 十连抽卡包解锁券。", 409, {
-        packId: pack.id,
-        ticketId: "S02",
-      });
-    }
-  } else if (!(bookState.unlockedPacks || []).includes(pack.id)) {
-    const entry = packLadderView(bookState, ladderFacts({ owned, catalogById, paidPacksCount, bookState }))
-      .find((p) => p.id === pack.id);
-    const hint = entry?.conditions?.map((c) => c.label).join(entry?.matchAll ? " 且 " : " 或 ") || "";
-    throw ruleError("PACK_LOCKED", "这款卡包还没有解锁", 409, { packId: pack.id, unlockHint: hint });
   }
   const ev = evaluate({ bookState, owned, alts, catalogById, coins, now });
   const buffEval = evaluateActiveBuffs(bookState, {
@@ -1029,9 +1031,12 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
     }
     fullArtAllowedCardIds = new Set(availablePool.map((card) => String(card.id)));
   }
-  // S02 is a permanent unlock key; this pack is always a normal paid opening
-  // and never consumes or honors ordinary freePacks.
-  const freeVoucher = !isTradeTenPack && !isStereoPack && int(bookState.freePacks?.[pack.id]) > 0;
+  // S02 is a permanent unlock key; ordinary freePacks never discount trade_ten or stereo_art,
+  // whereas an explicit platformGiftVoucher (from platform offers like Bilibili charge/triple-like)
+  // grants a zero-cost opening deducted from profile.extensions[namespace].vouchers.
+  const freeVoucher = platformGiftVoucher
+    ? true
+    : (!isTradeTenPack && !isStereoPack && int(bookState.freePacks?.[pack.id]) > 0);
   const reservedBuff = Array.isArray(bookState.activeTempBuffs)
     ? bookState.activeTempBuffs.find((b) => b?.kind === "reserved_discount" && b.packId === pack.id && (b.chargesLeft ?? 1) > 0)
     : null;
@@ -1590,6 +1595,7 @@ export function resolvePackOpen({
   random = Math.random,
   now = Date.now(),
   altArtProbability,
+  platformGiftVoucher = false,
 } = {}) {
   const byId = catalogMap(catalogById, catalog);
   const list = catalogList(catalog, byId);
@@ -1598,7 +1604,7 @@ export function resolvePackOpen({
   // a lookalike `{ id: "trade_ten" }` object into this rule function.
   const openingPack = pack?.id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : pack;
   const { chargeCost, freeVoucher, draws, ev, usedLovePotion, usedPheromone = false, isScripted } = drawShopPack({
-    bookState, pack: openingPack, expectedCost, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability,
+    bookState, pack: openingPack, expectedCost, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability, platformGiftVoucher,
   });
 
   // One-shot draw effects are spent by this pack (do not decrement 1030 signpost when 064 love potion took priority or on scripted pack!).
@@ -1619,7 +1625,7 @@ export function resolvePackOpen({
       (o) => (o.chargesLeft === undefined || o.chargesLeft > 0) && (!o.expiresAt || o.expiresAt > now),
     );
   }
-  if (freeVoucher) {
+  if (freeVoucher && !platformGiftVoucher) {
     const left = int(bookState.freePacks[openingPack.id]) - 1;
     if (left > 0) bookState.freePacks[openingPack.id] = left;
     else delete bookState.freePacks[openingPack.id];

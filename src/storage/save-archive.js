@@ -44,6 +44,7 @@ import {
   normalizeCollectionCounts,
   summarizeProgress,
 } from "./memory-code.js";
+import { sanitizeExtensions } from "@gi/runtime-contract/extensions";
 
 export const SAVE_ARCHIVE_FORMAT = "greed-island-memory-card";
 /** Version written by this build. v1 (readable header + masked vault) is still parsed. */
@@ -355,6 +356,7 @@ export function createSaveArchiveFromServerSnapshot(
     ...(paidPacksCountOffset > 0 ? { paidPacksCountOffset } : {}),
     ...(session.bookState ? { bookState: session.bookState } : {}),
     ...(session.legacyJoin ? { legacyJoin: session.legacyJoin } : {}),
+    ...(sanitizeExtensions(session.extensions) ? { extensions: sanitizeExtensions(session.extensions) } : {}),
     idempotency: {},
     createdAt: safeNow,
     updatedAt: safeNow,
@@ -437,6 +439,7 @@ export function buildMemoryCodeFromLocalState(state, now = Date.now(), options =
       collection: profile.collection ?? {},
       bookState: profile.bookState ?? null,
       legacyJoin: profile.legacyJoin ?? null,
+      extensions: sanitizeExtensions(profile.extensions),
     },
     options,
   );
@@ -712,6 +715,7 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
         : null);
 
   const id = `mem-${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const cleanExtensions = sanitizeExtensions(p.extensions);
   const profile = {
     id,
     kind: "guest",
@@ -728,6 +732,7 @@ export function buildLocalStateFromMemoryCode(decoded, now = Date.now()) {
     ...(clonedBookState ? { bookState: clonedBookState } : {}),
     ...(paidPacksCountOffset > 0 ? { paidPacksCountOffset } : {}),
     ...(p.legacyJoin && typeof p.legacyJoin === "object" ? { legacyJoin: { ...p.legacyJoin } } : {}),
+    ...(cleanExtensions ? { extensions: cleanExtensions } : {}),
     openings: syntheticOpenings,
     idempotency: {},
     createdAt: now,

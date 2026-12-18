@@ -22,6 +22,7 @@ import { CompactCodecError, lzCompress, lzDecompress } from "./compact-lz.js";
 import { RansCodecError } from "./compact-rans.js";
 import { decodeProgressV2Payload, encodeProgressV2Payload } from "./memory-code-codec.js";
 import { CODEC_SCHEMA_V2, CODEC_SCHEMA_V3 } from "./memory-code-schema.js";
+import { sanitizeExtensions } from "@gi/runtime-contract/extensions";
 import {
   bytesToUtf8,
   concatBytes,
@@ -524,6 +525,7 @@ export function encodeFullMemoryCode(
     catalogStereoUnlocked = [],
     bookState = null,
     legacyJoin = null,
+    extensions = null,
   } = {},
   { salt = null, subVersion = GI2_SUBVERSION, onDiagnostics = null } = {},
 ) {
@@ -580,6 +582,7 @@ export function encodeFullMemoryCode(
         catalogStereoUnlocked,
         bookState: hasBookState ? bookState : null,
         legacyJoin: legacyJoin && typeof legacyJoin === "object" && !Array.isArray(legacyJoin) ? legacyJoin : null,
+        extensions: sanitizeExtensions(extensions),
       },
       schema,
     );
@@ -828,6 +831,7 @@ function decodeMemoryCodeV2Rans(envelope, hasOverflow, subVersion = GI2_SUBVERSI
     ...(decoded.catalogStereoUnlocked.length > 0 ? { catalogStereoUnlocked: decoded.catalogStereoUnlocked } : {}),
     ...(decoded.bookState ? { bookState: decoded.bookState } : {}),
     ...(decoded.legacyJoin ? { legacyJoin: decoded.legacyJoin } : {}),
+    ...(decoded.extensions ? { extensions: decoded.extensions } : {}),
   };
   return {
     kind: "memory-code",
