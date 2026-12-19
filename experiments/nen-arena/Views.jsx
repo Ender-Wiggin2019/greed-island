@@ -2,9 +2,9 @@ import { Grade, Outcome, Inbox, Stakes } from "./Records.jsx";
 import { bossMedals, hasClean } from "./achievements.js";
 import React, { useState } from "react";
 import { ArenaGlyph as Glyph, NenGlyph, FinaleGlyph } from "../../src/components/IslandGlyphs.jsx";
-import { BASE, SKILLS, SEQUENCES, LESSONS, byId, LADDER, recipe } from "./roster.js";
+import { BASE, SKILLS, SEQUENCES, LESSONS, byId, LADDER, RAZOR_PHASES, recipe } from "./roster.js";
 import { resultQuote } from "./dialogue.js";
-import { logo, map, stadium, canyon, meeting, card, cardArt, fullArt, moodsFor, lighthouse } from "./art.js";
+import { logo, map, stadium, canyon, meeting, card, cardArt, fullArt, moodsFor, lighthouse, poses, openingPose } from "./art.js";
 import { Face, Sound, Primary, Skill, Recipe, Reference, Panel } from "./Shared.jsx";
 import { canChallengeRazor, canEnterLadder, unlocked, locations, collected, PRIZES } from "./progress.js";
 import { BossMedalCelebration, GearButton, Rewards, CourtTicket } from "./Finale.jsx";
@@ -360,7 +360,7 @@ export function Roster({ app }) {
                   )
                 )}
                 <span>
-                  {s.boss ? "3 招 · 8 体力 · 3 防线" : s.moves.length + " 招 · " + s.need + " 体力"}
+                  {s.boss ? "两阶段 · " + RAZOR_PHASES.map((p) => p.need).join(" + ") + " 体力" : s.moves.length + " 招 · " + s.need + " 体力"}
                 </span>
               </button>
             ))}
@@ -392,7 +392,7 @@ export function Brief({ app, stage }) {
         {lesson === 1 ? (
           <img className="na-meeting" src={meeting} alt="奇犽和小杰在旅途中遇见比斯吉" />
         ) : (
-          <Face who={stage} pose={lesson === 2 ? "point" : lesson === 3 ? "charge" : undefined} />
+          <Face who={stage} pose={lesson === 2 ? "point" : lesson === 3 ? "charge" : openingPose(stage)} />
         )}
         <p>{stage.line}</p>
       </div>
@@ -451,6 +451,8 @@ export function Expressions({ app }) {
   const profile = app.state.profile;
   const pool = [LESSONS[0], ...unlocked(profile)];
   const [who, setWho] = useState(pool.find((s) => s.id === app.props.stageId) || pool[0]);
+  const [showActions, setShowActions] = useState(false);
+  const actions = poses[who.face];
   return (
     <section className="na-gallery">
       <div className="na-list-head">
@@ -468,13 +470,26 @@ export function Expressions({ app }) {
           </button>
         ))}
       </div>
+      {actions && (
+        <div className="na-tabs" role="group" aria-label="图鉴内容">
+          <button aria-pressed={!showActions} onClick={() => setShowActions(false)}>神态</button>
+          <button aria-pressed={showActions} onClick={() => setShowActions(true)}>动作</button>
+        </div>
+      )}
       <div className="na-grid">
-        {moodsFor(who.face).map((m, i) => (
-          <div key={m} className="na-paper">
-            <Face who={who} frame={i} />
-            <b>{m}</b>
-          </div>
-        ))}
+        {showActions && actions
+          ? Object.entries(actions).map(([pose, [, , label]]) => (
+              <div key={pose} className="na-paper">
+                <Face who={who} pose={pose} />
+                <b>{label}</b>
+              </div>
+            ))
+          : moodsFor(who.face).map((m, i) => (
+              <div key={m} className="na-paper">
+                <Face who={who} frame={i} />
+                <b>{m}</b>
+              </div>
+            ))}
       </div>
     </section>
   );

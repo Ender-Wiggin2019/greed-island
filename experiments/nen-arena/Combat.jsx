@@ -16,7 +16,7 @@ import { attackPower } from "./reserve.js";
 import { livePhases } from "./engine.js";
 import { EQUIPMENT } from "./progress.js";
 import { THREATS } from "./trial.js";
-import { back, canyon, stadium, lighthouse, card, cardArt, fullArt } from "./art.js";
+import { back, canyon, stadium, lighthouse, card, cardArt, fullArt, openingPose, nextPortraitSheets } from "./art.js";
 import { Face, Sound, Panel, Primary, Reference } from "./Shared.jsx";
 
 function Bars({ n, total, self, threat = 0 }) {
@@ -157,7 +157,7 @@ function Status({ app, r, trial }) {
   );
 }
 
-const special = new Set(["coinShot", "gum", "vanish", "charge", "weak", "smash", "track"]);
+const special = new Set(["coinShot", "gum", "vanish", "charge", "weak", "smash", "track", "book", "knife", "fish", "palm"]);
 function Tell({ move }) {
   const { icon, card: cardId } = move;
   if (icon === "finger") return null;
@@ -238,25 +238,81 @@ function lessonPose({ stage, phase, move, last }) {
     if (phase === "combo") return "glance";
     if (phase === "number") return "watch";
     if ((phase === "echo" || phase === "explain") && last.number) {
-      return last.number === "right" ? "wink" : "glance";
+      return last.number === "right" ? "approve" : "glance";
     }
   } else if (livePhases.includes(phase) && !move.weak) {
     return demonstrations[move.skill];
   }
 }
 
+// Key the follow-through to a real press. A missed first input never advances
+// to combo, and invisible moves must stay hidden until the search is over.
+function combatPose(r, impact, tone) {
+  const { stage, phase, move, last } = r;
+  if (impact) return;
+  if (stage.face === "bisky") return lessonPose(r);
+  if (phase === "ready") return openingPose(stage);
+  if (phase === "cue" || phase === "combo") {
+    if (!move.invisible) return move.poses?.[r.presses.length] ?? move.poses?.[0];
+    return;
+  }
+  if (phase === "cards" || phase === "deal") {
+    if (!r.won) return openingPose(stage);
+    return { hisoka: "ponder", chrollo: "close", genthru: "adjust", razor: "salute" }[stage.face];
+  }
+  if (phase !== "echo" || tone === "warning" || last.absorbed) return;
+  switch (stage.face) {
+    case "hisoka":
+      if (!last.ok) return "fan";
+      if (last.skill === "gyo" || last.skill === "en") return "ponder";
+      break;
+    case "chrollo":
+      if (!last.ok) return "open";
+      if (move.stolen) return "close";
+      break;
+    case "genthru":
+      if (!last.ok && move.icon === "bomb") return "blast";
+      if (last.ok && (last.skill === "gyo" || last.skill === "en")) return "adjust";
+      break;
+    case "razor":
+      if (!last.ok) return "call";
+      if (move === stage.finisher || move.icon === "fusion") return "salute";
+      break;
+  }
+}
+
+// Short preparations for single strokes. The prompt and controls are live
+// on the first frame, independent of this purely decorative transition.
+const windup = {
+  flick: "fan", knife: "close", spine: "close", palm: "offer",
+  blast: "spark", serve: "hold", call: "card",
+};
+
+// Percentage coordinates within the square portrait, measured at the prop
+// or palm. The trail is launched from the pad before React draws the next beat.
+const auraTargets = {
+  flick: [25, 84], coin: [16, 56], thread: [73, 68], sling: [17, 76],
+  open: [49, 79], turn: [31, 70], knife: [19, 76], fish: [20, 62],
+  ignite: [21, 73], puppet: [30, 68], spine: [28, 73],
+  spark: [23, 55], blast: [21, 70], twin: [50, 76], palm: [26, 62],
+  spike: [20, 20], serve: [24, 84], hold: [19, 52], card: [25, 42],
+  call: [17, 47], brace: [49, 80],
+};
+
 function Actor({ r, trial, impact }) {
   const { stage, move, phase, last } = r;
   const live = livePhases.includes(phase);
   const vanished = live && move.invisible;
-  const pose = lessonPose(r);
-  const hand = pose && move.quiz;
+  const speech = combatSpeech(r, trial, impact);
+  const pose = combatPose(r, impact, speech?.tone);
+  const lead = phase === "cue" ? windup[pose] : undefined;
+  const hand = pose && move?.quiz;
+  const target = live && !vanished && auraTargets[move.poses?.[r.presses.length + 1] ?? pose];
   const digit = hand ? r.quiz?.digit : undefined;
   const reacting = (phase === "echo" || phase === "explain") && last.ok;
   const strike = live && (move.skill === "ten" || move.skill === "ken" || move.skill === "return");
   const ult = live && Boolean(move?.ability);
   const accent = BOSS_ACCENTS[stage.face] || undefined;
-  const speech = combatSpeech(r, trial, impact);
   return (
     <div
       className={
@@ -281,13 +337,16 @@ function Actor({ r, trial, impact }) {
         </div>
       )}
       <div
-        className={"na-actor teacher-card" + (reacting && !hand && !r.guide ? " countered" : "")}
+        className={"na-actor teacher-card" + (reacting && !pose && !r.guide ? " countered" : "")}
         data-return={live && move.skill === "return" ? r.presses.length : undefined}
       >
-        {!hand && <span className="station" aria-hidden="true" />}
+        {!hand && !target && <span className="station" aria-hidden="true" />}
         {!vanished && (
-          <Face who={stage} pose={pose} digit={digit} frame={pose ? undefined : mood(r, impact, speech?.tone)}>
-            {hand && <span className="station" aria-hidden="true" />}
+          <Face who={stage} pose={pose} lead={lead} digit={digit} frame={pose ? undefined : mood(r, impact, speech?.tone)}>
+            {(hand || target) && (
+              <span className="station" aria-hidden="true"
+                style={target ? { left: target[0] + "%", top: target[1] + "%" } : undefined} />
+            )}
             {hand && phase === "combo" && <span className="na-focus" aria-hidden="true" />}
             {digit != null && <GyoFigure digit={digit} />}
           </Face>
@@ -784,6 +843,9 @@ export function Combat({ app }) {
       data-waste={r.waste}
       data-paused={paused}
     >
+      {phase === "ready" && nextPortraitSheets(r.stage).map((url) => (
+        <link key={url} rel="preload" as="image" href={url} />
+      ))}
       <Status app={app} r={r} trial={trial} />
       <section className="na-field">
         <Actor r={r} trial={trial} impact={impact} />

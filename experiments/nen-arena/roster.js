@@ -28,6 +28,8 @@ export const recipe = (skill) => SEQUENCES[skill].map((id) => BASE[id].name).joi
 export const KEYS = Object.fromEntries(order.map((id) => ["Key" + BASE[id].key, id]));
 
 const act = (label, skill, icon, extra = {}) => ({ label, skill, icon, ...extra });
+// Visual beats only. A second pose follows the player's first correct input.
+const perform = (move, ...poses) => ({ ...move, poses });
 const block = (title, icon = "glove") => act(title, "ten", icon, { power: 1 });
 const flee = (title = "锁定了你的气") => act(title, "zetsu", "track");
 const burst = (title = "你的气量不足！") => act(title, "ren", "charge");
@@ -276,31 +278,35 @@ const foes = [
     "看好我的手哦～♦ 魔术师可是无所不能的，你以为飞过来的只有扑克牌吗～♠",
     80,
     [
-      block("飞牌", "cards"),
-      block("硬币攻击", "coinShot"),
+      perform(block("飞牌", "cards"), "flick"),
+      perform(block("硬币攻击", "coinShot"), "coin"),
       see("暗藏念线", "gum", {
+        poses: ["ponder", "thread"],
         ability: "伸缩自如的爱",
         callout: "不用凝的话，可是看不见黏在你身上的爱哦～♦",
       }),
       gone("身影消失"),
       brace("弹射飞石", "gum", {
+        poses: ["thread", "sling"],
         ability: "伸缩自如的爱",
         callout: "接好这颗弹回来的石块吧～♣",
       }),
-      weak("虚弱 · 卡套松开"),
+      perform(weak("虚弱 · 卡套松开"), "shuffle"),
       see("真假替身", "double", {
+        poses: ["veil", "fan"],
         ability: "轻薄的假象",
         callout: "魔术师可是无所不能的哦～♠ 猜猜哪边是真的？",
       }),
-      strike("洗牌的破绽"),
-      block("扑克牌连投", "cards"),
-      burst("你的气息快耗尽！"),
+      perform(strike("洗牌的破绽"), "shuffle"),
+      perform(block("扑克牌连投", "cards"), "flick"),
+      perform(burst("你的气息快耗尽！"), "ponder"),
       brace("蓄力回弹", "gum", {
+        poses: ["thread", "sling"],
         ability: "伸缩自如的爱",
         callout: "绷紧……放开！这一击可是会弹回来的哦～♥",
       }),
-      flee("气息被锁定"),
-      see("隐形念线"),
+      perform(flee("气息被锁定"), "thread"),
+      perform(see("隐形念线"), "fan", "thread"),
     ],
     [0, 1, 2, 4, 3, 5],
   ],
@@ -311,30 +317,34 @@ const foes = [
     "当心我的手。只要喊出那两个字——倒计时就开始了！",
     82,
     [
-      block("掌击"),
+      perform(block("掌击", "palm"), "palm"),
       see("倒计时标记", "timer", {
+        poses: ["hush", "spark"],
         ability: "生命之音",
         callout: "听见心跳加速的声音了吗？『生命之音』已经埋下了！",
       }),
       brace("掌心引爆", "bomb", {
+        poses: ["spark", "blast"],
         ability: "一撮火药",
         callout: "别想躲——尝尝『一撮火药』的威力吧！",
       }),
       gone("遁入烟幕"),
-      strike("收手空隙"),
-      weak("虚弱 · 卡袋松开"),
-      see("隐形引线"),
-      block("碎石飞溅", "stone"),
-      flee("追踪你的气"),
-      burst("你的气息紊乱！"),
+      perform(strike("收手空隙"), "offer"),
+      perform(weak("虚弱 · 卡袋松开"), "adjust"),
+      perform(see("隐形引线"), "adjust", "spark"),
+      perform(block("碎石飞溅", "stone"), "blast"),
+      perform(flee("追踪你的气"), "adjust"),
+      perform(burst("你的气息紊乱！"), "hush"),
       brace("双掌爆破", "bomb", {
+        poses: ["spark", "twin"],
         ability: "一撮火药",
         callout: "双手同时贴上去引爆，可不是擦伤这么简单！",
       }),
-      block("突进肘击"),
+      perform(block("突进肘击"), "elbow"),
       gone("烟尘中消失"),
-      strike("引爆后摇"),
+      perform(strike("引爆后摇"), "adjust"),
       brace("全功率爆破", "bomb", {
+        poses: ["twin", "blast"],
         ability: "解放",
         callout: "全力引爆——给我连卡册一起炸飞吧！",
       }),
@@ -348,40 +358,44 @@ const foes = [
     "我只是翻开了一页书。你刚才紧盯着的是『盗贼的极意』，还是我藏在背后的另一只手？",
     81,
     [
-      see("隐去的书页", "cards", {
+      see("隐去的书页", "book", {
+        poses: ["open", "turn"],
         stolen: true,
         ability: "盗贼的极意",
         callout: "书页翻动了……你看见藏在字缝里的气了吗？",
       }),
-      block("袖中短刀", "cards"),
+      perform(block("袖中短刀", "knife"), "knife"),
       gone("瞬间移动", {
         stolen: true,
         ability: "盗贼的极意",
         callout: "瞬间移动——你还能跟上我的踪迹吗？",
       }),
-      brace("密室游鱼", "smash", {
+      brace("密室游鱼", "fish", {
+        poses: ["turn", "fish"],
         stolen: true,
         ability: "盗贼的极意",
         callout: "在密室之中，鱼群会吞噬掉一切……",
       }),
-      strike("合上书的空隙"),
-      weak("虚弱 · 书签松脱"),
+      perform(strike("合上书的空隙"), "close"),
+      perform(weak("虚弱 · 书签松脱"), "turn"),
       see("走廊里的假人", "double", {
+        poses: ["puppet", "open"],
         stolen: true,
         ability: "盗贼的极意",
         callout: "真品与赝品混在一起，分得清吗？",
       }),
-      burst("你的气息不稳！"),
-      block("书脊撞击", "glove"),
-      flee("追查你的气"),
+      perform(burst("你的气息不稳！"), "open"),
+      perform(block("书脊撞击", "book"), "spine"),
+      perform(flee("追查你的气"), "puppet"),
       brace("一撮火药", "bomb", {
+        poses: ["turn", "ignite"],
         stolen: true,
         ability: "盗贼的极意",
         callout: "借用一下那位炸弹魔的招式——『一撮火药』。",
       }),
       gone("潜入人群"),
-      strike("换手翻页 · 空隙"),
-      see("书签的隐记"),
+      perform(strike("换手翻页 · 空隙"), "turn"),
+      perform(see("书签的隐记"), "open", "turn"),
     ],
     [0, 1, 2, 3, 4, 5],
   ],
@@ -439,15 +453,17 @@ export function responses(stage) {
 
 // Hidden two-phase Lighthouse Boss, unlocked after collecting all 166 regular cards.
 // Phase 1 tests pure Emitter dodgeball. Phase 2 plays the 4 GM cards directly.
-const serve = act("放出系 · 直球", "ten", "serve", { court: true, power: 1 });
+const serve = act("放出系 · 直球", "ten", "serve", { court: true, power: 1, poses: ["serve"] });
 const spike = act("合体重扣", "ken", "fusion", {
+  poses: ["spike", "serve"],
   court: true,
   power: 2,
   ability: "十四人之恶魔",
   callout: "合体吧——用全身的气挡下这一记重扣！",
 });
-const opening = act("回球空隙", "hatsu", "return", { court: true });
+const opening = act("回球空隙", "hatsu", "return", { court: true, poses: ["brace"] });
 const gmEliminate = act("排除", "ken", "gmCard", {
+  poses: ["card", "call"],
   court: true,
   power: 2,
   card: "-003",
@@ -455,18 +471,21 @@ const gmEliminate = act("排除", "ken", "gmCard", {
   callout: "规则特权——这一记「排除」，接得住吗！",
 });
 const gmReset = act("你的气量归零！", "ren", "gmCard", {
+  poses: ["call"],
   court: true,
   card: "-002",
   ability: "管理员卡 · 虚无",
   callout: "「虚无」发动！你的念气，先替你归零了！",
 });
 const gmControl = act("锁住你的气", "zetsu", "gmCard", {
+  poses: ["card"],
   court: true,
   card: "-001",
   ability: "管理员卡 · 掌握",
   callout: "「掌握」发动——藏好气息，别被我定在原地了！",
 });
 const gmDebug = act("秩序", "ken", "gmCard", {
+  poses: ["card", "focus"],
   court: true,
   power: 2,
   card: "-000",
@@ -474,6 +493,7 @@ const gmDebug = act("秩序", "ken", "gmCard", {
   callout: "「秩序」发动！接下游戏管理员的全力吧！",
 });
 const finisher = act("最后一球 · 回击！", "hatsu", "return", {
+  poses: ["focus"],
   court: true,
   ability: "灯塔决胜球",
   callout: "就是现在！把集齐 166 张卡的本事打回来！",

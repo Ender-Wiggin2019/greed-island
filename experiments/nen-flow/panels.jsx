@@ -10,15 +10,9 @@ import {
 } from "../../src/components/IslandGlyphs.jsx";
 import { STAGES, SKILLS, ORDERS, NUMBER_KEYS, ACTION } from "./engine.js";
 import { art, sheets } from "./art.js";
-import bisky from "./art/bisky-v2.webp";
-import hisoka from "./art/hisoka.webp";
-import genthru from "./art/genthru.webp";
-import bara from "./art/bara.webp";
-import sub from "./art/sub.webp";
-import tsezguerra from "./art/tsezguerra.webp";
+import { sharedPortraits, portraitStyle } from "../nen-arena/portrait-sheets.js";
 
 const BeatSticker = React.memo(StickerArt);
-const photos = { bisky, hisoka, genthru, bara, sub, tsezguerra };
 const GRADE = {
   perfect: "完美！",
   good: "好！",
@@ -206,19 +200,13 @@ export function Handoff({ game: g, beat, pending }) {
 }
 
 export function Face({ stage, frame = 0 }) {
-  if (!stage.portrait && photos[stage.id])
-    return <img src={photos[stage.id]} alt={stage.person} fetchPriority="high" draggable="false" />;
-  const x = (100 * (frame % 4)) / 3,
-    y = frame >= 4 ? 100 : 0;
+  const sheet = stage.portrait || sharedPortraits[stage.id] || art("duel/" + sheets[stage.id]);
   return (
     <span
       role="img"
       className="foe-sheet"
       aria-label={stage.person}
-      style={{
-        backgroundImage: "url(" + (stage.portrait || art("duel/" + sheets[stage.id])) + ")",
-        backgroundPosition: x + "% " + y + "%",
-      }}
+      style={portraitStyle(sheet, frame)}
     />
   );
 }

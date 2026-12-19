@@ -5,7 +5,7 @@ import { Face, Reference, Panel, Sound, Primary } from "../../../experiments/nen
 import { EQUIPMENT } from "../../../experiments/nen-arena/progress.js";
 import { byId } from "../../../experiments/nen-arena/roster.js";
 import { opponentAlias } from "../../../experiments/nen-arena/catchup.js";
-import { card, portraits, stadium } from "../../../experiments/nen-arena/art.js";
+import { card, portraits, stadium, openingPose } from "../../../experiments/nen-arena/art.js";
 import { firstLiveGear, liveRally } from "../../domain/rhythm-battle.js";
 
 function stageForView(view) {
@@ -33,7 +33,7 @@ function Preview({ app }) {
           <section className="na-brief na-paper">
             <div className="na-brief-scene" style={{ backgroundImage: "url(" + stadium + ")" }}>
               <span className="na-tag">{stage.moves.length} 种招式</span>
-              <Face who={stage} />
+              <Face who={stage} pose={openingPose(stage)} />
               <p>{stage.line}</p>
             </div>
             <div className="na-brief-info">

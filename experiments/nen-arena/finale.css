@@ -915,10 +915,6 @@
 .na .na-boss-reward + .na-boss-celebration {
   margin-top: 2px;
 }
-.na [data-stage="razor"] .na-call.move {
-  font-size: clamp(24px, min(4.3vh, 5.8vw), 45px);
-  white-space: nowrap;
-}
 .na [data-stage="razor"] .na-tell svg {
   animation: na-serve var(--period) ease-in-out infinite alternate;
 }
@@ -1224,7 +1220,6 @@
     max-width: 29px;
   }
   .na .na-signal .na-hint {
-    font-size: 14px;
     padding: 4px 10px;
   }
   .na .na-rewards .na-medal {
@@ -1267,10 +1262,6 @@
   }
   .na .na-worn + .na-tempo {
     display: none;
-  }
-  .na .na-signal .na-call.move {
-    max-width: 96%;
-    font-size: clamp(20px, 6.2vw, 26px);
   }
   .na .na-rewards {
     gap: 6px 9px;
@@ -1325,10 +1316,6 @@
   }
   .na .na-logo strong {
     display: none;
-  }
-  .na [data-stage="razor"] .na-signal .na-call.move {
-    white-space: normal;
-    font-size: clamp(18px, 3vw, 25px);
   }
   .na .na-waves svg {
     width: 33px;

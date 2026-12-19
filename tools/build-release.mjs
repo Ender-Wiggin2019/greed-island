@@ -12,6 +12,7 @@
  *   - nothing in the first edition's output refers to the Book! edition's
  *     save scope, databases, storage keys or name
  *   - every /h/ URL any output refers to exists, with the bytes it names
+ *   - Vite's Book! images are referenced and emitted only once
  *   - the first edition ships exactly the locked (released) art bytes
  *   - runtime-built /art paths are only the known ones (wrapped in assetUrl)
  *
@@ -389,6 +390,25 @@ for (const [file, asset] of v2) {
   if (!file.startsWith("art/parallax/") && !file.startsWith("art/shop-v3/stereo_art")) continue;
   if (backgroundArt.has(asset.url)) fail.push(`${file} is being prefetched on startup`);
 }
+
+// Imported images live in /v2/assets/. Unlike the shared /h/ catalogue,
+// they have literal URLs in the emitted code and need no runtime lookup.
+const imageRefs = new Set();
+for (const file of v2Files) {
+  for (const url of readFileSync(file, "utf8").match(/\/v2\/assets\/[\w.-]+\.(?:webp|png|jpe?g|avif)\b/g) ?? []) {
+    imageRefs.add(url);
+  }
+}
+const imageHashes = new Map();
+for (const file of walk(path.join(V2_OUT, "assets"))) {
+  if (!/\.(?:webp|png|jpe?g|avif)$/i.test(file)) continue;
+  const url = publicUrl(relPath(file));
+  if (!imageRefs.delete(url)) fail.push(`Unreferenced Book! image: ${url}`);
+  const hash = sha256Hex(readFileSync(file));
+  if (imageHashes.has(hash)) fail.push(`Duplicate Book! images: ${imageHashes.get(hash)} and ${url}`);
+  imageHashes.set(hash, url);
+}
+for (const url of imageRefs) fail.push(`Missing Book! image: ${url}`);
 
 // Every /h/ reference resolves to a file whose bytes carry that hash.
 const hashedRef = /\/h\/([0-9a-f]{10})\/([A-Za-z0-9_.%-]+)/g;

@@ -103,7 +103,7 @@ export function CourtTicket({ app }) {
     <aside className="na-ticket na-paper" data-place="razor">
       <div className="na-ticket-art na-after-hours" style={{ backgroundImage: "url(" + lighthouse + ")" }}>
         {won ? (
-          <Face who={RAZOR} frame={4} />
+          <Face who={RAZOR} pose="salute" />
         ) : (
           <div className="na-seal">
             <Icon name="envelope" size={62} />
@@ -148,7 +148,7 @@ export function Invitation({ app }) {
     <section className="na-brief na-paper na-invitation">
       <div className="na-brief-scene" style={{ backgroundImage: "url(" + lighthouse + ")" }}>
         <span className="na-tag">寿富拉比 · 灯塔球场 · 隐藏首领</span>
-        <Face who={RAZOR} />
+        <Face who={RAZOR} pose="hold" />
         <p>{RAZOR.line}</p>
       </div>
       <div className="na-brief-info">

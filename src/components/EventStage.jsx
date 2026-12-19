@@ -27,7 +27,8 @@ import {
   StreakFlameGlyph,
 } from "./IslandGlyphs";
 import { ARENA_SITE } from "../domain/arena-encounters.js";
-import { canyon, portraits, stadium } from "../../experiments/nen-arena/art.js";
+import { canyon, portraits, portraitStyle, portraitFor, stadium } from "../../experiments/nen-arena/art.js";
+import biskyEncounter from "../../experiments/nen-arena/art/bisky-encounter.webp";
 import { displayURL, series, thumbURL } from "../game";
 import { assetUrl } from "../../shared/pwa/assets.js";
 import { SPELLS } from "../spell-engine";
@@ -197,9 +198,23 @@ function Thumb({ id, variant = "normal", className = "" }) {
   );
 }
 
+// The response follows the choice ID, even if the choices are reordered.
+const biskyReactions = { greet: 1, ambush: 2, run: 3 };
+const visitorPoses = {
+  hisoka: { enter: "fan", reply_0: "thread", reply_1: "coin" },
+  chrollo: { enter: "close", reply_0: "turn", reply_1: "open" },
+  genthru: { enter: "offer", reply_0: "spark", reply_1: "adjust" },
+};
+function visitorStyle(id, ended, choiceId) {
+  if (id === "bisky") return portraitStyle(biskyEncounter, ended ? biskyReactions[choiceId] ?? 1 : 0, 2);
+  if (!portraits[id]) return;
+  return portraitFor(id, ended ? 0 : 6, visitorPoses[id]?.[ended ? choiceId : "enter"]).style;
+}
+
 /* Top Hero Banner reusing existing crisp 4:3 card artwork (no parallax on events). */
 function HeroArtBanner({
   portraitId,
+  choiceId,
   cardId,
   heroArtAsset,
   sceneLabel,
@@ -224,9 +239,8 @@ function HeroArtBanner({
     setArtFailed(false);
   }, [cardId, heroArtAsset]);
 
-  const portrait = portraitId && portraits[portraitId];
+  const portrait = visitorStyle(portraitId, ended, choiceId);
   const backdrop = ["hisoka", "chrollo", "forger", "boss"].includes(portraitId) ? stadium : canyon;
-  const portraitFrame = ended ? (portraitId === "bisky" ? 4 : 0) : portraitId === "bisky" ? 5 : 6;
   const heroSrc = portrait ? backdrop : heroArtAsset ? assetUrl(heroArtAsset) : cardId ? displayURL(cardId, "normal") : "";
   const showNormalArt = Boolean(heroSrc && !artFailed);
   const TierIcon = TIER_GLYPH[tier] || KIND_GLYPH[tier] || TIER_GLYPH.common;
@@ -258,11 +272,8 @@ function HeroArtBanner({
       <div className="evm-hero-scrim" aria-hidden="true" />
       <div className="evm-hero-sunburst" aria-hidden="true" />
       {portrait && (
-        <div key={portraitFrame} className="evm-visitor" aria-hidden="true" data-visitor={portraitId}>
-          <span style={{
-            backgroundImage: "url(" + portrait + ")",
-            backgroundPosition: ((portraitFrame % 4) * 100) / 3 + "% " + (portraitFrame > 3 ? 100 : 0) + "%",
-          }} />
+        <div key={choiceId || portraitId} className="evm-visitor" aria-hidden="true" data-visitor={portraitId}>
+          <span style={portrait} />
         </div>
       )}
       <div className="evm-hero-flash" aria-hidden="true" />
@@ -1145,6 +1156,7 @@ export default function EventStage({ event, byId, coins = null, onChoose, onClos
         {/* TOP HALF: Illustrated Card Art Banner + Story */}
         <HeroArtBanner
           portraitId={view.portraitId}
+          choiceId={result?.choiceId}
           cardId={view.cardId}
           heroArtAsset={view.heroArtAsset}
           sceneLabel={view.sceneLabel}

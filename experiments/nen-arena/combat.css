@@ -17,7 +17,7 @@
   --desk: min(730px, 92vw);
   --head: clamp(54px, 7.8vh, 75px);
   --actor: min(32vh, 37vw, 350px);
-  --caption: clamp(119px, 16.7vh, 162px);
+  --caption: clamp(137px, 19.6vh, 180px);
   --deck: clamp(153px, 23vh, 225px);
   --pad-height: clamp(79px, 11vh, 118px);
   -webkit-user-select: none;
@@ -320,12 +320,24 @@
   height: 100%;
   overflow: visible;
 }
-/* The demonstration already shows the action. Keep its matching input
-   symbol in the margin so the pupil can still see both hands. */
-.na-actor > .na-face[data-pose] + .na-tell {
+/* Leave hands and props clear. The actual GM card keeps its full-size art. */
+.na-actor > .na-face[data-pose] + .na-tell:not(.na-tell-card) {
   width: 36%;
   right: -20%;
   bottom: 0;
+}
+.na-actor .na-windup {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .na-actor .na-windup {
+    /* Cut on the stroke so two sets of eyes never overlap. */
+    animation: na-release 0.14s step-end both;
+  }
+  @keyframes na-release {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
 }
 @keyframes na-swipe {
   from {
@@ -427,7 +439,9 @@
 .na-action.hand .na-actor {
   transition: none;
 }
-.na .na-action.hand .na-damage {
+.na .na-action.hand .na-damage,
+.na .na-face[data-pose="salute"] ~ .na-damage,
+.na .na-face[data-pose="adjust"] ~ .na-damage {
   left: auto;
   right: -9%;
 }
@@ -458,15 +472,15 @@
   to { transform: scale(0.74); }
 }
 .na-phantom {
-  width: 26%;
+  width: 30%;
   height: auto;
   translate: -50% -97%;
   filter: drop-shadow(0 0 4px var(--sea-hi));
   transform-origin: 50% 100%;
-  animation: na-show 0.2s var(--ease-pop) both;
+  animation: na-show 0.14s var(--ease-out) both;
 }
 @keyframes na-show {
-  from { opacity: 0.4; transform: scale(0.35); }
+  from { transform: scale(0.92); }
 }
 .na-phantom path {
   transform-origin: 50% 100%;
@@ -513,7 +527,13 @@
 .na-call strong {
   font: inherit;
 }
-.na-call.move {
+/* Keep the decision visible on the first frame, including a boss's opener. */
+.na .na-signal .na-call.move {
+  font-size: clamp(28px, min(9.15vw, 5.55vh), 58px);
+  max-width: 96%;
+  padding: 0.14em 0.48em;
+  transform: rotate(-1.5deg);
+  animation: none;
   background: var(--paper);
   color: var(--ink-900);
 }
@@ -544,26 +564,27 @@
 }
 .na-outcome,
 .na-chain {
-  font-size: 15px;
+  font-size: clamp(17px, 2.35vh, 23px);
   line-height: 1.2;
   padding: 4px 12px;
 }
 .na-coach {
   margin-top: 3px;
-  font-size: clamp(15px, 1.4vw, 19px);
+  font-size: clamp(18px, 1.55vw, 22px);
   max-width: min(90vw, 545px);
   padding: 11px 19px;
   text-wrap: pretty;
 }
 .na-chain {
+  font-size: clamp(20px, 2.85vh, 27px);
   gap: 5px;
   color: var(--sea-hi);
 }
 .na-chain i {
   display: block;
-  width: 15px;
-  height: 15px;
-  border: 1.5px dashed currentColor;
+  width: 0.88em;
+  height: 0.88em;
+  border: 2px dashed currentColor;
   border-radius: 4px;
 }
 .na-combat.guiding .na-chain {
@@ -1065,7 +1086,7 @@
     --deck: clamp(152px, 23vh, 194px);
     --actor: min(34vh, 52vw);
     --pad-height: clamp(86px, 12vh, 104px);
-    --caption: clamp(118px, 17vh, 151px);
+    --caption: clamp(131px, 17.8vh, 158px);
   }
   .na-combat.guiding {
     --caption: clamp(150px, 23vh, 200px);
@@ -1150,15 +1171,12 @@
   }
   .na-coach {
     max-width: 91%;
-    font-size: 16px;
+    font-size: 18px;
     line-height: 1.5;
     padding: 10px 14px;
   }
   .na-signal {
     gap: 12px;
-  }
-  .na-outcome {
-    font-size: 14px;
   }
   .na-combat.guiding .na-chain {
     display: none;
@@ -1290,7 +1308,7 @@
     padding: 5px 7px;
   }
   .na .na-coach {
-    font-size: 14px;
+    font-size: 16px;
     padding: 8px 10px;
   }
   .na .na-spell > small {
@@ -1305,10 +1323,10 @@
     --head: 48px;
     --deck: 132px;
     --pad-height: 76px;
-    --caption: 103px;
+    --caption: clamp(114px, 18.6vh, 126px);
   }
   .na-combat.guiding {
-    --caption: 137px;
+    --caption: 146px;
   }
   .na-combat.casting {
     --caption: 130px;
@@ -1323,10 +1341,10 @@
     height: 33px;
   }
   .na .na-coach {
-    font-size: 14px;
-    line-height: 1.35;
+    font-size: 16px;
+    line-height: 1.3;
     margin: 0;
-    padding: 9px 13px;
+    padding: 7px 11px;
   }
   .na .na-call {
     font-size: 26px;
@@ -1334,7 +1352,10 @@
     border-width: 2px;
   }
   .na .na-call.hit {
-    font-size: 28px;
+    font-size: 33px;
+  }
+  .na-chain {
+    padding-block: 2px;
   }
   .na-signal {
     gap: 9px;
@@ -1443,7 +1464,7 @@
   .na .na-coach,
   .na .na-attack span {
     max-width: 99%;
-    font-size: 13px;
+    font-size: 16px;
     padding: 5px 8px;
   }
   .na .na-attack span {
@@ -1568,7 +1589,7 @@
     font-size: 22px;
   }
   .na .na-coach {
-    font-size: 12px;
+    font-size: 15px;
   }
   .na .na-impact img {
     width: 26%;
@@ -1662,17 +1683,16 @@
   background: repeating-linear-gradient(-48deg, var(--coral-hi) 0 7px, var(--coral) 7px 13px);
   box-shadow: inset 0 -3px var(--ink-soft), 0 2px var(--ink-900);
 }
-.na-call.move:has(.na-power) {
+.na .na-signal .na-call.move:has(.na-power) {
   gap: 0.32em;
   padding-left: 0.24em;
-  max-width: 96%;
-  white-space: nowrap;
 }
 .na-power {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 0.1em;
-  font: 700 0.57em/1 var(--font-body);
+  font: 700 0.62em/1 var(--font-body);
   background: var(--sun);
   border: 2px solid var(--ink-900);
   border-radius: 0.38em;
@@ -1725,18 +1745,11 @@
     display: none;
   }
   .na .na-reserve strong { font-size: 13px; }
-  .na .na-call.move:has(.na-power) {
-    font-size: min(7.15vw, 4.5vh, 32px);
-    padding-right: 0.42em;
-  }
 }
 @media (max-width: 385px) {
   .na .na-supplies .na-reserve { gap: 3px; }
   .na .na-reserve:has(em + em) i { display: none; }
   .na .na-supplies .na-streak { max-width: 26vw; overflow: hidden; text-overflow: ellipsis; }
-}
-@media (max-height: 465px) and (orientation: landscape) {
-  .na .na-call.move:has(.na-power) { font-size: min(3.5vw, 30px); }
 }
 
 /* Boss ability callout ribbon and comic character speech bubble. */
@@ -1771,6 +1784,21 @@
   pointer-events: none;
   animation: na-ult-ring 0.62s var(--ease-out) forwards;
 }
+@media (min-width: 861px) and (min-height: 546px) {
+  .na-combat .na-action.ult {
+    padding-bottom: 44px;
+  }
+}
+/* Keep the digit steady from the first Ren through the praise line. */
+@media (orientation: portrait) and (max-height: 740px) {
+  .na-combat:not(.guiding) .na-action.hand {
+    padding-block: 77px 8px;
+  }
+  .na-action.hand .na-bubble {
+    padding: 5px 12px;
+    font-size: 16px;
+  }
+}
 @keyframes na-ult-ring {
   0% {
     opacity: 0.95;
@@ -1792,17 +1820,6 @@
   box-shadow:
     0 0 0 3px var(--accent-hi, var(--sun)),
     var(--pop-2);
-  animation: na-super-move 0.24s var(--ease-pop) 0.15s both;
-}
-@keyframes na-super-move {
-  from {
-    opacity: 0;
-    transform: translateY(-10px) scale(1.22) rotate(2deg);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-3deg);
-  }
 }
 .na-cutin {
   position: absolute;
@@ -1825,7 +1842,7 @@
   overflow: hidden;
   pointer-events: none;
   transform: skewX(-12deg);
-  animation: na-cutin-slash 0.22s var(--ease-pop) both;
+  animation: na-cutin-slash 0.14s var(--ease-out) both;
 }
 .na-cutin > svg {
   color: var(--accent-hi, var(--sun-hi));
@@ -1833,7 +1850,7 @@
   flex: none;
 }
 .na-cutin > b {
-  font: 400 clamp(18px, 2.6vh, 26px) / 1.08 var(--title);
+  font: 400 clamp(26px, 3.8vh, 38px) / 1.08 var(--title);
   letter-spacing: 0.06em;
   color: var(--paper);
   text-shadow: 0 2px 0 var(--ink-900);
@@ -1863,11 +1880,9 @@
 }
 @keyframes na-cutin-slash {
   from {
-    opacity: 0;
-    transform: translateX(-56px) skewX(-18deg) scale(1.12);
+    transform: translateX(-12px) skewX(-16deg);
   }
   to {
-    opacity: 1;
     transform: translateX(0) skewX(-12deg) scale(1);
   }
 }
@@ -1890,7 +1905,7 @@
   color: var(--ink-900);
   border: 2.5px solid var(--ink-900);
   box-shadow: var(--pop-2);
-  font: 700 clamp(16.5px, 1.48vw, 19px) / 1.44 var(--font-body);
+  font: 700 clamp(18px, 1.55vw, 22px) / 1.4 var(--font-body);
   text-align: left;
   text-wrap: pretty;
   display: flex;
@@ -1978,7 +1993,7 @@
     bottom: calc(100% + 5px);
   }
   .na-cutin > b {
-    font-size: 17px;
+    font-size: clamp(22px, min(6.6vw, 3.9vh), 30px);
   }
   .na-combat.casting .na-bubble {
     display: none;
@@ -1990,7 +2005,45 @@
     transform: translateX(-50%) translateY(-6px) scale(0.94);
   }
 }
+/* Reserve space for the actual number of lines, even when the text wraps.
+   The ribbon below the portrait already gives the name of the stolen skill. */
+@media (max-width: 860px), (orientation: landscape) and (max-height: 545px) {
+  .na-combat .na-action.ult {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    justify-items: center;
+    gap: 13px;
+    padding: 30px 0 36px;
+  }
+  .na-combat .na-action.ult .na-actor {
+    grid-row: 2;
+    height: min(100%, var(--actor));
+  }
+  .na-combat .na-action.ult .na-bubble {
+    position: relative;
+    inset: auto;
+    transform: none;
+    font-size: clamp(16px, 4.55vw, 19px);
+    line-height: 1.32;
+    padding-block: 6px;
+    animation: none;
+  }
+  .na-combat .na-bubble.tone-stolen em {
+    display: none;
+  }
+}
 @media (orientation: landscape) and (max-height: 545px) {
+  .na .na-signal .na-call.move {
+    font-size: clamp(24px, 4.75vw, 36px);
+  }
+  .na-combat .na-action.ult {
+    padding: 10px 0;
+    gap: 7px;
+  }
+  .na-combat .na-action.ult .na-bubble {
+    font-size: 15px;
+    padding: 3px 8px;
+  }
   .na-call-wrap {
     margin-top: 8px;
   }
@@ -2017,7 +2070,7 @@
     bottom: calc(100% + 4px);
   }
   .na-cutin > b {
-    font-size: 15px;
+    font-size: clamp(20px, 3.35vw, 26px);
   }
   .na-combat.casting .na-bubble {
     display: none;
@@ -2025,7 +2078,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .na-action.ult .na-actor::after,
-  .na-call.super,
   .na-cutin,
   .na-cutin > i,
   .na-bubble,

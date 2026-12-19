@@ -3,14 +3,13 @@ import razor from "./art/razor.webp";
 import lighthouse from "./art/lighthouse.webp";
 import farewell from "./art/farewell.webp";
 import { folios } from "./progress.js";
-import bisky from "./art/bisky.webp";
+import { sharedPortraits, portraitStyle } from "./portrait-sheets.js";
 import training from "./art/bisky-training.webp";
 import gyo from "./art/bisky-gyo.webp";
-import hisoka from "./art/hisoka.webp";
-import genthru from "./art/genthru.webp";
-import bara from "./art/bara.webp";
-import sub from "./art/sub.webp";
-import tsezguerra from "./art/tsezguerra.webp";
+import hisokaActions from "./art/hisoka-actions.webp";
+import chrolloActions from "./art/chrollo-actions.webp";
+import genthruActions from "./art/genthru-actions.webp";
+import razorActions from "./art/razor-actions.webp";
 import map from "./art/course-map.webp";
 import meeting from "./art/meeting.webp";
 import stadium from "./art/stadium.webp";
@@ -22,14 +21,9 @@ import { hasAssetTable } from "../../shared/pwa/assets.js";
 const files = typeof __ARENA_ART__ === "undefined" ? null : __ARENA_ART__;
 export const asset = (name) => files?.[name] || (hasAssetTable() ? art(name) : "./art/" + name + ".webp");
 export const portraits = {
-  bisky,
+  ...sharedPortraits,
   razor,
-  hisoka,
   chrollo,
-  genthru,
-  bara,
-  sub,
-  tsezguerra,
   ...Object.fromEntries(
     Object.values(sheets).map((id) => [
       { "bounty-hunter": "bounty", "gang-boss": "boss" }[id] || id,
@@ -37,7 +31,7 @@ export const portraits = {
     ]),
   ),
 };
-export { map, stadium, canyon, meeting, lighthouse, farewell };
+export { map, stadium, canyon, meeting, lighthouse, farewell, portraitStyle };
 export const pages = folios(catalog);
 export const fullArt = (id) => asset("island/" + id + "-full");
 export const logo = asset("brand/greed-island-512");
@@ -57,7 +51,7 @@ const characterMoods = {
 export const moodsFor = (face) => characterMoods[face] ?? moodNames;
 
 // Two 2 × 2 sheets. The fingertip stays fixed across the four Gyo poses.
-export const biskyPoses = {
+const biskyPoses = {
   punch: [training, 0, "出拳"],
   track: [training, 1, "追踪"],
   invite: [training, 2, "招手示意反击"],
@@ -65,5 +59,52 @@ export const biskyPoses = {
   point: [gyo, 0, "竖起食指"],
   glance: [gyo, 1, "看向指尖"],
   watch: [gyo, 2, "等待回答"],
-  wink: [gyo, 3, "眨眼称赞"],
+  approve: [gyo, 3, "弯眼轻笑"],
 };
+
+// The order here is the atlas order, independent of the shuffled move deck.
+function actions(sheet, cells) {
+  return Object.fromEntries(Object.entries(cells).map(([key, label], slot) => [key, [sheet, slot, label]]));
+}
+export const poses = {
+  bisky: biskyPoses,
+  hisoka: actions(hisokaActions, {
+    fan: "指间展牌", flick: "甩腕飞牌", coin: "屈指弹币", thread: "指间牵线",
+    sling: "拉线弹石", veil: "揭起假象", ponder: "托腮端详", shuffle: "垂眼洗牌",
+  }),
+  chrollo: actions(chrolloActions, {
+    open: "会心展书", turn: "垂眸翻页", knife: "反握短刀", fish: "唤出游鱼",
+    ignite: "借火出掌", close: "合书敛目", puppet: "指尖操偶", spine: "书脊横击",
+  }),
+  genthru: actions(genthruActions, {
+    offer: "含笑伸手", palm: "突进掌击", hush: "噤声示意", spark: "掌心蓄火",
+    twin: "双掌蓄火", blast: "贴掌引爆", elbow: "转身肘击", adjust: "推镜审视",
+  }),
+  razor: actions(razorActions, {
+    hold: "托球迎战", serve: "挥臂发球", spike: "举球重扣", brace: "并臂接球",
+    card: "亮管理员卡", call: "指向场内", focus: "凝视决胜球", salute: "竖拇指喝彩",
+  }),
+};
+
+export const openingPose = (stage) =>
+  stage.face === "razor" && stage.wave === 2 ? "card" :
+    ({ hisoka: "fan", chrollo: "open", genthru: "offer", razor: "hold" })[stage.face];
+
+// Ready already paints the opening pose. Warm only the sheets this opponent
+// switches to on the clock, and skip inline art in the single-file demo.
+export function nextPortraitSheets(stage) {
+  const urls = stage.face === "bisky"
+    ? (stage.moves.some((move) => move.quiz) ? [training, gyo] : [training])
+    : openingPose(stage) ? [portraits[stage.face]] : [];
+  return urls.filter((url) => !url.startsWith("data:"));
+}
+
+export function portraitFor(face, frame = 0, pose) {
+  const action = poses[face]?.[pose];
+  const [sheet, slot, label] = action ?? [portraits[face], frame, moodsFor(face)[frame]];
+  return {
+    label,
+    pose: action ? pose : undefined,
+    style: portraitStyle(sheet, slot, action && face === "bisky" ? 2 : 4),
+  };
+}

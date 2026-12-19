@@ -6,17 +6,120 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ALL, RAZOR, SEQUENCES } from "../experiments/nen-arena/roster.js";
+import { ALL, RAZOR, RAZOR_PHASES, SEQUENCES, byId } from "../experiments/nen-arena/roster.js";
 import { Trial } from "../experiments/nen-arena/trial.js";
+import { STAGES } from "../experiments/nen-flow/engine.js";
 
 const { outputFiles } = await build({
-  entryPoints: [fileURLToPath(new URL("../experiments/nen-arena/Combat.jsx", import.meta.url))],
-  bundle: true, write: false, format: "esm", loader: { ".webp": "empty" },
+  entryPoints: {
+    combat: fileURLToPath(new URL("../experiments/nen-arena/Combat.jsx", import.meta.url)),
+    rhythm: fileURLToPath(new URL("../experiments/nen-flow/panels.jsx", import.meta.url)),
+  },
+  bundle: true, write: false, format: "esm", loader: { ".webp": "file" },
+  outdir: "out", assetNames: "[name]",
   define: { "process.env.NODE_ENV": '"production"' },
 });
-const { Combat } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
+function loadEntry(name) {
+  const bundle = outputFiles.find((file) => file.path.endsWith(name + ".js"));
+  return import("data:text/javascript;base64," + Buffer.from(bundle.contents).toString("base64"));
+}
+const { Combat } = await loadEntry("combat");
+const { Face } = await loadEntry("rhythm");
 const render = (trial, rally) =>
   renderToStaticMarkup(createElement(Combat, { app: { trial, rally, state: { target: 0 } } }));
+
+test("saved rhythm battles use the same eight-frame sheets as the arena", () => {
+  for (const stage of STAGES) {
+    const face = (frame) => renderToStaticMarkup(createElement(Face, { stage, frame }));
+    assert.match(face(0), /background-position:0% 0%/, stage.id);
+    assert.match(face(7), /background-position:100% 100%/, stage.id);
+    assert.doesNotMatch(face(0), /undefined|<img/, stage.id);
+    if (["bisky", "hisoka", "genthru", "bara", "sub", "tsezguerra"].includes(stage.id)) {
+      assert.ok(face(0).includes("./" + stage.id + ".webp"), stage.id);
+    }
+  }
+});
+
+test("ready only warms this opponent's next sheets, including Gyo only in lessons with a quiz", () => {
+  for (const [id, expected] of [
+    ["basics", ["bisky-training"]], ["sight", ["bisky-training", "bisky-gyo"]],
+    ["range", ["bisky-training", "bisky-gyo"]], ["rookie", []],
+    ["hisoka", ["hisoka"]], ["chrollo", ["chrollo"]], ["genthru", ["genthru"]], ["razor", ["razor"]],
+  ]) {
+    const trial = new Trial(byId(id), { seed: 73 });
+    const r = trial.rally();
+    const preloads = () => [...render(trial, r).matchAll(/<link [^>]*href="\.\/([^"]+)\.webp"/g)].map((m) => m[1]);
+    assert.deepEqual(preloads(), expected, id);
+    r.update(r.until);
+    assert.deepEqual(preloads(), [], id);
+  }
+});
+
+function showMove(stage, move) {
+  const trial = new Trial(stage, { seed: 73 });
+  if (stage.wave === 2) trial.meet(stage);
+  const r = trial.rally();
+  if (move === stage.finisher) r.hits = stage.need - 1;
+  else r.bag.queue = [move];
+  r.update(r.until);
+  assert.equal(r.move, move);
+  return { r, html: () => render(trial, r) };
+}
+
+test("rival poses cover each visible input, keep vanished opponents hidden, and preserve the GM card", () => {
+  for (const stage of [byId("hisoka"), byId("chrollo"), byId("genthru"), ...RAZOR_PHASES]) {
+    for (const move of [...stage.moves, stage.finisher].filter(Boolean)) {
+      const { r, html } = showMove(stage, move);
+      const keys = SEQUENCES[move.skill];
+      if (!move.invisible) assert.equal(move.poses?.length, keys.length, move.label);
+      for (const [index, key] of keys.entries()) {
+        const frame = html();
+        if (move.invisible) {
+          assert.match(frame, /na-afterimage/);
+          assert.doesNotMatch(frame, /data-face=|na-tell/);
+        } else {
+          assert.ok(frame.includes('data-pose="' + move.poses[index] + '"'), move.label);
+          assert.doesNotMatch(frame, /data-mood=| · undefined/);
+          assert.match(frame, /class="station"/);
+          if (move.card) assert.ok(frame.includes('data-gm-card="' + move.card + '"'));
+        }
+        assert.ok(r.input(key, r.begin + 0.18));
+      }
+      assert.ok(r.last.ok);
+      assert.match(html(), /data-face=/);
+    }
+  }
+});
+
+test("signature moves follow the player's first input and react to a successful counter", () => {
+  for (const [stage, label, expected] of [
+    [byId("hisoka"), "暗藏念线", ["ponder", "thread", "ponder"]],
+    [byId("chrollo"), "密室游鱼", ["turn", "fish", "close"]],
+    [byId("chrollo"), "一撮火药", ["turn", "ignite", "close"]],
+    [byId("genthru"), "掌心引爆", ["spark", "blast", undefined]],
+    [RAZOR, "合体重扣", ["spike", "serve", "salute"]],
+    [RAZOR_PHASES[1], "最后一球 · 回击！", ["focus", "salute"]],
+  ]) {
+    const { r, html } = showMove(stage, [...stage.moves, stage.finisher].find((m) => m?.label === label));
+    const pose = () => html().match(/data-pose="([^"]+)"/)?.[1];
+    const frames = [pose()];
+    for (const key of SEQUENCES[r.move.skill]) {
+      assert.ok(r.input(key, r.begin + 0.18));
+      frames.push(pose());
+    }
+    assert.deepEqual(frames, expected, label);
+  }
+});
+
+test("an early miss cannot reveal Indoor Fish or advance to the second beat", () => {
+  const stage = byId("chrollo");
+  const { r, html } = showMove(stage, stage.moves.find((m) => m.label === "密室游鱼"));
+  assert.match(html(), /icon-fish/);
+  assert.ok(r.input("zetsu", r.begin + 0.18));
+  assert.equal(r.phase, "echo");
+  assert.match(html(), /data-pose="open"/);
+  assert.doesNotMatch(html(), /data-pose="fish"/);
+});
 
 test("every stage can render before its first tell, during the tell and during feedback", () => {
   for (const stage of [...ALL, RAZOR]) {
@@ -221,12 +324,30 @@ test("Gyo follows the raised finger, reveals even zero only on the second Ren, a
     assert.equal(r.last.number, answer);
     assert.equal(r.last.ok, true);
     const feedback = render(trial, r);
-    assert.match(feedback, answer === "right" ? /眨眼称赞 · 指尖的气显出 0/ : /看向指尖 · 指尖的气显出 0/);
+    assert.match(feedback, answer === "right" ? /弯眼轻笑 · 指尖的气显出 0/ : /看向指尖 · 指尖的气显出 0/);
+    assert.equal(feedback.includes('data-pose="approve"'), answer === "right");
     assert.doesNotMatch(feedback, /countered|na-bubble/);
     if (answer === "skip") assert.match(feedback, /慢了一步 · 是 0/);
     if (guided) assert.ok(r.advance(r.begin + 0.3));
     else r.update(r.until);
     assert.doesNotMatch(render(trial, r), /na-phantom|指尖的气显出/);
+  }
+});
+
+test("only a correct number earns Bisky's smile and praise in a timed bout", () => {
+  const stage = byId("sight");
+  for (const right of [true, false]) {
+    const { r, html } = showMove(stage, stage.moves.find((move) => move.quiz));
+    for (const key of SEQUENCES.gyo) assert.ok(r.input(key, r.begin + 0.18));
+    assert.equal(r.phase, "number");
+    assert.doesNotMatch(html(), /弯眼轻笑|眼力不错/);
+    const answer = r.quiz.options.find((option) => (option === r.quiz.digit) === right);
+    assert.ok(r.input(answer, r.begin + 0.18));
+    assert.equal(r.phase, "echo");
+    const frame = html();
+    assert.equal(frame.includes("弯眼轻笑"), right);
+    assert.equal(frame.includes("眼力不错"), right);
+    assert.ok(frame.includes("指尖的气显出 " + r.quiz.digit));
   }
 });
 

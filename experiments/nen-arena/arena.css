@@ -794,14 +794,14 @@
 }
 .na-reference > div > span:first-child {
   flex: 1;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.35;
   font-weight: 600;
   text-wrap: pretty;
 }
 .na-reference > div > b {
   color: var(--violet-deep);
-  font-size: 14px;
+  font-size: 16px;
   white-space: nowrap;
 }
 .na-recipe {
@@ -818,7 +818,7 @@
   border-radius: 7px;
 }
 .na-recipe .na-skill strong {
-  font-size: 17px;
+  font-size: 19px;
 }
 .na-recipe .na-skill svg {
   display: none;
@@ -1475,7 +1475,9 @@
     gap: 5px;
   }
   .na-reference > div > span:first-child,
-  .na-reference > div > b,
+  .na-reference > div > b {
+    font-size: 15px;
+  }
   .na-modal p {
     font-size: 13px;
   }
@@ -1486,7 +1488,7 @@
     padding: 3px 6px;
   }
   .na-recipe .na-skill strong {
-    font-size: 16px;
+    font-size: 18px;
   }
   .na-syllabus {
     font-size: 14px;
