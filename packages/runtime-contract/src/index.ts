@@ -407,7 +407,7 @@ export interface UserProfileInfo {
 
 export interface InputSafetyResult {
   readonly passed: boolean;
-  readonly status: "ok" | "rejected" | "unavailable";
+  readonly status: "ok" | "rejected" | "unavailable" | "not_logged_in" | "unsupported";
   readonly rateLimited?: boolean;
   readonly message?: string;
 }

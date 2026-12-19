@@ -84,6 +84,14 @@ export function createBilibiliIdentityAdapter(options: {
         if (isToyRateLimitError(err)) {
           return { passed: false, status: "unavailable", rateLimited: true, message: "检测请求过于频繁，请稍后再试" };
         }
+        const te = err as ToyError | undefined;
+        const msg = typeof te?.message === "string" ? te.message : "";
+        if (te?.type === "not_logged_in") {
+          return { passed: false, status: "not_logged_in", message: "未登录 B 站账号，无法执行云端内容检测" };
+        }
+        if (te?.type === "unsupported" || /handshake with parent timed out/i.test(msg)) {
+          return { passed: false, status: "unsupported", message: "当前预览环境不支持云端内容检测" };
+        }
         return { passed: false, status: "unavailable", message: "暂时无法完成内容检测，请稍后再试" };
       }
     },

@@ -55,7 +55,13 @@ function Registration({ onRegister }) {
     try {
       if (capabilities.inputSafety && platform?.identity?.checkInputSafety) {
         const check = await platform.identity.checkInputSafety(pass.name, "nickname");
-        if (!check.passed) {
+        // Island pass name is single-player local display (never shown to other players;
+        // Bilibili leaderboard uses the official Bilibili nickname). Allow guest visitors
+        // and Bilibili Console preview mode (`not_logged_in` / `unsupported`) to proceed,
+        // while strictly blocking `rejected` and service `unavailable` / rate-limit for logged-in users.
+        const allowOfflineOrGuestLocalName =
+          check.status === "not_logged_in" || check.status === "unsupported";
+        if (!check.passed && !allowOfflineOrGuestLocalName) {
           warn(check.message || t("这个昵称暂不可用，请换一个试试。"));
           setSending(false);
           return;

@@ -247,3 +247,45 @@ test("Bilibili platform detects same-device account switching, supports shared s
     (err: { llmCode?: string }) => err?.llmCode === "content_rejected",
   );
 });
+
+test("checkInputSafety distinguishes not_logged_in and unsupported from rejected and unavailable", async () => {
+  const { sdk, controller } = createMockToySdk();
+  const platform = createBilibiliPlatform({ sdk });
+  await platform.init();
+
+  // Guest user (not_logged_in) is surfaced cleanly without masquerading as passed
+  controller.setLoggedIn(false);
+  const guest = await platform.identity!.checkInputSafety!("小杰", "nickname");
+  assert.equal(guest.passed, false);
+  assert.equal(guest.status, "not_logged_in");
+
+  // Logged-in user: ok / rejected / rate-limited unavailable
+  controller.setLoggedIn(true);
+  const ok = await platform.identity!.checkInputSafety!("小杰", "nickname");
+  assert.equal(ok.passed, true);
+  assert.equal(ok.status, "ok");
+
+  const rej = await platform.identity!.checkInputSafety!("包含违禁词的名字", "nickname");
+  assert.equal(rej.passed, false);
+  assert.equal(rej.status, "rejected");
+
+  controller.setRateLimit(true);
+  const rl = await platform.identity!.checkInputSafety!("小杰", "nickname");
+  assert.equal(rl.passed, false);
+  assert.equal(rl.status, "unavailable");
+  assert.equal(rl.rateLimited, true);
+  controller.setRateLimit(false);
+
+  // Preview/host handshake timeout reports unsupported
+  const timeoutSdk = {
+    ...sdk,
+    async checkInputSafety() {
+      throw new Error("[ToySDK] handshake with parent timed out");
+    },
+  };
+  const timeoutPlatform = createBilibiliPlatform({ sdk: timeoutSdk });
+  await timeoutPlatform.init();
+  const previewRes = await timeoutPlatform.identity!.checkInputSafety!("小杰", "nickname");
+  assert.equal(previewRes.passed, false);
+  assert.equal(previewRes.status, "unsupported");
+});

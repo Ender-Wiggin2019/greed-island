@@ -76,6 +76,8 @@ const storeFiles = [
   "cover-1200x900.png",
   "cover-alt-elena-1200x900.jpg",
   "icon-500x500.png",
+  "icon-alt-emblem-500x500.png",
+  "icon-alt-pack-dice-500x500.png",
 ];
 for (const name of storeFiles) {
   const src = path.join(STORE_ASSETS_DIR, name);

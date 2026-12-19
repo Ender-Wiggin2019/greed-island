@@ -59,18 +59,26 @@ def fit_exact(img: Image.Image, target_w: int, target_h: int) -> Image.Image:
 
 
 def main() -> int:
-    # 1. Toy Icon (1:1, 500x500 PNG)
-    if not ICON_MASTER.exists():
-        print(f"Missing icon master: {ICON_MASTER}", file=sys.stderr)
-        return 1
-    with Image.open(ICON_MASTER) as im:
-        icon = im.convert("RGBA").resize((500, 500), Image.Resampling.LANCZOS)
-        # Convert to RGB opaque (full-bleed purple sunburst) for maximum platform compatibility
-        bg = Image.new("RGB", (500, 500), (34, 24, 96))
-        bg.paste(icon, mask=icon.split()[3])
-        icon_out = OUT_DIR / "icon-500x500.png"
-        bg.save(icon_out, format="PNG", optimize=True)
-        print(f"[store-assets] Wrote {icon_out.relative_to(ROOT)} ({icon_out.stat().st_size // 1024} KB, 500x500)")
+    # 1. Toy Icon (1:1, 500x500 PNG) — preserve hand-crafted painted store icon unless --reset-flat-icon is passed
+    icon_out = OUT_DIR / "icon-500x500.png"
+    if icon_out.exists() and "--reset-flat-icon" not in sys.argv:
+        with Image.open(icon_out) as existing:
+            if existing.size == (500, 500):
+                print(f"[store-assets] Kept curated {icon_out.relative_to(ROOT)} ({icon_out.stat().st_size // 1024} KB, 500x500)")
+            else:
+                fixed = fit_exact(existing, 500, 500)
+                fixed.save(icon_out, format="PNG", optimize=True)
+                print(f"[store-assets] Normalized {icon_out.relative_to(ROOT)} to 500x500")
+    else:
+        if not ICON_MASTER.exists():
+            print(f"Missing icon master: {ICON_MASTER}", file=sys.stderr)
+            return 1
+        with Image.open(ICON_MASTER) as im:
+            icon = im.convert("RGBA").resize((500, 500), Image.Resampling.LANCZOS)
+            bg = Image.new("RGB", (500, 500), (34, 24, 96))
+            bg.paste(icon, mask=icon.split()[3])
+            bg.save(icon_out, format="PNG", optimize=True)
+            print(f"[store-assets] Wrote {icon_out.relative_to(ROOT)} ({icon_out.stat().st_size // 1024} KB, 500x500)")
 
     # 2. Primary 4:3 Cover (1200x900 PNG & JPG)
     cover_src = COVER_PRIMARY_MASTER if COVER_PRIMARY_MASTER.exists() else FALLBACK_COVER_MASTER

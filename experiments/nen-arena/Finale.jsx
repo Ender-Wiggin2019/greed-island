@@ -22,9 +22,17 @@ import {
 } from "./progress.js";
 
 
-const BILI = "https://www.bilibili.com/video/BV1CbCXzLEKF/";
-const RED =
-  "https://www.xiaohongshu.com/discovery/item/6b1fd16d000000000d03112e?source=webshare&xhsshare=pc_web&xsec_token=ABatsWX0IL8fT330QCpzy8GH0QuOcN5Hd6pk7C-yBwx6s=&xsec_source=pc_share";
+/* global __GI_DISABLE_EXTERNAL_LINKS__ */
+const SOCIAL_LINKS =
+  typeof __GI_DISABLE_EXTERNAL_LINKS__ !== "undefined" && __GI_DISABLE_EXTERNAL_LINKS__
+    ? []
+    : [
+        ["https://www.bilibili.com/video/BV1CbCXzLEKF/", "哔哩哔哩"],
+        [
+          "https://www.xiaohongshu.com/discovery/item/6b1fd16d000000000d03112e?source=webshare&xhsshare=pc_web&xsec_token=ABatsWX0IL8fT330QCpzy8GH0QuOcN5Hd6pk7C-yBwx6s=&xsec_source=pc_share",
+          "小红书",
+        ],
+      ];
 const albumRivalIds = new Set(pages.map((page) => page.id));
 const albumRivalCount = RIVALS.filter((stage) => albumRivalIds.has(stage.id)).length;
 const albumTotal = pages.reduce((sum, page) => sum + page.cards.length, 0);
@@ -606,10 +614,7 @@ export function Farewell({ app }) {
           如果你喜欢这趟冒险，欢迎在我的视频或笔记下留个言。哪怕只告诉我，你最舍不得哪一刻。
         </p>
         <div className="na-social">
-          {[
-            [BILI, "哔哩哔哩"],
-            [RED, "小红书"],
-          ].map(([href, label]) => (
+          {SOCIAL_LINKS.map(([href, label]) => (
             <a key={label} href={href} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
               {label}
               <Icon name="external" size={17} />
