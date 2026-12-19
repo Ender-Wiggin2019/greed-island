@@ -7,37 +7,52 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PW_CORE || "playwright-core");
 const islandOnly = process.argv.includes("--island-only");
-const art = islandOnly ? {} : {
+const scenes = {
+  book: "book/book-cover",
+  groveFar: "parallax/001-far",
+  groveNear: "parallax/001-near",
+  reefFar: "parallax/002-far",
+  reefNear: "parallax/002-near",
+};
+const promos = {
   sky: "parallax/025-far",
   elena: "intro/attendant",
   print: "shop-v3/full_art",
   foil: "shop-v3/full_art-foil",
 };
-const sources = Object.fromEntries(Object.entries(art).map(([id, file]) => {
-  const url = new URL(`../../../public/art/${file}.webp`, import.meta.url);
-  return [id, "data:image/webp;base64," + readFileSync(url).toString("base64")];
-}));
 
-const browser = await chromium.launch({
-  args: islandOnly ? [] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-});
-try {
-  const page = await browser.newPage();
-  const scripts = islandOnly ? ["store-island-mark.js"] : ["store-island-mark.js", "store-pack-gl.js"];
-  for (const script of scripts) {
-    await page.addScriptTag({ path: fileURLToPath(new URL(script, import.meta.url)) });
-  }
-  const icons = await page.evaluate(renderIcons, { sources, islandOnly });
-  for (const [name, data] of Object.entries(icons)) {
-    const png = Buffer.from(data, "base64");
-    writeFileSync(new URL(`../store-assets/${name}`, import.meta.url), png);
-    console.log(`[store-assets] ${name} · 500×500 · ${png.length} bytes`);
-  }
-} finally {
-  await browser.close();
+// Keep the 2D renders independent of the WebGL pack's SwiftShader backend.
+// Both CLI modes must produce exactly the same island PNGs.
+const icons = await renderBatch(scenes, true);
+if (!islandOnly) Object.assign(icons, await renderBatch(promos, false));
+for (const [name, data] of Object.entries(icons)) {
+  const png = Buffer.from(data, "base64");
+  writeFileSync(new URL(`../store-assets/${name}`, import.meta.url), png);
+  console.log(`[store-assets] ${name} · 500×500 · ${png.length} bytes`);
 }
 
-async function renderIcons({ sources, islandOnly }) {
+async function renderBatch(art, islandPass) {
+  const sources = Object.fromEntries(Object.entries(art).map(([id, file]) => {
+    const url = new URL(`../../../public/art/${file}.webp`, import.meta.url);
+    return [id, "data:image/webp;base64," + readFileSync(url).toString("base64")];
+  }));
+
+  const browser = await chromium.launch({
+    args: islandPass ? [] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+  });
+  try {
+    const page = await browser.newPage();
+    const scripts = islandPass ? ["store-island-scenes.js", "store-island-mark.js"] : ["store-pack-gl.js"];
+    for (const script of scripts) {
+      await page.addScriptTag({ path: fileURLToPath(new URL(script, import.meta.url)) });
+    }
+    return await page.evaluate(renderIcons, { sources, islandPass });
+  } finally {
+    await browser.close();
+  }
+}
+
+async function renderIcons({ sources, islandPass }) {
   const art = {};
   await Promise.all(Object.entries(sources).map(async ([id, src]) => {
     const image = new Image();
@@ -57,10 +72,10 @@ async function renderIcons({ sources, islandOnly }) {
   const ctx = canvas.getContext("2d", { alpha: false });
   ctx.scale(scale, scale);
   ctx.imageSmoothingQuality = "high";
-  function save(name, vector = false) {
+  function save(name, { twoPass = false, paperGrain = false } = {}) {
     const out = square(size);
     const c = out.getContext("2d", { alpha: false });
-    if (vector) {
+    if (twoPass) {
       // Two 2:1 passes sample all sixteen subpixels, including on bilinear GPU backends.
       const half = square(size * 2);
       half.getContext("2d", { alpha: false }).drawImage(canvas, 0, 0, half.width, half.height);
@@ -69,6 +84,7 @@ async function renderIcons({ sources, islandOnly }) {
       c.imageSmoothingQuality = "high";
       c.drawImage(canvas, 0, 0, size, size);
     }
+    if (paperGrain) window.addPaperGrain(out);
     icons[name] = out.toDataURL("image/png").split(",")[1];
   }
   function pose(x, y, degrees, draw) {
@@ -138,17 +154,29 @@ async function renderIcons({ sources, islandOnly }) {
     ctx.fill();
   }
 
-  for (const [variant, name] of [
-    ["island", "icon-500x500.png"],
-    ["night", "icon-alt-night-500x500.png"],
-    ["sunset", "icon-alt-sunset-500x500.png"],
-  ]) {
-    ctx.save();
-    window.drawIslandMark(ctx, variant, pose, gradient);
-    ctx.restore();
-    save(name, true);
+  if (islandPass) {
+    for (const [variant, name] of [
+      ["album", "icon-500x500.png"],
+      ["grove", "icon-alt-grove-500x500.png"],
+      ["reef", "icon-alt-reef-500x500.png"],
+    ]) {
+      ctx.save();
+      window.drawIslandScene(ctx, art, variant);
+      ctx.restore();
+      save(name, { twoPass: true, paperGrain: true });
+    }
+    for (const [variant, name] of [
+      ["island", "icon-alt-sky-500x500.png"],
+      ["night", "icon-alt-night-500x500.png"],
+      ["sunset", "icon-alt-sunset-500x500.png"],
+    ]) {
+      ctx.save();
+      window.drawIslandMark(ctx, variant, pose, gradient);
+      ctx.restore();
+      save(name, { twoPass: true });
+    }
+    return icons;
   }
-  if (islandOnly) return icons;
 
   backdrop(true);
   place(art.elena, 239, 391, 712, -2, 6, 10);
