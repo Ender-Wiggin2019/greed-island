@@ -196,3 +196,54 @@ window.addPaperGrain = function addPaperGrain(canvas) {
   }
   ctx.putImageData(pixels, 0, 0);
 };
+
+// Use the same chart background for every standalone SVG.
+window.drawIslandBadge = function drawIslandBadge(ctx, mark) {
+  const radial = ctx.createRadialGradient(218, 186, 16, 244, 221, 346);
+  radial.addColorStop(0, "#44368c");
+  radial.addColorStop(0.62, "#28205f");
+  radial.addColorStop(1, "#15113d");
+  ctx.fillStyle = radial;
+  ctx.fillRect(0, 0, 500, 500);
+  function sparkle(x, y, r, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(r, r);
+    ctx.fillStyle = color;
+    ctx.fill(new Path2D("M0 -1Q.19 -.19 .87 0Q.17 .16 0 1Q-.17 .16 -.87 0Q-.19 -.19 0 -1Z"));
+    ctx.restore();
+  }
+
+  // Four families of contour lines, one for each corner of the map.
+  ctx.save();
+  ctx.translate(250, 250);
+  ctx.strokeStyle = "#a696ff24";
+  ctx.lineWidth = 2;
+  for (let q = 0; q < 4; q++) {
+    for (let n = 0; n < 11; n++) {
+      const r = 40 + n * 17;
+      ctx.beginPath();
+      for (let step = -4; step <= 84; step++) {
+        const a = (step * Math.PI) / 160;
+        const bend = 1 + 0.12 * Math.sin(6 * a + q * 2.1 + r / 70) + 0.062 * Math.cos(10 * a + q * 0.7);
+        ctx.lineTo(-260 + r * bend * Math.cos(a), -266 + r * bend * Math.sin(a));
+      }
+      ctx.stroke();
+    }
+    ctx.rotate(Math.PI / 2);
+  }
+  ctx.restore();
+  for (const [x, y, r] of [
+    [78, 90, 15],
+    [58, 119, 5],
+    [381, 51, 6],
+    [423, 93, 11],
+    [439, 125, 4],
+    [84, 405, 9],
+    [127, 444, 5],
+    [422, 396, 16],
+    [447, 374, 5],
+  ])
+    sparkle(x, y, r, r > 13 ? "#ffda48" : "#fffae2");
+  ctx.drawImage(mark, 0, 0, 500, 500);
+};

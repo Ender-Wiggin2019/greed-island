@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="-250 -250 500 500">
+  <title>贪婪之岛 · 星芒</title>
+  <circle cx="0" cy="0" r="180" fill="#fff6da" stroke="#1c1748" stroke-width="10"/>
+  <circle cx="0" cy="0" r="162" fill="#04aa86" stroke="#1c1748" stroke-width="7"/>
+  <g id="northstar-facet">
+    <path d="M-149 -55A159 159 0 0 1 -54 -149Q-77 -141 -111 -107L-101 -113Q-135 -89 -149 -55Z" fill="#55de86"/>
+  </g>
+  <use href="#northstar-facet" transform="rotate(90)"/>
+  <use href="#northstar-facet" transform="rotate(180)"/>
+  <use href="#northstar-facet" transform="rotate(270)"/>
+  <circle cx="0" cy="0" r="126" fill="#1c1748"/>
+  <g id="northstar-diamond" transform="rotate(45)">
+    <path d="M0 -156L9 -143L0 -130L-9 -143Z" fill="#fff6da"/>
+  </g>
+  <use href="#northstar-diamond" transform="rotate(90)"/>
+  <use href="#northstar-diamond" transform="rotate(180)"/>
+  <use href="#northstar-diamond" transform="rotate(270)"/>
+  <circle cx="0" cy="0" r="117" fill="#fff6da"/>
+  <g id="northstar-spoke">
+    <path d="M-5 -107H5V-68H-5Z" fill="#1c1748"/>
+  </g>
+  <use href="#northstar-spoke" transform="rotate(90)"/>
+  <use href="#northstar-spoke" transform="rotate(180)"/>
+  <use href="#northstar-spoke" transform="rotate(270)"/>
+  <circle cx="0" cy="0" r="75" fill="#1c1748"/>
+  <circle cx="0" cy="0" r="66" fill="#04aa86"/>
+  <circle cx="0" cy="0" r="55" fill="#55de86"/>
+  <circle cx="0" cy="0" r="45" fill="#1c1748"/>
+  <g transform="scale(40)">
+    <path d="M0 -1 Q.13 -.2 .84 0 Q.15 .13 0 1 Q-.14 .17 -.84 0 Q-.1 -.15 0 -1Z" fill="#ffce35"/>
+  </g>
+  <g id="northstar-pointer">
+    <path d="M-37 -132H37L12 -112H-12Z" fill="#1c1748"/>
+    <path d="M0 -229L55 -117L19 -127L0 -88L-19 -127L-55 -117Z" fill="#ff4c54"/>
+    <path d="M0 -229L-55 -117L0 -146Z" fill="#ff906f"/>
+    <path d="M0 -88L19 -127L55 -117L0 -146L-55 -117L-19 -127Z" fill="#d62950"/>
+    <path d="M0 -229L55 -117L19 -127L0 -88L-19 -127L-55 -117Z" fill="none" stroke="#1c1748" stroke-linejoin="round" stroke-width="9"/>
+  </g>
+  <use href="#northstar-pointer" transform="rotate(90)"/>
+  <use href="#northstar-pointer" transform="rotate(180)"/>
+  <use href="#northstar-pointer" transform="rotate(270)"/>
+</svg>

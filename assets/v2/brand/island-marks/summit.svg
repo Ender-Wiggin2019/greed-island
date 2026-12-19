@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="-250 -250 500 500">
+  <title>贪婪之岛 · 山海</title>
+  <circle cx="0" cy="0" r="180" fill="#fff6da" stroke="#1c1748" stroke-width="10"/>
+  <circle cx="0" cy="0" r="162" fill="#04aa86" stroke="#1c1748" stroke-width="7"/>
+  <g id="summit-facet">
+    <path d="M-149 -55A159 159 0 0 1 -54 -149Q-77 -141 -111 -107L-101 -113Q-135 -89 -149 -55Z" fill="#55de86"/>
+  </g>
+  <use href="#summit-facet" transform="rotate(90)"/>
+  <use href="#summit-facet" transform="rotate(180)"/>
+  <use href="#summit-facet" transform="rotate(270)"/>
+  <circle cx="0" cy="0" r="137" fill="#1c1748"/>
+  <g id="summit-diamond" transform="rotate(45)">
+    <path d="M0 -157 L7 -149L0 -141 L-7 -149Z" fill="#fff6da"/>
+  </g>
+  <use href="#summit-diamond" transform="rotate(90)"/>
+  <use href="#summit-diamond" transform="rotate(180)"/>
+  <use href="#summit-diamond" transform="rotate(270)"/>
+  <defs>
+    <clipPath id="summit-scene">
+      <circle cx="0" cy="0" r="129" fill="#fff6da"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#summit-scene)">
+    <circle cx="0" cy="0" r="143" fill="#7ae4cf"/>
+    <circle cx="0" cy="-41" r="60" fill="#ffce35"/>
+    <path d="M-158 -36Q-136 -65 -107 -58Q-103 -84 -80 -80Q-57 -77 -57 -55Q-41 -62 -31 -40L-12 -36Z M60 -50Q76 -75 93 -57Q100 -86 143 -72V-39H36Z" fill="#fff6da"/>
+    <path d="M-149 42L-78 -48L-53 -19L0 -71L52 -19L74 -42L139 35Z" fill="#04aa86" stroke="#1c1748" stroke-linejoin="round" stroke-width="7"/>
+    <path d="M-97 19L-53 -14L0 -66L48 -12L115 31L25 58H-95Z" fill="#55de86"/>
+    <path d="M0 -66L52 -14L74 -37L127 25L66 45L15 17L32 14L-5 -6L10 -31L1 -27Z" fill="#077474"/>
+    <path d="M-41 -25L0 -66L35 -31L15 -40L11 -27L0 -41L-13 -31L-14 -40Z M-96 -23L-78 -43L-62 -24L-78 -29Z M59 -22L74 -37L89 -20L74 -26Z" fill="#fff6da"/>
+    <path d="M-154 38Q-83 -23 -9 22Q42 -4 69 9Q118 -2 162 31V69H-151Z" fill="#1c1748"/>
+    <path d="M-161 39Q-97 0 -29 33Q-4 38 23 25Q91 2 154 27V139H-143Z" fill="#04aa86"/>
+    <path d="M-63 28Q-6 25 14 35Q26 46 -17 51Q-19 57 19 57L7 69H-26Q-78 49 -11 43Q28 37 -63 28Z" fill="#fff6da"/>
+    <path d="M-140 30Q-73 66 -38 60L-51 65Q-9 62 50 40T135 42V146H-139Z" fill="#26dccc"/>
+    <path d="M-147 47Q-39 98 66 51T143 53V143H-137Z" fill="#197eae"/>
+    <path d="M-133 67 Q-88 118 12 85 Q106 51 130 67Q98 67 38 98Q-66 151 -133 67Z" fill="#26dccc"/>
+    <path d="M-158 6 Q-105 45 -73 42L-97 44Q-7 75 45 44Q111 8 139 29Q94 24 59 53L64 45Q-28 115 -158 6Z" fill="#fff6da"/>
+  </g>
+  <g id="summit-pointer">
+    <path d="M0 -199 L48 -132 Q0 -116 -48 -132Z" fill="#1c1748"/>
+    <path d="M0 -229 L50 -131L17 -141L0 -112L-17 -141L-50 -131Z" fill="#ff4c54"/>
+    <path d="M0 -229V-155L-50 -131Z" fill="#ff906f"/>
+    <path d="M0 -112 L17 -141L50 -131L0 -155L-50 -131L-17 -141Z" fill="#d62950"/>
+    <path d="M0 -229 L50 -131L17 -141L0 -112L-17 -141L-50 -131Z" fill="none" stroke="#1c1748" stroke-linejoin="round" stroke-width="9"/>
+  </g>
+  <use href="#summit-pointer" transform="rotate(90)"/>
+  <use href="#summit-pointer" transform="rotate(180)"/>
+  <use href="#summit-pointer" transform="rotate(270)"/>
+</svg>

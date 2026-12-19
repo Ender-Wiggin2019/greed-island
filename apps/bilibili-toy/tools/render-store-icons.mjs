@@ -1,12 +1,19 @@
 #!/usr/bin/env node
 // Optional art tool. The Toy build copies the finished PNGs and never needs a browser.
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PW_CORE || "playwright-core");
 const islandOnly = process.argv.includes("--island-only");
+const badges = {
+  summit: "icon-500x500.png",
+  northstar: "icon-alt-northstar-500x500.png",
+  breaker: "icon-alt-breaker-500x500.png",
+};
+const brandSource = new URL("../../../assets/v2/brand/island-marks/", import.meta.url);
+const brandKit = new URL("../../../dist/bilibili-toy/brand-kit/", import.meta.url);
 const scenes = {
   book: "book/book-cover",
   groveFar: "parallax/001-far",
@@ -23,8 +30,15 @@ const promos = {
 
 // Keep the 2D renders independent of the WebGL pack's SwiftShader backend.
 // Both CLI modes must produce exactly the same island PNGs.
-const icons = await renderBatch(scenes, true);
-if (!islandOnly) Object.assign(icons, await renderBatch(promos, false));
+const { icons, marks } = await renderBatch(scenes, true);
+if (!islandOnly) Object.assign(icons, (await renderBatch(promos, false)).icons);
+mkdirSync(brandKit, { recursive: true });
+for (const id of Object.keys(badges)) {
+  copyFileSync(new URL(id + ".svg", brandSource), new URL(id + ".svg", brandKit));
+}
+for (const [name, data] of Object.entries(marks)) {
+  writeFileSync(new URL(name, brandKit), Buffer.from(data, "base64"));
+}
 for (const [name, data] of Object.entries(icons)) {
   const png = Buffer.from(data, "base64");
   writeFileSync(new URL(`../store-assets/${name}`, import.meta.url), png);
@@ -37,6 +51,12 @@ async function renderBatch(art, islandPass) {
     return [id, "data:image/webp;base64," + readFileSync(url).toString("base64")];
   }));
 
+  if (islandPass) {
+    for (const id of Object.keys(badges)) {
+      const svg = readFileSync(new URL(id + ".svg", brandSource));
+      sources[id] = "data:image/svg+xml;base64," + svg.toString("base64");
+    }
+  }
   const browser = await chromium.launch({
     args: islandPass ? [] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   });
@@ -46,13 +66,13 @@ async function renderBatch(art, islandPass) {
     for (const script of scripts) {
       await page.addScriptTag({ path: fileURLToPath(new URL(script, import.meta.url)) });
     }
-    return await page.evaluate(renderIcons, { sources, islandPass });
+    return await page.evaluate(renderIcons, { sources, islandPass, badges });
   } finally {
     await browser.close();
   }
 }
 
-async function renderIcons({ sources, islandPass }) {
+async function renderIcons({ sources, islandPass, badges }) {
   const art = {};
   await Promise.all(Object.entries(sources).map(async ([id, src]) => {
     const image = new Image();
@@ -64,7 +84,7 @@ async function renderIcons({ sources, islandPass }) {
   // All coordinates refer to the 500 px export. Composite at 4× for smooth ink edges.
   const size = 500, scale = 4;
   const ink = "#140e32", paper = "#fffadc", sun = "#ffda30";
-  const icons = {};
+  const icons = {}, marks = {};
   function square(width) {
     return Object.assign(document.createElement("canvas"), { width, height: width });
   }
@@ -155,8 +175,22 @@ async function renderIcons({ sources, islandPass }) {
   }
 
   if (islandPass) {
+    for (const [id, name] of Object.entries(badges)) {
+      // Keep the transparent symbol independent from the paper texture and store backdrop.
+      for (const width of [32, 96, 180, 512, 1024]) {
+        const mark = square(width);
+        const brush = mark.getContext("2d");
+        brush.imageSmoothingQuality = "high";
+        brush.drawImage(art[id], 0, 0, width, width);
+        marks[id + "-" + width + ".png"] = mark.toDataURL("image/png").split(",")[1];
+      }
+      ctx.save();
+      window.drawIslandBadge(ctx, art[id]);
+      ctx.restore();
+      save(name, { twoPass: true, paperGrain: true });
+    }
     for (const [variant, name] of [
-      ["album", "icon-500x500.png"],
+      ["album", "icon-alt-album-500x500.png"],
       ["grove", "icon-alt-grove-500x500.png"],
       ["reef", "icon-alt-reef-500x500.png"],
     ]) {
@@ -175,7 +209,7 @@ async function renderIcons({ sources, islandPass }) {
       ctx.restore();
       save(name, { twoPass: true });
     }
-    return icons;
+    return { icons, marks };
   }
 
   backdrop(true);
@@ -204,5 +238,5 @@ async function renderIcons({ sources, islandPass }) {
   star(108, 382, 17, 3, sun, 4);
   star(413, 103, 13, 7, paper, 3);
   save("icon-alt-pack-500x500.png");
-  return icons;
+  return { icons, marks };
 }

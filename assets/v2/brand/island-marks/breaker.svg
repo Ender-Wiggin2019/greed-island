@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="-250 -250 500 500">
+  <title>贪婪之岛 · 潮汐</title>
+  <circle cx="0" cy="0" r="180" fill="#fff6da" stroke="#1c1748" stroke-width="10"/>
+  <circle cx="0" cy="0" r="162" fill="#04aa86" stroke="#1c1748" stroke-width="7"/>
+  <g id="breaker-facet">
+    <path d="M-149 -55A159 159 0 0 1 -54 -149Q-77 -141 -111 -107L-101 -113Q-135 -89 -149 -55Z" fill="#55de86"/>
+  </g>
+  <use href="#breaker-facet" transform="rotate(90)"/>
+  <use href="#breaker-facet" transform="rotate(180)"/>
+  <use href="#breaker-facet" transform="rotate(270)"/>
+  <circle cx="0" cy="0" r="137" fill="#1c1748"/>
+  <g id="breaker-diamond" transform="rotate(45)">
+    <path d="M0 -157 L7 -149L0 -141 L-7 -149Z" fill="#fff6da"/>
+  </g>
+  <use href="#breaker-diamond" transform="rotate(90)"/>
+  <use href="#breaker-diamond" transform="rotate(180)"/>
+  <use href="#breaker-diamond" transform="rotate(270)"/>
+  <defs>
+    <clipPath id="breaker-scene">
+      <circle cx="0" cy="0" r="129" fill="#fff6da"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#breaker-scene)">
+    <circle cx="0" cy="0" r="138" fill="#ffdc55"/>
+    <circle cx="11" cy="-32" r="64" fill="#ff984a"/>
+    <path d="M60 -69H81Q91 -83 103 -75L123 -71V-61L63 -62L75 -65Z" fill="#fff6da"/>
+    <path d="M-11 -62Q-5 -65 6 -60Q10 -73 27 -75Q14 -65 11 -52Z M19 -83Q29 -84 34 -79Q39 -90 51 -88Q42 -84 36 -73Z" fill="#1c1748"/>
+    <path d="M-120 21H135V141H-123Z" fill="#197eae"/>
+    <path d="M-44 12L146 2V92H-44Z" fill="#26dccc"/>
+    <path d="M-62 26L-9 -19 L5 -9 L34 -40 L99 18L127 6L144 30L-82 44Z" fill="#04aa86"/>
+    <path d="M34 -40L99 18L15 23L43 -10L34 -6Z" fill="#077474"/>
+    <path d="M-62 26L-9 -19L4 -9L34 -40L2 16L11 -2L-18 25Z" fill="#55de86"/>
+    <path d="M-26 29Q6 6 34 11Q72 1 120 18L133 39Z" fill="#1c1748"/>
+    <g transform="translate(75 -37) rotate(-6) scale(0.62)">
+      <path d="M2 6Q21 38 17 70L31 70Q26 33 4 1Z M0 3Q-23 -22 -56 6Q-37 0 -22 5L-19 0L-17 5L1 9Q-32 3 -31 41Q-13 20 3 10Q-2 25 11 33L14 16Q20 12 40 12Q22 -8 4 1Q30 -10 46 -3Q33 -27 1 -7Q-2 -31 -27 -29Q-11 -18 -12 -10L-9 -11L-10 -8Z" fill="#1c1748"/>
+    </g>
+    <path d="M-47 25L85 16L150 29L147 76H-83Z" fill="#26dccc"/>
+    <path d="M-29 26L57 19L39 25L66 26L-22 33Z" fill="#fff6da"/>
+    <path d="M-148 4C-117 -23 -97 -69 -62 -68C-40 -63 -6 -34 -31 -12Q-55 -37 -54 -10C-48 33 48 66 151 -8V148H-145Z" fill="#115692"/>
+    <path d="M-156 21Q-98 -76 -55 -61C-80 -54 -103 -25 -76 24Q-41 82 126 52Q49 113 -38 89L-105 80Z" fill="#197eae"/>
+    <path d="M-152 6 C-98 -44 -103 -80 -50 -61 C-123 -29 -27 109 135 18Q66 100 -45 74L-88 57L-54 64Q-112 43 -152 6Z" fill="#26dccc"/>
+    <path d="M-148 11C-98 -20 -114 -50 -60 -68C-26 -78 -9 -29 -34 -15C-40 -34 -57 -30 -55 -6C-50 34 50 69 143 -3C74 96 -83 63 -76 -13Q-72 -42 -44 -54Q-64 -58 -83 -34Q-76 -55 -44 -64Q-84 -67 -98 -36Q-103 -18 -148 11Z" fill="#04aa86"/>
+    <path d="M-143 -7Q-116 -41 -105 -58Q-88 -87 -65 -77C-16 -91 11 -31 -37 -6Q-25 -37 -55 -22Q-43 -51 -22 -31C-34 -65 -69 -55 -79 -35Q-95 -44 -104 -22Q-116 -26 -137 4Z" fill="#fff6da"/>
+    <path d="M-65 -7 C-39 59 75 48 145 -1C93 65 -43 86 -65 -7Z" fill="#fff6da"/>
+    <path d="M-137 17Q-79 77 -12 74L-33 79Q48 96 133 38Q66 113 -36 93L-22 100Q-91 97 -137 17Z" fill="#59edde"/>
+    <path d="M-100 81Q-33 124 32 106L18 104Q84 94 114 63Q50 134 -46 121Z" fill="#26dccc"/>
+    <circle cx="-40" cy="-89" r="6" fill="#fff6da"/>
+    <circle cx="-56" cy="-97" r="3.5" fill="#fff6da"/>
+  </g>
+  <g id="breaker-pointer">
+    <path d="M0 -199 L48 -132 Q0 -116 -48 -132Z" fill="#1c1748"/>
+    <path d="M0 -229 L50 -131L17 -141L0 -112L-17 -141L-50 -131Z" fill="#ff4c54"/>
+    <path d="M0 -229V-155L-50 -131Z" fill="#ff906f"/>
+    <path d="M0 -112 L17 -141L50 -131L0 -155L-50 -131L-17 -141Z" fill="#d62950"/>
+    <path d="M0 -229 L50 -131L17 -141L0 -112L-17 -141L-50 -131Z" fill="none" stroke="#1c1748" stroke-linejoin="round" stroke-width="9"/>
+  </g>
+  <use href="#breaker-pointer" transform="rotate(90)"/>
+  <use href="#breaker-pointer" transform="rotate(180)"/>
+  <use href="#breaker-pointer" transform="rotate(270)"/>
+</svg>

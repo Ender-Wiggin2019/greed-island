@@ -6,6 +6,12 @@
 
 修改矢量字形后，运行 `node tools/pack-print/bake.mjs` 重建全部包装和顶栏。单独更新顶栏时用 `--only logo`。详见[卡包原稿](../packs/README.md)。
 
+## 独立罗盘徽记
+
+[山海](island-marks/summit.svg) 将集卡册上的日出、山峰和河流收进罗盘，作为 Bilibili Toy 的主图标。[星芒](island-marks/northstar.svg) 保留经典同心圆与十字轴线，适合小尺寸。[潮汐](island-marks/breaker.svg) 用浪花和棕榈勾勒海岛。
+
+三份 SVG 均为透明底，可独立使用。它们只用于商店物料，游戏内的卡背、顶栏字标和桌面图标沿用原稿。按 [Toy 交接文档](../../../apps/bilibili-toy/HANDOFF.md#21-图标已重制) 的渲染步骤可同时导出透明 PNG 和带底纹的 500 × 500 商店成品。
+
 ## 保留的中文试稿
 
 [金色包装字标](compass-gold.png) 由内置 imagegen 生成。[顶栏 SVG](compass-display.svg) 与 [PNG](compass-display.png) 为上一版的矢量试稿。当前 v2 不加载这些文件。
