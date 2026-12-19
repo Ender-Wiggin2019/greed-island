@@ -29,6 +29,7 @@ import { buildTelemetryWorker } from "./build-telemetry-worker.mjs";
 
 const OUT = path.join(ROOT, "dist", "client");
 const V2_OUT = path.join(OUT, "v2");
+const DEBUG_OUT = path.join(OUT, "debug");
 const OPS_OUT = path.join(OUT, "ops");
 const VITE = path.join(ROOT, "node_modules", "vite", "bin", "vite.js");
 const BOOT = path.join(ROOT, "shared", "edition", "boot.js");
@@ -56,6 +57,12 @@ const HEADERS = `/h/*
   Cache-Control: no-cache
 /v2/*
   X-Robots-Tag: noindex, nofollow
+/debug
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/debug/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 /ops/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
@@ -289,6 +296,9 @@ run(["build", "--base=/v2/", "--outDir", V2_OUT, "--emptyOutDir"], {
 // 3b. Independent Ruler Ops admin console at /ops/ (noindex, excluded from SW).
 run(["build", "--config", "ops/vite.config.js"]);
 
+// Independent player diagnostics, excluded from both editions' install caches.
+run(["build", "--config", "debug/vite.config.js"]);
+
 // 3c. Production telemetry & ops Cloudflare Worker bundle.
 await buildTelemetryWorker();
 
@@ -345,6 +355,7 @@ writeFileSync(path.join(OUT, "_headers"), HEADERS);
 const hashedDir = path.join(OUT, HASHED_PREFIX);
 const v1Files = textOutputs(path.join(OUT, "assets")).filter((file) => path.basename(file) !== launcher.name);
 const v2Files = textOutputs(path.join(V2_OUT, "assets"));
+const debugFiles = textOutputs(path.join(DEBUG_OUT, "assets"));
 const releaseFiles = [
   ...textOutputs(OUT, { exclude: [V2_OUT, OPS_OUT, hashedDir, path.join(OUT, "art")] }),
   ...textOutputs(V2_OUT),
@@ -419,10 +430,17 @@ if (!existsSync(path.join(OPS_OUT, "index.html"))) fail.push("dist/client/ops/in
 else if (!readFileSync(path.join(OPS_OUT, "index.html"), "utf8").includes('name="robots" content="noindex')) fail.push("ops/index.html is missing noindex");
 if (!existsSync(path.join(ROOT, "dist", "telemetry-worker", "index.js"))) fail.push("dist/telemetry-worker/index.js is missing");
 
+const debugPage = readFileSync(path.join(DEBUG_OUT, "index.html"), "utf8");
+const debugEntry = editionDescriptor(path.join(DEBUG_OUT, "index.html"), "/debug/");
+if (!debugPage.includes('name="robots" content="noindex') || debugPage.includes(launcher.url) ||
+    !existsSync(path.join(OUT, debugEntry.entry)) || rootShell.includes(debugEntry.entry)) {
+  fail.push("Player diagnostics must boot independently at /debug/ without entering the game cache");
+}
+
 // Runtime-built art paths (not rewritable at build time) must be known.
 const dynamicArt = /["'`](\/(?:art|audio)\/[^"'`]*?)["'`]/g;
 const dynamicReport = new Map();
-for (const file of [...v1Files, ...v2Files]) {
+for (const file of [...v1Files, ...v2Files, ...debugFiles]) {
   if (file.endsWith(".json") || file.endsWith(".webmanifest")) continue;
   const text = readFileSync(file, "utf8");
   for (const m of text.matchAll(dynamicArt)) {
@@ -435,7 +453,7 @@ for (const file of [...v1Files, ...v2Files]) {
 }
 
 // Unquoted CSS url(/art/...) left behind would load plain (first-edition) bytes.
-for (const file of [...v1Files, ...v2Files]) {
+for (const file of [...v1Files, ...v2Files, ...debugFiles]) {
   const m = readFileSync(file, "utf8").match(/url\(\s*\/(?:art|audio)\/[^)]*\)/);
   if (m) fail.push(`${rel(file)} still has ${m[0]} (not content-addressed)`);
 }

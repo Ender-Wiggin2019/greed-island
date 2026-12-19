@@ -26,6 +26,7 @@ export function giPwa({
   assets = null, // Map rel -> { abs, hash, bytes, url } (build only)
   manifest,
   noindex = false,
+  assetsOnly = false, // Reuse art rewriting without a PWA shell on utility pages.
   hashedOutDir = null, // where /h/ lives on disk; default <outDir>
 }) {
   let config;
@@ -75,6 +76,7 @@ export function giPwa({
         }
       }
 
+      if (assetsOnly) return;
       const shell = [`${base}index.html`, `${base}manifest.webmanifest`];
       for (const item of Object.values(bundle)) {
         if (/\.(js|css)$/.test(item.fileName)) shell.push(`${base}${item.fileName}`);
