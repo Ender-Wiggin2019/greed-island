@@ -49,6 +49,7 @@ import {
   battleAction,
   battleView,
   buildAdventurePanel,
+  buildTravelRoster,
   castSpell,
   chooseEvent,
   genieWish,
@@ -911,6 +912,10 @@ export function buildAdventureView({ bookState, collection = {}, catalog, catalo
     pendingDesignatedTrial,
     nenArena: arenaProfile(bookState, sets.owned),
     arenaDuels: duelInvitations(bookState),
+    travelRoster: {
+      1039: buildTravelRoster(bookState, "1039"),
+      1005: buildTravelRoster(bookState, "1005"),
+    },
     effects: {
       signpost: bookState?.effects?.signpost ? { ...bookState.effects.signpost } : null,
       nextPack: { ...(bookState?.effects?.nextPack || { extraCards: 0, unownedBoost: false }) },
@@ -1917,7 +1922,11 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
       const castCtx = spDef?.mode
         ? duelSpellContext({ bookState, collection, catalog, catalogById: byId, coins, owned, alts, ev, random, now })
         : sctx;
-      const delta = castSpell(bookState, { spellId: input.spellId, cardId: input.cardId ?? null }, castCtx);
+      const delta = castSpell(
+        bookState,
+        { spellId: input.spellId, cardId: input.cardId ?? null, travelTarget: input.travelTarget ?? null },
+        castCtx,
+      );
       mergeInto(total, delta);
       // Moving spells (1039 同行 / 1016 漂流 / 1005 磁力) fill the unified EventProgressBar
       if (["1039", "1016", "1005"].includes(String(input.spellId))) {
@@ -1935,6 +1944,7 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
           packs: delta.packs,
           battle: delta.battle || null,
           event: delta.event || null,
+          arena: delta.arena || null,
           affix: delta.affix || null,
           signpost: delta.signpost || null,
           clue: delta.clue || null,

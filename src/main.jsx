@@ -1106,7 +1106,14 @@ function Game({ fromTitle }) {
   const castSpell = useCallback(async (payload, from) => {
     const res = await adventureCall("spells/cast", payload, from);
     const cast = res?.cast || {};
-    if (cast.battle && !cast.battle.tutorial && cast.battle.canSwitchPreset) {
+    if (cast.arena?.stageId) {
+      setAdventureStage({
+        type: "arena",
+        stageId: cast.arena.stageId,
+        entry: cast.arena.entry || "brief",
+        key: "a" + Date.now(),
+      });
+    } else if (cast.battle && !cast.battle.tutorial && cast.battle.canSwitchPreset) {
       setDuelBriefing({ battle: cast.battle, journey: null });
     } else if (cast.battle || cast.event) {
       openAdventureStage(cast);
@@ -2415,6 +2422,8 @@ function Game({ fromTitle }) {
           <React.Suspense fallback={<main className="loading" role="status">{t("正在准备念力修行…")}</main>}>
             <RhythmDuelStage
               key={adventureStage.key}
+              entry={adventureStage.entry}
+              stageId={adventureStage.stageId}
               profile={adventure?.nenArena}
               match={session?.bookState?.nenArena?.match}
               onArena={mapCall}

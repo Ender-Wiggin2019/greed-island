@@ -39,6 +39,8 @@ function Stage({ onAction, profile, match, onArena, ...props }) {
         {training || !props.battle ? (
           <ArenaApp
             key="practice"
+            entry={props.entry}
+            stageId={props.stageId}
             initialProfile={profile}
             host={{
               call: onArena,

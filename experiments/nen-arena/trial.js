@@ -1,4 +1,4 @@
-import { byId, LADDER } from "./roster.js";
+import { byId, LADDER, RAZOR_PHASES } from "./roster.js";
 import { EQUIPMENT, PRIZES } from "./progress.js";
 import { dealAdministratorHand } from "./administrator.js";
 import { reserveLimit } from "./reserve.js";
@@ -52,21 +52,24 @@ export class Trial {
     this.done = false;
     this.won = false;
     this.waiting = null;
-    this.meet(tournament ? byId(LADDER[0]) : stage);
+    this.meet(tournament ? byId(LADDER[0]) : stage.boss ? RAZOR_PHASES[0] : stage);
   }
   meet(stage) {
     this.stage = this.gear === "086" ? { ...stage, combo: stage.combo + 180 } : stage;
     // A rival shows signature moves on first meeting. Repeat challenges use
     // the whole deck from the start, so memorising six presses cannot win the ladder.
-    const key = stage.id;
+    const key = stage.boss ? stage.id + "-" + stage.wave : stage.id;
     this.bag = new Moves(this.stage, this.seed + this.wins, !this.encounters.has(key));
     this.encounters.add(key);
     this.round = 1;
+    this.stolenAnnounced = false;
     if (this.practice) this.pocket = PRACTICE_HAND.slice();
     else if (stage.boss) {
-      const hand = dealAdministratorHand(this.heist, this.draw);
-      this.pocket = hand.pocket;
-      this.stolenSlot = hand.slot;
+      if (!this.pocket) {
+        const hand = dealAdministratorHand(this.heist, this.draw);
+        this.pocket = hand.pocket;
+        this.stolenSlot = hand.slot;
+      }
     } else this.pocket = drawPocket(stage.band, this.draw);
   }
   rally(origin = 0, guide = false, legacy = false) {
@@ -81,6 +84,7 @@ export class Trial {
       aura,
       gear,
       armorUsed,
+      stolenAnnounced: this.stolenAnnounced,
       hintRoll,
     });
   }
@@ -98,6 +102,7 @@ export class Trial {
   }
   get goal() {
     if (this.mode === "ladder") return LADDER.length;
+    if (this.mode === "boss") return RAZOR_PHASES.length;
     return this.mode === "spar" ? 2 : 1;
   }
   get threat() {
@@ -127,6 +132,7 @@ export class Trial {
     this.reserve = rally.nextReserve ?? this.reserve;
     this.dealt += rally.progress ?? rally.hits;
     this.armorUsed ||= !!rally.armorUsed;
+    this.stolenAnnounced ||= !!rally.stolenAnnounced;
     for (const key of Object.keys(this.stats)) this.stats[key] += rally[key];
     return true;
   }
@@ -142,10 +148,12 @@ export class Trial {
       slot = null;
     const reflects = id === "1004";
     if (attack && this.mode === "boss") {
-      slot = this.stolenSlot;
-      gained = this.pocket.splice(slot, 1)[0];
-      this.loot.push(gained);
       this.wins++;
+      if (this.wins === this.goal) {
+        slot = this.stolenSlot;
+        gained = this.pocket.splice(slot, 1)[0];
+        this.loot.push(gained);
+      }
     } else if (attack || (reflects && this.mode !== "boss")) {
       const aimed = id === "1021" || (sneak && id === "1007");
       slot = aimed ? target : Math.floor(this.random() * this.pocket.length);
@@ -172,7 +180,7 @@ export class Trial {
       stage: this.stage,
       round: this.round,
       attempts: this.spent.attempts || [],
-      promoted: attack && !this.done && this.mode === "ladder",
+      promoted: attack && !this.done && (this.mode === "ladder" || this.mode === "boss"),
     };
     if (this.done && !this.won) this.loot = [];
     this.history.push(result);
@@ -182,7 +190,7 @@ export class Trial {
   continue() {
     const last = this.history.at(-1);
     if (this.done || !last || last.stage !== this.stage || last.round !== this.round || this.waiting) return false;
-    if (last.promoted) this.meet(byId(LADDER[this.wins]));
+    if (last.promoted) this.meet(this.mode === "boss" ? RAZOR_PHASES[this.wins] : byId(LADDER[this.wins]));
     else if (this.practice && this.round % REPLAY_WINDOW === 0) this.startPracticeWindow(this.round);
     else this.round++;
     return true;

@@ -910,6 +910,7 @@ export function triggerJourneyEvent(
   const known = new Set(bookState.nenArena?.profile?.known || []);
   const count = Math.max(0, storyFacts.uniqueOwned, storyFacts.catalogCount || 0);
   const eligible = ENCOUNTERS.filter((e) =>
+    !e.viaAccompany &&
     (e.id !== "collector" || bookState.firstSpellDuelCompleted) &&
     !excluded.has(realNpc(e.id) || e.id) && (e.at <= count || e.id === "rookie"));
   const missing = eligible.find((e) => !known.has(e.id));

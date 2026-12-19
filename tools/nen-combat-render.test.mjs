@@ -51,18 +51,43 @@ test("heavy attacks show two guard points at risk, one after Ten and none under 
   }
 });
 
-test("the court shows three GM cards and one untargeted theft after the finishing hit", () => {
+test("the court shows three GM cards, renders played GM cards in Phase 2, and steals after the finishing hit", () => {
   const trial = new Trial(RAZOR, { seed: 75, gear: "094" });
-  const r = trial.rally();
-  while (r.phase !== "cards") {
-    if (r.phase !== "cue") r.update(r.until);
-    else for (const key of SEQUENCES[r.move.skill]) assert.ok(r.input(key, r.begin + 0.2));
+  const r1 = trial.rally();
+  while (r1.phase !== "cards") {
+    if (r1.phase !== "cue") r1.update(r1.until);
+    else for (const key of SEQUENCES[r1.move.skill]) assert.ok(r1.input(key, r1.begin + 0.2));
   }
-  assert.ok(trial.offer(r));
-  const hand = render(trial, r);
-  assert.equal((hand.match(/<b>GM<\/b>/g) || []).length, 3);
-  assert.deepEqual(hand.match(/data-spell="\d+"/g), ['data-spell="1007"']);
-  assert.doesNotMatch(hand, /aria-pressed="true"/);
+  assert.ok(trial.offer(r1));
+  const hand1 = render(trial, r1);
+  assert.equal((hand1.match(/<b>GM<\/b>/g) || []).length, 3);
+  assert.deepEqual(hand1.match(/data-spell="\d+"/g), ['data-spell="1007"']);
+  assert.match(hand1, /趁势试探窃盗/);
+  assert.doesNotMatch(hand1, /aria-pressed="true"/);
+
+  assert.equal(trial.cast("1007", 0).promoted, true);
+  assert.equal(trial.continue(), true);
+
+  const r2 = trial.rally();
+  const seenGmCards = new Set();
+  while (r2.phase !== "cards") {
+    if (r2.phase !== "cue") r2.update(r2.until);
+    else {
+      const html = render(trial, r2);
+      if (r2.move.card) {
+        seenGmCards.add(r2.move.card);
+        assert.match(html, new RegExp(`data-gm-card="${r2.move.card}"`));
+        assert.match(html, /na-tell-card/);
+        assert.match(html, /灯塔 · 二阶段/);
+      }
+      for (const key of SEQUENCES[r2.move.skill]) assert.ok(r2.input(key, r2.begin + 0.2));
+    }
+  }
+  assert.deepEqual([...seenGmCards].sort(), ["-000", "-001", "-002", "-003"]);
+  assert.ok(trial.offer(r2));
+  const hand2 = render(trial, r2);
+  assert.equal((hand2.match(/<b>GM<\/b>/g) || []).length, 3);
+  assert.match(hand2, /窃取一张管理员卡/);
 });
 
 function atCards(trial, win) {
@@ -103,5 +128,122 @@ test("a ladder, a GM match and an in-progress legacy hand do not display practic
     assert.doesNotMatch(html, /无限使用|∞|练习道具|data-rank="H"|data-practice=|不扣库存/);
     assert.match(html, /你的进攻 · 限一张/);
     if (!trial.stage.boss) assert.match(html, /×2/);
+  }
+});
+
+test("boss abilities render fighting-game cut-in banners and Chrollo debuts Bandit's Secret line once", () => {
+  const chrollo = ALL.find((s) => s.id === "chrollo");
+  const trial = new Trial(chrollo, { seed: 91 });
+  const r = trial.rally();
+  assert.match(render(trial, r), /na-bubble tone-open/);
+  // Move 0 in Chrollo's order is a stolen ability -> debut callout fires.
+  r.update(r.until);
+  const debutHtml = render(trial, r);
+  assert.match(debutHtml, /na-cutin stolen/);
+  assert.match(debutHtml, /data-stolen="debut"/);
+  assert.match(debutHtml, /看看这个我偷来的能力效果怎么样。/);
+
+  // Advance to Chrollo's next stolen move (index 2: 瞬间移动).
+  for (let i = 0; i < 2; i++) {
+    for (const key of SEQUENCES[r.move.skill]) assert.ok(r.input(key, r.begin + 0.18));
+    while (r.phase !== "cue") r.update(r.until);
+  }
+  assert.equal(r.move.label, "瞬间移动");
+  const secondStolenHtml = render(trial, r);
+  assert.match(secondStolenHtml, /na-cutin stolen/);
+  assert.doesNotMatch(secondStolenHtml, /data-stolen="debut"/);
+  assert.doesNotMatch(secondStolenHtml, /看看这个我偷来的能力效果怎么样。/);
+  assert.match(secondStolenHtml, /瞬间移动——你还能跟上我的踪迹吗？/);
+
+  // Hisoka's upgraded Bungee Gum heavy move renders separate cut-in banner + short move stamp.
+  const hisoka = ALL.find((s) => s.id === "hisoka");
+  const hTrial = new Trial(hisoka, { seed: 92 });
+  const hr = hTrial.rally();
+  hr.update(hr.until);
+  while (hr.move.label !== "弹射飞石") {
+    for (const key of SEQUENCES[hr.move.skill]) assert.ok(hr.input(key, hr.begin + 0.18));
+    while (hr.phase !== "cue") hr.update(hr.until);
+  }
+  const hisokaHtml = render(hTrial, hr);
+  assert.match(hisokaHtml, /na-cutin/);
+  assert.match(hisokaHtml, /<b>伸缩自如的爱<\/b>/);
+  assert.match(hisokaHtml, /<strong>弹射飞石<\/strong>/);
+  assert.match(hisokaHtml, /～♣/);
+
+  // Guided lessons never double-render .na-bubble alongside .na-coach.
+  const bisky = ALL.find((s) => s.id === "basics");
+  const gTrial = new Trial(bisky, { seed: 93 });
+  const gr = gTrial.rally(0, true);
+  gr.update(gr.until);
+  const guideHtml = render(gTrial, gr);
+  assert.match(guideHtml, /na-coach/);
+  assert.doesNotMatch(guideHtml, /na-bubble/);
+});
+
+test("Bisky demonstrates each lesson action, then reacts to the pupil instead of recoiling", () => {
+  const trial = new Trial(ALL.find((s) => s.id === "basics"));
+  const r = trial.rally(0, true);
+  for (const [pose, key] of [["punch", "ten"], ["track", "zetsu"], ["invite", "hatsu"]]) {
+    r.update(r.until);
+    assert.ok(render(trial, r).includes('data-pose="' + pose + '"'));
+    assert.ok(r.input(key, r.begin + 0.18));
+    const reaction = render(trial, r);
+    assert.match(reaction, /比斯吉 · 欣慰/);
+    assert.doesNotMatch(reaction, /countered|data-pose=/);
+    assert.ok(r.advance(r.begin + 0.3));
+  }
+});
+
+test("Gyo follows the raised finger, reveals even zero only on the second Ren, and keeps it for feedback", () => {
+  for (const answer of ["right", "wrong", "skip"]) {
+    const trial = new Trial(ALL.find((s) => s.id === "sight"));
+    const guided = answer !== "skip";
+    const r = trial.rally(0, guided);
+    r.update(r.until);
+    assert.match(render(trial, r), /data-pose="charge"/);
+    assert.ok(r.input("ren", r.begin + 0.18));
+    if (guided) assert.ok(r.advance(r.begin + 0.3));
+    while (r.phase !== "cue") r.update(r.until);
+    assert.match(render(trial, r), /data-pose="point"/);
+    assert.doesNotMatch(render(trial, r), /na-phantom|指尖的气显出/);
+    assert.ok(r.input("ren", r.begin + 0.18));
+    const focusing = render(trial, r);
+    assert.match(focusing, /data-pose="glance"/);
+    assert.match(focusing, /na-focus/);
+    assert.doesNotMatch(focusing, /na-phantom|指尖的气显出/);
+    assert.ok(r.input("ren", r.begin + 0.18));
+    r.quiz = { digit: 0, options: [6, 0, 8] };
+    const revealed = render(trial, r);
+    assert.match(revealed, /等待回答 · 指尖的气显出 0/);
+    assert.match(revealed, /class="na-phantom".*?>0<\/text>/);
+    if (answer === "skip") r.update(r.until);
+    else assert.ok(r.input(answer === "right" ? 0 : 6, r.begin + 0.18));
+    assert.equal(r.last.number, answer);
+    assert.equal(r.last.ok, true);
+    const feedback = render(trial, r);
+    assert.match(feedback, answer === "right" ? /眨眼称赞 · 指尖的气显出 0/ : /看向指尖 · 指尖的气显出 0/);
+    assert.doesNotMatch(feedback, /countered|na-bubble/);
+    if (answer === "skip") assert.match(feedback, /慢了一步 · 是 0/);
+    if (guided) assert.ok(r.advance(r.begin + 0.3));
+    else r.update(r.until);
+    assert.doesNotMatch(render(trial, r), /na-phantom|指尖的气显出/);
+  }
+});
+
+test("the final guard point elicits a different expression from each rival", () => {
+  for (const [id, label] of [
+    ["hisoka", "西索 · 得意"], ["chrollo", "团长 · 微笑"],
+    ["genthru", "炸弹魔 · 错愕"], ["razor", "磊扎 · 凝视"],
+  ]) {
+    const trial = new Trial(id === "razor" ? RAZOR : ALL.find((s) => s.id === id), { seed: 71 });
+    const r = trial.rally();
+    for (let i = 1; i < r.stage.need; i++) {
+      while (r.phase !== "cue") r.update(r.until);
+      if (id === "chrollo" && i === 1) assert.match(render(trial, r), /团长 · 会心/);
+      for (const key of SEQUENCES[r.move.skill]) assert.ok(r.input(key, r.begin + 0.18));
+      assert.equal(r.progress, i);
+      if (id === "razor" && i === 1) assert.match(render(trial, r), /磊扎 · 咧嘴笑/);
+    }
+    assert.ok(render(trial, r).includes(label), label);
   }
 });

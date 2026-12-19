@@ -6,16 +6,17 @@ import {
   BeatSticker,
   CourtSticker,
   FinaleGlyph,
-  LessonHand,
+  GyoFigure,
   NenGlyph,
   GreedRingGlyph,
 } from "../../src/components/IslandGlyphs.jsx";
 import { BASE, SKILLS, SEQUENCES, buttonsFor, recipe, LADDER, byId } from "./roster.js";
+import { BOSS_ACCENTS, combatSpeech } from "./dialogue.js";
 import { attackPower } from "./reserve.js";
 import { livePhases } from "./engine.js";
 import { EQUIPMENT } from "./progress.js";
 import { THREATS } from "./trial.js";
-import { back, canyon, stadium, lighthouse, card, cardArt } from "./art.js";
+import { back, canyon, stadium, lighthouse, card, cardArt, fullArt } from "./art.js";
 import { Face, Sound, Panel, Primary, Reference } from "./Shared.jsx";
 
 function Bars({ n, total, self, threat = 0 }) {
@@ -42,7 +43,7 @@ function Status({ app, r, trial }) {
   const label = r.guide
     ? "示范 " + Math.min(r.step + 1, s.teach.length) + " / " + s.teach.length
     : s.boss
-      ? "灯塔球场"
+      ? "灯塔 · " + (s.wave === 2 ? "二阶段" : "一阶段")
       : ladder
         ? "第 " + Math.min(wins + 1, LADDER.length) + " 擂"
         : lesson
@@ -158,8 +159,20 @@ function Status({ app, r, trial }) {
 
 const special = new Set(["coinShot", "gum", "vanish", "charge", "weak", "smash", "track"]);
 function Tell({ move }) {
-  const { icon } = move;
+  const { icon, card: cardId } = move;
   if (icon === "finger") return null;
+  if (cardId) {
+    const info = card(cardId);
+    return (
+      <div className="na-tell na-tell-card" data-gm-card={cardId} aria-label={"管理员卡 " + (info?.name || cardId)}>
+        <img src={fullArt(cardId)} alt={info?.name || cardId} />
+        <span className="na-tell-card-tag">
+          <b>GM {cardId}</b>
+          <em>{info?.name}</em>
+        </span>
+      </div>
+    );
+  }
   return (
     <div className={"na-tell icon-" + icon} aria-hidden="true">
       {move.court ? (
@@ -173,87 +186,124 @@ function Tell({ move }) {
   );
 }
 
-function mood(r, impact) {
+// The same last point excites Hisoka, sobers Razor and rattles Genthru.
+const warningFrame = { bisky: 6, hisoka: 4, chrollo: 0, razor: 6, genthru: 3 };
+
+function mood(r, impact, tone) {
+  const { phase, move, last, stage: { face } } = r;
+  if (face === "razor" && impact?.attack) return impact.promoted ? 4 : 7;
   if (impact) return impact.attack || impact.id === "1004" ? 2 : impact.id === "hard" ? 4 : 5;
-  const { phase, move, last } = r;
   if (phase === "deal" || phase === "cards") return r.won ? 3 : 1;
-  if (phase === "number") return 5;
-  if (phase === "trained") return 4;
+  if (phase === "trained") return 7;
   if (phase === "explain" || phase === "echo") {
+    if (tone === "warning") return warningFrame[face] ?? 6;
+    if (face === "bisky") {
+      if (!last.ok) return last.absorbed ? 5 : r.guide ? 6 : 1;
+      if (r.guide || tone === "hit") return 4;
+      return last.used === "hatsu" ? 3 : 0;
+    }
     if (!last.ok) return r.guide ? 6 : last.absorbed ? 5 : 4;
-    if (r.guide) return 4;
+    if (tone === "hit" && face === "chrollo") return 5;
+    if (tone === "hit" && face === "razor") return 4;
     if (last.used === "hatsu" || last.used === "ken") return 2;
     if (last.skill === "gyo" || last.skill === "en" || last.skill === "zetsu") return 5;
+    if (warningFrame[face] != null) return last.power ? 2 : 5;
     return r.hits % 2 ? 5 : 2;
+  }
+  if (phase === "breath" && warningFrame[face] != null) {
+    return r.stage.need - r.progress === 1 ? warningFrame[face] : 0;
+  }
+  if ((phase === "cue" || phase === "combo") && face === "razor") {
+    if (move === r.stage.finisher) return 6;
+    return move.skill === "hatsu" ? 5 : 1;
   }
   if (phase === "combo") return 6;
   if (phase === "breath") return r.hits % 2 ? 0 : 6;
   if (phase !== "cue") return 0;
+  if (face === "chrollo" && move.stolen) return 4;
   if (move.icon === "coinShot") return 4;
   if (move.icon === "cards") return 1;
   if (move.icon === "gum" && move.skill === "gyo") return 0;
-  return move.weak
-    ? 3
-    : move.quiz
-      ? 0
-      : move.skill === "hatsu"
-        ? 5
-        : move.skill === "gyo" || move.skill === "zetsu"
-          ? 6
-          : move.skill === "ren"
-            ? 4
-            : 1;
+  if (move.weak) return face === "bisky" ? 0 : 3;
+  if (move.skill === "hatsu") return 5;
+  if (move.skill === "gyo" || move.skill === "zetsu") return 6;
+  return move.skill === "ren" ? 4 : 1;
 }
-function TeacherHand({ digit }) {
-  return (
-    <div className={"na-finger" + (digit != null ? " visible" : "")}>
-      <LessonHand value={1} />
-      {digit != null && (
-        <span className="na-phantom" aria-label={"指尖的气显出 " + digit}>
-          {digit}
-        </span>
-      )}
-    </div>
-  );
+const demonstrations = { ten: "punch", ken: "punch", hatsu: "invite", zetsu: "track", ren: "charge" };
+
+function lessonPose({ stage, phase, move, last }) {
+  if (stage.face !== "bisky" || !move) return;
+  if (move.quiz) {
+    if (phase === "cue") return "point";
+    if (phase === "combo") return "glance";
+    if (phase === "number") return "watch";
+    if ((phase === "echo" || phase === "explain") && last.number) {
+      return last.number === "right" ? "wink" : "glance";
+    }
+  } else if (livePhases.includes(phase) && !move.weak) {
+    return demonstrations[move.skill];
+  }
 }
 
-function Actor({ r, impact }) {
+function Actor({ r, trial, impact }) {
   const { stage, move, phase, last } = r;
   const live = livePhases.includes(phase);
   const vanished = live && move.invisible;
-  const reveal = phase === "number";
-  const hand = live && move.quiz;
+  const pose = lessonPose(r);
+  const hand = pose && move.quiz;
+  const digit = hand ? r.quiz?.digit : undefined;
   const reacting = (phase === "echo" || phase === "explain") && last.ok;
   const strike = live && (move.skill === "ten" || move.skill === "ken" || move.skill === "return");
+  const ult = live && Boolean(move?.ability);
+  const accent = BOSS_ACCENTS[stage.face] || undefined;
+  const speech = combatSpeech(r, trial, impact);
   return (
     <div
       className={
         "na-action" +
         (hand ? " hand" : "") +
-        (reveal ? " reveal" : "") +
         (vanished ? " vanished" : "") +
-        (strike ? " striking" : "")
+        (strike ? " striking" : "") +
+        (ult ? " ult" : "")
       }
+      data-accent={accent}
     >
+      {speech && (
+        <div
+          key={speech.tone + ":" + speech.text}
+          className={"na-bubble tone-" + speech.tone}
+          data-accent={accent}
+          role="status"
+          aria-live="polite"
+        >
+          {speech.tone === "stolen" && <em>盗贼的极意</em>}
+          <span>{speech.text}</span>
+        </div>
+      )}
       <div
-        className={"na-actor teacher-card" + (reacting ? " countered" : "")}
+        className={"na-actor teacher-card" + (reacting && !hand && !r.guide ? " countered" : "")}
         data-return={live && move.skill === "return" ? r.presses.length : undefined}
       >
-        <span className="station" aria-hidden="true" />
-        {!vanished && <Face who={stage} frame={mood(r, impact)} />}
+        {!hand && <span className="station" aria-hidden="true" />}
+        {!vanished && (
+          <Face who={stage} pose={pose} digit={digit} frame={pose ? undefined : mood(r, impact, speech?.tone)}>
+            {hand && <span className="station" aria-hidden="true" />}
+            {hand && phase === "combo" && <span className="na-focus" aria-hidden="true" />}
+            {digit != null && <GyoFigure digit={digit} />}
+          </Face>
+        )}
         {vanished && (
           <span className="na-afterimage">
             <ArenaSticker kind="vanish" />
           </span>
         )}
-        {hand && <TeacherHand digit={reveal ? r.quiz.digit : null} />}
         {live && !hand && !vanished && <Tell move={move} />}
         {reacting && !r.guide && (
           <span className={"na-damage" + (last.damage > 1 ? " boosted" : "")} data-damage={last.damage}>
             −{last.damage}
           </span>
         )}
-        {reacting && (
+        {reacting && !hand && (
           <div aria-hidden="true" className={"na-fx fx-" + last.used}>
             <i />
             <i />
@@ -284,8 +334,8 @@ const guideText = {
   ten: "看见 1 攻了吗？用「缠」护好身体，接我一拳。",
   zetsu: "我在追踪你的气。用「绝」藏好气息，再脱身。",
   hatsu: "看，我的防守有空当。现在用「发」还击！",
-  ren: "气快散了。试着用「练」增加气量。",
-  gyo: "看到我竖起食指了吗？连按两下「练」，把气集中到眼睛。",
+  ren: "你的气快散了！试着用「练」增加气量。",
+  gyo: "我一竖起食指，就连按两次「练」使出「凝」！",
   ken: "这拳有 2 攻！先按「缠」，再接「练」使出「坚」。",
   en: "找不到我了吧？先按「练」，紧接着按「缠」。",
 };
@@ -305,7 +355,7 @@ function feedback(last) {
           ? "慢了一步"
           : "错过时机"
         : "判断失误";
-  if (last.number) return last.number === "right" ? "看清了！" : "已看穿";
+  if (last.number) return last.number === "right" ? "答对了！" : last.number === "skip" ? "慢了一步" : "再看一眼";
   if (last.weak) return "潜入卡袋";
   if (last.refund && last.power === 2) return "挡满 2 攻 · 返还 1 格";
   if (last.refund) return "气量上升 · 回气 1 格";
@@ -342,21 +392,39 @@ function Prompt({ r }) {
   const isHit = echo && last.ok;
   const active = phase === "cue" || phase === "combo";
   const power = active ? attackPower(move) : 0;
+  const ability = active ? move?.ability : null;
+  const accent = BOSS_ACCENTS[r.stage.face] || undefined;
   return (
     <div className="na-signal" role="status" aria-live="polite">
-      <div
-        key={active ? "move" : phase}
-        className={
-          "na-call" +
-          (isHit || phase === "number" ? " hit" : echo && !last.absorbed ? " miss" : active ? " move" : "")
-        }
-      >
-        {power > 0 && (
-          <span className="na-power" data-power={power} aria-label={"攻击力 " + power}>
-            <b>{power}</b>攻
-          </span>
+      <div className="na-call-wrap">
+        {ability && (
+          <div
+            key={"cutin:" + r.opened}
+            className={"na-cutin" + (move.stolen ? " stolen" : "")}
+            data-accent={accent}
+            data-stolen={r.stolenDebut ? "debut" : move.stolen ? "true" : undefined}
+          >
+            <FinaleGlyph name="spark" size={16} />
+            <b>{ability}</b>
+            <i aria-hidden="true" />
+          </div>
         )}
-        <strong>{announce(r)}</strong>
+        <div
+          key={active ? "move:" + r.opened : phase}
+          className={
+            "na-call" +
+            (isHit || phase === "number" ? " hit" : echo && !last.absorbed ? " miss" : active ? " move" : "") +
+            (ability ? " super" : "")
+          }
+          data-accent={ability ? accent : undefined}
+        >
+          {power > 0 && (
+            <span className="na-power" data-power={power} aria-label={"攻击力 " + power}>
+              <b>{power}</b>攻
+            </span>
+          )}
+          <strong>{announce(r)}</strong>
+        </div>
       </div>
       {active && r.hint && (
         <span className="na-outcome na-hint">
@@ -377,7 +445,9 @@ function Prompt({ r }) {
       {isHit && !guide && (
         <span className="na-outcome">
           {feedback(last)}
-          {last.perfect && !last.waste && !last.short && " · 合拍"}
+          {last.number && last.number !== "right"
+            ? " · 是 " + r.quiz.digit
+            : last.perfect && !last.waste && !last.short && " · 合拍"}
         </span>
       )}
       {echo && !guide && !last.ok && (
@@ -387,17 +457,20 @@ function Prompt({ r }) {
       )}
       {guide && active && (
         <div className="na-coach">
-          {move.weak ? "我的卡袋松了。现在用「绝」潜入，就能指定窃盗目标。" : guideText[move.skill]}
+          {move.quiz && phase === "combo" ? "再按一次「练」！把气集中到眼睛上！"
+            : move.weak ? "我的卡袋松了。现在用「绝」潜入，就能指定窃盗目标。" : guideText[move.skill]}
         </div>
       )}
-      {phase === "number" && guide && <div className="na-coach">看食指上方的气，选出你看到的数字。</div>}
+      {phase === "number" && guide && <div className="na-coach">看清楚了？快选出我指尖上的数字！</div>}
       {guide && phase === "explain" && (
         <div className="na-coach">
           {last.ok
             ? last.weak
               ? "藏好气息后，下一张「窃盗」可以指定目标。"
               : last.number
-                ? (last.number === "right" ? "读对了！" : "已经用出凝了。") + "数字只练眼力，读错也算看穿。"
+                ? last.number === "right"
+                  ? "答对了！下次一看见我举手，就要马上用「凝」哦！"
+                  : "是 " + r.quiz.digit + "！「凝」已经用对了，再仔细看看我的指尖。"
                 : SKILLS[last.skill].tip
             : (last.reason === "late" ? "第二下要跟紧。" : "再试一次。") + "这次用「" + recipe(last.skill) + "」。"}
         </div>
@@ -489,8 +562,17 @@ function Handoff({ r, trial }) {
 function SpellRail({ app, r }) {
   const { trial } = app;
   const sneaking = r.sneak;
+  const finalBossWave = trial.stage.boss && trial.wins + 1 >= trial.goal;
   const label = {
-    1007: trial.stage.boss ? "随机偷一张管理员卡" : sneaking ? (r.targetedBySword ? "盗贼之剑 · 指定" : "潜行 · 指定夺取") : "随机夺取一张",
+    1007: trial.stage.boss
+      ? finalBossWave
+        ? "窃取一张管理员卡"
+        : "趁势试探窃盗"
+      : sneaking
+        ? r.targetedBySword
+          ? "盗贼之剑 · 指定"
+          : "潜行 · 指定夺取"
+        : "随机夺取一张",
     1011: "随机复制一张",
     1021: "指定夺取一张",
     1003: "抵挡本次攻击",
@@ -556,7 +638,11 @@ function Pocket({ app, r }) {
     <div className={"na-pocket" + (trial.stage.boss ? " gm-hand" : "")}>
       <strong>
         {trial.practice && "练习道具 · "}
-        {trial.stage.boss ? "磊扎的手牌 · 随机窃取一张" : r.sneak && trial.stock["1007"]
+        {trial.stage.boss
+          ? trial.wins + 1 >= trial.goal
+            ? "磊扎的手牌 · 窃取一张管理员卡"
+            : "磊扎的手牌 · 试探窃盗（即将进入二阶段）"
+          : r.sneak && trial.stock["1007"]
           ? r.targetedBySword
             ? "盗贼之剑 · 窃盗可指定目标"
             : "潜行成功 · 窃盗可指定目标"
@@ -586,20 +672,23 @@ function Pocket({ app, r }) {
 function Impact({ app }) {
   const { id, gained, lost, promoted, threat } = app.state.impact;
   const trial = app.trial;
-  const detail = gained
-    ? trial.stage.boss
-      ? "窃得管理员卡「" + card(gained).name + "」"
-      : trial.practice
-        ? "练习道具「" + card(gained).name + "」已归还"
-        : "获得 " + card(gained).rank + "「" + card(gained).name + "」"
-    : lost
-      ? "失去 " + card(lost).rank + "「" + card(lost).name + "」"
-      : id === "hard"
-        ? "承受攻击 " + trial.damage + " / 2"
-        : id === "1004"
-          ? trial.stage.boss ? "弹开了磊扎的进攻" : "凶弹击中了对手的卡袋"
-          : "已挡下" + card(THREATS[threat]).name;
-  const title = id === "hard" ? "硬接！" : card(id).name + "！";
+  const bossPromote = trial.stage.boss && promoted;
+  const detail = bossPromote
+    ? "「想拿管理员卡？接住二阶段再说！」"
+    : gained
+      ? trial.stage.boss
+        ? "窃得管理员卡「" + card(gained).name + "」"
+        : trial.practice
+          ? "练习道具「" + card(gained).name + "」已归还"
+          : "获得 " + card(gained).rank + "「" + card(gained).name + "」"
+      : lost
+        ? "失去 " + card(lost).rank + "「" + card(lost).name + "」"
+        : id === "hard"
+          ? "承受攻击 " + trial.damage + " / 2"
+          : id === "1004"
+            ? trial.stage.boss ? "弹开了磊扎的进攻" : "凶弹击中了对手的卡袋"
+            : "已挡下" + card(THREATS[threat]).name;
+  const title = bossPromote ? "窃盗被拦下！" : id === "hard" ? "硬接！" : card(id).name + "！";
   return (
     <div className="na-impact" role="status">
       {(gained || lost) && <img src={cardArt(gained || lost)} alt="" />}
@@ -607,7 +696,11 @@ function Impact({ app }) {
         <b>{title}</b>
         <span>{detail}</span>
       </div>
-      {promoted && <strong>晋级 · 下一擂 {byId(LADDER[trial.wins]).name}</strong>}
+      {promoted && (
+        <strong>
+          {trial.stage.boss ? "二阶段 · 游戏管理员卡" : "晋级 · 下一擂 " + byId(LADDER[trial.wins]).name}
+        </strong>
+      )}
     </div>
   );
 }
@@ -693,7 +786,7 @@ export function Combat({ app }) {
     >
       <Status app={app} r={r} trial={trial} />
       <section className="na-field">
-        <Actor r={r} impact={impact} />
+        <Actor r={r} trial={trial} impact={impact} />
         {impact ? (
           <Impact app={app} />
         ) : cards ? (

@@ -1962,3 +1962,13 @@
     font-size: 14px;
   }
 }
+.na .na-summary .na-quote {
+  font-weight: 700;
+  color: var(--ink-900);
+  background: var(--paper-2);
+  border: 2px solid var(--ink-900);
+  border-left: 5px solid var(--sun);
+  border-radius: var(--r-sm);
+  padding: 9px 13px;
+  box-shadow: var(--pop-1);
+}

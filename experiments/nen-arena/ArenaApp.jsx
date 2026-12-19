@@ -5,6 +5,7 @@ import { sendAura, paintAura } from "./aura.js";
 import { KEYS, byId } from "./roster.js";
 import {
   allowed,
+  canChallengeRazor,
   canEnterLadder,
   collected,
   gearFor,
@@ -28,9 +29,9 @@ function recommended(p) {
   return next < 0 ? places.length - 1 : next;
 }
 function route(page, p, stage) {
-  if (page === "brief" && stage.boss) return p.done.includes("arena") ? "invitation" : "map";
+  if (page === "brief" && stage.boss) return canChallengeRazor(p) ? "invitation" : "map";
   if (page === "brief" && !allowed(p, stage)) return "roster";
-  if (page === "invitation" && !p.done.includes("arena")) return "map";
+  if (page === "invitation" && !canChallengeRazor(p)) return "map";
   if (page === "farewell" && !collected(p)) return "album";
   return page;
 }

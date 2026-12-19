@@ -291,31 +291,52 @@ function driveRazorWave(trial, { checkFinisher = false } = {}) {
   return rally;
 }
 
-test("Razor is one rally, permits only administrator-card theft, and awards only the stolen card", () => {
+test("Razor has two phases (dodgeball + GM cards), permits only GM theft, and awards 1 new card on Phase 2 win", () => {
   const trial = new Trial(RAZOR, { seed: 61, gmStolen: [] });
   assert.equal(trial.pocket.length, 3);
   assert.equal(new Set(trial.pocket).size, 3);
   assert.ok(trial.pocket.every((id) => PRIZES.includes(id)));
-  const rally = driveRazorWave(trial, { checkFinisher: true });
-  assert.equal(trial.offer(rally), true);
+
+  // Phase 1: Emitter dodgeball -> promotes into Phase 2 without awarding a GM card yet.
+  const wave1 = driveRazorWave(trial);
+  assert.equal(wave1.stage.wave, 1);
+  assert.equal(trial.offer(wave1), true);
+  assert.deepEqual(trial.options, ["1007"]);
+  const probe = trial.cast("1007", 0);
+  assert.equal(probe.attack, true);
+  assert.equal(probe.promoted, true);
+  assert.equal(probe.gained, null);
+  assert.equal(trial.wins, 1);
+  assert.equal(trial.done, false);
+  assert.deepEqual(trial.loot, []);
+  assert.equal(trial.continue(), true);
+
+  // Phase 2: All 4 GM cards + closing 1-press Hatsu finisher -> steals 1 GM card.
+  const wave2 = driveRazorWave(trial, { checkFinisher: true });
+  assert.equal(wave2.stage.wave, 2);
+  const playedCards = new Set(wave2.attempts.map((a) => a.label));
+  for (const expectedLabel of ["排除", "你的气量归零！", "锁住你的气", "秩序"]) {
+    assert.ok(playedCards.has(expectedLabel), `Phase 2 should play GM card move "${expectedLabel}"`);
+  }
+  assert.equal(trial.offer(wave2), true);
   assert.deepEqual(trial.options, ["1007"]);
   const result = trial.cast("1007", 0);
   assert.equal(result.attack, true);
   assert.equal(result.promoted, false);
-  assert.equal(result.attempts.length, rally.attempts.length);
+  assert.equal(result.attempts.length, wave2.attempts.length);
   assert.ok(PRIZES.includes(result.gained));
-  assert.deepEqual(rally.attempts.at(-1).keys, ["hatsu"]);
-  assert.equal(trial.wins, 1);
+  assert.deepEqual(wave2.attempts.at(-1).keys, ["hatsu"]);
+  assert.equal(trial.wins, 2);
   assert.equal(trial.done, true);
   assert.equal(trial.won, true);
   assert.deepEqual(trial.loot, [result.gained]);
 
-  const settled = settle(normalize({ done: ["arena"], gmStolen: [] }), trial);
-  assert.deepEqual(settled.done, ["arena", "razor"]);
+  const settled = settle(normalize({ done: ["basics", "sight", "range", "arena"], wins: ["rookie", "pickpocket", "collector", "forger", "wanderer", "bounty", "bara", "sub", "boss", "tsezguerra", "hisoka", "genthru"], gmStolen: [] }), trial);
+  assert.ok(settled.done.includes("razor"));
   assert.deepEqual(prizes(settled), [result.gained]);
 });
 
-test("Razor's 1004 defense never steals GM cards, and two duplicate wins force a missing card", () => {
+test("Razor's 1004 defense never steals GM cards, and 4 wins guarantee all 4 unique GM cards", () => {
   const defended = new Trial(RAZOR, { seed: 67, gmStolen: [GM.champion] });
   const failed = missToCards(defended);
   assert.equal(defended.offer(failed), true);
@@ -325,12 +346,22 @@ test("Razor's 1004 defense never steals GM cards, and two duplicate wins force a
   assert.equal(reflected.gained, null);
   assert.deepEqual(defended.loot, []);
 
-  const forced = new Trial(RAZOR, { seed: 68, gmStolen: [GM.champion], gmRepeats: 2 });
-  const rally = driveRazorWave(forced);
-  assert.equal(forced.offer(rally), true);
-  const stolen = forced.cast("1007", 0).gained;
-  assert.ok(PRIZES.includes(stolen));
-  assert.notEqual(stolen, GM.champion);
+  // Even reusing the exact same seed, 4 consecutive victories always yield all 4 distinct GM cards.
+  const collected = [];
+  for (let win = 0; win < 4; win++) {
+    const t = new Trial(RAZOR, { seed: 68, gmStolen: collected });
+    const w1 = driveRazorWave(t);
+    assert.equal(t.offer(w1), true);
+    assert.equal(t.cast("1007", 0).promoted, true);
+    assert.equal(t.continue(), true);
+    const w2 = driveRazorWave(t, { checkFinisher: true });
+    assert.equal(t.offer(w2), true);
+    const stolen = t.cast("1007", 0).gained;
+    assert.ok(PRIZES.includes(stolen));
+    assert.ok(!collected.includes(stolen), `win ${win + 1} must steal an unowned GM card`);
+    collected.push(stolen);
+  }
+  assert.equal(new Set(collected).size, 4);
 });
 
 test("Razor misses can be defended, then hard-accepted into a bounded loss", () => {
@@ -358,12 +389,16 @@ test("Razor misses can be defended, then hard-accepted into a bounded loss", () 
 
 test("a sword bonus cannot cross the final point, and the closing Hatsu is one press", () => {
   const trial = new Trial(RAZOR, { gear: "083", seed: 736 });
-  const r = driveRazorWave(trial, { checkFinisher: true });
-  assert.equal(r.bonus, 1);
-  assert.equal(r.progress, r.stage.need);
-  assert.deepEqual(r.attempts.at(-1).keys, ["hatsu"]);
-  assert.ok(trial.offer(r));
-  assert.ok(trial.cast("1007"));
+  const r1 = driveRazorWave(trial);
+  assert.ok(trial.offer(r1));
+  assert.equal(trial.cast("1007", 0).promoted, true);
+  assert.equal(trial.continue(), true);
+  const r2 = driveRazorWave(trial, { checkFinisher: true });
+  assert.equal(r2.bonus, 1);
+  assert.equal(r2.progress, r2.stage.need);
+  assert.deepEqual(r2.attempts.at(-1).keys, ["hatsu"]);
+  assert.ok(trial.offer(r2));
+  assert.ok(trial.cast("1007", 0));
   assert.ok(trial.won);
 });
 

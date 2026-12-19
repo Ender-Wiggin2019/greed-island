@@ -122,19 +122,22 @@ test("rival HP scales from 4 through 10 and heavy-hit foes gain one guard point"
   );
 });
 
-test("Razor is one 8 HP, 3-guard rally with the intended timing and three skills", () => {
+test("Razor is two phases: 6 HP dodgeball then 8 HP GM cards with closing Hatsu", () => {
   assert.deepEqual(
     RAZOR_PHASES.map(({ need }) => need),
-    [8],
+    [6, 8],
   );
   assert.deepEqual(
     RAZOR_PHASES.map(({ limit }) => limit),
-    [3],
+    [3, 3],
   );
   assert.equal(RAZOR.read, 2800);
   assert.equal(RAZOR.combo, 960);
-  assert.deepEqual(RAZOR.moves.map(({ skill }) => skill), ["ten", "ken", "hatsu"]);
-  assert.equal(RAZOR.finisher.skill, "hatsu");
+  assert.deepEqual(RAZOR_PHASES[0].moves.map(({ skill }) => skill), ["ten", "ken", "hatsu"]);
+  assert.equal(RAZOR_PHASES[0].finisher, null);
+  assert.deepEqual(RAZOR_PHASES[1].moves.map(({ skill }) => skill), ["ken", "ren", "zetsu", "ken"]);
+  assert.deepEqual(RAZOR_PHASES[1].moves.map(({ card }) => card), ["-003", "-002", "-001", "-000"]);
+  assert.equal(RAZOR_PHASES[1].finisher.skill, "hatsu");
 });
 
 test("a ten guard resolves on the first press, while an optional ren follow-up wastes reserve", () => {
@@ -362,7 +365,7 @@ test("every Razor loadout still reaches the one-press Hatsu finisher", () => {
     const waves = playRazorWaves(trial);
     const finisher = waves.at(-1).attempts.at(-1);
     assert.deepEqual(finisher.keys, ["hatsu"], `${gear || "no gear"} must play the closing Hatsu`);
-    assert.equal(trial.wins, 1);
+    assert.equal(trial.wins, 2);
     assert.equal(trial.won, true);
   }
 });

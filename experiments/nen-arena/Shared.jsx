@@ -1,23 +1,28 @@
 import React, { useEffect, useRef } from "react";
 import { ArenaGlyph as Glyph, NenGlyph, SoundGlyph } from "../../src/components/IslandGlyphs.jsx";
 import { BASE, SKILLS, SEQUENCES, responses } from "./roster.js";
-import { portraits, moodNames } from "./art.js";
+import { portraits, moodsFor, biskyPoses } from "./art.js";
 
-export function Face({ who, frame = 0, className = "" }) {
+export function Face({ who, frame = 0, pose, digit, className = "", children }) {
+  const [sheet, slot, label] = biskyPoses[pose] ?? [portraits[who.face], frame, moodsFor(who.face)[frame]];
+  const cols = pose ? 2 : 4;
   return (
     <span
       role="img"
-      aria-label={who.name + " · " + moodNames[frame]}
+      aria-label={who.name + " · " + label + (digit == null ? "" : " · 指尖的气显出 " + digit)}
       className={"na-face " + className}
       data-face={who.face}
-      data-mood={frame}
+      data-mood={pose ? undefined : frame}
+      data-pose={pose}
     >
       <i
         style={{
-          backgroundImage: "url(" + portraits[who.face] + ")",
-          backgroundPosition: ((frame % 4) * 100) / 3 + "% " + (frame > 3 ? 100 : 0) + "%",
+          backgroundImage: "url(" + sheet + ")",
+          backgroundSize: cols * 100 + "% 200%",
+          backgroundPosition: ((slot % cols) * 100) / (cols - 1) + "% " + (slot >= cols ? 100 : 0) + "%",
         }}
       />
+      {children}
     </span>
   );
 }

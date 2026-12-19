@@ -458,7 +458,7 @@ test("rematching within one session mixes in the wider repertoire and keeps the 
   const rematch = new Trial(stage, { seed: 234, encounters });
   const initial = Array.from({ length: stage.order.length }, () => first.bag.next().label);
   const next = Array.from({ length: stage.moves.length }, () => rematch.bag.next().label);
-  assert.deepEqual(initial.slice(0, 3), ["飞牌", "硬币攻击", "伸缩自如的爱"]);
+  assert.deepEqual(initial.slice(0, 3), ["飞牌", "硬币攻击", "暗藏念线"]);
   assert.notDeepEqual(next.slice(0, initial.length), initial);
   assert.equal(new Set(next).size, stage.moves.length);
   const lesson = byId("sight");
@@ -518,4 +518,68 @@ test("review measures tell-to-press and press-to-press separately and ignores he
   guide.update(guide.until);
   guide.input("ten", 30);
   assert.equal(guide.attempts.length, 0);
+});
+
+test("every ren prompt explicitly addresses the player and weak moves stay distinct", () => {
+  for (const stage of ALL) {
+    for (const move of stage.moves) {
+      if (move.skill === "ren") {
+        assert.match(move.label, /^你的/, `${stage.id} ren move "${move.label}" should include player subject`);
+      }
+      if (move.weak) {
+        assert.doesNotMatch(move.label, /气已耗尽/, `${stage.id} weak move should not collide with ren prompts`);
+      }
+    }
+  }
+});
+
+test("Chrollo announces Bandit's Secret once per match across stolen moves and rounds", () => {
+  const chrollo = byId("chrollo");
+  const stolenMoves = chrollo.moves.filter((m) => m.stolen);
+  assert.ok(stolenMoves.some((m) => m.label === "瞬间移动" && m.skill === "en"));
+  assert.ok(stolenMoves.some((m) => m.label === "密室游鱼" && m.skill === "ken"));
+  assert.ok(stolenMoves.some((m) => m.label === "一撮火药" && m.skill === "ken"));
+  assert.ok(chrollo.moves.some((m) => m.label === "潜入人群" && m.skill === "en" && !m.stolen));
+
+  const trial = new Trial(chrollo, { seed: 303 });
+  const r1 = trial.rally();
+  const debuts = [];
+  let guard = 0;
+  while (r1.phase !== "cards" && guard++ < 400) {
+    if (r1.phase === "cue") {
+      if (r1.stolenDebut) debuts.push(r1.move.label);
+      pressCurrent(r1);
+    } else if (r1.phase === "combo") {
+      pressCurrent(r1);
+    } else {
+      r1.update(r1.until);
+    }
+  }
+  assert.equal(debuts.length, 1, "Bandit's Secret debut should fire exactly once in round 1");
+  assert.equal(r1.stolenAnnounced, true);
+  assert.equal(trial.offer(r1), true);
+  assert.equal(trial.stolenAnnounced, true);
+  assert.ok(trial.cast("1007"));
+  assert.equal(trial.continue(), true);
+
+  // Round 2 of the same match should not repeat the first-time debut announcement.
+  const r2 = trial.rally();
+  guard = 0;
+  while (r2.phase !== "cards" && guard++ < 400) {
+    if (r2.phase === "cue") {
+      assert.equal(r2.stolenDebut, false, "Bandit's Secret debut must not repeat in round 2 of the same match");
+      pressCurrent(r2);
+    } else if (r2.phase === "combo") {
+      pressCurrent(r2);
+    } else {
+      r2.update(r2.until);
+    }
+  }
+
+  // A brand-new match resets the debut announcement.
+  const fresh = new Trial(chrollo, { seed: 304 });
+  const rFresh = fresh.rally();
+  rFresh.update(rFresh.until);
+  assert.equal(rFresh.move.stolen, true);
+  assert.equal(rFresh.stolenDebut, true);
 });

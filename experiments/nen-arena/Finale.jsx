@@ -3,9 +3,10 @@ import React, { useState } from "react";
 import { FinaleGlyph as Icon, NenGlyph, CourtSticker } from "../../src/components/IslandGlyphs.jsx";
 import { Face, Panel, Primary, Reference } from "./Shared.jsx";
 import { card, cardArt, fullArt, pages, lighthouse, farewell, back } from "./art.js";
-import { RAZOR, RIVALS, LADDER, byId, LESSONS } from "./roster.js";
+import { RAZOR, RAZOR_PHASES, RIVALS, LADDER, byId, LESSONS } from "./roster.js";
 import { bossMedals } from "./achievements.js";
 import {
+  canChallengeRazor,
   canEnterLadder,
   GM,
   gearFor,
@@ -122,11 +123,11 @@ export function CourtTicket({ app }) {
             </strong>
           )}
         </div>
-        <h2>{won ? "灯塔下的再战" : "冠军，先别离岛"}</h2>
+        <h2>{won ? "灯塔下的再战" : "集齐 166 张卡后的邀约"}</h2>
         <p>
           {won
-            ? heistComplete(p) ? "四张管理员卡都到手了。还想和磊扎再打一场吗？" : "磊扎又在灯塔下等你了。已窃得 " + p.gmStolen.length + " / 4 种管理员卡。"
-            : "奖杯底下压着一张船票。背面只写了一行字，日落前，来灯塔下的球场。"}
+            ? heistComplete(p) ? "四张管理员卡都到手了。还想和磊扎再打一场吗？" : "磊扎又在灯塔下等你了。已窃得 " + p.gmStolen.length + " / 4 种管理员卡（4 胜必齐）。"
+            : "集齐全部 166 张常规卡后，一张没有署名的船票悄悄夹进了卡册。日落前，来灯塔下的球场。"}
         </p>
         <Primary action="map-start" onClick={() => app.go("invitation")}>
           {won ? "再战灯塔" : "前往灯塔"}
@@ -139,38 +140,38 @@ export function Invitation({ app }) {
   const [show, setShow] = useState(false);
   const p = app.state.profile;
   const moves = [
-    ["serve", "直球", "1 攻 · 缠"],
-    ["fusion", "重扣", "2 攻 · 缠 → 练"],
-    ["return", "回球空隙", "发"],
+    ["serve", "一阶段 · 排球", "直球 / 重扣 / 回球"],
+    ["fusion", "二阶段 · 排除 / 秩序", "2 攻 · 坚"],
+    ["return", "二阶段 · 虚无 / 掌握", "练 / 绝 + 最后一球"],
   ];
   return (
     <section className="na-brief na-paper na-invitation">
       <div className="na-brief-scene" style={{ backgroundImage: "url(" + lighthouse + ")" }}>
-        <span className="na-tag">寿富拉比 · 灯塔球场 · 已揭幕</span>
+        <span className="na-tag">寿富拉比 · 灯塔球场 · 隐藏首领</span>
         <Face who={RAZOR} />
         <p>{RAZOR.line}</p>
       </div>
       <div className="na-brief-info">
         <div className="na-place">
           <Icon name="ball" size={21} />
-          灯塔挑战 · 游戏管理员
+          灯塔隐藏挑战 · 游戏管理员
         </div>
-        <h1>磊扎 · 灯塔决胜球</h1>
+        <h1>磊扎 · 两阶段决胜</h1>
         <div className="na-boss-stats" aria-label="磊扎挑战参数">
           <div>
-            <b>8</b>
+            <b>2</b>
+            <span>阶段</span>
+          </div>
+          <div>
+            <b>6 + 8</b>
             <span>体力</span>
           </div>
           <div>
             <b>3</b>
             <span>防线</span>
           </div>
-          <div>
-            <b>2.8</b>
-            <span>秒起手</span>
-          </div>
         </div>
-        <div className="na-waves na-boss-moves" aria-label="磊扎的三种招式">
+        <div className="na-waves na-boss-moves" aria-label="磊扎的两阶段招式">
           {moves.map(([kind, title, detail]) => (
             <div key={title}>
               <CourtSticker kind={kind} />
@@ -179,13 +180,12 @@ export function Invitation({ app }) {
             </div>
           ))}
         </div>
-        <p>接住来球，趁空隙反击。磊扎只剩 1 点体力时，用「发」打回最后一球！</p>
+        <p>一阶段接住放出系躲避球，二阶段直面四张管理员卡，最后用「发」打回决胜球！</p>
         <div className="na-final-recipe">
           <strong>窃盗</strong>
-          <span>随机偷取一张管理员卡。</span>
+          <span>管理员卡只能靠向磊扎窃取获得。</span>
           <small>{heistComplete(p) ? "已集齐 4 种 · " + HEIST_TITLE
-              : p.gmRepeats === 2 ? "这次得手，必有一张新卡！"
-              : "已窃得 " + p.gmStolen.length + " / 4 种 · 连续两次重复后必得新卡。"}</small>
+              : "已窃得 " + p.gmStolen.length + " / 4 种 · 每次获胜必得一张未拥有的管理员卡（4 胜必齐）。"}</small>
         </div>
         <div className="na-brief-tools">
           <GearButton app={app} />
@@ -198,9 +198,12 @@ export function Invitation({ app }) {
           上场接球
         </Primary>
         {show && (
-          <Panel label="磊扎的球路" close={() => setShow(false)}>
-            <p>看到回球空隙或最后一球，按一次「发」打回去。</p>
-            <Reference stage={RAZOR} />
+          <Panel label="磊扎的两阶段招式" close={() => setShow(false)}>
+            <p>一阶段为放出系躲避球；二阶段磊扎会直接打出四张管理员卡，最后按「发」打回决胜球。</p>
+            <h3>一阶段 · 放出系躲避球</h3>
+            <Reference stage={RAZOR_PHASES[0]} />
+            <h3>二阶段 · 游戏管理员卡</h3>
+            <Reference stage={RAZOR_PHASES[1]} />
           </Panel>
         )}
       </div>
@@ -399,7 +402,7 @@ export function Album({ app }) {
     earned = prizes(p);
   const stolen = new Set(p.gmStolen);
   const earnedMilestones = new Set(milestones(p));
-  const bossRevealed = p.done.includes("arena");
+  const bossRevealed = canChallengeRazor(p);
   const visibleGmIds = PRIZES;
   const legacyGm = new Set(Array.isArray(p.legacyGm) ? p.legacyGm : []);
   const visibleEarned = earned.filter((id) => bossRevealed || legacyGm.has(id));
@@ -466,7 +469,7 @@ export function Album({ app }) {
           <div className="na-tally">
             <h2>{bossRevealed || visibleEarned.length ? "暗域" : "暗域 · 尚未窃得幕"}</h2>
             <span>
-              {bossRevealed ? "管理员卡 · " + earned.length + " / 4 张" : visibleEarned.length ? "旧版收录 · " + visibleEarned.length + " 张" : "完成三人连擂后揭开"}
+              {bossRevealed ? "管理员卡 · " + earned.length + " / 4 张" : visibleEarned.length ? "旧版收录 · " + visibleEarned.length + " 张" : "集齐 166 张常规卡后揭开"}
             </span>
           </div>
           {visibleEarned.map((id) => (
@@ -539,7 +542,7 @@ export function Album({ app }) {
               战胜全部主线对手 <b>{mainWins}/{albumRivalCount}</b>
             </div>
           )}
-          {p.done.includes("arena") && !p.done.includes("razor") && (
+          {bossRevealed && !p.done.includes("razor") && (
             <button className="na-after-letter" onClick={() => app.go("invitation")}>
               <Icon name="envelope" />
               一位管理员在灯塔等你

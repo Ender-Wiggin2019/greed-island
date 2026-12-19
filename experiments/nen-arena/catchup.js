@@ -6,6 +6,8 @@ import catalog from "../../data/cards.json" with { type: "json" };
 // passes a snapshot. This preview never opens the account store or spends an event.
 const asList = (x) => (Array.isArray(x) ? x : x instanceof Set ? [...x] : []);
 const collectible = new Set(catalog.filter((c) => c.type === "slot" || c.type === "item").map((c) => c.id));
+const regularCards = new Set(catalog.filter((c) => c.type !== "gm").map((c) => c.id));
+export const REGULAR_TOTAL = regularCards.size;
 function bestCollectionCount(bookState, facts) {
   // A player who has already traded a card away can still be recognised by
   // the island's permanent catalogue. Never count spells, GM cards or finishes twice.
@@ -13,6 +15,12 @@ function bestCollectionCount(bookState, facts) {
     [...asList(bookState?.catalogUnlocked), ...asList(facts?.ownedCardIds)].filter((id) => collectible.has(id)),
   );
   return Math.max(ids.size, Number.isFinite(facts?.uniqueOwned) ? facts.uniqueOwned : 0);
+}
+function regularCollectionCount(bookState, facts) {
+  const ids = new Set(
+    [...asList(bookState?.catalogUnlocked), ...asList(facts?.ownedCardIds)].filter((id) => regularCards.has(id)),
+  );
+  return Math.max(ids.size, Number.isFinite(facts?.regularCollected) ? facts.regularCollected : 0);
 }
 const mapIds = GUIDES.map((s) => s.id);
 export const opponentAlias = {
@@ -70,14 +78,21 @@ export function invitations(raw, done) {
   const through = Math.max(reached, ...done.map((id) => mapIds.indexOf(id)));
   const invites = mapIds.filter((id, i) => !done.includes(id) && (i < through || asList(raw.invites).includes(id)));
   const read = invites.filter((id) => asList(raw.read).includes(id));
+  const allRegular = regularCollectionCount(bookState, facts) >= REGULAR_TOTAL || raw.allRegular === true;
   return {
     ...(familiar.length ? { known: familiar } : {}),
     ...(invites.length ? { invites } : {}),
     ...(read.length ? { read } : {}),
+    ...(allRegular ? { allRegular: true } : {}),
   };
 }
 export function mergedInvites(a, b) {
   const union = (key) => [...new Set([...asList(a[key]), ...asList(b[key])])];
-  return { known: union("known"), invites: union("invites"), read: union("read") };
+  return {
+    known: union("known"),
+    invites: union("invites"),
+    read: union("read"),
+    ...(a.allRegular || b.allRegular ? { allRegular: true } : {}),
+  };
 }
 export const unseen = (p) => (p.invites || []).filter((id) => !p.read?.includes(id));

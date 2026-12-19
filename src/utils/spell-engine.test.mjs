@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   SPELLS, SPELL_ORDER, NPCS, EVENTS, EVENT_IDS, RELICS, MAX_RELICS, RESERVED_CARD_IDS,
-  spellInventory, castSpell, startBattle, battleAction, battleView,
+  spellInventory, castSpell, buildTravelRoster, startBattle, battleAction, battleView,
   startEvent, chooseEvent, eventView, relicView,
   relicsOnPackOpen, relicsOnHarvest, relicsOnBattleWin, salvageDuplicates,
   genieWish, genieWishes, buildAdventurePanel,
@@ -1197,4 +1197,91 @@ test("pouch cards carry pre-rolled sub-affixes, preserve them through stealing, 
   assert.equal(s2.outcome.newCards[0].v5SubAffix?.rank, "SS");
   assert.ok(book.v5Affixes["011"].unlocked.some((a) => a.id === "haste" && a.rank === "SS"));
   assert.ok(book.v5Affixes["003"].unlocked.some((a) => a.id === "amplify" && a.rank === "S"));
+});
+
+test("buildTravelRoster & castSpell travelTarget: Chrollo/Hisoka progression, met NPCs, event contacts, and fallback compat", () => {
+  const collection = { "1039|normal": 8, "1005|normal": 8 };
+
+  // 1. Pre-Arena & before Hisoka: flying to Chrollo alias launches hisoka_alias_reveal event and remembers Hisoka.
+  const preArenaBook = makeBook({ knownOpponents: ["tsezguerra", "gang_boss"] });
+  const r0 = buildTravelRoster(preArenaBook, "1039");
+  assert.deepEqual(
+    r0.filter((x) => x.group === "special").map((x) => [x.id, x.name]),
+    [["player:chrollo_alias", "库洛洛·鲁西鲁"]],
+  );
+  assert.deepEqual(
+    r0.filter((x) => x.group === "npc").map((x) => x.npcId),
+    ["tsezguerra", "gang_boss"],
+  );
+  assert.ok(r0.some((x) => x.id === "event:bisky_training" && x.name === "比司吉"));
+  assert.ok(r0.some((x) => x.id === "random:event"));
+
+  const preReveal = castSpell(preArenaBook, { spellId: "1039", travelTarget: "player:chrollo_alias" }, makeCtx({ collection }));
+  assert.equal(preReveal.arena, undefined);
+  assert.equal(preReveal.event?.id, "hisoka_alias_reveal");
+  assert.ok(preArenaBook.nenArena?.profile?.known?.includes("hisoka"));
+  preArenaBook.adventure.event = null;
+
+  // 2. Arena unlocked, after Hisoka + before Genthru: only 库洛洛（西索）, forged player:chrollo rejected.
+  const book = seedPreopenedArena(makeBook({
+    knownOpponents: ["tsezguerra", "bounty_hunter"],
+    nenArena: { profile: { journey: true, done: ["basics"], known: ["hisoka"], wins: [], seen: 0 }, match: null, duels: [] },
+    effects: { signpost: null, nextPack: { extraCards: 0, unownedBoost: false }, clue: "spirited_cave" },
+  }));
+  const r1 = buildTravelRoster(book, "1039");
+  assert.deepEqual(
+    r1.filter((x) => x.group === "special").map((x) => [x.id, x.name]),
+    [["player:hisoka", "库洛洛（西索）"]],
+  );
+  assert.ok(r1.some((x) => x.id === "event:spirited_cave" && x.badge === "线索"));
+  assert.throws(
+    () => castSpell(book, { spellId: "1039", travelTarget: "player:chrollo" }, makeCtx({ collection })),
+    { code: "SPELL_TARGET_INVALID" },
+  );
+
+  // 3. After Hisoka + Genthru: BOTH 库洛洛（西索） and 库洛洛·鲁西鲁 appear in both 1039 and 1005.
+  book.nenArena.profile.known.push("genthru");
+  const r2 = buildTravelRoster(book, "1039");
+  const r2Magnet = buildTravelRoster(book, "1005");
+  assert.deepEqual(
+    r2.filter((x) => x.group === "special").map((x) => [x.id, x.name]),
+    [["player:hisoka", "库洛洛（西索）"], ["player:chrollo", "库洛洛·鲁西鲁"]],
+  );
+  assert.deepEqual(
+    r2Magnet.filter((x) => x.group === "special").map((x) => [x.id, x.name]),
+    [["player:hisoka", "库洛洛（西索）"], ["player:chrollo", "库洛洛·鲁西鲁"]],
+  );
+  assert.ok(r2Magnet.every((x) => x.group !== "event"));
+
+  // Cast 1039 targeting real Chrollo -> launches Arena brief and unlocks Chrollo.
+  const chrolloCast = castSpell(book, { spellId: "1039", travelTarget: "player:chrollo" }, makeCtx({ collection }));
+  assert.deepEqual(chrolloCast.arena, { stageId: "chrollo", entry: "brief", unlockedChrollo: true });
+  assert.ok(book.nenArena.profile.known.includes("chrollo"));
+
+  // Cast 1005 targeting a previously met NPC -> opens battle with that exact NPC.
+  const npcCast = castSpell(book, { spellId: "1005", travelTarget: "npc:tsezguerra" }, makeCtx({ collection }));
+  assert.equal(npcCast.battle?.npcId, "tsezguerra");
+  book.adventure.battle = null;
+
+  // Cast 1039 targeting a specific island event character -> opens that exact event.
+  const evCast = castSpell(book, { spellId: "1039", travelTarget: "event:bisky_training" }, makeCtx({ collection }));
+  assert.equal(evCast.event?.id, "bisky_training");
+  book.adventure.event = null;
+
+  // Backward compatibility: omitting travelTarget still triggers ordinary random event / battle.
+  const randEv = castSpell(book, { spellId: "1039" }, makeCtx({ collection }));
+  assert.ok(randEv.event?.id && randEv.event.id !== "hisoka_alias_reveal");
+  book.adventure.event = null;
+  const randBattle = castSpell(book, { spellId: "1005" }, makeCtx({ collection }));
+  assert.ok(randBattle.battle?.npcId);
+
+  // Compatibility: existing player who already unlocked Chrollo (before meeting Genthru) keeps him in travelRoster.
+  const legacyChrolloBook = seedPreopenedArena(makeBook({
+    nenArena: { profile: { journey: true, done: ["basics"], known: ["hisoka", "chrollo"], wins: [], seen: 0 }, match: null, duels: [] },
+  }));
+  const legacyRoster = buildTravelRoster(legacyChrolloBook, "1039");
+  assert.deepEqual(
+    legacyRoster.filter((x) => x.group === "special").map((x) => x.id),
+    ["player:hisoka", "player:chrollo"],
+  );
 });

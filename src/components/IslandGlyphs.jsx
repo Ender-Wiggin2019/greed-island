@@ -2482,6 +2482,25 @@ export function LessonHand({ value }) {
   );
 }
 
+// The flame touches the fingertip at (42, 110). Keep the number live so
+// even a zero and a narrow one sit at the same point over the glove.
+export function GyoFigure({ digit }) {
+  return (
+    <svg className="na-phantom" viewBox="0 0 84 110" aria-hidden="true">
+      <path
+        d="M42 110C42 89 13 87 12 67L16 72Q4 52 19 31L18 46C32 35 27 18 44 3Q41 24 53 32L58 19C59 38 78 46 69 70L76 62C71 92 48 84 42 110Z"
+        fill="var(--sky-deep)" fillOpacity=".82" stroke="var(--sea-hi)" strokeWidth="3" strokeLinejoin="round"
+      />
+      <path d="M42 107C41 89 15 87 19 58Q22 69 28 70L54 68Q62 62 64 55C68 85 47 86 42 107Z" fill="var(--sea-hi)" />
+      <path d="m12 25 2 7 7 2-7 2-2 7-2-7-7-2 7-2Zm58 55 1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5Z" fill="var(--paper)" />
+      <text
+        x="42" y="78" textAnchor="middle" fill="var(--paper)" stroke="var(--night-700)"
+        strokeWidth="7" strokeLinejoin="round" paintOrder="stroke fill" fontFamily="var(--font-num)" fontWeight="400" fontSize="72"
+      >{digit}</text>
+    </svg>
+  );
+}
+
 /** Compact Nen-arena controls and training symbols for the standalone arena prototype. */
 export function ArenaGlyph({ name, size = 24, className = "" }) {
   const art = {
