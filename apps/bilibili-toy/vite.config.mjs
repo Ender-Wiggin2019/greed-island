@@ -108,10 +108,18 @@ function giToyAssetsPlugin() {
       if (isBuild) {
         const config = JSON.parse(readFileSync(path.join(APP_DIR, "benefits.config.json"), "utf8"));
         const vars = loadEnv(env.mode, APP_DIR, "VITE_BILI_");
-        const bvid = vars.VITE_BILI_PROMO_BVID?.trim() || config.triple.bvid;
+        const bvid = vars.VITE_BILI_PROMO_BVID?.trim() || config.triple.bvid.trim();
         const price = vars.VITE_BILI_CHARGE_MIN_PRICE_FEN?.trim() || String(config.charge.minPriceFen);
-        if (config.triple.enabled && (!/^BV1[1-9A-HJ-NP-Za-km-z]{9}$/.test(bvid) || bvid === "BV1xx411c7mD")) {
-          throw new Error("Provide a valid promo BV number in benefits.config.json or disable the triple offer");
+        if (config.triple.enabled && !bvid) {
+          if (![config.triple.pendingLabel, config.triple.pendingStatus].every((s) => typeof s === "string" && s.trim())) {
+            throw new Error("Provide pendingLabel and pendingStatus for the video announcement");
+          }
+          console.log("[build:toy] 三连福利仅展示预告。填入 benefits.config.json 的 triple.bvid 并重新打包后开放。");
+        } else if (config.triple.enabled) {
+          if (!/^BV1[1-9A-HJ-NP-Za-km-z]{9}$/.test(bvid) || bvid === "BV1xx411c7mD") {
+            throw new Error("请输入有效的宣传视频 BV 号，或将 triple.bvid 留空以显示预告。");
+          }
+          console.log("[build:toy] 三连福利目标视频 " + bvid);
         }
         if (config.charge.enabled && (!/^\d+$/.test(price) || Number(price) < 100 || Number(price) > 1_000_000)) {
           throw new Error("VITE_BILI_CHARGE_MIN_PRICE_FEN must be an integer in fen or left unset");

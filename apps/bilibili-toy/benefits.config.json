@@ -1,7 +1,9 @@
 {
   "triple": {
     "enabled": true,
-    "bvid": "BV1CbCXzLEKF",
+    "bvid": "",
+    "pendingLabel": "敬请期待",
+    "pendingStatus": "新视频三连活动即将开放",
     "title": "三连见面礼",
     "subtitle": "为宣传视频点赞、投币并收藏",
     "actionLabel": "前往视频",

@@ -251,6 +251,7 @@ export type OfferRewardSpec =
     };
 
 export type OfferUnlockCondition =
+  | { readonly kind: "pending"; readonly detail: string }
   | { readonly kind: "free" }
   | { readonly kind: "bili_follow" }
   | { readonly kind: "bili_fan_medal"; readonly minLevel?: number }

@@ -147,6 +147,13 @@
   box-shadow: 0 2px 0 #160a3059;
 }
 .gi-gift-cta svg { color: var(--banner-accent); }
+.gi-gift-banner.is-pending .gi-gift-cta {
+  padding-inline: 12px;
+  background: var(--paper);
+  color: var(--ink-900);
+  border-style: dashed;
+  box-shadow: none;
+}
 .gi-gift-status {
   padding: 6px 4.3%; color: var(--cream); font-size: 12px; line-height: 1.45;
   background: #1f1648; border-top: 2px solid var(--ink-900);

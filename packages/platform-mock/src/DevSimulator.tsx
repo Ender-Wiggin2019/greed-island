@@ -8,7 +8,7 @@ import type { MockToyController } from "./mock-toy-sdk.ts";
  */
 export function ToyDevSimulator({
   controller,
-  defaultBvid = "BV1xx411c7mD",
+  defaultBvid = "",
   onRefreshEntitlements,
 }: {
   controller: MockToyController;
@@ -130,12 +130,13 @@ export function ToyDevSimulator({
           <input
             type="checkbox"
             checked={snap.triple}
+            disabled={!defaultBvid}
             onChange={(e) => {
               controller.setTripleLike(defaultBvid, e.target.checked);
               onRefreshEntitlements?.();
             }}
           />
-          已完成一键三连 ({defaultBvid})
+          {defaultBvid ? `已完成一键三连 (${defaultBvid})` : "三连预告中，暂未配置 BV 号"}
         </label>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
           <span>充电档位:</span>

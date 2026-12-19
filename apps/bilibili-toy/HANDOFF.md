@@ -61,7 +61,7 @@ npm run build:toy && npm run verify:toy
 ### 2.2 福利配置和联调
 
 - 右上角礼物图标打开「登岛福利」。两个横幅的开关、文案、卡图、奖励、宣传视频和包月充电门槛都在 [benefits.config.json](./benefits.config.json)。改动后运行 `npm run check:toy`。
-- 当前使用 [宣传视频 BV1CbCXzLEKF](https://www.bilibili.com/video/BV1CbCXzLEKF/) 和 UP 主 UID 12411973。充电沿用 600 分门槛。投稿前核实本人视频授权和实际档位。
+- 当前 `triple.enabled` 为 true，`triple.bvid` 留空，仅展示「敬请期待」，不查询或跳转到旧视频。拿到新视频 BV 号后填入该字段，运行 `npm run check:toy` 并上传新 ZIP。视频页挂 Toy 入口需另外绑定。包月沿用 600 分门槛，UID 12411973 是面板不可用时的空间跳转目标。投稿前核实权限和档位。
 - 平台 SDK 检测资格，游戏本地接口发券。当前 Toy 壳锁定本地模式，独立服务端账户级发券没有接入。详见 [投稿核对表](./DEPLOY_CHECKLIST.md)。
 - 直接投稿用 `dist/bilibili-toy/submit/` 的 ZIP、JPG 和主图标。完整备选目录如下。
 
@@ -158,9 +158,9 @@ npm run build:self-host
 
 ### 本次验证范围
 
-- 架构检查、TypeScript 和 791 项自动化测试通过。独立 Web 发行版和自建服务版构建通过。
+- 架构检查、TypeScript 和 792 项自动化测试通过。独立 Web 发行版和自建服务版构建通过。
 - 本地七项打包检查通过。ZIP 约 38.62 MiB，1,322 个文件，核对了 81 处资源引用、14 张图标和 3 张封面。官方 toy_doctor 检查 ZIP 和主封面未报告问题。
-- 解压投稿包挂在 /toy/ 子路径，用浏览器测试游客和模拟 App。覆盖首包、帮助页、福利跳转、返回复查、领取和记忆卡。模拟 SDK 不能验证真实账号、充电档位或发布权限。
+- 解压投稿包挂在 /toy/ 子路径，用浏览器测试游客和模拟 App。覆盖首包、帮助页、三连预告、包月领取和记忆卡。另用隔离构建测试填入 BV 号后的跳转和返回复查。模拟 SDK 不能验证真实账号、充电档位或发布权限。
 
 ---
 

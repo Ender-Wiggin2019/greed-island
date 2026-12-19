@@ -11,7 +11,7 @@ import benefits from "../benefits.config.json" with { type: "json" };
 export interface BilibiliOfferConfigOverrides {
   readonly tripleEnabled?: boolean;
   readonly chargeEnabled?: boolean;
-  /** 宣传视频 BV 号（用于检测一键三连） */
+  /** 空字符串仅展示预告，填入新视频的 BV 号后启用三连检测和跳转。 */
   readonly promoVideoBvid?: string;
   /** 一键三连赠送的指定包数量（默认 3） */
   readonly tripleLikePackCount?: number;
@@ -33,11 +33,11 @@ function readEnvString(key: string, fallback: string): string {
 }
 
 const { triple, charge } = benefits;
-export const DEFAULT_PROMO_BVID = readEnvString("VITE_BILI_PROMO_BVID", triple.bvid);
+export const DEFAULT_PROMO_BVID = readEnvString("VITE_BILI_PROMO_BVID", triple.bvid).trim();
 export const DEFAULT_CHARGE_MIN_PRICE_FEN = Number(readEnvString("VITE_BILI_CHARGE_MIN_PRICE_FEN", String(charge.minPriceFen)));
 
 export function createBilibiliOffers(overrides: BilibiliOfferConfigOverrides = {}): readonly OfferDefinition[] {
-  const promoBvid = overrides.promoVideoBvid ?? DEFAULT_PROMO_BVID;
+  const promoBvid = (overrides.promoVideoBvid ?? DEFAULT_PROMO_BVID).trim();
   const triplePackId = overrides.tripleLikePackId ?? triple.packId;
   const tripleCount = overrides.tripleLikePackCount ?? triple.count;
   const chargeMinPriceFen = overrides.chargeMinPriceFen ?? DEFAULT_CHARGE_MIN_PRICE_FEN;
@@ -54,11 +54,11 @@ export function createBilibiliOffers(overrides: BilibiliOfferConfigOverrides = {
       title: triple.title,
       subtitle: triple.subtitle,
       bannerArt: triple.art,
-      condition: {
+      condition: promoBvid ? {
         kind: "bili_video_action",
         bvid: promoBvid,
         require: ["liked", "coined", "favorited"],
-      },
+      } : { kind: "pending", detail: triple.pendingStatus },
       rewards: [
         {
           type: "platform_voucher",
@@ -68,13 +68,13 @@ export function createBilibiliOffers(overrides: BilibiliOfferConfigOverrides = {
         },
       ],
       repeatable: "once",
-      ctaLabel: triple.actionLabel,
+      ctaLabel: promoBvid ? triple.actionLabel : triple.pendingLabel,
       claimLabel: "领取三连赠包",
-      ctaAction: {
+      ctaAction: promoBvid ? {
         type: "navigate",
         target: { type: "video", id: promoBvid },
-      },
-      enabled: (overrides.tripleEnabled ?? triple.enabled) && Boolean(promoBvid),
+      } : { type: "none" },
+      enabled: overrides.tripleEnabled ?? triple.enabled,
     },
     {
       id: "bili_charge_stereo_pack",

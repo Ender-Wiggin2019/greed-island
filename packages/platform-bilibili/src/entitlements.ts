@@ -234,6 +234,10 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       if (claim) {
         status = "claimed";
         detail = "已领取";
+      } else if (offer.condition.kind === "pending") {
+        // A preview has no SDK target. Refreshing other offers must not change it.
+        status = "idle";
+        detail = offer.condition.detail;
       } else if (checking) {
         status = "checking";
         detail = "正在校验资格…";

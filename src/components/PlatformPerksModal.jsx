@@ -293,19 +293,20 @@ export default function PlatformPerksModal({
                 const charge = offer.category === "charge";
                 const available = Object.entries(remainingVouchers ?? {}).find(([, n]) => n > 0);
                 const finished = status === "claimed" && !available;
-                const loading = Boolean(busyId) || status === "checking";
+                const pending = !available && !finished && offer.condition.kind === "pending";
+                const loading = !pending && (Boolean(busyId) || status === "checking");
                 const action = available
                   ? t("拆开赠包（余{n}）", { n: available[1] })
                   : canClaim ? t("立即领取") : finished ? t("已领取") : offer.ctaLabel;
                 const activate = () => {
                   if (available) return handleOpenVoucher(available[0]);
                   if (canClaim) return handleClaim(state);
-                  if (!finished) handleAction(offer.id);
+                  if (state.canTriggerCta) handleAction(offer.id);
                 };
                 return (
                   <button key={offer.id} type="button" data-offer={offer.id}
-                    className={"gi-gift-banner" + (charge ? " is-charge" : "")}
-                    disabled={loading || finished} onClick={activate}
+                    className={"gi-gift-banner" + (charge ? " is-charge" : "") + (pending ? " is-pending" : "")}
+                    disabled={loading || finished || pending} onClick={activate}
                     aria-label={offer.title + " · " + action}>
                     <span className="gi-gift-art" aria-hidden="true">
                       {offer.bannerArt && !charge && <img src={offer.bannerArt} alt="" />}
@@ -323,7 +324,7 @@ export default function PlatformPerksModal({
                       <span className="gi-gift-cta">
                         {available ? <PackageOpen size={15} /> : canClaim ? <Gift size={15} /> : null}
                         {loading ? t("请稍候…") : action}
-                        {finished ? <Check size={15} /> : <ChevronRight size={15} strokeWidth={3} />}
+                        {finished ? <Check size={15} /> : !pending && <ChevronRight size={15} strokeWidth={3} />}
                       </span>
                     </span>
                     <span className="gi-gift-status">

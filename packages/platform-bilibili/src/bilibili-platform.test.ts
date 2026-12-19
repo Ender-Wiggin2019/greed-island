@@ -82,6 +82,34 @@ test("BilibiliCloudSync chunks a 3700-char GI2 save into 5 keys <= 1024B, cleans
 
 const enabledBenefits = { tripleEnabled: true, chargeEnabled: true, promoVideoBvid: "BV1TestPromo", chargeMinPriceFen: 600, chargeRepeatable: "once" } as const;
 
+test("An empty promo BV shows a preview without video checks or navigation and keeps monthly support live", async () => {
+  const offers = createBilibiliOffers({ ...enabledBenefits, promoVideoBvid: "   " });
+  assert.equal(offers.length, 2);
+  const [preview, charge] = offers;
+  assert.equal(preview.condition.kind, "pending");
+  assert.equal(preview.ctaAction.type, "none");
+  const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
+  let videoQueries = 0;
+  sdk.getVideoUserActions = async () => { videoQueries++; return { items: [] }; };
+  const platform = createBilibiliPlatform({ sdk, offers });
+  await platform.init();
+  const service = platform.entitlements!;
+  await service.prefetch();
+  await service.refresh();
+  const state = service.getState(preview.id);
+  assert.equal(state?.status, "idle");
+  assert.equal(state?.canClaim, false);
+  assert.equal(state?.canTriggerCta, false);
+  assert.equal((await service.triggerAction(preview.id)).launched, false);
+  assert.equal(controller.state.lastNavigated, null);
+  assert.equal(videoQueries, 0);
+  assert.equal((await service.triggerAction(charge.id)).launched, true);
+  assert.equal(controller.state.lastChargePanelPrice, 600);
+  controller.simulateChargeCheckout(600);
+  assert.equal(service.getState(charge.id)?.canClaim, true);
+  assert.equal(service.getState(preview.id)?.canClaim, false);
+});
+
 test("Toy uses preset profiles and opens the configured video and monthly support panel", async () => {
   const offers = createBilibiliOffers(enabledBenefits);
   assert.deepEqual(offers.map((o) => o.id), ["bili_triple_like_pack", "bili_charge_stereo_pack"]);
