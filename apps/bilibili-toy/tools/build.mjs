@@ -24,6 +24,7 @@ const SITE_DIR = path.join(ROOT, "dist", "bilibili-toy", "site");
 const OPT_PUBLIC_DIR = path.join(ROOT, "dist", "bilibili-toy", ".opt-public");
 const ZIP_PATH = path.join(ROOT, "dist", "bilibili-toy", "greed-island-bilibili-toy.zip");
 const UPLOAD_DIR = path.join(ROOT, "dist", "bilibili-toy", "upload-ready");
+const SUBMIT_DIR = path.join(ROOT, "dist", "bilibili-toy", "submit");
 const STORE_ASSETS_DIR = path.join(APP_DIR, "store-assets");
 
 const profile = process.env.GI_TOY_PROFILE === "cdn" ? "cdn" : "compact";
@@ -58,13 +59,13 @@ if (!existsSync(path.join(SITE_DIR, "index.html"))) {
 mkdirSync(path.dirname(ZIP_PATH), { recursive: true });
 
 // Produce a standard ZIP archive with index.html directly at root (excluding .DS_Store)
-execFileSync("zip", ["-rq", "-9", ZIP_PATH, ".", "-x", "*.DS_Store", "__MACOSX/*"], {
+execFileSync("zip", ["-rqD", "-9", ZIP_PATH, ".", "-x", "*.DS_Store", "__MACOSX/*"], {
   cwd: SITE_DIR,
   stdio: "inherit",
 });
 
 const zipBytes = statSync(ZIP_PATH).size;
-console.log(`[build:toy] Created ${path.relative(ROOT, ZIP_PATH)} (${(zipBytes / 1024 / 1024).toFixed(2)} MB)`);
+console.log(`[build:toy] Created ${path.relative(ROOT, ZIP_PATH)} (${(zipBytes / 1024 / 1024).toFixed(2)} MiB)`);
 
 // Assemble turnkey upload-ready directory (zip + 4:3 cover + 1:1 icon + deploy checklist)
 rmSync(UPLOAD_DIR, { recursive: true, force: true });
@@ -77,7 +78,7 @@ const storeFiles = [
   "cover-alt-elena-1200x900.jpg",
   "icon-500x500.png",
   "icon-alt-foil-500x500.png",
-  "icon-alt-pop-500x500.png",
+  "icon-alt-cloth-500x500.png",
   "icon-alt-summit-500x500.png",
   "icon-alt-northstar-500x500.png",
   "icon-alt-breaker-500x500.png",
@@ -99,4 +100,9 @@ for (const name of storeFiles) {
 for (const name of ["DEPLOY_CHECKLIST.md", "HANDOFF.md"]) {
   copyFileSync(path.join(APP_DIR, name), path.join(UPLOAD_DIR, name));
 }
-console.log(`[build:toy] Assembled turnkey folder ${path.relative(ROOT, UPLOAD_DIR)}/\n`);
+// Keep only the three selected files in the folder used in the publish form.
+mkdirSync(SUBMIT_DIR, { recursive: true });
+for (const name of [path.basename(ZIP_PATH), "cover-1200x900.jpg", "icon-500x500.png"]) {
+  copyFileSync(path.join(UPLOAD_DIR, name), path.join(SUBMIT_DIR, name));
+}
+console.log(`[build:toy] Selected files: ${path.relative(ROOT, SUBMIT_DIR)}/\n`);

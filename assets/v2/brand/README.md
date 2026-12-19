@@ -8,7 +8,7 @@
 
 ## 集卡书徽记与独立罗盘
 
-[集卡书徽记](island-marks/book-mark.svg) 使用实心圆心、连续圆环和四枚分离的三角。Bilibili Toy 主图标用靛紫烫金书布衬底，另有幻彩卡膜和暖色网点两版。透明 PNG 导出时，32 和 96 像素使用[无排线的小尺寸原稿](island-marks/book-mark-small.svg)。
+[集卡书徽记](island-marks/book-mark.svg) 使用实心圆心、连续圆环和四枚分离的三角。Bilibili Toy 主图标用暖色漫画网点衬底，另有幻彩卡膜和靛紫烫金书布两版。透明 PNG 导出时，32 和 96 像素使用[无排线的小尺寸原稿](island-marks/book-mark-small.svg)。
 
 [山海](island-marks/summit.svg) 将集卡册上的日出、山峰和河流收进罗盘。[星芒](island-marks/northstar.svg) 保留经典同心圆与十字轴线，适合小尺寸。[潮汐](island-marks/breaker.svg) 用浪花和棕榈勾勒海岛。
 

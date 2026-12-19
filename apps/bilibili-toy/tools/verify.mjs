@@ -2,11 +2,11 @@
 /* ============================================================================
  * BILIBILI TOY COMPLIANCE VERIFIER (7 Hard Gates)
  *
- * Automatically validates `dist/bilibili-toy/site` & `.zip` against every rule
- * in the Bilibili Toy Packaging Specification:
+ * Checks locally verifiable packaging rules. Platform permissions, content
+ * clearance and in-app SDK behavior still require separate review.
  *   Gate 1: Root `index.html` exists and loads `toy-sdk.js`
  *   Gate 2: Extension allowlist (zero .map, .mjs, _headers, .DS_Store, etc.)
- *   Gate 3: File count budget (warn > 1,800, fail > 2,000 / hard 10,000)
+ *   Gate 3: File count budget (warn > 1,800, fail > 2,000)
  *   Gate 4: Zero root-relative `/` static asset refs + every `./h/` & `../h/` ref resolves
  *   Gate 5: Zero forbidden external domains / tracking / SW code in emitted output
  *   Gate 6: Standard ZIP archive exists and passes integrity check
@@ -24,6 +24,7 @@ const ROOT = path.resolve(APP_DIR, "..", "..");
 const SITE_DIR = path.join(ROOT, "dist", "bilibili-toy", "site");
 const ZIP_PATH = path.join(ROOT, "dist", "bilibili-toy", "greed-island-bilibili-toy.zip");
 const UPLOAD_DIR = path.join(ROOT, "dist", "bilibili-toy", "upload-ready");
+const SUBMIT_DIR = path.join(ROOT, "dist", "bilibili-toy", "submit");
 const STORE_ASSETS_DIR = path.join(APP_DIR, "store-assets");
 
 const ALLOWED_EXTENSIONS = new Set([
@@ -43,7 +44,12 @@ const FORBIDDEN_STRINGS = [
   "https://x.com/intent/tweet",
   "hunterxhunter.fandom.com",
   "xiaohongshu.com",
-  "BV1CbCXzLEKF",
+  "bilibili.com/video/",
+  "BV1xx411c7mD",
+  "629987285",
+  "209926937",
+  "spshuxue2015",
+  "fonts.gstatic.com/",
   "/api/t/beacon",
   "manifest.webmanifest",
   "gi-prefetch.json",
@@ -72,6 +78,7 @@ if (!existsSync(indexPath)) {
   failures.push("Missing root index.html");
 } else {
   const html = readFileSync(indexPath, "utf8");
+  if (statSync(indexPath).size > 1024 * 1024) failures.push("Root index.html exceeds 1 MiB");
   if (!html.includes("//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js")) {
     failures.push("index.html does not include the official Bilibili Toy SDK script");
   }
@@ -97,10 +104,8 @@ for (const abs of allFiles) {
   }
 }
 
-if (allFiles.length > 10_000) {
-  failures.push(`File count ${allFiles.length} exceeds platform hard limit (10,000)`);
-} else if (allFiles.length > 2_000) {
-  failures.push(`File count ${allFiles.length} exceeds recommended heavy-game ceiling (2,000)`);
+if (allFiles.length > 2_000) {
+  failures.push(`File count ${allFiles.length} exceeds project file budget (2,000)`);
 } else if (allFiles.length > 1_800) {
   warnings.push(`File count ${allFiles.length} is approaching 2,000`);
 }
@@ -155,12 +160,31 @@ if (!existsSync(ZIP_PATH)) {
 } else {
   zipSizeMb = statSync(ZIP_PATH).size / 1024 / 1024;
   if (zipSizeMb > maxZipMb) {
-    failures.push(`ZIP size ${zipSizeMb.toFixed(2)} MB exceeds Bilibili Toy upload cap (${maxZipMb} MB)`);
+    failures.push(`ZIP size ${zipSizeMb.toFixed(2)} MiB exceeds Bilibili Toy upload cap (${maxZipMb} MiB)`);
   }
   try {
-    execFileSync("unzip", ["-tq", ZIP_PATH], { stdio: "pipe" });
-  } catch {
-    failures.push("ZIP archive failed integrity check (`unzip -tq`)");
+    // Compare every archived byte to the checked site without extracting paths.
+    execFileSync("python3", ["-c", `
+import sys, zipfile
+from pathlib import Path
+from PIL import Image
+root = Path(sys.argv[2])
+expected = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    files = [i for i in archive.infolist() if not i.is_dir()]
+    if len(files) != len(expected) or {i.filename for i in files} != expected:
+        sys.exit("ZIP and site have different file lists or duplicate entries")
+    for entry in files:
+        path = root / entry.filename
+        if path.suffix.lower() in (".png", ".webp", ".jpg", ".jpeg", ".gif", ".avif"):
+            with Image.open(path) as image:
+                if max(image.size) >= 10000:
+                    sys.exit("Image side must be below 10,000 px: " + entry.filename)
+        if archive.read(entry) != path.read_bytes():
+            sys.exit("Stale ZIP entry: " + entry.filename)
+`, ZIP_PATH, SITE_DIR], { stdio: "pipe" });
+  } catch (error) {
+    failures.push("ZIP integrity or content mismatch: " + (error.stderr || error.message));
   }
 }
 
@@ -191,7 +215,7 @@ function readJpegSize(filePath) {
 const requiredStoreAssets = [
   { name: "icon-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "icon-alt-foil-500x500.png", w: 500, h: 500, kind: "png" },
-  { name: "icon-alt-pop-500x500.png", w: 500, h: 500, kind: "png" },
+  { name: "icon-alt-cloth-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "icon-alt-summit-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "icon-alt-northstar-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "icon-alt-breaker-500x500.png", w: 500, h: 500, kind: "png" },
@@ -204,6 +228,7 @@ const requiredStoreAssets = [
   { name: "icon-alt-elena-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "icon-alt-pack-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "cover-1200x900.jpg", w: 1200, h: 900, kind: "jpg" },
+  { name: "cover-alt-elena-1200x900.jpg", w: 1200, h: 900, kind: "jpg" },
   { name: "cover-1200x900.png", w: 1200, h: 900, kind: "png" },
 ];
 let verifiedStoreAssets = 0;
@@ -215,6 +240,10 @@ for (const spec of requiredStoreAssets) {
     continue;
   }
   const dims = spec.kind === "png" ? readPngSize(src) : readJpegSize(src);
+  if (spec.name.startsWith("icon-") && statSync(src).size > 512 * 1024) {
+    failures.push("Toy icon exceeds 512 KiB: " + spec.name);
+    continue;
+  }
   if (!dims || dims.w !== spec.w || dims.h !== spec.h) {
     failures.push(`Store asset ${spec.name} has wrong dimensions (${dims ? `${dims.w}x${dims.h}` : "unreadable"}, expected ${spec.w}x${spec.h})`);
     continue;
@@ -229,14 +258,20 @@ for (const spec of requiredStoreAssets) {
   }
   verifiedStoreAssets += 1;
 }
-if (!existsSync(path.join(UPLOAD_DIR, path.basename(ZIP_PATH)))) {
-  failures.push("Missing staged zip in dist/bilibili-toy/upload-ready/");
+for (const name of [path.basename(ZIP_PATH), "cover-1200x900.jpg", "icon-500x500.png"]) {
+  const source = name.endsWith(".zip") ? ZIP_PATH : path.join(STORE_ASSETS_DIR, name);
+  for (const dir of [UPLOAD_DIR, SUBMIT_DIR]) {
+    const file = path.join(dir, name);
+    if (!existsSync(source) || !existsSync(file) || !readFileSync(source).equals(readFileSync(file))) {
+      failures.push("Missing or stale upload file: " + path.relative(ROOT, file));
+    }
+  }
 }
 
 console.log("\nBilibili Toy Bundle Verification");
-console.log(`  Files        ${allFiles.length} (limit <= 2,000 recommended / 10,000 hard)`);
-console.log(`  Raw size     ${(totalBytes / 1024 / 1024).toFixed(2)} MB`);
-console.log(`  ZIP size     ${zipSizeMb.toFixed(2)} MB (limit <= ${maxZipMb} MB)`);
+console.log(`  Files        ${allFiles.length} (project budget <= 2,000)`);
+console.log(`  Raw size     ${(totalBytes / 1024 / 1024).toFixed(2)} MiB`);
+console.log(`  ZIP size     ${zipSizeMb.toFixed(2)} MiB (limit <= ${maxZipMb} MiB)`);
 console.log(`  Refs checked ${verifiedRefs}`);
 console.log(`  Store assets ${verifiedStoreAssets}/${requiredStoreAssets.length} verified (1200x900 cover + 500x500 icon)`);
 for (const w of warnings) console.warn(`  [WARN] ${w}`);

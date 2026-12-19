@@ -2,6 +2,7 @@
 // Optional art tool. The Toy build copies the finished PNGs and never needs a browser.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -41,8 +42,22 @@ for (const id of symbolIds) {
 for (const [name, data] of Object.entries(marks)) {
   writeFileSync(new URL(name, brandKit), Buffer.from(data, "base64"));
 }
+// Canvas emits RGBA even on opaque backgrounds. Keep the approved pixels exactly
+// while fitting the Toy CLI icon limit, including when regenerating alternates.
+function encodeStoreIcon(png) {
+  if (png.length <= 512 * 1024) return png;
+  const convert = (input, args) => execFileSync("ffmpeg", [
+    "-v", "error", "-i", "pipe:0", "-frames:v", "1", ...args, "pipe:1",
+  ], { input, maxBuffer: 2 * 1024 * 1024 });
+  const rgb = convert(png, ["-pix_fmt", "rgb24", "-pred", "mixed", "-compression_level", "9", "-c:v", "png", "-f", "image2pipe"]);
+  const pixels = (value) => convert(value, ["-pix_fmt", "rgba", "-f", "rawvideo"]);
+  if (rgb.length > 512 * 1024 || !pixels(rgb).equals(pixels(png))) {
+    throw new Error("Cannot compress this icon losslessly to 512 KiB");
+  }
+  return rgb;
+}
 for (const [name, data] of Object.entries(icons)) {
-  const png = Buffer.from(data, "base64");
+  const png = encodeStoreIcon(Buffer.from(data, "base64"));
   writeFileSync(new URL(`../store-assets/${name}`, import.meta.url), png);
   console.log(`[store-assets] ${name} · 500×500 · ${png.length} bytes`);
 }
@@ -191,9 +206,9 @@ async function renderIcons({ sources, islandPass, badges }) {
       }
     }
     for (const [style, name] of [
-      ["cloth", "icon-500x500.png"],
+      ["pop", "icon-500x500.png"],
       ["foil", "icon-alt-foil-500x500.png"],
-      ["pop", "icon-alt-pop-500x500.png"],
+      ["cloth", "icon-alt-cloth-500x500.png"],
     ]) {
       ctx.save();
       window.drawBookMaterial(ctx, style, art.glitter);
