@@ -85,8 +85,7 @@ for (const name of storeFiles) {
     copyFileSync(src, path.join(UPLOAD_DIR, name));
   }
 }
-const checklistSrc = path.join(APP_DIR, "DEPLOY_CHECKLIST.md");
-if (existsSync(checklistSrc)) {
-  copyFileSync(checklistSrc, path.join(UPLOAD_DIR, "DEPLOY_CHECKLIST.md"));
+for (const name of ["DEPLOY_CHECKLIST.md", "HANDOFF.md"]) {
+  copyFileSync(path.join(APP_DIR, name), path.join(UPLOAD_DIR, name));
 }
 console.log(`[build:toy] Assembled turnkey folder ${path.relative(ROOT, UPLOAD_DIR)}/\n`);

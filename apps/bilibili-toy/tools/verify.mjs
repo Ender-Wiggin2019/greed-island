@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ============================================================================
- * BILIBILI TOY COMPLIANCE VERIFIER (6 Hard Gates)
+ * BILIBILI TOY COMPLIANCE VERIFIER (7 Hard Gates)
  *
  * Automatically validates `dist/bilibili-toy/site` & `.zip` against every rule
  * in the Bilibili Toy Packaging Specification:
@@ -10,6 +10,7 @@
  *   Gate 4: Zero root-relative `/` static asset refs + every `./h/` & `../h/` ref resolves
  *   Gate 5: Zero forbidden external domains / tracking / SW code in emitted output
  *   Gate 6: Standard ZIP archive exists and passes integrity check
+ *   Gate 7: Store assets have the right dimensions and the upload copies match
  * ============================================================================ */
 
 import { execFileSync } from "node:child_process";
@@ -209,6 +210,10 @@ for (const spec of requiredStoreAssets) {
   }
   if (!existsSync(staged)) {
     failures.push(`Missing staged upload asset: dist/bilibili-toy/upload-ready/${spec.name}`);
+    continue;
+  }
+  if (!readFileSync(src).equals(readFileSync(staged))) {
+    failures.push(`Staged store asset differs from source: ${spec.name}. Run npm run build:toy again.`);
     continue;
   }
   verifiedStoreAssets += 1;

@@ -8,12 +8,12 @@
 ## 1. Worktree 与 Git 信息（接手必看）
 
 - **当前开发 Worktree 路径**：`/Users/oushuohuang/Documents/贪婪之岛/greed-island-bilibili-toy`
-- **Git 分支**：`feat/multi-platform-bilibili-toy`（已推送至 `origin/feat/multi-platform-bilibili-toy`）
+- **Git 分支**：`feat/multi-platform-bilibili-toy`（跟踪 `origin/feat/multi-platform-bilibili-toy`）
 - **Remote**：`origin` → `https://github.com/Ender-Wiggin2019/greed-island.git`
 - **切出基线**：`main` @ `0603e54`
 - **隔离注意**：**切勿修改主 Worktree `/Users/oushuohuang/Documents/贪婪之岛/greed-island`**（其上保留有用户未提交的 `telemetry` 相关改动）。所有操作均应在 `/Users/oushuohuang/Documents/贪婪之岛/greed-island-bilibili-toy` 中完成。
 
-### 当前分支提交历史
+### 初次交接时的提交历史
 
 | Commit | 内容 |
 |---|---|
@@ -22,22 +22,31 @@
 | `42bfa2d` | `feat(bilibili-toy): complete Bilibili Toy UI, <50MB packager, store assets, and deploy guide` |
 | `735c99b` | `polish(bilibili-toy): craft flagship 500x500 icons, strip finale external links, and unblock guest/preview entry` |
 | `73622e9` | `art(bilibili-toy): replace AI icons with deterministic 500x500 icons composited from authentic in-game art` |
-| *(本次提交)* | `docs(bilibili-toy): add handoff guide for next-stage icon polish and release` |
+| `efcc9b6` | `docs(bilibili-toy): add handoff guide for next-stage icon polish and release` |
 
 ---
 
-## 2. 当前待接手事项（用户不满意的点 & 上线前收尾）
+## 2. 商店图标与正式发布配置
 
-### 待处理 1（核心）：重做 Bilibili Toy 1:1 图标（`500 × 500 px` PNG）
+### 2.1 图标已重制
 
-用户对目前尝试过的 3 类方案**均不满意**：
-1. **已有 PWA 图标**（`public/art/brand/app-icon-maskable-512.png`）：质感偏平、不够精致。
-2. **AI 生图重绘版**：质感油腻、偏通用手游风，与游戏原画气质不符（用户反馈：“不要用这种生图，参考游戏内已有素材，你这生图质感不好”）。
-3. **当前 Python/PIL 拼贴合成版**（`apps/bilibili-toy/store-assets/icon-500x500.png`、`icon-alt-elena-500x500.png`、`icon-alt-pack-500x500.png`）：用户仍不满意，希望由下一位 AI 重新打磨。
+- 主图标取自 `public/art/parallax/025-{far,mid}.webp` 两层原画。星面和骷髅位于构图中央，金色环带从骰子前后穿过。小尺寸优先保留原卡轮廓。
+- 爱莲娜版使用 `public/art/intro/attendant.webp`，将视线和耳机放在画面中心区域。全幅包版使用 `public/art/shop-v3/full_art.webp` 及对应的 `full_art-foil.webp`，以 WebGL 2 分开渲染封条和袋身。
+- 原画均来自本工作树。图标工具以 2000 × 2000 合成，再导出三张 500 × 500 PNG。封面导出脚本 `generate-store-assets.py` 只处理封面，不会覆盖图标。
 
-#### 给下一位 AI 的高价值线索（怎么做出用户认可的质感）
+日常执行 `npm run check:toy` 即可。构建直接复制 `store-assets/` 的成品，并把两个说明文档一并放入 `dist/bilibili-toy/upload-ready/`。图标和封面在 B 站后台分栏上传，不放入游戏 ZIP。Gate 7 检查三张图标和两种格式的主封面尺寸，并逐字节比对上传副本。
 
-项目此前已经有一套**高质量、经过用户认可的封面渲染流水线**（HTML5 Canvas + Playwright Chromium + 真 WebGL 3D 风险骰子 + 定制烫金反射与印刷质感），位于上级目录的 `outputs/` 中：
+如需修改构图，编辑 `tools/render-store-icons.mjs` 和 `tools/store-pack-gl.js`。仅重新渲染时需要 Playwright Core 与 Chromium。下面的命令从仓库根目录运行，工具依赖放在忽略目录下，不改项目依赖。
+
+```bash
+npm install --prefix dist/bilibili-toy/art-tools --no-save --package-lock=false playwright-core@1.59.1
+dist/bilibili-toy/art-tools/node_modules/.bin/playwright-core install chromium
+PW_CORE="$PWD/dist/bilibili-toy/art-tools/node_modules/playwright-core" node apps/bilibili-toy/tools/render-store-icons.mjs
+npm run build:toy && npm run verify:toy
+```
+
+### 封面原始工程（仅供美术参考）
+
 - 主封面渲染脚本：`/Users/oushuohuang/Documents/贪婪之岛/outputs/greed-island-2.0-mixed/work/keyart/compose.js`
 - 箔面包装纸渲染器：`/Users/oushuohuang/Documents/贪婪之岛/outputs/greed-island-2.0-mixed/work/film.js`
 - 3D 风险骰子与多语封面渲染：`/Users/oushuohuang/Documents/贪婪之岛/outputs/greed-island-2.0-global/work/render-og-and-covers.mjs`、`src/utils/riskyDice3D.js`
@@ -45,15 +54,7 @@
 - 2K 预渲染精装卡面：`/Users/oushuohuang/Documents/贪婪之岛/outputs/greed-island-2.0-mixed/work/faces/`
 - 游戏内高分原生素材：`public/art/shop-v3/`、`public/art/book/`、`public/art/intro/`、`public/art/island/`、`public/art/templates/full-v2.webp`、`public/art/brand/`
 
-> 建议：先向用户对齐喜欢的图标构图方向（如特写 3D 风险骰子、特写卡包/实体徽章、角色或极简标识），再采用与封面同等级的 Canvas/SVG/WebGL 精修管线出图，**不要**用生硬的 PIL 旋转贴图或通用 AI 3D 生图。
-
-#### 替换图标的操作方式
-
-1. 将最终 `500 × 500 px` `.png` 覆盖至 `apps/bilibili-toy/store-assets/icon-500x500.png`（如需删减备用图标，同步更新 `apps/bilibili-toy/tools/build.mjs` 的 `storeFiles` 与 `apps/bilibili-toy/tools/verify.mjs` 的 `requiredStoreAssets`）。
-2. 注意：`apps/bilibili-toy/tools/build.mjs` **不会**自动运行 `generate-store-assets.py`，它会直接拷贝 `apps/bilibili-toy/store-assets/` 中的成品到 `dist/bilibili-toy/upload-ready/`，并通过 `verify.mjs` Gate 7 校验像素尺寸为精确 `500×500`。
-3. 如不想再通过 `generate-store-assets.py` 重写图标，可将 `generate-store-assets.py` 改为新的渲染脚本或仅保留封面导出逻辑。
-
-### 待处理 2：正式发布前的环境变量填入
+### 2.2 正式发布前的环境变量
 
 代码与打包流程已完全就绪，正式上架 B 站前只需填入真实参数重打一次：
 - `VITE_BILI_PROMO_BVID`：宣传视频真实 BV 号（当前默认占位值 `BV1xx411c7mD`，定义在 `apps/bilibili-toy/src/offers.ts`）
@@ -74,18 +75,18 @@ VITE_BILI_PROMO_BVID=BV1你的真实视频号 VITE_BILI_CHARGE_MIN_PRICE_FEN=600
 
 | 文件 | 大小 / 规格 | 状态 | 说明 |
 |---|---|---|---|
-| `greed-island-bilibili-toy.zip` | **38.81 MB**（≤ 50 MB）、`1,322` 文件 | **已验通可用** | 根目录直出 `index.html`，全 170 卡 + 110 立体全幅卡 100% 离线打包，0 外链 |
+| `greed-island-bilibili-toy.zip` | **38.81 MiB**（≤ 50 MB）、`1,322` 文件 | **已验通可用** | 根目录直出 `index.html`，全 170 卡 + 110 立体全幅卡离线打包 |
 | `cover-1200x900.jpg` | `1200 × 900`（4:3，381 KB） | **可用** | 主封面（经典卡牌 + 全幅包 + 手机风险骰子，无外链/群号） |
 | `cover-1200x900.png` | `1200 × 900`（4:3，1.6 MB） | **可用** | 主封面无损 PNG 版 |
 | `cover-alt-elena-1200x900.jpg` | `1200 × 900`（4:3，379 KB） | **可用** | 备用封面（爱莲娜 + 风险骰子 + 手机电脑都能玩） |
-| `icon-500x500.png` | `500 × 500`（1:1，324 KB） | **待重做** | 当前为 PIL 原画合成 Book! 版 |
-| `icon-alt-elena-500x500.png` | `500 × 500`（1:1，335 KB） | **待重做/可删** | 当前为 PIL 原画合成爱莲娜版 |
-| `icon-alt-pack-500x500.png` | `500 × 500`（1:1，359 KB） | **待重做/可删** | 当前为 PIL 原画合成全幅包版 |
+| `icon-500x500.png` | `500 × 500` PNG | **首选** | 025 风险骰子星面特写 |
+| `icon-alt-elena-500x500.png` | `500 × 500` PNG | **备选** | 爱莲娜头像 |
+| `icon-alt-pack-500x500.png` | `500 × 500` PNG | **备选** | 全幅包撕封特写 |
 | `DEPLOY_CHECKLIST.md` | 发布操作手册 | **已完成** | B 站后台栏位、深色主题、联调清单 |
 
 ### 3.2 Git 已追踪的商店素材目录
 
-- `apps/bilibili-toy/store-assets/`：存放上述所有封面与图标源成品（已 commit 并 push）。
+- `apps/bilibili-toy/store-assets/`：存放上述所有封面与图标成品。
 - `apps/bilibili-toy/DEPLOY_CHECKLIST.md`：B 站发布核对清单。
 - `apps/bilibili-toy/HANDOFF.md`：本交接文档。
 
@@ -151,7 +152,7 @@ npm run build:self-host
 - `npm run verify:arch`：11 workspaces PASSED
 - `npm run typecheck`：0 errors
 - `npm test`：**789 / 789 PASSED**
-- `npm run verify:toy`：**7 / 7 合规闸门 PASSED**（ZIP **38.81 MB ≤ 50 MB**，1,322 文件，0 外站域名/禁用词，79 处相对路径可达，5/5 商店素材尺寸精确）
+- `npm run verify:toy`：**7 / 7 合规闸门 PASSED**（ZIP **38.81 MiB ≤ 50 MB**，1,322 文件，0 外站域名/禁用词，79 处相对路径可达，5/5 商店素材尺寸和副本一致）
 - `npm run build:self-host` & `npm run build:release`：全部 PASSED
 - **浏览器实包解压端到端实测**：将 `dist/bilibili-toy/upload-ready/greed-island-bilibili-toy.zip` 完整解压至干净目录并挂载于 `/toy/2bWHiv9nfxMjlmAI/` 实测游客模式与 App 模式，**0 本地 404、0 控制台错误**，开包、三连、充电原地解锁手撕立体全幅卡、5 榜排行、AI 店长、Book! 分享海报、云端槽位与 `GI2-` 记忆码全部跑通。
 
