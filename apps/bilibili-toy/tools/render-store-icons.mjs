@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PW_CORE || "playwright-core");
-const art = {
+const islandOnly = process.argv.includes("--island-only");
+const art = islandOnly ? {} : {
   sky: "parallax/025-far",
-  die: "parallax/025-mid",
   elena: "intro/attendant",
   print: "shop-v3/full_art",
   foil: "shop-v3/full_art-foil",
@@ -18,11 +18,16 @@ const sources = Object.fromEntries(Object.entries(art).map(([id, file]) => {
   return [id, "data:image/webp;base64," + readFileSync(url).toString("base64")];
 }));
 
-const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({
+  args: islandOnly ? [] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+});
 try {
   const page = await browser.newPage();
-  await page.addScriptTag({ path: fileURLToPath(new URL("store-pack-gl.js", import.meta.url)) });
-  const icons = await page.evaluate(renderIcons, sources);
+  const scripts = islandOnly ? ["store-island-mark.js"] : ["store-island-mark.js", "store-pack-gl.js"];
+  for (const script of scripts) {
+    await page.addScriptTag({ path: fileURLToPath(new URL(script, import.meta.url)) });
+  }
+  const icons = await page.evaluate(renderIcons, { sources, islandOnly });
   for (const [name, data] of Object.entries(icons)) {
     const png = Buffer.from(data, "base64");
     writeFileSync(new URL(`../store-assets/${name}`, import.meta.url), png);
@@ -32,7 +37,7 @@ try {
   await browser.close();
 }
 
-async function renderIcons(sources) {
+async function renderIcons({ sources, islandOnly }) {
   const art = {};
   await Promise.all(Object.entries(sources).map(async ([id, src]) => {
     const image = new Image();
@@ -52,11 +57,18 @@ async function renderIcons(sources) {
   const ctx = canvas.getContext("2d", { alpha: false });
   ctx.scale(scale, scale);
   ctx.imageSmoothingQuality = "high";
-  function save(name) {
+  function save(name, vector = false) {
     const out = square(size);
     const c = out.getContext("2d", { alpha: false });
-    c.imageSmoothingQuality = "high";
-    c.drawImage(canvas, 0, 0, size, size);
+    if (vector) {
+      // Two 2:1 passes sample all sixteen subpixels, including on bilinear GPU backends.
+      const half = square(size * 2);
+      half.getContext("2d", { alpha: false }).drawImage(canvas, 0, 0, half.width, half.height);
+      c.drawImage(half, 0, 0, size, size);
+    } else {
+      c.imageSmoothingQuality = "high";
+      c.drawImage(canvas, 0, 0, size, size);
+    }
     icons[name] = out.toDataURL("image/png").split(",")[1];
   }
   function pose(x, y, degrees, draw) {
@@ -99,7 +111,7 @@ async function renderIcons(sources) {
     return g;
   }
   function backdrop(warm = false) {
-    // Use the background plate without the foreground type or the second die.
+    // The pack variant borrows the blue radial print from card 025.
     if (!warm) place(art.sky, 250, 288, 563);
     const colors = warm ? ["#fff9c6", "#ffed54", "#ffbb1e", "#ff6243"]
                         : ["#fffde4", "#43fbff", "#066eef6a", "#301363e3"];
@@ -126,70 +138,17 @@ async function renderIcons(sources) {
     ctx.fill();
   }
 
-  // The same tilted ellipse on either side of the die keeps both joins tangent.
-  function orbit(front) {
-    pose(250, 250, -32, () => {
-      const half = (outer, inner, color) => {
-        const start = front ? 0 : Math.PI;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, ...outer, 0, start, start + Math.PI);
-        ctx.ellipse(0, 0, ...inner, 0, start + Math.PI, start, true);
-        ctx.closePath();
-        ctx.fillStyle = color;
-        ctx.fill();
-      };
-      half([264, front ? 138 : 100], [244, front ? 98 : 80], ink);
-      half([261, front ? 135 : 97], [247, front ? 101 : 83], "#eb601d");
-      half([258, front ? 128 : 94], [247, front ? 101 : 83],
-        gradient(ctx.createLinearGradient(-236, 0, 236, 0), ["#ffae19", "#ffe033", "#fff39c", "#ffc71b", "#ff9b16"]));
-      half([252, front ? 115 : 89], [247, front ? 101 : 83], "#fffde5");
-    });
+  for (const [variant, name] of [
+    ["island", "icon-500x500.png"],
+    ["night", "icon-alt-night-500x500.png"],
+    ["sunset", "icon-alt-sunset-500x500.png"],
+  ]) {
+    ctx.save();
+    window.drawIslandMark(ctx, variant, pose, gradient);
+    ctx.restore();
+    save(name, true);
   }
-
-  function drawDie() {
-    const layer = square(size * scale);
-    const c = layer.getContext("2d");
-    c.scale(scale, scale);
-    c.imageSmoothingQuality = "high";
-    c.translate(250, 230);
-    c.rotate(-0.1);
-    c.drawImage(art.die, -242, -305, 495, 712.5);
-    c.globalCompositeOperation = "source-atop";
-    const light = c.createLinearGradient(-168, -142, 154, 157);
-    light.addColorStop(0, "#65edffaf");
-    light.addColorStop(0.16, "#5daaff30");
-    light.addColorStop(0.48, "#03103800");
-    light.addColorStop(0.78, "#500b4104");
-    light.addColorStop(1, "#cc468a5c");
-    c.fillStyle = light;
-    c.fillRect(-270, -270, 540, 540);
-    place(layer, 250, 250, 500, 0, 5, 12);
-
-    // Facet reflections traced along the actual vertices of the 025 mid plate.
-    path("M57 233 L183 59 L144 197 L177 75Z",
-      gradient(ctx.createLinearGradient(80, 218, 182, 61), ["#70fcff00", "#adffff7e", "#fffede"]));
-    path("M183 59 L378 98 L258 78Z", "#ffeebc94");
-    path("M147 197 L322 112 L255 151Z", "#ffffffa6");
-    path("M326 112 L432 214 L359 150Z", "#7db3ff57");
-    path("M144 197 L319 316 L255 277Z", "#868beb6b");
-    path("M146 197 L127 377 L132 248Z", "#ffffff69");
-    path("M145 310 L175 289 L183 252 L194 287 L183 292Z", "#ff8f668b");
-    star(144, 197, 13, 6);
-    star(183, 59, 8, 11);
-  }
-
-  backdrop();
-  orbit(false);
-  drawDie();
-  orbit(true);
-  star(81, 92, 29, -9, sun, 8);
-  star(115, 55, 9, 8);
-  star(435, 358, 23, 8, paper, 6);
-  star(409, 391, 9, -4, sun, 3);
-  star(72, 422, 15, 12);
-  star(428, 93, 16, 7);
-  star(451, 72, 5, 7);
-  save("icon-500x500.png");
+  if (islandOnly) return icons;
 
   backdrop(true);
   place(art.elena, 239, 391, 712, -2, 6, 10);

@@ -190,6 +190,8 @@ function readJpegSize(filePath) {
 
 const requiredStoreAssets = [
   { name: "icon-500x500.png", w: 500, h: 500, kind: "png" },
+  { name: "icon-alt-night-500x500.png", w: 500, h: 500, kind: "png" },
+  { name: "icon-alt-sunset-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "icon-alt-elena-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "icon-alt-pack-500x500.png", w: 500, h: 500, kind: "png" },
   { name: "cover-1200x900.jpg", w: 1200, h: 900, kind: "jpg" },

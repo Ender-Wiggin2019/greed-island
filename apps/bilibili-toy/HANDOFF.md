@@ -30,13 +30,13 @@
 
 ### 2.1 图标已重制
 
-- 主图标取自 `public/art/parallax/025-{far,mid}.webp` 两层原画。星面和骷髅位于构图中央，金色环带从骰子前后穿过。小尺寸优先保留原卡轮廓。
+- 主图标按 `public/art/brand/island-mark-180.png` 的绿白同心圆和四枚朱红箭头重描，保留卡背徽记轮廓。默认背景为海岛晴空，可选深蓝金边卡背或海岛落日。
 - 爱莲娜版使用 `public/art/intro/attendant.webp`，将视线和耳机放在画面中心区域。全幅包版使用 `public/art/shop-v3/full_art.webp` 及对应的 `full_art-foil.webp`，以 WebGL 2 分开渲染封条和袋身。
-- 原画均来自本工作树。图标工具以 2000 × 2000 合成，再导出三张 500 × 500 PNG。封面导出脚本 `generate-store-assets.py` 只处理封面，不会覆盖图标。
+- 原画均来自本工作树。图标工具以 2000 × 2000 合成，再导出五张 500 × 500 PNG。封面导出脚本 `generate-store-assets.py` 只处理封面，不会覆盖图标。
 
-日常执行 `npm run check:toy` 即可。构建直接复制 `store-assets/` 的成品，并把两个说明文档一并放入 `dist/bilibili-toy/upload-ready/`。图标和封面在 B 站后台分栏上传，不放入游戏 ZIP。Gate 7 检查三张图标和两种格式的主封面尺寸，并逐字节比对上传副本。
+日常执行 `npm run check:toy` 即可。构建直接复制 `store-assets/` 的成品，并把两个说明文档一并放入 `dist/bilibili-toy/upload-ready/`。图标和封面在 B 站后台分栏上传，不放入游戏 ZIP。Gate 7 检查五张图标和两种格式的主封面尺寸，并逐字节比对上传副本。
 
-如需修改构图，编辑 `tools/render-store-icons.mjs` 和 `tools/store-pack-gl.js`。仅重新渲染时需要 Playwright Core 与 Chromium。下面的命令从仓库根目录运行，工具依赖放在忽略目录下，不改项目依赖。
+图标渲染入口是 `tools/render-store-icons.mjs`。徽记与三款背景绘制在 `tools/store-island-mark.js`，全幅包材质绘制在 `tools/store-pack-gl.js`。只更新徽记及三款背景时，在渲染命令末尾添加 `--island-only`，可跳过其余两张图标。仅重新渲染时需要 Playwright Core 与 Chromium。下面的命令从仓库根目录运行，工具依赖放在忽略目录下，不改项目依赖。
 
 ```bash
 npm install --prefix dist/bilibili-toy/art-tools --no-save --package-lock=false playwright-core@1.59.1
@@ -79,7 +79,9 @@ VITE_BILI_PROMO_BVID=BV1你的真实视频号 VITE_BILI_CHARGE_MIN_PRICE_FEN=600
 | `cover-1200x900.jpg` | `1200 × 900`（4:3，381 KB） | **可用** | 主封面（经典卡牌 + 全幅包 + 手机风险骰子，无外链/群号） |
 | `cover-1200x900.png` | `1200 × 900`（4:3，1.6 MB） | **可用** | 主封面无损 PNG 版 |
 | `cover-alt-elena-1200x900.jpg` | `1200 × 900`（4:3，379 KB） | **可用** | 备用封面（爱莲娜 + 风险骰子 + 手机电脑都能玩） |
-| `icon-500x500.png` | `500 × 500` PNG | **首选** | 025 风险骰子星面特写 |
+| `icon-500x500.png` | `500 × 500` PNG | **首选** | 贪婪之岛徽记 · 海岛晴空 |
+| `icon-alt-night-500x500.png` | `500 × 500` PNG | **备选** | 贪婪之岛徽记 · 深蓝卡背 |
+| `icon-alt-sunset-500x500.png` | `500 × 500` PNG | **备选** | 贪婪之岛徽记 · 海岛落日 |
 | `icon-alt-elena-500x500.png` | `500 × 500` PNG | **备选** | 爱莲娜头像 |
 | `icon-alt-pack-500x500.png` | `500 × 500` PNG | **备选** | 全幅包撕封特写 |
 | `DEPLOY_CHECKLIST.md` | 发布操作手册 | **已完成** | B 站后台栏位、深色主题、联调清单 |
@@ -152,7 +154,7 @@ npm run build:self-host
 - `npm run verify:arch`：11 workspaces PASSED
 - `npm run typecheck`：0 errors
 - `npm test`：**789 / 789 PASSED**
-- `npm run verify:toy`：**7 / 7 合规闸门 PASSED**（ZIP **38.81 MiB ≤ 50 MB**，1,322 文件，0 外站域名/禁用词，79 处相对路径可达，5/5 商店素材尺寸和副本一致）
+- `npm run verify:toy`：**7 / 7 合规闸门 PASSED**（ZIP **38.81 MiB ≤ 50 MB**，1,322 文件，0 外站域名/禁用词，79 处相对路径可达，7/7 商店素材尺寸和副本一致）
 - `npm run build:self-host` & `npm run build:release`：全部 PASSED
 - **浏览器实包解压端到端实测**：将 `dist/bilibili-toy/upload-ready/greed-island-bilibili-toy.zip` 完整解压至干净目录并挂载于 `/toy/2bWHiv9nfxMjlmAI/` 实测游客模式与 App 模式，**0 本地 404、0 控制台错误**，开包、三连、充电原地解锁手撕立体全幅卡、5 榜排行、AI 店长、Book! 分享海报、云端槽位与 `GI2-` 记忆码全部跑通。
 
