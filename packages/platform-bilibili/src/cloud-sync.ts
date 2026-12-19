@@ -28,6 +28,7 @@ const MAX_CHUNKS_PER_SLOT = 24; // 24 * 960 = 23 KB ceiling per save slot
 const PRIMARY_PREFIX = "gi2";
 const CLOUD_OWNER_KEY = "gi_owner";
 const LOCAL_OWNER_STORAGE_KEY = "gi:toy:last-cloud-owner:v1";
+const LOCAL_WRITE_KEY = "gi:toy:last-primary-write:v1";
 const BACKOFF_STEPS_MS = [30_000, 60_000, 120_000, 300_000] as const;
 
 interface CloudMetaRecord {
@@ -202,6 +203,10 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
   let lastPushedSha = "";
   let lastKnownChunkCount = 0;
   let cachedCloudDump: Record<string, string> | null = null;
+  // Exporting the same game state creates a fresh memory code. Remember the
+  // exact metadata we wrote, so a reload can recognize its own cloud copy.
+  let lastWrittenMeta = "";
+  try { lastWrittenMeta = globalThis.localStorage?.getItem(LOCAL_WRITE_KEY) ?? ""; } catch { /* private mode */ }
   let activeOwnerTag: string | null = (() => {
     try {
       return globalThis.localStorage?.getItem(LOCAL_OWNER_STORAGE_KEY) || null;
@@ -297,7 +302,9 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
         lastKnownChunkCount = unpacked.chunkCount;
         if (!activeOwnerTag && remoteOwner) persistLocalOwnerTag(remoteOwner);
       }
-      return { status: "ok", envelope: unpacked.envelope, ownerTag: remoteOwner, accountSwitched };
+      const lastWrittenHere = prefix === PRIMARY_PREFIX && !accountSwitched && Boolean(remoteOwner)
+        && lastWrittenMeta === cachedCloudDump[metaKey(PRIMARY_PREFIX)];
+      return { status: "ok", envelope: unpacked.envelope, ownerTag: remoteOwner, accountSwitched, lastWrittenHere };
     } catch (error) {
       if (isToyUnauthenticatedError(error)) {
         emit({ state: "unauthenticated", message: "未登录 B站账号，当前仅保存在本机" });
@@ -324,6 +331,7 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
     }
 
     if (prefix === PRIMARY_PREFIX) {
+      if (status.conflict && reason !== "manual") return { status: "skipped" };
       const digest = envelope.sha256 || hashFn(envelope.memoryCode);
       if (digest === lastPushedSha && reason !== "manual") {
         return { status: "skipped" };
@@ -347,10 +355,14 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
       emit({ state: "pushing", message: null });
       const ownerTag = activeOwnerTag || generateOwnerTag();
       packed.items[CLOUD_OWNER_KEY] = ownerTag;
-      if (!activeOwnerTag) persistLocalOwnerTag(ownerTag);
     }
     try {
       await sdk.setCloudStorage(packed.items);
+      if (prefix === PRIMARY_PREFIX) {
+        persistLocalOwnerTag(packed.items[CLOUD_OWNER_KEY]);
+        lastWrittenMeta = packed.items[metaKey(PRIMARY_PREFIX)];
+        try { globalThis.localStorage?.setItem(LOCAL_WRITE_KEY, lastWrittenMeta); } catch { /* private mode */ }
+      }
       if (cachedCloudDump) Object.assign(cachedCloudDump, packed.items);
 
       // Clean trailing obsolete chunks if the new code shrank
@@ -359,10 +371,12 @@ export function createBilibiliCloudSyncDriver(options: BilibiliCloudSyncOptions)
         for (let i = packed.chunkCount; i < lastKnownChunkCount; i += 1) {
           obsolete.push(chunkKey(prefix, i));
         }
-        if (obsolete.length > 0) {
-          await sdk.removeCloudStorage(obsolete).catch(() => {});
-          if (cachedCloudDump) {
-            for (const k of obsolete) delete cachedCloudDump[k];
+        if (obsolete.length > 0 && typeof sdk.removeCloudStorage === "function") {
+          try {
+            await sdk.removeCloudStorage(obsolete);
+            if (cachedCloudDump) for (const k of obsolete) delete cachedCloudDump[k];
+          } catch {
+            // The manifest already limits reads to the new chunk count.
           }
         }
       }
@@ -488,6 +502,7 @@ export function createBilibiliSharedStorageAdapter(options: {
   if (!sdk || !cleanId || !/^st_[a-z0-9]{16}$/.test(cleanId)) return undefined;
   if (!isSupported("getSharedStorage") || !isSupported("setSharedStorage")) return undefined;
   if (typeof sdk.getSharedStorage !== "function" || typeof sdk.setSharedStorage !== "function") return undefined;
+  const validKey = (key: string) => /^[A-Za-z0-9_-]{1,128}$/.test(key) && !key.startsWith("__");
 
   return {
     storageId: cleanId,
@@ -497,17 +512,18 @@ export function createBilibiliSharedStorageAdapter(options: {
     async write(items) {
       const safe: Record<string, string> = {};
       for (const [k, v] of Object.entries(items)) {
-        if (!/^[A-Za-z0-9_-]{1,128}$/.test(k) || k.startsWith("__")) continue;
+        if (!validKey(k)) continue;
         const val = String(v ?? "");
-        if (val.length > 1024) throw new Error(`Shared storage value for ${k} exceeds 1024 bytes`);
+        if (new TextEncoder().encode(val).length > 1024) throw new Error(`Shared storage value for ${k} exceeds 1024 bytes`);
         safe[k] = val;
       }
       if (Object.keys(safe).length === 0) return;
       await sdk.setSharedStorage!(cleanId, safe);
     },
     async remove(keys) {
-      if (typeof sdk.removeSharedStorage !== "function" || keys.length === 0) return;
-      await sdk.removeSharedStorage(cleanId, keys);
+      const safeKeys = keys.filter(validKey);
+      if (typeof sdk.removeSharedStorage !== "function" || safeKeys.length === 0) return;
+      await sdk.removeSharedStorage(cleanId, safeKeys);
     },
   };
 }

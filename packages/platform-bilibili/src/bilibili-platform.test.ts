@@ -53,6 +53,12 @@ test("BilibiliCloudSync chunks a 3700-char GI2 save into 5 keys <= 1024B, cleans
   assert.equal(pullRes.status, "ok");
   assert.equal(pullRes.envelope?.memoryCode, bigCode);
   assert.equal(pullRes.envelope?.summary.uniqueCards, 120);
+  assert.equal(pullRes.lastWrittenHere, true);
+  platform.saveSync!.setConflict!({ local: envelope, remote: pullRes.envelope!, detectedAt: clock, reason: "diverged" });
+  clock += 120_000;
+  assert.equal((await platform.saveSync!.push({ ...envelope, memoryCode: "GI2-LOCAL" }, "background")).status, "skipped");
+  assert.equal((await platform.saveSync!.pull()).envelope?.memoryCode, bigCode);
+  platform.saveSync!.setConflict!(null);
 
   // Shrinking save cleans up obsolete trailing chunks automatically
   clock += 120_000;
@@ -74,10 +80,56 @@ test("BilibiliCloudSync chunks a 3700-char GI2 save into 5 keys <= 1024B, cleans
   assert.ok((rlRes.retryAfterMs ?? 0) >= 30_000);
 });
 
+const enabledBenefits = { tripleEnabled: true, chargeEnabled: true, promoVideoBvid: "BV1TestPromo", chargeMinPriceFen: 600, chargeRepeatable: "once" } as const;
+
+test("Toy uses preset profiles and opens the configured video and monthly support panel", async () => {
+  const offers = createBilibiliOffers(enabledBenefits);
+  assert.deepEqual(offers.map((o) => o.id), ["bili_triple_like_pack", "bili_charge_stereo_pack"]);
+  assert.ok(offers.every((offer) => offer.bannerArt?.startsWith("/art/shop-v3/")));
+  const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
+  const platform = createBilibiliPlatform({ sdk, offers });
+  await platform.init();
+  assert.equal(platform.capabilities.allowFreeText, false);
+  assert.equal(platform.capabilities.creatorPerks, true);
+  const video = offers[0].condition;
+  assert.equal(video.kind, "bili_video_action");
+  assert.equal((await platform.entitlements!.triggerAction(offers[0].id)).launched, true);
+  assert.equal(controller.state.lastNavigated?.id, video.bvid);
+  assert.equal(controller.state.lastNavigated?.type, "video");
+  assert.equal((await platform.entitlements!.triggerAction(offers[1].id)).launched, true);
+  assert.equal(controller.state.lastChargePanelPrice, 600);
+  assert.equal(platform.capabilities.userProfile, true);
+  assert.equal(platform.capabilities.leaderboard, true);
+  const offline = createBilibiliPlatform({ sdk: null });
+  const check = await offline.identity!.checkInputSafety!("text", "input");
+  assert.equal(check.status, "unsupported");
+  assert.equal(check.passed, false);
+});
+
+test("Each banner can be disabled independently and an unsupported panel falls back to the UP space", async () => {
+  const videoOnly = createBilibiliOffers({ ...enabledBenefits, chargeEnabled: false });
+  assert.deepEqual(videoOnly.map((o) => o.category), ["interaction"]);
+  const offers = createBilibiliOffers({ ...enabledBenefits, tripleEnabled: false });
+  assert.deepEqual(offers.map((o) => o.category), ["charge"]);
+  const { sdk, controller } = createMockToySdk({ env: "web", loggedIn: true });
+  const supports = sdk.isSupport.bind(sdk);
+  sdk.isSupport = async (ability) => ability !== "openChargePanel" && supports(ability);
+  const platform = createBilibiliPlatform({ sdk, offers });
+  await platform.init();
+  const action = offers[0].ctaAction;
+  assert.equal(action.type, "bili_charge_panel");
+  assert.equal((await platform.entitlements!.triggerAction(offers[0].id)).launched, true);
+  assert.equal(controller.state.lastNavigated?.type, "space");
+  assert.equal(controller.state.lastNavigated?.id, action.authorMid);
+  assert.equal(controller.state.lastChargePanelPrice, null);
+  assert.equal(platform.entitlements!.getState(offers[0].id)?.canClaim, false);
+});
+
 test("BilibiliEntitlements evaluates configurable Triple-Like (3 pure_slot) & Charge (1 stereo_art) with live checkout updates", async () => {
   const promoBvid = "BV1TestPromo99";
   const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
   const offers = createBilibiliOffers({
+    ...enabledBenefits,
     promoVideoBvid: promoBvid,
     tripleLikePackId: "pure_slot",
     tripleLikePackCount: 3,
@@ -137,10 +189,10 @@ test("BilibiliEntitlements evaluates configurable Triple-Like (3 pure_slot) & Ch
 
 test("BilibiliEntitlements rejects yuan mistakes (<100 fen) and never unlocks when unauthenticated", async () => {
   const { sdk } = createMockToySdk({ env: "app", loggedIn: false });
-  const badOffers = createBilibiliOffers({ chargeMinPriceFen: 18 }); // Mistakenly passed yuan instead of 1800 fen
+  const badOffers = createBilibiliOffers({ ...enabledBenefits, chargeMinPriceFen: 18 }); // Mistakenly passed yuan instead of 1800 fen
   assert.throws(() => createBilibiliPlatform({ sdk, offers: badOffers }), /minPriceFen/);
 
-  const goodOffers = createBilibiliOffers({ chargeMinPriceFen: 1800 });
+  const goodOffers = createBilibiliOffers({ ...enabledBenefits, chargeMinPriceFen: 1800 });
   const pUnauth = createBilibiliPlatform({ sdk, offers: goodOffers });
   await pUnauth.init();
   await pUnauth.entitlements.prefetch();
@@ -220,7 +272,9 @@ test("Bilibili platform detects same-device account switching, supports shared s
   assert.ok(controller.state.cloudStorage.gi_owner);
 
   // Simulate switching to Account B (different empty cloud bucket)
+  await platform.identity!.requestProfile();
   controller.switchAccount("账号B", "mock_open_id_002", {});
+  assert.equal((await platform.identity!.requestProfile())?.nickname, "账号B");
   const pullAfterSwitch = await platform.saveSync!.pull();
   assert.equal(pullAfterSwitch.status, "empty");
   assert.equal(pullAfterSwitch.accountSwitched, true);
@@ -229,6 +283,9 @@ test("Bilibili platform detects same-device account switching, supports shared s
   await platform.sharedStorage!.write({ gi_unique_cards: "25", gi_stereo_cards: "1" });
   const shared = await platform.sharedStorage!.readAll();
   assert.equal(shared.gi_unique_cards, "25");
+  await assert.rejects(platform.sharedStorage!.write({ gi_label: "岛".repeat(342) }), /1024 bytes/);
+  await platform.sharedStorage!.remove(["__reserved", "bad key", "gi_unique_cards"]);
+  assert.equal((await platform.sharedStorage!.readAll()).gi_unique_cards, undefined);
 
   // AI Shopkeeper chat works and surfaces content_rejected properly
   const reply = await platform.ai!.chat({

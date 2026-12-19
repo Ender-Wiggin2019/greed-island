@@ -430,6 +430,7 @@ export default function MemoryCardPanel({
   onSaveChanged = null,
   onBackupUpdated = null,
   onNavigate = null,
+  structuredImportOnly = false,
   persistScope = "local",
   api,
   legacy: legacyApi = null,
@@ -736,7 +737,7 @@ export default function MemoryCardPanel({
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result ?? "");
-      setImportInput(text.length <= 600 ? text : c.fileLoadedTag(file.name));
+      if (!structuredImportOnly) setImportInput(text.length <= 600 ? text : c.fileLoadedTag(file.name));
       inspectRawPayload(text);
     };
     reader.onerror = () => setFailure(c.fileReadFailed);
@@ -1004,10 +1005,16 @@ export default function MemoryCardPanel({
         <div className="mc-import-controls">
           <textarea
             rows={2}
-            value={importInput}
+            value={structuredImportOnly ? "" : importInput}
             placeholder={copy.importPlaceholder}
             aria-label={c.importTextareaAria}
             onChange={(e) => {
+              // In restricted hosts, parse the entire paste locally and never
+              // display arbitrary text or send it to a service.
+              if (structuredImportOnly) {
+                if (e.target.value) inspectRawPayload(e.target.value);
+                return;
+              }
               setImportInput(e.target.value);
               setPreview(null);
               setLegacyImport(null);
@@ -1015,7 +1022,7 @@ export default function MemoryCardPanel({
             }}
           />
           <div className="mc-import-btns">
-            <button
+            {!structuredImportOnly && <button
               type="button"
               className="secondary mc-btn"
               disabled={!importInput.trim() || Boolean(busy)}
@@ -1026,7 +1033,7 @@ export default function MemoryCardPanel({
             >
               <ShieldLockGlyph size={14} />
               <span>{c.verifyPreviewBtn}</span>
-            </button>
+            </button>}
             <button
               type="button"
               className="secondary mc-btn"
@@ -1136,7 +1143,7 @@ export default function MemoryCardPanel({
         )}
       </div>
 
-      <div className="mc-recovery-strip">
+      {!structuredImportOnly && <div className="mc-recovery-strip">
         <div className="mc-rec-copy">
           <KeyCodeGlyph size={15} />
           <span>
@@ -1146,7 +1153,7 @@ export default function MemoryCardPanel({
         <button type="button" className="secondary mc-mini-btn" onClick={() => { playClick(); onNavigate?.("#recover"); }}>
           {c.enterCodeBtn}
         </button>
-      </div>
+      </div>}
 
       {status && <p className="mc-status-ok" role="status">{status}</p>}
       {failure && <p className="mc-status-err" role="alert">{failure}</p>}

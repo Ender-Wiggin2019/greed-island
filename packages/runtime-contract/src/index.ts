@@ -59,6 +59,7 @@ export interface CapabilitiesSnapshot {
   readonly inAppNavigate: boolean;
 
   // Channel policy flags (control visibility of external / legacy UI)
+  readonly allowFreeText: boolean;
   readonly allowExternalLinks: boolean;
   readonly allowServerModeSwitch: boolean;
   readonly allowEditionSwitch: boolean;
@@ -150,6 +151,8 @@ export interface SaveSyncPullResult {
   readonly envelope?: SaveSnapshotEnvelope;
   readonly ownerTag?: string | null;
   readonly accountSwitched?: boolean;
+  /** The primary remote record matches this device's last successful write. */
+  readonly lastWrittenHere?: boolean;
   readonly retryAfterMs?: number;
   readonly error?: string;
 }
@@ -269,7 +272,7 @@ export type OfferUnlockCondition =
 
 export type OfferCtaAction =
   | { readonly type: "none" }
-  | { readonly type: "bili_charge_panel"; readonly minPriceFen: number }
+  | { readonly type: "bili_charge_panel"; readonly minPriceFen: number; readonly authorMid?: string }
   | { readonly type: "navigate"; readonly target: PlatformNavTarget }
   | { readonly type: "refresh" };
 
@@ -279,6 +282,7 @@ export interface OfferDefinition {
   readonly title: string;
   readonly subtitle: string;
   readonly badge?: string;
+  readonly bannerArt?: string;
   readonly category: "interaction" | "charge" | "membership" | "event";
   readonly condition: OfferUnlockCondition;
   readonly rewards: readonly OfferRewardSpec[];

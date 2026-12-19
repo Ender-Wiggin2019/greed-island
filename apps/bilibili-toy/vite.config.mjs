@@ -8,7 +8,7 @@
  *        - assets/*.css -> `../h/<hash>/<file>` (fixes subfolder CSS url resolution!)
  *   3. Strips unused heavy assets via profile:
  *        - compact (default): drops art/island/ (53MB), art/parallax/full/ (21.6MB),
- *          v1 art/shop*, og/ -> ~1,320 files, ~63.5 MB zip
+ *          v1 art/shop*, og/ -> ~1,320 files, ~39 MiB zip
  *        - cdn: also offloads island-display/thumbs/parallax to an approved CDN host
  *          -> ~200 files, ~19.8 MB zip
  *   4. Zero Service Worker, zero manifest.webmanifest, zero sourcemaps, zero Umami
@@ -17,7 +17,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
+import { packConfigs } from "../../src/game-rules.js";
 import { HASHED_PREFIX, listPublicFiles, sha256Hex, shortHash } from "../../shared/pwa/assets-node.mjs";
 
 const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -104,6 +105,32 @@ function giToyAssetsPlugin() {
 
     config(_, env) {
       isBuild = env.command === "build";
+      if (isBuild) {
+        const config = JSON.parse(readFileSync(path.join(APP_DIR, "benefits.config.json"), "utf8"));
+        const vars = loadEnv(env.mode, APP_DIR, "VITE_BILI_");
+        const bvid = vars.VITE_BILI_PROMO_BVID?.trim() || config.triple.bvid;
+        const price = vars.VITE_BILI_CHARGE_MIN_PRICE_FEN?.trim() || String(config.charge.minPriceFen);
+        if (config.triple.enabled && (!/^BV1[1-9A-HJ-NP-Za-km-z]{9}$/.test(bvid) || bvid === "BV1xx411c7mD")) {
+          throw new Error("Provide a valid promo BV number in benefits.config.json or disable the triple offer");
+        }
+        if (config.charge.enabled && (!/^\d+$/.test(price) || Number(price) < 100 || Number(price) > 1_000_000)) {
+          throw new Error("VITE_BILI_CHARGE_MIN_PRICE_FEN must be an integer in fen or left unset");
+        }
+        if (!["once", "monthly"].includes(config.charge.repeatable) || !/^\d+$/.test(config.charge.authorMid)) {
+          throw new Error("Check charge.repeatable and charge.authorMid in benefits.config.json");
+        }
+        const packIds = new Set(packConfigs().map((pack) => pack.id));
+        for (const offer of [config.triple, config.charge]) {
+          if (typeof offer.enabled !== "boolean") throw new Error("Offer enabled must be a boolean");
+          if (!offer.enabled) continue;
+          if (!Number.isSafeInteger(offer.count) || offer.count <= 0 || offer.count > 99 ||
+              ![offer.title, offer.subtitle, offer.actionLabel, offer.packName].every((s) => typeof s === "string" && s.trim()) ||
+              !/^\/art\/shop-v3\/[a-z0-9_-]+\.webp$/.test(offer.art) ||
+              !existsSync(path.join(PUBLIC_DIR, offer.art)) || !packIds.has(offer.packId)) {
+            throw new Error("Check banner text, count (1–99), packId and local art in benefits.config.json");
+          }
+        }
+      }
       assets = isBuild ? scanToyAssets() : null;
       const hashTable = assets
         ? Object.fromEntries([...assets].map(([rel, a]) => [rel, a.hash]))
@@ -142,10 +169,21 @@ function giToyAssetsPlugin() {
       if (!isBuild || !assets) return;
       for (const item of Object.values(bundle)) {
         if (item.type === "chunk") {
-          item.code = rewriteForTarget(item.code, assets, { isCss: false });
+          // SnapDOM contains optional Google Material Icons URLs. The game
+          // draws its icons with SVG, so no remote font fallback is needed.
+          item.code = rewriteForTarget(item.code, assets, { isCss: false })
+            .replace(/https:\/\/fonts\.gstatic\.com\/s\/materialicons[\w/-]+\.woff2/g, "");
         } else if (item.fileName.endsWith(".css")) {
           // CSS files are emitted into `assets/*.css`, so relative paths to `h/` need `../h/`
-          item.source = rewriteForTarget(String(item.source), assets, { isCss: true });
+          // SVG filter fragments such as url(%23n) are internal to the paper
+          // grain SVG. Keep them separate from CSS file URLs in Toy scanners.
+          const css = String(item.source).replace(
+            /data:image\/svg\+xml;utf8,(<svg\b[^"]*?<\/svg>)/g,
+            (url, svg) => svg.includes("url(%23")
+              ? "data:image/svg+xml;base64," + Buffer.from(svg.replaceAll("%23", "#")).toString("base64")
+              : url,
+          );
+          item.source = rewriteForTarget(css, assets, { isCss: true });
         } else if (/\.(html|js)$/.test(item.fileName)) {
           item.source = rewriteForTarget(String(item.source), assets, { isCss: false });
         }
@@ -186,22 +224,9 @@ function stripCardSourceUrlsPlugin() {
   };
 }
 
-function stripHelpExternalUrlsPlugin() {
-  const helpPath = path.resolve(ROOT, "shared", "ui", "HelpPage.jsx");
-  return {
-    name: "gi-toy-strip-help-external-urls",
-    enforce: "pre",
-    transform(code, id) {
-      if (path.resolve(id.split("?")[0]) !== helpPath) return null;
-      return code
-        .replace(/https:\/\/hxh\.ender-wiggin\.com\/(?:ja|en|zh)?\/?/g, "")
-        .replace(/https:\/\/github\.com\/Ender-Wiggin2019\/greed-island(?:\/issues)?/g, "");
-    },
-  };
-}
-
 function toyStubOverridesPlugin() {
   const map = new Map([
+    [path.resolve(ROOT, "shared/ui/HelpPage.jsx"), path.join(APP_DIR, "src/ToyHelpPage.jsx")],
     [path.resolve(ROOT, "shared/pwa/client.js"), path.join(APP_DIR, "src/stubs/pwa-client-noop.js")],
     [path.resolve(ROOT, "src/telemetry/index.js"), path.join(APP_DIR, "src/stubs/telemetry-noop.js")],
     [path.resolve(ROOT, "src/i18n/community-links.js"), path.join(APP_DIR, "src/stubs/community-links-noop.js")],
@@ -224,7 +249,7 @@ export default defineConfig(({ command }) => ({
   root: APP_DIR,
   base: "./",
   publicDir: command === "serve" ? SERVE_PUBLIC_DIR : false,
-  plugins: [toyStubOverridesPlugin(), stripCardSourceUrlsPlugin(), stripHelpExternalUrlsPlugin(), giToyAssetsPlugin()],
+  plugins: [toyStubOverridesPlugin(), stripCardSourceUrlsPlugin(), giToyAssetsPlugin()],
   resolve: {
     alias: [
       { find: "@gi/core/crypto", replacement: path.join(ROOT, "packages/core/src/crypto.js") },

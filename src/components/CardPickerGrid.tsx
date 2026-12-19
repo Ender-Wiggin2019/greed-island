@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
+import CardSearchField from "./CardSearchField.jsx";
 import { SubAffixChip } from "./SubAffixUI.tsx";
 import { getCatalogCard } from "../domain/cards-catalog.ts";
 import { thumbURL } from "../game.js";
@@ -121,10 +122,10 @@ export default function CardPickerGrid({
         <div className="gi-cpick-tools">
           <label className="gi-cpick-search">
             <Search size={14} aria-hidden="true" />
-            <input
-              type="search"
+            <CardSearchField
+              entries={resolved.map(({ card }) => ({ card, discovered: true }))}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setQuery(e.target.value)}
               placeholder={t("搜索卡名或编号（共 {n} 张）", { n: resolved.length })}
               aria-label={t("搜索卡牌")}
             />

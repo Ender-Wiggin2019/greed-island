@@ -177,7 +177,9 @@ const basePages = {
   license: { title: "通行证", art: "passport" },
 };
 
-const validPages = new Set([...Object.keys(basePages), "map", "album", "admin", "recover", "help", "card-adjustments"]);
+const standaloneTools = !(typeof __GI_DISABLE_EXTERNAL_LINKS__ !== "undefined" && __GI_DISABLE_EXTERNAL_LINKS__);
+const validPages = new Set([...Object.keys(basePages), "map", "album", "help", "card-adjustments",
+  ...(standaloneTools ? ["admin", "recover"] : [])]);
 
 const parsePage = () => {
   const hash = window.location.hash.slice(1).replace(/^\/+|\/+$/g, "");
@@ -1562,7 +1564,7 @@ function Game({ fromTitle }) {
     legacyGateUserRef.current = userId;
     // Root visitors already chose their edition in V1. A second prompt
     // here would interrupt registration and repeat on every browser visit.
-    if (window.giEditions) {
+    if (!capabilities.allowEditionSwitch || window.giEditions) {
       setLegacyGate({ status: "none", legacy: null, userId });
       return;
     }
@@ -1586,7 +1588,7 @@ function Game({ fromTitle }) {
       // Let a later run (same user) check again instead of staying "checking".
       if (legacyGateUserRef.current === userId) legacyGateUserRef.current = null;
     };
-  }, [init, session?.legacyJoin, session?.user?.id]);
+  }, [capabilities.allowEditionSwitch, init, session?.legacyJoin, session?.user?.id]);
 
   const joinSecondEdition = useCallback(async (from = null, payload = undefined) => {
     const res = await joinFromLegacyV1(payload ? { payload } : undefined);
@@ -1663,11 +1665,13 @@ function Game({ fromTitle }) {
 
   // Background audio suspension + bidirectional cloud sync lifecycle
   const cloudInitDoneRef = useRef(false);
+  const cloudReadyRef = useRef(false);
+  const remoteOwnerRef = useRef(null);
   useEffect(() => {
     if (!platform) return undefined;
     const offHide = platform.lifecycle.onHide(() => {
       suspendAudioForBackground();
-      if (platform.capabilities.cloudSync && platform.saveSync) {
+      if (cloudReadyRef.current && platform.capabilities.cloudSync && platform.saveSync) {
         captureLocalSnapshot()
           .then((snap) => (snap ? platform.saveSync?.push(snap, "background") : null))
           .catch(() => {});
@@ -1675,7 +1679,10 @@ function Game({ fromTitle }) {
     });
     const offMut = platform.capabilities.cloudSync && platform.saveSync
       ? subscribeGameMutations(({ route }) => {
+          // Startup and automatic restore must never overwrite an unread cloud save.
+          if (!cloudReadyRef.current || route === "local/resume" || route === "intro/register") return;
           const isMilestone =
+            route === "starter/open" ||
             route.startsWith("platform/offers/") ||
             route.startsWith("platform/vouchers/") ||
             route.startsWith("packs/") ||
@@ -1703,8 +1710,10 @@ function Game({ fromTitle }) {
           platform.saveSync.pull(),
         ]);
         if (cancelled) return;
+        remoteOwnerRef.current = remoteRes.ownerTag ?? null;
         if (remoteRes.status !== "ok" || !remoteRes.envelope) {
           if (remoteRes.status === "empty") {
+            cloudReadyRef.current = true;
             const localHas = Boolean(
               localSnap &&
               (localSnap.summary.uniqueCards > 0 || localSnap.summary.totalOpenings > 0 || localSnap.summary.coins > 0),
@@ -1731,9 +1740,11 @@ function Game({ fromTitle }) {
         if (!localHasProgress) {
           await importLocalMemoryCard(remote.memoryCode);
           platform.saveSync.acknowledgeCloudOwner?.(remoteRes.ownerTag ?? null);
+          cloudReadyRef.current = true;
           if (!cancelled) await refresh();
           return;
         }
+        cloudReadyRef.current = true;
         if (remoteRes.accountSwitched && localSnap) {
           platform.saveSync.setConflict?.({
             local: localSnap,
@@ -1743,13 +1754,20 @@ function Game({ fromTitle }) {
           });
           return;
         }
+        if (localSnap && remoteRes.lastWrittenHere &&
+            remote.profileId === localSnap.profileId.slice(0, 32) && localSnap.revision >= remote.revision) {
+          if (localSnap.revision > remote.revision) await platform.saveSync.push(localSnap, "milestone");
+          return;
+        }
         if (localSnap && localSnap.sha256.slice(0, 8) === remote.sha256.slice(0, 8)) {
           return; // Exact match
         }
         if (localSnap && remote.revision > localSnap.revision && remote.summary.uniqueCards >= localSnap.summary.uniqueCards) {
           // Safe monotonic fast-forward (still records rollback slot inside importLocalMemoryCard)
+          cloudReadyRef.current = false;
           await importLocalMemoryCard(remote.memoryCode);
           platform.saveSync.acknowledgeCloudOwner?.(remoteRes.ownerTag ?? null);
+          cloudReadyRef.current = true;
           if (!cancelled) await refresh();
           return;
         }
@@ -1781,18 +1799,18 @@ function Game({ fromTitle }) {
   const handleUseRemoteCloudSave = useCallback(async (remoteEnvelope) => {
     if (!remoteEnvelope?.memoryCode) return;
     await importLocalMemoryCard(remoteEnvelope.memoryCode);
-    platform?.saveSync?.acknowledgeCloudOwner?.();
+    platform?.saveSync?.acknowledgeCloudOwner?.(remoteOwnerRef.current);
     platform?.saveSync?.setConflict?.(null);
     await refresh();
   }, [platform, refresh]);
 
   const handleKeepLocalCloudSave = useCallback(async (localEnvelope) => {
     if (localEnvelope && platform?.saveSync) {
-      platform.saveSync.acknowledgeCloudOwner?.();
-      await platform.saveSync.push(localEnvelope, "manual");
+      const result = await platform.saveSync.push(localEnvelope, "manual");
+      if (result.status !== "ok") throw new Error(t("暂时无法完成云同步，请稍后再试。"));
       platform.saveSync.setConflict?.(null);
     }
-  }, [platform]);
+  }, [platform, t]);
 
   const handleStartFreshForNewAccount = useCallback(async () => {
     await api("auth/guest", { method: "POST", body: { acceptFreshCard: true } });
@@ -1803,15 +1821,18 @@ function Game({ fromTitle }) {
 
   const handleClaimPlatformOffer = useCallback(async (offer) => {
     if (!platform || !offer) return null;
+    const current = platform.entitlements?.getState(offer.id);
+    if (!current?.canClaim) throw new Error(t("请先刷新福利资格。"));
+    const active = current.offer;
     const res = await claimPlatformOffer({
-      namespace: offer.namespace || platform.extensionNamespace,
-      offerId: offer.id,
-      rewards: offer.rewards,
-      repeatable: offer.repeatable || "once",
+      namespace: active.namespace || platform.extensionNamespace,
+      offerId: active.id,
+      rewards: active.rewards,
+      repeatable: active.repeatable || "once",
     });
     if (res?.session) acceptSession(res.session);
     return res;
-  }, [acceptSession, platform]);
+  }, [acceptSession, platform, t]);
 
   const handleOpenPlatformVoucher = useCallback(async (packId) => {
     if (!platform || !session?.user?.id) return;
@@ -2159,7 +2180,7 @@ function Game({ fromTitle }) {
     if (mapUnlocked) {
       items.splice(2, 0, ["map", { title: "地图", art: "map" }]);
     }
-    if (session?.user?.isAdmin) {
+    if (standaloneTools && session?.user?.isAdmin) {
       items.push(["admin", { title: "管理看板", icon: BarChart3 }]);
     }
     return items;
@@ -2568,14 +2589,14 @@ function Game({ fromTitle }) {
             <OpeningLedger stereoUnlocked={stereoUnlocked} history={history} byId={byId} onInspect={showDetail} />
           )}
 
-          {init === "ready" && page === "admin" && (
+          {standaloneTools && init === "ready" && page === "admin" && (
             <AdminDashboard
               session={session}
               onOpenAuth={() => setModal({ type: "auth" })}
             />
           )}
 
-          {init === "ready" && page === "recover" && (
+          {standaloneTools && init === "ready" && page === "recover" && (
             <RecoveryPage
               session={session}
               collection={collection}
@@ -2621,7 +2642,7 @@ function Game({ fromTitle }) {
             <nav className="gi-site-links" aria-label={t("帮助")}>
               <a href="#help" onClick={() => playClick()}>{t("帮助与公告")}</a>
               <a href="#card-adjustments" onClick={() => playClick()}>{t("卡牌调整")}</a>
-              <a href="#recover" onClick={() => playClick()}>{t("兑换码")}</a>
+              {standaloneTools && <a href="#recover" onClick={() => playClick()}>{t("兑换码")}</a>}
             </nav>
           )}
         </main>
@@ -2637,7 +2658,7 @@ function Game({ fromTitle }) {
             inspecting={Boolean(detail)}
             focus={page === "album" ? "collection" : "battle"}
             onSaveDeck={saveBookDeck}
-            onRenamePreset={renamePreset}
+            onRenamePreset={capabilities.allowFreeText ? renamePreset : undefined}
             onBindCushion={bindCushion}
             onTriggerGmToy={triggerGmToy}
             onUpdateCardAffix={updateCardAffix}
@@ -3225,6 +3246,7 @@ const FrameDebug = React.lazy(() => import("./components/FrameDebug"));
 const DuelDebug = React.lazy(() => import("./components/DuelDebug"));
 
 function debugRouteKind() {
+  if (!standaloneTools) return null;
   const route = (window.location.hash.slice(1) || window.location.pathname).replace(/^\/+|\/+$/g, "");
   if (route === "admin/debug" || route === "debug") return "frame";
   if (route === "admin/duel" || route === "duel-debug") return "duel";

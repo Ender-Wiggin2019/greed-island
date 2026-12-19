@@ -80,6 +80,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
   const chargeResults = new Map<number, ToyChargeUnlockResp>();
   let lastChargeBaselinePrice: number | null = null;
   let pendingCheckoutPrice: number | null = null;
+  let pendingVideo: OfferDefinition | null = null;
   let lastRefreshAt = 0;
   let videoActionAuthError: "unauthenticated" | "unavailable" | null = null;
 
@@ -308,6 +309,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
 
     if (bvids.size > 0 && options.isSupported("getVideoUserActions")) {
       videoActionAuthError = null;
+      for (const bvid of bvids) videoActions.delete(bvid);
       tasks.push(
         sdk.getVideoUserActions({ videos: [...bvids].map((bvid) => ({ bvid })) })
           .then((res) => {
@@ -377,14 +379,19 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
     });
   }
 
-  // When returning from a multi-tier charge panel whose minPrice differed from SDK's last baseline,
-  // re-check ONLY that single pending price once on visibilitychange (never polling!).
+  // Returning from a video or charge panel refreshes only the clicked offer.
+  // A native charge callback clears the pending price before this fallback.
   let onVisResume: (() => void) | null = null;
   if (typeof document !== "undefined" && sdk) {
     onVisResume = () => {
       if (document.visibilityState !== "visible") return;
+      if (pendingVideo) {
+        const offer = pendingVideo;
+        pendingVideo = null;
+        void querySignals([offer]);
+      }
       const pending = pendingCheckoutPrice;
-      if (pending == null || pending === lastChargeBaselinePrice) return;
+      if (pending == null) return;
       if (!options.isSupported("getChargeUnlock")) return;
       pendingCheckoutPrice = null;
       sdk.getChargeUnlock({ minPrice: pending })
@@ -400,6 +407,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
         });
     };
     document.addEventListener("visibilitychange", onVisResume);
+    window.addEventListener("focus", onVisResume);
   }
 
   rebuild();
@@ -436,27 +444,37 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       const action = offer.ctaAction;
       if (action.type === "bili_charge_panel") {
         if (!sdk || !options.isSupported("openChargePanel")) {
+          if (action.authorMid && options.navigate && options.isSupported("navigate")) {
+            pendingCheckoutPrice = action.minPriceFen;
+            return options.navigate({ type: "space", id: action.authorMid })
+              .then(() => ({ launched: true }))
+              .catch(() => {
+                pendingCheckoutPrice = null;
+                return { launched: false, error: "当前环境无法打开 UP 主主页" };
+              });
+          }
           return Promise.resolve({ launched: false, error: "当前环境（如预览态）暂不支持拉起充电面板" });
         }
         const minPrice = assertValidMinPriceFen(action.minPriceFen);
         pendingCheckoutPrice = minPrice;
         return sdk.openChargePanel({ minPrice })
           .then(() => ({ launched: true }))
-          .catch((err: unknown) => ({
-            launched: false,
-            error: err instanceof Error ? err.message : "无法打开充电面板",
-          }));
+          .catch(() => {
+            pendingCheckoutPrice = null;
+            return { launched: false, error: "暂时无法打开充电面板，请在哔哩哔哩 App 内重试。" };
+          });
       }
       if (action.type === "navigate") {
         if (!options.navigate) {
           return Promise.resolve({ launched: false, error: "当前环境暂不支持跳转" });
         }
+        if (action.target.type === "video") pendingVideo = offer;
         return options.navigate(action.target)
           .then(() => ({ launched: true }))
-          .catch((err: unknown) => ({
-            launched: false,
-            error: err instanceof Error ? err.message : "页面跳转失败",
-          }));
+          .catch(() => {
+            pendingVideo = null;
+            return { launched: false, error: "请在哔哩哔哩内打开视频，完成后回来刷新资格。" };
+          });
       }
       if (action.type === "refresh") {
         return this.refresh(offerId).then(() => ({ launched: true }));
@@ -479,6 +497,7 @@ export function createBilibiliEntitlementService(options: BilibiliEntitlementsOp
       offChargeChange = null;
       if (typeof document !== "undefined" && onVisResume) {
         document.removeEventListener("visibilitychange", onVisResume);
+        window.removeEventListener("focus", onVisResume);
         onVisResume = null;
       }
     },

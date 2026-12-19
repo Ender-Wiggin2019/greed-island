@@ -283,7 +283,7 @@ export default function EventProgressBar({
     : t("岛屿旅途");
   let title = safe.waitingSince != null
     ? t("满 {mins} 分钟，收获秘宝可补满", { mins: ECONOMY.journeyCatchUpMinutes })
-    : t("付费拆包、照料秘宝可推进旅途");
+    : t("用金币拆包、照料秘宝可推进旅途");
   let cta = "";
   let isleKind = safe.lockedNextType || "any";
 

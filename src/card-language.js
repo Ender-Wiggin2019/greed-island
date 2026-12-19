@@ -1,4 +1,4 @@
-import translations from "../data/card-locales.json";
+import translations from "../data/card-locales.json" with { type: "json" };
 import { detectPathLanguage, readSavedLanguage, resolveInitialLanguage } from "../shared/i18n/locale.js";
 
 export const cardLanguages = [

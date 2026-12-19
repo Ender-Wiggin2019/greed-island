@@ -210,6 +210,7 @@ export function createWebPlatform(options: CreateWebPlatformOptions = {}): Platf
     creatorPerks: Boolean(options.offers?.some((o) => o.enabled !== false)),
     aiChat: false,
     inAppNavigate: false,
+    allowFreeText: true,
     allowExternalLinks: options.allowExternalLinks ?? true,
     allowServerModeSwitch: options.allowServerModeSwitch ?? true,
     allowEditionSwitch: options.allowEditionSwitch ?? true,

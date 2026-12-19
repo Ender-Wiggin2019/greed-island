@@ -134,6 +134,7 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
       aiChat: isSupported("llmChat"),
       inAppNavigate: isSupported("navigate"),
       // Strict Bilibili Toy compliance flags
+      allowFreeText: false,
       allowExternalLinks: false,
       allowServerModeSwitch: false,
       allowEditionSwitch: false,

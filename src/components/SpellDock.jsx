@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import Dialog from "./Dialog";
+import CardSearchField from "./CardSearchField";
 import { Coins } from "./Coin";
 import { CoinText } from "./CoinText";
 import { SubAffixRow } from "./SubAffixUI.tsx";
@@ -256,8 +257,8 @@ function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChang
         {candidates.length > 8 && (
           <label className="sd-search">
             <Search size={15} aria-hidden="true" />
-            <input
-              type="search"
+            <CardSearchField
+              entries={candidates.map(({ card, have }) => ({ card, discovered: have }))}
               value={query}
               placeholder={t("卡名或编号")}
               onChange={(e) => setQuery(e.target.value)}

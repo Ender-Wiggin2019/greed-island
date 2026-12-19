@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ChevronUp, Search, X } from "lucide-react";
 import CardFace from "./CardFace";
+import CardSearchField from "./CardSearchField";
 import { Coin } from "./Coin";
 import { GuideHint, GuideToast, guideClass } from "./GuideSpotlight";
 import SeverBoard from "./SeverBoard";
@@ -1775,8 +1776,8 @@ export default function BookStage({
   const searchInput = (
     <label className={"gb-search" + (searchOpen || filters.query ? " is-open" : "")}>
       <Search size={15} aria-hidden="true" />
-      <input
-        type="search"
+      <CardSearchField
+        entries={entries.filter((entry) => filters.tab === "all" ? entry.card.type !== "gm" : entry.card.type === filters.tab)}
         value={filters.query}
         onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
         onFocus={() => setSearchOpen(true)}

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import CardSearchField from "./CardSearchField";
 import {
   BookOpen,
   Crown,
@@ -606,6 +607,13 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
   const toastTimerRef = useRef(0);
   const stereoIds = useMemo(() => normalizeStereoUnlocked(stereoUnlocked), [stereoUnlocked]);
 
+  const searchEntries = useMemo(() => cards
+    .filter((card) => card.type !== "gm" && (type === "all" || type === card.type))
+    .map((card) => ({
+      card,
+      discovered: owned.get(card.id + "-normal") > 0 || owned.get(card.id + "-alt") > 0 || stereoIds.has(String(card.id)),
+    })), [cards, owned, stereoIds, type]);
+
   useEffect(() => () => clearTimeout(toastTimerRef.current), []);
 
   const showLockedHint = useCallback((entry) => {
@@ -725,7 +733,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
           <div className="book-toolbar">
             <label className="search book-search">
               <Search size={15} />
-              <input value={q} type="search" placeholder={t("搜索已发掘卡名或编号…")} onChange={(e) => setQ(e.target.value)} />
+              <CardSearchField entries={searchEntries} value={q} placeholder={t("搜索已发掘卡名或编号…")} onChange={(e) => setQ(e.target.value)} />
             </label>
           </div>
           <div className="book-rank-bar">
@@ -745,7 +753,7 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
                 <label className="bfs-label" htmlFor="book-modal-q">{t("关键词 / 编号")}</label>
                 <div className="search bfs-search">
                   <Search size={15} />
-                  <input id="book-modal-q" value={q} type="search" placeholder={t("搜索已发掘卡名或编号…")} onChange={(e) => setQ(e.target.value)} />
+                  <CardSearchField entries={searchEntries} id="book-modal-q" value={q} placeholder={t("搜索已发掘卡名或编号…")} onChange={(e) => setQ(e.target.value)} />
                   {q && (
                     <button type="button" className="bfs-clear-input" aria-label={t("清空关键词")} onClick={() => setQ("")}>
                       <X size={14} />

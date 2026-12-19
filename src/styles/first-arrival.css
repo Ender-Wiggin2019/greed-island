@@ -84,6 +84,7 @@
 .gi-arrival legend, .gi-arrival label[for] { font:400 6cqi/1.5 var(--font-display); padding:0; }
 .gi-arrival-portraits { display:flex; gap:4.6cqi 2.3cqi; flex-wrap:wrap; justify-content:center; margin:4.5cqi -1cqi 7cqi; }
 .gi-arrival-portraits label { position:relative; width:20.5cqi; cursor:pointer; }
+.gi-arrival-portraits .gi-assigned-portrait { width:31cqi; rotate:-4deg; outline:3px solid var(--sun); }
 .gi-arrival-portraits img {
   width:100%; aspect-ratio:1; border:3px solid var(--ink-900); border-radius:3.5cqi; box-shadow:var(--pop-1);
 }

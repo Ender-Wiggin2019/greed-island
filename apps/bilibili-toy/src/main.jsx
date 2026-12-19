@@ -17,6 +17,7 @@ import { sha256Hex } from "@gi/core/crypto";
 import { createLocalBackend } from "@gi/backend-local";
 import { mountGreedIslandApp } from "@gi/game-ui";
 import { createBilibiliOffers, DEFAULT_PROMO_BVID } from "./offers.ts";
+import "./toy.css";
 
 /* global __GI_ASSET_HASHES__, __GI_TOY_ASSET_MODE__, __GI_TOY_CDN_URL__, __GI_TOY_CDN_PREFIXES__ */
 
@@ -40,7 +41,6 @@ async function bootstrapBilibiliToy() {
     hasSourceMaster: false,
   });
 
-  const offers = createBilibiliOffers();
   const sharedStorageId = import.meta.env.VITE_BILI_SHARED_STORAGE_ID || "";
 
   // In Vite DEV outside real Bilibili App/Web host, attach in-memory MockToySdk + ToyDevSimulator.
@@ -62,6 +62,7 @@ async function bootstrapBilibiliToy() {
     devOverlay = mockMod.ToyDevSimulator;
   }
 
+  const offers = createBilibiliOffers();
   const platform = createBilibiliPlatform({
     sdk,
     assets,
@@ -86,7 +87,7 @@ async function bootstrapBilibiliToy() {
   const overlayNode = devOverlay && mockController
     ? React.createElement(devOverlay, {
         controller: mockController,
-        defaultBvid: DEFAULT_PROMO_BVID,
+        defaultBvid: DEFAULT_PROMO_BVID || undefined,
         onRefreshEntitlements: () => {
           void platform.entitlements.refresh();
         },

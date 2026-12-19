@@ -351,9 +351,9 @@ registerDict({
     ja: "{mins}分経過で秘宝収穫時に満タン補充",
     en: "After {mins}m, harvesting vaults fills the gauge",
   },
-  "付费拆包、照料秘宝可推进旅途": {
-    ja: "有料パック開封や秘宝の世話で旅路が進行",
-    en: "Open paid packs or tend relics to advance",
+  "用金币拆包、照料秘宝可推进旅途": {
+    ja: "コインでのパック開封や秘宝の世話で旅路が進行",
+    en: "Open packs with coins or tend relics to advance",
   },
   "对决进行中": { ja: "対決進行中", en: "Duel in Progress" },
   "奇遇进行中": { ja: "イベント進行中", en: "Event in Progress" },

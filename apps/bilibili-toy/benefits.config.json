@@ -1,0 +1,26 @@
+{
+  "triple": {
+    "enabled": true,
+    "bvid": "BV1CbCXzLEKF",
+    "title": "三连见面礼",
+    "subtitle": "为宣传视频点赞、投币并收藏",
+    "actionLabel": "前往视频",
+    "packId": "pure_slot",
+    "packName": "指定包",
+    "count": 3,
+    "art": "/art/shop-v3/pure_slot-384.webp"
+  },
+  "charge": {
+    "enabled": true,
+    "minPriceFen": 600,
+    "authorMid": "12411973",
+    "title": "充电支援礼",
+    "subtitle": "包月充电满 {yuan} 元即可领取",
+    "actionLabel": "查看充电",
+    "packId": "stereo_art",
+    "packName": "立体全幅包",
+    "count": 1,
+    "repeatable": "once",
+    "art": "/art/shop-v3/stereo_art-384.webp"
+  }
+}

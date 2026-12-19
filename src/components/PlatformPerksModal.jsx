@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Bot, Check, Gift, PackageOpen, RefreshCw, Send, Sparkles, Trophy, Zap } from "lucide-react";
+import { Bot, Check, ChevronRight, Gift, PackageOpen, Play, RefreshCw, Send, Sparkles, Trophy, Zap } from "lucide-react";
 import { useCapabilities, useEntitlementStates, usePlatform } from "@gi/runtime-contract/react";
 import Dialog from "./Dialog";
 import { series } from "../game";
@@ -138,7 +138,7 @@ export default function PlatformPerksModal({
     setFeedback("");
     try {
       await platform.entitlements.refresh();
-      setFeedback(t("已重新检测资格状态"));
+      setFeedback("");
     } finally {
       setRefreshing(false);
     }
@@ -191,6 +191,7 @@ export default function PlatformPerksModal({
   }
 
   async function handleSendAi(promptOverride = null) {
+    if (!capabilities.allowFreeText && !AI_QUICK_PROMPTS.includes(promptOverride)) return;
     const text = String(promptOverride ?? aiInput).trim();
     if (!text || aiSending || !platform?.ai) return;
     playClick();
@@ -236,7 +237,7 @@ export default function PlatformPerksModal({
           ? t("猎人协会 · 全服排行榜")
           : tab === "ai"
             ? t("玛莎多拉 · AI 店长顾问")
-            : t("玛莎多拉支援福利")
+            : t("登岛福利")
       }
       wide
       className="gi-perks-dialog"
@@ -254,7 +255,7 @@ export default function PlatformPerksModal({
                 onClick={() => { playClick(); setTab("perks"); }}
               >
                 <Gift size={15} />
-                <span>{t("支援福利")}</span>
+                <span>{t("福利")}</span>
               </button>
             )}
             {showRankTab && (
@@ -286,115 +287,62 @@ export default function PlatformPerksModal({
 
         {tab === "perks" && (
           <div className="gi-perks-body">
+            <div className="gi-perks-list">
+              {offerStates.map((state) => {
+                const { offer, status, detail, remainingVouchers, canClaim } = state;
+                const charge = offer.category === "charge";
+                const available = Object.entries(remainingVouchers ?? {}).find(([, n]) => n > 0);
+                const finished = status === "claimed" && !available;
+                const loading = Boolean(busyId) || status === "checking";
+                const action = available
+                  ? t("拆开赠包（余{n}）", { n: available[1] })
+                  : canClaim ? t("立即领取") : finished ? t("已领取") : offer.ctaLabel;
+                const activate = () => {
+                  if (available) return handleOpenVoucher(available[0]);
+                  if (canClaim) return handleClaim(state);
+                  if (!finished) handleAction(offer.id);
+                };
+                return (
+                  <button key={offer.id} type="button" data-offer={offer.id}
+                    className={"gi-gift-banner" + (charge ? " is-charge" : "")}
+                    disabled={loading || finished} onClick={activate}
+                    aria-label={offer.title + " · " + action}>
+                    <span className="gi-gift-art" aria-hidden="true">
+                      {offer.bannerArt && !charge && <img src={offer.bannerArt} alt="" />}
+                      {offer.bannerArt && !charge && <img src={offer.bannerArt} alt="" />}
+                      {offer.bannerArt && <img src={offer.bannerArt} alt="" />}
+                      <Sparkles strokeWidth={2.6} />
+                    </span>
+                    <span className="gi-gift-copy">
+                      <span className="gi-gift-title">
+                        {charge ? <Zap size={15} fill="currentColor" /> : <Play size={13} fill="currentColor" />}
+                        {offer.title}
+                      </span>
+                      <strong>{offer.rewards.map(formatRewardLine).join(" + ")}</strong>
+                      <span className="gi-gift-desc">{offer.subtitle}</span>
+                      <span className="gi-gift-cta">
+                        {available ? <PackageOpen size={15} /> : canClaim ? <Gift size={15} /> : null}
+                        {loading ? t("请稍候…") : action}
+                        {finished ? <Check size={15} /> : <ChevronRight size={15} strokeWidth={3} />}
+                      </span>
+                    </span>
+                    <span className="gi-gift-status">
+                      {available ? t("已入袋，可直接拆开") : canClaim ? t("已达成，点击领取") :
+                        status === "unavailable" ? t("请在哔哩哔哩内查看资格") : detail}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
             <div className="gi-perks-toolbar">
-              <p className="gi-perks-lead">
-                {t("完成互动或充电支持 UP 主即可领取额外赠包，所有赠包均可无视阶段门槛立即拆封。")}
-              </p>
-              <button
-                type="button"
-                className="secondary gi-perks-refresh"
-                disabled={refreshing}
-                onClick={handleRefresh}
-              >
+              <p className="gi-perks-lead">{t("返回后自动检查，未更新时可手动刷新。")}</p>
+              <button type="button" className="secondary gi-perks-refresh"
+                disabled={refreshing || Boolean(busyId)} onClick={handleRefresh}>
                 <RefreshCw size={14} className={refreshing ? "is-spin" : ""} />
                 <span>{refreshing ? t("检测中…") : t("刷新资格")}</span>
               </button>
             </div>
-
-            {feedback && (
-              <p className="gi-perks-feedback" role="status">
-                {feedback}
-              </p>
-            )}
-
-            <div className="gi-perks-list">
-              {offerStates.map((st) => {
-                const { offer, status, detail, remainingVouchers } = st;
-                const voucherEntries = Object.entries(remainingVouchers || {}).filter(([, n]) => n > 0);
-                const isCharge = offer.category === "charge";
-                return (
-                  <article
-                    key={offer.id}
-                    className={"gi-perk-card is-" + status + (isCharge ? " is-charge" : "")}
-                  >
-                    <div className="gi-perk-head">
-                      <div className="gi-perk-title-wrap">
-                        <span className="gi-perk-icon" aria-hidden="true">
-                          {isCharge ? <Zap size={16} /> : <Sparkles size={16} />}
-                        </span>
-                        <div>
-                          <h3>{offer.title}</h3>
-                          <p>{offer.subtitle}</p>
-                        </div>
-                      </div>
-                      {offer.badge && <span className="gi-perk-badge">{offer.badge}</span>}
-                    </div>
-
-                    <div className="gi-perk-rewards">
-                      {offer.rewards.map((reward, idx) => (
-                        <span key={idx} className="gi-perk-reward-pill">
-                          <Gift size={13} />
-                          <span>{formatRewardLine(reward)}</span>
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="gi-perk-footer">
-                      <span className={"gi-perk-status is-" + status}>
-                        {status === "claimed" && <Check size={13} />}
-                        {detail || (status === "eligible" ? t("已达成条件，可立即领取") : t("等待达成"))}
-                      </span>
-
-                      <div className="gi-perk-actions">
-                        {voucherEntries.map(([packId, count]) => (
-                          <button
-                            key={packId}
-                            type="button"
-                            className="gold-btn gi-perk-btn"
-                            disabled={Boolean(busyId)}
-                            onClick={() => handleOpenVoucher(packId)}
-                          >
-                            <PackageOpen size={14} />
-                            <span>
-                              {busyId === `open:${packId}`
-                                ? t("准备拆包…")
-                                : t("拆开{pack} (剩{n})", {
-                                    pack: series[packId]?.title || packId,
-                                    n: count,
-                                  })}
-                            </span>
-                          </button>
-                        ))}
-
-                        {st.canClaim && (
-                          <button
-                            type="button"
-                            className="gold-btn gi-perk-btn"
-                            disabled={Boolean(busyId)}
-                            onClick={() => handleClaim(st)}
-                          >
-                            <Gift size={14} />
-                            <span>{busyId === offer.id ? t("领取中…") : (offer.claimLabel || t("立即领取"))}</span>
-                          </button>
-                        )}
-
-                        {st.canTriggerCta && (
-                          <button
-                            type="button"
-                            className={isCharge ? "gold-btn gi-perk-btn" : "secondary gi-perk-btn"}
-                            disabled={Boolean(busyId)}
-                            onClick={() => handleAction(offer.id)}
-                          >
-                            {isCharge ? <Zap size={14} /> : <Sparkles size={14} />}
-                            <span>{offer.ctaLabel}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+            {feedback && <p className="gi-perks-feedback" role="status">{feedback}</p>}
           </div>
         )}
 
@@ -498,7 +446,7 @@ export default function PlatformPerksModal({
 
             {aiError && <p className="gi-perks-feedback" role="alert">{aiError}</p>}
 
-            <form
+            {capabilities.allowFreeText && <form
               className="gi-ai-form"
               onSubmit={(e) => {
                 e.preventDefault();
@@ -517,7 +465,7 @@ export default function PlatformPerksModal({
                 <Send size={14} />
                 <span>{t("发送")}</span>
               </button>
-            </form>
+            </form>}
           </div>
         )}
       </div>

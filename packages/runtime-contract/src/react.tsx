@@ -93,6 +93,7 @@ const DEFAULT_WEB_CAPABILITIES: CapabilitiesSnapshot = Object.freeze({
   creatorPerks: false,
   aiChat: false,
   inAppNavigate: false,
+  allowFreeText: true,
   allowExternalLinks: true,
   allowServerModeSwitch: true,
   allowEditionSwitch: true,

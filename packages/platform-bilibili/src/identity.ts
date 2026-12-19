@@ -33,7 +33,8 @@ export function createBilibiliIdentityAdapter(options: {
 
   return {
     async requestProfile() {
-      if (cachedProfile) return cachedProfile;
+      // A player can switch Bilibili accounts while the WebView is hidden.
+      cachedProfile = null;
       if (!sdk || !isSupported("getUserProfile")) return null;
       const res = await sdk.getUserProfile();
       cachedProfile = {
@@ -67,7 +68,7 @@ export function createBilibiliIdentityAdapter(options: {
         return { passed: false, status: "rejected", message: "输入内容过长" };
       }
       if (!sdk || !isSupported("checkInputSafety")) {
-        return { passed: true, status: "ok" };
+        return { passed: false, status: "unsupported", message: "当前环境不支持云端内容检测" };
       }
       const safeScene = SCENE_RE.test(scene) ? scene : "input";
       try {
