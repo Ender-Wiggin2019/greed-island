@@ -1,103 +1,45 @@
-# Bilibili Toy 完整发布指南（贪婪之岛 Book! 2.0）
+# 贪婪之岛 Book! 2.0 · Bilibili Toy 投稿核对表
 
-本文档对应多端架构下的 Bilibili Toy 独立分发包（`apps/bilibili-toy`），已完成 **零外链静态打包、50 MB 包体压缩、safeArea 全屏安全区、云存档 + 3 槽位 + 跨 Toy 共享存档、一键三连/包月充电可配置福利、5 维度排行榜、AI 店长、二维码海报与原生相册分享**。上线前你只需替换视频 BV 号（和充电档位）重新打包上传即可。
+本地打包和模拟环境检查已完成。尚未向 B 站上传、送审或发起真实扣款。提交前先核对账号权限、充电档位和素材授权，再用 B 站测试链接验收。
 
----
+## 投稿文件
 
-## 1. 一键上传素材清单（`dist/bilibili-toy/upload-ready/`）
+从仓库根目录运行 `npm run check:toy`。在 `dist/bilibili-toy/submit/` 取以下三个文件，分别填入发布表单。完整备选素材和交接说明保存在 `dist/bilibili-toy/upload-ready/`，不要把该目录整体压缩上传。
 
-执行 `npm run check:toy` 后，所有待上传文件会自动汇总在 `dist/bilibili-toy/upload-ready/` 目录：
-
-| 后台上传栏位 | 推荐文件 | 规格实测 | 备注 |
-|---|---|---|---|
-| **上传文件（.ZIP）** | `greed-island-bilibili-toy.zip` | **约 38.81 MiB**（≤ 50 MB 默认上限，免申大包体）<br>约 1,322 文件（≤ 2,000 推荐 / 10,000 硬上限） | 全 170 张卡面 + 全 110 张立体全幅卡 100% 离线打包，0 外域依赖 |
-| **封面（4:3，建议 1200×900）** | `cover-1200x900.jpg`（或无损 `cover-1200x900.png`） | **1200 × 900 px**（精确 4:3，381 KB） | 含全幅包 + 经典/异画卡 + 风险骰子实机画面，无外链/群号 |
-| **备用封面（4:3）** | `cover-alt-elena-1200x900.jpg` | **1200 × 900 px**（精确 4:3，379 KB） | 爱莲娜 + 风险骰子 + 全幅包，「手机、电脑都能玩」 |
-| **Toy 主图标** | `icon-500x500.png` | **500 × 500 px**（PNG，1:1） | 集卡书徽记配靛紫书布与烫金护角 |
-| **集卡书徽记备用背景** | `icon-alt-foil-500x500.png`<br>`icon-alt-pop-500x500.png` | **500 × 500 px**（PNG，1:1） | 幻彩卡膜、暖色网点 |
-| **罗盘备用图标** | `icon-alt-summit-500x500.png`<br>`icon-alt-northstar-500x500.png`<br>`icon-alt-breaker-500x500.png` | **500 × 500 px**（PNG，1:1） | 山海、星芒、潮汐 |
-| **原画备用图标** | `icon-alt-album-500x500.png`<br>`icon-alt-grove-500x500.png`<br>`icon-alt-reef-500x500.png` | **500 × 500 px**（PNG，1:1） | 集卡册、林间水潭、珊瑚浅海 |
-| **同徽记备用背景** | `icon-alt-sky-500x500.png`<br>`icon-alt-night-500x500.png`<br>`icon-alt-sunset-500x500.png` | **500 × 500 px**（PNG，1:1） | 海岛晴空、深蓝金边卡背、海岛落日 |
-| **其他备用图标** | `icon-alt-elena-500x500.png`<br>`icon-alt-pack-500x500.png` | **500 × 500 px**（PNG，1:1） | 爱莲娜头像、撕开封条的全幅包。任选一张即可替换主图标 |
-
----
-
-## 2. 发布前必填配置（仅 2 个环境变量，改完重打即可）
-
-所有福利奖励、视频 BV 号、充电门槛均集中在 [`apps/bilibili-toy/src/offers.ts`](./src/offers.ts)（纯声明式配置，随时可调，无需改 UI 或规则代码）：
-
-- **一键三连（免费福利）**：默认点赞 + 投币 + 收藏宣传视频 → 领取 **3 × 指定包（`pure_slot`）**
-- **包月充电（付费支援）**：默认 **6 元档（`600` 分）** → 领取 **1 × 立体全幅动画包（`stereo_art`）**（新玩家也可跳过前期门槛直接手撕拆封）
-
-发布正式版前，把 `VITE_BILI_PROMO_BVID` 替换为你发布在 B 站的真实宣传视频 BV 号：
-
-```bash
-# 基础正式打包（6 元充电档 + 你的宣传视频 BV 号）
-VITE_BILI_PROMO_BVID=BV1你的真实视频号 \
-VITE_BILI_CHARGE_MIN_PRICE_FEN=600 \
-npm run check:toy
-```
-
-> **注意单位**：`VITE_BILI_CHARGE_MIN_PRICE_FEN` 单位为**分**（6 元 = `600`，12 元 = `1200`，18 元 = `1800`）。代码内有 fail-fast 校验，传入小数或过小值会立即报错。
-
-### 可选进阶配置
-
-| 环境变量 | 说明 | 是否必填 |
+| 栏位 | 文件 | 本次检查 |
 |---|---|---|
-| `VITE_BILI_PROMO_BVID` | 一键三连检测的目标视频 BV 号（必须是当前 Toy 作者本人投稿或联合投稿视频） | **正式发布必填** |
-| `VITE_BILI_CHARGE_MIN_PRICE_FEN` | 包月充电解锁门槛（单位：分，默认 `600` = 6 元） | 可选（默认 `600`） |
-| `VITE_BILI_SHARED_STORAGE_ID` | 在 B 站创作中心「共享存档」创建的 `st_...` 存档 ID；填后自动启用跨 Toy 共享存档同步 UI | 可选 |
-| `GI_TOY_PROFILE=cdn` + `GI_TOY_CDN_URL=https://...` | 若后续想进一步把包体压到 ~20 MB，可开启 CDN 瘦身档（需在 B 站后台「外部服务访问」申报精确域名） | 可选（默认 `compact` 全离线已 < 40 MB） |
+| 作品 | `greed-island-bilibili-toy.zip` | 约 38.62 MiB，1,322 个文件，根目录含 705 字节的 `index.html` |
+| 封面 | `cover-1200x900.jpg` | 1200 × 900，4:3，390,318 字节 |
+| 图标 | `icon-500x500.png` | 第三款暖色漫画网点，500 × 500，460,250 字节 |
 
-> 如需修改赠送卡包种类、数量或把充电改成 `monthly`（按自然月重复领），直接编辑 [`apps/bilibili-toy/src/offers.ts`](./src/offers.ts)。
+建议选择游戏分类、深色展示主题。确认页面地址和可见范围后再发布。封面和图标各自独立上传。游戏使用预设美术和卡牌，没有开放自由绘制。
 
----
+## 两个福利横幅
 
-## 3. B 站 Toy 发布台推荐填写项
+修改 [benefits.config.json](./benefits.config.json) 后重新执行 `npm run check:toy`。配置在构建时写入游戏，改动本地 JSON 不会改变线上版本。不要在配置中写密钥。
 
-1. **Toy 名称**：`贪婪之岛：Book! 集卡冒险`（或 `全职猎人：贪婪之岛 2.0`）
-2. **上传文件**：选择 `dist/bilibili-toy/upload-ready/greed-island-bilibili-toy.zip`
-3. **封面 & 图标**：上传 `cover-1200x900.jpg` 与 `icon-500x500.png`
-4. **展示主题**：勾选 **深色**（与马萨多拉暗夜紫金配色一致）
-5. **安全区适配**：已通过 `toy.getContainerState()` + `toy.onContainerChange()` 实时绑定 CSS 变量 `--gi-safe-top/right/bottom/left`，自动避开左上角「+关注」、右上角胶囊与底部互动条。
-6. **AI 店长功能（可选）**：
-   - 如需开启内置「AI 店长 · 玛萨多拉卡店掌柜」多轮对话，在 B 站发布后台 **「AI 接口」** 填入你的模型 API Key、配置单人每分钟限额 & 每日总限额并为本 Toy 开启开关即可。
-   - 若暂不开启，前端会自动识别 `no_credential` 并展示友好提示，不影响其余全部玩法。
-7. **外部服务访问**：
-   - 默认 `compact` 打包为 **100% 纯静态离线包**，**无需申请任何外部服务域名白名单**。
+| 配置项 | 当前值和交互 |
+|---|---|
+| `triple` | [《贪婪之岛 2.0》宣传视频](https://www.bilibili.com/video/BV1CbCXzLEKF/)。点击经 `toy.navigate` 打开视频，返回时用 `getVideoUserActions` 核对点赞、投币和收藏。一次领取 3 个指定包 `pure_slot`。 |
+| `charge` | `minPriceFen = 600` 表示包月充电门槛 6 元，沿用原配置，尚未核实实际档位。点击调用 `openChargePanel`。不支持面板但允许导航时，打开 [UP 主空间](https://space.bilibili.com/12411973/)（`authorMid`）。通过 `getChargeUnlock` 和 `onChargeUnlockChange` 查询资格。赠 1 个立体全幅包 `stereo_art`。当前 `repeatable = once`，改为 `monthly` 时按 UTC 自然月记录。 |
 
----
+- 两个横幅均可单独设置 `enabled`，文案使用 `title`、`subtitle`、`actionLabel`，充电说明内的 `{yuan}` 自动替换为金额。卡包由 `packId`、`packName`、`count` 和 `art` 定义。数量为 1 至 99，素材使用项目中的 `/art/shop-v3/*.webp`。
+- 兼容构建变量 `VITE_BILI_PROMO_BVID` 和 `VITE_BILI_CHARGE_MIN_PRICE_FEN`，非空时优先于 JSON。需要跨 Toy 共享存档时另配 `VITE_BILI_SHARED_STORAGE_ID`。
+- 背包与领取逻辑在 [本地游戏接口](../../src/storage/local-game-api.js)。点击「立即领取」先检查平台资格，再调用 `platform/offers/claim`，拆包调用 `platform/vouchers/{packId}/open`。领取记录写进存档的 `bilibili` 扩展，可随开启的云存档同步。重复领取限制作用于该存档。当前版本没有独立服务端的账户级发券或支付校验，不能保证清档、回档、不同设备之间全局唯一。
+- 两项福利都不影响基础游玩。预览、游客或缺少 SDK 能力时不发放未经验证的奖励。可以在福利页手动刷新资格。
 
-## 4. 审核与上线前自检清单
+## 已在本地检查
 
-执行 `npm run check:toy` 会自动通过以下 7 道合规闸门：
+- [x] 架构检查、TypeScript、单测、默认 compact 构建和 `verify:toy`。打包脚本检查 ZIP 与站点逐文件一致、入口大小、图片边长、相对路径、本地后缀清单、常见外链和上传副本。项目文件数预算为 2,000，ZIP 预算为 50 MiB。
+- [x] 依据 [官方内容自检清单](https://github.com/bilibili/toy/blob/main/skills/toy/references/content-checklist.md) 运行 [toy_doctor.py](https://github.com/bilibili/toy/blob/main/skills/toy/scripts/toy_doctor.py)，指定主封面并要求根入口。按 [官方 CLI](https://github.com/bilibili/toy) 的 `--help-json` 核对图标为 PNG 或 JPEG、上限 512 KB 和 1024 像素，入口上限 1 MB，包内位图各边小于 10,000 像素。
+- [x] 解压实际 ZIP 并在 `/toy/<slug>/` 子路径测试游客和模拟 App。验证登记、首包、帮助页、两张横幅、返回重查、领券和刷新防重复。网络检查覆盖这条流程。没有使用真实账号付费。
+- [x] Toy 版使用系统预设昵称或平台昵称，不开放自定义头像和公开自由输入。移除站外联系、第三方分享和兑换码入口。记忆卡保留结构化存档导入。独立 Web 与自建服务版分别构建验证。
 
-- [x] **Gate 1**：根目录存在 `index.html` 且加载官方 `//s1.hdslb.com/bfs/seed/toy/app/sdk/toy-sdk.js`
-- [x] **Gate 2**：全部文件均为 B 站白名单后缀（0 `.map`、0 `.mjs`、0 `.DS_Store`）
-- [x] **Gate 3**：总文件数 ≤ 2,000（实测 ~1,322，远低于 10,000 硬上限）
-- [x] **Gate 4**：零根路径 `/` 引用，全部 JS `./h/` 与 CSS `../h/` 相对资源物理存在
-- [x] **Gate 5**：零外站域名、零埋点、零 Service Worker、零 X.com / Fandom / GitHub 外链残留
-- [x] **Gate 6**：标准 `.zip` 完整性通过 `unzip -tq`，且体积 **≤ 50 MB**（实测约 38.81 MiB）
-- [x] **Gate 7**：封面（`1200×900`）与图标（`500×500`）尺寸合规，上传目录中的主封面 JPG / PNG 和十四张图标与源文件逐字节一致
+## 提交前仍需确认
 
-### 端内真机 / 预览验证建议
+- [ ] 依照 [开发者 FAQ](https://www.bilibili.com/opus/1241171666570051585) 和 [投稿指南](https://www.bilibili.com/toy/publish/guide) 检查发布账号最新的后缀白名单、内容要求及能力权限。确认对作品名称、角色、卡面、图标、音乐和字体等拥有发布与充电福利所需的使用权。
+- [ ] 核实当前投稿账号有权查询所选视频的互动状态，包月充电已开通并有匹配档位。若账号不同，一并调整视频和 `authorMid`。未经核实请先用受限测试链接验收。
+- [ ] 按 [SDK 文档](https://www.bilibili.com/toy/publish/sdk) 用真实 App 和网页检查右上角礼物入口、横竖屏安全区、跳转返回、未达标和已达标账号、领取与开包。用已有资格的测试账号即可，避免为验收产生真实扣款。
+- [ ] 验证真实云存档、换号冲突、手动槽位、排行榜、相册分享、二维码。AI 店长需要发布台配置，按实际需要开启。默认版依赖平台 SDK，若改用外部服务，先确认已授权精确主机名。
 
-上传至发布后台点击「预览」后（注意：预览态中 `getChargeUnlock` / `llmChat` 按官方规范返回 `unsupported`，进入正式发布或白名单测试链接即可完整联调）：
-
-1. 手机竖屏 & 横屏打开：顶部不被胶囊遮挡，底部导航不被互动条遮挡。
-2. 首次进岛起名：测试一键填入 B 站昵称与 `checkInputSafety` 敏感词拦截。
-3. 打开底部/顶部「支援福利」面板：
-   - 点击宣传视频跳转 → 完成一键三连 → 返回点击「刷新并领取」→ 拆封 **3 包指定包**。
-   - 点击「开启 6 元包月充电」→ 完成收银台返回后由 `onChargeUnlockChange` 原地解锁（不刷新页面、不丢当前进度）→ 领取并手撕 **立体全幅动画包**。
-   - 切换「全服榜单」查看 5 个榜位（指定图鉴 / 立体全幅 / 风险骰子连胜 / 卡牌对决 / 成就点）的日/周/月/总榜。
-4. 打开设置 → 记忆卡：测试 **云存档 3 槽位** 保存/读取，以及携带 B 站扩展段的 `GI2` 记忆码导出与跨端导入。
-5. 点击卡牌/图鉴分享海报：确认底部自动合成 B 站官方 Toy 二维码，并可保存相册 / 拉起原生图片分享。
-
----
-
-## 5. 未来平滑迁移自建后端（可选）
-
-若后续希望把云存档或服务端校验迁移至自有服务器 / Cloudflare Workers，无需改写任何前端页面：
-
-- 入口壳已预置：[`apps/self-host/`](../self-host/)（使用 `@gi/backend-server`）
-- B 站身份令牌（`toy.getIdentityToken()`）服务端验签模块已就绪：[`server/bilibili-identity.mjs`](../../server/bilibili-identity.mjs)（支持 ES256 JWKS 本地公钥验签 + `jti` 防重放 + `/x/toy/open/identity/verify` 兜底回源）
+本地检查不能替代平台权限核验、内容审核或真机验证。

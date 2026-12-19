@@ -30,7 +30,7 @@
 
 ### 2.1 图标已重制
 
-- 主图标为集卡书徽记，保留实心圆心、连续圆环与四枚独立三角，背景为靛紫书布与烫金护角。幻彩卡膜和暖色网点版使用同一份徽记。背景绘制位于 `tools/store-book-materials.js`。游戏内卡背、网页图标和桌面图标沿用原稿。
+- 主图标为集卡书徽记，保留实心圆心、连续圆环与四枚独立三角，采用选定的第三款暖色漫画网点背景。幻彩卡膜和靛紫烫金书布版使用同一份徽记。背景绘制位于 `tools/store-book-materials.js`。游戏内卡背、网页图标和桌面图标沿用原稿。
 - 「山海」「星芒」「潮汐」三款罗盘保留为备选，共用靛紫等高线底纹。
 - 原稿位于 `assets/v2/brand/island-marks/`。渲染命令会在 `dist/bilibili-toy/brand-kit/` 另存透明 SVG 和透明 PNG（32、96、180、512、1024 像素），这些文件不进入游戏 ZIP。
 - 上一版集卡册图标取自集卡册封面 `public/art/book/book-cover.webp`，保留四向箭头、山峰、棕榈、海浪和河流的原始构图，裁去书脊与边饰，补上深蓝底和细微纸纹。
@@ -38,9 +38,9 @@
 - 爱莲娜版使用 `public/art/intro/attendant.webp`，将视线和耳机放在画面中心区域。全幅包版使用 `public/art/shop-v3/full_art.webp` 及对应的 `full_art-foil.webp`，以 WebGL 2 分开渲染封条和袋身。
 - 原画均来自本工作树。图标工具以 2000 × 2000 合成，再导出十四张 500 × 500 PNG。封面导出脚本 `generate-store-assets.py` 只处理封面，不会覆盖图标。
 
-日常执行 `npm run check:toy` 即可。构建直接复制 `store-assets/` 的成品，并把两个说明文档一并放入 `dist/bilibili-toy/upload-ready/`。图标和封面在 B 站后台分栏上传，不放入游戏 ZIP。Gate 7 检查十四张图标和两种格式的主封面尺寸，并逐字节比对上传副本。
+日常执行 `npm run check:toy` 即可。构建直接复制 `store-assets/` 的成品，并把两个说明文档一并放入 `dist/bilibili-toy/upload-ready/`。图标和封面在 B 站后台分栏上传，不放入游戏 ZIP。Gate 7 检查十四张图标和三张封面的尺寸、图标体积，并逐字节比对上传副本。
 
-图标渲染入口是 `tools/render-store-icons.mjs`。三款罗盘的等高线背景及集卡册、林间水潭、珊瑚浅海在 `tools/store-island-scenes.js` 中合成，另三款徽记在 `tools/store-island-mark.js` 中绘制，全幅包材质绘制在 `tools/store-pack-gl.js`。只更新十二款徽记时，在渲染命令末尾添加 `--island-only`，可跳过其余两张图标。仅重新渲染时需要 Playwright Core 与 Chromium。下面的命令从仓库根目录运行，工具依赖放在忽略目录下，不改项目依赖。
+图标渲染入口是 `tools/render-store-icons.mjs`。三款罗盘的等高线背景及集卡册、林间水潭、珊瑚浅海在 `tools/store-island-scenes.js` 中合成，另三款徽记在 `tools/store-island-mark.js` 中绘制，全幅包材质绘制在 `tools/store-pack-gl.js`。只更新十二款徽记时，在渲染命令末尾添加 `--island-only`，可跳过其余两张图标。仅重新渲染时需要 Playwright Core、Chromium 和 PATH 中的 FFmpeg。若 PNG 超过 512 KiB，脚本会尝试无损重编码。下面的命令从仓库根目录运行，工具依赖放在忽略目录下，不改项目依赖。
 
 ```bash
 npm install --prefix dist/bilibili-toy/art-tools --no-save --package-lock=false playwright-core@1.59.1
@@ -58,34 +58,28 @@ npm run build:toy && npm run verify:toy
 - 2K 预渲染精装卡面：`/Users/oushuohuang/Documents/贪婪之岛/outputs/greed-island-2.0-mixed/work/faces/`
 - 游戏内高分原生素材：`public/art/shop-v3/`、`public/art/book/`、`public/art/intro/`、`public/art/island/`、`public/art/templates/full-v2.webp`、`public/art/brand/`
 
-### 2.2 正式发布前的环境变量
+### 2.2 福利配置和联调
 
-代码与打包流程已完全就绪，正式上架 B 站前只需填入真实参数重打一次：
-- `VITE_BILI_PROMO_BVID`：宣传视频真实 BV 号（当前默认占位值 `BV1xx411c7mD`，定义在 `apps/bilibili-toy/src/offers.ts`）
-- `VITE_BILI_CHARGE_MIN_PRICE_FEN`：包月充电档位，单位**分**（当前默认 `600` = 6 元；18 元传 `1800`）
-- 可选 `VITE_BILI_SHARED_STORAGE_ID`：在 B 站创作中心「共享存档」创建的 `st_...` ID
-- 可选：在 B 站发布后台「AI 接口」配置 Key 并为本 Toy 开启，以启用内置「AI 店长」
-
-```bash
-cd /Users/oushuohuang/Documents/贪婪之岛/greed-island-bilibili-toy
-VITE_BILI_PROMO_BVID=BV1你的真实视频号 VITE_BILI_CHARGE_MIN_PRICE_FEN=600 npm run check:toy
-```
+- 右上角礼物图标打开「登岛福利」。两个横幅的开关、文案、卡图、奖励、宣传视频和包月充电门槛都在 [benefits.config.json](./benefits.config.json)。改动后运行 `npm run check:toy`。
+- 当前使用 [宣传视频 BV1CbCXzLEKF](https://www.bilibili.com/video/BV1CbCXzLEKF/) 和 UP 主 UID 12411973。充电沿用 600 分门槛。投稿前核实本人视频授权和实际档位。
+- 平台 SDK 检测资格，游戏本地接口发券。当前 Toy 壳锁定本地模式，独立服务端账户级发券没有接入。详见 [投稿核对表](./DEPLOY_CHECKLIST.md)。
+- 直接投稿用 `dist/bilibili-toy/submit/` 的 ZIP、JPG 和主图标。完整备选目录如下。
 
 ---
 
 ## 3. 现有全部物料清单
 
-### 3.1 直接上传目录（`dist/bilibili-toy/upload-ready/`，`dist/` 被 gitignore，可随时由 `npm run build:toy` 重建）
+### 3.1 完整物料目录（`dist/bilibili-toy/upload-ready/`，`dist/` 被 gitignore，可随时由 `npm run build:toy` 重建）
 
 | 文件 | 大小 / 规格 | 状态 | 说明 |
 |---|---|---|---|
-| `greed-island-bilibili-toy.zip` | **38.81 MiB**（≤ 50 MB）、`1,322` 文件 | **已验通可用** | 根目录直出 `index.html`，全 170 卡 + 110 立体全幅卡离线打包 |
+| `greed-island-bilibili-toy.zip` | **38.62 MiB**（≤ 50 MB）、`1,322` 文件 | **本地通过** | 根目录直出 `index.html`，全 170 卡 + 110 立体全幅卡离线打包 |
 | `cover-1200x900.jpg` | `1200 × 900`（4:3，381 KB） | **可用** | 主封面（经典卡牌 + 全幅包 + 手机风险骰子，无外链/群号） |
 | `cover-1200x900.png` | `1200 × 900`（4:3，1.6 MB） | **可用** | 主封面无损 PNG 版 |
 | `cover-alt-elena-1200x900.jpg` | `1200 × 900`（4:3，379 KB） | **可用** | 备用封面（爱莲娜 + 风险骰子 + 手机电脑都能玩） |
-| `icon-500x500.png` | `500 × 500` PNG | **首选** | 集卡书徽记 · 烫金书布 |
+| `icon-500x500.png` | `500 × 500` PNG | **首选** | 集卡书徽记 · 暖色漫画网点（第三款） |
 | `icon-alt-foil-500x500.png` | `500 × 500` PNG | **备选** | 集卡书徽记 · 幻彩卡膜 |
-| `icon-alt-pop-500x500.png` | `500 × 500` PNG | **备选** | 集卡书徽记 · 暖色网点 |
+| `icon-alt-cloth-500x500.png` | `500 × 500` PNG | **备选** | 集卡书徽记 · 烫金书布 |
 | `icon-alt-summit-500x500.png` | `500 × 500` PNG | **备选** | 山海罗盘 |
 | `icon-alt-northstar-500x500.png` | `500 × 500` PNG | **备选** | 星芒罗盘 |
 | `icon-alt-breaker-500x500.png` | `500 × 500` PNG | **备选** | 潮汐罗盘 |
@@ -107,9 +101,9 @@ VITE_BILI_PROMO_BVID=BV1你的真实视频号 VITE_BILI_CHARGE_MIN_PRICE_FEN=600
 
 ---
 
-## 4. 已完成并验收通过的代码架构与功能全览
+## 4. 架构与功能
 
-> 以下部分**全部实现完毕、无未完成 UI 占位、已通过自动化单测 + 浏览器实包解压端到端验收**，原则上无需返工。
+> 以下记录代码实现。SDK 权限、真实账号联调和内容审核状态以投稿核对表为准。
 
 ### 4.1 11 Workspace 多端架构（由 `tools/verify-architecture.mjs` 强制单向分层）
 
@@ -125,18 +119,18 @@ VITE_BILI_PROMO_BVID=BV1你的真实视频号 VITE_BILI_CHARGE_MIN_PRICE_FEN=600
 - `apps/self-host`：自建后端独立分发入口壳（搭配 `server/bilibili-identity.mjs` ES256 JWKS 验签）
 - `apps/web-release`：原有独立 Web/PWA v1+v2 发行版兼容壳
 
-### 4.2 已完整接通的 Bilibili Toy 业务功能
+### 4.2 Bilibili Toy 业务功能
 
-1. **可配置福利与赠券系统**（`apps/bilibili-toy/src/offers.ts` + `src/adventure-actions.js` + `src/storage/local-game-api.js`）
+1. **可配置福利与赠券系统**（`benefits.config.json`、`src/offers.ts` 和本地游戏接口）
    - 一键三连（点赞 + 投币 + 收藏）→ **3 × 指定包（`pure_slot`）**
    - 包月充电（默认 6 元 = `600` 分，支持 `once`/`monthly` 频次配置）→ **1 × 立体全幅动画包（`stereo_art`）**，通过 `onChargeUnlockChange` 付款返回原地解锁不刷页，支持新手跳过卡包阶梯锁直接手撕拆封。
 2. **记忆码 `extensions` 扩展协议**（`src/storage/memory-code-codec.js` / `memory-code.js` / `save-archive.js`）
-   - 写入加密防篡改 `overflowDoc.x`，按平台命名空间（如 `bilibili`）隔离；无扩展时 0 字节开销；未知命名空间跨端往返无损保留；通用进度全端 100% 互通。
+   - 写入加密防篡改 `overflowDoc.x`，按平台命名空间（如 `bilibili`）隔离；无扩展时 0 字节开销。未知命名空间随存档保留。
 3. **全套端内 UI**
-   - `src/components/PlatformPerksModal.jsx`：**支援福利** + **全服榜单**（5 榜 × 日/周/月/总榜）+ **AI 店长**（`toy.llmChat` 多轮对话）
+   - `src/components/PlatformPerksModal.jsx`：**登岛福利** + **全服榜单**（5 榜 × 日/周/月/总榜）+ **AI 店长**（`toy.llmChat` 多轮对话）
    - `src/components/MemoryCardPanel.jsx` & `src/components/CloudSyncConflictDialog.jsx`：自动分片云存档 + **3 个云端手动槽位（`ms1..ms3`）** + 跨 Toy 共享存档 + 切号/冲突安全护栏
    - `src/components/ImageShareModal.jsx`：Canvas 自动底部合成官方 `getQrCode` 二维码海报 + `saveImageToAlbum` / `sharePicture`（<1.85 MB 压缩护栏）/ `share`，已剔除 X.com 分享
-   - `src/components/FirstArrival.jsx`：一键填入 B 站昵称 + `checkInputSafety`（已登录严格校验；游客 `not_logged_in` 与预览态 `unsupported` 不阻塞单机起名）
+   - `src/components/FirstArrival.jsx`：可选择系统预设昵称或填入 B 站昵称，头像由系统分配。
    - 全站 73 处 CSS 安全区统一迁移至 `--gi-safe-top/right/bottom/left`，由 `getContainerState` / `onContainerChange` 实时驱动。
 
 ---
@@ -149,7 +143,7 @@ cd /Users/oushuohuang/Documents/贪婪之岛/greed-island-bilibili-toy
 # 本地启动 Bilibili Toy + 悬浮 Toy 模拟器（无需 B 站真机即可调三连/充电/安全区/云存储/AI）
 npm run dev:toy
 
-# 完整验证并重新打包 Bilibili Toy（架构门禁 + TS 类型 + 789 单测 + 压缩打包 + 7 项合规闸门）
+# 完整验证并重新打包 Bilibili Toy（架构门禁 + TS 类型 + 项目单测 + 压缩打包 + 7 项合规闸门）
 npm run check:toy
 
 # 单独重打/重验 Bilibili Toy（替换图标后快速重打包用）
@@ -162,14 +156,11 @@ npm run check:release
 npm run build:self-host
 ```
 
-### 截至交接时的实测状态（全绿）
+### 本次验证范围
 
-- `npm run verify:arch`：11 workspaces PASSED
-- `npm run typecheck`：0 errors
-- `npm test`：**789 / 789 PASSED**
-- `npm run verify:toy`：**7 / 7 合规闸门 PASSED**（ZIP **38.81 MiB ≤ 50 MB**，1,322 文件，0 外站域名/禁用词，79 处相对路径可达，16/16 商店素材尺寸和副本一致）
-- `npm run build:self-host` & `npm run build:release`：全部 PASSED
-- **浏览器实包解压端到端实测**：将 `dist/bilibili-toy/upload-ready/greed-island-bilibili-toy.zip` 完整解压至干净目录并挂载于 `/toy/2bWHiv9nfxMjlmAI/` 实测游客模式与 App 模式，**0 本地 404、0 控制台错误**，开包、三连、充电原地解锁手撕立体全幅卡、5 榜排行、AI 店长、Book! 分享海报、云端槽位与 `GI2-` 记忆码全部跑通。
+- 架构检查、TypeScript 和 791 项自动化测试通过。独立 Web 发行版和自建服务版构建通过。
+- 本地七项打包检查通过。ZIP 约 38.62 MiB，1,322 个文件，核对了 81 处资源引用、14 张图标和 3 张封面。官方 toy_doctor 检查 ZIP 和主封面未报告问题。
+- 解压投稿包挂在 /toy/ 子路径，用浏览器测试游客和模拟 App。覆盖首包、帮助页、福利跳转、返回复查、领取和记忆卡。模拟 SDK 不能验证真实账号、充电档位或发布权限。
 
 ---
 
@@ -178,7 +169,7 @@ npm run build:self-host
 1. **Node 22 `strip-types` 与 `erasableSyntaxOnly: true`**：`.ts` 测试由 `node --test` 直接跑，内部务必使用 `import type` 与显式 `.ts` 后缀；Node 测试链路中禁止导入 `.tsx`（因此拆分了无 JSX 的 `packages/runtime-contract/src/state.ts`）。
 2. **Bilibili Toy 硬性合规红线**：
    - 压缩包必须 **≤ 50 MB**（默认包体上限），`index.html` 位于 ZIP 根目录，0 `.map` / `.mjs` / `.DS_Store`。
-   - 严禁出现根路径 `/` 静态资源引用，严禁残留外链（`verify.mjs` 已锁死 `umami.ender-wiggin.com`、`hxh.ender-wiggin.com`、`github.com/Ender-Wiggin2019`、`x.com`、`hunterxhunter.fandom.com`、`xiaohongshu.com`、`BV1CbCXzLEKF`、`manifest.webmanifest`、`gi-prefetch.json`）。
+   - 严禁出现根路径 `/` 静态资源引用，严禁残留外链（`verify.mjs` 已锁死 `umami.ender-wiggin.com`、`hxh.ender-wiggin.com`、`github.com/Ender-Wiggin2019`、`x.com`、`hunterxhunter.fandom.com`、`xiaohongshu.com`、视频直链和占位 BV 号、`manifest.webmanifest`、`gi-prefetch.json`）。
    - `minPrice` 单位必须是**分**（6 元 = `600`），且 `openChargePanel` / `navigate` 只能在用户点击事件中调用；`onChargeUnlockChange` 回调中禁止 `location.reload()`。
 3. **V1 字节锁不可破坏**：`shared/pwa/assets.js` 与 `shared/ui/help.css` 被 v1 共享，严禁引入任何 v2/Book! 标识符（`npm run build:release` 会校验）。
 4. **UI 规范**：严禁使用 Unicode Emoji 充当 UI 图标，统一使用 `lucide-react` 或项目原生 SVG/插画资产。
