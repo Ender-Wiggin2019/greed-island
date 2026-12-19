@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="-250 -250 500 500">
+  <title>贪婪之岛 · 集卡书徽记小尺寸版</title>
+  <circle r="156" fill="#42d77d" stroke-width="7" stroke="#16132e"/>
+  <circle r="128" fill="#fff6e0" stroke-width="6" stroke="#16132e"/>
+  <circle r="106" fill="#42d77d"/>
+  <circle r="66" fill="#fff6e0"/>
+  <circle r="33" fill="#16132e"/>
+  <g id="point"><path d="M0 -234L36 -179H-36Z" fill="#ff5d5d" stroke="#16132e" stroke-width="7" stroke-linejoin="round"/></g>
+  <use href="#point" transform="rotate(90)"/>
+  <use href="#point" transform="rotate(180)"/>
+  <use href="#point" transform="rotate(270)"/>
+</svg>

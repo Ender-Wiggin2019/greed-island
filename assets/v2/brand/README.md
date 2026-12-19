@@ -6,11 +6,13 @@
 
 修改矢量字形后，运行 `node tools/pack-print/bake.mjs` 重建全部包装和顶栏。单独更新顶栏时用 `--only logo`。详见[卡包原稿](../packs/README.md)。
 
-## 独立罗盘徽记
+## 集卡书徽记与独立罗盘
 
-[山海](island-marks/summit.svg) 将集卡册上的日出、山峰和河流收进罗盘，作为 Bilibili Toy 的主图标。[星芒](island-marks/northstar.svg) 保留经典同心圆与十字轴线，适合小尺寸。[潮汐](island-marks/breaker.svg) 用浪花和棕榈勾勒海岛。
+[集卡书徽记](island-marks/book-mark.svg) 使用实心圆心、连续圆环和四枚分离的三角。Bilibili Toy 主图标用靛紫烫金书布衬底，另有幻彩卡膜和暖色网点两版。透明 PNG 导出时，32 和 96 像素使用[无排线的小尺寸原稿](island-marks/book-mark-small.svg)。
 
-三份 SVG 均为透明底，可独立使用。它们只用于商店物料，游戏内的卡背、顶栏字标和桌面图标沿用原稿。按 [Toy 交接文档](../../../apps/bilibili-toy/HANDOFF.md#21-图标已重制) 的渲染步骤可同时导出透明 PNG 和带底纹的 500 × 500 商店成品。
+[山海](island-marks/summit.svg) 将集卡册上的日出、山峰和河流收进罗盘。[星芒](island-marks/northstar.svg) 保留经典同心圆与十字轴线，适合小尺寸。[潮汐](island-marks/breaker.svg) 用浪花和棕榈勾勒海岛。
+
+以上 SVG 均为透明底，可独立使用。它们只用于商店物料，游戏内的卡背、顶栏字标和桌面图标沿用原稿。按 [Toy 交接文档](../../../apps/bilibili-toy/HANDOFF.md#21-图标已重制) 的渲染步骤可同时导出透明 PNG 和带底纹的 500 × 500 商店成品。
 
 ## 保留的中文试稿
 

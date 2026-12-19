@@ -8,13 +8,15 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PW_CORE || "playwright-core");
 const islandOnly = process.argv.includes("--island-only");
 const badges = {
-  summit: "icon-500x500.png",
+  summit: "icon-alt-summit-500x500.png",
   northstar: "icon-alt-northstar-500x500.png",
   breaker: "icon-alt-breaker-500x500.png",
 };
+const symbolIds = ["book-mark", "book-mark-small", ...Object.keys(badges)];
 const brandSource = new URL("../../../assets/v2/brand/island-marks/", import.meta.url);
 const brandKit = new URL("../../../dist/bilibili-toy/brand-kit/", import.meta.url);
 const scenes = {
+  glitter: "shop-v3/foil-glitter",
   book: "book/book-cover",
   groveFar: "parallax/001-far",
   groveNear: "parallax/001-near",
@@ -33,7 +35,7 @@ const promos = {
 const { icons, marks } = await renderBatch(scenes, true);
 if (!islandOnly) Object.assign(icons, (await renderBatch(promos, false)).icons);
 mkdirSync(brandKit, { recursive: true });
-for (const id of Object.keys(badges)) {
+for (const id of symbolIds) {
   copyFileSync(new URL(id + ".svg", brandSource), new URL(id + ".svg", brandKit));
 }
 for (const [name, data] of Object.entries(marks)) {
@@ -52,7 +54,7 @@ async function renderBatch(art, islandPass) {
   }));
 
   if (islandPass) {
-    for (const id of Object.keys(badges)) {
+    for (const id of symbolIds) {
       const svg = readFileSync(new URL(id + ".svg", brandSource));
       sources[id] = "data:image/svg+xml;base64," + svg.toString("base64");
     }
@@ -62,7 +64,9 @@ async function renderBatch(art, islandPass) {
   });
   try {
     const page = await browser.newPage();
-    const scripts = islandPass ? ["store-island-scenes.js", "store-island-mark.js"] : ["store-pack-gl.js"];
+    const scripts = islandPass
+      ? ["store-island-scenes.js", "store-island-mark.js", "store-book-materials.js"]
+      : ["store-pack-gl.js"];
     for (const script of scripts) {
       await page.addScriptTag({ path: fileURLToPath(new URL(script, import.meta.url)) });
     }
@@ -175,15 +179,29 @@ async function renderIcons({ sources, islandPass, badges }) {
   }
 
   if (islandPass) {
-    for (const [id, name] of Object.entries(badges)) {
-      // Keep the transparent symbol independent from the paper texture and store backdrop.
+    // Keep the symbol independent from the material printed behind it.
+    for (const id of ["book-mark", ...Object.keys(badges)]) {
       for (const width of [32, 96, 180, 512, 1024]) {
         const mark = square(width);
         const brush = mark.getContext("2d");
         brush.imageSmoothingQuality = "high";
-        brush.drawImage(art[id], 0, 0, width, width);
+        const symbol = id === "book-mark" && width < 128 ? art["book-mark-small"] : art[id];
+        brush.drawImage(symbol, 0, 0, width, width);
         marks[id + "-" + width + ".png"] = mark.toDataURL("image/png").split(",")[1];
       }
+    }
+    for (const [style, name] of [
+      ["cloth", "icon-500x500.png"],
+      ["foil", "icon-alt-foil-500x500.png"],
+      ["pop", "icon-alt-pop-500x500.png"],
+    ]) {
+      ctx.save();
+      window.drawBookMaterial(ctx, style, art.glitter);
+      ctx.drawImage(art["book-mark"], 0, 0, size, size);
+      ctx.restore();
+      save(name, { twoPass: true, paperGrain: true });
+    }
+    for (const [id, name] of Object.entries(badges)) {
       ctx.save();
       window.drawIslandBadge(ctx, art[id]);
       ctx.restore();

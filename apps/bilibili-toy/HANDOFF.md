@@ -30,16 +30,17 @@
 
 ### 2.1 图标已重制
 
-- 主图标为「山海」罗盘，以四向朱红指针、青绿圆环和山间日出为主体。「星芒」和「潮汐」另有独立的矢量原稿。三款共用靛紫等高线底纹，不影响游戏内的经典卡背、网页图标或桌面图标。
+- 主图标为集卡书徽记，保留实心圆心、连续圆环与四枚独立三角，背景为靛紫书布与烫金护角。幻彩卡膜和暖色网点版使用同一份徽记。背景绘制位于 `tools/store-book-materials.js`。游戏内卡背、网页图标和桌面图标沿用原稿。
+- 「山海」「星芒」「潮汐」三款罗盘保留为备选，共用靛紫等高线底纹。
 - 原稿位于 `assets/v2/brand/island-marks/`。渲染命令会在 `dist/bilibili-toy/brand-kit/` 另存透明 SVG 和透明 PNG（32、96、180、512、1024 像素），这些文件不进入游戏 ZIP。
 - 上一版集卡册图标取自集卡册封面 `public/art/book/book-cover.webp`，保留四向箭头、山峰、棕榈、海浪和河流的原始构图，裁去书脊与边饰，补上深蓝底和细微纸纹。
 - 林间水潭和珊瑚浅海版沿用封面中的徽记，分别使用 `public/art/parallax/` 下 001 和 002 的远景与前景。另保留按 `public/art/brand/island-mark-180.png` 重描的海岛晴空、深蓝卡背和海岛落日三版。
 - 爱莲娜版使用 `public/art/intro/attendant.webp`，将视线和耳机放在画面中心区域。全幅包版使用 `public/art/shop-v3/full_art.webp` 及对应的 `full_art-foil.webp`，以 WebGL 2 分开渲染封条和袋身。
-- 原画均来自本工作树。图标工具以 2000 × 2000 合成，再导出十一张 500 × 500 PNG。封面导出脚本 `generate-store-assets.py` 只处理封面，不会覆盖图标。
+- 原画均来自本工作树。图标工具以 2000 × 2000 合成，再导出十四张 500 × 500 PNG。封面导出脚本 `generate-store-assets.py` 只处理封面，不会覆盖图标。
 
-日常执行 `npm run check:toy` 即可。构建直接复制 `store-assets/` 的成品，并把两个说明文档一并放入 `dist/bilibili-toy/upload-ready/`。图标和封面在 B 站后台分栏上传，不放入游戏 ZIP。Gate 7 检查十一张图标和两种格式的主封面尺寸，并逐字节比对上传副本。
+日常执行 `npm run check:toy` 即可。构建直接复制 `store-assets/` 的成品，并把两个说明文档一并放入 `dist/bilibili-toy/upload-ready/`。图标和封面在 B 站后台分栏上传，不放入游戏 ZIP。Gate 7 检查十四张图标和两种格式的主封面尺寸，并逐字节比对上传副本。
 
-图标渲染入口是 `tools/render-store-icons.mjs`。三款新徽记的等高线背景及集卡册、林间水潭、珊瑚浅海在 `tools/store-island-scenes.js` 中合成，另三款徽记在 `tools/store-island-mark.js` 中绘制，全幅包材质绘制在 `tools/store-pack-gl.js`。只更新九款徽记时，在渲染命令末尾添加 `--island-only`，可跳过其余两张图标。仅重新渲染时需要 Playwright Core 与 Chromium。下面的命令从仓库根目录运行，工具依赖放在忽略目录下，不改项目依赖。
+图标渲染入口是 `tools/render-store-icons.mjs`。三款罗盘的等高线背景及集卡册、林间水潭、珊瑚浅海在 `tools/store-island-scenes.js` 中合成，另三款徽记在 `tools/store-island-mark.js` 中绘制，全幅包材质绘制在 `tools/store-pack-gl.js`。只更新十二款徽记时，在渲染命令末尾添加 `--island-only`，可跳过其余两张图标。仅重新渲染时需要 Playwright Core 与 Chromium。下面的命令从仓库根目录运行，工具依赖放在忽略目录下，不改项目依赖。
 
 ```bash
 npm install --prefix dist/bilibili-toy/art-tools --no-save --package-lock=false playwright-core@1.59.1
@@ -82,7 +83,10 @@ VITE_BILI_PROMO_BVID=BV1你的真实视频号 VITE_BILI_CHARGE_MIN_PRICE_FEN=600
 | `cover-1200x900.jpg` | `1200 × 900`（4:3，381 KB） | **可用** | 主封面（经典卡牌 + 全幅包 + 手机风险骰子，无外链/群号） |
 | `cover-1200x900.png` | `1200 × 900`（4:3，1.6 MB） | **可用** | 主封面无损 PNG 版 |
 | `cover-alt-elena-1200x900.jpg` | `1200 × 900`（4:3，379 KB） | **可用** | 备用封面（爱莲娜 + 风险骰子 + 手机电脑都能玩） |
-| `icon-500x500.png` | `500 × 500` PNG | **首选** | 山海罗盘 |
+| `icon-500x500.png` | `500 × 500` PNG | **首选** | 集卡书徽记 · 烫金书布 |
+| `icon-alt-foil-500x500.png` | `500 × 500` PNG | **备选** | 集卡书徽记 · 幻彩卡膜 |
+| `icon-alt-pop-500x500.png` | `500 × 500` PNG | **备选** | 集卡书徽记 · 暖色网点 |
+| `icon-alt-summit-500x500.png` | `500 × 500` PNG | **备选** | 山海罗盘 |
 | `icon-alt-northstar-500x500.png` | `500 × 500` PNG | **备选** | 星芒罗盘 |
 | `icon-alt-breaker-500x500.png` | `500 × 500` PNG | **备选** | 潮汐罗盘 |
 | `icon-alt-album-500x500.png` | `500 × 500` PNG | **备选** | 贪婪之岛徽记 · 集卡册原画 |
@@ -163,7 +167,7 @@ npm run build:self-host
 - `npm run verify:arch`：11 workspaces PASSED
 - `npm run typecheck`：0 errors
 - `npm test`：**789 / 789 PASSED**
-- `npm run verify:toy`：**7 / 7 合规闸门 PASSED**（ZIP **38.81 MiB ≤ 50 MB**，1,322 文件，0 外站域名/禁用词，79 处相对路径可达，13/13 商店素材尺寸和副本一致）
+- `npm run verify:toy`：**7 / 7 合规闸门 PASSED**（ZIP **38.81 MiB ≤ 50 MB**，1,322 文件，0 外站域名/禁用词，79 处相对路径可达，16/16 商店素材尺寸和副本一致）
 - `npm run build:self-host` & `npm run build:release`：全部 PASSED
 - **浏览器实包解压端到端实测**：将 `dist/bilibili-toy/upload-ready/greed-island-bilibili-toy.zip` 完整解压至干净目录并挂载于 `/toy/2bWHiv9nfxMjlmAI/` 实测游客模式与 App 模式，**0 本地 404、0 控制台错误**，开包、三连、充电原地解锁手撕立体全幅卡、5 榜排行、AI 店长、Book! 分享海报、云端槽位与 `GI2-` 记忆码全部跑通。
 

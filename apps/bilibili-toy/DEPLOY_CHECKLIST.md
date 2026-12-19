@@ -13,8 +13,9 @@
 | **上传文件（.ZIP）** | `greed-island-bilibili-toy.zip` | **约 38.81 MiB**（≤ 50 MB 默认上限，免申大包体）<br>约 1,322 文件（≤ 2,000 推荐 / 10,000 硬上限） | 全 170 张卡面 + 全 110 张立体全幅卡 100% 离线打包，0 外域依赖 |
 | **封面（4:3，建议 1200×900）** | `cover-1200x900.jpg`（或无损 `cover-1200x900.png`） | **1200 × 900 px**（精确 4:3，381 KB） | 含全幅包 + 经典/异画卡 + 风险骰子实机画面，无外链/群号 |
 | **备用封面（4:3）** | `cover-alt-elena-1200x900.jpg` | **1200 × 900 px**（精确 4:3，379 KB） | 爱莲娜 + 风险骰子 + 全幅包，「手机、电脑都能玩」 |
-| **Toy 主图标** | `icon-500x500.png` | **500 × 500 px**（PNG，1:1） | 山海罗盘，四向红箭头环绕日出、山峰与河流，配靛紫等高线底纹 |
-| **罗盘备用图标** | `icon-alt-northstar-500x500.png`<br>`icon-alt-breaker-500x500.png` | **500 × 500 px**（PNG，1:1） | 星芒、潮汐 |
+| **Toy 主图标** | `icon-500x500.png` | **500 × 500 px**（PNG，1:1） | 集卡书徽记配靛紫书布与烫金护角 |
+| **集卡书徽记备用背景** | `icon-alt-foil-500x500.png`<br>`icon-alt-pop-500x500.png` | **500 × 500 px**（PNG，1:1） | 幻彩卡膜、暖色网点 |
+| **罗盘备用图标** | `icon-alt-summit-500x500.png`<br>`icon-alt-northstar-500x500.png`<br>`icon-alt-breaker-500x500.png` | **500 × 500 px**（PNG，1:1） | 山海、星芒、潮汐 |
 | **原画备用图标** | `icon-alt-album-500x500.png`<br>`icon-alt-grove-500x500.png`<br>`icon-alt-reef-500x500.png` | **500 × 500 px**（PNG，1:1） | 集卡册、林间水潭、珊瑚浅海 |
 | **同徽记备用背景** | `icon-alt-sky-500x500.png`<br>`icon-alt-night-500x500.png`<br>`icon-alt-sunset-500x500.png` | **500 × 500 px**（PNG，1:1） | 海岛晴空、深蓝金边卡背、海岛落日 |
 | **其他备用图标** | `icon-alt-elena-500x500.png`<br>`icon-alt-pack-500x500.png` | **500 × 500 px**（PNG，1:1） | 爱莲娜头像、撕开封条的全幅包。任选一张即可替换主图标 |
@@ -77,7 +78,7 @@ npm run check:toy
 - [x] **Gate 4**：零根路径 `/` 引用，全部 JS `./h/` 与 CSS `../h/` 相对资源物理存在
 - [x] **Gate 5**：零外站域名、零埋点、零 Service Worker、零 X.com / Fandom / GitHub 外链残留
 - [x] **Gate 6**：标准 `.zip` 完整性通过 `unzip -tq`，且体积 **≤ 50 MB**（实测约 38.81 MiB）
-- [x] **Gate 7**：封面（`1200×900`）与图标（`500×500`）尺寸合规，上传目录中的主封面 JPG / PNG 和十一张图标与源文件逐字节一致
+- [x] **Gate 7**：封面（`1200×900`）与图标（`500×500`）尺寸合规，上传目录中的主封面 JPG / PNG 和十四张图标与源文件逐字节一致
 
 ### 端内真机 / 预览验证建议
 
