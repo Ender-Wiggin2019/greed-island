@@ -338,7 +338,8 @@
 
 .gb-spread {
   /* page height / width from the free desk area; the book never overflows */
-  --ph: min(100cqh - 52px, (100cqw - 132px) / 1.68);
+  /* Viewport fallback keeps older WebViews from dropping the whole spread. */
+  --ph: 58vh;
   --pw: calc(var(--ph) * 0.84);
   --gut: 28px;
   position: relative;
@@ -702,7 +703,7 @@
   justify-content: flex-start;
 }
 .gb-pockets.is-scrollable .gb-pocket {
-  --card-w: 100cqw;
+  --card-w: 100%;
 }
 .gb-pockets.is-scrollable .gb-pfoot {
   width: 100%;
@@ -728,9 +729,11 @@
 }
 
 .gb-pocket {
-  --card-w: min(100cqw, max(44px, (100cqh - 20px) * 0.695));
+  /* Percentage fallback for engines that do not parse container units. */
+  --card-w: 100%;
   position: relative;
   width: var(--card-w);
+  max-width: 220px;
   aspect-ratio: 2048 / 2947;
   padding: 0;
   border-radius: 8px;
@@ -841,7 +844,7 @@
   align-items: center;
   justify-content: center;
 }
-.gb-pcell .gb-pfoot { width: min(100cqw, (100cqh - 20px) * 0.695); }
+.gb-pcell .gb-pfoot { width: 100%; max-width: 220px; }
 .gb-pfoot em {
   max-width: 100%;
   overflow: hidden;
@@ -1420,7 +1423,8 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 
 .gb-sleeve {
   position: relative;
-  width: min(100cqw, (100cqh - 15px) * 0.695);
+  width: 100%;
+  max-width: 220px;
   aspect-ratio: 2048 / 2947;
   padding: 0;
   border-radius: 8px;
@@ -1602,7 +1606,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 .gb-foot {
   height: 12px;
   width: 100%;
-  max-width: calc((100cqh - 15px) * 0.695 + 6px);
+  max-width: 220px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1613,6 +1617,32 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
 .gb-foot em { font: 400 10px/1 var(--font-display); font-style: normal; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gb-foot em.is-affix { padding: 2px 5px; border-radius: var(--r-pill); background: var(--ink-900); color: var(--sun); }
 .gb-foot .affix-gems .ag { box-shadow: 0 0 0 1px var(--ink-900); }
+
+/* Prefer container-aware sizing when available, while preserving the simple
+   percentage/viewport path above for older Huawei and embedded WebViews. */
+@supports (width: 1cqw) and (height: 1cqh) {
+  .gb-spread {
+    --ph: min(100cqh - 52px, (100cqw - 132px) / 1.68);
+  }
+  .gb-pockets.is-scrollable .gb-pocket {
+    --card-w: 100cqw;
+  }
+  .gb-pocket {
+    --card-w: min(100cqw, max(44px, (100cqh - 20px) * 0.695));
+    max-width: none;
+  }
+  .gb-pcell .gb-pfoot {
+    width: min(100cqw, (100cqh - 20px) * 0.695);
+    max-width: none;
+  }
+  .gb-sleeve {
+    width: min(100cqw, (100cqh - 15px) * 0.695);
+    max-width: none;
+  }
+  .gb-foot {
+    max-width: calc((100cqh - 15px) * 0.695 + 6px);
+  }
+}
 
 /* Page bar: prev · dots · next (sits on the page edge, never turns) */
 .gb-pagebar {
@@ -2005,7 +2035,7 @@ button.gb-effect { cursor: pointer; background: var(--paper); }
   .gb-pcell { container-type: inline-size; gap: 3px; }
   .gb-pcell.is-sealed { display: none; }
   .gb-pocket {
-    --card-w: 100cqw;
+    --card-w: 100%;
     border-radius: 7px;
     border-width: 1.5px;
   }

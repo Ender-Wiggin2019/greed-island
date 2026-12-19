@@ -125,9 +125,9 @@ export default function useSpringTilt({
 
       applyVars(el, s.px, s.py, s.op, now, tiltScale);
 
-      const continuous = idleWobble || autoShimmer || showcase;
+      // Once a stationary pointer settles, pointermove/leave will wake us.
+      const continuous = !s.hovering && (idleWobble || autoShimmer || showcase);
       const settled =
-        !s.hovering &&
         !continuous &&
         Math.abs(s.tx - s.px) < 0.08 &&
         Math.abs(s.ty - s.py) < 0.08 &&
@@ -154,9 +154,14 @@ export default function useSpringTilt({
     const el = ref.current;
     if (!el) return;
     if (!enabled || prefersReduced()) {
+      // Static thumbnails use the CSS defaults. Avoid writing a dozen
+      // inherited custom properties per card when a book page mounts.
+      if (!onFrame && !s.wasActive) return;
+      s.wasActive = false;
       applyVars(el, 50, 50, baseOpacity, 0, 0, true);
       return;
     }
+    s.wasActive = true;
     if (idleWobble || autoShimmer || showcase) {
       startLoop();
     } else {
@@ -168,7 +173,7 @@ export default function useSpringTilt({
         s.raf = 0;
       }
     };
-  }, [applyVars, autoShimmer, baseOpacity, enabled, idleWobble, showcase, startLoop]);
+  }, [applyVars, autoShimmer, baseOpacity, enabled, idleWobble, onFrame, showcase, startLoop]);
 
   const onPointerMove = useCallback(
     (e) => {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from "react";
+import React, { useCallback, useLayoutEffect, useRef } from "react";
 import { Diamond, Lock } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
 import { cardLabels } from "../card-language";
@@ -8,7 +8,9 @@ import { formatRankLimit, getRarityTier, hasAutoShimmer } from "../utils/rarity"
 import { getFoilCanvasSize, renderCardFoilToCanvas } from "../utils/foilShader";
 import useSpringTilt from "../utils/useSpringTilt";
 import CardImage from "./CardImage";
+import { observeCardPrint } from "../utils/card-print";
 import "../styles/card-artwork.css";
+import "../styles/card-print.css";
 
 /* Embossed Greed Island Card Back (supports both classic emerald brass & illustrated frame) */
 export function CardBack({ auraTier = null, isAlt = false, hint = "", compact = false, previewFrame }) {
@@ -103,6 +105,7 @@ export default React.memo(function CardFace({
   compact = false,
   lite = false,
   thumbnail = false,
+  openingArt,
   previewFrame,
   phase = 0,
   className = "",
@@ -117,13 +120,6 @@ export default React.memo(function CardFace({
   const innateShimmer = hasAutoShimmer(card, variant);
   const liveAutoShimmer = autoShimmer ?? (!lite && innateShimmer);
   const ambientGlow = full || tier.id !== "matte";
-
-  const textLength = Array.from(card?.description || "").reduce(
-    (length, char) => length + (char.codePointAt(0) > 255 ? 1 : 0.54),
-    0,
-  );
-  const effectSize = Math.min(4.2, Math.max(2.0, Math.sqrt(0.2 / Math.max(1, textLength)) * 100));
-  const nameSize = Math.min(5.5, Math.max(2.6, (language === "en" ? 103 : 74) / Math.max(1, (card?.name || "").length)));
 
   const foilCanvasRef = useRef(null);
   const useWebGLFoil = !lite || tilt || showcase || idleWobble || liveAutoShimmer;
@@ -161,12 +157,6 @@ export default React.memo(function CardFace({
               ? 0.36
               : 0.22;
 
-  // Initial resting foil paint for every card mounted with WebGL foil (all rarities have base sheen!)
-  useEffect(() => {
-    if (!useWebGLFoil) return;
-    paintFoil({ px: 0.34, py: 0.30, op: baseRestOpacity, time: phase });
-  }, [baseRestOpacity, full, paintFoil, phase, tier.id, useWebGLFoil, card?.id, variant]);
-
   const { ref, handlers } = useSpringTilt({
     enabled: tilt || idleWobble || liveAutoShimmer || showcase,
     maxTilt: compact ? 11 : 16,
@@ -177,6 +167,10 @@ export default React.memo(function CardFace({
     phase,
     onFrame: useWebGLFoil ? paintFoil : null,
   });
+
+  useLayoutEffect(() => observeCardPrint(ref.current, card, full, compact, frame, Boolean(openingArt)),
+    [ref, card.name, card.description, card.language, card.en, card.type, card.number, card.rank,
+      full, compact, frame, openingArt]);
 
   const classes = [
     "gi-card-root",
@@ -205,13 +199,9 @@ export default React.memo(function CardFace({
       data-type={card?.type || "slot"}
       data-frame={frame}
       lang={language === "zh" ? "zh-Hans" : language}
-      style={{
-        "--effect-size": effectSize + "cqi",
-        "--card-name-size": nameSize + "cqi",
-      }}
       {...handlers}
     >
-      <div className="gi-card-rotator">
+      <div className="gi-card-rotator" data-opening-face={openingArt ? "" : undefined}>
         {/* FRONT FACE */}
         <article className="gi-card-face gi-card-front">
           {full ? (
@@ -222,6 +212,7 @@ export default React.memo(function CardFace({
                 card={card}
                 variant="alt"
                 thumbnail={thumbnail}
+                asset={openingArt}
               />
               <div className="gi-full-vignette" aria-hidden="true" />
               {frame === "illustrated" ? (
@@ -250,7 +241,7 @@ export default React.memo(function CardFace({
               <header className="gi-cartouche">
                 <span className="gi-c-num">{card.number}</span>
                 <span className="gi-c-name" title={card.name}>
-                  {card.name}
+                  <span className="gi-name-lines">{card.name}</span>
                 </span>
                 <span className={"gi-c-rank " + tier.key}>{rankLimit}</span>
               </header>
@@ -263,6 +254,7 @@ export default React.memo(function CardFace({
                   card={card}
                   variant="normal"
                   thumbnail={thumbnail}
+                  asset={openingArt}
                 />
               </div>
 
@@ -307,9 +299,11 @@ export default React.memo(function CardFace({
         </article>
 
         {/* BACK FACE (for 3D flip inspection) */}
-        <div className="gi-card-face gi-card-back-side" aria-hidden={!flipped}>
-          <CardBack compact={compact} previewFrame={frame} />
-        </div>
+        {!openingArt && (
+          <div className="gi-card-face gi-card-back-side" aria-hidden={!flipped}>
+            <CardBack compact={compact} previewFrame={frame} />
+          </div>
+        )}
       </div>
     </div>
   );

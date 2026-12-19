@@ -27,6 +27,13 @@
 .pack-stage.shop-art-v3.full_art .packet-foil-prism { opacity: calc(.14 + var(--card-opacity) * .3); }
 
 .pack-stage.shop-art-v3 .packet-body-layer, .pack-stage.shop-art-v3 .packet-top-strip { clip-path: inset(0); }
+.pack-stage.shop-art-v3[data-pack-state="loading"] .packet-body-layer,
+.pack-stage.shop-art-v3[data-pack-state="loading"] .packet-top-strip {
+  background-color: var(--stage);
+  background-image:
+    linear-gradient(135deg, color-mix(in srgb, var(--stage) 86%, var(--night-950)), var(--stage-dark));
+}
+.pack-stage.shop-art-v3[data-pack-state="loading"] .packet { visibility: hidden; }
 .pack-stage.shop-art-v3 :is(.packet-foil-sheen,.packet-foil-prism,.packet-foil-glare) {
   mask: var(--wrapper-mask) center / 100% 100% no-repeat;
   -webkit-mask: var(--wrapper-mask) center / 100% 100% no-repeat;

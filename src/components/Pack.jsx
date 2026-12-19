@@ -8,11 +8,13 @@ import { PACK_LADDER, PACK_LADDER_IDS } from "../pack-ladder";
 import { effectivePackCost } from "../book-engine";
 import useOffscreenPause from "../utils/useOffscreenPause";
 import {
+  decodeOpeningImage,
   getPackFoilUrl,
   getPackImageUrl,
   getWarmPackUrl,
   preloadPackArt,
 } from "../utils/opening-assets";
+import { prefersLightRendering } from "../utils/opening-render";
 import StereoPackWindow from "./StereoPackWindow";
 import useSpringTilt from "../utils/useSpringTilt";
 import { playClick, playHoverTick, playLockedTap } from "../utils/sound";
@@ -66,6 +68,14 @@ const PACK_PHASE = {
   stereo_art: 5.2,
 };
 
+// Keep the visible wrapper stable while the preferred 640 px print is loading.
+// Smaller files are tried off-DOM, one at a time, only as finite fallbacks.
+const PACK_IMAGE_FALLBACK_SIZES = [640, 384, 128];
+
+function packImageCandidates(artId) {
+  return PACK_IMAGE_FALLBACK_SIZES.map((size) => getPackImageUrl(artId, size));
+}
+
 /* Seam just under the printed top seal (the new wrappers' crimp ends at ~11%).
  * A deterministic jagged edge per pack keeps the torn lip identical between
  * the body and the strip, so the two halves always fit back together. */
@@ -102,6 +112,9 @@ export function PackArt({
   stageRef = null,
 }) {
   const { t, tx } = useI18n();
+  const artId = packArtId(id);
+  const packUrl = getPackImageUrl(artId);
+  const [lightRendering] = useState(() => prefersLightRendering());
   const controlledTear = tearProgress != null;
   const tension = controlledTear ? Math.max(0, Math.min(1, tearProgress)) : 0;
   const activeTear = controlledTear ? tension > 0.02 : Boolean(tearing);
@@ -111,9 +124,9 @@ export function PackArt({
   const { ref, handlers } = useSpringTilt({
     enabled: interactive && !torn && !charging && !activeTear,
     maxTilt: large ? 16 : 14,
-    idleWobble: interactive && !torn && !charging && !hasStartedTear,
+    idleWobble: interactive && !lightRendering && !torn && !charging && !hasStartedTear,
     baseOpacity: large ? 0.52 : 0.36,
-    phase: PACK_PHASE[id] ?? 0,
+    phase: PACK_PHASE[artId] ?? 0,
   });
 
   const setStageEl = useCallback((node) => {
@@ -121,33 +134,68 @@ export function PackArt({
     if (stageRef) stageRef.current = node;
   }, [ref, stageRef]);
 
-  const artId = packArtId(id);
-  const packUrl = getPackImageUrl(artId);
   const imgRef = useRef(null);
-  const [print, setPrint] = useState(() => {
-    const warm = getWarmPackUrl(artId);
-    return warm ? { id: artId, url: warm } : null;
-  });
+  const [visualPack, setVisualPack] = useState(() => ({
+    id: artId,
+    url: packUrl,
+    ready: Boolean(getWarmPackUrl(artId)),
+  }));
+  const visualArtId = visualPack.id || artId;
+  const visualCandidates = useMemo(() => packImageCandidates(artId), [artId]);
 
   useEffect(() => {
     const warm = getWarmPackUrl(artId);
     if (warm) {
-      setPrint({ id: artId, url: warm });
-    } else {
-      void preloadPackArt(artId, "high").then((img) => {
-        if (img) setPrint((cur) => (cur?.id === artId ? cur : { id: artId, url: packUrl }));
-      });
+      setVisualPack((current) => current.id === artId && current.ready && current.url === warm
+        ? current : { id: artId, url: warm, ready: true });
+      return;
     }
-  }, [artId, packUrl]);
 
-  useLayoutEffect(() => {
+    let cancelled = false;
+    const warmCandidate = async () => {
+      for (let index = 0; index < visualCandidates.length; index += 1) {
+        const url = visualCandidates[index];
+        try {
+          const image = index === 0
+            ? await preloadPackArt(artId, "high")
+            : await decodeOpeningImage(url, { priority: "high" });
+          if (cancelled) return;
+          if (!image) continue;
+          setVisualPack((current) => current.id === artId && current.ready
+            ? current
+            : { id: artId, url, ready: true });
+          return;
+        } catch {
+          if (cancelled) return;
+          // Try the next finite size. The currently visible wrapper remains
+          // untouched until one candidate has decoded successfully.
+        }
+      }
+      if (!cancelled) {
+        // All finite candidates failed: replace a stale previous wrapper with
+        // a neutral shell for the current selection rather than lying forever.
+        setVisualPack((current) => current.id === artId && current.ready
+          ? current
+          : { id: artId, url: packUrl, ready: false });
+      }
+    };
+    void warmCandidate();
+    return () => {
+      cancelled = true;
+    };
+  }, [artId, packUrl, visualCandidates]);
+
+  const onPackLoad = useCallback(() => {
     const img = imgRef.current;
-    if (img?.complete && img.naturalWidth > 0) {
-      setPrint({ id: artId, url: img.currentSrc || packUrl });
+    if (img?.complete && img.naturalWidth > 0 && img.dataset.packArtId === artId) {
+      setVisualPack((current) => current.id === artId && !current.ready
+        ? { ...current, ready: true } : current);
     }
-  }, [artId, packUrl]);
+  }, [artId]);
+  useLayoutEffect(onPackLoad, [onPackLoad]);
 
-  const mask = print?.id === artId ? print.url : null;
+  const mask = visualPack.ready ? visualPack.url : null;
+  const visualUrl = visualPack.url;
   const splitPct = `${(tension * 100).toFixed(1)}%`;
 
   return (
@@ -155,10 +203,11 @@ export function PackArt({
       ref={setStageEl}
       {...handlers}
       data-printed={Boolean(mask)}
+      data-pack-state={visualPack.ready ? "ready" : "loading"}
       className={[
         "pack-stage",
         "shop-art-v3",
-        id,
+        visualArtId,
         large ? "large" : "",
         charging ? "is-pack-charging" : "",
         compressing ? "is-pack-compressing" : "",
@@ -170,9 +219,9 @@ export function PackArt({
         .join(" ")}
       style={{
         "--wrapper-mask": mask ? `url("${mask}")` : undefined,
-        "--foil-mask": `url("${getPackFoilUrl(artId)}")`,
+        "--foil-mask": `url("${getPackFoilUrl(visualArtId)}")`,
         ...(controlledTear ? { "--tear-progress": tension.toFixed(4), "--tear-pct": splitPct } : null),
-        ...(large ? { "--tear-body-clip": tearEdge(artId).body, "--tear-strip-clip": tearEdge(artId).strip } : null),
+        ...(large ? { "--tear-body-clip": tearEdge(visualArtId).body, "--tear-strip-clip": tearEdge(visualArtId).strip } : null),
       }}
     >
       <div className="pack-backdrop-aura" aria-hidden="true" />
@@ -198,14 +247,15 @@ export function PackArt({
             <img
               ref={imgRef}
               className="packet"
-              src={packUrl}
+              src={visualUrl}
+              data-pack-art-id={visualPack.id}
               fetchPriority="high"
-              onLoad={(event) => setPrint({ id: artId, url: event.currentTarget.currentSrc || packUrl })}
-              alt={t("{title}包装正面", { title: tx(series[id]?.title || "卡包") })}
+              onLoad={onPackLoad}
+              alt={t("{title}包装正面", { title: tx(series[visualArtId]?.title || series[id]?.title || "卡包") })}
               draggable="false"
               decoding="async"
             />
-            {artId === "stereo_art" && <StereoPackWindow />}
+            {visualArtId === "stereo_art" && <StereoPackWindow />}
             <span aria-hidden="true" className="packet-pillow" />
             <span aria-hidden="true" className="packet-holo" />
             <span aria-hidden="true" className="packet-glitter" />
@@ -220,7 +270,8 @@ export function PackArt({
             <div className="packet-top-strip" aria-hidden="true">
               <img
                 className="packet packet-top-img"
-                src={packUrl}
+                src={visualUrl}
+                data-pack-art-id={visualPack.id}
                 fetchPriority="high"
                 alt=""
                 draggable="false"
@@ -581,6 +632,8 @@ export default function PackCounter({
   const lockRefs = useRef(new Map());
   // null = the player hasn't picked yet: default to the rarest pack they can open now.
   const [selectedId, setSelectedId] = useState(initialPackId);
+  const [lightRendering] = useState(() => prefersLightRendering());
+  const [narrowScreen] = useState(() => typeof window !== "undefined" && window.innerWidth <= 760);
   useEffect(() => {
     if (initialPackId) rootRef.current?.scrollIntoView({ block: "center" });
   }, [initialPackId]);
@@ -666,13 +719,17 @@ export default function PackCounter({
   const openLock = lockSlots.find((slot) => slot.id === lockOpenId) || null;
   const dense = visiblePacks.length + lockSlots.length >= DENSE_RAIL_AT;
 
-  // Eagerly warm the wrappers the player can actually buy.
+  const warmPackId = pack?.id || defaultId;
+
+  // On constrained phones, warm only the visible selection. Other wrappers
+  // still warm on pointer/focus intent below, avoiding a startup decode burst.
   useEffect(() => {
-    visiblePacks.forEach((entry, idx) => {
+    visiblePacks.forEach((entry) => {
       if (isStereoPack(entry)) return; // Warm this premium wrapper only on intent.
-      void preloadPackArt(packArtId(entry.id), idx === 0 ? "high" : "low");
+      if ((lightRendering || narrowScreen) && entry.id !== warmPackId) return;
+      void preloadPackArt(packArtId(entry.id), entry.id === warmPackId ? "high" : "low");
     });
-  }, [visiblePacks]);
+  }, [lightRendering, narrowScreen, visiblePacks, warmPackId]);
 
   // One-time celebration for packs unlocked since the last visit.
   const openKey = [...openIds].sort().join(",");
@@ -891,7 +948,6 @@ export default function PackCounter({
           <button
             type="button"
             className={"counter-pack" + (isFresh ? " is-fresh" : "") + (hasSkullXray ? " is-skull-xray" : "")}
-            key={pack.id}
             disabled={busy || !affordable}
             aria-label={soldOut ? t("{title}已收齐", { title: metaTitle }) : freeCount > 0 ? t("取出免费{title}", { title: metaTitle }) : t("取出{title}，撕开时支付 {cost} 金币", { title: metaTitle, cost: chargeCost })}
             onClick={purchase}

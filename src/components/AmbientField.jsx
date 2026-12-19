@@ -126,7 +126,8 @@ export function AmbientField({ paused = false }) {
 /* Interactive burst particle, shockwave ring & implosion vortex canvas for pack tearing & dramatic reveals.
  * Sleeps completely (0 RAF loops!) whenever particles & rings arrays are empty.
  */
-export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "" }, ref) {
+export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "", lightweight = false }, ref) {
+  const particleLimit = lightweight ? 120 : 480;
   const canvasRef = useRef(null);
   const particlesRef = useRef([]);
   const ringsRef = useRef([]);
@@ -145,11 +146,14 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       const parent = canvas.parentElement;
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const dpr = Math.min(window.devicePixelRatio || 1, lightweight ? 1 : 1.5);
       sizeRef.current.width = rect.width;
       sizeRef.current.height = rect.height;
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      const w = Math.max(1, Math.floor(rect.width * dpr));
+      const h = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width === w && canvas.height === h) return;
+      canvas.width = w;
+      canvas.height = h;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
@@ -304,7 +308,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       ro?.disconnect();
       window.removeEventListener("resize", resize);
     };
-  }, []);
+  }, [lightweight]);
 
   useImperativeHandle(ref, () => ({
     emit(x, y, {
@@ -322,6 +326,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
     } = {}) {
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const list = particlesRef.current;
+      if (lightweight) count = Math.ceil(count / 2);
       for (let i = 0; i < count; i++) {
         const a = angle + (Math.random() - 0.5) * spread;
         const v = speed * (0.34 + Math.random() * 0.88);
@@ -345,7 +350,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
           maxLife,
         });
       }
-      if (list.length > 480) list.splice(0, list.length - 480);
+      if (list.length > particleLimit) list.splice(0, list.length - particleLimit);
       startLoopRef.current?.();
     },
 
@@ -375,6 +380,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
     } = {}) {
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
       const list = particlesRef.current;
+      if (lightweight) count = Math.ceil(count / 2);
       for (let i = 0; i < count; i++) {
         const theta = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
         const r = radius * (0.62 + Math.random() * 0.55);
@@ -400,7 +406,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
           maxLife,
         });
       }
-      if (list.length > 480) list.splice(0, list.length - 480);
+      if (list.length > particleLimit) list.splice(0, list.length - particleLimit);
       startLoopRef.current?.();
     },
 
@@ -418,6 +424,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
       const w = sizeRef.current.width || canvas.clientWidth || 800;
       const h = sizeRef.current.height || canvas.clientHeight || 600;
       const list = particlesRef.current;
+      if (lightweight) count = Math.ceil(count / 2);
       for (let i = 0; i < count; i++) {
         const maxLife = life * (0.7 + Math.random() * 0.55);
         list.push({
@@ -439,7 +446,7 @@ export const BurstCanvas = React.forwardRef(function BurstCanvas({ className = "
           maxLife,
         });
       }
-      if (list.length > 480) list.splice(0, list.length - 480);
+      if (list.length > particleLimit) list.splice(0, list.length - particleLimit);
       startLoopRef.current?.();
     },
 

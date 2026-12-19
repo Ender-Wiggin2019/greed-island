@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { assetUrl } from "../../shared/pwa/assets.js";
 import { STEREO_FULL_ART_PACK_ID } from "../utils/parallax-cards.ts";
 import { PACK_CLIP, STEREO_PACK_PLANES } from "../utils/stereo-pack.js";
+import { waitForImageElement } from "../utils/decode-image-element.js";
 
 // The normal print is the complete scene at rest. Never put an optional
 // animation on the critical path for a purchase, or show a half-loaded whale.
@@ -23,8 +24,11 @@ export default function StereoPackWindow() {
       return;
     }
     let live = true;
-    const images = [...frame.current.querySelectorAll("img")];
-    Promise.all(images.map(image => image.decode())).then(() => {
+    const node = frame.current;
+    if (!node) return () => { live = false; };
+    setReady(false);
+    const images = [...node.querySelectorAll("img")];
+    Promise.all(images.map(image => waitForImageElement(image))).then(() => {
       if (live) setReady(true);
     }).catch(() => { /* Keep the complete, flat foil print. */ });
     return () => { live = false; };

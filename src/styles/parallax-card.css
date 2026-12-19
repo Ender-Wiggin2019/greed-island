@@ -489,6 +489,18 @@
 }
 
 /* Top & Bottom Collector Card Chrome (Header Pills + Nameplate) */
+/* Printed panels use 89% of the same 640px design width as flat cards. */
+.gip-plane-chrome {
+  --chrome-inline: 5.5%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.gip-header, .gip-footer {
+  width: 569.6px;
+  transform: scale(var(--gip-print-scale, 0.5));
+  transform-origin: top left;
+}
+
 .gip-chrome-wash {
   position: absolute;
   inset: auto 0 0;
@@ -504,19 +516,19 @@
 
 .gip-header {
   position: absolute;
-  inset: 4.4% 5% auto;
-  display: flex;
+  inset: 4.4% auto auto var(--chrome-inline);
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) minmax(0, max-content);
   align-items: center;
-  justify-content: space-between;
-  gap: 3cqi;
+  gap: 19.2px;
 }
 
 .gip-pill-num,
 .gip-pill-rarity {
   display: inline-flex;
   align-items: center;
-  gap: 1.6cqi;
-  padding: 1.45cqi 3cqi;
+  gap: 10.24px;
+  padding: 9.28px 19.2px;
   border-radius: 999px;
   border: 1.5px solid rgba(255, 236, 174, 0.78);
   background: linear-gradient(135deg, rgba(16, 12, 42, 0.92), rgba(28, 22, 68, 0.86));
@@ -525,9 +537,31 @@
     inset 0 1px 0 rgba(255, 252, 234, 0.24);
   color: #fff6de;
   font-family: var(--font-num);
-  font-size: 4.3cqi;
+  font-size: 27.52px;
   line-height: 1;
   letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.gip-pill-num {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.gip-pill-rarity {
+  grid-column: 3;
+  justify-self: end;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.gip-pill-num-value,
+.gip-pill-rarity-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -598,31 +632,36 @@
 }
 
 .gip-crest-icon {
-  width: 3.8cqi;
-  height: 3.8cqi;
+  width: 24.32px;
+  height: 24.32px;
   flex: none;
 }
 
 /* Bottom Nameplate */
 .gip-footer {
   position: absolute;
-  inset: auto 5.5% 4.8%;
-  display: flex;
+  inset: auto auto 4.8% var(--chrome-inline);
+  transform-origin: bottom left;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: flex-end;
-  justify-content: space-between;
-  gap: 3cqi;
+  gap: 19.2px;
 }
 
 .gip-title-stack {
   min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.8cqi;
+  gap: 5.12px;
 }
 
 .gip-tier-eyebrow {
   font-family: var(--font-shout);
-  font-size: 2.75cqi;
+  font-size: 17.6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   letter-spacing: 0.14em;
   line-height: 1;
   color: var(--sun);
@@ -652,7 +691,7 @@
 .gip-card-name {
   font-family: var(--font-display);
   font-weight: 400;
-  font-size: clamp(14px, 7.6cqi, 32px);
+  font-size: 48.64px;
   line-height: 1.04;
   color: #fff9ea;
   paint-order: stroke fill;
@@ -661,17 +700,22 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
 }
 
 .gip-rank-seal {
+  justify-self: end;
   flex: none;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 14.5cqi;
-  padding: 1.5cqi 2.2cqi;
-  border-radius: 2.4cqi;
+  min-width: 92.8px;
+  padding: 9.6px 14.08px;
+  border-radius: 15.36px;
   border: 1.5px solid rgba(255, 240, 178, 0.88);
   background: linear-gradient(160deg, rgba(255, 232, 118, 0.24), rgba(16, 12, 42, 0.92));
   box-shadow: 0 2px 0 rgba(10, 6, 30, 0.9);
@@ -680,15 +724,15 @@
 
 .gip-rank-seal strong {
   font-family: var(--font-num);
-  font-size: 4.7cqi;
+  font-size: 30.08px;
   color: #fff6c2;
   letter-spacing: 0.02em;
 }
 
 .gip-rank-seal span {
-  margin-top: 0.6cqi;
+  margin-top: 3.84px;
   font-family: var(--font-body);
-  font-size: 2.2cqi;
+  font-size: 16.64px;
   font-weight: 700;
   color: var(--sun-hi);
   letter-spacing: 0.08em;

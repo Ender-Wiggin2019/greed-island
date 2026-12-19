@@ -48,7 +48,8 @@ import { hasCardTag } from "../domain/card-tags.ts";
 import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { STARTER_CARD_ID } from "../game-rules";
 import { thumbURL } from "../game";
-import { warmCardPreview } from "../utils/card-previews";
+import { warmCardPreviews } from "../utils/card-previews";
+import { prefersLightRendering } from "../utils/opening-render";
 import { resolveBookGuideCardId } from "../utils/book-guide";
 import { getRarityTier } from "../utils/rarity";
 import {
@@ -111,6 +112,9 @@ const TOUCH_LIFT_MS = 220;
 // Ghost card size (matches .gb-ghost width: 92px desktop / 70px phone).
 const GHOST_W = { desktop: 92, mobile: 70 };
 const CARD_RATIO = 2947 / 2048;
+const BOOK_PREVIEW_MOBILE_LIMIT = 4;
+const BOOK_PREVIEW_CONSTRAINED_LIMIT = 6;
+const BOOK_PREVIEW_DESKTOP_LIMIT = 10;
 
 /** Drop-target rects are cached per drag; anything that moves the page drops them. */
 function forgetDropBoxes(d) {
@@ -153,13 +157,23 @@ function isSeverable(entry) {
 }
 
 function useMedia(query) {
-  const [match, setMatch] = useState(() => Boolean(window.matchMedia?.(query).matches));
+  const [match, setMatch] = useState(() => {
+    const media = typeof window !== "undefined" ? window.matchMedia?.(query) : null;
+    return Boolean(media?.matches);
+  });
   useEffect(() => {
-    const mq = window.matchMedia?.(query);
+    const mq = typeof window !== "undefined" ? window.matchMedia?.(query) : null;
     if (!mq) return undefined;
     const on = () => setMatch(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", on);
+      return () => mq.removeEventListener("change", on);
+    }
+    if (typeof mq.addListener === "function") {
+      mq.addListener(on);
+      return () => mq.removeListener(on);
+    }
+    return undefined;
   }, [query]);
   return match;
 }
@@ -757,18 +771,51 @@ export default function BookStage({
     if (pageIdx > pageCount - 1) setPageIdx(Math.max(0, pageCount - 1));
   }, [pageCount, pageIdx]);
 
-  // Prefetch the thumbs two pages out so a fast flip never shows empty sleeves.
+  // Warm a small, low-priority window around the visible page. The work is
+  // bounded and cancelled before queued URLs are issued when a page/filter
+  // changes; already-issued URLs stay shared so a visible CardImage cannot be
+  // cancelled out from under itself.
   useEffect(() => {
-    if (navigator.connection?.saveData) return undefined;
+    const connection = typeof navigator !== "undefined" ? navigator.connection : null;
+    if (connection?.saveData) return undefined;
+    const constrained = mobile || prefersLightRendering() || /^(slow-2g|2g)$/.test(connection?.effectiveType);
+    const offsets = constrained ? [1, -1] : [1, -1, 2];
+    const limit = mobile
+      ? BOOK_PREVIEW_MOBILE_LIMIT
+      : constrained
+        ? BOOK_PREVIEW_CONSTRAINED_LIMIT
+        : BOOK_PREVIEW_DESKTOP_LIMIT;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
     const t = setTimeout(() => {
-      for (const p of [safePage + 1, safePage - 1, safePage + 2]) {
-        for (const e of pages[p] || []) {
-          if (e.discovered) void warmCardPreview(thumbURL(e.card.id, e.variant), "low").catch(() => {});
+      const urls = [];
+      const seen = new Set();
+      for (const offset of offsets) {
+        for (const e of pages[safePage + offset] || []) {
+          if (!e.discovered) continue;
+          const url = thumbURL(e.card.id, e.variant);
+          if (!seen.has(url)) {
+            seen.add(url);
+            urls.push(url);
+          }
+          if (urls.length >= limit) break;
         }
+        if (urls.length >= limit) break;
       }
-    }, 260);
-    return () => clearTimeout(t);
-  }, [pages, safePage]);
+      if (urls.length > 0) {
+        void warmCardPreviews(urls, {
+          priority: "low",
+          limit,
+          concurrency: constrained ? 1 : 2,
+          retainLimit: mobile ? 12 : constrained ? 16 : undefined,
+          signal: controller?.signal,
+        }).catch(() => {});
+      }
+    }, constrained ? 420 : 260);
+    return () => {
+      clearTimeout(t);
+      controller?.abort();
+    };
+  }, [mobile, pages, safePage]);
 
   const setFilter = useCallback((key, value) => {
     playClick();
