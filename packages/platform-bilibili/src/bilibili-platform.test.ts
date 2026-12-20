@@ -21,6 +21,25 @@ test("Toy profile requests time out, can be retried, and ignore late results", a
   assert.equal(identity.getCachedProfile()?.nickname, "蓝海猎人");
 });
 
+test("Toy does not advertise profiles in preview or when the SDK has no profile method", async () => {
+  const { sdk } = createMockToySdk({ env: "app", loggedIn: true });
+  let profileCalls = 0;
+  sdk.getUserProfile = async () => {
+    profileCalls += 1;
+    return { nickname: "蓝海猎人", avatar: "" };
+  };
+  const preview = createBilibiliPlatform({ sdk, profileEnabled: false });
+  await preview.init();
+  assert.equal(preview.capabilities.userProfile, false);
+  assert.equal(await preview.identity!.requestProfile(), null);
+  assert.equal(profileCalls, 0);
+
+  const noProfile = createBilibiliPlatform({ sdk: { ...sdk, getUserProfile: undefined } as unknown as typeof sdk });
+  await noProfile.init();
+  assert.equal(noProfile.capabilities.userProfile, false);
+  assert.equal(await noProfile.identity!.requestProfile(), null);
+});
+
 test("BilibiliCloudSync chunks a 3700-char GI2 save into 5 keys <= 1024B, cleans trailing chunks, detects corruption, and backs off on 307044", async () => {
   const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
   let clock = 1_766_000_000_000;

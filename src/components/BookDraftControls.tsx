@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Pencil, Check } from "lucide-react";
 import Dialog from "./Dialog.jsx";
 import type { BookDraftDiff, BookPreset, BookPresetId } from "../domain/types.ts";
-import { BOOK_PRESET_IDS } from "../domain/book-presets.ts";
+import { BOOK_PRESET_IDS, DEFAULT_PRESET_NAMES } from "../domain/book-presets.ts";
 import { playClick, playDialClick } from "../utils/sound.js";
 import { useI18n } from "../i18n/react.jsx";
 import "../i18n/dict-ui-book.js";
@@ -31,6 +31,8 @@ export function BookPresetBar({
   const { t, tx } = useI18n();
   const [editingId, setEditingId] = useState<BookPresetId | null>(null);
   const [nameInput, setNameInput] = useState("");
+  const toyBuild = typeof __GI_TOY_BUILD__ !== "undefined" && __GI_TOY_BUILD__;
+  const canRename = !toyBuild && Boolean(onRenamePreset);
 
   function commitRename(id: BookPresetId) {
     const trimmed = nameInput.trim().slice(0, 12);
@@ -44,10 +46,10 @@ export function BookPresetBar({
     <div className="gb-presets" role="tablist" aria-label={t("出战配置")}>
       {BOOK_PRESET_IDS.map((id) => {
         const preset = presets[id];
-        const displayName = tx(preset.name);
+        const displayName = toyBuild ? t(DEFAULT_PRESET_NAMES[id]) : tx(preset.name);
         const isDraftSelected = draftPresetId === id;
         const isLiveActive = activePresetId === id;
-        const isEditing = editingId === id;
+        const isEditing = canRename && editingId === id;
         if (isEditing) {
           return (
             <form
@@ -93,7 +95,7 @@ export function BookPresetBar({
                 <em className="gb-preset-duel" title={t("对决默认出战页")}>{t("对决")}</em>
               )}
             </button>
-            {onRenamePreset && isDraftSelected && (
+            {canRename && isDraftSelected && (
               <button
                 type="button"
                 className="gb-preset-edit"

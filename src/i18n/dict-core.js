@@ -49,10 +49,6 @@ registerDict({
     en: "Approve in bilibili, or continue with a character name.",
   },
   "已使用 B 站昵称。": { ja: "bilibiliのニックネームを使用します。", en: "Your bilibili nickname is selected." },
-  "请先登录 B 站，或直接选用角色名。": {
-    ja: "bilibiliにログインするか、キャラクター名を選んでください。",
-    en: "Sign in to bilibili or choose a character name.",
-  },
   "获取 B 站昵称超时，可以重试或直接选用角色名。": {
     ja: "取得に時間がかかっています。再試行するか、キャラクター名を選んでください。",
     en: "The bilibili request timed out. Try again or choose a character name.",
@@ -61,9 +57,9 @@ registerDict({
     ja: "ニックネームの許可が完了していません。再試行するか、キャラクター名を選んでください。",
     en: "Nickname access wasn't granted. Try again or choose a character name.",
   },
-  "当前无法读取 B 站昵称，可以在 B 站 App 内重试，或直接选用角色名。": {
-    ja: "ニックネームを取得できません。bilibiliアプリで再試行するか、キャラクター名を選んでください。",
-    en: "Your nickname is unavailable here. Try in the bilibili app or choose a character name.",
+  "当前无法读取 B 站昵称，请选用角色名。": {
+    ja: "ニックネームを取得できません。キャラクター名を選んでください。",
+    en: "Your bilibili nickname is unavailable. Choose a character name.",
   },
   "请填写 1 至 {max} 个字的玩家名。": {
     ja: "プレイヤー名は 1〜{max} 文字で入力してください。",

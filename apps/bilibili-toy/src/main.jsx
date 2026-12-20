@@ -63,10 +63,16 @@ async function bootstrapBilibiliToy() {
   }
 
   const offers = createBilibiliOffers();
+  // Author previews cannot read player profiles. The SDK also documents
+  // getUserProfile as unavailable in mobile browsers outside the Bilibili app.
+  const isAuthorPreview = /^\/toy\/preview(?:\/|$)/.test(window.location.pathname);
+  const isExternalMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(window.navigator.userAgent)
+    && !/BiliApp|BiliHarmony/i.test(window.navigator.userAgent);
   const platform = createBilibiliPlatform({
     sdk,
     assets,
     offers,
+    profileEnabled: !isAuthorPreview && (import.meta.env.DEV || !isExternalMobile),
     hashString: sha256Hex,
     autoImmersive: true,
     sharedStorageId: sharedStorageId || undefined,

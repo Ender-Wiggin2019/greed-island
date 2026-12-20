@@ -150,6 +150,7 @@ function giToyAssetsPlugin() {
       return {
         define: {
           __GI_CUSTOM_MOUNT__: "true",
+          __GI_TOY_BUILD__: "true",
           __GI_ASSET_HASHES__: isBuild && hashTable ? JSON.stringify(hashTable) : "null",
           __GI_EDITION__: JSON.stringify("v2"),
           __GI_APP_VERSION__: JSON.stringify((process.env.GITHUB_SHA || "toy").slice(0, 8)),
@@ -234,6 +235,7 @@ function stripCardSourceUrlsPlugin() {
 
 function toyStubOverridesPlugin() {
   const map = new Map([
+    [path.resolve(ROOT, "src/components/ArrivalRegistration.jsx"), path.resolve(ROOT, "src/components/ArrivalRegistration.toy.jsx")],
     [path.resolve(ROOT, "shared/ui/HelpPage.jsx"), path.join(APP_DIR, "src/ToyHelpPage.jsx")],
     [path.resolve(ROOT, "shared/pwa/client.js"), path.join(APP_DIR, "src/stubs/pwa-client-noop.js")],
     [path.resolve(ROOT, "src/telemetry/index.js"), path.join(APP_DIR, "src/stubs/telemetry-noop.js")],
@@ -249,6 +251,14 @@ function toyStubOverridesPlugin() {
       const cleanId = path.resolve(resolved.id.split("?")[0]);
       const stub = map.get(cleanId);
       return stub ?? null;
+    },
+    generateBundle(_, bundle) {
+      const standaloneRegistration = path.resolve(ROOT, "src/components/ArrivalRegistration.jsx");
+      for (const item of Object.values(bundle)) {
+        if (item.type === "chunk" && item.modules[standaloneRegistration]) {
+          this.error("The standalone free-text registration module must be excluded from Toy.");
+        }
+      }
     },
   };
 }

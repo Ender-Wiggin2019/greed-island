@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 declare const __GI_APP_VERSION__: string;
+declare const __GI_TOY_BUILD__: boolean;
 
 declare module "*.css";
 declare module "../utils/coin-fx.js" {

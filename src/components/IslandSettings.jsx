@@ -43,6 +43,7 @@ export default function IslandSettings({
   const openingSpeed = useOpeningSpeed();
   const isLocalActive = initial.mode === "local";
   const showStorageModeSwitch =
+    (typeof __GI_TOY_BUILD__ === "undefined" || !__GI_TOY_BUILD__) &&
     capabilities.allowServerModeSwitch &&
     (initial.defaultMode !== "local" || initial.mode !== "local");
   const playerName = String(

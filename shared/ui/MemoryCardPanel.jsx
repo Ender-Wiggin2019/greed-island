@@ -108,6 +108,8 @@ const COPY = {
     importTextareaAria: "记忆码或记忆卡内容",
     verifyPreviewBtn: "验封预览",
     chooseFileBtn: "选择文件",
+    pasteCodeBtn: "粘贴记忆码",
+    clipboardUnavailable: "无法读取剪贴板，请粘贴记忆码或选择记忆卡文件。",
     diffAria: "读取前对比",
     sealIntact: "封印完好 · ",
     archiveSummaryKind: (n) => `记忆卡文件（${n} 条手札）`,
@@ -225,6 +227,8 @@ const COPY = {
     importTextareaAria: "メモリーコードまたはファイル内容",
     verifyPreviewBtn: "封印確認・プレビュー",
     chooseFileBtn: "ファイル選択",
+    pasteCodeBtn: "コードを貼り付ける",
+    clipboardUnavailable: "クリップボードを読み取れません。コードを貼り付けるか、ファイルを選択してください。",
     diffAria: "読込前の比較",
     sealIntact: "封印正常 · ",
     archiveSummaryKind: (n) => `メモリーカードファイル（ログ ${n} 件）`,
@@ -342,6 +346,8 @@ const COPY = {
     importTextareaAria: "Memory Code or Memory Card payload",
     verifyPreviewBtn: "Verify & Preview",
     chooseFileBtn: "Choose File",
+    pasteCodeBtn: "Paste Memory Code",
+    clipboardUnavailable: "Could not read the clipboard. Paste a Memory Code or choose a save file.",
     diffAria: "Comparison before load",
     sealIntact: "Seal verified · ",
     archiveSummaryKind: (n) => `Memory Card file (${n} pull logs)`,
@@ -430,7 +436,7 @@ export default function MemoryCardPanel({
   onSaveChanged = null,
   onBackupUpdated = null,
   onNavigate = null,
-  structuredImportOnly = false,
+  structuredImportOnly: restrictedImport = false,
   persistScope = "local",
   api,
   legacy: legacyApi = null,
@@ -442,6 +448,7 @@ export default function MemoryCardPanel({
   lang: explicitLang,
 }) {
   const lang = useSharedLang(explicitLang);
+  const structuredImportOnly = (typeof __GI_TOY_BUILD__ !== "undefined" && __GI_TOY_BUILD__) || restrictedImport;
   const c = pickLang(lang, COPY);
   const trErr = (msg) => (typeof translateError === "function" ? translateError(msg) : msg);
   const copy = {
@@ -744,6 +751,14 @@ export default function MemoryCardPanel({
     reader.readAsText(file, "utf-8");
   }
 
+  async function importFromClipboard() {
+    try {
+      inspectRawPayload(await navigator.clipboard.readText());
+    } catch {
+      setFailure(c.clipboardUnavailable);
+    }
+  }
+
   const handleConfirmImport = () =>
     run("import", async () => {
       await checkpointCurrent("读档前自动留存");
@@ -1003,25 +1018,34 @@ export default function MemoryCardPanel({
           )}
         </div>
         <div className="mc-import-controls">
-          <textarea
+          {structuredImportOnly ? <textarea
             rows={2}
-            value={structuredImportOnly ? "" : importInput}
+            readOnly
+            value=""
+            placeholder={copy.importPlaceholder}
+            aria-label={c.importTextareaAria}
+            onPaste={(event) => {
+              event.preventDefault();
+              inspectRawPayload(event.clipboardData.getData("text/plain"));
+            }}
+          /> : <textarea
+            rows={2}
+            value={importInput}
             placeholder={copy.importPlaceholder}
             aria-label={c.importTextareaAria}
             onChange={(e) => {
-              // In restricted hosts, parse the entire paste locally and never
-              // display arbitrary text or send it to a service.
-              if (structuredImportOnly) {
-                if (e.target.value) inspectRawPayload(e.target.value);
-                return;
-              }
               setImportInput(e.target.value);
               setPreview(null);
               setLegacyImport(null);
               setFailure("");
             }}
-          />
+          />}
           <div className="mc-import-btns">
+            {structuredImportOnly && typeof navigator.clipboard?.readText === "function" && (
+              <button type="button" className="secondary mc-btn" disabled={Boolean(busy)} onClick={importFromClipboard}>
+                <span>{c.pasteCodeBtn}</span>
+              </button>
+            )}
             {!structuredImportOnly && <button
               type="button"
               className="secondary mc-btn"

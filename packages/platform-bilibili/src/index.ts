@@ -81,6 +81,7 @@ const PROBE_ABILITIES = [
 export interface CreateBilibiliPlatformOptions {
   /** Explicit SDK injection (for tests or MockToySdk); defaults to global `window.toy` */
   readonly sdk?: ToySdk | null;
+  readonly profileEnabled?: boolean;
   readonly assets?: AssetResolver;
   readonly offers?: readonly OfferDefinition[];
   readonly boardMap?: Partial<Record<LeaderboardMetricKey, number>>;
@@ -99,6 +100,7 @@ export interface CreateBilibiliPlatformOptions {
 
 export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = {}): PlatformHost {
   const sdk = options.sdk !== undefined ? options.sdk : getGlobalToySdk();
+  const mayRequestProfile = options.profileEnabled !== false && typeof sdk?.getUserProfile === "function";
   const supportMap = new Map<string, boolean>();
   const isSupported = (ability: string): boolean => Boolean(supportMap.get(ability));
 
@@ -197,6 +199,7 @@ export function createBilibiliPlatform(options: CreateBilibiliPlatformOptions = 
       if (sdk) {
         await Promise.all(
           PROBE_ABILITIES.map(async (ability) => {
+            if (!mayRequestProfile && (ability === "getUserProfile" || ability === "getUserProfile.level")) return;
             try {
               supportMap.set(ability, Boolean(await sdk.isSupport(ability)));
             } catch {

@@ -2665,7 +2665,7 @@ function Game({ fromTitle }) {
             inspecting={Boolean(detail)}
             focus={page === "album" ? "collection" : "battle"}
             onSaveDeck={saveBookDeck}
-            onRenamePreset={capabilities.allowFreeText ? renamePreset : undefined}
+            onRenamePreset={standaloneTools && capabilities.allowFreeText ? renamePreset : undefined}
             onBindCushion={bindCushion}
             onTriggerGmToy={triggerGmToy}
             onUpdateCardAffix={updateCardAffix}
@@ -3108,7 +3108,7 @@ function Game({ fromTitle }) {
               </div>
             </div>
           </Dialog>
-        ) : !opening && legacyGate.status === "pending" && legacyGate.legacy ? (
+        ) : standaloneTools && !opening && legacyGate.status === "pending" && legacyGate.legacy ? (
           <VersionGateDialog
             legacy={legacyGate.legacy}
             onJoin={joinSecondEdition}
@@ -3141,7 +3141,7 @@ function Game({ fromTitle }) {
             onManualCloudSync={capabilities.cloudSync ? handleManualCloudSync : null}
             onClose={close}
           />
-        ) : !opening && modal?.type === "auth" && session ? (
+        ) : standaloneTools && !opening && modal?.type === "auth" && session ? (
           <Auth user={session.user} local={getGameMode() === "local"} changed={refresh} onClose={close} />
         ) : page === "map" && mapUnlocked && tradeShopUnlocked && tradeDialogOpen ? (
           <Dialog className="trade-window" title={t("安多奇拔交换店")} wide onClose={close}>

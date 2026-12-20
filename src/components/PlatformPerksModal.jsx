@@ -59,6 +59,7 @@ export default function PlatformPerksModal({
   const { t } = useI18n();
   const platform = usePlatform();
   const capabilities = useCapabilities();
+  const allowFreeText = (typeof __GI_TOY_BUILD__ === "undefined" || !__GI_TOY_BUILD__) && capabilities.allowFreeText;
   const offerStates = useEntitlementStates();
 
   const showPerksTab = offerStates.length > 0;
@@ -191,14 +192,14 @@ export default function PlatformPerksModal({
   }
 
   async function handleSendAi(promptOverride = null) {
-    if (!capabilities.allowFreeText && !AI_QUICK_PROMPTS.includes(promptOverride)) return;
-    const text = String(promptOverride ?? aiInput).trim();
+    if (!allowFreeText && !AI_QUICK_PROMPTS.includes(promptOverride)) return;
+    const text = String(promptOverride ?? (allowFreeText ? aiInput : "")).trim();
     if (!text || aiSending || !platform?.ai) return;
     playClick();
     setAiError("");
     const nextHistory = [...aiMessages, { role: "user", content: text }].slice(-10);
     setAiMessages(nextHistory);
-    if (promptOverride == null) setAiInput("");
+    if (allowFreeText && promptOverride == null) setAiInput("");
     setAiSending(true);
     try {
       const systemPrompt = [
@@ -447,7 +448,7 @@ export default function PlatformPerksModal({
 
             {aiError && <p className="gi-perks-feedback" role="alert">{aiError}</p>}
 
-            {capabilities.allowFreeText && <form
+            {allowFreeText && <form
               className="gi-ai-form"
               onSubmit={(e) => {
                 e.preventDefault();

@@ -55,6 +55,12 @@ const FORBIDDEN_STRINGS = [
   "gi-prefetch.json",
 ];
 
+const STANDALONE_TEXT_CONTROLS = [
+  /placeholder:\s*\w+\(["']输入你的名字["']\)/u,
+  /type:\s*["'](?:search|password|url)["']/u,
+  /className:\s*["'](?:gi-ai-form|gb-preset-rename|server-field|passport|edition-gate)["']/u,
+];
+
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const abs = path.join(dir, name);
@@ -121,6 +127,11 @@ for (const abs of textFiles) {
   for (const needle of FORBIDDEN_STRINGS) {
     if (text.includes(needle)) {
       failures.push(`${rel} still contains forbidden external/PWA reference "${needle}"`);
+    }
+  }
+  if (abs.endsWith(".js")) {
+    for (const pattern of STANDALONE_TEXT_CONTROLS) {
+      if (pattern.test(text)) failures.push(`${rel} includes a standalone text control (${pattern.source})`);
     }
   }
 

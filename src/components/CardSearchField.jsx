@@ -7,7 +7,9 @@ import { useI18n } from "../i18n/react.jsx";
 export default function CardSearchField({ entries, placeholder, ...props }) {
   const { allowFreeText } = useCapabilities();
   const { t, cardNameById } = useI18n();
-  if (allowFreeText) return <input type="search" placeholder={placeholder} {...props} />;
+  if ((typeof __GI_TOY_BUILD__ === "undefined" || !__GI_TOY_BUILD__) && allowFreeText) {
+    return <input type="search" placeholder={placeholder} {...props} />;
+  }
   return (
     <select className="gi-card-select" aria-label={t("搜索卡牌")} {...props}>
       <option value="">{t("全部卡牌")}</option>

@@ -333,7 +333,7 @@ function TravelRosterPicker({ spellId, roster, value, onChange }) {
         <span className="sd-picker-hint">
           {spellId === "1005" ? t("磁力名单 · 选定要飞往的猎人") : t("同行名单 · 选定要飞往的玩家或地点")}
         </span>
-        {roster.length > 6 && (
+        {(typeof __GI_TOY_BUILD__ === "undefined" || !__GI_TOY_BUILD__) && roster.length > 6 && (
           <label className="sd-search">
             <Search size={15} aria-hidden="true" />
             <input
