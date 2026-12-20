@@ -1,5 +1,6 @@
 import translations from "../data/card-locales.json" with { type: "json" };
 import { detectPathLanguage, readSavedLanguage, resolveInitialLanguage } from "../shared/i18n/locale.js";
+import { fixedLanguage } from "./i18n/index.js";
 
 export const cardLanguages = [
   { id: "zh", name: "中文" },
@@ -8,6 +9,7 @@ export const cardLanguages = [
 ];
 const preference = "greed-island:v2:card-language";
 export function readCardLanguage() {
+  if (fixedLanguage) return fixedLanguage;
   try {
     if (typeof window !== "undefined") {
       const fromPath = detectPathLanguage(window.location.pathname);
@@ -32,10 +34,12 @@ export function readCardLanguage() {
   return "zh";
 }
 export function writeCardLanguage(language) {
+  if (fixedLanguage) return;
   if (!cardLanguages.some(({ id }) => id === language)) return;
   try { localStorage.setItem(preference, language); } catch {}
 }
-export function localizeCard(card, language) {
+export function localizeCard(card, preferredLanguage) {
+  const language = fixedLanguage ?? preferredLanguage;
   const entry = translations[card.id];
   const text = entry?.[language];
   const gameDescription =

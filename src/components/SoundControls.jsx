@@ -3,6 +3,7 @@ import {
   isMusicMuted, isSoundMuted, playArrivalChime, setSoundMuted, subscribeSound, toggleSoundMuted,
 } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
+import { fixedLanguage } from "../i18n/index.js";
 import { SoundGlyph } from "./IslandGlyphs";
 import LanguagePill from "./LanguagePill";
 import { BookCoverArt } from "./book/BookArt";
@@ -30,9 +31,11 @@ export function SoundTitle({ loading = false }) {
 
   return (
     <main className="gi-sound-title" aria-labelledby="island-title">
-      <div className="gi-sound-lang-wrap">
-        <LanguagePill className="gi-sound-lang" />
-      </div>
+      {!fixedLanguage && (
+        <div className="gi-sound-lang-wrap">
+          <LanguagePill className="gi-sound-lang" />
+        </div>
+      )}
       <div className="gi-sound-art" aria-hidden="true">
         <img src="/art/book/card-back.webp" alt="" draggable="false" />
         <img src="/art/book/card-back.webp" alt="" draggable="false" />

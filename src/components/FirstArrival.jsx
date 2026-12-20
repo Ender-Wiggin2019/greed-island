@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/react.jsx";
+import { fixedLanguage } from "../i18n/index.js";
 import { playClick } from "../utils/sound";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
 import ArrivalRegistration from "./ArrivalRegistration.jsx";
@@ -100,7 +101,7 @@ export default function FirstArrival({
           <link rel="preload" as="image" href="/art/intro/masadora.webp" />
         </>}
         {scene === "city" && <Masadora onArrive={onArrive} error={error} busy={busy} />}
-        {(scene === "welcome" || scene === "register") && <LanguagePill className="gi-arrival-lang" compact />}
+        {!fixedLanguage && (scene === "welcome" || scene === "register") && <LanguagePill className="gi-arrival-lang" compact />}
         <SoundToggle />
       </section>
       {volatile && <p className="gi-arrival-storage" role="alert">{t("当前浏览器无法保存进度，请开启本机存储。")}</p>}

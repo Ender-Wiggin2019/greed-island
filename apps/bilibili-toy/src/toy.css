@@ -22,3 +22,214 @@
   padding-inline: var(--gi-safe-left) var(--gi-safe-right);
   max-height: min(88dvh, calc(100dvh - var(--gi-safe-top)));
 }
+
+/* The Toy desktop intro uses a full-screen stage with its controls beside the art. */
+@media (min-width: 768px) and (min-aspect-ratio: 4/3) {
+  .gi-arrival { padding: 0; }
+
+  .gi-arrival-frame {
+    --arrival-edge: clamp(30px, 6vw, 112px);
+    --arrival-copy: min(40vw, 520px);
+    --arrival-columns: minmax(0, 1fr) minmax(0, var(--arrival-copy));
+    display: grid;
+    grid-template-columns: var(--arrival-columns);
+    align-content: center;
+    row-gap: clamp(12px, 2dvh, 22px);
+    width: 100%;
+    min-height: 100dvh;
+    aspect-ratio: auto;
+    padding: max(58px, calc(var(--gi-safe-top) + 12px))
+      max(var(--arrival-edge), var(--gi-safe-right))
+      max(24px, calc(var(--gi-safe-bottom) + 12px))
+      max(var(--arrival-edge), var(--gi-safe-left));
+    background: radial-gradient(ellipse at 27% 48%, var(--night-500), var(--night-950) 81%);
+    box-shadow: none;
+  }
+
+  .gi-arrival-frame .gi-sound-toggle {
+    top: max(12px, var(--gi-safe-top));
+    right: max(16px, var(--gi-safe-right));
+  }
+
+  .gi-arrival :is(.gi-arrival-greeting, .gi-arrival-return, .gi-arrival-action, .gi-arrival-stamp,
+    .gi-arrival-pass, .gi-arrival-farewell, fieldset) {
+    position: relative;
+    inset: auto;
+    grid-column: 2;
+    width: 100%;
+    height: auto;
+  }
+
+  .gi-arrival .gi-arrival-action { min-height: 48px; font-size: clamp(20px, 2vw, 30px); }
+  .gi-arrival-action::after { width: 10px; height: 10px; right: 18px; }
+
+  .gi-arrival-room {
+    inset: 0;
+    z-index: -2;
+    height: 100%;
+    object-position: center 68%;
+  }
+
+  .gi-arrival[data-scene="welcome"] .gi-arrival-frame::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(100deg, transparent 24%, var(--night-950) 86%);
+    opacity: .85;
+  }
+
+  .gi-arrival-host {
+    inset: auto auto -2% 2%;
+    width: 48%;
+    height: 80%;
+    object-fit: contain;
+    object-position: center bottom;
+    animation-name: gi-toy-arrival-hover;
+  }
+
+  .gi-arrival-panel.is-ring {
+    inset: max(14px, var(--gi-safe-top)) auto auto max(3vw, var(--gi-safe-left));
+    width: clamp(154px, 23vw, 390px);
+    height: auto;
+    aspect-ratio: 1962/801;
+    border: var(--line) solid var(--ink-900);
+    border-radius: var(--r-md);
+    clip-path: none;
+    box-shadow: var(--pop-2);
+    rotate: -4deg;
+  }
+
+  .gi-arrival-panel.is-ring img { transform: none; animation-name: gi-arrival-pop; }
+
+  .gi-arrival-ping {
+    top: 14%;
+    left: 24%;
+    font-size: clamp(28px, 4.3vw, 68px);
+    -webkit-text-stroke-width: 7px;
+  }
+
+  .gi-arrival-greeting { padding: clamp(22px, 4vw, 42px) clamp(16px, 2vw, 30px) 24px; border-radius: var(--r-lg); }
+  .gi-arrival-greeting em { top: -17px; padding: 6px 13px; font-size: clamp(16px, 1.6vw, 22px); }
+  .gi-arrival-greeting h1 { font-size: clamp(25px, 3.1vw, 48px); }
+  .gi-arrival-greeting p { margin-top: 10px; font-size: clamp(16px, 1.5vw, 22px); }
+  .gi-arrival-return { gap: 12px; }
+  .gi-arrival-return button { padding: 0 8px; min-height: 42px; font-size: 16px; color: var(--cream); }
+
+  .gi-arrival-form {
+    display: grid;
+    grid-template-columns: var(--arrival-columns);
+    grid-column: 1 / -1;
+    row-gap: clamp(12px, 2dvh, 20px);
+    min-width: 0;
+  }
+
+  .gi-arrival-panel:is(.is-scan, .is-printer) {
+    inset: 0 auto 0 0;
+    width: 51%;
+    height: auto;
+    display: grid;
+    align-items: center;
+    isolation: isolate;
+    background: var(--night-800);
+    clip-path: polygon(0 0, 100% 0, 95% 100%, 0 100%);
+  }
+
+  .gi-arrival-panel.is-scan { --arrival-still: url("/art/intro/scan.webp"); }
+  .gi-arrival-panel.is-printer { --arrival-still: url("/art/intro/issue.webp"); }
+  .gi-arrival-panel:is(.is-scan, .is-printer)::before {
+    content: "";
+    position: absolute;
+    inset: -18px;
+    z-index: -1;
+    background: linear-gradient(var(--night-950), transparent 48%, var(--night-950)), var(--arrival-still) center / cover;
+    opacity: .64;
+    filter: blur(14px);
+  }
+
+  .gi-arrival-panel:is(.is-scan, .is-printer) img { height: auto; transform: none; clip-path: none; }
+  .gi-arrival-panel.is-scan i { top: 53%; left: 67%; width: clamp(30px, 5vw, 64px); }
+  .gi-arrival .gi-arrival-toy-fields { min-width: 0; }
+  .gi-arrival legend, .gi-arrival label[for] { font-size: clamp(20px, 2vw, 30px); }
+
+  .gi-arrival-toy-fields .gi-arrival-portraits {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: clamp(5px, .75vw, 12px);
+    margin: 12px 0 18px;
+  }
+
+  .gi-arrival-toy-fields .gi-arrival-portraits label { width: auto; }
+  .gi-arrival-portraits img { border-radius: var(--r-sm); }
+  .gi-arrival-portraits :checked ~ i { top: -6px; right: -4px; width: 18px; }
+  .gi-arrival-portraits :checked ~ i::before { border-width: 0 0 2px 2px; }
+
+  #arrival-player.gi-arrival-name-trigger {
+    height: clamp(44px, 6dvh, 56px);
+    margin-top: 6px;
+    padding-inline: 14px;
+    gap: 10px;
+    font-size: clamp(18px, 1.8vw, 24px);
+  }
+
+  .gi-arrival-name-menu {
+    top: auto;
+    bottom: calc(100% + 5px);
+    max-height: min(176px, 37dvh);
+  }
+  .gi-arrival-name-menu button { padding-inline: 12px; font-size: 18px; }
+  .gi-arrival-toy-fields .gi-arrival-prefill-btn { padding-inline: 12px; font-size: 16px; }
+  #arrival-hint { margin-top: 10px; font-size: 15px; }
+
+  .gi-arrival .gi-arrival-stamp {
+    font-size: clamp(34px, 4vw, 64px);
+    -webkit-text-stroke-width: 8px;
+  }
+
+  .gi-arrival .gi-arrival-pass {
+    justify-self: center;
+    width: min(94%, max(220px, 45dvh));
+    animation-name: gi-toy-arrival-issue;
+  }
+
+  .gi-arrival-farewell { font-size: clamp(18px, 2vw, 28px); }
+
+  .gi-arrival-street {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 48%;
+    transform-origin: center;
+  }
+
+  .gi-arrival-city::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: linear-gradient(to bottom, var(--night-950), transparent 38%);
+    opacity: .65;
+    pointer-events: none;
+  }
+
+  .gi-arrival-city.is-ready .gi-arrival-street { animation-name: gi-toy-arrival-pan; }
+  .gi-arrival-cloud.is-near { width: 40%; top: 6%; left: -8%; }
+  .gi-arrival-cloud.is-far { width: 31%; top: 4%; right: -7%; }
+  .gi-arrival-city.is-ready .gi-arrival-cloud { animation-name: gi-toy-arrival-drift; }
+  .gi-arrival-city h1 { z-index: 1; top: 10%; font-size: clamp(50px, 6.5vw, 105px); -webkit-text-stroke-width: 9px; }
+  .gi-arrival-city h1 span { margin-top: 14px; padding: 6px 18px; font-size: clamp(20px, 2vw, 30px); }
+  .gi-arrival-continue {
+    z-index: 1;
+    right: max(4%, var(--gi-safe-right));
+    bottom: max(4%, var(--gi-safe-bottom));
+    padding-inline: 18px;
+    font-size: 18px;
+  }
+  .gi-arrival-error, .gi-arrival-storage { z-index: 2; }
+}
+
+@keyframes gi-toy-arrival-hover { 0%, 100% { transform: translateY(7px); } 50% { transform: translateY(-7px); } }
+@keyframes gi-toy-arrival-issue { from { opacity: 0; transform: translateY(-72px) rotate(5deg) scale(.8); } }
+@keyframes gi-toy-arrival-pan { from { object-position: center 88%; transform: scale(1.12); } }
+@keyframes gi-toy-arrival-drift { from { opacity: 1; } to { opacity: 0; transform: translate(-8vw, -28dvh); } }

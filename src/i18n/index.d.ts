@@ -1,4 +1,5 @@
 export type AppLang = "zh" | "ja" | "en";
+export declare const fixedLanguage: "zh" | null;
 export declare const SUPPORTED_LANGS: readonly AppLang[];
 export declare const HTML_LANG: Record<AppLang, string>;
 export declare const LANG_META: ReadonlyArray<{ id: AppLang; label: string; nativeLabel: string; shortLabel: string }>;

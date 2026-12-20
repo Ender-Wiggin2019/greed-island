@@ -20,6 +20,7 @@ import { SITE_URLS } from "./community-links.js";
 import { getActiveRuntime } from "@gi/runtime-contract/state";
 
 export { HTML_LANG, LANG_META, SUPPORTED_LANGS, SITE_URLS };
+export const fixedLanguage = (typeof __GI_TOY_BUILD__ !== "undefined" && __GI_TOY_BUILD__) ? "zh" : null;
 
 const PAGE_TITLES = {
   zh: "魔法商店 · 贪婪之岛",
@@ -136,6 +137,7 @@ function interpolate(template, vars) {
 }
 
 let currentLang = (() => {
+  if (fixedLanguage) return fixedLanguage;
   if (typeof window === "undefined") return "zh";
   const pathLang = detectPathLanguage(window.location.pathname);
   if (pathLang) {
@@ -168,7 +170,7 @@ function applyDocumentLocale(lang) {
   if (typeof document === "undefined") return;
   document.documentElement.lang = HTML_LANG[lang] || "zh-CN";
   document.documentElement.dataset.lang = lang;
-  document.title = PAGE_TITLES[lang] || PAGE_TITLES.zh;
+  if (!fixedLanguage) document.title = PAGE_TITLES[lang] || PAGE_TITLES.zh;
 }
 
 if (typeof document !== "undefined") {
@@ -185,6 +187,7 @@ export function subscribeLanguage(listener) {
 }
 
 export function setLanguage(next, options = {}) {
+  if (fixedLanguage) return fixedLanguage;
   const normalized = normalizeLang(next);
   if (!normalized) return currentLang;
   const { syncCard = true, updateUrl = true, persist = true } = options;

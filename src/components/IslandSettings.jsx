@@ -6,6 +6,7 @@ import EditionChoice from "../../shared/ui/EditionChoice.jsx";
 import { ContactList } from "../../shared/ui/HelpPage.jsx";
 import { getCommunityItems } from "../i18n/community-links.js";
 import { useI18n } from "../i18n/react.jsx";
+import { fixedLanguage } from "../i18n/index.js";
 import { copyTextToClipboard } from "../utils/share-export";
 import { playClick } from "../utils/sound";
 import { Coin } from "./Coin";
@@ -111,7 +112,8 @@ export default function IslandSettings({
                 ? t("{name}，欢迎回到接待大厅！", { name: playerName })
                 : t("欢迎回到登岛接待大厅！")}
             </h3>
-            <p>{t("需要调整卡面语言、开包播报速度，或存取你的记忆卡吗？随时在这里为你办理。")}</p>
+            <p>{fixedLanguage ? t("需要调整开包播报速度，或存取你的记忆卡吗？随时在这里为你办理。") :
+              t("需要调整卡面语言、开包播报速度，或存取你的记忆卡吗？随时在这里为你办理。")}</p>
           </div>
         </section>
 
@@ -179,13 +181,15 @@ export default function IslandSettings({
         )}
         {/* Section 1: Core Language & Storage Mode */}
         <form id="island-settings" onSubmit={apply} className="island-settings">
-          <div className="settings-grid-top">
-            <div className="card-language-picker">
-              <span>{t("游戏语言")}</span>
-              <LanguagePill />
+          {!fixedLanguage && (
+            <div className="settings-grid-top">
+              <div className="card-language-picker">
+                <span>{t("游戏语言")}</span>
+                <LanguagePill />
+              </div>
+              <CardLanguagePicker />
             </div>
-            <CardLanguagePicker />
-          </div>
+          )}
           {showStorageModeSwitch && (
             <>
               <fieldset disabled={checking} className="settings-mode-box">

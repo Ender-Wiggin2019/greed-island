@@ -7,7 +7,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import "./i18n/init.js";
-import { t as tStatic, tx as txStatic } from "./i18n/index.js";
+import { fixedLanguage, t as tStatic, tx as txStatic } from "./i18n/index.js";
 import { useI18n } from "./i18n/react.jsx";
 import { getCommunityItems } from "./i18n/community-links.js";
 import { previewPack, settleTornPack } from "../shared/storage/pack-checkout.js";
@@ -264,6 +264,7 @@ function Game({ fromTitle }) {
     [rawCards, language],
   );
   const selectLanguage = useCallback((value) => {
+    if (fixedLanguage) return;
     writeCardLanguage(value);
     setCardLanguage(value);
   }, []);
