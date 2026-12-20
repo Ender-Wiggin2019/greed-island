@@ -2694,7 +2694,6 @@ function Game({ fromTitle }) {
             packConfig={packsById.get(opening.pack.id)}
             fullArtRemaining={fullArtRemaining}
             stereoArtRemaining={stereoArtRemaining}
-            firstArrival={Boolean(session?.bookState?.islandPass)}
             coins={displayedCoins}
             busy={Boolean(busy)}
             byId={byId}
