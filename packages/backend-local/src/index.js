@@ -23,7 +23,7 @@ import {
 
 export { createLocalGameApi, bundledLocalApi, subscribeGameMutations };
 
-export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, customStore = null } = {}) {
+export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, customStore = null, getPlatformNickname = null } = {}) {
   if (lockLocalMode) {
     try {
       configureGame({ mode: "local", confirm: true });
@@ -33,9 +33,9 @@ export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, c
   }
 
   let instance = bundledLocalApi;
-  if (customStore || scope !== "local:v2") {
-    const store = customStore ?? createSnapshotStore(scope);
-    instance = createLocalGameApi({ store });
+  if (customStore || scope !== "local:v2" || getPlatformNickname) {
+    const store = customStore ?? createSnapshotStore(scope, { sealed: scope === "local:v2" });
+    instance = createLocalGameApi({ store, getPlatformNickname });
     setLocalApiInstance(instance);
   } else {
     setLocalApiInstance(null);
@@ -48,7 +48,7 @@ export function createLocalBackend({ scope = "local:v2", lockLocalMode = true, c
     switchScope(nextScope) {
       if (!nextScope || nextScope === scope) return;
       const store = createSnapshotStore(nextScope);
-      instance = createLocalGameApi({ store });
+      instance = createLocalGameApi({ store, getPlatformNickname });
       setLocalApiInstance(instance);
     },
     call: gameApi,

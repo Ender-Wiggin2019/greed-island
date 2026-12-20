@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useCapabilities, usePlatform } from "@gi/runtime-contract/react";
-import { islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS } from "../island-pass";
+import { islandNameFromProfile, islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS, PRESET_ISLAND_NAMES } from "../island-pass";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
@@ -10,8 +10,6 @@ import { SoundToggle } from "./SoundControls";
 import { portraits } from "./island-portraits";
 import "../styles/first-arrival.css";
 
-const GUEST_NAMES = ["见习收藏家", "岛上探索者", "寻宝猎人", "卡片猎人", "遗迹猎人"];
-
 function Registration({ onRegister }) {
   const { t, tx } = useI18n();
   const platform = usePlatform();
@@ -20,7 +18,7 @@ function Registration({ onRegister }) {
   const [portrait, choose] = useState(() => presetOnly
     ? PORTRAIT_IDS[Math.floor(Math.random() * PORTRAIT_IDS.length)]
     : "killua");
-  const [name, setName] = useState(presetOnly ? GUEST_NAMES[0] : "");
+  const [name, setName] = useState(presetOnly ? PRESET_ISLAND_NAMES[0] : "");
   const [profileName, setProfileName] = useState("");
   const [sending, setSending] = useState(false);
   const [fillingProfile, setFillingProfile] = useState(false);
@@ -33,7 +31,7 @@ function Registration({ onRegister }) {
     playClick();
     try {
       const profile = await platform.identity.requestProfile();
-      const chars = Array.from(profile?.nickname?.trim() ?? "").slice(0, MAX_ISLAND_NAME).join("");
+      const chars = islandNameFromProfile(profile?.nickname);
       if (!islandPass({ name: chars, portrait })) throw new Error("Missing usable profile name");
       setProfileName(chars);
       setName(chars);
@@ -48,7 +46,7 @@ function Registration({ onRegister }) {
   async function issue(event) {
     event.preventDefault();
     if (sending || fillingProfile) return;
-    if (presetOnly && !GUEST_NAMES.includes(name) && name !== profileName) return;
+    if (presetOnly && !PRESET_ISLAND_NAMES.includes(name) && name !== profileName) return;
     const pass = islandPass({ name, portrait });
     if (!pass) {
       warn(t("请填写 1 至 {max} 个字的玩家名。", { max: MAX_ISLAND_NAME }));
@@ -98,8 +96,8 @@ function Registration({ onRegister }) {
         {presetOnly ? (
           <select id="arrival-player" ref={field} value={name} aria-describedby="arrival-hint"
             onChange={(event) => { setName(event.target.value); warn(""); }}>
-            {GUEST_NAMES.map((candidate) => <option key={candidate} value={candidate}>{candidate}</option>)}
-            {profileName && !GUEST_NAMES.includes(profileName) && <option value={profileName}>{profileName}</option>}
+            {PRESET_ISLAND_NAMES.map((candidate) => <option key={candidate} value={candidate}>{t(candidate)}</option>)}
+            {profileName && !PRESET_ISLAND_NAMES.includes(profileName) && <option value={profileName}>{profileName}</option>}
           </select>
         ) : <input id="arrival-player" ref={field} value={name} autoComplete="off" spellCheck={false}
           dir="auto" placeholder={t("输入你的名字")} enterKeyHint="done" aria-describedby="arrival-hint"
@@ -111,7 +109,7 @@ function Registration({ onRegister }) {
             disabled={fillingProfile || sending}
             onClick={fillFromPlatform}
           >
-            {fillingProfile ? t("正在获取昵称…") : t("使用平台昵称填入")}
+            {fillingProfile ? t("正在获取昵称…") : presetOnly ? t("使用 B 站昵称") : t("使用平台昵称填入")}
           </button>
         )}
         <p id="arrival-hint" role="status" className={warning ? "is-error" : ""}>

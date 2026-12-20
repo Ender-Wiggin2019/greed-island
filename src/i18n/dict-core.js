@@ -42,6 +42,9 @@ registerDict({
   "你在岛上叫什么？": { ja: "島での名前は？", en: "What's your name on the island?" },
   "输入你的名字": { ja: "名前を入力", en: "Enter your name" },
   "这个名字会印在通行证上。": { ja: "この名前が通行証に刻印されます。", en: "This name will be printed on your Island Pass." },
+  "使用 B 站昵称": { ja: "bilibiliのニックネームを使う", en: "Use my bilibili nickname" },
+  "正在获取昵称…": { ja: "ニックネームを取得中…", en: "Fetching nickname…" },
+  "未能获取平台昵称，请选择预设名。": { ja: "ニックネームを取得できませんでした。候補から選んでください。", en: "Could not fetch your nickname. Choose a preset name." },
   "请填写 1 至 {max} 个字的玩家名。": {
     ja: "プレイヤー名は 1〜{max} 文字で入力してください。",
     en: "Please enter a name between 1 and {max} characters.",

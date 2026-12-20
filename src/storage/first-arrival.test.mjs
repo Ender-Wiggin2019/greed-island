@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
-import { needsArrival, PORTRAIT_IDS } from "../island-pass.js";
+import { needsArrival, PORTRAIT_IDS, PRESET_ISLAND_NAMES } from "../island-pass.js";
 import { decodeMemoryCode, encodeMemoryCode } from "./memory-code.js";
 import { createEmptyBookState } from "../book-engine.js";
 
@@ -79,4 +79,54 @@ test("the pass accepts seven portrait IDs only and is scoped to the active playe
     assert.equal(progress.pocketCharges, 2);
   }
   assert.equal(decodeMemoryCode(encodeMemoryCode({ pass:player }, { edition:1 })).progress.islandPass, undefined);
+});
+
+test("Toy registration only accepts a preset or the nickname returned by the platform", async () => {
+  const store = createMemorySnapshotStore();
+  let nickname = null;
+  const options = { store, getPlatformNickname: () => nickname };
+  const api = createLocalGameApi(options);
+  await api("auth/guest", post());
+  await assert.rejects(api("intro/register", post(player)), { code: "INVALID_PASS" });
+  nickname = "蓝海猎人";
+  const platformPass = { name: nickname, portrait: "gon" };
+  await assert.rejects(api("intro/register", post(player)), { code: "INVALID_PASS" });
+  const { session } = await api("intro/register", post(platformPass));
+  assert.deepEqual(session.bookState.islandPass, platformPass);
+  nickname = null;
+  const reloaded = createLocalGameApi(options);
+  assert.deepEqual((await reloaded("auth/me")).bookState.islandPass, platformPass);
+  assert.deepEqual((await reloaded("intro/register", post(platformPass))).session.bookState.islandPass, platformPass);
+});
+
+test("Toy restores save progress without importing a custom player identity", async () => {
+  const webStore = createMemorySnapshotStore();
+  const web = createLocalGameApi({ store: webStore });
+  await web("auth/register", post({ username: "web-player", password: "test-password" }));
+  await web("intro/register", post(player));
+  const opened = await web("starter/open", post());
+  const { archive, memoryCode } = await web.exportMemoryCard();
+  const toyOptions = { getPlatformNickname: () => null, random: () => 0 };
+  for (const raw of [JSON.stringify(archive), memoryCode]) {
+    const toy = createLocalGameApi({ ...toyOptions, store: createMemorySnapshotStore() });
+    const { session } = await toy.importMemoryCard(raw);
+    assert.equal(session.user.kind, "guest");
+    assert.equal(session.user.username, null);
+    assert.deepEqual(session.bookState.islandPass, { name: PRESET_ISLAND_NAMES[0], portrait: PORTRAIT_IDS[0] });
+    assert.equal(session.coins, opened.session.coins);
+    assert.equal(session.starterClaimed, true);
+    assert.equal((await toy("collection")).totalCopies, (await web("collection")).totalCopies);
+  }
+
+  const legacyToy = createLocalGameApi({ ...toyOptions, store: webStore });
+  assert.equal((await legacyToy("auth/me")).bookState.islandPass.name, PRESET_ISLAND_NAMES[0]);
+  assert.equal((await legacyToy("auth/me")).user.username, null);
+
+  const existingToy = createLocalGameApi({ ...toyOptions, store: createMemorySnapshotStore() });
+  await existingToy("auth/guest", post());
+  const presetPass = { name: PRESET_ISLAND_NAMES[2], portrait: "bisky" };
+  await existingToy("intro/register", post(presetPass));
+  await existingToy.importMemoryCard(memoryCode);
+  assert.deepEqual((await existingToy("auth/me")).bookState.islandPass, presetPass);
+  assert.deepEqual((await existingToy.undoLastImport()).session.bookState.islandPass, presetPass);
 });

@@ -82,6 +82,7 @@ async function bootstrapBilibiliToy() {
   const backend = createLocalBackend({
     scope: "local:v2",
     lockLocalMode: true,
+    getPlatformNickname: () => platform.identity?.getCachedProfile()?.nickname,
   });
 
   const overlayNode = devOverlay && mockController

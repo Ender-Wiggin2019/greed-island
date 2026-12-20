@@ -12,6 +12,7 @@ import {
 } from "./save-archive.js";
 import { sha256Hex } from "./crypto-seal.js";
 import { summarizeProgress } from "./memory-code.js";
+import { islandNameFromProfile, islandPass, PORTRAIT_IDS, PRESET_ISLAND_NAMES } from "../island-pass.js";
 import {
   createStandardPlatformExtensionInterpreter,
   isValidExtensionNamespace,
@@ -798,6 +799,7 @@ export function createLocalGameApi({
   activationLookup = lookupLocalActivationCode,
   now = Date.now,
   random = Math.random,
+  getPlatformNickname = null,
   altArtProbability = DEFAULT_ALT_ART_PROBABILITY,
   packCosts = undefined,
   pocketIntervalMs = TORAEMON_POCKET.intervalMs,
@@ -846,6 +848,40 @@ export function createLocalGameApi({
       : { idb: "ok", mirror: "ok", tampered: [], winner: null };
   }
 
+  function normalizeToyProfile(profile, localProfile = null) {
+    const previous = islandPass(localProfile?.bookState?.islandPass);
+    const current = profile.bookState?.islandPass;
+    const trusted = previous && (PRESET_ISLAND_NAMES.includes(previous.name) || previous.name === localProfile.toyNickname);
+    const pass = current && (trusted ? previous : {
+      name: PRESET_ISLAND_NAMES[0],
+      portrait: PORTRAIT_IDS[Math.floor(random() * PORTRAIT_IDS.length)],
+    });
+    const toyNickname = pass && !PRESET_ISLAND_NAMES.includes(pass.name) ? pass.name : undefined;
+    if (profile.kind === "guest" && profile.username == null && profile.usernameNorm == null && profile.passwordHash == null &&
+        profile.toyNickname === toyNickname && current?.name === pass?.name && current?.portrait === pass?.portrait) {
+      return profile;
+    }
+    const next = { ...profile, kind: "guest", username: null, usernameNorm: null, passwordHash: null };
+    if (current) next.bookState = { ...profile.bookState, islandPass: pass };
+    if (toyNickname) next.toyNickname = toyNickname;
+    else delete next.toyNickname;
+    return next;
+  }
+
+  function normalizeStoredToyProfiles(state) {
+    if (!getPlatformNickname || !state) return false;
+    let changed = false;
+    for (const [id, profile] of Object.entries(state.profiles)) {
+      if (!profile || typeof profile !== "object") continue;
+      const normalized = normalizeToyProfile(profile, profile);
+      if (normalized !== profile) {
+        state.profiles[id] = normalized;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
   async function loadState() {
     const raw = await store.get();
     if (!raw) {
@@ -857,12 +893,14 @@ export function createLocalGameApi({
         const legacyRaw = await legacyStore.get().catch(() => null);
         const legacy = migrateState(legacyRaw);
         if (legacy && stateEdition(legacy) === 2) {
+          normalizeStoredToyProfiles(legacy);
           return { state: legacy, wasMigrated: true, adopted: true };
         }
       }
     }
     const migrated = migrateState(raw);
-    const wasMigrated = Boolean(raw && migrated && raw.version !== 2);
+    const identityChanged = normalizeStoredToyProfiles(migrated);
+    const wasMigrated = identityChanged || Boolean(raw && migrated && raw.version !== 2);
     return { state: migrated, wasMigrated };
   }
 
@@ -1114,6 +1152,9 @@ export function createLocalGameApi({
     const route = apiPath(path);
     const method = String(options.method ?? "GET").toUpperCase();
 
+    if (getPlatformNickname && method === "POST" && (route === "auth/register" || route === "auth/login")) {
+      throw new GameApiError("请使用哔哩哔哩账号。", { status: 403, code: "PLATFORM_IDENTITY_REQUIRED" });
+    }
     if (method === "GET" && (route === "auth/me" || route === "me" || route === "session" || route === "state")) {
       return currentSession();
     }
@@ -1386,8 +1427,19 @@ export function createLocalGameApi({
         if (body.expectedUserId !== undefined && body.expectedUserId !== current.id) {
           throw new GameApiError("Account changed before this action", { status: 409, code: "SESSION_CHANGED" });
         }
+        if (getPlatformNickname && route === "intro/register") {
+          const pass = islandPass(body);
+          if (!pass || (!PRESET_ISLAND_NAMES.includes(pass.name) &&
+              pass.name !== islandNameFromProfile(getPlatformNickname()) && pass.name !== current.toyNickname)) {
+            throw new GameApiError("请选择预设昵称，或使用哔哩哔哩昵称。", { status: 400, code: "INVALID_PASS" });
+          }
+        }
         const { ctx, bookState } = ruleContext(current, timestamp);
         const result = applyAdventureAction(route, body, ctx);
+        if (getPlatformNickname && route === "intro/register" && !PRESET_ISLAND_NAMES.includes(bookState.islandPass.name)) {
+          // This marker comes from an SDK-verified registration in this store.
+          current.toyNickname = bookState.islandPass.name;
+        }
         const coinsBefore = ctx.coins;
         // Copies never go negative (throws COLLECTION_UNDERFLOW → nothing is saved).
         current.collection = applyCollectionDelta(current.collection, result.collectionDelta);
@@ -2082,6 +2134,15 @@ export function createLocalGameApi({
         }
       }
       const existingActive = activeProfile(existingState);
+      if (getPlatformNickname) {
+        // Save files and cloud restores carry progress. Keep only the identity
+        // already registered in this Toy, or assign a platform-safe preset.
+        for (const [id, profile] of Object.entries(nextState.profiles ?? {})) {
+          if (!profile || typeof profile !== "object") continue;
+          const localProfile = id === nextState.activeProfileId ? existingActive : null;
+          nextState.profiles[id] = normalizeToyProfile(profile, localProfile);
+        }
+      }
       const nextActive = activeProfile(nextState);
       if (nextActive) {
         const mergedExt = mergeExtensions(existingActive?.extensions, nextActive.extensions, {
@@ -2116,6 +2177,7 @@ export function createLocalGameApi({
       if (!previous) {
         throw new GameApiError("没有可撤销的覆盖记录。", { status: 404, code: "NO_ROLLBACK" });
       }
+      normalizeStoredToyProfiles(previous);
       const curRev = Number.isSafeInteger(existingState?.revision) ? existingState.revision : 0;
       previous.revision = Math.max(curRev, Number(previous.revision) || 0) + 1;
       if (typeof store.clearRollback === "function") {
