@@ -24,7 +24,7 @@
 }
 
 /* The Toy desktop intro uses a full-screen stage with its controls beside the art. */
-@media (min-width: 768px) and (min-aspect-ratio: 4/3) {
+@media (min-width: 768px) and (orientation: landscape), (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .gi-arrival { padding: 0; }
 
   .gi-arrival-frame {
@@ -195,11 +195,7 @@
   .gi-arrival-farewell { font-size: clamp(18px, 2vw, 28px); }
 
   .gi-arrival-street {
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: center 48%;
+    object-position: center;
     transform-origin: center;
   }
 
@@ -231,5 +227,5 @@
 
 @keyframes gi-toy-arrival-hover { 0%, 100% { transform: translateY(7px); } 50% { transform: translateY(-7px); } }
 @keyframes gi-toy-arrival-issue { from { opacity: 0; transform: translateY(-72px) rotate(5deg) scale(.8); } }
-@keyframes gi-toy-arrival-pan { from { object-position: center 88%; transform: scale(1.12); } }
+@keyframes gi-toy-arrival-pan { from { transform: scale(1.06); } }
 @keyframes gi-toy-arrival-drift { from { opacity: 1; } to { opacity: 0; transform: translate(-8vw, -28dvh); } }

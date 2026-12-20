@@ -27,6 +27,7 @@ RULES = [
     ("art/parallax/compact/", 540, 76, True),
     ("art/parallax/previews/", 300, 74, False),
     ("art/shop-v3/", 1200, 80, True),
+    ("art/intro/masadora.webp", 1800, 77, False),
     ("art/intro/", 1200, 78, True),
     ("art/book/", 1024, 80, True),
     ("art/opening/", 1024, 78, True),
