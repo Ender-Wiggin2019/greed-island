@@ -370,6 +370,7 @@ function publicUser(user, adminSet = new Set(['ender'])) {
     kind: Number(user.is_guest) ? 'guest' : 'account',
     username: user.username ?? null,
     isAdmin: isAdminUser(user, adminSet),
+    createdAt: Number(user.created_at),
   };
 }
 
