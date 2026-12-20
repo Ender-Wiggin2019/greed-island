@@ -44,7 +44,27 @@ registerDict({
   "这个名字会印在通行证上。": { ja: "この名前が通行証に刻印されます。", en: "This name will be printed on your Island Pass." },
   "使用 B 站昵称": { ja: "bilibiliのニックネームを使う", en: "Use my bilibili nickname" },
   "正在获取昵称…": { ja: "ニックネームを取得中…", en: "Fetching nickname…" },
-  "未能获取平台昵称，请选择预设名。": { ja: "ニックネームを取得できませんでした。候補から選んでください。", en: "Could not fetch your nickname. Choose a preset name." },
+  "请在 B 站完成授权，也可以直接用角色名登记。": {
+    ja: "bilibiliで許可するか、キャラクター名で登録してください。",
+    en: "Approve in bilibili, or continue with a character name.",
+  },
+  "已使用 B 站昵称。": { ja: "bilibiliのニックネームを使用します。", en: "Your bilibili nickname is selected." },
+  "请先登录 B 站，或直接选用角色名。": {
+    ja: "bilibiliにログインするか、キャラクター名を選んでください。",
+    en: "Sign in to bilibili or choose a character name.",
+  },
+  "获取 B 站昵称超时，可以重试或直接选用角色名。": {
+    ja: "取得に時間がかかっています。再試行するか、キャラクター名を選んでください。",
+    en: "The bilibili request timed out. Try again or choose a character name.",
+  },
+  "昵称授权未完成，可以重试或直接选用角色名。": {
+    ja: "ニックネームの許可が完了していません。再試行するか、キャラクター名を選んでください。",
+    en: "Nickname access wasn't granted. Try again or choose a character name.",
+  },
+  "当前无法读取 B 站昵称，可以在 B 站 App 内重试，或直接选用角色名。": {
+    ja: "ニックネームを取得できません。bilibiliアプリで再試行するか、キャラクター名を選んでください。",
+    en: "Your nickname is unavailable here. Try in the bilibili app or choose a character name.",
+  },
   "请填写 1 至 {max} 个字的玩家名。": {
     ja: "プレイヤー名は 1〜{max} 文字で入力してください。",
     en: "Please enter a name between 1 and {max} characters.",

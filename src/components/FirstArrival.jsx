@@ -4,6 +4,7 @@ import { islandNameFromProfile, islandPass, MAX_ISLAND_NAME, PORTRAIT_IDS, PRESE
 import { useI18n } from "../i18n/react.jsx";
 import { playClick } from "../utils/sound";
 import HunterLicense, { licenseNumberFor } from "./HunterLicense";
+import ArrivalNamePicker from "./ArrivalNamePicker.jsx";
 import { Coins } from "./Coin";
 import LanguagePill from "./LanguagePill";
 import { SoundToggle } from "./SoundControls";
@@ -18,26 +19,46 @@ function Registration({ onRegister }) {
   const [portrait, choose] = useState(() => presetOnly
     ? PORTRAIT_IDS[Math.floor(Math.random() * PORTRAIT_IDS.length)]
     : "killua");
-  const [name, setName] = useState(presetOnly ? PRESET_ISLAND_NAMES[0] : "");
+  const [name, setName] = useState(presetOnly ? portraits[portrait].label : "");
   const [profileName, setProfileName] = useState("");
   const [sending, setSending] = useState(false);
   const [fillingProfile, setFillingProfile] = useState(false);
   const [warning, warn] = useState("");
   const field = useRef(null);
+  const choiceVersion = useRef(0);
+
+  function pickName(value) {
+    choiceVersion.current += 1;
+    setName(value);
+    warn("");
+  }
 
   async function fillFromPlatform() {
     if (!platform?.identity || fillingProfile) return;
+    const version = choiceVersion.current;
     setFillingProfile(true);
+    warn("");
     playClick();
     try {
       const profile = await platform.identity.requestProfile();
       const chars = islandNameFromProfile(profile?.nickname);
-      if (!islandPass({ name: chars, portrait })) throw new Error("Missing usable profile name");
+      if (!islandPass({ name: chars, portrait })) {
+        throw new Error("Missing usable profile name");
+      }
       setProfileName(chars);
-      setName(chars);
-      warn("");
-    } catch {
-      warn(presetOnly ? t("未能获取平台昵称，请选择预设名。") : t("未能获取平台昵称，请直接输入你的名字。"));
+      if (version === choiceVersion.current) setName(chars);
+    } catch (error) {
+      if (!presetOnly) {
+        warn(t("未能获取平台昵称，请直接输入你的名字。"));
+      } else if (error?.type === "not_logged_in") {
+        warn(t("请先登录 B 站，或直接选用角色名。"));
+      } else if (error?.type === "timeout") {
+        warn(t("获取 B 站昵称超时，可以重试或直接选用角色名。"));
+      } else if (error?.type === "user_denied") {
+        warn(t("昵称授权未完成，可以重试或直接选用角色名。"));
+      } else {
+        warn(t("当前无法读取 B 站昵称，可以在 B 站 App 内重试，或直接选用角色名。"));
+      }
     } finally {
       setFillingProfile(false);
     }
@@ -45,7 +66,7 @@ function Registration({ onRegister }) {
 
   async function issue(event) {
     event.preventDefault();
-    if (sending || fillingProfile) return;
+    if (sending || (!presetOnly && fillingProfile)) return;
     if (presetOnly && !PRESET_ISLAND_NAMES.includes(name) && name !== profileName) return;
     const pass = islandPass({ name, portrait });
     if (!pass) {
@@ -53,6 +74,7 @@ function Registration({ onRegister }) {
       field.current?.focus();
       return;
     }
+    choiceVersion.current += 1;
     setSending(true);
     playClick();
     try {
@@ -76,7 +98,7 @@ function Registration({ onRegister }) {
         <img src="/art/intro/scan.webp" alt={t("接待员点亮感应屏")} />
         <i />
       </div>
-      <fieldset disabled={sending}>
+      <fieldset disabled={sending} className={presetOnly ? "gi-arrival-toy-fields" : undefined}>
         <legend>{presetOnly ? t("你的证件照") : t("选一张证件照")}</legend>
         {presetOnly ? (
           <div className="gi-arrival-portraits">
@@ -92,16 +114,12 @@ function Registration({ onRegister }) {
             </label>
           ))}
         </div>}
-        <label htmlFor="arrival-player">{t("你在岛上叫什么？")}</label>
+        <label id="arrival-name-label" htmlFor="arrival-player">{t("你在岛上叫什么？")}</label>
         {presetOnly ? (
-          <select id="arrival-player" ref={field} value={name} aria-describedby="arrival-hint"
-            onChange={(event) => { setName(event.target.value); warn(""); }}>
-            {PRESET_ISLAND_NAMES.map((candidate) => <option key={candidate} value={candidate}>{t(candidate)}</option>)}
-            {profileName && !PRESET_ISLAND_NAMES.includes(profileName) && <option value={profileName}>{profileName}</option>}
-          </select>
+          <ArrivalNamePicker name={name} profileName={profileName} onPick={pickName} trigger={field} />
         ) : <input id="arrival-player" ref={field} value={name} autoComplete="off" spellCheck={false}
           dir="auto" placeholder={t("输入你的名字")} enterKeyHint="done" aria-describedby="arrival-hint"
-          onChange={(event) => { setName(event.target.value); warn(""); }} />}
+          onChange={(event) => pickName(event.target.value)} />}
         {capabilities.userProfile && platform?.identity && (
           <button
             type="button"
@@ -113,10 +131,12 @@ function Registration({ onRegister }) {
           </button>
         )}
         <p id="arrival-hint" role="status" className={warning ? "is-error" : ""}>
-          {warning || t("这个名字会印在通行证上。")}
+          {warning || (presetOnly && fillingProfile ? t("请在 B 站完成授权，也可以直接用角色名登记。") :
+            (presetOnly && profileName && name === profileName ? t("已使用 B 站昵称。") :
+              t("这个名字会印在通行证上。")))}
         </p>
       </fieldset>
-      <button type="submit" className="gi-btn gi-arrival-action" disabled={sending || fillingProfile}>
+      <button type="submit" className="gi-btn gi-arrival-action" disabled={sending || (!presetOnly && fillingProfile)}>
         {sending ? t("正在签发…") : t("确认登记")}
       </button>
     </form>

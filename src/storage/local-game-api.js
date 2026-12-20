@@ -12,7 +12,7 @@ import {
 } from "./save-archive.js";
 import { sha256Hex } from "./crypto-seal.js";
 import { summarizeProgress } from "./memory-code.js";
-import { islandNameFromProfile, islandPass, PORTRAIT_IDS, PRESET_ISLAND_NAMES } from "../island-pass.js";
+import { islandNameFromProfile, islandPass, PORTRAIT_IDS, PORTRAIT_NAMES, PRESET_ISLAND_NAMES } from "../island-pass.js";
 import {
   createStandardPlatformExtensionInterpreter,
   isValidExtensionNamespace,
@@ -852,10 +852,11 @@ export function createLocalGameApi({
     const previous = islandPass(localProfile?.bookState?.islandPass);
     const current = profile.bookState?.islandPass;
     const trusted = previous && (PRESET_ISLAND_NAMES.includes(previous.name) || previous.name === localProfile.toyNickname);
-    const pass = current && (trusted ? previous : {
-      name: PRESET_ISLAND_NAMES[0],
-      portrait: PORTRAIT_IDS[Math.floor(random() * PORTRAIT_IDS.length)],
-    });
+    let pass = current;
+    if (current) {
+      const portrait = trusted ? previous.portrait : PORTRAIT_IDS[Math.floor(random() * PORTRAIT_IDS.length)];
+      pass = trusted ? previous : { name: PORTRAIT_NAMES[portrait], portrait };
+    }
     const toyNickname = pass && !PRESET_ISLAND_NAMES.includes(pass.name) ? pass.name : undefined;
     if (profile.kind === "guest" && profile.username == null && profile.usernameNorm == null && profile.passwordHash == null &&
         profile.toyNickname === toyNickname && current?.name === pass?.name && current?.portrait === pass?.portrait) {

@@ -12,6 +12,7 @@ import type {
 import { isToyRateLimitError, type ToyError, type ToySdk } from "./sdk-types.ts";
 
 const MAX_SAFETY_UTF8_BYTES = 16_384;
+const PROFILE_TIMEOUT_MS = 15_000;
 const SCENE_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 function utf8ByteLength(text: string): number {
@@ -25,25 +26,41 @@ export function createBilibiliIdentityAdapter(options: {
   sdk: ToySdk | null;
   isSupported: (ability: string) => boolean;
   now?: () => number;
+  profileTimeoutMs?: number;
 }): IdentityAdapter {
-  const { sdk, isSupported } = options;
+  const { sdk, isSupported, profileTimeoutMs = PROFILE_TIMEOUT_MS } = options;
   const now = options.now ?? (() => Date.now());
   let cachedProfile: UserProfileInfo | null = null;
+  let profileRequestId = 0;
   let cachedToken: { token: string; expiresAt: number } | null = null;
 
   return {
     async requestProfile() {
       // A player can switch Bilibili accounts while the WebView is hidden.
       cachedProfile = null;
+      const requestId = ++profileRequestId;
       if (!sdk || !isSupported("getUserProfile")) return null;
-      const res = await sdk.getUserProfile();
-      cachedProfile = {
-        nickname: String(res.nickname || "").trim(),
-        avatar: String(res.avatar || ""),
-        ...(typeof res.level === "number" ? { level: res.level } : {}),
-        ...(typeof res.toyOpenId === "string" && res.toyOpenId ? { openId: res.toyOpenId } : {}),
-      };
-      return cachedProfile;
+      // Call the SDK from the click so the host can open its authorization prompt.
+      const pending = sdk.getUserProfile();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const deadline = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(Object.assign(new Error("Bilibili profile request timed out"), { type: "timeout" }));
+          }, profileTimeoutMs);
+        });
+        const res = await Promise.race([pending, deadline]);
+        if (requestId !== profileRequestId || typeof res?.nickname !== "string" || !res.nickname.trim()) return null;
+        cachedProfile = {
+          nickname: res.nickname.trim(),
+          avatar: typeof res.avatar === "string" ? res.avatar : "",
+          ...(typeof res.level === "number" ? { level: res.level } : {}),
+          ...(typeof res.toyOpenId === "string" && res.toyOpenId ? { openId: res.toyOpenId } : {}),
+        };
+        return cachedProfile;
+      } finally {
+        clearTimeout(timer);
+      }
     },
     getCachedProfile() {
       return cachedProfile;

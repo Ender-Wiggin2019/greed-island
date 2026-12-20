@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createLocalGameApi } from "./local-game-api.js";
 import { createMemorySnapshotStore } from "./index.js";
-import { needsArrival, PORTRAIT_IDS, PRESET_ISLAND_NAMES } from "../island-pass.js";
+import { CHARACTER_ISLAND_NAMES, needsArrival, PORTRAIT_IDS, PORTRAIT_NAMES, PRESET_ISLAND_NAMES } from "../island-pass.js";
 import { decodeMemoryCode, encodeMemoryCode } from "./memory-code.js";
 import { createEmptyBookState } from "../book-engine.js";
 
@@ -112,21 +112,25 @@ test("Toy restores save progress without importing a custom player identity", as
     const { session } = await toy.importMemoryCard(raw);
     assert.equal(session.user.kind, "guest");
     assert.equal(session.user.username, null);
-    assert.deepEqual(session.bookState.islandPass, { name: PRESET_ISLAND_NAMES[0], portrait: PORTRAIT_IDS[0] });
+    assert.deepEqual(session.bookState.islandPass, { name: PORTRAIT_NAMES[PORTRAIT_IDS[0]], portrait: PORTRAIT_IDS[0] });
     assert.equal(session.coins, opened.session.coins);
     assert.equal(session.starterClaimed, true);
     assert.equal((await toy("collection")).totalCopies, (await web("collection")).totalCopies);
   }
 
   const legacyToy = createLocalGameApi({ ...toyOptions, store: webStore });
-  assert.equal((await legacyToy("auth/me")).bookState.islandPass.name, PRESET_ISLAND_NAMES[0]);
+  assert.equal((await legacyToy("auth/me")).bookState.islandPass.name, PORTRAIT_NAMES[PORTRAIT_IDS[0]]);
   assert.equal((await legacyToy("auth/me")).user.username, null);
 
   const existingToy = createLocalGameApi({ ...toyOptions, store: createMemorySnapshotStore() });
   await existingToy("auth/guest", post());
-  const presetPass = { name: PRESET_ISLAND_NAMES[2], portrait: "bisky" };
+  const presetPass = { name: CHARACTER_ISLAND_NAMES.at(-1), portrait: "bisky" };
   await existingToy("intro/register", post(presetPass));
   await existingToy.importMemoryCard(memoryCode);
   assert.deepEqual((await existingToy("auth/me")).bookState.islandPass, presetPass);
   assert.deepEqual((await existingToy.undoLastImport()).session.bookState.islandPass, presetPass);
+  for (const portrait of PORTRAIT_IDS) {
+    assert.ok(CHARACTER_ISLAND_NAMES.includes(PORTRAIT_NAMES[portrait]));
+  }
+  assert.ok(PRESET_ISLAND_NAMES.includes("寻宝猎人"));
 });

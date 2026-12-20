@@ -104,6 +104,37 @@
   background:var(--paper); color:var(--ink-900); box-shadow:var(--pop-1); margin-top:2cqi; padding-inline:4cqi;
   user-select:text; -webkit-user-select:text; font:400 5.6cqi var(--font-display);
 }
+.gi-arrival .gi-arrival-toy-fields { z-index:3; }
+.gi-arrival-name-picker { position:relative; }
+#arrival-player.gi-arrival-name-trigger {
+  display:flex; align-items:center; justify-content:space-between; gap:3cqi;
+  min-height:44px; text-align:start; user-select:none; -webkit-user-select:none;
+}
+.gi-arrival-name-trigger::after {
+  content:""; width:10px; height:10px; flex:none; margin-block-start:-4px;
+  border:solid currentColor; border-width:0 3px 3px 0; transform:rotate(45deg);
+}
+.gi-arrival-name-trigger[aria-expanded="true"]::after { transform:rotate(225deg); margin-block-start:5px; }
+.gi-arrival-name-menu {
+  position:absolute; z-index:1; top:calc(100% + 5px); inset-inline:0;
+  max-height:min(176px,51cqi); overflow-y:auto; overscroll-behavior-y:contain;
+  padding:4px; border:3px solid var(--ink-900); border-radius:var(--r-md);
+  background:var(--paper); color:var(--ink-900); box-shadow:var(--pop-2);
+}
+.gi-arrival-name-menu button {
+  display:block; width:100%; min-height:44px; padding:5px 3cqi; text-align:start;
+  border:0; border-radius:var(--r-xs); background:transparent; color:inherit;
+  font:400 max(16px,4.6cqi)/1.25 var(--font-display);
+}
+.gi-arrival-name-menu button[aria-selected="true"] { background:var(--sun); }
+.gi-arrival .gi-arrival-name-menu button:focus-visible {
+  outline:2px solid var(--ink-900); outline-offset:-2px; background:var(--sea-hi);
+}
+.gi-arrival-toy-fields .gi-arrival-prefill-btn {
+  min-height:42px; margin-top:10px; color:var(--cream); background:var(--panel);
+  border:2px solid var(--ink-900); border-radius:var(--r-sm); box-shadow:var(--pop-1);
+  font:400 max(14px,3.9cqi)/1.25 var(--font-display);
+}
 #arrival-hint { margin-top:3cqi; color:var(--on-night-2); font:500 max(14px,3.6cqi)/1.4 var(--font-body); }
 #arrival-hint.is-error { color:var(--sun-hi); }
 .gi-arrival-stamp, .gi-arrival-city h1 {

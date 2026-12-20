@@ -1,8 +1,25 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBilibiliPlatform, packEnvelopeToCloudItems } from "./index.ts";
+import { createBilibiliIdentityAdapter, createBilibiliPlatform, packEnvelopeToCloudItems, type ToyUserProfileResp } from "./index.ts";
 import { createMockToySdk } from "@gi/platform-mock/mock-toy-sdk";
 import { createBilibiliOffers } from "../../../apps/bilibili-toy/src/offers.ts";
+
+test("Toy profile requests time out, can be retried, and ignore late results", async () => {
+  const { sdk } = createMockToySdk({ env: "app", loggedIn: true });
+  let deliverLate = () => {};
+  const staleProfile = new Promise<ToyUserProfileResp>((resolve) => {
+    deliverLate = () => resolve({ nickname: "旧资料", avatar: "" });
+  });
+  sdk.getUserProfile = () => staleProfile;
+  const identity = createBilibiliIdentityAdapter({ sdk, isSupported: () => true, profileTimeoutMs: 10 });
+  await assert.rejects(identity.requestProfile(), { type: "timeout" });
+  assert.equal(identity.getCachedProfile(), null);
+  sdk.getUserProfile = async () => ({ nickname: "蓝海猎人", avatar: "" });
+  assert.equal((await identity.requestProfile())?.nickname, "蓝海猎人");
+  deliverLate();
+  await staleProfile;
+  assert.equal(identity.getCachedProfile()?.nickname, "蓝海猎人");
+});
 
 test("BilibiliCloudSync chunks a 3700-char GI2 save into 5 keys <= 1024B, cleans trailing chunks, detects corruption, and backs off on 307044", async () => {
   const { sdk, controller } = createMockToySdk({ env: "app", loggedIn: true });
