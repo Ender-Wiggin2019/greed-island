@@ -1,4 +1,5 @@
 import { GUIDES, LESSONS, RIVALS, LADDER, byId, RAZOR } from "./roster.js";
+import { canChallengeRazor } from "./administrator.js";
 import { LOOT_IDS, byRarity } from "./spoils.js";
 
 export const RECORDS = [...GUIDES.map((g) => g.id), ...RIVALS.map((s) => s.id), RAZOR.id];
@@ -17,7 +18,7 @@ const MEDALS = [
 export function bossMedals(p) {
   return MEDALS.flatMap(([id, label, detail]) => {
     const earned = id === "razor" ? p.done.includes(id) : p.wins.includes(id) || !!p.duelMedals?.includes(id);
-    if (!earned && (id === "razor" ? !p.done.includes("arena") :
+    if (!earned && (id === "razor" ? !canChallengeRazor(p) :
         !p.known?.includes(id) && !LADDER.slice(0, p.seen).includes(id))) return [];
     return [{ id, label, detail, earned }];
   });
@@ -45,7 +46,7 @@ export function journal(raw, profile, foes) {
     raw.rematches?.[s.id]?.pending ? array(raw.rematches[s.id].cards) : [])]);
   const rematches = {};
   const candidates = [...LESSONS, ...foes];
-  if (profile.done.includes("arena")) candidates.push(RAZOR);
+  if (canChallengeRazor(profile)) candidates.push(RAZOR);
   for (const s of candidates) {
     const entry = raw.rematches?.[s.id];
     if (!entry || !Number.isSafeInteger(entry.n) || entry.n < 1) continue;

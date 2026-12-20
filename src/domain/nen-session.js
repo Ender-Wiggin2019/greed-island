@@ -172,8 +172,12 @@ export function resumeTrial(match) {
 export function arenaAction(book, route, input, { now, random, owned }) {
   if (!arenaOpen(book)) invalid("LOCKED", "先完成主线「比斯吉的试炼」，再从地图进入战斗场。");
   const state = normalizeArenaState(book.nenArena);
-  let profile = arenaProfile(book, owned);
-  let match = state.match;
+  let profile = normalize({
+    ...state.profile,
+    journey: true,
+    islandProgress: { bookState: { ...book, knownOpponents: [] }, facts: { ownedCardIds: owned } },
+  });
+  let match = normalizeMatch(book.nenArena?.match, profile);
   if (route === "arena/settings") {
     const settings = {};
     if (Object.hasOwn(input, "gear")) {
@@ -191,7 +195,13 @@ export function arenaAction(book, route, input, { now, random, owned }) {
     profile = normalize({ ...profile, ...settings });
   } else if (route === "arena/start") {
     const { stageId } = input;
-    if (!validStage(profile, stageId)) invalid("LOCKED", "先在岛屿旅途中结识对手，再到战斗场切磋。");
+    if (!validStage(profile, stageId))
+      invalid(
+        "LOCKED",
+        stageId === "razor"
+          ? "集齐全部 166 张常规卡后，才能挑战灯塔隐藏首领。"
+          : "先在岛屿旅途中结识对手，再到战斗场切磋。",
+      );
     const seed = Math.floor(random() * 4294967296) >>> 0;
     const id = [now.toString(36), seed.toString(36), (book.rev || 0).toString(36)].join("-");
     const encounters = [...profile.wins, ...Object.keys(profile.rematches || {})];

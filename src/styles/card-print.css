@@ -1,0 +1,139 @@
+/* Logical coordinates for print only. Keep the illustration, 3D shell and
+   foil at the viewport resolution. 1% of the design width is 6.4px. */
+.gi-card-root .gi-cartouche,
+.gi-card-root .gi-lower-mat,
+.gi-card-root .gi-full-header,
+.gi-card-root .gi-full-footer {
+  position: absolute;
+  right: auto;
+  transform-origin: top left;
+  transform: scale(var(--print-scale, 0.25));
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+.gi-card-root .gi-cartouche {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: 25% minmax(0, 1fr) 25%;
+  top: 3.4%;
+  left: 4.8%;
+  width: 578.56px;
+  height: 94px;
+}
+.gi-card-root .gi-cartouche > span {
+  min-width: 0;
+  padding: 4px 6.4px;
+}
+.gi-card-root .gi-c-name {
+  font: 700 var(--print-name, 32px)/1.06 var(--serif);
+  overflow-wrap: anywhere;
+}
+.gi-name-lines { display: block; width: 100%; }
+.gi-card-root .gi-c-num, .gi-card-root .gi-c-rank {
+  font: 800 calc(5 * var(--print-unit, 6.4px))/1 Georgia, serif;
+  white-space: nowrap;
+}
+.gi-card-root .gi-lower-mat {
+  top: 66.6%;
+  left: 4.8%;
+  bottom: auto;
+  width: 578.56px;
+  height: 274px;
+  padding: 12px;
+}
+/* The UI shell has a fixed border. Center its scaled panels on the
+   padding box so a small card does not drift toward the right edge. */
+.gi-card-root .gi-normal-shell:not(.island-print) .gi-cartouche,
+.gi-card-root .gi-normal-shell:not(.island-print) .gi-lower-mat {
+  left: 50%;
+  margin-left: -289.28px;
+  transform-origin: top center;
+}
+.gi-card-root .gi-normal-shell:not(.island-print) .gi-art-frame {
+  position: absolute;
+  top: 16.5%;
+  left: 4.8%;
+  width: 90.4%;
+}
+.gi-card-root .gi-effect-box {
+  padding: 10px 14px;
+  min-width: 0;
+  gap: 6px;
+}
+.gi-card-root .gi-effect-meta {
+  padding-bottom: 7px;
+  margin-bottom: 9.6px;
+}
+.gi-card-root .gi-effect-type {
+  font: 700 calc(2.6 * var(--print-unit, 6.4px))/1 var(--serif);
+}
+.gi-card-root .gi-effect-type svg { width: 16.64px; height: 16.64px; }
+.gi-card-root .gi-effect-en {
+  font: italic calc(2.55 * var(--print-unit, 6.4px))/1 Georgia, serif;
+}
+.gi-card-root .gi-normal-shell .gi-effect-desc {
+  margin: 0;
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  font-size: var(--print-body, 26.88px);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  -webkit-line-clamp: unset;
+}
+
+/* The illustrated frame has fixed windows printed into the artwork. */
+.gi-card-root .island-print .gi-cartouche {
+  left: 3.6%;
+  top: 3.35%;
+  right: auto;
+  width: 593.92px;
+  height: 75.06px;
+  grid-template-columns: 28% 44% 28%;
+}
+.gi-card-root .island-print .gi-lower-mat {
+  top: 66.2%;
+  left: 8.8%;
+  bottom: auto;
+  right: auto;
+  width: 527.36px;
+  height: 243.13px;
+  padding: 13.44px 0 3.84px;
+}
+.gi-card-root .island-print .gi-effect-meta {
+  padding-bottom: 7px;
+  margin-bottom: 9.6px;
+}
+.gi-card-root .gi-full-header { width: 565.76px; }
+.gi-card-root[data-frame="illustrated"] .gi-full-header { width: 487.68px; }
+.gi-card-root .gi-full-num, .gi-card-root .gi-full-rank {
+  font: 700 calc(4.8 * var(--print-unit, 6.4px))/1 Georgia, serif;
+  white-space: nowrap;
+  padding: 7.36px 21.12px 8px 13.76px;
+}
+.gi-card-root .gi-full-num { clip-path: polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%); }
+.gi-card-root .gi-full-rank {
+  padding-inline: 21.12px 13.76px;
+  clip-path: polygon(9px 0,100% 0,100% 100%,0 100%);
+}
+.gi-card-root .gi-full-footer {
+  width: 640px;
+  transform-origin: bottom left;
+  padding: 64px 51.2px 46.08px;
+}
+@container (max-width: 145px) {
+  .gi-card-root .gi-full-footer { padding-bottom: 54.4px; }
+}
+.gi-card-root .gi-full-name { font: 700 var(--print-name, 38px)/1.1 var(--serif); }
+.gi-card-root[data-print-system] { --serif: var(--font-body); }
+.gi-card-root[data-trim-body] .gi-normal-shell .gi-effect-desc,
+.gi-card-root[data-trim-name] .gi-name-lines,
+.gi-card-root[data-trim-name] .gi-full-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.gi-card-root[data-trim-body] .gi-normal-shell .gi-effect-desc {
+  -webkit-line-clamp: var(--print-lines, 3);
+}

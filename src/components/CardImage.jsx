@@ -9,7 +9,12 @@ import {
   warmCardPreview,
 } from "../utils/card-previews";
 
-export default function CardImage({
+export default function CardImage(props) {
+  const { card, variant, asset = "display", thumbnail = false } = props;
+  return <CardImageResource key={[card.id, variant, asset, thumbnail].join(":")} {...props} />;
+}
+
+function CardImageResource({
   card,
   variant,
   thumbnail = false,
@@ -18,43 +23,39 @@ export default function CardImage({
   className = "",
 }) {
   const { t } = useI18n();
-  const [failed, setFailed] = useState("");
+  const [failed, setFailed] = useState([]);
   const [displayReady, setDisplayReady] = useState(false);
   const urls = useMemo(() => ({
     display: cardArtURL(card.id, variant, "display"),
     thumb: cardArtURL(card.id, variant, "thumb"),
+    source: cardArtURL(card.id, variant, "source"),
     primary: thumbnail
       ? cardArtURL(card.id, variant, "thumb")
       : cardArtURL(card.id, variant, asset),
-    fallback: thumbnail || asset === "display"
-      ? cardArtURL(card.id, variant, thumbnail ? "display" : "source")
-      : cardArtURL(card.id, variant, "source"),
   }), [asset, card.id, thumbnail, variant]);
 
   // A card opened from the book can keep its already-decoded thumb visible
-  // while the 704 px display image decodes. Opening cards are different: the
-  // purchase-scoped preloader retains their exact display URL, so they mount
-  // display art directly and never fetch an unknown thumb.
+  // while the 896 px display image decodes. Opening cards are different: the
+  // purchase-scoped preloader retains the exact URL chosen for the fan.
   const showThumbPlaceholder = !thumbnail && asset === "display" &&
-    !displayReady &&
+    !displayReady && !failed.length &&
     !hasWarmCardPreview(urls.display) &&
     hasWarmCardPreview(urls.thumb) &&
     !isOpeningAssetWarm(urls.display);
 
   const candidates = useMemo(() => {
-    const values = showThumbPlaceholder
-      ? [urls.thumb, urls.display, urls.fallback]
-      : [urls.primary, urls.fallback];
+    // A display failure gets one cheap 480 px chance before falling back to
+    // the 2048 px source. The browser only requests the next candidate after
+    // an error, so this does not eagerly fetch hidden duplicates.
+    const values = thumbnail || asset === "thumb"
+      ? [urls.thumb, urls.display, urls.source]
+      : asset === "source"
+        ? [urls.source, urls.thumb, urls.display]
+        : [urls.primary, urls.thumb, urls.source];
     return [...new Set(values)];
-  }, [showThumbPlaceholder, urls]);
+  }, [asset, thumbnail, urls]);
 
-  const failedIndex = candidates.indexOf(failed);
-  const src = candidates[Math.min(failedIndex + 1, candidates.length - 1)];
-
-  useEffect(() => {
-    setFailed("");
-    setDisplayReady(false);
-  }, [asset, card.id, thumbnail, variant]);
+  const src = showThumbPlaceholder ? urls.thumb : candidates.find(url => !failed.includes(url));
 
   useEffect(() => {
     if (!showThumbPlaceholder) return undefined;
@@ -78,7 +79,7 @@ export default function CardImage({
     };
   }, [showThumbPlaceholder, urls.display]);
 
-  if (failedIndex === candidates.length - 1)
+  if (!src)
     return (
       <span className={className + " art-unavailable"}>
         <ImageOff size={17} />
@@ -95,7 +96,7 @@ export default function CardImage({
       decoding="async"
       fetchPriority={thumbnail || showThumbPlaceholder ? "low" : "high"}
       onLoad={() => markCardPreviewReady(src)}
-      onError={() => setFailed(src)}
+      onError={() => setFailed(previous => previous.includes(src) ? previous : [...previous, src])}
     />
   );
 }

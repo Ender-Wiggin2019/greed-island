@@ -102,8 +102,8 @@ export const artURL = (id, variant) =>
   );
 
 // The source masters above stay in the repository for exports and future
-// re-encodes. UI cards use crisp 1024 px display derivatives (q=93 / lossless copy
-// for 1024 px normals) and 600 px Retina thumbnails (q=90) for BOOK pages.
+// re-encodes. Use 896px display art for details and 480px for small cards
+// (see tools/export-art.mjs).
 export const displayURL = (id, variant) =>
   assetUrl(
     "/art/island-display/" +

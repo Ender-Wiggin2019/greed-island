@@ -63,7 +63,7 @@ export const ENCOUNTERS = [
     options: [["用凝寻找那根线", "你看见一缕粉色的气缩回他的指尖。「不错。下次，可别只盯着线看。」"], ["盯住他另一只手", "一枚藏在掌心的硬币闪了一下。西索收起笑容，又笑得更开心了。「越来越有意思了。」"]],
   },
   {
-    id: "chrollo", at: 34, name: "团长", card: "1011", title: "名单上的假名",
+    id: "chrollo", at: 50, viaAccompany: true, name: "团长", card: "1011", title: "名单上的假名",
     text: "同行名单里写着「库洛洛·鲁西鲁」。比斯吉瞥了眼你捡到的扑克牌。「借了别人的名字呀。想试试真正的旅团团长会怎么出招吗？」",
     options: [["请她重演翻书的动作", "比斯吉用气勾出一个捧书的身影。「把书拿在手里，空出来的那只手才最危险。」"], ["看看书页里藏了什么", "书页间的黑影合拢，化成额上印着十字的男人。「这是我照着情报做的念影，够你练一阵了。」"]],
   },
@@ -99,6 +99,14 @@ export const realNpc = (id) => {
   if (!meetingForStage(id) || id === "hisoka" || id === "chrollo") return null;
   return npcIds[id] || id;
 };
+export function hasMetStage(book, id) {
+  const knownArena = Array.isArray(book?.nenArena?.profile?.known) ? book.nenArena.profile.known : [];
+  if (knownArena.includes(id)) return true;
+  const knownOpp = Array.isArray(book?.knownOpponents) ? book.knownOpponents : [];
+  const metDuel = Array.isArray(book?.adventure?.met) ? book.adventure.met : [];
+  const npcId = realNpc(id);
+  return knownOpp.includes(id) || metDuel.includes(id) || (!!npcId && (knownOpp.includes(npcId) || metDuel.includes(npcId)));
+}
 export function normalizeInvitations(input) {
   const duels = [];
   for (const entry of Array.isArray(input) ? input : []) {

@@ -1,11 +1,25 @@
+import { waitForImageElement } from "./decode-image-element";
+import { flushCardPrint } from "./card-print";
 import { canvasToPngResult } from "./share-export";
 
 export async function renderOpeningSharePng(stage, fan) {
   const { snapdom } = await import("@zumer/snapdom");
-  await document.fonts.ready;
-  await Promise.allSettled(
-    Array.from(fan.querySelectorAll(".gi-card-front img"), (image) => image.decode()),
-  );
+  // The card face already pins its fallback during reveal. Bound the wait
+  // for unrelated page fonts so an offline request cannot hold sharing open.
+  if (document.fonts?.status === "loading") {
+    let timer;
+    try {
+      await Promise.race([document.fonts.ready, new Promise(resolve => { timer = setTimeout(resolve, 1200); })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  // A failed front should be retried, never silently exported as a blank card.
+  const images = fan.querySelectorAll(".gi-card-front img, .gip-card-front img");
+  await Promise.all(Array.from(images, image => waitForImageElement(image, { timeoutMs: 4000 })));
+  if (fan.querySelector(".art-unavailable")) throw new Error("Missing card art");
+  flushCardPrint();
+  await new Promise(resolve => requestAnimationFrame(resolve));
 
   const bounds = fan.getBoundingClientRect();
   const stageBounds = stage.getBoundingClientRect();
@@ -21,6 +35,16 @@ export async function renderOpeningSharePng(stage, fan) {
   const options = {
     backgroundColor: getComputedStyle(stage).backgroundColor,
     dpr: 1,
+    // Freeze only the clone. The player's live tilt and print scales stay intact.
+    plugins: [{
+      name: "opening-front",
+      afterClone({ clone }) {
+        for (const face of clone.querySelectorAll("[data-opening-face]")) {
+          face.style.setProperty("transform", "none", "important");
+          face.style.setProperty("transition", "none", "important");
+        }
+      },
+    }],
     scale: Math.max(2, Math.min(6, 1080 / bounds.width)),
   };
   // Capture the table behind the cards when the whole row is visible. On a short

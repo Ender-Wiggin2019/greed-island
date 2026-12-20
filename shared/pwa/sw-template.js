@@ -205,6 +205,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname === "/ops" || url.pathname.startsWith("/ops/")) return;
+  // Never return the cached game launcher for a diagnostic navigation.
+  if (url.pathname === "/debug" || url.pathname.startsWith("/debug/")) return;
   if (fromOtherEdition(request, url)) return;
 
   if (request.mode === "navigate") {

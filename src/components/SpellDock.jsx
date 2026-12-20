@@ -13,7 +13,7 @@ import {
   SpellGroupGlyph,
 } from "./IslandGlyphs";
 import { series, thumbURL } from "../game";
-import { RESERVED_CARD_IDS, SPELLS, isBattleSpellDef } from "../spell-engine";
+import { RESERVED_CARD_IDS, SPELLS, buildTravelRoster, isBattleSpellDef } from "../spell-engine";
 import { UNIVERSAL_AFFIXES, isGameDeckCard, upgradeAffixRank } from "../book-engine";
 import { useI18n } from "../i18n/react.jsx";
 import { playClick, playGainMaterialize, playLockedTap } from "../utils/sound";
@@ -300,34 +300,151 @@ function TargetPicker({ kind, spellId, byId, ownedCardIds, owned, value, onChang
   );
 }
 
+const TRAVEL_GROUP_LABEL = {
+  special: "同行名单 · 玩家",
+  npc: "曾相遇的猎人",
+  event: "岛上人物与奇遇",
+};
+
+function TravelRosterPicker({ spellId, roster, value, onChange }) {
+  const { t, tx } = useI18n();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const filtered = useMemo(() => {
+    if (!q) return roster;
+    return roster.filter(
+      (item) =>
+        String(item.name || "").toLowerCase().includes(q) ||
+        String(item.subtitle || "").toLowerCase().includes(q) ||
+        String(item.badge || "").toLowerCase().includes(q),
+    );
+  }, [roster, q]);
+
+  const groups = useMemo(() => {
+    const order = ["special", "npc", "event"];
+    return order
+      .map((key) => ({ key, label: TRAVEL_GROUP_LABEL[key], items: filtered.filter((i) => i.group === key) }))
+      .filter((g) => g.items.length > 0);
+  }, [filtered]);
+
+  return (
+    <div className="sd-picker sd-travel-picker" data-testid="travel-roster">
+      <div className="sd-picker-head">
+        <span className="sd-picker-hint">
+          {spellId === "1005" ? t("磁力名单 · 选定要飞往的猎人") : t("同行名单 · 选定要飞往的玩家或地点")}
+        </span>
+        {roster.length > 6 && (
+          <label className="sd-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              placeholder={t("玩家或地点")}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label={t("搜索名单")}
+            />
+          </label>
+        )}
+      </div>
+      <div className="sd-travel-scroll" role="listbox" aria-label={t("选择传送目标")}>
+        {groups.length === 0 ? (
+          <p className="sd-picker-empty">{t("名单里没有找到「{q}」。", { q: query.trim() })}</p>
+        ) : (
+          groups.map((grp) => (
+            <div key={grp.key} className="sd-travel-group" data-group={grp.key}>
+              <div className="sd-travel-group-label">{t(grp.label)}</div>
+              <ul className="sd-travel-list">
+                {grp.items.map((item) => {
+                  const selected = value === item.id;
+                  const isSpecial = item.group === "special";
+                  const isChrollo = item.id === "player:chrollo" || item.id === "player:chrollo_alias";
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        data-travel-id={item.id}
+                        className={
+                          "sd-travel-item" +
+                          (selected ? " is-on" : "") +
+                          (isSpecial ? " is-special" : "") +
+                          (isChrollo ? " is-phantom" : "")
+                        }
+                        onClick={() => {
+                          playClick();
+                          onChange(item.id);
+                        }}
+                      >
+                        <span className="sd-travel-copy">
+                          <strong className="sd-travel-name">{tx(item.name)}</strong>
+                          {item.subtitle && <small className="sd-travel-sub">{tx(item.subtitle)}</small>}
+                        </span>
+                        {item.badge && (
+                          <em className={"sd-travel-badge is-" + item.kind}>{tx(item.badge)}</em>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------------------
  * Spell sheet
  * ------------------------------------------------------------------------- */
 
-function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectCard, onClose, onDone }) {
+function SpellSheet({ spell, travelRoster, byId, ownedCardIds, owned, busy, onCast, onInspectCard, onClose, onDone }) {
   const { t, tx, cardNameById } = useI18n();
   const def = spellDef(spell.id);
   const needs = spell.needsTarget ?? def?.needsTarget ?? null;
+  const roster = Array.isArray(travelRoster) && travelRoster.length > 0 ? travelRoster : null;
+  const isTravel = (String(spell.id) === "1039" || String(spell.id) === "1005") && Boolean(roster);
+  const defaultTravel = useMemo(() => {
+    if (!roster) return null;
+    const rand = roster.find((item) => item.id === "random:event" || item.id === "random:battle");
+    return (rand || roster[0])?.id ?? null;
+  }, [roster]);
   const group = spellGlyphGroup(spell);
   const [target, setTarget] = useState(null);
+  const [travelTarget, setTravelTarget] = useState(defaultTravel);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    setTravelTarget(defaultTravel);
+    setTarget(null);
+    setError("");
+  }, [spell.id, defaultTravel]);
   const castRef = useRef(null);
   const phase = phaseOf(spell);
   const verbKey = phase === "start" ? (def?.starts === "event" ? "出发" : "开战") : "施放";
   const spName = cardNameById(spell.id, spell.name);
   const phaseTag = phase === "start" ? (def?.starts === "event" ? t("奇遇") : t("开战")) : t("工具");
+  const pickedTravel = roster?.find((item) => item.id === travelTarget) || null;
   const actionPending = verbKey === "出发" ? t("出发中…") : verbKey === "开战" ? t("开战中…") : t("施放中…");
-  const actionLabel = verbKey === "出发"
-    ? t("出发「{name}」", { name: spName })
-    : verbKey === "开战"
-      ? t("开战「{name}」", { name: spName })
-      : t("施放「{name}」", { name: spName });
+  const actionLabel = isTravel && pickedTravel
+    ? `${spName} ON · ${pickedTravel.kind.startsWith("random") ? tx(pickedTravel.name) : t("飞往「{name}」", { name: tx(pickedTravel.name) })}`
+    : verbKey === "出发"
+      ? t("出发「{name}」", { name: spName })
+      : verbKey === "开战"
+        ? t("开战「{name}」", { name: spName })
+        : t("施放「{name}」", { name: spName });
 
   async function cast() {
     if (pending || busy) return;
     if (needs && !target) {
       setError(t("先选一张目标卡。"));
+      playLockedTap();
+      return;
+    }
+    if (isTravel && !travelTarget) {
+      setError(t("先在名单里选定目的地。"));
       playLockedTap();
       return;
     }
@@ -337,6 +454,7 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
     try {
       const payload = { spellId: spell.id };
       if (needs && target) payload.cardId = target;
+      if (isTravel && travelTarget) payload.travelTarget = travelTarget;
       const res = await onCast?.(payload, castRef.current);
       onDone?.(spell, res);
     } catch (err) {
@@ -361,7 +479,7 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
             type="button"
             className="gi-btn sd-cast-btn"
             onClick={cast}
-            disabled={pending || busy || (needs && !target)}
+            disabled={pending || busy || (needs && !target) || (isTravel && !travelTarget)}
           >
             <SpellGroupGlyph group={group} size={18} />
             {pending ? actionPending : actionLabel}
@@ -395,6 +513,17 @@ function SpellSheet({ spell, byId, ownedCardIds, owned, busy, onCast, onInspectC
           )}
         </div>
       </div>
+      {isTravel && (
+        <TravelRosterPicker
+          spellId={String(spell.id)}
+          roster={roster}
+          value={travelTarget}
+          onChange={(id) => {
+            setTravelTarget(id);
+            setError("");
+          }}
+        />
+      )}
       {needs && (
         <TargetPicker
           kind={needs}
@@ -866,6 +995,10 @@ export default function SpellDock({
       {sheet?.kind === "spell" && (
         <SpellSheet
           spell={sheet.spell}
+          travelRoster={
+            adventure?.travelRoster?.[String(sheet.spell.id)] ||
+            (["1039", "1005"].includes(String(sheet.spell.id)) ? buildTravelRoster(book, sheet.spell.id) : null)
+          }
           byId={byId}
           ownedCardIds={ownedCardIds}
           owned={owned}
@@ -875,8 +1008,9 @@ export default function SpellDock({
           onClose={() => setSheet(null)}
           onDone={(spell, res) => {
             setSheet(null);
-            if (phaseOf(spell) !== "start") {
-              const text = res?.cast?.text || res?.text || "";
+            const cast = res?.cast || {};
+            if (phaseOf(spell) !== "start" || cast.arena || (!cast.battle && !cast.event)) {
+              const text = cast.text || res?.text || "";
               if (text) {
                 playGainMaterialize();
                 showToast(tx(text));

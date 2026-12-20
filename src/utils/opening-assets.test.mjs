@@ -4,6 +4,7 @@ import {
   getPackImageUrl,
   getOpeningAssetUrls,
   getOpeningAssetKey,
+  getOpeningDecodeWorkers,
   isOpeningAssetWarm,
   decodeOpeningImage,
   openingAssetAbortCode,
@@ -98,6 +99,23 @@ test("opening preloads the formal artwork for milestone packs instead of a legac
   assert.ok(!urls.includes("/art/shop-v3/rare-640.webp"));
 });
 
+test("decode workers stay bounded for constrained and capable devices", () => {
+  assert.equal(getOpeningDecodeWorkers({ constrained: true, cores: 16 }), 2);
+  assert.equal(getOpeningDecodeWorkers({ constrained: false, cores: 4 }), 4);
+  assert.equal(getOpeningDecodeWorkers({ constrained: false, cores: 8 }), 5);
+  assert.equal(getOpeningDecodeWorkers({ constrained: false, cores: 16 }), 6);
+});
+
+test("a narrow phone viewport uses the constrained pool without hardware hints", (t) => {
+  const prior = globalThis.window;
+  t.after(() => {
+    if (prior === undefined) delete globalThis.window;
+    else globalThis.window = prior;
+  });
+  globalThis.window = { innerWidth: 390 };
+  assert.equal(getOpeningDecodeWorkers({ cores: 16 }), 2);
+});
+
 test("preload waits for slow decode before resolving", async () => {
   const urls = getOpeningAssetUrls(opening);
   const slowUrl = urls.find((url) => url.endsWith("spell-1-full.webp"));
@@ -149,6 +167,62 @@ test("onload cannot bypass an outstanding decode promise", async () => {
   assert.equal(settled, true);
 });
 
+test("a decode rejection before a valid load stays retryable until onload", async () => {
+  let image;
+  const pending = decodeOpeningImage("/art/island/recover-normal.webp", {
+    imageFactory: () => {
+      image = {
+        src: "",
+        complete: false,
+        naturalWidth: 0,
+        decode: () => Promise.reject(new Error("decode raced the load")),
+      };
+      return image;
+    },
+    loadTimeoutMs: 100,
+  });
+  setTimeout(() => {
+    image.complete = true;
+    image.naturalWidth = 480;
+    image.onload?.();
+  }, 5);
+  assert.equal(await pending, image);
+});
+
+test("a decode rejection after a valid load still resolves the usable image", async () => {
+  const image = {
+    src: "",
+    complete: true,
+    naturalWidth: 480,
+    decode: () => Promise.reject(new Error("decoder unavailable after load")),
+    onload: null,
+    onerror: null,
+  };
+  const pending = decodeOpeningImage("/art/island/recover-after-load.webp", {
+    imageFactory: () => image,
+    loadTimeoutMs: 100,
+  });
+  image.onload?.();
+  assert.equal(await pending, image);
+});
+
+test("a broken load is rejected even after decode() reports a failure", async () => {
+  const image = {
+    src: "",
+    complete: false,
+    naturalWidth: 0,
+    decode: () => Promise.reject(new Error("broken bytes")),
+    onload: null,
+    onerror: null,
+  };
+  const pending = decodeOpeningImage("/art/island/broken.webp", {
+    imageFactory: () => image,
+    loadTimeoutMs: 100,
+  });
+  setTimeout(() => image.onerror?.(new Error("network")), 5);
+  await assert.rejects(pending, error => error.code === openingAssetErrorCode);
+});
+
 test("failed decode reports retryable URLs and a second attempt can succeed", async () => {
   const urls = getOpeningAssetUrls(opening);
   const failedUrl = urls.find((url) => url.endsWith("spell-1-normal.webp"));
@@ -189,6 +263,46 @@ test("aborting a closed opening rejects without treating it as a new purchase", 
     assert.equal(error.code, openingAssetAbortCode);
     return true;
   });
+});
+
+test("purchase decoding uses a bounded worker pool and forwards priority", async () => {
+  const product = {
+    openingId: "worker-pool",
+    pack: { id: "spell" },
+    cards: Array.from({ length: 8 }, (_, index) => ({
+      id: `worker-${index}`,
+      variant: "normal",
+      type: "spell",
+    })),
+  };
+  let active = 0;
+  let maxActive = 0;
+  const images = [];
+  const imageFactory = () => {
+    const image = {
+      src: "",
+      fetchPriority: "",
+      decode() {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        return new Promise(resolve => setTimeout(() => {
+          active -= 1;
+          resolve();
+        }, 8));
+      },
+    };
+    images.push(image);
+    return image;
+  };
+  const result = await preloadOpeningAssets(product, {
+    imageFactory,
+    workerCount: 2,
+    priority: "low",
+  });
+  assert.ok(maxActive <= 2);
+  assert.ok(images.every(image => image.fetchPriority === "low"));
+  assert.equal(result.images.length, result.urls.length);
+  releaseOpeningAssetRefs(product);
 });
 
 test("a decode() that never settles after load does not stall the opening (iOS Safari)", async () => {

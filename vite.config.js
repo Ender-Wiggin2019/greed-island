@@ -42,6 +42,17 @@ export default defineConfig(({ command }) => {
     // so public/ is not copied into /v2/.
     publicDir: isBuild && release ? false : "public",
     plugins: [
+      {
+        name: "gi-debug-entry",
+        apply: "serve",
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url?.split("?")[0] !== "/debug") return next();
+            res.writeHead(302, { Location: "/debug/" });
+            res.end();
+          });
+        },
+      },
       giPwa({
         edition: "v2",
         assets: isBuild ? v2Assets() : null,

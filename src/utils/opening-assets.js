@@ -1,5 +1,6 @@
 import { stereoImageUrls } from "./stereo-images.js";
 import { getParallaxCardAsset } from "./parallax-cards.ts";
+import { getOpeningArtSize, prefersLightRendering } from "./opening-render.js";
 import { cardArtURL } from "../game.js";
 import { assetUrl } from "../../shared/pwa/assets.js";
 import { PACK_ART_IDS, packArtId } from "../game-rules.js";
@@ -14,6 +15,12 @@ const sharedAssetRefs = new Map();
 const sharedAssetPromises = new Map();
 const MAX_WARM_OPENINGS = 2;
 const MAX_WARM_IMAGES_PER_OPENING = 16;
+export const MAX_SHARED_IMAGE_REFS = 16;
+
+export const CONSTRAINED_DECODE_WORKERS = 2;
+export const DEFAULT_DECODE_WORKERS = 4;
+export const MAX_DECODE_WORKERS = 6;
+export const CORE_LOW_WARM_WORKERS = 2;
 
 const PACK_ART_SIZES = new Set([128, 384, 640, 1024]);
 
@@ -28,22 +35,71 @@ export function getPackFoilUrl(artId) {
   return assetUrl(`/art/shop-v3/${packArtId(artId)}-foil.webp`);
 }
 
+function hardwareConcurrency() {
+  try {
+    return Number(globalThis.navigator?.hardwareConcurrency) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function constrainedOpeningDevice() {
+  if (prefersLightRendering()) return true;
+  try {
+    const width = Number(globalThis.window?.innerWidth);
+    return width > 0 && width <= 760;
+  } catch {
+    return false;
+  }
+}
+
+/** Select a small, bounded decode pool without making tests depend on a DOM. */
+export function getOpeningDecodeWorkers({
+  constrained = constrainedOpeningDevice(),
+  cores = hardwareConcurrency(),
+} = {}) {
+  if (constrained) return CONSTRAINED_DECODE_WORKERS;
+  if (Number(cores) >= 12) return MAX_DECODE_WORKERS;
+  if (Number(cores) >= 8) return 5;
+  return DEFAULT_DECODE_WORKERS;
+}
+
+function rememberSharedImage(url, image) {
+  if (!url || !image) return image;
+  // Map insertion order is the LRU order. A decoded pack wrapper must not
+  // keep every previously visited wrapper alive for the whole session.
+  sharedAssetRefs.delete(url);
+  sharedAssetRefs.set(url, image);
+  while (sharedAssetRefs.size > MAX_SHARED_IMAGE_REFS) {
+    sharedAssetRefs.delete(sharedAssetRefs.keys().next().value);
+  }
+  return image;
+}
+
+function getSharedImage(url) {
+  const image = sharedAssetRefs.get(url);
+  if (!image) return null;
+  rememberSharedImage(url, image);
+  return image;
+}
+
 export function getWarmPackUrl(artId) {
   const url = getPackImageUrl(artId);
-  return sharedAssetRefs.has(url) ? url : null;
+  return getSharedImage(url) ? url : null;
 }
 
 export function getWarmSharedImage(url) {
-  return sharedAssetRefs.get(url) ?? null;
+  return getSharedImage(url);
 }
 
 function warmSharedUrl(url, priority = "low") {
   if (!url || typeof Image === "undefined") return Promise.resolve(null);
-  if (sharedAssetRefs.has(url)) return Promise.resolve(sharedAssetRefs.get(url));
+  const sharedImage = getSharedImage(url);
+  if (sharedImage) return Promise.resolve(sharedImage);
   if (sharedAssetPromises.has(url)) return sharedAssetPromises.get(url);
   const p = decodeOpeningImage(url, { priority })
     .then((img) => {
-      sharedAssetRefs.set(url, img);
+      rememberSharedImage(url, img);
       sharedAssetPromises.delete(url);
       return img;
     })
@@ -53,6 +109,18 @@ function warmSharedUrl(url, priority = "low") {
     });
   sharedAssetPromises.set(url, p);
   return p;
+}
+
+async function warmSharedUrlsBounded(urls, priority = "low", workerCount = CORE_LOW_WARM_WORKERS) {
+  let nextIndex = 0;
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= urls.length) return;
+      await warmSharedUrl(urls[index], priority);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(workerCount, urls.length) }, worker));
 }
 
 /**
@@ -73,6 +141,7 @@ export function preloadPackArt(artId, priority = "high") {
  */
 export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter = false } = {}) {
   if (typeof window === "undefined" || typeof Image === "undefined") return;
+  const lightRendering = constrainedOpeningDevice();
   const allPackIds = includeStarter
     ? PACK_ART_IDS
     : PACK_ART_IDS.filter((id) => id !== "starter");
@@ -83,7 +152,11 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
     frame === "illustrated" ? ILLUSTRATED_CARD_BACK_URL : UI_CARD_BACK_URL,
   ];
   const lowUrls = [
-    ...allPackIds.filter((id) => id !== "relic" && id !== "stereo_art").map((id) => getPackImageUrl(id)),
+    // Low-memory / reduced-motion devices should not decode every wrapper on
+    // startup. The selected pack and visible opening still warm on demand.
+    ...(lightRendering ? [] : allPackIds
+      .filter((id) => id !== "relic" && id !== "stereo_art")
+      .map((id) => getPackImageUrl(id))),
     ...(frame === "illustrated"
       ? [
           normalFrameURL("slot"),
@@ -100,7 +173,7 @@ export function preloadCoreOpeningAssets({ frame = "illustrated", includeStarter
       : []),
   ];
   highUrls.forEach((url) => { void warmSharedUrl(url, "high"); });
-  lowUrls.forEach((url) => { void warmSharedUrl(url, "low"); });
+  void warmSharedUrlsBounded(lowUrls, "low", lightRendering ? 1 : CORE_LOW_WARM_WORKERS);
 }
 
 function normalizeFetchPriority(priority) {
@@ -204,9 +277,14 @@ export function getOpeningAssetUrls(opening, { frame = "illustrated" } = {}) {
         continue;
       }
     }
-    // CardImage uses the same display URL for opening/detail cards. Keeping
-    // this explicit avoids preloading a master that the reveal never mounts.
-    urls.add(cardArtURL(String(draw.id), draw.variant === "alt" ? "alt" : "normal", "display"));
+    // Keep the preload and reveal on the same responsive resource. A small
+    // phone may intentionally use the 480 px art; never warm the source
+    // master just because the reveal also has a display fallback.
+    urls.add(cardArtURL(
+      String(draw.id),
+      draw.variant === "alt" ? "alt" : "normal",
+      getOpeningArtSize(opening),
+    ));
     if (illustrated) {
       if (draw.variant === "alt") {
         urls.add(ILLUSTRATED_FULL_FRAME_URL);
@@ -253,12 +331,18 @@ export function decodeOpeningImage(url, {
   return new Promise((resolve, reject) => {
     let settled = false;
     let graceTimer = null;
-    const loadTimer = loadTimeoutMs > 0
-      ? setTimeout(() => finish(
-          reject,
-          new OpeningAssetPreloadError(`卡牌插画加载超时：${url}`, { failedUrls: [url] }),
-        ), loadTimeoutMs)
-      : null;
+    let loadTimer = null;
+    let loaded = false;
+    let decodeFailed = false;
+    let decodeFailure = null;
+    // Real HTMLImageElement instances expose completion/dimension state. A
+    // minimal test double that only implements decode() has no later load
+    // signal to wait for, so a rejected decode must fail it immediately.
+    const hasLoadSignals = (
+      "complete" in image ||
+      "naturalWidth" in image ||
+      typeof image.addEventListener === "function"
+    );
 
     const cleanup = () => {
       if (signal) signal.removeEventListener("abort", onAbort);
@@ -273,6 +357,28 @@ export function decodeOpeningImage(url, {
       cleanup();
       callback(value);
     };
+    const invalidLoadedImage = () => (
+      typeof image.naturalWidth === "number" &&
+      image.complete === true &&
+      image.naturalWidth === 0
+    );
+    const finishLoaded = () => {
+      if (invalidLoadedImage()) {
+        finish(
+          reject,
+          new OpeningAssetPreloadError(`卡牌插画加载失败：${url}`, { failedUrls: [url] }),
+        );
+        return;
+      }
+      finish(resolve, image);
+    };
+    const finishDecodeFailure = () => finish(
+      reject,
+      new OpeningAssetPreloadError(`卡牌插画解码失败：${url}`, {
+        failedUrls: [url],
+        cause: decodeFailure,
+      }),
+    );
     const onAbort = () => {
       // Clearing src lets browser implementations stop an in-flight request;
       // stale completion is still guarded by `settled` and the caller's key.
@@ -282,15 +388,18 @@ export function decodeOpeningImage(url, {
 
     const hasDecode = typeof image.decode === "function";
     image.onload = () => {
-      // When decode() exists, onload only tells us bytes arrived. Resolving
-      // here would let the reveal mount before the browser finished decoding,
-      // so wait for decode() — but only for a bounded grace period.
-      if (!hasDecode) {
-        finish(resolve, image);
+      loaded = true;
+      // A valid load event is enough to recover from browsers that reject
+      // decode() before the bytes finish arriving. If decode is still pending,
+      // give it a short grace period, then let the loaded image render.
+      if (!hasDecode || decodeFailed) {
+        finishLoaded();
         return;
       }
       if (decodeGraceMs > 0 && !graceTimer) {
-        graceTimer = setTimeout(() => finish(resolve, image), decodeGraceMs);
+        graceTimer = setTimeout(finishLoaded, decodeGraceMs);
+      } else if (decodeGraceMs <= 0) {
+        finishLoaded();
       }
     };
     image.onerror = (cause) => finish(
@@ -301,6 +410,13 @@ export function decodeOpeningImage(url, {
       }),
     );
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
+
+    if (loadTimeoutMs > 0) {
+      loadTimer = setTimeout(() => finish(
+        reject,
+        new OpeningAssetPreloadError(`卡牌插画加载超时：${url}`, { failedUrls: [url] }),
+      ), loadTimeoutMs);
+    }
 
     try {
       image.src = url;
@@ -319,14 +435,17 @@ export function decodeOpeningImage(url, {
       Promise.resolve()
         .then(() => image.decode())
         .then(
-          () => finish(resolve, image),
-          (cause) => finish(
-            reject,
-            new OpeningAssetPreloadError(`卡牌插画解码失败：${url}`, {
-              failedUrls: [url],
-              cause,
-            }),
-          ),
+          finishLoaded,
+          (cause) => {
+            decodeFailed = true;
+            decodeFailure = cause;
+            // Do not reject yet: Safari and some test doubles reject decode()
+            // before a valid onload. A later onerror still rejects the image.
+            if (loaded || (image.complete && image.naturalWidth > 0)) finishLoaded();
+            else if ((image.complete === true && image.naturalWidth === 0) || !hasLoadSignals) {
+              finishDecodeFailure();
+            }
+          },
         );
     }
   });
@@ -337,7 +456,13 @@ export function decodeOpeningImage(url, {
  * all failed URLs so the UI can explain and retry the same purchase safely.
  */
 export async function preloadOpeningAssets(opening, options = {}) {
-  const { frame = "illustrated", signal, imageFactory, onProgress } = options;
+  const {
+    frame = "illustrated",
+    signal,
+    imageFactory,
+    onProgress,
+    priority = "high",
+  } = options;
   const urls = getOpeningAssetUrls(opening, { frame });
   const openingKey = getOpeningAssetKey(opening);
   assertNotAborted(signal);
@@ -352,17 +477,35 @@ export async function preloadOpeningAssets(opening, options = {}) {
   };
 
   const retained = warmImageRefs.get(openingKey);
-  const settled = await Promise.allSettled(urls.map(async (url) => {
-    try {
-      const prewarmed = !imageFactory ? sharedAssetRefs.get(url) : null;
-      const image = retained?.get(url) ?? prewarmed ?? await decodeOpeningImage(url, { imageFactory, signal });
-      report(url, "ready");
-      return image;
-    } catch (error) {
-      report(url, "error");
-      throw error;
+  const requestedWorkers = options.workerCount ?? getOpeningDecodeWorkers();
+  const workerCount = Math.max(1, Math.min(MAX_DECODE_WORKERS, Number(requestedWorkers) || DEFAULT_DECODE_WORKERS));
+  const settled = new Array(urls.length);
+  let nextIndex = 0;
+
+  const decodeWorker = async () => {
+    while (true) {
+      assertNotAborted(signal);
+      const index = nextIndex++;
+      if (index >= urls.length) return;
+      const url = urls[index];
+      try {
+        const prewarmed = !imageFactory ? getSharedImage(url) : null;
+        const image = retained?.get(url) ?? prewarmed ?? await decodeOpeningImage(url, {
+          imageFactory,
+          signal,
+          priority,
+        });
+        report(url, "ready");
+        settled[index] = { status: "fulfilled", value: image };
+      } catch (error) {
+        report(url, "error");
+        settled[index] = { status: "rejected", reason: error };
+      }
     }
-  }));
+  };
+
+  const activeWorkers = Math.min(workerCount, urls.length);
+  await Promise.all(Array.from({ length: activeWorkers }, () => decodeWorker()));
   // A close or newer purchase may abort while the final decode settles. Do
   // not repopulate the warm-reference cache for that stale run.
   assertNotAborted(signal);

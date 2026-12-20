@@ -1,23 +1,22 @@
 import React, { useEffect, useRef } from "react";
 import { ArenaGlyph as Glyph, NenGlyph, SoundGlyph } from "../../src/components/IslandGlyphs.jsx";
 import { BASE, SKILLS, SEQUENCES, responses } from "./roster.js";
-import { portraits, moodNames } from "./art.js";
+import { portraitFor } from "./art.js";
 
-export function Face({ who, frame = 0, className = "" }) {
+export function Face({ who, frame = 0, pose, lead, digit, className = "", children }) {
+  const { style, label, pose: shownPose } = portraitFor(who.face, frame, pose);
   return (
     <span
       role="img"
-      aria-label={who.name + " · " + moodNames[frame]}
+      aria-label={who.name + " · " + label + (digit == null ? "" : " · 指尖的气显出 " + digit)}
       className={"na-face " + className}
       data-face={who.face}
-      data-mood={frame}
+      data-mood={shownPose ? undefined : frame}
+      data-pose={shownPose}
     >
-      <i
-        style={{
-          backgroundImage: "url(" + portraits[who.face] + ")",
-          backgroundPosition: ((frame % 4) * 100) / 3 + "% " + (frame > 3 ? 100 : 0) + "%",
-        }}
-      />
+      <i style={style} />
+      {lead && <i className="na-windup" aria-hidden="true" style={portraitFor(who.face, 0, lead).style} />}
+      {children}
     </span>
   );
 }

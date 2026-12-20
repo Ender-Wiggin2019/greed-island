@@ -2,10 +2,11 @@ import { Grade, Outcome, Inbox, Stakes } from "./Records.jsx";
 import { bossMedals, hasClean } from "./achievements.js";
 import React, { useState } from "react";
 import { ArenaGlyph as Glyph, NenGlyph, FinaleGlyph } from "../../src/components/IslandGlyphs.jsx";
-import { BASE, SKILLS, SEQUENCES, LESSONS, byId, LADDER, recipe } from "./roster.js";
-import { logo, map, stadium, canyon, meeting, card, cardArt, fullArt, moodNames, lighthouse } from "./art.js";
+import { BASE, SKILLS, SEQUENCES, LESSONS, byId, LADDER, RAZOR_PHASES, recipe } from "./roster.js";
+import { resultQuote } from "./dialogue.js";
+import { logo, map, stadium, canyon, meeting, card, cardArt, fullArt, moodsFor, lighthouse, poses, openingPose } from "./art.js";
 import { Face, Sound, Primary, Skill, Recipe, Reference, Panel } from "./Shared.jsx";
-import { canEnterLadder, unlocked, locations, collected, PRIZES } from "./progress.js";
+import { canChallengeRazor, canEnterLadder, unlocked, locations, collected, PRIZES } from "./progress.js";
 import { BossMedalCelebration, GearButton, Rewards, CourtTicket } from "./Finale.jsx";
 
 const ladderLength = LADDER.length;
@@ -227,7 +228,7 @@ function Prize() {
     <div className="na-prize">
       <FinaleGlyph name="medal" size={32} />
       <span>
-        {ladderLength} 人连擂全胜<b>解锁灯塔邀请</b>
+        {ladderLength} 人连擂全胜<b>赢得安多奇拔冠军</b>
       </span>
     </div>
   );
@@ -359,7 +360,7 @@ export function Roster({ app }) {
                   )
                 )}
                 <span>
-                  {s.boss ? "3 招 · 8 体力 · 3 防线" : s.moves.length + " 招 · " + s.need + " 体力"}
+                  {s.boss ? "两阶段 · " + RAZOR_PHASES.map((p) => p.need).join(" + ") + " 体力" : s.moves.length + " 招 · " + s.need + " 体力"}
                 </span>
               </button>
             ))}
@@ -391,7 +392,7 @@ export function Brief({ app, stage }) {
         {lesson === 1 ? (
           <img className="na-meeting" src={meeting} alt="奇犽和小杰在旅途中遇见比斯吉" />
         ) : (
-          <Face who={stage} frame={lesson ? 4 : 0} />
+          <Face who={stage} pose={lesson === 2 ? "point" : lesson === 3 ? "charge" : openingPose(stage)} />
         )}
         <p>{stage.line}</p>
       </div>
@@ -450,6 +451,8 @@ export function Expressions({ app }) {
   const profile = app.state.profile;
   const pool = [LESSONS[0], ...unlocked(profile)];
   const [who, setWho] = useState(pool.find((s) => s.id === app.props.stageId) || pool[0]);
+  const [showActions, setShowActions] = useState(false);
+  const actions = poses[who.face];
   return (
     <section className="na-gallery">
       <div className="na-list-head">
@@ -467,13 +470,26 @@ export function Expressions({ app }) {
           </button>
         ))}
       </div>
+      {actions && (
+        <div className="na-tabs" role="group" aria-label="图鉴内容">
+          <button aria-pressed={!showActions} onClick={() => setShowActions(false)}>神态</button>
+          <button aria-pressed={showActions} onClick={() => setShowActions(true)}>动作</button>
+        </div>
+      )}
       <div className="na-grid">
-        {moodNames.map((m, i) => (
-          <div key={m} className="na-paper">
-            <Face who={who} frame={i} />
-            <b>{m}</b>
-          </div>
-        ))}
+        {showActions && actions
+          ? Object.entries(actions).map(([pose, [, , label]]) => (
+              <div key={pose} className="na-paper">
+                <Face who={who} pose={pose} />
+                <b>{label}</b>
+              </div>
+            ))
+          : moodsFor(who.face).map((m, i) => (
+              <div key={m} className="na-paper">
+                <Face who={who} frame={i} />
+                <b>{m}</b>
+              </div>
+            ))}
       </div>
     </section>
   );
@@ -581,9 +597,7 @@ function BossReward({ id, duplicate, profile }) {
         <div>
           <h3>{item.name}</h3>
           <p>亲手窃得 {profile.gmStolen.length} / 4 种
-            {duplicate && profile.gmStolen.length < 4 && (
-              profile.gmRepeats === 2 ? " · 下次必得新卡" : " · 再重复一次，下一张必定是新卡"
-            )}
+            {profile.gmStolen.length < 4 && " · 下次获胜必得新的管理员卡"}
           </p>
         </div>
       </div>
@@ -604,7 +618,7 @@ export function Results({ app }) {
   const boss = mode === "boss";
   const rewardId = boss && won ? trial.history.at(-1)?.gained : null;
   const duplicateReward = !!rewardId && beforeProfile.gmStolen.includes(rewardId);
-  const firstInvitation = won && mode === "ladder" && !beforeProfile.done.includes("arena");
+  const firstInvitation = won && canChallengeRazor(profile) && !canChallengeRazor(beforeProfile);
   const firstFinish = collected(profile) && !collected(beforeProfile);
   const firstBoss = won && boss && !beforeProfile.done.includes("razor");
   const lesson = mode === "lesson";
@@ -614,6 +628,7 @@ export function Results({ app }) {
   const beforeMedals = new Map(bossMedals(beforeProfile).map((medal) => [medal.id, medal]));
   const newMedals = visibleMedals.filter((medal) => medal.earned && !beforeMedals.get(medal.id)?.earned);
   const title = won ? (boss ? "赢下灯塔挑战" : lesson ? "通过考验" : ladder ? "擂台冠军" : "对练获胜") : "惜败";
+  const quote = !boss ? resultQuote(stage, won) : null;
   const next = lesson ? LESSONS[stage.lesson] : null;
   const cta = firstFinish
     ? "读一封作者的信"
@@ -651,7 +666,7 @@ export function Results({ app }) {
         {lesson && won ? (
           <img className="na-meeting" src={meeting} alt="小杰、奇犽和比斯吉围着卡册庆祝" />
         ) : (
-          <Face who={stage} frame={won ? (boss ? 4 : 7) : 4} />
+          <Face who={stage} frame={won || lesson ? 7 : 4} />
         )}
         <span className="na-tag">
           {trial.practice && "练习 · "}
@@ -660,15 +675,16 @@ export function Results({ app }) {
       </div>
       <div className="na-summary">
         <h1>{title}</h1>
+        {quote && !lesson && <p className="na-quote">{quote}</p>}
         <p>
           {!won
             ? lesson
-              ? LESSONS.length + " 课修行随时都能重练。这次失误不扣卡，也不影响已解锁的内容。"
+              ? (quote ? quote + " " : "") + LESSONS.length + " 课修行随时都能重练。这次失误不扣卡，也不影响已解锁的内容。"
               : trial.practice
                 ? "硬接了两次攻击，练习结束。没有损失卡牌，随时可以再试。"
                 : "这次硬接了两次攻击。对手会留在地图上，休息好了再来。"
             : lesson
-              ? [
+              ? quote || [
                   "很好！下一次，别只相信自己的眼睛。",
                   "看得见气了！接下来试试变换次序。",
                   "能看、能防、能追踪。去城里挑战一下吧！",

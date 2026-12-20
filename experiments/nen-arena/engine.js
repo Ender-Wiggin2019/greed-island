@@ -66,6 +66,7 @@ export class Rally {
       legacy = false,
       gear = null,
       armorUsed = false,
+      stolenAnnounced = false,
       hintRoll = Math.random,
       quizSeed = Date.now(),
     } = {},
@@ -76,6 +77,8 @@ export class Rally {
     this.gear = this.guide ? null : gear;
     this.hintRoll = hintRoll;
     this.armorUsed = armorUsed;
+    this.stolenAnnounced = Boolean(stolenAnnounced);
+    this.stolenDebut = false;
     this.bonus = 0;
     this.hint = false;
     this.roll = randomFor(quizSeed);
@@ -146,6 +149,8 @@ export class Rally {
     }
     const deciding = this.stage.finisher && this.progress === this.stage.need - 1;
     this.move = this.guide ? this.stage.teach[this.step] : deciding ? this.stage.finisher : this.bag.next();
+    this.stolenDebut = Boolean(this.move?.stolen && !this.stolenAnnounced);
+    if (this.stolenDebut) this.stolenAnnounced = true;
     // One roll per new tell, independent of the deck and the digit draw.
     this.hint = this.gear === "090" && this.hintRoll() < 0.2;
     this.quiz = null;

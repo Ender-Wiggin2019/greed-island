@@ -13,6 +13,7 @@ import { companionsShops } from "./companions-shops.js";
 import { elixirsGems } from "./elixirs-gems.js";
 import { relicsGear } from "./relics-gear.js";
 import { parts } from "./parts.js";
+import { waitForImageElement } from "../utils/decode-image-element.js";
 
 const DESIGNATED_SCENES = {
   ...springsTools,
@@ -56,13 +57,13 @@ export async function createPainter(root, id, signal) {
     const wrapper = root.querySelector(".gip-plane-" + name);
     images[name] = wrapper.querySelector("img");
     planes[name] = wrapper.querySelector("canvas");
-    decodes.push(images[name].decode());
+    decodes.push(waitForImageElement(images[name], { signal }));
   }
   for (const [key, svg] of Object.entries(parts[id] ?? {})) {
     const image = new Image();
     image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     images[key] = image;
-    decodes.push(image.decode());
+    decodes.push(waitForImageElement(image, { signal }));
   }
   await Promise.all(decodes);
   if (signal.aborted) return;

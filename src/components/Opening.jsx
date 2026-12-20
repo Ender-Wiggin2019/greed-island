@@ -93,6 +93,8 @@ import { describeSubAffix } from "../domain/sub-affixes.ts";
 import { getPrimaryAffixView } from "../domain/widgets-engine.ts";
 import { RELICS } from "../spell-engine";
 import { getPackImageUrl } from "../utils/opening-assets";
+import { getOpeningArtSize, prefersLightRendering } from "../utils/opening-render";
+import { warmCardType } from "../utils/card-print";
 import { renderOpeningSharePng } from "../utils/opening-export";
 import { getRarityTier, getRevealSpec } from "../utils/rarity";
 import { formatOpeningShareText } from "../utils/share-export";
@@ -587,6 +589,10 @@ export default function Opening({
   const id = opening.pack.id;
   const stageKey = opening.stageKey ?? opening.openingId;
   const isTenDraw = id === TEN_DRAW_PACK.id;
+  const artSize = getOpeningArtSize(opening);
+  const [lightDevice] = useState(() => prefersLightRendering());
+  const [phone] = useState(() => typeof window !== "undefined" && window.innerWidth <= 760);
+  const lightFan = lightDevice || (phone && opening.cards?.length >= 3);
   const isStarter = id === "starter";
   const isMilestonePassbook = id === "milestone-passbook";
   const isMilestoneDice = id === "milestone-dice";
@@ -918,6 +924,10 @@ export default function Opening({
       };
     });
   }, [opening.cards, opening.pack?.id, opening.extraDraws, byId, packConfig?.cardsPerPack, lang, t, tx]);
+
+  useEffect(() => {
+    warmCardType(resolvedCards.map(item => item.card));
+  }, [resolvedCards]);
 
   const stopStereoAnimation = useCallback((index) => {
     const raf = stereoRafRef.current.get(index);
@@ -2111,7 +2121,7 @@ export default function Opening({
   );
   useEffect(() => {
     for (const reward of seriesRewards) {
-      warmCardPreview(cardArtURL(String(reward.cardId), "alt", "display"));
+      void warmCardPreview(cardArtURL(String(reward.cardId), "alt", "display")).catch(() => {});
     }
   }, [seriesRewards]);
 
@@ -2815,7 +2825,7 @@ export default function Opening({
         }}
       >
         {/* Backlit Rarity God-Rays, Soft Halo, Implosion Vortex & Shockwaves (ONLY mounted once clicked!) */}
-        {!isSealed && (
+        {!isSealed && !(lightFan && isRevealed) && (
           <div
             className={
               "hs-fx-backdrop reveal-" +
@@ -2837,7 +2847,7 @@ export default function Opening({
                 </div>
               </>
             )}
-            {(isAnimating || spec.postRevealRays) && <div className="hs-godrays" />}
+            {!lightFan && (isAnimating || spec.postRevealRays) && <div className="hs-godrays" />}
             {implodeLevel > 0 && <div className="hs-implosion-ring" />}
             {phase === "flipping" && (
               <>
@@ -2927,7 +2937,9 @@ export default function Opening({
                     <CardFace
                       card={item.card}
                       variant={item.entry.variant}
-                      tilt={isRevealed}
+                      openingArt={artSize}
+                      lite={lightFan}
+                      tilt={isRevealed && !lightFan}
                       autoShimmer={false}
                       idleWobble={false}
                       compact
@@ -3398,6 +3410,8 @@ export default function Opening({
       hidden={inspecting}
       className={[
         "opening-overlay",
+        lightFan ? "is-light-fan" : "",
+        lightDevice ? "is-light-device" : "",
         "theme-" + id,
         "phase-" + step,
         shakeLevel > 0 ? `stage-shake shake-${shakeLevel}` : "",
@@ -3424,7 +3438,7 @@ export default function Opening({
       <div className="opening-spotlight-scrim" aria-hidden="true" />
       <div className="opening-eclipse-scrim" aria-hidden="true" />
       <div className="opening-flash-layer" aria-hidden="true" />
-      <BurstCanvas ref={burstRef} className="opening-particles" />
+      <BurstCanvas ref={burstRef} className="opening-particles" lightweight={lightDevice} />
 
       {/* Minimal Game-Client Top HUD (with live Coin Counter pill for coin flight target!) */}
       <header className="opening-hud">

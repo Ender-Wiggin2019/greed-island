@@ -316,16 +316,21 @@ test("arena/start remains locked before the Bisky map site exists", () => {
   );
 });
 
-test("all 13 rivals are discovered by story choices, not by winning any training or accepting duels", () => {
+test("12 journey rivals are discovered by story choices and Chrollo is discovered via Accompany after Hisoka + Genthru", () => {
+  const journeyEncounters = ENCOUNTERS.filter((e) => !e.viaAccompany);
+  assert.equal(journeyEncounters.length, 12);
+  assert.ok(!journeyEncounters.some((e) => e.id === "chrollo"));
+
   for (const reply of ["reply_0", "reply_1"]) {
     const g = game({ veteran: true, firstSpell: true, count: 52, random: () => 0.9999 });
+    g.collection["1039|normal"] = 3;
     const before = g.view();
     assert.deepEqual(unlocked(before.nenArena), []);
     assert.equal(canEnterLadder(before.nenArena), false);
     const intro = g.request("events/trigger", { interactive: true });
     resolveUntilDone(g, intro);
     const learned = new Set();
-    for (let i = 0; i < RIVALS.length; i++) {
+    for (let i = 0; i < journeyEncounters.length; i++) {
       g.fill();
       const next = g.request("events/trigger", { interactive: true, meetingId: "razor" });
       assert.ok(!next.battle && !g.book.adventure.battle);
@@ -344,8 +349,28 @@ test("all 13 rivals are discovered by story choices, not by winning any training
       assert.equal(canEnterLadder(view.nenArena), ["hisoka", "pickpocket", "genthru"].every((r) => learned.has(r)));
       assert.equal(view.battle, null);
     }
+    assert.equal(learned.size, 12);
+    assert.ok(!learned.has("chrollo"), "Chrollo must not be auto-triggered by ordinary journey story choices");
+    assert.throws(() => g.request("arena/start", { stageId: "chrollo" }), { code: "ARENA_LOCKED" });
+
+    // Now that Hisoka + Genthru are met, Accompany (1039) travelRoster exposes BOTH Chrollos!
+    const roster = g.view().travelRoster?.["1039"] || [];
+    const specialIds = roster.filter((r) => r.group === "special").map((r) => [r.id, r.name]);
+    assert.deepEqual(specialIds, [
+      ["player:hisoka", "库洛洛（西索）"],
+      ["player:chrollo", "库洛洛·鲁西鲁"],
+    ]);
+
+    // Warping to real Chrollo unlocks him and returns cast.arena pointing straight at the Chrollo duel.
+    const castRes = g.request("spells/cast", { spellId: "1039", travelTarget: "player:chrollo" });
+    assert.equal(castRes.cast?.arena?.stageId, "chrollo");
+    assert.equal(castRes.cast?.arena?.entry, "brief");
+    assert.equal(castRes.cast?.arena?.unlockedChrollo, true);
+    learned.add("chrollo");
     assert.equal(learned.size, 13);
     assert.deepEqual(new Set(ENCOUNTERS.map((e) => e.id)), learned);
+    assert.equal(g.request("arena/start", { stageId: "chrollo" }).match.stageId, "chrollo");
+
     const expected = [...learned].map(realNpc).filter(Boolean);
     assert.ok(expected.every((id) => NPCS[id]));
     assert.deepEqual(new Set(g.view().arenaDuels.map((d) => d.npcId)), new Set(expected));
@@ -355,6 +380,41 @@ test("all 13 rivals are discovered by story choices, not by winning any training
     resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
     assert.equal(g.view().arenaDuels.length, expected.length);
   }
+});
+
+test("Accompany/Magnet before meeting Hisoka reveals Hisoka when flying to Chrollo alias", () => {
+  const g = game({ veteran: true, firstSpell: true, count: 10 });
+  g.collection["1039|normal"] = 3;
+  g.collection["1005|normal"] = 3;
+  resolveUntilDone(g, g.request("events/trigger", { interactive: true }));
+
+  // Before Hisoka: only 1 Chrollo entry (alias) exists; forged player:chrollo is rejected.
+  const beforeRoster = g.view().travelRoster?.["1039"] || [];
+  assert.deepEqual(
+    beforeRoster.filter((r) => r.group === "special").map((r) => [r.id, r.name]),
+    [["player:chrollo_alias", "库洛洛·鲁西鲁"]],
+  );
+  assert.throws(
+    () => g.request("spells/cast", { spellId: "1039", travelTarget: "player:chrollo" }),
+    { code: "SPELL_TARGET_INVALID" },
+  );
+
+  // Flying to the Chrollo alias immediately encounters Hisoka and opens his Arena brief!
+  const reveal = g.request("spells/cast", { spellId: "1039", travelTarget: "player:chrollo_alias" });
+  assert.equal(reveal.cast?.arena?.stageId, "hisoka");
+  assert.equal(reveal.cast?.arena?.revealedImpostor, true);
+  assert.ok(g.view().nenArena.known.includes("hisoka"));
+
+  // After Hisoka (before Genthru): roster updates to 库洛洛（西索）, still no real Chrollo.
+  const afterHisokaRoster = g.view().travelRoster?.["1005"] || [];
+  assert.deepEqual(
+    afterHisokaRoster.filter((r) => r.group === "special").map((r) => [r.id, r.name]),
+    [["player:hisoka", "库洛洛（西索）"]],
+  );
+  assert.throws(
+    () => g.request("spells/cast", { spellId: "1005", travelTarget: "player:chrollo" }),
+    { code: "SPELL_TARGET_INVALID" },
+  );
 });
 
 test("an unaccepted invitation remains available without a spell pack and does not block borrowed-card training", () => {

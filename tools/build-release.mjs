@@ -12,6 +12,7 @@
  *   - nothing in the first edition's output refers to the Book! edition's
  *     save scope, databases, storage keys or name
  *   - every /h/ URL any output refers to exists, with the bytes it names
+ *   - Vite's Book! images are referenced and emitted only once
  *   - the first edition ships exactly the locked (released) art bytes
  *   - runtime-built /art paths are only the known ones (wrapped in assetUrl)
  *
@@ -29,6 +30,7 @@ import { buildTelemetryWorker } from "./build-telemetry-worker.mjs";
 
 const OUT = path.join(ROOT, "dist", "client");
 const V2_OUT = path.join(OUT, "v2");
+const DEBUG_OUT = path.join(OUT, "debug");
 const OPS_OUT = path.join(OUT, "ops");
 const VITE = path.join(ROOT, "node_modules", "vite", "bin", "vite.js");
 const BOOT = path.join(ROOT, "shared", "edition", "boot.js");
@@ -56,6 +58,12 @@ const HEADERS = `/h/*
   Cache-Control: no-cache
 /v2/*
   X-Robots-Tag: noindex, nofollow
+/debug
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+/debug/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
 /ops/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store
@@ -289,6 +297,9 @@ run(["build", "--base=/v2/", "--outDir", V2_OUT, "--emptyOutDir"], {
 // 3b. Independent Ruler Ops admin console at /ops/ (noindex, excluded from SW).
 run(["build", "--config", "ops/vite.config.js"]);
 
+// Independent player diagnostics, excluded from both editions' install caches.
+run(["build", "--config", "debug/vite.config.js"]);
+
 // 3c. Production telemetry & ops Cloudflare Worker bundle.
 await buildTelemetryWorker();
 
@@ -345,6 +356,7 @@ writeFileSync(path.join(OUT, "_headers"), HEADERS);
 const hashedDir = path.join(OUT, HASHED_PREFIX);
 const v1Files = textOutputs(path.join(OUT, "assets")).filter((file) => path.basename(file) !== launcher.name);
 const v2Files = textOutputs(path.join(V2_OUT, "assets"));
+const debugFiles = textOutputs(path.join(DEBUG_OUT, "assets"));
 const releaseFiles = [
   ...textOutputs(OUT, { exclude: [V2_OUT, OPS_OUT, hashedDir, path.join(OUT, "art")] }),
   ...textOutputs(V2_OUT),
@@ -378,6 +390,25 @@ for (const [file, asset] of v2) {
   if (!file.startsWith("art/parallax/") && !file.startsWith("art/shop-v3/stereo_art")) continue;
   if (backgroundArt.has(asset.url)) fail.push(`${file} is being prefetched on startup`);
 }
+
+// Imported images live in /v2/assets/. Unlike the shared /h/ catalogue,
+// they have literal URLs in the emitted code and need no runtime lookup.
+const imageRefs = new Set();
+for (const file of v2Files) {
+  for (const url of readFileSync(file, "utf8").match(/\/v2\/assets\/[\w.-]+\.(?:webp|png|jpe?g|avif)\b/g) ?? []) {
+    imageRefs.add(url);
+  }
+}
+const imageHashes = new Map();
+for (const file of walk(path.join(V2_OUT, "assets"))) {
+  if (!/\.(?:webp|png|jpe?g|avif)$/i.test(file)) continue;
+  const url = publicUrl(relPath(file));
+  if (!imageRefs.delete(url)) fail.push(`Unreferenced Book! image: ${url}`);
+  const hash = sha256Hex(readFileSync(file));
+  if (imageHashes.has(hash)) fail.push(`Duplicate Book! images: ${imageHashes.get(hash)} and ${url}`);
+  imageHashes.set(hash, url);
+}
+for (const url of imageRefs) fail.push(`Missing Book! image: ${url}`);
 
 // Every /h/ reference resolves to a file whose bytes carry that hash.
 const hashedRef = /\/h\/([0-9a-f]{10})\/([A-Za-z0-9_.%-]+)/g;
@@ -419,10 +450,17 @@ if (!existsSync(path.join(OPS_OUT, "index.html"))) fail.push("dist/client/ops/in
 else if (!readFileSync(path.join(OPS_OUT, "index.html"), "utf8").includes('name="robots" content="noindex')) fail.push("ops/index.html is missing noindex");
 if (!existsSync(path.join(ROOT, "dist", "telemetry-worker", "index.js"))) fail.push("dist/telemetry-worker/index.js is missing");
 
+const debugPage = readFileSync(path.join(DEBUG_OUT, "index.html"), "utf8");
+const debugEntry = editionDescriptor(path.join(DEBUG_OUT, "index.html"), "/debug/");
+if (!debugPage.includes('name="robots" content="noindex') || debugPage.includes(launcher.url) ||
+    !existsSync(path.join(OUT, debugEntry.entry)) || rootShell.includes(debugEntry.entry)) {
+  fail.push("Player diagnostics must boot independently at /debug/ without entering the game cache");
+}
+
 // Runtime-built art paths (not rewritable at build time) must be known.
 const dynamicArt = /["'`](\/(?:art|audio)\/[^"'`]*?)["'`]/g;
 const dynamicReport = new Map();
-for (const file of [...v1Files, ...v2Files]) {
+for (const file of [...v1Files, ...v2Files, ...debugFiles]) {
   if (file.endsWith(".json") || file.endsWith(".webmanifest")) continue;
   const text = readFileSync(file, "utf8");
   for (const m of text.matchAll(dynamicArt)) {
@@ -435,7 +473,7 @@ for (const file of [...v1Files, ...v2Files]) {
 }
 
 // Unquoted CSS url(/art/...) left behind would load plain (first-edition) bytes.
-for (const file of [...v1Files, ...v2Files]) {
+for (const file of [...v1Files, ...v2Files, ...debugFiles]) {
   const m = readFileSync(file, "utf8").match(/url\(\s*\/(?:art|audio)\/[^)]*\)/);
   if (m) fail.push(`${rel(file)} still has ${m[0]} (not content-addressed)`);
 }

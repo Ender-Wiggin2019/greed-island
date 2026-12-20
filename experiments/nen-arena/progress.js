@@ -1,5 +1,5 @@
-import { GM, gmCards, heistState, PRIZES } from "./administrator.js";
-export { GM, PRIZES, HEIST_TITLE, heistComplete } from "./administrator.js";
+import { GM, canChallengeRazor, gmCards, heistState, PRIZES, regularComplete } from "./administrator.js";
+export { GM, PRIZES, HEIST_TITLE, canChallengeRazor, heistComplete, regularComplete } from "./administrator.js";
 import { invitations, mergedInvites } from "./catchup.js";
 import { journal, mergeJournal, recordOuting } from "./achievements.js";
 import { GUIDES, COURT, RIVALS, ALBUM_RIVALS, LESSONS, LADDER, RAZOR } from "./roster.js";
@@ -25,7 +25,7 @@ export const EQUIPMENT = [
 ];
 export const gearFor = (profile) => EQUIPMENT.filter((e) => profile.done.includes(e.source));
 export const MAP = [...GUIDES, COURT];
-export const locations = (p) => (p.done.includes("arena") ? MAP : GUIDES);
+export const locations = (p) => (canChallengeRazor(p) ? MAP : GUIDES);
 const gate = {
   rookie: "basics",
   pickpocket: "basics",
@@ -52,7 +52,7 @@ export function unlocked(p) {
 export function allowed(p, stage) {
   return (
     !!stage &&
-    (!!stage.lesson || (stage.boss ? p.done.includes("arena") : unlocked(p).some((s) => s.id === stage.id)))
+    (!!stage.lesson || (stage.boss ? canChallengeRazor(p) : unlocked(p).some((s) => s.id === stage.id)))
   );
 }
 // Derive completion from the earned pages and verified card IDs. Only
@@ -62,7 +62,6 @@ export function normalize(raw) {
   const requested = Array.isArray(source.done) ? source.done : [];
   const done = GUIDES.map((s) => s.id).filter((id) => requested.includes(id));
   const champion = done.includes("arena");
-  if (champion && requested.includes("razor")) done.push("razor");
   const seen = champion
     ? LADDER.length
     : Number.isInteger(source.seen)
@@ -84,6 +83,9 @@ export function normalize(raw) {
   profile.wins = RIVALS.filter(
     (s) => (champion && LADDER.includes(s.id)) || (claimed.includes(s.id) && known.includes(s)),
   ).map((s) => s.id);
+  const hasStolenGm = gmCards(source.gmStolen).length > 0;
+  if (requested.includes("razor") && (champion || regularComplete(profile) || (profile.journey && hasStolenGm)))
+    done.push("razor");
   if (gearFor(profile).some((g) => g.id === source.gear)) profile.gear = source.gear;
   const previous = milestones(profile);
   const inherited = !Object.hasOwn(source, "gmStolen") ? previous :
@@ -156,11 +158,11 @@ export function settle(profile, trial) {
   if (mode === "boss") {
     const pick = trial.history?.at(-1);
     if (!trial.done || !pick?.attack || pick.id !== "1007" || !PRIZES.includes(pick.gained)) return profile;
-    const { gmStolen, gmRepeats } = heistState(profile);
+    const { gmStolen } = heistState(profile);
     return normalize({
       ...recorded, done: [...profile.done, stage.id],
       gmStolen: [...gmStolen, pick.gained],
-      gmRepeats: gmStolen.includes(pick.gained) ? gmRepeats + 1 : 0,
+      gmRepeats: 0,
     });
   }
   return normalize({ ...recorded, done: [...profile.done, stage.id] });

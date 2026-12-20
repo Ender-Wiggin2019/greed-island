@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import catalog from "../../data/cards.json" with { type: "json" };
 import { applyAdventureAction, prepareBookState, buildAdventureView } from "../adventure-actions.js";
+import { checkGmEasterEggUnlocks } from "../domain/gm-eggs.ts";
 import { resumeTrial } from "../domain/nen-session.js";
 import { encodeRally } from "../../experiments/nen-arena/replay.js";
 import { PRACTICE_HAND, LOOT_IDS } from "../../experiments/nen-arena/spoils.js";
@@ -247,9 +248,30 @@ test("an old sparring hand keeps its finite stock and pending loot until one suc
   assert.deepEqual(game.win("rookie", 2).rematches.rookie, reclaimed.rematches.rookie);
 });
 
-test("only a replayed theft earns an arena GM, with protection against repeat wins and no borrowed stock", () => {
+test("only a replayed theft earns an arena GM, Razor unlocks at 166 regular cards, and 4 wins guarantee all 4 cards", () => {
+  const allRegularIds = catalog.filter((c) => c.type !== "gm").map((c) => c.id);
+  // Everyday passive triggers never grant GM cards.
+  const passiveBook = { gmUnlocked: [], stats: { opponentsBanished: 99, cardReforges: 99 } };
+  assert.deepEqual(
+    checkGmEasterEggUnlocks(passiveBook, { slotOwnedCount: 100, altOwnedCount: 10, auraLinks: [{}, {}, {}] }),
+    [],
+  );
+  assert.deepEqual(passiveBook.gmUnlocked, []);
+
+  // Without all 166 regular cards, even winning arena + all rivals cannot unlock Razor.
+  const earlyGame = island({
+    ...old, gmUnlocked: [],
+    catalogUnlocked: allRegularIds.slice(0, 165),
+    knownOpponents: RIVALS.map((stage) => stage.id),
+  });
+  for (const lesson of ["basics", "sight", "range"]) earlyGame.win(lesson, 1);
+  earlyGame.win("arena", 3);
+  assert.throws(() => earlyGame.request("start", { stageId: "razor" }), { code: "ARENA_LOCKED" });
+
+  // Once all 166 regular cards are collected, the hidden Lighthouse Boss opens.
   const game = island({
     ...old, gmUnlocked: [],
+    catalogUnlocked: allRegularIds,
     knownOpponents: RIVALS.map((stage) => stage.id),
   });
   for (const lesson of ["basics", "sight", "range"]) game.win(lesson, 1);
@@ -263,37 +285,50 @@ test("only a replayed theft earns an arena GM, with protection against repeat wi
   const hand = resumeTrial(game.book.nenArena.match).pocket;
   assert.equal(new Set(hand).size, 3);
   assert.ok(hand.every((id) => PRIZES.includes(id)));
-  const first = game.next(true, "1007");
+
+  // Phase 1 win promotes to Phase 2 without awarding a GM card yet.
+  const wave1Step = game.next(true, "1007");
   for (const wrong of [{ card: "1021" }, { card: "1011" }, { target: 1 }])
-    assert.throws(() => game.request("turn", { ...first, ...wrong }), { code: "ARENA_CARD" });
-  const result = game.request("turn", { ...first, gmStolen: PRIZES, gained: GM.final });
+    assert.throws(() => game.request("turn", { ...wave1Step, ...wrong }), { code: "ARENA_CARD" });
+  const mid = game.request("turn", wave1Step);
+  assert.equal(mid.match.finished, false);
+  assert.deepEqual(mid.profile.gmStolen, []);
+  assert.deepEqual(game.book.gmUnlocked, []);
+
+  // Phase 2 win steals 1 GM card.
+  const wave2Step = game.next(true, "1007");
+  const result = game.request("turn", { ...wave2Step, gmStolen: PRIZES, gained: GM.final });
   assert.equal(result.match.finished, true);
   assert.equal(result.profile.gmStolen.length, 1);
   assert.ok(hand.includes(result.profile.gmStolen[0]));
   assert.deepEqual(game.book.gmUnlocked, result.profile.gmStolen);
   assert.equal(heistComplete(result.profile), false);
   assert.equal(collected(result.profile), false);
-  assert.equal(game.request("turn", first).repeated, true);
+  assert.equal(game.request("turn", wave2Step).repeated, true);
   assert.equal(game.view.nenArena.gmRepeats, 0);
   assert.ok(flawless(result.profile));
   assert.equal(result.profile.clean.length, RECORDS.length);
-  // This fixture deliberately reuses the exact same seed. It would never
-  // find even a second distinct card without the two-duplicate guarantee.
-  for (let i = 0; i < 9 && !heistComplete(game.view.nenArena); i++) {
-    const p = game.win("razor", 1);
+
+  // Even reusing the exact same RNG, 3 more wins (= 4 total) guarantee all 4 unique GM cards.
+  for (let i = 0; i < 3; i++) {
+    game.request("start", { stageId: "razor" });
+    game.request("turn", game.next(true, "1007"));
+    const p = game.request("turn", game.next(true, "1007")).profile;
+    assert.equal(p.gmStolen.length, i + 2);
     assert.deepEqual(new Set(game.book.gmUnlocked), new Set(prizes(p)));
-    assert.ok(p.gmRepeats <= 2);
   }
   assert.ok(heistComplete(game.view.nenArena));
   assert.ok(collected(game.view.nenArena));
   assert.deepEqual(game.view.nenArena.gmStolen, PRIZES);
   assert.equal(game.book.gmUnlocked.length, 4);
-  game.win("razor", 1);
+  game.request("start", { stageId: "razor" });
+  game.request("turn", game.next(true, "1007"));
+  game.request("turn", game.next(true, "1007"));
   assert.equal(game.book.gmUnlocked.length, 4);
   assert.deepEqual(game.book.spellsUsed, {});
 });
 
-test("legacy GM trophies survive without crediting a theft, old court matches resume under the one-rally rule", () => {
+test("legacy GM trophies survive without crediting a theft, old court matches resume under the two-phase rule", () => {
   const profile = { done: ["basics", "sight", "range", "arena", "razor"], wins: RIVALS.map(s => s.id), seen: 3 };
   const game = island({ ...old, gmUnlocked: PRIZES.slice(), nenArena: { profile, match: {
     stageId: "razor", startedAt: 1234, id: "old-court", seed: 35, gear: null, encounters: [], finished: false,
@@ -303,9 +338,11 @@ test("legacy GM trophies survive without crediting a theft, old court matches re
   assert.ok(collected(game.view.nenArena));
   assert.equal(heistComplete(game.view.nenArena), false);
   const resumed = resumeTrial(game.book.nenArena.match);
-  assert.equal(resumed.goal, 1);
+  assert.equal(resumed.goal, 2);
   assert.equal(resumed.history.length, 0);
   assert.equal(game.book.nenArena.match.id, "old-court");
+  const wave1 = game.request("turn", game.next(true, "1007"));
+  assert.equal(wave1.match.finished, false);
   const last = game.request("turn", game.next(true, "1007"));
   assert.deepEqual(last.match.finished, true);
   assert.equal(last.profile.gmStolen.length, 1);
@@ -346,4 +383,33 @@ test("a returning champion keeps their 17-record seal, while a new save needs th
   assert.ok(flawless(legacy.request("settings", { read: true }).profile));
   const fresh = island({ ...old, nenArena: { profile: { ...profile, known: profile.wins, journey: true } } });
   assert.equal(flawless(fresh.view.nenArena), false);
+});
+
+test("existing saves keep already-unlocked Chrollo, Razor and GM cards without rollback", () => {
+  // 1. Already-unlocked Chrollo before meeting Genthru stays playable in Arena.
+  const withChrollo = island({
+    ...old,
+    nenArena: { profile: { journey: true, done: ["basics"], known: ["hisoka", "chrollo"], wins: [] } },
+  });
+  assert.ok(withChrollo.view.nenArena.known.includes("chrollo"));
+  assert.equal(withChrollo.request("start", { stageId: "chrollo" }).match.stageId, "chrollo");
+
+  // 2. Already-defeated Razor + stolen GM cards (even without Antokiba 'arena' or 166/166) never roll back.
+  const withRazor = island({
+    ...old,
+    gmUnlocked: ["-003", "-000"],
+    nenArena: {
+      profile: {
+        journey: true,
+        done: ["basics", "sight", "range", "razor"],
+        known: ["hisoka"],
+        wins: [],
+        gmStolen: ["-003"],
+      },
+    },
+  });
+  assert.ok(withRazor.view.nenArena.done.includes("razor"));
+  assert.deepEqual(withRazor.view.nenArena.gmStolen, ["-003"]);
+  assert.deepEqual(withRazor.book.gmUnlocked, ["-003", "-000"]);
+  assert.equal(withRazor.request("start", { stageId: "razor" }).match.stageId, "razor");
 });

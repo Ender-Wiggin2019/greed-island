@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef } from "react";
+import { PRINT_WIDTH } from "../utils/card-print.js";
 import { useI18n } from "../i18n/react.jsx";
 import { stereoAction, stereoBadge } from "../utils/stereo-motion.js";
 import { playStereoMotion } from "../stereo-motion/player.js";
@@ -307,6 +308,8 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
     if (!root) return;
     const measure = () => {
       sizeRef.current = { width: root.clientWidth || 320, height: root.clientHeight || 460 };
+      // Keep lettering independent of the depth and tilt transforms.
+      root.style.setProperty("--gip-print-scale", String(sizeRef.current.width / PRINT_WIDTH));
     };
     measure();
     if (typeof ResizeObserver === "undefined") {
@@ -953,12 +956,12 @@ export const ParallaxCardFace: React.FC<ParallaxCardFaceProps> = React.memo(func
               <div className="gip-chrome-wash" aria-hidden="true" />
               <header className="gip-header">
                 <span className="gip-pill-num">
-                  <small>№</small>
-                  {card.number}
+                  <small aria-hidden="true">№</small>
+                  <span className="gip-pill-num-value">{card.number}</span>
                 </span>
                 <span className="gip-pill-rarity">
                   <ParallaxRarityCrest isSovereign={isSovereign} />
-                  <span>{badge}</span>
+                  <span className="gip-pill-rarity-label">{badge}</span>
                 </span>
               </header>
               <footer className="gip-footer">

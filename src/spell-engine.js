@@ -1,4 +1,4 @@
-import { arenaOpen, rememberMeeting } from "./domain/arena-encounters.js";
+import { arenaOpen, hasMetStage, realNpc, rememberMeeting } from "./domain/arena-encounters.js";
 import { completeExchange, prepareRhythm, rhythmView, THREATS } from "./domain/rhythm-battle.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 import { describeSubAffix } from "./domain/sub-affixes.ts";
@@ -360,13 +360,13 @@ export const SPELLS = Object.freeze({
   1038: spell("1038", "名单", "F", "tool", "tool", "下一包未收录卡出现率翻倍，并得到一条线索"),
   1040: spell("1040", "通讯", "C", "tool", "tool", "获赠一张未收录的 B/A 级指定卡"),
   // start (6 — 1005/1039/1016/1009 are dual-use inside duels!)
-  1005: spell("1005", "磁力", "B", "start", "start", "飞往猎人身边开战；对决中可控住对手 2 回合并震落 1 卡", {
+  1005: spell("1005", "磁力", "B", "start", "start", "打开名单飞往目标猎人开战；对决中控住对手并震落 1 卡", {
     starts: "battle", mode: "magnet", battleGroup: "steal",
     battleText: "磁力 ON！控住对手 2 回合禁逃，并震落 1 张口袋卡",
   }),
   1017: spell("1017", "冲突", "C", "start", "start", "找上一名更强、口袋更鼓的对手", { starts: "battle", mode: "clash" }),
   1027: spell("1027", "追踪", "C", "start", "start", "再次找到上一次交手的对手，开局明牌", { starts: "battle", mode: "track" }),
-  1039: spell("1039", "同行", "A", "start", "start", "前往新地点遇事件；对决中 100% 带走战利品脱身", {
+  1039: spell("1039", "同行", "A", "start", "start", "打开同行名单飞往玩家或人物；对决中必带战利品脱身", {
     starts: "event", mode: "accompany", battleGroup: "escape",
     battleText: "同行 ON！100% 带走全部战利品瞬移脱身，旅途 +50",
   }),
@@ -486,7 +486,7 @@ function pickClue(bookState, ctx, random) {
  * Cast a tool or start spell.
  * @returns Delta & { spellId, battle?: BattleView, event?: EventView, affix?, signpost?, clue? }
  */
-export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) {
+export function castSpell(bookState, { spellId, cardId = null, travelTarget = null } = {}, ctx = {}) {
   const adv = ensureBook(bookState);
   const id = String(spellId ?? "");
   const def = SPELLS[id];
@@ -656,6 +656,10 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     case "1005":
     case "1017":
     case "1027": {
+      if (id === "1005" && travelTarget && travelTarget !== "random:battle") {
+        resolveTravelTarget(bookState, id, String(travelTarget), consume, delta, extra, ctx);
+        break;
+      }
       consume();
       const state = startBattle(bookState, { mode: def.mode }, ctx);
       const npc = NPCS[state.npcId];
@@ -666,6 +670,10 @@ export function castSpell(bookState, { spellId, cardId = null } = {}, ctx = {}) 
     case "1039":
     case "1016":
     case "1009": {
+      if (id === "1039" && travelTarget && travelTarget !== "random:event") {
+        resolveTravelTarget(bookState, id, String(travelTarget), consume, delta, extra, ctx);
+        break;
+      }
       if (id === "1009" && adv.visited.filter((e) => EVENTS[e]).length === 0) {
         throw fail("SPELL_NO_TARGET", "还没有到过任何地方", 409);
       }
@@ -2728,8 +2736,297 @@ const EVENT_LIST = [
   },
 ];
 
-export const EVENTS = Object.freeze(Object.fromEntries(EVENT_LIST.map((ev) => [ev.id, Object.freeze({ ...ev, artKey: `event-${ev.id}` })])));
+const SPECIAL_EVENTS = Object.freeze({
+  hisoka_alias_reveal: Object.freeze({
+    id: "hisoka_alias_reveal",
+    title: "同行名单 · 「库洛洛」的真面目",
+    kind: "daily",
+    cardId: "1039",
+    artKey: "event-hisoka_alias_reveal",
+    nodes: [
+      {
+        id: "reveal",
+        text: "金色光环散去，转过身来的却是一张画着星星与泪滴的脸——竟是借用「库洛洛·鲁西鲁」假名进岛的西索！「哎呀呀～原来是找团长的吗？真遗憾，是我借用了他的名字哦～」",
+        choices: [
+          {
+            id: "remember",
+            label: "记住西索的气息，改日再战",
+            best: true,
+            gain: {
+              luck: 6,
+              text: "西索收起扑克牌，笑着向你挥了挥手。「青涩的果实总是令人垂涎三尺～岩石荒地战斗场开放后，随时来找我玩哦～」",
+            },
+          },
+          {
+            id: "trade_tip",
+            label: "追问真正的库洛洛在哪里",
+            gain: {
+              coins: 15,
+              text: "西索神秘一笑，弹给你一枚硬币。「等你在岛上见识过『炸弹魔』之后，再翻开同行名单看看吧～」",
+            },
+          },
+        ],
+      },
+    ],
+  }),
+});
+
+export const EVENTS = Object.freeze({
+  ...Object.fromEntries(EVENT_LIST.map((ev) => [ev.id, Object.freeze({ ...ev, artKey: `event-${ev.id}` })])),
+  ...SPECIAL_EVENTS,
+});
 export const EVENT_IDS = Object.freeze(EVENT_LIST.map((ev) => ev.id));
+
+const TRAVEL_EVENT_CONTACTS = Object.freeze([
+  { eventId: "bisky_training", person: "比司吉", subtitle: "修行笔记 · 加速 Book! 成长", cardId: "037" },
+  { eventId: "bounty_notice", person: "绝兹绝拉（酒馆）", subtitle: "悬赏令 · 连胜赏金与保留卡线索", cardId: "1038" },
+  { eventId: "spell_market", person: "玛莎多拉摊主", subtitle: "咒语市集 · 折扣购入咒语卡", cardId: "1032" },
+  { eventId: "dorias_dice", person: "多利亚斯庄家", subtitle: "二十面赌台 · 风险骰子对赌", cardId: "025" },
+  { eventId: "gold_dust_trader", person: "金粉商人", subtitle: "称重收卡 · 领取金粉袋信物", cardId: "046" },
+  { eventId: "gold_dust_girl", person: "金粉少女", subtitle: "保留卡奇遇 · 046 金粉少女", cardId: "046" },
+  { eventId: "panda_nanny", person: "佣人熊猫", subtitle: "保留卡奇遇 · 099 佣人熊猫", cardId: "099" },
+  { eventId: "stand_in", person: "影武者贵族", subtitle: "保留卡奇遇 · 092 影武者套票", cardId: "092" },
+  { eventId: "bubble_horse", person: "浅滩渡口船夫", subtitle: "浅滩泡泡马 · 捕获或换线索", cardId: "585" },
+  { eventId: "lost_rookie", person: "迷路的新手", subtitle: "带路玛莎多拉 · 赠随机咒语", cardId: "100" },
+]);
+
+const NPC_ROSTER_ORDER = [
+  "genthru", "tsezguerra", "gang_boss", "bara", "sub",
+  "bounty_hunter", "wandering_hunter", "forger", "pickpocket", "rookie",
+];
+
+/**
+ * Canon Greed Island Accompany (1039) / Magnetic Force (1005) player & destination roster.
+ * - Before meeting Hisoka: lists "库洛洛·鲁西鲁" (warping immediately reveals & meets Hisoka).
+ * - After Hisoka, before Genthru: lists "库洛洛（西索）".
+ * - After Hisoka + Genthru: lists BOTH "库洛洛（西索）" and "库洛洛·鲁西鲁" (unlocks & fights Chrollo).
+ * - Also includes previously encountered NPCs and (for 1039 Accompany) iconic island event characters.
+ */
+export function buildTravelRoster(bookState, spellId = "1039") {
+  const sid = String(spellId);
+  if (sid !== "1039" && sid !== "1005") return [];
+  const metHisoka = hasMetStage(bookState, "hisoka");
+  const metGenthru = hasMetStage(bookState, "genthru");
+  const metChrollo = hasMetStage(bookState, "chrollo");
+  const excluded = new Set(Array.isArray(bookState?.gmExcludedIds) ? bookState.gmExcludedIds.map(String) : []);
+  const roster = [];
+
+  // 1. Special players (Chrollo / Hisoka canon alias progression)
+  const canDuel = arenaOpen(bookState);
+  if (!metHisoka) {
+    roster.push({
+      id: "player:chrollo_alias",
+      group: "special",
+      kind: "hisoka_impostor",
+      name: "库洛洛·鲁西鲁",
+      subtitle: "名单上的陌生名字 · 飞往一探究竟",
+      badge: "神秘玩家",
+      cardId: "1039",
+      stageId: "hisoka",
+    });
+  } else {
+    roster.push({
+      id: "player:hisoka",
+      group: "special",
+      kind: "arena_duel",
+      name: "库洛洛（西索）",
+      subtitle: canDuel
+        ? "魔术师 · 借用假名进岛的西索"
+        : "魔术师 · 完成比斯吉试炼后可念力对决",
+      badge: canDuel ? "念力对决" : "奇遇",
+      stageId: "hisoka",
+      portraitId: "hisoka",
+      cardId: "1007",
+    });
+    if (metGenthru || metChrollo) {
+      roster.push({
+        id: "player:chrollo",
+        group: "special",
+        kind: "arena_duel",
+        name: "库洛洛·鲁西鲁",
+        subtitle: metChrollo ? "幻影旅团团长 · 盗贼的极意" : "名单上多出的另一个库洛洛……",
+        badge: metChrollo ? "念力对决" : "幻影旅团",
+        stageId: "chrollo",
+        portraitId: "chrollo",
+        cardId: "1011",
+      });
+    }
+  }
+  if (!metHisoka && metChrollo) {
+    roster.push({
+      id: "player:chrollo",
+      group: "special",
+      kind: "arena_duel",
+      name: "库洛洛·鲁西鲁",
+      subtitle: "幻影旅团团长 · 盗贼的极意",
+      badge: "念力对决",
+      stageId: "chrollo",
+      portraitId: "chrollo",
+      cardId: "1011",
+    });
+  }
+
+  // 2. Previously encountered hunter NPCs
+  const metNpcs = new Set();
+  for (const rawId of [
+    ...(Array.isArray(bookState?.knownOpponents) ? bookState.knownOpponents : []),
+    ...(Array.isArray(bookState?.adventure?.met) ? bookState.adventure.met : []),
+    ...(Array.isArray(bookState?.nenArena?.profile?.known) ? bookState.nenArena.profile.known : []),
+  ]) {
+    const mapped = realNpc(rawId) || String(rawId);
+    const npc = NPCS[mapped];
+    if (npc && !npc.tutorialOnly && !excluded.has(mapped)) metNpcs.add(mapped);
+  }
+  const orderedNpcs = [
+    ...NPC_ROSTER_ORDER.filter((id) => metNpcs.has(id)),
+    ...[...metNpcs].filter((id) => !NPC_ROSTER_ORDER.includes(id)),
+  ];
+  for (const npcId of orderedNpcs) {
+    const npc = NPCS[npcId];
+    roster.push({
+      id: "npc:" + npcId,
+      group: "npc",
+      kind: "battle",
+      name: npc.name,
+      subtitle: npc.title,
+      badge: npc.tier >= 3 ? "强敌" : "曾相遇",
+      npcId,
+    });
+  }
+  if (sid === "1005") {
+    roster.push({
+      id: "random:battle",
+      group: "npc",
+      kind: "random_battle",
+      name: "随机追踪岛上猎人",
+      subtitle: "自动飞往附近一名猎人身边开战",
+      badge: "随机",
+      cardId: "1005",
+    });
+  }
+
+  // 3. Island event characters & destinations (1039 Accompany)
+  if (sid === "1039") {
+    roster.push({
+      id: "random:event",
+      group: "event",
+      kind: "random_event",
+      name: "随机前往未探索之地",
+      subtitle: "优先触发尚未到访的岛上奇遇",
+      badge: "随机",
+      cardId: "1039",
+    });
+    const addedEvents = new Set();
+    const clue = bookState?.effects?.clue;
+    if (clue && EVENTS[clue] && !SPECIAL_EVENTS[clue]) {
+      addedEvents.add(clue);
+      roster.push({
+        id: "event:" + clue,
+        group: "event",
+        kind: "event",
+        name: EVENTS[clue].title,
+        subtitle: "情报线索 · 指向这处奇遇",
+        badge: "线索",
+        eventId: clue,
+        cardId: EVENTS[clue].cardId,
+      });
+    }
+    const visited = new Set(Array.isArray(bookState?.adventure?.visited) ? bookState.adventure.visited : []);
+    for (const contact of TRAVEL_EVENT_CONTACTS) {
+      if (addedEvents.has(contact.eventId) || !EVENTS[contact.eventId]) continue;
+      addedEvents.add(contact.eventId);
+      roster.push({
+        id: "event:" + contact.eventId,
+        group: "event",
+        kind: "event",
+        name: contact.person,
+        subtitle: contact.subtitle,
+        badge: visited.has(contact.eventId) ? "去过" : "人物",
+        eventId: contact.eventId,
+        cardId: contact.cardId,
+      });
+    }
+    for (const evId of visited) {
+      if (addedEvents.has(evId) || !EVENTS[evId] || SPECIAL_EVENTS[evId]) continue;
+      addedEvents.add(evId);
+      roster.push({
+        id: "event:" + evId,
+        group: "event",
+        kind: "event",
+        name: EVENTS[evId].title,
+        subtitle: "已到访过的岛上地点",
+        badge: "去过",
+        eventId: evId,
+        cardId: EVENTS[evId].cardId,
+      });
+    }
+  }
+  return roster;
+}
+
+function resolveTravelTarget(bookState, spellId, travelTarget, consume, delta, extra, ctx) {
+  const roster = buildTravelRoster(bookState, spellId);
+  const entry = roster.find((item) => item.id === travelTarget);
+  if (!entry) throw fail("SPELL_TARGET_INVALID", "名单里没有这个目标", 400);
+  const verb = spellId === "1005" ? "磁力" : "同行";
+
+  if (entry.kind === "hisoka_impostor") {
+    consume();
+    rememberMeeting(bookState, "hisoka");
+    if (arenaOpen(bookState)) {
+      extra.arena = { stageId: "hisoka", entry: "brief", revealedImpostor: true };
+      appendText(delta, `${verb} ON！光环散去，名单上的「库洛洛」却晃起了扑克牌——竟是借用假名的西索！`);
+    } else {
+      const state = startEvent(bookState, { mode: "accompany", eventId: "hisoka_alias_reveal" }, ctx);
+      extra.event = eventView(state, { ...ctx, bookState });
+      appendText(delta, `${verb} ON！眼前的「库洛洛」竟然是冒名进岛的西索！`);
+    }
+    return;
+  }
+
+  if (entry.kind === "arena_duel") {
+    const unlockedChrollo = entry.stageId === "chrollo";
+    if (!arenaOpen(bookState)) {
+      if (entry.stageId === "hisoka") {
+        consume();
+        rememberMeeting(bookState, "hisoka");
+        const state = startEvent(bookState, { mode: "accompany", eventId: "hisoka_alias_reveal" }, ctx);
+        extra.event = eventView(state, { ...ctx, bookState });
+        appendText(delta, `${verb} ON！借用假名的魔术师正晃着扑克牌向你招手～♠`);
+        return;
+      }
+      throw fail("ARENA_LOCKED", "先完成主线「比斯吉的试炼」解锁战斗场，再飞往团长面前开战。", 409);
+    }
+    consume();
+    rememberMeeting(bookState, entry.stageId);
+    extra.arena = { stageId: entry.stageId, entry: "brief", unlockedChrollo };
+    appendText(
+      delta,
+      unlockedChrollo
+        ? `${verb} ON！穿越星辰光环，真正的「库洛洛·鲁西鲁」正翻开《盗贼的极意》等着你！`
+        : `${verb} ON，目的地——库洛洛（西索）！魔术师笑着迎了上来～♠`,
+    );
+    return;
+  }
+
+  if (entry.kind === "battle") {
+    consume();
+    const state = startBattle(bookState, { mode: spellId === "1005" ? "magnet" : "clash", npcId: entry.npcId }, ctx);
+    extra.battle = battleView(state, { ...ctx, bookState });
+    appendText(delta, `${verb} ON！你飞到了${NPCS[state.npcId].name}面前。`);
+    return;
+  }
+
+  if (entry.kind === "event") {
+    consume();
+    const state = startEvent(bookState, { mode: "accompany", eventId: entry.eventId }, ctx);
+    extra.event = eventView(state, { ...ctx, bookState });
+    appendText(delta, `${verb} ON！你来到了「${EVENTS[state.id].title}」。`);
+    return;
+  }
+
+  throw fail("SPELL_TARGET_INVALID", "名单里没有这个目标", 400);
+}
 const RESERVED_EVENT_IDS = EVENT_IDS.filter((id) => EVENTS[id].kind === "reserved");
 /** The 16 event/map-only cards (mirrors pack-ladder RESERVED_EVENT_CARD_IDS without importing it). */
 export const RESERVED_CARD_IDS = new Set([...RESERVED_EVENT_IDS.map((id) => EVENTS[id].cardId), "083"]);

@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { FinaleGlyph as Icon, NenGlyph } from "../../src/components/IslandGlyphs.jsx";
 import { RAZOR, GUIDES, LADDER, byId } from "./roster.js";
 import { Face, Panel } from "./Shared.jsx";
-import { canEnterLadder, unlocked } from "./progress.js";
+import { canChallengeRazor, canEnterLadder, unlocked } from "./progress.js";
 import { unseen } from "./catchup.js";
 import { flawless, hasClean, labelFor, pending, RECORDS, recordId, returnsFor, SEAL } from "./achievements.js";
 import { card, cardArt } from "./art.js";
@@ -131,7 +131,7 @@ export function CleanRecords({ app, close }) {
     .filter((s) => !s.boss)
     .map((s) => s.id);
   const courses = GUIDES.map((g) => g.id).filter((id) => id !== "arena" || canEnterLadder(p));
-  if (p.done.includes("arena")) courses.push(RAZOR.id);
+  if (canChallengeRazor(p)) courses.push(RAZOR.id);
   return (
     <Panel label={final ? "稀有成就 · " + SEAL : "无伤战绩"} close={close}>
       {final && (
@@ -194,7 +194,7 @@ export function TrackRecord({ app }) {
           <small>{final ? "稀有成就 · 全岛无伤" : "整场无伤 · 不重复计数"}</small>
           <b>
             {final ? SEAL : "无伤战绩"} · {p.clean?.length || 0}
-            {p.done.includes("arena") ? " / " + RECORDS.length : " 项"}
+            {canChallengeRazor(p) ? " / " + RECORDS.length : " 项"}
           </b>
         </span>
         <NenGlyph name="next" size={17} />
@@ -278,7 +278,7 @@ export function Outcome({ app }) {
           <span>{rare ? "稀有成就 · " + SEAL : newClean ? "无伤通关 · 新增 1 项" : "无伤通关 · 已记录"}</span>
           <b>
             {p.clean?.length || 0}
-            {p.done.includes("arena") ? " / " + RECORDS.length : " 项"}
+            {canChallengeRazor(p) ? " / " + RECORDS.length : " 项"}
           </b>
           <NenGlyph name="next" size={16} />
         </button>

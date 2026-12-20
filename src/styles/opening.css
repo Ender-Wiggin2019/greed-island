@@ -3455,3 +3455,34 @@
     grid-column: 2;
   }
 }
+
+/* Keep the 3D flip and the rarity sweep. Low-memory phones and small fans
+   don't need nested 3D contexts, a permanent glint layer or blurred shadows. */
+.opening-overlay.is-light-fan .hs-face-front .gi-card-root { perspective: none; }
+.opening-overlay.is-light-fan .hs-face-front .gi-card-rotator {
+  transform: none;
+  transform-style: flat;
+  transition: none;
+}
+.opening-overlay.is-light-fan .hs-face-front .gi-card-front {
+  box-shadow: 0 3px 0 var(--ink-900);
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+}
+.opening-overlay.is-light-fan .hs-face-front .gi-auto-sheen::before { display: none; }
+.opening-overlay.is-light-fan .fan-slot .hs-card-frame { filter: none; }
+
+.opening-overlay.is-light-fan .hs-flipper:not(.is-flipping):not(.is-charging) {
+  will-change: auto;
+}
+/* One physical turn instead of serial spins on constrained devices. Retain
+   the original duration, rarity choreography and animation-end signal. */
+.opening-overlay.is-light-device .hs-flipper.is-flipping:not(.flip-matte):not(.flip-satin) {
+  animation-name: giFlipLight;
+}
+@keyframes giFlipLight {
+  0% { transform: translateY(-24px) scale(1.15) rotateY(0deg); }
+  44% { transform: translateY(-32px) scale(1.2) rotateY(95deg); }
+  80% { transform: translateY(-4px) scale(1.04) rotateY(184deg); }
+  100% { transform: rotateY(180deg); }
+}

@@ -60,12 +60,11 @@ function ArenaStory({ entry, stageId, guide, persist, preview }: ArenaStoryProps
         ? { seen }
         : { done: training.slice(0, stageIndex < 3 ? 1 : stageIndex === 3 ? 2 : 3) }
       : undefined;
-  const champion = { done: [...training, "arena"], gmStolen: [] };
+  const champion = { done: [...training, "arena"], wins: regular, gmStolen: [] };
   const visits = { done: training, seen: 3 };
   const last = {
     done: [...champion.done, "razor"],
     gmStolen: PRIZES.slice(0, 3),
-    gmRepeats: 2,
     wins: regular,
     firstDigit: 8,
     gear: "082",

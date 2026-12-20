@@ -2482,6 +2482,25 @@ export function LessonHand({ value }) {
   );
 }
 
+// The flame touches the fingertip at (42, 110). Keep the number live so
+// even a zero and a narrow one sit at the same point over the glove.
+export function GyoFigure({ digit }) {
+  return (
+    <svg className="na-phantom" viewBox="0 0 84 110" aria-hidden="true">
+      <path
+        d="M42 110C42 89 13 87 12 67L16 72Q4 52 19 31L18 46C32 35 27 18 44 3Q41 24 53 32L58 19C59 38 78 46 69 70L76 62C71 92 48 84 42 110Z"
+        fill="var(--sky-deep)" fillOpacity=".82" stroke="var(--sea-hi)" strokeWidth="3" strokeLinejoin="round"
+      />
+      <path d="M42 107C41 89 15 87 19 58Q22 69 28 70L54 68Q62 62 64 55C68 85 47 86 42 107Z" fill="var(--sea-hi)" />
+      <path d="m12 25 2 7 7 2-7 2-2 7-2-7-7-2 7-2Zm58 55 1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5Z" fill="var(--paper)" />
+      <text
+        x="42" y="78" textAnchor="middle" fill="var(--paper)" stroke="var(--night-700)"
+        strokeWidth="7" strokeLinejoin="round" paintOrder="stroke fill" fontFamily="var(--font-num)" fontWeight="400" fontSize="72"
+      >{digit}</text>
+    </svg>
+  );
+}
+
 /** Compact Nen-arena controls and training symbols for the standalone arena prototype. */
 export function ArenaGlyph({ name, size = 24, className = "" }) {
   const art = {
@@ -2642,6 +2661,39 @@ export function ArenaSticker({ kind, className = "" }) {
   const pinkHi = "var(--pink-hi)";
   const violet = "var(--violet)";
   const marks = {
+    knife: (
+      <>
+        <path d="M8 13 22 1.5 19 10 11 16Z" fill={paper} />
+        <path d="m10 15 12-13.5L19 10l-8 6Z" fill={seaHi} stroke="none" />
+        <path d="m7 14 3 3-6 6-3-3Z" fill={violet} />
+        <path d="m5 12 1.5-1.5 7 7L12 19Z" fill={gold} />
+        <path d="M5 4v5M2.5 6.5h5M19 15v6m-3-3h6" stroke={goldHi} strokeWidth="1.6" />
+      </>
+    ),
+    book: (
+      <>
+        <path d="M1 5q5-2 11 1 6-3 11-1v15q-6-2-11 1-5-3-11-1Z" fill={coralDeep} />
+        <path d="M3 3q5-1 9 2 4-3 9-2v14q-5-1-9 2-4-3-9-2Z" fill={paper} />
+        <path d="M12 5v14M5.5 7l4 1m-4 2 4 1m-4 2 4 1" />
+        <path d="M15 4v9l2-2 2 1V3Z" fill={gold} />
+      </>
+    ),
+    fish: (
+      <>
+        <path d="M6 9Q8 4 15 4l-1 4M7 16l6 4-1-4" fill={violet} />
+        <path d="M1 12Q7 2 17 10l5-4-1 6 1 6-5-4Q8 22 1 12Z" fill={paper} />
+        <path d="M7 7q4 5 0 10m3-5h7m-4-3v6" stroke={violet} />
+        <circle cx="5" cy="11.5" r="1.3" fill={coral} />
+        <path d="M3 20h5m8-17h4m-1 17h3" stroke={seaHi} strokeWidth="1.6" />
+      </>
+    ),
+    palm: (
+      <>
+        <path d="M7 21 1.7 14q-1-2.8 1.7-2.8l3 2.5-1.7-8q0-2.3 2.5-1.7l2.3 6-1-7q.4-2.6 2.9-1.3l1.4 8 .5-7q1.3-2 2.8-.1L16 11l2.1-5.3q2-1.8 2.8.6L19 17l-3 5Z" fill={paper} />
+        <path d="m12 12 1 3 3 1-3 1-1 3-1-3-3-1 3-1Z" fill={gold} stroke={coralDeep} />
+        <path d="m2 5 1 3m17 12 2-3" stroke={goldHi} strokeWidth="1.8" />
+      </>
+    ),
     track: (
       <>
         <path d="M2 12Q12-3 22 12Q12 27 2 12Z" fill={paper} />

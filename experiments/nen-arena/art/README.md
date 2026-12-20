@@ -1,12 +1,30 @@
 # 修行试玩的美术来源
 
-本目录供独立试玩和 Storybook 共用。首批六张表情表与两张场景使用内置 ImageGen 的参考图编辑模式生成，输出为不透明画面，按原始宽高比用 `cwebp -q 92 -m 6` 转码。下面保留每次实际使用的提示词。
+本目录供旅途对战、独立试玩和 Storybook 共用。比斯吉、西索、团长、磊扎和炸弹魔的现行版本见[神态与教学动作](./expressions.md)，其中也记录了初遇插画、训练动作和「凝」的手势。
+
+西索、团长、炸弹魔和磊扎的 32 个动作、出招时机与编辑提示词见[四位对手的招式动作](./actions.md)。
+
+## 发布用图集
+
+从原始 PNG 一次缩放和编码，用 `cwebp -q Q -sharp_yuv -resize W H -m 6 -metadata none`。每格均为整数边长的正方形。原图、对照稿和预览页留在构建目录之外。
+
+| 使用场景 | 图集尺寸 | 每格边长 | Q |
+| --- | --- | --- | --- |
+| 五位角色的表情、四位对手的动作 | 1536 × 768 | 384 px | 比斯吉 85，其他 84 |
+| 比斯吉训练和「凝」 | 896 × 896 | 448 px | 85 |
+| 比斯吉初遇对话头像 | 640 × 640 | 320 px | 85 |
+
+战斗准备时仅预载当前对手即将切换的图集。第一课只预载训练动作，有猜数字的课程才加「凝」。初遇对话头像仅由旅途事件引用。
+
+## 首版记录
+
+下面保留首版记录。首批六张表情表与两张场景使用内置 ImageGen 的参考图编辑模式生成，输出为不透明画面，按原始宽高比用 `cwebp -q 92 -m 6` 转码。
 
 ## 项目原画
 
 - 人物沿用本项目的六位角色原画。每张表情表输入对应的 `experiments/nen-flow/art/<角色>.webp` 和一张排版样片 `public/art/duel/rookie.webp`。角色图的原始底稿位于 `assets/v2/characters/portraits`。
 - 七位普通对手直接复用 `public/art/duel` 中的表情表。八帧依次表示从容、出招、受击、破防、得意、吃惊、警觉和败北。游戏换帧时保留原有比例。可在角色图鉴中逐一检查。
-- `meeting.webp` 是 `assets/v2/characters/groups/02-trio.png` 的等比例 WebP 转码，质量参数 90。教学中的比司吉手势复用项目的 `LessonHand`，常量为一根食指。指尖上的数字独立绘制，只有用出凝才显示。动作贴图与招式符号来自 `src/components/IslandGlyphs.jsx`。
+- 首版 `meeting.webp` 来自 `assets/v2/characters/groups/02-trio.png`，首版教学手势使用 `LessonHand`。新版将白手套与上臂画在同一张人物图中。指尖数字由 `src/components/IslandGlyphs.jsx` 的 `GyoFigure` 在使出「凝」后显示。
 - 地图和安多奇拔擂台均以项目的 `experiments/nen-flow/art/canyon.webp` 为场景参考。试用咒语和奖励取自 `public/art/island-thumbs`，卡背来自 `public/art/book/card-back.webp`。音乐沿用独立原型的 Web Audio 乐句，无外部音频。
 
 ## bisky.webp

@@ -57,23 +57,48 @@ test("normalizes legacy arrays and rejects malformed progress claims", () => {
   });
 });
 
-test("story gates start empty, reject direct boss claims, and open Razor after the champion", () => {
+test("story gates start empty, reject direct boss claims, and open Razor only after all 166 regular cards", () => {
   const fresh = normalize();
   assert.deepEqual(unlocked(fresh), []);
   assert.equal(allowed(fresh, RIVALS[0]), false);
   assert.equal(allowed(fresh, RAZOR), false);
   assert.deepEqual(normalize({ done: ["razor"] }).done, []);
 
-  const champion = normalize({ done: [...lessonIds, "arena"], gmStolen: [] });
-  assert.equal(allowed(champion, RAZOR), true);
-  assert.ok(locations(champion).some((place) => place.id === "razor"));
+  // Winning the arena alone is not enough — all 166 regular cards (15 album pages) are required.
+  const championOnly = normalize({ done: [...lessonIds, "arena"], gmStolen: [] });
+  assert.equal(allowed(championOnly, RAZOR), false);
+  assert.equal(locations(championOnly).some((place) => place.id === "razor"), false);
 
-  const bossWon = settle(champion, {
+  // Completing all 15 regular album pages (= 166 regular cards) unlocks hidden boss Razor.
+  const fullAlbum = normalize({ done: [...lessonIds, "arena"], wins: rivalIds, gmStolen: [] });
+  assert.equal(allowed(fullAlbum, RAZOR), true);
+  assert.ok(locations(fullAlbum).some((place) => place.id === "razor"));
+
+  // In Book! v2 journey mode, Razor requires all 166 regular cards recorded in islandProgress.
+  const allRegularIds = CARDS.filter((c) => c.type !== "gm").map((c) => c.id);
+  const journeyPartial = normalize({
+    journey: true,
+    done: [...lessonIds, "arena"],
+    wins: rivalIds,
+    islandProgress: { bookState: { catalogUnlocked: allRegularIds.slice(0, 165) } },
+  });
+  assert.equal(allowed(journeyPartial, RAZOR), false);
+  const journeyComplete = normalize({
+    journey: true,
+    done: [...lessonIds, "arena"],
+    islandProgress: { bookState: { catalogUnlocked: allRegularIds } },
+  });
+  assert.equal(allowed(journeyComplete, RAZOR), true);
+
+  const bossWon = settle(fullAlbum, {
     mode: "boss",
     won: true,
     done: true,
     stage: RAZOR,
-    history: [{ id: "1007", attack: true, gained: GM.final }],
+    history: [
+      { id: "1007", attack: true, gained: null },
+      { id: "1007", attack: true, gained: GM.final },
+    ],
   });
   assert.deepEqual(bossWon.done, [...lessonIds, "arena", "razor"]);
   assert.deepEqual(bossWon.gmStolen, [GM.final]);
@@ -281,7 +306,7 @@ test("two saved tabs keep earlier wins, the first visible zero and the selected 
   }
 });
 
-test("ordinary characters become available by lesson, and the champion alone cannot spar with Razor", () => {
+test("ordinary characters become available by lesson, and Razor opens only after all 166 regular cards", () => {
   const expected = [3, 4, 11];
   let p = normalize();
   for (const [i, stage] of LESSONS.entries()) {
@@ -291,6 +316,10 @@ test("ordinary characters become available by lesson, and the champion alone can
   p = settle(p, { mode: "ladder", stage: RIVALS.at(-1), wins: 3, won: true });
   assert.equal(unlocked(p).length, 13);
   assert.equal(unlocked(p).includes(RAZOR), false);
+  assert.equal(allowed(p, RAZOR), false);
+  for (const stage of ALBUM_RIVALS) {
+    p = settle(p, { mode: "spar", stage, won: true });
+  }
   assert.ok(allowed(p, RAZOR));
   const loss = settle(p, { mode: "boss", stage: RAZOR, won: false });
   assert.equal(unlocked(loss).includes(RAZOR), false);
@@ -299,7 +328,10 @@ test("ordinary characters become available by lesson, and the champion alone can
     stage: RAZOR,
     won: true,
     done: true,
-    history: [{ id: "1007", attack: true, gained: GM.final }],
+    history: [
+      { id: "1007", attack: true, gained: null },
+      { id: "1007", attack: true, gained: GM.final },
+    ],
   });
   assert.equal(unlocked(final).length, 14);
   assert.equal(unlocked(final).at(-1), RAZOR);
