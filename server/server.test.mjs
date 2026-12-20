@@ -69,9 +69,11 @@ async function openStarter(client) {
 }
 
 test('new server saves store their pass independently from login credentials', async (t) => {
-  const client = await makeClient({ cards: starterCardsFixture() });
+  const createdAt = Date.parse('2026-12-19T12:00:00+08:00');
+  const client = await makeClient({ cards: starterCardsFixture(), now: () => createdAt });
   t.after(() => client.close());
   const guest = await client.request('/api/auth/guest', { method: 'POST' });
+  assert.equal(guest.body.user.createdAt, createdAt);
   assert.equal(guest.body.bookState.islandPass, null);
   const pass = { name: '北风', portrait: 'leorio' };
   const issue = (data) => client.request('/api/intro/register', { method: 'POST', body: JSON.stringify(data) });
@@ -84,6 +86,7 @@ test('new server saves store their pass independently from login credentials', a
   assert.equal((await issue({ ...pass, name: 'other' })).response.status, 409);
   await openStarter(client);
   const back = (await client.request('/api/auth/me')).body;
+  assert.equal(back.user.createdAt, createdAt);
   assert.deepEqual(back.bookState.islandPass, pass);
   assert.equal(back.adventure.tutorial.step, 'place');
 });

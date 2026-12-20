@@ -2,6 +2,13 @@
  * under ANNOUNCEMENTS_SEEN_KEY. */
 export const ANNOUNCEMENTS_SEEN_KEY = "gi:v2:announcements:seen";
 
+export function announcementsForPlayer(items, createdAt) {
+  const joinedAt = typeof createdAt === "string" ? Date.parse(createdAt) : createdAt;
+  if (!Number.isFinite(joinedAt) || joinedAt <= 0) return items;
+  // A date-only announcement is available from the start of that Beijing day.
+  return items.filter(({ date }) => Date.parse(`${date}T00:00:00+08:00`) > joinedAt);
+}
+
 export const ANNOUNCEMENTS = [
   {
     id: "2026-12-18-arena-encounters",

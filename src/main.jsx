@@ -54,7 +54,7 @@ import {
   requestPersistentStorageOnce,
   subscribeUpdateReady,
 } from "../shared/pwa/client.js";
-import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY } from "./announcements";
+import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY, announcementsForPlayer } from "./announcements";
 import { copyTextToClipboard } from "./utils/share-export";
 import ShopHero from "./components/ShopHero";
 import EventProgressBar from "./components/EventProgressBar.tsx";
@@ -299,9 +299,8 @@ function Game({ fromTitle }) {
   // First-edition (v1) save on this origin: idle -> checking -> pending|none|joined
   const [legacyGate, setLegacyGate] = useState({ status: "idle", legacy: null, userId: null });
   const [now, setNow] = useState(Date.now);
-  const [unreadNotices, setUnreadNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
+  const [pendingNotices, setPendingNotices] = useState(() => unreadAnnouncements(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY));
   const [dismissedAdjustments, setDismissedAdjustments] = useState({});
-  const sawTutorialRef = useRef(false);
   const [updateDismissed, setUpdateDismissed] = useState(false);
   const updateReady = useSyncExternalStore(subscribeUpdateReady, isUpdateReady);
 
@@ -1656,10 +1655,13 @@ function Game({ fromTitle }) {
     else artPrefetcher.resume();
   }, [pauseArtPrefetch]);
 
-  // Announcements: shown once per edition after the player has started
-  // (never over the first free pack, an opening or another dialog).
-  // New players see the 3-step tutorial first; the changelog is news only to
-  // returning players, so a save that walks the tutorial marks it read.
+  // Only changes published after this player joined are news to them.
+  const playerId = session?.user?.id;
+  const playerCreatedAt = session?.user?.createdAt;
+  const visibleNotices = useMemo(() => playerId ? announcementsForPlayer(SORTED_ANNOUNCEMENTS, playerCreatedAt) : [], [
+    playerId, playerCreatedAt,
+  ]);
+  const unreadNotices = pendingNotices.filter((item) => visibleNotices.includes(item));
   const noticeTutorialStep = session?.adventure?.tutorial?.step ?? "done";
   const adjustmentNotices = useMemo(() => pendingCardAdjustmentReleases(
     session?.bookState?.cardAdjustmentNotices ?? session?.book?.cardAdjustmentNotices,
@@ -1686,7 +1688,7 @@ function Game({ fromTitle }) {
   const showAdjustmentNotices =
     canShowNotice && page === "shop" && growthShow?.mode !== "modal" && adjustmentNotices.length > 0;
   const showNotices =
-    canShowNotice && !sawTutorialRef.current && unreadNotices.length > 0 &&
+    canShowNotice && unreadNotices.length > 0 &&
     !["help", "recover", "card-adjustments"].includes(page);
   const closeAdjustmentNotices = useCallback(() => {
     const userId = session?.user?.id;
@@ -1703,16 +1705,12 @@ function Game({ fromTitle }) {
     }).catch(() => {});
   }, [adjustmentNotices, session?.user?.id]);
   const closeNotices = useCallback(() => {
-    markAnnouncementsSeen(SORTED_ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY);
-    setUnreadNotices([]);
-  }, []);
+    markAnnouncementsSeen(visibleNotices, ANNOUNCEMENTS_SEEN_KEY);
+    setPendingNotices((items) => items.filter((item) => !visibleNotices.includes(item)));
+  }, [visibleNotices]);
   useEffect(() => {
     if (page === "help" && unreadNotices.length > 0) closeNotices();
   }, [closeNotices, page, unreadNotices.length]);
-  useEffect(() => {
-    if (noticeTutorialStep !== "done") sawTutorialRef.current = true;
-    else if (sawTutorialRef.current && unreadNotices.length > 0) closeNotices();
-  }, [closeNotices, noticeTutorialStep, unreadNotices.length]);
 
   // Activation code redeemed: coins burst out of the redeem button.
   const handleCodeRedeemed = useCallback((res, from) => {
@@ -2316,7 +2314,7 @@ function Game({ fromTitle }) {
                 lang={lang}
                 contacts={getCommunityItems(lang)}
                 translateText={tx}
-                announcements={SORTED_ANNOUNCEMENTS}
+                announcements={visibleNotices}
                 copyText={copyTextToClipboard}
                 onOpenMemoryCard={() => setModal({ type: "settings" })}
                 sounds={{ click: playClick }}

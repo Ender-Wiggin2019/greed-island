@@ -1,7 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY } from "../announcements.js";
+import { ANNOUNCEMENTS, ANNOUNCEMENTS_SEEN_KEY, announcementsForPlayer } from "../announcements.js";
 import { markAnnouncementsSeen, sortAnnouncements, unreadAnnouncements } from "../../shared/ui/announcements.js";
+
+test("Book! players only see announcements published after their profile was created", () => {
+  const notices = [
+    { id: "next-day", date: "2026-12-20" },
+    { id: "same-day", date: "2026-12-19" },
+    { id: "old", date: "2026-12-18" },
+  ];
+  const joinedAt = Date.parse("2026-12-19T00:10:00+08:00");
+  assert.deepEqual(announcementsForPlayer(notices, joinedAt), [notices[0]]);
+  assert.deepEqual(announcementsForPlayer(notices, "2026-12-20T00:00:00+08:00"), []);
+  assert.deepEqual(announcementsForPlayer(notices, Date.parse("2026-12-17T00:00:00+08:00")), notices);
+  assert.deepEqual(announcementsForPlayer(notices, null), notices);
+});
 
 test("Book! Nen announcement is newest, persistent, v2-only, and spoiler-safe", (t) => {
   const previousWindow = globalThis.window;

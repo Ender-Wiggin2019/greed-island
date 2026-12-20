@@ -558,6 +558,7 @@ function sessionPayload(profile, timestamp, pocketConfig, diceConfig, catalogByI
       kind: profile.kind,
       username: profile.username,
       isAdmin: isAccount && isAdminUsername(profile.username),
+      createdAt: profile.createdAt ?? null,
     },
     coins: profile.coins,
     // Luck always accrues in v4; 013 in Book! only makes the meter visible (`luckVisible`).

@@ -11,8 +11,10 @@ const player = { name: "夏山", portrait: "kurapika" };
 
 test("new v2 guest: issuing a pass survives reload and never awards the starter", async () => {
   const store = createMemorySnapshotStore();
-  const api = createLocalGameApi({ store });
+  const createdAt = Date.parse("2026-12-19T12:00:00+08:00");
+  const api = createLocalGameApi({ store, now: () => createdAt });
   const s = await api("auth/guest", post());
+  assert.equal(s.user.createdAt, createdAt);
   assert.equal(needsArrival(s), true);
   assert.equal(s.bookState.islandPass, null);
   const { session } = await api("intro/register", post({ ...player, name: "  夏山  ", expectedUserId: s.user.id }));
@@ -20,7 +22,8 @@ test("new v2 guest: issuing a pass survives reload and never awards the starter"
   assert.deepEqual(session.bookState.islandPass, player);
   assert.equal(session.coins, 0);
   assert.equal((await api("history")).openings.length, 0);
-  const resumed = createLocalGameApi({ store });
+  const resumed = createLocalGameApi({ store, now: () => createdAt + 24 * 60 * 60_000 });
+  assert.equal((await resumed("auth/me")).user.createdAt, createdAt);
   assert.deepEqual((await resumed("auth/me")).bookState.islandPass, player);
   const retry = await resumed("intro/register", post(player));
   assert.equal(retry.session.bookState.rev, session.bookState.rev);
