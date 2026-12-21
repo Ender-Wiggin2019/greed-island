@@ -115,3 +115,24 @@ test("a reserved V2 discount applies to the torn pack only and cannot silently e
   await assert.rejects(settleTornPack(previewPack(pack, 5, user.id, "expired"), env), { code: "PACK_PRICE_CHANGED" });
   assert.deepEqual(await store.get(), after);
 });
+
+test("V2 full art checkout keeps the chosen category through tear and replay", async () => {
+  const { api, env, store, user } = await setup(bookApi);
+  const state = await store.get();
+  const profile = state.profiles[user.id];
+  profile.bookState.unlockedPacks.push("full_art");
+  profile.bookState.freePacks = { full_art: 3 };
+  await store.put(state);
+  const fullArt = (await api("packs")).packs.find((pack) => pack.id === "full_art");
+  for (const cardType of ["spell", "item", "slot"]) {
+    const draft = previewPack({ ...fullArt, cardType }, 0, user.id, "art-" + cardType);
+    const first = await settleTornPack(draft, env);
+    const replay = await settleTornPack(draft, env);
+    assert.equal(first.cards[0].type, cardType);
+    assert.equal(first.cards[0].variant, "alt");
+    assert.equal(replay.openingId, first.openingId);
+    assert.equal(replay.replayed, true);
+    assert.equal(first.freePackUsed, true);
+  }
+  assert.equal((await api("auth/me")).bookState.freePacks.full_art, undefined);
+});

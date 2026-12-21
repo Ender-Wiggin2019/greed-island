@@ -2093,7 +2093,7 @@ export default function Opening({
     [castItem],
   );
   const castSubAffix = useMemo(
-    () => (castItem?.entry?.v5SubAffix ? describeSubAffix(castItem.entry.v5SubAffix) : null),
+    () => (castItem?.entry?.v5SubAffix ? describeSubAffix(castItem.entry.v5SubAffix, castItem.card.id) : null),
     [castItem],
   );
   const castEffect = castItem && !castPrimary ? getSpecialCardEffect(castItem.card.id) : null;
@@ -2801,7 +2801,7 @@ export default function Opening({
         onInspect?.(item.card, item.isStereo ? "stereo" : item.entry.variant);
       }
     };
-    const v5Sub = isRevealed && item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix) : null;
+    const v5Sub = isRevealed && item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix, item.card.id) : null;
     const dupGain = isRevealed ? Number(item.entry?.dupExpGain) || 0 : 0;
     const leveledUp = isRevealed && Boolean(item.entry?.leveledUp);
     const newLevel = Number(item.entry?.newLevel) || 1;
@@ -3191,7 +3191,7 @@ export default function Opening({
           isStereo: item.isStereo,
           primary,
           effect,
-          sub: item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix) : null,
+          sub: item.entry?.v5SubAffix ? describeSubAffix(item.entry.v5SubAffix, item.card.id) : null,
           dupGain: Number(item.entry?.dupExpGain) || 0,
           leveledUp: Boolean(item.entry?.leveledUp),
           newLevel: Number(item.entry?.newLevel) || 1,
@@ -3777,7 +3777,7 @@ export default function Opening({
                     }}
                   >
                     <RotateCcw size={16} />
-                    <span>{fullArtComplete ? t("全幅已收齐") : stereoArtComplete ? t("立体全幅已收齐") : busy ? t("取包中…") : buyAgainFreeCount > 0 ? t("免费再开 ×{count}", { count: buyAgainFreeCount }) : t("再来一包")}</span>
+                    <span>{fullArtComplete || stereoArtComplete ? t("本卡池已收齐") : busy ? t("取包中…") : buyAgainFreeCount > 0 ? t("免费再开 ×{count}", { count: buyAgainFreeCount }) : t("再来一包")}</span>
                     {!fullArtComplete && !stereoArtComplete && buyAgainFreeCount <= 0 && (
                       <span className="dock-cost">
                         <Coin size="sm" />

@@ -2,8 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import cards from "../../data/cards.json" with { type: "json" };
 import { drawPack, eligibleCards, packConfigs, summarizePackOdds } from "../game-rules.js";
-import { applyCollectionDelta, prepareBookState, resolvePackOpen, settleOpenedPack } from "../adventure-actions.js";
+import { applyAdventureAction, applyCollectionDelta, prepareBookState, resolvePackOpen, settleOpenedPack } from "../adventure-actions.js";
 import { RESERVED_EVENT_CARD_IDS, packUnlockProgress, refreshPackUnlocks } from "../pack-ladder.js";
+import { STEREO_SOURCES, artSource, stereoSourceProgress } from "./art-sources.js";
+import { DESIGNATED_CARD_TRIALS } from "../domain/designated-trials.ts";
 import { PARALLAX_CARD_BY_ID } from "./parallax-cards.ts";
 
 const catalog = cards.map(card => ({ ...card, id: String(card.id) }));
@@ -76,6 +78,30 @@ test("the final shop tier requires both achievements and awards no voucher", () 
   assert.equal(state.freePacks.stereo_art, undefined);
   assert.equal(pack.cost, 1480);
   assert.ok(pack.cost > full.cost);
+});
+
+test("permanent non-spell records still open packs and trial stages after copies are spent", () => {
+  const [master] = DESIGNATED_CARD_TRIALS;
+  const recorded = ["022", master.cardId, ...catalog
+    .filter(c => ["slot", "item"].includes(c.type) && !["022", master.cardId].includes(c.id))
+    .map(c => c.id)];
+  const makeState = n => prepare({
+    unlockedPacks: ["relic"],
+    catalogUnlocked: [...recorded.slice(0, n), "022", "1007", "-001", "999"],
+    stats: { widgetCoinsTotal: 2000 },
+    designatedTrials: {
+      discovered: [master.id], records: { [master.id]: { clearedStage: 2 } },
+    },
+  });
+  assert.ok(!makeState(69).unlockedPacks.includes(pack.id));
+  const complete = makeState(70);
+  assert.ok(complete.unlockedPacks.includes(full.id));
+  assert.ok(complete.unlockedPacks.includes(pack.id));
+  const start = n => applyAdventureAction("trials/start", { trialId: master.id, stage: 3 }, {
+    ...base, bookState: makeState(n),
+  });
+  assert.throws(() => start(master.stage3Unlock.uniqueOwned - 1), /收录/);
+  assert.equal(start(master.stage3Unlock.uniqueOwned).response.stage, 3);
 });
 
 test("only the dedicated pack grants a layered finish, even at 100% ordinary alt chance", () => {
@@ -219,4 +245,48 @@ test("a paid stereo pack grants one full late-game journey and preserves existin
   assert.equal(state.eventGauge.ready, true);
   assert.equal(state.eventGauge.overflowStored, 1);
   assert.equal(state.eventGauge.current, 31);
+});
+
+test("every registered stereo and ordinary finish has a matching acquisition route", () => {
+  const empty = stereoSourceProgress(new Set());
+  assert.deepEqual(empty, {
+    pack: { current: 0, total: 93 }, trial: { current: 0, total: 12 },
+    map: { current: 0, total: 4 }, voucher: { current: 0, total: 1 },
+  });
+  assert.equal(STEREO_SOURCES.size, 110);
+  assert.deepEqual(new Set([...STEREO_SOURCES].filter(([, route]) => route.kind === "pack").map(([id]) => id)), new Set(ids));
+  const ordinary = new Set(eligibleCards(catalog, full).map((card) => card.id));
+  for (const card of catalog.filter((card) => card.type !== "gm")) {
+    assert.equal(artSource(card.id, "alt").kind === "pack", ordinary.has(card.id));
+    assert.equal(Boolean(artSource(card.id, "stereo")), PARALLAX_CARD_BY_ID.has(card.id));
+  }
+  assert.equal(artSource("025", "alt").kind, "pack");
+  assert.equal(artSource("025", "stereo").kind, "map");
+  assert.equal(artSource("017", "stereo").kind, "voucher");
+  assert.equal(stereoSourceProgress(new Set([...ids, "000", "bogus"])).map.current, 1);
+});
+
+test("legacy cleared challenges restore the correct finishes without extra copies or free arena upgrades", () => {
+  const [master, advanced, novice] = DESIGNATED_CARD_TRIALS;
+  const initialState = {
+    islandMap: {
+      achievements: ["limeiro_quiz_scholar", "dorias_lucky_roller", "antokiba_rps_champion", "soufrabi_dodgeball_king"],
+      rps: { clearedStage: 2 }, minigames: { soufrabi_dodgeball: { clearedStage: 3 } },
+    },
+    designatedTrials: {
+      discovered: [master.id, advanced.id, novice.id],
+      records: { [master.id]: { clearedStage: 3 }, [advanced.id]: { clearedStage: 2 }, [novice.id]: { clearedStage: 1 } },
+    },
+  };
+  const state = prepare(initialState);
+  assert.deepEqual(new Set(state.catalogStereoUnlocked), new Set(["000", "025", "002", master.cardId]));
+  assert.deepEqual(new Set(state.catalogAltUnlocked), new Set([...state.catalogStereoUnlocked, "083", advanced.cardId]));
+  assert.ok(state.catalogUnlocked.includes(novice.cardId));
+  assert.deepEqual(prepare(state).catalogStereoUnlocked, state.catalogStereoUnlocked);
+  const altOnly = prepare({ catalogAltUnlocked: ["1010", "102", "999", "-001"] }, {});
+  assert.deepEqual(new Set(altOnly.catalogUnlocked), new Set(["1010", "102"]));
+  assert.deepEqual(altOnly.catalogStereoUnlocked, []);
+  const badgesOnly = prepare({ islandMap: { achievements: ["antokiba_rps_champion", "soufrabi_dodgeball_king"] } });
+  assert.deepEqual(badgesOnly.catalogStereoUnlocked, []);
+  assert.deepEqual(badgesOnly.catalogAltUnlocked, []);
 });

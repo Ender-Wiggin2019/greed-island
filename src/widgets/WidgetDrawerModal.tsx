@@ -268,6 +268,7 @@ export default function WidgetDrawerModal({
                     affix={sub}
                     mode="select"
                     selected={effectiveAffixId === sub.id}
+                    cardId={sourceCard.cardId}
                     cardName={sourceDisplayName}
                     onSelect={(desc) => setSelectedAffixId(desc.id)}
                   />
@@ -383,7 +384,7 @@ export default function WidgetDrawerModal({
           <div className="gi-dict-affix-list">
             <span className="gi-eyebrow">{t("当前副词条")}</span>
             {targetObj.subAffixes!.map((s) => (
-              <SubAffixRow key={s.id} affix={s} mode="info" compact cardName={targetDisplayName} />
+              <SubAffixRow key={s.id} affix={s} mode="info" compact cardId={targetObj.cardId} cardName={targetDisplayName} />
             ))}
           </div>
         )}
@@ -748,7 +749,7 @@ export default function WidgetDrawerModal({
               <div className="gi-dict-affix-list">
                 <span className="gi-eyebrow">{t("当前副词条")}</span>
                 {targetObj.subAffixes!.map((s) => (
-                  <SubAffixRow key={s.id} affix={s} mode="info" compact cardName={targetDisplayName} />
+                  <SubAffixRow key={s.id} affix={s} mode="info" compact cardId={targetObj.cardId} cardName={targetDisplayName} />
                 ))}
               </div>
             )}

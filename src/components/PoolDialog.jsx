@@ -5,7 +5,7 @@ import { Catalog, CardDetail } from "./Collection";
 import Dialog from "./Dialog";
 import { AffixPrismGlyph, GreedRingGlyph, RainbowPrismGlyph } from "./IslandGlyphs";
 import { isFullArtPack, isStereoPack } from "./Pack";
-import { series } from "../game";
+import { fullArtTypeName, series } from "../game";
 import {
   LUCK_PASSBOOK_CARD_ID,
   eligibleCards as getPackCards,
@@ -23,12 +23,8 @@ import "../styles/shop-stereo.css";
  *     adventure.sever.active ? adventure.sever.cards : []). When omitted it
  *     falls back to book.sever.cards if book.sever.active; those cards are
  *     skipped exactly like the draw does.
- *   + fullArtRemaining / stereoArtRemaining and stereoUnlocked /
- *     stereoEligibleIds keep the two premium pools independent in the preview.
- *
- * The pool comes from game-rules `eligibleCards` (→ pack-ladder `packPool`), so
- * event-reserved cards require prior discovery for stereo. Odds use `summarizePackOdds`
- * with the same pool. 全幅包 shows its guaranteed full-art line instead of a rate.
+ * Premium pools count permanent finishes. The odds and gallery exclude both
+ * previously collected finishes and active 014 blocks, just like settlement.
  * ========================================================================== */
 
 const NO_IDS = [];
@@ -68,10 +64,8 @@ export default function PoolDialog({
   onOpenDice = null,
   spells = null,
   onTriggerEasterEgg = null,
-  fullArtRemaining = null,
-  stereoArtRemaining = null,
+  altCardIds = null,
   stereoUnlocked = null,
-  stereoEligibleIds = null,
   onClose,
 }) {
   const { lang, t, tx } = useI18n();
@@ -86,80 +80,29 @@ export default function PoolDialog({
   const severedIds = severedIdsFrom(severed, book);
   const severedKey = severedIds.join(",");
   const stereoUnlockedSet = useMemo(() => asIdSet(stereoUnlocked), [stereoUnlocked]);
-  const stereoEligibleSet = useMemo(() => asIdSet(stereoEligibleIds), [stereoEligibleIds]);
-  const eligibleCards = useMemo(
-    () => {
-      const options = { severed: severedIds };
-      if (stereo) options.recordedCardIds = ownedCardIds;
-      const matched = getPackCards(cards, pack, options);
-      if (!stereo) return matched;
-      const eligible = stereoEligibleSet.size > 0
-        ? matched.filter((card) => stereoEligibleSet.has(String(card.id)))
-        : matched;
-      return eligible.filter((card) => !stereoUnlockedSet.has(String(card.id)));
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cards, pack, severedKey, stereo, ownedCardIds, stereoEligibleSet, stereoUnlockedSet],
-  );
   const recordedAltIds = useMemo(() => {
-    const ids = new Set(
-      (Array.isArray(book?.catalogAltUnlocked) ? book.catalogAltUnlocked : []).map(String),
-    );
-    if (owned instanceof Map) {
-      for (const key of owned.keys()) {
-        const value = String(key);
-        if (value.endsWith("-alt")) ids.add(value.slice(0, -4));
-      }
-    } else if (owned && typeof owned === "object") {
-      for (const key of Object.keys(owned)) {
-        if (key.endsWith("-alt")) ids.add(key.slice(0, -4));
-      }
+    const ids = asIdSet(altCardIds ?? book?.catalogAltUnlocked);
+    for (const id of stereoUnlockedSet) ids.add(id);
+    for (const key of owned instanceof Map ? owned.keys() : Object.keys(owned || {})) {
+      if (String(key).endsWith("-alt")) ids.add(String(key).slice(0, -4));
     }
     return ids;
-  }, [book?.catalogAltUnlocked, owned]);
-  const remainingFullArt = forceAlt
-    ? fullArtRemaining != null && Number.isFinite(Number(fullArtRemaining))
-      ? Math.max(0, Math.floor(Number(fullArtRemaining)))
-      : eligibleCards.filter((card) => !recordedAltIds.has(String(card.id))).length
-    : null;
-  const stereoRecordedCount = stereo
-    ? (stereoEligibleSet.size > 0
-      ? Array.from(stereoEligibleSet).filter((id) => stereoUnlockedSet.has(id)).length
-      : 0)
-    : 0;
-  const stereoTotalEligible = stereo
-    ? Math.max(stereoEligibleSet.size, stereoRecordedCount + eligibleCards.length)
-    : null;
-  const remainingStereo = stereo
-    ? stereoArtRemaining != null && Number.isFinite(Number(stereoArtRemaining))
-      ? Math.max(0, Math.floor(Number(stereoArtRemaining)))
-      : eligibleCards.length
-    : null;
-  const packOdds = useMemo(
-    () => {
-      const options = { severed: severedIds };
-      if (stereo) options.recordedCardIds = ownedCardIds;
-      const source = stereo
-        ? eligibleCards
-        : forceAlt
-          ? cards.filter((card) => !recordedAltIds.has(String(card.id)))
-          : cards;
-      return summarizePackOdds(source, pack, stereo ? luck : 0, options);
-    },
+  }, [altCardIds, book?.catalogAltUnlocked, owned, stereoUnlockedSet]);
+  const recorded = stereo ? stereoUnlockedSet : forceAlt ? recordedAltIds : null;
+  const pool = useMemo(() => getPackCards(cards, pack), [cards, pack]);
+  const remaining = useMemo(() => recorded
+    ? pool.filter((card) => !recorded.has(String(card.id))) : pool, [pool, recorded]);
+  const eligibleCards = useMemo(() => {
+    const blocked = new Set(severedIds);
+    return remaining.filter((card) => !blocked.has(String(card.id)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cards, pack, severedKey, forceAlt, recordedAltIds, stereo, ownedCardIds, eligibleCards, luck],
-  );
-  // Reserved event cards are only ever pocket (slot) cards; spell pools never had them.
-  const mayHoldReserved = pack?.filter !== "spell";
-
-  const discoveredCount = useMemo(
-    () => stereo
-      ? stereoRecordedCount
-      : eligibleCards.filter(
-        (c) => owned.has(c.id + "-normal") || owned.has(c.id + "-alt"),
-      ).length,
-    [eligibleCards, owned, stereo, stereoRecordedCount],
-  );
+  }, [remaining, severedKey]);
+  const packOdds = useMemo(() => summarizePackOdds(eligibleCards, pack, recorded ? luck : 0),
+    [eligibleCards, pack, recorded, luck]);
+  const mayHoldReserved = pack?.filter !== "spell" && (!pack.cardType || pack.cardType === "slot");
+  const discoveredCount = recorded ? pool.length - remaining.length : eligibleCards.filter(
+    (card) => ownedCardIds?.has(card.id) || owned.has(card.id + "-normal") || owned.has(card.id + "-alt"),
+  ).length;
 
   function inspect(card, variant) {
     returnPosition.current = {
@@ -195,8 +138,8 @@ export default function PoolDialog({
             {t("必出立体全幅 · 不重复")}
             <AffixPrismGlyph size={15} />
             <span className="pool-guarantee-count">
-              {remainingStereo > 0
-                ? t("未收录 {rem} / {total} 种", { rem: remainingStereo, total: stereoTotalEligible || remainingStereo })
+              {remaining.length > 0
+                ? t("未收录 {rem} / {total} 种", { rem: remaining.length, total: pool.length })
                 : t("本卡池已收齐")}
             </span>
           </p>
@@ -204,10 +147,11 @@ export default function PoolDialog({
         {forceAlt && (
           <p className="pool-guarantee pk-full_art">
             <Sparkles size={15} strokeWidth={2.2} aria-hidden="true" />
-            {t("必出未重复全幅异画 · 双词条槽 · A 阶起")}
+            {pack.cardType && <b>{tx(fullArtTypeName[pack.cardType])}</b>}
+            {pack.cardType === "slot" ? t("必出未重复全幅异画 · 双词条槽 · A 阶起") : t("必出未重复全幅异画")}
             <AffixPrismGlyph size={15} />
             <span className="pool-guarantee-count">
-              {remainingFullArt > 0 ? t("剩余 {count} 种", { count: remainingFullArt }) : t("本卡池已收齐")}
+              {remaining.length > 0 ? t("未收录 {rem} / {total} 种", { rem: remaining.length, total: pool.length }) : t("本卡池已收齐")}
             </span>
           </p>
         )}
@@ -226,20 +170,20 @@ export default function PoolDialog({
           )}
           {lang === "en" ? ". " : "。"}
           {t("本卡池收录 {total} 种，已发掘 {found} 种。", {
-            total: stereo ? stereoTotalEligible : eligibleCards.length,
+            total: recorded ? pool.length : eligibleCards.length,
             found: discoveredCount,
           })}
           {stereo
-            ? <span className="pool-reserved-note">{t("事件限定卡与地图限定卡（真实之剑、风险骰子）的立体全幅版本仅通过岛屿秘境与地图小游戏获取，不入卡包。")}</span>
-            : mayHoldReserved && <span className="pool-reserved-note">{t("事件限定卡及其异画升级版不入卡包，只会在岛屿历练与秘境中现身。")}</span>}
+            ? <span className="pool-reserved-note">{t("其余立体全幅来自秘境宗师试炼、地图挑战或兑换券。通行证图鉴可按来源查看缺卡。")}</span>
+            : mayHoldReserved && <span className="pool-reserved-note">{t("限定卡及其全幅异画通过秘境、地图挑战或兑换券获得。")}</span>}
         </p>
         {stereo && (
           <p className="pool-info">
             {t("每包至少推进一整格旅途，已有进度保留至储存上限。可享受商店折扣。071 费洛蒙剂生效（剩余 2 种及以上时多开 1 张不重复立体全幅并消耗 1 次），其余叠张和许愿保留至下次普通开包；同款赠券改送普通全幅包。")}
-            {remainingStereo > 0 && eligibleCards.length === 0 && (
-              <>{" "}{t("014 断缘之剪已屏蔽剩余卡牌，请先复原一张。")}</>
-            )}
           </p>
+        )}
+        {recorded && remaining.length > 0 && eligibleCards.length === 0 && (
+          <p className="pool-info">{t("014 断缘之剪已屏蔽剩余卡牌，请先复原一张。")}</p>
         )}
         {packOdds.length > 0 && (
           <div className="pool-odds-strip" aria-label={t("稀有度出现概率")}>
@@ -251,15 +195,18 @@ export default function PoolDialog({
             ))}
           </div>
         )}
-        <Catalog
-          cards={eligibleCards}
-          owned={owned}
-          initialType="all"
-          pool
-          spells={spells}
-          onDetail={inspect}
-          stereoUnlocked={stereoUnlocked}
-        />
+        {eligibleCards.length > 0 && (
+          <Catalog
+            cards={eligibleCards}
+            owned={owned}
+            ownedCardIds={ownedCardIds}
+            altCardIds={recordedAltIds}
+            initialType="all"
+            spells={spells}
+            onDetail={inspect}
+            stereoUnlocked={stereoUnlocked}
+          />
+        )}
       </div>
       {selected && (
         <CardDetail
@@ -267,6 +214,7 @@ export default function PoolDialog({
           storyProgress={storyProgress}
           card={selectedCard}
           initialVariant={selected.variant}
+          altCardIds={recordedAltIds}
           owned={owned}
           ownedCardIds={ownedCardIds}
           book={book}

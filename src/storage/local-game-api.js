@@ -1520,6 +1520,7 @@ export function createLocalGameApi({
         // Lock / price / voucher / draw (叠张, 路标, 名单, 014 sever) / Book! / relics / luck / unlocks.
         // Throws PACK_LOCKED / INSUFFICIENT_COINS / PACK_UNAVAILABLE before anything is written.
         const settled = resolvePackOpen({
+          fullArtType: body.fullArtType,
           expectedCost: body.expectedCost,
           bookState: ctx.bookState,
           pack,
@@ -1830,19 +1831,14 @@ export function createLocalGameApi({
             profile.bookState.betaMigration = null;
           }
         } else {
-          const importedStereo = Array.isArray(profile.bookState?.catalogStereoUnlocked)
-            ? profile.bookState.catalogStereoUnlocked.map(String)
-            : [];
           profile.bookState = buildSettledImportBookState({
+            priorBook: profile.bookState,
             profileId: profile.id,
             collection: profile.collection,
             paidPacksCount: profileMilestoneMeta(profile).paidPacksCount,
             catalogById,
             now: timestamp,
           });
-          if (importedStereo.length > 0) {
-            profile.bookState.catalogStereoUnlocked = [...new Set(importedStereo)];
-          }
           if (parsed.kind === "memory-code" && parsed.progress.islandPass) {
             profile.bookState.islandPass = parsed.progress.islandPass;
           }

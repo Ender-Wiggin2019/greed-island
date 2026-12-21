@@ -42,7 +42,7 @@ import {
 } from "./book-engine.js";
 import { PARALLAX_CARD_BY_ID } from "./utils/parallax-cards.ts";
 import { normalizeSeriesRewardsClaimed, resolveSeriesCompletionRewards } from "./utils/story-collections.js";
-import { PACK_LADDER_IDS, STEREO_ART_PACK_ID, addPackVouchers, echoVoucherId, findLadderPack, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
+import { FULL_ART_TYPES, PACK_LADDER_IDS, STEREO_ART_PACK_ID, addPackVouchers, countCollectibleCards, echoVoucherId, findLadderPack, isRegularCard, packLadderView, packProgressMeta, refreshPackUnlocks } from "./pack-ladder.js";
 import {
   SPELLS,
   startBattle,
@@ -66,6 +66,7 @@ import {
   renameBookPreset,
 } from "./domain/book-presets.ts";
 import {
+  CARD_CATALOG_BY_ID,
   CARD_GROWTH_VERSION,
   computeCardLevelFromExp,
   duplicateExpForVariant,
@@ -129,6 +130,7 @@ import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
 import { checkGmEasterEggUnlocks } from "./domain/gm-eggs.ts";
 import { ARMORY_TAG_IDS, PAUSE_PRESERVE_CARD_IDS, hasCardTag } from "./domain/card-tags.ts";
 import {
+  ISLAND_MAP_ACHIEVEMENTS,
   ISLAND_MAP_GATE_VERSION,
   buildIslandMapView,
   getMapSiteSpec,
@@ -142,6 +144,7 @@ import {
   startMapMinigameMatch,
 } from "./domain/island-map.ts";
 import {
+  DESIGNATED_CARD_TRIALS,
   STAGE_META,
   TRIAL_DEFEAT_CONSOLATION_LUCK,
   activateJourneyDesignatedTrial,
@@ -303,8 +306,7 @@ function ladderFacts({ owned, catalogById, paidPacksCount, bookState }) {
 
 function storyFacts({ owned, collectible, alts, paidPacksCount, bookState }) {
   const stats = bookState?.stats || {};
-  const uniqueOwned = collectible instanceof Set ? collectible.size : owned instanceof Set ? owned.size : 0;
-  const catalogCount = (bookState?.catalogUnlocked || []).filter((id) => /^\d{3}$/u.test(id)).length;
+  const uniqueOwned = countCollectibleCards(collectible ?? owned ?? new Set(), CARD_CATALOG_BY_ID, bookState?.catalogUnlocked);
   return {
     uniqueOwned,
     altOwned: alts instanceof Set ? alts.size : 0,
@@ -316,10 +318,10 @@ function storyFacts({ owned, collectible, alts, paidPacksCount, bookState }) {
     storyPackCounter: int(bookState?.storyPackCounter),
     firstSpellDuelCompleted: Boolean(bookState?.firstSpellDuelCompleted),
     firstSpellPackOpened: Boolean(bookState?.firstSpellPackOpened),
-    catalogCount,
+    catalogCount: uniqueOwned,
     arenaHistory: Boolean(bookState?.nenArena?.match || bookState?.nenArena?.profile?.done?.length ||
       bookState?.nenArena?.profile?.seen || bookState?.nenArena?.profile?.known?.length ||
-      bookState?.islandMap?.unlocked || catalogCount >= 24),
+      bookState?.islandMap?.unlocked || uniqueOwned >= 24),
     unlockedMapSiteIds: bookState?.islandMap?.unlockedSites,
     ownedCardIds: owned,
   };
@@ -632,23 +634,39 @@ export function prepareBookState(raw, { collection = {}, catalogById, catalog, p
     (Array.isArray(raw?.catalogStereoUnlocked) ? raw.catalogStereoUnlocked : [])
       .map(String).filter(id => PARALLAX_CARD_BY_ID.has(id) && byId.has(id)),
   ));
-  // Legacy migration: players who cleared dorias_casino before 025 Risky Dice
-  // gained its map-exclusive stereo edition automatically receive 025 stereo.
-  const earnedMapAchievements = new Set(bookState.islandMap?.achievements || []);
-  if (
-    earnedMapAchievements.has("dorias_lucky_roller") &&
-    PARALLAX_CARD_BY_ID.has("025") &&
-    byId.has("025") &&
-    !bookState.catalogStereoUnlocked.includes("025")
-  ) {
-    bookState.catalogStereoUnlocked.push("025");
-  }
-  // Compact memory codes retain the stereo register even when the last
-  // physical copy was spent. Restore the two underlying dex records as well.
-  for (const id of bookState.catalogStereoUnlocked) {
+  // A cleared stage cannot pay its first-clear prize again. Repair only the
+  // permanent register when an older save kept the result but lost the finish.
+  function restoreFinish(id, stage) {
+    if (!byId.has(id) || stage < 1) return;
     if (!bookState.catalogUnlocked.includes(id)) bookState.catalogUnlocked.push(id);
+    if (stage < 2) return;
+    if (!bookState.catalogAltUnlocked.includes(id)) bookState.catalogAltUnlocked.push(id);
+    if (stage >= 3 && PARALLAX_CARD_BY_ID.has(id) && !bookState.catalogStereoUnlocked.includes(id)) {
+      bookState.catalogStereoUnlocked.push(id);
+    }
+  }
+  for (const trial of DESIGNATED_CARD_TRIALS) {
+    restoreFinish(trial.cardId, bookState.designatedTrials.records[trial.id]?.clearedStage ?? 0);
+  }
+  const map = bookState.islandMap;
+  for (const prize of ISLAND_MAP_ACHIEVEMENTS) {
+    if (!prize.rewardStereo) continue;
+    // Arena badges are earned on the first win, well before the master prize.
+    const stage = prize.siteId === "antokiba_rps" ? map.rps.clearedStage
+      : prize.siteId === "soufrabi_dodgeball" ? map.minigames[prize.siteId]?.clearedStage ?? 0
+      : map.achievements.includes(prize.id) ? 3 : 0;
+    restoreFinish(prize.rewardCardId, stage);
+  }
+  // A higher finish implies its underlying dex records even after the last
+  // physical copy was spent. Never grant another copy or a higher finish.
+  for (const id of bookState.catalogStereoUnlocked) {
     if (!bookState.catalogAltUnlocked.includes(id)) bookState.catalogAltUnlocked.push(id);
   }
+  const recorded = new Set(bookState.catalogUnlocked);
+  for (const id of bookState.catalogAltUnlocked) {
+    if (byId.has(id) && byId.get(id).type !== "gm") recorded.add(id);
+  }
+  bookState.catalogUnlocked = [...recorded];
   // Never grant or backfill series completion rewards on load: existing saves
   // keep an empty list until a future draw touches a completed series.
   bookState.seriesRewardsClaimed = normalizeSeriesRewardsClaimed(
@@ -999,7 +1017,7 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
     const remaining = eligibleCards(catalog, pack, { recordedCardIds })
       .filter(card => !recorded.has(String(card.id)));
     if (!remaining.length) {
-      throw ruleError("STEREO_ART_EXHAUSTED", "已集齐当前可获得的立体全幅。", 409);
+      throw ruleError("STEREO_ART_EXHAUSTED", "立体全幅包已收齐，限定卡请查看通行证图鉴。", 409);
     }
     fullArtAllowedCardIds = new Set(remaining.map(card => String(card.id)));
     if (severedIds.length && [...fullArtAllowedCardIds].every(id => severedIds.includes(id))) {
@@ -1018,7 +1036,7 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
       throw ruleError("PACK_UNAVAILABLE", "这款全幅卡包暂时没有可用卡牌", 409, { packId: pack.id });
     }
     if (remainingPool.length === 0) {
-      throw ruleError("FULL_ART_EXHAUSTED", "全幅异画图鉴已收齐，暂无新的全幅异画可开", 409, {
+      throw ruleError("FULL_ART_EXHAUSTED", "本卡池已收齐", 409, {
         packId: pack.id,
         remaining: 0,
         reason: "exhausted",
@@ -1032,7 +1050,10 @@ function drawShopPack({ bookState, pack, expectedCost, catalog, catalogById, col
         reason: "severed",
       });
     }
-    fullArtAllowedCardIds = new Set(availablePool.map((card) => String(card.id)));
+    // Older clients and automatic openings omit the category. Match the
+    // shop's default, preserving the original odds for specified cards.
+    const type = pack.cardType ?? FULL_ART_TYPES.find((kind) => availablePool.some((card) => card.type === kind));
+    fullArtAllowedCardIds = new Set(availablePool.filter((card) => card.type === type).map((card) => String(card.id)));
   }
   // S02 is a permanent unlock key; this pack is always a normal paid opening
   // and never consumes or honors ordinary freePacks.
@@ -1584,6 +1605,7 @@ export function settleOpenedPack({
 export function resolvePackOpen({
   bookState,
   pack,
+  fullArtType,
   expectedCost,
   catalog,
   catalogById,
@@ -1601,7 +1623,11 @@ export function resolvePackOpen({
   // Resolve the canonical special config here as well as at each API boundary;
   // callers cannot forge a different cost, size or card-pool filter by passing
   // a lookalike `{ id: "trade_ten" }` object into this rule function.
-  const openingPack = pack?.id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK : pack;
+  if (fullArtType !== undefined && (pack?.id !== "full_art" || !FULL_ART_TYPES.includes(fullArtType))) {
+    throw ruleError("INVALID_FULL_ART_TYPE", "请选择有效的全幅卡类别。", 400);
+  }
+  const openingPack = pack?.id === TEN_DRAW_PACK.id ? TEN_DRAW_PACK
+    : fullArtType ? { ...pack, cardType: fullArtType } : pack;
   const { chargeCost, freeVoucher, draws, ev, usedLovePotion, usedPheromone = false, isScripted } = drawShopPack({
     bookState, pack: openingPack, expectedCost, catalog: list, catalogById: byId, collection, coins, luck, paidPacksCount, priorPaidDraws, random, now, altArtProbability,
   });
@@ -2002,7 +2028,8 @@ export function applyAdventureAction(route, body = {}, ctx = {}) {
         const outstanding = rebate ? gross - direct : tax - paidTax;
         if (outstanding > 0) {
           const entry = bookState.widgets[rebate ? cardId : "089"];
-          entry.custom.pendingReturn = Math.min(ECONOMY.maxReturn, outstanding);
+          // 089 may already have retained credit above this preset's claim cap.
+          entry.custom.pendingReturn = Math.min(ECONOMY.maxReturn, int(entry.custom.pendingReturn) + outstanding);
         }
         if (paid !== gross) {
           wRes.coinsDelta = paid;

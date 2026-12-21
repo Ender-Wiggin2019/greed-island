@@ -457,7 +457,7 @@ test("local mode shares the ordered pack catalog and rare archive pool", async (
     altChance: 0.22, cardType: "slot", ranks: ["SS", "S", "A"],
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "full_art"), {
-    id: "full_art", name: "全幅包", cost: 420, cardsPerPack: 1, filter: "slot",
+    id: "full_art", name: "全幅包", cost: 420, cardsPerPack: 1, filter: "all",
     altChance: 1, forceAlt: true, affixTable: "fullArt",
   });
   assert.deepEqual(packs.packs.find((pack) => pack.id === "stereo_art"), {

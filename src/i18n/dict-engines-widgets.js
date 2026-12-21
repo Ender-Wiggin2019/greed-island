@@ -400,9 +400,9 @@ registerDict({
   "税务长的护手": { ja: "税務長の籠手", en: "Tax Collector's Gauntlet" },
   "税务护手": { ja: "税務長の籠手", en: "Tax Gauntlet" },
   "领退税": { ja: "還付受取", en: "Claim Rebate" },
-  "付费买包按 16% 起、随有效倍率提高的退税率结算，随时领": {
-    ja: "有料パック購入額の 16%〜（倍率で上昇）が還付金として貯まり、いつでも受取可能",
-    en: "Rebates 16%+ of paid pack spend (scales with multiplier); claim anytime",
+  "买包按实付金额的 16% 起退税。增幅提高退税率，吉兆触发时效果倍率翻倍，等级决定上限。": {
+    ja: "パックの実払額の16%から還付。増幅で還付率が上がり、吉兆発動で効果倍率が2倍に。上限はレベルで決まります。",
+    en: "Rebates start at 16% of the pack price paid. Amplify raises the rate, Fortune doubles the effect multiplier when triggered, and level sets the cap.",
   },
   "人生图鉴": { ja: "人生図鑑", en: "Book of Life" },
   "领稿酬": { ja: "印税受取", en: "Collect Royalties" },
@@ -2096,9 +2096,9 @@ registerDict({
   },
   "全幅包": { ja: "フルアートパック", en: "Full Art Pack" },
   "必出全幅": { ja: "フルアート確定", en: "Guaranteed Full Art" },
-  "必出全幅异画指定卡，解锁双副词条槽并必带 A 阶以上词条。": {
-    ja: "フルアート指定カード確定。サブ効果枠×2 解放＆A ランク以上確定。",
-    en: "Guarantees a Full Art Specified card with 2 Sub-Affix slots and an A+ affix.",
+  "可选指定卡、道具卡或咒语卡，必出该类未收录的全幅异画。": {
+    ja: "指定・アイテム・呪文から選択。選んだ種類の未収録フルアートが必ず出ます。",
+    en: "Choose Specified, Item or Spell for a new Full Art of that type.",
   },
   "立体全幅包": { ja: "立体フルアートパック", en: "3D Full Art Pack" },
   "三层景深": { ja: "3層パララックス", en: "3-Layer Depth" },

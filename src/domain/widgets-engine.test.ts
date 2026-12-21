@@ -4,6 +4,7 @@ import {
   EGG_WIDGET_IDS,
   WIDGET_CARD_IDS,
   WIDGET_MANIFESTS,
+  creditTaxGauntlet,
   evaluateActiveBuffs,
   evaluateSleepClockStatus,
   evaluateWidgetViews,
@@ -473,6 +474,102 @@ test("E treasury rules settle 008, 053, 076, 089 and 093 with raw amounts and fe
     /整枚金币/,
   );
   assert.equal(fractionalTax.widgets!["089"].custom?.taxPaid, 1, "a zero-coin tax attempt keeps the ledger");
+});
+
+test("089 displays the effective level cap when presets or temporary level bonuses change", () => {
+  const now = 55_000_000;
+  const book: WidgetEngineBookState = {
+    deck: ["089"], cardExp: { "089": 8 },
+    economy: { availableCents: 48_000, rubySpend: 0, stamps: 0 },
+    widgets: { "089": { cardId: "089", custom: { taxPaid: 2500 } } },
+  };
+  const check = (at: number, level: number, amount: number) => {
+    const ctx = { now: at, basePages: 6, cardIds: ["089"] };
+    const [view] = evaluateWidgetViews(book, ctx);
+    assert.equal(view.level, level);
+    assert.equal(view.previewCoins, amount);
+    assert.equal(view.progressLabel, String(amount));
+    assert.equal(view.progressRatio, 1);
+    assert.match(view.manifest.effectLine, new RegExp(amount + " 金币"));
+    const result = interactWithWidget(structuredClone(book), { cardId: "089", action: "primary" }, ctx);
+    assert.equal(result.coinsDelta, amount);
+  };
+  book.deck = ["000", "089"];
+  check(now, 5, 320);
+  book.deck = ["089"];
+  check(now, 4, 290);
+  book.activeOverlays = [{
+    id: "tall", cardId: "067", kind: "tall_plus_level", targetCardId: "089",
+    label: "", detail: "", accent: "sun", expiresAt: now + 1000,
+  }];
+  check(now, 5, 320);
+  check(now + 1000, 4, 290);
+  book.cardExp!["089"] = 18;
+  check(now, 6, 350);
+  check(now + 1000, 5, 320);
+
+  const legacy: WidgetEngineBookState = { deck: ["000", "089"], cardExp: { "089": 8 } };
+  assert.equal(creditTaxGauntlet(legacy, 400, now), 320);
+  legacy.deck = ["089"];
+  assert.equal(creditTaxGauntlet(legacy, 1, now), 0);
+  assert.equal(legacy.widgets!["089"].custom?.taxCoins, 320);
+  const claim = () => interactWithWidget(legacy, { cardId: "089", action: "primary" }, { now });
+  assert.equal(claim().coinsDelta, 290);
+  assert.equal(claim().coinsDelta, 30);
+  assert.throws(claim, { code: "NO_TAX" });
+});
+
+test("089 amplification raises the rate below the cap and fortune only changes the roll at claim time", () => {
+  const state: WidgetEngineBookState = {
+    deck: ["089"],
+    economy: { availableCents: 48_000, rubySpend: 0, stamps: 0 },
+    widgets: { "089": { cardId: "089", custom: { taxPaid: 100 } } },
+  };
+  const ctx = { now: 55_000_000, random: () => assert.fail("preview must not roll") };
+  assert.equal(evaluateWidgetViews(state, ctx)[0].previewCoins, 16);
+  state.v5Affixes = { "089": { unlocked: [{ id: "amplify", rank: "SS" }], equipped: ["amplify"] } };
+  const [amplified] = evaluateWidgetViews(state, ctx);
+  assert.equal(amplified.previewCoins, 19);
+  assert.match(amplified.manifest.effectLine, /19.06%/);
+  assert.equal(interactWithWidget(structuredClone(state), { cardId: "089", action: "primary" }, ctx).coinsDelta, 19);
+  state.v5Affixes["089"] = { unlocked: [{ id: "fortune", rank: "SS" }], equipped: ["fortune"] };
+  assert.equal(evaluateWidgetViews(state, ctx)[0].previewCoins, 16);
+  const claim = (roll: number) => interactWithWidget(structuredClone(state),
+    { cardId: "089", action: "primary" }, { ...ctx, random: () => roll });
+  assert.equal(claim(0.25).coinsDelta, 16);
+  const hit = claim(0.249);
+  assert.equal(hit.coinsDelta, 23);
+  assert.match(hit.statusText, /倍率翻倍/);
+  state.deck = ["043", "058", "089"];
+  state.cardExp = { "043": 12, "058": 18 };
+  assert.equal(evaluateWidgetViews(state, ctx).find(v => v.cardId === "089")?.previewCoins, 23);
+  assert.equal(claim(0.999).coinsDelta, 23);
+});
+
+test("guaranteed doubles match 076/089 previews, preserve locked returns and enable 099 at one whole coin", () => {
+  const now = 55_000_000;
+  const state: WidgetEngineBookState = {
+    deck: ["099", "089", "076"],
+    activeOverlays: [{ id: "vigor", cardId: "068", kind: "vigor_double_trigger",
+      label: "", detail: "", accent: "coral", expiresAt: now + 1000 }],
+    economy: { availableCents: 48_000, rubySpend: 0, stamps: 0 },
+    widgets: {
+      "089": { cardId: "089", custom: { taxPaid: 100, pendingReturn: 11 } },
+      "076": { cardId: "076", custom: { roamCoins: 30, pendingReturn: 7 } },
+    },
+  };
+  const ctx = { now, basePages: 6, random: () => 0.95 };
+  for (const [cardId, payout] of [["089", 34], ["076", 67]] as const) {
+    const [preview] = evaluateWidgetViews(state, { ...ctx, cardIds: [cardId] });
+    assert.equal(preview.previewCoins, payout);
+    assert.equal(interactWithWidget(structuredClone(state), { cardId, action: "primary" }, ctx).coinsDelta, payout);
+  }
+  state.widgets!["089"].custom = { taxPaid: 5 };
+  const [panda, glove] = evaluateWidgetViews(state, ctx);
+  assert.equal(glove.previewCoins, 1);
+  assert.match(panda.statusLine, /可代领 1 项/);
+  assert.equal(interactWithWidget(state, { cardId: "099", action: "primary" }, ctx).meta?.taxClaim, 1);
+  assert.ok(Math.abs(Number(state.widgets!["089"].custom?.taxRemainder) - 0.15) < 1e-8);
 });
 
 test("025 Risky Dice chip parity (base 5 + capacity sub-affix) and 073 Dark Jade curse deflection", () => {
@@ -1098,4 +1195,22 @@ test("051 掌上飞龙 prioritizes cooling 003 涌水之壶 over earlier ready/p
   const v059 = evaluateWidgetViews(schoolState, schoolCtx).find((v) => v.cardId === "059")!;
   assert.equal(v059.ready, true, "059 should reach 5/20 study minutes and become ready after 051 refresh");
   assert.equal(v059.progressLabel, "5/20 分");
+});
+
+test("102 advances the last recorded 017 finish without charging for a lost copy again", () => {
+  const state: WidgetEngineBookState = { deck: ["102"], catalogUnlocked: ["017", "102"] };
+  const ctx = { now: 1_800_000_000_000, ownedCardIds: new Set(["102"]), collection: { "102|normal": 2, "102|alt": 1 } };
+  const exchange = () => interactWithWidget(state, { cardId: "102", action: "primary" }, ctx);
+  for (const stage of ["alt", "stereo"]) {
+    state.deck = ["102"];
+    assert.equal(evaluateWidgetViews(state, ctx)[0].progressLabel, "圣息共鸣");
+    const result = exchange();
+    assert.equal(result.grantedCards[0]?.variant, "alt");
+    assert.equal(result.collectionDelta.filter(c => c.cardId === "102").reduce((sum, c) => sum + c.delta, 0), -3);
+    assert.ok(state.catalogAltUnlocked?.includes("017"));
+    assert.equal(Boolean(state.catalogStereoUnlocked?.includes("017")), stage === "stereo");
+  }
+  state.deck = ["102"];
+  assert.throws(() => interactWithWidget(state, { cardId: "102", action: "primary" },
+    { ...ctx, collection: { "102|normal": 1 } }), { code: "NEED_3_VOUCHERS" });
 });

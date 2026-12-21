@@ -1497,6 +1497,7 @@ export function createRuntime(options) {
         let result;
         try {
           result = resolvePackOpen({
+            fullArtType: body.fullArtType,
             expectedCost: body.expectedCost,
             bookState: ctx.bookState,
             pack,
@@ -1909,15 +1910,13 @@ export function createRuntime(options) {
             }).bookState
           : {
               ...buildSettledImportBookState({
+                priorBook: profile.bookState,
                 profileId: auth.user.id,
                 collection: importCollectionMap,
                 paidPacksCount: importPaidCount,
                 catalogById: importCatalogById,
                 now: timestamp,
               }),
-              ...(Array.isArray(profile.bookState?.catalogStereoUnlocked) && profile.bookState.catalogStereoUnlocked.length > 0
-                ? { catalogStereoUnlocked: [...new Set(profile.bookState.catalogStereoUnlocked.map(String))] }
-                : {}),
               ...(parsed.progress?.islandPass ? { islandPass: parsed.progress.islandPass } : {}),
             };
       if (parsed.kind === 'memory-code') preparedBook.betaMigration = null;

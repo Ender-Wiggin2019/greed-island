@@ -821,7 +821,7 @@ export const MAX_EXTRA_CARDS = 5;
  *   signpost: { cardId } — that card's weight ×8 when it is in the pool (1030 路标)
  *   unownedBoost: true — weight ×2 for cards not in ownedCardIds (1038 名单)
  *   allowedCardIds: optional card-id allowlist applied after pool/sever filtering
- *   recordedCardIds: card IDs already discovered for event-gated stereo cards
+ *   recordedCardIds: legacy option. Special rewards stay outside pack pools.
  *   uniqueWithinPack: when true, each main/extra draw removes its card from the
  *     remaining pool; if the pool is short, only the remaining unique cards are returned
  * `pack.forceAlt` packs (full_art, stereo_art) always return variant "alt".
