@@ -18,7 +18,11 @@ export async function settleTornPack(draft, { api, scope, storage, confirm }) {
     const receipt = await api(`packs/${pack.id}/open`, {
       method: "POST",
       headers: { "Idempotency-Key": key },
-      body: { expectedUserId: userId, expectedCost },
+      body: {
+        expectedUserId: userId,
+        expectedCost,
+        ...(pack.id === "full_art" && pack.cardType ? { fullArtType: pack.cardType } : {}),
+      },
     });
     confirm(receipt);
     storage((s) => s.removeItem(marker));

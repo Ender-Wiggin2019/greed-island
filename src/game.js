@@ -75,7 +75,7 @@ export const series = {
     title: "全幅包",
     en: "FULL ART PACK",
     tag: "必出全幅",
-    desc: "必出全幅异画指定卡，解锁双副词条槽并必带 A 阶以上词条。",
+    desc: "可选指定卡、道具卡或咒语卡，必出该类未收录的全幅异画。",
   },
   stereo_art: {
     title: "立体全幅包",
@@ -84,6 +84,8 @@ export const series = {
     desc: "最高稀有度的全幅卡。转动卡面，前景与远景会随之移动。",
   },
 };
+
+export const fullArtTypeName = { slot: "指定卡", item: "道具卡", spell: "咒语卡" };
 
 export const typeName = {
   spell: "咒语卡",

@@ -24,6 +24,7 @@
 import { normalizeArenaState } from "./domain/nen-session.js";
 import { ECONOMY } from "./domain/economy-config.ts";
 import { normalizeEconomy, payReturn } from "./domain/economy.ts";
+import { isRegisteredStereoCard } from "./utils/stereo-collection.js";
 import { islandPass } from "./island-pass.js";
 import { MAX_FREE_PACKS, RETIRED_PACK_SIZES, STEREO_ART_PACK_ID, addPackVouchers, computeUnlockedPackIds, convertRetiredVouchers, echoVoucherId, isRetiredPack, packProgressMeta } from "./pack-ladder.js";
 import { evaluateBookPipeline } from "./domain/book-pipeline.ts";
@@ -3386,7 +3387,20 @@ export function buildMigratedBetaBookState({
  *  loadout, but NO beta grant. Without this, re-importing an exported code
  *  re-ran the first-beta migration and paid its coins again on every import. */
 export function buildSettledImportBookState(args = {}) {
-  return { ...buildMigratedBetaBookState(args).bookState, betaMigration: null };
+  const state = { ...buildMigratedBetaBookState(args).bookState, betaMigration: null };
+  // Old Book! archives may retain the dex after the last physical copy is
+  // spent. Keep these records without creating copies or reissuing rewards.
+  const { priorBook, catalogById } = args;
+  if (priorBook && catalogById instanceof Map) {
+    const known = (ids) => Array.isArray(ids)
+      ? ids.map(String).filter((id) => catalogById.has(id) && catalogById.get(id).type !== "gm") : [];
+    const stereo = new Set(known(priorBook.catalogStereoUnlocked).filter(isRegisteredStereoCard));
+    const alt = new Set([...known(priorBook.catalogAltUnlocked), ...stereo]);
+    state.catalogStereoUnlocked = [...stereo];
+    state.catalogAltUnlocked = [...alt];
+    state.catalogUnlocked = [...new Set([...known(priorBook.catalogUnlocked), ...alt])];
+  }
+  return state;
 }
 
 /* ---------- Legacy onboarding quests (unused in v4; export kept for old imports) ---------- */

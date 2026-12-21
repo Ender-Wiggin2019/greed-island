@@ -483,6 +483,7 @@ export default function DuelLootRevealStage({
                     affix={focused.subDesc}
                     mode="info"
                     status={focused.affixStatus === "upgraded" ? "upgraded" : "new"}
+                    cardId={focused.card.id}
                     cardName={focused.card.name}
                     compact
                   />

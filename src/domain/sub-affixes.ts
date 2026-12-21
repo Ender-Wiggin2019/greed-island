@@ -163,18 +163,30 @@ export function normalizeSubAffixRank(rank: string | undefined): SubAffixRank {
   return "A";
 }
 
-export function describeSubAffix(affix: SubAffix | null | undefined): SubAffixDescriptor | null {
+export function describeSubAffix(affix: SubAffix | null | undefined, cardId?: string): SubAffixDescriptor | null {
   if (!affix || !isSubAffixId(affix.id)) return null;
   const rank = normalizeSubAffixRank(affix.rank);
   const def = SUB_AFFIX_DEFS[affix.id] as SubAffixSpec<unknown>;
   const val = def.values[rank];
+  let text = def.text(val);
+  let detail = def.detail(val);
+  // 089 converts its effect multiplier to a diminishing rebate rate.
+  if (cardId === "089" && affix.id === "fortune") {
+    const pct = Math.round(SUB_AFFIX_DEFS.fortune.values[rank].doubleChance * 100);
+    text = `${pct}% 几率退税倍率翻倍`;
+    detail = `领取时有 ${pct}% 几率使效果倍率翻倍，提高退税率，等级上限不变`;
+  } else if (cardId === "089" && affix.id === "amplify") {
+    const pct = Math.round(SUB_AFFIX_DEFS.amplify.values[rank] * 100);
+    text = `退税倍率 +${pct}%`;
+    detail = `效果倍率 +${pct}%，提高退税率，等级上限不变`;
+  }
   return {
     id: affix.id,
     name: def.name,
     rank,
     short: `${def.name} ${rank}`,
-    text: def.text(val),
-    detail: def.detail(val),
+    text,
+    detail,
     accent: RANK_ACCENT[rank],
   };
 }

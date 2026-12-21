@@ -1,9 +1,9 @@
 /* ============================================================================
- * GREED ISLAND v2 — 13 Secret Island Landmarks & 3-Stage Designated Trials
+ * GREED ISLAND v2 — Secret Island Landmarks & 3-Stage Designated Trials
  *
  * Pure shared domain module (zero DOM, zero Node-only APIs) powering:
- *   1. Mysterious, guaranteed ONE-TIME Journey discovery for all 13 non-map
- *      event-exclusive Designated Cards (zero upfront spoiler guides or codex
+ *   1. Mysterious, guaranteed ONE-TIME Journey discovery for all 12 trial-exclusive
+ *      Designated Cards (zero upfront spoiler guides or codex
  *      checklists — encountering a secret landmark feels like an Easter egg!).
  *   2. Permanent Island Map landmark unlock on discovery (whether you win OR
  *      lose the first encounter!), complete with the standard 10-minute Map
@@ -12,8 +12,8 @@
  *        - Stage 1 (初级试炼): Unlocked on Journey discovery -> Normal card
  *        - Stage 2 (进阶试炼): Clear Stage 1 + collection milestone -> Full-Art (alt)
  *        - Stage 3 (宗师试炼): Clear Stage 2 + endgame milestone -> 3D Stereo Full-Art (stereo)
- *      Normal, Full-Art, and 3D Stereo finishes of all 15 event-exclusive cards
- *      are strictly exclusive to their island games (never drop from packs!).
+ *      Normal, Full-Art, and 3D Stereo finishes of these cards are only
+ *      available from their respective trials, never from packs.
  *   4. Concrete, meaningful themed rewards/effects on clear (coins, luck,
  *      growth EXP, tactical spells, or journey charge) so every encounter and
  *      revisit has tangible gameplay value.
@@ -245,7 +245,7 @@ export const STAGE_META: Readonly<Record<DesignatedTrialStage, { label: string; 
     3: { label: "宗师试炼", rewardVariant: "stereo", rewardLabel: "立体全幅" },
   });
 
-/* ---------- 13 Secret Island Landmarks & Trials ---------- */
+/* ---------- Secret Island Landmarks & Trials ---------- */
 
 export const DESIGNATED_CARD_TRIALS: readonly DesignatedTrialSpec[] = Object.freeze([
   // --- TIER 1: 前期启程 (4 A-Rank Secret Landmarks) ---
@@ -907,7 +907,7 @@ export function pickRecommendedStage(stages: readonly DesignatedTrialStageView[]
  * the Island Journey.
  *
  * Guarantees:
- *   1. Every single one of the 13 secret landmarks triggers ONCE along the
+ *   1. Every secret landmark triggers ONCE along the
  *      player's journey — never skipped or permanently missed (even veteran
  *      saves that already owned a normal card still discover the landmark once
  *      so they unlock Stage 2 Full-Art & Stage 3 Stereo on the Island Map!).
@@ -1183,7 +1183,7 @@ export function buildDiscoveredTrialsMapView(
   return out;
 }
 
-/** Verify RESERVED_EVENT_CARD_IDS coverage helper (13 secret trials + 000 + 002 = 15). */
+/** Verify RESERVED_EVENT_CARD_IDS coverage helper (12 trials, 3 map exclusives and the 017 voucher exchange). */
 export function isEventTrialExclusiveCardId(cardId: string): boolean {
   return RESERVED_EVENT_CARD_IDS.has(String(cardId || ""));
 }

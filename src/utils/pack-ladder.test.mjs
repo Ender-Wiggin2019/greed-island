@@ -128,12 +128,20 @@ test("pools: reserved and gm cards are never regular; relic has items, pure_slot
   assert.ok(relic.every((c) => c.type === "slot" || c.type === "item"));
   assert.equal(relic.filter((c) => c.type === "item").length, cards.filter((c) => c.type === "item").length);
 
-  for (const id of ["pure_slot", "slot_trio", "full_art"]) {
+  for (const id of ["pure_slot", "slot_trio"]) {
     const pool = packPool(cards, packById(id));
     assert.ok(pool.every((c) => c.type === "slot"), id);
     assert.equal(pool.length, 84, `${id}: 100 slots minus 16 reserved`);
   }
 
+  const full = packById("full_art");
+  const allFullArt = packPool(cards, full);
+  assert.equal(allFullArt.length, 150);
+  for (const [cardType, count] of [["slot", 84], ["item", 26], ["spell", 40]]) {
+    const typed = packPool(cards, { ...full, cardType });
+    assert.equal(typed.length, count);
+    assert.deepEqual(typed, allFullArt.filter((card) => card.type === cardType));
+  }
   const spell = packPool(cards, packById("spell"));
   assert.equal(spell.length, cards.filter((c) => c.type === "spell").length);
 
@@ -218,7 +226,7 @@ test("full_art always returns the full-art variant; rare only A/S/SS regular slo
     for (const d of fa) {
       assert.equal(d.variant, "alt");
       const card = byId.get(String(d.id));
-      assert.equal(card.type, "slot");
+      assert.ok(["slot", "item", "spell"].includes(card.type));
       assert.ok(isRegularCard(card));
     }
     const r = drawPack(cards, rare, random, 0.04, { luck: 0 });

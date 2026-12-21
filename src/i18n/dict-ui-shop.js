@@ -189,9 +189,9 @@ registerDict({
   },
   "全幅包": { ja: "フルアートパック", en: "Full Art Pack" },
   "必出全幅": { ja: "フルアート確定", en: "Guaranteed Full Art" },
-  "必出全幅异画指定卡，解锁双副词条槽并必带 A 阶以上词条。": {
-    ja: "未収録フルアート確定。サブ特性2枠解放＋Aランク以上の特性付き。",
-    en: "Guaranteed unowned Full Art Specified card with dual affix slots & A-tier+ affix.",
+  "可选指定卡、道具卡或咒语卡，必出该类未收录的全幅异画。": {
+    ja: "指定・アイテム・呪文から選択。選んだ種類の未収録フルアートが必ず出ます。",
+    en: "Choose Specified, Item or Spell for a new Full Art of that type.",
   },
   "立体全幅包": { ja: "立体フルアートパック", en: "3D Full Art Pack" },
   "三层景深": { ja: "3層パララックス", en: "3-Layer Depth" },
@@ -212,6 +212,20 @@ registerDict({
   "立体": { ja: "立体", en: "3D" },
 
   // ---- Pack.jsx UI ----
+  "选择全幅卡类别": { ja: "フルアートの種類を選択", en: "Choose a Full Art category" },
+  "指定卡": { ja: "指定カード", en: "Specified" },
+  "已收齐": { ja: "全種収録済み", en: "Complete" },
+  "必出立体全幅": { ja: "立体フルアート確定", en: "Guaranteed 3D Full Art" },
+  "请选择有效的全幅卡类别。": { ja: "有効なフルアートの種類を選んでください。", en: "Choose a valid Full Art category." },
+  "立体全幅包已收齐，限定卡请查看通行证图鉴。": { ja: "立体パックは収録済みです。限定カードはライセンスの図鑑で確認できます。", en: "3D pack complete. See your License for exclusive cards." },
+  "其余立体全幅来自秘境宗师试炼、地图挑战或兑换券。通行证图鉴可按来源查看缺卡。": {
+    ja: "残りの立体版は秘境の達人試練、地図の挑戦、引換券で入手できます。ライセンスの図鑑で入手先別に確認できます。",
+    en: "Earn the remaining 3D cards in Master Trials and map challenges or with Vouchers. Filter missing cards by source on your License.",
+  },
+  "限定卡及其全幅异画通过秘境、地图挑战或兑换券获得。": {
+    ja: "限定カードとそのフルアートは秘境、地図の挑戦、引換券で入手できます。",
+    en: "Earn exclusive cards and their Full Arts through trials, map challenges or Vouchers.",
+  },
   "{title}包装正面": { ja: "{title} パッケージ表面", en: "{title} pack front" },
   "{title}解锁条件": { ja: "{title}の解放条件", en: "{title} unlock conditions" },
   "解锁条件": { ja: "解放条件", en: "Unlock Requirements" },

@@ -70,6 +70,35 @@
   color: var(--on-night-3);
   font: 500 13px/1.5 var(--font-body);
 }
+.stereo-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.stereo-sources button,
+.stereo-sources label {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  color: var(--on-night-2);
+  font: 500 13px/1.25 var(--font-body);
+  cursor: pointer;
+}
+.stereo-sources button {
+  border: var(--line-thin) solid var(--on-night-line-2);
+  border-radius: var(--r-pill);
+  background: var(--night-700);
+}
+.stereo-sources button[aria-pressed="true"] {
+  background: var(--sea);
+  color: var(--ink-900);
+  border-color: var(--ink-900);
+  box-shadow: var(--pop-1);
+}
+.stereo-sources input { accent-color: var(--sea); }
 .stereo-register-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

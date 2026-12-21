@@ -2,9 +2,9 @@ import React, { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { createPortal } from "react-dom";
 import { Eye, Layers3, Sparkles, X } from "lucide-react";
 import { useI18n } from "../i18n/react.jsx";
-import { series } from "../game";
+import { fullArtTypeName, series } from "../game";
 import { packArtId } from "../game-rules";
-import { PACK_LADDER, PACK_LADDER_IDS } from "../pack-ladder";
+import { FULL_ART_TYPES, PACK_LADDER, PACK_LADDER_IDS } from "../pack-ladder";
 import { effectivePackCost } from "../book-engine";
 import useOffscreenPause from "../utils/useOffscreenPause";
 import {
@@ -43,6 +43,7 @@ export { Coin };
  *   unlockedPacks  — session.book.unlockedPacks (fallback + union with the ladder)
  *   freePacks      — { [packId]: n } free vouchers
  *   fullArtRemaining / stereoArtRemaining — separate live collection counts
+ *   fullArtCounts / fullArtType / onFullArtTypeChange — category selector and remaining counts
  *   stereoUnlocked / stereoEligibleIds — optional stereo progress fallback
  *   discountRate revealReady />
  *
@@ -619,6 +620,9 @@ export default function PackCounter({
   streakDiscount = null,
   activeTempBuffs = null,
   fullArtRemaining = null,
+  fullArtCounts = null,
+  fullArtType = "slot",
+  onFullArtTypeChange = null,
   stereoArtRemaining = null,
   stereoUnlocked = null,
   stereoEligibleIds = null,
@@ -788,6 +792,8 @@ export default function PackCounter({
   const isFresh = freshIds.has(pack.id);
   const fullArt = isFullArtPack(pack);
   const stereo = isStereoPack(pack);
+  const chooseType = pack.id === "full_art" && fullArtCounts && Boolean(onFullArtTypeChange);
+  const selectedPack = chooseType ? { ...pack, cardType: fullArtType } : pack;
   const fullArtSoldOut = fullArt && fullArtComplete;
   const stereoArtSoldOut = stereo && stereoArtComplete;
   const soldOut = fullArtSoldOut || stereoArtSoldOut;
@@ -815,7 +821,7 @@ export default function PackCounter({
     if (busy || !affordable) return;
     playClick();
     setSelectedId(pack.id); // keep this pack selected once coins / vouchers change
-    buy(pack, chargeCost);
+    buy(selectedPack, chargeCost);
   };
 
   const toggleLock = (id) => {
@@ -832,10 +838,8 @@ export default function PackCounter({
   const buyLabel =
     pendingId === pack.id
       ? t("正在取包…")
-      : fullArtSoldOut
-        ? t("全幅异画已收齐")
-      : stereoArtSoldOut
-        ? t("立体全幅已收齐")
+      : soldOut
+        ? t("本卡池已收齐")
       : freeCount > 0
         ? freeCount > 1 ? t("取出免费卡包 ×{count}", { count: freeCount }) : t("取出免费卡包")
         : affordable
@@ -964,6 +968,21 @@ export default function PackCounter({
           </div>
           <h3>{metaTitle}</h3>
           <p className="pack-description">{metaDesc}</p>
+          {chooseType && (
+            <select
+              className="full-art-type"
+              aria-label={t("选择全幅卡类别")}
+              disabled={busy || soldOut}
+              value={fullArtType}
+              onChange={(event) => { playClick(); onFullArtTypeChange(event.target.value); }}
+            >
+              {FULL_ART_TYPES.map((type) => (
+                <option key={type} value={type} disabled={!fullArtCounts[type]}>
+                  {tx(fullArtTypeName[type])} · {fullArtCounts[type] ? t("剩余 {count} 种", { count: fullArtCounts[type] }) : t("已收齐")}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="pack-facts">
             <span><Layers3 size={14} strokeWidth={2.2} /> {t("每包 {count} 张", { count: pack.cardsPerPack })}</span>
             {hasSkullXray && (
@@ -973,13 +992,13 @@ export default function PackCounter({
             )}
             {stereo ? (
               <>
-                <span className="is-prism"><RainbowPrismGlyph size={14} /> {t("必出 S★ 或 SS★")}</span>
+                <span className="is-prism"><RainbowPrismGlyph size={14} /> {t("必出立体全幅")}</span>
                 <span><AffixPrismGlyph size={14} /> {stereoRemaining === null ? t("立体全幅不重复") : stereoRemaining === 0 ? t("当前卡池已集齐") : t("不重复 · 还剩 {count} 种", { count: stereoRemaining })}</span>
               </>
             ) : fullArt ? (
               <>
                 <span className="is-prism"><Sparkles size={14} strokeWidth={2.2} /> {t("必出未重复全幅异画")}</span>
-                <span><AffixPrismGlyph size={14} /> {t("双词条槽 · A 阶起")}</span>
+                {selectedPack.cardType === "slot" && <span><AffixPrismGlyph size={14} /> {t("双词条槽 · A 阶起")}</span>}
               </>
             ) : (
               Number.isFinite(altPct) && (
@@ -1007,7 +1026,7 @@ export default function PackCounter({
             type="button"
             className="counter-pool"
             aria-label={t("查看{title}卡池", { title: metaTitle })}
-            onClick={() => { playClick(); preview(pack); }}
+            onClick={() => { playClick(); preview(selectedPack); }}
           >
             <Eye size={15} strokeWidth={2.2} /> {t("卡池与概率")}
           </button>

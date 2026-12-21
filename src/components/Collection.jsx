@@ -63,6 +63,7 @@ import { RESERVED_EVENT_CARD_IDS } from "../pack-ladder";
 import { warmCardPreview } from "../utils/card-previews";
 import { formatRankLimit, getFinishLabel, getRarityTier } from "../utils/rarity";
 import { getParallaxCardAsset, getParallaxRaritySpec } from "../utils/parallax-cards.ts";
+import { artSource } from "../utils/art-sources.js";
 import { isRegisteredStereoCard, normalizeStereoUnlocked } from "../utils/stereo-collection.js";
 import { playClick } from "../utils/sound";
 import { useI18n } from "../i18n/react.jsx";
@@ -137,13 +138,14 @@ export function CardDetail({
   spells = null,
   onTriggerEasterEgg = null,
   stereoUnlocked = null,
+  altCardIds = null,
 }) {
   const { t, tx } = useI18n();
   const normalCopies = owned.get(card.id + "-normal") || 0;
   const altCopies = owned.get(card.id + "-alt") || 0;
   const totalCopies = normalCopies + altCopies;
   const isGM = card.type === "gm";
-  const catalogUnlocked = Array.isArray(book?.catalogUnlocked) && book.catalogUnlocked.includes(String(card.id));
+  const catalogUnlocked = ownedCardIds?.has(String(card.id)) || (Array.isArray(book?.catalogUnlocked) && book.catalogUnlocked.includes(String(card.id)));
   const catalogAltUnlocked = Array.isArray(book?.catalogAltUnlocked) && book.catalogAltUnlocked.includes(String(card.id));
   const consumableStock = isConsumableCard(String(card.id)) ? book?.consumables?.[card.id] || null : null;
   const cardTags = getCardTagDescriptors(String(card.id));
@@ -151,10 +153,12 @@ export function CardDetail({
   const stereoAsset = getParallaxCardAsset(String(card.id));
   const stereoSpec = stereoAsset ? getParallaxRaritySpec(stereoAsset.rarity) : null;
 
-  const canViewNormal = isGM || normalCopies > 0 || catalogUnlocked;
-  const canViewAlt = altCopies > 0 || catalogAltUnlocked;
   const canViewStereo = Boolean(stereoAsset && stereoIds.has(String(card.id)));
-  const hasAltAppearance = canViewAlt || canViewStereo;
+  const canViewAlt = canViewStereo || altCopies > 0 || catalogAltUnlocked || Boolean(altCardIds?.has(String(card.id)));
+  const canViewNormal = isGM || normalCopies > 0 || catalogUnlocked;
+  const altHint = !isGM && !canViewAlt ? tx(artSource(card.id, "alt").hint) : null;
+  const stereoHint = stereoAsset && !canViewStereo ? tx(artSource(card.id, "stereo").hint) : null;
+  const hasAltAppearance = canViewAlt;
 
   // Ensure initial variant is strictly an unlocked variant
   const safeInitial =
@@ -305,15 +309,7 @@ export function CardDetail({
         disabled={!canView}
         title={canView
           ? t("查看{label}", { label })
-          : isStereo
-            ? stereoAsset?.mapExclusive
-              ? t("通过地图常驻小游戏挑战解锁（无法从卡包抽取）")
-              : eventOnly
-                ? t("通过岛屿奇遇收录原卡后，即可从立体全幅包抽取")
-                : t("从立体全幅包抽到此卡后解锁")
-            : isAlt
-              ? t("抽到全幅异画后解锁")
-              : t("尚未获得通常版")}
+          : isStereo ? stereoHint : isAlt ? altHint : t("尚未获得通常版")}
         onClick={() => {
           if (!canView) return;
           playClick();
@@ -324,7 +320,7 @@ export function CardDetail({
         {!canView ? <BrassPadlockGlyph size={12} /> : isStereo ? <AffixPrismGlyph size={13} /> : isAlt ? <Sparkles size={13} /> : null}
         <span>{label}</span>
         {!isGM && !isStereo && (
-          <em className={"sw-count" + (count > 0 ? " has" : "")}>{count > 0 ? `×${count}` : t("未获得")}</em>
+          <em className={"sw-count" + (canView ? " has" : "")}>{count > 0 ? `×${count}` : canView ? t("已收录") : t("未获得")}</em>
         )}
         {isStereo && <em className={"sw-count stereo-state" + (canView ? " has" : "")}>{canView ? t("已解锁") : t("未解锁")}</em>}
       </button>
@@ -404,6 +400,13 @@ export function CardDetail({
           {eventOnly && <em className="gb-event-chip">{t("事件限定")}</em>}
         </div>
 
+        {(altHint || stereoHint) && (
+          <p className="art-source-note">
+            {altHint && <span>{t("全幅异画")} · {altHint}</span>}
+            {stereoHint && <span>{t("立体全幅")} · {stereoHint}</span>}
+          </p>
+        )}
+
         {variant === "stereo" && !flipped && stereoAction(card.id) && (
           <p className="stereo-action-hint">{t("轻点卡面{action}，拖动查看景深。", { action: tx(stereoAction(card.id)) })}</p>
         )}
@@ -458,6 +461,7 @@ export function CardDetail({
                     equipped={isEquipped}
                     canToggle={Boolean(canToggle)}
                     disabled={affixBusy}
+                    cardId={card.id}
                     cardName={card.name}
                     onToggle={() => handleToggleAffix(sub.id)}
                   />
@@ -592,7 +596,7 @@ const RANK_FILTERS = [
 
 const normalize = (x) => String(x ?? "").toLowerCase();
 
-export function Catalog({ cards, owned, initialType = "all", onDetail, spells = null, stereoUnlocked = null }) {
+export function Catalog({ cards, owned, ownedCardIds, altCardIds, initialType = "all", onDetail, spells = null, stereoUnlocked = null }) {
   const { t, tx } = useI18n();
   const type = initialType;
   const [q, setQ] = useState("");
@@ -626,7 +630,9 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
       const nNorm = owned.get(card.id + "-normal") || 0;
       const nAlt = owned.get(card.id + "-alt") || 0;
       const stereo = isRegisteredStereoCard(card.id) && stereoIds.has(String(card.id));
-      const discovered = nNorm > 0 || nAlt > 0 || stereo;
+      const alt = nAlt > 0 || altCardIds?.has(String(card.id));
+      const normal = nNorm > 0 || (!alt && !stereo && ownedCardIds?.has(String(card.id)));
+      const discovered = normal || alt || stereo;
       if (rankFilter !== "all") {
         if (!discovered) continue;
         if (getRarityTier(card).id !== rankFilter) continue;
@@ -637,16 +643,14 @@ export function Catalog({ cards, owned, initialType = "all", onDetail, spells = 
       }
       if (!discovered) {
         list.push({ key: `${card.id}-unknown`, card, discovered: false, variant: "normal", copies: 0 });
-      } else if (card.type === "gm") {
-        list.push({ key: `${card.id}-gm`, card, discovered: true, variant: "normal", copies: 1 });
       } else {
-        if (nNorm > 0) list.push({ key: `${card.id}-normal`, card, discovered: true, variant: "normal", copies: nNorm });
-        if (nAlt > 0) list.push({ key: `${card.id}-alt`, card, discovered: true, variant: "alt", copies: nAlt });
+        if (normal) list.push({ key: `${card.id}-normal`, card, discovered: true, variant: "normal", copies: nNorm });
+        if (alt) list.push({ key: `${card.id}-alt`, card, discovered: true, variant: "alt", copies: nAlt });
         if (stereo) list.push({ key: `${card.id}-stereo`, card, discovered: true, variant: "stereo", copies: 0 });
       }
     }
     return list;
-  }, [cards, owned, q, rankFilter, type, stereoIds]);
+  }, [cards, owned, ownedCardIds, altCardIds, q, rankFilter, type, stereoIds]);
 
   useEffect(() => {
     setLimit(36);

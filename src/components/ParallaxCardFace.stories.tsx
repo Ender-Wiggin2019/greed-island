@@ -476,7 +476,7 @@ function VaultGalleryStage({ initialFilter = "designated" }: { initialFilter?: F
                   )}
                   {!asset.mapExclusive && RESERVED_EVENT_CARD_IDS.has(asset.cardId) && (
                     <div style={{ fontSize: 11.5, color: "#ffc970", fontWeight: 600 }}>
-                      事件限定 · 奇遇收录原卡后入立体包池
+                      限定奖励 · 不入立体全幅包
                     </div>
                   )}
                   {action && (
